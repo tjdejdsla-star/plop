@@ -27,7 +27,11 @@ mod ram;
 pub mod rest;
 mod review;
 mod routes;
+#[cfg(all(test, unix))]
+mod pr_tests;
 mod run;
+#[cfg(test)]
+mod ship_tests;
 #[cfg(test)]
 mod site_tests;
 mod steps;
@@ -87,6 +91,11 @@ pub fn say(app: &A, jid: i64, text: &str, src: &str) -> Result<(), String> {
 /// 멈춘 일을 다시 한다.
 pub fn retry(app: &A, jid: i64) -> Result<(), String> {
     followup::retry(app, jid)
+}
+
+/// 끊긴 차례를 이어 적은 글(data/handoff/<일>.md). 없으면 None.
+pub fn handoff_note(jid: i64) -> Option<std::path::PathBuf> {
+    Some(handoff::file(jid)).filter(|p| p.is_file())
 }
 
 /// 지금 도는 일 번호.

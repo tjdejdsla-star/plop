@@ -27,7 +27,7 @@ pub mod thumbs;
 pub mod used;
 pub mod words;
 
-pub use changes::finished as recount;
+pub use changes::{finished as recount, of as diff};
 
 use crate::app::A;
 use crate::http::Router;

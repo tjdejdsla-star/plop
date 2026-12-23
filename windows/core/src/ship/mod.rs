@@ -1,0 +1,249 @@
+//! 올리기까지 끝내기(server/shipgate.py). 고친 것은 실제로 쓰는 곳에 들어가야 끝이다.
+//!
+//! 일을 시작할 때 [올리기까지] 안내를 붙이고, 끝났는데 올리지 않은 것이 남았으면 "올릴까요" 카드를 띄운다.
+//! 허락하면 같은 일에 이어서 올리게 하고, 미루면 결과 화면의 단추로만 둔다. 저절로 올리지는 않는다.
+mod words;
+
+use crate::prelude::*;
+use crate::store::{Finish, NewAsk};
+use crate::{site, work};
+use words::Wish;
+
+pub const KIND: &str = "올리기";
+/// 허락받은 차례의 첫머리. 이것으로 사람이 이어 시킨 말과 가른다
+const GRANT: &str = "[올리기 허락]";
+const WAIT_SEC: f64 = 7.0 * 86400.0;
+/// 결과 글의 끝에서 이만큼만 본다
+const TAIL: usize = 6000;
+
+/// 올리기가 어디까지 왔나.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Phase {
+    /// 카드로 묻는 중
+    Asked,
+    /// 미뤘거나 이어서 고치는 중이라 단추로만 둔다
+    Quiet,
+    /// 허락받은 차례가 도는 중
+    Going,
+    /// 미션 하나가 남긴 것. 큰 일이 끝나면 한 번만 묻는다
+    Want,
+}
+
+const PHASES: [(Phase, &str); 4] = [(Phase::Asked, "asked"), (Phase::Quiet, "quiet"), (Phase::Going, "going"), (Phase::Want, "want")];
+
+/// 일 하나의 올리기(kv ship:<일>).
+struct Left {
+    phase: Phase,
+    what: String,
+    how: String,
+}
+
+fn key(job: i64) -> String {
+    format!("ship:{job}")
+}
+
+impl Left {
+    fn read(s: &Store, job: i64) -> Option<Left> {
+        let v = s.get(&key(job));
+        let phase = PHASES.iter().find(|(_, name)| v["phase"] == *name)?.0;
+        Some(Left { phase, what: st(&v["what"]).into(), how: st(&v["how"]).into() })
+    }
+
+    fn save(&self, s: &Store, job: i64) {
+        let name = PHASES.iter().find(|(p, _)| *p == self.phase).map_or("", |p| p.1);
+        s.set(&key(job), json!({"phase": name, "what": self.what, "how": self.how, "at": now()}));
+    }
+
+    fn turn(self, phase: Phase) -> Left {
+        Left { phase, ..self }
+    }
+}
+
+/// 일을 시작할 때 지시문 끝에 붙이는 안내.
+pub fn guide(j: &Row) -> String {
+    let owner = conf::owner_name();
+    let wish = match words::wish(j.s("raw")) {
+        Some(Wish::Said) => format!("- {owner}이(가) 이 부탁에서 올려 달라고 했다. 실제로 쓰는 곳에 들어가 확인까지 되는 것이 이 일의 끝이다.\n"),
+        Some(Wish::Live) => format!("- 지금 실제로 쓰고 있는 서비스를 고치는 부탁이다. '올려'라고 쓰지 않았어도 {owner}이(가) 바라는 것은 그 서비스에서 고쳐진 것을 보는 것이다.\n"),
+        None => String::new(),
+    };
+    format!(
+        "\n\n[올리기까지]\n{wish}\
+         - 고친 것을 작업 폴더에만 두고 끝내지 않는다. 그 프로젝트 규칙대로 기록(커밋)하고 시험을 돌린다.\n\
+         - 올려 달라는 말이 있으면 네가 할 수 있는 올리기(가지 올리기, 앱 새 판 넣기 등)는 끝까지 한다. 그 말이 없으면 바깥으로 올리는 것은 하지 않고 아래 '올리기:' 줄로 묻는다.\n\
+         - 운영 중인 서버에 넣는 것은 이 차례에서 하지 않는다. 대신 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 읽고 바로 올릴 수 있게 모두 준비한다(올릴 커밋, 지금 운영 판이 그 조상인지, 차례).\n\
+         - 아직 올리지 않은 것이 남으면 끝맺는 줄에 아래 한 줄을 꼭 넣는다. plop 이 이 줄을 보고 {owner}에게 '올릴까요' 카드를 띄우고, 허락하면 이 일에 이어서 너에게 올리기를 맡긴다. \"시키지 않아서 안 올렸다\"로만 끝내지 않고, 이 줄을 '내가 할 일'로 넘기지도 않는다.\n\
+         올리기: (무엇을 어디에, 20자 안팎) | (어떻게 올리고 무엇으로 확인하는지, 되돌리는 법 한두 문장, 쉬운 말)\n\
+         - 다 올렸거나 올릴 것이 없는 일(조사, 답하기, 문서)이면 이 줄을 쓰지 않는다."
+    )
+}
+
+/// 허락받은 차례에 AI 에게 하는 말.
+fn grant(job: i64, what: &str) -> String {
+    let places = site::rec::load(job).sites.into_iter().filter(|s| s.state == site::rec::State::Merged);
+    let at: String = places
+        .map(|s| format!("- 고친 것은 원본 폴더 {} 의 {} 에 합쳐져 있다. 거기 있는 것을 올린다.\n", s.origin.display(), s.base_branch.as_deref().unwrap_or("지금 가지")))
+        .collect();
+    let owner = conf::owner_name();
+    format!(
+        "{GRANT} {owner}이(가) {}에 plop 카드에서 '{what}' 올리기를 허락했다. 이 일에서 준비한 것을 지금 올린다.\n{at}\
+         - 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 처음부터 끝까지 그대로 따른다. 지금 운영 판 확인, 자료 백업, 새 판 풀기, 바꾸기, 다시 켜기, 상태와 첫 화면 확인까지.\n\
+         - 확인에서 문제가 보이면 바로 앞 판으로 되돌리고 그렇게 했다고 적는다.\n\
+         - 이 차례에는 올리기 승인을 이미 받았다. 결과에는 '올리기:'를 다시 쓰지 않는다. 막히면 확인한 원인과 필요한 조치를 '못 한 것:'에 적는다. 일시적인 오류이고 중복 실행 위험 없이 재시도할 수 있을 때만 '다음: 다시 시도하기 | 앞선 실행 결과를 확인하고 남은 작업만 다시 시도해 줘'를 적는다.",
+        hm(now())
+    )
+}
+
+/// 차례가 시작됐다. 사람이 이어서 시킨 것이면 떠 있던 카드를 거두고 그 말을 먼저 한다.
+pub fn began(app: &A, j: &Row) {
+    let (s, said) = (&app.store, j.s("followup").trim_start());
+    if said.is_empty() || said.starts_with(GRANT) {
+        return;
+    }
+    for id in [Some(j.i("id")), j.oi("parent").filter(|p| *p > 0)].into_iter().flatten() {
+        let Some(left) = Left::read(s, id).filter(|l| l.phase != Phase::Going) else { continue };
+        withdraw(app, id);
+        if words::said(said) {
+            s.set(&key(id), Value::Null); // 올리라고 했으니 이번에 못 올리면 다시 묻는다
+        } else {
+            left.turn(Phase::Quiet).save(s, id);
+        }
+    }
+}
+
+fn finished(app: &A, j: &Row, fin: &Finish) {
+    let (s, id) = (&app.store, j.i("id"));
+    let text = fin.text.as_deref().unwrap_or(j.s("result_text"));
+    let text: String = text.chars().skip(text.chars().count().saturating_sub(TAIL)).collect();
+    let left = Left::read(s, id);
+    if left.as_ref().is_some_and(|l| l.phase == Phase::Going) {
+        let outcome = if words::failed(&text) { "blocked" } else { "done" };
+        s.set(&key(id), Value::Null);
+        // 멈춘 까닭을 보이는 곳(threads/stopped)이 끝난 때로 이번 차례의 것인지 가린다
+        let at = s.job(id).map_or(0.0, |j| j.f("finished"));
+        s.set(&format!("ship_done:{id}"), json!({"at": now(), "finished": at, "outcome": outcome}));
+        return;
+    }
+    if ["quick", "review"].contains(&j.s("kind")) {
+        return;
+    }
+    let wish = words::wish(j.s("raw"));
+    let bare = || (wish.is_some() && words::unshipped(&text)).then(|| ("고친 것을 실제로 쓰는 곳에".to_string(), String::new()));
+    let wanted = left.filter(|l| l.phase == Phase::Want).map(|l| (l.what, l.how));
+    let Some((what, how)) = words::line(&text).or(wanted).or_else(bare) else { return };
+    match j.oi("parent").filter(|p| *p > 0) {
+        Some(whole) => Left { phase: Phase::Want, what, how }.save(s, whole),
+        None => ask(app, j, Left { phase: Phase::Asked, what, how }, wish == Some(Wish::Said)),
+    }
+}
+
+/// "올릴까요" 카드를 띄운다. 이어서 고치는 동안에는 다시 묻지 않고 단추로만 둔다.
+fn ask(app: &A, j: &Row, left: Left, said: bool) {
+    let (s, id, what) = (&app.store, j.i("id"), left.what.clone());
+    let quiet = Left::read(s, id).is_some_and(|l| l.phase == Phase::Quiet) && !said;
+    // 원본에 합치지 못한 것은 아직 올릴 수 없다. 그 물음이 먼저다
+    if quiet || site::mark(app, id).held {
+        left.turn(Phase::Quiet).save(s, id);
+        s.note_quiet(id, &format!("올릴 것이 남았어요: {what}. 결과 화면의 '올리기'로 올릴 수 있어요."));
+        return;
+    }
+    withdraw(app, id);
+    let live = words::live(&format!("{what} {}", left.how));
+    let title = head(j.s("title"), 40);
+    let then = if live {
+        "이 일에 이어서 운영 서버에 넣고 잘 도는지 확인해요. 문제가 있으면 앞 판으로 되돌려요."
+    } else {
+        "이 일에 이어서 바로 올리고 잘 됐는지 확인해요."
+    };
+    let why = if live {
+        "고친 것이 아직 운영 서버에 들어가지 않았어요.".to_string()
+    } else {
+        format!("고친 것은 작업 폴더에 저장돼 있고, 아직 '{what}'만 하지 않았어요. 미뤄도 잃는 것은 없어요.")
+    };
+    let asked = if said { "올려 달라고 하셨던 일이에요. " } else { "" };
+    let how = if left.how.is_empty() { String::new() } else { format!(" · {}", left.how) };
+    let left = left.turn(Phase::Asked);
+    left.save(s, id); // 카드가 뜨자마자 답할 수도 있다
+    s.add_ask(NewAsk {
+        kind: KIND.into(),
+        title: format!("'{title}' 올릴까요"),
+        what: format!("{asked}{what}{how}"),
+        from: title,
+        job: Some(id),
+        blocking: false,
+        timeout: Some(WAIT_SEC),
+        cat: Some("servers".into()),
+        why: Some(why),
+        more: json!({
+            "say": if left.how.is_empty() { "AI 가 올릴 준비를 마쳤어요." } else { &left.how },
+            "does": [what],
+            "if_yes": then,
+            "if_no": "고친 것은 그대로 남아 있어요. 결과 화면의 '올리기'를 누르거나 '올려'라고 하면 그때 올려요.",
+            "later": true, "ship": true, "stay": true, "yes_label": "올리기", "no_label": "나중에",
+        }),
+        ..Default::default()
+    });
+    s.note_quiet(id, &format!("올리기를 여쭤봤어요: {what}"));
+}
+
+fn withdraw(app: &A, job: i64) {
+    for a in app.store.q("SELECT id FROM asks WHERE status='pending' AND kind=? AND job_id=?", (KIND, job)) {
+        app.store.expire_ask(a.i("id"));
+    }
+}
+
+/// 카드에 답하면 그 카드의 알림을 지우라는 말이 온다.
+fn answered(app: &A, kind: &str, _: &str, _: &str, extra: &Value) {
+    if kind != "clear" {
+        return;
+    }
+    let ids = extra["nids"].as_array().into_iter().flatten().filter_map(|n| st(n).strip_prefix("ask-")?.parse::<i64>().ok());
+    for a in ids.filter_map(|id| app.store.ask(id)).filter(|a| a.s("kind") == KIND) {
+        let (s, job) = (&app.store, a.i("job_id"));
+        let Some(left) = Left::read(s, job).filter(|l| l.phase == Phase::Asked) else { continue };
+        match a.s("status") {
+            "allowed" => go(app, job, left),
+            "denied" => {
+                left.turn(Phase::Quiet).save(s, job);
+                s.note_quiet(job, "올리기는 미뤘어요. 고친 것은 작업 폴더에 그대로 있어요.");
+            }
+            "expired" => left.turn(Phase::Quiet).save(s, job),
+            _ => {}
+        }
+        s.changed();
+    }
+}
+
+/// 허락받은 것을 같은 일에 이어서 올리게 한다.
+fn go(app: &A, job: i64, left: Left) {
+    let text = grant(job, &left.what);
+    let left = left.turn(Phase::Going);
+    left.save(&app.store, job);
+    match work::say(app, job, &text, "card") {
+        Ok(()) => app.store.note_quiet(job, "올리기를 허락받아 이어서 올려요."),
+        Err(why) => {
+            left.turn(Phase::Quiet).save(&app.store, job);
+            app.store.note_quiet(job, &format!("올리기를 시작하지 못했어요: {why}"));
+        }
+    }
+}
+
+/// 올릴 것이 남은 결과에는 맨 앞에 "올리기" 단추를 둔다.
+pub fn decorate(app: &A, job: i64, d: &mut Value) {
+    let Some(left) = Left::read(&app.store, job).filter(|l| matches!(l.phase, Phase::Asked | Phase::Quiet)) else { return };
+    let Some(next) = d["next"].as_array_mut() else { return };
+    next.iter_mut().for_each(|b| b["primary"] = json!(false));
+    let text = format!("올려 줘. 이 일에서 준비해 둔 것({})을 올리고 잘 됐는지 확인까지 해 줘.", left.what);
+    let label = words::label(&left.what).or_else(|| words::label(&left.how)).unwrap_or("올리기");
+    next.insert(0, json!({"id": "ship", "label": label, "do": "follow", "place": "dock", "primary": true, "text": text}));
+}
+
+fn state(app: &A, out: &mut Map<String, Value>) {
+    for d in out.get_mut("done").and_then(Value::as_array_mut).into_iter().flatten().filter(|d| d["closed"].is_null()) {
+        if let Some(job) = d["id"].as_i64() {
+            decorate(app, job, d);
+        }
+    }
+}
+
+pub const PIECE: Piece = Piece { name: "shipgate", state, finished, notify: answered, ..Piece::NONE };

@@ -1,0 +1,186 @@
+//! GitHub 프로그램(gh) 부르기, 깔렸는지와 로그인돼 있는지, 깔기와 로그인(server/gitpr.py 의 gh_check·gh_install·gh_login).
+use crate::os::proc::{self, Output};
+use crate::prelude::*;
+use parking_lot::Mutex;
+use regex::Regex;
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, LazyLock};
+use std::time::{Duration, Instant};
+
+const LIMIT: Duration = Duration::from_secs(90);
+const FRESH: Duration = Duration::from_secs(600);
+/// 로그인 코드가 나오기를 기다리는 동안과, 사람이 그 코드를 넣기를 gh 가 기다리는 동안
+const CODE: Duration = Duration::from_secs(20);
+const LOGIN: Duration = Duration::from_secs(900);
+const HOW: [(&str, &str, &str); 2] = [
+    ("install", "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "winget install GitHub.cli"),
+    ("login", "gh 로 GitHub 에 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "gh auth login"),
+];
+static ONE_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b").unwrap());
+
+#[derive(Default)]
+pub struct Gh {
+    /// 시험에서 끼우는 가짜
+    pub program: Mutex<Option<PathBuf>>,
+    seen: Mutex<Option<(Instant, Value)>>,
+    busy: AtomicBool,
+}
+
+pub fn program(app: &A) -> Option<PathBuf> {
+    if let Some(fake) = app.of::<Gh>().program.lock().clone() {
+        return Some(fake);
+    }
+    let name = std::env::var("PLOP_GH").unwrap_or("gh".into());
+    proc::find(&name, &["C:/Program Files/GitHub CLI".into()])
+}
+
+fn command(gh: PathBuf) -> Command {
+    let mut c = Command::new(gh);
+    c.env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1").env("NO_COLOR", "1");
+    c
+}
+
+/// 한 번 부른다. 긴 글(input)은 표준 입력으로 준다.
+pub fn run(app: &A, args: &[&str], input: Option<&str>) -> Output {
+    let failed = |err: String| Output { code: -1, out: String::new(), err };
+    match program(app) {
+        Some(gh) => proc::output(command(gh).args(args), input.map(str::as_bytes), LIMIT).unwrap_or_else(|e| failed(e.to_string())),
+        None => failed(HOW[0].1.into()),
+    }
+}
+
+/// JSON 으로 답하는 것을 묻는다.
+pub fn ask(app: &A, args: &[&str]) -> Result<Value, String> {
+    let o = run(app, args, None);
+    if o.ok() {
+        serde_json::from_str(o.out.trim()).map_err(|_| "gh 의 답을 읽지 못했어요".into())
+    } else {
+        Err(why(&o))
+    }
+}
+
+/// 안 된 까닭 한 줄.
+pub fn why(o: &Output) -> String {
+    let said = if o.err.trim().is_empty() { &o.out } else { &o.err };
+    match head(&one_line(said), 300) {
+        s if s.is_empty() => "gh 가 까닭을 말하지 않았어요".into(),
+        s => s,
+    }
+}
+
+fn check(app: &A) -> Value {
+    let state = if program(app).is_none() {
+        "install"
+    } else if run(app, &["auth", "status"], None).ok() {
+        "ready"
+    } else {
+        "login"
+    };
+    let user = if state == "ready" { run(app, &["api", "user", "--jq", ".login"], None).out.trim().to_string() } else { String::new() };
+    let mut out = json!({"state": state, "user": user});
+    if let Some((_, say, command)) = HOW.iter().find(|(s, ..)| *s == state) {
+        out["say"] = json!(say);
+        out["command"] = json!(command);
+    }
+    out
+}
+
+/// 지금 다시 본다.
+pub fn look(app: &A) -> Value {
+    let v = check(app);
+    *app.of::<Gh>().seen.lock() = Some((Instant::now(), v.clone()));
+    v
+}
+
+pub fn ready(app: &A) -> bool {
+    state(app)["state"] == "ready" || look(app)["state"] == "ready"
+}
+
+/// 지난번에 본 것. 오래됐으면 뒤에서 다시 본다(화면을 기다리게 하지 않는다).
+pub fn state(app: &A) -> Value {
+    let gh = app.of::<Gh>();
+    let seen = gh.seen.lock().clone();
+    if seen.as_ref().is_none_or(|(at, _)| at.elapsed() > FRESH) && !gh.busy.swap(true, Ordering::SeqCst) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            look(&app);
+            app.of::<Gh>().busy.store(false, Ordering::SeqCst);
+        });
+    }
+    seen.map_or_else(|| json!({"state": "install", "user": ""}), |(_, v)| v)
+}
+
+/// GitHub 이 한 시간에 받아 주는 물음이 얼마나 남았나.
+fn rate(app: &A) -> String {
+    let v = ask(app, &["api", "rate_limit"]).unwrap_or_default();
+    let core = &v["resources"]["core"];
+    let (Some(left), Some(all)) = (core["remaining"].as_i64(), core["limit"].as_i64()) else { return String::new() };
+    let when = core["reset"].as_f64().map(|t| format!(" · {}에 다시 차요", hm(t))).unwrap_or_default();
+    format!("남은 한도 {left}/{all}{when}")
+}
+
+pub fn show(app: &A, _: &Rq) -> Res {
+    let mut v = look(app);
+    v["rate"] = json!(if v["state"] == "ready" { rate(app) } else { String::new() });
+    Ok(v.into())
+}
+
+pub fn setup(app: &A, rq: &Rq) -> Res {
+    let d = rq.json()?;
+    super::confirmed(&d, "gh 설치·로그인")?;
+    match st(&d["action"]) {
+        "install" => install(app),
+        "login" => login(app),
+        _ => bad(400, "action 은 install 또는 login 이에요."),
+    }
+}
+
+fn install(app: &A) -> Res {
+    if program(app).is_some() {
+        return Ok(json!({"ok": true, "started": false, "say": "gh 가 이미 있어요."}).into());
+    }
+    let Some(winget) = proc::find("winget", &[]) else {
+        return bad(409, "winget 이 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.");
+    };
+    let mut c = Command::new(winget);
+    c.args(["install", "--id", "GitHub.cli", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"]);
+    proc::leave(&mut c).map_err(|e| Bad::new(502, format!("설치를 시작하지 못했어요: {e}")))?;
+    *app.of::<Gh>().seen.lock() = None;
+    Ok(json!({"ok": true, "started": true, "say": "뒤에서 gh 를 깔고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요."}).into())
+}
+
+/// 브라우저는 열지 않고 주소와 코드만 준다. 폰에서 눌렀을 수도 있다. 사람이 코드를 넣으면 gh 가 뒤에서 마친다.
+fn login(app: &A) -> Res {
+    let Some(gh) = program(app) else { return bad(409, "gh 가 없어요. 먼저 깔아 주세요.") };
+    let nothing = if cfg!(windows) { "cmd /c rem" } else { "true" };
+    let mut c = command(gh);
+    c.args(["auth", "login", "--web", "--hostname", "github.com", "--git-protocol", "https"]).env("GH_BROWSER", nothing).env("BROWSER", nothing);
+    let mut p = proc::spawn(c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped())).map_err(|e| Bad::new(502, e.to_string()))?;
+    let said = p.child.stderr.take();
+    let (tell, code) = mpsc::channel();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        read_code(said, &tell);
+        p.wait(LOGIN);
+        look(&app);
+        app.store.changed();
+    });
+    match code.recv_timeout(CODE) {
+        Ok(code) => {
+            Ok(json!({"ok": true, "code": code, "url": "https://github.com/login/device", "say": "주소를 열고 코드를 넣어 주세요."}).into())
+        }
+        Err(_) => bad(502, "로그인 코드를 받지 못했어요. 잠시 뒤 다시 해 주세요."),
+    }
+}
+
+/// gh 가 낸 글에서 코드를 찾아 건네고, 나머지는 읽어 버린다(읽지 않으면 gh 가 멈춘다).
+fn read_code(said: Option<impl Read>, tell: &mpsc::Sender<String>) {
+    for line in said.into_iter().flat_map(|s| BufReader::new(s).lines()).map_while(Result::ok) {
+        if let Some(m) = ONE_TIME.captures(&line) {
+            let _ = tell.send(m[1].to_string());
+        }
+    }
+}

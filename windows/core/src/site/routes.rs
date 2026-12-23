@@ -1,7 +1,7 @@
 //! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
 use super::rec::{self, State};
 use super::settle::gather;
-use super::{active, card, tidy, undo, Sites};
+use super::{card, tidy, undo, Sites};
 use crate::prelude::*;
 
 const RECENT: usize = 30;
@@ -14,18 +14,11 @@ pub fn routes(r: &mut Router) {
     r.post("/site/{n}/undo", undo_all);
     r.post("/site/{n}/merge", |app, rq| Ok(merge(app, still(app, rq)?).into()));
     r.post("/site/{n}/drop", drop);
+    r.post("/site/{n}/revert-file", super::file::revert);
 }
 
-/// 손대도 되는 일인가. 도는 중이면 AI 가 그 자리를 쓰고 있다.
 fn still(app: &A, rq: &Rq) -> Result<i64, Bad> {
-    let id = rq.n(0);
-    if app.store.job(id).is_none() {
-        return Err(Bad::new(404, "없는 일이에요."));
-    }
-    if active(app, id) {
-        return Err(Bad::new(409, "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요."));
-    }
-    Ok(id)
+    super::still(app, rq.n(0)).map(|_| rq.n(0))
 }
 
 /// 자리에 둔 것까지 원본에 합친다.
