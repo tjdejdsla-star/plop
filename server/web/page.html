@@ -6655,7 +6655,7 @@ function mdSvg(paths){ var ns='http://www.w3.org/2000/svg', g=document.createEle
 function mdCode(box,lines,lang){ while(lines.length&&!lines[lines.length-1].trim()) lines.pop(); if(!lines.length) return;
   var txt=lines.join('\n'), card=h('div','md-cc'), hd=h('div','md-cc-hd'), lb=h('span','md-cc-lang',mdLangName(lang)), cp=h('button','md-cc-cp'), lbl=h('span',null,'복사'), pre=h('pre','md-cc-pre'), cd=document.createElement('code');
   cp.type='button'; cp.setAttribute('aria-label','코드 복사'); cp.append(mdSvg([['rect',{x:'9',y:'9',width:'13',height:'13',rx:'2'}],['path',{d:'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'}]]),lbl);
-  cp.onclick=function(e){ e.stopPropagation(); copyText(txt); cp.classList.add('ok'); lbl.textContent='복사됨'; haptic('light'); setTimeout(function(){ cp.classList.remove('ok'); lbl.textContent='복사' },1500) };
+  cp.onclick=function(e){ e.stopPropagation(); copyText(txt,'복사했어요'); cp.classList.add('ok'); lbl.textContent='복사됨'; haptic('light'); setTimeout(function(){ cp.classList.remove('ok'); lbl.textContent='복사' },1500) };
   hd.append(lb,cp); cd.textContent=txt; pre.appendChild(cd); card.append(hd,pre);
   if(lines.length>18){ card.classList.add('clamp'); var mb=h('button','md-cc-more','전체 펼치기 ('+lines.length+'줄)'); mb.type='button';
     mb.onclick=function(e){ e.stopPropagation(); var on=card.classList.toggle('clamp'); mb.textContent=on?'전체 펼치기 ('+lines.length+'줄)':'접기'; haptic('select') }; card.appendChild(mb) }
@@ -8233,7 +8233,7 @@ function toast(t,act,fn,ms,lv){ if(lv&&toastLv&&toastLv<lv&&toastEl.classList.co
   else if(act){ var b=h('button',null,act); b.type='button'; b.onclick=function(){ toastEl.classList.remove('on'); fn() }; toastEl.appendChild(b) }
   toastEl.onclick=(typeof act==='string'&&/보기|열기/.test(act))?function(e){ if(e.target.tagName!=='BUTTON'){ var b=toastEl.querySelector('button'); if(b) b.click() } }:null;   // 12-17 줄을 눌러도 그 창으로
   toastEl.classList.add('on'); toastT=setTimeout(function(){ toastEl.classList.remove('on') },ms||(act?4400:2400)) }
-function copyText(s){ function ok(){ toast('파일 위치를 복사했어요') } function old(){ try{ var t=document.createElement('textarea'); t.value=s; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok() }catch(e){ toast('복사하지 못했어요') } }
+function copyText(s,say){ function ok(){ toast(say||'파일 위치를 복사했어요') } function old(){ try{ var t=document.createElement('textarea'); t.value=s; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok() }catch(e){ toast('복사하지 못했어요') } }
   if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(ok,old); else old() }
 
 /* the sheet: what an AI is doing (its steps, and "stop"), or what came out of a finished job (and "go on from here") */
