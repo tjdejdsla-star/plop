@@ -187,6 +187,15 @@ function visit(p='',id=0,mode='push',tool=''){
  readConversation(true);
  q('#announce').textContent=currentTitle()+' 대화'
 }
+/* 이름이 바뀐 프로젝트: 열어 둔 화면, 쓰던 글, 지나온 자리가 모두 새 이름을 따라간다 */
+function projectRenamed({from,to}){
+ for(const at of [...X.trail,X.last])if(at?.p===from)at.p=to;
+ for(const kept of [X.drafts,X.positions])if(kept.has('p'+from)){kept.set('p'+to,kept.get('p'+from));kept.delete('p'+from)}
+ if(X.folded.delete(from)){X.folded.add(to);write('folded',[...X.folded])}
+ if(X.of===from)X.of=to;
+ if(X.project!==from)return;
+ X.project=to;if(!X.tool)write('route',{p:to,id:X.thread})
+}
 function move(delta){
  if(X.aux==='page'){stepAux();return}
  let i=X.at+delta;

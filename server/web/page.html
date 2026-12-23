@@ -10194,7 +10194,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     if(!undo) undoBar('‘'+short(t.title,14)+'’'+eul(t.title)+' '+(to||LOOSE)+ro(to||LOOSE)+' 옮겼어요',function(){ moveThread(t,from,true) }) }
   function renameThread(t,v){ var was=t.title; t.title=v; if(S.thD&&+S.thD.id===+t.id) S.thD.title=v; S.cardsSig=''; Object.keys(FE).forEach(function(k){ FE[k].sig='' }); projRender(); if(S.cur.v==='th') thHead(); if(S.cur.v==='pj'){ S.pjSig=''; pjRender(false) }
     post('/threads/'+t.id+'/rename',{title:v},10000).then(function(){ cardsLoad(true) },function(){ t.title=was; Object.keys(FE).forEach(function(k){ FE[k].sig='' }); projRender(); toast('이름을 바꾸지 못했어요') }) }
-  function renameProject(from,to){ post('/projects/rename',{from:from,to:to},10000).then(function(){ if(S.open[from]){ S.open[to]=true; delete S.open[from] } delete FE[from]; if(S.cur.v==='pj'&&S.pj===from){ S.pj=to; S.cur.p=to } cardsLoad(true); toast('이름을 바꿨어요'); if(S.cur.v==='pj') pjLoad() },function(){ toast('이름을 바꾸지 못했어요') }) }
+  function renameProject(from,to){ post('/projects/rename',{from:from,to:to},10000).then(function(r){ window.dispatchEvent(new CustomEvent('plop-project-renamed',{detail:{from:from,to:r&&r.to||to}})); if(S.open[from]){ S.open[to]=true; delete S.open[from] } delete FE[from]; if(S.cur.v==='pj'&&S.pj===from){ S.pj=to; S.cur.p=to } cardsLoad(true); toast('이름을 바꿨어요'); if(S.cur.v==='pj') pjLoad() },function(){ toast('이름을 바꾸지 못했어요') }) }
 
   /* ---------- 찾기(⌘K) ---------- */
   var fp=el('div','sb-find-pop'), fbox=el('div','sb-fp'), fin=el('input'), frs=el('div','rs'); fin.placeholder='프로젝트, 하는 일, 메뉴 찾기'; fin.setAttribute('aria-label','찾기'); fbox.append(fin,frs); fp.appendChild(fbox); doc.body.appendChild(fp); var fsel=0, fres=[];

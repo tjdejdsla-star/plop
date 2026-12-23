@@ -135,6 +135,7 @@ function activate(){
 }
 window.addEventListener('plop-reconnected',()=>schedule(1));
 window.addEventListener('plop-work-changed',()=>schedule());
+window.addEventListener('plop-project-renamed',e=>{projectRenamed(e.detail);schedule(1)});
 window.addEventListener('focus',()=>schedule(200));
 doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){schedule(1);wakeGlass();sea.sync()}});
 mq.addEventListener('change',()=>queueMicrotask(activate));
