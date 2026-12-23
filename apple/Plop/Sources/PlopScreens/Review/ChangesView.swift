@@ -44,6 +44,12 @@ public struct ChangesView: View {
             self.closed = Set(new.files.filter { !open.contains($0.path) }.map(\.id))
         }
         patch = new
+        guard closed == nil else { return }
+        // 아직 보내지 않은 메모가 있는 파일은 펼쳐 둔 채로 연다
+        let notes = plop.work.notes(job: job)
+        await notes.settle()
+        let noted = Set((notes.value ?? []).filter { $0.state == .open }.map(\.path))
+        if closed == nil, !noted.isEmpty { closed = Set(new.files.filter { !noted.contains($0.path) }.map(\.id)) }
     }
 
     private func menu(_ changes: PlopData.Changes?) -> [[MenuItem]] {
