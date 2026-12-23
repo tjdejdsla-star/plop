@@ -1,5 +1,7 @@
 """누르기: 화면에서 누를 것을 모두 찾고, 하나를 처음 모습에서 세 번 누르고, 무슨 일이 일어났는지 적는다."""
 import json
+import os
+import re
 import threading
 import time
 import urllib.parse
@@ -41,11 +43,20 @@ class Once:
     def refused(self):
         return [c for c in self.calls if c.status >= 400]
 
+    @property
+    def twice(self):
+        """한 번 눌렀는데 똑같은 부탁이 또 간 것."""
+        sent = [f"{c.method} {short(road(c.path), 60)}" for c in self.calls if c.method != "GET"]
+        whole = [(c.method, c.path, c.body) for c in self.calls if c.method != "GET"]
+        return sorted({name for name, call in zip(sent, whole) if whole.count(call) > 1})
+
     def print(self):
         if self.trouble:
             return self.trouble
         calls = sorted({f"{c.method} {plain(road(c.path))}" for c in self.calls if c.method != "GET"})
-        return json.dumps([self.change.print(), calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)
+        # 본체에 간 부탁이 같으면 같은 일이다. 그 뒤에 무엇이 먼저 그려졌는지는 때마다 다르다
+        change = bool(self.change.opened) if calls else self.change.print()
+        return json.dumps([change, calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)
 
     def say(self):
         if self.trouble:
@@ -72,6 +83,7 @@ class Board:
 
     def __init__(self):
         self.todo, self.rows, self.known, self.busy = [], [], set(), 0
+        self.aside = set()  # 어느 단추의 탓도 아닌 것
         self.gate = threading.Condition()
 
     def add(self, targets):
@@ -388,10 +400,16 @@ class Worker:
         elif len({t.print() for t in whole}) > 1:
             bad.append("누를 때마다 다른 일이 일어남")
         for call in {f"{c.method} {road(c.path)} {c.status}": c for t in whole for c in t.refused}.values():
-            bad.append(f"본체가 거절함: `{call.method} {short(road(call.path), 60)}` {call.status}")
+            said = f"`{call.method} {short(road(call.path), 60)}` {call.status}"
+            # 읽다가 거절당한 것은 화면의 탓이다. 그때 누르던 단추마다 적지 않는다
+            if call.method == "GET" and not any(t.change.opened for t in whole):
+                self.board.aside.add(said)
+            else:
+                bad.append(f"본체가 거절함: {said}")
+        bad += [f"같은 부탁을 여러 번 보냄: `{name}`" for name in sorted({n for t in whole for n in t.twice})]
         # 한 번만 느린 것은 이 컴퓨터가 바빠서일 때가 많다
         slow = sorted(t.stall for t in whole)[len(whole) // 2] if whole else 0
-        if slow > LONG_STALL:
+        if slow > long_stall():
             bad.append(f"누른 뒤 {slow / 1000:.1f}초 멈춤")
         if not target.name:
             bad.append("이름이 없음(화면 읽기가 읽지 못함)")
@@ -413,6 +431,12 @@ class Worker:
             return "처음 한 번만 됨"
         return "될 때도 있고 안 될 때도 있음"
 
+    def is_elsewhere(self, once):
+        """다른 스레드나 일을 읽어 왔나."""
+        here = re.findall(r"\d+", self.place)
+        read = [re.match(r"/(?:threads|jobs)/(\d+)", c.path) for c in once.calls if c.method == "GET"]
+        return any(m and m.group(1) not in here for m in read)
+
     def hit(self, target):
         look = self.back()
         node = self.bring(target, look)
@@ -432,8 +456,10 @@ class Worker:
         if target.how not in ("hold", "right") and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
         # 옆 칸에 스레드가 통째로 열린 것도 다른 화면이다
-        if target.how in ("tap", "key", "enter") and sum(is_target(n) for n in once.change.kids) > A_SCREEN:
-            return out
+        if target.how in ("tap", "key", "enter"):
+            many = sum(is_target(n) for n in once.change.kids)
+            if many > A_SCREEN or (many > 3 and self.is_elsewhere(once)):
+                return out
         views = areas(once.look)
         cx, cy = target.box[0] + target.box[2] / 2, target.box[1] + target.box[3] / 2
         first = {(n["r"], plain(name(n))) for n in self.start["nodes"] if is_target(n)}
@@ -454,6 +480,11 @@ class Worker:
         elif any(k in ("닫기", "Close") for k in once.change.came) and target.how == "tap" and self.body.kind == "mac":
             out.append(Target({**as_node(target), "l": "esc 글쇠로 닫기"}, "key", None, path, more={"keys": "esc"}))
         return out
+
+
+def long_stall():
+    """컴퓨터가 바쁘면 앱 탓이 아니어도 멈춘다. 바쁜 만큼 너그럽게 본다."""
+    return LONG_STALL * max(1, os.getloadavg()[0] / (os.cpu_count() or 1) / 2)
 
 
 # MARK: 자리
