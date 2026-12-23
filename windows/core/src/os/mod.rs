@@ -163,6 +163,11 @@ pub fn language() -> Option<String> {
     imp::language()
 }
 
+/// 사용자나 관리자가 Windows PowerShell 의 스크립트 실행 정책을 정해 두었나.
+pub fn script_policy() -> bool {
+    imp::script_policy()
+}
+
 /// 윈도우의 판: "Windows 11 (26100)"
 pub fn version() -> String {
     imp::version()

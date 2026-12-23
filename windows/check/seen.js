@@ -8,6 +8,7 @@
   // 하는 일을 적어 두지 않은 줄. 글이 줄마다 달라서 종류의 이름으로 적는다
   const ROWS = {
     '.th-proc-hd': '과정 펼치기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-more': '과정 보기',
+    '[aria-label*="번째 첨부"]': '첨부 확인', '#attRow [aria-label$=" 빼기"], .at [aria-label$=" 빼기"]': '첨부 빼기', '[aria-label^="작업 폴더, "]': '작업 폴더 고르기', '[aria-label$=" · 답장"]': '답장 칸',
     '#pmBox .s3x .s3r': '권한 기록의 줄', '#pmBox [aria-label$=" 지우기"]': '허용한 것 지우기', '[data-instruction]': '스레드마다 적는 요청',
   };
   const roots = new Set([document]), KEPT = 'plopSeen';
@@ -34,19 +35,28 @@
     while (place && !(place.id && !/^(ui|studio|app|main|shell|wd|wdS)$/.test(place.id))) place = up(place);
     return plain(place?.id) + ' › ' + plain(what) + (which && which !== what ? ' ' + plain(which) : '');
   }
-  /// 사람이 볼 수 있고 누를 수 있는가. 다른 것에 덮여 있으면 아니다. 굴려야 보이는 것은 굴릴 수 있을 때만 친다
-  function open(e) {
-    if (e.disabled || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-    if (r.width < 2 || r.height < 2) return false;
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
-      for (let p = up(e); p; p = up(p)) if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return true;
-      return false;
-    }
+  /// 그 자리를 누르면 이것이 눌리는가
+  function onTop(e, x, y) {
     let hit = document.elementFromPoint(x, y);
     while (hit?.shadowRoot) { const in_ = hit.shadowRoot.elementFromPoint(x, y); if (!in_ || in_ === hit) break; hit = in_; }
     for (let p = hit; p; p = up(p)) if (p === e) return true;
     return hit ? e.contains(hit) : false;
+  }
+  /// 굴리면 나오는가. 굴리는 칸이 다른 화면 뒤에 깔려 있으면 굴릴 수 없다
+  function canScrollTo(e) {
+    for (let p = up(e); p; p = up(p)) {
+      if (p.scrollHeight <= p.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+      const r = p.getBoundingClientRect(), mid = (a, b, most) => (Math.max(0, a) + Math.min(most, b)) / 2;
+      return onTop(p, mid(r.left, r.right, innerWidth), mid(r.top, r.bottom, innerHeight));
+    }
+    return false;
+  }
+  /// 사람이 볼 수 있고 누를 수 있는가. 다른 것에 덮여 있으면 아니다
+  function open(e) {
+    if (e.disabled || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (r.width < 2 || r.height < 2) return false;
+    return x < 0 || y < 0 || x > innerWidth || y > innerHeight ? canScrollTo(e) : onTop(e, x, y);
   }
   function look() {
     for (const root of roots) for (const e of root.querySelectorAll(PRESS)) {

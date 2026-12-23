@@ -159,6 +159,10 @@ pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
 }
 
+pub fn script_policy() -> bool {
+    false
+}
+
 pub fn version() -> String {
     std::env::consts::OS.into()
 }

@@ -4,6 +4,7 @@
 //!   output 맡긴 일이 낸 글           scripts 폴더에 적혀 있는 명령
 //!   routes 주소
 //! 화면을 닫아도 터미널은 살아 있고, plop 을 껐다 켜면 껍데기는 끝나고 글만 하루 남는다.
+mod first;
 pub mod output;
 mod routes;
 mod scripts;

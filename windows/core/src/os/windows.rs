@@ -331,17 +331,28 @@ pub fn drives() -> Vec<PathBuf> {
     roots.filter(|d| unsafe { GetDriveTypeW(wide(d).as_ptr()) } == FIXED).map(PathBuf::from).collect()
 }
 
-/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
-pub fn version() -> String {
-    let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));
-    let mut buf = [0u16; 16];
+/// 레지스트리의 짧은 글 하나. 없으면 None.
+fn registry(root: HKEY, key: &str, name: &str) -> Option<String> {
+    let (key, name) = (wide(key), wide(name));
+    let mut buf = [0u16; 64];
     let mut len = size_of_val(&buf) as u32;
     // SAFETY: 이름은 0 으로 끝나고, 마련한 자리와 그 크기를 준다
-    let got = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
-    let build = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]);
-    match (got, build.parse::<u32>()) {
-        (0, Ok(n)) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
-        _ => "Windows".into(),
+    let got = unsafe { RegGetValueW(root, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+    (got == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]))
+}
+
+/// 회사가 정한 것(그룹 정책)은 무엇보다 앞서므로 따로 보지 않는다.
+pub fn script_policy() -> bool {
+    let key = r"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].iter().any(|root| registry(*root, key, "ExecutionPolicy").is_some())
+}
+
+/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
+pub fn version() -> String {
+    let build = registry(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber");
+    match build.and_then(|b| b.parse::<u32>().ok()) {
+        Some(n) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
+        None => "Windows".into(),
     }
 }
 

@@ -77,9 +77,13 @@ pub fn open(app: &A, id: String, want: Want) -> std::io::Result<Arc<Term>> {
     let (over, drained) = channel();
     let ear = t.clone();
     App::thread("터미널 읽기", move || {
-        ear.listen(from, &want.run);
+        ear.listen(from);
         drop(over);
     });
+    if !want.run.trim().is_empty() {
+        let typist = t.clone();
+        App::thread("터미널의 첫 명령", move || super::first::run(&typist, want.run.trim()));
+    }
     let (app, keeper) = (app.clone(), t.clone());
     App::thread("터미널", move || keeper.outlive(&app, child, &drained));
     Ok(t)
@@ -203,19 +207,17 @@ impl Term {
         self.news.notify_waiters();
     }
 
-    /// run 은 껍데기가 말을 시작하면 칠 명령. 그 전에 치면 글이 두 번 보인다.
-    fn listen(&self, mut from: Box<dyn Read + Send>, run: &str) {
+    /// 켜지면서 묻는 말에 아직 답하지 않았나(os/pty.rs).
+    pub fn greeting(&self) -> bool {
+        self.pty.as_ref().is_some_and(|p| p.greeting())
+    }
+
+    fn listen(&self, mut from: Box<dyn Read + Send>) {
         let mut buf = vec![0u8; 32 << 10];
-        let mut run = Some(run.trim()).filter(|r| !r.is_empty());
         loop {
             match from.read(&mut buf) {
                 Ok(0) => return,
-                Ok(n) => {
-                    self.heard(&buf[..n]);
-                    if let Some(r) = run.take_if(|_| self.pty.as_ref().is_some_and(|p| !p.greeting())) {
-                        let _ = self.write(&format!("{r}\r"));
-                    }
-                }
+                Ok(n) => self.heard(&buf[..n]),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => return,
             }
