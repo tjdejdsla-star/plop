@@ -1,6 +1,6 @@
-# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기, 창에 새빨간 것이 그려질 때까지 바탕 화면으로 보기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
-param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close, [int]$Red)
-if ($Width -or $Red) { Add-Type -Path "$PSScriptRoot\..\installer\Win.cs" }
+# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기, 창에 새빨간 것이 그려질 때까지 바탕 화면으로 보기, 방화벽의 물음에 허용 누르기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
+param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close, [int]$Red, [switch]$Allow)
+if ($Width -or $Red -or $Allow) { Add-Type -Path "$PSScriptRoot\..\installer\Win.cs" }
 if ($Width) {
     $null = [Win]::SetWindowPos([Win]::FindWindow('plop.window', [NullString]::Value), [IntPtr]::Zero, 40, 40, $Width, $Height, 0x14)
 }
@@ -17,6 +17,17 @@ if ($Red) {
         $share = ($dots | Measure-Object -Average).Average
     } until ($share -gt 0.02 -or [DateTime]::Now -gt $until)
     $share.ToString([cultureinfo]::InvariantCulture)
+}
+if ($Allow) {
+    # 윈도우가 이 창의 속을 알려 주지 않아 단추(왼쪽 아래)를 자리로 누르고, 허용이 됐는지는 방화벽에 물어 본다
+    $until = [DateTime]::Now.AddSeconds(20)
+    do { Start-Sleep 1; $ask = [Win]::FindWindow('Shell_SystemDialog', [NullString]::Value) } until ([Win]::IsWindowVisible($ask) -or [DateTime]::Now -gt $until)
+    Start-Sleep 2   # 떠오르는 중에는 눌리지 않는다
+    $r = [Win]::Rect($ask)
+    $null = [Win]::Click([IntPtr]::Zero, [int]($r.L + ($r.Rt - $r.L) * 0.27), $r.B - 41, $false, 1)
+    Start-Sleep 2
+    $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object ApplicationName -like '*\plop.exe'
+    if (-not [Win]::IsWindowVisible($ask)) { ($rules | ForEach-Object { ('Block', 'Allow')[$_.Action] } | Select-Object -Unique) -join ',' }
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
