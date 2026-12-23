@@ -6,6 +6,7 @@
 로그인이 끝난 것은 지어낸 로그인을 놓아 흉내 낸다: plop 이 저절로 알아채는지 본다.
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -16,10 +17,25 @@ from drive import WINDOWS, Checks, Plop, house, short, sign_in, wait
 
 # 로그인 창이 여는 주소의 앞부분
 DOORS = {"claude": ("claude.ai", "claude.com"), "codex": ("auth.openai.com",), "gemini": ("accounts.google.com",)}
+# plop 이 Gemini 프로그램에 주는 것(core/src/engines/agy.rs, agy_work.rs). 회사가 이름을 바꾸면 여기서 먼저 안다
+AGY = ("--print", "--output-format", "--print-timeout", "--model", "--conversation", "acp", "login", "models", "usage")
 
 
 def tool(p, ai):
     return next(t for t in p.get("/engines")["connect"]["tools"] if t["id"] == ai)
+
+
+def place(p, ai):
+    return next(e["where"] for e in p.get("/engines")["engines"] if e["name"] == ai)
+
+
+def ask(program, *args, say=""):
+    """AI 프로그램을 바로 불러 한 말. 스스로 끝나지 않으면 30초 뒤 끝낸다."""
+    try:
+        r = subprocess.run([program, *args], input=say.encode(), capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired as e:
+        r = e
+    return b"\n".join(x or b"" for x in (r.stdout, r.stderr)).decode(errors="replace")
 
 
 def browsers(ai):
@@ -47,7 +63,7 @@ def t_install(p, ai, _):
     assert tool(p, ai).get("busy") == "install", short(tool(p, ai))
     say = tool(p, ai)["say"]
     t = wait(lambda: (lambda t: t if t.get("busy") != "install" else None)(tool(p, ai)), 600, lambda: "설치가 안 끝남: " + short(tool(p, ai)))
-    where = next(e["where"] for e in p.get("/engines")["engines"] if e["name"] == ai)
+    where = place(p, ai)
     assert where and t.get("busy") == "login", short(t)
     ways = sum(f"{ai} 설치(" in line for line in p.notes())  # 첫 방법이 막혀 다음 방법으로 깔렸으면 2
     return short({"초": round(time.time() - t0), "say": say, "then": t["say"], "where": where, "해 본 방법": ways})
@@ -57,6 +73,17 @@ def t_window(p, ai, _):
     """로그인할 브라우저가 열린다"""
     got = wait(lambda: browsers(ai), 60, lambda: "브라우저가 안 열림: " + short(tool(p, ai)))
     return short(sorted({g.split()[0] for g in got}))
+
+
+def t_knows(p, ai, _):
+    """계정 없이 볼 수 있는 데까지: plop 이 쓰는 명령을 진짜 프로그램이 알고, 일을 맡길 때의 첫인사에 답한다"""
+    said = ask(place(p, ai), "--help")
+    missing = [w for w in AGY if w not in said]
+    assert not missing, short({"모르는 것": missing, "help": said}, 3000)
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}}
+    said = ask(place(p, ai), "acp", say=json.dumps(hello) + "\n")
+    assert '"protocolVersion"' in said, short(said, 1500)
+    return short(said)
 
 
 def t_notice(p, ai, home):
@@ -87,7 +114,7 @@ def main():
     try:
         for ai in a.ai:
             # Gemini 는 지어낸 로그인을 놓을 자리를 몰라 창이 열리는 데까지만 본다
-            steps = [t_empty, t_install, t_window] + ([t_notice] if ai in ("claude", "codex") else [])
+            steps = [t_empty, t_install, t_window, t_knows if ai == "gemini" else t_notice]
             for step in steps if ai == a.ai[0] else steps[1:]:
                 checks.run(ai, step, p, ai, home)
     finally:
