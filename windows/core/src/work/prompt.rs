@@ -5,7 +5,7 @@ use super::{folders, followup, handoff, lean, missions, review, steps, windows};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
-use crate::{conf, prompts, talk};
+use crate::{conf, prompts, talk, threads};
 use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
@@ -54,6 +54,10 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         }
         prompt += &others(app, j.i("id"));
         prompt += &earlier(app, j);
+        if !s.resume && from_room(app, j) {
+            prompt += &threads::assign::prior(&app.store, j);
+        }
+        prompt += &threads::edit::job_note(&app.store, j.i("id"));
     }
     if followup::renames(j) {
         prompt += &format!("\n\n[일 이름]\n- 지금 일 이름은 '{}'이다. 이번에 이어 시킨 말로 하는 일이 달라졌으면(예: 시안 만들기 → 고른 시안을 실제로 넣기), 끝맺는 줄에 '제목: (새 일 이름, 15자 안팎, \"~하기\" 꼴)' 한 줄을 넣는다. 하는 일이 같으면 쓰지 않는다.", j.s("title"));
@@ -210,6 +214,11 @@ fn talk_before(app: &A, j: &Row, entry: Option<&Row>) -> String {
     )
 }
 
+/// 프로젝트 대화방에서 스레드를 골라 맡긴 일인가.
+fn from_room(app: &A, j: &Row) -> bool {
+    j.oi("entry_id").and_then(|e| app.store.entry(e)).is_some_and(|e| e.s("src") == "room")
+}
+
 /// 함께 도는 다른 일. 서로의 파일을 건드리지 않게 알린다.
 fn others(app: &A, jid: i64) -> String {
     let titles: Vec<String> = desk(app)
@@ -220,8 +229,7 @@ fn others(app: &A, jid: i64) -> String {
         .filter(|j| !j.s("title").is_empty())
         .map(|j| {
             // 스레드마다 따로 맡긴 글은 제목에도 그 사람만 볼 말이 들어 있을 수 있다
-            let room = j.oi("entry_id").and_then(|e| app.store.entry(e)).is_some_and(|e| e.s("src") == "room");
-            if room {
+            if from_room(app, &j) {
                 format!("- 별도 작업 #{}", j.i("id"))
             } else {
                 format!("- {}", j.s("title"))
