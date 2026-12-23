@@ -5143,7 +5143,7 @@ function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
 function routeEvent(d){ if(!d) return; var w=ROUTES[String(d.reply_id)]; if(!w){ ROUTE_EARLY[String(d.reply_id)]=d; return } if(w.to) return; w.to=d.to==='task'?'task':'talk'; w.jobs=Array.isArray(d.jobs)?d.jobs:null; routeGo(w) }   // a second word about the same words is never used
 function routeOffer(kind,o){ if(!live) return; var say=kind==='task'?['일로 맡겼어요','대화로 바꾸기']:kind==='talk'?['바로 답할게요','일로 맡기기']:['적어 뒀어요','되돌리기'];
-  (function wait(n){ at(n?260:kind==='talk'?900:400,function(){ if(busy&&n<40) return wait(n+1); toast(say[0],say[1],function(){ routeMove(kind,o) },0) }) })(0) }   // only once the drop has landed: nothing moves under the finger
+  (function wait(n){ at(n?260:kind==='talk'?900:400,function(){ if(busy&&n<40) return wait(n+1); if(kind==='task'&&D.done.some(function(d){ return String(d.id)===String(o.job) })) return; toast(say[0],say[1],function(){ routeMove(kind,o) },0) }) })(0) }   // only once the drop has landed: nothing moves under the finger
 function routeMove(kind,o){ var body=kind==='task'?{job:o.job,to:'talk'}:kind==='talk'?{talk:o.talk,to:'task'}:{mine:o.mine,to:'drop'};
   haptic('select'); post('/reroute',body).then(function(r){
     if(kind==='task'&&r&&r.talk&&r.talk.reply_id!=null){ talkAsk(o.text,String(r.talk.id),String(r.talk.reply_id)); if(!busy){ busy=true; ponderStart(); if(pnd) pnd.hold=tkEmpty; ponderAfter(answer) } }   // the line goes back into the drop (state), and the answer opens from it
@@ -12198,7 +12198,7 @@ function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.pu
   return r; }
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
 function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
-  if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz) return;
+  if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||document.querySelector('#toast.on')) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
   localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000); }catch(_){} }
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
