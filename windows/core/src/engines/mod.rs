@@ -277,10 +277,11 @@ impl Stop {
 
     /// 엔진이 띄운 프로그램을 맡긴다. 이미 멈추라고 했으면 바로 끝낸다.
     pub fn watch(&self, k: Killer) {
+        let mut held = self.0.kill.lock(); // now() 는 눌렀다고 적고 나서 이 자리를 본다. 먼저 쥐어야 둘 사이로 새지 않는다
         if self.is() {
             k.kill();
         }
-        *self.0.kill.lock() = Some(k);
+        *held = Some(k);
     }
 
     /// 프로그램이 스스로 끝났다. 손잡이를 놓아 남은 자식까지 정리되게 한다.
