@@ -160,7 +160,7 @@ extension API {
 extension API {
     public enum ThreadAct: String, Sendable { case delete, restore, archive, unarchive, pin, unpin, seen, unseen }
 
-    public static func thread(_ id: Int) -> Query<Detail> { Query(get("/threads/\(id)", ["steps": "3", "cards": "2"])) }
+    public static func thread(_ id: Int) -> Query<Detail> { Query(get("/threads/\(id)", ["steps": "3", "cards": "3"])) }
 
     public static func threads(project: String? = nil, archived: Bool = false, limit: Int = 60) -> Query<[Chat]> {
         .list(get("/threads", ["project": project, "archived": archived ? "1" : nil, "limit": String(limit)]), at: "threads")

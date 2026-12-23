@@ -138,7 +138,7 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
             "msgs": [["id": 3, "text": "몇 시가 좋아요?", "status": "waiting"], ["id": 4, "text": "알려 드려요"]],
             "inbox": ["count": 3, "new": 2, "pending": [["id": 11, "title": "표", "phase": "me", "need": ["kind": "ask", "text": "실행할까요?", "ref": "ask:7"]]]],
         ])
-        #expect(plop.work.count == 3 && plop.work.turns.map(\.id) == ["thread:11", "ask:8", "news:3"])
+        #expect(plop.work.count == 3 && plop.work.turns.map(\.id) == ["ask:7", "ask:8", "msg:3"])
         #expect(plop.work.fresh == 2)
     }
 }

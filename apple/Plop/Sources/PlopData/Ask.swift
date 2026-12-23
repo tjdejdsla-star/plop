@@ -80,6 +80,11 @@ public struct Ask: Readable, Identifiable {
     public var step: String?
     public var origin: Origin?
     public var thread: Int?
+    /// 본체가 만들어 준 카드. 있으면 말과 단추를 여기서 짓지 않는다.
+    public var card: Need?
+
+    /// 화면이 그리는 카드.
+    public var need: Need { card ?? Need(self) }
 
     public init?(_ json: JSON) {
         guard let id = json.ref else { return nil }
@@ -108,6 +113,7 @@ public struct Ask: Readable, Identifiable {
         let src = json["src"]
         origin = src.on ? Origin(app: src["app"].text, name: src["label"].line, place: src["where"].line) : nil
         thread = json["thread"].ref
+        card = json["card"].one()
     }
 
     private static func kind(_ json: JSON) -> Kind {
