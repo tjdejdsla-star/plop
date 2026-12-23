@@ -109,7 +109,7 @@ fn each(s: &Store, a: &Addon, by_hand: bool, ask: Ask, n: &mut usize) -> Result<
 }
 
 /// 이번에 다룰 자료와, 가져오기가 스스로 하는 말.
-fn items(s: &Store, a: &Addon, by_hand: bool) -> Result<(Vec<Value>, Option<String>), String> {
+pub(super) fn items(s: &Store, a: &Addon, by_hand: bool) -> Result<(Vec<Value>, Option<String>), String> {
     if a.fetches() {
         let got = command(a, &a.conf["fetch"], None, by_hand)?;
         let items: Vec<Value> = got["items"].as_array().into_iter().flatten().filter(|i| truthy(&i["key"])).cloned().collect();
@@ -165,7 +165,7 @@ pub fn object(text: &str) -> Option<Value> {
 }
 
 /// 나누는 일의 순서대로 AI 에게 묻는다. 도구는 주지 않는다.
-fn think(app: &A, a: &Addon, prompt: &str) -> Result<String, String> {
+pub(super) fn think(app: &A, a: &Addon, prompt: &str) -> Result<String, String> {
     if !a.links().is_empty() {
         let names: Vec<&str> = book::LINKS.iter().filter(|(k, _)| a.links().contains(k)).map(|(_, name)| *name).collect();
         return Err(format!("아직 윈도우에서는 {} 연결이 되지 않아 읽지 못해요.", names.join("·")));

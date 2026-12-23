@@ -65,6 +65,7 @@ pub const PIECES: &[Piece] = &[
     crate::memory::PIECE,
     crate::signals::PIECE,
     crate::addons::PIECE,
+    crate::extend::PIECE,
     crate::memo::PIECE,
     crate::suggest::PIECE,
     crate::workbench::PIECE,

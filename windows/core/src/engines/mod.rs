@@ -38,8 +38,8 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use link::{connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
-pub use set::{all, chain, get, listed, overview};
+pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
+pub use set::{all, built_in, chain, confs, get, listed, name_of, overview};
 #[cfg(test)]
 pub use tests::{app as test_app, own_app, room as test_room};
 pub use web::PIECE;
@@ -110,6 +110,8 @@ pub struct Req {
     pub light: bool,
     /// 더 줄 환경 변수
     pub env: Vec<(String, String)>,
+    /// 일에 붙일 꾸러미와 MCP 서버
+    pub gear: crate::extend::Gear,
 }
 
 impl Req {
@@ -135,6 +137,7 @@ impl Req {
             stream: false,
             light: false,
             env: vec![],
+            gear: Default::default(),
         }
     }
 }

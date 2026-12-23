@@ -38,6 +38,15 @@ pub fn home() -> PathBuf {
     std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// AI 프로그램들이 제 설정과 기록을 두는 사용자 폴더. 시험에서는 이 PC 의 것을 읽지 않게 자료 폴더 안이다.
+pub fn ai_home() -> PathBuf {
+    if cfg!(test) {
+        data().join("home")
+    } else {
+        home()
+    }
+}
+
 /// 자료 폴더.
 pub fn data() -> PathBuf {
     DATA.read().clone()

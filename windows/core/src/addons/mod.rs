@@ -9,6 +9,7 @@
 //!   keys    찾기 창에 더하는 명령과 단축키
 //!   plan    "…하는 에이전트 만들어 줘" → 제안 한 장 → 붙이기
 //!   edit    말 한 줄로 고치기
+//!   trial   저장하거나 알리지 않고 한 번 해 보기
 //!   pages   화면이 부르는 주소
 //!
 //! 명령을 돌리는 기능은 이 PC 의 자료 폴더에서만 붙는다. 주소로는 명령을 적을 수 없다(남이 명령을 심지 못하게).
@@ -25,16 +26,19 @@ mod run;
 #[cfg(test)]
 mod tests;
 mod tool;
+mod trial;
 mod when;
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::HashSet;
 
 pub use ask::at_once;
-pub use desk::{purge, trash};
+pub use book::{commands, fits_id, get, last_key, load, root, Addon};
+pub use desk::{delete, purge, trash, update};
 pub use keys::palette;
 pub use plan::{heard, needs, tables, THREADS};
 pub use tool::note as tools_note;
+pub use trial::trial;
 
 /// 켜져 있는 동안만 기억하는 것.
 #[derive(Default)]

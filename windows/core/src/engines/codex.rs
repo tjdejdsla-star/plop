@@ -165,6 +165,10 @@ impl Codex {
             "cwd": req.cwd, "sandbox": sandbox, "approvalPolicy": ask, "approvalsReviewer": "user", "model": self.model(req),
             "config": {"model_auto_compact_token_limit": self.conf["compact_at"].as_i64().unwrap_or(COMPACT_AT)},
         });
+        // 열쇠가 든 설정이라 명령줄이 아니라 이 글로 준다
+        for (name, server) in crate::extend::for_codex(&req.gear) {
+            p["config"][name] = server;
+        }
         if !req.system.is_empty() {
             p["developerInstructions"] = json!(req.system);
         }

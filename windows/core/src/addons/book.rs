@@ -143,8 +143,23 @@ impl Addon {
         LINKS.iter().map(|(k, _)| *k).filter(|k| has(k)).collect()
     }
 
+    /// 부르는 말. 작성칸에 더해 둔 단추의 말도 부르는 말이다.
     pub fn asks(&self) -> Vec<String> {
-        self.conf["ask"].as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|v| !v.is_empty()).take(6).collect()
+        let own = self.conf["ask"].as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|v| !v.is_empty()).take(6);
+        let mut out: Vec<String> = own.chain(self.says().iter().map(|c| st(&c["say"]).to_string())).collect();
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|w| seen.insert(w.clone()));
+        out
+    }
+
+    /// 작성칸에 더하는 단추 [{say, button}].
+    pub fn says(&self) -> Vec<Value> {
+        let one = |c: &Value| {
+            let (say, button) = (head(&one_line(st(&c["say"])), 40), head(&one_line(st(&c["button"])), 20));
+            let button = if button.is_empty() { head(&say, 20) } else { button };
+            (!say.is_empty()).then(|| json!({"say": say, "button": button}))
+        };
+        self.conf["commands"].as_array().into_iter().flatten().filter_map(one).take(6).collect()
     }
 
     /// 알릴 때 쓰는 이름.
@@ -258,6 +273,13 @@ pub fn set_on(s: &Store, id: &str, on: Option<bool>) {
 /// 사람이 켜고 끈 적이 있으면 그 값.
 pub fn chosen(s: &Store, id: &str) -> Value {
     s.get(ON)[id].clone()
+}
+
+/// 켜 둔 기능들이 작성칸에 더하는 단추.
+pub fn commands(s: &Store) -> Vec<Value> {
+    let on = load(s).into_iter().filter(|a| a.on(s));
+    let of = |a: Addon| a.says().into_iter().take(4).map(move |c| json!({"addon": a.id, "say": c["say"], "button": c["button"]})).collect::<Vec<_>>();
+    on.flat_map(of).take(12).collect()
 }
 
 /// 화면에 줄 기능 모두.

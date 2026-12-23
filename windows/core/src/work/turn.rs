@@ -8,7 +8,7 @@ use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
-use crate::{conf, ship, site, usage};
+use crate::{conf, extend, ship, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -71,8 +71,10 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     // 자리부터 낸다: 지시문에 그 자리가 적힌다
     let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
     let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label };
-    let texts = prompt::build(app, j, &setup);
-    let call = Call { app, j, c, system: texts.system, cwd, more, limit: time_limit(j), began };
+    let mut texts = prompt::build(app, j, &setup);
+    let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
+    texts.prompt += &told;
+    let call = Call { app, j, c, system: texts.system, cwd, gear, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -106,6 +108,7 @@ struct Call<'a> {
     c: &'a Choice,
     system: String,
     cwd: PathBuf,
+    gear: extend::Gear,
     more: bool,
     limit: Duration,
     began: f64,
@@ -130,6 +133,7 @@ impl Call<'_> {
             env: if review { vec![] } else { [crate::keybox::env(app, jid), crate::ports::env(jid)].concat() },
             stream: review || quick,
             light: quick,
+            gear: self.gear.clone(),
             ..Req::new(Role::Work, prompt)
         };
         let started = now();

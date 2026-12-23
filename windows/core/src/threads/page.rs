@@ -92,6 +92,7 @@ impl Page {
         p.read_status(s);
         p.asked = crate::signals::needs(s, ids);
         p.asked.extend(crate::addons::needs(s, ids));
+        p.asked.extend(crate::extend::needs(s, ids));
         p.last = select(s, LAST, ids).into_iter().map(|r| (r.i("thread"), r)).collect();
         let many: Vec<String> = p.jobs.iter().filter(|(_, v)| v.len() > 1).map(|(t, _)| format!("{SOFAR}{t}")).collect();
         p.sofar = kv_many(s, &many).into_iter().map(|(k, v)| (int(&Value::from(&k[SOFAR.len()..])), v)).collect();

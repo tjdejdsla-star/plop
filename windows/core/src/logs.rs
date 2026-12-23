@@ -44,6 +44,16 @@ pub fn line(text: &str) {
     }
 }
 
+/// 그 말이 든 마지막 줄들. 기록의 끝 부분만 읽는다.
+pub fn lines_with(word: &str, most: usize) -> Vec<String> {
+    const END: usize = 400_000;
+    let path = FILE.lock().clone();
+    let all = path.and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
+    let end = String::from_utf8_lossy(&all[all.len().saturating_sub(END)..]);
+    let hit: Vec<String> = end.lines().filter(|l| l.contains(word)).map(|l| crate::util::head(l.trim(), 240)).collect();
+    hit[hit.len().saturating_sub(most)..].to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

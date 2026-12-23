@@ -126,26 +126,18 @@ fn denied() -> Value {
     json!({"permissions": {"deny": deny}})
 }
 
-/// 사용자가 Claude Code 에 달아 둔 MCP 서버(모두에 단 것과 그 폴더에 단 것).
-fn user_servers(cwd: &std::path::Path) -> Map<String, Value> {
-    let all = std::fs::read_to_string(conf::home().join(".claude.json")).map(|t| parse(&t)).unwrap_or_default();
-    let here = &all["projects"][cwd.to_string_lossy().trim_end_matches(['/', '\\'])]["mcpServers"];
-    [&all["mcpServers"], here]
-        .into_iter()
-        .filter_map(Value::as_object)
-        .flatten()
-        .filter(|(k, v)| *k != GATE && v.is_object())
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect()
-}
-
 /// 캘린더·메일·드라이브 같은 claude.ai 연결이 필요한 말인가. 아니면 붙이지 않는다(켜지는 시간과 문맥을 아낀다).
 fn needs_connectors(req: &Req) -> bool {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)캘린더|일정|calendar|gmail|메일|드라이브|drive|구글\s*(문서|시트|슬라이드)|google\s*(docs|sheets|slides)|figma|피그마|bigquery")
             .unwrap()
     });
-    req.allow.iter().any(|a| a.contains("claude_ai")) || req.tools == Tools::All && WORDS.is_match(&head(&req.prompt, 4000))
+    let said = head(&req.prompt, 4000);
+    match st(&conf::get()["job_kit"]["claudeai"]) {
+        "off" => false,
+        "on" if req.tools == Tools::All => true,
+        _ => req.allow.iter().any(|a| a.contains("claude_ai")) || req.tools == Tools::All && (WORDS.is_match(&said) || crate::extend::names_service(&said)),
+    }
 }
 
 /// 확인 카드의 답을 기다리는 시간(분).
@@ -193,6 +185,7 @@ impl Claude {
                     let cfg = papers.put(&format!("mcp-{jid}.json"), &gate(app, req, jid)?.to_string())?;
                     add(&["--mcp-config", &cfg, "--permission-prompt-tool", &format!("mcp__{GATE}__approve")]);
                 }
+                req.gear.packs.iter().for_each(|d| add(&["--plugin-dir", &d.to_string_lossy()]));
                 if req.light || !needs_connectors(req) {
                     add(&["--strict-mcp-config"]);
                 }
@@ -240,10 +233,10 @@ impl Claude {
     }
 }
 
-/// 허용 묻는 통로와 사용자의 MCP 서버를 담은 설정. 가벼운 일에는 통로만.
+/// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
 fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
     let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
-    let mut servers = if req.light { Map::new() } else { user_servers(&req.cwd) };
+    let mut servers = req.gear.servers.clone();
     servers.insert(GATE.into(), json!({"command": me, "args": ["gate"], "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string()}}));
     Ok(json!({"mcpServers": servers}))
 }
@@ -328,5 +321,24 @@ impl Engine for Claude {
             Ok(ended) => only_this_time(app, read.finish(&ended, stop.is(), started.elapsed())),
             Err(e) => Outcome::failed(Fail::Down, format!("Claude Code 를 켜지 못했어요: {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_takes_its_servers_in_a_file_and_never_on_the_command_line() {
+        let app = super::super::tests::app();
+        let servers = json!({"maps": {"command": "npx", "env": {"KEY": "sk-secret"}}}).as_object().cloned().unwrap();
+        let gear = crate::extend::Gear { packs: vec!["/packs/tidy".into()], servers, ..Default::default() };
+        let req = Req { tools: Tools::All, job: Some(7), gear, ..Req::new(Role::Work, "정리해 줘") };
+        let mut papers = Papers::default();
+        let args = Claude::new("claude", json!({})).args(app, &req, false, &mut papers).unwrap();
+        assert!(!args.join(" ").contains("secret") && args.windows(2).any(|w| w == ["--plugin-dir", "/packs/tidy"]));
+        let file = &args[args.iter().position(|a| a == "--mcp-config").unwrap() + 1];
+        let put = parse(&std::fs::read_to_string(file).unwrap());
+        assert_eq!((st(&put["mcpServers"]["maps"]["env"]["KEY"]), put["mcpServers"][GATE].is_object()), ("sk-secret", true));
     }
 }

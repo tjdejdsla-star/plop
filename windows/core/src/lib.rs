@@ -15,6 +15,7 @@ pub mod diag;
 pub mod direct;
 pub mod engines;
 pub mod expert;
+pub mod extend;
 pub mod feed;
 pub mod firstrun;
 pub mod gate;

@@ -70,6 +70,20 @@ pub fn get(name: &str) -> Option<E> {
     confs().remove(name).and_then(|c| make(name, c))
 }
 
+/// plop 이 늘 아는 AI 인가.
+pub fn built_in(name: &str) -> bool {
+    BUILTIN.iter().any(|(n, _)| *n == name)
+}
+
+/// 화면에 보일 이름. 꺼 둔 AI 도 켰을 때의 이름으로.
+pub fn name_of(name: &str, c: &Value) -> String {
+    let mut c = c.clone();
+    if let Some(c) = c.as_object_mut() {
+        c.shift_remove("off");
+    }
+    make(name, c).map_or_else(|| name.into(), |e| e.label())
+}
+
 /// 설정에 적은 이름, 없으면 처음 이름.
 pub fn label_of(c: &Value, default: &str) -> String {
     match st(&c["label"]) {

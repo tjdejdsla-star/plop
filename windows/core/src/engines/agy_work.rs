@@ -97,8 +97,9 @@ impl Turn {
 
     /// 새 대화를 열거나 지난 대화를 잇는다. 지난 대화를 못 찾으면 일은 새로 열고, 대화는 앞에서 한 말을 다시 붙여 묻게 돌려보낸다.
     fn open(&mut self, req: &Req, can: &Value, rpc: &mut Rpc) -> Result<(), String> {
+        let servers = crate::extend::for_acp(&req.gear);
         if let Some(id) = req.resume.as_ref().filter(|_| can["agentCapabilities"]["loadSession"] == true) {
-            if rpc.call("session/load", json!({"sessionId": id, "cwd": req.cwd, "mcpServers": []}), START).is_ok() {
+            if rpc.call("session/load", json!({"sessionId": id, "cwd": req.cwd, "mcpServers": servers}), START).is_ok() {
                 self.session = id.clone();
                 return Ok(());
             }
@@ -106,7 +107,7 @@ impl Turn {
                 return Err("지난 대화를 열지 못했어요.".into());
             }
         }
-        let new = rpc.call("session/new", json!({"cwd": req.cwd, "mcpServers": []}), START)?;
+        let new = rpc.call("session/new", json!({"cwd": req.cwd, "mcpServers": servers}), START)?;
         self.session = new["sessionId"].as_str().ok_or("대화를 열지 못했어요.")?.into();
         Ok(())
     }

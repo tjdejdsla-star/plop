@@ -76,6 +76,12 @@ pub fn maker(id: &str) -> Option<&'static Maker> {
     ALL.iter().find(|m| m.id == id)
 }
 
+/// 사람이 쓰는 그대로의 Claude Code 에게 딸린 것을 묻는 명령. 깔려 있지 않으면 None.
+pub fn claude_command(args: &[&str]) -> Option<std::process::Command> {
+    let m = maker("claude")?;
+    Some(m.command(&m.program()?, args, &set::conf_of("claude")))
+}
+
 impl Maker {
     pub fn program(&self) -> Option<Program> {
         find::program(&self.look, st(&set::conf_of(self.id)["bin"]))
