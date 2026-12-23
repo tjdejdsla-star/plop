@@ -1,4 +1,4 @@
-# 윈도우 알림에서 그 이름의 단추를 누른다(시험에서 사람 노릇). 떠 있는 알림에 없으면 알림 센터를 열고 펼쳐서 찾는다.
+# 윈도우 알림에서 그 이름(정규식)의 단추를 누른다(시험에서 사람 노릇). 떠 있는 알림에 없으면 알림 센터를 열고 펼쳐서 찾는다.
 # -Loud 만 주면 '방해 금지'를 끈다. 켜져 있으면 알림이 뜨지 않고 센터에 쌓이기만 한다. 사진은 Out 폴더에 남긴다.
 param([string]$Name, [Parameter(Mandatory)][string]$Out, [int]$Seconds = 40, [switch]$Loud)
 $ErrorActionPreference = 'Stop'
@@ -39,8 +39,8 @@ function Show-Parts { foreach ($e in Parts) { Write-Host "    $($e.Current.Contr
 if ($Loud) {
     Switch-Center
     Start-Sleep 3
-    $b = Buttons | Where-Object { $_.Current.Name -match 'disturb|방해' } | Select-Object -First 1
-    if ($b) { Press $b; Write-Host "방해 금지를 껐어요 ($($b.Current.Name))" } else { Write-Host '방해 금지 단추를 찾지 못했어요. 보이는 것:'; Show-Parts }
+    $b = Buttons | Where-Object { $_.Current.AutomationId -eq 'DoNotDisturbButton' } | Select-Object -First 1
+    if ($b) { Press $b; Write-Host '방해 금지를 껐어요' } else { Write-Host '방해 금지 단추를 찾지 못했어요. 보이는 것:'; Show-Parts }
     Start-Sleep 1
     Picture '방해-금지'
     Switch-Center
@@ -50,12 +50,12 @@ if ($Loud) {
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $opened = $false
 while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
-    $b = Buttons | Where-Object { $_.Current.Name -eq $Name } | Select-Object -First 1
+    $b = Buttons | Where-Object { $_.Current.Name -match $Name } | Select-Object -First 1
     if ($b) {
         Start-Sleep -Milliseconds 700   # 밀려 들어오는 움직임이 끝나게
         Picture '알림'
         Press $b
-        Write-Host "눌렀어요: $Name ($(if ($opened) { '알림 센터' } else { '떠 있는 알림' }))"
+        Write-Host "눌렀어요: $($b.Current.Name) ($(if ($opened) { '알림 센터' } else { '떠 있는 알림' }))"
         Start-Sleep 1
         Picture '알림-누른-뒤'
         exit 0
@@ -65,7 +65,7 @@ while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
         $opened = $true
         Start-Sleep 2
         Picture '알림-센터'
-        Buttons | Where-Object { $_.Current.Name -match 'expand|more|펼치|자세히' } | ForEach-Object { Press $_ }
+        Buttons | Where-Object { $_.Current.AutomationId -eq 'ExpandButton' } | ForEach-Object { Press $_ }
     }
     Start-Sleep -Milliseconds 300
 }
