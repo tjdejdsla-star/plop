@@ -106,7 +106,7 @@ impl World {
     /// 결과 폴더에 파일을 두고 작업 폴더에서의 자리를 준다.
     pub fn draft(&self, name: &str, data: impl AsRef<[u8]>) -> String {
         let path = conf::drafts_dir().join(name);
-        write_file(&path, data.as_ref()).expect("보기 폴더에 쓰기");
+        write_file(&path, data.as_ref()).and_then(|()| crate::seed::last::stamp(&path, now())).expect("보기 폴더에 쓰기");
         format!("{}/{name}", conf::drafts())
     }
 
@@ -277,7 +277,6 @@ impl World {
         self.at(min_ago);
         let s = self.s();
         if let Some(j) = s.job(id) {
-            threads::rounds::add_round(s, id, text);
             s.requeue_followup(&j, text, Some(label), json!({"started": now()}));
         }
     }

@@ -5,6 +5,7 @@ mod budget;
 mod club;
 mod code;
 mod home;
+pub mod last;
 pub mod links;
 mod loose;
 mod many;
@@ -16,7 +17,7 @@ mod trip;
 use crate::place::{Options, Place};
 use crate::world::World;
 use plop_core::prelude::*;
-use plop_core::{pieces, threads, work};
+use plop_core::work;
 use std::sync::Arc;
 
 pub fn fill(app: &A, _place: &Place, opt: &Options) {
@@ -44,24 +45,14 @@ pub fn fill(app: &A, _place: &Place, opt: &Options) {
     if opt.many {
         many::fill(&w);
     }
-    news(&w);
+    last::in_time(&w);
+    last::news(&w);
+    last::files(&w.work, w.now);
     clock::back();
     app.store.script("PRAGMA synchronous=NORMAL");
     *app.store.notify_hold.write() = hold;
     app.store.set("paused", false);
     app.store.changed();
     work::kick(app);
-    // 켜고 몇 초 뒤에야 달라지는 것(놓친 예약의 물음, 깨어 있기)을 미리 끝내, 주소를 적은 때부터 화면이 그대로다
-    for p in pieces::PIECES.iter().filter(|p| (1..=20).contains(&p.every)) {
-        pieces::safely(p.name, "채운 뒤", || (p.tick)(app));
-    }
-}
-
-/// 스레드가 내 차례나 새 결과가 된 순간의 한 줄을 그때의 시각으로 대화에 남긴다.
-fn news(w: &World) {
-    let moved = w.s().q("SELECT id,updated FROM threads WHERE state!='hidden' AND archived_at IS NULL AND deleted_at IS NULL ORDER BY updated,id", []);
-    for t in moved {
-        clock::stand_at(t.f("updated"));
-        threads::inbox::add_news(w.s(), t.i("id"));
-    }
+    last::ticks(app);
 }

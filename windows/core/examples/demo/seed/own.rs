@@ -1,11 +1,10 @@
 //! 사람이 적고 고르는 것: 할 일, 나와 프로젝트에 대한 기억, 저장한 부탁, 쓰다 만 글, 찾아 온 제안, 고친 말.
 use super::auto::obj;
+use super::last::stamp;
 use crate::world::{Both, World, BUDGET, CLUB, SHOP, TRIP};
 use plop_core::prelude::*;
 use plop_core::util::{clock, day};
-use std::fs::File;
 use std::path::PathBuf;
-use std::time::{Duration, UNIX_EPOCH};
 
 pub fn fill(w: &World) {
     clock::back();
@@ -44,8 +43,7 @@ fn memory(w: &World) {
     // 고친 때는 파일의 때를 읽는다. 맞춰 둔 시계의 때로 적어야 사진마다 같다
     let page = |file: PathBuf, days: f64, text: &str| {
         write_file(&file, text.as_bytes())?;
-        let at = UNIX_EPOCH + Duration::from_secs_f64(w.now - days * 86_400.0);
-        File::options().write(true).open(&file)?.set_modified(at)
+        stamp(&file, w.now - days * 86_400.0)
     };
     let project =
         |name: Both, days: f64, text: &str| page(root.join("프로젝트").join(format!("{}.md", w.name(name))), days, &format!("# {}\n\n{text}", w.name(name)));

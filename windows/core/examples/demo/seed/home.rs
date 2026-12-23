@@ -1,4 +1,5 @@
 //! 첫 화면의 대화: 답, 사진을 붙인 물음, 링크를 담은 것, 찾아 온 파일, 일로 넘긴 말, 하지 못한 답.
+use super::last::stamp;
 use crate::paint;
 use crate::world::World;
 use plop_core::prelude::*;
@@ -26,7 +27,7 @@ pub fn fill(w: &World) {
 pub fn attach(w: &World, min_ago: f64, ext: &str, data: &[u8]) -> String {
     let at = w.now - min_ago * 60.0;
     let path = conf::attach_dir().join(day(at)).join(format!("{}-1.{ext}", fmt("%H%M%S", at)));
-    write_file(&path, data).expect("첨부 폴더에 쓰기");
+    write_file(&path, data).and_then(|()| stamp(&path, at)).expect("첨부 폴더에 쓰기");
     path.to_string_lossy().into_owned()
 }
 
@@ -55,10 +56,7 @@ fn link(w: &World) {
 
 fn found(w: &World) {
     let ask = w.me(41.0, None, w.t("지난번에 만든 등대 사진 어디 있지?", "Where is the lighthouse photo we made?"));
-    let mut got = threads::find::look(w.s(), w.t("낮의 등대", "lighthouse"), "plop", 6);
-    if got["items"].as_array().is_none_or(Vec::is_empty) {
-        got = threads::find::look(w.s(), "jpg", "plop", 6);
-    }
+    let got = threads::find::look(w.s(), w.t("등대", "lighthouse"), "photo", 6);
     let n = got["items"].as_array().map_or(0, Vec::len);
     let say = if w.ko {
         format!("여행 영상을 만들 때 쓴 사진에서 {n}개를 찾았어요.")
