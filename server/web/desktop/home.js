@@ -8,11 +8,12 @@ function goHome(focus=true){
  visit('');
  if(focus)q('#entry').focus({preventScroll:true})
 }
-function goWork(){
+function goWork(mode){
  const last=X.last||read('route',{})||{};let t=item(last.id);
  const p=t?.project||(projectExists(last.p)?last.p:names()[0]||'');
  if(!t&&!p)t=historyRows()[0];   // 프로젝트가 없으면 가장 최근 스레드
- visit(p,t?.id||0)
+ const shut=X.folded.has(p);visit(p,t?.id||0,mode);
+ if(shut){X.folded.add(p);write('folded',[...X.folded]);renderTree()}   // 새로 연 것이 아니라 돌아온 것이라, 접어 둔 그대로
 }
 /* 스레드 밖에서 온 내 차례: 확인 카드와 답을 기다리는 글. 왼쪽 메뉴의 수(turnCount)에 드는 것은 여기에 모두 보인다 */
 function others(){
