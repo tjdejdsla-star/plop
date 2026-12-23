@@ -11,7 +11,7 @@ struct Remarks: View {
     @State private var writing = false
 
     var body: some View {
-        let all = plop.work.remarks(job: job).value ?? []
+        let shelf = plop.work.remarks(job: job), all = shelf.value ?? []
         let heads = all.filter { one in one.parent == nil || !all.contains { $0.number == one.parent } }
         let left = heads.filter { $0.canTake && !$0.isTaken }
         VStack(alignment: .leading, spacing: Space.medium) {
@@ -22,7 +22,7 @@ struct Remarks: View {
             ForEach(heads) { head in
                 RemarkCard(job: job, remark: head, replies: all.filter { $0.parent != nil && $0.parent == head.number }, isOpen: isOpen)
             }
-            if all.isEmpty { Hint(say("아직 댓글이 없어요")) }
+            if shelf.value?.isEmpty == true { Hint(say("아직 댓글이 없어요")) } else if let fault = shelf.fault { Hint(fault.line) }
             if isOpen {
                 if writing {
                     ReplyBox(hint: say("PR에 남길 말"), yes: say("댓글 달기"), close: { writing = false }) { plop.comment(job: job, $0) }
@@ -31,7 +31,7 @@ struct Remarks: View {
                 }
             }
         }
-        .task { await plop.work.remarks(job: job).watch() }
+        .watching(shelf)
     }
 }
 

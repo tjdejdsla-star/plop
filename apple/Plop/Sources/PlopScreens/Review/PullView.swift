@@ -10,8 +10,9 @@ struct PullView: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        let pulls = plop.work.pulls(job: job)
-        Leaf(say("PR"), kicker: plop.work.page(job: job).value?.job.title, width: Extent.reading) {
+        let pulls = plop.work.pulls(job: job), title = plop.work.page(job: job).value?.job.title
+        // PR 의 제목이 일의 제목과 같으면 한 번만 적는다
+        Leaf(say("PR"), kicker: pulls.value?.first?.title == title ? nil : title, width: Extent.reading) {
             Group {
                 if let now = pulls.value {
                     PullPage(job: job, pulls: now)
@@ -24,11 +25,11 @@ struct PullView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task(id: ObjectIdentifier(pulls)) { await pulls.watch() }
+            .watching(pulls)
         } tail: {
             if let pull = pulls.value?.first { PullMenu(job: job, pull: pull) }
         }
-        .task { await plop.work.page(job: job).watch() }
+        .watching(plop.work.page(job: job))
     }
 }
 
@@ -165,7 +166,8 @@ private struct PullChecks: View {
     @Environment(\.openURL) private var link
 
     var body: some View {
-        let why = pull.checks == .fail ? plop.work.whys(job: job).value?.first { $0.id == pull.id }?.text : nil
+        let whys = pull.checks == .fail ? plop.work.whys(job: job) : nil
+        let why = whys?.value?.first { $0.id == pull.id }?.text
         VStack(alignment: .leading, spacing: 0) {
             SectionHead(say("검사"), count: pull.jobs.count)
             Rows(icons: true) {
@@ -178,7 +180,7 @@ private struct PullChecks: View {
                 }
             }
         }
-        .task(id: pull.checks) { if pull.checks == .fail { await plop.work.whys(job: job).watch() } }
+        .watching(whys)
     }
 }
 

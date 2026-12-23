@@ -11,11 +11,15 @@ struct PullForm: View {
     var body: some View {
         let draft = plop.work.draft(job: job)
         if case .refused(404, _) = draft.fault {
-            Blank(say("올릴 것이 없어요"), .link, sub: say("GitHub 저장소에서 코드를 고친 일만 PR로 올릴 수 있어요"))
+            none
         } else {
-            Loaded(draft) { PullDraftForm(job: job, draft: $0) }
+            Loaded(draft) { now in
+                if now.places.contains(where: { $0.repo != nil }) { PullDraftForm(job: job, draft: now) } else { none }
+            }
         }
     }
+
+    private var none: some View { Blank(say("올릴 것이 없어요"), .link, sub: say("GitHub 저장소에서 코드를 고친 일만 PR로 올릴 수 있어요")) }
 }
 
 private struct PullDraftForm: View {
@@ -60,7 +64,7 @@ private struct PullDraftForm: View {
             .padding(.horizontal, Space.side)
             .padding(.vertical, Space.small)
         }
-        .task { await hub.watch() }
+        .watching(hub)
     }
 
     private var parent: String? { draft.places.compactMap(\.parent).first }
