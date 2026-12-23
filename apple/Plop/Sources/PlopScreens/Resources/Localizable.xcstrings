@@ -251,26 +251,6 @@
         }
       }
     },
-    "%@ 이 이 Mac 화면을 보는 중. 누르면 끊어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is viewing this Mac’s screen. Click to disconnect"
-          }
-        }
-      }
-    },
-    "%@ 이 화면 보는 중": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is viewing the screen"
-          }
-        }
-      }
-    },
     "%@ 이어짐": {
       "localizations": {
         "en": {
@@ -489,6 +469,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply to %@"
+          }
+        }
+      }
+    },
+    "%@에서 이 Mac 화면을 보는 중. 누르면 끊어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is viewing this Mac’s screen. Click to disconnect"
+          }
+        }
+      }
+    },
+    "%@에서 화면 보는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is viewing the screen"
           }
         }
       }

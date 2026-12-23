@@ -1,4 +1,5 @@
 import Foundation
+import struct PlopData.Output
 
 nonisolated extension Term {
     /// 보고 싶은 줄: 늘 맨 끝, 또는 되감아 보는 자리.
@@ -24,14 +25,17 @@ nonisolated extension Term {
         private var painter: Painter?
 
         /// 셸이 보낸 글을 읽는다. 답은 셸이 물은 것에 돌려줄 글.
-        func hear(_ words: String, afresh: Bool) -> String {
+        /// 적힌 때의 크기로 읽고 나서 이 화면의 크기로 접는다. 셸은 줄을 고쳐 쓸 때 제 화면의 폭을 믿는다.
+        func hear(_ words: String, afresh: Bool, sized: Output.Size? = nil, then own: Output.Size? = nil) -> String {
             if afresh {
                 let ground = machine.ground
                 machine = Machine(columns: machine.columns, rows: machine.rows)
                 machine.ground = ground
                 reader = Reader()
             }
+            if let sized { machine.resize(sized.columns, sized.rows) }
             reader.read(words, into: &machine)
+            if let own { machine.resize(own.columns, own.rows) }
             return machine.takeAnswers()
         }
 
