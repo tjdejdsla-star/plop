@@ -59,7 +59,8 @@ impl Tape {
             return (String::new(), self.end);
         }
         let mut b = vec![];
-        let got = self.file.seek(SeekFrom::Start(since - self.base)).and_then(|_| (&mut self.file).take(PIECE.min(until.saturating_sub(since))).read_to_end(&mut b));
+        let most = PIECE.min(until.saturating_sub(since));
+        let got = self.file.seek(SeekFrom::Start(since - self.base)).and_then(|_| (&mut self.file).take(most).read_to_end(&mut b));
         if got.is_err() {
             return (String::new(), self.end);
         }

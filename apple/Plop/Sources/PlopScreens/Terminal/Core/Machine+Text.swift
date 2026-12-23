@@ -72,8 +72,11 @@ nonisolated extension Term.Machine {
         return text
     }
 
-    /// 가진 글의 처음부터 끝까지.
-    var everything: Span { Span(from: Spot(line: oldest, x: 0), to: Spot(line: end - 1, x: columns)) }
+    /// 가진 글의 처음부터 끝까지. 화면 아래의 빈 줄은 글이 아니다.
+    var everything: Span {
+        let last = (oldest..<end).last { strip($0)?.cells.contains { !$0.isBlank } == true } ?? oldest
+        return Span(from: Spot(line: oldest, x: 0), to: Spot(line: last, x: columns))
+    }
 
     /// 두 번 눌러 고르는 낱말. 파일 길과 주소는 한 낱말로 본다.
     func word(at spot: Spot) -> Span {
