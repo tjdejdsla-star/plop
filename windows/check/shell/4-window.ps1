@@ -1,7 +1,8 @@
 # 큰 창: 제목 막대의 단추, 자리 붙이기, 닫기, 밖에서 자리를 정해 열기, 오른쪽 단추 메뉴, 확대, 파일과 그림 넣기
 Area 'window' '창'
 Start-Resting
-Acts @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
+$zip = @{ when = '묶음'; plan = @{ title = '사진 묶음 만들기' }; do = @(@{ write = '묶음.zip'; base64 = 'UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==' }, @{ end = "한 파일로 묶었어요.`n`n요약: 사진을 묶었어요.`n파일: {file}" }) }
+Acts $zip, @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
 
 function Bounds { $r = [Win]::Rect((Window)); "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T)" }
 # 제목 막대의 단추: 접기 0, 크게 1, 닫기 2
@@ -94,6 +95,29 @@ Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창�
 Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
     Sees '무엇을|맡기'
+}
+# 창 안에서 이름이 그 꼴인 것을 찾아 누른다
+function Click-Like($pattern, $limit = 20) {
+    $part = Until {
+        $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    } "누를 것이 없어요: $pattern" $limit
+    Click-Part (Window) $part
+}
+Check '결과에서 결과 파일 열기를 누르면: 쓰던 브라우저로 그 파일이 열림' {
+    Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
+    Sees '성산 일출봉부터 가요'
+    Click-Like '^결과 파일 열기$'
+    $opened = & "$PSScriptRoot\..\window.ps1" -Opened '/jobs/\d+/file'
+    Must $opened '브라우저가 열리지 않았어요'
+}
+Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운로드 폴더에 놓임' {
+    $null = Give '사진 묶음을 한 파일로 만들어 줘'
+    $into = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+    $had = @(Get-ChildItem $into -ErrorAction SilentlyContinue | ForEach-Object Name)
+    Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
+    Click-Like '묶음\.zip 내려받기$'
+    $got = Until { Get-ChildItem $into -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $had -and $_.Name -match '\.zip$' } | Select-Object -First 1 } "다운로드 폴더에 놓이지 않아요: $into" 20
+    Must ($got.Length -eq 22) "받은 크기가 달라요: $($got.Length)"
 }
 # 화면에 보이는 첫 글 칸
 function Edit-Box {
