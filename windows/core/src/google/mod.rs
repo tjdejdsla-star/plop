@@ -12,7 +12,7 @@ mod send;
 #[cfg(test)]
 mod tests;
 use crate::connectors;
-use crate::direct::here;
+use crate::direct::{here, sheet};
 use crate::prelude::*;
 use book::{Account, Book, SERVICES};
 use net::{Places, Trouble};
@@ -259,7 +259,7 @@ fn r_act(app: &A, rq: &Rq) -> Res {
 fn routes(r: &mut Router) {
     r.get("/internal/direct/state", r_state);
     r.get("/internal/direct/google", r_google);
-    r.get("/internal/direct/panel.js", |_, rq| here(rq, false).and_then(|()| crate::web::page(rq, "direct_panel.js")));
+    r.get("/internal/direct/panel.js", |_, rq| sheet(rq, "direct_panel.js"));
     r.post("/internal/direct", r_act);
 }
 
