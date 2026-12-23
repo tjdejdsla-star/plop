@@ -23,7 +23,7 @@ run() {
 
 app() { # 이름표 받을곳
     run xcodebuild -quiet -project Plop.xcodeproj -scheme "$1" -configuration "$conf" -destination "$2" \
-        -derivedDataPath "$out/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED="${SIGN:-NO}" build
+        -derivedDataPath "$out/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED="${SIGN:-NO}" COMPILER_INDEX_STORE_ENABLE=NO build
 }
 
 sim="generic/platform=iOS Simulator"
@@ -35,7 +35,7 @@ pkg)
     cd Plop || exit 1
     log="../$out/pkg.log"
     for to in "platform=macOS,arch=arm64" "$sim"; do
-        ../tools/gate.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 || {
+        ../tools/gate.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$log" 2>&1 || {
             grep -E "error:" "$log" | sort -u | head -60
             echo "실패: $to"
             exit 1
@@ -47,7 +47,7 @@ test)
     cd Plop || exit 1
     log="../$out/test.log"
     only=$([ -n "$2" ] && echo "-only-testing:$2")
-    ../tools/gate.sh xcodebuild -quiet -scheme Plop-Package -destination "platform=macOS,arch=arm64" -derivedDataPath "../$out/dd-pkg" ${only:+"$only"} test > "$log" 2>&1
+    ../tools/gate.sh xcodebuild -quiet -scheme Plop-Package -destination "platform=macOS,arch=arm64" -derivedDataPath "../$out/dd-pkg" ${only:+"$only"} COMPILER_INDEX_STORE_ENABLE=NO test > "$log" 2>&1
     code=$?
     grep -E "error:|✘|recorded an issue|Test run with|Executed [0-9]+ test" "$log" | sort -u | head -60
     [ $code -eq 0 ] && echo "됨" || echo "실패($code). 전체 기록: apple/$out/test.log"
