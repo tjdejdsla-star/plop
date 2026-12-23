@@ -27,7 +27,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub use card::{need, waiting, THREADS};
+pub use card::{needs, THREADS};
 pub use words::at_once;
 
 /// 켜져 있는 동안만 기억하는 것.

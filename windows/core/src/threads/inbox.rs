@@ -40,8 +40,9 @@ fn candidates(s: &Store) -> Vec<Row> {
          UNION SELECT i.thread FROM done d JOIN thread_items i ON i.kind='job' AND i.ref=d.job_id JOIN threads t ON t.id=i.thread \
                WHERE d.at>?2 AND (d.fresh=1 OR (t.seen_at IS NOT NULL AND d.at>t.seen_at)) \
          UNION SELECT i.thread FROM kv k JOIN thread_items i ON i.kind='job' AND i.ref=CAST(substr(k.k,8) AS INTEGER) WHERE k.k LIKE 'drafts:%' AND k.v LIKE '%\"open\"%' \
-         UNION {}",
-        crate::signals::THREADS
+         UNION {} UNION {}",
+        crate::signals::THREADS,
+        crate::addons::THREADS
     );
     s.q(&format!("SELECT * FROM threads WHERE state!='hidden' AND id IN ({sql}) ORDER BY updated DESC"), (t - INBOX_DAYS * DAY, t - NEW_DAYS * DAY))
 }

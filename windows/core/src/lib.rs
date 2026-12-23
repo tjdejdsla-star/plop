@@ -1,5 +1,6 @@
 //! plop 의 몸통. 한 줄을 받아 이 PC 의 AI 들에게 맡기고 결과를 모은다.
 //! 윈도우 창(windows/app)과 화면 없이 도는 것(plop-core)이 함께 쓴다.
+pub mod addons;
 pub mod app;
 pub mod awake;
 pub mod backup;
@@ -19,13 +20,13 @@ pub mod i18n;
 pub mod keybox;
 pub mod link;
 pub mod logs;
-pub mod memory;
 pub mod memo;
+pub mod memory;
 pub mod models;
 pub mod notice;
 pub mod os;
-pub mod paths;
 pub mod outside;
+pub mod paths;
 pub mod permissions;
 pub mod pieces;
 pub mod prompts;

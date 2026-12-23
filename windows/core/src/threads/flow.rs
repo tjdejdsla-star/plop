@@ -30,9 +30,8 @@ fn live(jobs: &[&Row]) -> bool {
 
 pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
     let jobs = page.jobs(t.i("id"));
-    let signal = page.signals.get(&t.i("id")).map(crate::signals::need);
     let mut need = match need(s, page, &jobs) {
-        Value::Null => signal.unwrap_or(Value::Null),
+        Value::Null => page.asked.get(&t.i("id")).cloned().unwrap_or(Value::Null),
         need => need,
     };
     let steps = steps(s, &jobs, &need);

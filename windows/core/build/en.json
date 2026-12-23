@@ -10,5 +10,13 @@
   "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 지켜볼 수 있어요.": "The GitHub program (gh) isn’t on this PC. Install it and sign in to start watching.",
   "gh 로 GitHub 에 로그인돼 있지 않아요. 명령 창에서 gh auth login 을 해 주세요.": "gh isn’t signed in to GitHub. Run gh auth login in a terminal.",
   "키를 지웠어요. 다시 받으려면 새 키를 만들어 주세요.": "The key is deleted. Make a new key to receive notices again.",
-  "{1} · 꺼졌어요 ({2}쯤부터).": "{1} · Off (since around {2})."
+  "{1} · 꺼졌어요 ({2}쯤부터).": "{1} · Off (since around {2}).",
+  "파이썬으로 도는 기능인데 이 PC 에 파이썬이 없어요. python.org 에서 깔고 다시 해 주세요.": "This feature runs on Python, which isn’t on this PC. Install it from python.org and try again.",
+  "아직 윈도우에서는 {1} 연결이 되지 않아 읽지 못해요.": "Connecting {1} isn’t available on Windows yet, so plop can’t read it.",
+  "'{1}' 프로그램이 이 PC 에 없어요.": "The program “{1}” isn’t on this PC.",
+  "명령을 돌리지 못했어요: {1}": "Couldn’t run the command: {1}",
+  "기능을 적지 못했어요: {1}": "Couldn’t save the feature: {1}",
+  "기능을 적지 못했어요.": "Couldn’t save the feature.",
+  "돌리려면 {1}이 필요해요. 아직 윈도우에서는 이을 수 없어요.": "It needs {1} to run, which isn’t available on Windows yet.",
+  "기능을 짜지 못했어요. 짜는 동안 plop 이 꺼졌어요. 다시 말해 주세요.": "Couldn’t build the feature. plop closed while building it. Please ask again."
 }
