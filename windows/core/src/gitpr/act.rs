@@ -22,6 +22,9 @@ const LONGEST: usize = 20_000;
 
 pub fn act(app: &A, rq: &Rq) -> Res {
     let (job, d) = (rq.n(0), rq.json()?);
+    if rq.s(1) == "fix" {
+        return super::fix::start(app, job);
+    }
     let Some((act, asks, did)) = ACTS.iter().find(|a| a.0 == rq.s(1)) else { return bad(404, "그런 동작은 없어요.") };
     if !asks.is_empty() {
         super::confirmed(&d, asks)?;
@@ -34,6 +37,9 @@ pub fn act(app: &A, rq: &Rq) -> Res {
             "rerun" => rerun(app, &s),
             _ => call(app, &args(app, &s, act, &d)?),
         };
+        if done.is_ok() && *act == "rerun" {
+            write(app, job, &s, |s| s.pr_last["checks"] = json!("running"));
+        }
         if done.is_ok() {
             app.store.note_quiet(job, &format!("PR #{number} {did}"));
         }
