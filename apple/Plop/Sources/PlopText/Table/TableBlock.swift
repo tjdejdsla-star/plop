@@ -84,8 +84,7 @@ struct TableBlock: View {
             switch sheet.plan.shape {
             case .fit: TableRows(sheet: sheet, rows: rows, pins: false)
             case .wide:
-                ScrollView(.horizontal, showsIndicators: false) { TableRows(sheet: sheet, rows: rows, pins: true) }
-                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                Sideways(ground: setting.look.paper) { TableRows(sheet: sheet, rows: rows, pins: true) }
             case .cards: TableCards(sheet: sheet, rows: rows, names: table.head ?? [])
             }
             if long { More(Words.all(table.rows.count)) { whole = true }.padding(.top, setting.em(0.7)) }
@@ -236,6 +235,25 @@ struct TableWindow: View {
 extension Block.Table.Align {
     var text: TextAlignment { self == .leading ? .leading : self == .center ? .center : .trailing }
     var frame: Alignment { self == .leading ? .topLeading : self == .center ? .top : .topTrailing }
+}
+
+/// 옆으로 굴리는 칸. 오른쪽에 더 있으면 끝을 옅게 지워 알린다.
+struct Sideways<Content: View>: View {
+    let ground: Color
+    @ViewBuilder let content: Content
+    @State private var more = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { content }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 4 } action: { more = $1 }
+            .overlay(alignment: .trailing) {
+                LinearGradient(colors: [ground.opacity(0), ground], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 28)
+                    .opacity(more ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+    }
 }
 
 struct Hairline: View {

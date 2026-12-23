@@ -50,6 +50,7 @@ struct BlockReading {
         #expect(read("- 하나\n  - 둘\n    - 셋\n- 넷") == [" • 하나", "  • 둘", "   • 셋", " • 넷"])
         #expect(read("1. 가\n1. 나\n1. 다") == [" 1. 가", " 2. 나", " 3. 다"])
         #expect(read("1. 가\n- 딸린 것\n2. 나") == [" 1. 가", "  • 딸린 것", " 2. 나"])
+        #expect(read("1. 가\n   - 딸린 것\n- 새 목록") == [" 1. 가", "  • 딸린 것", " • 새 목록"])
         #expect(read("- [ ] 할 일\n- [x] 한 일") == [" [ ] 할 일", " [x] 한 일"])
         #expect(read("3) 셋\n4) 넷") == [" 3. 셋", " 4. 넷"])
         #expect(read("• 점\n· 가운데") == [" • 점", " • 가운데"])
@@ -67,7 +68,7 @@ struct BlockReading {
 
     @Test func quotes_and_callouts() {
         #expect(read("> 인용\n> 둘째\n\n글") == ["›p 인용\n둘째", "p 글"])
-        #expect(read("> [!주의] 조심해요\n> 둘째") == ["›warn: 조심해요\n둘째"])
+        #expect(read("> [!주의] 조심해요\n> 둘째") == ["warn: 조심해요\n둘째"])
         #expect(read("> 겉\n>> 속") == ["›p 겉", "››p 속"])
     }
 
@@ -106,6 +107,7 @@ struct BlockReading {
 
     @Test func math_reads_as_plain_words() {
         #expect(read("$$\n\\frac{a+b}{2} \\times x^2\n$$") == ["math (a+b)/2 × x²"])
+        #expect(read("$$a^2$$ 이 답이다\n\n$$\nb_1\n$$ 끝") == ["p <m>a²</m> 이 답이다", "math b₁", "p 끝"])
         #expect(line("넓이는 $\\pi r^2$ 예요. $5 와 $10") == "넓이는 <m>π r²</m> 예요. $5 와 $10")
     }
 

@@ -41,9 +41,18 @@ nonisolated extension Scan {
     /// 이 표시가 놓일 단계를 찾고 번호를 정한다.
     private mutating func enter(_ indent: Int, _ m: inout Marker) -> Int {
         let ordered = m.number != nil
-        while state.levels.count > 1, let last = state.levels.last, indent < last.indent - 1 { state.levels.removeLast() }
+        var closed = false
+        while state.levels.count > 1, let last = state.levels.last, indent < last.indent - 1 {
+            closed = !last.ordered
+            state.levels.removeLast()
+        }
         if let last = state.levels.last, indent < last.indent + 2 {
-            if last.ordered != ordered, !swap(to: ordered, at: indent) { nest(indent, ordered) }
+            if closed, last.ordered, !ordered {
+                // 안쪽 점 목록이 끝나고 바깥에 다시 나온 점은 새 목록이다
+                state.levels[state.levels.count - 1] = Level(indent: indent, ordered: false)
+            } else if last.ordered != ordered, !swap(to: ordered, at: indent) {
+                nest(indent, ordered)
+            }
         } else {
             nest(indent, ordered)
         }

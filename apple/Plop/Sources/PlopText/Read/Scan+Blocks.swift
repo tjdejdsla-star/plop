@@ -189,13 +189,15 @@ nonisolated extension Scan {
             noFormula = limit
             return false
         }
+        let end = stop ?? b.count, rest = min(end + 2, b.count), after = b.lineEnd(rest)
+        let alone = b.trimmed(rest..<max(rest, after)).isEmpty
+        // 한 줄 안에서 글과 섞인 것("$$a$$ 이다")은 문단이 읽는다
+        guard alone || end > l.end else { return false }
         flush()
-        let end = stop ?? b.count
         let text = Formula.plain(b.text(l.first + 2..<end))
         if !text.isEmpty { add(.math(text), depth: settle(l.indent)) }
         // 닫은 뒤에 남은 글("$$ 입니다")은 다음 줄처럼 읽는다
-        let rest = min(end + 2, b.count)
-        state.offset = b.trimmed(rest..<max(rest, b.lineEnd(rest))).isEmpty ? min(b.lineEnd(rest) + 1, b.count) : rest
+        state.offset = alone ? min(after + 1, b.count) : rest
         return true
     }
 

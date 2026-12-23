@@ -35,7 +35,7 @@ struct ChartBlock: View {
             ChartDrawing(plan: plan).scaleEffect(scale, anchor: .topLeading)
                 .frame(width: room, height: plan.size.height * scale, alignment: .topLeading)
         } else {
-            ScrollView(.horizontal, showsIndicators: false) { ChartDrawing(plan: plan) }
+            Sideways(ground: setting.look.paper) { ChartDrawing(plan: plan) }
         }
     }
 }

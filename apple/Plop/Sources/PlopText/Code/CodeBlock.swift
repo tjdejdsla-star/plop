@@ -30,7 +30,8 @@ struct CodeBlock: View {
             if folded { More(Words.all(count)) { whole = true }.padding(.horizontal, pad).padding(.bottom, pad) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
+        .background(setting.look.fill)
+        .clipShape(.rect(cornerRadius: setting.look.radius))
         .overlay(alignment: .topTrailing) { if !setting.flat, !code.open { CopyButton(text: code.text).padding(5) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Words.code(Self.name(code.language) ?? "", count))
@@ -59,8 +60,7 @@ private struct CodeRows: View {
         if setting.flat {
             text.padding(pad)
         } else {
-            ScrollView(.horizontal, showsIndicators: false) { text.fixedSize().padding(pad) }
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            Sideways(ground: setting.look.fill) { text.fixedSize().padding(pad) }
         }
     }
 

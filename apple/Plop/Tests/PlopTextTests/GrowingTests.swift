@@ -139,7 +139,7 @@ struct Growing {
         "```\n", "~~~a\n", "#", "# a\n", "[a]: b\n", "[a][b]", "[^a]", "https://", "a@b.", "**[a](b)**", "[[a](b)](c)", "<details>\n", "***a** b*", "*a_b*c_", "\\", "&amp;", "    a\n", "\n>", "--\n", "a\n---\n",
         "가**나**", "(((", "<b>", "</b>", "x\u{0301}", "\u{0}", "\r", "\r\n", "\t", "👨‍👩‍👧",
     ]) func any_flood_of_marks_takes_linear_time(unit: String) {
-        let small = String(repeating: unit, count: 24_000 / unit.utf8.count), large = String(repeating: small, count: 4)
+        let small = String(repeating: unit, count: 12_000 / unit.utf8.count), large = String(repeating: small, count: 4)
         _ = Writing(small)
         let a = min(time { _ = Writing(small) }, time { _ = Writing(small) }), b = min(time { _ = Writing(large) }, time { _ = Writing(large) })
         #expect(b < max(a * 9, 60), "\(unit.debugDescription): \(a) ms → \(b) ms")

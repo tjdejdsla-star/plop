@@ -82,13 +82,12 @@ struct ProseText {
 
     private func sign(_ mark: Block.Mark, depth: Int, style: NSParagraphStyle) -> NSAttributedString {
         let pad = String(repeating: "  ", count: max(0, depth - 1))
-        var look = attributes(setting.text, .faint, style)
+        var look = attributes(setting.text, .soft, style)
         switch mark {
         case .dot:
             look[.copyAs] = pad + "• "
             return NSAttributedString(string: "\t" + (depth > 1 ? "–" : "•") + "\t", attributes: look)
         case .number(let n):
-            look[.foregroundColor] = palette.soft
             look[.copyAs] = pad + "\(n). "
             return NSAttributedString(string: "\t\(n).\t", attributes: look)
         case .check(let done):

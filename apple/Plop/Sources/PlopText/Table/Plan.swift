@@ -56,10 +56,11 @@ nonisolated struct TablePlan: Equatable, Sendable {
         let long = wants.indices.filter { wants[$0] > needs[$0] }
         let fixed = wants.indices.filter { wants[$0] <= needs[$0] }.reduce(0) { $0 + wants[$1] }
         let share = long.isEmpty ? 0 : (free - fixed) / CGFloat(long.count)
-        // 긴 글이 든 칸마다 일곱 글자는 들어가야 읽을 만하다
-        if needs.reduce(0, +) <= free, share >= em * 7 || flat { return (.fit, shrink(wants, needs, to: free)) }
-        let wordy = wants.contains { $0 > em * 13 }
-        if flat || (free < 460 && wordy && table.head != nil && n >= 2 && table.rows.count <= 40) { return (.cards, wants) }
+        // 좁은 화면에서 긴 글이 든 칸이 둘 이상이면 한 칸에 몇 글자씩 끊기는 것보다 카드가 읽기 좋다
+        let wordy = wants.count { $0 > em * 13 }, narrow = free < 460 && table.head != nil && n >= 2 && table.rows.count <= 40
+        let tight = narrow && wordy >= 2 && share < em * 10.5
+        if needs.reduce(0, +) <= free, flat || (share >= em * 7 && !tight) { return (.fit, shrink(wants, needs, to: free)) }
+        if flat || (narrow && wordy > 0) { return (.cards, wants) }
         return (.wide, wants.map { min($0, em * 18).rounded(.up) })
     }
 
