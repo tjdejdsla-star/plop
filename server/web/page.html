@@ -5832,7 +5832,7 @@ function applyState(st){
   if(!mem) memTold=''; else if(mem.k!==memTold){ memTold=mem.k; if(!shOpen) toast(String(mem.t).slice(0,80)) }
   // plopfix-336: 사용 한도 주의 (state.limit = {key, level, text}): 한도에 닿아 쉬는 AI 가 있거나, 남은 한도로 일을 다 못 끝낼 것 같을 때 한 번 띄우고 사용량 화면에 남긴다. state.redo = 다시 할 일
   D.limit=st.limit&&st.limit.text?st.limit:null; D.redo=Array.isArray(st.redo)?st.redo:[];
-  if(!D.limit) limTold=''; else if(D.limit.key!==limTold){ limTold=D.limit.key; if(!shOpen){ if(D.limit.level==='stop') haptic('warning','warn',undefined,'alert'); toast(String(D.limit.text).slice(0,90),'보기',function(){ show('use') },0,2) } }
+  if(!D.limit) limTold=''; else if(D.limit.key!==limTold){ limTold=D.limit.key; if(!shOpen){ if(D.limit.level==='stop') haptic('warning','warn',undefined,'alert'); tellLimit(String(D.limit.text).slice(0,90)) } }
   if(!first){ var nf=D.jobs.filter(function(j){ return j.failed&&!wasFail[j.id] })[0]; if(nf&&!shOpen){ haptic('warning','warn',undefined,'alert'); toast('멈춘 일이 있어요 · '+(nf.full||nf.title),'보기',function(){ sheetJob(nf) },0,3) } }
   if(st.mine) D.mine=st.mine.map(function(m){ return {id:String(m.id),title:String(m.title||''),from:m.from?String(m.from):'',done:!!m.done,doneAt:m.at||'',doneDay:m.day||'',job:m.job!=null?m.job:null,note:m.note?String(m.note).slice(0,2000):'',kind:m.kind?String(m.kind):'',due:m.due&&typeof m.due.day==='string'?{day:m.due.day,time:typeof m.due.time==='string'?m.due.time:''}:null} });   // API v1.2: what I have to do myself (플롭-537: kind·due 도 둔다)
   if(st.mine){ mineLive=true; mineTold={} }
@@ -8224,6 +8224,7 @@ function toast(t,act,fn,ms,lv){ if(lv&&toastLv&&toastLv<lv&&toastEl.classList.co
   else if(act){ var b=h('button',null,act); b.type='button'; b.onclick=function(){ toastEl.classList.remove('on'); fn() }; toastEl.appendChild(b) }
   toastEl.onclick=(typeof act==='string'&&/보기|열기/.test(act))?function(e){ if(e.target.tagName!=='BUTTON'){ var b=toastEl.querySelector('button'); if(b) b.click() } }:null;   // 12-17 줄을 눌러도 그 창으로
   toastEl.classList.add('on'); toastT=setTimeout(function(){ toastEl.classList.remove('on') },ms||(act?4400:2400)) }
+function tellLimit(t){ toast(t,'보기',function(){ show('use') },0,2) }
 function copyText(s){ function ok(){ toast('파일 위치를 복사했어요') } function old(){ try{ var t=document.createElement('textarea'); t.value=s; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok() }catch(e){ toast('복사하지 못했어요') } }
   if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(ok,old); else old() }
 

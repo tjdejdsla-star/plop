@@ -101,6 +101,9 @@ function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
 const windowNote=wToast,newsNote=toast,covered=()=>!!q('.frame',SR)?.inert;
 wToast=(t,act,fn,ms)=>covered()?message(t,fn||null,act,ms):windowNote(t,act,fn,ms);
 toast=(t,act,fn,ms,lv)=>!covered()?newsNote(t,act,fn,ms,lv):/보기$/.test(act||'')?undefined:message(t,fn||null,act,ms||undefined);
+/* 한도에 닿은 것은 목록에 없는 소식이라 여기서도 띄우고, 이 화면의 설정을 연다 */
+const limitNote=tellLimit;
+tellLimit=t=>covered()?message(t,()=>preferences('use'),'보기'):limitNote(t);
 function failure(e,text='연결하지 못했어요. 다시 해 주세요'){
  return e?.plop&&e.message?e.message:text
 }
