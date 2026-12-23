@@ -17,6 +17,22 @@ pub fn ga(w: &str) -> String {
     format!("{w}{}", if batchim(w) > 0 { "이" } else { "가" })
 }
 
+/// 영어 낱말 뒤의 조사는 띄우고 한글 뒤는 붙인다.
+fn apart(w: &str, josa: &str) -> String {
+    let korean = w.trim_end().chars().last().is_some_and(|c| ('가'..='힣').contains(&c));
+    format!("{}{}{josa}", w.trim_end(), if korean { "" } else { " " })
+}
+
+/// "Gemini 가", "로컬 모델이"
+pub fn ga_apart(w: &str) -> String {
+    apart(w, if batchim(w) > 0 { "이" } else { "가" })
+}
+
+/// "Gemini 는", "로컬 모델은"
+pub fn neun_apart(w: &str) -> String {
+    apart(w, if batchim(w) > 0 { "은" } else { "는" })
+}
+
 /// "Claude로", "모델로", "높음으로"
 pub fn ro(w: &str) -> String {
     format!("{w}{}", if batchim(w) == 1 { "으로" } else { "로" })

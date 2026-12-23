@@ -35,7 +35,8 @@ fn made_ko(b: &Booked, at: f64) -> String {
     } else {
         format!("예약했어요({}번). {next}에 {} {act}.", b.id, object(&what))
     };
-    base + &extra(b, at)
+    let off = if b.status == "paused" { " 새로 받은 예약이라 꺼 둔 채로 두었어요." } else { "" };
+    base + &extra(b, at) + off
 }
 
 fn extra(b: &Booked, at: f64) -> String {
@@ -89,6 +90,9 @@ fn made_en(b: &Booked, at: f64) -> String {
     }
     if let Some(p) = &b.project {
         out.push(format!("In the {p} project."));
+    }
+    if b.status == "paused" {
+        out.push("It came from outside, so it starts turned off.".into());
     }
     out.join(" ")
 }

@@ -36,8 +36,11 @@ jobs:
           workspaces: windows
           key: test
           cache-on-failure: true
+      # What is handed over waits when no AI is installed, and this machine has none. Any program will do: the tests never ask it anything.
       - name: Test
         run: cargo test --workspace --no-fail-fast
+        env:
+          PLOP_CLAUDE: C:\Windows\System32\where.exe
       # A permission card shown as a real Windows notice, and its button pressed the way a person would.
       - name: Press a notice
         if: always()
@@ -73,7 +76,7 @@ jobs:
           key: release
           cache-on-failure: true
       - name: Build
-        run: cargo build --release -p plop-app
+        run: cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
       - name: Make the installer
         shell: pwsh
         run: |
@@ -81,7 +84,7 @@ jobs:
           "VERSION=$version" >> $env:GITHUB_ENV
           $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis --yes --no-progress | Out-Null }
-          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
+          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -102,6 +105,36 @@ jobs:
         with:
           name: pictures
           path: ${{ runner.temp }}/check
+          retention-days: 14
+
+  # The real Claude Code and Codex, installed the official way and talked to through plop. No account and no real model: a server on this
+  # machine answers for the model, and the sign-ins are made up.
+  realai:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+          key: realai
+          cache-on-failure: true
+      - name: Build
+        run: cargo build -p plop-core -p plop-app
+      - name: Install the real programs and go through everything
+        shell: pwsh
+        run: .\installer\realai.ps1 -Plop "$PWD\target\debug\plop-core.exe" -App "$PWD\target\debug\plop.exe" -Out "$env:RUNNER_TEMP\realai"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: realai
+          path: |
+            ${{ runner.temp }}/realai/**/plop-out.txt
+            ${{ runner.temp }}/realai/**/plop.log
+            ${{ runner.temp }}/realai/**/asked.jsonl
           retention-days: 14
 
   # The same installer on a Windows 11 desktop: the runners above are Windows Server. Arm runs our x64 program translated,

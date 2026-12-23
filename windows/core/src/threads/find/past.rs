@@ -91,7 +91,7 @@ pub fn notes(s: &Store, ask: &Ask, limit: usize) -> Value {
         }
     }
     for m in s.try_q("SELECT * FROM memos ORDER BY id DESC LIMIT 2000", []).unwrap_or_default() {
-        let hit = score(&["title", "summary", "intent", "url"].map(|k| m.s(k)).join(" "), &ask.words);
+        let hit = score(&["title", "summary", "body", "intent", "program", "tags", "source", "url"].map(|k| m.s(k)).join(" "), &ask.words);
         if hit > 0 || ask.words.is_empty() {
             let title = m.os("title").filter(|t| !t.is_empty()).unwrap_or(m.s("url"));
             hits.push((hit, m.f("created"), json!({"kind": "memo", "id": m.i("id"), "title": title, "text": head(&one_line(m.s("summary")), 160)})));

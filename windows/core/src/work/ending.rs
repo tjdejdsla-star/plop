@@ -6,6 +6,7 @@ use crate::app::A;
 use crate::conf;
 use crate::engines::{self, Fail};
 use crate::result;
+use crate::site::Done;
 use crate::store::{NewAsk, Row};
 use crate::talk::hand;
 use crate::util::*;
@@ -16,15 +17,16 @@ const SUMMARY_MAX: usize = 300;
 const TEXT_MAX: usize = 20000;
 const NAME_MAX: usize = 40;
 
-pub fn finish(app: &A, j: &Row, took: &Took) {
-    let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
+pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
+    let words = site.words(&took.out.text);
+    let (s, jid, text) = (&app.store, j.i("id"), words.as_str());
     offline::forget(s, jid);
     let quick = j.s("kind") == "quick";
     if !quick {
         s.update_job(jid, json!({"step": 3}));
     }
     let mut d = result::digest(j, text);
-    keep_plans(app, jid, &d.plans);
+    keep_plans(app, &d.plans);
     if quick {
         return quick::finish(app, j, text);
     }
@@ -56,15 +58,15 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     if conf::get()["baton"] != false {
         handoff::write_baton(app, j, &summary, d.fin.path.as_deref(), text);
     }
-    d.fin.summary = Some(summary);
+    d.fin.summary = Some(site.summary(summary));
     s.finish_job(jid, d.fin);
 }
 
 /// 사용자가 적어 달라고 한 일정. 때를 못 읽은 것도 잃지 않게 적어 둔다.
-fn keep_plans(app: &A, jid: i64, plans: &[[String; 3]]) {
+fn keep_plans(app: &A, plans: &[[String; 3]]) {
     for [what, note, when] in plans {
         if crate::schedule::plan(app, what, when).is_none() {
-            hand::keep(app, &one_line(&format!("{what} {note} {when}")), Some(jid));
+            hand::keep(app, &one_line(&format!("{what} {note} {when}")));
         }
     }
 }
@@ -81,10 +83,6 @@ fn rename(app: &A, j: &Row, text: &str) {
     }
     app.store.update_job_quiet(j.i("id"), json!({"title": name}));
     app.store.note_quiet(j.i("id"), &format!("이어 시킨 일에 맞춰 이름을 바꿨어요: {} → {name}", j.s("title")));
-}
-
-fn tail(s: &str, n: usize) -> String {
-    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
 }
 
 /// 멈춘 것으로 적는다. 화면과 알림은 저장소가 보낸다.
@@ -120,7 +118,7 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
             format!("{label} 가 {}분 동안 아무 소식 없이 멈춰 있어서 끊었어요. '다시'를 누르면 이어서 해요.", took.silent.unwrap_or(0))
         }
         Fail::Down if took.mute || took.acted => format!("{} 답 없이 멈췄어요. '다시'를 누르면 이어서 해요.", super::ga(label)),
-        Fail::Down => format!("{label} 에 닿지 못했어요. 켜져 있는지 확인해 주세요."),
+        Fail::Down => engines::down_text(c.engine.as_ref()),
         Fail::Timeout => "너무 오래 걸려서 멈췄어요.".into(),
         _ if now() - took.began >= took.limit.as_secs_f64() - 5.0 => "너무 오래 걸려서 멈췄어요.".into(),
         _ => format!("작업이 끝까지 가지 못했어요.{}", why_line(&took.out.text)),

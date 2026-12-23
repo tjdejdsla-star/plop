@@ -42,6 +42,12 @@ pub fn profile_dir(c: &Value) -> Option<PathBuf> {
     Some(dir)
 }
 
+/// 설정에 적은 환경 변수(회사의 중계 서버 주소 등). 글과 숫자만.
+pub fn extra_env(c: &Value) -> Vec<(String, String)> {
+    let word = |v: &Value| v.as_str().map(String::from).or_else(|| v.is_number().then(|| v.to_string()));
+    c["env"].as_object().into_iter().flatten().filter(|(k, _)| !k.is_empty()).filter_map(|(k, v)| Some((k.clone(), word(v)?))).collect()
+}
+
 fn make(name: &str, c: Value) -> Option<E> {
     if truthy(&c["off"]) {
         return None;
@@ -81,7 +87,7 @@ pub fn models_of(c: &Value) -> Option<Vec<String>> {
 /// 역할에 쓸 (AI, 모델) 차례. want("codex" 또는 "claude:opus")가 있으면 그것을 맨 앞에 둔다. 지금 쓸 수 없거나 쉬는 것은 뺀다.
 pub fn chain(app: &A, role: Role, want: Option<&str>) -> Vec<(E, String)> {
     let mut out: Vec<(E, String)> = vec![];
-    for (name, model) in order(role, want) {
+    for (name, model) in listed(role, want) {
         let Some(e) = get(&name).filter(|e| e.available() && cool::resting(app, &name).is_none()) else { continue };
         let Some(model) = awake(app, &e, &model) else { continue };
         if !out.iter().any(|(o, m)| o.name() == name && *m == model) {
@@ -94,7 +100,7 @@ pub fn chain(app: &A, role: Role, want: Option<&str>) -> Vec<(E, String)> {
 }
 
 /// 설정에 적힌 차례. want 에 모델이 없으면 그 AI 에 적어 둔 모델을 쓴다.
-fn order(role: Role, want: Option<&str>) -> Vec<(String, String)> {
+pub fn listed(role: Role, want: Option<&str>) -> Vec<(String, String)> {
     let c = conf::get();
     let refs: Vec<(String, String)> =
         c["roles"][role.name()].as_array().into_iter().flatten().map(|r| (st(&r["engine"]).to_string(), st(&r["model"]).to_string())).collect();

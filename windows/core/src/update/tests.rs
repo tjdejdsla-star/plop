@@ -1,6 +1,7 @@
 //! 가짜 릴리스 서버로 받기와 확인을, 저장소로 때 정하기를 본다. 진짜 GitHub 은 부르지 않는다.
 use super::*;
 use crate::store::memory_store;
+use crate::temp::folder;
 use std::io::{Read, Write};
 
 /// 온 요청마다 answer(주소)가 준 (끝 번호, 몸통)으로 답하는 서버. 주소를 준다.
@@ -33,16 +34,9 @@ fn found(version: &str, url: String, body: &[u8]) -> Found {
     }
 }
 
-fn temp(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("plop-update-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
 #[test]
 fn a_file_that_differs_from_the_release_is_thrown_away() {
-    let d = temp("file");
+    let d = folder("update");
     let at = server(|_| (200, b"setup".to_vec()));
     let to = d.join("plop-9.0.0-setup.exe");
     let good = found("9.0.0", format!("{at}/a"), b"setup");
@@ -56,14 +50,13 @@ fn a_file_that_differs_from_the_release_is_thrown_away() {
     assert_eq!(fetch::download(&Found { size: 9, ..good.clone() }, &to), other, "알려 준 것보다 짧다");
     assert_eq!(fetch::download(&Found { digest: String::new(), ..good }, &to), Err("릴리스에 파일 확인 값이 없어요".into()));
     assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0, "받다 만 것도 남지 않는다");
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 #[test]
 fn a_server_that_refuses_gives_its_number() {
     let at = server(|_| (404, b"{}".to_vec()));
     assert_eq!(fetch::releases(&at, REPO), Err("404".into()));
-    let to = std::env::temp_dir().join("plop-none-setup.exe");
+    let to = folder("update").join("setup.exe");
     assert_eq!(fetch::download(&found("9.0.0", format!("{at}/a"), b"x"), &to), Err("새 판을 받지 못했어요(404)".into()));
     assert!(!to.exists());
 }
@@ -127,14 +120,13 @@ fn only_a_higher_version_is_waiting_and_the_reason_is_shown() {
 
 #[test]
 fn the_version_before_is_the_highest_lower_one() {
-    let d = temp("kept");
+    let d = folder("update");
     for name in ["plop-1.17.0.exe", "plop-1.9.0.exe", "plop-1.18.0.exe", "plop-1.19.0-setup.exe", "swap.log"] {
         std::fs::write(d.join(name), "x").unwrap();
     }
     assert_eq!(kept(&d).iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["1.18.0", "1.17.0", "1.9.0"]);
     assert_eq!(before(&d, "1.18.0").unwrap().0, "1.17.0");
     assert_eq!(before(&d, "1.9.0"), None);
-    std::fs::remove_dir_all(&d).unwrap();
 }
 
 #[test]

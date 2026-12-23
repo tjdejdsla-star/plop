@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// 켜 둘 수 있는 예약 수
 const MAX_ON: i64 = 50;
 pub const MAX_TEXT: usize = 2000;
+const NEW_IS_OFF: &str = "새로 받은 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요.";
 /// 끝난·지운 예약을 표에 남겨 두는 날 수. 일정은 지난 뒤에도 달력에 남아야 해서 더 오래 둔다
 const KEEP: f64 = 14.0 * 86400.0;
 const KEEP_EVENT: f64 = 400.0 * 86400.0;
@@ -244,6 +245,11 @@ pub fn due(s: &Store, now: f64) -> Vec<Booked> {
     s.q("SELECT * FROM sched WHERE status='on' AND next IS NOT NULL AND next<=? ORDER BY next, id", [now]).iter().map(|r| Booked::read(s, r)).collect()
 }
 
+/// 사람이 아닌 곳(신호, 다른 AI, 일의 결과)에서 생긴 예약인가. 남의 글이 사람 없이 도는 일을 만들지 못하게 꺼 둔 채로 적는다.
+fn from_outside(src: &str) -> bool {
+    matches!(src, "signal" | "webhook" | "agent" | "mail" | "calendar" | "github" | "hook") || src.starts_with("job")
+}
+
 /// 예약 하나를 적는다. 못 적으면 사람에게 할 말.
 pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
     let (text, at) = (head(&one_line(&new.text), MAX_TEXT), now());
@@ -260,9 +266,10 @@ pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
         if on >= MAX_ON {
             return Err(format!("예약이 {MAX_ON}개로 가득 찼어요. 안 쓰는 것을 지운 뒤 다시 해 주세요."));
         }
+        let (status, note) = if from_outside(from.src) { ("paused", Some(NEW_IS_OFF)) } else { ("on", None) };
         s.ins(
-            "INSERT INTO sched(text,att,want,kind,rule,say,next,status,src,created,updated) VALUES(?,?,?,?,?,?,?,'on',?,?,?)",
-            (&text, from.att, from.want, new.kind, new.when.rule.text(), &said, new.when.next, from.src, at, at),
+            "INSERT INTO sched(text,att,want,kind,rule,say,next,status,last_note,src,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (&text, from.att, from.want, new.kind, new.when.rule.text(), &said, new.when.next, status, note, from.src, at, at),
         )
     };
     extend(s, id, new, from.thread);

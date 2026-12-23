@@ -65,9 +65,24 @@ function generalBody(){
   return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
+/* 말 한 줄이 일이 되면 서버는 그 일을 말보다 먼저 준다. 말과 그 답 뒤로 일을 옮기고, 이미 보이는 말을 일이 또 되풀이하지 않게 한다. 중계 말(relay)은 일 줄이 대신한다 */
+function threadLines(){
+ const lines=timeline().filter(r=>!r.relay),asked=new Map();
+ for(const job of lines.filter(r=>r.kind==='job'&&r.ask)){
+  const me=lines.find(r=>r.who==='me'&&r.text&&Math.abs(r.at-job.at)<30&&(r.text.includes(job.ask)||job.ask.includes(r.text)));
+  if(me)asked.set(job,me)
+ }
+ for(const [job,me] of asked){
+  const at=lines.indexOf(job);if(at>lines.indexOf(me))continue;
+  lines.splice(at,1);let to=lines.indexOf(me)+1;
+  while(lines[to]&&(asked.get(lines[to])===me||lines[to].kind==='talk'&&lines[to].who!=='me'))to++;
+  lines.splice(to,0,job)
+ }
+ return {lines,asked}
+}
 function threadBody(){
- let prior='',body='';
- for(const r of timeline()){
+ const {lines,asked}=threadLines();let prior='',body='';
+ for(const r of lines){
   if(r.relocated?.thread){
    body+=textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
    continue
@@ -78,7 +93,7 @@ function threadBody(){
    if(r.failed)body+='<p class="error">답을 마치지 못했어요</p>'
   }
   if(r.kind==='job'){
-   if(r.ask&&r.ask!==prior)body+=myLine(r.ask,r.at);prior='';
+   if(r.ask&&r.ask!==prior&&!asked.has(r))body+=myLine(r.ask,r.at);prior='';
    const busy=['planning','running'].includes(r.status);
    body+=plopLine(r.summary||r.now||r.title,r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model);
    const steps=asList(r.plan).length?asList(r.plan):asList(r.steps);

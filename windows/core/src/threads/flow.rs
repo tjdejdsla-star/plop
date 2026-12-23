@@ -29,6 +29,16 @@ fn live(jobs: &[&Row]) -> bool {
 }
 
 pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
+    let p = of_jobs(s, page, t);
+    if p.name == "me" {
+        return p;
+    }
+    // 담아 둔 메모를 꺼내 여쭤본 스레드는 고르실 때까지 내 차례다
+    let Some(need) = crate::memo::need(s, t.i("id")) else { return p };
+    Phase { name: "me", now: st(&need["text"]).into(), need, steps: p.steps, ..Phase::default() }
+}
+
+fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
     let jobs = page.jobs(t.i("id"));
     let signal = page.signals.get(&t.i("id")).map(crate::signals::need);
     let mut need = match need(s, page, &jobs) {

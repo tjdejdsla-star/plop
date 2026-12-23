@@ -123,7 +123,8 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
     let s = &app.store;
     let Some(e) = s.entry(entry) else { return };
     let cards = planning(s, entry);
-    if cards.is_empty() {
+    // 바깥에서 온 신호는 늘 일 하나다. 남이 쓴 글이 AI 를 시켜 일을 늘리거나 고쳐 적지 못하게 읽히지 않는다
+    if cards.is_empty() || e.s("src") == "signal" {
         return;
     }
     for id in &cards {
@@ -181,7 +182,7 @@ impl Plan<'_> {
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);
         self.feedback(&notes, items.is_empty() && mine.is_empty());
         if !mine.is_empty() {
-            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i), None)).collect();
+            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i))).collect();
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();

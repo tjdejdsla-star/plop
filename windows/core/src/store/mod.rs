@@ -9,6 +9,7 @@
 //! 자물쇠는 같은 스레드가 겹쳐 잡아도 된다. 여러 물음을 한 덩어리로 할 때는 `let _g = store.lock();`
 mod asks;
 mod jobs;
+mod mend;
 mod msgs;
 mod public;
 mod talk;

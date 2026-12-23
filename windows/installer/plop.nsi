@@ -1,7 +1,7 @@
 ﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
 ; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
-;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DOUT=plop-setup.exe plop.nsi
+;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-setup.exe plop.nsi
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
@@ -128,21 +128,32 @@ Function KeepBoot
   ${EndIf}
 FunctionEnd
 
-; 켜져 있으면 끝낸 뒤 파일을 바꾼다
+; 켜져 있으면 끝낸 뒤 파일을 바꾼다. 끝난 뒤에도 백신이나 ARM PC 의 번역기(XtaCache)가 파일을 몇 초 잡고 있곤 해서
+; 10초까지 기다려 보고, 그래도 놓지 않으면 옆으로 비켜 둔다(쓰는 중인 파일도 이름은 바뀐다)
 !macro END_PLOP un
 Function ${un}EndPlop
   IfFileExists "$INSTDIR\plop.exe" 0 done
   again:
   ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${For} $1 1 40
+    ClearErrors
+    FileOpen $0 "$INSTDIR\plop.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      Goto done
+    ${EndIf}
+    Sleep 250
+  ${Next}
+  Delete "$INSTDIR\plop-old.exe"
   ClearErrors
-  FileOpen $0 "$INSTDIR\plop.exe" a
+  Rename "$INSTDIR\plop.exe" "$INSTDIR\plop-old.exe"
   ${If} ${Errors}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(BUSY)" /SD IDCANCEL IDRETRY again
     SetErrorLevel 3
     Quit
   ${EndIf}
-  FileClose $0
   done:
+  Delete "$INSTDIR\plop-old.exe"
 FunctionEnd
 !macroend
 !insertmacro END_PLOP ""
@@ -174,6 +185,12 @@ Section
   Call EndPlop
   SetOutPath "$INSTDIR"
   File "/oname=plop.exe" "${EXE}"
+  ; 터미널에서 쓰는 plop. 지금 쓰고 있으면(plop wait) 그대로 두고 다음 판에서 바꾼다
+  SetOutPath "$INSTDIR\bin"
+  SetOverwrite try
+  File "/oname=plop.exe" "${CLI}"
+  SetOverwrite on
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
 
@@ -212,6 +229,10 @@ Section "Uninstall"
   keep:
 
   Delete "$SMPROGRAMS\plop.lnk"
+  nsExec::Exec '"$INSTDIR\bin\plop.exe" --unlink'
+  Pop $0
+  Delete "$INSTDIR\bin\plop.exe"
+  RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\plop.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

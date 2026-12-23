@@ -43,7 +43,9 @@ fn candidates(s: &Store) -> Vec<Row> {
          UNION {}",
         crate::signals::THREADS
     );
-    s.q(&format!("SELECT * FROM threads WHERE state!='hidden' AND id IN ({sql}) ORDER BY updated DESC"), (t - INBOX_DAYS * DAY, t - NEW_DAYS * DAY))
+    let asked = crate::memo::threads_out(s).iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let sql = format!("SELECT * FROM threads WHERE state!='hidden' AND (id IN ({sql}) OR id IN ({asked})) ORDER BY updated DESC");
+    s.q(&sql, (t - INBOX_DAYS * DAY, t - NEW_DAYS * DAY))
 }
 
 pub fn brief(s: &Store) -> Brief {

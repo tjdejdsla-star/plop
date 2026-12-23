@@ -1,0 +1,21 @@
+#output[data-tab=terminal]{--term-paper:#151515;--term-ink:#d4d4d4;background:var(--term-paper);color:var(--term-ink);display:flex;flex-direction:column}
+.term-tabs{display:flex;gap:3px;overflow:auto;padding:6px;flex:none}
+.term-tabs .text{font-size:12px;flex:none;color:#a0a0a0}
+.term-tabs .text:is(:hover,.chosen){background:#262626;color:#ececec}
+.terminal{display:flex;flex-direction:column;min-height:0;flex:1;font:13px/1.63 var(--mono)}
+.terminal pre{font:inherit;white-space:pre-wrap;overflow:auto;flex:1;padding:10px 16px 18px;scrollbar-color:#555 transparent}
+#run{display:flex;align-items:center;gap:5px;margin:10px;padding:6px 8px;background:#242424;border-radius:11px}
+#run button{color:#ccc}
+#run input{padding:0 7px}
+/* 껍데기의 화면. 줄의 높이 16px 은 terminal.js 의 LINE 과 같게. 줄 긋는 글자가 위아래로 이어지게 좁게 둔다 */
+.terminal pre.shell{position:relative;font:13px/16px var(--mono);letter-spacing:0;margin:6px 0 4px 12px;padding:0;overflow:hidden auto;white-space:pre;cursor:text}
+.shell .scrolled{white-space:pre-wrap;word-break:break-all}
+.shell div>div{min-height:16px}
+.shell span{padding-block:1px}
+/* 글꼴에 없는 글자의 너비를 칸에 맞춘다. 두 칸짜리(한글)는 조금 크게 그려 벌어져 보이지 않게 */
+.shell :is(b,i){display:inline-block;width:calc(var(--cell)*2);height:16px;font-weight:inherit;font-style:inherit;font-size:1.12em;vertical-align:top;text-align:center;white-space:pre}
+.shell i{width:var(--cell);font-size:1em}
+.shell .cursor{box-shadow:inset 0 0 0 1px #a0a0a0}
+.shell:focus-within .cursor{background:#d4d4d4;color:#151515;box-shadow:none}
+.shell .typing{position:absolute;left:0;top:0;width:calc(var(--cell)*2);height:16px;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:none;color:transparent;caret-color:transparent;font:inherit;white-space:pre;z-index:1}
+.shell .typing.composing{width:auto;min-width:calc(var(--cell)*2);background:#d4d4d4;color:#151515;field-sizing:content}
