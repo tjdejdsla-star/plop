@@ -3,18 +3,22 @@ import Foundation
 // MARK: - AI 와 사용량
 
 extension API {
-    public static let engines = Query<[Engine]>(get("/engines", ["models": "1"], patience: 40)) { json in
-        json["engines"].list.isEmpty ? nil : json["engines"].all()
-    }
+    public static let engines = Query<Engines>(get("/engines", ["models": "1"], patience: 40))
     /// 새로 깐 AI 를 찾아본다.
     public static let findEngines = post("/engines/scan", patience: 60)
     public enum EngineAct: String, Sendable { case install, login, open }
     public static func connect(engine id: String, _ act: EngineAct) -> Call {
         post("/engines/connect", ["id": .string(id), "do": .string(act.rawValue)], patience: 60)
     }
-    /// 새 일에 쓸 AI, 모델, 공들이는 정도.
-    public static func use(engine id: String, model: String? = nil, effort: Effort? = nil) -> Call {
-        post("/engines", ["engine": .string(id), "model": JSON(model), "effort": JSON(effort?.rawValue)])
+    /// 어떤 일을 누구에게 먼저 맡길지. 앞의 것이 쉬면 다음 것이 한다.
+    public static func set(role: Engines.Role, _ order: [Engines.Seat]) -> Call {
+        post("/engines", ["roles": [role.rawValue: .array(order.map(\.body))]])
+    }
+    public static func set(choosing: Engines.Choosing? = nil, saving: Engines.Saving? = nil) -> Call {
+        var route: [String: JSON] = [:]
+        if let choosing { route["mode"] = .string(choosing.rawValue) }
+        if let saving { route["save"] = .string(saving.rawValue) }
+        return post("/engines", ["route": .object(route)])
     }
 
     public static func refreshUsage(engine: String? = nil) -> Call { post("/usage/refresh", ["engine": JSON(engine)], patience: 60) }
@@ -107,25 +111,25 @@ extension API {
     public static func set(notice: NoticeChange) -> Call { post("/notify/settings", notice.body) }
 
     public enum NoticeChange: Sendable, Hashable {
-        case quiet(Bool)
-        case span(from: String, to: String)
-        case push(Bool)
-        case done(Bool)
-        case problem(Bool)
-        case news(Bool)
+        /// 조용히 할 시간. nil 이면 늘 알린다.
+        case quiet(String?)
+        case done(Notice.When)
+        case problem(Notice.When)
+        case news(Notice.When)
         case view(Notice.View)
-        case sound(Bool)
+        case sound(Notice.Sound)
+        /// 알림에 내용을 적지 않는다.
+        case hides(Bool)
 
         var body: JSON {
             switch self {
-            case .quiet(let on): ["quiet": .bool(on)]
-            case .span(let from, let to): ["span": .array([.string(from), .string(to)])]
-            case .push(let on): ["push": .bool(on)]
-            case .done(let on): ["done": .bool(on)]
-            case .problem(let on): ["problem": .bool(on)]
-            case .news(let on): ["news": .bool(on)]
+            case .quiet(let span): ["quiet": .string(span ?? "")]
+            case .done(let when): ["done": .string(when.rawValue)]
+            case .problem(let when): ["problem": .string(when.rawValue)]
+            case .news(let when): ["news": .string(when.rawValue)]
             case .view(let view): ["news_view": .string(view.rawValue)]
-            case .sound(let on): ["sound": .bool(on)]
+            case .sound(let sound): ["sound": .string(sound.rawValue)]
+            case .hides(let on): ["hide": .bool(on)]
             }
         }
     }
@@ -143,7 +147,9 @@ extension API {
 // MARK: - 처음, 새 판, 나
 
 extension API {
-    public static func finish(firstRun task: FirstRun.Task) -> Call { post("/firstrun/todo", ["done": .string(task.rawValue)]) }
+    public static func finishFirstRun(level: Level, allowsNotice: Bool?) -> Call {
+        post("/firstrun", ["perm": .string(level.rawValue), "notify": JSON(allowsNotice)])
+    }
     public static let closeFirstRun = post("/firstrun/todo", ["close": true])
 
     public static let update = Query<Update>(get("/update"))
@@ -152,9 +158,12 @@ extension API {
 
     public static func set(depth: Depth) -> Call { post("/report/level", ["report_level": .string(depth.rawValue)]) }
 
-    public static let traits = Query<[Trait]>.list(get("/memory"), at: "items")
-    public static func accept(trait: String) -> Call { post("/memory/\(escape(trait))/accept") }
-    public static func forget(trait: String) -> Call { post("/memory/\(escape(trait))/forget") }
+    public static let sheets = Query<[Sheet]>.list(get("/memory"), at: "sheets")
+    public static func sheet(_ id: String) -> Query<Sheet> { Query(get("/memory/\(escape(id))")) }
+    /// 다른 데서 먼저 고쳤으면 거절된다(409).
+    public static func write(sheet id: String, _ text: String, version: String?) -> Query<Sheet> {
+        Query(post("/memory/\(escape(id))", ["text": .string(text), "ver": JSON(version)]))
+    }
     public static func fix(problem: String) -> Call { post("/diag/fix", ["id": .string(problem)], patience: 60) }
 }
 
@@ -163,8 +172,9 @@ extension API {
 extension API {
     public static func folder(_ path: String, in root: String) -> Query<Folder> { Query(get("/files", ["where": root, "path": path])) }
     public static func page(_ path: String, in root: String) -> Query<Page> { Query(get("/files/read", ["where": root, "path": path])) }
-    public static func write(_ path: String, in root: String, _ text: String, tag: String?) -> Query<Page> {
-        Query(post("/files/write", ["where": .string(root), "path": .string(path), "text": .string(text), "etag": JSON(tag)]))
+    /// 고친 글을 남기고 새 표를 받는다. 다른 데서 먼저 고쳤으면 거절된다(409).
+    public static func write(_ path: String, in root: String, _ text: String, tag: String?) -> Query<String> {
+        Query(post("/files/write", ["where": .string(root), "path": .string(path), "text": .string(text), "etag": JSON(tag)])) { $0["etag"].text }
     }
 
     public static func find(_ text: String, in kind: Found.Kind? = nil, limit: Int = 40) -> Query<Findings> {
@@ -176,15 +186,15 @@ extension API {
         Query(post("/term", ["where": JSON(folder), "run": JSON(run), "cols": .int(columns), "rows": .int(rows)]))
     }
     /// 새로 나온 것이 있을 때까지 잠깐 기다렸다가 답한다.
-    public static func output(terminal: Int, since: Int) -> Query<Output> {
-        Query(get("/term/\(terminal)", ["since": String(since), "wait": "20"], patience: 35))
+    public static func output(terminal: String, since: Int) -> Query<Output> {
+        Query(get("/term/\(escape(terminal))", ["since": String(since), "wait": "20"], patience: 35))
     }
-    public static func type(terminal: Int, _ data: String) -> Call { post("/term/\(terminal)/input", ["data": .string(data)]) }
-    public static func resize(terminal: Int, columns: Int, rows: Int) -> Call {
-        post("/term/\(terminal)/resize", ["cols": .int(columns), "rows": .int(rows)])
+    public static func type(terminal: String, _ data: String) -> Call { post("/term/\(escape(terminal))/input", ["data": .string(data)]) }
+    public static func resize(terminal: String, columns: Int, rows: Int) -> Call {
+        post("/term/\(escape(terminal))/resize", ["cols": .int(columns), "rows": .int(rows)])
     }
-    public static func rename(terminal: Int, _ title: String) -> Call { post("/term/\(terminal)", ["title": .string(title)]) }
-    public static func close(terminal: Int) -> Call { post("/term/\(terminal)/close") }
+    public static func rename(terminal: String, _ title: String) -> Call { post("/term/\(escape(terminal))", ["title": .string(title)]) }
+    public static func close(terminal: String) -> Call { post("/term/\(escape(terminal))/close") }
 }
 
 // MARK: - 사이트와 GitHub

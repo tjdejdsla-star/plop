@@ -129,7 +129,7 @@ public struct Memo: Readable, Identifiable {
         note = json["raw_notes"].text
     }
 
-    private static func applied(_ json: JSON) -> Applied? {
+    static func applied(_ json: JSON) -> Applied? {
         guard let state = json["state"].text.flatMap(Applied.State.init) else { return nil }
         return Applied(state: state, text: json["line"].line, summary: json["summary"].line, jobs: json["jobs"].list.compactMap(\.ref))
     }
@@ -177,22 +177,25 @@ public struct MemoPage: Readable {
 public struct Tip: Readable, Identifiable {
     public let id: Int
     public var title: String
-    public var text: String?
     public var why: String?
-    public var place: String?
+    public var source: String?
+    public var topic: String?
     public var url: URL?
-    public var isKept: Bool
-    public var isHidden: Bool
+    public var isSeen: Bool
+    public var at: Date?
+    /// 이것으로 시작한 일.
+    public var applied: Memo.Applied?
 
     public init?(_ json: JSON) {
-        guard let id = json["id"].int, let title = json["title"].line ?? json["line"].line ?? json["idea"].line else { return nil }
+        guard let id = json["id"].int, let title = json["title"].line else { return nil }
         self.id = id
         self.title = title
-        text = json["text"].line ?? json["gist"].line ?? json["summary"].line
         why = json["why"].line
-        place = json["program"].line ?? json["where"].line
+        source = json["source"].line
+        topic = json["topic"].line
         url = json["url"].text.flatMap(Web.init)?.url
-        isKept = json["kept"].on || json["state"].text == "kept"
-        isHidden = json["hidden"].on || json["state"].text == "hidden"
+        isSeen = json["seen"].on
+        at = json["at"].date
+        applied = Memo.applied(json["applied"])
     }
 }

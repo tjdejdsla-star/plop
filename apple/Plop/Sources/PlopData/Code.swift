@@ -154,7 +154,7 @@ public struct Page: Readable {
 }
 
 /// 찾은 것 하나.
-public struct Found: Readable, Identifiable {
+public struct Found: Sendable, Equatable, Identifiable {
     public enum Kind: String, Sendable, CaseIterable { case file, photo, plop, talk, note }
 
     public var id: String
@@ -168,18 +168,20 @@ public struct Found: Readable, Identifiable {
     public var job: Int?
     public var memo: Int?
 
-    public init?(_ json: JSON) {
+    /// 답은 찾은 곳마다 꼴이 달라서, 어디서 찾았는지를 함께 받는다.
+    init?(_ json: JSON, in place: Kind) {
         guard let title = json["title"].line ?? json["name"].text ?? json["text"].line else { return nil }
         self.title = title
-        kind = json["kind"].text.flatMap(Kind.init) ?? .file
-        line = json["line"].line ?? json["sub"].line ?? json["where"].line ?? json["project"].text
-        at = json["at"].date ?? json["mtime"].date
-        media = Media(json["url"].text ?? json["ticket"].text.map { "/found/\($0)" })
+        kind = place
+        line = json["title"].line == nil ? json["where"].line : json["text"].line ?? json["summary"].line ?? json["project"].text
+        at = json["at"].date
+        media = Media(json["url"].text)
         thumb = Media(json["thumb"].text)
         thread = json["thread"].ref
-        job = json["job"].ref
-        memo = json["memo"].ref
-        id = "\(kind.rawValue):\(json["id"].text ?? json["ticket"].text ?? media?.path ?? title)"
+        let isMemo = json["kind"].text == "memo"
+        job = json["job"].ref ?? (place == .plop ? json["id"].int : nil)
+        memo = isMemo ? json["id"].int : nil
+        id = "\(place.rawValue):\(isMemo ? "memo" : ""):\(json["id"].text ?? json["job"].text ?? media?.path ?? title)"
     }
 }
 
@@ -190,15 +192,19 @@ public struct Findings: Readable {
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
+        let place = json["where"].text.flatMap(Found.Kind.init) ?? .file
+        let found =
+            json["items"].list.compactMap { Found($0, in: place) } + json["talk"].list.compactMap { Found($0, in: .talk) }
+            + json["notes"].list.compactMap { Found($0, in: .note) }
         var seen = Set<String>()
-        items = (json["items"].all() + json["talk"].all() + json["notes"].all()).filter { (f: Found) in seen.insert(f.id).inserted }
+        items = found.filter { seen.insert($0.id).inserted }
         line = json["say"].line
     }
 }
 
 /// 열어 둔 터미널.
 public struct Terminal: Readable, Identifiable {
-    public let id: Int
+    public let id: String
     public var title: String
     public var folder: String?
     public var isAlive: Bool
@@ -207,7 +213,7 @@ public struct Terminal: Readable, Identifiable {
     public var started: Date?
 
     public init?(_ json: JSON) {
-        guard let id = json["id"].int else { return nil }
+        guard let id = json["id"].text else { return nil }
         self.id = id
         title = json["title"].text ?? json["shell"].text ?? say("터미널")
         folder = json["cwd"].text ?? json["where"].text

@@ -61,6 +61,50 @@ public struct Engine: Readable, Identifiable {
     public var canWork: Bool { link == .ready && restsUntil == nil && whyOff == nil }
 }
 
+/// 이어 둔 AI 들과, 누구에게 무엇을 맡기는지.
+public struct Engines: Readable {
+    public enum Role: String, Sendable, CaseIterable { case talk, plan, work }
+    /// 가장 잘할 것을 고르나, 정한 차례대로 하나.
+    public enum Choosing: String, Sendable, CaseIterable { case best, order }
+    public enum Saving: String, Sendable, CaseIterable { case quality, balance, save }
+
+    /// 차례 하나에 앉은 AI.
+    public struct Seat: Sendable, Hashable, Identifiable {
+        public var engine: String
+        public var model: String?
+        public var effort: Effort?
+        public var id: String { "\(engine):\(model ?? "")" }
+
+        public init(engine: String, model: String? = nil, effort: Effort? = nil) {
+            self.engine = engine
+            self.model = model
+            self.effort = effort
+        }
+
+        var body: JSON {
+            model == nil && effort == nil ? .string(engine) : ["engine": .string(engine), "model": JSON(model), "effort": JSON(effort?.rawValue)]
+        }
+    }
+
+    public var all: [Engine]
+    public var roles: [Role: [Seat]]
+    public var choosing: Choosing
+    public var saving: Saving
+
+    public init?(_ json: JSON) {
+        all = json["engines"].all()
+        guard !all.isEmpty else { return nil }
+        roles = [:]
+        for role in Role.allCases {
+            roles[role] = json["roles"][role.rawValue].list.compactMap { s in
+                (s["engine"].text ?? s.text).map { Seat(engine: $0, model: s["model"].text, effort: Effort(said: s["effort"].text)) }
+            }
+        }
+        choosing = json["route"]["mode"].text.flatMap(Choosing.init) ?? .best
+        saving = json["route"]["save"].text.flatMap(Saving.init) ?? .balance
+    }
+}
+
 /// 얼마나 썼나.
 public struct Usage: Readable {
     public struct Window: Sendable, Equatable, Identifiable {

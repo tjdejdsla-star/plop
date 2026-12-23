@@ -73,35 +73,67 @@ public struct Notice: Readable {
         }
     }
 
+    public enum When: String, Sendable, CaseIterable {
+        case away, always, off
+
+        public var name: String {
+            switch self {
+            case .away: say("plop 을 안 볼 때")
+            case .always: say("늘")
+            case .off: say("끄기")
+            }
+        }
+    }
+
+    public enum Sound: String, Sendable, CaseIterable {
+        case all, ask, off
+
+        public var name: String {
+            switch self {
+            case .all: say("모두")
+            case .ask: say("내 차례만")
+            case .off: say("끄기")
+            }
+        }
+    }
+
+    /// 본체가 받는 조용한 시간들.
+    public static let spans = ["22:00-07:00", "23:00-07:00", "00:00-08:00"]
+
+    /// 지금 조용한 시간이다.
     public var isQuiet: Bool
-    /// 조용히 하는 시간("23:00–07:00").
+    /// 조용히 하는 시간. `spans` 가운데 하나.
     public var quiet: String?
     public var isPushOn: Bool
+    public var canTest: Bool
     public var line: String?
     public var phones: Int
-    public var tellsDone: Bool
-    public var tellsProblem: Bool
-    public var tellsNews: Bool
+    public var done: When
+    public var problem: When
+    public var news: When
     public var view: View
+    public var sound: Sound
+    /// 알림에 내용을 적지 않는다.
+    public var hides: Bool
     public var mutedProjects: [String]
     public var mutedThreads: [Int]
-    public var hasSound: Bool
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
         isQuiet = json["quiet"].on
-        let span = json["span"].texts
-        quiet = span.count == 2 ? span.joined(separator: "–") : json["span"].text
+        quiet = json["span"].text
         isPushOn = json["push"]["on"].on
+        canTest = json["push"]["can_test"].on
         line = json["push"]["say"].line
         phones = json["push"]["devices"].int ?? json["push"]["devices"].list.count
-        tellsDone = json["done"].bool ?? true
-        tellsProblem = json["problem"].bool ?? true
-        tellsNews = json["news"].bool ?? true
+        done = json["done"].text.flatMap(When.init) ?? .away
+        problem = json["problem"].text.flatMap(When.init) ?? .away
+        news = json["news"].text.flatMap(When.init) ?? .away
         view = json["news_view"].text.flatMap(View.init) ?? .each
+        sound = json["sound"].text.flatMap(Sound.init) ?? .all
+        hides = json["hide"].on
         mutedProjects = json["mute"]["projects"].texts
         mutedThreads = json["mute"]["threads"].list.compactMap(\.ref)
-        hasSound = json["sound"].bool ?? true
     }
 }
 
@@ -169,18 +201,28 @@ public struct Update: Readable {
     }
 }
 
-/// 나에 대해 기억하는 것 하나.
-public struct Trait: Readable, Identifiable {
+/// 기억 한 장: 나에 대한 것, 또는 프로젝트 하나에 대한 것. 글로 고친다.
+public struct Sheet: Readable, Identifiable {
     public let id: String
-    public var text: String
-    /// 아직 내가 맞다고 하지 않은 것.
-    public var isMaybe: Bool
+    public var title: String
+    public var isMe: Bool
+    public var count: Int
+    public var updated: Date?
+    /// 한 장을 열었을 때만 온다.
+    public var text: String?
+    public var version: String?
+    public var hint: String?
 
     public init?(_ json: JSON) {
-        guard let text = json["text"].line ?? json["say"].line ?? json.line else { return nil }
-        self.text = text
-        id = json["id"].text ?? text
-        isMaybe = json["state"].text == "maybe" || json["maybe"].on
+        guard let id = json["id"].text else { return nil }
+        self.id = id
+        title = json["title"].line ?? id
+        isMe = json["kind"].text == "me"
+        count = json["n"].int ?? 0
+        updated = json["updated"].date
+        if case .string(let s) = json["text"] { text = s }
+        version = json["ver"].text
+        hint = json["hint"].line
     }
 }
 

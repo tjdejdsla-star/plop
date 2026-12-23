@@ -184,25 +184,35 @@ public struct Addon: Readable, Identifiable {
 
 /// 기능을 만들기 전의 계획.
 public struct AddonPlan: Readable, Identifiable {
-    public let id: Int
+    public let id: String
+    /// 내가 적은 말.
+    public var asked: String?
     public var name: String?
     public var about: String?
     public var when: String?
     public var rights: [String]
-    public var question: String?
+    /// 붙일지 묻는 말과 단추. 계획이 다 섰을 때만 있다.
+    public var line: String?
+    public var acts: [Need.Act]
     public var isThinking: Bool
     public var error: String?
+    public var addon: String?
+    public var job: Int?
 
     public init?(_ json: JSON) {
-        guard let id = json["id"].int else { return nil }
+        guard let id = json["id"].text else { return nil }
         self.id = id
-        let spec = json["spec"].on ? json["spec"] : json
-        name = spec["name"].line
-        about = spec["about"].line ?? spec["say"].line
-        when = spec["when_label"].line ?? spec["when"].line
-        rights = spec["perms"].list.compactMap { $0["label"].line ?? $0.line }
-        question = json["ask"].line
-        isThinking = ["thinking", "making", "wait"].contains(json["state"].text ?? "")
+        asked = json["text"].text
+        let view = json["view"]
+        name = view["name"].line
+        about = view["about"].line
+        when = view["when_label"].line
+        rights = view["perms"].list.compactMap { $0["label"].line ?? $0.line }
+        line = json["say"].line
+        acts = json["acts"].all()
         error = json["error"].line
+        isThinking = json["state"].text == "thinking" || json["state"].text == "wait"
+        addon = json["addon"].text
+        job = json["job"].ref
     }
 }

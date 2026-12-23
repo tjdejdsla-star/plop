@@ -53,7 +53,8 @@ public struct Bench: Readable, Identifiable {
     public var draft: String
     /// 쓰다 만 말의 판. 보낼 때 함께 보내야 다른 기기의 것을 덮지 않는다.
     public var rev: Int
-    public var queued: Int
+    /// 보낸 말이 앞의 답을 기다리고 있다.
+    public var isQueued: Bool
     public var need: Need?
     public var job: Int?
 
@@ -69,7 +70,7 @@ public struct Bench: Readable, Identifiable {
         worker = Worker(json)
         draft = json["draft"].text ?? ""
         rev = json["rev"].int ?? 0
-        queued = json["queued"].int ?? json["queued"].list.count
+        isQueued = json["queued"].on
         need = json["need"].one()
         job = json["job"].ref
     }

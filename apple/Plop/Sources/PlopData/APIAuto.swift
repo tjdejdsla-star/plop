@@ -46,13 +46,13 @@ extension API {
     public static func say(memo: Int, _ text: String) -> Query<Memo> { Query(post("/memos/\(memo)/note", ["text": .string(text)]), at: "item") }
 
     public enum MemoAct: String, Sendable {
+        /// 접으면 목록에서 빠지고 접은 것에 남는다.
         case later, fold, unfold, seen, relook, unapply, unremind, delete, undelete
     }
     public static func memo(_ id: Int, _ act: MemoAct) -> Call { post("/memos/\(id)/\(act.rawValue)") }
 
     public static func pin(memo: Int, _ on: Bool) -> Call { post("/memos/\(memo)", ["pinned": .bool(on)]) }
-    public static func archive(memo: Int, _ on: Bool) -> Call { post("/memos/\(memo)", ["archived": .bool(on)]) }
-    public static func rename(memo: Int, _ title: String) -> Call { post("/memos/\(memo)", ["title": .string(title)]) }
+    public static func rename(memo: Int, _ title: String) -> Call { post("/memos/\(memo)/edit", ["title": .string(title)]) }
     public static func write(memo: Int, _ text: String) -> Call { post("/memos/\(memo)/edit", ["text": .string(text)]) }
 }
 
@@ -155,10 +155,8 @@ extension API {
 
     /// 말로 적으면 어떤 기능이 될지 계획을 만든다.
     public static func plan(addon text: String) -> Query<AddonPlan> { Query(post("/addons/plan", ["text": .string(text)], patience: 60), at: "plan") }
-    public static func plan(_ id: Int) -> Query<AddonPlan> { Query(get("/addons/plan/\(id)"), at: "plan") }
-    public static func revise(plan id: Int, _ text: String) -> Query<AddonPlan> {
-        Query(post("/addons/plan/\(id)/revise", ["text": .string(text)], patience: 60), at: "plan")
+    public static func plan(_ id: String) -> Query<AddonPlan> { Query(get("/addons/plan/\(escape(id))"), at: "plan") }
+    public static func revise(plan id: String, _ text: String) -> Query<AddonPlan> {
+        Query(post("/addons/plan/\(escape(id))/revise", ["text": .string(text)], patience: 60), at: "plan")
     }
-    public static func attach(plan id: Int) -> Call { post("/addons/plan/\(id)/attach", patience: 60) }
-    public static func drop(plan id: Int) -> Call { post("/addons/plan/\(id)/drop") }
 }
