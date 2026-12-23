@@ -11,6 +11,8 @@ struct HomeStage: View {
     /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
     let hasSide: Bool
     @State private var rows: HomeRows
+    /// 이 창에 놓을 줄 수.
+    @State private var most = Taste.isMac ? 6 : 4
     @State private var telling: HomeTelling
     /// 어디까지 봤나. 지난 대화에서 읽은 것도 여기에 적힌다.
     @AppStorage private var seen: Int?
@@ -30,7 +32,7 @@ struct HomeStage: View {
         self.plop = plop
         self.water = water
         self.hasSide = hasSide
-        _rows = State(initialValue: Self.rows(plop, hasSide))
+        _rows = State(initialValue: Self.rows(plop, hasSide, Taste.isMac ? 6 : 4))
         _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
         _seen = AppStorage(HomeTelling.key(plop))
     }
@@ -39,6 +41,7 @@ struct HomeStage: View {
         WaterStage(water, paper: Tone.page) {
             GeometryReader { space in
                 stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
+                    .onChange(of: room(space.size), initial: true) { if !isTucked { most = $1 } }
             }
             .bottomBar { bar }
         }
@@ -51,7 +54,7 @@ struct HomeStage: View {
             water.leave()
         }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
-        .onChange(of: Self.rows(plop, hasSide)) { rows = $1 }
+        .onChange(of: Self.rows(plop, hasSide, most)) { rows = $1 }
         .onChange(of: rows.going) { water.working(rows.going) }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
@@ -124,7 +127,9 @@ struct HomeStage: View {
     // MARK: 무엇을
 
     private var pen: Pen { plop.pens[.home] }
-    private static func rows(_ plop: Plop, _ hasSide: Bool) -> HomeRows { HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns) }
+    private static func rows(_ plop: Plop, _ hasSide: Bool, _ most: Int) -> HomeRows {
+        HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns, most: most)
+    }
     private var hasPill: Bool { !hasSide && plop.work.count > 0 }
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
@@ -135,6 +140,11 @@ struct HomeStage: View {
     private var wanted: CGFloat {
         guard !isTucked, hasPill || !rows.shown.isEmpty else { return 0 }
         return rowsHeight ?? CGFloat(rows.shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
+    }
+
+    private func room(_ size: CGSize) -> Int {
+        // 알약, "N개 더", 아래의 숨
+        HomeFit.most(height: size.height, largest: largest(size), row: Extent.rowTall, others: (hasPill ? 58 : 0) + 44 + Space.medium)
     }
 
     private func largest(_ size: CGSize) -> CGFloat {
