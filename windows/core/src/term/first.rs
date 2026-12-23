@@ -19,7 +19,7 @@ pub fn run(t: &Term, line: &str) {
         let next = int(&v["next"]);
         let calm = next == at;
         at = next;
-        if at == 0 || t.greeting() {
+        if at == 0 {
             continue;
         }
         let since = *spoke.get_or_insert_with(Instant::now);
@@ -62,13 +62,22 @@ fn skip_title(rest: &mut std::str::Chars) {
 mod tests {
     use super::asks;
 
+    /// 윈도우 서버 2025 의 ConPTY 는 두 물음 가운데 하나만 묻고 지나간다.
+    const ASKED_ONE: &str = "\x1b[6n\x1b[?9001h\x1b[?1004h\x1b[m\x1b]0;pwsh.exe\x07\x1b[?25h\x1b]0;Administrator: pwsh.exe\x07PS C:\\일> ";
+
     #[test]
     fn a_shell_is_ready_once_words_stand_on_its_last_line() {
-        for ready in ["C:\\일>", "\x1b[?25l\x1b[2J\x1b[m\x1b[HPS C:\\> \x1b[?25h", "\x1b]0;MINGW64:/c\x07\r\nme@pc MINGW64 ~/가게\r\n$ "] {
+        for ready in ["C:\\일>", "\x1b[?25l\x1b[2J\x1b[m\x1b[HPS C:\\> \x1b[?25h", "\x1b]0;MINGW64:/c\x07\r\nme@pc MINGW64 ~/가게\r\n$ ", ASKED_ONE] {
             assert!(asks(ready), "{ready:?}");
         }
-        for busy in ["", "\x1b[?25l\x1b[2J\x1b[m\x1b[H", "\x1b]0;C:\\Program Files\\Git\\bin\\bash.exe\x07", "프로필을 읽는 중\r\n", "\x1b]0;제목\x1b\\\r\n  "]
-        {
+        for busy in [
+            "",
+            "\x1b[6n\x1b[c",
+            "\x1b[?25l\x1b[2J\x1b[m\x1b[H",
+            "\x1b]0;C:\\Program Files\\Git\\bin\\bash.exe\x07",
+            "프로필을 읽는 중\r\n",
+            "\x1b]0;제목\x1b\\\r\n  ",
+        ] {
             assert!(!asks(busy), "{busy:?}");
         }
     }
