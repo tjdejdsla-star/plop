@@ -57,8 +57,9 @@ struct PhoneTabs: View {
         }
     }
 
+    /// 가리지 않고 내용을 그만큼 내린다.
     private func noted(_ screen: PlaceView) -> AnyView {
-        AnyView(screen.overlay(alignment: .top) { TopNote(links: links, isTour: isTour) })
+        AnyView(screen.safeAreaInset(edge: .top, spacing: 0) { TopNote(links: links, isTour: isTour) })
     }
 
     private func answer() {
@@ -141,7 +142,7 @@ private struct TopNote: View {
             .padding(.trailing, isTour && pairer.joined == nil ? Space.small : Space.large)
             .frame(minHeight: 40)
             .glass(Capsule())
-            .padding(.top, Space.small)
+            .padding(.vertical, Space.small)
             .transition(.opacity.combined(with: .offset(y: -8)))
     }
 }
