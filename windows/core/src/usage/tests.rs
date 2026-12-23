@@ -19,3 +19,15 @@ fn the_official_numbers_replace_what_was_heard() {
     assert_eq!(shown.iter().map(|w| st(&w["name"])).collect::<Vec<_>>(), ["5시간", "이번 주"]);
     assert!(seen > 0.0);
 }
+
+#[test]
+fn changes_of_the_limit_are_written_down_once() {
+    let app = crate::engines::test_app();
+    let later = now() + 7200.0;
+    for used in [0.3, 0.3, 0.4] {
+        limits::note(&app, "week", "claude", &json!({"utilization": used, "resetsAt": later}), false);
+    }
+    limits::note(&app, "week", "claude-7", &json!({"utilization": 0.9, "resetsAt": later}), false);
+    let kept: Vec<i64> = app.store.q("SELECT pct FROM limit_log WHERE reset=? ORDER BY id", [later]).iter().map(|r| r.i("pct")).collect();
+    assert_eq!(kept, [30, 40]);
+}

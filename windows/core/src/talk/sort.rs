@@ -3,6 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
+use crate::{choice, settings};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -69,6 +70,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         }
     }
     route_line::label(app, &line, &mut got.out, auto, by, got.open);
+    if let Some(t) = line.here["thread"].as_i64() {
+        choice::said_in_thread(&app.store, t, got.out["parts"].as_array().map(Vec::as_slice).unwrap_or_default());
+    }
     if let Some(e) = got.entry {
         plan::queue(app, e, line.here.clone());
     }
@@ -113,10 +117,23 @@ impl Said<'_> {
         self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
     }
 
-    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말과, 지금 무엇을 하는지 묻는 말.
+    /// 설정을 열어 달라는 말이면 화면이 그 장을 연다. 폰에서 한 말은 PC 화면을 열 수 없어 AI 가 답한다.
+    fn setting(&self, asked: Mode) -> Option<Value> {
+        if asked != Mode::Auto || self.line.src != "hub" || !self.plain() {
+            return None;
+        }
+        let page = settings::asked(self.bare, front(self.app, &self.line.src, self.want.as_deref()))?;
+        let talk = told(&self.app.store, self.text, &settings::opening(&page));
+        Some(json!({"parts": [], "talk": talk, "open": format!("settings:{}", st(&page["page"])), "setting": page}))
+    }
+
+    /// AI 를 부르지 않고 바로 맺는 말: 설정 열기, 받아 둔 말에 잇는 말, 지금 무엇을 하는지 묻는 말.
     fn at_once(&self, asked: Mode) -> Option<Value> {
         if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
             return None;
+        }
+        if let Some(out) = self.setting(asked) {
+            return Some(out);
         }
         if let Some(out) = held::join(self.app, self.line, self.want.clone()) {
             return Some(out);

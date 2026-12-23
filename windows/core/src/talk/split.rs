@@ -3,7 +3,7 @@
 use super::marks::{self, Cut};
 use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
-use crate::{rules, workfolders};
+use crate::{choice, rules, workfolders};
 
 const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
 pub(super) const EMPTY: &str = "(빈 답)";
@@ -48,6 +48,9 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
         return close(app, t, ans, &[], opened, extra);
     }
     let (parts, plans) = hand_over(app, t, &pieces, said);
+    if let Some(th) = t.here["thread"].as_i64() {
+        choice::said_in_thread(&app.store, th, &parts);
+    }
     close(app, t, ans, &parts, opened, extra);
     for (entry, here) in plans {
         plan::queue(app, entry, here);

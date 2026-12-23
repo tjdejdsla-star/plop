@@ -4,6 +4,7 @@ use super::ask;
 use super::pace::iso;
 use crate::app::A;
 use crate::engines::{codex_windows, Engine, Window};
+use crate::store::Store;
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -11,6 +12,8 @@ use std::sync::LazyLock;
 
 /// 다시 읽은 옛 안내와 새 안내의 풀리는 때가 이만큼 안에 있으면 같은 창이다.
 const SAME: f64 = 300.0;
+/// 비율이 바뀐 기록을 두는 동안
+const LOG_KEEP: f64 = 60.0 * 86400.0;
 
 /// 안내에 적힌 창 이름 → 적어 두는 종류.
 fn kind(name: &str) -> Option<String> {
@@ -92,7 +95,21 @@ pub fn note(app: &A, kind: &str, engine: &str, w: &Value, sure: bool) {
         rec["reset"] = json!(r);
     }
     rec["status"] = w["status"].clone();
+    if ["", "claude"].contains(&engine) && ["five", "week"].contains(&kind) {
+        log(&app.store, kind, &rec);
+    }
     app.store.set(&key, rec);
+}
+
+/// 요즘 얼마나 빨리 쓰는지 잴 수 있게 비율이 바뀐 때를 적는다(route/learn.rs 가 읽는다). 그대로면 5분에 한 번만.
+fn log(s: &Store, kind: &str, rec: &Value) {
+    let (Some(pct), reset, t) = (rec["pct"].as_f64(), num(&rec["reset"]), now()) else { return };
+    let last = s.one("SELECT at, pct, reset FROM limit_log WHERE kind=? ORDER BY id DESC LIMIT 1", [kind]);
+    if last.is_some_and(|l| l.f("pct") == pct && (l.f("reset") - reset).abs() < 120.0 && t - l.f("at") < 300.0) {
+        return;
+    }
+    s.x("INSERT INTO limit_log(at,kind,pct,reset) VALUES(?,?,?,?)", (t, kind, pct, reset));
+    s.x("DELETE FROM limit_log WHERE at<?", [t - LOG_KEEP]);
 }
 
 /// 지금 화면에 보여도 되는 값인가: 비율을 알고, 그 창이 아직 끝나지 않았다.

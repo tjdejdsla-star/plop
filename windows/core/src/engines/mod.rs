@@ -38,7 +38,7 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use link::{login_text, missing_text, poke, signed_out};
+pub use link::{connections, login_text, missing_text, none_ready, poke, signed_out};
 pub use set::{all, chain, get, overview};
 #[cfg(test)]
 pub use tests::app as test_app;
@@ -221,6 +221,16 @@ impl Outcome {
         Outcome { fail: Some(fail), why: why.into(), usage: empty_usage(), ..Default::default() }
     }
 
+    /// 실행 기록(runs)에 적을 쓴 양. 걸린 시간을 알려 주지 않는 AI 는 부른 때부터 잰다.
+    pub fn spent(&self, started: f64) -> Value {
+        let mut u = if self.usage.is_object() { self.usage.clone() } else { empty_usage() };
+        u["ok"] = json!(self.ok());
+        if int(&u["duration_ms"]) == 0 {
+            u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
+        }
+        u
+    }
+
     /// 한도가 아니라 종량제 충전 잔액이 없어서 멈췄나(화면에 다르게 말해 준다).
     pub fn unpaid(&self) -> bool {
         self.fail == Some(Fail::Limit) && fault::billing(&self.why)
@@ -351,14 +361,17 @@ pub fn once(app: &A, prompt: &str, system: &str, schema: Option<Value>, limit: D
     Err(why)
 }
 
-/// 사건을 보여 줄 곳이 없는 부탁을 돌린다. 한도 안내만은 적어 두어야, 막혔을 때 언제까지 쉴지 안다.
+/// 사건을 보여 줄 곳이 없는 부탁을 돌리고 쓴 양을 적는다. 한도 안내도 적어 두어야, 막혔을 때 언제까지 쉴지 안다.
 pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
+    let started = now();
     let mut hear = |ev| {
         if let Event::Limit(v) = ev {
             crate::usage::heard(app, e.name(), &v);
         }
     };
     let out = e.run(app, req, &mut hear, &Stop::default());
+    let model = out.model.as_deref().unwrap_or(&req.model);
+    app.store.add_run(req.job, req.role.name(), started, &out.spent(started), Some(e.name()), Some(model));
     if out.fail == Some(Fail::Limit) {
         limited(app, e, &req.model, &out);
     }

@@ -8,10 +8,12 @@ use std::sync::LazyLock;
 
 /// 고정 정규식을 이름 붙여 한 번만 만든다.
 macro_rules! rx {
-    ($($name:ident = $pat:expr;)*) => { $(static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pat).unwrap());)* };
+    ($($(#[$doc:meta])* $name:ident = $pat:expr;)*) => { $($(#[$doc])* static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pat).unwrap());)* };
 }
 
+mod filler;
 mod mine;
+pub use filler::only_filler;
 pub use mine::*;
 
 /// 이보다 긴 글은 줄마다 나누지 않고 한 덩어리로 받는다(뒤쪽 일이 목록 8개에서 사라지지 않게).

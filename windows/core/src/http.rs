@@ -49,6 +49,8 @@ pub enum Reply {
     Events(crate::feed::Seat, bool),
     /// 받아 둔 것과 같음(304)
     Same(String),
+    /// 다른 주소로 보냄(302)
+    Go(&'static str),
 }
 
 /// 메모리에 있는 내용 한 덩어리.
@@ -356,6 +358,7 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Text(t) => build(200, "text/plain; charset=utf-8", &[("cache-control", "no-store".into())], Body::from(t)),
         Reply::Bytes(b) => build(200, &b.ctype, &b.headers, Body::from(b.body)),
         Reply::Same(tag) => build(304, "", &[("etag", tag), ("cache-control", "no-cache".into())], Body::empty()),
+        Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
         Reply::Events(seat, pulse) => events(seat, pulse),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
     }
