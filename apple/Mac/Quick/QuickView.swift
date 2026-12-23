@@ -32,6 +32,8 @@ private struct QuickFace: View {
     @State private var water = WaterDirector()
     /// 스레드가 된 마지막 말.
     @State private var landed: Int?
+    /// 아직 쓰이는 중인 답.
+    @State private var growing: Int?
     @Environment(\.go) private var go
 
     var body: some View {
@@ -68,17 +70,17 @@ private struct QuickFace: View {
     }
 
     private struct Said: Equatable {
-        let id: Int?, isDone: Bool
-        init(_ talk: Talk?) { (id, isDone) = (talk?.id, talk?.isDone ?? false) }
+        let id: Int?, isDone: Bool, size: Int
+        init(_ talk: Talk?) { (id, isDone, size) = (talk?.id, talk?.isDone ?? false, talk?.text.utf8.count ?? 0) }
     }
 
-    private var isAnswering: Bool { !state.asked.isEmpty && (plop.home.isThinking || plop.home.answer?.isDone == false) }
+    private var isAnswering: Bool { !state.asked.isEmpty && growing == nil && (plop.home.isThinking || plop.home.answer?.isDone == false) }
 
     /// 닫혀 있는 동안에는 물을 돌리지 않는다. 다시 열면 지난 답은 치우고 새로 시작한다.
     private func turn() {
         guard state.isShown else { return water.leave() }
         water.forget()
-        landed = nil
+        (landed, growing) = (nil, nil)
         water.sound = Taste.sound()
         water.appear()
     }
@@ -97,8 +99,20 @@ private struct QuickFace: View {
     }
 
     private func tell() {
-        guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty, let mine = state.asked.first(where: { plop.reply(to: $0)?.id == talk.id }) else { return }
-        state.asked.removeAll { $0 == mine }
-        water.answer(talk.text, id: talk.id)
+        if growing != nil { grow() }
+        guard let talk = plop.home.answer, !talk.text.isEmpty, let mine = state.asked.first(where: { plop.reply(to: $0)?.id == talk.id }) else { return }
+        if growing != talk.id, water.answer != talk.id {
+            water.answer(talk.text, id: talk.id, isGrowing: !talk.isDone)
+            growing = talk.isDone ? nil : talk.id
+        }
+        if talk.isDone { state.asked.removeAll { $0 == mine } }
+    }
+
+    /// 쓰이던 답이 말로 끝나지 않고 일이 되기도 한다. 그때도 거기서 그쳐야 말풍선이 언제까지나 남지 않는다.
+    private func grow() {
+        guard let id = growing else { return }
+        let talk = plop.home.talk(id), isDone = talk?.isDone ?? true
+        water.grow(talk?.text ?? "", id: id, isDone: isDone)
+        if isDone { growing = nil }
     }
 }

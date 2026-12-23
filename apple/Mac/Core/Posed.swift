@@ -8,6 +8,7 @@ import SwiftUI
 /// 창 밖의 것들을 숨은 창에 그려 보는 자리. 진짜 메뉴 막대와 노치, 알림에는 아무것도 올리지 않는다.
 ///
 ///     tools/shot.sh mac out/bar          signs · island · island-open · going · going-open · quick · quick-answer · trouble · update
+///                                        quick-answer 가 보낼 말은 EXTRA="-say 시험"
 ///     tools/shot.sh mac out/first-ai     첫 실행의 장면(`FirstGuide.Step`)
 struct Posed: View {
     private enum Pose: String { case bar, signs, island, islandOpen = "island-open", going, goingOpen = "going-open", quick, quickAnswer = "quick-answer", trouble, update }
@@ -55,7 +56,7 @@ struct Posed: View {
         try? await Task.sleep(for: .seconds(1))
         guard let plop = computers.plop else { return }
         let pen = plop.pens[.home]
-        pen.put("꽃 배달 문구를 짧게 하나만 지어 줘")
+        pen.put(UserDefaults.standard.string(forKey: "say") ?? "꽃 배달 문구를 짧게 하나만 지어 줘")
         guard let line = pen.take() else { return }
         Self.asking.asked.append(line.id)
         plop.send(line)

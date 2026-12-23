@@ -63,13 +63,15 @@ import Testing
         try press(36, "\r", window)
         try await Task.sleep(for: .milliseconds(700))
         #expect(plop.work.count == 3 && fake.calls(.post).isEmpty)
+        let first = ContinuousClock.now
         try press(20, "3", window)
         try await wait("세 번째 단추") { picks(fake) == ["/ask/1 deny"] }
-        // 다음 카드가 올라오자마자 또 누른 것은 받지 않는다
+        // 다음 카드가 올라오자마자 또 누른 것은 받지 않는다. 바쁜 컴퓨터에서 0.6초가 이미 지났으면 받는 것이 맞으므로 견주지 않는다
         try press(36, "\r", window)
+        let isEarly = ContinuousClock.now - first < .milliseconds(600)
         try await Task.sleep(for: .milliseconds(700))
-        #expect(picks(fake).count == 1)
-        try press(36, "\r", window)
+        #expect(!isEarly || picks(fake).count == 1)
+        if picks(fake).count == 1 { try press(36, "\r", window) }
         try await wait("으뜸 단추") { picks(fake) == ["/ask/1 deny", "/ask/2 allow"] }
         #expect(plop.work.turns.map(\.id) == ["ask:3"])
     }

@@ -20,6 +20,8 @@ use tokio::sync::Notify;
 const LAST_WORDS: Duration = Duration::from_secs(2);
 /// 켜지면서 묻는 말은 이 안에 온다. 그 뒤로는 안에서 도는 프로그램의 글이다.
 const GREETING: u64 = 4096;
+/// 크기가 바뀐 자리는 이만큼까지만 기억한다.
+const SIZES: usize = 200;
 
 pub struct Term {
     pub id: String,
@@ -35,6 +37,8 @@ pub struct Term {
 
 struct Book {
     tape: Tape,
+    /// 어느 자리부터 몇 칸 몇 줄로 적혔나. 다른 크기로 다시 읽으면 줄이 어긋난다
+    sizes: Vec<(u64, u16, u16)>,
     title: String,
     shell: String,
     started: f64,
@@ -74,7 +78,8 @@ pub fn open(app: &A, id: String, want: Want) -> std::io::Result<Arc<Term>> {
     let Opened { pty, from, child } = pty::open(cmd, want.size.0, want.size.1)?;
     app.of::<Humans>().add(pty.pid);
     let at = now();
-    let book = Book { tape, title: want.title, shell: want.shell.name, started: at, last: at, alive: true, exit: Value::Null, ai: String::new() };
+    let sizes = vec![(0, want.size.0, want.size.1)];
+    let book = Book { tape, sizes, title: want.title, shell: want.shell.name, started: at, last: at, alive: true, exit: Value::Null, ai: String::new() };
     let t = Arc::new(Term { id, cwd: want.cwd, place: want.place, pty: Some(pty), book: Mutex::new(book), more: Condvar::new(), news: Notify::new() });
     t.save();
     let (over, drained) = channel();
@@ -104,6 +109,7 @@ impl Term {
         let text = |k: &str| st(&v[k]).to_string();
         let book = Book {
             tape,
+            sizes: serde_json::from_value(v["sizes"].clone()).unwrap_or_default(),
             title: text("title"),
             shell: text("shell"),
             started: num(&v["started"]),
@@ -118,8 +124,10 @@ impl Term {
 
     pub fn save(&self) {
         let mut v = self.view();
-        let base = self.book.lock().tape.base;
-        v["base"] = json!(base);
+        {
+            let b = self.book.lock();
+            (v["base"], v["sizes"]) = (json!(b.tape.base), json!(b.sizes));
+        }
         v["pid"] = json!(self.pid());
         if let Err(e) = write_file(&paper(&self.id), v.to_string().as_bytes()) {
             crate::note!("터미널 기록을 적지 못했어요: {e}");
@@ -173,12 +181,18 @@ impl Term {
     }
 
     // ---------------------------------------------------------------- 글
-    /// since 부터의 글. 뒤에서부터 세려면 음수로 준다.
+    /// since 부터의 글과 그 글이 적힌 크기. 뒤에서부터 세려면 음수로 준다. 처음부터 읽을 때는 크기가 바뀐 자리에서 끊어서 준다.
     pub fn read(&self, since: i64) -> Value {
         let mut b = self.book.lock();
-        let from = if since < 0 { b.tape.end.saturating_sub(since.unsigned_abs()) } else { since as u64 };
-        let (data, next) = b.tape.read(from);
-        json!({"data": data, "next": next, "alive": b.alive, "exit": b.exit, "base": b.tape.base})
+        let from = if since < 0 { b.tape.end.saturating_sub(since.unsigned_abs()) } else { since as u64 }.max(b.tape.base);
+        let at = b.sizes.iter().rposition(|s| s.0 <= from).unwrap_or(0);
+        let (size, until) = (b.sizes.get(at).copied(), b.sizes.get(at + 1).filter(|_| since >= 0).map_or(u64::MAX, |s| s.0));
+        let (mut data, mut next) = b.tape.read(from, until);
+        if data.is_empty() && until < b.tape.end {
+            (data, next) = b.tape.read(from, u64::MAX); // 글자 가운데서 크기가 바뀌었다
+        }
+        json!({"data": data, "next": next, "end": b.tape.end, "cols": size.map(|s| s.1), "rows": size.map(|s| s.2),
+            "alive": b.alive, "exit": b.exit, "base": b.tape.base})
     }
 
     /// since 뒤에 새 글이 오거나 끝날 때까지 기다린다.
@@ -199,7 +213,7 @@ impl Term {
         }
         b.last = now();
         if let Some(p) = self.pty.as_ref().filter(|p| p.greeting()) {
-            p.greet(&b.tape.read(0).0, b.tape.end > GREETING);
+            p.greet(&b.tape.read(0, u64::MAX).0, b.tape.end > GREETING);
         }
         drop(b);
         self.tell();
@@ -229,9 +243,18 @@ impl Term {
     }
 
     pub fn resize(&self, cols: u16, rows: u16) {
-        if let Some(p) = &self.pty {
-            p.resize(cols, rows);
+        let Some(p) = &self.pty else { return };
+        let mut b = self.book.lock();
+        let end = b.tape.end;
+        if b.sizes.last().is_some_and(|s| (s.1, s.2) == (cols, rows)) {
+            return;
         }
+        b.sizes.retain(|s| s.0 != end); // 끄는 동안의 크기로는 아무것도 적히지 않았다
+        b.sizes.push((end, cols, rows));
+        if b.sizes.len() > SIZES {
+            b.sizes.remove(0);
+        }
+        p.resize(cols, rows);
     }
 
     /// 안에서 돌던 것까지 끝낸다. 끝난 것이 목록에 보일 때까지 잠깐 기다린다.

@@ -69,8 +69,8 @@ pub fn read(app: &A, job: i64, since: u64, limit: Duration) -> Option<Said> {
     let mut live = o.live.lock();
     loop {
         let (text, next) = match live.get_mut(&job) {
-            Some(t) => t.read(since),
-            None if paper(job).is_file() => Tape::open(&paper(job), 0).ok()?.read(since),
+            Some(t) => t.read(since, u64::MAX),
+            None if paper(job).is_file() => Tape::open(&paper(job), 0).ok()?.read(since, u64::MAX),
             None => return None,
         };
         let status = app.store.job(job).map(|j| j.s("status").to_string()).unwrap_or_default();

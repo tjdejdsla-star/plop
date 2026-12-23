@@ -294,9 +294,22 @@ public struct Output: Readable {
     public var isAlive: Bool
     /// 아직 남아 있는 첫 자리. 물은 자리보다 뒤면 그 사이의 글은 이미 버려졌다.
     public var base: Int
+    /// 이 글이 적힌 때의 칸과 줄 수. 다른 크기로 읽으면 줄이 어긋난다.
+    public var size: Size?
+    /// 지금까지 나온 것을 다 받았나.
+    public var isLast: Bool
+
+    public struct Size: Hashable, Sendable {
+        public var columns: Int
+        public var rows: Int
+
+        public init(columns: Int, rows: Int) { (self.columns, self.rows) = (columns, rows) }
+    }
 
     public init?(_ json: JSON) {
         guard let next = json["next"].int else { return nil }
+        if let columns = json["cols"].int, let rows = json["rows"].int { size = Size(columns: columns, rows: rows) }
+        isLast = json["end"].int.map { next >= $0 } ?? true
         self.next = next
         if case .string(let s) = json["data"] { data = s } else { data = "" }
         isAlive = json["alive"].bool ?? true

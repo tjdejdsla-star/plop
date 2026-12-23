@@ -9,21 +9,46 @@ use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Error, Message};
 /// 처음 켜는 PowerShell 은 느린 PC 에서 오래 걸린다.
 const PATIENCE: Duration = Duration::from_secs(90);
 
+#[test]
+#[cfg(unix)]
+fn words_come_with_the_size_they_were_written_in() {
+    let app = own_app();
+    let t = super::open(&app, "", "크기", (100, 30), shell::all().remove(0), "").unwrap();
+    t.write("echo 넓은-$((1+1))\r").unwrap();
+    until(&t, "넓은-2");
+    std::thread::sleep(Duration::from_millis(300));
+    t.resize(70, 20); // 끄는 동안 지나간 크기
+    t.resize(44, 20);
+    t.write("echo 좁은-$((1+2))\r").unwrap();
+    let (mut at, mut seen, end) = (0, vec![], Instant::now() + PATIENCE);
+    while !seen.iter().any(|(_, said): &(i64, String)| said.contains("좁은-3")) {
+        assert!(Instant::now() < end, "{seen:?}");
+        t.wait(at, Duration::from_millis(500));
+        let v = t.read(at);
+        at = int(&v["next"]);
+        seen.push((int(&v["cols"]), st(&v["data"]).to_string()));
+    }
+    assert!(seen.iter().any(|(c, said)| *c == 100 && said.contains("넓은-2")), "{seen:?}");
+    assert!(seen.iter().all(|(c, said)| *c == 44 || *c == 100 && !said.contains("좁은-3")), "{seen:?}");
+    t.close();
+}
+
 fn launch(app: &A, shell: Shell) -> Arc<Term> {
     super::open(app, "", "시험", (100, 30), shell, "").unwrap()
 }
 
 /// want 가 나올 때까지 기다려 지금까지의 글을 준다.
 fn until(t: &Term, want: &str) -> String {
-    let end = Instant::now() + PATIENCE;
+    let (end, mut at, mut said) = (Instant::now() + PATIENCE, 0, String::new());
     loop {
-        let v = t.read(0);
-        let said = st(&v["data"]).to_string();
+        let v = t.read(at);
+        said += st(&v["data"]);
+        at = int(&v["next"]);
         if said.contains(want) {
             return said;
         }
         assert!(Instant::now() < end, "{want:?} 를 기다렸지만 나온 것은: {said:?}");
-        t.wait(int(&v["next"]), Duration::from_millis(500));
+        t.wait(at, Duration::from_millis(500));
     }
 }
 
