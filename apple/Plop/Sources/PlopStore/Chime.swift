@@ -211,7 +211,4 @@ extension Plop {
 
     /// 이 컴퓨터에서 plop 을 보고 있다고 알린다. 그동안 폰은 울리지 않는다.
     public func looking(isVisible: Bool, thread: Int?) async { _ = try? await wire.tell(API.looking(from: "mac-app", isVisible: isVisible, thread: thread)) }
-
-    /// 첫 실행을 처음부터 다시 본다.
-    public func resetFirstRun() async -> Bool { (try? await wire.tell(API.resetFirstRun)) != nil }
 }

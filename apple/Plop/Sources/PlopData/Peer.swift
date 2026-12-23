@@ -5,6 +5,9 @@ public struct Peer: Readable, Identifiable {
     public var name: String
     public var isOnline: Bool
     public var running: Int
+    public var turns: Int
+    /// 닿지 않으면 그 까닭.
+    public var fault: String?
     public var id: String { name }
 
     public init?(_ json: JSON) {
@@ -12,6 +15,8 @@ public struct Peer: Readable, Identifiable {
         self.name = name
         isOnline = json["online"].on
         running = json["running"].int ?? 0
+        turns = json["me"].int ?? 0
+        fault = json["error"].line
     }
 
     /// 다른 컴퓨터의 스레드 한 줄. 여기서는 열 수 없다.
