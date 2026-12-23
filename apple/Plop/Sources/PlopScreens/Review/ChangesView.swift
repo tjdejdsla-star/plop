@@ -28,9 +28,9 @@ public struct ChangesView: View {
             BarMenu(.dots, say("더 보기")) { menu(changes.value) }
         }
         .task(id: changes.value) { if let now = changes.value { patch = await Patch.read(now) } }
-        .task { await plop.work.page(job: job).watch() }
-        .task { await plop.work.notes(job: job).watch() }
-        .task { await plop.work.branches(job: job).watch() }
+        .watching(plop.work.page(job: job))
+        .watching(plop.work.notes(job: job))
+        .watching(plop.work.branches(job: job))
         .task { await plop.describe(job: job) }
     }
 

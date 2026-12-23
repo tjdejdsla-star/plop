@@ -106,7 +106,7 @@ impl Asked {
     fn new(app: &A, job: i64, d: &Value) -> Asked {
         let given = |k: &str| Some(st(&d[k]).trim().to_string()).filter(|s| !s.is_empty());
         let j = app.store.job(job).unwrap_or_default();
-        let title = given("title").unwrap_or_else(|| format!("plop #{job} {}", j.s("title")));
+        let title = given("title").unwrap_or_else(|| j.s("title").to_string());
         Asked { title: head(&title, 120), body: given("body").unwrap_or_else(|| body(app, &j)), draft: d["draft"] == true, to: st(&d["to"]).into() }
     }
 }
@@ -141,7 +141,6 @@ fn body(app: &A, j: &Row) -> String {
         lines.push(format!("\n바뀐 파일 {}개", files.len()));
         lines.extend(files.iter().take(FILES).map(|f| format!("- {} (+{} -{})", st(&f["path"]), int(&f["add"]), int(&f["del"]))));
     }
-    lines.push(format!("\nplop 일 #{}", j.i("id")));
     lines.join("\n")
 }
 

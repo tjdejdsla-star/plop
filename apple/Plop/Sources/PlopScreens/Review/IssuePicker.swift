@@ -32,7 +32,7 @@ struct IssuePicker: View {
                 SkeletonRows(3)
             }
         }
-        .task(id: pulls) { await plop.work.issues(pulls: pulls).watch() }
+        .watching(shelf)
     }
 
     private func line(_ issue: Issue) -> String {

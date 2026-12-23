@@ -23,7 +23,7 @@ struct ClashView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .bottomBar { if let now = plop.work.overlap(job: job).value, !now.files.isEmpty { acts(now) } }
         }
-        .task { await plop.work.page(job: job).watch() }
+        .watching(plop.work.page(job: job))
     }
 
     private func acts(_ overlap: Overlap) -> some View {
