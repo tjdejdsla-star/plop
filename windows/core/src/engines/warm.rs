@@ -176,9 +176,13 @@ pub fn run(app: &A, shape: &str, cmd: &dyn Fn() -> Command, req: &Req, on: &mut 
 
 /// 오래 쉰 자리를 끈다(엔진 조각이 때마다 부른다).
 pub fn tidy(app: &A) {
+    close_idle(app, REST);
+}
+
+fn close_idle(app: &A, rest: Duration) {
     let seats = app.of::<Seats>();
     let mut room = seats.0.lock();
-    let (stay, gone): (Vec<Seat>, Vec<Seat>) = room.list.drain(..).partition(|s| s.at.elapsed() < REST);
+    let (stay, gone): (Vec<Seat>, Vec<Seat>) = room.list.drain(..).partition(|s| s.at.elapsed() < rest);
     room.list = stay;
     drop(room);
     drop(gone);
@@ -229,6 +233,17 @@ mod tests {
         // 끈 뒤에는, 켜는 중이던 빈 자리도 놓이지 않는다
         close(&app);
         std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(seats(&app), 0);
+    }
+
+    #[test]
+    fn seats_nobody_uses_are_closed() {
+        let (app, cwd, e) = (own_app(), room("warm-idle"), many());
+        assert!(say(&app, &e, &cwd, "하나", None).ok());
+        tidy(&app);
+        assert!(seats(&app) > 0);
+        std::thread::sleep(Duration::from_millis(300)); // 빈 자리가 켜질 때까지
+        close_idle(&app, Duration::from_millis(1));
         assert_eq!(seats(&app), 0);
     }
 

@@ -89,18 +89,11 @@ pub fn home() -> String {
     if let Some(c) = &KEPT.read().system {
         return c.clone();
     }
-    let c = system().and_then(|l| fit(&l)).unwrap_or_else(|| "en".into());
+    // 시험은 돌리는 PC 의 말에 흔들리지 않게 늘 한국어로
+    let system = if cfg!(test) { Some(KO.into()) } else { os::language() };
+    let c = system.and_then(|l| fit(&l)).unwrap_or_else(|| "en".into());
     KEPT.write().system = Some(c.clone());
     c
-}
-
-/// 시험은 어느 컴퓨터에서 돌아도 같은 글이 나와야 해서 원문 언어로 고정한다.
-fn system() -> Option<String> {
-    if cfg!(test) {
-        Some(KO.into())
-    } else {
-        os::language()
-    }
 }
 
 pub fn is_ko() -> bool {

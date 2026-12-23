@@ -339,7 +339,7 @@ impl Engine for Local {
         Some(self.base.clone())
     }
     fn models(&self) -> Vec<String> {
-        set::models_of(&self.conf).or_else(|| self.ask_models()).unwrap_or_default()
+        set::models_of(&self.conf).or_else(|| self.look()).unwrap_or_default()
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
