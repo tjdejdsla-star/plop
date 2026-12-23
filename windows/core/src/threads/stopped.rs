@@ -1,5 +1,5 @@
 //! 끝까지 가지 못한 일의 지금(server/execution.py 의 읽는 쪽): 왜 멈췄고 다시 해도 되는지.
-//! 다시 해도 겹쳐 하지 않는 것이 확인된 때에만 "다시 시도" 단추를 준다.
+//! 다시 해도 겹쳐 하지 않는 것이 확인되면 "다시 시도"를 앞세우고, 그 밖의 실패는 까닭을 보고 사람이 "다시 하기"를 고른다.
 use super::text::rx;
 use crate::store::{Row, Store};
 use crate::util::*;
@@ -19,11 +19,17 @@ pub struct Stopped {
     pub state: String,
     pub reason: String,
     pub can_retry: bool,
+    /// 사람이 취소하거나 거절해서 멈췄다. 같은 것을 다시 권하지 않는다.
+    refused: bool,
 }
 
 impl Stopped {
     fn new(state: &str, reason: &str) -> Stopped {
-        Stopped { state: state.into(), reason: reason.into(), can_retry: false }
+        Stopped { state: state.into(), reason: reason.into(), can_retry: false, refused: false }
+    }
+
+    fn refused() -> Stopped {
+        Stopped { refused: true, ..Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.") }
     }
 
     pub fn label(&self) -> &'static str {
@@ -45,7 +51,12 @@ impl Stopped {
             "done" => (format!("/jobs/{id}/followup"), json!({"text": RETRY})),
             _ => (format!("/jobs/{id}/retry"), json!({})),
         };
-        let acts = if self.can_retry { vec![json!({"id": "retry", "label": "다시 시도", "call": {"path": path, "body": body}})] } else { vec![] };
+        let act = |label: &str| vec![json!({"id": "retry", "label": label, "call": {"path": path, "body": body}})];
+        let acts = match self.can_retry {
+            true => act("다시 시도"),
+            false if j.s("status") == "failed" && !self.refused => act("다시 하기"),
+            false => vec![],
+        };
         Some(json!({"kind": "stuck", "text": self.label(), "note": self.reason, "acts": acts, "ref": format!("job:{id}"), "step": self.label()}))
     }
 }
@@ -53,13 +64,13 @@ impl Stopped {
 /// 오류 글에서 까닭을 가른다.
 fn classify(text: &str) -> Stopped {
     if REFUSED.is_match(text) {
-        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+        Stopped::refused()
     } else if CONSENT.is_match(text) {
         Stopped::new("action", "연결 서비스에서 직접 승인을 확인해야 해요.")
     } else if LOGIN.is_match(text) {
         Stopped::new("action", "연결된 계정의 로그인과 접근 권한을 확인해야 해요.")
     } else if CANCELED.is_match(text) {
-        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+        Stopped::refused()
     } else if OFFLINE.is_match(text) {
         Stopped::new("waiting", "연결되지 않아 실행을 마치지 못했어요.")
     } else {
@@ -80,7 +91,13 @@ pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
         let rep = super::text::report(j);
         return Some(classify(&format!("{}\n{}\n{}\n{}", st(&rep["head"]), st(&rep["missed"]), st(&rep["said"]), j.s("error"))));
     }
-    (j.s("status") == "failed").then(|| classify(j.s("error")))
+    (j.s("status") == "failed").then(|| {
+        let (found, why) = (classify(j.s("error")), cut(&one_line(j.s("error")), 120));
+        match found.state == "failed" && !why.is_empty() {
+            true => Stopped::new("failed", &format!("실행을 마치지 못했어요: {why}")),
+            false => found,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -101,6 +118,13 @@ mod tests {
         let s = memory_store();
         let card = of(&s, &failed("승인을 거절했어요")).unwrap().card(&failed("")).unwrap();
         assert_eq!((st(&card["text"]), card["acts"].as_array().unwrap().len()), ("사용자 조치 필요", 0));
+    }
+
+    #[test]
+    fn a_plain_failure_tells_why_and_can_be_done_again() {
+        let s = memory_store();
+        let card = of(&s, &failed("창고 문이\n잠겨 있어요")).unwrap().card(&failed("")).unwrap();
+        assert_eq!((st(&card["note"]), st(&card["acts"][0]["label"])), ("실행을 마치지 못했어요: 창고 문이 잠겨 있어요", "다시 하기"));
     }
 
     #[test]

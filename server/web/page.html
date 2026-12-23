@@ -10607,7 +10607,7 @@ const needKey=(n,a)=>JSON.stringify([n.ref,n.kind,n.text,a.id,a.label,a.call,a.o
 function chList(t,A){ return `<div class="chs" role="group">${A.map((a,i)=>`<button class="ch" data-act="need" data-id="${t.id}" data-i="${i}" data-key="${esc(needKey(t.need,a))}"><span class="cht">${esc(a.label||'')}${a.rec?'<em>추천</em>':''}</span>${a.sub?`<span class="chd">${esc(a.sub)}</span>`:''}</button>`).join('')}</div>`; }   /* choice-1210 */
 function needActs(t,sm){
   if(needPending.has(+t.id)) return answerProgress();
-  const n=t.need; if(!n) return ''; const A=(n.acts||[]); if(A.length&&(n.form==='choose'||A.some(a=>a&&a.sub))) return chList(t,A); if(!A.length) return `<p class="quiet sm">${n.kind==='pick'?'스레드를 열어 시안을 골라 주세요':'Mac 앞에서 직접 해 주세요'}</p>`;
+  const n=t.need; if(!n) return ''; const A=(n.acts||[]); if(A.length&&(n.form==='choose'||A.some(a=>a&&a.sub))) return chList(t,A); if(!A.length) return n.kind==='stuck'?'':`<p class="quiet sm">${n.kind==='pick'?'스레드를 열어 시안을 골라 주세요':'Mac 앞에서 직접 해 주세요'}</p>`;
   const main=A.map((a,i)=>[a,i]).filter(([a])=>a&&a.place!=='more').slice(0,2);
   return main.map(([a,i],idx)=>`<button class="btn ${idx===0?'k':'w'} sm" data-act="need" data-id="${t.id}" data-i="${i}" data-key="${esc(needKey(t.need,a))}">${esc(a.label||'좋아요')}</button>`).reverse().join(''); }
 function needMore(t){

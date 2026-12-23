@@ -7880,6 +7880,7 @@
   "연결과 앞선 처리 결과를 확인해야 해요.": "Check the connection and the result of the earlier step.",
   "앞선 처리 결과를 확인해야 해요.": "Check the result of the earlier step.",
   "실행을 마치지 못했어요.": "Could not finish.",
+  "실행을 마치지 못했어요: {1}": "Could not finish: {1}",
   "실행 권한의 유효 시간이 지났어요.": "The approval for this run has expired.",
   "앞서": "Earlier",
   "준비한 것": "What was prepared",
