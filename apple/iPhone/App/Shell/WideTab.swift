@@ -6,14 +6,14 @@ import SwiftUI
 struct WideTab: View {
     let tab: Paths.Tab
     let paths: Paths
-    let noted: (PlaceView) -> AnyView
+    let noted: (Place) -> AnyView
 
     private var stack: [Place] { paths[tab] }
 
     var body: some View {
         GeometryReader { room in
             HStack(spacing: 0) {
-                NavigationStack { noted(PlaceView(tab.place)).environment(\.here, stack.first) }
+                NavigationStack { noted(tab.place).environment(\.here, stack.first) }
                     .frame(width: isSplit ? min(400, max(300, room.size.width * 0.4)) : nil)
                 if isSplit {
                     Rectangle().fill(Tone.edge).frame(width: 1).ignoresSafeArea()

@@ -8995,16 +8995,6 @@
         }
       }
     },
-    "이어 둔 컴퓨터가 없어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No computer is paired"
-          }
-        }
-      }
-    },
     "이어서 고치기": {
       "localizations": {
         "en": {
