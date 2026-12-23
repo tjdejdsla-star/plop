@@ -2611,6 +2611,16 @@
         }
       }
     },
+    "내가 한 말": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You said"
+          }
+        }
+      }
+    },
     "내놓는 것": {
       "localizations": {
         "en": {
@@ -5865,6 +5875,16 @@
         }
       }
     },
+    "새로 시작하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start fresh"
+          }
+        }
+      }
+    },
     "새로 적어 둔 생각이 있어요": {
       "localizations": {
         "en": {
@@ -7695,6 +7715,16 @@
         }
       }
     },
+    "이 대화 접기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse this chat"
+          }
+        }
+      }
+    },
     "이 동안에는 쓴 양이 없어요": {
       "localizations": {
         "en": {
@@ -8181,6 +8211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show earlier"
+          }
+        }
+      }
+    },
+    "이제부터 새 이야기로 들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting a new conversation"
           }
         }
       }
@@ -9165,6 +9205,16 @@
         }
       }
     },
+    "지난 대화에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search past chats"
+          }
+        }
+      }
+    },
     "지난달": {
       "localizations": {
         "en": {
@@ -9371,6 +9421,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Have It Look Things Up"
+          }
+        }
+      }
+    },
+    "찾은 말이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches"
           }
         }
       }
@@ -9953,6 +10013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edits and installs right away. Asks before deleting originals or paying"
+          }
+        }
+      }
+    },
+    "펼쳐서 읽어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens to read"
           }
         }
       }

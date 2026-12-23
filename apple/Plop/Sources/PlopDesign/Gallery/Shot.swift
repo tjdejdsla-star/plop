@@ -61,6 +61,7 @@ public extension Shot {
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
         window.ignoresMouseEvents = true
         window.setFrameOrigin(.zero)
+        window.live(for: UserDefaults.standard.double(forKey: "lively"))
         window.orderFrontRegardless()
         print("window \(window.windowNumber)")
         fflush(stdout)
@@ -76,12 +77,32 @@ private final class ShotHost<Content: View>: NSHostingView<Content> {
 /// 앞에 나서지 않고 배경 그림에 가려져 있어도, 쓰고 있는 창처럼 움직이고 그린다. `-front NO` 면 뒤에 물러난 창처럼 그린다.
 private final class ShotWindow: NSWindow {
     let front = UserDefaults.standard.string(forKey: "front") != "NO"
+    private var isLive = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
+    /// 배경 그림에 다 가려진 창에서는 화면의 박자로 도는 그림(물방울)이 돌지 않는다.
+    /// 적힌 초만큼은 눈에 보이지 않을 만큼 비치는 창으로 맨 위에 두어 돌게 하고, 찍기 전에 거두었다가 배경 그림 뒤에 다시 깐다.
+    func live(for seconds: Double) {
+        guard seconds > 0 else { return }
+        let under = level
+        level = .statusBar
+        alphaValue = 0.004
+        Task {
+            // 창이 화면에 오르기 전에 돌기 시작하면 그릴 종이가 바로 떨어져 그대로 멎는다
+            try? await Task.sleep(for: .milliseconds(300))
+            isLive = true
+            try? await Task.sleep(for: .seconds(seconds))
+            isLive = false
+            orderOut(nil)
+            level = under
+            alphaValue = 1
+            orderFrontRegardless()
+        }
+    }
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { front }
     override var isMainWindow: Bool { front }
     /// 유리는 이것을 물어 앞에 있는 창인지 안다. 알리는 공개된 길이 없다. 배포하는 앱에는 들어가지 않는다.
     @objc(_hasActiveAppearance) func looksActive() -> Bool { front }
-    override var occlusionState: NSWindow.OcclusionState { isVisible ? .visible : [] }
+    override var occlusionState: NSWindow.OcclusionState { isLive || isVisible ? .visible : [] }
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }
 #endif

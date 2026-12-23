@@ -30,11 +30,12 @@ struct HomeRow: Identifiable, Equatable {
         id = chat.id
         title = chat.title
         sub = chat.now ?? chat.line
-        ai = chat.worker ?? chat.ais.first
         mark = chat.mark
         turn = nil
-        let done = chat.steps.count { $0.state == .done }, now = chat.steps.count { $0.state == .now }
-        part = chat.steps.count > 1 ? (Double(done) + Double(now) * 0.5) / Double(chat.steps.count) : nil
+        let steps = chat.steps.flatMap { $0.inner.isEmpty ? [$0] : $0.inner }
+        let now = steps.first { $0.state == .now }, done = steps.count { $0.state == .done }
+        ai = chat.worker ?? (now ?? steps.first)?.worker?.ai
+        part = steps.count > 1 ? (Double(done) + (now == nil ? 0 : 0.5)) / Double(steps.count) : nil
     }
 
     private init(_ turn: Turn) {
