@@ -105,20 +105,18 @@ function Clear-Desktop {
             Set-ItemProperty $s[0] $s[1] $s[2] -Type DWord
         } catch { Write-Host "$($s[0]): $_" }
     }
+    # 첫 로그인 창을 띄우는 것들과, 가상 기계가 켜지며 띄우는 '페이징 파일' 창. 이름을 아는 것만 끝낸다: 터미널 안에서는 이 확인을 돌리는 프로그램이 산다
+    $known = 'WWAHost', 'UserOOBEBroker', 'CloudExperienceHostBroker', 'OOBENetworkConnectionFlow', 'SystemPropertiesPerformance', 'SystemPropertiesAdvanced'
     $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     for ($i = 0; $i -lt 12; $i++) {
         $over = [Win]::At([int]($all.Width / 2), [int]($all.Height / 2))
         $p = Get-Process -Id ([Win]::Owner($over)) -ErrorAction SilentlyContinue
         Write-Host "가운데에 있는 창: $($p.ProcessName) [$([Win]::Kind($over))] $([Win]::Title($over))"
-        # 이들이 첫 로그인 창을 띄운다. 이름을 아는 것만 끝낸다: 터미널 안에서는 이 확인을 돌리는 프로그램이 산다
-        $cover = @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, OOBENetworkConnectionFlow -ErrorAction SilentlyContinue)
+        $cover = @(Get-Process $known -ErrorAction SilentlyContinue)
         if (-not $cover) { break }
         $cover | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
         Start-Sleep 3
     }
-    # 가상 기계가 켜지며 띄우는 '임시 페이징 파일' 알림
-    $note = Named '#32770' 'System Properties'
-    if ($note -ne 0) { $null = [Win]::PostMessage($note, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     (New-Object -ComObject Shell.Application).MinimizeAll()
     Start-Sleep 1
 }
