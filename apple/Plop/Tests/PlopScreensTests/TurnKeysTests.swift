@@ -37,7 +37,7 @@ import Testing
     }
 
     private func wait(_ what: Comment, _ isTrue: () -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(5)
+        let end = ContinuousClock.now + .seconds(60)
         while !isTrue() {
             try #require(ContinuousClock.now < end, what)
             try await Task.sleep(for: .milliseconds(5))

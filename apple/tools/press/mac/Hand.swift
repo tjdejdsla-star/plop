@@ -119,7 +119,7 @@ import AppKit
         case "hover": hover(spot, in: window)
         case "hit": return hit(spot, in: window)
         case "rest", "again":
-            menu = nil
+            shut()
             // 화면이 기억해 둔 것(고른 거르개, 펼친 묶음)도 처음으로
             if name == "again" { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "") }
             NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
@@ -199,7 +199,8 @@ private extension Hand {
     func rightTap(_ spot: CGPoint, in window: NSWindow) async {
         mouse(.rightMouseDown, spot, in: window)
         try? await Task.sleep(for: Self.hold)
-        mouse(.rightMouseUp, spot, in: window)
+        // 메뉴가 뜨면 떼는 것은 메뉴가 받는다. 아래의 줄에는 가지 않게 화면 밖에서 뗀다
+        mouse(.rightMouseUp, menu == nil ? spot : CGPoint(x: -40, y: -40), in: window)
     }
 
     func hover(_ spot: CGPoint, in window: NSWindow) { mouse(.mouseMoved, spot, in: window) }
@@ -234,7 +235,9 @@ private extension Hand {
         let view = tree.scrolls[at]
         let whole = view.documentView?.frame.size ?? .zero
         let seen = view.contentView.bounds.size
-        view.contentView.scroll(to: CGPoint(x: min(max(0, spot.x), max(0, whole.width - seen.width)), y: min(max(0, spot.y), max(0, whole.height - seen.height))))
+        // 위 막대에 가려지는 만큼은 0 보다 위에 있다
+        let top = -view.contentInsets.top
+        view.contentView.scroll(to: CGPoint(x: min(max(0, spot.x), max(0, whole.width - seen.width)), y: min(max(top, spot.y), max(top, whole.height - seen.height + view.contentInsets.bottom))))
         view.reflectScrolledClipView(view.contentView)
         return ["y": Double(view.contentView.bounds.minY), "x": Double(view.contentView.bounds.minX)]
     }
@@ -258,11 +261,19 @@ private extension Hand {
         return ["ok": true]
     }
 
+    private func shut() {
+        guard let menu else { return }
+        let owner = menu.delegate
+        self.menu = nil
+        owner?.menuDidClose?(menu)
+    }
+
     func pick(_ index: Int) -> [String: Any] {
         guard let menu, menu.items.indices.contains(index) else { return ["ok": false] }
         pulse.reset()
+        // 메뉴는 닫힌 다음에 고른 일을 한다. 닫혔다고 알리지 않으면 그다음 누름이 먹히지 않는다
+        shut()
         menu.performActionForItem(at: index)
-        self.menu = nil
         return ["ok": true]
     }
 }
@@ -271,6 +282,7 @@ extension Hand {
     fileprivate func took(_ menu: NSMenu) -> Bool {
         menu.delegate?.menuNeedsUpdate?(menu)
         menu.update()
+        menu.delegate?.menuWillOpen?(menu)
         self.menu = menu
         return true
     }

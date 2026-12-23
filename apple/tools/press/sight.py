@@ -39,7 +39,10 @@ class Target:
     def __init__(self, node, how="tap", scroll=None, path=(), more=None):
         self.role, self.name = node["r"], name(node)
         self.how, self.scroll, self.path = how, scroll, tuple(path)
-        self.box, self.window, self.enabled = node["f"], node["w"], node["e"]
+        self.box, self.window = node["f"], node["w"]
+        # 쓸 수 있는데도 꺼졌다고 말하는 칸이 있다. 쳐 보면 안다
+        self.enabled = node["e"] or node["r"] in TYPED
+        self.is_mute = not node["e"] and node["r"] != "AXTextArea"
         self.is_chosen = node.get("c", False)
         self.more = more or {}
 

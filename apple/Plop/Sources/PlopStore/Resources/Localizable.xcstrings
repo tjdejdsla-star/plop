@@ -61,6 +61,26 @@
         }
       }
     },
+    "%@ 프로젝트와 스레드 %lld개를 지우고, 하던 일 %lld개를 멈춰요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the project %@ and %lld threads. Stopping %lld running tasks"
+          }
+        }
+      }
+    },
+    "%@ 프로젝트와 스레드 %lld개를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the project %@ and %lld threads"
+          }
+        }
+      }
+    },
     "%lld개를 보관했어요": {
       "localizations": {
         "en": {
@@ -177,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link closed"
+          }
+        }
+      }
+    },
+    "멈췄어요. 지금까지 한 것은 그대로 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped. What's been done so far is kept"
           }
         }
       }

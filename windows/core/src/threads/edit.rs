@@ -152,7 +152,7 @@ fn r_bulk(app: &A, rq: &Rq) -> Res {
     let mut known = std::collections::HashSet::new();
     ids.retain(|i| known.insert(*i));
     match ids.len() {
-        0 => return bad(400, "고른 줄이 없어요."),
+        0 => return bad(400, "고른 스레드가 없어요."),
         n if n > BULK_MAX => return bad(400, format!("한 번에 {BULK_MAX}줄까지 돼요.")),
         _ => {}
     }

@@ -35,6 +35,7 @@ private extension Plop {
         board.order = .urgent
         board.foldAll(false)
         search.text = ""
+        search.place = nil
         search.forget()
     }
 }

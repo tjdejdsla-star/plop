@@ -197,7 +197,7 @@ fn asked(w: &World) {
     );
     t["act"] = json!(w.t("소식지에 넣기", "Add it"));
     t["ask"] = json!(w.t("다음 책 투표를 소식지 웹판에 넣어 볼까요?", "Shall I add a next-book vote to the web newsletter?"));
-    t["out_why"] = json!(w.t("닿는 줄이 요즘 움직였어요", "The thread it belongs to moved recently"));
+    t["out_why"] = json!(w.t("닿는 스레드가 요즘 움직였어요", "The thread it belongs to moved recently"));
     let thread = w.thread(74.0, Some(CLUB), title);
     let id = put(
         w,

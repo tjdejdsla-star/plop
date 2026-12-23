@@ -75,6 +75,7 @@ public struct ValueRow<Value: Hashable>: View {
     private let choices: [Choice<Value>]
     @Binding private var chosen: Value
     @State private var open = false
+    @Environment(\.dynamicTypeSize) private var size
 
     public init(_ title: String, _ chosen: Binding<Value>, _ choices: [Choice<Value>], _ icon: Icon? = nil, sub: String? = nil) {
         self.title = title
@@ -89,7 +90,9 @@ public struct ValueRow<Value: Hashable>: View {
             if let icon { RowIcon(icon) }
         } tail: {
             HStack(spacing: 5) {
-                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.faint).lineLimit(1)
+                // 아주 큰 글씨에서는 한 줄에 다 못 들어가 잘린다
+                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.faint)
+                    .lineLimit(size.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.trailing)
                 Glyph(.choose, pick(9, 11), .semibold).foregroundStyle(Tone.trace)
             }
             .popup($open) {
