@@ -128,7 +128,11 @@ impl Store {
     fn after_decide(&self, aid: i64) {
         let Some(a) = self.ask(aid) else { return };
         if let Some(jid) = a.oi("job_id") {
+            let start = a.s("kind") == crate::permissions::START;
             let word = match a.s("status") {
+                "allowed" if start => "시작",
+                "denied" if start => "담아 두기",
+                "expired" if start => "답이 없었어요",
                 "allowed" => "허용",
                 "denied" => "거절",
                 "expired" => "답이 없어 자동 거절",

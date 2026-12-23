@@ -839,5 +839,19 @@
   "아이폰에서 하지 못했어요: {1}": "Couldn’t do it on iPhone: {1}",
   "아이폰에서 하지 않기로 했어요: {1}": "Decided not to do it on iPhone: {1}",
   "아이폰에서 받은 것으로 이어서 하기": "Continue with what iPhone sent",
-  "기간": "Dates"
+  "기간": "Dates",
+  "만들 것": "What you get",
+  "더 나은 길": "A better way",
+  "바뀌는 곳": "What changes",
+  "끝의 기준": "Done when",
+  "나눔": "Steps",
+  "걸릴 시간": "Time",
+  "답이 없으면": "If you don’t answer",
+  "그대로 시작해요.": "It starts as is.",
+  "시작하지 않고 메모에 담아 둬요.": "It’s kept in memos instead of starting.",
+  "답이 없어 시작하지 않았어요. {1}": "It didn’t start because there was no answer. {1}",
+  "{1}~{2}분": "{1}–{2} min",
+  "{1} 안쪽": "Under {1}",
+  "답이 없었어요": "no answer",
+  "확인 '이대로 시작할까요?': {1}": "“Start like this?”: {1}"
 }
