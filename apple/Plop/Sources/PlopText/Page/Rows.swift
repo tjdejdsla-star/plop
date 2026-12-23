@@ -1,0 +1,205 @@
+import SwiftUI
+
+extension EnvironmentValues {
+    /// 글이 놓일 폭. 표가 어떤 꼴로 들어갈지 미리 알아야 한다. 모르면 표가 스스로 잰다.
+    @Entry var room: CGFloat?
+}
+
+/// 펼친 머리들.
+@Observable final class Folding {
+    var open: Set<Int> = []
+
+    func shows(_ under: Int?) -> Bool { under.map(open.contains) ?? true }
+
+    func toggle(_ id: Int) { if open.remove(id) == nil { open.insert(id) } }
+}
+
+/// 조각 하나를 갈래에 맞는 뷰로.
+struct PartRow: View {
+    let part: Part
+    let folding: Folding
+    let finder: Finder?
+    @Environment(\.setting) private var setting
+    @Environment(\.room) private var room
+
+    var body: some View {
+        let block = part.blocks[0], hits = finder?.hits(in: part.blocks) ?? []
+        let indent = (part.isProse ? 0 : CGFloat(block.depth) * ProseText.step * setting.body) + CGFloat(block.quote) * setting.em(1.05)
+        Group {
+            if part.isProse {
+                ProseBox(part: part, setting: setting, hits: hits, current: finder?.current)
+            } else {
+                Solid(block: block, folding: folding, hits: hits, current: finder?.current)
+            }
+        }
+        .environment(\.room, room.map { $0 - indent })
+        .padding(.leading, indent)
+        .overlay(alignment: .leading) { if block.quote > 0 { QuoteBars(count: block.quote) } }
+        .padding(.top, setting.em(part.above))
+    }
+}
+
+/// 인용의 세로줄.
+struct QuoteBars: View {
+    let count: Int
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        HStack(spacing: setting.em(1.05) - 2) {
+            ForEach(0..<count, id: \.self) { _ in Capsule().fill(setting.look.line).frame(width: 2) }
+        }
+        .accessibilityLabel(Words.quote)
+    }
+}
+
+/// 이어지는 글이 아닌 덩이들: 표, 코드, 그림, 강조, 접힌 머리.
+struct Solid: View {
+    let block: Block
+    let folding: Folding
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        switch block.body {
+        case .heading(let h): FoldHead(text: h.text, isOpen: folding.open.contains(block.id)) { folding.toggle(block.id) }
+        case .callout(let c): CalloutBlock(callout: c, block: block, hits: hits, current: current)
+        case .code(let c): CodeBlock(code: c, hits: hits, current: current)
+        case .table(let t): TableBlock(table: t, hits: hits, current: current)
+        case .picture(let p): PictureBlock(picture: p)
+        case .rule: Hairline(color: setting.look.line).padding(.horizontal, setting.em(0.2)).accessibilityHidden(true)
+        case .steps(let list): StepsBlock(steps: list)
+        case .chart(let c): ChartBlock(chart: c)
+        case .math(let s): MathBlock(text: s)
+        case .paragraph, .item: EmptyView()
+        }
+    }
+}
+
+/// 누르면 아래가 펼쳐지는 머리.
+struct FoldHead: View {
+    let text: Inline
+    let isOpen: Bool
+    let toggle: () -> Void
+    @Environment(\.setting) private var setting
+    @Environment(\.textActs) private var acts
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: setting.em(0.45)) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: setting.small, weight: .semibold))
+                    .foregroundStyle(setting.look.faint)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .animation(.snappy(duration: 0.2), value: isOpen)
+                Text(setting.attributed(text, face: setting.face(setting.body, .semibold), tone: .soft, acts: acts))
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(isOpen ? Words.less : Words.more)
+    }
+}
+
+/// 꼭 읽어야 할 것(핵심, 주의, 팁, 참고).
+struct CalloutBlock: View {
+    let callout: Block.Callout
+    let block: Block
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
+    @Environment(\.setting) private var setting
+    @Environment(\.textActs) private var acts
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: setting.em(0.2)) {
+            Text(callout.label ?? Words.label(callout.kind))
+                .font(setting.face(setting.small + 0.5, .semibold).font)
+                .foregroundStyle(callout.kind == .key || callout.kind == .warn ? setting.look.ink : setting.look.soft)
+            if setting.flat {
+                Text(setting.attributed(callout.text, face: setting.text, acts: acts)).line(setting.line, setting.text)
+            } else {
+                ProseBox(part: Part(blocks: [Block(id: block.id, .paragraph(callout.text))], end: 0, above: 0), setting: setting, hits: hits, current: current)
+            }
+        }
+        .padding(.horizontal, setting.em(1.05))
+        .padding(.vertical, setting.em(0.85))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
+    }
+}
+
+/// 풀어 쓴 수식.
+struct MathBlock: View {
+    let text: String
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        Text(text)
+            .font(text.hasHangul ? setting.text.font : .system(size: setting.body * 1.06, design: .serif))
+            .foregroundStyle(setting.look.ink)
+            .line(setting.line, setting.text)
+            .textSelection(.enabled)
+            .padding(.leading, setting.em(ProseText.step))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 그림. 앱이 보일 크기로 줄여 준 것을 놓는다.
+struct PictureBlock: View {
+    let picture: Block.Picture
+    @Environment(\.setting) private var setting
+    @Environment(\.textActs) private var acts
+    @Environment(\.room) private var room
+    @Environment(\.displayScale) private var scale
+    @State private var image: CGImage?
+    @State private var lost = false
+
+    private static let tall: CGFloat = 620
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: setting.em(0.5)) {
+            if let image {
+                Button { press() } label: { shown(image) }.buttonStyle(.plain).disabled(acts.enlarge == nil && picture.link == nil)
+            } else {
+                setting.look.fill
+                    .frame(height: lost ? setting.line * 3 : 180)
+                    .overlay { if lost { Text(Words.lostPicture).font(setting.face(setting.table).font).foregroundStyle(setting.look.soft) } }
+                    .clipShape(.rect(cornerRadius: setting.look.radius))
+            }
+            if let caption { Text(caption).font(setting.face(setting.small + 1).font).foregroundStyle(setting.look.soft) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(picture.alt)
+        .accessibilityAddTraits(.isImage)
+        .task(id: picture.source) {
+            let width = (room ?? setting.look.width) * scale
+            let got = await acts.picture(picture.source, CGSize(width: width, height: Self.tall * 2 * scale))
+            guard !Task.isCancelled else { return }
+            (image, lost) = (got, got == nil)
+        }
+    }
+
+    private func shown(_ image: CGImage) -> some View {
+        Image(decorative: image, scale: scale)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: CGFloat(image.width) / scale, maxHeight: Self.tall)
+            .clipShape(.rect(cornerRadius: setting.look.radius))
+            .overlay { RoundedRectangle(cornerRadius: setting.look.radius).strokeBorder(setting.look.line, lineWidth: 0.5) }
+    }
+
+    /// 파일 이름이나 "image" 같은 말은 설명이 아니다.
+    private var caption: String? {
+        let alt = picture.alt.trimmed
+        guard alt.count > 1, !["image", "그림", "사진", "screenshot", "img"].contains(alt.lowercased()), !alt.contains("."), !alt.contains("/") else { return nil }
+        return String(alt)
+    }
+
+    private func press() {
+        if let link = picture.link.flatMap(acts.url) { acts.open(link) } else { acts.enlarge?(picture) }
+    }
+}

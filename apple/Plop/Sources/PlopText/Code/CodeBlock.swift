@@ -1,0 +1,162 @@
+import SwiftUI
+
+/// 코드 한 덩이. 길면 앞부분만 보이고, 펼친 뒤에도 아주 길면 제 칸 안에서 굴린다.
+struct CodeBlock: View {
+    let code: Block.Code
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
+
+    @Environment(\.setting) private var setting
+    @State private var whole = false
+    @State private var sheet = Kept<CodeSheet.Key, CodeSheet>()
+
+    private static let most = 24, first = 18, tall = 400
+    private var lines: Int { code.text.utf8.count { $0 == Sign.newline } + 1 }
+    private var pad: CGFloat { (setting.code * 1.15).rounded() }
+
+    var body: some View {
+        let count = lines, folded = !whole && count > Self.most && !setting.flat
+        VStack(alignment: .leading, spacing: 0) {
+            if let name = Self.name(code.language) {
+                Text(name).font(setting.label.font).foregroundStyle(setting.look.faint)
+                    .padding(.horizontal, pad).padding(.top, pad * 0.75)
+            }
+            if whole, count > Self.tall {
+                CodeWindow(code: code, setting: setting, pad: pad, hits: hits, current: current)
+            } else {
+                let key = CodeSheet.Key(text: code.text, language: code.language, setting: setting, hits: hits, current: current, most: folded ? Self.first : nil)
+                CodeRows(sheet: sheet(key) { CodeSheet(key) }, pad: pad)
+            }
+            if folded { More(Words.all(count)) { whole = true }.padding(.horizontal, pad).padding(.bottom, pad) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
+        .overlay(alignment: .topTrailing) { if !setting.flat, !code.open { CopyButton(text: code.text).padding(5) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Words.code(Self.name(code.language) ?? "", count))
+        .onChange(of: current) { if let current, hits.contains(current), current.place >= Self.first { whole = true } }
+    }
+
+    /// 읽는 사람이 아는 이름. 모르는 말은 적힌 그대로.
+    static func name(_ language: String?) -> String? {
+        guard let language, !language.isEmpty else { return nil }
+        let known = [
+            "js": "JavaScript", "javascript": "JavaScript", "jsx": "JavaScript", "ts": "TypeScript", "typescript": "TypeScript", "tsx": "TypeScript", "py": "Python", "python": "Python",
+            "sh": "Shell", "bash": "Shell", "zsh": "Shell", "shell": "Shell", "console": "Shell", "rs": "Rust", "rust": "Rust", "rb": "Ruby", "kt": "Kotlin", "cs": "C#", "cpp": "C++", "objc": "Objective-C",
+            "html": "HTML", "css": "CSS", "json": "JSON", "yaml": "YAML", "yml": "YAML", "toml": "TOML", "xml": "XML", "sql": "SQL", "md": "Markdown", "markdown": "Markdown", "php": "PHP", "diff": "바뀐 줄",
+        ]
+        if ["text", "txt", "plain", "plaintext"].contains(language.lowercased()) { return nil }
+        return known[language.lowercased()] ?? language.prefix(1).uppercased() + language.dropFirst()
+    }
+}
+
+private struct CodeRows: View {
+    let sheet: CodeSheet
+    let pad: CGFloat
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        if setting.flat {
+            text.padding(pad)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) { text.fixedSize().padding(pad) }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+
+    private var text: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(sheet.chunks) { Text($0.text).line(setting.codeLine, setting.mono) }
+        }
+        .textSelection(.enabled)
+    }
+}
+
+/// 수백 줄이 넘는 코드. 화면 밖에서 준비하고, 보이는 줄만 앉힌다.
+private struct CodeWindow: View {
+    let code: Block.Code
+    let setting: Setting
+    let pad: CGFloat
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
+    @State private var sheet: CodeSheet?
+    @State private var place = ScrollPosition()
+
+    var body: some View {
+        ScrollView([.vertical, .horizontal]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(sheet?.chunks ?? []) { Text($0.text).line(setting.codeLine, setting.mono).fixedSize() }
+            }
+            .scrollTargetLayout()
+            .frame(minWidth: sheet?.width, alignment: .leading)
+            .padding(pad)
+        }
+        .scrollPosition($place)
+        .frame(height: 520)
+        .task(id: Key(code: code, setting: setting, hits: hits, current: current)) {
+            sheet = await Self.make(.init(text: code.text, language: code.language, setting: setting, hits: hits, current: current, most: nil))
+            if let current, hits.contains(current) { place.scrollTo(id: current.place / CodeSheet.step * CodeSheet.step, anchor: .top) }
+        }
+    }
+
+    private struct Key: Equatable {
+        let code: Block.Code
+        let setting: Setting
+        let hits: [Finder.Hit]
+        let current: Finder.Hit?
+    }
+
+    @concurrent nonisolated private static func make(_ key: CodeSheet.Key) async -> CodeSheet { CodeSheet(key) }
+}
+
+/// 복사 단추. 누르면 잠깐 확인 표시로 바뀐다.
+struct CopyButton: View {
+    let text: String
+    @Environment(\.setting) private var setting
+    @Environment(\.textActs) private var acts
+    @State private var done = 0
+
+    var body: some View {
+        Button {
+            Native.copy(text)
+            acts.copied()
+            done += 1
+        } label: {
+            Image(systemName: done > 0 ? "checkmark" : "square.on.square")
+                .font(.system(size: setting.small, weight: .medium))
+                .foregroundStyle(setting.look.soft)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 32, height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(done > 0 ? Words.copied : Words.copy)
+        .task(id: done) {
+            guard done > 0 else { return }
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { done = 0 }
+        }
+    }
+}
+
+/// 접힌 것을 펼치는 작은 단추.
+struct More: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.setting) private var setting
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        if setting.flat {
+            Button(action: action) { label.foregroundStyle(setting.look.soft).padding(.vertical, 4).contentShape(.rect) }.buttonStyle(.plain)
+        } else {
+            Button(action: action) { label.foregroundStyle(setting.look.text) }.buttonStyle(.glass)
+        }
+    }
+
+    private var label: some View { Text(title).font(setting.face(setting.small + 0.5, .medium).font) }
+}

@@ -1,0 +1,78 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// 여러 문단을 한 번에 고를 수 있는 글 상자(Mac).
+struct ProseBox: NSViewRepresentable {
+    let part: Part
+    let setting: Setting
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
+
+    func makeNSView(context: Context) -> ProseView { ProseView(ProseBody()) }
+
+    func updateNSView(_ view: ProseView, context: Context) {
+        let acts = context.environment.textActs
+        view.open = acts.open
+        view.show(part.blocks, with: ProseText(setting: setting, palette: Palette(setting.look, in: context.environment), acts: acts))
+        view.inside.mark(hits, current: current)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
+        let width = min(max(proposal.width ?? setting.look.width, 40), 4_000)
+        return CGSize(width: width, height: nsView.inside.height(width))
+    }
+}
+
+final class ProseView: NSTextView {
+    let inside: ProseBody
+    var open: (URL) -> Void = { _ in }
+
+    init(_ inside: ProseBody) {
+        self.inside = inside
+        super.init(frame: .zero, textContainer: inside.container)
+        isEditable = false
+        isSelectable = true
+        isRichText = true
+        drawsBackground = false
+        textContainerInset = .zero
+        isVerticallyResizable = false
+        isHorizontallyResizable = false
+        inside.container.widthTracksTextView = false
+        linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        isAutomaticLinkDetectionEnabled = false
+        setContentHuggingPriority(.required, for: .vertical)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
+
+    func show(_ blocks: [Block], with text: ProseText) {
+        inside.show(blocks, with: text)
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        if bounds.width > 1 { inside.lay(bounds.width) }
+    }
+
+    override func clicked(onLink link: Any, at index: Int) {
+        if let url = link as? URL { open(url) }
+    }
+
+    // MARK: 복사
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    override func writeSelection(to board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard type == .string else { return false }
+        return board.setString(inside.plain(selectedRange()), forType: .string)
+    }
+
+    /// 다른 곳을 누르면 고른 표시를 거둔다. 글 상자마다 남아 있으면 무엇을 골랐는지 알 수 없다.
+    override func resignFirstResponder() -> Bool {
+        setSelectedRange(NSRange(location: 0, length: 0))
+        return super.resignFirstResponder()
+    }
+}
+#endif

@@ -204,7 +204,11 @@ nonisolated struct Scan {
         case .item(let mark):
             if !got.text.isEmpty || (tail && growing) { addLong(got.text) { .item(mark, $0) } }
         case .callout(let kind, let label):
-            if !got.text.isEmpty { add(.callout(.init(kind: kind, label: label, text: got.text))) }
+            if !got.text.isEmpty {
+                add(.callout(.init(kind: kind, label: label, text: got.text)))
+                // 강조는 인용 표시로 적지만 인용이 아니다
+                blocks[blocks.count - 1].quote = max(0, state.quote - 1)
+            }
         }
         for p in got.pictures { add(.picture(p), depth: open.depth) }
     }
