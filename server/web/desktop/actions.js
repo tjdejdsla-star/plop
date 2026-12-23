@@ -150,8 +150,12 @@ async function action(b,e){
   case 'save-file':await saveFile();break;
   case 'terminal':showPanel('terminal');break;
   case 'term-select':X.term=d.tid||null;await loadTerms();break;
-  case 'term-new':dismiss();await newTerm(d.shell);break;
-  case 'term-shells':termShells();break;
+  case 'term-new':dismiss();await newTerm(d.shell,d.run);break;
+  case 'term-shells':await termShells();break;
+  case 'term-ports':await portList();break;
+  case 'port':portMenu(d.port);break;
+  case 'end-port':portEnd(d.port);break;
+  case 'stop-port':await portStop(d.port);break;
   case 'term-write':terminalWrite();break;
   case 'term-interrupt':shell?.type('\x03');break;
   case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>돌고 있는 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;

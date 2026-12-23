@@ -29,6 +29,7 @@ $boot = (Get-ItemProperty $run).plop
 Row '켤 때 함께 켜기' $boot '--tray' ($boot -like '*--tray')
 
 # ---- 켜기(처음, 그리고 데워진 뒤). 화면을 기다리는 동안의 모습은 가장 오래 걸리는 처음에 찍는다
+Start-Sleep 3   # 사람이 '마침'을 누르기까지. 그사이 설치 파일이 화면 부품의 자리를 차린다(plop --warm)
 foreach ($round in '처음', '두 번째', '세 번째') {
     $o = Open-Plop -Meanwhile { if ($round -eq '처음') { Start-Sleep -Milliseconds 400; Shot '1-켜는-중' (Window) } }
     Row "$round 켜기 · 창이 보이기까지" "$($o.window) ms" '' ($o.window -ge 0)

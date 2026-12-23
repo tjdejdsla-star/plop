@@ -27,17 +27,21 @@ pub fn day(d: NaiveDate) -> String {
     format!("{}월 {}일 {}요일", d.month(), d.day(), weekday_name(d.weekday().num_days_from_monday()))
 }
 
-/// 한 번짜리 때: "오늘 오후 3시", "내일(11월 29일 일요일) 오전 8시", "12월 3일 목요일 오전 10시 30분".
-fn time_ko(at: NaiveDateTime, now: NaiveDateTime) -> String {
-    let year = if at.year() == now.year() { String::new() } else { format!("{}년 ", at.year()) };
-    let full = year + &day(at.date());
-    let head = match (at.date() - now.date()).num_days() {
+/// 오늘에서 본 날: "오늘", "내일(11월 29일 일요일)", "12월 3일 목요일".
+fn day_ko(d: NaiveDate, today: NaiveDate) -> String {
+    let year = if d.year() == today.year() { String::new() } else { format!("{}년 ", d.year()) };
+    let full = year + &day(d);
+    match (d - today).num_days() {
         0 => "오늘".into(),
         1 => format!("내일({full})"),
         2 => format!("모레({full})"),
         _ => full,
-    };
-    format!("{head} {}", clock((at.hour(), at.minute())))
+    }
+}
+
+/// 한 번짜리 때: "오늘 오후 3시", "내일(11월 29일 일요일) 오전 8시", "12월 3일 목요일 오전 10시 30분".
+fn time_ko(at: NaiveDateTime, now: NaiveDateTime) -> String {
+    format!("{} {}", day_ko(at.date(), now.date()), clock((at.hour(), at.minute())))
 }
 
 pub fn time(at: f64, now: f64) -> String {
@@ -50,6 +54,21 @@ fn time_in(ko: bool, at: f64, now: f64) -> String {
         time_ko(at, now)
     } else {
         en::say_time(at, now)
+    }
+}
+
+/// 언제까지: "12월 31일 목요일까지". 그날이 끝날 때까지면 시각은 적지 않는다.
+pub fn until(at: f64, now: f64) -> String {
+    until_in(i18n::is_ko(), Zone::Here.wall(at), Zone::Here.wall(now))
+}
+
+fn until_in(ko: bool, at: NaiveDateTime, now: NaiveDateTime) -> String {
+    let all_day = (at.hour(), at.minute()) == (23, 59);
+    match (ko, all_day) {
+        (true, true) => format!("{}까지", day_ko(at.date(), now.date())),
+        (true, false) => format!("{}까지", time_ko(at, now)),
+        (false, true) => format!("until {}", en::say_day(at.date(), now.date())),
+        (false, false) => format!("until {}", en::say_time(at, now)),
     }
 }
 
@@ -163,5 +182,14 @@ mod tests {
         assert_eq!(say(r#"{"type":"every","min":30,"days":[0,1,2,3,4],"win":["09:00","18:00"]}"#), "평일 오전 9시~오후 6시 30분마다");
         assert_eq!(say(r#"{"type":"monthly","nth":-1,"wd":4,"at":"17:30"}"#), "매달 마지막 주 금요일 오후 5시 30분");
         assert_eq!(say(r#"{"type":"monthly","day":-1,"at":"00:00"}"#), "매달 말일 밤 12시");
+    }
+
+    #[test]
+    fn an_end_at_the_close_of_a_day_is_said_without_the_minute() {
+        let at = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").unwrap();
+        let now = at("2026-12-23 10:00:00");
+        assert_eq!(until_in(true, at("2026-12-31 23:59:59"), now), "12월 31일 목요일까지");
+        assert_eq!(until_in(true, at("2026-12-24 15:00:00"), now), "내일(12월 24일 목요일) 오후 3시까지");
+        assert_eq!(until_in(false, at("2026-12-31 23:59:59"), now), "until Thu, Dec 31");
     }
 }

@@ -77,14 +77,11 @@ pub fn open(app: &A, id: String, want: Want) -> std::io::Result<Arc<Term>> {
     let (over, drained) = channel();
     let ear = t.clone();
     App::thread("터미널 읽기", move || {
-        ear.listen(from);
+        ear.listen(from, &want.run);
         drop(over);
     });
     let (app, keeper) = (app.clone(), t.clone());
     App::thread("터미널", move || keeper.outlive(&app, child, &drained));
-    if !want.run.trim().is_empty() {
-        let _ = t.write(&format!("{}\r", want.run.trim_end()));
-    }
     Ok(t)
 }
 
@@ -134,6 +131,11 @@ impl Term {
         let b = self.book.lock();
         json!({"id": self.id, "title": b.title, "where": self.place, "cwd": self.cwd.to_string_lossy(), "shell": b.shell, "alive": b.alive,
             "exit": b.exit, "started": b.started, "last": b.last, "ai": b.ai, "size": b.tape.end})
+    }
+
+    /// 이 터미널에서 띄운 프로그램인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.alive() && self.pty.as_ref().is_some_and(|p| p.holds(pid))
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -201,12 +203,19 @@ impl Term {
         self.news.notify_waiters();
     }
 
-    fn listen(&self, mut from: Box<dyn Read + Send>) {
+    /// run 은 껍데기가 말을 시작하면 칠 명령. 그 전에 치면 글이 두 번 보인다.
+    fn listen(&self, mut from: Box<dyn Read + Send>, run: &str) {
         let mut buf = vec![0u8; 32 << 10];
+        let mut run = Some(run.trim()).filter(|r| !r.is_empty());
         loop {
             match from.read(&mut buf) {
                 Ok(0) => return,
-                Ok(n) => self.heard(&buf[..n]),
+                Ok(n) => {
+                    self.heard(&buf[..n]);
+                    if let Some(r) = run.take_if(|_| self.pty.as_ref().is_some_and(|p| !p.greeting())) {
+                        let _ = self.write(&format!("{r}\r"));
+                    }
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => return,
             }

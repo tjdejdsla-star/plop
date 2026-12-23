@@ -44,9 +44,9 @@ pub fn waiting(app: &A, j: &Row, until: f64) {
     }
 }
 
-/// 끝맺는 줄(파일:, 요약:)을 떼고 답만.
+/// 끝맺는 줄(파일:, 일정 적기:, 요약:)을 떼고 답만.
 fn answer(text: &str) -> String {
-    static FILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*파일\s*[:：].*$").unwrap());
+    static FILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*(?:파일|(?:일정|할 일) 적기)\s*[:：].*$").unwrap());
     static SUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*요약\s*[:：]\s*").unwrap());
     SUM.replace_all(&FILE.replace_all(text, ""), "").trim().to_string()
 }
@@ -73,5 +73,6 @@ mod tests {
     #[test]
     fn only_the_answer_is_shown() {
         assert_eq!(super::answer("서울은 맑아요.\n요약: 맑음이에요\n파일: 없음"), "서울은 맑아요.\n맑음이에요");
+        assert_eq!(super::answer("적어 뒀어요.\n일정 적기: 치과 | 스케일링 | 12월 30일 15시"), "적어 뒀어요.");
     }
 }

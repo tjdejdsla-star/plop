@@ -113,7 +113,7 @@ fn scan(app: &A) -> Vec<Program> {
 
 /// 사람이 알아볼 이름은 프로그램 이름보다 폴더 이름이다: Work/shop → shop, Work/blog/server → blog.
 /// 내 폴더 아래가 아니거나 잠깐 쓰는 폴더면 None.
-pub(super) fn name_of(dir: &Path, home: &Path) -> Option<String> {
+pub fn name_of(dir: &Path, home: &Path) -> Option<String> {
     let rest = dir.strip_prefix(home).ok()?;
     let mut parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     let skip = |p: &String| {

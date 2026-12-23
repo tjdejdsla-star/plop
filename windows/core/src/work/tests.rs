@@ -286,7 +286,8 @@ fn a_job_that_never_reached_the_ai_starts_again_by_itself() {
     d.until(id, "failed");
     let key = format!("execution:{id}");
     let rec = d.app.store.wait_for(5.0, || Some(d.app.store.get(&key)).filter(|r| r["state"] == "retrying")).expect("다시 할 때를 적는다");
-    assert_eq!(rec["finished"], *d.app.store.job(id).unwrap().v("finished"));
+    // 저장소와 JSON 을 오가면 소수 끝자리가 달라질 수 있다
+    assert!((num(&rec["finished"]) - d.app.store.job(id).unwrap().f("finished")).abs() < 0.001);
     d.app.store.set(&key, json!({"state": "retrying", "attempts": 0, "retry_at": now() - 1.0}));
     kick(&d.app);
     d.until(id, "done");

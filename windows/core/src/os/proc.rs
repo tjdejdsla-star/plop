@@ -332,10 +332,6 @@ mod sys {
             }
         }
 
-        pub fn hang_up(&self) -> bool {
-            false
-        }
-
         /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
         pub fn freeze(&self, on: bool) -> bool {
             let pids = self.pids();
@@ -456,10 +452,11 @@ mod sys {
             self.0 == other.0
         }
 
-        /// 띄울 때 만든 묶음(process group)에 들었나.
+        /// 띄울 때 만든 묶음(process group)이나, 터미널의 껍데기가 이끄는 것(session)에 들었나.
         pub fn holds(&self, pid: u32) -> bool {
-            let group = |stat: String| stat.rsplit(')').next()?.split_whitespace().nth(2)?.parse::<u32>().ok();
-            std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(group) == Some(self.0)
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            let led_by = stat.rsplit(')').next().unwrap_or("").split_whitespace().skip(2).take(2);
+            led_by.filter_map(|n| n.parse::<u32>().ok()).any(|n| n == self.0)
         }
 
         pub fn hang_up(&self) -> bool {
