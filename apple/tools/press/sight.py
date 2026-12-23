@@ -18,6 +18,9 @@ def name(node):
 
 
 def is_target(node):
+    # 고를 수만 있는 글(긴 답, 문서)도 AppKit 에서는 입력칸으로 읽힌다. 이름 없이 글만 들어 있고 고칠 수 없다
+    if node["r"] == "AXTextArea" and not node["e"] and not node["l"] and node["v"]:
+        return False
     return node["r"] in KINDS and not node["s"].startswith(("AXIncrement", "AXDecrement", "AXHostingView")) and node["f"][2] > 0 and node["f"][3] > 0
 
 
