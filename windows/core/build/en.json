@@ -960,5 +960,6 @@
   "실패한 검사 고치기": "Fix the failed check",
   "실패한 검사가 없어요.": "No check has failed.",
   "이 프로젝트의 일은 {1} 먼저 맡기로 해 두셨어요.": "You set {1} to go first on this project’s work.",
-  "engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.": "engine is the name of a connected AI. Leave it empty and plop chooses."
+  "engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.": "engine is the name of a connected AI. Leave it empty and plop chooses.",
+  "붙여 둔 PC 가 없어요.": "No other PC is attached."
 }
