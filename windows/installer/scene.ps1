@@ -68,11 +68,6 @@ $null = Open-Plop
 Start-Sleep 5
 Both '3-홈' { param($n) Shot $n (Window) }
 Shot '3-홈-전체'
-# 우리가 부르지 않은 명령 창이 떠 있으면 누가 띄웠는지 적는다
-Get-CimInstance Win32_Process | Where-Object Name -in 'wsl.exe', 'bash.exe', 'conhost.exe', 'OpenConsole.exe' | ForEach-Object {
-    $up = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)"
-    Write-Host "     $($_.Name) [$($_.CommandLine)] <- $($up.Name) [$($up.CommandLine)]"
-}
 $null = Open-Plop @('--open=thread:1')
 Start-Sleep 5
 Both '3-결과' { param($n) Shot $n (Window) }
