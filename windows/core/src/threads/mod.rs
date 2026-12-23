@@ -139,6 +139,7 @@ fn routes(r: &mut Router) {
     edit::routes(r);
     trash::routes(r);
     menu::routes(r);
+    find::routes(r);
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
