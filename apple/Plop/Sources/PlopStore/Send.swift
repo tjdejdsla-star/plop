@@ -133,6 +133,7 @@ extension Plop {
     private func deliver(_ line: Line) async {
         do throws(Fault) {
             let sent = try await wire.ask(API.send(line))
+            if let mac = sent.mac { return hand(line, to: mac) }
             if line.thread == nil { follow(line, sent) }
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
@@ -152,6 +153,26 @@ extension Plop {
             if line.thread == nil { refused[line.id] = error.line }
             sendNext()
         }
+    }
+
+    /// 다른 컴퓨터가 받았다. 돌려받은 번호는 그쪽 것이라 여기 스레드로 치면 엉뚱한 것이 열린다.
+    private func hand(_ line: Line, to mac: String) {
+        handed[line.id] = mac
+        outbox.drop(line.id)
+        sendNext()
+        work.afar.refresh()
+        tell(say("‘\(mac)’에 맡겼어요"))
+    }
+
+    /// 쓰는 중인 답을 멈춘다. 지금까지 쓴 글은 남는다.
+    public func stop(talk: Int) { act(API.stop(talk: talk)) }
+
+    /// 말과 답, 거기서 나온 일을 다른 스레드로 옮긴다. `to` 가 nil 이면 새 스레드로. 옮겨 간 스레드를 돌려준다.
+    public func move(talk: Int, from: Int, to: Int?) async -> Int? {
+        guard let new = await get(API.move(talk: talk, to: to)) else { return nil }
+        for id in [from, new] { threads.refresh(id) }
+        threads.bench.refresh()
+        return new
     }
 
     /// 지금은 닿지 않는다. 다시 이어지면 바로 보내고, 이어져 있는데도 안 됐으면 조금 뒤에 다시 해 본다.

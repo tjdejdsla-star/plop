@@ -9,11 +9,18 @@ struct ChoiceRows: View {
     /// 앞에 글쇠 번호를 보인다.
     let counts: Bool
     let press: (Need.Act) -> Void
+    @Environment(\.go) private var go
 
     var body: some View {
         VStack(spacing: Space.tight + 2) {
             ForEach(Array(acts.enumerated()), id: \.element.id) { i, act in
-                Button { press(act) } label: { face(act, i) }.buttonStyle(ChoiceStyle())
+                HStack(spacing: Space.small) {
+                    Button { press(act) } label: { face(act, i) }.buttonStyle(ChoiceStyle())
+                    if let job = act.job {
+                        // 고르면 그 안이 바로 원본에 들어간다. 고르기 앞에 열어 볼 수 있어야 한다
+                        GlassButton(say("결과 보기"), size: .small) { go(.result(job)) }.accessibilityLabel(say("\(act.label)의 결과 보기"))
+                    }
+                }
             }
         }
     }

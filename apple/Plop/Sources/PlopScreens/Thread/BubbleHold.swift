@@ -43,7 +43,11 @@ struct BubbleHold<Content: View>: View {
             content(false)
                 .heldShape()
                 .heldMenu(note: note) { groups }
-                .popup($isMoving) { ThreadPick(but: chat.id) { hand.send(said.text, to: $0) } close: { isMoving = false } }
+                .popup($isMoving) {
+                    ThreadPick(but: chat.id) { thread in
+                        if let talk = said.id { hand.move(talk, to: thread) } else { hand.send(said.text, to: thread) }
+                    } close: { isMoving = false }
+                }
         }
     }
 
@@ -67,7 +71,15 @@ struct BubbleHold<Content: View>: View {
             MenuItem(say("고쳐서 다시"), .rename) { hand.edit(said) },
             MenuItem(say("여기로 되돌리기"), .undo, again: say("이 말부터 뒤의 것은 보관함으로 옮겨 둬요")) { hand.back(to: said) },
             MenuItem(say("여기서 갈라 보기"), .steps) { hand.branch(before: id, said.text) },
-            MenuItem(say("다른 스레드로 보내기"), .move) { isMoving = true },
+        ] + away
+    }
+
+    /// 말을 옮기면 그 답과 거기서 나온 일도 함께 간다. 일에만 적힌 말은 옮길 수 없어서 글만 그 스레드의 쓰는 칸에 넣는다.
+    private var away: [MenuItem] {
+        guard let talk = said.id else { return [MenuItem(say("다른 스레드로 보내기"), .move) { isMoving = true }] }
+        return [
+            MenuItem(say("다른 스레드로 옮기기"), .move) { isMoving = true },
+            MenuItem(say("새 스레드로 옮기기"), .write) { hand.move(talk, to: nil) },
         ]
     }
 
@@ -78,8 +90,7 @@ struct BubbleHold<Content: View>: View {
             out.append(MenuItem(say("여기로 되돌리기"), .undo, again: say("이 답 뒤의 것은 보관함으로 옮겨 둬요")) { hand.back(to: next) })
         }
         out.append(MenuItem(say("여기서 갈라 보기"), .steps) { hand.branch(at: id) })
-        out.append(MenuItem(say("다른 스레드로 보내기"), .move) { isMoving = true })
-        return out
+        return out + away
     }
 
     #if os(macOS)
@@ -175,6 +186,11 @@ struct BubbleHand {
         pen.branch = Branching(after: job)
         if pen.text.isEmpty { pen.text = words }
         pen.isTyping = true
+    }
+
+    /// 말과 답, 거기서 나온 일을 옮기고 따라간다. `thread` 가 nil 이면 새 스레드로.
+    func move(_ talk: Int, to thread: Int?) {
+        Task { if let new = await plop.move(talk: talk, from: chat.id, to: thread) { go(.thread(new)) } }
     }
 
     /// 그 스레드의 쓰는 칸에 넣고 연다. 보낼지는 거기서 정한다.

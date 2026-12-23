@@ -103,8 +103,10 @@ import PlopData
     public private(set) var sending: [Sending] = []
     /// 지금 도는 일. 없으면 nil.
     public private(set) var going: Int?
-    /// plop 이 답을 쓰는 중이다.
-    public private(set) var isAnswering = false
+    /// 여러 AI 가 견주는 중이면 아직 끝나지 않은 일 모두. 멈추면 함께 멈춘다.
+    public private(set) var racing: [Int] = []
+    /// plop 이 쓰는 중인 답의 번호.
+    public private(set) var answering: Int?
     /// 쓰다 만 말. 다른 기기에서도 이어 쓴다.
     public private(set) var draft: String
 
@@ -179,12 +181,20 @@ import PlopData
             if let day = line.turn(to: item.at) { new.append(.day(day)) }
             new.append(streams.isEmpty ? item : flow(item))
         }
+        new = whole.gather(new)
         if items != new { items = new }
         // 옛 모습에서 돌던 일은 지금도 도는지 모른다. 멈추기를 보이지 않는다
         let job = isRecalled ? nil : Self.going(new)
         if going != job { going = job }
-        let writes = !isRecalled && new.last?.said.map { !$0.isMine && !$0.isDone } ?? false
-        if isAnswering != writes { isAnswering = writes }
+        let race = isRecalled ? [] : Self.racing(new)
+        if racing != race { racing = race }
+        let writes = isRecalled ? nil : new.last?.said.flatMap { !$0.isMine && !$0.isDone ? $0.id : nil }
+        if answering != writes { answering = writes }
+    }
+
+    private static func racing(_ items: [Item]) -> [Int] {
+        for case .race(let race) in items.reversed() { return race.going }
+        return []
     }
 
     private static func going(_ items: [Item]) -> Int? {
@@ -192,6 +202,7 @@ import PlopData
             switch item {
             case .step(let run): return run.hasFailed || run.state == .failed || run.state == .done ? nil : run.job
             case .work(let work) where work.phase == .working: return work.job
+            case .race(let race): return race.going.first
             case .result: return nil
             default: continue
             }

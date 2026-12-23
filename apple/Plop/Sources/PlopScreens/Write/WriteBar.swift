@@ -46,7 +46,7 @@ private struct WriteBox: View {
         } field: {
             VStack(alignment: .leading, spacing: 0) {
                 Tray(pen: pen)
-                if going != nil, !pen.isEmpty { TurnChooser(turn: $turn, canChange: pen.files.isEmpty) }
+                if change != nil, !pen.isEmpty { TurnChooser(turn: $turn, canChange: pen.files.isEmpty) }
                 if ears.isOn { Wave(ears: ears) }
                 if let problem = ears.problem { EarsProblem(problem: problem) { ears.drop() } }
                 editor
@@ -85,8 +85,8 @@ private struct WriteBox: View {
     @ViewBuilder private var slot: some View {
         if !pen.isEmpty || ears.isOn {
             GlassButton(.send, say("보내기"), .main, action: send).disabled(pen.isEmpty)
-        } else if let going {
-            GlassButton(.stop, say("멈추기"), .main, keys: "esc") { plop.cancel(job: going) }
+        } else if canStop {
+            GlassButton(.stop, say("멈추기"), .main, keys: "esc") { stop() }
         } else {
             GlassButton(.mic, say("말로 쓰기"), action: listen)
         }
@@ -97,6 +97,30 @@ private struct WriteBox: View {
         case .thread: chat?.going
         case .job(let id): plop.work.going.contains { $0.id == id } ? id : nil
         default: nil
+        }
+    }
+
+    /// 바뀐 말대로 하게 할 수 있는 일. 여러 AI 가 견주는 동안에는 하나만 바꾸면 견줄 것이 달라진다.
+    private var change: Int? { chat?.racing.isEmpty == false ? nil : going }
+
+    /// plop 이 쓰는 중인 답.
+    private var answering: Int? {
+        switch pen.target {
+        case .thread: chat?.answering
+        case .home: plop.home.reply.flatMap { $0.isDone ? nil : $0.id }
+        default: nil
+        }
+    }
+
+    private var canStop: Bool { going != nil || answering != nil }
+
+    private func stop() {
+        if let chat, !chat.racing.isEmpty {
+            plop.cancel(race: chat.racing)
+        } else if let answering {
+            plop.stop(talk: answering)
+        } else if let going {
+            plop.cancel(job: going)
         }
     }
 
@@ -120,7 +144,7 @@ private struct WriteBox: View {
     private func send() {
         ears.stop()
         if let branch = pen.branch, let thread = chat?.id { return fork(thread, branch) }
-        guard let line = pen.take(changing: turn == .now && pen.files.isEmpty ? going : nil) else { return }
+        guard let line = pen.take(changing: turn == .now && pen.files.isEmpty ? change : nil) else { return }
         plop.send(line)
         sent(line)
         turn = .after
@@ -153,8 +177,8 @@ private struct WriteBox: View {
 
     private func key(_ key: EditorKey) -> Bool {
         if picks.key(key, choose: pick) { return true }
-        guard key == .escape, pen.isEmpty, let going else { return false }
-        plop.cancel(job: going)
+        guard key == .escape, pen.isEmpty, canStop else { return false }
+        stop()
         return true
     }
 }

@@ -91,6 +91,8 @@ public struct Engines: Readable {
         public var model: String?
         public var effort: Effort?
         public var id: String { "\(engine):\(model ?? "")" }
+        /// 본체가 맡길 때 쓰는 이름("claude", "gemini:모델").
+        public var key: String { model.map { "\(engine):\($0)" } ?? engine }
 
         public init(engine: String, model: String? = nil, effort: Effort? = nil) {
             self.engine = engine

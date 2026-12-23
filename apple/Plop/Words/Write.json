@@ -55,5 +55,15 @@
   "최근 스크린숏": "Latest screenshot",
   "최근 스크린숏이 없어요": "No recent screenshot",
   "파일": "File",
-  "할 일을 적어 주세요": "What do you want done?"
+  "할 일을 적어 주세요": "What do you want done?",
+  "다른 컴퓨터에 맡기면 스레드와 결과도 그 컴퓨터의 plop 에 생겨요.": "On another computer, the thread and its result will be in plop on that computer.",
+  "덜 바쁜 데서": "Whichever is less busy",
+  "어느 컴퓨터에서": "Which computer",
+  "지금 닿지 않아요": "Can’t reach it right now",
+  "하는 일이 적은 컴퓨터를 plop 이 골라요": "plop picks the computer with less to do",
+  "같은 일을 저마다 끝까지 하고, 다 끝나면 하나를 골라요. 사용량도 그만큼 들어요.": "Each AI does the whole task, then you pick one. It uses that much more of your limits.",
+  "모델까지 고르기": "Choose models too",
+  "여러 AI 로 견주기": "Compare AIs",
+  "이렇게 견주기": "Compare these",
+  "%@ 견주기": "Compare %@"
 }
