@@ -256,7 +256,8 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
 
     /// 이 폭으로 줄을 앉힌다.
     func lay(_ width: CGFloat) {
-        if container.size.width != width { container.size = CGSize(width: width, height: .greatestFiniteMagnitude) }
+        let room = CGSize(width: width, height: .greatestFiniteMagnitude)
+        if container.size != room { container.size = room }
         manager.ensureLayout(for: container)
     }
 

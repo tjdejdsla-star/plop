@@ -13,25 +13,38 @@ import Testing
 
     static func shoot(_ name: String, _ view: some View, width: CGFloat, height: CGFloat, dark: Bool, wait: Duration = .milliseconds(350), act: (() async -> Void)? = nil) async throws {
         guard let folder else { return }
-        let window = NSWindow(contentRect: CGRect(x: -30_000, y: -30_000, width: width, height: height), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let paper = Look().paper
-        let host = NSHostingView(rootView: view.frame(width: width, height: height).background(paper).environment(\.colorScheme, dark ? .dark : .light))
-        host.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
+        let window = try window(view, CGSize(width: width, height: height), dark: dark)
+        defer { close(window) }
         try await Task.sleep(for: wait)
         await act?()
-        host.layoutSubtreeIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(120))
-        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * 2), pixelsHigh: Int(height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-        rep.size = CGSize(width: width, height: height)
-        host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try #require(rep.representation(using: .png, properties: [:])).write(to: folder.appending(path: name + ".png"))
+        try #require(NSBitmapImageRep(cgImage: picture(window)).representation(using: .png, properties: [:])).write(to: folder.appending(path: name + ".png"))
+    }
+
+    static func window(_ view: some View, _ size: CGSize, dark: Bool = false) throws -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Look().paper).environment(\.colorScheme, dark ? .dark : .light))
+        host.frame = CGRect(origin: .zero, size: size)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    static func close(_ window: NSWindow) {
         window.contentView = nil
         window.close()
+    }
+
+    static func picture(_ window: NSWindow) throws -> CGImage {
+        let host = try #require(window.contentView), size = host.bounds.size
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return try #require(rep.cgImage)
     }
 }
 #endif

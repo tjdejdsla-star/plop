@@ -58,6 +58,8 @@ final class ProseView: UITextView, UITextViewDelegate {
         textContainerInset = .zero
         contentInsetAdjustmentBehavior = .never
         inside.container.widthTracksTextView = false
+        // 굴리지 않는 글 상자는 글이 놓일 높이까지 제 높이로 묶는다. 그러면 늘어난 줄이 앉지 못하고 사라진다
+        inside.container.heightTracksTextView = false
         linkTextAttributes = [:]
         delegate = self
     }
