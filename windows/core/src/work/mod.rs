@@ -14,6 +14,8 @@
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
 pub mod before;
+#[cfg(test)]
+mod before_tests;
 mod choose;
 #[cfg(test)]
 mod clash_tests;
@@ -94,6 +96,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             return true;
         }
         s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));
+        s.cancel_asks_of(jid); // 시작 전에 묻던 카드가 그만둔 일에 남지 않게
     }
     if j.s("kind") == "project" {
         for k in s.children(jid) {
