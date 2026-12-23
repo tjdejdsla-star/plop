@@ -70,6 +70,7 @@ pub const PIECES: &[Piece] = &[
     crate::notice::seen::PIECE,
     crate::push::PIECE,
     crate::result::PIECE,
+    crate::site::PIECE,
     crate::engines::PIECE,
     crate::usage::PIECE,
     crate::permissions::PIECE,

@@ -1,8 +1,8 @@
 //! 다른 AI 의 검토: 무엇을 보고 어떻게 판정하는지(server/worker.py 의 _review_prompt·_verdict).
 use super::{handoff, missions, prompt};
 use crate::app::A;
-use crate::engines;
 use crate::store::{att_block, Row};
+use crate::{engines, site};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -33,6 +33,7 @@ pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
     if let Some(att) = entry.as_ref().and_then(|e| att_block(e.s("text"))) {
         out += &format!("\n\n[첨부]\n{att}");
     }
+    out += &site::review_note(j);
     if let Some(b) = before {
         out += &format!("\n\n(앞서 {b} 이(가) 검토하다가 멈췄다. 처음부터 다시 본다.)");
     }

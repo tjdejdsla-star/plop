@@ -37,6 +37,7 @@ pub mod rules;
 pub mod schedule;
 pub mod settings;
 pub mod signals;
+pub mod site;
 pub mod state;
 pub mod store;
 pub mod talk;
