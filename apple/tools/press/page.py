@@ -27,8 +27,8 @@ def write(place, rows, skipped, out, took, aside=()):
     bad = [r for r in rows if r["bad"]]
     name = place.replace("/", "-").replace("?", "-")
     lines = [f"# {place}", "", f"{len(rows)}개를 눌러 봄. 이상한 것 {len(bad)}개. {took:.0f}초(컴퓨터의 부하 {os.getloadavg()[0]:.0f}).", "", f"![처음 모습]({name}/00.jpg)", ""]
-    if long_stall() > 600:
-        lines += [f"컴퓨터가 바빠서 {long_stall() / 1000:.1f}초보다 짧은 멈춤은 앱의 탓인지 알 수 없어 적지 않았다.", ""]
+    if long_stall(out.name) > 600:
+        lines += [f"컴퓨터가 바빠서 {long_stall(out.name) / 1000:.1f}초보다 짧은 멈춤은 앱의 탓인지 알 수 없어 적지 않았다.", ""]
     if bad:
         lines += ["## 이상한 것", "", *(line(r, name) for r in bad), ""]
     if aside:
