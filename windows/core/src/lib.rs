@@ -8,6 +8,7 @@ pub mod backup;
 pub mod basic;
 pub mod brain;
 pub mod bring;
+pub mod channels;
 pub mod choice;
 pub mod cli;
 pub mod command;

@@ -4,6 +4,9 @@ use crate::prelude::*;
 use crate::store::memory_store;
 use axum::body::Bytes;
 use axum::http::{HeaderMap, HeaderValue};
+use parking_lot::Mutex;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::sync::Arc;
 
 pub struct Plop {
     pub app: A,
@@ -45,4 +48,38 @@ pub fn without_english<S: AsRef<str>>(texts: impl IntoIterator<Item = S>) -> Vec
     let english = |s: &str| crate::i18n::during(&headers, || crate::i18n::t(s));
     let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
     texts.into_iter().map(|s| english(s.as_ref())).filter(|s| korean(s)).collect()
+}
+
+/// 받은 부름들: (자리, 인증, 몸)
+pub type Said = Arc<Mutex<Vec<(String, String, String)>>>;
+
+/// 바깥 서비스를 흉내 내는 서버. 부른 것을 적고 answer(자리, 몸) 가 준 (번호, 답)을 돌려준다 → (주소, 받은 부름들)
+pub fn web(answer: impl Fn(&str, &str) -> (u16, Value) + Send + 'static) -> (String, Said) {
+    let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", door.local_addr().unwrap());
+    let said: Said = Default::default();
+    let kept = said.clone();
+    std::thread::spawn(move || {
+        for s in door.incoming().flatten() {
+            let mut r = BufReader::new(s);
+            let mut lines: Vec<String> = vec![];
+            while !lines.last().is_some_and(|l| l.trim().is_empty()) {
+                let mut l = String::new();
+                if r.read_line(&mut l).unwrap_or(0) == 0 {
+                    break;
+                }
+                lines.push(l);
+            }
+            let head = |k: &str| lines.iter().find_map(|l| l.to_lowercase().starts_with(k).then(|| l[k.len()..].trim().to_string())).unwrap_or_default();
+            let mut body = vec![0; head("content-length:").parse().unwrap_or(0)];
+            r.read_exact(&mut body).unwrap();
+            let path = lines.first().and_then(|l| l.split(' ').nth(1)).unwrap_or("").to_string();
+            let body = String::from_utf8_lossy(&body).into_owned();
+            let (code, v) = answer(&path, &body);
+            kept.lock().push((path, head("authorization:"), body));
+            let v = v.to_string();
+            let _ = write!(r.into_inner(), "HTTP/1.1 {code} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{v}", v.len());
+        }
+    });
+    (base, said)
 }

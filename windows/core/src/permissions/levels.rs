@@ -109,7 +109,7 @@ pub struct Facts {
     pub capped: bool,
 }
 
-const OUTSIDE: &[&str] = &["signal", "bot", "telegram", "mail", "webhook"];
+const OUTSIDE: &[&str] = &["signal", "bot", "telegram", "slack", "mail", "webhook"];
 
 pub fn facts(store: &Store, job: Option<&Row>) -> Facts {
     let Some(j) = job else { return Facts::default() };

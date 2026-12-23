@@ -2,40 +2,14 @@
 use super::*;
 use crate::app::A;
 use crate::engines::own_app;
+use crate::testing::{web, Said};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{Read, Write};
+use std::net::TcpStream;
 
-type Said = Arc<Mutex<Vec<(String, String, String)>>>;
-
-/// 부른 (자리, 인증, 몸)을 적고, 정해 둔 답을 준다.
+/// 부른 것을 적고 정해 둔 답을 주는 가짜 Google.
 fn google(answer: impl Fn(&str, &str) -> (u16, Value) + Send + 'static) -> (Places, Said) {
-    let door = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", door.local_addr().unwrap());
-    let said: Said = Default::default();
-    let kept = said.clone();
-    std::thread::spawn(move || {
-        for s in door.incoming().flatten() {
-            let mut r = BufReader::new(s);
-            let mut lines: Vec<String> = vec![];
-            while !lines.last().is_some_and(|l| l.trim().is_empty()) {
-                let mut l = String::new();
-                if r.read_line(&mut l).unwrap_or(0) == 0 {
-                    break;
-                }
-                lines.push(l);
-            }
-            let head = |k: &str| lines.iter().find_map(|l| l.to_lowercase().starts_with(k).then(|| l[k.len()..].trim().to_string())).unwrap_or_default();
-            let mut body = vec![0; head("content-length:").parse().unwrap_or(0)];
-            r.read_exact(&mut body).unwrap();
-            let path = lines[0].split(' ').nth(1).unwrap_or("").to_string();
-            let body = String::from_utf8_lossy(&body).into_owned();
-            let (code, v) = answer(&path, &body);
-            kept.lock().push((path, head("authorization:"), body));
-            let v = v.to_string();
-            let _ = write!(r.into_inner(), "HTTP/1.1 {code} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{v}", v.len());
-        }
-    });
+    let (base, said) = web(answer);
     (Places::at(&base), said)
 }
 

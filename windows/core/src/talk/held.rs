@@ -139,7 +139,7 @@ fn open(s: &Store, line: &Line) -> Turn {
 }
 
 /// plop 이 꺼져 있던 동안 쓴 말을 받아 둔다. wrote 는 쓴 때.
-fn offline(app: &A, text: &str, src: &str, wrote: f64) {
+pub(crate) fn offline(app: &A, text: &str, src: &str, wrote: f64) {
     let s = &app.store;
     let t = open(s, &Line { text: text.into(), src: src.into(), ..Default::default() });
     let wrote = if wrote > 0.0 { wrote.min(now()) } else { now() };
