@@ -60,8 +60,8 @@ function Find-In($h, [string[]]$names, [double]$seconds = 15) {
     $same = $names | ForEach-Object { [System.Windows.Automation.PropertyCondition]::new($UI::NameProperty, $_) }
     $any = if ($same.Count -gt 1) { [System.Windows.Automation.OrCondition]::new($same) } else { $same }
     $script:found = $null
-    $null = Wait-For { $script:found = $UI::FromHandle($h).FindFirst($Tree::Descendants, $any); $found -and $found.Current.IsEnabled } $seconds
-    return $script:found
+    $ms = Wait-For { $script:found = $UI::FromHandle($h).FindFirst($Tree::Descendants, $any); $found -and $found.Current.IsEnabled } $seconds
+    if ($ms -ge 0) { return $script:found }
 }
 function Press-In($h, [string[]]$names, [double]$seconds = 15) {
     for ($i = 0; $i -lt 3; $i++) {

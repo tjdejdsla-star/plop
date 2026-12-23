@@ -44,10 +44,19 @@ Start-Sleep 5
 Shot '1-첫-안내' (Window)
 $null = Measure-Plop '창이 열림' 0 0
 
-# ---- 창 안의 단추가 듣는가: 첫 안내를 사람처럼 끝까지 눌러 넘긴다(AI 는 나중에 → 묻는 정도 → 아이폰은 나중에)
-$steps = @(@('나중에', 'Later'), @('계속', 'Continue'), @('나중에', 'Later'))
-$pressed = @($steps | Where-Object { $ok = Press-In (Window) $_ 20; Start-Sleep 1; $ok }).Count
-$kept = Wait-For { (Invoke-RestMethod "$url/firstrun").done_at } 15
+# ---- 창 안의 단추가 듣는가: 첫 안내를 사람처럼 끝까지 눌러 넘긴다(AI 는 나중에 → 묻는 정도 → 아이폰은 나중에).
+# 눌러도 화면이 그대로면 다시 누른다: 확인 도구가 화면을 처음 읽는 순간에는 브라우저가 그 누름을 흘려버릴 때가 있다
+$later, $go = @('나중에', 'Later'), @('계속', 'Continue')
+$over = { (Invoke-RestMethod "$url/firstrun").done_at }
+$steps = @(@{ press = $later; then = { Find-In (Window) $go 1 } }, @{ press = $go; then = { Find-In (Window) $later 1 } }, @{ press = $later; then = $over })
+$pressed = 0
+foreach ($s in $steps) {
+    foreach ($try in 1..3) {
+        if ((Press-In (Window) $s.press 20) -and (Wait-For $s.then 6) -ge 0) { $pressed++; break }
+        Write-Host "눌러도 그대로라 다시 누름($($s.press)): $try 번째"
+    }
+}
+$kept = Wait-For $over 15
 Row '창 안의 단추: 첫 안내 끝내기' "$pressed 번 누름, $(if ($kept -ge 0) { '몸통이 받음' } else { '몸통이 받지 않음' })" '3 번' ($pressed -eq 3 -and $kept -ge 0)
 Start-Sleep 5
 Shot '2-첫-안내-뒤' (Window)
