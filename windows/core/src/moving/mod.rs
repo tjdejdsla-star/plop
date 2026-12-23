@@ -23,8 +23,8 @@ mod tests;
 
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{app, link};
-use files::Ledger;
+use crate::{app, link, work};
+use files::{Aside, Ledger};
 use old::Old;
 use parking_lot::Mutex;
 use report::{add, Line, Report};
@@ -66,6 +66,8 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let mut set = settings::read(&old.dir);
     let work = set.work(&old, ask.work.as_deref()).map_err(no)?;
     let off = quiet::all(&old, &new, &set.patch, &seen);
+    let shelf = (ask.over && !ask.dry).then(|| conf::data().join("backups").join(format!("plop-옮기기앞-{}-{}", fmt("%Y%m%d-%H%M%S", now()), token(4))));
+    let aside = Aside::take(shelf.as_deref().filter(|_| was.is_null())).map_err(|e| Bad::new(507, e))?;
     let mut book = Ledger::new(&was["files"], ask.dry);
     let brought = files::bring(&old, &seen, &mut book).map_err(no)?;
     let mut r = Report {
@@ -86,7 +88,8 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
         r.next.push(why);
     } else if !ask.dry {
         let mark = json!({"at": now(), "from": r.from, "files": book.now, "conf": set.patch, "off": r.off});
-        pour::into(&fresh, s, mark, ask.over).map_err(|e| Bad::new(507, e))?;
+        pour::into(&fresh, s, mark, shelf.as_deref()).map_err(|e| Bad::new(507, e))?;
+        aside.settle();
         r.changed_here(settings::save(set.patch, &was["conf"]));
         r.restart = ask.port > 0;
     }
@@ -137,6 +140,9 @@ fn call(app: &A, rq: &Rq, run: impl FnOnce(&Ask) -> Result<Report, Bad>) -> Res 
     }
     let busy = app.of::<Busy>();
     let Some(_one) = busy.0.try_lock() else { return bad(409, "지금 옮기는 중이에요. 끝난 뒤에 다시 해 주세요.") };
+    if !work::running(app).is_empty() {
+        return bad(409, "지금 하는 일이 있어요. 끝나거나 멈춘 뒤에 다시 해 주세요.");
+    }
     let d = rq.json()?;
     let on = |k: &str| d[k] == true;
     let ask = Ask { from: st(&d["from"]).into(), dry: on("dry"), work: d["work"].as_str().map(String::from), over: on("over"), port: app.port() };

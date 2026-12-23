@@ -4,7 +4,7 @@ use super::report::Line;
 use super::tables::Seen;
 use crate::prelude::*;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 통째로 옮기는 폴더와 화면의 말
 const FOLDERS: [(&str, &str); 5] =
@@ -13,6 +13,8 @@ const ALONE: [&str; 3] = ["i18n.json", "project_rules.json", "auto-allow.txt"];
 /// 새 plop 이 아는 자리의 상태(site/rec.rs). 다른 낱말이 하나라도 있으면 기록이 통째로 읽히지 않는다
 const PLACES: [&str; 7] = ["open", "held", "merged", "empty", "dropped", "undone", "left"];
 const DEEP: usize = 8;
+/// 일의 번호로 이름 붙은 파일이 든 폴더
+const NUMBERED: [&str; 3] = ["site", "handoff", "changes"];
 
 /// 옮긴 파일과 그때의 지문. 새 자료 폴더의 것이 이것과 다르면 여기서 고친 것이다.
 pub struct Ledger {
@@ -74,6 +76,41 @@ impl Ledger {
             }
         }
         Ok(n)
+    }
+}
+
+/// 이 plop 에서 먼저 하던 일의 파일. 두면 번호가 같은 옛 일에 붙으므로 있던 기록과 함께 치운다.
+/// 옮기기를 끝내지 못하면 제자리로 돌아온다.
+#[derive(Default)]
+pub struct Aside(Vec<(PathBuf, PathBuf)>);
+
+impl Aside {
+    pub fn take(shelf: Option<&Path>) -> Result<Aside, String> {
+        let mut out = Aside::default();
+        let Some(shelf) = shelf else { return Ok(out) };
+        let why = |e| format!("여기서 하던 일의 파일을 backups 폴더로 치우지 못했어요: {e}. plop 을 끄고 명령 창에서 다시 해 주세요.");
+        fs::create_dir_all(shelf).map_err(why)?;
+        for (at, to) in NUMBERED.map(|dir| (conf::data().join(dir), shelf.join(dir))) {
+            if at.is_dir() {
+                fs::rename(&at, &to).map_err(why)?;
+                out.0.push((at, to));
+            }
+        }
+        Ok(out)
+    }
+
+    /// 다 옮겼다. 치운 것은 backups 에 둔다.
+    pub fn settle(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        for (at, to) in &self.0 {
+            let _ = fs::remove_dir_all(at); // 그사이 옛 폴더에서 옮겨 적은 것뿐이다
+            let _ = fs::rename(to, at);
+        }
     }
 }
 

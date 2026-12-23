@@ -5,7 +5,7 @@ use crate::guard;
 use crate::temp;
 use crate::testing::{without_english, Plop};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 빈 새 자료 폴더의 기록.
 fn new_plop() -> Store {
@@ -28,6 +28,12 @@ fn count(s: &Store, sql: &str) -> i64 {
 /// 보고에서 그 이름의 줄.
 fn line<'a>(list: &'a [Line], what: &str) -> &'a Line {
     list.iter().find(|l| l.what == what).unwrap_or_else(|| panic!("{what} 줄이 없다: {:?}", list.iter().map(|l| &l.what).collect::<Vec<_>>()))
+}
+
+/// 바꾸기 앞에 있던 것을 남긴 폴더.
+fn shelved() -> PathBuf {
+    let all = fs::read_dir(conf::data().join("backups")).unwrap().flatten();
+    all.map(|e| e.path()).find(|p| p.to_string_lossy().contains("옮기기앞")).unwrap()
 }
 
 fn sorted(names: &[String]) -> Vec<&str> {
@@ -171,8 +177,7 @@ fn it_can_be_done_again_until_something_is_changed_here() {
     assert_eq!(line(&over.left, "여기서 고친 파일").names, ["memory/me.md"]);
     assert_eq!(line(&over.left, "여기서 정한 설정").names, ["parallel"]);
     assert_eq!((fs::read_to_string(conf::data().join("memory/me.md")).unwrap().as_str(), &conf::get()["parallel"]), ("여기서 고친 기억", &json!(5)));
-    let aside = fs::read_dir(conf::data().join("backups")).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains("옮기기앞")).unwrap();
-    let kept = Store::open(&aside.path(), Arc::default()).unwrap();
+    let kept = Store::open(&shelved().join("plop.db"), Arc::default()).unwrap();
     assert_eq!(kept.one("SELECT title FROM threads WHERE id=1", []).unwrap().s("title"), "여기서 고친 제목", "바꾸기 앞의 기록은 따로 남는다");
 }
 
@@ -184,6 +189,41 @@ fn a_plop_in_use_is_not_overwritten_unasked() {
     let no = records(&s, &ask(&old)).map(|_| ()).unwrap_err();
     assert!(no.code == 409 && no.msg.contains("대화 1개"), "{}", no.msg);
     assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM talk"), 1);
+}
+
+#[test]
+fn what_was_done_here_does_not_stick_to_old_work_of_the_same_number() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    s.ins("INSERT INTO jobs(id,title,status,created) VALUES(3,'여기서 먼저 한 일','done',1)", []);
+    s.set("ship:3", json!({"what": "이 plop 의 것"}));
+    s.set("paused", json!({"on": true}));
+    for file in ["site/3.json", "site/1.json", "handoff/3-baton.md", "changes/3.json"] {
+        write_file(&conf::data().join(file), b"{}").unwrap();
+    }
+    let has = |rel: &str| conf::data().join(rel).exists();
+    assert_eq!(records(&s, &ask(&old)).map(|_| ()).unwrap_err().code, 409);
+    records(&s, &Ask { over: true, dry: true, ..ask(&old) }).unwrap_or_else(|e| panic!("{}", e.msg));
+    assert!(has("site/1.json") && !s.get("ship:3").is_null(), "보기만 할 때는 치우지 않는다");
+
+    let r = records(&s, &Ask { over: true, ..ask(&old) }).unwrap_or_else(|e| panic!("{}", e.msg));
+    assert!(s.get("ship:3").is_null() && s.get("paused")["on"] == true, "이 컴퓨터의 것은 그대로다");
+    assert!(!r.left.iter().any(|l| l.what.starts_with("여기서")), "{:?}", r.left);
+    assert!(fs::read_to_string(conf::data().join("site/3.json")).unwrap().contains("plop-3"));
+    assert_eq!(["site/1.json", "handoff/3-baton.md", "changes/3.json"].map(has), [false; 3]);
+    let shelf = shelved();
+    assert!(["plop.db", "site/3.json", "handoff/3-baton.md", "changes/3.json"].iter().all(|f| shelf.join(f).is_file()));
+}
+
+#[test]
+fn a_move_that_stops_halfway_puts_the_files_back() {
+    let (_s, shelf) = (new_plop(), conf::data().join("backups/x"));
+    let (one, new) = (conf::data().join("site/1.json"), conf::data().join("site/2.json"));
+    write_file(&one, b"{}").unwrap();
+    let aside = files::Aside::take(Some(&shelf)).unwrap();
+    assert!(!one.exists());
+    write_file(&new, b"{}").unwrap();
+    drop(aside);
+    assert!(one.exists() && !new.exists() && !shelf.join("site").exists());
 }
 
 #[test]

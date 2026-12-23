@@ -48,13 +48,13 @@ fn columns(db: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<S
     db.prepare(&format!("PRAGMA {schema}.table_info({table})"))?.query_map([], |r| r.get(1))?.collect()
 }
 
-/// from 에 다 채운 기록을 s 에 붓는다. mark 는 kv 에 남길 것.
-pub fn into(from: &Path, s: &Store, mut mark: Value, aside: bool) -> Result<(), String> {
+/// from 에 다 채운 기록을 s 에 붓는다. mark 는 kv 에 남길 것, shelf 는 있던 기록을 따로 남길 폴더.
+pub fn into(from: &Path, s: &Store, mut mark: Value, shelf: Option<&Path>) -> Result<(), String> {
     let why = |e: rusqlite::Error| format!("새 기록에 적지 못했어요: {e}. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요.");
     tables::ready(s);
     let db = s.lock();
-    if aside {
-        put_aside(&db).map_err(why)?;
+    if let Some(shelf) = shelf {
+        put_aside(&db, shelf).map_err(why)?;
     }
     db.execute("ATTACH ? AS moved", [from.to_string_lossy()]).map_err(why)?;
     let done = db.execute_batch("BEGIN IMMEDIATE").and_then(|()| fill(&db)).map(|()| {
@@ -77,18 +77,18 @@ fn fill(db: &Connection) -> rusqlite::Result<()> {
         let cols = columns(db, "moved", t)?.into_iter().filter(|c| here.contains(c)).collect::<Vec<_>>().join(",");
         db.execute_batch(&format!("DELETE FROM main.{t}; INSERT INTO main.{t}({cols}) SELECT {cols} FROM moved.{t} ORDER BY rowid"))?;
     }
+    // 이름에 번호가 든 것(ship:3, later:3)은 여기서 먼저 하던 일의 것이라, 두면 번호가 같은 옛 일에 붙는다.
     // 두 plop 이 한동안 함께 켜져 있어도 일의 번호가 겹치지 않게 띄운다. 결과 파일과 가지의 이름에 번호가 들어간다
     db.execute_batch(
-        "INSERT OR REPLACE INTO main.kv(k,v) SELECT k,v FROM moved.kv;
+        "DELETE FROM main.kv WHERE k GLOB '*:[0-9]*';
+         INSERT OR REPLACE INTO main.kv(k,v) SELECT k,v FROM moved.kv;
          DELETE FROM main.kv WHERE k='born' AND NOT EXISTS (SELECT 1 FROM moved.kv WHERE k='born');
          UPDATE main.sqlite_sequence SET seq=MAX(seq,((SELECT IFNULL(MAX(id),0) FROM main.jobs)/1000+2)*1000) WHERE name='jobs'",
     )
 }
 
 /// 있던 기록을 통째로 따로 남긴다.
-fn put_aside(db: &Connection) -> rusqlite::Result<()> {
-    let shelf = conf::data().join("backups");
-    let _ = std::fs::create_dir_all(&shelf);
-    let to = shelf.join(format!("plop-옮기기앞-{}-{}.db", fmt("%Y%m%d-%H%M%S", now()), token(4)));
-    db.execute("VACUUM INTO ?", [to.to_string_lossy()]).map(|_| ())
+fn put_aside(db: &Connection, shelf: &Path) -> rusqlite::Result<()> {
+    let _ = std::fs::create_dir_all(shelf);
+    db.execute("VACUUM INTO ?", [shelf.join("plop.db").to_string_lossy()]).map(|_| ())
 }
