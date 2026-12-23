@@ -38,10 +38,10 @@ public struct Permission: Readable {
 
         public var name: String {
             switch self {
-            case .allow: say("바로 하기")
-            case .remember: say("한 번 묻고 기억")
+            case .allow: say("허용")
+            case .remember: say("처음만 묻기")
             case .ask: say("늘 묻기")
-            case .block: say("막기")
+            case .block: say("허용 안 함")
             }
         }
     }
@@ -124,6 +124,8 @@ public struct Passed: Readable, Identifiable {
     public enum Way: String, Sendable { case auto, asked, denied, full = "super" }
     public let id: Int
     public var title: String
+    /// 어느 일에서 나온 것인지.
+    public var from: String?
     public var what: String?
     public var way: Way
     public var at: Date?
@@ -134,7 +136,8 @@ public struct Passed: Readable, Identifiable {
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
         self.id = id
-        title = json["label"].line ?? say("허용")
+        from = json["from"].line
+        title = json["label"].line ?? from ?? say("허용")
         what = json["what"].text
         at = json["at"].date
         way = json["kind"].text.flatMap(Way.init) ?? .asked

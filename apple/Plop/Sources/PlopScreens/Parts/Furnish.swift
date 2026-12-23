@@ -31,6 +31,7 @@ private struct Furnished: ViewModifier {
         content
             .words(of: plop)
             .groundwork()
+            .tasted()
             .textLook(.plop)
             .textActs(acts)
             .environment(\.photos, photos)

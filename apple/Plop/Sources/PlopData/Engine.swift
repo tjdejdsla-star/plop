@@ -25,6 +25,9 @@ public struct Engine: Readable, Identifiable {
     public var link: Link
     /// 지금 어떤지 말로.
     public var line: String?
+    /// 눌러서 고칠 수 있으면 그 일과 단추의 글.
+    public var fix: API.EngineAct?
+    public var fixLabel: String?
     public var isBusy: Bool
     public var isHidden: Bool
     /// 사용량이 다 되어 쉬는 때까지.
@@ -43,6 +46,8 @@ public struct Engine: Readable, Identifiable {
         let way = json["link"]
         link = Self.link(way["state"].text ?? json["state"].text, isReady: json["ok"].on)
         line = way["say"].line ?? json["say"].line ?? way["note"].line
+        fix = way["action"]["do"].text.flatMap(API.EngineAct.init)
+        fixLabel = way["action"]["label"].line
         isBusy = way["busy"].on || json["busy"].on
         isHidden = way["hide"].on
         restsUntil = json["rest_until"].date ?? json["cool"].date
@@ -66,6 +71,11 @@ public struct Engine: Readable, Identifiable {
     }
 
     public var canWork: Bool { link == .ready && restsUntil == nil && whyOff == nil }
+}
+
+extension Engine.Model {
+    /// 손수 더해서 이름만 아는 모델.
+    public init(named id: String) { self.init(id: id, name: id, efforts: []) }
 }
 
 /// 이어 둔 AI 들과, 누구에게 무엇을 맡기는지.
