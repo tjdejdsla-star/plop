@@ -12412,7 +12412,7 @@ function shClick(a,k){ const v=k&&k.dataset?k.dataset.v:'';
 /* p23 넘김-웹 1차 묶음 C(12-11): 709·702 여러 Mac 한 곳에서(완성도 넘김 19절). state.macs 가 있을 때만 보임 */
 var MC={macs:null,sel:'auto',all:null,at:0,peers:null,pat:0,add:false,busy:false,forget:null};
 try{ const v=localStorage.getItem('plopMacPick'); if(v) MC.sel=v; }catch(_){}
-function mcList(){ return Array.isArray(MC.macs)?MC.macs.filter(m=>m&&m.name):[]; }
+function mcList(){ const macs=MC?.macs; return Array.isArray(macs)?macs.filter(m=>m&&m.name):[]; }   /* 프로젝트 화면에서 다시 읽으면 첫 그리기가 위의 MC 보다 먼저 부른다 */
 function mcOn(){ return mcList().length>0; }
 function mcName(v){ return v==='auto'?'알아서':v==='here'?'이 Mac':String(v); }
 /* 첫 화면 작성칸: 어느 Mac 에 맡길지(기본 알아서) */
