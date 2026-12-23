@@ -34,7 +34,7 @@ pkg)
     cd Plop || exit 1
     log="../$out/pkg.log"
     for to in "platform=macOS,arch=arm64" "$sim"; do
-        ../tools/gate.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" build > "$log" 2>&1 || {
+        ../tools/gate.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 || {
             grep -E "error:" "$log" | sort -u | head -60
             echo "실패: $to"
             exit 1
