@@ -53,7 +53,7 @@ nonisolated extension UIFont.Weight {
     }
 }
 
-nonisolated extension UIImage {
+extension UIImage {
     func tinted(_ color: UIColor, inner: UIColor?) -> UIImage { withTintColor(color, renderingMode: .alwaysOriginal) }
 
     /// 화면 읽기가 이 그림을 부르는 말.
