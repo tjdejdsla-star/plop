@@ -60,7 +60,7 @@ struct ThreadMenu {
 
     private var unread: [MenuItem] {
         switch row.phase {
-        case .done: [MenuItem(say("안 읽음으로"), .unread) { plop.unsee(thread: row.id) }]
+        case .done: [MenuItem(say("안 읽음으로"), .unread) { plop.unseen(thread: row.id) }]
         case .fresh: [MenuItem(say("읽음으로"), .check) { plop.seen(thread: row.id) }]
         default: []
         }
@@ -69,8 +69,8 @@ struct ThreadMenu {
     /// 내 차례에서 잠깐 내려 두는 것이라, 내 차례이거나 이미 내려 둔 줄에만 있다.
     private var later: [MenuItem] {
         switch row.phase {
-        case .mine: [MenuItem(say("나중에 보기"), .history) { hand.take(row.id, .later) }]
-        case .later: [MenuItem(say("지금 보기"), .history) { plop.later(thread: row.id, until: nil) }]
+        case .mine: [MenuItem(say("나중에 하기"), .history) { hand.take(row.id, .later) }]
+        case .later: [MenuItem(say("지금 하기"), .history) { plop.later(thread: row.id, until: nil) }]
         default: []
         }
     }
@@ -78,7 +78,7 @@ struct ThreadMenu {
     /// 조용히 해도 내 차례는 알린다.
     private var quiet: MenuItem {
         let isMuted = plop.settings.notice?.mutedThreads.contains(row.id) ?? false
-        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.hush(thread: row.id, !isMuted) }
+        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.mute(thread: row.id, !isMuted) }
     }
 }
 
@@ -179,13 +179,34 @@ struct NotePanel: View {
     }
 }
 
-/// 언제 다시 볼지.
+/// 언제 다시 볼지. 자주 고르는 때와 날짜 고르기.
 struct LaterMenu: View {
     let pick: (Date) -> Void
+    @Environment(\.closePopup) private var close
     @State private var times = Self.times()
+    @State private var isPicking = false
+    @State private var day = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
 
     var body: some View {
-        MenuList(times.map { time in MenuItem(time.name, sub: Moment.next(time.at)) { pick(time.at) } })
+        Panel {
+            ForEach(times, id: \.at) { time in PanelRow(time.name, note: Moment.time(time.at)) { choose(time.at) } }
+            PanelLine()
+            PanelRow(say("날짜 고르기"), chosen: isPicking) { withAnimation(Move.small) { isPicking.toggle() } }
+            if isPicking {
+                VStack(spacing: Space.small) {
+                    DatePicker(say("날짜 고르기"), selection: $day, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                    GlassButton(say("이때 다시 보기"), nil, .main, size: .small, wide: true) { choose(day) }
+                }
+                .padding(10)
+            }
+        }
+    }
+
+    private func choose(_ date: Date) {
+        pick(date)
+        close()
     }
 
     struct Time {

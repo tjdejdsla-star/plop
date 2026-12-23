@@ -13,7 +13,8 @@ extension Plop {
             API.all(.unseen, threads: [thread]),
             threads.bench.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .done { rows[i].phase = .fresh }
-            })
+            },
+            work.inbox.cover { _ in })
     }
 
     /// 이 말부터 다시 말하기. 그 뒤의 것은 보관한 스레드로 옮겨 두고, 쓰는 칸에 다시 넣을 말을 돌려준다.

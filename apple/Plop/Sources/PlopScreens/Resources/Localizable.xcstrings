@@ -2119,16 +2119,6 @@
         }
       }
     },
-    "다음 일을 할 때 같이 읽어요. 비우면 지워요.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It is read along with the next task. Leave it empty to remove it."
-          }
-        }
-      }
-    },
     "다음 차례에 이어받아요": {
       "localizations": {
         "en": {
@@ -4221,16 +4211,6 @@
         }
       }
     },
-    "알림 켜기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unmute"
-          }
-        }
-      }
-    },
     "알림이 오지 않아요": {
       "localizations": {
         "en": {
@@ -4857,16 +4837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This thread will only alert you when it's your turn"
-          }
-        }
-      }
-    },
-    "이 스레드에서 기억할 것": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Something to remember here"
           }
         }
       }
@@ -5567,16 +5537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Right now"
-          }
-        }
-      }
-    },
-    "지금 보기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Look now"
           }
         }
       }

@@ -117,7 +117,7 @@ struct ProjectActs {
             [
                 MenuItem(say("새 스레드"), .write) { go(.newThread(project: name)) },
                 MenuItem(isPinned ? say("고정 풀기") : say("고정"), isPinned ? .unpin : .pin) { plop.pin(project: name, !isPinned) },
-                MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.hush(project: name, !isMuted) },
+                MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.mute(project: name, !isMuted) },
                 MenuItem(say("이름 바꾸기"), .rename, action: rename),
             ],
             [
