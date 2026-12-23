@@ -94,13 +94,18 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
         return waits;
     }
     let mut round = Round::new(app);
+    let mut starts = vec![];
     for jid in ids {
         let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "queued") else { continue };
         if desk(app).at(jid, |_| ()).is_some() {
             continue; // 앞 차례를 끝맺는 중이다
         }
         match round.ready(&j) {
-            Ok(Go::Run(first)) => round.launch(&j, first),
+            Ok(Go::Run(first)) => {
+                if round.sit(&j, &first) {
+                    starts.push((jid, first));
+                }
+            }
             Ok(Go::Project) => {
                 app.store.update_job_quiet(jid, json!({"status": "running", "step": 2}));
                 missions::step(app, jid);
@@ -110,6 +115,11 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
                 waits.insert(jid, why);
             }
         }
+    }
+    // 모두 자리에 앉힌 뒤에 시작해야 서로를 "함께 하는 일"로 안다
+    for (jid, first) in starts {
+        let app = app.clone();
+        App::thread(&format!("일 {jid}"), move || slot(&app, jid, first));
     }
     waits
 }
@@ -247,7 +257,8 @@ impl Round<'_> {
         used("five") >= int(&self.cfg["parallel_save_at"]).max(1) || used("week") >= WEEK_TIGHT
     }
 
-    fn launch(&mut self, j: &Row, first: Result<Choice, NoAi>) {
+    /// 자리에 앉힌다. 그사이 그만둔 일이면 false.
+    fn sit(&self, j: &Row, first: &Result<Choice, NoAi>) -> bool {
         let jid = j.i("id");
         let seat = Seat {
             engine: first.as_ref().map(|c| c.engine.name().to_string()).unwrap_or_default(),
@@ -259,16 +270,14 @@ impl Round<'_> {
         };
         let d = desk(self.app);
         if !d.sit(jid, seat) {
-            return;
+            return false;
         }
-        // 그사이 그만둔 일이면 자리를 비운다
         if !self.app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 1, "started": now(), "error": null})) {
             d.leave(jid);
-            return;
+            return false;
         }
         d.ram.lock().started(now());
-        let app = self.app.clone();
-        App::thread(&format!("일 {jid}"), move || slot(&app, jid, first));
+        true
     }
 }
 

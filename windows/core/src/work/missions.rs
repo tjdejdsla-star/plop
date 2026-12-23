@@ -192,17 +192,25 @@ fn makers(app: &A, pid: i64) -> Vec<Row> {
 
 /// 프로젝트의 다음 걸음: 미션이 멈췄으면 함께 멈추고, 다 끝났으면 검토를 읽고 마무리한다.
 pub fn step(app: &A, pid: i64) {
-    let s = &app.store;
-    let d = desk(app);
-    let _one = d.step.lock();
-    let Some(p) = s.job(pid) else { return };
-    if p.s("kind") != "project" || !["running", "failed"].contains(&p.s("status")) || p.b("followup") {
-        return;
+    let ready = {
+        let d = desk(app);
+        let _one = d.step.lock();
+        decide(app, pid)
+    };
+    // 끝맺는 조각은 오래 걸릴 수 있어 자물쇠 밖에서 부른다
+    if let Some((p, last, council)) = ready {
+        close(app, &p, &last, &council);
     }
+}
+
+/// 마무리할 때가 됐으면 (프로젝트, 마지막 미션, 검토 기록).
+fn decide(app: &A, pid: i64) -> Option<(Row, Row, Value)> {
+    let s = &app.store;
+    let p = s.job(pid).filter(|p| p.s("kind") == "project" && ["running", "failed"].contains(&p.s("status")) && !p.b("followup"))?;
     let mut makers = makers(app, pid);
     let Some(mut last) = makers.pop() else {
         s.update_job(pid, json!({"status": "canceled", "finished": now()})); // 미션을 모두 그만뒀다
-        return;
+        return None;
     };
     let mut c = council(&p);
     if c["review"]["fix"] == "w" && last.s("status") == "failed" {
@@ -217,21 +225,17 @@ pub fn step(app: &A, pid: i64) {
             let why = bad.os("error").unwrap_or("문제가 생겨 멈췄어요.");
             s.update_job(pid, json!({"status": "failed", "error": format!("미션 「{}」: {why}", bad.s("title"))}));
         }
-        return;
+        return None;
     }
     if p.s("status") == "failed" {
         s.update_job(pid, json!({"status": "running", "error": null}));
     }
     if all.iter().any(|k| k.s("status") != "done") {
-        return;
+        return None;
     }
     let judge = s.children(pid).into_iter().find(|k| k.s("kind") == "review" && k.s("status") != "canceled");
-    if let Some(r) = judge {
-        if !judged(app, &p, &last, &r, &mut c) {
-            return;
-        }
-    }
-    close(app, &p, &last, &c);
+    let settled = judge.is_none_or(|r| judged(app, &p, &last, &r, &mut c));
+    settled.then_some((p, last, c))
 }
 
 /// 검토를 읽는다. 아직 기다려야 하면(검토 중, 고치는 중) false.
@@ -303,8 +307,9 @@ fn close(app: &A, p: &Row, last: &Row, c: &Value) {
         pid,
         json!({"engine": last.v("engine"), "model": last.v("model"), "session_id": last.v("session_id"), "council": if truthy(c) { c.clone() } else { Value::Null }}),
     );
-    s.finish_job(pid, Finish { summary: Some(head(&summary, 300)), path: last.os("path").map(String::from), text: Some(text.into()) });
-    followup::hand_down(app, pid);
+    if s.finish_job(pid, Finish { summary: Some(head(&summary, 300)), path: last.os("path").map(String::from), text: Some(text.into()) }) {
+        followup::hand_down(app, pid);
+    }
 }
 
 /// 멈추거나 그만둔 프로젝트를 다시: 끝나지 않은 미션만 다시 줄에 세운다. 세울 것이 없으면 false.
