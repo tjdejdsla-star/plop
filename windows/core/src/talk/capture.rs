@@ -44,7 +44,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
             None => bad(404, "그런 에이전트는 없어요."),
         };
     }
-    text.push_str(&threads::menu::refs_text(&app.store, &d["refs"]));
+    let att = format!("{}{att}", threads::menu::refs_text(&app.store, &d["refs"])); // 제목과 가르기는 사람이 쓴 말만 보게
     let mut here = here(&app.store, d, &mut text, perm);
     if folder.is_object() {
         here["folder"] = folder;
