@@ -78,7 +78,6 @@ function layout(){
  const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&(!X.tool||w>=1120));
  const side=pane!=='home'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
  const west=clamp(224,X.side,Math.min(410,w-918)), avail=w-76-(side?west+6:0),simple=easy(),alone=made&&work&&(avail<960||!X.thread||!X.talk);
- X.fits=avail>=960;   // 만든 것 곁에 대화를 나란히 놓을 자리가 있나
  const east=!full?0:made?Math.round(clamp(420,avail*.62,avail-400)):Math.round(clamp(335,avail*X.split,avail-445));
  const box=q('#shell');
  box.style.setProperty('--west',(side?west:0)+'px');
