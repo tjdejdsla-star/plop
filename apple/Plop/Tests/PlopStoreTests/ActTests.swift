@@ -81,6 +81,7 @@ import Testing
         let (plop, fake, watching) = try await opened()
         defer { watching.cancel() }
         plop.delete(threads: [1])
+        fake.answer("/workbench", ["items": [["id": 2, "title": "둘", "phase": "done"]]])
         plop.delete(threads: [2])
         try await until("앞의 것을 보낸다") { fake.calls(.post).count == 1 }
         #expect(body(fake.calls(.post).first)["ids"] == [1])

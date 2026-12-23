@@ -122,12 +122,15 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
     @Test func the_last_thing_seen_is_there_before_the_computer_answers() async throws {
         let folder = scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let (first, _) = try await joined(["jobs": [["id": 1, "title": "표", "status": "running"]]], keeping: folder)
+        let (first, _) = try await joined(
+            ["jobs": [["id": 1, "title": "표", "status": "running"]]], answers: ["/workbench": ["items": [["id": 9, "title": "여행"]]]], keeping: folder)
+        await first.threads.bench.reload()
         await first.rest()
         let away = FakeTransport()
         away.setAway(true)
         let second = Plop(id: "test", name: "시험", over: away, keeping: folder)
         #expect(second.work.jobs.map(\.title) == ["표"])
+        #expect(second.threads.piles.first?.rows.map(\.title) == ["여행"])
         #expect(second.reach == .joining)
     }
 
@@ -136,12 +139,12 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: "last.json")
-        try Data("plop state 0\n{\"worker\":\"paused\"}".utf8).write(to: file)
-        #expect(Cache(file).load().fields.isEmpty)
-        try Data("plop state 1\n{\"worker\":\"pau".utf8).write(to: file)
-        #expect(Cache(file).load().fields.isEmpty)
-        try Data("plop state 1\n{\"worker\":\"paused\"}".utf8).write(to: file)
-        #expect(Cache(file).load().world.isPaused)
+        try Data("plop seen 0\n{\"state\":{\"worker\":\"paused\"}}".utf8).write(to: file)
+        #expect(Cache(file).state.isEmpty)
+        try Data("plop seen 1\n{\"state\":{\"worker\":\"pau".utf8).write(to: file)
+        #expect(Cache(file).state.isEmpty)
+        try Data("plop seen 1\n{\"state\":{\"worker\":\"paused\"}}".utf8).write(to: file)
+        #expect(Cache(file).state == ["worker": "paused"])
     }
 
     @Test func forgetting_a_computer_leaves_nothing_behind() async throws {

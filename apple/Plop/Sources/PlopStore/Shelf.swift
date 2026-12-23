@@ -27,11 +27,17 @@ import PlopData
     @ObservationIgnored private var isWanted = false
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private let arrive: (Value) -> Void
+    /// 처음 물은 것의 답만 디스크에 남긴다. 거르개를 바꾼 것은 다시 켰을 때 볼 것이 아니다.
+    @ObservationIgnored private let kept: (call: Call, cache: Cache)?
 
-    init(_ wire: Wire, _ query: Query<Value>, arrive: @escaping (Value) -> Void = { _ in }) {
+    /// `cache` 를 주면 마지막으로 본 것을 먼저 보이고, 새것이 올 때마다 남긴다.
+    init(_ wire: Wire, _ query: Query<Value>, cache: Cache? = nil, arrive: @escaping (Value) -> Void = { _ in }) {
         self.wire = wire
         self.query = query
         self.arrive = arrive
+        kept = cache.map { (query.call, $0) }
+        truth = cache?.shelf(query.call.path).flatMap(query.read)
+        value = truth
     }
 
     /// 보이는 동안 붙어 있는다. 화면이 사라지면 저절로 끝난다.
@@ -78,8 +84,10 @@ import PlopData
         while isWanted {
             (isWanted, isStale) = (false, false)
             let asked = query.call
+            var keep: (@Sendable (JSON) -> Void)?
+            if let kept, kept.call == asked { keep = { [cache = kept.cache] in cache.save(shelf: asked.path, $0) } }
             do throws(Fault) {
-                let new = try await wire.ask(query)
+                let new = try await wire.ask(query, keep: keep)
                 // 묻는 사이 또 달라졌으면 이 답은 옛것이다. 아직 보이는 것이 없을 때만 먼저 보인다
                 if asked == query.call, !isWanted || truth == nil { put(new) }
             } catch {
@@ -142,10 +150,18 @@ final class Nudges {
         var touch: () -> Void
     }
     private var entries: [Entry] = []
+    private let cache: Cache
+
+    init(_ cache: Cache) {
+        self.cache = cache
+    }
 
     /// 선반을 만들어 이어 둔다. `keys` 는 이 선반이 귀를 기울이는 본체의 칸.
-    func shelf<T>(_ wire: Wire, _ query: Query<T>, on keys: Set<String>, arrive: @escaping (T) -> Void = { _ in }) -> Shelf<T> {
-        let shelf = Shelf(wire, query, arrive: arrive)
+    /// `keeps` 면 디스크에도 남겨 다음에 켤 때 첫 장면에 보인다.
+    func shelf<T>(
+        _ wire: Wire, _ query: Query<T>, on keys: Set<String>, keeps: Bool = false, arrive: @escaping (T) -> Void = { _ in }
+    ) -> Shelf<T> {
+        let shelf = Shelf(wire, query, cache: keeps ? cache : nil, arrive: arrive)
         entries.removeAll { $0.shelf == nil }
         entries.append(Entry(shelf: shelf, call: query.call, keys: keys, touch: { [weak shelf] in shelf?.touch() }))
         return shelf

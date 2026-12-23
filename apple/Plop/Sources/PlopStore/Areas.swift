@@ -15,7 +15,7 @@ import PlopData
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
-        page = nudges.shelf(wire, API.memos(), on: ["memos"])
+        page = nudges.shelf(wire, API.memos(), on: ["memos"], keeps: true)
         tips = nudges.shelf(wire, API.tips, on: ["suggest"])
     }
 
@@ -50,7 +50,7 @@ import PlopData
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
-        cards = nudges.shelf(wire, API.projects, on: ["inbox", "done"])
+        cards = nudges.shelf(wire, API.projects, on: ["inbox", "done"], keeps: true)
     }
 
     /// 프로젝트 방. 화면이 들고 있는 동안만 새것으로 맞춘다.

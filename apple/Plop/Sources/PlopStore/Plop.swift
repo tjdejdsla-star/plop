@@ -39,7 +39,7 @@ import PlopData
 
     @ObservationIgnored private var live: Live?
     @ObservationIgnored private let cache: Cache
-    @ObservationIgnored private let nudges = Nudges()
+    @ObservationIgnored private let nudges: Nudges
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
     @ObservationIgnored private var truth: World
     @ObservationIgnored private var guesses: [(id: Int, edit: (inout World) -> Void)] = []
@@ -53,9 +53,11 @@ import PlopData
         self.name = name
         let wire = Wire(transport)
         let cache = Cache(folder?.appending(path: "last.json"))
-        let raw = cache.load()
+        let raw = Raw(cache.state)
+        let nudges = Nudges(cache)
         self.wire = wire
         self.cache = cache
+        self.nudges = nudges
         truth = raw.world
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         home = Home()
@@ -68,7 +70,7 @@ import PlopData
         search = Search(wire)
         files = Files(wire, nudges)
         media = Loader(transport)
-        live = Live(transport, from: raw, save: { cache.save($0) }) { [weak self] in self?.hear($0) }
+        live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
         threads.arrived = { [weak outbox] in outbox?.drop(seen: $0) }
         draw()
     }

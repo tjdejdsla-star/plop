@@ -9,9 +9,13 @@ public nonisolated struct Wire: Sendable {
         self.transport = transport
     }
 
-    @concurrent public func ask<Answer: Sendable>(_ query: Query<Answer>) async throws(Fault) -> Answer {
+    /// `keep` 은 제대로 읽힌 답만 받는다.
+    @concurrent public func ask<Answer: Sendable>(
+        _ query: Query<Answer>, keep: (@Sendable (JSON) -> Void)? = nil
+    ) async throws(Fault) -> Answer {
         let json = try Self.open(await send(query.call))
         guard let answer = query.read(json) else { throw .garbled }
+        keep?(json)
         return answer
     }
 

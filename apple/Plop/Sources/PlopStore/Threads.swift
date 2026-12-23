@@ -32,10 +32,11 @@ import PlopData
         self.wire = wire
         self.nudges = nudges
         let desk = desk
-        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"]) { desk.threads?.pile($0) }
+        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.pile($0) }
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
         trash = nudges.shelf(wire, API.trash, on: [])
         desk.threads = self
+        pile()
     }
 
     private func pile(_ rows: [Bench]? = nil) {
