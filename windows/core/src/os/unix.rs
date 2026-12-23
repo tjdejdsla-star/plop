@@ -194,6 +194,9 @@ mod tests {
         let data = crate::temp::data("secret");
         secret::set("a", b"b").unwrap();
         assert_eq!(secret::get("a").unwrap(), b"b");
-        assert_eq!(std::fs::metadata(data.join("secrets")).unwrap().permissions().mode() & 0o777, 0o700);
+        let mode = |at: &Path| std::fs::metadata(at).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&data.join("secrets")), 0o700);
+        crate::os::only_mine(&data);
+        assert_eq!(mode(&data), 0o700);
     }
 }

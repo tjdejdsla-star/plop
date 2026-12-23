@@ -52,6 +52,11 @@ fn only_a_request_with_a_time_becomes_a_booking() {
     assert_eq!(of("매일 아침 8시에 날씨 알려 줘"), (RUN, "날씨 알려 줘".into()));
     assert_eq!(of("매일 아침 8시에 약 먹으라고 알려 줘"), (REMIND, "약 먹기".into()));
     assert_eq!(of("30분 뒤에 스티커 붙이라고 알려 줘"), (REMIND, "스티커 붙이기".into()));
+    let named = |say: &str| of(&format!("30분 뒤에 {say}라고 알려 줘")).1;
+    for (said, title) in [("반죽 온도 재", "반죽 온도 재기"), ("창문 열", "창문 열기"), ("빨래 개", "빨래 개기"), ("간식은 만두", "간식은 만두")]
+    {
+        assert_eq!(named(said), title);
+    }
     assert_eq!(of("10분 뒤에 깨워 줘"), (REMIND, "일어날 시간이에요".into()));
 }
 
