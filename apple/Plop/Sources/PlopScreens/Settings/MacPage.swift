@@ -97,7 +97,7 @@ private struct HealthGroup: View {
 
     var body: some View {
         SettingGroup(say("지금 어떤지")) {
-            Row(say("하는 중인 일")) {} tail: { value(say("\(plop.work.going.count)개")) }
+            Row(say("하는 중인 일")) {} tail: { value(say("\(plop.threads.running.count)개")) }
             if let storage = plop.gear.storage.value {
                 if let battery = storage.battery {
                     Row(say("배터리"), sub: storage.isCharging ? say("전원에 이어져 있어요") : nil) {} tail: { value(battery.formatted(.percent.precision(.fractionLength(0)))) }
@@ -137,7 +137,6 @@ private struct ServiceGroup: View {
 
 private struct ServiceLine: View {
     let service: Service
-    @State private var asked: Service.Act?
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -157,10 +156,18 @@ private struct ServiceLine: View {
     }
 
     private var line: String {
-        if let busy = service.busy { return say("\(busy) 하는 중") }
+        if let busy = service.busy { return doing(busy) }
         if let fault = service.fault { return fault }
         let state = service.isOn.map { $0 ? say("켜져 있어요") : say("꺼져 있어요") } ?? say("켜졌는지 알 수 없어요")
         return [state, service.isWatched ? say("지켜보는 중") : nil, service.note].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private func doing(_ act: String) -> String {
+        switch act {
+        case "start": say("켜는 중이에요")
+        case "stop": say("끄는 중이에요")
+        default: say("\(service.acts.first { $0.id == act }?.name ?? act) 하는 중")
+        }
     }
 
     private var menu: [[MenuItem]] {
@@ -250,9 +257,13 @@ private struct MoreGroup: View {
 
     var body: some View {
         SettingGroup {
+            if plop.gear.machine.value?.skills.contains(.screen) == true {
+                Row(say("폰에서 이 Mac 화면 보기"), sub: say("화면 공유가 켜져 있는지, 지금 누가 보는지"), opens: true, action: { go(.screen) })
+            }
             Row(say("macOS 가 묻는 권한"), sub: say("손쉬운 사용, 화면 기록, 파일과 폴더"), opens: true, action: { go(.settings(.permission, at: "mac")) })
             Row(say("처음 안내 다시 보기"), action: { plop.resetFirstRun() })
         }
+        .here("more")
     }
 }
 #endif
@@ -267,6 +278,7 @@ nonisolated extension SettingItem {
         #if os(macOS)
         return both + [
             SettingItem(.mac, at: "app", say("앱"), say("로그인할 때 열기 메뉴 막대 노치 한 줄 창 단축키")),
+            SettingItem(.mac, at: "more", say("폰에서 이 Mac 화면 보기"), say("화면 공유 원격 허용")),
             SettingItem(.mac, at: "work", say("작업 폴더"), say("터미널 명령 plop 결과 폴더 위치")),
         ]
         #else

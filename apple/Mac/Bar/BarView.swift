@@ -43,12 +43,14 @@ private struct BarFace: View {
             VStack(spacing: Space.small) {
                 if let said { BarSaid(line: said, plop: plop).id(said.id) }
                 HomeNotes(plop: plop)
-                WriteBar(.home, say("무엇이든 맡겨 보세요")) { said = $0 }
+                WriteBar(.home) { said = $0 }
             }
             .padding(.top, Space.small)
         }
         .animation(Move.small, value: said?.id)
         .denseRows()
+        // 새 결과의 수는 스레드 목록이 센다
+        .task(id: plop.id) { plop.threads.bench.know() }
     }
 }
 

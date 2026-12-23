@@ -10,6 +10,8 @@ public struct HomeSay: View {
     private let talk: Talk?
     private let most: CGFloat
     @State private var writing: Writing
+    /// 쓰이는 중에 나온 답. 다 쓰인 뒤에도 같은 것을 써서 눈앞에서 다시 그려지지 않는다.
+    @State private var live: Live?
     @Environment(\.go) private var go
 
     /// `most` 는 구르지 않고 자랄 수 있는 높이.
@@ -17,12 +19,16 @@ public struct HomeSay: View {
         self.talk = talk
         self.most = most
         _writing = State(initialValue: Writing(talk?.text ?? ""))
+        _live = State(initialValue: talk?.isDone == false ? Live(talk?.text ?? "") : nil)
     }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.small) {
-                Snippet(writing).textLook(.talk)
+                Group {
+                    if let live { GrowingWords(live: live, text: talk?.text ?? "", isDone: talk?.isDone ?? true) } else { Snippet(writing) }
+                }
+                .textLook(.talk)
                 if let shows = talk?.media, !shows.isEmpty { Pictures(shows: shows, side: .leading) }
                 if let talk { HomeTail(talk: talk) }
             }

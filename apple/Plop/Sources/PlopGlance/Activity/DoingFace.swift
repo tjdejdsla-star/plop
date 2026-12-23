@@ -121,12 +121,20 @@ public struct DoingWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { DoingMark(state: context.state, side: 20).padding(.leading, 4) }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.title.bound).font(.system(size: 16, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(context.state.head(context.isStale)).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.short).font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).padding(.trailing, 4)
+                    Text(context.state.short).font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).frame(minHeight: 20).padding(.trailing, 4)
                 }
-                DynamicIslandExpandedRegion(.bottom) { DoingDetail(state: context.state, isStale: context.isStale).padding(.horizontal, 4) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(context.state.title.bound).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        DoingDetail(state: context.state, isStale: context.isStale)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                }
             } compactLeading: {
                 DoingMark(state: context.state, side: 18).padding(.leading, 2)
             } compactTrailing: {

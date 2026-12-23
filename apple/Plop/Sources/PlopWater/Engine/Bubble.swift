@@ -61,6 +61,9 @@ nonisolated struct Bubble: Sendable {
     /// 다 퍼지고 글도 다 떠올랐다.
     var isOpen: Bool { closing == nil && inked == 1 }
 
+    /// 글이 보일 수 있는 넓이. 물의 테두리 안이다.
+    var room: Point { pointwiseMax(.zero, size - 2 * T.margin) }
+
     private var full: Point { plot.size + 2 * T.margin }
     private var fit: Double { min(size.x / full.x, size.y / full.y) }
     /// 방울 때보다 얼마나 넓어졌나(0~1).

@@ -95,6 +95,8 @@ pub const PIECES: &[Piece] = &[
     crate::term::PIECE,
     #[cfg(target_os = "macos")]
     crate::macview::PIECE,
+    #[cfg(target_os = "macos")]
+    crate::macask::PIECE,
     crate::command::PIECE,
     crate::ports::PIECE,
     crate::keybox::PIECE,

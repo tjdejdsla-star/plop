@@ -11,6 +11,8 @@ public struct Phones: Readable {
         public var hasNotice: Bool
         /// 지금 이것을 보고 있는 기기.
         public var isMe: Bool
+        /// 이 폰이 Mac 화면을 볼 수 있게 두었나.
+        public var canWatch: Bool
     }
 
     public enum Relay: Sendable, Hashable {
@@ -34,7 +36,7 @@ public struct Phones: Readable {
             guard let id = d["id"].text else { return nil }
             return Phone(
                 id: id, name: d["name"].line ?? say("아이폰"), seen: d["seen"].date, ways: d["via"].texts.compactMap(Phone.Way.init),
-                hasNotice: d["push"].on, isMe: d["me"].on)
+                hasNotice: d["push"].on, isMe: d["me"].on, canWatch: d["screen"].bool ?? true)
         }
         if json["relay_on"].on {
             relay = json["relay_online"].on ? .on : .broken(json["relay_error"].line)

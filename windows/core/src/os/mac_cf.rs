@@ -19,6 +19,7 @@ extern "C" {
     fn CFDataGetTypeID() -> usize;
     fn CFNumberGetTypeID() -> usize;
     fn CFArrayGetTypeID() -> usize;
+    fn CFDictionaryGetTypeID() -> usize;
     fn CFStringCreateWithBytes(alloc: Raw, bytes: *const u8, len: isize, code: u32, external: u8) -> Raw;
     fn CFStringGetLength(s: Raw) -> isize;
     fn CFStringGetMaximumSizeForEncoding(len: isize, code: u32) -> isize;
@@ -126,6 +127,29 @@ pub fn texts_of(list: Raw) -> Vec<String> {
             return vec![];
         }
         (0..CFArrayGetCount(list)).filter_map(|at| text_of(CFArrayGetValueAtIndex(list, at))).collect()
+    }
+}
+
+/// 줄에 든 것을 하나씩 빌려 읽는다.
+pub fn each<T>(list: Raw, read: impl Fn(Raw) -> Option<T>) -> Vec<T> {
+    // SAFETY: 비어 있지 않고 줄인 것만, 그 수 안에서 빌려 읽는다
+    unsafe {
+        if list.is_null() || CFGetTypeID(list) != CFArrayGetTypeID() {
+            return vec![];
+        }
+        (0..CFArrayGetCount(list)).filter_map(|at| read(CFArrayGetValueAtIndex(list, at))).collect()
+    }
+}
+
+/// 빌려 온 묶음에서 이름으로 찾은 값. 묶음이 아니거나 없으면 빈 주소.
+pub fn peek(dict: Raw, name: &str) -> Raw {
+    let key = Own::text(name);
+    // SAFETY: 비어 있지 않고 묶음인 것에만, 살아 있는 글로 묻는다
+    unsafe {
+        match key {
+            Some(k) if !dict.is_null() && CFGetTypeID(dict) == CFDictionaryGetTypeID() => CFDictionaryGetValue(dict, k.raw()),
+            _ => std::ptr::null(),
+        }
     }
 }
 

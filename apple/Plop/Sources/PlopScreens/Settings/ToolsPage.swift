@@ -32,6 +32,7 @@ private struct ToolPart: View {
             group(say("더한 언어"), page.tools.filter { $0.kind == .language && $0.isMine })
             ToolAdder { draft = $0 }
             if let draft { ToolDraftCard(draft: draft) { self.draft = nil }.id(draft.id) }
+            ForEach(page.waiting.filter { $0 != draft?.id }, id: \.self) { WaitingDraft(id: $0) }
             shelf(page.tools.filter { $0.kind == .skill && $0.state == .absent })
             SettingGroup {
                 Row(say("내 기능"), sub: say("말로 만들어 붙인 기능은 자동화에 있어요"), opens: true, action: { go(.auto(.addons)) })

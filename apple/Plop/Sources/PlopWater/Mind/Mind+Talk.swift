@@ -3,9 +3,12 @@ import Foundation
 /// 말: 맡긴 글을 받고, 생각하고, 답을 내쉬었다 거둔다.
 nonisolated extension Mind {
     struct Answer: Sendable, Equatable {
-        let id: Int, letters: Int
+        let id: Int
+        var letters: Int
         /// 손으로 꺼낸 답은 다시 누를 때까지 둔다.
         var isPinned = false
+        /// 아직 쓰이는 중이다. 다 쓰인 뒤부터 읽는 시간을 센다.
+        var isGrowing = false
     }
     enum Saying: Sendable, Equatable {
         case nothing
@@ -83,6 +86,24 @@ nonisolated extension Mind {
         next = (answer, time)
     }
 
+    /// 쓰이는 중인 답의 글이 늘었다. 기다리든 나오는 중이든 보이든, 있는 자리에서 고친다. 넓이는 놓인 글을 따라 저절로 는다.
+    mutating func grow(_ id: Int, letters: Int, isDone: Bool) {
+        func grown(_ answer: Answer) -> Answer {
+            guard answer.id == id else { return answer }
+            var new = answer
+            (new.letters, new.isGrowing) = (letters, !isDone)
+            return new
+        }
+        kept = kept.map(grown)
+        next = next.map { (grown($0.answer), $0.since) }
+        switch saying {
+        case .placing(let answer, let since): saying = .placing(grown(answer), since: since)
+        case .pouring(let answer, let since): saying = .pouring(grown(answer), since: since)
+        case .shown(let answer, let read): saying = .shown(grown(answer), read: read)
+        case .nothing, .closing, .taking: break
+        }
+    }
+
     /// 보이는 답을 거둔다.
     mutating func takeBack(isQuiet: Bool) {
         switch saying {
@@ -138,7 +159,7 @@ nonisolated extension Mind {
 
     private mutating func show(_ answer: Answer, _ read: Double) {
         bubble?.step()
-        guard !answer.isPinned, bubble?.isOpen == true, time - lastKey > 1 else { return }
+        guard !answer.isPinned, !answer.isGrowing, bubble?.isOpen == true, time - lastKey > 1 else { return }
         let long = min(60, max(7, 2 + 0.15 * Double(answer.letters))), now = read + Tuning.dt
         saying = .shown(answer, read: now)
         // 거두기 조금 앞서 고개를 숙여 알린다.
