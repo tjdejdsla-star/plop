@@ -1,7 +1,8 @@
 //! AI 가 알려 준 한도를 적어 두고, 지금 꽉 찼는지 본다.
 //! 저장소의 `limit_five`, `limit_week`, `limit_week_<모델>`(다른 계정은 뒤에 `:이름`)에 {"pct", "reset", "status", "seen"}.
+use super::pace::iso;
 use crate::app::A;
-use crate::engines::Engine;
+use crate::engines::{Engine, Window};
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -88,6 +89,80 @@ pub fn note(app: &A, kind: &str, engine: &str, w: &Value, sure: bool) {
     }
     rec["status"] = w["status"].clone();
     app.store.set(&key, rec);
+}
+
+/// 지금 화면에 보여도 되는 값인가: 비율을 알고, 그 창이 아직 끝나지 않았다.
+pub fn live(rec: &Value) -> bool {
+    let reset = num(&rec["reset"]);
+    rec["pct"].is_number() && num(&rec["seen"]) > 0.0 && (reset == 0.0 || reset > now())
+}
+
+/// 이 계정에서 본 모델별 주간 한도의 이름(week_opus …).
+fn model_kinds(app: &A, engine: &str) -> Vec<String> {
+    let mut kinds: Vec<String> = ["week_opus", "week_sonnet", "week_fable"].map(String::from).to_vec();
+    for k in app.store.get(&named("usage_cmd_kinds", engine)).as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !kinds.iter().any(|x| x == k) {
+            kinds.push(k.into());
+        }
+    }
+    kinds
+}
+
+fn named(base: &str, engine: &str) -> String {
+    if engine == "claude" {
+        base.into()
+    } else {
+        format!("{base}:{engine}")
+    }
+}
+
+/// 공식 사용량 화면에서 읽은 창들을 적는다. 거기 없는 창은 지금 그 한도가 없는 것이라 옛값을 지운다.
+pub fn official(app: &A, engine: &str, windows: &[Window]) {
+    for w in windows {
+        // 비율은 늘 0~1 로 넘긴다: 1% 가 100% 로 읽히지 않게
+        note(app, &w.kind, engine, &json!({"utilization": w.pct / 100.0, "resetsAt": w.reset}), true);
+    }
+    if !windows.iter().any(|w| w.kind == "week") {
+        return; // 글의 모양이 바뀌어 못 읽은 것일 수 있다: 옛값을 둔다
+    }
+    let kinds: Vec<&String> = windows.iter().map(|w| &w.kind).filter(|k| k.starts_with("week_")).collect();
+    for old in model_kinds(app, engine).into_iter().chain(["five".to_string()]).filter(|k| !windows.iter().any(|w| w.kind == *k)) {
+        let key = key(&old, engine);
+        let mut rec = app.store.get(&key);
+        if !rec["pct"].is_null() || !rec["status"].is_null() {
+            rec["pct"] = Value::Null;
+            rec["status"] = Value::Null; // 거절 표시가 남으면 풀린 뒤에도 쉬게 된다
+            app.store.set(&key, rec);
+        }
+    }
+    app.store.set(&named("usage_cmd_kinds", engine), json!(kinds));
+    app.store.set(&named("usage_cmd_at", engine), json!(now()));
+}
+
+/// 화면에 보일 Claude 의 한도 창과, 마지막으로 받은 때.
+pub fn windows(app: &A, engine: &str) -> (Vec<Value>, f64) {
+    let one = |kind: &str, name: &str, group: &str| {
+        let rec = limit(app, kind, engine);
+        let reset = num(&rec["reset"]);
+        live(&rec).then(|| {
+            let mut w = json!({"name": name, "pct": rec["pct"]});
+            if reset > 0.0 {
+                w["reset"] = json!(iso(reset));
+            }
+            if !group.is_empty() {
+                w["group"] = json!(group);
+            }
+            w
+        })
+    };
+    let models = model_kinds(app, engine);
+    let title = |k: &str| {
+        let name = k.trim_start_matches("week_").replace('_', " ");
+        name.split(' ').map(|w| w.chars().take(1).flat_map(char::to_uppercase).chain(w.chars().skip(1)).collect::<String>()).collect::<Vec<_>>().join(" ")
+    };
+    let list = [one("five", "5시간", ""), one("week", "이번 주", "")].into_iter().chain(models.iter().map(|k| one(k, "이번 주", &title(k))));
+    let seen = num(&app.store.get(&named("usage_cmd_at", engine))).max(num(&limit(app, "week", engine)["seen"]));
+    (list.flatten().collect(), seen)
 }
 
 /// 이 창이 지금 꽉 차 있나(거절됐거나 100%, 아직 새로 시작하지 않음).
