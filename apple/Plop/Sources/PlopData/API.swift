@@ -30,7 +30,9 @@ public enum API {
         return post(path, body.isNull ? [:] : body)
     }
 
-    private static let doors = ["/ask/", "/mine/", "/jobs/", "/addons/", "/signals/", "/memos/", "/threads/", "/site/", "/schedule/", "/phone/"]
+    private static let doors = [
+        "/ask/", "/mine/", "/msg/", "/jobs/", "/addons/", "/signals/", "/memos/", "/threads/", "/site/", "/schedule/", "/phone/", "/guard/skip",
+    ]
 }
 
 /// 읽는 물음 하나와 그 답의 꼴.
@@ -108,12 +110,16 @@ extension API {
     public static func reply(message: Int, option: Int) -> Call { post("/msg/\(message)/reply", ["option": .int(option)]) }
     public static func read(message: Int) -> Call { post("/msg/\(message)/read") }
     public static let readAllMessages = post("/msg/read")
+    /// 답하지 않고 내 차례에서 뺀다.
+    public static func close(message: Int, undo: Bool = false) -> Call { post("/msg/\(message)/close", undo ? ["undo": true] : [:]) }
+    /// 몇 초 뒤에 하기로 한 허용을 거둔다.
+    public static func takeBack(ask: Int) -> Call { post("/ask/\(ask)/undo") }
 }
 
 // MARK: - 일
 
 extension API {
-    public static func job(_ id: Int) -> Query<JobPage> { Query(get("/jobs/\(id)", ["desktop": "1"]), at: "job") }
+    public static func job(_ id: Int) -> Query<JobPage> { Query(get("/jobs/\(id)", ["desktop": "1", "cards": "3"]), at: "job") }
     public static func retry(job: Int) -> Call { post("/jobs/\(job)/retry") }
     public static func cancel(job: Int) -> Call { post("/jobs/\(job)/cancel") }
     public static func pause(job: Int) -> Call { post("/jobs/\(job)/pause") }
@@ -162,6 +168,8 @@ public struct JobPage: Readable {
     public var process: Process?
     public var shows: [Show]
     public var next: [Next]
+    /// 끝난 일이면 결과 카드. 대화 속의 것과 같다.
+    public var finish: Finish?
 
     public init?(_ json: JSON) {
         guard let job = Job(json) else { return nil }
@@ -176,5 +184,6 @@ public struct JobPage: Readable {
         process = json["process"].one()
         shows = json["show"].all()
         next = json["next"].all()
+        finish = Finish(json["card"], job: job.id)
     }
 }

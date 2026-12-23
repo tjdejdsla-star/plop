@@ -35,7 +35,8 @@ public struct MenuList: View {
     @Environment(\.closePopup) private var close
 
     /// 묶음마다 사이에 가는 선이 들어간다.
-    public init(_ groups: [MenuItem]...) { self.groups = groups.filter { !$0.isEmpty } }
+    public init(_ groups: [MenuItem]...) { self.init(groups) }
+    public init(_ groups: [[MenuItem]]) { self.groups = groups.filter { !$0.isEmpty } }
 
     public var body: some View {
         ScrollView {

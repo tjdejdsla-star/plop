@@ -49,48 +49,24 @@ import PlopData
         if isPaused != world.isPaused { isPaused = world.isPaused }
     }
 
+    /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
+    public func outcome(of job: Int) -> Outcome? { outcomes.first { $0.job == job } }
     /// 일 하나를 펼친 것.
     public func page(job: Int) -> Shelf<JobPage> { nudges.shared(wire, API.job(job), on: ["jobs", "done"]) }
     /// 그 일이 바꾼 것.
     public func changes(job: Int) -> Shelf<Changes> { nudges.shared(wire, API.changes(job: job), on: []) }
     public func branches(job: Int) -> Shelf<[Branch]> { nudges.shared(wire, API.branches(job: job), on: ["done"]) }
+    /// 그 일의 화면이 열려 있으면 다시 가져온다.
+    func refresh(job: Int) {
+        nudges.known(API.job(job).call).map { (shelf: Shelf<JobPage>) in shelf.touch() }
+        nudges.known(API.branches(job: job).call).map { (shelf: Shelf<[Branch]>) in shelf.touch() }
+        nudges.known(API.pulls(job: job).call).map { (shelf: Shelf<[Pull]>) in shelf.touch() }
+    }
     public func pulls(job: Int) -> Shelf<[Pull]> { nudges.shared(wire, API.pulls(job: job), on: ["done"]) }
 }
 
 extension Plop {
-    // MARK: 내 차례에 답하기
-
-    public func answer(_ ask: Ask, _ answer: Ask.Answer, note: String? = nil, fix: String? = nil) {
-        act(API.answer(ask: ask.id, answer, note: note, fix: fix), guess { $0.close(ask: ask.id) })
-    }
-
-    /// 스레드가 바라는 것에 답한다. 물음은 바로 거두고 하는 중으로 보인다.
-    public func answer(_ need: Need, in thread: Int, with act: Need.Act) {
-        guard case .call(let call) = act.move else { return }
-        self.act(
-            call,
-            guess { world in
-                if let ask = need.ask { world.close(ask: ask) }
-                if let check = need.check { world.finish(todo: check) }
-                world.pending.removeAll { $0.id == thread && $0.need == need }
-            },
-            threads.cover(thread) { chat in
-                // 그 사이 다른 것을 물어 왔으면 그 물음은 둔다
-                guard chat.need == need else { return }
-                chat.need = nil
-                chat.mark = .working
-            },
-            threads.bench.cover { rows in
-                guard let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .mine else { return }
-                rows[i].need = nil
-                rows[i].phase = .working
-            })
-    }
-
-    public func answer(all asks: [Ask], allow: Bool) {
-        let ids = asks.filter(\.canGroup).map(\.id)
-        act(API.answer(asks: ids, allow: allow), guess { world in ids.forEach { world.close(ask: $0) } })
-    }
+    // MARK: 확인할 것과 소식
 
     public func check(_ todo: Todo, done: Bool = true) {
         act(

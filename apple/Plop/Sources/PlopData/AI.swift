@@ -38,7 +38,7 @@ public enum AI: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 공들이는 정도.
-public enum Effort: String, Sendable, Hashable, CaseIterable, Comparable {
+public enum Effort: String, Sendable, Hashable, Codable, CaseIterable, Comparable {
     case low, medium, high, xhigh, max
 
     /// "high" 로도, "높음" 으로도 온다.

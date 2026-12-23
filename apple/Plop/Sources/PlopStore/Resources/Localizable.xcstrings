@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 파일은 너무 커서 붙일 수 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is too large to attach"
+          }
+        }
+      }
+    },
+    "%@ 파일을 읽지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read %@"
+          }
+        }
+      }
+    },
     "%@ 프로젝트를 지웠어요": {
       "localizations": {
         "en": {
@@ -17,6 +37,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archived %lld threads"
+          }
+        }
+      }
+    },
+    "%lld개를 이번만 허용했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed %lld just this once"
           }
         }
       }
@@ -61,6 +91,26 @@
         }
       }
     },
+    "나": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
+          }
+        }
+      }
+    },
+    "내 차례에서 뺐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from Your turn"
+          }
+        }
+      }
+    },
     "답을 읽지 못했어요. plop 을 새 판으로 바꿔 주세요.": {
       "localizations": {
         "en": {
@@ -87,6 +137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No longer watching"
+          }
+        }
+      }
+    },
+    "링크를 닫았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link closed"
           }
         }
       }
@@ -151,6 +211,16 @@
         }
       }
     },
+    "이미 답한 것이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already answered"
+          }
+        }
+      }
+    },
     "자동화를 지웠어요": {
       "localizations": {
         "en": {
@@ -177,6 +247,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can't reach plop on the computer. Please check that it is on."
+          }
+        }
+      }
+    },
+    "한 번에 %lld개까지 붙일 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can attach up to %lld at a time"
+          }
+        }
+      }
+    },
+    "했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         }
       }
