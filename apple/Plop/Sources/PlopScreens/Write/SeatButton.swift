@@ -128,6 +128,7 @@ struct SeatMenu: View {
         } tail: {
             if isMine { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong) }
         }
+        .accessibilityAddTraits(isMine ? .isSelected : [])
         .disabled(!engine.canWork)
         .opacity(engine.canWork ? 1 : 0.45)
     }

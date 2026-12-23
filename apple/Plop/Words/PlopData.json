@@ -106,5 +106,9 @@
   "허용": "Allow",
   "허용 안 함": "Don't allow",
   "허용할까요?": "Allow this?",
-  "확인해 주세요": "Please take a look"
+  "확인해 주세요": "Please take a look",
+  "묻지 않기": "Don't Ask",
+  "쓸 때마다": "Every Time",
+  "일마다 한 번": "Once per Task",
+  "지난 일": "Past task"
 }

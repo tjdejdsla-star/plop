@@ -76,6 +76,11 @@ pub struct Report {
     /// 깨져서 읽지 못한 것
     pub hurt: Vec<Line>,
     pub next: Vec<String>,
+    /// 여기에 이미 기록이 있으면 그 까닭. 바꾸겠다고(over) 해야 가져온다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    /// 결과를 둔 작업 폴더를 찾지 못했나
+    pub need_work: bool,
     /// 다시 켜야 하나
     pub restart: bool,
 }

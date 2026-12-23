@@ -91,7 +91,8 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     r.again(&old, &set);
     r.hurt(&seen, &set, &book);
     if let Some(why) = blocked {
-        r.next.push(why);
+        r.next.push(why.clone());
+        r.taken = Some(why);
     } else if !ask.dry {
         let mark = json!({"at": now(), "from": r.from, "files": book.now, "conf": set.patch, "off": r.off});
         pour::into(&fresh, s, mark, shelf.as_deref(), ask.port > 0)?;
@@ -99,7 +100,8 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
         r.changed_here(settings::save(set.patch, &was["conf"]));
         r.restart = ask.port > 0;
     }
-    r.steps(work.dir.is_none() && work.gone > 0);
+    r.need_work = work.dir.is_none() && work.gone > 0;
+    r.steps(r.need_work);
     Ok(r)
 }
 

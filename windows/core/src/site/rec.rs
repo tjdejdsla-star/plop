@@ -52,6 +52,21 @@ pub struct Round {
     pub reverted_at: Option<f64>,
 }
 
+/// 파일이나 덩이 하나만 되돌린 것.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Taken {
+    pub path: String,
+    /// 바뀐 글의 옛 줄과 새 줄. 없으면 파일째
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hunk: Option<(i64, i64)>,
+    pub commit: String,
+    /// 다시 넣었으면 그 커밋
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub again: Option<String>,
+    pub at: f64,
+}
+
 /// 저장소 하나에 낸 자리.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -70,6 +85,8 @@ pub struct Site {
     pub state: State,
     pub title: String,
     pub rounds: Vec<Round>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<Taken>,
     pub why: Option<String>,
     /// 합치지 못한 까닭의 이름(landed 의 표)과 걸린 파일
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,6 +123,9 @@ pub struct Site {
     /// PR 에 올려 둔 커밋. 그 뒤에 더 고쳤는지 안다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr_tip: Option<String>,
+    /// PR 에 켜 둔 것(통과하면 합치기, 실패하면 고치기)과 되돌린 PR
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub pr_own: Value,
     /// 프로젝트 규칙에서 온 것: 커밋 첫 줄의 틀, 준비 명령, 원본과 함께 쓰는 폴더, PR 을 권하지 않기
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
@@ -158,8 +178,8 @@ impl Site {
     pub fn carried(&self) -> Site {
         let (pr, pr_number, pr_repo) = (self.pr.clone(), self.pr_number, self.pr_repo.clone());
         let (code, stuck, joining, took) = (self.code.clone(), self.stuck.clone(), self.joining, self.took.clone());
-        let (pr_last, pr_tip) = (self.pr_last.clone(), self.pr_tip.clone());
-        Site { rounds: self.rounds.clone(), pr, pr_number, pr_repo, pr_last, pr_tip, code, stuck, joining, took, ..Site::default() }
+        let (pr_last, pr_tip, pr_own, taken) = (self.pr_last.clone(), self.pr_tip.clone(), self.pr_own.clone(), self.taken.clone());
+        Site { rounds: self.rounds.clone(), taken, pr, pr_number, pr_repo, pr_last, pr_tip, pr_own, code, stuck, joining, took, ..Site::default() }
     }
 
     fn can_undo(&self) -> bool {
@@ -235,7 +255,7 @@ impl Rec {
         let last = |k: &str, or: &str| if s.pr_last[k].is_null() { json!(or) } else { s.pr_last[k].clone() };
         let tip = git(&s.origin).word(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{}", s.branch)]);
         let behind = tip.is_some() && tip != s.pr_tip;
-        json!({"number": s.pr_number, "url": s.pr, "state": last("state", "open"), "checks": last("checks", "none"), "behind": behind})
+        json!({"number": s.pr_number, "url": s.pr, "state": last("state", "open"), "checks": last("checks", "none"), "behind": behind, "count": s.pr_last["count"], "back": s.pr_own["back"]})
     }
 
     /// 화면이 읽는 모양(GET /site/N).

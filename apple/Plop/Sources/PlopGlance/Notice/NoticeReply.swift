@@ -1,0 +1,49 @@
+import Foundation
+import PlopData
+import PlopStore
+
+/// 알림의 단추로 온 답 하나. 앱을 열지 않고 본체에 전한다.
+public nonisolated struct NoticeReply: Sendable {
+    /// 본체에 할 말.
+    public let call: Call
+    /// 어느 컴퓨터의 알림인가. nil 이면 보고 있는 컴퓨터.
+    public let computer: String?
+
+    /// 알림에 실린 것으로 할 말을 정한다. 할 말이 없는 단추(보기, 10분 뒤)면 nil.
+    public init?(_ act: NoticeAct, _ info: [AnyHashable: Any], text: String? = nil) {
+        func number(_ key: String) -> Int? { info[key] as? Int ?? (info[key] as? String).flatMap { Int($0) } }
+        let (ask, message, job) = (number("askID"), number("msgID"), number("jobID"))
+        let todo = (info["open"] as? String).flatMap { $0.hasPrefix("mine:") ? Int($0.drop { !$0.isNumber }) : nil }
+        let typed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let call: Call? =
+            switch act {
+            case .allow: ask.map { API.answer(ask: $0, .allow(.asTold)) }
+            // 카드에 "이번만"이 없어도 늘 허용이 되지 않게 한 번으로 못 박는다
+            case .once: ask.map { API.answer(ask: $0, .allow(.once)) }
+            case .deny: ask.map { API.answer(ask: $0, .deny) }
+            case .say: typed.isEmpty ? nil : message.map { API.reply(message: $0, typed) } ?? ask.map { API.answer(ask: $0, .words(typed)) }
+            case .close: message.map { API.read(message: $0) }
+            case .did: todo.map { API.check(todo: $0, done: true) } ?? message.map { API.read(message: $0) }
+            case .retry: job.map { API.retry(job: $0) }
+            case .later, .view: nil
+            }
+        guard let call else { return nil }
+        self.call = call
+        computer = info["computer"] as? String
+    }
+
+    /// 전한다. 안 되면 보여도 되는 까닭을 준다.
+    public func give(by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> Answer.End {
+        do throws(Errand.Trouble) {
+            let hand = try errand(computer)
+            do {
+                _ = try await within(.seconds(20)) { try await hand.wire.tell(call) }
+                return .done
+            } catch {
+                return .failed((error as? Fault ?? .away).line)
+            }
+        } catch {
+            return .failed(error == .alone ? say("컴퓨터를 이어 주세요") : say("잠금을 풀고 다시 해 주세요"))
+        }
+    }
+}

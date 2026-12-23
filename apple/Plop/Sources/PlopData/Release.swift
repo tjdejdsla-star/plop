@@ -98,6 +98,4 @@ extension API {
     }
     /// 바꾸기 전에 한 벌 남긴다.
     public static func backup(why: String) -> Call { post("/backup", ["why": .string(why)], patience: 120) }
-    /// 첫 실행을 다시 본다.
-    public static let resetFirstRun = post("/firstrun/reset")
 }

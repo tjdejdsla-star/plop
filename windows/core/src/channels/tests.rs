@@ -185,11 +185,13 @@ fn slack_is_linked_turned_off_and_needs_a_person() {
     let (base, said) = slack(Default::default(), Default::default());
     let app = &room("slack-link", json!({"slack": {"type": "slack", "api": base, "off": true}}));
     let key = "xoxb-1234567890-abcdefghij";
+    assert_eq!(slack::status(), json!({"linked": false, "on": false}));
     assert_eq!(post(app, "/channels/slack/link", json!({"token": "xoxp-1"})).0, 400);
     assert_eq!(post(app, "/channels/slack/link", json!({"token": key, "user": "나"})).0, 400);
     let (code, v) = post(app, "/channels/slack/link", json!({"token": key}));
     assert_eq!((code, &v["team"], &v["bot"], &v["on"]), (200, &json!("우리 팀"), &json!("plop"), &json!(false)));
     assert_eq!(said.lock()[0].1, format!("Bearer {key}"));
+    assert_eq!(slack::status(), json!({"linked": true, "on": false}));
     assert_eq!(post(app, "/channels/slack", json!({"on": true})).0, 400, "받을 사람을 모른다");
     post(app, "/channels/slack/link", json!({"token": key, "user": "U0000001", "channel": "C0000001"}));
     let c = conf::get()["channels"]["slack"].clone();

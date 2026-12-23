@@ -135,7 +135,8 @@ async fn unpacked(res: Response) -> Option<Body> {
 }
 
 /// 답이 다 나가거나 폰이 그만두라고 할 때까지.
-pub async fn run(app: A, line: &Line, ask: Ask, stop: &Notify) {
+pub async fn run(app: A, line: &Line, mut ask: Ask, stop: &Notify) {
+    ask.headers.insert(super::WAY, HeaderValue::from_static(line.via));
     let (id, only_head) = (ask.id, ask.method == "HEAD");
     let sent = async {
         let res = tokio::select! {

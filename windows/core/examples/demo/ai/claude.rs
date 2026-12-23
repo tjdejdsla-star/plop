@@ -66,7 +66,8 @@ fn ask(t: &Tool, signed: bool) -> i32 {
         }
         Asked::Form(d) => {
             t.nap(0.6);
-            v.finish(&d.to_string(), Some(d));
+            let text = d.as_str().map_or_else(|| d.to_string(), String::from);
+            v.finish(&text, Some(d));
         }
     }
     0

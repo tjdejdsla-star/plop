@@ -29,6 +29,7 @@ pub fn fill(w: &World) {
     photos(w, &shop);
     total(w, &shop);
     contrast(w, &letter);
+    letters(w, &letter);
     font(w, &shop);
 }
 
@@ -285,13 +286,47 @@ fn contrast(w: &World, origin: &Path) {
     at(w, &s.dir, 0.0, &["push", "-q", "origin", &s.branch]);
     let tip = git(origin).word(&["rev-parse", &s.branch]);
     let url = "https://github.com/demo-bakery/reading-letter/pull/12";
-    s.pr_last = json!({"number": 12, "state": "open", "checks": "pass", "review": "approved", "reviews": 1, "head": tip});
+    s.pr_last = json!({"number": 12, "state": "open", "checks": "pass", "review": "approved", "reviews": 1, "head": tip, "count": {"pass": 3, "fail": 0, "running": 0, "talk": 3}});
     (s.pr, s.pr_number, s.pr_repo, s.pr_tip) = (Some(url.into()), Some(12), Some("demo-bakery/reading-letter".into()), tip);
     keep(w, id, s);
     w.done(id, ago - 21.0, OPUS, &format!("{}{url}", w.t(
         "크기를 점이 아니라 글자에 맞춰 잡았어요. 글씨를 두 배로 키워도 단추가 함께 커져요.\n\n요약: 큰 글씨에서도 단추 글이 다 보여요. PR 12번이에요.\n바뀐 것: 큰 글씨에서 끝이 잘렸어요 → 단추가 글에 맞춰 커져요\n근거: 글씨 100, 150, 200%에서 눌러 봤어요\n파일: 없음\n더 알아둘 것: ",
         "Sizes now follow the text instead of pixels, so buttons grow with it.\n\n요약: Button text stays whole at large sizes. It is PR 12.\n바뀐 것: Text was cut off at large sizes → Buttons grow with the text\n근거: Pressed every button at 100, 150 and 200%\n파일: 없음\n더 알아둘 것: ",
     )));
+    w.seen(t, id);
+}
+
+/// GitHub 에 올렸는데 검사가 실패한 것. 줄에 단 댓글도 하나 있다.
+fn letters(w: &World, origin: &Path) {
+    let title = w.t("지난 편지 모아 보기", "All past letters on one page");
+    let ago = w.on(1, "15:40");
+    let t = w.thread(ago, Some(CLUB), title);
+    let id = w.order(
+        t,
+        Task {
+            ago,
+            text: w.t("지난 편지를 달마다 묶어서 한 화면에서 볼 수 있게 하고 PR 로 올려 줘", "Group past letters by month on one page and open a PR"),
+            title,
+            steps: &[w.t("달마다 묶기", "Group by month"), w.t("PR 올리기", "Open the PR")],
+            need: "code",
+            by: SONNET,
+            ..Task::default()
+        },
+    );
+    let page = PAGE.replace("  </main>", "    <section id=\"letters\">\n      <h2>지난 편지</h2>\n      <ul class=\"months\"></ul>\n    </section>\n  </main>");
+    let test = "import test from 'node:test';\nimport assert from 'node:assert';\nimport { letters } from '../app.js';\n\ntest('letters', () => {\n  assert.equal(letters().length, 14);\n});\n";
+    let mut s = site(w, origin, id, title, ago - 12.0, &[("index.html", page.as_bytes()), ("tests/letters.test.js", test.as_bytes())]);
+    at(w, &s.dir, 0.0, &["push", "-q", "origin", &s.branch]);
+    let tip = git(origin).word(&["rev-parse", &s.branch]);
+    let url = "https://github.com/demo-bakery/reading-letter/pull/15";
+    let count = json!({"pass": 2, "fail": 1, "running": 0, "talk": 1});
+    s.pr_last = json!({"number": 15, "state": "open", "checks": "fail", "review": "none", "reviews": 0, "head": "demo15", "count": count, "failed_at": w.now - 40.0 * 60.0});
+    (s.pr, s.pr_number, s.pr_repo, s.pr_tip) = (Some(url.into()), Some(15), Some("demo-bakery/reading-letter".into()), tip);
+    keep(w, id, s);
+    w.done(id, ago - 24.0, SONNET, w.t(
+        "편지를 달마다 묶고 새 것부터 보여요.\n\n요약: 지난 편지를 한 화면에서 달마다 봐요. PR 15번이에요.\n바뀐 것: 편지를 하나씩 열어야 했어요 → 달마다 묶여 한눈에 보여요\n근거: 편지 14통이 모두 나오는지 봤어요\n파일: 없음",
+        "Letters are grouped by month, newest first.\n\n요약: Past letters are on one page, by month. It is PR 15.\n바뀐 것: You had to open letters one by one → They are grouped by month\n근거: Checked that all 14 letters appear\n파일: 없음",
+    ));
     w.seen(t, id);
 }
 

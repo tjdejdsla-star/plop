@@ -1,9 +1,10 @@
 import BackgroundTasks
+import PlopGlance
 import PlopScreens
 import PlopStore
+import PlopWater
 import UIKit
 import UserNotifications
-import WidgetKit
 
 /// iOS 가 앱을 부르는 곳: 켜짐, 알림, 기기 번호, 아이콘을 길게 누름, 뒤에서 잠깐.
 @Observable final class Hooks: NSObject, UIApplicationDelegate {
@@ -13,12 +14,21 @@ import WidgetKit
     /// 밖에서 부른 것. 화면이 듣고 나면 비운다.
     var knock: Knock?
     @ObservationIgnored private lazy var bell = Bell { [weak self] in self?.knock = $0 }
-    @ObservationIgnored private var isFront = false
+    @ObservationIgnored private lazy var telling = Telling(links.computers)
+    @ObservationIgnored private var isFront = false { didSet { telling.isFront = isFront } }
     @ObservationIgnored private var rest = UIBackgroundTaskIdentifier.invalid
 
     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        UNUserNotificationCenter.current().delegate = bell
+        let center = UNUserNotificationCenter.current()
+        center.delegate = bell
+        center.setNotificationCategories(NoticeKind.all)
         app.shortcutItems = Self.shortcuts
+        telling.start()
+        NotificationCenter.default.addObserver(forName: .plopOpen, object: nil, queue: .main) { [weak self] note in
+            let url = note.object as? URL
+            MainActor.assumeIsolated { self?.knock = url.flatMap(Knock.init(_:)) }
+        }
+        Task { await Bells.lay(Taste.sound().pack) }
         // 허용을 묻는 창은 뜨지 않는다. 기기 번호는 바뀔 수 있어 켤 때마다 받는다
         if Paired.isReal { app.registerForRemoteNotifications() }
         return true
@@ -45,8 +55,8 @@ import WidgetKit
         let app = UIApplication.shared
         rest = app.beginBackgroundTask { [weak self] in self?.endRest() }
         Task {
+            await telling.rest()
             await links.vanish()
-            WidgetCenter.shared.reloadAllTimelines()
             endRest()
         }
     }
@@ -78,8 +88,8 @@ import WidgetKit
         links.appear()
         for _ in 0..<40 where !plop.isTold && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
         let isNew = plop.isTold
+        await telling.tell()
         if !isFront { await links.vanish() }
-        WidgetCenter.shared.reloadAllTimelines()
         return isNew
     }
 
@@ -99,7 +109,7 @@ import WidgetKit
     }
 
     /// 개발용으로 서명한 앱은 애플의 시험 길로 알림을 받는다. 스토어의 앱에는 이 파일이 없다.
-    private static var isSandbox: Bool {
+    nonisolated static var isSandbox: Bool {
         #if targetEnvironment(simulator)
         true
         #else
