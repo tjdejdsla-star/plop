@@ -4,7 +4,7 @@ async function readConversation(fresh=false){
  const key=currentKey(),seq=++X.contentSeq;
  contentRequest?.abort();contentRequest=new AbortController();
  try{
-  const data=X.thread?await jget('/threads/'+X.thread,contentRequest.signal):
+  const data=X.thread?await jget('/threads/'+X.thread+'?steps=2',contentRequest.signal):
    X.project?await jget(roomPath(X.project)+'/room?desktop=1&limit='+X.limit,contentRequest.signal):null;
   if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
   if(data&&!Array.isArray(data.items))throw Error('room');
@@ -80,8 +80,32 @@ function threadLines(){
  }
  return {lines,asked}
 }
+/* 끝난 일에 이어서 시키면 같은 일이 다시 돌아, 일에는 지금 답만 남는다. 앞 차례의 답(sum)은 그때 자리에 두고, 지금 답은 마지막으로 시킨 말 아래에 둔다 */
+function turnsOf(lines){
+ const turns=new Map();
+ for(const r of lines)if(r.kind==='step')turns.set(r.job,[...(turns.get(r.job)||[]),r]);
+ return turns
+}
+const UNDONE={failed:'실행을 마치지 못했어요.',canceled:'취소됨'};
+/* 지금 차례에 보일 말. 이어서 시킨 것이 끝나기 전에는 일에 앞 차례의 답이 남아 있으니 쓰지 않는다 */
+function jobText(r,turn){
+ const old=turn?.round>1&&r.status!=='done';
+ return !old&&r.summary||turn?.now||r.now||UNDONE[r.status]||(old?'':r.title)
+}
+function jobCard(r,turn){
+ const busy=['planning','running'].includes(r.status),steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
+ return plopLine(jobText(r,turn),turn?.at||r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model)+
+  `<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>${ic('fwd')}진행 기록 <small>${steps.length}</small></summary>
+    ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
+    ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
+    ${textBtn('details','세부 내용','',{job:r.id})}</div>`
+}
 function threadBody(){
- const {lines,asked}=threadLines();let prior='',body='';
+ const {lines,asked}=threadLines(),turns=turnsOf(lines),jobs=new Map(lines.filter(r=>r.kind==='job').map(r=>[r.id,r]));let prior='',body='';
+ const turn=(job,at)=>{
+  const all=turns.get(job.id)||[],r=all[at];
+  return at<all.length-1?plopLine(r.sum||'완료',r.at,'',r.ai,r.model):jobCard(job,r)
+ };
  for(const r of lines){
   if(r.relocated?.thread){
    body+=textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
@@ -94,14 +118,9 @@ function threadBody(){
   }
   if(r.kind==='job'){
    if(r.ask&&r.ask!==prior&&!asked.has(r))body+=myLine(r.ask,r.at);prior='';
-   const busy=['planning','running'].includes(r.status);
-   body+=plopLine(r.summary||r.now||r.title,r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model);
-   const steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
-   body+=`<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>${ic('fwd')}진행 기록 <small>${steps.length}</small></summary>
-    ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
-    ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
-    ${textBtn('details','세부 내용','',{job:r.id})}</div>`
+   body+=turn(r,0)
   }
+  if(r.kind==='step'&&r.round>1&&jobs.has(r.job))body+=turn(jobs.get(r.job),turns.get(r.job).indexOf(r))
  }
  return body
 }
@@ -128,6 +147,7 @@ function renderConversation(fresh=false){
  }
  renderDecision();renderActivity();followEnd()
 }
+const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
@@ -152,11 +172,10 @@ function threadEvents(){
  })
 }
 function renderActivity(){
- const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.summary||r.text||r.title,job:r.kind==='job'?r.id:0})):
+ const events=X.thread?threadEvents():
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
  const data=(events.length?events:rowsHere().map(t=>({id:t.id,job:t.job,at:t.updated,title:t.title,text:t.sub||t.model})).sort((a,b)=>a.at-b.at)).slice(-3).reverse();
  setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
-const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
   `<time>${hm(e.at)}</time>`+(X.thread?`<span class="truncate grow">${esc(e.text)}</span>`:`${agent(item(e.id)?.engine,true)}<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`),'activity-row'+(X.thread?' own':''),{id:e.id,job:e.job||0})).join('')||'<p class="muted">아직 활동이 없어요</p>'}`)
 }
 const decisionKey=(t,a)=>JSON.stringify([t.id,t.need?.ref,t.need?.text,a]);
