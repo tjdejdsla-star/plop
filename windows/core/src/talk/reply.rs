@@ -210,6 +210,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
+    let (ans, cuts) = split::only_asked(t, watch.used > 0, ans, cuts);
     let (mut ans, extra) = shown::dress(s, whole, ans);
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
     let learned = memory::learn(app, &marked, said, about::project(s, &t.here, &t.text).as_deref());

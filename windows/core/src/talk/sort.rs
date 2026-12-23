@@ -3,7 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{choice, memory, settings, signals, threads};
+use crate::{choice, memory, schedule, settings, signals, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -49,6 +49,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let said = Said { app, line: &line, text, bare, tag, want };
     let asked = Mode::read(&line.mode);
     let auto = asked == Mode::Auto;
+    if let Some(out) = said.booked(asked) {
+        return out;
+    }
     if let Some(mut out) = said.at_once(asked) {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
@@ -125,6 +128,30 @@ impl Said<'_> {
         let page = settings::asked(self.bare, front(self.app, &self.line.src, self.want.as_deref()))?;
         let talk = told(&self.app.store, self.text, &settings::opening(&page));
         Some(json!({"parts": [], "talk": talk, "open": format!("settings:{}", st(&page["page"])), "setting": page}))
+    }
+
+    /// 예약을 다루는 말이나 때가 붙은 부탁은 예약이 먼저 처리한다. 예약이 아닌 나머지 말은 이어서 가른다.
+    fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
+        let line = self.line;
+        let thread = line.here["thread"].as_i64();
+        let from = schedule::From { src: &line.src, want: line.want.as_deref(), att: &line.att, thread };
+        let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
+        let mut out = json!({"parts": []});
+        if !got.rest.is_empty() {
+            let rest = Line { text: got.rest.clone(), ..line.clone() };
+            out = match take(self.app, rest) {
+                Ok(out) => out,
+                Err(e) => return Some(Err(e)),
+            };
+        }
+        let told = self.tell(&got.say);
+        if out["talk"].is_null() {
+            out["talk"] = told;
+        }
+        if !got.made.is_empty() {
+            out["schedule"] = json!(got.cards(&self.app.store));
+        }
+        Some(Ok(out))
     }
 
     /// AI 를 부르지 않고 바로 맺는 말: 설정 열기, 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 서버를 지켜봐 달라는 말, 지금 무엇을 하는지 묻는 말.
