@@ -44,7 +44,7 @@ pub fn carry_on(app: &A, id: i64) -> bool {
     let Some(a) = s.ask(id).filter(|a| is_choice(a) && a.s("status") == "answered") else { return false };
     let Some(job) = a.oi("job_id") else { return false };
     let m = a.json("more");
-    if truthy(&m["carried"]) || truthy(&m["acked"]) || is_active(s, job) {
+    if !m["race"].is_null() || truthy(&m["carried"]) || truthy(&m["acked"]) || is_active(s, job) {
         return false;
     }
     if !needs_more(&m) {
@@ -133,7 +133,7 @@ pub fn tick(app: &A) {
         if a.oi("job_id").and_then(|j| s.job(j)).is_some_and(|j| j.s("status") == "canceled") {
             drop_card(s, a.i("id"), STOPPED);
         } else if a.of("expires").is_some_and(|e| now() >= e) {
-            drop_card(s, a.i("id"), "답이 없어 추천대로 두었어요");
+            drop_card(s, a.i("id"), if a.json("more")["race"].is_null() { LEFT } else { UNPICKED });
         }
     }
 }

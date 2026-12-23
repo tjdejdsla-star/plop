@@ -1,5 +1,6 @@
 //! 카드를 내고(gate), 보고(gate, 화면), 답하는(화면) 주소.
 use super::*;
+use crate::talk::race;
 use carry::{carry_on, is_active};
 
 pub fn add(r: &mut Router) {
@@ -42,7 +43,7 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     let s = &app.store;
     let id = a.i("id");
     if a.of("expires").is_some_and(|e| now() >= e) {
-        drop_card(s, id, "답이 없어 추천대로 두었어요");
+        drop_card(s, id, LEFT);
         return bad(409, "이미 끝난 물음이에요.");
     }
     let picks = !matches!(d["pick"], Value::Null) && !d["pick"].is_i64();
@@ -52,6 +53,9 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     let m = a.json("more");
     let count = m["options"].as_array().map_or(0, Vec::len);
     let words = d["text"].as_str().map(str::trim).filter(|t| !t.is_empty());
+    if let Some(group) = m["race"].as_str() {
+        return raced(app, id, group, &m, d);
+    }
     let pick = match (&d["pick"], words, d["allow"].as_bool()) {
         (Value::Null, None, Some(false)) => {
             if !drop_card(s, id, "고르지 않아 추천대로 두었어요") {
@@ -80,4 +84,25 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     let label = pick.map(|i| m["options"][i as usize]["label"].clone());
     let running = a.oi("job_id").is_some_and(|j| is_active(s, j));
     Ok(json!({"ok": true, "picked": pick, "label": label, "continued": continued, "running": running}).into())
+}
+
+/// 여러 AI 가 한 것 가운데 고른 답: 그 안을 원본에 넣는다. 고르지 않으면 모두 제자리에 둔다.
+fn raced(app: &A, id: i64, group: &str, m: &Value, d: &Value) -> Res {
+    let s = &app.store;
+    let Some(option) = d["pick"].as_u64().and_then(|i| m["options"].get(i as usize)) else {
+        if d["allow"] != false {
+            return bad(400, "견준 안 가운데 하나를 골라 주세요.");
+        }
+        drop_card(s, id, UNPICKED);
+        race::leave_all(s, group);
+        return Ok(json!({"ok": true, "picked": null}).into());
+    };
+    let job = int(&option["job"]);
+    crate::site::still(app, job)?;
+    if !answer(s, id, &Reply::Pick(int(&d["pick"]) as usize), "card") {
+        return bad(409, "이미 답했거나 없는 물음이에요.");
+    }
+    let mut out = race::pick(app, group, job)?;
+    (out["pick"], out["label"]) = (d["pick"].clone(), option["label"].clone());
+    Ok(out.into())
 }

@@ -119,6 +119,7 @@ fn car(w: &World) {
         why: &json!(w.t("부모님이 타고 내리기 가장 편해요", "It is the easiest one for your parents")),
         hold: true,
         via: "line",
+        race: None,
     };
     let _ = choice::create(w.s(), id, &q);
 }
