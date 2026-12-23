@@ -65,6 +65,17 @@ fn a_find_leaves_the_list_after_a_week() {
 }
 
 #[test]
+fn what_was_said_is_known_without_addresses_and_secrets() {
+    let s = store();
+    for t in ["표지 색 골라 줘 https://a.example/x", "표지 색 골라 줘 https://b.example/y"] {
+        s.add_talk("me", t, true, json!({}));
+    }
+    s.add_talk("me", &format!("내 비밀번호는 {}", "abcd1234"), true, json!({}));
+    s.add_talk("hub", "답한 말", true, json!({}));
+    assert_eq!(know::gather(&s).recent, ["표지 색 골라 줘 (주소)"]);
+}
+
+#[test]
 fn the_next_search_is_at_the_set_time() {
     let s = store();
     s.set(CONF, json!({"at": "23:59"}));

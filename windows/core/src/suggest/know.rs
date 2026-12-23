@@ -46,7 +46,9 @@ impl Know {
 
 fn recent(s: &Store) -> Vec<String> {
     static URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https?://\S+").expect("고정 정규식"));
-    let sql = "SELECT text FROM entries WHERE created>=? AND IFNULL(src,'') NOT IN ('schedule','suggest','agent','signal','test') ORDER BY id DESC LIMIT 120";
+    // 맡긴 말과 나눈 대화를 함께 본다. 같은 말이 두 군데에 있으면 하나로 친다
+    let sql = "SELECT text, created at FROM entries WHERE created>=?1 AND IFNULL(src,'') NOT IN ('schedule','suggest','agent','signal','test') \
+               UNION ALL SELECT text, at FROM talk WHERE role='me' AND at>=?1 ORDER BY at DESC LIMIT 200";
     let mut out: Vec<String> = vec![];
     for r in s.q(sql, [now() - DAYS]) {
         let text = r.s("text").split(ATT_MARK).next().unwrap_or("").to_string();

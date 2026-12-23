@@ -75,7 +75,7 @@ fn busy(app: &A) -> bool {
 }
 
 /// 뒤에서 찾기 시작한다. 이미 찾는 중이었으면 false.
-fn start(app: &A) -> bool {
+fn begin(app: &A) -> bool {
     let now = app.of::<Now>();
     if std::mem::replace(&mut *now.finding.lock(), true) {
         return false;
@@ -112,7 +112,7 @@ fn list(app: &A, _: &Rq) -> Res {
 }
 
 fn run(app: &A, _: &Rq) -> Res {
-    let new = start(app);
+    let new = begin(app);
     app.store.changed();
     let say = if new { "원하실 만한 자료를 찾기 시작했어요." } else { "지금 찾고 있어요." };
     Ok(json!({"ok": true, "say": format!("{say} 다 되면 메모의 '찾아 온 것'에 올려 둘게요."), "busy": true, "already": !new}).into())
@@ -166,6 +166,12 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("suggest".into(), json!({"n": n, "busy": busy(app), "on": conf(&app.store).on}));
 }
 
+fn start(app: &A) {
+    if app.store.get(NEXT).is_null() {
+        plan(&app.store);
+    }
+}
+
 fn tick(app: &A) {
     let s = &app.store;
     let next = num(&s.get(NEXT));
@@ -174,8 +180,8 @@ fn tick(app: &A) {
     }
     plan(s);
     if next > 0.0 && now() - next <= LATE && conf(s).on {
-        start(app);
+        begin(app);
     }
 }
 
-pub const PIECE: Piece = Piece { name: "suggest", routes, state, every: 60, tick, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "suggest", routes, state, start, every: 60, tick, ..Piece::NONE };

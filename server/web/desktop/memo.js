@@ -1,5 +1,5 @@
 /* 메모: 고른 것 하나를 자동화와 같은 한 단으로. 적은 말, plop 의 생각, 다음 걸음이 한 장에 있다 */
-const ME={edit:null,old:false,busy:false,seen:new Set()};
+const ME={edit:null,old:false,busy:false,asked:false,eye:0,seen:new Set()};
 const memoOf=id=>S.memos.find(m=>String(m.id)===String(id));
 const newest=rows=>[...rows].sort((a,b)=>(b.fresh?1:0)-(a.fresh?1:0)||b.id-a.id);
 const memoSets=()=>{
@@ -11,7 +11,15 @@ const memoRows=()=>memoSets().flatMap(([,key,rows])=>rows.map(m=>({key,id:String
 const oldCount=()=>S.memos.filter(m=>m.state==='folded').length+asList(S.sugHid).length;
 /* 지우거나 보관하면 바로 아래 것으로 넘어간다 */
 const nextOf=(rows,left)=>{const i=rows.findIndex(r=>r.key===X.pick?.key&&r.id===X.pick.id),l=left();return i<0?null:l[Math.min(i,l.length-1)]||null};
+/* 읽는 중인 메모와 찾는 중인 자료는 이 화면을 보는 동안 끝날 때까지 다시 받는다. 찾아 달라고 했으면 어떻게 됐는지 말한다 */
+function memoWatch(){
+ if(ME.asked&&!ME.busy&&!S.sugBusy){ME.asked=false;message(S.sugWhy||'새 자료를 찾아 뒀어요')}
+ const read=S.memos.some(m=>m.state==='reading'||m.talkWait),find=S.sugBusy;
+ if(ME.eye||!read&&!find)return;
+ ME.eye=setTimeout(()=>{ME.eye=0;if(X.tool!=='memo')return;if(read)memoAgain();if(find)sugAgain()},3000)
+}
 function memoList(){
+ memoWatch();
  const here=(key,id)=>X.pick?.key===key&&X.pick.id===String(id);
  const row=(key,m)=>itemRow('memo-one',m.title||'메모','',esc(m.title||m.src||'메모'),key!=='memo'?m.why:m.state==='reading'?'읽고 있어요':[m.line,m.gist,m.say,m.src].find(v=>v&&v!==m.title)||'',
   (key==='memo'&&rmSay(m)?`<small>${rmSay(m)}</small>`:'')+(key==='memo'&&(m.applied?.st==='run'||m.state==='reading')?mark('run'):m.fresh&&!ME.seen.has(m.id)?mark('new'):''),{key,id:m.id},here(key,m.id));
@@ -133,7 +141,7 @@ async function memoDo(a,d){
  if(a==='old'){ME.old=!ME.old;renderTool();q('[data-do=me-old]')?.scrollIntoView({block:'nearest'})}
  if(a==='find'){
   if(ME.busy||S.sugBusy)return;ME.busy=true;renderTool();
-  try{await post('/suggest/run',{},15000);S.sugBusy=true;message('찾아볼게요. 찾으면 여기에 두어요')}catch(e){message(failure(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요'))}
+  try{await post('/suggest/run',{},15000);S.sugBusy=ME.asked=true;message('찾아볼게요. 찾으면 여기에 두어요')}catch(e){message(failure(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요'))}
   ME.busy=false;sugAgain();renderTool()
  }
 }
