@@ -25,6 +25,7 @@ impl Home {
         home.git(&["init", "-q", "-b", "main"]);
         home.git(&["config", "user.name", "kim"]);
         home.git(&["config", "user.email", "kim@example.com"]);
+        home.git(&["config", "core.autocrlf", "false"]); // 윈도우용 Git 은 꺼내며 줄 끝을 바꾼다. 여기서는 글을 그대로 견준다
         for (name, text) in files {
             home.write(name, text);
         }

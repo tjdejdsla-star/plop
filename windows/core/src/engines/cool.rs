@@ -21,6 +21,7 @@ fn models(app: &A) -> Map<String, Value> {
 
 /// 이 AI 를 그때까지 쉬게 한다.
 pub fn rest(app: &A, name: &str, until: f64, why: &str) {
+    let _one = app.store.lock(); // 두 AI 가 함께 한도에 걸려도 서로의 것을 덮지 않게
     let mut all = alive(&app.store.get("engine_cool"));
     all.insert(name.into(), json!(until));
     app.store.set("engine_cool", Value::Object(all));
@@ -35,6 +36,7 @@ pub fn resting(app: &A, name: &str) -> Option<f64> {
 
 /// 이 모델만 쉬게 한다(Fable 한도처럼 모델마다 따로인 한도).
 pub fn rest_model(app: &A, name: &str, model: &str, until: f64) {
+    let _one = app.store.lock();
     let mut all = models(app);
     all.insert(format!("{name}:{model}"), json!(until));
     app.store.set("model_cool", json!({"until": all}));
@@ -56,6 +58,7 @@ pub fn waits(app: &A) -> Vec<(String, f64)> {
 
 /// 쉬는 줄 알았던 AI 가 답했다: 한도가 풀렸다. 모델마다 따로 걸린 쉼은 그대로 둔다.
 pub fn answered(app: &A, name: &str) {
+    let _one = app.store.lock();
     let mut all = alive(&app.store.get("engine_cool"));
     if all.shift_remove(name).is_some() {
         app.store.set("engine_cool", Value::Object(all));
@@ -65,6 +68,7 @@ pub fn answered(app: &A, name: &str) {
 
 /// 쉬게 둔 것을 푼다. name 이 없으면 모두.
 pub fn wake(app: &A, name: Option<&str>) {
+    let _one = app.store.lock();
     let keep = |v: Map<String, Value>| -> Map<String, Value> {
         v.into_iter().filter(|(k, _)| name.is_some_and(|n| k != n && !k.starts_with(&format!("{n}:")))).collect()
     };

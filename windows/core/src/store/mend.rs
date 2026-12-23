@@ -5,6 +5,7 @@ use crate::util::*;
 use rusqlite::ErrorCode;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 impl Store {
     /// 연 저장소와, 고쳐서 열었다면 사용자에게 알릴 말.
@@ -27,12 +28,16 @@ impl Store {
 }
 
 /// 딸린 파일(-wal, -shm)도 함께 치운다. 남으면 새 파일에 옛 조각이 섞인다.
+/// 윈도우는 열려 있는 파일의 이름을 바꾸지 못한다. 막 끝나는 plop 이나 백신이 놓을 때까지 3초쯤 기다려 본다.
 fn set_aside(path: &Path) -> bool {
     let to = path.with_file_name(format!("plop-깨진기록-{}.db", fmt("%Y%m%d-%H%M%S", now())));
     let with = |p: &Path, tail: &str| std::path::PathBuf::from(format!("{}{tail}", p.display()));
     let moved = |tail: &str| std::fs::rename(with(path, tail), with(&to, tail));
-    let _ = (moved("-wal"), moved("-shm"));
-    moved("").is_ok()
+    (0..30).any(|n| {
+        std::thread::sleep(Duration::from_millis(100 * u64::from(n > 0)));
+        let _ = (moved("-wal"), moved("-shm"));
+        moved("").is_ok()
+    })
 }
 
 #[cfg(test)]
@@ -40,6 +45,13 @@ mod tests {
     use crate::app::App;
     use crate::store::NewJob;
     use crate::temp;
+
+    /// 상태를 만들며 띄운 스레드까지 plop 을 놓을 때까지 기다린다.
+    fn close(app: crate::app::A) {
+        let left = std::sync::Arc::downgrade(&app);
+        drop(app);
+        (0..300).find(|_| left.strong_count() == 0 || (std::thread::sleep(std::time::Duration::from_millis(50)), false).1);
+    }
 
     fn problems(app: &crate::app::A) -> String {
         crate::state::full(app)["problems"].to_string()
@@ -53,12 +65,12 @@ mod tests {
         let app = open();
         app.store.add_job(NewJob { title: "여행 계획".into(), ..Default::default() });
         crate::backup::make(&app, "시험").unwrap();
-        drop(app);
+        close(app);
         std::fs::write(data.join("plop.db"), "이것은 저장소가 아니다".repeat(400)).unwrap();
         let app = open();
         assert_eq!(app.store.one("SELECT title FROM jobs", []).unwrap().s("title"), "여행 계획");
         assert!(problems(&app).contains("백업에서 이었어요"), "{}", problems(&app));
-        drop(app);
+        close(app);
         std::fs::remove_dir_all(data.join("backups")).unwrap();
         std::fs::write(data.join("plop.db"), "이것도 아니다".repeat(400)).unwrap();
         let app = open();
