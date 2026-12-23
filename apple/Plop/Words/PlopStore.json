@@ -41,5 +41,7 @@
   "허용을 거뒀어요": "Took back the permission",
   "멈췄어요. 지금까지 한 것은 그대로 있어요": "Stopped. What's been done so far is kept",
   "멈췄어요. 앞의 결과로 돌아왔어요": "Stopped. Back to the previous result",
-  "처음부터 다시 해요": "Starting over"
+  "처음부터 다시 해요": "Starting over",
+  "‘%@’에 맡겼어요": "Sent to “%@”",
+  "견주기를 멈췄어요": "Stopped comparing"
 }

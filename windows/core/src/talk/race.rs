@@ -5,8 +5,10 @@ use crate::choice::{self, Question};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::{models, rules, site, threads, work};
+use std::collections::HashMap;
 
 const MOST: usize = 4;
+const ENDED: [&str; 3] = ["done", "failed", "canceled"];
 const ASK: &str = "여러 AI 가 한 것 가운데 어느 안으로 할까요?";
 const WHY: &str = "고른 안만 원본에 넣고 나머지는 버려요. 버린 것은 되살릴 수 있어요.";
 const FEW: &str = "견줄 AI 가 둘 이상 있어야 해요. 지금 쓸 수 있는 AI 가 모자라요.";
@@ -67,6 +69,23 @@ fn settle(s: &Store, group: &str, part: Value) -> Option<Value> {
     }
     s.set(&key(group), rec.clone());
     Some(rec)
+}
+
+/// 하나라도 아직 하고 있는 견주기의 일에 표를 단다: `race: {group, label, engine}`. 화면이 한 카드에 AI 마다 한 줄로 모은다.
+pub fn tag(s: &Store, items: &mut [Value]) {
+    let mut known: HashMap<String, bool> = HashMap::new();
+    for it in items {
+        let job = int(if it["kind"] == "job" { &it["id"] } else { &it["job"] });
+        let Some((group, rec)) = Some(job).filter(|j| *j > 0).and_then(|j| of(s, j)) else { continue };
+        let goes = *known.entry(group.clone()).or_insert_with(|| {
+            let ended = |j: &i64| s.job(*j).is_none_or(|j| ENDED.contains(&j.s("status")));
+            ["card", "picked", "over"].iter().all(|k| rec[k].is_null()) && !jobs(&rec).iter().all(ended)
+        });
+        let lane = rec["jobs"].as_array().into_iter().flatten().find(|j| j["job"] == job);
+        if let Some(lane) = lane.filter(|_| goes) {
+            it["race"] = json!({"group": group, "label": lane["label"], "engine": lane["engine"]});
+        }
+    }
 }
 
 /// 일하는 AI 에게: 서로 묻거나 나누지 않게.
@@ -153,7 +172,7 @@ fn close(app: &A, group: &str) {
         let _one = s.lock();
         let rec = s.get(&key(group));
         let all: Vec<Row> = jobs(&rec).into_iter().filter_map(|j| s.job(j)).collect();
-        let ended = |j: &Row| ["done", "failed", "canceled"].contains(&j.s("status"));
+        let ended = |j: &Row| ENDED.contains(&j.s("status"));
         if !rec["card"].is_null() || !rec["picked"].is_null() || !all.iter().all(ended) {
             return;
         }

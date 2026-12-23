@@ -10,6 +10,7 @@ public enum Item: Sendable, Equatable, Identifiable {
     case result(Finish)
     case answered(Answered)
     case moved(to: Int, title: String?, at: Date?)
+    case race(Race)
 
     /// 내 말이나 plop 의 답.
     public struct Said: Sendable, Equatable {
@@ -81,6 +82,7 @@ public enum Item: Sendable, Equatable, Identifiable {
         case .result(let r): "job:\(r.job):\(r.round)"
         case .answered(let a): "answer:\(a.ref)"
         case .moved(let to, _, _): "moved:\(to)"
+        case .race(let race): "race:\(race.group)"
         }
     }
 
@@ -93,6 +95,7 @@ public enum Item: Sendable, Equatable, Identifiable {
         case .step(let r): r.at
         case .result(let f): f.at
         case .answered(let a): a.at
+        case .race(let r): r.at
         }
     }
 }
@@ -190,6 +193,8 @@ extension Item.Run {
 public struct Detail: Readable {
     public var chat: Chat
     public var items: [Item]
+    /// 견주는 중인 일과 그 표.
+    var races: [Int: Item.RaceTag] = [:]
 
     public init?(_ json: JSON) {
         guard let chat = Chat(json) else { return nil }
@@ -197,5 +202,8 @@ public struct Detail: Readable {
         var seen = Set<String>()
         // 같은 이름이 둘이면 목록이 자리를 잃는다. 뒤의 것이 새것이다
         items = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }.reversed()
+        for item in json["items"].list {
+            if let tag = Item.RaceTag(item["race"]), let job = item["job"].ref ?? item["id"].int { races[job] = tag }
+        }
     }
 }

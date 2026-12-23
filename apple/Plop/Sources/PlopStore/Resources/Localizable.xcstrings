@@ -101,6 +101,26 @@
         }
       }
     },
+    "‘%@’에 맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to “%@”"
+          }
+        }
+      }
+    },
+    "견주기를 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped comparing"
+          }
+        }
+      }
+    },
     "고쳤어요": {
       "localizations": {
         "en": {

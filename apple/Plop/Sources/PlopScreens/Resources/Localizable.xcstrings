@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare %@"
+          }
+        }
+      }
+    },
     "%@ 고침": {
       "localizations": {
         "en": {
@@ -283,6 +293,16 @@
         }
       }
     },
+    "%@의 결과 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the result from %@"
+          }
+        }
+      }
+    },
     "%@이 했어요": {
       "localizations": {
         "en": {
@@ -383,6 +403,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld곳에서 따로 하고 있어요. 다 끝나면 견줘 보고 골라요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld AIs are each doing this. You’ll compare and pick one when they finish"
           }
         }
       }
@@ -1147,6 +1177,16 @@
         }
       }
     },
+    "‘%@’에 맡겼어요. 스레드와 결과는 그 컴퓨터의 plop 에 생겨요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to “%@”. The thread and its result will be in plop on that computer"
+          }
+        }
+      }
+    },
     "‘%@’에 이었어요": {
       "localizations": {
         "en": {
@@ -1447,6 +1487,16 @@
         }
       }
     },
+    "같은 일을 저마다 끝까지 하고, 다 끝나면 하나를 골라요. 사용량도 그만큼 들어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each AI does the whole task, then you pick one. It uses that much more of your limits."
+          }
+        }
+      }
+    },
     "개인정보를 다루는 법": {
       "localizations": {
         "en": {
@@ -1543,6 +1593,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show as grid"
+          }
+        }
+      }
+    },
+    "견주기 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop comparing"
           }
         }
       }
@@ -3331,6 +3391,16 @@
         }
       }
     },
+    "다른 스레드로 옮기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to another thread"
+          }
+        }
+      }
+    },
     "다른 스레드에서 이어 해요": {
       "localizations": {
         "en": {
@@ -3391,6 +3461,16 @@
         }
       }
     },
+    "다른 컴퓨터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other computers"
+          }
+        }
+      }
+    },
     "다른 컴퓨터 잇기": {
       "localizations": {
         "en": {
@@ -3407,6 +3487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Find another computer"
+          }
+        }
+      }
+    },
+    "다른 컴퓨터에 맡기면 스레드와 결과도 그 컴퓨터의 plop 에 생겨요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On another computer, the thread and its result will be in plop on that computer."
           }
         }
       }
@@ -3977,6 +4067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add"
+          }
+        }
+      }
+    },
+    "덜 바쁜 데서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whichever is less busy"
           }
         }
       }
@@ -4721,6 +4821,16 @@
         }
       }
     },
+    "먼저 맡을 AI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First choice of AI"
+          }
+        }
+      }
+    },
     "먼저 물어보기": {
       "localizations": {
         "en": {
@@ -4797,6 +4907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop? What's done so far is kept"
+          }
+        }
+      }
+    },
+    "멈춤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         }
       }
@@ -5077,6 +5197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model name (optional)"
+          }
+        }
+      }
+    },
+    "모델까지 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose models too"
           }
         }
       }
@@ -6545,6 +6675,16 @@
         }
       }
     },
+    "새 스레드로 옮기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to a new thread"
+          }
+        }
+      }
+    },
     "새 예약": {
       "localizations": {
         "en": {
@@ -7805,6 +7945,16 @@
         }
       }
     },
+    "어느 컴퓨터에서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which computer"
+          }
+        }
+      }
+    },
     "어둡게": {
       "localizations": {
         "en": {
@@ -8021,6 +8171,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing here right now"
+          }
+        }
+      }
+    },
+    "여러 AI 로 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare AIs"
           }
         }
       }
@@ -8475,6 +8635,16 @@
         }
       }
     },
+    "이 AI 만 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop only this AI"
+          }
+        }
+      }
+    },
     "이 Mac": {
       "localizations": {
         "en": {
@@ -8921,6 +9091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "When This Happens"
+          }
+        }
+      }
+    },
+    "이렇게 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare these"
           }
         }
       }
@@ -10141,6 +10321,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Needs Fixing Now"
+          }
+        }
+      }
+    },
+    "지금 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach it right now"
           }
         }
       }
@@ -11713,6 +11903,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You already have a feature that does this: %@"
+          }
+        }
+      }
+    },
+    "하는 일이 적은 컴퓨터를 plop 이 골라요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop picks the computer with less to do"
           }
         }
       }

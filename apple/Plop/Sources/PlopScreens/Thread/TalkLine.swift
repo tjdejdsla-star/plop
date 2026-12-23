@@ -31,6 +31,7 @@ struct TalkLine: View {
         case .result(let finish): ResultCard(finish, in: chat.id)
         case .answered(let given): AnsweredLine(given: given)
         case .moved(let to, let title, _): MovedLine(to: to, title: title)
+        case .race(let race): RaceCard(race: race, plop: plop)
         }
     }
 
@@ -38,7 +39,7 @@ struct TalkLine: View {
         switch item {
         case .day: Space.medium
         case .said, .answered, .moved: 5
-        case .work, .step, .result: Space.small
+        case .work, .step, .result, .race: Space.small
         }
     }
 }

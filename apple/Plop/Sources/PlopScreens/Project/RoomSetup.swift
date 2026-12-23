@@ -188,6 +188,9 @@ private struct RoomDefaults: View {
         let permission = plop.settings.permission.value
         VStack(alignment: .leading, spacing: Space.group) {
             SettingGroup(say("이 프로젝트의 일"), hint: say("정하지 않으면 전체 설정을 따라요")) {
+                if let rules = plop.projects.rules(name).value {
+                    ValueRow(say("먼저 맡을 AI"), Binding { rules.engine } set: { plop.set(rule: .engine($0), for: name) }, seats(rules.engine))
+                }
                 ValueRow(
                     say("권한"), Binding { permission?.projects[name] } set: { plop.set(level: $0, for: .project(name)) },
                     [Choice(Level?.none, say("전체를 따르기"), sub: permission?.level.name)] + Level.allCases.map { Choice($0, $0.name, sub: $0.line) })
@@ -196,6 +199,16 @@ private struct RoomDefaults: View {
         }
         .task { await plop.settings.permission.watch() }
         .task { await plop.projects.kit(name).watch() }
+        .task { await plop.projects.rules(name).watch() }
+        .task { await plop.settings.engines.watch() }
+    }
+
+    /// 손으로 적어 둔 모델("gemini:모델")이나 지금 쉬는 AI 여도 고른 것은 목록에 남긴다.
+    private func seats(_ now: String?) -> [Choice<String?>] {
+        let engines = plop.settings.engines.value?.all.filter { $0.link == .ready && !$0.isHidden } ?? []
+        var all = [Choice(String?.none, say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"))] + engines.map { Choice(String?($0.id), $0.name) }
+        if let now, !engines.contains(where: { $0.id == now }) { all.append(Choice(now, [AI(engine: now)?.name, now].compactMap(\.self).joined(separator: " · "))) }
+        return all
     }
 
     private func tools(_ kit: Kit) -> some View {

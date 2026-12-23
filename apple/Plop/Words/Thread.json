@@ -92,5 +92,12 @@
   "프로젝트 방 열기": "Open project",
   "프로젝트는 알아서": "Any project",
   "하고 있어요": "Working on it",
-  "홈에서 이어 하기": "Continue at home"
+  "홈에서 이어 하기": "Continue at home",
+  "다른 스레드로 옮기기": "Move to another thread",
+  "새 스레드로 옮기기": "Move to a new thread",
+  "‘%@’에 맡겼어요. 스레드와 결과는 그 컴퓨터의 plop 에 생겨요": "Sent to “%@”. The thread and its result will be in plop on that computer",
+  "%lld곳에서 따로 하고 있어요. 다 끝나면 견줘 보고 골라요": "%lld AIs are each doing this. You’ll compare and pick one when they finish",
+  "견주기 멈추기": "Stop comparing",
+  "멈춤": "Stopped",
+  "이 AI 만 멈추기": "Stop only this AI"
 }

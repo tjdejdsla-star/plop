@@ -34,6 +34,8 @@ public struct Need: Readable, Identifiable {
         public var move: Move
         /// 누르고 이만큼(초) 뒤에 한다. 그동안 거둘 수 있다.
         public var delay: Int?
+        /// 고르기 앞에 열어 볼 수 있는 결과(여러 AI 가 낸 안).
+        public var job: Int?
 
         /// 이번 한 번만. 으뜸 단추의 바로 왼쪽에 옅게 놓인다.
         public var isOnce: Bool { id == "once" }
@@ -212,6 +214,7 @@ extension Need.Act {
             id: json["id"].text ?? label, label: label, sub: json["sub"].line, isBest: json["rec"].on, isTucked: json["place"].text == "more",
             move: move)
         delay = call["body"]["after"].int.flatMap { $0 > 0 ? $0 : nil }
+        job = json["job"].ref
     }
 }
 
