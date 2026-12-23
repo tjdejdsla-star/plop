@@ -4441,16 +4441,6 @@
         }
       }
     },
-    "여기서 시작했어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Started here"
-          }
-        }
-      }
-    },
     "여기서는 볼 수 없는 파일이에요": {
       "localizations": {
         "en": {

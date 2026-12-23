@@ -23,11 +23,12 @@ struct TalkLine: View {
     @ViewBuilder private var content: some View {
         switch item {
         case .day(let day): Text(day).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-        case .opened: SideNote(say("여기서 시작했어요"))
+        // 처음 연 때는 날짜 구분선이 이미 말해 준다
+        case .opened: EmptyView()
         case .said(let said) where said.isMine: MyBubble(said: said, id: item.id, chat: chat, plop: plop)
         case .said(let said): PlopBubble(said: said, id: item.id, chat: chat, plop: plop, reading: reading)
         case .work(let work): GoingCard(work, plop: plop)
-        case .step(let run): GoingCard(run, plop: plop)
+        case .step(let run): GoingCard(run, asks: chat.chat?.need?.job == run.job, plop: plop)
         case .result(let finish): ResultCard(finish, in: chat.id).padding(.trailing, inset)
         case .answered(let given): AnsweredLine(given: given)
         case .moved(let to, let title, _): MovedLine(to: to, title: title)
@@ -37,7 +38,8 @@ struct TalkLine: View {
     private var gap: CGFloat {
         switch item {
         case .day: Space.medium
-        case .said, .answered, .opened, .moved: 5
+        case .opened: 0
+        case .said, .answered, .moved: 5
         case .work, .step, .result: Space.small
         }
     }

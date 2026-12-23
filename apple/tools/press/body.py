@@ -117,6 +117,12 @@ class Mac(Body):
         self.line, hello = self.welcome(25)
         self.window = hello.get("window", 0)
 
+    def ask(self, name, wait=20.0, **more):
+        said = super().ask(name, wait, **more)
+        if name in ("look", "settle") and "nodes" not in said:
+            raise Stuck()
+        return said
+
     def last_words(self):
         """죽으며 남긴 말."""
         code = self.process.wait(5) if self.process else 0
@@ -204,6 +210,10 @@ class Phone(Body):
         look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"])
         if look.get("away"):
             look["notes"].append("앱 밖으로 나감")
+        # 글자판 둘레의 단추(다음 키보드, 받아쓰기)는 시스템 것이다
+        board = next((n["f"][1] for n in look["nodes"] if n["r"] == "AXKeyboard"), None)
+        if board is not None:
+            look["nodes"] = [n for n in look["nodes"] if n["r"] in ("AXKeyboard", "AXGroup") or n["f"][1] < board - 1]
         self.areas, seat = [], {}
         spare = list(enumerate(inside["areas"]))
         for at, node in enumerate(n for n in look["nodes"] if n["scroll"]):
