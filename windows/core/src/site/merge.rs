@@ -95,7 +95,11 @@ pub fn put(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
         None => return held(format!("가지 {} 를 찾지 못해서 합치지 않았어요", s.branch)),
         _ => {}
     }
-    let mut files = g.names(&["diff", "--name-only", "-z", &format!("{before}...{}", s.branch)]);
+    let since = format!("{before}...{}", s.branch);
+    let mut files = g.names(&["diff", "--name-only", "-z", &since]);
+    if files.is_empty() && g.ok(&["diff", "--quiet", &since]) {
+        return Put::Empty; // 되돌릴 것도 없는 빈 합치기를 사람의 기록에 남기지 않는다
+    }
     let kept = safe::backup(&s.origin, job, "합치기 전").filter(|_| mine);
     match rehearse(s, &before, kept.as_deref()) {
         Trial::Clean => {}

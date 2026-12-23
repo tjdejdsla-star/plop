@@ -250,5 +250,6 @@
   "거르는 말에 걸려 알리지 않았어요": "Not shown because of your filter words",
   "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.": "Restoring from a backup is hard to undo, so confirm: true is needed.",
   "env 는 이름과 값을 짝지은 묶음이어야 해요.": "env must be a set of names and values.",
-  "{1} 는 목록이어야 해요.": "{1} must be a list."
+  "{1} 는 목록이어야 해요.": "{1} must be a list.",
+  "겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요.": "With the original kept where they overlap, there is nothing left to merge."
 }

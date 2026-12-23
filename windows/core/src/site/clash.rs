@@ -59,6 +59,10 @@ pub fn resolve(app: &A, rq: &Rq) -> Res {
     app.of::<Sites>().on_job(id, || settle_all(id, &title, side)).map_err(|why| Bad::new(409, why))?;
     app.store.note_quiet(id, if side == Side::Origin { "겹친 곳은 원본 것으로 두었어요." } else { "겹친 곳은 이 일 것으로 두었어요." });
     let mut out = routes::merge(app, id);
+    let got = |k: &str| truthy(&out["result"][k]);
+    if got("empty") && !["merged", "held", "conflict"].iter().any(|k| got(k)) {
+        (out["ok"], out["say"]) = (json!(true), json!("겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요."));
+    }
     out["choice"] = d["choice"].clone();
     Ok(out.into())
 }

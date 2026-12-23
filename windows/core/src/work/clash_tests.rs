@@ -82,6 +82,29 @@ fn the_overlap_can_be_settled_with_what_was_there() {
 }
 
 #[test]
+fn nothing_is_left_behind_when_all_of_it_was_the_overlap() {
+    let d = open(json!({}));
+    let home = home();
+    let (kept, first) = (home.0.clone(), Arc::new(AtomicUsize::new(0)));
+    d.fakes.add("claude", move |req, _, _| {
+        if first.fetch_add(1, Ordering::SeqCst) == 0 {
+            edit(&req.cwd, "README.md", "첫 줄", "AI 가 고친 줄");
+            edit(&kept, "README.md", "첫 줄", "사용자가 고친 줄");
+            assert!(git(&kept, &["commit", "-qam", "사용자"]));
+        }
+        done("요약: 고쳤어요")
+    });
+    let id = job_in(&d, "첫 줄 고치기", &home.0);
+    d.start();
+    d.until(id, "done");
+    d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
+    let before = home.git(&["rev-parse", "HEAD"]);
+    let (code, v) = d.ask("POST", &format!("/site/{id}/resolve"), json!({"choice": "mine"}));
+    assert_eq!((code, &v["ok"], &v["say"]), (200, &json!(true), &json!("겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요.")), "{v}");
+    assert_eq!((home.git(&["rev-parse", "HEAD"]), labels(&d, id).is_empty()), (before, true), "빈 합치기도 되돌리기 단추도 남지 않는다");
+}
+
+#[test]
 fn the_job_can_be_told_to_settle_it_again() {
     let d = open(json!({}));
     let home = home();
@@ -138,6 +161,7 @@ fn what_people_see_has_english() {
         "'Fix' 겹친 곳을 다시 풀까요?",
         "최신 원본을 받아 겹친 곳을 다시 풀고 합쳐요. 결과 화면에서는 어느 쪽 것으로 할지 고를 수도 있어요.",
         "겹친 곳은 원본 것으로 두었어요.",
+        "겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요.",
         "겹친 곳은 이 일 것으로 두었어요.",
         "겹침을 풀 자리가 없어요.",
         "작업 자리가 치워져서 고를 수 없어요. '다시 풀게 하기'를 눌러 주세요.",
