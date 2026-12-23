@@ -117,7 +117,7 @@ struct TrapView: View {
         }
         Text("두 번 누르면 셈").onTapGesture(count: 2) { tapped += 1 }
         // 아이폰의 하위 메뉴는 머리와 줄의 이름이 같을 수 있다
-        Text("하위 메뉴가 든 것").contextMenu {
+        Text("길게 누르면 하위 메뉴가 나오는 글").contextMenu {
             Menu("옮기기") {
                 Button("옮기기") { said = "옮김" }
                 Button("나쁜 곳") {}

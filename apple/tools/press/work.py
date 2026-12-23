@@ -30,6 +30,7 @@ class Once:
     def __init__(self, spot):
         self.spot, self.change, self.calls, self.notes = spot, None, [], []
         self.stall, self.trouble, self.look = 0, None, None
+        self.under = set()  # 글자판이 오르내리며 가렸다 보였다 하는 것. 견줄 때 보지 않는다
 
     @property
     def works(self):
@@ -58,7 +59,7 @@ class Once:
         # 본체에 간 부탁이 같으면 같은 일이다. 그 뒤에 무엇이 먼저 그려졌는지는 때마다 다르다
         # 화면이 열렸으면 어느 화면인지만 본다. 그 안의 것은 오는 대로 그려져 때마다 다르다
         opened = self.change.place or sorted({plain(h) for h in self.change.opened})
-        change = bool(opened) if calls else opened or self.change.print()
+        change = bool(opened) if calls else opened or self.change.print(self.under)
         return json.dumps([change, calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)
 
     def say(self):
@@ -84,8 +85,8 @@ def body(call):
 class Board:
     """일꾼들이 함께 보는 할 일과 한 일."""
 
-    def __init__(self, skip=()):
-        self.skip = skip
+    def __init__(self, skip=(), past=()):
+        self.skip, self.past = skip, past  # past: 앞에서 눌러 세 번 다 된 것
         self.todo, self.rows, self.known, self.busy = [], [], set(), 0
         self.aside = set()  # 어느 단추의 탓도 아닌 것
         self.quiet = []  # 끌어다 놓아도 아무 일이 없던 자리. 받는 자리가 아닐 수도 있다
@@ -125,7 +126,7 @@ class Worker:
         self.trace = open(body.folder / f"trace-{body.who}.log", "a", buffering=1)
 
     def note(self, words):
-        """무엇을 하고 있는지. 도구가 느리거나 엉뚱할 때 여기부터 본다(build/press/run/trace-*.log)."""
+        """무엇을 하고 있는지. 도구가 느리거나 엉뚱할 때 여기부터 본다(build/press/run-*/trace-*.log)."""
         self.trace.write(f"{time.strftime('%H:%M:%S')} {words}\n")
 
     # MARK: 처음 모습
@@ -348,6 +349,8 @@ class Worker:
     def once(self, target, part=0.5, push=False):
         """처음 모습에서 한 번."""
         out, base = Once(part), None
+        if self.body.kind == "phone" and any(t.how in ("type", "enter") for t in (*target.path, target)):
+            out.under = {plain(name(n)) for n in self.start["nodes"]}
         self.note(f"{target.kind} {target.title} {part}{' 화면 읽기로' if push else ''}")
         look = self.back()
         mark = self.door.mark()
@@ -409,6 +412,9 @@ class Worker:
         if target.more.get("probe") and not self.answers_to(target):
             if target.how == "carry":
                 self.board.quiet.append(target.title)
+            return None
+        if any((r["kind"], r["title"]) == (target.kind, target.title) for r in self.board.past):
+            self.board.add(self.children(target, self.once(target)))
             return None
         tries = [self.once(target, spots[i % 3]) for i in range(rounds)]
         first = tries[0]

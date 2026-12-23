@@ -48,6 +48,24 @@ static void shutOutside(void) {
         note(@"말 받아쓰기 허용 묻기");
         if (done) done(1);
     });
+    for (NSString *what in @[@"requestFullAccessToEventsWithCompletion:", @"requestWriteOnlyAccessToEventsWithCompletion:", @"requestFullAccessToRemindersWithCompletion:"]) {
+        turn(NSClassFromString(@"EKEventStore"), what, NO, ^(id me, void (^done)(BOOL, NSError *)) {
+            note([what containsString:@"Reminders"] ? @"미리 알림 허용 묻기" : @"캘린더 허용 묻기");
+            if (done) done(NO, nil);
+        });
+    }
+    turn(NSClassFromString(@"CNContactStore"), @"requestAccessForEntityType:completionHandler:", NO, ^(id me, NSInteger what, void (^done)(BOOL, NSError *)) {
+        note(@"연락처 허용 묻기");
+        if (done) done(NO, nil);
+    });
+    turn(NSClassFromString(@"PHPhotoLibrary"), @"requestAuthorizationForAccessLevel:handler:", YES, ^(id me, NSInteger level, void (^done)(NSInteger)) {
+        note(@"사진 허용 묻기");
+        if (done) done(2);
+    });
+    turn(NSClassFromString(@"AVCaptureDevice"), @"requestAccessForMediaType:completionHandler:", YES, ^(id me, NSString *what, void (^done)(BOOL)) {
+        note(@"카메라 허용 묻기");
+        if (done) done(NO);
+    });
     turn(NSClassFromString(@"LAContext"), @"evaluatePolicy:localizedReason:reply:", NO, ^(id me, NSInteger policy, NSString *why, void (^done)(BOOL, NSError *)) {
         note(@"얼굴 확인");
         if (done) done(YES, nil);
