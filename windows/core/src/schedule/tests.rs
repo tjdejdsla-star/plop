@@ -1,0 +1,316 @@
+//! 예약의 약속: 부탁일 때만 예약이 되고, 같은 차례를 두 번 하지 않고, 놓친 것은 멋대로 하지 않고 묻는다.
+use super::command::Act;
+use super::row::{self, Booked, From, DAILY, REMIND, RUN};
+use super::when::rule::Kind;
+use super::*;
+use crate::testing::Plop;
+
+const HOUR: f64 = 3600.0;
+
+fn plop() -> Plop {
+    let p = Plop::new();
+    row::table(p.store());
+    p
+}
+
+fn read(p: &Plop, line: &str) -> Option<row::New> {
+    line::read(p.store(), line, false, now())
+}
+
+/// 말로 하나를 예약한다.
+fn made(p: &Plop, line: &str) -> Booked {
+    row::add(p.store(), &read(p, line).unwrap_or_else(|| panic!("{line}")), From { src: "hub", ..From::default() }).unwrap()
+}
+
+fn again(p: &Plop, b: &Booked) -> Booked {
+    row::one(p.store(), b.id).unwrap()
+}
+
+/// 이만큼 전이 그 차례였던 것으로 하고 한 번 살핀다.
+fn pass(p: &Plop, b: &Booked, ago: f64) -> Booked {
+    p.store().x("UPDATE sched SET next=? WHERE id=?", (now() - ago, b.id));
+    run::due(&p.app);
+    again(p, b)
+}
+
+fn runs(p: &Plop, b: &Booked) -> Vec<Value> {
+    history::list(p.store(), b)["runs"].as_array().unwrap().clone()
+}
+
+fn told(p: &Plop, line: &str) -> String {
+    command::command(&p.app, line).unwrap_or_else(|| panic!("{line}"))
+}
+
+#[test]
+fn only_a_request_with_a_time_becomes_a_booking() {
+    let p = plop();
+    for line in ["내일 9시에 회의 있어", "내일 3시에 병원 가야 해", "보고서 정리해 줘", "식당 예약 취소 방법 알려 줘", "3시에 뭐 했어?"]
+    {
+        assert!(read(&p, line).is_none(), "{line}");
+    }
+    let of = |line: &str| read(&p, line).map(|n| (n.kind, n.text)).unwrap();
+    assert_eq!(of("매일 아침 8시에 날씨 알려 줘"), (RUN, "날씨 알려 줘".into()));
+    assert_eq!(of("매일 아침 8시에 약 먹으라고 알려 줘"), (REMIND, "약 먹기".into()));
+    assert_eq!(of("30분 뒤에 스티커 붙이라고 알려 줘"), (REMIND, "스티커 붙이기".into()));
+    assert_eq!(of("10분 뒤에 깨워 줘"), (REMIND, "일어날 시간이에요".into()));
+}
+
+#[test]
+fn words_about_how_often_and_until_when_are_kept_apart() {
+    let p = plop();
+    let n = read(&p, "매일 아침 9시에 10번만 물 마시라고 알려 줘").unwrap();
+    assert_eq!((n.text.as_str(), n.more.max_runs), ("물 마시기", Some(10)));
+    let n = read(&p, "30분마다 https://example.com 페이지가 바뀌면 알려 줘. 달라진 게 없으면 조용히").unwrap();
+    assert_eq!((n.when.rule.min, n.checks.url.as_deref(), n.quiet), (Some(30), Some("https://example.com"), true));
+    let n = read(&p, "이번 달까지 매일 9시에 일기 정리해 줘").unwrap();
+    assert!(n.more.until.is_some() && n.text == "일기 정리해 줘");
+    // 한 번짜리에는 끝이 없다
+    assert_eq!(read(&p, "내일 9시에 표지 3번만 정리해 줘").map(|n| n.more.max_runs), Some(None));
+}
+
+#[test]
+fn a_turn_never_runs_twice() {
+    let p = plop();
+    let b = pass(&p, &made(&p, "매일 아침 8시에 날씨 정리해 줘"), 60.0);
+    assert_eq!((b.runs, b.status.as_str(), b.jobs().len()), (1, "on", 1));
+    assert!(b.next.unwrap() > now());
+    run::due(&p.app);
+    assert_eq!(again(&p, &b).runs, 1);
+    // 앞 차례의 일이 아직 안 끝났으면 겹쳐 시작하지 않는다
+    let b = pass(&p, &b, 60.0);
+    assert_eq!((b.runs, b.note.as_str()), (1, "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀"));
+    // 시계를 뒤로 돌려도 벌써 한 차례를 다시 잡지 않는다
+    let day = |t| when::Zone::Here.wall(t).date();
+    let next = b.rule.next_done(now() - 5.0 * HOUR, now()).unwrap();
+    assert!(day(next) > day(now()) || when::Zone::Here.wall(next) > when::Zone::Here.wall(now()));
+}
+
+#[test]
+fn a_job_from_a_booking_is_not_written_as_my_words() {
+    let p = plop();
+    let b = pass(&p, &made(&p, "1분 뒤에 표지 정리해 줘"), 1.0);
+    assert_eq!((b.status.as_str(), b.runs), ("done", 1));
+    assert_eq!(p.store().n("SELECT COUNT(*) FROM talk", []), 0);
+    assert_eq!(marks::of_job(&p.app, b.jobs()[0]), Some(b.id));
+}
+
+#[test]
+fn a_late_turn_is_run_asked_about_or_skipped() {
+    let p = plop();
+    let little = pass(&p, &made(&p, "1분 뒤에 표지 정리해 줘"), 0.5 * HOUR);
+    assert_eq!((little.runs, little.note.as_str()), (1, "30분 늦게 시작"));
+    let much = pass(&p, &made(&p, "1분 뒤에 보고서 정리해 줘"), 5.0 * HOUR);
+    assert_eq!((much.runs, much.status.as_str()), (0, "missed"));
+    let ask = p.store().one("SELECT kind, text FROM msgs WHERE id=?", [int(&much.made["ask"])]).unwrap();
+    assert!(ask.s("kind") == "ask" && ask.s("text").ends_with("\"보고서 정리하기\"을 PC 가 꺼져 있어 못 했어요. 지금 할까요?"), "{}", ask.s("text"));
+    let each = pass(&p, &made(&p, "매일 아침 8시에 날씨 정리해 줘"), 14.0 * HOUR);
+    assert_eq!((each.runs, each.status.as_str()), (0, "on"));
+    assert!(each.note.contains("차례를 건너뜀") && runs(&p, &each)[0]["skipped"] == true);
+    // 알리기만 하는 것은 늦어도 알린다
+    let tell = pass(&p, &made(&p, "1분 뒤에 약 먹으라고 알려 줘"), 5.0 * HOUR);
+    let msg = p.store().one("SELECT text FROM msgs WHERE id=?", [int(&tell.made["msg"])]).unwrap();
+    assert_eq!((tell.runs, msg.s("text")), (1, "알림: 약 먹기 (300분 늦음)"));
+}
+
+#[test]
+fn the_answer_about_a_missed_turn_is_taken_once() {
+    let p = plop();
+    let missed = |line: &str| pass(&p, &made(&p, line), 5.0 * HOUR);
+    let (yes, no) = (missed("1분 뒤에 표지 정리해 줘"), missed("1분 뒤에 보고서 정리해 줘"));
+    let answer = |b: &Booked, text: &str| {
+        let ask = int(&b.made["ask"]);
+        p.store().msg_reply(run::AGENT, text, Some(ask), Value::Null);
+        inbox::read(&p.app);
+        inbox::read(&p.app);
+        again(&p, b)
+    };
+    let yes = answer(&yes, "지금 하기");
+    assert_eq!((yes.status.as_str(), yes.runs), ("done", 1));
+    let no = answer(&no, "넘어가기");
+    assert_eq!((no.status.as_str(), no.runs), ("cancelled", 0));
+}
+
+#[test]
+fn a_booking_ends_after_its_count_or_its_last_day() {
+    let p = plop();
+    let b = pass(&p, &made(&p, "매일 아침 8시에 1번만 날씨 정리해 줘"), 1.0);
+    assert_eq!((b.status.as_str(), b.note.as_str()), ("done", "정한 횟수(1번)를 다 돌아 멈춤"));
+    let b = made(&p, "매일 아침 8시에 표지 정리해 줘");
+    row::set_more(p.store(), b.id, &row::More { until: Some(now() - 1.0), ..Default::default() });
+    let b = pass(&p, &b, 60.0);
+    assert_eq!((b.status.as_str(), b.runs, b.note.as_str()), ("done", 0, "정한 때가 지나 끝냈어요"));
+}
+
+#[test]
+fn a_moved_clock_puts_the_next_turn_back_in_place() {
+    let p = plop();
+    let b = made(&p, "매일 아침 8시에 날씨 정리해 줘");
+    let right = b.next.unwrap();
+    p.store().x("UPDATE sched SET next=? WHERE id=?", (right + 9.0 * HOUR, b.id)); // 다른 시간대에서 적힌 것처럼
+    run::due(&p.app);
+    assert_eq!(again(&p, &b).next, Some(right));
+    let every = made(&p, "3시간마다 서버 확인해 줘");
+    assert_eq!(every.rule.kind, Kind::Every);
+    let soon = now() + 60.0; // 곧 할 차례를 지금부터 다시 세어 미루지 않는다
+    p.store().x("UPDATE sched SET next=? WHERE id=?", (soon, every.id));
+    run::due(&p.app);
+    assert_eq!(again(&p, &every).next, Some(soon));
+}
+
+#[test]
+fn bookings_are_handled_by_words_and_by_number() {
+    let p = plop();
+    let (a, b) = (made(&p, "매일 아침 8시에 날씨 정리해 줘"), made(&p, "매주 월요일 9시에 표지 정리해 줘"));
+    assert!(told(&p, "예약 목록").starts_with("예약 2개\n"));
+    assert!(told(&p, &format!("{}번 예약 멈춰 줘", a.id)).contains("을 멈춰 뒀어요."));
+    assert_eq!(again(&p, &a).status, "paused");
+    assert!(told(&p, &format!("{}번 예약 다시 켜 줘", a.id)).contains("다시 켰어요. 다음은"));
+    assert!(told(&p, "예약 취소해 줘").starts_with("어느 예약을 지울까요?"));
+    assert!(told(&p, &format!("예약 {}번 취소", b.id)).contains("지웠어요"));
+    assert_eq!(told(&p, "99번 예약 취소").lines().next(), Some("99번 예약은 없어요."));
+    // 모두 지우는 것은 한 번 더 말해야 한다
+    assert!(told(&p, "예약 다 취소").contains("모두 지울까요?"));
+    assert_eq!(again(&p, &a).status, "on");
+    assert!(told(&p, "예약 다 취소").contains("모두 지웠어요"));
+    assert_eq!(again(&p, &a).status, "cancelled");
+    assert!(command::act(&p.app, a.id, Act::Resume).is_some());
+    for line in ["식당 예약 취소 방법 알려 줘", "예약 페이지 만들어 줘", "3번 문제 풀어 줘"] {
+        assert!(command::command(&p.app, line).is_none(), "{line}");
+    }
+}
+
+#[test]
+fn the_ai_books_and_changes_with_one_line() {
+    let p = plop();
+    let from = || From { src: "hub", ..From::default() };
+    let say = |line: &str| book::book(&p.app, line, "", from());
+    assert!(say("매일 오전 8시 | 날씨 알려 줘").unwrap().starts_with("예약했어요(1번). 매일 오전 8시에"));
+    assert!(say("매주 월·수·금 저녁 7시 | 알림: 운동").unwrap().contains("매주 월·수·금요일 오후 7시에 알림 \"운동\"을 보낼게요."));
+    assert_eq!(say("1번 | 매일 오전 7시 30분").unwrap(), "예약을 바꿨어요. 1번. 매일 오전 7시 30분: 날씨 알려 줘");
+    assert_eq!(say("1번 | 그대로 | 부산 날씨 알려 줘").unwrap(), "예약을 바꿨어요. 1번. 매일 오전 7시 30분: 부산 날씨 알려 줘");
+    assert!(say("1번 멈추기").unwrap().contains("멈춰 뒀어요"));
+    assert!(say("2번 취소").unwrap().contains("지웠어요"));
+    assert!(say("언젠가 | 날씨 알려 줘").is_none());
+    // 하나만 부탁한 말이면 그 말에서 때를 다시 찾는다
+    assert!(book::book(&p.app, "언젠가 | 회의록 정리해 줘", "내일 아침 9시에 회의록 정리해 줘", from()).unwrap().contains("예약했어요(3번)"));
+}
+
+#[test]
+fn what_runs_by_itself_cannot_book_more() {
+    let p = plop();
+    for src in ["schedule", "signal"] {
+        assert!(!reads(p.store(), "매일 9시에 메일 정리해 줘", src));
+        assert!(first(&p.app, "매일 9시에 메일 정리해 줘", false, From { src, ..From::default() }).is_none());
+    }
+    assert!(row::live(p.store()).is_empty());
+}
+
+#[test]
+fn appointments_live_beside_bookings() {
+    let p = plop();
+    let s = p.store();
+    assert!(appoint(&p.app, "우유 사기", "hub").is_none());
+    assert!(appoint(&p.app, "메모: 회의는 12월 30일까지 미룸", "hub").is_none());
+    assert!(appoint(&p.app, "내일 3시에 병원 가기", "hub").unwrap().ends_with("오후 3시 · 병원 가기"));
+    let b = row::live(s).remove(0);
+    let e = b.event().unwrap().clone();
+    assert_eq!((e.title.as_str(), e.time.as_deref(), b.kind.as_str()), ("병원 가기", Some("15:00"), REMIND));
+    // 시각만 바꾸면 날은 그대로다
+    book::book(&p.app, &format!("{}번 | 오후 5시", b.id), "", From::default()).unwrap();
+    let moved = again(&p, &b);
+    assert_eq!((moved.event().unwrap().day.as_str(), moved.event().unwrap().time.as_deref()), (e.day.as_str(), Some("17:00")));
+    assert_eq!(moved.next.map(|t| fmt("%H:%M", t)).as_deref(), Some("16:30"));
+    // 모두 지워도 일정은 남는다
+    assert_eq!(told(&p, "예약 다 취소"), "지울 예약이 없어요.");
+    assert!(told(&p, &format!("{}번 취소", b.id)).starts_with("일정(병원 가기)을 지웠어요."));
+}
+
+#[test]
+fn another_piece_can_set_and_drop_a_reminder() {
+    let p = plop();
+    let id = remind(p.store(), "새 글꼴 써 보기", "내일").unwrap();
+    let b = row::one(p.store(), id).unwrap();
+    assert_eq!((b.kind.as_str(), b.title().as_str(), b.next.map(|t| fmt("%H:%M", t)).as_deref()), (REMIND, "새 글꼴 써 보기", Some("08:00")));
+    assert!(unremind(p.store(), id) && !unremind(p.store(), id) && !unremind(p.store(), 999));
+    assert!(remind(p.store(), "새 글꼴 써 보기", "언젠가").is_err());
+    assert!(remind(p.store(), "새 글꼴 써 보기", "2020-01-01").is_err());
+}
+
+#[test]
+fn a_quiet_booking_stays_silent_only_when_nothing_changed() {
+    let p = plop();
+    let b = pass(&p, &made(&p, "30분마다 서버 확인해 줘. 달라진 게 없으면 조용히"), 1.0);
+    let done = json!({"id": b.jobs()[0]});
+    assert!(hush(&p.app, "done", "변화 없음", &done) && hush(&p.app, "done", "**달라진 것이 없어요**", &done));
+    assert!(!hush(&p.app, "done", "서버 하나가 꺼졌어요", &done) && !hush(&p.app, "failed", "변화 없음", &done));
+    assert!(!hush(&p.app, "done", "변화 없음", &json!({"id": 999})));
+}
+
+#[test]
+fn the_screen_makes_changes_and_removes_a_booking() {
+    let p = plop();
+    let post = |path: &str, body: Value| p.call("POST", path, body);
+    let it = post("/schedule", json!({"text": "매일 아침 8시에 날씨 정리해 줘"})).unwrap()["item"].clone();
+    assert_eq!((&it["say"], &it["repeat"], &it["kind"]), (&json!("매일 오전 8시"), &json!(true), &json!(RUN)));
+    let at = format!("/schedule/{}", it["id"]);
+    let days = post(&at, json!({"when": "매주 월·수요일 오전 8시"})).unwrap();
+    assert_eq!(days["item"]["rule"]["days"], json!([0, 2]));
+    assert_eq!(post(&at, json!({"when": "언젠가", "text": "바꾸지 말 것"})), Err(400));
+    assert_eq!(p.call("GET", "/schedule", Value::Null).unwrap()["schedule"][0]["text"], "날씨 정리해 줘");
+    assert_eq!(post(&format!("{at}/pause"), json!({})).unwrap()["item"]["status"], "paused");
+    assert_eq!(post(&format!("{at}/resume"), json!({})).unwrap()["item"]["status"], "on");
+    post(&format!("{at}/run"), json!({})).unwrap();
+    assert_eq!(p.call("GET", &format!("{at}/runs"), Value::Null).unwrap()["runs"][0]["note"], "직접 시작");
+    post(&format!("{at}/cancel"), json!({})).unwrap();
+    assert_eq!(p.call("GET", "/schedule", Value::Null).unwrap(), json!({"schedule": []}));
+    assert_eq!(post("/schedule", json!({"text": "보고서 정리해 줘"})), Err(400));
+    assert_eq!(p.call("GET", "/schedule/mac", Value::Null).unwrap(), json!({"items": []}));
+}
+
+#[test]
+fn everything_said_about_a_booking_has_english() {
+    let p = plop();
+    let english = axum::http::HeaderMap::from_iter([("x-plop-lang".parse().unwrap(), "en".parse().unwrap())]);
+    let korean = |t: &str| t.split('"').step_by(2).any(|t| t.chars().any(|c| ('가'..='힣').contains(&c))); // 따옴표 안은 내가 적은 말
+    for line in [
+        "매일 아침 8시에 10번만 날씨 정리해 줘",
+        "이번 달까지 매주 월요일 9시에 표지 정리해 줘. 달라진 게 없으면 조용히",
+        "3시간마다 https://example.com 페이지가 바뀌면 정리해 줘",
+        "1분 뒤에 약 먹으라고 알려 줘",
+    ] {
+        let say = crate::i18n::during(&english, || words::made(&made(&p, line)));
+        assert!(!korean(&say), "{say}");
+    }
+    let notes = [
+        "정한 횟수(3번)를 다 돌아 멈춤",
+        "정한 때가 지나 끝냈어요",
+        "30분 늦게 시작",
+        "직접 시작",
+        "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀",
+        "물음에 30분 동안 답이 없어 이번 차례를 건너뜀",
+        "달라진 것이 없어 알리지 않음",
+        "돌리다 오류가 나 멈춰 뒀어요",
+        "놓친 뒤 넘어감",
+        "오늘은 알릴 것이 없어 보내지 않음",
+        check::SKIP,
+        "이미 지난 때예요.",
+        "언제인지 알아듣지 못했어요.",
+        "언제인지(when) 알아듣지 못했거나 지난 때예요.",
+    ];
+    let left = crate::testing::without_english(notes);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn old_rows_are_swept_but_a_day_summary_and_past_events_stay() {
+    let p = plop();
+    let s = p.store();
+    let (old, event) = (made(&p, "매일 9시에 표지 정리해 줘"), remind(s, "치과 가기", "내일").unwrap());
+    let daily = row::add(s, &row::New::of("하루 정리", when::read("매일 21시", now()).unwrap(), DAILY), From::default()).unwrap();
+    for id in [old.id, event] {
+        row::finish(s, id, None);
+    }
+    s.x("UPDATE sched SET updated=?", [now() - 30.0 * 86400.0]);
+    row::sweep(s, now());
+    assert!(row::one(s, old.id).is_none() && row::one(s, event).is_some() && row::one(s, daily.id).is_some());
+}

@@ -2,6 +2,7 @@
 use super::event;
 use super::row::{live, Booked, DAILY, REMIND};
 use super::when::say;
+use crate::i18n;
 use crate::prelude::*;
 
 /// 낱말에 을·를을 붙인다. 뒤의 따옴표와 괄호는 건너뛰고 받침을 본다.
@@ -15,9 +16,16 @@ pub fn is(word: &str) -> String {
     format!("{word}{}", if jong(word) { "이에요" } else { "예요" })
 }
 
-/// 새로 적은 예약을 알리는 말.
+/// 새로 적은 예약을 알리는 말. 때를 가운데 끼운 문장이라 사전으로 옮기지 않고 언어마다 따로 짓는다.
 pub fn made(b: &Booked) -> String {
-    let at = now();
+    if i18n::is_ko() {
+        made_ko(b, now())
+    } else {
+        made_en(b, now())
+    }
+}
+
+fn made_ko(b: &Booked, at: f64) -> String {
     let what = if b.kind == REMIND { format!("알림 \"{}\"", b.text) } else { format!("\"{}\"", b.text) };
     let act = if b.kind == REMIND { "보낼게요" } else { "시작할게요" };
     let next = b.next.map(|t| say::time(t, at)).unwrap_or_default();
@@ -33,7 +41,7 @@ pub fn made(b: &Booked) -> String {
 fn extra(b: &Booked, at: f64) -> String {
     let mut bits = vec![];
     if let Some(t) = b.more.until {
-        bits.push(format!("{}까지", say::time(t, at)));
+        bits.push(say::until(t, at));
     }
     if let Some(n) = b.more.max_runs {
         bits.push(format!("{n}번만"));
@@ -55,6 +63,34 @@ fn extra(b: &Booked, at: f64) -> String {
     } else {
         format!(" {} 할게요.", bits.join(", "))
     }
+}
+
+fn made_en(b: &Booked, at: f64) -> String {
+    let next = b.next.map(|t| say::time(t, at)).unwrap_or_default();
+    let head = if b.kind == REMIND { "Reminder set" } else { "Scheduled" };
+    let mut out = vec![format!("{head} (no. {}): \"{}\" {}.", b.id, b.text, if b.rule.repeats() { b.say(at) } else { next.clone() })];
+    if b.rule.repeats() {
+        out.push(format!("First time: {next}."));
+    }
+    if let Some(n) = b.more.max_runs {
+        out.push(if n == 1 { "Only once.".into() } else { format!("Only {n} times.") });
+    }
+    if let Some(t) = b.more.until {
+        out.push(format!("Runs {}.", say::until(t, at)));
+    }
+    if b.checks.file.is_some() || b.checks.url.is_some() {
+        out.push(format!("Only when the {} has changed.", if b.checks.file.is_some() { "file" } else { "page" }));
+    }
+    if b.checks.mail {
+        out.push("Only when there is new mail.".into());
+    }
+    if b.quiet {
+        out.push("No notification when nothing has changed.".into());
+    }
+    if let Some(p) = &b.project {
+        out.push(format!("In the {p} project."));
+    }
+    out.join(" ")
 }
 
 /// 한 줄: "3번. 매일 오전 8시: 날씨 알려 줘". tell 은 알리기만 하는 예약 앞에 붙일 말.

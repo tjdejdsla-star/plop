@@ -58,7 +58,7 @@ pub struct Digest {
 
 /// 마지막 글을 읽는다. AI 를 부르지 않는다.
 pub fn digest(job: &Row, text: &str) -> Digest {
-    let plans = lines::all(text, r"일정\s*적기").iter().take(10).map(|s| lines::columns::<3>(s)).filter(|c| !c[0].is_empty()).collect();
+    let plans = lines::all(text, r"(?:일정|할\s*일)\s*적기").iter().take(10).map(|s| lines::columns::<3>(s)).filter(|c| !c[0].is_empty()).collect();
     let choices = lines::all(text, "고르기").iter().take(2).filter_map(|s| choice(&parse(s))).collect();
     if job.s("kind") == "quick" {
         return Digest { fin: quick(text), plans, choices, ..Default::default() };
