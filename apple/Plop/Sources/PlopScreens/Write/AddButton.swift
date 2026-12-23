@@ -69,7 +69,7 @@ private struct AddMenu: View {
             PanelLine()
             PanelRow(say("묻기만"), .talk, chosen: pen.mode == .ask) { run { pen.mode = pen.mode == .ask ? .auto : .ask } }
             PanelRow(say("일로 맡기기"), .work, chosen: pen.mode == .task) { run { pen.mode = pen.mode == .task ? .auto : .task } }
-            if picksProject { PanelRow(say("프로젝트"), .project, note: pen.project, opens: true) { page = .project } }
+            if picksProject { PanelRow(sayOne("프로젝트"), .project, note: pen.project, opens: true) { page = .project } }
             PanelRow(say("작업 폴더"), .folder, note: pen.folder?.name, opens: true) { page = .folder }
             if plop.settings.depth == .pro {
                 PanelLine()
@@ -125,7 +125,7 @@ struct ProjectPage: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Panel(say("프로젝트"), back: back) {
+        Panel(sayOne("프로젝트"), back: back) {
             PanelRow(say("알아서"), sub: say("말을 보고 plop 이 정해요"), chosen: pen.project == nil) { choose(nil) }
             PanelLine()
             ForEach(plop.projects.cards.value ?? []) { project in
