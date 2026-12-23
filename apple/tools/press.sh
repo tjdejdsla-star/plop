@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.." || exit 1
 kind=$1
 here="tools/press"
 out="${OUT:-$PWD/build/press}"  # OUT 을 달리 주면 돌고 있는 다른 누르기와 섞이지 않는다
+case "$out" in /*) ;; *) out="$PWD/$out" ;; esac  # 시뮬레이터 안의 앱에 넣는 것은 온 길로 적어야 찾는다
 demo="${PLOP_DEMO:-../windows/target/debug/examples/demo}"
 [ -x "$demo" ] || { echo "연습용 plop 이 없어요. PLOP_DEMO 에 그 자리를 적어 주세요."; exit 1; }
 mkdir -p "$out"
