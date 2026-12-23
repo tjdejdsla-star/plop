@@ -13,7 +13,7 @@ function insertFeedback(text){
  }
  addText(text)
 }
-const jobFile=()=>X.panel?.file||asList(D.done).find(r=>+r.id===X.job)?.file;
+const jobFile=()=>X.panel?.file||(X.panel?.status==='done'?null:asList(D.done).find(r=>+r.id===X.job)?.file);   // 끝난 작업에 파일이 없다면 그새 지운 것이다
 /* 이어 시키면 같은 일이 같은 이름의 파일을 고친다. 마지막으로 손댄 때와 다시 불러오기를 누른 때를 붙여야 글도 그림도 새 것을 읽는다. 보고를 다듬는 일(gate)은 파일을 건드리지 않는다 */
 const jobURL=()=>API+'/jobs/'+X.job+'/file?v='+Math.max(0,...asList(X.panel?.runs).filter(r=>r.kind!=='gate').map(r=>+r.finished||0))+(X.asked?'-'+X.asked:'');
 function chooseJob(id,force=false,owner=0,load=true){

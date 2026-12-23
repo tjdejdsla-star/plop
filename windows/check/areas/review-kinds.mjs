@@ -1,0 +1,229 @@
+// 미리 보기: 결과의 꼴마다 제대로 보이는지. 웹 화면과 그림은 기기 크기, 위치 표시, 전후 비교까지.
+import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { does, WIN } from '../hand.mjs';
+import { BLUE, drafts, heard, open, reads, RED, settled, view } from '../panel.mjs';
+
+export const title = '미리 보기';
+const BAR = '#inspect-bar ', FOOT = '#inspect-footer ';
+const WEBM = 'GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKCQAR3ZWJtQoeBAkKFgQIYU4BnQI0VSalmQCgq17FAAw9CQE2AQAZ3aGFtbXlXQUAGd2hhbW15RIlACECPQAAAAAAAFlSua0AxrkAu14EBY8WBAZyBACK1nEADdW5khkAFVl9WUDglhohAA1ZQOIOBAeBABrCBCLqBCB9DtnVAIueBAKNAHIEAAIAwAQCdASoIAAgAAUAmJaQAA3AA/vz0AAA=';
+const PAGE = '<!doctype html><meta charset="utf-8"><style>button{font-size:40px}</style><h1>가게 첫 화면</h1><button onclick="this.textContent=\'담았어요\'">장바구니에 담기</button>';
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#3c78e6"/></svg>';
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF`;
+
+/// 소리 0.5초(8000Hz, 8비트, 조용함).
+function wav() {
+  const n = 4000, b = Buffer.alloc(44 + n, 128);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28);
+  b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40);
+  return b.toString('base64');
+}
+
+/// 맡길 일의 이름과, 그 일이 만드는 결과 파일
+const KINDS = {
+  '가게 화면 만들기': { write: '가게.html', text: PAGE },
+  '안내 글 쓰기': { write: '안내.txt', text: '첫 줄\n    들여 쓴 둘째 줄' },
+  '비용 표 만들기': { write: '비용.csv', text: '무엇,얼마\n숙소,120000\n"식비, 간식",45000\n' },
+  '설정 자료 만들기': { write: '설정.json', text: '{"이름":"가게","열림":true,"요일":["월","화"]}' },
+  '표지 사진 만들기': { write: '표지.png', base64: RED },
+  '간판 도안 그리기': { write: '도안.svg', text: SVG },
+  '계약 문서 만들기': { write: '계약서.pdf', text: PDF },
+  '안내 방송 녹음하기': { write: '안내방송.wav', base64: wav() },
+  '짧은 영상 만들기': { write: '짧은영상.webm', base64: WEBM },
+  '정산 엑셀 만들기': { write: '정산.xlsx', base64: Buffer.from('PK\x03\x04 정산').toString('base64') },
+  '정리 코드 짜기': { write: '정리.py', text: 'print("안녕")\n' },
+};
+
+const LOST = '없는 파일 말하기', SHOTS = '설정 화면 고치기';
+
+export async function run(t) {
+  // 여러 점검이 함께 도는 기계에서는 램이 모자라 새 일이 기다린다. 여기서 볼 것이 아니다
+  await t.start({ config: { ram_gate: false } });
+  const job = (name, steps) => ({ when: `\\[맡은 일\\] ${name}`, do: steps });
+  const kinds = Object.keys(KINDS), groups = [kinds.slice(0, 6), [...kinds.slice(6), LOST, SHOTS]];
+  t.acts([
+    { when: '제목을 더 크게', do: [KINDS['가게 화면 만들기'], { end: '요약: 제목을 키웠어요.\n파일: {file}' }] },
+    ...groups.map((names, i) => ({ when: `${i + 1}번 묶음`, plan: names.map(title => ({ title, body: title })) })),
+    ...kinds.map(name => job(name, [KINDS[name], { end: `${name} 결과예요.\n\n요약: ${name} 다 됐어요.\n파일: {file}` }])),
+    job(LOST, [{ end: '요약: 만들었다고 했지만 없어요.\n파일: 작업실/drafts/어디에도-없음.md' }]),
+    job(SHOTS, [
+      { write: '전-목록.png', base64: RED }, { write: '후-목록.png', base64: BLUE }, { write: '전-설정.png', base64: RED }, { write: '후-설정.png', base64: BLUE },
+      { end: '요약: 설정 화면을 고쳤어요.\n파일: 없음' }]),
+    { when: /오래/, plan: { title: '오래 걸리는 일' }, do: [{ say: '[단계 1]\n만들고 있어요.' }, { wait: 8 }, { write: '늦은-글.md', text: '# 드디어 끝난 글' }, { end: '요약: 끝났어요.\n파일: {file}' }] },
+    { when: /멈추는/, plan: { title: '멈추는 일' }, do: [{ fail: '파일을 만들 자리가 없어요' }] },
+  ]);
+  await view(t, 'expert');
+  const lines = await makeAll(t, groups);
+  await page(t, lines['가게 화면 만들기']);
+  await words(t, lines);
+  await media(t, lines);
+  await files(t, lines);
+  await shots(t, lines[SHOTS]);
+  await unfinished(t);
+}
+
+/// 한 줄이 여러 일로 나뉘게 맡기고, 모두 끝나면 이름으로 찾게 준다.
+async function makeAll(t, groups) {
+  for (const i of groups.keys()) await t.post('/capture', { text: `${i + 1}번 묶음으로 가게 자료 만들기`, from: 'windows' });
+  const names = groups.flat();
+  const done = async () => { const all = await t.threads(); return names.every(n => all.some(l => l.title === n && l.phase === 'new')) && all; };
+  const all = await t.until(done, '맡긴 일이 다 끝나지 않아요', 60);
+  return Object.fromEntries(all.map(l => [l.title, l]));
+}
+
+/// 눌러 볼 수 있는 웹 화면.
+async function page(t, line) {
+  const inside = () => t.page.frameLocator('#output iframe');
+  await t.check('웹 화면 결과: 그 자리에서 열리고, 안의 단추도 눌림', async () => {
+    await open(t, line);
+    await inside().locator('h1 >> text=가게 첫 화면').waitFor();
+    await inside().getByRole('button').click();
+    await inside().locator('button >> text=담았어요').waitFor();
+  });
+  for (const [key, name, w, h] of [['tablet', '태블릿', 820, 1180], ['desktop', '데스크톱', 1440, 900], ['phone', '휴대폰', 390, 844]]) {
+    await t.check(`화면 크기 ${name}: ${w} × ${h} 로 바뀜`, async () => {
+      await open(t, line);
+      await t.press(FOOT + does('device-size'));
+      await t.press('.sheet ' + does('resize-preview', { key }));
+      await t.sees(`#metrics >> text=${w} × ${h}`);
+      await t.same(() => inside().locator('body').evaluate(() => innerWidth), w, '안의 화면 너비가 달라요');
+      const box = await t.find('#output .device').boundingBox(), out = await t.find('#output').boundingBox();
+      if (box.width > out.width || box.height > out.height + 1) throw Error('미리 보기가 검토 창 밖으로 나가요');
+    });
+  }
+  await t.check('위치 표시: 고칠 곳을 누르면 그 자리가 답장 칸에 적히고, 보내면 AI 가 그 자리를 받음', async () => {
+    await open(t, line);
+    await t.press(FOOT + does('locate'));
+    await t.sees(/고칠 곳을 눌러 주세요/);
+    await t.press('#output .locator', { position: { x: 60, y: 40 } });
+    const said = await t.until(async () => { const v = await t.page.inputValue('#entry'); return /휴대폰 390×844 · 위치 \(\d+, \d+\)/.test(v) && v; }, '누른 자리가 적히지 않아요');
+    await t.gone('#output .locator');
+    await t.page.keyboard.type('제목을 더 크게 해 줘');
+    await t.keys('Enter');
+    const spot = /위치 \(\d+, \d+\)/.exec(said)[0];
+    await heard(t, spot, '제목을 더 크게 해 줘');
+    await settled(t, line);
+  });
+  await t.check('위치 표시: Esc 로 그만둠', async () => {
+    await open(t, line);
+    await t.press(FOOT + does('locate'));
+    await t.sees('#output .locator');
+    await t.keys('Escape');
+    await t.gone('#output .locator');
+  });
+}
+
+async function words(t, lines) {
+  await t.check('글 파일(txt): 줄과 들여쓰기가 그대로 보임', async () => {
+    await open(t, lines['안내 글 쓰기']);
+    await t.same(() => t.text('#output pre'), KINDS['안내 글 쓰기'].text, '글이 달라요');
+  });
+  await t.check('표 파일(csv): 칸이 나뉜 표로 보임', async () => {
+    await open(t, lines['비용 표 만들기']);
+    await t.sees('#output table >> text=숙소');
+    const cells = await t.page.locator('#output td').allInnerTexts();
+    if (!cells.some(c => c.trim() === '식비, 간식')) throw Error('따옴표 안의 쉼표에서 칸이 갈라져요: ' + cells.join(' | '));
+  });
+  await t.check('자료 파일(json): 줄을 나눠 읽기 좋게 보임', async () => {
+    await open(t, lines['설정 자료 만들기']);
+    await reads(t, '/"열림": true/');
+  });
+}
+
+async function media(t, lines) {
+  const drawn = () => t.page.locator('#output img').evaluate(i => i.complete && i.naturalWidth);
+  await t.check('그림(png): 그림이 보임', async () => {
+    await open(t, lines['표지 사진 만들기']);
+    await t.same(drawn, 39, '그림이 그려지지 않아요');
+  });
+  await t.check('그림(svg): 그림이 보임', async () => {
+    await open(t, lines['간판 도안 그리기']);
+    await t.same(drawn, 300, '그림이 그려지지 않아요');
+  });
+  await t.check('PDF 문서: 문서 보는 칸이 열림', async () => {
+    await open(t, lines['계약 문서 만들기']);
+    await t.sees('#output iframe.pdf');
+    // 리눅스의 창 없는 Chromium 에는 PDF 보기가 없어 진짜 창에서만 본다
+    if (WIN) await t.until(() => t.page.frames().some(f => /edge_pdf|pdf|mhjfbmd/.test(f.url())), 'PDF 보기가 열리지 않아요');
+  });
+  for (const [name, tag] of [['안내 방송 녹음하기', 'audio'], ['짧은 영상 만들기', 'video']]) {
+    await t.check(`${tag === 'audio' ? '소리' : '영상'}: 재생하는 칸이 나오고 파일을 읽음`, async () => {
+      await open(t, lines[name]);
+      await t.sees(`#output ${tag}[controls]`);
+      await t.until(() => t.page.locator('#output ' + tag).evaluate(m => m.readyState > 0 && !m.error), '파일을 읽지 못해요');
+    });
+  }
+}
+
+/// 여기서 열어 보일 수 없는 파일과, 있다고 했지만 없는 파일.
+async function files(t, lines) {
+  await t.check('엑셀처럼 여기서 못 여는 파일: 요약과 내려받기가 나오고, 받은 것이 결과와 같음', async () => {
+    await open(t, lines['정산 엑셀 만들기']);
+    await reads(t, '/정산 엑셀 만들기 (결과예요|다 됐어요)/');
+    const got = await t.download(() => t.press('#output a[download]'));
+    if (!/정산\.xlsx$/.test(got)) throw Error('이름이 달라요: ' + got);
+    if (readFileSync(got).toString('base64') !== KINDS['정산 엑셀 만들기'].base64) throw Error('받은 파일이 달라요');
+  });
+  await t.check('코드 파일: 결과 말이 보임', async () => {
+    await open(t, lines['정리 코드 짜기']);
+    await reads(t, '/정리 코드 짜기 (결과예요|다 됐어요)/');
+  });
+  await t.check('있다고 한 파일이 없을 때: 빈 칸이 아니라 결과 말이 보임', async () => {
+    await open(t, lines[LOST]);
+    await reads(t, '/만들었다고 했지만 없어요/');
+  });
+  await t.check('결과 파일을 지운 뒤 다시 불러오기: 깨진 칸 대신 결과 말이 보임', async () => {
+    await open(t, lines['안내 글 쓰기']);
+    unlinkSync(join(drafts(t), readdirSync(drafts(t)).find(n => n.endsWith('안내.txt'))));
+    await t.press(BAR + does('reload-panel'));
+    await reads(t, '/안내 글 쓰기 (결과예요|다 됐어요)/');
+  }, { fine: /404/ });
+}
+
+/// 고친 화면의 앞과 뒤.
+async function shots(t, line) {
+  const names = () => t.page.locator('#output .device-wrap b').allInnerTexts();
+  await t.check('고친 화면: 고친 뒤의 화면이 보이고, 전후 비교를 누르면 앞뒤가 나란히 보임', async () => {
+    await open(t, line);
+    await t.same(async () => (await names()).join(), '수정 후', '고친 뒤 화면이 보이지 않아요');
+    await t.press(FOOT + does('compare'));
+    await t.same(async () => (await names()).join(), '수정 전,수정 후', '앞뒤가 나란히 보이지 않아요');
+    await t.until(() => t.page.locator('#output img').evaluateAll(l => l.length === 2 && l.every(i => i.naturalWidth) && l[0].src !== l[1].src), '그림이 그려지지 않아요');
+    await t.press(FOOT + does('compare'));
+    await t.same(async () => (await names()).join(), '수정 후', '비교가 꺼지지 않아요');
+  });
+  await t.check('고친 화면이 여럿: 누를 때마다 다음 화면으로 넘어가고 처음으로 돌아옴', async () => {
+    await open(t, line);
+    const src = () => t.page.locator('#output img').getAttribute('src'), first = await src();
+    await t.sees(FOOT + does('shot') + ' >> text=1 / 2');
+    await t.press(FOOT + does('shot'));
+    await t.sees(FOOT + does('shot') + ' >> text=2 / 2');
+    if (await src() === first) throw Error('그림이 바뀌지 않아요');
+    await t.press(FOOT + does('shot'));
+    await t.same(src, first, '처음 화면으로 돌아오지 않아요');
+  });
+}
+
+/// 아직 끝나지 않았거나 멈춘 일.
+async function unfinished(t) {
+  await t.check('하는 중인 일: 기다린다고 보이고, 끝나면 결과가 저절로 나타남', async () => {
+    const line = await t.give('오래 걸리는 일', { want: 'run' });
+    await open(t, line);
+    await reads(t, '/결과 대기 중/');
+    await reads(t, '/드디어 끝난 글/', 30);
+  });
+  await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
+    const line = await t.give('멈추는 일', { want: 'me' });
+    await open(t, line);
+    await reads(t, '/작업 중단|자리가 없어요/');
+    await t.press(FOOT + does('details'));
+    await t.sees('.sheet >> text=자리가 없어요');
+    await t.keys('Escape');
+  });
+}
