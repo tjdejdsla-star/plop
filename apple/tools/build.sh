@@ -11,6 +11,15 @@ mkdir -p "$out"
 conf=$([ -n "$RELEASE" ] && echo Release || echo Debug)
 log="$out/$1.log"
 
+# 시스템 모듈을 미리 지어 둔 것은 자리마다 똑같다. 한 벌만 두고 나눠 쓴다(자리 하나에 1GB 가 준다)
+share() { # 지은 것을 둘 곳
+    for part in SDKExplicitPrecompiledModules ModuleCache.noindex SDKStatCaches.noindex; do
+        kept="${TMPDIR:-/tmp}/plop-modules/$part"
+        mkdir -p "$1" "$kept"
+        [ -e "$1/$part" ] || ln -s "$kept" "$1/$part"
+    done
+}
+
 run() {
     tools/gate.sh "$@" > "$log" 2>&1
     code=$?
@@ -26,6 +35,8 @@ app() { # 이름표 받을곳
         -derivedDataPath "$out/dd" -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED="${SIGN:-NO}" COMPILER_INDEX_STORE_ENABLE=NO build
 }
 
+share "$out/dd"
+share "$out/dd-pkg"
 sim="generic/platform=iOS Simulator"
 tools/words.py
 case "$1" in
