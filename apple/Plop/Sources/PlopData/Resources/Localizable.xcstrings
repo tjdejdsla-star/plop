@@ -131,6 +131,16 @@
         }
       }
     },
+    "%lld일 남음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld days left"
+          }
+        }
+      }
+    },
     "1분 안쪽": {
       "localizations": {
         "en": {

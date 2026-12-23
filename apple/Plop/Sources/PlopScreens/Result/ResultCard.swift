@@ -33,9 +33,13 @@ struct ResultFace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
             if isPage { words } else { Button { go(.result(finish.job)) } label: { words }.buttonStyle(DimStyle()) }
-            if !shows.isEmpty { ShowStrip(shows: shows) }
-            if !finish.preview.isEmpty { preview }
-            if !finish.files.isEmpty { files }
+            let outcome = plop.work.outcome(of: finish.job)
+            let shows = shows(outcome)
+            // 결과 화면의 시안과 글은 아래에 따로 펼쳐진다. 같은 것을 두 번 보이지 않는다
+            let isPicking = isPage && outcome?.drafts != nil
+            if !shows.isEmpty, !isPicking { ShowStrip(shows: shows) }
+            if !finish.preview.isEmpty, !isPage { preview }
+            if !finish.files.isEmpty, !isPicking { files }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
             if !finish.next.isEmpty { NextRow(finish: finish, thread: thread) }
             ResultFoot(finish: finish, thread: thread, isPage: isPage)
@@ -53,9 +57,9 @@ struct ResultFace: View {
     }
 
     /// 그림이 없는 미리보기는 아래의 파일 줄과 같은 말이라 뺀다.
-    private var shows: [Show] {
+    private func shows(_ outcome: Outcome?) -> [Show] {
         let named = Set(finish.files.compactMap(\.media))
-        return finish.shows.filter { show in
+        return finish.shown(outcome).filter { show in
             if show.kind == .doc { return !isPage && finish.preview.isEmpty && show.media.map { !named.contains($0) } ?? true }
             return show.thumb != nil || [.image, .pair, .video].contains(show.kind) || show.media.map { !named.contains($0) } ?? true
         }
@@ -63,7 +67,7 @@ struct ResultFace: View {
 
     private var preview: some View {
         Snippet(Writing(finish.preview.joined(separator: "\n")), lines: 8) {
-            go(finish.shows.first { $0.kind == .doc }.map(Place.show) ?? .result(finish.job))
+            go(finish.shown(plop.work.outcome(of: finish.job)).first { $0.kind == .doc }.map(Place.show) ?? .result(finish.job))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Space.medium)
@@ -87,6 +91,11 @@ struct ResultFace: View {
             }
         }
     }
+}
+
+extension Finish {
+    /// 카드에 그림을 싣지 않는 본체도 있다. 그때는 끝난 일의 것을 쓴다.
+    func shown(_ outcome: Outcome?) -> [Show] { shows.isEmpty ? outcome?.shows ?? [] : shows }
 }
 
 nonisolated extension Show.Kind {
@@ -198,20 +207,32 @@ private struct ResultFoot: View {
 
     var body: some View {
         let outcome = plop.work.outcome(of: finish.job)
-        VStack(alignment: .leading, spacing: Space.medium) {
-            if let closed = outcome?.closed?.text { Hint(closed) }
-            HStack(spacing: Space.medium) {
-                lead
-                if let size = outcome?.size, finish.checking == nil {
-                    WordButton(size.line, step: .sub) { go(.changes(finish.job)) }.monospacedDigit()
-                }
-                Spacer(minLength: 0)
-                if !isPage { dots }
+        let closed = outcome?.closed?.text
+        if closed != nil || hasLine(outcome) {
+            VStack(alignment: .leading, spacing: Space.medium) {
+                if let closed { Hint(closed) }
+                if hasLine(outcome) { line(outcome) }
+                if open, let process = finish.process { ProcessFace(process: process) }
             }
-            .frame(minHeight: 22)
-            .padding(.vertical, -Space.tight)
-            if open, let process = finish.process { ProcessFace(process: process) }
         }
+    }
+
+    /// 결과 화면에는 "…" 이 위에 있어서, 적을 것이 없으면 줄을 두지 않는다.
+    private func hasLine(_ outcome: Outcome?) -> Bool {
+        !isPage || finish.foot != nil || finish.process != nil || finish.checking != nil || outcome?.size != nil
+    }
+
+    private func line(_ outcome: Outcome?) -> some View {
+        HStack(spacing: Space.medium) {
+            lead
+            if let size = outcome?.size, finish.checking == nil {
+                WordButton(size.line, step: .sub) { go(.changes(finish.job)) }.monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            if !isPage { dots }
+        }
+        .frame(minHeight: 22)
+        .padding(.vertical, -Space.tight)
     }
 
     private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other) }

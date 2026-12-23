@@ -12,6 +12,7 @@
   "%lld시간 남음": "%lld hr left",
   "%lld시간 전": "%lld hr ago",
   "%lld시간마다": "Every %lld hours",
+  "%lld일 남음": "%lld days left",
   "1분 안쪽": "under a minute",
   "5시간": "5 hours",
   "plop 을 안 볼 때": "When plop is not in front",

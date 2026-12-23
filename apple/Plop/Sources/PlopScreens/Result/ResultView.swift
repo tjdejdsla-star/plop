@@ -44,7 +44,7 @@ public struct ResultView: View {
                 MenuItem(say("아쉬워요"), chosen: rate < 0) { plop.rate(job: job, rate < 0 ? 0 : -1) },
             ],
             [MenuItem(say("링크로 보내기"), .link) { links = true }]
-                + (page?.shows.first).map { show in [MenuItem(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(show, plop) } }] }.orEmpty,
+                + (outcome?.shows.first ?? page?.shows.first).map { show in [MenuItem(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(show, plop) } }] }.orEmpty,
             [
                 MenuItem(say("AI 바꿔 다시 하기"), .spark) { other = true },
                 MenuItem(say("처음부터 다시 하기"), .retry) { plop.retry(job: job) },
@@ -100,7 +100,10 @@ private struct ResultBody: View {
         if let doc { DocInline(show: doc) }
     }
 
-    private var doc: Show? { (page.finish?.shows ?? page.shows).first { $0.kind == .doc } }
+    private var doc: Show? {
+        let shows = page.finish?.shown(outcome) ?? page.shows
+        return shows.first { $0.kind == .doc }
+    }
 }
 
 /// 결과를 더 알고 싶을 때만 보는 것들. 접혀 있다.
