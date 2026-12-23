@@ -8549,12 +8549,12 @@
         }
       }
     },
-    "어느 앱에서나 %@ 를 누르면 한 줄을 적을 수 있어요.": {
+    "어느 앱에서나 %@ 를 누르면 한 줄을 적을 수 있어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press %@ in any app to jot a line."
+            "value": "Press %@ in any app to jot a line"
           }
         }
       }
@@ -11549,12 +11549,12 @@
         }
       }
     },
-    "창을 닫아도 메뉴 막대의 물방울이 남아 있고, 로그인하면 함께 켜져요.": {
+    "창을 닫아도 메뉴 막대의 물방울이 남아 있고, 로그인하면 함께 켜져요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close the window and the drop stays in the menu bar. plop opens when you log in."
+            "value": "Close the window and the drop stays in the menu bar. plop opens when you log in"
           }
         }
       }
