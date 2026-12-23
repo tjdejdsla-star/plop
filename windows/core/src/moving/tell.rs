@@ -49,6 +49,7 @@ impl Report {
                 "jobs" if seen.stopped() > 0 => {
                     format!("하던 일 {}개는 멈춘 채로 왔어요. 옛 plop 에서 끝났는지 보고, 끝나지 않았으면 스레드에서 다시 시도를 눌러 주세요.", seen.stopped())
                 }
+                "memos" if seen.reading > 0 => format!("읽거나 다시 보던 메모 {}개는 멈춘 채로 왔어요. 메모를 열어 다시 봐 달라고 해 주세요.", seen.reading),
                 _ => String::new(),
             };
             let made = if table == "threads" { seen.made } else { 0 };
@@ -81,7 +82,7 @@ impl Report {
         for (what, names, say) in [
             ("맡아 둔 말", waiting(old), "옛 plop 이 맡아 두었다가 보낼 말이에요. 두 번 보내지 않게 두고 왔어요. 옛 plop 을 끈다면 여기서 다시 보내 주세요."),
             (
-                "폰 연결",
+                "이어 둔 폰",
                 link::adopt::phones(&old.dir),
                 "폰은 아직 옛 plop 에 이어져 있어요. 옮기는 것은 따로 골라요. 옛 plop 을 끈 뒤에 하면 다시 짝짓지 않아도 돼요.",
             ),

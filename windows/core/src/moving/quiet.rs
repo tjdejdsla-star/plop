@@ -11,6 +11,7 @@ pub fn all(old: &Old, new: &Store, set: &Map<String, Value>, seen: &Seen) -> Vec
     add(&mut out, Line::named("예약", seen.booked(new), "예약 목록에서 하나씩 켜 주세요."));
     add(&mut out, Line::named("내 기능", addons(old, new), "내 기능 화면에서 켜 주세요."));
     add(&mut out, Line::named("지켜보기", watching(old, new, &set.get("signals").cloned().unwrap_or_default()), "지켜보기 화면에서 켜 주세요."));
+    add(&mut out, Line::named("꺼지면 알림 받기", guarded(new, set), "설정의 켜고 끄기에서 켜 주세요."));
     let search = set.get("suggest").cloned().unwrap_or_default();
     add(&mut out, Line::new("새 자료 찾아 오기", usize::from(searching(new, &search)), "하루 한 번 인터넷에서 찾던 것이에요. 메모 화면에서 켜 주세요."));
     out
@@ -62,6 +63,16 @@ fn watching(old: &Old, new: &Store, file: &Value) -> Vec<String> {
     }
     c.insert("sources".into(), Value::Object(off));
     new.set(CONF, c);
+    were
+}
+
+/// 꺼지면 알려 달라고 한 것(controls/watch.rs).
+fn guarded(new: &Store, set: &Map<String, Value>) -> Vec<String> {
+    const KEY: &str = "watch_controls";
+    let all = set.get("controls").and_then(Value::as_array).cloned().unwrap_or_default();
+    let name = |id: &str| all.iter().find(|c| c["id"] == id).and_then(|c| c["label"].as_str()).unwrap_or(id).to_string();
+    let were = new.get(KEY).as_array().into_iter().flatten().filter_map(Value::as_str).map(name).collect();
+    new.set(KEY, json!([]));
     were
 }
 

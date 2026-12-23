@@ -134,6 +134,9 @@ impl OldPlop {
             self.put("jobs", row);
         }
         self.put("asks", json!({"id": 1, "job_id": 1, "kind": "tool", "title": "명령 하나", "status": "allowed", "created": DAY, "decided": DAY}));
+        let choice =
+            json!({"id": 3, "job_id": 1, "kind": "고르기", "title": "칸을 어디에 둘까요?", "status": "pending", "blocking": 0, "created": DAY, "more": "{}"});
+        self.put("asks", choice);
         self.put("asks", json!({"id": 2, "job_id": 3, "kind": "tool", "title": "인터넷에서 찾기", "status": "pending", "created": DAY, "expires": DAY}));
         self.put(
             "runs",
@@ -157,6 +160,7 @@ impl OldPlop {
                 json!({"id": id, "title": format!("메모 {id}"), "state": state, "think": "{\"gist\":\"한 줄\"}", "created": DAY, "updated": DAY}),
             );
         }
+        self.put("memos", json!({"id": 5, "url": "https://example.com/oven", "state": "reading", "created": DAY, "updated": DAY}));
         self.put("trash_memos", json!({"id": 9, "row": "{}", "title": "지운 메모", "deleted_at": DAY}));
         let daily = "{\"type\":\"daily\",\"h\":8,\"m\":0}";
         for (id, text, status) in [(1, "아침 8시에 오븐 켜기 알려 줘", "on"), (2, "금요일마다 재고 세기", "paused"), (3, "지난 알림", "done")]
@@ -180,6 +184,7 @@ impl OldPlop {
             ("addons_on", json!({"tide": true})),
             ("signals_conf", json!({"sources": {"mail": {"on": true, "do": "ask"}}, "server_user": ["https://shop.example"]})),
             ("suggest_conf", json!({"on": true})),
+            ("watch_controls", json!(["oven", "gone"])),
             ("execution:2", json!({"state": "retrying", "retry_at": now() + 60.0, "can_retry": true})),
             ("later:3", json!(["가까운 역도 적어 줘"])),
             ("usage:last", json!({"claude": 40})),
@@ -196,6 +201,7 @@ impl OldPlop {
         let conf = json!({
             "owner": {"name": "빵집 주인"}, "lang": "ko", "parallel": 3, "port": 18787, "app_bundle": "app.example",
             "engines": {"claude": {"type": "claude_code"}, "mail": {"type": "openai", "base_url": "http://127.0.0.1:9/v1", "key": "bread-ai"}, "odd": {"type": "acp"}},
+            "controls": [{"id": "oven", "label": "오븐 화면", "actions": {}}],
             "notify": {"push": true, "ntfy_token": "tk_0123456789abcdef"},
             "channels": {"telegram": {"token_env": "BOT"}}, "link": {"lan_port": 8791, "relay": "wss://relay.example"},
         });

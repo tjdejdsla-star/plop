@@ -26,8 +26,10 @@ pub struct Seen {
     pub count: HashMap<&'static str, Tally>,
     /// 멈춘 채로 온 일과, 이어서 하려던 말
     stopped: Vec<(i64, String)>,
-    /// 답을 기다리던 물음
+    /// 닫은 물음
     pub asks: usize,
+    /// 읽거나 다시 보다가 멈춘 메모
+    pub reading: usize,
     /// 켜져 있던 예약
     booked: Vec<i64>,
     /// 옛 칸에 적혀 있던 이어 갈 스레드와 끝나는 때
@@ -46,7 +48,7 @@ const TABLES: [(&str, Fix); 23] = [
     ("trash_projects", same),
     ("entries", same),
     ("jobs", job),
-    ("asks", ask),
+    ("asks", same),
     ("runs", same),
     ("done", same),
     ("tool_calls", same),
@@ -93,14 +95,6 @@ fn job(r: &mut Row, seen: &mut Seen) {
     }
 }
 
-fn ask(r: &mut Row, seen: &mut Seen) {
-    if r.s("status") == "pending" {
-        r.set("status", "expired");
-        r.set("decided", seen.at);
-        seen.asks += 1;
-    }
-}
-
 fn said(r: &mut Row, _: &mut Seen) {
     if r.v("done") == &json!(0) {
         r.set("done", 1);
@@ -130,11 +124,26 @@ fn booked(r: &mut Row, seen: &mut Seen) {
     }
 }
 
-/// 상태 칸이 없던 때의 메모에 상태와 기록을 채운다(server/memo.py 의 migrate).
-fn noted(r: &mut Row, _: &mut Seen) {
-    if r.os("state").is_some() {
-        return;
+/// 읽던 것은 멈추고, 아직 따져 보지 않은 것도 사람이 시킬 때까지 AI 에게 맡기지 않는다(memo/think.rs 의 next).
+fn noted(r: &mut Row, seen: &mut Seen) {
+    if r.os("state").is_none() {
+        first_state(r);
     }
+    if r.s("state") == "reading" || r.b("redo") {
+        seen.reading += 1;
+        r.set("redo", 0);
+        if r.s("state") == "reading" {
+            r.set("state", "kept");
+        }
+    }
+    r.set("ponder_n", r.i("ponder_n").max(1));
+    if !r.b("pondered_at") {
+        r.set("pondered_at", seen.at);
+    }
+}
+
+/// 상태 칸이 없던 때의 메모에 상태와 기록을 채운다(server/memo.py 의 migrate).
+fn first_state(r: &mut Row) {
     let (applied, plans) = (r.json("applied"), r.json("proposals"));
     let handed = truthy(&applied["jobs"]) || truthy(&applied["line"]);
     let first = |k: &str, own: &str| r.os(own).unwrap_or(st(&plans[0][k])).to_string();
@@ -213,6 +222,9 @@ pub fn fill(old: &Old, s: &Store) -> Result<Seen, String> {
 impl Seen {
     /// 표 하나만 보아서는 모르는 것을 잇는다.
     fn tie(&mut self, old: &Old, s: &Store) {
+        // 일이 끝난 뒤에도 답할 수 있는 물음(고르기, 합치기)은 두고, 일이 멈춰 서서 기다리던 것만 닫는다
+        let stuck = "status='pending' AND (blocking=1 OR IFNULL(job_id,0) NOT IN (SELECT id FROM jobs WHERE status='done'))";
+        self.asks = s.x(&format!("UPDATE asks SET status='expired', decided=? WHERE {stuck}"), [self.at]);
         for (id, followup) in &self.stopped {
             // 스레드 화면은 이 적음이 있을 때만 다시 시도 단추를 준다
             s.set(&format!("execution:{id}"), json!({"state": "action", "reason": WAS_DOING, "can_retry": true, "finished": self.at}));

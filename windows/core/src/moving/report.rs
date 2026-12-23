@@ -34,7 +34,7 @@ impl Line {
             out += &format!(": {}", self.names.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", "));
         }
         if self.names.len() > SHOWN {
-            out += &format!(" {}", t(&format!("밖에 {}개", self.names.len() - SHOWN)));
+            out += &format!(" {}", t(&format!("그리고 {}개 더", self.names.len() - SHOWN)));
         }
         if !self.say.is_empty() {
             out += &format!("\n    {}", t(&self.say));
@@ -118,5 +118,19 @@ impl Report {
             out += &format!("\n{}\n{steps}", t("이제 할 일"));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_list_is_cut_but_counted() {
+        let names: Vec<String> = (1..=1234).map(|n| format!("칸{n}")).collect();
+        let text = Line::named("설정 칸", names, "그대로 있어요.").text();
+        assert!(text.starts_with("  설정 칸 1,234개: 칸1, 칸2,") && text.ends_with("칸12 그리고 1222개 더\n    그대로 있어요.\n"), "{text}");
+        assert_eq!(Line::new("그 밖", 0, "").text(), "  그 밖\n");
+        assert_eq!(["7", "1,000", "12,345,678"], [7, 1000, 12_345_678].map(commas).each_ref().map(String::as_str));
     }
 }

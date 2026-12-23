@@ -42,7 +42,7 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
     let r = moved(&old, &s);
     // 손대지 않는 표는 줄과 칸이 하나도 다르지 않다
     let from = Old::open(old.dir.clone()).unwrap();
-    for t in tables::names().filter(|t| !["jobs", "asks", "talk", "msgs", "sched"].contains(t)) {
+    for t in tables::names().filter(|t| !["jobs", "asks", "talk", "msgs", "sched", "memos"].contains(t)) {
         let mut were = vec![];
         let read = |r: Row| {
             were.push(r.0);
@@ -56,7 +56,7 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
         }
     }
     let n = |what: &str| line(&r.brought, what).n;
-    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 6, 4, 4, 1, 3]);
+    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 6, 4, 5, 1, 3]);
     assert_eq!([n("기억 파일"), n("내 기능의 파일"), n("하루 정리"), n("한 번 허용해 기억한 것")], [2, 2, 1, 2]);
     assert_eq!(s.job(1).unwrap().s("report"), r#"{"head":"됐어요"}"#);
     assert_eq!(s.get("me")["about"], "동네 빵집을 해요");
@@ -81,7 +81,8 @@ fn what_was_running_is_stopped_and_can_be_tried_again() {
     s.recover();
     assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('planning','queued','running')"), 0);
     assert_eq!(s.job(4).unwrap().s("status"), "done");
-    assert_eq!((line(&r.left, "답을 기다리던 물음").n, count(&s, "SELECT COUNT(*) AS n FROM asks WHERE status='pending'")), (1, 0));
+    let open: Vec<i64> = s.q("SELECT id FROM asks WHERE status='pending'", []).iter().map(|a| a.i("id")).collect();
+    assert_eq!((line(&r.left, "답을 기다리던 물음").n, open), (1, vec![3]), "끝난 일의 고르기는 여기서도 답할 수 있다");
     let said = s.one("SELECT done,failed,text FROM talk WHERE id=4", []).unwrap();
     assert!(said.i("done") == 1 && said.i("failed") == 1 && !said.s("text").is_empty());
     // 코드 일의 자리는 하루 뒤에 치우는 시계를 다시 센다. 모르는 상태가 있어도 읽힌다
@@ -103,7 +104,11 @@ fn nothing_runs_by_itself_after_the_move() {
     let conf = s.get("signals_conf");
     assert!(crate::signals::IDS.iter().all(|id| conf["sources"][*id]["on"] == false));
     assert_eq!((&conf["sources"]["mail"]["do"], &conf["server_user"][0]), (&json!("ask"), &json!("https://shop.example")));
-    assert_eq!(s.get("suggest_conf")["on"], false);
+    assert_eq!((&s.get("suggest_conf")["on"], s.get("watch_controls")), (&json!(false), json!([])));
+    assert_eq!(line(&r.off, "꺼지면 알림 받기").names, ["오븐 화면", "gone"]);
+    // 스스로 AI 에게 맡길 메모가 없다. 읽던 것은 센다
+    assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM memos WHERE state='reading' OR redo=1 OR ponder_n=0 OR pondered_at IS NULL"), 0);
+    assert!(line(&r.brought, "메모").say.contains("메모 1개는 멈춘 채로"));
     assert_eq!(line(&r.off, "내 기능").names, ["물때 알림"]);
     assert_eq!(sorted(&line(&r.off, "지켜보기").names), ["메일", "서버"]);
     assert_eq!((line(&r.off, "예약").n, line(&r.off, "새 자료 찾아 오기").n), (1, 1));
@@ -333,7 +338,7 @@ fn phones_come_over_only_once_the_old_plop_is_off() {
     assert_eq!(phones(&ask(&old)).map(|_| ()).unwrap_err().code, 409, "짝지은 폰이 없다");
     old.with_phones();
     let r = moved(&old, &s);
-    assert_eq!(line(&r.left, "폰 연결").names, ["부엌 폰", "거실 폰"]);
+    assert_eq!(line(&r.left, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);
     assert!(!conf::data().join("link/devices.json").exists(), "기록을 옮긴다고 폰까지 옮기지는 않는다");
 
     let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
