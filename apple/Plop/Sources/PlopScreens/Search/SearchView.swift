@@ -56,6 +56,7 @@ public struct SearchPanel: View {
                 if let typed = UserDefaults.standard.string(forKey: "typed") { search.text = typed }
                 #endif
                 gather()
+                search.warm()
                 others = await search.others()
                 gather()
             }

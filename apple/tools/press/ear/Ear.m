@@ -105,6 +105,8 @@ static NSDictionary *run(NSDictionary *order) {
     NSString *name = order[@"do"];
     if ([name isEqual:@"rest"] || [name isEqual:@"again"]) {
         [front() endEditing:YES];
+        // 화면이 기억해 둔 것(고른 거르개, 펼친 묶음)도 처음으로
+        if ([name isEqual:@"again"]) [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
         [NSNotificationCenter.defaultCenter postNotificationName:[@"press." stringByAppendingString:name] object:nil];
         return @{@"ok": @YES};
     }

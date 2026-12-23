@@ -7425,16 +7425,6 @@
         }
       }
     },
-    "프로젝트 방에서 전한 말": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passed on from the project"
-          }
-        }
-      }
-    },
     "프로젝트 방을 열어요": {
       "localizations": {
         "en": {

@@ -36,6 +36,7 @@ mod tests;
 
 pub use judge::{EXPIRED, REFUSED};
 pub use routes::look_first;
+pub use routes::START;
 pub use strong::IMPORTANT;
 
 use crate::app::A;

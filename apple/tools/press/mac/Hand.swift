@@ -120,6 +120,8 @@ import AppKit
         case "hit": return hit(spot, in: window)
         case "rest", "again":
             menu = nil
+            // 화면이 기억해 둔 것(고른 거르개, 펼친 묶음)도 처음으로
+            if name == "again" { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "") }
             NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
         case "bye": exit(0)
         default: return ["error": "모르는 말 \(name)"]

@@ -23,9 +23,8 @@ struct TalkLine: View {
     @ViewBuilder private var content: some View {
         switch item {
         case .day(let day): Text(day).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-        // 처음 연 때는 날짜 구분선이 이미 말해 준다
-        case .opened: EmptyView()
         case .said(let said) where said.isMine: MyBubble(said: said, id: item.id, chat: chat, plop: plop)
+        case .said(let said) where said.isNote: SideNote(said.text)
         case .said(let said): PlopBubble(said: said, id: item.id, chat: chat, plop: plop, reading: reading)
         case .work(let work): GoingCard(work, plop: plop)
         case .step(let run): GoingCard(run, asks: chat.chat?.need?.job == run.job, plop: plop)
@@ -38,7 +37,6 @@ struct TalkLine: View {
     private var gap: CGFloat {
         switch item {
         case .day: Space.medium
-        case .opened: 0
         case .said, .answered, .moved: 5
         case .work, .step, .result: Space.small
         }

@@ -29,8 +29,8 @@ struct ThreadRow: View {
             Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
                 .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand).groups }
                 .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .swipeActions(edge: .leading) { pin }
-                .swipeActions(edge: .trailing) { put }
+                .slides(.leading) { pin }
+                .slides(.trailing) { put }
                 .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
         }
     }

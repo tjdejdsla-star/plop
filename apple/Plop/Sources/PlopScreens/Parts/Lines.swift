@@ -32,3 +32,15 @@ struct Lines<Content: View>: View {
         #endif
     }
 }
+
+extension View {
+    /// 줄을 옆으로 밀면 나오는 것(아이폰). Mac 의 목록에는 미는 손짓이 없는데 붙여 두기만 해도 줄마다 시간이 들어서,
+    /// 줄이 많은 목록을 굴릴 때 한 장이 2ms 늦어졌다.
+    @ViewBuilder func slides<Actions: View>(_ edge: HorizontalEdge, @ViewBuilder _ actions: () -> Actions) -> some View {
+        #if os(iOS)
+        swipeActions(edge: edge, content: actions)
+        #else
+        self
+        #endif
+    }
+}

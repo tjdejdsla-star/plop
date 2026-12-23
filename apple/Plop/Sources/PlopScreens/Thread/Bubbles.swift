@@ -14,7 +14,6 @@ struct MyBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
-            if said.isRelayed { Text(say("프로젝트 방에서 전한 말")).type(.sub).foregroundStyle(Tone.faint) }
             if !said.media.isEmpty { Pictures(shows: said.media, side: .trailing) }
             BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .leading) { isPicking in
                 VStack(alignment: .leading, spacing: 6) {

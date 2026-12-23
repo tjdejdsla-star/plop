@@ -197,7 +197,7 @@ public struct Outside: Readable, Identifiable {
     public var at: Date?
 
     public init?(_ json: JSON) {
-        guard let id = json["id"].text, let engine = json["engine"].text, let ai = AI(engine: engine) else { return nil }
+        guard let id = json["id"].text, let engine = json["engine"].text, let ai = AI.known(in: engine) else { return nil }
         self.id = id
         self.ai = ai
         self.engine = engine

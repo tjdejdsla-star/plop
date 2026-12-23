@@ -25,7 +25,7 @@ pub fn add(r: &mut Router) {
 
 /// 한꺼번에 답하지 않고 하나씩 보고 정해야 하는 카드.
 const ONE_BY_ONE: &[&str] = &[IMPORTANT, "키", "올리기", choice::KIND, "플롭 직접 전송", "플롭 본문 변경"];
-const START: &str = "시작 전";
+pub const START: &str = "시작 전";
 
 /// 받는 사람이나 내용을 열어 보고 정해야 하는 카드인가. 골라 한꺼번에 답할 때 빼고, 윈도우 알림에도 허용 단추를 두지 않는다.
 pub fn look_first(kind: &str) -> bool {

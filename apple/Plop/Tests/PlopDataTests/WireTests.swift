@@ -180,7 +180,7 @@ import Testing
                     ["kind": "answer", "q": "언제 갈까요?", "pick": "겨울", "ref": "ask:6"], ["kind": "talk", "id": 3, "who": "me", "text": "여행 짜 줘요"],
                 ],
             ]))
-        #expect(detail.items.map(\.id) == ["opened", "talk:4", "answer:ask:6", "talk:3"])
+        #expect(detail.items.map(\.id) == ["talk:4", "answer:ask:6", "talk:3"])
         let need = try #require(detail.chat.need)
         #expect(need.isChoice && need.ask == 7 && need.acts.count == 3)
         #expect(need.acts[0].isBest && need.acts[0].move == .call(API.answer(ask: 7, .pick(0))))
