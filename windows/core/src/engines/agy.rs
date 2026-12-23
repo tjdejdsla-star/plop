@@ -44,7 +44,9 @@ pub struct Agy {
     conf: Value,
 }
 
-static SEEN: LazyLock<Mutex<Option<(Instant, Vec<String>)>>> = LazyLock::new(Mutex::default);
+/// 물어본 때와 모델 목록.
+type Listed = Option<(Instant, Vec<String>)>;
+static SEEN: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
 
 impl Agy {
     pub fn new(name: &str, conf: Value) -> Agy {
@@ -112,7 +114,7 @@ impl Agy {
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
         let mut read = Reader { stream: req.stream, ..Default::default() };
         match cli::run(&mut cmd, "", req.limit, stop, &mut |l| read.line(&parse(l), on)) {
-            Ok(ended) => read.finish(req, &ended, stop.is(), started.elapsed()),
+            Ok(ended) => Outcome { model: self.chosen(req), ..read.finish(req, &ended, stop.is(), started.elapsed()) },
             Err(e) => Outcome::failed(Fail::Down, format!("Gemini 를 켜지 못했어요: {e}")),
         }
     }
