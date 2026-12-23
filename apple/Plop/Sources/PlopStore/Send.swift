@@ -166,6 +166,17 @@ extension Plop {
 
     /// 쓰는 중인 답을 멈춘다. 지금까지 쓴 글은 남는다.
     public func stop(talk: Int) { act(API.stop(talk: talk)) }
+    /// 그 스레드에서 지금 하는 것 하나를 멈춘다: 견주는 중이면 모두, 답을 쓰는 중이면 그 답, 아니면 하던 일.
+    public func stop(thread: Int) {
+        let chat = threads.open(thread)
+        if !chat.racing.isEmpty {
+            cancel(race: chat.racing)
+        } else if let talk = chat.answering {
+            stop(talk: talk)
+        } else if let job = chat.going {
+            cancel(job: job)
+        }
+    }
 
     /// 말과 답, 거기서 나온 일을 다른 스레드로 옮긴다. `to` 가 nil 이면 새 스레드로. 옮겨 간 스레드를 돌려준다.
     public func move(talk: Int, from: Int, to: Int?) async -> Int? {

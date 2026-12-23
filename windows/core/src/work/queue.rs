@@ -5,6 +5,7 @@ use super::desk::{desk, Halt, Seat};
 use super::{before, folders, followup, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
+use crate::talk::race;
 use crate::util::*;
 use crate::{conf, engines, os, pieces, site, threads, usage};
 use serde_json::{json, Value};
@@ -221,7 +222,8 @@ impl Round<'_> {
 
     /// 같은 스레드의 일은 하나씩, 같은 프로젝트의 코드도 한 번에 하나만 고친다.
     fn clash(&self, seats: &HashMap<i64, Seat>, j: &Row, thread: Option<i64>) -> Result<(), String> {
-        if thread.is_some_and(|t| self.booked.contains(&t) || seats.values().any(|s| s.thread == Some(t))) {
+        let shares = |(id, s): (&i64, &Seat), t: i64| s.thread == Some(t) && !race::side_by_side(&self.app.store, *id, j.i("id"));
+        if thread.is_some_and(|t| self.booked.contains(&t) || seats.iter().any(|x| shares(x, t))) {
             return Err("같은 스레드 앞 일이 끝나면 시작".into());
         }
         let lane = lane(self.app, j);

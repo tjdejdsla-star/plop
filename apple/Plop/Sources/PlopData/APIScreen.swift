@@ -93,4 +93,7 @@ extension API {
     public static let stopScreen = post("/internal/macview/stop")
     /// macOS 의 화면 공유 설정을 연다.
     public static let sharingPane = post("/internal/macview/settings")
+    /// Mac 에 허용 창이 뜨면 폰에 알리나.
+    public static let tellsMacAsks = Query<Bool>(get("/internal/macask")) { $0["on"].bool ?? true }
+    public static func tellMacAsks(_ isOn: Bool) -> Call { post("/internal/macask", ["on": .bool(isOn)]) }
 }

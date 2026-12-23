@@ -250,9 +250,13 @@ private struct MoreGroup: View {
 
     var body: some View {
         SettingGroup {
+            if plop.gear.machine.value?.skills.contains(.screen) == true {
+                Row(say("폰에서 이 Mac 화면 보기"), sub: say("화면 공유가 켜져 있는지, 지금 누가 보는지"), opens: true, action: { go(.screen) })
+            }
             Row(say("macOS 가 묻는 권한"), sub: say("손쉬운 사용, 화면 기록, 파일과 폴더"), opens: true, action: { go(.settings(.permission, at: "mac")) })
             Row(say("처음 안내 다시 보기"), action: { plop.resetFirstRun() })
         }
+        .here("more")
     }
 }
 #endif
@@ -267,6 +271,7 @@ nonisolated extension SettingItem {
         #if os(macOS)
         return both + [
             SettingItem(.mac, at: "app", say("앱"), say("로그인할 때 열기 메뉴 막대 노치 한 줄 창 단축키")),
+            SettingItem(.mac, at: "more", say("폰에서 이 Mac 화면 보기"), say("화면 공유 원격 허용")),
             SettingItem(.mac, at: "work", say("작업 폴더"), say("터미널 명령 plop 결과 폴더 위치")),
         ]
         #else

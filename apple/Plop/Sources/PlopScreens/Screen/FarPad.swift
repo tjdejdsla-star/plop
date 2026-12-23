@@ -135,6 +135,11 @@ final class FarPad: UIView, Far.Pane {
         place()
     }
 
+    func look(at spot: CGRect) {
+        camera.look(at: spot)
+        point(CGPoint(x: spot.midX, y: spot.midY))
+    }
+
     func setTyping(_ isOn: Bool) { _ = isOn ? input.becomeFirstResponder() : input.resignFirstResponder() }
 
     private func still(_ act: () -> Void) {

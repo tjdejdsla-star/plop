@@ -33,6 +33,12 @@ extension Plop {
 
     public func screenHere() async throws(Fault) -> ScreenState { try await wire.ask(API.screenHere) }
     public func stopScreen() { Task { [wire] in _ = try? await wire.tell(API.stopScreen) } }
+    /// 그 폰이 화면을 볼 수 있게 둘지. 끄면 보고 있던 것도 바로 끊긴다. 되지 않았으면 false.
+    public func setScreen(_ isOn: Bool, for phone: String) async -> Bool { (try? await wire.tell(API.watching(phone: phone, isOn))) != nil }
+    /// 중계를 거쳐 밖에서도 열지.
+    public func setFarScreen(_ isOn: Bool) async -> Bool { (try? await wire.tell(API.farScreen(isOn))) != nil }
+    public func tellsMacAsks() async -> Bool? { try? await wire.ask(API.tellsMacAsks) }
+    public func setMacAsks(_ isOn: Bool) async -> Bool { (try? await wire.tell(API.tellMacAsks(isOn))) != nil }
     public func openSharingPane() { Task { [wire] in _ = try? await wire.tell(API.sharingPane) } }
 }
 

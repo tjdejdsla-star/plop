@@ -199,6 +199,13 @@ extension Far {
             parts = Camera.parts(state?.displays ?? [], in: size)
             (tiles, part) = ([:], nil)
             glass?.use(size, [])
+            if let ask = plop.work.macAsks.first { show(ask) }
+        }
+
+        /// Mac 에 뜬 허용 창이 크게 보이게. 누르는 것은 사람이 한다.
+        func show(_ ask: MacAsk) {
+            let place = CGRect(x: ask.place.minX * size.width, y: ask.place.minY * size.height, width: ask.place.width * size.width, height: ask.place.height * size.height)
+            glass?.look(at: place.insetBy(dx: -place.width * 0.06, dy: -place.height * 0.1))
         }
 
         /// 사람이 끊었거나 화면을 떠났다. `forgets` 가 아니면 돌아왔을 때 다시 묻지 않고 잇는다.
@@ -272,7 +279,7 @@ extension Far {
             case .busy: Lost(title: say("다른 기기에서 보고 있어요"), sub: say("그 기기에서 끊은 뒤 다시 해 주세요."))
             case .tooOften: Lost(title: say("잠깐 쉬었다가 다시 해 주세요"), sub: say("1분 사이에 너무 여러 번 이었어요."))
             case .notAllowed:
-                Lost(title: say("이 아이폰은 화면 보기가 꺼져 있어요"), sub: say("Mac 의 plop 설정 > 폰과 다른 기기에서 켤 수 있어요."))
+                Lost(title: say("이 아이폰은 화면 보기가 꺼져 있어요"), sub: say("Mac 의 plop 설정 > Mac > 화면 보기에서 켤 수 있어요."))
             case .needsTailscale:
                 Lost(title: say("밖에서는 Tailscale 로 볼 수 있어요"), sub: say("아이폰과 Mac 에서 Tailscale 을 켜 주세요. 같은 Wi-Fi 에서는 그냥 열려요."))
             case .notHere: Lost(title: say("이 컴퓨터는 화면을 보여 줄 수 없어요"), sub: say("plop 을 새 판으로 바꾸면 될 수 있어요."), canRetry: false)
@@ -287,6 +294,8 @@ extension Far {
         func draw(_ tiles: [Tile])
         func cursor(_ cursor: Cursor?)
         func show(_ part: CGRect?)
+        /// 화면은 그대로 두고 그 자리를 크게 본다.
+        func look(at place: CGRect)
         func setTyping(_ isOn: Bool)
     }
 }

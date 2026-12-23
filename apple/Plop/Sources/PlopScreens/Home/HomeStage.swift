@@ -18,6 +18,8 @@ struct HomeStage: View {
     @AppStorage private var seen: Int?
     /// 여기서 보낸 말들. 이 말의 답만 물방울이 바로 내쉰다.
     @State private var asked: [String] = []
+    /// 쓰이는 중에 내쉰 답. 다 쓰일 때까지 늘어난 글을 물방울에 알린다.
+    @State private var growing: Int?
     /// 다른 데서 온 답을 아직 듣지 않았다.
     @State private var isFresh = false
     @State private var rowsHeight: CGFloat?
@@ -68,17 +70,10 @@ struct HomeStage: View {
     // MARK: 놓기
 
     private func stage(_ fit: HomeFit, _ size: CGSize) -> some View {
-        VStack(spacing: 0) {
-            HomeDrop(radius: fit.radius).padding(.top, fit.top)
-            Color.clear
-                .frame(height: fit.gap)
-                .overlay(alignment: .top) { answer(fit.answerMost).padding(.top, HomeFit.over) }
-                .zIndex(1)
-            lines.frame(height: fit.rows, alignment: .top)
-        }
-        .frame(width: size.width, height: size.height, alignment: .top)
-        // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
-        .animation(Self.slide, value: Cause(answer: answerHeight, rows: rows.shown.map(\.id), opened: opened, isTucked: isTucked))
+        HomeColumn(fit) { answer(fit.answerMost) } lines: { lines }
+            .frame(width: size.width, height: size.height, alignment: .top)
+            // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
+            .animation(Self.slide, value: Cause(answer: answerHeight, rows: rows.shown.map(\.id), opened: opened, isTucked: isTucked))
     }
 
     private struct Cause: Equatable { let answer: CGFloat, rows: [Int], opened: Int?, isTucked: Bool }
@@ -154,8 +149,8 @@ struct HomeStage: View {
     }
 
     private struct Said: Equatable {
-        let id: Int?, isDone: Bool
-        init(_ talk: Talk?) { (id, isDone) = (talk?.id, talk?.isDone ?? false) }
+        let id: Int?, isDone: Bool, size: Int
+        init(_ talk: Talk?) { (id, isDone, size) = (talk?.id, talk?.isDone ?? false, talk?.text.utf8.count ?? 0) }
     }
 
     // MARK: 물방울에게
@@ -180,17 +175,28 @@ struct HomeStage: View {
         water.sent(line.text)
     }
 
-    /// 다 온 답을 물방울에 넘긴다.
+    /// 답을 물방울에 넘긴다. 여기서 물은 말의 답은 쓰이기 시작할 때부터 내쉬어 말풍선이 글을 따라 자란다.
     private func tell() {
-        guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty else { return }
+        follow()
+        guard let talk = plop.home.answer, !talk.text.isEmpty else { return }
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
+        guard talk.isDone || mine != nil else { return }
         // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
         if mine == nil, talk.hasFailed { return }
         guard let way = telling.hear(talk.id, isMine: mine != nil) else { hold(); return keep() }
         asked.removeAll { $0 == mine }
         isFresh = way == .keep
-        water.answer(talk.text, id: talk.id, waits: isFresh)
+        water.answer(talk.text, id: talk.id, waits: isFresh, isGrowing: !talk.isDone)
+        growing = talk.isDone ? nil : talk.id
         keep()
+    }
+
+    /// 쓰이던 답이 말로 끝나지 않고 일이 되기도 한다. 그때도 거기서 그쳐야 말풍선이 언제까지나 남지 않는다.
+    private func follow() {
+        guard let id = growing else { return }
+        let talk = plop.home.talk(id), isDone = talk?.isDone ?? true
+        water.grow(talk?.text ?? "", id: id, isDone: isDone)
+        if isDone { growing = nil }
     }
 
     /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
@@ -234,17 +240,6 @@ struct HomeStage: View {
             if isShown, !isAside { water.appear() }
         }
     }
-}
-
-/// 큰 물방울의 자리. 크기가 바뀌는 동안에도 장마다 이어서 자라고 준다.
-private struct HomeDrop: View, Animatable {
-    var radius: CGFloat
-    var animatableData: CGFloat {
-        get { radius }
-        set { radius = newValue }
-    }
-
-    var body: some View { WaterHome(radius: radius) }
 }
 
 public extension EnvironmentValues {
