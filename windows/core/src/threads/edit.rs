@@ -108,6 +108,7 @@ fn r_move(app: &A, rq: &Rq) -> Res {
 fn r_seen(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
     let cleared = seen(&app.store, id);
+    app.store.notify("clear", "", "", json!({"nids": [format!("turn-{id}")]}));
     app.store.changed();
     Ok(json!({"ok": true, "id": id, "seen_at": now(), "cleared": cleared}).into())
 }
