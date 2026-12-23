@@ -56,6 +56,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(BOOT)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION BootOn
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW KeepBoot
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE BootOff
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -134,12 +135,41 @@ Function BootOn
   WriteRegStr HKCU "${RUN}" "plop" '"$INSTDIR\plop.exe" --tray'
 FunctionEnd
 
-; 새로 까는 사람이 함께 켜기를 꺼 두었으면 그대로 둔다
+; 새로 까는 사람이 함께 켜기를 꺼 두었으면(작업 관리자에서 끈 것도) 그대로 둔다
 Function KeepBoot
   ReadRegStr $0 HKCU "${RUN}" "plop"
+  ${If} $0 != ""
+    Call BootBlocked
+    Pop $1
+  ${EndIf}
   ${If} $Again != ""
-  ${AndIf} $0 == ""
-    SendMessage $mui.FinishPage.ShowReadme ${BM_SETCHECK} ${BST_UNCHECKED} 0
+    ${If} $0 == ""
+    ${OrIf} $1 == "yes"
+      SendMessage $mui.FinishPage.ShowReadme ${BM_SETCHECK} ${BST_UNCHECKED} 0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; 작업 관리자에서 끈 것은 여기에 적힌다. 첫 바이트가 홀수면 꺼 둔 것(app/src/app/boot.rs 와 같게)
+Function BootBlocked
+  System::Call 'advapi32::RegGetValueW(p 0x80000001, w "${APPROVED}", w "plop", i 8, p 0, @r1, *i 1024) i.r2'
+  StrCpy $R0 "no"
+  ${If} $2 == 0
+    System::Call '*$1(&i1.r2)'
+    IntOp $2 $2 & 1
+    ${If} $2 == 1
+      StrCpy $R0 "yes"
+    ${EndIf}
+  ${EndIf}
+  Push $R0
+FunctionEnd
+
+; 켜져 있던 것을 끄고 마치면 정말 끈다. 켜고 마친 것은 BootOn 이 한다
+Function BootOff
+  SendMessage $mui.FinishPage.ShowReadme ${BM_GETCHECK} 0 0 $0
+  ${If} $0 != ${BST_CHECKED}
+    DeleteRegValue HKCU "${RUN}" "plop"
+    DeleteRegValue HKCU "${APPROVED}" "plop"
   ${EndIf}
 FunctionEnd
 
