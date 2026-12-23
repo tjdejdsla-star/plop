@@ -156,6 +156,13 @@ async function rows(t) {
 
 /// 처음 해 볼 것 상자. 닫으면 다시 나오지 않으니 닫기를 마지막에 본다.
 async function firstThings(t) {
+  await t.check('처음 해 볼 것의 한 줄 맡겨 보기: 첫 화면의 쓰는 칸에 바로 쓸 수 있거나, 이미 했으면 표시만 있음', async () => {
+    await drawer(t);
+    const line = '.dr ' + act('frtodo', 'send');
+    if (await t.attr(line, 'aria-disabled') === 'true') return t.press(line, { force: true });
+    await t.press(line);
+    await t.same(() => t.page.evaluate(() => document.activeElement?.id), 'ta', '쓰는 칸이 골라지지 않아요');
+  });
   await t.check('처음 해 볼 것의 아이폰 잇기: 폰을 잇는 창이 열림', async () => {
     await drawer(t);
     await t.press('.dr ' + act('frtodo', 'phone'));

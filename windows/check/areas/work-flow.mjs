@@ -89,6 +89,7 @@ async function shapes(t) {
     await open(t, '치수 표 만들기');
     await t.sees('#inspect table >> text=거실');
     await t.sees('#inspect a[href="https://example.com/chart"]');
+    await t.outside(() => t.press('#inspect a[href="https://example.com/chart"]'), /example\.com\/chart/);
     await t.press('#inspect [aria-label="코드 복사"]');
     await t.sees('#inspect >> text=복사됨');
     await t.same(() => t.page.evaluate(() => navigator.clipboard.readText()), 'echo 거실 4.2', '복사된 글이 코드와 달라요');
