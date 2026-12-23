@@ -116,11 +116,19 @@ fn follow<'a>(rest: &'a str, out: &mut String) -> &'a str {
     rest
 }
 
-/// 화면 파일(HTML·JS·CSS): 따옴표, 꺾쇠, 줄로 나눈 토막 가운데 한글이 든 것만 바꾼다. 코드(/Mac/.test)는 그대로 둔다.
+/// 화면 파일(HTML·JS·CSS): 따옴표, 꺾쇠, 줄로 나눈 토막마다. 코드(/Mac/.test)는 그대로 둔다.
 pub fn screen(s: &str) -> String {
     let edge = |c: char| matches!(c, '"' | '\'' | '`' | '<' | '>' | '\n');
-    let turn = |part: &str| if part.chars().any(hangul) { text(part) } else { part.to_string() };
+    let turn = |part: &str| if part.chars().any(hangul) || said(part.trim_end_matches(edge)) { text(part) } else { part.to_string() };
     s.split_inclusive(edge).map(turn).collect()
+}
+
+/// 한글이 없는 토막이 코드가 아니라 보이는 글인가: "Mac", "AI on this Mac". 앞뒤가 빈칸이나 문장 부호여야 한다.
+fn said(part: &str) -> bool {
+    ["Mac", "macOS", "Finder", "System Settings", "Keychain"].iter().any(|w| {
+        part.split_once(w)
+            .is_some_and(|(before, after)| (before.is_empty() || before.ends_with(' ')) && (after.is_empty() || after.starts_with([' ', ',', '.', '?', '’'])))
+    })
 }
 
 /// 지시문: 줄마다. 받은 말에서 찾을 낱말을 적은 줄(when=)은 그대로 둔다. 사람은 윈도우에서도 "맥 앱"을 말할 수 있다.
