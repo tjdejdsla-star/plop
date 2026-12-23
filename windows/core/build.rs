@@ -122,7 +122,7 @@ fn main() {
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
 
     out.put("index.html", words::screen(&page(&web)).as_bytes(), true);
-    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html"] {
+    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
         out.put(name, words::screen(&read(&web.join(name))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {
