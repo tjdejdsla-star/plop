@@ -13,6 +13,7 @@ const SIGNALS = { mail: '새 메일이 오면', calendar: '일정이 다가오�
 export async function run(t) {
   await t.start();
   await segments(t);
+  await memory(t);
   await booking(t);
   await watching(t);
 }
@@ -32,6 +33,22 @@ async function segments(t) {
       await t.same(() => t.attr(seg(v), 'aria-selected'), 'true', `${v} 칸이 켜지지 않아요`);
       await t.sees(words);
     }
+  });
+}
+
+async function memory(t) {
+  await t.check('내 기능의 나를 기억하기: 누르면 기억이 나오고, 그 안의 나에 적어 저장하고, 뒤로 두 번이면 돌아옴', async () => {
+    const mine = `${PANE} ${act('pick', 'auto:addon:__mem')}`;
+    await auto(t);
+    await t.press(seg('addon'));
+    await t.press(mine);
+    await t.press(`${PANE} ${act('memopen', 'me')}`);
+    await t.write(`${PANE} .memta`, '커피는 연하게 마셔요');
+    await t.press(`${PANE} ${act('memsave')}`);
+    await t.until(async () => (await t.get('/memory/me')).text.includes('연하게'), '적은 것이 저장되지 않아요');
+    await t.press(`${PANE} ${act('memhome')}`);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(mine);
   });
 }
 
@@ -86,7 +103,11 @@ async function booking(t) {
     await t.same(() => t.page.inputValue('#ta'), '매일 아침 7시에 ', '예약 글이 적히지 않아요');
     await goTab(t, 'memo');
     await drawer(t);
-    await t.press('.dr ' + act('composers'));   // 쓰다 만 글이 어디 있는지
+    const drafts = '.dr ' + act('composers');   // 쓰다 만 글이 어디 있는지
+    await t.press(drafts);
+    await t.press('#composer-dialog >> text=닫기');
+    await t.gone('#composer-dialog');
+    await t.press(drafts);
     await t.press('#composer-dialog [data-resume=home]');
     await t.same(() => t.page.inputValue('#ta'), '매일 아침 7시에 ', '쓰다 만 글로 가지 않아요');
     await t.write('#ta', '');

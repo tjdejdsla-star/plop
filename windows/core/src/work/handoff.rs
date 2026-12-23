@@ -233,15 +233,14 @@ pub fn dead(jid: i64, session: &str) -> bool {
 }
 
 /// 넘김을 받는다. 같은 대화를 그대로 잇는 때는 빈 글, 아니면 일 글 맨 앞에 붙일 글.
-pub fn receive(app: &A, jid: i64, label: &str, resumed: bool) -> String {
+pub fn receive(app: &A, jid: i64, (label, model): (&str, &str), resumed: bool) -> String {
     let mut m = meta(jid);
     let from = st(&m["from"]).to_string();
     let note = if resumed {
         format!("{} 하던 대화를 그대로 이어 해요.", ga(label))
-    } else if from == label {
-        format!("{} 넘김 파일을 보고 새로 이어서 해요.", ga(label))
     } else {
-        format!("{} {} {} 넘김 파일을 받아 이어받았어요.", if from.is_empty() { "앞 AI" } else { &from }, short(st(&m["fail"])), ga(label))
+        let was = st(&m["model"]);
+        say(st(&m["fail"]), from == label, !was.is_empty() && was != model)
     };
     m["to"] = json!(label);
     m["taken_at"] = json!(now());
@@ -259,16 +258,20 @@ pub fn receive(app: &A, jid: i64, label: &str, resumed: bool) -> String {
     }
 }
 
-fn short(fail: &str) -> &'static str {
-    match fail {
-        "limit" => "한도로 끊겨",
-        "empty" => "빈 결과로 끝나",
-        "timeout" => "시간이 다 돼 끊겨",
-        "down" => "답 없이 멈춰",
-        "login" => "로그인이 풀려",
-        "billing" => "충전 잔액이 없어",
-        _ => "멈춰",
-    }
+/// 이어받았다는 한 줄. 누가 맡았는지는 화면이 따로 보여 주니 이름은 적지 않고, 까닭은 때가 되거나 사람이 풀 수 있는 것만 적는다.
+fn say(fail: &str, same: bool, new_model: bool) -> String {
+    let why = match fail {
+        "limit" => "한도가 다 돼서",
+        "billing" => "충전 잔액이 없어서",
+        "login" => "로그인이 풀려서",
+        _ => "",
+    };
+    let who = match (same, new_model) {
+        (false, _) => "다른 AI 가",
+        (true, true) => "다른 모델로",
+        (true, false) => "",
+    };
+    [why, who, "이어서 하고 있어요."].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 // ---------------------------------------------------------------- 바통

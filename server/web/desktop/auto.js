@@ -5,7 +5,7 @@ const WEEK='월화수목금토일';
 const settle=(busy,then,n=0)=>busy()&&n<200?setTimeout(()=>settle(busy,then,n+1),60):then();
 /* 받자마자 그린다. 다음 차례의 새로 그리기(2초마다)를 기다리면 방금 한 일이 늦게 보인다 */
 const reload=(busy,load)=>settle(busy,()=>{load(true);settle(busy,()=>{if(X.tool)renderTool()})});
-const autoAgain=()=>reload(()=>auBusy,autoLoad);
+const autoAgain=()=>reload(autoRead.busy,autoLoad);
 const dropSched=id=>{const l=schedList(),i=l.findIndex(s=>s.id===id);if(i>=0)l.splice(i,1)};
 const putSched=row=>{const l=schedList();if(!l.some(s=>s.id===row.id)){l.push(row);l.sort((a,b)=>a.id-b.id)}};
 const clock=at=>{const [h,m]=at.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'')};

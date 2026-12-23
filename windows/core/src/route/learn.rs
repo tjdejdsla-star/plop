@@ -1,7 +1,7 @@
 //! 고를 때 볼 사정을 저장소에서 모은다: 지난 결과, 한도를 쓰는 빠르기, 요즘 맡은 몫(server/worker.py 의 _learned·_pace·_load·_alloc_hist).
 //! 대화 한 번마다 부르므로 1분 동안은 기억해 둔 것을 쓴다.
 use super::alloc::{self, History, Pace, Past, Window};
-use super::cards::{Ai, Rules};
+use super::cards::{since, Ai, Rules};
 use super::rank::{learn_adj, Facts};
 use crate::app::A;
 use crate::usage;
@@ -47,7 +47,7 @@ fn gather(app: &A, ais: &[Ai], rules: &Rules) -> Known {
     let mut k = Known { at: now(), past: Arc::new(past(app, ais)), ..Default::default() };
     k.facts.learned = learned(app);
     k.facts.load = load(app);
-    k.facts.runs = if rules.learn { runs(app, &rules.save) } else { HashMap::new() };
+    k.facts.runs = if rules.learn { runs(app) } else { HashMap::new() };
     for ai in ais {
         let windows = windows(app, ai);
         if let Some(most) = windows.iter().map(|w| w.pct).reduce(f64::max) {
@@ -115,33 +115,33 @@ fn load(app: &A) -> HashMap<String, f64> {
     rows.iter().map(|r| (r.s("engine").to_string(), r.i("n") as f64 / all as f64)).collect()
 }
 
-/// 실행 기록에서 낸 보정값: 끝까지 해냈나, 오래 걸렸나, 많이 썼나.
-fn runs(app: &A, save: &str) -> HashMap<(String, String), f64> {
-    let sql = "SELECT engine, model, COUNT(*) n, SUM(ok) wins, AVG(cost) cost, AVG(duration_ms) ms, AVG(input_tokens+output_tokens) tokens
-        FROM (SELECT * FROM runs ORDER BY id DESC LIMIT 512) WHERE engine!='' AND ok IN (0,1) AND kind='work' GROUP BY engine, model";
-    let saving = match save {
-        "quality" => 0.0,
-        "save" => 1.5,
-        _ => 0.65,
-    };
+/// 실행 기록에서 낸 보정값: 열에 하나보다 자주 못 해내면 그만큼 뒤로. 잘 해냈다고 덤을 주지는 않는다(덤을 주면 아직 안 써 본 모델이 늘 진다).
+/// 사람이 그만둔 일과 한 글자도 못 낸 실행(한도에 막힘, plop 다시 켜기)은 모델이 못 해낸 것이 아니라서 세지 않는다.
+fn runs(app: &A) -> HashMap<(String, String), f64> {
+    let sql = "SELECT engine, model, COUNT(*) n, SUM(ok) wins
+        FROM (SELECT r.* FROM runs r LEFT JOIN jobs j ON j.id=r.job_id
+              WHERE r.engine!='' AND (r.ok=1 OR r.ok=0 AND r.output_tokens>0 AND ifnull(j.status,'')!='canceled') ORDER BY r.id DESC LIMIT 512)
+        WHERE kind='work' GROUP BY engine, model";
     let one = |r: &crate::store::Row| {
         let n = r.f("n");
-        let w = n / (n + 4.0);
-        let (ms, cost, tokens) = (w * r.f("ms"), w * r.f("cost"), w * r.f("tokens"));
-        (r.f("wins") / n - 0.8) * 2.0 * w - 0.45 * ms / (ms + 30000.0) - saving * (cost / (cost + 1.0) + 0.25 * tokens / (tokens + 16000.0))
+        (r.f("wins") / n - 0.9).min(0.0) * 2.0 * n / (n + 4.0)
     };
     app.store.q(sql, []).iter().map(|r| ((r.s("engine").to_string(), r.s("model").to_string()), one(r))).collect()
 }
 
 /// 끝난 일들의 결과를 분배표의 단계별로.
 fn past(app: &A, ais: &[Ai]) -> History {
-    let kinds: HashMap<&str, &str> = ais.iter().map(|a| (a.name.as_str(), a.family())).collect();
+    let kinds: HashMap<&str, (&str, &str)> = ais.iter().map(|a| (a.name.as_str(), (a.family(), since(a)))).collect();
     let rows = app.store.alloc_rows(0.0, 60.0);
     let list: Vec<Past> = rows
         .iter()
         .filter_map(|r| {
+            let (kind, from) = *kinds.get(r.s("engine"))?;
+            if day(r.f("at")).as_str() < from {
+                return None;
+            }
             Some(Past {
-                kind: kinds.get(r.s("engine"))?.to_string(),
+                kind: kind.into(),
                 need: r.s("need").into(),
                 feel: r.b("feel"),
                 level: r.oi("lv").filter(|l| *l > 0).unwrap_or(3),

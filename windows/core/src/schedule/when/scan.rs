@@ -9,10 +9,13 @@ pub const NUMBERS: &str = "열한|열두|한|두|세|네|다섯|여섯|일곱|�
 const NUMS: [(&str, i64); 12] =
     [("한", 1), ("두", 2), ("세", 3), ("네", 4), ("다섯", 5), ("여섯", 6), ("일곱", 7), ("여덟", 8), ("아홉", 9), ("열", 10), ("열한", 11), ("열두", 12)];
 
+/// 늘어놓은 요일: "월요일이랑 목요일", "월·수요일", "월, 수, 금요일"
+pub const DAY_ROW: &str = r"(?:[월화수목금토일]\s*[,·ㆍ/]\s*)*[월화수목금토일]요일(?:\s*(?:[,·ㆍ/]|이랑|랑|하고|와|과|및)?\s*(?:[월화수목금토일]\s*[,·ㆍ/]\s*)*[월화수목금토일]요일)*";
+
 /// 한 자리에서 맞춰 보는 조각들. 모두 그 자리에서 시작해야 한다.
 macro_rules! pieces {
     ($($name:ident = $pat:expr;)*) => {
-        $(static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("^(?:{})", $pat.replace("{N}", NUMBERS))).unwrap());)*
+        $(static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("^(?:{})", $pat.replace("{N}", NUMBERS).replace("{DAYS}", DAY_ROW))).unwrap());)*
     };
 }
 
@@ -20,9 +23,9 @@ pieces! {
     EVERY = r"(\d{1,3})\s*(분|시간)\s*마다|({N})\s*시간\s*마다|매\s*시간(?:마다)?";
     DAILY = r"매일매일|매일|날마다";
     WORKDAYS = r"(평일|주중|주말)(마다)?";
-    WEEKLY = r"(?:매주|주마다)(?:\s*([월화수목금토일]{2,5})(?:요일)?(?=\s|마다|에|$))?";
+    WEEKLY = r"(?:매주|주마다)(?:\s*([월화수목금토일](?:(?:\s*[,·ㆍ/]\s*|\s*)[월화수목금토일]){1,6})(?:요일)?(?=\s|마다|에|$))?";
     MONTHLY = r"(?:매달|매월|달마다)(?:\s*(?:(\d{1,2})\s*일|(말일|마지막\s*날)))?";
-    WEEKDAYS = r"([월화수목금토일])요일((?:\s*(?:,|·|이랑|랑|하고|와|과|및)?\s*[월화수목금토일]요일)*)";
+    WEEKDAYS = "{DAYS}";
     LATER = r"(?:(\d{1,3})\s*시간\s*(\d{1,2})\s*분|(\d{1,3}|{N})\s*(분|시간|일|주))\s*(뒤|후|있다가|이따가|있다)";
     DAY_WORD = r"(오늘|내일모레|내일|모레|글피)";
     WEEK_DAY = r"(이번\s*주|다음\s*주|담주)\s*([월화수목금토일])요일";
@@ -44,7 +47,7 @@ pieces! {
 /// 때 표현이 시작할 수 있는 말.
 pub static START: LazyLock<regex::Regex> = LazyLock::new(|| {
     let words = r"매일|매주|매달|매월|매\s*시간|날마다|달마다|주마다|평일|주중|주말|오늘|내일|모레|글피|이번\s*주|다음\s*주|담주|다음\s*달|오전|오후|아침|점심|낮|저녁|밤|새벽|정오|자정|\d";
-    regex::Regex::new(&format!(r"{words}|(?:{NUMBERS})\s*시|[월화수목금토일]요일")).unwrap()
+    regex::Regex::new(&format!(r"{words}|(?:{NUMBERS})\s*시|(?:[월화수목금토일]\s*[·ㆍ/]\s*)*[월화수목금토일]요일")).unwrap()
 });
 
 /// 되풀이. 시각은 뒤에 붙는다.
@@ -123,13 +126,13 @@ pub fn count(s: &str) -> Option<i64> {
     NUMS.iter().find(|(k, _)| *k == s).map(|(_, n)| *n).or_else(|| s.parse().ok())
 }
 
-pub fn day_index(c: char) -> Option<u32> {
+fn day_index(c: char) -> Option<u32> {
     DAYS.chars().position(|d| d == c).map(|i| i as u32)
 }
 
-/// 글 속의 요일 글자들(차례대로, 겹치지 않게).
+/// 글 속의 요일 글자들(차례대로, 겹치지 않게). "요일"의 '일'은 날이 아니다.
 pub fn day_list(s: &str) -> Vec<u32> {
-    let mut out: Vec<u32> = s.chars().filter_map(day_index).collect();
+    let mut out: Vec<u32> = s.replace("요일", "").chars().filter_map(day_index).collect();
     out.sort_unstable();
     out.dedup();
     out
@@ -241,8 +244,7 @@ impl Slots {
 
     /// "월요일마다", "화요일이랑 목요일마다", "매주 월요일", "월요일". 못 쓰는 말이면 None.
     fn weekdays(&mut self, t: &str, n: usize, said: &str) -> Option<usize> {
-        // "요일"의 '일'은 날이 아니다
-        let days = day_list(&said.replace("요일", ""));
+        let days = day_list(said);
         if let Some(Repeat::Weekly(slot @ None)) = &mut self.rep {
             *slot = Some(days);
             return Some(n);
