@@ -10,7 +10,7 @@ struct BookingPage: View {
     @State private var text = ""
     @State private var isTyping = false
     @State private var byHand = false
-    @State private var rhythm = Rhythm()
+    @State private var rhythm = Rhythm.first
     @State private var why: String?
     @State private var isSaving = false
 
@@ -23,7 +23,7 @@ struct BookingPage: View {
         }
         .onAppear {
             text = saved
-            rhythm = Rhythm(booking) ?? Rhythm()
+            rhythm = Rhythm(booking) ?? .first
         }
         .onChange(of: saved) { old, new in if text == old { text = new } }
         .task(id: booking.health) { why = booking.isOn && booking.health != .failed ? nil : await plop.auto.why(booking.id) }
@@ -57,7 +57,7 @@ struct BookingPage: View {
     private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isChanged: Bool { said != saved || byHand && rhythm.words != Rhythm(booking)?.words }
 
-    private func reset() { (text, byHand, rhythm) = (saved, false, Rhythm(booking) ?? Rhythm()) }
+    private func reset() { (text, byHand, rhythm) = (saved, false, Rhythm(booking) ?? .first) }
 
     private func save() {
         isSaving = true
@@ -71,7 +71,7 @@ struct BookingPage: View {
 
     private var options: some View {
         SettingGroup(say("더 정하기"), hint: missed) {
-            ValueRow(say("프로젝트"), change(\.project, booking.project ?? ""), projects)
+            ValueRow(sayOne("프로젝트"), change(\.project, booking.project ?? ""), projects)
             SwitchRow(say("조용히 하기"), change(\.isQuiet, booking.isQuiet), sub: say("알릴 것이 없으면 알림을 보내지 않아요"))
             ValueRow(say("몇 번 더"), change(\.most, booking.left.map { $0 + booking.runs } ?? 0), counts)
             if let until = booking.until {

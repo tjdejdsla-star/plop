@@ -14,7 +14,7 @@ public struct BookingView: View {
 
     public var body: some View {
         let booking = plop.auto.bookings.first { $0.id == id }
-        Leaf(id == nil ? say("새 예약") : say("예약"), width: Extent.reading) {
+        Leaf(id == nil ? say("새 예약") : sayOne("예약"), width: Extent.reading) {
             if id == nil {
                 BookingNew()
             } else if let booking {
@@ -50,7 +50,7 @@ private struct BookingNew: View {
     @State private var text = ""
     @State private var isTyping = false
     @State private var byHand = false
-    @State private var rhythm = Rhythm()
+    @State private var rhythm = Rhythm.first
     @State private var more = BookingMore()
     @State private var draft: BookingDraft?
     @State private var problem: String?
@@ -99,7 +99,12 @@ private struct BookingNew: View {
         } catch {
             guard !Task.isCancelled else { return }
             draft = nil
-            if case .refused(_, let words) = error { problem = words } else { problem = nil }
+            problem = switch error {
+            // 때가 없다는 말에는 다른 앱에 하는 말(칸 이름)이 섞여 있다
+            case .refused(400, _) where !byHand: say("언제 할지 찾지 못했어요. “내일 아침 8시에”처럼 때를 함께 적거나 아래에서 직접 골라 주세요")
+            case .refused(_, let words): words
+            default: nil
+            }
         }
     }
 

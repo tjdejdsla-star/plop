@@ -65,7 +65,7 @@ struct MemoIdeas: View {
                 ForEach(memo.ideas) { idea in
                     LongRow(idea.text, [idea.place, idea.why].compactMap(\.self).joined(separator: " · ")) {
                         if memo.state != .reading {
-                            GlassButton(say("이걸로"), size: .small) { plop.tell(memo: API.apply(memo: memo.id, idea: idea.id)) }
+                            GlassButton(say("이걸로"), size: .small) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
                                 .accessibilityLabel(say("“\(idea.text)” 해 보기"))
                         }
                     }

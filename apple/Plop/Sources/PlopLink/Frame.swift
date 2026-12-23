@@ -53,7 +53,7 @@ struct Say: Encodable {
     var url: String?
 
     static func ask(_ id: UInt32, _ call: Call) -> Say {
-        var headers = Dictionary(call.headers.map { ($0.lowercased(), $1) }) { $1 }
+        var headers = call.sent
         if call.body != nil, headers["content-type"] == nil { headers["content-type"] = "application/json" }
         return Say(t: "req", id: id, m: call.method.rawValue, p: call.path, h: headers, len: call.body?.count ?? 0)
     }

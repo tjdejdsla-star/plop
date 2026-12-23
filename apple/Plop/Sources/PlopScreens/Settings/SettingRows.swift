@@ -129,10 +129,19 @@ struct SettingLoaded<Value: Sendable & Equatable, Content: View>: View {
 /// 카드 안에서 한 줄을 적어 더하는 자리. 칸이 비면 단추가 눌리지 않는다.
 struct AddLine: View {
     private let hint: String
-    private let add: (String) -> Void
+    private let add: (String) async -> Bool
     @State private var text = ""
+    @State private var isBusy = false
 
     init(_ hint: String, add: @escaping (String) -> Void) {
+        self.init(hint) { words in
+            add(words)
+            return true
+        }
+    }
+
+    /// 더하지 못했으면 거짓을 준다. 그러면 적은 글을 그대로 둔다.
+    init(_ hint: String, trying add: @escaping (String) async -> Bool) {
         self.hint = hint
         self.add = add
     }
@@ -140,7 +149,7 @@ struct AddLine: View {
     var body: some View {
         HStack(spacing: Space.small) {
             Field($text, hint, done: send)
-            GlassButton(say("더하기"), size: .small, action: send).disabled(said.isEmpty)
+            GlassButton(say("더하기"), size: .small, action: send).disabled(said.isEmpty || isBusy)
         }
         .padding(.horizontal, Space.card)
         .padding(.vertical, Space.medium)
@@ -149,8 +158,12 @@ struct AddLine: View {
     private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
-        guard !said.isEmpty else { return }
-        add(said)
-        text = ""
+        guard !said.isEmpty, !isBusy else { return }
+        let words = said
+        isBusy = true
+        Task {
+            if await add(words) { text = "" }
+            isBusy = false
+        }
     }
 }

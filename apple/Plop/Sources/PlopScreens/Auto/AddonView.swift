@@ -12,7 +12,7 @@ public struct AddonView: View {
     public init(_ id: String) { self.id = id }
 
     public var body: some View {
-        Leaf(say("내 기능"), width: Extent.reading) {
+        Leaf(sayOne("내 기능"), width: Extent.reading) {
             Loaded(plop.auto.addons) { all in
                 if let addon = all.first(where: { $0.id == id }) {
                     AddonPage(addon: addon)
