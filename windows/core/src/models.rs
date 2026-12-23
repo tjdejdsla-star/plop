@@ -68,6 +68,26 @@ pub fn label(engine: &str, model: &str) -> String {
     .into()
 }
 
+/// 고른 까닭과 이름표에 쓰는 짧은 이름: claude-opus-4 → Opus, gemini-4-hydrogen-low → Hydrogen. 모르는 모델이면 빈 글.
+pub fn short(model: &str) -> &'static str {
+    const NAMES: [(&str, &str); 12] = [
+        ("flash", "Flash"),
+        ("orchestrator", "Orchestrator"),
+        ("gemma", "Gemma"),
+        ("fable", "Fable"),
+        ("opus", "Opus"),
+        ("sonnet", "Sonnet"),
+        ("haiku", "Haiku"),
+        ("neon", "Neon"),
+        ("argon", "Argon"),
+        ("carbon", "Carbon"),
+        ("helium", "Helium"),
+        ("hydrogen", "Hydrogen"),
+    ];
+    let m = model.to_lowercase();
+    NAMES.iter().find(|(k, _)| m.contains(k)).map(|x| x.1).unwrap_or("")
+}
+
 pub fn effort_label(effort: &str) -> &'static str {
     match effort {
         "low" => "낮음",
