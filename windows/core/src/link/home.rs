@@ -15,6 +15,8 @@ pub struct Home {
     pub secret: String,
     /// 다른 plop 의 자료 폴더를 베껴 온 것. 같은 열쇠로 중계에 붙으면 진짜를 밀어낸다
     pub copy: bool,
+    /// 이번에 새로 만든 열쇠
+    pub fresh: bool,
 }
 
 /// 열쇠를 넣고 꺼내는 곳. 시험에서는 메모리에 둔다.
@@ -56,7 +58,7 @@ impl Home {
         }
         let h = Home::new(&id, &both).expect("64바이트로 만든 열쇠");
         h.remember(&file, &here);
-        h
+        Home { fresh: true, ..h }
     }
 
     fn from_secret(id: &str, vault: &impl Vault) -> Option<Home> {
@@ -69,7 +71,7 @@ impl Home {
     fn new(id: &str, both: &[u8]) -> Option<Home> {
         let (key, token) = both.split_first_chunk::<32>()?;
         let (key, token) = (StaticSecret::from(*key), Raw::try_from(token).ok()?);
-        Some(Home { public: PublicKey::from(&key).to_bytes(), key, token, room: noise::room(&token), secret: format!("link/{id}"), copy: false })
+        Some(Home { public: PublicKey::from(&key).to_bytes(), key, token, room: noise::room(&token), secret: format!("link/{id}"), copy: false, fresh: false })
     }
 
     fn remember(&self, file: &Path, here: &Path) {
@@ -120,7 +122,7 @@ mod tests {
         let (d, v) = (folder(), Drawer::default());
         let (a, b) = (Home::open(&d, &v), Home::open(&d, &v));
         assert_eq!((a.public, a.token, a.room.len()), (b.public, b.token, 26));
-        assert!(!b.copy);
+        assert!(!b.copy && a.fresh && !b.fresh);
         let card = std::fs::read_to_string(d.join("link/home.json")).unwrap();
         assert!(!card.contains(&noise::b64(&a.token)));
         assert_ne!(Home::open(&d, &Drawer::default()).public, a.public); // 열쇠가 없는 PC 로 옮겨 오면 새로 만든다
