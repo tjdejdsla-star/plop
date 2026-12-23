@@ -118,7 +118,7 @@ pub const CATS: &[Cat] = &[
     Cat { kind: Kind::Hub, label: "plop 자신 고치기", desc: "plop 의 코드 폴더에서 화면·서버 코드를 고치거나 시험을 돌려요. 설정·기록(data)과 권한을 정하는 코드는 여기에 들지 않고 늘 물어요.", default: Mode::Ask, modes: &[Mode::Allow, Mode::Ask, Mode::Block] },
     Cat { kind: Kind::Servers, label: "운영 서버 폴더", desc: "운영 중인 서버 폴더가 얽힌 일이에요.", default: Mode::Ask, modes: &[Mode::Ask, Mode::Block] },
     Cat { kind: Kind::Secret, label: "비밀 파일이 얽힌 동작", desc: "키, 토큰, 비밀번호 같은 이름이 보이는 일이에요.", default: Mode::Ask, modes: &[Mode::Ask, Mode::Block] },
-    Cat { kind: Kind::Delete, label: "지우기", desc: "파일이나 폴더를 지워요. 금지로 두면 지우는 대신 정리대기 폴더로 옮겨요.", default: Mode::Block, modes: &[Mode::Block, Mode::Ask] },
+    Cat { kind: Kind::Delete, label: "지우기", desc: "파일이나 폴더를 지워요. 허용하지 않으면 지우는 대신 정리대기 폴더로 옮겨요.", default: Mode::Block, modes: &[Mode::Block, Mode::Ask] },
 ];
 
 pub const PRESETS: &[Preset] = &[
