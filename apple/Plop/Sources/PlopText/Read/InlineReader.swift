@@ -256,7 +256,8 @@ nonisolated struct InlineReader {
                 for k in 0..<8 where level[k] > 0 { style.insert(Piece.Style(rawValue: 1 << UInt8(k))) }
                 let link = l < links.count && links[l].from <= i ? links[l].target : nil
                 let text = String(decoding: out[r], as: UTF8.self)
-                if let last = list.last, last.style == style, last.link == link {
+                // 앞 조각을 쥔 채로 이으면 이을 때마다 글을 통째로 베낀다
+                if list.last.map({ $0.style == style && $0.link == link }) == true {
                     list[list.count - 1].text += text
                 } else {
                     list.append(Piece(text, style, link: link))

@@ -84,7 +84,7 @@ nonisolated struct Ansi: Sendable {
             if back { line = [] }
             back = false
             guard line.reduce(0, { $0 + $1.text.utf8.count }) < Self.longest else { return }
-            if let last = line.last, last.style == style { line[line.count - 1].text += text } else { line.append(Span(text: text, style: style)) }
+            if line.last?.style == style { line[line.count - 1].text += text } else { line.append(Span(text: text, style: style)) }
         }
     }
 
