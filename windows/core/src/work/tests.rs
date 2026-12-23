@@ -118,10 +118,15 @@ fn a_waiting_job_says_why() {
     let d = open(json!({"parallel": 1}));
     d.fakes.add("claude", |_, _, stop| hold(stop, 5.0, "요약: 했어요"));
     let (a, b) = (d.add("하나"), d.add("둘"));
+    let thread = crate::threads::open(&d.app.store, None, "둘");
+    crate::threads::attach(&d.app.store, "job", b, thread);
     d.start();
     d.until(a, "running");
-    let why = d.app.store.wait_for(5.0, || desk(&d.app).wait_of(b));
+    let why = d.app.store.wait_for(5.0, || waits::of(&d.app.store, b));
     assert_eq!(why.as_deref(), Some("앞의 일이 끝나면 시작"));
+    let index = d.ask("GET", "/desktop", Value::Null).1;
+    let row = index["items"].as_array().unwrap().iter().find(|r| r["job"] == b).unwrap();
+    assert_eq!(row["sub"], "앞의 일이 끝나면 시작", "화면의 줄도 까닭을 말한다");
     assert!(cancel(&d.app, b));
     assert_eq!(d.status(b), "canceled");
 }
@@ -195,7 +200,7 @@ fn when_every_ai_is_limited_the_job_waits_and_goes_on() {
     });
     let id = d.add("보고서");
     d.start();
-    let why = d.app.store.wait_for(5.0, || desk(&d.app).wait_of(id)).unwrap();
+    let why = d.app.store.wait_for(5.0, || waits::of(&d.app.store, id)).unwrap();
     assert!(why.starts_with("한도가 풀리면 시작 · "), "{why}");
     assert!(d.notes(id).contains("사용 한도에 닿아 멈췄어요"));
     let calls = d.fakes.calls();
@@ -204,6 +209,26 @@ fn when_every_ai_is_limited_the_job_waits_and_goes_on() {
     let again = &d.fakes.calls()[1];
     assert!(again.resume.is_some() && calls[0].resume.is_none(), "같은 대화를 잇는다");
     assert!(again.prompt.contains("사용 한도 때문에 멈췄던 일이다"));
+}
+
+#[test]
+fn a_thread_says_when_its_limited_job_goes_on() {
+    let d = open(json!({}));
+    let notice = "You've hit your 5-hour limit · resets soon";
+    d.fakes.add("claude", move |_, _, _| Outcome { text: notice.into(), ..Outcome::failed(Fail::Limit, notice) });
+    let s = &d.app.store;
+    let id = d.add("보고서");
+    let thread = crate::threads::open(s, None, "보고서");
+    crate::threads::attach(s, "job", id, thread);
+    d.start();
+    let why = s.wait_for(5.0, || waits::of(s, id)).unwrap();
+    assert!(why.starts_with("한도가 풀리면 시작 · "), "{why}");
+    let row = d.ask("GET", "/threads", Value::Null).1["threads"][0].take();
+    assert_eq!(row["sub"], why);
+    let seen = d.ask("GET", &format!("/threads/{thread}"), Value::Null).1;
+    let line = seen["items"].as_array().unwrap().iter().find(|i| i["kind"] == "job").unwrap();
+    assert_eq!(line["now"], why);
+    assert_eq!(s.job(id).unwrap().v("result_text"), &Value::Null, "한도 안내는 한 일이 아니다");
 }
 
 #[test]

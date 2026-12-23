@@ -170,11 +170,20 @@ fn the_card_speaks_plainly() {
     let b = bench(json!({}));
     let a = b.app.store.ask(b.card("git push origin main")).unwrap();
     let card = b.app.store.ask_card(&a);
-    assert_eq!(card["title"], "바깥으로 보내도 될까요");
+    assert_eq!(card["title"], "GitHub에 올려도 될까요?");
     assert_eq!(card["does"], json!(["깃 저장소에 올리기(push)"]));
     assert_eq!(card["if_yes"], pc!("내용이 이 PC 밖으로 나가요. 보낸 것은 되돌리기 어려워요."));
     assert_eq!(card["detail"], "git push origin main");
     assert_eq!(card["remember"], true);
+}
+
+#[test]
+fn a_secret_file_in_the_work_folder_is_not_called_outside() {
+    let b = bench(json!({}));
+    let Verdict::Ask(id) = b.by(b.job, "Read", json!({"file_path": r"D:\Work\.env"})) else { panic!("묻지 않았어요") };
+    let card = b.app.store.ask_card(&b.app.store.ask(id).unwrap());
+    assert_eq!(card["title"], "비밀번호가 든 파일을 봐도 될까요?");
+    assert_eq!(card["why"], "'비밀 파일이 얽힌 동작' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.");
 }
 
 #[test]

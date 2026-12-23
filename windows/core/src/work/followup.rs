@@ -64,6 +64,15 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 끝났거나 멈춘 일을 이어서 시킨다. label 은 새 단계의 이름. 그사이 상태가 바뀌었으면 false.
+pub fn follow(app: &A, j: &Row, text: &str, label: &str) -> bool {
+    let hit = app.store.requeue_followup(j, text, Some(label), json!({"error": null, "finished": null}));
+    if hit {
+        desk(app).ring();
+    }
+    hit
+}
+
 /// 아직 시작하지 않은 일의 지시에 보탠다.
 fn add_words(app: &A, j: &Row, text: &str) {
     let jid = j.i("id");

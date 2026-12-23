@@ -27,11 +27,20 @@ import AppKit
         pulse.start()
         Task {
             // 창이 뜨고 나무가 읽힐 때까지
-            for _ in 0..<200 where Tree.windows.isEmpty || read().nodes.count < 2 { try? await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<200 where Tree.windows.isEmpty || read().nodes.count < 2 {
+                unhide()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
             tell(["hello": ProcessInfo.processInfo.environment["PRESS_WHO"] ?? "", "window": Tree.windows.first?.windowNumber ?? 0])
             let line = line
             Thread { Self.listen(line) }.start()
         }
+    }
+
+    /// 묶음 앱은 숨은 채로 켜질 때가 있다. 앞에 나서지 않고 창만 꺼낸다(창은 배경 그림 뒤에 있다).
+    private func unhide() {
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        NSApp.windows.first?.orderFrontRegardless()
     }
 
     private nonisolated static func connect(_ port: UInt16) -> Int32 {
@@ -63,6 +72,10 @@ import AppKit
 
     private func take(_ order: Data) async {
         guard let order = (try? JSONSerialization.jsonObject(with: order)) as? [String: Any], let name = order["do"] as? String else { return tell(["error": "알 수 없는 말"]) }
+        for _ in 0..<40 where Tree.windows.isEmpty {
+            unhide()
+            try? await Task.sleep(for: .milliseconds(25))
+        }
         tell(await run(name, order))
     }
 
@@ -105,10 +118,9 @@ import AppKit
         case "drag": pulse.reset(); await drag(spot, to: CGPoint(x: number("x2"), y: number("y2")), in: window)
         case "hover": hover(spot, in: window)
         case "hit": return hit(spot, in: window)
-        case "rest", "again": NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
-        case "raw":
-            let kinds: [NSEvent.EventType] = [.leftMouseDown, .leftMouseUp, .mouseMoved, .leftMouseDragged]
-            mouse(kinds[Int(number("t"))], spot, in: window, Int(number("n")))
+        case "rest", "again":
+            menu = nil
+            NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
         case "bye": exit(0)
         default: return ["error": "모르는 말 \(name)"]
         }

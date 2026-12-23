@@ -25,6 +25,7 @@ public struct SearchPanel: View {
     @State private var bringing: String?
     @State private var commands: [Command] = []
     @State private var settings: [SettingItem] = []
+    @AppStorage(Taste.Key.light) private var light = Taste.Light.system
 
     public init(close: (() -> Void)? = nil) { self.close = close }
 
@@ -42,9 +43,18 @@ public struct SearchPanel: View {
             .onKeyPress(.escape) { leave() }
             .onChange(of: search.text) { open = [] }
             .onChange(of: Seen(search)) { gather() }
+            .onChange(of: plop.threads.bench.value) { search.renew() }
+            .onChange(of: plop.projects.cards.value) { search.renew() }
+            .onChange(of: plop.memos.page.value) { search.renew() }
+            .task { await plop.threads.bench.watch() }
+            .task { await plop.projects.cards.watch() }
+            .task { await plop.memos.page.watch() }
             .task {
                 commands = Command.all()
                 settings = SettingItem.all
+                #if DEBUG
+                if let typed = UserDefaults.standard.string(forKey: "typed") { search.text = typed }
+                #endif
                 gather()
                 others = await search.others()
                 gather()
@@ -55,12 +65,12 @@ public struct SearchPanel: View {
 
     private func head(_ search: Search) -> some View {
         @Bindable var search = search
-        return VStack(spacing: Space.small) {
+        return VStack(alignment: .leading, spacing: Space.small) {
             Field($search.text, say("무엇이든 찾기"), .search, focus: $typing) { press(current) }
             if !search.text.isEmpty { Chooser($search.place, Self.places) }
         }
-        .frame(maxWidth: Extent.reading)
-        .padding(.horizontal, Space.side)
+        .frame(maxWidth: Extent.home, alignment: .leading)
+        .padding(.horizontal, Space.small + Space.tight)
         .padding(.vertical, Space.small)
         .frame(maxWidth: .infinity)
     }
@@ -159,6 +169,10 @@ public struct SearchPanel: View {
         case .ask(let text):
             plop.send(Line(text))
             finish(.home)
+        case .light(let new): light = new
+        case .hold(let on):
+            plop.hold(on)
+            plop.remark(on ? say("하던 일을 모두 멈췄어요") : say("다시 시작했어요"))
         case .bring(let one):
             guard bringing == nil else { return }
             bringing = hit.id

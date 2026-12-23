@@ -1,18 +1,19 @@
 /* 홈: 어디서 할지 고르지 않고 맡기는 곳. 큰 물방울이 일을 나눠 보내고, 오른쪽에는 내가 볼 것만 모인다.
    프로젝트와 스레드를 고르지 않은 plop 대화가 곧 홈이라, 보내는 길과 초안은 작업실과 같은 것을 쓴다. */
 const isHome=()=>!X.project&&!X.thread&&!X.tool;
-const FRESH=new Set();
+const FRESH=new Map();   // 이번에 홈에서 맡긴 스레드와 보낸 때. 한 번에 나눈 것끼리는 때가 같다
 let homeSide='todo',sayTimer=0,sayTurn=0,saying=false,sayId=0,sayText='';
 let seenAnswer=null,answerAfter=-1,answerUntil=0,answerTimer=0;
 function goHome(focus=true){
  visit('');
  if(focus)q('#entry').focus({preventScroll:true})
 }
-function goWork(){
+function goWork(mode){
  const last=X.last||read('route',{})||{};let t=item(last.id);
  const p=t?.project||(projectExists(last.p)?last.p:names()[0]||'');
  if(!t&&!p)t=historyRows()[0];   // 프로젝트가 없으면 가장 최근 스레드
- visit(p,t?.id||0)
+ const shut=X.folded.has(p);visit(p,t?.id||0,mode);
+ if(shut){X.folded.add(p);write('folded',[...X.folded]);renderTree()}   // 새로 연 것이 아니라 돌아온 것이라, 접어 둔 그대로
 }
 /* 스레드 밖에서 온 내 차례: 확인 카드와 답을 기다리는 글. 왼쪽 메뉴의 수(turnCount)에 드는 것은 여기에 모두 보인다 */
 function others(){
@@ -20,6 +21,8 @@ function others(){
  const left=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length-rows.length;
  return left>0?[...rows,{k:'all',id:0,t:'다른 요청 '+left+'개',s:'',n:left}]:rows
 }
+/* 내가 답할 것의 수. 한 스레드가 여럿을 물으면 그 수만큼. 왼쪽 메뉴와 홈이 같은 수를 보인다 */
+const turns=()=>ids().filter(t=>t.phase==='me').length+others().reduce((n,o)=>n+(o.n||1),0);
 function openOther(k,id){
  auxiliary('inbox',()=>{
   if(k==='ask'){push({t:'ask',id:String(id)});return}
@@ -34,10 +37,12 @@ function choicesFor(t){
  return compact?acts.map((a,i)=>btn('decide',a.label,esc(a.label),'text '+(!i?'primary':'soft'),
   {key:decisionKey(t,a),i,id:t.id},X.decisions.has(t.id)?'disabled':'')).join(''):textBtn('decision-details','확인하기','primary',{id:t.id})
 }
-const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p><div class="answers">${choicesFor(t)}</div></section>`;
+const doesFor=t=>askDoes(t.need).slice(0,3).map(s=>`<small class="does">${esc(s)}</small>`).join('');
+const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p>${doesFor(t)}<div class="answers">${choicesFor(t)}</div></section>`;
+/* 하는 중이거나 기다리는 것만. 끝난 것으로 채우지 않는다. 방금 맡긴 것, 그다음은 새로 맡긴 것부터 */
 function flowRows(){
- const rows=ids(),live=rows.filter(t=>FRESH.has(t.id)||t.phase==='run'||['wait','apply','later'].includes(t.phase));
- return (live.length?live:rows).sort((a,b)=>(FRESH.has(b.id)-FRESH.has(a.id))||(b.entry||0)-(a.entry||0)||a.id-b.id).slice(0,6)
+ const sent=t=>FRESH.get(t.id)||0;
+ return ids().filter(t=>FRESH.has(t.id)||MOVING.includes(t.phase)).sort((a,b)=>sent(b)-sent(a)||(sent(a)?a.id-b.id:(b.job||0)-(a.job||0)||b.id-a.id)).slice(0,6)
 }
 const STEPS={send:['한 줄 맡겨 보기','pencil'],phone:['아이폰 연결하기','phone'],schedule:['예약 하나 만들기','loop']};
 function firstSteps(){
@@ -52,7 +57,7 @@ function renderHome(){
   <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(soon.has(t.id)?' soon':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
  const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new'),more=others();
- setHtml('#side-tabs',[['todo','확인할 것',me.length+more.reduce((n,o)=>n+(o.n||1),0)+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
+ setHtml('#side-tabs',[['todo','확인할 것',turns()+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
  const talk=homeSide==='talk';
  if(setHtml('#side-body',talk?`<div class="past">${generalBody()||empty('지난 대화가 없어요')}</div>`:
   (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+
@@ -153,8 +158,11 @@ function openSea(){
   const came=[],seen=new Set(),was=new Map(phase);
   for(const t of ids())phase.set(t.id,t.phase);
   const over=[...was].filter(([id,p])=>MOVING.includes(p)&&['new','done'].includes(phase.get(id))).map(([id])=>id);
+  const shelf=spot(q('#home-main')),low=shelf.y+shelf.h/2;
   for(const el of qa('#home-flow [data-drop]')){
-   const id=el.dataset.drop,p=spot(el);seen.add(id);let r=rows.get(id);
+   const id=el.dataset.drop,p=spot(el);
+   if(p.y+p.h/2>low){reveal(+id);continue}   // 작성칸 뒤로 굴러 들어간 줄. 물은 맨 위에 그려져, 맺어 두면 작성칸을 덮는다
+   seen.add(id);let r=rows.get(id);
    if(r){water.moveRow(r,p.x,p.y);if(!hid.has(+id))water.plant(r)}
    else{rows.set(id,r={id:+id,x:p.x,y:p.y,b:null});if(hid.has(+id))came.push(r);else water.plant(r)}
   }

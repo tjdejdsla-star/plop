@@ -96,6 +96,8 @@ def press(place, bodies, doors, out, given, with_frame):
     chosen, skipped = (found, []) if given.all else sample(found)
     skipped += [f"{t.kind} `{t.title}`: 꺼져 있어 누르지 않음" for t in chosen if not t.enabled]
     board.add([t for t in chosen if t.enabled])
+    if not given.only:
+        board.add(first.probes(first.back(), keep))
     workers = [first] + [Worker(bodies[i], doors[i], place, board, start) for i in range(1, len(bodies))]
     numbers = iter(range(1, 10000))
     lock, broken = threading.Lock(), []
@@ -111,7 +113,8 @@ def press(place, bodies, doors, out, given, with_frame):
                 row = None
                 try:
                     row = worker.trial(target, given.rounds)
-                    row["picture"] = photo(worker, row, folder, lock, numbers)
+                    if row:
+                        row["picture"] = photo(worker, row, folder, lock, numbers)
                 except (Died, Stuck) as why:
                     row = {"target": target, "tries": [], "bad": [f"도구가 끝까지 눌러 보지 못함({type(why).__name__})"], "picture": None}
                     worker.fresh()

@@ -13,8 +13,9 @@ function insertFeedback(text){
  }
  addText(text)
 }
-const jobFile=()=>X.panel?.file||asList(D.done).find(r=>+r.id===X.job)?.file;
-const jobURL=()=>API+'/jobs/'+X.job+'/file';
+const jobFile=()=>X.panel?.file||(X.panel?.status==='done'?null:asList(D.done).find(r=>+r.id===X.job)?.file);   // 끝난 작업에 파일이 없다면 그새 지운 것이다
+/* 이어 시키면 같은 일이 같은 이름의 파일을 고친다. 마지막으로 손댄 때와 다시 불러오기를 누른 때를 붙여야 글도 그림도 새 것을 읽는다. 보고를 다듬는 일(gate)은 파일을 건드리지 않는다 */
+const jobURL=()=>API+'/jobs/'+X.job+'/file?v='+Math.max(0,...asList(X.panel?.runs).filter(r=>r.kind!=='gate').map(r=>+r.finished||0))+(X.asked?'-'+X.asked:'');
 function chooseJob(id,force=false,owner=0,load=true){
  if(!force&&X.job===+id)return;
  cancelTerm();inspectorRequest?.abort();X.job=+id||0;X.owner=+owner||0;X.panel=X.patch=null;X.file='';X.fileData=null;X.folder='';
@@ -22,12 +23,13 @@ function chooseJob(id,force=false,owner=0,load=true){
  if(!load||!seesPanel())return;
  loadPanel()
 }
-async function loadPanel(quiet=false){
+async function loadPanel(quiet=false,again=false){
  const seq=++X.panelSeq,id=X.job;
+ if(again)X.asked=Date.now();
  inspectorRequest?.abort();inspectorRequest=new AbortController();const sig=inspectorRequest.signal;
  const ready=()=>seq===X.panelSeq&&!sig.aborted&&X.on;
  if(!quiet){X.panelBusy=!!id;X.panelError=X.diffError=false;renderInspector()}
- if(X.tab==='files'&&!quiet)browse(X.folder||'');
+ if(X.tab==='files'&&!quiet)again&&X.fileData?browse(X.fileData.path,true):browse(X.folder||'');
  if(X.tab==='terminal'&&!quiet)loadTerms();
  if(!id)return;
  const loadJob=jget('/jobs/'+id+'?desktop=1',sig).then(data=>{
@@ -49,7 +51,7 @@ function showPanel(tab,force=true){
 function look(d){
  const t=item(d.id),job=Number(d.job)||t?.job;
  if(!job){if(t)visit(t.project,t.id);else message('아직 결과가 없어요');return}
- if(!inWork()&&t){visit(t.project,t.id)}
+ if(!inWork()){if(!t){pickMade(job);return}visit(t.project,t.id)}   // 홈과 메모에는 결과를 보일 자리가 없다
  X.pin=false;chooseJob(job,false,t?.id,false);showPanel('preview',!X.panel||+X.panel?.id!==job);
  renderConversation()
 }
@@ -142,7 +144,7 @@ function preview(j,f){
  }
  if(f?.kind==='pdf')return `<iframe class="pdf" title="PDF 문서" src="${src}"></iframe>`;
  if(f?.kind==='video'||f?.kind==='audio')return `<div class="media"><${f.kind} controls preload="metadata" src="${src}"></${f.kind}></div>`;
- if(f?.kind==='text')return `<article class="report"><div data-plain="${X.job}" class="plain-doc">${loadable()}</div></article>`;
+ if(f?.kind==='text')return `<article class="report"><div data-plain="${src}" class="plain-doc">${loadable()}</div></article>`;
  const v=j?.result_text||j?.summary||j?.error||j?.wait_why||'';
  const noText=['running','planning'].includes(j?.status)?loadable('결과 대기 중'):
   f?'':empty(({done:'완료',failed:'작업 중단',canceled:'취소됨',queued:'대기 중'})[j?.status]||'작업 기록','',textBtn('details','세부 내용','',{job:X.job}));
@@ -150,7 +152,7 @@ function preview(j,f){
 }
 async function readTextFile(id){
  const el=q('[data-plain]'),sig=inspectorRequest?.signal;if(!el)return;
- try{const res=await fetch(jobURL(),{cache:'no-store',signal:sig});
+ try{const res=await fetch(el.dataset.plain,{cache:'no-store',signal:sig});
   if(!res.ok||Number(res.headers.get('content-length'))>2500000)throw Error();
   const text=await res.text();if(id!==X.job||!el.isConnected)return;
   const f=jobFile(),name=String(f?.name||''),ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
@@ -207,7 +209,8 @@ function patchInfo(i){
   for(const site of asList(diff.sites)){
    const paths=expected.get(site.name);
    if(!paths||!site.patch)continue;
-   for(const part of site.patch.split(/(?=^diff --git )/m)){
+   const parts=site.patch.split(/(?=^diff --git )/m),last=parts.at(-1);   // 너무 길어 잘린 글은 끝의 파일만 모자란다
+   for(const part of parts){
     if(!part.startsWith('diff --git '))continue;
     const [first,...header]=part.split('\n',10),names=[];
     for(const line of header){
@@ -219,8 +222,9 @@ function patchInfo(i){
     if(sep>=0)names.push(first.slice(sep+3));
     const path=names.find(p=>paths.has(p));if(!path)continue;
     const key=JSON.stringify([X.job,site.name,path,site.range]);
-    results[paths.get(path)]={patch:part,key,cut:!!site.cut}
+    results[paths.get(path)]={patch:part,key,cut:!!site.cut&&part===last}
    }
+   if(site.cut)for(const n of paths.values())results[n]||={patch:'',key:'',cut:true}
   }
   indexedPatches.set(diff,results)
  }

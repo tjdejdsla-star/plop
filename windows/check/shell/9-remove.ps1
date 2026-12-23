@@ -4,8 +4,8 @@ $listed = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plop'
 Start-Resting
 Have-Work
 
-# 앱 목록에서 지우기를 누른 것과 같다. 지우는 프로그램은 제 사본(Un_….exe)으로 옮겨 가 창을 띄운다
-function Remover { Get-Process 'Un_*' -ErrorAction SilentlyContinue | Select-Object -First 1 }
+# 앱 목록에서 지우기를 누른 것과 같다. 지우는 프로그램은 임시 폴더의 제 사본(~nsu….tmp)으로 옮겨 가 창을 띄운다
+function Remover { Get-Process | Where-Object Path -like '*\~nsu*' | Select-Object -First 1 }
 function Remove-Page {
     Start-Process (Get-ItemProperty $listed).UninstallString.Trim('"')
     Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } } '지우기 창이 뜨지 않아요' 20

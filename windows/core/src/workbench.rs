@@ -105,10 +105,12 @@ fn row(b: &Brief, t: &Row, j: Option<&Row>, desktop: bool) -> Value {
         _ if ACTIVE.contains(&status) => ("run", Value::Null),
         _ => ("done", Value::Null),
     };
+    let now = || find(&b.running).map(|d| st(&d["now"]).to_string()).unwrap_or_default();
     let sub = match (phase, status) {
-        ("run", "queued") => "시작을 기다려요".into(),
+        // 왜 아직인지(한도, 같은 스레드의 앞 일 …) 알면 그것을 보인다
+        ("run", "queued") => Some(now()).filter(|why| !why.is_empty()).unwrap_or_else(|| "시작을 기다려요".into()),
         ("run", "planning") => "계획을 세우고 있어요".into(),
-        ("run", _) if desktop => find(&b.running).map(|d| st(&d["now"]).to_string()).unwrap_or_default(),
+        ("run", _) if desktop => now(),
         ("run", _) => String::new(),
         _ => match st(&detail["need"]["sub"]) {
             "" => st(&detail["sub"]).to_string(),

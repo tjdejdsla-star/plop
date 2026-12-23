@@ -11,10 +11,10 @@ const memoRows=()=>memoSets().flatMap(([,key,rows])=>rows.map(m=>({key,id:String
 const oldCount=()=>S.memos.filter(m=>m.state==='folded').length+asList(S.sugHid).length;
 /* 지우거나 보관하면 바로 아래 것으로 넘어간다 */
 const nextOf=(rows,left)=>{const i=rows.findIndex(r=>r.key===X.pick?.key&&r.id===X.pick.id),l=left();return i<0?null:l[Math.min(i,l.length-1)]||null};
-/* 읽는 중인 메모와 찾는 중인 자료는 이 화면을 보는 동안 끝날 때까지 다시 받는다. 찾아 달라고 했으면 어떻게 됐는지 말한다 */
+/* 읽는 중인 메모와 맡긴 일, 찾는 중인 자료는 이 화면을 보는 동안 끝날 때까지 다시 받는다. 찾아 달라고 했으면 어떻게 됐는지 말한다 */
 function memoWatch(){
  if(ME.asked&&!ME.busy&&!S.sugBusy){ME.asked=false;message(S.sugWhy||'새 자료를 찾아 뒀어요')}
- const read=S.memos.some(m=>m.state==='reading'||m.talkWait),find=S.sugBusy;
+ const read=S.memos.some(m=>m.state==='reading'||m.talkWait||m.applied?.st==='run'),find=S.sugBusy;
  if(ME.eye||!read&&!find)return;
  ME.eye=setTimeout(()=>{ME.eye=0;if(X.tool!=='memo')return;if(read)memoAgain();if(find)sugAgain()},3000)
 }

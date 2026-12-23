@@ -14,7 +14,7 @@ struct RoomKnow: View {
     private static let known = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"]
 
     var body: some View {
-        Column(width: Extent.reading, gap: Space.group) {
+        Column(gap: Space.group) {
             RoomMemory(name: name)
             RoomRules(name: name)
             if !guides.isEmpty {
@@ -104,12 +104,12 @@ private struct SheetPaper: View {
         saving = true
         Task {
             do throws(Fault) {
-                try await plop.write(sheet: sheet, text, over: over)
+                try await plop.revise(sheet: sheet, text, over: over)
                 isBehind = false
             } catch .refused(status: 409, say: _) {
                 isBehind = true
             } catch {
-                plop.complain(error.line)
+                plop.remark(error.line)
             }
             saving = false
         }

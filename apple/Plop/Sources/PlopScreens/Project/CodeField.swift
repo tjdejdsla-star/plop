@@ -1,9 +1,5 @@
-import CoreTransferable
-import PlopData
 import PlopDesign
-import PlopStore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 파일을 고치는 칸. 시스템이 따옴표를 굽거나 줄표를 잇는 것을 끈다. 코드가 그러면 깨진다.
 struct CodeField {
@@ -95,34 +91,3 @@ extension CodeField: UIViewRepresentable {
     }
 }
 #endif
-
-/// 다른 앱에 건넬 파일 하나. 받을 앱을 고른 뒤에야 가져온다.
-nonisolated struct Parcel: Transferable {
-    let media: Media
-    let name: String
-    let loader: Loader
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .data) { parcel in
-            SentTransferredFile(try await parcel.loader.file(parcel.media, named: parcel.name))
-        }
-        .suggestedFileName { $0.name }
-    }
-}
-
-/// 위 막대의 보내기 단추.
-struct SendButton: View {
-    let parcel: Parcel
-
-    var body: some View {
-        ShareLink(item: parcel, preview: SharePreview(parcel.name)) {
-            #if os(macOS)
-            Glyph(.share, 15, .medium).foregroundStyle(Tone.muted).frame(width: 32, height: 32).glass(Circle(), interactive: true)
-            #else
-            Glyph(.share, 17, .medium)
-            #endif
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(say("다른 앱으로 보내기"))
-    }
-}

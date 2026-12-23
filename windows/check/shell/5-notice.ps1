@@ -8,7 +8,7 @@ $asks = @{ when = '설치'; plan = @{ title = '사진 정리 도구 설치하기
         @{ end = "다 했어요.`n`n요약: 도구를 깔았어요.`n파일: 없음"; refused = "다 했어요.`n`n요약: 허락이 없어 깔지 않았어요.`n파일: 없음" }) }
 $ends = @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ wait = 3 }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: 없음" }) }
 $picks = @{ when = '골라'; plan = @{ title = '표지 고르기' }; do = @(
-        @{ choose = @{ question = '표지는 어느 색이 좋아요?'; options = @(@{ label = '파랑' }, @{ label = '초록' }); recommended = 0 }; wait = 40 },
+        @{ choose = @{ q = '표지는 어느 색이 좋아요?'; options = @(@{ label = '파랑' }, @{ label = '초록' }); rec = 0 }; wait = 40 },
         @{ end = "다 했어요.`n`n요약: 표지를 골랐어요.`n파일: 없음" }) }
 $fails = @{ when = '망가'; plan = @{ title = '망가지는 일' }; do = @(@{ fail = '프로그램이 갑자기 멈췄어요' }) }
 $drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; do = @(

@@ -69,7 +69,7 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
   if(width<700){   // 좁은 화면 머리줄: 오른쪽 유리 동그라미가 이 프로젝트의 스레드 목록을 연다
     await wd.locator('.rm-lsb').click();
     assert.deepEqual(await wd.locator('.rm-ls:popover-open button').allInnerTexts(),['글자 크기 키우기']);
-    await wd.locator('.rm-lsb').click();   // Esc 는 뒤로 가기라 단추로 닫는다
+    await wd.locator('.rm-lsb').click();   // 단추로도 닫힌다
   }
   const input=wd.locator('[data-in="room:사진"]').last();
   if(width===390){

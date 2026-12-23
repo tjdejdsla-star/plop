@@ -51,6 +51,9 @@ static double real(double x) { return isfinite(x) ? x : 0; }
 
 - (void)setUp { self.continueAfterFailure = YES; }
 
+/// 앱이 죽는 것도 우리가 적을 일이지 이 시험의 실패가 아니다. 실패로 남으면 XCTest 가 기기의 기록을 몇 분씩 모은다.
+- (void)recordIssue:(XCTIssue *)issue {}
+
 /// 앱이 가만히 있을 때까지 기다리는 것을 끈다. 도는 고리나 물방울이 있으면 끝없이 기다린다. 잠잠해졌는지는 우리가 본다.
 - (void)stopWaiting {
     unsigned count = 0;
@@ -178,6 +181,9 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     if (type == XCUIElementTypeStatusBar || type == XCUIElementTypeScrollBar) return;
     NSInteger here = self.nodes.count;
     CGRect box = it.frame;
+    NSArray<id<XCUIElementSnapshot>> *children = it.children;
+    // 스위치는 줄 전체와 그 안의 진짜 스위치, 둘로 나온다. 이름은 줄의 것을, 자리는 진짜의 것을 쓴다
+    if (type == XCUIElementTypeSwitch && children.count == 1 && children[0].elementType == XCUIElementTypeSwitch) box = children[0].frame, children = @[];
     if (type == XCUIElementTypeTabBar) part = @"tab";
     NSString *role = roles()[@(type)] ?: @"AXGroup";
     if (type == XCUIElementTypeKeyboard) role = @"AXKeyboard";
@@ -195,7 +201,7 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     }];
     if (type == XCUIElementTypeKeyboard) return;
     if (isScroll) clip = CGRectIntersection(clip, box);
-    for (id<XCUIElementSnapshot> child in it.children) [self walk:child up:here scroll:scroll clip:clip part:part];
+    for (id<XCUIElementSnapshot> child in children) [self walk:child up:here scroll:scroll clip:clip part:part];
 }
 
 /// 보이는 것이 잠깐 그대로일 때까지.
