@@ -207,6 +207,8 @@ Section
   WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" $0
 
   Call WebView
+  ; 화면 부품은 처음 한 번 자리를 차리느라 몇 초가 걸린다. '마침'을 누르기 앞에 미리 해 둔다
+  Exec '"$INSTDIR\plop.exe" --warm'
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/BOOT" $1
