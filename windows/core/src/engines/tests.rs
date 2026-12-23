@@ -229,6 +229,12 @@ fn codex_may_not_run_a_command_while_it_only_talks() {
 }
 
 #[test]
+fn codex_hears_why_it_was_refused() {
+    let out = play(&codex(), ask(Role::Work, Tools::All, "명령을 해 봐"), &Stop::default()).1;
+    assert!(out.text.starts_with("명령: decline · 방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: ") && out.text.contains("지우"), "{}", out.text);
+}
+
+#[test]
 fn codex_plans_in_the_given_shape_and_says_its_limit() {
     let plan = Req { schema: Some(json!({"type": "object"})), ..ask(Role::Plan, Tools::None, "나눠 줘") };
     assert_eq!(play(&codex(), plan, &Stop::default()).1.data, Some(json!({"items": []})));
@@ -266,11 +272,23 @@ fn gemini_talks_and_says_its_limit() {
     let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
     let (seen, out) = play(&gemini, ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
     assert!(out.ok() && !out.text.is_empty(), "{out:?}");
-    assert!(!deltas(&seen).is_empty() && out.session.as_deref() == Some("agy-conv-1"));
+    // 윈도우의 가짜는 .cmd 라 글을 명령줄에 싣지 않는다
+    let session = if cfg!(windows) { "agy-acp-1" } else { "agy-conv-1" };
+    assert!(!deltas(&seen).is_empty() && out.session.as_deref() == Some(session));
     for (role, tools) in [(Role::Talk, Tools::Read), (Role::Work, Tools::All)] {
         assert_eq!(play(&gemini, ask(role, tools, "제미나이한도"), &Stop::default()).1.fail, Some(Fail::Limit));
     }
     assert_eq!(play(&gemini, ask(Role::Work, Tools::All, "한도글만"), &Stop::default()).1.fail, Some(Fail::Limit));
+}
+
+#[test]
+fn gemini_takes_a_text_too_long_for_the_command_line_and_still_writes_nothing() {
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let req = ask(Role::Talk, Tools::Read, &"긴 글 ".repeat(20_000));
+    let cwd = req.cwd.clone();
+    let (seen, out) = play(&gemini, req, &Stop::default());
+    assert!(out.ok() && out.text.contains("쓰기를 거절당함"), "{out:?}");
+    assert!(!deltas(&seen).is_empty() && std::fs::read_dir(cwd).unwrap().next().is_none());
 }
 
 /// 물을 때마다 다음 답을 주는 가짜 모델 서버. (주소, 받은 부탁들)

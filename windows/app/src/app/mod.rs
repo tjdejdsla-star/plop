@@ -10,6 +10,7 @@
 //! ```
 //! 이미 켜져 있으면 그 plop 에게 넘기고 끝난다.
 mod answer;
+mod bead;
 mod boot;
 mod door;
 mod keys;
@@ -99,7 +100,8 @@ pub fn run(args: &[String]) -> i32 {
     win::run(|m| shell.first(m));
     let ending = Instant::now();
     core.stop();
-    rt.shutdown_timeout(Duration::from_secs(2));
+    // 막 적던 것(창의 자리)이 끝날 틈만 준다. AI 의 답처럼 오래 걸리는 것은 기다리지 않는다
+    rt.shutdown_timeout(Duration::from_millis(500));
     plop_core::note!("끝냈어요: {}ms", ending.elapsed().as_millis());
     0
 }

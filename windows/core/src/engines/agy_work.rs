@@ -1,4 +1,4 @@
-//! 맡긴 일을 `agy acp`(Agent Client Protocol)로 돌린다(server/engines/acp.py). 명령과 파일 고치기의 허용을 plop 에 묻는다.
+//! `agy acp`(Agent Client Protocol)로 돌린다(server/engines/acp.py). 명령과 파일 고치기의 허용을 plop 에 묻는다.
 //! 규약: initialize → session/new(또는 load) → session/prompt. 그사이 session/update 로 말과 도구가 온다.
 use super::agy::{shaped, Agy};
 use super::find::Program;
@@ -95,12 +95,15 @@ impl Turn {
         Ok(())
     }
 
-    /// 새 대화를 열거나 지난 대화를 잇는다. 지난 대화를 못 찾으면 새로 연다.
+    /// 새 대화를 열거나 지난 대화를 잇는다. 지난 대화를 못 찾으면 일은 새로 열고, 대화는 앞에서 한 말을 다시 붙여 묻게 돌려보낸다.
     fn open(&mut self, req: &Req, can: &Value, rpc: &mut Rpc) -> Result<(), String> {
         if let Some(id) = req.resume.as_ref().filter(|_| can["agentCapabilities"]["loadSession"] == true) {
             if rpc.call("session/load", json!({"sessionId": id, "cwd": req.cwd, "mcpServers": []}), START).is_ok() {
                 self.session = id.clone();
                 return Ok(());
+            }
+            if req.tools != Tools::All {
+                return Err("지난 대화를 열지 못했어요.".into());
             }
         }
         let new = rpc.call("session/new", json!({"cwd": req.cwd, "mcpServers": []}), START)?;
@@ -210,6 +213,9 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     let path = first(raw, &PATHS).or_else(|| call["locations"][0]["path"].as_str().map(String::from));
     let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input });
     let command = first(raw, &COMMANDS);
+    if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
+        return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());
+    }
     match (kind, path, command) {
         (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": raw["description"]})),
         ("execute", _, None) => Err("실행할 명령이 빠졌어요.".into()),

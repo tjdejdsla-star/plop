@@ -217,7 +217,7 @@ impl Claude {
         for k in NOT_OURS {
             c.env_remove(k);
         }
-        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d)));
+        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d))).envs(set::extra_env(&self.conf));
         // 확인 카드의 답을 기다리는 동안 도구가 시간이 넘었다고 끊지 않게
         c.env("MCP_TOOL_TIMEOUT", ((ask_wait_min() + 10) * 60_000).to_string());
         if !needs_connectors(req) {

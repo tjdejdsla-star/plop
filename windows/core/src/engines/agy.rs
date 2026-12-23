@@ -1,6 +1,7 @@
 //! Gemini(Antigravity CLI `agy`, Google 계정 로그인). server/engines/agy.py 의 자리.
-//! 대화와 나누기는 `--print` 로 한 번에 묻고, 맡긴 일은 허용을 물을 수 있는 `agy acp` 로 돌린다(agy_work.rs).
+//! 대화와 나누기는 `--print` 로 한 번에 묻고, 맡긴 일과 명령줄에 실을 수 없는 글은 `agy acp` 로 돌린다(agy_work.rs).
 //! 지시문을 따로 주는 옵션이 없어 글 앞에 붙인다. 대화에 남으므로 이어 말할 때는 다시 붙이지 않는다.
+use super::cli::Next;
 use super::find::{self, Look, Program};
 use super::link::Maker;
 use super::*;
@@ -30,7 +31,7 @@ pub const MAKER: Maker = Maker {
 
 /// 종량제 열쇠. 있으면 구독 대신 이것으로 값을 치른다.
 const KEYS: [&str; 3] = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI"];
-/// 윈도우의 명령줄에 담을 수 있는 글자에서 옵션 몫을 뺀 것. 이 AI 는 글을 명령줄로만 받는다.
+/// 윈도우의 명령줄에 담을 수 있는 글자에서 옵션 몫을 뺀 것. `--print` 는 글을 명령줄로만 받는다.
 const LINE: usize = 30_000;
 const MODELS: Duration = Duration::from_secs(1800);
 /// 목록을 받지 못했을 때(로그인 전). 고를 때마다 몇 초씩 다시 묻지 않게.
@@ -64,7 +65,7 @@ impl Agy {
         for k in KEYS {
             c.env_remove(k);
         }
-        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d)));
+        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d))).envs(set::extra_env(&self.conf));
         c
     }
 
@@ -97,12 +98,14 @@ impl Agy {
         })
     }
 
+    /// 글을 명령줄에 실을 수 있나. .cmd 를 거치면 줄바꿈과 따옴표도 깨진다.
+    fn fits(p: &Program, req: &Req) -> bool {
+        !p.batch() && Agy::text(req).encode_utf16().count() <= LINE
+    }
+
     /// 한 번 묻고 답을 받는다.
     fn print(&self, p: &Program, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let text = Agy::text(req);
-        if cfg!(windows) && (p.batch() || text.encode_utf16().count() > LINE) {
-            return Outcome::failed(Fail::Other, "글이 길어 Gemini 에게 한 번에 줄 수 없어요.");
-        }
         let started = Instant::now();
         let mut cmd = self.command(p);
         // 글은 --print= 에 붙여야 한다. 띄어 쓰면 다음 옵션을 글로 읽는다
@@ -133,7 +136,7 @@ struct Reader {
 }
 
 impl Reader {
-    fn line(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> bool {
+    fn line(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> Next {
         match st(&m["event"]) {
             "init" => {
                 if let Some(id) = m["conversation_id"].as_str() {
@@ -144,11 +147,11 @@ impl Reader {
             "step_update" => self.step(&m["step_update"], on),
             "result" => {
                 self.result = m["result"].clone();
-                return true;
+                return Next::Last;
             }
             _ => {}
         }
-        false
+        Next::More
     }
 
     fn step(&mut self, s: &Value, on: &mut dyn FnMut(Event)) {
@@ -270,9 +273,10 @@ impl Engine for Agy {
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Gemini(agy)를 찾지 못했어요.") };
         let _ = std::fs::create_dir_all(&req.cwd);
-        match req.tools {
-            Tools::All => super::agy_work::run(self, &p, app, req, on, stop),
-            _ => self.print(&p, req, on, stop),
+        if req.tools == Tools::All || !Agy::fits(&p, req) {
+            super::agy_work::run(self, &p, app, req, on, stop)
+        } else {
+            self.print(&p, req, on, stop)
         }
     }
 }

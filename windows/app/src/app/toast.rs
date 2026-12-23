@@ -13,6 +13,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
+use windows::Win32::Foundation::WPN_E_PLATFORM_UNAVAILABLE;
 use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
 
 const AUMID: &str = "plop.app";
@@ -23,7 +24,7 @@ const LOGO: &[u8] = include_bytes!("../../resources/plop.png");
 
 pub struct Notice {
     /// 거둘 때 쓰는 이름("ask-12")
-    id: String,
+    pub id: String,
     title: String,
     text: String,
     /// 누르면 갈 자리("ask:12")
@@ -128,10 +129,11 @@ fn turns(core: &A) -> i64 {
     core.store.n(sql, [now()])
 }
 
-pub fn show(n: &Notice) {
-    if let Err(e) = try_show(n) {
-        plop_core::note!("알림을 내지 못했어요: {e}");
-    }
+/// 알림을 낸다. 윈도우의 알림 일꾼이 아직 없어서(막 로그인했거나 다시 켜지는 중) 못 냈으면 false. 그때는 조금 뒤에 다시 내면 된다.
+pub fn show(n: &Notice) -> bool {
+    let Err(e) = try_show(n) else { return true };
+    plop_core::note!("알림을 내지 못했어요: {e}");
+    e.code() != WPN_E_PLATFORM_UNAVAILABLE
 }
 
 fn try_show(n: &Notice) -> Result<()> {
