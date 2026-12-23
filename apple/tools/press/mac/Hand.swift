@@ -118,7 +118,9 @@ import AppKit
         case "drag": pulse.reset(); await drag(spot, to: CGPoint(x: number("x2"), y: number("y2")), in: window)
         case "hover": hover(spot, in: window)
         case "hit": return hit(spot, in: window)
-        case "rest", "again": NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
+        case "rest", "again":
+            menu = nil
+            NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
         case "bye": exit(0)
         default: return ["error": "모르는 말 \(name)"]
         }
