@@ -176,10 +176,9 @@ fn words_are_kept_when_there_is_no_ai() {
     assert_eq!(app().store.n("SELECT COUNT(*) FROM held WHERE reply=? AND state='wait'", [t.reply]), 1);
 }
 
-#[test]
-fn the_plan_splits_a_line_into_jobs() {
-    let t = asked("표지 만들고 목차도 정리해 줘");
-    let from = tasks::From { text: t.text.clone(), src: "hub", want: None, here: &t.here, handed: false };
+/// 받은 글 하나를 AI 가 둘로 나눈 뒤의 일들.
+fn planned(t: &Turn, src: &str) -> Vec<Row> {
+    let from = tasks::From { text: t.text.clone(), src, want: None, here: &t.here, handed: false };
     let new = tasks::add(app(), &from, &[t.text.clone()]);
     let planner = ai("planner", |_, _, _| Outcome {
         data: Some(json!({"items": [
@@ -189,7 +188,19 @@ fn the_plan_splits_a_line_into_jobs() {
     });
     plan::run(app(), new.entry, vec![(planner, String::new())]);
     plan::line_up(app(), new.entry, &t.here);
-    let jobs = jobs_of(&t);
+    jobs_of(t)
+}
+
+#[test]
+fn the_plan_splits_a_line_into_jobs() {
+    let jobs = planned(&asked("표지 만들고 목차도 정리해 줘"), "hub");
     assert_eq!(jobs.iter().map(|j| j.s("title")).collect::<Vec<_>>(), ["표지 만들기", "목차 정리하기"]);
     assert_eq!((jobs[0].json("plan")[1]["t"].clone(), jobs[1].s("uses")), (json!("살피기"), "web"));
+}
+
+#[test]
+fn words_from_outside_stay_one_job_as_written() {
+    let t = asked("바깥에서 온 글: 표지 만들고 목차도 정리해 줘");
+    let jobs = planned(&t, "signal");
+    assert_eq!(jobs.iter().map(|j| j.s("raw")).collect::<Vec<_>>(), [t.text.as_str()]);
 }
