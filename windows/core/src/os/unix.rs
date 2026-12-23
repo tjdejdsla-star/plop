@@ -31,6 +31,15 @@ pub fn parent(pid: u32) -> Option<u32> {
     text.rsplit(')').next()?.split_whitespace().nth(1)?.parse().ok()
 }
 
+pub fn processes() -> Vec<super::Process> {
+    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
+    pids.filter_map(|pid| {
+        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
+        Some(super::Process { pid, parent: parent(pid)?, name })
+    })
+    .collect()
+}
+
 pub fn keep_awake(_on: bool) {}
 
 fn secret_file(name: &str) -> PathBuf {

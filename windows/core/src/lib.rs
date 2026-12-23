@@ -2,9 +2,12 @@
 //! 윈도우 창(windows/app)과 화면 없이 도는 것(plop-core)이 함께 쓴다.
 pub mod app;
 pub mod basic;
+pub mod choice;
+pub mod cli;
 pub mod conf;
 pub mod engines;
 pub mod feed;
+pub mod gate;
 pub mod guard;
 pub mod http;
 pub mod logs;

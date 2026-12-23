@@ -1,11 +1,43 @@
-//! 맡긴 일이 도구를 쓰기 앞에 해도 되는지 정한다(server/permissions.py). 묻는 것은 허용 카드(asks)로.
+//! 맡긴 일이 도구를 쓰기 앞에 해도 되는지 정한다. 묻는 것은 허용 카드(asks)로.
+//!
+//! 도구 부르기 → 종류(classify) → 지금 단계와 설정의 방식(levels) → 통과, 거절, 카드(judge).
+//! 모르는 것은 늘 묻는 쪽으로 기운다.
+mod card;
+mod classify;
+mod command;
+mod judge;
+pub mod kinds;
+pub mod levels;
+mod life;
+pub mod memory;
+mod overview;
+mod place;
+mod review;
+mod routes;
+mod script;
+mod services;
+mod shell;
+mod strong;
+mod touch;
+mod tweak;
+mod web;
+pub mod words;
+
+#[cfg(test)]
+mod tests;
+
+pub use judge::{EXPIRED, REFUSED};
+
 use crate::app::A;
+use crate::prelude::Piece;
 use serde_json::Value;
+
+pub const PIECE: Piece = Piece { name: "permissions", routes: routes::add, every: 60, tick: judge::tick, ..Piece::NONE };
 
 /// 도구를 쓰겠다는 것 하나.
 pub struct Call<'a> {
     pub job: Option<i64>,
-    /// 도구 이름(Claude 의 이름으로 맞춘다: Bash, Write, Edit, WebFetch, mcp__…)
+    /// 도구 이름(Claude 의 이름으로 맞춘다: Bash, PowerShell, Cmd, Write, Edit, WebFetch, mcp__…)
     pub tool: &'a str,
     pub input: &'a Value,
 }
@@ -19,23 +51,30 @@ pub enum Verdict {
     Ask(i64),
 }
 
-/// 바로 정하거나, 카드를 낸다.
+/// 해도 되는지 정한다. 물어야 하면 카드를 내고 Ask 를 준다.
 pub fn judge(app: &A, call: &Call<'_>) -> Verdict {
-    let _ = (app, call);
-    Verdict::Deny("허용을 확인할 수 없어 하지 않았어요.".into())
+    judge_in(app, call, None)
+}
+
+/// 일이 도는 폴더(cwd)를 아는 쪽은 이것을 부른다. 상대 길을 바르게 푼다.
+pub fn judge_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Verdict {
+    judge::decide(app, call, cwd).verdict
 }
 
 /// 카드의 답을 기다린다. 허용이면 Ok, 아니면 AI 에게 줄 말.
 pub fn wait(app: &A, ask: i64) -> Result<(), String> {
-    let _ = (app, ask);
-    Err("허용을 확인할 수 없어 하지 않았어요.".into())
+    judge::wait(app, ask)
 }
 
-/// 정하고, 물었으면 기다리기까지. 엔진이 스스로 허용을 물을 때(Codex, 로컬 AI) 부른다.
+/// judge 하고, 물어야 하면 답까지 기다린다. 스레드 하나를 붙잡고 있으므로 일하는 스레드에서만 부른다.
 pub fn ask(app: &A, call: &Call<'_>) -> Result<(), String> {
-    match judge(app, call) {
+    ask_in(app, call, None)
+}
+
+pub fn ask_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Result<(), String> {
+    match judge_in(app, call, cwd) {
         Verdict::Allow => Ok(()),
-        Verdict::Deny(why) => Err(why),
+        Verdict::Deny(m) => Err(m),
         Verdict::Ask(id) => wait(app, id),
     }
 }

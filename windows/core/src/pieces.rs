@@ -46,7 +46,7 @@ impl Piece {
 }
 
 /// 붙은 조각. 위에서부터 주소를 찾고 차례대로 상태를 다듬는다.
-pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE];
+pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE, crate::permissions::PIECE, crate::choice::PIECE];
 
 /// 붙은 조각의 이름(GET /health 의 features).
 pub fn features() -> Map<String, Value> {
@@ -135,8 +135,7 @@ fn ticker(app: &A) {
 // ---------------------------------------------------------------- 저장소가 조각에게 묻는 것
 /// 고르기 카드에 더 보일 칸(brief.public). 고르기를 맡은 조각이 채운다.
 pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
-    let _ = more;
-    vec![]
+    crate::choice::card_extra(more)
 }
 
 /// 같은 일을 가리키는 다른 알림들(하나를 읽으면 함께 읽음).

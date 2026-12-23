@@ -1,0 +1,103 @@
+//! 진짜 plop 대신 한 줄짜리 서버를 세워 본다.
+use super::*;
+use std::io::Read;
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+
+/// 차례대로 답하는 서버. 받은 요청을 돌려받을 수 있다.
+fn server(answers: Vec<(u16, Value)>) -> (Plop, Arc<Mutex<Vec<String>>>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(vec![]));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for (code, body) in answers {
+            let Ok((mut c, _)) = l.accept() else { return };
+            let mut buf = vec![0; 65536];
+            let mut got = String::new();
+            loop {
+                let n = c.read(&mut buf).unwrap_or(0);
+                got += &String::from_utf8_lossy(&buf[..n]);
+                let need = got.to_lowercase().split("content-length: ").nth(1).and_then(|t| t.split("\r\n").next()?.parse::<usize>().ok()).unwrap_or(0);
+                if n == 0 || got.split_once("\r\n\r\n").is_some_and(|(_, b)| b.len() >= need) {
+                    break;
+                }
+            }
+            log.lock().unwrap().push(got);
+            let b = body.to_string();
+            let _ = write!(c, "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+        }
+    });
+    let mut p = Plop::new(&url, Some(7));
+    p.away = Duration::ZERO;
+    p.pause = Duration::from_millis(10);
+    (p, seen)
+}
+
+fn call(p: &Plop, name: &str, args: Value) -> Value {
+    let m = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
+    let r = p.reply(&m).unwrap();
+    serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn it_waits_for_the_answer_of_a_person() {
+    let (p, seen) = server(vec![
+        (200, json!({"id": 3, "status": "pending"})),
+        (200, json!({"id": 3, "status": "pending"})),
+        (200, json!({"id": 3, "status": "allowed", "note": null})),
+    ]);
+    let got = call(&p, "approve", json!({"tool_name": "Bash", "input": {"command": "git push"}}));
+    assert_eq!(got, json!({"behavior": "allow", "updatedInput": {"command": "git push"}}));
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen[0].starts_with("POST /internal/asks ") && seen[0].contains("\"job_id\":7") && seen[0].to_lowercase().contains("content-type: application/json")
+    );
+    assert!(seen[1].starts_with("GET /internal/asks/3?wait=25 "));
+}
+
+#[test]
+fn a_refusal_carries_the_words_of_the_person() {
+    let (p, _) = server(vec![(200, json!({"id": 3, "status": "denied", "note": "내일 올려요"}))]);
+    let got = call(&p, "approve", json!({"tool_name": "Bash", "input": {"command": "git push"}}));
+    assert_eq!(got["behavior"], "deny");
+    assert!(got["message"].as_str().unwrap().ends_with("사용자의 말: 내일 올려요"));
+}
+
+#[test]
+fn it_refuses_when_plop_is_away_or_answers_nonsense() {
+    let (p, _) = server(vec![]);
+    let away = Plop { url: "http://127.0.0.1:1".into(), ..p };
+    assert_eq!(call(&away, "approve", json!({"tool_name": "Bash", "input": {}}))["behavior"], "deny");
+    let (p, _) = server(vec![(500, json!({"error": "안 돼요"}))]);
+    assert_eq!(call(&p, "approve", json!({"tool_name": "Bash", "input": {}}))["behavior"], "deny");
+    let (p, _) = server(vec![(200, json!({"status": "allowed"}))]);
+    assert_eq!(call(&p, "approve", json!({"tool_name": "Bash", "input": {}}))["behavior"], "deny", "번호 없는 답은 믿지 않는다");
+}
+
+#[test]
+fn its_own_tools_are_not_asked_but_a_lookalike_is() {
+    let p = Plop { away: Duration::ZERO, ..Plop::new("http://127.0.0.1:1", None) };
+    assert!(p.approve("mcp__plopgate__ask_choice", &json!({})).is_ok());
+    assert!(p.approve("mcp__plop__capture", &json!({})).is_ok());
+    assert!(p.approve("mcp__plopgate2__x", &json!({})).is_err());
+    assert!(p.approve("mcp__plop-evil__x", &json!({})).is_err());
+}
+
+#[test]
+fn the_first_tool_is_approve() {
+    let p = Plop::new("http://127.0.0.1:1", Some(1));
+    let list = p.reply(&json!({"id": 2, "method": "tools/list"})).unwrap();
+    let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["approve", "ask_choice", "choice_answer"]);
+    assert_eq!(tools(false).len(), 1);
+    assert!(p.reply(&json!({"method": "notifications/initialized"})).is_none());
+    assert_eq!(p.reply(&json!({"id": 3, "method": "x"})).unwrap()["error"]["code"], -32601);
+}
+
+#[test]
+fn a_choice_that_plop_refuses_says_why() {
+    let (p, _) = server(vec![(400, json!({"error": "보기(options)는 서로 다른 것으로 2개 이상이어야 해요."})), (200, json!({"id": 9, "status": "pending"}))]);
+    assert_eq!(call(&p, "ask_choice", json!({"q": "?"}))["error"], "보기(options)는 서로 다른 것으로 2개 이상이어야 해요.");
+    assert!(call(&p, "ask_choice", json!({"q": "?"}))["say"].as_str().unwrap().contains("choice_answer(id=9)"));
+}
