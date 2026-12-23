@@ -289,6 +289,7 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
     if t.s("status") == "done" && !c.rerun {
         return Err((409, "끝난 일은 다시 하기로만 바꿀 수 있어요.".into()));
     }
+    let c = &Config { model: whole(app, c), engine: c.engine.clone(), effort: c.effort.clone(), rerun: c.rerun };
     let want = wanted(app, c)?;
     let id = t.i("id");
     s.update_job_quiet(id, json!({"want": want, "effort": if c.effort.is_empty() { Value::Null } else { json!(c.effort) }}));
@@ -315,6 +316,18 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
     Ok(())
 }
 
+/// 화면은 "이름-노력" 이 모델 하나인 AI(Gemini)를 이름으로 묶어 보이고 노력을 따로 고르게 한다. 고른 것을 진짜 모델 이름으로 바꾼다.
+fn whole(app: &A, c: &Config) -> String {
+    let known = engines::get(&c.engine).map(|e| e.models()).unwrap_or_default();
+    if c.model.is_empty() || known.contains(&c.model) || engines::own(app, &c.engine).contains(&c.model) {
+        return c.model.clone();
+    }
+    // 노력을 고르지 않았으면 넉넉한 쪽부터
+    let efforts = if c.effort.is_empty() { vec!["high", "medium", "low"] } else { vec![c.effort.as_str()] };
+    let full = efforts.iter().map(|e| format!("{}-{e}", c.model)).find(|m| known.contains(m));
+    full.unwrap_or_else(|| c.model.clone())
+}
+
 /// 고른 것을 jobs.want 의 글로. 틀리면 까닭.
 fn wanted(app: &A, c: &Config) -> Result<Option<String>, (u16, String)> {
     if !c.effort.is_empty() && models::effort_label(&c.effort).is_empty() {
@@ -328,7 +341,7 @@ fn wanted(app: &A, c: &Config) -> Result<Option<String>, (u16, String)> {
         return Err((409, "이 AI 는 지금 쓸 수 없어요. 설정 > AI 에서 확인해 주세요.".into()));
     }
     let known = e.models();
-    if !c.model.is_empty() && !known.is_empty() && !known.contains(&c.model) {
+    if !c.model.is_empty() && !known.is_empty() && !known.contains(&c.model) && !engines::own(app, &c.engine).contains(&c.model) {
         return Err((400, "그 모델은 지금 고를 수 없어요.".into()));
     }
     if let Some(until) = rests(app, c) {

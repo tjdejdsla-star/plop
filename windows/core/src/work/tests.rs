@@ -460,6 +460,25 @@ fn new_settings_reach_a_running_job() {
 }
 
 #[test]
+fn a_family_name_and_an_effort_make_one_model() {
+    // Gemini 는 화면에서 이름과 노력을 따로 고른다
+    let bin = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fake_claude.py");
+    let models = ["g-neon-high", "g-neon-low", "g-carbon-medium"];
+    let d = open(json!({"engines": {"claude": {"bin": bin, "models": models}}}));
+    d.fakes.add_with("claude", &models, |_, _, _| done("요약: 됐어요"));
+    let id = d.add("보고서");
+    let set = |model: &str, effort: &str| {
+        let (code, _) = d.ask("POST", &format!("/jobs/{id}/config"), json!({"engine": "claude", "model": model, "effort": effort}));
+        (code, d.app.store.job(id).unwrap().s("want").to_string())
+    };
+    assert_eq!(set("g-neon", "low"), (200, "claude:g-neon-low".into()));
+    assert_eq!(set("g-carbon", ""), (200, "claude:g-carbon-medium".into()));
+    assert_eq!(set("g-neon-high", ""), (200, "claude:g-neon-high".into()));
+    assert_eq!(set("g-neon", "max").0, 400, "그 이름에 없는 노력");
+    assert_eq!(set("nope", "").0, 400);
+}
+
+#[test]
 fn the_screen_gets_answers_it_can_read() {
     let d = open(json!({}));
     d.fakes.add("claude", |_, _, _| done("요약: 했어요"));
