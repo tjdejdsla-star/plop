@@ -22,6 +22,7 @@ pub struct Setup<'a> {
     pub before: Option<&'a str>,
     /// 맡은 AI 의 이름
     pub label: &'a str,
+    pub model: &'a str,
 }
 
 pub struct Texts {
@@ -49,7 +50,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
     }
     if kind != "review" {
         if handoff::waiting(j.i("id")) {
-            prompt = handoff::receive(app, j.i("id"), s.label, s.resume) + &prompt;
+            prompt = handoff::receive(app, j.i("id"), (s.label, s.model), s.resume) + &prompt;
         }
         prompt += &others(app, j.i("id"));
         prompt += &earlier(app, j);
@@ -326,7 +327,7 @@ mod tests {
     fn a_resumed_talk_gets_only_the_new_words() {
         let j = row(json!({"id": 7, "kind": null, "followup": "표를 넣어 줘"}));
         let active = [json!({"t": "표를 넣어 줘", "s": "c", "followup": 1})];
-        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, label: "Claude" });
+        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, label: "Claude", model: "" });
         assert!(t.starts_with("[이어서 시키는 말]\n표를 넣어 줘\n\n[이어하기 단계 짜기]"));
         assert!(t.ends_with("(이 일의 번호는 7 이다. 지시문의 `플롭-(일 번호)` 자리에는 `플롭-7` 를 쓴다.)"));
     }

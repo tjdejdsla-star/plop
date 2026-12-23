@@ -42,6 +42,12 @@ pub fn level() -> &'static str {
     levels::stored(&crate::conf::get()).id()
 }
 
+/// 인터넷에서 찾고 읽는 것을 묻지 않고 허용해 두었나.
+pub fn web_open() -> bool {
+    let c = crate::conf::get();
+    levels::Policy::new(&c, levels::stored(&c)).mode(kinds::Kind::Web) == kinds::Mode::Allow
+}
+
 /// 기본 단계를 바꿀 때 설정에 적을 조각(옛 스위치까지 함께 맞춘다). 없는 단계면 까닭.
 pub fn level_patch(level: &Value) -> Result<Map<String, Value>, String> {
     overview::patch(&Map::from_iter([("level".to_string(), level.clone())]), &crate::conf::get())

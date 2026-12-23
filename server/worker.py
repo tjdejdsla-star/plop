@@ -748,16 +748,19 @@ class Worker:
 
         req 는 route.request() 가 낸 "부탁에 필요한 것".
         want 가 있으면(사람이 고름, 하던 대화 잇기) 그 엔진이 맨 앞이고, 나머지를 잘할 차례로 세워 넘길 곳으로 둔다.
+        stick 은 하던 대화를 가진 엔진. 차례에는 넣지 않고, 빠른 대화(talkroute._fast)가 끼어들지 않게 하는 데만 쓴다.
         free 면 한도(쉬는 AI·모델, 쓴 비율)를 생각하지 않고 세운다: 한도가 넉넉했다면 누가 맡았을지 (plopfix-336 재작업 목록)."""
         ready, cooled, ch = self._candidates(role, size=size, want=want, cat=cat)
         if isinstance(req, dict) and "pace" not in req and not free:   # 12-03 대화도 쓴 비율이 아니라 빠르기로 (바로 답하는 자리는 거의 다 쓸 때까지 그대로)
             with oops.quiet():
                 req["pace"] = self._pace()
-        req = dict(req or {}, role=role)
+        wname = config._ref(want)["engine"] if want else ""
+        req = dict(req or {}, role=role, want=wname)
         if free:
             available = {e.name for e, _ in ready + cooled}
             ready, cooled = [c for c in ch if c[0].name in available], []
             req.pop("pace", None)
+            req.pop("resting", None)
         ready, scores = harness.choose_models(ready, req, route, self, free=free)
         cands = ready
         if not ready and cooled:
@@ -765,7 +768,6 @@ class Worker:
         if not cands:
             return [], ch, None
         used, learned = ({} if free else self._used()), self._learned()
-        wname = config._ref(want)["engine"] if want else ""
         if wname and cands[0][0].name == wname:
             rest, _ = route.rank(cands[1:], req, used=used, learned=learned, adjustments=scores)
             first = cands[0]
@@ -773,7 +775,7 @@ class Worker:
             if first[1]:
                 pick["model"] = first[1]
             return [first] + rest, ch, pick
-        order, pick = route.rank(cands, req, used=used, stick=stick, learned=learned,
+        order, pick = route.rank(cands, req, used=used, learned=learned,
                                  alone=len(cands) == 1 and not cooled, load=None if free else self._load(),
                                  adjustments=scores)
         if pick and order and wname and how == "user" and order[0][0].name != wname and engines.get(wname):   # cfgnow-1203
@@ -798,7 +800,7 @@ class Worker:
 
     def _job_req(self, j, bare=False):
         """일 하나에 필요한 것: 낱말 규칙 + 나누는 AI 가 적어 준 것(일의 종류, 크기, 난이도, 꼭 필요한 것).
-        12-03 분배표가 볼 것도 싣는다: 다시 하는 횟수(redo), 가벼운 부탁(quick), 한도 빠르기(pace), 지난 결과(hist).
+        12-03 분배표가 볼 것도 싣는다: 다시 하는 횟수(redo), 가벼운 부탁(quick), 한도 빠르기(pace), 지난 결과(hist), 한도에 닿아 쉬는 모델(resting).
         bare 면 일의 모습만 (한도를 생각하지 않고 고를 때는 _choose 가 pace 를 뺀다)."""
         text = "%s\n%s" % (j.get("raw") or "", j.get("title") or "")
         ent = self.store.entry(j["entry_id"]) if j.get("entry_id") else None
@@ -816,6 +818,7 @@ class Worker:
                 r["quick"] = j.get("kind") == "quick"
                 r["hist"] = self._alloc_hist()
                 r["pace"] = self._pace()
+                r["resting"] = {k for k, until in self.mcool.items() if until > time.time()}
         return r
 
     def job_kind(self, j):

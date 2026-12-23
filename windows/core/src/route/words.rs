@@ -1,14 +1,22 @@
 //! 고른 까닭을 말하는 데 쓰는 조사와 문장 조각(server/route.py 의 _ga·_ro·WHY).
+use regex::Regex;
+use std::sync::LazyLock;
 
-/// 마지막 글자의 받침: 0 없음(한글이 아니면 없는 것으로 본다), 1 있음, 2 ㄹ
+/// 마지막 소리의 받침: 0 없음, 1 있음, 2 ㄹ. 영어와 숫자는 읽는 소리대로 본다(Neon 네온 1, Sol 솔 2, Opus 오푸스 0, 5.6 육 1).
 fn batchim(word: &str) -> u8 {
-    match word.trim_end().chars().last() {
+    static RIEUL: LazyLock<Regex> = LazyLock::new(|| Regex::new("[a-z]l$|le$").unwrap());
+    static CLOSED: LazyLock<Regex> = LazyLock::new(|| Regex::new("[a-z][nm]e?$|ng$|[aeiou][ckpbt]$").unwrap());
+    let w = word.trim_end();
+    match w.chars().last() {
         Some(c) if ('가'..='힣').contains(&c) => match (c as u32 - 0xAC00) % 28 {
             0 => 0,
             8 => 2,
             _ => 1,
         },
-        _ => 0,
+        Some('0' | '3' | '6') => 1,
+        Some('1' | '7' | '8') => 2,
+        _ if RIEUL.is_match(w) => 2,
+        _ => CLOSED.is_match(w) as u8,
     }
 }
 

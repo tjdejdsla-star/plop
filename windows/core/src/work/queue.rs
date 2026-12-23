@@ -150,6 +150,7 @@ impl Round<'_> {
     fn new(app: &A) -> Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
+        desk(app).disk.lock().look(os::disk(&conf::work_dir()).map(|(free, _)| free));
         Round { app, held: app.store.waiting_ids(), booked: HashSet::new(), cfg, ram }
     }
 
@@ -157,6 +158,9 @@ impl Round<'_> {
     fn ready(&mut self, j: &Row) -> Result<Go, String> {
         let seats = desk(self.app).seats();
         let quick = j.s("kind") == "quick";
+        if let Some(why) = desk(self.app).disk.lock().wait(self.app, j).filter(|_| j.s("need") == "code") {
+            return Err(why);
+        }
         self.room(&seats, quick)?;
         let thread = thread_of(self.app, j);
         if let Some(at) = rest::until(&self.app.store, j) {

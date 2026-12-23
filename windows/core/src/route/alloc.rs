@@ -235,7 +235,7 @@ pub fn plan(tab: &Value, r: &Need, kind: &str, pace: &Pace, models: Option<&[Str
         let q = &tab["quick"];
         let model = [st(&q["model"]), st(&steps[0]["model"])].into_iter().find(|m| !m.is_empty()).unwrap_or("");
         return Some(Plan {
-            model: model.into(),
+            model: models.and_then(|have| named(model, have)).unwrap_or(model).into(),
             effort: st(&q["effort"]).into(),
             trace: vec![("quick", "바로 답할 가벼운 부탁이라".into(), 0)],
             ..Default::default()
@@ -252,16 +252,23 @@ pub fn plan(tab: &Value, r: &Need, kind: &str, pace: &Pace, models: Option<&[Str
     Some(Plan { step, base: w.base, model, effort, trace: w.trace })
 }
 
-/// 그 단계의 모델. 지금 내놓지 않는 모델이면 가까운 아래 단계, 그래도 없으면 위 단계.
+/// 표에 적힌 이름에 맞는 지금의 모델. 새 판이 자주 나오는 AI 는 표에 가족 이름("astra")만 적는다: 그 이름이 든 첫 모델.
+pub fn named<'a>(name: &str, models: &'a [String]) -> Option<&'a str> {
+    let family = name.to_lowercase();
+    let same = models.iter().find(|m| *m == name);
+    same.or_else(|| models.iter().find(|m| !family.is_empty() && m.to_lowercase().contains(&family))).map(String::as_str)
+}
+
+/// 그 단계의 모델. 지금 내놓지 않는 모델이면 공통 줄, 그것도 없으면 가까운 아래 단계, 그래도 없으면 위 단계.
 fn offered(tab: &Value, steps: &[Value], r: &Need, step: usize, models: Option<&[String]>) -> Option<(usize, String, String)> {
     let line = tab["lines"][r.kind.as_str()].as_array();
-    let own = |i: usize| line.and_then(|l| l.get(i)).map(st).filter(|m| !m.is_empty()).unwrap_or(st(&steps[i]["model"])).to_string();
-    let at = |i: usize, m: String| (i, m, st(&steps[i]["effort"]).to_string());
-    let Some(ok) = models.filter(|m| !m.is_empty()) else {
+    let own = |i: usize| line.and_then(|l| l.get(i)).map(st).filter(|m| !m.is_empty()).unwrap_or(st(&steps[i]["model"]));
+    let at = |i: usize, m: &str| (i, m.to_string(), st(&steps[i]["effort"]).to_string());
+    let Some(have) = models.filter(|m| !m.is_empty()) else {
         return Some(at(step, own(step)));
     };
     let near = std::iter::once(step).chain((0..step).rev()).chain(step + 1..steps.len());
-    near.flat_map(|i| [(i, own(i)), (i, st(&steps[i]["model"]).to_string())]).find(|(_, m)| ok.contains(m)).map(|(i, m)| at(i, m))
+    near.flat_map(|i| [(i, own(i)), (i, st(&steps[i]["model"]))]).find_map(|(i, m)| Some(at(i, named(m, have)?)))
 }
 
 /// 단계를 올리고 내리는 걸음.
@@ -274,11 +281,13 @@ struct Walk<'a> {
     /// 다시 하는 횟수
     redo: i64,
     top: Option<usize>,
+    /// 다시 하는 어려운 일이 올라갈 수 있는 끝
+    redo_top: Option<usize>,
     work_top: usize,
     last: usize,
     step: usize,
     base: usize,
-    /// 가장 큰 모델로 정해졌나
+    /// 가장 센 단계로 정해졌나
     gate: bool,
     trace: Vec<(&'static str, String, i64)>,
 }
@@ -299,10 +308,11 @@ fn listed(v: &Value, kind: &str) -> bool {
 impl<'a> Walk<'a> {
     fn new(tab: &'a Value, r: &'a Need, kind: &'a str, pace: &'a Pace, n: usize) -> Self {
         let top = tab["top"].is_object().then(|| at(&tab["top"]["step"], n - 1));
+        let redo_top = top.map(|t| at(&tab["top"]["redo"], t));
         let work_top = at(&tab["work_top"], top.map(|t| t.saturating_sub(1)).unwrap_or(n - 1));
         let level = if r.lv > 0 { r.lv } else { (r.level - r.heavy as i64).max(2) }.clamp(2, 4);
         let redo = if r.stuck && r.redo == 0 { 1 } else { r.redo };
-        Walk { tab, r, kind, pace, level, redo, top, work_top, last: n - 1, step: 0, base: 0, gate: false, trace: vec![] }
+        Walk { tab, r, kind, pace, level, redo, top, redo_top, work_top, last: n - 1, step: 0, base: 0, gate: false, trace: vec![] }
     }
 
     fn note(&mut self, k: &'static str, t: impl Into<String>, d: i64) {
@@ -314,7 +324,8 @@ impl<'a> Walk<'a> {
         let (r, tab) = (self.r, self.tab);
         // 표에 없으면 난이도 순서대로
         let usual = if tab["base"].is_object() { 1 } else { self.level as usize - 2 };
-        self.step = at(&tab["base"][self.level.to_string()], usual);
+        let level = self.level.to_string();
+        self.step = at(&tab["base_by_kind"][r.kind.as_str()][level.as_str()], at(&tab["base"][level.as_str()], usual));
         self.note("level", ["쉬운 일이라", "보통 난이도라", "어려운 일이라"][self.level as usize - 2], 0);
         if r.heavy && self.level >= 3 && listed(&tab["heavy_up"], &r.kind) && self.step < self.work_top {
             self.step += 1;
@@ -333,13 +344,16 @@ impl<'a> Walk<'a> {
             let known = listed(&tab["top"]["kinds"], &r.kind);
             if (r.heavy && known) || (r.feel && (r.heavy || known)) {
                 self.gate = true;
+                let up = top as i64 - self.step as i64;
                 self.step = top;
                 let t = if r.feel {
-                    "어렵고 섬세한 설계·디자인이라 가장 큰 모델로"
+                    "어렵고 섬세한 설계·디자인이라 가장 센 단계로"
                 } else {
-                    "어렵고 큰 설계·판단이라 가장 큰 모델로"
+                    "어렵고 큰 설계·판단이라 가장 센 단계로"
                 };
-                self.note("top", t, 1);
+                if up != 0 {
+                    self.note("top", t, up);
+                }
             }
         }
         self.base = self.step;
@@ -369,15 +383,15 @@ impl<'a> Walk<'a> {
         }
         let (was, set) = (self.step, &self.tab["pace"]);
         if self.gate {
-            self.step = self.work_top; // 가장 큰 모델은 넉넉할 때만
+            self.step = self.work_top; // 가장 센 단계는 넉넉할 때만
         }
         let cap = at(&set["tight_cap"], self.work_top.saturating_sub(1));
         self.step = self.step.min(cap);
         if self.pace.state >= State::Crit && !self.r.risk {
-            // 어려운 일과 손맛으로 갈리는 일은 모델이 결과를 가르므로 노력만 줄인다
+            // 어려운 일, 크고 길게 이어지는 일, 손맛으로 갈리는 일은 모델이 결과를 가르므로 노력만 줄인다
             let floor = match self.level {
                 ..=2 => 0,
-                l if l >= 4 || self.r.feel => at(&set["crit_hard"], cap),
+                l if l >= 4 || self.r.feel || self.r.heavy => at(&set["crit_hard"], cap),
                 _ => at(&set["crit_normal"], cap.saturating_sub(1)),
             };
             self.step = self.step.min(floor);
@@ -396,13 +410,13 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// 다시 하는 중이면 한 번에 한 칸씩 올린다. 어려운 일만 가장 큰 모델까지.
+    /// 다시 하는 중이면 한 번에 한 칸씩 올린다. 어려운 일만 맨 끝 단계(top.redo)까지.
     fn again(&mut self) {
         if self.redo <= 0 {
             return;
         }
         let level = if self.r.level > 0 { self.r.level } else { self.level };
-        let limit = self.top.filter(|_| level >= at(&self.tab["top"]["stuck_level"], 4) as i64).unwrap_or(self.work_top);
+        let limit = self.redo_top.filter(|_| level >= at(&self.tab["top"]["stuck_level"], 4) as i64).unwrap_or(self.work_top);
         let was = self.step;
         self.step = (self.step.max(self.base) + self.redo as usize).min(limit).min(self.last);
         if self.step > was {

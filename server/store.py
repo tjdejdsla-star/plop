@@ -1198,9 +1198,9 @@ class Store:
         return True
 
     def alloc_rows(self, since=0, days=60):
-        """분배표가 배울 기록: 단계가 적힌 표시를 (일, 단계)마다 모은다. → [{"engine", "need", "feel", "lv", "step", "marks": "done,redo"}]"""
+        """분배표가 배울 기록: 단계가 적힌 표시를 (일, 단계)마다 모은다. → [{"engine", "need", "feel", "lv", "step", "day", "marks": "done,redo"}]"""
         return [dict(r) for r in self.q(
-            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, GROUP_CONCAT(what) AS marks FROM marks "
+            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, date(MIN(at),'unixepoch','localtime') AS day, GROUP_CONCAT(what) AS marks FROM marks "
             "WHERE at>? AND step IS NOT NULL AND job_id IS NOT NULL GROUP BY job_id, engine, step", (max(float(since or 0), time.time() - days * 86400),))]
 
     def rate_job(self, jid, rate, kind=None):
@@ -1218,14 +1218,17 @@ class Store:
         return rate
 
     def marks_sum(self, days=90):
-        """→ [{"engine", "kind", "done", "failed", "up", "down"}] 최근 days 일 동안의 기록."""
+        """→ [{"engine", "kind", "done", "failed", "up", "down"}] 최근 days 일 동안의 기록.
+        다시 하게 만든 결과(redo)는 끝까지 못 간 것과 같은 무게로 친다. 검토에서 나온 고칠 것(fix)은 검토 통과(pass)와 서로 지우고 남는 만큼만:
+        그대로 다 세면 검토를 자주 받는 AI 일수록 나빠 보인다."""
         out = {}
         for r in self.q("SELECT engine, kind, what, COUNT(*) n FROM marks WHERE at>? GROUP BY engine, kind, what", (time.time() - days * 86400,)):
-            d = out.setdefault((r["engine"], r["kind"]), {"engine": r["engine"], "kind": r["kind"], "done": 0, "failed": 0, "up": 0, "down": 0})
-            if r["what"] in ("redo", "fix"):   # 12-03 다시 하게 만든 결과는 끝까지 못 간 것과 같은 무게로 친다 (pass 는 말없이 끝난 것과 같다)
-                d["failed"] += r["n"]
-            elif r["what"] in d:
-                d[r["what"]] += r["n"]
+            d = out.setdefault((r["engine"], r["kind"]), {"engine": r["engine"], "kind": r["kind"], "done": 0, "failed": 0, "up": 0, "down": 0, "fix": 0, "pass": 0})
+            what = "failed" if r["what"] == "redo" else r["what"]
+            if what in d:
+                d[what] += r["n"]
+        for d in out.values():
+            d["failed"] += max(0, d.pop("fix") - d.pop("pass"))
         return list(out.values())
 
     def add_done(self, title, cat, path=None, summary=None, job_id=None, topic=None):

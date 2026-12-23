@@ -1,6 +1,6 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
-use super::session::{self, Session};
+use super::session::{self, Desk, Session};
 use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
@@ -15,6 +15,8 @@ use std::time::Duration;
 const PUSH: f64 = 0.2;
 const FORCED: &str = "(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)";
 const FILES: &str = "(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. 다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)";
+/// 찾거나 볼 수 있는 AI 를 잇지 않았을 때. 지어내지 않게 한다.
+const UNABLE: &str = "(지금 너는 {}은 할 수 없다. 그래야만 아는 것을 물었으면 짐작해 말하지 말고 지금은 할 수 없다고 한 문장으로 말한다. 그러지 않아도 되는 말이면 그대로 답한다.)";
 const BROKEN: &str = "답하다가 문제가 생겼어요. 다시 물어봐 주세요.";
 
 /// 답할 차례에 세운다.
@@ -62,16 +64,16 @@ pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
     list
 }
 
-/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
+/// 답할 AI 의 차례. 사람이 고른 AI 와 하던 대화는 그 AI 가 잇는다.
 fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
-    let ses = Session::load(&app.store, &session::key(&t.here));
+    let kept = Desk::load(&app.store, &session::key(&t.here)).chosen().filter(|_| t.want.is_none()).map(String::from);
     let want = route::Want {
         cat: rules::cat(said),
         text: t.text.clone(),
-        engine: t.want.clone(),
+        how: if kept.is_some() { "resume".into() } else { String::new() },
+        engine: t.want.clone().or(kept),
         effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
-        stick: ses.holder().map(String::from),
         uses: drop::look(&t.text).map(|d| d.uses()).unwrap_or_default(),
         ..Default::default()
     };
@@ -165,15 +167,13 @@ fn why(app: &A, e: &E, m: &Miss, shown: &str) -> String {
 fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Miss> {
     let (s, talks, e) = (&app.store, app.of::<Talks>(), &seat.ai);
     let key = session::key(&t.here);
-    let mut ses = Session::load(s, &key);
-    let kept = ses.resume(e.name()).filter(|_| memory::still(app, &ses.me));
+    let desk = Desk::load(s, &key);
+    let chosen = t.want.as_deref().map(|w| w.split(':').next().unwrap_or(w)).or(desk.chosen()).map(String::from);
+    let kept = desk.resume(e.name()).filter(|(ses, _)| memory::still(app, &ses.me));
     // 같은 대화를 다른 차례가 쓰는 중이거나 다른 폴더를 골라 물었으면 곁다리 새 대화로 답하고, 하던 대화는 그대로 둔다
     let elsewhere = workfolders::chosen(&t.here["folder"]).is_some();
-    let side = elsewhere || kept.as_ref().is_some_and(|sid| !talks.busy.lock().insert(sid.clone()));
-    let resume = kept.filter(|_| !side);
-    if resume.is_none() {
-        ses = Session::new(e.name());
-    }
+    let side = elsewhere || kept.as_ref().is_some_and(|(_, sid)| !talks.busy.lock().insert(sid.clone()));
+    let (mut ses, resume) = kept.filter(|_| !side).map_or_else(|| (Session::new(e.name()), None), |(ses, sid)| (ses, Some(sid)));
     let req = order(app, t, seat, &mut ses, resume.clone());
     s.set_talk_engine(t.reply, e.name(), Some(seat.why.as_str()).filter(|w| !w.is_empty()));
     let started = now();
@@ -188,7 +188,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     let late = watch.wait.late();
     let fail = if late { Some(Fail::Down) } else { out.fail };
     if resume.is_some() && again && !watch.seen && !late && !out.offline() && matches!(fail, Some(Fail::Other | Fail::Down)) {
-        s.del(&key);
+        Desk::drop(s, &key, e.name(), chosen);
         return one(app, t, seat, more, false);
     }
     s.add_run(None, "talk", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
@@ -203,8 +203,8 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     if let Some(sid) = out.session.clone().or(watch.sid.clone()).filter(|_| !side) {
         ses.said(&t.text, &ans);
-        ses.end(sid, &out.usage, watch.used + 1);
-        ses.save(s, &key);
+        ses.end(sid, &out.usage, watch.used + 1, t.reply);
+        Desk::put(s, &key, ses, chosen);
     }
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
@@ -249,12 +249,13 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     let known = ses.unsent(&format!("{}\n\n{}\n\n{habit}", kept.text, about::context(s, &t.here, &[t.me, t.reply])));
     let mut note = if known.is_empty() { known } else { format!("{known}\n\n") };
     note.push_str(&ses.status(&status::text(app)));
-    if resume.is_none() && t.here["thread"].is_null() {
-        note.push_str(&session::recent(s, t.me));
+    if (resume.is_none() || ses.last.is_some()) && t.here["thread"].is_null() {
+        note.push_str(&session::recent(s, t.me, ses.last.filter(|_| resume.is_some())));
     }
     let thrown = drop::look(&t.text);
     let guide = thrown.as_ref().map(|d| d.guide());
-    let now = [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref()];
+    let unable = route::unable(&seat.ai, &seat.model, &t.text).map(|what| UNABLE.replace("{}", &what));
+    let now = [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref(), unable.as_deref()];
     let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));

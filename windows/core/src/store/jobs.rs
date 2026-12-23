@@ -350,29 +350,25 @@ impl Store {
     /// 분배표가 배울 기록: 단계가 적힌 표시를 (일, 단계)마다 모은다.
     pub fn alloc_rows(&self, since: f64, days: f64) -> Vec<Row> {
         self.q(
-            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, GROUP_CONCAT(what) AS marks FROM marks \
+            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, MIN(at) AS at, GROUP_CONCAT(what) AS marks FROM marks \
              WHERE at>? AND step IS NOT NULL AND job_id IS NOT NULL GROUP BY job_id, engine, step",
             [since.max(now() - days * 86400.0)],
         )
     }
 
     /// 최근 days 일 동안의 기록: [{engine, kind, done, failed, up, down}]
+    /// 다시 하게 만든 결과(redo)는 끝까지 못 간 것과 같은 무게로 친다. 검토에서 나온 고칠 것(fix)은 검토 통과(pass)와 서로 지우고 남는 만큼만:
+    /// 그대로 다 세면 검토를 자주 받는 AI 일수록 나빠 보인다.
     pub fn marks_sum(&self, days: f64) -> Vec<Value> {
-        let mut out: Vec<Value> = vec![];
-        for r in self.q("SELECT engine, kind, what, COUNT(*) n FROM marks WHERE at>? GROUP BY engine, kind, what", [now() - days * 86400.0]) {
-            let at = out.iter().position(|d| d["engine"] == *r.v("engine") && d["kind"] == *r.v("kind")).unwrap_or_else(|| {
-                out.push(json!({"engine": r.v("engine"), "kind": r.v("kind"), "done": 0, "failed": 0, "up": 0, "down": 0}));
-                out.len() - 1
-            });
-            // 다시 하게 만든 결과는 끝까지 못 간 것과 같은 무게로 친다(pass 는 말없이 끝난 것과 같다)
-            let key = match r.s("what") {
-                "redo" | "fix" => "failed",
-                k @ ("done" | "failed" | "up" | "down") => k,
-                _ => continue,
-            };
-            out[at][key] = json!(int(&out[at][key]) + r.i("n"));
-        }
-        out
+        self.q(
+            "SELECT engine, kind, SUM(what='done') AS done, SUM(what='up') AS up, SUM(what='down') AS down, \
+             SUM(what IN ('failed','redo')) + MAX(0, SUM(what='fix') - SUM(what='pass')) AS failed \
+             FROM marks WHERE at>? GROUP BY engine, kind",
+            [now() - days * 86400.0],
+        )
+        .iter()
+        .map(|r| json!({"engine": r.v("engine"), "kind": r.v("kind"), "done": r.i("done"), "failed": r.i("failed"), "up": r.i("up"), "down": r.i("down")}))
+        .collect()
     }
 
     // ---- 사용 기록
@@ -417,6 +413,22 @@ pub(super) mod tests {
         assert_eq!(j.v("plan")[0]["s"], "d");
         assert_eq!(s.n("SELECT COUNT(*) FROM done WHERE job_id=?", [id]), 1);
         assert!(s.done_seen(id) && !s.done_seen(id));
+    }
+
+    #[test]
+    fn what_a_review_found_counts_only_beyond_what_it_passed() {
+        let s = memory_store();
+        let marked = |ai: &str, marks: &[&str]| {
+            let id = job(&s, "코드");
+            s.update_job(id, json!({"engine": ai, "need": "code"}));
+            marks.iter().for_each(|m| assert!(s.mark_job(id, m, None)));
+        };
+        marked("claude", &["done", "redo", "fix", "pass", "pass", "up"]);
+        marked("codex", &["fix", "pass", "fix", "fix"]);
+        let sums = s.marks_sum(1.0);
+        let of = |ai: &str| sums.iter().find(|r| r["engine"] == ai).unwrap();
+        assert_eq!(*of("claude"), json!({"engine": "claude", "kind": "code", "done": 1, "failed": 1, "up": 1, "down": 0}));
+        assert_eq!(of("codex")["failed"], 2);
     }
 
     #[test]

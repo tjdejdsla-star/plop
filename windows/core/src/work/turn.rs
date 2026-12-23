@@ -67,7 +67,7 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     );
     // 자리부터 낸다: 지시문에 그 자리가 적힌다
     let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
-    let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label };
+    let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label, model: &c.pick.model };
     let texts = prompt::build(app, j, &setup);
     let call = Call { app, j, c, system: texts.system, cwd, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);

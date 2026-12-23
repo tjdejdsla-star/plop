@@ -1,12 +1,14 @@
 //! 어느 AI 의 어느 모델에게 얼마나 생각하게 할지 고른다(server/route.py, alloc.py, model_harness.py, cards.json).
 //! 고르기만 한다. 돌리는 것은 work 와 talk.
 //!   need   부탁에 필요한 것       cards  AI 마다의 능력과 모델       alloc  모델·노력의 단계(분배표)
-//!   rank   잘할 차례와 까닭 한 줄   learn  지난 결과와 한도            words  까닭에 쓰는 말
+//!   rank   잘할 차례와 까닭 한 줄   talk   대화에 답할 차례(차례표)    learn  지난 결과와 한도
+//!   words  까닭에 쓰는 말
 pub mod alloc;
 pub mod cards;
 pub mod learn;
 pub mod need;
 pub mod rank;
+pub mod talk;
 pub mod words;
 
 use crate::app::A;
@@ -48,8 +50,6 @@ pub struct Want {
     pub how: String,
     /// how 가 handoff·short 일 때 까닭의 앞부분("Codex가 한도에 닿아")
     pub note: String,
-    /// 하던 대화를 가진 AI. 비슷하면 이 AI 가 이긴다
-    pub stick: Option<String>,
 }
 
 impl Want {
@@ -130,18 +130,13 @@ pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
     let skip = |n: &str| want.skip.iter().any(|s| s == n);
     let ready: Vec<(E, String)> = engines::chain(app, role, named).into_iter().filter(|(e, _)| !skip(e.name())).collect();
     let resting = resting(app, role, named, want, &ready);
-    let waiting = ready.is_empty();
-    let seats: Vec<(Ai, String)> = if waiting { &resting } else { &ready }.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
-    if seats.is_empty() {
-        return vec![];
-    }
     let rules = Rules::now();
     let known = learn::known(app, &engines::all().iter().map(Ai::of).collect::<Vec<_>>(), &rules);
     let need = Need { save: rules.save.clone(), pace: known.pace.clone(), past: known.past.clone(), ..need::read(want) };
-    let facts = Facts { stick: want.stick.clone(), others_resting: !resting.is_empty() && !waiting, ..known.facts };
-    let away: Vec<(Ai, String)> = if waiting { vec![] } else { resting.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect() };
-    let chooser = Chooser { role, want, need, facts, rules, waiting, away };
-    chooser.run(seats, named.map(|w| w.split(':').next().unwrap_or(w)))
+    let facts = Facts { others_resting: !resting.is_empty() && !ready.is_empty(), ..known.facts };
+    let seats = |list: &[(E, String)]| list.iter().map(|(e, m)| (Ai::awake(app, e), m.clone())).collect::<Vec<_>>();
+    let chooser = Chooser { role, want, need, facts, rules, waiting: false, away: seats(&resting) };
+    chooser.line_up(seats(&ready), named.map(|w| w.split(':').next().unwrap_or(w)))
 }
 
 /// 한도를 빼고 골랐으면 이 일을 맡았을 (AI, 모델). 대신 맡은 did 보다 뚜렷이 잘할 때만.
@@ -160,6 +155,15 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
     let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
     Some((seats.swap_remove(i).0, model))
+}
+
+/// 이 말에 답하려면 해야 하는데 이 AI 가 못 하는 것("인터넷에서 찾아보는 것 또는 사진을 보는 것"). 없으면 None.
+pub fn unable(e: &E, model: &str, text: &str) -> Option<String> {
+    let need = need::read(&Want { text: text.into(), ..Default::default() });
+    let card = Ai::of(e).card(model);
+    let list = [("인터넷에서 찾아보는 것", need.web, card.web), ("사진을 보는 것", need.see, card.see)];
+    let no: Vec<&str> = list.into_iter().filter(|(_, want, has)| *want && *has == Some(false)).map(|x| x.0).collect();
+    (!no.is_empty()).then(|| no.join(" 또는 "))
 }
 
 /// 깔려 있고 로그인도 됐지만 한도로 쉬는 AI.
@@ -183,16 +187,27 @@ impl Ai {
         let models = Some(e.models()).filter(|m| !m.is_empty());
         Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, conf }
     }
+
+    /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
+    fn awake(app: &A, e: &E) -> Ai {
+        let tired = engines::resting_models(app, e.name());
+        let mut ai = Ai::of(e);
+        if let Some(models) = &mut ai.models {
+            models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
+        }
+        ai
+    }
 }
 
 /// 고르기 한 번. AI 를 부르지도 저장소를 보지도 않아, 같은 재료면 늘 같은 답이 나온다.
+#[derive(Clone)]
 pub struct Chooser<'a> {
     pub role: Role,
     pub want: &'a Want,
     pub need: Need,
     pub facts: Facts,
     pub rules: Rules,
-    /// 모두 쉬는 중이라 쉬는 것 가운데서 고른다
+    /// 맡을 만한 AI 가 모두 쉬는 중이라 쉬는 것 가운데서 고른다
     pub waiting: bool,
     /// 쉬고 있어 이번에는 못 맡는 AI
     pub away: Vec<(Ai, String)>,
@@ -207,8 +222,64 @@ impl Chooser<'_> {
         }
     }
 
+    /// 지금 쓸 수 있는 AI(ready)에서 고른다. 이 일을 할 수 있는 것이 모두 쉬면 쉬는 것(away)에서 고른다.
+    pub fn line_up(&self, ready: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
+        if self.role == Role::Talk {
+            return self.answers(&ready, named);
+        }
+        let fits = |list: &[(Ai, String)]| !self.strictly(list).is_empty();
+        if ready.is_empty() || !fits(&ready) && fits(&self.away) {
+            return self.waiting().run(self.away.clone(), named);
+        }
+        self.run(ready, named)
+    }
+
+    /// 대화에 답할 차례. 꼭 필요한 것을 할 AI 가 없어도 답이 끊기지 않게 한다: 영상과 음성은 받아 적은 글로도 답할 수 있으니 들을 AI 다음에
+    /// 다른 AI 도 세우고, 찾거나 볼 수 있는 AI 를 하나도 잇지 않았으면 있는 AI 가 아는 만큼 답한다.
+    fn answers(&self, ready: &[(Ai, String)], named: Option<&str>) -> Vec<Pick> {
+        let ask = |need: Need| {
+            let c = Chooser { need, ..self.clone() };
+            let now = c.strictly(ready);
+            let awake = !now.is_empty();
+            (if awake { c.run(now, named) } else { c.waiting().run(c.strictly(&self.away), named) }, awake)
+        };
+        let deaf = Need { hear: false, ..self.need.clone() };
+        let (mut out, awake) = ask(self.need.clone());
+        if self.need.hear {
+            let (read, other_awake) = ask(deaf.clone());
+            if out.is_empty() || other_awake && !awake {
+                out = read;
+            } else {
+                let more: Vec<Pick> = read.into_iter().filter(|p| !out.iter().any(|o| o.engine == p.engine)).collect();
+                out.extend(more);
+            }
+        }
+        if out.is_empty() {
+            return ask(Need { web: false, see: false, ..deaf }).0;
+        }
+        out
+    }
+
+    fn waiting(&self) -> Self {
+        Chooser { waiting: true, away: vec![], ..self.clone() }
+    }
+
+    /// 꼭 필요한 것을 다 할 수 있는 자리만.
+    fn strictly(&self, list: &[(Ai, String)]) -> Vec<(Ai, String)> {
+        let need = self.heard(list);
+        let fits = |(a, m): &&(Ai, String)| !rank::lacks(a, &self.with_model(a.clone(), m.clone(), &need).1, &need, self.seat());
+        list.iter().filter(fits).cloned().collect()
+    }
+
+    /// 귀로 듣는 AI 가 하나도 없으면 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다.
+    fn heard(&self, list: &[(Ai, String)]) -> Need {
+        let hears = |(a, m): &(Ai, String)| a.card(m).hear == Some(true);
+        Need { hear: self.need.hear && list.iter().any(hears), ..self.need.clone() }
+    }
+
     pub fn run(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
-        let seats: Vec<(Ai, String)> = self.able(seats.into_iter().map(|(a, m)| self.with_model(a, m)).collect(), named);
+        let need = self.heard(&seats);
+        let seats: Vec<(Ai, String)> = self.able(seats.into_iter().map(|(a, m)| self.with_model(a, m, &need)).collect(), named, &need);
         let list: Vec<(&Ai, String)> = seats.iter().map(|(a, m)| (a, m.clone())).collect();
         // 사용자가 고른 AI(또는 하던 대화의 AI)가 되면 그것이 맨 앞이고, 나머지는 넘길 차례로 세운다
         if let Some(first) = seats.first().filter(|(a, _)| Some(a.name.as_str()) == named) {
@@ -238,8 +309,8 @@ impl Chooser<'_> {
     }
 
     /// 꼭 필요한 것을 못 하는 AI 는 뺀다. 아무도 못 하면 그 가운데 가장 맞는 AI 라도 하게 그대로 둔다. 사용자가 고른 AI 는 늘 남긴다.
-    fn able(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<(Ai, String)> {
-        let can = |(a, m): &(Ai, String)| Some(a.name.as_str()) == named || !rank::lacks(a, m, &self.need, self.seat());
+    fn able(&self, seats: Vec<(Ai, String)>, named: Option<&str>, need: &Need) -> Vec<(Ai, String)> {
+        let can = |(a, m): &(Ai, String)| Some(a.name.as_str()) == named || !rank::lacks(a, m, need, self.seat());
         if seats.iter().any(can) {
             seats.into_iter().filter(can).collect()
         } else {
@@ -263,7 +334,7 @@ impl Chooser<'_> {
         if self.away.is_empty() || got.by == "only" {
             return None;
         }
-        let away: Vec<(Ai, String)> = self.away.iter().map(|(a, m)| self.with_model(a.clone(), m.clone())).collect();
+        let away: Vec<(Ai, String)> = self.away.iter().map(|(a, m)| self.with_model(a.clone(), m.clone(), &self.need)).collect();
         let all: Vec<(&Ai, String)> = seats.iter().chain(&away).map(|(a, m)| (a, m.clone())).collect();
         let free = Facts { used: Default::default(), load: Default::default(), ..self.facts.clone() };
         let best = rank::rank(&all, &self.need, self.seat(), &free, &self.rules);
@@ -273,11 +344,11 @@ impl Chooser<'_> {
     }
 
     /// 자리에 모델이 적혀 있지 않으면 일에 맞는 모델을 고른다.
-    fn with_model(&self, ai: Ai, model: String) -> (Ai, String) {
+    fn with_model(&self, ai: Ai, model: String, need: &Need) -> (Ai, String) {
         let model = if model.is_empty() { st(&ai.conf["model"]).to_string() } else { model };
         let by_table = ai.conf["by_kind"] != false && !self.rules.order;
         let model = match model.is_empty() && by_table {
-            true => rank::best_model(&ai, &ai.model_for(&self.need, self.seat()), &self.need, self.seat()),
+            true => rank::best_model(&ai, &ai.model_for(need, self.seat()), need, self.seat()),
             false => model,
         };
         (ai, model)
@@ -301,12 +372,11 @@ impl Chooser<'_> {
         let asked = self.want.effort.as_deref().filter(|e| EFFORTS.contains(e)).unwrap_or("");
         let model = ai.with_effort(model, asked);
         let own = cards::split_effort(&model).1;
-        let effort = match ai.kind.as_str() {
-            "claude_code" if !asked.is_empty() && !model.contains("haiku") => asked.to_string(),
-            "claude_code" if self.role == Role::Work => ai.effort_for(&self.need, &model),
-            "claude_code" => String::new(),
-            _ if !own.is_empty() => own.to_string(),
-            _ => asked.to_string(),
+        let effort = match () {
+            _ if !own.is_empty() => own.to_string(), // Gemini 는 노력이 모델 이름 끝에 있다
+            _ if !asked.is_empty() && !model.contains("haiku") => asked.to_string(),
+            _ if self.role == Role::Work => ai.effort_for(&self.need, &model),
+            _ => String::new(),
         };
         let plan = (self.role == Role::Work).then(|| ai.plan(&self.need)).flatten().filter(|p| model.is_empty() || p.model == model);
         let label = models::short(&model);
