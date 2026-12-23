@@ -33,3 +33,16 @@ export const said = (t, what) => t.until(async () => what.test(await t.page.eval
 
 /// 복사해 둔 글.
 export const copied = t => t.page.evaluate(() => navigator.clipboard.readText());
+
+/// 스위치가 켜졌는지.
+export const lit = (t, name) => t.attr(`${row(name)} .s3sw`, 'aria-checked').then(v => v === 'true');
+
+/// 이름이 그 글인 줄의 스위치를 눌러 그 꼴로 만들고, 몸통에 닿았는지(ask), 다시 읽어도 그대로인지 본다.
+export async function flip(t, page, name, want, ask) {
+  await t.press(`${row(name)} .s3sw`);
+  await t.same(() => lit(t, name), want, `"${name}" 스위치가 바뀌지 않아요`);
+  await t.same(ask, want, `"${name}" 이 몸통에 닿지 않았어요`);
+  await t.reload();
+  await opened(t, page);
+  await t.same(() => lit(t, name), want, `"${name}" 이 다시 읽으면 되돌아가요`);
+}
