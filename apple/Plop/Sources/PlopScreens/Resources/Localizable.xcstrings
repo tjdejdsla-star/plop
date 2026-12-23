@@ -2631,16 +2631,6 @@
         }
       }
     },
-    "내일": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tomorrow"
-          }
-        }
-      }
-    },
     "내일 아침": {
       "localizations": {
         "en": {
@@ -3507,6 +3497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld more things to know"
+          }
+        }
+      }
+    },
+    "더 오래된 것은 그것을 만든 스레드에 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older ones are in the threads that made them"
           }
         }
       }
@@ -7375,16 +7375,6 @@
         }
       }
     },
-    "오늘": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today"
-          }
-        }
-      }
-    },
     "오늘 저녁": {
       "localizations": {
         "en": {
@@ -9555,6 +9545,46 @@
         }
       }
     },
+    "컴퓨터가 꺼져 때를 놓치면 다음 차례에 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, it runs the next time"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면 켜졌을 때 바로 알려 줘요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, you are told once it is back on"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면 켜졌을 때 지금 할지 물어봐요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, plop asks whether to do it once it is back on"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면, 한 번 할 일은 지금 할지 묻고 되풀이하는 일은 다음 차례에 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, one-time runs ask you and repeating ones wait for the next time"
+          }
+        }
+      }
+    },
     "컴퓨터에 닿지 않아요": {
       "localizations": {
         "en": {
@@ -10403,16 +10433,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
-          }
-        }
-      }
-    },
-    "한 번만 할 일의 때를 놓치면 켜졌을 때 지금 할지 물어봐요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If a one-time run is missed, plop asks whether to do it when it is back on"
           }
         }
       }

@@ -9,13 +9,14 @@ struct MemoRow: View {
     let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.here) private var here
     @Environment(\.openURL) private var open
 
     var body: some View {
         if hand.deed(on: memo.id) == .rename {
             RenameField(memo.title, done: hand.drop) { plop.rename(memo: memo.id, $0) }
         } else {
-            Row(memo.title, sub: sub, chosen: hand.picked?.contains(memo.id) ?? false, action: press) { lead } tail: { tail }
+            Row(memo.title, sub: sub, chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { lead } tail: { tail }
                 .heldMenu { MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups }
                 .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
                 .slides(.leading) { pin }

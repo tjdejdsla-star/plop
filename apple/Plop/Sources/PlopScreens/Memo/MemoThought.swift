@@ -101,10 +101,11 @@ struct MemoTalk: View {
             } else if memo.isAnswering {
                 ThinkingDots()
             }
-            HStack(spacing: Space.small) {
+            HStack(spacing: Space.medium) {
                 Field($text, memo.question == nil ? say("더 알려 줄 말이나 물어볼 말") : say("답하기"), done: send)
-                GlassButton(say("덧붙이기"), size: .small, action: send).disabled(said.isEmpty)
+                if !said.isEmpty { GlassButton(say("덧붙이기"), action: send).transition(.opacity) }
             }
+            .animation(Move.small, value: said.isEmpty)
         }
     }
 

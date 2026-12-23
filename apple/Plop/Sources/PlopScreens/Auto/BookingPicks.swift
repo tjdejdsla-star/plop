@@ -96,7 +96,7 @@ struct BookingMoreRows: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingGroup(say("더 정하기"), hint: say("한 번만 할 일의 때를 놓치면 켜졌을 때 지금 할지 물어봐요")) {
+        SettingGroup(say("더 정하기"), hint: say("컴퓨터가 꺼져 때를 놓치면, 한 번 할 일은 지금 할지 묻고 되풀이하는 일은 다음 차례에 해요")) {
             ValueRow(say("프로젝트"), $more.project, [Choice(nil, say("없음"))] + (plop.projects.cards.value ?? []).map { Choice($0.name, $0.name) })
             if picksEngine {
                 ValueRow(say("맡을 AI"), $more.engine, [Choice(nil, say("알아서"))] + engines.map { Choice($0.id, $0.name) })
