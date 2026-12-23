@@ -35,6 +35,11 @@ pub struct Process {
     pub name: String,
 }
 
+/// 그 프로그램이 켜진 때. 견주기에만 쓴다(클수록 나중). 모르면 None.
+pub fn started(pid: u32) -> Option<u64> {
+    imp::started(pid)
+}
+
 /// 지금 도는 프로그램 모두.
 pub fn processes() -> Vec<Process> {
     imp::processes()

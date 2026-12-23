@@ -249,7 +249,9 @@ fn acts(app: &A, rq: &Rq) -> Res {
             d
         })
         .collect();
-    Ok(json!({"acts": list}).into())
+    let busy = app.store.q("SELECT id FROM jobs WHERE status='running' AND (kind IS NULL OR kind!='project') ORDER BY id", []);
+    let running: Vec<Value> = busy.iter().filter_map(|j| app.store.ask_job(j.oi("id"))).collect();
+    Ok(json!({"acts": list, "running": running}).into())
 }
 
 // ---------------------------------------------------------------- 안쪽 통로(gate)

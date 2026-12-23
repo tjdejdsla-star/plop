@@ -7,6 +7,7 @@ use super::place::{Ground, Spot, Style};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+mod asking;
 mod powershell;
 mod unix;
 mod windows;
