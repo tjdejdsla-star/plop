@@ -70,6 +70,9 @@ $with = @('--plop', $Plop, '--home', $house, '--work', "$house\내 작업")
 
 Run '빈 PC 에서 연결 단추로 깔고 로그인 창까지' $plain (@("$here\connect.py") + $with + '--out', "$Out\connect", '--ai', 'claude,codex,gemini')
 Run '공식 설치가 놓은 것으로 끝까지' $plain (@("$here\drive.py") + $with + '--out', "$Out\exe")
+# 이 PC(영어)의 글자표에 있는 글자의 이름: 한국어 윈도우의 한글 이름과 같은 처지다
+$known = "$env:SystemDrive\Users\Jérôme Né"
+Run 'PC 의 글자표에 있는 이름의 집에 Codex 를' $plain @("$here\connect.py", '--plop', $Plop, '--home', $known, '--work', "$known\work", '--out', "$Out\known", '--ai', 'codex')
 
 $second = "$env:SystemDrive\Users\둘째 사람"
 $prefix = "$second\AppData\Roaming\npm"
@@ -97,7 +100,7 @@ if ($winget) {
     try {
         Run '설치 스크립트를 못 받는 PC 에서 연결 단추로' "$plain;$(Split-Path $winget.Source)" (@("$here\connect.py") + $real + '--out', "$Out\blocked")
     } finally {
-        Set-Content -NoNewline $hosts $was
+        [IO.File]::WriteAllText($hosts, $was)
     }
     Run 'winget 이 놓은 것으로' $plain (@("$here\drive.py") + $real + '--out', "$Out\winget", '--only', 'talk,again')
 }
