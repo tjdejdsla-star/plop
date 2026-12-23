@@ -87,24 +87,20 @@ fn only_the_picked_one_goes_into_the_original() {
 
 #[test]
 fn different_ais_run_side_by_side_but_two_models_of_one_take_turns() {
-    for (second, together) in [("gemini", true), ("claude:opus", false)] {
-        let d = open(json!({"parallel": 4}));
-        for name in ["claude", "gemini"] {
-            d.fakes.add(name, |_, _, stop| hold(stop, 30.0, ""));
-        }
-        let line = Line { text: "소개 글 써 줘".into(), src: "hub".into(), here: json!({"race": []}), ..Line::default() };
-        let out = race::start(&d.app, line, &[("claude".into(), "하나".into()), (second.into(), "둘".into())]);
-        let ids: Vec<i64> = out["jobs"].as_array().unwrap().iter().map(|j| j.as_i64().unwrap()).collect();
-        d.start();
-        d.until(ids[0], "running");
-        if together {
-            d.until(ids[1], "running");
-        } else {
-            std::thread::sleep(std::time::Duration::from_millis(400));
-            assert_eq!(d.app.store.job(ids[1]).unwrap().s("status"), "queued");
-        }
-        ids.iter().for_each(|id| assert!(super::cancel(&d.app, *id)));
+    let d = open(json!({"parallel": 4}));
+    for name in ["claude", "gemini"] {
+        d.fakes.add(name, |_, _, stop| hold(stop, 30.0, ""));
     }
+    let line = Line { text: "소개 글 써 줘".into(), src: "hub".into(), here: json!({"race": []}), ..Line::default() };
+    let seats = ["claude", "claude:opus", "gemini"].map(|name| (name.to_string(), name.to_string()));
+    let out = race::start(&d.app, line, &seats);
+    let ids: Vec<i64> = out["jobs"].as_array().unwrap().iter().map(|j| j.as_i64().unwrap()).collect();
+    d.start();
+    d.until(ids[0], "running");
+    // 가운데 것이 먼저 기다리고 있어도 다른 AI 는 앞질러 시작한다
+    d.until(ids[2], "running");
+    assert_eq!(d.status(ids[1]), "queued");
+    ids.iter().for_each(|id| assert!(super::cancel(&d.app, *id)));
 }
 
 #[test]

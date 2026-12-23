@@ -146,8 +146,8 @@ struct Round<'a> {
     held: HashSet<i64>,
     /// 시작해도 되는지 묻고 있는 일
     unsaid: HashSet<i64>,
-    /// 먼저 기다린 일이 맡아 둔 스레드
-    booked: HashSet<i64>,
+    /// 먼저 기다린 일이 맡아 둔 스레드(스레드, 그 일)
+    booked: Vec<(i64, i64)>,
 }
 
 impl Round<'_> {
@@ -155,7 +155,7 @@ impl Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
         desk(app).disk.lock().look(os::disk(&conf::work_dir()).map(|(free, _)| free));
-        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: HashSet::new(), cfg, ram }
+        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], cfg, ram }
     }
 
     /// 지금 시작해도 되나. 안 되면 까닭.
@@ -171,10 +171,10 @@ impl Round<'_> {
         self.room(&seats, quick)?;
         let thread = thread_of(self.app, j);
         if let Some(at) = rest::until(&self.app.store, j) {
-            self.booked.extend(thread);
+            self.book(thread, j);
             return Err(rest::say(at));
         }
-        self.clash(&seats, j, thread).inspect_err(|_| self.booked.extend(thread))?;
+        self.clash(&seats, j, thread).inspect_err(|_| self.book(thread, j))?;
         if j.s("kind") == "project" && !j.b("followup") {
             return Ok(Go::Project);
         }
@@ -191,11 +191,11 @@ impl Round<'_> {
         };
         match &first {
             Err(NoAi::Resting(at)) => {
-                self.booked.extend(thread);
+                self.book(thread, j);
                 Err(rest::say(*at))
             }
             Ok(c) => {
-                self.engine_room(&seats, c, quick).inspect_err(|_| self.booked.extend(thread))?;
+                self.engine_room(&seats, c, quick).inspect_err(|_| self.book(thread, j))?;
                 Ok(Go::Run(Box::new(first)))
             }
             Err(NoAi::None(_)) => Ok(Go::Run(Box::new(first))),
@@ -220,10 +220,15 @@ impl Round<'_> {
         .into())
     }
 
+    /// 이 일이 먼저 기다렸다. 뒤에 온 일이 그 스레드를 앞지르지 못한다.
+    fn book(&mut self, thread: Option<i64>, j: &Row) {
+        self.booked.extend(thread.map(|t| (t, j.i("id"))));
+    }
+
     /// 같은 스레드의 일은 하나씩, 같은 프로젝트의 코드도 한 번에 하나만 고친다.
     fn clash(&self, seats: &HashMap<i64, Seat>, j: &Row, thread: Option<i64>) -> Result<(), String> {
-        let shares = |(id, s): (&i64, &Seat), t: i64| s.thread == Some(t) && !race::side_by_side(&self.app.store, *id, j.i("id"));
-        if thread.is_some_and(|t| self.booked.contains(&t) || seats.iter().any(|x| shares(x, t))) {
+        let shares = |job: i64, at: Option<i64>| at.is_some() && at == thread && !race::side_by_side(&self.app.store, job, j.i("id"));
+        if self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
             return Err("같은 스레드 앞 일이 끝나면 시작".into());
         }
         let lane = lane(self.app, j);
