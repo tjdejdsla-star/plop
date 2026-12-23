@@ -21,7 +21,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let history = History::read(s, &jobs);
     let with_cards = rq.q("steps") == Some("3");
     let waits = matches!(rq.q("steps"), Some("2" | "3"));
-    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|st| waits || st.item["s"] != "w").collect();
+    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
     let mut items = rounds::place(items, steps);
     if with_cards {
         items = results::place(items, results::items(s, &page, &jobs, &history, rq.q("cards") == Some("2")));
