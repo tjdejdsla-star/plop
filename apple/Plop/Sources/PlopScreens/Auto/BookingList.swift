@@ -5,9 +5,9 @@ import SwiftUI
 
 /// 예약들. 켜 둔 것을 다음에 할 차례대로, 꺼 둔 것은 아래에.
 struct BookingList: View {
+    let isCalendar: Bool
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var isCalendar = false
     @State private var on: [Booking] = []
     @State private var off: [Booking] = []
 
@@ -16,10 +16,7 @@ struct BookingList: View {
             if plop.auto.bookings.isEmpty {
                 if plop.reach == .joining { LinesWait() } else { none }
             } else if isCalendar {
-                Column(gap: Space.large) {
-                    turner
-                    BookingDays()
-                }
+                Column { BookingDays() }
             } else {
                 list
             }
@@ -27,13 +24,8 @@ struct BookingList: View {
         .onChange(of: plop.auto.bookings, initial: true) { _, all in sort(all) }
     }
 
-    private var turner: some View {
-        GlassButton(isCalendar ? say("목록으로 보기") : say("달력으로 보기"), size: .small) { isCalendar.toggle() }
-    }
-
     private var list: some View {
         Lines {
-            turner.padding(.horizontal, Space.tight).padding(.bottom, Space.small)
             ForEach(on) { BookingRow(booking: $0) }
             if !off.isEmpty {
                 SectionHead(say("꺼 둔 것")).padding(.horizontal, Space.medium).padding(.top, Space.large)
@@ -60,10 +52,11 @@ struct BookingList: View {
 private struct BookingRow: View {
     let booking: Booking
     @Environment(Plop.self) private var plop
+    @Environment(\.here) private var here
     @Environment(\.go) private var go
 
     var body: some View {
-        KnobRow(booking.title, sub: sub, note: note, Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) }) {
+        KnobRow(booking.title, sub: sub, chosen: here == .booking(booking.id), Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) }) {
             go(.booking(booking.id))
         } lead: {
             if booking.health == .running { PlopDesign.Mark.running } else { RowIcon(booking.isReminder ? .bell : booking.watch != nil ? .file : .auto) }
@@ -80,10 +73,8 @@ private struct BookingRow: View {
         }
     }
 
+    /// 다음이 며칠인지는 달력과 예약 안에서 본다. 줄에는 얼마나 자주인지만.
     private var sub: String {
-        [booking.when, booking.health == .failed ? say("지난번에는 안 됐어요") : nil, booking.project].compactMap(\.self).joined(separator: " · ")
+        [booking.health == .failed ? say("지난번에는 안 됐어요") : nil, booking.when, booking.project].compactMap(\.self).joined(separator: " · ")
     }
-
-    /// 한 번 하는 것은 때가 이미 둘째 줄에 있다.
-    private var note: String? { booking.isOn && booking.rule != .once ? booking.nextAt.map(BookingDays.near) : nil }
 }

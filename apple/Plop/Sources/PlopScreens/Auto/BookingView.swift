@@ -14,7 +14,7 @@ public struct BookingView: View {
 
     public var body: some View {
         let booking = plop.auto.bookings.first { $0.id == id }
-        Leaf(id == nil ? say("새 예약") : say("예약")) {
+        Leaf(id == nil ? say("새 예약") : say("예약"), width: Extent.reading) {
             if id == nil {
                 BookingNew()
             } else if let booking {

@@ -165,8 +165,27 @@ fn what_was_skipped_is_a_line_under_the_result() {
 }
 
 #[test]
+fn a_job_stopped_without_a_result_stays_in_the_thread() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("가게 이름 셋을 골랐어요.\n\n요약: 이름 셋을 골랐어요"));
+    let (id, t) = asked(&d, "가게 이름 지어 줘");
+    assert_eq!(d.ask("POST", &format!("/jobs/{id}/cancel"), json!({})).0, 200);
+    let v = items(&d, t);
+    assert_eq!(kinds(&v), ["talk", "step"], "{v:?}");
+    assert_eq!((&v[1]["job"], &v[1]["failed"], &v[1]["stopped"], &v[1]["now"]), (&json!(id), &json!(true), &json!(true), &json!("멈췄어요")));
+    assert_eq!(d.ask("POST", &format!("/jobs/{id}/retry"), json!({})).0, 200);
+    d.start();
+    d.until(id, "done");
+    assert_eq!(kinds(&items(&d, t)), ["talk", "result"]);
+    let (merged, t) = asked(&d, "다른 말에 합쳐진 일");
+    d.app.store.update_job(merged, json!({"status": "canceled", "finished": now(), "error": "앞의 일에 합쳤어요"}));
+    assert!(items(&d, t).is_empty(), "합쳐져 거둔 일은 보이지 않는다");
+}
+
+#[test]
 fn every_word_of_the_cards_has_english() {
     let own = [
+        "멈췄어요",
         "마지막 확인 중이에요",
         "확인하다 찾은 것을 고치고 있어요",
         "끝내지 못했어요.",

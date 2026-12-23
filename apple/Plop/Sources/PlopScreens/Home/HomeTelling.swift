@@ -1,4 +1,5 @@
 import Foundation
+import PlopStore
 
 /// 새 답을 물방울이 어떻게 전할까. 여기서 물은 말의 답은 바로 내쉬고, 다른 데서 오간 말의 답은 품고 있다가 누르면 내쉰다.
 nonisolated struct HomeTelling: Equatable {
@@ -26,4 +27,9 @@ nonisolated struct HomeTelling: Equatable {
 
     /// 답이 화면에 나왔다.
     mutating func see(_ id: Int) { seen = max(seen ?? id, id) }
+}
+
+extension HomeTelling {
+    /// 어디까지 봤는지는 기기마다 남긴다.
+    static func key(_ plop: Plop) -> String { "home.seen.\(plop.id)" }
 }

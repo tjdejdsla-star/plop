@@ -23,7 +23,13 @@ private struct HomeTop: ViewModifier {
                 ToolbarItem(placement: .topBarLeading) { BarMenu(.menu, say("메뉴")) { groups } }
                 ToolbarItem(placement: .principal) { HomeState(plop: plop) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    BarButton(.talk, isHolding ? say("지난 대화, 새 답이 있어요") : say("지난 대화")) { go(.record) }
+                    Button { go(.record) } label: {
+                        Glyph(.talk, 17, .medium).overlay(alignment: .topTrailing) {
+                            Circle().fill(Tone.strong).frame(width: 7, height: 7).offset(x: 3, y: -2).scaleEffect(isHolding ? 1 : 0.01).opacity(isHolding ? 1 : 0)
+                        }
+                        .animation(Move.small, value: isHolding)
+                    }
+                    .accessibilityLabel(isHolding ? say("지난 대화, 새 답이 있어요") : say("지난 대화"))
                 }
             }
         #else

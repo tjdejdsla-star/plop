@@ -15,6 +15,7 @@ struct ThreadTools {
     let plop: Plop
     let go: Go
     let apart: Go?
+    let leave: Leave?
     let open: (ThreadPage) -> Void
 
     var groups: [[MenuItem]] { [mine, place, work, away] }
@@ -64,10 +65,17 @@ struct ThreadTools {
         return out
     }
 
+    /// 치운 스레드의 화면에 남지 않고 열었던 데로 돌아간다. 되돌리기는 그 화면에도 떠 있다.
     private var away: [MenuItem] {
         [
-            MenuItem(say("보관"), .archive) { plop.archive(threads: [id]) },
-            MenuItem(say("지우기"), .trash) { plop.delete(threads: [id]) },
+            MenuItem(say("보관"), .archive) {
+                plop.archive(threads: [id])
+                leave?()
+            },
+            MenuItem(say("지우기"), .trash) {
+                plop.delete(threads: [id])
+                leave?()
+            },
         ]
     }
 

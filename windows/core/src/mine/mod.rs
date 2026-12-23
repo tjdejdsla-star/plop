@@ -53,6 +53,10 @@ mod tests {
         let s = memory_store();
         let id = s.add_mine("시안 고르기", None, None, None);
         assert_eq!((found(&s, &format!("m{id}")).unwrap(), found(&s, &id.to_string()).unwrap()), (id, id));
+        for (due, want) in [("2026-10-20", json!("2026-10-20")), (r#"{"day":"2026-10-20","time":"15:00"}"#, json!("2026-10-20 15:00")), ("", Value::Null)] {
+            s.x("UPDATE mine SET due=? WHERE id=?", (due, id));
+            assert_eq!(s.mine_list()[0]["due"], want);
+        }
         s.x("UPDATE mine SET status='handed' WHERE id=?", [id]);
         assert_eq!(found(&s, &id.to_string()).unwrap_err().code, 404);
         assert_eq!(found(&s, "문서").unwrap_err().code, 404);

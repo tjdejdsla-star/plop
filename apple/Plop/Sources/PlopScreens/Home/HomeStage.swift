@@ -11,6 +11,8 @@ struct HomeStage: View {
     /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
     let hasSide: Bool
     @State private var telling: HomeTelling
+    /// 어디까지 봤나. 지난 대화에서 읽은 것도 여기에 적힌다.
+    @AppStorage private var seen: Int?
     /// 여기서 보낸 말들. 이 말의 답만 물방울이 바로 내쉰다.
     @State private var asked: [String] = []
     @State private var rowsHeight: CGFloat?
@@ -18,6 +20,8 @@ struct HomeStage: View {
     /// 그 자리에서 답할 카드를 펼친 줄.
     @State private var opened: Int?
     @State private var isShown = false
+    /// 한 번 나갔다 돌아왔다.
+    @State private var hasLeft = false
     @Environment(\.go) private var go
     @Environment(\.isAside) private var isAside
 
@@ -25,7 +29,8 @@ struct HomeStage: View {
         self.plop = plop
         self.water = water
         self.hasSide = hasSide
-        _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: Self.key(plop)) as? Int))
+        _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
+        _seen = AppStorage(HomeTelling.key(plop))
     }
 
     var body: some View {
@@ -40,7 +45,7 @@ struct HomeStage: View {
         .environment(\.go, Go(leaving))
         .onAppear(perform: appear)
         .onDisappear {
-            isShown = false
+            (isShown, hasLeft) = (false, true)
             water.leave()
         }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
@@ -49,6 +54,7 @@ struct HomeStage: View {
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
         .onChange(of: Said(plop.home.answer)) { tell() }
         .onChange(of: water.answer) { _, id in seat(id) }
+        .onChange(of: seen) { read() }
     }
 
     // MARK: 놓기
@@ -148,7 +154,11 @@ struct HomeStage: View {
         water.isThinking = isAnswering
         water.working(shown.map(\.id))
         tell()
-        if !isAside { water.appear() }
+        Task {
+            // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
+            if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
+            if isShown, !isAside { water.appear() }
+        }
     }
 
     private func sent(_ line: Line) {
@@ -172,9 +182,14 @@ struct HomeStage: View {
         keep()
     }
 
-    /// 어디까지 봤는지는 기기마다 남긴다.
-    private func keep() { UserDefaults.standard.set(telling.seen, forKey: Self.key(plop)) }
-    private static func key(_ plop: Plop) -> String { "home.seen.\(plop.id)" }
+    private func keep() { if seen != telling.seen { seen = telling.seen } }
+
+    /// 지난 대화에서 이미 읽은 답은 품고 있지 않는다.
+    private func read() {
+        guard let seen, seen > telling.seen ?? 0 else { return }
+        telling.see(seen)
+        if water.isHolding { water.forget() }
+    }
 
     // MARK: 누르기
 
@@ -208,4 +223,6 @@ private struct HomeDrop: View, Animatable {
 public extension EnvironmentValues {
     /// 이 화면이 옆으로 밀려나는 중이거나 밀려나 있다. 서랍을 열거나 탭을 밀 때 앱의 틀이 알린다. 물방울은 끌려가지 않고 제자리에서 스러진다.
     @Entry var isAside = false
+    /// 첫 화면을 갈 때마다 새로 만드는 틀이 물방울을 대신 쥐고 있을 때. 그러면 잠깐 다녀와도 처음처럼 오래 맺히지 않는다.
+    @Entry var homeWater: WaterDirector?
 }

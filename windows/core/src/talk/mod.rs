@@ -8,7 +8,7 @@
 //!   held        답할 AI 가 없을 때 온 말을 두었다가 풀리면 차례로 묻는다
 //!   drop        설명 없이 던진 주소와 파일에 붙이는 안내
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
-//!   tasks       일을 올린다
+//!   tasks       일을 올린다(race: 같은 일을 여러 AI 에게)
 //!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다(amend: 앞 일을 바꾸는 말과 줄 순서)
 //!   route_line  말이 어디로 갔는지 알리고, 사람이 옮긴 것을 기억한다
 mod about;
@@ -22,11 +22,13 @@ pub mod held;
 mod lane;
 mod many;
 mod marks;
+mod moves;
 pub mod once;
 mod plain;
 mod plan;
 mod plan_ask;
 mod preset;
+pub mod race;
 mod reply;
 mod route_line;
 mod session;
@@ -146,6 +148,9 @@ fn routes(r: &mut Router) {
     r.post("/reroute", route_line::reroute);
     r.post("/talk/new", about::fresh);
     r.post("/talk/{n}/pick", many::pick);
+    r.post("/talk/{n}/stop", moves::stop);
+    r.post("/talk/{n}/move", moves::shift);
+    r.post("/capture/undo", moves::undo);
     preset::routes(r);
 }
 

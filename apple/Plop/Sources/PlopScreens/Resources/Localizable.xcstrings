@@ -2911,6 +2911,16 @@
         }
       }
     },
+    "내가 한 말": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You said"
+          }
+        }
+      }
+    },
     "내놓는 것": {
       "localizations": {
         "en": {
@@ -2927,16 +2937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export"
-          }
-        }
-      }
-    },
-    "내일": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tomorrow"
           }
         }
       }
@@ -3897,6 +3897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld more things to know"
+          }
+        }
+      }
+    },
+    "더 오래된 것은 그것을 만든 스레드에 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older ones are in the threads that made them"
           }
         }
       }
@@ -6545,6 +6555,16 @@
         }
       }
     },
+    "새로 시작하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start fresh"
+          }
+        }
+      }
+    },
     "새로 적어 둔 생각이 있어요": {
       "localizations": {
         "en": {
@@ -8155,16 +8175,6 @@
         }
       }
     },
-    "오늘": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today"
-          }
-        }
-      }
-    },
     "오늘 알아 두면 좋을 소식 세 줄로 알려 줘": {
       "localizations": {
         "en": {
@@ -8521,6 +8531,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Everything after this answer moves to the archive"
+          }
+        }
+      }
+    },
+    "이 대화 접기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse this chat"
           }
         }
       }
@@ -9091,6 +9111,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can now ask and answer from “%@”"
+          }
+        }
+      }
+    },
+    "이제부터 새 이야기로 들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting a new conversation"
           }
         }
       }
@@ -10185,6 +10215,16 @@
         }
       }
     },
+    "지난 대화에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search past chats"
+          }
+        }
+      }
+    },
     "지난달": {
       "localizations": {
         "en": {
@@ -10401,6 +10441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Have It Look Things Up"
+          }
+        }
+      }
+    },
+    "찾은 말이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches"
           }
         }
       }
@@ -10651,6 +10701,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connect a computer"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면 다음 차례에 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, it runs the next time"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면 켜졌을 때 바로 알려 줘요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, you are told once it is back on"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면 켜졌을 때 지금 할지 물어봐요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, plop asks whether to do it once it is back on"
+          }
+        }
+      }
+    },
+    "컴퓨터가 꺼져 때를 놓치면, 한 번 할 일은 지금 할지 묻고 되풀이하는 일은 다음 차례에 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the computer is off at that time, one-time runs ask you and repeating ones wait for the next time"
           }
         }
       }
@@ -11153,6 +11243,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edits and installs right away. Asks before deleting originals or paying"
+          }
+        }
+      }
+    },
+    "펼쳐서 읽어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens to read"
           }
         }
       }
@@ -11673,16 +11773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
-          }
-        }
-      }
-    },
-    "한 번만 할 일의 때를 놓치면 켜졌을 때 지금 할지 물어봐요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If a one-time run is missed, plop asks whether to do it when it is back on"
           }
         }
       }

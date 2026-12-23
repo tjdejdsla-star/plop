@@ -17,7 +17,7 @@ struct SettingPage<Content: View>: View {
     }
 
     var body: some View {
-        Leaf(title) { SettingScroll { content } }
+        Leaf(title, width: Extent.reading) { SettingScroll { content } }
     }
 }
 
@@ -43,7 +43,7 @@ struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: V
     }
 
     var body: some View {
-        Leaf(title) {
+        Leaf(title, width: Extent.reading) {
             if let part {
                 SettingScroll { content(part) }
                     .id(part)
