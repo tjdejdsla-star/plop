@@ -89,6 +89,40 @@ Check '작업 표시줄이 꺼졌다 켜져도: 그림이 돌아오고 눌러짐
     $null = Until { (Window) -ne [IntPtr]::Zero } '돌아온 그림을 눌러도 창이 열리지 않아요' 20
     Close-Window
 }
+# Ctrl+Shift+Space 를 먼저 쥐고 있는 다른 프로그램
+function Start-Holder {
+    $held = "$Out\held.txt"
+    Remove-Item $held -ErrorAction SilentlyContinue
+    $code = @"
+Add-Type -Name K -Namespace H -MemberDefinition '[DllImport("user32")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'
+[H.K]::RegisterHotKey([IntPtr]::Zero, 1, 6, 0x20) | Set-Content '$held'
+Start-Sleep 600
+"@
+    $p = Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))) -PassThru
+    $null = Until { (Get-Content $held -ErrorAction SilentlyContinue) -eq 'True' } '다른 프로그램이 그 글쇠를 쥐지 못했어요' 30
+    $p
+}
+function Shortcut-In($menu) { $line = Line-Of $menu '한 줄 보내기'; "$($line.Current.Name) $($line.Current.AcceleratorKey)" }
+Check 'Ctrl+Shift+Space 를 다른 프로그램이 먼저 쓰고 있으면: 메뉴에 그 글쇠를 적지 않고, 메뉴로는 그대로 뜸' {
+    $usual = Shortcut-In (Tray-Menu)
+    Press-Keys 0x1B
+    Must ($usual -match 'Ctrl\+Shift\+Space') "늘 적혀 있어야 할 글쇠가 없어요: $usual"
+    Quit-Plop
+    $holder = Start-Holder
+    try {
+        Start-Resting
+        $menu = Tray-Menu
+        $now = Shortcut-In $menu
+        Must ($now -notmatch 'Ctrl') "듣지 않는 글쇠를 적어 두었어요: $now"
+        Click-Part $menu (Line-Of $menu '한 줄 보내기')
+        $null = Until { Line-Shown } '메뉴로도 뜨지 않아요'
+    } finally {
+        Press-Keys 0x1B
+        $holder.Kill()
+        $holder.WaitForExit()
+    }
+    Start-Resting
+}
 Check '메뉴의 끝내기: 그림이 없어지고 plop 이 모두 꺼짐' {
     Pick '끝내기'
     $null = Until { -not (Get-Process plop -ErrorAction SilentlyContinue) } '꺼지지 않아요' 20
