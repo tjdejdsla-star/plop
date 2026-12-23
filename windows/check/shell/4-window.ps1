@@ -120,7 +120,7 @@ Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운�
     Must ($got.Length -eq 22) "받은 크기가 달라요: $($got.Length)"
 }
 # 화면에 보이는 첫 글 칸
-function Edit-Box {
+function First-Box {
     $kind = [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
     $box = $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
     Must $box '글 칸을 찾지 못했어요'
@@ -131,7 +131,7 @@ Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새�
     Start-Sleep 2
     $had = @([Win]::Tops('Chrome_WidgetWin_1'))
     [Win]::Write('안녕')
-    Click-Part (Window) (Edit-Box) -Right
+    Click-Part (Window) (First-Box) -Right
     $menu = Until { [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) } | Select-Object -First 1 } '메뉴가 나오지 않아요' 5
     $names = Words $menu
     Press-Keys 0x1B
@@ -145,11 +145,11 @@ function Wide-Window {
     Start-Sleep 2
 }
 function Grown($times, $why) {
-    $null = Until { [math]::Abs((Edit-Box).Current.BoundingRectangle.Height / $tall - $times) -lt 0.05 } { "${why}: 바라는 것 $times 배, 지금 $([math]::Round((Edit-Box).Current.BoundingRectangle.Height / $tall, 2)) 배" } 5
+    $null = Until { [math]::Abs((First-Box).Current.BoundingRectangle.Height / $tall - $times) -lt 0.05 } { "${why}: 바라는 것 $times 배, 지금 $([math]::Round((First-Box).Current.BoundingRectangle.Height / $tall, 2)) 배" } 5
 }
 Check 'Ctrl 과 +, -, 0: 화면이 커지고 작아지고 처음 크기로, 키운 것은 창을 닫았다 열어도 그대로' {
     Wide-Window
-    $tall = (Edit-Box).Current.BoundingRectangle.Height
+    $tall = (First-Box).Current.BoundingRectangle.Height
     Press-Keys 0x11, 0xBB
     Grown 1.1 '커지지 않아요'
     Press-Keys 0x11, 0xBB
@@ -163,7 +163,7 @@ Check 'Ctrl 과 +, -, 0: 화면이 커지고 작아지고 처음 크기로, 키�
 }
 Check 'Ctrl 을 누르고 휠: 화면이 커지고, Ctrl 과 0 으로 돌아옴' {
     Wide-Window
-    $tall = (Edit-Box).Current.BoundingRectangle.Height
+    $tall = (First-Box).Current.BoundingRectangle.Height
     $r = [Win]::Rect((Window))
     [Win]::Move(($r.L + $r.Rt) / 2, ($r.T + $r.B) / 2)
     [Win]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)

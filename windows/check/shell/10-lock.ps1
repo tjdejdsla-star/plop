@@ -7,12 +7,12 @@ Acts @{ when = '설치'; plan = @{ title = '사진 정리 도구 설치하기' }
     @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: 없음" }) }
 
 # 이 기록은 윈도우에 든 PowerShell 만 다룰 수 있다
-function History($do) {
+function In-Records($do) {
     $words = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; `$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; `$all = [Windows.UI.Notifications.ToastNotificationManager]::History; $do"
     "$(powershell.exe -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($words))))"
 }
-function Kept-Notices { History '$all.GetHistory("plop.app") | ForEach-Object { $_.Content.GetXml() }' }
-function Forget-Notices { $null = History '$all.Clear("plop.app")' }
+function Kept-Notices { In-Records '$all.GetHistory("plop.app") | ForEach-Object { $_.Content.GetXml() }' }
+function Forget-Notices { $null = In-Records '$all.Clear("plop.app")' }
 function Notice-Kept($pattern) { Until { $all = Kept-Notices; if ($all -match $pattern) { $all } } { "알림 기록에 없어요($pattern): $(Kept-Notices)" } 20 }
 
 Check '잠그지 않았을 때: 내용 가리기를 켜 두어도 알림에 무슨 일인지 적힘' {
