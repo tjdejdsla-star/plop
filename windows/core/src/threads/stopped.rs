@@ -1,0 +1,115 @@
+//! 끝까지 가지 못한 일의 지금(server/execution.py 의 읽는 쪽): 왜 멈췄고 다시 해도 되는지.
+//! 다시 해도 겹쳐 하지 않는 것이 확인된 때에만 "다시 시도" 단추를 준다.
+use super::text::rx;
+use crate::store::{Row, Store};
+use crate::util::*;
+use serde_json::{json, Value};
+
+rx!(REFUSED, r"(?i)사용자.{0,12}(?:거절|취소)|user.{0,12}(?:rejected|cancel)|approval denied|승인.{0,6}거절");
+rx!(CONSENT, r"(?i)승인\s*창|approval.*(?:unavailable|not available)|elicitation|non.interactive");
+rx!(LOGIN, r"(?i)로그인|인증|invalid_grant|접근.*거부|권한.*(?:거절|막|없)|permission denied");
+rx!(CANCELED, r"(?i)거절|취소|rejected|cancelled|canceled");
+rx!(OFFLINE, r"(?i)연결|network|connection|일시|응답.*없");
+
+/// 멈춘 채 이어서 시킬 때의 말.
+const RETRY: &str = "기존 승인으로 남은 실행을 다시 시도해 줘.";
+
+pub struct Stopped {
+    /// failed, waiting, retrying, action
+    pub state: String,
+    pub reason: String,
+    pub can_retry: bool,
+}
+
+impl Stopped {
+    fn new(state: &str, reason: &str) -> Stopped {
+        Stopped { state: state.into(), reason: reason.into(), can_retry: false }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self.state.as_str() {
+            "waiting" => "연결 대기",
+            "retrying" => "자동 재시도",
+            "action" => "사용자 조치 필요",
+            _ => "실행 실패",
+        }
+    }
+
+    /// 사람이 볼 것이 없으면(저절로 다시 하는 중) 내 차례로 올리지 않는다.
+    pub fn card(&self, j: &Row) -> Option<Value> {
+        if self.state == "retrying" || (self.state == "waiting" && !self.can_retry) {
+            return None;
+        }
+        let id = j.i("id");
+        let (path, body) = match j.s("status") {
+            "done" => (format!("/jobs/{id}/followup"), json!({"text": RETRY})),
+            _ => (format!("/jobs/{id}/retry"), json!({})),
+        };
+        let acts = if self.can_retry { vec![json!({"id": "retry", "label": "다시 시도", "call": {"path": path, "body": body}})] } else { vec![] };
+        Some(json!({"kind": "stuck", "text": self.label(), "note": self.reason, "acts": acts, "ref": format!("job:{id}"), "step": self.label()}))
+    }
+}
+
+/// 오류 글에서 까닭을 가른다.
+fn classify(text: &str) -> Stopped {
+    if REFUSED.is_match(text) {
+        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+    } else if CONSENT.is_match(text) {
+        Stopped::new("action", "연결 서비스에서 직접 승인을 확인해야 해요.")
+    } else if LOGIN.is_match(text) {
+        Stopped::new("action", "연결된 계정의 로그인과 접근 권한을 확인해야 해요.")
+    } else if CANCELED.is_match(text) {
+        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+    } else if OFFLINE.is_match(text) {
+        Stopped::new("waiting", "연결되지 않아 실행을 마치지 못했어요.")
+    } else {
+        Stopped::new("failed", "실행을 마치지 못했어요. 앞선 처리 결과를 확인해야 해요.")
+    }
+}
+
+/// 이 일이 멈춘 까닭. 일을 돌린 쪽이 적어 둔 것(kv execution:<일>)이 이번 차례의 것이면 그것을 믿는다.
+pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
+    let id = j.i("id");
+    let same = |rec: &Value| truthy(rec) && num(&rec["finished"]) == j.f("finished");
+    let rec = s.get(&format!("execution:{id}"));
+    if same(&rec) {
+        return Some(Stopped { can_retry: truthy(&rec["can_retry"]), ..Stopped::new(st(&rec["state"]), st(&rec["reason"])) });
+    }
+    let ship = s.get(&format!("ship_done:{id}"));
+    if same(&ship) && ship["outcome"] == "blocked" {
+        let rep = super::text::report(j);
+        return Some(classify(&format!("{}\n{}\n{}\n{}", st(&rep["head"]), st(&rep["missed"]), st(&rep["said"]), j.s("error"))));
+    }
+    (j.s("status") == "failed").then(|| classify(j.s("error")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::memory_store;
+
+    fn failed(error: &str) -> Row {
+        let mut j = Row::default();
+        for (k, v) in [("id", json!(7)), ("status", json!("failed")), ("error", json!(error)), ("finished", json!(10.0))] {
+            j.set(k, v);
+        }
+        j
+    }
+
+    #[test]
+    fn a_refused_job_is_not_offered_again() {
+        let s = memory_store();
+        let card = of(&s, &failed("승인을 거절했어요")).unwrap().card(&failed("")).unwrap();
+        assert_eq!((st(&card["text"]), card["acts"].as_array().unwrap().len()), ("사용자 조치 필요", 0));
+    }
+
+    #[test]
+    fn a_job_that_never_started_can_be_tried_again() {
+        let s = memory_store();
+        s.set("execution:7", json!({"state": "waiting", "reason": "연결이 끊겼어요.", "can_retry": true, "finished": 10.0}));
+        let j = failed("연결 끊김");
+        assert_eq!(of(&s, &j).unwrap().card(&j).unwrap()["acts"][0]["call"]["path"], "/jobs/7/retry");
+        s.set("execution:7", json!({"state": "retrying", "reason": "", "can_retry": true, "finished": 10.0}));
+        assert!(of(&s, &j).unwrap().card(&j).is_none());
+    }
+}
