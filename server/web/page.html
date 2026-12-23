@@ -12019,7 +12019,7 @@ function mount(){
   SR.addEventListener('click',onClick); SR.addEventListener('pointerdown',onDown); SR.addEventListener('contextmenu',onCtx);
   SR.addEventListener('dblclick',e=>{ if(e.target.closest&&e.target.closest('#mn .rz')){ S.lw=0; try{ localStorage.removeItem('plopWdLw') }catch(_){} renderMain(); } });
   SR.addEventListener('click',e=>{ const pi=e.target.closest&&e.target.closest('#pal .pi'); if(pi){ palRun(+pi.dataset.pi); return; } if(e.target.id==='pal'||e.target.closest?.('[data-close-search]')) palClose(); });
-  SR.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#ctx button'); const c=$('#ctx'); if(b&&c){ const f=c._I[+b.dataset.ci][1]; ctxClose(); f(); return; } if(c) ctxClose(); },true);
+  SR.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#ctx button'); const c=$('#ctx'); if(b&&c){ const f=c._I[+b.dataset.ci][1]; ctxClose(); f(); return; } if(c&&!c.contains(e.target)) ctxClose(); },true);
   SR.addEventListener('input',e=>{
     if(e.target.dataset?.in!=='wbQuery') return;
     wbView.search(e.target); if($('#mn .wbprev')) renderMain();
