@@ -24,6 +24,8 @@ pub const ASTRA: Ai = Ai("codex", "Codex", "gpt-6-astra", "GPT-6-astra", "high")
 pub const NEON: Ai = Ai("gemini", "Gemini", "gemini-4-neon-high", "Gemini Neon", "high");
 pub const CARBON: Ai = Ai("gemini", "Gemini", "gemini-4-carbon-medium", "Gemini Carbon", "medium");
 
+/// 한때에 적는 것들 사이의 틈(분). 틈이 없으면 채우는 빠르기에 따라 차례가 바뀌어 사진이 그때마다 달라진다
+const GAP: f64 = 0.4 / 60.0;
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// 맡기는 일 하나.
@@ -133,16 +135,16 @@ impl World {
     pub fn order(&self, thread: i64, k: Task) -> i64 {
         let ago = k.ago;
         let said = self.me(ago, Some(thread), k.text);
-        let id = self.job(thread, k);
+        let id = self.job(thread, Task { ago: ago - 2.0 * GAP, ..k });
         let ok = self.t("바로 시작할게요.", "Starting now.");
-        self.plop(ago, Some(thread), ok, json!({"moved": {"to": "task", "jobs": [id]}, "ack": {"text": ok, "by": "default", "v": 1}, "reply_to": said}));
+        self.plop(ago - GAP, Some(thread), ok, json!({"moved": {"to": "task", "jobs": [id]}, "ack": {"text": ok, "by": "default", "v": 1}, "reply_to": said}));
         id
     }
 
     /// 일만 적는다. 나눠 맡긴 일과 예약이 만든 일처럼 말 없이 생긴 것에 쓴다.
     pub fn job(&self, thread: i64, k: Task) -> i64 {
-        self.at(k.ago);
         let s = self.s();
+        self.at(k.ago - k.parent.map_or(0, |p| s.children(p).len()) as f64 * GAP);
         let entry = s.add_entry(k.text, "pc", None);
         let plan: Vec<Value> = k.steps.iter().map(|t| json!({"t": t, "s": "w"})).collect();
         let some = |t: &str| Some(t.to_string()).filter(|t| !t.is_empty());
@@ -187,7 +189,7 @@ impl World {
         let s = self.s();
         let mut plan = s.job(id).map(|j| j.v("plan").clone()).unwrap_or_default();
         let began = now();
-        for (i, p) in plan.as_array_mut().into_iter().flatten().enumerate() {
+        for (i, p) in plan.as_array_mut().into_iter().flatten().filter(|p| p["s"] != "d").enumerate() {
             let (from, to) = (began + i as f64 * per * 60.0, began + (i + 1) as f64 * per * 60.0);
             stamp(p, &self.pick(by, ""));
             if i + 1 < step {
@@ -218,8 +220,11 @@ impl World {
         let s = self.s();
         let Some(j) = s.job(id) else { return };
         if j.s("status") == "queued" {
-            let per = ((j.f("created") - now()).abs() / 60.0 / j.v("plan").as_array().map_or(1, |p| p.len().max(1)) as f64).max(0.5);
-            self.start(id, (self.now - j.f("created")) / 60.0 - 0.2, by, 99, per * 0.9);
+            // 이어서 시킨 차례는 시킨 때에, 처음 하는 일은 맡긴 조금 뒤에 시작했다
+            let began = j.f("started").max(j.f("created")) + 12.0;
+            let left = j.v("plan").as_array().map_or(1, |p| p.iter().filter(|p| p["s"] != "d").count().max(1));
+            let per = ((now() - began) / 60.0 / left as f64).max(0.5);
+            self.start(id, (self.now - began) / 60.0, by, 99, per * 0.9);
             self.at(min_ago);
         }
         let j = s.job(id).unwrap_or_default();

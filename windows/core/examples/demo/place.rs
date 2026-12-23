@@ -1,6 +1,7 @@
 //! 보기 자료가 놓이는 폴더 하나: 자료(data), 작업 폴더(work), 홈(home), 가짜 도구(bin). 이 폴더 밖은 읽지도 쓰지도 않는다.
 use plop_core::prelude::*;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 
 /// 이 보기가 만든 폴더라는 표시이자, 가짜 AI 가 읽는 것(언어, 빠르기).
 pub const MARK: &str = "demo.json";
@@ -132,6 +133,15 @@ impl Place {
         self.dir("bin").join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
     }
 
+    /// 사람이 주문 페이지를 보려고 따로 띄워 둔 작은 서버. 돌려준 것을 놓으면(보기를 끄면) 스스로 끝난다.
+    pub fn server(&self) -> Option<Child> {
+        let dir = self.dir("home").join("bakery-order");
+        let exe = dir.join(format!("{}{}", crate::ai::SERVER, std::env::consts::EXE_SUFFIX));
+        std::fs::create_dir_all(&dir).ok()?;
+        link(&std::env::current_exe().ok()?, &exe).ok()?;
+        Command::new(exe).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
+    }
+
     /// 이 실행 파일을 가짜 도구의 이름으로도 부를 수 있게 둔다.
     fn tools(&self, opt: &Options) -> std::io::Result<()> {
         let me = std::env::current_exe()?;
@@ -163,7 +173,7 @@ impl Place {
         path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
         let (nothing, web) = (bin.join("not-here"), crate::web::open(opt.ko)?);
         let (config, work, gh, talks) = (data.join("config.json"), self.dir("work"), self.bin("gh"), home.join(".claude").join("projects"));
-        let set: [(&str, &Path); 12] = [
+        let set: [(&str, &Path); 14] = [
             ("HOME", &home),
             ("USERPROFILE", &home),
             ("PLOP_DATA", &data),
@@ -175,6 +185,9 @@ impl Place {
             ("PLOP_LMS", &nothing),
             ("PLOP_OLLAMA", &nothing),
             ("PLOP_SIGNALS", Path::new("0")),
+            // 사진에 이 컴퓨터의 이름과 여기서 정말 도는 프로그램이 찍히지 않게
+            ("COMPUTERNAME", Path::new(if opt.ko { "가게 맥북" } else { "Shop MacBook" })),
+            ("PLOP_ONLY_HOME", Path::new("1")),
             ("PLOP_FAKE_WEB", Path::new(&web)),
             // 자료가 임시 폴더에 있어도 처음 켤 때처럼 연결된 AI 에 역할을 나눠 준다
             ("PLOP_DETECT_ROLES", Path::new(if opt.links == Links::New { "1" } else { "0" })),

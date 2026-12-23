@@ -44,6 +44,7 @@ fn run(args: &[String]) -> Result<(), String> {
     place.enter(&opt)?;
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
     let app = rt.block_on(app::start(opt.port)).map_err(|e| format!("켜지 못했어요: {e:?}"))?;
+    let _server = if opt.empty { None } else { place.server() };
     if !place.kept {
         seed::fill(&app, &place, &opt);
     }

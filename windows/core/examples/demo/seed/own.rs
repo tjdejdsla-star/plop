@@ -3,6 +3,9 @@ use super::auto::obj;
 use crate::world::{Both, World, BUDGET, CLUB, SHOP, TRIP};
 use plop_core::prelude::*;
 use plop_core::util::{clock, day};
+use std::fs::File;
+use std::path::PathBuf;
+use std::time::{Duration, UNIX_EPOCH};
 
 pub fn fill(w: &World) {
     clock::back();
@@ -38,12 +41,19 @@ fn memory(w: &World) {
         "# Me\n\n## 답하는 말\n- Short sentences first, tables after\n- Write amounts to the last won\n\n## 일하는 법\n- 고정: Show me anything that goes to customers first\n- Only photos taken in daylight\n\n## 나에 대해\n- Up at 5 am, the shop closes at 3 pm\n- Breads with nuts are baked separately\n",
     );
     let root = s.dir.join("memory");
+    // 고친 때는 파일의 때를 읽는다. 맞춰 둔 시계의 때로 적어야 사진마다 같다
+    let page = |file: PathBuf, days: f64, text: &str| {
+        write_file(&file, text.as_bytes())?;
+        let at = UNIX_EPOCH + Duration::from_secs_f64(w.now - days * 86_400.0);
+        File::options().write(true).open(&file)?.set_modified(at)
+    };
     let project =
-        |name: Both, text: &str| write_file(&root.join("프로젝트").join(format!("{}.md", w.name(name))), format!("# {}\n\n{text}", w.name(name)).as_bytes());
+        |name: Both, days: f64, text: &str| page(root.join("프로젝트").join(format!("{}.md", w.name(name))), days, &format!("# {}\n\n{text}", w.name(name)));
     let all = [
-        write_file(&root.join("나.md"), sheet.as_bytes()),
+        page(root.join("나.md"), 1.0, sheet),
         project(
             SHOP,
+            2.0,
             w.t(
                 "- 저장소는 bakery-order, 기본 가지는 main\n- 결제는 시험 열쇠로만 해 본다\n- 메뉴 사진은 가로 1200픽셀\n",
                 "- The repository is bakery-order, default branch main\n- Payments are only tried with the test key\n- Menu photos are 1200 pixels wide\n",
@@ -51,12 +61,13 @@ fn memory(w: &World) {
         ),
         project(
             CLUB,
+            5.0,
             w.t(
                 "- 매달 둘째 토요일 오전에 보낸다\n- 인사말은 두 문장을 넘기지 않는다\n",
                 "- Sent on the second Saturday morning of each month\n- The greeting is two sentences at most\n",
             ),
         ),
-        project(BUDGET, w.t("- 식비, 재료비, 구독, 교통으로 나눈다\n", "- Categories: food, ingredients, subscriptions, transport\n")),
+        project(BUDGET, 13.0, w.t("- 식비, 재료비, 구독, 교통으로 나눈다\n", "- Categories: food, ingredients, subscriptions, transport\n")),
     ];
     all.into_iter().collect::<std::io::Result<Vec<()>>>().expect("기억을 적어요");
 }

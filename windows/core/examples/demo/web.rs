@@ -1,10 +1,24 @@
 //! 가짜 인터넷. 메모에 적은 링크를 plop 이 읽으러 가면 여기로 온다. 어느 주소든 지어낸 글 한 쪽을 준다.
-use std::io::{BufRead, BufReader, Write};
+//! 사람이 따로 띄워 둔 개발 서버 노릇도 한다(stand).
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+
+/// 개발 서버가 흔히 쓰는 번호. 누가 쓰고 있으면 아무 빈 번호로 연다
+const USUAL: u16 = 5173;
+
+/// 포트를 듣다가, 띄운 쪽이 끝나 표준 입력이 닫히면 함께 끝난다.
+pub fn stand(ko: bool) -> i32 {
+    let up = TcpListener::bind(("127.0.0.1", USUAL)).map_err(|e| e.to_string()).and_then(|door| serve(door, ko)).or_else(|_| open(ko));
+    let _ = std::io::stdin().read_to_end(&mut vec![]);
+    i32::from(up.is_err())
+}
 
 /// 문을 열고 자리("127.0.0.1:1234")를 준다.
 pub fn open(ko: bool) -> Result<String, String> {
-    let door = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    serve(TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?, ko)
+}
+
+fn serve(door: TcpListener, ko: bool) -> Result<String, String> {
     let at = door.local_addr().map_err(|e| e.to_string())?.to_string();
     std::thread::spawn(move || {
         for c in door.incoming().flatten() {

@@ -19,6 +19,8 @@ use std::time::Duration;
 
 /// curl 은 "설치" 단추가 부르는 것: 인터넷에서 받는 대신 이 실행 파일을 그 도구의 이름으로 놓는다.
 pub const NAMES: [&str; 5] = ["claude", "codex", "agy", "gh", "curl"];
+/// 사람이 따로 띄워 둔 개발 서버. 포트 화면에 보이고 정말 꺼 볼 수 있다. 진짜 node 를 가리지 않게 도구 폴더에는 두지 않는다
+pub const SERVER: &str = "node";
 const SIGNED: &str = ".demo-signed";
 
 /// 불린 도구 하나.
@@ -35,7 +37,7 @@ pub struct Tool {
 pub fn played(args: &[String]) -> Option<i32> {
     let me = Path::new(args.first()?);
     let name = me.file_stem()?.to_str()?;
-    let name = NAMES.into_iter().find(|n| *n == name)?;
+    let name = NAMES.into_iter().chain([SERVER]).find(|n| *n == name)?;
     let root = std::env::var_os("PLOP_DATA").map(PathBuf::from).or_else(|| Some(me.parent()?.to_path_buf()))?.parent()?.to_path_buf();
     let mark = parse(&std::fs::read_to_string(root.join(MARK)).ok()?);
     let tool = Tool { name, ko: mark["lang"] != "en", speed: num(&mark["speed"]), root, args: args[1..].to_vec() };
@@ -44,6 +46,7 @@ pub fn played(args: &[String]) -> Option<i32> {
         "codex" => codex::main(&tool),
         "agy" => agy::main(&tool),
         "gh" => gh::main(&tool),
+        SERVER => crate::web::stand(tool.ko),
         _ => tool.install(),
     })
 }
