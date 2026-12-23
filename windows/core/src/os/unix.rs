@@ -51,6 +51,8 @@ pub fn processes() -> Vec<super::Process> {
 
 pub fn keep_awake(_on: bool) {}
 
+pub fn note_version(_version: &str) {}
+
 pub mod secret {
     use std::path::PathBuf;
 

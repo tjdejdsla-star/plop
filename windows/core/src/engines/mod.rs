@@ -264,6 +264,11 @@ impl Stop {
         self.0.kill.lock().as_ref().is_some_and(|k| k.freeze(on))
     }
 
+    /// 맡은 프로그램이 띄운 것 가운데 하나인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.0.kill.lock().as_ref().is_some_and(|k| k.holds(pid))
+    }
+
     /// 엔진이 띄운 프로그램을 맡긴다. 이미 멈추라고 했으면 바로 끝낸다.
     pub fn watch(&self, k: Killer) {
         if self.is() {

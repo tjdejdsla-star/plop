@@ -71,6 +71,9 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
+    crate::keybox::PIECE,
+    crate::update::PIECE,
+    crate::direct::PIECE,
 ];
 
 /// 붙은 조각의 이름(GET /health 의 features).

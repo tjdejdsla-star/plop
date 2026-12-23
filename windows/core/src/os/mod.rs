@@ -130,6 +130,11 @@ pub fn version() -> String {
     imp::version()
 }
 
+/// 윈도우의 앱 목록에 보일 plop 의 판. 설치 파일을 거치지 않고 바꿨을 때 적는다.
+pub fn note_version(version: &str) {
+    imp::note_version(version)
+}
+
 /// 그 폴더가 있는 디스크의 남은 곳과 전체(바이트).
 pub fn disk(path: &Path) -> Option<(u64, u64)> {
     imp::disk(path)

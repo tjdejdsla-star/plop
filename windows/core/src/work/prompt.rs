@@ -74,6 +74,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
     if j.s("kind") != "review" {
         text += &folders::note(app, j);
+        text += &crate::keybox::prompt(app);
     }
     text
 }

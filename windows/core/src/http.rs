@@ -51,6 +51,15 @@ pub enum Reply {
     Same(String),
     /// 다른 주소로 보냄(302)
     Go(&'static str),
+    /// 다른 곳의 답을 오는 대로 흘려 보냄
+    Flow(Flow),
+}
+
+/// 오는 대로 흘려 보내는 답(다른 곳의 답을 옮길 때).
+pub struct Flow {
+    pub code: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Box<dyn Read + Send>,
 }
 
 /// 메모리에 있는 내용 한 덩어리.
@@ -96,12 +105,14 @@ pub struct Rq {
     pub from: Peer,
     pub headers: HeaderMap,
     pub raw: Bytes,
+    uri: String,
     query: Vec<(String, String)>,
     args: Vec<String>,
 }
 
 impl Rq {
     pub fn new(method: &str, uri: &str, headers: HeaderMap, raw: Bytes, from: Peer) -> Rq {
+        let whole = uri.to_string();
         let (path, query) = uri.split_once('?').unwrap_or((uri, ""));
         let path = tidy(&unquote(path, false));
         let query = query
@@ -110,7 +121,12 @@ impl Rq {
             .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
             .map(|(k, v)| (unquote(k, true), unquote(v, true)))
             .collect();
-        Rq { method: method.into(), path, from, headers, raw, query, args: vec![] }
+        Rq { method: method.into(), path, from, headers, raw, uri: whole, query, args: vec![] }
+    }
+
+    /// 온 그대로의 주소(풀지 않은 %XX 와 물음표 뒤까지). 다른 곳으로 옮길 때 쓴다.
+    pub fn uri(&self) -> &str {
+        &self.uri
     }
 
     /// 주소에서 잡힌 i 번째 숫자.
@@ -360,6 +376,7 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Same(tag) => build(304, "", &[("etag", tag), ("cache-control", "no-cache".into())], Body::empty()),
         Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
         Reply::Events(seat, pulse) => events(seat, pulse),
+        Reply::Flow(f) => flow(f),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
     }
 }
@@ -382,6 +399,31 @@ fn events(seat: crate::feed::Seat, pulse: bool) -> Response {
         Some((Ok::<_, std::convert::Infallible>(Bytes::from(text)), (seat, false)))
     });
     build(200, "text/event-stream; charset=utf-8", &[("cache-control", "no-store".into())], Body::from_stream(body))
+}
+
+fn flow(f: Flow) -> Response {
+    let body = stream::unfold(Some(f.body), |from| async move {
+        let mut from = from?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buf = vec![0u8; 64 * 1024];
+            from.read(&mut buf).map(|n| {
+                buf.truncate(n);
+                (buf, from)
+            })
+        });
+        match read.await.ok()? {
+            Ok((buf, _)) if buf.is_empty() => None,
+            Ok((buf, from)) => Some((Ok(Bytes::from(buf)), Some(from))),
+            Err(e) => Some((Err(e), None)),
+        }
+    });
+    let mut r = build(f.code, "", &[], Body::from_stream(body));
+    for (k, v) in &f.headers {
+        if let (Ok(k), Ok(v)) = (HeaderName::try_from(k), HeaderValue::from_str(v)) {
+            r.headers_mut().append(k, v);
+        }
+    }
+    r
 }
 
 /// "bytes=0-99" → (처음, 끝). 알아듣지 못하면 None.

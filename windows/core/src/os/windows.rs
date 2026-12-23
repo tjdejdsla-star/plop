@@ -314,6 +314,13 @@ pub fn version() -> String {
     }
 }
 
+/// 설치 파일(installer/plop.nsi)이 적어 둔 자리.
+pub fn note_version(version: &str) {
+    let (key, name, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\plop"), wide("DisplayVersion"), wide(version));
+    // SAFETY: 이름과 값은 0 으로 끝나고, 값의 크기(바이트)를 함께 준다
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, value.as_ptr().cast(), size_of_val(value.as_slice()) as u32) };
+}
+
 pub fn disk(path: &Path) -> Option<(u64, u64)> {
     let path = wide(path);
     let (mut free, mut all) = (0u64, 0u64);

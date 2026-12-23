@@ -50,7 +50,8 @@ pub fn enter(app: &A, rq: &Rq) -> Result<(), Bad> {
     if !looks(rq) {
         // 이 이름표를 붙이면 브라우저가 다른 사이트의 쓰기를 먼저 묻는다(그래서 여기까지 오지 못한다)
         let ctype = rq.header("content-type").unwrap_or("").split(';').next().unwrap_or("").trim().to_lowercase();
-        if ctype != "application/json" {
+        // 빌린 키로 보내는 글의 꼴은 받는 곳이 정한다. 그 문은 일마다 준 표로 따로 지킨다
+        if ctype != "application/json" && !rq.path.starts_with("/keybox/use/") {
             return bad(415, "Content-Type 은 application/json 이어야 해요.");
         }
     }
