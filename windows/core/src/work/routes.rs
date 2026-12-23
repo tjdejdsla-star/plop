@@ -4,7 +4,6 @@ use super::followup::{self, Config};
 use super::{folders, queue};
 use crate::app::A;
 use crate::http::*;
-use crate::result::files;
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
