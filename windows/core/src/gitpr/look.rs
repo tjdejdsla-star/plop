@@ -5,6 +5,8 @@ use crate::site::rec::Site;
 
 const FIELDS: &str = "number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,latestReviews,headRefOid";
 const BAD: [&str; 6] = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"];
+const LOG_LINES: usize = 40;
+const LOG_MOST: usize = 4000;
 const GOOD: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 
 /// 검사 여럿을 한마디로.
@@ -51,8 +53,12 @@ pub fn view(app: &A, s: &Site) -> Result<Value, String> {
 
 /// 보고 온 것을 자리에 적어 둔다. 목록과 단추는 이것을 본다.
 pub fn keep(app: &A, job: i64, s: &Site, v: &Value) {
-    let last = json!({"number": v["number"], "state": v["state"], "checks": v["checks"], "review": v["review"], "reviews": v["reviews"], "head": v["head"]});
-    super::write(app, job, s, |s| s.pr_last = last);
+    let mut last =
+        json!({"number": v["number"], "state": v["state"], "checks": v["checks"], "review": v["review"], "reviews": v["reviews"], "head": v["head"]});
+    super::write(app, job, s, |s| {
+        super::fix::since(&s.pr_last, &mut last);
+        s.pr_last = last;
+    });
 }
 
 pub fn show(app: &A, rq: &Rq) -> Res {
@@ -105,6 +111,15 @@ pub fn failed_run(app: &A, s: &Site) -> Option<i64> {
     let runs = gh::ask(app, &["run", "list", "--repo", repo, "--branch", &s.branch, "--limit", "5", "--json", "databaseId,conclusion"]).ok()?;
     let bad = |r: &&Value| ["failure", "timed_out", "startup_failure"].contains(&st(&r["conclusion"]).to_lowercase().as_str());
     runs.as_array()?.iter().find(bad)?["databaseId"].as_i64()
+}
+
+/// 실패한 실행의 기록 끝 몇 줄. 못 받으면 빈 글.
+pub fn failed_log(app: &A, s: &Site) -> String {
+    let Some(run) = failed_run(app, s) else { return String::new() };
+    let o = gh::run(app, &["run", "view", &run.to_string(), "--repo", s.pr_repo.as_deref().unwrap_or(""), "--log-failed"], None);
+    let lines: Vec<&str> = o.out.trim().lines().collect();
+    let end = lines[lines.len().saturating_sub(LOG_LINES)..].join("\n");
+    end.chars().skip(end.chars().count().saturating_sub(LOG_MOST)).collect()
 }
 
 #[cfg(test)]

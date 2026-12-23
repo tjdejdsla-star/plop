@@ -3,7 +3,8 @@ use super::missions;
 use crate::app::A;
 use crate::connectors;
 use crate::engines::{self, Role, E};
-use crate::route::{self, Pick, Want};
+use crate::project::rules;
+use crate::route::{self, words::ga, Pick, Want};
 use crate::store::Row;
 use crate::util::*;
 
@@ -49,11 +50,14 @@ fn usable(app: &A, name: &str) -> bool {
     super::fake::has(app, name)
 }
 
-/// 정한 AI → 하던 대화를 가진 AI → 알아서 고르기. 한도 때문에 넘겨받았던 대화는 다시 고른다.
+/// want.how: 사용자가 이 일에 고른 것이 아니라 프로젝트의 바탕값이다.
+const BASE: &str = "base";
+
+/// 정한 AI → 하던 대화를 가진 AI → 프로젝트의 바탕값 → 알아서 고르기. 한도 때문에 넘겨받았던 대화는 다시 고른다.
 fn want(app: &A, j: &Row) -> Want {
     let mut w = Want { stuck: missions::is_fix(j.s("followup")), ..Want::of_job(app, j) };
     let mine = j.os("engine").filter(|_| j.b("followup") && j.b("session_id") && j.s("kind") != "review");
-    let Some(mine) = mine else { return w };
+    let Some(mine) = mine else { return based(app, j, w) };
     let same = |e: &String| e.split(':').next() == Some(mine);
     if w.engine.is_none() && !truthy(&j.v("pick")["fell"]) {
         w.engine = Some(j.os("model").map_or(mine.into(), |m| format!("{mine}:{m}")));
@@ -64,12 +68,30 @@ fn want(app: &A, j: &Row) -> Want {
     w
 }
 
+/// AI 를 고르지 않은 일이면 프로젝트의 바탕값을 쓴다. 검토는 만든 AI 와 다른 AI 가 해야 하니 묶지 않는다.
+pub fn based(app: &A, j: &Row, mut w: Want) -> Want {
+    if let Some(engine) = rules::engine(app, j).filter(|_| w.engine.is_none() && j.s("kind") != "review") {
+        (w.engine, w.how) = (Some(engine), BASE.into());
+    }
+    w
+}
+
+/// 차례의 맨 앞. 연결이 꼭 필요한 일이면 그 연결을 가진 AI 가 바탕값보다 먼저다.
+pub fn front(app: &A, j: &Row, want: &Want) -> Option<Pick> {
+    let base = want.how == BASE;
+    let mut order = route::order(app, Role::Work, want);
+    if let Some(p) = order.first_mut().filter(|p| base && p.by == BASE) {
+        p.why = format!("이 프로젝트의 일은 {} 먼저 맡기로 해 두셨어요.", ga(&p.label));
+    }
+    connectors::first(app, j, order, want.engine.is_some() && !base)
+}
+
 fn ask(app: &A, j: &Row, want: &Want) -> Result<Choice, String> {
     #[cfg(test)]
     if let Some(got) = super::fake::choose(app, want) {
         return got;
     }
-    let pick = connectors::first(app, j, route::order(app, Role::Work, want), want.engine.is_some()).ok_or(route::NO_AI)?;
+    let pick = front(app, j, want).ok_or(route::NO_AI)?;
     match engines::get(&pick.engine) {
         Some(engine) => Ok(Choice { pick, engine }),
         None => Err("고른 AI 를 찾지 못했어요. 설정 > AI 에서 확인해 주세요.".into()),

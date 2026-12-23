@@ -10,7 +10,7 @@ const MAX: usize = 300;
 const OUT: &str = "내 차례에서 뺐어요";
 const BACK: &str = "다시 내 차례에 뒀어요";
 
-static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:job|ask|site):\d{1,12}$").unwrap());
+static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:job|ask|site|pr):\d{1,12}$").unwrap());
 
 /// 이 카드의 X 가 부를 것. 여기서 닫지 못하는 카드면 None.
 pub fn call(thread: i64, card: &str) -> Option<Value> {

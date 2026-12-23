@@ -4,8 +4,9 @@
 //!   gh     GitHub 프로그램 부르기, 깔기와 로그인      remote   저장소가 어느 누리집에 있나
 //!   make   가지를 올리고 PR 만들기                    look     PR 의 지금 모습
 //!   act    합치기, 닫기, 댓글 …                       watch    바뀐 것을 스레드에 알리기
-//!   links  맡긴 글에 든 이슈·PR 주소
+//!   links  맡긴 글에 든 이슈·PR 주소                 fix      실패한 검사를 내 차례로
 mod act;
+pub mod fix;
 mod gh;
 pub mod links;
 mod look;

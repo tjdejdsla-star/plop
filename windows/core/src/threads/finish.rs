@@ -129,7 +129,7 @@ impl Desk<'_> {
         }
         let rows: Vec<&Row> = self.page.family(&[j]).iter().filter_map(|i| self.page.missed.get(i)).flatten().collect();
         out.extend(missed::lines(&rows, self.need));
-        out.extend(crate::gitpr::line(self.app, id));
+        out.extend(crate::gitpr::line(self.app, id).filter(|_| self.need != format!("pr:{id}")));
         out
     }
 

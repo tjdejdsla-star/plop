@@ -2,7 +2,7 @@
 use super::env;
 use super::rules::PREFIX;
 use crate::prelude::*;
-use crate::{paths, permissions, result, workfolders};
+use crate::{engines, paths, permissions, result, workfolders};
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 type Fit = fn(&Value) -> Result<Value, String>;
 
 /// 보내 온 이름, 다듬는 법. share 는 shared 의 옛 이름이라 앞에 두어 새 이름이 이긴다.
-const FITS: [(&str, Fit); 18] = [
+const FITS: [(&str, Fit); 19] = [
     ("setup", setup),
     ("share", shared),
     ("shared", shared),
@@ -29,6 +29,7 @@ const FITS: [(&str, Fit); 18] = [
     ("commit", |v| Ok(json!(head(st(v).trim(), 120)))),
     ("icon", icon),
     ("color", color),
+    ("engine", engine),
 ];
 
 pub const PICTURES: [(&str, &str); 5] =
@@ -183,6 +184,17 @@ fn values(v: &Value) -> Result<Value, String> {
         }
     }
     Ok(Value::Object(out))
+}
+
+/// 이 프로젝트의 일을 먼저 맡을 AI: "codex" 또는 "claude:opus". 빈 글이면 plop 이 고른다.
+fn engine(v: &Value) -> Result<Value, String> {
+    let text = head(st(v).trim(), 80);
+    let known = text.is_empty() || engines::get(text.split(':').next().unwrap_or("")).is_some();
+    if known {
+        Ok(json!(text))
+    } else {
+        Err("engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.".into())
+    }
 }
 
 fn icon(v: &Value) -> Result<Value, String> {
