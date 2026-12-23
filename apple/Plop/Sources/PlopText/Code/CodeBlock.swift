@@ -58,17 +58,18 @@ private struct CodeRows: View {
 
     var body: some View {
         if setting.flat {
-            text.padding(pad)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(sheet.chunks) { Text($0.text.plain(setting)).line(setting.codeLine, setting.mono) }
+            }
+            .padding(pad)
         } else {
-            Sideways(ground: setting.look.fill) { text.fixedSize().padding(pad) }
+            Sideways(ground: setting.look.fill) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sheet.chunks) { MonoBox(text: $0.text, wide: sheet.width) }
+                }
+                .padding(pad)
+            }
         }
-    }
-
-    private var text: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(sheet.chunks) { Text($0.text).line(setting.codeLine, setting.mono) }
-        }
-        .textSelection(.enabled)
     }
 }
 
@@ -85,7 +86,7 @@ private struct CodeWindow: View {
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(sheet?.chunks ?? []) { Text($0.text).line(setting.codeLine, setting.mono).fixedSize() }
+                ForEach(sheet?.chunks ?? []) { MonoBox(text: $0.text, wide: sheet?.width) }
             }
             .scrollTargetLayout()
             .frame(minWidth: sheet?.width, alignment: .leading)

@@ -40,7 +40,7 @@ public struct Changes: View {
     public var body: some View {
         GeometryReader { space in
             let beside = style == .beside || (style == .fitting && space.size.width >= 920)
-            Sheets(patch: patch, beside: beside, narrow: space.size.width < 560, picture: picture, ask: ask)
+            Sheets(patch: patch, beside: beside, width: space.size.width.rounded(.down), picture: picture, ask: ask)
         }
         .typeset()
     }
@@ -49,11 +49,12 @@ public struct Changes: View {
 private struct Sheets: View {
     let patch: Patch
     let beside: Bool
-    let narrow: Bool
+    let width: CGFloat
     let picture: @Sendable (Patch.File, Changes.Side) async -> CGImage?
     let ask: ((Changes.Choice) -> Void)?
 
     @Environment(\.setting) private var setting
+    @Environment(\.palette) private var palette
     @State private var closed: Set<Int>?
     @State private var rows: [Int: [ChangeRow]] = [:]
     @State private var pick: Pick?
@@ -121,21 +122,18 @@ private struct Sheets: View {
             case .gap(_, let skipped, let heading): GapRow(skipped: skipped, heading: heading)
             case .note(_, let text): Text(text).font(setting.face(setting.table).font).foregroundStyle(setting.look.soft).padding(.horizontal, setting.em(1)).padding(.vertical, setting.em(0.7))
             case .pictures(_, let file): ChangePictures(file: file, load: picture)
-            case .line(let id, let l): ChangeLine(line: l, numbers: narrow ? .new : .both, digits: digits(file), isPicked: picked(id, file)).contentShape(.rect).onTapGesture { choose(id, file) }
-            case .pair(let id, let a, let b):
-                HStack(alignment: .top, spacing: 0) {
-                    ChangeLine(line: a, numbers: .old, digits: digits(file), isPicked: picked(id, file)).frame(maxHeight: .infinity, alignment: .top).background(a == nil ? setting.look.removed : .clear)
-                    setting.look.line.frame(width: 1)
-                    ChangeLine(line: b, numbers: .new, digits: digits(file)).frame(maxHeight: .infinity, alignment: .top).background(b == nil ? setting.look.removed : .clear)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .contentShape(.rect)
-                .onTapGesture { choose(id, file) }
+            case .line(let id, let l): change(nil, l, id, file, isBeside: false)
+            case .pair(let id, let a, let b): change(a, b, id, file, isBeside: true)
             }
             if let pick, pick.file == file.id, pick.range.upperBound == row.id, let choice = choice(file) {
                 AskRow(choice: choice, cancel: { self.pick = nil }) { ask?(choice); self.pick = nil }
             }
         }
+    }
+
+    private func change(_ old: Patch.Line?, _ new: Patch.Line?, _ id: Int, _ file: Patch.File, isBeside: Bool) -> some View {
+        let sheet = ChangeSheet(setting: setting, palette: palette, digits: digits(file), width: width, isNarrow: width < 560)
+        return ChangeLine(sheet: sheet, old: old, new: new, isBeside: isBeside, isPicked: picked(id, file)).onTapGesture { choose(id, file) }
     }
 
     private func digits(_ file: Patch.File) -> Int {

@@ -1,17 +1,27 @@
+import CoreText
 import SwiftUI
 
 /// 글 상자에 넣을 색. 지금 화면의 밝기로 이미 정해져 있다.
 struct Palette: Equatable {
-    let ink, text, soft, faint, mark, paper: NativeColor
+    let ink, text, soft, faint, line, mark, paper: NativeColor
+    let added, addedWord, removed, removedWord: NativeColor
 
     init(_ look: Look, in environment: EnvironmentValues) {
         ink = look.ink.native(in: environment)
         text = look.text.native(in: environment)
         soft = look.soft.native(in: environment)
         faint = look.faint.native(in: environment)
+        line = look.line.native(in: environment)
         mark = look.mark.native(in: environment)
         paper = look.paper.native(in: environment)
+        added = look.added.native(in: environment)
+        addedWord = look.addedWord.native(in: environment)
+        removed = look.removed.native(in: environment)
+        removedWord = look.removedWord.native(in: environment)
     }
+
+    /// 찾은 글의 바탕. 지금 보는 것은 더 짙게.
+    func found(_ isCurrent: Bool) -> NativeColor { isCurrent ? ink.withAlphaComponent(0.34) : mark }
 
     func color(_ tone: Tone) -> NativeColor {
         switch tone {
@@ -28,6 +38,8 @@ nonisolated extension NSAttributedString.Key {
     static let copyAs = NSAttributedString.Key("plop.copy")
     /// 이 줄의 글자 크기. 줄 높이 안에서 글자를 가운데 놓을 때 쓴다.
     static let base = NSAttributedString.Key("plop.base")
+    /// 판에 놓을 글의 바탕. 흔히 쓰는 이름으로 두면 CoreText 가 줄 높이와 어긋나게 한 번 더 칠한다.
+    static let wash = NSAttributedString.Key("plop.wash")
 }
 
 /// 이어지는 제목·문단·목록을 글 상자 하나에 담을 글로 만든다.
@@ -117,7 +129,19 @@ struct ProseText {
         [.font: face.native, .foregroundColor: palette.color(tone), .paragraphStyle: style, .kern: face.tracking, .base: setting.body]
     }
 
-    private func runs(_ inline: Inline, face: Face, tone: Tone, style: NSParagraphStyle) -> NSAttributedString {
+    /// 판에 놓을 글. 줄 높이와 자리는 판이 정한다.
+    func cell(_ inline: Inline, face: Face, tone: Tone, hits: [Finder.Hit] = [], current: Finder.Hit? = nil) -> NSAttributedString {
+        let out = runs(inline, face: face, tone: tone, style: .default)
+        out.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: out.length)) { color, r, _ in
+            guard let color else { return }
+            out.removeAttribute(.backgroundColor, range: r)
+            out.addAttribute(.wash, value: color, range: r)
+        }
+        for hit in hits where hit.range.upperBound <= out.length { out.addAttribute(.wash, value: palette.found(hit == current), range: NSRange(hit.range)) }
+        return out
+    }
+
+    private func runs(_ inline: Inline, face: Face, tone: Tone, style: NSParagraphStyle) -> NSMutableAttributedString {
         let out = NSMutableAttributedString()
         for piece in inline.pieces {
             let url = piece.link.flatMap(acts.url)
@@ -132,7 +156,10 @@ struct ProseText {
                 look[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 look[.underlineColor] = palette.faint
             }
-            if d.lift != 0 { look[.baselineOffset] = d.lift }
+            if d.lift != 0 {
+                look[.baselineOffset] = d.lift
+                look[.init(kCTBaselineOffsetAttributeName as String)] = d.lift
+            }
             if d.marked { look[.backgroundColor] = palette.mark }
             if let url { look[.link] = url }
             // 문단을 나누지 않고 줄만 바꾼다
@@ -152,6 +179,7 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
 
     private var blocks: [Block] = []
     private var maker: ProseText?
+    private var weave: (text: Weave, setting: Setting, palette: Palette)?
     /// 덩이마다 시작하는 자리(앞의 줄바꿈부터)와 본글이 시작하는 자리
     private var spots: [(start: Int, lead: Int)] = []
     private var heights: [CGFloat: CGFloat] = [:]
@@ -193,6 +221,21 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
         (blocks, maker) = (next, text)
         heights = [:]
         hits = []
+    }
+
+    /// 코드와 출력. 지금 보는 찾은 자리가 바뀌었으면 돌려준다.
+    func show(_ next: Weave, _ setting: Setting, _ palette: Palette) -> NSRange? {
+        if let weave, weave.text == next, weave.setting == setting, weave.palette == palette { return nil }
+        let was = weave?.text.marks.first(where: \.isCurrent), now = next.marks.first(where: \.isCurrent)
+        weave = (next, setting, palette)
+        storage.setAttributedString(next.native(setting, palette))
+        heights = [:]
+        return now == was ? nil : now.map { NSRange($0.range) }
+    }
+
+    /// 글의 한 부분이 놓인 자리. 폭이 정해진 뒤에 물어야 맞다.
+    func place(_ r: NSRange) -> CGRect {
+        manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: container)
     }
 
     func height(_ width: CGFloat) -> CGFloat {
@@ -238,7 +281,7 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
     // MARK: 찾은 글
 
     /// 찾은 글의 바탕을 칠한다. 지금 보는 것이 바뀌었으면 그 자리를 돌려준다.
-    func mark(_ found: [Finder.Hit], current: Finder.Hit?) -> CGRect? {
+    func mark(_ found: [Finder.Hit], current: Finder.Hit?) -> NSRange? {
         guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return nil }
         var spot: NSRange?
         storage.beginEditing()
@@ -248,13 +291,13 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
             guard let i = blocks.firstIndex(where: { $0.id == hit.block }), i < spots.count else { continue }
             let r = NSRange(location: spots[i].lead + hit.range.lowerBound, length: hit.range.count)
             guard NSMaxRange(r) <= storage.length else { continue }
-            storage.addAttribute(.backgroundColor, value: hit == current ? palette.ink.withAlphaComponent(0.34) : palette.mark, range: r)
+            storage.addAttribute(.backgroundColor, value: palette.found(hit == current), range: r)
             hits.append(r)
             if hit == current, shown != current { spot = r }
         }
         storage.endEditing()
         shown = current
-        return spot.map { manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: $0, actualCharacterRange: nil), in: container) }
+        return spot
     }
 
     // MARK: 복사

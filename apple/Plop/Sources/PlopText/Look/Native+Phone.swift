@@ -61,4 +61,9 @@ extension Color {
         return UIColor(red: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue), alpha: CGFloat(c.opacity))
     }
 }
+
+extension View {
+    /// 손가락으로 누르는 화면에는 모양이 바뀔 것이 없다.
+    func pointing(_ on: Bool) -> some View { self }
+}
 #endif

@@ -14,12 +14,29 @@ struct ProseBox: UIViewRepresentable {
     func updateUIView(_ view: ProseView, context: Context) {
         let acts = context.environment.textActs
         view.open = acts.open
-        view.inside.show(part.blocks, with: ProseText(setting: setting, palette: Palette(setting.look, in: context.environment), acts: acts))
+        view.inside.show(part.blocks, with: ProseText(setting: setting, palette: context.environment.palette, acts: acts))
         if let spot = view.inside.mark(hits, current: current) { view.reveal(spot) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
         let width = min(max(proposal.width ?? setting.look.width, 40), 4_000)
+        return CGSize(width: width, height: uiView.inside.height(width))
+    }
+}
+
+/// 코드와 출력을 담는 글 상자. `wide` 는 가장 긴 줄의 폭이고, 없으면 놓인 폭에서 줄을 바꾼다.
+struct MonoBox: UIViewRepresentable {
+    let text: Weave
+    let wide: CGFloat?
+
+    func makeUIView(context: Context) -> ProseView { ProseView(ProseBody()) }
+
+    func updateUIView(_ view: ProseView, context: Context) {
+        if let spot = view.inside.show(text, context.environment.setting, context.environment.palette) { view.reveal(spot) }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
+        let width = wide ?? min(max(proposal.width ?? 360, 40), 4_000)
         return CGSize(width: width, height: uiView.inside.height(width))
     }
 }
@@ -45,12 +62,15 @@ final class ProseView: UITextView, UITextViewDelegate {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
 
     /// 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
-    func reveal(_ spot: CGRect) {
+    func reveal(_ range: NSRange) {
         Task {
+            let spot = inside.place(range)
+            // 코드는 옆으로 굴리는 칸 안에 있어, 바깥의 긴 글까지 차례로 굴린다
             var up = superview
-            while let view = up, !(view is UIScrollView) { up = view.superview }
-            guard let scroll = up as? UIScrollView else { return }
-            scroll.scrollRectToVisible(convert(spot, to: scroll).insetBy(dx: 0, dy: -100), animated: true)
+            while let view = up {
+                (view as? UIScrollView)?.scrollRectToVisible(convert(spot, to: view).insetBy(dx: -24, dy: -100), animated: true)
+                up = view.superview
+            }
         }
     }
 

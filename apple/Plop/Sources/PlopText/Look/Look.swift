@@ -106,6 +106,8 @@ extension EnvironmentValues {
     @Entry public var textActs = Acts()
     /// 글자 크기 설정까지 셈에 넣은 값. 화면 하나의 맨 위에서 한 번 정한다.
     @Entry var setting = Setting(.plain)
+    /// 지금 밝기로 정해진 색. 글 상자와 판이 쓴다.
+    @Entry var palette = Palette(.plain, in: EnvironmentValues())
 }
 
 extension View {
@@ -118,10 +120,11 @@ extension View {
 
 private struct Typeset: ViewModifier {
     let flat: Bool
-    @Environment(\.textLook) private var look
-    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.self) private var all
 
     func body(content: Content) -> some View {
-        content.environment(\.setting, Setting(look, size: size, flat: flat))
+        content
+            .environment(\.setting, Setting(all.textLook, size: all.dynamicTypeSize, flat: flat))
+            .environment(\.palette, Palette(all.textLook, in: all))
     }
 }

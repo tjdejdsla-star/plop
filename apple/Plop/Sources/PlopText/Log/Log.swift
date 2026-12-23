@@ -90,7 +90,6 @@ public struct Log: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(output.chunks) { LogRows(chunk: $0, setting: setting).equatable() }
                 }
-                .textSelection(.enabled)
                 .padding(setting.em(0.9))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -123,33 +122,25 @@ private struct LogRows: View, Equatable {
 
     nonisolated static func == (a: LogRows, b: LogRows) -> Bool { a.chunk == b.chunk && a.setting == b.setting }
 
-    var body: some View {
-        Text(text)
-            .line(setting.codeLine, setting.mono)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    var body: some View { MonoBox(text: Weave(strands: strands), wide: nil) }
 
-    private var text: AttributedString {
-        var out = AttributedString()
+    private var strands: [Strand] {
+        var out: [Strand] = []
         for (i, line) in chunk.lines.enumerated() {
-            if i > 0 { out += AttributedString("\n") }
-            for span in line { out += dress(span) }
+            if i > 0 { out.append(Strand(text: "\n", face: setting.mono, tone: .text)) }
+            out += line.map(dress)
         }
         return out
     }
 
-    private func dress(_ span: Ansi.Span) -> AttributedString {
-        var part = AttributedString(span.text)
-        let look = setting.look, s = span.style
-        part.font = setting.mono.with(s.bold || s.shade == .strong ? .semibold : .regular).font
-        let tone: Color = switch s.shade {
-        case .strong: look.ink
-        case .normal: s.bold ? look.ink : look.text
-        case .soft: look.soft
-        case .faint: look.faint
+    private func dress(_ span: Ansi.Span) -> Strand {
+        let s = span.style
+        let tone: Tone = switch s.shade {
+        case .strong: .ink
+        case .normal: s.bold ? .ink : .text
+        case .soft: .soft
+        case .faint: .faint
         }
-        part.foregroundColor = s.dim ? look.faint : tone
-        if s.inverse { part.backgroundColor = look.mark }
-        return part
+        return Strand(text: span.text, face: setting.mono.with(s.bold || s.shade == .strong ? .semibold : .regular), tone: s.dim ? .faint : tone, washed: s.inverse)
     }
 }

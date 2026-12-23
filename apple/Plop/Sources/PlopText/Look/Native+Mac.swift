@@ -67,4 +67,9 @@ extension Color {
         return NSColor(srgbRed: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue), alpha: CGFloat(c.opacity))
     }
 }
+
+extension View {
+    /// 링크 위에서는 손가락 모양.
+    func pointing(_ on: Bool) -> some View { pointerStyle(on ? .link : nil) }
+}
 #endif
