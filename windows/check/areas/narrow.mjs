@@ -70,6 +70,15 @@ async function leads(t, row, to, { more = true } = {}) {
 }
 
 async function rows(t) {
+  await t.check('만든 것의 줄: 누르면 무엇인지 나오고, 결과 보기로 파일이 열리고, 뒤로 누르면 돌아옴', async () => {
+    await leads(t, act('page', 'made'), `${PANE} .pg.made`);
+    await t.press(`${PANE} .pg.made [data-v^="made:"]:has-text("제주")`);
+    await t.press(`${PANE} ${act('dopen')}`);   // 결과 보기
+    await t.sees(/하루 세 곳|첫날/);
+    await t.keys('Escape');
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(`${PANE} .pg.made`);
+  });
   await t.check('서랍의 작업실: 작업실이 열림', () => leads(t, act('page', 'workbench'), `${PANE} .work-desk`));
   await t.check('서랍의 프로젝트: 프로젝트가 열림', () => leads(t, act('page', 'projects'), `${PANE} .projs`));
   await t.check('서랍의 더 보기: 메모·만든 것·자동화가 펼쳐지고, 다시 누르면 접힘', async () => {

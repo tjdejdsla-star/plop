@@ -101,7 +101,11 @@ async function booking(t) {
     await t.same(() => t.page.inputValue('#ta'), '매일 아침 7시에 ', '예약 글이 적히지 않아요');
     await goTab(t, 'memo');
     await drawer(t);
-    await t.press('.dr ' + act('composers'));   // 쓰다 만 글이 어디 있는지
+    const drafts = '.dr ' + act('composers');   // 쓰다 만 글이 어디 있는지
+    await t.press(drafts);
+    await t.press('#composer-dialog >> text=닫기');
+    await t.gone('#composer-dialog');
+    await t.press(drafts);
     await t.press('#composer-dialog [data-resume=home]');
     await t.same(() => t.page.inputValue('#ta'), '매일 아침 7시에 ', '쓰다 만 글로 가지 않아요');
     await t.write('#ta', '');
