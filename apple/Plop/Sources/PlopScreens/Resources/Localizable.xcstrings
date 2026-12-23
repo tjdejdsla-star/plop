@@ -309,26 +309,6 @@
         }
       }
     },
-    "%lld분": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld min"
-          }
-        }
-      }
-    },
-    "%lld시간": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld hr"
-          }
-        }
-      }
-    },
     "%lld일": {
       "localizations": {
         "en": {
@@ -7441,16 +7421,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open project"
-          }
-        }
-      }
-    },
-    "프로젝트 방에서 전한 말": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passed on from the project"
           }
         }
       }
