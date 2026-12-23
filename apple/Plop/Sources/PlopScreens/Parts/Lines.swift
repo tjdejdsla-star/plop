@@ -1,0 +1,34 @@
+import PlopDesign
+import SwiftUI
+
+/// 줄이 많은 목록. 보이는 줄만 만든다.
+/// 아이폰은 시스템의 목록을 쓴다. 줄을 옆으로 밀어 고정하고 지우는 것(`swipeActions`)이 거기에만 있다.
+struct Lines<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        #if os(iOS)
+        List {
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: Space.small, bottom: 0, trailing: Space.small))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 0)
+        #else
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) { content }
+                .dropSelection()
+                .frame(maxWidth: Extent.home)
+                .padding(.horizontal, Space.small)
+                .padding(.bottom, Space.large)
+                .frame(maxWidth: .infinity)
+        }
+        .livelyScroll()
+        #endif
+    }
+}

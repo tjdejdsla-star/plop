@@ -60,7 +60,14 @@ test)
     only=$([ -n "$2" ] && echo "-only-testing:$2")
     ../tools/gate.sh xcodebuild -quiet -scheme Plop-Package -destination "platform=macOS,arch=arm64" -derivedDataPath "../$out/dd-pkg" ${only:+"$only"} COMPILER_INDEX_STORE_ENABLE=NO test > "$log" 2>&1
     code=$?
-    grep -E "error:|✘|recorded an issue|Test run with|Executed [0-9]+ test" "$log" | sort -u | head -60
+    grep -E "error:" "$log" | sort -u | head -60
+    counted=$(ls -td "../$out"/dd-pkg/Logs/Test/*.xcresult 2>/dev/null | head -1)
+    [ -n "$counted" ] && xcrun xcresulttool get test-results summary --path "$counted" 2>/dev/null | python3 -c '
+import json, sys
+all = json.load(sys.stdin)
+print("시험", all["totalTestCount"], "통과", all["passedTests"], "실패", all["failedTests"], "건너뜀", all["skippedTests"])
+for bad in all.get("testFailures", []):
+    print("✘", bad.get("targetName"), bad.get("testName"), "—", bad.get("failureText", "")[:300])'
     [ $code -eq 0 ] && echo "됨" || echo "실패($code). 전체 기록: apple/$out/test.log"
     exit $code
     ;;

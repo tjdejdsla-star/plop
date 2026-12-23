@@ -167,6 +167,10 @@ public struct Found: Sendable, Equatable, Identifiable {
     public var thread: Int?
     public var job: Int?
     public var memo: Int?
+    /// 나눈 말의 번호. 그 말이 있는 데로 내려가서 연다.
+    public var talk: Int?
+    /// 크게 볼 수 있는 파일.
+    public var show: Show?
 
     /// 답은 찾은 곳마다 꼴이 달라서, 어디서 찾았는지를 함께 받는다.
     init?(_ json: JSON, in place: Kind) {
@@ -181,6 +185,8 @@ public struct Found: Sendable, Equatable, Identifiable {
         let isMemo = json["kind"].text == "memo"
         job = json["job"].ref ?? (place == .plop ? json["id"].int : nil)
         memo = isMemo ? json["id"].int : nil
+        talk = place == .talk ? json["id"].int : nil
+        show = place == .file || place == .photo ? Show(json) : nil
         id = "\(place.rawValue):\(isMemo ? "memo" : ""):\(json["id"].text ?? json["job"].text ?? media?.path ?? title)"
     }
 }

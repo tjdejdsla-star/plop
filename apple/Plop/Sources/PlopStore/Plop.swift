@@ -6,7 +6,7 @@ import PlopData
 ///
 ///     @Environment(Plop.self) private var plop
 ///     ForEach(plop.work.turns) { … }                 // 보는 것: 이미 거르고 늘어놓은 값
-///     plop.answer(ask, .allow(.once))                // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
+///     plop.press(turn.need.acts[0], on: turn)        // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
 @Observable public final class Plop: Identifiable {
     /// 본체와 이어져 있나.
     public enum Reach: Sendable, Hashable { case joining, live, away, unpaired }
@@ -16,6 +16,8 @@ import PlopData
     public private(set) var reach = Reach.joining
     /// 아래에 잠깐 띄우는 한 마디.
     public internal(set) var word: Word?
+    /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
+    public internal(set) var landed: [String: Int] = [:]
 
     public let home: Home
     public let work: Work
@@ -36,6 +38,8 @@ import PlopData
     @ObservationIgnored let outbox: Outbox
     @ObservationIgnored let order = Order()
     @ObservationIgnored var deed: Deed?
+    @ObservationIgnored var back: Back?
+    @ObservationIgnored var sweep: Task<Void, Never>?
     @ObservationIgnored var hush: Task<Void, Never>?
     @ObservationIgnored var words = 0
 
@@ -69,7 +73,9 @@ import PlopData
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
         settings = Settings(wire, nudges)
-        search = Search(wire)
+        let lists = (threads.bench, projects.cards, memos.page)
+        search = Search(wire, Search.Lists(
+            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
@@ -145,6 +151,7 @@ import PlopData
     /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
     func turnDay() {
         home.turnDay()
+        threads.board.turnDay()
         // 스레드와 알림함의 날짜 구분선은 답을 읽을 때 만든다. 보고 있는 것만 다시 묻는다
         nudges.touchAll()
     }
@@ -190,10 +197,12 @@ import PlopData
         }
         home.take(seen, sending: outbox.lines)
         work.take(seen)
+        watchHolds()
         threads.take(seen, sending: outbox.lines)
         projects.take(sending: outbox.lines)
         memos.take(seen)
         auto.take(seen)
+        search.take(seen.bookings)
         settings.take(seen)
     }
 }
