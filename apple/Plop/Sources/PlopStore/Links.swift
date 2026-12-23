@@ -160,7 +160,7 @@ import PlopLink
     }
 }
 
-public extension URL {
+public nonisolated extension URL {
     /// 앱과 위젯, 알림, 공유 메뉴가 함께 쓰는 폴더. 무리의 이름은 앱의 Info.plist 에 `PlopGroup` 으로 적혀 있다.
     static var plop: URL {
         let group = Bundle.main.object(forInfoDictionaryKey: "PlopGroup") as? String

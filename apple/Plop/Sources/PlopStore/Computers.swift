@@ -36,17 +36,21 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     /// 지금 나가는 길(Wi-Fi, 셀룰러). 바깥 nil 은 아직 모름, 안쪽 nil 은 길이 없음.
     @ObservationIgnored private var path: String??
 
-    private struct Kept: Codable {
+    /// 디스크에 남기는 것. 앱이 떠 있지 않을 때는 위젯과 알림도 읽는다.
+    nonisolated struct Kept: Codable {
         var all: [Computer]
         var chosen: String?
+
+        static func read(in folder: URL?) -> Kept? {
+            folder.flatMap { try? Data(contentsOf: $0.appending(path: "computers.json")) }.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        }
     }
 
     /// `connect` 는 그 컴퓨터에 닿는 길을 만든다. 열쇠가 없으면 nil.
     public init(keeping folder: URL?, connect: @escaping (Computer) -> (any Transport)?) {
         self.folder = folder
         self.connect = connect
-        let kept = folder.flatMap { try? Data(contentsOf: $0.appending(path: "computers.json")) }
-            .flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        let kept = Kept.read(in: folder)
         all = kept?.all ?? []
         wanted = kept?.chosen
         if let first = all.first(where: { $0.id == kept?.chosen }) ?? all.first { plop = make(first) }
@@ -106,7 +110,7 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
             await plop.forget()
             if let next = all.first { choose(next.id) }
         }
-        if let place = place(id) { try? FileManager.default.removeItem(at: place) }
+        if let place = Self.place(id, in: folder) { try? FileManager.default.removeItem(at: place) }
         keep()
     }
 
@@ -141,10 +145,10 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     }
 
     private func make(_ computer: Computer) -> Plop? {
-        connect(computer).map { Plop(id: computer.id, name: computer.name, over: $0, keeping: place(computer.id)) }
+        connect(computer).map { Plop(id: computer.id, name: computer.name, over: $0, keeping: Self.place(computer.id, in: folder)) }
     }
 
-    private func place(_ id: String) -> URL? {
+    nonisolated static func place(_ id: String, in folder: URL?) -> URL? {
         let safe = String(id.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
         return safe.isEmpty ? nil : folder?.appending(path: "computers/\(safe)")
     }

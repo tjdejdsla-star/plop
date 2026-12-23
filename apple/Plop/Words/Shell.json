@@ -52,5 +52,6 @@
   "다시 잇기": "Reconnect",
   "plop 에 닿지 않아요": "Can’t reach plop",
   "이어져 있지 않아요": "Not connected",
-  "%@ %@ 한도를 %lld%% 썼어요": "%1$@: %3$lld%% of the %2$@ limit used"
+  "%@ %@ 한도를 %lld%% 썼어요": "%1$@: %3$lld%% of the %2$@ limit used",
+  "답을 전하지 못했어요": "Couldn’t send your answer"
 }

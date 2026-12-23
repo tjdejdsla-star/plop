@@ -4071,6 +4071,16 @@
         }
       }
     },
+    "답을 전하지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send your answer"
+          }
+        }
+      }
+    },
     "답하기": {
       "localizations": {
         "en": {

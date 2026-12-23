@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "PlopWater", targets: ["PlopWater"]),
         .library(name: "PlopDesign", targets: ["PlopDesign"]),
         .library(name: "PlopText", targets: ["PlopText"]),
+        .library(name: "PlopGlance", targets: ["PlopGlance"]),
         .library(name: "PlopScreens", targets: ["PlopScreens"]),
     ],
     targets: [
@@ -30,6 +31,12 @@ let package = Package(
         .target(name: "PlopWater", resources: [.process("Resources")], swiftSettings: screen),
         .target(name: "PlopDesign", resources: [.process("Resources")], swiftSettings: screen),
         .target(name: "PlopText", dependencies: ["PlopData", "PlopDesign"], swiftSettings: screen),
+        .target(
+            name: "PlopGlance",
+            dependencies: ["PlopData", "PlopLink", "PlopStore", "PlopDesign"],
+            resources: [.process("Resources")],
+            swiftSettings: screen
+        ),
         .target(
             name: "PlopScreens",
             dependencies: ["PlopStore", "PlopLink", "PlopWater", "PlopDesign", "PlopText"],
@@ -42,6 +49,7 @@ let package = Package(
         .testTarget(name: "PlopWaterTests", dependencies: ["PlopWater"], resources: [.process("Resources")], swiftSettings: screen),
         .testTarget(name: "PlopTextTests", dependencies: ["PlopText"], swiftSettings: screen),
         .testTarget(name: "PlopScreensTests", dependencies: ["PlopScreens"], swiftSettings: screen),
+        .testTarget(name: "PlopGlanceTests", dependencies: ["PlopGlance", "PlopScreens"], swiftSettings: screen),
     ],
     swiftLanguageModes: [.v6]
 )
