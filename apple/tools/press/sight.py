@@ -81,6 +81,9 @@ class Target:
         same = [n for n in look["nodes"] if n["r"] == self.role and name(n) == self.name and (hidden or n["y"])]
         if not same:
             same = [n for n in look["nodes"] if n["r"] == self.role and plain(name(n)) == plain(self.name) and (hidden or n["y"])]
+        if not same and len(self.name) > 16:
+            # 도는 일의 줄은 하는 말이 자꾸 바뀐다. 앞이 같으면 그 줄이다
+            same = [n for n in look["nodes"] if n["r"] == self.role and name(n)[:14] == self.name[:14] and (hidden or n["y"])]
         cx, cy = near or (self.box[0] + self.box[2] / 2, self.box[1] + self.box[3] / 2)
         return min(same, key=lambda n: abs(middle(n)[0] - cx) + abs(middle(n)[1] - cy), default=None)
 
