@@ -86,6 +86,16 @@ private let rows: JSON = [
         #expect(plop.search.near.threads.map(\.id) == [5])
     }
 
+    @Test func clearing_the_words_looks_everywhere_again() async throws {
+        let (plop, _) = try await joined([:])
+        plop.search.text = "표지"
+        plop.search.place = .file
+        plop.search.text = "표"
+        #expect(plop.search.place == .file)
+        plop.search.text = ""
+        #expect(plop.search.place == nil)
+    }
+
     @Test func recent_words_are_kept_newest_first_without_repeats() async throws {
         let kept = try #require(UserDefaults(suiteName: "plop-search-tests"))
         kept.removePersistentDomain(forName: "plop-search-tests")
