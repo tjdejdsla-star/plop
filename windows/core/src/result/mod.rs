@@ -2,15 +2,25 @@
 //!   lines   끝맺는 줄(요약:, 파일: …) 읽기        plain   마크다운 기호와 파일 위치 걷기
 //!   words   보고에 쓰면 안 되는 말 가려내기        gate    보고 거르기와 다듬기
 //!   blocks  글을 덩이로                          next    다음에 누를 단추
-//!   files   결과 파일 찾기와 내주기
+//!   files   결과 파일 찾기와 내주기              page    글을 한 장짜리 페이지로
+//!   thumbs  작은 미리 보기                       shots   고친 앱의 전후 화면
+//!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
+//!   serve   결과를 보여 주는 주소
 pub mod blocks;
+pub mod done;
 pub mod files;
 pub mod gate;
 pub mod lines;
 pub mod next;
+pub mod page;
 pub mod plain;
+mod serve;
+pub mod shots;
+pub mod show;
+pub mod thumbs;
 pub mod words;
 
+use crate::pieces::Piece;
 use crate::store::{Finish, Row};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -109,6 +119,8 @@ pub fn choice(v: &Value) -> Option<Value> {
 pub fn report_rule() -> String {
     format!("끝맺는 요약·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
 }
+
+pub const PIECE: Piece = Piece { name: "result", routes: serve::routes, state: done::state, ..Piece::NONE };
 
 #[cfg(test)]
 mod tests;

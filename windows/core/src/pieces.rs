@@ -64,6 +64,7 @@ pub const PIECES: &[Piece] = &[
     crate::notice::presence::PIECE,
     crate::notice::seen::PIECE,
     crate::push::PIECE,
+    crate::result::PIECE,
 ];
 
 /// 붙은 조각의 이름(GET /health 의 features).

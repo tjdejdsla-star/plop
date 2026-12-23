@@ -2,7 +2,7 @@
 //! 내주는 것은 AI 가 결과로 적은 것 가운데 작업 폴더 안에 정말 있는 파일뿐이다. plop 의 자료와 비밀로 보이는 이름은 내주지 않는다.
 use super::plain::{grp, has, rx};
 use crate::conf;
-use crate::http::{bad, FileReply, Reply, Res};
+use crate::http::{bad, Blob, FileReply, Reply, Res};
 use percent::decode;
 use std::path::{Component, Path, PathBuf};
 
@@ -227,17 +227,51 @@ pub fn send(f: &Found, save: bool) -> Res {
     if !f.path.is_file() {
         return bad(404, "파일을 열지 못했어요.");
     }
-    let page = f.kind == "html";
-    let mut headers = vec![
-        ("cache-control", "no-store".to_string()),
-        ("referrer-policy", "no-referrer".into()),
-        ("content-security-policy", if page { PAGE_CSP } else { MEDIA_CSP }.into()),
-    ];
+    let (rule, ctype) = match f.kind {
+        "html" => (PAGE_CSP, "text/html; charset=utf-8"),
+        "image" => (PICTURE_CSP, f.ctype),
+        _ => (MEDIA_CSP, f.ctype),
+    };
+    let mut headers = guarded(rule);
     if save || f.kind == "file" {
         headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", encode(&name(&f.path)))));
+    } else if f.kind == "text" {
+        if let Some(t) = wide(&f.path) {
+            return Ok(Reply::Bytes(Blob { ctype: ctype.into(), body: t.into(), headers }));
+        }
     }
-    let ctype = if page { "text/html; charset=utf-8" } else { f.ctype };
     Ok(Reply::File(FileReply { path: f.path.clone(), ctype: ctype.into(), headers }))
+}
+
+/// 결과를 내줄 때 늘 붙이는 머리말.
+pub fn guarded(rule: &str) -> Vec<(&'static str, String)> {
+    vec![("cache-control", "no-store".into()), ("referrer-policy", "no-referrer".into()), ("content-security-policy", rule.into())]
+}
+
+/// 글 파일을 읽는다(앞의 limit 바이트).
+pub fn text_of(p: &Path, limit: u64) -> String {
+    use std::io::Read;
+    let mut b = vec![];
+    let _ = std::fs::File::open(p).and_then(|f| f.take(limit).read_to_end(&mut b));
+    unwide(&b).unwrap_or_else(|| String::from_utf8_lossy(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).into_owned())
+}
+
+/// 윈도우에서는 메모장과 PowerShell 이 글을 UTF-16 으로 적어 두기도 한다. 그런 파일이면 풀어 준 글.
+fn wide(p: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut b = [0; 2];
+    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut b)).ok()?;
+    unwide(&b).and_then(|_| unwide(&std::fs::read(p).ok()?))
+}
+
+fn unwide(b: &[u8]) -> Option<String> {
+    let read: fn([u8; 2]) -> u16 = match b.get(..2)? {
+        b"\xff\xfe" => u16::from_le_bytes,
+        b"\xfe\xff" => u16::from_be_bytes,
+        _ => return None,
+    };
+    let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| read([c[0], c[1]])).collect();
+    Some(String::from_utf16_lossy(&units))
 }
 
 #[cfg(test)]
@@ -257,6 +291,14 @@ pub(super) mod tests {
         }
     }
 
+    impl Room {
+        /// 이 폴더를 자료로 쓰는 plop 하나.
+        pub fn app(&self) -> crate::app::A {
+            static RT: std::sync::LazyLock<tokio::runtime::Runtime> = std::sync::LazyLock::new(|| tokio::runtime::Runtime::new().unwrap());
+            crate::app::App::new(RT.handle().clone()).unwrap()
+        }
+    }
+
     pub fn room() -> Room {
         let one = ONE.lock();
         let d = std::env::temp_dir().join(format!("plop-result-{}", crate::util::token(8)));
@@ -265,6 +307,19 @@ pub(super) mod tests {
         conf::use_data(&d.join("data"));
         conf::save(json!({"work_dir": d.join("work").to_string_lossy()})).unwrap();
         Room(d.join("work"), one)
+    }
+
+    #[test]
+    fn text_saved_by_powershell_is_readable() {
+        let work = room();
+        let p = work.join("a.txt");
+        let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain("한글 결과".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        std::fs::write(&p, wide).unwrap();
+        assert_eq!(text_of(&p, 1000), "한글 결과");
+        assert!(matches!(send(&look("a.txt").unwrap(), false), Ok(Reply::Bytes(b)) if b.body == "한글 결과".as_bytes()));
+        std::fs::write(&p, "\u{feff}그냥 글").unwrap();
+        assert_eq!(text_of(&p, 1000), "그냥 글");
+        assert!(matches!(send(&look("a.txt").unwrap(), false), Ok(Reply::File(_))));
     }
 
     #[test]
