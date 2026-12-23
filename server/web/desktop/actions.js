@@ -123,7 +123,7 @@ async function action(b,e){
    else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
    break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
-  case 'reload-panel':await loadPanel();break;
+  case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
   case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
   case 'point':{

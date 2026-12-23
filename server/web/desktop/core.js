@@ -18,7 +18,7 @@ const X={
   subtle:read('subtle',false), folded:new Set(read('folded',[])), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
-  activePanel:'main', term:null, terms:null, owner:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
+  activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
 };
 const phases={run:'하는 중',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
