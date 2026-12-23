@@ -4,6 +4,7 @@
 //!   sort        대화 AI 에게 갈지, 바로 일이 될지 가른다
 //!   about       스레드와 끝난 일 안에서 이어 말하기
 //!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
+//!   held        답할 AI 가 없을 때 온 말을 두었다가 풀리면 차례로 묻는다
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
 //!   tasks       일을 올린다
 //!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다(amend: 앞 일을 바꾸는 말과 줄 순서)
@@ -14,6 +15,7 @@ pub mod attach;
 mod capture;
 mod docs;
 pub mod hand;
+pub mod held;
 mod lane;
 mod marks;
 pub mod once;

@@ -1,7 +1,7 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Session};
-use super::{about, route_line, split, status, Talks, Turn, ATT_MARK};
+use super::{about, held, route_line, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
 use crate::{prompts, route, rules, usage, workfolders};
@@ -55,7 +55,7 @@ pub(super) struct Seat {
 }
 
 /// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
-fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
+pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
     let ses = Session::load(&app.store, &session::key(&t.here));
     let want = route::Want {
@@ -105,7 +105,7 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
     give_up(app, t, tired, last);
 }
 
-/// 아무도 답하지 못했다. 맡기는 말이면 AI 가 풀릴 때 시작하게 일로 세워 두고, 아니면 까닭을 말한다.
+/// 아무도 답하지 못했다. 맡기는 말이면 AI 가 풀릴 때 시작하게 일로 세워 두고, 쓸 AI 가 없어서면 받아 두고, 아니면 까닭을 말한다.
 fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
     if route_line::moved(app, t.reply) {
         return;
@@ -114,12 +114,12 @@ fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
     if !t.forced && shown.is_empty() && split::by_rules(app, t) {
         return;
     }
-    let msg = match (tired.or_else(|| resting(app)), last) {
-        (Some(e), _) => limit_text(app, &e),
-        (None, Some((e, m))) => why(&e, &m, &shown),
-        (None, None) => "지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.".into(),
+    let wait = match (tired.or_else(|| resting(app)), last) {
+        (Some(e), _) => held::Why::Limit { ai: e.label(), until: engines::resting(app, e.name()) },
+        (None, None) => held::Why::NoAi,
+        (None, Some((e, m))) => return route_line::put(app, t.reply, &why(&e, &m, &shown), true, true, None),
     };
-    route_line::put(app, t.reply, &msg, true, true, None);
+    held::hold(app, t, &wait);
 }
 
 /// 한도로 쉬고 있는 대화 AI.
@@ -127,12 +127,6 @@ fn resting(app: &A) -> Option<E> {
     let roles = conf::get()["roles"]["talk"].clone();
     let names: Vec<String> = roles.as_array().into_iter().flatten().map(|r| st(&r["engine"]).to_string()).collect();
     names.iter().filter(|n| engines::resting(app, n).is_some()).find_map(|n| engines::get(n))
-}
-
-fn limit_text(app: &A, e: &E) -> String {
-    let when = engines::resting(app, e.name()).filter(|at| *at - now() > 20.0 * 60.0);
-    let when = when.map(|at| fmt(" %m월 %d일 %H:%M쯤 다시 돼요.", at)).unwrap_or_default();
-    format!("{} 사용 한도에 닿아서 지금은 답할 수 없어요.{when} 그때 다시 물어봐 주세요.", e.label())
 }
 
 fn why(e: &E, m: &Miss, shown: &str) -> String {
