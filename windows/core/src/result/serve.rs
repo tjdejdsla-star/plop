@@ -190,7 +190,7 @@ impl Src {
         let url = |place: &str| {
             let place = files::unwrap(place);
             // 글 옆에 둔 그림이 먼저, 없으면 작업 폴더에서 센 자리
-            let f = files::look(&format!("{dir}/{place}").trim_start_matches('/').to_string()).or_else(|| files::look(&place))?;
+            let f = files::look(format!("{dir}/{place}").trim_start_matches('/')).or_else(|| files::look(&place))?;
             (f.kind == "image").then(|| {
                 images.borrow_mut().push(f);
                 format!("{}{}", self.images, images.borrow().len() - 1)
