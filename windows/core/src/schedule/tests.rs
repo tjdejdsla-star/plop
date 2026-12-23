@@ -274,7 +274,9 @@ fn the_screen_makes_changes_and_removes_a_booking() {
     assert_eq!(post(&format!("{at}/pause"), json!({})).unwrap()["item"]["status"], "paused");
     assert_eq!(post(&format!("{at}/resume"), json!({})).unwrap()["item"]["status"], "on");
     post(&format!("{at}/run"), json!({})).unwrap();
-    assert_eq!(p.call("GET", &format!("{at}/runs"), Value::Null).unwrap()["runs"][0]["note"], "직접 시작");
+    let run = p.call("GET", &format!("{at}/runs"), Value::Null).unwrap()["runs"][0].clone();
+    assert!(run["note"] == "직접 시작" && run["manual"] == true && num(&run["at"]) > 1.0);
+    assert!(run["jobs"][0].is_i64() && !st(&run["title"]).is_empty(), "{run}");
     post(&format!("{at}/cancel"), json!({})).unwrap();
     assert_eq!(p.call("GET", "/schedule", Value::Null).unwrap(), json!({"schedule": []}));
     assert_eq!(post("/schedule", json!({"text": "보고서 정리해 줘"})), Err(400));
