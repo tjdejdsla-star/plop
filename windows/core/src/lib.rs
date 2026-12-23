@@ -20,6 +20,7 @@ pub mod state;
 pub mod store;
 pub mod talk;
 pub mod threads;
+pub mod usage;
 #[macro_use]
 pub mod util;
 pub mod voice;
