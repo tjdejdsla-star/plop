@@ -95,7 +95,11 @@ fn fixed(rq: &Rq, dir: &str) -> Res {
     Ok(Reply::Bytes(Blob { ctype: ctype(&name).into(), body: Bytes::from_static(a.data), headers }))
 }
 
-fn index(_: &A, rq: &Rq) -> Res {
+/// 처음 켠 PC 는 빈 홈을 잠깐 보였다 옮기지 않고 곧바로 처음 안내로 보낸다.
+fn index(app: &A, rq: &Rq) -> Res {
+    if matches!(rq.from, Peer::Local(_)) && crate::firstrun::waiting(app) {
+        return Ok(Reply::Go("/welcome/"));
+    }
     page(rq, "index.html")
 }
 
@@ -129,5 +133,16 @@ mod tests {
         assert!(text("prompts/work.md").unwrap().contains("맥\\s*앱"));
         assert!(text("prompts/talk.md").unwrap().len() > 1000);
         assert!(crate::util::parse(&text("cards.json").unwrap()).is_object());
+    }
+
+    #[test]
+    fn a_new_pc_opens_the_guide_until_it_is_finished() {
+        let app = crate::engines::test_app();
+        let open = |from| index(&app, &Rq::new("GET", "/", Default::default(), Bytes::new(), from)).unwrap();
+        let here = || Peer::Local("127.0.0.1:1".parse().unwrap());
+        assert!(matches!(open(here()), Reply::Go("/welcome/")));
+        assert!(matches!(open(Peer::Phone("p".into())), Reply::Bytes(_)));
+        app.store.set("firstrun", serde_json::json!({"done_at": 1}));
+        assert!(matches!(open(here()), Reply::Bytes(_)));
     }
 }

@@ -93,9 +93,14 @@ fn here(_: &A, rq: &Rq) -> Res {
     }
 }
 
+/// 처음 안내를 아직 마치지 않았나.
+pub fn waiting(app: &A) -> bool {
+    !truthy(&app.store.get(KEY)["done_at"])
+}
+
 fn state(app: &A, out: &mut Map<String, Value>) {
     let rec = app.store.get(KEY);
-    let mut first = json!({"show": !truthy(&rec["done_at"]), "todo": todo(&app.store, &rec, crate::link::paired(app))});
+    let mut first = json!({"show": waiting(app), "todo": todo(&app.store, &rec, crate::link::paired(app))});
     if engines::none_ready(app) {
         first["no_ai"] = json!(true); // 안내가 끝난 뒤에도 알린다: 화면이 "AI 를 하나 이어 주세요" 띠를 띄운다
     }

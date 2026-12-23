@@ -62,18 +62,19 @@ sfFlash=function(name){
  (function go(){const r=setRow(name);if(!r){if(++n<10){if(n===3&&!s3More){s3More=true;redrawSettings()}setTimeout(go,120)}return}
   r.scrollIntoView({block:'center',behavior:'instant'});light.show([{at:()=>setRow(name),say:'',pad:2,round:12,life:2200}])})()
 };
-/* 설정을 열고, 바꿀 줄을 밝힌다 */
-/* 처음 한 번: 적기, 보내기, 나뉜 줄 보기 */
+/* 처음 한 번: 적기, 보내기. 보내는 순간 걷어서 물방울의 답이나 폴더 고르기를 가리지 않고, 일이 되어 제 줄이 생기면 그때 그 줄을 밝힌다 */
+const lastSaid=()=>+asList(D.talk).filter(t=>t.role==='me').at(-1)?.id||0;
 function firstTour(){
  if(!isHome())goHome(false);
- const before=new Set(ids().map(t=>t.id)),fresh=()=>ids().find(t=>!before.has(t.id)),entry=q('#entry');
+ const before=new Set(ids().map(t=>t.id)),was=lastSaid(),fresh=()=>ids().find(t=>!before.has(t.id)),sent=()=>X.pending.size>0||lastSaid()!==was||!!fresh(),entry=q('#entry');
  const example=tl('이번 주 소식 찾아서 정리해 줘');
+ const watch=(n=0)=>{const t=fresh();if(!t){if(n<200)setTimeout(watch,300,n+1);return}
+  if(isHome())light.show([{at:()=>q(`#home-flow [data-focus="flow${t.id}"]`),say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}])};
  light.show([
-  {at:()=>q('#composer'),say:'시킬 일을 적어요',pad:4,round:22,start:()=>entry.focus({preventScroll:true}),done:()=>entry.value.trim().length>3||!!fresh(),
+  {at:()=>q('#composer'),say:'시킬 일을 적어요',pad:4,round:22,start:()=>entry.focus({preventScroll:true}),done:()=>entry.value.trim().length>3||sent(),
    give:['예시로 해 보기',()=>{entry.value=example;entry.dispatchEvent(new Event('input',{bubbles:true,composed:true}));entry.focus()}]},
-  {at:()=>q('#composer .send'),say:'보내요',round:99,done:()=>!!fresh()},
-  {at:()=>{const t=fresh();return t?q(`#home-flow [data-focus="flow${t.id}"]`):q('#home-drop')},say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}
- ])
+  {at:()=>q('#composer .send'),say:'보내요',round:99,done:sent}
+ ],done=>{if(done)watch()})
 }
 /* 첫 설정(web/welcome)을 마치고 아직 아무것도 안 맡긴 사람: 간단히 보기로 시작하고, 위의 안내를 한 번만 저절로 보여 준다 */
 let greeted=false;
@@ -81,5 +82,5 @@ function greet(){
  const F=D.firstrun;if(greeted||!F||F.show||!X.on||X.waiting)return;
  greeted=true;if(ids().length||!asList(F.todo).some(t=>t.id==='send'&&!t.done))return;
  try{if(!localStorage.getItem('plopView'))setView('simple')}catch{}
- if(!F.no_ai&&!read('tour',0)){write('tour',1);setTimeout(firstTour,900)}
+ if(!F.no_ai&&!read('tour',0)){write('tour',1);setTimeout(()=>{if(!lastSaid())firstTour()},900)}
 }
