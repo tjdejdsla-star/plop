@@ -49,6 +49,8 @@ import PlopData
         if isPaused != world.isPaused { isPaused = world.isPaused }
     }
 
+    /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
+    public func outcome(of job: Int) -> Outcome? { outcomes.first { $0.job == job } }
     /// 일 하나를 펼친 것.
     public func page(job: Int) -> Shelf<JobPage> { nudges.shared(wire, API.job(job), on: ["jobs", "done"]) }
     /// 그 일이 바꾼 것.

@@ -9,15 +9,18 @@ public struct Turn: Sendable, Equatable, Identifiable {
     public var title: String
     public var project: String?
     public var at: Date?
+    /// 일을 맡은 AI. 이름 앞의 점으로만 보인다.
+    public var ai: AI?
 
     public var id: String { need.ref }
 
-    public init(_ need: Need, in thread: Int?, title: String, project: String? = nil, at: Date? = nil) {
+    public init(_ need: Need, in thread: Int?, title: String, project: String? = nil, at: Date? = nil, ai: AI? = nil) {
         self.need = need
         self.thread = thread
         self.title = title
         self.project = project
         self.at = at
+        self.ai = ai
     }
 }
 
@@ -25,13 +28,14 @@ extension Turn {
     /// 스레드에 걸린 카드. 걸린 것이 없으면 nil.
     public init?(_ chat: Chat) {
         guard let need = chat.need else { return nil }
-        self.init(need, in: chat.id, title: chat.title, project: chat.project, at: chat.updated)
+        self.init(need, in: chat.id, title: chat.title, project: chat.project, at: chat.updated, ai: chat.worker ?? chat.ais.first)
     }
 
     init(_ ask: Ask, in chat: Chat?) {
         let asker = ask.origin.map { [$0.name ?? $0.app, $0.place].compactMap(\.self).joined(separator: " · ") }
         self.init(
-            ask.need, in: chat?.id ?? ask.thread, title: chat?.title ?? asker ?? ask.jobTitle ?? "plop", project: chat?.project, at: chat?.updated)
+            ask.need, in: chat?.id ?? ask.thread, title: chat?.title ?? asker ?? ask.jobTitle ?? "plop", project: chat?.project, at: chat?.updated,
+            ai: chat?.worker ?? chat?.ais.first)
     }
 
     init(_ news: News) {
@@ -53,7 +57,7 @@ extension Turn {
                 add(turn)
             } else if chat.mark == .mine {
                 let need = Need(ref: "thread:\(chat.id)", kind: .check, text: chat.line ?? say("확인해 주세요"))
-                add(Turn(need, in: chat.id, title: chat.title, project: chat.project, at: chat.updated))
+                add(Turn(need, in: chat.id, title: chat.title, project: chat.project, at: chat.updated, ai: chat.worker ?? chat.ais.first))
             }
             for ask in asks where ask.thread == chat.id { add(Turn(ask, in: chat)) }
         }

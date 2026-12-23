@@ -172,8 +172,25 @@ public struct Made: Readable, Hashable, Identifiable {
     public init?(_ json: JSON) {
         guard let name = json["name"].text ?? json["path"].text?.split(separator: "/").last.map(String.init) else { return nil }
         self.name = name
-        kind = json["kind"].text.flatMap(Show.Kind.init) ?? .file
+        // 어떤 본체는 갈래를 "웹 문서" 같은 말로 준다. 그때는 이름의 끝을 본다
+        kind = json["kind"].text.flatMap(Show.Kind.init) ?? Show.Kind(name: name)
         media = Media(json["play_url"].text ?? json["url"].text)
+    }
+}
+
+public extension Show.Kind {
+    /// 파일 이름의 끝으로 안 갈래.
+    init(name: String) {
+        self =
+            switch name.split(separator: ".").last?.lowercased() ?? "" {
+            case "html", "htm": .page
+            case "png", "jpg", "jpeg", "gif", "webp", "heic", "svg": .image
+            case "mp4", "mov", "m4v", "webm": .video
+            case "mp3", "m4a", "wav", "aac", "aiff", "flac": .audio
+            case "pdf": .pdf
+            case "md", "txt", "markdown", "csv": .doc
+            default: .file
+            }
     }
 }
 

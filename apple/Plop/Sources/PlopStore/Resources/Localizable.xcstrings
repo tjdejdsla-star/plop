@@ -111,6 +111,16 @@
         }
       }
     },
+    "링크를 닫았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link closed"
+          }
+        }
+      }
+    },
     "메모를 접었어요": {
       "localizations": {
         "en": {
