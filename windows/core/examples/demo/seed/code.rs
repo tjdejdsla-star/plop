@@ -200,7 +200,7 @@ fn notice(w: &World, origin: &Path) {
     let css = format!("{CSS}\n.notice {{\n  margin: 12px 0 0;\n  padding: 8px 12px;\n  border-radius: 12px;\n  background: #fff4e3;\n  color: #6b3b1f;\n}}\n");
     let mut s = site(w, origin, id, title, ago - 6.0, &[("index.html", page.as_bytes()), ("style.css", css.as_bytes())]);
     let why = w.t("겹침을 두 번 풀어도 또 겹쳤어요", "It still clashed after two tries");
-    s.hold("clash", why, vec!["index.html".into()]);
+    s.hold("clash", why, vec!["index.html".into(), "style.css".into()]);
     keep(w, id, s);
     w.done(id, ago - 12.0, SONNET, w.t(
         "쉬는 날은 menu.json 이 아니라 화면에 바로 적었어요. 달이 바뀌면 한 줄만 고치면 돼요.\n\n요약: 쉬는 날을 알리는 띠를 만들었고, 아직 합치지는 않았어요.\n바뀐 것: 쉬는 날을 알 수 없었어요 → 맨 위에 바로 보여요\n근거: 폰과 컴퓨터 화면에서 띠가 잘리지 않는지 봤어요\n파일: 없음",
@@ -249,7 +249,7 @@ fn total(w: &World, origin: &Path) {
         .replace("  </main>", "    <p id=\"total\" class=\"total\" aria-live=\"polite\">0원</p>\n  </main>");
     let js = std::fs::read_to_string(origin.join("app.js")).unwrap_or_default().replace("  basket.set(id, (basket.get(id) ?? 0) + 1);\n", "  basket.set(id, (basket.get(id) ?? 0) + 1);\n  const sum = [...basket].reduce((all, [key, n]) => all + prices.get(key) * n, 0);\n  document.getElementById('total').textContent = `${sum.toLocaleString()}원`;\n").replace("const basket = new Map();", "const basket = new Map();\nconst prices = new Map();");
     let mut s = site(w, origin, id, title, ago - 8.0, &[("index.html", page.as_bytes()), ("app.js", js.as_bytes())]);
-    s.hold("dirty", w.t("원본에서 고치던 파일이 있어서 합치지 않았어요", "You were editing the same files, so it was not merged"), vec!["app.js".into()]);
+    s.hold("dirty", w.t("원본에서 고치던 파일이 있어서 합치지 않았어요", "You were editing the same files, so it was not merged"), vec!["index.html".into()]);
     keep(w, id, s);
     w.done(id, ago - 14.0, FABLE, w.t(
         "담거나 뺄 때마다 바로 바뀌고, 화면을 읽어 주는 도구도 새 합계를 말해요.\n\n요약: 합계가 화면 아래에 늘 보여요.\n바뀐 것: 결제 화면에서야 합계가 보였어요 → 담는 동안 계속 보여요\n근거: 다섯 가지를 담고 빼며 손으로 더한 값과 견줬어요\n파일: 없음",
@@ -283,7 +283,6 @@ fn contrast(w: &World, origin: &Path) {
         .replace("font: 16px/1.6", "font: 1rem/1.6");
     let mut s = site(w, origin, id, title, ago - 10.0, &[("style.css", css.as_bytes())]);
     at(w, &s.dir, 0.0, &["push", "-q", "origin", &s.branch]);
-    s.hold("clash", w.t("PR 로 올렸어요", "Opened as a PR"), vec![]);
     let tip = git(origin).word(&["rev-parse", &s.branch]);
     let url = "https://github.com/demo-bakery/reading-letter/pull/12";
     s.pr_last = json!({"number": 12, "state": "open", "checks": "pass", "review": "approved", "reviews": 1, "head": tip});
