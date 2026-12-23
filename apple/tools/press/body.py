@@ -243,7 +243,7 @@ class Phone(Body):
             if more["z"] >= len(areas):
                 return {"error": "그런 두루마리가 없어요"}
             return self.near.ask(name, wait, k=areas[more["z"]], x=more.get("x", 0), y=more.get("y", 0))
-        if name in ("tap", "right", "key", "drag", "carry"):
+        if name in ("tap", "double", "right", "key", "drag", "carry"):
             self.near.ask("mark", 10)
         start = time.time()
         said = self.line.ask(name, wait, **more)
@@ -286,7 +286,7 @@ class Phone(Body):
             inside = self.near.ask("notes", 8)
         except (Died, Stuck):
             raise Died("")
-        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"], is_menu=inside["menu"], is_covered=inside["covered"])
+        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copied"], is_menu=inside["menu"], is_covered=inside["covered"])
         if look.get("away"):
             look["notes"].append("앱 밖으로 나감")
         # 글자판 둘레의 단추(다음 키보드, 받아쓰기, 예상 단어)와 굴림 막대는 시스템 것이다
