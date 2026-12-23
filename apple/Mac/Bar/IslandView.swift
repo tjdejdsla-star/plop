@@ -13,14 +13,20 @@ struct IslandView: View {
     let computers: Computers
     let show: (Place?) -> Void
     let hide: () -> Void
+    /// 펼쳐지고 접힐 때.
+    let stretch: (Bool) -> Void
     @State private var isOpen: Bool
     @State private var leaving: Task<Void, Never>?
 
-    init(state: Island.State, computers: Computers, isOpen: Bool = false, show: @escaping (Place?) -> Void, hide: @escaping () -> Void) {
+    init(
+        state: Island.State, computers: Computers, isOpen: Bool = false, show: @escaping (Place?) -> Void, hide: @escaping () -> Void,
+        stretch: @escaping (Bool) -> Void = { _ in }
+    ) {
         self.state = state
         self.computers = computers
         self.show = show
         self.hide = hide
+        self.stretch = stretch
         _isOpen = State(initialValue: isOpen)
     }
 
@@ -32,6 +38,7 @@ struct IslandView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: state.islet.face == .none)
             .animation(Self.open, value: state.islet.face)
+            .onChange(of: isOpen) { stretch(isOpen) }
             // 노치는 언제나 검다. 밝은 화면에서도 글은 어두운 쪽으로 그린다
             .environment(\.colorScheme, .dark)
             .furnished(by: plop)
@@ -44,7 +51,9 @@ struct IslandView: View {
     }
 
     private static let open = Animation.spring(response: 0.26, dampingFraction: 0.84)
-    private static let closed: CGFloat = 268, opened: CGFloat = 368
+    private static let opened: CGFloat = 368
+    /// 접힌 너비. 카메라 양옆으로 그림 하나씩 놓일 만큼.
+    static func closed(_ notch: CGSize) -> CGFloat { max(268, notch.width + 84) }
 
     private func card(_ plop: Plop) -> some View {
         VStack(spacing: 0) {
@@ -54,7 +63,7 @@ struct IslandView: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: isOpen ? Self.opened : max(Self.closed, state.notch.width + 84))
+        .frame(width: isOpen ? Self.opened : Self.closed(state.notch))
         .background(.black, in: shape)
         .overlay { shape.stroke(.white.opacity(isOpen ? 0.14 : 0.1), lineWidth: 0.5) }
         .clipShape(shape)

@@ -12,17 +12,15 @@ struct GitHubCard: View {
     var body: some View {
         let hub = plop.work.gitHub
         Loaded(hub) { now in
-            VStack(alignment: .leading, spacing: Space.medium) {
-                Rows(icons: true) {
-                    Row(say("GitHub"), sub: state(now)) { RowIcon(.link) } tail: { act(now) }
-                    if now.state == .ready { ForEach(now.repos) { repo in Row(repo.id, sub: repo.folder) { RowIcon(.folder) } tail: { EmptyView() } } }
-                }
+            SettingGroup(say("GitHub"), hint: now.state == .ready && now.repos.isEmpty ? say("아직 GitHub 저장소에서 한 일이 없어요") : nil) {
+                LongRow(state(now), nil) { act(now) }
                 if now.state == .login, let code { LoginSteps(code: code) }
-                if now.state == .ready, now.repos.isEmpty { Hint(say("아직 GitHub 저장소에서 한 일이 없어요")) }
+                if now.state == .ready { ForEach(now.repos) { LongRow($0.id, $0.folder) { EmptyView() } } }
             }
         } wait: {
             SkeletonRows(1)
         }
+        .here("links.github")
         .task(id: code?.code) { await wait(hub) }
         .onChange(of: hub.value?.state) { if hub.value?.state == .ready { code = nil } }
     }
@@ -97,6 +95,5 @@ private struct LoginSteps: View {
             }
         }
         .padding(Space.card)
-        .background(Tone.card, in: RoundedRectangle(cornerRadius: Round.large, style: .continuous))
     }
 }

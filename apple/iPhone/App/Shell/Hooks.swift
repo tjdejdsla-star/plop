@@ -31,6 +31,9 @@ import UserNotifications
         Task { await Bells.lay(Taste.sound().pack) }
         // 허용을 묻는 창은 뜨지 않는다. 기기 번호는 바뀔 수 있어 켤 때마다 받는다
         if Paired.isReal { app.registerForRemoteNotifications() }
+        #if DEBUG
+        if Trial.isQuiet { center.requestAuthorization(options: [.provisional, .alert, .sound, .badge]) { _, _ in } }
+        #endif
         return true
     }
 

@@ -2,6 +2,7 @@
 import AppIntents
 import Foundation
 import PlopStore
+import WidgetKit
 
 /// 위젯의 단추. 앱을 열지 않고 답한다. 잠겨 있으면 먼저 풀어야 한다.
 public struct AnswerIntent: AppIntent {
@@ -17,6 +18,8 @@ public struct AnswerIntent: AppIntent {
 
     public func perform() async throws -> some IntentResult {
         await Answer(ask, act).give()
+        // 누른 위젯은 iOS 가 새로 그리지만 옆에 둔 다른 위젯은 그대로다
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -36,6 +39,7 @@ public struct LiveAnswerIntent: LiveActivityIntent {
     public func perform() async throws -> some IntentResult {
         await Answer(ask, act).give()
         if let glance = Kept.read()?.glance { await Doing.fix(to: glance) }
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
