@@ -1,0 +1,147 @@
+// plop 하나를 빈 자료로 켜고 끈다. 윈도우에서는 깔린 plop.exe 의 진짜 창에 붙고, 다른 곳에서는 몸통(plop-core)을 Chromium 으로 연다.
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PW || 'playwright');
+const HERE = dirname(fileURLToPath(import.meta.url));
+/// 창 안의 화면(WebView2)에 붙는 자리. run.ps1 이 정책에 같은 번호를 적어 둔다.
+const DEVTOOLS = 'http://127.0.0.1:9333';
+export const WIN = process.platform === 'win32';
+export const nap = ms => new Promise(ok => setTimeout(ok, ms));
+
+/// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
+export async function until(ask, why, seconds = 10) {
+  for (const end = Date.now() + seconds * 1000; ;) {
+    const got = await ask();
+    if (got) return got;
+    if (Date.now() > end) throw Error(typeof why === 'function' ? why() : why);
+    await nap(80);
+  }
+}
+
+const shell = (file, ...args) => execFileSync('pwsh', ['-NoProfile', '-File', join(HERE, file), ...args.map(String)], { encoding: 'utf8' });
+
+export class Plop {
+  constructor({ exe, port, box, width = 1180, height = 780 }) {
+    Object.assign(this, { exe, port, box, width, height, url: `http://127.0.0.1:${port}` });
+    this.data = join(box, 'data');
+    this.work = join(box, 'work');
+    this.acts = join(box, 'acts.json');
+  }
+
+  /// 켠다. guide 가 참이면 처음 안내부터, 아니면 안내를 끝낸 사람의 plop 이다.
+  async start({ guide = false, config = {}, env = {} } = {}) {
+    rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', ...config }));
+    writeFileSync(this.acts, '[]');
+    this.env = { ...process.env, ...this.own(), ...env };
+    await this.wake();
+    if (!guide) await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
+    await this.open();
+  }
+
+  /// 이 plop 만의 자리와, AI 노릇을 할 것. 깔려 있는 다른 AI 와 GitHub 도구는 못 찾게 한다: 기계마다 결과가 달라지지 않게.
+  own() {
+    const actor = join(HERE, 'acted.py'), claude = WIN ? join(this.box, 'claude.cmd') : actor, none = join(this.box, 'none');
+    if (WIN) writeFileSync(claude, `@python "${actor}" %*\r\n`);
+    else chmodSync(actor, 0o755);
+    return {
+      PLOP_DATA: this.data, PLOP_WORK_DIR: this.work, PLOP_SERVER_PORT: String(this.port), PLOP_SIGNALS: '0', PYTHONUTF8: '1',
+      PLOP_ACTS: this.acts, PLOP_CLAUDE: claude, PLOP_CODEX: none, PLOP_AGY: none, PLOP_GH: none,
+      ...(!WIN && { HOME: join(this.box, 'home'), LANG: 'ko_KR.UTF-8' }),
+    };
+  }
+
+  /// 몸통을 켜고 답할 때까지 기다린다. 창은 아직 없다.
+  async wake() {
+    const out = openSync(join(this.box, 'out.txt'), 'a');
+    this.body = spawn(this.exe, WIN ? ['--tray'] : [], { env: this.env, stdio: ['ignore', out, out], detached: WIN });
+    this.body.unref();
+    await until(() => fetch(this.url + '/health').then(r => r.ok, () => false), 'plop 이 켜지지 않아요', 40);
+  }
+
+  /// 창을 열고 붙는다.
+  async open() {
+    if (WIN) {
+      spawn(this.exe, [], { env: this.env, stdio: 'ignore', detached: true }).unref();
+      await until(() => fetch(DEVTOOLS + '/json/version').then(r => r.ok, () => false), '창의 화면이 뜨지 않아요', 60);
+      this.browser = await chromium.connectOverCDP(DEVTOOLS);
+      this.context = this.browser.contexts()[0];
+      this.page = await until(() => this.context.pages().find(p => p.url().startsWith(this.url)), '창에 plop 의 화면이 없어요', 30);
+      await this.context.addInitScript({ path: join(HERE, 'seen.js') });
+      this.size(this.width, this.height);
+      await this.page.reload();
+    } else {
+      this.browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' } });   // 한글 이름의 파일을 여는 데 든다
+      this.context = await this.browser.newContext({
+        viewport: { width: this.width, height: this.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write', 'microphone'],
+      });
+      await this.context.addInitScript({ path: join(HERE, 'seen.js') });
+      this.page = await this.context.newPage();
+      await this.page.goto(this.url);
+    }
+    this.page.setDefaultTimeout(8000);
+  }
+
+  async stop() {
+    await this.browser?.close().catch(() => {});
+    if (WIN) execFileSync(this.exe, ['--quit'], { env: this.env });
+    else this.body.kill();
+    await until(() => fetch(this.url + '/health').then(() => false, () => true), 'plop 이 꺼지지 않아요', 20);
+  }
+
+  /// 창 크기. 윈도우에서는 진짜 창을 바꾼다(테두리까지 센 크기).
+  async size(width, height) {
+    if (WIN) shell('window.ps1', '-Width', width, '-Height', height);
+    else await this.page.setViewportSize({ width, height });
+  }
+
+  /// how 를 하는 동안 바깥 브라우저로 열린 주소. want 에 맞는 것이 없으면 멈춘다.
+  async outside(how, want) {
+    if (WIN) {
+      await how();
+      return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
+    }
+    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 }), how()]);
+    await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
+    const at = fresh.url();
+    await fresh.close();
+    if (!want.test(at)) throw Error(`다른 주소가 열렸어요: ${at}`);
+    return at;
+  }
+
+  /// how 를 하는 동안 받은 파일의 자리.
+  async download(how) {
+    if (!WIN) {
+      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 }), how()]);
+      const to = join(this.box, 'got', got.suggestedFilename());
+      await got.saveAs(to);
+      return to;
+    }
+    const folder = join(homedir(), 'Downloads'), list = () => (existsSync(folder) ? readdirSync(folder) : []), had = new Set(list());
+    await how();
+    const name = await until(() => list().find(n => !had.has(n) && !/\.(crdownload|tmp)$/.test(n)), '받은 파일이 없어요', 15);
+    return join(folder, name);
+  }
+
+  // ---- 화면을 거치지 않고 묻기. 눌러서 바뀐 것이 정말 몸통에 닿았는지 본다
+  async ask(path, how = {}) {
+    const r = await fetch(this.url + path, { ...how, headers: { 'Content-Type': 'application/json', 'X-Plop-Settings': 'direct' } });
+    const text = await r.text();
+    if (!r.ok) throw Error(`${how.method || 'GET'} ${path} → ${r.status} ${text.slice(0, 200)}`);
+    try { return JSON.parse(text); } catch { return text; }
+  }
+  get(path) { return this.ask(path); }
+  post(path, body = {}) { return this.ask(path, { method: 'POST', body: JSON.stringify(body) }); }
+
+  /// 기록(plop.log)의 끝. 안 된 까닭을 찾을 때 본다.
+  log(lines = 12) {
+    const file = join(this.data, 'plop.log');
+    return existsSync(file) ? readFileSync(file, 'utf8').trimEnd().split('\n').slice(-lines).join('\n') : '';
+  }
+}

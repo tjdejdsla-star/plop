@@ -59,7 +59,7 @@ function Setup-Again {
 Quit-Plop
 Config 'ko'
 $env:PYTHONUTF8 = '1'
-"@python `"$PSScriptRoot\acted.py`" %*" | Set-Content "$Out\claude.cmd" -Encoding ascii
+"@python `"$PSScriptRoot\..\check\acted.py`" %*" | Set-Content "$Out\claude.cmd" -Encoding ascii
 $env:PLOP_CLAUDE = "$Out\claude.cmd"
 $null = Open-Plop
 if (-not (Invoke-RestMethod "$url/firstrun").done_at) { $null = Tell-Plop '/firstrun' @{ folders = @(); perm = 'basic'; awake = $true } }

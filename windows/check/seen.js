@@ -1,0 +1,57 @@
+// 화면에 보인 누를 것과 실제로 눌린 것을 적는다. 점검이 화면보다 먼저 넣는다. 그림자 뿌리 안까지 본다.
+// 이름은 "자리 › 하는 일" 이다. 줄마다 다른 번호는 # 으로 바꿔, 같은 단추가 줄 수만큼 늘어나지 않게 한다.
+(() => {
+  if (top !== self || window.plopSeen) return;
+  const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"],'
+    + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
+  const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
+  const roots = new Set([document]), seen = {}, used = {};
+  const attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (how) {
+    const root = attach.call(this, how);
+    roots.add(root);
+    root.addEventListener('change', note, true);   // 이것만은 그림자 뿌리 밖으로 나오지 않는다
+    return root;
+  };
+
+  const up = e => e.parentElement || (e.getRootNode().host ?? null);
+  const plain = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\d+/g, '#').slice(0, 28);
+  const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
+  function name(e) {
+    const does = DOES.find(a => e.getAttribute(a)), which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || ''));
+    const call = (e.getAttribute('onclick') || '').match(/[\w.]+(?=\()/g)?.find(f => !/^(event|if|this)/.test(f));
+    const what = does ? e.getAttribute(does) : call || (e.id ? '#' + e.id : '') || e.name || said(e) || e.tagName.toLowerCase();
+    let place = up(e);
+    while (place && !(place.id && !/^(ui|studio|app|main|shell|wd|wdS)$/.test(place.id))) place = up(place);
+    return plain(place?.id) + ' › ' + plain(what) + (which && which !== what ? ' ' + plain(which) : '');
+  }
+  /// 사람이 볼 수 있고 누를 수 있는가. 다른 것에 덮여 있으면 아니다. 굴려야 보이는 것은 굴릴 수 있을 때만 친다
+  function open(e) {
+    if (e.disabled || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (r.width < 2 || r.height < 2) return false;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+      for (let p = up(e); p; p = up(p)) if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return true;
+      return false;
+    }
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot) { const in_ = hit.shadowRoot.elementFromPoint(x, y); if (!in_ || in_ === hit) break; hit = in_; }
+    for (let p = hit; p; p = up(p)) if (p === e) return true;
+    return hit ? e.contains(hit) : false;
+  }
+  function look() {
+    for (const root of roots) for (const e of root.querySelectorAll(PRESS)) {
+      const n = name(e);
+      if (!(n in seen) && open(e)) seen[n] = said(e);
+    }
+  }
+  function note(event) {
+    for (const e of event.composedPath()) if (e instanceof Element && e.matches(PRESS)) { const n = name(e); used[n] = said(e); seen[n] ??= used[n]; return; }
+  }
+  for (const kind of ['click', 'input', 'change', 'contextmenu', 'keydown', 'drop']) addEventListener(kind, e => {
+    // 적는 칸과 끄는 손잡이는 글쇠도 쓰는 것이다. 단추 위에서 누른 글쇠는 Enter 와 Space 만 누른 것으로 친다(그때는 click 이 따라온다)
+    if (kind !== 'keydown' || e.composedPath()[0].matches?.('input,textarea,select,[contenteditable],[role=separator],[role=slider]')) note(e);
+  }, true);
+  setInterval(look, 200);
+  window.plopSeen = { take: () => { look(); return { seen, used }; } };
+})();
