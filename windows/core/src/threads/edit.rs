@@ -211,7 +211,8 @@ fn r_rewind(app: &A, rq: &Rq) -> Res {
     let kept: Vec<i64> =
         select(s, "SELECT id, finished FROM jobs WHERE id IN ({ids})", &before).iter().filter(|j| j.f("finished") > at + 1.0).map(|j| j.i("id")).collect();
     let old = set_aside(s, &t, &tail);
-    let note = s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
+    let note =
+        s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
     super::attach(s, "talk", note, t.i("id"));
     s.x("UPDATE thread_items SET at=? WHERE kind='talk' AND ref=?", (if from_word { at - 0.001 } else { at + 0.9 }, note));
     touched(app);
