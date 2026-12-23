@@ -70,6 +70,19 @@ fn all_asked() -> bool {
     conf::broken() || std::fs::read_to_string(conf::data().join("auto-allow.txt")).is_ok_and(|s| s.trim().eq_ignore_ascii_case("off"))
 }
 
+/// 금지로 둔 종류일 때 AI 에게 돌려주는 말. 지우기는 옮길 자리를 이 PC 의 길로 알려 준다.
+fn blocked(g: &Ground, c: &Value, kind: Kind) -> String {
+    let trash = format!("{}/{}/", g.work.show, c["trash"].as_str().unwrap_or("_정리대기"));
+    card::blocked(kind, &if g.style == Style::Windows { trash.replace('/', "\\") } else { trash })
+}
+
+/// 카드를 기다리는 사이 그 종류가 금지로 바뀌었을 때의 말.
+pub fn blocked_note(app: &A, ask: &Row) -> Option<String> {
+    let kind = Kind::from(ask.s("cat")).filter(|_| ask.s("status") == "denied" && ask.s("note") == BLOCKED)?;
+    let c = conf::get();
+    Some(blocked(&ground(app, &c), &c, kind))
+}
+
 /// 한 번의 요청을 정하는 동안 쥐고 있는 것들.
 struct Case<'a> {
     app: &'a A,
@@ -131,9 +144,7 @@ impl Case<'_> {
             }
         }
         if self.how == Mode::Block {
-            let trash = self.g.work.show.clone() + "/" + self.c["trash"].as_str().unwrap_or("_정리대기") + "/";
-            let trash = if self.g.style == Style::Windows { trash.replace('/', "\\") } else { trash };
-            let m = card::blocked(self.kind, &trash);
+            let m = blocked(&self.g, &self.c, self.kind);
             return self.record("denied", BLOCKED, Some(m));
         }
         if self.how == Mode::Allow {

@@ -4,6 +4,8 @@ mod alias;
 mod bash;
 mod cmd;
 mod dotnet;
+mod names;
+mod params;
 mod power;
 pub mod progs;
 
@@ -193,7 +195,7 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
 fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
     let after = |k: usize| args.get(k + 1).ok_or(No);
     match name {
-        _ if progs::SHELLS.contains(&name) => {
+        _ if progs::SHELLS.has(name) => {
             // -c, -lc 처럼 묶어 적기도 한다
             let hit = args.iter().position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'));
             if let Some(k) = hit {
@@ -229,8 +231,8 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
                 }
             }
         }
-        _ if progs::WRAPPERS.contains(&name) => wrapped(out, name, args, depth)?,
-        _ if progs::CODERS.contains(&name) => {
+        _ if progs::WRAPPERS.has(name) => wrapped(out, name, args, depth)?,
+        _ if progs::CODERS.has(name) => {
             for (k, a) in args.iter().enumerate() {
                 if progs::inline_flag(a) {
                     out.code.push(args.get(k + 1).cloned().unwrap_or_default());
@@ -274,7 +276,7 @@ fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<()> {
     // 짐작한 자리가 틀려도 위험한 이름은 놓치지 않게 뒤쪽 낱말도 본다
     for (i, a) in rest.iter().enumerate().skip(1) {
         let b = base(a);
-        if progs::DELETE.contains(&b.as_str()) && literal(a) {
+        if progs::DELETE.has(&b) && literal(a) {
             out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true });
         }
     }

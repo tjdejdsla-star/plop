@@ -153,8 +153,10 @@ impl Store {
         }
     }
 
+    /// 일이 자리를 비웠다: 기다리던 카드를 거둔다. 끝난 일의 고르기는 나중에 답해도 되므로 남긴다.
     pub fn cancel_asks_of(&self, jid: i64) {
-        for r in self.q("SELECT id FROM asks WHERE status='pending' AND job_id=?", [jid]) {
+        let ended = self.job(jid).is_some_and(|j| ["done", "failed"].contains(&j.s("status")));
+        for r in self.q("SELECT id FROM asks WHERE status='pending' AND job_id=?1 AND NOT (?2 AND IFNULL(kind,'')='고르기')", (jid, ended)) {
             self.expire_ask(r.i("id"));
         }
     }

@@ -48,6 +48,18 @@ fn an_answer_is_kept_and_seen_once() {
 }
 
 #[test]
+fn a_question_outlives_a_finished_job_but_not_a_stopped_one() {
+    let (s, j) = store_with_job();
+    let id = asked(&s, j, json!({}));
+    s.update_job(j, json!({"status": "done"}));
+    s.cancel_asks_of(j);
+    assert_eq!(s.ask(id).unwrap().s("status"), "pending", "끝난 뒤에도 답할 수 있다");
+    s.update_job(j, json!({"status": "canceled"}));
+    s.cancel_asks_of(j);
+    assert_eq!(s.ask(id).unwrap().s("status"), "expired");
+}
+
+#[test]
 fn the_card_of_a_thread_shows_every_choice() {
     let (s, j) = store_with_job();
     let need = need_of(&s.ask(asked(&s, j, json!({"why": "덜 놀라요"}))).unwrap());

@@ -205,7 +205,7 @@ pub fn cuts(g: &Ground, res: &Scan, text: &str) -> bool {
             return true;
         }
     }
-    let named = |list: &[&str]| res.progs.iter().any(|p| progs::has(list, &p.name));
+    let named = |list: progs::Names| res.progs.iter().any(|p| progs::has(list, &p.name));
     // 코드나 셸에 흘려 넣은 글 안에서 끄는 것은 무엇을 끄는지 확인할 수 없다
     let coded = named(progs::CODERS) && (res.fed || !res.code.is_empty());
     coded && KILL_CODE.is_match(text) || (named(progs::SHELLS) || named(progs::HOSTS)) && (res.fed || SHELL_FED.is_match(text)) && KILL_WORD.is_match(text)
