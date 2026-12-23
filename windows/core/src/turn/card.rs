@@ -5,6 +5,7 @@ use crate::permissions::plain::{self, Plain};
 use crate::permissions::{look_first, IMPORTANT};
 use crate::prelude::*;
 use crate::ship;
+use crate::site::{self, landed};
 use crate::threads::text::plain as clean;
 
 /// 밖으로 보내는 허용이 기다리는 초
@@ -68,10 +69,20 @@ fn by_hand(a: &Row) -> bool {
     a.b("mac") || a.s("kind") == pc!("PC에서 직접")
 }
 
+/// 원본에 못 합친 일의 물음은 자리의 기록에서 만든 카드로 보인다.
+fn merge(s: &Store, a: &Row) -> Option<Value> {
+    let job = a.oi("job_id").filter(|_| a.s("kind") == site::ASK)?;
+    let need = landed::need(job, &s.get(&format!("{}{job}", landed::KEY)), &Default::default())?;
+    Some(super::dress(need, super::thread_of(s, job).unwrap_or(0)))
+}
+
 /// 카드 한 장.
 pub fn of(s: &Store, a: &Row) -> Value {
     if a.s("kind") == choice::KIND {
         return choose(a);
+    }
+    if let Some(c) = merge(s, a) {
+        return c;
     }
     let (id, more) = (a.i("id"), a.json("more"));
     let c = match a.s("kind") {

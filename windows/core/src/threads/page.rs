@@ -1,6 +1,7 @@
 //! 스레드 여럿을 물음 몇 번으로 한꺼번에 읽은 자료(server/thread_read.py). 순서와 표시 뜻은 flow·card 가 정한다.
 //!
 //! 목록, 프로젝트 카드, 알림함, 작업실이 모두 `Page::read` 하나로 읽는다. 스레드가 수백 개여도 물음 수는 같다.
+use crate::site::landed::KEY as LANDED;
 use crate::store::{decode_job, Row, Store};
 use crate::turn::{close::Closed, missed};
 use crate::util::*;
@@ -38,6 +39,12 @@ pub fn kv_many(s: &Store, keys: &[String]) -> HashMap<String, Value> {
     select(s, "SELECT k,v FROM kv WHERE k IN ({ids})", keys).into_iter().map(|r| (r.s("k").to_string(), r.json("v"))).collect()
 }
 
+/// 일마다 고친 것이 원본에 들어갔는지.
+pub fn landed(s: &Store, jobs: &[i64]) -> HashMap<i64, Value> {
+    let keys: Vec<String> = jobs.iter().map(|i| format!("{LANDED}{i}")).collect();
+    kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k[LANDED.len()..])), v)).collect()
+}
+
 fn grouped(rows: Vec<Row>, key: &str) -> HashMap<i64, Vec<Row>> {
     let mut out: HashMap<i64, Vec<Row>> = HashMap::new();
     for r in rows {
@@ -70,6 +77,8 @@ pub struct Page {
     pub sofar: HashMap<i64, Value>,
     /// 답이 없어 건너뛴 물음(일마다, 나중 것부터)
     pub missed: HashMap<i64, Vec<Row>>,
+    /// 고친 것이 원본에 들어갔는지(site/landed 가 적어 둔 것)
+    pub landed: HashMap<i64, Value>,
     /// X 로 내 차례에서 뺀 카드
     pub closed: Closed,
     /// 일이 아니라 스레드에 붙은 물음(바깥 신호, 내 기능의 제안)의 내 차례 카드
@@ -126,6 +135,7 @@ impl Page {
         self.mine = grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", &own), "job_id");
         let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
         self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();
+        self.landed = landed(s, &own);
         self.fresh = select(s, "SELECT DISTINCT job_id FROM done WHERE fresh=1 AND job_id IN ({ids})", &own).iter().map(|r| r.i("job_id")).collect();
         let running: Vec<i64> = self.each().filter(|j| j.s("status") == "running").map(|j| j.i("id")).collect();
         for r in select(s, "SELECT job_id,engine,model FROM runs WHERE ok IS NULL AND job_id IN ({ids}) ORDER BY started DESC, id", &running) {

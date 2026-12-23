@@ -1,10 +1,11 @@
-//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 확인 부탁, 멈춘 일, 건너뛴 일 차례로 본다.
+//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 확인 부탁, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
 //! 허락과 고르기와 올리기의 카드 모양은 turn/card 가 만든다.
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
 use super::{show, stopped};
 use crate::choice;
 use crate::ship::KIND as SHIP;
+use crate::site::{self, landed};
 use crate::store::{outlives, Row, Store};
 use crate::turn::card::{is_ship, of as card};
 use crate::turn::missed;
@@ -30,13 +31,21 @@ pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
         .or_else(|| ship(&asks, jobs).map(|a| card(s, a)))
         .or_else(|| (!live).then(|| check(s, page, jobs)).flatten())
         .or_else(|| last().and_then(|j| stuck(s, page, j)))
+        .or_else(|| jobs.iter().rev().filter(|_| !live).find_map(|j| landed::need(j.i("id"), page.landed.get(&j.i("id"))?, &page.closed)))
         .or_else(|| last().and_then(|j| missed::need(page, j)))
         .unwrap_or(Value::Null)
 }
 
+/// 합치기 물음은 옛 화면의 것이다. 카드는 자리의 기록에서 만든다(site/landed).
 fn open_asks<'a>(page: &'a Page, jobs: &[&Row]) -> Vec<&'a Row> {
     let t = now();
-    let mut out: Vec<&Row> = page.family(jobs).iter().filter_map(|i| page.asks.get(i)).flatten().filter(|a| a.of("expires").is_none_or(|e| t < e)).collect();
+    let mut out: Vec<&Row> = page
+        .family(jobs)
+        .iter()
+        .filter_map(|i| page.asks.get(i))
+        .flatten()
+        .filter(|a| a.of("expires").is_none_or(|e| t < e) && a.s("kind") != site::ASK)
+        .collect();
     out.sort_by_key(|a| a.i("id"));
     out.dedup_by_key(|a| a.i("id"));
     out

@@ -10,6 +10,9 @@
 //!   rec     기록                               git     git 부르기
 //!   mode    맡길 때 고른 자리와 이어 쓸 가지   share   원본과 함께 쓰는 폴더
 //!   clash   겹친 곳 풀기                       story   저장소의 기록
+//!   landed  원본에 들어갔는지 카드에 적을 말   both    카드에서 풀기(둘 다 살려 합치기, 마저 고치기)
+//!   took    원본에 저장하지 않은 바뀜 받기     later   막던 것이 없어지면 저절로 합치기
+mod both;
 mod card;
 mod clash;
 mod copy;
@@ -17,6 +20,8 @@ mod diff;
 mod file;
 pub mod git;
 mod guide;
+pub mod landed;
+mod later;
 mod merge;
 pub mod mode;
 mod open;
@@ -28,12 +33,15 @@ mod settle;
 mod share;
 mod story;
 mod tidy;
+mod took;
 mod undo;
 
+pub use card::KIND as ASK;
 #[cfg(test)]
 pub use clash::buttons as clash_buttons;
 pub use diff::{views, View};
 pub use guide::{guide, review_note};
+pub use later::tick as settle_held;
 pub use open::enter;
 pub use settle::{settle, Done, End};
 
@@ -78,6 +86,8 @@ pub struct Sites {
     space: Mutex<Option<(f64, Value)>>,
     /// 자리를 낼 수 있는 폴더인지(본 때, 답). 줄을 볼 때마다 git 을 부르지 않게
     fits: Mutex<HashMap<PathBuf, (f64, bool)>>,
+    /// 사람을 기다리는 자리를 마지막으로 다시 본 때와 그때 원본의 모습
+    tried: Mutex<HashMap<i64, (later::Sign, f64)>>,
 }
 
 impl Sites {
@@ -167,7 +177,7 @@ pub fn merged_outside(app: &A, job: i64, origin: &Path) {
     }
     amend(app, owner, origin, |s| {
         if s.state.waits() && tidy::put_away(s, owner).is_ok() {
-            s.state = rec::State::Merged;
+            s.settled(rec::State::Merged);
         }
     });
     card::withdraw(app, owner);
@@ -203,9 +213,17 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     }
 }
 
+/// 카드를 닫았다. 옛 화면에 낸 물음도 거둔다.
+pub fn put_off(app: &A, job: i64) {
+    card::withdraw(app, job);
+}
+
 fn start(app: &A) {
     let sites = app.of::<Sites>();
-    rec::jobs().into_iter().for_each(|job| sites.mark(&rec::load(job)));
+    for rec in rec::jobs().into_iter().map(rec::load) {
+        sites.mark(&rec);
+        landed::keep(&app.store, &rec);
+    }
 }
 
 pub const PIECE: Piece = Piece {

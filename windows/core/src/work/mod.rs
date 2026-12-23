@@ -27,6 +27,8 @@ mod fit;
 mod folders;
 mod followup;
 mod handoff;
+#[cfg(test)]
+mod landed_tests;
 mod lean;
 #[cfg(all(test, unix))]
 mod link_tests;
