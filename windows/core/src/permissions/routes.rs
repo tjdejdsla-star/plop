@@ -5,6 +5,7 @@ use super::{judge, levels, memory, overview, plain, Call, Verdict};
 use crate::choice;
 use crate::prelude::*;
 use crate::turn::{self, hold};
+use crate::work::before;
 
 pub fn add(r: &mut Router) {
     r.post("/ask/{n}", answer);
@@ -65,6 +66,11 @@ fn reply(app: &A, id: i64, d: &Value) -> Res {
         keep(app, &a, d);
         if let (Some(job), Some(fix)) = (a.oi("job_id"), d["fix"].as_str().map(str::trim).filter(|f| !f.is_empty())) {
             fix_plan(app, job, &head(fix, 500));
+        }
+    }
+    if let Some(job) = app.store.ask(id).filter(|a| !allow && a.s("kind") == START).and_then(|a| a.oi("job_id")) {
+        if let Some(say) = before::put_aside(app, job) {
+            return Ok(json!({"ok": true, "say": say}).into());
         }
     }
     crate::work::kick(app);

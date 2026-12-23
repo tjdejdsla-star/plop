@@ -781,5 +781,9 @@
   "PR의 검사가 돌고 있어요": "The PR's checks are running",
   "GitHub에 PR을 올렸어요": "The PR is on GitHub",
   "고친 것 올리기": "Push the new changes",
-  "#{1}. 그 뒤에 더 고친 것은 아직 안 올렸어요.": "#{1}. Later changes are not pushed yet."
+  "#{1}. 그 뒤에 더 고친 것은 아직 안 올렸어요.": "#{1}. Later changes are not pushed yet.",
+  "시작해도 되는지 답을 기다려요": "Waiting for you to say start",
+  "GitHub 에서 이 PR 을 합칠까요?": "Merge this PR on GitHub?",
+  "합친 커밋에는 GitHub 이 주는 가린 메일(users.noreply.github.com)을 적어요.": "The merge commit uses the hidden address GitHub gives you (users.noreply.github.com).",
+  "그래도 가지의 커밋에는 이 PC 의 git 에 정해 둔 이름과 메일이 그대로 남아요.": "Commits already on the branch keep the name and email set in git on this PC."
 }

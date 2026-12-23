@@ -29,6 +29,7 @@ pub fn fill(w: &World) {
     photos(w, &shop);
     total(w, &shop);
     contrast(w, &letter);
+    font(w, &shop);
 }
 
 /// 그 폴더에서 git 을 그때의 시각으로 부른다.
@@ -199,7 +200,7 @@ fn notice(w: &World, origin: &Path) {
     let css = format!("{CSS}\n.notice {{\n  margin: 12px 0 0;\n  padding: 8px 12px;\n  border-radius: 12px;\n  background: #fff4e3;\n  color: #6b3b1f;\n}}\n");
     let mut s = site(w, origin, id, title, ago - 6.0, &[("index.html", page.as_bytes()), ("style.css", css.as_bytes())]);
     let why = w.t("겹침을 두 번 풀어도 또 겹쳤어요", "It still clashed after two tries");
-    s.hold(why);
+    s.hold("clash", why, vec!["index.html".into()]);
     keep(w, id, s);
     w.done(id, ago - 12.0, SONNET, w.t(
         "쉬는 날은 menu.json 이 아니라 화면에 바로 적었어요. 달이 바뀌면 한 줄만 고치면 돼요.\n\n요약: 쉬는 날을 알리는 띠를 만들었고, 아직 합치지는 않았어요.\n바뀐 것: 쉬는 날을 알 수 없었어요 → 맨 위에 바로 보여요\n근거: 폰과 컴퓨터 화면에서 띠가 잘리지 않는지 봤어요\n파일: 없음",
@@ -248,7 +249,7 @@ fn total(w: &World, origin: &Path) {
         .replace("  </main>", "    <p id=\"total\" class=\"total\" aria-live=\"polite\">0원</p>\n  </main>");
     let js = std::fs::read_to_string(origin.join("app.js")).unwrap_or_default().replace("  basket.set(id, (basket.get(id) ?? 0) + 1);\n", "  basket.set(id, (basket.get(id) ?? 0) + 1);\n  const sum = [...basket].reduce((all, [key, n]) => all + prices.get(key) * n, 0);\n  document.getElementById('total').textContent = `${sum.toLocaleString()}원`;\n").replace("const basket = new Map();", "const basket = new Map();\nconst prices = new Map();");
     let mut s = site(w, origin, id, title, ago - 8.0, &[("index.html", page.as_bytes()), ("app.js", js.as_bytes())]);
-    s.hold(w.t("원본에서 고치던 파일이 있어서 합치지 않았어요", "You were editing the same files, so it was not merged"));
+    s.hold("dirty", w.t("원본에서 고치던 파일이 있어서 합치지 않았어요", "You were editing the same files, so it was not merged"), vec!["app.js".into()]);
     keep(w, id, s);
     w.done(id, ago - 14.0, FABLE, w.t(
         "담거나 뺄 때마다 바로 바뀌고, 화면을 읽어 주는 도구도 새 합계를 말해요.\n\n요약: 합계가 화면 아래에 늘 보여요.\n바뀐 것: 결제 화면에서야 합계가 보였어요 → 담는 동안 계속 보여요\n근거: 다섯 가지를 담고 빼며 손으로 더한 값과 견줬어요\n파일: 없음",
@@ -282,7 +283,7 @@ fn contrast(w: &World, origin: &Path) {
         .replace("font: 16px/1.6", "font: 1rem/1.6");
     let mut s = site(w, origin, id, title, ago - 10.0, &[("style.css", css.as_bytes())]);
     at(w, &s.dir, 0.0, &["push", "-q", "origin", &s.branch]);
-    s.hold(w.t("PR 로 올렸어요", "Opened as a PR"));
+    s.hold("clash", w.t("PR 로 올렸어요", "Opened as a PR"), vec![]);
     let tip = git(origin).word(&["rev-parse", &s.branch]);
     let url = "https://github.com/demo-bakery/reading-letter/pull/12";
     s.pr_last = json!({"number": 12, "state": "open", "checks": "pass", "review": "approved", "reviews": 1, "head": tip});
@@ -292,5 +293,39 @@ fn contrast(w: &World, origin: &Path) {
         "크기를 점이 아니라 글자에 맞춰 잡았어요. 글씨를 두 배로 키워도 단추가 함께 커져요.\n\n요약: 큰 글씨에서도 단추 글이 다 보여요. PR 12번이에요.\n바뀐 것: 큰 글씨에서 끝이 잘렸어요 → 단추가 글에 맞춰 커져요\n근거: 글씨 100, 150, 200%에서 눌러 봤어요\n파일: 없음\n더 알아둘 것: ",
         "Sizes now follow the text instead of pixels, so buttons grow with it.\n\n요약: Button text stays whole at large sizes. It is PR 12.\n바뀐 것: Text was cut off at large sizes → Buttons grow with the text\n근거: Pressed every button at 100, 150 and 200%\n파일: 없음\n더 알아둘 것: ",
     )));
+    w.seen(t, id);
+}
+
+/// 원본에 들어갔다가 되돌린 것. 다시 넣을 수 있다.
+fn font(w: &World, origin: &Path) {
+    let title = w.t("메뉴 이름 굵게", "Bold item names");
+    let ago = w.on(2, "17:05");
+    let t = w.thread(ago, Some(SHOP), title);
+    let id = w.order(
+        t,
+        Task {
+            ago,
+            text: w.t("메뉴 이름이 더 잘 보이게 굵은 글씨로 바꿔 줘", "Make the item names bold so they stand out"),
+            title,
+            steps: &[w.t("글씨 굵게", "Make them bold")],
+            need: "code",
+            by: SONNET,
+            ..Task::default()
+        },
+    );
+    let css = std::fs::read_to_string(origin.join("style.css")).unwrap_or_default() + "\n.item strong {\n  font-weight: 800;\n}\n";
+    let mut s = site(w, origin, id, title, ago - 4.0, &[("style.css", css.as_bytes())]);
+    merge(w, &mut s, id, ago - 6.0);
+    at(w, origin, ago - 40.0, &["revert", "-m", "1", "--no-edit", "HEAD"]);
+    w.at(ago - 40.0);
+    if let Some(r) = s.rounds.last_mut() {
+        (r.reverted, r.reverted_at) = (git(origin).word(&["rev-parse", "HEAD"]), Some(now()));
+    }
+    s.state = State::Undone;
+    keep(w, id, s);
+    w.done(id, ago - 6.0, SONNET, w.t(
+        "굵기만 바꾸고 크기는 그대로 두었어요.\n\n요약: 메뉴 이름이 굵게 보여요.\n바뀐 것: 보통 굵기 → 굵은 글씨\n근거: 폰 화면에서 긴 이름도 두 줄을 넘지 않아요\n파일: 없음",
+        "Only the weight changed, not the size.\n\n요약: Item names are bold now.\n바뀐 것: Normal weight → Bold\n근거: Long names still fit on two lines on a phone\n파일: 없음",
+    ));
     w.seen(t, id);
 }
