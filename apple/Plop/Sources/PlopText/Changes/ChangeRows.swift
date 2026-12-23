@@ -57,16 +57,18 @@ nonisolated enum ChangeRow: Sendable, Identifiable {
 /// 바뀐 줄 하나: 번호, 표시, 글.
 struct ChangeLine: View {
     let line: Patch.Line?
-    /// 옛 번호와 새 번호를 모두 보일지. 좁은 화면과 나란히 놓을 때는 하나만.
-    let both: Bool
+    /// 줄 앞에 보일 번호. 좁은 화면과 나란히 놓을 때는 하나만.
+    let numbers: Numbers
     let digits: Int
     var isPicked = false
     @Environment(\.setting) private var setting
 
+    enum Numbers { case both, old, new }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            if both { number(line?.old) }
-            number(both ? line?.new : line?.new ?? line?.old)
+            if numbers == .both { number(line?.old) }
+            number(numbers == .both ? line?.new : numbers == .old ? line?.old : line?.new ?? line?.old)
             Text(verbatim: sign).foregroundStyle(setting.look.soft).line(setting.codeLine, setting.mono).frame(width: setting.code * 1.4)
             Text(text)
                 .line(setting.codeLine, setting.mono)

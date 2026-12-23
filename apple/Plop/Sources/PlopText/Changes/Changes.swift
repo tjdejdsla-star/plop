@@ -76,6 +76,8 @@ private struct Sheets: View {
                         ForEach(isClosed(file) ? [] : rows[file.id] ?? []) { row in line(row, in: file) }
                     } header: {
                         FileHead(file: file, isOpen: !isClosed(file)) { toggle(file) }
+                    } footer: {
+                        Color.clear.frame(height: isClosed(file) ? 0 : setting.em(1.2))
                     }
                 }
             }
@@ -119,12 +121,12 @@ private struct Sheets: View {
             case .gap(_, let skipped, let heading): GapRow(skipped: skipped, heading: heading)
             case .note(_, let text): Text(text).font(setting.face(setting.table).font).foregroundStyle(setting.look.soft).padding(.horizontal, setting.em(1)).padding(.vertical, setting.em(0.7))
             case .pictures(_, let file): ChangePictures(file: file, load: picture)
-            case .line(let id, let l): ChangeLine(line: l, both: !narrow, digits: digits(file), isPicked: picked(id, file)).contentShape(.rect).onTapGesture { choose(id, file) }
+            case .line(let id, let l): ChangeLine(line: l, numbers: narrow ? .new : .both, digits: digits(file), isPicked: picked(id, file)).contentShape(.rect).onTapGesture { choose(id, file) }
             case .pair(let id, let a, let b):
                 HStack(alignment: .top, spacing: 0) {
-                    ChangeLine(line: a, both: false, digits: digits(file), isPicked: picked(id, file)).frame(maxHeight: .infinity, alignment: .top).background(a == nil ? setting.look.removed : .clear)
+                    ChangeLine(line: a, numbers: .old, digits: digits(file), isPicked: picked(id, file)).frame(maxHeight: .infinity, alignment: .top).background(a == nil ? setting.look.removed : .clear)
                     setting.look.line.frame(width: 1)
-                    ChangeLine(line: b, both: false, digits: digits(file)).frame(maxHeight: .infinity, alignment: .top).background(b == nil ? setting.look.removed : .clear)
+                    ChangeLine(line: b, numbers: .new, digits: digits(file)).frame(maxHeight: .infinity, alignment: .top).background(b == nil ? setting.look.removed : .clear)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .contentShape(.rect)

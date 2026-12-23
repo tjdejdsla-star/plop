@@ -43,9 +43,9 @@ public struct Snippet: View {
                 }
                 if limit != nil {
                     More(Words.more, action: more)
-                        .layoutValue(key: Cut.IsMore.self, value: true)
                         .onGeometryChange(for: Bool.self) { $0.frame(in: .named("snippet")).minY < Cut.away / 2 } action: { isCut = $0 }
                         .accessibilityHidden(!isCut)
+                        .layoutValue(key: Cut.IsMore.self, value: true)
                 }
             }
             .coordinateSpace(.named("snippet"))

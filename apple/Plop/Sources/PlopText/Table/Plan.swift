@@ -49,8 +49,9 @@ nonisolated struct TablePlan: Equatable, Sendable {
     private static func choose(wants: [CGFloat], needs: [CGFloat], free: CGFloat, table: Block.Table, em: CGFloat, flat: Bool) -> (Shape, [CGFloat]) {
         let want = wants.reduce(0, +), n = wants.count
         if want <= free {
-            // 남는 폭은 고루 나누되, 칸이 몇 안 되면 서로 남남처럼 멀어지지 않게
-            let spare = min((free - want) / CGFloat(max(1, n)), em * 6)
+            // 남는 폭은 고루 나누되, 칸이 몇 안 되면 서로 남남처럼 멀어지지 않게 제 폭에서 끝낸다
+            let share = (free - want) / CGFloat(max(1, n)), most = em * 6
+            let spare = share <= most || want + most * CGFloat(n) > free * 0.7 ? share : most
             return (.fit, wants.map { ($0 + spare).rounded(.down) })
         }
         let long = wants.indices.filter { wants[$0] > needs[$0] }
