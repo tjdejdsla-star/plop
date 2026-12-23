@@ -1,6 +1,6 @@
 //! 차례마다의 결과 카드(server/roundlog.py, cardrole.py, nextact.py): 일이 한 차례 끝날 때마다 진행 줄 대신 카드 한 장.
 use super::page::{kv_many, Page, ACTIVE};
-use super::process::{changes, files, fit, missed_of, process, split_missed, HEAD_MAX};
+use super::process::{changes, files, fit, missed_of, preview, process, split_missed, HEAD_MAX};
 use super::rounds::{self, History, Round};
 use super::show;
 use super::text::{overlap, plain, report, rx};
@@ -91,7 +91,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, full: bool, 
     if !missed.is_empty() {
         it["missed"] = json!(missed);
     }
-    let (list, preview) = files(j.i("id"), row.s("path"), &card);
+    let (list, preview) = (files(j.i("id"), row.s("path"), &card), preview(row.s("path")));
     if !list.is_empty() {
         it["files"] = json!(list);
     }

@@ -1,7 +1,7 @@
 //! 스레드 여럿을 물음 몇 번으로 한꺼번에 읽은 자료(server/thread_read.py). 순서와 표시 뜻은 flow·card 가 정한다.
 //!
 //! 목록, 프로젝트 카드, 알림함, 작업실이 모두 `Page::read` 하나로 읽는다. 스레드가 수백 개여도 물음 수는 같다.
-use crate::store::{Row, Store};
+use crate::store::{decode_job, Row, Store};
 use crate::util::*;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -97,7 +97,7 @@ impl Page {
     fn read_jobs(&mut self, s: &Store, ids: &[i64], detail: bool) {
         let rows = select(s, if detail { DETAIL_JOBS } else { JOBS }, ids);
         for r in rows.into_iter().filter(|r| !r.v("id").is_null()) {
-            self.jobs.entry(r.i("thread")).or_default().push(r);
+            self.jobs.entry(r.i("thread")).or_default().push(if detail { decode_job(r) } else { r });
         }
         let all = self.all();
         for r in select(s, "SELECT id,parent FROM jobs WHERE parent IN ({ids}) ORDER BY id", &all) {
