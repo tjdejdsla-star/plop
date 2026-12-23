@@ -135,7 +135,7 @@ function names(){
 }
 function displayName(t){
  const duplicate=ids().some(v=>v.id!==t.id&&v.title===t.title&&v.project===t.project);
- return esc(t.title)+(duplicate?' <small>#'+t.id+'</small>':'')
+ return duplicate?`<span class="twin"><span>${esc(t.title)}</span><small>#${t.id}</small></span>`:esc(t.title)
 }
 function renderTree(){
  const match=X.find.trim().toLowerCase(),dict=new Map();

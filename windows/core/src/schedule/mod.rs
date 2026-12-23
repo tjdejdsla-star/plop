@@ -18,6 +18,8 @@ mod words;
 
 pub use inbox::hush;
 pub use line::asks_time;
+#[cfg(test)]
+pub use row::table;
 pub use row::From;
 pub use talked::{first, Heard};
 pub use words::brief;
@@ -47,6 +49,11 @@ pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
 /// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.
 pub fn reads(s: &Store, line: &str, src: &str) -> bool {
     !by_itself(src) && line::read(s, line, false, now()).is_some()
+}
+
+/// 그 뒤로 사람이 예약을 만들었나. plop 이 스스로 둔 예약은 치지 않는다.
+pub fn made_since(s: &Store, since: f64) -> bool {
+    s.n("SELECT EXISTS(SELECT 1 FROM sched WHERE created>=? AND IFNULL(src,'')!='plop')", [since]) > 0
 }
 
 fn state(app: &A, m: &mut Map<String, Value>) {

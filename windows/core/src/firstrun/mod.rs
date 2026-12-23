@@ -3,7 +3,7 @@
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{awake, engines, permissions};
+use crate::{awake, engines, permissions, schedule};
 
 const KEY: &str = "firstrun";
 const VIEWS: [&str; 2] = ["simple", "detail"];
@@ -78,7 +78,7 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
         return vec![];
     }
     let sent = s.n("SELECT EXISTS(SELECT 1 FROM jobs WHERE created>=?1) OR EXISTS(SELECT 1 FROM talk WHERE role='me' AND at>=?1)", [since]) > 0;
-    let list = [("send", sent), ("phone", phone)];
+    let list = [("send", sent), ("phone", phone), ("schedule", schedule::made_since(s, since))];
     if list.iter().all(|t| t.1) {
         return vec![];
     }
@@ -138,12 +138,18 @@ mod tests {
     #[test]
     fn first_things_to_try_close_by_what_was_really_done() {
         let s = memory_store();
-        assert!(todo(&s, &json!({}), false).is_empty());
+        schedule::table(&s);
         let rec = json!({"done_at": now() - 5.0});
-        assert_eq!(todo(&s, &rec, true), [json!({"id": "send", "done": false}), json!({"id": "phone", "done": true})]);
+        let done = |phone| todo(&s, &rec, phone).iter().map(|t| (st(&t["id"]).to_string(), truthy(&t["done"]))).collect::<Vec<_>>();
+        let marks = |send, phone, plan| vec![("send".to_string(), send), ("phone".to_string(), phone), ("schedule".to_string(), plan)];
+        assert!(todo(&s, &json!({}), false).is_empty());
+        assert_eq!(done(true), marks(false, true, false));
         s.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
-        assert_eq!(todo(&s, &rec, false), [json!({"id": "send", "done": true}), json!({"id": "phone", "done": false})]);
-        assert!(todo(&s, &rec, true).is_empty());
+        s.x("INSERT INTO sched(text,created,src) VALUES('하루 정리',?,'plop')", [now()]);
+        assert_eq!(done(false), marks(true, false, false), "plop 이 스스로 둔 예약은 치지 않는다");
+        s.x("INSERT INTO sched(text,created,src) VALUES('아침 날씨',?,'web')", [now()]);
+        assert_eq!(done(false), marks(true, false, true));
+        assert!(done(true).is_empty());
         assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
     }
 }
