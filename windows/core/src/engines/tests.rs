@@ -238,7 +238,7 @@ fn codex_talks_and_counts_only_this_turn() {
 #[test]
 fn codex_may_not_run_a_command_while_it_only_talks() {
     let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "명령을 해 봐"), &Stop::default());
-    assert_eq!(out.text, "명령: decline");
+    assert!(out.text.starts_with("명령: decline · ") && out.text.contains("읽고 찾기만"), "{}", out.text);
     assert!(seen.iter().any(|e| matches!(e, Event::ToolEnd { ok: false, .. })));
 }
 

@@ -370,7 +370,7 @@ def t_files(p, m, ai):
         word = p.word("read", ai)
         t = p.heard(p.say(word, ai, files=[file_of(name, kind, raw)]), 90)
         got = m.last(word)
-        assert got and (got["pictures"] or got["results"]), short(t) + short(got)
+        assert got and (got["pictures"] or any("PDF" in r for r in got["results"])), short(t) + short(got, 1500)
         out.append({"pictures": got["pictures"], "results": [r[:80] for r in got["results"][:1]]})
     return short(out, 400)
 

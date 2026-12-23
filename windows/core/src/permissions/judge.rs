@@ -106,6 +106,15 @@ pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
     decide_on(app, call, cwd, c, g)
 }
 
+/// 무엇을 하려는 것인지만 본다. 카드도 기록도 남기지 않는다.
+pub fn kind_of(app: &A, call: &Call<'_>) -> Kind {
+    let c = conf::get();
+    let g = ground(app, &c);
+    let policy = Policy::new(&c, Level::Read);
+    let cwd = call.input["cwd"].as_str().and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
+    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k) }, call.tool, call.input).kind
+}
+
 /// 이 설정과 이 PC 에서라면 어떻게 할지.
 pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<Value>, g: Ground) -> Decision {
     let job = call.job.and_then(|j| app.store.job(j));
