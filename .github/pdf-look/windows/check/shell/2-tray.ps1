@@ -3,16 +3,20 @@ Area 'tray' '트레이'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Start-Resting
 
-# 숨은 그림들의 창이 눈에 보이는지. 화면에 없는데도 보이는 창이라고 답할 때가 있어, 그 자리에 정말 있는지를 본다
-function Hidden-Open {
-    $bar = Named 'TopLevelWindowForOverflowXamlIsland'
-    if (-not (Shown $bar)) { return $false }
-    $r = [Win]::Rect($bar)
-    [Win]::At([int](($r.L + $r.Rt) / 2), [int](($r.T + $r.B) / 2)) -eq $bar
+# 창이 눈에 보이는지. 숨은 그림들의 창은 화면에 없는데도 보이는 창이라고 답할 때가 있어, 그 자리에 정말 있는지를 본다
+function In-Sight($h) {
+    if (-not (Shown $h)) { return $false }
+    $r = [Win]::Rect($h)
+    [Win]::At([int](($r.L + $r.Rt) / 2), [int](($r.T + $r.B) / 2)) -eq $h
 }
-# 숨은 그림들을 펼치는 꺾쇠를 마우스로 누른다. 마우스 없이 누르면 윈도우가 창을 펼쳤다고 여기면서 그리지 않을 때가 있다
+function Hidden-Open { In-Sight (Named 'TopLevelWindowForOverflowXamlIsland') }
+# 숨은 그림들을 펼치는 꺾쇠를 누른다. 창이 저절로 닫힌 뒤에도 꺾쇠가 "숨기기" 로 남아 있을 때가 있어, 이름의 앞만 본다
 function Open-Hidden {
-    try { Click-Named (Named 'Shell_TrayWnd') @('Show Hidden Icons', '숨겨진 아이콘 표시') 5 } catch { Write-Host "     숨은 그림들을 펼치지 못함: $_" }
+    $bar = Named 'Shell_TrayWnd'
+    $all = $UI::FromHandle($bar).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    $part = $all | Where-Object { $_.Current.Name -match 'Hidden Icons|숨겨진 아이콘' } | Select-Object -First 1
+    if (-not $part) { Write-Host "     꺾쇠가 없어요. 작업 표시줄에 있는 것: $($all.Current.Name -join ' / ')"; return }
+    try { Click-Part $bar $part } catch { Write-Host "     꺾쇠를 누르지 못함: $_" }
 }
 # 작업 표시줄 오른쪽의 plop 그림. 숨은 그림들 속에 있으면 펼친다. 그 창은 미끄러져 올라와서, 누를 그림(-Bare)은 제자리에 앉아 드러날 때까지 기다린다
 function Tray-Icon([switch]$Bare) {
@@ -43,14 +47,14 @@ function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
 function Press-Tray([switch]$Right) {
     foreach ($try in 1..3) {
         $icon = Tray-Icon -Bare
-        try { Click-Part $icon.bar $icon.part -Right:$Right; return $icon.bar } catch { if ($try -eq 3 -or (Shown $icon.bar)) { throw } }
+        try { Click-Part $icon.bar $icon.part -Right:$Right; return $icon.bar } catch { if ($try -eq 3 -or (In-Sight $icon.bar)) { throw } }
         Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
     }
 }
 # 트레이의 메뉴를 연다. 메뉴 창을 준다
 function Tray-Menu {
     $bar = Press-Tray -Right
-    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (Shown $bar)) {   # 누르는 사이에 닫혔다
+    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (In-Sight $bar)) {   # 누르는 사이에 닫혔다
         Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
         $null = Press-Tray -Right
     }
