@@ -27,6 +27,7 @@ import PlopData
     public let search: Search
     public let files: Files
     public let media: Loader
+    public let pens = Pens()
 
     /// 본체가 지금 알리라고 한 것을 받는 곳(Mac 알림).
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }

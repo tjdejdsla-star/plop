@@ -60,6 +60,12 @@ fn the_language_is_two_letters_and_hands_are_seen() {
 }
 
 #[test]
+fn whether_the_screen_is_locked_can_be_asked() {
+    // 시험을 돌리는 사람이 화면을 잠가 두었을 수도 있다. 물어도 죽지 않으면 된다
+    let _ = locked();
+}
+
+#[test]
 fn the_proxy_and_the_timetables_can_be_asked() {
     assert!(proxy().is_none_or(|p| p.at.contains('=') && p.at.contains(':')));
     assert!(timetables().iter().all(|t| matches!(t, Timetable::Launchd(name, text) if !name.is_empty() && text.contains("plist"))));

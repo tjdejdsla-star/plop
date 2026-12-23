@@ -147,6 +147,10 @@ pub fn idle() -> Option<f64> {
     None
 }
 
+pub fn locked() -> bool {
+    false
+}
+
 pub fn known_folders() -> [Option<PathBuf>; 3] {
     ["Documents", "Desktop", "Downloads"].map(|n| Some(crate::conf::home().join(n)))
 }

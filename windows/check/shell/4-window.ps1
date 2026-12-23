@@ -1,7 +1,8 @@
 # 큰 창: 제목 막대의 단추, 자리 붙이기, 닫기, 밖에서 자리를 정해 열기, 오른쪽 단추 메뉴, 확대, 파일과 그림 넣기
 Area 'window' '창'
 Start-Resting
-Acts @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
+$zip = @{ when = '묶음'; plan = @{ title = '사진 묶음 만들기' }; do = @(@{ write = '묶음.zip'; base64 = 'UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==' }, @{ end = "한 파일로 묶었어요.`n`n요약: 사진을 묶었어요.`n파일: {file}" }) }
+Acts $zip, @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
 
 function Bounds { $r = [Win]::Rect((Window)); "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T)" }
 # 제목 막대의 단추: 접기 0, 크게 1, 닫기 2
@@ -95,20 +96,81 @@ Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
     Sees '무엇을|맡기'
 }
+# 창 안에서 이름이 그 꼴인 것을 찾아 누른다
+function Click-Like($pattern, $limit = 20) {
+    $part = Until {
+        $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    } "누를 것이 없어요: $pattern" $limit
+    Click-Part (Window) $part
+}
+Check '결과에서 결과 파일 열기를 누르면: 쓰던 브라우저로 그 파일이 열림' {
+    Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
+    Sees '성산 일출봉부터 가요'
+    Click-Like '^결과 파일 열기$'
+    $opened = & "$PSScriptRoot\..\window.ps1" -Opened '/jobs/\d+/file'
+    Must $opened '브라우저가 열리지 않았어요'
+}
+Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운로드 폴더에 놓임' {
+    $null = Give '사진 묶음을 한 파일로 만들어 줘'
+    $into = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+    $had = @(Get-ChildItem $into -ErrorAction SilentlyContinue | ForEach-Object Name)
+    Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
+    Click-Like '묶음\.zip 내려받기$'
+    $got = Until { Get-ChildItem $into -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $had -and $_.Name -match '\.zip$' } | Select-Object -First 1 } "다운로드 폴더에 놓이지 않아요: $into" 20
+    Must ($got.Length -eq 22) "받은 크기가 달라요: $($got.Length)"
+}
+# 화면에 보이는 첫 글 칸
+function First-Box {
+    $kind = [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+    $box = $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
+    Must $box '글 칸을 찾지 못했어요'
+    $box
+}
 Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새로 고침이나 인쇄는 없음' {
     Fresh-Window
     Start-Sleep 2
-    $r = [Win]::Rect((Window))
     $had = @([Win]::Tops('Chrome_WidgetWin_1'))
-    [Win]::Type('안녕')
-    $part = $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
-    Must $part '글 칸을 찾지 못했어요'
-    Click-Part (Window) $part -Right
+    [Win]::Write('안녕')
+    Click-Part (Window) (First-Box) -Right
     $menu = Until { [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) } | Select-Object -First 1 } '메뉴가 나오지 않아요' 5
     $names = Words $menu
     Press-Keys 0x1B
     Write-Host "     메뉴: $names"
     Must ($names -match 'Paste|붙여넣기' -and $names -notmatch 'Reload|Print|Inspect|Save as|Back|새로 고침|인쇄|검사') "메뉴의 줄: $names"
+}
+# 글 칸의 높이가 처음의 몇 배인가. 창을 넓게 두어, 커져도 화면의 짜임이 바뀌지 않게 한다
+function Wide-Window {
+    Fresh-Window
+    $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 40, 40, 1840, 940, 0x14)
+    Start-Sleep 2
+}
+function Grown($times, $why) {
+    $null = Until { [math]::Abs((First-Box).Current.BoundingRectangle.Height / $tall - $times) -lt 0.05 } { "${why}: 바라는 것 $times 배, 지금 $([math]::Round((First-Box).Current.BoundingRectangle.Height / $tall, 2)) 배" } 5
+}
+Check 'Ctrl 과 +, -, 0: 화면이 커지고 작아지고 처음 크기로, 키운 것은 창을 닫았다 열어도 그대로' {
+    Wide-Window
+    $tall = (First-Box).Current.BoundingRectangle.Height
+    Press-Keys 0x11, 0xBB
+    Grown 1.1 '커지지 않아요'
+    Press-Keys 0x11, 0xBB
+    Grown 1.25 '한 번 더 커지지 않아요'
+    Press-Keys 0x11, 0xBD
+    Grown 1.1 '작아지지 않아요'
+    Wide-Window
+    Grown 1.1 '다시 열었더니 달라졌어요'
+    Press-Keys 0x11, 0x30
+    Grown 1 '처음 크기로 돌아오지 않아요'
+}
+Check 'Ctrl 을 누르고 휠: 화면이 커지고, Ctrl 과 0 으로 돌아옴' {
+    Wide-Window
+    $tall = (First-Box).Current.BoundingRectangle.Height
+    $r = [Win]::Rect((Window))
+    [Win]::Move(($r.L + $r.Rt) / 2, ($r.T + $r.B) / 2)
+    [Win]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    try { [Win]::Wheel(120) } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    Grown 1.1 '휠로 커지지 않아요'
+    Press-Keys 0x11, 0x30
+    Grown 1 '처음 크기로 돌아오지 않아요'
 }
 Check '복사해 둔 그림을 글 칸에 붙여 넣으면: 첨부로 붙음' {
     Fresh-Window

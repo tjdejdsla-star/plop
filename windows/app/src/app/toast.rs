@@ -6,9 +6,8 @@ use super::door::{Door, Word};
 use super::keys;
 use super::manner::{self, Manner};
 use plop_core::app::A;
-use plop_core::i18n;
-use plop_core::permissions;
 use plop_core::util::{cut, int, now, one_line, st};
+use plop_core::{i18n, notice, os, permissions, push};
 use serde_json::Value;
 use std::sync::Arc;
 use windows::core::{Result, HSTRING};
@@ -47,6 +46,15 @@ impl Notice {
             ask,
             manner,
         }
+    }
+
+    /// 무엇이 왔는지만 남긴다. 무엇을 묻는지 안 보이는 채로 허용할 수는 없어 단추도 뺀다.
+    fn covered(self, kind: &str) -> Notice {
+        if kind == "night" {
+            return self;
+        }
+        let (title, text) = push::hidden(kind, self.title);
+        Notice { title: i18n::note(&title), text: i18n::note(&text), ask: None, ..self }
     }
 
     pub fn plain(text: &str) -> Notice {
@@ -116,7 +124,11 @@ pub fn hook(core: &A, door: Arc<Door>) {
         let Some(core) = app.upgrade() else { return };
         match kind {
             "clear" => door.send(Word::Clear(extra["nids"].as_array().into_iter().flatten().map(|n| st(n).to_string()).collect())),
-            _ => door.send(Word::Notice(Notice::new(kind, title, text, extra, manner::of(&core, kind, extra)))),
+            _ => {
+                let n = Notice::new(kind, title, text, extra, manner::of(&core, kind, extra));
+                let cover = notice::prefs().hide && os::locked();
+                door.send(Word::Notice(if cover { n.covered(kind) } else { n }));
+            }
         }
         door.send(Word::Turns(turns(&core)));
     }));
@@ -185,6 +197,15 @@ mod tests {
     #[test]
     fn what_must_be_looked_at_has_no_buttons() {
         assert!(!ask("올리기").xml().contains("<action "));
+    }
+
+    #[test]
+    fn a_covered_notice_tells_nothing_and_cannot_be_allowed() {
+        let x = ask("명령").covered("ask").xml();
+        assert!(!x.contains("git push") && !x.contains("명령을") && !x.contains("<action "), "{x}");
+        assert!(x.contains("launch=\"open=ask:12\""), "누르면 여전히 그 자리로");
+        let n = Notice::new("done", "제주 여행 짜기", "사흘 일정", &json!({"id": 3}), LOUD).covered("done");
+        assert!(!n.title.contains("제주") && n.text.is_empty());
     }
 
     #[test]

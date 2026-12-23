@@ -2,41 +2,79 @@
   "sourceLanguage": "ko",
   "strings": {
     "%lld개 고름": {
+    "%@에 닿지 않아요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld selected"
+            "value": "Can't reach %@"
           }
         }
       }
     },
     "“%@” 이 들어간 스레드가 없어요": {
+    "%@에 연결됨": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No threads with “%@”"
+            "value": "Connected to %@"
           }
         }
       }
     },
     "고정": {
+    "%@에 연결하는 중": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Pin"
+            "value": "Connecting to %@"
           }
         }
       }
     },
     "고정 풀기": {
+    "AI": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unpin"
+            "value": "AI"
+          }
+        }
+      }
+    },
+    "plop 에 대해": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About plop"
+          }
+        }
+      }
+    },
+    "권한": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        }
+      }
+    },
+    "기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices"
           }
         }
       }
@@ -52,11 +90,13 @@
       }
     },
     "나중에 보기": {
+    "나": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Look later"
+            "value": "Me"
           }
         }
       }
@@ -102,11 +142,23 @@
       }
     },
     "다음 월요일": {
+    "도구와 연결": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next Monday"
+            "value": "Tools & Connections"
+          }
+        }
+      }
+    },
+    "도움말": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help"
           }
         }
       }
@@ -152,6 +204,7 @@
       }
     },
     "모두 보기": {
+    "문제 알리기": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -187,6 +240,7 @@
           "stringUnit": {
             "state": "translated",
             "value": "View"
+            "value": "Report a Problem"
           }
         }
       }
@@ -202,11 +256,13 @@
       }
     },
     "새 스레드": {
+    "사용량": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "New thread"
+            "value": "Usage"
           }
         }
       }
@@ -222,16 +278,19 @@
       }
     },
     "스레드 찾기": {
+    "설정 찾기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Find a thread"
+            "value": "Search settings"
           }
         }
       }
     },
     "쓰다 만 말이 있어요": {
+    "알림": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -247,6 +306,7 @@
           "stringUnit": {
             "state": "translated",
             "value": "No threads yet"
+            "value": "Notifications"
           }
         }
       }
@@ -262,6 +322,7 @@
       }
     },
     "여기에는 지금 없어요": {
+    "업데이트": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -277,6 +338,7 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select several"
+            "value": "Updates"
           }
         }
       }
@@ -302,16 +364,19 @@
       }
     },
     "오늘 저녁": {
+    "이 컴퓨터": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This evening"
+            "value": "This Computer"
           }
         }
       }
     },
     "이름": {
+    "이은 컴퓨터가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -337,6 +402,7 @@
           "stringUnit": {
             "state": "translated",
             "value": "Each task you hand over becomes a thread"
+            "value": "No paired computer"
           }
         }
       }
@@ -362,6 +428,7 @@
       }
     },
     "접기": {
+    "저장 공간": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -387,6 +454,7 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+            "value": "Storage"
           }
         }
       }
@@ -402,11 +470,33 @@
       }
     },
     "펼치기": {
+    "찾은 설정이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Expand"
+            "value": "No settings found"
+          }
+        }
+      }
+    },
+    "최근 삭제된 항목": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Deleted"
+          }
+        }
+      }
+    },
+    "키 보관소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Vault"
           }
         }
       }
@@ -467,6 +557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Home"
+          }
+        }
+      }
+    },
+    "화면 및 소리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display & Sound"
           }
         }
       }

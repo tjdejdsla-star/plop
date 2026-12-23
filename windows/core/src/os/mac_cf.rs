@@ -10,6 +10,7 @@ struct Calls([usize; 6]);
 
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
+    pub static kCFBooleanTrue: Raw;
     static kCFTypeDictionaryKeyCallBacks: Calls;
     static kCFTypeDictionaryValueCallBacks: Calls;
     fn CFRelease(v: Raw);
@@ -109,6 +110,12 @@ pub fn int_of(v: Raw) -> Option<i64> {
     // SAFETY: 비어 있지 않고 수인 것만, 종류에 맞는 크기의 자리에 받는다
     let ok = unsafe { !v.is_null() && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue(v, LONG, (&raw mut n).cast()) != 0 };
     ok.then_some(n)
+}
+
+/// 켜짐으로 적힌 값인가. 자리에 따라 예·아니요로도, 수 1 로도 온다.
+pub fn on(v: Raw) -> bool {
+    // SAFETY: 늘 있는 값의 주소와 견주기만 한다
+    v == unsafe { kCFBooleanTrue } || int_of(v) == Some(1)
 }
 
 /// 줄에 든 글 모두. 글이 아닌 것은 뺀다.
