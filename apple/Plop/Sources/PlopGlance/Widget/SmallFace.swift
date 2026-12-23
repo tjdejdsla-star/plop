@@ -41,7 +41,7 @@ struct BarFace: View {
                     Circle().frame(width: 7, height: 7).widgetAccentable()
                     line(glance.asks.count > 1 ? say("내 차례 \(glance.asks.count)") : say("내 차례"))
                 }
-                Text(ask.text).font(.system(size: 14)).lineLimit(2)
+                Text(ask.text.bound).font(.system(size: 14)).lineLimit(2)
             } else if let work = glance.works.first {
                 line(work.title)
                 if let share = work.share { ProgressView(value: share).progressViewStyle(.linear).tint(.primary) }

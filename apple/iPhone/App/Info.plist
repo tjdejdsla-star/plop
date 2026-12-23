@@ -76,6 +76,6 @@
 	<key>NSCameraUsageDescription</key>
 	<string>컴퓨터의 QR 을 읽거나, 사진을 찍어 쓰는 칸에 붙일 때만 써요.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Super 처럼 중요한 권한을 바꿀 때 본인인지 확인해요.</string>
+	<string>중요한 권한을 바꾸거나 이 아이폰에 둔 Mac 암호를 꺼낼 때 본인인지 확인해요.</string>
 </dict>
 </plist>

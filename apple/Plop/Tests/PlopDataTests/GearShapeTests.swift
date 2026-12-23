@@ -11,8 +11,9 @@ import Testing
                     ["id": "bundle:maps", "kind": "mcp", "name": "maps", "from": "me", "on": true, "state": "login", "can": ["toggle": true, "delete": true]],
                     ["id": "skill:tidy", "kind": "skills", "from": "plop", "state": "install"], ["id": "x", "kind": "처음 보는 것"],
                 ],
-                "mcp": ["busy": true],
+                "mcp": ["busy": true], "cards": [["ref": "add:s1"], ["ref": "gear:login"], ["id": "이름표가 없다"]],
             ]))
+        #expect(page.waiting == ["s1"])
         #expect(page.tools.map(\.id) == ["bundle:maps", "skill:tidy"] && page.isLooking)
         #expect(page.tools[0].state == .signIn && page.tools[0].isMine && page.tools[0].canSwitch && page.tools[0].canDelete)
         #expect(page.tools[1].state == .absent && !page.tools[1].isMine && !page.tools[1].canDelete)
@@ -28,6 +29,11 @@ import Testing
         #expect(!String(describing: box).contains("made-up"))
         #expect(key.ask == .always && key.used == 7 && key.tokens == 25 && key.loans.map(\.count) == [2])
         #expect(!box.canWrite && box.isLocked)
+    }
+
+    @Test func a_place_is_read_from_a_pasted_address() {
+        #expect(Keybox.host(" https://API.example.com/v1/now ") == "api.example.com" && Keybox.host("maps.example.com") == "maps.example.com")
+        #expect(Keybox.host("날씨") == nil && Keybox.host("example") == nil && Keybox.host("") == nil && Keybox.host("a b.example.com") == nil)
     }
 
     @Test func room_that_is_not_known_is_not_guessed() throws {

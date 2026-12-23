@@ -68,7 +68,13 @@ pub fn main(t: &Tool) -> i32 {
         ["api", path] if path.ends_with("/comments") => line(&lines(t, path.split('/').nth(4).unwrap_or(""))),
         ["repo", "view", ..] => line(&json!({"isFork": false, "parent": null})),
         ["pr", "view", n, ..] => line(&view(t, n)),
-        ["pr", "create", ..] => println!("{HOME}/pull/31"),
+        ["pr", "create", rest @ ..] => {
+            let after = |key: &str| rest.iter().position(|a| *a == key).and_then(|i| rest.get(i + 1)).copied().unwrap_or("");
+            let home = format!("https://github.com/{}", after("--repo"));
+            let body = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+            println!("{home}/pull/31");
+            return mark(t, "made", json!({"home": home, "title": after("--title"), "body": body, "draft": rest.contains(&"--draft")}));
+        }
         ["pr", "comment", n, .., "--body", text] => return add(t, n, json!({"body": text})),
         ["pr", act @ ("merge" | "close" | "reopen" | "ready"), n, ..] => return mark(t, n, json!(act)),
         ["run", "list", ..] => line(&json!([{"databaseId": 501, "conclusion": "failure"}])),
@@ -86,7 +92,7 @@ fn view(t: &Tool, n: &str) -> Value {
         "merge" => ("MERGED", false),
         "close" => ("CLOSED", false),
         "ready" => ("OPEN", false),
-        _ => ("OPEN", n == "14"),
+        _ => ("OPEN", n == "14" || (n == "31" && all["made"]["draft"] == true)),
     };
     let last = match n {
         "12" => ("COMPLETED", "SUCCESS"),
@@ -109,10 +115,13 @@ fn view(t: &Tool, n: &str) -> Value {
             .filter(|(_, c)| st(&c["path"]).is_empty() && c["in_reply_to_id"].is_null())
             .map(|(i, c)| json!({"id": format!("IC_9{i}"), "author": {"login": "demo-baker"}, "createdAt": "2026-10-15T05:20:00Z", "body": c["body"]})),
     );
+    let made = Some(&all["made"]).filter(|m| n == "31" && m.is_object());
+    let home = made.map_or(HOME, |m| st(&m["home"]));
+    let written = |key: &str, else_: &str| made.map_or(else_.to_string(), |m| st(&m[key]).to_string());
     json!({
-        "id": format!("PR_{n}"), "number": n.parse::<i64>().unwrap_or(0), "url": format!("{HOME}/pull/{n}"), "state": state, "isDraft": draft, "baseRefName": "main",
-        "title": if good { t.t("큰 글씨에서도 안 잘리게", "No clipped text at large sizes") } else { t.t("지난 편지 모아 보기", "All past letters on one page") },
-        "body": if good { t.t("단추의 크기를 글씨에 맞췄어요.", "Buttons now follow the text size.") } else { t.t("지난 편지를 달마다 묶어 보여요.", "Past letters grouped by month.") },
+        "id": format!("PR_{n}"), "number": n.parse::<i64>().unwrap_or(0), "url": format!("{home}/pull/{n}"), "state": state, "isDraft": draft, "baseRefName": "main",
+        "title": written("title", &if good { t.t("큰 글씨에서도 안 잘리게", "No clipped text at large sizes") } else { t.t("지난 편지 모아 보기", "All past letters on one page") }),
+        "body": written("body", &if good { t.t("단추의 크기를 글씨에 맞췄어요.", "Buttons now follow the text size.") } else { t.t("지난 편지를 달마다 묶어 보여요.", "Past letters grouped by month.") }),
         "mergeable": "MERGEABLE", "reviewDecision": if good { "APPROVED" } else { "" }, "headRefOid": format!("demo{n}"),
         "statusCheckRollup": [check("build", ("COMPLETED", "SUCCESS")), check("test", last), check("format", ("COMPLETED", "SUCCESS"))],
         "latestReviews": reviews, "comments": comments, "reviews": reviews,

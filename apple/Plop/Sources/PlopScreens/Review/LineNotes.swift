@@ -58,11 +58,14 @@ struct NoteRow: View {
     let note: LineNote
     @Environment(Plop.self) private var plop
     @State private var text: String?
+    @State private var typing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.small) {
             if let now = text {
-                Editor(Binding { now } set: { text = $0 }, say("여기를 어떻게 고칠까요?"), lines: 1...5, step: .row, send: save)
+                Editor(Binding { now } set: { text = $0 }, say("여기를 어떻게 고칠까요?"), lines: 1...5, step: .row, focus: $typing, send: save)
+                    .padding(10)
+                    .background(Tone.hover, in: RoundedRectangle(cornerRadius: Round.medium, style: .continuous))
                 HStack(spacing: Space.large) {
                     Spacer(minLength: 0)
                     WordButton(say("취소"), step: .sub) { text = nil }
@@ -75,7 +78,7 @@ struct NoteRow: View {
                         if let state { Text(state).type(.tag).foregroundStyle(Tone.faint) }
                     }
                     if note.state == .open {
-                        WordButton(say("고치기"), step: .sub) { text = note.text }
+                        WordButton(say("고치기"), step: .sub) { text = note.text; typing = true }
                         WordButton(say("지우기"), step: .sub) { plop.drop(job: job, note: note) }
                     }
                 }

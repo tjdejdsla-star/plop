@@ -47,12 +47,14 @@ private struct PairOnPhone: View {
 /// 이어 둔 컴퓨터. 누르면 그 컴퓨터를 본다.
 struct PairedList: View {
     let links: Links
+    /// 제목을 카드 안의 글과 맞춘다(설정).
+    var inset: CGFloat = 0
     @State private var leaving: String?
     @State private var isAsking = false
     @State private var problem: String?
 
     var body: some View {
-        SectionHead(say("이어 둔 컴퓨터"))
+        SectionHead(say("이어 둔 컴퓨터")).padding(.leading, inset)
         Rows(icons: true) {
             ForEach(links.computers.all) { row($0) }
         }
@@ -62,10 +64,9 @@ struct PairedList: View {
     private func row(_ computer: PlopStore.Computer) -> some View {
         let isShown = computer.id == links.computers.chosen
         // 하나뿐이면 고른 것을 가릴 일이 없다
-        let isChosen = isShown && links.computers.all.count > 1
-        return Row(computer.name, sub: isShown ? links.state.line : nil, chosen: isChosen) {
-            links.computers.choose(computer.id)
-        } lead: {
+        let isAlone = links.computers.all.count < 2
+        let isChosen = isShown && !isAlone
+        return Row(computer.name, sub: isShown ? links.state.line : nil, chosen: isChosen, action: isAlone ? nil : { links.computers.choose(computer.id) }) {
             RowIcon(.mac, chosen: isChosen)
         } tail: {
             GlassButton(say("끊기"), size: .small) {

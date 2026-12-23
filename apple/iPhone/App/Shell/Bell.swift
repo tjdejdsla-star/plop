@@ -1,6 +1,7 @@
 import PlopGlance
 import PlopScreens
 import UserNotifications
+import WidgetKit
 
 /// 알림을 눌렀을 때와 앱을 보는 중에 온 알림.
 /// iOS 는 아무 줄에서나 부르고, 다 됐다는 신호는 메인 줄에서만 받는다. 그래서 async 꼴 대신 신호를 직접 돌려준다.
@@ -20,7 +21,11 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
         nonisolated(unsafe) let shown = content
         Task { @MainActor [opened] in
             if let knock { opened(knock) }
-            if let reply, case .failed(let why) = await reply.give() { Self.slip(why, shown) }
+            switch await reply?.give() {
+            case .done: Self.spread()
+            case .failed(let why): Self.slip(why, shown)
+            case nil: break
+            }
             done()
         }
     }
@@ -33,6 +38,12 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// 10분 뒤에 똑같이 한 번 더.
     private static func again(_ content: UNNotificationContent) -> UNNotificationRequest {
         UNNotificationRequest(identifier: "later-\(UUID().uuidString)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
+    }
+
+    /// 답했으니 위젯과 아이콘의 수에서도 뺀다.
+    private static func spread() {
+        WidgetCenter.shared.reloadAllTimelines()
+        if let left = Kept.read()?.glance.asks.count { UNUserNotificationCenter.current().setBadgeCount(left, withCompletionHandler: nil) }
     }
 
     /// 답이 가지 못했다. 누르면 그 물음이 열린다.

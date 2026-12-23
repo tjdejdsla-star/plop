@@ -42,6 +42,8 @@ public nonisolated struct Glance: Codable, Sendable, Equatable {
         public var title: String
         public var line: String?
         public var ai: AI?
+        /// 일이 멈춘 채 내 답을 기다린다. 나중에 봐도 되는 것(확인, 소식, 못 끝낸 일)은 아니다.
+        public var isBlock: Bool
         /// 여기서 바로 답할 수 있는 것. 비어 있으면 열어서 답한다.
         public var acts: [Act]
         /// 확인만 하면 되는 것의 번호. 동그라미를 누르면 끝난다.
@@ -152,7 +154,8 @@ extension Glance.Ask {
         let need = turn.need
         let kind = need.ask.flatMap { id in asks.first { $0.id == id }?.kind }
         self.init(
-            id: turn.id, text: need.text, title: turn.title, line: need.line, ai: turn.ai, acts: Self.acts(need, kind),
+            id: turn.id, text: need.text, title: turn.title, line: need.line, ai: turn.ai, isBlock: need.kind == .ask || need.kind == .pick,
+            acts: Self.acts(need, kind),
             check: need.kind == .check ? need.check : nil, place: turn.thread.flatMap { URL(string: "plop://thread/\($0)") } ?? URL(string: "plop://turns"))
     }
 
@@ -160,10 +163,13 @@ extension Glance.Ask {
     private nonisolated static func acts(_ need: Need, _ kind: PlopData.Ask.Kind?) -> [Act] {
         guard need.kind == .ask, !need.isChoice, need.hold == nil, kind == nil || kind == .allow else { return [] }
         let order = ["deny", "no", "once", "allow"]
-        return need.acts.compactMap { act in
+        let acts: [Act] = need.acts.compactMap { act in
             guard order.contains(act.id), act.delay == nil, case .call(let call) = act.move else { return nil }
             return Act(id: act.id, label: act.label, isBest: act.id == need.main?.id, call: call)
-        }.sorted { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
+        }
+        // 거절만 남으면 물음이 기운다. 다른 답은 읽고 해야 하는 것이니 열어서 고른다
+        guard acts.contains(where: { $0.id == "allow" || $0.id == "once" }) else { return [] }
+        return acts.sorted { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
     }
 }
 

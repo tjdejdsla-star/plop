@@ -187,18 +187,5 @@ nonisolated extension Far {
                 if !Task.isCancelled { say(call) }
             }
         }
-
-        // MARK: 누르기
-
-        func point(_ x: Int, _ y: Int, _ buttons: UInt8) {
-            guard isOpen else { return }
-            say([5, buttons] + Self.two(min(max(x, 0), board.width - 1)) + Self.two(min(max(y, 0), board.height - 1)))
-        }
-
-        /// 누른 채로 두거나(isDown) 뗀다.
-        func press(_ key: UInt32, isDown: Bool) {
-            guard isOpen else { return }
-            say([4, isDown ? 1 : 0, 0, 0] + Self.four(key))
-        }
     }
 }

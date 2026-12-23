@@ -43,10 +43,13 @@ final class Tend: NSObject, NSApplicationDelegate {
         DockMenu.make(computers.plop, doors: doors, quick: outside.map { outside in { outside.quick.open() } })
     }
 
-    /// 서비스 메뉴의 "plop 에 맡기기". 고른 글을 한 줄 창에 인용으로 놓는다. 보내는 것은 사람이 한다.
+    /// 서비스 메뉴의 "plop 에 맡기기". 고른 글은 한 줄 창에 인용으로, Finder 에서 고른 파일은 붙여 놓는다. 보내는 것은 사람이 한다.
     @objc func handOver(_ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
-        guard let words = board.string(forType: .string) else { return }
-        outside?.quick.open(citing: words)
+        // 파일을 고르면 그 이름도 글로 함께 온다. 파일을 먼저 본다
+        let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !files.isEmpty || board.string(forType: .string) != nil else { return }
+        outside?.quick.open(citing: files.isEmpty ? board.string(forType: .string) : nil)
+        if !files.isEmpty { computers.plop?.hand(files, to: .home) }
     }
 }
 

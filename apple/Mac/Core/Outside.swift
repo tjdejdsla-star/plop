@@ -2,6 +2,7 @@ import AppKit
 import PlopData
 import PlopScreens
 import PlopStore
+import PlopWater
 import SwiftUI
 
 /// 창 밖의 plop. 본체를 켜 두고, 메뉴 막대와 노치와 한 줄 창과 알림을 세우고, 새 판을 챙긴다.
@@ -17,6 +18,8 @@ final class Outside {
     private let notices: Notices
     private var bell = Bell()
     private var key: (summon: Summon, ear: HotKey?)?
+    /// 알림 소리로 떼어 둔 결.
+    private var pack: WaterSound.Pack?
     private var ears: [Task<Void, Never>] = []
     private var watching: Task<Void, Never>?
     private let care = NSBackgroundActivityScheduler(identifier: "\(Bundle.main.bundleIdentifier ?? "plop").update")
@@ -97,6 +100,11 @@ final class Outside {
     /// 설정에서 바꾼 것을 바로 따른다.
     func habits() {
         island.look()
+        let wish = Taste.sound().pack
+        if pack != wish {
+            pack = wish
+            Task { await Bells.lay(wish) }
+        }
         let summon = Summon.current
         guard key?.summon != summon else { return }
         // 앞의 것을 먼저 놓아야 같은 글쇠를 다시 잡을 수 있다

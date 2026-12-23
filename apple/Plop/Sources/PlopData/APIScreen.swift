@@ -49,6 +49,8 @@ public struct ScreenState: Readable {
 /// 화면을 열 수 없는 까닭. 화면마다 할 말과 할 일이 다르다.
 public enum ScreenNo: Error, Sendable, Hashable {
     case sharingOff, busy, tooOften, notAllowed, needsTailscale, notHere
+    /// Mac 앞의 사람이 방금 끊었다.
+    case stopped
     case fault(Fault)
 
     init(_ word: String?, code: String?) {
@@ -58,6 +60,7 @@ public enum ScreenNo: Error, Sendable, Hashable {
             case "busy": .busy
             case "too-many": .tooOften
             case "not-allowed": .notAllowed
+            case "stopped": .stopped
             case "need-tailscale": .needsTailscale
             default: .fault(.garbled)
             }
@@ -90,4 +93,7 @@ extension API {
     public static let stopScreen = post("/internal/macview/stop")
     /// macOS 의 화면 공유 설정을 연다.
     public static let sharingPane = post("/internal/macview/settings")
+    /// Mac 에 허용 창이 뜨면 폰에 알리나.
+    public static let tellsMacAsks = Query<Bool>(get("/internal/macask")) { $0["on"].bool ?? true }
+    public static func tellMacAsks(_ isOn: Bool) -> Call { post("/internal/macask", ["on": .bool(isOn)]) }
 }

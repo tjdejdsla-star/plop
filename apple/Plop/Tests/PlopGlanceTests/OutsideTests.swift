@@ -52,6 +52,23 @@ import UserNotifications
         #expect(state.title == "가" && state.steps == 0 && state.phase == .working)
     }
 
+    @Test func things_to_look_at_later_do_not_push_the_work_aside() throws {
+        var glance = Kept.sample.glance
+        for i in glance.asks.indices { glance.asks[i].isBlock = false }
+        #expect(try #require(DoingState(glance)).phase == .working && DoingState(glance)?.turns == glance.asks.count)
+        glance.works = []
+        #expect(DoingState(glance) == nil)
+    }
+
+    @Test func the_end_names_the_new_result_and_never_an_old_one() throws {
+        var glance = Kept.sample.glance
+        glance.at = .now
+        let last = try #require(DoingState(glance))
+        #expect(DoingState.over(glance, after: last).title == glance.makes[0].line)
+        for i in glance.makes.indices { glance.makes[i].at = .now - 3600 }
+        #expect(DoingState.over(glance, after: last).title == last.title && DoingState.over(glance, after: last).line == nil)
+    }
+
     @Test func what_is_sent_fits_in_a_push() throws {
         var glance = Kept.sample.glance
         glance.asks[0].text = String(repeating: "가", count: 300)

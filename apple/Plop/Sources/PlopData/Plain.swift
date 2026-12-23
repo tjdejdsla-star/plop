@@ -181,14 +181,14 @@ public enum Plain {
 
     // MARK: 일 번호
 
-    /// "일 #12 를" → "그 일을". "#12" 만 있으면 뺀다.
+    /// "일 #12 를" → "그 일을". "#12" 만 있으면 뺀다. "PR #12" 의 번호는 GitHub 에서 쓰는 이름이라 둔다.
     private static func numbers(_ s: String) -> String {
         guard s.contains("#") else { return s }
         var out: [Substring] = []
         var words = s.split(separator: " ")[...]
         while let w = words.popFirst() {
             let digits = w.dropFirst().prefix(while: \.isNumber)
-            guard w.first == "#", !digits.isEmpty else {
+            guard w.first == "#", !digits.isEmpty, !(out.last.map(outside.contains) ?? false) else {
                 out.append(w)
                 continue
             }
@@ -204,6 +204,7 @@ public enum Plain {
         return out.joined(separator: " ")
     }
 
+    private static let outside: Set<Substring> = ["PR", "이슈", "issue", "Issue"]
     private static let particles: [Substring: String] = [
         "를": "을", "을": "을", "는": "은", "은": "은", "가": "이", "이": "이", "와": "과", "과": "과", "로": "로", "으로": "로", "에": "에", "의": "의",
     ]

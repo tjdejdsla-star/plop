@@ -26,6 +26,7 @@ final class Island {
     private var panel: SlipPanel?
     private var glance = Glance()
     private var rest: Task<Void, Never>?
+    private var isWide = false
 
     init(computers: Computers, show: @escaping (Place?) -> Void) {
         self.computers = computers
@@ -61,9 +62,19 @@ final class Island {
         self.panel = panel
         if state.notch != notch.size { state.notch = notch.size }
         state.most = (screen.frame.height * 0.7).rounded()
-        let size = panel.frame.size
-        panel.setFrameOrigin(CGPoint(x: notch.midX - size.width / 2, y: screen.frame.maxY - size.height))
+        let size = isWide ? IslandView.room : CGSize(width: IslandView.closed(notch.size), height: notch.height)
+        panel.setFrame(CGRect(x: notch.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height), display: true)
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// 접힌 동안에는 판도 보이는 만큼만 둔다. 늘 떠 있는 것이 메뉴 막대와 뒤의 앱을 가리면 안 된다.
+    private func stretch(_ isOpen: Bool) {
+        isWide = isOpen
+        if isOpen { return arrange() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(320))
+            if !isWide { arrange() }
+        }
     }
 
     /// 접히는 모습을 다 보이고 걷는다.
@@ -78,7 +89,7 @@ final class Island {
     private func make() -> SlipPanel {
         // 글쇠를 받지 않는다. 쓰던 글이 끊기지 않게 하려는 것이다
         SlipPanel(IslandView.room, takesKeys: false, level: .statusBar) {
-            IslandView(state: state, computers: computers, show: show, hide: { [weak self] in self?.hide() })
+            IslandView(state: state, computers: computers, show: show, hide: { [weak self] in self?.hide() }, stretch: { [weak self] in self?.stretch($0) })
         }
     }
 }
