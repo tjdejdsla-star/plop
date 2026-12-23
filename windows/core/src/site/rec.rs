@@ -71,6 +71,17 @@ pub struct Site {
     pub title: String,
     pub rounds: Vec<Round>,
     pub why: Option<String>,
+    /// 합치지 못한 까닭의 이름(landed 의 표)과 걸린 파일
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stuck: Vec<String>,
+    /// 같은 일의 AI 가 이어서 풀고 있으면 시킨 때
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joining: Option<f64>,
+    /// 원본에 저장하지 않은 바뀜을 담은 커밋. AI 가 이것까지 받아 합친다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took: Option<String>,
     pub held_at: Option<f64>,
     pub merged_at: Option<f64>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -120,16 +131,30 @@ impl Site {
         !self.dir.as_os_str().is_empty() && self.dir.is_dir()
     }
 
-    pub fn hold(&mut self, why: &str) {
+    pub fn hold(&mut self, code: &str, why: &str, files: Vec<String>) {
         self.state = State::Held;
-        self.why = Some(why.into());
         self.held_at = Some(now());
+        self.joining = None;
+        self.stopped(code, why, files);
+    }
+
+    /// 합치지 못한 까닭만 새로 적는다.
+    pub fn stopped(&mut self, code: &str, why: &str, files: Vec<String>) {
+        (self.code, self.why, self.stuck) = (Some(code.into()), Some(why.into()), files);
+    }
+
+    /// 원본에 들어갔거나 더 들어갈 것이 없다.
+    pub fn settled(&mut self, state: State) {
+        (self.state, self.why, self.code, self.joining, self.took) = (state, None, None, None, None);
+        self.stuck.clear();
     }
 
     /// 자리를 새로 내도 이어지는 것.
     pub fn carried(&self) -> Site {
         let (pr, pr_number, pr_repo) = (self.pr.clone(), self.pr_number, self.pr_repo.clone());
-        Site { rounds: self.rounds.clone(), pr, pr_number, pr_repo, pr_last: self.pr_last.clone(), pr_tip: self.pr_tip.clone(), ..Site::default() }
+        let (code, stuck, joining, took) = (self.code.clone(), self.stuck.clone(), self.joining, self.took.clone());
+        let (pr_last, pr_tip) = (self.pr_last.clone(), self.pr_tip.clone());
+        Site { rounds: self.rounds.clone(), pr, pr_number, pr_repo, pr_last, pr_tip, code, stuck, joining, took, ..Site::default() }
     }
 
     fn can_undo(&self) -> bool {
@@ -170,6 +195,7 @@ pub fn save(app: &A, rec: &Rec) {
         note!("자리의 기록을 적지 못했어요: {e}");
     }
     app.of::<Sites>().mark(rec);
+    super::landed::keep(&app.store, rec);
 }
 
 /// 기록이 있는 일, 새것부터.
