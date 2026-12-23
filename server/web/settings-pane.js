@@ -47,8 +47,11 @@ function settingsSync(){
   if(pick.value!==key) pick.value=key;
   layer.querySelector('.settings-pane').setAttribute('aria-modal',String(narOn()||S.drHide));
 }
+// 안쪽 화면(기기 잇기, 휴지통 …)은 저마다의 뒤로 단추로만 걷힌다. 걷지 않고 다른 항목을 고르거나 설정을 닫으면 그 화면이 남아 있다
+const settingsBack=()=>doc.querySelector('#wdS .s3bk,#wdS .pw-back');
 function settingsChoose(key){
   if(!SG3.some(g=>g[0]===key)) return;
+  settingsBack()?.click();
   const changed=s3Cur()!==key;
   S.setSec=key;
   try{ localStorage.setItem('plopSetG',key); }catch(_){}
@@ -106,6 +109,7 @@ function settingsOpen(page){
 }
 function settingsClose(restore=true){
   if(!S.settingsOpen) return;
+  settingsBack()?.click();
   S.settingsOpen=false;
   accountDismiss();
   const area=$('.settings-scroll');
@@ -136,7 +140,7 @@ function settingsKeys(e){
     e.preventDefault();e.stopImmediatePropagation();
     if(accountUI.adding){(accountUI.step===3&&accountUI.wait.cancel||(()=>accountAction('cancel')))();return true}
     const gs=doc.querySelector('#wdS .direct-form:not([hidden]) #direct-close:not([hidden])');if(gs){gs.click();return true}
-    const back=doc.querySelector('#wdS .s3bk,#wdS .pw-back');
+    const back=settingsBack();
     if(back&&back.offsetWidth) back.click();else if(narOn()&&!$('.settings-layer').classList.contains('list')) settingsList(true,true);else settingsClose();
     return true;
   }
