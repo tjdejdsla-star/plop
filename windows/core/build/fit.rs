@@ -1,0 +1,31 @@
+//! Mac 판과 한 벌인 화면에서 윈도우에 없는 것을 뺀다. 바꿀 자리가 사라지면 짓기를 멈춰 알린다.
+
+fn swap(s: String, from: &str, to: &str) -> String {
+    assert!(s.contains(from), "화면에서 고칠 자리를 찾지 못했어요: {from}");
+    s.replace(from, to)
+}
+
+/// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
+const PAGE: [(&str, &str); 4] = [
+    // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
+    ("(macHere()?macpRows():'')", "''"),
+    // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
+    (
+        "if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google',",
+        "if(0) out.push(s3box('',[s3r('Mac 제어와 Google',",
+    ),
+    (",['google','Google','메일 보내기·Drive']]", "]"),
+    ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+];
+
+pub fn page(s: String) -> String {
+    PAGE.iter().fold(s, |s, (from, to)| swap(s, from, to))
+}
+
+/// 처음 안내: 같은 까닭으로 권한 장을 뺀다.
+pub fn welcome(name: &str, s: String) -> String {
+    match name {
+        "welcome.js" => swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+        _ => s,
+    }
+}

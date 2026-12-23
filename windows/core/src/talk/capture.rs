@@ -13,7 +13,7 @@ const PERMS: [(&str, &str); 5] = [("read", "Read only"), ("basic", "Basic"), ("m
 
 pub(super) fn capture(app: &A, rq: &Rq) -> Res {
     let body = rq.body()?;
-    let src = match (&rq.from, st(&body["from"])) {
+    let src = match (&rq.from, body.get("from").map(st).unwrap_or("")) {
         (Peer::Phone(_), _) => "phone",
         (_, "shortcut") => "shortcut",
         _ => "hub",

@@ -63,7 +63,7 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         if apart { &mut far } else { &mut near }.push(line.to_string());
     }
     let (mut parts, mut plans) = (vec![], vec![]);
-    let target = if near.is_empty() { None } else { about::target(&app.store, &t.here) };
+    let target = if near.is_empty() { None } else { about::nearby(&app.store, &t.here) };
     if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &t.text, &t.src)) {
         parts.push(part);
         near.clear();

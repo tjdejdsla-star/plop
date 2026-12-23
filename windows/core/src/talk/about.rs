@@ -10,16 +10,23 @@ const NOW: &str = "talk_about";
 const APART: &str = "[따로]";
 const LIVE: [&str; 3] = ["planning", "queued", "running"];
 
-const GUIDE: &str = "넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) \
+const GUIDE: &str =
+    "넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) \
     사용자가 보낼 자리를 잘못 골랐을 수 있다. 되묻거나 {here}에 끼워 맞추지 말고 `[일로 넘김] [따로]` 를 쓴다(맡길 내용은 그 뒤에 적는다). \
     그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. 가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 {here}의 대상과 같은지를 본다.";
 const IN_JOB: &str = "이 결과에 대한 물음은 위 내용으로 바로 답하고, 이 결과와 상관없는 이야기에도 여느 때처럼 답한다. \
     이 결과를 고치거나 더하거나 다시 만들어 달라는 말이면(표로 바꿔 줘, 더 짧게, 영어로도) [가르기]대로 넘긴다. 그러면 이 일에 이어서 시킨다. \
     이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
-const IN_LINE: &str = "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
+const IN_LINE: &str =
+    "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
     고치거나 새로 만들거나 실행해 달라는 말이면 [가르기]대로 넘긴다. 이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
 const PASSING: &str = "받은 말이 이 결과와 상관없는 이야기면 이 맥락은 신경 쓰지 않는다. \
     이 결과와 상관없는 작업을 일로 넘길 때는 `[일로 넘김]` 대신 `[일로 넘김] [따로]` 를 쓴다.";
+
+/// with 는 조사까지 붙인 말("이 결과와").
+fn guide(here: &str, with: &str) -> String {
+    GUIDE.replace("{here}과", with).replace("{here}", here)
+}
 
 fn has_result(j: &Row) -> bool {
     j.s("status") == "done" || (!LIVE.contains(&j.s("status")) && (j.b("summary") || j.b("path")))
@@ -32,7 +39,12 @@ fn current(s: &Store) -> Option<i64> {
     a["job"].as_i64().filter(|_| now() - last < KEEP)
 }
 
-/// 이 자리에서 시키는 말을 이어 줄 끝난 일. 스레드에 하는 일이 남아 있으면 없다(그때는 같은 스레드의 새 일이 된다).
+/// 첫 화면에서 이 결과를 놓고 이야기하기 시작했다.
+pub(super) fn look(s: &Store, j: &Row) {
+    s.set(NOW, json!({"job": j.i("id"), "title": j.s("title"), "at": now()}));
+}
+
+/// 화면에서 짚은 자리(결과나 스레드)에서 시키는 말을 이어 줄 끝난 일. 스레드에 하는 일이 남아 있으면 없다(그때는 같은 스레드의 새 일이 된다).
 pub(super) fn target(s: &Store, here: &Value) -> Option<Row> {
     let id = match (here["job"].as_i64(), here["thread"].as_i64()) {
         (Some(j), _) => j,
@@ -44,10 +56,19 @@ pub(super) fn target(s: &Store, here: &Value) -> Option<Row> {
                 [t],
             )?
             .i("id"),
-        (None, None) if here["room"].is_null() => current(s)?,
-        _ => return None,
+        (None, None) => return None,
     };
     s.job(id).filter(has_result)
+}
+
+/// 짚은 자리가 없으면 첫 화면에서 지금 놓고 이야기하는 결과까지. 대화 AI 가 앞뒤를 읽고 넘긴 말에만 쓴다.
+pub(super) fn nearby(s: &Store, here: &Value) -> Option<Row> {
+    let first = ["job", "thread", "room"].iter().all(|k| here[*k].is_null());
+    if first {
+        current(s).and_then(|id| s.job(id)).filter(has_result)
+    } else {
+        target(s, here)
+    }
 }
 
 /// 넘김 줄이 다른 대상의 일이라고 적혀 있나 → (따로인가, 맡길 내용).
@@ -86,12 +107,12 @@ pub(super) fn touch(s: &Store) {
 /// 대화 AI 에게 줄 이 자리의 맥락: 놓고 이야기하는 결과와 스레드의 앞선 흐름.
 pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let (open, line) = (!here["job"].is_null(), here["thread"].as_i64());
-    let job = target(s, here).filter(|_| open || here["room"].is_null());
+    let job = nearby(s, here);
     let mut out = job.as_ref().map(|j| about(j, open || line.is_some())).unwrap_or_default();
     if let Some(t) = line {
         out.push_str(&threads::card::context(s, t, said));
         if job.is_none() {
-            out.push_str(&format!("\n{IN_LINE}{}", GUIDE.replace("{here}", "이 줄")));
+            out.push_str(&format!("\n{IN_LINE}{}", guide("이 줄", "이 줄과")));
         }
     }
     out
@@ -125,7 +146,7 @@ fn about(j: &Row, explicit: bool) -> String {
         let skip = said.chars().count().saturating_sub(2500);
         l.push(format!("- 일을 한 AI 가 남긴 말(끝부분):\n{}", said.chars().skip(skip).collect::<String>()));
     }
-    l.push(if explicit { format!("{IN_JOB}{}", GUIDE.replace("{here}", "이 결과")) } else { PASSING.into() });
+    l.push(if explicit { format!("{IN_JOB}{}", guide("이 결과", "이 결과와")) } else { PASSING.into() });
     l.join("\n")
 }
 
@@ -133,7 +154,9 @@ fn about(j: &Row, explicit: bool) -> String {
 fn plain(v: &Value) -> String {
     match v {
         Value::Array(a) => a.iter().take(5).map(|x| head(&plain(x), 200)).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("; "),
-        Value::Object(o) => ["before", "after", "t", "text"].iter().filter_map(|k| o.get(*k)).map(plain).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → "),
+        Value::Object(o) => {
+            ["before", "after", "t", "text"].iter().filter_map(|k| o.get(*k)).map(plain).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → ")
+        }
         v => one_line(st(v)),
     }
 }
@@ -161,7 +184,7 @@ pub(super) fn fresh(app: &A, rq: &Rq) -> Res {
         return ok();
     };
     let about = json!({"job": j.i("id"), "title": j.s("title")});
-    s.set(NOW, json!({"job": j.i("id"), "title": j.s("title"), "at": now()}));
+    look(s, &j);
     // 같은 결과로 잇달아 열면 줄을 또 만들지 않는다
     let last = s.one("SELECT id FROM talk ORDER BY id DESC LIMIT 1", []).map(|r| r.i("id"));
     let id = last.filter(|id| s.talk_extra(*id)["about"]["job"] == about["job"]).unwrap_or_else(|| {
@@ -197,7 +220,10 @@ mod tests {
         threads::attach(&s, "job", b, t);
         assert!(target(&s, &json!({"thread": t})).is_none(), "하는 일이 남아 있으면 새 일로");
         assert_eq!(target(&s, &json!({"job": a})).map(|j| j.i("id")), Some(a));
-        assert!(target(&s, &json!({})).is_none());
+        look(&s, &s.job(a).unwrap());
+        assert!(target(&s, &json!({})).is_none(), "짚은 자리가 없으면 새 일로");
+        assert_eq!(nearby(&s, &json!({})).map(|j| j.i("id")), Some(a), "대화 AI 가 넘긴 말은 놓고 이야기하던 결과에 잇는다");
+        assert!(nearby(&s, &json!({"room": "여행"})).is_none());
     }
 
     #[test]
@@ -206,7 +232,7 @@ mod tests {
         let a = job(&s, "표지", "done");
         s.update_job_quiet(a, json!({"summary": "파란 표지로 만듦", "path": "drafts/표지.png"}));
         let t = context(&s, &json!({"job": a}), &[]);
-        assert!(t.contains("- 요약: 파란 표지로 만듦") && t.contains("- 결과 파일: drafts/표지.png") && t.contains("이 결과의 대상"), "{t}");
+        assert!(t.contains("- 요약: 파란 표지로 만들었어요") && t.contains("- 결과 파일: drafts/표지.png") && t.contains("이 결과의 대상"), "{t}");
         assert_eq!(apart("[따로] 명함 만들기"), (true, "명함 만들기"));
     }
 }

@@ -46,7 +46,29 @@ impl Piece {
 }
 
 /// 붙은 조각. 위에서부터 주소를 찾고 차례대로 상태를 다듬는다.
-pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE, crate::talk::PIECE, crate::work::PIECE, crate::workbench::PIECE];
+pub const PIECES: &[Piece] = &[
+    crate::basic::PIECE,
+    crate::i18n::PIECE,
+    crate::firstrun::PIECE,
+    crate::awake::PIECE,
+    crate::settings::PIECE,
+    crate::backup::PIECE,
+    crate::diag::PIECE,
+    crate::threads::PIECE,
+    crate::work::PIECE,
+    crate::link::PIECE,
+    crate::talk::PIECE,
+    crate::talk::held::PIECE,
+    crate::workbench::PIECE,
+    crate::link::DEVICES,
+    crate::notice::PIECE,
+    crate::notice::presence::PIECE,
+    crate::notice::seen::PIECE,
+    crate::push::PIECE,
+    crate::result::PIECE,
+    crate::engines::PIECE,
+    crate::usage::PIECE,
+];
 
 /// 붙은 조각의 이름(GET /health 의 features).
 pub fn features() -> Map<String, Value> {
@@ -99,6 +121,7 @@ pub fn start(app: &A) {
         });
     }));
     app.store.notify_fns.write().push(std::sync::Arc::new(move |kind, title, text, extra| {
+        let (title, text) = (&crate::i18n::note(title), &crate::i18n::note(text)); // 알림은 요청 밖에서 나가므로 여기서 옮긴다
         on(&|a| {
             for p in PIECES {
                 safely(p.name, "알림", || (p.notify)(a, kind, title, text, extra));

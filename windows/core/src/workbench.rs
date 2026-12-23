@@ -9,8 +9,6 @@ use std::collections::HashMap;
 
 const DRAFT: &str = "workbench:draft:";
 const DRAFT_MAX: usize = 4000;
-/// 한 번에 여러 스레드에 맡길 때의 상한
-pub const ASSIGN_MAX: usize = 12;
 const VISIBLE: &str = "state!='hidden' AND archived_at IS NULL AND deleted_at IS NULL";
 
 const JOBS: &str = "SELECT i.thread, j.id, j.status, j.engine, j.model, j.started, j.finished FROM thread_items i JOIN jobs j ON j.id=i.ref \
@@ -158,9 +156,11 @@ fn r_desktop(app: &A, _: &Rq) -> Res {
     let mut out = snapshot(s, true);
     let projects = s.q("SELECT name,about,pinned FROM projects WHERE state='on' ORDER BY IFNULL(pinned,0) DESC, updated DESC", []);
     out["projects"] = projects.iter().map(|p| json!({"name": p.s("name"), "about": p.v("about"), "pinned": p.v("pinned")})).collect();
-    out["workfolders"] = json!(1);
+    if crate::pieces::features().contains_key("workfolders") {
+        out["workfolders"] = json!(1); // 폴더 찾기가 없는데 켜면 화면이 보내기 앞에 물어보다 멈춘다
+    }
     out["permission"] = permission();
-    out["assignmentLimit"] = json!(ASSIGN_MAX);
+    out["assignmentLimit"] = json!(crate::threads::assign::MAX_TARGETS);
     Ok(out.into())
 }
 

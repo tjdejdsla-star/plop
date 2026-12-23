@@ -84,7 +84,7 @@ pub fn pump(from: Option<impl Read + Send + 'static>) -> Receiver<String> {
 }
 
 /// 끝부분만 남긴다. 다 읽은 뒤에 한 번 온다.
-fn tail(from: Option<impl Read + Send + 'static>) -> Receiver<String> {
+pub fn tail(from: Option<impl Read + Send + 'static>) -> Receiver<String> {
     const KEEP: usize = 4000;
     let (tx, rx) = channel();
     if let Some(mut from) = from {
