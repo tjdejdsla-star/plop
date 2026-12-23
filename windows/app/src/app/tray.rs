@@ -1,5 +1,6 @@
 //! 트레이. 왼쪽을 누르면 창, 오른쪽을 누르면 메뉴. 내 차례가 있으면 그림에 점이 붙는다.
 use super::door::Word;
+use super::win::Icon;
 use super::{boot, win, ICON, ICON_TURN};
 use std::cell::Cell;
 use windows::core::{w, HSTRING, PCWSTR};
@@ -23,7 +24,8 @@ impl Tray {
     /// 올린다. 작업 막대가 새로 떴을 때(탐색기가 다시 켜짐)도 부른다.
     pub fn put(&self, hwnd: HWND) {
         self.hwnd.set(hwnd);
-        let mut d = self.data();
+        let icon = self.icon();
+        let mut d = self.data(&icon);
         d.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         // SAFETY: 크기를 적은 구조체를 준다
         unsafe {
@@ -34,30 +36,36 @@ impl Tray {
 
     pub fn turns(&self, n: i64) {
         if self.turns.replace(n) != n {
-            // SAFETY: 크기를 적은 구조체를 준다
-            let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data()) };
+            // SAFETY: 크기를 적은 구조체를 준다. 그림은 윈도우가 베껴 간다
+            let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &self.data(&self.icon())) };
         }
     }
 
     pub fn remove(&self) {
         // SAFETY: 크기를 적은 구조체를 준다
-        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data()) };
+        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data(&self.icon())) };
     }
 
-    fn data(&self) -> NOTIFYICONDATAW {
-        let (hwnd, n) = (self.hwnd.get(), self.turns.get());
+    fn icon(&self) -> Icon {
         // SAFETY: 우리 창의 배율을 묻는다
-        let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
+        let dpi = unsafe { GetDpiForWindow(self.hwnd.get()) }.max(96);
+        Icon::load(if self.turns.get() > 0 { ICON_TURN } else { ICON }, true, dpi)
+    }
+
+    fn data(&self, icon: &Icon) -> NOTIFYICONDATAW {
         let mut d = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: hwnd,
+            hWnd: self.hwnd.get(),
             uID: ID,
             uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
             uCallbackMessage: WM_TRAY,
-            hIcon: win::icon(if n > 0 { ICON_TURN } else { ICON }, true, dpi),
+            hIcon: icon.0,
             ..Default::default()
         };
-        let tip = if n > 0 { format!("plop · 내 차례 {n}") } else { "plop".into() };
+        let tip = match self.turns.get() {
+            0 => "plop".to_string(),
+            n => format!("plop · 내 차례 {n}"),
+        };
         for (to, c) in d.szTip.iter_mut().zip(tip.encode_utf16()) {
             *to = c;
         }

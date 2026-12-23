@@ -1,7 +1,8 @@
 //! 다른 스레드에서 창 쪽(main 스레드)으로 말을 보내는 문.
 use super::toast::Notice;
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
@@ -19,28 +20,43 @@ pub enum Word {
     Turns(i64),
     /// 한 줄을 보낸 결과. 안 됐으면 까닭
     Sent(Result<(), String>),
-    /// 트레이만 있으면 된다
+    /// 창이 없다. 몸통만 남기고 쉰다
     Rest,
     Quit,
 }
 
+#[derive(Default)]
 pub struct Door {
-    hwnd: isize,
+    /// 듣는 창. 아직 없으면 0
+    hwnd: AtomicIsize,
     words: Mutex<VecDeque<Word>>,
 }
 
 impl Door {
-    pub fn new(hwnd: HWND) -> Door {
-        Door { hwnd: hwnd.0 as isize, words: Mutex::default() }
+    /// 이 창이 듣는다. 그사이 쌓인 말이 있으면 바로 알린다.
+    pub fn open(&self, hwnd: HWND) {
+        self.hwnd.store(hwnd.0 as isize, Ordering::Release);
+        self.ring();
     }
 
     pub fn send(&self, word: Word) {
-        self.words.lock().unwrap_or_else(|e| e.into_inner()).push_back(word);
-        // SAFETY: 창이 이미 없으면 거절될 뿐이다
-        let _ = unsafe { PostMessageW(Some(HWND(self.hwnd as *mut _)), WM_DOOR, WPARAM(0), LPARAM(0)) };
+        self.words().push_back(word);
+        self.ring();
     }
 
     pub fn take(&self) -> Option<Word> {
-        self.words.lock().unwrap_or_else(|e| e.into_inner()).pop_front()
+        self.words().pop_front()
+    }
+
+    fn ring(&self) {
+        let hwnd = self.hwnd.load(Ordering::Acquire);
+        if hwnd != 0 {
+            // SAFETY: 창이 이미 없으면 거절될 뿐이다
+            let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_DOOR, WPARAM(0), LPARAM(0)) };
+        }
+    }
+
+    fn words(&self) -> MutexGuard<'_, VecDeque<Word>> {
+        self.words.lock().unwrap_or_else(|e| e.into_inner())
     }
 }

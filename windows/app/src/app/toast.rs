@@ -4,6 +4,7 @@
 //! 그래서 시작 메뉴의 바로 가기가 없어도 되고, 폴더를 옮겨도 다음에 켤 때 맞춰진다.
 use super::door::{Door, Word};
 use super::keys;
+use super::manner::{self, Manner};
 use plop_core::app::A;
 use plop_core::util::{cut, int, now, one_line, st};
 use serde_json::Value;
@@ -29,12 +30,15 @@ pub struct Notice {
     open: String,
     /// 알림에서 바로 답할 수 있는 카드 번호
     ask: Option<i64>,
-    sound: bool,
+    manner: Manner,
 }
 
 impl Notice {
-    fn new(kind: &str, title: &str, text: &str, extra: &Value) -> Notice {
-        let level = int(&extra["level"]);
+    pub fn new(kind: &str, title: &str, text: &str, extra: &Value) -> Notice {
+        let level = match int(&extra["level"]) {
+            0 => 4,
+            n => n,
+        };
         let ask = (kind == "ask" && !LOOK_FIRST.contains(&st(&extra["kind"]))).then(|| int(&extra["id"])).filter(|id| *id > 0);
         // 잠금 화면에도 보이므로 명령 원문 대신 쉬운 말이 있으면 그것만
         let text = if st(&extra["say"]).is_empty() { text } else { st(&extra["say"]) };
@@ -44,12 +48,12 @@ impl Notice {
             text: cut(&one_line(text), 200),
             open: st(&extra["open"]).into(),
             ask,
-            sound: (1..=3).contains(&level),
+            manner: manner::of(level, &plop_core::conf::get()["notify"], now()),
         }
     }
 
     pub fn plain(text: &str) -> Notice {
-        Notice { id: String::new(), title: "plop".into(), text: text.into(), open: String::new(), ask: None, sound: false }
+        Notice { id: String::new(), title: "plop".into(), text: text.into(), open: String::new(), ask: None, manner: Manner { pop: true, sound: false } }
     }
 
     fn xml(&self) -> String {
@@ -65,7 +69,7 @@ impl Notice {
             if self.ask.is_some() { "long" } else { "short" },
             safe(&self.title),
             safe(&self.text),
-            !self.sound,
+            !self.manner.sound,
         )
     }
 }
@@ -139,6 +143,7 @@ fn try_show(n: &Notice) -> Result<()> {
     let doc = XmlDocument::new()?;
     doc.LoadXml(&HSTRING::from(n.xml()))?;
     let toast = ToastNotification::CreateToastNotification(&doc)?;
+    toast.SetSuppressPopup(!n.manner.pop)?;
     if !n.id.is_empty() {
         toast.SetTag(&HSTRING::from(cut(&n.id, 64)))?;
         toast.SetGroup(&HSTRING::from(GROUP))?;

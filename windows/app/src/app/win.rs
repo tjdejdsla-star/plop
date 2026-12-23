@@ -83,13 +83,39 @@ pub fn run(first: impl Fn(&MSG) -> bool) {
     }
 }
 
-/// 실행 파일에 담긴 그림(resources/). 크기는 화면 배율에 맞춘다.
-pub fn icon(id: u16, small: bool, dpi: u32) -> HICON {
-    let (w, h) = if small { (SM_CXSMICON, SM_CYSMICON) } else { (SM_CXICON, SM_CYICON) };
-    // SAFETY: 담긴 그림의 번호와 크기를 준다. LR_SHARED 라 돌려주지 않아도 된다
-    unsafe {
-        let (w, h) = (GetSystemMetricsForDpi(w, dpi), GetSystemMetricsForDpi(h, dpi));
-        LoadImageW(Some(instance()), PCWSTR(id as usize as *const u16), IMAGE_ICON, w, h, LR_SHARED).map(|h| HICON(h.0)).unwrap_or_default()
+/// 시험에서: done 이 true 를 줄 때까지만 말을 돌린다.
+#[cfg(test)]
+pub fn run_until(done: impl Fn(&MSG) -> bool) {
+    run(|m| {
+        let end = done(m);
+        if end {
+            // SAFETY: 이 스레드의 말 돌리기를 끝낸다
+            unsafe { PostQuitMessage(0) };
+        }
+        end
+    });
+}
+
+/// 실행 파일에 담긴 그림(resources/)을 화면 배율에 맞는 크기로. 놓으면 없어지므로 쓰는 동안 들고 있는다.
+/// LR_SHARED 로 나눠 쓰지 않는다. 그러면 크기가 달라도 처음 부른 것이 그대로 온다.
+pub struct Icon(pub HICON);
+
+impl Icon {
+    pub fn load(id: u16, small: bool, dpi: u32) -> Icon {
+        let (w, h) = if small { (SM_CXSMICON, SM_CYSMICON) } else { (SM_CXICON, SM_CYICON) };
+        // SAFETY: 담긴 그림의 번호와 크기를 준다
+        unsafe {
+            let (w, h) = (GetSystemMetricsForDpi(w, dpi), GetSystemMetricsForDpi(h, dpi));
+            let got = LoadImageW(Some(instance()), PCWSTR(id as usize as *const u16), IMAGE_ICON, w, h, LR_DEFAULTCOLOR);
+            Icon(got.map(|h| HICON(h.0)).unwrap_or_default())
+        }
+    }
+}
+
+impl Drop for Icon {
+    fn drop(&mut self) {
+        // SAFETY: 우리가 만든 그림
+        let _ = unsafe { DestroyIcon(self.0) };
     }
 }
 

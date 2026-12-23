@@ -64,8 +64,9 @@ impl Out {
     }
 }
 
+/// 윈도우에서 git 이 줄 끝을 바꿔 받아 두어도(\r\n) 담는 것은 같게.
 fn read(p: &Path) -> String {
-    fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+    fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).replace("\r\n", "\n")
 }
 
 fn parse(p: &Path) -> serde_json::Value {

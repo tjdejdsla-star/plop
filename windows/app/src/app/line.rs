@@ -72,6 +72,12 @@ impl Line {
         !self.hwnd.get().is_invalid()
     }
 
+    /// 지금 떠 있나.
+    pub fn shown(&self) -> bool {
+        // SAFETY: 우리 창에 묻는다
+        unsafe { IsWindowVisible(self.hwnd.get()) }.as_bool()
+    }
+
     pub fn close(&self) {
         // SAFETY: 우리 창
         let _ = unsafe { DestroyWindow(self.hwnd.get()) };
@@ -141,7 +147,7 @@ impl Line {
         true
     }
 
-    fn hide(&self) {
+    pub fn hide(&self) {
         // SAFETY: 우리 창
         let _ = unsafe { ShowWindow(self.hwnd.get(), SW_HIDE) };
     }
