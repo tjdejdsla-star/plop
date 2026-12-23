@@ -299,8 +299,9 @@ extension Need {
         acts = news.options.enumerated().map { i, label in
             Act(id: "o\(i)", label: label, move: .call(API.reply(message: news.id, option: i)))
         }
-        isChoice = !acts.isEmpty
-        write = Write(hint: isChoice ? say("다르게 쓰기") : say("답하기"), path: "/msg/\(news.id)/reply", key: "text")
+        // 둘뿐이면 단추 둘이 더 빠르다
+        isChoice = acts.count > 2
+        write = Write(hint: acts.isEmpty ? say("답하기") : say("다르게 쓰기"), path: "/msg/\(news.id)/reply", key: "text")
         close = Close(call: API.close(message: news.id), undo: API.close(message: news.id, undo: true))
         card = news.card
     }

@@ -88,6 +88,21 @@ extension Finish.Line {
     }
 }
 
+public extension Show {
+    /// 결과물 하나를 손수 만든다. 소식의 "자세히", 작업 기록처럼 본체가 자리만 준 것.
+    init(_ kind: Kind, _ media: Media, name: String? = nil) {
+        self.kind = kind
+        self.media = media
+        self.name = name
+    }
+
+    /// 만든 파일을 크게 볼 때.
+    init?(_ made: Made) {
+        guard let media = made.media else { return nil }
+        self.init(made.kind, media, name: made.name)
+    }
+}
+
 /// 어떻게 했는지. 결과 아래에 접혀 있다.
 public struct Process: Readable {
     public struct Phase: Sendable, Equatable, Identifiable {

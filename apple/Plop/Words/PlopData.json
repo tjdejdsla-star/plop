@@ -9,6 +9,7 @@
   "%lld분마다": "Every %lld minutes",
   "%lld시간": "%lld hr",
   "%lld시간 %lld분": "%lld hr %lld min",
+  "%lld시간 남음": "%lld hr left",
   "%lld시간 전": "%lld hr ago",
   "%lld시간마다": "Every %lld hours",
   "1분 안쪽": "under a minute",
