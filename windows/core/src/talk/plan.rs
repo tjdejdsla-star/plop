@@ -21,7 +21,8 @@ pub(super) fn queue(app: &A, entry: i64, here: Value) {
     app.of::<Talks>().plan.push("나누기", MOST, move || {
         // 나누다 잘못되어도 올린 일은 줄에 선다
         let _end = LineUp { app: &a, entry, here: &here };
-        let list = engines::chain(&a, Role::Plan, None);
+        // 시험에서는 진짜 AI 를 부르지 않는다
+        let list = if cfg!(test) { vec![] } else { engines::chain(&a, Role::Plan, None) };
         run(&a, entry, list);
     });
 }
@@ -50,7 +51,7 @@ fn planning(s: &Store, entry: i64) -> Vec<i64> {
 }
 
 /// 나누기가 끝난 일들을 스레드에 넣고 줄에 세운다.
-fn line_up(app: &A, entry: i64, here: &Value) {
+pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
     let s = &app.store;
     let ids = planning(s, entry);
     for id in &ids {

@@ -105,21 +105,32 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
     give_up(app, t, tired, last);
 }
 
-/// 아무도 답하지 못했다. 맡기는 말이면 AI 가 풀릴 때 시작하게 일로 세워 두고, 쓸 AI 가 없어서면 받아 두고, 아니면 까닭을 말한다.
+/// 아무도 답하지 못했다. 한도면 맡기는 말은 풀릴 때 시작하게 일로 세우고 나머지는 받아 둔다.
+/// 연결된 AI 가 없거나 로그인이 풀렸으면 모두 받아 두고, 그 밖에는 까닭을 말한다.
 fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
     if route_line::moved(app, t.reply) {
         return;
     }
+    let tired = tired.or_else(|| resting(app));
     let shown = last.as_ref().map(|(_, m)| m.shown.trim().to_string()).unwrap_or_default();
-    if !t.forced && shown.is_empty() && split::by_rules(app, t) {
+    let unlinked = tired.is_none() && last.as_ref().is_none_or(|(_, m)| m.fail == Fail::Login);
+    if !unlinked && !t.forced && shown.is_empty() && split::by_rules(app, t) {
         return;
     }
-    let wait = match (tired.or_else(|| resting(app)), last) {
+    let wait = match (tired, last) {
         (Some(e), _) => held::Why::Limit { ai: e.label(), until: engines::resting(app, e.name()) },
         (None, None) => held::Why::NoAi,
-        (None, Some((e, m))) => return route_line::put(app, t.reply, &why(&e, &m, &shown), true, true, None),
+        // 받아 둔 말을 다시 묻다 또 이러면 되풀이하지 않게 못 한 것으로 적는다
+        (None, Some((e, m))) if m.fail == Fail::Login && !held::asking(&app.store, t.reply) => held::Why::Login(engines::login_text(app, e.as_ref())),
+        (None, Some((e, m))) => return route_line::put(app, t.reply, &why(app, &e, &m, &shown), true, true, None),
     };
     held::hold(app, t, &wait);
+}
+
+/// 일을 맡을 AI 가 하나도 없다(연결한 적이 없거나 모두 로그인이 풀렸다). 한도로 쉬는 AI 가 있으면 풀릴 때 맡을 수 있다.
+pub(super) fn nobody(app: &A) -> bool {
+    let work = engines::chain(app, Role::Work, None);
+    work.iter().all(|(e, _)| engines::signed_out(app, e.name())) && engines::waits(app).is_empty()
 }
 
 /// 한도로 쉬고 있는 대화 AI.
@@ -129,13 +140,10 @@ fn resting(app: &A) -> Option<E> {
     names.iter().filter(|n| engines::resting(app, n).is_some()).find_map(|n| engines::get(n))
 }
 
-fn why(e: &E, m: &Miss, shown: &str) -> String {
+fn why(app: &A, e: &E, m: &Miss, shown: &str) -> String {
     let before = if shown.is_empty() { String::new() } else { format!("{shown}\n\n") };
     match m.fail {
-        Fail::Login => {
-            let name = if e.kind() == "claude_code" { "Claude Code".into() } else { e.label() };
-            format!("PC 의 {name} 로그인이 풀렸어요. 설정 > AI 에서 다시 로그인해 주세요.")
-        }
+        Fail::Login => engines::login_text(app, e.as_ref()),
         Fail::Down => format!("{} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.", e.label()),
         Fail::Timeout => format!("{before}답이 너무 오래 걸려 멈췄어요."),
         Fail::Stopped => format!("{before}멈췄어요."),
