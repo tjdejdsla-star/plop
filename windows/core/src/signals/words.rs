@@ -102,9 +102,9 @@ fn remove(app: &A, name: &str, from: From) -> Option<Done> {
     Some(Done { say: format!("{} 서버는 이제 지켜보지 않아요.", it.label), did: "remove", item: gone })
 }
 
-/// 이 PC 에서 도는 것 가운데 그 이름. 찾는 데 시간이 들어, AI 가 읽을 수 있으면 서버를 말한 것이 뚜렷할 때만 찾는다.
+/// 이 PC 에서 도는 것 가운데 그 이름. 찾는 데 시간이 들어, AI 가 읽을 수 있으면 "이 일 지켜봐 줘"처럼 뜻이 약한 말에는 찾지 않는다.
 fn running(app: &A, text: &str, name: &str, from: From) -> Vec<Program> {
-    if from.ai && !NAMES_KIND.is_match(text) {
+    if from.ai && !NAMES_KIND.is_match(text) && !ADD.is_match(text) {
         return vec![];
     }
     found::list(app, false).into_iter().filter(|p| from.same(name, &p.label) || from.same(name, &p.name)).collect()
