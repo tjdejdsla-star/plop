@@ -3,6 +3,7 @@
 use super::lend::{self, Use};
 use super::shelf::{self, Key};
 use crate::http::{Flow, Peer};
+use crate::os::Holder;
 use crate::prelude::*;
 use crate::{outside, work};
 use regex::Regex;
@@ -82,7 +83,11 @@ fn check(app: &A, rq: &Rq) -> Result<Pass, Bad> {
         return refuse(403, "정해 두지 않은 곳", format!("'{name}' 키는 {} 에만 쓸 수 있어요.", key.hosts.join(", ")));
     }
     // 어느 일이 보냈는지 알 수 있으면, 다른 일의 표를 쓴 것은 막는다
-    if crate::os::peer(peer.port(), app.port()).and_then(|pid| work::owner(app, pid)).is_some_and(|owner| owner != job) {
+    let sender = match crate::os::peer(peer.port(), app.port()) {
+        Holder::Program(pid) => work::owner(app, pid),
+        Holder::Gone | Holder::Unknown => None,
+    };
+    if sender.is_some_and(|owner| owner != job) {
         return refuse(403, "다른 일의 표", "이 표는 다른 일의 것이에요.".into());
     }
     if rq.raw.len() > MOST_BODY {

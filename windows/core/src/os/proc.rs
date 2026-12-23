@@ -267,10 +267,6 @@ mod sys {
             hit
         }
 
-        pub fn holds(&self, pid: u32) -> bool {
-            self.pids().contains(&(pid as usize))
-        }
-
         fn pids(&self) -> Vec<usize> {
             /// 한 일이 이만큼 많은 프로그램을 띄우지는 않는다
             const MOST: usize = 256;
@@ -354,12 +350,6 @@ mod sys {
 
         pub fn freeze(&self, on: bool) -> bool {
             self.signal(if on { "-STOP" } else { "-CONT" })
-        }
-
-        /// 같은 묶음인가(/proc/<번호>/stat 의 다섯째 칸).
-        pub fn holds(&self, pid: u32) -> bool {
-            let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-            text.rsplit(')').next().and_then(|t| t.split_whitespace().nth(2)) == Some(self.0.to_string().as_str())
         }
 
         fn signal(&self, name: &str) -> bool {
