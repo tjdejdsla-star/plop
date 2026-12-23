@@ -151,6 +151,15 @@ impl Store {
         rows.iter().map(|r| self.talk_public(r)).collect()
     }
 
+    /// 이 말보다 앞의 말 n 개와, 그 앞에 더 있나. 오래된 것부터 온다.
+    pub fn talk_before(&self, id: i64, n: i64) -> (Vec<Value>, bool) {
+        let mut rows = self.q("SELECT * FROM talk WHERE id<? ORDER BY id DESC LIMIT ?", [id, n + 1]);
+        let more = rows.len() as i64 > n;
+        rows.truncate(n as usize);
+        rows.reverse();
+        (rows.iter().map(|r| self.talk_public(r)).collect(), more)
+    }
+
     pub fn talk_public(&self, r: &Row) -> Value {
         let mut text = r.s("text").to_string();
         let mut att = r.os("att").map(String::from);
@@ -238,6 +247,19 @@ mod tests {
         assert_eq!(split_talk_att(t), ("이거 봐 줘".into(), "사진 2장 첨부".into()));
         assert_eq!(talk_pics(t), vec!["2026-12-23/161500-1.jpg", "2026-12-23/161500-2.png"]);
         assert_eq!(split_talk_att("그냥 말"), ("그냥 말".into(), String::new()));
+    }
+
+    #[test]
+    fn talk_can_be_turned_back_to_the_first_line() {
+        let s = crate::store::tools::memory_store();
+        let ids: Vec<i64> = (0..130).map(|n| s.add_talk("me", &format!("말 {n}"), true, Value::Null)).collect();
+        let seen = |l: &[Value]| l.iter().map(|t| int(&t["id"])).collect::<Vec<_>>();
+        assert_eq!(seen(&s.talk_list(60)), ids[70..]);
+        let (page, more) = s.talk_before(ids[70], 60);
+        assert_eq!((seen(&page), more), (ids[10..70].to_vec(), true));
+        let (page, more) = s.talk_before(ids[10], 60);
+        assert_eq!((seen(&page), more), (ids[..10].to_vec(), false));
+        assert_eq!(s.talk_before(0, 60), (vec![], false));
     }
 
     #[test]

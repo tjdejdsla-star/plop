@@ -146,6 +146,10 @@ fn routes(r: &mut Router) {
     r.post("/capture", capture::capture);
     r.get("/att/{s}/{s}", attach::show);
     r.post("/reroute", route_line::reroute);
+    r.get("/talk", |app, rq| {
+        let (talk, more) = app.store.talk_before(rq.q("before").and_then(|n| n.parse().ok()).unwrap_or(0), 60);
+        Ok(json!({"talk": talk, "more": more}).into())
+    });
     r.post("/talk/new", about::fresh);
     r.post("/talk/{n}/pick", many::pick);
     r.post("/talk/{n}/stop", moves::stop);
