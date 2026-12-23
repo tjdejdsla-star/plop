@@ -29,7 +29,7 @@ struct RoomSetup: View {
                     Row(say("이름 바꾸기"), .rename, note: name, action: { renaming = true })
                 }
                 SwitchRow(say("고정"), Binding { isPinned } set: { plop.pin(project: name, $0) }, .pin)
-                Row(say("프로젝트 지우기"), .trash, sub: say("스레드는 남고, 최근 삭제된 항목에서 되살릴 수 있어요"), action: {
+                Row(say("프로젝트 지우기"), .trash, sub: say("스레드도 함께 지워요. 최근 삭제된 항목에서 되살릴 수 있어요"), action: {
                     plop.delete(project: name)
                     gone()
                 })

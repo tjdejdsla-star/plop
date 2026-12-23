@@ -96,15 +96,17 @@ enum Matches {
         let sift = search.place == nil ? Sift(text) : nil
         let asked = commands.filter { sift?.finds($0.hay) ?? false }
         let set = search.place == nil ? SettingItem.find(text, in: settings) : []
+        // 고른 곳의 것만. 새 답이 올 때까지 남아 있는 앞의 것에서도 바로 거른다
+        let results = search.place.map { place in search.results.filter { $0.kind == place && ($0.memo == nil || place == .note) } } ?? search.results
         return [
             MatchGroup("threads", say("스레드"), near.threads.map(thread)),
             MatchGroup("projects", say("프로젝트"), near.projects.map(project)),
             MatchGroup("commands", say("바로 가기"), asked.map(command) + set.map(setting)),
-            MatchGroup("results", say("결과"), search.results.filter { $0.kind == .plop && $0.memo == nil }.map(result)),
-            MatchGroup("talks", say("나눈 대화"), search.results.filter { $0.kind == .talk }.map(result)),
-            MatchGroup("memos", say("메모"), near.memos.map(memo) + search.results.filter { $0.memo != nil }.map(result)),
+            MatchGroup("results", say("결과"), results.filter { $0.kind == .plop && $0.memo == nil }.map(result)),
+            MatchGroup("talks", say("나눈 대화"), results.filter { $0.kind == .talk }.map(result)),
+            MatchGroup("memos", say("메모"), near.memos.map(memo) + results.filter { $0.memo != nil }.map(result)),
             MatchGroup("auto", say("자동화"), near.bookings.map(booking)),
-            MatchGroup("files", say("파일"), search.results.filter { $0.kind == .file || $0.kind == .photo }.map(result)),
+            MatchGroup("files", say("파일"), results.filter { $0.kind == .file || $0.kind == .photo }.map(result)),
             MatchGroup("outside", say("다른 앱에서 하던 대화"), search.outside.map(outside)),
         ].compactMap(\.self)
     }
