@@ -1,0 +1,17 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "plop 에 맡기기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to plop"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

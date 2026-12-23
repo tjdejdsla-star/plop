@@ -4,6 +4,11 @@ PLOP_NAME = plop
 PLOP_GROUP = group.$(PLOP_ID)
 // 앱을 받는 곳(https 뒤의 이름만). 비워 두면 첫 실행이 주소 없이 말로만 안내한다.
 PLOP_SITE =
+// 새 판이 올라오는 GitHub 저장소. 비우면 새 판을 찾지 않는다.
+PLOP_REPO = tjdejdsla-star/plop
+// 서비스 메뉴가 받는 것. 지어 보기만 한 앱이 사람의 서비스 메뉴에 끼지 않게, 시험판은 아무도 보내지 않는 것을 받는다.
+PLOP_SENDS = public.utf8-plain-text
+PLOP_SENDS[config=Debug] = app.plop.nothing
 MARKETING_VERSION = 3.0.0
 CURRENT_PROJECT_VERSION = 1
 DEVELOPMENT_TEAM =

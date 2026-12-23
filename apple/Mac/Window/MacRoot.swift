@@ -27,6 +27,7 @@ struct MacRoot: View {
             }
             .overlay { if studio.isFinding { Finder(studio: studio) } }
             .animation(.easeOut(duration: 0.08), value: studio.isFinding)
+            .overlay { FirstGate() }
             .takesDrops(at: studio.scene.main)
             .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
             .furnished(by: plop)
@@ -34,7 +35,7 @@ struct MacRoot: View {
             .environment(\.shortcuts, Shortcuts.all)
             .environment(\.go, Go { studio.go($0) })
             .focusedSceneValue(studio)
-            .onOpenURL { if let place = Place($0) { studio.go(place) } }
+            .onOpenURL { if let knock = Knock($0) { studio.take(knock, plop) } }
             .onAppear { computers.appear() }
         } else {
             PairView().groundwork().environment(computers)
