@@ -35,7 +35,7 @@ function mountStudio(){
  :host([data-aux-one]) #mn>.pane.back{display:none!important}:host([data-aux-one]) #mn>.pane.edge{left:0!important;width:100%!important}
  :host([data-aux=side]) :is(.desk-zoom-btn,.crumb2){display:none!important}:host([data-aux=side]) .ph .mid{visibility:hidden}:host([data-aux=side]) .ph{border-color:transparent!important}:host([data-aux=side]) .dw .dm{width:100%;max-width:640px;margin-inline:auto}:host([data-aux=side]) #mn .ft .comp{max-width:688px;margin-inline:auto!important}:host([data-aux=side]) #mn .ft{padding-inline:16px!important}
  :host([data-aux=page][data-aux-one]) .pane.edge .ph{display:none!important}
- :host([data-aux]) .app:not(.nar) .pjst{display:none!important}:host([data-aux]) .ib-head{padding-inline:24px!important}
+ :host([data-aux]) .ib-head{padding-inline:24px!important}
  #studio[hidden]{display:none!important}
  #studio{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:auto;z-index:1}
  :host([data-aux]:not([data-studio-settings])) #studio{background:none;pointer-events:none}

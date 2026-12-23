@@ -121,8 +121,6 @@
 .app.nar .pjf{padding-top:0;padding-bottom:12px}
 .app.nar .pjf .ib{height:32px}
 /* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 AI 색점을 왼쪽에, 상태 점을 줄 오른쪽에 둔다. 결과 선은 제목 왼쪽 끝의 그림에 닿는다. */
-.pjst{display:none}
-.app.nar .pjst{position:absolute;left:auto;right:-26px;top:1px;display:grid}
 .app.nar .pjai{left:-19px}
 .app.nar .pjai.under{display:none}
 /* 12-18 사용자 "펼치면 프로젝트 옆에는 없어지고 아래 작업 중인 곳으로 내려가야지, 오른쪽으로": 펼친 이름 줄의 표시는 숨기고, 하는 중인 줄은 도는 고리를 오른쪽에 */
