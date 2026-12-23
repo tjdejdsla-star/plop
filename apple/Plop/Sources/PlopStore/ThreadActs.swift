@@ -168,8 +168,11 @@ extension Plop {
     public func press(memo: Int, _ act: API.MemoAct) {
         let call = API.memo(memo, act)
         switch act {
-        case .delete: hide(memo, say("메모를 지웠어요"), call)
-        case .fold: hide(memo, say("메모를 접었어요"), call)
+        case .delete: delete(memos: [memo])
+        case .fold: fold(memos: [memo])
+        case .unfold: change(memo, call) { $0.state = .kept }
+        case .unremind: change(memo, call) { $0.reminder = nil }
+        case .later: change(memo, call) { $0.state = .kept }
         case .seen: change(memo, call) { $0.isFresh = false }
         case .relook: change(memo, call) { $0.state = .reading }
         default: change(memo, call) { _ in }
@@ -178,19 +181,15 @@ extension Plop {
 
     public func pin(memo: Int, _ on: Bool) { change(memo, API.pin(memo: memo, on)) { $0.isPinned = on } }
     public func rename(memo: Int, _ title: String) { change(memo, API.rename(memo: memo, title)) { $0.title = title } }
-    public func write(memo: Int, _ text: String) { change(memo, API.write(memo: memo, text)) { $0.note = text } }
+    public func write(memo: Int, _ text: String) { change(memo, API.write(memo: memo, text)) { ($0.note, $0.said) = (text, text) } }
 
-    private func change(_ memo: Int, _ call: Call, _ edit: @escaping (inout Memo) -> Void) {
+    func change(_ memo: Int, _ call: Call, _ edit: @escaping (inout Memo) -> Void) {
         act(
             call,
             memos.page.cover { page in
                 if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
             },
             memos.cover(memo, edit))
-    }
-
-    private func hide(_ memo: Int, _ text: String, _ call: Call) {
-        later(text, call, memos.page.cover { $0.items.removeAll { $0.id == memo } })
     }
 
     /// 메모에 말을 걸거나, 메모로 일을 시작하거나, 다시 알려 달라고 한다. 답으로 온 메모를 그대로 보인다.

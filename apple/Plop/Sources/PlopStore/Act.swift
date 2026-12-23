@@ -16,6 +16,8 @@ public struct Word: Identifiable, Equatable {
 struct Deed {
     var word: Int
     var call: Call
+    /// 여러 개를 한꺼번에 할 때의 나머지.
+    var rest: [Call]
     var covers: [Cover]
     var clock: Task<Void, Never>
 }
@@ -67,7 +69,7 @@ extension Plop {
     }
 
     /// 묻지 않고 지운다. 7초 동안 되돌릴 수 있고, 그 뒤에야 본체에 보낸다.
-    func later(_ text: String, _ call: Call, _ covers: Cover...) {
+    func later(_ text: String, _ call: Call, and rest: [Call] = [], _ covers: Cover...) {
         // 되돌리는 단추는 하나뿐이다. 앞의 것은 이제 되돌릴 수 없으니 바로 보낸다
         if let last = takeDeed() { act(last) }
         let word = tell(text, .undo)
@@ -76,7 +78,7 @@ extension Plop {
             guard !Task.isCancelled, let self, let deed = takeDeed() else { return }
             act(deed)
         }
-        deed = Deed(word: word, call: call, covers: covers, clock: clock)
+        deed = Deed(word: word, call: call, rest: rest, covers: covers, clock: clock)
     }
 
     /// 방금 한 것을 되돌린다. 아직 보내지 않은 것이면 그만두고, 이미 한 것이면 되돌려 달라고 한다.
@@ -96,7 +98,12 @@ extension Plop {
         await order.finish()
     }
 
-    private func act(_ deed: Deed) { act(deed.call) { echo in deed.covers.forEach { $0(echo != nil) } } }
+    /// 마지막 것까지 받아들여야 바꿔 보인 것을 굳힌다. 중간에 다시 물으면 아직 안 된 것이 되살아난다.
+    private func act(_ deed: Deed) {
+        let all = [deed.call] + deed.rest
+        for call in all.dropLast() { act(call) }
+        if let last = all.last { act(last) { echo in deed.covers.forEach { $0(echo != nil) } } }
+    }
 
     private func takeDeed() -> Deed? {
         guard let deed else { return nil }

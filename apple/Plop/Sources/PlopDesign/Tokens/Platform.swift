@@ -15,7 +15,7 @@ nonisolated let isMac = false
 #endif
 
 /// Mac 값과 아이폰 값 가운데 하나.
-nonisolated func pick<T>(_ mac: T, _ phone: T) -> T { isMac ? mac : phone }
+public nonisolated func pick<T>(_ mac: T, _ phone: T) -> T { isMac ? mac : phone }
 
 /// 밝음과 어두움, 대비 늘리기에 따라 스스로 바뀌는 색.
 nonisolated func shade(_ choose: @escaping @Sendable (_ dark: Bool, _ high: Bool) -> PlatformColor) -> PlatformColor {
