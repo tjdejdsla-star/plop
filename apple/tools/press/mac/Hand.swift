@@ -16,6 +16,8 @@ import AppKit
     private var menu: NSMenu?
     private var line: Int32 = -1
     private let pulse = Pulse()
+    fileprivate var reads = 0
+    fileprivate var readTime = Duration.zero
 
     func start() {
         NSApp.setValue(true, forKey: "accessibilityEnhancedUserInterface", orAttribute: "AXEnhancedUserInterface")
@@ -25,7 +27,7 @@ import AppKit
         pulse.start()
         Task {
             // 창이 뜨고 나무가 읽힐 때까지
-            for _ in 0..<200 where Tree.windows.isEmpty || Tree.read().nodes.count < 2 { try? await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<200 where Tree.windows.isEmpty || read().nodes.count < 2 { try? await Task.sleep(for: .milliseconds(20)) }
             tell(["hello": ProcessInfo.processInfo.environment["PRESS_WHO"] ?? "", "window": Tree.windows.first?.windowNumber ?? 0])
             let line = line
             Thread { Self.listen(line) }.start()
@@ -88,8 +90,8 @@ import AppKit
         case "tap":
             menu = nil
             pulse.reset()
-            tap(spot, in: window, times: max(1, Int(number("n"))))
-        case "right": menu = nil; pulse.reset(); rightTap(spot, in: window)
+            await tap(spot, in: window, times: max(1, Int(number("n"))))
+        case "right": menu = nil; pulse.reset(); await rightTap(spot, in: window)
         case "pick": return pick(Int(number("k")))
         case "push":
             pulse.reset()
@@ -98,11 +100,15 @@ import AppKit
             return ["ok": spoken(tree.things[at]).accessibilityPerformPress?() ?? false]
         case "key": pulse.reset(); key(UInt16(number("code")), order["text"] as? String ?? "", order["mods"] as? [String] ?? [], in: window)
         case "type": return type(order["text"] as? String ?? "", in: window)
-        case "scroll": return scroll(Int(number("z")), to: number("y"))
+        case "scroll": return scroll(Int(number("z")), to: CGPoint(x: number("x"), y: number("y")))
         case "wheel": wheel(spot, by: Int32(number("by")), in: window)
         case "drag": pulse.reset(); await drag(spot, to: CGPoint(x: number("x2"), y: number("y2")), in: window)
         case "hover": hover(spot, in: window)
         case "hit": return hit(spot, in: window)
+        case "rest", "again": NotificationCenter.default.post(name: Notification.Name("press." + name), object: nil)
+        case "raw":
+            let kinds: [NSEvent.EventType] = [.leftMouseDown, .leftMouseUp, .mouseMoved, .leftMouseDragged]
+            mouse(kinds[Int(number("t"))], spot, in: window, Int(number("n")))
         case "bye": exit(0)
         default: return ["error": "모르는 말 \(name)"]
         }
@@ -113,14 +119,22 @@ import AppKit
 // MARK: 보기
 
 private extension Hand {
+    /// 나무를 읽는 동안은 앱이 멈춘 것이 아니라 우리가 붙잡은 것이다.
+    func read() -> Tree {
+        let start = ContinuousClock.now
+        let tree = pulse.without { Tree.read() }
+        (reads, readTime) = (reads + 1, readTime + (ContinuousClock.now - start))
+        return tree
+    }
+
     func look() -> [String: Any] {
-        tree = Tree.read()
+        tree = read()
         defer { notes = [] }
         let board = NSPasteboard.general
         return [
             "nodes": tree.nodes, "notes": notes, "stall": pulse.worst, "copied": board.string(forType: .string) ?? "", "copies": board.changeCount,
-            "windows": Tree.windows.map { ["n": $0.windowNumber, "w": $0.frame.width, "h": $0.frame.height, "title": $0.title] as [String: Any] },
-            "menu": menu.map(Self.lines) ?? [],
+            "windows": Tree.windows.map { ["n": $0.windowNumber, "w": $0.frame.width, "h": $0.frame.height, "title": $0.title, "class": $0.className, "level": $0.level.rawValue] as [String: Any] },
+            "menu": menu.map(Self.lines) ?? [], "read": readTime / Double(max(reads, 1)) / .milliseconds(1),
         ]
     }
 
@@ -129,7 +143,7 @@ private extension Hand {
         let start = ContinuousClock.now
         var last = 0, since = start
         while ContinuousClock.now - start < .milliseconds(Int(most)) {
-            let now = Tree.read().trace.finalize()
+            let now = read().trace.finalize()
             if now != last { (last, since) = (now, .now) }
             if ContinuousClock.now - start > .milliseconds(Int(least)), ContinuousClock.now - since > .milliseconds(200) { break }
             try? await Task.sleep(for: .milliseconds(40))
@@ -156,16 +170,21 @@ private extension Hand {
 // MARK: 누르기
 
 private extension Hand {
-    func tap(_ spot: CGPoint, in window: NSWindow, times: Int) {
+    /// 사람의 손가락만큼은 눌렀다 뗀다. 한순간에 눌렀다 떼면 누르는 손짓(onTapGesture)이 알아채지 못한다.
+    static let hold = Duration.milliseconds(40)
+
+    func tap(_ spot: CGPoint, in window: NSWindow, times: Int) async {
         hover(spot, in: window)
         for time in 1...times {
             mouse(.leftMouseDown, spot, in: window, time)
+            try? await Task.sleep(for: Self.hold)
             mouse(.leftMouseUp, spot, in: window, time)
         }
     }
 
-    func rightTap(_ spot: CGPoint, in window: NSWindow) {
+    func rightTap(_ spot: CGPoint, in window: NSWindow) async {
         mouse(.rightMouseDown, spot, in: window)
+        try? await Task.sleep(for: Self.hold)
         mouse(.rightMouseUp, spot, in: window)
     }
 
@@ -196,13 +215,14 @@ private extension Hand {
         if let event = NSEvent(cgEvent: turn) { window.sendEvent(event) }
     }
 
-    func scroll(_ at: Int, to y: CGFloat) -> [String: Any] {
+    func scroll(_ at: Int, to spot: CGPoint) -> [String: Any] {
         guard tree.scrolls.indices.contains(at) else { return ["error": "그런 두루마리가 없어요"] }
         let view = tree.scrolls[at]
-        let most = max(0, (view.documentView?.frame.height ?? 0) - view.contentView.bounds.height)
-        view.contentView.scroll(to: CGPoint(x: view.contentView.bounds.minX, y: min(max(0, y), most)))
+        let whole = view.documentView?.frame.size ?? .zero
+        let seen = view.contentView.bounds.size
+        view.contentView.scroll(to: CGPoint(x: min(max(0, spot.x), max(0, whole.width - seen.width)), y: min(max(0, spot.y), max(0, whole.height - seen.height))))
         view.reflectScrolledClipView(view.contentView)
-        return ["y": Double(view.contentView.bounds.minY)]
+        return ["y": Double(view.contentView.bounds.minY), "x": Double(view.contentView.bounds.minX)]
     }
 
     func key(_ code: UInt16, _ text: String, _ mods: [String], in window: NSWindow) {
@@ -261,6 +281,18 @@ final class Pulse: @unchecked Sendable {
     }
 
     func reset() { lock.lock(); most = 0; lock.unlock() }
+
+    func without<T>(_ body: () -> T) -> T {
+        lock.lock()
+        if let sent { most = max(most, Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - sent) / 1e6) }
+        lock.unlock()
+        defer {
+            lock.lock()
+            if sent != nil { sent = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+            lock.unlock()
+        }
+        return body()
+    }
 
     func start() {
         let thread = Thread { [self] in
