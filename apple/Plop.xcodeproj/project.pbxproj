@@ -1,0 +1,1021 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1000000000000000000001D /* PlopData in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000001C /* PlopData */; };
+		A1000000000000000000001F /* PlopDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000001E /* PlopDesign */; };
+		A10000000000000000000027 /* PlopStore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000026 /* PlopStore */; };
+		A10000000000000000000029 /* PlopData in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000028 /* PlopData */; };
+		A1000000000000000000002B /* PlopDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000002A /* PlopDesign */; };
+		A1000000000000000000002D /* PlopLink in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000002C /* PlopLink */; };
+		A10000000000000000000035 /* PlopLink in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000034 /* PlopLink */; };
+		A10000000000000000000037 /* PlopData in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000036 /* PlopData */; };
+		A1000000000000000000003F /* PlopScreens in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003E /* PlopScreens */; };
+		A10000000000000000000041 /* PlopStore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000040 /* PlopStore */; };
+		A10000000000000000000043 /* PlopData in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000042 /* PlopData */; };
+		A10000000000000000000045 /* PlopDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000044 /* PlopDesign */; };
+		A10000000000000000000047 /* PlopText in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000046 /* PlopText */; };
+		A10000000000000000000049 /* PlopWater in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000048 /* PlopWater */; };
+		A10000000000000000000052 /* PlopScreens in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000051 /* PlopScreens */; };
+		A10000000000000000000054 /* PlopStore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000053 /* PlopStore */; };
+		A10000000000000000000056 /* PlopData in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000055 /* PlopData */; };
+		A10000000000000000000058 /* PlopDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000057 /* PlopDesign */; };
+		A1000000000000000000005A /* PlopText in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000059 /* PlopText */; };
+		A1000000000000000000005C /* PlopWater in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000005B /* PlopWater */; };
+		A1000000000000000000005E /* PlopLink in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000005D /* PlopLink */; };
+		A10000000000000000000062 /* Widgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000065 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000068 /* Notice.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* Notice.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000063 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1000000000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1000000000000000000000F;
+			remoteInfo = Widgets;
+		};
+		A10000000000000000000066 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1000000000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000012;
+			remoteInfo = Share;
+		};
+		A10000000000000000000069 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1000000000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000015;
+			remoteInfo = Notice;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1000000000000000000006B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000000000000000000062 /* Widgets.appex in Embed Foundation Extensions */,
+				A10000000000000000000065 /* Share.appex in Embed Foundation Extensions */,
+				A10000000000000000000068 /* Notice.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000001 /* Plop.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Plop.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000003 /* plop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = plop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000004 /* plop phone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "plop phone.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000005 /* Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Widgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000006 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000007 /* Notice.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Notice.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A1000000000000000000000D /* Exceptions for "iPhone/Widgets" folder in "Widgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Widgets.entitlements,
+			);
+			target = A1000000000000000000000F /* Widgets */;
+		};
+		A10000000000000000000010 /* Exceptions for "iPhone/Share" folder in "Share" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Share.entitlements,
+			);
+			target = A10000000000000000000012 /* Share */;
+		};
+		A10000000000000000000013 /* Exceptions for "iPhone/Notice" folder in "Notice" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Notice.entitlements,
+			);
+			target = A10000000000000000000015 /* Notice */;
+		};
+		A10000000000000000000016 /* Exceptions for "Mac" folder in "plop" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				plop.entitlements,
+			);
+			target = A10000000000000000000018 /* plop */;
+		};
+		A10000000000000000000019 /* Exceptions for "iPhone/App" folder in "plop phone" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				plop.entitlements,
+			);
+			target = A1000000000000000000001B /* plop phone */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A1000000000000000000000E /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1000000000000000000000D /* Exceptions for "iPhone/Widgets" folder in "Widgets" target */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000011 /* Share */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000010 /* Exceptions for "iPhone/Share" folder in "Share" target */,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000014 /* Notice */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000013 /* Exceptions for "iPhone/Notice" folder in "Notice" target */,
+			);
+			path = Notice;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000017 /* Mac */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000016 /* Exceptions for "Mac" folder in "plop" target */,
+			);
+			path = Mac;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000001A /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000019 /* Exceptions for "iPhone/App" folder in "plop phone" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000001D /* PlopData in Frameworks */,
+				A1000000000000000000001F /* PlopDesign in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000002F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000027 /* PlopStore in Frameworks */,
+				A10000000000000000000029 /* PlopData in Frameworks */,
+				A1000000000000000000002B /* PlopDesign in Frameworks */,
+				A1000000000000000000002D /* PlopLink in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000039 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000035 /* PlopLink in Frameworks */,
+				A10000000000000000000037 /* PlopData in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000004B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000003F /* PlopScreens in Frameworks */,
+				A10000000000000000000041 /* PlopStore in Frameworks */,
+				A10000000000000000000043 /* PlopData in Frameworks */,
+				A10000000000000000000045 /* PlopDesign in Frameworks */,
+				A10000000000000000000047 /* PlopText in Frameworks */,
+				A10000000000000000000049 /* PlopWater in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000060 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000052 /* PlopScreens in Frameworks */,
+				A10000000000000000000054 /* PlopStore in Frameworks */,
+				A10000000000000000000056 /* PlopData in Frameworks */,
+				A10000000000000000000058 /* PlopDesign in Frameworks */,
+				A1000000000000000000005A /* PlopText in Frameworks */,
+				A1000000000000000000005C /* PlopWater in Frameworks */,
+				A1000000000000000000005E /* PlopLink in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000002 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000001 /* Plop.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000006F /* iPhone */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000001A /* App */,
+				A1000000000000000000000E /* Widgets */,
+				A10000000000000000000011 /* Share */,
+				A10000000000000000000014 /* Notice */,
+			);
+			path = iPhone;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000070 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000003 /* plop.app */,
+				A10000000000000000000004 /* plop phone.app */,
+				A10000000000000000000005 /* Widgets.appex */,
+				A10000000000000000000006 /* Share.appex */,
+				A10000000000000000000007 /* Notice.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000071 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000017 /* Mac */,
+				A1000000000000000000006F /* iPhone */,
+				A10000000000000000000002 /* Config */,
+				A10000000000000000000070 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1000000000000000000000F /* Widgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000025 /* Build configuration list for PBXNativeTarget "Widgets" */;
+			buildPhases = (
+				A10000000000000000000020 /* Sources */,
+				A10000000000000000000021 /* Frameworks */,
+				A10000000000000000000022 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1000000000000000000000E /* Widgets */,
+			);
+			name = Widgets;
+			packageProductDependencies = (
+				A1000000000000000000001C /* PlopData */,
+				A1000000000000000000001E /* PlopDesign */,
+			);
+			productName = Widgets;
+			productReference = A10000000000000000000005 /* Widgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000000000000000000012 /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000033 /* Build configuration list for PBXNativeTarget "Share" */;
+			buildPhases = (
+				A1000000000000000000002E /* Sources */,
+				A1000000000000000000002F /* Frameworks */,
+				A10000000000000000000030 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000011 /* Share */,
+			);
+			name = Share;
+			packageProductDependencies = (
+				A10000000000000000000026 /* PlopStore */,
+				A10000000000000000000028 /* PlopData */,
+				A1000000000000000000002A /* PlopDesign */,
+				A1000000000000000000002C /* PlopLink */,
+			);
+			productName = Share;
+			productReference = A10000000000000000000006 /* Share.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000000000000000000015 /* Notice */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000003D /* Build configuration list for PBXNativeTarget "Notice" */;
+			buildPhases = (
+				A10000000000000000000038 /* Sources */,
+				A10000000000000000000039 /* Frameworks */,
+				A1000000000000000000003A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000014 /* Notice */,
+			);
+			name = Notice;
+			packageProductDependencies = (
+				A10000000000000000000034 /* PlopLink */,
+				A10000000000000000000036 /* PlopData */,
+			);
+			productName = Notice;
+			productReference = A10000000000000000000007 /* Notice.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000000000000000000018 /* plop */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000050 /* Build configuration list for PBXNativeTarget "plop" */;
+			buildPhases = (
+				A1000000000000000000004A /* Sources */,
+				A1000000000000000000004B /* Frameworks */,
+				A1000000000000000000004C /* Resources */,
+				A1000000000000000000004D /* Embed plop-core */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000017 /* Mac */,
+			);
+			name = plop;
+			packageProductDependencies = (
+				A1000000000000000000003E /* PlopScreens */,
+				A10000000000000000000040 /* PlopStore */,
+				A10000000000000000000042 /* PlopData */,
+				A10000000000000000000044 /* PlopDesign */,
+				A10000000000000000000046 /* PlopText */,
+				A10000000000000000000048 /* PlopWater */,
+			);
+			productName = plop;
+			productReference = A10000000000000000000003 /* plop.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000001B /* plop phone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000006E /* Build configuration list for PBXNativeTarget "plop phone" */;
+			buildPhases = (
+				A1000000000000000000005F /* Sources */,
+				A10000000000000000000060 /* Frameworks */,
+				A10000000000000000000061 /* Resources */,
+				A1000000000000000000006B /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000064 /* PBXTargetDependency */,
+				A10000000000000000000067 /* PBXTargetDependency */,
+				A1000000000000000000006A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A1000000000000000000001A /* App */,
+			);
+			name = "plop phone";
+			packageProductDependencies = (
+				A10000000000000000000051 /* PlopScreens */,
+				A10000000000000000000053 /* PlopStore */,
+				A10000000000000000000055 /* PlopData */,
+				A10000000000000000000057 /* PlopDesign */,
+				A10000000000000000000059 /* PlopText */,
+				A1000000000000000000005B /* PlopWater */,
+				A1000000000000000000005D /* PlopLink */,
+			);
+			productName = "plop phone";
+			productReference = A10000000000000000000004 /* plop phone.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000000000000000000000C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXProject "Plop" */;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ko,
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000071;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A10000000000000000000008 /* XCLocalSwiftPackageReference "Plop" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A10000000000000000000070 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000018 /* plop */,
+				A1000000000000000000001B /* plop phone */,
+				A1000000000000000000000F /* Widgets */,
+				A10000000000000000000012 /* Share */,
+				A10000000000000000000015 /* Notice */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000022 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000030 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000003A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000004C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000061 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A1000000000000000000004D /* Embed plop-core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed plop-core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec \"$SRCROOT/tools/embed-core.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000002E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000038 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000004A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000005F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000064 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1000000000000000000000F /* Widgets */;
+			targetProxy = A10000000000000000000063 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000067 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000012 /* Share */;
+			targetProxy = A10000000000000000000066 /* PBXContainerItemProxy */;
+		};
+		A1000000000000000000006A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000015 /* Notice */;
+			targetProxy = A10000000000000000000069 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000001 /* Plop.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A1000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000001 /* Plop.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_FAST_MATH = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000023 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Widgets/Widgets.entitlements;
+				INFOPLIST_FILE = iPhone/Widgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).widgets";
+				PRODUCT_MODULE_NAME = PlopWidgets;
+				PRODUCT_NAME = Widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000024 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Widgets/Widgets.entitlements;
+				INFOPLIST_FILE = iPhone/Widgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).widgets";
+				PRODUCT_MODULE_NAME = PlopWidgets;
+				PRODUCT_NAME = Widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A10000000000000000000031 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Share/Share.entitlements;
+				INFOPLIST_FILE = iPhone/Share/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).share";
+				PRODUCT_MODULE_NAME = PlopShare;
+				PRODUCT_NAME = Share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000032 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Share/Share.entitlements;
+				INFOPLIST_FILE = iPhone/Share/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).share";
+				PRODUCT_MODULE_NAME = PlopShare;
+				PRODUCT_NAME = Share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1000000000000000000003B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Notice/Notice.entitlements;
+				INFOPLIST_FILE = iPhone/Notice/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).notice";
+				PRODUCT_MODULE_NAME = PlopNotice;
+				PRODUCT_NAME = Notice;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000000000000000000003C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = iPhone/Notice/Notice.entitlements;
+				INFOPLIST_FILE = iPhone/Notice/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).notice";
+				PRODUCT_MODULE_NAME = PlopNotice;
+				PRODUCT_NAME = Notice;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1000000000000000000004E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Mac/plop.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Mac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).mac";
+				PRODUCT_MODULE_NAME = PlopMac;
+				PRODUCT_NAME = plop;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		A1000000000000000000004F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Mac/plop.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Mac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID).mac";
+				PRODUCT_MODULE_NAME = PlopMac;
+				PRODUCT_NAME = plop;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		A1000000000000000000006C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iPhone/App/plop.entitlements;
+				INFOPLIST_FILE = iPhone/App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID)";
+				PRODUCT_MODULE_NAME = PlopPhone;
+				PRODUCT_NAME = "plop phone";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000000000000000000006D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iPhone/App/plop.entitlements;
+				INFOPLIST_FILE = iPhone/App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PLOP_NAME)";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PLOP_ID)";
+				PRODUCT_MODULE_NAME = PlopPhone;
+				PRODUCT_NAME = "plop phone";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1000000000000000000000B /* Build configuration list for PBXProject "Plop" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000009 /* Debug */,
+				A1000000000000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000025 /* Build configuration list for PBXNativeTarget "Widgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000023 /* Debug */,
+				A10000000000000000000024 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000033 /* Build configuration list for PBXNativeTarget "Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000031 /* Debug */,
+				A10000000000000000000032 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000003D /* Build configuration list for PBXNativeTarget "Notice" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000003B /* Debug */,
+				A1000000000000000000003C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000050 /* Build configuration list for PBXNativeTarget "plop" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000004E /* Debug */,
+				A1000000000000000000004F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000006E /* Build configuration list for PBXNativeTarget "plop phone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000006C /* Debug */,
+				A1000000000000000000006D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000008 /* XCLocalSwiftPackageReference "Plop" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Plop;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1000000000000000000001C /* PlopData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopData;
+		};
+		A1000000000000000000001E /* PlopDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopDesign;
+		};
+		A10000000000000000000026 /* PlopStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopStore;
+		};
+		A10000000000000000000028 /* PlopData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopData;
+		};
+		A1000000000000000000002A /* PlopDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopDesign;
+		};
+		A1000000000000000000002C /* PlopLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopLink;
+		};
+		A10000000000000000000034 /* PlopLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopLink;
+		};
+		A10000000000000000000036 /* PlopData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopData;
+		};
+		A1000000000000000000003E /* PlopScreens */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopScreens;
+		};
+		A10000000000000000000040 /* PlopStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopStore;
+		};
+		A10000000000000000000042 /* PlopData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopData;
+		};
+		A10000000000000000000044 /* PlopDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopDesign;
+		};
+		A10000000000000000000046 /* PlopText */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopText;
+		};
+		A10000000000000000000048 /* PlopWater */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopWater;
+		};
+		A10000000000000000000051 /* PlopScreens */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopScreens;
+		};
+		A10000000000000000000053 /* PlopStore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopStore;
+		};
+		A10000000000000000000055 /* PlopData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopData;
+		};
+		A10000000000000000000057 /* PlopDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopDesign;
+		};
+		A10000000000000000000059 /* PlopText */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopText;
+		};
+		A1000000000000000000005B /* PlopWater */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopWater;
+		};
+		A1000000000000000000005D /* PlopLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopLink;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1000000000000000000000C /* Project object */;
+}

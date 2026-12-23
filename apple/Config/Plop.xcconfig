@@ -1,0 +1,10 @@
+// 앱의 이름표. 이 저장소를 받아 짓는 사람은 Local.xcconfig 에 자기 것을 적는다(git 에 올라가지 않는다).
+PLOP_ID = app.plop.next
+PLOP_NAME = plop
+PLOP_GROUP = group.$(PLOP_ID)
+MARKETING_VERSION = 3.0.0
+CURRENT_PROJECT_VERSION = 1
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"
