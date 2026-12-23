@@ -112,6 +112,12 @@ function Clear-Desktop {
         $over = [Win]::At([int]($all.Width / 2), [int]($all.Height / 2))
         $p = Get-Process -Id ([Win]::Owner($over)) -ErrorAction SilentlyContinue
         Write-Host "가운데에 있는 창: $($p.ProcessName) [$([Win]::Kind($over))] $([Win]::Title($over))"
+        # 첫 로그인 창이 걷히면 시작 메뉴가 펼쳐진 채로 남는다. Esc 로 닫고, 안 닫히면 끝낸다(윈도우가 닫힌 채로 다시 띄운다)
+        if ($p.ProcessName -eq 'StartMenuExperienceHost') {
+            if ($i -lt 6) { Press-Keys 0x1B } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep 2
+            continue
+        }
         $cover = @(Get-Process $known -ErrorAction SilentlyContinue)
         if (-not $cover) { break }
         $cover | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }

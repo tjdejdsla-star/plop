@@ -134,7 +134,7 @@ $null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPt
 Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
 Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
 Copy-Item "$data\plop.log" $Out -ErrorAction SilentlyContinue
-Log | Select-String '화면이 떴어요|창과 트레이|못했어요|멈췄어요' | ForEach-Object { Write-Host $_ }
+Log | Select-String '화면이 떴어요|창과 트레이|못했어요|멈췄어요|끝냈어요' | ForEach-Object { Write-Host $_ }
 
 # ---- 켜진 채로 지우기
 $p = Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait -PassThru

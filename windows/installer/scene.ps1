@@ -26,24 +26,26 @@ function Tray-Icons($name) {
     Shot $name
     $null = Press-In $bar @('Show Hidden Icons', 'Hide', '숨겨진 아이콘 표시', '숨기기') 3
 }
+# 그 창과 그 안에 적힌 글 모두
+function Words($h) { $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ' }
 # 설치 화면을 처음부터 끝까지. 켜진 채로 다시 까는 것이기도 하다
 function Setup-Again {
     $s = Start-Process $Setup '/LANG=1042' -PassThru
     $asked = Wait-For { $s.Refresh(); $s.MainWindowHandle -ne 0 } 20
     Start-Sleep 1
     Shot '10-설치-처음' $s.MainWindowHandle
-    $words = $UI::FromHandle($s.MainWindowHandle).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' '
-    $korean = $words -match '한 줄로 맡기면'
+    $korean = (Words $s.MainWindowHandle) -match '한 줄로 맡기면'
     Row '설치 화면이 한국어' $korean 'True' $korean
     $null = [Win]::PostMessage($s.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero)
-    Start-Sleep 8
+    $t = Wait-For { (Words $s.MainWindowHandle) -match '다 깔았어요|아직 켜져' } 60
+    Write-Host "     파일을 바꾸기까지 $t ms"
     Shot '11-설치-끝' $s.MainWindowHandle
     $null = [Win]::PostMessage($s.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero)
     $ended = $s.WaitForExit(20000)
     $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
     Row '설치 화면으로 다시 깔기' "창이 뜸 $($asked -ge 0), 끝남 $ended, plop 이 켜짐 $($w -ge 0)" '' ($asked -ge 0 -and $ended -and $w -ge 0)
     if (-not $ended) {
-        Write-Host ($UI::FromHandle($s.MainWindowHandle).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ')
+        Write-Host (Words $s.MainWindowHandle)
         Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | ForEach-Object { Write-Host "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" }
         $s.Kill()
     }
@@ -66,6 +68,11 @@ $null = Open-Plop
 Start-Sleep 5
 Both '3-홈' { param($n) Shot $n (Window) }
 Shot '3-홈-전체'
+# 우리가 부르지 않은 명령 창이 떠 있으면 누가 띄웠는지 적는다
+Get-CimInstance Win32_Process | Where-Object Name -in 'wsl.exe', 'bash.exe', 'conhost.exe', 'OpenConsole.exe' | ForEach-Object {
+    $up = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)"
+    Write-Host "     $($_.Name) [$($_.CommandLine)] <- $($up.Name) [$($up.CommandLine)]"
+}
 $null = Open-Plop @('--open=thread:1')
 Start-Sleep 5
 Both '3-결과' { param($n) Shot $n (Window) }
