@@ -84,7 +84,7 @@ extension OpenChat {
     public var lastJob: Int? { items.last { if case .result = $0 { true } else { false } }?.job }
 }
 
-private extension Item.Finish {
+private extension Finish {
     var script: String {
         let changes = changes.map { pair in "- " + [pair.before, pair.after].compactMap(\.self).joined(separator: " → ") }
         return ([[title.map { "### \($0)" }, head].compactMap(\.self).joined(separator: "\n\n")] + changes).joined(separator: "\n")

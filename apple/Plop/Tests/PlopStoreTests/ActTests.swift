@@ -9,13 +9,12 @@ import Testing
     @Test func a_press_shows_at_once_and_is_sent_once() async throws {
         let (plop, fake) = try await joined(asks)
         fake.slow(.milliseconds(50))
-        let ask = try #require(plop.work.turns.first)
-        guard case .ask(let card) = ask else { return #expect(Bool(false)) }
-        plop.answer(card, .allow(.once))
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.first), on: turn)
         #expect(plop.work.count == 0)
         #expect(plop.work.jobs.first?.phase == .working(now: nil))
         try await until("보낸다") { fake.calls(.post).count == 1 }
-        #expect(fake.calls(.post)[0].path == "/ask/7" && body(fake.calls(.post)[0]) == ["allow": true, "scope": "once"])
+        #expect(fake.calls(.post)[0].path == "/ask/7" && body(fake.calls(.post)[0]) == ["allow": true])
         try await Task.sleep(for: .milliseconds(100))
         #expect(plop.work.count == 0 && plop.word == nil)
     }
@@ -23,8 +22,8 @@ import Testing
     @Test func a_refused_press_comes_back_with_the_reason() async throws {
         let (plop, fake) = try await joined(asks)
         fake.refuse("/ask/7", 409, "이미 답했거나 없는 확인이에요.")
-        guard case .ask(let card) = plop.work.turns.first else { return #expect(Bool(false)) }
-        plop.answer(card, .deny)
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.last), on: turn)
         #expect(plop.work.count == 0)
         try await until("되돌아온다") { plop.work.count == 1 }
         #expect(plop.word?.text == "이미 답했거나 없는 확인이에요." && plop.word?.kind == .fault)
@@ -46,8 +45,8 @@ import Testing
     @Test func news_that_comes_while_a_press_is_on_its_way_does_not_undo_it() async throws {
         let (plop, fake) = try await joined(asks)
         fake.slow(.milliseconds(80))
-        guard case .ask(let card) = plop.work.turns.first else { return #expect(Bool(false)) }
-        plop.answer(card, .deny)
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.last), on: turn)
         fake.push(["worker": "paused"])
         try await until("소식이 온다") { plop.work.isPaused }
         #expect(plop.work.count == 0)
@@ -69,8 +68,8 @@ import Testing
     @Test func news_that_left_just_before_does_not_bring_the_question_back() async throws {
         let ask: JSON = [["id": 7, "kind": "명령", "job": ["id": 1]]]
         let (plop, fake) = try await joined(["asks": ask, "jobs": [["id": 1, "title": "표", "status": "running", "waiting": true]]])
-        guard case .ask(let card) = plop.work.turns.first else { return #expect(Bool(false)) }
-        plop.answer(card, .deny)
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.last), on: turn)
         try await until("보낸다") { fake.calls(.post).count == 1 }
         try await Task.sleep(for: .milliseconds(20))
         // 받기 전의 모습을 담은 소식이 받았다는 답보다 늦게 온다
@@ -96,10 +95,10 @@ import Testing
         try await until("열린다") { isLoaded ? chat.detail.value != nil : chat.chat?.need != nil }
         fake.slow(.milliseconds(40))
         fake.answer("/threads/12", ["id": 12, "title": "표", "phase": "run", "items": []], after: "/ask/7")
-        let asked = try #require(chat.chat?.need)
+        let asked = try #require(chat.chat.flatMap { Turn($0) })
         // 답하기 바로 앞에 물어본 것은 옛 물음을 들고 뒤늦게 온다
         chat.detail.refresh()
-        plop.answer(asked, in: 12, with: asked.acts[0])
+        plop.press(asked.need.acts[0], on: asked)
         var isSteady = true
         for _ in 0..<40 {
             isSteady = isSteady && chat.chat?.need == nil && chat.chat?.mark == .working && plop.work.count == 0
