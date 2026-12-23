@@ -58,40 +58,17 @@ import PlopData
         if route.isWork, isThinking { isThinking = false }
     }
 
-    /// 날이 바뀌는 자리에만 날짜를 끼운다. 본체에 이미 적힌 말은 보내는 줄에서 뺀다.
+    /// 날이 바뀌는 자리에만 날짜를 끼운다.
     static func rows(_ talk: [Talk], _ sending: [Sending]) -> [Row] {
         var out: [Row] = []
         out.reserveCapacity(talk.count + sending.count + 4)
-        var day: DateComponents?
-        let calendar = Calendar.current
-        var ids = Set<Int>()
+        var line = DayLine()
         for t in talk {
-            ids.insert(t.id)
-            if let at = t.at {
-                let own = calendar.dateComponents([.year, .month, .day], from: at)
-                if own != day {
-                    day = own
-                    out.append(.day(Days.name(at)))
-                }
-            }
+            if let day = line.turn(to: t.at) { out.append(.day(day)) }
             out.append(.talk(t))
         }
-        for s in sending {
-            if case .sent(let talk?) = s.state, ids.contains(talk) { continue }
-            out.append(.sending(s))
-        }
-        return out
+        return out + sending.map(Row.sending)
     }
-}
 
-/// 날짜를 부르는 말. 만들 때 한 번만 하고 화면은 글만 받는다.
-enum Days {
-    static func name(_ date: Date, now: Date = .now) -> String {
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) { return say("오늘") }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return say("어제") }
-        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        return sameYear
-            ? date.formatted(.dateTime.month(.wide).day().weekday(.wide)) : date.formatted(.dateTime.year().month(.wide).day())
-    }
+    func turnDay() { rows = Self.rows(talk, sending) }
 }

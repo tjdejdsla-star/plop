@@ -15,13 +15,16 @@ import PlopData
     public private(set) var isLoading = false
 
     @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private var query: Query<Value>
+    @ObservationIgnored private(set) var query: Query<Value>
     /// 본체가 준 것. 보이는 것은 여기에 `covers` 를 덧씌운 것이다.
     @ObservationIgnored private var truth: Value?
     @ObservationIgnored private var covers: [(id: Int, edit: (inout Value) -> Void)] = []
     @ObservationIgnored private var last = 0
     @ObservationIgnored private var watchers = 0
+    /// 가진 것이 옛것일 수 있다.
     @ObservationIgnored private var isStale = true
+    /// 다시 가져와 달라는 말이 있었다.
+    @ObservationIgnored private var isWanted = false
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private let arrive: (Value) -> Void
 
@@ -35,7 +38,7 @@ import PlopData
     public func watch() async {
         watchers += 1
         defer { watchers -= 1 }
-        if isStale || truth == nil { refresh() }
+        if isStale { refresh() }
         let (still, end) = AsyncStream<Never>.makeStream()
         await withTaskCancellationHandler {
             for await _ in still {}
@@ -46,8 +49,9 @@ import PlopData
 
     /// 지금 다시 가져온다.
     public func refresh() {
-        isStale = true
+        isWanted = true
         guard loading == nil else { return }
+        if truth == nil { isLoading = true }
         loading = Task { await load() }
     }
 
@@ -57,11 +61,11 @@ import PlopData
         await loading?.value
     }
 
-    /// 다른 것을 묻는다(찾는 말이나 거르개가 바뀔 때). 보이던 것은 새것이 올 때까지 둔다.
+    /// 다른 것을 묻는다(거르개가 바뀔 때). 보이던 것은 새것이 올 때까지 둔다.
     func ask(_ query: Query<Value>) {
         guard query.call != self.query.call else { return }
         self.query = query
-        refresh()
+        touch()
     }
 
     /// 달라졌다는 소식. 보는 사람이 있을 때만 가져온다.
@@ -71,44 +75,45 @@ import PlopData
     }
 
     private func load() async {
-        isLoading = truth == nil
-        while isStale {
-            isStale = false
+        while isWanted {
+            (isWanted, isStale) = (false, false)
             let asked = query.call
             do throws(Fault) {
                 let new = try await wire.ask(query)
-                // 묻는 사이 달라졌다는 소식이 왔으면 이 답은 옛것이다. 아직 보이는 것이 없을 때만 먼저 보인다
-                if asked == query.call, !isStale || truth == nil { put(new) }
+                // 묻는 사이 또 달라졌으면 이 답은 옛것이다. 아직 보이는 것이 없을 때만 먼저 보인다
+                if asked == query.call, !isWanted || truth == nil { put(new) }
             } catch {
-                if truth == nil { fault = error }
-                // 이어지면 가게가 다시 두드린다
                 isStale = true
-                break
+                // 그 사이 다른 것을 물었으면 그것은 해 본다
+                guard asked == query.call else { continue }
+                if truth == nil { fault = error }
+                isWanted = false
             }
         }
-        isLoading = false
+        if isLoading { isLoading = false }
         loading = nil
     }
 
     /// 본체가 준 새것.
     func put(_ new: Value) {
         truth = new
-        fault = nil
+        if fault != nil { fault = nil }
         draw()
     }
 
     // MARK: 먼저 보이기
 
-    /// 본체의 답을 기다리지 않고 바꿔 보인다. `uncover` 할 때까지 새것이 와도 그 위에 덧씌운다.
-    func cover(_ edit: @escaping (inout Value) -> Void) -> Int {
+    /// 본체의 답을 기다리지 않고 바꿔 보인다. 끝맺을 때까지는 새것이 와도 그 위에 덧씌운다.
+    func cover(_ edit: @escaping (inout Value) -> Void) -> Cover {
         last += 1
-        covers.append((last, edit))
+        let id = last
+        covers.append((id, edit))
         draw()
-        return last
+        return { [weak self] keeps in self?.uncover(id, keeps: keeps) }
     }
 
-    /// `keeps` 면 본체가 받은 것이다. 새것이 올 때까지 바뀐 채로 둔다.
-    func uncover(_ id: Int, keeps: Bool) {
+    /// 본체가 받은 것이면 새것이 올 때까지 바뀐 채로 둔다.
+    private func uncover(_ id: Int, keeps: Bool) {
         guard let i = covers.firstIndex(where: { $0.id == id }) else { return }
         let edit = covers.remove(at: i).edit
         if keeps, var new = truth {
@@ -125,5 +130,42 @@ import PlopData
         guard new != value else { return }
         value = new
         arrive(new)
+    }
+}
+
+/// 달라졌다는 소식을, 그것을 보고 있는 선반에만 전한다.
+final class Nudges {
+    private struct Entry {
+        weak var shelf: AnyObject?
+        var call: Call
+        var keys: Set<String>
+        var touch: () -> Void
+    }
+    private var entries: [Entry] = []
+
+    /// 선반을 만들어 이어 둔다. `keys` 는 이 선반이 귀를 기울이는 본체의 칸.
+    func shelf<T>(_ wire: Wire, _ query: Query<T>, on keys: Set<String>, arrive: @escaping (T) -> Void = { _ in }) -> Shelf<T> {
+        let shelf = Shelf(wire, query, arrive: arrive)
+        entries.removeAll { $0.shelf == nil }
+        entries.append(Entry(shelf: shelf, call: query.call, keys: keys, touch: { [weak shelf] in shelf?.touch() }))
+        return shelf
+    }
+
+    /// 같은 것을 묻는 선반을 누가 들고 있으면 그것을 함께 쓴다. 화면이 그릴 때마다 불러도 다시 묻지 않는다.
+    func shared<T>(_ wire: Wire, _ query: Query<T>, on keys: Set<String>) -> Shelf<T> {
+        known(query.call) ?? shelf(wire, query, on: keys)
+    }
+
+    func known<T>(_ call: Call) -> Shelf<T>? {
+        entries.lazy.filter { $0.call == call }.compactMap { $0.shelf as? Shelf<T> }.first
+    }
+
+    func touch(_ keys: Set<String>) {
+        for entry in entries where !entry.keys.isDisjoint(with: keys) { entry.touch() }
+    }
+
+    /// 줄이 끊긴 사이의 소식은 놓쳤다. 모두 옛것일 수 있다.
+    func touchAll() {
+        for entry in entries { entry.touch() }
     }
 }

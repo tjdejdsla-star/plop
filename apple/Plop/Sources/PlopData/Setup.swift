@@ -48,12 +48,13 @@ public struct Phones: Readable {
 /// 폰이 찍을 짝짓기 그림의 글.
 public struct Pairing: Readable {
     public var code: String
+    /// 이때까지만 쓸 수 있다.
     public var until: Date?
 
     public init?(_ json: JSON) {
         guard let code = json["qr"].text ?? json["url"].text ?? json["code"].text ?? json.text else { return nil }
         self.code = code
-        until = json["until"].date ?? json["expires"].date
+        until = json["expires_in"].double.map { Date(timeIntervalSinceNow: $0) }
     }
 }
 

@@ -21,6 +21,8 @@ import PlopData
     @ObservationIgnored private var world = World()
     @ObservationIgnored private var sending: [Sending] = []
     @ObservationIgnored private let desk = Desk()
+    /// 열린 스레드에 나타난 말들. 보내는 줄에서 걷는다.
+    @ObservationIgnored var arrived: (Set<Int>) -> Void = { _ in }
 
     private struct Weak { weak var chat: OpenChat? }
     /// 선반이 만들어질 때는 아직 `self` 가 없어서 사이에 둔다.
@@ -64,17 +66,17 @@ import PlopData
         if let chat = open[id]?.chat { return chat }
         let known = (world.pending + world.running).first { $0.id == id }
         let row = bench.value?.first { $0.id == id }
-        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges)
+        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges) { [weak self] in self?.arrived($0) }
         chat.take(world, before: world, sending: sending)
         open[id] = Weak(chat: chat)
         return chat
     }
 
     func refresh(_ id: Int) { open[id]?.chat?.detail.refresh() }
-    func change(_ id: Int, _ edit: @escaping (inout Chat) -> Void) { open[id]?.chat?.change(edit) }
-    func answered(_ id: Int, _ need: Need) { open[id]?.chat?.answered(need) }
+    /// 열어 둔 스레드의 머리도 함께 바꿔 보인다. 열려 있지 않으면 할 일이 없다.
+    func cover(_ id: Int, _ edit: @escaping (inout Chat) -> Void) -> Cover { open[id]?.chat?.cover(edit) ?? { _ in } }
 
-    public func list(project: String?) -> Shelf<[Chat]> { nudges.shelf(wire, API.threads(project: project ?? "-", limit: 200), on: ["inbox"]) }
+    public func list(project: String?) -> Shelf<[Chat]> { nudges.shared(wire, API.threads(project: project ?? "-", limit: 200), on: ["inbox"]) }
 }
 
 /// 열어 둔 스레드 하나.
@@ -94,12 +96,14 @@ import PlopData
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var whole: Detail?
     @ObservationIgnored private var streams: [Int: PlopData.Stream] = [:]
+    @ObservationIgnored private let arrived: (Set<Int>) -> Void
 
     private final class Hook { weak var chat: OpenChat? }
 
-    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges) {
+    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges, arrived: @escaping (Set<Int>) -> Void) {
         self.id = id
         self.wire = wire
+        self.arrived = arrived
         chat = known
         draft = row?.draft ?? ""
         rev = row?.rev ?? 0
@@ -116,9 +120,13 @@ import PlopData
 
     private func arrive(_ new: Detail) {
         whole = new
-        let done = Set(new.items.compactMap(\.said).filter(\.isDone).map(\.id))
-        streams = streams.filter { !done.contains($0.key) }
+        let said = new.items.compactMap(\.said)
+        streams = streams.filter { id, _ in !said.contains { $0.id == id && $0.isDone } }
         draw()
+        // 본체에 적힌 말은 보내는 줄에서 뺀다. 같은 순간에 바꿔야 두 번 보이거나 사라져 보이지 않는다
+        let talks = Set(said.map(\.id))
+        sending.removeAll { if case .sent(let talk?) = $0.state { talks.contains(talk) } else { false } }
+        arrived(talks)
     }
 
     private func draw() {
@@ -148,12 +156,7 @@ import PlopData
 
     /// 이 스레드와 상관있는 것이 달라졌을 때만 다시 가져온다.
     func take(_ world: World, before old: World, sending: [Sending]) {
-        let said = Set((whole?.items ?? []).compactMap(\.said).map(\.id))
-        let mine = sending.filter { s in
-            guard s.line.thread == id else { return false }
-            if case .sent(let talk?) = s.state { return !said.contains(talk) }
-            return true
-        }
+        let mine = sending.filter { $0.line.thread == id }
         if self.sending != mine { self.sending = mine }
         let (was, now) = (old.card(id), world.card(id))
         if whole == nil, let now, chat != now { chat = now }
@@ -161,21 +164,13 @@ import PlopData
         if was != now || old.part(jobs) != world.part(jobs) { detail.touch() }
     }
 
-    /// 답한 물음을 바로 거두고 하는 중으로 보인다.
-    func answered(_ need: Need) {
-        change { chat in
-            chat.need = nil
-            chat.mark = .working
-        }
-    }
-
-    /// 머리만 먼저 바꿔 보인다. 보내는 일은 부른 쪽이 하고, 온전한 것은 곧 다시 가져온다.
-    func change(_ edit: @escaping (inout Chat) -> Void) {
-        if var head = chat {
+    /// 머리를 먼저 바꿔 보인다. 온전한 것이 아직 없으면 알던 머리에만 한다.
+    func cover(_ edit: @escaping (inout Chat) -> Void) -> Cover {
+        if whole == nil, var head = chat {
             edit(&head)
             chat = head
         }
-        detail.uncover(detail.cover { edit(&$0.chat) }, keeps: true)
+        return detail.cover { edit(&$0.chat) }
     }
 
     // MARK: 쓰다 만 말

@@ -32,18 +32,20 @@ import PlopData
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }
 
     @ObservationIgnored let wire: Wire
+    @ObservationIgnored let outbox: Outbox
+    @ObservationIgnored var deed: Deed?
+    @ObservationIgnored var hush: Task<Void, Never>?
+    @ObservationIgnored var words = 0
+
     @ObservationIgnored private var live: Live?
     @ObservationIgnored private let cache: Cache
     @ObservationIgnored private let nudges = Nudges()
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
-    @ObservationIgnored private(set) var truth: World
+    @ObservationIgnored private var truth: World
     @ObservationIgnored private var guesses: [(id: Int, edit: (inout World) -> Void)] = []
     @ObservationIgnored private var last = 0
     /// 아직 쓰는 중인 답. 소식 한 칸이 새로 와도 쓰던 글이 되돌아가지 않게 따로 든다.
     @ObservationIgnored private var streams: [Int: PlopData.Stream] = [:]
-    @ObservationIgnored let outbox: Outbox
-    @ObservationIgnored let undos = Undos()
-    @ObservationIgnored var hush: Task<Void, Never>?
 
     /// `folder` 에 마지막으로 본 것과 못 보낸 말을 남긴다. nil 이면 남기지 않는다.
     public init(id: String, name: String, over transport: any Transport, keeping folder: URL? = nil) {
@@ -67,15 +69,21 @@ import PlopData
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save($0) }) { [weak self] in self?.hear($0) }
+        threads.arrived = { [weak outbox] in outbox?.drop(seen: $0) }
         draw()
+    }
+
+    deinit {
+        // 가게가 사라졌는데 줄만 남아 있지 않게
+        Task { [live] in await live?.stop() }
     }
 
     // MARK: 켜고 끄기
 
-    /// 보이기 시작했다. 이미 이어져 있으면 끊긴 데가 없는지만 본다.
-    public func wake() {
+    /// 보이기 시작했다. 이미 이어져 있으면 살아 있는지만 본다. `isNewPath` 면 앞의 줄은 죽은 것으로 친다.
+    public func wake(isNewPath: Bool = false) {
         guard let live else { return }
-        Task { await live.start() }
+        Task { await live.start(afresh: isNewPath) }
     }
 
     /// 폰이 뒤로 갔다. 줄을 놓고, 되돌리기를 기다리던 것은 지금 보낸다.
@@ -97,43 +105,48 @@ import PlopData
 
     private func hear(_ event: Live.Event) {
         switch event {
+        case .joined(let world, let keys):
+            if !keys.isEmpty { take(world) }
+            if reach != .live { reach = .live }
+            nudges.touchAll()
+            sendNext()
         case .world(let world, let keys):
-            truth = world
-            streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }
-            draw()
+            take(world)
             nudges.touch(keys)
         case .stream(let stream):
             streams[stream.id] = stream
             draw()
             threads.hear(stream)
-        case .route(let route):
-            home.hear(route)
-        case .bench:
-            nudges.touch(["bench"])
-        case .ring(let ring):
-            self.ring(ring)
-        case .reach(let new):
-            guard reach != new else { return }
-            reach = new
-            if new == .live {
-                nudges.touchFailed()
-                Task { await sendWaiting() }
-            }
+        case .route(let route): home.hear(route)
+        case .bench: nudges.touch(["bench"])
+        case .ring(let ring): self.ring(ring)
+        case .lost(let new): if reach != new { reach = new }
         }
     }
 
-    // MARK: 먼저 보이기
-
-    /// 본체의 답을 기다리지 않고 바꿔 보인다.
-    func guess(_ edit: @escaping (inout World) -> Void) -> Int {
-        last += 1
-        guesses.append((last, edit))
+    private func take(_ world: World) {
+        truth = world
+        streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }
+        outbox.drop(seen: Set(world.talk.map(\.id)))
         draw()
-        return last
     }
 
-    /// `keeps` 면 본체가 받은 것이다. 소식이 올 때까지 바뀐 채로 둔다.
-    func unguess(_ id: Int, keeps: Bool) {
+    /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
+    func turnDay() { home.turnDay() }
+
+    // MARK: 먼저 보이기
+
+    /// 본체의 답을 기다리지 않고 바꿔 보인다. 끝맺을 때까지는 소식이 와도 그 위에 덧씌운다.
+    func guess(_ edit: @escaping (inout World) -> Void) -> Cover {
+        last += 1
+        let id = last
+        guesses.append((id, edit))
+        draw()
+        return { [weak self] keeps in self?.unguess(id, keeps: keeps) }
+    }
+
+    /// 본체가 받은 것이면 소식이 올 때까지 바뀐 채로 둔다.
+    private func unguess(_ id: Int, keeps: Bool) {
         guard let i = guesses.firstIndex(where: { $0.id == id }) else { return }
         let edit = guesses.remove(at: i).edit
         if keeps { edit(&truth) }
@@ -144,8 +157,9 @@ import PlopData
     func draw() {
         var seen = truth
         for guess in guesses { guess.edit(&seen) }
-        for i in seen.talk.indices where !seen.talk[i].isDone {
-            if let stream = streams[seen.talk[i].id], stream.text.count >= seen.talk[i].text.count {
+        if !streams.isEmpty {
+            for i in seen.talk.indices where !seen.talk[i].isDone {
+                guard let stream = streams[seen.talk[i].id], stream.text.utf8.count >= seen.talk[i].text.utf8.count else { continue }
                 seen.talk[i].text = stream.text
                 seen.talk[i].isDone = stream.isDone
                 seen.talk[i].hasFailed = stream.hasFailed
@@ -157,34 +171,5 @@ import PlopData
         memos.take(seen)
         auto.take(seen)
         settings.take(seen)
-    }
-}
-
-/// 달라졌다는 소식을, 그것을 보고 있는 선반에만 전한다.
-final class Nudges {
-    private struct Entry {
-        weak var shelf: AnyObject?
-        var keys: Set<String>
-        var touch: () -> Void
-        var isFailed: () -> Bool
-    }
-    private var entries: [Entry] = []
-
-    /// 선반을 만들어 이어 둔다. `keys` 는 이 선반이 귀를 기울이는 본체의 칸.
-    func shelf<T>(_ wire: Wire, _ query: Query<T>, on keys: Set<String>, arrive: @escaping (T) -> Void = { _ in }) -> Shelf<T> {
-        let shelf = Shelf(wire, query, arrive: arrive)
-        entries.removeAll { $0.shelf == nil }
-        entries.append(
-            Entry(shelf: shelf, keys: keys, touch: { [weak shelf] in shelf?.touch() }, isFailed: { [weak shelf] in shelf?.fault != nil }))
-        return shelf
-    }
-
-    func touch(_ keys: Set<String>) {
-        for entry in entries where !entry.keys.isDisjoint(with: keys) { entry.touch() }
-    }
-
-    /// 다시 이어졌다. 못 가져왔던 것을 다시 가져온다.
-    func touchFailed() {
-        for entry in entries where entry.isFailed() { entry.touch() }
     }
 }

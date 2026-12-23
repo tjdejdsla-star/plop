@@ -5,14 +5,16 @@ import PlopData
 actor Live {
     /// 가게가 듣는 소식.
     enum Event: Sendable {
-        /// 지금의 모든 것과, 이번에 달라진 칸.
+        /// 이어졌다. 지금의 모든 것과, 앞에 알던 것에서 달라진 칸.
+        case joined(World, Set<String>)
+        /// 그 뒤로 달라진 것.
         case world(World, Set<String>)
         case stream(PlopData.Stream)
         case route(Route)
         case ring(Ring)
         /// 작업실의 줄이 달라졌다.
         case bench
-        case reach(Plop.Reach)
+        case lost(Plop.Reach)
     }
 
     private let transport: any Transport
@@ -38,8 +40,14 @@ actor Live {
         self.tell = tell
     }
 
-    func start() {
-        guard run == nil else { return wake() }
+    /// 이어져 있지 않으면 기다리지 말고 지금 잇는다. `afresh` 면 있던 줄도 버린다(네트워크가 바뀌었을 때).
+    func start(afresh: Bool = false) {
+        failures = 0
+        nap?.cancel()
+        // 앞 앱에 가려진 동안 줄이 말없이 죽었을 수 있다. 숨소리를 한 번 놓쳤으면 새로 잇는다
+        guard run == nil || afresh || ContinuousClock.now - heard > .seconds(30) else { return }
+        run?.cancel()
+        heard = .now
         run = Task { await loop() }
     }
 
@@ -49,19 +57,6 @@ actor Live {
         run = nil
         nap = nil
         save(raw.fields)
-    }
-
-    /// 기다리지 말고 지금 이어 본다(앱을 다시 열었거나 네트워크가 바뀌었을 때).
-    func wake() {
-        failures = 0
-        nap?.cancel()
-        // 살아 있는 척하는 줄일 수 있다. 조금만 더 기다려 본다
-        if ContinuousClock.now - heard > .seconds(30) { restart() }
-    }
-
-    private func restart() {
-        run?.cancel()
-        run = Task { await loop() }
     }
 
     private func loop() async {
@@ -112,8 +107,7 @@ actor Live {
         case "state":
             failures = 0
             let changed = raw.replace(json.fields)
-            if !changed.isEmpty { await tell(.world(raw.world, changed)) }
-            await tell(.reach(.live))
+            await tell(.joined(raw.world, changed))
             save(raw.fields)
         case "part":
             var changed = Set(json["set"].fields.compactMap { key, value in raw.take(key, value) ? key : nil })
@@ -137,13 +131,14 @@ actor Live {
         guard !hasFallenBack else { return }
         hasFallenBack = true
         let whole = try await Wire(transport).ask(API.state)
-        await tell(.world(raw.world, raw.replace(whole.fields)))
+        let changed = raw.replace(whole.fields)
+        await tell(.world(raw.world, changed))
     }
 
     private func lost(_ fault: Fault) async {
         failures += 1
         // 잠깐 끊긴 것은 말하지 않는다. 화면이 깜빡이기만 한다
-        if fault == .unpaired { await tell(.reach(.unpaired)) } else if failures > 1 { await tell(.reach(.away)) }
+        if fault == .unpaired { await tell(.lost(.unpaired)) } else if failures > 1 { await tell(.lost(.away)) }
     }
 
     private func rest() async {

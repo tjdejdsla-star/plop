@@ -29,8 +29,10 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     @ObservationIgnored private let folder: URL?
     @ObservationIgnored private let connect: (Computer) -> (any Transport)?
     @ObservationIgnored private let watch = NWPathMonitor()
+    @ObservationIgnored private var dawn: Task<Void, Never>?
     @ObservationIgnored private var isShown = false
-    @ObservationIgnored private var path: String?
+    /// 지금 나가는 길(Wi-Fi, 셀룰러). 바깥 nil 은 아직 모름, 안쪽 nil 은 길이 없음.
+    @ObservationIgnored private var path: String??
 
     private struct Kept: Codable {
         var all: [Computer]
@@ -45,7 +47,9 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
             .flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         all = kept?.all ?? []
         if let first = all.first(where: { $0.id == kept?.chosen }) ?? all.first { plop = make(first) }
-        listen()
+        dawn = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in }) { self?.plop?.turnDay() }
+        }
     }
 
     /// Mac 앱. 본체의 자료 폴더에 적힌 문 번호로 찾아간다.
@@ -58,7 +62,10 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
         }
     }
 
-    deinit { watch.cancel() }
+    deinit {
+        watch.cancel()
+        dawn?.cancel()
+    }
 
     public var chosen: String? { plop?.id }
 
@@ -134,7 +141,8 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     }
 
     /// Wi-Fi 와 셀룰러를 오가면 앞의 줄은 죽어 있다. 바뀐 순간 바로 다시 잇는다.
-    private func listen() {
+    /// 바로 이 컴퓨터의 본체에 닿는 길은 네트워크와 상관없어서 Mac 앱은 부르지 않는다.
+    public func followNetwork() {
         watch.pathUpdateHandler = { [weak self] path in
             let way = path.status == .satisfied ? path.availableInterfaces.first.map { "\($0.name)" } ?? "on" : nil
             Task { @MainActor in self?.moved(to: way) }
@@ -143,8 +151,10 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     }
 
     private func moved(to way: String?) {
-        defer { path = way }
-        guard let way, way != path, isShown else { return }
-        plop?.wake()
+        let before = path
+        path = .some(way)
+        // 처음 알려 주는 것은 바뀐 것이 아니다
+        guard let before, let way, way != before, isShown else { return }
+        plop?.wake(isNewPath: true)
     }
 }

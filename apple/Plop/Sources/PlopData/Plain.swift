@@ -36,7 +36,10 @@ public enum Plain {
 
     /// 줄 앞의 #, -, > 와 글 속의 **, `, [글](주소) 를 걷는다.
     private static func unmark(_ raw: Substring) -> String {
-        var s = raw.drop { $0.isWhitespace || $0 == "#" || $0 == ">" }
+        var s = raw.drop { $0.isWhitespace || $0 == ">" }
+        // "# 제목" 의 # 만. "#7" 은 번호다
+        let title = s.drop { $0 == "#" }
+        if title.first?.isWhitespace != false { s = title.drop(while: \.isWhitespace) }
         while let first = s.first, "-*•".contains(first), s.dropFirst().first == " " { s = s.dropFirst(2) }
         for box in ["[ ] ", "[x] ", "[X] "] where s.hasPrefix(box) { s = s.dropFirst(4) }
         var out = ""

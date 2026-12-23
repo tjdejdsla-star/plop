@@ -11,8 +11,6 @@ import PlopData
 
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
-    @ObservationIgnored private var open: [Int: Weak] = [:]
-    private struct Weak { weak var shelf: Shelf<Memo>? }
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
@@ -27,22 +25,19 @@ import PlopData
 
     /// 메모 하나를 연다. 목록에서 알던 것을 먼저 보인다.
     public func open(_ id: Int) -> Shelf<Memo> {
-        if let shelf = open[id]?.shelf { return shelf }
-        let shelf = nudges.shelf(wire, API.memo(id), on: ["memos"])
-        if let known = page.value?.items.first(where: { $0.id == id }) { shelf.put(known) }
-        open[id] = Weak(shelf: shelf)
+        let shelf = nudges.shared(wire, API.memo(id), on: ["memos"])
+        if shelf.value == nil, let known = page.value?.items.first(where: { $0.id == id }) { shelf.put(known) }
         return shelf
     }
 
     func arrive(_ memo: Memo) {
-        open[memo.id]?.shelf?.put(memo)
+        (nudges.known(API.memo(memo.id).call) as Shelf<Memo>?)?.put(memo)
         page.touch()
     }
 
-    /// 열어 둔 메모에도 같은 것을 바꿔 보인다. 보내는 일은 목록 쪽에서 한다.
-    func change(_ id: Int, _ edit: @escaping (inout Memo) -> Void) {
-        guard let shelf = open[id]?.shelf else { return }
-        shelf.uncover(shelf.cover(edit), keeps: true)
+    /// 열어 둔 메모에도 같은 것을 바꿔 보인다.
+    func cover(_ id: Int, _ edit: @escaping (inout Memo) -> Void) -> Cover {
+        (nudges.known(API.memo(id).call) as Shelf<Memo>?)?.cover(edit) ?? { _ in }
     }
 }
 
@@ -59,7 +54,7 @@ import PlopData
     }
 
     /// 프로젝트 방. 화면이 들고 있는 동안만 새것으로 맞춘다.
-    public func room(_ name: String) -> Shelf<RoomPage> { nudges.shelf(wire, API.room(name), on: ["inbox", "jobs", "done", "asks", "talk"]) }
+    public func room(_ name: String) -> Shelf<RoomPage> { nudges.shared(wire, API.room(name), on: ["inbox", "jobs", "done", "asks", "talk"]) }
     /// 더 오래된 것.
     public func older(_ name: String, than date: Date) async -> RoomPage? { try? await wire.ask(API.room(name, before: date)) }
 }
@@ -87,11 +82,11 @@ import PlopData
     }
 
     /// 달력의 며칠.
-    public func days(from: String, to: String) -> Shelf<[Day]> { nudges.shelf(wire, API.days(from: from, to: to), on: ["schedule", "today"]) }
+    public func days(from: String, to: String) -> Shelf<[Day]> { nudges.shared(wire, API.days(from: from, to: to), on: ["schedule", "today"]) }
     /// 적은 말을 어떻게 알아들었는지.
     public func preview(_ form: API.BookingForm) async -> BookingDraft? { try? await wire.ask(API.preview(booking: form)) }
     /// 만들고 있는 기능의 계획.
-    public func plan(_ id: String) -> Shelf<AddonPlan> { nudges.shelf(wire, API.plan(id), on: ["addons"]) }
+    public func plan(_ id: String) -> Shelf<AddonPlan> { nudges.shared(wire, API.plan(id), on: ["addons"]) }
 }
 
 /// 설정.
@@ -128,8 +123,8 @@ import PlopData
         if depth != world.depth { depth = world.depth }
     }
 
-    public func log(days: Int = 7) -> Shelf<[Passed]> { nudges.shelf(wire, API.permissionLog(days: days), on: []) }
-    public func sheet(_ id: String) -> Shelf<Sheet> { nudges.shelf(wire, API.sheet(id), on: ["me"]) }
+    public func log(days: Int = 7) -> Shelf<[Passed]> { nudges.shared(wire, API.permissionLog(days: days), on: []) }
+    public func sheet(_ id: String) -> Shelf<Sheet> { nudges.shared(wire, API.sheet(id), on: ["me"]) }
 }
 
 /// 찾기. 글이 바뀌고 잠깐 멈추면 찾는다.
@@ -181,8 +176,8 @@ import PlopData
         terminals = nudges.shelf(wire, API.terminals, on: ["terms"])
     }
 
-    public func folder(_ path: String, in root: String) -> Shelf<Folder> { nudges.shelf(wire, API.folder(path, in: root), on: []) }
-    public func page(_ path: String, in root: String) -> Shelf<Page> { nudges.shelf(wire, API.page(path, in: root), on: []) }
+    public func folder(_ path: String, in root: String) -> Shelf<Folder> { nudges.shared(wire, API.folder(path, in: root), on: []) }
+    public func page(_ path: String, in root: String) -> Shelf<Page> { nudges.shared(wire, API.page(path, in: root), on: []) }
 
     /// 고친 글을 남기고 새 표를 돌려준다. 다른 데서 먼저 고쳤으면 `Fault.refused(409)`.
     public func save(_ page: Page, in root: String, _ text: String) async throws(Fault) -> String {
