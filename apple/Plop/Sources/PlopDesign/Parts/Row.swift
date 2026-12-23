@@ -48,9 +48,10 @@ public struct Row<Lead: View, Tail: View>: View {
                 Text(title)
                     .type(.row, chosen ? .semibold : room.weight)
                     .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
-                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
+                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
             tail
@@ -144,6 +145,8 @@ struct RowRoom: Equatable {
     var weight: Font.Weight
     /// 오른쪽 글. 목록에서는 시각이라 작고, 설정에서는 고른 값이라 읽는 크기다.
     var note: TypeStep
+    /// 작은 글의 줄 수. 목록은 훑는 것이라 한 줄, 설정의 풀이말은 끝까지 읽혀야 한다.
+    var lines = 1
 
     static let list = RowRoom(
         side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 10), radius: Round.medium,
@@ -151,7 +154,7 @@ struct RowRoom: Equatable {
     )
     static let card = RowRoom(
         side: pick(16, 20), height: pick(44, 52), tall: pick(56, 66), gap: pick(10, 12), radius: 0,
-        weight: .regular, note: pick(.sub, .row)
+        weight: .regular, note: pick(.sub, .row), lines: 2
     )
     static let dense = RowRoom(
         side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),

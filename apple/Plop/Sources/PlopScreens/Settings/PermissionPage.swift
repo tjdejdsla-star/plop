@@ -101,14 +101,19 @@ private struct LevelPlaces: View {
     @State private var isAdding = false
 
     var body: some View {
-        SettingGroup(say("AI 마다"), icons: true) {
-            ForEach(engines) { engine in
-                PlaceRow(engine.name, permission.engines[engine.id], ai: engine.ai) { plop.set(level: $0, for: .engine(engine.id)) }
+        // AI 를 찾는 데는 몇 초가 걸리기도 한다. 그동안 이름만 있고 아래가 비어 보이지 않게 뼈대를 둔다
+        if engines != [] {
+            SettingGroup(say("AI 마다"), icons: true) {
+                if let engines {
+                    ForEach(engines) { engine in
+                        PlaceRow(engine.name, permission.engines[engine.id], ai: engine.ai) { plop.set(level: $0, for: .engine(engine.id)) }
+                    }
+                } else {
+                    SkeletonRows(2, tall: false)
+                }
             }
+            .here("level.engines")
         }
-        .here("level.engines")
-        .task { await plop.settings.engines.watch() }
-        .task { await plop.settings.accounts.watch() }
         SettingGroup(say("프로젝트와 스레드마다"), hint: say("여기에 없는 곳은 위에서 고른 단계를 따라요.")) {
             ForEach(permission.projects.keys.sorted(), id: \.self) { name in
                 PlaceRow(name, permission.projects[name]) { plop.set(level: $0, for: .project(name)) }
@@ -126,12 +131,15 @@ private struct LevelPlaces: View {
             }
         }
         .here("level.places")
+        .task { await plop.settings.engines.watch() }
+        .task { await plop.settings.accounts.watch() }
         .task { await plop.projects.cards.watch() }
         .task { await plop.threads.bench.watch() }
     }
 
-    private var engines: [PlopData.Engine] {
-        guard let all = plop.settings.engines.value else { return [] }
+    /// 아직 모르면 nil.
+    private var engines: [PlopData.Engine]? {
+        guard let all = plop.settings.engines.value else { return nil }
         return Family.all(all, plop.settings.accounts.value ?? []).map(\.engine).filter { $0.link == .ready || permission.engines[$0.id] != nil }
     }
     private var free: [String] { (plop.projects.cards.value ?? []).map(\.name).filter { permission.projects[$0] == nil } }

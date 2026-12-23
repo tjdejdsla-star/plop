@@ -49,6 +49,8 @@ public struct Leaf<Content: View, Tail: View>: View {
             Text(title).type(.head).foregroundStyle(Tone.strong)
         }
         .lineLimit(1)
+        // 위 막대는 높이가 정해져 있다. 두 줄이면 글이 커져도 그 안에 든다
+        .dynamicTypeSize(...(kicker == nil ? .accessibility1 : .xLarge))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
