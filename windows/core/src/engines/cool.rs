@@ -54,6 +54,15 @@ pub fn waits(app: &A) -> Vec<(String, f64)> {
     all.map(|(k, v)| (k.split(':').next().unwrap_or(&k).to_string(), num(&v))).collect()
 }
 
+/// 쉬는 줄 알았던 AI 가 답했다: 한도가 풀렸다. 모델마다 따로 걸린 쉼은 그대로 둔다.
+pub fn answered(app: &A, name: &str) {
+    let mut all = alive(&app.store.get("engine_cool"));
+    if all.shift_remove(name).is_some() {
+        app.store.set("engine_cool", Value::Object(all));
+        app.store.changed();
+    }
+}
+
 /// 쉬게 둔 것을 푼다. name 이 없으면 모두.
 pub fn wake(app: &A, name: Option<&str>) {
     let keep = |v: Map<String, Value>| -> Map<String, Value> {
