@@ -56,13 +56,13 @@ fn since_when(s: &Store, since: f64) -> Option<Value> {
     count(s, &format!("started>={since}"), &format!("created>={since}"))
 }
 
-/// 고른 실행(runs)과 고른 허락 카드(asks)를 센다. 두 조건에는 수만 들어온다.
+/// 고른 실행(runs)과 고른 허락 카드(asks)를 센다. 두 조건에는 수만 들어온다. 사람이 멈춘 것은 오류가 아니다.
 fn count(s: &Store, runs: &str, asks: &str) -> Option<Value> {
     let sums = "SUM(MAX(COALESCE(turns,0),1)) calls, ROUND(COALESCE(SUM(cost),0),4) cost";
     let all = s.one(
         &format!(
             "SELECT COUNT(*) n, {sums}, COALESCE(SUM(input_tokens),0) tin, COALESCE(SUM(output_tokens),0) tout, COALESCE(SUM(cache_read),0) tcr,
-             COALESCE(SUM(cache_write),0) tcw, COALESCE(SUM(duration_ms),0) ms, SUM(ok=0) errors, MIN(started) first, MAX(finished) last FROM runs WHERE {runs}"
+             COALESCE(SUM(cache_write),0) tcw, COALESCE(SUM(duration_ms),0) ms, SUM(ok=0 AND fail IS NOT 'stopped') errors, MIN(started) first, MAX(finished) last FROM runs WHERE {runs}"
         ),
         [],
     )?;
@@ -139,6 +139,7 @@ fn model(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engines::{Fail, Outcome};
     use crate::store::{NewAsk, NewJob};
     use crate::testing::{without_english, Plop};
 
@@ -176,6 +177,16 @@ mod tests {
         );
         assert_eq!(p.call("GET", &format!("/jobs/{id}"), Value::Null).unwrap()["job"]["meter"]["say"], m["say"]);
         assert_eq!(p.call("GET", "/jobs/999/meter", Value::Null), Err(404));
+    }
+
+    #[test]
+    fn a_run_stopped_by_the_person_is_not_an_error() {
+        let (p, id) = plop();
+        for why in [Fail::Stopped, Fail::Limit] {
+            let used = Outcome::failed(why, "").spent(now());
+            p.store().add_run(Some(id), "work", now(), &used, Some("claude"), None);
+        }
+        assert_eq!(job(p.store(), id).unwrap()["errors"], 2, "하나는 앞서 틀린 것, 하나는 한도");
     }
 
     #[test]

@@ -124,6 +124,10 @@ fn the_story_of_a_folder_names_the_jobs() {
     let (_, v) = blame(3);
     assert_eq!((&v["job"], &v["title"], v["commit"].as_str().map(str::len)), (&json!(id), &json!("첫 줄 고치기"), Some(12)), "{v}");
     assert_eq!((blame(4), blame(0).0), ((200, Value::Null), 400), "사람이 쓴 줄에는 일이 없다");
+    // 프로젝트에 묶은 폴더는 이름으로도 찾는다
+    crate::project::rules::save(&d.app, "내 앱", &json!({"dir": at})).unwrap();
+    assert_eq!(get("/site/log?repo=내 앱&n=1").1["branch"], "main");
+    assert_eq!(get("/site/blame?repo=내 앱&path=README.md&line=3").1["job"], json!(id));
 }
 
 #[test]

@@ -376,7 +376,7 @@ impl Store {
     }
 
     // ---- 사용 기록
-    /// AI 를 한 번 돌린 기록. u 는 엔진이 준 쓴 양(input_tokens …, cost, ok).
+    /// AI 를 한 번 돌린 기록. u 는 엔진이 준 쓴 양(input_tokens …, cost, ok)과 못 끝낸 까닭(fail).
     pub fn add_run(&self, jid: Option<i64>, kind: &str, started: f64, u: &Value, engine: Option<&str>, model: Option<&str>) {
         let id = self.ins(
             "INSERT INTO runs(job_id,kind,started,finished,input_tokens,output_tokens,cache_read,cache_write,cost,duration_ms,turns,ok) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -385,7 +385,8 @@ impl Store {
                 num(&u["cost"]), int(&u["duration_ms"]), int(&u["turns"]), truthy(&u["ok"]) as i64,
             ),
         );
-        self.x("UPDATE runs SET gemini=?, engine=?, model=? WHERE id=?", (int(&u["gemini"]), engine, model.filter(|m| !m.is_empty()), id));
+        let more = (int(&u["gemini"]), engine, model.filter(|m| !m.is_empty()), u["fail"].as_str(), id);
+        self.x("UPDATE runs SET gemini=?, engine=?, model=?, fail=? WHERE id=?", more);
     }
 }
 

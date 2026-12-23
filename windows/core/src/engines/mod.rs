@@ -227,6 +227,7 @@ impl Outcome {
     pub fn spent(&self, started: f64) -> Value {
         let mut u = if self.usage.is_object() { self.usage.clone() } else { empty_usage() };
         u["ok"] = json!(self.ok());
+        u["fail"] = json!(self.fail.map(Fail::name));
         if int(&u["duration_ms"]) == 0 {
             u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
         }

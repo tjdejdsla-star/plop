@@ -1,7 +1,8 @@
 //! 저장소의 기록(server/workmore.py site_log, diffx.py blame): 무엇이 언제 바뀌었고, 어느 줄을 어느 일이 고쳤나.
 use super::git::git;
 use crate::prelude::*;
-use crate::{paths, threads, workfolders};
+use crate::project::rules;
+use crate::{paths, threads};
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -30,14 +31,15 @@ fn read(out: &str) -> Vec<Commit> {
     out.split('\u{1e}').filter_map(one).collect()
 }
 
-/// 폴더나 프로젝트 이름으로 저장소를 찾는다.
-fn find(s: &Store, repo: &str) -> Result<PathBuf, Bad> {
-    let lost = || Bad::new(404, "그 저장소를 찾지 못했어요.");
+/// 폴더의 길이나 프로젝트의 이름이 가리키는 폴더.
+fn place(s: &Store, repo: &str) -> Option<PathBuf> {
     let given = conf::expand(repo);
-    let dir = if given.is_absolute() { given } else { PathBuf::from(workfolders::kept(s, repo).ok_or_else(lost)?) };
-    if !paths::plain(&dir.to_string_lossy()) || !dir.is_dir() {
-        return Err(lost());
-    }
+    let dir = if given.is_absolute() { given } else { rules::dir(s, repo)? };
+    (paths::plain(&dir.to_string_lossy()) && dir.is_dir()).then_some(dir)
+}
+
+fn find(s: &Store, repo: &str) -> Result<PathBuf, Bad> {
+    let dir = place(s, repo).ok_or(Bad::new(404, "그 저장소를 찾지 못했어요."))?;
     top(&dir).ok_or(Bad::new(400, "git 저장소가 아니에요."))
 }
 
@@ -77,10 +79,8 @@ pub fn blame(app: &A, rq: &Rq) -> Res {
     if path.is_empty() || line < 1 {
         return bad(400, "path 와 line(1부터)을 주세요.");
     }
-    let file = match rq.q("repo").filter(|r| !r.is_empty()) {
-        Some(repo) => conf::expand(repo).join(conf::expand(path)),
-        None => conf::expand(path),
-    };
+    let within = rq.q("repo").filter(|r| !r.is_empty()).and_then(|r| place(&app.store, r));
+    let file = within.unwrap_or_default().join(conf::expand(path));
     Ok(wrote(&app.store, &file, line).unwrap_or(Value::Null).into())
 }
 

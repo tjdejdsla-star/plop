@@ -150,6 +150,7 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("jobs", "want", "TEXT"),
     ("runs", "engine", "TEXT"),
     ("runs", "model", "TEXT"),
+    ("runs", "fail", "TEXT"),
     ("talk", "engine", "TEXT"),
     ("jobs", "need", "TEXT"),
     ("jobs", "pick", "TEXT"),
