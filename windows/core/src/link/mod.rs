@@ -20,6 +20,7 @@ mod session;
 mod tests;
 mod wire;
 
+use crate::i18n;
 use crate::prelude::*;
 use devices::{Device, Devices, Push};
 use home::Home;
@@ -236,8 +237,8 @@ impl Link {
             return;
         }
         let note = mail::Note {
-            title: "새 기기가 연결됐어요".into(),
-            body: format!("{}\n모르는 기기면 설정 > PC > 기기에서 끊어 주세요.", new.name),
+            title: i18n::note("새 기기가 연결됐어요"),
+            body: format!("{}\n{}", new.name, i18n::note("모르는 기기면 설정 > PC > 기기에서 끊어 주세요.")),
             collapse: Some("link-new".into()),
             only: Some(others),
             ..mail::Note::default()

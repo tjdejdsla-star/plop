@@ -2,6 +2,7 @@
 use super::frames::CHUNK;
 use super::session::Line;
 use crate::http::{self, Peer};
+use crate::i18n;
 use crate::prelude::*;
 use axum::body::{Body, Bytes};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue};
@@ -80,7 +81,7 @@ impl Ask {
         tokio::task::spawn_blocking(move || {
             let rq = Rq::new(&self.method, &self.path, self.headers, Bytes::from(self.body), from);
             let reply = match closed(&rq) {
-                Some((code, why)) => Reply::Code(code, json!({"ok": false, "error": why})),
+                Some((code, why)) => i18n::during(&rq.headers, || i18n::reply(Reply::Code(code, json!({"ok": false, "error": why})))),
                 None => http::handle(&app, rq),
             };
             http::respond(reply, range)
