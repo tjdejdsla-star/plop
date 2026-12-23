@@ -5,9 +5,10 @@ use super::files;
 use crate::app::A;
 use crate::conf;
 use crate::http::*;
+use crate::project::rules;
 use crate::store::Store;
 use crate::util::*;
-use crate::{os, paths, permissions, work, workfolders};
+use crate::{os, paths, permissions, work};
 use serde_json::{json, Value};
 use std::hash::Hasher;
 use std::path::{Component, Path, PathBuf};
@@ -63,7 +64,7 @@ fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
 pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
     let s = &app.store;
     let (kind, val) = place.split_once(':').unwrap_or((place, ""));
-    let of_project = |name: &str| workfolders::kept(s, name).map(PathBuf::from).filter(|p| p.is_dir());
+    let of_project = |name: &str| rules::dir(s, name);
     match (kind, val.parse::<i64>()) {
         ("", _) => Ok(conf::work_dir()),
         ("site", Ok(id)) => s.job(id).map(|j| work::folder_of(app, &j)).ok_or_else(|| Bad::new(404, "그 일의 작업 자리가 없어요.")),
@@ -71,10 +72,7 @@ pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
             let project = s.one("SELECT project FROM threads WHERE id=?", [id]).and_then(|t| t.os("project").map(String::from));
             Ok(last_job(s, id).map(|j| work::folder_of(app, &j)).or_else(|| of_project(&project?)).unwrap_or_else(conf::work_dir))
         }
-        ("project", _) if !val.trim().is_empty() => {
-            let why = "그 프로젝트의 폴더를 아직 몰라요. 대화에서 ‘폴더 찾기’를 열고 이 프로젝트의 위치를 기억해 주세요.";
-            of_project(val.trim()).ok_or_else(|| Bad::new(404, why))
-        }
+        ("project", _) if !val.trim().is_empty() => rules::must(s, val.trim()),
         _ => Err(Bad::new(400, "where 는 site:번호, thread:번호, project:이름 중 하나예요.")),
     }
 }

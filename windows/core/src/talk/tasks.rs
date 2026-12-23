@@ -55,6 +55,9 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
             if let Some(level) = from.here["perm"].as_str() {
                 s.set(&format!("reqperm:job:{id}"), level);
             }
+            if let Some(site) = from.here["site"].as_str() {
+                crate::site::mode::choose(s, id, site);
+            }
             jobs.push((id, raw.as_str()));
             let pick = prepick(app, id);
             let j = s.job(id).unwrap_or_default();

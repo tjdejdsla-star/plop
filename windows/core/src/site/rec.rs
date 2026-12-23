@@ -26,6 +26,8 @@ pub enum State {
     Undone,
     /// 오래돼 자리만 치웠다. 고친 것은 가지에 있다
     Left,
+    /// 다른 일이 가지와 자리를 이어 쓴다
+    Reused,
 }
 
 impl State {
@@ -93,6 +95,15 @@ pub struct Site {
     /// PR 에 올려 둔 커밋. 그 뒤에 더 고쳤는지 안다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr_tip: Option<String>,
+    /// 프로젝트 규칙에서 온 것: 커밋 첫 줄의 틀, 준비 명령, 원본과 함께 쓰는 폴더, PR 을 권하지 않기
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub setup: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_pr: bool,
 }
 
 impl Site {
@@ -184,7 +195,7 @@ impl Rec {
 
     /// 가지를 올려 합쳐 달라고 할 만한가: 바깥 저장소에서 나왔고 고친 것이 남아 있다.
     pub fn hosted(&self) -> bool {
-        self.sites.iter().any(|s| s.hosted && (s.state.waits() || s.can_undo()))
+        self.sites.iter().any(|s| s.hosted && !s.no_pr && (s.state.waits() || s.can_undo()))
     }
 
     /// 만들어 둔 PR 의 마지막 모습(목록과 단추가 본다). 없으면 Null.

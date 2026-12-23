@@ -189,5 +189,9 @@
   "겹침을 풀다 만 파일이 있어 자리를 치우지 않았어요": "some files still have unresolved overlaps, so the separate folder was kept",
   "고친 것을 가지에 담지 못해 자리를 치우지 않았어요({1})": "the changes couldn’t be saved to the branch, so the separate folder was kept ({1})",
   "{1}: 원본 폴더가 다른 가지({2})에 있어서 못 되돌렸어요": "{1}: couldn’t undo because the original folder is on another branch ({2})",
-  "{1}: 원본 폴더에서 하던 합치기가 끝나지 않아서 못 되돌렸어요": "{1}: couldn’t undo because a merge in the original folder isn’t finished"
+  "{1}: 원본 폴더에서 하던 합치기가 끝나지 않아서 못 되돌렸어요": "{1}: couldn’t undo because a merge in the original folder isn’t finished",
+  "policy 는 ask, run, skip 가운데 하나예요.": "policy must be ask, run, or skip.",
+  "프로젝트 규칙을 적지 못했어요: {1}": "Couldn’t save the project’s rules: {1}",
+  "비밀로 보이는 {1}개({2})는 읽지 않았어요.": "{1} that look secret ({2}) were not read.",
+  "키 보관소에 넣고 프로젝트에 이어 주세요.": "Put them in the key vault and link them to the project."
 }

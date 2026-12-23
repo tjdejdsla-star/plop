@@ -127,7 +127,7 @@ impl Call<'_> {
             tools: if review { Tools::Read } else { Tools::All },
             limit: self.limit,
             job: Some(jid),
-            env: if review { vec![] } else { [crate::keybox::env(app, jid), crate::ports::env(jid)].concat() },
+            env: if review { vec![] } else { [crate::project::env(app, j), crate::keybox::env(app, jid), crate::ports::env(jid)].concat() },
             stream: review || quick,
             light: quick,
             ..Req::new(Role::Work, prompt)

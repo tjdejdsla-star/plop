@@ -96,6 +96,9 @@ fn followup(app: &A, rq: &Rq) -> Res {
     if j.s("status") != "done" {
         return bad(409, "끝난 일에만 이어서 시킬 수 있어요.");
     }
+    if let Some(site) = crate::site::mode::check(d.get("site").unwrap_or(&Value::Null))? {
+        crate::site::mode::choose(&app.store, j.i("id"), &site);
+    }
     followup::say(app, j.i("id"), text).map_err(|why| Bad::new(409, why))?;
     ok()
 }

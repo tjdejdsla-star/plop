@@ -39,6 +39,7 @@ pub mod peers;
 pub mod permissions;
 pub mod pieces;
 pub mod ports;
+pub mod project;
 pub mod prompts;
 pub mod push;
 pub mod result;

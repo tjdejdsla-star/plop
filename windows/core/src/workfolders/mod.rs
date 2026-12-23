@@ -13,6 +13,7 @@ mod words;
 pub use known::{kept, renamed};
 pub use note::note;
 
+use crate::os;
 use crate::prelude::*;
 use auto::{Look, Pick, Place};
 use parking_lot::Mutex;
@@ -158,6 +159,39 @@ pub fn prepare(app: &A, d: &Value) -> Result<Value, Bad> {
 pub fn row(dir: &Path) -> Option<Value> {
     let g = Ground::now();
     g.describe(dir, "cli").map(|f| g.row(&f))
+}
+
+/// 폴더의 이름.
+pub fn called(p: &Path) -> String {
+    place::name_of(p)
+}
+
+/// 프로젝트에 묶어도 되는 폴더의 진짜 자리. wide 는 Super 단계: 숨은 폴더와 설정 폴더까지.
+pub fn bindable(text: &str, wide: bool) -> Result<PathBuf, String> {
+    let g = Ground::now();
+    let Some(p) = g.real(text.trim()).filter(|p| p.is_dir()) else { return Err(format!("없는 폴더예요: {text}")) };
+    if g.barred(&p) {
+        return Err(format!("그 폴더는 묶을 수 없어요: {}", p.display()));
+    }
+    if !wide && !g.safe(&p, true) && !p.starts_with(&g.work) {
+        return Err(format!("그 폴더는 Super 단계에서만 묶을 수 있어요: {}", p.display()));
+    }
+    Ok(p)
+}
+
+/// 프로젝트의 폴더를 정한다. 대화에서 '폴더 찾기'로 기억한 것과 같은 자리다. None 이면 잊는다.
+pub fn bind(s: &Store, name: &str, dir: Option<&Path>) {
+    let g = Ground::now();
+    let row = dir.map(|d| json!({"path": d.to_string_lossy(), "stamp": os::stamp(d)}));
+    // 일할 수 없는 폴더(Super 에서만 묶은 것)를 기억하면 일마다 '없어진 폴더'로 읽힌다
+    if dir.is_none_or(|d| g.safe(d, false)) {
+        known::keep(s, name, row.as_ref());
+    }
+}
+
+/// 이 프로젝트의 폴더: 기억해 둔 것, 없으면 그 프로젝트의 일이 마지막으로 쓴 것.
+pub fn home_of(s: &Store, name: &str) -> Option<String> {
+    kept(s, name).or_else(|| known::used_here(s, &known::Spot { project: name.into(), thread: None }).into_iter().next())
 }
 
 /// 알아서 찾은 것인가(사람이 고른 것이 아니라).

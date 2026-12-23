@@ -3,6 +3,7 @@
 use super::git::{git, last_line, name_tag};
 use super::rec::{Round, Site, State};
 use super::safe;
+use crate::project::note::commit_line;
 use crate::util::*;
 
 const FILES_KEPT: usize = 200;
@@ -57,7 +58,9 @@ pub fn commit(s: &Site, job: i64, title: &str) -> Kept {
     if g.ok(&["diff", "--cached", "--quiet"]) && !g.ok(&["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]) {
         return Kept::Done;
     }
-    let words = format!("plop #{job}: {}", subject(title, "고친 것"));
+    let title = subject(title, "고친 것");
+    let form = s.commit.as_deref().and_then(|form| commit_line(form, job, &title));
+    let words = form.unwrap_or_else(|| format!("plop #{job}: {title}"));
     let mut args = name_tag(&s.dir);
     args.extend(["commit", "--no-verify", "-q", "-m", &words]);
     let made = g.long(&args);

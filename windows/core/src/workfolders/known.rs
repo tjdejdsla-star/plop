@@ -97,7 +97,7 @@ fn uniq(rows: Vec<String>) -> Vec<String> {
 }
 
 /// 이 스레드나 프로젝트의 앞 일들이 쓴 폴더. 새것부터.
-fn used_here(s: &Store, spot: &Spot) -> Vec<String> {
+pub fn used_here(s: &Store, spot: &Spot) -> Vec<String> {
     let jobs = match spot.thread {
         Some(t) => {
             s.q("SELECT j.id,j.entry_id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? ORDER BY j.id DESC LIMIT 40", [t])

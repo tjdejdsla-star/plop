@@ -14,6 +14,8 @@ mod tests;
 mod tty;
 mod ws;
 
+pub use scripts::list as commands;
+
 use crate::prelude::*;
 use parking_lot::RwLock;
 use shell::Shell;
@@ -110,6 +112,16 @@ fn open(app: &A, place: &str, title: &str, size: (u16, u16), shell: Shell, run: 
     let t = tty::open(app, id, want).map_err(|e| Bad::new(500, format!("터미널을 열지 못했어요: {e}")))?;
     terms.0.write().push(t.clone());
     Ok(t)
+}
+
+/// 시작할 껍데기. 이름이 비면 늘 쓰는 것.
+fn shell(name: &str) -> Result<Shell, Bad> {
+    shell::pick(name).ok_or_else(|| Bad::new(500, "이 PC 에서 터미널 프로그램을 찾지 못했어요."))
+}
+
+/// 그 자리에서 명령 하나를 돌리는 터미널을 연다. 터미널의 번호를 준다.
+pub fn run(app: &A, place: &str, title: &str, cmd: &str) -> Result<String, Bad> {
+    open(app, place, title, (100, 30), shell("")?, cmd).map(|t| t.id.clone())
 }
 
 fn start(app: &A) {

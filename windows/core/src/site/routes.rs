@@ -10,6 +10,8 @@ pub fn routes(r: &mut Router) {
     r.get("/site", |_, _| Ok(json!({"items": rec::jobs().into_iter().take(RECENT).map(|id| rec::load(id).status()).collect::<Vec<_>>()}).into()));
     r.get("/site/space", |app, rq| Ok(tidy::space(app, rq.q_on("fresh")).into()));
     r.post("/site/clean", clean);
+    r.get("/site/options", super::mode::options);
+    r.post("/site/{n}/branch", super::mode::rename);
     r.get("/site/{n}", |_, rq| Ok(rec::load(rq.n(0)).status().into()));
     r.post("/site/{n}/undo", undo_all);
     r.post("/site/{n}/merge", |app, rq| Ok(merge(app, still(app, rq)?).into()));

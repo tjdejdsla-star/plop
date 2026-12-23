@@ -34,7 +34,7 @@ pub use ask::at_once;
 pub use desk::{purge, trash};
 pub use keys::palette;
 pub use plan::{heard, needs, tables, THREADS};
-pub use tool::note as tools_note;
+pub use tool::{list as tools, note as tools_note};
 
 /// 켜져 있는 동안만 기억하는 것.
 #[derive(Default)]

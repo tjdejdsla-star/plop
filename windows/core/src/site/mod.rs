@@ -8,6 +8,7 @@
 //!   guide   AI 에게 자리를 알리는 말           diff    변경 창이 볼 자리와 커밋
 //!   file    파일 하나만 되돌리기               routes  화면이 부르는 주소
 //!   rec     기록                               git     git 부르기
+//!   mode    맡길 때 고른 자리와 이어 쓸 가지   share   원본과 함께 쓰는 폴더
 mod card;
 mod copy;
 mod diff;
@@ -15,12 +16,14 @@ mod file;
 pub mod git;
 mod guide;
 mod merge;
+pub mod mode;
 mod open;
 pub mod rec;
 mod repo;
 mod routes;
 mod safe;
 mod settle;
+mod share;
 mod tidy;
 mod undo;
 

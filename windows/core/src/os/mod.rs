@@ -123,6 +123,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
     imp::trash(path)
 }
 
+/// to 자리에서 from 을 그대로 쓰게 잇는다. to 만 지우면 from 은 남는다.
+pub fn link(from: &Path, to: &Path) -> std::io::Result<()> {
+    imp::link(from, to)
+}
+
 /// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
 pub fn idle() -> Option<f64> {
     imp::idle()

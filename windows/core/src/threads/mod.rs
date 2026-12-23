@@ -152,7 +152,9 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 
 fn start(app: &A) {
     tables(&app.store);
-    projects::merge_similar(&app.store);
+    for (from, to) in projects::merge_similar(&app.store) {
+        crate::project::rules::renamed(app, &from, &to);
+    }
     projects::sync_topics(&app.store, None);
     tidy(app);
 }

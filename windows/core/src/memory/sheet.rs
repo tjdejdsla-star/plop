@@ -214,9 +214,14 @@ pub(super) fn sift(text: &str) -> (String, Vec<Value>) {
     (keep.join("\n").trim().to_string() + "\n", skipped)
 }
 
+/// 그 프로젝트의 기억 한 장에 적힌 것(제목과 안내는 뺀다).
+pub fn text(s: &Store, name: &str) -> String {
+    body(&std::fs::read_to_string(project_path(s, name)).unwrap_or_default())
+}
+
 /// 그 프로젝트의 일과 대화에 붙일 덩어리. 적은 것이 없으면 빈 글.
 pub(super) fn note(s: &Store, name: &str) -> String {
-    let body = body(&std::fs::read_to_string(project_path(s, name)).unwrap_or_default());
+    let body = text(s, name);
     if body.is_empty() {
         return String::new();
     }

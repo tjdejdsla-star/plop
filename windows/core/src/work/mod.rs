@@ -29,6 +29,8 @@ mod ram;
 pub mod rest;
 mod review;
 mod routes;
+#[cfg(test)]
+mod rule_tests;
 mod run;
 #[cfg(test)]
 mod ship_tests;
@@ -41,7 +43,7 @@ mod turn;
 mod windows;
 
 pub use desk::owner;
-pub use folders::folder_of;
+pub use folders::{folder_of, home_of};
 pub use followup::{amend, configure, Config};
 
 use crate::app::A;

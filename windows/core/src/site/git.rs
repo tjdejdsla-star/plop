@@ -42,7 +42,7 @@ impl Git<'_> {
         self
     }
 
-    fn call(&self, args: &[&str], limit: Duration) -> Output {
+    pub fn call(&self, args: &[&str], limit: Duration) -> Output {
         let mut c = Command::new(program());
         c.arg("-C").arg(self.dir);
         for set in SET.iter().chain((!self.hooks).then_some(&NO_HOOKS)) {

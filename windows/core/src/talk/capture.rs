@@ -2,7 +2,7 @@
 use super::{attach, once, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, guard, memo, rules, threads, workfolders};
+use crate::{engines, guard, memo, rules, site, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -32,6 +32,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         }
         d["perm"] = Value::Null;
         d["about"] = Value::Null;
+        d["site"] = Value::Null;
     }
     let d = &d;
     let mut text = words(d)?;
@@ -42,6 +43,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         text = ONLY_FILES.into();
     }
     let perm = perm(&d["perm"])?;
+    let site = site::mode::check(&d["site"])?;
     let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
     let to = agent(&app.store, d, &mut text);
     let (att, files) = attach::save(&d["files"])?;
@@ -59,6 +61,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     if folder.is_object() {
         here["folder"] = folder;
     }
+    if let Some(site) = &site {
+        here["site"] = json!(site);
+    }
     let refs = threads::menu::refs_text(&app.store, &d["refs"]);
     if !refs.is_empty() {
         here["refs"] = json!(refs);
@@ -69,6 +74,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let mut out = super::take(app, line)?;
     if files > 0 {
         out["files"] = json!(files);
+    }
+    if let Some(site) = site {
+        out["site"] = json!(site);
     }
     if let Some((level, label)) = perm {
         out["perm"] = json!({"level": level, "label": label});
