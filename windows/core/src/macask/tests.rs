@@ -20,7 +20,11 @@ fn only_system_questions_are_found_with_their_place() {
         window(6, "UserNotificationCenter", 1900.0, 0.0, 400.0, 100.0),
     ];
     let found = find(&all, &DESK);
-    assert_eq!(found.iter().map(|f| (f.id, f.kind.name)).collect::<Vec<_>>(), [(2, "password"), (3, "permission")], "틀, 작은 표시, 화면 밖으로 잘린 것은 뺀다");
+    assert_eq!(
+        found.iter().map(|f| (f.id, f.kind.name)).collect::<Vec<_>>(),
+        [(2, "password"), (3, "permission")],
+        "틀, 작은 표시, 화면 밖으로 잘린 것은 뺀다"
+    );
     assert_eq!(found[1].at, [0.25, 0.5, 0.1, 0.1]);
     assert!(find(&all, &[]).is_empty());
 }

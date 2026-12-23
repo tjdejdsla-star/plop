@@ -91,7 +91,8 @@ pub fn tag(s: &Store, items: &mut [Value]) {
 /// 한 견주기에 든 서로 다른 AI 의 일인가. 저마다 제 자리에서 하므로 한 스레드여도 나란히 돈다. 같은 AI 의 두 모델은 나누던 이야기를 함께 써서 하나씩.
 pub fn side_by_side(s: &Store, a: i64, b: i64) -> bool {
     let (Some((one, rec)), Some((other, _))) = (of(s, a), of(s, b)) else { return false };
-    let ai = |job: i64| rec["jobs"].as_array().into_iter().flatten().find(|j| j["job"] == job).map(|j| st(&j["engine"]).split(':').next().unwrap_or("").to_string());
+    let ai =
+        |job: i64| rec["jobs"].as_array().into_iter().flatten().find(|j| j["job"] == job).map(|j| st(&j["engine"]).split(':').next().unwrap_or("").to_string());
     one == other && ai(a) != ai(b)
 }
 

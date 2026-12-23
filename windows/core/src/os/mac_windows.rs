@@ -19,7 +19,7 @@ extern "C" {
 pub fn all() -> Vec<Window> {
     const SEEN: u32 = 1; // kCGWindowListOptionOnScreenOnly
     const NO_DESKTOP: u32 = 16; // kCGWindowListExcludeDesktopElements
-    // SAFETY: 값만 받는 물음이다. 받은 줄은 Own 이 놓는다
+                                // SAFETY: 값만 받는 물음이다. 받은 줄은 Own 이 놓는다
     let Some(list) = Own::new(unsafe { CGWindowListCopyWindowInfo(SEEN | NO_DESKTOP, 0) }) else { return vec![] };
     cf::each(list.raw(), |one| {
         let mut place = Place::default();

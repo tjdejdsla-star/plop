@@ -101,11 +101,7 @@ fn find(windows: &[Window], displays: &[Place]) -> Vec<Found> {
     let part = |v: f64, of: f64| (v / of * 1e5).round() / 1e5;
     let seat = |p: &Place| [part(p.x - all.x, all.width), part(p.y - all.y, all.height), part(p.width, all.width), part(p.height, all.height)];
     let is_whole = |p: &Place| WIDE.contains(&p.width) && HIGH.contains(&p.height) && displays.iter().any(|d| within(p, d));
-    let asks: Vec<_> = windows
-        .iter()
-        .filter(|w| is_whole(&w.place))
-        .filter_map(|w| KINDS.iter().find(|k| k.owner == w.owner).map(|kind| (w, kind)))
-        .collect();
+    let asks: Vec<_> = windows.iter().filter(|w| is_whole(&w.place)).filter_map(|w| KINDS.iter().find(|k| k.owner == w.owner).map(|kind| (w, kind))).collect();
     let is_inner = |w: &Window| asks.iter().any(|(o, _)| o.id != w.id && within(&w.place, &o.place) && (o.place != w.place || o.id < w.id));
     asks.iter().filter(|(w, _)| !is_inner(w)).map(|(w, kind)| Found { id: w.id, kind, at: seat(&w.place) }).collect()
 }
@@ -148,7 +144,12 @@ fn look(app: &A, away: bool) {
     match first {
         Some(f) if ring => {
             let how = if f.kind.can { "눌러서 어떤 창인지 보고 답해 주세요" } else { "암호는 Mac 앞에서 넣어 주세요" };
-            app.store.notify("msg", "Mac 에 허용 창이 떴어요", &format!("{}. {how}", f.kind.says), json!({"level": 1, "agent": "mac", "nid": NID, "open": "ask"}));
+            app.store.notify(
+                "msg",
+                "Mac 에 허용 창이 떴어요",
+                &format!("{}. {how}", f.kind.says),
+                json!({"level": 1, "agent": "mac", "nid": NID, "open": "ask"}),
+            );
         }
         _ if clear => app.store.notify("clear", "", "", json!({"nids": [NID]})),
         _ => {}

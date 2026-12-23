@@ -74,7 +74,9 @@ pub fn drop(s: &Store, name: &str) -> bool {
 
 /// 다른 컴퓨터의 연결 화면에 뜬 QR 의 글 → (갈 곳, 한 번 쓰는 말, 이름).
 pub fn read_qr(text: &str) -> Result<(Place, String, String), Bad> {
-    let Some(rest) = text.trim().strip_prefix("plop://pair#") else { return bad(400, "plop 의 연결 주소가 아니에요. 붙일 컴퓨터에서 '주소 복사'로 복사한 것을 붙여 넣어 주세요.") };
+    let Some(rest) = text.trim().strip_prefix("plop://pair#") else {
+        return bad(400, "plop 의 연결 주소가 아니에요. 붙일 컴퓨터에서 '주소 복사'로 복사한 것을 붙여 넣어 주세요.");
+    };
     let part = |k: &str| rest.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).map(plain).unwrap_or_default();
     let room = Some(part("r")).filter(|r| r.len() == 26 && r.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
     let (Some(key), Some(room), word) = (noise::raw32(&part("k")), room, part("t")) else {
