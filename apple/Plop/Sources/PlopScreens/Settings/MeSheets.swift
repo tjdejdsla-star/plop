@@ -53,7 +53,7 @@ struct SheetPage: View {
     private func editor(_ sheet: Sheet) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.medium) {
-                Hint(sheet.hint ?? say("한 줄에 하나씩 적어요. 지운 줄은 잊어요.")).padding(.horizontal, Space.card)
+                Hint(say("한 줄에 하나씩 적어요. ## 뒤의 말은 갈래의 이름이에요. 지운 줄은 잊어요.")).padding(.horizontal, Space.card)
                 Card {
                     Editor(
                         Binding { text ?? sheet.text ?? "" } set: {

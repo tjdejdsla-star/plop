@@ -11,7 +11,7 @@ struct MacDoors: View {
 
     var body: some View {
         SettingLoaded(plop.settings.access) { access in
-            SettingGroup(say("macOS 가 묻는 권한"), hint: say("필요한 일이 있을 때만 켜면 돼요. 켠 뒤에는 plop 을 다시 열어야 할 수 있어요.")) {
+            SettingGroup(say("macOS 가 묻는 권한"), hint: say("필요한 일이 있을 때만 켜면 돼요. 켠 뒤에도 안 되면 plop 을 껐다 켜 주세요.")) {
                 DoorRow(access.pressName ?? say("손쉬운 사용"), say("AI 가 앱을 대신 누르고 글자를 넣어요"), isOn: access.canPress, .accessibility)
                 DoorRow(say("화면 기록"), say("AI 가 화면을 보고, 폰에서 Mac 화면을 봐요"), isOn: access.canSee, .screen)
                 DoorRow(say("파일과 폴더"), say("데스크탑, 문서, 다운로드 폴더의 파일을 다뤄요"), isOn: access.canRead, .files)

@@ -24,7 +24,6 @@
   "늘 묻기": "Always ask",
   "늘 허용": "Always allow",
   "다른 AI": "Another AI",
-  "막기": "Block",
   "맡긴 일": "Tasks",
   "매달 %lld번째 %@요일": "Monthly, week %1$lld, %2$@",
   "매달 %lld일": "Monthly on day %lld",
@@ -36,7 +35,6 @@
   "모두": "All",
   "무엇을 물을지 내가 정해요": "I decide what to ask about",
   "묶어서": "Grouped",
-  "바로 하기": "Do it without asking",
   "방금": "Just now",
   "보통": "Medium",
   "사용량": "Usage",
@@ -69,7 +67,8 @@
   "하는 중": "Working",
   "하루 한 번": "Once a day",
   "한 번": "Once",
-  "한 번 묻고 기억": "Ask once and remember",
   "허용": "Allow",
-  "허용할까요?": "Allow this?"
+  "허용할까요?": "Allow this?",
+  "처음만 묻기": "Ask the first time",
+  "허용 안 함": "Don't allow"
 }

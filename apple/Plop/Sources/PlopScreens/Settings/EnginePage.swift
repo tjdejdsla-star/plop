@@ -82,7 +82,7 @@ private struct AccountGroup: View {
             new.swapAt(at, to)
             plop.order(accounts: new)
         }
-        return (at > 0 ? [MenuItem(say("앞으로"), .send) { swap(at - 1) }] : [])
+        return (at > 0 ? [MenuItem(say("앞으로 당기기"), .send) { swap(at - 1) }] : [])
             + (at < ids.count - 1 ? [MenuItem(say("뒤로 미루기"), .bottom) { swap(at + 1) }] : [])
     }
 }

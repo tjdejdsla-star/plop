@@ -13,6 +13,7 @@ struct AIRoles: View {
             ForEach([Engines.Role.work, .talk, .plan], id: \.self) { role in RoleGroup(role: role, engines: engines) }
             Hint(say("앞의 AI 가 쉬거나 사용량을 다 쓰면 다음 AI 가 이어서 해요.")).padding(.horizontal, Space.card)
         }
+        .task { await plop.settings.accounts.watch() }
     }
 
     private func choosing(_ engines: Engines) -> some View {
@@ -43,7 +44,7 @@ private struct RoleGroup: View {
     @State private var isAdding = false
 
     var body: some View {
-        SettingGroup(title, icons: true) {
+        SettingGroup(title, hint: about, icons: true) {
             ForEach(Array(seats.enumerated()), id: \.offset) { at, seat in
                 SeatRow(
                     seat: seat, engine: engines.all.first { $0.id == seat.engine }, place: engines.choosing == .order ? at + 1 : nil,
@@ -67,10 +68,21 @@ private struct RoleGroup: View {
         }
     }
 
+    private var about: String {
+        switch role {
+        case .work: say("만들고 고치고 찾아보는 일을 해요")
+        case .talk: say("묻는 말에 바로 답해요")
+        case .plan: say("큰 일을 나누고 누가 할지 정해요")
+        }
+    }
+
     private var seats: [Engines.Seat] { engines.roles[role] ?? [] }
     /// 이어져 있는데 아직 이 역할을 맡지 않은 것.
     private var free: [PlopData.Engine] {
-        engines.all.filter { engine in engine.link == .ready && !engine.isHidden && engine.whyOff == nil && !seats.contains { $0.engine == engine.id } }
+        let out = Set((plop.settings.accounts.value ?? []).filter { $0.state == .signedOut }.map(\.id))
+        return engines.all.filter { engine in
+            engine.link == .ready && !engine.isHidden && engine.whyOff == nil && !out.contains(engine.id) && !seats.contains { $0.engine == engine.id }
+        }
     }
 
     private func change(_ at: Int, _ seat: Engines.Seat) {
@@ -88,7 +100,7 @@ private struct RoleGroup: View {
             plop.set(role: role, new)
         }
         var items: [MenuItem] = []
-        if at > 0 { items.append(MenuItem(say("앞으로"), .send) { swap(at - 1) }) }
+        if at > 0 { items.append(MenuItem(say("앞으로 당기기"), .send) { swap(at - 1) }) }
         if at < all.count - 1 { items.append(MenuItem(say("뒤로 미루기"), .bottom) { swap(at + 1) }) }
         if all.count > 1 {
             items.append(MenuItem(say("이 역할에서 빼기"), .close) { plop.set(role: role, all.enumerated().filter { $0.offset != at }.map(\.element)) })
@@ -126,7 +138,7 @@ private struct SeatRow: View {
 
     /// 지금은 일을 맡지 못하는 까닭.
     private func off(_ engine: PlopData.Engine) -> String? {
-        engine.canWork ? nil : engine.restsUntil.map { say("사용량을 다 썼어요 · \(Moment.next($0))") } ?? say("지금은 쓸 수 없어요")
+        engine.canWork ? nil : Family(engine: engine, ids: [engine.id], isOn: true).line ?? say("지금은 쓸 수 없어요")
     }
 
     private var models: [MenuItem] {
