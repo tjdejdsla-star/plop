@@ -10,7 +10,7 @@ async function readConversation(fresh=false){
   if(data&&!Array.isArray(data.items))throw Error('room');
   if(X.thread){
    X.log=data;
-   if(fresh&&item(X.thread)?.phase==='new'&&!doc.hidden){
+   if((fresh||doc.hasFocus())&&item(X.thread)?.phase==='new'&&!doc.hidden){   // 보고 있는 동안 온 결과도 본 것이다
     const id=X.thread;
     nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
    }
