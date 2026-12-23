@@ -325,5 +325,5 @@ extension API {
     }
 
     public static let trash = Query<Trash>(get("/trash"))
-    public static let emptyTrash = post("/trash/purge")
+    public static let emptyTrash = post("/trash/purge", ["all": true])
 }

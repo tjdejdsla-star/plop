@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 도구를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ deleted"
+          }
+        }
+      }
+    },
+    "%@ 컴퓨터를 뗐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ removed"
+          }
+        }
+      }
+    },
     "%@ 파일은 너무 커서 붙일 수 없어요": {
       "localizations": {
         "en": {
@@ -361,6 +381,16 @@
         }
       }
     },
+    "받고 있어요. 다 받으면 붙일지 물어볼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading. I'll ask before adding it"
+          }
+        }
+      }
+    },
     "보관한 메모를 모두 지웠어요": {
       "localizations": {
         "en": {
@@ -461,6 +491,16 @@
         }
       }
     },
+    "처음 안내를 다시 보여 드릴게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The welcome guide will show again"
+          }
+        }
+      }
+    },
     "처음부터 다시 해요": {
       "localizations": {
         "en": {
@@ -477,6 +517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can't reach plop on the computer. Please check that it is on."
+          }
+        }
+      }
+    },
+    "키를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key deleted"
           }
         }
       }
