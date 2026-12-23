@@ -122,7 +122,7 @@ private struct SeatRow: View {
         Row(engine?.name ?? seat.engine, sub: engine.flatMap(off), action: { isOpen = true }) {
             HStack(spacing: Space.small) {
                 if let place { Text("\(place)").type(.sub).foregroundStyle(Tone.faint).frame(minWidth: 10) }
-                EngineDot((engine?.ai ?? .local).dot).frame(width: Mark.slot)
+                EngineDot((engine?.ai ?? .local).dot).frame(width: Mark.slot).accessibilityHidden(true)
             }
         } tail: {
             HStack(spacing: 5) {

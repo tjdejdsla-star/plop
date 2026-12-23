@@ -34,6 +34,21 @@ import Testing
         #expect(chat.going == nil)
     }
 
+    @Test func a_day_with_nothing_left_is_not_told() async throws {
+        let talk: JSON = [
+            "id": 12, "title": "여행",
+            "items": [
+                ["kind": "day", "day": "10월 14일"], ["kind": "opened", "at": 1_792_000_000], ["kind": "day", "day": "10월 15일"],
+                ["kind": "talk", "id": 7, "who": "me", "text": "어디가 좋아?", "at": 1_792_090_000],
+                ["kind": "relay", "relocated": ["thread": 31], "at": 1_792_090_001],
+                ["kind": "talk", "id": 8, "who": "me", "text": "표로", "relay": true, "relocated": ["thread": 32, "title": "표"], "at": 1_792_090_002],
+            ],
+        ]
+        let (_, _, chat, watching) = try await opened(talk)
+        defer { watching.cancel() }
+        #expect(chat.items.map(\.id) == ["day:\(Moment.day(Date(timeIntervalSince1970: 1_792_090_000)))", "talk:7", "moved:31", "moved:32"])
+    }
+
     @Test func a_quote_is_told_apart_from_my_words() async throws {
         let (_, _, chat, watching) = try await opened()
         defer { watching.cancel() }

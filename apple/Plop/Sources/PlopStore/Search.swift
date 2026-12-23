@@ -147,11 +147,16 @@ import PlopData
         }
     }
 
-    private func sift(_ sift: Sift) -> Near {
+    /// 찾을 것을 미리 풀어 둔다. 첫 글자를 칠 때 멈칫하지 않게 찾기를 열 때 부른다.
+    public func warm() {
         piles.threads.fill(lists.threads()) { Sift.Hay($0.title, $0.project, $0.line) }
         piles.projects.fill(lists.projects()) { Sift.Hay($0.name, $0.about) }
         piles.memos.fill(lists.memos()) { Sift.Hay($0.title, $0.note) }
         piles.bookings.fill(bookings) { Sift.Hay($0.title) }
+    }
+
+    private func sift(_ sift: Sift) -> Near {
+        warm()
         var near = Near()
         near.threads = piles.threads.find(sift)
         near.projects = piles.projects.find(sift)

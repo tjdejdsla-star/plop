@@ -20,7 +20,7 @@ final class Pocket: Vault {
 
 /// 흉내 낸 망. 시험이 바꾸는 대로 폰이 느낀다.
 final class Weather: Sendable {
-    private let outs = Mutex<(ground: AsyncStream<Ground>.Continuation?, spots: AsyncStream<Spot>.Continuation?)>((nil, nil))
+    private let outs = Mutex<(ground: AsyncStream<Ground>.Continuation?, spots: AsyncStream<PlopLink.Spot>.Continuation?)>((nil, nil))
     private let now = Mutex(Ground())
 
     var senses: Senses {
@@ -30,7 +30,7 @@ final class Weather: Sendable {
             out.yield(now.withLock { $0 })
             return stream
         } spots: { [self] _ in
-            let (stream, out) = AsyncStream<Spot>.makeStream()
+            let (stream, out) = AsyncStream<PlopLink.Spot>.makeStream()
             outs.withLock { $0.spots = out }
             return stream
         } reaches: {
