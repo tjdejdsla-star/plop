@@ -8,8 +8,13 @@ mod imp;
 #[cfg(not(windows))]
 #[path = "unix.rs"]
 mod imp;
+#[cfg(windows)]
+#[path = "windows_secret.rs"]
+mod secret;
+#[cfg(not(windows))]
+use imp::secret;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
@@ -26,20 +31,24 @@ pub fn parent(pid: u32) -> Option<u32> {
     imp::parent(pid)
 }
 
-/// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false).
+/// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
 pub fn keep_awake(on: bool) {
     imp::keep_awake(on)
 }
 
-/// 열쇠 보관(윈도우 자격 증명 관리자). 이름은 "plop/…" 로 적힌다.
+/// 열쇠 보관(윈도우 자격 증명 관리자). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
 pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
-    imp::secret_set(name, value)
+    secret::set(name, value)
 }
 pub fn secret_get(name: &str) -> Option<Vec<u8>> {
-    imp::secret_get(name)
+    secret::get(name)
 }
 pub fn secret_del(name: &str) -> bool {
-    imp::secret_del(name)
+    secret::del(name)
+}
+/// plop 이 둔 열쇠를 모두 지운다(plop 을 자료까지 지울 때).
+pub fn secret_clear() {
+    secret::clear()
 }
 
 /// 주소나 파일을 그 PC 의 기본 프로그램으로 연다.
@@ -52,9 +61,14 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     imp::reveal(path)
 }
 
-/// 휴지통으로 보낸다(되살릴 수 있게).
+/// 휴지통으로 보낸다(되살릴 수 있게). 휴지통이 없는 드라이브면 지우지 않고 까닭을 준다.
 pub fn trash(path: &Path) -> Result<(), String> {
     imp::trash(path)
+}
+
+/// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
+pub fn idle() -> Option<f64> {
+    imp::idle()
 }
 
 /// 메모장이 예전에 쓰던 한국어 글자표(CP949)로 적힌 글을 푼다. 그 글자표가 없는 곳에서는 None.
@@ -62,7 +76,32 @@ pub fn cp949(raw: &[u8]) -> Option<String> {
     imp::cp949(raw)
 }
 
+/// 문서, 바탕 화면, 다운로드 폴더의 진짜 자리(OneDrive 로 옮겨 둔 것까지).
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    imp::known_folders()
+}
+
+/// 폴더의 지문. 같은 자리에 다른 폴더가 들어와도 알아본다.
+pub fn stamp(path: &Path) -> Option<String> {
+    imp::stamp(path)
+}
+
+/// 이 PC 에 늘 붙어 있는 드라이브들.
+pub fn drives() -> Vec<PathBuf> {
+    imp::drives()
+}
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()
+}
+
+/// 윈도우의 판: "Windows 11 (26100)"
+pub fn version() -> String {
+    imp::version()
+}
+
+/// 그 폴더가 있는 디스크의 남은 곳과 전체(바이트).
+pub fn disk(path: &Path) -> Option<(u64, u64)> {
+    imp::disk(path)
 }

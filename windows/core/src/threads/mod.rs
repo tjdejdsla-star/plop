@@ -3,21 +3,27 @@
 //! 여기에는 표와, 다른 갈래가 부르는 약속만 둔다. 화면에 보일 것은 card(한 줄)·view(펼친 화면)·inbox(내 차례)가 만든다.
 use crate::prelude::*;
 
+pub mod assign;
 pub mod card;
+pub mod edit;
 pub mod find;
 pub mod flow;
 pub mod folders;
 pub mod inbox;
+mod menu;
 mod need;
 pub mod notice;
 pub mod page;
+pub mod place;
 mod process;
 pub mod projects;
 mod results;
+pub mod room;
 pub mod rounds;
 mod show;
 mod stopped;
 pub mod text;
+mod trash;
 mod view;
 mod who;
 
@@ -59,6 +65,7 @@ pub fn tables(s: &Store) {
             s.add_column(table, c, kind);
         }
     }
+    trash::tables(s);
 }
 
 /// 목록이 바뀌었다고 화면에 알린다.
@@ -112,22 +119,14 @@ pub fn project(s: &Store, name: &str, make: bool) -> Option<String> {
     Some(projects::clean(name)).filter(|n| make && !n.is_empty()).map(|n| projects::touch(s, &n, "on", ""))
 }
 
-/// 새 일이 들어갈 스레드를 정해 붙인다: 보고 있던 자리(here.thread)가 있으면 거기, 없으면 일의 프로젝트(topic)에 새로 연다.
+/// 새 일이 들어갈 스레드를 정해 붙인다. here 는 보고 있던 자리와 나누는 AI 의 답(place.rs).
 pub fn place(s: &Store, jid: i64, here: &Value) -> i64 {
-    let j = s.job(jid).unwrap_or_default();
-    let thread = here["thread"].as_i64().filter(|t| s.n("SELECT COUNT(*) FROM threads WHERE id=?", [*t]) > 0);
-    let thread = thread.unwrap_or_else(|| {
-        let project = j.os("topic").and_then(|t| project(s, t, true));
-        open(s, project.as_deref(), j.s("title"))
-    });
-    attach(s, "job", jid, thread);
-    thread
+    place::place(s, jid, here)
 }
 
 /// 계획 지시문에 넣을 프로젝트 목록. 없으면 빈 글.
 pub fn known(s: &Store) -> String {
-    let rows = s.q("SELECT name,about FROM projects WHERE state='on' ORDER BY updated DESC LIMIT 40", []);
-    rows.iter().map(|r| format!("- {}{}", r.s("name"), r.os("about").map(|a| format!(": {}", cut(a, 80))).unwrap_or_default())).collect::<Vec<_>>().join("\n")
+    place::projects_text(s)
 }
 
 fn routes(r: &mut Router) {
@@ -135,12 +134,34 @@ fn routes(r: &mut Router) {
     card::routes(r);
     view::routes(r);
     inbox::routes(r);
+    room::routes(r);
+    assign::routes(r);
+    edit::routes(r);
+    trash::routes(r);
+    menu::routes(r);
+    find::routes(r);
+}
+
+fn state(app: &A, out: &mut Map<String, Value>) {
+    inbox::state(app, out);
+    trash::filter_state(&app.store, out);
 }
 
 fn start(app: &A) {
     tables(&app.store);
     projects::merge_similar(&app.store);
     projects::sync_topics(&app.store, None);
+    tidy(app);
 }
 
-pub const PIECE: Piece = Piece { name: "dispatch", routes, state: inbox::state, start, ..Piece::NONE };
+/// 비어 있는 스레드를 숨기고, 지운 지 30일 넘은 것을 아주 지운다.
+fn tidy(app: &A) {
+    // 방금 연 스레드는 곧 첫 차례가 붙는다
+    app.store.x(
+        "UPDATE threads SET state='hidden' WHERE state='open' AND updated<? AND NOT EXISTS (SELECT 1 FROM thread_items i WHERE i.thread=threads.id)",
+        [now() - 600.0],
+    );
+    trash::sweep(&app.store);
+}
+
+pub const PIECE: Piece = Piece { name: "dispatch", routes, state, start, every: 600, tick: tidy, ..Piece::NONE };

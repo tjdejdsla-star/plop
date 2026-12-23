@@ -33,20 +33,32 @@ pub fn parent(pid: u32) -> Option<u32> {
 
 pub fn keep_awake(_on: bool) {}
 
-fn secret_file(name: &str) -> PathBuf {
-    crate::conf::data().join("secrets").join(crate::util::sha256_hex(name.as_bytes()))
-}
+pub mod secret {
+    use std::path::PathBuf;
 
-pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
-    crate::util::write_file(&secret_file(name), value).map_err(|e| e.to_string())
-}
+    fn dir() -> PathBuf {
+        crate::conf::data().join("secrets")
+    }
 
-pub fn secret_get(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(secret_file(name)).ok()
-}
+    fn file(name: &str) -> PathBuf {
+        dir().join(crate::util::sha256_hex(name.as_bytes()))
+    }
 
-pub fn secret_del(name: &str) -> bool {
-    std::fs::remove_file(secret_file(name)).is_ok()
+    pub fn set(name: &str, value: &[u8]) -> Result<(), String> {
+        crate::util::write_file(&file(name), value).map_err(|e| e.to_string())
+    }
+
+    pub fn get(name: &str) -> Option<Vec<u8>> {
+        std::fs::read(file(name)).ok()
+    }
+
+    pub fn del(name: &str) -> bool {
+        std::fs::remove_file(file(name)).is_ok()
+    }
+
+    pub fn clear() {
+        let _ = std::fs::remove_dir_all(dir());
+    }
 }
 
 pub fn open(target: &str) -> Result<(), String> {
@@ -62,10 +74,36 @@ pub fn trash(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::rename(path, to)).map_err(|e| e.to_string())
 }
 
+pub fn idle() -> Option<f64> {
+    None
+}
+
 pub fn cp949(_raw: &[u8]) -> Option<String> {
     None
 }
 
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    ["Documents", "Desktop", "Downloads"].map(|n| Some(crate::conf::home().join(n)))
+}
+
+pub fn stamp(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::metadata(path).ok()?;
+    Some(format!("{:x}-{:x}", m.dev(), m.ino()))
+}
+
+pub fn drives() -> Vec<PathBuf> {
+    vec![]
+}
+
 pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
+}
+
+pub fn version() -> String {
+    std::env::consts::OS.into()
+}
+
+pub fn disk(_: &Path) -> Option<(u64, u64)> {
+    None
 }

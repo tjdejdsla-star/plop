@@ -9,9 +9,12 @@ use std::collections::{HashMap, HashSet};
 const ACTIVE: &str = "SELECT * FROM jobs WHERE parent IS NULL AND IFNULL(kind,'')!='quick'
       AND (status IN ('planning','queued','running','failed') OR (status='done' AND finished>?))
     ORDER BY (status='done') DESC, (status='running') DESC, pos";
-const RECENT: &str = "SELECT d.*, j.pick jpick, j.engine, j.model, j.session_id, j.started, j.finished, j.status,
+const RECENT: &str = "SELECT d.*, j.created jcreated, j.pick jpick, j.engine, j.model, j.session_id, j.started, j.finished, j.status,
            j.rate jrate, j.report jreport, j.handoff jhandoff
     FROM done d LEFT JOIN jobs j ON j.id=d.job_id ORDER BY d.at DESC,d.id DESC LIMIT 30";
+
+/// 일마다 이어 시킨 말의 때를 적어 두는 자리(이어 말하기가 적는다)
+pub const ROUNDS: &str = "talkreply_rounds";
 
 /// 전체 상태. 조각이 다듬은 것까지.
 pub fn full(app: &A) -> Map<String, Value> {
@@ -32,7 +35,17 @@ fn core(s: &Store) -> Map<String, Value> {
     let jobs: Vec<Value> = active.into_iter().map(|r| job_card(s, crate::store::decode_job(r), &waiting)).collect();
     let asks: Vec<Value> = pending.iter().filter(|a| a.of("expires").is_none_or(|e| now() < e)).map(|a| s.ask_card(a)).collect();
     let mut seen = HashSet::new();
-    let done: Vec<Value> = recent.iter().map(|r| done_card(r, seen.insert(r.i("job_id")), &topics)).collect();
+    let rounds = s.get(ROUNDS);
+    let done: Vec<Value> = recent
+        .iter()
+        .map(|r| {
+            let mut d = done_card(r, seen.insert(r.i("job_id")), &topics);
+            if let Some(sec) = took(r, &rounds) {
+                d["took"] = json!(sec);
+            }
+            d
+        })
+        .collect();
     let v = json!({
         "jobs": jobs, "asks": asks, "done": done,
         "usage": {"week": null, "five": null, "gemini": 0, "days": s.done_days(7)},
@@ -64,6 +77,13 @@ fn job_card(s: &Store, j: Row, waiting: &HashSet<i64>) -> Value {
         d["waiting"] = json!(true);
     }
     d
+}
+
+/// 맡긴 때부터(이어 시킨 결과는 그 말을 한 때부터) 끝난 때까지 걸린 초. 결과를 보고 쉰 시간은 세지 않는다.
+fn took(r: &Row, rounds: &Value) -> Option<i64> {
+    let at = r.f("at");
+    let again = rounds[r.i("job_id").to_string()].as_array().into_iter().flatten().map(|x| num(&x["at"]));
+    again.chain(r.of("jcreated")).filter(|b| *b > 0.0 && *b <= at).reduce(f64::max).map(|b| (at - b).round() as i64)
 }
 
 /// 끝난 일 한 줄. latest 는 그 일의 마지막 결과인가(보고는 마지막 것에만 맞다).

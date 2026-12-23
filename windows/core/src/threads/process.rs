@@ -111,8 +111,8 @@ pub fn missed_of(rep: &Value, summary: &str) -> String {
     }
 }
 
-/// 결과 파일 칸과, 글 파일이면 앞 세 줄.
-pub fn files(job: i64, path: &str, shown: &[Value]) -> (Vec<Value>, Vec<String>) {
+/// 결과 파일 칸.
+pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
     let word = |s: &Value| match st(&s["kind"]) {
         "image" => "그림",
         "video" => "영상",
@@ -122,23 +122,23 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> (Vec<Value>, Vec<String>)
         _ => file_word(st(&s["name"])),
     };
     let mut out: Vec<Value> = shown.iter().filter(|s| s["kind"] != "pair").map(|s| json!({"name": st(&s["name"]), "kind": word(s)})).collect();
-    let mut preview = vec![];
-    if path.is_empty() {
-        return (out, preview);
-    }
     let name = base_name(path);
+    if path.is_empty() || out.iter().any(|o| o["name"] == name) {
+        return out;
+    }
     let mut it = json!({"name": name, "kind": file_word(name)});
-    if let Some(f) = show::result_file(path) {
+    if show::result_file(path).is_some() {
         it["url"] = json!(format!("/jobs/{job}/file"));
-        if ["글"].contains(&file_word(name)) {
-            let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-            preview = head(&text, 4000).lines().map(|l| l.trim().trim_start_matches('#').trim().to_string()).filter(|l| !l.is_empty()).take(3).collect();
-        }
     }
-    if !out.iter().any(|o| o["name"] == name) {
-        out.insert(0, it);
-    }
-    (out, preview)
+    out.insert(0, it);
+    out
+}
+
+/// 결과가 글 파일이면 맨 앞 세 줄.
+pub fn preview(path: &str) -> Vec<String> {
+    let Some(f) = show::result_file(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
+    let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    head(&text, 4000).lines().map(|l| l.trim().trim_start_matches('#').trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
 }
 
 /// 단계마다 한 것. 결과 요약을 되풀이하는 말은 뺀다(결과는 결과 칸에만).

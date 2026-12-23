@@ -1,16 +1,28 @@
-//! 윈도우 함수. 여기 말고는 unsafe 를 쓰지 않는다.
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+//! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
+use parking_lot::Mutex;
+use std::ffi::{OsStr, OsString};
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
-use windows_sys::Win32::Security::Credentials::*;
+use windows_sys::Win32::Storage::FileSystem::{
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+};
+use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Power::*;
+use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::*;
+use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+/// 늘 붙어 있는 드라이브(DRIVE_FIXED). windows-sys 에는 다른 기능 묶음에 들어 있다.
+const FIXED: u32 = 3;
 
 /// 윈도우 함수에 줄 글(끝에 0).
 pub fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -26,22 +38,36 @@ pub fn memory() -> Option<(u64, u64)> {
 pub fn peer(port: u16, server: u16) -> Option<u32> {
     const AF_INET: u32 = 2;
     let mut size = 0u32;
-    // SAFETY: 먼저 크기를 묻고, 그만큼 마련한 자리에 표를 받는다
-    unsafe {
-        GetExtendedTcpTable(std::ptr::null_mut(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
-        let mut buf = vec![0u32; size as usize / 4 + 64];
+    let mut buf: Vec<u32> = vec![];
+    // 크기를 묻고 받는 사이에 연결이 늘 수 있어 몇 번 다시 한다
+    let got = (0..4).any(|_| {
+        buf.resize(size as usize / 4 + 64, 0);
         size = (buf.len() * 4) as u32;
-        if GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) != 0 {
-            return None;
-        }
+        // SAFETY: 마련한 자리와 그 크기를 준다
+        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) == NO_ERROR }
+    });
+    if !got {
+        return None;
+    }
+    // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
+    let rows = unsafe {
         let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
-        let rows = std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize);
-        let p = |v: u32| u16::from_be(v as u16);
-        rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server).map(|r| r.dwOwningPid)
+        std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
+    };
+    let p = |v: u32| u16::from_be(v as u16);
+    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server).map(|r| r.dwOwningPid)
+}
+
+/// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
+pub fn parent(pid: u32) -> Option<u32> {
+    let up = parent_number(pid)?;
+    match (born(up), born(pid)) {
+        (Some(up), Some(me)) if up > me => None,
+        _ => Some(up),
     }
 }
 
-pub fn parent(pid: u32) -> Option<u32> {
+fn parent_number(pid: u32) -> Option<u32> {
     // SAFETY: 받은 손잡이를 끝에서 닫는다
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -63,60 +89,75 @@ pub fn parent(pid: u32) -> Option<u32> {
     }
 }
 
-pub fn keep_awake(on: bool) {
-    let flags = if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
-    // SAFETY: 부른 스레드의 표시만 바꾼다(늘 같은 스레드에서 부를 것)
+/// 그 프로그램이 켜진 때. 볼 수 없는 것(윈도우의 것)이면 None.
+fn born(pid: u32) -> Option<u64> {
+    // SAFETY: 받은 손잡이를 끝에서 닫고, 때 넷을 받을 자리를 준다
     unsafe {
-        SetThreadExecutionState(flags);
-    }
-}
-
-fn target(name: &str) -> Vec<u16> {
-    wide(format!("plop/{name}"))
-}
-
-pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
-    let mut to = target(name);
-    let mut user = wide("plop");
-    let mut blob = value.to_vec();
-    let c = CREDENTIALW {
-        Type: CRED_TYPE_GENERIC,
-        TargetName: to.as_mut_ptr(),
-        CredentialBlobSize: blob.len() as u32,
-        CredentialBlob: blob.as_mut_ptr(),
-        Persist: CRED_PERSIST_LOCAL_MACHINE,
-        UserName: user.as_mut_ptr(),
-        // SAFETY: 나머지 칸은 0(없음)이 맞는 값이다
-        ..unsafe { std::mem::zeroed() }
-    };
-    // SAFETY: 가리키는 것들이 부르는 동안 살아 있다
-    if unsafe { CredWriteW(&c, 0) } == 0 {
-        return Err(format!("자격 증명 관리자에 넣지 못했어요: {}", std::io::Error::last_os_error()));
-    }
-    Ok(())
-}
-
-pub fn secret_get(name: &str) -> Option<Vec<u8>> {
-    let mut p: *mut CREDENTIALW = std::ptr::null_mut();
-    // SAFETY: 받은 자리를 옮겨 적은 뒤 돌려준다
-    unsafe {
-        if CredReadW(target(name).as_ptr(), CRED_TYPE_GENERIC, 0, &mut p) == 0 {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if p.is_null() {
             return None;
         }
-        let v = std::slice::from_raw_parts((*p).CredentialBlob, (*p).CredentialBlobSize as usize).to_vec();
-        CredFree(p.cast());
-        Some(v)
+        let mut t = [FILETIME::default(); 4];
+        let [at, end, kernel, user] = &mut t;
+        let ok = GetProcessTimes(p, at, end, kernel, user) != 0;
+        CloseHandle(p);
+        ok.then_some((t[0].dwHighDateTime as u64) << 32 | t[0].dwLowDateTime as u64)
     }
 }
 
-pub fn secret_del(name: &str) -> bool {
-    // SAFETY: 이름만 준다
-    unsafe { CredDeleteW(target(name).as_ptr(), CRED_TYPE_GENERIC, 0) != 0 }
+/// 스레드마다 따로 세는 SetThreadExecutionState 대신 프로그램 하나의 부탁으로 한다. 그래야 켠 스레드와 끄는 스레드가 달라도 되고,
+/// 까닭이 `powercfg /requests` 에 보인다.
+pub fn keep_awake(on: bool) {
+    /// (부탁의 손잡이, 지금 켜 두었나)
+    static ASK: Mutex<(usize, bool)> = Mutex::new((0, false));
+    let mut ask = ASK.lock();
+    if ask.1 == on {
+        return;
+    }
+    // SAFETY: 까닭 글은 부르는 동안 살아 있고, 손잡이는 프로그램이 끝날 때까지 둔다
+    unsafe {
+        if ask.0 == 0 {
+            let mut why = wide("plop 이 맡은 일을 하고 있어요");
+            let mut c = REASON_CONTEXT { Version: 0, Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING, ..Default::default() };
+            c.Reason.SimpleReasonString = why.as_mut_ptr();
+            let h = PowerCreateRequest(&c);
+            if h == INVALID_HANDLE_VALUE || h.is_null() {
+                crate::note!("잠들지 않게 하지 못했어요: {}", std::io::Error::last_os_error());
+                return;
+            }
+            ask.0 = h as usize;
+        }
+        let h = ask.0 as HANDLE;
+        let done = if on { PowerSetRequest(h, PowerRequestSystemRequired) } else { PowerClearRequest(h, PowerRequestSystemRequired) };
+        if done != 0 {
+            ask.1 = on;
+        }
+    }
+}
+
+/// 셸 함수는 다른 프로그램의 확장(COM)을 부르기도 해서, 부르는 스레드가 COM 을 켜 두어야 한다.
+struct Com(bool);
+
+impl Com {
+    fn here() -> Com {
+        // SAFETY: 이 스레드에서 켜고, 켰으면 놓을 때 끈다. 이미 다른 모양으로 켜 둔 스레드면 거절되고 그대로 쓴다
+        Com(unsafe { CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32) } >= 0)
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            // SAFETY: 위에서 켠 스레드와 같다(다른 스레드로 넘기지 않는다)
+            unsafe { CoUninitialize() }
+        }
+    }
 }
 
 fn shell(verb: PCWSTR, file: &OsStr, args: Option<&str>) -> Result<(), String> {
     let (file, args) = (wide(file), args.map(wide));
     let a = args.as_ref().map(|a| a.as_ptr()).unwrap_or(std::ptr::null());
+    let _com = Com::here();
     // SAFETY: 글들이 부르는 동안 살아 있다
     let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb, file.as_ptr(), a, std::ptr::null(), SW_SHOWNORMAL) };
     if r as isize > 32 {
@@ -131,24 +172,59 @@ pub fn open(target: &str) -> Result<(), String> {
 }
 
 pub fn reveal(path: &Path) -> Result<(), String> {
+    // 탐색기는 / 를 알아듣지 못하고, 없는 파일이면 엉뚱한 폴더를 연다
+    let path = full(path)?;
     shell(std::ptr::null(), OsStr::new("explorer.exe"), Some(&format!("/select,\"{}\"", path.display())))
 }
 
+/// 있는 파일의 온전한 경로(\\ 로).
+fn full(path: &Path) -> Result<std::path::PathBuf, String> {
+    let p = std::path::absolute(path).map_err(|e| format!("경로가 이상해요: {e}"))?;
+    if p.symlink_metadata().is_err() {
+        return Err("그 파일을 찾지 못했어요.".into());
+    }
+    Ok(p)
+}
+
+/// 휴지통이 있는 드라이브인가. USB 막대나 네트워크 드라이브에서는 휴지통으로 보내기가 바로 지우기가 된다.
+fn has_bin(path: &Path) -> bool {
+    let mut root = [0u16; 260];
+    // SAFETY: 끝에 0 이 붙은 글과, 마련한 자리와 그 크기를 준다
+    unsafe { GetVolumePathNameW(wide(path).as_ptr(), root.as_mut_ptr(), root.len() as u32) != 0 && GetDriveTypeW(root.as_ptr()) == FIXED }
+}
+
 pub fn trash(path: &Path) -> Result<(), String> {
-    let mut from = wide(path);
+    let path = full(path)?;
+    if !has_bin(&path) {
+        return Err("이 드라이브에는 휴지통이 없어 지우지 않았어요.".into());
+    }
+    let mut from = wide(&path);
     from.push(0); // 목록의 끝은 0 두 개
     let mut op = SHFILEOPSTRUCTW {
         wFunc: FO_DELETE,
         pFrom: from.as_ptr(),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16,
+        // WANTNUKEWARNING: 휴지통을 꺼 두었거나 너무 큰 파일이면 그냥 지우지 말고 사람에게 묻는다
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_NOERRORUI | FOF_SILENT) as u16,
         // SAFETY: 나머지 칸은 0(없음)이 맞는 값이다
         ..unsafe { std::mem::zeroed() }
     };
+    let _com = Com::here();
     // SAFETY: from 이 부르는 동안 살아 있다
-    match unsafe { SHFileOperationW(&mut op) } {
-        0 => Ok(()),
-        n => Err(format!("휴지통으로 보내지 못했어요({n})")),
+    let code = unsafe { SHFileOperationW(&mut op) };
+    if code != 0 || op.fAnyOperationsAborted != 0 || path.symlink_metadata().is_ok() {
+        return Err(format!("휴지통으로 보내지 못했어요({code})"));
     }
+    Ok(())
+}
+
+/// 윈도우 화면의 말. 날짜와 돈의 나라(GetUserDefaultLocaleName)는 화면의 말과 다를 수 있어 쓰지 않는다.
+pub fn language() -> Option<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let mut buf = [0u16; 256];
+    let (mut many, mut size) = (0u32, buf.len() as u32);
+    // SAFETY: 마련한 자리와 크기를 준다. "ko-KR\0en-US\0\0" 모양으로 온다
+    let ok = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, buf.as_mut_ptr(), &mut size) } != 0;
+    (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
 pub fn cp949(raw: &[u8]) -> Option<String> {
@@ -163,9 +239,129 @@ pub fn cp949(raw: &[u8]) -> Option<String> {
     (!buf.is_empty() && turn(&mut buf) > 0).then(|| String::from_utf16_lossy(&buf))
 }
 
-pub fn language() -> Option<String> {
-    let mut buf = [0u16; 85];
-    // SAFETY: 마련한 자리와 크기를 준다
-    let n = unsafe { windows_sys::Win32::Globalization::GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
-    (n > 2).then(|| String::from_utf16_lossy(&buf[..2]))
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    [&FOLDERID_Documents, &FOLDERID_Desktop, &FOLDERID_Downloads].map(|id| {
+        let mut at: *mut u16 = std::ptr::null_mut();
+        // SAFETY: 정해진 폴더의 번호를 준다. 윈도우가 마련해 준 글은 0 앞까지 베낀 뒤 돌려준다
+        unsafe {
+            let got = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut at) == 0 && !at.is_null();
+            let path = got.then(|| {
+                let len = (0..).take_while(|i| *at.add(*i) != 0).count();
+                PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(at, len)))
+            });
+            CoTaskMemFree(at.cast());
+            path
+        }
+    })
+}
+
+pub fn stamp(path: &Path) -> Option<String> {
+    // 폴더는 BACKUP_SEMANTICS 를 주어야 열린다. 읽지 않으니 권한은 0
+    let door = std::fs::OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).ok()?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: 열어 둔 손잡이와, 채울 구조체 하나를 준다
+    let ok = unsafe { GetFileInformationByHandle(door.as_raw_handle(), &mut info) } != 0;
+    ok.then(|| format!("{:x}-{:x}{:08x}", info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+}
+
+pub fn drives() -> Vec<PathBuf> {
+    // SAFETY: 넘기는 것이 없다
+    let letters = unsafe { GetLogicalDrives() };
+    let roots = (0..26u8).filter(|i| letters >> i & 1 == 1).map(|i| format!("{}:\\", char::from(b'A' + i)));
+    // SAFETY: 이름은 0 으로 끝난다
+    roots.filter(|d| unsafe { GetDriveTypeW(wide(d).as_ptr()) } == FIXED).map(PathBuf::from).collect()
+}
+
+/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
+pub fn version() -> String {
+    let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));
+    let mut buf = [0u16; 16];
+    let mut len = size_of_val(&buf) as u32;
+    // SAFETY: 이름은 0 으로 끝나고, 마련한 자리와 그 크기를 준다
+    let got = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+    let build = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]);
+    match (got, build.parse::<u32>()) {
+        (0, Ok(n)) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
+        _ => "Windows".into(),
+    }
+}
+
+pub fn disk(path: &Path) -> Option<(u64, u64)> {
+    let path = wide(path);
+    let (mut free, mut all) = (0u64, 0u64);
+    // SAFETY: 이름은 0 으로 끝나고, 두 수에만 적는다
+    (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
+}
+
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다.
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다.
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_pc_answers() {
+        let (left, all) = memory().unwrap();
+        assert!(left > 0 && left < all);
+        assert!(language().is_some_and(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())));
+    }
+
+    #[test]
+    fn a_connection_tells_who_opened_it() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let there = door.local_addr().unwrap().port();
+        let line = std::net::TcpStream::connect(("127.0.0.1", there)).unwrap();
+        assert_eq!(peer(line.local_addr().unwrap().port(), there), Some(std::process::id()));
+        assert_eq!(peer(1, there), None);
+    }
+
+    #[test]
+    fn a_child_knows_its_parent() {
+        let mut c = std::process::Command::new("ping").args(["-n", "5", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        assert_eq!(parent(c.id()), Some(std::process::id()));
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+
+    /// 켠 스레드와 끄는 스레드가 다르다. 정말 걸렸는지는 powercfg 가 알려 준다(관리자일 때만).
+    #[test]
+    fn another_thread_can_let_it_sleep() {
+        let requests = || {
+            let o = std::process::Command::new("powercfg").arg("/requests").output().unwrap();
+            (
+                o.status.success(),
+                String::from_utf8_lossy(&o.stdout).contains(&format!("{}", std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy())),
+            )
+        };
+        std::thread::spawn(|| keep_awake(true)).join().unwrap();
+        let (admin, seen) = requests();
+        assert!(!admin || seen);
+        std::thread::spawn(|| keep_awake(false)).join().unwrap();
+        let (_, seen) = requests();
+        assert!(!seen);
+    }
+
+    #[test]
+    fn a_file_goes_to_the_bin() {
+        let items = || {
+            let mut q = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+            // SAFETY: 크기를 적은 구조체 하나를 채워 준다
+            assert_eq!(unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut q) }, 0);
+            q.i64NumItems
+        };
+        let f = std::env::temp_dir().join(format!("plop 휴지통 {}.txt", std::process::id()));
+        std::fs::write(&f, "x").unwrap();
+        let was = items();
+        trash(&f).unwrap();
+        assert!(!f.exists());
+        assert_eq!(items(), was + 1);
+        assert!(trash(&f).is_err());
+    }
 }
