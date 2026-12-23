@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        areas: ['phone,review-kinds']
+        areas: ['phone,review-kinds', 'phone']
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:

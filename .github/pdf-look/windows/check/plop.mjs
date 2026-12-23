@@ -117,7 +117,7 @@ export class Plop {
     }
   }
 
-  /// 윈도우 방화벽이 묻는 창에 허용을 누른다. 물은 말을 준다. 묻지 않았거나 눌러도 남아 있으면 빈 글.
+  /// 윈도우 방화벽이 묻는 창에 허용을 누르고, 방화벽이 plop 을 어떻게 하는지 준다(Allow, Block). 창이 남아 있으면 빈 글.
   allowed() { return shell('window.ps1', '-Allow').trim(); }
 
   async eyes(tour) {

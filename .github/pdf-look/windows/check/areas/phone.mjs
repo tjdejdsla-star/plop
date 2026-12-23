@@ -75,8 +75,8 @@ async function pair(t, far) {
 /// 이 창은 화면 전체를 어둡게 덮어, 남겨 두면 뒤의 점검이 바탕 화면을 제대로 보지 못한다.
 async function wall(t) {
   await t.check('폰을 처음 이으면: 윈도우 방화벽이 plop 을 허용할지 묻고, 허용을 누르면 걷힘', async () => {
-    const asked = t.plop.allowed();
-    if (!asked.includes('plop')) throw Error(`묻지 않았거나 걷히지 않아요: ${asked}`);
+    const now = t.plop.allowed();
+    if (now !== 'Allow') throw Error(`묻지 않았거나 허용되지 않았어요: ${now}`);
   });
 }
 
