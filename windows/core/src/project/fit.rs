@@ -106,13 +106,14 @@ fn inside(p: &str) -> bool {
 }
 
 fn shared(v: &Value) -> Result<Value, String> {
-    let all = v.as_array().map(|_| texts(v, "")).unwrap_or_else(|| Err(String::new())).map_err(|_| "shared 는 파일·폴더 목록이에요.".to_string())?;
+    let all =
+        v.as_array().map(|_| texts(v, "")).unwrap_or_else(|| Err(String::new())).map_err(|_| "함께 쓸 파일은 파일이나 폴더 이름의 목록이에요.".to_string())?;
     let one = |x: &str| {
         let x = x.trim_matches(['/', '\\']);
         if inside(x) {
             Ok(json!(x))
         } else {
-            Err(format!("shared 에는 저장소 안 상대 경로만 적어요: {x}"))
+            Err(format!("함께 쓸 파일에는 저장소 안의 자리만 적어요: {x}"))
         }
     };
     all.into_iter().take(20).map(one).collect()
@@ -134,7 +135,7 @@ fn prefix(v: &Value) -> Result<Value, String> {
     match st(v).trim() {
         "" => Ok(json!(PREFIX)),
         p if BRANCH.is_match(p) && !p.contains("..") && !p.contains("//") && !p.contains("/.") => Ok(json!(p)),
-        _ => Err("branch_prefix 는 영문·숫자·-_./ 로 31자까지예요.".into()),
+        _ => Err("브랜치 이름 앞에 붙일 말은 영문, 숫자, - _ . / 로 31자까지예요.".into()),
     }
 }
 

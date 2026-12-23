@@ -87,13 +87,13 @@ fn rules_are_checked_and_the_repository_has_its_say() {
     let got = put(json!({"dir": top, "setup": ["npm ci"], "pr": "never", "commit": "feat: {title} (#{n})", "color": "#FFAA00"})).unwrap();
     assert_eq!((&got["plop"]["color"], &got["rules"]["pr"], &got["rules"]["setup"]), (&json!("#ffaa00"), &json!("never"), &json!(["make"])));
     assert_eq!((&got["rules"]["branch_prefix"], &got["repo"]["env"]), (&json!("ai/"), &Value::Null), "저장소는 환경 값과 색을 정하지 못한다");
-    assert!(st(&got["repo_error"]).contains("상대 경로만"));
+    assert!(st(&got["repo_error"]).contains("저장소 안의 자리만"));
     for (bad, why) in [
-        (json!({"shared": ["../x"]}), "shared 에는"),
+        (json!({"shared": ["../x"]}), "함께 쓸 파일에는"),
         (json!({"pr": "yes"}), "pr 은"),
         (json!({"env": {"API_KEY": "x"}}), "키 보관소"),
         (json!({"dir": "/없는/폴더"}), "dir 폴더가 없어요"),
-        (json!({"branch_prefix": "a..b"}), "branch_prefix"),
+        (json!({"branch_prefix": "a..b"}), "브랜치 이름"),
         (json!({"icon": top.join("plop.json")}), "icon 은"),
         (json!({"color": "url(x)"}), "color 는"),
         (json!({"env": "x"}), "env 는"),
