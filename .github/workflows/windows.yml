@@ -119,10 +119,10 @@ jobs:
           key: realai
           cache-on-failure: true
       - name: Build
-        run: cargo build -p plop-core
+        run: cargo build -p plop-core -p plop-app
       - name: Install the real programs and go through everything
         shell: pwsh
-        run: .\installer\realai.ps1 -Plop "$PWD\target\debug\plop-core.exe" -Out "$env:RUNNER_TEMP\realai"
+        run: .\installer\realai.ps1 -Plop "$PWD\target\debug\plop-core.exe" -App "$PWD\target\debug\plop.exe" -Out "$env:RUNNER_TEMP\realai"
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

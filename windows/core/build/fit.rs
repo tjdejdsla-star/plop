@@ -6,7 +6,9 @@ fn swap(s: String, from: &str, to: &str) -> String {
 }
 
 /// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
-const PAGE: [(&str, &str); 4] = [
+const PAGE: [(&str, &str); 5] = [
+    // Codex 로그인은 Mac 에서는 ChatGPT 앱으로, 윈도우에서는 브라우저로 한다
+    ("id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'로그인 창을 열었어요'", "'로그인 창을 열었어요'"),
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
     ("(macHere()?macpRows():'')", "''"),
     // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
@@ -22,10 +24,14 @@ pub fn page(s: String) -> String {
     PAGE.iter().fold(s, |s, (from, to)| swap(s, from, to))
 }
 
-/// 처음 안내: 같은 까닭으로 권한 장을 뺀다.
+/// 처음 안내: 같은 까닭으로 권한 장을 뺀다. Codex 로그인도 윈도우에서는 브라우저로 한다.
 pub fn welcome(name: &str, s: String) -> String {
     match name {
-        "welcome.js" => swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+        "welcome.js" => swap(
+            swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+            "a.id==='codex'?t('ChatGPT 앱에서 로그인해 주세요','Sign in from the ChatGPT app'):",
+            "",
+        ),
         _ => s,
     }
 }

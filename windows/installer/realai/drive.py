@@ -47,16 +47,18 @@ class Checks:
     """하나씩 돌려 한 줄로 적는다. 하나가 틀려도 나머지를 본다."""
     bad = 0
 
-    def run(self, ai, step, *args):
-        t0 = time.time()
+    def run(self, ai, step, p, *args):
+        t0, was = time.time(), len(p.notes())
         try:
-            said = step(*args)
+            said = step(p, *args)
             print(f"OK   {ai:7}{step.__doc__} · {time.time() - t0:.1f}초 · {said}", flush=True)
         except Exception as e:  # noqa: BLE001
             self.bad += 1
-            print(f"NO   {ai:7}{step.__doc__} · {e}", flush=True)
+            print(f"NO   {ai:7}{step.__doc__} · {time.time() - t0:.1f}초 · {e}", flush=True)
             if not isinstance(e, AssertionError):
                 traceback.print_exc(file=sys.stdout)
+            for line in p.notes()[was:][-20:]:
+                print("       plop 기록:", line[:2000], flush=True)
 
 
 class Plop:
@@ -80,6 +82,11 @@ class Plop:
         self.p = subprocess.Popen([a.plop], env=e, stdout=self.log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         wait(lambda: self.get("/health"), 30, "plop 이 켜지지 않음")
         self.post("/firstrun", {"folders": [], "perm": "basic", "awake": True})
+
+    def notes(self):
+        """plop 이 남긴 기록."""
+        f = self.out / "data" / "plop.log"
+        return f.read_text(encoding="utf-8", errors="replace").splitlines() if f.exists() else []
 
     def call(self, path, body=None, limit=60):
         raw = None if body is None else json.dumps(body, ensure_ascii=False).encode()
@@ -120,7 +127,9 @@ class Plop:
 
     def order(self, text, ai, **more):
         """맡기고, 나뉘어 줄에 선 일의 번호를 준다."""
-        entry = self.post("/capture", {"text": text, "mode": "task", "engine": ai, **more})["parts"][0]["id"]
+        got = self.post("/capture", {"text": text, "mode": "task", "engine": ai, **more})
+        assert got.get("parts"), "일로 받지 않음: " + short(got)
+        entry = got["parts"][0]["id"]
         wait(lambda: self.job(entry)["status"] != "planning", 60, lambda: "나누지 못함: " + self.where(entry))
         return entry
 
@@ -435,6 +444,9 @@ def look(a, ai, out, steps):
         link = wait(lambda: next((t for t in plop.get("/engines")["connect"]["tools"] if t["id"] == ai), None), 60, "AI 찾기가 끝나지 않음")
         where = next(e["where"] for e in plop.get("/engines")["engines"] if e["name"] == ai)
         print(f"---- {ai}: {link['state']} · {link['say']} · {where}", flush=True)
+        if link["state"] != "ready":
+            print(f"NO   {ai:7}깔고 로그인한 AI 를 바로 쓸 수 있다고 안다 · {short(link)}", flush=True)
+            return checks.bad + 1
         for step in steps:
             checks.run(ai, step, plop, model, ai)
     finally:
@@ -461,7 +473,7 @@ def sign_in(ai, home, url):
                  "tokens": {"id_token": token, "access_token": token, "refresh_token": "made-up", "account_id": "made-up"}}
         (d / "auth.json").write_text(json.dumps(login), encoding="utf-8")
         (d / "config.toml").write_text(
-            f'model_provider = "here"\nchatgpt_base_url = "{url}/backend-api/"\n[model_providers.here]\nname = "here"\nbase_url = "{url}/v1"\n'
+            f'cli_auth_credentials_store = "file"\nmodel_provider = "here"\nchatgpt_base_url = "{url}/backend-api/"\n[model_providers.here]\nname = "here"\nbase_url = "{url}/v1"\n'
             'wire_api = "responses"\nrequires_openai_auth = true\n', encoding="utf-8")
 
 

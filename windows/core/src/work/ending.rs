@@ -69,10 +69,6 @@ fn rename(app: &A, j: &Row, text: &str) {
     app.store.note_quiet(j.i("id"), &format!("이어 시킨 일에 맞춰 이름을 바꿨어요: {} → {name}", j.s("title")));
 }
 
-fn tail(s: &str, n: usize) -> String {
-    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
-}
-
 /// 멈춘 것으로 적는다. 화면과 알림은 저장소가 보낸다.
 pub fn fail(app: &A, j: &Row, error: &str, text: &str) {
     let kept = tail(text, 4000);
