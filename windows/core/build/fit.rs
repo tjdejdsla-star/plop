@@ -54,7 +54,7 @@ fn direct(s: String) -> String {
 pub fn other(name: &str, s: String) -> String {
     match name {
         "direct.html" => direct(s),
-        "link.html" => swap(s, "el.append(c, b);", "el.append(b);"),
+        "link.html" => swap(swap(s, "el.append(c, b);", "el.append(b);"), "\nmv();\n", "\n"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,
     }
