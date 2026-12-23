@@ -36,7 +36,7 @@ html[data-pc=k] .spot-tip{background:#2a2a2d;color:#f2f2f2}html[data-pc=k] .spot
 #fr1 .one .frq{height:36px;padding:0 16px;border-radius:18px;background:var(--f-fill);font-size:14px;font-weight:560;color:var(--f-ink)}
 #fr1 .one .frgo{height:40px;padding:0 22px;border-radius:20px;font-size:15px}
 #wdS .account-panel p.s3t{margin:0 0 8px;font:500 12px/16px var(--font)}#wdS .s3n b>.s3dot{margin:0 1px 0 0}#wdS[data-g=noti] .s3r.s3sub{padding-left:16px}
-#wdS .s3u{grid-template-columns:52px minmax(80px,1fr) 38px 134px}#wd>#wdS .s3hh{padding-right:0}#wdS .s3uhd .s3dot{margin:0 1px 0 0}
+#wdS .s3u{grid-template-columns:60px minmax(80px,1fr) 38px 134px}#wd>#wdS .s3hh{padding-right:0}#wdS .s3uhd .s3dot{margin:0 1px 0 0}
 .spot-tip[hidden]{display:none}
 /* 띠: 단추가 말하는 것은 또 적지 않는다 */
 #noaip .of-hint{display:none!important}

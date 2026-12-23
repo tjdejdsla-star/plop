@@ -18,7 +18,7 @@ pub const MAKER: Maker = Maker {
     kind: "codex",
     name: "Codex",
     look: LOOK,
-    install: ["irm https://chatgpt.com/codex/install.ps1 | iex", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"],
+    install: [&["irm https://chatgpt.com/codex/install.ps1 | iex"], &["curl -fsSL https://chatgpt.com/codex/install.sh | sh"]],
     status: &["login", "status"],
     signed: |o| {
         let said = format!("{}{}", o.out, o.err).to_lowercase();

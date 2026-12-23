@@ -201,6 +201,7 @@ fn what_is_shared_with_a_reason_is_a_memo_and_not_work() {
 fn app() -> &'static A {
     let app = crate::engines::test_app();
     table::tables(&app.store);
+    crate::schedule::row::table(&app.store);
     app
 }
 
@@ -217,6 +218,25 @@ fn a_memo_is_handed_over_only_once_and_can_be_taken_back() {
     let back = acts::unapply(app, id).unwrap();
     assert_eq!(back["item"]["state"], "kept");
     assert!(back["item"]["applied"].is_null());
+}
+
+#[test]
+fn a_step_can_be_told_tomorrow_morning_and_called_off() {
+    let (app, s) = (app(), &app().store);
+    let id = kept(s, "꽃집에 들러 보기");
+    let done = acts::apply(app, id, &json!({"to": "remind"})).unwrap();
+    let r = done["item"]["remind"].clone();
+    assert_eq!((done["to"].clone(), done["item"]["state"].clone()), (json!("remind"), json!("kept")));
+    assert_eq!((r["line"].clone(), r["day"].clone()), (json!("꽃집에 들러 보기"), json!(day(now() + 86400.0))));
+    assert!(crate::schedule::waits(s, int(&r["sched"])));
+    assert_eq!(acts::apply(app, id, &json!({"to": "remind"})).unwrap_err().code, 400, "두 번 눌러도 알림은 하나");
+    let off = remind::clear(app, id).unwrap();
+    assert!(off["item"]["remind"].is_null() && !crate::schedule::waits(s, int(&r["sched"])));
+    assert_eq!(remind::clear(app, id).unwrap_err().code, 400);
+    acts::apply(app, id, &json!({"to": "remind"})).unwrap();
+    let sched = int(&memo(s, id).json("remind")["sched"]);
+    bin::delete(app, id).unwrap();
+    assert!(!crate::schedule::waits(s, sched), "메모를 지우면 알림도 거둔다");
 }
 
 #[test]

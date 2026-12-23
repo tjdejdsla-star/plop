@@ -19,7 +19,7 @@ mod tests;
 pub mod when;
 mod words;
 
-pub use event::{remind, unremind};
+pub use event::{remind, unremind, waits};
 pub use inbox::hush;
 pub use line::asks_time;
 pub use talked::{first, Heard};

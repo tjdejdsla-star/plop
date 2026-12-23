@@ -87,9 +87,19 @@ try {
     Rename-Item "$env:ProgramFiles\Git.away" 'Git'
 }
 
-if (Get-Command winget -ErrorAction SilentlyContinue) {
-    winget install --id Anthropic.ClaudeCode --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Select-Object -Last 3
-    Run 'winget 이 놓은 것을 찾기' $plain @("$here\drive.py", '--plop', $Plop, '--home', $env:USERPROFILE, '--work', "$env:USERPROFILE\work", '--out', "$Out\winget", '--ai', 'claude', '--only', 'talk,again')
+# claude.ai 가 막힌 PC: 단추가 winget 으로 넘어가 깔고, 거기 놓인 것으로 말이 되는지. winget 은 진짜 집에만 깐다
+$winget = Get-Command winget -ErrorAction SilentlyContinue
+if ($winget) {
+    $real = '--plop', $Plop, '--home', $env:USERPROFILE, '--work', "$env:USERPROFILE\work", '--ai', 'claude'
+    $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+    $was = Get-Content -Raw $hosts
+    Add-Content $hosts "`r`n127.0.0.1 claude.ai"
+    try {
+        Run '설치 스크립트를 못 받는 PC 에서 연결 단추로' "$plain;$(Split-Path $winget.Source)" (@("$here\connect.py") + $real + '--out', "$Out\blocked")
+    } finally {
+        Set-Content -NoNewline $hosts $was
+    }
+    Run 'winget 이 놓은 것으로' $plain (@("$here\drive.py") + $real + '--out', "$Out\winget", '--only', 'talk,again')
 }
 
 Write-Host "`n==== 검은 창"

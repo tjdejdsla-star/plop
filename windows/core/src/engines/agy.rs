@@ -16,7 +16,7 @@ pub const MAKER: Maker = Maker {
     kind: "agy",
     name: "Gemini",
     look: LOOK,
-    install: ["irm https://antigravity.google/cli/install.ps1 | iex", "curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+    install: [&["irm https://antigravity.google/cli/install.ps1 | iex"], &["curl -fsSL https://antigravity.google/cli/install.sh | bash"]],
     status: &["login", "--status"],
     signed: |o| match o.code {
         0 => Some(true),
