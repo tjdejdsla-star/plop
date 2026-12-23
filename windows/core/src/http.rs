@@ -5,22 +5,24 @@
 //! 주소 꼴(Router): 글자는 그대로, `{n}` 은 숫자, `{s}` 는 / 없는 아무 글, `{a|b|c}` 는 그 가운데 하나, `{*}` 는 나머지 모두.
 //!   r.get("/jobs/{n}", job); r.post("/jobs/{n}/{cancel|retry}", act);
 //! 잡힌 것은 차례대로 rq.n(0), rq.s(1) 로 꺼낸다.
+mod send;
+
 use crate::app::A;
 use crate::i18n;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method};
 use axum::response::Response;
-use futures_util::stream;
 use hyper::upgrade::{OnUpgrade, Upgraded};
 use hyper_util::rt::TokioIo;
+pub use send::respond;
+use send::{build, json_response};
 use serde_json::{json, Map, Value};
 use std::future::Future;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::time::Duration;
 use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 
 /// 안 되는 까닭. 화면에 그대로 보이는 말이라 해요체로 쓴다.
@@ -571,13 +573,5 @@ mod tests {
         assert_eq!(unquote("100%", false), "100%");
         let path = |uri: &str| Rq::new("GET", uri, HeaderMap::new(), Bytes::new(), Peer::Phone("x".into())).path;
         assert_eq!((path("//internal//link/").as_str(), path("/%2Fterm/1/ws").as_str(), path("").as_str()), ("/internal/link", "/term/1/ws", "/"));
-    }
-
-    #[test]
-    fn ranges() {
-        assert_eq!(span("bytes=0-99", 1000), Some((0, 99)));
-        assert_eq!(span("bytes=900-", 1000), Some((900, 999)));
-        assert_eq!(span("bytes=-100", 1000), Some((900, 999)));
-        assert_eq!(span("bytes=2000-", 1000), None);
     }
 }
