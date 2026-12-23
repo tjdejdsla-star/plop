@@ -87,8 +87,13 @@ private struct FreshRow: View {
         seen()
     }
 
-    private func seen() {
-        if let thread = result.chat?.id { plop.seen(thread: thread) } else if let job = result.job { plop.seen(job: job) }
+    private func seen() { plop.seen(result) }
+}
+
+extension Plop {
+    /// 새 결과 하나를 본 것으로.
+    func seen(_ result: Inbox.Result) {
+        if let thread = result.chat?.id { seen(thread: thread) } else if let job = result.job { seen(job: job) }
     }
 }
 

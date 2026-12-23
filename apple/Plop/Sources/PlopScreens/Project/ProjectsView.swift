@@ -20,11 +20,13 @@ public struct ProjectsView: View {
                     if making || all.isEmpty { NewProject(isFirst: all.isEmpty) { made($0) } }
                     if all.count > 6 { Field($word, say("프로젝트 찾기"), .search) }
                     grid
-                    if shown.isEmpty, !word.isEmpty { Blank(say("“\(word)” 이 들어간 프로젝트가 없어요"), .search) }
+                    if shown.isEmpty, !word.isEmpty { Blank(say("“\(word)”에 맞는 프로젝트가 없어요"), .search) }
                 }
                 .refreshable { await plop.projects.cards.reload() }
                 .onChange(of: all, initial: true) { sift(all) }
                 .onChange(of: word) { sift(all) }
+            } wait: {
+                LinesWait()
             }
         } tail: {
             BarButton(making ? .close : .plus, making ? say("그만두기") : say("새 프로젝트")) { withAnimation(Move.small) { making.toggle() } }

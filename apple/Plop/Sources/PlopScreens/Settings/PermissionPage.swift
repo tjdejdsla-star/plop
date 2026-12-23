@@ -21,7 +21,7 @@ struct PermissionPage: View {
 
     private var parts: [Choice<Part>] {
         let all = [
-            Choice(Part.level, say("단계")), Choice(.kinds, say("항목")), Choice(.grants, say("허용한 것")), Choice(.log, say("기록")),
+            Choice(Part.level, say("권한 단계")), Choice(.kinds, say("항목")), Choice(.grants, say("허용한 것")), Choice(.log, say("기록")),
         ]
         return Taste.isMac ? all + [Choice(.mac, say("이 Mac"))] : all
     }

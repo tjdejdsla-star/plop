@@ -11,19 +11,22 @@ struct GoingCard: View {
     private let now: String?
     private let worker: Worker?
     private let state: State
+    /// 위의 내 차례가 다시 하기를 이미 내놓았다.
+    private let isAnswered: Bool
     private let plop: Plop
     @Environment(\.go) private var go
 
     private enum State { case going, mine, failed, rest }
 
-    /// asks 는 이 일이 지금 내게 묻고 있는지. 걸음이 아직 돈다고 적혀 있어도 묻는 동안에는 서 있는 것이다.
-    init(_ run: Item.Run, asks: Bool = false, plop: Plop) {
+    /// need 는 이 일이 지금 내게 묻는 것. 걸음이 아직 돈다고 적혀 있어도 묻는 동안에는 서 있는 것이다.
+    init(_ run: Item.Run, need: Need?, plop: Plop) {
         job = run.job
         title = run.title
         steps = run.steps
         now = run.now ?? run.sum
         worker = run.worker
-        state = run.hasFailed || run.state == .failed ? .failed : asks || run.isWaiting || run.state == .mine ? .mine : run.state == .done ? .rest : .going
+        state = run.hasFailed || run.state == .failed ? .failed : need != nil || run.isWaiting || run.state == .mine ? .mine : run.state == .done ? .rest : .going
+        isAnswered = need?.acts.isEmpty == false
         self.plop = plop
     }
 
@@ -39,13 +42,14 @@ struct GoingCard: View {
             case .mine: .mine
             case .fresh, .rest: .rest
             }
+        isAnswered = false
         self.plop = plop
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { go(.job(job)) } label: { face }.buttonStyle(.plain)
-            if state == .failed {
+            if state == .failed, !isAnswered {
                 GlassButton(say("다시 하기"), .retry, size: .small) { plop.retry(job: job) }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding([.horizontal, .bottom], Space.medium)
@@ -53,7 +57,6 @@ struct GoingCard: View {
         }
         .plate()
         .heldMenu { groups }
-        .padding(.trailing, TalkSize.card)
         .accessibilityHint(say("과정을 펼쳐 봐요"))
     }
 
@@ -96,15 +99,21 @@ struct GoingCard: View {
     private var line: String? {
         if state == .mine { return say("답을 기다려요") }
         let step = steps.first { $0.state == .now || $0.state == .failed }
+        if state == .failed, now == nil, let step { return step.error ?? say("‘\(step.title)’에서 멈췄어요") }
         let words = now ?? step?.error ?? step?.title
         return words == title ? nil : words
+    }
+
+    private var isQueued: Bool {
+        plop.work.going.contains { if case .waiting = $0.phase { $0.id == job } else { false } }
     }
 
     private var groups: [[MenuItem]] {
         var first = [MenuItem(say("과정 보기"), .steps) { go(.job(job)) }]
         switch state {
         case .going, .mine:
-            first.append(MenuItem(say("먼저 하기"), .send) { plop.first(job: job) })
+            // 이미 하고 있는 일은 앞으로 당길 것이 없다
+            if isQueued { first.append(MenuItem(say("먼저 하기"), .send) { plop.first(job: job) }) }
             first.append(MenuItem(say("멈추기"), .stop) { plop.cancel(job: job) })
         case .failed, .rest: first.append(MenuItem(say("다시 하기"), .retry) { plop.retry(job: job) })
         }

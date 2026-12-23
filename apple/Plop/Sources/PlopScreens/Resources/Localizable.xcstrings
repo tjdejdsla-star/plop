@@ -751,6 +751,16 @@
         }
       }
     },
+    "‘%@’에서 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped at “%@”"
+          }
+        }
+      }
+    },
     "“%@” 맡기기": {
       "localizations": {
         "en": {
@@ -761,7 +771,17 @@
         }
       }
     },
-    "“%@” 을 찾지 못했어요": {
+    "“%@” 프로젝트가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There’s no project called “%@”"
+          }
+        }
+      }
+    },
+    "“%@”에 맞는 것이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -771,7 +791,7 @@
         }
       }
     },
-    "“%@” 이 들어간 스레드가 없어요": {
+    "“%@”에 맞는 스레드가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -781,7 +801,7 @@
         }
       }
     },
-    "“%@” 이 들어간 파일이 없어요": {
+    "“%@”에 맞는 파일이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -791,7 +811,7 @@
         }
       }
     },
-    "“%@” 이 들어간 프로젝트가 없어요": {
+    "“%@”에 맞는 프로젝트가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1266,7 +1286,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permission level"
+            "value": "Level"
           }
         }
       }
@@ -3147,16 +3167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stopped"
-          }
-        }
-      }
-    },
-    "멈췄어요. 지금까지 한 것은 그대로 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped. What's been done so far is kept"
           }
         }
       }
@@ -6523,6 +6533,16 @@
         }
       }
     },
+    "접힘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        }
+      }
+    },
     "정하지 않으면 전체 설정을 따라요": {
       "localizations": {
         "en": {
@@ -6693,6 +6713,16 @@
         }
       }
     },
+    "지금은 못 바꿔요 · 끝나면 이어서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t change it now · Send when it’s done"
+          }
+        }
+      }
+    },
     "지금은 쓸 수 없어요": {
       "localizations": {
         "en": {
@@ -6749,6 +6779,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bring Back Deleted Memories"
+          }
+        }
+      }
+    },
+    "지웠거나 이름이 바뀌었을 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have been deleted or renamed"
           }
         }
       }
@@ -7285,6 +7325,16 @@
         }
       }
     },
+    "펼침": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        }
+      }
+    },
     "폰과 이어지지 않아요": {
       "localizations": {
         "en": {
@@ -7411,6 +7461,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Project"
+          }
+        }
+      }
+    },
+    "프로젝트 모두 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all projects"
           }
         }
       }
@@ -7761,6 +7821,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write one line on Home"
+          }
+        }
+      }
+    },
+    "홈에서 이어 하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue at home"
           }
         }
       }

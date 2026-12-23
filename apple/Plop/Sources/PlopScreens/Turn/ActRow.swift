@@ -1,10 +1,10 @@
 import PlopDesign
 import SwiftUI
 
-/// 카드 아래의 단추들. 으뜸은 오른쪽 끝, 버금은 그 바로 왼쪽, 나머지는 왼쪽 끝에 글자만.
+/// 카드 아래의 단추들. 으뜸은 오른쪽 끝, 버금은 그 바로 왼쪽, 나머지는 왼쪽 끝에 글자만. 드물게 쓰는 것은 그 옆에 더 작게.
 /// 한 줄에 다 들어가지 않으면 으뜸 줄을 위로 올려 두 줄로, 그것도 좁으면 하나씩 쌓는다.
 struct ActRow: View {
-    enum Role { case main, near, side }
+    enum Role { case main, near, side, tuck }
 
     struct Item: Identifiable {
         let id: String
@@ -21,7 +21,7 @@ struct ActRow: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             line
-            if !items.filter({ $0.role != .side }).isEmpty { twoLines }
+            if items.contains(where: { $0.role == .main || $0.role == .near }) { twoLines }
             column
         }
     }
@@ -52,6 +52,7 @@ struct ActRow: View {
         ForEach(items.filter { $0.role == .side }) { item in
             WordButton(item.label, action: item.run).tip(item.label, item.key)
         }
+        ForEach(items.filter { $0.role == .tuck }) { WordButton($0.label, step: .sub, action: $0.run) }
     }
 
     @ViewBuilder private func plates(wide: Bool) -> some View {
@@ -98,6 +99,27 @@ private struct WordStyle: ButtonStyle {
             .foregroundStyle(over ? Tone.strong : Tone.muted)
             .opacity(configuration.isPressed ? 0.5 : 1)
             .onHover { over = $0 }
+    }
+}
+
+/// 카드 오른쪽 위의 X. 누르는 자리만 넓고, 줄의 높이는 글을 따른다.
+struct CloseButton: View {
+    private let label: String
+    private let action: () -> Void
+
+    init(_ label: String, action: @escaping () -> Void) {
+        self.label = label
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Glyph(.close, 11, .semibold).foregroundStyle(Tone.faint).frame(width: Extent.touch, height: Extent.touch).contentShape(Rectangle())
+        }
+        .buttonStyle(DimStyle())
+        .accessibilityLabel(label)
+        .tip(label)
+        .padding((20 - Extent.touch) / 2)
     }
 }
 

@@ -81,7 +81,7 @@ pub fn again(app: &A, ask: i64) -> bool {
         name(&a)
     );
     again::give(s, j.i("id"), a.s("tool_name"), &input);
-    if !crate::work::follow(app, &j, &head(&text, 4000), "건너뛴 일 다시 하기") {
+    if !crate::work::carry_on(app, &j, &head(&text, 4000), "건너뛴 일 다시 하기") {
         return false;
     }
     super::close::set(s, &format!("ask:{ask}"), true);

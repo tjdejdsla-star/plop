@@ -11,7 +11,8 @@ struct BubbleWords: View {
         #if os(iOS)
         if isPicking { PickedWords(text: text) } else { plain }
         #else
-        plain.textSelection(.enabled)
+        // 늘 고를 수 있게 두면 오른쪽 단추가 말풍선 메뉴 대신 시스템의 글 메뉴를 연다
+        if isPicking { plain.textSelection(.enabled) } else { plain }
         #endif
     }
 

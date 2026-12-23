@@ -22,6 +22,7 @@ function Check([string]$what, [scriptblock]$how) {
         $at = ($_.ScriptStackTrace -split "`n" | Where-Object { $_ -match '\\shell\\' } | Select-Object -First 1) -replace '^.*\\shell\\', '' -replace ': line ', ':'
         $broke = "$_ [$("$at".Trim())]"
     }
+    if ($broke) { $broke += " (앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow())))" }
     $row = [ordered]@{ what = $what; ok = -not $broke; ms = [int]$began.ElapsedMilliseconds }
     if ($broke) {
         $row.why = $broke
@@ -53,7 +54,7 @@ function Until([scriptblock]$ask, $reason, [double]$limit = 10) {
 function Never([scriptblock]$ask, $reason, [double]$during = 4) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $during) {
-        if (& $ask) { throw $reason }
+        if (& $ask) { throw $(if ($reason -is [scriptblock]) { & $reason } else { $reason }) }
         Start-Sleep -Milliseconds 100
     }
 }
@@ -62,8 +63,9 @@ function Shown($h) { $h -and $h -ne [IntPtr]::Zero -and [Win]::IsWindowVisible($
 # ---- 누르기. 모두 진짜 마우스다: 덮여 있으면 눌리지 않는다
 function Click($h, $x, $y, [switch]$Right, [int]$Times = 1) {
     $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
-    if ($covered -match 'wsl') {
+    if ($covered -match 'wsl|CASCADIA') {   # 가상 기계가 저 혼자 띄우는 검은 창. 점검을 돌리는 창일 수도 있어 끝내지 않고 내린다
         Drop-Stray
+        [Win]::Lower([int]$x, [int]$y)
         Start-Sleep 2
         $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
     }
@@ -122,12 +124,21 @@ function Start-Resting {
     if (-not (Test-Path $acts)) { '[]' | Set-Content $acts -Encoding utf8NoBOM }
     $env:PYTHONUTF8, $env:PLOP_ACTS, $env:PLOP_CLAUDE, $env:PLOP_SIGNALS = '1', $acts, "$Out\claude.cmd", '0'
     "@python `"$PSScriptRoot\acted.py`" %*" | Set-Content $env:PLOP_CLAUDE -Encoding ascii
+    $times = @(Log | Select-String '창과 트레이를 켰어요').Count
     Start-Process $exe '--tray'
-    $null = Until { Healthy } 'plop 이 켜지지 않아요' 40
+    $null = Until { (Healthy) -and @(Log | Select-String '창과 트레이를 켰어요').Count -gt $times } 'plop 이 켜지지 않아요' 40   # 글쇠와 트레이는 몸통보다 조금 뒤에 듣는다
     if (-not (Ask-Plop '/firstrun').done_at) { $null = Tell-Plop '/firstrun' @{ folders = @(); perm = 'basic'; awake = $true } }
 }
 # 맡긴 일이 하나도 없으면 하나 만든다
 function Have-Work { if (-not @(Threads).Count) { $null = Give '가족 여행 일정 짜 줘' } }
+# 창을 앞에 둔다. 이 점검은 뒤에서 돌아, 윈도우가 여기서 켠 것을 앞으로 내주지 않을 때가 있다. 그때는 사람처럼 제목 막대를 누른다
+function Front-Window {
+    if ((Wait-For { [Win]::GetForegroundWindow() -eq (Window) } 2) -ge 0) { return }
+    Write-Host "     앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow())). 제목 막대를 눌러 plop 을 앞으로 가져옴"
+    $r = [Win]::Rect((Window))
+    Click (Window) ($r.L + 300) ($r.T + 16)
+    $null = Until { [Win]::GetForegroundWindow() -eq (Window) } '눌러도 창이 앞으로 오지 않아요' 5
+}
 function Close-Window {
     if ((Window) -ne [IntPtr]::Zero) { $null = [Win]::PostMessage((Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     $null = Until { (Window) -eq [IntPtr]::Zero } '창이 닫히지 않아요'

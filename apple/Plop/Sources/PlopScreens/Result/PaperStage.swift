@@ -158,7 +158,12 @@ struct DocInline: View {
 nonisolated extension Writing {
     /// 본체가 덩이로 나눠 준 글이면 그대로, 아니면 마크다운으로 읽는다.
     @concurrent static func open(_ bytes: Data) async -> Writing {
-        if bytes.first == UInt8(ascii: "{"), let json = JSON(reading: bytes), !json["blocks"].isNull { return Writing(served: json) }
+        if bytes.first == UInt8(ascii: "{"), let json = JSON(reading: bytes), !json["blocks"].isNull {
+            let blocks = json["blocks"].list
+            if blocks.count == 1, let sheet = blocks[0]["text"].text.flatMap(Commas.table) { return Writing(sheet) }
+            return Writing(served: json)
+        }
+        if let sheet = Commas.table(String(decoding: bytes, as: UTF8.self)) { return Writing(sheet) }
         return Writing(bytes: bytes)
     }
 }

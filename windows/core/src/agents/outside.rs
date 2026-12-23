@@ -176,8 +176,15 @@ impl Caller<'_> {
         }
         let text = st(&self.d["text"]).trim();
         if !self.d["n"].is_null() && !text.is_empty() {
-            let n = self.job()?.i("id");
-            work::say(self.app, n, &head(text, 4000), "hub").map_err(|why| Bad::new(409, why))?;
+            let (j, text) = (self.job()?, head(text, 4000));
+            let n = j.i("id");
+            // 밖에서 이어 시킨 차례는 그 일의 단계보다 넓어지지 않는다
+            let once = work::Once { by_job: true, ..Default::default() };
+            if !over(&j) {
+                work::say(self.app, n, &text).map_err(|why| Bad::new(409, why))?;
+            } else if !work::follow(self.app, &j, &text, &once) {
+                return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
+            }
             return Ok(json!({"n": n, "answered": true, "note": "끝난 일에 이어서 맡겼어요. plop_status 로 봐요."}));
         }
         let rows = self.s().q("SELECT * FROM asks WHERE status='pending' AND job_id IS NOT NULL ORDER BY id DESC LIMIT 50", []);

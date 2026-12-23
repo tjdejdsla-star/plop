@@ -2,6 +2,7 @@
 //!   talk 내 말(한 번만)과 plop 의 답      answer 내가 고른 것(허용·거절은 과정이라 뺀다)      step 지금 하는 것
 //!   result 결과 카드(finish)              moved 다른 스레드로 옮긴 것
 use super::finish::{bare, early, Desk};
+use super::flow::now_of;
 use super::page::select;
 use super::rounds::History;
 use super::text::rx;
@@ -133,6 +134,9 @@ impl<'a> Lay<'a> {
     fn answer(&mut self, mut it: Value) {
         let Some(job) = self.picked.get(st(&it["ref"])) else { return };
         let pick = st(&it["pick"]);
+        if pick.is_empty() {
+            return; // 답이 없어 추천대로 둔 것은 내가 고른 것이 아니다
+        }
         it["pick"] = json!(pick.strip_suffix(" 선택").unwrap_or(pick));
         let after = |x: &Value| is(x, &["result"]) && x["job"] == *job && num(&x["at"]) > num(&it["at"]);
         let at = self.out.iter().position(after).unwrap_or(self.out.len());
@@ -178,12 +182,18 @@ impl<'a> Lay<'a> {
         if st(&it["t"]).starts_with('[') {
             it["t"] = json!(j.s("title")); // plop 이 스스로 이어 하는 차례의 지시문
         }
+        if !truthy(&it["now"]) {
+            it["now"] = json!(now_of(self.desk.page, j));
+        }
         let now = if truthy(&it["now"]) { st(&it["now"]) } else { st(&it["t"]) };
         if self.waits == Some(j.i("id")) {
             it["now"] = json!(WAITING);
             it["waits"] = json!(true);
         } else if int(&it["round"]) > 1 && bare(now) == bare(st(&it["t"])) {
             it["now"] = json!(GOING_ON);
+        }
+        if !truthy(&it["now"]) {
+            it.as_object_mut().map(|x| x.shift_remove("now"));
         }
         self.out.push(it);
     }

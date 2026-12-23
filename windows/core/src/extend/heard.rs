@@ -34,7 +34,7 @@ pub fn heard(app: &A, text: &str, by_ai: bool) -> Option<String> {
                 talk::say(app, st(&out["text"]), Value::Null);
             }
         });
-        return Some(format!("{} 이(가) 이어져 있는지 볼게요. 이어야 하면 카드를 올려 둘게요.", s.name));
+        return Some(format!("{} 이어져 있는지 볼게요. 이어야 하면 카드를 올려 둘게요.", tie(s.name, "이", "가")));
     }
     let url = wanted(text).filter(|u| !by_ai || PLACE.is_match(u))?.to_string();
     behind(app, move |app| {

@@ -151,6 +151,6 @@ extension Plop {
 
     /// 작업 폴더의 정리대기 폴더로 옮긴다. 7초 동안 되돌릴 수 있다.
     public func trash(_ row: Tree.Row, in tree: Tree) {
-        later(say("\(row.name) 을 지웠어요"), API.trash(file: row.path, in: tree.root), tree.hide(row.path))
+        later(row.isFolder ? say("\(row.name) 폴더를 지웠어요") : say("\(row.name) 파일을 지웠어요"), API.trash(file: row.path, in: tree.root), tree.hide(row.path))
     }
 }

@@ -88,6 +88,8 @@ pub fn processes() -> Vec<super::Process> {
 
 pub fn keep_awake(_on: bool) {}
 
+pub fn hear_ctrl_c() {}
+
 pub fn note_version(_version: &str) {}
 
 pub mod secret {

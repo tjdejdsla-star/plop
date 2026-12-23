@@ -34,14 +34,17 @@ struct ResultFace: View {
         VStack(alignment: .leading, spacing: Space.medium) {
             if isPage { words } else { Button { go(.result(finish.job)) } label: { words }.buttonStyle(DimStyle()) }
             let outcome = plop.work.outcome(of: finish.job)
-            let shows = shows(outcome)
-            // 결과 화면의 시안과 글은 아래에 따로 펼쳐진다. 같은 것을 두 번 보이지 않는다
+            let tiles = tiles(outcome)
+            let rows = rows(outcome, without: tiles)
+            // 결과 화면에서는 시안과 글이 그 자리에 펼쳐진다. 같은 것을 두 번 보이지 않는다
             let isPicking = isPage && outcome?.drafts != nil
-            if !shows.isEmpty, !isPicking { ShowStrip(shows: shows) }
+            if !tiles.isEmpty, !isPicking { ShowStrip(shows: tiles, bleed: isPage ? Space.side : Space.large) }
+            if isPage, let drafts = outcome?.drafts { DraftPicker(drafts: drafts, job: finish.job) }
+            if isPage, let doc = finish.shown(outcome).first(where: { $0.kind == .doc }) { DocInline(show: doc) }
             if !finish.preview.isEmpty, !isPage { preview }
-            if !finish.files.isEmpty, !isPicking { files }
+            if !rows.isEmpty, !isPicking { VStack(alignment: .leading, spacing: 0) { ForEach(rows) { $0 } } }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
-            // 시안이 바로 아래 펼쳐져 있으면 그것을 보러 가는 단추는 군더더기다
+            // 시안이 바로 위에 펼쳐져 있으면 그것을 보러 가는 단추는 군더더기다
             let next = isPicking ? finish.next.filter { if case .check = $0.act { false } else { true } } : finish.next
             if !next.isEmpty { NextRow(finish: finish, next: next, thread: thread) }
             ResultFoot(finish: finish, thread: thread, isPage: isPage)
@@ -58,41 +61,69 @@ struct ResultFace: View {
         .contentShape(Rectangle())
     }
 
-    /// 그림이 없는 미리보기는 아래의 파일 줄과 같은 말이라 뺀다.
-    private func shows(_ outcome: Outcome?) -> [Show] {
-        let named = Set(finish.files.compactMap(\.media))
-        return finish.shown(outcome).filter { show in
-            if show.kind == .doc { return !isPage && finish.preview.isEmpty && show.media.map { !named.contains($0) } ?? true }
-            return show.thumb != nil || [.image, .pair, .video].contains(show.kind) || show.media.map { !named.contains($0) } ?? true
+    /// 그림으로 보일 것. 파일에만 이름이 적혀 있으면 옮겨 적는다.
+    private func tiles(_ outcome: Outcome?) -> [Show] {
+        finish.shown(outcome).filter(\.isPicture).map { show in
+            var show = show
+            show.name = show.name ?? finish.files.first(where: show.holds)?.name
+            return show
         }
     }
 
+    /// 그림이 없는 것과 파일은 줄로. 위에 그림으로 보인 것은 다시 적지 않는다.
+    private func rows(_ outcome: Outcome?, without tiles: [Show]) -> [FileRow] {
+        let shows = finish.shown(outcome)
+        let files = finish.files.filter { file in !tiles.contains { $0.holds(file) } }.map { file in
+            let known = shows.first { $0.holds(file) }
+            return FileRow(icon: file.kind.icon, name: file.name, about: known?.caption, show: Show(file) ?? known)
+        }
+        let rest = shows.filter { show in
+            // 글은 결과 화면에 펼쳐지고, 카드에는 첫 줄들이 보인다
+            !show.isPicture && !finish.files.contains(where: show.holds) && !(show.kind == .doc && (isPage || !finish.preview.isEmpty))
+        }
+        return files + rest.map { FileRow(icon: $0.kind.icon, name: $0.name ?? $0.caption ?? $0.kind.name, about: $0.name == nil ? nil : $0.caption, show: $0) }
+    }
+
     private var preview: some View {
-        Snippet(Writing(finish.preview.joined(separator: "\n")), lines: 8) {
+        let text = finish.preview.joined(separator: "\n")
+        return Snippet(Writing(Commas.table(text) ?? text), lines: 8) {
             go(finish.shown(plop.work.outcome(of: finish.job)).first { $0.kind == .doc }.map(Place.show) ?? .result(finish.job))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Space.medium)
         .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.medium, style: .continuous))
     }
+}
 
-    private var files: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(finish.files) { file in
-                Button { if let show = Show(file) { go(.show(show)) } } label: {
-                    HStack(spacing: Space.small) {
-                        Glyph(file.kind.icon, 14).foregroundStyle(Tone.muted)
-                        Text(file.name).type(.sub, .medium).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: Extent.touch)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(DimStyle())
-                .disabled(file.media == nil)
+/// 만든 파일 한 줄. 누르면 크게 본다.
+private struct FileRow: View, Identifiable {
+    let icon: Icon
+    let name: String
+    let about: String?
+    let show: Show?
+    @Environment(\.go) private var go
+
+    var id: String { show?.id ?? name }
+
+    var body: some View {
+        Button { if let show { go(.show(show)) } } label: {
+            HStack(spacing: Space.small) {
+                Glyph(icon, 14).foregroundStyle(Tone.muted).frame(width: 18)
+                Text(name).type(.sub, .medium).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                if let about { Text(about).type(.sub).foregroundStyle(Tone.faint).lineLimit(1) }
+                Spacer(minLength: 0)
             }
+            .frame(minHeight: Extent.touch)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(DimStyle())
+        .disabled(show == nil)
     }
+}
+
+private nonisolated extension Show {
+    /// 이 파일을 보여 주는 것인가. 본체에 따라 파일의 자리를 주지 않고 이름만 줄 때도 있다.
+    func holds(_ file: Made) -> Bool { file.media.map { $0 == media } ?? (file.name == name) }
 }
 
 extension Finish {
@@ -242,6 +273,9 @@ private struct ResultFoot: View {
 
     private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other) }
 
+    /// 결과 화면은 맨 위에 맡은 AI 를 적는다. 아래에서 다른 이름으로 또 부르지 않는다.
+    private var foot: String? { isPage ? finish.foot?.components(separatedBy: " · ").first : finish.foot }
+
     @ViewBuilder private var lead: some View {
         if let checking = finish.checking {
             HStack(spacing: Space.tight) {
@@ -249,19 +283,21 @@ private struct ResultFoot: View {
                 Text(checking).type(.sub).foregroundStyle(Tone.muted)
             }
         } else if finish.process != nil {
-            WordButton(finish.foot ?? say("과정 보기"), .down, step: .sub) { withAnimation(Move.small) { open.toggle() } }
+            WordButton(foot ?? say("과정 보기"), .down, step: .sub) { withAnimation(Move.small) { open.toggle() } }
                 .accessibilityHint(say("어떻게 했는지 펼쳐요"))
-        } else if let foot = finish.foot {
+        } else if let foot {
             Text(foot).type(.sub).foregroundStyle(Tone.faint)
         }
     }
 
     private var dots: some View {
         Button { more.toggle() } label: {
-            Glyph(.dots, 14, .semibold).foregroundStyle(Tone.muted).frame(width: 28, height: 22).contentShape(Rectangle().inset(by: -10))
+            Glyph(.dots, 14, .semibold).foregroundStyle(Tone.muted).frame(width: Extent.touch, height: Extent.touch).contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())
         .accessibilityLabel(say("더 보기"))
+        .padding(.vertical, (22 - Extent.touch) / 2)
+        .padding(.trailing, (18 - Extent.touch) / 2)
         .popup($more) { MenuList(menu) }
         .popup($other) { RetryMenu(job: finish.job) }
     }

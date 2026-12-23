@@ -9,7 +9,10 @@ const SPOT = '.plop-spot', SAY = '#home-say';
 
 export async function run(t) {
   await t.start({ tour: true });
-  t.acts([{ when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN }]);
+  t.acts([
+    { when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN },
+    { when: /강릉/, plan: { title: '강릉 숙소 고르기' }, do: [{ say: '숙소를 찾고 있어요.' }, { wait: 8 }, { end: '바다가 보이는 두 곳을 골랐어요.\n\n요약: 숙소 두 곳을 골랐어요.\n파일: 없음' }] },
+  ]);
   await tour(t);
   await steps(t);
   await sending(t);
@@ -110,10 +113,10 @@ async function sending(t) {
     await t.phase((await t.threads())[0].id, 'new');
   });
   await t.check('맡긴 일 줄 누르기: 그 스레드의 대화와 결과가 열림', async () => {
-    const line = (await t.threads())[0];
+    const line = await t.give('강릉 숙소 골라 줘', { want: 'run' });   // 끝난 일은 홈에 남지 않는다
     await t.press(`#home-flow ${does('thread', { id: line.id })}`);
     await t.same(() => t.text('#messages h1'), line.title, '다른 스레드가 열렸어요');
-    await t.sees('#messages .answer');
+    await t.sees('#messages .answer', 20);
     await goHome(t);
   });
 }
