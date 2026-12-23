@@ -113,10 +113,13 @@ export class Plop {
       await how();
       return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
     }
+    const far = url => want.test(url.href) && !url.href.startsWith(this.url);
+    await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다
     const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 }), how()]);
     await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
     const at = fresh.url();
     await fresh.close();
+    await this.context.unroute(far);
     if (!want.test(at)) throw Error(`다른 주소가 열렸어요: ${at}`);
     return at;
   }
