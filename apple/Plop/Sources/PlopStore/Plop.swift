@@ -77,7 +77,7 @@ import PlopData
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         home = Home()
         work = Work(wire, nudges)
-        threads = Threads(wire, nudges)
+        threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
         memos = Memos(wire, nudges)
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
@@ -124,6 +124,7 @@ import PlopData
         if reach == .live { reach = .joining }
         isTold = false
         cache.flush()
+        threads.keep.flush()
         await wire.transport.sleep()
         if isShown { wake() }
     }
@@ -135,6 +136,7 @@ import PlopData
         await wire.transport.sleep()
         live = nil
         cache.erase()
+        threads.keep.erase()
         outbox.erase()
     }
 
