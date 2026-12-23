@@ -214,7 +214,7 @@ async function autoAct(a,d){
  }
  if(a==='idea'){const t=q('#auto-new');t.value=d.t;t.focus();t.setSelectionRange(t.value.length,t.value.length)}
  if(a==='make')makeAuto();
- if(a==='ask')askAuto();
+ if(a==='ask')sendAsk();
  if(a==='sheet')loadSheet(d.k);
  if(a==='sheet-save')saveSheet()
 }
@@ -231,6 +231,8 @@ async function makeAuto(){
   else message(failure(e,'만들지 못했어요'))
  }finally{box.disabled=false}
 }
+/* 아래 적는 칸은 메모와 자동화가 함께 쓴다. 단추로 보내든 Enter 로 보내든 같은 곳으로 간다 */
+const sendAsk=()=>X.tool==='memo'?memoSay():askAuto();
 async function askAuto(){
  const box=q('#auto-ask'),text=box?.value.trim(),it=chosenAuto(),{key,id}=X.pick||{};if(!text||!it||box.disabled)return;
  box.disabled=true;
