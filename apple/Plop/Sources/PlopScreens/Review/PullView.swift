@@ -10,7 +10,7 @@ struct PullView: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        let pulls = plop.work.pulls(job: job), title = plop.work.page(job: job).value?.job.title
+        let pulls = plop.work.pulls(job: job), page = plop.work.page(job: job), title = page.value?.job.title
         // PR 의 제목이 일의 제목과 같으면 한 번만 적는다
         Leaf(say("PR"), kicker: pulls.value?.first?.title == title ? nil : title, width: Extent.reading) {
             Group {
@@ -29,7 +29,7 @@ struct PullView: View {
         } tail: {
             if let pull = pulls.value?.first { PullMenu(job: job, pull: pull) }
         }
-        .watching(plop.work.page(job: job))
+        .watching(page)
     }
 }
 

@@ -180,7 +180,7 @@ async fn phones_must_pair_again_when_the_key_did_not_move_along() {
     crate::os::secret_del(&d.link.home().secret);
     let moved = again();
     assert!(moved.device_list().is_empty() && !moved.needed());
-    assert_eq!(st(&moved.log.last(1)[0]["text"]), "이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요");
+    assert_eq!(st(&moved.log.last(1)[0]["text"]), pc!("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요"));
     assert!(again().home().public == moved.home().public);
 }
 

@@ -49,7 +49,7 @@ let package = Package(
         .testTarget(name: "PlopWaterTests", dependencies: ["PlopWater"], resources: [.process("Resources")], swiftSettings: screen),
         .testTarget(name: "PlopTextTests", dependencies: ["PlopText"], swiftSettings: screen),
         .testTarget(name: "PlopScreensTests", dependencies: ["PlopScreens"], swiftSettings: screen),
-        .testTarget(name: "PlopGlanceTests", dependencies: ["PlopGlance", "PlopScreens"], swiftSettings: screen),
+        .testTarget(name: "PlopGlanceTests", dependencies: ["PlopGlance", "PlopLink", "PlopScreens"], swiftSettings: screen),
     ],
     swiftLanguageModes: [.v6]
 )

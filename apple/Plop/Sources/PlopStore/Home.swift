@@ -22,6 +22,8 @@ import PlopData
     public private(set) var rows: [Row] = []
     /// 가장 최근의 답. 물방울이 이것을 말한다.
     public private(set) var reply: Talk?
+    /// 아직 쓰는 중인 답. 멈출 수 있다.
+    public var answering: Int? { reply.flatMap { $0.isDone ? nil : $0.id } }
     /// AI 가 답을 고민하는 중(아직 한 글자도 오지 않았다).
     public private(set) var isThinking = false
     public private(set) var held: [Held] = []

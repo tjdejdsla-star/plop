@@ -65,7 +65,8 @@ nonisolated struct Seal: Sendable, Equatable {
 nonisolated struct Shelter: Sendable {
     let app: URL
     let folder: URL
-    private var old: URL { folder.appending(path: "last/plop.app") }
+    /// 이름 끝에 app 을 붙이지 않는다. 붙이면 macOS 가 앞 판도 plop 으로 알아 엉뚱한 것을 켤 수 있다.
+    private var old: URL { folder.appending(path: "last/plop") }
 
     // MARK: 받기
 
@@ -136,7 +137,7 @@ nonisolated struct Shelter: Sendable {
     /// 지금 앱은 `last` 로 옮기고 새것을 그 자리에 놓는다. 놓지 못하면 도로 제자리에 둔다.
     func swap(in new: URL) throws {
         let files = FileManager.default
-        let out = folder.appending(path: "out-\(UUID().uuidString).app")
+        let out = folder.appending(path: "out-\(UUID().uuidString)")
         try files.moveItem(at: app, to: out)
         do { try files.moveItem(at: new, to: app) } catch {
             try? files.moveItem(at: out, to: app)

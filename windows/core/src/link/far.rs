@@ -53,6 +53,8 @@ pub struct Far {
     tx: Lock,
     rx: Lock,
     pub via: &'static str,
+    /// 같은 Wi-Fi 로 닿았으면 그 주소.
+    pub near: Option<String>,
     /// 받는 쪽이 악수에서 한 말: 이름, 판, 지금의 주소들
     pub hello: Value,
     last: u32,
@@ -61,10 +63,13 @@ pub struct Far {
 /// 붙는다. word 는 처음 짝지을 때만(QR 의 t).
 pub async fn call(me: Raw, to: &Place, word: Option<&str>) -> Result<Far, Miss> {
     for (via, url, limit) in to.doors() {
-        let Ok(Ok((ws, _))) = timeout(limit, connect_async_with_config(url, Some(wire::config()), true)).await else { continue };
+        let Ok(Ok((ws, _))) = timeout(limit, connect_async_with_config(&url, Some(wire::config()), true)).await else { continue };
         match timeout(FAR_LIMIT, meet(ws, via, me, to, word)).await {
             Ok(Err(Miss::Away)) | Err(_) => {} // 그 주소를 지금은 다른 것이 쓸 수 있다. 다음 문으로
-            Ok(done) => return done,
+            Ok(done) => {
+                let near = url.strip_prefix("ws://").and_then(|u| u.split('/').next()).map(String::from);
+                return done.map(|far| Far { near, ..far });
+            }
         }
     }
     Err(Miss::Away)
@@ -83,7 +88,7 @@ async fn meet(mut ws: WebSocketStream<MaybeTlsStream<TcpStream>>, via: &'static 
     if hello["ok"] != true {
         return Err(Miss::Refused(head(st(&hello["why"]), 60)));
     }
-    Ok(Far { ws, tx, rx, via, hello, last: 0 })
+    Ok(Far { ws, tx, rx, via, near: None, hello, last: 0 })
 }
 
 async fn hear(ws: &mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Result<Vec<u8>, Miss> {

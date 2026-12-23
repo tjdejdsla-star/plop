@@ -53,7 +53,7 @@ private struct FarGuide: View {
 
     private func line(_ icon: Icon, _ title: String, _ sub: String) -> some View {
         HStack(alignment: .top, spacing: Space.medium) {
-            Glyph(icon, 20).foregroundStyle(Tone.muted).frame(width: 28)
+            Glyph(icon, 20).foregroundStyle(Tone.muted).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).type(.body, .medium).foregroundStyle(Tone.strong)
                 Text(sub).type(.sub).foregroundStyle(Tone.muted)

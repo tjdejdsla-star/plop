@@ -43,7 +43,7 @@ private struct BarFace: View {
             VStack(spacing: Space.small) {
                 if let said { BarSaid(line: said, plop: plop).id(said.id) }
                 HomeNotes(plop: plop)
-                WriteBar(.home, say("무엇이든 맡겨 보세요")) { said = $0 }
+                WriteBar(.home) { said = $0 }
             }
             .padding(.top, Space.small)
         }

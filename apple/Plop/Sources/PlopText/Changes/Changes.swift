@@ -154,7 +154,10 @@ private struct Sheets: View {
 
     private func change(_ old: Patch.Line?, _ new: Patch.Line?, _ id: Int, _ file: Patch.File, isBeside: Bool) -> some View {
         let sheet = ChangeSheet(setting: setting, palette: palette, digits: digits(file), width: width, isNarrow: width < 560)
-        return ChangeLine(sheet: sheet, old: old, new: new, isBeside: isBeside, isPicked: picked(id, file)).onTapGesture { choose(id, file) }
+        return ChangeLine(sheet: sheet, old: old, new: new, isBeside: isBeside, isPicked: picked(id, file))
+            .onTapGesture { choose(id, file) }
+            .accessibilityAddTraits(picked(id, file) ? .isSelected : [])
+            .accessibilityAction { choose(id, file) }
     }
 
     private func digits(_ file: Patch.File) -> Int {
@@ -218,6 +221,7 @@ private struct FileHead: View {
         .accessibilityLabel([file.name, badge, file.added + file.removed > 0 ? Words.counts(file.added, file.removed) : nil].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits([.isHeader, .isButton])
         .accessibilityValue(isOpen ? Words.opened : Words.folded)
+        .accessibilityHint(file.say ?? "")
     }
 
     private var badge: String? {
