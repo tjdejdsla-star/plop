@@ -77,7 +77,7 @@ async function action(b,e){
   case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
-  case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
+  case 'made-talk':if(!X.fits&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
