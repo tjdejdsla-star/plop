@@ -43,13 +43,12 @@ const light=(()=>{
   if(!box)return;const old=box,cb=after;cancelAnimationFrame(raf);box=null;after=null;list=[];
   delete old.dataset.on;old.dataset.off='1';setTimeout(()=>old.remove(),220);cb?.(finished)
  }
- /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다 */
+ /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다. Esc 는 studioKeys 가 받는다 */
  addEventListener('pointerdown',e=>{
   if(!box||box.contains(e.target))return;const r=hole.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stop(false)
  },true);
  for(const k of ['wheel','touchmove'])addEventListener(k,()=>{held=true},{passive:true,capture:true});
- addEventListener('keydown',e=>{if(box&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop(false)}},true);
  return {show,stop,on:()=>!!box}
 })();
 const scroller=e=>{for(e=e.parentElement;e&&e!==doc.body;e=e.parentElement)if(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;return null};
