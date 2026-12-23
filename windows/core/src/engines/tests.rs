@@ -181,6 +181,16 @@ fn a_tired_ai_rests_until_its_limit_opens() {
 }
 
 #[test]
+fn a_quiet_run_still_writes_down_the_limit_notice() {
+    let (a, e) = (app(), Claude::new("claude-quiet", json!({"bin": fake("fake_claude.py"), "warm": false})));
+    assert!(quiet(a, &e, &ask(Role::Work, Tools::All, "[맡은 일] 정리하기")).ok());
+    assert_eq!(crate::usage::limit(a, "five", "claude-quiet")["pct"], 37);
+    let stopped = quiet(a, &e, &ask(Role::Work, Tools::All, "[맡은 일] 한도시험"));
+    assert_eq!(stopped.fail, Some(Fail::Limit));
+    assert!(resting(a, "claude-quiet").is_some());
+}
+
+#[test]
 fn a_limit_of_one_model_leaves_the_others() {
     let (a, e) = (app(), Claude::new("claude-fable", json!({})));
     let until = now() + 4000.0;
