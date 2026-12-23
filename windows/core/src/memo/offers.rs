@@ -1,5 +1,5 @@
 //! 적용 제안: 이 메모를 어느 프로젝트에 어떻게 써 볼지(server/linkmemo.py _clean_proposals·programs·match_program).
-use super::words;
+use crate::memory;
 use crate::prelude::*;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -39,7 +39,7 @@ pub fn clean<'a>(raw: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
         };
         let (program, idea, why) = (field(&program, 40), field(&idea, 220), field(&why, 160));
         let same = |o: &Value| st(&o["program"]).eq_ignore_ascii_case(&program) && squeeze(st(&o["idea"])) == squeeze(&idea);
-        if idea.is_empty() || [&program, &idea, &why].iter().any(|t| words::secret(t)) || out.iter().any(same) {
+        if idea.is_empty() || [&program, &idea, &why].iter().any(|t| memory::secret(t)) || out.iter().any(same) {
             continue;
         }
         let mut one = json!({"program": program, "idea": idea});

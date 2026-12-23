@@ -5,7 +5,7 @@ use super::thought::{self, Thought};
 use super::{ask, desk, files, open, GROUPS};
 use crate::engines::{self, Req, Role, Tools};
 use crate::prelude::*;
-use crate::{prompts, threads};
+use crate::{memory, prompts, threads};
 use std::time::Duration;
 
 const DAY: f64 = 86400.0;
@@ -73,7 +73,8 @@ fn worth_again(s: &Store) -> Option<i64> {
 
 // ---------------------------------------------------------------- 묻기
 /// 이 메모에 대해 AI 에게 할 말.
-fn prompt(s: &Store, m: &Row, web: bool) -> String {
+fn prompt(app: &A, m: &Row, web: bool) -> String {
+    let s = &app.store;
     let or = |t: String, d: &str| if t.trim().is_empty() { d.to_string() } else { t };
     let others =
         s.q(&format!("SELECT id, title, grp FROM memos WHERE id!=? AND {LIVE} AND state!='reading' ORDER BY updated DESC LIMIT ?"), (m.i("id"), OTHERS));
@@ -87,7 +88,7 @@ fn prompt(s: &Store, m: &Row, web: bool) -> String {
         ("{sent}", sent_from(s, m)),
         ("{others}", or(others.iter().map(other).collect::<Vec<_>>().join("\n"), "  (없음)")),
         ("{prev}", before(m)),
-        ("{me}", String::new()),
+        ("{me}", memory::for_work(app, &format!("{} {}", m.s("title"), m.s("body")), None)),
         ("{today}", fmt("%Y-%m-%d (%a)", now())),
     ];
     fills.iter().fold(prompts::read("memo.md"), |t, (k, v)| t.replace(k, v))
@@ -163,15 +164,13 @@ fn before(m: &Row) -> String {
 fn consult(app: &A, m: &Row) -> Result<Thought, String> {
     let web = m.b("url") && m.b("lack");
     let tools = if web || !pasted(m).is_empty() { Tools::Read } else { Tools::None };
-    let (system, limit) = (prompt(&app.store, m, web), Duration::from_secs(desk::conf().timeout.clamp(30, 900)));
+    let (system, limit) = (prompt(app, m, web), Duration::from_secs(desk::conf().timeout.clamp(30, 900)));
     let mut why = "지금은 읽어 볼 수 있는 AI 가 없어요".to_string();
     for (e, model) in engines::chain(app, Role::Plan, None).into_iter().take(3) {
         let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, ..Req::new(Role::Plan, ORDER) };
         let started = now();
         let out = engines::quiet(app, e.as_ref(), &req);
-        let mut used = out.usage.clone();
-        used["ok"] = json!(out.ok());
-        app.store.add_run(None, "memo", started, &used, Some(e.name()), out.model.as_deref().or(Some(&model)).filter(|m| !m.is_empty()));
+        app.store.add_run(None, "memo", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&model)).filter(|m| !m.is_empty()));
         if !out.ok() {
             why = format!("{}: {}", e.label(), head(&out.why, 120));
             continue;

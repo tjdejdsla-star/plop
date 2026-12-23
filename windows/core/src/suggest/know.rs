@@ -1,6 +1,6 @@
 //! AI 에게 넘길 '이 사람에 대해 아는 것'(server/suggest.py interests). 받은 글을 통째로 넘기지 않고 한 줄씩 짧게, 비밀처럼 보이는 줄은 빼고 넘긴다.
 use super::shelf::Shelf;
-use crate::memo;
+use crate::memory;
 use crate::prelude::*;
 use crate::talk::ATT_MARK;
 use regex::Regex;
@@ -10,6 +10,8 @@ const DAYS: f64 = 14.0 * 86400.0;
 
 #[derive(Default)]
 pub struct Know {
+    /// 기억해 둔 것 가운데 관심사
+    pub me: Vec<String>,
     /// 요즘 맡긴 말
     pub recent: Vec<String>,
     /// 요즘 일의 주제
@@ -18,7 +20,12 @@ pub struct Know {
     pub disliked: Vec<String>,
 }
 
-pub fn gather(s: &Store) -> Know {
+pub fn gather(app: &A) -> Know {
+    Know { me: memory::interests(app), ..done(&app.store) }
+}
+
+/// 맡긴 말과 골라 온 것에서 보이는 것.
+pub(super) fn done(s: &Store) -> Know {
     let shelf = Shelf::read(s);
     let titles = |list: Vec<&Value>| -> Vec<String> {
         let line = |i: &&Value| format!("{}{}", head(st(&i["title"]), 60), if truthy(&i["topic"]) { format!(" ({})", st(&i["topic"])) } else { String::new() });
@@ -30,6 +37,7 @@ pub fn gather(s: &Store) -> Know {
         all.iter().take(8).map(|(k, _)| format!("주제: {k}")).collect()
     };
     Know {
+        me: vec![],
         recent: recent(s),
         topics: cats(s),
         liked: [titles(shelf.kept()), topics("more")].concat(),
@@ -40,7 +48,7 @@ pub fn gather(s: &Store) -> Know {
 impl Know {
     /// 아는 것이 하나도 없다.
     pub fn nothing(&self) -> bool {
-        self.recent.is_empty() && self.topics.is_empty() && self.liked.is_empty()
+        self.me.is_empty() && self.recent.is_empty() && self.topics.is_empty() && self.liked.is_empty()
     }
 }
 
@@ -53,7 +61,7 @@ fn recent(s: &Store) -> Vec<String> {
     for r in s.q(sql, [now() - DAYS]) {
         let text = r.s("text").split(ATT_MARK).next().unwrap_or("").to_string();
         let line = head(&one_line(&URL.replace_all(&text, "(주소)")), 80);
-        if line.chars().count() >= 4 && !memo::secret(&text) && !out.contains(&line) && out.len() < 30 {
+        if line.chars().count() >= 4 && !memory::secret(&text) && !out.contains(&line) && out.len() < 30 {
             out.push(line);
         }
     }

@@ -40,7 +40,7 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
 }
 
 fn look(app: &A, i: &Value) -> Value {
-    let know = know::gather(&app.store);
+    let know = know::gather(app);
     let few = |list: &[String]| lines(&list[..list.len().min(12)]);
     let text = |k: &str| st(&i[k]).to_string();
     let why = if text("why").is_empty() { "(없음)".into() } else { text("why") };
@@ -50,7 +50,7 @@ fn look(app: &A, i: &Value) -> Value {
         ("{why}", why),
         ("{source}", text("source")),
         ("{kind}", text("kind")),
-        ("{me}", lines(&[])),
+        ("{me}", few(&know.me)),
         ("{topics}", few(&know.topics)),
         ("{recent}", few(&know.recent)),
     ];

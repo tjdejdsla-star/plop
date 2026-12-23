@@ -36,7 +36,6 @@ pub use link::look as link_of;
 pub use save::{adopt, put_back};
 pub use say::{learn, noted, put, take};
 pub use table::tables;
-pub use words::secret;
 
 /// 같은 얘기끼리 묶은 이름(kv)
 const GROUPS: &str = "memo_groups";

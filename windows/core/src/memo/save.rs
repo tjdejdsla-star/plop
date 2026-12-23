@@ -2,6 +2,7 @@
 use super::link::{self, Kind};
 use super::table::{self, State};
 use super::{files, offers, words};
+use crate::memory;
 use crate::prelude::*;
 
 pub const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요.";
@@ -56,7 +57,7 @@ impl Draft {
     }
 
     fn secret(&self) -> bool {
-        [&self.title, &self.summary, &self.intent, &self.plan].iter().any(|t| words::secret(t))
+        [&self.title, &self.summary, &self.intent, &self.plan].iter().any(|t| memory::secret(t))
     }
 }
 
