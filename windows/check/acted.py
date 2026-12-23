@@ -103,7 +103,7 @@ class Work:
     """맡은 일 하나. 대본의 걸음을 차례로 한다."""
 
     def __init__(self, prompt):
-        number = re.search(r"플롭-(\d+)-", " ".join(args) + prompt)
+        number = re.search(r"이 일의 번호는 (\d+) 이다", " ".join(args) + prompt)
         self.number, self.file, self.allowed, self.gate = number[1] if number else 1, "없음", True, None
 
     def tool(self, name, given):
