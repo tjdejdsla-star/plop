@@ -1,0 +1,48 @@
+# Temporary: finds out why the PDF preview once stayed grey on a real Windows 11 (.github/pdf-look). Goes away with the answer.
+name: PDF look
+
+on:
+  push:
+    branches: [claude/project-thread-h4etmu]
+    paths: ['.github/workflows/pdf-look.yml', '.github/pdf-look/**']
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: windows
+
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plop-windows
+          path: windows/installer
+          run-id: 51442356574
+          github-token: ${{ github.token }}
+      - name: Open the PDF again and again
+        shell: pwsh
+        run: |
+          python -X utf8 ..\.github\pdf-look\make.py
+          $out = "$env:RUNNER_TEMP\press"
+          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area pdf-look -Out $out
+          $bad = $LASTEXITCODE
+          . .\installer\lib.ps1
+          node check\run.mjs --plop $exe --area pdf-look --round 2 --rounds 11 --out $out
+          exit ($bad + $LASTEXITCODE)
+      - name: Show what went wrong in the log too
+        if: failure()
+        shell: pwsh
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"
