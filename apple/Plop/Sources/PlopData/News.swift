@@ -56,7 +56,11 @@ public struct News: Readable, Identifiable {
 
 /// 소식에 든 작은 카드: 큰 숫자, 줄, 막대, 나눈 묶음.
 public struct Card: Readable {
-    public enum Tone: String, Sendable { case good, warn, bad, calm }
+    public enum Tone: String, Sendable {
+        case good, warn, bad, calm
+
+        init(_ json: JSON) { self = json["tone"].text.flatMap(Self.init(rawValue:)) ?? .calm }
+    }
 
     public struct Stat: Sendable, Equatable, Identifiable {
         public var value: String
@@ -71,19 +75,29 @@ public struct Card: Readable {
         public var title: String
         public var sub: String?
         public var value: String?
+        public var tag: String?
+        public var tone: Tone
     }
 
     public struct Meter: Sendable, Equatable {
         public var share: Double
         public var label: String?
         public var note: String?
+        public var tone: Tone
     }
 
     public struct Part: Sendable, Equatable, Identifiable {
         public var id: Int
         public var title: String?
+        public var sub: String?
         public var lines: [String]
         public var rows: [Row]
+    }
+
+    /// 자세히 볼 수 있는 자리.
+    public struct Door: Sendable, Equatable {
+        public var label: String
+        public var page: Media
     }
 
     public var title: String?
@@ -94,22 +108,26 @@ public struct Card: Readable {
     public var rows: [Row]
     public var meter: Meter?
     public var parts: [Part]
+    public var note: String?
+    public var door: Door?
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
         title = json["title"].line
         sub = json["sub"].line
-        tone = json["tone"].text.flatMap(Tone.init) ?? .calm
+        tone = Tone(json)
+        note = json["note"].text.flatMap(Plain.text)
+        door = Media(json["open"]["path"].text).map { Door(label: json["open"]["label"].line ?? say("자세히"), page: $0) }
         big = Self.stat(json["big"])
         stats = json["stats"].list.compactMap(Self.stat)
         rows = Self.rows(json["rows"])
         let m = json["meter"]
-        meter = m["value"].double.map { Meter(share: min(1, max(0, $0 > 1 ? $0 / 100 : $0)), label: m["label"].line, note: m["note"].line) }
+        meter = m["value"].double.map { Meter(share: min(1, max(0, $0 > 1 ? $0 / 100 : $0)), label: m["label"].line, note: m["note"].line, tone: Tone(m)) }
         parts = json["sections"].list.enumerated().compactMap { i, p in
             let (lines, rows) = (p["lines"].list.compactMap(\.line), Self.rows(p["rows"]))
-            return lines.isEmpty && rows.isEmpty ? nil : Part(id: i, title: p["title"].line, lines: lines, rows: rows)
+            return lines.isEmpty && rows.isEmpty ? nil : Part(id: i, title: p["title"].line, sub: p["sub"].line, lines: lines, rows: rows)
         }
-        guard title != nil || big != nil || !rows.isEmpty || !stats.isEmpty || !parts.isEmpty || meter != nil else { return nil }
+        guard title != nil || big != nil || !rows.isEmpty || !stats.isEmpty || !parts.isEmpty || meter != nil || note != nil else { return nil }
     }
 
     private static func stat(_ json: JSON) -> Stat? {
@@ -120,7 +138,9 @@ public struct Card: Readable {
         json.list.enumerated().compactMap { i, r in
             guard let title = r["title"].line ?? r["text"].line ?? r.line else { return nil }
             let span = [r["time"].text, r["end"].text].compactMap(\.self).joined(separator: "–")
-            return Row(id: i, time: span.isEmpty ? nil : span, title: title, sub: r["sub"].line ?? r["note"].line, value: r["value"].text)
+            return Row(
+                id: i, time: span.isEmpty ? nil : span, title: title, sub: r["sub"].line ?? r["note"].line, value: r["value"].text,
+                tag: r["tag"].line, tone: Tone(r))
         }
     }
 }

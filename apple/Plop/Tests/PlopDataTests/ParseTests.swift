@@ -161,6 +161,10 @@ import Testing
         #expect([parts.year, parts.month, parts.day, parts.hour, parts.minute] == [2026, 12, 23, 20, 41])
         #expect(Date(said: "2026-12-23T20:41:00") == at)
         #expect(Date(day: "2026-12-23", time: "20:41") == at)
+        // 뒤에 시차가 붙으면 이 컴퓨터가 어디에 있든 같은 때다
+        #expect(Date(said: "2026-12-23T22:10+09:00") == Date(timeIntervalSince1970: 1_798_031_400))
+        #expect(Date(said: "2026-12-23T13:10:00.250Z") == Date(timeIntervalSince1970: 1_798_031_400))
+        #expect(Date(said: "2026-12-23T09:40:00-0330") == Date(timeIntervalSince1970: 1_798_031_400))
         #expect(Date(said: "20:41") == nil)
         #expect(Date(said: "2026-13-40") == nil)
         #expect(Date(said: "99999999999-1-1") == nil)

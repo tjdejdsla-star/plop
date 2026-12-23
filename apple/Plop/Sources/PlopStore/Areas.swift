@@ -73,7 +73,7 @@ import PlopData
     /// 새로 온 신호의 수.
     public private(set) var fresh = 0
     public let addons: Shelf<[Addon]>
-    public let signals: Shelf<[Signal]>
+    public let signals: Shelf<SignalPage>
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -93,6 +93,11 @@ import PlopData
     public func days(from: String, to: String) -> Shelf<[Day]> { nudges.shared(wire, API.days(from: from, to: to), on: ["schedule", "today"]) }
     /// 적은 말을 어떻게 알아들었는지.
     public func preview(_ form: API.BookingForm) async -> BookingDraft? { try? await wire.ask(API.preview(booking: form)) }
+    /// 지난 차례들.
+    public func runs(_ booking: Int) -> Shelf<[Booking.Run]> { nudges.shared(wire, API.runs(booking: booking), on: ["schedule", "jobs"]) }
+    public func why(_ booking: Int) async -> String? { try? await wire.ask(API.why(booking: booking)) }
+    /// 이런 것도 시킬 수 있다는 보기.
+    public func ideas() async -> [BookingIdeas] { (try? await wire.ask(API.bookingIdeas)) ?? [] }
     /// 만들고 있는 기능의 계획.
     public func plan(_ id: String) -> Shelf<AddonPlan> { nudges.shared(wire, API.plan(id), on: ["addons"]) }
 }
@@ -101,6 +106,8 @@ import PlopData
 @Observable public final class Settings {
     public private(set) var usage: Usage?
     public private(set) var notice: Notice?
+    /// 한도에 걸려 다른 AI 가 대신 한 일들.
+    public private(set) var redo: [Redo] = []
     public private(set) var gitHub: GitHub?
     public private(set) var depth = Depth.mid
 
@@ -116,7 +123,8 @@ import PlopData
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
-        engines = nudges.shelf(wire, API.engines, on: ["engines"])
+        // 모델 목록은 AI 마다 물어야 해서 몇 초 걸린다. 고르는 자리가 비어 보이지 않게 남겨 둔다
+        engines = nudges.shelf(wire, API.engines, on: ["engines"], keeps: true)
         permission = nudges.shelf(wire, API.permission, on: ["permissions", "asks"])
         grants = nudges.shelf(wire, API.remembered, on: ["asks"])
         phones = nudges.shelf(wire, API.phones, on: ["links", "notice"])
@@ -126,6 +134,7 @@ import PlopData
 
     func take(_ world: World) {
         if usage != world.usage { usage = world.usage }
+        if redo != world.redo { redo = world.redo }
         if notice != world.notice { notice = world.notice }
         if gitHub != world.gitHub { gitHub = world.gitHub }
         if depth != world.depth { depth = world.depth }

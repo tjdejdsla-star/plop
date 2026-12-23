@@ -22,6 +22,8 @@ extension API {
     }
 
     public static func refreshUsage(engine: String? = nil) -> Call { post("/usage/refresh", ["engine": JSON(engine)], patience: 60) }
+    /// 한도 때문에 대신 한 일을 원래 맡을 AI 로 다시 하거나, 그대로 둔다.
+    public static func redo(_ job: Int, again: Bool) -> Call { post("/redo/\(job)", ["act": .string(again ? "go" : "drop")]) }
     public static func readUsage(_ on: Bool) -> Call { post("/usage/settings", ["read": .bool(on)]) }
 }
 
@@ -60,43 +62,9 @@ extension API {
     public static let remembered = Query<[Grant]>.list(get("/remembered"), at: "items")
     public static func forget(grant: String) -> Call { post("/remembered/forget", ["sig": .string(grant)]) }
     public static let forgetAllGrants = post("/remembered/forget", ["all": true])
+    /// 검토하던 AI 가 막은 것을 하루 안에 한 번만 지나가게 한다.
+    public static func pass(_ id: Int) -> Call { post("/permissions/pass", ["id": .int(id)]) }
     public static func permissionLog(days: Int = 7) -> Query<[Passed]> { .list(get("/permissions/log", ["days": String(days)]), at: "rows") }
-}
-
-/// 다시 묻지 않기로 한 것.
-public struct Grant: Readable, Identifiable {
-    public let id: String
-    public var title: String
-    public var what: String?
-    public var count: Int
-
-    public init?(_ json: JSON) {
-        guard let id = json["sig"].text else { return nil }
-        self.id = id
-        title = json["title"].line ?? id
-        what = json["what"].text
-        count = json["count"].int ?? 0
-    }
-}
-
-/// 지나간 허용 하나.
-public struct Passed: Readable, Identifiable {
-    public enum Way: String, Sendable { case auto, asked, denied, full = "super" }
-    public let id: Int
-    public var title: String
-    public var what: String?
-    public var way: Way
-    public var at: Date?
-
-    public init?(_ json: JSON) {
-        guard let id = json["id"].int else { return nil }
-        self.id = id
-        title = json["label"].line ?? json["kind"].line ?? say("허용")
-        what = json["what"].text
-        at = json["at"].date
-        let status = json["status"].text ?? ""
-        way = status == "denied" ? .denied : json["pass"].text.flatMap(Way.init) ?? .asked
-    }
 }
 
 // MARK: - 폰과 알림
@@ -155,6 +123,8 @@ extension API {
     public static let update = Query<Update>(get("/update"))
     public enum UpdateAct: String, Sendable { case check, apply, undo }
     public static func update(_ act: UpdateAct) -> Call { post("/update/\(act.rawValue)", patience: 120) }
+    public static func set(autoUpdate on: Bool) -> Call { post("/update/settings", ["auto": .string(on ? "night" : "ask")]) }
+    public static func set(betaUpdate on: Bool) -> Call { post("/update/settings", ["channel": .string(on ? "beta" : "stable")]) }
 
     public static func set(depth: Depth) -> Call { post("/report/level", ["report_level": .string(depth.rawValue)]) }
 

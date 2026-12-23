@@ -31,6 +31,18 @@ import Testing
         #expect(plop.work.jobs.first?.phase == .asking)
     }
 
+    @Test func quick_presses_on_one_thing_arrive_in_order_and_others_do_not_wait() async throws {
+        let (plop, fake) = try await joined([:])
+        fake.slow(.milliseconds(60))
+        for on in [true, false, true] { plop.pin(thread: 11, on) }
+        plop.pin(thread: 12, true)
+        try await until("다른 것은 기다리지 않는다") { fake.calls(.post).count == 2 }
+        #expect(Set(fake.calls(.post).map(\.path)) == ["/threads/11/pin", "/threads/12/pin"])
+        await plop.commit()
+        #expect(fake.calls(.post).filter { $0.path == "/threads/11/pin" }.map { body($0)["on"] } == [true, false, true])
+        #expect(Order.subject(of: API.set(level: .auto, for: .everywhere)) == "permissions")
+    }
+
     @Test func news_that_comes_while_a_press_is_on_its_way_does_not_undo_it() async throws {
         let (plop, fake) = try await joined(asks)
         fake.slow(.milliseconds(80))

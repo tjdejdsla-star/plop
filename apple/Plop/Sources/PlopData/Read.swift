@@ -49,21 +49,25 @@ extension JSON {
 }
 
 extension Date {
-    /// "2026-12-23 20:41" 이나 "2026-12-23T20:41:05" 처럼 컴퓨터의 시각으로 적힌 글.
+    /// "2026-12-23 20:41" 이나 "2026-12-23T20:41:05" 처럼 컴퓨터의 시각으로 적힌 글. 뒤에 "+09:00" 이 붙으면 그 시차로 읽는다.
     /// 목록에 수백 번 불려서 DateFormatter 를 쓰지 않는다.
     public init?(said text: String) {
         var parts: [Int32] = []
         var open = false
-        for b in text.utf8 {
+        var shift: Int?
+        for (i, b) in text.utf8.enumerated() {
             guard b >= 0x30, b <= 0x39 else {
                 open = false
-                continue
+                guard parts.count > 3, b == UInt8(ascii: "+") || b == UInt8(ascii: "-") || b == UInt8(ascii: "Z") else { continue }
+                shift = Self.shift(text.utf8.dropFirst(i))
+                break
             }
             if !open {
-                if parts.count == 6 { break }
                 parts.append(0)
                 open = true
             }
+            // 초 아래는 버린다
+            if parts.count > 6 { continue }
             guard parts[parts.count - 1] < 100_000 else { return nil }
             parts[parts.count - 1] = parts[parts.count - 1] * 10 + Int32(b - 0x30)
         }
@@ -76,9 +80,17 @@ extension Date {
         t.tm_min = parts.count > 4 ? parts[4] : 0
         t.tm_sec = parts.count > 5 ? parts[5] : 0
         t.tm_isdst = -1
-        let seconds = mktime(&t)
+        let seconds = shift.map { timegm(&t) - $0 } ?? mktime(&t)
         guard seconds != -1 else { return nil }
         self.init(timeIntervalSince1970: TimeInterval(seconds))
+    }
+
+    /// "+09:00", "-0330", "Z" 를 초로.
+    private static func shift(_ text: Substring.UTF8View) -> Int {
+        let digits = text.compactMap { $0 >= 0x30 && $0 <= 0x39 ? Int($0 - 0x30) : nil }
+        guard digits.count > 1 else { return 0 }
+        let minutes = (digits[0] * 10 + digits[1]) * 60 + (digits.count > 3 ? digits[2] * 10 + digits[3] : 0)
+        return text.first == UInt8(ascii: "-") ? -minutes * 60 : minutes * 60
     }
 
     /// 날과 때가 따로 온 것.

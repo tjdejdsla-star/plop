@@ -160,9 +160,16 @@ public struct FirstRun: Readable {
 
 /// 고쳐야 할 것 하나.
 public struct Problem: Readable, Identifiable {
-    public enum Fix: String, Sendable { case install, login, open, update, backup, settings }
+    public enum Fix: String, Sendable {
+        /// plop 이 바로 고친다.
+        case now = "fix"
+        case install, login, open, update, backup, settings
+    }
+    /// 어느 설정 장의 일인가.
+    public enum Place: String, Sendable { case data, link, login, update, perm }
 
     public let id: String
+    public var place: Place
     public var text: String
     public var fix: Fix?
     public var fixLabel: String?
@@ -171,6 +178,7 @@ public struct Problem: Readable, Identifiable {
         guard let text = json["say"].line ?? json["name"].line else { return nil }
         self.text = text
         id = json["id"].text ?? text
+        place = json["kind"].text.flatMap(Place.init) ?? .data
         fix = json["action"]["do"].text.flatMap(Fix.init)
         fixLabel = json["action"]["label"].line
     }
@@ -183,7 +191,12 @@ public struct Update: Readable {
     public var canUpdate: Bool
     public var canUndo: Bool
     public var isBusy: Bool
+    /// 밤에 저절로 올린다. 아니면 묻기만 한다.
     public var isAuto: Bool
+    /// 미리 보기 판도 받는다.
+    public var isBeta: Bool
+    /// 언제 저절로 올리는지.
+    public var plan: String?
     public var line: String?
     public var notes: String?
     public var error: String?
@@ -195,7 +208,9 @@ public struct Update: Readable {
         canUpdate = json["can"].on
         canUndo = json["undo"].on
         isBusy = json["busy"].on
-        isAuto = json["auto"].on
+        isAuto = json["prefs"]["auto"].text == "night"
+        isBeta = json["prefs"]["channel"].text == "beta"
+        plan = json["auto"].line
         line = json["say"].line
         notes = json["notes"].text
         error = json["fail"].line

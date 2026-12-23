@@ -271,12 +271,32 @@
         }
       }
     },
+    "매달 %lld번째 %@요일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly, week %1$lld, %2$@"
+          }
+        }
+      }
+    },
     "매달 %lld일": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Monthly on day %lld"
+          }
+        }
+      }
+    },
+    "매달 마지막 날": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last day of every month"
           }
         }
       }
@@ -586,7 +606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detailed"
+            "value": "More"
           }
         }
       }

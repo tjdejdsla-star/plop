@@ -70,6 +70,34 @@ private nonisolated let core = ProcessInfo.processInfo.environment["PLOP_CORE"].
         await plop.rest()
     }
 
+    @Test func what_plop_does_by_itself_can_be_made_and_undone() async throws {
+        let plop = try await open()
+        let made = try #require(await plop.add(booking: .init("물 마시라고 알려 줘", when: "매주 월요일 아침 9시")))
+        #expect(made.rule == .weekly([0]) && made.isOn && made.nextAt != nil && made.next != nil, "\(made)")
+        try await until("목록에 보인다") { plop.auto.bookings.contains { $0.id == made.id } }
+        #expect(await plop.auto.why(made.id) != nil)
+        #expect(await plop.auto.ideas().isEmpty == false)
+        await look("지난 차례", plop.auto.runs(made.id))
+        plop.press(booking: made.id, .pause)
+        #expect(plop.auto.bookings.first { $0.id == made.id }?.isOn == false)
+        plop.press(booking: made.id, .cancel)
+        #expect(!plop.auto.bookings.contains { $0.id == made.id })
+        await plop.commit()
+
+        let watching = Task { await plop.auto.signals.watch() }
+        defer { watching.cancel() }
+        plop.watch(url: "http://127.0.0.1:9/", name: "가게")
+        try await until("지켜보는 것에 보인다") { plop.auto.signals.value?.watched.contains { $0.name == "가게" && $0.isMine } == true }
+        let id = try #require(plop.auto.signals.value?.watched.first { $0.name == "가게" }?.id)
+        plop.set(watched: id, asks: false)
+        #expect(plop.auto.signals.value?.watched.first { $0.id == id }?.move == .tell)
+        plop.unwatch(id)
+        await plop.commit()
+        try await until("더는 지켜보지 않는다") { plop.auto.signals.value?.watched.contains { $0.id == id } == false }
+        #expect(plop.word?.kind != .fault, "\(plop.word?.text ?? "")")
+        await plop.rest()
+    }
+
     @Test func what_i_say_is_kept_once() async throws {
         let plop = try await open()
         let line = Line("전등을 골라 줘", mode: .ask)

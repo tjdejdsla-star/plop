@@ -93,6 +93,52 @@ import Testing
     }
 }
 
+@Suite struct AutoTests {
+    @Test func a_booking_says_how_the_last_turn_went() throws {
+        let booking = try #require(Booking([
+            "id": 4, "text": "매주 금요일 6시에 정리", "title": "주간 정리", "kind": "run", "say": "매주 금 18:00", "repeat": true, "status": "on", "runs": 3,
+            "rule": ["type": "weekly", "days": [4], "at": "18:00"], "next": "2026-12-25T18:00", "next_say": "금요일 18:00",
+            "last": ["at": "2026-12-18T18:00", "note": "표를 만들지 못했어요"], "health": "failed", "cost": ["tokens": 12_000, "runs": 3, "say": "한 번에 약 1.2만 토큰 써요"],
+            "checks": ["mail": true],
+        ]))
+        #expect(booking.rule == .weekly([4]) && booking.isOn && !booking.isReminder && booking.next == "금요일 18:00")
+        #expect(booking.health == .failed && booking.last?.isGood == false && booking.watch?.isMail == true)
+        #expect(Booking.words(.weekly([4, 0]), at: "18:00") == "매주 월·금 18:00" && Booking.words(.monthly(-1), at: nil) == "매달 마지막 날")
+    }
+
+    @Test func a_turn_that_only_reminds_is_not_still_running() throws {
+        #expect(Booking.Run(["at": 1_798_000_000, "jobs": [], "ok": false, "failed": false])?.health == .ok)
+        #expect(Booking.Run(["at": 1_798_000_000, "jobs": [3], "ok": false, "failed": false])?.health == .running)
+        #expect(Booking.Run(["at": 1_798_000_000, "jobs": [3], "skipped": true])?.health == .skipped)
+    }
+
+    @Test func only_what_i_chose_to_watch_is_sent() {
+        var form = API.BookingForm("표 고치기", when: "매일 아침 8시")
+        #expect(form.body["checks"].isNull)
+        form.isMail = true
+        #expect(form.body["checks"]["mail"].bool == true && form.body["checks"]["file"].isNull)
+    }
+
+    @Test func a_stopped_server_and_a_new_version_are_read() throws {
+        let page = try #require(SignalPage([
+            "sources": [["id": "server", "label": "서버", "on": true, "do": "ask", "last": 1_798_000_000.5, "empty": false]],
+            "servers": [["id": "a", "label": "가게 사이트", "url": "https://example.com", "do": "notify", "mine": true, "down": true, "since": "20:41"]],
+            "found": [["port": 3000, "url": "http://127.0.0.1:3000", "label": "미리 보기", "proc": "node"]], "offer": true,
+        ]))
+        #expect(page.sources[0].last != nil && page.watched[0].isDown && page.watched[0].move == .tell && page.found[0].id == 3000 && page.isOffering)
+        let update = try #require(Update(["current": "1.0.0", "can": true, "auto": "2일 뒤 밤에 저절로 올려요", "prefs": ["auto": "night", "channel": "stable"], "undo": "0.9.9"]))
+        #expect(update.isAuto && !update.isBeta && update.plan == "2일 뒤 밤에 저절로 올려요" && update.canUndo)
+    }
+
+    @Test func a_card_keeps_its_tags_and_its_door() throws {
+        let card = try #require(Card([
+            "title": "오늘", "rows": [["time": "09:00", "title": "회의", "tag": "곧", "tone": "warn"]], "note": "비가 와요", "open": ["label": "더 보기", "path": "/site/a/"], "v": 1,
+        ]))
+        #expect(card.rows[0].tag == "곧" && card.rows[0].tone == .warn && card.note == "비가 와요" && card.door?.page.path == "/site/a/")
+        #expect(Card(["title": "오늘", "open": ["label": "밖", "path": "//example.com"]])?.door == nil)
+    }
+}
+
 @Suite struct MemoTests {
     @Test func what_i_said_and_what_came_back_are_two_lines() throws {
         let memo = try #require(Memo([
@@ -168,9 +214,35 @@ import Testing
         #expect(p.kinds.first?.usual == .remember && p.groups.first?.kinds.map(\.id) == ["command"] && p.wait == 30)
     }
 
+    @Test func what_was_allowed_says_how_and_what_can_still_pass() throws {
+        let rows: [Passed] = (["rows": [
+            ["id": 2, "kind": "denied", "status": "denied", "note": "검토 AI 가 막음", "pass": true, "label": "명령 실행", "what": "rm -r build", "at": 1_798_000_000.5, "job": 7],
+            ["id": 1, "kind": "auto", "status": "allowed", "pass": false, "label": "", "what": "ls", "at": 1_798_000_000],
+        ]] as JSON)["rows"].all()
+        #expect(rows.map(\.way) == [.denied, .auto] && rows.map(\.canPass) == [true, false] && rows[0].job == 7)
+        // 이름이 없어도 본체의 낱말을 그대로 보이지 않는다
+        #expect(rows[1].title == "허용")
+    }
+
+    @Test func a_resting_ai_says_until_when() throws {
+        let claude = try #require(Engine([
+            "name": "claude", "type": "claude_code", "label": "Claude", "ok": true, "cool": "2026-12-23T22:10", "good": ["글쓰기", "코드"],
+            "link": ["state": "ready", "say": "이어졌어요"], "choices": [["id": "opus", "name": "Opus", "title": "가장 똑똑하게", "note": "", "efforts": ["low", "max"]]],
+        ]))
+        #expect(claude.restsUntil == Date(said: "2026-12-23 22:10") && !claude.canWork && claude.good.count == 2)
+        #expect(claude.models[0].title == "가장 똑똑하게" && claude.models[0].efforts == [.low, .max])
+    }
+
+    @Test func a_problem_knows_what_its_button_does() throws {
+        let record = try #require(Problem(["id": "data:db", "kind": "data", "say": "기록에 깨진 곳이 있어요", "action": ["do": "fix", "label": "백업 만들기"]]))
+        #expect(record.fix == .now && record.fixLabel == "백업 만들기" && record.place == .data)
+    }
+
     @Test func the_two_old_numbers_still_make_a_usage() throws {
         let old = try #require(Usage(["five": 40, "week": 120, "fiveReset": "23:00"]))
         #expect(old.plans.first?.windows.map(\.share) == [0.4, 1])
+        let reset = Usage(["plans": [["ai": "claude", "name": "Claude", "cost": 12.34, "windows": [["name": "5시간", "pct": 1, "reset": "2026-12-23T22:10+09:00"]]]]])
+        #expect(reset?.plans[0].windows[0].resets == Date(timeIntervalSince1970: 1_798_031_400) && reset?.plans[0].cost == 12.34)
         let new = try #require(Usage(["five": 40, "plans": [["ai": "codex", "name": "Codex", "windows": [["name": "이번 주", "pct": 12.5]]]]]))
         #expect(new.plans.map(\.ai) == [.codex] && new.plans[0].windows[0].share == 0.125)
     }

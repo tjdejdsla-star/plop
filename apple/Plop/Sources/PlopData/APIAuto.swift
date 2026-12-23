@@ -86,11 +86,14 @@ public struct TipPage: Readable {
 // MARK: - 자동화
 
 extension API {
+    /// 적은 칸만 바꾼다. 0 이나 빈 글을 주면 정해 둔 것을 없앤다.
     public struct BookingForm: Sendable, Hashable {
         public var text: String
         /// "매일 아침 8시"
         public var when: String?
         public var thread: Int?
+        /// 차례마다 새 스레드를 열지 않고 첫 차례의 스레드에 이어 쓴다.
+        public var keepsThread: Bool?
         public var project: String?
         public var engine: String?
         public var isQuiet: Bool?
@@ -98,7 +101,8 @@ extension API {
         public var until: String?
         public var file: String?
         public var web: String?
-        public var mail: String?
+        /// 새 메일이 왔을 때만.
+        public var isMail: Bool?
 
         public init(_ text: String, when: String? = nil) {
             self.text = text
@@ -108,14 +112,14 @@ extension API {
         var body: JSON {
             var out: [String: JSON] = ["text": .string(text)]
             if let when { out["when"] = .string(when) }
-            if let thread { out["thread"] = .int(thread) }
+            if let thread { out["thread"] = .int(thread) } else if let keepsThread { out["thread"] = .bool(keepsThread) }
             if let project { out["project"] = .string(project) }
             if let engine { out["engine"] = .string(engine) }
             if let isQuiet { out["quiet"] = .bool(isQuiet) }
             if let most { out["max_runs"] = .int(most) }
             if let until { out["until"] = .string(until) }
-            let checks = [("file", file), ("url", web), ("mail", mail)].compactMap { key, value in value.map { (key, JSON.string($0)) } }
-            if !checks.isEmpty { out["checks"] = .object(Dictionary(checks) { $1 }) }
+            // 넷 가운데 하나라도 정했을 때만 보낸다. 보내면 앞의 것을 통째로 바꾼다
+            if file != nil || web != nil || isMail != nil { out["checks"] = ["file": JSON(file), "url": JSON(web), "mail": JSON(isMail)] }
             return .object(out)
         }
     }
@@ -130,6 +134,11 @@ extension API {
 
     public enum BookingAct: String, Sendable { case pause, resume, cancel, run }
     public static func booking(_ id: Int, _ act: BookingAct) -> Call { post("/schedule/\(id)/\(act.rawValue)") }
+    /// 지난 차례들, 최근 것부터.
+    public static func runs(booking id: Int) -> Query<[Booking.Run]> { .list(get("/schedule/\(id)/runs"), at: "runs") }
+    /// 왜 안 도는지, 또는 잘 도는지 말로.
+    public static func why(booking id: Int) -> Query<String> { Query(get("/schedule/\(id)/why")) { $0["say"].line } }
+    public static let bookingIdeas = Query<[BookingIdeas]>.list(get("/schedule/templates"), at: "groups")
 
     public static func days(from: String, to: String) -> Query<[Day]> { .list(get("/days", ["from": from, "to": to]), at: "days") }
 }
@@ -137,7 +146,7 @@ extension API {
 // MARK: - 신호와 더한 기능
 
 extension API {
-    public static let signals = Query<[Signal]>.list(get("/signals"), at: "sources")
+    public static let signals = Query<SignalPage>(get("/signals"))
     public static func set(signal id: String, on: Bool? = nil, move: Signal.Move? = nil) -> Call {
         var body: [String: JSON] = [:]
         if let on { body["on"] = .bool(on) }
@@ -146,6 +155,18 @@ extension API {
     }
     public enum SignalAct: String, Sendable { case go, skip, trust }
     public static func signal(_ id: Int, _ act: SignalAct) -> Call { post("/signals/\(id)/\(act.rawValue)") }
+
+    /// 멈추면 알려 주게 한다. 주소를 적거나, 찾은 것이면 그 번호로.
+    public static func watch(url: String, name: String? = nil) -> Call { post("/signals/server/add", ["url": .string(url), "label": JSON(name)], patience: 30) }
+    public static func watch(_ program: Program) -> Call {
+        post("/signals/server/add", ["port": .int(program.id), "label": .string(program.name)], patience: 30)
+    }
+    public static func unwatch(_ id: String) -> Call { post("/signals/server/\(escape(id))/remove") }
+    public static func set(watched id: String, asks: Bool) -> Call {
+        post("/signals/server/\(escape(id))", ["do": .string((asks ? Watched.Move.ask : .tell).rawValue)])
+    }
+    /// 찾은 것을 지켜볼지 그만 묻는다.
+    public static let stopOffering = post("/signals/server/offer", ["on": false])
 
     public static let addons = Query<[Addon]>.list(get("/addons"), at: "addons")
     public static func set(addon id: String, on: Bool) -> Call { post("/addons/\(escape(id))", ["on": .bool(on)]) }

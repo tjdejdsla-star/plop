@@ -47,10 +47,28 @@ extension Plop {
     public func set(signal: String, on: Bool? = nil, move: Signal.Move? = nil) {
         act(
             API.set(signal: signal, on: on, move: move),
-            auto.signals.cover { rows in
-                guard let i = rows.firstIndex(where: { $0.id == signal }) else { return }
-                if let on { rows[i].isOn = on }
-                if let move { rows[i].move = move }
+            auto.signals.cover { page in
+                guard let i = page.sources.firstIndex(where: { $0.id == signal }) else { return }
+                if let on { page.sources[i].isOn = on }
+                if let move { page.sources[i].move = move }
+            })
+    }
+
+    /// 멈추면 알려 주게 한다.
+    public func watch(url: String, name: String? = nil) { act(API.watch(url: url, name: name), auto.signals.cover { _ in }) }
+    public func watch(_ program: Program) {
+        act(API.watch(program), auto.signals.cover { page in page.found.removeAll { $0.id == program.id } })
+    }
+    public func stopOffering() { act(API.stopOffering, auto.signals.cover { $0.isOffering = false }) }
+    public func unwatch(_ id: String) {
+        later(say("더는 지켜보지 않아요"), API.unwatch(id), auto.signals.cover { page in page.watched.removeAll { $0.id == id } })
+    }
+    /// 멈췄을 때 맡길지 물을까, 알리기만 할까.
+    public func set(watched id: String, asks: Bool) {
+        act(
+            API.set(watched: id, asks: asks),
+            auto.signals.cover { page in
+                if let i = page.watched.firstIndex(where: { $0.id == id }) { page.watched[i].move = asks ? .ask : .tell }
             })
     }
 
@@ -85,6 +103,14 @@ extension Plop {
     public func forget(grant: String) {
         act(API.forget(grant: grant), settings.grants.cover { rows in rows.removeAll { $0.id == grant } })
     }
+    /// 막힌 것을 이번만 지나가게 한다.
+    public func pass(_ passed: Passed) {
+        act(
+            API.pass(passed.id),
+            settings.log().cover { rows in
+                if let i = rows.firstIndex(where: { $0.id == passed.id }) { rows[i].canPass = false }
+            })
+    }
     public func forgetAllGrants() { act(API.forgetAllGrants, settings.grants.cover { $0 = [] }) }
 
     // MARK: AI 와 사용량
@@ -112,6 +138,7 @@ extension Plop {
 
     public func findEngines() { act(API.findEngines, settings.engines.cover { _ in }) }
     public func refreshUsage(engine: String? = nil) { act(API.refreshUsage(engine: engine)) }
+    public func redo(_ job: Int, again: Bool) { act(API.redo(job, again: again), guess { $0.redo.removeAll { $0.id == job } }) }
     public func readUsage(_ on: Bool) { act(API.readUsage(on), guess { $0.usage?.isOff = !on }) }
 
     // MARK: 폰과 알림
@@ -164,6 +191,8 @@ extension Plop {
     public func finishFirstRun(level: Level, allowsNotice: Bool?) { act(API.finishFirstRun(level: level, allowsNotice: allowsNotice)) }
     public func closeFirstRun() { act(API.closeFirstRun, guess { $0.firstRun?.tasks = [] }) }
     public func update(_ act: API.UpdateAct) { self.act(API.update(act), settings.update.cover { $0.isBusy = true }) }
+    public func set(autoUpdate on: Bool) { act(API.set(autoUpdate: on), settings.update.cover { $0.isAuto = on }) }
+    public func set(betaUpdate on: Bool) { act(API.set(betaUpdate: on), settings.update.cover { $0.isBeta = on }) }
     public func set(depth: Depth) { act(API.set(depth: depth), guess { $0.depth = depth }) }
     public func fix(problem: String) { act(API.fix(problem: problem), guess { $0.problems.removeAll { $0.id == problem } }) }
 

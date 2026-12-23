@@ -51,6 +51,16 @@
         }
       }
     },
+    "더는 지켜보지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer watching"
+          }
+        }
+      }
+    },
     "메모를 접었어요": {
       "localizations": {
         "en": {

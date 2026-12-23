@@ -33,6 +33,7 @@ import PlopData
 
     @ObservationIgnored let wire: Wire
     @ObservationIgnored let outbox: Outbox
+    @ObservationIgnored let order = Order()
     @ObservationIgnored var deed: Deed?
     @ObservationIgnored var hush: Task<Void, Never>?
     @ObservationIgnored var words = 0
@@ -141,7 +142,11 @@ import PlopData
     func isTold(_ talk: Int) -> Bool { truth.talk.contains { $0.id == talk } }
 
     /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
-    func turnDay() { home.turnDay() }
+    func turnDay() {
+        home.turnDay()
+        // 스레드와 알림함의 날짜 구분선은 답을 읽을 때 만든다. 보고 있는 것만 다시 묻는다
+        nudges.touchAll()
+    }
 
     // MARK: 먼저 보이기
 

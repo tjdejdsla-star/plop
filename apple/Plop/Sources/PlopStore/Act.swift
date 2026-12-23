@@ -29,7 +29,7 @@ extension Plop {
     ///     act(API.rename(thread: id, title), threads.bench.cover { … })
     @discardableResult
     func act(_ call: Call, _ covers: Cover...) -> Task<Bool, Never> {
-        Task { await settle(call, covers) }
+        order.add(call) { [weak self] in await self?.settle(call, covers) ?? false }
     }
 
     /// 묻지 않고 지운다. 7초 동안 되돌릴 수 있고, 그 뒤에야 본체에 보낸다.
@@ -48,12 +48,13 @@ extension Plop {
     /// 방금 지운 것을 되돌린다.
     public func undo() { takeDeed()?.covers.forEach { $0(false) } }
 
-    /// 앱이 닫히거나 뒤로 갈 때. 되돌리기를 기다리던 것을 다 보낼 때까지 기다린다.
+    /// 앱이 닫히거나 뒤로 갈 때. 되돌리기를 기다리던 것까지, 누른 것을 다 보낼 때까지 기다린다.
     func commit() async {
-        if let deed = takeDeed() { _ = await settle(deed.call, deed.covers) }
+        if let deed = takeDeed() { act(deed) }
+        await order.finish()
     }
 
-    private func act(_ deed: Deed) { Task { await settle(deed.call, deed.covers) } }
+    private func act(_ deed: Deed) { _ = order.add(deed.call) { [weak self] in await self?.settle(deed.call, deed.covers) ?? false } }
 
     private func takeDeed() -> Deed? {
         guard let deed else { return nil }

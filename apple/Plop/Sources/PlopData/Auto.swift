@@ -7,7 +7,10 @@ public struct Booking: Readable, Identifiable {
         case daily
         /// 월요일이 0.
         case weekly([Int])
+        /// 매달 며칠. -1 이면 마지막 날.
         case monthly(Int)
+        /// 매달 몇째 주 무슨 요일.
+        case nth(Int, weekday: Int)
         /// 몇 분마다.
         case every(Int)
     }
@@ -16,7 +19,42 @@ public struct Booking: Readable, Identifiable {
     public struct Watch: Sendable, Equatable {
         public var file: String?
         public var web: String?
-        public var mail: String?
+        /// 새 메일이 왔을 때.
+        public var isMail: Bool
+    }
+
+    /// 사람이 몸으로 가는 약속. 알릴 때와 따로, 달력에 보일 날과 때.
+    public struct Event: Sendable, Equatable {
+        public var title: String
+        public var day: String
+        public var time: String?
+    }
+
+    /// 한 차례가 어떻게 됐나.
+    public enum Health: String, Sendable { case ok, failed, running, skipped }
+
+    /// 지난 차례 하나.
+    public struct Run: Readable, Identifiable {
+        public let id: Int
+        public var at: Date?
+        public var title: String?
+        public var note: String?
+        public var health: Health
+        /// 때가 되어서가 아니라 내가 눌러서 한 것.
+        public var isByHand: Bool
+        public var thread: Int?
+
+        public init?(_ json: JSON) {
+            guard let at = json["at"].int else { return nil }
+            id = at
+            self.at = json["at"].date
+            title = json["title"].line
+            note = json["note"].line
+            // 알림만 하는 차례에는 일이 없다
+            health = json["skipped"].on ? .skipped : json["failed"].on ? .failed : json["ok"].on || !json["jobs"].on ? .ok : .running
+            isByHand = json["manual"].on
+            thread = json["thread"].ref
+        }
     }
 
     public struct Last: Sendable, Equatable {
@@ -41,6 +79,12 @@ public struct Booking: Readable, Identifiable {
     public var left: Int?
     public var until: String?
     public var last: Last?
+    public var health: Health?
+    /// 한 번에 얼마나 쓰는지 말로.
+    public var cost: String?
+    /// 일을 하지 않고 알리기만 한다.
+    public var isReminder: Bool
+    public var event: Event?
     public var project: String?
     public var worker: AI?
     public var thread: Int?
@@ -61,19 +105,24 @@ public struct Booking: Readable, Identifiable {
         left = json["left"].int
         until = json["until_say"].line
         let l = json["last"]
-        last = l.on ? Last(at: l["at"].date, isGood: l["ok"].bool ?? true, text: l["error"].line ?? l["note"].line) : nil
+        health = json["health"].text.flatMap(Health.init)
+        last = l.on ? Last(at: l["at"].date, isGood: l["ok"].bool ?? (health != .failed), text: l["error"].line ?? l["note"].line) : nil
+        cost = json["cost"]["say"].line
+        isReminder = json["kind"].text == "remind"
+        let e = json["event"]
+        event = e["title"].line.flatMap { title in e["day"].text.map { Event(title: title, day: $0, time: e["time"].text) } }
         project = json["project"].text
         worker = AI(engine: json["engine"].text)
         thread = json["thread"].ref
         let c = json["checks"]
-        watch = c.on ? Watch(file: c["file"].line, web: c["url"].text, mail: c["mail"].line) : nil
+        watch = c.on ? Watch(file: c["file"].line, web: c["url"].text, isMail: c["mail"].on) : nil
     }
 
     private static func rule(_ json: JSON) -> Repeat {
         switch json["type"].text {
         case "daily": .daily
         case "weekly": .weekly(json["days"].list.compactMap(\.int))
-        case "monthly": .monthly(json["day"].int ?? 1)
+        case "monthly": json["nth"].int.map { .nth($0, weekday: json["wd"].int ?? 0) } ?? .monthly(json["day"].int ?? 1)
         case "every": .every(json["min"].int ?? json["every"].int ?? 60)
         default: .once
         }
@@ -86,15 +135,38 @@ public struct Booking: Readable, Identifiable {
         case .once: return say("한 번") + at
         case .daily: return say("매일") + at
         case .weekly(let days):
-            // 본체는 월요일을 0 으로, 달력은 일요일을 0 으로 센다
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.locale = Bundle.module.preferredLocalizations.first.map(Locale.init)
-            let on = Set(days).sorted().filter((0..<7).contains).map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }
-            return say("매주 \(on.joined(separator: "·"))") + at
-        case .monthly(let day): return say("매달 \(day)일") + at
+            return say("매주 \(Set(days).sorted().map { weekday($0) }.joined(separator: "·"))") + at
+        case .monthly(let day): return (day < 0 ? say("매달 마지막 날") : say("매달 \(day)일")) + at
+        case .nth(let n, let day): return say("매달 \(n)번째 \(weekday(day))요일") + at
         case .every(let minutes):
             return minutes % 60 == 0 ? say("\(minutes / 60)시간마다") : say("\(minutes)분마다")
         }
+    }
+
+    private static func weekday(_ day: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Bundle.module.preferredLocalizations.first.map(Locale.init)
+        // 본체는 월요일을 0 으로, 달력은 일요일을 0 으로 센다
+        return calendar.shortWeekdaySymbols[((day % 7) + 8) % 7]
+    }
+}
+
+/// 이런 것도 시킬 수 있다고 보여 주는 보기 한 묶음.
+public struct BookingIdeas: Readable, Identifiable {
+    public struct Item: Sendable, Equatable, Identifiable {
+        public var title: String
+        /// 고르면 그대로 적히는 말.
+        public var text: String
+        public var id: String { text }
+    }
+
+    public let id: String
+    public var items: [Item]
+
+    public init?(_ json: JSON) {
+        guard let name = json["group"].text else { return nil }
+        id = name
+        items = json["items"].list.compactMap { i in i["text"].text.map { Item(title: i["label"].line ?? $0, text: $0) } }
     }
 }
 
@@ -103,8 +175,8 @@ public struct BookingDraft: Readable {
     public var when: String?
     public var what: String?
     public var tell: String?
-    /// 더 알아야 하는 것.
-    public var question: String?
+    /// 하기 전에 묻는지 말로.
+    public var asks: String?
     public var until: String?
 
     public init?(_ json: JSON) {
@@ -112,35 +184,8 @@ public struct BookingDraft: Readable {
         when = json["when"].line
         what = json["what"].line
         tell = json["tell"].line
-        question = json["ask"].line
+        asks = json["ask"].line
         until = json["until"].line
-    }
-}
-
-/// 신호를 보내오는 곳(메일, 저장소 같은 것).
-public struct Signal: Readable, Identifiable {
-    public enum Move: String, Sendable {
-        /// 나에게 먼저 묻는다.
-        case ask
-        /// 바로 한다.
-        case run
-    }
-
-    public let id: String
-    public var name: String
-    public var isOn: Bool
-    public var move: Move
-    public var last: String?
-    public var error: String?
-
-    public init?(_ json: JSON) {
-        guard let id = json["id"].text else { return nil }
-        self.id = id
-        name = json["label"].line ?? id
-        isOn = json["on"].on
-        move = json["do"].text.flatMap(Move.init) ?? .ask
-        last = json["last"].line ?? json["last"]["text"].line
-        error = json["error"].line
     }
 }
 
