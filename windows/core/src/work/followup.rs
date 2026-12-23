@@ -124,7 +124,7 @@ fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
     }
     app.store.update_job(j.i("id"), f);
     if let Some(text) = &follow {
-        threads::again(&app.store, j, text);
+        threads::again(&app.store, j, text, false);
     }
     if let Some(p) = j.oi("parent").filter(|p| *p > 0) {
         app.store.update_job(p, json!({"status": "running", "step": 2, "error": null, "finished": null}));

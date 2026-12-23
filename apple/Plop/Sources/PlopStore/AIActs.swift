@@ -8,6 +8,7 @@ extension Plop {
     public func set(engines ids: [String], on: Bool) {
         guard let first = ids.first, var roles = settings.engines.value?.roles else { return }
         if on {
+            guard !roles[.work, default: []].contains(where: { ids.contains($0.engine) }) else { return }
             roles[.work, default: []].append(Engines.Seat(engine: first))
         } else {
             for role in roles.keys { roles[role]?.removeAll { ids.contains($0.engine) } }

@@ -7,6 +7,7 @@ use crate::models;
 use crate::store::{Row, Store};
 use crate::turn;
 use crate::util::*;
+use crate::work::early::CHECK;
 use serde_json::{json, Value};
 
 /// 이보다 오래 열어 보지 않은 결과는 새 결과로 치지 않는다.
@@ -81,7 +82,7 @@ fn result_line(j: &Row) -> String {
     plain(j_head(j, &rep), Some(90))
 }
 
-fn j_head<'a>(j: &'a Row, rep: &'a Value) -> &'a str {
+pub fn j_head<'a>(j: &'a Row, rep: &'a Value) -> &'a str {
     match st(&rep["head"]) {
         "" => j.s("summary"),
         h => h,
@@ -120,7 +121,7 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
         }
         "기다림" => match newest(&["planning", "queued"]) {
             Some(j) if j.s("status") == "planning" => (process(j, 1).pop().unwrap_or_else(|| "준비하는 중".into()), None),
-            Some(_) => ("차례를 기다려요".into(), None),
+            Some(j) => (page.why(j.i("id")).unwrap_or("차례를 기다려요").into(), None),
             None => (String::new(), None),
         },
         _ => (String::new(), None),
@@ -129,6 +130,11 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
 
 /// 일의 지금 과정. 미션으로 나눈 일이면 하는 중인 미션의 것.
 fn job_now(page: &Page, j: &Row) -> String {
+    match super::finish::early(j) {
+        Some((CHECK, _)) => return "다 했어요. 마지막으로 확인하고 있어요.".into(),
+        Some(_) => return "다 했어요. 확인하다 찾은 것을 고치고 있어요.".into(),
+        None => {}
+    }
     let own = process(j, 1).pop();
     own.or_else(|| page.working(j.i("id")).iter().take(3).find_map(|k| process(k, 1).pop())).unwrap_or_default()
 }

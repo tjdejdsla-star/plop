@@ -26,7 +26,7 @@ async function action(b,e){
   case 'inspector':toggle('inspect',q('#shell').classList.contains('no-inspector'));break;
   case 'focus':toggle('subtle');break;
   case 'spread':X.subtle=false;X.hidden=false;write('hidden',false);toggle('inspect',true);break;
-  case 'reset':X.side=280;X.split=.5;write('width',280);write('split',.5);layout();break;
+  case 'reset':X.side=baseWidth();X.split=.5;saveWidths();layout();break;
   case 'theme':theme(d.value);syncTheme();for(const el of qa('.seg button'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'pop':window.open(location.href,'_blank','noopener');break;
   case 'back':move(-1);break;
@@ -48,7 +48,6 @@ async function action(b,e){
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
   case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
-  case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;
   case 'project-menu':projectMenu();break;
@@ -74,10 +73,10 @@ async function action(b,e){
    catch(e){put(!on);message(failure(e,'바꾸지 못했어요'))}
    break
   }
-  case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
+  case 'main':case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
-  case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
+  case 'made-talk':if(X.avail<TALK&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
@@ -123,7 +122,7 @@ async function action(b,e){
    else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
    break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
-  case 'reload-panel':await loadPanel();break;
+  case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
   case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
   case 'point':{
@@ -197,7 +196,7 @@ function setupEvents(){
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
-   draft().text=el.value;if(el.id!=='entry')q('#entry').value=el.value;
+   draft().text=el.value;keepText();if(el.id!=='entry')q('#entry').value=el.value;
    fitInput();renderControls()
   }
   if(el.id==='query'&&!e.isComposing)search(el.value);
@@ -210,14 +209,20 @@ function setupEvents(){
   }
  });
  ui.addEventListener('compositionend',e=>{if(e.target.id==='query')search(e.target.value)});
- ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask'){if(X.tool==='memo')memoSay();else askAuto()}if(e.target.dataset.form==='new')makeAuto()});
+ ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask')sendAsk();if(e.target.dataset.form==='new')makeAuto()});
  q('#upload').onchange=e=>{addFiles(e.target.files);e.target.value=''};
- q('#entry').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
+ /* 붙여 넣은 그림과 파일은 작성칸이 받는다. 빈 곳을 눌러 초점이 없어도. 엑셀처럼 글과 그림을 함께 담아 두는 것은 글로 붙는다 */
+ doc.addEventListener('paste',e=>{
+  const kept=e.clipboardData,el=ui.activeElement,elsewhere=el&&el.id!=='entry'&&(el.matches('input,textarea')||shell?.pre.contains(el));
+  if(!X.on||X.tool||X.popup||X.aux||S.settingsOpen||elsewhere||!kept?.files.length||kept.getData('text/plain'))return;
+  e.preventDefault();addFiles(kept.files)
+ });
  const box=q('#chat');
  box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('hovering')}};
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
  box.ondrop=e=>{box.classList.remove('hovering');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
- q('#log').addEventListener('scroll',followEnd,{passive:true});
+ const log=q('#log');log.addEventListener('scroll',followEnd,{passive:true});
+ new ResizeObserver(()=>{if(X.ended)log.scrollTop=log.scrollHeight;followEnd()}).observe(log);   // 끝을 보고 있었으면 창이 낮아지거나 작성칸이 커져도 끝을 본다
  q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
  setupGrips();openSea()
@@ -234,10 +239,15 @@ studioKeys=function(e){
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
+ const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
+ if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
+ /* 얹어 둔 옛 화면의 카드에 적힌 번호 키. 그 안을 누르지 않았어도 적는 중만 아니면 듣는다 */
+ if(X.aux&&!X.popup&&!mod&&!e.altKey&&/^[1-9]$/.test(key)&&!el?.matches('input,textarea,[contenteditable=true]'))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
  if(X.popup){
   if(key==='Escape'){hit();dismiss()}
   else if(mod&&key.toLowerCase()==='s'&&X.popup.type==='edit'){hit();q('[data-do=save-file]')?.click()}

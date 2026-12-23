@@ -135,12 +135,15 @@ public struct Passed: Readable, Identifiable {
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
+        let way = json["kind"].text.flatMap(Way.init) ?? .asked
+        // 본체는 고르는 물음도 함께 준다. 권한을 물은 것이 아니다
+        if way == .asked, json["label"].line == nil { return nil }
         self.id = id
+        self.way = way
         from = json["from"].line
         title = json["label"].line ?? from ?? say("허용")
         what = json["what"].text
         at = json["at"].date
-        way = json["kind"].text.flatMap(Way.init) ?? .asked
         job = json["job"].ref
         canPass = json["pass"].on
     }

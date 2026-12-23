@@ -38,21 +38,24 @@ extension Show {
         return parts.count > 1 && ["jobs", "done"].contains(parts[0]) ? Int(parts[1]) : nil
     }
 
-    /// 저장할 때의 이름. 이름이 없으면 자리의 끝을 쓴다.
+    /// 저장할 때의 이름. 이름이 없으면 어느 일의 것인지로 부른다.
     public var fileName: String {
-        if let name, name.contains(".") { return name }
-        let last = (media ?? after)?.path.split(separator: "?").first?.split(separator: "/").last.map(String.init)
-        guard let name else { return last ?? "plop" }
-        let end: String? =
-            switch kind {
-            case .page: "html"
-            case .image, .pair: "png"
-            case .video: "mp4"
-            case .audio: "m4a"
-            case .pdf: "pdf"
-            case .doc: "md"
-            case .file: nil
-            }
-        return end.map { "\(name).\($0)" } ?? name
+        let base = name ?? job.map { "plop-\($0)" } ?? "plop"
+        let tail = base.split(separator: ".", omittingEmptySubsequences: false).dropFirst().last ?? ""
+        let isEnding = (1...5).contains(tail.count) && tail.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } && tail.contains(where: \.isLetter)
+        guard !isEnding, let ending else { return base }
+        return "\(base).\(ending)"
+    }
+
+    private var ending: String? {
+        switch kind {
+        case .page: "html"
+        case .image, .pair: "png"
+        case .video: "mp4"
+        case .audio: "m4a"
+        case .pdf: "pdf"
+        case .doc: "md"
+        case .file: nil
+        }
     }
 }

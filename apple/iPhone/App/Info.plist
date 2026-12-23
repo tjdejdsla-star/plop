@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ko</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -38,5 +43,7 @@
 	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>사진을 찍어 쓰는 칸에 붙일 때만 써요.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Super 처럼 중요한 권한을 바꿀 때 본인인지 확인해요.</string>
 </dict>
 </plist>

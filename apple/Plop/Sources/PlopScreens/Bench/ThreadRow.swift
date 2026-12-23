@@ -29,8 +29,8 @@ struct ThreadRow: View {
             Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
                 .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand).groups }
                 .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .swipeActions(edge: .leading) { pin }
-                .swipeActions(edge: .trailing) { put }
+                .slides(.leading) { pin }
+                .slides(.trailing) { put }
                 .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
         }
     }
@@ -42,7 +42,12 @@ struct ThreadRow: View {
     }
 
     @ViewBuilder private var lead: some View {
-        if let picked = hand.picked { PickMark(on: picked.contains(row.id)) } else { row.phase.mark.sign }
+        if let picked = hand.picked {
+            PickMark(on: picked.contains(row.id))
+        } else {
+            // 끝난 스레드도 회색 점이라 표시의 이름("기다림")으로 읽으면 틀린다
+            row.phase.mark.sign.accessibilityLabel(row.phase.name)
+        }
     }
 
     private var tail: some View {

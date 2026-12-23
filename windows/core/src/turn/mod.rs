@@ -87,6 +87,8 @@ pub const PIECE: Piece = Piece {
     },
     state,
     start: |app| hold::forget(&app.store),
+    every: 60,
+    tick: crate::site::settle_held,
     ..Piece::NONE
 };
 

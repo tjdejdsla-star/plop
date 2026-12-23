@@ -170,6 +170,12 @@ fn what_people_see_has_english() {
         "git 저장소가 아니에요.",
     ];
     said.extend(more.map(String::from));
+    let landed = include_str!("../site/landed.rs");
+    let (table, old) = landed.split_once("const OLD").unwrap(); // OLD 는 예전 기록의 글을 알아보는 조각이다
+    let sources =
+        [table, old.split_once("pub fn code").unwrap().1, include_str!("../site/both.rs"), include_str!("../site/later.rs"), include_str!("../site/routes.rs")];
+    let orders = |s: &String| s.starts_with('[') || s.contains("그래도 합치기: ") || s == "3 는 3."; // AI 에게 주는 말과 기록에만 남는 말
+    said.extend(sources.iter().flat_map(|s| crate::testing::korean_in(s)).filter(|s| !orders(s)));
     let said: Vec<&str> = said.iter().map(String::as_str).collect();
     assert_eq!(without_english(said), [""; 0]);
 }

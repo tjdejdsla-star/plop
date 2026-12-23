@@ -178,6 +178,15 @@ fn the_card_speaks_plainly() {
 }
 
 #[test]
+fn a_secret_file_in_the_work_folder_is_not_called_outside() {
+    let b = bench(json!({}));
+    let Verdict::Ask(id) = b.by(b.job, "Read", json!({"file_path": r"D:\Work\.env"})) else { panic!("묻지 않았어요") };
+    let card = b.app.store.ask_card(&b.app.store.ask(id).unwrap());
+    assert_eq!(card["title"], "비밀번호가 든 파일을 봐도 될까요?");
+    assert_eq!(card["why"], "'비밀 파일이 얽힌 동작' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.");
+}
+
+#[test]
 fn a_pass_is_used_once() {
     let b = bench(json!({}));
     memory::pass_give(&b.app.store, "Bash", "{}", 1, None);

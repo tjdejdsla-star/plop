@@ -73,7 +73,7 @@ private struct PlanCard: View {
         Card {
             VStack(alignment: .leading, spacing: Space.large) {
                 HStack(spacing: Space.small) {
-                    EngineDot(plan.ai.dot)
+                    EngineDot(plan.ai.dot).accessibilityHidden(true)
                     Text(plan.name).type(.row, .semibold).foregroundStyle(Tone.strong)
                     Spacer(minLength: Space.small)
                     if let kind = plan.plan { Text(kind).type(.sub).foregroundStyle(Tone.faint) }

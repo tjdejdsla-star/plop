@@ -15,7 +15,7 @@ static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:job|ask|site):\d
 /// 이 카드의 X 가 부를 것. 여기서 닫지 못하는 카드면 None.
 pub fn call(thread: i64, card: &str) -> Option<Value> {
     let path = format!("/threads/{thread}/need/close");
-    REF.is_match(card).then(|| json!({"path": path, "body": {"ref": card}, "undo": {"path": path, "body": {"ref": card, "undo": true}}}))
+    (thread > 0 && REF.is_match(card)).then(|| json!({"path": path, "body": {"ref": card}, "undo": {"path": path, "body": {"ref": card, "undo": true}}}))
 }
 
 /// 닫은 카드들. 스레드 여럿을 볼 때 한 번만 읽는다.
@@ -59,6 +59,9 @@ fn need(app: &A, rq: &Rq) -> Res {
     threads::card::must(&app.store, rq.n(0))?;
     set(&app.store, card, !undo);
     if !undo {
+        if let Some(job) = card.strip_prefix("site:").and_then(|n| n.parse().ok()) {
+            crate::site::put_off(app, job);
+        }
         threads::edit::seen(&app.store, rq.n(0));
     }
     said(undo)

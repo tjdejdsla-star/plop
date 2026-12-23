@@ -20,8 +20,22 @@ public struct Again<Content: View>: View {
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.rest"))) { _ in Task { await computers.vanish() } }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.again"))) { _ in
                 turn += 1
+                computers.plop?.forgetLook()
                 computers.appear()
             }
+    }
+}
+
+private extension Plop {
+    /// 거르고 묶고 접어 둔 것, 찾던 말. 화면이 아니라 가게가 들고 있어 화면을 새로 열어도 남는다.
+    func forgetLook() {
+        let board = threads.board
+        board.showAll()
+        board.group = .none
+        board.order = .urgent
+        board.foldAll(false)
+        search.text = ""
+        search.forget()
     }
 }
 #endif

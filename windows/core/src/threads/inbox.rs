@@ -42,8 +42,9 @@ fn candidates(s: &Store) -> Vec<Row> {
          UNION SELECT i.thread FROM done d JOIN thread_items i ON i.kind='job' AND i.ref=d.job_id JOIN threads t ON t.id=i.thread \
                WHERE d.at>?2 AND (d.fresh=1 OR (t.seen_at IS NOT NULL AND d.at>t.seen_at)) \
          UNION SELECT i.thread FROM kv k JOIN thread_items i ON i.kind='job' AND i.ref=CAST(substr(k.k,8) AS INTEGER) WHERE k.k LIKE 'drafts:%' AND k.v LIKE '%\"open\"%' \
-         UNION {} UNION {} UNION {}",
+         UNION {} UNION {} UNION {} UNION {}",
         missed::jobs_sql(),
+        crate::site::landed::THREADS,
         crate::signals::THREADS,
         crate::addons::THREADS,
         crate::extend::THREADS
@@ -113,14 +114,15 @@ fn loose_turns(s: &Store, me: &[Value], msgs: &[Value]) -> Vec<Value> {
         [now()],
     );
     for a in &asks {
-        let (thread, own) = (a.oi("thread"), format!("ask:{}", a.i("id")));
+        let card = card::of(s, a);
+        let (thread, own) = (a.oi("thread"), st(&card["ref"]).to_string());
         let holder = me.iter().find(|t| t["id"] == *a.v("thread"));
         if holder.is_some_and(|t| t["need"]["ref"] == own) {
             continue;
         }
         let key = thread.filter(|_| holder.is_none()).map_or(own, |t| format!("t:{t}"));
         let title = plain(a.s("title"), Some(80));
-        out.push(json!({"kind": "ask", "id": a.i("id"), "title": title, "thread": thread, "at": when(a.f("created")), "key": key, "card": card::of(s, a)}));
+        out.push(json!({"kind": "ask", "id": a.i("id"), "title": title, "thread": thread, "at": when(a.f("created")), "key": key, "card": card}));
     }
     out
 }

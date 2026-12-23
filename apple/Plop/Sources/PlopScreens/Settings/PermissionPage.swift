@@ -21,7 +21,7 @@ struct PermissionPage: View {
 
     private var parts: [Choice<Part>] {
         let all = [
-            Choice(Part.level, say("단계")), Choice(.kinds, say("항목")), Choice(.grants, say("허용한 것")), Choice(.log, say("기록")),
+            Choice(Part.level, say("권한 단계")), Choice(.kinds, say("항목")), Choice(.grants, say("허용한 것")), Choice(.log, say("기록")),
         ]
         return Taste.isMac ? all + [Choice(.mac, say("이 Mac"))] : all
     }
@@ -63,8 +63,8 @@ private struct LevelPart: View {
 
     /// 본체는 5분부터 170분까지 받는다.
     private static func waits(_ now: Int) -> [Choice<Int>] {
-        Set([10, 30, 60, 120, 170, now]).sorted().map { minutes in
-            Choice(minutes, minutes >= 60 && minutes % 60 == 0 ? say("\(minutes / 60)시간") : say("\(minutes)분"))
+        Set([10, 30, 60, 120, now]).sorted().map { minutes in
+            Choice(minutes, Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))
         }
     }
 }
@@ -158,7 +158,7 @@ private struct PlaceRow: View {
 
     var body: some View {
         Row(title, action: { isOpen = true }) {
-            if let ai { EngineDot(ai.dot).frame(width: PlopDesign.Mark.slot) }
+            if let ai { EngineDot(ai.dot).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true) }
         } tail: {
             HStack(spacing: 5) {
                 Text(level?.name ?? say("전체를 따름")).type(.sub).foregroundStyle(isOpen ? Tone.strong : Tone.faint)

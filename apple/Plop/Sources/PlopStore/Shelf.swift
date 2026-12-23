@@ -82,6 +82,12 @@ import PlopData
         await loading?.value
     }
 
+    /// 가진 것이 새것이 될 때까지 기다린다. 이미 새것이면 묻지 않는다.
+    public func settle() async {
+        if isStale, loading == nil { refresh() }
+        await loading?.value
+    }
+
     /// 다른 것을 묻는다(거르개가 바뀔 때). 보이던 것은 새것이 올 때까지 둔다.
     func ask(_ query: Query<Value>) {
         guard query.call != self.query.call else { return }

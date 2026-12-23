@@ -6,8 +6,6 @@ $higher = if ($Next) { (Split-Path -Leaf $Next) -replace '^plop-|-setup\.exe$' }
 
 function Version { try { (Invoke-RestMethod "$url/health" -TimeoutSec 2).version } catch { '' } }
 function Serve($how) { $null = Invoke-RestMethod "$fake/how/$how"; $null = Tell-Plop '/update/check' @{} }
-# 막힌 것 줄이나 설정의 단추를 사람처럼 누른다
-function Press-Update { Click-Named (Window) @('업데이트', '올리기', '다시 하기') 30 }
 function Must-Fail($pattern) {
     $null = Until { (Ask-Plop '/update').fail -match $pattern } { "까닭이 나오지 않아요: $((Ask-Plop '/update') | ConvertTo-Json -Compress)" } 40
     Must ((Version) -eq $now -and (Get-Item $exe).VersionInfo.ProductVersion -eq $now) "실패했는데 판이 바뀌었어요: $(Version)"
@@ -35,10 +33,11 @@ Check '받다가 끊기면: 지금 판 그대로이고 까닭을 말함' {
     $null = Tell-Plop '/update/apply' @{}
     Must-Fail '끊겼어요|릴리스와 달라요'
 }
-Check '새 판 단추를 누르면: 받아서 바꿔 깔리고, 새 판이 켜져 창까지 열림' {
+Check '설정의 PC 에서 업데이트를 누르면: 받아서 바꿔 깔리고, 새 판이 켜져 창까지 열림' {
     Serve 'good'
-    $null = Open-Plop
-    Press-Update
+    $null = Open-Plop '--open=set'
+    Click-Named (Window) 'PC' 30
+    Click-Named (Window) @('업데이트', '다시 하기') 30
     $null = Until { (Version) -eq $higher } { "켜진 판: $(Version), $((Ask-Plop '/update') | ConvertTo-Json -Compress)" } 120
     $null = Until { (Window) -ne [IntPtr]::Zero } '바뀐 뒤 창이 열리지 않아요' 60
     $listed = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plop'
