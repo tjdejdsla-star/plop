@@ -10730,11 +10730,15 @@ function threadHTML(id,m){ const [p,t]=findT(id); if(!t) return `<div class="pg"
   return `<div class="pg th-pg">${DH(PN(p.n),t.t,'<button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+inspB(m)+moreB(t.id,'thread')+(m.controls||''),!m.deep).replace('</small>',lvTag(t.id)+'</small>')}<div class="bd th-bd">${body2(m,msgs,side,true)}</div>${foot(comp(`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
 /* room-1217 프로젝트 대화방: 여기에 말하면 plop 이 그 프로젝트 안에서 줄을 열거나 이어 맡기고, 끝남과 내 차례가 여기로 돌아온다.
    자료는 서버 GET /project/P/room 한 장(있는 기록을 모은 것). 시작·단계 소식은 작은 회색 줄로 보인다. 줄은 오른쪽에서 밀려오는 장으로 연다. */
-const RMD={data:{},at:{},busy:{}};
+const RMD={data:{},at:{},busy:{},later:{}};
 const RM_SLIDE=430;
 function rmBottom(all){ requestAnimationFrame(()=>{ for(const b of $$('#mn .pane:not([data-gone]) .rm-pg .bd')) if(all||b.scrollHeight-b.scrollTop-b.clientHeight<180) b.scrollTop=b.scrollHeight; }); }
 function roomLoad(n,force){
-  if(RMD.busy[n]||(!force&&Date.now()-(RMD.at[n]||0)<6000)) return;
+  const soon=6000-(Date.now()-(RMD.at[n]||0));
+  if(RMD.busy[n]||(!force&&soon>0)){   // 건너뛴 사이에 끝난 일이 "시작했어요" 로 남지 않게 때가 되면 한 번 더 읽는다
+    RMD.later[n]??=setTimeout(()=>{ delete RMD.later[n]; if(S.on&&S.page==='projects'&&S.sel.projects==='room:'+n) roomLoad(n); },Math.max(soon,1000));
+    return;
+  }
   RMD.busy[n]=1;
   jget('/project/'+encodeURIComponent(n)+'/room?limit=80').then(r=>{
     const was=RMD.data[n]; RMD.at[n]=Date.now();
