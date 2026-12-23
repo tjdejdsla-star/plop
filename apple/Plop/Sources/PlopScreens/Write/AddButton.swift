@@ -39,7 +39,7 @@ struct AddButton: View {
 }
 
 private struct AddMenu: View {
-    enum Page { case main, project, folder, start, goal }
+    enum Page { case main, project, folder, start, goal, issues }
 
     let pen: Pen
     let plop: Plop
@@ -55,6 +55,7 @@ private struct AddMenu: View {
         case .project: ProjectPage(pen: pen, back: goBack)
         case .folder: FolderPage(pen: pen, thread: chat?.id, back: goBack, done: close)
         case .start: StartPage(pen: pen, back: goBack)
+        case .issues: IssuePicker(pen: pen, back: goBack, done: close)
         case .goal: if let chat { GoalPage(thread: chat.id, back: goBack, done: close) }
         }
     }
@@ -73,6 +74,7 @@ private struct AddMenu: View {
             PanelRow(say("작업 폴더"), .folder, note: pen.folder?.name, opens: true) { page = .folder }
             if plop.settings.depth == .pro {
                 PanelLine()
+                PanelRow(say("이슈와 PR"), .link, opens: true) { page = .issues }
                 PanelRow(say("시작하는 곳"), .move, note: pen.start?.name, opens: true) { page = .start }
                 if chat != nil { PanelRow(say("끝의 기준"), .check, opens: true) { page = .goal } }
             }

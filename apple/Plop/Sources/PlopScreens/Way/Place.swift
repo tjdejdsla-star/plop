@@ -24,6 +24,12 @@ public nonisolated enum Place: Hashable, Sendable {
     case result(Int)
     /// 그 일이 바꾼 것과 합치기, 올리기.
     case changes(Int)
+    /// 원본과 겹친 자리.
+    case clash(Int)
+    /// 그 일의 PR.
+    case pull(Int)
+    /// 그 일의 가지와 커밋.
+    case branch(Int)
     /// 결과 파일 하나를 크게.
     case show(Show)
     case projects
@@ -98,6 +104,9 @@ nonisolated extension Place {
         case "job": guard let number else { return nil }; self = .job(number)
         case "result": guard let number else { return nil }; self = .result(number)
         case "changes": guard let number else { return nil }; self = .changes(number)
+        case "clash": guard let number else { return nil }; self = .clash(number)
+        case "pull": guard let number else { return nil }; self = .pull(number)
+        case "branch": guard let number else { return nil }; self = .branch(number)
         case "room": guard !rest.isEmpty else { return nil }; self = .room(rest)
         case "folder": guard let asked else { return nil }; self = .folder(rest, in: asked)
         case "page": guard let asked else { return nil }; self = .page(rest, in: asked)
@@ -128,6 +137,9 @@ nonisolated extension Place {
         case .job(let id): "job/\(id)"
         case .result(let id): "result/\(id)"
         case .changes(let id): "changes/\(id)"
+        case .clash(let id): "clash/\(id)"
+        case .pull(let id): "pull/\(id)"
+        case .branch(let id): "branch/\(id)"
         case .room(let name): "room/" + Self.safe(name)
         case .folder(let path, let root): "folder/" + Self.safe(path) + Self.asking("in", root)
         case .page(let path, let root): "page/" + Self.safe(path) + Self.asking("in", root)
