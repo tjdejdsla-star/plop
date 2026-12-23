@@ -52,7 +52,8 @@ pub fn run(agy: &Agy, p: &Program, app: &A, req: &Req, on: &mut dyn FnMut(Event)
     let end = if stop.is() { Err((Fail::Stopped, String::new())) } else { end };
     turn.usage["duration_ms"] = json!(started.elapsed().as_millis() as i64);
     let (fail, why) = end.err().map(|(f, w)| (Some(f), w)).unwrap_or_default();
-    shaped(req, Outcome { text: turn.last, fail, why, session: Some(turn.session).filter(|s| !s.is_empty()), usage: turn.usage, ..Default::default() })
+    let session = Some(turn.session).filter(|s| !s.is_empty());
+    shaped(req, Outcome { text: turn.last, fail, why, session, model: agy.chosen(req), usage: turn.usage, data: None })
 }
 
 /// 말없이 끝난 AI 에게 이어서 하라고 하는 말.
