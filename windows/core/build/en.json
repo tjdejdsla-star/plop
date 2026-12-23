@@ -207,5 +207,12 @@
   "오류 {1}번 · AI 응답 {2}": {
     "one": "{1} error · AI response {2}",
     "other": "{1} errors · AI response {2}"
-  }
+  },
+  "이미 {1} 안에 있어요.": "It is already in {1}.",
+  "PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요.": "Moved to the PC's Recycle Bin. Take it out of there to restore it.",
+  "PC 의 휴지통으로 보냈어요.": "Moved to the PC's Recycle Bin.",
+  "되살리려면 휴지통에서 꺼내요.": "Take it out of there to restore it.",
+  "정리대기 폴더에서 그 파일을 찾지 못했어요.": "That file was not found in the put-away folder.",
+  "치운 파일은 원래 있던 자리로만 되살려요.": "A put-away file is only restored to where it was.",
+  "{1} 한도에 닿아 답하지 못했어요.": "{1} reached its limit and couldn't answer."
 }

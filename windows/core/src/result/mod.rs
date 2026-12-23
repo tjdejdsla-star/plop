@@ -7,7 +7,8 @@
 //!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
 //!   checks  내가 확인할 것                        changes 일이 git 폴더에서 바꾼 파일
 //!   browse  일하는 폴더 둘러보기                  used    결과마다 쓴 시간과 양
-//!   serve   결과를 보여 주는 주소                  rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
+//!   shelf   그 폴더에 넣고 치우고 묶어 받기        serve   결과를 보여 주는 주소
+//!   rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
 mod browse;
 mod changes;
@@ -21,6 +22,7 @@ pub mod page;
 pub mod plain;
 mod rewrite;
 mod serve;
+mod shelf;
 pub mod shots;
 pub mod show;
 pub mod thumbs;
@@ -144,7 +146,7 @@ pub fn report_rule() -> String {
 
 pub const PIECE: Piece = Piece {
     name: "result",
-    also: &[("readable", 1), ("outgate", 1), ("nextact", 1), ("cardinfo", 1)],
+    also: &[("files", 1), ("readable", 1), ("outgate", 1), ("nextact", 1), ("cardinfo", 1)],
     routes,
     state: done::state,
     finishing: rewrite::finishing,
@@ -155,6 +157,7 @@ pub const PIECE: Piece = Piece {
 fn routes(r: &mut Router) {
     serve::routes(r);
     browse::routes(r);
+    shelf::routes(r);
 }
 
 fn finished(app: &A, j: &Row, f: &Finish) {
