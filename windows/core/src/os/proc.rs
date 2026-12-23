@@ -22,6 +22,11 @@ impl Killer {
     pub fn kill(&self) {
         self.0.kill()
     }
+
+    /// 자식까지 그 자리에 세우거나(true) 다시 돌린다(false). 끝난 프로그램이면 false.
+    pub fn freeze(&self, on: bool) -> bool {
+        self.0.freeze(on)
+    }
 }
 
 impl Proc {
@@ -105,7 +110,7 @@ fn gather(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<V
     })
 }
 
-/// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표로 말하기도 한다.
+/// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표(명령 창의 것)로 말하기도 한다.
 pub fn decode(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
@@ -137,10 +142,11 @@ mod sys {
     use std::path::Path;
     use std::process::{Child, Command};
     use std::sync::Arc;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, THREAD_SUSPEND_RESUME};
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
 
@@ -189,17 +195,72 @@ mod sys {
                 unsafe { TerminateJobObject(j.0, 1) };
             }
         }
+
+        /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
+        pub fn freeze(&self, on: bool) -> bool {
+            let pids = self.pids();
+            let mut hit = false;
+            // SAFETY: 스냅숏과 스레드 손잡이는 여기서 열고 여기서 닫는다
+            unsafe {
+                let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+                if snap == INVALID_HANDLE_VALUE {
+                    return false;
+                }
+                let mut t: THREADENTRY32 = std::mem::zeroed();
+                t.dwSize = size_of::<THREADENTRY32>() as u32;
+                let mut more = Thread32First(snap, &mut t);
+                while more != 0 {
+                    if pids.contains(&(t.th32OwnerProcessID as usize)) {
+                        let h = OpenThread(THREAD_SUSPEND_RESUME, 0, t.th32ThreadID);
+                        if !h.is_null() {
+                            hit |= if on { SuspendThread(h) } else { ResumeThread(h) } != u32::MAX;
+                            CloseHandle(h);
+                        }
+                    }
+                    more = Thread32Next(snap, &mut t);
+                }
+                CloseHandle(snap);
+            }
+            hit
+        }
+
+        fn pids(&self) -> Vec<usize> {
+            /// 한 일이 이만큼 많은 프로그램을 띄우지는 않는다
+            const MOST: usize = 256;
+            #[repr(C)]
+            struct List {
+                head: JOBOBJECT_BASIC_PROCESS_ID_LIST,
+                more: [usize; MOST],
+            }
+            let Some(j) = &self.0 else { return vec![] };
+            // SAFETY: 뒤에 번호가 이어 들어올 자리까지 마련해 길이와 함께 준다
+            unsafe {
+                let mut l: List = std::mem::zeroed();
+                let got = QueryInformationJobObject(
+                    j.0,
+                    JobObjectBasicProcessIdList,
+                    std::ptr::from_mut(&mut l).cast(),
+                    size_of::<List>() as u32,
+                    std::ptr::null_mut(),
+                );
+                if got == 0 {
+                    return vec![];
+                }
+                let n = (l.head.NumberOfProcessIdsInList as usize).min(MOST);
+                std::slice::from_raw_parts(std::ptr::addr_of!(l.head.ProcessIdList).cast::<usize>(), n).to_vec()
+            }
+        }
     }
 
     pub fn decode(b: &[u8]) -> Option<String> {
         // SAFETY: 먼저 길이를 묻고 그만큼 마련해 받는다
         unsafe {
-            let n = MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0);
+            let n = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0);
             if n <= 0 {
                 return None;
             }
             let mut w = vec![0u16; n as usize];
-            MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n);
+            MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n);
             Some(String::from_utf16_lossy(&w))
         }
     }
@@ -231,7 +292,15 @@ mod sys {
         }
 
         pub fn kill(&self) {
-            let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status();
+            self.signal("-KILL");
+        }
+
+        pub fn freeze(&self, on: bool) -> bool {
+            self.signal(if on { "-STOP" } else { "-CONT" })
+        }
+
+        fn signal(&self, name: &str) -> bool {
+            Command::new("kill").args([name, "--", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
         }
     }
 
@@ -260,6 +329,31 @@ mod tests {
     #[test]
     fn programs_are_found_on_the_path() {
         assert!(find("sh", &[]).is_some());
+        assert!(find("no-such-program-here", &[]).is_none());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_gives_its_words() {
+        let o = output(Command::new("cmd").args(["/c", "findstr . & echo err>&2 & exit 3"]), Some("안녕\r\n".as_bytes()), Duration::from_secs(20)).unwrap();
+        assert_eq!((o.code, o.out.trim(), o.err.trim()), (3, "안녕", "err"));
+    }
+
+    #[test]
+    fn children_go_with_it() {
+        let t = Instant::now();
+        // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
+        let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
+        assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn programs_are_found_on_the_path() {
+        assert!(find("cmd", &[]).is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))));
         assert!(find("no-such-program-here", &[]).is_none());
     }
 }

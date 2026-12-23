@@ -2,6 +2,7 @@
 //! 허용이 필요한 동작은 plop 자신(`plop-core gate`)을 MCP 도구로 붙여 확인 카드로 묻는다.
 use super::claude_read::Reader;
 use super::find::{self, Look, Program};
+use super::link::Maker;
 use super::*;
 use crate::conf;
 use regex::Regex;
@@ -12,6 +13,20 @@ use std::time::Instant;
 pub const GATE: &str = "plopgate";
 
 const LOOK: Look = Look { name: "claude", env: "PLOP_CLAUDE", dirs: Vec::new, inside: in_desktop_app };
+
+pub const MAKER: Maker = Maker {
+    id: "claude",
+    kind: "claude_code",
+    name: "Claude",
+    look: LOOK,
+    install: ["irm https://claude.ai/install.ps1 | iex", "curl -fsSL https://claude.ai/install.sh | bash"],
+    status: &["auth", "status"],
+    signed: |o| parse(o.out.get(o.out.find('{')?..)?.trim())["loggedIn"].as_bool(),
+    login: &["auth", "login", "--claudeai"],
+    whose: "브라우저에서 Claude 계정으로",
+    app: ("Claude", &["Claude_"]),
+    profile: "CLAUDE_CONFIG_DIR",
+};
 
 const READ_TOOLS: &str = "Read,Glob,Grep,WebSearch,WebFetch";
 /// 맡긴 일이 쓰는 도구. 예약·계획 모드·알림처럼 plop 이 대신하는 것은 뺀다. 윈도우에 Git Bash 가 없으면 PowerShell 을 쓴다.
@@ -202,6 +217,7 @@ impl Claude {
         for k in NOT_OURS {
             c.env_remove(k);
         }
+        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d)));
         // 확인 카드의 답을 기다리는 동안 도구가 시간이 넘었다고 끊지 않게
         c.env("MCP_TOOL_TIMEOUT", ((ask_wait_min() + 10) * 60_000).to_string());
         if !needs_connectors(req) {

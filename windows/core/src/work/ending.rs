@@ -1,0 +1,108 @@
+//! 일을 끝맺는다: 마지막 글을 결과로 다듬어 끝내거나, 왜 멈췄는지 쉬운 말로 적는다(server/worker.py 의 _run_one 끝부분).
+use super::choose::Choice;
+use super::turn::Took;
+use super::{handoff, quick, review};
+use crate::app::A;
+use crate::conf;
+use crate::engines::Fail;
+use crate::result;
+use crate::store::{NewAsk, Row};
+use crate::util::*;
+use serde_json::json;
+
+/// 요약과 결과 글을 저장하는 길이
+const SUMMARY_MAX: usize = 300;
+const TEXT_MAX: usize = 20000;
+
+pub fn finish(app: &A, j: &Row, took: &Took) {
+    let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
+    if j.s("kind") == "quick" {
+        return quick::finish(app, j, text);
+    }
+    s.update_job(jid, json!({"step": 3}));
+    let mut d = result::digest(j, text);
+    if let Some(lost) = &d.lost {
+        s.note_quiet(jid, &format!("결과 파일이라고 한 경로를 찾지 못했어요: {lost}"));
+    }
+    if let Some(m) = handoff::lines_of(text, "못 한 것", 1).first() {
+        s.note_quiet(jid, &format!("못 한 것: {}", head(m, 200)));
+    }
+    s.update_job_quiet(jid, json!({"followup": null}));
+    d.fin.text = Some(tail(text, TEXT_MAX));
+    if j.s("kind") == "review" {
+        // 검토는 판정만 남긴다. 프로젝트가 읽고 다음 걸음을 정한다
+        d.fin.path = None;
+        d.fin.summary = Some(review::verdict_line(text).unwrap_or_else(|| d.fin.summary.unwrap_or_default()));
+        s.finish_job(jid, d.fin);
+        return;
+    }
+    if truthy(&d.report) {
+        s.update_job_quiet(jid, json!({"report": d.report}));
+    }
+    for t in &d.mine {
+        let id = s.add_mine(t, Some(j.s("title")), Some(jid), None);
+        s.x("UPDATE mine SET kind='check' WHERE id=?", [id]);
+    }
+    s.mark_job(jid, "done", None);
+    let summary = head(d.fin.summary.as_deref().unwrap_or("끝났어요."), SUMMARY_MAX);
+    if conf::get()["baton"] != false {
+        handoff::write_baton(app, j, &summary, d.fin.path.as_deref(), text);
+    }
+    d.fin.summary = Some(summary);
+    s.finish_job(jid, d.fin);
+}
+
+fn tail(s: &str, n: usize) -> String {
+    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
+}
+
+/// 멈춘 것으로 적는다. 화면과 알림은 저장소가 보낸다.
+pub fn fail(app: &A, j: &Row, error: &str, text: &str) {
+    let kept = tail(text, 4000);
+    let mut f = json!({"status": "failed", "error": error, "finished": now(), "followup": null});
+    if !kept.is_empty() {
+        f["result_text"] = json!(kept);
+    }
+    app.store.update_job(j.i("id"), f);
+    let more = if text.trim().is_empty() { String::new() } else { format!("{}\n\n", text.trim()) };
+    quick::say(app, j, &format!("{more}{error}"), quick::End::Failed);
+}
+
+/// 왜 멈췄는지 쉬운 한 문장. 로그인이 풀린 것이면 카드로도 알린다.
+pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
+    let label = &c.pick.label;
+    match fail {
+        Fail::Login => {
+            let name = if c.engine.kind() == "claude_code" { "Claude Code" } else { label.as_str() };
+            app.store.add_ask(NewAsk {
+                kind: "PC에서 직접".into(),
+                title: format!("PC 에서 {label} 로그인이 필요해요"),
+                what: "다시 로그인".into(),
+                from: j.s("title").into(),
+                job: Some(j.i("id")),
+                blocking: false,
+                timeout: None,
+                ..Default::default()
+            });
+            format!("PC 의 {name} 로그인이 풀렸어요. 설정 > AI 에서 다시 로그인해 주세요.")
+        }
+        Fail::Down if took.silent.is_some() => {
+            format!("{label} 가 {}분 동안 아무 소식 없이 멈춰 있어서 끊었어요. '다시'를 누르면 이어서 해요.", took.silent.unwrap_or(0))
+        }
+        Fail::Down if took.mute || took.acted => format!("{} 답 없이 멈췄어요. '다시'를 누르면 이어서 해요.", super::ga(label)),
+        Fail::Down => format!("{label} 에 닿지 못했어요. 켜져 있는지 확인해 주세요."),
+        Fail::Timeout => "너무 오래 걸려서 멈췄어요.".into(),
+        _ if now() - took.began >= took.limit.as_secs_f64() - 5.0 => "너무 오래 걸려서 멈췄어요.".into(),
+        _ => format!("작업이 끝까지 가지 못했어요.{}", why_line(&took.out.text)),
+    }
+}
+
+/// AI 가 남긴 짧은 오류 글이 있으면 그 첫 줄만 덧붙인다. 진행 표시([단계 1])는 까닭이 아니다.
+fn why_line(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[단계")).unwrap_or("");
+    if line.is_empty() || line.chars().count() > 160 {
+        String::new()
+    } else {
+        format!(" ({line})")
+    }
+}

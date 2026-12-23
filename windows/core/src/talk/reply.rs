@@ -1,0 +1,335 @@
+//! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
+use super::marks;
+use super::session::{self, Session};
+use super::{about, route_line, split, status, Talks, Turn, ATT_MARK};
+use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
+use crate::prelude::*;
+use crate::{prompts, route, rules, usage};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// 화면에 이보다 자주 보내지 않는다(초).
+const PUSH: f64 = 0.2;
+const FORCED: &str = "(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)";
+const FILES: &str = "(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. 다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)";
+const BROKEN: &str = "답하다가 문제가 생겼어요. 다시 물어봐 주세요.";
+
+/// 답할 차례에 세운다.
+pub(super) fn ask(app: &A, t: Turn) {
+    let most = int(&conf::get()["talk_parallel"]).clamp(1, 4) as usize;
+    let a = app.clone();
+    app.of::<Talks>().talk.push("대화", most, move || {
+        let _end = Closed { app: &a, reply: t.reply };
+        about::touch(&a.store);
+        let list = candidates(&a, &t);
+        answer(&a, &t, list);
+    });
+}
+
+/// 답하다 잘못되어도 "생각하는 중" 말풍선이 남지 않게 한다.
+struct Closed<'a> {
+    app: &'a A,
+    reply: i64,
+}
+
+impl Drop for Closed<'_> {
+    fn drop(&mut self) {
+        let open = self.app.store.one("SELECT done FROM talk WHERE id=?", [self.reply]).is_some_and(|r| !r.b("done"));
+        if open && !self.app.closing() {
+            route_line::put(self.app, self.reply, BROKEN, true, true, None);
+        }
+    }
+}
+
+/// 답할 AI 하나.
+#[derive(Clone)]
+pub(super) struct Seat {
+    pub ai: E,
+    pub model: String,
+    pub effort: String,
+    /// 왜 이 AI 인지 한 줄
+    pub why: String,
+}
+
+/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
+fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
+    let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    let ses = Session::load(&app.store, &session::key(&t.here));
+    let want = route::Want {
+        cat: rules::cat(said),
+        text: t.text.clone(),
+        engine: t.want.clone(),
+        effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
+        stick: ses.holder().map(String::from),
+        ..Default::default()
+    };
+    let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why });
+    route::order(app, Role::Talk, &want).into_iter().filter(|p| engines::resting(app, &p.engine).is_none()).filter_map(seat).collect()
+}
+
+/// 답하지 못한 까닭.
+struct Miss {
+    fail: Fail,
+    out: Outcome,
+    /// 화면에 보이던 글
+    shown: String,
+}
+
+/// 차례대로 물어본다. 한도·로그인·꺼짐이면 다음 AI 로 넘어간다.
+pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
+    let mut left: VecDeque<Seat> = list.into();
+    let mut tired: Option<E> = None;
+    let mut last: Option<(E, Miss)> = None;
+    while let Some(seat) = left.pop_front() {
+        let Err(miss) = one(app, t, &seat, !left.is_empty(), true) else { return };
+        let Seat { ai: e, model, .. } = seat;
+        let mut same = false;
+        if miss.fail == Fail::Limit {
+            engines::limited(app, e.as_ref(), &model, &miss.out);
+            same = engines::resting(app, e.name()).is_none(); // 그 모델만의 한도면 같은 AI 의 다른 모델은 된다
+            tired = tired.or(Some(e.clone()));
+        }
+        let go = matches!(miss.fail, Fail::Limit | Fail::Login | Fail::Down);
+        left.retain(|o| o.ai.name() != e.name() || (same && o.model != model));
+        last = Some((e, miss));
+        if !go {
+            break;
+        }
+        if !left.is_empty() {
+            app.store.set_talk(t.reply, "", false, false, None);
+        }
+    }
+    give_up(app, t, tired, last);
+}
+
+/// 아무도 답하지 못했다. 맡기는 말이면 AI 가 풀릴 때 시작하게 일로 세워 두고, 아니면 까닭을 말한다.
+fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
+    if route_line::moved(app, t.reply) {
+        return;
+    }
+    let shown = last.as_ref().map(|(_, m)| m.shown.trim().to_string()).unwrap_or_default();
+    if !t.forced && shown.is_empty() && split::by_rules(app, t) {
+        return;
+    }
+    let msg = match (tired.or_else(|| resting(app)), last) {
+        (Some(e), _) => limit_text(app, &e),
+        (None, Some((e, m))) => why(&e, &m, &shown),
+        (None, None) => "지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.".into(),
+    };
+    route_line::put(app, t.reply, &msg, true, true, None);
+}
+
+/// 한도로 쉬고 있는 대화 AI.
+fn resting(app: &A) -> Option<E> {
+    let roles = conf::get()["roles"]["talk"].clone();
+    let names: Vec<String> = roles.as_array().into_iter().flatten().map(|r| st(&r["engine"]).to_string()).collect();
+    names.iter().filter(|n| engines::resting(app, n).is_some()).find_map(|n| engines::get(n))
+}
+
+fn limit_text(app: &A, e: &E) -> String {
+    let when = engines::resting(app, e.name()).filter(|at| *at - now() > 20.0 * 60.0);
+    let when = when.map(|at| fmt(" %m월 %d일 %H:%M쯤 다시 돼요.", at)).unwrap_or_default();
+    format!("{} 사용 한도에 닿아서 지금은 답할 수 없어요.{when} 그때 다시 물어봐 주세요.", e.label())
+}
+
+fn why(e: &E, m: &Miss, shown: &str) -> String {
+    let before = if shown.is_empty() { String::new() } else { format!("{shown}\n\n") };
+    match m.fail {
+        Fail::Login => {
+            let name = if e.kind() == "claude_code" { "Claude Code".into() } else { e.label() };
+            format!("PC 의 {name} 로그인이 풀렸어요. 설정 > AI 에서 다시 로그인해 주세요.")
+        }
+        Fail::Down => format!("{} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.", e.label()),
+        Fail::Timeout => format!("{before}답이 너무 오래 걸려 멈췄어요."),
+        Fail::Stopped => format!("{before}멈췄어요."),
+        _ => "답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.".into(),
+    }
+}
+
+// ---------------------------------------------------------------- AI 하나에게 묻기
+/// again: 이어 갈 대화가 사라졌으면 새 대화로 한 번 더 물어도 되나.
+fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Miss> {
+    let (s, talks, e) = (&app.store, app.of::<Talks>(), &seat.ai);
+    let key = session::key(&t.here);
+    let mut ses = Session::load(s, &key);
+    let kept = ses.resume(e.name());
+    // 같은 대화를 다른 차례가 쓰는 중이면 이 말은 곁다리 새 대화로 답하고, 하던 대화는 그대로 둔다
+    let side = kept.as_ref().is_some_and(|sid| !talks.busy.lock().insert(sid.clone()));
+    let resume = kept.filter(|_| !side);
+    if resume.is_none() {
+        ses = Session::new(e.name());
+    }
+    let req = order(app, t, seat, &mut ses, resume.clone());
+    s.set_talk_engine(t.reply, e.name(), Some(seat.why.as_str()).filter(|w| !w.is_empty()));
+    let started = now();
+    let mut watch = Watch::new(app, t, more);
+    talks.runs.lock().insert(t.reply, watch.stop.clone());
+    let stop = watch.stop.clone();
+    let out = e.run(app, &req, &mut |ev| watch.on(ev, e.name()), &stop);
+    talks.runs.lock().remove(&t.reply);
+    if let Some(sid) = &resume {
+        talks.busy.lock().remove(sid);
+    }
+    let late = watch.wait.late();
+    let mut used = out.usage.clone();
+    used["ok"] = json!(out.ok());
+    let fail = if late { Some(Fail::Down) } else { out.fail };
+    if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
+        s.del(&key);
+        return one(app, t, seat, more, false);
+    }
+    s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
+    if let Some(fail) = fail {
+        return Err(Miss { fail, out, shown: marks::hide(&watch.text) });
+    }
+    let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
+    let (ans, mut cuts) = marks::cut(whole);
+    if watch.handing && cuts.is_empty() {
+        cuts = marks::cut(&watch.text).1; // 도구를 쓴 답은 마지막 말만 결과로 오기도 한다
+    }
+    if let Some(sid) = out.session.clone().or(watch.sid.clone()).filter(|_| !side) {
+        ses.said(&t.text, &ans);
+        ses.end(sid, &out.usage, watch.used + 1);
+        ses.save(s, &key);
+    }
+    if route_line::moved(app, t.reply) {
+        return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
+    }
+    if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
+        split::run(app, t, &ans, cuts, watch.opened);
+    } else {
+        route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, None);
+    }
+    Ok(())
+}
+
+/// 대화 한 차례의 주문서. 지시문은 늘 같은 글이고, 현황과 앞 대화는 받은 말 앞에 붙인다.
+fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<String>) -> Req {
+    let s = &app.store;
+    let habit = if t.forced { String::new() } else { route_line::context(s) };
+    let known = ses.unsent(&format!("{}\n\n{habit}", about::context(s, &t.here, &[t.me, t.reply])));
+    let mut note = if known.is_empty() { known } else { format!("{known}\n\n") };
+    note.push_str(&ses.status(&status::text(app)));
+    if resume.is_none() && t.here["thread"].is_null() {
+        note.push_str(&session::recent(s, t.me));
+    }
+    let now: Vec<&str> = [(t.forced, FORCED), (t.text.contains(ATT_MARK), FILES)].iter().filter(|(on, _)| *on).map(|(_, l)| *l).collect();
+    if !now.is_empty() {
+        note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n")));
+    }
+    let c = conf::get();
+    Req {
+        system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
+        model: seat.model.clone(),
+        effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
+        resume,
+        tools: Tools::Read,
+        limit: Duration::from_secs(int(&c["timeouts"]["talk"]).max(20) as u64),
+        stream: true,
+        ..Req::new(Role::Talk, format!("{note}[받은 말]\n{}", t.text))
+    }
+}
+
+/// 늘어나는 답을 지켜보며 화면에 보낸다.
+struct Watch<'a> {
+    app: &'a A,
+    t: &'a Turn,
+    stop: Stop,
+    wait: FirstWait,
+    text: String,
+    sid: Option<String>,
+    last: f64,
+    /// 글자든 도구든 무언가 왔다
+    seen: bool,
+    /// 말풍선에 글이 보였다
+    opened: bool,
+    /// 표시 줄로 시작했다: 일로 넘기는 중
+    handing: bool,
+    /// 쓴 도구 수
+    used: i64,
+}
+
+impl<'a> Watch<'a> {
+    fn new(app: &'a A, t: &'a Turn, more: bool) -> Watch<'a> {
+        let stop = Stop::default();
+        let wait = FirstWait::new(&stop, more);
+        Watch { app, t, stop, wait, text: String::new(), sid: None, last: 0.0, seen: false, opened: false, handing: false, used: 0 }
+    }
+
+    fn on(&mut self, ev: Event, engine: &str) {
+        match ev {
+            Event::Session(id) => self.sid = Some(id),
+            Event::Limit(v) => usage::heard(self.app, engine, &v),
+            Event::Tool { .. } => {
+                self.came();
+                self.used += 1;
+            }
+            Event::Delta(d) => {
+                self.came();
+                self.text.push_str(&d);
+                self.show();
+            }
+            Event::Gap if !self.text.is_empty() && !self.text.ends_with('\n') => self.text.push_str("\n\n"),
+            _ => {}
+        }
+    }
+
+    fn came(&mut self) {
+        self.seen = true;
+        self.wait.came();
+    }
+
+    /// 넘김 줄과, 넘기고 나서 받아 말하는 한 문장까지는 말풍선을 열지 않는다. 일로만 가는 말이면 물방울이 바로 일로 간다.
+    fn show(&mut self) {
+        self.handing |= marks::starts_with_mark(&self.text);
+        let shown = marks::hide(&self.text);
+        if shown.is_empty() || marks::maybe_mark(&shown) || (self.handing && marks::acking(&shown)) {
+            return;
+        }
+        if now() - self.last > PUSH {
+            self.last = now();
+            self.opened = true;
+            route_line::put(self.app, self.t.reply, &shown, false, false, None);
+        }
+    }
+}
+
+/// 첫 글자를 오래 기다리지 않는다: 다음 AI 가 있는데 한 글자도 안 오면 멈추고 넘긴다.
+struct FirstWait {
+    tx: Option<Sender<()>>,
+    late: Arc<AtomicBool>,
+}
+
+impl FirstWait {
+    fn new(stop: &Stop, on: bool) -> FirstWait {
+        let late = Arc::new(AtomicBool::new(false));
+        let sec = match num(&conf::get()["talk_first_wait"]) {
+            n if n > 0.0 => n,
+            _ => 40.0,
+        };
+        let tx = on.then(|| {
+            let (tx, rx) = channel::<()>();
+            let (stop, late) = (stop.clone(), late.clone());
+            App::thread("첫 글자", move || {
+                // 글자가 오거나 답이 끝나면 보내는 쪽이 사라져 여기도 끝난다
+                if rx.recv_timeout(Duration::from_secs_f64(sec)) == Err(RecvTimeoutError::Timeout) {
+                    late.store(true, Ordering::SeqCst);
+                    stop.now();
+                }
+            });
+            tx
+        });
+        FirstWait { tx, late }
+    }
+
+    fn came(&mut self) {
+        self.tx = None;
+    }
+
+    fn late(&self) -> bool {
+        self.late.load(Ordering::SeqCst)
+    }
+}

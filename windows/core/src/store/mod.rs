@@ -222,7 +222,7 @@ impl Store {
         let t = std::time::Instant::now();
         let c = self.conn.lock();
         let mut s = c.prepare_cached(sql)?;
-        let names: Vec<String> = s.column_names().into_iter().map(String::from).collect();
+        let names: Vec<String> = s.column_names().map(String::from).collect();
         let mut rows = s.query(p)?;
         let mut out = vec![];
         while let Some(r) = rows.next()? {

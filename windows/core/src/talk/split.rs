@@ -1,0 +1,160 @@
+//! 대화 AI 가 답 끝에 적은 표시 줄대로 보낸다(server/worker.py _talk_split, talkreply.py).
+//! 답은 대화에 남기고, 맡길 것은 일로, 사람이 할 것은 확인할 것으로, 때가 정해진 것은 예약으로.
+use super::marks::{self, Cut};
+use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
+use crate::prelude::*;
+use crate::rules;
+
+const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
+pub(super) const EMPTY: &str = "(빈 답)";
+pub(super) const START: &str = "바로 시작할게요.";
+pub(super) const GO_ON: &str = "앞 결과에 이어서 할게요.";
+
+pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool) {
+    let (body, files) = match t.text.split_once(ATT_MARK) {
+        Some((b, f)) => (b, format!("{ATT_MARK}{f}")),
+        None => (t.text.as_str(), String::new()),
+    };
+    let said = Some(rules::strip_tag(body.trim_end()).0.trim()).filter(|b| !b.is_empty()).unwrap_or(ONLY_FILES);
+    let (mut pieces, mut told, mut notes) = (vec![], vec![], false);
+    for c in whole(cuts, said) {
+        let slip = hand::Slip { line: &c.body, said, att: &files, src: &t.src, want: t.want.as_deref(), here: &t.here };
+        match c.mark {
+            marks::TASK => pieces.push(c.body),
+            marks::FEEDBACK => {
+                app.store.add_feedback(&c.body, &t.src);
+                notes = true;
+            }
+            mark => match hand::give(app, mark, &slip) {
+                Some(say) => told.push(say),
+                None => pieces.push(c.body),
+            },
+        }
+    }
+    // "내일 알려 드릴게요."는 적은 것을 알리는 줄과 같은 말이다
+    let mut ans = if !told.is_empty() && marks::is_ack(ans) { String::new() } else { ans.to_string() };
+    if notes {
+        ans = [ans.as_str(), hand::FEEDBACK].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n\n");
+    }
+    let mut lines = vec![];
+    for l in std::iter::once(ans).chain(told).filter(|l| !l.is_empty()) {
+        if !lines.contains(&l) {
+            lines.push(l);
+        }
+    }
+    let ans = lines.join("\n");
+    if pieces.is_empty() {
+        return close(app, t, ans, &[], opened);
+    }
+    let (parts, plans) = hand_over(app, t, &pieces, said);
+    close(app, t, ans, &parts, opened);
+    for (entry, here) in plans {
+        plan::queue(app, entry, here);
+    }
+}
+
+/// 맡길 줄들을 올린다: 이 자리의 끝난 일을 바꾸는 말은 그 일에 잇고, 나머지는 새 일로 → (조각들, 나눌 글과 그 자리).
+/// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다.
+fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, Vec<(i64, Value)>) {
+    let (mut near, mut far): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    for p in pieces {
+        let (apart, line) = about::apart(p);
+        let line = if line.is_empty() { said } else { line };
+        if apart { &mut far } else { &mut near }.push(line.to_string());
+    }
+    let (mut parts, mut plans) = (vec![], vec![]);
+    let target = if near.is_empty() { None } else { about::target(&app.store, &t.here) };
+    if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &t.text, &t.src)) {
+        parts.push(part);
+        near.clear();
+    }
+    let away = json!({"perm": t.here["perm"]});
+    for (lines, here) in [(near, &t.here), (far, &away)] {
+        if !lines.is_empty() {
+            let handed = lines != [said];
+            let new = tasks::add(app, &tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed }, &lines);
+            parts.extend(new.parts);
+            plans.push((new.entry, here.clone()));
+        }
+    }
+    (parts, plans)
+}
+
+/// 표시만 있는 줄은 받은 말 그대로 맡긴다. 같은 표시에 풀어 쓴 줄이 있으면 빈 줄은 버린다.
+fn whole(cuts: Vec<Cut>, said: &str) -> Vec<Cut> {
+    let full: Vec<&str> = cuts.iter().filter(|c| !c.body.is_empty()).map(|c| c.mark).collect();
+    let mut out: Vec<Cut> = vec![];
+    for c in &cuts {
+        if c.body.is_empty() && full.contains(&c.mark) {
+            continue;
+        }
+        let c = Cut { mark: c.mark, body: if c.body.is_empty() { said.into() } else { c.body.clone() } };
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// 답 자리를 맺는다. 답할 것 없이 맡기기만 한 말이면 받아 말하는 한 줄만 남긴다.
+fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool) {
+    let s = &app.store;
+    let ids: Vec<i64> = parts.iter().map(|p| int(&p["id"])).collect();
+    if !parts.is_empty() && (ans.is_empty() || (!opened && marks::is_ack(&ans))) {
+        let first = if parts.iter().any(|p| p["followup"] == true) { GO_ON } else { START };
+        let (text, by) = if ans.is_empty() { (first, "default") } else { (ans.as_str(), "talk") };
+        let extra = json!({"moved": {"to": "task", "jobs": ids}, "ack": {"text": text, "by": by, "v": 1}});
+        route_line::wait_for(s, ids.iter().copied(), t.reply);
+        route_line::put(app, t.reply, text, true, false, Some(extra));
+        for p in parts.iter().filter(|p| p["followup"] == true) {
+            // 이어 시킨 말은 바로 그 일의 스레드에서 보인다
+            if let Some(th) = crate::threads::of(s, "job", int(&p["id"])) {
+                plan::attach_talk(s, int(&p["id"]), th);
+            }
+        }
+    } else {
+        let then = json!({"then": {"jobs": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()}});
+        let text = if ans.is_empty() { EMPTY } else { &ans };
+        route_line::put(app, t.reply, text, true, false, (!ids.is_empty()).then_some(then));
+        if let Some(line) = (!parts.is_empty()).then(|| route_line::trace(s, parts, None)).flatten() {
+            if let Some(th) = t.here["thread"].as_i64() {
+                crate::threads::attach(s, "talk", line, th);
+            }
+        }
+    }
+    s.changed();
+}
+
+/// 답할 AI 가 모두 쉬고 있을 때: 낱말 규칙으로 보아 모두 맡기는 말이면 일로 세워 둔다. 물음이 섞였으면 false.
+pub(super) fn by_rules(app: &A, t: &Turn) -> bool {
+    let body = t.text.split(ATT_MARK).next().unwrap_or("");
+    let body = rules::strip_tag(body.trim_end()).0.trim();
+    let pieces = rules::split(body);
+    let files = t.text.contains(ATT_MARK);
+    let mark = |p: &String| match () {
+        _ if rules::is_mine(p) => Some(if files { marks::TASK } else { marks::KEEP }),
+        _ if rules::is_feedback(p) => Some(marks::FEEDBACK),
+        _ => (rules::kind(p) == rules::Kind::Task).then_some(marks::TASK),
+    };
+    let cuts: Option<Vec<Cut>> = pieces.iter().take(8).map(|p| mark(p).map(|m| Cut { mark: m, body: p.clone() })).collect();
+    match cuts.filter(|c| !c.is_empty()) {
+        Some(cuts) => {
+            run(app, t, "", cuts, false);
+            true
+        }
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_mark_means_the_words_as_said() {
+        let c = |m, b: &str| Cut { mark: m, body: b.into() };
+        assert_eq!(whole(vec![c(marks::TASK, "")], "표지 다시"), [c(marks::TASK, "표지 다시")]);
+        assert_eq!(whole(vec![c(marks::TASK, "표지 다시 만들기"), c(marks::TASK, "")], "표지 다시"), [c(marks::TASK, "표지 다시 만들기")]);
+        assert_eq!(whole(vec![c(marks::KEEP, "우유"), c(marks::KEEP, "우유")], "우유"), [c(marks::KEEP, "우유")]);
+    }
+}
