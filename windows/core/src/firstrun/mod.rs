@@ -78,7 +78,9 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
         return vec![];
     }
     let sent = s.n("SELECT EXISTS(SELECT 1 FROM jobs WHERE created>=?1) OR EXISTS(SELECT 1 FROM talk WHERE role='me' AND at>=?1)", [since]) > 0;
-    let list = [("send", sent), ("phone", phone)];
+    // plop 이 스스로 둔 예약(하루 정리)은 치지 않는다
+    let booked = s.n("SELECT EXISTS(SELECT 1 FROM sched WHERE created>=? AND IFNULL(src,'')!='plop')", [since]) > 0;
+    let list = [("send", sent), ("phone", phone), ("schedule", booked)];
     if list.iter().all(|t| t.1) {
         return vec![];
     }
@@ -138,11 +140,18 @@ mod tests {
     #[test]
     fn first_things_to_try_close_by_what_was_really_done() {
         let s = memory_store();
+        crate::schedule::row::table(&s);
         assert!(todo(&s, &json!({}), false).is_empty());
         let rec = json!({"done_at": now() - 5.0});
-        assert_eq!(todo(&s, &rec, true), [json!({"id": "send", "done": false}), json!({"id": "phone", "done": true})]);
+        let done = |phone| todo(&s, &rec, phone).iter().map(|t| (st(&t["id"]).to_string(), t["done"] == true)).collect::<Vec<_>>();
+        let want = |send, phone, booked| [("send", send), ("phone", phone), ("schedule", booked)].map(|(id, d)| (id.to_string(), d)).to_vec();
+        assert_eq!(done(true), want(false, true, false));
         s.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
-        assert_eq!(todo(&s, &rec, false), [json!({"id": "send", "done": true}), json!({"id": "phone", "done": false})]);
+        assert_eq!(done(false), want(true, false, false));
+        s.x("INSERT INTO sched(text,src,created) VALUES('하루 정리','plop',?1)", [now()]);
+        assert_eq!(done(false), want(true, false, false));
+        s.x("INSERT INTO sched(text,src,created) VALUES('날씨','hub',?1)", [now()]);
+        assert_eq!(done(false), want(true, false, true));
         assert!(todo(&s, &rec, true).is_empty());
         assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
     }

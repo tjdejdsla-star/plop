@@ -14,9 +14,12 @@ mod routes;
 pub mod row;
 mod run;
 mod talked;
+#[cfg(test)]
+mod tests;
 pub mod when;
 mod words;
 
+pub use event::{remind, unremind};
 pub use inbox::hush;
 pub use line::asks_time;
 pub use talked::{first, Heard};
@@ -42,6 +45,11 @@ pub fn book(app: &A, slip: &Slip) -> Option<String> {
 /// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고 어떻게 적었는지 말한다. 때가 없으면 None(메모 몫).
 pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
     event::appoint(&app.store, line, "", src)
+}
+
+/// 일이 결과에 적은 일정("일정 적기: 무엇 | 설명 | 때"). 때를 못 읽으면 None.
+pub fn plan(app: &A, what: &str, when: &str) -> Option<String> {
+    event::appoint(&app.store, what, when, "job")
 }
 
 /// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.

@@ -7,6 +7,7 @@ use crate::conf;
 use crate::engines::{self, Fail};
 use crate::result;
 use crate::store::{NewAsk, Row};
+use crate::talk::hand;
 use crate::util::*;
 use serde_json::json;
 
@@ -18,11 +19,15 @@ const NAME_MAX: usize = 40;
 pub fn finish(app: &A, j: &Row, took: &Took) {
     let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
     offline::forget(s, jid);
-    if j.s("kind") == "quick" {
+    let quick = j.s("kind") == "quick";
+    if !quick {
+        s.update_job(jid, json!({"step": 3}));
+    }
+    let mut d = result::digest(j, text);
+    keep_plans(app, jid, &d.plans);
+    if quick {
         return quick::finish(app, j, text);
     }
-    s.update_job(jid, json!({"step": 3}));
-    let mut d = result::digest(j, text);
     if let Some(lost) = &d.lost {
         s.note_quiet(jid, &format!("결과 파일이라고 한 경로를 찾지 못했어요: {lost}"));
     }
@@ -53,6 +58,15 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     }
     d.fin.summary = Some(summary);
     s.finish_job(jid, d.fin);
+}
+
+/// 사용자가 적어 달라고 한 일정. 때를 못 읽은 것도 잃지 않게 적어 둔다.
+fn keep_plans(app: &A, jid: i64, plans: &[[String; 3]]) {
+    for [what, note, when] in plans {
+        if crate::schedule::plan(app, what, when).is_none() {
+            hand::keep(app, &one_line(&format!("{what} {note} {when}")), Some(jid));
+        }
+    }
 }
 
 /// 이어 시킨 말로 하는 일이 달라졌으면 AI 가 끝에 적은 이름으로 바꾼다.
