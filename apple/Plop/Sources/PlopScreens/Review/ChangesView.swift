@@ -59,10 +59,10 @@ private struct ChangesPage: View {
     @Environment(\.photos) private var photos
 
     var body: some View {
-        PlopText.Changes(patch, style: single ? .single : .fitting, slots: slots) { [photos, job] file, side in
-            guard let media = plop.picture(job: job, site: file.site, path: file.path, isBefore: side == .before) else { return nil }
+        PlopText.Changes(patch, style: single ? .single : .fitting, slots: slots, picture: { [photos, plop, job] file, side in
+            guard let media = await plop.picture(job: job, site: file.site, path: file.path, isBefore: side == .before) else { return nil }
             return await photos.image(media.path, pixels: 1200)
-        }
+        })
     }
 
     private var slots: PlopText.Changes.Slots {
