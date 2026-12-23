@@ -36,9 +36,9 @@ def plain(words):
 class Target:
     """누를 것 하나. path 는 이것이 보이기까지 먼저 눌러야 하는 것들이다."""
 
-    def __init__(self, node, how="tap", scroll=None, path=(), order=0, more=None):
+    def __init__(self, node, how="tap", scroll=None, path=(), more=None):
         self.role, self.name = node["r"], name(node)
-        self.how, self.scroll, self.path, self.order = how, scroll, tuple(path), order
+        self.how, self.scroll, self.path = how, scroll, tuple(path)
         self.box, self.window, self.enabled = node["f"], node["w"], node["e"]
         self.help = node["h"]
         self.more = more or {}
@@ -58,14 +58,15 @@ class Target:
 
     @property
     def mark(self):
-        return self.how, self.role, self.name, round(self.box[0] / 8), self.order, tuple(t.mark for t in self.path)
+        down = self.scroll["y"] if self.scroll else self.box[1]
+        return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys"), tuple(t.mark for t in self.path)
 
-    def find(self, look):
-        """다시 본 화면에서 이것을 찾는다. 이름이 같은 것이 여럿이면 처음 보았던 자리에 가장 가까운 것."""
+    def find(self, look, near=None):
+        """다시 본 화면에서 이것을 찾는다. 이름이 같은 것이 여럿이면 있어야 할 자리에 가장 가까운 것."""
         same = [n for n in look["nodes"] if n["r"] == self.role and name(n) == self.name and n["y"]]
         if not same:
             same = [n for n in look["nodes"] if n["r"] == self.role and plain(name(n)) == plain(self.name) and n["y"]]
-        cx, cy = self.box[0] + self.box[2] / 2, self.box[1] + self.box[3] / 2
+        cx, cy = near or (self.box[0] + self.box[2] / 2, self.box[1] + self.box[3] / 2)
         return min(same, key=lambda n: abs(middle(n)[0] - cx) + abs(middle(n)[1] - cy), default=None)
 
 
@@ -135,6 +136,10 @@ class Change:
     @property
     def is_nothing(self):
         return not (self.gone or self.came or self.flips or self.focus or self.moved or self.windows or self.copied is not None or self.menu)
+
+    @property
+    def is_only_focus(self):
+        return not (self.gone or self.came or self.flips or self.moved or self.windows or self.copied is not None or self.menu)
 
     def print(self):
         """견주기 위한 지문."""

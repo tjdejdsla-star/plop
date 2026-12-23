@@ -60,7 +60,7 @@ extension Next.Act {
 }
 
 /// 어느 AI 로 다시 할지.
-struct SeatMenu: View {
+struct RetryMenu: View {
     let job: Int
     @Environment(Plop.self) private var plop
 
@@ -76,6 +76,6 @@ struct SeatMenu: View {
 
     private func pick(_ seat: Engines.Seat) {
         plop.assign(job: job, to: seat, again: true)
-        plop.mention(say("다른 AI 로 처음부터 다시 해요"))
+        plop.remark(say("다른 AI 로 처음부터 다시 해요"))
     }
 }

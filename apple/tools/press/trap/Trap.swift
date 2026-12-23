@@ -2,11 +2,26 @@
 // tools/press.sh trap 으로 돌린다. 배포하지 않는다.
 import SwiftUI
 
+/// 화면을 다시 열어도 남는 것. 가게에 낀 채 풀리지 않는 자료를 흉내 낸다.
+@Observable final class TrapStore {
+    var once = false
+    var twice = 0
+}
+
+/// 앱의 `Again` 과 같은 손잡이. 화면만 처음으로 되돌린다.
+struct TrapRoot: View {
+    @State private var store = TrapStore()
+    @State private var turn = 0
+
+    var body: some View {
+        TrapView(store: store).id(turn).onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.again"))) { _ in turn += 1 }
+    }
+}
+
 /// 함정마다 도구가 말해야 하는 것(tools/press/trap.py 가 견준다).
 struct TrapView: View {
+    let store: TrapStore
     @State private var count = 0
-    @State private var once = false
-    @State private var twice = 0
     @State private var menu = false
     @State private var asking = false
     @State private var on = false
@@ -61,8 +76,8 @@ struct TrapView: View {
 
     @ViewBuilder private var bad: some View {
         Button("아무 일도 안 하는 단추") {}
-        Button("한 번만 되는 단추") { if !once { once = true; count += 10 } }
-        Button("세 번째에 안 되는 단추") { twice += 1; if twice != 2 { count += 100 } }
+        Button("한 번만 되는 단추") { if !store.once { store.once = true; count += 10 } }
+        Button("세 번째에 안 되는 단추") { store.twice += 1; if store.twice % 4 != 2 { count += 100 } }
         Button("앱이 죽는 단추") { fatalError("일부러 죽었어요") }
         Button("오래 멈추는 단추") { Thread.sleep(forTimeInterval: 0.6); slow += 1 }
         Text("멈춤 \(slow)")

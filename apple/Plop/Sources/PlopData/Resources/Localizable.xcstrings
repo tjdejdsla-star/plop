@@ -431,16 +431,6 @@
         }
       }
     },
-    "막기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Block"
-          }
-        }
-      }
-    },
     "맡긴 일": {
       "localizations": {
         "en": {
@@ -567,16 +557,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No groups"
-          }
-        }
-      }
-    },
-    "바로 하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Do it without asking"
           }
         }
       }
@@ -901,6 +881,16 @@
         }
       }
     },
+    "처음만 묻기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask the first time"
+          }
+        }
+      }
+    },
     "최대": {
       "localizations": {
         "en": {
@@ -981,22 +971,22 @@
         }
       }
     },
-    "한 번 묻고 기억": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask once and remember"
-          }
-        }
-      }
-    },
     "허용": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Allow"
+          }
+        }
+      }
+    },
+    "허용 안 함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't allow"
           }
         }
       }

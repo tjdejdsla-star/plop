@@ -33,6 +33,12 @@ public final class Pens {
     }
 }
 
+/// 여기까지의 흐름을 들고 새 스레드로 갈라지기. `job` 이 nil 이면 처음부터 지금까지.
+public nonisolated struct Branching: Hashable, Sendable {
+    public var job: Int?
+    public init(after job: Int?) { self.job = job }
+}
+
 /// 쓰는 칸 하나에 든 것.
 @Observable public final class Pen {
     public let target: Target
@@ -42,7 +48,25 @@ public final class Pens {
     /// 커서가 이 칸에 있나. 참으로 바꾸면 커서를 둔다.
     public var isTyping = false
 
-    init(_ target: Target) { self.target = target }
+    public private(set) var files: [Attached] = []
+    /// 말에 `@` 로 적은 것들. 글에서 지우면 보내지 않는다.
+    public private(set) var links: [Hit] = []
+    public var mode = Line.Mode.auto
+    /// 내가 고른 AI. 고르지 않았으면 plop 이 정한다.
+    public var seat: Engines.Seat?
+    public var level: Level?
+    public var project: String?
+    public var folder: WorkFolder?
+    public var start: Start?
+    /// 이 스레드에서 갈라 새 스레드로 보낼 말이면, 어느 일까지 들고 갈지.
+    public var branch: Branching?
+
+    init(_ target: Target) {
+        self.target = target
+        if case .new(let project) = target { self.project = project }
+    }
+
+    public var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
 
     /// 글을 넣고 커서를 둔다. 쓰던 글이 있으면 그 뒤에 잇는다.
     public func put(_ words: String) {
@@ -58,21 +82,76 @@ public final class Pens {
         isTyping = true
     }
 
-    /// 보낼 한 줄로 만들고 칸을 비운다. 보낼 것이 없으면 nil.
-    public func take() -> Line? {
+    // MARK: 붙이기
+
+    /// 더 붙일 수 없으면 까닭.
+    public func attach(_ new: Attached) -> Attach.Refusal? {
+        guard files.count < Attach.most else { return .tooMany }
+        guard files.reduce(new.file.data.count, { $0 + $1.file.data.count }) <= Attach.all else { return .tooBig(new.file.name) }
+        files.append(new)
+        return nil
+    }
+
+    public func detach(_ id: Attached.ID) { files.removeAll { $0.id == id } }
+
+    /// 글의 끝에 적던 `@낱말` 이나 `/낱말` 을 고른 것으로 바꾼다.
+    public func choose(_ hit: Hit, for word: Substring) {
+        if let insert = hit.insert {
+            text = insert
+        } else {
+            text = "\(text.dropLast(word.count))@\(hit.title) "
+            if !links.contains(hit) { links.append(hit) }
+        }
+        isTyping = true
+    }
+
+    public func link(_ hit: Hit) {
+        if !text.isEmpty, text.last?.isWhitespace == false { text += " " }
+        text += "@\(hit.title) "
+        if !links.contains(hit) { links.append(hit) }
+        isTyping = true
+    }
+
+    // MARK: 보내기
+
+    /// 보낼 한 줄로 만들고 칸을 비운다. 보낼 것이 없으면 nil. `job` 을 주면 하던 그 일을 바뀐 말대로 하게 한다.
+    public func take(changing job: Int? = nil) -> Line? {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !said.isEmpty else { return nil }
-        var line = Line(cited.map { "> \($0)\n\n\(said)" } ?? said)
+        guard !isEmpty else { return nil }
+        var line = Line(cited.map { "> \($0)\n\n\(said)" } ?? said, mode: mode, files: files.map(\.file), project: project)
+        line.engine = seat?.engine
+        line.model = seat?.model
+        line.effort = seat?.effort
+        line.level = level?.rawValue
+        line.folder = folder
+        line.start = start?.id
+        line.change = job
+        line.refs = links.filter { said.contains("@\($0.title)") }.compactMap(\.ref)
+        aim(&line)
+        clear()
+        return line
+    }
+
+    private func aim(_ line: inout Line) {
         switch target {
-        case .home: break
+        case .home, .new: break
         case .thread(let id): line.thread = id
-        case .new(let project): line.project = project
         case .room(let name): line.project = name
         case .job(let id): line.job = id
-        case .memo(let id): line.refs = [.memo(id)]
+        case .memo(let id): line.refs.append(.memo(id))
         }
+    }
+
+    /// 한 번만 쓰는 것은 비우고, 누가 하는지와 권한은 다음 말에도 이어 쓴다.
+    private func clear() {
         text = ""
         cited = nil
-        return line
+        files = []
+        links = []
+        mode = .auto
+        folder = nil
+        start = nil
+        branch = nil
+        if case .home = target { project = nil }
     }
 }

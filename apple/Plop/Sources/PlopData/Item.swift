@@ -14,11 +14,14 @@ public enum Item: Sendable, Equatable, Identifiable {
 
     /// 내 말이나 plop 의 답.
     public struct Said: Sendable, Equatable {
-        public var id: Int
-        /// 대화가 아니라 일에만 적힌 내 말이면 그 일. 이때 `id` 는 말 번호가 아니다(0보다 작다).
+        /// 대화에 적힌 말의 번호. 일에만 적힌 말이면 nil.
+        public var id: Int?
+        /// 그 말에서 시작한 일. 일에만 적힌 말이면 `id` 없이 이것만 있다.
         public var job: Int?
         public var isMine: Bool
         public var text: String
+        /// 답하려고 앞에 붙인 말.
+        public var quote: String?
         public var at: Date?
         public var isDone: Bool
         public var hasFailed: Bool
@@ -74,7 +77,7 @@ public enum Item: Sendable, Equatable, Identifiable {
         switch self {
         case .day(let name): "day:\(name)"
         case .opened: "opened"
-        case .said(let s): "talk:\(s.id)"
+        case .said(let s): s.name
         case .work(let w): "work:\(w.job)"
         case .step(let t): "job:\(t.job):\(t.round)"
         case .result(let r): "job:\(r.job):\(r.round)"
@@ -125,16 +128,31 @@ extension Item {
 }
 
 extension Item.Said {
+    var name: String {
+        if let id { return "talk:\(id)" }
+        return (isMine ? "ask:" : "say:") + (job.map(String.init) ?? String(at?.timeIntervalSince1970 ?? 0))
+    }
+
     init?(_ json: JSON) {
-        let job = json["from_job"].ref
-        guard let id = json["id"].int ?? (job ?? json["at"].int).map({ -$0 }) else { return nil }
+        let (id, isMine) = (json["id"].int, json["who"].text == "me")
+        guard id != nil || json["text"].line != nil else { return nil }
+        let (quote, text) = isMine ? Self.parts(json["text"].text ?? "") : (nil, json["text"].text ?? "")
         let gone = json["relocated"]
         self.init(
-            id: id, job: job, isMine: json["who"].text == "me", text: json["text"].text ?? "", at: json["at"].date, isDone: json["done"].bool ?? true,
+            id: id, job: json["from_job"].ref, isMine: isMine, text: text, quote: quote, at: json["at"].date, isDone: json["done"].bool ?? true,
             hasFailed: json["failed"].on, worker: Worker(json), media: json["media"].all(), memo: json["link_memo"].ref,
             movedTo: gone["thread"].ref ?? json["to_thread"].ref, movedTitle: gone["title"].line ?? json["to_thread"]["title"].line,
             isRelayed: json["relay"].on
         )
+    }
+
+    /// 앞에 붙은 인용(`> …`)과 내가 쓴 말을 가른다.
+    private static func parts(_ text: String) -> (String?, String) {
+        guard text.hasPrefix("> ") else { return (nil, text) }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let quote = lines.prefix { $0.hasPrefix("> ") }.map { $0.dropFirst(2) }.joined(separator: " ")
+        let rest = lines.drop { $0.hasPrefix("> ") }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.isEmpty ? (nil, text) : (quote, rest)
     }
 }
 

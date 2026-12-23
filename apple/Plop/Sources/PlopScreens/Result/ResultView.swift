@@ -30,7 +30,7 @@ public struct ResultView: View {
             }
             .bottomBar { WriteBar(.job(job), say("이 결과에 이어서 말하기")) }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { SeatMenu(job: job) }
+            BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { RetryMenu(job: job) }
         }
         .task(id: outcome?.isFresh) { if outcome?.isFresh == true { plop.seen(job: job) } }
     }

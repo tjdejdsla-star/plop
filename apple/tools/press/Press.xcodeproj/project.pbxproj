@@ -1,0 +1,101 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		5A0800000000000000000001 = {isa = PBXBuildFile; fileRef = 5A0800000000000000000002; };
+		5A0800000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = Hand.m; path = phone/Hand.m; sourceTree = "<group>"; };
+		5A0800000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = press.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0800000000000000000004 = {isa = PBXGroup; children = (5A0800000000000000000002, 5A0800000000000000000012, 5A0800000000000000000014, 5A0800000000000000000005, ); sourceTree = "<group>"; };
+		5A0800000000000000000005 = {isa = PBXGroup; children = (5A0800000000000000000003, 5A0800000000000000000015, ); name = Products; sourceTree = "<group>"; };
+		5A0800000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0800000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		5A080000000000000000000B = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A080000000000000000000D;
+			buildPhases = (5A0800000000000000000006, );
+			buildRules = ();
+			dependencies = ();
+			name = press;
+			productName = press;
+			productReference = 5A0800000000000000000003;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		5A0800000000000000000011 = {isa = PBXBuildFile; fileRef = 5A0800000000000000000012; };
+		5A0800000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Trap.swift; path = trap/Trap.swift; sourceTree = "<group>"; };
+		5A0800000000000000000013 = {isa = PBXBuildFile; fileRef = 5A0800000000000000000014; };
+		5A0800000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TrapPhone.swift; path = trap/TrapPhone.swift; sourceTree = "<group>"; };
+		5A0800000000000000000015 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = trap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0800000000000000000016 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0800000000000000000011, 5A0800000000000000000013, ); runOnlyForDeploymentPostprocessing = 0; };
+		5A0800000000000000000017 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A0800000000000000000018;
+			buildPhases = (5A0800000000000000000016, );
+			buildRules = ();
+			dependencies = ();
+			name = trap;
+			productName = trap;
+			productReference = 5A0800000000000000000015;
+			productType = "com.apple.product-type.application";
+		};
+		5A080000000000000000000C = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; };
+			buildConfigurationList = 5A080000000000000000000E;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (ko, en, Base, );
+			mainGroup = 5A0800000000000000000004;
+			productRefGroup = 5A0800000000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (5A080000000000000000000B, 5A0800000000000000000017, );
+		};
+		5A080000000000000000000D = {isa = XCConfigurationList; buildConfigurations = (5A080000000000000000000F, ); defaultConfigurationName = Debug; };
+		5A080000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (5A0800000000000000000010, ); defaultConfigurationName = Debug; };
+		5A0800000000000000000018 = {isa = XCConfigurationList; buildConfigurations = (5A0800000000000000000019, ); defaultConfigurationName = Debug; };
+		5A080000000000000000000F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.plop.press;
+				PRODUCT_NAME = press;
+			};
+			name = Debug;
+		};
+		5A0800000000000000000019 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.plop.trap;
+				PRODUCT_NAME = trap;
+			};
+			name = Debug;
+		};
+		5A0800000000000000000010 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphonesimulator;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+	};
+	rootObject = 5A080000000000000000000C;
+}

@@ -38,15 +38,15 @@ private struct PopupSource<Panel: View>: ViewModifier {
     }
 }
 
-/// 판 안에서 스스로 닫을 때 부른다.
-struct PopupClose: Equatable {
+/// 판 안에서 스스로 닫을 때 부른다. `@Environment(\.closePopup) private var close`
+public struct PopupClose: Equatable {
     var id: UUID?
     var act: () -> Void = {}
-    func callAsFunction() { act() }
-    static func == (left: PopupClose, right: PopupClose) -> Bool { left.id == right.id }
+    public func callAsFunction() { act() }
+    public static func == (left: PopupClose, right: PopupClose) -> Bool { left.id == right.id }
 }
 
-extension EnvironmentValues {
+public extension EnvironmentValues {
     @Entry var closePopup = PopupClose()
 }
 

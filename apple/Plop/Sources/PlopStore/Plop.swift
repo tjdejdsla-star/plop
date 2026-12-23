@@ -16,6 +16,8 @@ import PlopData
     public private(set) var reach = Reach.joining
     /// 아래에 잠깐 띄우는 한 마디.
     public internal(set) var word: Word?
+    /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
+    public internal(set) var landed: [String: Int] = [:]
 
     public let home: Home
     public let work: Work
@@ -71,7 +73,9 @@ import PlopData
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
         settings = Settings(wire, nudges)
-        search = Search(wire)
+        let lists = (threads.bench, projects.cards, memos.page)
+        search = Search(wire, Search.Lists(
+            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
@@ -198,6 +202,7 @@ import PlopData
         projects.take(sending: outbox.lines)
         memos.take(seen)
         auto.take(seen)
+        search.take(seen.bookings)
         settings.take(seen)
     }
 }

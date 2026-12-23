@@ -148,6 +148,13 @@ pub fn mark(app: &A, job: i64) -> Mark {
     app.of::<Sites>().marks.lock().get(&job).cloned().unwrap_or_default()
 }
 
+/// 올려 둔 PR 이 있는 일들. 새 일이 뒤에 온다.
+pub fn pulls(app: &A) -> Vec<(i64, Value)> {
+    let mut all: Vec<_> = app.of::<Sites>().marks.lock().iter().filter(|(_, m)| !m.pr.is_null()).map(|(job, m)| (*job, m.pr.clone())).collect();
+    all.sort_by_key(|x| x.0);
+    all
+}
+
 /// 자리 하나의 기록을 고친다.
 pub fn amend(app: &A, job: i64, origin: &Path, f: impl FnOnce(&mut rec::Site)) {
     app.of::<Sites>().on_job(job, || {
