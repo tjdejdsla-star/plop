@@ -109,6 +109,7 @@ extension Plop {
     private func deliver(_ line: Line) async {
         do throws(Fault) {
             let sent = try await wire.ask(API.send(line))
+            if line.thread == nil, let thread = sent.thread ?? sent.parts.first?.thread { landed[line.id] = thread }
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다

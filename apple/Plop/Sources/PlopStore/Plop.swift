@@ -16,6 +16,8 @@ import PlopData
     public private(set) var reach = Reach.joining
     /// 아래에 잠깐 띄우는 한 마디.
     public internal(set) var word: Word?
+    /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
+    public internal(set) var landed: [String: Int] = [:]
 
     public let home: Home
     public let work: Work
