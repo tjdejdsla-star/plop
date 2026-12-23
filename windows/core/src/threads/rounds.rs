@@ -189,6 +189,12 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
             ("d", j.of("finished").unwrap_or(r.start))
         }
         (None, "canceled") if j.b("summary") || j.b("path") => ("d", j.of("finished").unwrap_or(r.start)),
+        (None, "canceled") if last && !j.b("error") => {
+            for (k, v) in [("failed", json!(true)), ("stopped", json!(true)), ("now", json!("멈췄어요"))] {
+                out[k] = v;
+            }
+            ("d", j.of("finished").unwrap_or(r.start))
+        }
         (None, "queued") => ("w", r.start),
         (None, "waiting") => ("m", r.start),
         _ => return None,
