@@ -250,6 +250,8 @@ private extension Hand {
                 with: kind, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
             ) else { continue }
+            // 앞에 나와 있지 않은 앱에는 메뉴 막대의 단축키가 돌아가지 않아 메뉴에 바로 묻는다
+            if kind == .keyDown, flags.contains(.command) || flags.contains(.control), !window.performKeyEquivalent(with: event), NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
             NSApp.postEvent(event, atStart: false)
         }
     }

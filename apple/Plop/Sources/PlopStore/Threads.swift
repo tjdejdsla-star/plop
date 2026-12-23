@@ -74,6 +74,14 @@ import PlopData
         return chat
     }
 
+    #if DEBUG
+    /// 눌러 보는 도구가 본체를 처음 자료로 바꿨다. 열어 둔 스레드가 쓰다 만 말을 새 자료에 적지 않게 놓는다.
+    public func forget() {
+        for one in open.values { one.chat?.drop() }
+        open = [:]
+    }
+    #endif
+
     func isFresh(_ id: Int) -> Bool { open[id]?.chat?.chat?.mark == .fresh }
     func refresh(_ id: Int) { open[id]?.chat?.detail.refresh() }
     func reload(_ id: Int) async { await open[id]?.chat?.detail.reload() }
@@ -239,12 +247,20 @@ import PlopData
             while draft != kept {
                 let text = draft
                 try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { break }
                 guard draft == text else { continue }
                 guard await save(text) else { break }
             }
             saving = nil
         }
     }
+
+    #if DEBUG
+    func drop() {
+        saving?.cancel()
+        draft = kept
+    }
+    #endif
 
     private func save(_ text: String) async -> Bool {
         do throws(Fault) {
