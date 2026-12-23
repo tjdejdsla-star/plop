@@ -1,6 +1,6 @@
 //! 맡은 일을 돌린다: 줄 세우기, AI 부르기, 이어 하기, 멈추기, 끝맺기(server/worker.py 의 일 부분).
 //!
-//!   queue     줄 돌리기. 무엇을 언제 시작하는지와 기다리는 까닭
+//!   queue     줄 돌리기. 무엇을 언제 시작하는지(waits: 못 시작한 일이 기다리는 까닭)
 //!   run       일 하나. 맡은 AI 가 안 되면 다음 AI 로
 //!   turn      AI 를 한 번 부르기. 오는 것을 저장소에 적는다
 //!   ending    끝맺기와 멈춘 까닭
@@ -38,6 +38,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod turn;
+pub mod waits;
 mod windows;
 
 pub use desk::owner;

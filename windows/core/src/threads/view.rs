@@ -251,6 +251,9 @@ fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
         }
         it["process"] = json!(done);
     }
+    if let Some(why) = crate::work::waits::of(s, j.i("id")).filter(|_| j.s("status") == "queued") {
+        it["now"] = json!(why);
+    }
     let changes: Vec<Value> =
         super::process::changes(&rep).take(3).map(|c| json!({"before": head(st(&c["before"]), 120), "after": head(st(&c["after"]), 160)})).collect();
     if !changes.is_empty() {
