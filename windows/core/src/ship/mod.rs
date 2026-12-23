@@ -227,7 +227,7 @@ fn go(app: &A, job: i64, left: Left) {
     let text = grant(job, &left.what);
     let left = left.turn(Phase::Going);
     left.save(&app.store, job);
-    match work::say(app, job, &text, "card") {
+    match work::say(app, job, &text) {
         Ok(()) => app.store.note_quiet(job, "올리기를 허락받아 이어서 올려요."),
         Err(why) => {
             left.turn(Phase::Quiet).save(&app.store, job);

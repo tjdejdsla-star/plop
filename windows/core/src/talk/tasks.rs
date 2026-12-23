@@ -1,9 +1,10 @@
 //! 말 하나를 일(들)로 올린다(server/worker.py _capture_tasks). 바로 목록에 보이게 하고, 다듬는 것은 나누는 AI(plan)가 이어서 한다.
 use super::ATT_MARK;
 use crate::engines::Role;
+use crate::permissions::levels;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{engines, route, rules, threads};
+use crate::{engines, route, rules, threads, work};
 
 /// 일이 나온 말.
 pub(super) struct From<'a> {
@@ -14,6 +15,13 @@ pub(super) struct From<'a> {
     pub here: &'a Value,
     /// pieces 가 받은 글을 자른 것이 아니라, 대화 AI 가 앞 대화까지 읽고 풀어 쓴 줄들인가
     pub handed: bool,
+}
+
+impl From<'_> {
+    /// 이 말에 고른 것.
+    pub fn once(&self) -> work::Once<'_> {
+        work::Once { want: self.want, level: levels::picked(&self.here["perm"]), by_job: truthy(&self.here["capped"]) }
+    }
 }
 
 /// 올린 일들. 대화 줄까지 다 적은 뒤 부른 쪽이 plan::queue 로 나누기에 세운다(먼저 세우면 나누기가 그 줄을 못 찾는다).

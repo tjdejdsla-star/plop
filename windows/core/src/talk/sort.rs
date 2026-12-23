@@ -61,7 +61,7 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let fixed = if auto { route_line::fixed(&app.store, bare, front) } else { None };
     let (mode, by) = fixed.map_or((asked, "rule"), |to| (to, "you"));
     let job = about::target(&app.store, &line.here);
-    let follow = |j: &Row| about::follow(app, j, bare, &said.whole(text), &line.src);
+    let follow = |j: &Row| about::follow(app, j, bare, &said.from(text));
     let mut got = match job.as_ref().filter(|_| mode == Mode::Task).and_then(follow) {
         Some(part) => Got { out: json!({"parts": [part]}), open: false, entry: None },
         None => said.sort(mode, asked, front),
@@ -111,6 +111,11 @@ impl Said<'_> {
     /// AI 가 읽을 글: 쓴 글, @ 로 가리킨 것(내 말풍선에는 보이지 않는다), 첨부.
     fn whole(&self, text: &str) -> String {
         format!("{text}{}{}", st(&self.line.here["refs"]), self.line.att)
+    }
+
+    /// 이 글로 올릴 일의 출처.
+    fn from(&self, text: &str) -> tasks::From<'_> {
+        tasks::From { text: self.whole(text), src: &self.line.src, want: self.want.as_deref(), here: &self.line.here, handed: false }
     }
 
     /// 첫 화면에서 첨부 없이 한 말인가.
@@ -288,7 +293,7 @@ impl Said<'_> {
         if !tasks.is_empty() {
             let alone = mine.is_empty() && notes.is_empty() && asks.is_empty();
             let text = if alone { self.text.to_string() } else { format!("{}{tag}", tasks.join("\n")) };
-            let from = tasks::From { text: self.whole(&text), src: &self.line.src, want: self.want.as_deref(), here: &self.line.here, handed: false };
+            let from = self.from(&text);
             let new = tasks::add(self.app, &from, &tasks);
             (out["parts"], entry) = (json!(new.parts), Some(new.entry));
         }

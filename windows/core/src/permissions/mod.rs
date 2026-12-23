@@ -14,6 +14,7 @@ pub mod memory;
 mod overview;
 mod place;
 mod review;
+pub mod round;
 mod routes;
 mod script;
 mod services;

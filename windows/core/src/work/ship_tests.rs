@@ -71,7 +71,7 @@ fn putting_it_off_leaves_a_button_and_does_not_ask_again_while_fixing() {
     d.app.store.wait_for(5.0, || (d.app.store.get(&format!("ship:{id}"))["phase"] == "quiet").then_some(())).expect("미뤄 둔다");
     assert_eq!(button(&d, id).as_deref(), Some("서버에 반영"));
 
-    say(&d.app, id, "글씨도 키워 줘", "hub").unwrap();
+    say(&d.app, id, "글씨도 키워 줘").unwrap();
     d.app.store.wait_for(10.0, || (d.app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [id]) >= 2).then_some(())).unwrap();
     d.until(id, "done");
     assert!(card(&d, id).is_none(), "이어서 고치는 동안에는 카드를 띄우지 않는다");

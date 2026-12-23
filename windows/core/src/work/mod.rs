@@ -42,8 +42,8 @@ pub mod waits;
 mod windows;
 
 pub use desk::owner;
-pub use folders::folder_of;
-pub use followup::{amend, configure, Config};
+pub use folders::{folder_of, home_of};
+pub use followup::{amend, configure, follow, say, Config, Once};
 
 use crate::app::A;
 use crate::pieces::Piece;
@@ -81,12 +81,6 @@ pub fn cancel(app: &A, jid: i64) -> bool {
     }
     desk(app).ring();
     true
-}
-
-/// 이미 있는 일에 이어서 시킨다(도는 중이면 끝난 뒤에 잇는다). 안 되면 까닭.
-pub fn say(app: &A, jid: i64, text: &str, src: &str) -> Result<(), String> {
-    let _ = src;
-    followup::say(app, jid, text)
 }
 
 /// 멈춘 일을 다시 한다.
