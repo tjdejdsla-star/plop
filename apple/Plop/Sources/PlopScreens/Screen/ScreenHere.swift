@@ -14,14 +14,14 @@ public struct ScreenMark: View {
             Button { plop.stopScreen() } label: {
                 HStack(spacing: 6) {
                     Glyph(.phone, 12, .medium)
-                    Text(say("\(first.name) 이 화면 보는 중")).type(.tag, .medium)
+                    Text(say("\(first.name)에서 화면 보는 중")).type(.tag, .medium)
                     Text(say("끊기")).type(.tag, .medium).foregroundStyle(Tone.strong).underline()
                 }
                 .foregroundStyle(Tone.muted)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(say("\(first.name) 이 이 Mac 화면을 보는 중. 누르면 끊어요"))
+            .accessibilityLabel(say("\(first.name)에서 이 Mac 화면을 보는 중. 누르면 끊어요"))
         }
     }
 }
@@ -56,24 +56,28 @@ struct ScreenHere: View {
                 GlassButton(say("설정 열기"), nil, .main) { plop.openSharingPane() }
             }
         } else {
-            SettingGroup(say("지금 보고 있는 기기")) {
-                if plop.work.watching.isEmpty {
-                    Row(say("없어요"), sub: say("아이폰에서 이 화면을 열면 여기와 창 아래에 표시가 떠요"))
-                } else {
-                    ForEach(plop.work.watching) { one in
-                        Row(one.name, sub: one.since.map { say("\($0.formatted(date: .omitted, time: .shortened))부터") }) {} tail: { GlassButton(say("끊기"), size: .small) { plop.stopScreen() } }
-                    }
+            VStack(alignment: .leading, spacing: Space.group) { groups(state) }
+        }
+    }
+
+    @ViewBuilder private func groups(_ state: ScreenState) -> some View {
+        SettingGroup(say("지금 보고 있는 기기")) {
+            if plop.work.watching.isEmpty {
+                Row(say("없어요"), sub: say("아이폰에서 이 화면을 열면 여기와 창 아래에 표시가 떠요"))
+            } else {
+                ForEach(plop.work.watching) { one in
+                    Row(one.name, sub: one.since.map { say("\($0.formatted(date: .omitted, time: .shortened))부터") }) {} tail: { GlassButton(say("끊기"), size: .small) { plop.stopScreen() } }
                 }
             }
-            if let phones = plop.settings.phones.value?.phones, !phones.isEmpty {
-                SettingGroup(say("볼 수 있는 기기"), hint: say("볼 때마다 Mac 에 로그인하는 암호를 물어요")) {
-                    ForEach(phones) { phone in Allowed(phone: phone) }
-                }
+        }
+        if let phones = plop.settings.phones.value?.phones, !phones.isEmpty {
+            SettingGroup(say("볼 수 있는 기기"), hint: say("볼 때마다 Mac 에 로그인하는 암호를 물어요")) {
+                ForEach(phones) { phone in Allowed(phone: phone) }
             }
-            SettingGroup {
-                SwitchRow(say("밖에서도 보기"), far(state), sub: say("Tailscale 없이도 이어 둔 폰에서 열려요"))
-                SwitchRow(say("허용 창이 뜨면 폰에 알리기"), asks, sub: say("자리를 비운 사이 이 Mac 이 물어보면 알려 줘요"))
-            }
+        }
+        SettingGroup {
+            SwitchRow(say("밖에서도 보기"), far(state), sub: say("Tailscale 없이도 이어 둔 폰에서 열려요"))
+            SwitchRow(say("허용 창이 뜨면 폰에 알리기"), asks, sub: say("자리를 비운 사이 이 Mac 이 물어보면 알려 줘요"))
         }
     }
 

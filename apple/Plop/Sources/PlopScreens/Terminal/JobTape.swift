@@ -24,7 +24,12 @@ struct JobTape: View {
             } else if showsAll {
                 Log(raw)
             } else {
-                Column(width: .infinity, gap: Space.tight) { ForEach(shown) { line($0) } }.defaultScrollAnchor(.bottom)
+                Column(width: .infinity, gap: Space.tight) {
+                    ForEach(shown) { line($0) }
+                    if !shown.contains(where: { $0.kind != .start }) { Text(say("아직 돌린 명령이 없어요")).type(.sub).foregroundStyle(Tone.muted) }
+                }
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.top, for: .alignment)
             }
         } tail: {
             if !traces.isEmpty { BarButton(.steps, showsAll ? say("간추려 보기") : say("오간 말까지 모두 보기")) { showsAll.toggle() } }
@@ -50,11 +55,11 @@ struct JobTape: View {
     private func line(_ trace: Trace) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.small) {
             Text(trace.kind == .command ? "$" : trace.kind == .end ? "→" : "·").foregroundStyle(Tone.faint).accessibilityHidden(true)
-            Text(verbatim: trace.words).foregroundStyle(trace.kind == .tool || trace.kind == .start ? Tone.muted : Tone.strong)
+            Text(verbatim: trace.kind == .start ? say("\(trace.words)에 맡김") : trace.words).foregroundStyle(trace.kind == .tool || trace.kind == .start ? Tone.muted : Tone.strong)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.system(size: 12.5, design: trace.kind == .end ? .default : .monospaced))
+        .font(.system(size: 12.5, design: trace.kind == .end || trace.kind == .start ? .default : .monospaced))
         .padding(.top, trace.kind == .end || trace.kind == .start ? Space.small : 0)
     }
 

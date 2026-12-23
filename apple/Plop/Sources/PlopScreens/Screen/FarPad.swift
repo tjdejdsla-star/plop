@@ -37,6 +37,8 @@ final class FarPad: UIView, Far.Pane {
     private var hot = CGPoint.zero
     private var held: Far.Hand.Buttons = []
     private var pointed: CGPoint?
+    /// 자리가 잡히면 크게 보일 곳. 화면이 열리는 동안에는 유리의 크기를 아직 모른다
+    private var aim: CGRect?
     /// 아직 한 칸이 되지 않은 구르기
     private var rolled = CGPoint.zero
     private var glide: CADisplayLink?
@@ -72,6 +74,7 @@ final class FarPad: UIView, Far.Pane {
         super.layoutSubviews()
         camera.fit(CGRect(x: 0, y: above, width: bounds.width, height: max(1, bounds.height - above - below)))
         place()
+        if let aim { look(at: aim) }
     }
 
     override func didMoveToWindow() {
@@ -136,6 +139,8 @@ final class FarPad: UIView, Far.Pane {
     }
 
     func look(at spot: CGRect) {
+        aim = camera.isReady ? nil : spot
+        guard aim == nil else { return }
         camera.look(at: spot)
         point(CGPoint(x: spot.midX, y: spot.midY))
     }

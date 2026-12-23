@@ -131,6 +131,15 @@ struct TermTests {
         #expect(shell.machine.takeAnswers() == "")
     }
 
+    @Test func old_words_are_read_in_the_width_they_were_written() async {
+        // zsh 는 줄이 끝나지 않았을까 봐 % 를 찍고 폭만큼 띄운 뒤 덮어쓴다. 좁은 화면이 제 폭으로 읽으면 % 가 남는다
+        let mark = "\u{1B}[7m%\u{1B}[0m" + String(repeating: " ", count: 99) + "\r \r\r\u{1B}[Jwork % "
+        let console = Term.Console()
+        await console.resize(20, 5)
+        _ = await console.hear(mark, afresh: true, sized: .init(columns: 100, rows: 30), then: .init(columns: 20, rows: 5))
+        #expect(await console.text(console.everything()).trimmingCharacters(in: .whitespacesAndNewlines) == "work %")
+    }
+
     @Test func searching_reads_across_a_fold() {
         var shell = Shell(20, 4)
         shell.say("0123456789012345 Hello 세상\r\nhello")

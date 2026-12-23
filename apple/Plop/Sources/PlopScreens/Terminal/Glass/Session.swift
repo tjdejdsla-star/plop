@@ -42,9 +42,6 @@ extension Term {
 
         // MARK: 듣기
 
-        /// 한 번에 오는 글이 이만큼이면 아직 지난 글을 받는 중이다.
-        private static let full = 200_000
-
         /// 보이는 동안 듣는다. 다시 보이면 처음부터 새로 받아, 놓친 것이 없다.
         func listen() async {
             // 자리의 크기가 정해진 다음에 읽어야 줄이 제대로 나뉜다
@@ -52,10 +49,10 @@ extension Term {
             var (at, isPast) = (0, !isNew)
             var isFirst = true
             for await output in files.output(of: id) {
-                let answers = await console.hear(output.data, afresh: isFirst || output.base > at)
+                let answers = await console.hear(output.data, afresh: isFirst || output.base > at, sized: output.size, then: output.isLast ? .init(columns: size.columns, rows: size.rows) : nil)
                 // 지난 글에 섞인 물음에 이제 와서 답하면 그 답이 명령으로 쳐진다
                 if !isPast, !answers.isEmpty { files.type(answers, in: id) }
-                isPast = isPast && output.data.utf8.count >= Self.full
+                isPast = isPast && !output.isLast
                 (at, isFirst) = (output.next, false)
                 if !output.isAlive { isOver = true }
                 await draw()

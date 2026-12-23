@@ -52,14 +52,14 @@ impl Tape {
         Ok(())
     }
 
-    /// since 부터의 글과 그다음 자리. 아직 반만 온 글자는 다음에 준다.
-    pub fn read(&mut self, since: u64) -> (String, u64) {
+    /// since 부터 until 앞까지의 글과 그다음 자리. 아직 반만 온 글자는 다음에 준다.
+    pub fn read(&mut self, since: u64, until: u64) -> (String, u64) {
         let since = since.max(self.base);
         if since >= self.end {
             return (String::new(), self.end);
         }
         let mut b = vec![];
-        let got = self.file.seek(SeekFrom::Start(since - self.base)).and_then(|_| (&mut self.file).take(PIECE).read_to_end(&mut b));
+        let got = self.file.seek(SeekFrom::Start(since - self.base)).and_then(|_| (&mut self.file).take(PIECE.min(until.saturating_sub(since))).read_to_end(&mut b));
         if got.is_err() {
             return (String::new(), self.end);
         }
@@ -98,11 +98,11 @@ mod tests {
         let (_, mut t) = room();
         let word = "가나".as_bytes();
         t.add(&word[..4]).unwrap();
-        assert_eq!(t.read(0), ("가".into(), 3));
-        assert_eq!(t.read(3), (String::new(), 3));
+        assert_eq!(t.read(0, u64::MAX), ("가".into(), 3));
+        assert_eq!(t.read(3, u64::MAX), (String::new(), 3));
         t.add(&word[4..]).unwrap();
-        assert_eq!(t.read(3), ("나".into(), 6));
-        assert_eq!(t.read(99), (String::new(), 6));
+        assert_eq!(t.read(3, u64::MAX), ("나".into(), 6));
+        assert_eq!(t.read(99, u64::MAX), (String::new(), 6));
     }
 
     #[test]
@@ -115,7 +115,7 @@ mod tests {
         }
         assert_eq!(t.end, (many * line.len()) as u64);
         assert!(t.base > 0 && t.end - t.base <= KEEP + line.len() as u64);
-        let (text, next) = t.read(0);
+        let (text, next) = t.read(0, u64::MAX);
         assert!(text.starts_with('ㄱ') && next > t.base);
         // 다시 열어도 같은 자리에서 잇는다
         let again = Tape::open(&room, t.base).unwrap();
