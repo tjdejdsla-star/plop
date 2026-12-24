@@ -38,6 +38,7 @@ mod roles;
 mod rpc;
 mod set;
 mod shape;
+mod spent;
 #[cfg(test)]
 mod tests;
 mod toolbox;
@@ -55,6 +56,7 @@ pub use resume::resume;
 pub use set::{all, built_in, chain, confs, get, listed, name_of, overview};
 #[cfg(test)]
 pub use tests::{app as test_app, fake, model_server, own_app, room as test_room};
+pub use warm::most as warm_seats;
 pub use web::PIECE;
 
 use crate::app::A;
@@ -375,6 +377,8 @@ pub trait Engine: Send + Sync {
     fn cut_off(&self) -> bool {
         false
     }
+    /// 곧 이런 물음이 온다: 켜지기를 기다리지 않게 미리 켜 둔다. 켜 둘 수 없는 AI 는 하지 않는다.
+    fn ready(&self, _app: &A, _req: &Req) {}
     /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;
 }

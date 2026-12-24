@@ -192,3 +192,11 @@ pub const PIECE: Piece = Piece {
     stop,
     ..Piece::NONE
 };
+
+/// 대화를 맡을 AI 를 늘 켜 둔다. 켤 자리를 살피느라 AI 의 프로그램에 묻기도 해서 때마다 할 일을 막지 않게 제 스레드에서 한다.
+pub const READY: Piece = Piece { name: "talkready", start: ready, every: 60, tick: ready, ..Piece::NONE };
+
+fn ready(app: &A) {
+    let app = app.clone();
+    App::thread("대화 켜 두기", move || reply::ready(&app));
+}

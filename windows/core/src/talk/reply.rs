@@ -1,7 +1,7 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Desk, Session};
-use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::{about, drop, held, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
@@ -33,6 +33,10 @@ pub(super) fn ask(app: &A, t: Turn) {
         }
         let _end = Closed { app: &a, reply: t.reply };
         about::touch(&a.store);
+        if !t.forced {
+            let b = a.clone();
+            App::thread("나누기 켜 두기", move || plan::ready(&b)); // 이 말에서 넘길 일이 나올 수 있다
+        }
         // 모두 쉬어도 한 번은 물어본다. 한도가 일찍 풀렸을 수 있고, 아니면 곧바로 받아 둔다
         let list = Some(candidates(&a, &t)).filter(|l| !l.is_empty()).unwrap_or_else(|| order_of(&a, &t));
         let said = t.text.split(ATT_MARK).next().unwrap_or("");
@@ -103,8 +107,21 @@ pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
     list
 }
 
+/// 다음 말이 AI 가 켜지기를 기다리지 않게 미리 켜 둔다: 보통의 말을 맡을 AI 와, 자리가 넉넉하면 인터넷에서 찾아 답할 AI 도.
+pub(super) fn ready(app: &A) {
+    let seat = |uses: &str| order_by(app, &Turn::default(), uses.into()).into_iter().find(|s| engines::resting(app, s.ai.name()).is_none());
+    let looks = if engines::warm_seats() > 2 { seat("web") } else { None };
+    for s in [seat(""), looks].into_iter().flatten() {
+        s.ai.ready(app, &blank(&s, ""));
+    }
+}
+
 /// 답할 AI 의 차례. 사람이 고른 AI 와 하던 대화는 그 AI 가 잇는다.
 fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
+    order_by(app, t, drop::look(&t.text).map(|d| d.uses()).unwrap_or_default())
+}
+
+fn order_by(app: &A, t: &Turn, uses: String) -> Vec<Seat> {
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
     let kept = Desk::load(&app.store, &session::key(&t.here)).chosen().filter(|_| t.want.is_none()).map(String::from);
     let want = route::Want {
@@ -113,7 +130,7 @@ fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
         how: if kept.is_some() { "resume".into() } else { String::new() },
         engine: t.want.clone().or(kept),
         effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
-        uses: drop::look(&t.text).map(|d| d.uses()).unwrap_or_default(),
+        uses,
         ..Default::default()
     };
     let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why, link: None });
@@ -288,6 +305,19 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
     (ans, extra)
 }
 
+/// 누구에게나 같은 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다.
+fn blank(seat: &Seat, text: &str) -> Req {
+    Req {
+        system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
+        model: seat.model.clone(),
+        effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
+        tools: Tools::Read,
+        cwd: conf::work_dir(),
+        stream: true,
+        ..Req::new(Role::Talk, text)
+    }
+}
+
 /// 대화 한 차례의 주문서. 지시문은 늘 같은 글이고, 현황과 앞 대화는 받은 말 앞에 붙인다.
 fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<String>) -> Req {
     let s = &app.store;
@@ -311,17 +341,13 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));
     }
     let c = conf::get();
+    let all = blank(seat, &format!("{note}[받은 말]\n{}", t.text));
     Req {
-        system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
-        model: seat.model.clone(),
-        effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         resume,
-        tools: Tools::Read,
         allow: link.filter(|l| l.opens(seat.ai.name())).map(|l| l.tools.clone()).unwrap_or_default(),
-        cwd: workfolders::chosen(&t.here["folder"]).unwrap_or_else(conf::work_dir),
+        cwd: workfolders::chosen(&t.here["folder"]).unwrap_or(all.cwd),
         limit: Duration::from_secs((int(&c["timeouts"]["talk"]).max(20) as u64).max(thrown.map_or(0, |d| d.limit()))),
-        stream: true,
-        ..Req::new(Role::Talk, format!("{note}[받은 말]\n{}", t.text))
+        ..all
     }
 }
 

@@ -72,6 +72,12 @@ pub fn memory() -> Option<(u64, u64)> {
     Some(((spare * page).min(total), total))
 }
 
+/// 메모리가 모자란지 볼 때 macOS 가 스스로 쓰는 값: 쓰지 않는 것을 압축하거나 버려서 낼 수 있는 몫까지 센 비율.
+pub fn room() -> Option<(u64, u64)> {
+    let total = number(c"hw.memsize")?;
+    Some((total / 100 * number(c"kern.memorystatus_level")?.min(100), total))
+}
+
 /// 커널의 표(kinfo_proc) 한 줄에서 쓰는 것의 자리. 남의 프로그램(터미널을 연 login)도 보인다.
 mod row {
     pub const SIZE: usize = 648;

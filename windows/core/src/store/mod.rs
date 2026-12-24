@@ -205,7 +205,7 @@ impl Store {
         let fresh = std::fs::metadata(path).map(|m| m.len() == 0).unwrap_or(true);
         let c = Connection::open(path)?;
         c.busy_timeout(Duration::from_secs(10))?;
-        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-4000;")?;
+        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-16000;")?;
         c.set_prepared_statement_cache_capacity(200);
         c.execute_batch(SCHEMA)?;
         for (table, col, kind) in ADDED {

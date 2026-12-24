@@ -8,17 +8,24 @@ args = sys.argv[1:]
 session = args[args.index("--resume") + 1] if "--resume" in args else "s%d" % os.getpid()
 
 
+def answer(by, text, turn=1):
+    end = {"type": "result", "result": "%s %s" % (by, text) if text else by, "session_id": session, "total_cost_usd": turn * 0.5}
+    if "--json-schema" in args:
+        end["structured_output"] = {"by": by}
+    say(end)
+
+
 def say(message):
     print(json.dumps(message), flush=True)
 
 
 if "--input-format" not in args:
     sys.stdin.read()
-    say({"type": "result", "result": "cold", "session_id": session})
+    answer("cold", "")
     sys.exit()
 for turn, line in enumerate(sys.stdin, 1):
     text = json.loads(line)["message"]["content"]
     if text == "die":
         sys.exit(1)
     say({"type": "system", "subtype": "init", "session_id": session})
-    say({"type": "result", "result": "%d %s" % (os.getpid(), text), "session_id": session, "total_cost_usd": turn * 0.5})
+    answer(str(os.getpid()), text, turn)

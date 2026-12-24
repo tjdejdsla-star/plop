@@ -118,6 +118,14 @@ pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
+/// 프로그램을 더 켜 둘 여유와 모두(바이트).
+pub fn room() -> Option<(u64, u64)> {
+    #[cfg(target_os = "macos")]
+    return imp::room();
+    #[cfg(not(target_os = "macos"))]
+    imp::memory()
+}
+
 /// 배터리가 몇 % 남았고, 전원에 꽂혀 있나. 배터리가 없거나 볼 수 없으면 None.
 pub fn battery() -> Option<(i64, bool)> {
     #[cfg(target_os = "macos")]

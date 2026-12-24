@@ -43,7 +43,9 @@ pub use strong::IMPORTANT;
 
 use crate::app::A;
 use crate::prelude::Piece;
+use crate::{conf, os};
 use serde_json::{Map, Value};
+use std::path::PathBuf;
 
 pub const PIECE: Piece = Piece { name: "permissions", also: &[("cardrole", 1)], routes: routes::add, every: 60, tick: judge::tick, ..Piece::NONE };
 
@@ -52,10 +54,29 @@ pub fn level() -> &'static str {
     levels::stored(&crate::conf::get()).id()
 }
 
+/// 묻지 않고 허용해 두었나.
+fn open(k: kinds::Kind) -> bool {
+    let c = crate::conf::get();
+    levels::Policy::new(&c, levels::stored(&c)).mode(k) == kinds::Mode::Allow
+}
+
 /// 인터넷에서 찾고 읽는 것을 묻지 않고 허용해 두었나.
 pub fn web_open() -> bool {
-    let c = crate::conf::get();
-    levels::Policy::new(&c, levels::stored(&c)).mode(kinds::Kind::Web) == kinds::Mode::Allow
+    open(kinds::Kind::Web)
+}
+
+/// 대화가 작업 폴더 밖에서도 열어 볼 수 있는 폴더들. 작업 폴더 밖 읽기를 묻지 않고 허용해 두었을 때만 있다.
+/// 처음에는 문서, 데스크탑, 다운로드이고 설정(talk_read_dirs)에서 바꾼다.
+pub fn open_dirs() -> Vec<PathBuf> {
+    if !open(kinds::Kind::ReadOut) {
+        return vec![];
+    }
+    let mut dirs: Vec<PathBuf> = match conf::get()["talk_read_dirs"].as_array() {
+        Some(mine) => mine.iter().filter_map(Value::as_str).map(conf::expand).collect(),
+        None => os::known_folders().into_iter().flatten().collect(),
+    };
+    dirs.retain(|d| d.is_absolute() && *d != conf::home() && !os::asks_first(d) && d.is_dir());
+    dirs
 }
 
 /// 기본 단계를 바꿀 때 설정에 적을 조각(옛 스위치까지 함께 맞춘다). 없는 단계면 까닭.
