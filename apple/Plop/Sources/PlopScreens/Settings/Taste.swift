@@ -13,9 +13,9 @@ public nonisolated enum Taste {
 
         public var name: String {
             switch self {
-            case .system: say("시스템과 같게")
-            case .light: say("밝게")
-            case .dark: say("어둡게")
+            case .system: say("자동")
+            case .light: say("라이트")
+            case .dark: say("다크")
             }
         }
 
@@ -61,7 +61,7 @@ public nonisolated enum Taste {
 
         var name: String {
             switch self {
-            case .off: say("끄기")
+            case .off: say("끔")
             case .soft: say("작게")
             case .usual: say("보통")
             case .loud: say("크게")
@@ -78,11 +78,38 @@ public nonisolated enum Taste {
         }
     }
 
+    enum Touch: String, CaseIterable, Sendable {
+        case off, low, usual
+
+        var name: String {
+            switch self {
+            case .off: say("끔")
+            case .low: say("약하게")
+            case .usual: say("보통")
+            }
+        }
+
+        var force: Double {
+            switch self {
+            case .off: 0
+            case .low: 1
+            case .usual: 1.5
+            }
+        }
+    }
+
+    /// 결과를 열었을 때 과정까지 보일지.
+    enum Steps: String, CaseIterable, Sendable {
+        case folded, open
+
+        var name: String { self == .folded ? say("간단히") : say("과정 펼치기") }
+    }
+
     /// 남기는 이름들.
     public enum Key {
         public static let light = "taste.light"
-        static let size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touches = "taste.touches"
-        static let language = "taste.language"
+        static let size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touch = "taste.touch"
+        static let language = "taste.language", steps = "taste.steps"
     }
 
     static let isMac: Bool = {
@@ -102,8 +129,10 @@ public nonisolated enum Taste {
         return WaterSound(pack: pack, volume: loudness.volume, isNight: hour >= 22 || hour < 7)
     }
 
-    /// 손끝의 톡. 아이폰에만 있다.
-    public static var touches: Bool { UserDefaults.standard.object(forKey: Key.touches) as? Bool ?? true }
+    /// 손끝의 톡이 얼마나 센지. 0 이면 없다. 아이폰에만 있다.
+    public static var touches: Double { (UserDefaults.standard.string(forKey: Key.touch).flatMap(Touch.init) ?? .low).force }
+
+    static var opensSteps: Bool { UserDefaults.standard.string(forKey: Key.steps) == Steps.open.rawValue }
 
     /// 이 기기의 앱이 쓰는 말. nil 이면 시스템을 따른다. 앱을 다시 열어야 바뀐다.
     static func speak(_ language: Language) {
@@ -120,13 +149,13 @@ extension View {
 private struct Tasted: ViewModifier {
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
     @AppStorage(Taste.Key.size) private var size = Taste.Size.first
-    @AppStorage(Taste.Key.touches) private var touches = true
+    @AppStorage(Taste.Key.touch) private var touch = Taste.Touch.low
     @Environment(\.dynamicTypeSize) private var usual
 
     func body(content: Content) -> some View {
         content
             .preferredColorScheme(light.scheme)
             .dynamicTypeSize(size.size ?? usual)
-            .environment(\.touches, touches)
+            .environment(\.touches, touch.force)
     }
 }

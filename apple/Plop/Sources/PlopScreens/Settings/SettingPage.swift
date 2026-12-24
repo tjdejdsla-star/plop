@@ -27,35 +27,6 @@ struct SettingPage<Content: View, Tail: View>: View {
     }
 }
 
-/// 안에 구획이 있는 설정 한 쪽. 이름 아래에서 구획을 바꾼다.
-struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: View {
-    private let title: String
-    private let parts: [Choice<Part>]
-    private let content: (Part) -> Content
-    @State private var picked: Part?
-    @Environment(\.settingAt) private var at
-
-    init(_ title: String, _ parts: [Choice<Part>], @ViewBuilder content: @escaping (Part) -> Content) {
-        self.title = title
-        self.parts = parts
-        self.content = content
-    }
-
-    var body: some View {
-        SettingPage(title) {
-            if let part {
-                Chooser(Binding { part } set: { picked = $0 }, parts).padding(.top, pick(0, 18))
-                content(part)
-            }
-        }
-    }
-
-    private var part: Part? {
-        let asked = at.flatMap { Part(rawValue: String($0.prefix { $0 != "." })) }
-        return [picked, asked].compactMap(\.self).first { part in parts.contains { $0.value == part } } ?? parts.first?.value
-    }
-}
-
 /// 설정의 구르는 내용. 찾아서 온 줄이 있으면 그 줄이 스스로 눈앞에 온다.
 private struct SettingScroll<Content: View>: View {
     private let lead: String?

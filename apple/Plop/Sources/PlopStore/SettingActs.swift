@@ -180,6 +180,9 @@ extension Plop {
     }
 
     public func noticesSeen() { act(API.noticesSeen) }
+    /// 이 기기가 받을 알림. 답이 없으면 nil.
+    public func take(of device: String) async -> Notice.Take? { try? await wire.ask(API.take(of: device)) }
+    public func set(take: Notice.Take, of device: String) async -> Notice.Take? { await get(API.set(take: take, of: device)) }
     public func testPush() { act(API.testPush) }
 
     /// 폰이 찍을 그림의 글을 받는다.

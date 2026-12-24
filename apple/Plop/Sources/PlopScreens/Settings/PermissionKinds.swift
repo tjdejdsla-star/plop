@@ -3,30 +3,52 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 종류마다 묻기, 허용, 막기.
-struct KindPart: View {
+/// Manual 의 표: 종류마다 묻기, 허용, 막기. 처음 값과 다른 것만 굵다.
+struct KindTable: View {
+    let permission: Permission
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
     @State private var isAsking = false
 
     var body: some View {
-        SettingLoaded(plop.settings.permission) { permission in
-            if permission.level != .manual {
-                Hint(say("지금은 \(permission.level.name) 단계예요. 하나라도 바꾸면 Manual 로 바뀌어요.")).padding(.horizontal, Space.row)
-            }
-            ForEach(permission.groups) { group in
-                SettingGroup(group.name) {
-                    ForEach(group.kinds) { kind in
-                        LongValueRow(
-                            kind.name, kind.about, Binding { kind.mode } set: { plop.set(mode: $0, for: kind.id) }, kind.modes.map { ($0, $0.name) })
+        ForEach(permission.groups) { group in
+            SettingGroup(group.name) { ForEach(group.kinds) { row($0) } }
+        }
+        if permission.kinds.contains(where: { $0.mode != $0.usual }) {
+            SettingGroup {
+                Row(say("모두 기본값으로"), action: { isAsking = true })
+                    .confirm($isAsking, say("바꾼 것을 모두 처음대로 할까요?"), yes: say("기본값으로")) {
+                        plop.set(modes: Dictionary(permission.kinds.map { ($0.id, $0.usual) }) { $1 })
                     }
-                }
             }
-            if permission.kinds.contains(where: { $0.mode != $0.usual }) {
-                SettingGroup {
-                    Row(say("모두 기본값으로"), .undo, action: { isAsking = true })
-                        .confirm($isAsking, say("바꾼 것을 모두 처음대로 할까요?"), yes: say("기본값으로")) {
-                            plop.set(modes: Dictionary(permission.kinds.map { ($0.id, $0.usual) }) { $1 })
-                        }
+        }
+    }
+
+    @ViewBuilder private func row(_ kind: Permission.Kind) -> some View {
+        if Taste.isMac {
+            LongValueRow(kind.name, kind.about, Binding { kind.mode } set: { plop.set(mode: $0, for: kind.id) }, kind.modes.map { ($0, $0.name) })
+        } else {
+            let differs = kind.mode != kind.usual
+            Row(kind.name, opens: true, action: { go(.settings(.permission, at: "/kind/\(kind.id)")) }) { EmptyView() } tail: {
+                Text(kind.mode.name).type(.value, differs ? .semibold : .regular).foregroundStyle(differs ? Tone.strong : Tone.faint).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// 항목 하나를 어떻게 할지 고르는 쪽.
+struct KindPage: View {
+    let id: String
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        let kind = plop.settings.permission.value?.kinds.first { $0.id == id }
+        SettingPage(kind?.name ?? say("항목")) {
+            if let kind {
+                SettingGroup(hint: kind.about) {
+                    ForEach(kind.modes, id: \.self) { mode in
+                        PickRow(mode.name, mode == kind.usual ? say("plop 기본값") : nil, isPicked: mode == kind.mode) { plop.set(mode: mode, for: id) }
+                    }
                 }
             }
         }
@@ -34,59 +56,65 @@ struct KindPart: View {
 }
 
 /// 다시 묻지 않기로 한 것들.
-struct GrantPart: View {
+struct GrantPage: View {
     @Environment(Plop.self) private var plop
+    @State private var isAsking = false
 
     var body: some View {
-        SettingLoaded(plop.settings.grants) { grants in
-            if grants.isEmpty {
-                Blank(say("기억한 허용이 없어요"), .shield, sub: say("늘 허용으로 답한 일이 여기에 모여요."))
-            } else {
-                SettingGroup(say("다시 묻지 않는 일"), hint: say("거두면 다음에는 다시 물어요.")) {
-                    ForEach(grants) { grant in
-                        Row(grant.title, sub: grant.count > 0 ? say("\(grant.count)번 했어요") : nil) {} tail: {
-                            GlassButton(say("거두기"), size: .small) { plop.forget(grant: grant.id) }
-                        }
+        let isEmpty = plop.settings.grants.value?.isEmpty ?? true
+        SettingPage(say("허용한 항목"), lead: isEmpty ? nil : say("한 번 허용해서 다음부터 묻지 않는 것이에요. 지우면 다음에 다시 물어요.")) {
+            SettingLoaded(plop.settings.grants) { grants in
+                if grants.isEmpty {
+                    Blank(say("허용한 항목이 없어요"), .check, sub: say("확인 카드에서 허용하면 여기에 모여요"))
+                } else {
+                    SettingGroup { ForEach(grants) { GrantRow(grant: $0) } }
+                    SettingGroup {
+                        Row(say("모두 지우기"), action: { isAsking = true })
+                            .confirm($isAsking, say("모두 지울까요? 다음부터 다시 물어요."), yes: say("모두 지우기")) { plop.forgetAllGrants() }
                     }
-                } tail: {
-                    if grants.count > 1 { GlassButton(say("모두 거두기"), size: .small) { plop.forgetAllGrants() } }
                 }
             }
         }
     }
 }
 
+private struct GrantRow: View {
+    let grant: Grant
+    @Environment(Plop.self) private var plop
+    @State private var isAsking = false
+
+    var body: some View {
+        Row(grant.title, sub: grant.count > 0 ? say("\(grant.count)번 통과") : nil, action: { isAsking = true })
+            .confirm($isAsking, say("이 항목을 지울까요?"), yes: say("지우기")) { plop.forget(grant: grant.id) }
+    }
+}
+
 /// 지나간 물음과 저절로 지나간 것.
-struct PassedPart: View {
-    private enum Show: String { case all, denied, auto }
+struct PassedPage: View {
+    private enum Show: String { case all, denied, full }
     @Environment(Plop.self) private var plop
     @State private var show = Show.all
 
     var body: some View {
-        SettingLoaded(plop.settings.log()) { rows in
-            if rows.isEmpty {
-                Blank(say("아직 기록이 없어요"), .history, sub: say("AI 가 묻거나 스스로 지나간 일이 여기에 모여요."))
-            } else {
-                let kinds = Set(rows.map(\.way))
-                if kinds.count > 1 { Chooser($show, choices(kinds)) }
+        SettingPage(say("권한 기록")) {
+            LevelBar($show, [.init(.all, say("모두")), .init(.denied, say("거절")), .init(.full, Level.full.name, Level.full.icon)])
+                .padding(.top, pick(0, 18))
+            SettingLoaded(plop.settings.log()) { rows in
                 let seen = rows.filter(isShown)
-                SettingGroup(say("지난 \(PlopStore.Settings.logDays)일"), hint: seen.isEmpty ? say("여기에 드는 기록은 없어요.") : nil) {
-                    ForEach(seen) { PassedRow(passed: $0) }
+                if seen.isEmpty {
+                    SettingHint(say("기록 없음"))
+                } else {
+                    SettingGroup { ForEach(seen.prefix(200)) { PassedRow(passed: $0) } }
                 }
             }
         }
-    }
-
-    private func choices(_ kinds: Set<Passed.Way>) -> [Choice<Show>] {
-        [Choice(Show.all, say("모두"))] + (kinds.contains(.denied) ? [Choice(.denied, say("거절"))] : [])
-            + (kinds.isDisjoint(with: [.auto, .full]) ? [] : [Choice(.auto, say("묻지 않고 한 것"))])
     }
 
     private func isShown(_ passed: Passed) -> Bool {
         switch show {
         case .all: true
         case .denied: passed.way == .denied
-        case .auto: passed.way == .auto || passed.way == .full
+        case .full: passed.way == .full
         }
     }
 }
@@ -97,23 +125,31 @@ private struct PassedRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        HStack(spacing: 0) {
-            Row(passed.from ?? passed.title, sub: line, note: passed.at.map { Moment.ago($0) }, action: passed.job.map { job in { go(.job(job)) } }) {} tail: { EmptyView() }
+        Row(passed.title, sub: line, action: passed.job.map { job in { go(.job(job)) } }) { EmptyView() } tail: {
+            HStack(spacing: Space.tight) {
+                if passed.way == .full { Glyph(.shield, 10) }
+                Text(way).type(.sub, .medium)
+            }
+            .foregroundStyle(passed.way == .denied ? Tone.strong : Tone.faint)
             if passed.canPass {
-                GlassButton(say("이번만 허용"), size: .small) { plop.pass(passed) }.padding(.trailing, Space.row)
+                RowMenu(say("\(passed.title) 더 보기")) { [[MenuItem(say("이번만 허용"), .check) { plop.pass(passed) }]] }
             }
         }
     }
 
+    private var way: String {
+        switch passed.way {
+        case .auto: say("자동")
+        case .asked: say("물어서 허용")
+        case .denied: say("거절")
+        case .full: Level.full.name
+        }
+    }
+
+    /// 무엇을 했는지는 모두 보기로 한 사람에게만 적는다.
     private var line: String {
-        let way =
-            switch passed.way {
-            case .auto: say("검토하고 했어요")
-            case .asked: say("물어봤어요")
-            case .denied: say("하지 않았어요")
-            case .full: say("Super 로 했어요")
-            }
-        let what = passed.what?.split(whereSeparator: \.isNewline).first.map(String.init)
-        return [way, passed.title == passed.from ? nil : passed.title, what].compactMap(\.self).joined(separator: " · ")
+        let when = passed.at.map { "\(Moment.date($0)) \(Moment.clock($0))" }
+        let what = plop.settings.depth == .pro ? passed.what?.split(whereSeparator: \.isNewline).first.map(String.init) : nil
+        return [when, passed.from == passed.title ? nil : passed.from, what].compactMap(\.self).joined(separator: " · ")
     }
 }

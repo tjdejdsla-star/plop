@@ -16,14 +16,15 @@ struct BookingList: View {
             } else if Taste.isMac {
                 Rows { ForEach(shown) { BookingRow(booking: $0) } }.padding(.top, Space.large)
                 if shown.isEmpty { Hint(say("plop 에게 “매일 7시에 날씨 알려 줘”처럼 말하면 생겨요")).padding(Space.card) }
+            } else if plop.auto.bookings.isEmpty, plop.reach == .joining {
+                LazyVGrid(columns: Self.columns, spacing: 10) {
+                    ForEach(0..<4, id: \.self) { _ in Skeleton(height: BookingTile.height, radius: 24) }
+                }
+                .padding(.top, 22)
             } else {
                 LazyVGrid(columns: Self.columns, spacing: 10) {
-                    if plop.auto.bookings.isEmpty, plop.reach == .joining {
-                        ForEach(0..<4, id: \.self) { _ in Skeleton(height: BookingTile.height) }
-                    } else {
-                        ForEach(shown) { BookingTile(booking: $0) }
-                        AddTile(isFirst: shown.isEmpty)
-                    }
+                    ForEach(shown) { BookingTile(booking: $0) }
+                    AddTile(isFirst: shown.isEmpty)
                 }
                 .padding(.top, 22)
             }
@@ -101,7 +102,7 @@ private struct BookingTile: View {
             clock.frame(height: 41).padding(.trailing, 52)
             Text(often).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 4)
             Spacer(minLength: 18)
-            Text(booking.title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
+            Text(booking.title).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
             HStack(spacing: Space.tight) {
                 if booking.health == .running { PlopDesign.Mark.running.frame(width: 14, height: 14) }
                 Text(next).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)

@@ -116,6 +116,13 @@ extension API {
     public static func register(push token: String, isTest: Bool) -> Call {
         post("/push/register", ["token": .string(token), "env": isTest ? "sandbox" : "production"])
     }
+    /// 이 기기가 받을 알림. 기기는 iOS 가 준 번호로 부른다.
+    public static func take(of device: String) -> Query<Notice.Take> {
+        Query(get("/push/device", ["device": device])) { $0["take"].text.flatMap(Notice.Take.init) }
+    }
+    public static func set(take: Notice.Take, of device: String) -> Query<Notice.Take> {
+        Query(post("/push/device", ["device": .string(device), "take": .string(take.rawValue)])) { $0["take"].text.flatMap(Notice.Take.init) }
+    }
     public static let testPush = post("/push/test")
 }
 

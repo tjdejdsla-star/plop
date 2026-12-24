@@ -3,8 +3,24 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 판, 라이선스, 개인정보, 소스, 함께 쓴 것들.
+/// 도움말에서 들어가는 쪽들.
 struct AboutPage: View {
+    @Environment(\.settingAt) private var at
+    @Environment(\.shortcuts) private var shortcuts
+
+    var body: some View {
+        switch at {
+        case "/can"?: CanPage()
+        case "/new"?: NewPage()
+        case "/keys"?: SettingPage(say("단축키")) { KeysPart(groups: shortcuts) }
+        case "/fix"?: SettingPage(say("안 될 때")) { FixPart() }
+        default: AboutHome()
+        }
+    }
+}
+
+/// 판, 라이선스, 개인정보, 소스, 함께 쓴 것들.
+private struct AboutHome: View {
     @State private var showsParts = false
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open

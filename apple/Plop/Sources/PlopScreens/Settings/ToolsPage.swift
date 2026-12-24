@@ -3,17 +3,62 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 바깥 서비스와의 연결, 붙인 도구, 밖으로 나가는 길.
+/// 이 컴퓨터의 프로그램과 바깥 서비스. 잇기와 도구, 네트워크는 한 겹 아래에 있다.
 struct ToolsPage: View {
-    enum Part: String { case links, tools, net }
+    @Environment(\.settingAt) private var at
 
     var body: some View {
-        SettingParts(say("도구와 연결"), [Choice(Part.links, say("연결")), Choice(.tools, say("도구")), Choice(.net, say("네트워크"))]) { part in
-            switch part {
-            case .links: LinkPart()
-            case .tools: ToolPart()
-            case .net: NetPart()
+        switch at {
+        case let at? where at.hasPrefix("/links"): SettingPage(say("연결")) { LinkPart() }
+        case let at? where at.hasPrefix("/tools"): SettingPage(say("도구")) { ToolPart() }
+        case "/net"?: SettingPage(say("네트워크")) { NetPart() }
+        case let at? where at.hasPrefix("/service/"): ServicePage(id: String(at.dropFirst(9)))
+        default: ToolsHome()
+        }
+    }
+}
+
+private struct ToolsHome: View {
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+
+    var body: some View {
+        let services = plop.gear.services.value.map { $0.filter { $0.id != StoragePage.tidy } }
+        SettingPage(Place.Setting.tools.title, lead: services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
+            ServiceGroup(all: services ?? [])
+            if let all = plop.gear.connectors.value, !all.isEmpty {
+                SettingGroup(say("연결"), icons: true) {
+                    ForEach(all) { one in
+                        Row(one.name, Self.icon(one.id), note: Self.word(one.state), action: { go(.settings(.tools, at: "/links")) })
+                    }
+                }
             }
+            SettingFold {
+                SettingGroup(icons: true) {
+                    Door(say("바깥 서비스 연결"), .link, .settings(.tools, at: "/links"))
+                    Door(say("도구"), .puzzle, .settings(.tools, at: "/tools"))
+                    Door(say("네트워크"), .site, .settings(.tools, at: "/net"))
+                }
+            }
+        }
+        .task { await plop.gear.services.watch() }
+        .task { await plop.gear.connectors.watch() }
+        .onAppear {
+            plop.gear.services.expire()
+            plop.gear.connectors.expire()
+        }
+    }
+
+    private static func icon(_ id: String) -> Icon {
+        let id = id.lowercased()
+        return id.contains("cal") ? .calendar : id.contains("mail") ? .mail : id.contains("drive") ? .disk : id.contains("photo") ? .photo : .link
+    }
+
+    private static func word(_ state: Connector.State) -> String {
+        switch state {
+        case .on: say("연결됨")
+        case .paused: say("꺼 둠")
+        case .off, .unknown: say("연결 안 됨")
         }
     }
 }
@@ -188,12 +233,10 @@ private struct NetField: View {
 nonisolated extension SettingItem {
     static var tools: [SettingItem] {
         [
-            SettingItem(.tools, at: "links", say("바깥 서비스 연결"), say("구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터")),
-            SettingItem(.tools, at: "links.github", say("GitHub"), say("깃허브 로그인 저장소 PR 이슈 검사")),
-            SettingItem(.tools, at: "links.chat", say("메신저 봇"), say("텔레그램 슬랙 알림 받기 봇")),
-            SettingItem(.tools, at: "tools.servers", say("이어 둔 도구"), say("MCP 서버 플러그인 도구")),
-            SettingItem(.tools, at: "tools.add", say("도구 더하기"), say("스킬 꾸러미 붙이기 주소 받기 언어")),
-            SettingItem(.tools, at: "net.proxy", say("프록시"), say("학교 회사 망 인터넷 네트워크 방화벽")),
+            SettingItem(.tools, at: "services", say("서비스"), say("서버 켜기 끄기 지켜보기 프로그램")),
+            SettingItem(.tools, at: "/links", say("바깥 서비스 연결"), say("구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터 깃허브 텔레그램 슬랙 메신저 봇")),
+            SettingItem(.tools, at: "/tools", say("도구"), say("MCP 서버 플러그인 스킬 꾸러미 붙이기 주소 받기 언어")),
+            SettingItem(.tools, at: "/net", say("프록시"), say("학교 회사 망 인터넷 네트워크 방화벽")),
         ]
     }
 }

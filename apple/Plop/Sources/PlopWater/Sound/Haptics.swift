@@ -10,11 +10,11 @@ final class Haptics {
     #endif
     private var last = -1.0
 
-    func play(_ item: Mind.Felt) {
+    func play(_ item: Mind.Felt, _ force: Double) {
         guard let strength = Self.strength(of: item), CACurrentMediaTime() - last > 0.07 else { return }
         last = CACurrentMediaTime()
         #if os(iOS)
-        motor.impactOccurred(intensity: strength)
+        motor.impactOccurred(intensity: min(1, strength * force))
         motor.prepare()
         #endif
     }

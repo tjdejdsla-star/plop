@@ -3,32 +3,6 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 기억을 한 장의 글로 고치는 자리들: 나, 그리고 프로젝트마다.
-struct SheetPart: View {
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-
-    var body: some View {
-        SettingLoaded(plop.settings.sheets) { sheets in
-            SettingGroup {
-                ForEach(sheets.filter(\.isMe)) { row($0, title: say("나에 대한 기억"), .person) }
-            }
-            let projects = sheets.filter { !$0.isMe }
-            if !projects.isEmpty {
-                SettingGroup(say("프로젝트마다"), hint: say("그 프로젝트의 일을 할 때만 AI 에게 알려요.")) {
-                    ForEach(projects) { row($0, title: $0.title, .folder) }
-                }
-            }
-        }
-    }
-
-    private func row(_ sheet: Sheet, title: String, _ icon: Icon) -> some View {
-        Row(
-            title, icon, sub: sheet.updated.map { say("\(Moment.ago($0)) 고침") }, note: sheet.count > 0 ? say("\(sheet.count)가지") : nil, opens: true,
-            action: { go(.settings(.me, at: "sheet.\(sheet.id)")) })
-    }
-}
-
 /// 기억 한 장. 글을 고치고 남긴다.
 struct SheetPage: View {
     let id: String
@@ -40,34 +14,45 @@ struct SheetPage: View {
 
     var body: some View {
         let shelf = plop.settings.sheet(id)
-        Leaf(title(shelf.value)) {
-            Loaded(shelf) { sheet in editor(sheet) }
+        SettingPage(title(shelf.value), lead: shelf.value.map(lead)) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(say("한 줄에 하나씩 적어요. ## 뒤의 말은 갈래의 이름이에요. 지운 줄은 잊어요."))
+                    .type(.sub).lineSpacing(2).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
+                Loaded(shelf) { editor($0) }
+            }
+            .padding(.top, 12)
         } tail: {
-            if isChanged(shelf.value) { BarButton(.check, say("저장"), action: save).disabled(isSaving) }
+            Button(action: save) {
+                Text(isSaving ? say("저장 중") : say("저장")).type(.row, isChanged(shelf.value) ? .semibold : .medium)
+                    .foregroundStyle(isChanged(shelf.value) ? Tone.strong : Tone.trace)
+                    .padding(.horizontal, 10).frame(minHeight: Extent.touch).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isChanged(shelf.value) || isSaving)
         }
     }
 
-    private func title(_ sheet: Sheet?) -> String { sheet.map { $0.isMe ? say("나에 대한 기억") : $0.title } ?? "" }
+    private func title(_ sheet: Sheet?) -> String { sheet.map { $0.isMe ? say("나") : $0.title } ?? (id == "me" ? say("나") : say("기억")) }
+    private func lead(_ sheet: Sheet) -> String {
+        sheet.updated.map { say("\(Moment.date($0)) \(Moment.clock($0)) 고침") } ?? say("아직 고친 적 없어요")
+    }
     private func isChanged(_ sheet: Sheet?) -> Bool { text.map { $0 != (base ?? sheet)?.text } ?? false }
 
     private func editor(_ sheet: Sheet) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.medium) {
-                Hint(say("한 줄에 하나씩 적어요. ## 뒤의 말은 갈래의 이름이에요. 지운 줄은 잊어요.")).padding(.horizontal, Space.row)
-                Card {
-                    Editor(
-                        Binding { text ?? sheet.text ?? "" } set: {
-                            if base == nil { base = sheet }
-                            text = $0
-                        }, say("여기에 적어요"), lines: 12...200)
-                }
-            }
-            .frame(maxWidth: Extent.reading)
-            .padding(.horizontal, Space.side)
-            .padding(.vertical, Space.medium)
-            .frame(maxWidth: .infinity)
-        }
-        .livelyScroll()
+        TextField(
+            "", text: Binding { text ?? sheet.text ?? "" } set: {
+                if base == nil { base = sheet }
+                text = $0
+            }, axis: .vertical
+        )
+        .textFieldStyle(.plain)
+        .type(.value).lineSpacing(7).foregroundStyle(Tone.strong)
+        .lineLimit(14...)
+        .autocorrectionDisabled()
+        .padding(.horizontal, pick(14, 18)).padding(.vertical, 14)
+        .background(Tone.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Tone.line, lineWidth: 1) }
+        .accessibilityLabel(say("기억 글"))
     }
 
     private func save() {

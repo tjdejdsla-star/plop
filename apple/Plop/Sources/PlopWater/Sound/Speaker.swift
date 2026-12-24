@@ -37,6 +37,24 @@ final class Sounds {
     }
 }
 
+/// 설정에서 소리를 골라 볼 때 들려주는 짧은 보기. 글이 떠나고 답이 퍼지는 두 소리다.
+public final class WaterSample {
+    private let sounds = Sounds()
+    private var next: Task<Void, Never>?
+
+    public init() {}
+
+    public func play(_ sound: WaterSound) {
+        sounds.setting = sound
+        sounds.play(.sent, pan: 0)
+        next?.cancel()
+        next = Task { [sounds] in
+            try? await Task.sleep(for: .milliseconds(420))
+            if !Task.isCancelled { sounds.play(.opened, pan: 0) }
+        }
+    }
+}
+
 /// 소리가 나가는 길. 한동안 소리가 없으면 스스로 쉰다.
 private actor Speaker {
     static let rate = 44_100.0
