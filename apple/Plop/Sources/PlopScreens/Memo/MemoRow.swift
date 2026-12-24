@@ -55,9 +55,9 @@ struct MemoRow: View {
 
     private var acts: [SlideAct] {
         var acts = [SlideAct(memo.isPinned ? say("고정 해제") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) }]
-        if let url = memo.url { acts.append(SlideAct(say("원본"), .open) { open(url) }) }
+        if let url = memo.url { acts.append(SlideAct(say("원본"), .out) { Inside.open(url, or: open) }) }
         if memo.state == .folded {
-            acts.append(SlideAct(say("다시 담기"), .undo) { plop.press(memo: memo.id, .unfold) })
+            acts.append(SlideAct(say("다시 담기"), .unarchive) { plop.press(memo: memo.id, .unfold) })
         } else if memo.state != .applied {
             acts.append(SlideAct(say("보관"), .archive) { plop.fold(memos: [memo.id]) })
         }
@@ -153,7 +153,7 @@ struct MemoMenu {
     let rename: () -> Void
     /// 이름만 고치는지 글까지 고치는지에 맞는 말.
     var renames = say("이름 바꾸기")
-    /// 옆에 판을 하나 더 띄워야 하는 것(알릴 때, 프로젝트).
+    /// 옆에 판을 하나 더 띄워야 하는 것(알릴 때).
     let ask: (Hand.Deed) -> Void
     /// 보관한 뒤에 갈 데(메모 화면에서 했을 때). 지운 것은 그 화면이 스스로 알아챈다.
     var gone: () -> Void = {}
@@ -183,17 +183,26 @@ struct MemoMenu {
         [
             MenuItem(renames, .rename, action: rename),
             MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
-            MenuItem(say("프로젝트에 잇기"), .project) { ask(.move) },
+            MenuItem(say("프로젝트에 잇기"), .project, under: projects),
         ] + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
             + source
     }
 
-    private var source: [MenuItem] { memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? [] }
+    private var projects: [[MenuItem]] {
+        [
+            (plop.projects.cards.value ?? []).map { card in
+                MenuItem(card.name, chosen: card.name == memo.project) { plop.set(project: card.name, memo: memo.id) }
+            },
+            [MenuItem(say("프로젝트 없음"), chosen: memo.project == nil) { plop.set(project: nil, memo: memo.id) }],
+        ]
+    }
+
+    private var source: [MenuItem] { memo.url.map { url in [MenuItem(say("원본 열기"), .out) { Inside.open(url, or: open) }] } ?? [] }
 
     private var put: [MenuItem] {
         [
             memo.state == .folded
-                ? MenuItem(say("다시 담기"), .undo) { plop.press(memo: memo.id, .unfold) }
+                ? MenuItem(say("다시 담기"), .unarchive) { plop.press(memo: memo.id, .unfold) }
                 : MenuItem(say("보관"), .archive) {
                     plop.fold(memos: [memo.id])
                     gone()
@@ -215,10 +224,6 @@ struct MemoPanel: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        switch deed {
-        case .later: LaterMenu { plop.remind(memo: memo.id, at: $0) }
-        case .move: ProjectMenu(now: memo.project) { plop.set(project: $0, memo: memo.id) }
-        default: EmptyView()
-        }
+        if deed == .later { LaterMenu { plop.remind(memo: memo.id, at: $0) } }
     }
 }

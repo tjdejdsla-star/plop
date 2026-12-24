@@ -155,5 +155,8 @@
   "지켜보는 것": "Watching",
   "지켜볼 서버 · “블로그 멈추면 알려 줘”": "A server to watch · “Tell me if the blog goes down”",
   "최근 신호": "Recent signals",
-  "포트 %@": "Port %@"
+  "포트 %@": "Port %@",
+  "길게 누르면 지금 하기, 예약 지우기": "Touch and hold to run now or delete",
+  "새 예약 만들기. plop 에게 말로 맡기기": "New schedule. Just tell plop",
+  "지금 실행": "Run now"
 }

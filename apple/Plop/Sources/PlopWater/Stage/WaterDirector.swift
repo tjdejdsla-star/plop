@@ -20,6 +20,8 @@ public final class WaterDirector {
     private(set) var flight: Int?
 
     @ObservationIgnored var mind: Mind
+    /// 쉬는 자리(창에서).
+    @ObservationIgnored var frame: CGRect?
     /// 줄에 앉는 방울의 반지름(포인트). 정하지 않으면 큰 물방울의 크기를 따라간다.
     @ObservationIgnored public var seatRadius: Double? { didSet { if seatRadius != oldValue { fitSeats() } } }
     /// 다시 그려야 할 때 부른다.
@@ -58,7 +60,9 @@ public final class WaterDirector {
     public func appear() {
         guard !mind.isWanted else { return }
         mind.isBrief = leftAt.map { $0.duration(to: .now) < .seconds(30) } ?? false
+        mind.isSettled = WaterOpening.isCovering
         mind.isWanted = true
+        WaterOpening.shown = self
         changed()
     }
     /// 다른 화면으로 넘어간다. 물방울은 제자리에서 스러진다.

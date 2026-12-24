@@ -233,5 +233,13 @@
   "간단히 자세히 활동 칸": "brief detailed activity panel view",
   "보기 방식": "View",
   "생각나는 대로 쓰세요": "Write whatever comes to mind",
-  "맡겼어요": "Sent"
+  "맡겼어요": "Sent",
+  "빠른 입력": "Quick entry",
+  "이미 답한 확인이에요": "Already answered",
+  "다른 곳에서 먼저 답했거나 시간이 지나 닫혔어요.": "It was answered elsewhere or has expired.",
+  "%@. 앱을 열어 다시 답해 주세요.": "%@. Open the app and answer again.",
+  "전하지 못했어요": "Couldn’t send it",
+  "%@. 앱을 열어 다시 해 주세요.": "%@. Open the app and try again.",
+  "plop 시작 화면": "plop is opening",
+  "누르면 건너뛰어요": "Tap to skip"
 }

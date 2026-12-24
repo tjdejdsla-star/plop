@@ -18,6 +18,7 @@ public struct GlanceGallery: View {
         switch page {
         case "share": ShareSheet(Self.sharing(.line))
         case "share-memo": ShareSheet(Self.sharing(.memo))
+        case "share-text": ShareSheet(Sharing(given: "", links: [], files: [], kind: .line, note: say("서른두 권을 한 표로 모았어요")))
         case "share-trouble": ShareSheet(Self.sharing(.line, trouble: say("영상은 하나에 70MB 까지예요")))
         default:
             VStack(spacing: 20) { shelf }
@@ -30,9 +31,14 @@ public struct GlanceGallery: View {
         switch page {
         case "large":
             tile(.large) { NowFace(kept: .sample, size: .large) }
-            tile(.large) { TurnFace(kept: Self.many, size: .large) }
+            tile(.medium) { NowFace(kept: Self.stuck, size: .medium) }
+            HStack(spacing: 24) {
+                tile(.small) { NowFace(kept: Self.stuck, size: .small) }
+                tile(.small) { TurnFace(kept: Self.many, size: .small) }
+            }
         case "made":
             tile(.large) { MadeFace(kept: Self.pictured, size: .large, pictures: Self.album) }
+            tile(.medium) { MadeFace(kept: .sample, size: .medium, pictures: Self.album) }
             tile(.medium) { MadeFace(kept: Self.pictured, size: .medium, pictures: Self.album) }
         case "lock": lock
         case "quiet": quiet
@@ -81,7 +87,7 @@ public struct GlanceGallery: View {
             tile(.small) { TurnFace(kept: Kept(), size: .small) }
             tile(.small) { NowFace(kept: Self.stale, size: .small) }
         }
-        tile(.medium) { TurnFace(kept: Self.slipped, size: .medium) }
+        tile(.large) { NowFace(kept: Kept(), size: .large) }
         tile(.medium) { MadeFace(kept: Kept(), size: .medium) }
     }
 
@@ -126,7 +132,7 @@ public struct GlanceGallery: View {
         if let one = DoingState(Self.working.glance), let asks = DoingState(Kept.sample.glance) {
             banner(one)
             banner(asks)
-            banner(.over(Kept.sample.glance, after: one))
+            banner(.over(after: one))
             banner(one, isStale: true)
             HStack(spacing: 40) {
                 island(one)
@@ -141,8 +147,8 @@ public struct GlanceGallery: View {
 
     private func island(_ state: DoingState) -> some View {
         HStack(spacing: 60) {
-            DoingMark(state: state, side: 18)
-            Text(state.short).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+            Glyph(.plop, 15)
+            DoingMark(state: state, side: 8)
         }
         .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 37).background(.black, in: Capsule())
     }
@@ -168,9 +174,9 @@ public struct GlanceGallery: View {
         return kept
     }
 
-    private static var slipped: Kept {
+    private static var stuck: Kept {
         var kept = Kept.sample
-        kept.slip = Kept.Slip(ask: "ask:7", line: Fault.away.line, at: .now)
+        kept.glance.stuck = kept.glance.works.removeFirst()
         return kept
     }
 

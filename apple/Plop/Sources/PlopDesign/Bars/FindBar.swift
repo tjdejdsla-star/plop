@@ -35,6 +35,7 @@ public struct FindBar: View {
         .contentShape(Capsule())
         .onTapGesture { typing = true }
         .glass(Capsule())
+        .keepsKeys()
         .padding(.horizontal, Extent.barSide)
         .padding(.top, 14)
         .padding(.bottom, 12)

@@ -101,7 +101,7 @@ struct HomePill: View {
             .background(Tone.turnFill, in: .bubble)
             .contentShape(.bubble)
         }
-        .buttonStyle(DimStyle())
+        .buttonStyle(PressStyle())
         .seenThroughWater(count)
         .accessibilityElement()
         .accessibilityLabel(say("내 차례 \(count)개"))

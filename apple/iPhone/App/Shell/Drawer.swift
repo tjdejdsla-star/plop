@@ -29,6 +29,13 @@ import SwiftUI
     }
 
     func open() { go(to: true, speed: 0) }
+
+    /// 움직임 없이 열린 채로 둔다.
+    func settle() {
+        (part, over, speed, overSpeed, hold) = (1, 0, 0, 0, nil)
+        (isOpen, isAway, isShown, isMoving) = (true, true, true, false)
+    }
+
     func close() { go(to: false, speed: 0) }
 
     /// 새 화면이 서랍 밑에 다 놓인 뒤에 물러난다.
@@ -106,11 +113,12 @@ struct DrawerLayer: View {
 
     var body: some View {
         GeometryReader { space in
-            let width = space.size.width, column = min(420, width), slip = isCalm ? 0 : min(142, column * 0.31)
+            // 펼친 아이폰에서는 화면의 열에 넷쯤만 쓴다
+            let width = space.size.width, column = width < 600 ? min(420, width) : min(420, max(350, width * 0.42)), slip = isCalm ? 0 : min(142, column * 0.31)
             ZStack(alignment: .bottomLeading) {
                 Mist(drawer: drawer).ignoresSafeArea()
                 VStack(spacing: 0) {
-                    DrawerList(isShown: drawer.isAway).modifier(Rise(drawer: drawer, from: 0.47, over: 0.44, slip: slip))
+                    DrawerList(isShown: drawer.isAway).dynamicTypeSize(...DynamicTypeSize.accessibility2).modifier(Rise(drawer: drawer, from: 0.47, over: 0.44, slip: slip))
                     foot.modifier(Rise(drawer: drawer, from: 0.74, over: 0.23, slip: 0))
                 }
                 .frame(width: column)

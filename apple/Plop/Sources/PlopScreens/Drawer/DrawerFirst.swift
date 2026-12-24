@@ -68,9 +68,7 @@ struct DrawerFirst: View {
 
     private func start(_ task: FirstRun.Task) {
         switch task {
-        case .send:
-            stand(.home)
-            plop.pens[.home].put(say("이번 주말에 갈 만한 전시를 세 곳 찾아 줘"))
+        case .send: stand(.home)
         case .phone: go(.settings(.phones))
         case .schedule: stand(.auto(.bookings))
         }

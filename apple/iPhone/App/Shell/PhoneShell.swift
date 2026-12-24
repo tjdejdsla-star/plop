@@ -113,7 +113,10 @@ struct PhoneShell: View {
         knock = nil
         drawer.close()
         switch new {
-        case .place(let place): paths.land(place)
+        case .place(let place):
+            paths.land(place)
+            // 뒤로 가면 다른 스레드도 보이게 서랍을 밑에 열어 둔다
+            if width != .regular, case .thread = place { drawer.settle() }
         case .pair, .torn: paths.go(.pair)
         case .write(let text):
             paths.go(.home)
@@ -168,6 +171,7 @@ private struct Hold: ViewModifier {
             .environment(\.isTour, isTour)
             .environment(\.stand, Go { place in drawer.close { paths.stand(place) } })
             .environment(\.go, Go { place in
+                if drawer.isOpen, !isWide, case .settings = place { return UIWindow.unveil { paths.go(place) } }
                 paths.go(place)
                 // 밀려 들어온 화면은 서랍까지 덮는다. 첫 화면으로 갔거나 옆에 펼쳐질 때만 비킨다
                 if drawer.isOpen, isWide || paths[paths.tab].isEmpty { drawer.close() }
@@ -213,6 +217,21 @@ private struct JoinedNote: View {
 }
 
 private extension UIWindow {
+    /// 서랍에서 고른 설정은 밀려 들어오지 않는다. 제자리에 놓이고, 그 위를 덮고 있던 서랍의 모습이 걷힌다.
+    /// 서랍은 밑에 열린 채로 남아, 뒤로 가면 거기로 돌아온다.
+    static func unveil(_ act: () -> Void) {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let window, !UIAccessibility.isReduceMotionEnabled, let veil = window.snapshotView(afterScreenUpdates: false) else { return act() }
+        window.addSubview(veil)
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still, act)
+        UIView.animate(springDuration: 0.32, bounce: 0, delay: 0.05) {
+            veil.alpha = 0
+            veil.transform = CGAffineTransform(translationX: -min(130, window.bounds.width * 0.31), y: 0)
+        } completion: { _ in veil.removeFromSuperview() }
+    }
+
     /// 보이는 화면의 맨 위로. 화면마다 구르는 것을 따로 알릴 필요가 없게 시스템의 것을 찾아 굴린다.
     static func climb() {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first

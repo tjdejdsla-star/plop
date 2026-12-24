@@ -17,7 +17,7 @@ public nonisolated enum Delivery {
 
         public var line: String {
             switch self {
-            case .alone: say("먼저 plop 앱에서 컴퓨터를 이어 주세요")
+            case .alone: say("plop 과 연결이 풀렸어요. 앱에서 내 Mac 을 다시 연결해 주세요")
             case .failed(let why): why
             }
         }

@@ -71,7 +71,7 @@ private struct BookingMenu: ViewModifier {
             [[
                 MenuItem(say("지금 하기"), .play) { plop.press(booking: booking.id, .run) },
                 MenuItem(say("고치기"), .rename) { go(.booking(booking.id)) },
-                MenuItem(say("예약 지우기"), .trash) { plop.press(booking: booking.id, .cancel) },
+                MenuItem(say("예약 지우기"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) },
             ]]
         }
     }
@@ -88,13 +88,20 @@ private struct BookingTile: View {
     var body: some View {
         Button { go(.booking(booking.id)) } label: { face }
             .buttonStyle(DimStyle())
+            .accessibilityHint(say("길게 누르면 지금 하기, 예약 지우기"))
             .overlay(alignment: .topTrailing) {
                 Knob(booking.title, Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) })
                     .padding(.top, 16).padding(.trailing, 12)
             }
             .opacity(booking.isOn ? 1 : 0.5)
-            .animation(Move.small, value: booking.isOn)
+            .animation(.easeOut(duration: 0.3), value: booking.isOn)
             .modifier(BookingMenu(booking: booking))
+            .tileSlides {
+                [
+                    SlideAct(say("지금 실행"), .play) { plop.press(booking: booking.id, .run) },
+                    SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) },
+                ]
+            }
     }
 
     private var face: some View {
@@ -162,7 +169,7 @@ private struct AddTile: View {
             .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Tone.deep, lineWidth: 1.5) }
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel(say("새 예약"))
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(say("새 예약 만들기. plop 에게 말로 맡기기"))
     }
 }

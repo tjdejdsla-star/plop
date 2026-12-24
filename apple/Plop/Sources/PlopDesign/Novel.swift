@@ -13,6 +13,10 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case outside
     /// Mac: 메뉴 막대에서 보낸 말의 답을 그 창에서 받기.
     case bar
+    /// 위젯과 잠금 화면에서 바로 답하기.
+    case reply
+    /// 아이콘을 길게 누르면 새 스레드, 내 차례, 찾기로 바로 가기.
+    case touch
 
     private static let chosen: Set<Self> = []
 

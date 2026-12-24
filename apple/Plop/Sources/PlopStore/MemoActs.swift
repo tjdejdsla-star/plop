@@ -33,6 +33,24 @@ extension Plop {
 
     // MARK: 메모 하나
 
+    /// 이름이나 글을 고친다. 바뀐 것만 보낸다. 닿지 않았으면 거짓이고 까닭은 알림으로 뜬다.
+    public func edit(memo: Int, name: String?, words: String?) async -> Bool {
+        let edit = { (memo: inout Memo) in
+            if let name { memo.title = name }
+            if let words { (memo.note, memo.said) = (words, words) }
+        }
+        let page = memos.page.cover { page in
+            if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
+        }
+        let open = memos.cover(memo, edit)
+        let isDone = await act(API.edit(memo: memo, name: name, words: words), isSeen: true) { echo in
+            page(echo != nil)
+            open(echo != nil)
+        }.value
+        if isDone { tell(say("고쳤어요")) }
+        return isDone
+    }
+
     public func set(project: String?, memo: Int) { change(memo, API.set(project: project, memo: memo)) { $0.project = project } }
 
     /// 그때 다시 알려 준다. 본체는 내일 아침으로만 걸 수 있어, 다른 때면 걸린 알림의 때를 바로 고친다.
@@ -58,16 +76,20 @@ extension Plop {
     public func findTips() { act(API.moreTips, memos.tips.cover { $0.isBusy = true }) }
 
     public func keep(tip: Tip) {
-        act(API.tip(tip.id, .keep), memos.tips.cover { page in
+        let cover = memos.tips.cover { page in
             page.fresh.removeAll { $0.id == tip.id }
             page.hidden.removeAll { $0.id == tip.id }
             page.kept.insert(tip, at: 0)
-        })
+        }
+        act(API.tip(tip.id, .keep), isSeen: true) {
+            cover($0 != nil)
+            if $0 != nil { self.tell(say("메모에 담았어요")) }
+        }
     }
 
     /// 관심 없다고 넘긴다. 되돌리는 자리가 화면 아래에 늘 있어 따로 묻지 않는다.
     public func hide(tip: Tip) {
-        later(say("관심 없는 것으로 넘겼어요"), API.tip(tip.id, .hide), memos.tips.cover { page in
+        later(say("관심 없음으로 넘겼어요"), API.tip(tip.id, .hide), memos.tips.cover { page in
             page.fresh.removeAll { $0.id == tip.id }
             page.kept.removeAll { $0.id == tip.id }
             page.hidden.insert(tip, at: 0)

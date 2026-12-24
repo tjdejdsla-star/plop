@@ -5,6 +5,12 @@ import Foundation
 extension API {
     /// 보관한 메모를 모두 지운다.
     public static let clearFolded = post("/memos/clear", ["state": "folded"])
+
+    /// 이름과 글을 한 번에 고친다. 바뀌지 않은 것은 빼고 보낸다.
+    public static func edit(memo: Int, name: String?, words: String?) -> Call {
+        post("/memos/\(memo)/edit", .object(["title": name, "text": words].compactMapValues { $0.map(JSON.string) }))
+    }
+
     /// 메모를 프로젝트에 잇는다. nil 이면 뗀다.
     public static func set(project: String?, memo: Int) -> Call { post("/memos/\(memo)", ["program": .string(project ?? "")]) }
 

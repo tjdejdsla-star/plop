@@ -26,7 +26,6 @@
   "답변 끝": "Done",
   "답이 아래에 더 있어요. 누르면 다음 부분으로 내려가요": "There is more of the answer below. Tap to scroll to the next part",
   "답하는 중": "Answering",
-  "대화 기록, 새 답이 있어요": "Chat History, new reply",
   "더 오래된 말": "Older",
   "도중에 멈춤": "Stopped partway",
   "링크 열기": "Open link",
@@ -62,5 +61,6 @@
   "프로젝트에서 모두 보기": "See all in the project",
   "한 줄 맡겨 보기": "Hand off one line",
   "한도가 풀리면 보내요": "Sends when the limit resets",
-  "확인 중": "Checking"
+  "확인 중": "Checking",
+  "대화 기록, 새 답": "Chat history, new answer"
 }

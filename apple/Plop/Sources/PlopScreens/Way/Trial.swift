@@ -19,6 +19,7 @@ import PlopStore
 ///     -more YES           서랍과 설정의 "더 보기"를 펼친 채로
 ///     -typing YES         첫 화면을 글을 쓰는 모습으로
 ///     -drop tell|think|work   첫 화면의 물방울이 마지막 답을 바로 내쉰다 | 고민한다 | 일한다
+///     -opening play|1.4   앱을 켤 때의 장면을 보인다. 숫자면 그 초에 멈춘 채로
 ///     -start hello|scan|fail|first|notice|tour|missing   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
@@ -31,6 +32,7 @@ public nonisolated struct Trial: Sendable {
     static var isTyping: Bool { UserDefaults.standard.bool(forKey: "typing") }
     static var drop: String? { UserDefaults.standard.string(forKey: "drop") }
     static var showsMore: Bool { UserDefaults.standard.bool(forKey: "more") }
+    public static var opening: String? { UserDefaults.standard.string(forKey: "opening") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 
     private struct Laid: Kindred {

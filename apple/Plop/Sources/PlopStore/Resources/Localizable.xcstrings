@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ 서버를 지켜볼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watching %@"
+          }
+        }
+      }
+    },
     "%@ 컴퓨터를 뗐어요": {
       "localizations": {
         "en": {
@@ -241,12 +251,12 @@
         }
       }
     },
-    "관심 없는 것으로 넘겼어요": {
+    "관심 없음으로 넘겼어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marked not interested"
+            "value": "Marked as not interested"
           }
         }
       }
@@ -361,16 +371,6 @@
         }
       }
     },
-    "더는 지켜보지 않아요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No longer watching"
-          }
-        }
-      }
-    },
     "둘 다 살려 합치고 있어요": {
       "localizations": {
         "en": {
@@ -471,6 +471,16 @@
         }
       }
     },
+    "메모에 담았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to Memos"
+          }
+        }
+      }
+    },
     "받고 있어요. 다 받으면 붙일지 물어볼게요": {
       "localizations": {
         "en": {
@@ -497,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archived"
+          }
+        }
+      }
+    },
+    "뺐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
           }
         }
       }
@@ -623,12 +643,12 @@
         }
       }
     },
-    "지금 시작했어요": {
+    "지금 시작하라고 전했어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started"
+            "value": "Asked it to start now"
           }
         }
       }

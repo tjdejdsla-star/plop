@@ -23,7 +23,7 @@ public struct WriteBar: View {
     }
 
     public var body: some View {
-        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, sent: sent).id(target)
+        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, sent: sent).id(target).keepsKeys()
     }
 }
 
@@ -80,7 +80,7 @@ private struct WriteBox: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         }
         .padding(.top, pick(0, pen.target == .home ? 6 : 12))
-        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + 6 } }
+        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.keepsKeys().alignmentGuide(.top) { $0[.bottom] + 6 } }
         .takesDrops(pen, plop)
         .onChange(of: pen.text) { heard() }
         .onChange(of: ears.words) { pen.text = ears.words }

@@ -23,7 +23,6 @@
   "가지 이름을 바꿨어요": "Branch renamed",
   "견주기를 멈췄어요": "Stopped comparing",
   "고쳤어요": "Changed",
-  "관심 없는 것으로 넘겼어요": "Marked not interested",
   "기능을 지웠어요": "Deleted the feature",
   "기억에서 지웠어요": "Removed from memory",
   "기억을 모두 지웠어요": "Cleared all memories",
@@ -35,7 +34,6 @@
   "내 차례예요": "Your turn",
   "답을 읽지 못했어요. plop 을 새 판으로 바꿔 주세요.": "Couldn't read the answer. Please update plop.",
   "답이 늦어요. 잠시 뒤에 다시 해 주세요.": "The answer is taking too long. Please try again in a moment.",
-  "더는 지켜보지 않아요": "No longer watching",
   "둘 다 살려 합치고 있어요": "Merging both sides",
   "링크를 닫았어요": "Link closed",
   "멈춘 일이 있어요": "A job stopped",
@@ -63,7 +61,6 @@
     "one": "Stopping %lld task",
     "other": "Stopping all %lld tasks"
   },
-  "지금 시작했어요": "Started",
   "지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.": "This can't be done right now. Please try again in a moment.",
   "처음 안내를 다시 보여 드릴게요": "The welcome guide will show again",
   "처음부터 다시 해요": "Starting over",
@@ -76,5 +73,10 @@
   "했어요": "Done",
   "허용을 거뒀어요": "Took back the permission",
   "허용하거나 거절해 주세요": "Allow or deny it",
-  "지웠어요": "Deleted"
+  "지웠어요": "Deleted",
+  "관심 없음으로 넘겼어요": "Marked as not interested",
+  "메모에 담았어요": "Added to Memos",
+  "지금 시작하라고 전했어요": "Asked it to start now",
+  "뺐어요": "Removed",
+  "%@ 서버를 지켜볼게요": "Watching %@"
 }

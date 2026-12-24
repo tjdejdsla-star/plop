@@ -1,77 +1,70 @@
 #if os(iOS)
+import PlopData
 import PlopDesign
 import SwiftUI
 import WidgetKit
 
-/// 잠금 화면의 동그라미, 네모, 한 줄.
+/// 잠금 화면의 동그라미. 얼마나 했는지는 고리로, 내 차례는 수로 보인다.
 struct RoundFace: View {
     let kept: Kept
 
     var body: some View {
         let glance = kept.glance
+        let isIdle = glance.now == nil && glance.asks.isEmpty && kept.problem == nil
         ZStack {
             AccessoryWidgetBackground()
-            if let share = glance.works.first?.share {
-                Circle().trim(from: 0, to: share).stroke(.primary, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).padding(2)
-            } else if !glance.works.isEmpty {
-                Circle().stroke(.primary.opacity(0.5), lineWidth: 4).padding(2)
-            }
-            if !glance.asks.isEmpty {
-                Text("\(glance.asks.count)").font(.system(size: 24, weight: .semibold)).monospacedDigit().minimumScaleFactor(0.6).padding(10)
+            if isIdle {
+                Glyph(.write, 20, .medium)
             } else {
-                Glyph(glance.works.isEmpty ? .write : .plop, 21, .medium)
+                Circle().stroke(.primary.opacity(0.25), lineWidth: 4.5).padding(4)
+                Circle().trim(from: 0, to: glance.now?.share ?? 0).stroke(.primary, style: StrokeStyle(lineWidth: 4.5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(4)
+                if glance.asks.isEmpty { Glyph(.plop, 24) } else { Text(String(glance.asks.count)).font(.system(size: 22, weight: .semibold)).monospacedDigit() }
             }
         }
-        .widgetAccentable()
         .accessibilityElement()
-        .accessibilityLabel(kept.words)
+        .accessibilityLabel(isIdle ? say("plop 에 쓰기") : !glance.asks.isEmpty ? say("내 차례 \(glance.asks.count)개") : glance.now?.title ?? "plop")
     }
 }
 
+/// 잠금 화면의 네모.
 struct BarFace: View {
     let kept: Kept
 
     var body: some View {
-        let glance = kept.glance
+        let glance = kept.glance, now = kept.problem == nil ? glance.now : nil
         VStack(alignment: .leading, spacing: 3) {
-            if kept.trouble == .alone {
-                line(say("컴퓨터를 이어 주세요"))
-            } else if let ask = glance.asks.first {
-                HStack(spacing: 5) {
-                    Circle().frame(width: 7, height: 7).widgetAccentable()
-                    line(glance.asks.count > 1 ? say("내 차례 \(glance.asks.count)") : say("내 차례"))
-                }
-                Text(ask.text.bound).font(.system(size: 14)).lineLimit(2)
-            } else if let work = glance.works.first {
-                line(work.title)
-                if let share = work.share { ProgressView(value: share).progressViewStyle(.linear).tint(.primary) }
-                Text(work.now ?? say("하는 중")).font(.system(size: 14)).foregroundStyle(.secondary).lineLimit(work.share == nil ? 2 : 1)
-            } else {
-                line(say("쉬는 중"))
-                Text(say("누르면 바로 써요")).font(.system(size: 14)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Glyph(.plop, 11)
+                Text(kept.problem ?? now?.title ?? glance.ask?.text ?? say("쉬는 중")).font(.system(size: 14, weight: .semibold)).tracking(-0.2).lineLimit(1)
+            }
+            if let now {
+                Walk(share: now.share).padding(.vertical, 2)
+                // 막힌 일은 아래에 내 차례의 수가 나온다
+                if glance.stuck == nil { Text(now.step?.title ?? now.now ?? say("작업 중")).font(.system(size: 12)).lineLimit(1) }
+            }
+            if let hint = kept.hint ?? count(glance) ?? (now == nil ? say("맡긴 일이 없어요") : nil) {
+                Text(hint).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
-    private func line(_ text: String) -> some View { Text(text).font(.system(size: 15, weight: .semibold)).lineLimit(1) }
+    private func count(_ glance: Glance) -> String? { glance.asks.isEmpty ? nil : say("내 차례 \(glance.asks.count)") }
 }
 
+/// 잠금 화면의 시계 위 한 줄.
 struct LineFace: View {
     let kept: Kept
 
     var body: some View {
-        Label { Text(kept.words) } icon: { Image(systemName: kept.glance.asks.isEmpty ? "drop.fill" : "circle.inset.filled") }
-    }
-}
-
-extension Kept {
-    /// 한 줄로 말한 지금.
-    var words: String {
-        if trouble == .alone { return say("컴퓨터를 이어 주세요") }
-        if !glance.asks.isEmpty { return say("내 차례 \(glance.asks.count)") }
-        return glance.works.first?.title ?? say("쉬는 중")
+        if let problem = kept.problem {
+            Text(problem)
+        } else if !kept.glance.asks.isEmpty {
+            Text(say("plop 내 차례 \(kept.glance.asks.count)"))
+        } else {
+            Text(kept.glance.now?.title ?? say("plop 쉬는 중"))
+        }
     }
 }
 #endif

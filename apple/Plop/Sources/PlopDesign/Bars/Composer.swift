@@ -33,6 +33,7 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
     public var body: some View {
         plate
             .environment(\.glassRoom, .panel)
+            .keepsKeys()
             .frame(maxWidth: most)
             .padding(.horizontal, Extent.barSide)
             .padding(.bottom, foot)

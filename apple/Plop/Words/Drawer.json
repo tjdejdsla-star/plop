@@ -15,7 +15,6 @@
   "대화 기록": "Chat History",
   "둘러보는 중": "Demo",
   "맨 위에 고정": "Pin to Top",
-  "불러오지 못했어요 · 다시": "Couldn’t load · Retry",
   "사용량 보기": "Shows usage",
   "새 대화": "New Chat",
   "스레드 없음": "No threads",
@@ -25,5 +24,7 @@
   "전송 실패": "Not sent",
   "처음 해 볼 것 닫기": "Dismiss first steps",
   "프로젝트 열기": "Open Project",
-  "프로젝트별 보기": "By Project"
+  "프로젝트별 보기": "By Project",
+  "%@ 스레드 %lld개 더 보기": "Show %2$lld more threads in %1$@",
+  "불러오지 못했어요. 다시 불러오기": "Couldn’t load. Try again"
 }

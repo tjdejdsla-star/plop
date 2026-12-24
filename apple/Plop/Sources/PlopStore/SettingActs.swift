@@ -13,7 +13,7 @@ extension Plop {
         switch act {
         case .cancel: later(say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
         // 본체의 말에는 "8번 예약"처럼 화면에 없는 번호가 들어 있다
-        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(say("지금 시작했어요")) } }
+        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(say("지금 시작하라고 전했어요")) } }
         case .pause, .resume:
             let cover = guess { world in
                 if let i = world.bookings.firstIndex(where: { $0.id == booking }) { world.bookings[i].isOn = act == .resume }
@@ -57,11 +57,12 @@ extension Plop {
     /// 멈추면 알려 주게 한다.
     public func watch(url: String, name: String? = nil) { act(API.watch(url: url, name: name), auto.signals.cover { _ in }) }
     public func watch(_ program: Program) {
-        act(API.watch(program), auto.signals.cover { page in page.found.removeAll { $0.id == program.id } })
+        let cover = auto.signals.cover { page in page.found.removeAll { $0.id == program.id } }
+        act(API.watch(program), saying: say("\(program.name) 서버를 지켜볼게요")) { cover($0 != nil) }
     }
     public func stopOffering() { act(API.stopOffering, auto.signals.cover { $0.isOffering = false }) }
     public func unwatch(_ id: String) {
-        later(say("더는 지켜보지 않아요"), API.unwatch(id), auto.signals.cover { page in page.watched.removeAll { $0.id == id } })
+        later(say("뺐어요"), API.unwatch(id), auto.signals.cover { page in page.watched.removeAll { $0.id == id } })
     }
     /// 멈췄을 때 맡길지 물을까, 알리기만 할까.
     public func set(watched id: String, asks: Bool) {

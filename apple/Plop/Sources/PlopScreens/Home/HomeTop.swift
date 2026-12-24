@@ -19,7 +19,7 @@ private struct HomePulse: View {
             if isOnline, isRunning {
                 PlopDesign.Mark.running
             } else {
-                Circle().fill(isOnline ? Tone.text : Tone.trace).frame(width: 7, height: 7)
+                Circle().fill(isOnline ? Tone.muted : Tone.trace).frame(width: 7, height: 7)
                     .accessibilityElement()
                     .accessibilityLabel(isOnline ? say("연결됨") : say("연결 끊김"))
             }
@@ -64,7 +64,7 @@ private struct HomeTop: ViewModifier {
         content
             .topBar {
                 HeadBar("plop", shown: false, lead: openDrawer.map { open in .menu { open() } }) {
-                    GlassButton(.talk, isFresh ? say("대화 기록, 새 답이 있어요") : say("대화 기록")) { go(.record) }
+                    GlassButton(.talk, isFresh ? say("대화 기록, 새 답") : say("대화 기록")) { go(.record) }
                         .overlay(alignment: .topTrailing) {
                             Circle().fill(Tone.strong).frame(width: 7, height: 7).padding(11)
                                 .scaleEffect(isFresh ? 1 : 0.01).opacity(isFresh ? 1 : 0).allowsHitTesting(false)

@@ -18,6 +18,20 @@ import Testing
         #expect(glance.works.isEmpty && glance.nexts.count == 1)
     }
 
+    @Test func a_thread_held_by_my_answer_comes_first() throws {
+        var all = world(running: [thread(17, job: 20, plan: ["d", "c"])], jobs: [["id": 20, "title": "가", "status": "running"]])
+        var held = thread(18, job: 21, plan: ["d", "m"]).fields
+        held["need"] = ["kind": "ask", "text": "해도 될까요?", "ref": "ask:5", "acts": []]
+        all.pending = JSON.array([.object(held)]).all()
+        let glance = Glance(all)
+        #expect(glance.stuck?.id == "thread.18" && glance.now?.id == "thread.18" && glance.queue.map(\.id) == ["thread.17"])
+    }
+
+    @Test func work_without_steps_still_says_how_far_it_is() throws {
+        let glance = Glance(world(jobs: [["id": 20, "title": "가", "status": "running"], ["id": 21, "title": "나", "status": "queued"], ["id": 22, "title": "다", "status": "failed"]]))
+        #expect(glance.works.first?.share == 0.55 && glance.nexts.first?.share == 0.08 && glance.failed == 1)
+    }
+
     @Test func a_plain_question_can_be_answered_from_the_widget_weak_to_strong() throws {
         let glance = Glance(world(asks: [ask(11, "명령", ["allow", "deny", "once"])]))
         let mine = try #require(glance.asks.first)

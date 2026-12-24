@@ -142,11 +142,18 @@ public nonisolated enum Taste {
     /// 물방울이 낼 소리. 밤에는 작고 부드럽게.
     public static func sound(now: Date = .now) -> WaterSound {
         let kept = UserDefaults.standard
+        #if DEBUG
+        // 연습용 plop 을 누르고 찍는 동안 컴퓨터가 소리를 내지 않는다
+        if kept.object(forKey: "port") != nil, kept.object(forKey: Key.loudness) == nil { return WaterSound(volume: 0) }
+        #endif
         let loudness = kept.string(forKey: Key.loudness).flatMap(Loudness.init) ?? .usual
         let pack = kept.string(forKey: Key.pack).flatMap(WaterSound.Pack.init) ?? .bubble
         let hour = Calendar.current.component(.hour, from: now)
         return WaterSound(pack: pack, volume: loudness.volume, isNight: hour >= 22 || hour < 7)
     }
+
+    /// 앱의 이름, 아래 탭의 plop, 새 대화를 누르면 나는 한 방울 소리.
+    @MainActor public static func drip() { WaterTap.play(sound()) }
 
     /// 손끝의 톡이 얼마나 센지. 0 이면 없다. 아이폰에만 있다.
     public static var touches: Double { (UserDefaults.standard.string(forKey: Key.touch).flatMap(Touch.init) ?? .low).force }
