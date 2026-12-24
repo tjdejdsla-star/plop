@@ -50,7 +50,7 @@ public struct Chooser<Value: Hashable>: View {
             track
             rolling
         }
-        .background(look == .track ? Tone.fill : .clear, in: Capsule())
+        .background(look == .track ? Tone.fill : .clear, in: pan)
         .background(alignment: .bottom) { if look == .line { Hairline() } }
         .feel(chosen)
     }
@@ -60,7 +60,7 @@ public struct Chooser<Value: Hashable>: View {
         ScrollViewReader { place in
             ScrollView(.horizontal) { track }
                 .scrollIndicators(.hidden)
-                .clipShape(look == .track ? AnyShape(Capsule()) : AnyShape(Rectangle()))
+                .clipShape(look == .track ? pan : AnyShape(Rectangle()))
                 .onChange(of: chosen, initial: true) { was, now in
                     withAnimation(calm || was == now ? nil : .smooth(duration: 0.3)) { place.scrollTo(now, anchor: .center) }
                 }
@@ -77,18 +77,21 @@ public struct Chooser<Value: Hashable>: View {
             }
         }
         .modifier(Slide(look: look))
-        .padding(look == .track ? 3 : 0)
+        .padding(look == .track ? pick(2, 3) : 0)
     }
+
+    /// 회색 자리의 모양. Mac 은 모서리만 둥근 낮은 칸이다.
+    private var pan: AnyShape { pick(AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous)), AnyShape(Capsule())) }
 
     private func segment(_ choice: Choice<Value>, on: Bool) -> some View {
         HStack(spacing: pick(5, 6)) {
             if let icon = choice.icon { Glyph(icon, pick(13, 15), .medium, filled: on) }
             // 굵기가 바뀌어도 칸 너비가 그대로이게, 굵은 글의 자리를 미리 잡는다
             Text(choice.title).type(step, .semibold).lineLimit(1).hidden()
-                .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : .medium).lineLimit(1).fixedSize() }
+                .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : look == .track ? .regular : .medium).lineLimit(1).fixedSize() }
             if choice.count > 0 { Text("\(choice.count)").type(.sub, .medium).opacity(0.7) }
         }
-        .foregroundStyle(on ? Tone.strong : Tone.faint)
+        .foregroundStyle(on ? Tone.strong : look == .track ? pick(Tone.muted, Tone.faint) : Tone.faint)
         .padding(.horizontal, side)
         .frame(maxWidth: wide ? .infinity : nil)
         .frame(minHeight: height)
@@ -110,7 +113,7 @@ public struct Chooser<Value: Hashable>: View {
     private var height: CGFloat {
         switch look {
         case .line: pick(36, 42)
-        case .track: pick(26, 34)
+        case .track: pick(24, 34)
         case .plate: pick(26, 34)
         }
     }
@@ -137,7 +140,7 @@ private struct Slide: ViewModifier {
                 .allowsHitTesting(false)
             }
             .transformPreference(SpotKey.self) { $0 = nil }
-        case .track: content.dropSelection(.horizontal, radius: 100, tone: Tone.card)
+        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.card)
         case .plate: content.dropSelection(.horizontal, radius: Round.small)
         }
     }

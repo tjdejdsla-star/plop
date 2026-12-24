@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ %@에 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@ at %@"
+          }
+        }
+      }
+    },
     "%@ 남음": {
       "localizations": {
         "en": {
@@ -17,6 +27,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ is not answering, so %@ is carrying on"
+          }
+        }
+      }
+    },
+    "%@ 뒤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@"
           }
         }
       }
@@ -71,6 +91,16 @@
         }
       }
     },
+    "%lld분 뒤 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %lld min"
+          }
+        }
+      }
+    },
     "%lld분 전": {
       "localizations": {
         "en": {
@@ -111,12 +141,32 @@
         }
       }
     },
+    "%lld시간 %lld분 뒤 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %lld h %lld min"
+          }
+        }
+      }
+    },
     "%lld시간 남음": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld hr left"
+          }
+        }
+      }
+    },
+    "%lld시간 뒤 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets in %lld h"
           }
         }
       }
@@ -167,6 +217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 hours"
+          }
+        }
+      }
+    },
+    "Mac 안 쓸 때만": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only when the Mac is idle"
           }
         }
       }
@@ -247,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting"
+          }
+        }
+      }
+    },
+    "끔": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
           }
         }
       }
@@ -337,6 +407,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tomorrow"
+          }
+        }
+      }
+    },
+    "내일 낮": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tomorrow afternoon"
+          }
+        }
+      }
+    },
+    "내일 밤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tomorrow night"
+          }
+        }
+      }
+    },
+    "내일 새벽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "early tomorrow"
+          }
+        }
+      }
+    },
+    "내일 아침": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tomorrow morning"
           }
         }
       }
@@ -761,12 +871,62 @@
         }
       }
     },
+    "오늘 낮": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this afternoon"
+          }
+        }
+      }
+    },
+    "오늘 밤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tonight"
+          }
+        }
+      }
+    },
+    "오늘 새벽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "early today"
+          }
+        }
+      }
+    },
+    "오늘 아침": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this morning"
+          }
+        }
+      }
+    },
     "올리기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Publish"
+          }
+        }
+      }
+    },
+    "요약": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary"
           }
         }
       }
@@ -931,6 +1091,16 @@
         }
       }
     },
+    "전체 정보": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full details"
+          }
+        }
+      }
+    },
     "중요한 것만 확인해요": {
       "localizations": {
         "en": {
@@ -987,6 +1157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Terminal"
+          }
+        }
+      }
+    },
+    "파일명 포함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include file names"
           }
         }
       }
@@ -1057,6 +1237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
+          }
+        }
+      }
+    },
+    "항상": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always"
           }
         }
       }

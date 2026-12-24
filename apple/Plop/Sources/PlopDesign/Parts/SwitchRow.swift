@@ -15,11 +15,12 @@ public struct SwitchRow: View {
     }
 
     public var body: some View {
-        Row(title, sub: sub, action: { on.toggle() }) {
+        Row(title, sub: pick(nil, sub), action: { on.toggle() }) {
             if let icon { RowIcon(icon) }
         } tail: {
             KnobFace(on: on)
         }
+        .hover(words: sub)
         .feel(on)
         .accessibilityRepresentation { Toggle(title, isOn: $on) }
     }
@@ -48,7 +49,7 @@ struct KnobFace: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        let height: CGFloat = pick(20, 28), width: CGFloat = pick(34, 46), room: CGFloat = pick(2, 3)
+        let height: CGFloat = pick(20, 28), width: CGFloat = pick(36, 46), room: CGFloat = pick(2, 3)
         Capsule()
             .fill(on ? Tone.strong : Tone.deep)
             .frame(width: width, height: height)
@@ -66,6 +67,7 @@ struct KnobFace: View {
 }
 
 /// 값을 고르는 줄. 누르면 바로 옆에 작은 메뉴가 뜬다. 바깥 어딘가에 `popups()` 가 있어야 한다.
+/// Mac 은 고를 것이 몇 없으면 메뉴 대신 나란한 칸을 줄에 바로 둔다.
 /// `ValueRow("언어", $language, [Choice(.ko, "한국어"), Choice(.en, "English")])`
 public struct ValueRow<Value: Hashable>: View {
     private let title: String
@@ -85,14 +87,22 @@ public struct ValueRow<Value: Hashable>: View {
     }
 
     public var body: some View {
-        Row(title, sub: sub, action: { open.toggle() }) {
+        #if os(macOS)
+        if choices.count < 5, choices.allSatisfy({ $0.sub == nil && $0.icon == nil }) { spread } else { folded }
+        #else
+        folded
+        #endif
+    }
+
+    private var folded: some View {
+        Row(title, sub: pick(nil, sub), action: { open.toggle() }) {
             if let icon { RowIcon(icon) }
         } tail: {
             HStack(spacing: 5) {
                 // 아주 큰 글씨에서는 한 줄에 다 못 들어가 잘린다
-                Text(current).type(pick(.sub, .value)).foregroundStyle(open ? Tone.strong : pick(Tone.faint, Tone.muted))
+                Text(current).type(pick(.sub, .value)).foregroundStyle(open ? Tone.strong : Tone.muted)
                     .lineLimit(size.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.trailing)
-                Glyph(.choose, pick(9, 10), .semibold).foregroundStyle(pick(Tone.trace, Tone.faint))
+                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(Tone.faint)
             }
             .popup($open) {
                 MenuList(choices.map { choice in
@@ -100,9 +110,32 @@ public struct ValueRow<Value: Hashable>: View {
                 })
             }
         }
+        .hover(words: sub)
         .feel(chosen)
         .accessibilityValue(current)
     }
 
+    #if os(macOS)
+    private var spread: some View {
+        Row(title, sub: nil, action: nil) {
+            if let icon { RowIcon(icon) }
+        } tail: {
+            Chooser($chosen, choices, .track).fixedSize().accessibilityLabel(title)
+        }
+        .hover(words: sub)
+    }
+    #endif
+
     private var current: String { choices.first { $0.value == chosen }?.title ?? "" }
+}
+
+private extension View {
+    /// 줄의 풀이말. Mac 은 줄을 한 줄로 두고 손을 올리면 보인다.
+    @ViewBuilder func hover(words: String?) -> some View {
+        #if os(macOS)
+        help(words ?? "").accessibilityHint(words ?? "")
+        #else
+        self
+        #endif
+    }
 }

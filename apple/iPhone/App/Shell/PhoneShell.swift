@@ -29,6 +29,7 @@ struct PhoneShell: View {
             let floor = max(8, space.safeAreaInsets.bottom - 14), safe = space.safeAreaInsets.bottom
             if width == .regular { wide(floor: floor, safe: safe) } else { stack(floor: floor, safe: safe) }
         }
+        .overlay { if !isTour { MacMissing() } }
         .overlay(alignment: .top) { JoinedNote() }
         .modifier(hand)
         .furnished(by: plop)

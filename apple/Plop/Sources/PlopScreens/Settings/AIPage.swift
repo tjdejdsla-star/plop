@@ -27,21 +27,34 @@ private struct AIHome: View {
 
     var body: some View {
         SettingPage(Place.Setting.ai.title) {
+            #if os(macOS)
+            SettingLoaded(plop.settings.engines) { usable($0) }
+            SettingLoaded(plop.settings.accounts) { AccountsOnMac(accounts: $0) }
+            if let engines = plop.settings.engines.value {
+                SettingFold(holding: ["roles", "roles.choosing", "roles.saving", "list.find", "list.address"]) {
+                    choosing(engines)
+                    more(engines)
+                }
+            }
+            #else
             head
             SettingLoaded(plop.settings.accounts) { AccountGroup(accounts: $0) }
-            #if os(macOS)
-            GoogleGroup()
-            #endif
             SettingLoaded(plop.settings.engines) { engines in
                 choosing(engines)
-                SettingGroup(say("쓸 AI")) { ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { FamilyRow(family: $0) } }.here("list")
+                usable(engines)
                 SettingFold(holding: ["roles", "list.find", "list.address"]) { more(engines) }
             }
+            #endif
         }
         .task { await plop.settings.accounts.watch() }
         .task { await plop.settings.otherAIs.watch() }
     }
 
+    private func usable(_ engines: Engines) -> some View {
+        SettingGroup(say("쓸 AI")) { ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { FamilyRow(family: $0) } }.here("list")
+    }
+
+    #if os(iOS)
     private var head: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
@@ -51,8 +64,9 @@ private struct AIHome: View {
             Spacer(minLength: Space.medium)
             GlassButton(say("계정 추가"), nil, .main, size: .small) { go(.settings(.ai, at: "/add")) }
         }
-        .padding(.top, pick(0, 6))
+        .padding(.top, 6)
     }
+    #endif
 
     private func choosing(_ engines: Engines) -> some View {
         SettingGroup {
@@ -78,8 +92,8 @@ private struct AIHome: View {
                 Row(role.name, opens: true, action: { go(.settings(.ai, at: "/role/\(role.rawValue)")) }) { EmptyView() } tail: {
                     if let first {
                         HStack(spacing: 6) {
-                            EngineDot(first.ai.dot, side: 8).accessibilityHidden(true)
-                            Text(first.name).type(.value).foregroundStyle(Tone.muted)
+                            EngineDot(first.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
+                            Text(first.name).type(pick(.sub, .value)).foregroundStyle(Tone.muted)
                         }
                     }
                 }
@@ -151,17 +165,17 @@ private struct FamilyRow: View {
         let engine = family.engine
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 10) {
-                    EngineDot(engine.ai.dot, side: 8).accessibilityHidden(true)
-                    Text(engine.name).type(.row).foregroundStyle(engine.link == .ready ? Tone.text : Tone.faint)
+                HStack(spacing: pick(14, 10)) {
+                    EngineDot(engine.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
+                    Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(engine.link == .ready ? Tone.text : Tone.faint)
                 }
-                if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, 18) }
+                if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, pick(21, 18)) }
             }
             Spacer(minLength: 8)
             control
         }
         .padding(.horizontal, Space.row)
-        .frame(minHeight: line == nil ? 44 : 60)
+        .frame(minHeight: line == nil ? pick(41, 44) : pick(56, 60))
         .accessibilityElement(children: .contain)
     }
 
@@ -183,7 +197,7 @@ private struct FamilyRow: View {
                 plop.connect(engine: engine.id, fix)
             }
         } else {
-            Text(say("연결 안 됨")).type(.sub).foregroundStyle(Tone.trace)
+            Text(say("연결 안 됨")).type(.sub).foregroundStyle(pick(Tone.faint, Tone.trace))
         }
     }
 }

@@ -59,7 +59,7 @@ public struct GlassButton: View {
             taps += 1
             action()
         } label: { face }
-            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled))
+            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow))
             .accessibilityLabel(words)
             .feel(taps)
         if title == nil { button.tip(words, keys) } else { button }
@@ -70,7 +70,7 @@ public struct GlassButton: View {
             HStack(spacing: size == .small ? 5 : 7) {
                 if let icon { Glyph(icon, metric.icon, .semibold) }
                 Text(title)
-                    .type(metric.step, size == .small && !isInRow ? .medium : .semibold)
+                    .type(metric.step, size == .small && (isMac ? look == .plain : !isInRow) ? .medium : .semibold)
                     .multilineTextAlignment(.center)
                     .lineLimit(wide ? 2 : 1)
                     .minimumScaleFactor(0.8)
@@ -85,11 +85,11 @@ public struct GlassButton: View {
     }
 
     /// 설정의 줄 안에 든 작은 단추. 줄이 높아지지 않게 한 둘레 낮다.
-    private var isInRow: Bool { !isMac && row == .card && size == .small }
+    private var isInRow: Bool { row == .card && size == .small }
 
     private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
-        case .small: pick((28, 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 12))
+        case .small: pick((28, isInRow ? 12 : 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 12))
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
@@ -139,6 +139,7 @@ private struct GlassStyle: ButtonStyle {
     let look: GlassButton.Look
     let round: Bool
     let filled: Bool
+    let isInRow: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         GlassFace(style: self, pressed: configuration.isPressed, label: configuration.label)
@@ -174,6 +175,11 @@ private struct GlassFace<Label: View>: View {
         } else if style.look == .main {
             // Mac 의 뒤에 물러난 창에서는 유리가 색을 잃어 흰 글이 보이지 않는다. 그동안은 판으로 그린다
             ink.background(Tone.strong, in: Capsule().inset(by: inner)).opacity(pressed ? 0.7 : 1)
+        } else if isMac, style.isInRow, !style.round {
+            // Mac 의 설정 줄에서는 테두리만 있는 낮은 네모다
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            ink.background(over && enabled ? Tone.hover : .clear, in: shape).overlay { shape.strokeBorder(Tone.line, lineWidth: 1) }
+                .opacity(pressed ? 0.6 : 1)
         } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
         } else if room == .card, !style.round {
