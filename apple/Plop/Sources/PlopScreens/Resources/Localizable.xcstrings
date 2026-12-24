@@ -1687,6 +1687,16 @@
         }
       }
     },
+    "Finder·메모·캘린더를 다뤄요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works with Finder, Notes, and Calendar"
+          }
+        }
+      }
+    },
     "GitHub": {
       "localizations": {
         "en": {
@@ -1833,6 +1843,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disconnect anytime from your Mac or iPhone"
+          }
+        }
+      }
+    },
+    "Mac 권한 자세히": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac permissions in detail"
           }
         }
       }
@@ -2103,6 +2123,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screen Sharing is off on your Mac"
+          }
+        }
+      }
+    },
+    "Mac 이 잠겨 키를 꺼낼 수 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac is locked, so keys can't be taken out."
           }
         }
       }
@@ -2903,6 +2933,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "From the plop home screen"
+          }
+        }
+      }
+    },
+    "plop 켜진 동안 늘 깨워 두기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep awake whenever plop is open"
           }
         }
       }
@@ -5364,7 +5404,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finished Tasks"
+            "value": "Finished"
           }
         }
       }
@@ -5989,6 +6029,16 @@
         }
       }
     },
+    "노치가 있는 화면에서 하는 일과 내 차례를 위에 보여요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a screen with a notch, shows what's running and what needs you at the top."
+          }
+        }
+      }
+    },
     "노트북 세 가지를 견줘 줘": {
       "localizations": {
         "en": {
@@ -6255,6 +6305,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starting over with another AI"
+          }
+        }
+      }
+    },
+    "다른 Google 계정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Google account"
           }
         }
       }
@@ -8579,16 +8639,6 @@
         }
       }
     },
-    "맡겼어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handed over"
-          }
-        }
-      }
-    },
     "맡기기": {
       "localizations": {
         "en": {
@@ -8605,6 +8655,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop handing over"
+          }
+        }
+      }
+    },
+    "맡기는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving"
           }
         }
       }
@@ -9117,6 +9177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opened your mail app with the text filled in"
+          }
+        }
+      }
+    },
+    "메일을 보내거나 드라이브에 올릴 때 써요. 나가기 직전에는 늘 물어봐요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to send mail or upload to Drive. plop always asks right before anything goes out."
           }
         }
       }
@@ -9777,6 +9847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finds and writes documents"
+          }
+        }
+      }
+    },
+    "문서와 다운로드를 읽어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads Documents and Downloads"
           }
         }
       }
@@ -12165,6 +12245,16 @@
         }
       }
     },
+    "설정 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close settings"
+          }
+        }
+      }
+    },
     "설정 열기": {
       "localizations": {
         "en": {
@@ -12625,6 +12715,16 @@
         }
       }
     },
+    "시스템 알림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications"
+          }
+        }
+      }
+    },
     "시스템과 같게": {
       "localizations": {
         "en": {
@@ -12731,6 +12831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send a test"
+          }
+        }
+      }
+    },
+    "시험 알림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test notification"
           }
         }
       }
@@ -13915,6 +14025,16 @@
         }
       }
     },
+    "앱을 대신 누르고 글자를 넣어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clicks and types in apps for you"
+          }
+        }
+      }
+    },
     "앱이 %@ 판으로 다시 켜져요": {
       "localizations": {
         "en": {
@@ -14435,12 +14555,32 @@
         }
       }
     },
+    "연결됐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        }
+      }
+    },
     "연결되면 보여 드려요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Shows up once connected"
+          }
+        }
+      }
+    },
+    "연결된 Google 계정이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Google account connected"
           }
         }
       }
@@ -14490,7 +14630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connection lost"
+            "value": "Disconnected"
           }
         }
       }
@@ -15431,6 +15571,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disconnect from this Mac?"
+          }
+        }
+      }
+    },
+    "이 Mac에서 알림이 꺼져 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off on this Mac"
           }
         }
       }
@@ -18805,6 +18955,16 @@
         }
       }
     },
+    "찾은 것이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found"
+          }
+        }
+      }
+    },
     "찾은 말이 없어요": {
       "localizations": {
         "en": {
@@ -18941,6 +19101,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open as a draft"
+          }
+        }
+      }
+    },
+    "최근 7일 끝난 일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished in the last 7 days"
           }
         }
       }
@@ -19377,6 +19547,16 @@
         }
       }
     },
+    "켜고 끄기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on and off"
+          }
+        }
+      }
+    },
     "켜기": {
       "localizations": {
         "en": {
@@ -19503,6 +19683,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Codex Gemini ChatGPT connect sign in turn on off"
+          }
+        }
+      }
+    },
+    "키": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys"
+          }
+        }
+      }
+    },
+    "키 값": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key value"
+          }
+        }
+      }
+    },
+    "키 값은 이 Mac 의 키체인에만 들어가고 화면과 기록에는 남지 않아요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key goes only into this Mac's Keychain. It never shows on screen or in the log."
+          }
+        }
+      }
+    },
+    "키 더하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add key"
           }
         }
       }
@@ -19917,6 +20137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose File"
+          }
+        }
+      }
+    },
+    "파일 및 폴더": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files and folders"
           }
         }
       }
@@ -20339,6 +20569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Guides in the folder"
+          }
+        }
+      }
+    },
+    "푸시 설정과 기기 연결을 확인해 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks push settings and connected devices."
           }
         }
       }
@@ -21495,6 +21735,16 @@
         }
       }
     },
+    "화면 위 알림 섬": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Island at the top of the screen"
+          }
+        }
+      }
+    },
     "화면 크기": {
       "localizations": {
         "en": {
@@ -21551,6 +21801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Light mode"
+          }
+        }
+      }
+    },
+    "화면을 보고 확인해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks at the screen to check"
           }
         }
       }
