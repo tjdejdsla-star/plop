@@ -28,8 +28,11 @@ struct HomeStage: View {
     @State private var isShown = false
     /// 한 번 나갔다 돌아왔다.
     @State private var hasLeft = false
+    /// 본체에서 지금 있는 일을 다 받았다. 그 뒤에 생긴 일이 새 일이다.
+    @State private var isKnown = false
     @Environment(\.go) private var go
     @Environment(\.isAside) private var isAside
+    @Environment(\.scenePhase) private var scene
 
     init(plop: Plop, water: WaterDirector) {
         self.plop = plop
@@ -61,12 +64,22 @@ struct HomeStage: View {
             plop.sorting.seats = []
         }
         .onChange(of: seats) { plop.sorting.seats = seats }
+        .onChange(of: scene) { if scene != .inactive { water.rest(scene == .background) } }
         .onChange(of: isTurned) { if isTurned { water.takeBack() } }
         .onChange(of: plop.sorting.failures) { if isShown { water.refuse() } }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
         .onChange(of: HomeRows(plop)) { rows = $1 }
-        .onChange(of: Self.jobs(plop)) { jobs = $1 }
-        .onChange(of: going) { water.working(going) }
+        .onChange(of: Self.jobs(plop)) { old, new in
+            jobs = new
+            sit(new, from: old)
+        }
+        .onChange(of: piles.open) { sit(jobs, from: jobs) }
+        .onChange(of: rows.going) { if Taste.isMac { water.working(rows.going, new: isKnown ? nil : []) } }
+        .task(id: plop.isTold) {
+            // 처음 받은 줄이 다 놓인 뒤부터. Mac 의 스레드 목록은 조금 늦게 온다
+            try? await Task.sleep(for: .seconds(pick(1.5, 0.1)))
+            if !Task.isCancelled { isKnown = plop.isTold }
+        }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
         .onChange(of: Said(plop.home.answer)) { tell() }
@@ -155,8 +168,6 @@ struct HomeStage: View {
     private var isOff: Bool { Taste.isMac && (plop.reach == .away || plop.reach == .joining && !plop.isTold && rows.shown.isEmpty) }
     private var pen: Pen { plop.pens[.home] }
     private static func jobs(_ plop: Plop) -> HomeJobs { HomeJobs(plop.work.jobs, isPaused: plop.work.isPaused) }
-    /// 작은 방울이 앉을 줄.
-    private var going: [Int] { Taste.isMac ? rows.going : jobs.going }
     private var hasPill: Bool { plop.work.count > 0 }
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
@@ -200,7 +211,7 @@ struct HomeStage: View {
         water.isAsking = plop.work.count > 0
         water.isThinking = isAnswering
         if !Taste.isMac { water.seatRadius = HomeDrop.one }
-        water.working(going)
+        if Taste.isMac { water.working(rows.going) } else { sit(jobs, from: jobs) }
         plop.sorting.isSettled = { [water] in water.isSettled }
         tell()
         #if DEBUG
@@ -217,6 +228,16 @@ struct HomeStage: View {
             if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
             if isShown, !isAside { water.appear() }
         }
+    }
+
+    /// 아이폰의 줄마다 방울을 앉힌다. 새로 맡은 일의 방울만 물방울에서 갈라져 나오고, 끝난 일의 방울만 돌아간다.
+    /// 켜고 처음 받은 일은 전부터 하던 것이라 제자리에 있다.
+    private func sit(_ jobs: HomeJobs, from old: HomeJobs) {
+        guard !Taste.isMac else { return }
+        let ids = jobs.rows(piles.open).filter(\.isJob).map(\.id)
+        let new = isKnown ? jobs.seats(of: jobs.all.subtracting(old.all), piles.open) : []
+        let done = isKnown ? old.seats(of: old.all.subtracting(jobs.all), piles.open) : []
+        water.working(ids, new: new, done: done, isRunning: jobs.isRunning)
     }
 
     private func sent(_ line: Line) {

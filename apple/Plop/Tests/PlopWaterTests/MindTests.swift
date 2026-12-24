@@ -152,6 +152,22 @@ nonisolated struct MindTests {
         #expect(mind.rows.seated.isEmpty && mind.water.drops.isEmpty && mind.isWhole)
     }
 
+    @Test @concurrent func only_the_named_rows_send_and_take_drops() async {
+        var mind = awake(), most = 0
+        for id in 1...5 { mind.rows.places[id] = Point(40, 250 + 44 * Double(id)) }
+        mind.working([1, 2, 3], new: [], done: [])
+        #expect(mind.rows.seated == [1, 2, 3])
+        mind.hasWork = false
+        mind.run(4) { most = max(most, $0.water.drops.count) }
+        #expect(most == 0 && mind.doing != .chase, "도는 일이 없으면 꼬리물기를 하지 않는다")
+        mind.working([1, 2, 3, 4, 5], new: [5], done: [])
+        #expect(mind.rows.seated == [1, 2, 3, 4])
+        mind.run(5)
+        #expect(mind.rows.seated == [1, 2, 3, 4, 5])
+        mind.working([1, 2, 3, 5], new: [], done: [])
+        #expect(mind.rows.seated == [1, 2, 3, 5])
+    }
+
     @Test @concurrent func while_a_job_runs_it_chases_its_tail_and_stops_for_my_turn_and_my_typing() async {
         var mind = awake()
         mind.rows.places[1] = Point(40, 300)

@@ -102,7 +102,7 @@ private struct MemoDeskBody: View {
         if let said, bare(said) != bare(memo.title) {
             Text(said).lineSpacing(6).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 14)
         }
-        if !shows.isEmpty { MemoFiles(shows: shows).padding(.top, 14) }
+        if memo.files.contains(where: { $0.media != nil }) { MemoFiles(files: memo.files).padding(.top, 14) }
         facts
         thought
         if memo.state != .applied { ideas }
@@ -116,7 +116,6 @@ private struct MemoDeskBody: View {
 
     private var said: String? { memo.said ?? memo.note }
     private func bare(_ text: String) -> String { text.filter { !$0.isWhitespace && $0 != "." } }
-    private var shows: [Show] { memo.files.compactMap { file in file.media.map { Show(file.kind, $0, name: file.name) } } }
 
     /// 주고받은 말은 따로 있어 기록에서는 뺀다.
     private var past: [Memo.Entry] {

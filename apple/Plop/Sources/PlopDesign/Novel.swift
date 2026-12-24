@@ -19,6 +19,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case touch
     /// 폰에서 보는 Mac 화면의 "더 보기"(글 붙여 넣기와 가져오기, 화질)와, 뜬 허용 창을 크게 여는 것.
     case screen
+    /// 메모의 "찾아 온 것" 아래에 전에 담은 것을 접어 두기.
+    case tips
 
     private static let chosen: Set<Self> = []
 

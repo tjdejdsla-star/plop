@@ -82,5 +82,12 @@
   "옮기지 못했어요": "Couldn’t move it",
   "자주 쓰는 부탁이에요": "You ask this often",
   "저장해 두기": "Save it",
-  "저장했어요. / 를 치면 나와요": "Saved. Type / to use it"
+  "저장했어요. / 를 치면 나와요": "Saved. Type / to use it",
+  "지금은 Mac 에 닿지 않아요": "The Mac can’t be reached right now",
+  "받는 중에 연결이 끊겼어요. 다시 눌러 주세요": "The connection dropped while downloading. Tap again.",
+  "파일이 없어요. 옮겨졌거나 지워졌어요": "The file is gone. It was moved or deleted.",
+  "파일이 너무 커서 앱에서 못 열어요. Mac 에서 열어 주세요": "The file is too big to open here. Open it on the Mac.",
+  "파일이 너무 커서 앱에서 못 열어요": "The file is too big to open here",
+  "이 파일을 열 권한이 없어요": "You don’t have permission to open this file",
+  "파일을 받지 못했어요. 잠시 뒤에 다시 해 주세요": "Couldn’t get the file. Try again in a moment."
 }

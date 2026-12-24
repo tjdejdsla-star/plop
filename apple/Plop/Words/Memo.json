@@ -72,5 +72,10 @@
   "찾고 있어요. 다 찾으면 여기에 둘게요.": "Looking. Finds will appear here.",
   "찾는 중": "Looking",
   "plop 이 매일 아침 %@ 에 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요.": "plop looks for these every morning at %@. Keep one to make it a memo; mark Not interested to see fewer like it.",
-  "새로 찾아 온 것이 없어요. 아침에 다시 찾아볼게요.": "Nothing new. I’ll look again in the morning."
+  "새로 찾아 온 것이 없어요. 아침에 다시 찾아볼게요.": "Nothing new. I’ll look again in the morning.",
+  "사진 %lld장": {
+    "one": "%lld photo",
+    "other": "%lld photos"
+  },
+  "%@ 붙음": "%@ attached"
 }

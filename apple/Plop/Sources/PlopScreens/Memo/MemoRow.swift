@@ -25,7 +25,7 @@ struct MemoRow: View {
     }
 
     private var face: some View {
-        MemoLine(title: memo.title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
+        MemoLine(title: memo.title, sub: sub, files: memo.files) {
             if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
             if let day { Text(day).type(.tag).foregroundStyle(Tone.faint).fixedSize() }
         } tail: {
@@ -69,7 +69,7 @@ struct MemoRow: View {
 struct MemoLine<Note: View, Tail: View>: View {
     let title: String
     let sub: String?
-    var pictures: [String] = []
+    var files: [Memo.Attached] = []
     @ViewBuilder let note: Note
     @ViewBuilder let tail: Tail
 
@@ -81,12 +81,9 @@ struct MemoLine<Note: View, Tail: View>: View {
                     note
                 }
                 if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(2) }
-                if !pictures.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(pictures.prefix(4), id: \.self) { Photo($0, width: 40, height: 40, radius: 8) {} }
-                        if pictures.count > 4 { Text("+\(pictures.count - 4)").type(.tag).foregroundStyle(Tone.faint) }
-                    }
-                    .padding(.top, 5)
+                if !files.isEmpty {
+                    MemoFiles(files: files, isSmall: true).padding(.top, 5)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(MemoFiles.spoken(files) ?? "")
                 }
             }
             tail

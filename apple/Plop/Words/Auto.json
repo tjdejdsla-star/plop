@@ -158,5 +158,6 @@
   "포트 %@": "Port %@",
   "길게 누르면 지금 하기, 예약 지우기": "Touch and hold to run now or delete",
   "새 예약 만들기. plop 에게 말로 맡기기": "New schedule. Just tell plop",
-  "지금 실행": "Run now"
+  "지금 실행": "Run now",
+  "예약을 삭제할까요?": "Delete this schedule?"
 }

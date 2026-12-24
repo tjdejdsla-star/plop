@@ -37,6 +37,7 @@ public final class WaterDirector: Pool {
     /// 아직 움직이지 못한 시간과, 화면을 떠난 때.
     @ObservationIgnored private var late = 0.0
     @ObservationIgnored private var leftAt: ContinuousClock.Instant?
+    @ObservationIgnored private var sleptAt: ContinuousClock.Instant?
     /// 글 칸에 있던 글자 수와, 받은 답의 글.
     @ObservationIgnored private var length = 0
     @ObservationIgnored private var words: [Int: String] = [:]
@@ -59,7 +60,9 @@ public final class WaterDirector: Pool {
     /// 물방울이 있는 화면이 보인다.
     public func appear() {
         guard !mind.isWanted else { return }
-        mind.isBrief = leftAt.map { $0.duration(to: .now) < .seconds(30) } ?? false
+        let gone = leftAt.map { $0.duration(to: .now) }
+        mind.isBrief = gone.map { $0 < .seconds(30) } ?? false
+        if let gone { mind.passed(gone / .seconds(1)) }
         mind.isSettled = WaterOpening.isCovering
         mind.isWanted = true
         WaterOpening.shown = self
@@ -71,6 +74,15 @@ public final class WaterDirector: Pool {
         leftAt = .now
         mind.isWanted = false
         changed()
+    }
+
+    /// 앱이 뒤로 갔거나 돌아왔다.
+    public func rest(_ isResting: Bool) {
+        if isResting { sleptAt = sleptAt ?? .now } else if let from = sleptAt {
+            sleptAt = nil
+            mind.passed(from.duration(to: .now) / .seconds(1))
+            changed()
+        }
     }
 
     /// 한 줄을 맡겼다. 글이 방울로 모여 물방울에 들어간다.
@@ -100,9 +112,11 @@ public final class WaterDirector: Pool {
     public var isThinking: Bool { get { mind.isThinking } set { mind.isThinking = newValue; changed() } }
     /// 내 답을 기다리는 일이 있는 동안.
     public var isAsking: Bool { get { mind.isAsking } set { mind.isAsking = newValue; changed() } }
-    /// 지금 하고 있는 일들. 새 줄에는 방울이 가서 앉고, 끝난 줄의 방울은 돌아온다.
-    public func working(_ rows: [Int]) {
-        mind.working(rows)
+    /// 지금 놓인 일의 줄들. 새 줄에는 방울이 가서 앉고, 끝난 줄의 방울은 돌아온다.
+    /// 줄이 드나드는 까닭이 여럿이면 new 와 done 으로 방울이 오갈 줄만 가린다. isRunning 은 그 가운데 도는 일이 있나.
+    public func working(_ rows: [Int], new: Set<Int>? = nil, done: Set<Int>? = nil, isRunning: Bool? = nil) {
+        mind.hasWork = isRunning
+        mind.working(rows, new: new, done: done)
         changed()
     }
 

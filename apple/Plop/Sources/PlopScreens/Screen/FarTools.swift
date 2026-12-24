@@ -45,7 +45,7 @@ struct FarBar: View {
             sight.way = way
             sight.tell(way == .pad ? say("밀면 커서가 움직이고, 톡 치면 눌려요") : say("톡 친 자리를 바로 눌러요. 밀면 스크롤돼요"), 2.6)
         } label: {
-            Text(words).font(.system(size: 14, weight: isOn ? .semibold : .medium))
+            Text(words).far(15, isOn ? .semibold : .medium)
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(height: 36)
                 .background { if isOn { Capsule().fill(Tone.strong).matchedGeometryEffect(id: "way", in: space) } }
@@ -133,7 +133,7 @@ struct FarPanelView: View {
         }
     }
 
-    private func mod(_ mod: Far.Mod, _ words: String) -> some View { FarKey(mod.rawValue, words: words, isOn: sight.mods.contains(mod)) { sight.hold(mod) } }
+    private func mod(_ mod: Far.Mod, _ words: String) -> some View { FarKey(mod.rawValue, words: words, isOn: sight.mods.contains(mod), isMod: true) { sight.hold(mod) } }
 }
 
 /// 판에 놓이는 네모난 글쇠.
@@ -142,18 +142,21 @@ private struct FarKey: View {
     private let icon: Icon?
     private let words: String
     private let isOn: Bool
+    private let isMod: Bool
     private let act: () -> Void
 
-    init(_ title: String, words: String? = nil, isOn: Bool = false, act: @escaping () -> Void) {
-        (self.title, icon, self.words, self.isOn, self.act) = (title, nil, words ?? title, isOn, act)
+    init(_ title: String, words: String? = nil, isOn: Bool = false, isMod: Bool = false, act: @escaping () -> Void) {
+        (self.title, icon, self.words, self.isOn, self.isMod, self.act) = (title, nil, words ?? title, isOn, isMod, act)
     }
 
-    init(icon: Icon, _ words: String, act: @escaping () -> Void) { (title, self.icon, self.words, isOn, self.act) = (nil, icon, words, false, act) }
+    init(icon: Icon, _ words: String, act: @escaping () -> Void) {
+        (title, self.icon, self.words, isOn, isMod, self.act) = (nil, icon, words, false, false, act)
+    }
 
     var body: some View {
         FarTap(words, isOn: isOn, act: act) {
             Group {
-                if let title { Text(verbatim: title).type(.aside, isOn ? .semibold : .regular).lineLimit(1).minimumScaleFactor(0.8) }
+                if let title { Text(verbatim: title).far(isMod ? 16 : 15, isOn ? .semibold : .regular).lineLimit(1).minimumScaleFactor(0.8) }
                 if let icon { Glyph(icon, 14, .semibold) }
             }
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -171,7 +174,7 @@ private struct ScrollPad: View {
     var body: some View {
         HStack(spacing: 8) {
             Glyph(.roam, 13, .medium)
-            Text(say("여기를 밀어 스크롤")).type(.aside)
+            Text(say("여기를 밀어 스크롤")).far(15)
         }
         .foregroundStyle(last == nil ? Tone.faint : Tone.strong)
         .frame(maxWidth: .infinity, minHeight: 58)
@@ -214,20 +217,20 @@ private struct FarGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(say("손짓")).type(.plain, .semibold).foregroundStyle(Tone.strong)
-                Text(way == .pad ? say("터치패드") : say("바로 누르기")).type(.sub).foregroundStyle(Tone.faint)
+                Text(say("손짓")).far(16, .semibold).foregroundStyle(Tone.strong)
+                Text(way == .pad ? say("터치패드") : say("바로 누르기")).far(14).foregroundStyle(Tone.faint)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 2), alignment: .leading, spacing: 9) {
                 ForEach(lines, id: \.0) { line in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(line.0).type(.aside, .medium).foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.85)
-                        Text(line.1).type(.sub).foregroundStyle(Tone.faint).lineLimit(2)
+                        Text(line.0).far(15, .medium).foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.85)
+                        Text(line.1).far(14).foregroundStyle(Tone.faint).lineLimit(2)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
             HStack {
-                Text(say("마우스 버튼에도 같은 기능이 있어요")).type(.sub).foregroundStyle(Tone.faint)
+                Text(say("마우스 버튼에도 같은 기능이 있어요")).far(14).foregroundStyle(Tone.faint)
                 Spacer(minLength: 8)
                 GlassButton(say("알겠어요"), nil, .main, size: .small, action: close)
             }

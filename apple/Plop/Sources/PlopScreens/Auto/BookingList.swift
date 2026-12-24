@@ -8,6 +8,8 @@ struct BookingList: View {
     let isCalendar: Bool
     @Environment(Plop.self) private var plop
     @State private var shown: [Booking] = []
+    @State private var going: Booking?
+    @State private var isAsking = false
 
     var body: some View {
         Group {
@@ -30,6 +32,11 @@ struct BookingList: View {
             }
         }
         .onChange(of: plop.auto.bookings, initial: true) { _, all in sort(all) }
+        .environment(\.dropBooking) { (going, isAsking) = ($0, true) }
+        .alert(say("예약을 삭제할까요?"), isPresented: $isAsking) {
+            Button(say("취소"), role: .cancel) {}
+            Button(say("삭제"), role: .destructive) { if let going { plop.press(booking: going.id, .cancel) } }
+        } message: { Text(going?.title ?? "") }
     }
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
@@ -47,6 +54,7 @@ struct BookingList: View {
 private struct BookingRow: View {
     let booking: Booking
     @Environment(Plop.self) private var plop
+    @Environment(\.dropBooking) private var drop
     @Environment(\.here) private var here
     @Environment(\.go) private var go
 
@@ -57,8 +65,13 @@ private struct BookingRow: View {
         ) { go(.booking(booking.id)) }
         .opacity(booking.isOn ? 1 : 0.5)
         .modifier(BookingMenu(booking: booking))
-        .slides(booking.title) { [SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) }] }
+        .slides(booking.title) { [SlideAct(say("삭제"), .trash, isDanger: true) { drop(booking) }] }
     }
+}
+
+private extension EnvironmentValues {
+    /// 줄을 밀어 지우려 할 때. 잘못 밀 수 있어 한 번 묻는다.
+    @Entry var dropBooking: (Booking) -> Void = { _ in }
 }
 
 private struct BookingMenu: ViewModifier {
@@ -83,6 +96,7 @@ private struct BookingTile: View {
 
     let booking: Booking
     @Environment(Plop.self) private var plop
+    @Environment(\.dropBooking) private var drop
     @Environment(\.go) private var go
 
     var body: some View {
@@ -99,7 +113,7 @@ private struct BookingTile: View {
             .tileSlides {
                 [
                     SlideAct(say("지금 실행"), .play) { plop.press(booking: booking.id, .run) },
-                    SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) },
+                    SlideAct(say("삭제"), .trash, isDanger: true) { drop(booking) },
                 ]
             }
     }
