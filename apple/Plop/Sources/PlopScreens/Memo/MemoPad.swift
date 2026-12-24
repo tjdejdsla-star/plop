@@ -43,12 +43,12 @@ struct MemoPad: View {
 
     var body: some View {
         @Bindable var pen = plop.pens[target]
-        Composer(foot: foot) {
+        Composer(isSlim: true, foot: foot) {
             MemoAdd(pen: pen)
         } field: {
             VStack(alignment: .leading, spacing: 0) {
                 Tray(pen: pen)
-                Editor($pen.text, hint, focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
+                Editor($pen.text, hint, size: TypeStep.body.size, focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
             }
         } tail: {
             slot(pen)

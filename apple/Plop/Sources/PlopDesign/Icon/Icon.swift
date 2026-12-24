@@ -9,7 +9,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 여닫고 옮기기
     case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus, minus
-    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square", out = "arrow.up.right", fill = "arrow.up.left"
+    case send = "arrow.up", sendRound = "arrow.up.circle.fill", bottom = "arrow.down", open = "arrow.up.right.square", out = "arrow.up.right", fill = "arrow.up.left"
     case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
     case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
     case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"

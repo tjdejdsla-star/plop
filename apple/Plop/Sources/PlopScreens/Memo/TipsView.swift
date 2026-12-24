@@ -17,7 +17,7 @@ struct TipList: View {
         Loaded(plop.memos.tips) { page in
             let fresh = sifted(page.fresh), kept = sifted(page.kept), hidden = sifted(page.hidden)
             Column {
-                head(page)
+                head(page).padding(.top, pick(0, Space.tight))
                 if fresh.isEmpty {
                     Text(none(page)).type(.value).foregroundStyle(Tone.faint).padding(.top, 28)
                 } else {
