@@ -34,39 +34,101 @@ extension Level {
 
     /// 이름 앞의 그림. Super 만 있다.
     var icon: Icon? { self == .full ? .shield : nil }
+
+    /// 넓게 여는 단계를 켤 때의 물음. Super 는 한국어로 "를" 이 붙는다.
+    var question: String { self == .full ? say("Super 를 켤까요?") : say("Auto 를 켤까요?") }
+}
+
+extension Plop {
+    /// 물음에 답한 뒤 단계를 바꾼다. Super 는 이 기기의 주인인지 한 번 더 본다.
+    func open(level: Level, for reach: API.Reach) {
+        Task {
+            if level == .full, !(await Owner.confirm(say("Super 사용 인증"))) {
+                tell(say("인증 취소"))
+                return
+            }
+            set(level: level, for: reach)
+        }
+    }
 }
 
 private struct PermissionHome: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.ask) private var ask
+    @State private var asked: LevelAsk?
 
     var body: some View {
         SettingPage(Place.Setting.permission.title) {
-            SettingLoaded(plop.settings.permission) { permission in
-                LevelGroup(now: permission.level)
+            SettingLoaded(plop.settings.permission, failed: say("권한 설정을 불러오지 못했어요.")) { permission in
+                LevelGroup(now: permission.level) { choose($0) }.here("level")
+                #if os(macOS)
+                if let asked { box(asked) }
+                #endif
                 if permission.level == .manual { KindTable(permission: permission) }
                 SettingGroup {
-                    door(say("권한 기록"), "/log")
-                    if let count = plop.settings.grants.value?.count, count > 0 { door(say("허용한 항목"), "/grants", note: say("\(count)개")) }
+                    door(say("권한 기록"), "/log", help: say("지난 7일 동안 plop 이 묻고 허용하고 거절한 것이에요."))
+                    if Taste.isMac || permission.remembered > 0 {
+                        door(say("허용한 항목"), "/grants", note: say("\(permission.remembered)개"), help: say("한 번 허용하고 기억해 둔 것이에요. 거두면 다음에 다시 물어요."))
+                    }
                     if !Taste.isMac { door(say("AI 마다"), "/engines") }
                 }
-                if Taste.isMac { SettingFold(say("AI 마다"), holding: ["engines"]) { EngineLevels(permission: permission) } }
-                SettingFold(holding: ["wait"]) {
-                    SettingGroup(hint: say("그때까지 답이 없으면 그 일은 하지 않고 넘어가요.")) {
-                        let places = permission.projects.count + permission.threads.count
-                        door(say("프로젝트와 스레드마다"), "/places", note: places > 0 ? say("\(places)개") : nil)
-                        if Taste.isMac { door(say("macOS 가 묻는 권한"), "/mac") }
-                        ValueRow(say("답을 기다리는 시간"), Binding { permission.wait } set: { plop.wait(minutes: $0) }, Self.waits(permission.wait)).here("wait")
+                if Taste.isMac {
+                    SettingFold(say("AI 마다"), holding: ["engines"]) {
+                        EngineLevels(permission: permission) { engine in withAnimation(Move.small) { asked = LevelAsk(level: .full, engine: engine) } }
                     }
                 }
+                more(permission)
             }
+            .animation(Move.small, value: plop.settings.permission.value?.level)
         }
-        .task { await plop.settings.grants.watch() }
+        #if DEBUG
+        .task { if let level = Trial.asked { choose(level) } }
+        #endif
     }
 
-    private func door(_ title: String, _ at: String, note: String? = nil) -> some View {
-        Row(title, note: note, opens: true, action: { go(.settings(.permission, at: at)) })
+    private func more(_ permission: Permission) -> some View {
+        SettingFold(holding: ["wait"]) {
+            SettingGroup(hint: say("그때까지 답이 없으면 그 일은 하지 않고 넘어가요.")) {
+                let places = permission.projects.count + permission.threads.count
+                door(say("프로젝트와 스레드마다"), "/places", note: places > 0 ? say("\(places)개") : nil)
+                if Taste.isMac { door(say("macOS 가 묻는 권한"), "/mac") }
+                ValueRow(say("답을 기다리는 시간"), Binding { permission.wait } set: { plop.wait(minutes: $0) }, Self.waits(permission.wait)).here("wait")
+            }
+        }
     }
+
+    private func door(_ title: String, _ at: String, note: String? = nil, help: String = "") -> some View {
+        Row(title, note: note, opens: true, action: { go(.settings(.permission, at: at)) }).help(help)
+    }
+
+    /// 넓게 여는 둘은 켜기 전에 한 번 묻는다. Mac 은 고른 자리 바로 아래에서, 아이폰은 화면 가운데에서.
+    private func choose(_ level: Level) {
+        guard level >= .auto else {
+            asked = nil
+            plop.set(level: level, for: .everywhere)
+            return
+        }
+        #if os(macOS)
+        withAnimation(Move.small) { asked = LevelAsk(level: level) }
+        #else
+        ask(level.question, level.about, yes: say("켜기")) { plop.open(level: level, for: .everywhere) }
+        #endif
+    }
+
+    #if os(macOS)
+    private func box(_ asked: LevelAsk) -> some View {
+        let close = { withAnimation(Move.small) { self.asked = nil } }
+        // 무엇이 달라지는지는 바로 위의 그 줄에 있다. AI 하나만 바꿀 때는 줄이 멀어 여기에 적는다
+        return AskBox(asked.question, asked.engine == nil ? nil : asked.level.about, yes: say("켜기")) {
+            close()
+            plop.open(level: asked.level, for: asked.engine.map { .engine($0.id) } ?? .everywhere)
+        } no: {
+            close()
+        }
+        .padding(.top, -6)
+    }
+    #endif
 
     /// 본체는 5분부터 170분까지 받는다.
     private static func waits(_ now: Int) -> [Choice<Int>] {
@@ -76,30 +138,25 @@ private struct PermissionHome: View {
     }
 }
 
-// MARK: - 단계
+/// 켤지 묻고 있는 단계.
+private struct LevelAsk {
+    let level: Level
+    var engine: PlopData.Engine?
 
-/// 네 단계. 아이폰은 나란한 알약, Mac 은 뜻까지 적은 줄이다. 넓게 여는 둘은 한 번 더 묻는다.
+    var question: String { engine.map { say("\($0.name) 에 Super 를 켤까요?") } ?? level.question }
+}
+
+/// 네 단계. 아이폰은 나란한 알약, Mac 은 뜻까지 적은 줄이다.
 private struct LevelGroup: View {
     let now: Level
-    @Environment(Plop.self) private var plop
-    @State private var asked = Level.auto
-    @State private var isAsking = false
+    let choose: (Level) -> Void
 
     var body: some View {
-        faces.here("level").confirm($isAsking, question, yes: say("켜기")) {
-            Task {
-                if asked == .full, !(await Owner.confirm(say("Super 를 켜려고 해요"))) { return }
-                plop.set(level: asked, for: .everywhere)
-            }
-        }
-    }
-
-    @ViewBuilder private var faces: some View {
         if Taste.isMac {
-            Rows { ForEach(levels, id: \.self) { level in LevelRow(level: level, isPicked: level == now) { choose(level) } } }
+            Rows { ForEach(levels, id: \.self) { level in LevelRow(level: level, isPicked: level == now) { press(level) } } }
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                LevelBar(Binding { now } set: { choose($0) }, levels.map { .init($0, $0.name, $0.icon) })
+                LevelBar(Binding { now } set: { press($0) }, levels.map { .init($0, $0.name, $0.icon) })
                 Text(now.about).type(.sub).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 18)
@@ -108,14 +165,7 @@ private struct LevelGroup: View {
 
     private var levels: [Level] { Level.allCases.filter { $0 != .read || now == .read } }
 
-    private var question: String {
-        asked == .full ? say("Super 를 켤까요? 다른 폴더의 파일도 고칠 수 있고, 모든 것을 되돌릴 수 있는 건 아니에요") : say("Auto 를 켤까요? 이제부터 묻지 않고 해요")
-    }
-
-    private func choose(_ level: Level) {
-        guard level != now else { return }
-        if level >= .auto { (asked, isAsking) = (level, true) } else { plop.set(level: level, for: .everywhere) }
-    }
+    private func press(_ level: Level) { if level != now { choose(level) } }
 }
 
 /// Mac 의 단계 한 줄. 이름을 굵게, 고른 줄에 체크.
@@ -146,113 +196,10 @@ private struct LevelRow: View {
     }
 }
 
-/// AI 마다 다르게 정하는 쪽.
-private struct LevelEngines: View {
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        SettingPage(say("AI 마다")) { SettingLoaded(plop.settings.permission) { EngineLevels(permission: $0) } }
-    }
-}
-
-private struct EngineLevels: View {
-    let permission: Permission
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        // AI 를 찾는 데는 몇 초가 걸리기도 한다. 그동안 이름만 있고 아래가 비어 보이지 않게 뼈대를 둔다
-        SettingGroup(icons: true) {
-            if let engines {
-                ForEach(engines) { engine in
-                    PlaceRow(engine.name, permission.engines[engine.id], ai: engine.ai) { plop.set(level: $0, for: .engine(engine.id)) }
-                }
-            } else {
-                SkeletonRows(3, tall: false)
-            }
-        }
-        .here("engines")
-        .task { await plop.settings.engines.watch() }
-    }
-
-    /// 계정마다 한 줄. 아직 모르면 nil.
-    private var engines: [PlopData.Engine]? {
-        guard let all = plop.settings.engines.value else { return nil }
-        return all.all.filter { !$0.isHidden && $0.isUsable || permission.engines[$0.id] != nil }
-    }
-}
-
-/// 전체와 다르게 정한 프로젝트와 스레드.
-private struct LevelPlaces: View {
-    @Environment(Plop.self) private var plop
-    @State private var isAdding = false
-
-    var body: some View {
-        SettingPage(say("프로젝트와 스레드마다"), lead: say("여기에 없는 곳은 고른 단계를 따라요.")) {
-            SettingLoaded(plop.settings.permission) { permission in
-                SettingGroup {
-                    ForEach(permission.projects.keys.sorted(), id: \.self) { name in
-                        PlaceRow(name, permission.projects[name]) { plop.set(level: $0, for: .project(name)) }
-                    }
-                    ForEach(permission.threads.keys.sorted(), id: \.self) { id in
-                        PlaceRow(title(of: id), permission.threads[id]) { plop.set(level: $0, for: .thread(id)) }
-                    }
-                    let free = free(permission)
-                    if !free.isEmpty {
-                        Row(say("프로젝트 더하기"), .plus, action: { isAdding = true })
-                            .popup($isAdding) {
-                                MenuList(free.map { name in MenuItem(name) { plop.set(level: permission.level, for: .project(name)) } })
-                            }
-                    }
-                }
-            }
-        }
-        .task { await plop.projects.cards.watch() }
-        .task { await plop.threads.bench.watch() }
-    }
-
-    private func free(_ permission: Permission) -> [String] { (plop.projects.cards.value ?? []).map(\.name).filter { permission.projects[$0] == nil } }
-
-    private func title(of thread: Int) -> String {
-        plop.threads.bench.value?.first { $0.id == thread }?.title ?? say("스레드 \(thread)")
-    }
-}
-
-/// 한 곳의 단계. 따로 정한 것을 없애면 전체를 따른다.
-private struct PlaceRow: View {
-    let title: String
-    let level: Level?
-    let ai: AI?
-    let set: (Level?) -> Void
-    @State private var isOpen = false
-
-    init(_ title: String, _ level: Level?, ai: AI? = nil, set: @escaping (Level?) -> Void) {
-        self.title = title
-        self.level = level
-        self.ai = ai
-        self.set = set
-    }
-
-    var body: some View {
-        Row(title, action: { isOpen = true }) {
-            if let ai { EngineDot(ai.dot, side: pick(7, 8)).frame(width: pick(nil, PlopDesign.Mark.slot)).accessibilityHidden(true) }
-        } tail: {
-            HStack(spacing: pick(5, Space.tight)) {
-                Text(level?.name ?? say("따로 정하지 않음")).type(.sub).foregroundStyle(isOpen || level != nil ? Tone.strong : pick(Tone.muted, Tone.faint))
-                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(pick(Tone.faint, Tone.trace))
-            }
-            .popup($isOpen) {
-                MenuList(
-                    [MenuItem(say("따로 정하지 않음"), chosen: level == nil) { set(nil) }],
-                    Level.allCases.filter { $0 != .full }.map { one in MenuItem(one.name, sub: one.line, chosen: one == level) { set(one) } })
-            }
-        }
-    }
-}
-
 nonisolated extension SettingItem {
     static var permission: [SettingItem] {
         let all = [
-            SettingItem(.permission, at: "level", say("권한 단계"), "Basic Manual Auto Super Read " + say("허락 자동 승인 물어보기 읽기만")),
+            SettingItem(.permission, at: "level", say("권한 단계"), "Basic Manual Auto Super Read " + say("허락 자동 승인 물어보기 읽기만 보안 허용")),
             SettingItem(.permission, at: "/log", say("권한 기록"), say("거절 자동 허용 내역")),
             SettingItem(.permission, at: "/grants", say("허용한 항목"), say("기억한 허용 지우기 다시 묻기 취소")),
             SettingItem(.permission, at: pick("engines", "/engines"), say("AI 마다의 권한"), say("클로드 코덱스 제미나이 단계")),

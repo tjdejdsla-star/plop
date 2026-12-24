@@ -63,6 +63,7 @@ private struct PhoneGroup: View {
 struct PhoneLine: View {
     let phone: Phones.Phone
     @State private var isAsking = false
+    @Environment(\.ask) private var ask
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -70,18 +71,25 @@ struct PhoneLine: View {
             #if os(macOS)
             WatchKnob(phone: phone).padding(.trailing, 12)
             #endif
-            if !phone.isMe { GlassButton(say("끊기"), size: .small) { isAsking = true }.accessibilityLabel(say("\(phone.name) 끊기")) }
+            if !phone.isMe { GlassButton(say("끊기"), size: .small, action: cut).accessibilityLabel(say("\(phone.name) 끊기")) }
         }
-        .confirm($isAsking, say("다시 쓰려면 Mac 에서 QR 로 새로 연결해요."), yes: say("끊기")) {
-            #if os(macOS)
-            plop.forget(phone: phone.id)
-            #else
-            plop.forget(device: phone.id)
-            #endif
-        }
+        #if os(macOS)
+        .confirm($isAsking, say("\(phone.name) 연결을 끊을까요?"), about: say("다시 쓰려면 새 QR 을 찍어야 해요."), yes: say("끊기")) { plop.forget(phone: phone.id) }
+        #endif
     }
 
-    private var line: String {
+    private func cut() {
+        #if os(macOS)
+        isAsking = true
+        #else
+        ask(say("\(phone.name) 끊기"), say("다시 쓰려면 Mac 에서 QR 로 새로 연결해요."), yes: say("끊기")) { plop.forget(device: phone.id) }
+        #endif
+    }
+
+    /// 언제 닿았는지와, 알림이 가는지.
+    private var line: String { "\(when) · \(phone.hasNotice ? say("알림 받음") : say("알림 안 받음"))" }
+
+    private var when: String {
         if phone.isMe { return say("이 아이폰") }
         if !phone.ways.isEmpty { return phone.ways.contains(.near) ? say("지금 같은 Wi-Fi") : say("지금 집 밖") }
         guard let seen = phone.seen else { return say("아직 닿지 않았어요") }
@@ -128,13 +136,26 @@ struct AfarNews: View {
 struct PeerLine: View {
     let peer: Peer
     @State private var isAsking = false
+    @Environment(\.ask) private var ask
     @Environment(Plop.self) private var plop
 
     var body: some View {
         Row(peer.name, sub: line) { EmptyView() } tail: {
-            GlassButton(say("떼기"), size: .small) { isAsking = true }.accessibilityLabel(say("\(peer.name) 떼기"))
+            GlassButton(say("떼기"), size: .small, action: part).accessibilityLabel(say("\(peer.name) 떼기"))
         }
-        .confirm($isAsking, say("그 Mac 에 맡긴 일은 그 Mac 에 그대로 있어요."), yes: say("떼기")) { plop.forget(peer: peer.name) }
+        #if os(macOS)
+        .confirm($isAsking, say("\(peer.name) 을 뗄까요?"), about: stays, yes: say("떼기")) { plop.forget(peer: peer.name) }
+        #endif
+    }
+
+    private var stays: String { say("그 Mac 에 맡긴 일은 그 Mac 에 그대로 있어요.") }
+
+    private func part() {
+        #if os(macOS)
+        isAsking = true
+        #else
+        ask(say("\(peer.name) 떼기"), stays, yes: say("떼기")) { plop.forget(peer: peer.name) }
+        #endif
     }
 
     private var line: String? {
@@ -165,14 +186,14 @@ nonisolated extension SettingItem {
     static var phones: [SettingItem] {
         #if os(iOS)
         let own = [
-            SettingItem(.phones, at: "/check", say("연결 점검"), say("안 이어져요 끊김 와이파이 인터넷 중계")),
-            SettingItem(.phones, at: "/mine", say("Mac 연결"), say("연결 끊기 다른 컴퓨터 이름 바꾸기 개인정보")),
+            SettingItem(.phones, at: "/check", say("연결 점검"), say("안 이어져요 끊김 와이파이 인터넷 중계 진단")),
+            SettingItem(.phones, at: "/mine", say("Mac 연결"), say("연결 끊기 다른 컴퓨터 이름 바꾸기 개인정보 QR 둘러보기")),
         ]
         #else
         let own = [SettingItem(.phones, at: "phones.road", say("집 밖에서도 잇기"), say("중계 바깥 인터넷 와이파이 연결 상태 저절로 자동 연결 iCloud 키체인"))]
         #endif
         return own + [
-            SettingItem(.phones, at: "phones.list", say("연결된 기기"), say("아이폰 아이패드 폰 QR 짝짓기 끊기")),
+            SettingItem(.phones, at: "phones.list", say("연결된 기기"), say("아이폰 아이패드 폰 QR 짝짓기 끊기 기기 관리")),
             SettingItem(.phones, at: "computers.add", say("다른 컴퓨터 붙이기"), say("윈도우 PC 맥 여러 대 두 대")),
         ]
     }

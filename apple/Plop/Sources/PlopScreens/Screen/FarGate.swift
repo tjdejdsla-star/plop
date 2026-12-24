@@ -14,7 +14,7 @@ struct FarGate: View {
         case .lost(let lost):
             GateBox {
                 title(lost.title)
-                if let sub = lost.sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
+                if let sub = lost.sub { Text(sub).far(14.5).foregroundStyle(Tone.faint) }
                 if lost.needsTailscale {
                     GateButton(say("Tailscale 열기"), isMain: false) { openURL(URL(string: "https://apps.apple.com/app/tailscale/id1470499037")!) }
                 }
@@ -29,7 +29,7 @@ struct FarGate: View {
         }
     }
 
-    private func title(_ words: String) -> some View { Text(words).type(.ask).foregroundStyle(Tone.strong) }
+    private func title(_ words: String) -> some View { Text(words).far(18, .semibold).foregroundStyle(Tone.strong) }
     private var again: some View { GateButton(say("다시 연결")) { Task { await sight.retry() } } }
 }
 
@@ -40,16 +40,18 @@ private struct FarWait: View {
         GateBox {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small).tint(Tone.faint)
-                Text(words).type(.plain).foregroundStyle(Tone.strong)
+                Text(words).far(16).foregroundStyle(Tone.strong)
             }
             .accessibilityElement(children: .combine)
         }
     }
 }
 
-private struct FarLogin: View {
+struct FarLogin: View {
     let sight: Far.Sight
     let why: String?
+    /// 카드 안에서는 판 없이 칸만. 화면을 보러 온 것이 아니니 글자판을 먼저 올리지 않는다
+    var isInCard = false
     @State private var user = ""
     @State private var password = ""
     @FocusState private var isTyping: Bool
@@ -57,34 +59,44 @@ private struct FarLogin: View {
     private var isReady: Bool { !password.isEmpty && !user.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        GateBox {
-            Text(say("Mac 암호를 넣어 주세요")).type(.ask).foregroundStyle(Tone.strong)
-            Text(why ?? say("Mac 에 로그인할 때 쓰는 이름과 암호예요.")).type(.sub).foregroundStyle(Tone.faint)
-            VStack(spacing: 8) {
-                // 이름은 Mac 이 알려 준다. 모르거나 틀렸을 때만 적게 한다
-                if sight.user.isEmpty || why != nil {
-                    TextField(say("Mac 사용자 이름"), text: $user)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .modifier(GateField())
+        Group {
+            if isInCard {
+                VStack(alignment: .leading, spacing: 8) { fields }
+            } else {
+                GateBox {
+                    Text(say("Mac 암호를 넣어 주세요")).far(18, .semibold).foregroundStyle(Tone.strong)
+                    Text(why ?? say("Mac 에 로그인할 때 쓰는 이름과 암호예요.")).far(14.5).foregroundStyle(Tone.faint)
+                    fields.padding(.top, 6)
                 }
-                SecureField(say("Mac 암호"), text: $password)
-                    .textContentType(.password)
-                    .focused($isTyping)
-                    .submitLabel(.go)
-                    .onSubmit(enter)
-                    .modifier(GateField())
             }
-            .padding(.top, 6)
-            GateButton(say("연결"), act: enter).disabled(!isReady).opacity(password.isEmpty ? 0.4 : 1).padding(.top, -6)
         }
         .task(id: why) {
             user = sight.user
             password = ""
+            guard !isInCard else { return }
             try? await Task.sleep(for: .seconds(0.35))
             isTyping = true
         }
+    }
+
+    @ViewBuilder private var fields: some View {
+        VStack(spacing: 8) {
+            // 이름은 Mac 이 알려 준다. 모르거나 틀렸을 때만 적게 한다
+            if sight.user.isEmpty || why != nil {
+                TextField(say("Mac 사용자 이름"), text: $user)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .modifier(GateField())
+            }
+            SecureField(say("Mac 암호"), text: $password)
+                .textContentType(.password)
+                .focused($isTyping)
+                .submitLabel(.go)
+                .onSubmit(enter)
+                .modifier(GateField())
+        }
+        GateButton(say("연결"), act: enter).disabled(!isReady).opacity(password.isEmpty ? 0.4 : 1).padding(.top, -6)
     }
 
     private func enter() {
@@ -116,7 +128,7 @@ private struct GateButton: View {
 
     var body: some View {
         FarTap(words, isOn: isMain, act: act) {
-            Text(words).type(.plain, .semibold)
+            Text(words).far(16, .semibold)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(isMain ? Tone.strong : Tone.fill, in: .rect(cornerRadius: 12, style: .continuous))
         }
@@ -127,7 +139,7 @@ private struct GateButton: View {
 
 private struct GateField: ViewModifier {
     func body(content: Content) -> some View {
-        content.type(.plain).foregroundStyle(Tone.strong)
+        content.far(16).foregroundStyle(Tone.strong)
             .padding(.horizontal, 14)
             .frame(minHeight: 46)
             .background(Tone.fill, in: .rect(cornerRadius: 12, style: .continuous))

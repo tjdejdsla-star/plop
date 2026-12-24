@@ -4,9 +4,9 @@ import Foundation
 
 extension API {
     /// 로그인했는지는 AI 마다 물어야 해서 몇 초 걸린다.
-    public static let accounts = Query<[Account]>.list(get("/engines/accounts", ["provider": "all"], patience: 60), at: "items")
+    public static let accounts = Query<AccountBook>(get("/engines/accounts", ["provider": "all"], patience: 60))
     /// 로그인했는지를 처음부터 다시 물어본 것.
-    public static let accountsAgain = Query<[Account]>.list(get("/engines/accounts", ["provider": "all", "fresh": "1"], patience: 60), at: "items")
+    public static let accountsAgain = Query<AccountBook>(get("/engines/accounts", ["provider": "all", "fresh": "1"], patience: 60))
 
     public enum AccountAct: String, Sendable { case select, login, remove }
     /// 답은 이어서 할 일을 적은 말이다("Mac 에서 로그인한 뒤 …").

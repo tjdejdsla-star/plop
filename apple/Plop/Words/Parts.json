@@ -18,6 +18,7 @@
     "one": "%lld thread is deleted with it.",
     "other": "%lld threads are deleted with it."
   },
+  "이 링크를 열까요?": "Open this link?",
   "이 스레드를 삭제할까요?": "Delete this thread?",
   "최근 삭제된 항목에서 30일 동안 복구할 수 있어요.": "You can restore it from Recently Deleted for 30 days.",
   "프로젝트 이름": "Project name",

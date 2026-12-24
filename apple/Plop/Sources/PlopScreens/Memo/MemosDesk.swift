@@ -173,7 +173,7 @@ private struct MemoDeskRow: View {
                 sign
             }
             .heldMenu { menu }
-            .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
+            .memoLater(memo.id, hand)
         }
     }
 
@@ -221,7 +221,9 @@ private struct MemoJot: View {
                 Group { if isSending { PlopDesign.Mark.running } else { MemoAdd(pen: pen) } }.frame(width: 14, height: 36)
                 Editor($pen.text, say("링크나 생각 적기"), lines: 1...6, step: .row, focus: $pen.isTyping, send: put) { Clip(pen: pen, plop: plop).take($0) }
                     .disabled(isSending)
-                    .padding(.vertical, 8)
+                    // 글이 그림과 같은 높이에 온다
+                    .padding(.top, 9.5)
+                    .padding(.bottom, 6.5)
             }
             .padding(.horizontal, 12)
             .background(Tone.hover, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

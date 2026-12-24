@@ -40,7 +40,7 @@ private struct TurnList: View {
         } else {
             ScrollViewReader { place in
                 Column(width: Extent.reading, gap: pick(Space.small, Space.medium)) {
-                    MacAskCard()
+                    MacAskCard(isAlone: false)
                     ForEach(turns) { turn in
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)

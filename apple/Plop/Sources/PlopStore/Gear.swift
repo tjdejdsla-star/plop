@@ -56,7 +56,7 @@ extension Plop {
     public var gear: Gear { settings.gear }
 
     /// 적는 칸이 있는 자리에서 쓴다. 안 되면 까닭을 돌려줘 칸 바로 아래에 보이게 한다.
-    private func attempt(_ call: Call) async -> String? {
+    func attempt(_ call: Call) async -> String? {
         do throws(Fault) {
             try await wire.tell(call)
             return nil
@@ -125,12 +125,21 @@ extension Plop {
         act(API.set(messenger: messenger, on: on), shelf.cover { $0.isOn = on })
     }
 
-    /// 로그인을 시작했으면 브라우저로 열 주소.
-    public func google(_ act: API.GoogleAct) async -> URL? {
-        let url = await get(API.google(act))
+    /// 안 되면 그 까닭.
+    public func google(_ act: API.GoogleAct) async -> String? {
+        let problem = await attempt(API.google(act))
         gear.google.refresh()
-        return url ?? nil
+        await settings.accounts.reload()
+        return problem
     }
+
+    /// 로그인을 시작한다. 브라우저로 열 주소를 받는다.
+    public func joinGoogle(label: String, services: [String]) async throws(Fault) -> GoogleDoor {
+        try await wire.ask(API.joinGoogle(label: label, services: services))
+    }
+
+    /// 로그인이 끝났는지 본다. 답이 없으면 nil.
+    public func googleNow() async -> GoogleBook? { try? await wire.ask(API.google) }
 
     public func set(netGate: String?) async -> String? {
         let problem = await attempt(API.set(netGate: netGate))
@@ -143,7 +152,10 @@ extension Plop {
     /// 맡긴 값은 여기를 지나갈 뿐 어디에도 남기지 않는다. 안 되면 까닭.
     public func put(key: String, value: String, hosts: [String]) async -> String? {
         let problem = await attempt(API.put(key: key, value: value, hosts: hosts))
-        if problem == nil { await gear.keys.reload() }
+        if problem == nil {
+            tell(say("‘\(key)’ 키를 맡겼어요"))
+            await gear.keys.reload()
+        }
         return problem
     }
 
@@ -169,7 +181,9 @@ extension Plop {
     // MARK: 지운 것
 
     /// 되돌릴 수 없다. 그 줄에서 한 번 더 물은 뒤에만 부른다.
-    public func erase(_ row: Trash.Row) { act(API.erase(row), threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } }) }
+    public func erase(_ row: Trash.Row) {
+        act(API.erase(row), done: say("완전히 지웠어요"), threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } })
+    }
 }
 
 // MARK: - 컴퓨터
@@ -187,15 +201,23 @@ extension Plop {
     public func watch(service: Service, _ on: Bool) {
         act(API.watch(service: service.id, on), gear.services.cover { all in if let i = all.firstIndex(where: { $0.id == service.id }) { all[i].isWatched = on } })
     }
+    public func watch(service: Service, asks: Bool) {
+        act(API.watch(service: service.id, asks: asks), gear.services.cover { all in if let i = all.firstIndex(where: { $0.id == service.id }) { all[i].asksWhenDown = asks } })
+    }
 
     public func resetFirstRun() { act(API.resetFirstRun, saying: say("처음 안내를 다시 보여 드릴게요")) { _ in } }
 
-    public func forget(device: String) { act(API.forget(device: device), gear.devices.cover { p in p.phones.removeAll { $0.id == device } }) }
+    public func forget(device: String) {
+        act(API.forget(device: device), done: say("연결을 끊었어요"), gear.devices.cover { p in p.phones.removeAll { $0.id == device } })
+    }
 
     /// 다른 컴퓨터의 QR 글을 붙여 넣어 잇는다. 안 되면 까닭.
     public func add(peer code: String) async -> String? {
         let problem = await attempt(API.add(peer: code))
-        if problem == nil { await gear.peers.reload() }
+        if problem == nil {
+            tell(say("다른 Mac 을 붙였어요"))
+            await gear.peers.reload()
+        }
         return problem
     }
     public func forget(peer: String) {

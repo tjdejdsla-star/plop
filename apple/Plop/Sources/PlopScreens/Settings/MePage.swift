@@ -78,28 +78,27 @@ private struct FactRow: View {
     let fact: AboutMe.Fact
     let kinds: [AboutMe.Kind]
     @Environment(Plop.self) private var plop
-    @State private var isOpen = false
     @State private var text: String?
 
     var body: some View {
         if let text {
             HStack(spacing: Space.small) {
                 Field(Binding { text } set: { self.text = $0 }, say("기억할 것"), done: save)
-                GlassButton(say("그만두기"), size: .small) { self.text = nil }
-                GlassButton(say("고치기"), nil, .main, size: .small, action: save).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                PillButton(say("그만두기")) { self.text = nil }
+                PillButton(say("고치기"), isMain: true, action: save).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
         } else {
-            LongRow(fact.text, fact.source, action: { isOpen = true }) {
-                HStack(spacing: Space.small) {
-                    if fact.isPinned { Glyph(.pin, 12).foregroundStyle(Tone.faint) }
-                    Glyph(.dots, 14, .medium).foregroundStyle(Tone.muted)
-                }
-                .popup($isOpen) { MenuList(acts, moves, [MenuItem(say("지우기"), .trash) { plop.forget(fact: fact) }]) }
+            LongRow(fact.text, fact.source) {
+                if fact.isPinned { Glyph(.pin, 12).foregroundStyle(Tone.faint) }
+                RowMenu(say("더 보기")) { groups }
             }
+            .contextMenu { MenuLines(groups) }
         }
     }
+
+    private var groups: [[MenuItem]] { [acts, moves, [MenuItem(say("지우기"), .trash) { plop.forget(fact: fact) }]] }
 
     private var acts: [MenuItem] {
         [
@@ -126,8 +125,8 @@ private struct MaybeGroup: View {
         SettingGroup(say("기억할까요?")) {
             ForEach(all) { fact in
                 LongRow(fact.text, nil) {
-                    GlassButton(say("아니요"), size: .small) { plop.settle(maybe: fact, keep: false) }
-                    GlassButton(say("기억하기"), size: .small) { plop.settle(maybe: fact, keep: true) }
+                    PillButton(say("아니요")) { plop.settle(maybe: fact, keep: false) }
+                    PillButton(say("기억하기"), isMain: true) { plop.settle(maybe: fact, keep: true) }
                 }
             }
         }

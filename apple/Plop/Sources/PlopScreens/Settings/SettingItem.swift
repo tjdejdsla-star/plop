@@ -129,6 +129,7 @@ nonisolated extension Place {
         switch self {
         case .settings(let page, _): page?.icon ?? .settings
         case .trash: .trash
+        case .archive: .archive
         default: .help
         }
     }

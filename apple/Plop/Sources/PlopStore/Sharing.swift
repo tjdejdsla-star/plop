@@ -32,7 +32,7 @@ extension Plop {
     public func file(of show: Show) async -> URL? {
         guard let media = show.media ?? show.after else { return nil }
         do { return try await self.media.file(media, named: show.fileName) } catch {
-            tell(Fault(error).line, .fault)
+            tell(Fault(error).fileLine, .fault)
             return nil
         }
     }

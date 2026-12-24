@@ -194,7 +194,7 @@ private struct PairAsk: View {
 
     var body: some View {
         ConsentPage(
-            name: ticket.name, sub: pairer.links.knows(ticket) ? say("이미 연결한 Mac이에요. 새 연결로 바뀌어요.") : say("연결하려는 Mac이 맞나요?"),
+            name: ticket.name, family: ticket.family, sub: pairer.links.knows(ticket) ? say("이미 연결한 Mac이에요. 새 연결로 바뀌어요.") : say("연결하려는 Mac이 맞나요?"),
             yes: isJoining ? say("연결하는 중…") : say("이 Mac 연결하기"), problem: pairer.problem, isBusy: isJoining, isOn: $isOn
         ) {
             hasAgreed = true
@@ -211,6 +211,7 @@ private struct PairAsk: View {
 /// 바깥 AI 로 무엇이 가는지. 허용하기 전에는 아무것도 보내지 않는다.
 struct ConsentPage: View {
     let name: String
+    var family: String?
     let sub: String
     let yes: String
     var problem: String?
@@ -223,7 +224,7 @@ struct ConsentPage: View {
     var body: some View {
         JoinPage(isNamed: true) {
             Spacer(minLength: 36)
-            MacMark(name: name)
+            MacMark(name: name, family: family)
             Text(name).type(.big, .bold).padding(.top, 18).accessibilityAddTraits(.isHeader)
             Text(sub).type(.row).foregroundStyle(Tone.faint).padding(.top, 8)
             Spacer(minLength: 28)

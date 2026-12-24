@@ -41,7 +41,7 @@ public struct MemoView: View {
         } tail: {
             if let memo = shelf.value, !isGone {
                 BarMenu(.dots, say("더 보기"), isBare: true) { menu(memo) }
-                    .popup(hand.isPanel(on: id)) { MemoPanel(memo: memo, deed: hand.deed(on: id)) }
+                    .memoLater(id, hand)
             }
         }
         .task { await plop.projects.cards.watch() }
@@ -85,14 +85,6 @@ public struct MemoView: View {
     private var isListed: Bool { plop.memos.page.value?.items.contains { $0.id == id } == true }
 }
 
-private extension Hand {
-    /// 판을 띄우는 것이면 참. 고치기는 판이 아니라 그 자리에서 한다.
-    func isPanel(on row: Int) -> Binding<Bool> {
-        let open = isOpen(on: row)
-        return Binding { open.wrappedValue && self.deed(on: row) != .note } set: { open.wrappedValue = $0 }
-    }
-}
-
 private struct MemoWait: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.large) {
@@ -110,9 +102,9 @@ private struct MemoBody: View {
 
     var body: some View {
         MemoTop(memo: memo)
-        if !shows.isEmpty {
+        if memo.files.contains(where: { $0.media != nil }) {
             MemoCap(say("붙인 것"), top: 24)
-            MemoFiles(shows: shows)
+            MemoFiles(files: memo.files)
         }
         MemoThought(memo: memo)
         if memo.state != .applied, !memo.ideas.isEmpty { MemoIdeas(memo: memo) }
@@ -120,8 +112,6 @@ private struct MemoBody: View {
         if !past.isEmpty { MemoPast(entries: past) }
         MemoTalk(memo: memo)
     }
-
-    private var shows: [Show] { memo.files.compactMap { file in file.media.map { Show(file.kind, $0, name: file.name) } } }
 
     /// 주고받은 말은 따로 있어 기록에서는 뺀다.
     private var past: [Memo.Entry] {
@@ -177,43 +167,6 @@ private struct MemoTop: View {
         case .pinterest: return say("핀터레스트")
         case .note: return say("직접 적음")
         case .web: return memo.source ?? (memo.url == nil ? say("직접 적음") : say("웹"))
-        }
-    }
-}
-
-/// 붙인 사진과 파일. 누르면 크게.
-struct MemoFiles: View {
-    let shows: [Show]
-    @Environment(\.go) private var go
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.small) {
-                ForEach(shows) { show in
-                    Button { go(.show(show)) } label: { MemoFace(icon: show.kind.icon, picture: show.isPicture ? show.media?.path : nil) }
-                        .buttonStyle(DimStyle()).accessibilityLabel(show.name ?? show.kind.name)
-                }
-            }
-        }
-        .scrollIndicators(.never)
-        .scrollClipDisabled()
-    }
-}
-
-/// 그림이 있으면 그림, 없으면 갈래의 그림을 담은 네모.
-private struct MemoFace: View {
-    let icon: Icon
-    let picture: String?
-    @State private var isLost = false
-    private let side: CGFloat = 76
-
-    var body: some View {
-        if let picture, !isLost {
-            Photo(picture, width: side, height: side, radius: Round.small) { isLost = true }
-        } else {
-            Glyph(icon, 22, .light).foregroundStyle(Tone.muted)
-                .frame(width: side, height: side)
-                .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
         }
     }
 }

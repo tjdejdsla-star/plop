@@ -385,3 +385,10 @@ import Testing
         #expect(computers.plop == nil && computers.all.isEmpty)
     }
 }
+
+@Test func a_file_that_did_not_open_says_why() {
+    #expect(Fault.refused(status: 404, say: "").fileLine == "파일이 없어요. 옮겨졌거나 지워졌어요")
+    #expect(Fault.refused(status: 403, say: "막음").fileLine == "이 파일을 열 권한이 없어요")
+    #expect(Fault.refused(status: 500, say: "디스크가 꽉 찼어요").fileLine == "디스크가 꽉 찼어요")
+    #expect(Fault.slow.fileLine != Fault.refused(status: 500, say: "").fileLine)
+}

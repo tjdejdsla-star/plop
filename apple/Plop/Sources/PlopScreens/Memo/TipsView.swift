@@ -19,7 +19,7 @@ struct TipList: View {
                 } else {
                     VStack(spacing: Space.medium) { ForEach(fresh) { TipCard(tip: $0) } }.padding(.top, Space.large)
                 }
-                if !kept.isEmpty {
+                if Novel.tips.isIn, !kept.isEmpty {
                     TipFold(title: say("담은 것 \(kept.count)")) { VStack(spacing: Space.medium) { ForEach(kept) { TipCard(tip: $0, isKept: true) } }.padding(.top, Space.small) }
                 }
                 if !hidden.isEmpty {
@@ -71,6 +71,7 @@ private struct TipFold<Inside: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())
+        .feel(isOpen)
         .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
         if isOpen { inside.transition(.opacity) }
     }

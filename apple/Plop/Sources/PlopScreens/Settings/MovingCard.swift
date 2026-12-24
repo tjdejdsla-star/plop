@@ -267,7 +267,7 @@ private struct MovingWait: View {
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            PlopDesign.Mark.running
+            Wheel()
             MovingWords(title, sub)
         }
     }

@@ -47,14 +47,14 @@ struct LinkPath {
     }
 
     var record: String {
-        let lines = zip(Self.names, steps).map { name, step in
+        let lines = zip(zip(Self.names, [say("이어져 있어요"), say("닿았어요"), say("plop 이 답했어요")]), steps).map { name, step in
             let word = switch step {
             case .wait: "-"
             case .run: say("보는 중")
-            case .good: say("이어져 있어요")
+            case .good: name.1
             case .bad(let why): why
             }
-            return "\(name): \(word)"
+            return "\(name.0): \(word)"
         }
         let head = [say("plop \(Bundle.main.version) 연결 점검"), Date.now.formatted(date: .numeric, time: .standard)]
         return (head + lines).joined(separator: "\n")
@@ -87,7 +87,7 @@ struct LinkCheck: View {
                 }
             }
             SettingGroup {
-                Row(isBusy ? say("점검하는 중") : say("다시 점검"), action: look) { EmptyView() } tail: { if isBusy { PlopDesign.Mark.running } }.disabled(isBusy)
+                Row(isBusy ? say("점검하는 중") : say("다시 점검"), action: look) { EmptyView() } tail: { if isBusy { Wheel() } }.disabled(isBusy)
                 Row(say("기록 복사"), action: { copy(path) }) { EmptyView() } tail: { Glyph(.copy, 14).foregroundStyle(Tone.faint) }.disabled(isBusy)
             }
             if !isBusy, path.stuck != nil {
@@ -105,7 +105,7 @@ struct LinkCheck: View {
     @ViewBuilder private func mark(_ step: LinkPath.Step) -> some View {
         switch step {
         case .wait: EmptyView()
-        case .run: PlopDesign.Mark.running
+        case .run: Wheel()
         case .good: Glyph(.check, 14, .semibold).foregroundStyle(Tone.strong).accessibilityLabel(say("잘 돼요"))
         case .bad: Glyph(.close, 14, .semibold).foregroundStyle(Tone.faint).accessibilityLabel(say("안 돼요"))
         }

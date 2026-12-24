@@ -41,7 +41,9 @@ private struct ToolsHome: View {
     #if !os(macOS)
     @ViewBuilder private var home: some View {
         let services = plop.gear.services.value.map { $0.filter { $0.id != StoragePage.tidy } }
-        SettingPage(Place.Setting.tools.title, lead: services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
+        let isMissed = services == nil && plop.gear.services.fault != nil
+        SettingPage(Place.Setting.tools.title, lead: isMissed ? nil : services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
+            if isMissed { MissedRow(words: say("서비스 목록을 불러오지 못했어요."), isBusy: plop.gear.services.isLoading) { plop.gear.services.refresh() } }
             ServiceGroup(all: services ?? [])
             if let all = plop.gear.connectors.value, !all.isEmpty {
                 SettingGroup(say("연결"), icons: true) {
@@ -104,7 +106,7 @@ private struct ToolPart: View {
             if all.isEmpty { Row(say("아직 없어요")) }
             ForEach(all) { ToolLine(tool: $0) { draft = $0 } }
         } tail: {
-            if page.isLooking { PlopDesign.Mark.running } else { GlassButton(say("다시 확인"), .retry, size: .small) { plop.lookTools() } }
+            if page.isLooking { Wheel() } else { GlassButton(say("다시 확인"), .retry, size: .small) { plop.lookTools() } }
         }
         .here("tools.servers")
         // 도구마다 켜 보느라 몇 초 걸린다. 끝났다는 소식이 따로 오지 않는다

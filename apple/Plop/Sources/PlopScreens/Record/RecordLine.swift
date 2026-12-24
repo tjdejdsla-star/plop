@@ -49,6 +49,8 @@ struct RecordTalk: View {
         case .join where talk.place != nil: RecordJoined(talk: talk)
         case _ where talk.isHanded: RecordHanded(talk: talk, plop: plop)
         case .route where talk.place != nil, .check where talk.place != nil: RecordCard(talk: talk, chat: chat)
+        // 답을 기다리는 동안은 판 없이 물방울만
+        case _ where talk.isThinking: Waits().frame(maxWidth: .infinity, alignment: .leading)
         default: answer
         }
     }

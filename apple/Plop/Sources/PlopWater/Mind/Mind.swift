@@ -19,6 +19,9 @@ nonisolated struct Mind: Sendable {
     var isRead = false
     var isAsking = false { didSet { if isAsking, !oldValue { nextAt = min(nextAt, water.time + 0.3) } } }
 
+    /// 도는 일이 있나. 말하지 않으면 줄이 있는 동안 그렇다.
+    var hasWork: Bool?
+
     // 지금.
     private(set) var presence = Presence.gone
     /// 저절로 나오는 다음 몸짓의 때.
