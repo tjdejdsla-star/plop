@@ -55,7 +55,7 @@ struct KnobFace: View {
             .frame(width: width, height: height)
             .overlay(alignment: on ? .trailing : .leading) {
                 Circle()
-                    .fill(on ? Tone.inverse : Color.white)
+                    .fill(on ? pick(Tone.desk, Tone.inverse) : Color.white)
                     .shadow(color: .black.opacity(pick(0.18, 0.25)), radius: pick(1, 2), y: pick(0.5, 1))
                     .frame(width: height - room * 2, height: height - room * 2)
                     .padding(room)

@@ -172,13 +172,12 @@ private struct EngineLevels: View {
         }
         .here("engines")
         .task { await plop.settings.engines.watch() }
-        .task { await plop.settings.accounts.watch() }
     }
 
-    /// 아직 모르면 nil.
+    /// 계정마다 한 줄. 아직 모르면 nil.
     private var engines: [PlopData.Engine]? {
         guard let all = plop.settings.engines.value else { return nil }
-        return Family.all(all, plop.settings.accounts.value ?? []).map(\.engine).filter { $0.link == .ready || permission.engines[$0.id] != nil }
+        return all.all.filter { !$0.isHidden && $0.isUsable || permission.engines[$0.id] != nil }
     }
 }
 

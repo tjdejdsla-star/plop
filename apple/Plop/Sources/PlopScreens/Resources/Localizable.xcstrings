@@ -2959,6 +2959,16 @@
         }
       }
     },
+    "plop 이 읽고 쓰는 곳": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where plop Reads and Writes"
+          }
+        }
+      }
+    },
     "plop 이 짜는 중이에요": {
       "localizations": {
         "en": {
@@ -6931,6 +6941,16 @@
         }
       }
     },
+    "다시 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look Again"
+          }
+        }
+      }
+    },
     "다시 켜기": {
       "localizations": {
         "en": {
@@ -8312,6 +8332,16 @@
       }
     },
     "로그인만 하면 돼요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just sign in"
+          }
+        }
+      }
+    },
+    "로그인만 하면 됨": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10493,6 +10523,16 @@
         }
       }
     },
+    "바로 씀": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        }
+      }
+    },
     "바로 열기": {
       "localizations": {
         "en": {
@@ -12433,6 +12473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "install detect local AI on my computer"
+          }
+        }
+      }
+    },
+    "설치하면 씀": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs install"
           }
         }
       }
@@ -14793,6 +14843,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The connection was removed. Connect again"
+          }
+        }
+      }
+    },
+    "연결이 풀려 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected."
           }
         }
       }
@@ -19129,6 +19189,16 @@
         }
       }
     },
+    "찾은 AI 가 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No AI found."
+          }
+        }
+      }
+    },
     "찾은 것이 없어요": {
       "localizations": {
         "en": {
@@ -21975,6 +22045,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screen Size"
+          }
+        }
+      }
+    },
+    "화면·소리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
           }
         }
       }
