@@ -38,13 +38,17 @@ struct TitleBar: View {
         // 누르면 방울이 한 바퀴 돈다. 홈은 왼쪽 메뉴에 있다
         HStack(spacing: 0) {
             WaterLogo(height: 20, spin: spin)
-            Image("Wordmark").resizable().scaledToFit().frame(height: 20).foregroundStyle(Tone.strong)
+            Image("Wordmark").resizable().scaledToFit().frame(height: 20)
         }
+        .foregroundStyle(Tone.strong)
+        .modifier(Squash(count: plop.cheers))
         .frame(height: 32)
         .contentShape(Rectangle())
         .onTapGesture { spin += 1 }
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: "plop"))
+        .accessibilityHint(say("누르면 물방울 심볼이 한 바퀴 돌아요"))
+        .accessibilityAddTraits(.isButton)
         .padding(.trailing, 10)
         DeskButton(.back, say("뒤로"), size: 12, side: 27, keys: Deed.back.sign) { studio.back() }.disabled(!studio.canGoBack)
         DeskButton(.next, say("앞으로"), size: 12, side: 27, keys: Deed.forward.sign) { studio.forward() }.disabled(!studio.canGoAhead)
@@ -109,6 +113,25 @@ struct TitleBar: View {
             WindowLook(studio: studio)
             if let id = studio.thread, let apart { DeskButton(.open, say("이 스레드를 새 창에서 열기"), keys: Deed.apart.sign) { apart(.thread(id)) } }
         }
+    }
+}
+
+/// 셈이 늘 때마다 물방울처럼 눌렸다 제 모양으로 돌아온다.
+private struct Squash: ViewModifier {
+    let count: Int
+    @State private var isFlat = false
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: isFlat ? 1.09 : 1, y: isFlat ? 0.91 : 1, anchor: .leading)
+            .animation(isFlat ? .spring(response: 0.22, dampingFraction: 0.45) : .spring(response: 0.32, dampingFraction: 0.55), value: isFlat)
+            .task(id: count) {
+                guard count > 0, !isCalm else { return }
+                isFlat = true
+                try? await Task.sleep(for: .milliseconds(160))
+                isFlat = false
+            }
     }
 }
 

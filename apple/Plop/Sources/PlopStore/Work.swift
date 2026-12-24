@@ -107,7 +107,8 @@ extension Plop {
             API.check(todo: todo.id, done: done),
             guess { world in
                 if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].isDone = done }
-            })
+            },
+            { [weak self] isDone in if isDone, done { self?.cheers += 1 } })
     }
 
     public func reply(to news: News, option: Int) { act(API.reply(message: news.id, option: option), guess { $0.answered(news.id) }) }
