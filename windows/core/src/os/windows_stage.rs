@@ -2,7 +2,8 @@
 use super::super::imp::wide;
 use super::imp::Physical;
 use std::ptr::{null, null_mut};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+use std::sync::{mpsc, Arc};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -14,7 +15,9 @@ pub const BLUE: (u32, u32) = (0x00e0_4000, 0x00_40e0);
 
 pub struct Stage {
     paper: HWND,
-    pub edit: HWND,
+    edit: HWND,
+    /// 휠이 돈 만큼: (옆으로, 위로). 한 칸이 120 이다
+    turned: Arc<[AtomicI32; 2]>,
 }
 
 // SAFETY: 창 번호는 다른 스레드에서 써도 되는 것만 부른다(글 묻기, 그리기, 닫으라는 말)
@@ -23,6 +26,7 @@ unsafe impl Send for Stage {}
 /// 화면의 (40, 40)에 색종이 300x200, 그 아래 (40, 260)에 글칸 600x200.
 pub fn open() -> Stage {
     let (tell, told) = mpsc::channel();
+    let turned = Arc::<[AtomicI32; 2]>::default();
     std::thread::spawn(move || {
         let _physical = Physical::new();
         let make = |class: &str, at: (i32, i32, i32, i32), more: u32| {
@@ -48,7 +52,8 @@ pub fn open() -> Stage {
         };
         let stage = Stage {
             paper: make("STATIC", (40, 40, 300, 200), 0),
-            edit: make("EDIT", (40, 260, 600, 200), WS_VSCROLL | (ES_MULTILINE | ES_AUTOVSCROLL) as u32),
+            edit: make("EDIT", (40, 260, 600, 200), (ES_MULTILINE | ES_AUTOVSCROLL) as u32),
+            turned: turned.clone(),
         };
         // SAFETY: 방금 만든 창이고, 이 스레드가 창의 말을 받는다
         unsafe {
@@ -58,6 +63,12 @@ pub fn open() -> Stage {
             tell.send(stage).unwrap();
             let mut said = MSG::default();
             while GetMessageW(&mut said, null_mut(), 0, 0) > 0 {
+                let by = i32::from((said.wParam >> 16) as i16);
+                match said.message {
+                    WM_MOUSEHWHEEL => _ = turned[0].fetch_add(by, Relaxed),
+                    WM_MOUSEWHEEL => _ = turned[1].fetch_add(by, Relaxed),
+                    _ => {}
+                }
                 TranslateMessage(&said);
                 DispatchMessageW(&said);
             }
@@ -85,11 +96,8 @@ impl Stage {
         String::from_utf16_lossy(&buf[..n as usize])
     }
 
-    /// 휠이 닿은 만큼 내려간 줄.
-    pub fn line(&self) -> isize {
-        const FIRST_LINE: u32 = 0x00CE;
-        // SAFETY: 값을 묻기만 한다
-        unsafe { SendMessageW(self.edit, FIRST_LINE, 0, 0) }
+    pub fn turned(&self) -> (i32, i32) {
+        (self.turned[0].load(Relaxed), self.turned[1].load(Relaxed))
     }
 }
 

@@ -24,10 +24,11 @@ fn point(phone: &Phone, x: u16, y: u16, buttons: u8) {
     phone.line.put(&[&[5, buttons][..], &x.to_be_bytes(), &y.to_be_bytes()].concat()).unwrap();
 }
 
-fn until(what: &str, is: impl Fn() -> bool) {
+/// 그 값이 될 때까지 기다린다.
+fn until<T: PartialEq + std::fmt::Debug>(what: &str, want: T, now: impl Fn() -> T) {
     let end = Instant::now() + Duration::from_secs(5);
-    while !is() {
-        assert!(Instant::now() < end, "{what}");
+    while now() != want {
+        assert!(Instant::now() < end, "{what}: {want:?} 이어야 하는데 {:?}", now());
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -69,13 +70,13 @@ fn a_phone_watches_and_types_on_a_real_windows() {
     // 글: 한글과 그림 글자, 숫자와 빈칸, 줄바꿈
     point(&p, 300, 400, 1);
     point(&p, 300, 400, 0);
-    until("마우스가 가리킨 곳에 있다", || stage::mouse() == (300, 400));
+    until("마우스가 가리킨 곳에 있다", (300, 400), stage::mouse);
     for c in "한글 plop 123 똠방각하 😀!".chars() {
         let sym = if c.is_ascii() { c.into() } else { 0x0100_0000 | u32::from(c) };
         press(&p, sym, &[]);
     }
     press(&p, 0xff0d, &[]);
-    until(&format!("글이 들어간다: {:?}", stage.text()), || stage.text() == "한글 plop 123 똠방각하 😀!\r\n");
+    until("글이 들어간다", "한글 plop 123 똠방각하 😀!\r\n".into(), || stage.text());
     p.ask(true);
     p.draw();
     keep(&p, "typed");
@@ -83,20 +84,16 @@ fn a_phone_watches_and_types_on_a_real_windows() {
     // ⇧⌘↑ 로 모두 골라 ⌘C 로 베끼고, 폰의 글을 ⌘V 로 붙인다
     press(&p, 0xff52, &[0xffe1, 0xffeb]);
     press(&p, 'c'.into(), &[0xffeb]);
-    until("베낀 글이 온다", || crate::os::clipboard::read().is_some_and(|t| t == "한글 plop 123 똠방각하 😀!\n"));
+    until("베낀 글이 온다", Some("한글 plop 123 똠방각하 😀!\n".into()), crate::os::clipboard::read);
     assert!(crate::os::clipboard::write("폰에서\n온 글"));
     press(&p, 'v'.into(), &[0xffeb]);
-    until("붙인 글이 들어간다", || stage.text() == "폰에서\r\n온 글");
+    until("붙인 글이 들어간다", "폰에서\r\n온 글".into(), || stage.text());
 
-    // 휠
-    for _ in 0..40 {
-        press(&p, 0xff0d, &[]);
+    // 휠: 아래로 두 칸, 옆으로 한 칸
+    for buttons in [16, 0, 16, 0, 64, 0] {
+        point(&p, 300, 400, buttons);
     }
-    press(&p, 0xff52, &[0xffeb]);
-    until("⌘↑ 는 맨 위로", || stage.line() == 0);
-    point(&p, 300, 400, 16);
-    point(&p, 300, 400, 0);
-    until("한 칸 내려간다", || stage.line() > 0);
+    until("휠이 돈다(옆, 위)", (120, -240), || stage.turned());
 }
 
 #[test]
@@ -106,7 +103,7 @@ fn the_mouse_goes_to_the_very_dot() {
     for i in 0..60 {
         let at = (i * (width - 1) / 59, i * 7919 % height);
         screen::act(&[Act::To(at.0, at.1)]);
-        until(&format!("{at:?} 이어야 하는데 {:?}", stage::mouse()), || stage::mouse() == at);
+        until("마우스가 그 점에 간다", at, stage::mouse);
     }
 }
 
