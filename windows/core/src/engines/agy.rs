@@ -440,6 +440,7 @@ mod tests {
 
     #[test]
     fn our_agent_is_not_told_what_it_can_not_do_anyway() {
+        crate::temp::shared_data("engines"); // 에이전트 파일을 자료 폴더에 적는다
         let e = Agy::new("gemini-words", json!({}));
         let req = Req { tools: Tools::Read, system: "지시".into(), cwd: "/work".into(), ..Req::new(Role::Talk, "안녕") };
         let agent = e.agent(&req).unwrap();
