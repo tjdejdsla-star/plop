@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 /// 파일을 이만큼 보았으면 그만
 const MOST: usize = 1_000_000;
 const TIME: Duration = Duration::from_secs(6);
+/// 한 번에 보이는 것은 많아야 이만큼(/find 의 limit)
+const SHOWN: usize = 50;
 /// 한꺼번에 훑는 손
 const HANDS: usize = 8;
 /// 겉은 폴더지만 속을 펼쳐 볼 것이 아닌 것
@@ -86,32 +88,51 @@ struct Dir {
     named: Named,
 }
 
+/// 낱말이 똑같이 많이 든 것들. 수는 모두 세고, 파일은 앞에 보일 것만 남긴다.
+#[derive(Default)]
+struct Pile {
+    total: usize,
+    top: Vec<Hit>,
+}
+
+impl Pile {
+    /// 더 많이 든 것이 오면 앞의 것은 버린다.
+    fn add(&mut self, hits: Vec<Hit>, total: usize) {
+        let Some(new) = hits.first().map(|h| h.score.0) else { return };
+        match self.top.first().map(|h| h.score.0) {
+            Some(most) if most > new => return,
+            Some(most) if most < new => *self = Pile::default(),
+            _ => {}
+        }
+        self.total += total;
+        self.top.extend(hits);
+        if self.top.len() > 8 * SHOWN {
+            self.settle();
+        }
+    }
+
+    /// 파일 이름에 많이 든 것부터, 같으면 새것부터.
+    fn settle(&mut self) {
+        self.top.sort_by(|a, b| b.score.cmp(&a.score).then(b.at.total_cmp(&a.at)));
+        self.top.truncate(SHOWN);
+    }
+}
+
 /// 훑으며 모은 것
 #[derive(Default)]
 struct Got {
     /// 파일 이름에 모든 낱말이 든 것
-    exact: Vec<Hit>,
-    /// 하나도 없을 때 보일 비슷한 것. 낱말이 가장 많이 든 것만 남긴다
-    near: Vec<Hit>,
+    exact: Pile,
+    /// 하나도 없을 때 보일 비슷한 것
+    near: Pile,
     dirs: Vec<Dir>,
 }
 
 impl Got {
-    fn keep_near(&mut self, hit: Hit) {
-        match self.near.first().map(|h| h.score.0) {
-            Some(most) if most > hit.score.0 => return,
-            Some(most) if most < hit.score.0 => self.near.clear(),
-            _ => {}
-        }
-        self.near.push(hit);
-    }
-
     fn join(mut self, other: Got) -> Got {
-        self.exact.extend(other.exact);
+        self.exact.add(other.exact.top, other.exact.total);
+        self.near.add(other.near.top, other.near.total);
         self.dirs.extend(other.dirs);
-        for hit in other.near {
-            self.keep_near(hit);
-        }
         self
     }
 }
@@ -132,16 +153,15 @@ impl<'a> Walk<'a> {
         Walk { roots, ask, words, end, seen: AtomicUsize::new(0), sure: AtomicBool::new(false) }
     }
 
-    /// 많이 맞은 것부터, 같으면 새것부터.
-    fn run(&self) -> Vec<Hit> {
+    fn run(&self) -> Pile {
         let start = |r: &PathBuf| Dir { path: r.clone(), named: Named::default() };
         let mut all = Got { dirs: self.roots.iter().map(start).collect(), ..Default::default() };
         while !all.dirs.is_empty() && !self.is_over() {
             all = self.floor(std::mem::take(&mut all.dirs)).into_iter().fold(all, Got::join);
         }
-        let mut hits = if all.exact.is_empty() { all.near } else { all.exact };
-        hits.sort_by(|a, b| b.score.cmp(&a.score).then(b.at.total_cmp(&a.at)));
-        hits
+        let mut found = if all.exact.total > 0 { all.exact } else { all.near };
+        found.settle();
+        found
     }
 
     /// 같은 깊이의 폴더들을 여럿이 나눠 본다.
@@ -218,9 +238,9 @@ impl<'a> Walk<'a> {
         let hit = Hit { score, at, size, path };
         if exact {
             self.sure.store(true, Ordering::Relaxed);
-            got.exact.push(hit);
+            got.exact.add(vec![hit], 1);
         } else {
-            got.keep_near(hit);
+            got.near.add(vec![hit], 1);
         }
     }
 }
@@ -303,12 +323,12 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
     let mut out = Value::Null;
     // 짚은 폴더부터, 거기 없으면 모든 폴더
     for roots in there.iter().map(|t| vec![t.0.clone()]).chain([all]) {
-        let hits = Walk::new(&roots, &ask, end).run();
-        let near = hits.first().is_some_and(|h| (h.score.0 as usize) < ask.words.len());
-        let items: Vec<Value> = hits.iter().take(limit).filter_map(|h| item(h, &roots)).collect();
+        let found = Walk::new(&roots, &ask, end).run();
+        let near = found.top.first().is_some_and(|h| (h.score.0 as usize) < ask.words.len());
+        let items: Vec<Value> = found.top.iter().take(limit).filter_map(|h| item(h, &roots)).collect();
         let done = !items.is_empty();
         out = json!({
-            "items": items, "total": hits.len(), "words": ask.words, "when": ask.when, "kind": ask.kind, "days": days, "loose": near,
+            "items": items, "total": found.total, "words": ask.words, "when": ask.when, "kind": ask.kind, "days": days, "loose": near,
             "places": roots.iter().map(|r| root_name(r)).collect::<Vec<_>>(),
         });
         if done {
@@ -324,8 +344,8 @@ mod tests {
 
     /// 지어낸 폴더에서 찾은 이름들
     fn looked(dir: &Path, q: &str) -> Vec<String> {
-        let hits = Walk::new(&[dir.to_path_buf()], &read(q), Instant::now() + TIME).run();
-        let mut names: Vec<String> = hits.iter().map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let found = Walk::new(&[dir.to_path_buf()], &read(q), Instant::now() + TIME).run();
+        let mut names: Vec<String> = found.top.iter().map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
         names.sort();
         names
     }
@@ -345,6 +365,17 @@ mod tests {
         assert_eq!(looked(&dir, "여행 숙소"), ["숙소.txt"]);
         assert_eq!(looked(&dir, "여행"), ["값.txt", "숙소.txt", "제주_일정.xlsx"]);
         assert!(looked(&dir, "제주 pdf").is_empty());
+    }
+
+    #[test]
+    fn every_match_is_counted_though_only_the_newest_are_kept() {
+        let names: Vec<String> = (0..450).map(|i| format!("{}/가을 {i}.txt", i % 7)).collect();
+        let dir = made("find-many", &names.iter().map(String::as_str).collect::<Vec<_>>());
+        let last = std::fs::File::options().write(true).open(dir.join("3/가을 3.txt")).unwrap();
+        last.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+        let found = Walk::new(&[dir], &read("가을"), Instant::now() + TIME).run();
+        assert_eq!((found.total, found.top.len()), (450, SHOWN));
+        assert!(found.top[0].path.ends_with("3/가을 3.txt"));
     }
 
     #[test]
