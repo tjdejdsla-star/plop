@@ -689,6 +689,46 @@
         }
       }
     },
+    "%lld개 차례를 기다려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting"
+          }
+        }
+      }
+    },
+    "%lld개 하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld running"
+          }
+        }
+      }
+    },
+    "%lld개 하는 중 · %lld개 기다림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld running · %lld waiting"
+          }
+        }
+      }
+    },
+    "%lld개 하는 중 · 새 일은 잠깐 멈춤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld running · new work paused"
+          }
+        }
+      }
+    },
     "%lld개 확인함": {
       "localizations": {
         "en": {
@@ -1569,6 +1609,16 @@
         }
       }
     },
+    "Mac 에 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach your Mac"
+          }
+        }
+      }
+    },
     "Mac 에 로그인하는 암호를 한 번 물어요": {
       "localizations": {
         "en": {
@@ -2035,16 +2085,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Following the macOS setting"
-          }
-        }
-      }
-    },
-    "plop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "plop"
           }
         }
       }
@@ -3663,6 +3703,16 @@
         }
       }
     },
+    "그 밖의 일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
     "그 사진이 이제 없어요": {
       "localizations": {
         "en": {
@@ -4775,6 +4825,16 @@
         }
       }
     },
+    "남은 %lld개": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld left"
+          }
+        }
+      }
+    },
     "남은 기록이 없어요": {
       "localizations": {
         "en": {
@@ -5205,6 +5265,16 @@
         }
       }
     },
+    "누르면 묶인 일이 펼쳐져요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to expand"
+          }
+        }
+      }
+    },
     "누르면 물방울이 삼켜요": {
       "localizations": {
         "en": {
@@ -5221,6 +5291,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap to remove"
+          }
+        }
+      }
+    },
+    "누르면 접혀요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to collapse"
           }
         }
       }
@@ -7785,6 +7865,16 @@
         }
       }
     },
+    "멈춤이 풀리면 시작": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts when resumed"
+          }
+        }
+      }
+    },
     "멈춰 있어요": {
       "localizations": {
         "en": {
@@ -7801,16 +7891,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stopped"
-          }
-        }
-      }
-    },
-    "메뉴": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu"
           }
         }
       }
@@ -11453,6 +11533,16 @@
         }
       }
     },
+    "아래에 일 %lld개 더 있어요. 누르면 내려가요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more below. Tap to scroll down"
+          }
+        }
+      }
+    },
     "아래에 정한 차례대로 맡겨요": {
       "localizations": {
         "en": {
@@ -12083,6 +12173,16 @@
         }
       }
     },
+    "알아듣는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading your request"
+          }
+        }
+      }
+    },
     "알아서": {
       "localizations": {
         "en": {
@@ -12249,6 +12349,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Continue the earlier task"
+          }
+        }
+      }
+    },
+    "앞의 일이 끝나면 시작": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts after the one before it"
           }
         }
       }
@@ -12693,6 +12803,16 @@
         }
       }
     },
+    "연결 끊김": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
+          }
+        }
+      }
+    },
     "연결 점검": {
       "localizations": {
         "en": {
@@ -12879,6 +12999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create a key and put it in another app, and plop receives what it reports"
+          }
+        }
+      }
+    },
+    "열어 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
           }
         }
       }
@@ -14709,6 +14839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Each task you hand over becomes a thread"
+          }
+        }
+      }
+    },
+    "일을 열어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the job"
           }
         }
       }
@@ -18127,6 +18267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link to project"
+          }
+        }
+      }
+    },
+    "프로젝트에서 모두 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all in the project"
           }
         }
       }
