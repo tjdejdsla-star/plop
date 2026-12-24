@@ -9708,6 +9708,26 @@
   "파일을 다뤄야 하는 일이라 파일을 다룰 수 있는 {1} 맡겼어요.": "This needs work with files, so it went to {1}, which can work with files.",
   "파일을 다룰 수 있는 AI 가 없어서, 그 가운데 가장 맞는 {1} 맡겼어요.": "None of your AIs can work with files, so this went to {1}, the best match among them.",
   "Mac 의 파일과 연결된 도구를 다루는 일이라 로컬 모델에게 맡겼어요.": "This is a task with Mac files and connected tools, so it went to the local model.",
-  "Mac 저장 공간이 8GB 이상 확보되면 시작": "Starts when the Mac has at least 8 GB free"
+  "Mac 저장 공간이 8GB 이상 확보되면 시작": "Starts when the Mac has at least 8 GB free",
+  "다른 컴퓨터": "Other computers",
+  "끊으면 이 Mac 에서 그 컴퓨터의 plop 을 쓸 수 없어요": "You won't be able to use plop on that computer from this Mac",
+  "그 컴퓨터의 plop 에서 복사한 연결 주소": "The address you copied from plop on that computer",
+  "연결 주소": "Connection address",
+  "이 Mac 에서 다른 컴퓨터 쓰기": "Use another computer from this Mac",
+  "열지 못했어요. 잠시 뒤 다시 해 주세요": "That didn't open. Try again in a moment",
+  "연결했어요 · {1}": "Connected · {1}",
+  "연결했어요": "Connected",
+  "연결하지 못했어요. 주소를 다시 확인해 주세요": "That didn't connect. Check the address and try again",
+  "작업할 컴퓨터": "Computer to use",
+  "컴퓨터 · {1}": "Computer · {1}",
+  "맡길 컴퓨터: {1}": "Computer: {1}",
+  "다른 컴퓨터를 기다리고 있어요": "Waiting for the other computer",
+  "다시 복사": "Copy again",
+  "다른 컴퓨터에서 이 Mac 쓰기": "Use this Mac from another computer",
+  "{1}시간 안에 한 번 쓸 수 있어요. 그 컴퓨터의 plop 에 붙여 넣어 주세요. 열쇠와 같으니 남에게 보이지 마세요.": "Works once within {1} hours. Paste it into plop on that computer. Treat it like a key and keep it private.",
+  "{1}분 안에 한 번 쓸 수 있어요. 그 컴퓨터의 plop 에 붙여 넣어 주세요. 열쇠와 같으니 남에게 보이지 마세요.": "Works once within {1} min. Paste it into plop on that computer. Treat it like a key and keep it private.",
+  "주소를 복사했어요. {1}시간 안에 한 번 쓸 수 있어요.": "Address copied. It works once within {1} hours.",
+  "주소를 복사했어요. {1}분 안에 한 번 쓸 수 있어요.": "Address copied. It works once within {1} min.",
+  "주소를 만들지 못했어요. 잠시 뒤 다시 해 주세요": "Couldn't make the address. Try again in a moment"
  }
 }

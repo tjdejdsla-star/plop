@@ -113,6 +113,7 @@ async function action(b,e){
   case 'combine':combine(d.entry);break;
   case 'receipt':await receipt(d.entry);break;
   case 'reload':await refresh(true);break;
+  case 'open-place':mcOpen(d.name);break;
   case 'earlier':X.limit=Math.min(200,X.limit+60);await readConversation();break;
   case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:'instant'});break;
   case 'details':await details(job);break;

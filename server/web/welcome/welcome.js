@@ -16,7 +16,8 @@ const native=(act,more)=>MAC?MAC.postMessage({act,...more}):Promise.resolve(null
 async function api(path,body){
  if(MAC){const r=await native('api',{path,body:body===undefined?null:JSON.stringify(body)});if(!r||!r.status||r.status>=400)throw Error(path+' '+(r&&r.status));return JSON.parse(r.text||'null')}
  const r=await fetch(path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(body)});
- if(!r.ok)throw Error(path+' '+r.status);return r.json()
+ if(!r.ok){const e=Error(path+' '+r.status);e.say=(await r.json().catch(()=>null))?.error;throw e}   // say: 서버가 사람에게 하는 말
+ return r.json()
 }
 async function env(){
  if(MAC)return native('env');
@@ -143,10 +144,15 @@ const aiSay=a=>{const x=aiOf(a.id),b=doing(a.id);
 const aiEnd=(a,first)=>{const x=aiOf(a.id),d=x.action?.do;
  return x.state==='ready'?yes('연결됨','Connected'):doing(a.id)?`<span class="st">${spin}</span>`:btn('ai',d==='login'?t('로그인','Sign in'):d==='install'?t('설치','Install'):t('받기','Get'),first?'sm dk1':'sm',a.id)};
 const aiList=()=>{const none=!on().length,list=AIS.filter(a=>a.id!=='local'||aiOf('local').state==='ready'||none);
- return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`};
+ return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`+(S.join?`<div class="alt">${btn('go',t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),'tx','join')}</div>`:'')};
 const aiWords=()=>on().length?[S.first?t('이제 맡길 수 있어요','You’re ready'):t('AI를 연결해 주세요','Connect your AIs'),t('하나만 있어도 돼요','One is enough')]:[t('AI 하나만 연결해 주세요','Connect one AI'),t('쓰고 있는 것을 고르세요','Pick one you already use')];
 const aiFoot=()=>{const say=only()?t('완료','Done'):t('계속','Continue');return on().length?btn('go',say,'go',next('ai')):btn('go',t('나중에','Later'),'tx',next('ai'))+btn('go',say,'go',next('ai'),'disabled')};
 function aiDraw(){if(S.step!=='ai')return;const b=$('.body'),h=aiList();if(b.innerHTML!==h)b.innerHTML=h;words(...aiWords());foot(aiFoot())}
+
+/* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */
+/* 집에 있는 plop 의 화면을 이 컴퓨터에서 연다. 일은 그 컴퓨터가 하므로 여기에는 AI 가 없어도 된다 */
+const joinWords=()=>[t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),t('그 컴퓨터의 설정 > 기기에서 주소를 복사해 주세요','On that computer, copy the address from Settings > Devices')];
+const joinFoot=busy=>btn('go',t('뒤로','Back'),'tx','ai',busy?'disabled':'')+btn('join',busy?t('연결하는 중','Connecting'):t('연결','Connect'),'go','',busy||!$('#addr')?.value.trim()?'disabled':'');
 
 /* ---------- 이 Mac 의 권한 ---------- */
 const PERMS=[{id:'files',n:['파일 및 폴더','Files & Folders'],s:['데스크탑, 문서, 다운로드를 읽어요','Reads Desktop, Documents and Downloads']},{id:'accessibility',n:['손쉬운 사용','Accessibility'],s:['앱을 대신 누르고 글자를 넣어요','Clicks and types in apps for you']},{id:'screen',n:['화면 기록','Screen Recording'],s:['화면을 보고 확인해요','Looks at the screen to check its work']}];
@@ -205,6 +211,9 @@ const GO={
    if(S.ask&&!was.includes(S.ask)&&aiOf(S.ask).state==='ready'){S.ask='';native('front')}
   }
  })},
+ join(){flow(async ok=>{
+  const[h,p]=joinWords();await ok(su('join',{h,p,body:`<textarea id="addr" class="addr" rows="3" spellcheck="false" placeholder="${t('복사한 연결 주소','The address you copied')}" aria-label="${t('연결 주소','Connection address')}"></textarea>`,foot:joinFoot()}));$('#addr').focus()
+ })},
  mac(){flow(async ok=>{
   S.skip=0;try{await ok(loadMac())}catch(e){if(e===STOP)throw e;S.here=false;GO[next('ai')]();return}
   await ok(su('mac',{h:macWords()[0],p:macWords()[1],body:macList(),foot:macFoot()}));
@@ -246,6 +255,7 @@ const GO={
    if(e===STOP)throw e;
    keys.forEach(b=>{b.disabled=false});words(null,t('저장하지 못했어요. 다시 눌러 주세요','That wasn’t saved. Please try again'));return
   }
+  if(S.to){location.replace(S.to);return}
   leave()
  })},
  update(){flow(async ok=>{
@@ -284,6 +294,12 @@ const ACT={
   S.wait[id]=Date.now();S.ask=id;aiDraw();   // ask: 마지막으로 누른 것. 로그인이 끝나면 이 창이 브라우저 앞으로 온다
   try{await api('/engines/connect',{id,do:x.action?.do||'install'});S.wake?.()}catch{delete S.wait[id];aiDraw();words(null,t('열지 못했어요. 다시 눌러 주세요','That didn’t open. Please try again'))}
  },
+ async join(){
+  const a=$('#addr'),qr=a.value.trim();if(!qr)return;
+  a.disabled=true;foot(joinFoot(true));words(...joinWords());
+  try{const r=await api('/peers',{qr});S.to=(await api('/peers/'+encodeURIComponent(r.peer.name)+'/open',{})).url;GO.home()}
+  catch(e){a.disabled=false;words(null,e.say||t('연결하지 못했어요. 주소를 다시 확인해 주세요','That didn’t connect. Check the address and try again'));foot(joinFoot());a.focus()}
+ },
  pick(v){S.level=v;const f=document.activeElement?.dataset?.a==='pick';$('.body').innerHTML=lvList();if(f)$(`[data-v=${v}]`).focus()},
  keep(v,b){S.keep=!S.keep;b.setAttribute('aria-checked',S.keep)},
  log(){const l=$('#log');if(l.firstChild){l.innerHTML='';return}l.innerHTML='<pre class="log"></pre>';l.firstChild.textContent=S.log}
@@ -295,6 +311,7 @@ document.addEventListener('keydown',e=>{
  if(f?.dataset?.a==='pick'&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const i=LEVELS.findIndex(l=>l[0]===S.level)+(e.key==='ArrowDown'?1:-1);if(LEVELS[i])ACT.pick(LEVELS[i][0]);return}
  if(e.key==='Enter'&&(!f||f===document.body||f.tagName==='H2'||f.dataset?.a==='pick')){const g=$('.go:not(:disabled)');if(g){e.preventDefault();g.click()}}   // Return 은 늘 검은 단추
 });
+document.addEventListener('input',e=>{if(e.target.id==='addr')foot(joinFoot())});
 addEventListener('focus',()=>{if(S.step==='ai')S.again=true;S.wake?.()});
 if(MAC){   // 빈 곳을 잡으면 창이 움직인다
  document.addEventListener('mousedown',e=>{if(!e.button&&!e.target.closest('button,.card,.qr,.log'))native('drag')});
@@ -307,6 +324,7 @@ async function start(){
  S.env=await env().catch(()=>null)||{};
  if(S.env.bar?.h){const r=document.documentElement.style;r.setProperty('--bar-h',S.env.bar.h+'px');r.setProperty('--bar-x',S.env.bar.x+'px')}S.en=!/^ko/i.test(S.env.lang||'');document.documentElement.lang=S.en?'en':'ko';
  if(!MAC||S.env.mode==='resume'){const f=await api('/firstrun').catch(()=>null);S.seen=!!f?.done_at;if(f&&LEVELS.some(l=>l[0]===f.perm))S.was=S.level=f.perm}
+ if(!MAC){const h=await api('/health').catch(()=>null);S.join=!!h?.features?.peers_open&&S.env.mode!=='ai'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)}
  if(!MAC&&!await api('/internal/direct/access').then(()=>1,()=>0))S.here=false;
  GO[{first:'hello',wait:'wait',update:'update',remove:'remove',repair:'install'}[S.env.mode]||'ai']()
 }

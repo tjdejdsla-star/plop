@@ -123,7 +123,7 @@ function sidebar(){
  setHtml('#filter',btn('filter','표시할 스레드',X.filter?mark(X.filter):'모두','filter'));
  setHtml('#crumb',isHome()||X.tool&&!X.thread||X.tool==='made'?'':btn('project-menu','프로젝트 선택',`<span class="truncate">${esc(X.project||'그 밖의 일')}</span>`+ic('chev'),'crumb'));
  q('[data-do=back]').disabled=X.at<=0;q('[data-do=forward]').disabled=X.at>=X.trail.length-1;
- const conn=X.waiting?'불러오는 중':X.offline?'연결 끊김':/^(?:127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'이 Mac':location.hostname||'연결됨';
+ const conn=X.waiting?'불러오는 중':X.offline?'연결 끊김':placeName();
  setHtml('#statusbar',(rows.length&&!isHome()&&!X.tool?btn('inbox','내 차례와 새 결과',['me','run','new'].map(k=>[k,rows.filter(t=>t.phase===k).length]).filter(v=>v[1]).map(([k,v])=>`<span class="tally">${mark(k)}${phases[k]} ${v}</span>`).join(''),'path'):'')+
   `<span class="grow"></span>${btn('device','연결 상태 보기',`<span class="pin ${X.offline?'off':''}"></span><span class="truncate">${esc(conn)}</span>`,'path')}${btn('usage','AI 사용량',useLine(),'text')}`);
  renderTree();renderTabs();layout();renderHome()
