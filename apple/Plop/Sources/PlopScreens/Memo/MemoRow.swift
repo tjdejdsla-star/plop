@@ -203,7 +203,7 @@ struct MemoMenu {
     }
 
     private var look: MenuItem { MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) } }
-    private var apply: MenuItem { MenuItem(memo.act ?? say("적용하기"), .spark) { plop.tell(memo: API.apply(memo: memo.id)) } }
+    private var apply: MenuItem { MenuItem(memo.act ?? say("적용하기"), .sparks) { plop.tell(memo: API.apply(memo: memo.id)) } }
     private var unapply: MenuItem { MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) } }
     private var put: MenuItem {
         memo.state == .folded

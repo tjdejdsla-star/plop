@@ -131,7 +131,7 @@ private struct TipCard: View {
 
     /// 꾹 누르면 바로 시켜 볼 수 있다.
     private var acts: [[MenuItem]] {
-        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .spark) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
+        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .sparks) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
     }
 
     /// 해 본다면 무엇부터. 시켜 보았으면 그 일로 가는 단추가 있다.
