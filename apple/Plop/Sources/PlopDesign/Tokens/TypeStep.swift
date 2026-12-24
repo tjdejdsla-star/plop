@@ -51,7 +51,7 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     private var measure: (size: CGFloat, line: CGFloat, tracking: CGFloat) {
         switch self {
         case .tag: pick((11, 14, 0), (12, 16, 0))
-        case .sub: (13, 18, -0.04)
+        case .sub: (13, 18, pick(-0.04, 0))
         case .row: pick((14, 20, -0.08), (16, 21, -0.2))
         case .value: pick((14, 20, -0.08), (15.5, 21, 0))
         case .pill: pick((14, 20, -0.08), (14.5, 19, -0.15))

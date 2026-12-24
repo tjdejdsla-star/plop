@@ -137,7 +137,7 @@ struct DrawerUsage: View {
                 if let share = line.share { bar(share) } else { Spacer(minLength: 0) }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(line.label).type(.sub).foregroundStyle(Tone.faint)
-                    if let value = line.value { Text(value).type(.sub, .semibold).foregroundStyle(Tone.strong).fixedSize() }
+                    if let value = line.value { Text(value).type(.sub, .semibold).monospacedDigit().foregroundStyle(Tone.strong).fixedSize() }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)

@@ -45,7 +45,8 @@ struct TabStrip: View {
         }
             .foregroundStyle(Tone.strong)
             .opacity(isChosen ? 1 : 0.5)
-            .animation(isCalm ? nil : .easeOut(duration: 0.16), value: isChosen)
+            // 끌 때만 서서히 찬다. 누르면 고른 순간 바로 바뀐다
+            .animation(isCalm || bead.near == nil ? nil : .easeOut(duration: 0.16), value: isChosen)
             .frame(width: Self.cell.width, height: Self.cell.height)
             .contentShape(Rectangle())
             .dynamicTypeSize(.large)

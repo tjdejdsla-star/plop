@@ -26,7 +26,7 @@ private struct RecordTime: View {
     var body: some View {
         HStack(spacing: 10) {
             line
-            Text(words).type(.tag, .regular).foregroundStyle(Tone.trace).lineLimit(1).fixedSize()
+            Text(words).type(.tag, .regular).monospacedDigit().foregroundStyle(Tone.trace).lineLimit(1).fixedSize()
             line
         }
         .accessibilityElement(children: .combine)
