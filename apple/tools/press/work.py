@@ -448,13 +448,19 @@ class Worker:
         if self.board.wants(target) == "지나가기" or any((r["kind"], r["title"]) == (target.kind, target.title) for r in self.board.past):
             self.board.add(self.children(target, self.once(target)))
             return None
-        tries = [self.once(target, spots[i % 3]) for i in range(rounds)]
+        tries = [self.surely(target, spots[i % 3]) for i in range(rounds)]
         first = tries[0]
-        if first.trouble and "찾지 못함" in first.trouble:
-            tries[0] = first = self.once(target)
         notes = self.judge(target, tries)
         self.board.add(self.children(target, first))
         return {"target": target, "tries": tries, "bad": notes}
+
+    def surely(self, target, part):
+        """한 번 누른다. 길을 잃으면 앱을 새로 켜고 다시 한다. 본체는 처음 자료로 바뀌어도 앱은 앞에서 고른 것을 기억해, 단추의 이름이 달라져 있을 수 있다."""
+        out = self.once(target, part)
+        if out.trouble and "찾지 못함" in out.trouble:
+            self.fresh()
+            out = self.once(target, part)
+        return out
 
     def answers_to(self, target):
         """이 손짓에 따로 나오는 것이 있나. 길게 눌러도 그냥 누른 것과 같으면 없는 것이다."""
