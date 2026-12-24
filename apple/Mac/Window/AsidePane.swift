@@ -29,6 +29,10 @@ struct AsidePane: View {
                     .id("\(look.part.rawValue)/\(seen.job ?? 0)/\(round)")
                     .environment(\.leave, nil)
                     .environment(\.leafFoot, foot(look.part, seen))
+            } else if plop.threads.bench.value != nil {
+                // 아직 스레드가 없는 프로젝트
+                AsideTabs(part: .preview, parts: [.preview], job: nil, width: width) { _ in } tail: { close }
+                AsidePart(part: .preview, thread: nil, seen: Seen(job: nil, show: nil), terminal: nil)
             }
         }
         .environment(\.go, Go { studio.goFromAside($0, plop) })
@@ -47,9 +51,11 @@ struct AsidePane: View {
         return AsideTabs(part: look.stack.isEmpty ? look.part : nil, job: job, width: width) { studio.aside.pick($0, thread) } tail: {
             DeskButton(.info, say("세부 정보"), size: 13) { isTelling = true }
                 .popover(isPresented: $isTelling, arrowEdge: .bottom) { AsideTold(studio: studio, thread: thread, job: job) { isTelling = false } }
-            DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() }
+            close
         }
     }
+
+    private var close: some View { DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() } }
 
     // MARK: 무엇을 보나
 
@@ -69,7 +75,7 @@ struct AsidePane: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
-            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { round += 1 }
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { round += 1 }.disabled(seen.job == nil)
             if manner == .detail || look.job != nil {
                 DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
                     studio.aside.hold(look.job == nil ? seen.job : nil, thread)
@@ -112,6 +118,8 @@ struct AsidePane: View {
 /// 살펴보기의 갈래와 오른쪽의 단추. 그 위에 연 것이 있으면 아무 갈래도 고르지 않은 것이다(part 가 nil).
 struct AsideTabs<Tail: View>: View {
     let part: Aside.Part?
+    /// 이것만 보인다. 안 주면 보기 방식을 따른다.
+    var parts: [Aside.Part]?
     let job: Int?
     let width: CGFloat
     let pick: (Aside.Part) -> Void
@@ -120,11 +128,11 @@ struct AsideTabs<Tail: View>: View {
     @Environment(Plop.self) private var plop
 
     /// 간단히 볼 때는 미리보기만. 다른 것을 짚어 열었으면 그것도 보인다.
-    private var parts: [Aside.Part] { manner == .detail ? Aside.Part.allCases : [.preview] + (part.map { $0 == .preview ? [] : [$0] } ?? []) }
+    private var shown: [Aside.Part] { parts ?? (manner == .detail ? Aside.Part.allCases : [.preview] + (part.map { $0 == .preview ? [] : [$0] } ?? [])) }
 
     var body: some View {
         HStack(spacing: width < 455 ? 0 : 8) {
-            ForEach(parts) { tab($0) }
+            ForEach(shown) { tab($0) }
             Spacer(minLength: 0)
             tail
         }

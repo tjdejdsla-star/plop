@@ -47,7 +47,7 @@ private struct RailButton: View {
         Button(action: press) {
             VStack(spacing: 5) {
                 Glyph(icon == .history && isOn ? .clock : icon, icon == .plop ? 21 : 16.5, isOn ? .semibold : .regular, filled: isOn).frame(width: 24, height: 20)
-                Text(title).type(11, isOn ? .bold : .medium).tracking(-0.1).lineLimit(1).minimumScaleFactor(0.88)
+                Text(title).type(11, isOn ? .bold : .medium).tracking(-0.1).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(width: 56, height: 52)
             .overlay(alignment: .topLeading) { if count > 0 { badge } }

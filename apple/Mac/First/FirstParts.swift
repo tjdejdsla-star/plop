@@ -115,7 +115,7 @@ struct FirstEngine: View {
 
     private var words: String? {
         switch engine.link {
-        case .ready: return engine.line
+        case .ready: return engine.line.map(Self.bare)
         case .signIn: return say("로그인 필요")
         case .install, .missing: break
         }
@@ -127,8 +127,11 @@ struct FirstEngine: View {
             case .local: return say("구독 없이 써요 · 조금 느려요")
             }
         }
-        return isLocal ? say("LM Studio 를 깔면 구독 없이 써요") : engine.line ?? say("깔려 있지 않아요")
+        return isLocal ? say("LM Studio 를 깔면 구독 없이 써요") : engine.line.map(Self.bare) ?? say("깔려 있지 않아요")
     }
+
+    /// 한 줄짜리 자리라 끝의 마침표를 뗀다.
+    private static func bare(_ line: String) -> String { line.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }
 
     @ViewBuilder private var tail: some View {
         if engine.link == .ready {
