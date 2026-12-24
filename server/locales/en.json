@@ -9748,6 +9748,11 @@
   "쓰지 않아요": "Not used",
   "확인하지 못했어요. 다시 시도하세요": "Couldn't check. Try again",
   "plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 바깥 연결만으로 돼요.": "For plop itself to send and upload, register a Google Cloud app once. Seeing events, mail and files only needs Connections.",
-  "등록하러 가기": "Register it"
+  "등록하러 가기": "Register it",
+  "{1}개 허용했어요": "Allowed {1}",
+  "{1}개 거절했어요": "Denied {1}",
+  "처리할 요청이 없어요": "Nothing left to answer",
+  "밖으로 보내는 것은 하나씩 보고 허용해 주세요": "Anything sent outside needs its own look before you allow it",
+  "{1}개 허용했어요. 밖으로 보내는 것은 하나씩 봐 주세요": "Allowed {1}. Please look at anything sent outside one by one"
  }
 }
