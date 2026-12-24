@@ -5,7 +5,8 @@
    The drop is the app's own: water.js is a copy of server/web/desktop/live.js, so it moves the same, is as clear,
    and bends what lies behind it. The screens are drawn from the Mac app and from the iPhone app 2.0.3.
    Sound is the app's xylophone set (wood.wav beside this file): only from the water, only after a first touch, with a switch.
-   Self-contained: brings its own CSS and builds its DOM inside <section id="plopHero">. */
+   Self-contained: brings its own CSS and builds its DOM inside <section id="plopHero">. The drawn screens live in a closed shadow
+   tree: their words are part of a picture, and browser add-ons that mark every block of text would leave dots all over it. */
 (()=>{
 "use strict";
 const root=document.getElementById("plopHero");if(!root)return;root.classList.add("plh-on");
@@ -64,6 +65,7 @@ const CSS=`
 .plh.night{--w-card:#242424;--w-frame:#1c1c1c;--w-tile:#333;--w-fill:#2e2e2e;--w-strong:#ececec;--w-ink:#c4c4c4;--w-ink2:#a0a0a0;--w-mute:#8f8f8f;--w-faint:#666;--w-line:#2f2f2f;--w-edge:#3d3d3d;--w-focus:#6a6a6a;--w-go:#3f3f3f;--w-on:#111;
   --i-bg:#000;--i-fill:#1f1f1f;--i-fill2:#2e2e2e;--i-ink:#f2f2f2;--i-ink2:#d0d0d0;--i-mute:#a6a6a6;--i-faint:#5c5c5c;--i-line:#222;--i-glass:#202020;--i-rim:rgba(255,255,255,.16);--i-body:#1b1b1d;--turn:#ffd60a}
 .plh *{box-sizing:border-box}
+.plh-set,.plh-stage{display:contents}
 .plh-stick{position:sticky;top:0;height:100vh;height:100lvh;min-height:520px;overflow:hidden;background:var(--bg,#fff);contain:layout paint;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .plh-sea{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none}
 .plh-sea canvas{display:block;width:100%;height:100%}
@@ -292,8 +294,14 @@ const phone=el("plh-phone",`<div class="plp-rd l"><svg viewBox="0 0 24 24"><path
 <div class="plp-tap"></div>`);
 const sndB=el("plh-snd",'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2l4.3 3.6V5.9L7.2 9.5z"/><path class="w" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="x" d="M15.5 9.8l4.4 4.4M19.9 9.8l-4.4 4.4"/></svg>',"button");sndB.type="button";
 for(const e of[heroL,win,inn,phone,shade,shell,sea])e.setAttribute("aria-hidden","true");
-root.replaceChildren(stick);stick.append(shade,fade,shell,win,inn,phone,heroL,capM,capP,sea,head,sndB);
-const $=(s,e=root)=>e.querySelector(s),$$=(s,e=root)=>[...e.querySelectorAll(s)];
+/* the headline and the buttons stay in the page; the rest is laid out as if it lay beside them (display:contents), with the same state on its own top element */
+const set=el("plh-set"),stage=el("plh plh-stage"),flag=(k,v)=>{for(const e of[root,stage])e.classList.toggle(k,v)};
+stage.append(shade,fade,shell,win,inn,phone,heroL,capM,capP,sea);
+set.attachShadow({mode:"closed"}).append(Object.assign(document.createElement("style"),{textContent:CSS}),stage);
+const carryGot=()=>{if("got" in root.dataset)stage.dataset.got=root.dataset.got;else delete stage.dataset.got};carryGot();
+new MutationObserver(carryGot).observe(root,{attributes:true,attributeFilter:["data-got"]});
+root.replaceChildren(stick);stick.append(set,head,sndB);
+const $=(s,e=stage)=>e.querySelector(s),$$=(s,e=stage)=>[...e.querySelectorAll(s)];
 for(const[s,f]of[[".plw-logo","logo-black.svg"],[".plh-sym","symbol-black.svg"]])$$(s).forEach(e=>e.style.setProperty("--src",`url("${file("../assets/"+f)}")`));
 const ideaEl=$(".plh-idea"),ideaIn=ideaEl.firstChild,tks=$$(".plh-tk"),rows=$$(".plh-row"),rowsL=$(".plh-rows"),card=$(".plh-card"),cmp=$(".plh-cmp"),cmpB=$(".tx",cmp),cmpT=cmpB.firstChild;
 const wTop=$(".plw-top"),wRail=$(".plw-rail"),wSide=$(".plw-side"),wStat=$(".plw-stat"),fold=$(".plh-fold"),askB=$(".plw-ask .bt"),newsL=$(".plw-news"),count=$(".hd i"),pill=$(".plp-pill"),page=$(".plp-turn"),yesB=$(".bs .bt:last-child"),touch=$(".plp-tap");
@@ -320,7 +328,7 @@ let WD=WIDE;
 const SVH=window.CSS.supports("height","1svh"),span=()=>Math.max(520,Math.min(SVH?fade.offsetTop+64:innerHeight,stick.clientHeight));
 function layout(){
   vw=stick.clientWidth;vh=span();
-  narrow=vw<760;root.classList.toggle("nar",narrow);WD=vw<900?SLIM:WIDE;
+  narrow=vw<760;flag("nar",narrow);WD=vw<900?SLIM:WIDE;
   const nav=document.querySelector("nav");NAV=nav&&getComputedStyle(nav).position==="sticky"?nav.offsetHeight:0;
   root.style.marginTop="";const top=root.getBoundingClientRect().top+scrollY;root.style.marginTop=NAV&&Math.abs(top-NAV)<2?-NAV+"px":"";
   measure();
@@ -508,14 +516,14 @@ function share(idea){
   // under the big drop the seats lie side by side, so only the ways of sharing that visit each seat by itself fit there
   water.play("split",{rows:tasks.map(t=>t.r),only:q1<.4?[0,4][nIdea%2]:undefined,then:mine(run)});
 }
-water.seat(r=>{const t=tasks.find(t=>t.r===r);if(!t||t.on)return;t.on=1;tks[t.i].classList.add("on");t.el.classList.add("on");root.classList.add("busy");sfx("land",t.i);
+water.seat(r=>{const t=tasks.find(t=>t.r===r);if(!t||t.on)return;t.on=1;tks[t.i].classList.add("on");t.el.classList.add("on");flag("busy",true);sfx("land",t.i);
   [38,62,84].forEach((f,k)=>at(900+k*1700+t.i*350,()=>$("u",t.el).style.setProperty("--f",f+"%")))});
 function run(){
   for(const t of tasks)if(t.r&&t.r.b)t.r.b.busy=1+t.i;
   const line=[...tasks.filter(t=>!t.ask),...tasks.filter(t=>t.ask)];
   const next=wait=>{const t=line.shift();if(!t){at(1500,cycle);return}at(wait,()=>t.ask&&q1>.3?asks(t,next):finish(t,next))};next(3000);
 }
-function leave(t,ms){t.over=1;if(tasks.every(k=>k.over))root.classList.remove("busy");at(ms,()=>{t.gone=q1>.5;tks[t.i].classList.remove("on");t.el.classList.remove("on")})}
+function leave(t,ms){t.over=1;if(tasks.every(k=>k.over))flag("busy",false);at(ms,()=>{t.gone=q1>.5;tks[t.i].classList.remove("on");t.el.classList.remove("on")})}
 function finish(t,next){ // its drop comes home and is taken in; the result is waiting on the right
   const r={...t.r,gone:1};t.r=null;$("u",t.el).style.setProperty("--f","100%");if(tasks.every(k=>k.over||k===t))water.mood("idle");
   until(()=>!r.b,()=>{tks[t.i].classList.add("done");t.el.classList.add("done");leave(t,1200)});
@@ -538,7 +546,7 @@ function tap(e){ // a fingertip, so it is clear that someone presses
 function paintAsk(){
   if(ask){const a=ask.ask;$(".plw-ask p span").textContent=ask.n;$(".plw-ask p em").textContent=ask.in;$(".plw-ask strong").textContent=a.q;fill($(".plw-ask .d"),ask.ai);askB.classList.remove("hit");
     $(".w span",page).textContent=ask.n;$("strong",page).textContent=a.q;$(".y",page).textContent=a.d;fill($(".d",page),ask.ai);const b=$$(".bt",page);b[0].textContent=a.no;b[1].textContent=a.yes}
-  root.classList.toggle("turn",!!ask);fold.classList.toggle("on",!!ask);tally();
+  flag("turn",!!ask);fold.classList.toggle("on",!!ask);tally();
 }
 function tally(){count.textContent=news.length+(ask?1:0)}
 function tell(t,when=TX.now){
@@ -550,16 +558,16 @@ function tell(t,when=TX.now){
 /* the file is on its way: whatever was out goes home, and the drop thinks until the page says it is there (data-got, see index.html) */
 const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="work");
 function clear(){
-  epoch++;timers=[];waits=[];for(const t of tasks)if(t.r)strays.push(t.r);if(water.now()==="split")water.V.tempo=2.4;tasks=[];ask=null;shut(true);paintAsk();root.classList.remove("busy");
+  epoch++;timers=[];waits=[];for(const t of tasks)if(t.r)strays.push(t.r);if(water.now()==="split")water.V.tempo=2.4;tasks=[];ask=null;shut(true);paintAsk();flag("busy",false);
   tks.forEach(e=>e.classList.remove("on","done"));rows.forEach(e=>e.classList.remove("on","done"));ideaEl.className="plh-idea";cmp.classList.remove("has","out");cmpT.style.transform="";
 }
 function follow(){
-  root.classList.toggle("moved",q1>0);if(got===root.dataset.got)return;got=root.dataset.got;
+  flag("moved",q1>0);if(got===root.dataset.got)return;got=root.dataset.got;
   if(got==="wait"){clear();cmpT.textContent=TX.ph;water.unhear();water.mood("work");at(600,cycle)}else water.mood("idle");
 }
 function restart(){ // the language changed: begin again in it
   clear();news.forEach(e=>e.remove());news=[];words();layout();tell(TX.old,TX.old.when);water.unhear();water.mood("idle");
-  if(!started){started=true;rise=null;root.classList.remove("pre")}
+  if(!started){started=true;rise=null;flag("pre",false)}
   at(700,cycle);
 }
 
@@ -625,13 +633,13 @@ function advance(real,show=true){
 
 /* ---------- start ---------- */
 const scheme=matchMedia("(prefers-color-scheme: dark)");
-function theme(){const t=document.documentElement.dataset.theme;night=t?t==="dark":scheme.matches;root.classList.toggle("night",night);if(see)see.moved()}
+function theme(){const t=document.documentElement.dataset.theme;night=t?t==="dark":scheme.matches;flag("night",night);if(see)see.moved()}
 /* fewer moving things: the same three places as still pictures. Scrolling changes one for the next in a single cut */
 let spot=-1;
 const near=()=>{const p=clamp((scrollY-rootTop)/scrollLen,0,1);return p<.25?0:p<.75?.5:1};
 function renderStill(){
   words();layout();P=spot=near();introA=1;pose();deal(TX.ideas[0]);ideaIn.textContent=TX.ideas[0].t;if(P<=0&&"got" in root.dataset)tasks=[];
-  root.classList.toggle("moved",P>0);root.classList.toggle("busy",tasks.length>0);news.forEach(e=>e.remove());news=[];tell(TX.old,TX.old.when);
+  flag("moved",P>0);flag("busy",tasks.length>0);news.forEach(e=>e.remove());news=[];tell(TX.old,TX.old.when);
   const s=mainSeat(),u=unit=s.r/62;water.still(s.x/u,(s.y-NAV)/u,62);
   tasks.forEach((t,i)=>{const q=rowSeat(i);t.x=q.x;t.y=q.y;water.V.bead=q.r/u;water.plant({id:i,x:q.x/u,y:(q.y-NAV)/u,b:null});tks[i].classList.add("on");t.el.classList.add("on");$("u",t.el).style.setProperty("--f",[62,38,84][i]+"%")});
   water.fix();applyDOM();if(see)see.moved();draw();
@@ -639,12 +647,12 @@ function renderStill(){
 function begin(){
   theme();openGL();see=seeThrough(sea,[heroL,win,inn,phone]);
   const change=new MutationObserver(m=>{theme();if(REDUCE)renderStill();else if(lang()!==LANG)restart()});change.observe(document.documentElement,{attributes:true,attributeFilter:["lang","data-theme"]});
-  if(REDUCE){root.classList.add("still");renderStill();addEventListener("resize",renderStill);addEventListener("scroll",()=>{if(near()!==spot)renderStill()},{passive:true});scheme.addEventListener("change",()=>{theme();renderStill()});change.observe(root,{attributes:true,attributeFilter:["data-got"]});document.fonts.ready.then(renderStill);return}
+  if(REDUCE){flag("still",true);renderStill();addEventListener("resize",renderStill);addEventListener("scroll",()=>{if(near()!==spot)renderStill()},{passive:true});scheme.addEventListener("change",()=>{theme();renderStill()});change.observe(root,{attributes:true,attributeFilter:["data-got"]});document.fonts.ready.then(renderStill);return}
   scheme.addEventListener("change",theme);words();layout();measure();P=Pgoal=clamp((scrollY-rootTop)/scrollLen,0,1);pose();tell(TX.old,TX.old.when);
   const s=mainSeat(),u=unit=s.r/62,y=(s.y-NAV)/u;held.x=s.x;held.y=s.y-NAV;
   if(Pgoal<.03){ // the opening is the app's own: a bead forms, then wells up to size, and the words rise with it
-    root.classList.add("pre");rise={a:0,b:0};water.still(s.x/u,y,0);
-    at(120,()=>{started=true;root.classList.remove("pre");water.play("born");sfx("bloom");at(1300,()=>{rise=null;cycle()})});
+    flag("pre",true);rise={a:0,b:0};water.still(s.x/u,y,0);
+    at(120,()=>{started=true;flag("pre",false);water.play("born");sfx("bloom");at(1300,()=>{rise=null;cycle()})});
   }else{started=true;water.still(s.x/u,y,62);at(300,cycle)}
   let rt=0;addEventListener("resize",()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{if(vw===stick.clientWidth&&vh===span()&&DPR===ratio())return;layout();pose();const s=mainSeat();held.x=s.x;held.y=s.y-NAV})});
   hands();

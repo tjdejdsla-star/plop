@@ -7,10 +7,10 @@ job. This page follows that line from the moment it is sent.
 
 | Piece | Runs on | What it does |
 |---|---|---|
-| plop server | your Mac | Understands requests, runs AI tools, keeps all data |
+| plop server | your Mac or Windows PC | Understands requests, runs AI tools, keeps all data |
 | iPhone app | iPhone | Native app: write a line, answer cards, read results |
 | Mac app | the same Mac or another | The same screens in a desktop window |
-| Windows app | Windows PC | Write and check from a work or school PC |
+| plop for Windows | Windows 11 PC | Works by itself, or shows the plop running on your computer at home |
 | Web | any browser | The same screens, nothing to install |
 | Relay | anywhere *(coming)* | Passes encrypted messages when you are away from home |
 
