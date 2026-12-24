@@ -42,15 +42,25 @@ public nonisolated enum Place: Hashable, Sendable {
     case memos
     case memo(Int)
     case tips
+    /// plop 이 찾아 온 것 하나.
+    case tip(Int)
     /// 만든 것. `in` 이 있으면 그 프로젝트의 것만.
     case made(in: String? = nil)
     case auto(Auto)
     /// nil 이면 새 예약.
     case booking(Int?)
+    /// 예약을 달력에서.
+    case calendar
     /// 붙여 둔 내 기능 하나.
     case addon(String)
     /// 만들고 있는 기능의 계획.
     case plan(String)
+    /// 밖에서 생긴 일을 지켜보는 자리 하나(`Signal.id`).
+    case watch(String)
+    /// 나를 기억하기. 값이 있으면 그 장부터.
+    case memory(String? = nil)
+    /// plop 의 AI 를 빌려 쓰는 다른 프로그램들.
+    case brains
     /// `at` 은 그 쪽에서 눈앞에 둘 구획이나 줄(`SettingItem` 의 `at`).
     case settings(Setting?, at: String? = nil)
     case trash
@@ -116,11 +126,14 @@ nonisolated extension Place {
         case "page": guard let asked else { return nil }; self = .page(rest, in: asked)
         case "terminal": guard !rest.isEmpty else { return nil }; self = .terminal(rest)
         case "memo": guard let number else { return nil }; self = .memo(number)
+        case "tip": guard let number else { return nil }; self = .tip(number)
         case "auto": self = .auto(Auto(rawValue: rest) ?? .bookings)
         case "booking": self = .booking(number)
         case "made": self = .made(in: rest)
         case "addon": guard !rest.isEmpty else { return nil }; self = .addon(rest)
         case "plan": guard !rest.isEmpty else { return nil }; self = .plan(rest)
+        case "watch": guard !rest.isEmpty else { return nil }; self = .watch(rest)
+        case "memory": self = .memory(rest.isEmpty ? nil : rest)
         case "settings": self = .settings(Setting(rawValue: rest), at: asked)
         #if DEBUG
         case "show": guard let made = Trial.show(rest) else { return nil }; self = .show(made)
@@ -132,6 +145,7 @@ nonisolated extension Place {
     private static let plain: [String: Place] = [
         "home": .home, "turns": .turns, "record": .record, "bench": .bench, "projects": .projects, "memos": .memos, "tips": .tips,
         "made": .made(), "trash": .trash, "archive": .archive, "search": .search, "screen": .screen, "pair": .pair, "help": .help,
+        "calendar": .calendar, "brains": .brains,
     ]
 
     private var path: String? {
@@ -149,11 +163,14 @@ nonisolated extension Place {
         case .page(let path, let root): "page/" + Self.safe(path) + Self.asking("in", root)
         case .terminal(let id): "terminal/" + Self.safe(id)
         case .memo(let id): "memo/\(id)"
+        case .tip(let id): "tip/\(id)"
         case .made(let project): "made" + (project.map { "/" + Self.safe($0) } ?? "")
         case .auto(let part): "auto/\(part.rawValue)"
         case .booking(let id): id.map { "booking/\($0)" } ?? "booking/new"
         case .addon(let id): "addon/" + Self.safe(id)
         case .plan(let id): "plan/" + Self.safe(id)
+        case .watch(let id): "watch/" + Self.safe(id)
+        case .memory(let id): "memory" + (id.map { "/" + Self.safe($0) } ?? "")
         case .settings(let page, let at): (page.map { "settings/\($0.rawValue)" } ?? "settings") + Self.asking("at", at)
         case .show: nil
         default: Self.plain.first { $0.value == self }?.key

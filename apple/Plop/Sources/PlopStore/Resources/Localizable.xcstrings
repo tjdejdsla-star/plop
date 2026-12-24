@@ -643,6 +643,16 @@
         }
       }
     },
+    "지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        }
+      }
+    },
     "처음 안내를 다시 보여 드릴게요": {
       "localizations": {
         "en": {

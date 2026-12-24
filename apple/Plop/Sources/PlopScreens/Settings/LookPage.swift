@@ -28,6 +28,9 @@ private struct LookHome: View {
     @State private var hasSpoken = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    #if os(macOS)
+    @State private var sample = WaterSample()
+    #endif
 
     var body: some View {
         SettingPage(Place.Setting.look.title) {
@@ -36,9 +39,13 @@ private struct LookHome: View {
                 ValueRow(say("화면 스타일"), $light, Taste.Light.allCases.map { Choice($0, $0.name) }).here("light")
                 ValueRow(say("소리"), $loudness, Taste.Loudness.allCases.map { Choice($0, $0.name) }).here("sound")
                 if !Taste.isMac { ValueRow(say("진동"), $touch, Taste.Touch.allCases.map { Choice($0, $0.name) }).here("touch") }
+                #if os(macOS)
+                ValueRow(say("소리 종류"), Binding { pack } set: { hear($0) }, WaterSound.Pack.allCases.map { Choice($0, $0.name, sub: $0.about) })
+                #else
                 Row(say("소리 종류"), note: pack.name, opens: true, action: { go(.settings(.look, at: "/packs")) })
+                #endif
             }
-            SettingGroup(say("모든 기기"), hint: Self.about(plop.settings.depth)) {
+            SettingGroup(say("모든 기기"), hint: Taste.isMac ? nil : Self.about(plop.settings.depth)) {
                 ValueRow(say("결과 보고"), Binding { plop.settings.depth } set: { plop.set(depth: $0) }, Depth.allCases.map { Choice($0, $0.name) }).here("depth")
             }
             if !Taste.isMac { SettingGroup { Row(say("더 편하게 쓰기"), opens: true, action: { go(.settings(.look, at: "/easier")) }) } }
@@ -58,6 +65,14 @@ private struct LookHome: View {
         plop.set(language: new)
         hasSpoken = true
     }
+
+    #if os(macOS)
+    /// 고르면 바로 들린다.
+    private func hear(_ new: WaterSound.Pack) {
+        pack = new
+        sample.play(WaterSound(pack: new, volume: loudness.volume))
+    }
+    #endif
 
     private static func about(_ depth: Depth) -> String {
         switch depth {

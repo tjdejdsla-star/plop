@@ -29,9 +29,11 @@ struct PhoneShell: View {
             let floor = max(8, space.safeAreaInsets.bottom - 14), safe = space.safeAreaInsets.bottom
             if width == .regular { wide(floor: floor, safe: safe) } else { stack(floor: floor, safe: safe) }
         }
+        .overlay { if !isTour { MacMissing() } }
         .overlay(alignment: .top) { JoinedNote() }
-        .modifier(hand)
         .furnished(by: plop)
+        // 작은 판과 글 속의 링크도 화면을 옮긴다. 판은 furnished 가 띄우니 손은 그 바깥에서 준다
+        .modifier(hand)
         .feel(paths.tab)
         .onChange(of: isCovered, initial: true) { slide.isCovered = isCovered }
         .onChange(of: drawer.isAway) { if drawer.isAway { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
@@ -58,8 +60,8 @@ struct PhoneShell: View {
                         TabPage(tab: tab, slide: slide) { PlaceView(tab.place) }
                             .environment(\.openDrawer, opener)
                             .environment(\.isOverTabs, true)
-                            .modifier(hand)
                             .furnished(by: plop)
+                            .modifier(hand)
                             .environment(computers).environment(links).environment(pairer)
                     )
                 }

@@ -37,4 +37,6 @@ public extension EnvironmentValues {
     @Entry var stand = Go { _ in }
     /// 이은 컴퓨터 없이 지어낸 자료를 둘러보는 중.
     @Entry var isTour = false
+    /// 둘러보기를 끝내고 첫 장면으로 돌아가는 손. 둘러보는 중에만 있다.
+    @Entry var endTour: Leave?
 }

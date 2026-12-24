@@ -25,7 +25,7 @@ private struct MeHome: View {
             SettingLoaded(plop.settings.sheets) { sheets in
                 SettingGroup { ForEach(sheets.filter(\.isMe)) { row($0, say("나")) } }
                 let projects = sheets.filter { !$0.isMe }
-                if !projects.isEmpty { SettingGroup(say("프로젝트 기억")) { ForEach(projects) { row($0, $0.title) } } }
+                if !projects.isEmpty { SettingGroup(say("프로젝트 기억"), isLined: Taste.isMac) { ForEach(projects) { row($0, $0.title) } } }
             }
             SettingLoaded(plop.settings.me) { me in
                 if !me.maybe.isEmpty { MaybeGroup(all: me.maybe) }

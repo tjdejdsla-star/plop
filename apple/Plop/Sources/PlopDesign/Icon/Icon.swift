@@ -34,7 +34,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case report = "exclamationmark.bubble", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
     case server = "server.rack", code = "chevron.left.forwardslash.chevron.right", mail = "envelope", site = "globe"
     case devices = "laptopcomputer.and.iphone", pulse = "waveform.path.ecg", drive = "internaldrive", drop, copies = "square.on.square"
-    case tiles = "square.grid.2x2", press = "button.programmable", lock, power
+    case hive = "circle.hexagongrid", tiles = "square.grid.2x2", press = "button.programmable", lock, power, scan = "qrcode.viewfinder", laptop = "macbook", notebook = "laptopcomputer", mini = "macmini", studio = "macstudio", desktop = "desktopcomputer"
 
     /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
     var nudge: CGSize {
@@ -43,6 +43,14 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
         case .share: CGSize(width: 0, height: -0.05)
         case .write: CGSize(width: 0.03, height: -0.04)
         default: .zero
+        }
+    }
+
+    /// 안쪽을 옅게 채워 그리는 것.
+    var isLayered: Bool {
+        switch self {
+        case .mac, .devices, .notebook, .desktop, .mini, .studio, .laptop: true
+        default: false
         }
     }
 
@@ -90,7 +98,8 @@ public struct Glyph: View {
             VectorMark(vector: vector, side: side, weight: weight)
         } else {
             Image(systemName: icon.rawValue)
-                .symbolRenderingMode(.monochrome)
+                // 화면이 있는 그림은 안쪽이 옅게 차야 한다. 그 밖은 한 색이다
+                .symbolRenderingMode(icon.isLayered ? .hierarchical : .monochrome)
                 .symbolVariant(filled ? .fill : .none)
                 .font(.system(size: side, weight: weight))
         }

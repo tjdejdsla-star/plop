@@ -50,7 +50,7 @@ public struct Row<Lead: View, Tail: View>: View {
                     .type(.row, chosen ? .semibold : room.weight)
                     .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
                     .hangs(dot)
-                if let sub { Text(sub).type(.sub).foregroundStyle(room.sub).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
+                if let sub { under(sub).foregroundStyle(room.sub).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : room.titleLines)
             .multilineTextAlignment(.leading)
@@ -60,9 +60,13 @@ public struct Row<Lead: View, Tail: View>: View {
             if opens { Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
-        .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
+        .padding(.vertical, room.lines > 1 && !(isMac && sub == nil) ? pick(10, 8) : 6)
         .frame(minHeight: sub == nil ? room.height : room.tall)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func under(_ words: String) -> some View {
+        if room.isFine { Text(words).type(12) } else { Text(words).type(.sub) }
     }
 }
 
@@ -98,10 +102,17 @@ public struct RowIcon: View {
         self.chosen = chosen
     }
 
+    @Environment(\.rowRoom) private var room
+
     public var body: some View {
-        Glyph(icon, filled: chosen)
-            .foregroundStyle(chosen ? Tone.strong : Tone.muted)
-            .frame(width: Mark.slot)
+        if !isMac || room != .card {
+            Glyph(icon, filled: chosen)
+                .foregroundStyle(chosen ? Tone.strong : Tone.muted)
+                .frame(width: Mark.slot)
+        } else if icon == .plus {
+            // Mac 의 설정 줄에는 그림이 없다. 더하는 줄만 앞에 더하기가 있다
+            Glyph(icon, 12, .semibold).foregroundStyle(Tone.muted).frame(width: 16)
+        }
     }
 }
 
@@ -173,14 +184,16 @@ struct RowRoom: Equatable {
     var titleLines = 1
     /// 둘째 줄의 색.
     var sub = Tone.faint
+    /// 둘째 줄을 한 단계 작게.
+    var isFine = false
 
     static let list = RowRoom(
         side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 14), radius: pick(Round.medium, 0),
         weight: pick(.medium, .regular), note: pick(.tag, .sub), titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
     )
     static let card = RowRoom(
-        side: Space.row, height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
-        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
+        side: Space.row, height: pick(41, 44), tall: pick(56, 60), gap: 14, radius: 0,
+        weight: pick(.medium, .regular), note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted), isFine: isMac
     )
     static let dense = RowRoom(
         side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),
@@ -199,7 +212,14 @@ extension EnvironmentValues {
     @Entry var rowDot: Engine?
 }
 
+extension ContainerValues {
+    @Entry var rowLine: CGFloat?
+}
+
 public extension View {
+    /// `Rows` 안에서 이 줄 아래의 선이 시작할 자리.
+    func rowLine(from: CGFloat) -> some View { containerValue(\.rowLine, from) }
+
     /// 안의 줄을 낮고 촘촘하게. Mac 의 프로젝트 나무와 작은 메뉴에 쓴다.
     func denseRows() -> some View { environment(\.rowRoom, .dense) }
 
@@ -216,15 +236,17 @@ public extension View {
 }
 
 /// 한 묶음의 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.
-/// Mac 은 카드 하나에 담고, 아이폰은 종이에 바로 놓아 선이 글에서 시작해 화면 끝까지 간다.
+/// Mac 은 테두리 상자 하나에 담고, 아이폰은 종이에 바로 놓아 선이 글에서 시작해 화면 끝까지 간다.
 public struct Rows<Content: View>: View {
     private let inset: CGFloat
+    private let isLined: Bool
     private let content: Content
 
     /// icons 가 참이면 선이 그림을 지나 글이 시작하는 자리에서 시작한다.
-    public init(icons: Bool = false, @ViewBuilder content: () -> Content) {
+    public init(icons: Bool = false, isLined: Bool = true, @ViewBuilder content: () -> Content) {
         let room = RowRoom.card
-        inset = room.side + (icons ? Mark.slot + room.gap : 0)
+        self.isLined = isLined
+        inset = isMac ? 0 : room.side + (icons ? Mark.slot + room.gap : 0)
         self.content = content()
     }
 
@@ -233,14 +255,21 @@ public struct Rows<Content: View>: View {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
                     row
-                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, pick(RowRoom.card.side, -Space.side)).padding(.bottom, pick(0, -1)) }
+                    if isLined, row.id != rows.last?.id {
+                        Hairline(from: row.containerValues.rowLine ?? inset, pick(Tone.rule, Tone.line)).padding(.trailing, pick(0, -Space.side)).padding(.bottom, -1)
+                    }
                 }
             }
         }
         .environment(\.rowRoom, .card)
         #if os(macOS)
-        .clipShape(.bubble)
-        .plate()
+        .clipShape(box)
+        .overlay { box.strokeBorder(Tone.rule, lineWidth: 1).allowsHitTesting(false) }
+        .environment(\.glassRoom, .card)
         #endif
     }
+
+    #if os(macOS)
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
+    #endif
 }

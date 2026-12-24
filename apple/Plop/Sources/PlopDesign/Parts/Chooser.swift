@@ -3,7 +3,7 @@ import SwiftUI
 /// 고를 것 하나. `Chooser` 와 `ValueRow` 가 함께 쓴다.
 public struct Choice<Value: Hashable>: Identifiable {
     public let value: Value
-    let title: String
+    public let title: String
     let sub: String?
     let icon: Icon?
     let count: Int
@@ -50,7 +50,7 @@ public struct Chooser<Value: Hashable>: View {
             track
             rolling
         }
-        .background(look == .track ? Tone.fill : .clear, in: Capsule())
+        .background(look == .track ? Tone.well : .clear, in: pan)
         .background(alignment: .bottom) { if look == .line { Hairline() } }
         .feel(chosen)
     }
@@ -60,7 +60,7 @@ public struct Chooser<Value: Hashable>: View {
         ScrollViewReader { place in
             ScrollView(.horizontal) { track }
                 .scrollIndicators(.hidden)
-                .clipShape(look == .track ? AnyShape(Capsule()) : AnyShape(Rectangle()))
+                .clipShape(look == .track ? pan : AnyShape(Rectangle()))
                 .onChange(of: chosen, initial: true) { was, now in
                     withAnimation(calm || was == now ? nil : .smooth(duration: 0.3)) { place.scrollTo(now, anchor: .center) }
                 }
@@ -77,18 +77,21 @@ public struct Chooser<Value: Hashable>: View {
             }
         }
         .modifier(Slide(look: look))
-        .padding(look == .track ? 3 : 0)
+        .padding(look == .track ? pick(2, 3) : 0)
     }
+
+    /// 회색 자리의 모양. Mac 은 모서리만 둥근 낮은 칸이다.
+    private var pan: AnyShape { pick(AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous)), AnyShape(Capsule())) }
 
     private func segment(_ choice: Choice<Value>, on: Bool) -> some View {
         HStack(spacing: pick(5, 6)) {
-            if let icon = choice.icon { Glyph(icon, pick(13, 15), .medium, filled: on) }
+            if let icon = choice.icon { Glyph(icon, pick(look == .track ? 10 : 13, 15), .medium, filled: on) }
             // 굵기가 바뀌어도 칸 너비가 그대로이게, 굵은 글의 자리를 미리 잡는다
             Text(choice.title).type(step, .semibold).lineLimit(1).hidden()
-                .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : .medium).lineLimit(1).fixedSize() }
+                .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : look == .track ? .regular : .medium).lineLimit(1).fixedSize() }
             if choice.count > 0 { Text("\(choice.count)").type(.sub, .medium).opacity(0.7) }
         }
-        .foregroundStyle(on ? Tone.strong : Tone.faint)
+        .foregroundStyle(on ? Tone.strong : look == .track ? pick(Tone.muted, Tone.faint) : Tone.faint)
         .padding(.horizontal, side)
         .frame(maxWidth: wide ? .infinity : nil)
         .frame(minHeight: height)
@@ -97,7 +100,13 @@ public struct Chooser<Value: Hashable>: View {
 
     private var step: TypeStep { look == .line ? pick(.sub, .value) : pick(.sub, .pill) }
 
-    private var gap: CGFloat { look == .line ? pick(18, 0) : 0 }
+    private var gap: CGFloat {
+        switch look {
+        case .line: pick(18, 0)
+        case .track: pick(2, 0)
+        case .plate: 0
+        }
+    }
 
     private var side: CGFloat {
         switch look {
@@ -110,7 +119,7 @@ public struct Chooser<Value: Hashable>: View {
     private var height: CGFloat {
         switch look {
         case .line: pick(36, 42)
-        case .track: pick(26, 34)
+        case .track: pick(24, 34)
         case .plate: pick(26, 34)
         }
     }
@@ -128,7 +137,8 @@ private struct Slide: ViewModifier {
                     if let spot {
                         let place = space[spot]
                         Rectangle().fill(Tone.strong)
-                            .frame(width: place.width, height: 2)
+                            // 아이폰은 아래의 옅은 선이 끊기지 않고 고른 자리의 선을 받친다
+                            .frame(width: place.width, height: pick(2, 1))
                             .offset(x: place.minX, y: place.maxY - 2)
                             .animation(Move.small, value: place)
                             .lively(place)
@@ -137,7 +147,7 @@ private struct Slide: ViewModifier {
                 .allowsHitTesting(false)
             }
             .transformPreference(SpotKey.self) { $0 = nil }
-        case .track: content.dropSelection(.horizontal, radius: 100, tone: Tone.card)
+        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.tile)
         case .plate: content.dropSelection(.horizontal, radius: Round.small)
         }
     }

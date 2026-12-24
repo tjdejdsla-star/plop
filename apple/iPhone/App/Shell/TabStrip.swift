@@ -122,7 +122,7 @@ private extension Paths.Tab {
         switch self {
         case .home: 17
         case .memos: isChosen ? 18 : 20
-        case .bench: 18.5
+        case .bench: 17
         case .projects: 20
         }
     }

@@ -108,4 +108,10 @@ struct CheckLine: View {
 extension Int {
     /// "21.3GB". 하나도 없으면 말로.
     var asSize: String { self > 0 ? formatted(.byteCount(style: .file)) : say("없음") }
+
+    /// 디스크의 크기. "23.1GB", 큰 것은 "412GB".
+    var asDisk: String {
+        let giga = Double(self) / 1_000_000_000
+        return "\(giga.formatted(.number.grouping(.never).precision(.fractionLength(giga < 100 ? 1 : 0))))GB"
+    }
 }
