@@ -62,6 +62,7 @@ async function join(t, far, port) {
   const qr = (await t.post('/internal/link/pair', {}), await t.until(async () => { const l = await t.get('/internal/link'); return l.relay_online && l.pairing?.qr; }, '중계에 붙지 않아요', 15));
   const got = await far.say({ do: 'pair', name: PHONE, qr });
   if (!got.ok) throw Error(`폰이 들어오지 못했어요: ${got.why}`);
+  if (WIN) t.plop.allowed();   // 폰을 처음 이으면 방화벽이 묻는 창이 바탕 화면을 덮는다
   await far.say({ do: 'browse', name: PHONE, port });
   const phone = await t.plop.phone();
   phone.open = () => phone.goto(`http://127.0.0.1:${port}/macview/index.html`);

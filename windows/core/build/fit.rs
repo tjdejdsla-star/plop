@@ -106,6 +106,7 @@ const VIEWER: &[Row] = &[
 pub fn viewer(name: &str, s: String) -> String {
     match name {
         "app.js" => fitted(VIEWER, s),
+        "index.html" if !crate::for_mac() => swap(s, "type=\"password\"", "type=\"password\" inputmode=\"numeric\""),
         _ => s,
     }
 }

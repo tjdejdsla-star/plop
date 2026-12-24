@@ -60,7 +60,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-11-arm, scale: 200 }
+          - { os: windows-11-arm, scale: 175 }
           - { os: windows-latest, scale: 0 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40

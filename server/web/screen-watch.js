@@ -1,12 +1,13 @@
 // 설정 › 이 컴퓨터 › 기기의 "화면 보기". 보는 동안 화면 위에 떠 있는 표시는 앱이 띄운다.
 // 화면을 plop 이 직접 내주는 컴퓨터(윈도우)에서만 보인다. macOS 는 화면 공유가 맡는다.
-const WATCH={now:null, busy:false, asking:false};
+const WATCH={now:null, busy:false, asking:false, far:false};   // far: 폰에서 연 plop. 이 주소는 컴퓨터 앞에서만 답한다
 async function screenLoad(){
-  if(!FEAT||!+FEAT.macview||WATCH.asking) return;
+  if(!FEAT||!+FEAT.macview||WATCH.asking||WATCH.far) return;
   WATCH.asking=true;
   try{
-    const said=await fetch(API+'/internal/macview',{cache:'no-store'}).then(r=>r.ok?r.json():null);
-    screenKeep(said);
+    const r=await fetch(API+'/internal/macview',{cache:'no-store'});
+    WATCH.far=r.status===403;
+    screenKeep(r.ok?await r.json():null);
   }catch(_){}
   WATCH.asking=false;
 }

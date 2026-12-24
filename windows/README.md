@@ -57,6 +57,22 @@ shows what waits on every computer in one list, and `POST /capture` with `"mac":
 The other computer lists this one among its devices and can cut it off there. A task cannot join computers or send work
 to one; only a person can. Without a joined computer nothing is sent anywhere.
 
+## This PC's screen on a phone
+
+A connected phone can see this PC's screen and use its mouse and keyboard. It is off until someone turns it on in
+Settings › PC › Devices, which also shows the eight digits the phone asks for. `core/src/desk` is a small screen server
+(RFB 3.8) inside plop. It opens no port: `core/src/macview` carries its bytes over the encrypted link, the same way it
+carries them from macOS Screen Sharing, so the iPhone app and the page in `../server/web/macview` work with either.
+Phones that come through the relay need a second switch, and each phone can be turned off by itself.
+
+While someone watches, a small sign with a "Stop" button stays above the taskbar (`app/src/app/mark.rs`). Only what
+changed is copied and sent; when nobody watches, nothing runs. Windows does not let an ordinary program see or press the
+lock screen, a permission window (UAC) or a window that runs as administrator: the phone gets a card that says so for
+the first two, and clicks on the third do nothing.
+
+`cargo test -p plop-core -- --ignored --test-threads 1 desk::real` tries it on the real desktop, and takes over the
+mouse while it does. `.github/workflows/screen.yml` does that and then the whole way with the real window.
+
 ## Move from the older plop
 
 The older plop is the Python server in [`../server`](../server). Its data folder holds `plop.db`.
@@ -158,7 +174,7 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
 
 - A real Claude or ChatGPT account. The real programs have been installed and used on Windows, but a stand-in
   answered for the model and the sign-ins were made up.
-- A real iPhone and the real relay. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
+- A real iPhone and the real relay, also for the screen. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
   The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.
 
 ## Not there yet
