@@ -3835,16 +3835,6 @@
         }
       }
     },
-    "plop 에 맡기면 알아서 프로젝트로 묶여요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand work to plop and it sorts itself into projects"
-          }
-        }
-      }
-    },
     "plop 에 문제가 있어요. 무엇이 잘못됐는지 살펴보고 고쳐 줘.\n\n": {
       "localizations": {
         "en": {
