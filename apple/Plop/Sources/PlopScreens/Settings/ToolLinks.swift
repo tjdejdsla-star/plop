@@ -19,9 +19,6 @@ struct LinkPart: View {
             .here("links")
         }
         GitHubCard()
-        #if os(macOS)
-        GoogleGroup()
-        #endif
         ChatGroup()
         SettingGroup {
             Row(say("다른 앱에서 보내는 신호"), sub: say("다른 앱이 부르면 일을 시작해요"), opens: true, action: { go(.auto(.signals)) })

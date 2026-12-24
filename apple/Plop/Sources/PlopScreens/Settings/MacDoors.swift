@@ -30,7 +30,7 @@ struct MacDoors: View {
     private static let disk = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 }
 
-private struct DoorRow: View {
+struct DoorRow: View {
     let title: String
     let about: String
     /// 알 수 없으면 nil.
@@ -46,12 +46,16 @@ private struct DoorRow: View {
     }
 
     var body: some View {
-        LongRow(title, about) {
+        Row(title, sub: about) { EmptyView() } tail: {
             if isOn == true {
-                Text(say("켜짐")).type(.sub).foregroundStyle(Tone.faint)
+                HStack(spacing: 6) {
+                    Glyph(.check, 11, .semibold)
+                    Text(say("켜짐")).type(.sub)
+                }
+                .foregroundStyle(Tone.faint)
             } else {
                 let act = isOn == nil ? say("열기") : say("켜기")
-                GlassButton(act, size: .small) { plop.open(access: door) }.accessibilityLabel("\(title), \(act)")
+                GlassButton(act, nil, isOn == nil ? .plain : .main, size: .small) { plop.open(access: door) }.accessibilityLabel("\(title), \(act)")
             }
         }
     }

@@ -160,6 +160,12 @@ struct HomeStage: View {
         tell()
         #if DEBUG
         if Trial.isTyping { pen.isTyping = true }
+        Task {
+            // 자료가 다 온 뒤라야 물방울에게 한 말이 덮이지 않는다
+            try? await Task.sleep(for: .seconds(2))
+            if Trial.drop == "think" { water.isThinking = true }
+            if Trial.drop == "work" { water.isAsking = false }
+        }
         #endif
         Task {
             // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
@@ -201,7 +207,7 @@ struct HomeStage: View {
     private func hold() {
         guard water.answer == nil, let talk = plop.home.heard else { return }
         #if DEBUG
-        water.answer(talk.text, id: talk.id, waits: !Trial.tells)
+        water.answer(talk.text, id: talk.id, waits: Trial.drop != "tell")
         #else
         water.answer(talk.text, id: talk.id, waits: true)
         #endif

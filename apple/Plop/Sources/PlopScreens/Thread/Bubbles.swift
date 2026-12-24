@@ -49,8 +49,7 @@ struct PlopBubble: View {
                         .textLook(.talk)
                         .frame(minWidth: 36, alignment: .leading)
                         .padding(.horizontal, TalkSize.side)
-                        // 답의 글은 줄마다 위아래로 줄 사이를 나눠 가진다
-                        .padding(.vertical, TalkSize.words - pick(0, 2))
+                        .padding(.vertical, TalkSize.answer)
                         .waterPlate()
                 }
                 .padding(.top, pick(0, -4))
@@ -152,13 +151,9 @@ struct SendingBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(sending.line.text)
-                #if os(macOS)
-                .modifier(MinePlate())
-                #else
                 .type(.body)
                 .foregroundStyle(Tone.strong)
                 .minePlate()
-                #endif
                 .opacity(isSettled ? 1 : 0.6)
                 .animation(Move.small, value: isSettled)
                 .heldShape()

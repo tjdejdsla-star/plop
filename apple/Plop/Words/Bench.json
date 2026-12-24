@@ -272,5 +272,7 @@
   "홈 처음": "home start",
   "화면을 밝게": "Light mode",
   "화면을 어둡게": "Dark mode",
-  "확인할 일 없음": "Nothing to check"
+  "확인할 일 없음": "Nothing to check",
+  "맨 위에 고정": "Pin to top",
+  "그 밖의 일(프로젝트 없음)": "Other work (no project)"
 }

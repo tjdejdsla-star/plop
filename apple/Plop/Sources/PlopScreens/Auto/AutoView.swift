@@ -58,7 +58,7 @@ extension Place.Auto {
     }
 }
 
-/// 큰 화면들의 아래에 늘 있는 쓰는 칸. 보낸 말이 스레드가 되면 그리로 간다.
+/// 큰 화면들 아래에 늘 있는 쓰는 칸. 보낸 말이 스레드가 되면 그리로 간다.
 struct AskBar: View {
     var project: String?
     @State private var sent: Line?

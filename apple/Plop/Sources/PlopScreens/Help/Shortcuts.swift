@@ -32,12 +32,16 @@ struct KeysPart: View {
     let groups: [Shortcuts]
 
     var body: some View {
-        ForEach(groups) { group in
-            SettingGroup(group.title) {
-                ForEach(group.lines) { line in
-                    Row(line.words) {} tail: { Text(line.keys).type(.sub).foregroundStyle(Tone.muted) }
-                        .accessibilityElement(children: .combine)
+        SettingGroup {
+            ForEach(groups.flatMap(\.lines)) { line in
+                HStack(spacing: 14) {
+                    KeyCap(line.keys).frame(width: 120, alignment: .leading)
+                    Text(line.words).type(.row, .regular).foregroundStyle(Tone.text).lineLimit(1)
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, Space.row)
+                .frame(minHeight: 41)
+                .accessibilityElement(children: .combine)
             }
         }
     }

@@ -8,18 +8,24 @@ struct MineLink: View {
     @Environment(Links.self) private var links: Links?
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open
+    @Environment(\.endTour) private var endTour
     @State private var isAsking = false
     @State private var problem: String?
 
     var body: some View {
         SettingPage(say("Mac 연결")) {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: Space.medium) {
-                    Glyph(.mac, 30, .light).foregroundStyle(Tone.strong).frame(width: 38).accessibilityHidden(true)
-                    Text(computer?.name ?? plop.name).type(.title).foregroundStyle(Tone.strong)
+                if let endTour {
+                    Text(say("예시 작업은 이 기기에서만 볼 수 있어요.")).type(.body).foregroundStyle(Tone.strong)
+                    StartButton(say("둘러보기 종료")) { endTour() }
+                } else {
+                    HStack(spacing: Space.medium) {
+                        MacMark(name: computer?.name ?? plop.name, width: 38)
+                        Text(computer?.name ?? plop.name).type(.title).foregroundStyle(Tone.strong)
+                    }
+                    Text(say("Mac과 주고받는 내용은 암호화돼요. 연결을 끊으면 이 기기의 연결 키가 삭제돼요. Mac에서 시작한 작업은 계속돼요."))
+                        .type(.body).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(say("Mac과 주고받는 내용은 암호화돼요. 연결을 끊으면 이 기기의 연결 키가 삭제돼요. Mac에서 시작한 작업은 계속돼요."))
-                    .type(.body).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true)
                 if let computer {
                     Button(say("연결 끊기")) { isAsking = true }
                         .buttonStyle(DimStyle()).type(.body).foregroundStyle(Tone.danger)

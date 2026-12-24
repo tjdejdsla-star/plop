@@ -13,7 +13,7 @@ struct CanPage: View {
             ForEach(Self.ideas, id: \.title) { group in
                 SettingGroup(group.title) {
                     ForEach(group.lines, id: \.self) { line in
-                        Row(line, action: { plop.hand(line, go) }) { EmptyView() } tail: { Glyph(.fill, 12, .semibold).foregroundStyle(Tone.trace) }
+                        Row(line, action: { plop.hand(line, go) }) { EmptyView() } tail: { Glyph(.fill, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
                     }
                 }
             }
@@ -47,12 +47,12 @@ struct NewPage: View {
             HStack(spacing: 6) {
                 Text(say("앱 \(Bundle.main.version)")).monospacedDigit()
                 Text(verbatim: "·")
-                Button(say("자세한 기록")) { open(Feedback.code.appending(path: "releases")) }.buttonStyle(DimStyle())
+                Button(say("자세한 기록")) { Feedback.code.map { open($0.appending(path: "releases")) } }.buttonStyle(DimStyle())
             }
-            .type(.sub)
+            .type(pick(12, 13))
             .foregroundStyle(Tone.faint)
-            .padding(.horizontal, Space.row)
-            .padding(.top, 12)
+            .padding(.horizontal, pick(2, 0))
+            .padding(.top, pick(0, 12))
         }
     }
 }

@@ -1,113 +1,100 @@
 #if os(iOS)
 import PlopDesign
 import PlopStore
+import PlopWater
 import SwiftUI
 
-/// 막 이은 뒤의 장면: 첫 한 줄을 맡겨 보고, 끝나면 알려 줘도 될지 묻는다. 까닭이 눈앞에 있을 때 물어야 고를 수 있다.
-/// 묻지 않고 저절로 이어졌으면, 무엇이 어디로 가는지부터 알린다.
+/// 막 이은 뒤의 한 장: 알림을 받을지. 묻지 않고 저절로 이어졌으면, 무엇이 어디로 가는지부터 알린다.
 public struct FirstView: View {
     private let done: () -> Void
-    @State private var isSent = false
     @AppStorage("agreed") private var hasAgreed = false
+    @State private var isOn = false
     @Environment(Plop.self) private var plop
 
-    public init(done: @escaping () -> Void) {
-        self.done = done
-        #if DEBUG
-        _isSent = State(initialValue: Trial.start == "notice")
-        #endif
-    }
+    public init(done: @escaping () -> Void) { self.done = done }
 
     public var body: some View {
         ZStack {
-            if !hasAgreed { promise } else if isSent { NoticeAsk(done: done) } else { line }
-        }
-        .animation(Move.small, value: isSent)
-        .animation(Move.small, value: hasAgreed)
-        .background(Tone.page)
-    }
-
-    private var promise: some View {
-        StartScene(say("‘\(plop.name)’에 저절로 이었어요"), sub: say("같은 Apple 계정이라 QR 을 찍지 않아도 돼요")) {
-            StartMark(.check)
-        } middle: {
-            Promise()
-        } acts: {
-            GlassButton(say("동의하고 시작하기"), nil, .main, size: .big, wide: true) { hasAgreed = true }
-        }
-    }
-
-    private var line: some View {
-        StartScene(say("‘\(plop.name)’에 이었어요"), sub: say("첫 일을 맡겨 볼까요? 골라도 되고 직접 써도 돼요")) {
-            StartMark(.check)
-        } middle: {
-            Rows {
-                ForEach(Self.ideas, id: \.self) { idea in
-                    Row(idea) {
-                        plop.pens[.home].text = idea
-                        plop.pens[.home].isTyping = true
-                    } lead: { EmptyView() } tail: { EmptyView() }
-                }
+            if hasAgreed || isShot {
+                NoticeAsk(done: done)
+            } else {
+                ConsentPage(name: plop.name, sub: say("같은 Apple 계정이라 QR 코드 없이 연결했어요."), yes: say("시작하기"), isOn: $isOn) { hasAgreed = true }
             }
-        } acts: {
-            WriteBar(.home, say("맡길 일을 한 줄로")) { _ in next() }
-                // 쓰는 칸이 스스로 띄우는 만큼 당겨 위의 줄과 맞춘다
-                .padding(.horizontal, -Space.medium)
-            GlassButton(say("나중에 할게요"), size: .small, action: next)
         }
+        .transition(.opacity)
+        .animation(Move.small, value: hasAgreed)
+        .background(Tone.page.ignoresSafeArea())
     }
 
-    private func next() {
-        // 첫 화면이 같은 쓰는 칸을 쓴다. 두면 그 화면이 글자판을 올린 채로 열린다
-        plop.pens[.home].isTyping = false
-        isSent = true
-    }
-
-    private static var ideas: [String] {
-        [say("이번 주말에 가 볼 만한 곳 세 군데 찾아 줘"), say("다운로드 폴더에 무엇이 쌓였는지 정리해서 보여 줘"), say("오늘 알아 두면 좋을 소식 세 줄로 알려 줘")]
+    private var isShot: Bool {
+        #if DEBUG
+        Trial.start == "notice"
+        #else
+        false
+        #endif
     }
 }
 
-/// 알림을 받을지. 시스템의 물음은 한 번뿐이라, 무엇을 알리는지 먼저 보인다.
+/// 시스템의 물음은 한 번뿐이라, 무엇을 알리는지 먼저 보이고 누를 때만 시스템에 묻는다.
 private struct NoticeAsk: View {
     let done: () -> Void
     @State private var isBusy = false
+    @State private var water = WaterDirector()
 
     var body: some View {
-        StartScene(say("끝나면 알려 드릴까요?"), sub: say("일은 컴퓨터가 하니 폰은 넣어 두셔도 돼요. 고를 것이 생기거나 일이 끝날 때만 알려요")) {
-            StartMark(.bell, turn: true)
-        } middle: {
-            VStack(spacing: Space.small) {
-                sample(say("고를 것이 하나 있어요"), say("토요일 오전과 오후 가운데 언제가 좋을까요?"))
-                sample(say("다 됐어요"), say("가 볼 만한 곳 세 군데를 찾았어요"))
-            }
-            .accessibilityHidden(true)
-        } acts: {
-            GlassButton(say("알림 받기"), .bell, .main, size: .big, wide: true) {
-                isBusy = true
-                Task {
-                    _ = await Permit.ask()
-                    done()
+        WaterStage(water) {
+            JoinPage {
+                Spacer(minLength: 40)
+                WaterHome(radius: 46).frame(width: 96, height: 96)
+                Text(say("알림을 받을까요?")).type(.big, .bold).accessibilityAddTraits(.isHeader).padding(.top, 28)
+                Text(say("작업이 끝나거나 승인이 필요하면 알려 드려요.")).type(.row).foregroundStyle(Tone.faint)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.horizontal, 12)
+                VStack(spacing: 10) {
+                    sample(say("작업 완료"), say("이번 주 일정 정리 · 11초"), say("지금"))
+                    sample(say("내 차례"), say("블로그 글을 게시할까요?"), say("2분 전"))
                 }
+                .padding(.top, 32)
+                Spacer(minLength: 24)
+                StartButton(say("알림 켜기")) {
+                    isBusy = true
+                    Task {
+                        _ = await Permit.ask()
+                        done()
+                    }
+                }
+                .disabled(isBusy)
+                StartWord(title: say("나중에"), action: done).padding(.top, 4).padding(.bottom, 12)
             }
-            .disabled(isBusy)
-            GlassButton(say("나중에"), size: .big, wide: true, action: done)
         }
+        .onAppear {
+            (water.sound, water.touches) = (Taste.sound(), Taste.touches)
+            water.appear()
+        }
+        .onDisappear { water.leave() }
         // 전에 이미 골랐으면 다시 묻지 않는다
         .task { if let now = await Permit.now(), now != .unasked { done() } }
     }
 
-    private func sample(_ title: String, _ words: String) -> some View {
-        Card(pad: Space.medium) {
-            HStack(spacing: Space.medium) {
-                Glyph(.plop, 22).foregroundStyle(Tone.strong)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).type(.sub, .semibold).foregroundStyle(Tone.strong)
-                    Text(words).type(.sub).foregroundStyle(Tone.muted)
+    /// 알림이 오면 보일 모습.
+    private func sample(_ title: String, _ words: String, _ when: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Glyph(.plop, 24).foregroundStyle(Tone.inverse).frame(width: 34, height: 34)
+                .background(Tone.strong, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(title).type(.value, .semibold).foregroundStyle(Tone.strong)
+                    Spacer(minLength: 6)
+                    Text(when).type(.tag, .regular).foregroundStyle(Tone.faint)
                 }
-                Spacer(minLength: 0)
+                Text(words).type(.value).foregroundStyle(Tone.muted).lineLimit(1)
             }
         }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Tone.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Tone.line, lineWidth: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(say("알림 미리 보기, \(title), \(words)"))
     }
 }
 #endif

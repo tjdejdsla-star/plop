@@ -32,11 +32,17 @@ public nonisolated enum Tone {
     public static let card = Color(Shade.gray(0xFF, pick(0x24, 0x14)))
     /// 내 말풍선과 조용한 판.
     public static let fill = Color(Shade.gray(pick(0xF1, 0xEB), pick(0x2A, 0x1F)))
-    /// 한 단계 짙은 판. 카드 안의 버금 단추, 꺼진 스위치, 막대의 빈 곳.
+    /// 나란한 칸이 놓이는 낮은 자리, 막대의 빈 곳.
+    public static let well = Color(Shade.gray(pick(0xEA, 0xEB), pick(0x2A, 0x1F)))
+    /// 그 낮은 자리 위에서 고른 칸.
+    public static let tile = Color(Shade.gray(pick(0xF5, 0xFF), pick(0x1C, 0x14)))
+    /// 한 단계 짙은 판. 카드 안의 버금 단추, 꺼진 스위치.
     public static let deep = Color(Shade.gray(pick(0xDF, 0xE0), pick(0x33, 0x2A)))
 
     // 아래 바탕 위에 겹치는 옅은 막
 
+    /// Mac 의 설정 상자를 두르고 줄을 나누는 선. 바탕이 한 가지라 겹치는 막이 아니다.
+    static let rule = Color(Shade.gray(0xE3, 0x2C, high: (0xB4, 0x5C)))
     /// 가는 선.
     public static let line = Color(pick(Shade.veil(0.085, 0.10), Shade.gray(0xE6, 0x22, high: (0xB4, 0x5C))))
     /// 칸과 입력칸의 테두리.

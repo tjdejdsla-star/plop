@@ -20,6 +20,9 @@ private struct UsageHome: View {
         SettingPage(Place.Setting.usage.title) {
             if let usage = plop.settings.usage {
                 plans(usage)
+                #if os(macOS)
+                WeekBars(days: usage.days)
+                #endif
                 if !plop.settings.redo.isEmpty { RedoGroup(all: plop.settings.redo) }
                 SettingFold(holding: ["read"]) {
                     SettingGroup {
@@ -34,7 +37,11 @@ private struct UsageHome: View {
                 Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
             }
         } tail: {
+            #if os(macOS)
+            SheetTool(.retry, 13, say("새로 고침")) { plop.refreshUsage() }.frame(height: 22)
+            #else
             BarButton(.retry, say("새로 고침")) { plop.refreshUsage() }
+            #endif
         }
     }
 
@@ -58,14 +65,14 @@ private struct PlanGroup: View {
 
     var body: some View {
         SettingGroup {
-            Row(plan.name) { EngineDot(plan.ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true) } tail: {
+            Row(plan.name) { EngineDot(plan.ai.dot, side: pick(7, 8)).frame(width: pick(nil, PlopDesign.Mark.slot)).accessibilityHidden(true) } tail: {
                 if isFull { Text(say("한도에 닿았어요")).type(.sub, .semibold).foregroundStyle(Tone.strong) }
             }
             ForEach(windows) { WindowBar(window: $0) }
             if let cost = plan.cost { Row(say("이번 달"), note: cost.formatted(.currency(code: "USD"))) }
             if let line = reach ?? plan.line {
-                Text(line).type(.sub).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Space.row).padding(.vertical, 14)
+                Text(line).type(pick(12, 13)).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.row).padding(.vertical, pick(12, 14))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -92,15 +99,15 @@ private struct WindowBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(name).type(.row).foregroundStyle(Tone.text)
+                Text(name).type(.row, pick(.medium, .regular)).foregroundStyle(Tone.text)
                 Spacer(minLength: Space.small)
                 Text(window.share, format: .percent.precision(.fractionLength(0))).type(.value, .semibold).foregroundStyle(Tone.strong).monospacedDigit()
             }
-            ShareBar(window.share).padding(.top, 12).padding(.bottom, 9)
-            Text(line).type(.sub).foregroundStyle(Tone.faint)
+            ShareBar(window.share).padding(.top, pick(8, 12)).padding(.bottom, pick(8, 9))
+            Text(line).type(pick(12, 13)).foregroundStyle(Tone.faint)
         }
         .padding(.horizontal, Space.row)
-        .padding(.vertical, 15)
+        .padding(.vertical, pick(14, 15))
         .accessibilityElement(children: .combine)
     }
 
@@ -123,16 +130,55 @@ struct ShareBar: View {
     init(_ share: Double) { self.share = min(1, max(0, share)) }
 
     var body: some View {
-        Capsule().fill(Tone.fill).frame(height: 6)
+        Capsule().fill(Tone.well).frame(height: 6)
             .overlay {
                 GeometryReader { space in
-                    Capsule().fill(Tone.strong).frame(width: share > 0 ? max(6, space.size.width * share) : 0)
+                    Capsule().fill(pick(Tone.text, Tone.strong)).frame(width: share > 0 ? max(6, space.size.width * share) : 0)
                 }
             }
             .animation(Move.small, value: share)
             .accessibilityHidden(true)
     }
 }
+
+#if os(macOS)
+/// 최근 이레 동안 끝난 일의 수.
+private struct WeekBars: View {
+    let days: [Int]
+
+    var body: some View {
+        let days = days.suffix(7), top = max(1, days.max() ?? 1), total = days.reduce(0, +)
+        if total > 0 {
+            SettingGroup(say("최근 7일 끝난 일")) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(Array(days.enumerated()), id: \.offset) { i, count in
+                        VStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(i == days.count - 1 ? Tone.strong : Tone.muted.opacity(0.35))
+                                .frame(width: 18, height: max(3, 56 * CGFloat(count) / CGFloat(top)))
+                            Text(Self.day(back: days.count - 1 - i)).type(12).foregroundStyle(Tone.faint)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .help(say("\(count)개"))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(say("\(count)개"))
+                    }
+                }
+                .frame(height: 84, alignment: .bottom)
+                .padding(.horizontal, Space.row)
+                .padding(.vertical, 14)
+            } tail: {
+                Text("\(total)").type(12).foregroundStyle(Tone.faint)
+            }
+        }
+    }
+
+    private static func day(back: Int) -> String {
+        let day = Calendar.current.date(byAdding: .day, value: -back, to: .now) ?? .now
+        return Calendar.current.veryShortWeekdaySymbols[Calendar.current.component(.weekday, from: day) - 1]
+    }
+}
+#endif
 
 /// 한도 때문에 다른 AI 가 대신 한 일들. 넷이 넘으면 셋만 보인다.
 private struct RedoGroup: View {

@@ -176,8 +176,14 @@ struct MemoMenu {
         guard isLive else { return memo.state == .applied ? [MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) }] : [] }
         guard memo.state != .reading else { return [] }
         let apply = memo.canApply ? [MenuItem(memo.act ?? say("적용하기"), .spark) { plop.tell(memo: API.apply(memo: memo.id)) }] : []
-        guard memo.reminder == nil else { return apply + [MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }] }
-        return apply + [
+        // 아이폰은 제안 카드에 이 단추가 있다
+        if isMac, memo.state == .out { return apply + [MenuItem(say("나중에"), .clock) { plop.press(memo: memo.id, .later) }] + remind }
+        return apply + remind
+    }
+
+    private var remind: [MenuItem] {
+        guard memo.reminder == nil else { return [MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }] }
+        return [
             MenuItem(say("내일 알려 주기"), .bell) { plop.tell(memo: API.remind(memo: memo.id, "")) },
             MenuItem(say("다른 때 알려 주기"), .calendar) { ask(.later) },
         ]

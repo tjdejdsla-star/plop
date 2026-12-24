@@ -53,6 +53,7 @@ struct HomeAnswer<Tail: View>: View {
     @State private var writing: Writing
     /// 쓰이는 중에 나온 답. 다 쓰인 뒤에도 같은 것을 써서 눈앞에서 다시 그려지지 않는다.
     @State private var live: Live?
+    @Environment(Plop.self) private var plop
 
     init(talk: Talk?, most: CGFloat, scroll: HomeScroll, @ViewBuilder tail: () -> Tail) {
         self.talk = talk
@@ -65,9 +66,7 @@ struct HomeAnswer<Tail: View>: View {
 
     var body: some View {
         ScrollView {
-            words
-                .padding(.horizontal, TalkSize.side)
-                .padding(.vertical, TalkSize.words)
+            held
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { scroll.width = $0 }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -80,6 +79,15 @@ struct HomeAnswer<Tail: View>: View {
         .mask { HomeFade(reach: scroll.reach) }
         .accessibilityElement(children: .contain)
         .accessibilityHint(say("누르면 물방울이 삼켜요"))
+    }
+
+    /// 길게 누르면 복사하거나 답장한다.
+    @ViewBuilder private var held: some View {
+        if let talk {
+            TalkHold(talk: talk, plop: plop, side: .leading, picks: false) { _ in
+                words.padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.answer)
+            }
+        }
     }
 
     private var words: some View {
