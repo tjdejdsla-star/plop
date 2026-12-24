@@ -10,7 +10,7 @@ public struct ShowView: View {
     @Environment(Plop.self) var plop
     /// 넘겨 본 그림. 없으면 처음 연 것.
     @State var turned: Show?
-    @State private var links = false
+    @State var links = false
     @State var isPointing = false
     @State var isFinding = false
     @State private var isWide = false
