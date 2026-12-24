@@ -82,7 +82,7 @@ private struct PopupLayer: View {
                         .accessibilityAddTraits(.isButton)
                     let spot = space[popup.anchor]
                     if let seed = popup.way.seed {
-                        BloomLayout(bar: spot) { words(popup).transition(.bloom(from: seed, calm: calm)) }.id(popup.id)
+                        BloomLayout(bar: spot) { words(popup).modifier(Bloom(seed: seed, calm: calm)) }.transition(.bloom(calm: calm)).id(popup.id)
                     } else {
                         BesideLayout(spot: spot, over: popup.way.isOver) { panel(popup) }
                             .transition(calm || isMac ? .opacity : .scale(scale: popup.way.isOver ? 0.78 : 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))

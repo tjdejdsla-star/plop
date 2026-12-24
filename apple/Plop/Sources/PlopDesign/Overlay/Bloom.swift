@@ -1,27 +1,39 @@
 import SwiftUI
 
 extension AnyTransition {
-    /// 단추 자리에서 맺힌 유리 방울이 판으로 커진다. 닫힐 때는 튀지 않고 그 자리로 돌아간다.
-    static func bloom(from seed: CGRect, calm: Bool) -> AnyTransition {
-        let grow = AnyTransition.modifier(active: Bloom(seed: seed, calm: calm, progress: 0), identity: Bloom(seed: seed, calm: calm, progress: 1))
+    /// 단추 자리에서 맺힌 유리 방울이 판으로 커진다. 닫힐 때는 튀지 않고 그 자리로 돌아간다. 안에 있는 `Bloom` 이 그린다.
+    static func bloom(calm: Bool) -> AnyTransition {
+        let grow = AnyTransition.modifier(active: Growing(grown: 0), identity: Growing(grown: 1))
         return .asymmetric(
             insertion: grow.animation(calm ? .easeOut(duration: 0.12) : .spring(duration: 0.46, bounce: 0.2)),
             removal: grow.animation(calm ? .easeOut(duration: 0.12) : .spring(duration: 0.29, bounce: 0)))
     }
 }
 
+private extension EnvironmentValues {
+    /// 판이 얼마나 자랐나.
+    @Entry var grown: CGFloat = 1
+}
+
+/// 자리를 손수 정하는 놓임새(`BloomLayout`)의 속에는 나타나는 움직임이 닿지 않는다. 바깥에서 받아 안으로 알린다.
+private struct Growing: ViewModifier, Animatable {
+    var grown: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { grown }
+        set { grown = newValue }
+    }
+
+    func body(content: Content) -> some View { content.environment(\.grown, grown) }
+}
+
 /// 유리만 커지고 글은 처음부터 제 크기로 놓여 있다. 글까지 늘이면 자라는 내내 흔들려 보인다.
-private struct Bloom: ViewModifier, Animatable {
+struct Bloom: ViewModifier {
     /// 화면 좌표로 적은 단추의 자리.
     let seed: CGRect
     let calm: Bool
-    var progress: CGFloat
+    @Environment(\.grown) private var progress
     @Environment(\.accessibilityReduceTransparency) private var solid
-
-    nonisolated var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
 
     private var isPlain: Bool { calm || seed.isEmpty }
     /// 크기는 끝을 살짝 넘었다 돌아와도 되지만 글의 진하기는 그러지 않는다.
