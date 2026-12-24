@@ -59,7 +59,11 @@ private struct TerminalPage: View {
 
     private var glass: some View {
         ZStack {
-            pick(Tone.inset, Tone.page)
+            #if os(macOS)
+                Tone.inset
+            #else
+                Tone.page
+            #endif
             if let session { TermGlass(session: session, isDark: scheme == .dark, size: size).opacity(session.isReady ? 1 : 0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
