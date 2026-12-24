@@ -29,6 +29,7 @@ struct EditorBox: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: EditorView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        if setup.fills, let height = proposal.height, height.isFinite { return CGSize(width: width, height: height) }
         let limit = setup.height(setup.lines.upperBound)
         return CGSize(width: width, height: setup.clamp(view.textHeight(width: width, limit: limit)))
     }

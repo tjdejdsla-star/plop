@@ -236,6 +236,7 @@ private struct AnsweredLine: View {
     let given: Item.Answered
     /// 물음이 길면 두 줄까지만 보이고, 누르면 다 보인다.
     @State private var isWhole = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         if let answer = given.answer {
@@ -256,7 +257,7 @@ private struct AnsweredLine: View {
     }
 
     private func question(lines: Int) -> some View {
-        Button { withAnimation(Move.small) { isWhole.toggle() } } label: {
+        Button { unfold { isWhole.toggle() } } label: {
             Text(given.question).type(.sub).foregroundStyle(Tone.faint).lineLimit(isWhole ? nil : lines).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

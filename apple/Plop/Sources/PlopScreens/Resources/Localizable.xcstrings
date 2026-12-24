@@ -1081,6 +1081,28 @@
         }
       }
     },
+    "%lld개 스레드에 보내기": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send to %lld thread"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send to %lld threads"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld개 연결됨": {
       "localizations": {
         "en": {
@@ -3213,6 +3235,16 @@
         }
       }
     },
+    "Super 포함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes Super"
+          }
+        }
+      }
+    },
     "Tailscale 로 이어졌어요": {
       "localizations": {
         "en": {
@@ -4341,6 +4373,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Branch and history"
+          }
+        }
+      }
+    },
+    "각 설정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each its own"
           }
         }
       }

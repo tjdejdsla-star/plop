@@ -41,16 +41,21 @@ public struct LookWindow: View {
     public var body: some View {
         SheetFrame(say("보낼 내용"), close: close) {
             VStack(alignment: .leading, spacing: 14) {
-                heading(place, pen.seat)
+                heading(pen.targets.isEmpty ? place : say("공통 요청"), pen.seat)
                 facts
                 if !pen.text.isEmpty { Text(pen.text).textSelection(.enabled) }
                 ForEach(pen.files) { Tag(.clip, $0.name) }
+                ForEach(pen.targets) { aim in
+                    Divider()
+                    heading(aim.name, aim.engine.map { Engines.Seat(engine: $0) } ?? pen.seat, level: level(of: aim))
+                    Text(aim.isFull ? aim.words : say("공통 요청")).textSelection(.enabled)
+                }
             }
             .padding(.vertical, 8)
         } foot: {
             Spacer(minLength: 0)
             DeskPill(say("취소"), isBig: true, action: close)
-            DeskPill(say("보내기"), isMain: true, isBig: true) {
+            DeskPill(pen.targets.isEmpty ? say("보내기") : say("\(pen.targets.count)개 스레드에 보내기"), isMain: true, isBig: true) {
                 close()
                 pen.ask()
             }
@@ -64,10 +69,11 @@ public struct LookWindow: View {
         return plop.settings.engines.value?.all.first { $0.id == seat.engine }?.name ?? seat.engine
     }
 
-    private func heading(_ words: String, _ seat: Engines.Seat?) -> some View {
+    private func heading(_ words: String, _ seat: Engines.Seat?, level: Level? = nil) -> some View {
         HStack(spacing: 10) {
             Text(words).type(14, .semibold)
             Spacer(minLength: 0)
+            if let level { Text(level.title).type(12.5, level == .full ? .semibold : .medium).foregroundStyle(level == .full ? Tone.strong : Tone.muted).fixedSize() }
             HStack(spacing: 7) {
                 if let ai = seat.flatMap({ AI(engine: $0.engine, model: $0.model) }) { EngineDot(ai.dot, side: 7) } else { Circle().fill(Tone.faint).frame(width: 6, height: 6) }
                 Text(name(seat)).lineLimit(1)
@@ -80,25 +86,29 @@ public struct LookWindow: View {
         VStack(alignment: .leading, spacing: 6) {
             Tag(.folder, pen.folder?.path ?? say("폴더 자동 찾기"))
             ForEach(pen.folder?.refs ?? [], id: \.self) { Tag(.text, $0.path) }
-            Tag(.shield, "\((pen.level ?? base).title) · \(pen.level == nil ? say("기본값") : say("이번 요청만"))", tint: (pen.level ?? base) == .full ? Tone.free : nil)
-                .accessibilityLabel(say("권한 방식") + ", " + (pen.level ?? base).title)
+            Tag(.shield, pen.levelWords(base), tint: pen.isFree(base) ? Tone.free : nil).accessibilityLabel(say("권한 방식") + ", " + pen.levelWords(base))
         }
         .type(12.5)
         .foregroundStyle(Tone.muted)
     }
 
-    private var levels: Permission? { plop.settings.permission.value }
-    private var base: Level { levels?.level(thread: pen.thread, project: project, engine: pen.seat?.engine) ?? .basic }
+    private var base: Heritage { Heritage(pen, plop, thread: pen.thread, project: project) }
+
+    /// 나눠 맡긴 스레드 가운데 하나만 단계가 다르면 그 줄에 적는다.
+    private func level(of aim: Aim) -> Level? {
+        guard pen.level == nil, pen.targets.count > 1, let level = plop.settings.permission.value?.level(thread: aim.thread, project: project, engine: aim.engine ?? pen.seat?.engine) else { return nil }
+        return level == base.one ? nil : level
+    }
     private var project: String? {
         if case .room(let name) = pen.target { return name }
-        return pen.project ?? pen.thread.flatMap { plop.threads.open($0).chat?.project }
+        return pen.whole ?? pen.project ?? pen.thread.flatMap { plop.threads.open($0).chat?.project }
     }
 
     private var place: String {
         switch pen.target {
         case .home, .new: pen.project.map { say("\($0) 전체") } ?? say("프로젝트 자동")
-        case .room(let name): say("\(name) 전체")
-        case .thread: pen.place(plop) ?? say("이 스레드")
+        case .room(let name): name.isEmpty ? say("전체") : say("\(name) 전체")
+        case .thread: pen.whole.map { say("\($0) 전체") } ?? pen.place(plop) ?? say("이 스레드")
         case .job, .memo: pen.place(plop) ?? ""
         }
     }

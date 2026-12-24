@@ -297,6 +297,7 @@ private struct ResultFoot: View {
     let outcome: Outcome?
     let isPage: Bool
     @State private var open = false
+    @Environment(\.unfold) private var unfold
 
     var isShown: Bool { finish.checking != nil || finish.foot != nil || opens }
     private var opens: Bool { !isPage && (finish.process != nil || !rest.isEmpty) }
@@ -320,7 +321,7 @@ private struct ResultFoot: View {
     }
 
     private var line: some View {
-        Button { withAnimation(Move.small) { open.toggle() } } label: {
+        Button { unfold { open.toggle() } } label: {
             HStack(spacing: 5) {
                 Spacer(minLength: 0)
                 Text(finish.foot ?? say("과정 보기")).type(.aside)

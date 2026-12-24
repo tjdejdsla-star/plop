@@ -136,7 +136,7 @@ struct WriteBox: View {
         .disabled(ears.isOn || tape.isOn)
         if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop) }
         #if os(iOS)
-        if case .room(let name) = pen.target, !tape.isOn {
+        if case .room(let name) = pen.target, pen.targets.isEmpty, !tape.isOn {
             Button { go(.room(name, .hand)) } label: {
                 Glyph(.branch, 16, .medium).foregroundStyle(Tone.muted).frame(width: 44, height: 44).contentShape(Circle())
             }
@@ -195,7 +195,7 @@ struct WriteBox: View {
         guard !isMac else { return true }
         var tools: CGFloat = 132 + 10
         if showsSeat { tools += 44 }
-        if case .room = pen.target { tools += 44 }
+        if case .room = pen.target, pen.targets.isEmpty { tools += 44 }
         if !pen.isEmpty { tools += 44 }
         return !textSize.isAccessibilitySize && width - 44 - tools >= 36 + (pen.level == .read ? 80 : 57)
     }
@@ -222,14 +222,17 @@ struct WriteBox: View {
 
     /// 넓힌 창의 글. 돌아옴 글쇠는 줄을 바꾼다.
     private func page(_ large: Large) -> some View {
-        Editor(Bindable(pen).text, words, lines: 1...200, size: 16, gap: 5, focus: $isTypingHere, paste: { Clip(pen: pen, plop: plop).take($0) })
+        Editor(Bindable(pen).text, "", size: 16, gap: 5, fills: true, focus: $isTypingHere, paste: { Clip(pen: pen, plop: plop).take($0) })
+            .accessibilityLabel(words)
             .frame(height: large.tall)
             .padding(.vertical, 3)
     }
 
-    /// 빈 칸에 적어 둔 말. 첫 화면에서 프로젝트를 골랐으면 그 이름.
+    /// 빈 칸에 적어 둔 말. 첫 화면에서 프로젝트를 골랐거나 보낼 곳을 바꿨으면 그것에 맞게.
     private var words: String {
-        if isMac, pen.target.picksProject, let project = pen.project { say("\(project)에 요청") } else { hint }
+        if isMac, pen.target.picksProject, let project = pen.project { return say("\(project)에 요청") }
+        if !pen.targets.isEmpty { return say("공통 요청") }
+        return pen.whole.map { Target.room($0).hint } ?? hint
     }
 
     private var editor: some View {

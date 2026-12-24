@@ -151,10 +151,11 @@ private struct RoundLine: View {
 private struct AllowedRow: View {
     let note: Stage.Note
     @State private var isOpen = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+            Button { unfold { isOpen.toggle() } } label: {
                 HStack(spacing: 6) {
                     LogRow(at: note.at, text: note.text)
                     Glyph(.down, 9, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
@@ -175,11 +176,12 @@ private struct StageRow: View {
     let stage: Stage
     let now: String?
     @State private var isOpen = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.small) {
-                Button { withAnimation(Move.small) { isOpen.toggle() } } label: { head }
+                Button { unfold { isOpen.toggle() } } label: { head }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityValue([word, stage.meta, isOpen ? say("펼침") : say("접힘")].compactMap(\.self).joined(separator: ", "))

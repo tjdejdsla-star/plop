@@ -32,8 +32,7 @@ struct LevelLines: View {
     let pen: Pen
     let plop: Plop
     /// 따로 고르지 않았을 때의 단계.
-    let base: Level
-    @Environment(\.go) private var go
+    let base: Heritage
 
     var body: some View {
         Section(say("이번 요청")) {
@@ -43,10 +42,12 @@ struct LevelLines: View {
             }
         }
         Section { MenuPick(Level.read.title, chosen: now == .read) { choose(.read) } }
-        if isMac { Section { Button(say("Mac 접근 권한")) { go(.settings(.permission, at: "/mac")) } } }
+        #if os(macOS)
+        Section { Button(say("Mac 접근 권한")) { DoorGuide.show(plop) } }
+        #endif
     }
 
-    private var now: Level { pen.level ?? base }
+    private var now: Level? { pen.level ?? base.one }
 
     /// 가장 넓은 단계는 이 기기의 주인만 켤 수 있다.
     private func choose(_ level: Level) {

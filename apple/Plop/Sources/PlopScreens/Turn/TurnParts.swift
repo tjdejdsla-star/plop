@@ -99,12 +99,13 @@ struct WriteRow: View {
 struct ExactFold: View {
     let exact: Need.Exact
     @State private var open = false
+    @Environment(\.unfold) private var unfold
     @State private var tall: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.tight) {
-            Quiet(say("\(exact.name) 보기"), .down, isOpen: open) { withAnimation(Move.small) { open.toggle() } }
+            Quiet(say("\(exact.name) 보기"), .down, isOpen: open) { unfold { open.toggle() } }
             if open { box }
         }
     }
