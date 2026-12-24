@@ -98,6 +98,7 @@ async function several(t) {
     await t.press('[data-act=askall][data-v=allow]');
     await t.sees('#toast >> text=1개 허용했어요. 밖으로 보내는 것은 하나씩 봐 주세요');
     await left(2);
+    await t.press('#mn >> text=GitHub에 올려도 될까요');
     await t.press(one('once'));
     await left(1);
     await home(t);
@@ -114,7 +115,7 @@ async function together(t) {
     t.acts([work('두 창에서 보기', INSTALL)]);
     const { id } = await t.give('두 창에서 보기 해 줘', { want: 'me' });
     const other = await t.page.context().newPage();
-    await other.goto(t.page.url());
+    await other.goto(t.plop.url);
     const card = other.locator(HOME).filter({ visible: true });
     await card.first().waitFor({ timeout: 15000 });
     await home(t);

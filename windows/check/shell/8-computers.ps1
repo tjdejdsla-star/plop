@@ -1,6 +1,7 @@
 # 다른 컴퓨터의 plop 을 쓸 때 창 바깥에서 바뀌는 것: 트레이 메뉴, 창 위의 띠, 알림, 한 줄 창, 다시 열 때.
 # 다른 컴퓨터는 이 기계에 자료를 따로 두고 창과 트레이 없이 켠 몸통(-Core)이고, 사이의 중계는 흉내다(phone.py). 창 안의 화면은 areas/computers.mjs 가 본다.
 Area 'computers' '다른 컴퓨터의 plop'
+& "$PSScriptRoot\..\..\installer\press.ps1" -Loud -Out $Out
 if (-not $Core) { Cannot '다른 컴퓨터의 plop 쓰기' '다른 컴퓨터 노릇을 할 plop-core.exe 를 받지 못했어요(-Core)'; return }
 python -m pip install --quiet --disable-pip-version-check cryptography
 $far, $relay = 'http://127.0.0.1:8841', 'http://127.0.0.1:8842'

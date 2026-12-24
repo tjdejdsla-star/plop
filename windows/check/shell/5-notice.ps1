@@ -64,7 +64,7 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
 }
 Check '맡긴 일이 끝나면 알림이 뜨고, 누르면: 그 결과가 열림' {
     $null = Give '제주 여행 일정 짜 줘'
-    Press-Notice '제주 여행 짜기'
+    Press-Notice '제주 여행 짜기' 60   # 앞의 점검이 남긴 알림이 먼저 지나가야 한다
     $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 30
     $null = Until { (Words (Window)) -match '성산 일출봉부터 가요' } '창에 결과가 보이지 않아요' 30
     Close-Window

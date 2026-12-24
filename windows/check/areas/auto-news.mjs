@@ -39,6 +39,8 @@ async function letters(t) {
     await t.post('/connectors', { refresh: true });
     await t.until(async () => (await t.get('/connectors')).items.filter(i => ['mail', 'calendar'].includes(i.kind)).every(i => i.state === 'on'), 'Gmail 과 캘린더의 연결을 알아보지 못해요', 20);
     await turnOn(t, 'mail', name);
+    await t.until(() => t.told().some(l => l.text.includes(LETTERS)), '메일을 읽어 달라고 하지 않아요', 20);
+    await t.page.waitForTimeout(2000);   // 처음 볼 때 와 있던 것은 알리지 않으니, 그 답을 다 받은 뒤에 새 메일이 오게 한다
     box.push(letter('new', '박선생', '현장학습 날짜'));
     acts();
     await asked(t, "박선생 님에게서 '현장학습 날짜' 메일이 왔어요");
