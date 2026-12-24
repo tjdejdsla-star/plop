@@ -144,6 +144,7 @@ private struct LimitRow: View {
                 .frame(width: 90)
                 .focused($isTyping)
                 .onSubmit(send)
+                .accessibilityLabel(say("쓸 수 있는 횟수"))
         }
         .onChange(of: limit, initial: true) { if !isTyping { text = limit > 0 ? "\(limit)" : "" } }
         .onChange(of: isTyping) { if !isTyping { send() } }
@@ -151,6 +152,7 @@ private struct LimitRow: View {
 
     private func send() {
         let new = Int(text.filter(\.isNumber)) ?? 0
+        text = new > 0 ? "\(new)" : ""
         if new != limit { save(new) }
     }
 }
