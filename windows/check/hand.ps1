@@ -180,6 +180,7 @@ function Tray-Icon([switch]$Bare) {
             $was = $icon.Current.BoundingRectangle
             Start-Sleep -Milliseconds 600   # 앞의 창이 닫히면 숨은 그림들의 창도 곧 따라 닫힌다. 그 사이에 누르면 메뉴까지 함께 닫힌다
             $r = $icon.Current.BoundingRectangle
+            if ($r.IsEmpty) { continue }   # 그사이 그림이 새로 그려졌다
             if ($r -eq $was -and [Win]::At([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) -eq $bar) { return $found }
             $why = 'plop 그림이 다른 것에 덮여 있어요'
         }

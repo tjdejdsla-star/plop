@@ -190,11 +190,11 @@ impl Line {
         let (hwnd, from) = (self.hwnd.get(), self.from.get());
         // SAFETY: 우리 창을 숨긴다. 쓰던 창은 그사이 없어졌을 수 있어 먼저 묻는다
         unsafe {
-            let mine = self.shown() && GetForegroundWindow() == hwnd;
-            let _ = ShowWindow(hwnd, SW_HIDE);
-            if mine && IsWindowVisible(from).as_bool() && !IsIconic(from).as_bool() && !win::hidden_icons(from) {
+            // 앞자리는 갖고 있을 때만 내줄 수 있어 숨기 앞서 넘긴다
+            if GetForegroundWindow() == hwnd && IsWindowVisible(from).as_bool() && !IsIconic(from).as_bool() && !win::hidden_icons(from) {
                 let _ = SetForegroundWindow(from);
             }
+            let _ = ShowWindow(hwnd, SW_HIDE);
         }
     }
 
