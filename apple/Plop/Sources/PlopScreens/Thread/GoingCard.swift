@@ -25,7 +25,11 @@ struct GoingCard: View {
         steps = run.steps
         now = run.now ?? run.sum
         worker = run.worker
-        state = run.hasFailed || run.state == .failed ? .failed : need != nil || run.isWaiting || run.state == .mine ? .mine : run.state == .done ? .rest : .going
+        state =
+            if run.hasFailed || run.state == .failed { .failed }
+            else if need != nil || run.isWaiting || run.state == .mine { .mine }
+            else if run.state == .done { .rest }
+            else { run.isQueued ? .queued : .going }
         isAnswered = need?.acts.isEmpty == false
         self.plop = plop
     }
