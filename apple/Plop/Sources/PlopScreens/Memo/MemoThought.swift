@@ -38,7 +38,8 @@ struct MemoThought: View {
     @ViewBuilder private func fact(_ name: String, _ text: String?) -> some View {
         if let text {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(name).type(.sub).foregroundStyle(Tone.faint).frame(minWidth: 68, alignment: .leading)
+                // 큰 글자나 영어에서 이름이 길어져도 값에 붙지 않게
+                Text(name).type(.sub).foregroundStyle(Tone.faint).padding(.trailing, Space.small).frame(minWidth: 68, alignment: .leading)
                 Text(text).type(.value).foregroundStyle(Tone.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
         }
