@@ -141,7 +141,7 @@ enum ThreadLines {
 
     /// 자주 고르는 때와, 달력을 여는 줄.
     static func times(_ pick: @escaping (Date) -> Void, other: @escaping () -> Void) -> [[MenuItem]] {
-        [Later.times().map { time in MenuItem(time.name, sub: Moment.time(time.at)) { pick(time.at) } }, [MenuItem(say("날짜 고르기"), .calendar, action: other)]]
+        [Soon.times().map { time in MenuItem(time.name, sub: Moment.time(time.at)) { pick(time.at) } }, [MenuItem(say("날짜 고르기"), .calendar, action: other)]]
     }
 }
 
@@ -157,7 +157,7 @@ extension Plop {
 }
 
 /// 나중에 다시 볼, 자주 고르는 때.
-enum Later {
+enum Soon {
     struct Time {
         var name: String
         var at: Date

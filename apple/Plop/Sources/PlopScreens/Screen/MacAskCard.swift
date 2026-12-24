@@ -142,7 +142,7 @@ private struct AskCard: View {
     private var size: CGSize {
         guard let whole = sight?.size, whole.width > 0, ask.place.width > 0, ask.place.height > 0 else { return .zero }
         let (width, height) = (ask.place.width * whole.width, ask.place.height * whole.height)
-        let screen = UIScreen.main.bounds.height
+        let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? 852
         let most = isAlone ? max(220, screen * 0.6) : max(150, screen * 0.26)
         let part = min(1, wide / width, most / height)
         return CGSize(width: (width * part).rounded(), height: (height * part).rounded())

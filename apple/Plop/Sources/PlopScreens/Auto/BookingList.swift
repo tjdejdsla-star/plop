@@ -32,7 +32,7 @@ struct BookingList: View {
             }
         }
         .onChange(of: plop.auto.bookings, initial: true) { _, all in sort(all) }
-        .environment(\.dropBooking) { (going, isAsking) = ($0, true) }
+        .environment(\.dropBooking, DropBooking { (going, isAsking) = ($0, true) })
         .alert(say("예약을 삭제할까요?"), isPresented: $isAsking) {
             Button(say("취소"), role: .cancel) {}
             Button(say("삭제"), role: .destructive) { if let going { plop.press(booking: going.id, .cancel) } }
@@ -69,9 +69,17 @@ private struct BookingRow: View {
     }
 }
 
+private nonisolated struct DropBooking: Sendable {
+    let run: @MainActor (Booking) -> Void
+
+    init(_ run: @escaping @MainActor (Booking) -> Void) { self.run = run }
+
+    @MainActor func callAsFunction(_ booking: Booking) { run(booking) }
+}
+
 private extension EnvironmentValues {
     /// 줄을 밀어 지우려 할 때. 잘못 밀 수 있어 한 번 묻는다.
-    @Entry var dropBooking: (Booking) -> Void = { _ in }
+    @Entry var dropBooking = DropBooking { _ in }
 }
 
 private struct BookingMenu: ViewModifier {
