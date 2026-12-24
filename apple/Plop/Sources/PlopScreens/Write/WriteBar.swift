@@ -59,6 +59,7 @@ private struct WriteBox: View {
     @State private var width: CGFloat = 0
     @Environment(WaterDirector.self) private var water: WaterDirector?
     @Environment(\.go) private var go
+    @Environment(\.barMost) private var most
 
     var body: some View {
         VStack(spacing: Space.small) {
@@ -137,7 +138,7 @@ private struct WriteBox: View {
                 .padding(.leading, 20)
             }
         }
-        .frame(maxWidth: Extent.home, alignment: .leading)
+        .frame(maxWidth: most, alignment: .leading)
         .padding(.horizontal, Extent.barSide)
     }
 

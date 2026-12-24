@@ -11,6 +11,8 @@ import PlopData
     public private(set) var folded: Set<String>
     /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다. 프로젝트가 없는 줄은 빈 이름에 모인다.
     public private(set) var rooms: [String: [Bench]] = [:]
+    /// 번호로 찾는 줄. 소식에는 없는 맡은 AI 와 프로젝트를 여기서 본다.
+    public private(set) var known: [Int: Bench] = [:]
     /// 프로젝트가 없는 줄.
     public private(set) var loose: [Bench] = []
     /// 같은 프로젝트에 같은 이름이 또 있는 줄. 이름만으로는 가릴 수 없어 때를 함께 보인다.
@@ -61,6 +63,7 @@ import PlopData
     func take(_ rows: [Bench]) {
         self.rows = rows
         hays = [:]
+        known = Dictionary(rows.map { ($0.id, $0) }) { first, _ in first }
         gather()
         lay()
     }

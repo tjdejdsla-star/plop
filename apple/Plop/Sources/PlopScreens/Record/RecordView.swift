@@ -41,22 +41,8 @@ public struct RecordView: View {
 /// 앞의 이야기를 잊고 새로 시작한다.
 struct RecordFresh: View {
     let plop: Plop
-    @AppStorage private var cuts: String
 
-    init(plop: Plop) {
-        self.plop = plop
-        _cuts = AppStorage(wrappedValue: "", RecordCuts.key(plop))
-    }
-
-    var body: some View {
-        BarButton(.write, say("새로 시작하기")) {
-            guard let last = plop.home.last else { return }
-            cuts = RecordCuts.add(last, to: cuts)
-            plop.newTalk()
-            plop.remark(say("이제부터 새 이야기로 들어요"))
-        }
-        .disabled(plop.home.last == nil)
-    }
+    var body: some View { BarButton(.write, say("새로 시작하기")) { RecordCuts.start(plop) }.disabled(plop.home.last == nil) }
 }
 
 /// 새로 시작한 자리. 본체가 줄로 적어 두지 않아서 기기에 남긴다.
@@ -65,6 +51,13 @@ enum RecordCuts {
     static func add(_ id: Int, to words: String) -> String {
         let old = words.split(separator: ",").map(String.init)
         return (old.suffix(19) + [String(id)]).joined(separator: ",")
+    }
+    /// 앞의 이야기를 끊고 새 이야기로 들어간다.
+    static func start(_ plop: Plop) {
+        guard let last = plop.home.last else { return }
+        UserDefaults.standard.set(add(last, to: UserDefaults.standard.string(forKey: key(plop)) ?? ""), forKey: key(plop))
+        plop.newTalk()
+        plop.remark(say("이제부터 새 이야기로 들어요"))
     }
     static func read(_ words: String) -> Set<Int> { Set(words.split(separator: ",").compactMap { Int($0) }) }
 }

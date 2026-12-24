@@ -66,7 +66,7 @@ struct DeskTalk<Content: View>: View {
     private var foot: some View {
         VStack(spacing: room.isLow ? 12 : 16) {
             if let turn, !hasTurns { DeskTurn(turn: turn, count: turns, limit: room.height * 0.42, isHere: target == turn.thread.map(Target.thread)).id(turn.id) }
-            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide)
+            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide).environment(\.barMost, DeskRoom.most)
         }
         .frame(maxWidth: DeskRoom.most)
         .padding(.horizontal, room.pad)

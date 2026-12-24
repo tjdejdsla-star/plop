@@ -160,6 +160,12 @@ import SwiftUI
         show(Scene(menu: .bench, list: .bench, main: .bench))
     }
 
+    /// plop 과 나눈 대화를 하던 일 자리에. 기록의 목록은 곁에 그대로 있다.
+    func openTalk() {
+        over = nil
+        show(Scene(menu: .record, list: .record, main: .record))
+    }
+
     private func show(_ new: Scene) {
         guard new != scene else { return }
         // 새 스레드 화면은 스레드가 되고 나면 돌아갈 데가 아니다. 아직 아무것도 펴지 않은 자리도 그렇다

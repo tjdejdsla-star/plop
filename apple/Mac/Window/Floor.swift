@@ -91,10 +91,11 @@ private struct ListPane: View {
 
     var body: some View {
         Group {
-            if place == .bench {
-                ThreadTree(project: studio.project(plop), showAll: studio.openAll) { studio.over = .project }
-            } else {
-                PlaceView(place).id(place)
+            switch place {
+            case .bench: ThreadTree(project: studio.project(plop), showAll: studio.openAll) { studio.over = .project }
+            case .turns: TurnsDesk()
+            case .record: RecordDesk(openTalk: studio.openTalk)
+            default: PlaceView(place).id(place)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

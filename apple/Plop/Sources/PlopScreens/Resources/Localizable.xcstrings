@@ -981,6 +981,16 @@
         }
       }
     },
+    "%lld분": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldm"
+          }
+        }
+      }
+    },
     "%lld분마다": {
       "localizations": {
         "en": {
@@ -999,6 +1009,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld시간": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldh"
           }
         }
       }
@@ -2185,6 +2205,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Following the macOS setting"
+          }
+        }
+      }
+    },
+    "plop 과 나눈 대화": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talks with plop"
           }
         }
       }
@@ -4881,6 +4911,16 @@
         }
       }
     },
+    "나중에 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later %lld"
+          }
+        }
+      }
+    },
     "나중에 보기": {
       "localizations": {
         "en": {
@@ -6577,16 +6617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply"
-          }
-        }
-      }
-    },
-    "답할 카드를 봐요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows the card to answer"
           }
         }
       }
@@ -9603,6 +9633,16 @@
         }
       }
     },
+    "방금": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
     "방금 만든 것에서 제목만 바꿔 줘": {
       "localizations": {
         "en": {
@@ -10515,6 +10555,16 @@
         }
       }
     },
+    "새 결과 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New results %lld"
+          }
+        }
+      }
+    },
     "새 결과 %lld개": {
       "localizations": {
         "en": {
@@ -11083,6 +11133,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "News"
+          }
+        }
+      }
+    },
+    "소식 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "News %lld"
           }
         }
       }
@@ -11907,6 +11967,16 @@
         }
       }
     },
+    "아이폰 연결하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect iPhone"
+          }
+        }
+      }
+    },
     "아이폰 잇기": {
       "localizations": {
         "en": {
@@ -12707,6 +12777,16 @@
         }
       }
     },
+    "어제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        }
+      }
+    },
     "어제 하던 일 이어서 해 줘": {
       "localizations": {
         "en": {
@@ -13383,6 +13463,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show everything"
+          }
+        }
+      }
+    },
+    "오늘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
           }
         }
       }
@@ -15143,6 +15233,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shared %lld events"
+          }
+        }
+      }
+    },
+    "일정을 정리하는 법 알려 줘": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell me how to organize my schedule"
           }
         }
       }

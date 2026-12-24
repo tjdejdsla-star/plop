@@ -98,5 +98,15 @@
   "홈": "Home",
   "화면 구성": "Layout",
   "활동 접기": "Hide Activity",
-  "활동 펼치기": "Show Activity"
+  "활동 펼치기": "Show Activity",
+  "소식 %lld": "News %lld",
+  "나중에 %lld": "Later %lld",
+  "plop 과 나눈 대화": "Talks with plop",
+  "일정을 정리하는 법 알려 줘": "Tell me how to organize my schedule",
+  "아이폰 연결하기": "Connect iPhone",
+  "방금": "Now",
+  "오늘": "Today",
+  "어제": "Yesterday",
+  "%lld분": "%lldm",
+  "%lld시간": "%lldh"
 }
