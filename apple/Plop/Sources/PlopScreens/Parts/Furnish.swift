@@ -16,7 +16,6 @@ private struct Furnished: ViewModifier {
     let plop: Plop
     @State private var photos: Photos
     @State private var link: URL?
-    @State private var isAsking = false
     @Environment(\.go) private var go
     @Environment(\.openURL) private var open
 
@@ -28,6 +27,7 @@ private struct Furnished: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .modifier(LinkAsk(link: $link))
             .words(of: plop)
             .sure(of: plop)
             .groundwork()
@@ -37,10 +37,6 @@ private struct Furnished: ViewModifier {
             .environment(\.photos, photos)
             .modifier(OwnSymbols(cards: plop.projects.cards))
             .environment(plop)
-            .alert(say("이 링크를 열까요?"), isPresented: $isAsking) {
-                Button(say("취소"), role: .cancel) {}
-                Button(say("열기")) { if let link { open(link) } }
-            } message: { Text(String((link?.absoluteString ?? "").prefix(120))) }
     }
 
     private static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
@@ -50,11 +46,26 @@ private struct Furnished: ViewModifier {
         return Acts(
             open: { url in
                 if let place = Place(url) { return go(place) }
-                if Self.isWeb(url) { open(url) } else { (link, isAsking) = (url, true) }
+                if Self.isWeb(url) { open(url) } else { link = url }
             },
             opens: { $0.scheme.map { !["file", "data", "javascript", "about"].contains($0.lowercased()) } ?? false },
             picture: { source, size in await photos.image(source, pixels: Int(max(size.width, size.height))) }
         )
+    }
+}
+
+/// 글 속의 링크 가운데 웹이 아닌 것은 다른 앱을 여니 어디로 가는지 보이고 묻는다. 물음 카드는 바탕 안에서만 부를 수 있다.
+private struct LinkAsk: ViewModifier {
+    @Binding var link: URL?
+    @Environment(\.ask) private var ask
+    @Environment(\.openURL) private var open
+
+    func body(content: Content) -> some View {
+        content.onChange(of: link) {
+            guard let url = link else { return }
+            link = nil
+            ask(say("이 링크를 열까요?"), String(url.absoluteString.prefix(120)), yes: say("열기")) { open(url) }
+        }
     }
 }
 

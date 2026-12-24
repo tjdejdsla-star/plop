@@ -11,7 +11,12 @@ private struct Stage: Identifiable {
     /// 오른쪽의 작은 글: 맡은 AI 나 걸린 시간.
     var meta: String?
     var error: String?
+    /// 끝낸 뒤의 한 줄.
     var about: String?
+    /// 이 단계에 맡긴 말.
+    var task: String?
+    /// 지금 하는 것.
+    var now: String?
     var inner: [Step] = []
     var notes: [Note] = []
     /// AI 를 바꿀 수 있는 단계면 그 일의 번호.
@@ -50,9 +55,11 @@ private struct Stage: Identifiable {
         let now = steps.firstIndex { [.now, .mine, .failed].contains($0.state) } ?? steps.firstIndex { $0.state == .ahead } ?? steps.count - 1
         return steps.enumerated().map { index, step in
             let worker = step.worker ?? page.job.worker
+            let log = page.logs.first { $0.id == index }
+            let notes = log.flatMap { $0.notes.isEmpty ? nil : $0.notes } ?? page.notes.filter { ($0.step ?? now) == index }
             return Stage(
-                id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error, about: step.why, inner: step.inner,
-                notes: Note.list(page.notes.filter { ($0.step ?? now) == index }.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) }),
+                id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error ?? log?.error, about: log?.summary, task: log?.body,
+                now: log?.now, inner: log?.inner ?? step.inner, notes: Note.list(notes.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) }),
                 job: step.canEdit ? step.job : nil, worker: worker, round: step.round)
         }
     }
@@ -196,7 +203,7 @@ private struct StageRow: View {
             StageSign(state: stage.state).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 Text(stage.title).type(.plain, isNow ? .semibold : .regular).foregroundStyle(stage.state == .ahead ? Tone.faint : Tone.strong)
-                if isNow, !isOpen, let line = stage.notes.last?.text ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
+                if isNow, !isOpen, let line = stage.notes.last(where: \.allowed.isEmpty)?.text ?? stage.now ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -242,7 +249,7 @@ private struct StageSign: View {
     }
 }
 
-/// 펼친 단계의 속: 막힌 까닭, 한 것, 작은 걸음, 그때그때 남긴 말.
+/// 펼친 단계의 속: 막힌 까닭, 한 것, 맡긴 말, 작은 걸음, 그때그때 남긴 말.
 private struct StageInside: View {
     let stage: Stage
     let now: String?
@@ -257,8 +264,9 @@ private struct StageInside: View {
             }
             if let about = stage.about {
                 Text(about).type(.sub, .medium).foregroundStyle(Tone.strong)
-                if !stage.inner.isEmpty || !stage.notes.isEmpty { Hairline() }
+                if stage.task != nil || !stage.inner.isEmpty || !stage.notes.isEmpty { Hairline() }
             }
+            if let task = stage.task { Text(task).type(.sub).foregroundStyle(Tone.faint) }
             ForEach(stage.inner) { step in
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     StageSign(state: step.state, isSmall: true).frame(width: 12)
@@ -267,7 +275,7 @@ private struct StageInside: View {
             }
             if !stage.inner.isEmpty, !stage.notes.isEmpty { Hairline() }
             ForEach(stage.notes) { note in if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) } }
-            if stage.notes.isEmpty, stage.state == .now, let now { Text(now).type(.sub).foregroundStyle(Tone.muted) } else if isBare { Text(empty).type(.sub).foregroundStyle(Tone.faint) }
+            if stage.notes.isEmpty, stage.state == .now, let now = stage.now ?? now { Text(now).type(.sub).foregroundStyle(Tone.muted) } else if isBare { Text(empty).type(.sub).foregroundStyle(Tone.faint) }
         }
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
@@ -277,7 +285,7 @@ private struct StageInside: View {
         .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private var isBare: Bool { stage.error == nil && stage.about == nil && stage.inner.isEmpty && stage.notes.isEmpty }
+    private var isBare: Bool { stage.error == nil && stage.about == nil && stage.task == nil && stage.inner.isEmpty && stage.notes.isEmpty }
 
     private var empty: String {
         switch stage.state {

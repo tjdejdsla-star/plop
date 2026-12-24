@@ -157,7 +157,8 @@ extension Plop {
     public func retry(job: Int) {
         let phase = work.jobs.first { $0.id == job }?.phase ?? work.page(job: job).value?.job.phase
         if phase == .done || phase == nil && work.outcome(of: job) != nil { return afresh(job: job) }
-        act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } })
+        let guess = guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }
+        act(API.retry(job: job), saying: say("다시 차례에 넣었어요")) { guess($0 != nil) }
     }
     /// 처음부터 다시 맡긴다. 누가 할지는 본체가 다시 고른다: 한도에 닿은 AI 는 빠진다.
     public func afresh(job: Int) {
@@ -173,7 +174,7 @@ extension Plop {
             act(API.cancel(job: job), saying: say("멈췄어요. 앞의 결과로 돌아왔어요")) { guess($0 != nil) }
             return
         }
-        act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
+        act(API.cancel(job: job), saying: say("그만뒀어요"), undo: API.retry(job: job)) { guess($0 != nil) }
     }
     /// 견주는 일을 모두 멈춘다.
     public func cancel(race jobs: [Int]) {
@@ -231,7 +232,7 @@ extension Plop {
         case .afresh: afresh(job: job)
         case .cancel: cancel(job: job)
         case .follow(let text): send(Line(text, thread: thread, job: job))
-        case .call(let call): act(call)
+        case .call(let call): act(call, saying: say("\(next.label) · 알렸어요")) { _ in }
         case .reply(let message, let option): act(API.reply(message: message, option: option), guess { $0.answered(message) })
         case .check, .open, .web, .share, .write, .other: return next.act
         }

@@ -9,14 +9,15 @@ import Testing
     @Test func a_press_shows_at_once_and_is_sent_once() async throws {
         let (plop, fake) = try await joined(asks)
         fake.slow(.milliseconds(50))
-        let turn = try #require(plop.work.turns.first)
-        plop.press(try #require(turn.need.acts.first), on: turn)
+        let turn = try #require(plop.work.turns.first), act = try #require(turn.need.acts.first)
+        plop.press(act, on: turn)
         #expect(plop.work.count == 0)
         #expect(plop.work.jobs.first?.phase == .working(now: nil))
         try await until("보낸다") { fake.calls(.post).count == 1 }
         #expect(fake.calls(.post)[0].path == "/ask/7" && body(fake.calls(.post)[0]) == ["allow": true])
         try await Task.sleep(for: .milliseconds(100))
-        #expect(plop.work.count == 0 && plop.word == nil)
+        #expect(plop.work.count == 0)
+        #expect(plop.word?.kind != .fault && plop.word?.text.contains(act.label) == true)
     }
 
     @Test func a_refused_press_comes_back_with_the_reason() async throws {
