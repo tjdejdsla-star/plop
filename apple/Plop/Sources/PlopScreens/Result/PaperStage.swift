@@ -177,8 +177,8 @@ private struct TextWait: View {
 /// 결과 화면 안에 펼쳐 두는 온 글.
 struct DocInline: View {
     let show: Show
-    /// 화면 위에 이미 적힌 이름과 요약. 글이 같은 말로 시작하면 되풀이하지 않는다.
-    let told: [String]
+    /// 화면 위에 이미 적힌 요약. 글이 같은 말로 시작하면 되풀이하지 않는다.
+    let told: String?
     @Environment(Plop.self) private var plop
     @State private var writing: Writing?
     @State private var fault: Fault?
@@ -186,7 +186,7 @@ struct DocInline: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if let writing {
-                if let title = writing.title, !told.contains(title) {
+                if let title = writing.title, title != told {
                     Text(title).type(.body, .semibold).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
                 Blocks(writing)
@@ -204,7 +204,7 @@ struct DocInline: View {
     private func load() async {
         guard let media = show.media else { return }
         fault = nil
-        do throws(Fault) { writing = await Writing.open(try await plop.media.data(media.writing)).without(told) } catch { fault = error }
+        do throws(Fault) { writing = await Writing.open(try await plop.media.data(media.writing)).without([told].compactMap(\.self)) } catch { fault = error }
     }
 }
 

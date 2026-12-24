@@ -46,9 +46,9 @@ public struct ResultCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// 카드에 바로 보일 것. 파일에만 이름이 적혀 있으면 옮겨 적는다. 글은 결과 화면에서는 아래에 펼쳐진다.
+    /// 카드에 바로 보일 것. 파일에만 이름이 적혀 있으면 옮겨 적는다.
     private var tiles: [Show] {
-        finish.shows.filter { $0.kind != .file && !(isPage && $0.kind == .doc) }.map { show in
+        finish.shows.filter { $0.kind != .file }.map { show in
             var show = show
             show.name = show.name ?? finish.files.first(where: show.holds)?.name
             return show

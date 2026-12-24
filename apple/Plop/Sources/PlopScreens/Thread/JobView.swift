@@ -80,13 +80,16 @@ private struct JobTop: View {
                     .type(.sub).foregroundStyle(Tone.faint).padding(.top, 6)
             }
             if let project = job.project { Text(project).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 5) }
-            if let used = job.used ?? job.estimate {
+            if !hasFailed, let used = job.used ?? job.estimate {
                 Text(used).type(.sub).monospacedDigit().foregroundStyle(Tone.trace).contentTransition(.numericText()).padding(.top, 3)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, pick(0, -4))
     }
+
+    /// 멈춘 일에는 쓴 양을 적지 않는다. 아래의 멈춘 까닭이 먼저다.
+    private var hasFailed: Bool { if case .failed = job.phase { true } else { false } }
 
     private var state: some View {
         HStack(spacing: 6) {
