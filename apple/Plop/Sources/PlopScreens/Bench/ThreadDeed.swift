@@ -25,6 +25,7 @@ struct ThreadDeed: View {
     @State private var isOpen = false
     @State private var text = ""
     @Environment(Plop.self) private var plop
+    @Environment(\.ask) private var ask
 
     /// 메모에 담을 수 있는 글자 수.
     private static let longest = 500
@@ -39,6 +40,9 @@ struct ThreadDeed: View {
                     let chat = plop.threads.open(thread)
                     if chat.chat?.note == nil { await chat.know() }
                     text = chat.chat?.note ?? ""
+                case .level(let level):
+                    ask(level.question, level.about, yes: say("켜기")) { [plop, thread] in Self.turn(on: level, thread, plop) }
+                    return close()
                 default: break
                 }
                 isOpen = true
@@ -53,7 +57,7 @@ struct ThreadDeed: View {
         plop.remark(text.isEmpty ? say("메모를 지웠어요") : say("메모를 남겼어요"))
     }
 
-    fileprivate func turn(on level: Level) {
+    private static func turn(on level: Level, _ thread: Int, _ plop: Plop) {
         Task {
             if level == .full, await !Owner.confirm(say("이 스레드에 파일 수정·실행·설치 허용")) { return plop.remark(say("인증 취소")) }
             plop.keep(level: level, thread: thread)
@@ -94,13 +98,8 @@ private struct Asking: ViewModifier {
             } message: {
                 Text((isBusy ? say("하는 중인 일도 멈춰요.") + " " : "") + say("최근 삭제된 항목에서 30일 동안 복구할 수 있어요."))
             }
-        case .level(let level):
-            content.alert(say("\(level.name) 를 켤까요?"), isPresented: $isOpen) {
-                cancel
-                Button(say("켜기")) { deed.turn(on: level) }
-            } message: {
-                Text(level.about)
-            }
+        // 가운데의 물음 카드가 묻는다
+        case .level: content
         case .later: content.modifier(DayWindow(isOpen: $isOpen) { plop.later(thread: deed.thread, until: $0) })
         case .export:
             let name = "\(plop.threads.open(deed.thread).chat?.title ?? "plop").md"
