@@ -12084,8 +12084,17 @@ function mount(){
   /* 다크 모드·옛 화면 값 */
   new MutationObserver(varsCopy).observe(root,{attributes:true,attributeFilter:['data-pc','data-theme','class']}); varsCopy();
   SR.addEventListener('toggle',e=>{if(e.target.matches?.('.home-history') && e.target.isConnected) S.historyOpen=e.target.open},true);
-  liftWatch(); xSetRow(); try{ const t_=doc.getElementById('ta'); if(t_){ t_.dataset.wdPh0=t_.placeholder; } }catch(_){} featLoad(); permLoad(true); setTimeout(homeLv,600); SR.addEventListener('pointerdown',e=>{ const b=e.target.closest&&e.target.closest('[data-act="ask"][data-a="0"]'); if(!b) return; clearTimeout(denyHold); const id=b.dataset.id; const up=()=>{ clearTimeout(denyHold); b.removeEventListener('pointerup',up); b.removeEventListener('pointerleave',up) }; b.addEventListener('pointerup',up); b.addEventListener('pointerleave',up); denyHold=setTimeout(()=>{ denyHold=-1; window.addEventListener('pointerup',()=>setTimeout(()=>{ if(denyHold===-1) denyHold=0; }),{once:true,capture:true});   // 뗄 때의 누름만 삼킨다. 단추가 바뀌어 그 누름이 오지 않으면 다음 답을 삼켰다
-    denyFor=String(id); render(false); setTimeout(()=>{ const el=$(`[data-in="deny:${CSS.escape(id)}"]`); if(el) el.focus() },60) },550); }); doc.addEventListener('click',e=>{ if(!(e.target.closest&&e.target.closest('.wx-split'))) doc.querySelectorAll('.wx-menu').forEach(m_=>{ m_.hidden=true; const b_=m_.previousElementSibling; if(b_) b_.setAttribute('aria-expanded','false') }) });
+  liftWatch(); xSetRow(); try{ const t_=doc.getElementById('ta'); if(t_){ t_.dataset.wdPh0=t_.placeholder; } }catch(_){} featLoad(); permLoad(true); setTimeout(homeLv,600);
+  /* 거절을 길게 누르면 까닭을 적는다. 화면이 바빠 때를 놓쳤어도 뗀 때까지의 시간으로 가른다. 그러지 않으면 길게 누른 것이 그냥 거절이 됐다 */
+  SR.addEventListener('pointerdown',e=>{ const b=e.target.closest&&e.target.closest('[data-act="ask"][data-a="0"]'); if(!b) return;
+    const id=b.dataset.id, LONG=550;
+    const why=()=>{ denyHold=-1; denyFor=String(id); render(false); setTimeout(()=>{ const el=$(`[data-in="deny:${CSS.escape(id)}"]`); if(el) el.focus() },60) };
+    const over=()=>{ clearTimeout(denyHold); b.removeEventListener('pointerleave',leave); window.removeEventListener('pointerup',up,true); window.removeEventListener('pointercancel',over,true) };
+    const leave=()=>{ if(denyHold!==-1) over() };
+    const up=u=>{ const late=denyHold!==-1&&u.timeStamp-e.timeStamp>=LONG; over(); if(late) why();
+      setTimeout(()=>{ if(denyHold===-1) denyHold=0; }) };   // 뗄 때의 누름만 삼킨다. 단추가 바뀌어 그 누름이 오지 않으면 다음 답을 삼켰다
+    clearTimeout(denyHold); b.addEventListener('pointerleave',leave); window.addEventListener('pointerup',up,true); window.addEventListener('pointercancel',over,true); denyHold=setTimeout(why,LONG); });
+  doc.addEventListener('click',e=>{ if(!(e.target.closest&&e.target.closest('.wx-split'))) doc.querySelectorAll('.wx-menu').forEach(m_=>{ m_.hidden=true; const b_=m_.previousElementSibling; if(b_) b_.setAttribute('aria-expanded','false') }) });
   let mT=0; mnRO=new ResizeObserver(()=>{ cancelAnimationFrame(mT); mT=requestAnimationFrame(()=>{ renderMain(); geom(); }) }); mnRO.observe($('#mn'));
 }
 /* 옛 화면(물방울·설정)이 보일 자리: 서랍 폭과 오른쪽 기둥 폭 */

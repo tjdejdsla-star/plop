@@ -1,5 +1,6 @@
 // 허용 묻기 둘째: 여럿을 한꺼번에 물을 때(이번만, 이 일 동안, 까닭 적어 거절, 모두), 두 창에서 함께 볼 때.
 import { does } from '../hand.mjs';
+import { nap } from '../plop.mjs';
 import { BADGE, HOME, INSTALL, NO, PUSH, YES, ended, home, need, nothingLeft, work } from './asks.mjs';
 
 export const title = '허용 묻기: 한꺼번에, 두 창에서';
@@ -75,10 +76,15 @@ async function several(t) {
     await ended(t, id, '금요일에 올려 줘');
     await t.press(does('aux-close'));
   });
-  await t.check('까닭 적기에서 그만두기: 답하지 않고 네 단추로 돌아옴', async () => {
+  await t.check('화면이 바쁠 때 거절을 길게 누르고, 까닭 적기에서 그만두기: 답하지 않고 네 단추로 돌아옴', async () => {
     id = await ask('셋을 다시 한꺼번에', INSTALL, PUSH, SCRIPT);
     await t.press(LINE);
-    await t.press(one('0'), { delay: 900 });
+    await t.find(one('0')).first().hover();
+    // 누른 것을 화면이 0.8초 늦게 알아챈다
+    await t.page.evaluate(() => window.addEventListener('pointerdown', () => { const end = performance.now() + 800; while (performance.now() < end); }, { once: true, capture: true }));
+    const down = t.page.mouse.down();
+    await nap(700);
+    await Promise.all([down, t.page.mouse.up()]);
     await t.press('.denyn [data-act=denyx]');
     await t.sees(one('once'));
     await left(3);
