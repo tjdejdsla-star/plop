@@ -98,7 +98,7 @@ private struct LevelGroup: View {
             SettingGroup { ForEach(levels, id: \.self) { level in PickRow(level.name, level.about, isPicked: level == now) { choose(level) } } }
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Chooser(Binding { now } set: { choose($0) }, levels.map { Choice($0, $0.name, $0.icon) }, .track, wide: true)
+                LevelBar(Binding { now } set: { choose($0) }, levels.map { .init($0, $0.name, $0.icon) })
                 Text(now.about).type(.sub).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 18)

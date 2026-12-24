@@ -100,14 +100,16 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
 
 public extension View {
     /// 글씨 크기, 줄 사이, 자간을 한 번에 맞춘다. 설정한 글자 크기를 따른다.
-    func type(_ step: TypeStep, _ weight: Font.Weight? = nil) -> some View {
-        modifier(TypeModifier(step: step, weight: weight))
+    /// `tight` 는 카드의 두 줄 제목처럼 줄 사이를 더 비우지 않을 때.
+    func type(_ step: TypeStep, _ weight: Font.Weight? = nil, tight: Bool = false) -> some View {
+        modifier(TypeModifier(step: step, weight: weight, isTight: tight))
     }
 }
 
 private struct TypeModifier: ViewModifier {
     let step: TypeStep
     let weight: Font.Weight?
+    let isTight: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
@@ -115,6 +117,6 @@ private struct TypeModifier: ViewModifier {
         content
             .font(step.font(factor, weight))
             .tracking(step.tracking * factor)
-            .lineSpacing(step.gap * factor)
+            .lineSpacing(isTight ? 0 : step.gap * factor)
     }
 }

@@ -27,7 +27,7 @@ public struct MadeView: View {
                     if plop.reach == .joining && plop.work.outcomes.isEmpty || isTurning { SkeletonRows() } else { none }
                 } else {
                     if isFinding { find }
-                    if parts.count > 2, all.count > 8 { Chooser($part, parts.map { Choice($0, $0.name) }) }
+                    if kinds > 1, all.count > 8 { Chooser($part, MadePart.front.map { Choice($0, $0.name) }) }
                     list.id(part).transition(.opacity)
                     older
                 }
@@ -49,11 +49,19 @@ public struct MadeView: View {
         [[
             MenuItem(say("찾기"), .search) { (isFinding, isTyping) = (true, true) },
             look == .wall ? MenuItem(say("줄로 보기"), .steps) { look = .lines } : MenuItem(say("그림으로 보기"), .grid) { look = .wall },
-        ]]
+        ]] + rare
     }
 
-    /// 전체, 문서, 그림, 화면. 영상과 파일은 있을 때만.
-    private var parts: [MadePart] { MadePart.allCases.filter { part in part == .all || all.contains { part.holds($0.show.kind) } } }
+    /// 드물게 만드는 종류. 위의 탭에는 없고 여기서 고른다.
+    private var rare: [[MenuItem]] {
+        let kinds = [(MadePart.film, Icon.play), (.file, .file)].filter { kind in all.contains { kind.0.holds($0.show.kind) } }
+        return kinds.isEmpty ? [] : [kinds.map { kind, icon in
+            MenuItem(part == kind ? say("모두 보기") : say("\(kind.name)만 보기"), icon) { part = part == kind ? .all : kind }
+        }]
+    }
+
+    /// 만든 것에 든 종류의 수. 하나뿐이면 고를 일이 없다.
+    private var kinds: Int { MadePart.front.dropFirst().count { part in all.contains { part.holds($0.show.kind) } } }
 
     private var find: some View {
         HStack(spacing: Space.small) {
@@ -117,6 +125,9 @@ enum MadeLook: String { case wall, lines }
 
 enum MadePart: String, CaseIterable {
     case all, text, picture, web, film, file
+
+    /// 위의 탭에 두는 것.
+    static let front: [MadePart] = [.all, .text, .picture, .web]
 
     var name: String {
         switch self {

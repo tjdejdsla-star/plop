@@ -31,11 +31,9 @@ private struct LookHome: View {
 
     var body: some View {
         SettingPage(Place.Setting.look.title) {
-            SettingGroup(Taste.isMac ? say("이 Mac") : say("이 기기"), hint: hasSpoken ? say("언어는 plop 을 껐다 켜면 바뀌어요.") : nil) {
+            SettingGroup(Taste.isMac ? say("이 Mac") : say("이 기기")) {
                 ValueRow(say("결과 보기"), $steps, Taste.Steps.allCases.map { Choice($0, $0.name) }).here("steps")
                 ValueRow(say("화면 스타일"), $light, Taste.Light.allCases.map { Choice($0, $0.name) }).here("light")
-                ValueRow(say("글자 크기"), $size, Taste.Size.all.map { Choice($0, $0.name) }).here("size")
-                ValueRow(say("언어"), Binding { language } set: { speak($0) }, Language.allCases.map { Choice($0, $0.name) }).here("language")
                 ValueRow(say("소리"), $loudness, Taste.Loudness.allCases.map { Choice($0, $0.name) }).here("sound")
                 if !Taste.isMac { ValueRow(say("진동"), $touch, Taste.Touch.allCases.map { Choice($0, $0.name) }).here("touch") }
                 Row(say("소리 종류"), note: pack.name, opens: true, action: { go(.settings(.look, at: "/packs")) })
@@ -44,6 +42,12 @@ private struct LookHome: View {
                 ValueRow(say("결과 보고"), Binding { plop.settings.depth } set: { plop.set(depth: $0) }, Depth.allCases.map { Choice($0, $0.name) }).here("depth")
             }
             if !Taste.isMac { SettingGroup { Row(say("더 편하게 쓰기"), opens: true, action: { go(.settings(.look, at: "/easier")) }) } }
+            SettingFold(holding: ["size", "language"]) {
+                SettingGroup(hint: hasSpoken ? say("언어는 plop 을 껐다 켜면 바뀌어요.") : nil) {
+                    ValueRow(say("글자 크기"), $size, Taste.Size.all.map { Choice($0, $0.name) }).here("size")
+                    ValueRow(say("언어"), Binding { language } set: { speak($0) }, Language.allCases.map { Choice($0, $0.name) }).here("language")
+                }
+            }
         }
     }
 

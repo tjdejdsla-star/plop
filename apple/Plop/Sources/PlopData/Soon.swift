@@ -26,7 +26,11 @@ public extension Moment {
     /// 한도가 풀리는 때: "2시간 59분 뒤 풀려요", 먼 것은 "토요일 오후 5:00에 풀려요".
     static func opens(_ date: Date, now: Date = .now) -> String {
         let left = Int(date.timeIntervalSince(now) / 60)
-        guard (1..<720).contains(left) else { return say("\(next(date, now: now))에 풀려요") }
+        guard (1..<720).contains(left) else {
+            // 한도는 길어야 이레라 요일이 날짜보다 빨리 읽힌다
+            let day = near(date, now, (say("어제"), say("오늘"), say("내일"))) ?? date.formatted(.dateTime.weekday(.wide))
+            return say("\(day) \(time(date))에 풀려요")
+        }
         let (hours, minutes) = left.quotientAndRemainder(dividingBy: 60)
         if hours == 0 { return say("\(minutes)분 뒤 풀려요") }
         return minutes == 0 ? say("\(hours)시간 뒤 풀려요") : say("\(hours)시간 \(minutes)분 뒤 풀려요")

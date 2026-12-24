@@ -16,7 +16,7 @@ struct RowMenu: View {
         Button { isOpen.toggle() } label: {
             Glyph(.dots, pick(14, 17), .medium)
                 .foregroundStyle(isOpen ? Tone.strong : Tone.muted)
-                .frame(width: Extent.touch, height: Extent.touch)
+                .frame(width: pick(Extent.touch, 36), height: Extent.touch)
                 .contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())

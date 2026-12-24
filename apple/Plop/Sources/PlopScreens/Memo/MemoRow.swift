@@ -25,7 +25,7 @@ struct MemoRow: View {
     }
 
     private var face: some View {
-        MemoLine(title: memo.title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
+        MemoLine(title: title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
             if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
             if let day { Text(day).type(.tag).foregroundStyle(Tone.faint).fixedSize() }
         } tail: {
@@ -39,6 +39,13 @@ struct MemoRow: View {
 
     private func press() {
         if hand.picked == nil { go(.memo(memo.id)) } else { hand.toggle(memo.id) }
+    }
+
+    /// 다 읽기 전에는 이름이 없다. 어느 링크인지 알게 주소를 보인다.
+    private var title: String {
+        guard memo.state == .reading, let url = memo.url, let host = url.host() else { return memo.title }
+        let path = url.path()
+        return host + (path == "/" ? "" : path)
     }
 
     private var sub: String? {

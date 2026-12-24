@@ -58,7 +58,7 @@ private struct PlanGroup: View {
 
     var body: some View {
         SettingGroup {
-            Row(plan.name) { EngineDot(plan.ai.dot, side: 8).accessibilityHidden(true) } tail: {
+            Row(plan.name) { EngineDot(plan.ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true) } tail: {
                 if isFull { Text(say("한도에 닿았어요")).type(.sub, .semibold).foregroundStyle(Tone.strong) }
             }
             ForEach(windows) { WindowBar(window: $0) }

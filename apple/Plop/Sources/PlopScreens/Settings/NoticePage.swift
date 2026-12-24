@@ -63,7 +63,7 @@ private struct TestNotice: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingGroup(hint: notice.canTest ? say("연결된 모든 수신 기기로 보내요.") : notice.line ?? say("Mac에서 푸시 설정과 기기 연결을 확인해 주세요."), icons: true) {
+        SettingGroup(hint: notice.canTest ? say("연결된 모든 수신 기기로 보내요.") : say("Mac에서 푸시 설정과 기기 연결을 확인해 주세요."), icons: true) {
             Row(say("시험 알림 보내기"), .ring, action: { plop.testPush() })
                 .disabled(!notice.canTest)
                 .opacity(notice.canTest ? 1 : 0.5)

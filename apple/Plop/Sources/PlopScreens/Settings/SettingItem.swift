@@ -74,11 +74,15 @@ nonisolated extension Place {
     /// 이 쪽으로 들어온 쪽. 설정의 목록에 바로 놓인 것은 nil.
     var settingParent: Place? {
         switch self {
+        case .settings(.phones, "/check"): return .settings(.mac)
+        case .settings(.phones, "/mine"): return nil
         case .settings(let page?, _):
+            // 정보의 안쪽 쪽들은 도움말의 줄에서 들어간다
+            if page == .about, settingInner != nil { return .help }
             if let inner = settingInner {
                 let over = inner.split(separator: "/").dropLast().joined(separator: "/")
                 // 이것들은 묶는 이름일 뿐 제 쪽이 없다
-                return .settings(page, at: ["", "role", "kind", "sheet"].contains(over) ? nil : "/" + over)
+                return .settings(page, at: ["", "role", "kind", "sheet", "key", "service"].contains(over) ? nil : "/" + over)
             }
             return switch page {
             case .phones, .keys, .tools, .storage, .update: .settings(.mac)

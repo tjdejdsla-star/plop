@@ -220,7 +220,7 @@ public struct Rows<Content: View>: View {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
                     row
-                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, pick(RowRoom.card.side, -Space.side)) }
+                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, pick(RowRoom.card.side, -Space.side)).padding(.bottom, pick(0, -1)) }
                 }
             }
         }

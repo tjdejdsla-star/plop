@@ -97,7 +97,7 @@ struct PassedPage: View {
 
     var body: some View {
         SettingPage(say("권한 기록")) {
-            Chooser($show, [Choice(.all, say("모두")), Choice(.denied, say("거절")), Choice(.full, Level.full.name, Level.full.icon)], .track, wide: !Taste.isMac)
+            LevelBar($show, [.init(.all, say("모두")), .init(.denied, say("거절")), .init(.full, Level.full.name, Level.full.icon)])
                 .padding(.top, pick(0, 18))
             SettingLoaded(plop.settings.log()) { rows in
                 let seen = rows.filter(isShown)
