@@ -10,6 +10,8 @@ struct ProjectList: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.isElsewhere) private var isElsewhere
+    @Environment(\.entered) private var entered
+    @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.sure) private var sure
     @State private var fold = ProjectFold()
     @State private var hand = Hand()
@@ -18,8 +20,16 @@ struct ProjectList: View {
     @State private var making: String?
     /// 아래 칸이 찾는 칸에서 맡기는 칸으로 바뀌었나.
     @State private var isAsking = false
+    /// 이미 그 자리로 굴려 둔 것.
+    @State private var reached: Paths.Entered?
 
     var body: some View {
+        ScrollViewReader { roll in
+            list.task(id: entered) { await reach(roll) }
+        }
+    }
+
+    @ViewBuilder private var list: some View {
         let shelves = shelves
         Lines {
             Color.clear.frame(height: 18)
@@ -49,6 +59,17 @@ struct ProjectList: View {
     private var shelves: [ProjectShelf] {
         let shelves = ProjectShelf.all(all, plop)
         return Sift(word).map { sift in shelves.compactMap { $0.found(sift) } } ?? shelves
+    }
+
+    /// 이름을 눌러 들어온 프로젝트를 펼치고 그 자리로 굴린다. 뒤로 오면 거기에 있다.
+    private func reach(_ roll: ScrollViewProxy) async {
+        guard let entered, entered != reached else { return }
+        fold.enter(entered.room)
+        // 펼친 높이가 잡힌 뒤에
+        try? await Task.sleep(for: .milliseconds(320))
+        guard !Task.isCancelled else { return }
+        reached = entered
+        withAnimation(isCalm ? nil : ProjectSize.move) { roll.scrollTo(entered.room, anchor: UnitPoint(x: 0.5, y: 0.1)) }
     }
 
     // MARK: 아래 칸

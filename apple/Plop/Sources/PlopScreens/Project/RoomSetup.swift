@@ -27,6 +27,7 @@ struct RoomSetup: View {
         // 폴더가 없으면 켜 볼 것도 없다(본체는 404 로 답한다)
         .task(id: hasFolder) { if hasFolder { await plop.projects.scripts(name).watch() } }
         .task { await plop.projects.ports().watch() }
+        .task { await plop.projects.cards.watch() }
     }
 
     private var hasFolder: Bool { plop.projects.bounds(name).value?.items.isEmpty == false }

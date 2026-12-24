@@ -31,6 +31,8 @@ struct RoomPhone: View {
             }
             .accessibilityLabel(say("스레드 목록과 나눠 맡기기"))
         }
+        // 알림이나 메모에서 곧장 오면 프로젝트 목록을 받은 적이 없어 고정한 것도 고정하지 않은 것으로 보인다
+        .task { plop.projects.cards.know() }
     }
 
     @ViewBuilder private var dock: some View {

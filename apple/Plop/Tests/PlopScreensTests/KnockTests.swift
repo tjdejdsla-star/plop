@@ -68,6 +68,18 @@ private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\
     #expect(paths.tab == .projects && paths.extra == nil && paths[.projects] == [.room("여행")])
 }
 
+@Test func a_project_that_was_looked_for_leaves_no_search_behind() {
+    let paths = Paths()
+    for place in [Place.turns, .search] { paths.go(place) }
+    paths.stand(.room("여행"))
+    #expect(paths[.home] == [.turns] && paths[.projects] == [.room("여행")])
+    // 목록은 들어간 프로젝트를 펼쳐 둔다. 같은 이름으로 다시 들어가면 다시 굴린다
+    let first = paths.entered
+    #expect(first?.room == "여행")
+    paths.stand(.room("여행"))
+    #expect(paths.entered?.room == "여행" && paths.entered != first)
+}
+
 @Test func every_screen_that_comes_or_goes_is_one_step() {
     let paths = Paths()
     var steps = [paths.step]

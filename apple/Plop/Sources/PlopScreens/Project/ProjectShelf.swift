@@ -95,6 +95,8 @@ struct ProjectShelf: Identifiable {
         if open.remove(id) == nil { open.insert(id) }
     }
 
+    func enter(_ id: String) { if !open.contains(id) { open.insert(id) } }
+
     func rename(_ old: String, to new: String) {
         if open.remove(old) != nil { open.insert(new) }
         if whole.remove(old) != nil { whole.insert(new) }
