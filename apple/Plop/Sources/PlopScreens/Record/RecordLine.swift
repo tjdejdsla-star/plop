@@ -94,7 +94,7 @@ struct RecordTalk: View {
                     .textLook(.talk)
                     .frame(minWidth: 36, alignment: .leading)
                     .padding(.horizontal, TalkSize.side)
-                    .padding(.vertical, TalkSize.words)
+                    .padding(.vertical, TalkSize.answer)
                     .waterPlate()
             }
             // 물의 테두리는 글 상자보다 조금 넓고, 그림자는 다음 줄 앞에서 끝난다

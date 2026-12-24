@@ -41,6 +41,7 @@ enum TalkSize {
     static let mine: CGFloat = 140
     static let plop: CGFloat = 56
     static let words: CGFloat = 10
+    static let answer: CGFloat = 10
     static let side: CGFloat = 14
     static let gap: CGFloat = 16
     static let out: CGFloat = 0
@@ -50,6 +51,8 @@ enum TalkSize {
     static let plop: CGFloat = 32
     /// 말풍선의 안 여백.
     static let words: CGFloat = 15
+    /// 답의 글은 줄마다 위아래로 줄 사이를 나눠 가져 그만큼 덜 비운다.
+    static let answer: CGFloat = 12
     static let side: CGFloat = 22
     static let gap: CGFloat = 18
     /// 말풍선은 카드보다 화면 끝에 이만큼 더 다가선다.
