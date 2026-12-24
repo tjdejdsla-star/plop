@@ -49,4 +49,12 @@ import Testing
         #expect(Moment.mark(at).hasSuffix(" 9:05"))
         #expect(Moment.mark(at, isPadded: true).hasSuffix(" 09:05"))
     }
+
+    @Test func a_name_takes_the_ending_that_fits_it() {
+        let isKorean = Call.language == "ko"
+        #expect("가을 여행".josa("으로", "로", rieul: "로") == (isKorean ? "가을 여행으로" : "가을 여행"))
+        #expect("그 밖의 일".josa("으로", "로", rieul: "로") == (isKorean ? "그 밖의 일로" : "그 밖의 일"))
+        #expect("plop".josa("으로", "로") == (isKorean ? "plop 로" : "plop"))
+        #expect("숙소".particle("을", "를") == (isKorean ? "를" : ""))
+    }
 }

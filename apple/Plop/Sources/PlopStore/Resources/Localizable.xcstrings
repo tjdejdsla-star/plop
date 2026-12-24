@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ · 알렸어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Sent"
+          }
+        }
+      }
+    },
     "%@ 걸렸어요": {
       "localizations": {
         "en": {
@@ -233,6 +243,16 @@
         }
       }
     },
+    "‘%@’%@ %@ 옮겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%1$@”%2$@ to %3$@"
+          }
+        }
+      }
+    },
     "‘%@’에 맡겼어요": {
       "localizations": {
         "en": {
@@ -289,6 +309,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marked as not interested"
+          }
+        }
+      }
+    },
+    "그 밖의 일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything else"
+          }
+        }
+      }
+    },
+    "그만뒀어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         }
       }
@@ -403,6 +443,16 @@
         }
       }
     },
+    "나중에 다시 물어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ll ask again later"
+          }
+        }
+      }
+    },
     "남은 자리에 맞춰 앞에서부터 준비해요. 나머지는 나눠서 보내 주세요.": {
       "localizations": {
         "en": {
@@ -429,6 +479,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your turn"
+          }
+        }
+      }
+    },
+    "넘겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped"
           }
         }
       }
@@ -463,6 +523,16 @@
         }
       }
     },
+    "다시 차례에 넣었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back in the queue"
+          }
+        }
+      }
+    },
     "답을 읽지 못했어요. plop 을 새 판으로 바꿔 주세요.": {
       "localizations": {
         "en": {
@@ -479,6 +549,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The answer is taking too long. Please try again in a moment."
+          }
+        }
+      }
+    },
+    "답장 전송": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply sent"
           }
         }
       }
@@ -519,6 +599,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link closed"
+          }
+        }
+      }
+    },
+    "맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handed over"
           }
         }
       }
@@ -569,16 +659,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stopped. Back to the previous result"
-          }
-        }
-      }
-    },
-    "멈췄어요. 지금까지 한 것은 그대로 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped. What's been done so far is kept"
           }
         }
       }
@@ -803,6 +883,16 @@
         }
       }
     },
+    "스레드 %lld개를 %@ 옮겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %1$lld threads to %2$@"
+          }
+        }
+      }
+    },
     "스레드 %lld개를 삭제했어요": {
       "localizations": {
         "en": {
@@ -951,6 +1041,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This phone is no longer paired with the computer. Please pair it again."
+          }
+        }
+      }
+    },
+    "이곳은 앞으로 늘 맡길게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ll always hand over what comes from here"
           }
         }
       }

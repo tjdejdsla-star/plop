@@ -96,9 +96,24 @@ import Testing
         let threads = { plop.projects.cards.value?.first?.threads ?? [] }
         plop.rename(thread: 12, "바닷가 숙소")
         #expect(threads().first?.title == "바닷가 숙소")
-        plop.move(thread: 13, to: "가게")
+        plop.move(threads: [13], to: "가게")
         #expect(threads().map(\.id) == [12])
         plop.delete(threads: [12])
         #expect(threads().isEmpty && plop.projects.cards.value?.count == 2)
+    }
+
+    @Test func a_moved_thread_can_be_brought_back() async throws {
+        let bench: JSON = ["threads": [["id": 13, "title": "비행기", "project": "여행", "phase": "done"]]]
+        let (plop, fake) = try await joined([:], answers: ["/workbench": bench])
+        await plop.threads.bench.reload()
+        let place = { plop.threads.bench.value?.first { $0.id == 13 }?.project }
+        try #require(place() == "여행")
+        plop.move(threads: [13], to: "가게")
+        #expect(place() == "가게")
+        try await until("어디로 갔는지 말한다") { plop.word?.kind == .undo }
+        #expect(plop.word?.text.contains("비행기") == true && plop.word?.text.contains("가게") == true)
+        plop.undo()
+        try await until("되돌린다") { fake.calls(.post).count == 2 }
+        #expect(fake.calls(.post)[1].path == "/threads/13/move" && body(fake.calls(.post)[1]) == ["project": "여행"])
     }
 }
