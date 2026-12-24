@@ -83,7 +83,7 @@ struct HomePill: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: 10) {
-                Text(say("내 차례")).type(.row, .semibold)
+                Text(say("내 차례")).type(.value, .semibold)
                 Text("\(count)")
                     .type(.tag, .semibold)
                     .monospacedDigit()

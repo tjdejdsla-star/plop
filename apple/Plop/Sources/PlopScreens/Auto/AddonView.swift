@@ -68,7 +68,7 @@ private struct AddonPage: View {
 
     private var remove: some View {
         Button(role: .destructive, action: delete) {
-            Text(say("기능 삭제")).type(.row).foregroundStyle(Tone.danger)
+            Text(say("기능 삭제")).tracking(0).type(.row).foregroundStyle(Tone.danger)
                 .frame(maxWidth: .infinity, minHeight: Extent.touch, alignment: .leading)
                 .contentShape(Rectangle())
         }

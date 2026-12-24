@@ -126,10 +126,13 @@ struct BookingWords: View {
     var least: CGFloat = 0
 
     var body: some View {
-        Editor($text, hint, lines: 2...8, focus: $isTyping)
+        Editor($text, hint, lines: 2...8, size: pick(nil, 16), gap: 4, focus: $isTyping)
             .frame(minHeight: least, alignment: .top)
             .padding(.horizontal, Space.card)
             .padding(.vertical, pick(Space.medium, 14))
+            // 글보다 큰 칸의 빈 곳을 눌러도 글자판이 올라온다
+            .contentShape(Rectangle())
+            .onTapGesture { isTyping = true }
             .background(Tone.card, in: .bubble)
             .overlay { Bubble().strokeBorder(Tone.edge, lineWidth: pick(1, 0.67)).opacity(isTyping ? 0 : 1).allowsHitTesting(false) }
             .focusRing(isTyping, Bubble())

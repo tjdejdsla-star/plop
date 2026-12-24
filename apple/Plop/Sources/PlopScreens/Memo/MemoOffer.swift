@@ -16,7 +16,7 @@ struct MemoOffer: View {
                         MemoDot(memo: memo)
                         Text(say("plop 의 제안")).type(.tag, .semibold).foregroundStyle(Tone.faint)
                     }
-                    Text(memo.title).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(3).padding(.top, 2)
+                    Text(memo.title).tracking(0).type(.row, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(3).padding(.top, 2)
                     if let ask = memo.question { Text(ask).type(.value).foregroundStyle(Tone.muted) }
                     if let why = memo.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
                 }

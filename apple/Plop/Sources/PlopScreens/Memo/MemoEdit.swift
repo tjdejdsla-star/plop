@@ -18,7 +18,7 @@ struct MemoEdit: View {
             head
             VStack(alignment: .leading, spacing: 0) {
                 cap(say("제목"))
-                TextField(say("제목"), text: $title).type(.body).padding(12).background(Tone.fill, in: box).padding(.top, 6)
+                TextField(say("제목"), text: $title).tracking(0).type(.body).padding(12).background(Tone.fill, in: box).padding(.top, 6)
                 cap(memo.url == nil ? say("메모") : say("함께 적은 말")).padding(.top, 18)
                 TextEditor(text: $text).type(.value).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
                     .padding(8).frame(minHeight: 140).background(Tone.fill, in: box).padding(.top, 6)

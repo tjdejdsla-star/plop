@@ -108,8 +108,7 @@ private struct BookingTile: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Button { go(.booking(booking.id)) } label: { face }
-            .buttonStyle(DimStyle())
+        card
             .accessibilityHint(say("길게 누르면 지금 하기, 예약 지우기"))
             .overlay(alignment: .topTrailing) {
                 Knob(booking.title, Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) })
@@ -124,6 +123,14 @@ private struct BookingTile: View {
                     SlideAct(say("삭제"), .trash, isDanger: true) { drop(booking) },
                 ]
             }
+    }
+
+    @ViewBuilder private var card: some View {
+        if Novel.tile.isIn {
+            Button { go(.booking(booking.id)) } label: { face }.buttonStyle(DimStyle())
+        } else {
+            face.accessibilityElement(children: .combine)
+        }
     }
 
     private var face: some View {

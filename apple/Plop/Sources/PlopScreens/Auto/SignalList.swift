@@ -271,10 +271,15 @@ private struct RangGroup: View {
         if !rangs.isEmpty {
             SettingGroup(say("최근 신호")) {
                 ForEach(rangs) { rang in
-                    Row(rang.title, sub: names[rang.source], note: rang.at.map(when), action: rang.thread.map { id in { go(.thread(id)) } })
+                    Row(rang.title, sub: names[rang.source], note: rang.at.map(when), action: open(rang))
                 }
             }
         }
+    }
+
+    private func open(_ rang: Rang) -> (() -> Void)? {
+        guard isMac || Novel.tile.isIn, let id = rang.thread else { return nil }
+        return { go(.thread(id)) }
     }
 
     private func when(_ date: Date) -> String { Calendar.current.isDateInToday(date) ? Moment.hour(date) : Moment.short(date) }
