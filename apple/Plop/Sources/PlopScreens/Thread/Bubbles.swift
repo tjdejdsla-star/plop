@@ -152,13 +152,9 @@ struct SendingBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(sending.line.text)
-                #if os(macOS)
-                .modifier(MinePlate())
-                #else
                 .type(.body)
                 .foregroundStyle(Tone.strong)
                 .minePlate()
-                #endif
                 .opacity(isSettled ? 1 : 0.6)
                 .animation(Move.small, value: isSettled)
                 .heldShape()

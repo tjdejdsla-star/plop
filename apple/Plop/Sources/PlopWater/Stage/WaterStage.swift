@@ -85,20 +85,32 @@ public struct WaterHome: View {
 /// 답이 놓이는 자리. 보일 답이 없으면 자리를 차지하지 않는다. 글은 물이 깔린 만큼만 보인다.
 public struct WaterAnswer<Content: View>: View {
     @Environment(WaterDirector.self) private var water
+    @State private var place: CGRect?
+    private let width: CGFloat?
     private let content: (Int) -> Content
 
-    /// 답의 번호로 그 안에 놓을 것을 만든다.
-    public init(@ViewBuilder content: @escaping (Int) -> Content) { self.content = content }
+    /// 답의 번호로 그 안에 놓을 것을 만든다. width 는 글이 정말로 차지한 폭: 안에서 구르는 글은 자리를 다 쓰므로, 짧은 답의 말풍선이 글만큼만 넓으려면 알려 주어야 한다.
+    public init(width: CGFloat? = nil, @ViewBuilder content: @escaping (Int) -> Content) { (self.width, self.content) = (width, content) }
 
     public var body: some View {
         if let id = water.answer {
             content(id)
                 .modifier(InBubble(water: water))
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(answer: $0) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { place = $0 }
+                .onChange(of: Plot(place: place, width: width)) { if let frame = $1.frame { water.place(answer: frame) } }
                 .contentShape(Rectangle())
                 .onTapGesture { water.takeBack() }
                 .id(id)
         }
+    }
+}
+
+/// 말풍선이 놓일 네모.
+private struct Plot: Equatable {
+    let place: CGRect?, width: CGFloat?
+
+    var frame: CGRect? {
+        place.map { CGRect(origin: $0.origin, size: CGSize(width: min($0.width, width ?? $0.width), height: $0.height)) }
     }
 }
 

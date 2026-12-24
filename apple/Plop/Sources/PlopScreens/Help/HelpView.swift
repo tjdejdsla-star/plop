@@ -8,6 +8,7 @@ public struct HelpView: View {
     @Environment(\.shortcuts) private var shortcuts
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open
+    @Environment(\.go) private var go
     @State private var isBundling = false
 
     public init() {}
@@ -18,9 +19,14 @@ public struct HelpView: View {
                 SettingGroup {
                     page(say("할 수 있는 것"), "/can")
                     page(say("이번에 달라진 것"), "/new")
+                    #if os(macOS)
+                    if !shortcuts.isEmpty {
+                        Row(say("단축키"), action: { go(.settings(.about, at: "/keys")) }) { EmptyView() } tail: { KeyCap("⌘/") }
+                    }
+                    #endif
                     Row(say("처음 안내 다시 보기"), action: { plop.resetFirstRun() })
                     Row(say("의견 보내기"), action: { Feedback.url(core: plop.gear.machine.value?.version).map { open($0) } }) { EmptyView() } tail: {
-                        Glyph(.out, 12, .semibold).foregroundStyle(Tone.trace)
+                        Glyph(.out, pick(10, 12), .semibold).foregroundStyle(Tone.trace)
                     }
                     Row(say("진단 묶음 만들기"), action: bundle) { EmptyView() } tail: { if isBundling { PlopDesign.Mark.running } }
                         .disabled(isBundling || plop.reach == .away)
@@ -28,7 +34,7 @@ public struct HelpView: View {
                 SettingFold {
                     AskHelp()
                     SettingGroup {
-                        if !shortcuts.isEmpty { page(say("단축키"), "/keys") }
+                        if !Taste.isMac, !shortcuts.isEmpty { page(say("단축키"), "/keys") }
                         page(say("안 될 때"), "/fix")
                         page(Place.Setting.report.title, .report)
                         page(Place.Setting.about.title, .about)
@@ -56,6 +62,20 @@ public struct HelpView: View {
     }
 }
 
+/// 얇은 테를 두른 글쇠.
+struct KeyCap: View {
+    private let keys: String
+
+    init(_ keys: String) { self.keys = keys }
+
+    var body: some View {
+        Text(verbatim: keys).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Tone.text)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 32, minHeight: 22)
+            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tone.line, lineWidth: 1) }
+    }
+}
+
 private struct HelpDoor: View {
     let title: String
     let place: Place
@@ -77,12 +97,12 @@ private struct HelpFoot: View {
             }
             Text(say("앱 \(Bundle.main.version)"))
             Text(verbatim: "·")
-            Button(say("홈페이지")) { open(Feedback.home) }
+            Button(say("홈페이지")) { Feedback.home.map { open($0) } }
             Text(verbatim: "·")
-            Button(say("GitHub 에 별 주기")) { open(Feedback.code) }
+            Button(say("GitHub 에 별 주기")) { Feedback.code.map { open($0) } }
         }
         .buttonStyle(DimStyle())
-        .type(.tag, .regular)
+        .type(12)
         .foregroundStyle(Tone.trace)
         .lineLimit(1)
         .minimumScaleFactor(0.85)
@@ -93,8 +113,8 @@ private struct HelpFoot: View {
 
 /// 공개 저장소의 새 글. 판과 기기, 운영체제만 적고 올리는 것은 사람이 한다.
 enum Feedback {
-    static let home = URL(filePath: "/").site("https://plop.sungdong.app")
-    static let code = URL(filePath: "/").site("https://github.com/tjdejdsla-star/plop")
+    static let home = URL(string: "https://plop.sungdong.app")
+    static let code = URL(string: "https://github.com/tjdejdsla-star/plop")
 
     static func url(core: String?) -> URL? {
         let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -104,13 +124,8 @@ enum Feedback {
             say("기기: \(device)"), "OS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
         ]
         let body = say("무엇이 불편했나요?") + "\n\n\n---\n" + facts.map { "- " + $0 }.joined(separator: "\n")
-        return code.appending(path: "issues/new").appending(queryItems: [URLQueryItem(name: "title", value: say("의견")), URLQueryItem(name: "body", value: body)])
+        return code?.appending(path: "issues/new").appending(queryItems: [URLQueryItem(name: "title", value: say("의견")), URLQueryItem(name: "body", value: body)])
     }
-}
-
-private extension URL {
-    /// 적어 둔 주소가 잘못되면 이 파일 주소가 남는다.
-    func site(_ address: String) -> URL { URL(string: address) ?? self }
 }
 
 #Preview { HelpView().environment(\.shortcuts, Shortcuts.example).furnished(by: .sample) }

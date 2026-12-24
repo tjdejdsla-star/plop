@@ -115,7 +115,7 @@ struct HomeStage: View {
     }
 
     private func answer(_ most: CGFloat) -> some View {
-        WaterAnswer { id in HomeSay(plop.home.talk(id), most: most) }
+        HomeSaid(plop: plop, most: most)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { answerHeight = water.answer == nil ? 0 : $0 }
             .frame(maxWidth: 600)
             .padding(.horizontal, pick(28, Space.side))
@@ -200,7 +200,11 @@ struct HomeStage: View {
     /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
     private func hold() {
         guard water.answer == nil, let talk = plop.home.heard else { return }
+        #if DEBUG
+        water.answer(talk.text, id: talk.id, waits: !Trial.tells)
+        #else
         water.answer(talk.text, id: talk.id, waits: true)
+        #endif
     }
 
     private func seat(_ id: Int?) {

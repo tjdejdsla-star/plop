@@ -16,7 +16,7 @@ struct StoragePage: View {
                     DiskRow(storage: storage)
                     if let free = storage.memoryFree, free < 0.15 {
                         Row(say("메모리")) { EmptyView() } tail: {
-                            Text(free < 0.06 ? say("아주 빠듯해요") : say("빠듯해요")).type(.value, .semibold).foregroundStyle(Tone.strong)
+                            Text(free < 0.06 ? say("아주 빠듯해요") : say("빠듯해요")).type(pick(.sub, .value), pick(.medium, .semibold)).foregroundStyle(Tone.strong)
                         }
                     }
                     if let tidy = plop.gear.services.value?.first(where: { $0.id == Self.tidy }) { TidyRow(service: tidy) }
@@ -44,14 +44,14 @@ private struct DiskRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(say("디스크")).type(.row).foregroundStyle(Tone.text)
+                Text(say("디스크")).type(.row, pick(.medium, .regular)).foregroundStyle(Tone.text)
                 Spacer(minLength: Space.small)
-                Text(say("\(storage.free.asSize) 남음")).type(.value).foregroundStyle(Tone.faint).monospacedDigit()
+                Text(say("\(storage.free.asSize) 남음")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint)).monospacedDigit()
             }
             ShareBar(storage.used)
         }
         .padding(.horizontal, Space.row)
-        .padding(.vertical, 15)
+        .padding(.vertical, pick(14, 15))
         .accessibilityElement(children: .combine)
         .accessibilityValue(storage.used.formatted(.percent.precision(.fractionLength(0))))
     }
@@ -66,8 +66,8 @@ private struct TidyRow: View {
     var body: some View {
         Row(say("Mac 정리"), action: { isOpen.toggle() }) { EmptyView() } tail: {
             HStack(spacing: 5) {
-                Text(service.busy == nil ? say("정리") : say("정리하는 중")).type(.value).foregroundStyle(Tone.faint)
-                Glyph(.choose, 10, .semibold).foregroundStyle(Tone.trace)
+                Text(service.busy == nil ? say("정리") : say("정리하는 중")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint))
+                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(pick(Tone.faint, Tone.trace))
             }
             .popup($isOpen) {
                 MenuList(service.acts.map { act in MenuItem(act.name, again: act.asks ? say("한 번 더 누르면 해요") : nil) { plop.press(service: service, act) } })

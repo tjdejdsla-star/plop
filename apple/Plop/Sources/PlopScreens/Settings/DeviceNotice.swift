@@ -16,25 +16,35 @@ struct DeviceNotice: View {
 
     var body: some View {
         SettingGroup(Taste.isMac ? say("이 Mac") : say("이 iPhone")) {
+            #if os(macOS)
+            // Mac 은 앱이 스스로 알려서 고를 것이 없다
+            Row(say("시스템 알림"), sub: state == .off || state == .unasked ? say("이 Mac에서 알림이 꺼져 있어요") : nil) { EmptyView() } tail: {
+                if state == .unasked {
+                    GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } }
+                } else {
+                    GlassButton(say("시스템 설정 열기"), size: .small) { Permit.settings.map { open($0) } }
+                }
+            }
+            #else
             switch state {
             case .on: taking
             case .off: line(say("알림이 꺼져 있어요")) { GlassButton(say("설정 열기"), nil, .main, size: .small) { Permit.settings.map { open($0) } } }
             case .unasked: line(say("알림이 꺼져 있어요")) { GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } } }
             case nil: line(say("알림 권한 확인 중…")) { PlopDesign.Mark.running }
             }
+            #endif
         }
         .here("device")
         // 시스템 설정에서 바꾸고 돌아오면 바로 맞춘다
         .task(id: phase) { if phase != .background { await look() } }
     }
 
+    #if os(iOS)
     private func line(_ title: String, @ViewBuilder tail: () -> some View) -> some View { Row(title) { EmptyView() } tail: { tail() } }
 
-    /// Mac 은 앱이 스스로 알려서 고를 것이 없다. 아이폰은 본체에 적힌 이 기기의 몫을 고친다.
+    /// 본체에 적힌 이 기기의 몫을 고친다.
     @ViewBuilder private var taking: some View {
-        if Taste.isMac {
-            line(say("알림 받기")) { Text(say("켜짐")).type(.sub).foregroundStyle(Tone.faint) }
-        } else if let take {
+        if let take {
             ValueRow(say("받을 알림"), Binding { take } set: { set($0) }, Notice.Take.allCases.map { Choice($0, $0.name) })
         } else if device == nil {
             line(say("알림을 받을 기기 등록 대기 중")) { again }
@@ -46,6 +56,15 @@ struct DeviceNotice: View {
     }
 
     private var again: some View { GlassButton(say("다시 확인"), size: .small) { Task { await look() } } }
+
+    private func set(_ new: Notice.Take) {
+        guard let device else { return }
+        let old = take
+        take = new
+        Task { if await plop.set(take: new, of: device) == nil { take = old } }
+    }
+    #endif
+
     private var device: String? { links?.pushName }
 
     private func look() async {
@@ -53,13 +72,6 @@ struct DeviceNotice: View {
         guard state == .on, let device else { return }
         take = await plop.take(of: device)
         isAsked = true
-    }
-
-    private func set(_ new: Notice.Take) {
-        guard let device else { return }
-        let old = take
-        take = new
-        Task { if await plop.set(take: new, of: device) == nil { take = old } }
     }
 }
 

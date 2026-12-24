@@ -25,6 +25,9 @@ extension Home {
 
     public func talk(_ id: Int) -> Talk? { talk { $0.id == id } }
 
+    /// 이 답이 달린 내 말.
+    public func asked(before id: Int) -> Talk? { talk { $0.kind == .me && $0.id < id } }
+
     /// 맨 끝에 있는 말의 번호.
     public var last: Int? { talk { _ in true }?.id }
 

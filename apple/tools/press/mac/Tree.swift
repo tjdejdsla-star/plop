@@ -5,11 +5,11 @@ import AppKit
 @objc protocol Spoken {
     @objc optional func accessibilityRole() -> String?
     @objc optional func accessibilitySubrole() -> String?
-    @objc optional func accessibilityLabel() -> String?
-    @objc optional func accessibilityTitle() -> String?
+    @objc optional func accessibilityLabel() -> Any?
+    @objc optional func accessibilityTitle() -> Any?
     @objc optional func accessibilityValue() -> Any?
-    @objc optional func accessibilityHelp() -> String?
-    @objc optional func accessibilityPlaceholderValue() -> String?
+    @objc optional func accessibilityHelp() -> Any?
+    @objc optional func accessibilityPlaceholderValue() -> Any?
     @objc optional func accessibilityChildren() -> [Any]?
     @objc optional func accessibilityFrame() -> NSRect
     @objc optional func isAccessibilityEnabled() -> Bool
@@ -22,6 +22,16 @@ import AppKit
 }
 
 func spoken(_ thing: Any) -> Spoken { unsafeBitCast(thing as AnyObject, to: Spoken.self) }
+
+/// 글 하나가 꾸민 글(NSAttributedString)로 올 때가 있다. 글이라고 믿고 받으면 앱이 엉뚱한 곳에서 꺼진다.
+func plain(_ words: Any??) -> String {
+    switch words ?? nil {
+    case let words as String: words
+    case let words as NSAttributedString: words.string
+    case let other?: "\(other)"
+    case nil: ""
+    }
+}
 
 /// 한 번 읽은 나무.
 struct Tree {
@@ -59,9 +69,9 @@ struct Tree {
         let menu = it.isAccessibilitySelectorAllowed?(#selector(NSAccessibilityProtocol.accessibilityPerformShowMenu)) ?? false
         let isView = thing is NSView
         var node: [String: Any] = [
-            "r": role, "s": it.accessibilitySubrole?() ?? "", "l": (it.accessibilityLabel?() ?? nil) ?? "", "t": (it.accessibilityTitle?() ?? nil) ?? "",
-            "v": (it.accessibilityValue?() ?? nil).map { "\($0)" } ?? "", "h": (it.accessibilityHelp?() ?? nil) ?? "",
-            "p": (it.accessibilityPlaceholderValue?() ?? nil) ?? "", "f": [box.minX, box.minY, box.width, box.height].map { Double($0) },
+            "r": role, "s": it.accessibilitySubrole?() ?? "", "l": plain(it.accessibilityLabel?()), "t": plain(it.accessibilityTitle?()),
+            "v": plain(it.accessibilityValue?()), "h": plain(it.accessibilityHelp?()),
+            "p": plain(it.accessibilityPlaceholderValue?()), "f": [box.minX, box.minY, box.width, box.height].map { Double($0) },
             "e": it.isAccessibilityEnabled?() ?? true, "c": it.isAccessibilitySelected?() ?? false, "o": it.isAccessibilityFocused?() ?? false,
             "a": (press && !isView ? ["press"] : []) + (menu && !isView ? ["menu"] : []),
             "x": (it.accessibilityCustomActions?() ?? nil)?.map(\.name) ?? [],

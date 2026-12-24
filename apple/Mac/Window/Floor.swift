@@ -52,6 +52,8 @@ struct Floor: View {
     @ViewBuilder private func main(_ fit: Fit) -> some View {
         if studio.scene.main == .home {
             HomeView()
+        } else if studio.scene.menu == .made, let place = studio.scene.main, let made = MadePane.Made(place, plop) {
+            MadePane(studio: studio, made: made, width: fit.main).id(place).environment(\.leave, leave(fit)).deskPane()
         } else {
             VStack(spacing: 0) {
                 if studio.isAtDesk, !studio.isSolo { TabStrip(studio: studio, width: fit.main) }
@@ -95,6 +97,7 @@ private struct ListPane: View {
             case .bench: ThreadTree(project: studio.project(plop), showAll: studio.openAll) { studio.over = .project }
             case .turns: TurnsDesk()
             case .record: RecordDesk(openTalk: studio.openTalk)
+            case .made(let project): MadeDesk(in: project, openWall: studio.openWall).id(place)
             default: PlaceView(place).id(place)
             }
         }
@@ -106,6 +109,8 @@ private struct ListPane: View {
             // 고른 다음부터 화살표로 위아래 스레드를 볼 수 있게
             isHere = place == .bench
         })
+        // 목록과 나란히 놓을 수 없는 좁은 창에서는 고르지 않는다. 고르면 목록이 바로 가려진다
+        .environment(\.lands, studio.width < Extent.rail + 224 + 470 ? nil : Go { studio.fill($0) })
         .environment(\.leave, place == studio.scene.menu.first ? nil : Leave { studio.leaveList() })
         .focusable(place == .bench)
         .focused($isHere)

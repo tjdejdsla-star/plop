@@ -141,7 +141,8 @@ import SwiftUI
     }
 
     private func list(_ place: Place, _ menu: Menu) {
-        if menu == .home || place == menu.first { return pick(menu) }
+        // 메모와 자동화의 목록은 갈래마다 갈라지지 않고 하나다
+        if [.home, .memos, .auto].contains(menu) || place == menu.first { return pick(menu) }
         show(Scene(menu: menu, list: place, main: menu == scene.menu ? scene.main : left[menu]?.main))
         unfoldList()
     }
@@ -164,6 +165,12 @@ import SwiftUI
     func openTalk() {
         over = nil
         show(Scene(menu: .record, list: .record, main: .record))
+    }
+
+    /// 만든 것을 모두 그림으로. 목록은 곁에 그대로 있다.
+    func openWall() {
+        over = nil
+        show(Scene(menu: .made, list: scene.menu == .made ? scene.list : .made, main: .made))
     }
 
     private func show(_ new: Scene) {
@@ -297,8 +304,8 @@ extension Studio.Menu {
     init?(opening place: Place) {
         switch place {
         case .thread, .newThread, .room, .projects, .archive: self = .bench
-        case .memo: self = .memos
-        case .booking, .plan, .addon: self = .auto
+        case .memo, .tip: self = .memos
+        case .booking, .plan, .addon, .watch, .memory, .calendar, .brains: self = .auto
         default: return nil
         }
     }

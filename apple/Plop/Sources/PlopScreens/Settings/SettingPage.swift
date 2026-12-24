@@ -13,6 +13,7 @@ struct SettingPage<Content: View, Tail: View>: View {
     private let content: Content
     private let tail: Tail
     @Environment(\.settingBack) private var back
+    @Environment(\.leave) private var leave
 
     /// `lead` 는 큰 이름 아래의 한 줄, `tail` 은 위 막대 오른쪽의 단추.
     init(_ title: String, lead: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
@@ -23,8 +24,44 @@ struct SettingPage<Content: View, Tail: View>: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        SettingScroll(lead: lead) {
+            VStack(alignment: .leading, spacing: 0) { head; VStack(alignment: .leading, spacing: SettingGap.between) { content } }
+        }
+        #else
         Leaf(title, back: back, width: Extent.reading) { SettingScroll(lead: lead) { content } } tail: { tail }
+        #endif
     }
+
+    #if os(macOS)
+    /// 창에는 위 막대가 없다. 이름과 돌아가는 단추가 내용과 함께 구른다.
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let leave {
+                Button { leave() } label: {
+                    HStack(spacing: 4) {
+                        Glyph(.back, 11, .semibold)
+                        Text(back).type(.sub, .medium)
+                    }
+                    .foregroundStyle(Tone.faint)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(DimStyle())
+                .keyboardShortcut("[", modifiers: .command)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title).type(.title).foregroundStyle(Tone.strong).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                tail
+            }
+            if let lead { Text(lead).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10)
+        .padding(.bottom, 20)
+    }
+    #endif
 }
 
 /// 설정의 구르는 내용. 찾아서 온 줄이 있으면 그 줄이 스스로 눈앞에 온다.
@@ -44,16 +81,15 @@ private struct SettingScroll<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let name { PageName(name, gap: 0) }
-                    if let lead {
-                        Text(lead).type(.value).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, pick(0, 6)).padding(.bottom, pick(Space.large, 0))
+                    if let lead, !isMac {
+                        Text(lead).type(.value).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     }
-                    VStack(alignment: .leading, spacing: SettingGap.between) { content }
+                    content
                 }
                 .frame(maxWidth: Extent.reading, alignment: .leading)
-                .padding(.horizontal, Space.side)
+                .padding(.horizontal, pick(32, Space.side))
                 .padding(.top, name == nil ? Space.medium : 0)
-                .padding(.bottom, pick(Space.medium, 40))
+                .padding(.bottom, pick(36, 40))
                 .frame(maxWidth: .infinity)
             }
             .livelyScroll()
@@ -66,7 +102,7 @@ private struct SettingScroll<Content: View>: View {
 
 /// 묶음 둘레의 빈 곳. 아이폰은 이름이 있는 묶음과 없는 묶음이 위를 다르게 비워서, 묶음 사이가 아니라 묶음이 스스로 비운다.
 nonisolated enum SettingGap {
-    static let between: CGFloat = pick(Space.group, 0)
+    static let between: CGFloat = pick(20, 0)
     static let named: CGFloat = pick(0, 28)
     static let plain: CGFloat = pick(0, 16)
     static let hint: CGFloat = pick(Space.small, 12)
@@ -114,10 +150,17 @@ struct SettingHead<Tail: View>: View {
     }
 
     var body: some View {
-        SectionHead(title) { tail }
-            .padding(.horizontal, Space.row)
-            .padding(.top, pick(0, SettingGap.named - 5))
-            .padding(.bottom, pick(Space.small, 5))
+        #if os(macOS)
+        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+            Text(title).type(12.5, .semibold).foregroundStyle(Tone.muted).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            tail
+        }
+        .padding(.horizontal, 2)
+        .padding(.bottom, Space.small)
+        #else
+        SectionHead(title) { tail }.padding(.top, SettingGap.named - 5).padding(.bottom, 5)
+        #endif
     }
 }
 
@@ -132,7 +175,17 @@ struct SettingHint: View {
     }
 
     var body: some View {
-        Hint(words, icon).lineSpacing(pick(0, 1)).padding(.horizontal, Space.row).padding(.top, SettingGap.hint)
+        #if os(macOS)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let icon { Glyph(icon, 11) }
+            Text(words).type(12).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Tone.muted)
+        .padding(.horizontal, 2)
+        .padding(.top, SettingGap.hint)
+        #else
+        Hint(words, icon).lineSpacing(1).padding(.top, SettingGap.hint)
+        #endif
     }
 }
 
@@ -156,17 +209,17 @@ struct SettingFold<Content: View>: View {
             Button { withAnimation(Move.small) { opened = !isOpen } } label: {
                 HStack(spacing: Space.tight) {
                     Text(isOpen ? say("접기") : title).type(.sub)
-                    Glyph(.down, 10, .semibold).rotationEffect(.degrees(isOpen ? 180 : 0))
+                    Glyph(.down, pick(9, 10), .semibold).rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
                 .foregroundStyle(Tone.faint)
-                .frame(minHeight: Extent.touch)
+                .frame(minHeight: pick(24, Extent.touch))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .feel(isOpen)
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
-            .padding(.horizontal, Space.row)
-            .padding(.top, pick(0, 12))
+            .padding(.horizontal, pick(2, 0))
+            .padding(.top, pick(4, 12))
             if isOpen { content.transition(.opacity) }
         }
     }
