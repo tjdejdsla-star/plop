@@ -75,6 +75,7 @@ public struct ResultView: View {
                     ResultTalk(thread: thread, target: .job(job), said: said, plop: plop) { reader.scrollTo(ResultTalk.end, anchor: .bottom) }.padding(.top, 18)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .padding(.horizontal, pick(0, 2))
             .animation(Move.small, value: links)
             .onChange(of: story) {
