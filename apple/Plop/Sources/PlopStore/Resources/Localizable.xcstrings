@@ -461,16 +461,6 @@
         }
       }
     },
-    "메모를 보관했어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archived the note"
-          }
-        }
-      }
-    },
     "메모를 지웠어요": {
       "localizations": {
         "en": {

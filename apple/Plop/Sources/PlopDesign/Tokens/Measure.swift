@@ -15,6 +15,8 @@ public nonisolated enum Space {
     public static let group: CGFloat = pick(24, 28)
     /// 카드 안쪽.
     public static let card: CGFloat = pick(16, 18)
+    /// 묶음(`Rows`) 안 줄의 양옆. 아이폰의 묶음은 카드가 아니라 종이라 화면의 양옆과 한 줄에 선다.
+    public static let row: CGFloat = pick(16, 0)
 }
 
 /// 높이와 너비 가운데 여러 곳이 함께 쓰는 것.

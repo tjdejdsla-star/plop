@@ -87,7 +87,7 @@ private struct FamilyRow: View {
             control
             Button(action: open) {
                 Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace)
-                    .padding(.leading, Space.medium).padding(.trailing, Space.card).frame(maxHeight: .infinity)
+                    .padding(.leading, Space.medium).padding(.trailing, Space.row).frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -138,7 +138,7 @@ private struct AddAddress: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.small) {
-            SectionHead(say("주소로 붙이기")).padding(.horizontal, Space.card)
+            SectionHead(say("주소로 붙이기")).padding(.horizontal, Space.row)
             Card {
                 VStack(alignment: .leading, spacing: Space.small) {
                     Field($name, say("이름"))
@@ -151,7 +151,7 @@ private struct AddAddress: View {
                     }
                 }
             }
-            Hint(say("OpenAI 와 같은 방식으로 답하는 AI 면 붙일 수 있어요.")).padding(.horizontal, Space.card)
+            Hint(say("OpenAI 와 같은 방식으로 답하는 AI 면 붙일 수 있어요.")).padding(.horizontal, Space.row)
         }
         .here("list.address")
     }

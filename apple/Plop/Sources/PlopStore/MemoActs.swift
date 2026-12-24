@@ -6,13 +6,13 @@ extension Plop {
 
     /// 보관한다. 7초 동안 되돌릴 수 있다.
     public func fold(memos ids: [Int]) {
-        put(ids, .fold, ids.count == 1 ? say("메모를 보관했어요") : say("메모 \(ids.count)개를 보관했어요")) { page in
+        put(ids, .fold, ids.count == 1 ? say("보관했어요") : say("메모 \(ids.count)개를 보관했어요")) { page in
             for i in page.items.indices where ids.contains(page.items[i].id) { page.items[i].state = .folded }
         }
     }
 
     public func delete(memos ids: [Int]) {
-        put(ids, .delete, ids.count == 1 ? say("메모를 지웠어요") : say("메모 \(ids.count)개를 지웠어요")) { page in
+        put(ids, .delete, ids.count == 1 ? say("지웠어요") : say("메모 \(ids.count)개를 지웠어요")) { page in
             page.items.removeAll { ids.contains($0.id) }
         }
     }

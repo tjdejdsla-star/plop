@@ -11,7 +11,7 @@ struct KindPart: View {
     var body: some View {
         SettingLoaded(plop.settings.permission) { permission in
             if permission.level != .manual {
-                Hint(say("지금은 \(permission.level.name) 단계예요. 하나라도 바꾸면 Manual 로 바뀌어요.")).padding(.horizontal, Space.card)
+                Hint(say("지금은 \(permission.level.name) 단계예요. 하나라도 바꾸면 Manual 로 바뀌어요.")).padding(.horizontal, Space.row)
             }
             ForEach(permission.groups) { group in
                 SettingGroup(group.name) {
@@ -100,7 +100,7 @@ private struct PassedRow: View {
         HStack(spacing: 0) {
             Row(passed.from ?? passed.title, sub: line, note: passed.at.map { Moment.ago($0) }, action: passed.job.map { job in { go(.job(job)) } }) {} tail: { EmptyView() }
             if passed.canPass {
-                GlassButton(say("이번만 허용"), size: .small) { plop.pass(passed) }.padding(.trailing, Space.card)
+                GlassButton(say("이번만 허용"), size: .small) { plop.pass(passed) }.padding(.trailing, Space.row)
             }
         }
     }

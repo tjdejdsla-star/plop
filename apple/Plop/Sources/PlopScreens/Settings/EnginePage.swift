@@ -146,7 +146,7 @@ private struct AddAccount: View {
                 GlassButton(say("더하기"), nil, .main, size: .small, action: send).disabled(isSending || usesKey && key.isEmpty)
             }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
     }
 
@@ -204,7 +204,7 @@ private struct Checkup: View {
             if let found {
                 Text(found).type(.sub).foregroundStyle(Tone.muted).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Space.card).padding(.vertical, Space.medium)
+                    .padding(.horizontal, Space.row).padding(.vertical, Space.medium)
             }
         }
         .here("checkup")

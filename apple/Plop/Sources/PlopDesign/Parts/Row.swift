@@ -44,18 +44,18 @@ public struct Row<Lead: View, Tail: View>: View {
     private var face: some View {
         HStack(spacing: room.gap) {
             lead
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: room.lines > 1 ? pick(2, 4) : 2) {
                 Text(title)
                     .type(.row, chosen ? .semibold : room.weight)
                     .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
-                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
+                if let sub { Text(sub).type(.sub).foregroundStyle(room.lines > 1 ? pick(Tone.faint, Tone.muted) : Tone.faint).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : room.titleLines)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
             tail
-            if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
+            if opens { Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
         .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
@@ -100,6 +100,27 @@ public struct RowIcon: View {
         Glyph(icon, filled: chosen)
             .foregroundStyle(chosen ? Tone.strong : Tone.muted)
             .frame(width: Mark.slot)
+    }
+}
+
+/// 안을 스스로 그리는 줄. 누르는 느낌과 고른 판은 `Row` 와 같다. 여백은 안에서 준다.
+/// `RowButton(chosen: true, action: open) { … }`
+public struct RowButton<Label: View>: View {
+    private let chosen: Bool
+    private let action: () -> Void
+    private let label: Label
+
+    public init(chosen: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.chosen = chosen
+        self.action = action
+        self.label = label()
+    }
+
+    public var body: some View {
+        Button(action: action) { label.contentShape(Rectangle()) }
+            .buttonStyle(RowStyle(chosen: chosen))
+            .spot(chosen)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -154,7 +175,7 @@ struct RowRoom: Equatable {
         weight: pick(.medium, .regular), note: pick(.tag, .sub)
     )
     static let card = RowRoom(
-        side: pick(16, 0), height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
+        side: Space.row, height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
         weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2)
     )
     static let dense = RowRoom(

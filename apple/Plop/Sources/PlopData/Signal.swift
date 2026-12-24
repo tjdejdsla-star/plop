@@ -59,7 +59,7 @@ public struct Watched: Readable, Identifiable {
     public var isMine: Bool
     public var isDown: Bool
     /// 언제부터 멈춰 있나.
-    public var since: String?
+    public var since: Date?
 
     public init?(_ json: JSON) {
         guard let id = json["id"].text else { return nil }
@@ -69,7 +69,7 @@ public struct Watched: Readable, Identifiable {
         move = json["do"].text.flatMap(Move.init) ?? .ask
         isMine = json["mine"].on
         isDown = json["down"].on
-        since = json["since"].text
+        since = json["since"].date
     }
 }
 

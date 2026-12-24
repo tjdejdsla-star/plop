@@ -11,7 +11,7 @@ struct AIRoles: View {
         SettingLoaded(plop.settings.engines) { engines in
             choosing(engines)
             ForEach([Engines.Role.work, .talk, .plan], id: \.self) { role in RoleGroup(role: role, engines: engines) }
-            Hint(say("앞의 AI 가 쉬거나 사용량을 다 쓰면 다음 AI 가 이어서 해요.")).padding(.horizontal, Space.card)
+            Hint(say("앞의 AI 가 쉬거나 사용량을 다 쓰면 다음 AI 가 이어서 해요.")).padding(.horizontal, Space.row)
         }
         .task { await plop.settings.accounts.watch() }
     }

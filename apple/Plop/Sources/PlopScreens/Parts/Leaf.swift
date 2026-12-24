@@ -168,8 +168,13 @@ public struct Column<Content: View>: View {
 /// 화면의 큰 이름. 구르는 내용의 첫 줄이라 함께 올라간다.
 struct PageName: View {
     private let name: String
+    private let gap: CGFloat
 
-    init(_ name: String) { self.name = name }
+    /// gap 은 이름 아래. 묶음이 제 위쪽을 스스로 비우는 화면(설정)은 0.
+    init(_ name: String, gap: CGFloat = 22) {
+        self.name = name
+        self.gap = gap
+    }
 
     var body: some View {
         Text(name)
@@ -178,7 +183,7 @@ struct PageName: View {
             .accessibilityAddTraits(.isHeader)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
-            .padding(.bottom, 22)
+            .padding(.bottom, gap)
     }
 }
 

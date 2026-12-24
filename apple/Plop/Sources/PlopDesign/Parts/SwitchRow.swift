@@ -90,9 +90,9 @@ public struct ValueRow<Value: Hashable>: View {
         } tail: {
             HStack(spacing: 5) {
                 // 아주 큰 글씨에서는 한 줄에 다 못 들어가 잘린다
-                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : pick(Tone.faint, Tone.muted))
+                Text(current).type(pick(.sub, .value)).foregroundStyle(open ? Tone.strong : pick(Tone.faint, Tone.muted))
                     .lineLimit(size.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.trailing)
-                Glyph(.choose, pick(9, 11), .semibold).foregroundStyle(Tone.trace)
+                Glyph(.choose, pick(9, 10), .semibold).foregroundStyle(pick(Tone.trace, Tone.faint))
             }
             .popup($open) {
                 MenuList(choices.map { choice in

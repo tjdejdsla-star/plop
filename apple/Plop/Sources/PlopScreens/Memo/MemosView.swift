@@ -29,6 +29,9 @@ public struct MemosView: View {
 
     @State private var part = Part.kept
     @State private var hand = Hand()
+    @State private var word = ""
+    /// 아이폰의 아래 자리는 찾는 칸이고, `+` 를 누르면 쓰는 칸이 된다.
+    @State private var isWriting = false
     @Environment(Plop.self) private var plop
 
     public init() {
@@ -46,50 +49,44 @@ public struct MemosView: View {
         } tail: {
             if hand.picked != nil {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
-            } else if part != .found, hasRows {
-                BarMenu(.dots, say("더 보기")) { menu }
+            } else {
+                BarButton(.plus, say("새 메모"), action: write)
             }
         }
         .task { await plop.memos.page.watch() }
         .task { await plop.memos.tips.watch() }
         .onChange(of: part) { hand.picked = nil }
+        // 쓰던 것이 없이 글자판을 내리면 찾는 칸으로 돌아간다
+        .onChange(of: pen.isTyping) { if !pen.isTyping, pen.isEmpty { isWriting = false } }
+    }
+
+    private var pen: Pen { plop.pens[MemoPad.target] }
+
+    private func write() {
+        if part != .kept { part = .kept }
+        isWriting = true
+        pen.isTyping = true
     }
 
     @ViewBuilder private var content: some View {
-        if part == .found { TipList() } else { MemoList(part: part, hand: hand) }
+        if part == .found { TipList(word: word) } else { MemoList(part: part, word: $word, hand: hand) }
     }
 
     @ViewBuilder private var bar: some View {
         if let picked = hand.picked {
             MemoPickBar(picked: picked, isFolded: part == .folded, hand: hand)
-        } else if part == .kept {
+        } else if Taste.isMac ? part == .kept : isWriting {
             MemoPad()
+        } else if !Taste.isMac {
+            FindBar($word, say("메모 찾기"))
         }
     }
 
     private var head: some View {
-        Chooser($part, Part.allCases.map { Choice($0, $0.name, count: count($0)) })
+        Chooser($part, Part.allCases.map { Choice($0, $0.name) })
             .frame(maxWidth: Extent.home, alignment: .leading)
-            .padding(.horizontal, Space.side)
-            .padding(.vertical, 6)
-    }
-
-    /// 봐야 할 것이 있는 칸에만 수를 적는다.
-    private func count(_ part: Part) -> Int {
-        switch part {
-        case .kept: plop.memos.page.value?.items.count { $0.state == .out } ?? 0
-        case .found: plop.memos.tips.value?.fresh.count { !$0.isSeen } ?? 0
-        case .applied, .folded: 0
-        }
-    }
-
-    private var hasRows: Bool { plop.memos.page.value?.items.contains { part.holds($0) } ?? false }
-
-    private var menu: [[MenuItem]] {
-        [
-            [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [] }],
-            part == .folded ? [MenuItem(say("모두 지우기"), .trash) { plop.clearFoldedMemos() }] : [],
-        ]
+            .padding(.horizontal, pick(Space.side, 0))
+            .padding(.vertical, pick(6, 0))
     }
 }
 
@@ -144,49 +141,76 @@ struct MemoPiles: Equatable {
 
 private struct MemoList: View {
     let part: MemosView.Part
+    @Binding var word: String
     let hand: Hand
     @Environment(Plop.self) private var plop
-    @State private var word = ""
     @State private var piles = MemoPiles()
     @State private var opened: Set<String> = []
+    @State private var isClearing = false
 
     var body: some View {
         Loaded(plop.memos.page) { page in
-            Group {
-                if page.items.contains(where: part.holds) { list } else { none }
-            }
-            .onChange(of: page, initial: true) { sift(page) }
-            .onChange(of: word) { sift(page) }
+            list
+                .onChange(of: page, initial: true) { sift(page) }
+                .onChange(of: word) { sift(page) }
         } wait: {
             LinesWait()
         }
     }
 
+    private var isEmpty: Bool { piles.offers.isEmpty && piles.lines.isEmpty }
+
     private var list: some View {
         Lines {
-            Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.vertical, Space.small)
-            if part == .folded { Hint(say("보관한 메모는 plop 이 다시 꺼내지 않아요")).padding(.horizontal, Space.medium).padding(.bottom, Space.small) }
-            ForEach(piles.offers) { MemoOffer(memo: $0).padding(.horizontal, Space.tight).padding(.bottom, Space.medium) }
+            if Taste.isMac { Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.top, Space.small) }
+            if part == .folded, !isEmpty { folded }
+            ForEach(piles.offers) { MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, Space.large) }
+            Color.clear.frame(height: 10).accessibilityHidden(true)
             ForEach(piles.lines) { line in
                 switch line {
                 case .one(let memo): MemoRow(memo: memo, hand: hand)
                 case .many(let group, let memos): pile(group, memos)
                 }
             }
-            if piles.offers.isEmpty, piles.lines.isEmpty, !word.isEmpty { Blank(say("“\(word)”에 맞는 메모가 없어요"), .search) }
+            if isEmpty {
+                Text(word.isEmpty ? none : say("‘\(word)’에 맞는 메모가 없어요")).type(.value).foregroundStyle(Tone.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.medium).padding(.top, 18)
+            }
         }
         .refreshable { await plop.memos.page.reload() }
     }
 
+    private var folded: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.medium) {
+            Hint(say("보관한 메모는 plop 이 다시 꺼내지 않아요."))
+            Button(say("모두 지우기")) { isClearing = true }
+                .buttonStyle(DimStyle()).type(.sub, .semibold).foregroundStyle(Tone.strong)
+                .confirm($isClearing, say("보관한 메모를 모두 지울까요? 최근 삭제된 항목에서 30일 동안 되살릴 수 있어요."), yes: say("모두 지우기")) {
+                    plop.clearFoldedMemos()
+                }
+        }
+        .padding(.horizontal, Space.medium)
+        .padding(.top, Space.large)
+    }
+
     @ViewBuilder private func pile(_ group: MemoPage.Group, _ memos: [Memo]) -> some View {
         let isOpen = opened.contains(group.id) || hand.picked != nil
-        Row(group.title, sub: say("비슷한 메모 \(memos.count)개"), action: { flip(group.id) }) {
-            MemoFace(icon: .steps, picture: nil)
-        } tail: {
-            Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
+        RowButton { flip(group.id) } label: {
+            MemoLine(title: group.title, sub: group.line) {
+                HStack(spacing: Space.tight) {
+                    if !isOpen {
+                        ForEach(memos.prefix(3)) { MemoDot(memo: $0, keepsPlace: true) }
+                        if memos.count > 3 { Text("+\(memos.count - 3)").type(.tag).foregroundStyle(Tone.faint) }
+                    }
+                }
+            } tail: {
+                Glyph(.next, 12, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 90 : 0)).padding(.top, 5)
+            }
         }
+        .accessibilityLabel(say("\(group.title), 메모 \(memos.count)개"))
         .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
-        if isOpen { ForEach(memos) { MemoRow(memo: $0, hand: hand).padding(.leading, Space.wide) } }
+        if isOpen { ForEach(memos) { MemoRow(memo: $0, hand: hand).padding(.leading, Space.large) } }
     }
 
     private func flip(_ id: String) {
@@ -195,18 +219,15 @@ private struct MemoList: View {
 
     private func sift(_ page: MemoPage) { piles = MemoPiles(page, part.holds, word: word) }
 
-    private var none: some View {
-        Group {
-            switch part {
-            case .kept, .found:
-                Blank(say("아직 메모가 없어요"), .memo, sub: say("링크를 보내거나 아래에 적어 보세요. 읽어 보고 생각을 적어 둘게요")) {
-                    GlassButton(say("메모 쓰기"), .write, .main) { plop.pens[MemoPad.target].isTyping = true }
-                }
-            case .applied: Blank(say("적용한 메모가 없어요"), .check, sub: say("메모에서 적용하기를 누르면 스레드로 맡기고 여기에 모아 둬요"))
-            case .folded: Blank(say("보관한 메모가 없어요"), .archive, sub: say("지우기는 아까운 메모를 보관해 두면 목록이 가벼워져요"))
-            }
+    private var none: String {
+        switch part {
+        case .kept, .found:
+            pick(
+                say("링크를 보내거나 아래에 적어 보세요. 읽어 보고 생각을 적어 둘게요."),
+                say("오른쪽 위 +를 눌러 링크나 생각을 적어 보세요. 읽어 보고 생각을 적어 둘게요."))
+        case .applied: say("아직 적용한 메모가 없어요. AI에게 맡긴 메모가 여기에 모여요.")
+        case .folded: say("보관한 메모가 없어요.")
         }
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -225,7 +246,7 @@ private struct MemoPickBar: View {
                 GlassButton(.pin, say("고정")) { finish { picked.forEach { plop.pin(memo: $0, true) } } }
                 GlassButton(.archive, say("보관")) { finish { plop.fold(memos: picked.sorted()) } }
             }
-            GlassButton(.trash, say("지우기")) { finish { plop.delete(memos: picked.sorted()) } }
+            GlassButton(.trash, say("삭제")) { finish { plop.delete(memos: picked.sorted()) } }
         }
         .disabled(picked.isEmpty)
         .padding(.vertical, Space.small)
