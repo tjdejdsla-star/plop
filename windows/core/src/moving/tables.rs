@@ -245,6 +245,16 @@ impl Seen {
             }
             s.set(&key, Value::Object(v));
         }
+        // 올리지 않은 것이 남았다고 적고 끝난 일: 물음은 옛 plop 에서 지나갔으니 결과의 단추로 둔다
+        let done = "SELECT id,result_text,finished FROM jobs WHERE status='done' AND IFNULL(parent,0)=0 AND result_text LIKE '%올리기%'";
+        for j in s.q(done, ()) {
+            let id = j.i("id");
+            let last = s.get(&format!("ship_done:{id}"));
+            let sent = last["finished"] == *j.v("finished") && last["outcome"] != "blocked";
+            if let Some((what, how)) = crate::ship::told(j.s("result_text")).filter(|_| !sent && s.get(&format!("ship:{id}")).is_null()) {
+                crate::ship::leave(s, id, &what, &how);
+            }
+        }
         if !truthy(&old.get("dispatch_boot")) {
             self.made = give_threads(s, self.at);
         }

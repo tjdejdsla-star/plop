@@ -9,6 +9,7 @@ use super::text::{ask_text, bubble, plain, process, report};
 use super::{finish, lay, results, who};
 use crate::models;
 use crate::prelude::*;
+use crate::result::dress::dress;
 use std::collections::{HashMap, HashSet};
 
 fn r_one(app: &A, rq: &Rq) -> Res {
@@ -119,6 +120,14 @@ pub fn items(s: &Store, page: &Page, thread: i64) -> Vec<Value> {
     let mut b = Items { tl: &tl, s, thread, out: vec![], shown: HashSet::new(), linked: HashSet::new() };
     for i in 0..tl.rows.len() {
         b.add(i);
+    }
+    let mut asked = String::new();
+    for it in b.out.iter_mut().filter(|it| it["kind"] == "talk") {
+        if it["who"] == "me" {
+            asked = st(&it["text"]).to_string();
+        } else {
+            dress(it, &asked);
+        }
     }
     b.out
 }

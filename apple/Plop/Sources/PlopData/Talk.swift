@@ -70,7 +70,7 @@ public struct Talk: Readable, Identifiable {
         let extra = json["extra"]
         kind = Self.kind(json)
         // 내가 쓴 말은 다듬지 않고, 보낼 때 함께 적힌 인용과 프로젝트만 떼어 둔다
-        let said = json["text"].text ?? ""
+        let said = json["rich"].text ?? json["text"].text ?? ""
         if json["role"].text == "me" {
             let mine = Item.Said.parts(said)
             quote = mine.0
@@ -194,7 +194,7 @@ public struct Stream: Readable {
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
         self.id = id
-        text = json["text"].text ?? ""
+        text = json["rich"].text ?? json["text"].text ?? ""
         isDone = json["done"].on
         hasFailed = json["failed"].on
         thread = json["thread"].ref

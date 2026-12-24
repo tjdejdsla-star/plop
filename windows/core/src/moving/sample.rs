@@ -128,6 +128,12 @@ impl OldPlop {
             (job(4, "바닷가 숙소 찾기", "done"), json!({"parent": 3, "kind": "mission", "finished": DAY + 30.0})),
             (job(5, "값 견주기", "queued"), json!({"parent": 3, "kind": "mission", "after": "[4]"})),
             (job(6, "지운 줄의 일", "planning"), json!({})),
+            (
+                job(7, "주문 화면 고치기", "done"),
+                json!({"finished": DAY + 90.0, "result_text": "고쳤어요.\n올리기: 주문 화면을 사이트에 | 새 판을 넣고 첫 화면을 봐요"}),
+            ),
+            (job(8, "간판 사진 바꾸기", "done"), json!({"finished": DAY + 90.0, "result_text": "바꿨어요.\n올리기: 간판 사진 | 바로 올려요"})),
+            (job(9, "휴무일 넣기", "done"), json!({"finished": DAY + 90.0, "result_text": "넣었어요."})),
         ] {
             let mut row = row;
             row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -186,6 +192,8 @@ impl OldPlop {
             ("suggest_conf", json!({"on": true})),
             ("watch_controls", json!(["oven", "gone"])),
             ("execution:2", json!({"state": "retrying", "retry_at": now() + 60.0, "can_retry": true})),
+            ("ship_done:8", json!({"at": DAY + 90.0, "finished": DAY + 90.0, "outcome": "done"})),
+            ("ship_quiet:9", json!({"what": "휴무일을 아이폰 앱에", "how": "", "at": DAY})),
             ("later:3", json!(["가까운 역도 적어 줘"])),
             ("usage:last", json!({"claude": 40})),
             ("dispatch_boot", json!(1)),

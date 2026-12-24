@@ -62,13 +62,24 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
         }
     }
     let n = |what: &str| line(&r.brought, what).n;
-    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 6, 4, 5, 1, 3]);
+    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 9, 4, 5, 1, 3]);
     assert_eq!([n("기억 파일"), n("내 기능의 파일"), n("하루 정리"), n("한 번 허용해 기억한 것")], [2, 2, 1, 2]);
     assert_eq!(s.job(1).unwrap().s("report"), r#"{"head":"됐어요"}"#);
     assert_eq!(s.get("me")["about"], "동네 빵집을 해요");
     assert_eq!(fs::read_to_string(conf::data().join("memory/projects/빵집.md")).unwrap(), "주문은 전날 밤까지 받아요.");
     assert_eq!((r.until, r.hurt.len()), (DAY + 500.0, 0));
     assert!(!r.restart && r.next == ["새 plop 을 켜 주세요."], "{:?}", r.next);
+}
+
+#[test]
+fn what_was_left_to_ship_stays_as_a_button() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    moved(&old, &s);
+    let left = |job: i64| (s.get(&format!("ship:{job}"))["phase"].clone(), s.get(&format!("ship:{job}"))["what"].clone());
+    assert_eq!(left(7), (json!("quiet"), json!("주문 화면을 사이트에")), "결과에 적어 둔 것");
+    assert!(s.get("ship:8").is_null(), "이미 올린 것은 다시 묻지 않는다");
+    assert_eq!(left(9), (json!("quiet"), json!("휴무일을 아이폰 앱에")), "나중에 하기로 한 것");
+    assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM asks WHERE kind='올리기'"), 0, "지나간 물음을 다시 띄우지 않는다");
 }
 
 #[test]
@@ -314,7 +325,7 @@ fn a_record_that_does_not_open_is_read_from_its_backup() {
     pack("plop-백업-20261014-040000.zip", b"broken");
     let r = moved(&old, &s);
     assert!(r.backup.is_some() && r.say().contains("백업에서 읽었어요"));
-    assert_eq!(line(&r.brought, "맡긴 일").n, 6);
+    assert_eq!(line(&r.brought, "맡긴 일").n, 9);
 }
 
 #[test]

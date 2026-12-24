@@ -121,8 +121,7 @@ pub fn began(app: &A, j: &Row) {
 
 fn finished(app: &A, j: &Row, fin: &Finish) {
     let (s, id) = (&app.store, j.i("id"));
-    let text = fin.text.as_deref().unwrap_or(j.s("result_text"));
-    let text: String = text.chars().skip(text.chars().count().saturating_sub(TAIL)).collect();
+    let text = tail(fin.text.as_deref().unwrap_or(j.s("result_text")));
     let left = Left::read(s, id);
     if left.as_ref().is_some_and(|l| l.phase == Phase::Going) {
         let outcome = if words::failed(&text) { "blocked" } else { "done" };
@@ -199,6 +198,20 @@ pub fn where_to(what: &str) -> &'static str {
     words::label(what).unwrap_or(KIND)
 }
 
+/// 옛 plop 에서 끝난 일에 올릴 것이 남아 있었다. 다시 묻지 않고 단추로만 둔다.
+pub fn leave(s: &Store, job: i64, what: &str, how: &str) {
+    Left { phase: Phase::Quiet, what: what.into(), how: how.into() }.save(s, job);
+}
+
+/// 결과 글이 남겼다고 적은 것(무엇, 어떻게).
+pub fn told(text: &str) -> Option<(String, String)> {
+    words::line(&tail(text))
+}
+
+fn tail(text: &str) -> String {
+    text.chars().skip(text.chars().count().saturating_sub(TAIL)).collect()
+}
+
 fn withdraw(app: &A, job: i64) {
     for a in app.store.q("SELECT id FROM asks WHERE status='pending' AND kind=? AND job_id=?", (KIND, job)) {
         app.store.expire_ask(a.i("id"));
@@ -247,7 +260,7 @@ pub fn decorate(app: &A, job: i64, d: &mut Value) {
     let Some(next) = d["next"].as_array_mut() else { return };
     next.iter_mut().for_each(|b| b["primary"] = json!(false));
     let text = format!("올려 줘. 이 일에서 준비해 둔 것({})을 올리고 잘 됐는지 확인까지 해 줘.", left.what);
-    let label = words::label(&left.what).or_else(|| words::label(&left.how)).unwrap_or("올리기");
+    let label = words::label(&left.what).or_else(|| words::label(&left.how)).unwrap_or(KIND);
     next.insert(0, json!({"id": "ship", "label": label, "do": "follow", "place": "dock", "primary": true, "text": text}));
 }
 

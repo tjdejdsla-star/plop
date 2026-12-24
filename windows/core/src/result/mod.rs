@@ -15,6 +15,7 @@ mod browse;
 mod changes;
 pub mod checks;
 pub mod done;
+pub mod dress;
 pub mod files;
 pub mod gate;
 pub mod hwp;

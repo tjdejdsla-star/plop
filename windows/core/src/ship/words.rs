@@ -30,6 +30,7 @@ rx! {
     BEFORE = r"(올리기|배포|반영|업로드|설치|바꾸기|넣기)\s*전[^.\n,]{0,24}?(백업|상태|판|자료|기록|사본|모습|화면)";
 
     PHONE = r"(?i)아이폰|iphone|\bios\b|테스트\s*플라이트|testflight";
+    MAC = r"(?i)맥(?:[^락박주]|$)|\bmac\b";
 }
 /// "않" 뒤에 오면 올리지 않았다는 말이 아니라 꾸미거나 조건을 다는 말
 const TURNS: [&str; 10] = ["은", "는", "도록", "게", "으면", "을", "아도", "았거나", "았는데", "았을"];
@@ -124,8 +125,11 @@ pub fn failed(text: &str) -> bool {
 
 /// 무엇을 올리는지 적은 말에서 갈 곳을 찾아 단추 이름으로 쓴다.
 pub fn label(what: &str) -> Option<&'static str> {
-    if PHONE.is_match(what) {
-        return Some("아이폰에 넣기");
+    match (PHONE.is_match(what), MAC.is_match(what)) {
+        (true, true) => return Some("아이폰·Mac 에 넣기"),
+        (true, false) => return Some("아이폰에 넣기"),
+        (false, true) => return Some("Mac 에 넣기"),
+        _ => {}
     }
     PLACES.iter().find(|(rx, _)| rx.is_match(what)).map(|(_, name)| *name)
 }
@@ -177,6 +181,9 @@ mod tests {
         assert_eq!(label("새 판을 운영 서버에"), Some("서버에 반영"));
         assert_eq!(label("main 을 GitHub 에 push"), Some("GitHub 에 올리기"));
         assert_eq!(label("새 앱을 아이폰에"), Some("아이폰에 넣기"));
+        assert_eq!(label("새 판을 폰과 맥에, 폰은 TestFlight 로"), Some("아이폰·Mac 에 넣기"));
+        assert_eq!(label("고친 앱을 Mac 에"), Some("Mac 에 넣기"));
+        assert_eq!(label("맥락을 고친 것"), None);
         assert_eq!(label("고친 것"), None);
     }
 }
