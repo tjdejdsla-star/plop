@@ -38,7 +38,8 @@ private struct JobPaper: View {
             VStack(alignment: .leading, spacing: 0) {
                 JobTop(page: page, isPaused: plop.work.isPaused)
                 if let need = page.need { TurnCard(Turn(need, in: page.thread, title: page.job.title), .head).padding(.top, 18) }
-                if let handoff = page.job.handoff { Hint(handoff.line, .move).padding(.top, 12) }
+                if let basis = page.job.basis { BasisLines(basis).padding(.top, 12) }
+                if let handoff = page.job.handoff { HandoffLine(handoff: handoff).padding(.top, 12) }
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
                 if let finish = page.finish, page.job.phase.hasResult { ResultCard(finish, in: page.thread).padding(.top, 18) }
                 JobSteps(page: page, plop: plop)
