@@ -11,12 +11,12 @@ struct RaceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(race.title).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
-                Text(say("\(race.lanes.count)곳에서 따로 하고 있어요. 다 끝나면 견줘 보고 골라요")).type(.sub).foregroundStyle(Tone.faint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(race.title).type(.ask).foregroundStyle(Tone.strong).lineLimit(2)
+                Text(say("\(race.lanes.count)곳에서 따로 하고 있어요. 다 끝나면 견줘 보고 골라요")).type(.aside).foregroundStyle(Tone.faint)
             }
-            .padding(.horizontal, Space.medium + 2)
-            .padding(.top, Space.medium)
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
             VStack(spacing: 0) {
                 ForEach(race.lanes) { lane in
                     Row(lane.name, sub: words(lane), action: { open(lane) }) { sign(lane) } tail: {
@@ -25,10 +25,11 @@ struct RaceCard: View {
                     .heldMenu { groups(lane) }
                 }
             }
-            .padding(Space.tight)
+            .padding(.horizontal, 6)
+            .padding(.vertical, Space.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .plate()
+        .askPlate(round: pick(16, 22))
     }
 
     private func open(_ lane: Item.Race.Lane) { go(lane.state == .done ? .result(lane.job) : .job(lane.job)) }

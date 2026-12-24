@@ -3,40 +3,87 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 있는 그대로의 기록: 차례마다 쓴 도구와 그 출력, 고친 파일. 펼칠 때 가져온다.
+/// 맨 아래의 "기록" 한 줄. 펼치면 맡긴 말, 왜 이 AI 인지, 쓴 것, 쓴 도구와 고친 파일이 나온다.
 struct JobTrail: View {
-    let job: Int
+    let page: JobPage
     let plop: Plop
-    let log: Show?
     @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Hairline()
+            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text(say("기록")).type(.sub, .semibold).foregroundStyle(Tone.faint)
+                    Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: Extent.touch)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
+            if isOpen { JobRecord(page: page, plop: plop).padding(.bottom, 8).transition(.opacity) }
+        }
+    }
+}
+
+private struct JobRecord: View {
+    let page: JobPage
+    let plop: Plop
     @State private var trail: Trail?
     @State private var problem: String?
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHead(say("기록"))
+        VStack(alignment: .leading, spacing: 18) {
+            if let asked = page.asked { part(say("맡긴 말")) { Text(asked).type(.plain).foregroundStyle(Tone.muted).textSelection(.enabled) } }
+            if let why = page.job.pick?.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
+            if let used { part(say("쓴 것")) { used } }
+            part(say("쓴 도구와 고친 파일")) { rounds }
             VStack(alignment: .leading, spacing: 0) {
-                Row(say("쓴 도구와 고친 파일"), sub: say("명령과 출력을 있는 그대로 봐요"), action: toggle) {
-                    RowIcon(.steps)
-                } tail: {
-                    Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 90 : 0))
-                }
-                if isOpen { rounds }
-                Row(say("바뀐 것 보기"), opens: true, action: { go(.changes(job)) }) { RowIcon(.file) } tail: { EmptyView() }
-                if let log { Row(log.name ?? say("작업 기록"), opens: true, action: { go(.show(log)) }) { RowIcon(.text) } tail: { EmptyView() } }
+                door(say("바뀐 것 보기")) { go(.changes(page.job.id)) }
+                if let log = page.process?.log { door(say("작업 기록 전체 보기")) { go(.show(log)) } }
             }
-            .padding(.vertical, 4)
-            .plate()
         }
-        .task(id: isOpen) { if isOpen { await load() } }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task { await load() }
     }
 
-    private func toggle() { withAnimation(Move.small) { isOpen.toggle() } }
+    private func part<Inside: View>(_ head: String, @ViewBuilder inside: () -> Inside) -> some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Text(head).type(.sub, .semibold).foregroundStyle(Tone.faint)
+            inside()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func door(_ words: String, _ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 4) {
+                Text(words).type(.sub, .medium)
+                Glyph(.next, 10, .semibold)
+            }
+            .foregroundStyle(Tone.muted)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DimStyle())
+    }
+
+    /// 걸린 시간과 쓴 양, 함께한 AI. 끝난 일에만 있다.
+    private var used: ProcessFace? {
+        guard var process = page.process else { return nil }
+        process.phases = []
+        process.changes = []
+        process.log = nil
+        return process.seconds == nil && process.tokens == nil && process.who.isEmpty && process.basis.isEmpty ? nil : ProcessFace(process: process)
+    }
 
     private func load() async {
         do throws(Fault) {
-            trail = try await plop.trail(job: job)
+            trail = try await plop.trail(job: page.job.id)
             problem = nil
         } catch {
             if trail == nil { problem = error.line }
@@ -45,12 +92,12 @@ struct JobTrail: View {
 
     @ViewBuilder private var rounds: some View {
         if let trail {
-            if trail.rounds.isEmpty { Hint(say("아직 남은 기록이 없어요")).padding(Space.medium) }
-            ForEach(trail.rounds) { round in RoundBlock(round: round, job: job, plop: plop) }
+            if trail.rounds.isEmpty { Text(say("아직 남은 기록이 없어요")).type(.sub).foregroundStyle(Tone.faint) }
+            ForEach(trail.rounds) { round in RoundBlock(round: round, job: page.job.id, plop: plop) }
         } else if let problem {
-            Hint(problem).padding(Space.medium)
+            Hint(problem)
         } else {
-            SkeletonRows(2, tall: false).padding(.horizontal, Space.medium)
+            Skeleton(width: 180)
         }
     }
 }
@@ -64,8 +111,8 @@ private struct RoundBlock: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
                 if let worker = round.worker {
-                    EngineDot(worker.ai.dot, side: 7)
-                    Text(worker.line).type(.sub, .medium).foregroundStyle(Tone.text)
+                    EngineDot(worker.ai.dot, side: 6)
+                    Text(worker.whole).type(.sub, .medium).foregroundStyle(Tone.text)
                 }
                 Spacer(minLength: Space.small)
                 if let span { Text(span).type(.sub).foregroundStyle(Tone.faint) }
@@ -79,9 +126,7 @@ private struct RoundBlock: View {
                 }
             }
         }
-        .padding(.horizontal, Space.medium)
-        .padding(.vertical, Space.small)
-        .overlay(alignment: .top) { Hairline(from: Space.medium) }
+        .padding(.bottom, Space.small)
     }
 
     private var span: String? {
@@ -106,7 +151,7 @@ private struct DeedLine: View {
                     Text(deed.text).font(.system(size: 13, design: .monospaced)).foregroundStyle(Tone.text).lineLimit(isOpen ? nil : 1).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: Extent.touch)
+                .frame(minHeight: pick(28, 36))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

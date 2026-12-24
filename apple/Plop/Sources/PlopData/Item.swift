@@ -45,6 +45,8 @@ public enum Item: Sendable, Equatable, Identifiable {
         public var worker: Worker?
         public var steps: [Step]
         public var now: String?
+        /// 맡겨 두었지만 아직 시작하지 않았다.
+        public var isQueued = false
     }
 
     /// 지금 도는 차례. 끝나면 같은 자리에서 결과로 바뀐다.
@@ -152,7 +154,7 @@ extension Item.Said {
     }
 
     /// 앞에 붙은 인용(`> …`)과 내가 쓴 말을 가른다.
-    private static func parts(_ text: String) -> (String?, String) {
+    static func parts(_ text: String) -> (String?, String) {
         guard text.hasPrefix("> ") else { return (nil, text) }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let quote = lines.prefix { $0.hasPrefix("> ") }.map { $0.dropFirst(2) }.joined(separator: " ")
@@ -167,7 +169,7 @@ extension Item.Work {
         self.init(
             job: job, title: json["title"].line ?? say("맡긴 일"), asked: json["ask"].text, phase: Self.mark(json["status"].text),
             at: json["at"].date, worker: Worker(json), steps: Step.list(json["plan"].list.isEmpty ? json["steps"] : json["plan"]),
-            now: json["now"].line)
+            now: json["now"].line, isQueued: json["status"].text == "queued")
     }
 
     private static func mark(_ status: String?) -> Mark {

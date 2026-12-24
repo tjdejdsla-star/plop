@@ -34,8 +34,8 @@ private struct DrawerPiles: View {
             DrawerTitle(say("스레드"))
             Spacer()
             Button { go(.record) } label: {
-                HStack(spacing: Space.small) {
-                    Glyph(.history, 15)
+                HStack(spacing: 9) {
+                    Glyph(.history, 13, .medium)
                     Text(say("대화 기록")).type(.sub, .medium)
                 }
                 .foregroundStyle(Tone.faint)
@@ -110,7 +110,7 @@ private struct DrawerThread: View {
         HStack(spacing: Space.small) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 0) {
-                    Text(chat.title).type(.value).foregroundStyle(Tone.strong).lineLimit(1)
+                    Text(chat.title).type(.plain).foregroundStyle(Tone.strong).lineLimit(1)
                     if !line.shows.isEmpty { DrawerFold(isOpen: $isOpen) }
                 }
                 if let hint = line.hint { Text(hint).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }

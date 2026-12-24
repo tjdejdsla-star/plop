@@ -4,7 +4,7 @@ import PlopData
 extension Talk {
     /// 말로 한 답이다. 일로 넘어갔다는 줄과 소식은 아니다. AI 가 쓰지 않았는데 스레드가 딸린 말은 알리는 말이다.
     public var isAnswer: Bool {
-        kind == .plop && (place == nil || worker != nil) && !links.contains { if case .jobs = $0 { true } else { false } }
+        kind == .plop && !isHanded && (place == nil || worker != nil)
     }
 }
 

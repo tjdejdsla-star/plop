@@ -107,14 +107,14 @@ public struct BigName: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: pick(6, 10)) {
             if let kicker { Text(kicker).type(.sub).foregroundStyle(Tone.faint) }
             Text(title).type(pick(.title, .big)).foregroundStyle(Tone.strong).lineLimit(4).accessibilityAddTraits(.isHeader)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, pick(0, 6))
-        .padding(.bottom, Space.large)
+        .padding(.top, pick(0, kicker == nil ? 6 : -4))
+        .padding(.bottom, Space.large + pick(0, kicker == nil ? 0 : 6))
     }
 }
 
@@ -145,7 +145,7 @@ struct BarWord: View {
         self.action = action
     }
 
-    var body: some View { WordButton(words, action: action).padding(.horizontal, pick(0, 10)) }
+    var body: some View { WordButton(words, step: .value, tone: pick(Tone.muted, Tone.strong), action: action).padding(.horizontal, pick(0, 8)) }
 }
 
 /// 위아래로 구르는 내용. 넓은 창에서도 읽기 좋은 너비를 넘지 않는다.

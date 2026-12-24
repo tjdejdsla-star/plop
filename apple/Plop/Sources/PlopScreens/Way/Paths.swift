@@ -29,7 +29,7 @@ import Foundation
             let places = (old[tab.rawValue] ?? []).compactMap { URL(string: $0).flatMap { Place($0) } }
             if !places.isEmpty { stacks[tab] = places }
         }
-        if let place { go(place) }
+        if let place { land(place) }
     }
 
     public subscript(tab: Tab) -> [Place] {
@@ -42,6 +42,14 @@ import Foundation
         guard Self.root(place) == nil else { return go(place) }
         stacks[tab] = []
         extra = place
+    }
+
+    /// 밖에서 열라고 한 화면. 서랍에 있는 큰 자리는 제자리에 놓고, 나머지는 밀어 넣는다.
+    public func land(_ place: Place) {
+        switch place {
+        case .auto, .made: stand(place)
+        default: go(place)
+        }
     }
 
     public func go(_ place: Place) {

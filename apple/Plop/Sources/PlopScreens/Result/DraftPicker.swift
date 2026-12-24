@@ -75,7 +75,7 @@ struct DraftPicker: View {
     }
 
     private var names: some View {
-        Chooser(Binding { current?.id ?? "" } set: { id in withAnimation(Move.small) { spot = id } }, drafts.items.map { Choice($0.id, label($0)) })
+        Chooser(Binding { current?.id ?? "" } set: { id in withAnimation(Move.small) { spot = id } }, drafts.items.map { Choice($0.id, label($0)) }, .track, wide: true)
     }
 
     private func about(_ item: Outcome.Drafts.Item) -> some View {

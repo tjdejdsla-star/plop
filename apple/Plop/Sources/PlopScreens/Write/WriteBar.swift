@@ -209,6 +209,11 @@ private struct WriteBox: View {
     // MARK: 누르기
 
     private func open() {
+        // 사진을 찍을 때만: 이 글을 쳐 둔 모습으로 연다
+        if let typed = UserDefaults.standard.string(forKey: "typed"), pen.isEmpty {
+            pen.text = typed
+            pen.isTyping = true
+        }
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened
