@@ -52,6 +52,20 @@ fn a_named_project_is_found() {
 }
 
 #[test]
+fn a_folder_macos_would_ask_about_is_left_alone_while_sending() {
+    let (h, s) = (home(), memory_store());
+    let p = make(&h, "Documents/GitHub/dotori", "package.json");
+    let find = || auto(&h, &s, "dotori 로그인 화면 고쳐 줘", &Spot::default());
+    assert_eq!(at(&find()), Some(p.as_path()));
+    fs::write(h.docs.join(crate::os::ASKS), "").unwrap();
+    assert_eq!(at(&find()), None);
+    let looks = look::Looks::default();
+    assert!(Look { s: &s, g: &h, looks: &looks, again: true }.browse("로그인", &Spot::default()).denied, "고르는 화면에는 못 본 곳이 있다고 알린다");
+    // 그 자리를 적어 주었으면 열어 보지 않고도 받는다
+    assert_eq!(h.describe(&p, "직접 지정").map(|f| f.kind), Some("폴더".into()));
+}
+
+#[test]
 fn two_folders_of_one_name_are_left_to_the_ai() {
     let (h, s) = (home(), memory_store());
     make(&h, "Projects/dotori", "package.json");

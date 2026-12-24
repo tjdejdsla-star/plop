@@ -1,6 +1,7 @@
 //! 프로젝트의 그림과 색(server/projhome.py 의 icon_path·look). 정해 둔 그림이 없으면 폴더에서 찾는다.
 use super::{fit, folders, rules};
 use crate::http::FileReply;
+use crate::os;
 use crate::prelude::*;
 use crate::result::files::PICTURE_CSP;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,9 @@ fn icon(s: &Store, name: &str) -> Option<PathBuf> {
 
 /// Xcode 앱의 아이콘 가운데 가장 큰 것.
 fn app_icon(dir: &Path) -> Option<PathBuf> {
+    if os::asks_first(dir) {
+        return None;
+    }
     let kids = |d: &Path| -> Vec<PathBuf> { std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect() };
     let near = kids(dir).into_iter().filter(|p| p.is_dir());
     let sets = near.flat_map(|d| std::iter::once(d.clone()).chain(kids(&d).into_iter().filter(|p| p.is_dir())));
