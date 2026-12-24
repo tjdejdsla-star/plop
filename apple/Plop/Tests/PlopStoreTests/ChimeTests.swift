@@ -47,8 +47,8 @@ import Testing
         var bell = Bell()
         let hides = try notice(["hide": true])
         let locked = try #require(bell.ring(try ask(), hides, .init(isLocked: true))?.chime)
-        #expect(!locked.text.contains("사진") && locked.buttons == nil && locked.info["open"] == "ask:12")
-        #expect(bell.ring(try ask(), hides, .init(isLocked: false))?.chime.text.contains("사진") == true)
+        #expect(locked.under.isEmpty && !locked.text.contains("폴더") && locked.buttons == nil && locked.info["open"] == "ask:12")
+        #expect(bell.ring(try ask(), hides, .init(isLocked: false))?.chime.under == "사진 고르기")
     }
 
     @Test func the_night_is_quiet_but_my_turn_still_rings() throws {

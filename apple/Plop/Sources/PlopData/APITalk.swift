@@ -151,20 +151,20 @@ public struct Sent: Readable {
     public var isHeld: Bool
     /// 이 말이 어디로 갔나.
     public var route: Route?
-    /// 여러 번 한 부탁이라 담아 두면 좋을 말.
-    public var often: String?
     /// 다른 컴퓨터가 받았으면 그 이름. 그때 위의 번호들은 모두 그쪽 것이다.
     public var mac: String?
+    /// 세 번째 보낸 같은 말. 저장해 두면 "/" 에서 바로 고른다.
+    public var habit: String?
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
+        habit = json["suggest_snippet"]["text"].line
         talk = json["talk"]["id"].int
         reply = json["talk"]["reply_id"].int ?? json["route"]["reply_id"].int
         thread = json["thread"].ref
         parts = json["parts"].list.compactMap { p in p.ref.map { Part(job: $0, thread: p["thread"].ref, title: p["title"].line) } }
         isHeld = json["held"].on
         route = Route(json["route"])
-        often = json["suggest_snippet"].line
         mac = json["mac"].line
     }
 }

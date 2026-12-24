@@ -7577,6 +7577,16 @@
         }
       }
     },
+    "누르면 물방울 심볼이 한 바퀴 돌아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press to spin the drops once"
+          }
+        }
+      }
+    },
     "누르면 빼요": {
       "localizations": {
         "en": {
@@ -12831,6 +12841,16 @@
         }
       }
     },
+    "변경 파일  %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed files  %lld"
+          }
+        }
+      }
+    },
     "변경 파일 없음": {
       "localizations": {
         "en": {
@@ -15351,6 +15371,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "System Settings"
+          }
+        }
+      }
+    },
+    "시스템 설정 → 개인정보 보호 및 보안 → %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Settings → Privacy & Security → %@"
           }
         }
       }
@@ -21367,6 +21397,16 @@
         }
       }
     },
+    "저장해 두기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save it"
+          }
+        }
+      }
+    },
     "저장했어요": {
       "localizations": {
         "en": {
@@ -26323,6 +26363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Items you allow on a card appear here"
+          }
+        }
+      }
+    },
+    "확인 필요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs a look"
           }
         }
       }

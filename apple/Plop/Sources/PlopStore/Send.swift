@@ -146,7 +146,7 @@ extension Plop {
             remark(line, sent)
             if line.thread == nil { follow(line, sent) }
             if line.isHome { sorting.took(line.id, sent) }
-            if let often = sent.often { suggest(often, project: line.project) }
+            offer(sent.habit, project: line.project)
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다

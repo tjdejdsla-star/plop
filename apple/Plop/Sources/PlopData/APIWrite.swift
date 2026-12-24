@@ -129,6 +129,8 @@ extension API {
     public static func slash(_ word: String, project: String? = nil) -> Query<[Hit]> {
         .list(get("/slash", ["q": word, "project": project]), at: "items")
     }
+    /// 자주 쓰는 부탁으로 저장한다.
+    public static func keep(habit text: String, project: String?) -> Call { post("/snippets", ["text": .string(text), "project": JSON(project)]) }
 
     /// 고를 수 있는 폴더. `words` 는 찾는 이름이나 길.
     public static func folders(_ words: String, project: String?, thread: Int?) -> Query<[WorkFolder]> {

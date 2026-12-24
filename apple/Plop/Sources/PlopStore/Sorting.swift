@@ -164,14 +164,4 @@ extension Plop {
             } catch { tell(error.isPassing ? say("옮기지 못했어요") : error.line, .fault) }
         }
     }
-
-    /// 여러 번 한 부탁이면 담아 두라고 한다. 답과 겹쳐 뜨지 않게 조금 뒤에.
-    func suggest(_ phrase: String, project: String?) {
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(2500))
-            self?.tell(say("자주 쓰는 부탁이에요"), press: say("저장해 두기")) { [weak self] in
-                self?.act(API.keep(phrase: phrase, project: project), saying: say("저장했어요. / 를 치면 나와요")) { _ in }
-            }
-        }
-    }
 }

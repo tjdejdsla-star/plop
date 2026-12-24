@@ -28,14 +28,15 @@ struct MadePane: View {
     @State private var stack: [Place] = []
     /// 다시 불러오려고 새로 짓는 번호.
     @State private var round = 0
-    @State private var isTelling = false
+    @State private var telling = Telling(isBeside: false)
     @Environment(Plop.self) private var plop
 
     var body: some View {
+        let told = AsideTold(plop: plop, thread: thread, job: made.job, files: telling.files, press: press), fits = Telling.fits(width, stack.isEmpty ? part : nil)
+        let isBeside = telling.isBeside && fits && told.isWorth
         VStack(spacing: 0) {
             AsideTabs(part: stack.isEmpty ? part : nil, job: made.job, width: width) { (part, stack) = ($0, []) } tail: {
-                DeskButton(.info, say("세부 정보"), size: 13) { isTelling = true }
-                    .popover(isPresented: $isTelling, arrowEdge: .bottom) { AsideTold(studio: studio, thread: thread, job: made.job) { isTelling = false } }
+                TellButton(telling: $telling, fits: fits, isShown: isBeside)
             }
             if let top = stack.last {
                 PlaceView(top).id(top).environment(\.leave, Leave { stack.removeLast() })
@@ -45,10 +46,20 @@ struct MadePane: View {
                     .id("\(part.rawValue)/\(round)")
                     .environment(\.leave, nil)
                     .environment(\.leafFoot, foot)
+                    .beside(told, isBeside, width: width)
             }
         }
         .environment(\.go, Go { if $0.isBeside { stack.append($0) } else { studio.go($0) } })
-        .task { if let job = made.job { await plop.work.page(job: job).watch() } }
+        .tells(told, $telling)
+    }
+
+    private func press(_ press: AsideTold.Press) {
+        telling.isOpen = false
+        switch press {
+        case .changes: part = .changes
+        case .row(let row): if let job = row.job { stack.append(.result(job)) }
+        case .job(let job): stack.append(.job(job))
+        }
     }
 
     private var thread: Int? { made.job.flatMap { plop.work.page(job: $0).value?.thread } }

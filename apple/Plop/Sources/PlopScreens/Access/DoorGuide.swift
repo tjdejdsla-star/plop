@@ -65,6 +65,8 @@ public struct DoorSteps: View {
     private let close: () -> Void
     @State private var pane = Pane.files
     @State private var isOpened = false
+    /// 열어 달라고 했는데 열리지 않았다. 사람이 찾아갈 길을 적어 준다.
+    @State private var isShut = false
     @State private var isLooking = false
     @Environment(\.openURL) private var open
     @Environment(\.accessibilityReduceMotion) private var isCalm
@@ -85,7 +87,7 @@ public struct DoorSteps: View {
                 Menu {
                     ForEach(Pane.allCases, id: \.self) { one in
                         if one == .disk { Divider() }
-                        Button(name(one, access)) { (pane, isOpened) = (one, false) }
+                        Button(name(one, access)) { (pane, isOpened, isShut) = (one, false, false) }
                     }
                 } label: {
                     Text(name(pane, access)).font(.system(size: 13, weight: .medium))
@@ -104,7 +106,7 @@ public struct DoorSteps: View {
                     step(3, isOn(access) ? say("권한 확인됨") : say("plop에서 다시 확인"), access) {
                         Text(hint(access, holder)).font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(2)
                     }
-                    if plop.reach == .away { Text(say("이 Mac의 plop 서버에 연결하세요.")).font(.system(size: 12)).foregroundStyle(.orange) }
+                    if let trouble = trouble(access) { Text(trouble).font(.system(size: 12)).foregroundStyle(.orange) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -180,7 +182,10 @@ public struct DoorSteps: View {
 
     private func openSettings() {
         if let door {
-            Task { isOpened = await plop.open(access: door).value }
+            Task {
+                isOpened = await plop.open(access: door).value
+                isShut = !isOpened
+            }
         } else if let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             open(page)
             isOpened = true
@@ -243,6 +248,11 @@ public struct DoorSteps: View {
         case .accessibility where access?.isByHand == true && !isOn(access): return say("아래 + 로 ‘\(name)’ 추가 후, 다룰 앱을 고르세요.")
         case .accessibility, .screen, .disk: return isOn(access) ? say("‘\(name)’ 허용됨") : say("‘\(name)’을 켜세요. 목록에 없으면 아래 아이콘을 끌어 놓으세요.")
         }
+    }
+
+    private func trouble(_ access: Access?) -> String? {
+        if plop.reach == .away { return say("이 Mac의 plop 서버에 연결하세요.") }
+        return isShut ? say("시스템 설정 → 개인정보 보호 및 보안 → \(name(pane, access))") : nil
     }
 
     private func hint(_ access: Access?, _ holder: Keyholder?) -> String {

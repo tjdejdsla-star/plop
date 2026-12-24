@@ -7,11 +7,19 @@ typealias Cover = (_ keeps: Bool) -> Void
 /// 아래에 잠깐 띄우는 한 마디.
 public struct Word: Identifiable, Equatable {
     public enum Kind { case plain, fault, undo }
+    /// 말 옆의 단추 하나. 되돌리기는 `Kind.undo` 가 스스로 갖는다.
+    public struct Button {
+        public let title: String
+        /// 어디로 데려가는 단추. 그러면 알림 줄 어디를 눌러도 간다.
+        public var isWay = false
+        public let press: () -> Void
+    }
     public let id: Int
     public var text: String
     public var kind: Kind
-    /// 그 옆의 단추. 되돌리기는 여기 적지 않는다.
-    public var press: String?
+    public var button: Button?
+
+    public static func == (left: Word, right: Word) -> Bool { left.id == right.id }
 }
 
 /// 되돌릴 수 있는 동안 기다리는 것 하나.
@@ -104,19 +112,6 @@ extension Plop {
         act(back.call, refresh: back.refresh) { if $0 != nil { back.refresh() } }
     }
 
-    /// 떠 있는 말의 단추를 누른다.
-    public func press(_ word: Word) {
-        guard let next, next.word == word.id else { return }
-        self.next = nil
-        next.act()
-    }
-
-    /// 단추 하나가 달린 말. 4초 동안 떠 있다.
-    func tell(_ text: String, press: String, _ act: @escaping () -> Void) {
-        next = (tell(text, for: .seconds(4)), act)
-        word?.press = press
-    }
-
     /// 앱이 닫히거나 뒤로 갈 때. 되돌리기를 기다리던 것까지, 누른 것을 다 보낼 때까지 기다린다.
     func commit() async {
         if let deed = takeDeed() { act(deed) }
@@ -140,7 +135,7 @@ extension Plop {
 
     /// 한 마디 띄운다. 되돌리기는 그 일이 끝날 때까지(`time` 이 없으면), 나머지는 읽을 만큼만.
     @discardableResult
-    func tell(_ text: String, _ kind: Word.Kind = .plain, for time: Duration? = nil) -> Int {
+    public func tell(_ text: String, _ kind: Word.Kind = .plain, for time: Duration? = nil) -> Int {
         words += 1
         let id = words
         word = Word(id: id, text: text, kind: kind)
@@ -152,6 +147,12 @@ extension Plop {
             word = nil
         }
         return id
+    }
+
+    /// 한 마디와 그 옆의 단추. 되돌리기만큼 머문다.
+    public func tell(_ text: String, _ button: String, isWay: Bool = false, press: @escaping () -> Void) {
+        let id = tell(text, for: Self.undoTime)
+        if word?.id == id { word?.button = Word.Button(title: button, isWay: isWay, press: press) }
     }
 
     /// 묻고 답을 받는다. 안 되면 까닭을 말하고 nil.
