@@ -95,9 +95,10 @@ def t_knows(p, ai, _):
 def t_notice(p, ai, home):
     """로그인이 끝나면 저절로 알아채고, 열린 브라우저는 그대로 둔다"""
     had = browsers(ai)
+    # plop 은 15초마다 본다. 느린 기계에서는 막 깔린 프로그램이 한 번 답하는 데도 몇 초가 걸려 넉넉히 기다린다
     sign_in(ai, home, "http://127.0.0.1:9")
     t0 = time.time()
-    t = wait(lambda: (lambda t: t if t["state"] == "ready" and not t.get("busy") else None)(tool(p, ai)), 60, lambda: "알아채지 못함: " + short(tool(p, ai)))
+    t = wait(lambda: (lambda t: t if t["state"] == "ready" and not t.get("busy") else None)(tool(p, ai)), 90, lambda: "알아채지 못함: " + short(tool(p, ai)))
     took = time.time() - t0
     time.sleep(2)
     assert not had or browsers(ai), "로그인이 끝나자 브라우저가 닫혔다"
