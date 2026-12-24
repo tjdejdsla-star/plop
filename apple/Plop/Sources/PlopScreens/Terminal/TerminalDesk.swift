@@ -33,7 +33,7 @@ public struct TerminalDesk: View {
             } else if let job {
                 JobOutput(job: job)
             } else {
-                Tape { Text(say("열린 터미널 없음")).foregroundStyle(Tone.muted) }
+                TapeWords { Text(say("열린 터미널 없음")).foregroundStyle(Tone.muted) }
                 TapeFoot(isReadOnly: true, exit: nil)
             }
         }
@@ -162,7 +162,7 @@ private struct JobOutput: View {
     var body: some View {
         VStack(spacing: 0) {
             if output.isEmpty {
-                Tape {
+                TapeWords {
                     if isOver { Text(last?.isAlive == false ? say("출력 없음") : say("출력 수신 실패")).foregroundStyle(Tone.muted) }
                 }
             } else {
@@ -182,7 +182,7 @@ private struct JobOutput: View {
 }
 
 /// 글이 놓이는 바탕에 적는 말.
-private struct Tape<Words: View>: View {
+private struct TapeWords<Words: View>: View {
     @ViewBuilder let words: Words
 
     var body: some View { words.padding(17).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
