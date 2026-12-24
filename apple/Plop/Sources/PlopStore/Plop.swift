@@ -57,6 +57,8 @@ import PlopData
     @ObservationIgnored private var isShown = false
     /// 내 차례에 답한 것이 잘 받아들여질 때마다 하나씩 는다. 로고가 이것을 보고 한 번 눌렸다 돌아온다.
     public internal(set) var cheers = 0
+    /// 방금 새로 생긴 일. 창이 아래 알림 줄로 말한다.
+    public internal(set) var happened: Happening?
     /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다). 비어 있다고 말해도 되는 때다.
     public private(set) var isTold = false
     /// 이 컴퓨터의 것을 한 번이라도 봤다(지난번에 남긴 것도 친다). 닿지 않아도 보일 것이 있다.
@@ -181,6 +183,8 @@ import PlopData
     }
 
     private func take(_ world: World) {
+        // 처음 받은 것은 새로 생긴 일이 아니다
+        if isTold { note(from: truth, to: world) }
         truth = world
         if !hasSeen { hasSeen = true }
         streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }

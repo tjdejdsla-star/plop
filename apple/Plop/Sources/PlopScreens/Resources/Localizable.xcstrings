@@ -6881,6 +6881,16 @@
         }
       }
     },
+    "누르면 물방울 심볼이 한 바퀴 돌아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press to spin the drops once"
+          }
+        }
+      }
+    },
     "누르면 물방울이 삼켜요": {
       "localizations": {
         "en": {
@@ -14095,6 +14105,16 @@
         }
       }
     },
+    "시스템 설정 → 개인정보 보호 및 보안 → %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Settings → Privacy & Security → %@"
+          }
+        }
+      }
+    },
     "시스템 설정 열기": {
       "localizations": {
         "en": {
@@ -19453,6 +19473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete saved password"
+          }
+        }
+      }
+    },
+    "저장해 두기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save it"
           }
         }
       }

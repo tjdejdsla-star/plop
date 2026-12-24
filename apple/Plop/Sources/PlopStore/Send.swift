@@ -135,6 +135,7 @@ extension Plop {
             let sent = try await wire.ask(API.send(line))
             if let mac = sent.mac { return hand(line, to: mac) }
             if line.thread == nil { follow(line, sent) }
+            offer(sent.habit, project: line.project)
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다

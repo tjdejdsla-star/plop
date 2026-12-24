@@ -40,9 +40,10 @@ struct TabStrip: View {
         }
         .padding(.horizontal, 10)
         .deskHead()
-        .onChange(of: Seen(tabs: studio.tabs.all, rows: plop.threads.bench.value, now: studio.scene.main), initial: true) {
+        .onChange(of: Seen(tabs: studio.tabs.all, rows: plop.threads.bench.value, now: studio.scene.main), initial: true) { old, new in
             faces = TabFace.all(studio, plop)
-            seed(project)
+            // 그 자리에서 탭을 다 닫은 것은 닫은 채로 둔다
+            if old == new || old.now != new.now || old.rows == nil { fill(project) }
         }
     }
 
@@ -106,10 +107,11 @@ struct TabStrip: View {
         ].filter { !$0.isEmpty }
     }
 
-    /// 프로젝트를 처음 열면 맨 앞의 스레드 셋을 탭으로 펴 둔다.
-    private func seed(_ project: String?) {
-        guard let project, let rows = plop.threads.board.rooms[project], !rows.isEmpty else { return }
-        if studio.tabs.seed(project, faces.allSatisfy { $0.id == studio.thread } ? rows.prefix(3).map(\.id) : [], before: studio.thread) { faces = TabFace.all(studio, plop) }
+    /// 프로젝트의 대화로 왔는데 열어 둔 탭이 없으면 맨 앞의 스레드 셋을 펴 둔다.
+    private func fill(_ project: String?) {
+        guard studio.thread == nil, faces.isEmpty, let project, !project.isEmpty else { return }
+        studio.tabs.add((plop.threads.board.rooms[project] ?? []).prefix(3).map(\.id))
+        faces = TabFace.all(studio, plop)
     }
 
     // MARK: 끌어 옮기기

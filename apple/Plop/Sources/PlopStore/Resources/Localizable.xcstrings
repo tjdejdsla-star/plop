@@ -311,12 +311,32 @@
         }
       }
     },
+    "끝난 일 %lld개가 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld things finished"
+          }
+        }
+      }
+    },
     "끝났어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Finished"
+          }
+        }
+      }
+    },
+    "끝났어요 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done · %@"
           }
         }
       }
@@ -447,6 +467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A job stopped"
+          }
+        }
+      }
+    },
+    "멈춘 일이 있어요 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something stopped · %@"
           }
         }
       }
@@ -661,6 +691,16 @@
         }
       }
     },
+    "아이폰에서도 이어 볼 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can pick this up on your iPhone too"
+          }
+        }
+      }
+    },
     "알림": {
       "localizations": {
         "en": {
@@ -739,6 +779,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "자주 쓰는 부탁이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You ask for this often"
+          }
+        }
+      }
+    },
+    "저장했어요. / 를 치면 나와요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Type / to find it"
           }
         }
       }
