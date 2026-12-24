@@ -30,7 +30,7 @@ fn a_post_is_read_with_all_its_pictures() {
     {
         assert!(said.contains(has), "{has}: {said}");
     }
-    let first = conf::attach_dir().join("인스타그램/AbCdEfGh1/01.png");
+    let first = conf::attach_dir().join("인스타그램").join("AbCdEfGh1").join("01.png");
     assert!(first.is_file() && said.contains(&first.display().to_string()));
     drop(site);
     // 다시 보내면 받아 둔 것을 쓴다
@@ -110,6 +110,10 @@ fn the_real_sites_still_answer_in_the_shapes_we_read() {
     let web = Web::default();
     let found = photos::search(&web, "레서판다", 3);
     println!("[웹 사진] {}장: {}", found.files.len(), found.say);
+    if found.files.is_empty() {
+        let seen = web.get("https://search.daum.net/search?w=img&q=%ED%8C%90%EB%8B%A4", &net::TEXT);
+        println!("[검색 쪽] {:?}", seen.map(|g| (g.url, g.ctype, g.body.len(), head(&String::from_utf8_lossy(&g.body), 1500))));
+    }
     println!("[유튜브] {:?}", film::words(&web, &film::Film::of("https://www.youtube.com/watch?v=jNQXAC9IVRw").unwrap()));
     for url in ["https://www.instagram.com/p/BsOGulcndj-/", "https://www.pinterest.com/pinterest/official-news/"] {
         println!("[{url}]\n{}\n", head(&told(&web, url), 1500));

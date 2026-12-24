@@ -1108,5 +1108,10 @@
   "이 PC": "This PC",
   "{1} 의 plop": "plop on {1}",
   "{1} 의 plop 에게 한 줄 보내기": "Send a line to plop on {1}",
-  "{1}쪽": "Page {1}"
+  "{1}쪽": "Page {1}",
+  "밖의 PC 에서 집 컴퓨터의 plop 을 그대로 쓸 수 있어요. 설정 > PC > 기기에서 연결하세요": "Use the plop on your computer at home from another PC. Connect them in Settings > PC > Devices",
+  "폰에서 이 PC 의 화면을 보고 다룰 수 있어요": "See and control this PC’s screen from your phone",
+  "Google 일정과 메일을 지켜보고, 메일을 보내고 Drive 에 올려요": "Watches your Google calendar and mail, sends mail and uploads to Drive",
+  "한글 문서를 바로 미리 보고, 웹의 사진을 답에 띄워요": "Previews Hangul documents and shows pictures from the web in answers",
+  "첫 답이 더 빨리 나와요": "The first answer comes sooner"
 }

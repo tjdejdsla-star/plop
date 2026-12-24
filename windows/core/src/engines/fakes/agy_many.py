@@ -21,6 +21,23 @@ def answer(by, text, turn=1):
     say({"event": "result", "result": {"status": "SUCCESS", "response": text, "usage": usage}})
 
 
+def acp():
+    """윈도우에서 .cmd 로 켤 때 plop 이 한 번 묻는 길. 글이 명령줄이 아니라 JSON-RPC 로 온다."""
+    results = {"initialize": {"protocolVersion": 1, "agentCapabilities": {}}, "session/new": {"sessionId": session}}
+    for line in sys.stdin:
+        asked = json.loads(line)
+        if asked.get("method") == "session/prompt":
+            by = json.dumps({"by": "cold"}) if "JSON Schema" in line else "cold"
+            update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": by}}
+            say({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session, "update": update}})
+            say({"jsonrpc": "2.0", "id": asked["id"], "result": {"stopReason": "end_turn"}})
+        elif "id" in asked:
+            say({"jsonrpc": "2.0", "id": asked["id"], "result": results.get(asked.get("method"), {})})
+
+
+if args[0] == "acp":
+    acp()
+    sys.exit()
 if old and "--agent" in args:
     say({"event": "result", "result": {"status": "ERROR", "error": "failed to construct executor: unknown agent " + args[args.index("--agent") + 1]}})
     sys.exit(1)
