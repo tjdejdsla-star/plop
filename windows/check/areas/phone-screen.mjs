@@ -119,10 +119,15 @@ async function cut(t, phone) {
     await t.press(s3('swcut'));
     await closed();
   });
-  if (WIN) await t.check('끊기: PC 에 떠 있는 표시에는 누가 보는지 적혀 있고, 거기서 눌러도 폰의 화면이 바로 닫히고 표시가 걷힘', async () => {
+  await t.check('끊은 뒤: 곧바로는 다시 열리지 않고, 조금 뒤에는 암호를 넣어 다시 볼 수 있음', async () => {
+    await phone.open();
+    await phone.says(/PC 에서 화면 보기를 끊었어요/);
+    await phone.waitForTimeout(10500);   // sight.rs 의 SHUT_OUT
     await phone.open();
     await login(phone, (await screen(t)).password);
     await t.sees(s3('swcut'), 20);
+  });
+  if (WIN) await t.check('끊기: PC 에 떠 있는 표시에는 누가 보는지 적혀 있고, 거기서 눌러도 폰의 화면이 바로 닫히고 표시가 걷힘', async () => {
     if (!t.plop.cut().includes(PHONE)) throw Error('표시에 누가 보는지 적혀 있지 않아요');
     await closed();
   });
