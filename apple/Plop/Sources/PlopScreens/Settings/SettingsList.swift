@@ -139,12 +139,14 @@ struct Troubles: View {
 struct TroubleLines: View {
     private static let side = pick(Space.row, Space.row + 2)
     @Environment(Plop.self) private var plop
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ForEach(plop.home.problems) { problem in
             HStack(spacing: 10) {
                 if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).accessibilityHidden(true) }
-                Text(problem.text).type(.row, pick(.medium, .regular), tight: true).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(2)
+                Text(problem.text).type(.row, pick(.medium, .regular), tight: true).foregroundStyle(pick(Tone.text, Tone.strong))
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 Spacer(minLength: 8)
                 if let label = problem.fixLabel { GlassButton(label, size: .small) { plop.fix(problem: problem.id) } }
             }

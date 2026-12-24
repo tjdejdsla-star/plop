@@ -18,7 +18,7 @@ public struct ProjectMark: View {
     public var body: some View {
         Image(systemName: own[name] ?? ProjectSymbol.of(name))
             .symbolRenderingMode(.monochrome)
-            .font(.system(size: size * TypeStep.head.factor(textSize), weight: weight))
+            .font(.system(size: size * TypeStep.markFactor(textSize), weight: weight))
             .accessibilityHidden(true)
     }
 }
