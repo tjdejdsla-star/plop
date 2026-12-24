@@ -214,11 +214,12 @@ extension EnvironmentValues {
 
 extension ContainerValues {
     @Entry var rowLine: CGFloat?
+    @Entry var rowLineHeight: CGFloat = 1
 }
 
 public extension View {
-    /// `Rows` 안에서 이 줄 아래의 선이 시작할 자리.
-    func rowLine(from: CGFloat) -> some View { containerValue(\.rowLine, from) }
+    /// `Rows` 안에서 이 줄 아래의 선이 시작할 자리와 굵기.
+    func rowLine(from: CGFloat, height: CGFloat = 1) -> some View { containerValue(\.rowLine, from).containerValue(\.rowLineHeight, height) }
 
     /// 안의 줄을 낮고 촘촘하게. Mac 의 프로젝트 나무와 작은 메뉴에 쓴다.
     func denseRows() -> some View { environment(\.rowRoom, .dense) }
@@ -256,7 +257,9 @@ public struct Rows<Content: View>: View {
                 ForEach(rows) { row in
                     row
                     if isLined, row.id != rows.last?.id {
-                        Hairline(from: row.containerValues.rowLine ?? inset, pick(Tone.rule, Tone.line)).padding(.trailing, pick(0, -Space.side)).padding(.bottom, -1)
+                        let height = row.containerValues.rowLineHeight
+                        Hairline(from: row.containerValues.rowLine ?? inset, pick(Tone.rule, Tone.line), height: height)
+                            .padding(.trailing, pick(0, -Space.side)).padding(.bottom, -height)
                     }
                 }
             }

@@ -103,19 +103,21 @@ struct Troubles: View {
 }
 
 struct TroubleLines: View {
+    private static let side = pick(Space.row, Space.row + 2)
     @Environment(Plop.self) private var plop
 
     var body: some View {
         ForEach(plop.home.problems) { problem in
             HStack(spacing: 10) {
-                if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).frame(width: 8).accessibilityHidden(true) }
+                if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).accessibilityHidden(true) }
                 Text(problem.text).type(.row, pick(.medium, .regular), tight: true).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(2)
                 Spacer(minLength: 8)
                 if let label = problem.fixLabel { GlassButton(label, size: .small) { plop.fix(problem: problem.id) } }
             }
-            .padding(.horizontal, Space.row)
+            .padding(.horizontal, Self.side)
             .padding(.vertical, 2)
             .frame(minHeight: pick(41, 44))
+            .rowLine(from: pick(0, Self.side), height: pick(1, 0.5))
         }
     }
 }
