@@ -129,7 +129,8 @@ public struct Grant: Readable, Identifiable {
 
 /// 지나간 허용 하나.
 public struct Passed: Readable, Identifiable {
-    public enum Way: String, Sendable { case auto, asked, denied, full = "super" }
+    /// `waiting` 은 아직 답을 기다리는 것, `missed` 는 답이 없어 하지 않고 넘어간 것.
+    public enum Way: String, Sendable { case auto, asked, denied, full = "super", waiting, missed }
     public let id: Int
     public var title: String
     /// 어느 일에서 나온 것인지.
@@ -143,9 +144,17 @@ public struct Passed: Readable, Identifiable {
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
-        let way = json["kind"].text.flatMap(Way.init) ?? .asked
+        var way = json["kind"].text.flatMap(Way.init) ?? .asked
         // 본체는 고르는 물음도 함께 준다. 권한을 물은 것이 아니다
-        if way == .asked, json["label"].line == nil { return nil }
+        if way == .asked {
+            guard json["label"].line != nil else { return nil }
+            // 허용하지 않은 것을 허용했다고 적지 않는다
+            switch json["status"].text {
+            case "pending": way = .waiting
+            case "expired": way = .missed
+            default: break
+            }
+        }
         self.id = id
         self.way = way
         from = json["from"].line

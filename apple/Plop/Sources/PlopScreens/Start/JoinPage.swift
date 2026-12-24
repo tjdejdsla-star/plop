@@ -18,7 +18,8 @@ struct JoinPage<Content: View>: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 410, minHeight: min(room.size.height, 824))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 24)
+                // 화면을 확대해 쓰는 작은 폰
+                .padding(.horizontal, room.size.width < 360 ? Space.card : Space.wide)
                 .frame(maxWidth: .infinity, minHeight: room.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)

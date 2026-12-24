@@ -192,6 +192,8 @@ private struct PassedRow: View {
         case .asked: say("물어서 허용")
         case .denied: say("거절")
         case .full: Level.full.name
+        case .waiting: say("물음")
+        case .missed: say("답 없음")
         }
     }
 
