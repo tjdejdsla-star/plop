@@ -16,7 +16,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
     case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
     // 담기
-    case mic, stop = "stop.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
+    case mic, stop = "stop.fill", pause = "pause.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
     case pin, unpin = "pin.slash", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
     case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"

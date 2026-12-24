@@ -188,11 +188,9 @@
   "라이트 모드 낮": "light day",
   "밝기를 시스템과 같게": "Match system appearance",
   "자동 모드": "auto system mode",
-  "하던 일 모두 멈추기": "Pause all tasks",
-  "일시정지 그만": "pause stop hold",
+  "하던 일 모두 멈추기": "Stop all tasks",
   "멈춘 일 다시 시작하기": "Resume all tasks",
   "재개 이어서": "resume continue",
-  "하던 일을 모두 멈췄어요": "All tasks are paused",
   "다시 시작했어요": "Resumed",
   "“%@” 프로젝트가 없어요": "There’s no project called “%@”",
   "지웠거나 이름이 바뀌었을 수 있어요": "It may have been deleted or renamed",
@@ -200,5 +198,9 @@
   "펼침": "Expanded",
   "접힘": "Collapsed",
   "다른 컴퓨터": "Other computers",
-  "먼저 맡을 AI": "First choice of AI"
+  "먼저 맡을 AI": "First choice of AI",
+  "새 일 잠시 멈추기": "Pause new tasks",
+  "일시정지": "pause hold",
+  "그만 중지 취소": "stop cancel end",
+  "새 일을 시작하지 않아요. 하던 일은 끝까지 해요": "New tasks won't start. Running tasks will finish."
 }

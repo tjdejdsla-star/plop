@@ -9,7 +9,7 @@ fi
 if [ -z "$PLOP_CORE" ]; then
     built="${CARGO_TARGET_DIR:-$SRCROOT/build/core}"
     # Xcode 가 물려주는 환경(SDK 자리, 도구 자리)은 앱의 것이라, 본체는 깨끗한 환경에서 짓는다
-    env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin" CARGO_TARGET_DIR="$built" \
+    env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin" CARGO_TARGET_DIR="$built" PLOP_VERSION="$MARKETING_VERSION" \
         cargo build --release --manifest-path "$SRCROOT/../windows/Cargo.toml" -p plop-core --bin plop-core --bin plop-cli
     PLOP_CORE="$built/release/plop-core"
 fi

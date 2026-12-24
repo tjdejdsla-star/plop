@@ -147,6 +147,8 @@ extension API {
     public static func order(jobs: [Int]) -> Call { post("/order", ["ids": .array(jobs.map(JSON.int))]) }
     /// 새 일을 시작하지 않게 멈추거나 다시 시작한다.
     public static func hold(_ on: Bool) -> Call { post("/worker", ["action": on ? "pause" : "resume"]) }
+    /// 하던 일과 기다리던 일을 모두 그만두고 새 일도 시작하지 않는다.
+    public static let stopAll = post("/worker", ["action": "stop_all"])
 }
 
 /// 일 하나를 펼친 것.

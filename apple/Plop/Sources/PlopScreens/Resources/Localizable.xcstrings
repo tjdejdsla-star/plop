@@ -3835,6 +3835,16 @@
         }
       }
     },
+    "그만 중지 취소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stop cancel end"
+          }
+        }
+      }
+    },
     "그만 지켜보기": {
       "localizations": {
         "en": {
@@ -8167,6 +8177,16 @@
         }
       }
     },
+    "모두 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop all"
+          }
+        }
+      }
+    },
     "모두 반영하기": {
       "localizations": {
         "en": {
@@ -10273,6 +10293,16 @@
         }
       }
     },
+    "새 일 잠시 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause new tasks"
+          }
+        }
+      }
+    },
     "새 일을 시작하지 않아요": {
       "localizations": {
         "en": {
@@ -10289,6 +10319,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No new tasks start. Work in progress finishes, and new tasks wait in line"
+          }
+        }
+      }
+    },
+    "새 일을 시작하지 않아요. 하던 일은 끝까지 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New tasks won't start. Running tasks will finish."
           }
         }
       }
@@ -14543,22 +14583,22 @@
         }
       }
     },
-    "일시 정지 멈춤 본체 다시 켜기 재시작": {
+    "일시 정지 멈춤 모두 멈추기 본체 다시 켜기 재시작": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "pause stop core restart"
+            "value": "pause stop all core restart"
           }
         }
       }
     },
-    "일시정지 그만": {
+    "일시정지": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "pause stop hold"
+            "value": "pause hold"
           }
         }
       }
@@ -18258,7 +18298,27 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pause all tasks"
+            "value": "Stop all tasks"
+          }
+        }
+      }
+    },
+    "하던 일과 기다리던 일을 모두 그만둬요. 멈춘 일은 스레드에서 다시 시작할 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends running and waiting tasks. You can start them again from their threads."
+          }
+        }
+      }
+    },
+    "하던 일까지 그만둬요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends the work in progress too"
           }
         }
       }
@@ -18269,16 +18329,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ongoing work is in the Workshop"
-          }
-        }
-      }
-    },
-    "하던 일을 모두 멈췄어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All tasks are paused"
           }
         }
       }

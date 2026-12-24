@@ -68,7 +68,8 @@ private struct BarHead: View {
             GlassButton(say("plop 열기"), size: .small) { show(nil) }
             BarMenu(.dots, say("더 보기")) {
                 [
-                    [MenuItem(glance.isPaused ? say("다시 시작") : say("잠시 멈추기"), sub: glance.isPaused ? nil : say("새 일을 시작하지 않아요")) { plop.hold(!glance.isPaused) }],
+                    [MenuItem(glance.isPaused ? say("다시 시작") : say("잠시 멈추기"), sub: glance.isPaused ? nil : say("새 일을 시작하지 않아요")) { plop.hold(!glance.isPaused) }]
+                        + (plop.work.going.isEmpty ? [] : [MenuItem(say("모두 멈추기"), sub: say("하던 일까지 그만둬요")) { plop.stopAll() }]),
                     [MenuItem(say("설정")) { show(.settings(nil)) }],
                     [MenuItem(say("plop 끄기"), sub: say("맡긴 일은 이어서 해요"), action: quit)],
                 ]

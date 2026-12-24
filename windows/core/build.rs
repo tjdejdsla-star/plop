@@ -181,7 +181,7 @@ fn main() {
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
     if for_mac() {
         let info = out.dir.join("Info.plist");
-        fs::write(&info, about::info(&env::var("CARGO_PKG_VERSION").unwrap())).unwrap();
+        fs::write(&info, about::info(&env::var("PLOP_VERSION").or(env::var("CARGO_PKG_VERSION")).unwrap())).unwrap();
         println!("cargo:rustc-link-arg-bin=plop-core=-Wl,-sectcreate,__TEXT,__info_plist,{}", info.display());
     }
 

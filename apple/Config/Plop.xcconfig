@@ -17,6 +17,8 @@ PLOP_FILES_NO = app.plop.nothing
 PLOP_FILES[config=Debug] = app.plop.nothing
 MARKETING_VERSION = 3.0.0
 CURRENT_PROJECT_VERSION = 1
+// 본체가 애플 칩의 것이라 앱도 같게 짓는다
+ARCHS[sdk=macosx*] = arm64
 DEVELOPMENT_TEAM =
 CODE_SIGN_STYLE = Automatic
 

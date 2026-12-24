@@ -401,6 +401,16 @@
         }
       }
     },
+    "멈출 일이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to stop"
+          }
+        }
+      }
+    },
     "멈췄어요. 앞의 결과로 돌아왔어요": {
       "localizations": {
         "en": {
@@ -597,6 +607,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already answered"
+          }
+        }
+      }
+    },
+    "일 %lld개를 모두 멈춰요": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stopping %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stopping all %lld tasks"
+                }
+              }
+            }
           }
         }
       }

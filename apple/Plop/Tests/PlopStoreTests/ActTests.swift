@@ -120,6 +120,18 @@ import Testing
         return (plop, fake, watching)
     }
 
+    @Test func stopping_everything_is_not_sent_while_it_can_be_undone() async throws {
+        let (plop, fake) = try await joined(["jobs": [["id": 1, "title": "표", "status": "running"], ["id": 2, "title": "글", "status": "queued"]]])
+        plop.stopAll()
+        #expect(plop.word?.kind == .undo && plop.work.isPaused)
+        plop.undo()
+        #expect(!plop.work.isPaused && fake.calls(.post).isEmpty)
+        plop.stopAll()
+        await plop.commit()
+        #expect(fake.calls(.post).map(\.path) == ["/worker"])
+        await plop.rest()
+    }
+
     @Test func a_deleted_thread_is_hidden_but_not_sent_while_it_can_be_undone() async throws {
         let (plop, fake, watching) = try await opened()
         defer { watching.cancel() }

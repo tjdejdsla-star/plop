@@ -194,6 +194,13 @@ extension Plop {
 
     public func moreDrafts(of job: Int, note: String? = nil) { act(API.moreDrafts(job: job, note: note)) }
     public func hold(_ on: Bool) { act(API.hold(on), guess { $0.isPaused = on }) }
+
+    /// 하던 일과 기다리던 일을 모두 그만둔다. 멈춘 일은 스레드에서 다시 시작할 수 있다.
+    public func stopAll() {
+        let count = work.going.count
+        guard count > 0 else { return remark(say("멈출 일이 없어요")) }
+        later(say("일 \(count)개를 모두 멈춰요"), API.stopAll, guess { $0.isPaused = true })
+    }
     public func order(jobs: [Int]) { act(API.order(jobs: jobs)) }
 
     /// 결과 카드의 단추. 화면이 해야 할 일(열기, 쓰는 칸)은 돌려준다.

@@ -12,7 +12,11 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// 판 번호. 앱 안에 담길 때는 그 앱의 번호를 받는다(apple/tools/embed-core.sh).
+pub const VERSION: &str = match option_env!("PLOP_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 pub type A = Arc<App>;
 
 pub struct App {

@@ -15,8 +15,9 @@ struct Match: Identifiable, Equatable {
         /// 찾은 것이 없으면 그 말로 바로 맡긴다.
         case ask(String)
         case light(Taste.Light)
-        /// 하던 일을 모두 멈추거나 다시 시작한다.
+        /// 새 일을 시작하지 않게 멈추거나 다시 시작한다.
         case hold(Bool)
+        case stopAll
     }
 
     let id: String
@@ -82,7 +83,8 @@ struct Command {
             Command(.light(.dark), say("화면을 어둡게"), .sun, say("다크 모드 밤")),
             Command(.light(.light), say("화면을 밝게"), .sun, say("라이트 모드 낮")),
             Command(.light(.system), say("밝기를 시스템과 같게"), .sun, say("자동 모드")),
-            Command(.hold(true), say("하던 일 모두 멈추기"), .stop, say("일시정지 그만")),
+            Command(.hold(true), say("새 일 잠시 멈추기"), .pause, say("일시정지")),
+            Command(.stopAll, say("하던 일 모두 멈추기"), .stop, say("그만 중지 취소")),
             Command(.hold(false), say("멈춘 일 다시 시작하기"), .retry, say("재개 이어서")),
         ]
     }

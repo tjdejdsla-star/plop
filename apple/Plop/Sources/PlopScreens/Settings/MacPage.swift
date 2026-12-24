@@ -58,6 +58,9 @@ private struct CoreGroup: View {
             LongRow(say("잠시 멈추기"), say("새 일을 시작하지 않아요. 하던 일은 끝까지 하고, 맡긴 것은 쌓아 둬요")) {
                 Knob(say("잠시 멈추기"), Binding { plop.work.isPaused } set: { plop.hold($0) })
             }
+            LongRow(say("모두 멈추기"), say("하던 일과 기다리던 일을 모두 그만둬요. 멈춘 일은 스레드에서 다시 시작할 수 있어요")) {
+                GlassButton(say("모두 멈추기"), size: .small) { plop.stopAll() }.disabled(plop.work.going.isEmpty)
+            }
         }
         .here("core")
     }
@@ -271,7 +274,7 @@ private struct MoreGroup: View {
 nonisolated extension SettingItem {
     static var mac: [SettingItem] {
         let both = [
-            SettingItem(.mac, at: "core", say("잠시 멈추기"), say("일시 정지 멈춤 본체 다시 켜기 재시작")),
+            SettingItem(.mac, at: "core", say("잠시 멈추기"), say("일시 정지 멈춤 모두 멈추기 본체 다시 켜기 재시작")),
             SettingItem(.mac, at: "awake", say("일하는 동안 깨워 두기"), say("잠자기 안 자게 카페인 전원")),
             SettingItem(.mac, at: "services", say("서비스"), say("서버 켜기 끄기 지켜보기")),
         ]
