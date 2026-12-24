@@ -1209,6 +1209,7 @@
   "{1} 에 닿지 못했어요({2}).": "Couldn't reach {1} ({2}).",
   "{1} 에 닿지 못했어요.": "Couldn't reach {1}.",
   "{1} 에 닿지 못했어요. 인터넷 연결을 확인해 주세요.": "Couldn't reach {1}. Check your internet connection.",
+  "인터넷에 연결되지 않아 {1} 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.": "Couldn't reach {1} because there's no internet connection. Check your connection and try again.",
   "{1} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.": "Couldn't reach {1}. Check that it's turned on.",
   "{1} 에 새 판을 넣었어요.": "Installed the new build on {1}.",
   "{1} 에 새 판을 넣을까요?\n앱 설치를 멈춰 둔 동안 고르지 않아서 아직 넣지 않았어요. 넣으려면 아래를 눌러 주세요.": "Add the new build to {1}?\nIt hasn't been added yet because you didn't choose while app installs were paused. To add it, press below.",

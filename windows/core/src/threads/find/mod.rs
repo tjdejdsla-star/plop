@@ -61,7 +61,7 @@ fn root_name(p: &Path) -> String {
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     match name.as_str() {
         "Downloads" => "다운로드".into(),
-        "Desktop" => "바탕 화면".into(),
+        "Desktop" => if cfg!(target_os = "macos") { "데스크탑" } else { "바탕 화면" }.into(),
         "Documents" => "문서".into(),
         "Pictures" => "사진".into(),
         "Screenshots" => "스크린샷".into(),

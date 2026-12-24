@@ -176,7 +176,12 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
     let Some((head, args)) = words.split_first() else { return Ok(()) };
     let name = base(head);
     // 무엇이 도는지 알 수 없다
-    if name.is_empty() || !literal(head) || head.contains(['{', '}', '\n']) {
+    let tests = matches!(head.as_str(), "[" | "[[" | "test");
+    if name.is_empty() || !(tests || literal(head)) || head.contains(['{', '}', '\n']) {
+        return Err(No);
+    }
+    // 견주는 말 속의 a[…] 는 껍질이 셈하면서 그 안의 명령을 돌린다
+    if tests && args.iter().any(|a| a.contains('[') && a.contains(['$', '`'])) {
         return Err(No);
     }
     if depth > DEEP {
