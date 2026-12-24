@@ -44,6 +44,10 @@ import PlopData
         public let mine: Int
         public let working: Int
     }
+    /// 목록 곁에 미리 보이는 줄. 아직 고르지 않았으면 맨 위의 것이다.
+    public var peek: Int?
+    /// 접히지 않고 보이는 줄을 차례대로.
+    public var open: [Bench] { piles.filter { !isFolded($0) }.flatMap(\.rows) }
     /// 스레드를 찾는 칸에 커서를 두어 달라는 부탁. 칸이 받으면 꺼진다.
     public var wantsFind = false
 
@@ -208,7 +212,7 @@ import PlopData
 
     /// 보이는 차례로 그다음 줄. 접힌 것은 건너뛰고, 끝에서는 처음으로 돌아온다.
     public func step(from id: Int?, by step: Int = 1) -> Int? {
-        let ids = piles.filter { !isFolded($0) }.flatMap(\.rows).map(\.id)
+        let ids = open.map(\.id)
         guard !ids.isEmpty else { return nil }
         guard let now = id.flatMap(ids.firstIndex) else { return step > 0 ? ids.first : ids.last }
         return ids[(now + step % ids.count + ids.count) % ids.count]

@@ -318,5 +318,9 @@
   "홈 처음": "home start",
   "화면을 밝게": "Light mode",
   "화면을 어둡게": "Dark mode",
-  "확인할 일 없음": "Nothing to check"
+  "확인할 일 없음": "Nothing to check",
+  "이전 대화": "Previous conversation",
+  "다음 대화": "Next conversation",
+  "이전 대화에 답장": "Reply to the previous conversation",
+  "다음 대화에 답장": "Reply to the next conversation"
 }
