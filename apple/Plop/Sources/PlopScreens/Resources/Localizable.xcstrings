@@ -1871,6 +1871,16 @@
         }
       }
     },
+    "AI %lld개": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld AIs"
+          }
+        }
+      }
+    },
     "AI %lld개 더 보기": {
       "localizations": {
         "en": {
@@ -3811,16 +3821,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "About plop"
-          }
-        }
-      }
-    },
-    "plop 에 맡기면 알아서 프로젝트로 묶여요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand work to plop and it sorts itself into projects"
           }
         }
       }
@@ -9145,6 +9145,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next month"
+          }
+        }
+      }
+    },
+    "다음 대화": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next conversation"
+          }
+        }
+      }
+    },
+    "다음 대화에 답장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to the next conversation"
           }
         }
       }
@@ -21425,6 +21445,26 @@
         }
       }
     },
+    "이전 대화": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous conversation"
+          }
+        }
+      }
+    },
+    "이전 대화에 답장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to the previous conversation"
+          }
+        }
+      }
+    },
     "이전 미리보기": {
       "localizations": {
         "en": {
@@ -26709,16 +26749,6 @@
         }
       }
     },
-    "프로젝트 방을 열어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens the project"
-          }
-        }
-      }
-    },
     "프로젝트 삭제": {
       "localizations": {
         "en": {
@@ -27137,16 +27167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Work in progress stops too."
-          }
-        }
-      }
-    },
-    "하다가 멈췄어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped partway"
           }
         }
       }

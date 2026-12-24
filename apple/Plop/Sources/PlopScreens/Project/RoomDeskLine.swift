@@ -10,6 +10,7 @@ struct RoomDeskLine: View {
     let pair: RoomPair
     let name: String
     @Environment(Plop.self) private var plop
+    @Environment(\.deskRoom) private var room
 
     var body: some View {
         switch pair.item {
@@ -22,11 +23,13 @@ struct RoomDeskLine: View {
             }
         case .sent(_, let lines, let entry, let receipt, _):
             let known = Dictionary((plop.threads.board.rooms[name] ?? []).map { ($0.id, $0) }) { first, _ in first }
-            WorkRows(rows: lines.map { line in WorkRows.Work(line, known[line.id], receipt?.parts.first { $0.thread == line.id }) }, room: name, entry: entry, receipt: receipt)
-            // 영수증이 있으면 결과가 줄 안에 보인다
-            if receipt == nil { ends }
+            VStack(spacing: room.gap) {
+                WorkRows(rows: lines.map { line in WorkRows.Work(line, known[line.id], receipt?.parts.first { $0.thread == line.id }) }, room: name, entry: entry, receipt: receipt)
+                // 영수증이 있으면 결과가 줄 안에 보인다
+                if receipt == nil { ends }
+            }
         case .ask(_, let line, let text, _, _, _): ResultLine(title: line.title, text: text, place: .thread(line.id))
-        case .done: ends
+        case .done: VStack(spacing: room.gap) { ends }
         case .started, .step: EmptyView()
         }
     }
@@ -57,7 +60,7 @@ private struct ResultLine: View {
             .padding(.horizontal, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(DimStyle())
+        .buttonStyle(.plain)
     }
 }
 
@@ -162,7 +165,7 @@ private struct WorkRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        if let row = line.row { face.threadMenu(row, hand) } else { face }
+        if let row = line.row { face.deskMenu(row, hand) } else { face }
     }
 
     private var face: some View {

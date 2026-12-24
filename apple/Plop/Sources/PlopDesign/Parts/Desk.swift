@@ -114,11 +114,14 @@ public struct BareMenu<Lines: View>: View {
     }
 
     public var body: some View {
-        Menu { lines } label: { Glyph(icon, 14).foregroundStyle(Tone.text).frame(width: 29, height: 29) }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(words)
+        Menu { lines } label: {
+            // 이름을 그림에도 단다. 밖에만 달면 시스템이 점 셋 그림의 제 이름("더 보기")을 읽을 때가 있다
+            Glyph(icon, 14).foregroundStyle(Tone.text).frame(width: 29, height: 29).accessibilityElement(children: .ignore).accessibilityLabel(words)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(words)
     }
 }
 

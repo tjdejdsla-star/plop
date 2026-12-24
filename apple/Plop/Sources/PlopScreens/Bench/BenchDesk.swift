@@ -8,21 +8,18 @@ import SwiftUI
 struct BenchDesk: View {
     @Environment(Plop.self) private var plop
     @State private var hand = Hand()
-    /// 미리 보는 줄. 아직 고르지 않았으면 맨 위의 것이다.
-    @State private var pick: Int?
     @State private var width: CGFloat = 0
 
     var body: some View {
         let board = plop.threads.board
-        let rows = board.piles.filter { !board.isFolded($0) }.flatMap(\.rows)
-        let now = rows.first { $0.id == pick } ?? rows.first
+        let now = board.open.first { $0.id == board.peek } ?? board.open.first
         let isWide = width >= 720
         HStack(spacing: 0) {
             BenchColumn(board: board, hand: hand, lit: isWide ? now?.id : nil)
                 .frame(width: isWide ? min(min(410, max(340, width * 0.31)), max(300, width - 420)) : nil)
             if isWide {
                 Tone.line.frame(width: 1)
-                BenchPeek(rows: rows, now: now, board: board, pick: $pick)
+                BenchPeek(board: board)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -54,7 +51,7 @@ private struct BenchColumn: View {
             if let room = board.room { BenchScope(room: room) { board.room = nil } }
             BenchFilters(board: board)
             Tone.line.frame(height: 1)
-            Loaded(plop.threads.bench) { _ in list } wait: { PlopDesign.Mark.running.frame(maxWidth: .infinity).padding() }
+            Loaded(plop.threads.bench, asLine: 16) { _ in list } wait: { PlopDesign.Mark.running.frame(maxWidth: .infinity).padding() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
@@ -147,31 +144,6 @@ private struct BenchColumn: View {
             await plop.threads.bench.reload()
             isBusy = false
         }
-    }
-}
-
-/// 한 프로젝트만 보는 중이라는 알약. 누르면 풀린다.
-private struct BenchScope: View {
-    let room: String
-    let drop: () -> Void
-
-    var body: some View {
-        Button(action: drop) {
-            HStack(spacing: 6) {
-                ProjectMark(room, 12).foregroundStyle(Tone.muted)
-                Text(room).type(13, .semibold).lineLimit(1)
-                Glyph(.close, 10, .semibold).foregroundStyle(Tone.muted)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Tone.well, in: Capsule())
-            .frame(minHeight: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(DimStyle())
-        .help(say("프로젝트 필터 해제"))
-        .accessibilityLabel(say("\(room) 필터 해제"))
-        .padding(.horizontal, 16)
     }
 }
 

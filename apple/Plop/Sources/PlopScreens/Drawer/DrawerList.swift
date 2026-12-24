@@ -20,13 +20,15 @@ public struct DrawerList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     DrawerHead()
-                    DrawerMenu()
+                    DrawerMenu(isShown: isShown)
                     DrawerFirst()
                     DrawerThreads()
                 }
                 .padding(.horizontal, 27)
                 .padding(.top, Space.large)
                 .padding(.bottom, 20)
+                // 손가락이 닿는 자리는 그림보다 넓어, 빈 오른쪽 끝을 눌러도 옆의 스레드가 열린다
+                .overlay(alignment: .trailing) { Color.clear.frame(width: 18).contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
             }
             .environment(\.reach, Reach { id in withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { reader.scrollTo(id) } })
         }

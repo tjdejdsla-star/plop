@@ -38,6 +38,7 @@ struct AddAccountPage: View {
                 Glyph(.next, 13, .semibold).foregroundStyle(Tone.trace)
             }
             .padding(.horizontal, Space.row)
+            .padding(.vertical, 6)
             .frame(minHeight: 60)
         }
         .rowLine(from: AccountSpot.lead, height: 0.5)

@@ -199,7 +199,7 @@ private struct TabButton: View {
 }
 
 /// 탭의 오른쪽 누르기 메뉴.
-private struct TabMenu {
+struct TabMenu {
     let id: Int
     let isPinned: Bool
     let studio: Studio
@@ -209,7 +209,8 @@ private struct TabMenu {
     /// 지금 보이는 탭들. 다른 프로젝트의 탭은 건드리지 않는다.
     let near: [Int]
 
-    var groups: [[MenuItem]] { [open + seen, whole] }
+    var groups: [[MenuItem]] { [ways, whole] }
+    var ways: [MenuItem] { open + seen }
 
     private var open: [MenuItem] { studio.thread == id ? [] : [MenuItem(say("대화 열기"), .talk) { studio.go(.thread(id)) }] }
 

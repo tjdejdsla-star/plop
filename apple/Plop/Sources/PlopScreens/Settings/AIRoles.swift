@@ -169,6 +169,7 @@ private struct RoleRow: View {
         .contentShape(Rectangle())
         .onHover { over in withAnimation(.easeOut(duration: 0.12)) { isOver = over } }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
         .accessibilityAction(named: say("앞으로")) { if isOrdered, let at, at > 0 { change(.move(-1)) } }
         .accessibilityAction(named: say("뒤로")) { if isOrdered, let at, at < count - 1 { change(.move(1)) } }
     }

@@ -8,7 +8,7 @@ public extension View {
     }
 
     /// 누른 단추 바로 옆에 작은 판을 띄운다. 바깥을 누르거나 esc 로 닫힌다.
-    /// `GlassButton(.dots, "더 보기") { open = true }.popup($open) { MenuList([…]) }`
+    /// 고르는 줄뿐이면 이것이 아니라 시스템의 `Menu` 에 `MenuLines` 를 넣는다.
     func popup<Content: View>(_ open: Binding<Bool>, _ way: PopupWay = .beside, @ViewBuilder _ content: @escaping () -> Content) -> some View {
         modifier(PopupSource(open: open, way: way, content: content))
     }
@@ -55,18 +55,6 @@ private struct PopupSource<Panel: View>: ViewModifier {
             if open { shown = Popup(id: id, anchor: anchor, way: way, content: AnyView(content()), close: { open = false }) }
         }
     }
-}
-
-/// 판 안에서 스스로 닫을 때 부른다. `@Environment(\.closePopup) private var close`
-public struct PopupClose: Equatable {
-    var id: UUID?
-    var act: () -> Void = {}
-    public func callAsFunction() { act() }
-    public static func == (left: PopupClose, right: PopupClose) -> Bool { left.id == right.id }
-}
-
-public extension EnvironmentValues {
-    @Entry var closePopup = PopupClose()
 }
 
 private struct PopupLayer: View {
@@ -116,7 +104,6 @@ private struct PopupLayer: View {
 
     private func words(_ popup: Popup) -> some View {
         popup.content
-            .environment(\.closePopup, PopupClose(id: popup.id, act: popup.close))
             .background {
                 Button("", action: popup.close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
             }

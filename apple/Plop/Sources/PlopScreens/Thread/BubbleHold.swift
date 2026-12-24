@@ -96,7 +96,9 @@ struct BubbleHold<Content: View>: View {
 extension View {
     /// 말풍선을 길게 누르거나 오른쪽으로 누르면 뜨는 메뉴. 아이폰에서는 긴 말도 열네 줄까지만 들어 올려 보인다.
     /// Mac 에서는 글을 바로 끌어서 고른다.
-    @ViewBuilder func bubbleMenu(_ text: @autoclosure @escaping () -> String, isMine: Bool, note: String?, _ groups: @escaping () -> [[MenuItem]]) -> some View {
+    @ViewBuilder func bubbleMenu(
+        _ text: @autoclosure @escaping () -> String, isMine: Bool, note: String?, isUp: @escaping (Bool) -> Void = { _ in }, _ groups: @escaping () -> [[MenuItem]]
+    ) -> some View {
         #if os(iOS)
         contentShape(.contextMenuPreview, .bubble).contextMenu {
             if let note {
@@ -105,7 +107,7 @@ extension View {
             }
             MenuLines(groups())
         } preview: {
-            BubblePeek(text: text, isMine: isMine)
+            BubblePeek(text: text, isMine: isMine).onAppear { isUp(true) }.onDisappear { isUp(false) }
         }
         #else
         textSelection(.enabled).heldMenu(note: note, groups)

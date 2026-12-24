@@ -8,12 +8,20 @@ import SwiftUI
 struct TalkHold<Content: View>: View {
     let talk: Talk
     let plop: Plop
+    /// 메뉴가 떠 있는지.
+    var isUp: (Bool) -> Void = { _ in }
     @ViewBuilder let content: Content
     @Environment(\.go) private var go
 
-    var body: some View { content.bubbleMenu(plain, isMine: talk.kind == .me, note: note) { groups } }
+    var body: some View { content.bubbleMenu(plain, isMine: talk.kind == .me, note: isWhole ? note : nil, isUp: isUp) { isWhole ? groups : [] } }
 
-    private var plain: String { talk.kind == .me ? talk.text : Writing(talk.text).plain }
+    /// 아직 오는 답이면 메뉴가 비어 있어 뜨지 않는다.
+    private var isWhole: Bool { talk.kind == .me || talk.isDone }
+
+    private var plain: String {
+        let words = talk.told.words
+        return talk.kind == .me || words.isEmpty ? talk.text : Writing(words).plain
+    }
 
     private var note: String? {
         let words = [talk.at.map { "\(Moment.day($0)) \(Moment.time($0))" }, talk.worker?.line].compactMap(\.self)

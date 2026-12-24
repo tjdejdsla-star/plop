@@ -13,12 +13,12 @@ public struct BenchView: View {
     public init() {}
 
     #if os(macOS)
-    public var body: some View { BenchDesk() }
+    public var body: some View { BenchDesk().environment(\.go, seen) }
     #else
     public var body: some View {
         let board = plop.threads.board
         Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("작업실"), .plain) {
-            Loaded(plop.threads.bench) { _ in BenchList(board: board, hand: hand) } wait: { LinesWait() }
+            Loaded(plop.threads.bench, asLine: Space.medium) { _ in BenchList(board: board, hand: hand) } wait: { LinesWait() }
         } tail: {
             if hand.picked == nil {
                 let look = BenchLook(board: board, hand: hand, go: go)
@@ -27,8 +27,17 @@ public struct BenchView: View {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
             }
         }
+        .environment(\.go, seen)
     }
     #endif
+
+    /// 연 대화에서 돌아오면 미리보기가 그 대화에 가 있다.
+    private var seen: Go {
+        Go { [board = plop.threads.board, go] place in
+            if let id = place.thread { board.peek = id }
+            go(place)
+        }
+    }
 }
 
 #if os(iOS)
@@ -37,16 +46,22 @@ private struct BenchList: View {
     let board: Board
     let hand: Hand
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+    @Environment(\.here) private var here
+    @Environment(\.horizontalSizeClass) private var width
     @State private var place = ScrollPosition(edge: .top)
+    @State private var isTyping = false
 
     var body: some View {
         let far = self.far
         Lines {
             BenchTabs(board: board).padding(.bottom, hasHeads ? 0 : 10)
+            if let room = board.room { BenchScope(room: room) { board.room = nil } }
             ForEach(board.piles) { pile in
                 if hasHeads, !pile.name.isEmpty { PileHead(pile: pile, board: board) }
                 if !hasHeads || !board.isFolded(pile) {
                     ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project, isTwin: board.twins.contains($0.id)) }
+                        .environment(\.here, here ?? peek)
                 }
             }
             if board.piles.isEmpty, far.isEmpty { none }
@@ -54,7 +69,7 @@ private struct BenchList: View {
         }
         .scrollPosition($place)
         // 다른 것을 찾으면 맨 위부터
-        .onChange(of: [board.word, board.filter.rawValue]) { place.scrollTo(edge: .top) }
+        .onChange(of: [board.word, board.room ?? "", board.filter.rawValue]) { place.scrollTo(edge: .top) }
         // 줄이 하나도 없을 때도 붙어 있어야 새로 생긴 줄이 온다
         .task(id: plop.work.peers.isEmpty) { if !plop.work.peers.isEmpty { await plop.work.afar.watch() } }
         .task {
@@ -63,6 +78,7 @@ private struct BenchList: View {
             plop.settings.permission.know()
         }
         .bottomBar { bar }
+        .background { if width == .regular { BenchKeys(board: board, isTyping: $isTyping) } }
         .refreshable { await plop.threads.bench.reload() }
     }
 
@@ -74,13 +90,16 @@ private struct BenchList: View {
             PickBar(picked: picked, hand: hand)
         } else {
             @Bindable var board = board
-            FindBar($board.word, say("스레드 찾기"))
+            FindBar($board.word, say("스레드 찾기"), focus: $isTyping) { if width == .regular, let first = board.open.first { go(.thread(first.id)) } }
         }
     }
 
+    /// 곁에서 미리 보는 줄. 아이폰에는 곁이 없다.
+    private var peek: Place? { width == .regular && hand.picked == nil ? (board.peek ?? board.open.first?.id).map { .thread($0) } : nil }
+
     /// 다른 컴퓨터의 것 가운데 지금 거르는 것에 드는 줄.
     private var far: [Peer.Row] {
-        guard !plop.work.peers.isEmpty, board.word.isEmpty, hand.picked == nil else { return [] }
+        guard !plop.work.peers.isEmpty, board.word.isEmpty, board.room == nil, hand.picked == nil else { return [] }
         return (plop.work.afar.value ?? []).filter { board.filter.takes($0.phase) }
     }
 
@@ -95,6 +114,42 @@ private struct BenchList: View {
         } else {
             Blank(say("“\(board.word)” 검색 결과 없음"), .search)
         }
+    }
+}
+#endif
+
+#if os(iOS)
+/// 아이패드에 붙인 글쇠: 찾기는 ⌘F 와 ⌘/, 다음 대화는 ⌥↓, 바로 답하려면 ⌘⌥↓. 연 대화가 없을 때의 ⌥↓ 는 곁의 미리보기가 받는다.
+private struct BenchKeys: View {
+    let board: Board
+    @Binding var isTyping: Bool
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+    @Environment(\.here) private var here
+
+    var body: some View {
+        Group {
+            Button(say("스레드 찾기")) { isTyping = true }.keyboardShortcut("f")
+            Button(say("스레드 찾기")) { isTyping = true }.keyboardShortcut("/")
+            if isTyping { Button(say("닫기")) { (board.word, isTyping) = ("", false) }.keyboardShortcut(.cancelAction) }
+            Button(say("이전 대화에 답장")) { step(-1, talks: true) }.keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button(say("다음 대화에 답장")) { step(1, talks: true) }.keyboardShortcut(.downArrow, modifiers: [.command, .option])
+            if here?.thread != nil {
+                Button(say("이전 대화")) { step(-1) }.keyboardShortcut(.upArrow, modifiers: .option)
+                Button(say("다음 대화")) { step(1) }.keyboardShortcut(.downArrow, modifiers: .option)
+            }
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    private func step(_ by: Int, talks: Bool = false) {
+        let ids = board.open.map(\.id), now = (here?.thread ?? board.peek).flatMap(ids.firstIndex)
+        let next = now.map { $0 + by } ?? (by > 0 ? 0 : ids.count - 1)
+        guard ids.indices.contains(next) else { return }
+        board.peek = ids[next]
+        go(.thread(ids[next]))
+        if talks { plop.pens[.thread(ids[next])].isTyping = true }
     }
 }
 #endif

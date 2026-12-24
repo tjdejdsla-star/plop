@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 시스템의 메뉴에 들어가는 줄들. 적는 법은 `MenuList` 와 같다.
+/// 시스템의 메뉴에 들어가는 줄들.
 /// 길게 누르기, 오른쪽 누르기, 아이폰 위 막대의 단추처럼 시스템이 띄우는 자리에 쓴다.
 public struct MenuLines: View {
     private let groups: [[MenuItem]]

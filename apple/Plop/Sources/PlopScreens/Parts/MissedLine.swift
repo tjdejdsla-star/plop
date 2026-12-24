@@ -15,7 +15,7 @@ struct MissedLine: View {
                 Text(verbatim: "·").foregroundStyle(Tone.trace)
                 Text(say("다시")).fontWeight(.semibold).foregroundStyle(Tone.text)
             }
-            .type(.row)
+            .type(.value)
             .foregroundStyle(Tone.faint)
             .frame(minHeight: 44)
             .contentShape(Rectangle())

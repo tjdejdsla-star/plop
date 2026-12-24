@@ -58,6 +58,14 @@ import Testing
         #expect(MemoryNote.split("기억해 둘 만한 말이에요").notes.isEmpty)
     }
 
+    @Test func only_an_answer_gives_up_its_memory_lines() throws {
+        let words = "네.\n기억해 둘까요: 짧은 글이 좋다"
+        let answer = try #require(Talk(["id": 2, "role": "plop", "text": .string(words), "done": true]))
+        #expect(answer.told.words == "네." && answer.told.notes == [MemoryNote("짧은 글이 좋다", isAsking: true)])
+        let mine = try #require(Talk(["id": 1, "role": "me", "text": .string(words)]))
+        #expect(mine.told.words == words && mine.told.notes.isEmpty)
+    }
+
     @Test func a_note_that_something_was_allowed_says_what() {
         #expect(Allowed.what("자동 허용: git push") == "git push")
         #expect(Allowed.what("허용 : 폴더 읽기") == "폴더 읽기")
