@@ -5,10 +5,12 @@
 use super::door::{Door, Word};
 use super::keys;
 use super::manner::{self, Manner};
+use super::spot::Spot;
 use plop_core::app::A;
+use plop_core::peers::watch::{self, News};
 use plop_core::util::{cut, int, now, one_line, st};
 use plop_core::{i18n, notice, os, permissions, push};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::Arc;
 use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
@@ -26,8 +28,10 @@ pub struct Notice {
     pub id: String,
     title: String,
     text: String,
-    /// 누르면 갈 자리("ask:12")
+    /// 누르면 갈 자리(적는 법은 spot.rs)
     open: String,
+    /// 다른 컴퓨터의 소식이면 그 이름
+    pub place: Option<String>,
     /// 알림에서 바로 답할 수 있는 카드 번호
     ask: Option<i64>,
     manner: Manner,
@@ -43,6 +47,7 @@ impl Notice {
             title: cut(&one_line(&i18n::note(title)), 80),
             text: cut(&one_line(&i18n::note(text)), 200),
             open: st(&extra["open"]).into(),
+            place: None,
             ask,
             manner,
         }
@@ -58,7 +63,33 @@ impl Notice {
     }
 
     pub fn plain(text: &str) -> Notice {
-        Notice { id: String::new(), title: "plop".into(), text: i18n::note(text), open: String::new(), ask: None, manner: Manner { pop: true, sound: false } }
+        Notice {
+            id: String::new(),
+            title: "plop".into(),
+            text: i18n::note(text),
+            open: String::new(),
+            place: None,
+            ask: None,
+            manner: Manner { pop: true, sound: false },
+        }
+    }
+
+    /// 창에서 쓰고 있는 다른 컴퓨터의 소식. 답은 그 화면에서 하므로 단추가 없다.
+    fn far(core: &A, n: News) -> Notice {
+        let (kind, level) = if n.mine { ("ask", 1) } else { ("done", 4) };
+        let text = if n.sub.is_empty() { n.place.clone() } else { format!("{} · {}", n.place, n.sub) };
+        let extra = json!({"nid": n.nid, "level": level, "open": Spot::far(&n.place, &format!("thread:{}", n.thread))});
+        let manner = manner::of(core, kind, &extra);
+        Notice { place: Some(n.place), ..Notice::new(kind, &n.title, &text, &extra, manner) }.fit_for_now(kind)
+    }
+
+    /// 화면이 잠겨 있고 가리기로 했으면 내용을 뺀다.
+    fn fit_for_now(self, kind: &str) -> Notice {
+        if notice::prefs().hide && os::locked() {
+            self.covered(kind)
+        } else {
+            self
+        }
     }
 
     fn xml(&self) -> String {
@@ -119,6 +150,7 @@ pub fn register() {
 /// 몸통이 내는 알림을 창 쪽으로 넘긴다. 내 차례의 수도 그때마다 다시 센다.
 pub fn hook(core: &A, door: Arc<Door>) {
     door.send(Word::Turns(turns(core)));
+    hook_far(core, door.clone());
     let app = Arc::downgrade(core);
     core.store.notify_fns.write().push(Arc::new(move |kind, title, text, extra| {
         let Some(core) = app.upgrade() else { return };
@@ -126,19 +158,33 @@ pub fn hook(core: &A, door: Arc<Door>) {
             "clear" => door.send(Word::Clear(extra["nids"].as_array().into_iter().flatten().map(|n| st(n).to_string()).collect())),
             _ => {
                 let n = Notice::new(kind, title, text, extra, manner::of(&core, kind, extra));
-                let cover = notice::prefs().hide && os::locked();
-                door.send(Word::Notice(if cover { n.covered(kind) } else { n }));
+                door.send(Word::Notice(n.fit_for_now(kind)));
             }
         }
         door.send(Word::Turns(turns(&core)));
     }));
 }
 
-/// 사람이 답해야 넘어가는 것의 수.
-fn turns(core: &A) -> i64 {
+/// 창에서 쓰고 있는 다른 컴퓨터의 소식도 같은 길로 낸다.
+fn hook_far(core: &A, door: Arc<Door>) {
+    let app = Arc::downgrade(core);
+    watch::listen(core, move |news, gone| {
+        let Some(core) = app.upgrade() else { return };
+        for n in news {
+            door.send(Word::Notice(Notice::far(&core, n)));
+        }
+        if !gone.is_empty() {
+            door.send(Word::Clear(gone));
+        }
+        door.send(Word::Turns(turns(&core)));
+    });
+}
+
+/// 사람이 답해야 넘어가는 것의 수. 창에서 쓰고 있는 다른 컴퓨터의 것도 센다.
+pub fn turns(core: &A) -> i64 {
     let sql = "SELECT (SELECT COUNT(*) FROM asks WHERE status='pending' AND (expires IS NULL OR expires>?1))
         + (SELECT COUNT(*) FROM msgs WHERE status='waiting' AND (expires IS NULL OR expires>?1))";
-    core.store.n(sql, [now()])
+    core.store.n(sql, [now()]) + watch::turns(core)
 }
 
 /// 알림을 낸다. 윈도우의 알림 일꾼이 아직 없어서(막 로그인했거나 다시 켜지는 중) 못 냈으면 false. 그때는 조금 뒤에 다시 내면 된다.
@@ -177,7 +223,6 @@ pub fn clear(ids: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const LOUD: Manner = Manner { pop: true, sound: true };
 

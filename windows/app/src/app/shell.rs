@@ -75,7 +75,7 @@ impl Shell {
             Word::Line => self.line(),
             Word::Notice(n) => {
                 // 보고 있는 창에 이미 보이는 것은 또 알리지 않는다
-                if !self.window().is_some_and(|w| w.watched()) {
+                if !self.window().is_some_and(|w| w.watched() && w.far() == n.place) {
                     self.notify(n);
                 }
             }
@@ -184,7 +184,7 @@ impl Face for Shell {
                 }
             }
             WM_TRAY => {
-                if let Some(word) = self.tray.heard(w, l) {
+                if let Some(word) = self.tray.heard(w, l, &self.core) {
                     self.hear(word);
                 }
             }

@@ -314,6 +314,10 @@ async fn the_screen_of_another_computer_opens_here() {
     assert_eq!((code, h["location"].to_str().unwrap()), (302, "/"));
     let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
     assert_eq!(knock(&url, "", 999).await.0, 401, "한 번만 쓴다");
+    let lent = crate::peers::screen::lend(&app, &at("/done/3?x=1#open=a")).unwrap();
+    assert_eq!(knock(&lent, "", 0).await.1["location"].to_str().unwrap(), "/done/3?x=1#open=a");
+    let astray = format!("{}&to=%2F%2Fevil.example", crate::peers::screen::open(&app, &name).ok().unwrap());
+    assert_eq!(knock(&astray, "", 0).await.1["location"].to_str().unwrap(), "/");
 
     let (code, h, page) = knock(&at("/"), &cookie, 200_000).await;
     assert!(code == 200 && h["content-type"].to_str().unwrap().starts_with("text/html") && !page.is_empty());

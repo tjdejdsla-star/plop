@@ -93,7 +93,7 @@ jobs:
           path: windows/installer/plop-*-setup.exe
           if-no-files-found: error
           retention-days: 14
-      # The same plop with a higher number, only for pressing "update" (check/shell/8-update.ps1). Nobody downloads this one.
+      # The same plop with a higher number, only for pressing "update" (check/shell/9-update.ps1). Nobody downloads this one.
       - name: Make the next version for the update check
         shell: pwsh
         run: |
@@ -235,8 +235,8 @@ jobs:
       matrix:
         round: [1, 2, 3]
         part:
-          - { name: setup, area: '^(1|8|9|10)-' }
-          - { name: window, area: '^[234]-' }
+          - { name: setup, area: '^(1|9|10|11)-' }
+          - { name: window, area: '^[2348]-' }
           - { name: notice, area: '^[567]-' }
     runs-on: windows-11-arm
     timeout-minutes: 45

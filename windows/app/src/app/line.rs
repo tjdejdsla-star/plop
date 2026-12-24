@@ -6,7 +6,9 @@ use super::say;
 use super::win::{self, Face, Place};
 use super::window::scale;
 use plop_core::app::A;
+use plop_core::peers::{self, watch};
 use plop_core::{i18n, talk};
+use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,7 +20,7 @@ use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, Ope
 use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -67,8 +69,6 @@ impl Line {
         unsafe {
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
             let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
-            let hint = say("plop 에게 한 줄 보내기");
-            SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
             let _ = SetWindowSubclass(edit, Some(pasted), 0, 0);
             line.edit.set(edit);
         }
@@ -95,6 +95,7 @@ impl Line {
     pub fn front(&self) {
         let hwnd = self.hwnd.get();
         self.tell("");
+        self.hint();
         self.look.set(Look::system());
         self.place();
         self.dress();
@@ -105,6 +106,16 @@ impl Line {
             let _ = EnableWindow(self.edit.get(), true);
             let _ = SetFocus(Some(self.edit.get()));
         }
+    }
+
+    /// 빈 칸에 누구에게 가는지 적는다. 창에서 다른 컴퓨터를 쓰고 있으면 그 컴퓨터다.
+    fn hint(&self) {
+        let hint = match watch::shown(&self.core) {
+            Some(name) => HSTRING::from(i18n::note(&format!("{name} 의 plop 에게 한 줄 보내기"))),
+            None => say("plop 에게 한 줄 보내기"),
+        };
+        // SAFETY: 우리 글 칸. 글은 윈도우가 베껴 간다
+        unsafe { SendMessageW(self.edit.get(), EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize))) };
     }
 
     fn place(&self) {
@@ -131,8 +142,8 @@ impl Line {
         // SAFETY: 새로 만든 것을 쓰고 앞의 것은 버린다
         unsafe {
             let dpi = GetDpiForWindow(hwnd);
-            drop_old(self.font.replace(font(LETTER, dpi)).into());
-            drop_old(self.small.replace(font(13, dpi)).into());
+            drop_old(self.font.replace(win::font(LETTER, dpi)).into());
+            drop_old(self.small.replace(win::font(13, dpi)).into());
             drop_old(self.brush.replace(CreateSolidBrush(rgb(paper(look)))).into());
             SendMessageW(self.edit.get(), WM_SETFONT, Some(WPARAM(self.font.get().0 as usize)), Some(LPARAM(1)));
             let (edge, tall, letter) = (scale(EDGE, dpi), scale(TALL, dpi), scale(LETTER + 8, dpi));
@@ -178,8 +189,11 @@ impl Line {
         let _ = unsafe { EnableWindow(self.edit.get(), false) };
         let (core, door) = (self.core.clone(), self.door.clone());
         self.core.rt.spawn_blocking(move || {
-            let line = talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() };
-            door.send(Word::Sent(talk::take(&core, line).map(|_| ()).map_err(|e| e.msg)));
+            let sent = match watch::shown(&core) {
+                Some(name) => peers::hand(&core, &json!({"mac": name, "text": text, "from": "windows"})).map(|_| ()),
+                None => talk::take(&core, talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() }).map(|_| ()),
+            };
+            door.send(Word::Sent(sent.map_err(|e| e.msg)));
         });
     }
 
@@ -286,15 +300,6 @@ fn rim(look: Look) -> (u8, u8, u8) {
     } else {
         (0xD8, 0xD8, 0xD8)
     }
-}
-
-/// 윈도우가 쓰는 글꼴(한국어 윈도우면 맑은 고딕)을 이 크기로.
-unsafe fn font(size: i32, dpi: u32) -> HFONT {
-    let mut m = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
-    let _ = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, m.cbSize, Some(std::ptr::from_mut(&mut m).cast()), 0, dpi);
-    m.lfMessageFont.lfHeight = -scale(size, dpi);
-    m.lfMessageFont.lfWeight = 400;
-    CreateFontIndirectW(&m.lfMessageFont)
 }
 
 unsafe fn drop_old(o: HGDIOBJ) {

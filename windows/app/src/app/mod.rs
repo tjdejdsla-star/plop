@@ -20,6 +20,8 @@ mod manner;
 mod menu;
 mod once;
 mod shell;
+mod spot;
+mod strip;
 mod toast;
 mod tray;
 mod view;

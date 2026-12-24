@@ -2,18 +2,21 @@
 use super::bead::Bead;
 use super::door::{Door, Word};
 use super::look::Look;
+use super::spot::{self, At, Spot};
+use super::strip::Strip;
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
-use super::{say, zoom, ICON, TITLE};
+use super::{say, toast, zoom, ICON, TITLE};
 use plop_core::app::A;
+use plop_core::peers::{screen, watch};
 use plop_core::util::{int, truthy};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use windows::core::w;
+use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{UpdateWindow, HDC};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetDC, ReleaseDC, UpdateWindow, HDC, PAINTSTRUCT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -30,6 +33,10 @@ pub struct Window {
     me: Weak<Window>,
     hwnd: Cell<HWND>,
     view: RefCell<Option<Rc<View>>>,
+    /// 화면에 보이는 다른 컴퓨터의 이름. 이 PC 의 plop 이면 없다
+    far: RefCell<Option<String>>,
+    /// 다른 컴퓨터의 화면일 때만 있다
+    strip: RefCell<Option<Strip>>,
     /// 화면이 뜨기를 기다리는 동안에만 있다
     bead: RefCell<Option<Bead>>,
     look: Cell<Look>,
@@ -38,7 +45,7 @@ pub struct Window {
 }
 
 impl Window {
-    /// 창을 열고 그 자리(key)로 간다.
+    /// 창을 열고 그 자리(key, 적는 법은 spot.rs)로 간다.
     pub fn open(core: &A, door: Arc<Door>, key: &str) -> windows::core::Result<Rc<Window>> {
         let look = Look::read(&core.store.get(LOOK)).unwrap_or_else(Look::system);
         let window = Rc::new_cyclic(|me| Window {
@@ -47,6 +54,8 @@ impl Window {
             me: me.clone(),
             hwnd: Cell::default(),
             view: RefCell::default(),
+            far: RefCell::default(),
+            strip: RefCell::default(),
             bead: RefCell::default(),
             look: Cell::new(look),
             icons: RefCell::default(),
@@ -75,10 +84,67 @@ impl Window {
         self.alive() && unsafe { GetForegroundWindow() } == self.hwnd.get()
     }
 
+    /// 어느 컴퓨터의 plop 을 보고 있나. 이 PC 면 None.
+    pub fn far(&self) -> Option<String> {
+        self.far.borrow().clone()
+    }
+
     pub fn go(&self, key: &str) {
         win::front(self.hwnd.get());
-        if let Some(v) = self.view.borrow().as_ref().filter(|_| !key.is_empty()) {
-            v.go(key);
+        if let (Some(v), Some(to)) = (self.view.borrow().as_ref(), self.address(&Spot::read(key))) {
+            v.go(&to);
+        }
+    }
+
+    /// 그 자리의 주소. 이미 그 화면이라 갈 것이 없으면 None.
+    fn address(&self, spot: &Spot) -> Option<String> {
+        let open = self.view.borrow().is_some();
+        let name = match &spot.at {
+            At::Far(name) => Some(name.clone()),
+            At::Here => None,
+            At::Same if open => self.far(),
+            At::Same => watch::shown(&self.core),
+        };
+        let there = open && self.far() == name;
+        if there && spot.key.is_empty() {
+            return None;
+        }
+        let far = |name: String| if there { screen::home(&self.core, &name).map(|h| h + "/") } else { screen::open(&self.core, &name) };
+        let home = name.and_then(|n| far(n).ok()).unwrap_or_else(|| self.core.url() + "/");
+        Some(if spot.key.is_empty() { home } else { format!("{home}#open={}", spot.key) })
+    }
+
+    /// 다른 컴퓨터의 화면으로, 또는 이 PC 로 바뀌었다. 띠와 창의 이름을 맞추고, 알림을 낼 컴퓨터도 바꾼다.
+    fn moved_to(&self, name: Option<String>) {
+        let hwnd = self.hwnd.get();
+        if self.far() != name {
+            let strip = name.as_ref().and_then(|n| Strip::hang(hwnd, n).ok());
+            drop(self.strip.replace(strip)); // 빌린 채로 단추를 없애면 창이 되불려 멈춘다
+            let title = name.as_ref().map_or(TITLE.into(), |n| format!("{TITLE} · {n}"));
+            // SAFETY: 우리 창. 글은 부르는 동안 살아 있다
+            let _ = unsafe { SetWindowTextW(hwnd, &HSTRING::from(title)) };
+            *self.far.borrow_mut() = name.clone();
+            self.fit();
+        }
+        let (core, door) = (self.core.clone(), self.door.clone());
+        self.core.rt.spawn_blocking(move || {
+            watch::show(&core, name.as_deref());
+            door.send(Word::Turns(toast::turns(&core)));
+        });
+    }
+
+    /// 화면이 쓸 자리. 띠가 있으면 그 아래다.
+    fn room(&self) -> RECT {
+        let all = win::inside(self.hwnd.get());
+        RECT { top: self.strip.borrow().as_ref().map_or(0, |s| s.room().bottom), ..all }
+    }
+
+    fn fit(&self) {
+        if let Some(s) = self.strip.borrow().as_ref() {
+            s.fit();
+        }
+        if let Some(v) = self.view.borrow().as_ref() {
+            v.fit(self.room());
         }
     }
 
@@ -97,7 +163,7 @@ impl Window {
     fn reveal(&self) {
         let view = self.view.borrow().clone();
         if let Some((view, bead)) = view.and_then(|v| Some((v, self.bead.take()?))) {
-            let steps = view.reveal();
+            let steps = view.reveal(self.room());
             if self.watched() {
                 view.focus(); // 글을 읽기 앞에 준 초점은 빈 화면에 갔다. 여기서 주어야 열자마자 쓸 수 있다
             }
@@ -108,7 +174,8 @@ impl Window {
     fn load(&self, key: &str) {
         let me = self.me.clone();
         let zoom = zoom::read(&self.core.store.get(ZOOM));
-        let view = View::open(self.hwnd.get(), self.core.url(), key, (self.look.get(), zoom), move |s| {
+        let to = self.address(&Spot::read(key)).unwrap_or_default();
+        let view = View::open(self.hwnd.get(), Some(&self.core), to, (self.look.get(), zoom), move |s| {
             if let Some(w) = me.upgrade() {
                 w.heard(s)
             }
@@ -119,6 +186,7 @@ impl Window {
     }
 
     fn unload(&self) {
+        self.far.take(); // 새로 뜨는 화면은 열쇠부터 다시 받는다
         if let Some(v) = self.view.take() {
             v.close();
         }
@@ -133,7 +201,7 @@ impl Window {
         match msg {
             WM_SIZE => {
                 v.show(w.0 != SIZE_MINIMIZED as usize);
-                v.fit(win::inside(self.hwnd.get()));
+                self.fit();
             }
             WM_MOVE => v.moved(),
             _ => v.focus(),
@@ -145,10 +213,12 @@ impl Window {
         match s {
             Said::Loaded => self.with_bead(Bead::hurry),
             Said::Drawn => self.reveal(),
+            Said::At(name) => self.moved_to(name),
             Said::Look(look) if look != self.look.get() => {
                 self.look.set(look);
                 look.wear(hwnd);
                 self.with_bead(Bead::again);
+                self.fit(); // 띠도 그 빛깔로 다시 그린다
                 self.keep(LOOK, look.keep());
             }
             Said::Look(_) => {}
@@ -160,6 +230,28 @@ impl Window {
                 plop_core::note!("화면을 띄우지 못했어요: {why}");
                 post(hwnd, WM_BROKEN);
             }
+        }
+    }
+
+    fn paint(&self, hwnd: HWND) {
+        let (look, strip) = (self.look.get(), self.strip.borrow());
+        // SAFETY: 받은 자리에 그리고 돌려준다
+        unsafe {
+            if self.bead.borrow().is_some() {
+                self.with_bead(|b| b.paint(look)); // 물방울은 그릴 자리를 스스로 받는다
+                if let Some(s) = strip.as_ref() {
+                    let dc = GetDC(Some(hwnd));
+                    s.paint(dc, look);
+                    ReleaseDC(Some(hwnd), dc);
+                }
+                return;
+            }
+            let mut p = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut p);
+            if let Some(s) = strip.as_ref() {
+                s.paint(dc, look);
+            }
+            let _ = EndPaint(hwnd, &p);
         }
     }
 
@@ -224,7 +316,8 @@ impl Window {
         self.close();
         // SAFETY: 글은 닫을 때까지 살아 있다
         unsafe { MessageBoxW(None, &text, w!("plop"), MB_OK | MB_ICONINFORMATION) };
-        if let Err(e) = plop_core::os::open(&self.core.url()) {
+        let to = self.address(&Spot::read("")).unwrap_or_else(|| self.core.url());
+        if let Err(e) = plop_core::os::open(&to) {
             plop_core::note!("브라우저를 열지 못했어요: {e}");
         }
     }
@@ -265,7 +358,18 @@ impl Face for Window {
                 self.look.get().fill(HDC(w.0 as *mut _), &win::inside(hwnd));
                 return Some(LRESULT(1));
             }
-            WM_PAINT if self.bead.borrow().is_some() => self.with_bead(|b| b.paint(self.look.get())),
+            WM_PAINT => self.paint(hwnd),
+            WM_DRAWITEM => {
+                if let Some(s) = self.strip.borrow().as_ref() {
+                    s.draw(l, self.look.get());
+                }
+                return Some(LRESULT(1));
+            }
+            WM_COMMAND if self.strip.borrow().as_ref().is_some_and(|s| s.pressed(l)) => {
+                if win::high(w.0 as isize) == BN_CLICKED as i32 {
+                    self.go(spot::HOME);
+                }
+            }
             WM_TIMER => {
                 let late = self.bead.borrow().as_ref().is_some_and(Bead::beat);
                 if late {
@@ -286,6 +390,9 @@ impl Face for Window {
                     let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
                 self.dress();
+                if let Some(s) = self.strip.borrow().as_ref() {
+                    s.dress();
+                }
             }
             WM_AGAIN => {
                 self.unload();
@@ -297,6 +404,7 @@ impl Face for Window {
             WM_DESTROY => {
                 self.remember();
                 self.bead.take();
+                self.strip.take();
                 self.hwnd.set(HWND::default());
                 self.unload();
                 self.door.send(Word::Rest);

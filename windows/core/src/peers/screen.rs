@@ -86,6 +86,13 @@ pub fn open(app: &A, name: &str) -> Result<String, Bad> {
     Ok(format!("{home}{ENTER}?t={ticket}"))
 }
 
+/// 그 화면 안의 주소 하나를 다른 브라우저에서 열 주소. 그 브라우저는 아직 열쇠가 없다.
+pub fn lend(app: &A, uri: &str) -> Option<String> {
+    let name = at(app, uri)?;
+    let path = uri.splitn(4, '/').nth(3)?;
+    Some(format!("{}&to={}", open(app, &name).ok()?, url_part(&format!("/{path}"))))
+}
+
 /// 문이 없으면 연다 → 번호.
 fn stand(app: &A) -> std::io::Result<u16> {
     let door = app.of::<Door>();
@@ -124,8 +131,8 @@ pub fn forget(app: &A, name: &str) {
 
 // ---------------------------------------------------------------- 받아서 넘기기
 enum Way {
-    /// 들어왔다. 열쇠를 쥐여 주고 첫 화면으로
-    In,
+    /// 들어왔다. 열쇠를 쥐여 주고 그 자리로
+    In(String),
     To(String),
 }
 
@@ -139,7 +146,7 @@ async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: R
     let (a, r) = (app.clone(), rq.clone());
     // 누가 보냈는지 찾는 것은 윈도우에 묻는 일이라 기다린다
     match tokio::task::spawn_blocking(move || enter(&a, &r, peer)).await {
-        Ok(Ok(Way::In)) => welcome(&app),
+        Ok(Ok(Way::In(to))) => welcome(&app, &to),
         Ok(Ok(Way::To(name))) => match pass(&app, &name, &rq).await {
             Ok(answer) => give(answer),
             Err(why) => missed(&rq, &name, &why),
@@ -161,7 +168,8 @@ fn enter(app: &A, rq: &Rq, peer: SocketAddr) -> Result<Way, Bad> {
         return bad(403, "다른 사이트에서 보낸 요청은 받지 않아요.");
     }
     if rq.path == ENTER && door.spend(rq.q("t").unwrap_or("")) {
-        return Ok(Way::In);
+        let inside = |p: &&str| p.starts_with('/') && !p[1..].starts_with(['/', '\\']);
+        return Ok(Way::In(rq.q("to").filter(inside).unwrap_or("/").into()));
     }
     if !has_key(rq, door.key()) {
         return bad(401, "이 화면은 plop 창에서만 열 수 있어요. plop 에서 그 컴퓨터를 다시 골라 주세요.");
@@ -185,12 +193,12 @@ fn has_key(rq: &Rq, key: &str) -> bool {
 
 /// 결과 글은 가둔 틀(sandbox) 안에서 제 그림을 부르는데, 브라우저는 그것을 다른 사이트로 쳐서 SameSite 가 있으면 열쇠를 싣지 않는다.
 /// 다른 사이트가 부르는 것은 enter 가 머리말로 막는다.
-fn welcome(app: &A) -> Response {
+fn welcome(app: &A, to: &str) -> Response {
     let mut r = Response::new(Body::empty());
     *r.status_mut() = StatusCode::FOUND;
     let cookie = format!("{COOKIE}={}; Path=/; HttpOnly; Secure; SameSite=None", app.of::<Door>().key());
     let h = r.headers_mut();
-    h.insert(header::LOCATION, HeaderValue::from_static("/"));
+    h.insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     if let Ok(v) = HeaderValue::from_str(&cookie) {

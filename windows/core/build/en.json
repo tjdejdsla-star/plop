@@ -1085,5 +1085,9 @@
   "다시 해 보기": "Try again",
   "이 컴퓨터의 연결 주소예요. 연결할 컴퓨터에서 복사해 주세요.": "That address is from this computer. Copy it on the computer you want to connect to.",
   "그 컴퓨터가 받지 않았어요. 연결 주소는 한 번만 쓸 수 있고 때가 지나면 못 써요. 새로 복사해 주세요.": "That computer didn’t accept it. An address works once and expires. Copy a new one.",
-  "plop 의 연결 주소가 아니에요. 연결할 컴퓨터의 plop 에서 복사한 것을 그대로 붙여 넣어 주세요.": "That isn’t a plop address. Paste exactly what you copied from plop on the other computer."
+  "plop 의 연결 주소가 아니에요. 연결할 컴퓨터의 plop 에서 복사한 것을 그대로 붙여 넣어 주세요.": "That isn’t a plop address. Paste exactly what you copied from plop on the other computer.",
+  "이 PC 로 돌아가기": "Back to this PC",
+  "이 PC": "This PC",
+  "{1} 의 plop": "plop on {1}",
+  "{1} 의 plop 에게 한 줄 보내기": "Send a line to plop on {1}"
 }
