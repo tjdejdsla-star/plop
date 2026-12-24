@@ -17,6 +17,8 @@ nonisolated struct HomeFit: Equatable {
     /// 물방울과 답 사이, 답과 줄 사이.
     static let over: CGFloat = 20, under: CGFloat = 16
     private static let edge: CGFloat = 12
+    /// 쓰는 칸 위의 빈 곳. 글을 쓰는 동안 물방울은 칸의 윗변까지를 제 방으로 보고 그 가운데에 앉는다.
+    private static let lip: CGFloat = 16
 
     init(top: CGFloat, radius: CGFloat, gap: CGFloat, rows: CGFloat, answerMost: CGFloat) {
         (self.top, self.radius, self.gap, self.rows, self.answerMost) = (top, radius, gap, rows, answerMost)
@@ -39,7 +41,7 @@ nonisolated struct HomeFit: Equatable {
     /// 물방울은 줄이 적으면 크고, 줄이 넘치면 위에 작게 남아 줄만 그 아래에서 구른다.
     /// 물방울이 놓이는 네모(box)의 지름은 0.84, 높이는 0.92 만큼이다.
     init(phone: Phone) {
-        let height = phone.size.height, scale = min(1.25, phone.size.width / 370)
+        let height = phone.size.height + (phone.isTyping ? Self.lip : 0), scale = min(1.25, phone.size.width / 370)
         let big = (155 * scale).rounded(), small = (90 * scale).rounded()
         let pill: CGFloat = phone.hasPill ? 64 : 0, wanted = CGFloat(phone.lines) * 66 + 18
         var box = big, above: CGFloat, below: CGFloat

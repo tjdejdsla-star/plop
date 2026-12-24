@@ -4251,16 +4251,6 @@
         }
       }
     },
-    "골라서 복사": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select text"
-          }
-        }
-      }
-    },
     "공유 › 기타 › 편집 › plop": {
       "localizations": {
         "en": {
@@ -7447,6 +7437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI for answering"
+          }
+        }
+      }
+    },
+    "답하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answering"
           }
         }
       }
@@ -12277,6 +12277,16 @@
         }
       }
     },
+    "생각하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking"
+          }
+        }
+      }
+    },
     "서버 살피기가 꺼져 있어 지금은 쉬고 있어요.": {
       "localizations": {
         "en": {
@@ -17003,16 +17013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instagram"
-          }
-        }
-      }
-    },
-    "인용해 답하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quote and reply"
           }
         }
       }
