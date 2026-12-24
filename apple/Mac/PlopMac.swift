@@ -11,7 +11,7 @@ import SwiftUI
         if let shot = Shot.current {
             let computers = Trial.computers()
             if let posed = Posed(shot.name, computers) { return shot.run { Again(computers) { posed } } }
-            return shot.run {
+            return shot.run(framed: true) {
                 Again(computers) {
                     let studio = Studio(Place(shot.name) ?? .home)
                     MacRoot(computers: computers, studio: studio).onAppear { Menus.stand(for: studio, computers) }

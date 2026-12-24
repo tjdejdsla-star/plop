@@ -19,8 +19,8 @@ struct ThreadWindow: View {
 
     var body: some View {
         if let plop = computers.plop {
-            WindowFrame(studio: studio) { hasLights in
-                TitleBar(studio: studio, hasLights: hasLights)
+            WindowFrame(studio: studio) {
+                TitleBar(studio: studio)
                 Floor(studio: studio).padding(.bottom, Fit.gap)
             }
             .takesDrops(at: studio.scene.main)

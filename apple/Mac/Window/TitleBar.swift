@@ -8,23 +8,19 @@ import SwiftUI
 /// 창 위의 한 줄: 로고, 온 길, 보고 있는 프로젝트, 가운데 찾기, 칸 여닫기. 빈 데를 끌면 창이 따라온다.
 struct TitleBar: View {
     let studio: Studio
-    /// 창의 신호등 단추가 있나. 전체 화면에서는 숨는다.
-    let hasLights: Bool
     @State private var spin = 0
     @AppStorage(LateWork.key) private var hasLate = false
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(Plop.self) private var plop
     @Environment(\.apart) private var apart
 
-    static let height: CGFloat = 48
-    /// 신호등 단추가 차지하는 자리.
-    private static let lights: CGFloat = 68
+    private static let height: CGFloat = 48
 
     var body: some View {
         ZStack {
             WindowHandle()
             HStack(spacing: 3) {
-                if hasLights { Color.clear.frame(width: Self.lights, height: 1) }
+                WindowButtons().frame(width: WindowButtons.size.width, height: WindowButtons.size.height)
                 if !studio.isSolo { lead }
                 Spacer(minLength: 6)
                 tail

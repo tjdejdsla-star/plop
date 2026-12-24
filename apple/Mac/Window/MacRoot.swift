@@ -18,9 +18,9 @@ struct MacRoot: View {
 
     var body: some View {
         if let plop = computers.plop {
-            WindowFrame(studio: studio) { hasLights in
+            WindowFrame(studio: studio) {
                 VStack(spacing: 0) {
-                    TitleBar(studio: studio, hasLights: hasLights)
+                    TitleBar(studio: studio)
                     HStack(spacing: 0) {
                         Rail(studio: studio)
                         Floor(studio: studio)
@@ -51,16 +51,15 @@ struct MacRoot: View {
 /// 창 하나의 바탕. 너비를 재서 무엇을 나란히 놓을지 정하게 하고, 창 전체의 글쇠를 듣는다.
 struct WindowFrame<Content: View>: View {
     private let studio: Studio
-    private let content: (Bool) -> Content
-    @State private var hasLights = true
+    private let content: Content
 
-    init(studio: Studio, @ViewBuilder content: @escaping (_ hasLights: Bool) -> Content) {
+    init(studio: Studio, @ViewBuilder content: () -> Content) {
         self.studio = studio
-        self.content = content
+        self.content = content()
     }
 
     var body: some View {
-        content(hasLights)
+        content
             // 안의 것이 넘쳐도 창의 너비를 잰다
             .frame(minWidth: 0, maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { studio.height = $0 }
@@ -68,7 +67,6 @@ struct WindowFrame<Content: View>: View {
             .background { WindowKeys(studio: studio) }
             .ignoresSafeArea(.container, edges: .top)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if studio.width != $0 { studio.width = $0 } }
-            .background { WindowTend(hasLights: $hasLights) }
     }
 }
 
