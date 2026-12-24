@@ -7,6 +7,7 @@
 # 결과: apple/build/press/<mac|phone>/<화면>.md, 이상한 것만 모은 나쁨.md
 # 바꿀 수 있는 것: NOBUILD=1(짓지 않기)  ONLY=글,글(이름에 그 글이 든 것만. 앞의 표에서 그 줄만 바뀐다. "더 보기 › 고정"처럼 길로 적으면 거기까지 열고 그것만)  SKIP=글,글(그 글이 든 것은 빼고)  MORE=1(앞의 표에 이어서. 끊긴 화면을 마저 누른다)  ALL=1(똑같이 생긴 줄도 모두)  FRAME=1(왼쪽 메뉴와 아래 탭도)
 #   ROUNDS=3  WORKERS=3(Mac 에서 함께 누르는 앱의 수)  LOOK=dark  SIMS=2(시뮬레이터 두 자리)  WORDS=en  SIZE=900x700  TEXT=accessibility1  WORLD="--many"(연습용 plop 의 인자)
+#   EXTRA="-typed 멈추기"(앱의 인자. 찾기 화면에 그 말을 쳐 둔 채로 연다)
 # PLOP_DEMO 에 연습용 plop 의 자리를 준다. 화면의 주소는 PlopScreens 의 Place 다.
 #
 # 누르는 법: 처음 모습으로 되돌리고, 가운데 · 왼쪽 끝 · 오른쪽 끝을 한 번씩 진짜로 누른다. 앱은 끄지 않고 화면만 새로 연다.
@@ -75,7 +76,7 @@ go() { # 갈래 앱 나머지…
     shift 2
     python3 $here/press.py "$way" --app "$app" --demo "$demo" --out "$out" --rounds "${ROUNDS:-3}" --workers "${WORKERS:-3}" \
         ${ALL:+--all} ${FRAME:+--frame} ${ONLY:+--only "$ONLY"} ${MORE:+--more} ${SKIP:+--skip "$SKIP"} --look "${LOOK:-light}" --words "${WORDS:-ko}" --size "${SIZE:-1240x820}" \
-        --text "${TEXT:-large}" ${WORLD:+"--world=$WORLD"} "$@"
+        --text "${TEXT:-large}" ${WORLD:+"--world=$WORLD"} ${EXTRA:+"--extra=$EXTRA"} "$@"
 }
 
 case "$kind" in

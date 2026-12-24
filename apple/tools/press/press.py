@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shlex
 import signal
 import sys
 import threading
@@ -39,6 +40,7 @@ def options():
     given.add_argument("--words", default="ko")
     given.add_argument("--size", default="1240x820")
     given.add_argument("--text", default="large")
+    given.add_argument("--extra", default="", help="앱에 더 줄 인자(-typed 멈추기 …)")
     given.add_argument("--world", default="", help="연습용 plop 에 더 줄 인자(--many, --empty …)")
     return given.parse_intermixed_args()
 
@@ -56,7 +58,7 @@ def main():
     world = ["--speed", "0", "--clock", CLOCK, *given.world.split()]
     if given.words != "ko":
         world += ["--lang", given.words]
-    look = ["-look", given.look, "-size", given.size, "-text", given.text, "-AppleLanguages", f"({given.words})"]
+    look = ["-look", given.look, "-size", given.size, "-text", given.text, "-AppleLanguages", f"({given.words})", *shlex.split(given.extra)]
     stand = Stand(out.parent / f"stand-{kind}", given.demo, world, count)
     if kind == "mac":
         bodies = [Mac(out.parent / f"run-{'phone' if 'phone' in given.kind else 'mac'}", i, stand.doors[i], given.app, given.hand, look) for i in range(count)]
