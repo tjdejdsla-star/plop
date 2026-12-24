@@ -92,17 +92,15 @@ pub fn cover() -> Option<Cover> {
 /// 보는 동안 모니터가 꺼지지 않게 한다. 꺼진 모니터의 그림은 멈춰 있다. 만든 스레드에서 놓아야 한다.
 pub struct StayOn;
 
-impl StayOn {
-    pub fn new() -> StayOn {
-        // SAFETY: 이 스레드의 상태를 적는다. 스레드가 끝나면 윈도우가 푼다
-        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
-        // 이미 꺼진 모니터는 손이 닿아야 켜진다. 한 점 갔다가 돌아온다
-        for step in [1, -1] {
-            // SAFETY: 값만 넘긴다
-            unsafe { mouse_event(MOUSEEVENTF_MOVE, step, 0, 0, 0) };
-        }
-        StayOn
+pub fn stay_on() -> StayOn {
+    // SAFETY: 이 스레드의 상태를 적는다. 스레드가 끝나면 윈도우가 푼다
+    unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
+    // 이미 꺼진 모니터는 손이 닿아야 켜진다. 한 점 갔다가 돌아온다
+    for step in [1, -1] {
+        // SAFETY: 값만 넘긴다
+        unsafe { mouse_event(MOUSEEVENTF_MOVE, step, 0, 0, 0) };
     }
+    StayOn
 }
 
 impl Drop for StayOn {

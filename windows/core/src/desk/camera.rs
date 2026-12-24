@@ -25,7 +25,7 @@ struct Camera {
 }
 
 pub fn run(desk: &Arc<Desk>) {
-    let _awake = screen::StayOn::new();
+    let _awake = screen::stay_on();
     let mut camera = Camera::default();
     loop {
         {

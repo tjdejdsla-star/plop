@@ -39,10 +39,8 @@ pub fn note(size: (usize, usize), _title: &str, _more: &str) -> Vec<u32> {
 
 pub struct StayOn;
 
-impl StayOn {
-    pub fn new() -> StayOn {
-        StayOn
-    }
+pub fn stay_on() -> StayOn {
+    StayOn
 }
 
 /// 마지막으로 그린 마우스 자리를 쥔다.
@@ -84,7 +82,7 @@ fn ground(x: usize, y: usize) -> u32 {
     match PLACES.iter().position(|p| x >= p.x && x < p.x + p.width && y >= p.y && y < p.y + p.height) {
         Some(0) if x > 200 && y % 20 < 10 && (x * 7 / 5 + y / 20 * 13) % 11 < 6 => 0x20_2428,
         Some(0) => 0xf4_f4f2,
-        Some(_) => ((x * y / 97) as u32 & 255) << 16 | ((x + y) as u32 / 5 & 255) << 8 | (y as u32 & 255),
+        Some(_) => u32::from_be_bytes([0, (x * y / 97) as u8, ((x + y) / 5) as u8, y as u8]),
         None => 0,
     }
 }

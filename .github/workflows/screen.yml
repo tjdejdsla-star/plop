@@ -49,4 +49,5 @@ jobs:
           exit $code
       - name: The rest of the screen's tests
         if: always()
-        run: cargo test -p plop-core --lib -- desk:: macview:: link:: peers::
+        run: |
+          cargo test -p plop-core --lib -- desk:: macview:: link:: peers::
