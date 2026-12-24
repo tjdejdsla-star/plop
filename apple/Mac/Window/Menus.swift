@@ -59,7 +59,7 @@ private struct DeedButton: View {
     }
 }
 
-/// 열어 둔 탭들. ⌘9 는 몇 개를 열어 두었든 마지막 탭이다.
+/// 열어 둔 탭들. ⌥⌘9 는 몇 개를 열어 두었든 마지막 탭이다.
 private struct TabButtons: View {
     let studio: Studio
     let faces: [TabFace]
@@ -68,7 +68,7 @@ private struct TabButtons: View {
         if !faces.isEmpty { Divider() }
         ForEach(faces.indices, id: \.self) { i in
             Button(faces[i].title) { studio.go(.thread(faces[i].id)) }
-                .keyboardShortcut(key(i).map { KeyboardShortcut($0) })
+                .keyboardShortcut(key(i).map { KeyboardShortcut($0, modifiers: [.option, .command]) })
         }
     }
 

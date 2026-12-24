@@ -7,7 +7,7 @@ enum Deed: String, CaseIterable {
     case newThread, apart, terminal, closeTab, reopen, closeWindow
     case list, aside, changes, larger, smaller, normal, refresh
     case back, forward, find, nextTurn
-    case home, bench, turns, memos, made, auto, record, settings
+    case home, bench, turns, memos, made, auto, projects, record, settings
     case above, below, nextTab, lastTab, stop, pin, unread, mute, folder, archive, delete
     case help
 
@@ -42,6 +42,7 @@ enum Deed: String, CaseIterable {
         case .memos: say("메모")
         case .made: say("만든 것")
         case .auto: say("자동화")
+        case .projects: say("프로젝트")
         case .record: say("기록")
         case .settings: say("설정")
         case .above: say("앞 스레드")
@@ -72,7 +73,7 @@ enum Deed: String, CaseIterable {
         case .changes: Stroke("d")
         case .larger: Stroke("+")
         case .smaller: Stroke("-")
-        case .normal: Stroke("0")
+        case .normal: Stroke("0", [.option, .command])
         case .refresh: Stroke("r")
         case .back: Stroke("[")
         case .forward: Stroke("]")
@@ -86,13 +87,15 @@ enum Deed: String, CaseIterable {
         case .stop: Stroke(".")
         case .help: Stroke("/")
         case .pin, .unread, .mute, .folder, .archive, .delete: nil
-        case .home, .bench, .turns, .memos, .made, .auto, .record: menuStroke
+        case .home: Stroke("0")
+        case .memos: Stroke("1")
+        case .made: Stroke("2")
+        case .auto: Stroke("3")
+        case .turns: Stroke("5")
+        case .projects: Stroke("6")
+        case .record: Stroke("7")
+        case .bench: Stroke("8")
         }
-    }
-
-    /// 왼쪽 메뉴의 차례대로 ⌥⌘1 부터.
-    private var menuStroke: Stroke? {
-        Self.menus.firstIndex(of: self).map { Stroke(KeyEquivalent(Character("\($0 + 1)")), [.option, .command]) }
     }
 
     /// 단추의 풀이말에 적는 글쇠. `⌘N`
@@ -100,8 +103,6 @@ enum Deed: String, CaseIterable {
 
     /// 왼쪽 메뉴를 여는 것이면 그 메뉴.
     var menu: Studio.Menu? { Studio.Menu(rawValue: rawValue) }
-
-    private static let menus: [Deed] = [.home, .bench, .turns, .memos, .made, .auto, .record]
 }
 
 /// 글쇠 하나.
@@ -134,7 +135,7 @@ enum DeedGroup: CaseIterable {
         switch self {
         case .file: [[.newThread, .apart, .terminal], [.closeTab, .reopen, .closeWindow]]
         case .look: [[.list, .aside, .changes], [.larger, .smaller, .normal], [.refresh]]
-        case .go: [[.back, .forward], [.find, .nextTurn], [.home, .bench, .turns, .memos, .made, .auto, .record]]
+        case .go: [[.back, .forward], [.find, .nextTurn], [.home, .bench, .turns, .memos, .made, .auto, .projects, .record]]
         case .thread: [[.above, .below], [.nextTab, .lastTab], [.stop], [.pin, .unread, .mute, .folder], [.archive, .delete]]
         }
     }
@@ -166,7 +167,7 @@ extension Shortcuts {
         switch group {
         case .file: Summon.current.sign.map { [Line(say("어느 앱에서나 한 줄 쓰기"), $0)] } ?? []
         case .go: [Line(Deed.settings.words, Deed.settings.sign), Line(Deed.help.words, Deed.help.sign)]
-        case .thread: [Line(say("탭 고르기"), "⌘1 … ⌘9"), Line(say("쓰는 칸 밖에서 멈추기"), "esc"), Line(say("스레드 찾기"), "⌥⌘F")]
+        case .thread: [Line(say("탭 고르기"), "⌥⌘1 … ⌥⌘9"), Line(say("쓰는 칸 밖에서 멈추기"), "esc"), Line(say("스레드 찾기"), "⌥⌘F")]
         default: []
         }
     }

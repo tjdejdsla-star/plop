@@ -74,6 +74,7 @@ struct Hands {
         case .find: studio.over = .find
         case .settings: studio.go(.settings(nil))
         case .help: studio.go(.help)
+        case .projects: studio.go(.projects)
         case .nextTurn: nextTurn()
         case .nextTab: tab(1)
         case .lastTab: tab(-1)
