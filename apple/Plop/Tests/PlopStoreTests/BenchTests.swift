@@ -64,7 +64,7 @@ private let rows: JSON = [
     ]
 
     @Test func near_things_show_at_once_and_the_rest_follow() async throws {
-        let (plop, fake) = try await joined([:], answers: ["/workbench": rows, "/find": plopFinds, "/import": ["items": []]])
+        let (plop, fake) = try await joined([:], answers: ["/workbench": rows, "/find": plopFinds, "/chats": ["items": []]])
         plop.threads.bench.refresh()
         try await until("줄이 온다") { plop.threads.bench.value != nil }
         plop.search.text = "숙소"
@@ -77,7 +77,7 @@ private let rows: JSON = [
     }
 
     @Test func a_list_that_comes_late_is_searched_again() async throws {
-        let (plop, _) = try await joined([:], answers: ["/workbench": rows, "/find": ["items": []], "/import": ["items": []]])
+        let (plop, _) = try await joined([:], answers: ["/workbench": rows, "/find": ["items": []], "/chats": ["items": []]])
         plop.search.text = "장보기"
         #expect(plop.search.near.isEmpty)
         plop.threads.bench.refresh()
@@ -99,7 +99,7 @@ private let rows: JSON = [
     @Test func recent_words_are_kept_newest_first_without_repeats() async throws {
         let kept = try #require(UserDefaults(suiteName: "plop-search-tests"))
         kept.removePersistentDomain(forName: "plop-search-tests")
-        let fake = FakeTransport(state: [:], answers: ["/find": ["items": []], "/import": ["items": []]])
+        let fake = FakeTransport(state: [:], answers: ["/find": ["items": []], "/chats": ["items": []]])
         let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }), kept: kept)
         for word in ["표지", "숙소", "표지", "ㄱ"] {
             search.text = word

@@ -118,7 +118,7 @@ extension API {
 extension API {
     /// 빈 글이면 요즘 나눈 것부터.
     public static func outside(_ text: String) -> Query<[Outside]> {
-        text.isEmpty ? .list(get("/import/sessions", patience: 40), at: "sessions") : .list(get("/import", ["q": text], patience: 40), at: "items")
+        text.isEmpty ? .list(get("/import/sessions", patience: 40), at: "sessions") : .list(get("/chats", ["q": text], patience: 40), at: "items")
     }
     /// 스레드로 가져온다. 답은 그 스레드의 번호.
     public static func bring(_ chat: Outside) -> Query<Int> {
