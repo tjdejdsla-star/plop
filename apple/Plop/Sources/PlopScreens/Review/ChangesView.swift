@@ -19,7 +19,7 @@ public struct ChangesView: View {
 
     public var body: some View {
         let changes = plop.work.changes(job: job), page = plop.work.page(job: job)
-        Leaf(say("바뀐 것"), kicker: page.value?.job.title, width: .infinity) {
+        Leaf(say("바뀐 것"), .side, kicker: page.value?.job.title, width: .infinity) {
             Loaded(changes) { now in
                 if now.isBare {
                     Blank(say("바뀐 파일이 없어요"), .text, sub: say("이 일은 파일을 바꾸지 않았어요"))

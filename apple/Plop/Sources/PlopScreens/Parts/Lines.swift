@@ -6,12 +6,19 @@ import SwiftUI
 struct Lines<Content: View>: View {
     private let content: Content
 
+    #if os(iOS)
+    @Environment(\.pageName) private var name
+    #endif
+
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
         #if os(iOS)
         List {
-            content
+            Group {
+                if let name { PageName(name).padding(.horizontal, Space.medium) }
+                content
+            }
                 .listRowInsets(EdgeInsets(top: 0, leading: Space.small, bottom: 0, trailing: Space.small))
                 .listRowSeparator(.hidden)
                 // 비치는 바탕이면 길게 눌러 떠오른 줄에 아래 줄의 글이 겹쳐 보인다
@@ -20,6 +27,7 @@ struct Lines<Content: View>: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 0)
+        .lifts()
         #else
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) { content }

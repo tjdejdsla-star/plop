@@ -7,11 +7,11 @@ public extension View {
     }
 
     /// 고른 자리의 판이 물방울처럼 늘어났다 모이며 옮겨 간다. 줄을 담은 VStack 이나 LazyVStack 에 붙인다.
-    func dropSelection(_ axis: Axis = .vertical, radius: CGFloat = Round.medium) -> some View {
+    func dropSelection(_ axis: Axis = .vertical, radius: CGFloat = Round.medium, tone: Color = Tone.chosen) -> some View {
         environment(\.hasDrop, true)
             .backgroundPreferenceValue(SpotKey.self) { spot in
                 GeometryReader { space in
-                    DropBand(spot: spot.map { space[$0] }, axis: axis, radius: radius)
+                    DropBand(spot: spot.map { space[$0] }, axis: axis, radius: radius, tone: tone)
                 }
             }
             // 안쪽의 고른 자리가 바깥 목록의 것으로 읽히지 않게 여기서 끊는다
@@ -33,6 +33,7 @@ private struct DropBand: View {
     let spot: CGRect?
     let axis: Axis
     let radius: CGFloat
+    let tone: Color
     @State private var band = CGRect.zero
     @State private var forward = true
     @State private var shown = false
@@ -40,7 +41,7 @@ private struct DropBand: View {
 
     var body: some View {
         BandShape(band: band, axis: axis, radius: radius)
-            .fill(Tone.chosen)
+            .fill(tone)
             .animation(moves ? Move.drop(forward: forward) : nil, value: band)
             .opacity(shown ? 1 : 0)
             .animation(Move.small, value: shown)

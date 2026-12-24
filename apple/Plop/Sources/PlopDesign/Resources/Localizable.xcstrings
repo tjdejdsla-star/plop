@@ -7,6 +7,7 @@
     "닫기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } } } },
     "되돌리기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Undo" } } } },
     "뒤로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } } } },
+    "메뉴" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Menu" } } } },
     "새 말" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "New messages" } } } },
     "맨 아래로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Scroll to bottom" } } } },
     "불러오는 중" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading" } } } },

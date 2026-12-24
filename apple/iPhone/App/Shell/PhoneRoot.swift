@@ -42,7 +42,7 @@ struct PhoneRoot: View {
 
     @ViewBuilder private var inside: some View {
         if let plop = shown.plop, !isFirst {
-            PhoneTabs(plop: plop, links: links, isTour: tour != nil, knock: $knock).id(ObjectIdentifier(plop))
+            PhoneShell(plop: plop, links: links, isTour: tour != nil, knock: $knock).id(ObjectIdentifier(plop))
         } else if let plop = shown.plop {
             FirstView { hasStarted = true }.furnished(by: plop)
         } else if links.isLocked {

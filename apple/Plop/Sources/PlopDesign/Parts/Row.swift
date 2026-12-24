@@ -50,7 +50,7 @@ public struct Row<Lead: View, Tail: View>: View {
                     .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
                 if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
             }
-            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .lineLimit(textSize.isAccessibilitySize ? 3 : room.titleLines)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
@@ -58,7 +58,7 @@ public struct Row<Lead: View, Tail: View>: View {
             if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
-        .padding(.vertical, room.lines > 1 ? 10 : 6)
+        .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
         .frame(minHeight: sub == nil ? room.height : room.tall)
         .contentShape(Rectangle())
     }
@@ -123,7 +123,7 @@ private struct RowPlate<Label: View>: View {
         label
             .background {
                 // 판이 없는 줄이 거의 모두라, 없을 때는 그림도 두지 않는다
-                if let tone { RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone) }
+                if let tone { RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone).padding(.horizontal, room.bleed) }
             }
             .onHover { over = $0 }
             .animation(pressed ? nil : Move.small, value: pressed)
@@ -147,19 +147,25 @@ struct RowRoom: Equatable {
     var note: TypeStep
     /// 작은 글의 줄 수. 목록은 훑는 것이라 한 줄, 설정의 풀이말은 끝까지 읽혀야 한다.
     var lines = 1
+    var titleLines = 1
 
     static let list = RowRoom(
-        side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 10), radius: Round.medium,
-        weight: .medium, note: .tag
+        side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 14), radius: pick(Round.medium, 0),
+        weight: pick(.medium, .regular), note: pick(.tag, .sub)
     )
     static let card = RowRoom(
-        side: pick(16, 20), height: pick(44, 52), tall: pick(56, 66), gap: pick(10, 12), radius: 0,
-        weight: .regular, note: pick(.sub, .row), lines: 2
+        side: pick(16, 0), height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
+        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2)
     )
     static let dense = RowRoom(
         side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),
         weight: .regular, note: .tag
     )
+}
+
+private extension RowRoom {
+    /// 아이폰의 줄은 누르면 화면 끝에서 끝까지 어두워진다.
+    var bleed: CGFloat { isMac ? 0 : side - Space.side }
 }
 
 extension EnvironmentValues {
@@ -175,7 +181,8 @@ public extension View {
     func rowInk(_ ink: Color) -> some View { environment(\.rowInk, ink) }
 }
 
-/// 카드 하나에 담은 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.
+/// 한 묶음의 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.
+/// Mac 은 카드 하나에 담고, 아이폰은 종이에 바로 놓아 선이 글에서 시작해 화면 끝까지 간다.
 public struct Rows<Content: View>: View {
     private let inset: CGFloat
     private let content: Content
@@ -192,12 +199,14 @@ public struct Rows<Content: View>: View {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
                     row
-                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, RowRoom.card.side) }
+                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, pick(RowRoom.card.side, -Space.side)) }
                 }
             }
         }
         .environment(\.rowRoom, .card)
+        #if os(macOS)
         .clipShape(.bubble)
         .plate()
+        #endif
     }
 }

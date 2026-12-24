@@ -30,13 +30,13 @@ public struct Field: View {
             HStack(spacing: Space.small) {
                 if let icon { Glyph(icon, pick(13, 16)).foregroundStyle(Tone.faint) }
                 input
-                if !text.isEmpty, icon == .search { clear }
+                if !text.isEmpty, isSearch { ClearButton($text) }
             }
             .padding(.horizontal, pick(10, 14))
-            .frame(minHeight: pick(32, 46))
-            .background(Tone.card, in: shape)
-            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)).opacity(typing ? 0 : 1) }
-            .focusRing(typing, shape)
+            .frame(minHeight: pick(32, isSearch ? 44 : 46))
+            .background(isSearch ? Tone.fill : Tone.card, in: shape)
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: 1).opacity(typing || isSearch ? 0 : 1) }
+            .focusRing(typing && !isSearch, shape)
             .contentShape(shape)
             .onTapGesture { typing = true }
             if let problem { Hint(problem) }
@@ -66,7 +66,18 @@ public struct Field: View {
 
     private var prompt: Text { Text(hint).foregroundStyle(Tone.trace) }
 
-    private var clear: some View {
+    /// 찾는 칸은 테두리 없이 회색 자리로 둔다.
+    private var isSearch: Bool { icon == .search }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: pick(10, 14), style: .continuous) }
+}
+
+/// 찾는 칸의 글을 한 번에 지운다.
+struct ClearButton: View {
+    @Binding private var text: String
+
+    init(_ text: Binding<String>) { _text = text }
+
+    var body: some View {
         Button { text = "" } label: {
             Glyph(.close, pick(8, 9), .bold)
                 .foregroundStyle(Tone.muted)
@@ -80,8 +91,6 @@ public struct Field: View {
         .padding(-10)
         .accessibilityLabel(String(localized: "지우기", bundle: .module))
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: pick(10, 14), style: .continuous) }
 }
 
 public extension View {

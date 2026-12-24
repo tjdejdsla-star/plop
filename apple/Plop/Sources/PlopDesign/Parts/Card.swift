@@ -21,8 +21,9 @@ public struct Card<Content: View>: View {
 public extension View {
     /// 카드 바탕과 가는 테두리만.
     func plate(_ fill: Color = Tone.card) -> some View {
-        background(fill, in: .bubble)
-            .overlay { Bubble().strokeBorder(Tone.line, lineWidth: pick(1, 0.67)).allowsHitTesting(false) }
+        environment(\.glassRoom, .card)
+            .background(fill, in: .bubble)
+            .overlay { Bubble().strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
     }
 }
 
@@ -34,7 +35,7 @@ public struct Hairline: View {
     public init(from: CGFloat = 0) { self.from = from }
 
     public var body: some View {
-        Rectangle().fill(Tone.line).frame(height: pick(1, 0.67)).padding(.leading, from).accessibilityHidden(true)
+        Rectangle().fill(Tone.line).frame(height: 1).padding(.leading, from).accessibilityHidden(true)
     }
 }
 
@@ -52,7 +53,7 @@ public struct SectionHead<Tail: View>: View {
 
     public var body: some View {
         HStack(spacing: Space.small) {
-            Text(title).type(.sub, .semibold).foregroundStyle(Tone.faint).accessibilityAddTraits(.isHeader)
+            Text(title).type(pick(.sub, .tag), .semibold).foregroundStyle(Tone.faint).accessibilityAddTraits(.isHeader)
             if count > 0 { Text("\(count)").type(.sub).foregroundStyle(Tone.trace) }
             Spacer(minLength: 0)
             tail

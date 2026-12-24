@@ -51,7 +51,13 @@ private struct ToBottom: ViewModifier {
             if news {
                 GlassButton(String(localized: "새 말", bundle: .module), .bottom, size: .small) { goDown(pick(0.25, 0.4)) }
             } else {
-                GlassButton(.bottom, String(localized: "맨 아래로", bundle: .module), size: pick(.regular, .small)) { goDown(pick(0.25, 0.4)) }
+                #if os(iOS)
+                Button { goDown(0.4) } label: { Glyph(.bottom, 15, .semibold).foregroundStyle(Tone.strong).frame(width: 40, height: 40).glass(Circle(), interactive: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "맨 아래로", bundle: .module))
+                #else
+                GlassButton(.bottom, String(localized: "맨 아래로", bundle: .module)) { goDown(0.25) }
+                #endif
             }
         }
         .transition(.scale(scale: 0.85).combined(with: .opacity))

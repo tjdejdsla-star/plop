@@ -13,7 +13,7 @@ public struct JobView: View {
 
     public var body: some View {
         let shelf = plop.work.page(job: id)
-        Leaf(shelf.value?.job.title ?? say("작업 과정"), kicker: shelf.value?.job.project) {
+        Leaf(shelf.value?.job.title ?? say("작업 과정"), .own, kicker: shelf.value?.job.project) {
             Loaded(shelf) { page in JobPaper(page: page, plop: plop).bottomBar { JobActs(job: page.job, thread: page.thread, plop: plop) } }
         } tail: {
             if let thread = shelf.value?.thread { BarButton(.talk, say("대화 보기")) { go(.thread(thread)) } }

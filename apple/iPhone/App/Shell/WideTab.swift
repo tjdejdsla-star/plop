@@ -30,11 +30,7 @@ struct WideTab: View {
         if let first = stack.first {
             NavigationStack(path: Binding { Array(stack.dropFirst()) } set: { paths[tab] = [first] + $0 }) {
                 PlaceView(first)
-                    .toolbar {
-                        if tab == .home {
-                            ToolbarItem(placement: .topBarLeading) { BarButton(.close, say("닫기")) { paths[tab] = [] } }
-                        }
-                    }
+                    .environment(\.leave, tab == .home ? Leave { paths[tab] = [] } : nil)
                     .navigationDestination(for: Place.self) { place in
                         PlaceView(place).environment(\.leave, Leave { paths.back() })
                     }

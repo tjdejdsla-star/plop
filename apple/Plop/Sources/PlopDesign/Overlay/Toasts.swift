@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 아래에 잠깐 뜨는 알림. 지우기와 보관은 묻지 않고 바로 한 뒤 7초 동안 되돌릴 수 있게 한다.
+/// 잠깐 뜨는 알림. 아이폰은 엄지와 글자판을 피해 맨 위에, Mac 은 아래에 뜬다. 지우기와 보관은 묻지 않고 바로 한 뒤 7초 동안 되돌릴 수 있게 한다.
 /// `@State private var toasts = Toasts()` 를 맨 바깥에서 갖고 `toasts(_:)` 로 붙인다.
 @Observable public final class Toasts {
     struct Item: Equatable {
@@ -17,11 +17,11 @@ import SwiftUI
 
     public init() {}
 
-    /// undo 를 주면 되돌리기 단추가 붙고 7초, 아니면 3초 보인다.
+    /// undo 를 주면 되돌리기 단추가 붙고 7초, 아니면 잠깐 보인다.
     public func show(_ words: String, undo: (() -> Void)? = nil) {
         now = Item(words: words, undo: undo)
         AccessibilityNotification.Announcement(words).post()
-        wait(undo == nil ? 3 : Self.undoTime)
+        wait(undo == nil ? pick(3, 2) : Self.undoTime)
     }
 
     public func hide() {
@@ -45,8 +45,11 @@ import SwiftUI
 }
 
 public extension View {
-    /// 알림이 뜨는 자리. 안에 아래 막대(`bottomBar`)가 있으면 막대 바로 위에 뜬다.
+    /// 알림이 뜨는 자리. Mac 에서 안에 아래 막대(`bottomBar`)가 있으면 막대 바로 위에 뜬다.
     func toasts(_ toasts: Toasts) -> some View {
+        #if os(iOS)
+        overlay(alignment: .top) { ToastPlace(toasts: toasts) }
+        #else
         overlayPreferenceValue(BottomBarPlace.self) { bars in
             GeometryReader { space in
                 let middle = space.size.width / 2
@@ -56,6 +59,7 @@ public extension View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
+        #endif
     }
 }
 
@@ -70,11 +74,11 @@ private struct ToastPlace: View {
             if let item = toasts.now {
                 plate(item)
                     .id(item.id)
-                    .transition(.offset(y: 14).combined(with: .opacity))
+                    .transition(.offset(y: pick(14, -14)).combined(with: .opacity))
             }
         }
         .padding(.horizontal, Space.large)
-        .padding(.bottom, Space.medium)
+        .padding(pick(.bottom, .top), pick(Space.medium, 6))
         .animation(Move.small, value: toasts.now)
         .lively(toasts.now)
     }
@@ -82,7 +86,7 @@ private struct ToastPlace: View {
     private func plate(_ item: Toasts.Item) -> some View {
         HStack(spacing: Space.medium) {
             Text(item.words)
-                .type(.row, .medium)
+                .type(.value, .medium)
                 .foregroundStyle(Tone.strong)
                 .lineLimit(3)
                 .frame(maxWidth: isMac ? nil : .infinity, alignment: .leading)
@@ -94,10 +98,10 @@ private struct ToastPlace: View {
                 .fixedSize()
             }
         }
-        .padding(.leading, 18)
-        .padding(.trailing, item.undo == nil ? 18 : 9)
+        .padding(.leading, pick(18, 16))
+        .padding(.trailing, item.undo == nil ? pick(18, 16) : 9)
         .padding(.vertical, 8)
-        .frame(minHeight: pick(44, 52))
+        .frame(minHeight: pick(44, 50))
         .frame(maxWidth: Self.reach * 2)
         .fixedSize(horizontal: isMac, vertical: true)
         .background(Tone.page, in: .bubble)

@@ -14,9 +14,12 @@ public extension View {
             .popups()
     }
 
-    /// 위 막대. 내용은 막대 밑으로 들어가며 사라지고, 높이는 막대가 스스로 정한다. on 은 그 화면의 바탕색이고, 안 주면 `ground` 를 따른다.
+    /// 위 막대. 내용은 막대 밑으로 들어가고, 높이는 막대가 스스로 정한다. on 은 그 화면의 바탕색이고, 안 주면 `ground` 를 따른다.
+    /// Mac 은 밑에 든 내용을 바탕색으로 지운다. 아이폰은 굴렸을 때만 `HeadBar` 가 비치는 띠를 깐다.
     func topBar<Bar: View>(on ground: Color? = nil, @ViewBuilder _ bar: () -> Bar) -> some View {
-        safeAreaInset(edge: .top, spacing: 0) { bar().frame(maxWidth: .infinity).background { Veil(edge: .top, own: ground) } }
+        safeAreaInset(edge: .top, spacing: 0) {
+            bar().frame(maxWidth: .infinity).background { if isMac { Veil(edge: .top, own: ground) } }
+        }
     }
 
     /// 아래 막대. 높이를 스스로 재서 내용이 가리지 않는다. 글자가 커지거나 작성칸이 자라도 따라간다.
@@ -64,30 +67,51 @@ private struct Veil: View {
     }
 }
 
-/// 화면 위의 이름과 단추. 아이폰의 이름은 가운데, 작은 글이 함께 있거나 Mac 이면 왼쪽. 두 줄은 자리를 많이 쓴다.
-/// `.topBar { HeadBar("설정", back: { close() }) { GlassButton(.dots, "더 보기") { … } } }`
+/// 위 막대의 왼쪽 단추.
+public enum HeadLead {
+    /// 이름은 앞 화면의 것("‹ 설정"). 없으면 꺾쇠만 둔다.
+    case back(String? = nil, () -> Void)
+    /// 서랍을 연다.
+    case menu(() -> Void)
+}
+
+/// 위 막대의 바탕(아이폰).
+public enum HeadBand: Sendable {
+    /// 내용이 아직 맨 위라 아무것도 없다.
+    case clear
+    /// 밑으로 지나가는 내용이 흐리게 비치는 띠와 아래 선.
+    case veil
+    /// 스크롤을 알 수 없는 화면. 바탕색으로 막는다.
+    case solid
+}
+
+/// 화면 위의 이름과 단추. 아이폰의 이름은 가운데, 작은 글이 함께 있거나 Mac 이면 왼쪽.
+/// `.topBar { HeadBar("설정", lead: .back { close() }) { GlassButton(.dots, "더 보기") { … } } }`
 public struct HeadBar<Tail: View>: View {
     private let title: String
     private let kicker: String?
     private let shown: Bool
-    private let back: (() -> Void)?
+    private let band: HeadBand
+    private let lead: HeadLead?
     private let tail: Tail
+    @Environment(\.ground) private var ground
 
-    /// kicker 는 이름 위의 작은 글(프로젝트 이름). shown 이 거짓이면 이름을 감춘다. 큰 제목이 아직 보일 때 쓴다.
+    /// kicker 는 이름과 나란한 작은 글(프로젝트 이름). shown 이 거짓이면 이름을 감춘다. 큰 제목이 아직 보일 때 쓴다.
     public init(
-        _ title: String, kicker: String? = nil, shown: Bool = true, back: (() -> Void)? = nil,
+        _ title: String, kicker: String? = nil, shown: Bool = true, band: HeadBand = .clear, lead: HeadLead? = nil,
         @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
         self.title = title
         self.kicker = kicker
         self.shown = shown
-        self.back = back
+        self.band = band
+        self.lead = lead
         self.tail = tail()
     }
 
     public var body: some View {
         BarLayout(centered: centered) {
-            ZStack { if let back { GlassButton(.back, String(localized: "뒤로", bundle: .module), action: back) } }
+            ZStack { if let lead { LeadButton(lead: lead) } }
             VStack(alignment: centered ? .center : .leading, spacing: 0) {
                 if let kicker { Text(kicker).type(.tag, .regular).foregroundStyle(Tone.faint) }
                 Text(title).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
@@ -95,16 +119,57 @@ public struct HeadBar<Tail: View>: View {
             .lineLimit(1)
             .opacity(shown ? 1 : 0)
             .animation(Move.small, value: shown)
-            GlassRow(gap: 6) { tail }
+            GlassRow(gap: pick(6, 2)) { tail }
         }
-        .padding(.horizontal, pick(12, 16))
+        .padding(.horizontal, pick(16, 8))
         .frame(minHeight: Extent.bar)
-        .padding(.vertical, pick(0, 4))
+        .padding(.vertical, pick(4, 0))
         // 두 줄이면 작은 글이 판의 가장자리에 닿는다
         .padding(.top, isMac && kicker != nil ? 4 : 0)
+        .background { if !isMac { under } }
     }
 
     private var centered: Bool { !isMac && kicker == nil }
+
+    private var under: some View {
+        ZStack(alignment: .bottom) {
+            switch band {
+            case .clear: EmptyView()
+            case .veil:
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(ground.opacity(0.82))
+                Hairline()
+            case .solid: Rectangle().fill(ground)
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .animation(.easeOut(duration: 0.2), value: band)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct LeadButton: View {
+    let lead: HeadLead
+
+    var body: some View {
+        switch lead {
+        case .back(let name?, let action) where !isMac:
+            Button(action: action) {
+                HStack(spacing: 2) {
+                    Glyph(.back, 19, .medium)
+                    Text(name).type(.row, .medium).lineLimit(1)
+                }
+                .foregroundStyle(Tone.strong)
+                .padding(.leading, 8)
+                .padding(.trailing, 14)
+                .frame(minHeight: Extent.touch)
+                .glass(Capsule(), interactive: true)
+            }
+            .buttonStyle(.plain)
+        case .back(_, let action): GlassButton(.back, String(localized: "뒤로", bundle: .module), action: action)
+        case .menu(let action): GlassButton(.menu, String(localized: "메뉴", bundle: .module), action: action)
+        }
+    }
 }
 
 /// 왼쪽, 가운데, 오른쪽. 가운데 글은 화면 한가운데에 두되 양옆과 겹치면 줄인다.

@@ -8,7 +8,7 @@ struct SettingsHome: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Leaf(say("설정"), width: Extent.reading) {
+        Leaf(say("설정"), .plain, width: Extent.reading) {
             Column(width: Extent.reading, gap: Space.group) {
                 Field($text, say("설정 찾기"), .search)
                 if text.allSatisfy(\.isWhitespace) {

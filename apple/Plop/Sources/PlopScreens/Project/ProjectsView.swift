@@ -14,7 +14,7 @@ public struct ProjectsView: View {
     public init() {}
 
     public var body: some View {
-        Leaf(say("프로젝트")) {
+        Leaf(say("프로젝트"), .plain) {
             Loaded(plop.projects.cards) { all in
                 Column(gap: Space.medium) {
                     if making || all.isEmpty { NewProject(isFirst: all.isEmpty) { made($0) } }

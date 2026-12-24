@@ -38,7 +38,7 @@ public struct MemosView: View {
     }
 
     public var body: some View {
-        Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("메모")) {
+        Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("메모"), .plain) {
             content
                 .id(part)
                 .topBar { head }

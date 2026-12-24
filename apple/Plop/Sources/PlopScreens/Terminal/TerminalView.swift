@@ -47,7 +47,7 @@ private struct TerminalPage: View {
     private var beside: [Terminal] { all.filter { $0.place == mine?.place && ($0.isAlive || $0.id == id) } }
 
     var body: some View {
-        Leaf(mine?.title ?? say("터미널"), width: .infinity) {
+        Leaf(mine?.title ?? say("터미널"), .side, width: .infinity) {
             VStack(spacing: 0) {
                 if beside.count > 1 { tabs }
                 if let session, session.finding != nil { TermFinder(session: session) }

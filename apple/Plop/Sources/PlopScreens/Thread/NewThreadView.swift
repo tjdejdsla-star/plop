@@ -16,7 +16,7 @@ public struct NewThreadView: View {
     public init(project: String? = nil) { self.project = project }
 
     public var body: some View {
-        Leaf(say("새 스레드")) {
+        Leaf(say("새 스레드"), .side) {
             Group {
                 if let sent {
                     FirstWords(line: sent, plop: plop) { self.sent = nil }

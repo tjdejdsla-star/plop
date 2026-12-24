@@ -14,15 +14,15 @@ public nonisolated enum Space {
     /// 묶음과 묶음 사이.
     public static let group: CGFloat = pick(24, 28)
     /// 카드 안쪽.
-    public static let card: CGFloat = pick(16, 20)
+    public static let card: CGFloat = pick(16, 18)
 }
 
 /// 높이와 너비 가운데 여러 곳이 함께 쓰는 것.
 public nonisolated enum Extent {
     /// 한 줄짜리 줄.
-    public static let row: CGFloat = pick(40, 48)
+    public static let row: CGFloat = pick(40, 44)
     /// 둘째 줄이 있는 줄.
-    public static let rowTall: CGFloat = pick(54, 62)
+    public static let rowTall: CGFloat = pick(54, 60)
     /// 위 막대.
     public static let bar: CGFloat = pick(48, 52)
     /// 손가락이나 마우스가 닿는 가장 작은 크기.
@@ -53,7 +53,7 @@ public nonisolated enum Move {
     )
     /// 단추, 줄, 표시, 접고 펴기.
     public static let small: Animation = pick(
-        .easeOut(duration: 0.14), .spring(response: 0.34, dampingFraction: 0.84)
+        .easeOut(duration: 0.14), .spring(response: 0.38, dampingFraction: 0.74)
     )
     /// 고른 자리의 판. 앞선 끝이 먼저 닿고 따라가는 끝이 늦게 닿아, 물방울처럼 늘어났다 모인다.
     static func drop(forward: Bool) -> Animation {

@@ -16,7 +16,7 @@ struct JobTape: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Leaf(say("작업 기록"), width: .infinity) {
+        Leaf(say("작업 기록"), .side, width: .infinity) {
             if traces.isEmpty, isRead {
                 Blank(say("남은 기록이 없어요"), .text, sub: say("기록은 일이 끝나고 이레 동안 남아요"))
             } else if traces.isEmpty {

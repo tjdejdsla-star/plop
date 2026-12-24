@@ -7,16 +7,24 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     case tag
     /// 둘째 줄, 설명.
     case sub
-    /// 줄 제목, 단추.
+    /// 줄 제목.
     case row
+    /// 줄 오른쪽의 값과 위 탭의 이름. 아이폰에서는 줄 제목보다 반 단계 작다.
+    case value
+    /// 알약만 한 단추.
+    case pill
+    /// 한 줄을 다 쓰는 큰 단추.
+    case action
     /// 대화와 읽는 글.
     case body
     /// 막대와 목록의 제목.
     case head
     /// 화면 제목.
     case title
-    /// 첫 화면의 큰 글.
+    /// 결과와 일의 큰 제목.
     case big
+    /// 화면 맨 위의 큰 이름.
+    case page
     /// 큰 숫자.
     case number
 
@@ -29,21 +37,24 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     var weight: Font.Weight {
         switch self {
         case .tag: .medium
-        case .sub, .row, .body, .number: .regular
-        case .head, .title: .semibold
-        case .big: .bold
+        case .sub, .row, .value, .body, .number: .regular
+        case .pill, .action, .head, .title, .big, .page: .semibold
         }
     }
 
     private var measure: (size: CGFloat, line: CGFloat, tracking: CGFloat) {
         switch self {
-        case .tag: (11, 14, 0)
+        case .tag: pick((11, 14, 0), (12, 16, 0))
         case .sub: (13, 18, -0.04)
-        case .row: pick((14, 20, -0.08), (15, 20, -0.14))
-        case .body: pick((15, 24, -0.1), (16, 24, -0.16))
+        case .row: pick((14, 20, -0.08), (16, 21, -0.2))
+        case .value: pick((14, 20, -0.08), (15.5, 21, -0.16))
+        case .pill: pick((14, 20, -0.08), (14.5, 19, -0.15))
+        case .action: pick((14, 20, -0.08), (17, 22, -0.3))
+        case .body: pick((15, 24, -0.1), (16, 25, -0.16))
         case .head: pick((18, 24, -0.3), (16, 22, -0.2))
         case .title: (22, 28, -0.6)
-        case .big: (28, 34, -0.9)
+        case .big: (28, 34, -1)
+        case .page: pick((22, 28, -0.7), (34, 41, -1.2))
         case .number: pick((28, 34, -1), (34, 41, -1.2))
         }
     }
@@ -53,9 +64,9 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         let full = Self.growth(size)
         switch self {
         case .tag: return min(full, 1.6)
-        case .sub, .row, .body: return full
+        case .sub, .row, .value, .pill, .action, .body: return full
         case .head: return 1 + (full - 1) * 0.6
-        case .title, .big, .number: return 1 + (full - 1) * 0.35
+        case .title, .big, .page, .number: return 1 + (full - 1) * 0.35
         }
     }
 

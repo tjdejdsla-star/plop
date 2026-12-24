@@ -18,19 +18,31 @@ public struct Choice<Value: Hashable>: Identifiable {
     }
 }
 
-/// 위쪽에서 구획을 고르는 단추. 고른 자리의 판이 물방울처럼 옮겨 간다.
+/// 칸을 고르는 꼴.
+public enum ChooserLook: Sendable {
+    /// 글자 아래의 선. 화면의 구획을 나눈다. 아이폰은 칸이 모두 같은 너비로 화면을 채운다.
+    case line
+    /// 회색 자리 위의 흰 알약. 카드나 설정 안에서 값 하나를 고른다.
+    case track
+    /// 고른 칸에만 옅은 판. Mac 의 좁은 칸 머리에 쓴다.
+    case plate
+}
+
+/// 위쪽에서 구획을 고르는 단추. 고른 자리의 선이나 판이 옮겨 간다.
 /// `Chooser($part, [Choice(.talk, "대화"), Choice(.file, "파일", count: 3)])`
 public struct Chooser<Value: Hashable>: View {
     @Binding private var chosen: Value
     private let choices: [Choice<Value>]
+    private let look: ChooserLook
     private let wide: Bool
     @Environment(\.accessibilityReduceMotion) private var calm
 
     /// wide 면 칸을 같은 너비로 나눠 자리를 채운다. 자리가 모자라면 옆으로 구른다.
-    public init(_ chosen: Binding<Value>, _ choices: [Choice<Value>], wide: Bool = false) {
+    public init(_ chosen: Binding<Value>, _ choices: [Choice<Value>], _ look: ChooserLook = .line, wide: Bool = false) {
         _chosen = chosen
         self.choices = choices
-        self.wide = wide
+        self.look = look
+        self.wide = wide || (look == .line && !isMac)
     }
 
     public var body: some View {
@@ -38,7 +50,8 @@ public struct Chooser<Value: Hashable>: View {
             track
             rolling
         }
-        .glass(Capsule())
+        .background(look == .track ? Tone.fill : .clear, in: Capsule())
+        .background(alignment: .bottom) { if look == .line { Hairline() } }
         .feel(chosen)
     }
 
@@ -47,7 +60,7 @@ public struct Chooser<Value: Hashable>: View {
         ScrollViewReader { place in
             ScrollView(.horizontal) { track }
                 .scrollIndicators(.hidden)
-                .clipShape(Capsule())
+                .clipShape(look == .track ? AnyShape(Capsule()) : AnyShape(Rectangle()))
                 .onChange(of: chosen, initial: true) { was, now in
                     withAnimation(calm || was == now ? nil : .smooth(duration: 0.3)) { place.scrollTo(now, anchor: .center) }
                 }
@@ -55,7 +68,7 @@ public struct Chooser<Value: Hashable>: View {
     }
 
     private var track: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: gap) {
             ForEach(choices) { choice in
                 Button { chosen = choice.value } label: { segment(choice, on: choice.value == chosen) }
                     .buttonStyle(SegmentStyle())
@@ -63,25 +76,70 @@ public struct Chooser<Value: Hashable>: View {
                     .accessibilityAddTraits(choice.value == chosen ? .isSelected : [])
             }
         }
-        .dropSelection(.horizontal, radius: 100)
-        .padding(3)
+        .modifier(Slide(look: look))
+        .padding(look == .track ? 3 : 0)
     }
 
     private func segment(_ choice: Choice<Value>, on: Bool) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: pick(5, 6)) {
             if let icon = choice.icon { Glyph(icon, pick(13, 15), .medium, filled: on) }
             // 굵기가 바뀌어도 칸 너비가 그대로이게, 굵은 글의 자리를 미리 잡는다
-            Text(choice.title).type(pick(.sub, .row), .semibold).lineLimit(1).hidden()
-                .overlay { Text(choice.title).type(pick(.sub, .row), on ? .semibold : .medium).lineLimit(1).fixedSize() }
-            if choice.count > 0 {
-                Text("\(choice.count)").type(.tag).foregroundStyle(Tone.faint)
-            }
+            Text(choice.title).type(step, .semibold).lineLimit(1).hidden()
+                .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : .medium).lineLimit(1).fixedSize() }
+            if choice.count > 0 { Text("\(choice.count)").type(.sub, .medium).opacity(0.7) }
         }
-        .foregroundStyle(on ? Tone.strong : Tone.muted)
-        .padding(.horizontal, pick(12, 16))
+        .foregroundStyle(on ? Tone.strong : Tone.faint)
+        .padding(.horizontal, side)
         .frame(maxWidth: wide ? .infinity : nil)
-        .frame(minHeight: pick(26, 38))
+        .frame(minHeight: height)
         .contentShape(Rectangle())
+    }
+
+    private var step: TypeStep { look == .line ? pick(.sub, .value) : pick(.sub, .pill) }
+
+    private var gap: CGFloat { look == .line ? pick(18, 0) : 0 }
+
+    private var side: CGFloat {
+        switch look {
+        case .line: pick(0, 6)
+        case .track: pick(12, 14)
+        case .plate: 10
+        }
+    }
+
+    private var height: CGFloat {
+        switch look {
+        case .line: pick(36, 42)
+        case .track: pick(26, 34)
+        case .plate: pick(26, 34)
+        }
+    }
+}
+
+/// 고른 자리를 따라다니는 것. 선은 용수철로, 판은 물방울처럼 옮겨 간다.
+private struct Slide: ViewModifier {
+    let look: ChooserLook
+
+    func body(content: Content) -> some View {
+        switch look {
+        case .line:
+            content.overlayPreferenceValue(SpotKey.self) { spot in
+                GeometryReader { space in
+                    if let spot {
+                        let place = space[spot]
+                        Rectangle().fill(Tone.strong)
+                            .frame(width: place.width, height: 2)
+                            .offset(x: place.minX, y: place.maxY - 2)
+                            .animation(Move.small, value: place)
+                            .lively(place)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .transformPreference(SpotKey.self) { $0 = nil }
+        case .track: content.dropSelection(.horizontal, radius: 100, tone: Tone.card)
+        case .plate: content.dropSelection(.horizontal, radius: Round.small)
+        }
     }
 }
 

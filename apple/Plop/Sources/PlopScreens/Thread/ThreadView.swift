@@ -38,7 +38,7 @@ private struct Talk: View {
     }
 
     var body: some View {
-        Leaf(chat.chat?.title ?? "", kicker: chat.chat?.project) {
+        Leaf(chat.chat?.title ?? "", .side, kicker: chat.chat?.project) {
             if chat.isGone {
                 Blank(say("없는 스레드예요. 지웠을 수 있어요"), .talk) { GlassButton(say("작업실로"), .work) { go(.bench) } }
             } else {

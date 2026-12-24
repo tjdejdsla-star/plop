@@ -15,7 +15,7 @@ public struct FolderView: View {
         self.root = root
     }
 
-    public var body: some View { Leaf(Root(root).name) { FileTree(root: root, open: path) } }
+    public var body: some View { Leaf(Root(root).name, .plain) { FileTree(root: root, open: path) } }
 }
 
 /// 파일 하나를 보고 고치는 자리.
@@ -33,7 +33,7 @@ public struct PageView: View {
     }
 
     public var body: some View {
-        Leaf(name, kicker: Root(root).name, width: .infinity) {
+        Leaf(name, .side, kicker: Root(root).name, width: .infinity) {
             if let paper { PaperView(paper: paper, finder: $finder) } else { waiting }
         } tail: {
             if let paper { PaperTail(paper: paper, finder: $finder) { plop.give(path, in: root, go) } }

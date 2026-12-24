@@ -1,10 +1,21 @@
 import PlopDesign
 import SwiftUI
 
+/// 아이폰에서 화면의 이름이 놓이는 꼴. Mac 은 모두 칸의 머리에 그린다.
+public enum LeafLook: Sendable {
+    /// 내용의 첫머리에 큰 이름. 굴려서 사라지면 위 막대 가운데에 작게 나온다.
+    case page
+    /// 위 막대 가운데에 늘 작게. 이름보다 내용이 먼저인 첫 화면들.
+    case plain
+    /// 내용이 제 이름을 스스로 그린다(`BigName`). 굴리면 위 막대에 작게 나온다.
+    case own
+    /// 뒤로 단추 옆 왼쪽에, 작은 글과 두 줄로. 대화가 있는 화면.
+    case side
+}
+
 /// 화면 하나의 틀: 이름과 단추가 있는 위 막대, 그 아래 내용.
-/// 아이폰은 시스템의 위 막대를 그대로 쓴다. 밀어서 돌아가기, 유리 단추, 굴릴 때 흐려지는 끝이 함께 온다. Mac 은 칸의 머리를 그린다.
 ///
-///     Leaf(say("메모")) {
+///     Leaf(say("메모"), .plain) {
 ///         Column { … }
 ///     } tail: {
 ///         BarButton(.plus, say("새 메모")) { … }
@@ -12,15 +23,26 @@ import SwiftUI
 public struct Leaf<Content: View, Tail: View>: View {
     private let title: String
     private let kicker: String?
+    private let look: LeafLook
+    private let back: String?
     private let width: CGFloat
     private let content: Content
     private let tail: Tail
+    /// 내용이 이름만큼 굴러 올라갔는지. 구르는 것을 알리지 않는 화면이면 nil.
+    @State private var lifted: Bool?
     @Environment(\.leave) private var leave
+    @Environment(\.openDrawer) private var openDrawer
 
-    /// kicker 는 이름 위의 작은 글(프로젝트 이름). width 는 내용의 너비로, 넓은 Mac 창에서 이름과 단추가 내용과 한 줄에 선다. 칸을 다 쓰는 화면은 `.infinity`.
-    public init(_ title: String, kicker: String? = nil, width: CGFloat = Extent.home, @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+    /// kicker 는 이름과 나란한 작은 글(프로젝트 이름), back 은 뒤로 단추에 적을 앞 화면의 이름.
+    /// width 는 내용의 너비로, 넓은 Mac 창에서 이름과 단추가 내용과 한 줄에 선다. 칸을 다 쓰는 화면은 `.infinity`.
+    public init(
+        _ title: String, _ look: LeafLook = .page, kicker: String? = nil, back: String? = nil, width: CGFloat = Extent.home,
+        @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }
+    ) {
         self.title = title
+        self.look = look
         self.kicker = kicker
+        self.back = back
         self.width = width
         self.content = content()
         self.tail = tail()
@@ -30,36 +52,60 @@ public struct Leaf<Content: View, Tail: View>: View {
         #if os(macOS)
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .topBar { HeadBar(title, kicker: kicker, back: leave.map { leave in { leave() } }) { tail }.frame(maxWidth: width + Space.medium * 2) }
+            .topBar { HeadBar(title, kicker: kicker, lead: leave.map { leave in .back { leave() } }) { tail }.frame(maxWidth: width + Space.medium * 2) }
         #else
         content
+            .environment(\.pageName, look == .page ? title : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onPreferenceChange(LiftKey.self) { lifted = $0 }
+            .topBar { bar }
             .background(Tone.page)
-            .navigationTitle(title)
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { name }
-                ToolbarItemGroup(placement: .topBarTrailing) { tail }
-            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
+            .background { SwipeBack() }
         #endif
     }
 
     #if os(iOS)
-    private var name: some View {
-        VStack(spacing: 0) {
-            if let kicker { Text(kicker).type(.tag, .regular).foregroundStyle(Tone.faint) }
-            Text(title).type(.head).foregroundStyle(Tone.strong)
+    @ViewBuilder private var bar: some View {
+        let isSide = look == .side
+        HeadBar(
+            title, kicker: isSide ? kicker : nil, shown: isSide || look == .plain || lifted != false,
+            band: isSide || lifted == true ? .veil : lifted == nil ? .solid : .clear, lead: lead
+        ) {
+            if isSide { tail.bareButtons() } else { tail }
         }
-        .lineLimit(1)
-        // 위 막대는 높이가 정해져 있다. 두 줄이면 글이 커져도 그 안에 든다
-        .dynamicTypeSize(...(kicker == nil ? .accessibility1 : .xLarge))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .dynamicTypeSize(...(isSide ? .xLarge : .accessibility1))
+    }
+
+    private var lead: HeadLead? {
+        if let leave { .back(back) { leave() } } else { openDrawer.map { open in .menu { open() } } }
     }
     #endif
 }
 
-/// 위 막대의 단추. 아이폰의 위 막대는 단추를 스스로 유리에 담으므로 그림만 준다.
+/// 내용의 첫머리에 놓이는 큰 이름. 결과, 일, 메모처럼 그 화면이 다루는 것 하나의 이름이다.
+public struct BigName: View {
+    private let title: String
+    private let kicker: String?
+
+    public init(_ title: String, kicker: String? = nil) {
+        self.title = title
+        self.kicker = kicker
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let kicker { Text(kicker).type(.sub).foregroundStyle(Tone.faint) }
+            Text(title).type(pick(.title, .big)).foregroundStyle(Tone.strong).lineLimit(4).accessibilityAddTraits(.isHeader)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, pick(0, 6))
+        .padding(.bottom, Space.large)
+    }
+}
+
+/// 위 막대의 단추.
 public struct BarButton: View {
     private let icon: Icon
     private let words: String
@@ -73,16 +119,10 @@ public struct BarButton: View {
         self.action = action
     }
 
-    public var body: some View {
-        #if os(macOS)
-        GlassButton(icon, words, keys: keys, action: action)
-        #else
-        Button(action: action) { Glyph(icon, 17, .medium) }.accessibilityLabel(words)
-        #endif
-    }
+    public var body: some View { GlassButton(icon, words, keys: keys, action: action) }
 }
 
-/// 위 막대의 글 단추. 아이폰의 유리는 글에 바싹 붙으므로 옆을 조금 띄운다.
+/// 위 막대의 글 단추.
 struct BarWord: View {
     private let words: String
     private let action: () -> Void
@@ -92,12 +132,7 @@ struct BarWord: View {
         self.action = action
     }
 
-    var body: some View {
-        WordButton(words, action: action)
-            #if os(iOS)
-            .padding(.horizontal, Space.small)
-            #endif
-    }
+    var body: some View { WordButton(words, action: action).padding(.horizontal, pick(0, 10)) }
 }
 
 /// 위아래로 구르는 내용. 넓은 창에서도 읽기 좋은 너비를 넘지 않는다.
@@ -105,6 +140,7 @@ public struct Column<Content: View>: View {
     private let width: CGFloat
     private let gap: CGFloat
     private let content: Content
+    @Environment(\.pageName) private var name
 
     public init(width: CGFloat = Extent.home, gap: CGFloat = 0, @ViewBuilder content: () -> Content) {
         self.width = width
@@ -114,12 +150,83 @@ public struct Column<Content: View>: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: gap) { content }
-                .frame(maxWidth: width)
-                .padding(.horizontal, Space.side)
-                .padding(.vertical, Space.medium)
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 0) {
+                if let name { PageName(name) }
+                LazyVStack(alignment: .leading, spacing: gap) { content }
+            }
+            .frame(maxWidth: width)
+            .padding(.horizontal, Space.side)
+            .padding(.top, name == nil ? Space.medium : 0)
+            .padding(.bottom, pick(Space.medium, 40))
+            .frame(maxWidth: .infinity)
         }
         .livelyScroll()
+        .lifts()
     }
 }
+
+/// 화면의 큰 이름. 구르는 내용의 첫 줄이라 함께 올라간다.
+struct PageName: View {
+    private let name: String
+
+    init(_ name: String) { self.name = name }
+
+    var body: some View {
+        Text(name)
+            .type(.page)
+            .foregroundStyle(Tone.strong)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+            .padding(.bottom, 22)
+    }
+}
+
+extension EnvironmentValues {
+    /// 구르는 내용이 첫머리에 그릴 이름. `Leaf` 가 넣고 `Column` 과 `Lines` 가 그린다.
+    @Entry var pageName: String?
+}
+
+extension View {
+    /// 구르는 것에 붙이면 큰 이름이 지나간 만큼 올라갔는지를 바깥의 `Leaf` 에 알린다.
+    func lifts() -> some View { modifier(Lifts()) }
+}
+
+private struct Lifts: ViewModifier {
+    @State private var isLifted = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 40 } action: { isLifted = $1 }
+            .preference(key: LiftKey.self, value: isLifted)
+    }
+}
+
+private nonisolated struct LiftKey: PreferenceKey {
+    static var defaultValue: Bool? { nil }
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) { value = value ?? nextValue() }
+}
+
+#if os(iOS)
+/// 시스템의 위 막대를 감추면 왼쪽 끝에서 밀어 돌아가는 손짓도 함께 꺼진다. 다시 켠다.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Holder { Holder() }
+    func updateUIViewController(_ holder: Holder, context: Context) {}
+
+    final class Holder: UIViewController {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = Judge.one
+        }
+    }
+
+    private final class Judge: NSObject, UIGestureRecognizerDelegate {
+        static let one = Judge()
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let stack = gesture.view?.next as? UINavigationController else { return false }
+            return stack.viewControllers.count > 1 && stack.transitionCoordinator == nil
+        }
+    }
+}
+#endif

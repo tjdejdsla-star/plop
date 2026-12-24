@@ -14,7 +14,7 @@ public struct Composer<Lead: View, Middle: View, Tail: View>: View {
     }
 
     public var body: some View {
-        GlassPanel(radius: pick(21, 25)) {
+        GlassPanel(radius: pick(21, 24)) {
             HStack(alignment: .bottom, spacing: pick(8, 5)) {
                 HStack(spacing: 0) { lead }
                 field.padding(.vertical, pick(5, 8)).frame(minHeight: pick(32, 44))

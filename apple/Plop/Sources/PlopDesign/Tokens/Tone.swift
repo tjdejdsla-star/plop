@@ -15,7 +15,7 @@ public nonisolated enum Tone {
     public static let faint = Color(Shade.faint)
     /// 빈 칸의 자리 글과 글이 아닌 옅은 표시(꺾쇠, 기다림 점).
     public static let trace = Color(Shade.trace)
-    /// 짙은 판 위의 글.
+    /// 짙은 판 위의 글과 켜진 스위치의 손잡이.
     public static let inverse = Color(Shade.gray(0xFF, 0x0B))
 
     // 판
@@ -29,14 +29,14 @@ public nonisolated enum Tone {
     /// 카드와 입력칸.
     public static let card = Color(Shade.gray(0xFF, pick(0x24, 0x14)))
     /// 내 말풍선과 조용한 판.
-    public static let fill = Color(Shade.gray(pick(0xF1, 0xE8), pick(0x2A, 0x1F)))
-    /// 한 단계 짙은 판. 꺼진 스위치와 막대의 빈 곳.
-    public static let deep = Color(Shade.gray(0xD9, 0x3A))
+    public static let fill = Color(Shade.gray(pick(0xF1, 0xEB), pick(0x2A, 0x1F)))
+    /// 한 단계 짙은 판. 카드 안의 버금 단추, 꺼진 스위치, 막대의 빈 곳.
+    public static let deep = Color(Shade.gray(pick(0xDF, 0xE0), pick(0x33, 0x2A)))
 
     // 아래 바탕 위에 겹치는 옅은 막
 
     /// 가는 선.
-    public static let line = Color(Shade.veil(0.085, 0.10))
+    public static let line = Color(pick(Shade.veil(0.085, 0.10), Shade.gray(0xE6, 0x22, high: (0xB4, 0x5C))))
     /// 칸과 입력칸의 테두리.
     public static let edge = Color(Shade.veil(0.15, 0.17))
     /// 손이 올라간 줄, 누르고 있는 줄.
@@ -58,11 +58,12 @@ public nonisolated enum Tone {
 
 /// 색의 원본. 글 상자와 움직이는 층은 이 값을 바로 쓴다.
 nonisolated enum Shade {
-    static let strong = gray(0x1A, 0xEC, high: (0x00, 0xFF))
-    static let text = gray(0x3C, 0xC4, high: (0x1A, 0xEC))
-    static let muted = gray(0x5F, 0xA0, high: (0x3C, 0xC4))
-    static let faint = gray(0x70, 0x8A, high: (0x4A, 0xB4))
-    static let trace = gray(0x92, 0x72, high: (0x60, 0xA0))
+    // 아이폰은 바탕이 순백과 순흑에 가까워 읽는 글도 가장 짙은 먹이다
+    static let strong = gray(pick(0x1A, 0x0B), pick(0xEC, 0xF2), high: (0x00, 0xFF))
+    static let text = gray(pick(0x3C, 0x0B), pick(0xC4, 0xF2), high: (pick(0x1A, 0x00), pick(0xEC, 0xFF)))
+    static let muted = gray(pick(0x5F, 0x3A), pick(0xA0, 0xD0), high: (0x3C, 0xC4))
+    static let faint = gray(pick(0x70, 0x64), pick(0x8A, 0xA6), high: (0x4A, 0xB4))
+    static let trace = gray(pick(0x92, 0xA6), pick(0x72, 0x5C), high: (0x60, 0xA0))
     static let chosen = veil(0.085, 0.11)
     static let selection = veil(0.16, 0.22)
 

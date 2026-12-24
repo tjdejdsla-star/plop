@@ -20,7 +20,7 @@ public struct MemoView: View {
 
     public var body: some View {
         let shelf = plop.memos.open(id)
-        Leaf(sayOne("메모"), kicker: shelf.value?.project, width: Extent.reading) {
+        Leaf(sayOne("메모"), .own, kicker: shelf.value?.project, width: Extent.reading) {
             if isGone {
                 Blank(say("이 메모는 이제 없어요"), .memo).frame(maxHeight: .infinity, alignment: .top)
             } else {

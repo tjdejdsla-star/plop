@@ -25,7 +25,8 @@ private struct GlassPlate<S: InsettableShape>: ViewModifier {
 }
 
 /// 단추가 놓인 자리. 유리 위에 유리를 또 얹지 않으려고 안쪽 단추가 이것을 본다.
-enum GlassRoom { case open, group, panel }
+/// card 는 흰 카드 안. 카드의 단추는 유리 없이 회색과 먹색 알약이다.
+enum GlassRoom { case open, group, panel, card }
 
 extension EnvironmentValues {
     @Entry var glassRoom = GlassRoom.open

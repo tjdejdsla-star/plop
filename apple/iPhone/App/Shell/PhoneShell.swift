@@ -3,17 +3,18 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 아래 탭 넷과 오른쪽에서 밀려 들어오는 화면. 폭이 넓으면(펼친 아이폰, 큰 아이폰의 가로) 목록과 화면을 나란히 놓는다.
-/// 두 모습이 같은 `paths` 를 보므로 접거나 펼쳐도 보던 데서 이어진다.
-struct PhoneTabs: View {
+/// 앱의 틀. 첫 화면 넷이 옆으로 나란히 있고, 거기서 연 화면은 모두 오른쪽에서 밀려 들어와 아래 탭까지 덮는다.
+/// 폭이 넓으면(펼친 아이폰, 큰 아이폰의 가로) 목록과 화면을 나란히 놓는다. 두 모습이 같은 `paths` 를 보므로 접거나 펼쳐도 보던 데서 이어진다.
+struct PhoneShell: View {
     private let plop: Plop
     private let links: Links
     private let isTour: Bool
     @Binding private var knock: Knock?
     @State private var paths: Paths
-    @State private var art = TabArt()
+    @State private var slide = Slide()
+    @Environment(Computers.self) private var computers
+    @Environment(Pairer.self) private var pairer
     @Environment(\.horizontalSizeClass) private var width
-    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     init(plop: Plop, links: Links, isTour: Bool, knock: Binding<Knock?>) {
         (self.plop, self.links, self.isTour) = (plop, links, isTour)
@@ -22,41 +23,59 @@ struct PhoneTabs: View {
     }
 
     var body: some View {
-        TabView(selection: Binding { paths.tab } set: { pick($0) }) {
-            ForEach(Paths.Tab.allCases) { tab in
-                Tab(value: tab) { screen(tab).environment(\.horizontalSizeClass, width) } label: { TabFace(tab: tab, isChosen: paths.tab == tab, art: art) }
-                    .badge(tab == .home ? plop.work.turns.count : 0)
-            }
-        }
-        // 넓은 폭에서 시스템은 탭을 위로 올려 왼쪽 칸의 단추를 덮는다. 탭은 늘 아래에 두고 속만 넓은 폭으로 그린다
-        .environment(\.horizontalSizeClass, .compact)
-        .tint(Tone.strong)
-        .feel(paths.tab)
-        .furnished(by: plop)
-        .environment(\.phoneHand, PhoneHand { [plop] in await Hand(plop: plop).run($0, $1) })
-        .environment(\.go, Go { paths.go($0) })
-        .onChange(of: knock, initial: true) { answer() }
-    }
-
-    private func pick(_ tab: Paths.Tab) {
-        if tab == .home, !isCalm { art.spin() }
-        guard tab == paths.tab else { return paths.tab = tab }
-        // 보던 탭을 다시 누르면 첫 화면으로, 첫 화면이면 맨 위로
-        if paths[tab].isEmpty { UIWindow.climb() } else { paths[tab] = [] }
-    }
-
-    @ViewBuilder private func screen(_ tab: Paths.Tab) -> some View {
-        if width == .regular {
-            WideTab(tab: tab, paths: paths) { noted($0) }
-        } else {
-            NavigationStack(path: $paths[tab]) {
-                TabRoom { noted(tab.place) }.navigationDestination(for: Place.self) { place in
-                    noted(place)
-                        .toolbarVisibility(.hidden, for: .tabBar)
-                        .environment(\.leave, Leave { paths.back() })
+        GeometryReader { space in
+            // 아래 탭은 바닥의 둥근 띠에 조금 걸쳐 앉는다
+            let floor = max(8, space.safeAreaInsets.bottom - 14)
+            ZStack(alignment: .bottom) {
+                if width == .regular {
+                    WideTab(tab: paths.tab, paths: paths) { noted($0) }
+                        .id(paths.tab)
+                        .safeAreaPadding(.bottom, TabStrip.height + floor - space.safeAreaInsets.bottom)
+                    strip.padding(.bottom, floor - space.safeAreaInsets.bottom)
+                } else {
+                    stack(floor: floor, safe: space.safeAreaInsets.bottom)
                 }
             }
         }
+        .modifier(hand)
+        .furnished(by: plop)
+        .feel(paths.tab)
+        .onChange(of: knock, initial: true) { answer() }
+    }
+
+    private func stack(floor: CGFloat, safe: CGFloat) -> some View {
+        NavigationStack(path: $paths[paths.tab]) {
+            ZStack(alignment: .bottom) {
+                Pager(chosen: paths.tab, room: TabStrip.height + floor - safe, slide: slide, pick: pick) { tab in
+                    // 옆 장은 따로 그려지는 화면이라 바깥에서 준 것이 닿지 않는다. 같은 것을 다시 쥐여 준다
+                    AnyView(
+                        TabPage(tab: tab, slide: slide) { noted(tab.place) }
+                            .modifier(hand)
+                            .furnished(by: plop)
+                            .environment(computers).environment(links).environment(pairer)
+                    )
+                }
+                .ignoresSafeArea()
+                strip.padding(.bottom, floor - safe)
+            }
+            .background(Tone.page)
+            .toolbarVisibility(.hidden, for: .navigationBar)
+            .navigationDestination(for: Place.self) { place in
+                noted(place).environment(\.leave, Leave { paths.back() })
+            }
+        }
+        .onChange(of: paths[paths.tab].isEmpty, initial: true) { slide.isCovered = !paths[paths.tab].isEmpty }
+    }
+
+    private var strip: some View { TabStrip(chosen: paths.tab, slide: slide, pick: pick) }
+
+    private var hand: Hold { Hold(plop: plop, paths: paths) }
+
+    private func pick(_ tab: Paths.Tab) {
+        // 보던 탭을 다시 누르면 첫 화면으로, 첫 화면이면 맨 위로
+        guard tab != paths.tab else { return paths[tab].isEmpty ? UIWindow.climb() : (paths[tab] = []) }
+        if width != .regular { paths[tab] = [] }
+        paths.tab = tab
     }
 
     /// 가리지 않고 내용을 그만큼 내린다.
@@ -112,26 +131,25 @@ extension Paths.Tab {
     }
 }
 
-/// 탭의 첫 화면. 밀려 들어온 화면이 탭을 감춘 사이에도 탭의 자리를 비워 둔다. 시스템은 다 돌아온 뒤에야 탭을 다시 내놓아서,
-/// 비워 두지 않으면 돌아올 때마다 쓰는 칸이 바닥에 내려앉아 있다가 튀어 오른다.
-private struct TabRoom<Content: View>: View {
-    /// 탭이 보일 때의 아래 자리. 폭이 달라지면(돌리거나 접으면) 다시 잰다.
-    @State private var full: CGFloat = 0
+/// 화면들이 바깥에 일을 맡기는 손.
+private struct Hold: ViewModifier {
+    let plop: Plop
+    let paths: Paths
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.phoneHand, PhoneHand { [plop] in await Hand(plop: plop).run($0, $1) })
+            .environment(\.go, Go { paths.go($0) })
+    }
+}
+
+/// 첫 화면 하나. 옆으로 비켜나 있거나 다른 화면에 덮인 동안은 물방울이 쉰다.
+private struct TabPage<Content: View>: View {
+    let tab: Paths.Tab
+    let slide: Slide
     @ViewBuilder let content: Content
 
-    /// 이보다 크면 글자판이 올라온 것이다.
-    private static var most: CGFloat { 150 }
-
-    var body: some View {
-        GeometryReader { space in
-            let room = space.safeAreaInsets.bottom
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaPadding(.bottom, max(0, full - room))
-                .onChange(of: room, initial: true) { if room < Self.most { full = max(full, room) } }
-                .onChange(of: space.size.width) { full = room < Self.most ? room : 0 }
-        }
-    }
+    var body: some View { content.environment(\.isAside, slide.isAside(tab)) }
 }
 
 /// 위에 잠깐 뜨는 것: 막 이은 컴퓨터, 둘러보는 중, 이어지지 않음.

@@ -107,7 +107,7 @@ struct TalkPage: View {
         .onAppear { typing = UserDefaults.standard.bool(forKey: "focus") }
         .toasts(toasts)
         .topBar {
-            HeadBar("소개문 쓰기", kicker: "작은 전시회", back: isMac ? nil : {}) {
+            HeadBar("소개문 쓰기", kicker: "작은 전시회", lead: isMac ? nil : .back {}) {
                 GlassButton(.search, "찾기", keys: "⌘F") {}
                 GlassButton(.dots, "더 보기") {}
             }
@@ -184,7 +184,7 @@ struct LongPage: View {
             Hint(Words.longKorean, .help)
             Card { Text(Words.paragraph).type(.body) }
         }
-        .topBar { HeadBar(Words.longKorean, kicker: Words.longEnglish, back: {}) { GlassButton(.dots, "더 보기") {} } }
+        .topBar { HeadBar(Words.longKorean, kicker: Words.longEnglish, lead: .back {}) { GlassButton(.dots, "더 보기") {} } }
     }
 }
 

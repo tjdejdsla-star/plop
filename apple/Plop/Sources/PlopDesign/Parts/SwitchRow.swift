@@ -48,17 +48,16 @@ struct KnobFace: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        let height: CGFloat = pick(20, 28)
-        let width: CGFloat = pick(34, 48)
+        let height: CGFloat = pick(20, 28), width: CGFloat = pick(34, 46), room: CGFloat = pick(2, 3)
         Capsule()
-            .fill(on ? Tone.text : Tone.deep)
+            .fill(on ? Tone.strong : Tone.deep)
             .frame(width: width, height: height)
-            .overlay(alignment: .leading) {
-                Capsule()
-                    .fill(on ? Tone.page : Color.white)
-                    .shadow(color: .black.opacity(0.16), radius: 1.5, y: 0.5)
-                    .frame(width: height * 1.12 - 4, height: height - 4)
-                    .offset(x: on ? width - (height * 1.12 - 4) - 2 : 2)
+            .overlay(alignment: on ? .trailing : .leading) {
+                Circle()
+                    .fill(on ? Tone.inverse : Color.white)
+                    .shadow(color: .black.opacity(0.25), radius: pick(1, 2), y: pick(0.5, 1))
+                    .frame(width: height - room * 2, height: height - room * 2)
+                    .padding(room)
             }
             .opacity(enabled ? 1 : 0.4)
             .animation(Move.small, value: on)
@@ -91,7 +90,7 @@ public struct ValueRow<Value: Hashable>: View {
         } tail: {
             HStack(spacing: 5) {
                 // 아주 큰 글씨에서는 한 줄에 다 못 들어가 잘린다
-                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.faint)
+                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : pick(Tone.faint, Tone.muted))
                     .lineLimit(size.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.trailing)
                 Glyph(.choose, pick(9, 11), .semibold).foregroundStyle(Tone.trace)
             }

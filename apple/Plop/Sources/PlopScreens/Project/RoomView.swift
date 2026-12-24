@@ -35,7 +35,7 @@ public struct RoomView: View {
     }
 
     public var body: some View {
-        Leaf(isGone ? sayOne("프로젝트") : name) {
+        Leaf(isGone ? sayOne("프로젝트") : name, .plain) {
             if isGone {
                 gone
             } else {

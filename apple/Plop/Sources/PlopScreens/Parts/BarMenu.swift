@@ -1,7 +1,7 @@
 import PlopDesign
 import SwiftUI
 
-/// 위 막대에서 메뉴를 여는 단추. 아이폰의 위 막대는 시스템이 그려서 작은 판을 띄울 수 없으므로 시스템의 메뉴를 쓴다.
+/// 위 막대에서 메뉴를 여는 단추. 아이폰은 시스템의 메뉴를 쓴다.
 ///
 ///     BarMenu(.dots, say("더 보기")) { [[MenuItem(say("이름 바꾸기"), .rename) { … }]] }
 public struct BarMenu: View {
@@ -21,7 +21,7 @@ public struct BarMenu: View {
         GlassButton(icon, words) { open.toggle() }
             .popup($open) { MenuList(groups()) }
         #else
-        Menu { MenuLines(groups()) } label: { Glyph(icon, 17, .medium) }.accessibilityLabel(words)
+        Menu { MenuLines(groups()) } label: { GlassMark(icon) }.accessibilityLabel(words)
         #endif
     }
 }

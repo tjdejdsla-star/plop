@@ -17,7 +17,7 @@ struct SettingPage<Content: View>: View {
     }
 
     var body: some View {
-        Leaf(title, width: Extent.reading) { SettingScroll { content } }
+        Leaf(title, back: say("설정"), width: Extent.reading) { SettingScroll { content } }
     }
 }
 
@@ -43,16 +43,12 @@ struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: V
     }
 
     var body: some View {
-        Leaf(title, width: Extent.reading) {
+        Leaf(title, back: say("설정"), width: Extent.reading) {
             if let part {
-                SettingScroll { content(part) }
-                    .id(part)
-                    .topBar {
-                        Chooser(Binding { part } set: { picked = $0 }, parts, wide: true)
-                            .frame(maxWidth: Extent.reading)
-                            .padding(.horizontal, Space.side)
-                            .padding(.vertical, 6)
-                    }
+                SettingScroll { content(part) } head: {
+                    Chooser(Binding { part } set: { picked = $0 }, parts).padding(.bottom, pick(0, 6))
+                }
+                .id(part)
             }
         }
     }
@@ -64,20 +60,36 @@ struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: V
 }
 
 /// 설정의 구르는 내용. 찾아서 온 줄이 있으면 그 줄이 스스로 눈앞에 온다.
-private struct SettingScroll<Content: View>: View {
-    @ViewBuilder let content: Content
+private struct SettingScroll<Content: View, Head: View>: View {
+    private let content: Content
+    private let head: Head
     @Environment(\.settingAt) private var at
+    @Environment(\.pageName) private var name
+
+    /// head 는 첫머리의 구획 고르기.
+    init(@ViewBuilder content: () -> Content, @ViewBuilder head: () -> Head = { EmptyView() }) {
+        self.content = content()
+        self.head = head()
+    }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.group) { content }
-                    .frame(maxWidth: Extent.reading, alignment: .leading)
-                    .padding(.horizontal, Space.side)
-                    .padding(.vertical, Space.medium)
-                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let name { PageName(name) }
+                    VStack(alignment: .leading, spacing: Space.group) {
+                        head
+                        content
+                    }
+                }
+                .frame(maxWidth: Extent.reading, alignment: .leading)
+                .padding(.horizontal, Space.side)
+                .padding(.top, name == nil ? Space.medium : 0)
+                .padding(.bottom, pick(Space.medium, 40))
+                .frame(maxWidth: .infinity)
             }
             .livelyScroll()
+            .lifts()
             .environment(\.settingSeek, SettingSeek(at: at) { reader.scrollTo($0, anchor: .center) })
         }
     }

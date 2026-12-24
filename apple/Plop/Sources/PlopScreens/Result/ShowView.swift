@@ -23,7 +23,7 @@ public struct ShowView: View {
 
     public var body: some View {
         let origin = plop.origin(of: first)
-        Leaf(show.title, kicker: origin?.title == show.title ? nil : origin?.title, width: .infinity) {
+        Leaf(show.title, .side, kicker: origin?.title == show.title ? nil : origin?.title, width: .infinity) {
             stage(origin)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .bottomBar { foot(origin) }

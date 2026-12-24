@@ -75,18 +75,55 @@ public struct GlassButton: View {
             .padding(.vertical, 4)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: metric.height)
         } else if let icon {
-            Glyph(icon, room == .panel ? metric.lone - 1.5 : metric.lone, look == .main ? .semibold : .medium, filled: filled)
-                .frame(width: metric.height, height: metric.height)
+            Glyph(icon, lone.size, lone.weight, filled: filled).frame(width: lone.side, height: lone.side)
         }
     }
 
-    private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat, lone: CGFloat) {
+    private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
-        case .small: pick((28, 11, .sub, 11, 13), (34, 14, .sub, 12, 14))
-        case .regular: pick((32, 14, .row, 12, 15), (44, 18, .row, 14, 18))
-        case .big: pick((40, 20, .row, 13, 17), (56, 24, .body, 15, 20))
+        case .small: pick((28, 11, .sub, 11), (32, 14, .sub, 12))
+        case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
+        case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
         }
     }
+
+    /// 그림만 있는 단추의 너비와 그림. 작성칸 안에서는 바탕이 한 둘레 작아 그림도 조금 작다.
+    private var lone: (side: CGFloat, size: CGFloat, weight: Font.Weight) {
+        let inPanel = room == .panel
+        let main = look == .main
+        #if os(iOS)
+        return switch size {
+        case .small: (28, 12, .semibold)
+        case .regular: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : inPanel ? .medium : .regular)
+        case .big: (58, 20, main ? .semibold : .medium)
+        }
+        #else
+        let side: CGFloat = switch size { case .small: 28; case .regular: 32; case .big: 40 }
+        let glyph: CGFloat = switch size { case .small: 13; case .regular: 15; case .big: 17 }
+        return (side, inPanel ? glyph - 1.5 : glyph, main ? .semibold : .medium)
+        #endif
+    }
+}
+
+/// 그림 단추와 똑같이 생긴 그림. 시스템의 메뉴처럼 스스로 눌리는 것의 손잡이로 쓴다.
+public struct GlassMark: View {
+    private let icon: Icon
+    @Environment(\.glassRoom) private var room
+
+    public init(_ icon: Icon) { self.icon = icon }
+
+    public var body: some View {
+        let mark = Glyph(icon, pick(15, 19), pick(.medium, .regular))
+            .foregroundStyle(Tone.strong)
+            .frame(width: pick(32, 44), height: pick(32, 44))
+            .contentShape(Rectangle())
+        if room == .open { mark.glass(Circle(), interactive: true) } else { mark }
+    }
+}
+
+public extension View {
+    /// 안의 그림 단추를 유리 없이 그림만으로. 이름이 왼쪽에 붙는 머리의 오른쪽 단추가 그렇다.
+    func bareButtons() -> some View { environment(\.glassRoom, .group) }
 }
 
 private struct GlassStyle: ButtonStyle {
@@ -110,7 +147,7 @@ private struct GlassFace<Label: View>: View {
 
     var body: some View {
         plate
-            .contentShape(Capsule())
+            .reach()
             .onHover { over = $0 }
             .animation(Move.small, value: over)
             .animation(Move.small, value: enabled)
@@ -119,26 +156,45 @@ private struct GlassFace<Label: View>: View {
     @ViewBuilder private var plate: some View {
         let ink = label.foregroundStyle(tone)
         if style.look == .main, !enabled {
-            ink.background(Tone.chosen, in: Capsule().inset(by: room == .open ? 0 : inner))
+            ink.background(Tone.chosen, in: Capsule().inset(by: inner))
         } else if style.look == .main, room == .open, front {
             ink.glass(Capsule(), tint: Tone.strong, interactive: true)
         } else if style.look == .main {
             // Mac 의 뒤에 물러난 창에서는 유리가 색을 잃어 흰 글이 보이지 않는다. 그동안은 판으로 그린다
-            ink.background(Tone.strong, in: Capsule().inset(by: room == .open ? 0 : inner)).opacity(pressed ? 0.7 : 1)
+            ink.background(Tone.strong, in: Capsule().inset(by: inner)).opacity(pressed ? 0.7 : 1)
         } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
+        } else if room == .card, !style.round {
+            ink.background(over ? Tone.chosen : Tone.deep, in: Capsule()).opacity(pressed ? 0.7 : 1)
         } else {
             ink.background(lit ? Tone.chosen : room == .panel ? Tone.hover : .clear, in: Capsule().inset(by: inner))
         }
     }
 
     /// 유리 안의 동그라미는 닿는 자리보다 한 둘레 작다.
-    private var inner: CGFloat { pick(room == .panel ? 1 : 3, 3) }
+    private var inner: CGFloat {
+        switch room {
+        case .open, .card: 0
+        case .panel: pick(1, 3)
+        case .group: 3
+        }
+    }
     private var lit: Bool { pressed || over || style.filled }
 
     private var tone: Color {
         if !enabled { return Tone.trace }
         if style.look == .main { return Tone.inverse }
         return !style.round || lit ? Tone.strong : pick(Tone.muted, Tone.strong)
+    }
+}
+
+private extension View {
+    /// 눌리는 자리. 아이폰의 낮은 단추는 보이는 것보다 위아래로 넓게 눌리되 줄의 높이는 늘리지 않는다.
+    func reach() -> some View {
+        #if os(iOS)
+        padding(.vertical, 6).contentShape(Rectangle()).padding(.vertical, -6)
+        #else
+        contentShape(Capsule())
+        #endif
     }
 }
