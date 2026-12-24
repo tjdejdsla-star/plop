@@ -50,6 +50,8 @@ pub struct Prefs {
     pub hide: bool,
     pub sound: String,
     pub outside: bool,
+    /// 같은 일의 확인 카드는 10분에 한 번만 울리기
+    pub ask_once: bool,
     pub news_view: String,
     pub fold: bool,
     pub projects: Vec<String>,
@@ -70,6 +72,7 @@ pub fn prefs() -> Prefs {
         hide: truthy(&n["hide"]),
         sound: one_of("sound", &SOUND_CHOICES, "all"),
         outside: n["outside"] != false,
+        ask_once: n["ask_once"] != false,
         news_view: one_of("news_view", &NEWS_VIEWS, "alerts"),
         fold: n["fold"] != false,
         projects: list(&n["mute"]["projects"]).iter().map(st).filter(|s| !s.trim().is_empty()).map(String::from).take(100).collect(),
@@ -119,7 +122,7 @@ fn now_state(app: &A) -> Value {
     let p = prefs();
     json!({"quiet": quiet_at(now()), "span": quiet_text(), "push": crate::push::status(app), "done": p.done, "problem": p.problem, "news": p.news,
         "hide": p.hide, "news_view": p.news_view, "fold": p.fold, "mute": {"projects": p.projects, "threads": p.threads},
-        "viewing": presence::viewing(app), "sound": p.sound, "outside": p.outside, "ai_hook": {}})
+        "viewing": presence::viewing(app), "sound": p.sound, "outside": p.outside, "ask_once": p.ask_once, "ai_hook": {}})
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
@@ -141,7 +144,7 @@ fn check(k: &str, v: &Value) -> Result<(), Bad> {
         "sound" if !one_of(&SOUND_CHOICES) => bad(400, "sound 는 all·ask·off 가운데 하나여야 해요."),
         "quiet" if !one_of(&QUIET_CHOICES) => bad(400, "quiet 은 '', '22:00-07:00', '23:00-07:00', '00:00-08:00' 가운데 하나여야 해요."),
         "done" | "problem" | "news" if !one_of(&PUSH_CHOICES) => bad(400, format!("{k} 는 away·always·off 가운데 하나여야 해요.")),
-        "fold" | "outside" | "hide" if !v.is_boolean() => bad(400, format!("{k} 는 true 나 false 여야 해요.")),
+        "fold" | "outside" | "hide" | "ask_once" if !v.is_boolean() => bad(400, format!("{k} 는 true 나 false 여야 해요.")),
         _ => Ok(()),
     }
 }
@@ -164,11 +167,11 @@ pub fn project_renamed(from: &str, to: &str) -> Result<(), String> {
 }
 
 fn r_settings(app: &A, rq: &Rq) -> Res {
-    const KEYS: [&str; 9] = ["quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold"];
+    const KEYS: [&str; 10] = ["quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold", "ask_once"];
     let mut b = rq.body()?;
     b.retain(|k, _| KEYS.contains(&k.as_str()));
     if b.is_empty() {
-        return bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold 가운데 하나는 있어야 해요.");
+        return bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold·ask_once 가운데 하나는 있어야 해요.");
     }
     b.iter().try_for_each(|(k, v)| check(k, v))?;
     save(app, Value::Object(b))?;

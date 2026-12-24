@@ -81,11 +81,18 @@ impl Store {
         } else {
             format!("{line}\n{}", a.what)
         };
-        // 기억할 수 없는 물음이면 폰 알림의 단추도 둘이다
-        let once = self.ask(id).is_some_and(|a| crate::turn::card::of(self, &a)["acts"].as_array().into_iter().flatten().any(|x| x["id"] == "once"));
-        let extra = json!({"two": !once, "id": id, "kind": a.kind, "from": a.from, "level": 1, "mac": false, "open": format!("ask:{id}"), "nid": format!("ask-{id}"), "say": say});
+        let extra = self.ask(id).map_or(Value::Null, |a| self.ask_extra(&a));
         self.notify("ask", &title, &text, extra);
         id
+    }
+
+    /// 확인 카드를 알릴 때 싣는 것. 처음 뜰 때와 다시 울릴 때가 같은 말과 단추를 쓴다.
+    pub fn ask_extra(&self, a: &Row) -> Value {
+        let (id, card) = (a.i("id"), crate::turn::card::of(self, a));
+        // 기억할 수 없는 물음이면 폰 알림의 단추도 둘이다
+        let once = card["acts"].as_array().into_iter().flatten().any(|x| x["id"] == "once");
+        json!({"two": !once, "id": id, "kind": a.s("kind"), "from": a.s("frm"), "level": 1, "mac": false, "open": format!("ask:{id}"), "nid": format!("ask-{id}"),
+            "say": st(&a.json("more")["say"])})
     }
 
     pub fn ask(&self, aid: i64) -> Option<Row> {

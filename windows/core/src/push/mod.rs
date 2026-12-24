@@ -1,6 +1,7 @@
 //! 폰으로 보내는 알림(server/channels/apns.py). 저장소가 알릴 일이 생겼다고 하면 보낼지 정하고(plan), 잠가서 중계로 보낸다(link/mail).
 //!
 //! 이 PC 에는 Apple 열쇠가 없어 곧바로 보내지 않는다. 폰이 중계에 제 번호를 맡기고 그 자리를 잠긴 길로 알려 주면 그리로 보낸다.
+mod again;
 mod gate;
 mod journal;
 mod plan;
@@ -18,8 +19,6 @@ pub const PIECE: Piece = Piece { name: "push", routes, start, every: 60, tick, n
 
 /// 이 PC 를 이만큼 만지지 않았으면 자리에 없는 것으로 본다.
 const AWAY: f64 = 120.0;
-/// 허용 카드가 닫히기 이만큼 앞서 한 번 더 알린다.
-const CLOSING: f64 = 300.0;
 
 #[derive(Default)]
 struct Push {
@@ -72,15 +71,17 @@ fn send(app: &A, ev: &Event) -> usize {
         return 0;
     }
     let kept = app.of::<Push>();
-    let away = away();
-    let around = Around {
-        now: now(),
-        away,
-        watching: notice::presence::watching(app, away),
-        quiet: notice::quiet_at(now()),
-        place: notice::place(&app.store, &ev.kind, &ev.extra),
-        prefs: notice::prefs(),
-    };
+    let (at, away) = (now(), away());
+    let place = notice::place(&app.store, &ev.kind, &ev.extra);
+    let prefs = notice::prefs();
+    let card = (ev.kind == "ask").then(|| app.store.ask(int(&ev.extra["id"]))).flatten();
+    if card.as_ref().is_some_and(|a| a.s("status") != "pending") {
+        kept.log.add(ev, None, place.1, 0, "이미 답한 카드"); // 저절로 허용됐거나 보내기 앞서 답했다
+        return 0;
+    }
+    let same = card.filter(|_| prefs.ask_once).and_then(|a| again::key(place.1, a.oi("job_id")));
+    let hush = same.as_ref().is_some_and(|k| ev.extra["hush"].as_bool().unwrap_or_else(|| again::rang_lately(&app.store, k, at)));
+    let around = Around { now: at, away, watching: notice::presence::watching(app, away), quiet: notice::quiet_at(at), place, same, hush, prefs };
     let planned = plan::plan(&mut kept.memory.lock(), ev, &around);
     let mut letter = match planned {
         Ok(l) => l,
@@ -98,8 +99,19 @@ fn send(app: &A, ev: &Event) -> usize {
         letter.note.body = letter.note.body.lines().map(i18n::note).collect::<Vec<_>>().join("\n");
     }
     let sent = mail::send(&link, &letter.note);
+    let ends: Vec<i64> = ev.extra["ends"].as_array().into_iter().flatten().map(int).collect();
+    let grouped = around.same.is_some() || ev.kind == "turn" && around.place.1.is_some();
+    if sent > 0 && !hush && grouped {
+        again::mark(&app.store, Some(&letter.key), &ends, at);
+    }
+    let why = match sent {
+        0 => "보내지 못함",
+        _ if hush => "같은 일이라 소리 없이",
+        _ if !ends.is_empty() => "10분 답 없어 다시 울림",
+        _ => "",
+    };
     if ev.kind != "clear" {
-        kept.log.add(ev, Some(&letter.key), around.place.1, sent, if sent > 0 { "" } else { "보내지 못함" });
+        kept.log.add(ev, Some(&letter.key), around.place.1, sent, why);
     }
     sent
 }
@@ -114,25 +126,46 @@ pub fn status(app: &A) -> Value {
 // ---------------------------------------------------------------- 1분마다
 fn tick(app: &A) {
     let quiet = notice::quiet_at(now());
-    let (night, warned) = {
+    let night = {
         let kept = app.of::<Push>();
         let mut m = kept.memory.lock();
         let ended = std::mem::replace(&mut m.was_quiet, quiet) && !quiet;
-        (ended.then(|| m.night()).flatten(), m.warned.clone())
+        ended.then(|| m.night()).flatten()
     };
-    if let Some(ev) = night.filter(|_| away()) {
+    let away = away();
+    if let Some(ev) = night.filter(|_| away) {
         put(app, ev);
     }
-    let soon = app.store.q("SELECT id, title, more, expires FROM asks WHERE status='pending' AND expires IS NOT NULL", []);
-    app.of::<Push>().memory.lock().warned.retain(|id| soon.iter().any(|r| r.i("id") == *id));
-    for r in soon {
-        let (id, left, more) = (r.i("id"), r.f("expires") - now(), r.json("more"));
-        // plop 밖 세션의 카드(src)는 끝 시각이 늘 짧게 밀려 늘 곧 닫힐 것처럼 보인다
-        if warned.contains(&id) || !(0.0..=CLOSING).contains(&left) || !more["src"].is_null() {
+    // 화면을 보고 있으면 다음에 다시 살핀다
+    if link::of(app).is_some_and(|l| !l.listening().is_empty()) && !notice::presence::watching(app, away) {
+        remind(app, now());
+    }
+}
+
+/// 답을 기다리는 확인 카드를 다시 알린다.
+fn remind(app: &A, at: f64) {
+    let (s, once, kept) = (&app.store, notice::prefs().ask_once, app.of::<Push>());
+    let mut rows = s.q("SELECT * FROM asks WHERE status='pending' ORDER BY id DESC", []);
+    let mut m = kept.memory.lock();
+    m.warned.retain(|id| rows.iter().any(|r| r.i("id") == *id));
+    let first = !std::mem::replace(&mut m.looked, true);
+    // plop 밖 세션의 카드(src)는 끝 시각이 늘 짧게 밀려 늘 곧 닫힐 것처럼 보인다
+    rows.retain(|r| r.json("more")["src"].is_null());
+    let key = |r: &Row| again::key(notice::place(s, "ask", &json!({"id": r.i("id")})).1, r.oi("job_id")).filter(|_| once);
+    let cards = rows.iter().map(|r| again::Card { id: r.i("id"), key: key(r), created: r.f("created"), expires: r.of("expires") }).collect();
+    let mut rung = false;
+    for one in again::due(s, cards, &m.warned, at) {
+        if one.closing {
+            m.warned.insert(one.id);
+        }
+        let loud = !one.ends.is_empty();
+        if loud && first && std::mem::replace(&mut rung, true) {
+            again::mark(s, None, &one.ends, at); // 막 켜졌다. 그사이 밀린 카드가 한꺼번에 울리지 않게 하나만 울린다
             continue;
         }
-        app.of::<Push>().memory.lock().warned.insert(id);
-        let extra = json!({"id": id, "level": 1, "open": format!("ask:{id}"), "nid": format!("ask-{id}"), "closing": true, "say": st(&more["say"])});
+        let Some(r) = rows.iter().find(|r| r.i("id") == one.id) else { continue };
+        let mut extra = s.ask_extra(r);
+        (extra["closing"], extra["hush"], extra["ends"]) = (one.closing.into(), one.hush.into(), json!(one.ends));
         put(app, Event { kind: "ask".into(), title: r.s("title").into(), text: String::new(), extra });
     }
 }
