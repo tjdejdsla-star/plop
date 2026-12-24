@@ -110,7 +110,7 @@ private struct Talk: View {
             if isAwaiting { WaitBubble() }
             if let turn { TurnCard(turn, .head).padding(.top, 6).transition(.opacity).id(turn.id) }
         }
-        .scrollTargetLayout()
+        // scrollTargetLayout 을 붙이지 않는다. 붙이면 글자판이 내려갈 때 짧은 대화가 왼쪽 아래로 밀린 채 멎는다. 줄을 찾아가는 데는 없어도 된다
         .padding(.top, 6)
         .padding(.bottom, pick(20, 12))
         .talkWidth()
