@@ -28,7 +28,7 @@ const KINDS: &[(&str, &str, &str)] = &[
     ("svg", "image", "image/svg+xml"),
     ("bmp", "image", "image/bmp"),
     ("avif", "image", "image/avif"),
-    ("md txt csv json", "text", "text/plain; charset=utf-8"),
+    ("md txt csv json py js ts css sh ps1 bat sql yml yaml toml xml", "text", "text/plain; charset=utf-8"),
     ("html htm", "html", "text/plain; charset=utf-8"),
     ("pdf", "pdf", "application/pdf"),
     ("mp4", "video", "video/mp4"),
@@ -222,6 +222,10 @@ pub fn send(f: &Found, save: bool) -> Res {
         headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", url_part(&name(&f.path)))));
     } else if f.kind == "text" {
         if let Some(t) = wide(&f.path) {
+            return Ok(Reply::Bytes(Blob { ctype: ctype.into(), body: t.into(), headers }));
+        }
+    } else if f.kind == "html" {
+        if let Some(t) = super::whole::page(&f.path) {
             return Ok(Reply::Bytes(Blob { ctype: ctype.into(), body: t.into(), headers }));
         }
     }

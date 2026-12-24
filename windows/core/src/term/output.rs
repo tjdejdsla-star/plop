@@ -49,7 +49,7 @@ pub fn hear(app: &A, job: i64, ev: &Event) {
 }
 
 pub fn end(app: &A, job: i64, out: &Outcome) {
-    let text = one_line(&out.text);
+    let text = one_line(&crate::result::spoken(&out.text));
     add(app, job, &format!("끝 · {}", if text.is_empty() { "답 없이 끝났어요".into() } else { scrub(&text, 300) }));
     app.of::<Outputs>().live.lock().remove(&job);
 }

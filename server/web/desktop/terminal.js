@@ -89,7 +89,7 @@ class Shell{
  end(exit){
   this.ended=true;this.alive=false;this.input.readOnly=true;this.later();
   if(q('#command'))q('#command').disabled=true;
-  if(q('#term-status'))q('#term-status').textContent=tl('종료됨')+(exit!=null&&exit!=='restart'?' · '+exit:'')
+  sayEnd(exit==='restart'?null:exit)
  }
  // ---------------------------------------------------------------- 그리기
  write(data){
@@ -177,7 +177,8 @@ class Shell{
 const picked=()=>!!String(ui.getSelection?.()||getSelection());
 
 let termSeq=0,termTimeout,shell=null;
-function cancelTerm(){termSeq++;clearTimeout(termTimeout);terminalRequest?.abort();shell?.close();shell=null}
+function sayEnd(exit){X.termEnd=tl('종료됨')+(exit!=null?' · '+exit:'');if(X.tab==='terminal')renderFooter()}
+function cancelTerm(){termSeq++;X.termEnd='';clearTimeout(termTimeout);terminalRequest?.abort();shell?.close();shell=null}
 async function loadTerms(){
  cancelTerm();const seq=termSeq,where=outputPlace();
  const got=await jget('/term').catch(()=>null);
@@ -205,7 +206,7 @@ function jobOutput(log,seq){
    if(r.alive)termTimeout=setTimeout(poll,650);
    else{
     if(!log.textContent)log.textContent=tl('나온 글이 없어요');
-    if(q('#term-status'))q('#term-status').textContent=tl('종료됨')+(r.exit!=null?' · '+r.exit:'')
+    sayEnd(r.exit)
    }
   }catch{if(seq===termSeq)log.textContent+='\n'+tl('나온 글을 받지 못했어요')}
  }

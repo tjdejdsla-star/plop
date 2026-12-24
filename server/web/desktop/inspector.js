@@ -130,7 +130,7 @@ function renderFooter(){
   footer=`<span>${files.length?'확인한 파일 '+files.filter((f,i)=>isChecked(i)).length+' / '+files.length:''}</span><div class="grow"></div>${stepButtons()}${files.length?textBtn('next-change','다음 파일'):''}`
  }else if(X.tab==='files'){
   footer=`<span class="truncate">${esc(X.fileData?.path||X.folder||'프로젝트 폴더')}</span><span class="grow"></span>${X.fileData?.text!=null?textBtn('file-edit','편집'):''}${textBtn('browse','목록으로','',{path:X.folder||''})}`
- }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${X.shells?.length?textBtn('term-ports','포트'):''}${textBtn('term-new','새 터미널')}${X.shells?.length?icon('term-shells','터미널 종류 고르기','chev'):''}`;
+ }else if(X.tab==='terminal')footer=`<span id="term-status">${X.termEnd||(X.term?'쉘':'작업 출력 · 읽기 전용')}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${X.shells?.length?textBtn('term-ports','포트'):''}${textBtn('term-new','새 터미널')}${X.shells?.length?icon('term-shells','터미널 종류 고르기','chev'):''}`;
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){
@@ -146,7 +146,7 @@ function preview(j,f){
  if(f?.kind==='pdf')return `<iframe class="pdf" title="PDF 문서" src="${src}"></iframe>`;
  if(f?.kind==='video'||f?.kind==='audio')return `<div class="media"><${f.kind} controls preload="metadata" src="${src}"></${f.kind}></div>`;
  if(f?.kind==='text')return `<article class="report"><div data-plain="${src}" class="plain-doc">${loadable()}</div></article>`;
- const v=j?.result_text||j?.summary||j?.error||j?.wait_why||'';
+ const v=lastWords(j?.result_text)||j?.summary||j?.error||j?.wait_why||'';
  const noText=['running','planning'].includes(j?.status)?loadable('결과 대기 중'):
   f?'':empty(({done:'완료',failed:'작업 중단',canceled:'취소됨',queued:'대기 중'})[j?.status]||'작업 기록','',textBtn('details','세부 내용','',{job:X.job}));
  return `<article class="report"><h2>${esc(j?.title||'작업 내용')}</h2>${v?`<div id="report">${esc(v)}</div>`:noText}${f?`<a href="${src}" download>${ic('doc')}${esc(f.name)} 내려받기</a>`:''}</article>`

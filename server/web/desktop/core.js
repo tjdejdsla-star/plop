@@ -20,10 +20,16 @@ const X={
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
-  drafts:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
+  drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
 };
 const phases={run:'하는 중',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
 const ids=()=>X.index?.items||[], item=n=>ids().find(r=>r.id===Number(n));
+/* AI 가 결과 끝에 plop 에게 적는 줄(서버의 끝맺는 줄과 같은 이름). 사람에게는 그 앞의 말만, 없으면 요약만 보인다 */
+const ENDING=/^[ \t]*(?:(?:[-*•>]|#{1,6}|\d{1,2}[.)])[ \t]+)*(?:\*\*|__)?[ \t]*(요약|바뀐\s*것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못\s*한\s*것|내가\s*할\s*일|다음|다시\s*켜기|판정|고칠\s*것|판단|확인할\s*것|고르기|일정\s*적기|로그인|예약|맡기기|묻기|시안|검토|올리기|제목|아이폰)[ \t]*(?:\*\*|__)?[ \t]*[:：][ \t]*(?:\*\*|__)?[ \t]*(.*)$/gm;
+function lastWords(text){
+ const t=String(text||''),said=t.replace(ENDING,'').replace(/^[ \t]*\[(?:단계[ \t]*\d+|검토|이어[ \t]*계획)\].*$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+ return said||[...t.matchAll(ENDING)].filter(m=>m[1]==='요약').pop()?.[2].replace(/(?:\*\*|__)\s*$/,'').trim()||''
+}
 const projectList=()=>X.index?.projects||[], group=p=>ids().filter(r=>r.project===p);
 const projectExists=p=>!!p&&(projectList().some(r=>r.name===p)||ids().some(r=>r.project===p));
 const roomPath=p=>'/project/'+encodeURIComponent(p);

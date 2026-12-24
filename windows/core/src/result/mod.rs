@@ -29,6 +29,7 @@ pub mod shots;
 pub mod show;
 pub mod thumbs;
 pub mod used;
+mod whole;
 pub mod words;
 
 pub use browse::resolve as folder_at;
@@ -109,10 +110,20 @@ fn summary_of(text: &str) -> String {
     line(&said).or_else(|| line(text)).unwrap_or_else(|| "끝났어요.".into())
 }
 
+/// 사람에게 보일 말. 끝맺는 줄만 남긴 답이면 그 요약.
+pub fn spoken(text: &str) -> String {
+    let said = lines::last_words(text);
+    if said.is_empty() {
+        lines::last(text, "요약").unwrap_or_default()
+    } else {
+        said
+    }
+}
+
 /// 가벼운 부탁은 파일도 보고도 없이 답만 남긴다.
 fn quick(text: &str) -> Finish {
-    let said = lines::last_words(text);
-    let answer = if said.is_empty() { lines::last(text, "요약").unwrap_or_else(|| "했어요.".into()) } else { said };
+    let said = spoken(text);
+    let answer = if said.is_empty() { "했어요.".into() } else { said };
     Finish { summary: Some(head(&one_line(&answer), 300)), path: None, text: Some(tail(&answer, 20000)) }
 }
 
