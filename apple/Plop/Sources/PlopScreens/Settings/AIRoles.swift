@@ -74,7 +74,7 @@ private struct SeatRow: View {
                 EngineDot((engine?.ai ?? .local).dot, side: 8).accessibilityHidden(true)
             }
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
-            .contextMenu { SeatLines(seat: seat, engine: engine) { change(.seat($0)) } }
+            .contextMenu { RoleLines(seat: seat, engine: engine) { change(.seat($0)) } }
             if isOpen { acts.transition(.opacity.combined(with: .offset(y: -6))) }
         }
     }
@@ -125,7 +125,7 @@ struct RoleBox: View {
                 RoleRow(name: engines.engine(seat)?.name ?? seat.engine, dot: (engines.engine(seat)?.ai ?? .local).dot, at: at, count: seats.count, isOrdered: isOrdered) {
                     plop.change(role: role, seats, at, $0)
                 }
-                .contextMenu { SeatLines(seat: seat, engine: engines.engine(seat)) { plop.change(role: role, seats, at, .seat($0)) } }
+                .contextMenu { RoleLines(seat: seat, engine: engines.engine(seat)) { plop.change(role: role, seats, at, .seat($0)) } }
             }
             ForEach(engines.all.filter { engine in engine.isUsable && !seats.contains { $0.engine == engine.id } }) { engine in
                 RoleRow(name: engine.name, dot: engine.ai.dot, at: nil, count: seats.count, isOrdered: isOrdered) { _ in
@@ -207,7 +207,7 @@ private extension Plop {
 }
 
 /// 그 자리에 앉은 AI 의 모델과 노력. 길게 누르면(Mac 은 오른쪽 단추) 나온다.
-private struct SeatLines: View {
+private struct RoleLines: View {
     let seat: Engines.Seat
     let engine: PlopData.Engine?
     let change: (Engines.Seat) -> Void

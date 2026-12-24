@@ -104,7 +104,7 @@ private struct MemorySheet: View {
                 try await plop.revise(sheet: base, text)
                 if let new = plop.settings.sheet(id).value {
                     take(new)
-                    left = new.left
+                    left = new.skipped
                 }
                 plop.remark(say("저장했어요"))
             } catch {
