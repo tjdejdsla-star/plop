@@ -16,6 +16,7 @@ export async function run(t) {
     await t.sees(/다 확인했어요/);
   });
   await choosing(t);
+  await wanted(t);
   await stopped(t);
 }
 
@@ -41,6 +42,31 @@ async function choosing(t) {
     await t.write(`[data-in="th:${id}"]`, '왼쪽 아래에 작게');
     await t.keys('Enter');
     await ended(t, id, '왼쪽 아래에 작게 두었어요');
+    await t.press(does('aux-close'));
+    await nothingLeft(t);
+  });
+}
+
+/// 일하던 AI 가 결과 끝에 적어 청한 것.
+async function wanted(t) {
+  const card = () => t.press(HOME + ' ' + does('decision-details'));
+  await t.check('AI 가 결과 끝에 청한 예약: 만들지 묻고, 만들기를 누르면 자동화에 생김', async () => {
+    t.acts([{ when: '지표 정리', plan: { title: '지표 정리' }, do: [{ end: '정리했어요.\n\n요약: 지표를 정리했어요.\n파일: 없음\n예약: 매주 월요일 9시 | 지표 다시 보기' }] }]);
+    const { id } = await t.give('지표 정리 해 줘', { want: 'me' });
+    await card();
+    await t.sees(/'지표 다시 보기' 예약을 만들까요/);
+    if ((await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기')) throw Error('묻기 전에 예약이 생겼어요');
+    await t.press(need('예약 만들기'));
+    await t.until(async () => (await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기' && s.thread === id), '그 스레드의 예약이 생기지 않아요');
+    await t.press(does('aux-close'));
+    await nothingLeft(t);
+  });
+  await t.check('AI 가 결과 끝에 청한 로그인: 어디로 가는지 보이고, 나중에를 누르면 열지 않고 걷힘', async () => {
+    t.acts([{ when: '깃허브 올리기', plan: { title: '깃허브 올리기' }, do: [{ end: '요약: 로그인만 남았어요.\n파일: 없음\n로그인: https://github.com/login | GitHub' }] }]);
+    await t.give('깃허브 올리기 해 줘', { want: 'me' });
+    await card();
+    await t.sees(need('로그인 열기') + ' >> text=github.com');
+    await t.press(need('나중에'));
     await t.press(does('aux-close'));
     await nothingLeft(t);
   });

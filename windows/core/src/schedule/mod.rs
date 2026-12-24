@@ -71,8 +71,12 @@ pub fn bring(s: &Store, text: &str, at: &str) -> bool {
     line::with_when(s, at, told.as_deref().unwrap_or(text), kind, now()).is_some_and(|new| row::add(s, &new, from).is_ok())
 }
 
+/// 사람이 카드에서 만들기로 고른 예약(agents/left.rs) → {"item", "say"}. 그 스레드에 이어 붙는다.
+pub fn by_card(app: &A, text: &str, when: &str, thread: Option<i64>) -> Result<Value, Bad> {
+    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", thread, ..Default::default() })
+}
+
 /// 때로 읽히는 말인가.
-#[cfg(test)]
 pub fn reads_when(at: &str) -> bool {
     when::read(&line::phrase(at), now()).is_some()
 }

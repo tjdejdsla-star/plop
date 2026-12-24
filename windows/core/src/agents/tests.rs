@@ -296,3 +296,86 @@ fn the_piece_to_paste_has_no_key_in_it() {
     assert_eq!(server["env"]["PLOP_URL"], json!(p.app.url()));
     assert_eq!(c["scopes"], json!(["capture", "status", "result", "answer"]));
 }
+
+/// 일이 끝나며 결과 끝에 줄을 남긴다.
+fn ends(p: &Open, job: i64, text: &str) {
+    p.s().update_job(job, json!({"status": "done", "result_text": text}));
+    let j = p.s().job(job).unwrap();
+    (super::PIECE.finished)(&p.app, &j, &crate::store::Finish { text: Some(text.into()), ..Default::default() });
+}
+
+fn card(p: &Open, job: i64) -> Row {
+    crate::choice::pending_for(p.s(), &[job]).pop().expect("카드가 있어야 한다")
+}
+
+#[test]
+fn a_schedule_asked_for_at_the_end_is_made_only_when_the_person_says_so() {
+    let p = Open::new("agents-left-sched");
+    (crate::schedule::PIECE.start)(&p.app);
+    let job = p.job("보고서", "app");
+    let thread = crate::threads::open(p.s(), None, "보고서");
+    crate::threads::attach(p.s(), "job", job, thread);
+    ends(&p, job, "다 했어요.\n예약: 매주 월요일 9시 | 지표 다시 보기\n예약: 언젠가 | 다시 보기");
+    let a = card(&p, job);
+    assert_eq!(a.s("title"), "'지표 다시 보기' 예약을 만들까요?");
+    assert_eq!(crate::choice::pending_for(p.s(), &[job]).len(), 1, "때를 모르는 것은 묻지 않는다");
+    assert_eq!(p.s().n("SELECT COUNT(*) FROM sched", []), 0);
+    let out = p.post(&format!("/ask/{}", a.i("id")), json!({"pick": 0})).unwrap();
+    assert!(st(&out["say"]).contains("지표 다시 보기"), "{out}");
+    assert_eq!((st(&out["item"]["text"]), int(&out["item"]["thread"])), ("지표 다시 보기", thread), "{out}");
+    assert_eq!(p.s().job(job).unwrap().s("status"), "done", "예약만 만들고 일은 다시 돌지 않는다");
+    // 만들지 않기
+    ends(&p, job, "예약: 매일 아침 8시 | 날씨 보기");
+    p.post(&format!("/ask/{}", card(&p, job).i("id")), json!({"pick": 1})).unwrap();
+    assert_eq!(p.s().n("SELECT COUNT(*) FROM sched", []), 1);
+    assert_eq!(p.s().job(job).unwrap().s("status"), "done");
+}
+
+#[test]
+fn a_login_asked_for_at_the_end_opens_only_a_web_page() {
+    let p = Open::new("agents-left-login");
+    let job = p.job("올리기", "app");
+    ends(&p, job, "로그인: file:///C:/Windows/system32/calc.exe | 계산기");
+    ends(&p, job, "로그인: https://a.example/\" & calc | 나쁜 주소");
+    assert!(crate::choice::pending_for(p.s(), &[job]).is_empty());
+    ends(&p, job, "거의 다 했어요.\n로그인: https://github.com/login | GitHub");
+    let a = card(&p, job);
+    assert_eq!(a.s("title"), "GitHub에 로그인이 필요해요. 지금 열까요?");
+    assert!(a.json("more")["options"][0]["does"].to_string().contains(": github.com\""), "어디로 가는지 보인다");
+    p.post(&format!("/ask/{}", a.i("id")), json!({"pick": 1})).unwrap();
+    assert_eq!(p.s().job(job).unwrap().s("status"), "done");
+    let go = json!({"label": "이어 하기"});
+    let q = json!({"q": "로그인을 마쳤나요?", "options": [go, {"label": "그만두기"}]});
+    let next = crate::choice::Question { then: Some(json!({"go": true})), ..crate::choice::Question::of(&q, "login") };
+    let id = crate::choice::create(p.s(), job, &next).unwrap();
+    assert_eq!(p.post(&format!("/ask/{id}"), json!({"pick": 0})).unwrap()["continued"], json!(true));
+    let j = p.s().job(job).unwrap();
+    assert_eq!((j.s("status"), j.s("followup").contains("로그인을 마쳤어")), ("queued", true));
+}
+
+#[test]
+fn what_was_handed_down_at_the_end_comes_back_together() {
+    let p = Open::new("agents-left-kids");
+    let (top, near, far) = (p.job("큰 보고서", "app"), p.job("자료 찾기", "app"), p.job("남의 일", "app"));
+    let thread = crate::threads::open(p.s(), None, "보고서");
+    [top, near].iter().for_each(|j| crate::threads::attach(p.s(), "job", *j, thread));
+    ends(&p, top, &format!("맡기기: 표를 만들어 줘\n묻기: #{near} | 자료가 몇 개였나요?\n묻기: #{far} | 비밀이 무엇인가요?"));
+    let kids = || p.s().get(&format!("left:{top}"))["kids"].as_array().cloned().unwrap_or_default();
+    let tick = || (super::PIECE.tick)(&p.app);
+    tick();
+    assert_eq!(kids().len(), 1, "아직 하는 일에는 끝난 뒤에 묻는다");
+    p.s().update_job(near, json!({"status": "done", "result_text": "자료는 일곱 개예요."}));
+    tick();
+    assert_eq!(kids().len(), 2);
+    let asked = p.s().job(int(&kids()[1]["job"])).unwrap();
+    assert!(asked.s("raw").contains("자료는 일곱 개예요.") && asked.s("raw").contains("아무것도 고치지 말고"), "{}", asked.s("raw"));
+    p.s().update_job(int(&kids()[0]["job"]), json!({"status": "done", "result_text": "표를 만들었어요."}));
+    tick();
+    assert_eq!(p.s().job(top).unwrap().s("status"), "done", "하나라도 하는 중이면 기다린다");
+    p.s().update_job(asked.i("id"), json!({"status": "failed", "error": "한도에 닿았어요"}));
+    tick();
+    let j = p.s().job(top).unwrap();
+    assert_eq!(j.s("status"), "queued");
+    assert!(j.s("followup").contains("표를 만들었어요.") && j.s("followup").contains("자료가 몇 개였나요? (끝내지 못함)"), "{}", j.s("followup"));
+    assert!(p.s().get(&format!("left:{top}")).is_null());
+}

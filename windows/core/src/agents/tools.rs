@@ -26,10 +26,10 @@ struct Tickets(Mutex<HashMap<i64, String>>);
 type Got = Result<Value, Bad>;
 
 /// 부탁 하나: 어느 일이 무엇을.
-struct Turn<'a> {
-    app: &'a A,
-    job: &'a Row,
-    d: &'a Value,
+pub(super) struct Turn<'a> {
+    pub app: &'a A,
+    pub job: &'a Row,
+    pub d: &'a Value,
 }
 
 /// 이 일에 붙일 MCP 서버의 설정. 표가 들어 있으니 명령줄과 기록에 쓰지 않는다.
@@ -122,6 +122,13 @@ impl Turn<'_> {
         if text.chars().count() < 4 {
             return bad(400, "맡길 일(text)을 적어 주세요.");
         }
+        let jobs = self.hand_down(&text)?;
+        let note = if jobs.is_empty() { "맡기지 못했어요(일로 나뉘지 않음)." } else { "맡겼어요. plop_job 으로 상태를 봐요." };
+        Ok(json!({"jobs": jobs, "thread": self.thread(), "note": note}))
+    }
+
+    /// 하위 일을 만든다. 깊이와 수에 한도가 있고, 맡긴 일보다 넓은 권한을 얻지 못한다.
+    pub fn hand_down(&self, text: &str) -> Result<Vec<i64>, Bad> {
         let mine = trail(self.s(), self.id());
         if int(&mine["depth"]) >= DEPTH {
             return bad(403, format!("하위 일은 {DEPTH}단계까지만 맡길 수 있어요. 이 일 안에서 끝내 주세요."));
@@ -133,12 +140,11 @@ impl Turn<'_> {
         let level = levels::effective(&conf::get(), self.s(), &facts).0;
         // 바깥에서 온 부탁이 낳은 일은 바깥에서 온 것으로 남긴다
         let from = self.job.oi("entry_id").and_then(|e| self.s().entry(e)).map(|e| e.s("src").to_string()).filter(|_| facts.outside);
-        let thread = self.thread();
         let line = Line {
             text: format!("{text}\n(맡긴 곳: plop 일 #{}){}", self.id(), project_tag(&self.d["project"])),
             src: from.unwrap_or_else(|| "hub".into()),
             mode: "task".into(),
-            here: json!({"thread": thread, "perm": level.id(), "capped": true}),
+            here: json!({"thread": self.thread(), "perm": level.id(), "capped": true}),
             ..Line::default()
         };
         let jobs = made(&talk::take(self.app, line)?);
@@ -150,8 +156,7 @@ impl Turn<'_> {
             kids.extend(jobs.iter().map(|k| json!(k)));
             t["kids"] = json!(kids);
         });
-        let note = if jobs.is_empty() { "맡기지 못했어요(일로 나뉘지 않음)." } else { "맡겼어요. plop_job 으로 상태를 봐요." };
-        Ok(json!({"jobs": jobs, "thread": thread, "note": note}))
+        Ok(jobs)
     }
 
     fn asked(&self) -> i64 {

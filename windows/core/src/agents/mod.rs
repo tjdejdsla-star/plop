@@ -3,12 +3,14 @@
 //!   mail     에이전트의 우편함: 알리고, 묻고, 시킨 말을 받는다
 //!   keys     바깥 프로그램에 주는 좁은 키
 //!   tools    맡긴 일이 plop 에게 다시 부탁하는 도구
+//!   left     결과 끝에 적어 청하는 줄(로그인, 예약, 맡기기, 묻기)
 //!   outside  바깥 AI 가 일을 맡기고 결과를 받는 도구
 //!   shape    맡긴 쪽이 바라는 답의 꼴
 //!   mcp      위의 도구를 AI 프로그램에 내는 작은 프로그램(표준 입출력)
 //!
 //! 여기로 들어온 부탁은 맡긴 쪽보다 넓은 권한을 얻지 못하고, 저를 막은 카드에 스스로 답하지 못한다.
 pub mod keys;
+pub mod left;
 mod mail;
 pub mod mcp;
 mod outside;
@@ -17,6 +19,7 @@ pub mod shape;
 mod tests;
 mod tools;
 use crate::prelude::*;
+use crate::store::Finish;
 
 pub use tools::server;
 
@@ -52,4 +55,9 @@ fn routes(r: &mut Router) {
     outside::routes(r);
 }
 
-pub const PIECE: Piece = Piece { name: "plopcall", also: &[("bridges", 1)], routes, finished: |app, j, _| tools::end(app, j.i("id")), ..Piece::NONE };
+fn finished(app: &A, j: &Row, f: &Finish) {
+    tools::end(app, j.i("id"));
+    left::finished(app, j, f);
+}
+
+pub const PIECE: Piece = Piece { name: "plopcall", also: &[("bridges", 1)], routes, finished, every: 5, tick: left::tick, ..Piece::NONE };
