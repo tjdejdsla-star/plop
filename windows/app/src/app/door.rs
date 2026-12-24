@@ -18,6 +18,8 @@ pub enum Word {
     Clear(Vec<String>),
     /// 내 차례가 몇인가
     Turns(i64),
+    /// 이 PC 의 화면을 보고 있는 폰들
+    Watched(Vec<String>),
     /// 한 줄을 보낸 결과. 안 됐으면 까닭
     Sent(Result<(), String>),
     /// 창이 없다. 몸통만 남기고 쉰다

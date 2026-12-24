@@ -17,6 +17,7 @@ mod keys;
 mod line;
 mod look;
 mod manner;
+mod mark;
 mod menu;
 mod once;
 mod shell;
@@ -100,6 +101,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     answer::listen(&core, shell.door.clone());
     toast::hook(&core, shell.door.clone());
+    mark::hook(&core, shell.door.clone());
     shell.hear(asked(word));
     plop_core::note!("창과 트레이를 켰어요: {}ms", began.elapsed().as_millis());
     win::run(|m| shell.first(m));

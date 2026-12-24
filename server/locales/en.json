@@ -9708,6 +9708,17 @@
   "파일을 다뤄야 하는 일이라 파일을 다룰 수 있는 {1} 맡겼어요.": "This needs work with files, so it went to {1}, which can work with files.",
   "파일을 다룰 수 있는 AI 가 없어서, 그 가운데 가장 맞는 {1} 맡겼어요.": "None of your AIs can work with files, so this went to {1}, the best match among them.",
   "Mac 의 파일과 연결된 도구를 다루는 일이라 로컬 모델에게 맡겼어요.": "This is a task with Mac files and connected tools, so it went to the local model.",
-  "Mac 저장 공간이 8GB 이상 확보되면 시작": "Starts when the Mac has at least 8 GB free"
+  "Mac 저장 공간이 8GB 이상 확보되면 시작": "Starts when the Mac has at least 8 GB free",
+  "폰에서 이 Mac 화면 보기": "See this Mac’s screen on your phone",
+  "켜면 연결한 폰에서 이 Mac 을 보고 다룰 수 있어요": "Turn it on to see and use this Mac from a connected phone",
+  "화면 보기 암호": "Screen password",
+  "폰에서 화면을 처음 열 때 적어요": "Enter it the first time you open the screen on your phone",
+  "집 밖에서도 화면 보기": "See the screen away from home too",
+  "지금은 같은 Wi-Fi 에서만 보여요": "For now it only opens on the same Wi-Fi",
+  "지금 보는 중": "Watching now",
+  "화면 보기를 껐어요": "Turned off screen viewing",
+  "암호를 바꿨어요. 폰에서 새 암호를 적어 주세요": "Password changed. Enter the new one on your phone",
+  "Mac 에서 화면 보기를 끊었어요": "Screen viewing was stopped on the Mac",
+  "계속 보려면 잠시 뒤에 다시 연결해 주세요.": "To keep watching, connect again in a moment."
  }
 }

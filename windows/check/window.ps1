@@ -1,6 +1,6 @@
-# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기, 창에 새빨간 것이 그려질 때까지 바탕 화면으로 보기, 방화벽의 물음에 허용 누르기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
-param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close, [int]$Red, [switch]$Allow)
-if ($Width -or $Red -or $Allow) { Add-Type -Path "$PSScriptRoot\..\installer\Win.cs" }
+# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기, 창에 새빨간 것이 그려질 때까지 바탕 화면으로 보기, 방화벽의 물음에 허용 누르기, 화면을 보고 있다는 표시에서 끊기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
+param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close, [int]$Red, [switch]$Allow, [switch]$Cut)
+if ($Width -or $Red -or $Allow -or $Cut) { Add-Type -Path "$PSScriptRoot\..\installer\Win.cs" }
 if ($Width) {
     $null = [Win]::SetWindowPos([Win]::FindWindow('plop.window', [NullString]::Value), [IntPtr]::Zero, 40, 40, $Width, $Height, 0x14)
 }
@@ -28,6 +28,17 @@ if ($Allow) {
     Start-Sleep 2
     $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object ApplicationName -like '*\plop.exe'
     if (-not [Win]::IsWindowVisible($ask)) { ($rules | ForEach-Object { ('Block', 'Allow')[$_.Action] } | Select-Object -Unique) -join ',' }
+}
+if ($Cut) {
+    # 표시에 적힌 글을 주고, 그 안의 단추를 마우스로 누른다
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $mark = [Win]::FindWindow('plop.mark', [NullString]::Value)
+    if (-not [Win]::IsWindowVisible($mark)) { throw '표시가 떠 있지 않아요' }
+    $all = [System.Windows.Automation.AutomationElement]::FromHandle($mark)
+    $all.Current.Name
+    $button = $all.FindFirst([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
+    $r = $button.Current.BoundingRectangle
+    $null = [Win]::Click([IntPtr]::Zero, [int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $false, 1)
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)

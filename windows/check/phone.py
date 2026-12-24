@@ -3,11 +3,14 @@
 
     python3 phone.py <중계 포트>        한 줄에 하나씩 JSON 으로 시키면 JSON 한 줄로 답한다
     {"do": "pair", "name": "내 폰", "qr": "…"}   {"do": "ask", "name": "내 폰", "path": "/state"}   {"do": "back", "name": "내 폰"}   {"do": "shared"}
+    {"do": "browse", "name": "내 폰", "port": 8800}   그 폰의 브라우저 자리. 여기로 온 요청을 모두 잠긴 길로 나른다
 """
+import http.server
 import json
 import os
 import queue
 import sys
+import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "link", "tests"))
 from fake_relay import FakeRelay
@@ -35,7 +38,43 @@ def back(d):
     return {"device": phones[d["name"]].connect(name=d["name"], prefer=("relay",))["device"]}
 
 
-DO = {"pair": pair, "ask": ask, "back": back, "shared": lambda d: {"ids": list(relay.shared)}}
+def browse(d):
+    class Page(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def carry(self):
+            phone = phones[d["name"]]
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            rid, got = phone.start(self.command, self.path, body, {k: v for k, v in self.headers.items() if k.lower() == "content-type"})
+            self.close_connection = True
+            try:
+                for kind, said in iter(got.get, None):
+                    if kind == "head":
+                        self.send_response(said["s"])
+                        for k, v in said["h"].items():
+                            self.send_header(k, v)
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                    elif kind == "data":
+                        self.wfile.write(said)
+                        self.wfile.flush()
+                    else:
+                        break
+            except OSError:
+                phone.cancel(rid)      # 브라우저가 그만 받는다
+
+        do_GET = do_POST = carry
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", d["port"]), Page)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return {}
+
+
+DO = {"pair": pair, "ask": ask, "back": back, "browse": browse, "shared": lambda d: {"ids": list(relay.shared)}}
 
 relay.start()
 print("{}", flush=True)

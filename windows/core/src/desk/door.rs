@@ -13,8 +13,10 @@ const HELLO: &[u8; 12] = b"RFB 003.008\n";
 /// 이름과 암호를 디피-헬먼으로 잠가 보내는 방식. 이것만 받는다. 암호 없는 방식은 내놓지 않는다
 const NAMED: u8 = 30;
 const LETTER: usize = 128;
-/// 사람이 암호를 적는 것은 잇기 앞이라, 기계끼리 하는 말은 금방 온다
+/// 기계끼리 하는 말은 금방 온다
 pub const SOON: Duration = Duration::from_secs(20);
+/// 앱은 암호를 받아 두고 잇지만, 브라우저는 이어 놓고 사람에게 암호를 묻는다
+const WRITTEN: Duration = Duration::from_secs(180);
 
 /// 문 앞에서 물어볼 것.
 pub trait Keeper {
@@ -44,7 +46,7 @@ pub fn pass(line: &End, keeper: &impl Keeper) -> Result<()> {
     getrandom::fill(&mut mine).map_err(|_| ErrorKind::Other)?;
     line.put(&[&[0, prime::GENERATOR][..], &(prime::SIZE as u16).to_be_bytes(), &prime::prime(), &prime::power(&[prime::GENERATOR], &mine)].concat())?;
     let (mut letter, mut theirs) = ([0; LETTER], [0; prime::SIZE]);
-    line.fill(&mut letter, SOON)?;
+    line.fill(&mut letter, WRITTEN)?;
     line.fill(&mut theirs, SOON)?;
     let password = unlock(&prime::power(&theirs, &mine), letter).ok_or(ErrorKind::InvalidData)?;
     match keeper.right(&password) {

@@ -19,6 +19,9 @@ use std::sync::Arc;
 
 #[cfg(target_os = "macos")]
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Sharing-Settings.extension";
+#[cfg(not(target_os = "macos"))]
+const FAR: &str = "집 밖에서는 아직 볼 수 없어요. PC 의 plop 에서 설정 › PC › 기기를 열고 ‘집 밖에서도 화면 보기’를 켜 주세요. 같은 Wi-Fi 에서는 그냥 열려요.";
+#[cfg(target_os = "macos")]
 const FAR: &str =
     pc!("밖에서는 Tailscale 로 볼 수 있어요. 폰과 PC 에서 Tailscale 을 켜고 plop 앱을 완전히 닫았다 다시 열어 주세요. 같은 Wi-Fi 에서는 그냥 열려요.");
 /// 폰이 한 번에 보내는 조각의 가장 큰 크기. 글쇠와 손가락 자리뿐이라 넉넉하다
@@ -65,6 +68,17 @@ fn status(_: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "link": phone, "on": line::is_on(), "user": user, "relay": relay_ok(), "displays": line::displays()}).into())
 }
 
+/// 앱 없이 브라우저로 이은 폰이 보는 화면. 다른 곳의 것은 하나도 부르지 못하고, plop 안에만 끼울 수 있다.
+fn viewer(_: &A, rq: &Rq) -> Res {
+    const ONLY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; \
+                        img-src 'self' data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
+    let mut out = crate::web::page(rq, &format!("macview/{}", rq.s(0)))?;
+    if let Reply::Bytes(blob) = &mut out {
+        blob.headers.extend([("content-security-policy", ONLY.into()), ("x-content-type-options", "nosniff".into())]);
+    }
+    Ok(out)
+}
+
 fn open(app: &A, rq: &Rq) -> Res {
     let who = who(app, rq)?;
     rq.body()?;
@@ -77,9 +91,10 @@ fn open(app: &A, rq: &Rq) -> Res {
     }
     match app.of::<Sights>().open(&who.id, &who.name, || line::open(app)) {
         Ok(sid) => Ok(json!({"ok": true, "sid": sid}).into()),
+        Err(Refusal::Off) => no("sharing-off"),
+        Err(_) if !line::is_on() => no("sharing-off"), // 껐는데 "잠시 뒤에 다시" 라고 하지 않게
         Err(Refusal::Often) => no("too-many"),
         Err(Refusal::Full) => no("busy"),
-        Err(Refusal::Off) => no("sharing-off"),
         Err(Refusal::Stopped) => no("stopped"),
     }
 }
@@ -99,7 +114,7 @@ fn stream(app: &A, rq: &Rq) -> Res {
     if let Some(link) = link::of(app) {
         link.wrote(pc!("PC 화면을 열었어요"), &sight.name);
     }
-    app.store.bus.dirty();
+    app.of::<Sights>().changed(app);
     let headers = [("content-type", "application/octet-stream"), ("cache-control", "no-store")];
     Ok(Reply::Flow(Flow { code: 200, headers: headers.map(|(k, v)| (k.into(), v.into())).into(), body: Box::new(tap) }))
 }
@@ -230,6 +245,16 @@ fn stop(app: &A, rq: &Rq) -> Res {
     ok()
 }
 
+/// 보고 있는 폰이 달라질 때마다 그 이름들을 받는다. 창 밖에 띄우는 표시가 쓴다.
+pub fn follow(app: &A, told: impl Fn(Vec<String>) + Send + Sync + 'static) {
+    app.of::<Sights>().follow(Box::new(told));
+}
+
+/// 표시에서 끊기를 눌렀다.
+pub fn cut(app: &A) {
+    app.of::<Sights>().stop(app);
+}
+
 #[cfg(target_os = "macos")]
 fn settings(_: &A, rq: &Rq) -> Res {
     rq.body()?;
@@ -250,6 +275,7 @@ pub const PIECE: Piece = Piece {
         r.post("/macview/close", close);
         r.get("/macview/copied", copied);
         r.post("/macview/copy", copy);
+        r.get("/macview/{s}", viewer);
         r.get("/internal/macview", now_seen);
         r.post("/internal/macview/allow", allow);
         r.post("/internal/macview/relay", relay);

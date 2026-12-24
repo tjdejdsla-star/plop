@@ -80,8 +80,8 @@ fn a_phone_watches_and_types_on_a_real_windows() {
     p.draw();
     keep(&p, "typed");
 
-    // ⌘A ⌘C 로 베끼고, 폰의 글을 ⌘V 로 붙인다
-    press(&p, 'a'.into(), &[0xffeb]);
+    // ⇧⌘↑ 로 모두 골라 ⌘C 로 베끼고, 폰의 글을 ⌘V 로 붙인다
+    press(&p, 0xff52, &[0xffe1, 0xffeb]);
     press(&p, 'c'.into(), &[0xffeb]);
     until("베낀 글이 온다", || crate::os::clipboard::read().is_some_and(|t| t == "한글 plop 123 똠방각하 😀!\n"));
     assert!(crate::os::clipboard::write("폰에서\n온 글"));

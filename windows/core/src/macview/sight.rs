@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{ErrorKind, Read};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 /// 한꺼번에 볼 수 있는 수
@@ -78,7 +78,11 @@ pub struct Sights {
     open: Mutex<Vec<Arc<Sight>>>,
     tries: Mutex<HashMap<String, Vec<Instant>>>,
     stopped: Mutex<HashMap<String, Instant>>,
+    told: OnceLock<Told>,
 }
+
+/// 보고 있는 폰의 이름들을 받는 이.
+pub type Told = Box<dyn Fn(Vec<String>) + Send + Sync>;
 
 impl Sights {
     pub fn open(&self, device: &str, name: &str, line: impl FnOnce() -> Option<Box<dyn Line>>) -> Result<String, Refusal> {
@@ -131,6 +135,18 @@ impl Sights {
         all.iter().filter(|s| s.taken.load(Ordering::Relaxed)).map(|s| json!({"id": s.device, "name": s.name, "since": s.since as i64})).collect()
     }
 
+    pub fn follow(&self, told: Told) {
+        let _ = self.told.set(told); // 표시는 하나뿐이다
+    }
+
+    /// 보고 있는 폰이 달라졌다.
+    pub fn changed(&self, app: &A) {
+        app.store.bus.dirty();
+        if let Some(told) = self.told.get() {
+            told(self.watching().iter().map(|w| st(&w["name"]).to_string()).collect());
+        }
+    }
+
     pub fn drop_one(&self, app: &A, sid: &str) {
         self.drop_all(app, |s| s.sid == sid);
     }
@@ -146,7 +162,7 @@ impl Sights {
         let gone: Vec<_> = self.open.lock().extract_if(.., |s| which(s)).collect();
         gone.iter().for_each(|s| s.line.shut());
         if !gone.is_empty() {
-            app.store.bus.dirty();
+            self.changed(app);
         }
     }
 
