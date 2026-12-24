@@ -58,17 +58,16 @@ async function engines(t) {
 
 async function sheet(t) {
   const start = async () => { await t.press(act('add')); await t.sees(SHEET); };
-  await t.check('계정 더하기 창: 고르기 전에는 다음을 누를 수 없고, 셋을 고르고, 이전으로 돌아오고, 취소·Esc·바깥 누르기로 닫힘', async () => {
+  await t.check('계정 더하기 창: 고르기 전에는 다음을 누를 수 없고, 넷을 고르고, 이전으로 돌아오고, 취소·Esc·바깥 누르기로 닫힘', async () => {
     await show(t);
     await start();
     if (!await t.find(act('next')).isDisabled()) throw Error('고르지 않았는데 다음이 눌려요');
-    await t.gone(`${SHEET} .acct-kind[data-id=google]`);
-    for (const id of ['claude', 'codex', 'gemini']) {
+    for (const id of ['claude', 'codex', 'gemini', 'google']) {
       await t.press(`${SHEET} .acct-kind[data-id=${id}]`);
       await t.same(() => t.attr(`${SHEET} .acct-kind[data-id=${id}]`, 'aria-pressed'), 'true', `${id} 가 골라지지 않아요`);
       await t.press(act('next'));
       await t.sees(`${SHEET}[data-step="2"] input[name=label]`);
-      await t.gone(`${SHEET} .acct-auth`);
+      await t.same(() => t.count(`${SHEET} .acct-auth`), id === 'gemini' ? 1 : 0, 'API 키로 더하는 칸은 Gemini 에만 있어요');
       await t.press(act('back'));
       await t.sees(`${SHEET}[data-step="1"]`);
     }

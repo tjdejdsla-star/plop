@@ -203,16 +203,18 @@ async function problems(t) {
 }
 
 async function find(t) {
-  await t.check('설정 찾기: 적으면 그 줄이 나오고, 윈도우에 없는 Mac 의 권한과 Google 은 나오지 않음', async () => {
+  await t.check('설정 찾기: 적으면 그 줄이 나오고, 윈도우에 없는 Mac 의 권한은 나오지 않음. Google 은 AI 화면으로 감', async () => {
     const box = '.settings-rail .s3find', rows = () => t.text('.settings-rail .s3fr');
     await open(t, 'mac');
-    for (const word of ['손쉬운 사용', '화면 기록', '파일 및 폴더', 'Google']) {
+    for (const word of ['손쉬운 사용', '화면 기록', '파일 및 폴더']) {
       await t.write(box, '깨워');
       await t.until(async () => /깨워 두기/.test(await rows()), '있는 설정이 나오지 않아요');
       await t.write(box, word);
       await t.until(async () => !/깨워 두기/.test(await rows()), '적은 말대로 바뀌지 않아요');
       if ((await rows()).includes(word)) throw Error(`눌러도 갈 곳이 없는 것이 나와요: ${word}`);
     }
-    await t.write(box, '');
+    await t.write(box, '구글');
+  XX
+    await t.sees('#wdS [data-s3=linkgo][data-v=calendar]');
   });
 }

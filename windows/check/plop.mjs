@@ -81,12 +81,14 @@ export class Plop {
     };
   }
 
-  /// 몸통을 켜고 답할 때까지 기다린다. 창은 아직 없다.
+  /// 몸통을 켜고 답할 때까지 기다린다. 창은 아직 없다. 같은 문에 먼저 켜진 plop 이 있으면 그것을 눌러 보게 되니 멈춘다.
   async wake() {
+    const answers = () => fetch(this.url + '/health').then(r => r.ok, () => false);
+    await until(async () => !(await answers()), `${this.port} 문에 다른 plop 이 이미 켜져 있어요`, 10);
     const out = openSync(join(this.box, 'out.txt'), 'a');
     this.body = spawn(this.exe, WIN ? ['--tray'] : [], { env: this.env, stdio: ['ignore', out, out], detached: WIN });
     this.body.unref();
-    await until(() => fetch(this.url + '/health').then(r => r.ok, () => false), 'plop 이 켜지지 않아요', 40);
+    await until(answers, 'plop 이 켜지지 않아요', 40);
   }
 
   /// 창을 열고 붙는다. 눈(seen.js)은 화면보다 먼저 들어가야 해서, 이미 뜬 창은 한 번 다시 읽는다.

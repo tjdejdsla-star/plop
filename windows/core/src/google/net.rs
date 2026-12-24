@@ -45,6 +45,18 @@ pub struct Places {
 
 impl Default for Places {
     fn default() -> Places {
+        // 눌러 보는 점검이 가짜 Google 을 두는 문. 번호만 받아 이 컴퓨터 밖으로는 돌릴 수 없고, 로그인 화면은 늘 진짜 주소다
+        let stand_in = std::env::var("PLOP_FAKE_GOOGLE").ok().and_then(|p| p.parse::<u16>().ok());
+        let real = Places::real();
+        match stand_in {
+            Some(port) => Places { auth: real.auth, ..Places::at(&format!("http://127.0.0.1:{port}")) },
+            None => real,
+        }
+    }
+}
+
+impl Places {
+    fn real() -> Places {
         Places {
             auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token: "https://oauth2.googleapis.com/token".into(),
@@ -54,10 +66,7 @@ impl Default for Places {
             drive: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,sha256Checksum".into(),
         }
     }
-}
 
-impl Places {
-    #[cfg(test)]
     pub fn at(base: &str) -> Places {
         let to = |p: &str| format!("{base}{p}");
         Places { auth: to("/auth"), token: to("/token"), revoke: to("/revoke"), who: to("/who"), mail: to("/mail"), drive: to("/drive") }
