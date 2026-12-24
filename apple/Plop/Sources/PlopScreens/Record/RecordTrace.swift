@@ -10,15 +10,17 @@ struct RecordTail: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let worker = talk.worker { EngineDot(worker.ai.dot, side: 6) }
-            if let word { Text(word).foregroundStyle(talk.hasFailed ? Tone.muted : Tone.faint) }
-            if talk.isDone, let place = talk.place { RecordLink(words: place.title, leads: leads) { go(.thread(place.id)) } }
-            ForEach(talk.links.indices, id: \.self) { i in link(talk.links[i]) }
+        if leads || talk.place != nil || !talk.links.isEmpty {
+            HStack(spacing: 5) {
+                if let worker = talk.worker { EngineDot(worker.ai.dot, side: 6) }
+                if let word { Text(word).foregroundStyle(talk.hasFailed ? Tone.muted : Tone.faint) }
+                if talk.isDone, let place = talk.place { RecordLink(words: place.title, leads: leads) { go(.thread(place.id)) } }
+                ForEach(talk.links.indices, id: \.self) { i in link(talk.links[i]) }
+            }
+            .type(.tag, .regular)
+            .padding(.leading, 6)
+            .animation(Move.small, value: word)
         }
-        .type(.tag, .regular)
-        .padding(.leading, 6)
-        .animation(Move.small, value: word)
     }
 
     private var leads: Bool { talk.worker != nil || word != nil }
