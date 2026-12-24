@@ -48,13 +48,20 @@ async function results(t, line) {
 }
 
 async function talked(t) {
-  await t.check('대화에 띄운 문서: 미리 보기를 누르면 크게 보임', async () => {
+  await t.check('대화에 띄운 문서: 내려받으면 그 문서이고, 미리 보기를 누르면 크게 보임. 데스크톱과 화면 맞춤으로 오감', async () => {
     await t.press('#rail ' + does('home'));
     await t.write('#entry', '급식 안내 문서 보여 줘');
     await t.keys('Enter');
     await t.sees('#home-say .md-pdf-open', 30);
+    const got = await t.download(() => t.press('#home-say .md-download'));
+    if (!readFileSync(got).equals(sample('hwp'))) throw Error('받은 문서가 처음 것과 달라요');
     await t.press('#home-say .md-pdf-open');
     await pages(t, '.vw iframe', 2);
+    const wide = () => t.page.frameLocator('.vw iframe').locator('body').evaluate(() => innerWidth), first = await wide();
+    await t.press('.vw button:text-is("데스크톱")');
+    await t.same(wide, 1024, '넓은 화면으로 그려지지 않아요');
+    await t.press('.vw button:text-is("화면 맞춤")');
+    await t.same(wide, first, '처음 너비로 돌아오지 않아요');
     await t.keys('Escape');
     await t.gone('.vw iframe');
   });

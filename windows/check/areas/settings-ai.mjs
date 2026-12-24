@@ -35,6 +35,8 @@ async function keyed(t) {
     await t.press(act('next'));
     await t.press(act('auth', 'api_key'));
     if (!await t.find(`${SHEET} [type=submit]`).isDisabled()) throw Error('키를 넣지 않았는데 등록할 수 있어요');
+    await t.outside(() => t.press(`${SHEET} a:text-is("키 발급")`), /aistudio\.google\.com\/apikey/);
+    await t.outside(() => t.press(`${SHEET} a:text-is("공식 요금표")`), /ai\.google\.dev\/gemini-api\/docs\/pricing/);
     await t.write(`${SHEET} input[name=label]`, NAME);
     await t.write(`${SHEET} input[name=api_key]`, KEY);
     await t.press(`${SHEET} [type=submit]`);
@@ -42,6 +44,11 @@ async function keyed(t) {
     await t.sees(`${mine} >> text=API 키 저장됨`, 20);
     if (!(await roles(t)).work.includes('gemini-api')) throw Error('맡을 일에 들어가지 않았어요');
     if (readFileSync(join(t.plop.data, 'config.json'), 'utf8').includes(KEY)) throw Error('설정 파일에 키가 그대로 적혔어요');
+  }, { seconds: 90 });
+  await t.check('키가 틀렸거나 Google 에 닿지 않을 때: 연결되지 않았다고만 하고, 눌러도 할 것이 없는 연결 단추는 없음', async () => {
+    await show(t);
+    await t.until(async () => /연결 안 됨/.test(await t.text(row(NAME))), '연결되지 않았다는 말이 없어요', 20);
+    if (await t.count('#wdS [data-s3=conn][data-v=gemini-api]')) throw Error('로그인이 없는 계정에 연결 단추가 있어요');
   });
   await t.check('키로 더한 계정 빼기: 목록과 역할에서 사라짐', async () => {
     await show(t);

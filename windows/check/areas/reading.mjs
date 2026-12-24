@@ -1,4 +1,5 @@
 // 인터넷에서 온 것을 미리 읽어 두기: 답에 띄우는 웹 사진, 던진 인스타그램·핀터레스트·유튜브 주소. 사이트들은 가짜 인터넷이 맡는다(web.mjs).
+import { statSync } from 'node:fs';
 import { Web } from '../web.mjs';
 import { does } from '../hand.mjs';
 
@@ -40,6 +41,13 @@ async function talk(t, said, answer) {
   await t.until(async () => (await t.state()).talk.some(m => m.role !== 'me' && m.done && m.text.includes(answer)), '답이 오지 않아요', 20);
 }
 
+/// 사진에 딸린 두 가지: 내려받기와 출처.
+async function around(t, where) {
+  const got = await t.download(() => t.press(`${where} [aria-label$=".png 내려받기"]`));
+  if (!got.endsWith('.png') || !statSync(got).size) throw Error('받은 것이 사진이 아니에요: ' + got);
+  await t.outside(() => t.press(`${where} a:text-is("출처 1")`), /zoo\.example\/1/);
+}
+
 async function pictures(t, web) {
   await t.check('인터넷의 사진 보여 달라기: 받은 사진과 출처가 답에 함께 나오고, 사람이 말한 낱말만 검색함', async () => {
     t.acts([{ when: /레서판다/, talk: '찾아볼게요.\n[보여주기] 웹 사진: 레서판다 김민수 | 2' }]);
@@ -49,17 +57,32 @@ async function pictures(t, web) {
     const asked = web.asked.find(a => a.startsWith('search.daum.net'));
     if (!asked?.endsWith('q=레서판다')) throw Error('검색에 다른 낱말이 나갔어요: ' + asked);
   });
-  await t.check('사진을 누르면 크게 보임', async () => {
+  await t.check('답의 사진: 내려받으면 그 사진이고, 출처를 누르면 그 사진이 있던 곳이 브라우저에 열림', () => around(t, SAY));
+  await t.check('사진을 누르면 크게 보이고, 확대, 축소, 화면 맞춤이 눈에 보이게 됨', async () => {
+    const tool = name => t.press(`#pane .vw button:text-is("${name}")`), wide = async () => (await t.find('#pane .vw img').first().boundingBox()).width;
     await t.press(SAY + ' img');
     await t.until(() => t.page.locator('.vw img').evaluateAll(l => l.some(i => i.naturalWidth > 0)), '크게 보이지 않아요', 10);
+    const first = await wide();
+    await tool('확대');
+    await tool('확대');
+    const big = await t.until(async () => { const w = await wide(); return w > first * 1.9 && w; }, '커지지 않아요');
+    await tool('축소');
+    await t.until(async () => await wide() < big * 0.8, '작아지지 않아요');
+    await tool('화면 맞춤');
+    await t.until(async () => Math.abs(await wide() - first) < 1, '처음 크기로 돌아오지 않아요');
     await t.keys('Escape');
     await t.press('#home-drop');
     await t.gone(SAY);
   });
   const side = k => '#side-tabs ' + does('home-side', { k });
-  await t.check('지난 대화에도 그 사진이 남아 있음', async () => {
+  await t.check('지난 대화에도 그 사진이 남아 있고, 거기서도 내려받고 출처를 열고 크게 볼 수 있음', async () => {
     await t.press(side('talk'));
     await t.until(() => t.page.locator('#side-body img').evaluateAll(l => l.length === 2 && l.every(i => i.naturalWidth > 0)), '지난 대화에 사진이 없어요', 10);
+    await around(t, '#side-body');
+    await t.press('#side-body [aria-label$=" 크게 보기"]');
+    await t.sees('.vw img');
+    await t.keys('Escape');
+    await t.gone('.vw img');
   });
   await t.check('새 말이 와도 앞 답의 사진과 굵은 글씨는 다시 그려지지 않음', async () => {
     t.acts([{ when: /이름/, talk: '**너구리판다**라고도 해요.' }, { when: /어디/, talk: '히말라야에 살아요.' }]);
