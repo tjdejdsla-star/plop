@@ -6,15 +6,49 @@ import SwiftUI
 /// 작업 폴더. 고르지 않으면 plop 이 말을 보고 찾는다.
 struct FolderButton: View {
     let pen: Pen
-    let thread: Int?
+    let plop: Plop
+    let spot: Nearby.Spot
+    let near: Nearby
+    /// 폴더를 찾는 판이 떠 있나.
     @Binding var open: Bool
+    @State private var browses = false
 
     var body: some View {
-        ComposerTool(say("작업 폴더"), lit: open) { open.toggle() } face: {
+        ComposerMenu(say("작업 폴더"), value: pen.folder?.name ?? pick(say("자동 찾기"), say("자동")), detail: pen.folder?.path) {
+            FolderLines(pen: pen, near: near.folders) { open = true } browse: { browses = true }
+        } face: {
             Glyph(.folder, pick(15, 12), .medium, filled: pen.folder != nil).foregroundStyle(Tone.faint)
         }
-        .accessibilityValue(pen.folder?.name ?? say("자동 찾기"))
-        .popup($open) { FolderPage(pen: pen, thread: thread, back: nil) { open = false } }
+        .modifier(FinderPanel(open: $open) { FolderPage(pen: pen, thread: spot.thread, back: nil) { open = false } })
+        #if os(macOS)
+        .fileImporter(isPresented: $browses, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { take(url.path(percentEncoded: false)) }
+        }
+        .fileDialogConfirmationLabel(say("선택"))
+        #endif
+    }
+
+    /// 본체가 일해도 된다고 하는 폴더만 고를 수 있다.
+    private func take(_ path: String) {
+        let path = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        Task {
+            let found = await plop.folders(path, project: spot.project, thread: spot.thread)
+            if let mine = found.first(where: { $0.path == path }) { pen.folder = mine } else { plop.remark(say("이 폴더는 고를 수 없어요")) }
+        }
+    }
+}
+
+/// 폴더를 찾는 판. Mac 은 단추에 붙은 창, 아이폰은 단추에서 펴지는 유리 판.
+private struct FinderPanel<Panel: View>: ViewModifier {
+    @Binding var open: Bool
+    @ViewBuilder let panel: () -> Panel
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.popover(isPresented: $open, arrowEdge: .bottom) { panel().frame(width: 370, height: 375) }
+        #else
+        content.popup($open, panel)
+        #endif
     }
 }
 
@@ -23,25 +57,25 @@ struct LevelButton: View {
     let pen: Pen
     let plop: Plop
     let thread: Int?
-    @Binding var open: Bool
+    let project: String?
+    /// 이름까지 놓을 자리가 있나.
+    let isRoomy: Bool
 
     var body: some View {
-        ComposerTool(say("권한 방식"), lit: open) { open.toggle() } face: {
+        ComposerMenu(say("권한 방식"), value: words) {
+            LevelLines(pen: pen, plop: plop, base: base)
+        } face: {
             HStack(spacing: 5) {
-                Glyph(.shield, pick(16, 18)).foregroundStyle(now == .full ? Tone.free : Tone.muted)
-                if let level = pen.level { Text(level.name).type(.sub, .medium).foregroundStyle(Tone.text).lineLimit(1).fixedSize() }
+                Glyph(.shield, pick(16, 18)).foregroundStyle((pen.level ?? base) == .full ? Tone.free : Tone.muted)
+                if let level = pen.level, isRoomy { Text(level.title).type(.sub, .medium).foregroundStyle(Tone.text).lineLimit(1).fixedSize() }
             }
-            .padding(.horizontal, pen.level == nil ? 0 : pick(6, 9))
+            .padding(.horizontal, pick(6, pen.level != nil && isRoomy ? 9 : 0))
         }
-        .accessibilityValue(now?.name ?? say("기본값"))
-        .popup($open) { LevelPage(level: Bindable(pen).level, thread: thread, isRoot: true) { open = false } }
-        .task { plop.settings.permission.know() }
     }
 
-    private var now: Level? {
-        let set = plop.settings.permission.value
-        return pen.level ?? thread.flatMap { set?.threads[$0] } ?? set?.level
-    }
+    private var base: Level { plop.settings.permission.value?.level(thread: thread, project: project, engine: pen.seat?.engine) ?? .basic }
+
+    private var words: String { "\((pen.level ?? base).title) · \(pen.level == nil ? say("기본값") : say("이번 요청만"))" }
 }
 
 /// 어디로 보낼 말인지(Mac). 폰에서는 화면이 곧 보낼 곳이라 없다.

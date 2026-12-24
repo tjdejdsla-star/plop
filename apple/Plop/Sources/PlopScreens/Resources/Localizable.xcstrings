@@ -1869,6 +1869,16 @@
         }
       }
     },
+    "Finder에서 선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose in Finder"
+          }
+        }
+      }
+    },
     "Gemini · Google 계정": {
       "localizations": {
         "en": {
@@ -2415,6 +2425,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check the Mac’s power and internet connection."
+          }
+        }
+      }
+    },
+    "Mac 접근 권한": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac access"
           }
         }
       }
@@ -12975,6 +12995,16 @@
         }
       }
     },
+    "선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        }
+      }
+    },
     "선택 사항": {
       "localizations": {
         "en": {
@@ -17175,6 +17205,16 @@
         }
       }
     },
+    "이 폴더는 고를 수 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder can’t be used"
+          }
+        }
+      }
+    },
     "이 폴더로 맡기기": {
       "localizations": {
         "en": {
@@ -17491,6 +17531,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "This month’s limit"
+          }
+        }
+      }
+    },
+    "이번 요청": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request"
+          }
+        }
+      }
+    },
+    "이번 요청만": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request only"
+          }
+        }
+      }
+    },
+    "이번 요청에 파일 수정·실행·설치 허용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow editing, running and installing for this request"
           }
         }
       }
@@ -17815,6 +17885,16 @@
         }
       }
     },
+    "인증 취소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authentication canceled"
+          }
+        }
+      }
+    },
     "인터넷": {
       "localizations": {
         "en": {
@@ -18133,6 +18213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading it. I’ll write my thoughts here when I’m done."
+          }
+        }
+      }
+    },
+    "읽기 전용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
           }
         }
       }
@@ -21741,6 +21831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finds the folder automatically"
+          }
+        }
+      }
+    },
+    "폴더 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find folder"
           }
         }
       }

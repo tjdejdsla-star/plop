@@ -42,6 +42,8 @@ public struct WorkFolder: Readable, Hashable, Identifiable, Codable {
     /// 그사이 다른 폴더로 바뀌지 않았는지 본체가 견주는 표.
     var stamp: String?
     public var name: String
+    /// 줄여 적은 길("~/사진").
+    public var short: String?
     /// 무슨 폴더인지("Git", "문서").
     public var kind: String?
     public var id: String { path }
@@ -51,6 +53,7 @@ public struct WorkFolder: Readable, Hashable, Identifiable, Codable {
         self.path = path
         stamp = json["stamp"].text
         name = json["name"].line ?? path.split(separator: "/").last.map(String.init) ?? path
+        short = json["short"].line
         kind = json["kind"].line
     }
 

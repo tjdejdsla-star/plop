@@ -65,6 +65,7 @@ public nonisolated struct Branching: Hashable, Sendable {
     public nonisolated static let mostRivals = 4
     /// 일을 할 다른 컴퓨터. nil 이면 여기.
     public var mac: String?
+    /// 이번 말에만 쓰는 권한. nil 이면 스레드나 프로젝트에 정해 둔 것.
     public var level: Level?
     public var project: String?
     public var folder: WorkFolder?
@@ -156,7 +157,7 @@ public nonisolated struct Branching: Hashable, Sendable {
         }
     }
 
-    /// 한 번만 쓰는 것은 비우고, 누가 하는지와 권한은 다음 말에도 이어 쓴다.
+    /// 이번 말에만 듣는 것은 비우고, 누가 하는지는 다음 말에도 이어 쓴다. 권한이 남으면 한 번 넓힌 것이 모르는 새 이어진다.
     private func clear() {
         text = ""
         cited = nil
@@ -164,6 +165,7 @@ public nonisolated struct Branching: Hashable, Sendable {
         links = []
         mode = .auto
         folder = nil
+        level = nil
         start = nil
         branch = nil
         rivals = []

@@ -40,6 +40,31 @@ nonisolated struct Vector: Sendable {
     }
 }
 
+extension Vector {
+    /// 메뉴의 글과 같은 색으로 칠해지는 그림 한 장. 속을 채우는 것에만 쓴다.
+    func image(_ side: CGFloat) -> Image {
+        let scale = side / natural
+        let size = CGSize(width: box.width * scale, height: box.height * scale)
+        let shape = path.applying(CGAffineTransform(scaleX: scale, y: scale)).cgPath
+        #if os(macOS)
+        let picture = NSImage(size: size, flipped: true) { _ in
+            guard let pen = NSGraphicsContext.current?.cgContext else { return false }
+            pen.addPath(shape)
+            pen.fillPath(using: .evenOdd)
+            return true
+        }
+        picture.isTemplate = true
+        return Image(nsImage: picture)
+        #else
+        let picture = UIGraphicsImageRenderer(size: size).image { pen in
+            pen.cgContext.addPath(shape)
+            pen.cgContext.fillPath(using: .evenOdd)
+        }
+        return Image(uiImage: picture.withRenderingMode(.alwaysTemplate))
+        #endif
+    }
+}
+
 struct VectorMark: View {
     let vector: Vector
     let side: CGFloat

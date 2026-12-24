@@ -60,7 +60,7 @@ private struct WriteBox: View {
     @State private var isNow = false
     /// 펴진 채로 두어야 하는 작은 판이 떠 있나.
     @State private var showsFolder = false
-    @State private var showsLevel = false
+    @State private var near = Nearby()
     /// Mac 에서 글 칸을 넓혔나.
     @State private var isWide = false
     @State private var width: CGFloat = 0
@@ -71,6 +71,7 @@ private struct WriteBox: View {
     @Environment(\.barMost) private var most
     @Environment(\.isInTalk) private var isInTalk
     @Environment(\.isOverTabs) private var isOverTabs
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(spacing: Space.small) {
@@ -90,6 +91,12 @@ private struct WriteBox: View {
             if let new, new != pen.text, pen.text == (old ?? "") { pen.text = new }
         }
         .onAppear(perform: open)
+        // 메뉴는 누르자마자 다 찬 채로 떠야 한다
+        .task(id: [spot.project ?? "", "\(spot.thread ?? 0)", pen.isTyping ? "1" : ""]) {
+            plop.settings.engines.know()
+            plop.settings.permission.know()
+            await near.know(spot, plop)
+        }
         .onDisappear {
             ears.drop()
             tape.drop()
@@ -98,7 +105,7 @@ private struct WriteBox: View {
 
     @ViewBuilder private var lead: some View {
         AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
-        if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+        if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop) }
         #if os(iOS)
         if case .room(let name) = pen.target, !tape.isOn {
             Button { go(.room(name, .hand)) } label: {
@@ -115,12 +122,12 @@ private struct WriteBox: View {
     }
 
     @ViewBuilder private var more: some View {
-        if !isMac || manner == .detail { FolderButton(pen: pen, thread: chat?.id, open: $showsFolder) }
+        if !isMac || manner == .detail { FolderButton(pen: pen, plop: plop, spot: spot, near: near, open: $showsFolder) }
         if isMac { AimButton(pen: pen, plop: plop, chat: chat, most: width < 426 ? 84 : 150) }
     }
 
     @ViewBuilder private var side: some View {
-        LevelButton(pen: pen, plop: plop, thread: chat?.id, open: $showsLevel)
+        LevelButton(pen: pen, plop: plop, thread: spot.thread, project: spot.project, isRoomy: isRoomy)
         if isMac {
             if width > 376, manner == .detail { LookButton(pen: pen, plop: plop, place: place) }
             if manner == .detail { GlassButton(.widen, say("입력창 넓히기"), size: .small, filled: isWide) { isWide.toggle() } }
@@ -129,7 +136,7 @@ private struct WriteBox: View {
         }
     }
 
-    private var isOpen: Bool { (pen.isTyping || showsFolder || showsLevel) && !tape.isOn }
+    private var isOpen: Bool { (pen.isTyping || showsFolder) && !tape.isOn }
 
     /// 아래 탭 위에서는, 글자판이 올라와 있으면 더, 띄운다.
     private var foot: CGFloat { pick(15, isOverTabs ? (pen.isTyping ? 16 : 12) : 8) }
@@ -141,6 +148,27 @@ private struct WriteBox: View {
         case .home, .new: !isInTalk
         default: false
         }
+    }
+
+    /// 이 말이 놓일 자리. 가까운 폴더와 물려받는 권한이 이것을 따른다.
+    private var spot: Nearby.Spot {
+        switch pen.target {
+        case .room(let name): return Nearby.Spot(project: name)
+        case .job(let id):
+            let page = plop.work.page(job: id).value
+            return Nearby.Spot(project: page?.job.project, thread: page?.thread)
+        default: return Nearby.Spot(project: pen.project ?? chat?.chat?.project, thread: chat?.id)
+        }
+    }
+
+    /// 아이폰에서 단추들을 놓고도 권한의 이름이 들어갈 자리가 남나. 글자를 아주 크게 했으면 방패만 둔다.
+    private var isRoomy: Bool {
+        guard !isMac else { return true }
+        var tools: CGFloat = 132 + 10
+        if showsSeat { tools += 44 }
+        if case .room = pen.target { tools += 44 }
+        if !pen.isEmpty { tools += 44 }
+        return !textSize.isAccessibilitySize && width - 2 * Extent.barSide - 44 - tools >= 36 + (pen.level == .read ? 80 : 57)
     }
 
     /// 칸 위에 뜨는 것: 붙인 것, 답하려는 말, 듣고 있다는 말, 정해 둔 것.
@@ -229,6 +257,7 @@ private struct WriteBox: View {
             pen.text = typed
             pen.isTyping = true
         }
+        if pen.target == .home, pen.seat == nil, let kept = UserDefaults.standard.string(forKey: SeatButton.key) { pen.seat = Engines.Seat(engine: kept) }
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened
@@ -245,12 +274,19 @@ private struct WriteBox: View {
 
     private func send() {
         ears.stop()
+        forgetLostSeat()
         if let branch = pen.branch, let thread = chat?.id { return fork(thread, branch) }
         guard let line = pen.take(changing: isNow ? change : nil) else { return }
         plop.send(line)
         sent(line)
         (isNow, isWide) = (false, false)
         picks.close()
+    }
+
+    /// 고른 뒤에 끊기거나 꺼진 AI 면 알아서로 되돌린다.
+    private func forgetLostSeat() {
+        guard let seat = pen.seat, let engines = plop.settings.engines.value?.all else { return }
+        if !engines.contains(where: { $0.id == seat.engine && $0.isUsable }) { pen.seat = nil }
     }
 
     /// 여기까지를 들고 새 스레드로. 안 되면 쓴 말을 그대로 둔다.

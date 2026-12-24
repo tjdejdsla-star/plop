@@ -175,8 +175,50 @@ public struct ComposerTool<Face: View>: View {
     }
 }
 
+/// 누르면 시스템의 메뉴가 열리는 작성칸의 단추. 꼴은 `ComposerTool` 과 같다.
+///
+///     ComposerMenu(say("맡길 AI"), value: "Claude") { Picker(…) { … } } face: { EngineDot(.claude, side: 11) }
+public struct ComposerMenu<Lines: View, Face: View>: View {
+    private let words: String
+    private let value: String
+    private let detail: String?
+    private let lines: () -> Lines
+    private let face: Face
+
+    /// value 는 지금 고른 것. detail 은 화면 읽기에만 더 알리는 것(폴더의 길).
+    public init(_ words: String, value: String, detail: String? = nil, @ViewBuilder lines: @escaping () -> Lines, @ViewBuilder face: () -> Face) {
+        self.words = words
+        self.value = value
+        self.detail = detail
+        self.lines = lines
+        self.face = face()
+    }
+
+    public var body: some View {
+        menu
+            .menuOrder(.fixed)
+            .accessibilityLabel("\(words), \(value)")
+            .accessibilityValue(detail ?? "")
+    }
+
+    #if os(macOS)
+    private var menu: some View {
+        Menu(content: lines) { face }
+            .menuStyle(.button)
+            .buttonStyle(ToolStyle())
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("\(words) · \(detail ?? value)")
+    }
+    #else
+    private var menu: some View {
+        Menu(content: lines) { ToolFace(lit: false, label: face) }
+    }
+    #endif
+}
+
 private struct ToolStyle: ButtonStyle {
-    let lit: Bool
+    var lit = false
 
     func makeBody(configuration: Configuration) -> some View {
         ToolFace(lit: lit || configuration.isPressed, label: configuration.label)
