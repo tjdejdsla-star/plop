@@ -11456,11 +11456,13 @@ const superBar=()=>PR.d&&(PR.d.level==='super')?`<div class="supbar"><span>${SUP
 try{ const _toast=toast; toast=function(t){ if(S&&S.on&&typeof t==='string'){ try{ const L=D.limit; if(L&&L.short&&L.text&&t===String(L.text).slice(0,90)) t=String(L.short); }catch(_){} if(t==='적어도 하나는 있어야 해요') t='역할마다 AI 가 하나는 있어야 해요'; arguments[0]=s3Tx(t); } try{ if(S&&S.on){ const st=SR.getElementById('toast'); if(st) st.classList.remove('on'); } }catch(_){} return _toast.apply(this,arguments); }; }catch(e){}
 /* 알림 줄은 하나씩(앱 914 와 같게): 떠 있는 것이 빠진 뒤 다음 것. 손이 필요한 것(단추 있는 것)이 떠 있으면 단추 없는 새 알림은 그 뒤로, 기다리는 것 중엔 단추 있는 것 먼저 */
 let noteUp=()=>!!$('#toast.on');
-let tT=0, tQ=[], tCur=null, tSw=0; function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms,hint:act==='결과 보기'};   // 끝난 일은 새 결과에도 있다
+// 넌지시 알려 주는 것은 방금 누른 것의 대답에 자리를 내준다: 끝난 일은 새 결과에도 있고, 아이폰 잇기는 설정에도 있다
+let tT=0, tQ=[], tCur=null, tSw=0; const tHint=['결과 보기','잇기'], tFirst=(a,b)=>tRank(b)-tRank(a), tRank=o=>o.hint?0:o.act?2:1;
+function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms,hint:tHint.includes(act)};
   const on=el.classList.contains('on')&&tCur;
-  if(on&&tCur.act&&!act&&!tCur.hint){ tQ.push(it); return; }   // 넌지시 알려 주는 것은 방금 누른 것의 대답에 자리를 내준다
-  if(on){ tQ.unshift(it); tQ.sort((a,b)=>(b.act?1:0)-(a.act?1:0)); el.classList.remove('on'); clearTimeout(tT); clearTimeout(tSw); tSw=setTimeout(tNext,260); return; }
-  if(tSw){ tQ.unshift(it); tQ.sort((a,b)=>(b.act?1:0)-(a.act?1:0)); return; }
+  if(on&&tCur.act&&!act&&!tCur.hint){ tQ.push(it); return; }
+  if(on){ tQ.unshift(it); tQ.sort(tFirst); el.classList.remove('on'); clearTimeout(tT); clearTimeout(tSw); tSw=setTimeout(tNext,260); return; }
+  if(tSw){ tQ.unshift(it); tQ.sort(tFirst); return; }
   tShow(it); }
 function tNext(){ tSw=0; const it=tQ.shift(); if(it) tShow(it); else tCur=null; }
 function tEnd(){ const el=$('#toast'); if(el) el.classList.remove('on'); clearTimeout(tT); tCur=null; if(tQ.length){ clearTimeout(tSw); tSw=setTimeout(tNext,260); } }
@@ -12227,7 +12229,7 @@ function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.pu
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
 function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
   if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||noteUp()) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
-  localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000); if(tCur) tCur.hint=true; }catch(_){} }
+  localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000); }catch(_){} }
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
 setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frField(); naDraw(); }catch(_){} },1500);
