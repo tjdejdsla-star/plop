@@ -93,7 +93,8 @@ struct SeatLines: View {
     private(set) var folders: [WorkFolder] = []
     /// 일을 시작할 수 있는 곳. 자세히 볼 때만 받는다.
     private(set) var starts: [Start] = []
-    @ObservationIgnored private var asked: (spot: Spot, at: Date)?
+    /// 묻고 있거나 받은 답. 받기 전에 글을 쓰기 시작해 다시 불려도 하던 물음을 끊지 않고 이어 받는다.
+    @ObservationIgnored private var ask: (spot: Spot, at: Date, answer: Task<[WorkFolder], Never>)?
 
     struct Spot: Hashable {
         var project: String?
@@ -101,13 +102,15 @@ struct SeatLines: View {
     }
 
     func know(_ spot: Spot, _ plop: Plop) async {
-        if let asked, asked.spot == spot, asked.at.timeIntervalSinceNow > -Self.old { return }
-        if asked?.spot != spot, !folders.isEmpty { folders = [] }
-        asked = (spot, .now)
-        let new = await plop.folders("", project: spot.project, thread: spot.thread)
-        guard asked?.spot == spot else { return }
-        if new.isEmpty { asked = (spot, .now - Self.old + Self.empty) }
+        if ask?.spot != spot { folders = [] }
+        if ask?.spot != spot || (ask?.at.timeIntervalSinceNow ?? 0) < -Self.old {
+            ask = (spot, .now, Task { await plop.folders("", project: spot.project, thread: spot.thread) })
+            if plop.settings.depth == .pro { Task { starts = await plop.starts() } }
+        }
+        guard let ask else { return }
+        let new = await ask.answer.value
+        guard self.ask?.answer == ask.answer else { return }
+        if new.isEmpty { self.ask?.at = min(ask.at, .now - Self.old + Self.empty) }
         folders = Array(new.prefix(Self.most))
-        if plop.settings.depth == .pro { starts = await plop.starts() }
     }
 }

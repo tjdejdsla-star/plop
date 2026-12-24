@@ -112,11 +112,11 @@ struct WriteBox: View {
         .onChange(of: showsFolder) { if showsFolder { wasTyping = pen.isTyping } else if wasTyping { pen.isTyping = true } }
         .onAppear(perform: open)
         // 메뉴는 누르자마자 다 찬 채로 떠야 한다
-        .task(id: [spot.project ?? "", "\(spot.thread ?? 0)", pen.isTyping ? "1" : ""]) {
+        .task(id: [spot.project ?? "", "\(spot.thread ?? 0)", pen.isTyping ? "1" : "", isSpotKnown ? "1" : ""]) {
             plop.settings.engines.know()
             plop.settings.permission.know()
             if pen.target.picksProject { plop.projects.cards.know() }
-            await near.know(spot, plop)
+            if isSpotKnown { await near.know(spot, plop) }
         }
         .onDisappear {
             ears.drop()
@@ -177,6 +177,9 @@ struct WriteBox: View {
         default: false
         }
     }
+
+    /// 스레드가 열리기 전에는 어느 프로젝트인지 모른다.
+    private var isSpotKnown: Bool { chat == nil || chat?.chat != nil }
 
     /// 이 말이 놓일 자리. 가까운 폴더와 물려받는 권한이 이것을 따른다.
     private var spot: Nearby.Spot {

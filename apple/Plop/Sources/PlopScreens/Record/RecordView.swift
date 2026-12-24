@@ -63,7 +63,7 @@ struct RecordList: View {
             }
             ForEach(plop.home.unsent) { SendingBubble(sending: $0, plop: plop).padding(.top, RecordGap.same) }
         }
-        .scrollTargetLayout()
+        // scrollTargetLayout 을 붙이지 않는 까닭은 ThreadView 에 있다
         .padding(.top, 10)
         .padding(.bottom, pick(18, 8))
         .talkWidth()
