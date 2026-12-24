@@ -177,7 +177,7 @@ private struct SheetLine: View {
             mark.frame(width: 30, height: 21).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title).tracking(-0.17).lineSpacing(2).type(15, .semibold).foregroundStyle(Tone.text)
-                if let line = row.line { Text(line).lineSpacing(3).type(13).foregroundStyle(Tone.faint) }
+                if let line = (row.phase == .done ? plop.firstTime(of: row.job) : nil) ?? row.line { Text(line).lineSpacing(3).type(13).foregroundStyle(Tone.faint) }
             }
             .lineLimit(2)
             .multilineTextAlignment(.leading)

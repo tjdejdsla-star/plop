@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 걸렸어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Took %@"
+          }
+        }
+      }
+    },
     "%@ 도구를 지웠어요": {
       "localizations": {
         "en": {

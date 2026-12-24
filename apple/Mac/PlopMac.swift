@@ -14,7 +14,11 @@ import SwiftUI
             return shot.run(framed: true) {
                 Again(computers) {
                     let studio = Studio(Place(shot.name) ?? .home)
-                    MacRoot(computers: computers, studio: studio).onAppear { Menus.stand(for: studio, computers) }
+                    MacRoot(computers: computers, studio: studio).onAppear {
+                        Menus.stand(for: studio, computers)
+                        // 모든 스레드의 화면은 메뉴로만 열려 주소가 없다
+                        if shot.name == "all" { studio.openAll() }
+                    }
                 }
             }
         }

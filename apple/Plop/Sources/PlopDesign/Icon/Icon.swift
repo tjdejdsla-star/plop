@@ -14,6 +14,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
     case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"
     // 찾고 고르기
+    case panes = "rectangle.split.3x1", box = "cube", cycle = "arrow.2.squarepath"
     case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath", clock
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
     case detail = "list.bullet.rectangle", point = "cursorarrow"

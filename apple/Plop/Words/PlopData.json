@@ -1,4 +1,5 @@
 {
+  "%lld분 %lld초": "%lld min %lld sec",
   "%@ 남음": "%@ left",
   "%@ 답이 없어 %@로 이어서 해요": "%@ is not answering, so %@ is carrying on",
   "%@ 로그인이 풀려 %@로 이어서 해요": "%@ was signed out, so %@ is carrying on",
@@ -13,6 +14,7 @@
   "%lld시간 전": "%lld hr ago",
   "%lld시간마다": "Every %lld hours",
   "%lld일 남음": "%lld days left",
+  "%lld초": "%lld sec",
   "1분 안쪽": "under a minute",
   "5시간": "5 hours",
   "{n}초 뒤에 할게요": "Doing it in {n} s",

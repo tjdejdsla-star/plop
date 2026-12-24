@@ -102,7 +102,8 @@ private struct ProjectThread: View {
     }
 
     private var sub: String? {
-        let words = [plop.threads.board.twins.contains(row.id) ? "#\(row.id)" : nil, row.line].compactMap(\.self)
+        let first = [.fresh, .done].contains(row.phase) ? plop.firstTime(of: row.job) : nil
+        let words = [plop.threads.board.twins.contains(row.id) ? "#\(row.id)" : nil, first ?? row.line].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
