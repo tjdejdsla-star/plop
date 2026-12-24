@@ -19,6 +19,7 @@ struct FilmInline: View {
     @Environment(Plop.self) private var plop
     @Environment(\.photos) private var photos
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -37,7 +38,7 @@ struct FilmInline: View {
     private func height(_ most: CGFloat) -> CGFloat { min(max((room > 0 ? room : 320) / ratio, 160), most) }
 
     private var cover: some View {
-        Button { Task { await play() } } label: {
+        Button { thud(); Task { await play() } } label: {
             ZStack {
                 Tone.well
                 if let still { Image(decorative: still, scale: 1).resizable().scaledToFit().transition(.opacity) }
@@ -116,6 +117,7 @@ struct SoundInline: View {
     @State private var deck = Deck()
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -159,6 +161,7 @@ struct SoundInline: View {
 
     private var key: some View {
         Button {
+            thud()
             Task {
                 await deck.load(media, from: plop.media)
                 deck.toggle()

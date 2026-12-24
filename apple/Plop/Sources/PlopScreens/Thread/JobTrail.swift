@@ -23,6 +23,7 @@ struct JobTrail: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .feel(isOpen)
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
             if isOpen { JobRecord(page: page, plop: plop).padding(.bottom, 8).transition(.opacity) }
         }
@@ -157,6 +158,7 @@ private struct DeedLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .feel(isOpen)
             if isOpen, let out = whole ?? deed.out {
                 ScrollView(.horizontal) {
                     Text(out).font(.system(size: 13, design: .monospaced)).foregroundStyle(Tone.muted).fixedSize().textSelection(.enabled).padding(10)

@@ -170,6 +170,7 @@ private struct AllowedRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .feel(isOpen)
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
             if isOpen {
                 ForEach(note.allowed.indices, id: \.self) { LogRow(at: note.at == nil ? nil : "", text: note.allowed[$0]) }.transition(.opacity)
@@ -190,6 +191,7 @@ private struct StageRow: View {
             HStack(spacing: Space.small) {
                 Button { unfold { isOpen.toggle() } } label: { head }
                     .buttonStyle(.plain)
+                    .feel(isOpen)
                     .accessibilityElement(children: .combine)
                     .accessibilityValue([word, stage.meta, isOpen ? say("펼침") : say("접힘")].compactMap(\.self).joined(separator: ", "))
                 if let seat { StageSeat(job: seat, worker: stage.worker, again: stage.state == .failed) }

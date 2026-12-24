@@ -18,7 +18,7 @@ struct RoomDeskLine: View {
             Text(text).textSelection(.enabled).modifier(MinePlate()).frame(maxWidth: .infinity, alignment: .trailing)
         case .reply(_, let text, let isWaiting, _):
             VStack(alignment: .leading, spacing: 7) {
-                if !text.isEmpty { Snippet(Writing(text)).frame(maxWidth: .infinity, alignment: .leading) }
+                if !text.isEmpty { Snippet(Writing(text)).padding(.vertical, TalkSize.bare).frame(maxWidth: .infinity, alignment: .leading) }
                 if isWaiting { PlopDesign.Mark.running }
             }
         case .sent(_, let lines, let entry, let receipt, _):

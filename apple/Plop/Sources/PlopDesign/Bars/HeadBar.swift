@@ -132,8 +132,8 @@ public struct HeadBar<Tail: View>: View {
     }
 
     public var body: some View {
-        // 두 줄짜리(스레드)는 뒤로 단추에 조금 더 붙는다
-        BarLayout(centered: centered, gap: !isMac && kicker != nil ? 8 : 10) {
+        // 두 줄짜리(스레드)는 뒤로 단추에 조금 더 붙고, 긴 이름은 오른쪽 단추의 빈자리까지 쓴다
+        BarLayout(centered: centered, gap: isPair ? 8 : 10, tail: isPair ? 0 : 10) {
             ZStack { if let lead { LeadButton(lead: lead, firm: emblem) } }
             Group { if emblem { pill } else { words } }
             .lineLimit(1)
@@ -141,7 +141,8 @@ public struct HeadBar<Tail: View>: View {
             .animation(Move.small, value: shown)
             GlassRow(gap: pick(6, 2)) { tail }
         }
-        .padding(.horizontal, emblem ? 16 : pick(16, 8))
+        .padding(.leading, emblem ? 16 : pick(16, 8))
+        .padding(.trailing, emblem ? 16 : isPair ? 6 : pick(16, 8))
         .frame(minHeight: Extent.bar)
         .padding(.vertical, pick(4, 0))
         // 두 줄이면 작은 글이 판의 가장자리에 닿는다
@@ -150,6 +151,7 @@ public struct HeadBar<Tail: View>: View {
     }
 
     private var centered: Bool { !isMac && kicker == nil }
+    private var isPair: Bool { !isMac && kicker != nil }
 
     private var words: some View {
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
@@ -221,12 +223,9 @@ private struct LeadButton: View {
 /// 왼쪽, 가운데, 오른쪽. 가운데 글은 화면 한가운데에 두되 양옆과 겹치면 줄인다.
 private struct BarLayout: Layout {
     let centered: Bool
+    /// 이름의 왼쪽과 오른쪽에 비우는 만큼.
     let gap: CGFloat
-
-    init(centered: Bool, gap: CGFloat) {
-        self.centered = centered
-        self.gap = gap
-    }
+    let tail: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
@@ -240,7 +239,7 @@ private struct BarLayout: Layout {
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
         let from = bounds.minX + (left.width > 0 ? left.width + gap : 0)
-        let to = bounds.maxX - (right.width > 0 ? right.width + gap : 0)
+        let to = bounds.maxX - (right.width > 0 ? right.width + tail : 0)
         let wanted = min(subviews[1].sizeThatFits(.unspecified).width, max(0, to - from))
         let middle = min(max(bounds.midX - wanted / 2, from), to - wanted)
         subviews[1].place(

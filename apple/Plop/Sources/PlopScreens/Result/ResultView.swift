@@ -179,10 +179,17 @@ private struct ResultBody: View {
                 Text(outcome?.line ?? say("요약 없음")).type(.body).foregroundStyle(outcome?.line == nil ? Tone.faint : Tone.strong)
                 if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
             }
-            if let doc = (page.finish?.shows ?? page.shows).first(where: { $0.kind == .doc }) {
+            if let doc {
                 DocInline(show: doc, told: [page.job.title, page.finish?.head ?? outcome?.line].compactMap(\.self)).padding(.top, 4)
             }
         }
+    }
+
+    /// 볼 것에 글이 없으면 맨 앞의 파일이 글인지 본다.
+    private var doc: Show? {
+        if let doc = (page.finish?.shows ?? page.shows).first(where: { $0.kind == .doc }) { return doc }
+        guard let file = page.finish?.files.first, ["md", "markdown", "txt"].contains(file.name.split(separator: ".").last?.lowercased() ?? "") else { return nil }
+        return Show(file)
     }
 }
 
@@ -317,6 +324,7 @@ struct Fold<Inside: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(DimStyle())
+            .feel(open)
             if open { inside.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14).transition(.opacity) }
         }
     }

@@ -10,6 +10,7 @@ struct MemoryRow: View {
     /// 여기서 방금 한 것.
     @State private var did: Deed?
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
     @Environment(\.dynamicTypeSize) private var size
 
     private enum Deed { case kept, dropped, forgot }
@@ -59,6 +60,7 @@ struct MemoryRow: View {
 
     private func drop(_ fact: AboutMe.Fact) -> some View {
         Button {
+            thud()
             did = .forgot
             plop.forget(fact: fact)
         } label: {

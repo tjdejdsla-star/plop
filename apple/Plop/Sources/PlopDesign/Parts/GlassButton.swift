@@ -17,7 +17,7 @@ public struct GlassButton: View {
     private let filled: Bool
     private let keys: String?
     private let action: () -> Void
-    @State private var taps = 0
+    @Environment(\.thud) private var thud
     @Environment(\.glassRoom) private var room
     @Environment(\.rowRoom) private var row
 
@@ -57,12 +57,11 @@ public struct GlassButton: View {
 
     public var body: some View {
         let button = Button {
-            taps += 1
+            thud()
             action()
         } label: { face }
             .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer || size == .tall))
             .accessibilityLabel(words)
-            .feel(taps)
         if title == nil { button.tip(words, keys) } else { button }
     }
 

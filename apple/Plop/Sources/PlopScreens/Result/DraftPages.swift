@@ -121,6 +121,7 @@ struct DraftButton: View {
     private let isWide: Bool
     private let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.thud) private var thud
 
     init(_ title: String, isMain: Bool = false, isBig: Bool = true, isWide: Bool = false, action: @escaping () -> Void) {
         self.title = title
@@ -131,7 +132,7 @@ struct DraftButton: View {
     }
 
     var body: some View {
-        Button { if Press.take() { action() } } label: {
+        Button { if Press.take() { thud(); action() } } label: {
             Text(title).type(isBig ? 14.5 : 13, .semibold).lineLimit(1)
                 .foregroundStyle(isMain ? Tone.inverse : Tone.strong)
                 .padding(.horizontal, isBig ? 22 : 16)

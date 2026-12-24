@@ -38,7 +38,7 @@ struct PlainDesk: View {
         case .talk(let talk) where talk.kind == .me: mine(talk.text)
         case .talk(let talk):
             VStack(alignment: .leading, spacing: 7) {
-                if !talk.text.isEmpty { Snippet(Writing(talk.text)).frame(maxWidth: .infinity, alignment: .leading) }
+                if !talk.text.isEmpty { Snippet(Writing(talk.text)).padding(.vertical, TalkSize.bare).frame(maxWidth: .infinity, alignment: .leading) }
                 if !talk.isDone { PlopDesign.Mark.running }
             }
         }
