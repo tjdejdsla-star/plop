@@ -96,6 +96,7 @@ fn grant(job: i64, what: &str) -> String {
     format!(
         "{GRANT} {owner}이(가) {}에 plop 카드에서 '{what}' 올리기를 허락했다. 이 일에서 준비한 것을 지금 올린다.\n{at}\
          - 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 처음부터 끝까지 그대로 따른다. 지금 운영 판 확인, 자료 백업, 새 판 풀기, 바꾸기, 다시 켜기, 상태와 첫 화면 확인까지.\n\
+         - 먼저 같은 저장소의 원본 가지와 다른 작업 폴더(git worktree list)에 이 일이 끝난 뒤 들어온 것이 있는지 본다. 있으면 그것을 살린 채 최신 위에 이 결과만 얹어 올리고, 강제로 덮어쓰지 않는다. 맞추기 어려우면 올리지 말고 '못 한 것:'에 적는다.\n\
          - 확인에서 문제가 보이면 바로 앞 판으로 되돌리고 그렇게 했다고 적는다.\n\
          - 이 차례에는 올리기 승인을 이미 받았다. 결과에는 '올리기:'를 다시 쓰지 않는다. 막히면 확인한 원인과 필요한 조치를 '못 한 것:'에 적는다. 일시적인 오류이고 중복 실행 위험 없이 재시도할 수 있을 때만 '다음: 다시 시도하기 | 앞선 실행 결과를 확인하고 남은 작업만 다시 시도해 줘'를 적는다.",
         hm(now())
@@ -264,6 +265,22 @@ pub fn decorate(app: &A, job: i64, d: &mut Value) {
     next.insert(0, json!({"id": "ship", "label": label, "do": "follow", "place": "dock", "primary": true, "text": text}));
 }
 
+/// 카드의 "반영하지 않고 끝내기": 거두고, 결과 화면에도 단추를 두지 않는다.
+fn skip(app: &A, rq: &Rq) -> Res {
+    let (d, s) = (rq.json()?, &app.store);
+    let asked = st(&d["ref"]).strip_prefix("ask:").and_then(|n| s.ask(n.parse().ok()?)).filter(crate::turn::card::is_ship);
+    let Some(a) = asked else { return bad(404, "그 카드를 찾지 못했어요.") };
+    if a.s("status") != "pending" {
+        return bad(409, "이미 답한 카드예요.");
+    }
+    let job = a.i("job_id");
+    s.set(&key(job), Value::Null);
+    withdraw(app, job);
+    s.note(job, "반영하지 않고 끝냈어요. 고친 것은 작업 폴더에 그대로 있어요.");
+    s.changed();
+    ok()
+}
+
 fn state(app: &A, out: &mut Map<String, Value>) {
     for d in out.get_mut("done").and_then(Value::as_array_mut).into_iter().flatten().filter(|d| d["closed"].is_null()) {
         if let Some(job) = d["id"].as_i64() {
@@ -272,4 +289,4 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     }
 }
 
-pub const PIECE: Piece = Piece { name: "shipgate", state, finished, notify: answered, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "shipgate", routes: |r| r.post("/guard/skip", skip), state, finished, notify: answered, ..Piece::NONE };

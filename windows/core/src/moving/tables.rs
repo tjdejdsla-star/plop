@@ -257,7 +257,9 @@ impl Seen {
             let notes = j.json("notes");
             let went = |n: &Value| num(&n["at"]) > before && SHIPPED.iter().any(|w| st(&n["t"]).starts_with(w));
             let sent = last["finished"] == *j.v("finished") && last["outcome"] != "blocked" || notes.as_array().into_iter().flatten().any(went);
-            if let Some((what, how)) = crate::ship::told(&j).filter(|_| !sent && s.get(&format!("ship:{id}")).is_null()) {
+            // 옛 plop 이 저를 고친 일(fixrelease)은 올릴 곳이 없어졌다
+            let own = truthy(&old.get(&format!("fixrelease:{id}")));
+            if let Some((what, how)) = crate::ship::told(&j).filter(|_| !sent && !own && s.get(&format!("ship:{id}")).is_null()) {
                 crate::ship::leave(s, id, &what, &how);
             }
         }

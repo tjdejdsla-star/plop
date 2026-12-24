@@ -1,6 +1,7 @@
 //! 끝난 일을 화면에 보일 모양으로(server/server.py 의 done 다듬기, server/nextact.py·readable.py 의 full_state).
 //! 상태의 done[] 과 GET /jobs/N 이 같은 것을 쓴다: 결과 파일과 보일 것, 다음에 누를 단추, 기획인가.
 use super::changes;
+use super::dress::title_all;
 use super::next::{for_failed, Done};
 use super::shots::{self, Pair};
 use super::show;
@@ -130,6 +131,9 @@ fn result(app: &A, j: &Row, d: &mut Value) {
                 d["report"][k] = rep[k].clone();
             }
         }
+        for k in ["said", "said_blocks"] {
+            d["report"].get_mut(k).into_iter().for_each(|v| title_all(&app.store, v));
+        }
     }
 }
 
@@ -166,7 +170,10 @@ fn report(j: &Row) -> Value {
 
 fn jobs(s: &Store, ids: &[i64]) -> HashMap<i64, Row> {
     // 결과 글은 길어서 끝부분만 가져온다
-    let sql = format!("SELECT id,status,report,rate,substr(result_text,-{TAIL}) AS result_text FROM jobs WHERE id IN ({})", join(ids));
+    let sql = format!(
+        "SELECT id,kind,status,error,finished,plan,summary,report,rate,substr(result_text,-{TAIL}) AS result_text FROM jobs WHERE id IN ({})",
+        join(ids)
+    );
     s.q(&sql, []).into_iter().map(|r| (r.i("id"), r)).collect()
 }
 

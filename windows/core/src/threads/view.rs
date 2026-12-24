@@ -66,12 +66,26 @@ struct Timeline {
     /// 옮겨 간 일이 지금 든 스레드
     home: HashMap<i64, i64>,
     threads: HashMap<i64, Row>,
+    /// 일 → 그 일을 맡긴 말의 답(답이 없으면 그 말)
+    born: HashMap<i64, i64>,
 }
+
+/// 말과 그 말로 생긴 일은 이만큼(초) 안에서 앞서거니 뒤서거니 적힌다
+const NEAR: f64 = 3.0;
 
 /// plop 의 말이 가리키는 일들(일로 넘긴 말).
 pub fn job_refs(extra: &Value) -> Vec<i64> {
+    refs(extra, &["moved", "trace"])
+}
+
+/// 그 말로 생긴 일들. 대답한 뒤에 만든 것(then)까지.
+pub fn born_of(extra: &Value) -> Vec<i64> {
+    refs(extra, &["trace", "moved", "then"])
+}
+
+fn refs(extra: &Value, keys: &[&str]) -> Vec<i64> {
     let mut out = vec![];
-    for j in ["moved", "trace"].iter().flat_map(|k| extra[k]["jobs"].as_array().into_iter().flatten()) {
+    for j in keys.iter().flat_map(|k| extra[k]["jobs"].as_array().into_iter().flatten()) {
         let id = int(if j.is_object() { &j["id"] } else { j });
         if id > 0 && !out.contains(&id) {
             out.push(id);
@@ -89,7 +103,7 @@ fn relocated(extra: &Value) -> Option<(i64, i64)> {
 impl Timeline {
     fn read(s: &Store, page: &Page, thread: i64) -> Timeline {
         let mut rows = s.q(
-            "SELECT i.kind, i.ref, t.id, t.role, t.text, t.at, t.engine, t.done, t.failed, t.extra FROM thread_items i \
+            "SELECT i.kind, i.ref, i.at AS put, t.id, t.role, t.text, t.at, t.engine, t.done, t.failed, t.extra FROM thread_items i \
              LEFT JOIN talk t ON i.kind='talk' AND t.id=i.ref WHERE i.thread=? ORDER BY i.at,i.ref",
             [thread],
         );
@@ -110,7 +124,52 @@ impl Timeline {
             select(s, "SELECT ref,thread FROM thread_items WHERE kind='job' AND ref IN ({ids})", &told).iter().map(|r| (r.i("ref"), r.i("thread"))).collect();
         let to: Vec<i64> = home.values().copied().chain(rows.iter().filter_map(|r| relocated(r.v("extra")).map(|x| x.1))).collect();
         let threads = select(s, "SELECT id,project,title FROM threads WHERE state!='hidden' AND id IN ({ids})", &to);
-        Timeline { rows, jobs, runs, home, threads: threads.into_iter().map(|t| (t.i("id"), t)).collect() }
+        let threads = threads.into_iter().map(|t| (t.i("id"), t)).collect();
+        Timeline { rows, jobs, runs, home, threads, born: HashMap::new() }.in_order()
+    }
+
+    /// 말하고 맡긴 차례로 세운다. 일은 맡기자마자, 말은 답이 끝난 뒤에 붙어서, 붙은 때로 세우면 일이 그 일을 맡긴 말보다 먼저 온다.
+    /// 그 말로 생긴 일은 그 답 바로 뒤에 둔다: 답이 그 일을 가리키거나, 가리킴이 없으면 거의 같은 때의 말.
+    fn in_order(mut self) -> Timeline {
+        let talks: HashMap<i64, &Row> = self.rows.iter().filter(|r| !r.v("id").is_null()).map(|r| (r.i("id"), r)).collect();
+        let bare = |t: &str| t.split("\n\n[").next().unwrap_or("").split_whitespace().collect::<String>();
+        let answer = |(id, r): (&i64, &&Row)| {
+            let me = talks.get(&r.v("extra")["reply_to"].as_i64().unwrap_or(id - 1))?;
+            (r.s("role") != "me" && me.s("role") == "me").then_some((*id, *me))
+        };
+        let mut asked: Vec<(i64, &Row)> = talks.iter().filter_map(answer).collect();
+        asked.sort_by_key(|a| a.0);
+        let mut born: HashMap<i64, i64> = HashMap::new();
+        for (id, me) in &asked {
+            let (said, reply) = (bare(me.s("text")), talks[id]);
+            // 뒤에 이어 시킨 말은 그 일을 만든 말이 아니다
+            let made = |j: &Row| reply.f("at") - j.f("created") <= NEAR || (!said.is_empty() && said == bare(j.s("raw")));
+            for job in born_of(reply.v("extra")).into_iter().filter(|j| self.jobs.get(j).is_some_and(made)) {
+                born.entry(job).or_insert(*id);
+            }
+        }
+        let mut mine: Vec<(f64, i64)> = talks.values().filter(|r| r.s("role") == "me").map(|r| (r.f("at"), r.i("id"))).collect();
+        mine.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for j in self.rows.iter().filter(|r| r.s("kind") == "job").filter_map(|r| self.jobs.get(&r.i("ref"))) {
+            let made = j.f("created");
+            let next = mine.get(mine.partition_point(|m| m.0 < made)).filter(|m| made > 0.0 && m.0 - made <= NEAR);
+            if let Some((_, me)) = next {
+                born.entry(j.i("id")).or_insert(asked.iter().find(|a| a.1.i("id") == *me).map_or(*me, |a| a.0));
+            }
+        }
+        let place = |r: &Row| {
+            let first = |a: f64| if a > 0.0 { a } else { r.f("put") };
+            match (r.s("kind") == "job", born.get(&r.i("ref"))) {
+                (true, Some(said)) => (first(talks[said].f("at")), *said, 1),
+                (true, None) => (first(self.jobs.get(&r.i("ref")).map_or(0.0, |j| j.f("created"))), i64::MAX, 1),
+                _ => (first(r.f("at")), r.i("ref"), 0),
+            }
+        };
+        let mut placed: Vec<_> = self.rows.iter().map(place).zip(0..).collect();
+        placed.sort_by(|(a, i), (b, k)| a.0.total_cmp(&b.0).then((a.1, a.2, i).cmp(&(b.1, b.2, k))));
+        self.rows = placed.into_iter().map(|(_, i): (_, usize)| self.rows[i].clone()).collect();
+        self.born = born;
+        self
     }
 }
 
@@ -126,7 +185,7 @@ pub fn items(s: &Store, page: &Page, thread: i64) -> Vec<Value> {
         if it["who"] == "me" {
             asked = st(&it["text"]).to_string();
         } else {
-            dress(it, &asked);
+            dress(s, it, &asked);
         }
     }
     b.out
@@ -164,6 +223,10 @@ impl Items<'_> {
                 self.job(*job)
             }
         }
+        // "~할게요" 한 줄은 그 일보다 먼저
+        if away.is_empty() && self.out.len() > before && refs.iter().any(|j| self.tl.born.get(j) == Some(&row.i("id"))) {
+            self.out.insert(before, talk(row, self.tl));
+        }
         match relocated(row.v("extra")) {
             Some(mv) => self.moved(row, mv),
             None if away.is_empty() && self.out.len() == before => self.out.push(talk(row, self.tl)),
@@ -178,7 +241,11 @@ impl Items<'_> {
     fn job(&mut self, id: i64) {
         let Some(j) = self.tl.jobs.get(&id).filter(|j| visible(j) || halted(j)) else { return };
         if self.shown.insert(id) {
-            self.out.push(job(self.s, j, self.tl.runs.get(&id).map(Vec::as_slice).unwrap_or(&[])));
+            let mut card = job(self.s, j, self.tl.runs.get(&id).map(Vec::as_slice).unwrap_or(&[]));
+            if self.tl.born.contains_key(&id) {
+                card["ask"] = json!(""); // 맡긴 말이 바로 위에 있다
+            }
+            self.out.push(card);
         }
     }
 
@@ -353,4 +420,24 @@ fn answer(a: &Row) -> Value {
         (q, pick, t)
     };
     json!({"kind": "answer", "t": t, "q": q, "pick": pick, "at": a.f("decided"), "ref": format!("ask:{}", a.i("id"))})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::memory_store;
+
+    #[test]
+    fn my_words_come_before_the_job_they_made() {
+        let s = memory_store();
+        s.x("INSERT INTO threads(id,title,state,created,updated) VALUES(1,'표','open',100,120)", []);
+        s.x("INSERT INTO jobs(id,title,raw,status,created) VALUES(7,'표 그리기','매출을 달마다 표로 그린다','done',101),(8,'혼자 생긴 일','','done',90)", []);
+        let then = json!({"then": {"jobs": [{"id": 7}]}}).to_string();
+        s.x("INSERT INTO talk(id,role,text,at,done,extra) VALUES(10,'me','표로 그려 줘',100,1,NULL),(11,'hub','표로 그려 볼게요.',100,1,?)", [then]);
+        s.x("INSERT INTO thread_items(thread,kind,ref,at) VALUES(1,'job',7,101),(1,'job',8,90),(1,'talk',10,110),(1,'talk',11,110)", []);
+        let got = items(&s, &Page::detail(&s, 1), 1);
+        let line: Vec<_> = got.iter().map(|i| (st(&i["kind"]), i["id"].as_i64().unwrap())).collect();
+        assert_eq!(line, [("job", 8), ("talk", 10), ("talk", 11), ("job", 7)]);
+        assert_eq!(got[3]["ask"], "", "맡긴 말이 바로 위에 있으면 또 적지 않는다");
+    }
 }

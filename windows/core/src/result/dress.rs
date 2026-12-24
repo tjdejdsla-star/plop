@@ -1,6 +1,8 @@
 //! 말풍선의 글을 화면에 맞춘다: 기호 없는 글(text), 꾸밈이 있으면 꾸민 글(rich)과 덩이(blocks).
 //! 저장한 글은 그대로다. 웹은 rich 를, 앱은 blocks 를 그린다(server/readable.py 의 md_rich·decorate_talk).
 use super::{blocks::*, plain::*};
+use crate::store::Store;
+use crate::util::{cut, one_line};
 use serde_json::{json, Value};
 
 /// 말풍선 하나에 그릴 덩이의 수.
@@ -11,9 +13,44 @@ rx!(
     r"(?m)\*\*[^*\n]+?\*\*|`[^`\n]+?`|\[[^\]\n]+\]\(https?://|^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s+\S|^\s*\|.+\|\s*$|^\s*>\s*|^\s*(?:[-*+•]|\d{1,3}[.)])\s+\S"
 );
 
+// 색 값(#333 색)과 순서(3번째)는 일 번호가 아니다
+rx!(
+    JOB_NO,
+    r"(?<![\w&/=])(?:(일|작업|요청)\s*)?#\s?(\d{2,5})(?![A-Za-z0-9_]|\.\d)(?:\s*번)?(?:\s*(?:일|작업))?(?!\s*(?:색|컬러|번째))|(?<![\w#])(\d{2,5})\s*번\s*(?:일|작업|요청)"
+);
+rx!(WHICH, r"(앞|뒤|같은|이전|다음|끝난|그|이|새)\s*$");
+rx!(PARTICLE, r"」\s+(에서|에게|으로|에|의|을|를|은|는|이|가|로|와|과|도)(?=[\s.,!?)]|$)");
+
+/// 글에 든 일 번호(#493, 500번 일)를 그 일의 제목으로. 번호만으로는 무슨 일인지 모른다. 없는 일의 번호는 그대로 둔다.
+pub fn titled(s: &Store, text: &str) -> String {
+    if !has(&JOB_NO, text) {
+        return text.into();
+    }
+    let named = sub(&JOB_NO, text, |c| {
+        let no: i64 = grp(c, if c.get(2).is_some() { 2 } else { 3 }).parse().unwrap_or(0);
+        let title = one_line(s.one("SELECT title FROM jobs WHERE id=?", [no]).unwrap_or_default().s("title"));
+        if title.is_empty() {
+            return grp(c, 0).into();
+        }
+        let which = c.get(1).filter(|w| has(&WHICH, &text[..w.start()])); // "앞 일 #493"의 "일"은 남긴다
+        format!("{}「{}」", which.map_or(String::new(), |w| format!("{} ", w.as_str())), cut(&title, 24))
+    });
+    sub(&PARTICLE, &named, |c| format!("」{}", grp(c, 1)))
+}
+
+/// 보고의 글과 덩이에 든 것까지.
+pub fn title_all(s: &Store, v: &mut Value) {
+    match v {
+        Value::String(t) => *t = titled(s, t),
+        Value::Array(list) => list.iter_mut().for_each(|x| title_all(s, x)),
+        Value::Object(map) => map.values_mut().for_each(|x| title_all(s, x)),
+        _ => {}
+    }
+}
+
 /// plop 의 말 한 줄에 화면이 그릴 글을 넣는다. asked 는 바로 앞에 사용자가 한 말(자리를 물었으면 파일 위치를 그대로 둔다).
-pub fn dress(row: &mut Value, asked: &str) {
-    let Some(raw) = row["text"].as_str().map(String::from) else { return };
+pub fn dress(s: &Store, row: &mut Value, asked: &str) {
+    let Some(raw) = row["text"].as_str().map(|t| titled(s, t)) else { return };
     let places = asks_place(asked);
     row["text"] = json!(md_plain(&raw, places));
     if has(&RICH, &raw) {
@@ -66,17 +103,26 @@ fn rich_line(line: &str, places: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::memory_store;
     use crate::util::st;
 
     fn dressed(text: &str, asked: &str) -> Value {
         let mut row = json!({"text": text});
-        dress(&mut row, asked);
+        dress(&memory_store(), &mut row, asked);
         row
     }
 
     #[test]
     fn plain_words_stay_as_they_are() {
         assert_eq!(dressed("내일 세 시로 옮겼어요.", ""), json!({"text": "내일 세 시로 옮겼어요."}));
+    }
+
+    #[test]
+    fn a_job_is_called_by_its_name() {
+        let s = memory_store();
+        s.x("INSERT INTO jobs(id,title,status,created) VALUES(493,'로그인 고치기','done',1)", []);
+        assert_eq!(titled(&s, "일 #493 에서 이었어요. 500번 일은 없어요."), "「로그인 고치기」에서 이었어요. 500번 일은 없어요.");
+        assert_eq!(titled(&s, "앞 일 #493 과 같은 #493 색"), "앞 일 「로그인 고치기」과 같은 #493 색");
     }
 
     #[test]

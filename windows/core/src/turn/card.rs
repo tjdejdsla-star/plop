@@ -156,10 +156,12 @@ fn choose(a: &Row) -> Value {
 fn ship_card(a: &Row, more: &Value) -> Card {
     let id = a.i("id");
     let what = clean(first(&[st(&more["does"][0]), a.s("what")]), Some(60));
-    let act = |name: &str, label: &str, allow: bool| act(name, label, call(id, json!({"allow": allow})));
+    let answer = |name: &str, label: &str, allow: bool| act(name, label, call(id, json!({"allow": allow})));
+    let mut skip = act("skip", "반영하지 않고 끝내기", json!({"path": "/guard/skip", "body": {"ref": format!("ask:{id}")}}));
+    skip["place"] = json!("more");
     Card {
         text: "올릴까요?".into(),
-        acts: vec![act("ship", ship::where_to(&what), true), act("later", "나중에", false)],
+        acts: vec![answer("ship", ship::where_to(&what), true), answer("later", "나중에", false), skip],
         line: what,
         out: true,
         ..Card::default()

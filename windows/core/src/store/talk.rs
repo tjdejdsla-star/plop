@@ -96,7 +96,7 @@ impl Store {
         let text = crate::voice::polish(text, done); // 말끝은 다 쓴 뒤에만 고친다
         let mut ev = json!({"id": tid, "text": text, "done": done, "failed": failed});
         let asked = self.one("SELECT text FROM talk WHERE id<? AND role='me' ORDER BY id DESC LIMIT 1", [tid]);
-        dress(&mut ev, asked.as_ref().map_or("", |r| r.s("text")));
+        dress(self, &mut ev, asked.as_ref().map_or("", |r| r.s("text")));
         match &extra {
             None => {
                 self.x("UPDATE talk SET text=?, done=?, failed=? WHERE id=?", (&text, done as i64, failed as i64, tid));
@@ -163,7 +163,7 @@ impl Store {
             if r.s("role") == "me" {
                 asked = r.s("text");
             } else {
-                dress(&mut d, asked);
+                dress(self, &mut d, asked);
             }
             out.push(d);
         }

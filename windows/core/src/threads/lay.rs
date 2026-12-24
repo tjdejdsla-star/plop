@@ -6,7 +6,7 @@ use super::flow::now_of;
 use super::page::select;
 use super::rounds::History;
 use super::text::rx;
-use super::view::job_refs;
+use super::view::born_of;
 use crate::choice;
 use crate::permissions::START;
 use crate::ship::KIND as SHIP;
@@ -209,7 +209,7 @@ fn acks(desk: &Desk<'_>, items: &[Value]) -> HashMap<i64, Vec<i64>> {
     let short = |it: &&Value| is(it, &["talk"]) && !is_me(it) && ACK.is_match(st(&it["text"]).trim());
     let ids: Vec<i64> = items.iter().filter(short).map(|it| int(&it["id"])).collect();
     let rows = select(&desk.app.store, "SELECT id, extra FROM talk WHERE id IN ({ids})", &ids);
-    rows.iter().map(|r| (r.i("id"), job_refs(&r.json("extra")))).filter(|(_, jobs)| !jobs.is_empty()).collect()
+    rows.iter().map(|r| (r.i("id"), born_of(&r.json("extra")))).filter(|(_, jobs)| !jobs.is_empty()).collect()
 }
 
 /// 대화의 한 마디로 남는 고른 것: 고르기, 올리기, 시작 전, 시안.
