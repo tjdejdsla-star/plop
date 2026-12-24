@@ -71,6 +71,7 @@ struct Floor: View {
                 if let place = studio.scene.main {
                     PlaceView(place).id(place.face)
                         .environment(\.newProject) { studio.over = .project }
+                        .environment(\.beside, studio.room.flatMap { studio.aside.subject(in: $0, plop.threads.board.rooms[$0] ?? []) })
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
                 } else {

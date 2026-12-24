@@ -205,7 +205,7 @@ import Testing
                 ["job": 9, "line": 6, "title": "뒤", "request": "나눠 줘", "status": "queued", "text": ""],
             ],
         ]
-        guard case .sent(_, let lines, let receipt?, _) = Room.list(.array([sent])).first else { Issue.record("영수증이 없다"); return }
+        guard case .sent(_, let lines, _, let receipt?, _) = Room.list(.array([sent])).first else { Issue.record("영수증이 없다"); return }
         #expect(lines.map(\.phase) == [.done, .waiting])
         #expect(receipt.id == 5 && receipt.done == 1 && receipt.isGoing && receipt.folder == "~/여행" && receipt.level == Level.auto.name)
         #expect(receipt.parts.map(\.state) == [.over, .waiting] && receipt.parts[0].engine == .claude)

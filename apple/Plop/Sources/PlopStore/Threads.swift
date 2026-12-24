@@ -38,7 +38,12 @@ import PlopData
         self.nudges = nudges
         self.keep = keep
         let desk = desk
-        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.arrive($0) }
+        #if os(macOS)
+        let news: Set<String> = ["bench", "inbox", "jobs"]
+        #else
+        let news: Set<String> = ["bench", "inbox"]
+        #endif
+        bench = nudges.shelf(wire, API.bench, on: news, keeps: true) { desk.threads?.arrive($0) }
         recent = nudges.shelf(wire, API.threads(limit: 60), on: ["bench", "inbox"], keeps: true)
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
         trash = nudges.shelf(wire, API.trash, on: [])

@@ -49,7 +49,7 @@ nonisolated struct RoomFlow: Equatable {
             case .said:
                 open = [:]
                 turns.append(Turn(item: item))
-            case .sent(_, let lines, _, _):
+            case .sent(_, let lines, _, _, _):
                 for line in lines { open[line.id] = turns.count }
                 threads = lines + threads.filter { old in !lines.contains { $0.id == old.id } }
                 turns.append(Turn(item: item))

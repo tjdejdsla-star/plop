@@ -23,7 +23,7 @@ struct RoomTurn: View {
             RoomWater {
                 if !text.isEmpty { Snippet(Writing(text)).textLook(.talk) } else if isWaiting { ThinkingDots() } else { Text(say("답변 중단")).type(.body) }
             }
-        case .sent(_, let lines, let receipt, _): RoomSent(lines: lines, receipt: receipt, ends: turn.ends, flow: flow, name: name)
+        case .sent(_, let lines, _, let receipt, _): RoomSent(lines: lines, receipt: receipt, ends: turn.ends, flow: flow, name: name)
         case .ask(_, let line, let text, let isOpen, let answer, _): RoomAsk(line: line, text: text, isOpen: isOpen, answer: answer)
         case .done:
             ForEach(turn.ends) { end in

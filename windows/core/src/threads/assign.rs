@@ -165,7 +165,7 @@ pub fn detail(j: &Row) -> Value {
 pub fn results(s: &Store, name: &str, entry: i64) -> Vec<Value> {
     let rows = s.q(
         "SELECT j.id,j.raw,j.status,j.summary,j.error,j.engine,j.want,j.finished,j.started,t.id AS line,t.title AS line_title FROM jobs j \
-         JOIN entries e ON e.id=j.entry_id AND e.src='room' JOIN thread_items i ON i.ref=j.id AND i.kind='job' JOIN threads t ON t.id=i.thread \
+         JOIN thread_items i ON i.ref=j.id AND i.kind='job' JOIN threads t ON t.id=i.thread \
          WHERE j.entry_id=? AND t.project=? AND j.topic=? AND t.state!='hidden' AND t.archived_at IS NULL AND t.deleted_at IS NULL ORDER BY j.id LIMIT ?",
         (entry, name, name, MAX_TARGETS as i64),
     );

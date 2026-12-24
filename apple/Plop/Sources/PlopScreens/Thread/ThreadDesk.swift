@@ -25,6 +25,8 @@ extension EnvironmentValues {
     @Entry var deskRoom = DeskRoom()
     /// 내 차례의 목록이 곁에 있나. 그러면 대화 아래에 같은 카드를 또 두지 않는다.
     @Entry public var hasTurnsBeside = false
+    /// 방에서 오른쪽 칸에 펴 둔 스레드. 내 차례가 여럿이면 그 스레드의 것부터 보인다.
+    @Entry public var beside: Int?
 }
 
 /// Mac 의 대화 한 칸: 굴러가는 말, 그 아래에 내 차례 카드와 쓰는 칸. 스레드와 프로젝트의 방이 함께 쓴다.
@@ -35,6 +37,8 @@ struct DeskTalk<Content: View>: View {
     /// 여기에 걸린 내 차례가 몇인지. 하나보다 많으면 모두 보러 갈 수 있다.
     let turns: Int
     let last: String?
+    /// 보이는 만큼만 그린다. 방처럼 짧은 것까지 그러면 높이를 어림하다가 맨 아래가 빈 채로 열리는 때가 있다.
+    let isLong: Bool
     @Binding var place: ScrollPosition
     let content: Content
     @State private var room = DeskRoom()
@@ -42,18 +46,19 @@ struct DeskTalk<Content: View>: View {
     @Environment(\.hasTurnsBeside) private var hasTurns
     @Environment(\.go) private var go
 
-    init(_ target: Target, turn: Turn?, turns: Int, last: String?, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
+    init(_ target: Target, turn: Turn?, turns: Int, last: String?, isLong: Bool = true, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
         self.target = target
         self.turn = turn
         self.turns = turns
         self.last = last
+        self.isLong = isLong
         _place = place
         self.content = content()
     }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: room.gap) { content }
+            lines
                 .scrollTargetLayout()
                 .frame(maxWidth: DeskRoom.most, alignment: .leading)
                 .padding(.horizontal, room.pad)
@@ -65,6 +70,10 @@ struct DeskTalk<Content: View>: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onGeometryChange(for: DeskRoom.self) { DeskRoom($0.size) } action: { room = $0 }
         .environment(\.deskRoom, room)
+    }
+
+    @ViewBuilder private var lines: some View {
+        if isLong { LazyVStack(alignment: .leading, spacing: room.gap) { content } } else { VStack(alignment: .leading, spacing: room.gap) { content } }
     }
 
     private var pen: Pen { plop.pens[target] }

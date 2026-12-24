@@ -10,23 +10,31 @@ struct ProjectsDesk: View {
     @State private var names: [String] = []
     /// 고른 프로젝트. 빈 이름은 프로젝트가 없는 일.
     @State private var picked: String?
+    /// 좁은 창에서 목록으로 돌아와 있나.
+    @State private var isListUp = false
 
     var body: some View {
         GeometryReader { space in
+            let width = space.size.width, isNarrow = width < Self.narrow, hasList = !isNarrow || isListUp || picked == nil
             HStack(spacing: 0) {
-                list.frame(width: min(max(340, space.size.width * 0.31), max(260, space.size.width - 340))).background(Tone.side)
-                Tone.line.frame(width: 1)
-                ZStack {
-                    if let picked { ProjectSheet(name: picked).id(picked) }
+                if hasList { list.frame(width: isNarrow ? width : min(410, max(340, width * 0.31), max(300, width - 420))).background(Tone.paper) }
+                if !isNarrow { Tone.line.frame(width: 1) }
+                if !isNarrow || !hasList {
+                    ZStack {
+                        if let picked { ProjectSheet(name: picked, back: isNarrow ? { isListUp = true } : nil).id(picked) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .onChange(of: plop.projects.cards.value, initial: true) { gather() }
-        .onChange(of: plop.threads.board.rooms, initial: true) { gather() }
+        .onChange(of: plop.threads.board.rooms) { gather() }
         .task { await plop.projects.cards.watch() }
         .task { await plop.threads.bench.watch() }
     }
+
+    /// 이보다 좁으면 목록과 고른 프로젝트를 나란히 놓지 않고 한 장씩 보인다.
+    private static let narrow: CGFloat = 720
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -35,7 +43,7 @@ struct ProjectsDesk: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(names, id: \.self) { name in ProjectRow(name: name, chosen: name == picked) { withAnimation(Move.small) { picked = name } } }
+                    ForEach(names, id: \.self) { name in ProjectRow(name: name, chosen: name == picked) { choose(name) } }
                     if names.isEmpty, plop.projects.cards.value != nil {
                         Text(say("plop 에 맡기면 알아서 프로젝트로 묶여요")).type(14).foregroundStyle(Tone.faint).padding(.horizontal, 14).padding(.top, 18)
                     }
@@ -49,12 +57,17 @@ struct ProjectsDesk: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 고정한 것부터, 그다음은 요즘 것부터. 프로젝트가 없는 일은 맨 끝.
+    private func choose(_ name: String) {
+        withAnimation(Move.small) { picked = name }
+        isListUp = false
+    }
+
+    /// 요즘 것부터. 프로젝트가 없는 일은 맨 끝. plop 이 있을 법하다고만 본 것은 두지 않는다.
     private func gather() {
-        let rooms = plop.threads.board.rooms
-        let cards = plop.projects.cards.value ?? []
-        let last = rooms.mapValues { rows in rows.compactMap(\.updated).max() ?? .distantPast }
-        let sorted = cards.sorted { ($0.isPinned ? 1 : 0, last[$0.name] ?? .distantPast) > ($1.isPinned ? 1 : 0, last[$1.name] ?? .distantPast) }
+        // 둘 다 와야 차례를 안다. 먼저 온 것으로 고르면 "그 밖의 일"이 골라진 채 열린다
+        guard let cards = plop.projects.cards.value, plop.threads.bench.value != nil else { return }
+        let last = plop.threads.board.rooms.mapValues { rows in rows.compactMap(\.updated).max() ?? .distantPast }
+        let sorted = cards.filter { !$0.isMaybe }.sorted { last[$0.name] ?? .distantPast > last[$1.name] ?? .distantPast }
         let new = sorted.map(\.name) + (plop.threads.board.loose.isEmpty ? [] : [""])
         if names != new { names = new }
         if picked.map({ !new.contains($0) }) ?? true { picked = new.first }
@@ -78,17 +91,19 @@ private struct ProjectRow: View {
 
     private var card: Project? { plop.projects.cards.value?.first { $0.name == name } }
 
+    /// 요즘 손댄 셋.
+    private func recent(_ rows: [Bench]) -> ArraySlice<Bench> { rows.sorted { $0.updated ?? .distantPast > $1.updated ?? .distantPast }.prefix(3) }
+
     private var face: some View {
         let rows = plop.threads.board.rooms[name] ?? []
         let mine = rows.count { $0.phase == .mine }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name.isEmpty ? say("그 밖의 일") : name).tracking(-0.17).type(15, .semibold).foregroundStyle(Tone.text)
-                if !rows.isEmpty { Text(rows.prefix(3).map(\.title).joined(separator: ", ")).type(13).foregroundStyle(Tone.faint) }
+                if !rows.isEmpty { Text(recent(rows).map(\.title).joined(separator: ", ")).type(13).foregroundStyle(Tone.faint) }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if card?.isPinned == true { Glyph(.pin, 10).foregroundStyle(Tone.trace) }
             if mine > 0 {
                 Text(say("내 차례 \(mine)")).type(12, .semibold).foregroundStyle(Tone.text).fixedSize()
             } else if rows.contains(where: { $0.phase == .working }) {
@@ -103,6 +118,8 @@ private struct ProjectRow: View {
 /// 고른 프로젝트의 한 장.
 private struct ProjectSheet: View {
     let name: String
+    /// 한 장씩 보이는 좁은 창에서 목록으로.
+    let back: (() -> Void)?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var hand = Hand()
@@ -131,6 +148,7 @@ private struct ProjectSheet: View {
 
     private var head: some View {
         HStack(spacing: 10) {
+            if let back { DeskButton(.back, say("프로젝트 모두 보기"), action: back) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(say("프로젝트")).type(12).foregroundStyle(Tone.faint)
                 Text(name.isEmpty ? say("그 밖의 일") : name).type(15, .semibold).foregroundStyle(Tone.text).accessibilityAddTraits(.isHeader)
@@ -141,7 +159,7 @@ private struct ProjectSheet: View {
             DeskButton(.plus, say("이 프로젝트에 맡기기")) { go(.newThread(project: name.isEmpty ? nil : name)) }
         }
         .frame(height: 54)
-        .padding(.leading, 24)
+        .padding(.leading, back == nil ? 24 : 12)
         .padding(.trailing, 16)
     }
 

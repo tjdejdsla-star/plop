@@ -72,7 +72,7 @@ public struct Bench: Readable, Identifiable {
         worker = Worker(json)
         draft = json["draft"].text ?? ""
         rev = json["rev"].int ?? 0
-        isQueued = json["queued"].on
+        isQueued = json["queued"].on || phase == .waiting
         need = json["need"].one()
         job = json["job"].ref
         pull = json["pr"].one()

@@ -33,8 +33,8 @@ public struct Project: Readable, Identifiable {
 public enum Room: Sendable, Equatable, Identifiable {
     case said(id: String, text: String, at: Date?, isHome: Bool)
     case reply(id: String, text: String, isWaiting: Bool, at: Date?)
-    /// 스레드들에 나눠 맡겼다. 방에서 골라 맡긴 것이면 그 요청과 결과(`receipt`)도 있다.
-    case sent(id: String, lines: [Line], receipt: Receipt? = nil, at: Date?)
+    /// 스레드들에 나눠 맡겼다. entry 는 그 요청의 번호. 방에서 골라 맡긴 것이면 요청과 결과(`receipt`)도 있다.
+    case sent(id: String, lines: [Line], entry: Int? = nil, receipt: Receipt? = nil, at: Date?)
     case started(id: String, line: Line, at: Date?)
     case step(id: String, line: Line, text: String, index: Int, count: Int, at: Date?)
     case ask(id: String, line: Line, text: String, isOpen: Bool, answer: String?, at: Date?)
@@ -72,7 +72,7 @@ public enum Room: Sendable, Equatable, Identifiable {
 
     public var id: String {
         switch self {
-        case .said(let id, _, _, _), .reply(let id, _, _, _), .sent(let id, _, _, _), .started(let id, _, _), .step(let id, _, _, _, _, _),
+        case .said(let id, _, _, _), .reply(let id, _, _, _), .sent(let id, _, _, _, _), .started(let id, _, _), .step(let id, _, _, _, _, _),
             .ask(let id, _, _, _, _, _), .done(let id, _, _, _, _, _, _):
             id
         }
@@ -104,7 +104,7 @@ public enum Room: Sendable, Equatable, Identifiable {
                 l.ref.map { Line(id: $0, title: l["title"].line ?? say("스레드"), phase: Bench.Phase(l["phase"].text), isNew: l["new"].on) }
             }
             guard !lines.isEmpty else { return nil }
-            self = .sent(id: id, lines: lines, receipt: Receipt(json), at: at)
+            self = .sent(id: id, lines: lines, entry: json["entry"].ref, receipt: Receipt(json), at: at)
         case "start":
             self = .started(id: id, line: line, at: at)
         case "step":

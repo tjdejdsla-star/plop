@@ -56,7 +56,8 @@ fn worker(j: &Row, run: Option<&Row>) -> (String, String) {
     (engine.into(), model.map(models::codex_label).unwrap_or_default())
 }
 
-pub fn snapshot(s: &Store, desktop: bool) -> Value {
+/// desktop 이면 하는 중인 일이 지금 무엇을 하는지 적고, 차례를 기다리는 것을 하는 중과 나눈다. 쓰다 만 말은 drafts 일 때만.
+fn snapshot(s: &Store, desktop: bool, with_drafts: bool) -> Value {
     let b = brief(s);
     let jobs = leading(s);
     let ended: Vec<i64> = jobs.values().filter(|j| !ACTIVE.contains(&j.s("status"))).map(|j| j.i("id")).collect();
@@ -64,7 +65,7 @@ pub fn snapshot(s: &Store, desktop: bool) -> Value {
     for r in select(s, RUNS, &ended) {
         runs.entry(r.i("job_id")).or_insert(r);
     }
-    let drafts: HashMap<i64, Value> = if desktop { HashMap::new() } else { drafts(s) };
+    let drafts: HashMap<i64, Value> = if with_drafts { drafts(s) } else { HashMap::new() };
     let threads = s.q(&format!("SELECT id,project,title,pinned,updated FROM threads WHERE {VISIBLE}"), []);
     let mut items: Vec<Value> = threads
         .iter()
@@ -74,7 +75,7 @@ pub fn snapshot(s: &Store, desktop: bool) -> Value {
             let (engine, model) = j.map(|j| worker(j, runs.get(&j.i("id")))).unwrap_or_default();
             d["engine"] = json!(engine);
             d["model"] = json!(model);
-            if !desktop {
+            if with_drafts {
                 let draft = drafts.get(&t.i("id")).cloned().unwrap_or_default();
                 d["draft"] = json!(st(&draft["text"]));
                 d["rev"] = json!(int(&draft["rev"]));
@@ -153,8 +154,8 @@ fn pulls(all: &mut Value, by: &HashMap<i64, Value>) {
     }
 }
 
-fn r_all(app: &A, _: &Rq) -> Res {
-    let mut all = snapshot(&app.store, false);
+fn r_all(app: &A, rq: &Rq) -> Res {
+    let mut all = snapshot(&app.store, rq.q("desktop") == Some("1"), true);
     let by = crate::site::pulls(app).into_iter().filter_map(|(job, pr)| Some((crate::threads::of(&app.store, "job", job)?, pr))).collect();
     pulls(&mut all, &by);
     Ok(all.into())
@@ -163,7 +164,7 @@ fn r_all(app: &A, _: &Rq) -> Res {
 /// 데스크톱 화면이 켜질 때 한 번에 받는 색인: 스레드, 프로젝트, 허락 수준.
 fn r_desktop(app: &A, _: &Rq) -> Res {
     let s = &app.store;
-    let mut out = snapshot(s, true);
+    let mut out = snapshot(s, true, false);
     let projects = s.q("SELECT name,about,pinned FROM projects WHERE state='on' ORDER BY IFNULL(pinned,0) DESC, updated DESC", []);
     out["projects"] = projects.iter().map(|p| json!({"name": p.s("name"), "about": p.v("about"), "pinned": p.v("pinned")})).collect();
     if crate::pieces::features().contains_key("workfolders") {
@@ -229,15 +230,16 @@ mod tests {
             let j = s.ins("INSERT INTO jobs(title,status,created,plan,notes) VALUES('일',?,?,'[]','[]')", (status, now()));
             crate::threads::attach(&s, "job", j, t);
         }
-        let v = snapshot(&s, true);
+        let v = snapshot(&s, true, true);
         let got: Vec<_> = v["items"].as_array().unwrap().iter().map(|d| (st(&d["title"]).to_string(), st(&d["phase"]).to_string())).collect();
         let want = [("멈춘 것", "me"), ("도는 것", "run"), ("기다리는 것", "wait"), ("끝난 것", "done")];
         assert_eq!(got, want.map(|(a, b)| (a.to_string(), b.to_string())));
         assert_eq!(v["turnCount"], 1);
-        let queued = snapshot(&s, false)["items"].as_array().unwrap().iter().filter(|d| d["queued"] == true).count();
+        assert!(v["items"].as_array().unwrap().iter().all(|d| d["rev"] == 0) && snapshot(&s, true, false)["items"][0]["rev"].is_null());
+        let queued = snapshot(&s, false, true)["items"].as_array().unwrap().iter().filter(|d| d["queued"] == true).count();
         assert_eq!(queued, 1);
         // 방의 미리보기 단추와 목록의 결과 그림이 이 번호로 선다
-        assert!(snapshot(&s, false)["items"].as_array().unwrap().iter().all(|d| d["job"].is_i64()));
+        assert!(snapshot(&s, false, true)["items"].as_array().unwrap().iter().all(|d| d["job"].is_i64()));
     }
 
     #[test]

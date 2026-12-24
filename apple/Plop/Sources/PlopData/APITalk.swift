@@ -287,7 +287,12 @@ public struct Busy: Readable {
 // MARK: - 작업실
 
 extension API {
+    #if os(macOS)
+    /// Mac 의 줄에는 하는 중인 일이 지금 무엇을 하는지도 보인다. 차례를 기다리는 것은 하는 중과 나눠 온다.
+    public static let bench = Query<[Bench]>.list(get("/workbench", ["desktop": "1"]), at: "items")
+    #else
     public static let bench = Query<[Bench]>.list(get("/workbench"), at: "items")
+    #endif
     /// 쓰다 만 말을 남긴다. 다른 기기가 먼저 고쳤으면 거절된다(409).
     public static func draft(thread: Int, _ text: String, rev: Int) -> Query<Int> {
         Query(post("/workbench/\(thread)/draft", ["text": .string(text), "rev": .int(rev)])) { $0["rev"].int }
