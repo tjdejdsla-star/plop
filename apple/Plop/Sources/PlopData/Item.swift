@@ -64,6 +64,8 @@ public enum Item: Sendable, Equatable, Identifiable {
         public var hasFailed: Bool
         /// 내 답을 기다리느라 멈춰 있다. 도는 고리 대신 내 차례 점을 찍는다.
         public var isWaiting: Bool
+        /// 아직 시작하지 않고 차례를 기다린다.
+        public var isQueued: Bool { state == .ahead && !isWaiting && !hasFailed }
     }
 
     /// 내가 답한 것.

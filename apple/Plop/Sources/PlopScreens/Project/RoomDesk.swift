@@ -124,8 +124,8 @@ struct RoomDesk: View {
 
     private var talk: some View {
         let shelf = plop.projects.room(name), sending = plop.projects.sending[name] ?? []
-        let turns = plop.work.turns
-        return DeskTalk(.room(name), turn: turns.first { $0.project == name }, turns: turns.count, last: sending.last?.id ?? pairs.last?.id, place: $place) {
+        let turns = plop.work.turns.filter { $0.project == name }
+        return DeskTalk(.room(name), turn: turns.first, turns: turns.count, last: sending.last?.id ?? pairs.last?.id, place: $place) {
             DeskName(name) {
                 DeskCounts(rows: rows)
             } tail: {

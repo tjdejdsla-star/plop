@@ -1,3 +1,4 @@
+#if os(iOS)
 import PlopData
 import PlopDesign
 import PlopStore
@@ -10,10 +11,8 @@ public struct SearchView: View {
     public var body: some View { Leaf(say("찾기"), .bare) { SearchPanel() } }
 }
 
-/// 찾는 칸과 찾은 것. Mac 의 ⌘K 판과 아이폰의 찾기 화면이 함께 쓴다.
-///
-///     SearchPanel { isOpen = false }   // 고르거나 esc 를 누르면 닫는다
-public struct SearchPanel: View {
+/// 찾는 칸과 찾은 것. Mac 의 것은 `SearchDesk`.
+struct SearchPanel: View {
     private let close: (() -> Void)?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -27,9 +26,9 @@ public struct SearchPanel: View {
     @State private var settings: [SettingItem] = []
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
 
-    public init(close: (() -> Void)? = nil) { self.close = close }
+    init(close: (() -> Void)? = nil) { self.close = close }
 
-    public var body: some View {
+    var body: some View {
         let search = plop.search
         page(search)
             .onKeyPress(.upArrow) { step(-1) }
@@ -56,7 +55,6 @@ public struct SearchPanel: View {
             }
     }
 
-    #if os(iOS)
     private func page(_ search: Search) -> some View {
         @Bindable var search = search
         return VStack(spacing: 0) {
@@ -82,28 +80,6 @@ public struct SearchPanel: View {
             [Self.places.map { one in MenuItem(one.name, chosen: search.place == one.kind) { search.place = one.kind } }]
         }
     }
-    #else
-    private func page(_ search: Search) -> some View {
-        list
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .topBar { head(search) }
-    }
-
-    // MARK: 찾는 칸
-
-    private func head(_ search: Search) -> some View {
-        @Bindable var search = search
-        return VStack(alignment: .leading, spacing: Space.small) {
-            Field($search.text, say("무엇이든 찾기"), .search, focus: $typing) { press(current) }
-            if !search.text.isEmpty { Chooser($search.place, Self.places.map { Choice($0.kind, $0.name) }) }
-        }
-        .frame(maxWidth: Extent.home, alignment: .leading)
-        .padding(.horizontal, Space.small + Space.tight)
-        .padding(.vertical, Space.small)
-        .frame(maxWidth: .infinity)
-    }
-
-    #endif
 
     private static let places: [(kind: Found.Kind?, name: String)] = [
         (nil, say("모두")), (.plop, say("결과")), (.talk, say("대화")), (.file, say("파일")), (.photo, say("사진")),
@@ -111,54 +87,16 @@ public struct SearchPanel: View {
 
     // MARK: 찾은 것
 
-    #if os(macOS)
-    private var list: some View {
-        ScrollViewReader { scroll in
-            Lines {
-                ForEach(groups) { group in
-                    head(group)
-                    ForEach(group.shown(open)) { hit in
-                        MatchRow(hit: hit, chosen: hit.id == current?.id, isBusy: bringing == hit.id) { press(hit) }.id(hit.id)
-                    }
-                }
-                foot
-            }
-            .onChange(of: chosen) { if let chosen { scroll.scrollTo(chosen) } }
-        }
-    }
-
-    private func head(_ group: MatchGroup) -> some View {
-        SectionHead(group.title, count: group.hits.count > MatchGroup.short ? group.hits.count : 0) {
-            if group.id == "recent" {
-                GlassButton(say("비우기"), size: .small) {
-                    plop.search.forget()
-                    gather()
-                }
-            } else if group.hits.count > MatchGroup.short {
-                GlassButton(open.contains(group.id) ? say("접기") : say("더 보기"), size: .small) { flip(group.id) }
-            }
-        }
-        .padding(.horizontal, Space.medium)
-        .padding(.top, Space.medium)
-        .padding(.bottom, Space.tight)
-    }
-
-    #endif
-
     @ViewBuilder private var foot: some View {
         let search = plop.search
         if !search.text.isEmpty {
             if search.isLooking, groups.isEmpty {
                 SkeletonRows(4)
             } else {
-                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, pick(0, 40)) }
-                #if os(iOS)
+                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, 40) }
                 Button { press(ask) } label: { SearchLine(title: ask.title, sub: ask.sub, isFirst: true) { Glyph(.write, 18).foregroundStyle(Tone.muted) } }
                     .buttonStyle(PressStyle())
                     .padding(.top, Space.wide)
-                #else
-                MatchRow(hit: ask, chosen: current?.id == ask.id, isBusy: false) { press(ask) }.id(ask.id).padding(.top, Space.small)
-                #endif
             }
         }
     }
@@ -181,10 +119,9 @@ public struct SearchPanel: View {
 
     private func gather() {
         let search = plop.search
-        var new = search.text.isEmpty ? Matches.idle(search.recent, commands: commands, others: others) : Matches.found(search, commands: commands, settings: settings)
-        #if os(iOS)
-        new = search.text.isEmpty ? new.filter { $0.id == "outside" } : Matches.phone(new)
-        #endif
+        let new = search.text.isEmpty
+            ? Matches.idle(search.recent, commands: commands, others: others).filter { $0.id == "outside" }
+            : Matches.phone(Matches.found(search, commands: commands, settings: settings))
         if groups != new { groups = new }
     }
 
@@ -216,6 +153,7 @@ public struct SearchPanel: View {
             plop.hold(on)
             plop.remark(on ? say("새 일을 시작하지 않아요. 하던 일은 끝까지 해요") : say("다시 시작했어요"))
         case .stopAll: plop.stopAll()
+        case .deed: break
         case .bring(let one):
             guard bringing == nil else { return }
             bringing = hit.id
@@ -247,29 +185,6 @@ private struct Seen: Equatable {
         near = search.near
         results = search.results
         outside = search.outside
-    }
-}
-
-#if os(macOS)
-private struct MatchRow: View {
-    let hit: Match
-    let chosen: Bool
-    let isBusy: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Row(hit.title, sub: hit.sub, note: hit.note, chosen: chosen, action: action) { lead } tail: { if isBusy { ProgressView().controlSize(.small) } }
-    }
-
-    @ViewBuilder private var lead: some View {
-        switch hit.look {
-        case .mark(let mark): mark
-        case .icon(let icon): RowIcon(icon, chosen: false)
-        case .photo(let media, _):
-            Photo(media.path, width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot, words: hit.title).clipShape(RoundedRectangle(cornerRadius: 4))
-        case .engine(let ai): EngineDot(ai.dot, side: 8).frame(width: PlopDesign.Mark.slot)
-        case .project(let name): ProjectMark(name).foregroundStyle(Tone.muted).frame(width: PlopDesign.Mark.slot)
-        }
     }
 }
 #endif

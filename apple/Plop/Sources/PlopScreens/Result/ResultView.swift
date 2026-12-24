@@ -20,22 +20,42 @@ public struct ResultView: View {
         let outcome = plop.work.outcome(of: job)
         Leaf(plop.work.page(job: job).value?.job.title ?? say("결과"), .own, kicker: outcome?.project, width: Extent.reading) {
             Loaded(plop.work.page(job: job)) { page in
-                Column(width: Extent.reading) {
-                    BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
-                    if links { LinkCard(job: job) { links = false }.padding(.bottom, Space.large) }
-                    ResultBody(page: page, outcome: outcome)
-                    ResultMore(page: page, outcome: outcome).padding(.top, Space.wide)
-                }
-                .padding(.horizontal, pick(0, 2))
-                .animation(Move.small, value: links)
+                #if os(macOS)
+                if isBeside, let said = page.result { ResultPaper(title: page.job.title, said: said) { link } } else { whole(page, outcome) }
+                #else
+                whole(page, outcome)
+                #endif
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // 찾지 못한 일에는 이어서 말할 데가 없다
-            .bottomBar { if plop.work.page(job: job).value != nil { WriteBar(.job(job)) } }
+            // 찾지 못한 일에는 이어서 말할 데가 없고, 대화 옆에서 보는 것은 그 대화에 답한다
+            .bottomBar { if !isBeside, plop.work.page(job: job).value != nil { WriteBar(.job(job)) } }
         } tail: {
             BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { RetryMenu(job: job) }.bareButtons()
         }
         .task(id: outcome?.isFresh) { if outcome?.isFresh == true { plop.seen(job: job) } }
+    }
+
+    #if os(macOS)
+    @Environment(\.leafFoot) private var foot
+    /// 대화 옆의 살펴보기 칸에 놓였나.
+    private var isBeside: Bool { foot != nil }
+    #else
+    private var isBeside: Bool { false }
+    #endif
+
+    private func whole(_ page: JobPage, _ outcome: Outcome?) -> some View {
+        Column(width: Extent.reading) {
+            BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
+            link.padding(.bottom, links ? Space.large : 0)
+            ResultBody(page: page, outcome: outcome)
+            ResultMore(page: page, outcome: outcome).padding(.top, Space.wide)
+        }
+        .padding(.horizontal, pick(0, 2))
+        .animation(Move.small, value: links)
+    }
+
+    @ViewBuilder private var link: some View {
+        if links { LinkCard(job: job) { links = false } }
     }
 
     private func menu(_ outcome: Outcome?) -> [[MenuItem]] {
@@ -63,6 +83,31 @@ private extension Optional where Wrapped == [MenuItem] {
     var orEmpty: [MenuItem] { self ?? [] }
 }
 
+#if os(macOS)
+/// 살펴보기 칸에서 그림도 파일도 없는 결과. 옆 대화의 카드를 되풀이하지 않고 AI 가 남긴 글을 그대로 읽는다.
+private struct ResultPaper<Top: View>: View {
+    let title: String
+    let said: String
+    @ViewBuilder let top: Top
+    @State private var isWide = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                top
+                Text(title).type(20, .bold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
+                Snippet(Writing(said))
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: 730, alignment: .leading)
+            .padding(isWide ? 44 : 28)
+            .frame(maxWidth: .infinity)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width > 480 } action: { isWide = $0 }
+        .livelyScroll()
+    }
+}
+#endif
 
 /// 카드의 내용, 시안, 결과가 글이면 그 글 전부.
 private struct ResultBody: View {

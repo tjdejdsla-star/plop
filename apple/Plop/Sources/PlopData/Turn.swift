@@ -42,7 +42,7 @@ extension Turn {
         self.init(Need(news), in: nil, title: news.who ?? "plop", at: news.at)
     }
 
-    /// 지금 답할 것 모두. 같은 카드는 한 번만 나오고, 한 스레드가 여럿을 물으면 이어서 놓인다.
+    /// 지금 답할 것 모두. 같은 카드는 한 번만 나온다. AI 가 멈춰 서서 묻는 것이 먼저, 그다음 스레드에 걸린 것, 소식은 새것부터 맨 뒤다.
     public static func all(mine: [Chat], others: [Chat] = [], asks: [Ask], news: [News], now: Date = .now) -> [Turn] {
         let whole = Dictionary(asks.map { ($0.need.ref, $0.need) }) { first, _ in first }
         let chats = Dictionary((mine + others).map { ($0.id, $0) }) { first, _ in first }
@@ -62,7 +62,10 @@ extension Turn {
             for ask in asks where ask.thread == chat.id { add(Turn(ask, in: chat)) }
         }
         for ask in asks { add(Turn(ask, in: ask.thread.flatMap { chats[$0] })) }
-        for message in news where message.isWaiting { add(Turn(message)) }
+        let place = Dictionary(asks.enumerated().map { ($1.need.ref, $0) }) { first, _ in first }
+        let asked = all.filter { place[$0.id] != nil }.sorted { place[$0.id, default: 0] < place[$1.id, default: 0] }
+        all = asked + all.filter { place[$0.id] == nil }
+        for message in news.filter(\.isWaiting).sorted(by: { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }) { add(Turn(message)) }
         // 거둘 수 있던 몇 초가 지난 것은 이미 한 것이다. 본체의 소식이 닿기 전에 먼저 거둔다
         return all.filter { turn in turn.need.hold.map { $0.ends > now } ?? true }
     }

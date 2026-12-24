@@ -59,7 +59,7 @@ struct SettingPage<Content: View, Tail: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title).type(.title).foregroundStyle(Tone.strong).lineLimit(1).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                tail
+                tail.bareButtons()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

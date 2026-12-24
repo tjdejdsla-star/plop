@@ -127,7 +127,8 @@ public struct HeadBar<Tail: View>: View {
     }
 
     public var body: some View {
-        BarLayout(centered: centered) {
+        // 두 줄짜리(스레드)는 뒤로 단추에 조금 더 붙는다
+        BarLayout(centered: centered, gap: !isMac && kicker != nil ? 8 : 10) {
             ZStack { if let lead { LeadButton(lead: lead, firm: emblem) } }
             Group { if emblem { pill } else { words } }
             .lineLimit(1)
@@ -215,9 +216,12 @@ private struct LeadButton: View {
 /// 왼쪽, 가운데, 오른쪽. 가운데 글은 화면 한가운데에 두되 양옆과 겹치면 줄인다.
 private struct BarLayout: Layout {
     let centered: Bool
-    private let gap: CGFloat = 10
+    let gap: CGFloat
 
-    init(centered: Bool) { self.centered = centered }
+    init(centered: Bool, gap: CGFloat) {
+        self.centered = centered
+        self.gap = gap
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
