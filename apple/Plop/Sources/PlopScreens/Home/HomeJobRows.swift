@@ -30,7 +30,7 @@ struct HomeJobRow: View {
         .buttonStyle(HomePress())
         .accessibilityElement(children: .combine)
         .accessibilityHint(say("일을 열어요"))
-        .heldMenu { [[MenuItem(say("열어 보기"), .open, action: press)]] }
+        .heldMenu { [[MenuItem(say("열어 보기"), .out, action: press)]] }
     }
 
     private var under: some View {
@@ -58,7 +58,7 @@ struct HomePileRow: View {
                         Text("\(pile.lines.count)").type(14.5, .medium).foregroundStyle(Tone.faint)
                             .contentTransition(.numericText(value: Double(pile.lines.count)))
                     }
-                    Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
+                    Text(words).type(13.5).foregroundStyle(Tone.faint).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Glyph(.next, 13).foregroundStyle(Tone.faint)
@@ -90,14 +90,14 @@ struct HomePileEnd: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: 6) {
-                Text(words).type(.sub, .medium).foregroundStyle(opens ? Tone.strong : Tone.faint)
-                if let left { Text(say("남은 \(left)개")).type(.tag, .regular).foregroundStyle(opens ? Tone.faint : Tone.trace) }
+                Text(words).type(14.5, .medium).foregroundStyle(opens ? Tone.strong : Tone.faint)
+                if let left { Text(say("남은 \(left)개")).type(13.5).foregroundStyle(opens ? Tone.faint : Tone.trace) }
                 Spacer(minLength: 0)
                 if opens { Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace) }
             }
             .padding(.leading, 48)
             .padding(.trailing, Space.tight)
-            .padding(.vertical, 10)
+            .padding(.vertical, opens ? 11 : 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(HomePress())

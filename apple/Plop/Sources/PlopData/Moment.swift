@@ -36,8 +36,13 @@ public enum Moment {
     /// 대화 사이의 때: 오늘 9:10, 10월 14일(수) 11:10. 지난 대화에서는 시각을 두 자리로 맞춘다(09:10).
     public static func mark(_ date: Date, isPadded: Bool = false, now: Date = .now) -> String {
         let day = near(date, now) ?? say("\(short(date, now: now))(\(date.formatted(.dateTime.weekday(.abbreviated))))")
+        return "\(day) \(isPadded ? clock(date) : hour(date))"
+    }
+
+    /// 앞의 0 을 뺀 시각: 9:05, 21:00.
+    public static func hour(_ date: Date) -> String {
         let time = clock(date)
-        return "\(day) \(!isPadded && time.hasPrefix("0") ? String(time.dropFirst()) : time)"
+        return time.hasPrefix("0") ? String(time.dropFirst()) : time
     }
 
     private static func near(_ date: Date, _ now: Date) -> String? {
@@ -47,7 +52,8 @@ public enum Moment {
         return calendar.isDate(date, inSameDayAs: yesterday) ? say("어제") : nil
     }
 
-    private static func short(_ date: Date, now: Date) -> String {
+    /// 요일 없는 날: 12월 21일. 다른 해면 해까지.
+    public static func short(_ date: Date, now: Date = .now) -> String {
         date.formatted(isSameYear(date, now) ? .dateTime.month().day() : .dateTime.year().month().day())
     }
 

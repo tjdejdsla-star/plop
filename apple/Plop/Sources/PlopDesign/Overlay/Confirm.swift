@@ -79,12 +79,14 @@ private struct ConfirmSwap: ViewModifier {
                 Text(question).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
                 if let about { Text(about).type(.sub).foregroundStyle(Tone.faint).lineLimit(2) }
             }
+            // 단추에 바싹 붙지 않게 한 줄로 다 못 들어가면 두 줄로 접는다
+            .padding(.trailing, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             PillButton(String(localized: "아니요", bundle: .module)) { asking = false }
             PillButton(yes, isMain: true, action: agree)
         }
         .padding(.leading, room.side)
-        .padding(.trailing, room.side == 0 ? -10 : 10)
+        .padding(.trailing, room.side == 0 ? -8 : 10)
         .padding(.vertical, 6)
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
