@@ -203,7 +203,7 @@ private let rows: JSON = [
         #expect(sent.last?.path.hasSuffix("/folders") == true && body(sent.last)["add"].text == "/tmp/a")
     }
 
-    @Test func deleting_a_project_says_what_goes_with_it() async throws {
+    @Test func deleting_a_project_takes_its_threads_along() async throws {
         let rows: JSON = [
             "items": [
                 ["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2],
@@ -215,22 +215,20 @@ private let rows: JSON = [
         try await until("줄이 온다") { plop.threads.bench.value?.count == 2 }
         plop.delete(project: "여행")
         #expect(plop.threads.bench.value?.map(\.id) == [2])
-        #expect(plop.word?.kind == .undo && plop.word?.text.contains("1") == true)
+        #expect(plop.word?.kind == .undo && plop.word?.text == "프로젝트를 삭제했어요")
         plop.undo()
         #expect(plop.threads.bench.value?.count == 2 && fake.calls(.post).isEmpty)
         plop.delete(project: "여행")
         await plop.commit()
         let sent = fake.calls(.post).last
-        #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
+        #expect(sent?.path == "/projects/delete" && !body(sent)["force"].on)
     }
 
     @Test func deleting_a_project_first_learns_what_is_inside() async throws {
-        let rows: JSON = ["items": [["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2]]]
-        let (plop, fake) = try await joined([:], answers: ["/workbench": rows])
-        #expect(plop.threads.bench.value == nil)
-        plop.delete(project: "여행")
-        try await until("무엇이 함께 가는지 말한다") { plop.word?.kind == .undo }
-        #expect(plop.word?.text.contains("1") == true && plop.threads.bench.value?.isEmpty == true)
+        let (plop, fake) = try await joined([:], answers: ["/projects/delete-info": ["busy": 1, "waiting": 2, "threads": 3, "can_close": false]])
+        let busy = try #require(await plop.block(project: "여행"))
+        #expect(!busy.canClose && busy.working == 1 && busy.waiting == 2 && busy.threads == 3)
+        plop.delete(project: "여행", force: true)
         await plop.commit()
         let sent = fake.calls(.post).last
         #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
