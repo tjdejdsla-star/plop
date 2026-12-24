@@ -27,8 +27,33 @@ public struct MenuLines: View {
     }
 
     @ViewBuilder private func face(_ item: MenuItem) -> some View {
-        if let icon = item.icon { Label(item.title, systemImage: icon.system) } else { Text(item.title) }
+        if let icon = item.icon { Label { Text(item.title) } icon: { icon.menuImage } } else { Text(item.title) }
         if let sub = item.sub { Text(sub) }
+    }
+}
+
+/// 시스템의 메뉴에서 여럿 가운데 하나를 고르는 줄. 고른 것에 체크가 붙고, `sub` 는 이름 아래의 작은 글이다.
+public struct MenuPick: View {
+    private let title: String
+    private let icon: Icon?
+    private let sub: String?
+    private let chosen: Bool
+    private let action: () -> Void
+
+    public init(_ title: String, _ icon: Icon? = nil, sub: String? = nil, chosen: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.sub = sub
+        self.chosen = chosen
+        self.action = action
+    }
+
+    public var body: some View {
+        Toggle(isOn: Binding(get: { chosen }, set: { _ in action() })) {
+            Text(title)
+            if let sub { Text(sub) }
+            if let icon { icon.menuImage }
+        }
     }
 }
 
@@ -49,16 +74,16 @@ public extension View {
     }
 }
 
-private extension Icon {
-    /// 시스템의 메뉴는 직접 그린 그림을 받지 않는다. 뜻이 같은 시스템 그림으로 바꾼다.
-    var system: String {
+public extension Icon {
+    /// 시스템의 메뉴에 들어가는 그림. 메뉴는 화면에 그리는 뷰를 받지 않아, 방패처럼 직접 그린 것은 그림 한 장으로 바꿔 준다.
+    var menuImage: Image {
         switch self {
-        case .plop: "drop"
-        case .work: "rectangle.stack"
-        case .menu: "line.3.horizontal"
-        case .folder: "folder"
-        case .shield: "shield"
-        default: rawValue
+        case .plop: Image(systemName: "drop")
+        case .work: Image(systemName: "rectangle.stack")
+        case .menu: Image(systemName: "line.3.horizontal")
+        case .folder: Image(systemName: "folder")
+        case .shield: Vector.shield.image(18)
+        default: Image(systemName: rawValue)
         }
     }
 }

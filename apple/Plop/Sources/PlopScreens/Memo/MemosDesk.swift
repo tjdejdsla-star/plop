@@ -229,12 +229,13 @@ private struct MemoJot: View {
         .padding(.horizontal, 6)
         .padding(.bottom, 2)
         .takesDrops(pen, plop)
+        .tellsRefusal(pen)
     }
 
     /// 담기지 않았으면 쓴 것을 그대로 둔다.
     private func put() {
         let pen = plop.pens[NewMemo.target]
-        guard !pen.isEmpty, !isSending else { return }
+        guard pen.isReady, !isSending else { return }
         let files = pen.files
         isSending = true
         Task {

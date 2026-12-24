@@ -57,6 +57,11 @@ public struct ProjectActs {
         ], more + (maker.map { maker in [MenuItem(say("새 프로젝트"), .plus, action: maker)] } ?? [])]
     }
 
+    /// 아이폰에서 줄을 밀면 나오는 것.
+    var slides: [SlideAct] {
+        [SlideAct(say("이름 변경"), .rename, action: rename), SlideAct(say("삭제"), .trash, isDanger: true, action: delete)]
+    }
+
     var more: [MenuItem] {
         let isMuted = plop.settings.notice?.mutedProjects.contains(name) ?? false
         return (hasStart ? [] : [MenuItem(say("새 스레드"), .write) { go(.newThread(project: name)) }]) + [

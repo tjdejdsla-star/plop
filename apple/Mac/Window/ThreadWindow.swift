@@ -37,7 +37,7 @@ struct ThreadWindow: View {
     }
 
     private func go(_ place: Place) {
-        if place.isBeside || place.thread == studio.thread {
+        if place.isBeside || place.isPen || place.thread == studio.thread {
             studio.go(place)
         } else {
             main.go(place)

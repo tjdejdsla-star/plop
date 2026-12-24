@@ -45,7 +45,7 @@ public struct SheetFrame<Main: View, Foot: View>: View {
                 }
             }
         }
-        .frame(maxHeight: isWhole ? max(268, room.height - 56) : nil)
+        .frame(maxHeight: isWhole ? max(268, room - 56) : nil)
         .type(14)
         .foregroundStyle(Tone.text)
         .disabled(isBusy)
@@ -60,7 +60,7 @@ public struct SheetFrame<Main: View, Foot: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { tall = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(tall, max(205, room.height - 200)))
+        .frame(height: min(tall, max(205, room - 200)))
     }
 
     private var head: some View {
@@ -108,8 +108,8 @@ public struct SheetRow: View {
 }
 
 public extension EnvironmentValues {
-    /// 앱 창의 크기. 뜬 창이 얼마나 길어질 수 있는지 정한다.
-    @Entry var sheetRoom = CGSize(width: 1180, height: 800)
+    /// 앱 창의 높이. 뜬 창이 얼마나 길어질 수 있는지 정한다.
+    @Entry var sheetRoom: CGFloat = 800
 }
 
 /// 하던 것을 마칠 때까지 닫지 않는 창인가.

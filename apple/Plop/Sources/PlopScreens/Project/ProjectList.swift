@@ -159,7 +159,7 @@ private struct ProjectSection: View {
         .feel(isOpen)
         .background(Tone.page)
         .heldMenu { shelf.isLoose ? [] : acts.short }
-        .slides(shelf.name, inset: 0) { slides }
+        .slides(shelf.name, inset: 0) { shelf.isLoose ? [] : acts.slides }
     }
 
     private func name(_ isOpen: Bool) -> some View {
@@ -177,13 +177,6 @@ private struct ProjectSection: View {
         .contentShape(Rectangle())
     }
 
-    private var slides: [SlideAct] {
-        guard !shelf.isLoose else { return [] }
-        return [
-            SlideAct(say("이름 변경"), .rename, action: acts.rename),
-            SlideAct(say("삭제"), .trash, isDanger: true, action: acts.delete),
-        ]
-    }
 }
 
 /// 그 자리에서 펼쳐지고 접히는 것. 내용은 제 높이로 서 있고 아래쪽부터 가려진다.

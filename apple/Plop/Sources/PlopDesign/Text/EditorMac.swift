@@ -109,7 +109,7 @@ final class EditorView: NSTextView {
     private var dressed: (size: CGFloat, enabled: Bool)?
 
     func dress(_ setup: EditorSetup) {
-        let size = setup.step.size * setup.factor
+        let size = setup.size
         guard dressed?.size != size || dressed?.enabled != setup.enabled else { return }
         dressed = (size, setup.enabled)
         drawsBackground = false

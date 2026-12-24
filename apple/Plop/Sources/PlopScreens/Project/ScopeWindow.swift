@@ -41,7 +41,7 @@ public struct ScopeWindow: View {
     private var isReady: Bool { !(isNew && aims.isEmpty) && aims.fits(plop.threads.board.rooms[project] ?? []) }
 
     private func choose(_ aims: [Aim], in room: String?) {
-        (pen.targets, pen.room) = (aims, room)
+        (pen.targets, pen.whole) = (aims, room)
         close()
         pen.isTyping = true
     }

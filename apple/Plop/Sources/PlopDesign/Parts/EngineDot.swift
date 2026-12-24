@@ -43,7 +43,7 @@ public struct EngineDot: View {
     public var body: some View {
         ZStack {
             switch engine {
-            case .auto: Circle().strokeBorder(Tone.muted, lineWidth: min(1.5, max(1.25, side * 0.14)))
+            case .auto: Circle().strokeBorder(Tone.faint, lineWidth: min(1.5, max(1.25, side * 0.14)))
             default: Circle().fill(engine.color)
             }
         }

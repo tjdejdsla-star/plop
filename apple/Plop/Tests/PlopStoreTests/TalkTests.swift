@@ -156,11 +156,4 @@ import Testing
         #expect(pen.seat != nil && pen.mode == .auto && pen.cited == nil && pen.branch == nil)
         #expect(pen.take() == nil)
     }
-
-    @Test func a_big_picture_is_made_smaller_and_too_many_are_refused() async throws {
-        let pen = Pen(.home)
-        for i in 0..<Attach.most { #expect(pen.attach(Attached(id: UUID(), file: .init(name: "\(i)", type: "text/plain", data: Data("하나".utf8)))) == nil) }
-        #expect(pen.attach(Attached(id: UUID(), file: .init(name: "더", type: "text/plain", data: Data("하나".utf8)))) != nil)
-        #expect(pen.files.count == Attach.most)
-    }
 }

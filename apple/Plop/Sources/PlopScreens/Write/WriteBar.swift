@@ -22,8 +22,13 @@ public struct WriteBar: View {
         self.sent = sent
     }
 
+    /// 넓힌 창에 든 칸. 뒤에 있는 칸과 같은 것을 고치고, 보내면 닫힌다.
+    static func large(_ target: Target, _ plop: Plop, tall: CGFloat, close: @escaping () -> Void) -> some View {
+        WriteBox(pen: plop.pens[target], plop: plop, hint: target.hint, large: .init(tall: tall, close: close)) { _ in }
+    }
+
     public var body: some View {
-        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, sent: sent).id(target)
+        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, large: nil, sent: sent).id(target)
     }
 }
 
@@ -34,36 +39,36 @@ extension EnvironmentValues {
     @Entry public var isOverTabs = false
 }
 
-private extension Target {
-    var hint: String {
-        switch self {
-        case .home, .new: say("메시지 입력")
-        case .thread: say("답장")
-        case .room(let name): say("\(name)에 메시지")
-        case .job: say("결과에 답장")
-        case .memo: say("생각 덧붙이기")
-        }
+struct WriteBox: View {
+    /// 넓힌 창에 든 칸: 글의 높이와 닫기. 보내기는 뒤에 있는 칸에 맡긴다.
+    struct Large {
+        let tall: CGFloat
+        let close: () -> Void
     }
-}
 
-private struct WriteBox: View {
     let pen: Pen
     let plop: Plop
     let hint: String
+    let large: Large?
     let sent: (Line) -> Void
     /// 스레드에 쓰는 칸이면 그 스레드. 도는 일과 쓰다 만 말을 본다.
     @State private var chat: OpenChat?
     @State private var ears = Ears()
     @State private var tape = Tape()
     @State private var picks = Picks()
-    /// 하던 일에 바로 끼워 넣을 말인가. 아니면 끝난 뒤에 이어서 한다.
-    @State private var isNow = false
     /// 펴진 채로 두어야 하는 작은 판이 떠 있나.
     @State private var showsFolder = false
-    @State private var showsLevel = false
-    /// Mac 에서 글 칸을 넓혔나.
-    @State private var isWide = false
+    @State private var near = Nearby()
+    /// 폴더 단추의 자리와, 찾는 판을 열 때 글을 쓰던 중이었나.
+    @State private var seed = CGRect.zero
+    @State private var wasTyping = false
     @State private var width: CGFloat = 0
+    @State private var height: CGFloat = 0
+    /// Mac 의 높은 창. 칸이 조금 넉넉해진다.
+    @State private var isTall = false
+    @State private var isAimed = false
+    /// 넓힌 창의 커서. 뒤에 있는 칸의 것과 따로 둔다.
+    @State private var isTypingHere = true
     /// Mac 의 보기 방식. 간단히면 드물게 쓰는 단추를 뺀다.
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(WaterDirector.self) private var water: WaterDirector?
@@ -71,34 +76,64 @@ private struct WriteBox: View {
     @Environment(\.barMost) private var most
     @Environment(\.isInTalk) private var isInTalk
     @Environment(\.isOverTabs) private var isOverTabs
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(spacing: Space.small) {
             above
-            Composer(open: isOpen, foot: foot) { lead } field: { field } more: { more } side: { side } tail: { slot }
+            Composer(open: isOpen, isTall: isTall, isAimed: isAimed, foot: foot) { lead } field: { field } more: { more } side: { side } tail: { slot } top: { files }
             .simultaneousGesture(folds)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            .onGeometryChange(for: CGFloat.self, of: { [most] in min($0.size.width - 2 * Extent.barSide, most) }) { width = $0 }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+            #if os(macOS)
+            .onGeometryChange(for: Bool.self, of: { $0.frame(in: .global).maxY > 930 }) { isTall = $0 }
+            #endif
+            #if os(iOS)
+            .background {
+                Color.clear.padding(.horizontal, Extent.barSide).popup($showsFolder, .bloom(from: seed)) {
+                    FolderFinder(pen: pen, plop: plop, spot: spot) { showsFolder = false }
+                }
+            }
+            #endif
         }
         .padding(.top, pick(0, pen.target == .home ? 6 : 12))
-        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + 6 } }
-        .takesDrops(pen, plop)
+        .overlay(alignment: .top) { if large == nil { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } } }
+        .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
+        .tellsRefusal(pen)
         .onChange(of: pen.text) { heard() }
+        .onChange(of: pen.asked) { if large == nil { send() } }
         .onChange(of: ears.words) { pen.text = ears.words }
         .onChange(of: ears.loudness) { water?.heard(loudness: ears.loudness) }
         .onChange(of: chat?.draft) { old, new in
             // 다른 기기에서 이어 쓴 말. 여기서 그사이 고쳤으면 두고 본다
             if let new, new != pen.text, pen.text == (old ?? "") { pen.text = new }
         }
+        // 폴더를 찾고 나면 쓰던 자리로 돌아온다
+        .onChange(of: showsFolder) { if showsFolder { wasTyping = pen.isTyping } else if wasTyping { pen.isTyping = true } }
         .onAppear(perform: open)
+        // 메뉴는 누르자마자 다 찬 채로 떠야 한다
+        .task(id: [spot.project ?? "", "\(spot.thread ?? 0)", pen.isTyping ? "1" : ""]) {
+            plop.settings.engines.know()
+            plop.settings.permission.know()
+            if pen.target.picksProject { plop.projects.cards.know() }
+            await near.know(spot, plop)
+        }
         .onDisappear {
             ears.drop()
             tape.drop()
         }
     }
 
+    /// Mac 은 붙인 것을 글과 한 판에 담는다.
+    @ViewBuilder private var files: some View { if isMac, pen.hasFiles { FilesStrip(pen: pen).padding(.horizontal, -12) } }
+
     @ViewBuilder private var lead: some View {
-        AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
-        if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+        AddButton(
+            pen: pen, plop: plop, chat: chat, spot: spot, near: near, canNow: change != nil, stop: canStop ? { stop() } : nil,
+            listen: listen, record: record, find: { (seed, showsFolder) = ($0, true) }
+        )
+        .disabled(ears.isOn || tape.isOn)
+        if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop) }
         #if os(iOS)
         if case .room(let name) = pen.target, !tape.isOn {
             Button { go(.room(name, .hand)) } label: {
@@ -111,28 +146,28 @@ private struct WriteBox: View {
     }
 
     @ViewBuilder private var field: some View {
-        if tape.isOn { TapeLine(tape: tape) } else { editor }
+        if tape.isOn { TapeLine(tape: tape) } else if let large { page(large) } else { editor }
     }
 
     @ViewBuilder private var more: some View {
-        if !isMac || manner == .detail { FolderButton(pen: pen, thread: chat?.id, open: $showsFolder) }
-        if isMac { AimButton(pen: pen, plop: plop, chat: chat, most: width < 426 ? 84 : 150) }
+        if !isMac || manner == .detail { FolderButton(pen: pen, plop: plop, spot: spot, near: near, open: $showsFolder, seed: $seed).disabled(ears.isOn) }
+        if isMac { AimButton(pen: pen, plop: plop, project: spot.project, most: width < 423 ? 84 : 150) }
     }
 
     @ViewBuilder private var side: some View {
-        LevelButton(pen: pen, plop: plop, thread: chat?.id, open: $showsLevel)
+        LevelButton(pen: pen, plop: plop, thread: spot.thread, project: spot.project, isRoomy: isRoomy).disabled(ears.isOn)
         if isMac {
-            if width > 376, manner == .detail { LookButton(pen: pen, plop: plop, place: place) }
-            if manner == .detail { GlassButton(.widen, say("입력창 넓히기"), size: .small, filled: isWide) { isWide.toggle() } }
+            if width > 378, manner == .detail { GlassButton(.look, say("보낼 내용 확인"), size: .small) { go(.look(pen.target)) } }
+            if manner == .detail, large == nil { GlassButton(.widen, say("입력창 넓히기"), size: .small) { go(.wide(pen.target)) } }
         } else if !pen.isEmpty, !ears.isOn {
             ComposerTool(say("받아쓰기"), action: listen) { Glyph(.mic, 18, .medium).foregroundStyle(Tone.strong) }
         }
     }
 
-    private var isOpen: Bool { (pen.isTyping || showsFolder || showsLevel) && !tape.isOn }
+    private var isOpen: Bool { ((large == nil ? pen.isTyping : isTypingHere) || showsFolder) && !tape.isOn }
 
     /// 아래 탭 위에서는, 글자판이 올라와 있으면 더, 띄운다.
-    private var foot: CGFloat { pick(15, isOverTabs ? (pen.isTyping ? 16 : 12) : 8) }
+    private var foot: CGFloat { large == nil ? pick(isTall ? 19 : 15, isOverTabs ? (pen.isTyping ? 16 : 12) : 8) : 0 }
 
     /// 아이폰의 스레드와 대화 기록과 결과에서는 고른 AI 가 있을 때만 보인다. 고르는 자리는 더하기 안에도 있다.
     private var showsSeat: Bool {
@@ -143,32 +178,66 @@ private struct WriteBox: View {
         }
     }
 
-    /// 칸 위에 뜨는 것: 붙인 것, 답하려는 말, 듣고 있다는 말, 정해 둔 것.
+    /// 이 말이 놓일 자리. 가까운 폴더와 물려받는 권한이 이것을 따른다.
+    private var spot: Nearby.Spot {
+        switch pen.target {
+        case .room(let name): return Nearby.Spot(project: name)
+        case .job(let id):
+            let page = plop.work.page(job: id).value
+            return Nearby.Spot(project: page?.job.project, thread: page?.thread)
+        default: return Nearby.Spot(project: pen.project ?? chat?.chat?.project, thread: chat?.id)
+        }
+    }
+
+    /// 아이폰에서 단추들을 놓고도 권한의 이름이 들어갈 자리가 남나. 글자를 아주 크게 했으면 방패만 둔다.
+    private var isRoomy: Bool {
+        guard !isMac else { return true }
+        var tools: CGFloat = 132 + 10
+        if showsSeat { tools += 44 }
+        if case .room = pen.target { tools += 44 }
+        if !pen.isEmpty { tools += 44 }
+        return !textSize.isAccessibilitySize && width - 44 - tools >= 36 + (pen.level == .read ? 80 : 57)
+    }
+
+    /// 칸 위에 뜨는 것: 듣고 있다는 말, 붙인 것, 정해 둔 것, 답하려는 말.
     private var above: some View {
         VStack(alignment: .leading, spacing: Space.small) {
-            Tray(pen: pen, isNow: change != nil && isNow ? $isNow : nil)
             if ears.isOn || tape.isOn {
-                Text(ears.isOn ? say("받아쓰기 중") : say("녹음 중")).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20)
+                Text(ears.isOn ? say("받아쓰기 중") : say("녹음 중")).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20).transition(.opacity)
             }
+            if let words = pen.foundWords { Text(words).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20).transition(.opacity) }
+            Tray(pen: pen, showsNow: change != nil && pen.isNow, showsFiles: !isMac)
             if let problem = ears.problem ?? tape.problem {
-                EarsProblem(problem: problem) {
+                EarsProblem(problem: problem, isTape: tape.problem != nil) {
                     ears.drop()
                     tape.drop()
                 }
-                .padding(.leading, 20)
             }
         }
         .frame(maxWidth: most, alignment: .leading)
         .padding(.horizontal, Extent.barSide)
+        .animation(.easeOut(duration: 0.3), value: ears.isOn || tape.isOn)
+    }
+
+    /// 넓힌 창의 글. 돌아옴 글쇠는 줄을 바꾼다.
+    private func page(_ large: Large) -> some View {
+        Editor(Bindable(pen).text, words, lines: 1...200, size: 16, gap: 5, focus: $isTypingHere, paste: { Clip(pen: pen, plop: plop).take($0) })
+            .frame(height: large.tall)
+            .padding(.vertical, 3)
+    }
+
+    /// 빈 칸에 적어 둔 말. 첫 화면에서 프로젝트를 골랐으면 그 이름.
+    private var words: String {
+        if isMac, pen.target.picksProject, let project = pen.project { say("\(project)에 요청") } else { hint }
     }
 
     private var editor: some View {
         @Bindable var pen = pen
         return Editor(
-            $pen.text, hint, lines: isWide ? 7...15 : isMac || isOpen ? 1...5 : 1...1, focus: $pen.isTyping, send: send,
+            $pen.text, words, lines: isMac || isOpen ? 1...(isTall ? 8 : 5) : 1...1, size: pick(isTall ? 15 : 14.5, nil), focus: $pen.isTyping, send: send,
             paste: { Clip(pen: pen, plop: plop).take($0) }, keys: key
         )
-        .waterField(edges: EdgeInsets(), size: TypeStep.body.size)
+        .waterField(edges: EdgeInsets(), size: pick(isTall ? 15 : 14.5, TypeStep.body.size))
     }
 
     // MARK: 으뜸 단추
@@ -177,10 +246,11 @@ private struct WriteBox: View {
     private var slot: some View {
         let (icon, words): (Icon, String) =
             tape.isOn ? (.stop, say("녹음 멈추고 붙이기")) : ears.isOn ? (.stop, say("말 끝내기")) : pen.isEmpty && !isMac ? (.mic, say("말로 하기")) : (.send, say("보내기"))
-        return GlassButton(icon, words, .main) {
+        return GlassButton(icon, words, .main, keys: isMac && icon == .send ? (large == nil ? say("(↩), 줄바꿈 (⇧↩)") : "(⌘↩)") : nil) {
             if tape.isOn { keepTape() } else if ears.isOn { ears.stop() } else if pen.isEmpty { listen() } else { send() }
         }
-        .disabled(isMac && pen.isEmpty && !ears.isOn)
+        .disabled(pen.coming > 0 || isMac && pen.isEmpty && !ears.isOn)
+        .keyboardShortcut(isMac ? KeyboardShortcut(.return, modifiers: .command) : nil)
         .contentTransition(.symbolEffect(.replace))
         .overlay { if ears.isOn || tape.isOn { HearRing() } }
         .animation(Move.small, value: icon)
@@ -210,17 +280,6 @@ private struct WriteBox: View {
         }
     }
 
-    /// 보낼 곳의 이름.
-    private var place: String {
-        switch pen.target {
-        case .home, .new: pen.project ?? say("프로젝트 자동")
-        case .thread: chat?.chat?.title ?? say("이 스레드")
-        case .room(let name): name
-        case .job: say("이 결과")
-        case .memo: say("이 메모")
-        }
-    }
-
     // MARK: 누르기
 
     private func open() {
@@ -229,6 +288,9 @@ private struct WriteBox: View {
             pen.text = typed
             pen.isTyping = true
         }
+        // Mac 의 첫 화면은 열자마자 쓸 수 있다
+        if isMac, pen.target == .home { pen.isTyping = true }
+        if pen.target == .home, pen.seat == nil, let kept = UserDefaults.standard.string(forKey: SeatButton.key) { pen.seat = Engines.Seat(engine: kept) }
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened
@@ -244,13 +306,35 @@ private struct WriteBox: View {
     }
 
     private func send() {
-        ears.stop()
+        ears.cut()
+        if let large {
+            guard pen.isReady else { return }
+            large.close()
+            return pen.ask()
+        }
+        forgetLostSeat()
+        #if os(iOS)
+        if pen.isReady, let lately = pen.pointing { return gather(lately) }
+        #endif
         if let branch = pen.branch, let thread = chat?.id { return fork(thread, branch) }
-        guard let line = pen.take(changing: isNow ? change : nil) else { return }
+        guard let line = pen.take(changing: pen.isNow ? change : nil) else { return }
         plop.send(line)
         sent(line)
-        (isNow, isWide) = (false, false)
         picks.close()
+    }
+
+    #if os(iOS)
+    /// 말이 요즘 찍은 그림을 가리킨다. 찾아 붙여 보여 주고, 찾은 것이 없으면 그대로 보낸다.
+    private func gather(_ lately: Lately) {
+        let words = pen.text
+        Task { if !(await pen.gather(lately)), pen.text == words { send() } }
+    }
+    #endif
+
+    /// 고른 뒤에 끊기거나 꺼진 AI 면 알아서로 되돌린다.
+    private func forgetLostSeat() {
+        guard let seat = pen.seat, let engines = plop.settings.engines.value?.all else { return }
+        if !engines.contains(where: { $0.id == seat.engine && $0.isUsable }) { pen.seat = nil }
     }
 
     /// 여기까지를 들고 새 스레드로. 안 되면 쓴 말을 그대로 둔다.
@@ -278,7 +362,7 @@ private struct WriteBox: View {
     }
 
     private func keepTape() {
-        if let file = tape.stop() { Clip(pen: pen, plop: plop).take([file]) }
+        if let got = tape.stop() { Clip(pen: pen, plop: plop).take(voice: got.url, seconds: got.seconds) } else { pen.refusal = .short }
     }
 
     private func take(_ hit: Hit) {
@@ -288,26 +372,16 @@ private struct WriteBox: View {
 
     private func key(_ key: EditorKey) -> Bool {
         if picks.key(key, choose: take) { return true }
-        guard key == .escape, pen.isEmpty, canStop else { return false }
-        stop()
+        guard key == .escape else { return false }
+        if pen.isEmpty, canStop { stop() } else { pen.isTyping = false }
         return true
     }
 
     /// 아래로 짧게 쓸면 접힌다. 긴 글을 굴리는 손짓과 섞이지 않게, 칸이 높을 때는 단추 줄에서 시작한 것만 본다.
     private var folds: some SwiftUI.Gesture {
         DragGesture(minimumDistance: 14).onChanged { drag in
-            guard !isMac, isOpen, pen.text.count < 80 else { return }
+            guard !isMac, isOpen, !showsFolder, height - foot < 120 || drag.startLocation.y >= height - foot - 48 else { return }
             if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) * 1.5 { pen.isTyping = false }
         }
-    }
-}
-
-/// 듣는 동안 으뜸 단추 둘레로 번지는 고리.
-struct HearRing: View {
-    var body: some View {
-        Circle().strokeBorder(Tone.strong, lineWidth: 2).padding(-2)
-            .phaseAnimator([0.85, 1.3]) { ring, size in ring.scaleEffect(size).opacity(size > 1 ? 0 : 0.7) } animation: { _ in .easeOut(duration: 1.1) }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }

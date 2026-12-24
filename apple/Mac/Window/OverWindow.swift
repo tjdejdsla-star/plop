@@ -43,6 +43,8 @@ struct OverWindow: View {
                     if let plop { ScopeWindow(name, isNew: isNew, pen: pen(name, plop), close: close).id(over).overFrame(width(620, room)) }
                 case .receipt(let id, let name): ReceiptWindow(id, in: name, close: close).id(over).overFrame(width(620, room))
                 case .note(let name): NoteWindow(name, close: close).overFrame(width(495, room))
+                case .wide(let target): if let plop { WideWindow(plop.pens[target], close: close).overFrame(width(840, room)) }
+                case .look(let target): if let plop { LookWindow(plop.pens[target], close: close).overFrame(width(620, room)) }
                 case .settings(let place):
                     SettingsSheet(studio: studio, place: place)
                         .environment(\.isSettingTight, room.width - 48 < 760)
@@ -51,7 +53,7 @@ struct OverWindow: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.sheetRoom, room)
+            .environment(\.sheetRoom, room.height)
         }
         .environment(\.go, Go { studio.go($0) })
         .spotlit()
@@ -79,13 +81,19 @@ struct OverWindow: View {
     }
 
     /// 찾기에서 이름으로 부르는 창의 일.
-    private var deeds: [SearchDeed] {
-        let hands = Hands(studio, plop)
+    private var deeds: [[SearchDeed]] {
+        let hands = Hands(studio, plop), room = studio.isAtDesk ? plop.flatMap(studio.project) : nil
         return [
-            SearchDeed(say("새 프로젝트"), .plus, "new project 만들기") { studio.over = .project },
-            SearchDeed(say("plop 과 나눈 대화"), .talk, "chat history 지난 대화") { studio.openTalk() },
-            SearchDeed(say("단축키와 상태 안내"), .keyboard, "shortcuts help 글쇠") { studio.over = .keys },
-            SearchDeed(say("새로 고침"), .retry, "refresh reload") { hands(.refresh) },
+            [SearchDeed(say("새 프로젝트"), .plus, "new project 만들기") { studio.over = .project }]
+                + (room == nil ? [] : [SearchDeed(say("새 스레드"), .plus, "new thread 맡기기") { studio.start(in: room) }]),
+            [
+                SearchDeed(say("plop 과 나눈 대화"), .talk, "chat history 지난 대화") { studio.openTalk() },
+                SearchDeed(say("작업 탭 열기"), .copies, "tabs workbench 모든 스레드") { studio.openAll() },
+            ],
+            [
+                SearchDeed(say("단축키와 상태 안내"), .keyboard, "shortcuts help 글쇠") { studio.over = .keys },
+                SearchDeed(say("새로 고침"), .retry, "refresh reload") { hands(.refresh) },
+            ],
         ]
     }
 }

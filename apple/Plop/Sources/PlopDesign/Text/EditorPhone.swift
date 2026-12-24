@@ -86,7 +86,7 @@ final class EditorView: UITextView {
 
     func dress(_ setup: EditorSetup) {
         accessibilityLabel = setup.hint
-        let size = setup.step.size * setup.factor
+        let size = setup.size
         guard dressed?.size != size || dressed?.enabled != setup.enabled else { return }
         dressed = (size, setup.enabled)
         backgroundColor = .clear

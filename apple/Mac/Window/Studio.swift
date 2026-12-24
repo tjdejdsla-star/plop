@@ -32,6 +32,8 @@ import SwiftUI
         case receipt(Int, in: String)
         /// 그 프로젝트의 메모.
         case note(String)
+        /// 쓰던 말을 넓은 칸에서, 또는 보내기 전에 한눈에.
+        case wide(Target), look(Target)
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -107,8 +109,10 @@ import SwiftUI
                 roomPart = RoomPart(part)
             }
         case .receipt(let id, let room): over = .receipt(id, in: room)
+        case .wide(let target): over = .wide(target)
+        case .look(let target): over = .look(target)
         case .search: over = .find
-        case .settings, .trash, .pair, .help: over = .settings(place)
+        case .settings, .trash, .archive, .pair, .help: over = .settings(place)
         case _ where place.isBeside:
             over = nil
             aside.open(place, thread, isDeeper: false)
@@ -351,6 +355,14 @@ extension Place {
     var isBeside: Bool {
         switch self {
         case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job: true
+        default: false
+        }
+    }
+
+    /// 쓰던 말을 그 창에서 펴는 것.
+    var isPen: Bool {
+        switch self {
+        case .wide, .look: true
         default: false
         }
     }

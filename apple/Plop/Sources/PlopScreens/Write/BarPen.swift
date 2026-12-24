@@ -26,19 +26,20 @@ private struct PenLine: View {
         VStack(alignment: .leading, spacing: Space.small) {
             Tray(pen: pen)
             HStack(alignment: .bottom, spacing: 10) {
-                Editor($pen.text, say("생각나는 대로 쓰세요"), lines: 1...8, step: .row, focus: $isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
+                Editor($pen.text, say("생각나는 대로 쓰세요"), lines: 1...8, size: 14.5, gap: 3, focus: $isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
                     .frame(minHeight: 30)
                 Button(action: send) {
                     Glyph(.send, 13, .semibold).foregroundStyle(Tone.inverse).frame(width: 30, height: 30)
-                        .background(Tone.strong.opacity(pen.isEmpty ? 0.28 : 1), in: Circle())
+                        .background(Tone.strong.opacity(pen.isReady ? 1 : 0.28), in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .disabled(pen.isEmpty)
+                .disabled(!pen.isReady)
                 .accessibilityLabel(say("보내기"))
-                .tip(say("보내기"), "↩")
+                .tip(say("보내기"), say("(↩), 줄바꿈 (⇧↩)"))
             }
         }
+        .tellsRefusal(pen)
         .padding(.leading, 18)
         .padding(.trailing, 12)
         .padding(.vertical, 12)
