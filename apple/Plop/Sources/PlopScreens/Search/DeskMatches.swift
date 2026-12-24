@@ -86,7 +86,7 @@ extension Matches {
     private static func row(_ one: Bench) -> Match {
         Match(
             id: "thread:\(one.id)", title: one.title, sub: one.line, note: one.updated.map { Moment.brief($0) },
-            look: one.worker.map { .engine($0.ai) } ?? .mark(nil), deed: .go(.thread(one.id)), side: one.project ?? "", mark: one.phase.mark.sign)
+            look: one.worker.map { .engine($0.ai) } ?? .mark(nil), deed: .go(.thread(one.id)), side: one.project ?? "", mark: one.phase.treeMark)
     }
 
     /// 그 일이 있던 곳은 오른쪽에 적지 않는다. 어디의 것인지는 작은 글에 있다.

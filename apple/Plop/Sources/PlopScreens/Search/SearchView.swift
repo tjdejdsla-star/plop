@@ -93,7 +93,7 @@ struct SearchPanel: View {
             if search.isLooking, groups.isEmpty {
                 SkeletonRows(4)
             } else {
-                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, 40) }
+                if groups.isEmpty { Blank(say("“\(search.text)”와 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, 40) }
                 Button { press(ask) } label: { SearchLine(title: ask.title, sub: ask.sub, isFirst: true) { Glyph(.write, 18).foregroundStyle(Tone.muted) } }
                     .buttonStyle(PressStyle())
                     .padding(.top, Space.wide)

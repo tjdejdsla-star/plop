@@ -134,6 +134,7 @@ extension Plop {
         do throws(Fault) {
             let sent = try await wire.ask(API.send(line))
             if let mac = sent.mac { return hand(line, to: mac) }
+            remark(line, sent)
             if line.thread == nil { follow(line, sent) }
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
@@ -153,6 +154,18 @@ extension Plop {
             if line.thread == nil { refused[line.id] = error.line }
             sendNext()
         }
+    }
+
+    /// 폴더를 골랐거나 여러 스레드로 나눠 보냈으면 어디로 갔는지 한마디.
+    private func remark(_ line: Line, _ sent: Sent) {
+        if line.isHandedOut { spread = sent.parts.compactMap(\.thread) }
+        guard line.thread != nil || line.project != nil, line.isNew != true else { return }
+        #if os(macOS)
+        let folder = line.folder.map { "\($0.name) · " } ?? ""
+        if line.isHandedOut { tell(folder + say("\(sent.parts.count)개 스레드에 전송")) } else if !folder.isEmpty { tell(folder + say("전송됨")) }
+        #else
+        if line.thread == nil, let folder = line.folder { tell(say("작업 폴더 · \(folder.name)")) }
+        #endif
     }
 
     /// 다른 컴퓨터가 받았다. 돌려받은 번호는 그쪽 것이라 여기 스레드로 치면 엉뚱한 것이 열린다.

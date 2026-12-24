@@ -71,36 +71,6 @@
         }
       }
     },
-    "%@ 프로젝트를 지웠어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted the project %@"
-          }
-        }
-      }
-    },
-    "%@ 프로젝트와 스레드 %lld개를 지우고, 하던 일 %lld개를 멈춰요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted the project %@ and %lld threads. Stopping %lld running tasks"
-          }
-        }
-      }
-    },
-    "%@ 프로젝트와 스레드 %lld개를 지웠어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted the project %@ and %lld threads"
-          }
-        }
-      }
-    },
     "%@에 합칠게요": {
       "localizations": {
         "en": {
@@ -541,22 +511,34 @@
         }
       }
     },
-    "스레드 %lld개를 지웠어요": {
+    "스레드 %lld개를 삭제했어요": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted %lld threads"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted %lld thread"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted %lld threads"
+                }
+              }
+            }
           }
         }
       }
     },
-    "스레드를 지웠어요": {
+    "스레드를 삭제했어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleted the thread"
+            "value": "Thread deleted"
           }
         }
       }
@@ -587,6 +569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This phone is no longer paired with the computer. Please pair it again."
+          }
+        }
+      }
+    },
+    "이름을 %@(으)로 바꿨어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renamed to %@"
           }
         }
       }
@@ -699,6 +691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key deleted"
+          }
+        }
+      }
+    },
+    "프로젝트를 삭제했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project deleted"
           }
         }
       }

@@ -36,6 +36,8 @@ struct TabStrip: View {
                 ThreadDots(id, more: more(project))
             } else if let project {
                 RoomDots(project, more: more(nil))
+            } else {
+                DeskMenu(.dots, say("대화 메뉴")) { more(nil) }.fixedSize()
             }
         }
         .padding(.horizontal, 10)
@@ -44,13 +46,14 @@ struct TabStrip: View {
             faces = TabFace.all(studio, plop)
             seed(project)
         }
+        .onChange(of: plop.spread) { _, new in studio.tabs.add(new) }
     }
 
     private func strip(_ project: String?) -> some View {
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
                 HStack(spacing: Self.gap) {
-                    Button { if let project { studio.go(.room(project)) } else { studio.openAll() } } label: {
+                    Button { studio.go(.room(project ?? "")) } label: {
                         HStack(spacing: 6) {
                             Glyph(.talk, 12.5)
                             Text(project == nil ? say("작업실") : say("프로젝트 대화")).type(12.5, .semibold).lineLimit(1)
@@ -61,7 +64,7 @@ struct TabStrip: View {
                     .buttonStyle(DeskStyle(chosen: studio.room != nil))
                     .id(0)
                     ForEach(faces) { tab($0, project) }
-                    DeskButton(.plus, say("새 스레드"), size: 13, side: 27, keys: Deed.newThread.sign) { studio.go(.newThread(project: project)) }
+                    DeskButton(.plus, say("새 스레드"), size: 13, side: 27, keys: Deed.newThread.sign) { studio.start(in: project) }
                 }
                 .animation(Move.small, value: faces.map(\.id))
             }
@@ -87,21 +90,12 @@ struct TabStrip: View {
 
     /// 스레드의 "…" 뒤에 이어 놓는 것: 그 프로젝트의 것과 창 전체의 것.
     private func more(_ project: String?) -> [[MenuItem]] {
-        let room = project.map { name in
+        [
+            project.map { ProjectActs.desk($0, Go { studio.go($0) }) } ?? [],
             [
-                MenuItem(say("프로젝트 대화 열기"), .talk) { studio.go(.room(name)) },
-                MenuItem(say("새 스레드"), .plus) { studio.go(.newThread(project: name)) },
-                MenuItem(say("스레드에 나눠 맡기기"), .steps) { studio.go(.room(name, .hand)) },
-                MenuItem(say("프로젝트 메모"), .memo) { studio.go(.room(name, .know)) },
-                MenuItem(say("프로젝트 관리"), .folder) { studio.go(.room(name, .setup)) },
-            ]
-        }
-        return [
-            room ?? [],
-            [
-                MenuItem(say("모든 스레드 보기"), .work) { studio.openAll() },
+                MenuItem(say("모든 대화와 초안"), .all) { studio.openAll() },
                 MenuItem(say("작업 기록"), .history) { studio.go(.record) },
-                MenuItem(say("단축키와 상태 안내"), .info) { studio.over = .keys },
+                MenuItem(say("단축키와 상태 안내"), .keyboard) { studio.over = .keys },
             ],
         ].filter { !$0.isEmpty }
     }

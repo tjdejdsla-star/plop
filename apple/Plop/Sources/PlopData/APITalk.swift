@@ -75,9 +75,12 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
     public var isNew: Bool?
     /// 붙여 둔 다른 컴퓨터의 이름, 또는 덜 바쁜 데서 하라는 `Line.anyMac`.
     public var mac: String?
+    /// 프로젝트의 방에서 골라 나눠 맡기는 스레드들. 비면 plop 이 보고 정한다.
+    public var targets: [Aim]?
 
     public static let anyMac = "auto"
     var isRace: Bool { (race?.count ?? 0) > 1 }
+    public var isHandedOut: Bool { project != nil && targets?.isEmpty == false }
 
     public init(
         _ text: String, mode: Mode = .auto, files: [Attachment] = [], thread: Int? = nil, job: Int? = nil, project: String? = nil,
@@ -120,6 +123,7 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         if let start { out["site"] = .string(start) }
         if let agent { out["to"] = .string(agent) }
         if !refs.isEmpty { out["refs"] = .array(refs.map(\.body)) }
+        if let targets, isHandedOut { out["targets"] = .array(targets.map(\.body)) }
         return .object(out)
     }
 }
@@ -181,8 +185,9 @@ public struct Held: Readable, Identifiable {
 extension API {
     public static func send(_ line: Line) -> Query<Sent> {
         if let job = line.change { return Query(change(job: job, line.text)) }
+        let to = if line.isHandedOut, let project = line.project { "/project/\(escape(project))/assign" } else { line.isRace ? "/race" : "/capture" }
         // 사진과 영상이 붙으면 폰에서 올리는 데 오래 걸린다
-        return Query(post(line.isRace ? "/race" : "/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
+        return Query(post(to, line.body, patience: line.files.isEmpty ? 30 : 300))
     }
 
     /// 쓰는 중인 답을 여기까지로 멈춘다. 지금까지 쓴 글은 남는다.
@@ -253,14 +258,20 @@ public struct Rewound: Readable {
 
 /// 지워도 되는지.
 public struct Busy: Readable {
-    public var isRunning: Bool
+    /// 하던 일을 멈추지 않고 닫을 수 있나.
     public var canClose: Bool
     public var why: String?
+    /// 함께 가는 스레드, AI 가 하는 일, 내 답을 기다리는 일의 수.
+    public var threads: Int
+    public var working: Int
+    public var waiting: Int
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
-        isRunning = json["running"].on || json["busy"].on
-        canClose = json["can_close"].bool ?? true
+        working = json["busy"].int ?? json["running"].int ?? 0
+        waiting = json["waiting"].int ?? 0
+        threads = json["threads"].int ?? 0
+        canClose = json["can_close"].bool ?? (working == 0)
         why = json["why"].line
     }
 }
@@ -291,37 +302,6 @@ extension API {
 
     public static func room(_ project: String, before: Date? = nil) -> Query<RoomPage> {
         Query(get("/project/\(escape(project))/room", ["desktop": "1", "before": before.map { String($0.timeIntervalSince1970) }]))
-    }
-
-    /// 여러 스레드에 한꺼번에 나눠 맡긴다.
-    public static func assign(project: String, _ text: String, to targets: [Target], engine: String? = nil, level: Level? = nil) -> Call {
-        post(
-            "/project/\(escape(project))/assign",
-            ["text": .string(text), "targets": .array(targets.map(\.body)), "engine": JSON(engine), "perm": JSON(level?.rawValue)], patience: 60)
-    }
-
-    public struct Target: Sendable, Hashable {
-        /// 있는 스레드. 없으면 `title` 로 새로 연다.
-        public var thread: Int?
-        public var title: String?
-        /// 이 스레드에만 하는 말.
-        public var words: String?
-        public var engine: String?
-
-        public init(thread: Int? = nil, title: String? = nil, words: String? = nil, engine: String? = nil) {
-            self.thread = thread
-            self.title = title
-            self.words = words
-            self.engine = engine
-        }
-
-        var body: JSON {
-            var out: [String: JSON] = [:]
-            if let thread { out["id"] = .int(thread) } else { out["title"] = JSON(title) }
-            if let words { out["instruction"] = .string(words) }
-            if let engine { out["engine"] = .string(engine) }
-            return .object(out)
-        }
     }
 
     public static let trash = Query<Trash>(get("/trash"))

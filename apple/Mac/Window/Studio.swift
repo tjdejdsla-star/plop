@@ -22,8 +22,14 @@ import SwiftUI
     }
 
     /// 창 위에 뜨는 것.
-    enum Over: Equatable {
+    enum Over: Hashable {
         case find, keys, project
+        /// 쓰는 말을 어느 스레드들에 보낼지. isNew 면 새 스레드부터 적는다.
+        case scope(String, isNew: Bool)
+        /// 방에서 맡긴 요청 하나.
+        case receipt(Int, in: String)
+        /// 그 프로젝트의 메모.
+        case note(String)
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -91,9 +97,14 @@ import SwiftUI
     func go(_ place: Place) {
         switch place {
         case .room(let name, let part?):
-            // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
-            go(.room(name))
-            roomPart = RoomPart(part)
+            if let new = Over(part, of: name) {
+                over = new
+            } else {
+                // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
+                go(.room(name))
+                roomPart = RoomPart(part)
+            }
+        case .receipt(let id, let room): over = .receipt(id, in: room)
         case .search: over = .find
         case .settings, .trash, .pair, .help: over = .settings(place)
         case _ where place.isBeside:
@@ -154,6 +165,9 @@ import SwiftUI
         new.list = new.menu == scene.menu ? scene.list : new.menu.first
         show(new)
     }
+
+    /// 그 프로젝트의 새 스레드를 적는 창. 고른 프로젝트가 없으면 프로젝트부터 만든다.
+    func start(in project: String?) { over = project.map { .scope($0, isNew: true) } ?? .project }
 
     /// 모든 스레드를 한 목록으로. 나무는 곁에 그대로 있다.
     func openAll() {
@@ -267,6 +281,26 @@ import SwiftUI
     func keep() {
         guard let kept else { return }
         Kept(tabs: tabs.all, scene: scene, desk: desk, isListOn: isListOn, isAsideOn: aside.isOn).write(to: kept)
+    }
+}
+
+extension Studio.Over {
+    /// 방의 갈래 가운데 창으로 뜨는 것.
+    init?(_ part: Place.Part, of room: String) {
+        switch part {
+        case .hand: self = .scope(room, isNew: false)
+        case .fresh: self = .scope(room, isNew: true)
+        case .note: self = .note(room)
+        case .threads, .files, .know, .setup: return nil
+        }
+    }
+
+    /// 이 창이 떠 있을 프로젝트.
+    var room: String? {
+        switch self {
+        case .scope(let name, _), .receipt(_, let name), .note(let name): name
+        default: nil
+        }
     }
 }
 

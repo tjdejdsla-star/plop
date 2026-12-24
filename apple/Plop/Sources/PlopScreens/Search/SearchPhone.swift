@@ -22,7 +22,7 @@ struct SearchField: View {
                 .autocorrectionDisabled()
                 .onSubmit(keep)
                 .frame(height: Extent.touch)
-                .accessibilityLabel(say("무엇이든 찾기"))
+                .accessibilityLabel(say("일, 대화, 만든 것, 프로젝트 찾기"))
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Tone.trace)
@@ -96,10 +96,17 @@ struct SearchIdle: View {
         } else {
             Cap(title: say("최근 일"), top: recent.isEmpty ? 22 : 28) {}
             ForEach(rows) { row in
-                Button { go(.thread(row.id)) } label: { SearchLine(title: row.title, sub: row.project, dot: row.worker?.ai.dot, isFirst: row.id == rows.first?.id) { row.phase.mark.sign } }
+                Button { go(.thread(row.id)) } label: { SearchLine(title: row.title, sub: row.project, dot: row.worker?.ai.dot, isFirst: row.id == rows.first?.id) { face(row.phase) } }
                     .buttonStyle(PressStyle())
             }
         }
+    }
+}
+
+private extension SearchIdle {
+    /// 끝난 일은 줄 끝이 아니라 앞에 놓이므로 자리를 비우지 않고 끝났다는 그림을 둔다.
+    @ViewBuilder func face(_ phase: Bench.Phase) -> some View {
+        if phase == .done || phase == .fresh { Glyph(.done, 17).foregroundStyle(Tone.muted) } else { phase.treeMark }
     }
 }
 

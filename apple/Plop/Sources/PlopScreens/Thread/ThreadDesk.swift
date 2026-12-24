@@ -38,7 +38,9 @@ struct DeskTalk<Content: View>: View {
     @Binding var place: ScrollPosition
     let content: Content
     @State private var room = DeskRoom()
+    @Environment(Plop.self) private var plop
     @Environment(\.hasTurnsBeside) private var hasTurns
+    @Environment(\.go) private var go
 
     init(_ target: Target, turn: Turn?, turns: Int, last: String?, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
         self.target = target
@@ -59,17 +61,25 @@ struct DeskTalk<Content: View>: View {
                 .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
-        .toBottom($place, away: 46, last: last)
+        .toBottom($place, away: 46, last: last, spot: Binding { pen.spot } set: { pen.spot = $0 })
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onGeometryChange(for: DeskRoom.self) { DeskRoom($0.size) } action: { room = $0 }
         .environment(\.deskRoom, room)
+    }
+
+    private var pen: Pen { plop.pens[target] }
+
+    /// 스레드에 쓰던 말을 프로젝트의 방으로 보냈으면 그 방으로 따라간다.
+    private func sent(_ line: PlopData.Line) {
+        place.scrollTo(edge: .bottom)
+        if case .thread = target, let project = line.project { go(.room(project)) }
     }
 
     private var foot: some View {
         VStack(spacing: room.isLow ? 12 : 16) {
             if let turn, !hasTurns { DeskTurn(turn: turn, count: turns, limit: room.tall * 0.42, isHere: target == turn.thread.map(Target.thread)).id(turn.id) }
             // 붙인 것이 놓이는 줄이 비어 있어도 쓰는 칸 위에 그 사이가 남는다
-            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide).padding(.top, -Space.small).environment(\.barMost, DeskRoom.most)
+            WriteBar(target) { sent($0) }.padding(.horizontal, -Extent.barSide).padding(.top, -Space.small).environment(\.barMost, DeskRoom.most)
         }
         .frame(maxWidth: DeskRoom.most)
         .padding(.horizontal, room.pad)
@@ -176,7 +186,6 @@ struct ThreadDesk: View {
     /// 찾아온 말까지 한 번 내려갔다.
     @State private var isThere = false
     @Environment(\.go) private var go
-    @Environment(\.roomPart) private var part
 
     init(_ id: Int, at: String?, plop: Plop) {
         self.plop = plop
@@ -220,10 +229,7 @@ struct ThreadDesk: View {
         return DeskName(chat.chat?.title ?? "", ai: ai, hasDot: true) {
             DeskWord(.detail, say("자세히 보기")) { go(chat.going.map(Place.job) ?? chat.lastJob.map(Place.result) ?? .folder("", in: "thread:\(chat.id)")) }
             if let project {
-                DeskWord(.memo, say("프로젝트 메모")) {
-                    go(.room(project))
-                    part.wrappedValue = .know
-                }
+                DeskWord(.memo, say("프로젝트 메모")) { go(.room(project, .note)) }
             }
         }
     }

@@ -5,7 +5,7 @@ use super::card::cards;
 use super::carry;
 use super::text::key;
 use crate::prelude::*;
-use crate::workfolders;
+use crate::{conf, workfolders};
 
 const NAME_MAX: usize = 32;
 const RENAME_MAX: usize = 40;
@@ -193,6 +193,7 @@ fn r_cards(app: &A, _: &Rq) -> Res {
     let projects = s.q("SELECT * FROM projects ORDER BY IFNULL(pinned,0) DESC, updated DESC LIMIT 40", []);
     let groups: Vec<Vec<Row>> = projects.iter().map(|p| recent(s, p)).collect();
     let mut made = cards(s, &groups.concat()).into_iter();
+    let conf = conf::get();
     let out: Vec<Value> = projects
         .iter()
         .zip(&groups)
@@ -203,11 +204,21 @@ fn r_cards(app: &A, _: &Rq) -> Res {
             if p.b("pinned") {
                 d["pinned"] = json!(true);
             }
+            if let Some(symbol) = own_symbol(&conf["project_symbols"], name) {
+                d["symbol"] = json!(symbol);
+            }
             d["threads"] = made.by_ref().take(g.len()).collect();
             d
         })
         .collect();
     Ok(json!({"projects": out}).into())
+}
+
+/// 설정 파일에 내가 적어 둔 낱말이 이름에 있으면 그 그림. `"project_symbols": {"pencil.line": ["낱말"]}`
+fn own_symbol<'a>(own: &'a Value, name: &str) -> Option<&'a str> {
+    let name = name.to_lowercase();
+    let has = |words: &Value| words.as_array().is_some_and(|w| w.iter().any(|w| !st(w).is_empty() && name.contains(&st(w).to_lowercase())));
+    own.as_object()?.iter().find(|(_, words)| has(words)).map(|(symbol, _)| symbol.as_str())
 }
 
 /// 고정한 것, 하고 있는 것, 최근 것 차례로 다섯.
@@ -254,8 +265,8 @@ pub fn routes(r: &mut Router) {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+    use crate::memory;
     use crate::testing::Plop;
-    use crate::{conf, memory};
 
     #[test]
     fn the_kind_of_work_is_not_part_of_the_name() {
@@ -263,6 +274,13 @@ mod tests {
             (target("여행 고치기"), target("여행고치기"), target("[여행]"), target("고치기")),
             ("여행".into(), "여행".into(), "여행".into(), "고치기".into())
         );
+    }
+
+    #[test]
+    fn a_word_of_my_own_picks_the_symbol() {
+        let own = json!({"leaf": ["", "텃밭 일지"], "globe": ["Trip"]});
+        assert_eq!((own_symbol(&own, "봄 텃밭 일지"), own_symbol(&own, "fall trip"), own_symbol(&own, "주문")), (Some("leaf"), Some("globe"), None));
+        assert_eq!(own_symbol(&Value::Null, "봄 텃밭 일지"), None);
     }
 
     #[test]

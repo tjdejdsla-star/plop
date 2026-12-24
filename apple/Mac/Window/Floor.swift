@@ -64,6 +64,7 @@ struct Floor: View {
                 if let place = studio.scene.main {
                     PlaceView(place).id(place.face)
                         .environment(\.leave, leave(fit))
+                        .environment(\.newProject) { studio.over = .project }
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
                 } else {
@@ -131,10 +132,10 @@ private struct ListPane: View {
 }
 
 extension Studio {
-    /// 보고 있는 프로젝트. 프로젝트가 없는 스레드면 nil.
+    /// 보고 있는 프로젝트. 프로젝트가 없는 스레드거나 "그 밖의 일"이면 nil.
     func project(_ plop: Plop) -> String? {
         switch scene.main {
-        case .room(let name, _): name
+        case .room(let name, _): name.isEmpty ? nil : name
         case .thread(let id, _): plop.threads.bench.value?.first { $0.id == id }?.project ?? plop.threads.open(id).chat?.project
         case .newThread(let project): project
         default: nil
@@ -143,7 +144,7 @@ extension Studio {
 
     /// 살펴보기가 보여 줄 스레드: 보고 있는 것이거나, 방이면 그 안에서 고른 것.
     func subject(_ plop: Plop) -> Int? {
-        thread ?? room.flatMap { aside.subject(in: $0, plop.threads.board.rooms[$0] ?? []) }
+        thread ?? room.flatMap { aside.subject(in: $0, plop.threads.board.rows(in: $0)) }
     }
 
     /// 대화에서 결과를 누르면 그 위에 또 열지 않고, 살펴보기가 보여 주는 것을 그 결과로 바꾼다.
@@ -151,7 +152,7 @@ extension Studio {
         guard isAtDesk, let now = subject(plop) else { return false }
         guard case .result(let job) = place else { return room != nil && place.isBeside && beside(place, now) }
         if let room {
-            guard let row = plop.threads.board.rooms[room]?.first(where: { $0.job == job }) else { return beside(place, now) }
+            guard let row = plop.threads.board.rows(in: room).first(where: { $0.job == job }) else { return beside(place, now) }
             aside.pick(row.id, in: room)
         }
         guard let id = subject(plop) else { return false }

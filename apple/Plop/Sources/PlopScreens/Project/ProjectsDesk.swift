@@ -68,16 +68,12 @@ private struct ProjectRow: View {
     let open: () -> Void
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var isRenaming = false
+    @Environment(\.sure) private var sure
 
     var body: some View {
-        if isRenaming {
-            RenameField(name) { isRenaming = false } save: { plop.rename(project: name, to: $0) }.padding(.horizontal, 14).frame(height: 56)
-        } else {
-            RowButton(chosen: chosen, action: open) { face }
-                .heldMenu { name.isEmpty ? [] : ProjectActs(name: name, isPinned: card?.isPinned == true, plop: plop, go: go, rename: { isRenaming = true }).groups }
-                .help(card?.about ?? "")
-        }
+        RowButton(chosen: chosen, action: open) { face }
+            .heldMenu { name.isEmpty ? [] : ProjectActs(name: name, isPinned: card?.isPinned == true, plop: plop, go: go, sure: sure).groups }
+            .help(card?.about ?? "")
     }
 
     private var card: Project? { plop.projects.cards.value?.first { $0.name == name } }

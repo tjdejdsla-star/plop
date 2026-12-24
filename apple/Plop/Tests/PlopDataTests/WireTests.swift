@@ -195,6 +195,30 @@ import Testing
         ])
         #expect(room.count == 4 && Set(room.map(\.id)).count == 4)
     }
+
+    @Test func a_receipt_counts_what_came_back() throws {
+        let sent: JSON = [
+            "k": "sent", "entry": 5, "at": 11, "lines": [["id": 4, "title": "앞", "phase": "done"], ["id": 6, "title": "뒤", "phase": "wait"]],
+            "requestContext": ["path": "~/여행", "refs": ["~/사진"], "permission": "auto"],
+            "results": [
+                ["job": 8, "line": 4, "title": "앞", "request": "나눠 줘", "engine": "claude", "status": "done", "text": "다 했어요"],
+                ["job": 9, "line": 6, "title": "뒤", "request": "나눠 줘", "status": "queued", "text": ""],
+            ],
+        ]
+        guard case .sent(_, let lines, let receipt?, _) = Room.list(.array([sent])).first else { Issue.record("영수증이 없다"); return }
+        #expect(lines.map(\.phase) == [.done, .waiting])
+        #expect(receipt.id == 5 && receipt.done == 1 && receipt.isGoing && receipt.folder == "~/여행" && receipt.level == Level.auto.name)
+        #expect(receipt.parts.map(\.state) == [.over, .waiting] && receipt.parts[0].engine == .claude)
+    }
+
+    @Test func handed_out_lines_go_to_the_threads() {
+        var line = Line("견적을 모아 줘", project: "여행")
+        #expect(API.send(line).call.path == "/capture")
+        line.targets = [Aim(thread: 4, words: "비행기"), Aim(title: "숙소")]
+        let call = API.send(line).call
+        #expect(call.path.hasSuffix("/assign") && line.targets?.allSatisfy { $0.fault == nil } == true)
+        #expect(Aim().fault != nil && Aim(title: String(repeating: "가", count: 41)).fault != nil && Aim(thread: 1, words: String(repeating: "가", count: 8001)).fault != nil)
+    }
 }
 
 @Suite struct SettingTests {

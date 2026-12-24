@@ -102,7 +102,7 @@ struct AsidePane: View {
     private func choices(_ thread: Int, _ seen: Seen) -> [[MenuItem]] {
         var list: [MenuItem] = []
         if let room = studio.room {
-            list = (plop.threads.board.rooms[room] ?? []).filter { $0.job != nil }.map { row in
+            list = plop.threads.board.rows(in: room).filter { $0.job != nil }.map { row in
                 MenuItem(row.title, chosen: row.id == thread) { studio.aside.pick(row.id, in: room) }
             }
         } else {

@@ -3,18 +3,19 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 하던 일 위에 뜨는 창: 찾기, 새 프로젝트, 단축키, 설정. 바깥을 누르거나 esc 로 닫힌다.
+/// 하던 일 위에 뜨는 창: 찾기, 새 프로젝트, 보낼 곳, 맡긴 요청, 메모, 단축키, 설정. 바깥을 누르거나 esc 로 닫힌다.
 struct OverWindow: View {
     let studio: Studio
     let over: Studio.Over
     @Environment(Plop.self) private var plop: Plop?
+    @State private var isBusy = false
 
     var body: some View {
         GeometryReader { space in
             ZStack {
                 Color.black.opacity(isSettings ? 0.28 : 0.33)
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: close)
+                    .onTapGesture { if !isBusy { close() } }
                     .accessibilityLabel(say("닫기"))
                     .accessibilityAddTraits(.isButton)
                 switch over {
@@ -36,10 +37,11 @@ struct OverWindow: View {
                         close()
                         if let name { studio.go(.room(name)) }
                     }
-                    .frame(width: min(495, max(275, space.size.width - 44)))
-                    .frame(maxHeight: max(268, space.size.height - 56))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .overSheet(20)
+                    .overFrame(495, in: space.size)
+                case .scope(let name, let isNew):
+                    if let plop { ScopeWindow(name, isNew: isNew, pen: pen(name, plop), close: close).id(over).overFrame(620, in: space.size) }
+                case .receipt(let id, let room): ReceiptWindow(id, in: room, close: close).id(over).overFrame(620, in: space.size)
+                case .note(let name): NoteWindow(name, close: close).overFrame(495, in: space.size)
                 case .settings(let place):
                     SettingsSheet(studio: studio, place: place)
                         .frame(width: min(912, space.size.width - 48), height: min(666, space.size.height - 64))
@@ -48,11 +50,26 @@ struct OverWindow: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background { Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+        .environment(\.go, Go { studio.go($0) })
+        .onPreferenceChange(SheetBusy.self) { isBusy = $0 }
+        .onAppear(perform: stand)
+        .background { Button("", action: { if !isBusy { close() } }).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
 
     private var isSettings: Bool { if case .settings = over { true } else { false } }
     private func close() { studio.over = nil }
+
+    /// 다른 데를 보다가 연 창이면 그 프로젝트의 방을 뒤에 편다.
+    private func stand() {
+        guard let room = over.room, let plop, studio.project(plop) != room || !studio.isAtDesk else { return }
+        studio.go(.room(room))
+        studio.over = over
+    }
+
+    /// 지금 보고 있는 쓰는 칸.
+    private func pen(_ room: String, _ plop: Plop) -> Pen {
+        if let id = studio.thread, studio.project(plop) == room { plop.pens[.thread(id)] } else { plop.pens[.room(room)] }
+    }
 
     /// 찾기에서 이름으로 부르는 창의 일.
     private var deeds: [SearchDeed] {
@@ -84,13 +101,21 @@ private struct SettingsSheet: View {
 }
 
 private extension View {
+    /// 제 높이만큼만 서는 창.
+    func overFrame(_ width: CGFloat, in room: CGSize) -> some View {
+        environment(\.sheetRoom, room.height)
+            .frame(width: min(width, max(275, room.width - 44)))
+            .fixedSize(horizontal: false, vertical: true)
+            .overSheet(20, line: 1, shade: (0.23, 42, 18))
+    }
+
     /// 떠 있는 창의 판.
-    func overSheet(_ radius: CGFloat) -> some View {
+    func overSheet(_ radius: CGFloat, line: CGFloat = 0.5, shade: (Double, CGFloat, CGFloat) = (0.18, 28, 10)) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background(Tone.page)
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Tone.edge, lineWidth: 0.5).allowsHitTesting(false) }
-            .shadow(color: .black.opacity(0.18), radius: 28, y: 10)
+            .overlay { shape.strokeBorder(Tone.edge, lineWidth: line).allowsHitTesting(false) }
+            .shadow(color: .black.opacity(shade.0), radius: shade.1, y: shade.2)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
     }

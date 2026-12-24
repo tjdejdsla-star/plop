@@ -74,10 +74,12 @@ extension Plop {
             threads.bench.cover { _ in })
     }
 
-    public func delete(threads ids: [Int]) {
+    /// 하던 일이 있는 스레드 하나는 `force` 로 멈추고 지운다.
+    public func delete(threads ids: [Int], force: Bool = false) {
         // 되돌리면 다음에 열 때 다시 남는다
         for id in ids { threads.keep.save(id, nil) }
-        hide(ids, ids.count == 1 ? say("스레드를 지웠어요") : say("스레드 \(ids.count)개를 지웠어요"), API.all(.delete, threads: ids))
+        let call = if force, ids.count == 1 { API.delete(thread: ids[0], force: true) } else { API.all(.delete, threads: ids) }
+        hide(ids, ids.count == 1 ? say("스레드를 삭제했어요") : say("스레드 \(ids.count)개를 삭제했어요"), call)
     }
 
     private func hide(_ ids: [Int], _ text: String, _ call: Call) {
@@ -151,43 +153,29 @@ extension Plop {
     }
 
     public func rename(project: String, to name: String) {
-        change(project: project, API.rename(project: project, to: name)) { $0.name = name }
+        let covers = [
+            projects.cards.cover { rows in
+                if let i = rows.firstIndex(where: { $0.name == project }) { rows[i].name = name }
+            },
+            threads.bench.cover { rows in
+                for i in rows.indices where rows[i].project == project { rows[i].project = name }
+            },
+        ]
+        act(API.rename(project: project, to: name), saying: say("이름을 \(name)(으)로 바꿨어요")) { echo in covers.forEach { $0(echo != nil) } }
     }
 
     public func pin(project: String, _ on: Bool) { change(project: project, API.pin(project: project, on)) { $0.isPinned = on } }
 
-    /// 프로젝트를 지우면 그 스레드도 함께 지워지고 하던 일은 멈춘다. 무엇이 함께 가는지 되돌릴 수 있을 때 말한다.
-    public func delete(project: String) {
-        // 작업실을 거치지 않고 왔으면 하던 일이 있는지 아직 모른다. 모르고 지우면 "지웠어요" 뒤에 본체가 거절한다
-        guard threads.bench.value == nil || threads.bench.isStale else { return drop(project: project) }
-        Task {
-            await threads.bench.settle()
-            drop(project: project)
-        }
-    }
+    /// 지우기 앞에 무엇이 함께 가는지. 닿지 못하면 nil.
+    public func block(project: String) async -> Busy? { try? await wire.ask(API.block(project: project)) }
+    public func block(thread: Int) async -> Busy? { try? await wire.ask(API.block(thread: thread)) }
 
-    private func drop(project: String) {
-        let inside = (threads.bench.value ?? []).filter { $0.project == project }
-        let working = inside.count { $0.phase == .working }
-        // 본체는 끝나지 않은 일이 있으면 되돌리기 시간이 다 지난 뒤에야 못 지운다고 한다. 여기서 이미 말했으니 멈추고 지운다
-        let isOpen = inside.contains { $0.phase != .done && $0.phase != .fresh }
-        let text =
-            if working > 0 {
-                say("\(project) 프로젝트와 스레드 \(inside.count)개를 지우고, 하던 일 \(working)개를 멈춰요")
-            } else if !inside.isEmpty {
-                say("\(project) 프로젝트와 스레드 \(inside.count)개를 지웠어요")
-            } else {
-                say("\(project) 프로젝트를 지웠어요")
-            }
+    /// 프로젝트를 지우면 그 스레드도 함께 지워진다. 하던 일이 있으면 `force` 로 멈추고 지운다.
+    public func delete(project: String, force: Bool = false) {
         later(
-            text, API.delete(project: project, force: isOpen),
+            say("프로젝트를 삭제했어요"), API.delete(project: project, force: force),
             projects.cards.cover { rows in rows.removeAll { $0.name == project } },
             threads.bench.cover { rows in rows.removeAll { $0.project == project } })
-    }
-
-    /// 여러 스레드에 한꺼번에 나눠 맡긴다.
-    public func assign(project: String, _ text: String, to targets: [API.Target], engine: String? = nil, level: Level? = nil) {
-        act(API.assign(project: project, text, to: targets, engine: engine, level: level))
     }
 
     // MARK: 메모

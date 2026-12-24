@@ -81,8 +81,7 @@ struct PhaseSign: View {
     let phase: Bench.Phase
 
     var body: some View {
-        // 미뤄 둔 것도 내가 답할 것이다
-        if phase != .done { (phase == .later ? PlopDesign.Mark.turn : phase.mark.sign).frame(width: 20).accessibilityLabel(phase.name) }
+        if phase != .done { phase.treeMark.frame(width: 20).accessibilityLabel(phase.name) }
     }
 }
 

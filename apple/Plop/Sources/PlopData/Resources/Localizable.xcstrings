@@ -241,6 +241,16 @@
         }
       }
     },
+    "개별 요청은 8,000자 이내": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate requests can be up to 8,000 characters"
+          }
+        }
+      }
+    },
     "거절": {
       "localizations": {
         "en": {
@@ -751,6 +761,16 @@
         }
       }
     },
+    "새 스레드 이름 필요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name the new thread"
+          }
+        }
+      }
+    },
     "새것부터": {
       "localizations": {
         "en": {
@@ -777,6 +797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld threads"
+          }
+        }
+      }
+    },
+    "스레드 이름은 한 줄, 40자 이내": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A thread name is one line, up to 40 characters"
           }
         }
       }

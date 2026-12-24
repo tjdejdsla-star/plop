@@ -12,51 +12,37 @@ public struct BenchView: View {
 
     public init() {}
 
+    #if os(macOS)
+    public var body: some View { BenchDesk() }
+    #else
     public var body: some View {
         let board = plop.threads.board
         Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("작업실"), .plain) {
-            Loaded(plop.threads.bench) { rows in
-                if rows.isEmpty, Taste.isMac { first } else { BenchList(board: board, hand: hand) }
-            } wait: {
-                LinesWait()
-            }
+            Loaded(plop.threads.bench) { _ in BenchList(board: board, hand: hand) } wait: { LinesWait() }
         } tail: {
             if hand.picked == nil {
-                #if os(macOS)
-                BarMenu(.filter, say("보기")) { BenchLook(board: board, hand: hand, go: go).groups }
-                BarButton(.write, say("새 스레드"), keys: "⌘N") { go(.newThread()) }
-                #else
                 let look = BenchLook(board: board, hand: hand, go: go)
                 BarMenu(.dots, say("골라 보기")) { look.phone }
-                #endif
             } else {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
             }
         }
     }
-
-    private var first: some View {
-        Blank(say("아직 스레드가 없어요"), .work, sub: say("일을 맡기면 스레드가 하나씩 생겨요")) {
-            GlassButton(say("새 스레드"), .write, .main) { go(.newThread()) }
-        }
-    }
+    #endif
 }
 
+#if os(iOS)
 /// 거르는 단추와 줄들.
 private struct BenchList: View {
     let board: Board
     let hand: Hand
     @Environment(Plop.self) private var plop
-    @State private var typing = false
+    @State private var place = ScrollPosition(edge: .top)
 
     var body: some View {
         let far = self.far
         Lines {
-            #if os(macOS)
-            BenchHead(board: board, typing: $typing)
-            #else
             BenchTabs(board: board).padding(.bottom, hasHeads ? 0 : 10)
-            #endif
             ForEach(board.piles) { pile in
                 if hasHeads, !pile.name.isEmpty { PileHead(pile: pile, board: board) }
                 if !hasHeads || !board.isFolded(pile) {
@@ -66,6 +52,9 @@ private struct BenchList: View {
             if board.piles.isEmpty, far.isEmpty { none }
             if !far.isEmpty { FarRows(rows: far) }
         }
+        .scrollPosition($place)
+        // 다른 것을 찾으면 맨 위부터
+        .onChange(of: [board.word, board.filter.rawValue]) { place.scrollTo(edge: .top) }
         // 줄이 하나도 없을 때도 붙어 있어야 새로 생긴 줄이 온다
         .task(id: plop.work.peers.isEmpty) { if !plop.work.peers.isEmpty { await plop.work.afar.watch() } }
         .task {
@@ -75,20 +64,15 @@ private struct BenchList: View {
         }
         .bottomBar { bar }
         .refreshable { await plop.threads.bench.reload() }
-        #if os(macOS)
-        .background {
-            Button(say("스레드 찾기")) { typing = true }.keyboardShortcut("f", modifiers: [.option, .command]).opacity(0).accessibilityHidden(true)
-        }
-        #endif
     }
 
-    /// 상태 하나만 골라 보면 머리가 위 칸의 이름을 되풀이할 뿐이다(아이폰).
-    private var hasHeads: Bool { Taste.isMac || board.filter == .all || board.group != .phase }
+    /// 상태 하나만 골라 보면 머리가 위 칸의 이름을 되풀이할 뿐이다.
+    private var hasHeads: Bool { board.filter == .all || board.group != .phase }
 
     @ViewBuilder private var bar: some View {
         if let picked = hand.picked {
             PickBar(picked: picked, hand: hand)
-        } else if !Taste.isMac {
+        } else {
             @Bindable var board = board
             FindBar($board.word, say("스레드 찾기"))
         }
@@ -101,26 +85,22 @@ private struct BenchList: View {
     }
 
     @ViewBuilder private var none: some View {
-        #if os(macOS)
-        Blank(board.word.isEmpty ? say("여기에는 지금 없어요") : say("“\(board.word)”에 맞는 스레드가 없어요"), .search) {
-            GlassButton(say("모두 보기")) { board.showAll() }
-        }
-        #else
         if board.word.isEmpty {
             switch board.filter {
             case .mine: Blank(say("확인할 일 없음"), .check)
             case .working: Blank(say("진행 중인 일 없음"), .plop)
-            default: Blank(say("스레드 없음"), .plop)
+            case .all: Blank(say("스레드 없음"), .plop)
+            default: Blank(say("스레드 없음"), .tray)
             }
         } else {
             Blank(say("“\(board.word)” 검색 결과 없음"), .search)
         }
-        #endif
     }
 }
+#endif
 
 /// 붙여 둔 다른 컴퓨터에서 하는 중이거나 나를 기다리는 것. 답은 그 컴퓨터의 plop 에서 한다.
-private struct FarRows: View {
+struct FarRows: View {
     let rows: [Peer.Row]
 
     var body: some View {
@@ -130,7 +110,7 @@ private struct FarRows: View {
         PileName(name: say("다른 컴퓨터"), count: rows.count).padding(.leading, Space.medium).frame(minHeight: Extent.touch)
         #endif
         ForEach(rows) { row in
-            let sign = row.phase.mark.sign.accessibilityLabel(row.phase.name)
+            let sign = row.phase.treeMark.accessibilityLabel(row.phase.name)
             Row(row.title, sub: row.line, note: row.mac) {
                 if Taste.isMac { sign } else { ThreadRow.margin }
             } tail: {
@@ -141,26 +121,7 @@ private struct FarRows: View {
     }
 }
 
-#if os(macOS)
-/// 찾는 칸과 거르는 단추.
-private struct BenchHead: View {
-    @Bindable var board: Board
-    @Binding var typing: Bool
-
-    private static let filters: [Bench.Filter] = [.all, .mine, .working, .fresh, .later]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            Field($board.word, say("스레드 찾기"), .search, focus: $typing)
-            Chooser($board.filter, Self.filters.map { filter in
-                Choice(filter, filter.name, count: filter == .all ? 0 : board.counts[filter] ?? 0)
-            })
-        }
-        .padding(.horizontal, Space.tight)
-        .padding(.bottom, Space.small)
-    }
-}
-#else
+#if os(iOS)
 /// 위 칸. 늘 있는 셋과, "…"에서 다른 것을 골랐으면 그것까지.
 private struct BenchTabs: View {
     @Bindable var board: Board
@@ -169,7 +130,7 @@ private struct BenchTabs: View {
 
     var body: some View {
         let shown = Self.main + (Self.main.contains(board.filter) ? [] : [board.filter])
-        Chooser($board.filter, shown.map { filter in Choice(filter, filter.name, count: filter == .all ? 0 : board.counts[filter] ?? 0) })
+        Chooser($board.filter, shown.map { filter in Choice(filter, filter.name, count: filter == .all ? 0 : board.tally[filter] ?? 0) })
             .padding(.horizontal, Space.medium)
             .padding(.top, 16)
             .padding(.bottom, 4)
@@ -178,7 +139,7 @@ private struct BenchTabs: View {
 #endif
 
 /// 무엇끼리 묶고 어느 차례로 볼지, 그리고 목록 전체에 하는 것.
-private struct BenchLook {
+struct BenchLook {
     let board: Board
     let hand: Hand
     let go: Go
@@ -188,14 +149,14 @@ private struct BenchLook {
     #else
     /// 위 칸에 없는 거르개. 해당하는 줄이 있는 것만 보인다.
     var others: [Bench.Filter] {
-        Bench.Filter.allCases.filter { !BenchTabs.main.contains($0) && (board.filter == $0 || board.counts[$0] ?? 0 > 0) }
+        Bench.Filter.allCases.filter { !BenchTabs.main.contains($0) && (board.filter == $0 || board.tally[$0] ?? 0 > 0) }
     }
 
     var phone: [[MenuItem]] {
         [
             [MenuItem(Bench.Filter.all.name, chosen: BenchTabs.main.contains(board.filter)) { board.filter = .all }]
                 + others.map { filter in
-                    MenuItem("\(filter.name)  \(board.counts[filter] ?? 0)", chosen: board.filter == filter) { board.filter = filter }
+                    MenuItem("\(filter.name)  \(board.tally[filter] ?? 0)", chosen: board.filter == filter) { board.filter = filter }
                 },
             [MenuItem(say("묶기"), under: [piles]), MenuItem(say("차례"), under: [orders])],
             whole + [MenuItem(say("새 스레드"), .write) { go(.newThread()) }],

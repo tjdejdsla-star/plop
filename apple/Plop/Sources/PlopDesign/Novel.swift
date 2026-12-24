@@ -13,6 +13,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case outside
     /// Mac: 메뉴 막대에서 보낸 말의 답을 그 창에서 받기.
     case bar
+    /// 아이폰 프로젝트 목록에서 찾던 이름이나 빈 화면의 단추로 바로 만들기.
+    case maker
 
     private static let chosen: Set<Self> = []
 

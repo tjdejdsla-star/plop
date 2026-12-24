@@ -8,6 +8,8 @@ import PlopData
     public private(set) var piles: [Bench.Pile] = []
     /// 거르개마다 몇 줄인지.
     public private(set) var counts: [Bench.Filter: Int] = [:]
+    /// 그 가운데 지금 찾는 것(word, room)에 맞는 줄만 센 것. 거르개 옆의 숫자다.
+    public private(set) var tally: [Bench.Filter: Int] = [:]
     public private(set) var folded: Set<String>
     /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다. 프로젝트가 없는 줄은 빈 이름에 모인다.
     public private(set) var rooms: [String: [Bench]] = [:]
@@ -22,6 +24,26 @@ import PlopData
     public var order: Bench.Order { didSet { if order != oldValue { changed(Self.orderKey, order.rawValue) } } }
     public var filter = Bench.Filter.all { didSet { if filter != oldValue { lay() } } }
     public var word = "" { didSet { if word != oldValue { lay() } } }
+    /// 이 프로젝트의 것만 보기.
+    public var room: String? { didSet { if room != oldValue { lay() } } }
+    /// 보일 프로젝트의 이름들. 본체는 최근 것부터 몇십 개만 주므로, 거기에 없어도 스레드가 있으면 뒤에 잇는다.
+    public func names(_ cards: [Project]) -> [String] {
+        let known = cards.map(\.name), have = Set(known)
+        return known + rooms.keys.filter { !$0.isEmpty && !have.contains($0) }.sorted()
+    }
+
+    /// 그 프로젝트의 줄. 이름이 없으면 모든 줄.
+    public func rows(in room: String) -> [Bench] { room.isEmpty ? known.values.sorted(by: Bench.before) : rooms[room] ?? [] }
+
+    /// 찾는 말과 거르개에 맞는 줄이 프로젝트마다 몇인지. 이름 차례로 여덟까지, 고른 것은 늘 든다.
+    public private(set) var shares: [Share] = []
+
+    public struct Share: Identifiable, Equatable {
+        public let id: String
+        public let all: Int
+        public let mine: Int
+        public let working: Int
+    }
 
     /// Mac 의 프로젝트 나무에 보일 줄. 고른 상태(only)와 찾는 말(sought)로 거른다.
     public private(set) var tree: [String: [Bench]] = [:]
@@ -51,11 +73,12 @@ import PlopData
     }
 
     /// 아무것도 거르지 않았나. 거른 채로 비었으면 "없어요"가 아니라 "모두 보기"를 권한다.
-    public var isWhole: Bool { filter == .all && word.isEmpty }
+    public var isWhole: Bool { filter == .all && word.isEmpty && room == nil }
 
     public func showAll() {
         filter = .all
         word = ""
+        room = nil
     }
 
     // MARK: 줄
@@ -109,11 +132,30 @@ import PlopData
 
     private func lay() {
         let all = nows.isEmpty ? rows : rows.map(told)
-        let new = Dictionary(uniqueKeysWithValues: Bench.Filter.allCases.map { filter in (filter, all.count(where: filter.takes)) })
-        if counts != new { counts = new }
-        let shown = found(filter == .all ? all : all.filter(filter.takes))
+        let hits = found(all)
+        let near = room == nil ? hits : hits.filter { $0.project == room }
+        let (counts, tally) = (count(all), count(near))
+        if self.counts != counts { self.counts = counts }
+        if self.tally != tally { self.tally = tally }
+        let shares = share(filter == .all ? hits : hits.filter(filter.takes))
+        if self.shares != shares { self.shares = shares }
+        let shown = filter == .all ? near : near.filter(filter.takes)
         let piles = Bench.piles(shown, by: group, order: order)
         if self.piles != piles { self.piles = piles }
+    }
+
+    private func count(_ rows: [Bench]) -> [Bench.Filter: Int] {
+        Dictionary(uniqueKeysWithValues: Bench.Filter.allCases.map { filter in (filter, rows.count(where: filter.takes)) })
+    }
+
+    private func share(_ rows: [Bench]) -> [Share] {
+        let rooms = Dictionary(grouping: rows.filter { $0.project != nil }) { $0.project ?? "" }
+        var names = Array(rooms.keys.sorted().prefix(8))
+        if let room, !names.contains(room) { names = [room] + names.prefix(7) }
+        return names.map { name in
+            let rows = rooms[name] ?? []
+            return Share(id: name, all: rows.count, mine: rows.count { $0.phase == .mine }, working: rows.count { $0.phase == .working })
+        }
     }
 
     /// 목록의 답에는 도는 일의 말이 비어 있다. 소식으로 온 것을 얹는다.

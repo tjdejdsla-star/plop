@@ -27,6 +27,8 @@ struct Hands {
         case .reopen: studio.tabs.canReopen && !studio.isSolo
         case .nextTab, .lastTab: studio.tabs.all.count > 1
         case .nextTurn: plop.work.count > 0
+        // 작업실 목록에서는 같은 글쇠로 미리보기를 넘긴다
+        case .above, .below: studio.scene.main != .bench
         case .stop: canStop
         case .changes, .terminal: subject != nil && studio.aside.latest?.thread == subject
         case .apart, .pin, .unread, .mute, .folder, .archive, .delete: studio.thread != nil
@@ -117,7 +119,7 @@ struct Hands {
 
     /// 보고 있는 프로젝트의 새 스레드로.
     private func newThread() {
-        studio.go(.newThread(project: studio.isAtDesk ? plop.flatMap(studio.project) : nil))
+        if studio.isAtDesk { studio.start(in: plop.flatMap(studio.project)) } else { studio.go(.newThread()) }
     }
 
     private func look(_ part: Aside.Part) {
