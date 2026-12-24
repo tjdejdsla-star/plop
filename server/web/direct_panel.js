@@ -8,6 +8,9 @@ async function api(payload,path='/state'){
 }
 // Call inside the click itself, or the browser blocks the popup.
 export function loginTab(){const tab=window.open('about:blank','_blank');if(tab)tab.opener=null;return tab;}
+// The window of the Windows app makes no blank tab. It hands the address over to the browser.
+const inApp=()=>!!window.chrome?.webview;
+function toLogin(tab,url){if(tab)tab.location.replace(url);else if(inApp())window.open(url,'_blank','noopener,noreferrer');}
 // The waiting view of a Google sign-in. web/settings-pane.js mounts this same one in its own dialog.
 // done(message, google status) after success, close(promise of the cancel request) after cancel. Stops by itself once host leaves the page.
 export function googleWait(host,{tab,label,services,done,close}){
@@ -33,12 +36,12 @@ export function googleWait(host,{tab,label,services,done,close}){
   async function start(t){
     show('Google 로그인 창을 열고 있어요.',true);el('go').disabled=true;
     try{
-      if(!t)throw new Error('이 화면에서 팝업을 허용하고 다시 시도해 주세요.');
+      if(!t&&!inApp())throw new Error('이 화면에서 팝업을 허용하고 다시 시도해 주세요.');
       const r=await api({action:'connect',services,label});
       if(new URL(r.url).origin!=='https://accounts.google.com')throw new Error('인증 주소를 확인할 수 없어요.');
-      if(over){t.close();api({action:'cancel'}).catch(()=>{});return;}
+      if(over){t?.close();api({action:'cancel'}).catch(()=>{});return;}
       ({url,id}=r);until=Date.now()+330000;
-      t.location.replace(url);
+      toLogin(t,url);
       show('브라우저에서 Google 로그인을 마쳐 주세요.',true);
       timer=setTimeout(check,3000);
     }catch(e){t?.close();if(!over)fail(e.message);}
@@ -69,7 +72,7 @@ export function googleWait(host,{tab,label,services,done,close}){
   el('go').onclick=()=>{
     const t=loginTab();
     if(!waiting)start(t);
-    else if(t)t.location.replace(url);
+    else toLogin(t,url);
   };
   window.addEventListener('focus',check);
   start(tab);

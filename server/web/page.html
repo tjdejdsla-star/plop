@@ -11566,9 +11566,9 @@ function s3DirectClose(w){
 }
 function s3DirectOpen(w){
   if(!w||!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return;
-  const view=w._direct={};
+  const view=w._direct={at:s3Cur()};
   w._h='';
-  w.innerHTML='<button type="button" class="s3bk" data-s3="directback">Mac</button><div class="s3 direct-panel"></div>';
+  w.innerHTML='<button type="button" class="s3bk" data-s3="directback">'+SG3.find(g=>g[0]===s3Cur())[1]+'</button><div class="s3 direct-panel"></div>';
   const back=w.querySelector('.s3bk'),panel=w.querySelector('.direct-panel');
   back.focus();
   import('/internal/direct/panel.js').then(mod=>{
@@ -11628,7 +11628,7 @@ function s3Draw(accountChange=false){ const w=doc.getElementById('wdS'); if(!w||
   const ae=doc.activeElement; if(ae&&w.contains(ae)&&ae.matches('.account-add input')&&s3G===cur) return;
   if(ae&&w.contains(ae)&&(ae.tagName==='INPUT'||ae.tagName==='SELECT'||ae.tagName==='TEXTAREA')&&s3G===cur){ s3Soon(); return; }
   if(s3G!==cur){ s3G=cur; s3More=false; s3Add=false; s3RedoAll=false; }
-  if(w._direct){if(cur==='mac')return;s3DirectClose(w);}
+  if(w._direct){if(cur===w._direct.at)return;s3DirectClose(w);}
   w.dataset.g=cur;
   if(cur!=='eng') accountDismiss();
   if(cur==='perm'){ const pm=doc.getElementById('pmBox'); if(pm){ if(!pmSpot) pmSpot=[pm.parentNode,pm.nextSibling]; if(pm.parentNode!==w){ w._h=''; w.textContent=''; w.appendChild(pm); } pm.hidden=false; } return; }
