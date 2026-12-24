@@ -27,6 +27,11 @@ public struct WriteBar: View {
     }
 }
 
+extension EnvironmentValues {
+    /// 오간 말 아래에 놓인 칸이다. 아래 탭이 없고, 고르는 단추는 더하기 안에만 있다.
+    @Entry var isInTalk = false
+}
+
 private extension Target {
     var hint: String {
         switch self {
@@ -60,6 +65,7 @@ private struct WriteBox: View {
     @Environment(WaterDirector.self) private var water: WaterDirector?
     @Environment(\.go) private var go
     @Environment(\.barMost) private var most
+    @Environment(\.isInTalk) private var isInTalk
 
     var body: some View {
         VStack(spacing: Space.small) {
@@ -88,6 +94,11 @@ private struct WriteBox: View {
     @ViewBuilder private var lead: some View {
         AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
         if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+        #if os(iOS)
+        if case .room(let name) = pen.target, !tape.isOn {
+            ComposerTool(say("스레드에 나눠 맡기기"), action: { go(.room(name, .hand)) }) { Glyph(.branch, 18, .medium).foregroundStyle(Tone.strong) }
+        }
+        #endif
     }
 
     @ViewBuilder private var field: some View {
@@ -112,13 +123,13 @@ private struct WriteBox: View {
     private var isOpen: Bool { (pen.isTyping || showsFolder || showsLevel) && !tape.isOn }
 
     /// 글자판 위에서는 조금 더 띄운다. 첫 화면의 칸은 아래 탭 바로 위에 붙는다.
-    private var foot: CGFloat { pick(15, pen.target == .home ? (pen.isTyping ? 16 : 12) : 8) }
+    private var foot: CGFloat { pick(15, pen.target == .home && !isInTalk ? (pen.isTyping ? 16 : 12) : 8) }
 
-    /// 아이폰의 스레드와 결과에서는 고른 AI 가 있을 때만 보인다. 고르는 자리는 더하기 안에도 있다.
+    /// 아이폰의 스레드와 대화 기록과 결과에서는 고른 AI 가 있을 때만 보인다. 고르는 자리는 더하기 안에도 있다.
     private var showsSeat: Bool {
         if isMac || pen.seat != nil || pen.rivals.count > 1 { return true }
         return switch pen.target {
-        case .home, .new: true
+        case .home, .new: !isInTalk
         default: false
         }
     }
@@ -204,6 +215,11 @@ private struct WriteBox: View {
     // MARK: 누르기
 
     private func open() {
+        // 사진을 찍을 때만: 이 글을 쳐 둔 모습으로 연다
+        if let typed = UserDefaults.standard.string(forKey: "typed"), pen.isEmpty {
+            pen.text = typed
+            pen.isTyping = true
+        }
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened

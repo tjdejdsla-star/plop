@@ -2,7 +2,12 @@ import PlopDesign
 import SwiftUI
 
 extension View {
-    /// 물방울 말풍선. 가운데는 바탕이 비치고 가장자리로 갈수록 물이 두꺼워진다. 어두울 때는 가장자리가 빛을 받는다.
+    /// 내 말의 판: 안 여백과 회색 바탕.
+    func minePlate() -> some View {
+        padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.words).background(Tone.fill, in: .bubble)
+    }
+
+    /// 물방울 말풍선. 속은 바탕이 그대로 비치고 가장자리에만 물이 도톰하다. 밝을 때는 왼쪽 위가 그늘지고 오른쪽 아래가 빛난다.
     /// 첫 화면의 물 말풍선과 같은 모양이지만, 줄이 많은 대화에서도 가볍게 그리도록 시스템의 그림자만 쓴다.
     func waterPlate() -> some View { modifier(WaterPlate()) }
 }
@@ -13,22 +18,33 @@ private struct WaterPlate: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                Bubble()
-                    .fill(base.shadow(.inner(color: bank, radius: 7, x: -0.5, y: -1.5)).shadow(.drop(color: cast, radius: 5, x: 0.5, y: 2)))
-                    .overlay { Bubble().strokeBorder(rim, lineWidth: isDark ? 0.8 : 1) }
+                Group { if light == .dark { Bubble().fill(night) } else { Bubble().fill(day) } }
+                    .overlay(alignment: .topLeading) { glint }
             }
             .contentShape(.bubble)
     }
 
-    private var isDark: Bool { light == .dark }
-    private var base: Color { isDark ? Color(white: 0.115) : .white }
-    private var bank: Color { isDark ? .white.opacity(0.20) : .black.opacity(0.10) }
-    private var cast: Color { .black.opacity(isDark ? 0 : 0.10) }
+    private var day: some ShapeStyle {
+        Tone.page
+            .shadow(.inner(color: .white, radius: 0.8, x: -1.8, y: -2.2))
+            .shadow(.inner(color: .black.opacity(0.5), radius: 1.1, x: 0.8, y: 1.2))
+            .shadow(.drop(color: .black.opacity(0.09), radius: 4, x: 1.5, y: 3))
+    }
 
-    /// 위의 왼쪽에서 빛이 든다.
-    private var rim: LinearGradient {
-        LinearGradient(
-            colors: isDark ? [.white.opacity(0.36), .white.opacity(0.10), .white.opacity(0.22)] : [.white, .black.opacity(0.05), .black.opacity(0.09)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var night: some ShapeStyle {
+        Tone.page
+            .shadow(.inner(color: .white.opacity(0.45), radius: 1.4))
+            .shadow(.inner(color: .white.opacity(0.2), radius: 3.5, x: -0.8, y: -1))
+            .shadow(.drop(color: .white.opacity(0.14), radius: 2, y: 1))
+    }
+
+    /// 왼쪽 위에 맺힌 작은 빛.
+    private var glint: some View {
+        Capsule()
+            .fill(.white.opacity(light == .dark ? 0.6 : 0.95))
+            .frame(width: 9, height: 3)
+            .blur(radius: 0.8)
+            .rotationEffect(.degrees(-38))
+            .offset(x: 6, y: 6)
     }
 }

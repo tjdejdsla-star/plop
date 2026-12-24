@@ -29,13 +29,18 @@ private struct ToBottom: ViewModifier {
                 // containerSize 는 막대와 글자판에 가려진 곳을 뺀 높이다
                 let page = space.containerSize.height
                 let left = space.contentSize.height + space.contentInsets.bottom - space.visibleRect.maxY
-                return Reach(far: left > away, hidden: max(space.contentSize.height - page, 0), page: page)
+                return Reach(far: left > away, isLow: left < 1, hidden: max(space.contentSize.height - page, 0), page: page)
             } action: { old, now in
                 far = now.far
                 if !far { news = false }
                 // 다 보이던 짧은 대화는 맨 위에 붙들려 있다. 글자판이 올라오거나 글이 들어와 넘치면 맨 아래로 옮긴다.
                 // 아이폰에서는 새 높이가 스크롤 상자에 적히기 전이라 다음 차례에 옮겨야 듣는다
-                if old.hidden < 1, now.hidden >= 1 { Task { @MainActor in goDown(now.hidden < now.page ? 0.3 : nil) } }
+                if old.hidden < 1, now.hidden >= 1 {
+                    Task { @MainActor in goDown(now.hidden < now.page ? 0.3 : nil) }
+                } else if now.hidden > old.hidden, !now.isLow, !place.isPositionedByUser, place.viewID == nil {
+                    // 내려가는 사이에 그림이 들어와 더 길어졌다
+                    Task { @MainActor in goDown(nil) }
+                }
             }
             .onChange(of: last) { if far { news = true } }
             .livelyScroll()
@@ -72,6 +77,7 @@ private struct ToBottom: ViewModifier {
 /// 구르는 동안 매 장 바뀌는 값은 담지 않는다. far 는 단추를 띄울 만큼 멀어졌는지, hidden 은 화면에 다 들어오지 못하고 남는 높이.
 private nonisolated struct Reach: Equatable {
     let far: Bool
+    let isLow: Bool
     let hidden: CGFloat
     let page: CGFloat
 }

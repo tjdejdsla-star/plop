@@ -115,7 +115,7 @@ struct HomeStage: View {
     }
 
     private func answer(_ most: CGFloat) -> some View {
-        WaterAnswer { id in HomeSay(plop.home.talk(id), most: most) }
+        HomeSaid(plop: plop, most: most)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { answerHeight = water.answer == nil ? 0 : $0 }
             .frame(maxWidth: 600)
             .padding(.horizontal, pick(28, Space.side))
@@ -158,6 +158,9 @@ struct HomeStage: View {
         if !Taste.isMac { water.seatRadius = HomeDrop.one }
         water.working(going)
         tell()
+        #if DEBUG
+        if Trial.isTyping { pen.isTyping = true }
+        #endif
         Task {
             // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
             if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
@@ -197,7 +200,11 @@ struct HomeStage: View {
     /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
     private func hold() {
         guard water.answer == nil, let talk = plop.home.heard else { return }
+        #if DEBUG
+        water.answer(talk.text, id: talk.id, waits: !Trial.tells)
+        #else
         water.answer(talk.text, id: talk.id, waits: true)
+        #endif
     }
 
     private func seat(_ id: Int?) {

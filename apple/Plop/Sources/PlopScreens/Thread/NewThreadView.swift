@@ -73,15 +73,12 @@ private struct FirstWords: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.medium) {
-                Text(line.text)
-                    .type(.body)
-                    .foregroundStyle(Tone.strong)
-                    .padding(.horizontal, TalkSize.side)
-                    .padding(.vertical, TalkSize.words)
-                    .background(Tone.fill, in: .bubble)
+            VStack(alignment: .leading, spacing: TalkSize.gap) {
+                BubbleWords(text: line.text, isPicking: false)
+                    .minePlate()
                     .padding(.leading, TalkSize.mine)
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, -TalkSize.out)
                 answer
             }
             .padding(.vertical, Space.medium)
@@ -126,7 +123,8 @@ private struct FirstWords: View {
             .padding(.horizontal, TalkSize.side)
             .padding(.vertical, TalkSize.words)
             .waterPlate()
-            .padding(.trailing, TalkSize.plop)
+            .padding(.leading, -TalkSize.out)
+            .padding(.trailing, TalkSize.plop - TalkSize.out)
         }
     }
 }

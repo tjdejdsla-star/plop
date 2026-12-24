@@ -1,0 +1,140 @@
+import PlopData
+import PlopDesign
+import PlopStore
+import PlopWater
+import SwiftUI
+
+/// 물방울 아래의 한 자리. 한 번에 한 이야기만 놓인다: 내가 한 말, 물 말풍선 속의 답, 그 아래 한 줄.
+struct HomeSaid: View {
+    let plop: Plop
+    /// 셋이 함께 쓸 수 있는 높이. 넘치면 답이 제 안에서 구른다.
+    let most: CGFloat
+    @Environment(WaterDirector.self) private var water
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let id = water.answer {
+                HomeTold(talk: plop.home.talk(id), asked: plop.home.asked(before: id), most: most)
+                    .id(id)
+                    // 거둘 때는 물이 글을 데려가므로 여기서는 바로 비운다
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .animation(.easeOut(duration: 0.26), value: water.answer)
+    }
+}
+
+private struct HomeTold: View {
+    let talk: Talk?
+    let asked: Talk?
+    let most: CGFloat
+    @State private var askedHeight: CGFloat = 0
+    @State private var scroll = HomeScroll()
+
+    private static let gap: CGFloat = 12
+    /// 물의 가장자리와 그림자가 아래 줄에 닿지 않을 만큼.
+    private static let clear: CGFloat = 11
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.gap) {
+            if let asked {
+                HomeAsked(talk: asked).onGeometryChange(for: CGFloat.self, of: \.size.height) { askedHeight = $0 }
+            }
+            WaterAnswer(width: scroll.width) { _ in HomeAnswer(talk: talk, most: room, scroll: scroll) { EmptyView() } }
+            .padding(.bottom, Self.clear)
+            .padding(.trailing, 28)
+            HomeTail(talk: talk, asked: asked, scroll: scroll)
+        }
+    }
+
+    private var room: CGFloat {
+        max(60, most - (asked == nil ? 0 : askedHeight + Self.gap) - Self.clear - Self.gap - HomeTail.height)
+    }
+}
+
+/// 무엇에 대한 답인지 알 만큼만 보이는 내 말. 답보다 먼저 떠오르고, 물방울이 답을 삼킬 때 함께 스러진다.
+private struct HomeAsked: View {
+    let talk: Talk
+    @State private var hasOpened = false
+    @Environment(WaterDirector.self) private var water
+
+    var body: some View {
+        let isOpen = water.bubble.ink > 0
+        Text(words)
+            .type(.row)
+            .foregroundStyle(Tone.muted)
+            .lineLimit(3)
+            .multilineTextAlignment(.leading)
+            .minePlate()
+            .seenThroughWater(words)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 72)
+            .opacity(isOpen || !hasOpened ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: isOpen)
+            .onChange(of: isOpen) { if isOpen { hasOpened = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(say("내가 한 말, \(words)"))
+    }
+
+    private var words: String { talk.text.isEmpty ? say("붙인 것 \(talk.media.count)개") : talk.text }
+}
+
+/// 말풍선 아래의 한 줄: 답한 AI 의 점과 이어진 것으로 가는 길, 답이 더 길면 이어 읽기. 글이 다 떠오른 뒤에 나타난다.
+private struct HomeTail: View {
+    let talk: Talk?
+    let asked: Talk?
+    let scroll: HomeScroll
+    @State private var isOn = false
+    @Environment(WaterDirector.self) private var water
+
+    static let height: CGFloat = 16
+
+    var body: some View {
+        let isOpen = water.bubble.ink > 0
+        HStack(spacing: 5) {
+            if let talk {
+                HStack(spacing: 5) {
+                    if let worker = talk.worker { EngineDot(worker.ai.dot, side: 6) }
+                    TalkRoads(talk: talk, place: talk.place ?? asked?.place, leads: false)
+                }
+                .opacity(isOn ? 1 : 0)
+                .allowsHitTesting(isOn)
+                .accessibilityHidden(!isOn)
+            }
+            Spacer(minLength: 0)
+            if isOpen, scroll.reach.below { more.transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))) }
+        }
+        .type(.sub)
+        .foregroundStyle(Tone.faint)
+        .frame(height: Self.height)
+        .padding(.leading, 8)
+        .padding(.trailing, 28)
+        .animation(Move.small, value: scroll.reach.below)
+        .task(id: isOpen && talk?.isDone == true) { await show(isOpen && talk?.isDone == true) }
+    }
+
+    private func show(_ isReady: Bool) async {
+        guard isReady else { return withAnimation(.easeOut(duration: 0.12)) { isOn = false } }
+        try? await Task.sleep(for: .milliseconds(750))
+        if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { isOn = true } }
+    }
+
+    private var more: some View {
+        Button { withAnimation(Move.small) { scroll.turn() } } label: {
+            HStack(spacing: 4) {
+                Glyph(.bottom, 11, .semibold)
+                Text(say("이어 읽기")).type(.tag, .semibold)
+            }
+            .foregroundStyle(Tone.inverse)
+            .padding(.horizontal, 14)
+            .frame(height: 30)
+            .background(Tone.strong, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(DimStyle())
+        // 나타나도 답이 밀리지 않게 줄의 높이만큼만 자리를 쓴다
+        .padding(.vertical, (Self.height - 30) / 2)
+        .accessibilityLabel(say("답이 아래에 더 있어요. 누르면 다음 부분으로 내려가요"))
+    }
+}

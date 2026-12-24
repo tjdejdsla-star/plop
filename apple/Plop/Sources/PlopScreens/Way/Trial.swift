@@ -17,6 +17,8 @@ import PlopStore
 ///     -cut YES            켜자마자 이어 둔 컴퓨터를 모두 끊는다(시뮬레이터의 열쇠고리를 비울 때)
 ///     -keep YES           앱처럼 마지막에 본 것을 남긴다. 본체를 끈 채 다시 켜 볼 때 쓴다. 없으면 늘 처음과 같다
 ///     -more YES           서랍의 "더 보기"를 펼친 채로
+///     -typing YES         첫 화면을 글을 쓰는 모습으로
+///     -tell YES           첫 화면의 물방울이 마지막 답을 누르지 않아도 내쉰다
 ///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
@@ -26,6 +28,8 @@ public nonisolated struct Trial: Sendable {
     public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
     public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
+    static var isTyping: Bool { UserDefaults.standard.bool(forKey: "typing") }
+    static var tells: Bool { UserDefaults.standard.bool(forKey: "tell") }
     static var showsMore: Bool { UserDefaults.standard.bool(forKey: "more") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 

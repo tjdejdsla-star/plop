@@ -13,16 +13,14 @@ struct MyBubble: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 5) {
+        VStack(alignment: .trailing, spacing: 7) {
             if !said.media.isEmpty { Pictures(shows: said.media, side: .trailing) }
             BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .leading) { isPicking in
                 VStack(alignment: .leading, spacing: 6) {
                     if let quote = said.quote { QuoteLine(words: quote) }
                     BubbleWords(text: said.text, isPicking: isPicking)
                 }
-                .padding(.horizontal, TalkSize.side)
-                .padding(.vertical, TalkSize.words)
-                .background(Tone.fill, in: .bubble)
+                .minePlate()
             }
             if let memo = said.memo {
                 Button { go(.memo(memo)) } label: { TailNote(say("메모에서 시작했어요"), .memo) }.buttonStyle(.plain)
@@ -31,6 +29,7 @@ struct MyBubble: View {
         }
         .padding(.leading, TalkSize.mine)
         .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, -TalkSize.out)
     }
 }
 
@@ -43,25 +42,36 @@ struct PlopBubble: View {
     let reading: Reading
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) { isPicking in
-                words(isPicking)
-                    .textLook(.talk)
-                    .padding(.horizontal, TalkSize.side)
-                    .padding(.vertical, TalkSize.words)
-                    .waterPlate()
+        VStack(alignment: .leading, spacing: 7) {
+            if !said.text.isEmpty || said.media.isEmpty {
+                BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) { isPicking in
+                    words(isPicking)
+                        .textLook(.talk)
+                        .frame(minWidth: 36, alignment: .leading)
+                        .padding(.horizontal, TalkSize.side)
+                        // 답의 글은 줄마다 위아래로 줄 사이를 나눠 가진다
+                        .padding(.vertical, TalkSize.words - pick(0, 2))
+                        .waterPlate()
+                }
+                .padding(.top, pick(0, -4))
+                .padding(.leading, -TalkSize.out)
+                .padding(.trailing, TalkSize.plop - TalkSize.out)
+                // 물의 그림자가 다음 줄에 닿지 않게
+                .padding(.bottom, pick(0, 8))
             }
             if !said.media.isEmpty { Pictures(shows: said.media, side: .leading) }
-            if said.hasFailed, let before = chat.asked(before: id) {
-                Button { BubbleHand(plop: plop, chat: chat, go: go).again(before) } label: { TailNote(say("다시 답하기"), .retry) }.buttonStyle(.plain)
-            }
+            ReplyTail(said: said, isLast: chat.items.last?.id == id && chat.sending.isEmpty, again: again)
             MovedNote(said: said)
         }
         .frame(maxWidth: Extent.reading, alignment: .leading)
-        .padding(.trailing, TalkSize.plop)
     }
 
     @Environment(\.go) private var go
+
+    private var again: (() -> Void)? {
+        guard said.hasFailed, let before = chat.asked(before: id) else { return nil }
+        return { BubbleHand(plop: plop, chat: chat, go: go).again(before) }
+    }
 
     @ViewBuilder private func words(_ isPicking: Bool) -> some View {
         if said.text.isEmpty, !said.isDone {
@@ -80,11 +90,45 @@ extension Look {
     /// 말풍선의 글. 내 말과 줄 사이가 같아 한 대화로 보인다.
     static let talk: Look = {
         var look = Look.plop
+        look.text = Tone.strong
         #if os(iOS)
-        look.leading = 1.5
+        look.leading = 1.5625
         #endif
         return look
     }()
+}
+
+/// 답 아래의 한 줄: 누가 답하는지는 색 점으로, 어디까지 왔는지는 한마디로.
+private struct ReplyTail: View {
+    let said: Item.Said
+    let isLast: Bool
+    let again: (() -> Void)?
+
+    var body: some View {
+        if said.worker != nil || word != nil {
+            HStack(spacing: 5) {
+                if let worker = said.worker {
+                    EngineDot(worker.ai.dot, side: 6)
+                } else if !said.isDone {
+                    BreathDot()
+                }
+                if let word { Text(word).foregroundStyle(said.hasFailed ? Tone.muted : Tone.faint) }
+                if let again {
+                    Button(action: again) { Text(say("다시 답하기")).foregroundStyle(Tone.strong).padding(.horizontal, 6).padding(.vertical, 14).contentShape(Rectangle()).padding(.vertical, -14) }
+                        .buttonStyle(DimStyle())
+                }
+            }
+            .type(.tag, .regular)
+            .padding(.leading, 6)
+            .animation(Move.small, value: word)
+        }
+    }
+
+    private var word: String? {
+        if !said.isDone { return say("확인 중") }
+        if said.hasFailed { return say("도중에 멈춤") }
+        return isLast ? say("답변 끝") : nil
+    }
 }
 
 /// 지금 쓰이는 글. 조각이 오면 늘어난 만큼만 읽는다.
@@ -113,9 +157,7 @@ struct SendingBubble: View {
                 #else
                 .type(.body)
                 .foregroundStyle(Tone.strong)
-                .padding(.horizontal, TalkSize.side)
-                .padding(.vertical, TalkSize.words)
-                .background(Tone.fill, in: .bubble)
+                .minePlate()
                 #endif
                 .opacity(isSettled ? 1 : 0.6)
                 .animation(Move.small, value: isSettled)
@@ -125,8 +167,8 @@ struct SendingBubble: View {
             under
         }
         .padding(.leading, pick(0, TalkSize.mine))
-        .padding(.vertical, pick(0, 5))
         .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, -TalkSize.out)
     }
 
     /// 하던 일을 바꾸려던 말. 막 끝나는 참이면 본체가 받지 않는다.
@@ -201,16 +243,8 @@ struct TailNote: View {
 
 struct MovedNote: View {
     let said: Item.Said
-    @Environment(\.go) private var go
 
-    var body: some View {
-        if let to = said.movedTo {
-            Button { go(.thread(to)) } label: {
-                TailNote(said.movedTitle.map { say("‘\($0)’ 스레드로 옮겼어요") } ?? say("다른 스레드로 옮겼어요"), .move)
-            }
-            .buttonStyle(.plain)
-        }
-    }
+    var body: some View { if let to = said.movedTo { MovedLine(to: to, title: said.movedTitle).fixedSize(horizontal: false, vertical: true) } }
 }
 
 /// 말에 붙은 그림과 파일. 누르면 크게 본다.

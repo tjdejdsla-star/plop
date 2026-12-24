@@ -2,42 +2,33 @@ import PlopData
 import PlopDesign
 import SwiftUI
 
-/// 결과물의 미리보기. 하나면 크게, 여럿이면 옆으로 넘긴다. 누르면 크게 본다.
+/// 결과물의 미리보기. 그림 하나는 통째로, 여럿은 두 칸으로 놓는다. 누르면 크게 본다.
 struct ShowStrip: View {
     let shows: [Show]
-    /// 둘레의 여백. 여럿일 때 그만큼 더 나가 카드나 화면의 끝까지 이어진다.
-    var bleed: CGFloat = Space.large
-    @Environment(\.go) private var go
     @State private var room: CGFloat = 0
 
     var body: some View {
-        if shows.count == 1 {
-            tile(shows[0], width: nil, height: height(shows[0])).onGeometryChange(for: CGFloat.self, of: \.size.width) { room = $0 }
-        } else {
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: Space.small) { ForEach(shows) { tile($0, width: 150, height: 112) } }
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups, id: \.first?.id) { group in
+                if group.count > 1 { grid(group) } else if let show = group.first { ShowPiece(show: show, room: room) }
             }
-            .scrollIndicators(.never)
-            .contentMargins(.horizontal, bleed, for: .scrollContent)
-            .padding(.horizontal, -bleed)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { room = $0 }
+    }
+
+    /// 이어진 그림은 한 묶음이다.
+    private var groups: [[Show]] {
+        shows.prefix(8).reduce(into: []) { all, show in
+            if show.kind == .image, all.last?.first?.kind == .image { all[all.count - 1].append(show) } else { all.append([show]) }
         }
     }
 
-    /// 화면과 문서는 좁은 자리에서 양옆이 잘리면 읽을 수 없다. 높이를 너비에 맞춘다.
-    private func height(_ show: Show) -> CGFloat {
-        guard show.isPicture else { return 64 }
-        return show.isSheet && room > 0 ? min(210, room * (isNarrow ? 0.746 : 0.35)) : 210
-    }
-
-    private var isNarrow: Bool { room > 0 && room < 440 }
-
-    private func tile(_ show: Show, width: CGFloat?, height: CGFloat) -> some View {
-        Button { go(.show(show)) } label: {
-            ShowTile(show: show, width: width, height: height, isWide: width == nil && !isNarrow).contentShape(Rectangle())
+    private func grid(_ shows: [Show]) -> some View {
+        let cell = GridItem(.flexible(minimum: 0), spacing: 10, alignment: .top)
+        return LazyVGrid(columns: Array(repeating: cell, count: room >= 620 && shows.count > 2 ? 3 : 2), alignment: .leading, spacing: 14) {
+            ForEach(shows) { ShowPiece(show: $0, room: room, isTile: true) }
         }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel(show.title)
-        .accessibilityHint(say("크게 봐요"))
     }
 }
 
@@ -49,23 +40,107 @@ nonisolated extension Show {
     var isSheet: Bool { kind == .page || kind == .pdf }
 }
 
-/// 작은 그림과 그 설명. 설명이 없으면 이름을 적는다.
-private struct ShowTile: View {
+/// 결과물 하나와 그 설명.
+private struct ShowPiece: View {
     let show: Show
-    let width: CGFloat?
-    let height: CGFloat
-    let isWide: Bool
+    let room: CGFloat
+    var isTile = false
+    @Environment(\.go) private var go
+    /// 본체에 그림이 없었다. 빈 네모를 두지 않고 이름만 적는다.
     @State private var isLost = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.tight) {
-            ShowFace(show: show, width: width, height: height, isWide: isWide, isLost: $isLost)
-            // 그림이 없으면 이름은 이미 그 자리에 적혔다
-            if let caption = show.caption ?? (show.isPicture && !isLost ? show.name : nil) {
-                Text(caption).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).multilineTextAlignment(.leading)
+        VStack(alignment: .leading, spacing: 7) {
+            Button { go(.show(show)) } label: { face.contentShape(Rectangle()) }
+                .buttonStyle(DimStyle())
+                .accessibilityLabel(show.title)
+                .accessibilityHint(say("크게 봐요"))
+            if let caption = show.caption, [.image, .video, .pair].contains(show.kind), !isLost {
+                Text(caption).type(.sub).foregroundStyle(CardInk.soft).multilineTextAlignment(.leading)
             }
         }
-        .frame(width: width, alignment: .leading)
+    }
+
+    @ViewBuilder private var face: some View {
+        let picture = Poster.address(show, wide: room > 440)
+        switch show.kind {
+        case .image where !isLost && isTile: tile(picture ?? "")
+        case .image where !isLost: WholePhoto(picture ?? "", most: pick(380, 300), words: show.title) { isLost = true }
+        case .page: page(picture)
+        case .pair: pair
+        case .video where !isLost: ShowFace(show: show, width: nil, height: 210, isWide: room > 440, isLost: $isLost)
+        default: line
+        }
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
+    private var rim: some View { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+
+    private func tile(_ picture: String) -> some View {
+        Tone.fill
+            .aspectRatio(1.22, contentMode: .fit)
+            .overlay {
+                GeometryReader { space in
+                    Photo(picture, width: space.size.width, height: space.size.height, fit: .fit, radius: 0, words: show.title) { isLost = true }
+                }
+            }
+            .clipShape(shape)
+            .overlay { rim }
+    }
+
+    /// 웹 화면: 이름 줄 아래에 첫 모습.
+    private func page(_ picture: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Glyph(.web, pick(14, 16)).foregroundStyle(CardInk.soft)
+                Text(show.caption ?? show.title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(verbatim: "HTML").type(.tag, .medium).foregroundStyle(CardInk.soft)
+                Glyph(.widen, 13, .medium).foregroundStyle(Tone.strong)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: pick(46, 52))
+            if let picture, !isLost {
+                Hairline()
+                Photo(picture, height: room > 0 ? min(pick(282, 208), room * 0.746) : 208, radius: 0, words: show.title, anchor: .top) { isLost = true }
+            }
+        }
+        .background(Tone.card, in: shape)
+        .clipShape(shape)
+        .overlay { rim }
+    }
+
+    /// 바꾸기 전과 뒤를 나란히.
+    private var pair: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let name = show.name { Text(name).type(.value, .semibold).foregroundStyle(Tone.strong) }
+            HStack(alignment: .top, spacing: 10) {
+                if let before = show.before { half(before, say("전"), CardInk.mute) }
+                if let after = show.after { half(after, show.before == nil ? say("새로 생긴 화면") : say("후"), Tone.strong) }
+                if show.before == nil || show.after == nil { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+            }
+        }
+    }
+
+    private func half(_ media: Media, _ word: String, _ ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(word).type(.tag, .semibold).foregroundStyle(ink)
+            WholePhoto(media.path, most: 420, words: word)
+        }
+    }
+
+    /// 그림 없이 이름만 있는 것.
+    private var line: some View {
+        HStack(spacing: 10) {
+            Glyph(show.kind.icon, 15, .medium).foregroundStyle(CardInk.soft)
+            Text(show.title).type(.value, .medium).foregroundStyle(Tone.strong).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Glyph(.next, 12, .semibold).foregroundStyle(CardInk.dim)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: pick(46, 54))
+        .background(Tone.card, in: shape)
+        .overlay { rim }
     }
 }
 

@@ -7,18 +7,18 @@ import SwiftUI
 struct RecordTail: View {
     let talk: Talk
     let isLast: Bool
-    @Environment(\.go) private var go
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let worker = talk.worker { EngineDot(worker.ai.dot, side: 6) }
-            if let word { Text(word).foregroundStyle(talk.hasFailed ? Tone.muted : Tone.faint) }
-            if talk.isDone, let place = talk.place { RecordLink(words: place.title, leads: leads) { go(.thread(place.id)) } }
-            ForEach(talk.links.indices, id: \.self) { i in link(talk.links[i]) }
+        if leads || talk.place != nil || !talk.links.isEmpty {
+            HStack(spacing: 5) {
+                if let worker = talk.worker { EngineDot(worker.ai.dot, side: 6) }
+                if let word { Text(word).foregroundStyle(talk.hasFailed ? Tone.muted : Tone.faint) }
+                TalkRoads(talk: talk, place: talk.isDone ? talk.place : nil, leads: leads)
+            }
+            .type(.tag, .regular)
+            .padding(.leading, 6)
+            .animation(Move.small, value: word)
         }
-        .type(.tag, .regular)
-        .padding(.leading, 6)
-        .animation(Move.small, value: word)
     }
 
     private var leads: Bool { talk.worker != nil || word != nil }
@@ -28,23 +28,35 @@ struct RecordTail: View {
         if talk.hasFailed { return say("도중에 멈춤") }
         return isLast ? say("답변 끝") : nil
     }
+}
 
-    @ViewBuilder private func link(_ link: Talk.Link) -> some View {
-        let leads = leads || talk.place != nil
+/// 답에 이어진 것으로 가는 길들: 스레드, 메모, 만들 기능, 링크.
+struct TalkRoads: View {
+    let talk: Talk
+    let place: Talk.Place?
+    /// 앞에 무엇이 있으면 가운뎃점으로 잇는다.
+    let leads: Bool
+    @Environment(\.go) private var go
+
+    var body: some View {
+        if let place { RecordLink(words: place.title, leads: leads) { go(.thread(place.id)) } }
+        ForEach(talk.links.indices, id: \.self) { i in link(talk.links[i], leads: leads || place != nil || i > 0) }
+    }
+
+    @ViewBuilder private func link(_ link: Talk.Link, leads: Bool) -> some View {
         switch link {
         case .memo(let id): RecordLink(words: say("메모 보기"), leads: leads) { go(.memo(id)) }
         case .thread(let id, let title): RecordLink(words: title ?? say("스레드 보기"), leads: leads) { go(.thread(id)) }
         case .addon(let plan): RecordLink(words: say("만들 기능의 계획 보기"), leads: leads) { go(.plan(String(plan))) }
         case .web(let url): Link(destination: url) { RecordLinkWords(words: url.host() ?? say("링크 열기"), leads: leads) }
         case .jobs(let jobs):
-            if talk.place == nil, let job = jobs.first { RecordLink(words: say("맡긴 일 보기"), leads: leads) { go(.job(job)) } }
+            if place == nil, let job = jobs.first { RecordLink(words: say("맡긴 일 보기"), leads: leads) { go(.job(job)) } }
         }
     }
 }
 
 private struct RecordLink: View {
     let words: String
-    /// 앞에 무엇이 있으면 가운뎃점으로 잇는다.
     let leads: Bool
     let action: () -> Void
 

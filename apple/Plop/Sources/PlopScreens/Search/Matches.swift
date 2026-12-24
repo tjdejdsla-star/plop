@@ -5,7 +5,7 @@ import PlopStore
 
 /// 찾은 것 하나. 어디서 왔든 같은 꼴로 놓고, 화살표가 이것을 하나씩 짚는다.
 struct Match: Identifiable, Equatable {
-    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), photo(Media, Icon), engine(AI) }
+    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), photo(Media, Icon), engine(AI), project(String) }
     enum Deed: Equatable {
         case go(Place)
         /// 다른 앱의 대화를 스레드로 가져온다.
@@ -123,14 +123,14 @@ enum Matches {
     }
 
     private static func thread(_ row: Bench) -> Match {
-        let sub = [row.project, row.line].compactMap(\.self).joined(separator: " · ")
+        let sub = Taste.isMac ? [row.project, row.line].compactMap(\.self).joined(separator: " · ") : row.project ?? ""
         return Match(
-            id: "thread:\(row.id)", title: row.title, sub: sub.isEmpty ? nil : sub, note: row.updated.map { Moment.ago($0) }, look: .mark(row.phase.mark.sign),
-            deed: .go(.thread(row.id)))
+            id: "thread:\(row.id)", title: row.title, sub: sub.isEmpty ? nil : sub, note: row.updated.map { Moment.ago($0) },
+            look: Taste.isMac ? .mark(row.phase.mark.sign) : .icon(.talk), deed: .go(.thread(row.id)))
     }
 
     private static func project(_ one: Project) -> Match {
-        Match(id: "project:\(one.name)", title: one.name, sub: one.about, look: .icon(.folder), deed: .go(.room(one.name)))
+        Match(id: "project:\(one.name)", title: one.name, sub: one.about, look: .project(one.name), deed: .go(.room(one.name)))
     }
 
     private static func memo(_ memo: Memo) -> Match {
@@ -160,10 +160,13 @@ enum Matches {
             switch one.kind {
             case .talk: .talk
             case .file, .photo: FileKind(one.title).icon
-            case .plop, .note: one.memo == nil ? .tray : .memo
+            case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : .memo
             }
+        // 아이폰은 오른쪽에 때를 적지 않는다. 대화는 언제였는지, 끝난 일은 언제 끝났는지를 작은 글로
+        let when = Taste.isMac ? nil : one.at.map { one.kind == .talk ? Moment.stamp($0) : Moment.date($0) }
+        let sub = one.kind == .talk ? when ?? one.line : one.kind == .plop ? [when, one.line].compactMap(\.self).joined(separator: " · ") : one.line
         return Match(
-            id: one.id, title: one.title, sub: one.line, note: one.at.map { Moment.ago($0) }, look: one.thumb.map { .photo($0, icon) } ?? .icon(icon),
+            id: one.id, title: one.title, sub: sub, note: one.at.map { Moment.ago($0) }, look: one.thumb.map { .photo($0, icon) } ?? .icon(icon),
             deed: .go(place ?? .record))
     }
 
