@@ -308,6 +308,6 @@ fn bundle(kind: Kind, r: &Staged, src: &Path, mut note: Value, same: Option<Stri
     if dir.exists() {
         os::trash(&dir).map_err(broke)?;
     }
-    fs::rename(&new, &dir).map_err(broke)?;
+    move_to(&new, &dir).map_err(broke)?;
     Ok(format!("bundle:{name}"))
 }

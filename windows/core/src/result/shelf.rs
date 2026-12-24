@@ -126,7 +126,7 @@ fn rename(app: &A, rq: &Rq) -> Res {
     if exists(&to) && !same {
         return bad(409, TAKEN);
     }
-    fs::rename(&from, &to).map_err(failed)?;
+    move_to(&from, &to).map_err(failed)?;
     Ok(json!({"ok": true, "path": rel}).into())
 }
 
@@ -162,7 +162,7 @@ fn trash(app: &A, rq: &Rq) -> Res {
     let day = bin.join(format!("plop-파일-{}", fmt("%Y%m%d", now())));
     fs::create_dir_all(&day).map_err(failed)?;
     let to = free(day.join(files::name(&from)));
-    if fs::rename(&from, &to).is_err() {
+    if move_to(&from, &to).is_err() {
         // 드라이브가 다르면 옮길 수 없다
         os::trash(&from).map_err(|e| Bad::new(500, e))?;
         return Ok(
@@ -193,7 +193,7 @@ fn restore(app: &A, rq: &Rq) -> Res {
     if exists(to) {
         return bad(409, "원래 자리에 같은 이름이 이미 있어요.");
     }
-    to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::rename(from, to)).map_err(failed)?;
+    to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| move_to(from, to)).map_err(failed)?;
     record(&bin().map_err(failed)?, from, to, "plop 되살림");
     app.store.set(TRASHED, json!(list));
     Ok(json!({"ok": true, "path": row["from"]}).into())

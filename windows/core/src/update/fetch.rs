@@ -39,7 +39,7 @@ pub fn download(f: &Found, to: &Path) -> Result<(), String> {
         if (f.size > 0 && size != f.size) || !sum.eq_ignore_ascii_case(want) {
             return Err("받은 파일이 릴리스와 달라요".into());
         }
-        std::fs::rename(&part, to).map_err(|_| "받은 파일을 적지 못했어요".into())
+        move_to(&part, to).map_err(|_| "받은 파일을 적지 못했어요".into())
     });
     if kept.is_err() {
         let _ = std::fs::remove_file(&part);

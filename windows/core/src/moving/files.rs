@@ -98,7 +98,7 @@ impl Aside {
         fs::create_dir_all(shelf).map_err(why)?;
         for (at, to) in NUMBERED.map(|dir| (conf::data().join(dir), shelf.join(dir))) {
             if at.is_dir() {
-                fs::rename(&at, &to).map_err(why)?;
+                move_to(&at, &to).map_err(why)?;
                 out.0.push((at, to));
             }
         }
@@ -115,7 +115,7 @@ impl Drop for Aside {
     fn drop(&mut self) {
         for (at, to) in &self.0 {
             let _ = fs::remove_dir_all(at); // 그사이 옛 폴더에서 옮겨 적은 것뿐이다
-            let _ = fs::rename(to, at);
+            let _ = move_to(to, at);
         }
     }
 }

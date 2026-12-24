@@ -186,7 +186,7 @@ fn bundle(why: &str, to: &Path) -> io::Result<Map<String, Value>> {
         }
         b.text("읽어보기.txt", &readme(why))?;
         b.zip.finish()?.sync_all()?;
-        fs::rename(&tmp, to)?;
+        move_to(&tmp, to)?;
         Ok(b.parts)
     })();
     let _ = fs::remove_file(&copy);

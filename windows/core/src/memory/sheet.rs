@@ -177,7 +177,7 @@ pub fn renamed(app: &A, from: &str, to: &str) -> Result<(), String> {
         return Ok(());
     }
     let done = if same {
-        write_file(&old, text.as_bytes()).and_then(|()| std::fs::rename(&old, &new))
+        write_file(&old, text.as_bytes()).and_then(|()| move_to(&old, &new))
     } else {
         write_file(&new, text.as_bytes()).and_then(|()| std::fs::remove_file(&old))
     };

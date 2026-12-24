@@ -95,7 +95,7 @@ fn drawn(src: &Path, how: &str) -> Option<PathBuf> {
     let part = at.with_extension("part");
     let _ = std::fs::remove_dir_all(&part);
     std::fs::create_dir_all(&part).ok()?;
-    let ok = draw(src, how, &part) && std::fs::rename(&part, &at).is_ok();
+    let ok = draw(src, how, &part) && move_to(&part, &at).is_ok();
     let _ = std::fs::remove_dir_all(&part);
     ok.then_some(at)
 }
