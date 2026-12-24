@@ -24,6 +24,7 @@ struct ProjectsDesk: View {
                         if let picked { ProjectSheet(name: picked, back: isNarrow ? { isListUp = true } : nil).id(picked) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Tone.card)
                 }
             }
         }

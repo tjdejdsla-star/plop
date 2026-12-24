@@ -139,7 +139,8 @@ struct RoomDesk: View {
             } else if pairs.isEmpty, sending.isEmpty {
                 empty
             }
-            ForEach(pairs) { RoomDeskLine(pair: $0, name: name).marksSpot($0.id) }
+            // 그릴 것이 없는 줄도 자리를 재면 사이가 벌어진다
+            ForEach(pairs.filter { $0.isShown(over: turns) }) { RoomDeskLine(pair: $0, name: name).marksSpot($0.id) }
             ForEach(sending) { RoomSending(sending: $0) }
         }
         .task(id: name) { await shelf.watch() }
@@ -225,6 +226,16 @@ struct RoomPair: Identifiable, Equatable {
         let title: String
         let job: Int?
         let text: String
+    }
+
+    /// 아직 답하지 않은 물음은 쓰는 칸 위의 카드로 떠 있다.
+    func isShown(over turns: [Turn]) -> Bool {
+        switch item {
+        case .ask(_, let line, _, let isOpen, _, _): isOpen && !turns.contains { $0.thread == line.id }
+        case .done: !done.isEmpty
+        case .started, .step: false
+        default: true
+        }
     }
 
     /// 시작했다는 것과 걸음은 대화에 적지 않는다. 나눠 맡긴 카드의 표시로 보인다.

@@ -25,9 +25,7 @@ struct RoomDeskLine: View {
             WorkRows(rows: lines.map { line in WorkRows.Work(line, known[line.id], receipt?.parts.first { $0.thread == line.id }) }, room: name, entry: entry, receipt: receipt)
             // 영수증이 있으면 결과가 줄 안에 보인다
             if receipt == nil { ends }
-        case .ask(_, let line, let text, let isOpen, _, _):
-            // 아직 답하지 않은 물음은 쓰는 칸 위의 카드로 떠 있다
-            if isOpen, !plop.work.turns.contains(where: { $0.thread == line.id }) { ResultLine(title: line.title, text: text, place: .thread(line.id)) }
+        case .ask(_, let line, let text, _, _, _): ResultLine(title: line.title, text: text, place: .thread(line.id))
         case .done: ends
         case .started, .step: EmptyView()
         }

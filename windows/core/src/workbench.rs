@@ -79,7 +79,10 @@ fn snapshot(s: &Store, desktop: bool, with_drafts: bool) -> Value {
                 let draft = drafts.get(&t.i("id")).cloned().unwrap_or_default();
                 d["draft"] = json!(st(&draft["text"]));
                 d["rev"] = json!(int(&draft["rev"]));
-                d["updated"] = json!(num(&d["updated"]).max(num(&draft["at"])));
+                // Mac 의 나무는 쓰다 만 말로는 줄의 차례를 바꾸지 않는다
+                if !desktop {
+                    d["updated"] = json!(num(&d["updated"]).max(num(&draft["at"])));
+                }
             }
             d
         })
