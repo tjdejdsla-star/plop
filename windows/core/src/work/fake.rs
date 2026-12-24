@@ -27,6 +27,7 @@ pub struct Fake {
     models: Vec<String>,
     act: Act,
     calls: Arc<Mutex<Vec<Call>>>,
+    cut: Arc<Mutex<bool>>,
 }
 
 /// 이 App 에 끼운 가짜 AI 들. 앞에서부터 고른다.
@@ -34,6 +35,8 @@ pub struct Fake {
 pub struct Fakes {
     list: Mutex<Vec<Arc<Fake>>>,
     pub calls: Arc<Mutex<Vec<Call>>>,
+    /// 인터넷이 끊겼다
+    pub cut: Arc<Mutex<bool>>,
 }
 
 impl Fakes {
@@ -43,7 +46,7 @@ impl Fakes {
 
     pub fn add_with(&self, name: &'static str, models: &[&str], act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) {
         let models = models.iter().map(|m| m.to_string()).collect();
-        self.list.lock().push(Arc::new(Fake { name, models, act: Arc::new(act), calls: self.calls.clone() }));
+        self.list.lock().push(Arc::new(Fake { name, models, act: Arc::new(act), calls: self.calls.clone(), cut: self.cut.clone() }));
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -77,6 +80,9 @@ impl Engine for Fake {
     }
     fn place(&self) -> Option<String> {
         None
+    }
+    fn cut_off(&self) -> bool {
+        *self.cut.lock()
     }
     fn models(&self) -> Vec<String> {
         self.models.clone()

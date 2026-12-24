@@ -7,14 +7,16 @@ use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
 use crate::route::words::neun_apart;
 use crate::{memo, memory, prompts, route, rules, usage, workfolders};
+use parking_lot::Mutex;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
 /// 화면에 이보다 자주 보내지 않는다(초).
 const PUSH: f64 = 0.2;
+/// 이만큼(초) 한 글자도 없으면 인터넷이 끊겼는지 본다.
+const LOOK: f64 = if cfg!(test) { 0.3 } else { 10.0 };
 const FORCED: &str = "(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)";
 const FILES: &str = "(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. 다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)";
 /// 찾거나 볼 수 있는 AI 를 잇지 않았을 때. 지어내지 않게 한다.
@@ -142,6 +144,9 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
         }
         let go = matches!(miss.fail, Fail::Limit | Fail::Login | Fail::Down);
         left.retain(|o| o.ai.name() != e.name() || (same && o.model != model));
+        if miss.out.is_cut() {
+            left.retain(|o| !o.ai.cut_off()); // 이 PC 에서 도는 AI 는 답할 수 있다
+        }
         last = Some((e, miss));
         if !go {
             break;
@@ -193,7 +198,7 @@ fn why(app: &A, e: &E, m: &Miss, shown: &str) -> String {
     let before = if shown.is_empty() { String::new() } else { format!("{shown}\n\n") };
     match m.fail {
         Fail::Login => engines::login_text(app, e.as_ref()),
-        Fail::Down => engines::down_text(e.as_ref()),
+        Fail::Down => engines::down_text(e.as_ref(), &m.out),
         Fail::Timeout => format!("{before}답이 너무 오래 걸려 멈췄어요."),
         Fail::Stopped => format!("{before}멈췄어요."),
         _ => "답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.".into(),
@@ -215,7 +220,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     let req = order(app, t, seat, &mut ses, resume.clone());
     s.set_talk_engine(t.reply, e.name(), Some(seat.why.as_str()).filter(|w| !w.is_empty()));
     let started = now();
-    let mut watch = Watch::new(app, t, more);
+    let mut watch = Watch::new(app, t, e, more);
     talks.runs.lock().insert(t.reply, watch.stop.clone());
     let stop = watch.stop.clone();
     let out = e.run(app, &req, &mut |ev| watch.on(ev, e.name()), &stop);
@@ -224,6 +229,11 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         talks.busy.lock().remove(sid);
     }
     let late = watch.wait.late();
+    let out = match () {
+        _ if watch.wait.cut() => Outcome::cut(),
+        _ if watch.seen || late => out,
+        _ => out.check(e.as_ref()),
+    };
     let fail = if late { Some(Fail::Down) } else { out.fail };
     if resume.is_some() && again && !watch.seen && !late && !out.offline() && matches!(fail, Some(Fail::Other | Fail::Down)) {
         Desk::drop(s, &key, e.name(), chosen);
@@ -335,9 +345,9 @@ struct Watch<'a> {
 }
 
 impl<'a> Watch<'a> {
-    fn new(app: &'a A, t: &'a Turn, more: bool) -> Watch<'a> {
+    fn new(app: &'a A, t: &'a Turn, ai: &E, more: bool) -> Watch<'a> {
         let stop = Stop::default();
-        let wait = FirstWait::new(&stop, more);
+        let wait = FirstWait::new(&stop, ai.clone(), more);
         Watch { app, t, stop, wait, text: String::new(), sid: None, last: 0.0, seen: false, opened: false, handing: false, used: 0 }
     }
 
@@ -379,32 +389,44 @@ impl<'a> Watch<'a> {
     }
 }
 
-/// 첫 글자를 오래 기다리지 않는다: 다음 AI 가 있는데 한 글자도 안 오면 멈추고 넘긴다.
+/// 첫 글자를 오래 기다리지 않는다. 잠시 조용하면 인터넷이 끊겼는지 보고, 다음 AI 가 있는데 한 글자도 안 오면 멈추고 넘긴다.
 struct FirstWait {
     tx: Option<Sender<()>>,
-    late: Arc<AtomicBool>,
+    end: Arc<Mutex<Option<Quiet>>>,
+}
+
+/// 첫 글자가 오기 전에 멈춘 까닭.
+#[derive(Clone, Copy, PartialEq)]
+enum Quiet {
+    /// 인터넷이 끊겨 더 기다려도 소용없다
+    Cut,
+    Late,
 }
 
 impl FirstWait {
-    fn new(stop: &Stop, on: bool) -> FirstWait {
-        let late = Arc::new(AtomicBool::new(false));
+    fn new(stop: &Stop, ai: E, more: bool) -> FirstWait {
         let sec = match num(&conf::get()["talk_first_wait"]) {
             n if n > 0.0 => n,
             _ => 40.0,
         };
-        let tx = on.then(|| {
-            let (tx, rx) = channel::<()>();
-            let (stop, late) = (stop.clone(), late.clone());
-            App::thread("첫 글자", move || {
-                // 글자가 오거나 답이 끝나면 보내는 쪽이 사라져 여기도 끝난다
-                if rx.recv_timeout(Duration::from_secs_f64(sec)) == Err(RecvTimeoutError::Timeout) {
-                    late.store(true, Ordering::SeqCst);
-                    stop.now();
-                }
-            });
-            tx
+        let (tx, rx) = channel::<()>();
+        let end = Arc::new(Mutex::new(None));
+        let (stop, put) = (stop.clone(), end.clone());
+        App::thread("첫 글자", move || {
+            // 글자가 오거나 답이 끝나면 보내는 쪽이 사라져 여기도 끝난다
+            let quiet = |sec: f64| rx.recv_timeout(Duration::from_secs_f64(sec)) == Err(RecvTimeoutError::Timeout);
+            let why = match () {
+                _ if !quiet(LOOK) => return,
+                _ if ai.cut_off() => Quiet::Cut,
+                _ if more && quiet((sec - LOOK).max(0.0)) => Quiet::Late,
+                _ => return,
+            };
+            if quiet(0.0) {
+                *put.lock() = Some(why);
+                stop.now();
+            }
         });
-        FirstWait { tx, late }
+        FirstWait { tx: Some(tx), end }
     }
 
     fn came(&mut self) {
@@ -412,6 +434,10 @@ impl FirstWait {
     }
 
     fn late(&self) -> bool {
-        self.late.load(Ordering::SeqCst)
+        *self.end.lock() == Some(Quiet::Late)
+    }
+
+    fn cut(&self) -> bool {
+        *self.end.lock() == Some(Quiet::Cut)
     }
 }

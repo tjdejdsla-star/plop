@@ -289,6 +289,9 @@ impl Engine for Claude {
     fn auth(&self) -> Auth {
         Auth::Subscription
     }
+    fn cut_off(&self) -> bool {
+        reach::cut("api.anthropic.com", &self.conf)
+    }
     fn available(&self) -> bool {
         self.program().is_some()
     }

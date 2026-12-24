@@ -114,11 +114,12 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
             });
             engines::login_text(app, c.engine.as_ref())
         }
+        Fail::Down if took.out.is_cut() => engines::down_text(c.engine.as_ref(), &took.out),
         Fail::Down if took.silent.is_some() => {
             format!("{label} 가 {}분 동안 아무 소식 없이 멈춰 있어서 끊었어요. '다시'를 누르면 이어서 해요.", took.silent.unwrap_or(0))
         }
         Fail::Down if took.mute || took.acted => format!("{} 답 없이 멈췄어요. '다시'를 누르면 이어서 해요.", super::ga(label)),
-        Fail::Down => engines::down_text(c.engine.as_ref()),
+        Fail::Down => engines::down_text(c.engine.as_ref(), &took.out),
         Fail::Timeout => "너무 오래 걸려서 멈췄어요.".into(),
         _ if now() - took.began >= took.limit.as_secs_f64() - 5.0 => "너무 오래 걸려서 멈췄어요.".into(),
         _ => format!("작업이 끝까지 가지 못했어요.{}", why_line(&took.out.text)),

@@ -397,6 +397,33 @@ fn a_job_that_never_reached_the_ai_starts_again_by_itself() {
 }
 
 #[test]
+fn a_job_cut_off_in_the_middle_waits_for_the_connection() {
+    let d = open(json!({}));
+    let cut = d.fakes.cut.clone();
+    d.fakes.add("claude", move |req, on, _| {
+        if req.resume.is_some() {
+            return done("요약: 마저 했어요");
+        }
+        on(Event::Text("[단계 1] 자료를 읽었어요".into()));
+        *cut.lock() = true;
+        Outcome::failed(Fail::Other, "exit 1")
+    });
+    d.fakes.add("codex", |_, _, _| done("요약: 넘겨받았어요"));
+    let id = d.add("보고서");
+    d.start();
+    d.until(id, "failed");
+    let j = d.app.store.job(id).unwrap();
+    assert_eq!(j.s("error"), "인터넷에 연결되지 않아 Claude 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.");
+    assert_eq!(d.fakes.calls().len(), 1, "다른 AI 에게 넘기지 않는다");
+    *d.fakes.cut.lock() = false;
+    followup::retry(&d.app, id).unwrap();
+    kick(&d.app);
+    d.until(id, "done");
+    let again = &d.fakes.calls()[1];
+    assert!(again.engine == "claude" && again.resume.is_some(), "하던 대화를 잇는다: {again:?}");
+}
+
+#[test]
 fn a_failed_job_can_be_tried_again() {
     let d = open(json!({}));
     let tries = Arc::new(Mutex::new(0));

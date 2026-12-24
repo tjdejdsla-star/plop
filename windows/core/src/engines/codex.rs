@@ -350,6 +350,9 @@ impl Engine for Codex {
             Auth::Subscription
         }
     }
+    fn cut_off(&self) -> bool {
+        reach::cut("chatgpt.com", &self.conf)
+    }
     fn available(&self) -> bool {
         self.program().is_some()
     }

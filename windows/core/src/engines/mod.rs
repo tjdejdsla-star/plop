@@ -32,6 +32,7 @@ mod link;
 mod local;
 mod menu;
 mod more;
+mod reach;
 mod resume;
 mod roles;
 mod rpc;
@@ -369,6 +370,10 @@ pub trait Engine: Send + Sync {
     /// 남은 한도를 그 AI 의 프로그램에게 묻는다(모델은 부르지 않는다). 물을 길이 없으면 None.
     fn quota(&self) -> Option<Quota> {
         None
+    }
+    /// 인터넷이 끊겨 닿을 수 없나. 살피느라 몇 초 걸리기도 한다. 이 PC 에서 도는 AI 와 알 수 없는 것은 아니라고 한다.
+    fn cut_off(&self) -> bool {
+        false
     }
     /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;
