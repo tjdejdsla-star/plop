@@ -175,6 +175,7 @@ fn main() {
     let web = server.join("web");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
+    println!("cargo:rerun-if-env-changed=PLOP_VERSION");
     for d in ["web", "prompts", "locales", "cards.json"] {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
