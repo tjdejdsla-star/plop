@@ -232,7 +232,7 @@ private struct MemoList: View {
 }
 
 /// 여러 개 고르는 동안 아래에 뜨는 단추들.
-private struct MemoPickBar: View {
+struct MemoPickBar: View {
     let picked: Set<Int>
     let isFolded: Bool
     let hand: Hand

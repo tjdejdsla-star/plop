@@ -3,7 +3,7 @@ import SwiftUI
 /// 고를 것 하나. `Chooser` 와 `ValueRow` 가 함께 쓴다.
 public struct Choice<Value: Hashable>: Identifiable {
     public let value: Value
-    let title: String
+    public let title: String
     let sub: String?
     let icon: Icon?
     let count: Int

@@ -48,9 +48,9 @@ struct KnobFace: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        let height: CGFloat = pick(20, 28), width: CGFloat = pick(34, 46), room: CGFloat = pick(2, 3)
+        let height: CGFloat = pick(20, 28), width: CGFloat = pick(36, 46), room: CGFloat = pick(2, 3)
         Capsule()
-            .fill(on ? Tone.strong : Tone.deep)
+            .fill(on ? pick(Tone.text, Tone.strong) : Tone.deep)
             .frame(width: width, height: height)
             .overlay(alignment: on ? .trailing : .leading) {
                 Circle()

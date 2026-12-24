@@ -1,13 +1,10 @@
 {
   "%@ 보기": "Show %@",
-  "%@ 접기": "Hide %@",
-  "plop 이 물어보면 여기에 떠요": "Questions from plop show up here",
   "결과 크게 보기": "Open result",
   "나중에": "Later",
   "나중에 보기": "Later",
   "내 차례": "Your turn",
   "내 차례에서 빼기": "Remove from Your turn",
-  "다 답했어요": "All caught up",
   "답하기": "Reply",
   "모두 이번만": "Allow all once",
   "모두 읽음": "Mark all read",
@@ -31,5 +28,6 @@
   "추천": "Recommended",
   "취소": "Cancel",
   "허용은 기억하고, 이번만은 다음에 또 물어요": "Allow is remembered. Once asks again next time",
-  "%@의 결과 보기": "View the result from %@"
+  "%@의 결과 보기": "View the result from %@",
+  "확인할 일 없음": "Nothing to answer"
 }

@@ -44,7 +44,7 @@ struct MemoPad: View {
 }
 
 /// 메모에 붙일 것을 고르는 `+`.
-private struct MemoAdd: View {
+struct MemoAdd: View {
     private enum Picker { case photos, files, camera }
 
     let pen: Pen
@@ -54,7 +54,7 @@ private struct MemoAdd: View {
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
-        GlassButton(.plus, say("더하기"), filled: isOpen) { isOpen.toggle() }
+        plus
             .popup($isOpen) { MenuList(items) }
             .photosPicker(
                 isPresented: showing(.photos), selection: $photos, maxSelectionCount: max(1, Attach.most - pen.files.count), matching: .any(of: [.images, .videos]))
@@ -67,6 +67,14 @@ private struct MemoAdd: View {
                 clip.take(photos)
                 photos = []
             }
+    }
+
+    @ViewBuilder private var plus: some View {
+        #if os(macOS)
+        DeskButton(.plus, say("더하기"), chosen: isOpen, size: 12, side: 22) { isOpen.toggle() }
+        #else
+        GlassButton(.plus, say("더하기"), filled: isOpen) { isOpen.toggle() }
+        #endif
     }
 
     private var clip: Clip { Clip(pen: pen, plop: plop) }

@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 하는 중인 일 하나: 무엇을, 누가, 어디까지, 지금 무엇을. 누르면 과정을 펼친 화면으로.
+/// 하는 중인 일 하나. 돌고 있거나 단계가 있으면 카드로, 차례를 기다리거나 멈췄으면 한 줄로. 누르면 과정을 펼친 화면으로.
 struct GoingCard: View {
     private let job: Int
     private let title: String
@@ -11,7 +11,7 @@ struct GoingCard: View {
     private let now: String?
     private let worker: Worker?
     private let state: State
-    /// 위의 내 차례가 다시 하기를 이미 내놓았다.
+    /// 아래의 내 차례가 다시 하기를 이미 내놓았다.
     private let isAnswered: Bool
     private let plop: Plop
     @Environment(\.go) private var go
@@ -65,45 +65,6 @@ struct GoingCard: View {
         .contextMenu { MenuLines(groups) }
         .accessibilityHint(say("과정을 펼쳐 봐요"))
     }
-    #else
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { go(.job(job)) } label: { face }.buttonStyle(.plain)
-            if state == .failed, !isAnswered {
-                GlassButton(say("다시 하기"), .retry, size: .small) { plop.retry(job: job) }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding([.horizontal, .bottom], Space.medium)
-            }
-        }
-        .plate()
-        .heldMenu { groups }
-        .accessibilityHint(say("과정을 펼쳐 봐요"))
-    }
-    #endif
-
-    private var face: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                sign.padding(.leading, -5)
-                Text(title).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: Space.small)
-                if let worker { EngineDot(worker.ai.dot).accessibilityLabel(worker.ai.name) }
-            }
-            if steps.count > 1 { Steps(done: done, of: steps.count, running: state == .going) }
-            if let line {
-                Text(line)
-                    .type(.sub)
-                    .foregroundStyle(Tone.muted)
-                    .lineLimit(state == .failed ? 4 : 1)
-                    .multilineTextAlignment(.leading)
-                    .contentTransition(.opacity)
-                    .animation(Move.small, value: line)
-            }
-        }
-        .padding(Space.medium + 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.bubble)
-    }
 
     @ViewBuilder private var sign: some View {
         switch state {
@@ -113,17 +74,134 @@ struct GoingCard: View {
         case .rest: PlopDesign.Mark.waiting
         }
     }
+    #else
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.small) {
+            Button { go(.job(job)) } label: { if isCard { card } else { slim } }
+                .buttonStyle(DimStyle())
+                .heldMenu { groups }
+                .accessibilityHint(say("과정을 펼쳐 봐요"))
+            if state == .failed, !isAnswered {
+                Button { plop.retry(job: job) } label: {
+                    Text(say("다시 하기")).type(.sub, .semibold).foregroundStyle(Tone.strong).padding(.vertical, 13).contentShape(Rectangle()).padding(.vertical, -13)
+                }
+                .buttonStyle(DimStyle())
+            }
+        }
+    }
+    #endif
+
+    private var isCard: Bool { state == .going || (state != .failed && !steps.isEmpty) }
+
+    // MARK: 카드
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                dot(7)
+                Text(title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
+                Spacer(minLength: 6)
+                Text(steps.isEmpty ? word : "\(min(done + 1, steps.count)) / \(steps.count)").type(.tag, .semibold).foregroundStyle(Tone.muted).lineLimit(1)
+                Glyph(.next, 10.5, .semibold).foregroundStyle(Tone.trace)
+            }
+            if let worker { WorkerLine(worker, isStrong: true) }
+            if !steps.isEmpty {
+                Steps(done: done, of: steps.count, running: state == .going, height: 3.5)
+                VStack(alignment: .leading, spacing: 6) { ForEach(steps) { row($0) } }.padding(.top, 1)
+            } else if let line {
+                Text(line).type(.sub).foregroundStyle(Tone.faint).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .contentTransition(.opacity)
+        .animation(Move.small, value: line)
+        .padding(.horizontal, pick(16, 22))
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.card, in: .bubble)
+        .overlay { Bubble().strokeBorder(Tone.line, lineWidth: 1) }
+        .contentShape(.bubble)
+        .padding(.horizontal, -TalkSize.out)
+        .padding(.vertical, 3)
+    }
+
+    private func row(_ step: Step) -> some View {
+        let isNow = step.id == current?.id
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Group {
+                if step.state == .done { Glyph(.check, 9.5, .semibold).foregroundStyle(Tone.trace) } else if isNow { dot(5.5) } else { ring(6) }
+            }
+            .frame(width: 12)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.title).type(.sub, isNow ? .semibold : .regular)
+                    .foregroundStyle(isNow ? Tone.strong : step.state == .done ? Tone.faint : Tone.trace)
+                if isNow, let line, line != step.title { Text(line).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(2) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: 한 줄
+
+    private var slim: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Group {
+                switch state {
+                case .going, .mine: dot(6)
+                case .failed: Text(verbatim: "!").font(.system(size: 12, weight: .bold)).foregroundStyle(Tone.muted)
+                case .rest: ring(7)
+                }
+            }
+            .frame(width: 12, height: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).type(.sub).foregroundStyle(state == .going ? Tone.muted : Tone.faint).lineLimit(1)
+                if let worker { WorkerLine(worker) }
+                if let line { Text(line).type(.sub).foregroundStyle(Tone.trace).lineLimit(state == .failed ? 4 : 2).multilineTextAlignment(.leading) }
+            }
+            Spacer(minLength: 8)
+            if state != .failed { Text(word).type(.tag, .regular).foregroundStyle(Tone.trace).lineLimit(1).frame(minHeight: 18) }
+        }
+        .frame(minHeight: 26)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: 표시와 글
+
+    /// 도는 중이면 맡은 AI 의 색, 내 답을 기다리면 노란 점.
+    @ViewBuilder private func dot(_ side: CGFloat) -> some View {
+        switch state {
+        case .going: if let worker { EngineDot(worker.ai.dot, side: side) } else { Circle().fill(Tone.strong).frame(width: side, height: side) }
+        case .mine: Circle().fill(Tone.turn).frame(width: side, height: side).accessibilityLabel(say("내 차례"))
+        case .failed, .rest: ring(side)
+        }
+    }
+
+    private func ring(_ side: CGFloat) -> some View { Circle().strokeBorder(Tone.trace, lineWidth: 1.2).frame(width: side, height: side) }
+
+    private var word: String {
+        switch state {
+        case .going: say("지금")
+        case .mine: say("내 차례")
+        case .failed: ""
+        case .rest: say("기다림")
+        }
+    }
 
     private var done: Int { steps.count { $0.state == .done } }
 
+    /// 하고 있는 단계. 적혀 있지 않으면 아직 안 한 첫 단계.
+    private var current: Step? {
+        steps.first { [.now, .mine, .failed].contains($0.state) } ?? (state == .going ? steps.first { $0.state == .ahead } : nil)
+    }
+
     /// 지금 하는 것. 없으면 하고 있는 단계의 이름, 그것도 제목과 같으면 적지 않는다.
     private var line: String? {
-        if state == .mine { return say("답을 기다려요") }
-        let step = steps.first { $0.state == .now || $0.state == .failed }
-        if state == .failed, now == nil, let step { return step.error ?? say("‘\(step.title)’에서 멈췄어요") }
-        let words = now ?? step?.error ?? step?.title
+        if state == .failed, now == nil, let current { return current.error ?? say("‘\(current.title)’에서 멈췄어요") }
+        let words = now ?? current?.error ?? current?.title
         return words == title ? nil : words
     }
+
+    // MARK: 메뉴
 
     private var isQueued: Bool {
         plop.work.going.contains { if case .waiting = $0.phase { $0.id == job } else { false } }
@@ -139,5 +217,31 @@ struct GoingCard: View {
         case .failed, .rest: first.append(MenuItem(say("다시 하기"), .retry) { plop.retry(job: job) })
         }
         return [first]
+    }
+}
+
+/// 맡은 AI: 색 점과 모델, 힘.
+struct WorkerLine: View {
+    private let worker: Worker
+    private let isStrong: Bool
+
+    init(_ worker: Worker, isStrong: Bool = false) {
+        self.worker = worker
+        self.isStrong = isStrong
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            EngineDot(worker.ai.dot, side: 6).accessibilityHidden(true)
+            // 모델을 모르면 점만으로 말한다
+            if worker.model != nil || worker.effort != nil {
+                Text([worker.label ?? worker.model, worker.effort?.name].compactMap(\.self).joined(separator: " · "))
+                    .type(.tag, isStrong ? .medium : .regular)
+                    .foregroundStyle(isStrong ? Tone.muted : Tone.faint)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(worker.line)
     }
 }

@@ -49,13 +49,13 @@ private struct Talk: View {
                 Blank(say("없는 스레드예요. 지웠을 수 있어요"), .talk) { GlassButton(say("작업실로"), .work) { go(.bench) } }
             } else {
                 talk
-                    .toBottom($place, last: chat.sending.last?.id ?? chat.items.last?.id)
+                    .toBottom($place, last: turn?.id ?? chat.sending.last?.id ?? chat.items.last?.id)
                     .bottomBar { WriteBar(.thread(chat.id)) { _ in place.scrollTo(edge: .bottom) } }
-                    .topBar { TurnHead(chat: chat, pen: pen) }
                     .takesDrops(pen, plop)
             }
         } tail: {
             if !chat.isGone {
+                if let mark = chat.chat?.mark, mark != .rest { mark.sign.padding(.leading, 4).padding(.trailing, 2) }
                 BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: leave) { page = $0 }.groups }
             }
         }
@@ -71,6 +71,7 @@ private struct Talk: View {
     }
 
     private var pen: Pen { plop.pens[.thread(chat.id)] }
+    private var turn: Turn? { chat.chat.flatMap(Turn.init) }
 
     @ViewBuilder private var talk: some View {
         if chat.items.isEmpty, chat.sending.isEmpty {
@@ -90,15 +91,21 @@ private struct Talk: View {
     }
 
     private var lines: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(chat.items) { item in
-                TalkLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at)
+        LazyVStack(alignment: .leading, spacing: TalkSize.gap) {
+            ForEach(TimedItem.list(chat.items)) { row in
+                VStack(alignment: .leading, spacing: TalkSize.gap) {
+                    if let time = row.time { TimeLine(words: time) }
+                    TalkLine(item: row.item, chat: chat, plop: plop, reading: reading, isMarked: row.id == at)
+                }
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }
+            if let turn { TurnCard(turn, .head).padding(.top, 6).transition(.opacity).id(turn.id) }
         }
         .scrollTargetLayout()
-        .padding(.vertical, Space.medium)
+        .padding(.top, 6)
+        .padding(.bottom, 20)
         .talkWidth()
+        .animation(Move.small, value: turn?.id)
     }
 
     /// 찾기나 알림에서 온 자리로 한 번만 내려간다. 그 뒤로는 읽는 사람이 굴린다.
@@ -110,67 +117,29 @@ private struct Talk: View {
     }
 }
 
-/// 머리의 내 차례. 읽는 동안에도 위에 남고, 아이폰에서 쓰는 동안에는 물음 한 줄로 줄어 글자판에 자리를 내준다.
-private struct TurnHead: View {
-    let chat: OpenChat
-    let pen: Pen
-
-    var body: some View {
-        ZStack {
-            if let turn = chat.chat.flatMap(Turn.init) {
-                Group {
-                    if isShort { line(turn) } else { TurnCard(turn, .head) }
-                }
-                .padding(.vertical, Space.small)
-                .talkWidth()
-                .transition(.opacity)
-                .id(turn.id)
-            }
-        }
-        .animation(Move.small, value: chat.chat?.need?.ref)
-        .animation(Move.small, value: isShort)
-    }
-
-    private var isShort: Bool {
-        #if os(iOS)
-        pen.isTyping
-        #else
-        false
-        #endif
-    }
-
-    private func line(_ turn: Turn) -> some View {
-        Button { pen.isTyping = false } label: {
-            HStack(spacing: Space.small) {
-                PlopDesign.Mark.turn
-                Text(turn.need.text).type(.sub, .medium).foregroundStyle(Tone.strong).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Space.medium)
-            .frame(minHeight: Extent.touch)
-            .plate()
-            .contentShape(.bubble)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// 처음 여는 동안의 뼈대. 말풍선이 놓일 자리만 비춰 준다.
+/// 처음 여는 동안의 뼈대: 내 말 하나와 답 하나가 두 번.
 private struct TalkSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.large) {
-            bone(180, .trailing)
-            bone(300, .leading, tall: 96)
-            bone(140, .trailing)
-            bone(260, .leading, tall: 64)
+        VStack(alignment: .leading, spacing: 22) {
+            mine(150)
+            reply([50, 100, 188])
+            mine(110)
+            reply([72, 160])
         }
-        .padding(.top, Space.wide)
+        .padding(.top, 24)
         .accessibilityElement()
         .accessibilityLabel(say("불러오는 중"))
     }
 
-    private func bone(_ width: CGFloat, _ side: Alignment, tall: CGFloat = 42) -> some View {
-        Skeleton(width: width, height: tall, radius: Round.large).frame(maxWidth: .infinity, alignment: side)
+    private func mine(_ width: CGFloat) -> some View {
+        Skeleton(width: width, height: 40, radius: 18).frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// 줄마다 오른쪽에 비워 둘 만큼.
+    private func reply(_ rooms: [CGFloat]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(rooms, id: \.self) { Skeleton(height: 13).padding(.trailing, $0) }
+        }
     }
 }
 

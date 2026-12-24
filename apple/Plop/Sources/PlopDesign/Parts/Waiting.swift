@@ -12,6 +12,17 @@ public struct ThinkingDots: View {
     }
 }
 
+/// 답을 쓰는 동안 숨 쉬는 작은 점.
+public struct BreathDot: View {
+    private let side: CGFloat
+
+    public init(_ side: CGFloat = 5) { self.side = side }
+
+    public var body: some View {
+        LoopMark(.breath(radius: side / 2, color: Shade.muted)).frame(width: side, height: side).accessibilityHidden(true)
+    }
+}
+
 /// 불러오는 자리의 뼈대 한 줄. 너비를 주지 않으면 자리를 채운다.
 public struct Skeleton: View {
     private let width: CGFloat?

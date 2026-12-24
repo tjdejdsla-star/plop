@@ -7,6 +7,14 @@ public struct PlaceView: View {
     public init(_ place: Place) { self.place = place }
 
     public var body: some View {
+        #if os(macOS)
+        PlaceDesk(place) { shared }
+        #else
+        shared
+        #endif
+    }
+
+    @ViewBuilder private var shared: some View {
         switch place {
         case .home: HomeView()
         case .turns: TurnsView()
@@ -34,12 +42,16 @@ public struct PlaceView: View {
         case .terminal(let id): TerminalView(id)
         case .memos: MemosView()
         case .memo(let id): MemoView(id)
-        case .tips: TipsView()
+        case .tips, .tip: TipsView()
         case .made(let project): MadeView(in: project)
         case .auto(let part): AutoView(part)
         case .booking(let id): BookingView(id)
         case .addon(let id): AddonView(id)
         case .plan(let id): PlanView(id)
+        case .watch: AutoView(.signals)
+        case .calendar: AutoView(.bookings)
+        case .brains: AutoView(.addons)
+        case .memory(let id): SettingView(.me, at: id.map { "sheet.\($0)" } ?? "sheets")
         default: rest
         }
     }

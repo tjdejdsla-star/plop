@@ -109,7 +109,7 @@ private struct TurnFace: View {
 
     @ViewBuilder private var facts: some View {
         if let exact = need.exact { ExactFold(exact: exact) }
-        if !need.shows.isEmpty { ShowStrip(shows: need.shows, bleed: pick(14, 18)).padding(.top, 10) }
+        if !need.shows.isEmpty { ShowStrip(shows: need.shows).padding(.top, 10) }
         if need.place != nil && need.place != need.line || need.web != nil { PlaceLine(need: need) }
         if let clash = need.clash { ClashLine(clash: clash).padding(.top, 10) }
     }
@@ -215,9 +215,12 @@ private struct TurnHead: View {
         .frame(minHeight: 30)
     }
 
+    private var ai: AI? { turn.ai ?? turn.thread.flatMap { plop.threads.board.known[$0]?.worker?.ai } }
+
     @ViewBuilder private var name: some View {
         let face = HStack(spacing: 7) {
-            if let ai = turn.ai ?? turn.thread.flatMap({ plop.threads.board.known[$0]?.worker?.ai }) { EngineDot(ai.dot, side: 7) }
+            // 누가 맡았는지 모르는 스레드도 점은 있다
+            if turn.ai != nil || turn.thread != nil { EngineDot(ai?.dot ?? .local, side: 7) }
             Text(turn.title).type(.sub, .medium).foregroundStyle(CardInk.mute).lineLimit(1)
         }
         if let thread = turn.thread {
