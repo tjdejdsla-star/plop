@@ -29,7 +29,6 @@ struct MadePane: View {
     /// 다시 불러오려고 새로 짓는 번호.
     @State private var round = 0
     @State private var isTelling = false
-    @Environment(\.leave) private var leave
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -56,7 +55,6 @@ struct MadePane: View {
 
     private var name: some View {
         HStack(spacing: 6) {
-            if let leave { DeskButton(.back, say("뒤로"), size: 12, side: 25) { leave() } }
             Text(made.show?.name ?? made.job.flatMap { plop.work.outcome(of: $0)?.title } ?? "").type(13, .medium).foregroundStyle(Tone.text)
                 .lineLimit(1).truncationMode(.middle).padding(.horizontal, 5)
             Spacer(minLength: 0)

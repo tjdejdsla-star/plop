@@ -65,14 +65,20 @@ public extension Shot {
         window.backgroundColor = .clear
         window.isOpaque = false
         window.isReleasedWhenClosed = false
-        window.contentView = ShotHost(
-            rootView: content().shotLook(self).environment(\.appearsActive, window.front).frame(width: size.width, height: size.height)
+        let host = ShotHost(
+            rootView: content().shotLook(self).environment(\.appearsActive, window.front)
+                .frame(width: framed ? nil : size.width, height: framed ? nil : size.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         )
+        // 제목 막대가 있는 창은 진짜 창처럼 창의 크기를 따른다
+        if framed { host.sizingOptions = [] }
+        window.contentView = host
         // 배경 그림보다도 뒤에 깐다. 사람 눈에는 보이지 않지만 화면 서버는 그대로 그린다
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)) + 1)
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
         window.ignoresMouseEvents = true
-        window.setFrameOrigin(.zero)
+        // 제목 막대까지 넣은 창 전체가 적힌 크기다
+        window.setFrame(CGRect(origin: .zero, size: size), display: false)
         window.live(for: lively)
         window.orderFrontRegardless()
         print("window \(window.windowNumber)")

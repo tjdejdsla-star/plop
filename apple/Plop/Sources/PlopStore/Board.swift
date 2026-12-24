@@ -44,6 +44,8 @@ import PlopData
         public let mine: Int
         public let working: Int
     }
+    /// 스레드를 찾는 칸에 커서를 두어 달라는 부탁. 칸이 받으면 꺼진다.
+    public var wantsFind = false
 
     /// Mac 의 프로젝트 나무에 보일 줄. 고른 상태(only)와 찾는 말(sought)로 거른다.
     public private(set) var tree: [String: [Bench]] = [:]

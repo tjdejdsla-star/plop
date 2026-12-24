@@ -40,8 +40,8 @@ public struct RoomDots: View {
     }
 
     public var body: some View {
-        DeskMenu(.dots, say("대화 메뉴")) {
-            [
+        BareMenu(.dots, say("대화 메뉴")) {
+            MenuLines([
                 [
                     MenuItem(say("프로젝트 대화 열기"), .talk, chosen: part.wrappedValue == .talk) { part.wrappedValue = .talk },
                     MenuItem(say("새 스레드"), .write) { go(.room(name, .fresh)) },
@@ -54,9 +54,8 @@ public struct RoomDots: View {
                     MenuItem(say("기억"), .plain, chosen: part.wrappedValue == .know) { part.wrappedValue = .know },
                     MenuItem(say("이 프로젝트에서 만든 것"), .made) { go(.made(in: name)) },
                 ],
-            ] + acts.groups + more
+            ] + acts.groups + more)
         }
-        .fixedSize()
     }
 
     private var acts: ProjectActs {

@@ -15,7 +15,6 @@ struct BookingStart: View {
     @State private var when: WhenDraft?
     @State private var more = BookingMore()
     @State private var draft: BookingDraft?
-    @State private var ideas: [BookingIdeas] = []
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
 
     var body: some View {
@@ -23,10 +22,10 @@ struct BookingStart: View {
             field
             if !said.isEmpty { read }
             DeskRows(sayOne("예시")) {
-                ForEach(shown) { idea in
+                ForEach(shown, id: \.name) { idea in
                     Button { (text, isTyping) = (idea.text, true) } label: {
                         HStack(spacing: 0) {
-                            Text(idea.title).type(14, .medium).lineLimit(1).frame(width: 128, alignment: .leading)
+                            Text(idea.name).type(14, .medium).lineLimit(1).frame(width: 128, alignment: .leading)
                             Text(idea.text).type(13).foregroundStyle(Tone.muted).lineLimit(1)
                             Spacer(minLength: 0)
                         }
@@ -39,15 +38,18 @@ struct BookingStart: View {
             if manner == .detail { DeskRows { DeskGo { go(.plan(PlanView.new)) } label: { Text(say("하나씩 정해서 기능 붙이기")).type(14, .medium) } } }
         }
         .onAppear { isTyping = true }
-        .task { ideas = await plop.auto.ideas() }
         .task { await plop.projects.cards.watch() }
         .task { await plop.settings.engines.watch() }
         .task(id: form) { await look() }
     }
 
     /// 간단히 볼 때는 앞의 몇 가지만.
-    private var shown: [BookingIdeas.Item] {
-        let all = ideas.flatMap(\.items)
+    private var shown: [(name: String, text: String)] {
+        let all = [
+            (say("아침 브리핑"), say("매일 아침 8시에 오늘 일정과 날씨 정리해 줘")), (say("메일 요약"), say("평일 오후 5시에 오늘 온 메일 중 답해야 할 것만 추려 줘")),
+            (say("주간 돌아보기"), say("매주 일요일 저녁 8시에 이번 주 한 일과 다음 주 할 일 정리해 줘")), (say("구독 점검"), say("매월 1일 아침 9시에 이번 달 나갈 구독과 결제 정리해 줘")),
+            (say("깨진 시험 보기"), say("평일 아침 9시에 깨진 시험이 있으면 까닭 찾아 고쳐 줘")), (say("변경 기록"), say("매주 금요일 오후 5시에 이번 주 바뀐 것을 변경 기록으로 써 줘")),
+        ]
         return manner == .detail ? all : Array(all.prefix(4))
     }
 

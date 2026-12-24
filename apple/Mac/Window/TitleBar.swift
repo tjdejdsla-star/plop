@@ -35,20 +35,16 @@ struct TitleBar: View {
     // MARK: 왼쪽
 
     @ViewBuilder private var lead: some View {
-        Button {
-            spin += 1
-            studio.pick(.home)
-        } label: {
-            HStack(spacing: 0) {
-                WaterLogo(height: 20, spin: spin)
-                Image("Wordmark").resizable().scaledToFit().frame(height: 20).foregroundStyle(Tone.strong)
-            }
-            .frame(height: 32)
-            .contentShape(Rectangle())
+        // 누르면 방울이 한 바퀴 돈다. 홈은 왼쪽 메뉴에 있다
+        HStack(spacing: 0) {
+            WaterLogo(height: 20, spin: spin)
+            Image("Wordmark").resizable().scaledToFit().frame(height: 20).foregroundStyle(Tone.strong)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(say("홈"))
-        .tip(say("홈"), Deed.home.sign)
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .onTapGesture { spin += 1 }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "plop"))
         .padding(.trailing, 10)
         DeskButton(.back, say("뒤로"), size: 12, side: 27, keys: Deed.back.sign) { studio.back() }.disabled(!studio.canGoBack)
         DeskButton(.next, say("앞으로"), size: 12, side: 27, keys: Deed.forward.sign) { studio.forward() }.disabled(!studio.canGoAhead)
@@ -60,7 +56,8 @@ struct TitleBar: View {
     private var projects: some View {
         DeskMenu(say("프로젝트 고르기")) {
             [
-                (plop.projects.cards.value ?? []).map { card in MenuItem(card.name) { studio.go(.room(card.name)) } },
+                (plop.projects.cards.value ?? []).map { card in MenuItem(card.name) { studio.go(.room(card.name)) } }
+                    + (plop.threads.board.rooms[""]?.isEmpty == false ? [MenuItem(say("그 밖의 일")) { studio.go(.room("")) }] : []),
                 [MenuItem(say("새 프로젝트")) { studio.over = .project }],
             ]
         } face: {
@@ -123,20 +120,18 @@ private struct WindowLook: View {
     @AppStorage(Floor.shareKey) private var share = Fit.usualShare
 
     var body: some View {
-        DeskMenu(.filter, say("화면 구성")) {
-            [
-                [
-                    MenuItem(studio.isQuiet ? say("나란히 보기") : say("대화에 집중")) { studio.flipQuiet() },
-                    MenuItem(say("기본 너비로 되돌리기")) { (list, share) = (Double(Fit.usualList), Fit.usualShare) },
-                ],
-                Taste.Light.allCases.map { kind in MenuItem(kind.name, chosen: light == kind) { light = kind } },
-                [
-                    MenuItem(say("모든 스레드 보기")) { studio.openAll() },
-                    MenuItem(say("단축키와 상태 안내")) { studio.over = .keys },
-                ],
-            ]
+        BareMenu(.filter, say("화면 구성")) {
+            Button(studio.isQuiet ? say("나란히 보기") : say("대화에 집중")) { studio.flipQuiet() }
+            Button(say("기본 너비로 되돌리기")) { (list, share) = (Double(Fit.usualList), Fit.usualShare) }
+            Divider()
+            Picker(say("화면"), selection: $light) {
+                Text(say("시스템 설정")).tag(Taste.Light.system)
+                Text(say("밝게")).tag(Taste.Light.light)
+                Text(say("어둡게")).tag(Taste.Light.dark)
+            }
+            Button(say("모든 스레드와 작업 탭")) { studio.openAll() }
+            Button(say("단축키와 상태 안내")) { studio.over = .keys }
         }
-        .fixedSize()
     }
 }
 

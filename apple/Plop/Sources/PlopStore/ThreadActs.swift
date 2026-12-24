@@ -185,11 +185,12 @@ extension Plop {
         switch act {
         case .delete: delete(memos: [memo])
         case .fold: fold(memos: [memo])
-        case .unfold: change(memo, call) { $0.state = .kept }
-        case .unremind: change(memo, call) { $0.reminder = nil }
-        case .later: change(memo, call) { $0.state = .kept }
+        case .unfold: change(memo, call, Self.onMac(say("다시 담았어요"))) { $0.state = .kept }
+        case .unremind: change(memo, call, Self.onMac(say("알림을 취소했어요"))) { $0.reminder = nil }
+        case .later: change(memo, call, Self.onMac(say("나중에 다시 꺼낼게요"))) { $0.state = .kept }
         case .seen: change(memo, call) { $0.isFresh = false }
-        case .relook: change(memo, call) { $0.state = .reading }
+        case .relook: change(memo, call, say("다시 볼게요")) { $0.state = .reading }
+        case .unapply: change(memo, call, Self.onMac(say("되돌렸어요"))) { $0.state = .kept }
         default: change(memo, call) { _ in }
         }
     }
@@ -198,18 +199,25 @@ extension Plop {
     public func rename(memo: Int, _ title: String) { change(memo, API.rename(memo: memo, title)) { $0.title = title } }
     public func write(memo: Int, _ text: String) { change(memo, API.write(memo: memo, text)) { ($0.note, $0.said) = (text, text) } }
 
-    func change(_ memo: Int, _ call: Call, _ edit: @escaping (inout Memo) -> Void) {
-        act(
-            call,
-            memos.page.cover { page in
-                if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
-            },
-            memos.cover(memo, edit))
+    /// saying 이 있으면 본체의 말 대신 그것을 말한다.
+    func change(_ memo: Int, _ call: Call, _ saying: String? = nil, _ edit: @escaping (inout Memo) -> Void) {
+        let page = memos.page.cover { page in
+            if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
+        }
+        let open = memos.cover(memo, edit)
+        act(call, saying: saying, isSeen: saying != nil) { echo in
+            page(echo != nil)
+            open(echo != nil)
+        }
     }
 
     /// 메모에 말을 걸거나, 메모로 일을 시작하거나, 다시 알려 달라고 한다. 답으로 온 메모를 그대로 보인다.
-    public func tell(memo query: Query<Memo>) {
-        Task { if let new = await get(query) { memos.arrive(new) } }
+    public func tell(memo query: Query<Memo>, saying: String? = nil) {
+        Task {
+            guard let new = await get(query) else { return }
+            memos.arrive(new)
+            if let saying { tell(saying) }
+        }
     }
 
     public func add(memo text: String, url: URL? = nil, files: [Line.Attachment] = []) async -> Memo? {

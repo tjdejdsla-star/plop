@@ -58,8 +58,8 @@ private struct BenchColumn: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
-        .background {
-            Button(say("스레드 찾기")) { isTyping = true }.keyboardShortcut("f", modifiers: [.option, .command]).opacity(0).accessibilityHidden(true)
+        .onChange(of: board.wantsFind, initial: true) {
+            if board.wantsFind { (isTyping, board.wantsFind) = (true, false) }
         }
     }
 

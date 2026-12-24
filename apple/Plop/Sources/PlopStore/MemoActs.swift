@@ -55,19 +55,20 @@ extension Plop {
     // MARK: 찾아 온 것
 
     /// 지금 더 찾아본다.
-    public func findTips() { act(API.moreTips, memos.tips.cover { $0.isBusy = true }) }
+    public func findTips() { act(API.moreTips, saying: Self.onMac(say("찾아볼게요. 찾으면 여기에 두어요")), isSeen: Self.onMac("") != nil) { [cover = memos.tips.cover { $0.isBusy = true }] in cover($0 != nil) } }
 
     public func keep(tip: Tip) {
-        act(API.tip(tip.id, .keep), memos.tips.cover { page in
+        let cover = memos.tips.cover { page in
             page.fresh.removeAll { $0.id == tip.id }
             page.hidden.removeAll { $0.id == tip.id }
             page.kept.insert(tip, at: 0)
-        })
+        }
+        act(API.tip(tip.id, .keep), saying: say("메모에 담았어요")) { cover($0 != nil) }
     }
 
     /// 관심 없다고 넘긴다. 되돌리는 자리가 화면 아래에 늘 있어 따로 묻지 않는다.
     public func hide(tip: Tip) {
-        later(say("관심 없는 것으로 넘겼어요"), API.tip(tip.id, .hide), memos.tips.cover { page in
+        later(Self.onMac(say("덜 찾아올게요")) ?? say("관심 없음으로 넘겼어요"), API.tip(tip.id, .hide), memos.tips.cover { page in
             page.fresh.removeAll { $0.id == tip.id }
             page.kept.removeAll { $0.id == tip.id }
             page.hidden.insert(tip, at: 0)
@@ -75,9 +76,10 @@ extension Plop {
     }
 
     public func unhide(tip: Tip) {
-        act(API.tip(tip.id, .unhide), memos.tips.cover { page in
+        let cover = memos.tips.cover { page in
             page.hidden.removeAll { $0.id == tip.id }
             page.fresh.insert(tip, at: 0)
-        })
+        }
+        act(API.tip(tip.id, .unhide), saying: say("되돌렸어요")) { cover($0 != nil) }
     }
 }

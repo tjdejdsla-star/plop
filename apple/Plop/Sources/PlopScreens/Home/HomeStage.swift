@@ -136,7 +136,7 @@ struct HomeStage: View {
     private var bar: some View {
         // Mac 의 쓰는 칸은 위를 스스로 비운다
         VStack(spacing: pick(0, Space.small)) {
-            if Taste.isMac, isFirstDay { HomeStarters(pen: pen) }
+            if Taste.isMac, isFirstDay, Novel.first.isIn { HomeStarters(pen: pen) }
             HomeNotes(plop: plop, tellsState: !isOff)
             WriteBar(.home) { sent($0) }
         }

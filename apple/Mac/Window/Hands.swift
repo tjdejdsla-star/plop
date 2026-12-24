@@ -76,7 +76,11 @@ struct Hands {
         case .find: studio.over = .find
         case .settings: studio.go(.settings(nil))
         case .help: studio.go(.help)
+        case .keys: studio.go(.settings(.about, at: "/keys"))
         case .projects: studio.go(.projects)
+        case .record: studio.openTalk()
+        case .bench: studio.openAll()
+        case .all, .findThread: findThread(deed == .all)
         case .nextTurn: nextTurn()
         case .nextTab: tab(1)
         case .lastTab: tab(-1)
@@ -117,10 +121,42 @@ struct Hands {
     var canStop: Bool { studio.thread.map { plop?.threads.open($0).canStop == true } ?? (isHome && plop?.home.answering != nil) }
     private var isHome: Bool { studio.scene.main == .home }
 
-    /// 보고 있는 프로젝트의 새 스레드로.
+    /// 스레드와 방이면 그 프로젝트의 새 스레드, 메모면 새 메모, 그 밖에는 홈의 쓰는 칸.
     private func newThread() {
-        if studio.isAtDesk { studio.start(in: plop.flatMap(studio.project)) } else { studio.go(.newThread()) }
+        if studio.isAtDesk { return studio.start(in: plop.flatMap(studio.project)) }
+        studio.over = nil
+        if studio.scene.menu == .memos {
+            plop?.pens[.memo(0)].isTyping = true
+        } else {
+            studio.pick(.home)
+            plop?.pens[.home].isTyping = true
+        }
     }
+
+    /// 모든 스레드의 화면이면 그 찾는 칸에 커서를, 아니면 찾기 창을. isOpening 이면 그 화면부터 연다.
+    private func findThread(_ isOpening: Bool) {
+        if isOpening { studio.openAll() }
+        guard studio.scene.main == .bench, studio.over == nil else { return studio.over = .find }
+        plop?.threads.board.wantsFind = true
+    }
+
+    // MARK: esc
+
+    /// 펴 둔 것을 하나씩 거둔다: 좁은 창에서 편 목록, 대화에 집중, 살펴보기 위에 연 것. 거둘 것이 없으면 하던 일을 멈춘다.
+    func retreat() {
+        if studio.isListFirst {
+            studio.flipList()
+        } else if studio.isQuiet {
+            studio.flipQuiet()
+        } else if isDeep {
+            studio.aside.back(studio.thread ?? subject)
+        } else {
+            stop()
+        }
+    }
+
+    var canRetreat: Bool { studio.isListFirst || studio.isQuiet || isDeep || canStop }
+    private var isDeep: Bool { Fit(studio).hasSide && !studio.aside.look(studio.thread ?? subject).stack.isEmpty }
 
     private func look(_ part: Aside.Part) {
         guard let id = subject else { return }

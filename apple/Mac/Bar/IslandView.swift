@@ -121,7 +121,7 @@ private struct IslandHead: View {
                 .buttonStyle(.plain)
         } else {
             HStack(spacing: 7) {
-                Glyph(.plop, isOpen ? 14 : 13).foregroundStyle(.white)
+                Glyph(.plop, isOpen ? 11.5 : 10.7).foregroundStyle(.white)
                 if isOpen { Text(phase).island(11, .semibold, 0.78).fixedSize() }
                 if isOpen, case .going(let one) = face, let ai = one.ai { EngineDot(ai.dot, side: 7) }
             }

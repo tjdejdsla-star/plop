@@ -22,16 +22,14 @@ struct Floor: View {
         HStack(spacing: 0) {
             if fit.hasList, let place = studio.scene.list {
                 ListPane(studio: studio, place: place).frame(width: fit.list)
-                DeskGrip(say("목록 너비"), width: fit.list) { list = Double(min(410, max(224, $0 ?? Fit.usualList))) }
+                DeskGrip(say("목록"), width: fit.list) { list = Double(min(410, max(224, $0 ?? Fit.usualList))) }
             }
-            if fit.hasMain { main(fit).frame(width: fit.main) }
+            main(fit).frame(width: fit.main)
             if fit.hasSide {
-                if fit.hasMain {
-                    DeskGrip(say("살펴보기 너비"), width: fit.side, isTrailing: true) { width in
-                        share = width.map { min(0.72, max(0.27, $0 / max(fit.room, 1))) } ?? Fit.usualShare
-                    }
+                DeskGrip(say("검토 창"), width: fit.side, isTrailing: true) { width in
+                    share = width.map { min(0.72, max(0.27, $0 / max(fit.room, 1))) } ?? Fit.usualShare
                 }
-                AsidePane(studio: studio, width: fit.side).deskPane().frame(width: fit.side)
+                AsidePane(studio: studio, width: fit.side).frame(width: fit.side).deskPane()
             }
         }
         .padding(.leading, studio.isSolo ? Fit.gap : 0)
@@ -56,14 +54,22 @@ struct Floor: View {
     @ViewBuilder private func main(_ fit: Fit) -> some View {
         if studio.scene.main == .home {
             HomeView()
+        } else if isBlank {
+            Blank(say("아직 프로젝트가 없어요"), .tray) {
+                GlassButton(say("맡기러 가기"), size: .small) {
+                    studio.go(.home)
+                    plop.pens[.home].isTyping = true
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .deskPane()
         } else if studio.scene.menu == .made, let place = studio.scene.main, let made = MadePane.Made(place, plop) {
-            MadePane(studio: studio, made: made, width: fit.main).id(place).environment(\.leave, leave(fit)).deskPane()
+            MadePane(studio: studio, made: made, width: fit.main).id(place).deskPane()
         } else {
             VStack(spacing: 0) {
                 if studio.isAtDesk, !studio.isSolo { TabStrip(studio: studio, width: fit.main) }
                 if let place = studio.scene.main {
                     PlaceView(place).id(place.face)
-                        .environment(\.leave, leave(fit))
                         .environment(\.newProject) { studio.over = .project }
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
@@ -78,9 +84,9 @@ struct Floor: View {
         }
     }
 
-    /// 목록이 곁에 없는 좁은 창에서만 돌아갈 데가 있다. 스레드와 방은 제목 막대의 단추로 목록을 편다.
-    private func leave(_ fit: Fit) -> Leave? {
-        studio.scene.list != nil && !fit.hasList && !studio.isAtDesk ? Leave { studio.leaveMain() } : nil
+    /// 프로젝트도 스레드도 아직 없다.
+    private var isBlank: Bool {
+        studio.isAtDesk && !studio.isSolo && studio.scene.main == nil && plop.projects.cards.value?.isEmpty == true && plop.threads.bench.value?.isEmpty == true
     }
 }
 
@@ -114,8 +120,7 @@ private struct ListPane: View {
             // 고른 다음부터 화살표로 위아래 스레드를 볼 수 있게
             isHere = place == .bench
         })
-        // 목록과 나란히 놓을 수 없는 좁은 창에서는 고르지 않는다. 고르면 목록이 바로 가려진다
-        .environment(\.lands, studio.width < Extent.rail + 224 + 470 ? nil : Go { studio.fill($0) })
+        .environment(\.lands, Go { studio.fill($0) })
         .environment(\.leave, place == studio.scene.menu.first ? nil : Leave { studio.leaveList() })
         .focusable(place == .bench)
         .focused($isHere)

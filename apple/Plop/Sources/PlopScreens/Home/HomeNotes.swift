@@ -137,12 +137,16 @@ private struct HeldNote: View {
 
 private struct NoteMenu: View {
     let groups: () -> [[MenuItem]]
-    @State private var open = false
 
     init(_ groups: @escaping () -> [[MenuItem]]) { self.groups = groups }
 
     var body: some View {
-        GlassButton(.dots, say("더 보기"), size: .small) { open.toggle() }.popup($open) { MenuList(groups()) }
+        Menu { MenuLines(groups()) } label: { Glyph(.dots, 14).foregroundStyle(Tone.muted).frame(width: 32, height: 32).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(say("더 보기"))
+            .accessibilityLabel(say("더 보기"))
     }
 }
 
