@@ -55,10 +55,7 @@ struct MemoDesk: View {
                     isAsking = false
                 }
             } else if memo.state != .reading {
-                DeskAsk(say("생각 덧붙이기")) { words in
-                    plop.add(words: words, to: id)
-                    return true
-                }
+                DeskAsk(say("생각 덧붙이기")) { await plop.add(words: $0, to: id) }
             }
         }
     }

@@ -52,17 +52,6 @@ public struct StartScene<Mark: View, Middle: View, Acts: View>: View {
     private static var width: CGFloat { 420 }
 }
 
-/// 나란한 두 단추. 글이 아주 크면 위아래로 놓는다.
-struct Halves<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var size
-
-    var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.small)) : AnyLayout(HStackLayout(spacing: Space.small))
-        layout { content }
-    }
-}
-
 /// 장면 가운데의 그림.
 public struct StartMark: View {
     private let icon: Icon

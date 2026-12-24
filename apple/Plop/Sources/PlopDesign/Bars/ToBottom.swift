@@ -6,13 +6,15 @@ public extension View {
     /// `@State private var place = ScrollPosition()` 으로 시작한다. 처음부터 `edge: .bottom` 을 주면 글이 늘 때 따라가지 않는다.
     /// `ScrollView { … }.toBottom($place).bottomBar { … }`
     /// last 는 맨 아래에 있는 것의 이름. 위를 읽는 동안 이것이 바뀌면 단추가 "새 말"이 된다.
-    func toBottom(_ place: Binding<ScrollPosition>, away: CGFloat = 160, last: String? = nil) -> some View {
-        modifier(ToBottom(place: place, away: away, last: last))
+    /// from 이 `.top` 이면 위에서 읽어 내려가는 글이다. 저절로 옮기지 않고 단추만 띄운다.
+    func toBottom(_ place: Binding<ScrollPosition>, from start: UnitPoint = .bottom, away: CGFloat = 160, last: String? = nil) -> some View {
+        modifier(ToBottom(place: place, start: start, away: away, last: last))
     }
 }
 
 private struct ToBottom: ViewModifier {
     @Binding var place: ScrollPosition
+    let start: UnitPoint
     let away: CGFloat
     let last: String?
     @State private var far = false
@@ -23,8 +25,8 @@ private struct ToBottom: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($place)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(start, for: .initialOffset)
+            .defaultScrollAnchor(start, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Reach.self) { space in
                 // containerSize 는 막대와 글자판에 가려진 곳을 뺀 높이다
@@ -34,6 +36,7 @@ private struct ToBottom: ViewModifier {
                 return Reach(far: left > away, isLow: left < 1, hidden: max(space.contentSize.height - page, 0), page: page)
             } action: { old, now in
                 look(now.far)
+                guard start == .bottom else { return }
                 // 다 보이던 짧은 대화는 맨 위에 붙들려 있다. 글자판이 올라오거나 글이 들어와 넘치면 맨 아래로 옮긴다.
                 // 아이폰에서는 새 높이가 스크롤 상자에 적히기 전이라 다음 차례에 옮겨야 듣는다
                 if old.hidden < 1, now.hidden >= 1 {

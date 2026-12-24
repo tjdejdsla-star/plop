@@ -87,7 +87,7 @@ private struct SettingScroll<Content: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let name { PageName(name, gap: 0) }
                     if let lead, !isMac {
-                        Text(lead).type(.value).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                        Text(lead).type(.value, tight: true).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     }
                     content
                 }

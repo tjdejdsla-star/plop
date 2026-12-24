@@ -11,6 +11,7 @@ public struct MemoView: View {
     @State private var isAsking = false
     /// 이 메모로 맡긴 말. 어느 스레드가 됐는지 알게 되면 그리로 간다.
     @State private var sent: Line?
+    @State private var place = ScrollPosition()
     /// 보는 동안 지워졌다. 되돌리면 다시 보인다.
     @State private var isGone = false
     @Environment(Plop.self) private var plop
@@ -27,7 +28,11 @@ public struct MemoView: View {
                 Blank(say("이 메모는 이제 없어요"), .memo).frame(maxHeight: .infinity, alignment: .top)
             } else {
                 Loaded(shelf) { memo in
-                    Column(width: Extent.reading) { MemoBody(memo: memo, hand: hand) }.bottomBar { bar(memo) }
+                    Column(width: Extent.reading) { MemoBody(memo: memo, hand: hand) }
+                        .toBottom($place, from: .top)
+                        .bottomBar { bar }
+                        // 덧붙인 말도 그 답도 맨 아래에 놓인다
+                        .onChange(of: memo.lines.count) { withAnimation(.easeOut(duration: 0.3)) { place.scrollTo(edge: .bottom) } }
                 } wait: {
                     MemoWait()
                 }
@@ -51,14 +56,14 @@ public struct MemoView: View {
         }
     }
 
-    @ViewBuilder private func bar(_ memo: Memo) -> some View {
+    @ViewBuilder private var bar: some View {
         if isAsking {
             WriteBar(.memo(id), say("이 메모로 할 일을 적어 주세요")) {
                 sent = $0
                 isAsking = false
             }
         } else {
-            NoteBar(memo: memo)
+            NoteBar(memo: id)
         }
     }
 

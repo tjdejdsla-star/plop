@@ -110,7 +110,7 @@ struct TroubleLines: View {
             HStack(spacing: 10) {
                 if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).frame(width: 8).accessibilityHidden(true) }
                 Text(problem.text).type(.row, pick(.medium, .regular), tight: true).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 8)
                 if let label = problem.fixLabel { GlassButton(label, size: .small) { plop.fix(problem: problem.id) } }
             }
             .padding(.horizontal, Space.row)

@@ -30,6 +30,8 @@ public struct Engine: Readable, Identifiable {
     public var fixLabel: String?
     public var isBusy: Bool
     public var isHidden: Bool
+    /// 이 AI 를 잇는 길이 따로 있다. 덧붙인 계정과 로컬 모델에는 없다.
+    public var hasWay: Bool
     /// 본체가 일을 맡길 수 있다고 보는 것. 로그인이 남은 것도 든다.
     public var isUsable: Bool
     /// 사용량이 다 되어 쉬는 때까지.
@@ -52,6 +54,7 @@ public struct Engine: Readable, Identifiable {
         fixLabel = way["action"]["label"].line
         isBusy = way["busy"].on || json["busy"].on
         isHidden = way["hide"].on
+        hasWay = way["state"].text != nil
         isUsable = json["ok"].on
         restsUntil = json["rest_until"].date ?? json["cool"].date
         restLine = json["rest"].line

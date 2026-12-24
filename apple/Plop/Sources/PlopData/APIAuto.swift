@@ -25,10 +25,11 @@ extension API {
         Query(
             post(
                 "/memos",
-                [
-                    "text": .string(text), "url": JSON(url?.absoluteString),
-                    "files": .array(files.map { ["name": .string($0.name), "type": .string($0.type), "data": .string($0.data.base64EncodedString())] }),
-                ], patience: files.isEmpty ? 30 : 300), at: "item")
+                ["text": .string(text), "url": JSON(url?.absoluteString), "files": carried(files)], patience: files.isEmpty ? 30 : 300), at: "item")
+    }
+
+    private static func carried(_ files: [Line.Attachment]) -> JSON {
+        .array(files.map { ["name": .string($0.name), "type": .string($0.type), "data": .string($0.data.base64EncodedString())] })
     }
 
     /// 메모로 일을 시작한다. 다른 곳에 쓰는 생각이면 몇 번째인지 말고 그 말을 보낸다.
@@ -42,7 +43,9 @@ extension API {
         Query(post("/memos/\(memo)/apply", ["to": "remind", "line": .string(words)], patience: 40), at: "item")
     }
 
-    public static func say(memo: Int, _ text: String) -> Query<Memo> { Query(post("/memos/\(memo)/note", ["text": .string(text)]), at: "item") }
+    public static func say(memo: Int, _ text: String, files: [Line.Attachment] = []) -> Query<Memo> {
+        Query(post("/memos/\(memo)/note", ["text": .string(text), "files": carried(files)], patience: files.isEmpty ? 30 : 300), at: "item")
+    }
 
     public enum MemoAct: String, Sendable {
         /// 접으면 목록에서 빠지고 접은 것에 남는다.
