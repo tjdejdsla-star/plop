@@ -69,8 +69,10 @@ function Words($h) {
 }
 
 # ---- 누르기
+# 사람 손처럼 잠깐 누르고 있는다. 누르자마자 떼면 창이 글쇠를 읽을 때 Ctrl 이 이미 떨어져 있을 수 있다
 function Press-Keys([byte[]]$keys) {
     foreach ($k in $keys) { [Win]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 40
     [array]::Reverse($keys)
     foreach ($k in $keys) { [Win]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
 }

@@ -142,6 +142,7 @@ function Wide-Window {
     Fresh-Window
     $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 40, 40, 1840, 940, 0x14)
     Start-Sleep 2
+    Front-Window
 }
 function Grown($times, $why) {
     $null = Until { [math]::Abs((First-Box).Current.BoundingRectangle.Height / $tall - $times) -lt 0.05 } { "${why}: 바라는 것 $times 배, 지금 $([math]::Round((First-Box).Current.BoundingRectangle.Height / $tall, 2)) 배" } 5
