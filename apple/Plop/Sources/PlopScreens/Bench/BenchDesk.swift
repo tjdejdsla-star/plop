@@ -241,7 +241,7 @@ private struct BenchLine: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(row.title).type(14, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
-                if !row.draft.isEmpty { DraftSign() }
+                DraftSign(row: row)
             }
             if let line = row.line { Text(line).type(13).foregroundStyle(Tone.muted).lineLimit(1) }
             let words = [row.project, row.maker].compactMap(\.self).joined(separator: " · ")

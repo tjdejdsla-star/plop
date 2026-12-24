@@ -62,6 +62,11 @@ private struct ToBottom: ViewModifier {
                 guard isMac else { return }
                 held.foot = foot
                 look()
+                // 막대가 높아지면 글도 따라 내려가는데, 끝난 뒤의 소식이 이 앞에 와 있을 때가 있다. 자리를 잡은 뒤 다시 본다
+                if far { Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    look()
+                } }
             }
             .onChange(of: last) { if far, sign != nil { hasNews = true } }
             .livelyScroll()

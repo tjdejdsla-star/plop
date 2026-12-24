@@ -68,16 +68,7 @@ struct PileHead: View {
         .padding(.leading, Space.medium)
     }
 
-    private var name: some View { PileName(name: title, count: pile.rows.count) }
-
-    /// 머리만 보고도 무엇이 모였는지 알게 적는다.
-    private var title: String {
-        switch pile.id {
-        case .pinned: say("고정됨")
-        case .phase(.done): say("지난 스레드")
-        default: pile.name
-        }
-    }
+    private var name: some View { PileName(name: pile.title, count: pile.rows.count) }
     #endif
 
     private func chevron(_ size: CGFloat, _ tone: Color) -> some View {
@@ -98,6 +89,17 @@ struct PileHead: View {
         default: return false
         }
         return true
+    }
+}
+
+extension Bench.Pile {
+    /// 머리만 보고도 무엇이 모였는지 알게 적는다.
+    var title: String {
+        switch id {
+        case .pinned: say("고정됨")
+        case .phase(.done): say("지난 스레드")
+        default: name
+        }
     }
 }
 
