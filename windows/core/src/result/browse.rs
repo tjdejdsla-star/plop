@@ -157,7 +157,7 @@ fn raw(at: &Spot) -> Res {
 
 // ---------------------------------------------------------------- 찾기
 fn search(at: &Spot, rq: &Rq) -> Res {
-    let word = rq.q("q").unwrap_or("").trim().to_lowercase();
+    let word = nfc(rq.q("q").unwrap_or("").trim()).to_lowercase();
     if word.is_empty() || word.chars().count() > 200 {
         return bad(400, if word.is_empty() { "찾을 말(q)이 비어 있어요." } else { "찾을 말이 너무 길어요." });
     }
@@ -174,7 +174,7 @@ fn search(at: &Spot, rq: &Rq) -> Res {
             left.extend(inside(&path, &rel));
             continue;
         }
-        if names.len() < NAMES && files::name(&path).to_lowercase().contains(&word) {
+        if names.len() < NAMES && nfc(&files::name(&path)).to_lowercase().contains(&word) {
             names.push(json!(rel));
         }
         if let Some(text) = text(&path).filter(|_| !is_secret(&format!("/{rel}"))) {

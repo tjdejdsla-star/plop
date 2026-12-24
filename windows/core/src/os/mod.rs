@@ -223,6 +223,11 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     hands::reveal(path)
 }
 
+/// 화면을 찍은 그림이라고 적혀 있나(이름이 바뀌어도 안다). macOS 만 적어 둔다.
+pub fn is_screenshot(path: &Path) -> bool {
+    imp::is_screenshot(path)
+}
+
 /// 휴지통으로 보낸다(되살릴 수 있게). 휴지통이 없는 드라이브면 지우지 않고 까닭을 준다.
 pub fn trash(path: &Path) -> Result<(), String> {
     hands::trash(path)

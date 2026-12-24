@@ -128,6 +128,11 @@ pub fn open(target: &str) -> Result<(), String> {
     Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// 이 운영체제는 적어 두지 않는다.
+pub fn is_screenshot(_: &Path) -> bool {
+    false
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     open(&path.parent().unwrap_or(path).to_string_lossy())
 }

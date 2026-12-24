@@ -328,6 +328,14 @@ pub fn hear_ctrl_c() {}
 /// 판은 앱 묶음의 Info.plist 에 적혀 있어 따로 적어 둘 곳이 없다.
 pub fn note_version(_version: &str) {}
 
+/// 찍을 때 macOS 가 파일에 붙여 두는 쪽지가 있나.
+pub fn is_screenshot(path: &Path) -> bool {
+    const NOTE: &CStr = c"com.apple.metadata:kMDItemIsScreenCapture";
+    let Ok(raw) = CString::new(path.as_os_str().as_bytes()) else { return false };
+    // SAFETY: 끝이 0 인 이름 둘을 주고, 받을 자리 없이 길이만 묻는다
+    unsafe { libc::getxattr(raw.as_ptr(), NOTE.as_ptr(), std::ptr::null_mut(), 0, 0, 0) >= 0 }
+}
+
 pub fn disk(path: &Path) -> Option<(u64, u64)> {
     let raw = CString::new(path.as_os_str().as_bytes()).ok()?;
     // SAFETY: 끝이 0 인 자리 이름과 0 으로 채운 자리를 준다

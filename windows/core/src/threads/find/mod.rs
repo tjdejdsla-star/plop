@@ -23,7 +23,7 @@ const KEY: &str = "found.key";
 /// 어디서도 찾지 않는 것: 비밀 파일, 숨은 폴더, 프로그램이 만든 찌꺼기. 자리 나눔은 / 로 바꿔서 본다.
 static NEVER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)(^|/)(\.[^/]+|~\$[^/]*|\$[^/]+|node_modules|site-packages|venv|__pycache__|AppData|Library|thumbs|cache|caches|build|dist|desktop\.ini|Thumbs\.db)(/|$)|(^|/)(secrets?|credentials?|id_[rd]sa[^/]*)(/|$)|\.(key|pem|p12|pfx|kdbx)$|token|oauth",
+        r"(?i)(^|/)(\.[^/]+|~\$[^/]*|\$[^/]+|node_modules|site-packages|venv|__pycache__|AppData|DerivedData|Pods|Library|thumbs|cache|caches|build|dist|desktop\.ini|Thumbs\.db)(/|$)|(^|/)(secrets?|credentials?|id_[rd]sa[^/]*)(/|$)|\.(key|pem|p12|pfx|kdbx|keychain(-db)?)$|token|oauth|\.(xcassets|photoslibrary)(/|$)",
     )
     .expect("고정 정규식")
 });

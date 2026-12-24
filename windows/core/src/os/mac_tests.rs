@@ -60,6 +60,15 @@ fn the_language_is_two_letters_and_hands_are_seen() {
 }
 
 #[test]
+fn a_screenshot_is_known_even_when_renamed() {
+    let file = crate::temp::folder("shot-note").join("가을.png");
+    std::fs::write(&file, b"x").unwrap();
+    assert!(!is_screenshot(&file));
+    let done = Command::new("/usr/bin/xattr").args(["-w", "com.apple.metadata:kMDItemIsScreenCapture", "1"]).arg(&file).status().unwrap();
+    assert!(done.success() && is_screenshot(&file));
+}
+
+#[test]
 fn whether_the_screen_is_locked_can_be_asked() {
     // 시험을 돌리는 사람이 화면을 잠가 두었을 수도 있다. 물어도 죽지 않으면 된다
     let _ = locked();

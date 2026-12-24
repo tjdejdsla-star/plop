@@ -195,6 +195,11 @@ pub fn open(target: &str) -> Result<(), String> {
     shell(std::ptr::null(), OsStr::new(target), None)
 }
 
+/// 이 운영체제는 적어 두지 않는다.
+pub fn is_screenshot(_: &Path) -> bool {
+    false
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     // 탐색기는 / 를 알아듣지 못하고, 없는 파일이면 엉뚱한 폴더를 연다
     let path = full(path)?;

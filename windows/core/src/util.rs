@@ -159,6 +159,11 @@ pub fn ext(p: impl AsRef<std::path::Path>) -> String {
     p.as_ref().extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
+/// 글자를 모아 쓴 꼴로. macOS 의 파일 이름은 한글이 자모로 풀려 있기도 해서, 이름과 말을 견줄 때는 먼저 모은다.
+pub fn nfc(s: &str) -> std::borrow::Cow<'_, str> {
+    icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(s)
+}
+
 /// 주소에 넣을 수 있게(%EA%B0%80 …).
 pub fn url_part(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
