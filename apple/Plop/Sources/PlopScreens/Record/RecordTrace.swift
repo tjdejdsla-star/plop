@@ -226,7 +226,7 @@ struct RecordNews: View {
             Button { go(.thread(place.id)) } label: {
                 HStack(spacing: 8) {
                     Text("\(Text(place.title).foregroundStyle(Tone.strong))\(Text(talk.text.isEmpty ? "" : " · \(talk.text)").foregroundStyle(Tone.faint))")
-                        .type(.sub)
+                        .type(.sub, tight: true)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                     Spacer(minLength: 4)

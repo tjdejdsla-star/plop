@@ -7441,6 +7441,16 @@
         }
       }
     },
+    "답하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answering"
+          }
+        }
+      }
+    },
     "답했어요": {
       "localizations": {
         "en": {
@@ -12243,6 +12253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add a thought"
+          }
+        }
+      }
+    },
+    "생각하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking"
           }
         }
       }
