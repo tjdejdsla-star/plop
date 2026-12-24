@@ -12,6 +12,7 @@ struct TalkHold<Content: View>: View {
     var isUp: (Bool) -> Void = { _ in }
     @ViewBuilder let content: Content
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View { content.bubbleMenu(plain, isMine: talk.kind == .me, note: isWhole ? note : nil, isUp: isUp) { isWhole ? groups : [] } }
 
@@ -29,7 +30,7 @@ struct TalkHold<Content: View>: View {
     }
 
     private var groups: [[MenuItem]] {
-        let words = BubbleHand.words(plain, plop, go) {
+        let words = BubbleHand.words(plain, plop, go, thud) {
             plop.pens[.home].cite(plain)
             plop.pens[.home].isTyping = true
         }

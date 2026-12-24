@@ -45,6 +45,8 @@ enum TalkSize {
     static let plop: CGFloat = 56
     static let words: CGFloat = 10
     static let answer: CGFloat = 10
+    /// 말풍선 없이 놓는 글은 줄마다 위아래로 줄 사이를 나눠 가져 그만큼 당긴다.
+    static let bare: CGFloat = -2
     static let side: CGFloat = 14
     static let gap: CGFloat = 16
     static let out: CGFloat = 0
@@ -261,5 +263,6 @@ private struct AnsweredLine: View {
             Text(given.question).type(.sub).foregroundStyle(Tone.faint).lineLimit(isWhole ? nil : lines).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .feel(isWhole)
     }
 }

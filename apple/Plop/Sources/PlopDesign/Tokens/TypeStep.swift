@@ -68,26 +68,34 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         }
     }
 
-    /// 설정한 글자 크기에 따른 배율. 작은 글은 많이, 이미 큰 제목은 조금 자란다.
+    /// 설정한 글자 크기에 따른 배율. 보통의 크기에서는 모두 함께, 손쉬운 사용의 크기에서는 이미 큰 제목이 덜 자란다.
     public func factor(_ size: DynamicTypeSize) -> CGFloat {
         let full = Self.growth(size)
         switch self {
         case .tag: return min(full, 1.6)
         case .sub, .row, .value, .pill, .action, .body, .ask, .plain, .aside: return full
-        case .head: return 1 + (full - 1) * 0.6
-        case .title, .big, .page, .number: return 1 + (full - 1) * 0.35
+        case .head: return Self.calm(full, 0.6)
+        case .title, .big, .page, .number: return Self.calm(full, 0.35)
         }
+    }
+
+    /// 줄 앞의 그림은 글보다 덜 자란다. 줄의 왼쪽 자리가 정해져 있다.
+    static func markFactor(_ size: DynamicTypeSize) -> CGFloat { 1 + (growth(size) - 1) * 0.6 }
+
+    private static func calm(_ full: CGFloat, _ share: CGFloat) -> CGFloat {
+        let less = 1 + (full - 1) * share
+        return pick(less, min(full, max(1.3, less)))
     }
 
     private static func growth(_ size: DynamicTypeSize) -> CGFloat {
         switch size {
-        case .xSmall: 0.9
-        case .small: 0.94
-        case .medium: 0.97
+        case .xSmall: 0.87
+        case .small: 0.91
+        case .medium: 0.96
         case .large: 1
-        case .xLarge: 1.1
-        case .xxLarge: 1.2
-        case .xxxLarge: 1.32
+        case .xLarge: 1.09
+        case .xxLarge: 1.18
+        case .xxxLarge: 1.3
         case .accessibility1: 1.5
         case .accessibility2: 1.7
         case .accessibility3: 1.95

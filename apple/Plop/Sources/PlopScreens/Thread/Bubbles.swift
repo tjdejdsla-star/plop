@@ -105,9 +105,6 @@ extension Look {
     static let talk: Look = {
         var look = Look.plop
         look.text = Tone.strong
-        #if os(iOS)
-        look.leading = 1.5625
-        #endif
         return look
     }()
 }

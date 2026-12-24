@@ -36,6 +36,8 @@ struct WideTab: View {
                     }
             }
             .id(first)
+        } else if root == .bench {
+            BenchAside()
         } else {
             Blank(say("왼쪽에서 골라 주세요"), paths.extra == nil ? paths.tab.icon : .grid).frame(maxHeight: .infinity).background(Tone.page)
         }

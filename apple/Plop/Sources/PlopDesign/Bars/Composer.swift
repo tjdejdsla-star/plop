@@ -16,6 +16,9 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
     private let tail: Tail
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.barMost) private var most
+    #if os(macOS)
+    @Environment(\.isEnabled) private var enabled
+    #endif
 
     /// isTall 은 높은 창에서 넉넉하게(Mac). isAimed 는 끌고 온 파일을 놓을 자리인 동안(Mac). foot 은 아래에 비울 만큼. top 은 판 안에서 글 위에 놓는 것(Mac 만).
     public init(
@@ -46,22 +49,29 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
     }
 
     #if os(macOS)
+    /// 위에 창이 떠 쓸 수 없는 동안에는 물러나 보인다. 글과 보내기는 반쯤, 단추 그림은 더 옅게.
     private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
         return VStack(alignment: .leading, spacing: isTall ? 13 : 7) {
-            top
-            field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: isTall ? 46 : 39, alignment: .topLeading)
+            Group {
+                top
+                field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: isTall ? 46 : 39, alignment: .topLeading)
+            }
+            .opacity(enabled ? 1 : 0.5)
             HStack(spacing: Space.tight) {
-                lead
-                more
-                Spacer(minLength: 0)
-                side
-                tail
+                Group {
+                    lead
+                    more
+                    Spacer(minLength: 0)
+                    side
+                }
+                .opacity(enabled ? 1 : 0.36)
+                tail.opacity(enabled ? 1 : 0.5)
             }
         }
         .padding(EdgeInsets(top: isTall ? 12 : 9, leading: 12, bottom: 10, trailing: 12))
         .background(Tone.card, in: shape)
-        .overlay { shape.strokeBorder(isAimed ? Tone.strong : open ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: isAimed ? 2 : 1).allowsHitTesting(false) }
+        .overlay { shape.strokeBorder(isAimed ? Tone.strong : open && enabled ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: isAimed ? 2 : 1).allowsHitTesting(false) }
     }
     #else
     private var plate: some View {

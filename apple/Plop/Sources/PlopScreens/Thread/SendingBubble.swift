@@ -11,6 +11,7 @@ struct SendingBubble: View {
     /// 못 보낸 말을 되돌려 놓을 쓰는 칸. 안 주면 그 말이 간 스레드의 것.
     var target: Target?
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
     @Environment(\.launch) private var launch
 
     private var line: PlopData.Line { sending.line }
@@ -52,7 +53,7 @@ struct SendingBubble: View {
     }
 
     private func groups(_ words: String) -> [[MenuItem]] {
-        let own = Array(BubbleHand.words(words, plop, go) {}.dropLast())
+        let own = Array(BubbleHand.words(words, plop, go, thud) {}.dropLast())
         guard case .failed = sending.state else { return [own] }
         return [own, [MenuItem(say("지우기"), .trash) { plop.discard(sending.id) }]]
     }
@@ -68,6 +69,7 @@ struct NotSent: View {
     var restored: () -> Void = {}
     /// 쓰던 글이 있어 되돌리지 못했다.
     @State private var isBlocked = false
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
@@ -95,7 +97,7 @@ struct NotSent: View {
     }
 
     private func button(_ words: String, _ weight: Font.Weight, _ tone: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(words).type(.tag, weight).foregroundStyle(tone).frame(minHeight: pick(30, 44)).contentShape(Rectangle()) }.buttonStyle(.plain)
+        Button { thud(); action() } label: { Text(words).type(.tag, weight).foregroundStyle(tone).frame(minHeight: pick(30, 44)).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }
 

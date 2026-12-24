@@ -19,6 +19,7 @@ struct GoingCard: View {
     private let isAnswered: Bool
     private let plop: Plop
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     private enum State { case going, queued, mine, failed, rest, done }
 
@@ -95,7 +96,7 @@ struct GoingCard: View {
                 .heldMenu { groups }
                 .accessibilityHint(say("과정을 펼쳐 봐요"))
             if state == .failed, !isAnswered {
-                Button { plop.retry(job: job) } label: {
+                Button { thud(); plop.retry(job: job) } label: {
                     Text(say("다시 하기")).type(.sub, .semibold).foregroundStyle(Tone.strong).padding(.vertical, 13).contentShape(Rectangle()).padding(.vertical, -13)
                 }
                 .buttonStyle(DimStyle())
@@ -165,7 +166,7 @@ struct GoingCard: View {
                 switch state {
                 case .going, .mine: dot(6)
                 case .done: Glyph(.check, 10, .semibold).foregroundStyle(Tone.trace)
-                case .failed: Text(verbatim: "!").font(.system(size: 12, weight: .bold)).foregroundStyle(Tone.muted)
+                case .failed: Glyph(.alert, 10, .bold).foregroundStyle(Tone.text)
                 case .queued, .rest: ring(7)
                 }
             }

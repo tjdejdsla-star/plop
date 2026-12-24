@@ -48,7 +48,7 @@ public struct ResultView: View {
             // 찾지 못한 일에는 이어서 말할 데가 없고, 대화 옆에서 보는 것은 그 대화에 답한다
             .bottomBar { if !isBeside, let page = plop.work.page(job: job).value { foot(page, outcome) } }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { menu(outcome) }.bareButtons()
+            if !isBeside || Novel.foot.isIn { BarMenu(.dots, say("더 보기")) { menu(outcome) }.bareButtons() }
         }
     }
 
@@ -66,9 +66,7 @@ public struct ResultView: View {
         ScrollViewReader { reader in
             Column(width: Extent.reading) {
                 BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
-                if let model = [page.finish?.worker, page.job.worker, page.job.pick?.worker].compactMap({ $0?.special }).first {
-                    Text(model).type(.sub).foregroundStyle(Tone.faint).padding(.top, 6 - Space.large - pick(0, 6)).padding(.bottom, Space.large + pick(0, 6))
-                }
+                under(page)
                 DraftsNote(outcome: outcome).padding(.top, -6).padding(.bottom, Space.large)
                 link.padding(.bottom, links ? Space.large : 0)
                 ResultBody(page: page, outcome: outcome)
@@ -83,6 +81,20 @@ public struct ResultView: View {
                 // 펼쳐진 다음이라야 갈 자리가 있다
                 Task { withAnimation(Move.small) { reader.scrollTo(ResultMore.story, anchor: .top) } }
             }
+        }
+    }
+
+    /// 제목 바로 아래: 따로 고른 모델, 맡길 때의 폴더와 권한, AI 가 바뀌었으면 그 한 줄.
+    @ViewBuilder private func under(_ page: JobPage) -> some View {
+        let model = [page.finish?.worker, page.job.worker, page.job.pick?.worker].compactMap { $0?.special }.first
+        if model != nil || page.job.basis != nil || page.job.handoff != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if let model { Text(model).type(.sub).foregroundStyle(Tone.faint).padding(.top, 6) }
+                if let basis = page.job.basis { BasisLines(basis).padding(.top, 12) }
+                if let handoff = page.job.handoff { HandoffLine(handoff: handoff).padding(.top, 12) }
+            }
+            .padding(.top, -Space.large - pick(0, 6))
+            .padding(.bottom, Space.large + pick(0, 6))
         }
     }
 
@@ -167,10 +179,17 @@ private struct ResultBody: View {
                 Text(outcome?.line ?? say("요약 없음")).type(.body).foregroundStyle(outcome?.line == nil ? Tone.faint : Tone.strong)
                 if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
             }
-            if let doc = (page.finish?.shows ?? page.shows).first(where: { $0.kind == .doc }) {
+            if let doc {
                 DocInline(show: doc, told: [page.job.title, page.finish?.head ?? outcome?.line].compactMap(\.self)).padding(.top, 4)
             }
         }
+    }
+
+    /// 볼 것에 글이 없으면 맨 앞의 파일이 글인지 본다.
+    private var doc: Show? {
+        if let doc = (page.finish?.shows ?? page.shows).first(where: { $0.kind == .doc }) { return doc }
+        guard let file = page.finish?.files.first, ["md", "markdown", "txt"].contains(file.name.split(separator: ".").last?.lowercased() ?? "") else { return nil }
+        return Show(file)
     }
 }
 
@@ -228,7 +247,7 @@ private struct ResultMore: View {
         if let verdict = report?.verdict, let words = verdict.text { part(verdict.label) { Text(words).type(.plain).foregroundStyle(Tone.muted) } }
         if let line = report?.review?.line { Text(line).type(.plain).foregroundStyle(Tone.muted) }
         if let proof = report?.evidence, !proof.isEmpty { part(say("확인한 것 \(max(proof.count, report?.evidenceCount ?? 0))가지")) { checked(proof) } }
-        if let said = page.result { part(say("AI 가 남긴 말")) { Snippet(Writing(said)) } }
+        if let said = page.result { part(say("AI 가 남긴 말")) { Snippet(Writing(said)).textLook(.said) } }
         if let asked = page.asked { part(say("내가 맡긴 말")) { Text(asked).type(.plain).foregroundStyle(Tone.muted).textSelection(.enabled) } }
         if !page.spent.isEmpty {
             part(say("쓴 양")) {
@@ -305,6 +324,7 @@ struct Fold<Inside: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(DimStyle())
+            .feel(open)
             if open { inside.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14).transition(.opacity) }
         }
     }

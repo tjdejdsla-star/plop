@@ -184,6 +184,7 @@ private struct Hold: ViewModifier {
             .environment(\.phoneHand, PhoneHand { [plop] in await Hand(plop: plop).run($0, $1) })
             .environment(\.isTour, isTour)
             .environment(\.stand, Go { place in drawer.close { paths.stand(place) } })
+            .environment(\.entered, paths.entered)
             .environment(\.go, Go { place in
                 if drawer.isOpen, !isWide, case .settings = place { return UIWindow.unveil { paths.go(place) } }
                 paths.go(place)

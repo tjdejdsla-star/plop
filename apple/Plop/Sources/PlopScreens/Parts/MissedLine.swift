@@ -38,7 +38,7 @@ struct MissedLine: View {
 /// 파일을 열지 못한 자리. 크게 볼 때는 까닭을, 대화 옆의 살펴보기 칸에서는 짧은 말만 보인다.
 struct StageFault: View {
     let words: String
-    var icon = Icon.retry
+    var icon = Icon.lost
     let again: () async -> Void
     #if os(macOS)
     @Environment(\.leafFoot) private var foot

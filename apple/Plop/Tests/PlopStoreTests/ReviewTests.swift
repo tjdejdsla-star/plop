@@ -1,5 +1,6 @@
 import Foundation
 import PlopData
+import Synchronization
 import Testing
 @testable import PlopStore
 
@@ -41,6 +42,16 @@ import Testing
         try await until("켠 것만 보낸다") { fake.calls(.post).contains { $0.path == "/site/4/pr/auto" } }
         let sent = body(fake.calls(.post).last { $0.path == "/site/4/pr/auto" })
         #expect(sent["merge"] == true && sent["fix"] == .null)
+    }
+
+    /// 화면은 값을 먼저 읽고 조금 뒤에 붙는다. 그 사이 아무도 들고 있지 않아도 같은 선반이어야 새 값이 왔을 때 다시 그린다.
+    @Test func what_was_read_before_watching_is_redrawn() async throws {
+        let (plop, _) = try await joined([:], answers: ["/site/4/pr": ["prs": [Self.pull]]])
+        let isRedrawn = Mutex(false)
+        withObservationTracking { _ = plop.work.pulls(job: 4).value } onChange: { isRedrawn.withLock { $0 = true } }
+        let watching = Task { await plop.work.pulls(job: 4).watch() }
+        defer { watching.cancel() }
+        try await until("먼저 읽은 화면이 안다") { isRedrawn.withLock { $0 } }
     }
 
     @Test func remarks_keep_replies_and_drop_empty_ones() async throws {

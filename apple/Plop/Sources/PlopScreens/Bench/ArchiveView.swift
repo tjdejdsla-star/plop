@@ -15,7 +15,7 @@ public struct ArchiveView: View {
         let isEmpty = plop.threads.archived.value?.isEmpty
         SettingsFrame(.archive) {
             SettingPage(say("보관한 스레드"), lead: isEmpty == true ? say("보관한 스레드가 없어요.") : nil) {
-                Loaded(plop.threads.archived) { all in
+                Loaded(plop.threads.archived, asLine: 0) { all in
                     VStack(spacing: 0) {
                         if !all.isEmpty {
                             if Taste.isMac { Field($word, Self.find, .search).padding(.bottom, Space.medium) }
@@ -54,8 +54,11 @@ private struct ArchiveRow: View {
         Row(chat.title, sub: sub, action: { go(.thread(chat.id)) }) {} tail: { back.hidden().accessibilityHidden(true) }
         // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
         .overlay(alignment: .trailing) { back.padding(.trailing, pick(Space.medium, 0)) }
+        // 길게 누르면 줄이 판으로 떠오른다. 글이 판의 끝에 닿지 않게 옆을 넓혀 두고 자리는 도로 당긴다
+        .padding(.horizontal, pick(0, 12))
         .liftedRow()
         .heldMenu { [[MenuItem(say("작업실로 꺼내기"), .undo) { takeOut() }, MenuItem(say("지우기"), .trash, isDanger: true) { delete() }]] }
+        .padding(.horizontal, pick(0, -12))
         .slides(chat.title) {
             [SlideAct(say("꺼내기"), .unarchive) { takeOut() }, SlideAct(say("삭제"), .trash, isDanger: true) { delete() }]
         }

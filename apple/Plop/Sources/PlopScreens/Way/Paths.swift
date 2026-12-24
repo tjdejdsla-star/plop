@@ -15,6 +15,12 @@ import Foundation
     }
     /// 탭에는 없지만 서랍에서 골라 제자리에 놓인 화면(자동화, 만든 것). 탭을 고르면 사라진다.
     public private(set) var extra: Place?
+    /// 이름을 눌러 들어간 프로젝트. 목록이 거기를 펼치고 그 자리로 굴려 둔다. 같은 이름으로 다시 들어가도 새것이다.
+    public private(set) var entered: Entered?
+    public struct Entered: Equatable, Sendable {
+        public let room: String
+        let turn: Int
+    }
     private var stacks: [Tab: [Place]] = [:] { didSet { if stacks != oldValue { keep() } } }
     @ObservationIgnored private let kept: UserDefaults?
     @ObservationIgnored private let name: String
@@ -62,6 +68,9 @@ import Foundation
     }
 
     private func lay(_ place: Place, on root: Tab) {
+        // 찾아서 들어갔으면 떠나온 탭에 찾기 화면이 남지 않는다
+        if self[tab].last == .search { _ = stacks[tab]?.popLast() }
+        if case .room(let name, _) = place { entered = Entered(room: name, turn: (entered?.turn ?? 0) + 1) }
         tab = root
         stacks[root] = [place]
     }

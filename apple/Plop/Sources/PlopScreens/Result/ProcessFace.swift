@@ -55,7 +55,7 @@ struct ProcessFace: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CardInk.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -66,7 +66,7 @@ struct ProcessFace: View {
         }
         .padding(.horizontal, 9)
         .frame(minHeight: 24)
-        .background(CardInk.fill, in: Capsule())
+        .background(Tone.well, in: Capsule())
     }
 }
 

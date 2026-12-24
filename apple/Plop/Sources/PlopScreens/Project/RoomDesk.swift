@@ -43,15 +43,15 @@ public struct RoomDots: View {
         BareMenu(.dots, say("대화 메뉴")) {
             MenuLines([
                 [
-                    MenuItem(say("프로젝트 대화 열기"), .talk, chosen: part.wrappedValue == .talk) { part.wrappedValue = .talk },
+                    MenuItem(say("프로젝트 대화 열기"), .talk) { part.wrappedValue = .talk },
                     MenuItem(say("새 스레드"), .write) { go(.room(name, .fresh)) },
                     MenuItem(say("스레드에 나눠 맡기기"), .branch) { go(.room(name, .hand)) },
                     MenuItem(say("프로젝트 메모"), .memo) { go(.room(name, .note)) },
-                    MenuItem(say("프로젝트 관리"), .manage, chosen: part.wrappedValue == .setup) { part.wrappedValue = .setup },
+                    MenuItem(say("프로젝트 관리"), .manage) { part.wrappedValue = .setup },
                 ],
                 [
-                    MenuItem(say("파일"), .folder, chosen: part.wrappedValue == .files) { part.wrappedValue = .files },
-                    MenuItem(say("기억"), .plain, chosen: part.wrappedValue == .know) { part.wrappedValue = .know },
+                    MenuItem(say("파일"), .folder) { part.wrappedValue = .files },
+                    MenuItem(say("기억"), .plain) { part.wrappedValue = .know },
                     MenuItem(say("이 프로젝트에서 만든 것"), .made) { go(.made(in: name)) },
                 ],
             ] + acts.groups + more)
@@ -130,10 +130,10 @@ struct RoomDesk: View {
                 DeskWord(.memo, say("프로젝트 메모")) { go(.room(name, .note)) }
             }
             if hasMore ?? shelf.value?.hasMore ?? false {
-                Button(say("이전 내용 보기"), action: more).buttonStyle(DimStyle()).type(12.5).foregroundStyle(Tone.muted)
+                Button(say("이전 내용 보기"), action: more).buttonStyle(.plain).type(12.5).foregroundStyle(Tone.muted)
             }
-            if let fault = shelf.fault, shelf.value == nil {
-                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { shelf.refresh() } }
+            if shelf.fault != nil, shelf.value == nil {
+                MissedLine { await shelf.reload() }
             } else if shelf.value == nil {
                 PlopDesign.Mark.running
             } else if pairs.isEmpty, sending.isEmpty {

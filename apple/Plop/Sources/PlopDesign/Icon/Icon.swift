@@ -20,11 +20,11 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case detail = "list.bullet.rectangle", point = "cursorarrow"
     case undo = "arrow.uturn.backward", retry = "arrow.clockwise", turning = "arrow.triangle.2.circlepath"
     // 담기
-    case mic, stop = "stop.fill", quit = "stop", pause = "pause.fill", rest = "pause", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
+    case mic, stop = "stop.fill", halt = "stop.circle", quit = "stop", pause = "pause.fill", rest = "pause", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
-    case pin, unpin = "pin.slash", hand = "arrow.right", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
+    case pin, pinned = "pin.fill", unpin = "pin.slash", hand = "arrow.right", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
     case rename = "pencil", archive = "archivebox", unarchive = "tray.and.arrow.up", trash, shield = "own.shield", share = "square.and.arrow.up"
-    case copy = "doc.on.doc", cursor = "text.cursor", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch", manage = "folder.badge.gearshape", all = "tray.full", gather = "arrow.turn.down.left"
+    case copy = "doc.on.doc", cursor = "text.cursor", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch", manage = "folder.badge.gearshape", lostFolder = "folder.badge.questionmark", all = "tray.full", gather = "arrow.turn.down.left"
     case done = "checkmark.circle", keep = "bookmark", unkeep = "bookmark.slash"
     // 결과의 종류
     case result = "text.below.photo", web = "macwindow", page = "safari", fit = "rectangle.compress.vertical", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", slide = "rectangle.on.rectangle", film, video = "play.rectangle", tray
@@ -32,7 +32,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case spark = "sparkle", sparks = "sparkles", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", moon, half = "circle.lefthalf.filled", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar
     case person, who = "person.crop.circle", newWho = "person.crop.circle.badge.plus", key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle", save = "arrow.down.to.line"
-    case report = "exclamationmark.bubble", warn = "exclamationmark.triangle", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
+    case report = "exclamationmark.bubble", warn = "exclamationmark.triangle", alert = "exclamationmark", lost = "icloud.slash", torn = "photo.badge.exclamationmark", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
     case server = "server.rack", code = "chevron.left.forwardslash.chevron.right", mail = "envelope", site = "globe"
     case devices = "laptopcomputer.and.iphone", pulse = "waveform.path.ecg", drive = "internaldrive", drop, copies = "square.on.square"
     case hive = "circle.hexagongrid", tiles = "square.grid.2x2", press = "button.programmable", command, roam = "arrow.up.and.down.and.arrow.left.and.right", lock, power, scan = "qrcode.viewfinder"
@@ -89,7 +89,7 @@ public struct Glyph: View {
     }
 
     public var body: some View {
-        let side = size * TypeStep.head.factor(textSize)
+        let side = size * TypeStep.markFactor(textSize)
         mark(side)
             .offset(x: icon.nudge.width * side, y: icon.nudge.height * side)
             .accessibilityHidden(true)

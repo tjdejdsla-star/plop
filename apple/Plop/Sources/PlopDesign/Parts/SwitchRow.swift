@@ -96,7 +96,7 @@ public struct ValueRow<Value: Hashable>: View {
         Group {
             if isSpread {
                 ViewThatFits(in: .horizontal) {
-                    row { Chooser($chosen, choices, .track).fixedSize().accessibilityLabel(title) }
+                    row { Chooser($chosen, choices, .track).fixedSize().accessibilityElement(children: .contain).accessibilityLabel(title) }
                     row { menu }
                 }
             } else {

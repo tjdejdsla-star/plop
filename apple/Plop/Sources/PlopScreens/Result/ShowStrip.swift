@@ -90,10 +90,10 @@ private struct ShowPiece: View {
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 18, style: .continuous) }
-    private var rim: some View { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+    private var rim: some View { shape.strokeBorder(CardInk.line, lineWidth: 1).allowsHitTesting(false) }
 
     private func tile(_ picture: String) -> some View {
-        Tone.fill
+        Tone.well
             .aspectRatio(1.22, contentMode: .fit)
             .overlay {
                 GeometryReader { space in
@@ -197,11 +197,11 @@ struct ShowFace: View {
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Round.medium, style: .continuous) }
     /// 흰 그림이 흰 카드에 묻히지 않게.
-    private var rim: some View { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+    private var rim: some View { shape.strokeBorder(CardInk.line, lineWidth: 1).allowsHitTesting(false) }
 
     private func half(_ media: Media?, _ word: String) -> some View {
         ZStack(alignment: .topLeading) {
-            if let media { Photo(media.path, height: height, radius: 0, words: word) } else { Tone.fill.frame(height: height) }
+            if let media { Photo(media.path, height: height, radius: 0, words: word) } else { Tone.well.frame(height: height) }
             Text(word).type(.tag, .semibold).foregroundStyle(.white)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(.black.opacity(0.55), in: Capsule())
@@ -223,6 +223,6 @@ struct ShowFace: View {
         }
         .padding(.horizontal, Space.medium + 2)
         .frame(maxWidth: width ?? .infinity, minHeight: width == nil ? 48 : height, alignment: .leading)
-        .background(Tone.fill, in: shape)
+        .background(Tone.well, in: shape)
     }
 }

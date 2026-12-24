@@ -11,6 +11,7 @@ struct ChangesDesk: View {
     let job: Int
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.jot) private var jot
     @State private var patch: Patch?
     @State private var spot = 0
 
@@ -64,6 +65,9 @@ struct ChangesDesk: View {
                 .id(file.id)
             foot(patch)
         }
+        .type(13)
+        .foregroundStyle(Tone.text)
+        .background(Tone.inset)
     }
 
     private func head(_ file: Patch.File, _ isOld: Bool) -> some View {
@@ -73,16 +77,12 @@ struct ChangesDesk: View {
             if !file.isCut, !file.hunks.isEmpty, !isOld {
                 let isSeen = Looked.shared.has(file.mark, job: job)
                 Button { Looked.shared.set(file.mark, job: job, !isSeen) } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: isSeen ? "checkmark.circle.fill" : "checkmark")
-                        Text(isSeen ? say("확인함") : say("파일 확인"))
-                    }
-                    .padding(7)
+                    Label(isSeen ? say("확인함") : say("파일 확인"), systemImage: isSeen ? "checkmark.circle.fill" : "checkmark").padding(7)
                 }
-                .buttonStyle(DeskStyle(chosen: isSeen))
+                .buttonStyle(DeskStyle(chosen: isSeen, ink: Tone.text))
             }
             DeskButton(.talk, say("파일에 수정 요청"), size: 13) { ask(file, nil) }
-            FileTools(job: job, file: file, canUndo: !(plop.work.branches(job: job).value ?? []).isEmpty)
+            if Novel.review.isIn { FileTools(job: job, file: file, canUndo: !(plop.work.branches(job: job).value ?? []).isEmpty) }
         }
         .padding(.horizontal, 15)
         .deskHead(41)
@@ -93,7 +93,7 @@ struct ChangesDesk: View {
         HStack {
             Text(say("확인한 파일 \(Looked.shared.count(job: job, of: patch.files.map(\.mark))) / \(patch.files.count)")).monospacedDigit()
             Spacer()
-            Button(say("모두 보기")) { go(.changes(job)) }
+            if Novel.review.isIn { Button(say("모두 보기")) { go(.changes(job)) } }
             Button(say("다음 파일")) { spot = (spot + 1) % max(1, patch.files.count) }.disabled(patch.files.count < 2)
         }
         .buttonStyle(DeskStyle())
@@ -110,7 +110,7 @@ struct ChangesDesk: View {
         if let line, let number = line.new ?? line.old {
             words += " · " + (line.new == nil ? say("수정 전 \(number)행") : say("\(number)행")) + "\n> " + line.text.prefix(240)
         }
-        plop.jot(words + "\n", about: job)
+        jot(words + "\n", about: plop.work.page(job: job).value?.thread)
     }
 }
 
@@ -142,15 +142,11 @@ private struct FileBody: View {
     let file: Patch.File
     let choose: (Patch.Line) -> Void
     @Environment(Plop.self) private var plop
-    @State private var sides: [Bool: Media] = [:]
 
     var body: some View {
         if file.kind == .picture {
             HStack(alignment: .top, spacing: 12) { side(true, say("수정 전")); side(false, say("수정 후")) }
                 .padding(18)
-                .task(id: file.id) {
-                    for isBefore in [true, false] { sides[isBefore] = await plop.picture(job: job, site: file.site, path: file.path, isBefore: isBefore) }
-                }
         } else if file.hunks.isEmpty {
             DeskEmpty(file.say ?? say("줄별 비교 없음"), .file)
         } else {
@@ -177,7 +173,7 @@ private struct FileBody: View {
     private var rows: [Line] {
         var out: [Line] = []
         for hunk in file.hunks {
-            out.append(Line(id: out.count, what: .head("@@ −\(hunk.old) +\(hunk.new) @@ \(hunk.heading ?? "")")))
+            out.append(Line(id: out.count, what: .head(hunk.mark)))
             for line in hunk.lines { out.append(Line(id: out.count, what: .line(line))) }
         }
         return out
@@ -192,11 +188,10 @@ private struct FileBody: View {
                 Spacer(minLength: 10)
             }
             .padding(.leading, 9)
-            .foregroundStyle(Tone.text)
             .background(line.kind == .added ? Color.green.opacity(0.14) : line.kind == .removed ? Color.red.opacity(0.13) : .clear)
-            .contentShape(Rectangle())
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DeskStyle(ink: Tone.text))
         .help(say("이 줄을 인용해 요청하기"))
     }
 
@@ -209,9 +204,34 @@ private struct FileBody: View {
     private func side(_ isBefore: Bool, _ words: String) -> some View {
         VStack(spacing: 8) {
             Text(words).type(12.5).foregroundStyle(Tone.muted)
-            if let media = sides[isBefore] { WholePhoto(media.path, most: 420, words: words) } else { Color.clear.frame(height: 120) }
+            SidePicture(media: plop.picture(job: job, site: file.site, path: file.path, isBefore: isBefore), words: words).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// 고치기 앞이나 뒤의 그림. 새로 생긴 그림에는 앞의 것이 없어 깨진 그림 표시가 남는다.
+private struct SidePicture: View {
+    let media: Media?
+    let words: String
+    @State private var picture: CGImage?
+    @State private var isMissing = false
+    @Environment(\.photos) private var photos
+
+    var body: some View {
+        Group {
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFit().accessibilityLabel(words)
+            } else if isMissing {
+                Glyph(.torn, 13).accessibilityLabel(say("이미지 열기 실패"))
+            } else {
+                Mark.running
+            }
+        }
+        .task(id: media) {
+            isMissing = false
+            picture = if let media { await photos.image(media.path, pixels: 2048) } else { nil }
+            isMissing = picture == nil && !Task.isCancelled
+        }
     }
 }
 
@@ -238,6 +258,17 @@ public struct DeskEmpty: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Tone.inset)
+    }
+}
+
+private extension Patch.Hunk {
+    /// git 이 적는 그대로: 어느 줄부터 몇 줄이 어떻게 바뀌었나.
+    var mark: String {
+        func span(_ from: Int, _ gone: Patch.Line.Kind) -> String {
+            let count = lines.count { $0.kind != gone }
+            return count == 1 ? "\(from)" : "\(from),\(count)"
+        }
+        return (["@@ -\(span(old, .added)) +\(span(new, .removed)) @@"] + [heading].compactMap { $0 }).joined(separator: " ")
     }
 }
 

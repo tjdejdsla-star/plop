@@ -19,6 +19,7 @@ struct FilmInline: View {
     @Environment(Plop.self) private var plop
     @Environment(\.photos) private var photos
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -37,9 +38,9 @@ struct FilmInline: View {
     private func height(_ most: CGFloat) -> CGFloat { min(max((room > 0 ? room : 320) / ratio, 160), most) }
 
     private var cover: some View {
-        Button { Task { await play() } } label: {
+        Button { thud(); Task { await play() } } label: {
             ZStack {
-                Tone.fill
+                Tone.well
                 if let still { Image(decorative: still, scale: 1).resizable().scaledToFit().transition(.opacity) }
                 Circle().fill(.black.opacity(0.45)).frame(width: 56, height: 56).overlay {
                     if isLoading {
@@ -51,7 +52,7 @@ struct FilmInline: View {
             }
             .frame(height: height(260))
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Tone.line, lineWidth: 1) }
+            .overlay { shape.strokeBorder(CardInk.line, lineWidth: 1) }
             .contentShape(shape)
         }
         .buttonStyle(DimStyle())
@@ -116,6 +117,7 @@ struct SoundInline: View {
     @State private var deck = Deck()
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -140,8 +142,8 @@ struct SoundInline: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Tone.fill, in: shape)
-        .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+        .background(Tone.well, in: shape)
+        .overlay { shape.strokeBorder(CardInk.line, lineWidth: 1).allowsHitTesting(false) }
         .onChange(of: plop.media.speaker.now) { _, now in deck.yield(to: now) }
         .onDisappear { deck.stop() }
     }
@@ -159,6 +161,7 @@ struct SoundInline: View {
 
     private var key: some View {
         Button {
+            thud()
             Task {
                 await deck.load(media, from: plop.media)
                 deck.toggle()

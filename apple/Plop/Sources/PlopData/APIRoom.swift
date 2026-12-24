@@ -80,8 +80,8 @@ extension API {
 // MARK: - 파일에 하는 것
 
 extension API {
-    public static func spots(_ text: String, in root: String) -> Query<Sightings> {
-        Query(get("/files/search", ["where": Root(root).text, "q": text, "max": "80"], patience: 30))
+    public static func spots(_ text: String, in root: String, most: Int = 80) -> Query<Sightings> {
+        Query(get("/files/search", ["where": Root(root).text, "q": text, "max": String(most)], patience: 30))
     }
     public static func rename(file path: String, in root: String, to name: String) -> Call {
         post("/files/rename", ["where": .string(Root(root).text), "path": .string(path), "to": .string(name)])

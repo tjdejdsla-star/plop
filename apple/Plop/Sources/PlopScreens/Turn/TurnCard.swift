@@ -68,6 +68,7 @@ private struct TurnFace: View {
     let look: TurnCard.Look
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
     @Environment(\.isFirstTurn) private var isFirst
     @Environment(\.explainsTurn) private var explains
     @Environment(\.hasTurnKeys) private var hasKeys
@@ -113,7 +114,7 @@ private struct TurnFace: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 5)
             if need.card != nil, !whole {
-                Button(action: unfold) { about.contentShape(.rect) }.buttonStyle(DimStyle()).accessibilityHint(say("다 펼쳐요"))
+                Button { thud(); unfold() } label: { about.contentShape(.rect) }.buttonStyle(DimStyle()).accessibilityHint(say("다 펼쳐요"))
             } else {
                 about.textSelection(.enabled)
             }

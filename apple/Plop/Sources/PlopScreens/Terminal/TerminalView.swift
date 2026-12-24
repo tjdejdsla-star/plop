@@ -4,7 +4,6 @@ import PlopStore
 import SwiftUI
 
 /// 작업 폴더의 터미널. 같은 자리에 여럿을 열면 위에 탭이 생긴다.
-/// `job-12` 처럼 부르면 그 일의 AI 가 남긴 기록을 보인다.
 public struct TerminalView: View {
     private let id: String
     @State private var chosen: String?
@@ -14,19 +13,12 @@ public struct TerminalView: View {
         self.id = id
     }
 
-    /// 맡긴 일의 기록을 여는 이름.
-    public static func record(of job: Int) -> String { "job-\(job)" }
-
     public var body: some View {
-        if id.hasPrefix("job-"), let job = Int(id.dropFirst(4)) {
-            JobTape(job: job)
-        } else {
-            TerminalPage(id: chosen ?? id) { next in
-                // Mac 의 살펴보기 칸은 어느 것을 보고 있었는지 기억한다. 아이폰에서는 화면을 쌓지 않고 그 자리에서 바꾼다
-                if Term.isMac { go(.terminal(next)) } else { chosen = next }
-            }
-            .id(chosen ?? id)
+        TerminalPage(id: chosen ?? id) { next in
+            // Mac 의 살펴보기 칸은 어느 것을 보고 있었는지 기억한다. 아이폰에서는 화면을 쌓지 않고 그 자리에서 바꾼다
+            if Term.isMac { go(.terminal(next)) } else { chosen = next }
         }
+        .id(chosen ?? id)
     }
 }
 
@@ -67,7 +59,7 @@ private struct TerminalPage: View {
 
     private var glass: some View {
         ZStack {
-            Tone.page
+            ground
             if let session { TermGlass(session: session, isDark: scheme == .dark, size: size).opacity(session.isReady ? 1 : 0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,6 +71,15 @@ private struct TerminalPage: View {
             session = new
             await new.listen()
         }
+    }
+
+    /// 글이 칠해지는 바탕과 같은 색.
+    private var ground: Color {
+        #if os(macOS)
+        Tone.inset
+        #else
+        Tone.page
+        #endif
     }
 
     // MARK: 탭과 메뉴
@@ -154,13 +155,14 @@ enum TermSize {
 }
 
 /// 터미널 위에 뜨는 것 하나: 여러 줄을 붙여 넣기 전의 물음, 또는 끝났다는 말.
-private struct TermNotice: View {
+struct TermNotice: View {
     let session: Term.Session
-    let again: () -> Void
+    /// 끝난 것을 새로 여는 길. 없으면 끝났다는 말을 띄우지 않는다.
+    let again: (() -> Void)?
 
     var body: some View {
         Group {
-            if let words = session.asking { ask(words) } else if session.isOver { over }
+            if let words = session.asking { ask(words) } else if session.isOver, let again { over(again) }
         }
         .frame(maxWidth: 460)
         .padding(Space.medium)
@@ -186,7 +188,7 @@ private struct TermNotice: View {
         .glass(.bubble)
     }
 
-    private var over: some View {
+    private func over(_ again: @escaping () -> Void) -> some View {
         HStack(spacing: Space.medium) {
             Text(say("끝난 터미널이에요")).type(.sub, .medium).foregroundStyle(Tone.muted)
             Spacer(minLength: 0)

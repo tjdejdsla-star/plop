@@ -1,3 +1,4 @@
+import PlopDesign
 import SwiftUI
 
 /// 코드 한 덩이. 길면 앞부분만 보이고, 펼친 뒤에도 아주 길면 제 칸 안에서 굴린다.
@@ -122,11 +123,13 @@ struct CopyButton: View {
     @Environment(\.setting) private var setting
     @Environment(\.errands) private var acts
     @State private var done = 0
+    @Environment(\.thud) private var thud
 
     var body: some View {
         Button {
             Native.copy(text)
             acts.copied()
+            thud()
             done += 1
         } label: {
             HStack(spacing: 4) {
@@ -151,6 +154,7 @@ struct More: View {
     let title: String
     let action: () -> Void
     @Environment(\.setting) private var setting
+    @Environment(\.thud) private var thud
 
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
@@ -159,9 +163,9 @@ struct More: View {
 
     var body: some View {
         if setting.flat {
-            Button(action: action) { label.foregroundStyle(setting.look.soft).padding(.vertical, 4).contentShape(.rect) }.buttonStyle(.plain)
+            Button { thud(); action() } label: { label.foregroundStyle(setting.look.soft).padding(.vertical, 4).contentShape(.rect) }.buttonStyle(.plain)
         } else {
-            Button(action: action) { label.foregroundStyle(setting.look.text) }.buttonStyle(.glass)
+            Button { thud(); action() } label: { label.foregroundStyle(setting.look.text) }.buttonStyle(.glass)
         }
     }
 

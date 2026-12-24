@@ -35,7 +35,7 @@ public struct SheetFrame<Main: View, Foot: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             head
-            if isWhole { main.frame(maxWidth: .infinity, maxHeight: .infinity) } else { rolled }
+            if isWhole { main.frame(maxWidth: .infinity).frame(height: most) } else { rolled }
             Group(subviews: foot) { parts in
                 if !parts.isEmpty {
                     HStack(spacing: 10) { ForEach(parts) { $0 } }
@@ -52,6 +52,9 @@ public struct SheetFrame<Main: View, Foot: View>: View {
         .preference(key: SheetBusy.self, value: isBusy)
     }
 
+    /// 속의 높이는 여기까지. 온 높이를 쓰는 창에서는 남는 것이 머리 위와 아래 줄 밑으로 나뉜다.
+    private var most: CGFloat { max(205, room - 200) }
+
     private var rolled: some View {
         ScrollView {
             main.frame(maxWidth: .infinity, alignment: .leading)
@@ -60,7 +63,7 @@ public struct SheetFrame<Main: View, Foot: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { tall = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(tall, max(205, room - 200)))
+        .frame(height: min(tall, most))
     }
 
     private var head: some View {

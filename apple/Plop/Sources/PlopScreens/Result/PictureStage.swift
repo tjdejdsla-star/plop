@@ -71,6 +71,7 @@ private struct ZoomPicture: View {
     @Binding var isBare: Bool
     let pointed: (UnitPoint) -> Void
     @Environment(\.photos) private var photos
+    @Environment(\.thud) private var thud
     @State private var picture: CGImage?
     @State private var missing = false
     @State private var scale: CGFloat = 1
@@ -86,6 +87,7 @@ private struct ZoomPicture: View {
                     Image(decorative: picture, scale: 1).resizable().interpolation(.high)
                         .frame(width: size.width, height: size.height)
                         .onTapGesture(count: isPointing ? 1 : 2, coordinateSpace: .local) { at in
+                            thud()
                             if isPointing { pointed(UnitPoint(x: at.x / size.width, y: at.y / size.height)) } else { toggle(at, size) }
                         }
                         .scaleEffect(scale)

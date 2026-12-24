@@ -144,7 +144,7 @@ private struct RoundLine: View {
         HStack(spacing: 7) {
             Glyph(.move, 10.5, .semibold)
             Text(round > 1 ? say("이어서 \(round)차") : say("이어서 하는 일")).type(.tag, .semibold)
-            Rectangle().fill(Tone.line).frame(height: 1)
+            Rectangle().fill(CardInk.line).frame(height: 1)
         }
         .foregroundStyle(isNow ? Tone.muted : Tone.faint)
         .padding(.top, 10)
@@ -170,6 +170,7 @@ private struct AllowedRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .feel(isOpen)
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
             if isOpen {
                 ForEach(note.allowed.indices, id: \.self) { LogRow(at: note.at == nil ? nil : "", text: note.allowed[$0]) }.transition(.opacity)
@@ -190,6 +191,7 @@ private struct StageRow: View {
             HStack(spacing: Space.small) {
                 Button { unfold { isOpen.toggle() } } label: { head }
                     .buttonStyle(.plain)
+                    .feel(isOpen)
                     .accessibilityElement(children: .combine)
                     .accessibilityValue([word, stage.meta, isOpen ? say("펼침") : say("접힘")].compactMap(\.self).joined(separator: ", "))
                 if let seat { StageSeat(job: seat, worker: stage.worker, again: stage.state == .failed) }
@@ -282,7 +284,7 @@ private struct StageInside: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var isBare: Bool { stage.error == nil && stage.about == nil && stage.task == nil && stage.inner.isEmpty && stage.notes.isEmpty }

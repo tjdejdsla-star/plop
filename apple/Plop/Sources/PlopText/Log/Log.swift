@@ -108,7 +108,7 @@ public struct Log: View {
                     }
                     if let last = output.chunks.last { LogRows(chunk: last, setting: setting).equatable().id(last.id) }
                 }
-                .padding(setting.em(0.9))
+                .padding(17)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
