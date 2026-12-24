@@ -50,7 +50,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     /// 안쪽을 옅게 채워 그리는 것.
     var isLayered: Bool {
         switch self {
-        case .mac, .devices, .notebook, .desktop, .mini, .studio, .laptop: true
+        case .mac, .devices, .notebook, .desktop, .mini, .studio, .laptop, .phone: true
         default: false
         }
     }

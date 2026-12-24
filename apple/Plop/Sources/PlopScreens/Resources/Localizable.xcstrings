@@ -18379,12 +18379,42 @@
         }
       }
     },
+    "왼쪽에서 고르면 미리 볼 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick one on the left to preview it"
+          }
+        }
+      }
+    },
+    "왼쪽에서 고르면 여기에 보여요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick one on the left to see it here"
+          }
+        }
+      }
+    },
     "왼쪽에서 골라 주세요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Choose something on the left"
+          }
+        }
+      }
+    },
+    "왼쪽에서 메모를 고르면 여기에 보여요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a memo on the left to see it here"
           }
         }
       }

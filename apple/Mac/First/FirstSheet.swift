@@ -15,7 +15,7 @@ struct FirstSheet: View {
 
     var body: some View {
         // 쓸 AI 가 하나도 없으면 그것부터 잇는다. 이어지면 저절로 다음 장이 된다
-        let engines = plop.settings.engines.value?.all.filter { !$0.isHidden }, hasNone = engines.map { all in !all.contains { $0.link == .ready } } ?? false
+        let engines = plop.settings.engines.value.map { Self.known($0.all) }, hasNone = engines.map { all in !all.contains { $0.link == .ready } } ?? false
         GeometryReader { room in
             ZStack {
                 Color.black.opacity(0.42).contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true)
@@ -35,6 +35,14 @@ struct FirstSheet: View {
         .task { await plop.settings.engines.watch() }
         .accessibilityAddTraits(.isModal)
     }
+
+    /// 안내에 세우는 차례.
+    static let order: [AI] = [.claude, .codex, .gemini, .local]
+
+    /// AI 마다 하나씩. 덧붙인 계정은 설정에서 본다.
+    private static func known(_ engines: [PlopData.Engine]) -> [PlopData.Engine] {
+        order.compactMap { ai in engines.first { $0.ai == ai && !$0.isHidden && ($0.hasWay || ai == .local) } }
+    }
 }
 
 /// 로고와 언어, 큰 제목.
@@ -50,6 +58,7 @@ private struct FirstHead: View {
                 Spacer()
                 LanguageMenu()
             }
+            .frame(height: 32)
             Text(title).type(28, .semibold).foregroundStyle(Tone.text).accessibilityAddTraits(.isHeader).padding(.top, gap)
             Text(sub).type(15).foregroundStyle(Tone.faint).padding(.top, 8)
         }
@@ -69,11 +78,13 @@ private struct FirstWhole: View {
     let done: () -> Void
     @State private var tall: CGFloat = 520
     /// 머리와 바닥의 높이.
-    private static let ends: CGFloat = 211
+    private static let ends: CGFloat = 216
+    /// 두 칸이 이보다 낮아지지 않는다: 오른쪽 칸의 줄마다 67, 그 위의 이름과 아래의 도움말.
+    private var least: CGFloat { (choices.tells == nil ? 3 : 4) * 67 + 88 }
 
     var body: some View {
         VStack(spacing: 0) {
-            FirstHead(title: say("첫 대화 준비하기"), sub: say("Mac에서 로그인하세요. 계정은 설정 › AI에서 바꿔요."), gap: 16).padding(.top, 24)
+            FirstHead(title: say("첫 대화 준비하기"), sub: say("Mac에서 로그인하세요. 계정은 설정 › AI에서 바꿔요."), gap: 16).padding(.top, 25)
             ScrollView {
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -84,6 +95,7 @@ private struct FirstWhole: View {
                     .frame(width: (width - 100) * 1.22 / 2.22)
                     FirstRules(plop: plop, choices: choices).frame(maxWidth: .infinity)
                 }
+                .frame(minHeight: least, alignment: .top)
                 .padding(.horizontal, 36)
                 .padding(.vertical, 18)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
@@ -229,7 +241,7 @@ private struct FirstRules: View {
     }
 
     private var hint: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(spacing: 6) {
             Glyph(.shield, 13).frame(width: 13)
             VStack(alignment: .leading, spacing: 3) {
                 Text(say("‘이번 주 일정 정리해 줘’라고 보내세요. 진행 상황은 작업실에, 답할 일은 알림에 보여요."))
@@ -291,9 +303,10 @@ private struct FirstBare: View {
             FirstHead(title: say("먼저 AI 하나를 연결하세요"), sub: say("서비스를 고르고 Mac에서 로그인하세요."), gap: 22).padding(.top, 30)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(spacing: 0) {
-                    ForEach(engines) { engine in
-                        if engine.id != engines.first?.id { FirstRule() }
-                        FirstEngine(engine: engine, plop: plop, isTall: true)
+                    // 이 컴퓨터에 없는 것까지 늘 네 줄이다
+                    ForEach(FirstSheet.order, id: \.self) { ai in
+                        if ai != FirstSheet.order.first { FirstRule() }
+                        FirstStarter(ai: ai, engine: engines.first { $0.ai == ai }, plop: plop)
                     }
                 }
                 .firstBox()

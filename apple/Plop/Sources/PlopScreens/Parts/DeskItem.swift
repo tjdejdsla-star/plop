@@ -43,6 +43,8 @@ struct DeskItem<Tail: View>: View {
         .padding(.horizontal, 12)
         .background(chosen ? Tone.chosen : over ? Tone.hover : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
+        // 오른쪽 끝의 점이나 핀을 눌러도 이 줄이다. 스위치는 제 누르기를 먼저 받는다
+        .onTapGesture(perform: action)
         .onHover { over = $0 }
     }
 }
