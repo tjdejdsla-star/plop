@@ -175,6 +175,7 @@ private struct ProjectSheet: View {
 private struct SheetLine: View {
     let row: Bench
     let hand: Hand
+    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
