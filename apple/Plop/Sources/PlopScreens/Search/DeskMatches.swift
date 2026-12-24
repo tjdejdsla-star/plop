@@ -15,14 +15,14 @@ extension Command {
         let start = [Command(.booking(nil), say("새 자동화"), .plus, "new automation schedule 예약 알람")]
         let opens = places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
         let looks = [
-                Command(.manner(manner == .simple ? .detail : .simple), manner == .simple ? say("자세히 보기") : say("간단히 보기"), .grid, "simple detailed view 보기 방식"),
+                Command(.manner(manner == .simple ? .detail : .simple), manner == .simple ? say("자세히 보기") : say("간단히 보기"), .panes, "simple detailed view 보기 방식"),
                 Command(.light(.light), say("밝은 화면"), .sun, "light theme 라이트 모드"),
                 Command(.light(.dark), say("어두운 화면"), .moon, "dark theme 다크 모드"),
                 Command(.light(.system), say("화면은 시스템 설정대로"), .half, "system theme auto 자동 모드"),
                 Command(.settings(nil), say("설정 열기"), .settings, "settings preferences"),
             ]
         let rest = [
-                Command(.stopAll, say("모두 멈추기"), .stop, "stop all 그만 중지"),
+                Command(.stopAll, say("모두 멈추기"), .quit, "stop all 그만 중지"),
                 Command(.projects, say("프로젝트 모두 보기"), .project, "projects 폴더"),
                 Command(.archive, say("보관한 스레드"), .archive, "archive 보관함"),
                 Command(.pair, say("아이폰 잇기"), .phone, "pair iphone 연결 큐알"),
@@ -62,15 +62,15 @@ extension Matches {
         return [
             MatchGroup("threads", say("스레드"), near.threads.prefix(12).map(row)),
             MatchGroup("projects", say("프로젝트"), near.projects.prefix(6).map { Match(id: "project:\($0.name)", title: $0.name, look: .icon(.project), deed: .go(.room($0.name))) }),
-            MatchGroup("made", say("만든 것"), results.filter { $0.kind == .file || $0.kind == .photo }.prefix(6).map(found)),
-            MatchGroup("results", say("끝난 일"), results.filter { $0.kind == .plop && $0.memo == nil }.prefix(6).map(found)),
-            MatchGroup("memos", say("메모"), near.memos.prefix(6).map { Match(id: "memo:\($0.id)", title: $0.title, look: .icon(.memo), deed: .go(.memo($0.id))) }
-                + results.filter { $0.memo != nil }.prefix(6).map(found)),
-            MatchGroup("auto", say("자동화"), near.bookings.prefix(6).map(booking)),
+            MatchGroup("made", say("만든 것"), results.filter { $0.kind == .file || $0.kind == .photo }.prefix(6).map(result)),
+            MatchGroup("results", say("끝난 일"), results.filter { $0.kind == .plop && $0.memo == nil }.prefix(6).map(result)),
+            MatchGroup("memos", say("메모"), near.memos.prefix(6).map { Match(id: "memo:\($0.id)", title: $0.title, look: .icon(.memo), deed: .go(.memo($0.id)), side: $0.project) }
+                + results.filter { $0.memo != nil }.prefix(6).map(result)),
+            MatchGroup("auto", say("자동화"), near.bookings.prefix(6).map(auto)),
             MatchGroup("commands", say("명령"), commands.filter { sift?.finds($0.hay) ?? false }.map(command)),
             MatchGroup("settings", say("설정"), items.prefix(6).map(item)),
             MatchGroup("files", say("파일"), root.map { root in spots.prefix(15).map { spot($0, root) } } ?? []),
-            MatchGroup("talks", say("나눈 대화"), results.filter { $0.kind == .talk }.prefix(6).map(found)),
+            MatchGroup("talks", say("나눈 대화"), results.filter { $0.kind == .talk }.prefix(6).map(result)),
             MatchGroup("outside", say("다른 앱에서 하던 대화"), search.outside.prefix(6).map(outside)),
         ].compactMap(\.self)
     }
@@ -82,20 +82,17 @@ extension Matches {
         case .file, .photo: say("만든 것")
         case .plop, .note: say("끝난 일")
         }
-        return [MatchGroup("only", title, results.filter { $0.kind == kind && $0.memo == nil }.map(found))].compactMap(\.self)
+        return [MatchGroup("only", title, results.filter { $0.kind == kind && $0.memo == nil }.map(result))].compactMap(\.self)
     }
 
     private static func row(_ one: Bench) -> Match {
         Match(
-            id: "thread:\(one.id)", title: one.title, sub: one.line, note: one.updated.map { Moment.brief($0) },
+            id: "thread:\(one.id)", title: one.title, sub: one.line, note: one.updated.map { Moment.ago($0) },
             look: one.worker.map { .engine($0.ai) } ?? .mark(nil), deed: .go(.thread(one.id)), side: one.project ?? "", mark: one.phase.treeMark)
     }
 
-    /// 그 일이 있던 곳은 오른쪽에 적지 않는다. 어디의 것인지는 작은 글에 있다.
-    private static func found(_ one: Found) -> Match {
-        var hit = result(one)
-        hit.note = one.at.map { Moment.brief($0) }
-        return hit
+    private static func auto(_ one: Booking) -> Match {
+        Match(id: "booking:\(one.id)", title: one.title, sub: one.when, look: .icon(.cycle), deed: .go(.booking(one.id)), side: one.project)
     }
 
     private static func item(_ one: SettingItem) -> Match {

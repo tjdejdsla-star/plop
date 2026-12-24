@@ -7,7 +7,7 @@ import SwiftUI
 public struct ThreadDots: View {
     private let id: Int
     private let more: [[MenuItem]]
-    @State private var page: ThreadPage?
+    @State private var asked: ThreadDeed.Kind?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.apart) private var apart
@@ -22,9 +22,10 @@ public struct ThreadDots: View {
         let chat = plop.threads.open(id)
         BareMenu(.dots, say("대화 메뉴")) {
             // 지우고 나면 어디로 갈지는 창이 정한다
-            MenuLines(ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: nil) { page = $0 }.groups + more)
+            MenuLines(ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: nil) { asked = $0 }.groups + more)
         }
-        .overlay(alignment: .bottomTrailing) { ThreadPages(page: $page, chat: chat, plop: plop).padding(.trailing, -Space.medium) }
+        .fixedSize()
+        .threadAsks($asked, chat, plop, leave: nil)
     }
 }
 #endif

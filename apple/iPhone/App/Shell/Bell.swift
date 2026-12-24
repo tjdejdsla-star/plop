@@ -23,16 +23,20 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
             if let knock { opened(knock) }
             switch await reply?.give() {
             case .done: Self.spread()
-            case .failed(let why): Self.slip(why, shown)
+            case .late: Self.note(say("이미 답한 확인이에요"), say("다른 곳에서 먼저 답했거나 시간이 지나 닫혔어요."), shown)
+            case .failed(let why) where reply?.isAnswer == true: Self.note(say("답을 전하지 못했어요"), say("\(why.stopless). 앱을 열어 다시 답해 주세요."), shown)
+            case .failed(let why): Self.note(say("전하지 못했어요"), say("\(why.stopless). 앱을 열어 다시 해 주세요."), shown)
             case nil: break
             }
             done()
         }
     }
 
-    /// 앱을 보고 있으면 화면이 이미 말해 준다. 알림 센터에만 남긴다.
+    /// 앱을 보고 있으면 화면이 이미 말해 준다. 알림 센터에만 남긴다. 시험 알림과 앱이 스스로 띄운 말은 바로 보인다.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler(.list)
+        let note = notification.request
+        let isPlain = note.identifier.hasPrefix(Self.mine) || note.content.userInfo["nid"] as? String == "test"
+        completionHandler(isPlain ? [.banner, .list, .sound] : .list)
     }
 
     /// 10분 뒤에 똑같이 한 번 더.
@@ -46,14 +50,16 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
         if let left = Kept.read()?.glance.asks.count { UNUserNotificationCenter.current().setBadgeCount(left, withCompletionHandler: nil) }
     }
 
-    /// 답이 가지 못했다. 누르면 그 물음이 열린다.
-    private static func slip(_ why: String, _ content: UNNotificationContent) {
+    private static let mine = "note-"
+
+    /// 답이 가지 못했거나 늦었다. 누르면 그 물음이 열린다.
+    private static func note(_ title: String, _ body: String, _ content: UNNotificationContent) {
         let note = UNMutableNotificationContent()
-        note.title = say("답을 전하지 못했어요")
-        note.body = why
+        note.title = title
+        note.body = body
         note.userInfo = content.userInfo
         note.threadIdentifier = content.threadIdentifier
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "slip-\(UUID().uuidString)", content: note, trigger: nil), withCompletionHandler: nil)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(mine)\(UUID().uuidString)", content: note, trigger: nil), withCompletionHandler: nil)
     }
 
     static func clear(_ names: [String]) async {
@@ -62,4 +68,9 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let gone = await center.deliveredNotifications().filter { names.contains($0.request.identifier) || names.contains($0.request.content.userInfo["nid"] as? String ?? "") }
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
+}
+
+private extension String {
+    /// 뒤에 말을 이을 수 있게 끝의 마침표를 뗀다.
+    var stopless: String { hasSuffix(".") ? String(dropLast()) : self }
 }

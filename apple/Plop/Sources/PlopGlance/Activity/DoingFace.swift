@@ -1,5 +1,7 @@
 #if os(iOS)
+import ActivityKit
 import AppIntents
+import PlopData
 import PlopDesign
 import SwiftUI
 import WidgetKit
@@ -10,52 +12,60 @@ struct DoingFace: View {
     let isStale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                DoingMark(state: state, side: 14)
-                Text(state.head(isStale)).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                Spacer(minLength: 0)
-                if state.steps > 1, state.phase == .working { Text("\(min(state.done + 1, state.steps))/\(state.steps)").font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Glyph(.plop, 16).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                DoingTitle(state: state)
+                Spacer(minLength: 8)
+                DoingMark(state: state, side: 8)
             }
-            Text(state.title.bound).font(.system(size: 17, weight: .semibold)).lineLimit(2)
-            DoingDetail(state: state, isStale: isStale)
+            DoingDetail(state: state, isStale: isStale).padding(.leading, 26)
         }
-        .padding(16)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .accessibilityElement(children: .contain)
+        .opacity(isStale ? 0.6 : 1)
+        .accessibilityElement(children: Novel.reply.isIn ? .contain : .ignore)
+        .accessibilityLabel(state.words)
     }
 }
 
-/// 이름 아래: 막대와 지금 걸음, 내 차례면 단추.
+struct DoingTitle: View {
+    let state: DoingState
+
+    var body: some View {
+        Text(state.title.bound).font(.system(size: 15, weight: .semibold)).tracking(-0.2).lineLimit(state.phase == .asking ? 2 : 1)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 이름 아래: 지금 걸음과 다른 일의 수, 막대.
 struct DoingDetail: View {
     let state: DoingState
     let isStale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if state.phase == .working, state.steps > 1 {
-                HStack(spacing: 3) {
-                    ForEach(0..<min(state.steps, 12), id: \.self) { i in Capsule().fill(.white.opacity(i < state.done ? 1 : i == state.done ? 0.5 : 0.2)) }
-                }
-                .frame(height: 4)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Text(state.under(isStale)).font(.system(size: 13)).foregroundStyle(.white.opacity(0.66)).lineLimit(1)
+                Spacer(minLength: 6)
+                if let tally = state.tally { Text(tally).font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.45)).lineLimit(1).fixedSize() }
             }
-            if isStale {
-                line(say("열면 지금 모습을 봐요"))
-            } else if let text = state.line {
-                HStack(spacing: 6) {
-                    if let ai = state.ai { EngineDot(Engine(ai.rawValue), side: 7) }
-                    line(text)
-                }
-            }
-            if state.phase == .asking, !isStale, let ask = state.ask, !state.acts.isEmpty {
+            if state.phase == .working, state.steps > 1 { bar }
+            if Novel.reply.isIn, state.phase == .asking, !isStale, let ask = state.ask, !state.acts.isEmpty {
                 HStack(spacing: 8) { ForEach(state.acts) { button($0, ask) } }
             }
         }
     }
 
-    private func line(_ text: String) -> some View { Text(text).font(.system(size: 14)).foregroundStyle(.secondary).lineLimit(1) }
+    private var bar: some View {
+        GeometryReader { room in
+            Capsule().fill(.white.opacity(0.16))
+            Capsule().fill(.white.opacity(0.85)).frame(width: max(6, room.size.width * state.share))
+        }
+        .frame(height: 3)
+    }
 
     private func button(_ act: DoingState.Act, _ ask: String) -> some View {
         Button(intent: LiveAnswerIntent(ask: ask, act: act.id)) {
@@ -72,44 +82,52 @@ struct DoingDetail: View {
     }
 }
 
-/// 상태를 나타내는 작은 표시: 내 차례의 개나리 점, 끝남의 체크, 하는 중의 물방울.
+/// 상태를 나타내는 작은 점: 내 차례의 개나리, 하는 AI 의 색, 끝난 흰 점.
 struct DoingMark: View {
     let state: DoingState
-    var side: CGFloat = 16
+    let side: CGFloat
 
     var body: some View {
-        switch state.phase {
-        case .asking: Circle().fill(Tone.turnFill).frame(width: side * 0.7, height: side * 0.7).frame(width: side, height: side)
-        case .done: Glyph(.check, side * 0.85, .semibold)
-        case .working: Glyph(.plop, side)
+        Group {
+            switch (state.phase, state.ai) {
+            case (.asking, _): Circle().fill(Tone.turn)
+            case (.working, let ai?): EngineDot(Engine(ai.rawValue), side: side)
+            default: Circle().fill(.white)
+            }
         }
+        .frame(width: side, height: side)
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement()
+        .accessibilityLabel(state.word)
     }
 }
 
 extension DoingState {
-    func head(_ isStale: Bool) -> String {
-        if let tally, phase != .done { return tally }
-        return isStale && phase == .working ? say("조금 전까지 하는 중") : word
-    }
-
     var word: String {
         switch phase {
         case .working: say("하는 중")
-        case .asking: say("내 차례")
+        case .asking: say("내 차례예요")
         case .done: say("끝났어요")
         }
     }
 
-    /// 다이내믹 아일랜드의 오른쪽 한마디.
-    var short: String {
-        switch phase {
-        case .asking: "\(max(turns, 1))"
-        case .done: say("끝")
-        case .working: steps > 1 ? "\(min(done + 1, steps))/\(steps)" : ""
+    /// 이름 아래 한 줄.
+    func under(_ isStale: Bool) -> String {
+        if isStale { return say("열면 지금 상태를 다시 봐요") }
+        return switch phase {
+        case .working: line ?? word
+        case .asking: line.map { say("내 차례 · \($0)") } ?? word
+        case .done: word
         }
     }
 
-    var spot: URL? { phase == .asking ? Spot.turns : phase == .done ? Spot.record : Spot.home }
+    /// 화면 읽기가 말하는 전부.
+    var words: String {
+        let turn = phase == .working && turns > 0 ? say("내 차례 \(turns)개") : nil
+        return [word, title, phase == .done ? nil : line, turn].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    var spot: URL? { phase == .asking || turns > 0 ? Spot.turns : Spot.home }
 }
 
 public struct DoingWidget: Widget {
@@ -123,33 +141,24 @@ public struct DoingWidget: Widget {
                 .widgetURL(context.state.spot)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        DoingMark(state: context.state, side: 16)
-                        Text(context.state.word).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                    }
-                    .frame(minHeight: 20)
-                    .padding(.leading, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.short).font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).frame(minHeight: 20).padding(.trailing, 4)
+                DynamicIslandExpandedRegion(.leading) { Glyph(.plop, 18).foregroundStyle(.white).padding(.leading, 6).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.trailing) { DoingMark(state: context.state, side: 8).padding(.trailing, 8).padding(.top, 9) }
+                DynamicIslandExpandedRegion(.center) {
+                    DoingTitle(state: context.state).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                        .accessibilityLabel(context.state.words)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(context.state.title.bound).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                        DoingDetail(state: context.state, isStale: context.isStale)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
+                    DoingDetail(state: context.state, isStale: context.isStale).padding(.horizontal, 8).padding(.bottom, 6)
                 }
             } compactLeading: {
-                DoingMark(state: context.state, side: 18).padding(.leading, 2)
+                Glyph(.plop, 15).foregroundStyle(.white).padding(.leading, 2)
             } compactTrailing: {
-                Text(context.state.short).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                DoingMark(state: context.state, side: 8).padding(.trailing, 3)
             } minimal: {
-                DoingMark(state: context.state, side: 18)
+                if context.state.phase == .asking { DoingMark(state: context.state, side: 9) } else { Glyph(.plop, 13).foregroundStyle(.white) }
             }
             .widgetURL(context.state.spot)
+            .keylineTint(.white.opacity(0.35))
         }
     }
 }

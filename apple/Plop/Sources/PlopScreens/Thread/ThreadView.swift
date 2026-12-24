@@ -32,7 +32,9 @@ private struct Talk: View {
     @State private var place = ScrollPosition(idType: String.self)
     /// 찾아온 말까지 한 번 내려갔다.
     @State private var isThere = false
-    @State private var page: ThreadPage?
+    @State private var spot = ReadingSpot()
+    @State private var launch = Launch()
+    @State private var asked: ThreadDeed.Kind?
     @Environment(\.go) private var go
     @Environment(\.apart) private var apart
     @Environment(\.leave) private var leave
@@ -49,18 +51,22 @@ private struct Talk: View {
                 Blank(say("없는 스레드예요. 지웠을 수 있어요"), .talk) { GlassButton(say("작업실로"), .work) { go(.bench) } }
             } else {
                 talk
-                    .toBottom($place, last: turn?.id ?? chat.sending.last?.id ?? chat.items.last?.id)
+                    .toBottom($place)
                     .bottomBar { WriteBar(.thread(chat.id)) { _ in place.scrollTo(edge: .bottom) } }
                     .takesDrops(pen, plop)
+                    .environment(\.readingSpot, spot)
+                    .environment(\.launch, launch)
+                    .onDisappear { plop.spots[.thread(chat.id)] = spot.mark.map { ($0.id, $0.anchor.y) } }
             }
         } tail: {
             if !chat.isGone {
                 if let mark = chat.chat?.mark, mark != .rest { mark.sign.padding(.leading, 4).padding(.trailing, 2) }
-                BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: leave) { page = $0 }.groups }
+                BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: leave) { asked = $0 }.groups }.threadAsks($asked, chat, plop, leave: leave)
             }
         }
-        .overlay(alignment: .topTrailing) { ThreadPages(page: $page, chat: chat, plop: plop) }
         .task { await chat.watch() }
+        .onAppear { plop.presence.look(chat.id) }
+        .onDisappear { plop.presence.leave(chat.id) }
         // 아직 못 가져왔을 때도 세면 한 번 열 때 두 번 알린다. 남겨 둔 옛 모습은 새 결과를 본 것이 아니다
         .onChange(of: chat.isRecalled ? nil : chat.items.last?.id, initial: true) { _, last in if last != nil { plop.seen(thread: chat.id) } }
         .onChange(of: chat.items.isEmpty, initial: true) { find() }
@@ -92,13 +98,16 @@ private struct Talk: View {
 
     private var lines: some View {
         LazyVStack(alignment: .leading, spacing: TalkSize.gap) {
-            ForEach(TimedItem.list(chat.items)) { row in
+            if let head = chat.chat, head.steps.isEmpty, let origin = head.origin { OriginMark(origin: origin) }
+            ForEach(TimedItem.list(chat.items, isAwaiting: isAwaiting)) { row in
                 VStack(alignment: .leading, spacing: TalkSize.gap) {
                     if let time = row.time { TimeLine(words: time) }
-                    TalkLine(item: row.item, chat: chat, plop: plop, reading: reading, isMarked: row.id == at)
+                    TalkLine(item: row.item, chat: chat, plop: plop, reading: reading, isMarked: row.id == at, isBent: row.isBent)
                 }
+                .marksSpot(row.id)
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }
+            if isAwaiting { WaitBubble() }
             if let turn { TurnCard(turn, .head).padding(.top, 6).transition(.opacity).id(turn.id) }
         }
         .scrollTargetLayout()
@@ -106,14 +115,40 @@ private struct Talk: View {
         .padding(.bottom, pick(20, 12))
         .talkWidth()
         .animation(Move.small, value: turn?.id)
+        .animation(Move.small, value: isAwaiting)
     }
 
-    /// 찾기나 알림에서 온 자리로 한 번만 내려간다. 그 뒤로는 읽는 사람이 굴린다.
+    /// 보낸 말에 답이 아직 시작되지 않았다. 본체에 적히고 답 칸이 생기기까지의 짧은 사이에도 물방울이 그대로 있어야 화면이 튀지 않는다.
+    private var isAwaiting: Bool {
+        if chat.sending.contains(where: { if case .failed = $0.state { false } else { true } }) { return plop.reach == .live }
+        guard case .said(let last)? = chat.items.last, last.isMine, let at = last.at else { return false }
+        return Date.now.timeIntervalSince(at) < 180
+    }
+
+    /// 찾기나 알림에서 온 자리, 아니면 읽다 나간 자리로 한 번만 간다. 그 뒤로는 읽는 사람이 굴린다.
     private func find() {
-        guard let at, !isThere, chat.items.contains(where: { $0.id == at }) else { return }
+        guard !isThere, !chat.items.isEmpty else { return }
+        let left = at == nil ? plop.spots[.thread(chat.id)] : nil
+        guard let id = at ?? left?.id, chat.items.contains(where: { $0.id == id }) else { return }
         isThere = true
         // 줄이 놓인 다음에야 그 자리를 안다
-        Task { place.scrollTo(id: at, anchor: .center) }
+        Task { place.scrollTo(id: id, anchor: left.map { UnitPoint(x: 0.5, y: $0.depth) } ?? .center) }
+    }
+}
+
+/// 무엇으로 시작한 스레드인지. 단계가 있는 스레드에는 두지 않는다.
+private struct OriginMark: View {
+    let origin: Chat.Origin
+
+    var body: some View {
+        Text(origin == .job ? say("일로 시작") : say("일반 대화"))
+            .type(.tag, .semibold)
+            .foregroundStyle(Tone.strong)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Tone.fill, in: Capsule())
+            .frame(minHeight: 36)
+            .padding(.bottom, 8)
     }
 }
 

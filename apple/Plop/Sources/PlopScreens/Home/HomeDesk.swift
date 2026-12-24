@@ -55,6 +55,7 @@ extension HomeFit {
 
 /// 물방울 아래의 줄들.
 struct HomeDeskList: View {
+    let plop: Plop
     let rows: HomeRows
     let room: HomeRoom
     @Environment(\.go) private var go
@@ -62,7 +63,7 @@ struct HomeDeskList: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(rows.shown) { HomeDeskRow(row: $0, room: room).transition(.opacity) }
+                ForEach(rows.shown) { HomeDeskRow(row: $0, room: room).offers(job: $0.job, plop).transition(.opacity) }
                 if rows.more > 0 {
                     Button { go(.bench) } label: { Text(say("\(rows.more)개 더")).type(13).padding(.horizontal, 14).frame(height: 32) }
                         .buttonStyle(DeskStyle(radius: 10))

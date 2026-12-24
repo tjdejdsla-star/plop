@@ -6,7 +6,7 @@ import SwiftUI
 extension Room {
     var at: Date? {
         switch self {
-        case .said(_, _, let at, _), .reply(_, _, _, let at), .sent(_, _, _, let at), .started(_, _, let at), .step(_, _, _, _, _, let at),
+        case .said(_, _, let at, _), .reply(_, _, _, let at), .sent(_, _, _, _, let at), .started(_, _, let at), .step(_, _, _, _, _, let at),
             .ask(_, _, _, _, _, let at), .done(_, _, _, _, _, _, let at):
             at
         }

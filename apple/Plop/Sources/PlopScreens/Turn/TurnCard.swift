@@ -29,8 +29,10 @@ public struct TurnCard: View {
 }
 
 extension EnvironmentValues {
-    /// 여러 장이 놓인 곳에서 지금 답할 카드. 단추의 뜻을 한 번만 풀어 적고, 고르는 줄에 글쇠 번호를 보인다.
+    /// 여러 장이 놓인 곳에서 지금 답할 카드. 단추에 글쇠 번호를 보인다.
     @Entry var isFirstTurn = false
+    /// 셋이 다 있는 첫 카드. "허용"과 "이번만"이 어떻게 다른지 여기서 한 번 말한다.
+    @Entry var explainsTurn = false
     /// 숫자 글쇠가 듣는 자리인가. 대화 아래의 카드는 글을 쓰는 칸 곁이라 듣지 않으니 번호도 보이지 않는다.
     @Entry var hasTurnKeys = true
     /// 아이폰이 직접 하는 일(캘린더에 넣기, 문자 쓰기 …). 아이폰 앱이 깔아 준다. 없으면 어디서 누를지만 말한다.
@@ -53,6 +55,12 @@ extension Need {
         guard !isChoice, let main else { return shown }
         return shown.filter { $0 != main && !$0.isOnce } + shown.filter { $0 != main && $0.isOnce } + [main]
     }
+
+    /// 거절, 이번만, 허용이 다 있는가. "늘"이 따로 있으면 허용이 기억하는 것이 아니다.
+    var hasThree: Bool {
+        hold == nil && effect == nil && acts.contains(where: \.isOnce) && main?.id == "allow"
+            && acts.contains { $0.id == "deny" } && !acts.contains { $0.id == "always" }
+    }
 }
 
 private struct TurnFace: View {
@@ -61,6 +69,7 @@ private struct TurnFace: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.isFirstTurn) private var isFirst
+    @Environment(\.explainsTurn) private var explains
     @Environment(\.hasTurnKeys) private var hasKeys
     @Environment(\.phoneHand) private var hand
     /// 이 기기에서 할 수 없는 단추를 눌렀을 때 까닭 한 줄.
@@ -98,17 +107,24 @@ private struct TurnFace: View {
             text.textSelection(.enabled)
         }
         if let line = need.line {
-            Text(line).type(.plain).foregroundStyle(CardInk.soft).textSelection(.enabled)
+            let about = Text(line).type(.plain).foregroundStyle(CardInk.soft).multilineTextAlignment(.leading)
                 .lineLimit(need.card == nil || whole ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 5)
+            if need.card != nil, !whole {
+                Button(action: unfold) { about.contentShape(.rect) }.buttonStyle(DimStyle()).accessibilityHint(say("다 펼쳐요"))
+            } else {
+                about.textSelection(.enabled)
+            }
         }
         // 소식에 든 카드는 접어 두고, 누르면 그 자리에서 다 보인다
         if let card = need.card {
-            if whole { NewsFace(card: card).padding(.top, 10) } else { Quiet(say("자세히"), .down) { withAnimation(Move.small) { whole = true } } }
+            if whole { NewsFace(card: card).padding(.top, 10) } else { Quiet(say("자세히"), .down, action: unfold) }
         }
     }
+
+    private func unfold() { withAnimation(Move.small) { whole = true } }
 
     @ViewBuilder private var facts: some View {
         if let exact = need.exact { ExactFold(exact: exact) }
@@ -145,21 +161,15 @@ private struct TurnFace: View {
     }
 
     @ViewBuilder private var feet: some View {
-        if explains { foot(say("허용은 기억하고, 이번만은 다음에 또 물어요")) }
-        if let effect = need.effect { foot(effect) }
+        if need.hasThree, explains || look == .head { foot(say("허용은 기억하고, 이번만은 다음에 또 물어요")) }
+        // 무엇이 달라지는지는 다른 일과 겹칠 때만 단추 아래에 한 줄로 알린다
+        if need.clash != nil, let effect = need.effect { foot(effect) }
         if let cannot { foot(cannot) }
     }
 
     private func foot(_ words: String) -> some View {
         Text(words).type(.sub).foregroundStyle(CardInk.mute).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
     }
-
-    /// 셋이 다 있는 카드에서만 다른 점을 말한다. 여러 장이면 맨 앞에 한 번. "늘"이 따로 있으면 허용이 기억하는 것이 아니다.
-    private var explains: Bool {
-        need.effect == nil && look != .small && (isFirst || look == .head) && need.acts.contains(where: \.isOnce)
-            && need.main?.id == "allow" && need.acts.contains { $0.id == "deny" } && !need.acts.contains { $0.id == "always" }
-    }
-
 
     private func rowItems(_ acts: [Need.Act]) -> [ActRow.Item] {
         let keys = isMac && isFirst && hasKeys ? need.keyed : []
@@ -238,7 +248,7 @@ private struct TurnHead: View {
     }
 
     private var close: some View {
-        CloseButton(say("내 차례에서 빼기")) { if Press.take() { plop.close(turn) } }
+        CloseButton(say("내 차례 카드 닫기")) { if Press.take() { plop.close(turn) } }
     }
 }
 

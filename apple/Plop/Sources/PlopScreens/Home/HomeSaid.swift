@@ -14,10 +14,11 @@ struct HomeSaid: View {
     @Environment(WaterDirector.self) private var water
 
     var body: some View {
+        let offer = plop.sorting.offer
         let shown = water.answer ?? coming
         ZStack(alignment: .top) {
             if let id = shown {
-                HomeTold(talk: plop.home.talk(id), asked: plop.home.asked(before: id), most: most)
+                HomeTold(talk: plop.home.talk(id), asked: plop.home.asked(before: id), offer: offer?.turn == .work(talk: id) ? offer : nil, plop: plop, most: most)
                     .id(id)
                     // 거둘 때는 물이 글을 데려가므로 여기서는 바로 비운다
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
@@ -31,9 +32,14 @@ struct HomeSaid: View {
 private struct HomeTold: View {
     let talk: Talk?
     let asked: Talk?
+    let offer: Offer?
+    let plop: Plop
     let most: CGFloat
     @State private var askedHeight: CGFloat = 0
     @State private var scroll = HomeScroll()
+    @State private var tug = HomeTug()
+    @State private var isTouched = false
+    @Environment(WaterDirector.self) private var water
 
     private static let gap: CGFloat = 12
     /// 물의 가장자리와 그림자가 아래 줄에 닿지 않을 만큼.
@@ -47,9 +53,16 @@ private struct HomeTold: View {
             WaterAnswer(width: scroll.width) { _ in HomeAnswer(talk: talk, most: room, scroll: scroll) { EmptyView() } }
             .padding(.bottom, Self.clear)
             .padding(.trailing, 28)
-            HomeTail(talk: talk, asked: asked, scroll: scroll)
+            HomeTail(talk: talk, asked: asked, offer: offer, plop: plop, scroll: scroll, isPulled: tug.isPulled)
         }
+        .tugged(tug, rolls: scroll.rolls, isDone: talk?.isDone == true, isTouched: $isTouched)
+        .holdsSwipe()
+        .onChange(of: isRead, initial: true) { water.isRead = isRead }
+        .onDisappear { water.isRead = false }
     }
+
+    /// 만지는 동안, 이어서 쓰는 동안, 아래에 더 있는 동안은 읽는 중이다.
+    private var isRead: Bool { isTouched || scroll.isTouched || scroll.reach.below || plop.pens[.home].isTyping }
 
     private var room: CGFloat {
         max(60, most - (asked == nil ? 0 : askedHeight + Self.gap) - Self.clear - Self.gap - HomeTail.height)
@@ -87,7 +100,10 @@ private struct HomeAsked: View {
 private struct HomeTail: View {
     let talk: Talk?
     let asked: Talk?
+    let offer: Offer?
+    let plop: Plop
     let scroll: HomeScroll
+    let isPulled: Bool
     @State private var isOn = false
     @Environment(WaterDirector.self) private var water
 
@@ -106,7 +122,7 @@ private struct HomeTail: View {
                 .accessibilityHidden(!isOn)
             }
             Spacer(minLength: 0)
-            if isOpen, scroll.reach.below { more.transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))) }
+            if isOpen, scroll.rolls, scroll.reach.below { more.transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))) }
         }
         .type(.sub)
         .foregroundStyle(Tone.faint)
@@ -114,6 +130,15 @@ private struct HomeTail: View {
         .padding(.leading, 8)
         .padding(.trailing, 28)
         .animation(Move.small, value: scroll.reach.below)
+        .overlay(alignment: .trailing) {
+            ZStack {
+                if let offer { OfferButton(offer: offer, plop: plop).transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing))) }
+            }
+            .padding(.trailing, 28)
+            .animation(offer == nil ? .easeOut(duration: 0.15) : HomeOffer.spring, value: offer)
+        }
+        .opacity(isPulled ? 0 : 1)
+        .animation(.easeOut(duration: isPulled ? 0.1 : 0.25), value: isPulled)
         .task(id: isOpen && talk?.isDone == true) { await show(isOpen && talk?.isDone == true) }
     }
 
@@ -132,10 +157,10 @@ private struct HomeTail: View {
             .foregroundStyle(Tone.inverse)
             .padding(.horizontal, 14)
             .frame(height: 30)
-            .background(Tone.strong, in: .capsule)
+            .glass(Capsule(), tint: Tone.strong)
             .contentShape(.capsule)
         }
-        .buttonStyle(DimStyle())
+        .buttonStyle(.plain)
         // 나타나도 답이 밀리지 않게 줄의 높이만큼만 자리를 쓴다
         .padding(.vertical, (Self.height - 30) / 2)
         .accessibilityLabel(say("답이 아래에 더 있어요. 누르면 다음 부분으로 내려가요"))

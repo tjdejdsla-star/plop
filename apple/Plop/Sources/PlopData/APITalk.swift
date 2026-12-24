@@ -149,16 +149,22 @@ public struct Sent: Readable {
     public var parts: [Part]
     /// 지금 하는 답이 끝나면 보낸다.
     public var isHeld: Bool
+    /// 이 말이 어디로 갔나.
+    public var route: Route?
     /// 다른 컴퓨터가 받았으면 그 이름. 그때 위의 번호들은 모두 그쪽 것이다.
     public var mac: String?
+    /// 세 번째 보낸 같은 말. 저장해 두면 "/" 에서 바로 고른다.
+    public var habit: String?
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
+        habit = json["suggest_snippet"]["text"].line
         talk = json["talk"]["id"].int
         reply = json["talk"]["reply_id"].int ?? json["route"]["reply_id"].int
         thread = json["thread"].ref
         parts = json["parts"].list.compactMap { p in p.ref.map { Part(job: $0, thread: p["thread"].ref, title: p["title"].line) } }
         isHeld = json["held"].on
+        route = Route(json["route"])
         mac = json["mac"].line
     }
 }
@@ -287,7 +293,12 @@ public struct Busy: Readable {
 // MARK: - 작업실
 
 extension API {
+    #if os(macOS)
+    /// Mac 의 줄에는 하는 중인 일이 지금 무엇을 하는지도 보인다. 차례를 기다리는 것은 하는 중과 나눠 온다.
+    public static let bench = Query<[Bench]>.list(get("/workbench", ["desktop": "1"]), at: "items")
+    #else
     public static let bench = Query<[Bench]>.list(get("/workbench"), at: "items")
+    #endif
     /// 쓰다 만 말을 남긴다. 다른 기기가 먼저 고쳤으면 거절된다(409).
     public static func draft(thread: Int, _ text: String, rev: Int) -> Query<Int> {
         Query(post("/workbench/\(thread)/draft", ["text": .string(text), "rev": .int(rev)])) { $0["rev"].int }

@@ -7,19 +7,27 @@ struct PickBar: View {
     let picked: Set<Int>
     let hand: Hand
     @Environment(Plop.self) private var plop
-    @State private var moving = false
 
     var body: some View {
         GlassGroup {
             GlassButton(.pin, say("고정")) { finish { picked.forEach { plop.pin(thread: $0, true) } } }
-            GlassButton(.move, say("프로젝트로 옮기기")) { moving.toggle() }
-                .popup($moving) { ProjectMenu(now: nil) { name in finish { picked.forEach { plop.move(thread: $0, to: name) } } } }
+            BarMenu(.move, say("프로젝트로 옮기기")) { projects }
             GlassButton(.archive, say("보관")) { finish { plop.archive(threads: Array(picked)) } }
             GlassButton(.trash, say("지우기")) { finish { plop.delete(threads: Array(picked)) } }
         }
         .disabled(picked.isEmpty)
         .padding(.vertical, Space.small)
+        .task { await plop.projects.cards.watch() }
     }
+
+    private var projects: [[MenuItem]] {
+        [
+            (plop.projects.cards.value ?? []).map { one in MenuItem(one.name, .folder) { move(to: one.name) } },
+            [MenuItem(say("프로젝트 없음"), .none) { move(to: nil) }],
+        ]
+    }
+
+    private func move(to name: String?) { finish { picked.forEach { plop.move(thread: $0, to: name) } } }
 
     private func finish(_ act: () -> Void) {
         act()

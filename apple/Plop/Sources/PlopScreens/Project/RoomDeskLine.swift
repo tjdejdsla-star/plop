@@ -20,9 +20,9 @@ struct RoomDeskLine: View {
                 if !text.isEmpty { Snippet(Writing(text)).frame(maxWidth: .infinity, alignment: .leading) }
                 if isWaiting { PlopDesign.Mark.running }
             }
-        case .sent(_, let lines, let receipt, _):
+        case .sent(_, let lines, let entry, let receipt, _):
             let known = Dictionary((plop.threads.board.rooms[name] ?? []).map { ($0.id, $0) }) { first, _ in first }
-            WorkRows(rows: lines.map { line in WorkRows.Work(line, known[line.id], receipt?.parts.first { $0.thread == line.id }) }, room: name, receipt: receipt)
+            WorkRows(rows: lines.map { line in WorkRows.Work(line, known[line.id], receipt?.parts.first { $0.thread == line.id }) }, room: name, entry: entry, receipt: receipt)
             // 영수증이 있으면 결과가 줄 안에 보인다
             if receipt == nil { ends }
         case .ask(_, let line, let text, let isOpen, _, _):
@@ -72,6 +72,8 @@ struct WorkRows: View {
         let ai: AI?
         let phase: Bench.Phase
         let job: Int?
+        /// 작업실에 있는 줄이면 오른쪽 누르기 메뉴가 있다.
+        let row: Bench?
 
         init(_ row: Bench) { self.init(nil, row, nil) }
 
@@ -82,27 +84,30 @@ struct WorkRows: View {
             ai = part?.engine ?? row?.worker?.ai
             phase = row?.phase ?? line?.phase ?? .done
             job = part?.id ?? row?.job
+            self.row = row
         }
 
         var isOver: Bool { phase == .fresh || phase == .done }
     }
 
     let rows: [Work]
-    /// 이 방에서 맡긴 것이면 그 방의 이름. 있으면 머리를 그린다.
+    /// 이 방에서 맡긴 것이면 그 방의 이름과 요청의 번호. 있으면 머리를 그린다.
     var room: String?
+    var entry: Int?
     var receipt: Receipt?
+    @State private var hand = Hand()
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
         VStack(spacing: 0) {
-            if room != nil {
-                head
+            if let room, let entry {
+                head(entry, room)
                 Rectangle().fill(Tone.line).frame(height: 1)
             }
             ForEach(rows) { row in
                 if row.id != rows.first?.id { Rectangle().fill(Tone.line).frame(height: 1) }
-                WorkRow(line: row)
+                WorkRow(line: row, hand: hand)
             }
             if let room, let receipt, receipt.done > 0 {
                 Rectangle().fill(Tone.line).frame(height: 1)
@@ -115,9 +120,9 @@ struct WorkRows: View {
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
 
-    private var head: some View {
+    private func head(_ entry: Int, _ room: String) -> some View {
         let done = rows.count(where: \.isOver)
-        return Button { if let room, let receipt { go(.receipt(receipt.id, in: room)) } } label: {
+        return Button { go(.receipt(entry, in: room)) } label: {
             HStack(spacing: 10) {
                 Text(rows.count > 1 ? say("\(rows.count)개 스레드로 나눔") : say("스레드 1개")).type(13, .semibold).foregroundStyle(Tone.text)
                 if rows.count > 1 {
@@ -126,7 +131,7 @@ struct WorkRows: View {
                     }
                     Text(verbatim: "\(done) / \(rows.count)").type(13, .medium).monospacedDigit().foregroundStyle(Tone.muted)
                 }
-                if receipt != nil { Glyph(.next, 10, .medium).foregroundStyle(Tone.muted) }
+                Glyph(.next, 10, .medium).foregroundStyle(Tone.muted)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
@@ -134,9 +139,7 @@ struct WorkRows: View {
         }
         .buttonStyle(DeskStyle(radius: 0))
         .background(Tone.side)
-        .help(receipt == nil ? "" : say("요청과 결과"))
-        // plop 이 스스로 나눈 말에는 따로 적어 둔 요청이 없다
-        .allowsHitTesting(receipt != nil)
+        .help(say("요청과 결과"))
     }
 
     private func gather(_ receipt: Int, _ room: String) -> some View {
@@ -156,10 +159,15 @@ struct WorkRows: View {
 
 private struct WorkRow: View {
     let line: WorkRows.Work
+    let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
+        if let row = line.row { face.threadMenu(row, hand) } else { face }
+    }
+
+    private var face: some View {
         HStack(spacing: 6) {
             Button { go(.thread(line.id)) } label: {
                 HStack(spacing: 12) {

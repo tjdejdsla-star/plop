@@ -230,13 +230,13 @@ import SwiftUI
         keep()
     }
 
-    /// 보고 있던 스레드가 지워졌다. 옆의 탭을 보인다.
-    func skip(among rows: [Int]) {
+    /// 보고 있던 스레드가 지워졌다. 그 프로젝트의 방(room)을, 프로젝트가 없으면 옆의 탭을 보인다.
+    func skip(to room: String?, among rows: [Int]) {
         let ids = tabs.all.map(\.id)
         let at = thread.flatMap(ids.firstIndex) ?? 0
         let next = ids.indices.sorted { abs($0 - at) < abs($1 - at) }.map { ids[$0] }.first { rows.contains($0) }
         desk = nil
-        land(Scene(menu: scene.menu, list: scene.list, main: next.map { .thread($0) }))
+        land(Scene(menu: scene.menu, list: scene.list, main: room.map { .room($0) } ?? next.map { .thread($0) }))
     }
 
     func reopen() { if let id = tabs.reopen() { go(.thread(id)) } }
@@ -263,7 +263,6 @@ import SwiftUI
         keep()
     }
 
-    /// 하던 일을 치우고 목록만.
     /// 그 메뉴의 목록에서 갈라진 목록을 떠난다.
     func leaveList() { show(Scene(menu: scene.menu, list: scene.menu.first, main: scene.main)) }
 
@@ -354,7 +353,7 @@ extension Place {
     /// 하던 일을 덮지 않고 곁에 두고 볼 것.
     var isBeside: Bool {
         switch self {
-        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job: true
+        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job, .seat: true
         default: false
         }
     }

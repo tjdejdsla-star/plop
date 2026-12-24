@@ -144,15 +144,8 @@ private struct MatchHold: ViewModifier {
 
     func body(content: Content) -> some View {
         if case .go(.thread(let id, nil)) = hit.deed, let row = plop.threads.board.known[id] {
-            let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: nil, picks: false)
-            if hand.deed(on: id) == .rename {
-                RenameField(row.title, done: hand.drop) { plop.rename(thread: id, $0) }
-            } else {
-                content.background(Tone.page)
-                    .heldMenu { menu.groups }
-                    .popup(hand.isOpen(on: id)) { ThreadPanel(row: row, deed: hand.deed(on: id)) }
-                    .slides(row.title) { menu.slides }
-            }
+            content.background(Tone.page).threadMenu(row, hand)
+                .slides(row.title) { ThreadMenu(row: row, plop: plop, hand: hand, apart: nil).slides }
         } else if case .go(.room(let name, nil)) = hit.deed {
             let isPinned = plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false
             let acts = ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, sure: sure)

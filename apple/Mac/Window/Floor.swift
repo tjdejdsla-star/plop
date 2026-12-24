@@ -71,6 +71,7 @@ struct Floor: View {
                 if let place = studio.scene.main {
                     PlaceView(place).id(place.face)
                         .environment(\.newProject) { studio.over = .project }
+                        .environment(\.beside, studio.room.flatMap { studio.aside.subject(in: $0, plop.threads.board.rooms[$0] ?? []) })
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
                 } else {
@@ -210,8 +211,8 @@ private struct Scout: View {
         Color.clear
             .onChange(of: latest, initial: true) { studio.aside.latest = latest }
             .onChange(of: alive) { old, new in
-                // 방금까지 목록에 있던 것이 사라졌다. 되돌릴 수 있으니 탭은 남겨 두고 옆의 것을 보인다
-                if old.thread == new.thread, old.isListed, !new.isListed, let rows { studio.skip(among: rows.map(\.id)) }
+                // 방금까지 목록에 있던 것이 사라졌다. 되돌릴 수 있으니 탭은 남겨 두고 그 프로젝트의 방을 보인다
+                if old.thread == new.thread, old.isListed, !new.isListed, let rows { studio.skip(to: studio.project(plop), among: rows.map(\.id)) }
             }
             .onChange(of: need, initial: true) { first() }
             .onChange(of: studio.scene.menu == .turns ? plop.work.turns.map(\.id) : [], initial: true) { if studio.scene.menu == .turns { ask() } }

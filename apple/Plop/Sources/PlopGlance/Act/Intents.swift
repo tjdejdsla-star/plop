@@ -46,7 +46,7 @@ public struct LiveAnswerIntent: LiveActivityIntent {
 
 /// 앱을 열고 쓰는 칸을 띄운다. 제어 센터, 잠금 화면 아래의 단추, 동작 버튼, 단축어가 함께 쓴다.
 public struct WriteIntent: AppIntent {
-    public static let title: LocalizedStringResource = "plop 에 쓰기"
+    public static let title: LocalizedStringResource = "빠른 입력 열기"
     public static let description = IntentDescription("plop 앱을 열고 바로 쓸 수 있는 칸을 띄워요.")
     public static let openAppWhenRun = true
 

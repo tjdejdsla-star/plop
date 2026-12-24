@@ -28,7 +28,7 @@ public struct WriteBar: View {
     }
 
     public var body: some View {
-        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, large: nil, sent: sent).id(target)
+        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, large: nil, sent: sent).id(target).keepsKeys()
     }
 }
 
@@ -97,7 +97,7 @@ struct WriteBox: View {
             }
             #endif
         }
-        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } }
+        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.keepsKeys().alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } }
         .padding(.top, pick(pen.target == .home ? 14 : 20, 8))
         .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
         .tellsRefusal(pen)

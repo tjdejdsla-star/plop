@@ -52,9 +52,10 @@ private struct MadeTile: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel("\(item.label), \(item.under(names: names))")
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(item.kind.name), \(item.label), \(item.under(names: names))")
         .modifier(MadeMenu(item: item))
+        .tileSlides { item.outcome.file == nil ? [] : [SlideAct(say("바로 열기"), .widen) { go(.show(item.show)) }] }
     }
 
     @ViewBuilder private var face: some View {

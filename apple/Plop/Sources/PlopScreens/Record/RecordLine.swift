@@ -60,8 +60,8 @@ struct RecordTalk: View {
         VStack(alignment: .trailing, spacing: 7) {
             if let quote = talk.quote { QuoteLine(words: quote).padding(.trailing, 6) }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .trailing) }
-            TalkHold(talk: talk, plop: plop, side: .trailing) { isPicking in
-                BubbleWords(text: talk.text, isPicking: isPicking, isClose: true)
+            TalkHold(talk: talk, plop: plop) {
+                BubbleWords(text: talk.text, isClose: true)
                     .padding(.horizontal, TalkSize.side)
                     .padding(.vertical, TalkSize.words)
                     .background(Tone.fill, in: .bubble)
@@ -81,8 +81,8 @@ struct RecordTalk: View {
 
     private var answer: some View {
         VStack(alignment: .leading, spacing: 7) {
-            TalkHold(talk: talk, plop: plop, side: .leading) { isPicking in
-                words(isPicking)
+            TalkHold(talk: talk, plop: plop) {
+                words
                     .textLook(.talk)
                     .frame(minWidth: 36, alignment: .leading)
                     .padding(.horizontal, TalkSize.side)
@@ -99,11 +99,9 @@ struct RecordTalk: View {
         .padding(.trailing, pick(56, 28))
     }
 
-    @ViewBuilder private func words(_ isPicking: Bool) -> some View {
+    @ViewBuilder private var words: some View {
         if talk.isThinking {
             ThinkingDots().frame(minHeight: 20)
-        } else if isPicking {
-            BubbleWords(text: talk.text, isPicking: true, isClose: true)
         } else if let live = book.live(talk) {
             GrowingWords(live: live, text: talk.text, isDone: talk.isDone)
         } else {

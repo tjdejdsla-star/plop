@@ -127,5 +127,19 @@
   "합치기": "Merge",
   "합친 것 되돌리기": "Revert merge",
   "합칠 가지": "Merge into",
-  "확인함": "Viewed"
+  "확인함": "Viewed",
+  "변경 파일 없음": "No changed files",
+  "변경 기록 로드 실패": "Couldn’t load the changes",
+  "새로고침 실패 · 이전 변경 사항": "Refresh failed · showing earlier changes",
+  "큰 파일 · 일부만 표시": "Large file · showing part of it",
+  "파일 확인": "Mark as viewed",
+  "파일에 수정 요청": "Ask for a change to this file",
+  "확인한 파일 %lld / %lld": "%lld / %lld files viewed",
+  "다음 파일": "Next file",
+  "수정 전 %lld행": "before, line %lld",
+  "%lld행": "line %lld",
+  "줄별 비교 없음": "No line-by-line comparison",
+  "수정 전": "Before",
+  "수정 후": "After",
+  "이 줄을 인용해 요청하기": "Quote this line in a request"
 }

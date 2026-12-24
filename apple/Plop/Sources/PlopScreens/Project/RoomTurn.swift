@@ -3,6 +3,7 @@ import PlopData
 import PlopDesign
 import PlopStore
 import PlopText
+import PlopWater
 import SwiftUI
 
 /// 방에서 오간 것 하나.
@@ -20,10 +21,10 @@ struct RoomTurn: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .reply(_, let text, let isWaiting, _):
-            RoomWater {
-                if !text.isEmpty { Snippet(Writing(text)).textLook(.talk) } else if isWaiting { ThinkingDots() } else { Text(say("답변 중단")).type(.body) }
+            if text.isEmpty, isWaiting { RoomWait() } else {
+                RoomWater { if text.isEmpty { Text(say("답변 중단")).type(.body) } else { Snippet(Writing(text)).textLook(.talk) } }
             }
-        case .sent(_, let lines, let receipt, _): RoomSent(lines: lines, receipt: receipt, ends: turn.ends, flow: flow, name: name)
+        case .sent(_, let lines, _, let receipt, _): RoomSent(lines: lines, receipt: receipt, ends: turn.ends, flow: flow, name: name)
         case .ask(_, let line, let text, let isOpen, let answer, _): RoomAsk(line: line, text: text, isOpen: isOpen, answer: answer)
         case .done:
             ForEach(turn.ends) { end in
@@ -65,6 +66,16 @@ struct RoomWater<Content: View>: View {
             .padding(.top, -3)
             .padding(.bottom, Space.small)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 아직 한 글자도 오지 않은 답: 판 없이 물방울 셋만.
+struct RoomWait: View {
+    var body: some View {
+        WaterTrio(paper: Tone.page)
+            .padding(.vertical, Space.small)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(say("답을 준비하는 중"))
     }
 }
 

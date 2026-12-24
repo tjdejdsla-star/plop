@@ -148,6 +148,6 @@ private struct TipCard: View {
 
     private func read() {
         plop.press(tip: tip.id, .open)
-        if let url = tip.url { open(url) }
+        if let url = tip.url { Inside.open(url, or: open) }
     }
 }

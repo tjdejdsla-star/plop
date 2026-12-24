@@ -42,8 +42,16 @@ import SwiftUI
     }
 }
 
+private struct SureKey: EnvironmentKey {
+    /// 틀이 넣어 주기 전에만 쓰인다. 읽을 때마다 새로 만들면 화면이 그때마다 다시 그려진다.
+    nonisolated(unsafe) static let defaultValue = Sure()
+}
+
 public extension EnvironmentValues {
-    @Entry var sure = Sure()
+    var sure: Sure {
+        get { self[SureKey.self] }
+        set { self[SureKey.self] = newValue }
+    }
 }
 
 extension View {

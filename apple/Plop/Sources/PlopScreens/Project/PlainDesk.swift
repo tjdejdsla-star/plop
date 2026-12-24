@@ -13,7 +13,7 @@ struct PlainDesk: View {
 
     var body: some View {
         let rows = plop.threads.board.rows(in: ""), turns = plop.work.turns
-        DeskTalk(.home, turn: turns.first, turns: turns.count, last: said.last?.id, place: $place) {
+        DeskTalk(.home, turn: turns.first, turns: turns.count, last: said.last?.id, isLong: false, place: $place) {
             DeskName("plop") { DeskCounts(rows: rows) } tail: {}
             if rows.isEmpty, said.isEmpty { DeskPill(say("새 프로젝트"), isMain: true, action: newProject) }
             if !rows.isEmpty { WorkRows(rows: rows.prefix(8).map { WorkRows.Work($0) }) }

@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 끝냄": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish %@"
+          }
+        }
+      }
+    },
     "%@ 파일은 너무 커요. 하나에 20MB 까지예요": {
       "localizations": {
         "en": {
@@ -41,60 +51,6 @@
         }
       }
     },
-    "%lld개가 더 있어요": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld개를 하고 있어요": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Working on %lld task"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Working on %lld tasks"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld단계 가운데 %lld단계 끝남": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%2$lld of %1$lld steps done"
-          }
-        }
-      }
-    },
     "10분 뒤": {
       "localizations": {
         "en": {
@@ -105,12 +61,82 @@
         }
       }
     },
+    "Mac 이 잠들었거나 꺼져 있을 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac may be asleep or off"
+          }
+        }
+      }
+    },
+    "plop 과 연결이 풀렸어요. 앱에서 내 Mac 을 다시 연결해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to plop was lost. Reconnect your Mac in the app"
+          }
+        }
+      }
+    },
+    "plop 내 차례 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop: your turn %lld"
+          }
+        }
+      }
+    },
+    "plop 쉬는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop is resting"
+          }
+        }
+      }
+    },
+    "plop 에 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach plop"
+          }
+        }
+      }
+    },
+    "plop 에 보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to plop"
+          }
+        }
+      }
+    },
     "plop 에 쓰기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Write to plop"
+          }
+        }
+      }
+    },
+    "plop 이 만든 것을 보여 줘요. 누르면 그 결과가 열려요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows what plop made. Tap one to open it."
           }
         }
       }
@@ -145,16 +171,6 @@
         }
       }
     },
-    "가장 새로 끝난 일의 결과를 보여 줘요.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows the result of the latest finished task."
-          }
-        }
-      }
-    },
     "갈 곳 고르기": {
       "localizations": {
         "en": {
@@ -185,6 +201,16 @@
         }
       }
     },
+    "겨울 여행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winter trip"
+          }
+        }
+      }
+    },
     "겨울 여행 일정": {
       "localizations": {
         "en": {
@@ -205,12 +231,12 @@
         }
       }
     },
-    "결과가 나왔어요": {
+    "결과 보기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A result is ready"
+            "value": "View result"
           }
         }
       }
@@ -231,16 +257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Matching train times"
-          }
-        }
-      }
-    },
-    "끝": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done"
           }
         }
       }
@@ -295,6 +311,16 @@
         }
       }
     },
+    "내 차례 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn · %@"
+          }
+        }
+      }
+    },
     "내 차례가 없어요": {
       "localizations": {
         "en": {
@@ -315,32 +341,12 @@
         }
       }
     },
-    "내 차례의 수와 얼마나 했는지. 쉴 때 누르면 바로 써요.": {
+    "내가 답하거나 할 일을 보여 줘요. 동그라미를 누르면 끝냄으로 바뀌어요.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How many need you and how far along. Tap when idle to write."
-          }
-        }
-      }
-    },
-    "누르면 plop 앱에서 이어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to connect in the plop app"
-          }
-        }
-      }
-    },
-    "누르면 바로 써요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to write"
+            "value": "Shows what needs your answer or attention. Tap a circle to finish it."
           }
         }
       }
@@ -375,12 +381,12 @@
         }
       }
     },
-    "다음에 할 일이 없어요": {
+    "다음": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing up next"
+            "value": "Next"
           }
         }
       }
@@ -405,22 +411,22 @@
         }
       }
     },
-    "답을 기다리는 물음을 보여 주고, 여기서 바로 답해요.": {
+    "답을 쓰세요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shows questions waiting for you and lets you answer right here."
+            "value": "Write your reply"
           }
         }
       }
     },
-    "답하기": {
+    "링크": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reply"
+            "value": "Link"
           }
         }
       }
@@ -465,42 +471,44 @@
         }
       }
     },
-    "맡기기": {
+    "맡긴 일이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand over"
+            "value": "Nothing handed over"
           }
         }
       }
     },
-    "먼저 plop 앱에서 컴퓨터를 이어 주세요": {
+    "멈춘 일이 %lld개 있어요": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect a computer in the plop app first"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task has stopped"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks have stopped"
+                }
+              }
+            }
           }
         }
       }
     },
-    "멈춘 일이 있어요": {
+    "메모에 담기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A task has stopped"
-          }
-        }
-      }
-    },
-    "메모": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes"
+            "value": "Save to Notes"
           }
         }
       }
@@ -535,16 +543,6 @@
         }
       }
     },
-    "바로 쓰기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write"
-          }
-        }
-      }
-    },
     "보기": {
       "localizations": {
         "en": {
@@ -561,6 +559,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send"
+          }
+        }
+      }
+    },
+    "보낼 글": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text to send"
           }
         }
       }
@@ -585,16 +593,6 @@
         }
       }
     },
-    "새 결과": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New result"
-          }
-        }
-      }
-    },
     "서른두 권을 한 표로 모았어요": {
       "localizations": {
         "en": {
@@ -615,22 +613,22 @@
         }
       }
     },
+    "쓰기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
+          }
+        }
+      }
+    },
     "아직 결과가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No results yet"
-          }
-        }
-      }
-    },
-    "알려 드릴 것이 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There is something for you"
           }
         }
       }
@@ -645,6 +643,16 @@
         }
       }
     },
+    "앱에서 내 Mac 을 다시 연결해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect your Mac in the app"
+          }
+        }
+      }
+    },
     "어느 날 떠날까요?": {
       "localizations": {
         "en": {
@@ -655,12 +663,22 @@
         }
       }
     },
-    "열면 지금 모습을 봐요": {
+    "연결이 풀렸어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open to see the latest"
+            "value": "The connection was lost"
+          }
+        }
+      }
+    },
+    "열면 지금 상태를 다시 봐요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open to see where things are"
           }
         }
       }
@@ -685,22 +703,12 @@
         }
       }
     },
-    "왜 담는지 한 줄 적어 두면 좋아요": {
+    "왜 담는지 한 줄 (비워 둬도 돼요)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A line on why you’re saving it helps"
-          }
-        }
-      }
-    },
-    "이걸로 무엇을 할까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What should we do with this?"
+            "value": "Why you’re saving it, in a line (optional)"
           }
         }
       }
@@ -725,12 +733,22 @@
         }
       }
     },
-    "일이 끝나면 여기에 보여요": {
+    "이번만 허용": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finished work shows up here"
+            "value": "Allow once"
+          }
+        }
+      }
+    },
+    "일을 마쳤어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All done"
           }
         }
       }
@@ -741,6 +759,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wrote a week of meals and a shopping list"
+          }
+        }
+      }
+    },
+    "자세히": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "작업 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
           }
         }
       }
@@ -765,6 +803,16 @@
         }
       }
     },
+    "적은 말은 메모 맨 위에 남고, plop 이 이 링크를 곱씹을 때 함께 읽어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your line stays at the top of the note, and plop reads it along with the link."
+          }
+        }
+      }
+    },
     "전등 고르기": {
       "localizations": {
         "en": {
@@ -781,36 +829,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check the chosen lamps"
-          }
-        }
-      }
-    },
-    "조금 전": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Earlier"
-          }
-        }
-      }
-    },
-    "조금 전 모습이에요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is from a moment ago"
-          }
-        }
-      }
-    },
-    "조금 전까지 하는 중": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Working until recently"
           }
         }
       }
@@ -845,6 +863,16 @@
         }
       }
     },
+    "지금 하는 일이 어디까지 왔는지, 다음에 무엇을 하는지 보여 줘요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows how far the current work is and what comes next."
+          }
+        }
+      }
+    },
     "지금은 내 차례가 없어요.": {
       "localizations": {
         "en": {
@@ -855,12 +883,42 @@
         }
       }
     },
+    "지금은 닿지 않아 조금 전 내용이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of reach, so this is from a moment ago"
+          }
+        }
+      }
+    },
     "지금은 컴퓨터에 닿지 않아요. 적어 두었다가 이어지면 보낼게요.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Your computer is out of reach. I saved it and will send it once connected."
+          }
+        }
+      }
+    },
+    "직접 답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a reply"
+          }
+        }
+      }
+    },
+    "진행 %lld퍼센트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld percent done"
           }
         }
       }
@@ -955,6 +1013,16 @@
         }
       }
     },
+    "하는 일이 얼마나 왔는지 고리로, 내 차례는 수로 보여 줘요. 쉴 때 누르면 바로 쓸 수 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ring shows how far the work is and the number is your turns. Tap when idle to write."
+          }
+        }
+      }
+    },
     "하는 중": {
       "localizations": {
         "en": {
@@ -975,16 +1043,6 @@
         }
       }
     },
-    "하는 중인 일과 걸음, 다음에 할 일을 보여 줘요.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows what is running, its steps, and what is next."
-          }
-        }
-      }
-    },
     "하루씩 나누기": {
       "localizations": {
         "en": {
@@ -1001,26 +1059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Up to %lld at a time"
-          }
-        }
-      }
-    },
-    "한 줄 덧붙이기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a line"
-          }
-        }
-      }
-    },
-    "한 줄로 답하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reply in a line"
           }
         }
       }

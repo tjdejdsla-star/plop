@@ -77,6 +77,7 @@ struct RoomDesk: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.roomPart) private var part
+    @Environment(\.beside) private var beside
 
     var body: some View {
         if isGone {
@@ -119,7 +120,10 @@ struct RoomDesk: View {
     private var talk: some View {
         let shelf = plop.projects.room(name), sending = plop.projects.sending[name] ?? []
         let turns = plop.work.turns.filter { $0.project == name }
-        return DeskTalk(.room(name), turn: turns.first, turns: turns.count, last: sending.last?.id ?? pairs.last?.id, place: $place) {
+        return DeskTalk(
+            .room(name), turn: turns.first { $0.thread != nil && $0.thread == beside } ?? turns.first, turns: turns.count,
+            last: sending.last?.id ?? pairs.last?.id, isLong: false, place: $place
+        ) {
             DeskName(name) {
                 DeskCounts(rows: rows)
             } tail: {
@@ -135,7 +139,7 @@ struct RoomDesk: View {
             } else if pairs.isEmpty, sending.isEmpty {
                 empty
             }
-            ForEach(pairs) { RoomDeskLine(pair: $0, name: name) }
+            ForEach(pairs) { RoomDeskLine(pair: $0, name: name).marksSpot($0.id) }
             ForEach(sending) { RoomSending(sending: $0) }
         }
         .task(id: name) { await shelf.watch() }
@@ -234,7 +238,7 @@ struct RoomPair: Identifiable, Equatable {
             case .said:
                 open = [:]
                 out.append(RoomPair(item: item))
-            case .sent(_, let lines, _, _):
+            case .sent(_, let lines, _, _, _):
                 for line in lines { open[line.id] = out.count }
                 out.append(RoomPair(item: item))
             case .done(let id, let line, let job, let text, _, _, _):

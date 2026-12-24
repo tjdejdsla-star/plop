@@ -194,16 +194,34 @@ struct FarTests {
             var camera = Far.Camera()
             camera.fit(CGRect(x: 0, y: 50, width: 400, height: 700))
             camera.use(CGSize(width: 1600, height: 1000))
-            #expect(camera.scale == 0.25 && camera.point(of: CGPoint(x: 800, y: 500)) == CGPoint(x: 200, y: 400) && !camera.isWide)
+            #expect(camera.scale == 0.25 && camera.point(of: CGPoint(x: 800, y: 500)) == CGPoint(x: 200, y: 400) && !camera.isLoose)
             let (finger, under) = (CGPoint(x: 200, y: 400), camera.spot(at: CGPoint(x: 200, y: 400)))
             camera.zoom(4, at: finger)
-            #expect(camera.scale == 1 && camera.spot(at: finger) == under && camera.isWide)
+            #expect(camera.scale == 1 && camera.spot(at: finger) == under && camera.isLoose)
             camera.pan(CGPoint(x: 9999, y: 0))
             #expect(camera.spot(at: CGPoint(x: 0, y: 400)).x == 0, "빈 곳이 들어오지 않는다")
             camera.fit(CGRect(x: 0, y: 50, width: 400, height: 400))
             #expect(camera.scale == 1, "글자판이 올라와도 크기는 그대로")
             camera.zoom(0.01, at: finger)
-            #expect(!camera.isWide)
+            #expect(!camera.isLoose)
+        }
+
+        @Test func the_view_goes_round_the_monitors() {
+            var camera = Far.Camera()
+            camera.fit(CGRect(x: 0, y: 0, width: 400, height: 700))
+            camera.use(CGSize(width: 4000, height: 1000), [CGRect(x: 0, y: 0, width: 2000, height: 1000), CGRect(x: 2000, y: 0, width: 2000, height: 1000)])
+            #expect(camera.look == .part(0) && camera.scale == 0.2, "모니터가 여럿이면 첫 모니터부터")
+            camera.follow(CGPoint(x: 2400, y: 500))
+            #expect(camera.point(of: CGPoint(x: 2400, y: 500)).x == 336, "커서가 옆 모니터로 가면 따라간다")
+            camera.next(around: .zero)
+            #expect(camera.look == .part(1) && camera.spot(at: .zero).x == 2000)
+            camera.next(around: .zero)
+            #expect(camera.look == .whole && camera.scale == 0.1 && !camera.pans(CGPoint(x: 9, y: 0)))
+            camera.use(CGSize(width: 1600, height: 1000))
+            camera.next(around: CGPoint(x: 800, y: 500))
+            #expect(camera.isLoose && camera.scale == 0.625 && camera.pans(CGPoint(x: 9, y: 0)) && !camera.pans(CGPoint(x: 0, y: 9)))
+            camera.step(0.0001, on: .zero)
+            #expect(camera.look == .whole)
         }
 
         @Test func an_ask_on_the_mac_fills_the_glass() throws {

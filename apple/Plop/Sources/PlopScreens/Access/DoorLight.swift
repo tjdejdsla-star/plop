@@ -119,8 +119,10 @@ final class DoorLight {
         for (panel, _) in veils {
             guard !isCalm else { panel.orderOut(nil); continue }
             Task {
-                panel.animator().alphaValue = 0
-                try? await Task.sleep(for: .milliseconds(260))
+                await NSAnimationContext.runAnimationGroup {
+                    $0.duration = 0.18
+                    panel.animator().alphaValue = 0
+                }
                 panel.orderOut(nil)
             }
         }

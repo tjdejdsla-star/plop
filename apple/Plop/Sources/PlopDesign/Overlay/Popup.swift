@@ -77,6 +77,8 @@ private struct PopupLayer: View {
                     Color.black.opacity(popup.way.isOver ? 0.045 : 0)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: popup.close)
+                        // 쓰던 중에 판을 열고 닫아도 글자판은 그대로 있다
+                        .keepsKeys()
                         .ignoresSafeArea()
                         .accessibilityLabel(String(localized: "닫기", bundle: .module))
                         .accessibilityAddTraits(.isButton)

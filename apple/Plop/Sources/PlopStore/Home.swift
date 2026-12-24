@@ -67,7 +67,7 @@ import PlopData
 
     /// 말로 답하지 않고 일이 되면 고민하는 점을 바로 거둔다.
     func hear(_ route: Route) {
-        if route.isWork, isThinking { isThinking = false }
+        if route.to == .work, isThinking { isThinking = false }
     }
 
     /// 날이 바뀌는 자리에만 날짜를 끼운다.
@@ -93,5 +93,15 @@ import PlopData
         isOlderLeft = page.hasMore && !page.list.isEmpty
         hasOlder = isOlderLeft ?? false
         turnDay()
+    }
+}
+
+extension Plop {
+    /// 처음 해 볼 것이 떠 있는 동안, 가장 먼저 끝난 일이 걸린 때. 맨 처음 한 번만 얼마나 빨리 끝났는지 알린다.
+    public func firstTime(of job: Int?) -> String? {
+        guard let job, let first = home.firstRun, !first.tasks.isEmpty, first.done.contains(.send) else { return nil }
+        let earliest = work.outcomes.filter { $0.took != nil && $0.job != nil }.min { ($0.job ?? 0) < ($1.job ?? 0) }
+        guard earliest?.job == job, let took = earliest?.took, took > 0 else { return nil }
+        return say("\(Moment.exact(took)) 걸렸어요")
     }
 }

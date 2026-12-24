@@ -51,10 +51,17 @@ private struct ShowPiece: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Button { go(.show(show)) } label: { face.contentShape(Rectangle()) }
-                .buttonStyle(DimStyle())
-                .accessibilityLabel(show.title)
-                .accessibilityHint(say("크게 봐요"))
+            switch (show.kind, show.media) {
+            case (.video, let media?): FilmInline(show: show, media: media, room: room)
+            case (.audio, let media?): SoundInline(show: show, media: media)
+            case (.doc, let media?): DocCard(show: show, media: media)
+            case (.image, _) where isLost: again
+            default:
+                Button { go(.show(show)) } label: { face.contentShape(Rectangle()) }
+                    .buttonStyle(DimStyle())
+                    .accessibilityLabel(show.title)
+                    .accessibilityHint(say("크게 봐요"))
+            }
             if let caption = show.caption, [.image, .video, .pair].contains(show.kind), !isLost {
                 Text(caption).type(.sub).foregroundStyle(CardInk.soft).multilineTextAlignment(.leading)
             }
@@ -64,12 +71,12 @@ private struct ShowPiece: View {
     @ViewBuilder private var face: some View {
         let picture = Poster.address(show, wide: room > 440)
         switch show.kind {
-        case .image where !isLost && isTile: tile(picture ?? "")
-        case .image where !isLost: WholePhoto(picture ?? "", most: pick(380, 300), words: show.title) { isLost = true }
+        case .image where isTile: tile(picture ?? "")
+        case .image: WholePhoto(picture ?? "", most: pick(380, 300), words: show.title) { isLost = true }
         case .page: page(picture)
         case .pair: pair
-        case .video where !isLost: ShowFace(show: show, width: nil, height: 210, isWide: room > 440, isLost: $isLost)
-        default: line
+        case .pdf: line(.rich, show.caption ?? say("PDF 미리보기"), .next)
+        default: line(show.kind.icon(show.name), show.title, .next)
         }
     }
 
@@ -92,7 +99,7 @@ private struct ShowPiece: View {
     private func page(_ picture: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Glyph(.web, pick(14, 16)).foregroundStyle(CardInk.soft)
+                Glyph(.page, pick(14, 16)).foregroundStyle(CardInk.soft)
                 Text(show.caption ?? show.title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Text(verbatim: "HTML").type(.tag, .medium).foregroundStyle(CardInk.soft)
@@ -129,13 +136,18 @@ private struct ShowPiece: View {
         }
     }
 
+    /// 그림을 받지 못했다. 누르면 다시 받는다.
+    private var again: some View {
+        Button { isLost = false } label: { line(.retry, say("사진 다시 불러오기"), nil).contentShape(shape) }.buttonStyle(DimStyle())
+    }
+
     /// 그림 없이 이름만 있는 것.
-    private var line: some View {
+    private func line(_ icon: Icon, _ words: String, _ tail: Icon?) -> some View {
         HStack(spacing: 10) {
-            Glyph(show.kind.icon, 15, .medium).foregroundStyle(CardInk.soft)
-            Text(show.title).type(.value, .medium).foregroundStyle(Tone.strong).lineLimit(1).truncationMode(.middle)
+            Glyph(icon, 15, .medium).foregroundStyle(CardInk.soft)
+            Text(words).type(.value, .medium).foregroundStyle(Tone.strong).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            Glyph(.next, 12, .semibold).foregroundStyle(CardInk.dim)
+            if let tail { Glyph(tail, 12, .semibold).foregroundStyle(CardInk.dim) }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: pick(46, 54))

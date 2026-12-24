@@ -32,8 +32,6 @@ public struct Finish: Sendable, Equatable {
     public var missed: String?
     public var shows: [Show]
     public var files: [Made]
-    /// 글 파일의 첫 줄들.
-    public var preview: [String]
     public var lines: [Line]
     public var next: [Next]
     /// "…" 안에 둘 것.
@@ -58,7 +56,7 @@ extension Finish {
         self.init(
             job: job, round: json["round"].int ?? 0, done: json["done"].int, isLatest: json["latest"].bool ?? (known != nil),
             title: json["t"].line, head: json["head"].line, missed: json["missed"].line, shows: json["show"].all(), files: json["files"].all(),
-            preview: json["preview"].list.compactMap(\.line), lines: Line.list(json["lines"]), next: next, more: more,
+            lines: Line.list(json["lines"]), next: next, more: more,
             foot: json["foot"].line ?? Self.foot(took: json["took"].int, worker), checking: json["checking"].line, hasFailed: json["failed"].on,
             changes: Report.pairs(json["changes"]), process: json["process"].one(), worker: worker, at: json["at"].date)
     }
@@ -111,6 +109,8 @@ public struct Process: Readable {
         public var about: String?
         public var took: String?
         public var steps: Int
+        /// 일을 시작하기 전에 짠 계획.
+        public var isPlan: Bool
         public var isDone: Bool
         public var isNow: Bool
         public var notes: [Note]
@@ -159,7 +159,7 @@ extension Process.Phase {
         guard let name = json["name"].line else { return nil }
         self.init(
             id: index, name: name, about: json["desc"].line, took: json["time"].line, steps: json["steps"].int ?? json["steps"].list.count,
-            isDone: json["done"].on, isNow: json["now"].on,
+            isPlan: json["kind"].text == "plan", isDone: json["done"].on, isNow: json["now"].on,
             notes: json["items"].list.enumerated().compactMap { i, item in
                 (item["text"].line ?? item.line).map { Process.Note(id: i, at: item["at"].text, text: $0) }
             })

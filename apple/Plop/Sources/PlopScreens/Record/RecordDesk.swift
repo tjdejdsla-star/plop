@@ -75,22 +75,15 @@ private struct RecordRow: View {
     let row: Bench
     let isToday: Bool
     let hand: Hand
-    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
-        } else {
-            DeskThreadRow(
-                title: row.title, sub: row.project ?? row.line, ai: row.worker?.ai,
-                time: row.updated.map { isToday ? Moment.brief($0) : Moment.clock24($0) }, mark: row.phase.treeMark, chosen: here?.thread == row.id
-            ) { go(.thread(row.id)) }
-            .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
-            .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-        }
+        DeskThreadRow(
+            title: row.title, sub: row.project ?? row.line, ai: row.worker?.ai,
+            time: row.updated.map { isToday ? Moment.brief($0) : Moment.clock24($0) }, mark: row.phase.treeMark, chosen: here?.thread == row.id
+        ) { go(.thread(row.id)) }
+        .threadMenu(row, hand)
     }
 }
 #endif

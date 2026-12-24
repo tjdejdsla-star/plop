@@ -245,17 +245,9 @@ private struct TreeLine: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
-        } else {
-            line
-                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
-                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
-        }
+        line.threadMenu(row, hand).draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
     }
 
     /// 같은 프로젝트에 같은 이름이 또 있으면 번호로 가린다.

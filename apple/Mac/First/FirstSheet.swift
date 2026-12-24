@@ -230,7 +230,7 @@ private struct FirstRules: View {
 
     private var hint: some View {
         HStack(alignment: .top, spacing: 6) {
-            Glyph(.shield, 12).frame(width: 13)
+            Glyph(.shield, 13).frame(width: 13)
             VStack(alignment: .leading, spacing: 3) {
                 Text(say("‘이번 주 일정 정리해 줘’라고 보내세요. 진행 상황은 작업실에, 답할 일은 알림에 보여요."))
                 if Novel.first.isIn, let keys = Summon.current.sign { Text(say("어느 앱에서나 \(keys) 를 누르면 한 줄을 적을 수 있어요")) }
@@ -254,6 +254,7 @@ private struct FirstFoot: View {
                 Spacer()
                 Button(action: start) {
                     HStack(spacing: 8) {
+                        if isBusy { ProgressView().controlSize(.small).scaleEffect(0.7).tint(Tone.page) }
                         Text(isBusy ? say("시작하는 중") : say("시작하기")).type(14, .semibold)
                         Text(verbatim: "⌘↵").type(11, .medium).opacity(0.75)
                             .padding(.horizontal, 5)

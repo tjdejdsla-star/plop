@@ -4,7 +4,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 창 위에 뜨는 "새 프로젝트": 이름과 설명, 그리고 묶을 폴더나 저장소. 만든 이름을 알려 주고, 그만두면 nil.
+/// 창 위에 뜨는 "새 프로젝트": 이름과 설명. 만든 이름을 알려 주고, 그만두면 nil.
 public struct ProjectMaker: View {
     private let done: (String?) -> Void
     @Environment(Plop.self) private var plop
@@ -22,7 +22,7 @@ public struct ProjectMaker: View {
                 slot(say("이름")) { TextField(say("프로젝트 이름"), text: $name).focused($isTyping).onSubmit(make) }
                 slot(say("설명")) { TextField(say("선택 사항"), text: $about, axis: .vertical).lineLimit(4...8) }
                 if isTaken { Text(say("이미 사용 중인 프로젝트 이름")).foregroundStyle(Tone.muted) }
-                GroundFold(ground: $ground) { if name.isEmpty { name = $0 } }
+                if Novel.maker.isIn { GroundFold(ground: $ground) { if name.isEmpty { name = $0 } } }
             }
         } foot: {
             if isBusy, ground.kind == .gitHub { Text(say("받아 오고 있어요. 큰 저장소는 몇 분 걸려요")).type(13).foregroundStyle(Tone.faint) }

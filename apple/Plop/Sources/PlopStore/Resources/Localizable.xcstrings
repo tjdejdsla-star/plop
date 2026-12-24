@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 걸렸어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Took %@"
+          }
+        }
+      }
+    },
     "%@ 도구를 지웠어요": {
       "localizations": {
         "en": {
@@ -17,6 +27,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, no transcript"
+          }
+        }
+      }
+    },
+    "%@ 서버를 지켜볼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watching %@"
           }
         }
       }
@@ -57,6 +77,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the folder %@"
+          }
+        }
+      }
+    },
+    "%@안으로 이어서 만들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carrying on with option %@"
           }
         }
       }
@@ -119,6 +149,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Closes in 5 minutes"
+          }
+        }
+      }
+    },
+    "AI 설정을 바꿨어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI settings changed"
           }
         }
       }
@@ -223,6 +263,16 @@
         }
       }
     },
+    "고정을 풀었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpinned"
+          }
+        }
+      }
+    },
     "고쳤어요": {
       "localizations": {
         "en": {
@@ -283,6 +333,16 @@
         }
       }
     },
+    "꺼냈어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken out of the archive"
+          }
+        }
+      }
+    },
     "끝난 일 %lld개": {
       "localizations": {
         "en": {
@@ -293,12 +353,32 @@
         }
       }
     },
+    "끝난 일 %lld개가 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld things finished"
+          }
+        }
+      }
+    },
     "끝났어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Finished"
+          }
+        }
+      }
+    },
+    "끝났어요 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done · %@"
           }
         }
       }
@@ -443,12 +523,32 @@
         }
       }
     },
+    "맨 위에 고정했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned to the top"
+          }
+        }
+      }
+    },
     "멈춘 일이 있어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "A job stopped"
+          }
+        }
+      }
+    },
+    "멈춘 일이 있어요 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something stopped · %@"
           }
         }
       }
@@ -528,7 +628,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved to notes"
+            "value": "Added to Memos"
           }
         }
       }
@@ -549,6 +649,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Question"
+          }
+        }
+      }
+    },
+    "바꾼 설정으로 다시 시작해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting again with the new settings"
+          }
+        }
+      }
+    },
+    "바꾼 설정으로 이어서 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuing with the new settings"
           }
         }
       }
@@ -725,6 +845,36 @@
         }
       }
     },
+    "시안을 새로 만들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making new options"
+          }
+        }
+      }
+    },
+    "아이폰에서도 이어 볼 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can pick this up on your iPhone too"
+          }
+        }
+      }
+    },
+    "안 읽음으로 했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked as unread"
+          }
+        }
+      }
+    },
     "알림": {
       "localizations": {
         "en": {
@@ -771,6 +921,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schedule deleted"
+          }
+        }
+      }
+    },
+    "옮기지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move it"
           }
         }
       }
@@ -837,12 +997,32 @@
         }
       }
     },
+    "자주 쓰는 부탁이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You ask for this often"
+          }
+        }
+      }
+    },
     "작업 폴더 · %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Working folder · %@"
+          }
+        }
+      }
+    },
+    "저장했어요. / 를 치면 나와요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Type / to find it"
           }
         }
       }
@@ -867,12 +1047,12 @@
         }
       }
     },
-    "지금 시작했어요": {
+    "지금 시작하라고 전했어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started"
+            "value": "Asked it to start now"
           }
         }
       }

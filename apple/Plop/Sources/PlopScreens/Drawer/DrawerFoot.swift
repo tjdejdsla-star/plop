@@ -16,6 +16,7 @@ public struct DrawerFoot: View {
     public var body: some View {
         HStack(spacing: 0) {
             Button {
+                Taste.drip()
                 plop.newTalk()
                 stand(.home)
                 plop.pens[.home].isTyping = true
@@ -35,6 +36,7 @@ public struct DrawerFoot: View {
         .padding(.horizontal, Space.wide)
         .padding(.bottom, 10)
         .padding(.top, 6)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func button(_ icon: Icon, _ words: String, press: @escaping () -> Void) -> some View {

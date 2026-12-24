@@ -35,8 +35,19 @@ public nonisolated struct NoticeReply: Sendable {
         self.ask = act == .did ? todo.map { "mine:\($0)" } : call.path.hasPrefix("/ask/") ? ask.map { "ask:\($0)" } : nil
     }
 
+    public enum End: Sendable, Equatable {
+        case done
+        /// 다른 데서 먼저 답했거나 때가 지났다.
+        case late
+        /// 왜 안 됐는지. 그대로 보여도 되는 말이다.
+        case failed(String)
+    }
+
+    /// 물음에 답한 것인가. 아니면 다시 하기나 다 했어요다.
+    public var isAnswer: Bool { call.path.hasPrefix("/ask/") || call.path.hasPrefix("/msg/") }
+
     /// 전한다. 안 되면 보여도 되는 까닭을 준다.
-    public func give(in root: URL = .plop, by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> Answer.End {
+    public func give(in root: URL = .plop, by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> End {
         do throws(Errand.Trouble) {
             let hand = try errand(computer)
             do {
@@ -44,6 +55,7 @@ public nonisolated struct NoticeReply: Sendable {
                 if let ask, Errand.isShown(hand.computer.id, in: root) { Kept.settle(ask, in: root) }
                 return .done
             } catch {
+                if case .refused(let status, _) = error as? Fault, [404, 409, 410].contains(status) { return .late }
                 return .failed((error as? Fault ?? .away).line)
             }
         } catch {

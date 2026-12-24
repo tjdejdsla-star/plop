@@ -5,8 +5,11 @@ import PlopGlance
 struct Shortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: HandOver(), phrases: ["\(.applicationName)에 맡기기", "\(.applicationName)에게 시키기", "\(.applicationName)에 물어보기", "Ask \(.applicationName)"],
-            shortTitle: "맡기기", systemImageName: "arrow.up.circle")
+            intent: HandOver(), phrases: ["\(.applicationName)에 보내기", "\(.applicationName) 보내기", "Ask \(.applicationName)"],
+            shortTitle: "plop 에 보내기", systemImageName: "paperplane")
+        AppShortcut(
+            intent: WriteIntent(), phrases: ["\(.applicationName) 빠른 입력", "\(.applicationName) 열고 쓰기", "Write in \(.applicationName)"],
+            shortTitle: "빠른 입력", systemImageName: "square.and.pencil")
         AppShortcut(
             intent: AskTurns(), phrases: ["\(.applicationName) 내 차례", "\(.applicationName) 내 차례 알려 줘", "What needs me in \(.applicationName)"],
             shortTitle: "내 차례 묻기", systemImageName: "circle.inset.filled")
@@ -16,9 +19,6 @@ struct Shortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenThread(), phrases: ["\(.applicationName) 스레드 열기", "Open a thread in \(.applicationName)"],
             shortTitle: "스레드 열기", systemImageName: "bubble.left")
-        AppShortcut(
-            intent: WriteIntent(), phrases: ["\(.applicationName)에 쓰기", "\(.applicationName) 바로 쓰기", "Write in \(.applicationName)"],
-            shortTitle: "바로 쓰기", systemImageName: "square.and.pencil")
     }
 }
 

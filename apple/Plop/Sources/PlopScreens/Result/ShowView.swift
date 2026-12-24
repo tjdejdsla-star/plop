@@ -14,6 +14,9 @@ public struct ShowView: View {
     @State var isPointing = false
     @State var isFinding = false
     @State private var isWide = false
+    /// 그림만 남기고 막대를 감췄는지. 그림을 한 번 톡 하면 바뀐다.
+    @State private var isBare = false
+    @Environment(\.colorScheme) private var scheme
 
     public init(_ show: Show) {
         first = show
@@ -26,6 +29,9 @@ public struct ShowView: View {
     @State var device = ShowDevice.phone
     /// 살펴보기 칸의 너비.
     @State var wide: CGFloat = 0
+    /// 고른 크기를 칸에 맞추느라 줄인 만큼.
+    @State var fit: CGFloat = 1
+    @State var isComparing = false
     @Environment(\.leafFoot) var leafFoot
     #endif
 
@@ -39,14 +45,57 @@ public struct ShowView: View {
 
     @ViewBuilder private var whole: some View {
         let origin = plop.origin(of: first)
-        Leaf(show.title, .side, kicker: origin?.title == show.title ? nil : origin?.title, width: .infinity) {
-            stage(origin)
+        // 그림은 검은 바탕에 화면 가득 놓고, 막대는 그 위에 뜬다
+        let isDark = show.kind == .image && !isMac
+        Leaf(show.title, .view(isShown: !isBare || !isDark), kicker: show.about(isWide: isWide), width: .infinity) {
+            stage(origin, margin: isDark ? 0 : Space.large)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .bottomBar { foot(origin) }
+                .ignoresSafeArea(edges: isDark ? .all : [])
+                .bottomBar(on: isDark ? .clear : nil) {
+                    VStack(spacing: 0) {
+                        foot(origin)
+                        if isWeb, !isMac { widths }
+                    }
+                }
         } tail: {
-            BarButton(.share, say("다른 앱으로 보내기")) { Task { await Sender.send(show, plop) } }
+            if isWeb, isMac {
+                BarButton(isWide ? .fit : .desktop, isWide ? say("창 너비에 맞춤") : say("데스크톱 너비로 보기")) { isWide.toggle() }
+            }
+            BarButton(.share, say("저장하거나 보내기")) { Task { await Sender.send(show, plop) } }
             let groups = menu(origin)
             if !groups.isEmpty { BarMenu(.dots, say("더 보기")) { groups } }
+        }
+        .environment(\.ground, isDark ? .black : Tone.page)
+        .environment(\.colorScheme, isDark ? .dark : scheme)
+        #if os(iOS)
+        .statusBarHidden(isDark && isBare)
+        #endif
+    }
+
+    var isWeb: Bool { show.kind == .page && show.media?.isWriting == false }
+
+    /// 넓은 화면용으로 그린 쪽을 폰 너비에 맞춰 볼지, 넓은 채로 줄여 볼지.
+    private var widths: some View {
+        VStack(spacing: 6) {
+            Hairline()
+            HStack(spacing: 2) {
+                ForEach([false, true], id: \.self) { wide in
+                    Button { withAnimation(Move.small) { isWide = wide } } label: {
+                        Text(wide ? say("데스크톱") : say("화면에 맞춤")).type(.sub, .semibold)
+                            .foregroundStyle(isWide == wide ? Tone.inverse : Tone.strong)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background { if isWide == wide { Capsule().fill(Tone.strong) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isWide == wide ? .isSelected : [])
+                }
+            }
+            .padding(4)
+            .glass(Capsule())
+            .feel(isWide)
+            .padding(.bottom, 6)
         }
     }
 
@@ -55,15 +104,14 @@ public struct ShowView: View {
     @ViewBuilder func stage(_ origin: Outcome?, margin: CGFloat = Space.large) -> some View {
         switch show.kind {
         case .image, .pair:
-            PictureStage(shows: album(origin), turned: $turned, first: first, isPointing: isPointing, margin: margin) { spot in
-                point(at: spot, origin)
-            }
+            PictureStage(
+                shows: album(origin), turned: $turned, first: first, isPointing: isPointing, margin: margin, isBare: $isBare
+            ) { spot in point(at: spot, origin) }
         case .video: if let media = show.media { FilmStage(media: media) } else { nothing }
-        case .audio: if let media = show.media { SoundStage(media: media, name: show.title) } else { nothing }
+        case .audio: if let media = show.media { SoundStage(media: media, name: show.title, ending: show.ending) } else { nothing }
         case .pdf: if let media = show.media { PaperStage(media: media) } else { nothing }
-        case .doc: if let media = show.media { TextStage(media: media, title: origin?.title, isFinding: $isFinding) } else { nothing }
+        case .doc, .file: if let media = show.media { TextStage(media: media, name: show.name, title: origin?.title, isFinding: $isFinding) } else { nothing }
         case .page: if let media = show.media { page(media, origin) } else { nothing }
-        case .file: nothing
         }
     }
 
@@ -84,7 +132,7 @@ public struct ShowView: View {
     @Environment(\.openURL) private var open
 
     /// 같은 결과의 그림들. 옆으로 넘겨 본다.
-    private func album(_ origin: Outcome?) -> [Show] {
+    func album(_ origin: Outcome?) -> [Show] {
         let all = (origin?.shows ?? []).filter { $0.kind == .image || $0.kind == .pair }
         return all.contains { $0.id == first.id } ? all : [first]
     }
@@ -103,18 +151,16 @@ public struct ShowView: View {
 
     // MARK: 단추
 
-    func menu(_ origin: Outcome?) -> [[MenuItem]] {
+    /// points 는 고칠 곳 짚기까지 넣을지. 살펴보기 칸은 그 단추를 따로 둔다.
+    func menu(_ origin: Outcome?, points: Bool = true) -> [[MenuItem]] {
         var own: [MenuItem] = []
-        if show.kind == .image || show.kind == .pair, origin?.job ?? show.job != nil {
+        if points, show.kind == .image || show.kind == .pair, origin?.job ?? show.job != nil {
             own.append(MenuItem(say("고칠 곳 짚기"), .rename, chosen: isPointing) { isPointing.toggle() })
         }
         if show.kind == .doc || show.media?.isWriting == true { own.append(MenuItem(say("글에서 찾기"), .search) { isFinding = true }) }
-        if show.kind == .page, show.media?.isWriting == false {
-            own.append(MenuItem(say("화면에 맞춤"), chosen: !isWide) { isWide = false })
-            own.append(MenuItem(say("넓은 화면으로"), chosen: isWide) { isWide = true })
-        }
         var out: [MenuItem] = []
-        if show.media != nil || show.after != nil { out.append(MenuItem(say("저장"), .update) { Task { await Sender.save(show, plop) } }) }
+        // 아이폰은 보내기 창에 "파일에 저장"과 "이미지 저장"이 함께 있다
+        if isMac, show.media != nil || show.after != nil { out.append(MenuItem(say("저장"), .update) { Task { await Sender.save(show, plop) } }) }
         if origin?.job ?? show.job != nil { out.append(MenuItem(say("링크로 보내기"), .link) { links = true }) }
         return [own, out].filter { !$0.isEmpty }
     }
@@ -130,7 +176,26 @@ public struct ShowView: View {
     }
 }
 
-extension Media {
+nonisolated extension Show {
+    /// 이름 아래의 작은 글: "그림 · JPG", "HTML · 화면에 맞춤".
+    func about(isWide: Bool) -> String {
+        if kind == .page, media?.isWriting == false { return "HTML · " + (isWide ? say("데스크톱") : say("화면에 맞춤")) }
+        return [kind.short(name), ending].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+nonisolated extension Show.Kind {
+    /// 크게 볼 때의 이름.
+    func short(_ name: String?) -> String {
+        switch self {
+        case .doc, .file: icon(name) == .table ? say("표") : self == .doc ? say("문서") : say("파일")
+        case .page: say("화면")
+        default: self.name
+        }
+    }
+}
+
+nonisolated extension Media {
     /// 본체가 글을 덩이로 나눠 주는 자리(`/done/3/doc`).
     var isWriting: Bool { (path.split(separator: "?").first ?? "").hasSuffix("/doc") }
     /// 같은 글을 웹 화면이 아니라 덩이로 받는 주소.

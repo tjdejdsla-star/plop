@@ -28,7 +28,7 @@ public struct MemoView: View {
                 Blank(say("이 메모는 이제 없어요"), .memo).frame(maxHeight: .infinity, alignment: .top)
             } else {
                 Loaded(shelf) { memo in
-                    Column(width: Extent.reading) { MemoBody(memo: memo, hand: hand) }
+                    Column(width: Extent.reading) { MemoBody(memo: memo) }
                         .toBottom($place, from: .top)
                         .bottomBar { bar }
                         // 덧붙인 말도 그 답도 맨 아래에 놓인다
@@ -44,6 +44,10 @@ public struct MemoView: View {
                     .popup(hand.isPanel(on: id)) { MemoPanel(memo: memo, deed: hand.deed(on: id)) }
             }
         }
+        .task { await plop.projects.cards.watch() }
+        #if os(iOS)
+        .navigationDestination(isPresented: isEditing) { if let memo = shelf.value { MemoEdit(memo: memo) } }
+        #endif
         .task(id: shelf.value?.isFresh) { if shelf.value?.isFresh == true { plop.press(memo: id, .seen) } }
         .onChange(of: isListed) {
             isGone = !isListed
@@ -55,6 +59,8 @@ public struct MemoView: View {
             go(.thread(thread))
         }
     }
+
+    private var isEditing: Binding<Bool> { Binding { hand.deed(on: id) == .note } set: { if !$0 { hand.drop() } } }
 
     @ViewBuilder private var bar: some View {
         if isAsking {
@@ -101,10 +107,9 @@ private struct MemoWait: View {
 
 private struct MemoBody: View {
     let memo: Memo
-    let hand: Hand
 
     var body: some View {
-        if hand.deed(on: memo.id) == .note { MemoEdit(memo: memo, done: hand.drop) } else { MemoTop(memo: memo) }
+        MemoTop(memo: memo)
         if !shows.isEmpty {
             MemoCap(say("붙인 것"), top: 24)
             MemoFiles(shows: shows)
@@ -148,7 +153,7 @@ private struct MemoTop: View {
             HStack(spacing: Space.small) {
                 Text(from).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
                 Spacer(minLength: 0)
-                if let url = memo.url { GlassButton(say("원본"), size: .small) { open(url) } }
+                if let url = memo.url { GlassButton(say("원본"), size: .small) { Inside.open(url, or: open) } }
             }
             .frame(minHeight: pick(28, memo.url == nil ? nil : 44))
             Text(memo.title).type(.title).foregroundStyle(Tone.strong).textSelection(.enabled)
@@ -173,40 +178,6 @@ private struct MemoTop: View {
         case .note: return say("직접 적음")
         case .web: return memo.source ?? (memo.url == nil ? say("직접 적음") : say("웹"))
         }
-    }
-}
-
-/// 이름과 적은 말을 고친다. 글이 바뀌면 plop 이 처음부터 다시 읽어서, 치는 동안에는 보내지 않는다.
-private struct MemoEdit: View {
-    let memo: Memo
-    let done: () -> Void
-    @Environment(Plop.self) private var plop
-    @State private var title = ""
-    @State private var text = ""
-    @State private var isTyping = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.medium) {
-            Field($title, say("제목"))
-            Editor($text, memo.kind == .note ? say("적어 둘 말") : say("함께 적은 말"), lines: 3...14, step: .row, focus: $isTyping)
-                .padding(.horizontal, 14).padding(.vertical, Space.medium).plate()
-            Hint(say("글을 고치면 plop 이 다시 읽어요"))
-            Pills {
-                GlassButton(say("취소"), action: done)
-                GlassButton(say("저장"), nil, .main, action: save).disabled(title.allSatisfy(\.isWhitespace))
-            }
-        }
-        .padding(.top, Space.small)
-        .onAppear { (title, text, isTyping) = (memo.title, saved, true) }
-    }
-
-    private var saved: String { memo.said ?? memo.note ?? "" }
-
-    private func save() {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines), words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name != memo.title { plop.rename(memo: memo.id, name) }
-        if !words.isEmpty, words != saved { plop.write(memo: memo.id, words) }
-        done()
     }
 }
 

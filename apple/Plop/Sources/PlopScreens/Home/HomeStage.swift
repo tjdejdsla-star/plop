@@ -52,13 +52,17 @@ struct HomeStage: View {
             #endif
         }
         .background(Tone.page)
-        .homeTop(plop, isFresh: isFresh)
+        .homeTop(plop, water, isFresh: isFresh)
         .environment(\.go, Go(leaving))
         .onAppear(perform: appear)
         .onDisappear {
             (isShown, hasLeft) = (false, true)
             water.leave()
+            plop.sorting.seats = []
         }
+        .onChange(of: seats) { plop.sorting.seats = seats }
+        .onChange(of: isTurned) { if isTurned { water.takeBack() } }
+        .onChange(of: plop.sorting.failures) { if isShown { water.refuse() } }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
         .onChange(of: HomeRows(plop)) { rows = $1 }
         .onChange(of: Self.jobs(plop)) { jobs = $1 }
@@ -86,7 +90,7 @@ struct HomeStage: View {
                     }
                     .transition(.opacity)
                 } else {
-                    HomeColumn(fit) { answer(fit.answerMost) } lines: { HomeDeskList(rows: rows, room: room) }.transition(.opacity)
+                    HomeColumn(fit) { answer(fit.answerMost) } lines: { HomeDeskList(plop: plop, rows: rows, room: room) }.transition(.opacity)
                 }
             }
             .frame(width: room.size.width, height: room.inner, alignment: .top)
@@ -112,7 +116,7 @@ struct HomeStage: View {
         return HomeColumn(fit) { answer(fit.answerMost) } lines: {
             VStack(spacing: 0) {
                 if hasPill { HomePill(count: plop.work.count) { go(.turns) }.padding(.bottom, Space.large).transition(.opacity) }
-                HomeJobList(jobs: jobs, piles: piles, dock: dock, isQuiet: answerHeight > 0 || isTucked) { await plop.threads.bench.reload() }
+                HomeJobList(plop: plop, jobs: jobs, piles: piles, dock: dock, isQuiet: answerHeight > 0 || isTucked) { await plop.threads.bench.reload() }
             }
             // 글을 쓰기 시작하면 줄은 그 자리에서 바로 옅어지고, 마치면 물방울이 돌아온 뒤에 나타난다
             .opacity(isTucked ? 0 : 1)
@@ -139,6 +143,8 @@ struct HomeStage: View {
             if Taste.isMac, isFirstDay, Novel.first.isIn { HomeStarters(pen: pen) }
             HomeNotes(plop: plop, tellsState: !isOff)
             WriteBar(.home) { sent($0) }
+                // 칸의 윗변에서 30 위에 가운데가 온다
+                .overlay(alignment: .top) { if !Taste.isMac { OfferPill(plop: plop).offset(y: -51) } }
         }
         .animation(Move.small, value: isFirstDay)
     }
@@ -165,6 +171,21 @@ struct HomeStage: View {
     }
     private var isFirstDay: Bool { plop.reach == .live && plop.isTold && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
 
+    /// 바꾸기 단추를 놓을 데가 보이는 것들: 답과 일의 줄.
+    private var seats: Set<Offer.Turn> {
+        guard isShown, !isAside else { return [] }
+        var seats: Set<Offer.Turn> = []
+        if let talk = water.answer ?? coming { seats.insert(.work(talk: talk)) }
+        if Taste.isMac {
+            for row in rows.shown { if let job = row.job { seats.insert(.answer(job: job)) } }
+        } else if !isTucked {
+            for row in jobs.rows(piles.open) { if let job = row.job { seats.insert(.answer(job: job)) } }
+        }
+        return seats
+    }
+    /// 보이던 답이 일로 바뀌었다.
+    private var isTurned: Bool { water.answer.flatMap { plop.home.talk($0) }?.isHanded == true }
+
     private struct Said: Equatable {
         let id: Int?, isDone: Bool, size: Int
         init(_ talk: Talk?) { (id, isDone, size) = (talk?.id, talk?.isDone ?? false, talk?.text.utf8.count ?? 0) }
@@ -180,6 +201,7 @@ struct HomeStage: View {
         water.isThinking = isAnswering
         if !Taste.isMac { water.seatRadius = HomeDrop.one }
         water.working(going)
+        plop.sorting.isSettled = { [water] in water.isSettled }
         tell()
         #if DEBUG
         if Trial.isTyping { pen.isTyping = true }
@@ -209,8 +231,13 @@ struct HomeStage: View {
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
         guard talk.isDone || mine != nil else { return }
         // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
-        if mine == nil, talk.hasFailed { return hold() }
-        guard let way = telling.hear(talk.id, isMine: mine != nil) else { hold(); return keep() }
+        if mine == nil, talk.hasFailed { return }
+        guard let way = telling.hear(talk.id, isMine: mine != nil) else {
+            #if DEBUG
+            if Trial.drop == "tell", water.answer == nil { water.answer(talk.text, id: talk.id, waits: false) }
+            #endif
+            return keep()
+        }
         asked.removeAll { $0 == mine }
         isFresh = way == .keep
         water.answer(talk.text, id: talk.id, waits: isFresh, isGrowing: !talk.isDone)
@@ -226,21 +253,9 @@ struct HomeStage: View {
         if isDone { growing = nil }
     }
 
-    /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
-    private func hold() {
-        guard water.answer == nil, let talk = plop.home.heard else { return }
-        #if DEBUG
-        water.answer(talk.text, id: talk.id, waits: Trial.drop != "tell")
-        #else
-        water.answer(talk.text, id: talk.id, waits: true)
-        #endif
-    }
-
+    /// 보인 답은 다시 품지 않는다. 품은 답이 없을 때 물방울을 누르면 갈라지며 논다. 지난 답은 대화 기록에서 본다.
     private func seat(_ id: Int?) {
-        guard let id else {
-            answerHeight = 0
-            return hold()
-        }
+        guard let id else { return answerHeight = 0 }
         isFresh = false
         telling.see(id)
         keep()
@@ -253,6 +268,7 @@ struct HomeStage: View {
         guard let seen, seen > telling.seen ?? 0 else { return }
         telling.see(seen)
         isFresh = false
+        water.forget()
     }
 
     // MARK: 가기

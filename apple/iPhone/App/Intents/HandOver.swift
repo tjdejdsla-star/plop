@@ -3,12 +3,12 @@ import PlopGlance
 
 /// 한 줄 맡기기. 앱은 열리지 않는다. 잠긴 폰을 든 다른 사람이 일을 시키지 못하게 잠금을 풀어야 된다.
 struct HandOver: AppIntent {
-    static let title: LocalizedStringResource = "plop 에 맡기기"
-    static let description = IntentDescription("한 줄을 보내면 plop 이 답하거나 일을 시작해요. 앱은 열리지 않아요.")
+    static let title: LocalizedStringResource = "plop 에 보내기"
+    static let description = IntentDescription("쓰거나 말한 내용을 plop 으로 보내요. 앱을 열지 않아도 돼요.")
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
-    static var parameterSummary: some ParameterSummary { Summary("plop 에 \(\.$text) 맡기기") }
+    static var parameterSummary: some ParameterSummary { Summary("plop 에 \(\.$text) 보내기") }
 
-    @Parameter(title: "맡길 말", requestValueDialog: "무엇을 맡길까요?") var text: String
+    @Parameter(title: "내용", inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "무엇을 보낼까요?") var text: String
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let words = await Spoken.hand(text)

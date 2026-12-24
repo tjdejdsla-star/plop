@@ -5,9 +5,10 @@ extension Plop {
     // MARK: 스레드
 
     /// 고정, 이름, 프로젝트처럼 작업실과 프로젝트 카드와 열린 스레드가 함께 보이는 것을 바꾼다.
-    private func change(_ thread: Int, _ call: Call, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void) {
-        act(
-            call,
+    private func change(
+        _ thread: Int, _ call: Call, saying: String? = nil, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void
+    ) {
+        let covers = [
             threads.bench.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == thread }) { row(&rows[i]) }
             },
@@ -23,11 +24,16 @@ extension Plop {
                     if projects[p].threads[i].project != projects[p].name { projects[p].threads.remove(at: i) }
                 }
             },
-            threads.cover(thread, card))
+            threads.cover(thread, card),
+        ]
+        act(call, saying: saying) { echo in covers.forEach { $0(echo != nil) } }
     }
 
+    /// 목록이 보이지 않는 데서도 고정하므로 말로 알린다.
     public func pin(thread: Int, _ on: Bool) {
-        change(thread, API.pin(thread: thread, on), row: { $0.isPinned = on }, card: { $0.isPinned = on })
+        change(
+            thread, API.pin(thread: thread, on), saying: on ? say("맨 위에 고정했어요") : say("고정을 풀었어요"), row: { $0.isPinned = on },
+            card: { $0.isPinned = on })
     }
 
     public func rename(thread: Int, _ title: String) {
@@ -41,7 +47,7 @@ extension Plop {
     }
 
     public func note(thread: Int, _ text: String) {
-        change(thread, API.note(thread: thread, text), row: { _ in }, card: { $0.note = text.isEmpty ? nil : text })
+        change(thread, API.note(thread: thread, text), row: { $0.note = text.isEmpty ? nil : text }, card: { $0.note = text.isEmpty ? nil : text })
     }
 
     /// 결과를 봤다. 열 때마다 불러도 볼 것이 없었으면 보내지 않는다.
@@ -69,9 +75,8 @@ extension Plop {
     }
 
     public func unarchive(threads ids: [Int]) {
-        act(
-            API.all(.unarchive, threads: ids), threads.archived.cover { rows in rows.removeAll { ids.contains($0.id) } },
-            threads.bench.cover { _ in })
+        let covers = [threads.archived.cover { rows in rows.removeAll { ids.contains($0.id) } }, threads.bench.cover { _ in }]
+        act(API.all(.unarchive, threads: ids), saying: say("꺼냈어요")) { echo in covers.forEach { $0(echo != nil) } }
     }
 
     /// 하던 일이 있는 스레드 하나는 `force` 로 멈추고 지운다.
