@@ -62,26 +62,19 @@ public struct Receipt: Readable, Identifiable {
     public let id: Int
     public var parts: [Part]
     /// 그때 고른 폴더와 권한.
-    public var folder: String?
-    public var refs: [String]
-    public var level: String?
+    public var basis: Basis?
 
     public init?(_ json: JSON) {
         guard let id = json["entry"].ref else { return nil }
         self.id = id
         parts = json["results"].list.compactMap(Part.init)
-        let context = json["requestContext"]
-        // `line` 은 길을 걷어 낸다. 여기서는 길이 곧 보일 것이다
-        folder = context["path"].text
-        refs = context["refs"].texts
-        level = context["permission"].text.flatMap(Level.init)?.name
+        basis = Basis(json["requestContext"])
         guard !parts.isEmpty else { return nil }
     }
 
     /// 결과가 온 것의 수.
     public var done: Int { parts.count { !$0.text.isEmpty } }
     public var isGoing: Bool { parts.contains { $0.state == .working || $0.state == .waiting } }
-    public var hasContext: Bool { folder != nil || !refs.isEmpty || level != nil }
 }
 
 private extension Receipt.Part {
