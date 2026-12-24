@@ -61,7 +61,12 @@ public struct PlaceView: View {
         case .settings(let page, let at): if let page { SettingView(page, at: at) } else { SettingsView() }
         case .trash: TrashView()
         case .archive: ArchiveView()
-        case .search: SearchView()
+        case .search:
+            #if os(iOS)
+            SearchView()
+            #else
+            SearchDesk()
+            #endif
         case .screen: ScreenView()
         case .pair: PairView()
         case .help: HelpView()
