@@ -40,11 +40,11 @@ enum Paired {
     }
 
     /// 내 Apple 계정의 컴퓨터가 잇는 말을 놓아 두는 자리.
-    static var family: (any Family)? {
+    static var family: (any Kindred)? {
         #if DEBUG
         Trial.family
         #else
-        FamilyKeychain.plop
+        KindredKeychain.plop
         #endif
     }
 

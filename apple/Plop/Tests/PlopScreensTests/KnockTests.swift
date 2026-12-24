@@ -85,7 +85,7 @@ private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\
     #expect(pairer.links.computers.all.isEmpty)
 }
 
-private struct Laid: Family {
+private struct Laid: Kindred {
     let laid: [String]
     func tickets() -> [Ticket] { laid.compactMap { try? Ticket($0) } }
 }

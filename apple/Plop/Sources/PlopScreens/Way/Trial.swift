@@ -21,13 +21,13 @@ public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
     public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }
     public static var ticket: String? { UserDefaults.standard.string(forKey: "ticket") }
-    public static var family: (any Family)? { UserDefaults.standard.string(forKey: "family").map(Laid.init) }
+    public static var family: (any Kindred)? { UserDefaults.standard.string(forKey: "family").map(Laid.init) }
     public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
     public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 
-    private struct Laid: Family {
+    private struct Laid: Kindred {
         let text: String
         func tickets() -> [Ticket] { text.split(separator: " ").compactMap { try? Ticket(String($0)) } }
     }

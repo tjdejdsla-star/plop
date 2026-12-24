@@ -2,23 +2,23 @@ import Foundation
 import Security
 
 /// 같은 Apple 계정의 기기끼리만 보는 자리. 컴퓨터가 잇는 말을 놓아 두면 그 사람의 폰이 QR 없이 읽는다.
-public protocol Family: Sendable {
+public protocol Kindred: Sendable {
     /// 놓여 있는 표. 읽을 수 없으면 비어 있다.
     func tickets() -> [Ticket]
 }
 
 /// iCloud 키체인. 애플도 풀지 못하게 잠겨 그 계정의 기기로만 오가고, 같은 팀이 서명한 plop 만 연다.
 /// 계정이 없으면 이 기기에만 남고, 서명하지 않은 앱은 쓰지 못한다.
-public struct FamilyKeychain: Family {
+public struct KindredKeychain: Kindred {
     private let group: String
     private static let service = "plop.family"
 
     public init(group: String) { self.group = group }
 
     /// 앱의 Info.plist 의 `PlopFamily` 에 적힌 무리. 쓰지 못하는 앱(서명하지 않은 것)이면 nil.
-    public static let plop: FamilyKeychain? = {
+    public static let plop: KindredKeychain? = {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "PlopFamily") as? String, !group.isEmpty else { return nil }
-        let family = FamilyKeychain(group: group)
+        let family = KindredKeychain(group: group)
         return family.isOpen ? family : nil
     }()
 

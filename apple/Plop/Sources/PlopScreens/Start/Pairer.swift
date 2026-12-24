@@ -19,13 +19,13 @@ import PlopStore
     /// 내 Apple 계정의 컴퓨터 가운데 아직 잇지 않은 것. 나만 보는 자리에 있던 것이라 묻지 않고 이어도 된다.
     public private(set) var mine: [Ticket] = []
     public let links: Links
-    @ObservationIgnored private let family: (any Family)?
+    @ObservationIgnored private let family: (any Kindred)?
     @ObservationIgnored private var work: Task<Void, Never>?
     /// 사람이 그만두었거나 컴퓨터가 받지 않은 것. 이번에는 다시 저절로 잇지 않는다.
     @ObservationIgnored private var isShy = false
     @ObservationIgnored private var refused: Set<Ticket> = []
 
-    public init(_ links: Links, family: (any Family)? = nil) { (self.links, self.family) = (links, family) }
+    public init(_ links: Links, family: (any Kindred)? = nil) { (self.links, self.family) = (links, family) }
 
     // MARK: 내 계정의 컴퓨터
 

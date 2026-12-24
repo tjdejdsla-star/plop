@@ -6,7 +6,7 @@ import PlopStore
 /// 켜고 끄는 것은 본체가 안다(설정 › 기기). 여기서는 그대로 따르기만 한다.
 @MainActor final class Kin {
     private let core: Wire
-    private let family = FamilyKeychain.plop
+    private let family = KindredKeychain.plop
     private var turn: Task<Void, Never>?
 
     init(_ core: LocalTransport) { self.core = Wire(core) }
