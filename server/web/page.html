@@ -10815,7 +10815,7 @@ function roomHTML(n,m){
   return `<div class="pg rm-pg">${DH(PN(n),'대화',moreB(n,'proj')+list,!m.deep).replace('<span class="mid">','<span class="mid">'+ic('deskFolder','rm-fd'))}<div class="bd">${body2(m,main,'',true)}</div>${foot(comp(ptc(PN(n),'에')+' 말하기','room:'+n))}</div>`;
 }
 /* 결과: 옛 sheetDone 이 짓는 내용을 그대로 장 안에 짓는다(보고·전후·볼 것·다음 단추가 모두 따라온다) */
-const DN={id:null,sig:'',el:null,foot:null,job:null};
+const DN={id:null,sig:'',el:null,foot:null,job:null,names:{}};   // names: 줄에 붙지 않은 일의 제목(불러온 뒤에야 안다)
 // 목록은 대화 번호, 알림 링크·만든 것은 작업 번호다. 서로의 번호로 대체하지 않는다.
 function doneOf(id){
   const direct=/^job:([1-9]\d*)$/.exec(String(id));
@@ -10835,7 +10835,7 @@ function openJobResult(id){
   if(!Number.isSafeInteger(+id)||+id<=0) return;
   push({t:'done',id:'job:'+(+id)});
 }
-function doneHTML(id,m){ const {p,t,d,jid}=doneOf(id); const title=(t&&t.t)||(d&&d.title)||'결과';
+function doneHTML(id,m){ const {p,t,d,jid}=doneOf(id); const title=(t&&t.t)||(d&&d.title)||DN.names[jid]||'결과';
   const side=`${kv([['프로젝트',esc(PN(p?p.n:(d&&d.cat)||''))],['맡은 AI',t?(t.raw.ai||[]).map(a=>AIN[aiK(a)]||a).join(' · '):'']])}${t?`<button class="frow" data-act="thread" data-id="${t.id}"><span class="fi">${ic('note')}</span><span><b>대화 보기</b><small>이 스레드에서 나눈 말과 맡긴 일</small></span></button>`:''}`;
   xAskId=id; doc.querySelectorAll('#wd>.wx-ask').forEach(x=>{ if(x.dataset.id!==String(id)) x.remove() }); const main=`<slot name="dna"></slot><h2 class="dt">${esc(title)}</h2><slot name="dn"></slot>`;
   return `<div class="pg dn">${DH(`${p?PN(p.n)+' · ':''}결과`,'',siteHdr(id)+(jid?shBtn(jid):'')+inspB(m)+(t?moreB(t.id,'thread'):''),!m.deep)}<div class="bd">${body2(m,main,side,true)}</div><slot name="dnf"></slot>${foot(t?comp('이 결과에 이어서 말하기','th:'+t.id):'')}</div>`; }
@@ -11105,8 +11105,9 @@ function doneFill(id){ const {jid,d}=doneOf(id); const sig=(XV()?'x':'s')+String
   jget('/jobs/'+encodeURIComponent(jid)).then(r=>{ if(DN.id!==id||DN.sig!==sig) return;
     const job=r&&r.job;
     if(!job||String(job.id)!==String(jid)){hostDn.textContent='결과가 없어요. 알림에서 새 결과를 확인해 주세요.';return}
+    if(job.title&&DN.names[jid]!==job.title){ DN.names[jid]=job.title; renderMain(); }
     const res=job.result||{};
-    put({id:job.id,title:job.title,summary:(typeof res==='object'&&res.summary)||'',cat:job.cat,topic:job.topic,report:rpNorm(job.report),next:nextNorm(job.next),file:normFile(job.file),thumb:normThumb(job.thumb),show:normShow(job.show),super:job.super&&job.super.count,_job:job}) })
+    put({id:job.id,title:job.title,gone:job.status==='canceled',summary:(typeof res==='object'&&res.summary)||'',cat:job.cat,topic:job.topic,report:rpNorm(job.report),next:nextNorm(job.next),file:normFile(job.file),thumb:normThumb(job.thumb),show:normShow(job.show),super:job.super&&job.super.count,_job:job}) })
     .catch(()=>{ if(DN.id===id&&DN.sig===sig) hostDn.innerHTML='<button class="btn w" data-act="retrydone">결과 다시 불러오기</button>' }); }
 /* 플롭-540: 결과에 슈퍼권한을 쓴 한 줄. 누르면 쓴 곳 목록 */
 function superLine(b,d){ const n=+((d&&d.super&&d.super.count)||(d&&d.super)||0); if(!n||b.querySelector('.su-line')) return;
@@ -11492,6 +11493,8 @@ function lgFor(){ const top=S.stack[S.stack.length-1]||(isSplit(S.page)?selOf(S.
   if(v&&SW.cur&&SW.cur.v!==v) swGo({v}); }
 /* 설정(옛 화면)을 데스크탑 설정으로 다시 짬(12-10 22:23 사용자 "데스크탑 화면에 맞게 재설계").
    왼쪽 = 묶음 일곱(이름 + 지금 값 한 줄). 오른쪽 = 묶음 머리(큰 제목·한 줄 설명) 아래 두 칸. 옛 칸(mc-sec)은 옮기지 않고 자리만 정해 주므로 옛 동작이 그대로 돈다 */
+/* 화면이 다른 말로 옮겨진 뒤에도 판단은 원문으로 한다. 옮긴 글로 견주면 스위치와 이름이 어긋난다 */
+const koOf=el=>el&&el.nodeType?(window.plopI18n?window.plopI18n.source(el):el.textContent):'';
 const WDPROB=/연결되어 있지 않|연결이 풀|오류|실패|로그인|막혔|닿았|안 돼|못 /;
 /* 맡길 AI: 일하기 · 답하기 · 나누기 세 갈래의 옛 줄을 한꺼번에 만들어 둔다(설정 3판이 읽어 그림) */
 try{ if(typeof macEngFill==='function'){ const _mef=macEngFill; macEngFill=function(flip){ const box=doc.getElementById('mcEng'); if(!box||!root.classList.contains("wd-on")){ if(box) box.classList.remove("wd-eng"); return _mef(flip); }
@@ -11504,9 +11507,9 @@ try{ if(typeof macEngFill==='function'){ const _mef=macEngFill; macEngFill=funct
   cols.forEach(([x,rows])=>{ const c=h('div','wd-e3c'); c.addEventListener('click',()=>{ macRole=x[0] },true); const hd=h('div','wd-e3h'); hd.append(h('b',null,x[1])); c.appendChild(hd); rows.forEach(r=>c.appendChild(r)); g.appendChild(c) });
   if(tg){ const d=tg.nextElementSibling&&tg.nextElementSibling.matches('.mc-d')?tg.nextElementSibling:null; if(d) d.remove(); tg.replaceWith(g); } else box.appendChild(g);
   const best=!(typeof D!=='undefined'&&D.route&&D.route.mode==='order'); box.classList.toggle('wd-best',best);
-  if(best){ const cs=g.querySelectorAll('.wd-e3c'); if(cs[0]){ const hb=cs[0].querySelector('.wd-e3h b'), hs=cs[0].querySelector('.wd-e3h small'); if(hb){ const o=hb.textContent; hb.textContent=''; hb.append(h('span','t-best','쓸 AI'),h('span','t-all',o)); } } for(let i=1;i<cs.length;i++) cs[i].classList.add('wd-adv'); }
-  box.querySelectorAll('.wd-e3c .mc-row').forEach(r=>{ const sw=r.querySelector('.sw[aria-checked="true"]'), sm=r.querySelector('.bd small'); if(sw&&sm&&sm.textContent==='꺼져 있어요') sm.textContent='연결되어 있지 않아요'; if(sm) sm.classList.toggle('wd-keep',!!sw&&WDPROB.test(sm.textContent)); });
-  const t2=box.querySelector(':scope>.mc-t2'); if(t2){ const ts=t2.nextElementSibling&&t2.nextElementSibling.matches('.tog')?t2.nextElementSibling:null, d=ts&&ts.nextElementSibling&&ts.nextElementSibling.matches('.mc-d')?ts.nextElementSibling:null; const r=nv(t2.textContent,[ts,d]); t2.replaceWith(r); } }; } }catch(e){}
+  if(best){ const cs=g.querySelectorAll('.wd-e3c'); if(cs[0]){ const hb=cs[0].querySelector('.wd-e3h b'), hs=cs[0].querySelector('.wd-e3h small'); if(hb){ const o=koOf(hb); hb.textContent=''; hb.append(h('span','t-best','쓸 AI'),h('span','t-all',o)); } } for(let i=1;i<cs.length;i++) cs[i].classList.add('wd-adv'); }
+  box.querySelectorAll('.wd-e3c .mc-row').forEach(r=>{ const sw=r.querySelector('.sw[aria-checked="true"]'), sm=r.querySelector('.bd small'); if(sw&&sm&&koOf(sm)==='꺼져 있어요') sm.textContent='연결되어 있지 않아요'; if(sm) sm.classList.toggle('wd-keep',!!sw&&WDPROB.test(koOf(sm))); });
+  const t2=box.querySelector(':scope>.mc-t2'); if(t2){ const ts=t2.nextElementSibling&&t2.nextElementSibling.matches('.tog')?t2.nextElementSibling:null, d=ts&&ts.nextElementSibling&&ts.nextElementSibling.matches('.mc-d')?ts.nextElementSibling:null; const r=nv(koOf(t2),[ts,d]); t2.replaceWith(r); } }; } }catch(e){}
 /* 설정 항목과 본문은 주 탐색과 별도로 표시한다. */
 const SG3I={noti:'M18 9a6 6 0 1 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9|M10 20a2.5 2.5 0 0 0 4 0',perm:'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z',eng:'M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2z',use:'M4 17a8 8 0 1 1 16 0|M12 17l4-5|M7.5 9.5l1 1|M12 7.5v1.5|M16.5 9.5l-1 1',look:'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z|M12 2.5v2|M12 19.5v2|M2.5 12h2|M19.5 12h2|M5.3 5.3l1.4 1.4|M17.3 17.3l1.4 1.4|M5.3 18.7l1.4-1.4|M17.3 6.7l1.4-1.4',mac:'M3 5h18v11H3z|M9 20h6|M12 16v4',help:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z|M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.3|M12 16.8v.2'};
 const SG3=[['perm','권한'],['eng','AI'],['use','사용량'],['look','화면 및 소리'],['noti','알림'],['mac','Mac'],['help','도움말']];
@@ -11527,18 +11530,18 @@ function setNav(){ settingsSync(); const v=doc.getElementById('v-set'); if(!v) r
   s3Draw(); }
 /* 값 꼴: 작은 세그먼트(28) · 스위치(36×20) · 작은 단추(28) · 글 */
 const s3px=el=>{ s3Px.push(el); return s3Px.length-1; };
-const s3seg=(tg,lab)=>{ const bs=[...tg.querySelectorAll(':scope>button')]; if(bs.length===2&&/^끄기$/.test(bs[0].textContent.trim())&&/^켜기$/.test(bs[1].textContent.trim())){ const on=bs[1].getAttribute('aria-pressed')==='true'; return s3sw(on?bs[0]:bs[1],on,lab); }
-  return `<div class="s3g${tg.classList.contains('pk')?' s3packs':''}" role="group" aria-label="${esc(lab||tg.getAttribute('aria-label')||'')}">${bs.map(b=>`<button type="button" data-px="${s3px(b)}" aria-pressed="${b.getAttribute('aria-pressed')==='true'}"${b.disabled?' disabled':''}>${esc(S3W[b.textContent.trim()]||b.textContent.trim())}</button>`).join('')}</div>`; };
+const s3seg=(tg,lab)=>{ const bs=[...tg.querySelectorAll(':scope>button')]; if(bs.length===2&&/^끄기$/.test(koOf(bs[0]).trim())&&/^켜기$/.test(koOf(bs[1]).trim())){ const on=bs[1].getAttribute('aria-pressed')==='true'; return s3sw(on?bs[0]:bs[1],on,lab); }
+  return `<div class="s3g${tg.classList.contains('pk')?' s3packs':''}" role="group" aria-label="${esc(lab||tg.getAttribute('aria-label')||'')}">${bs.map(b=>`<button type="button" data-px="${s3px(b)}" aria-pressed="${b.getAttribute('aria-pressed')==='true'}"${b.disabled?' disabled':''}>${esc(S3W[koOf(b).trim()]||koOf(b).trim())}</button>`).join('')}</div>`; };
 const S3W={'백':'라이트','흑':'다크','끄기':'끔','아끼지 않기':'끔','많이 아끼기':'많이'};
 const s3sw=(el,on,lab)=>`<button type="button" class="s3sw" role="switch" data-px="${s3px(el)}" aria-checked="${!!on}" aria-label="${esc(lab||'')}"${el.disabled?' disabled':''}></button>`;
-const s3btn=(el,t,dk)=>`<button type="button" class="s3b${dk?' dk':''}" data-px="${s3px(el)}"${el.disabled?' disabled':''}>${esc(t||el.textContent.trim())}</button>`;
+const s3btn=(el,t,dk)=>`<button type="button" class="s3b${dk?' dk':''}" data-px="${s3px(el)}"${el.disabled?' disabled':''}>${esc(t||koOf(el).trim())}</button>`;
 const s3lnk=a=>`<a class="s3b" href="${esc(a.getAttribute('href')||'#')}" target="_blank" rel="noopener noreferrer" data-px="${s3px(a)}">${esc(plopTx('열기'))}</a>`;
 const plopTx=t=>{ try{ return (typeof plopT==='function'&&plopT(t))||t }catch(_){ return t } };
 const s3r=(name,val,sub,cls)=>`<div class="s3r${sub?' two':''}${cls?' '+cls:''}"><div class="s3n"><b>${name}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><div class="s3v">${val||''}</div></div>`;
 const s3box=(t,rows)=>!rows.length?'':`${t?`<p class="s3t">${esc(t)}</p>`:''}<div class="s3x">${rows.join('')}</div>`;
 const s3moreB=()=>`<button type="button" class="s3mo" data-s3="more" aria-expanded="${s3More}">${s3More?'접기':'더 보기'}<i class="s3cv"></i></button>`;
 /* 옛 줄 하나를 읽어 이름 · 밑글(문제만) · 값 */
-function s3legacy(r){ const b=r.querySelector('.bd>b,b'), nm=s3Name(b&&b.textContent), sm=r.querySelector('.bd>small'), st=sm&&sm.textContent.trim();
+function s3legacy(r){ const b=r.querySelector('.bd>b,b'), nm=s3Name(b&&koOf(b)), sm=r.querySelector('.bd>small'), st=sm&&koOf(sm).trim();
   const tg=r.querySelector(':scope>.tog'), sw=r.querySelector(':scope>.sw'), bt=[...r.querySelectorAll(':scope>.tog>button:only-child, :scope>.mc-act, :scope>button:not(.sw)')];
   let val=''; if(tg&&tg.children.length>1) val=s3seg(tg,nm); else if(sw) val=s3sw(sw,sw.getAttribute('aria-checked')==='true',nm); else if(bt.length) val=bt.map(x=>s3btn(x)).join('');
   return {nm,sub:st&&(WDPROB.test(st)||/아직 없/.test(st))?s3Tx(st):'',val}; }
@@ -11547,11 +11550,11 @@ function s3ELoad(force){ if(!force&&Date.now()-s3ELat<60000) return; s3ELat=Date
 var s3Look,ntBoxHTML,sfInput,sfFlash,deskOpen;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
 function s3Eng(){ s3ELoad(); const box=doc.getElementById('mcEng'); if(!box||box.hidden) return '<p class="s3e">불러오는 중이에요</p>';
   const a=[s3r('AI 다시 찾기',`<button type="button" class="s3b ol" data-s3="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 찾기'}</button>`,'새로 설치하거나 로그인한 AI 를 바로 찾아요')]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
-  const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(x.textContent)); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));
+  const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(koOf(x))); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));
   const cols=[...box.querySelectorAll('.wd-e3c')]; const best=box.classList.contains('wd-best');
-  const col=(c,i)=>{ const hd=(c.querySelector('.wd-e3h .t-all')||c.querySelector('.wd-e3h b')||{}).textContent||''; const rows=[...c.querySelectorAll(':scope>.mc-row')].map((r,j)=>{ const b=r.querySelector('.bd b'), sm=r.querySelector('.bd small'), sw=r.querySelector('.sw'), dot=r.querySelector('.ai[data-ai]'), up=r.querySelector('.mc-up');
-      const ai=((dot&&dot.dataset.ai)||r.dataset.e||'').replace(/^gpt$/,'codex'); const txt=b?[...b.childNodes].filter(x=>!(x.classList&&x.classList.contains('ai'))).map(x=>x.textContent.trim()).filter(Boolean).join(' '):''; const txt2=txt.replace(/\b([a-z])([a-z]+)\b/g,(a,b,c)=>b.toUpperCase()+c); const nm=`<i class="s3dot" style="background:var(--ai-${/^(claude|gemini|codex)$/.test(ai)?ai:'local'})"></i>${esc(s3Name(txt2))}`;
-      const on=!!sw&&sw.getAttribute('aria-checked')==='true', s=sm&&sm.textContent.trim(), eid=r.dataset.e||ai, lk=s3EL&&s3EL[eid], look=!s3EL&&((typeof D!=='undefined'&&D.engines)||[]).some(e=>e.name===eid&&e.ok===false), need=look||(lk&&lk.state&&lk.state!=='ready')||(!lk&&s&&/연결되어 있지 않|연결이 풀/.test(s));
+  const col=(c,i)=>{ const hd=koOf((c.querySelector('.wd-e3h .t-all')||c.querySelector('.wd-e3h b')||{}))||''; const rows=[...c.querySelectorAll(':scope>.mc-row')].map((r,j)=>{ const b=r.querySelector('.bd b'), sm=r.querySelector('.bd small'), sw=r.querySelector('.sw'), dot=r.querySelector('.ai[data-ai]'), up=r.querySelector('.mc-up');
+      const ai=((dot&&dot.dataset.ai)||r.dataset.e||'').replace(/^gpt$/,'codex'); const txt=b?[...b.childNodes].filter(x=>!(x.classList&&x.classList.contains('ai'))).map(x=>koOf(x).trim()).filter(Boolean).join(' '):''; const txt2=txt.replace(/\b([a-z])([a-z]+)\b/g,(a,b,c)=>b.toUpperCase()+c); const nm=`<i class="s3dot" style="background:var(--ai-${/^(claude|gemini|codex)$/.test(ai)?ai:'local'})"></i>${esc(s3Name(txt2))}`;
+      const on=!!sw&&sw.getAttribute('aria-checked')==='true', s=sm&&koOf(sm).trim(), eid=r.dataset.e||ai, lk=s3EL&&s3EL[eid], look=!s3EL&&((typeof D!=='undefined'&&D.engines)||[]).some(e=>e.name===eid&&e.ok===false), need=look||(lk&&lk.state&&lk.state!=='ready')||(!lk&&s&&/연결되어 있지 않|연결이 풀/.test(s));
       if(need&&i!=='use') return ''; if(need){ const busy=lk&&lk.busy||s3Conn[eid]; const v=look?`<span class="s3q">살펴보는 중</span>`:!lk||eid==='local'?`<span class="s3q">연결 안 됨</span>`:busy?`<span class="s3q">연결하는 중</span>`:`<button type="button" class="s3b ol" data-s3="conn" data-v="${esc(eid)}" data-do="${esc((lk&&lk.action&&lk.action.do)||'login')}">${esc((lk&&lk.action&&lk.action.label)||'연결')}</button>`; return s3r(nm,v,'','off'); }
       if(i==='use'){ const u=s3Used(eid); return s3r(nm,`<button type="button" class="s3sw" role="switch" data-s3="use" data-v="${esc(eid)}" aria-checked="${u}" aria-label="${esc(s3Name(txt2))} 쓰기"></button>`,u&&s&&WDPROB.test(s)?s3Tx(s):'',u?'':'off'); }
       const nb=!best&&on?`<span class="s3no">${j+1}</span>`:'';
@@ -11586,21 +11589,21 @@ function s3DirectOpen(w){
 }
 function s3Mac(){ const out=[]; const sub=doc.getElementById('macSub'), dot=doc.getElementById('macDot'), sw=doc.getElementById('swPause');
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google','<button type="button" class="s3b" data-s3="directopen">설정 열기</button>','앱 조작 권한 · Gmail 발송 · Drive 업로드')]));
-  const a=[updRow()].filter(Boolean); if(sub&&!(sw&&sw.getAttribute('aria-checked')==='true')){ const pz=false; a.push(s3r('내 Mac',pz?'':`<span class="s3q"><i class="s3st" data-s="${esc(dot&&dot.dataset.s||'')}"></i>${esc(sub.textContent.trim())}</span>`)); } a.push(devRow()); if(sw) a.push(s3r('잠깐 멈추기',s3sw(sw,sw.getAttribute('aria-checked')==='true','잠깐 멈추기'))); a.push(...awRows());
+  const a=[updRow()].filter(Boolean); if(sub&&!(sw&&sw.getAttribute('aria-checked')==='true')){ const pz=false; a.push(s3r('내 Mac',pz?'':`<span class="s3q"><i class="s3st" data-s="${esc(dot&&dot.dataset.s||'')}"></i>${esc(koOf(sub).trim())}</span>`)); } a.push(devRow()); if(sw) a.push(s3r('잠깐 멈추기',s3sw(sw,sw.getAttribute('aria-checked')==='true','잠깐 멈추기'))); a.push(...awRows());
   const ml=doc.querySelector('#mcLink>a.mc-row'); if(ml) a.push(s3r('Mac 화면 보기',s3lnk(ml)));   // 앱과 같은 자리
   out.push(s3box('',a));
-  const adv=[]; const ct=doc.getElementById('mcCtl'); if(ct&&!ct.hidden){ const rows=[]; ct.querySelectorAll(':scope>.mc-row').forEach(r=>{ const b=r.querySelector('.bd>b'), nm=esc(s3Name(b&&b.textContent)), sm=r.querySelector('.bd>small'), s=sm&&sm.textContent.trim(), sw=r.querySelector(':scope>.sw'), acts=[...r.querySelectorAll('.mc-act')], c=((typeof D!=='undefined'&&D.controls)||[]).find(x=>x.id===r.dataset.c)||{};
+  const adv=[]; const ct=doc.getElementById('mcCtl'); if(ct&&!ct.hidden){ const rows=[]; ct.querySelectorAll(':scope>.mc-row').forEach(r=>{ const b=r.querySelector('.bd>b'), nm=esc(s3Name(b&&koOf(b))), sm=r.querySelector('.bd>small'), s=sm&&koOf(sm).trim(), sw=r.querySelector(':scope>.sw'), acts=[...r.querySelectorAll('.mc-act')], c=((typeof D!=='undefined'&&D.controls)||[]).find(x=>x.id===r.dataset.c)||{};
       const word=c.state==='on'?'켜져 있어요':c.state==='off'?'꺼져 있어요':'알 수 없어요';
-      if(acts.length){ const val=acts.length>1?`<select class="s3sel s3pick" aria-label="${nm}"><option value="" selected>정리</option>${acts.map(x=>`<option value="${s3px(x)}"${x.disabled?' disabled':''}>${esc(x.textContent.trim())}</option>`).join('')}</select>`:s3btn(acts[0]); adv.push(s3r(nm,val,s&&WDPROB.test(s)?s:'')); return; }
+      if(acts.length){ const val=acts.length>1?`<select class="s3sel s3pick" aria-label="${nm}"><option value="" selected>정리</option>${acts.map(x=>`<option value="${s3px(x)}"${x.disabled?' disabled':''}>${esc(koOf(x).trim())}</option>`).join('')}</select>`:s3btn(acts[0]); adv.push(s3r(nm,val,s&&WDPROB.test(s)?s:'')); return; }
       if(NT.cAsk===r.dataset.c){ rows.push(`<div class="s3r two s3ask"><div class="s3n"><b>${nm}</b><small>끄면 하던 일이 멈춰요</small></div><div class="s3v"><button type="button" class="s3b" data-s3="ctlno">취소</button><button type="button" class="s3b dk" data-s3="ctlok" data-v="${esc(r.dataset.c)}">끄기</button></div></div>`); return; }
       const swOn=sw&&sw.getAttribute('aria-checked')==='true'; rows.push(s3r(nm,sw?`<button type="button" class="s3sw" role="switch" data-s3="ctl" data-v="${esc(r.dataset.c)}" data-on="${swOn?1:0}" aria-checked="${c.state==='on'}" aria-label="${nm}"${sw.disabled||c.busy?' disabled':''}></button>`:`<span class="s3q">${word}</span>`,s&&(WDPROB.test(s)||/바꾸는 중/.test(s))?s:'')); });
     out.push(s3box('켜고 끄기',rows)); }
-  const kb=doc.getElementById('kbBox'); if(kb&&!kb.hidden){ const rows=[]; kb.querySelectorAll(':scope>.mc-row:not(.kb-f)').forEach(r=>{ const b=r.querySelector('.bd>b'), sm=r.querySelector('.bd>small'), x=r.querySelector('.mc-act'); const kr=kbRow(b?b.textContent:'',x); if(kr){ rows.push(kr); return; } rows.push(s3r(esc(s3Tx(b?b.textContent:'')),(sm?`<span class="s3q">${esc(s3Tx(sm.textContent.replace(/^끝 /,'')))}</span>`:'')+(x&&!x.hidden?s3btn(x):''))) });
+  const kb=doc.getElementById('kbBox'); if(kb&&!kb.hidden){ const rows=[]; kb.querySelectorAll(':scope>.mc-row:not(.kb-f)').forEach(r=>{ const b=r.querySelector('.bd>b'), sm=r.querySelector('.bd>small'), x=r.querySelector('.mc-act'); const kr=kbRow(b?koOf(b):'',x); if(kr){ rows.push(kr); return; } rows.push(s3r(esc(s3Tx(b?koOf(b):'')),(sm?`<span class="s3q">${esc(s3Tx(koOf(sm).replace(/^끝 /,'')))}</span>`:'')+(x&&!x.hidden?s3btn(x):''))) });
     const f=kb.querySelector('form.kb-f'); if(f){ if(s3Add) rows.push(`<form class="s3r s3f" data-s3="kf"><input name="n" placeholder="이름" aria-label="키 이름" autocapitalize="off" spellcheck="false" autocomplete="off"><input name="v" type="password" placeholder="키 값" aria-label="키 값" autocomplete="off"><span class="s3v"><button type="button" class="s3b" data-s3="kx">취소</button><button type="submit" class="s3b dk">맡기기</button></span></form>`); else rows.push(`<button type="button" class="s3r s3a" data-s3="ka"><span class="s3n"><b>키 더하기</b></span></button>`); }
     out.push(s3box('키',rows)); }
   const sv=[...(doc.getElementById('svcBox')||{children:[]}).children].filter(e=>e.matches&&e.matches('.mc-row'));
   const more=[...adv];
-  const svr=sv.filter(r=>{ const b=r.querySelector('.bd>b'); return !/^\s*(plop|플롭)\s*$/i.test(b?b.textContent:'') }).map(r=>{ const b=r.querySelector('.bd>b'); return s3r(esc(b?b.textContent:''),r.matches('a')?s3lnk(r):`<span class="s3q">Mac 에서만 열려요</span>`) });
+  const svr=sv.filter(r=>{ const b=r.querySelector('.bd>b'); return !/^\s*(plop|플롭)\s*$/i.test(b?koOf(b):'') }).map(r=>{ const b=r.querySelector('.bd>b'); return s3r(esc(b?koOf(b):''),r.matches('a')?s3lnk(r):`<span class="s3q">Mac 에서만 열려요</span>`) });
   const tail=[trRow(),arcRow(),...(HP.mine||[]).map(x=>hpA(x.label,API+x.path)),shRows()].filter(Boolean); const upr=upsRow(); if(upr) more.unshift(upr); if(true) out.push(`${s3moreB()}`+(s3More?s3box('',more)+s3box('내 서비스',svr)+s3box('터미널',aiHandRows())+bkBox()+s3box('',tail):''));   /* 더 보기 글 줄은 늘 끝, 처음 안내는 그 안 맨 아래 */
   return out.join(''); }
 let s3RedoAll=false, s3HX='';
@@ -11618,7 +11621,7 @@ function s3Use(){ const U=(typeof D!=='undefined'&&D.usage)||{}, P=Array.isArray
       return `<div class="s3u"><div class="s3uh"><span>${esc(lab)}</span><b>${Math.round(v)}%</b></div><span class="s3ub"><i style="width:${v}%"></i></span>${rs||say?`<small>${esc([rs?rs+'에 풀려요':'',say].filter(Boolean).join(' · '))}</small>`:''}</div>`; }).join('');
     out.push(`<div class="s3x s3ux">${hd(p,(meta?`<span class="s3chip">${esc(meta)}</span>`:'')+(hit?'<span class="s3q s3ur">한도에 닿았어요</span>':''))}${lines}${hit&&LM.line?`<p class="s3ul">${esc(LM.line)}</p>`:''}</div>`); });
   if(!P.length) out.push('<p class="s3e">아직 받은 사용량이 없어요</p>');
-  const nt=doc.getElementById('useNote'); if(nt&&!nt.hidden&&nt.textContent.trim()&&!(D.limit&&D.limit.text)) out.push(`<p class="s3e">${esc(s3Tx(nt.textContent))}</p>`);
+  const nt=doc.getElementById('useNote'); if(nt&&!nt.hidden&&koOf(nt).trim()&&!(D.limit&&D.limit.text)) out.push(`<p class="s3e">${esc(s3Tx(koOf(nt)))}</p>`);
   const d=(U.days||[]).slice(-7); if(d.some(n=>+n)){ const mx=Math.max(1,...d), tot=d.reduce((a,b)=>a+(+b||0),0);
     out.push(`<div class="s3th"><span>최근 7일 끝난 일</span><span class="s3q s3num">${tot}</span></div><div class="s3x s3d7">${d.map((n,i)=>`<div class="s3dc${i===d.length-1?' on':''}"><small>${+n||''}</small><span><i style="height:${Math.round((+n||0)/mx*100)}%"></i></span><em>${UWDF(new Date(Date.now()-(d.length-1-i)*864e5))}</em></div>`).join('')}</div>`); }
   const RL=(typeof D!=='undefined'&&Array.isArray(D.redo))?D.redo:[]; if(RL.length){ const show=s3RedoAll?RL:RL.slice(0,3);
