@@ -22,7 +22,10 @@ public enum PopupWay {
     case over
     /// 화면의 그 자리(단추)에서 유리 방울로 맺혀, 붙인 곳의 위에 그 너비로 커진다. 작성칸의 폴더 찾기.
     case bloom(from: CGRect)
+    /// 붙인 곳의 바로 위에 그 너비로, 이만큼 띄워. 쓰는 동안 뜨는 고르기라 바깥도 그대로 쓸 수 있다. 위 막대나 물방울이 가리지 않는다.
+    case above(CGFloat)
 
+    var gap: CGFloat? { if case .above(let gap) = self { gap } else { nil } }
     var isOver: Bool { if case .over = self { true } else { false } }
     var seed: CGRect? { if case .bloom(let spot) = self { spot } else { nil } }
 }
@@ -73,10 +76,14 @@ private struct PopupLayer: View {
     var body: some View {
         GeometryReader { space in
             ZStack(alignment: .topLeading) {
-                if let popup {
+                if let popup, let gap = popup.way.gap {
+                    AboveLayout(spot: space[popup.anchor], gap: gap) { popup.content }.transition(calm ? .opacity : .opacity.combined(with: .offset(y: 6))).id(popup.id)
+                } else if let popup {
                     Color.black.opacity(popup.way.isOver ? 0.045 : 0)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: popup.close)
+                        // 쓰던 중에 판을 열고 닫아도 글자판은 그대로 있다
+                        .keepsKeys()
                         .ignoresSafeArea()
                         .accessibilityLabel(String(localized: "닫기", bundle: .module))
                         .accessibilityAddTraits(.isButton)
@@ -92,9 +99,15 @@ private struct PopupLayer: View {
             }
             // 닫힌 판이 사라지는 사이에 남아 다음 누르기를 삼키지 않게
             .allowsHitTesting(popup != nil)
-            .animation(pick(.easeOut(duration: 0.1), popup == nil ? .easeOut(duration: 0.18) : popup?.way.isOver == false ? Move.small : .smooth(duration: 0.32)), value: popup?.id)
+            .animation(motion, value: popup?.id)
             .lively(popup?.id)
         }
+    }
+
+    private var motion: Animation {
+        guard let popup else { return .easeOut(duration: pick(0.1, 0.18)) }
+        if popup.way.gap != nil { return .easeOut(duration: 0.15) }
+        return pick(.easeOut(duration: 0.1), popup.way.isOver ? .smooth(duration: 0.32) : Move.small)
     }
 
     private func panel(_ popup: Popup) -> some View {
@@ -114,6 +127,28 @@ private struct PopupLayer: View {
 
     private func corner(_ spot: CGRect, in size: CGSize) -> UnitPoint {
         UnitPoint(x: spot.midX / max(size.width, 1), y: spot.midY / max(size.height, 1))
+    }
+}
+
+/// 붙인 곳의 위에 그 너비로 놓는다. 위가 모자라면 그만큼 낮아진다.
+private struct AboveLayout: Layout {
+    let spot: CGRect
+    let gap: CGFloat
+
+    init(spot: CGRect, gap: CGFloat) {
+        self.spot = spot
+        self.gap = gap
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let panel = subviews.first else { return }
+        let foot = spot.minY - gap
+        let height = min(panel.sizeThatFits(ProposedViewSize(width: spot.width, height: nil)).height, max(80, foot - Space.small))
+        panel.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + foot - height), proposal: ProposedViewSize(width: spot.width, height: height))
     }
 }
 

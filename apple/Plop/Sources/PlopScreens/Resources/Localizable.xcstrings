@@ -733,16 +733,6 @@
         }
       }
     },
-    "%@로 두면 묻지 않고 해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With %@, it won't ask first"
-          }
-        }
-      }
-    },
     "%@만 보기": {
       "localizations": {
         "en": {
@@ -21877,16 +21867,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fixed Order"
-          }
-        }
-      }
-    },
-    "정해 둔 대로": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default"
           }
         }
       }
