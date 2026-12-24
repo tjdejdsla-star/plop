@@ -93,7 +93,7 @@ private struct TurnFace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 2)
         if let memo = need.memo, need.kind == .memo {
-            Button { go(.memo(memo)) } label: { text }.buttonStyle(DimStyle())
+            Button { go(.memo(memo)) } label: { text.contentShape(.rect) }.buttonStyle(DimStyle())
         } else {
             text.textSelection(.enabled)
         }

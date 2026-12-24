@@ -5,6 +5,8 @@ import SwiftUI
 struct BubbleWords: View {
     let text: String
     let isPicking: Bool
+    /// 지난 대화는 스레드보다 줄이 조금 촘촘하다.
+    var isClose = false
     @State private var isWhole = false
 
     var body: some View {
@@ -18,8 +20,9 @@ struct BubbleWords: View {
 
     private var plain: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // 내 말은 답보다 줄이 조금 촘촘하다
-            Text(text).lineSpacing(4).type(.body).foregroundStyle(Tone.strong).lineLimit(isWhole || !isLong ? nil : 12)
+            Text(text)
+                .transformEnvironment(\.lineSpacing) { if isClose { $0 = 4 } }
+                .type(.body).foregroundStyle(Tone.strong).lineLimit(isWhole || !isLong ? nil : 12)
             if isLong {
                 Button { isWhole.toggle() } label: {
                     Text(isWhole ? say("접기") : say("더 보기")).type(.sub, .semibold).foregroundStyle(Tone.muted).frame(minHeight: 28).contentShape(Rectangle())

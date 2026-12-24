@@ -50,6 +50,7 @@ struct PlopBubble: View {
                         .frame(minWidth: 36, alignment: .leading)
                         .padding(.horizontal, TalkSize.side)
                         .padding(.vertical, TalkSize.answer)
+                        .padding(.bottom, pick(0, 1))
                         .waterPlate()
                 }
                 .padding(.top, pick(0, -4))
