@@ -78,11 +78,14 @@ private struct BlockLine: View {
         case .paragraph where block.quote > 0:
             words(block.plain).foregroundStyle(CardInk.mute).padding(.leading, 10).overlay(alignment: .leading) { bar(Tone.line, 1.5) }
         case .rule, .picture: EmptyView()
-        case .paragraph, .math, .chart: words(block.plain).foregroundStyle(CardInk.soft)
+        case .paragraph, .math, .chart: words(block.plain, leading: pick(4, 6)).foregroundStyle(CardInk.soft)
         }
     }
 
-    private func words(_ text: String) -> some View { Text(text).type(.value, .regular).lineLimit(lines) }
+    /// 줄 사이는 이어지는 글에만 둔다.
+    private func words(_ text: String, leading: CGFloat = 0) -> some View {
+        Text(text).lineSpacing(leading).type(.value, .regular).lineLimit(lines)
+    }
 
     private func bar(_ ink: Color, _ width: CGFloat) -> some View { Rectangle().fill(ink).frame(width: width) }
 

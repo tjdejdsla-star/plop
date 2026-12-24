@@ -81,7 +81,9 @@ struct RecordTalk: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    private var answer: some View {
+    @ViewBuilder private var answer: some View { if talk.isThinking { WaitBubble() } else { said } }
+
+    private var said: some View {
         VStack(alignment: .leading, spacing: 7) {
             TalkHold(talk: talk, plop: plop) {
                 words

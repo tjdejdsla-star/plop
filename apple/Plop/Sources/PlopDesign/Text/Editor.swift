@@ -11,6 +11,7 @@ public struct Editor: View {
     private let step: TypeStep
     private let size: CGFloat?
     private let gap: CGFloat
+    private let fills: Bool
     /// 값이 없을 수도 있는 Binding 은 바뀌어도 화면이 다시 그려지지 않는다. 그래서 있는지는 따로 적는다.
     @Binding private var focus: Bool
     private let steered: Bool
@@ -20,9 +21,9 @@ public struct Editor: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.isEnabled) private var enabled
 
-    /// lines 는 가장 낮을 때와 높을 때의 줄 수. 글씨 단계에 없는 크기는 size 와 gap(줄 사이)으로 준다. keys 는 고르는 목록이 떠 있을 때 화살표와 esc 를 먼저 받아 처리하면 참을 돌려준다.
+    /// lines 는 가장 낮을 때와 높을 때의 줄 수. 글씨 단계에 없는 크기는 size 와 gap(줄 사이)으로 준다. fills 면 글의 길이와 상관없이 받은 높이를 다 쓴다. keys 는 고르는 목록이 떠 있을 때 화살표와 esc 를 먼저 받아 처리하면 참을 돌려준다.
     public init(
-        _ text: Binding<String>, _ hint: String, lines: ClosedRange<Int> = 1...8, step: TypeStep = .body, size: CGFloat? = nil, gap: CGFloat = 0,
+        _ text: Binding<String>, _ hint: String, lines: ClosedRange<Int> = 1...8, step: TypeStep = .body, size: CGFloat? = nil, gap: CGFloat = 0, fills: Bool = false,
         focus: Binding<Bool>? = nil, send: (() -> Void)? = nil, paste: (([Pasted]) -> Void)? = nil,
         keys: ((EditorKey) -> Bool)? = nil
     ) {
@@ -32,6 +33,7 @@ public struct Editor: View {
         self.step = step
         self.size = size
         self.gap = gap
+        self.fills = fills
         _focus = focus ?? .constant(false)
         steered = focus != nil
         self.keys = keys
@@ -43,7 +45,7 @@ public struct Editor: View {
         let factor = step.factor(textSize)
         return EditorBox(text: $text, setup: EditorSetup(
             hint: hint, lines: lines, size: (size ?? step.size) * factor, gap: (size == nil ? step.gap : gap) * factor,
-            tracking: size == nil ? step.tracking * factor : 0, enabled: enabled,
+            tracking: size == nil ? step.tracking * factor : 0, fills: fills, enabled: enabled,
             focus: steered ? $focus : nil, wants: focus, keys: keys, send: send, paste: paste
         ))
         .overlay(alignment: .topLeading) {
@@ -71,6 +73,7 @@ struct EditorSetup {
     let size: CGFloat
     let gap: CGFloat
     let tracking: CGFloat
+    let fills: Bool
     let enabled: Bool
     let focus: Binding<Bool>?
     let wants: Bool

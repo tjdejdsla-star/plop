@@ -5,14 +5,17 @@ import SwiftUI
 ///     Page(writing, title: job.title)   // 글이 같은 제목으로 시작하면 한 번만 보인다
 ///         .textLook(look)
 ///         .textActs(Acts(open: { openURL($0) }, picture: { await photos.load($0, fitting: $1) }))
-public struct Page: View {
+public struct Page<Tail: View>: View {
     private let writing: Writing
     private let title: String?
     private let finder: Finder?
+    private let tail: Tail
     @Environment(\.textLook) private var look
     @State private var folding = Folding()
 
-    public init(_ writing: Writing, title: String? = nil, finder: Finder? = nil) {
+    /// `tail` 은 글이 끝난 자리에 함께 굴러가는 것.
+    public init(_ writing: Writing, title: String? = nil, finder: Finder? = nil, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+        self.tail = tail()
         self.writing = writing
         self.title = title.flatMap { writing.isNamed($0) ? nil : $0 }
         self.finder = finder
@@ -25,6 +28,7 @@ public struct Page: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let title { PageTitle(text: title) }
                     Blocks(writing, finder: finder, folding: folding)
+                    tail
                 }
                     .scrollTargetLayout()
                     .frame(width: room)

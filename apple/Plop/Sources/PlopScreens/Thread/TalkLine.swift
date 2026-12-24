@@ -107,8 +107,12 @@ private extension Item {
     /// 아직 한 글자도 오지 않은 답.
     var isThinking: Bool {
         guard case .said(let said) = self else { return false }
-        return !said.isMine && !said.isDone && said.text.isEmpty && said.media.isEmpty && said.movedTo == nil
+        return said.isThinking
     }
+}
+
+extension Item.Said {
+    var isThinking: Bool { !isMine && !isDone && text.isEmpty && media.isEmpty && movedTo == nil }
 }
 
 struct TimeLine: View {
@@ -232,6 +236,7 @@ private struct AnsweredLine: View {
     let given: Item.Answered
     /// 물음이 길면 두 줄까지만 보이고, 누르면 다 보인다.
     @State private var isWhole = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         if let answer = given.answer {
@@ -252,7 +257,7 @@ private struct AnsweredLine: View {
     }
 
     private func question(lines: Int) -> some View {
-        Button { withAnimation(Move.small) { isWhole.toggle() } } label: {
+        Button { unfold { isWhole.toggle() } } label: {
             Text(given.question).type(.sub).foregroundStyle(Tone.faint).lineLimit(isWhole ? nil : lines).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

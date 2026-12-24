@@ -57,6 +57,10 @@ struct PlopBubble: View {
     let reading: Reading
 
     var body: some View {
+        if said.isThinking { Waits().padding(.top, 4).frame(maxWidth: Extent.reading, alignment: .leading) } else { bubble }
+    }
+
+    private var bubble: some View {
         VStack(alignment: .leading, spacing: 7) {
             if !said.text.isEmpty || said.media.isEmpty {
                 BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) {
@@ -88,9 +92,7 @@ struct PlopBubble: View {
     }
 
     @ViewBuilder private func words(_ said: Item.Said) -> some View {
-        if said.text.isEmpty, !said.isDone {
-            ThinkingDots().frame(minHeight: 20)
-        } else if let live = reading.live(said, id: id) {
+        if let live = reading.live(said, id: id) {
             GrowingWords(live: live, text: said.text, isDone: said.isDone)
         } else {
             Snippet(reading.writing(said, id: id), lines: 40)

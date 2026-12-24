@@ -215,24 +215,24 @@ private struct FileBody: View {
 }
 
 /// 칸이 비었을 때: 그림 하나, 한 줄, 갈 곳.
-struct DeskEmpty: View {
+public struct DeskEmpty: View {
     private let words: String
     private let icon: Icon
     private let act: String?
     private let action: () -> Void
 
-    init(_ words: String, _ icon: Icon, _ act: String? = nil, action: @escaping () -> Void = {}) {
+    public init(_ words: String, _ icon: Icon, _ act: String? = nil, action: @escaping () -> Void = {}) {
         self.words = words
         self.icon = icon
         self.act = act
         self.action = action
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(spacing: 15) {
             Glyph(icon, 24, .light).foregroundStyle(Tone.muted)
             Text(words).type(14, .semibold).foregroundStyle(Tone.text).multilineTextAlignment(.center)
-            if let act { GlassButton(act, size: .small, action: action) }
+            if let act { DeskPill(act, action: action) }
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

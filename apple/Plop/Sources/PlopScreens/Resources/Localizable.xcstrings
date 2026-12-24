@@ -211,6 +211,16 @@
         }
       }
     },
+    "%@ 내려받기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download %@"
+          }
+        }
+      }
+    },
     "%@ 넣기": {
       "localizations": {
         "en": {
@@ -1087,6 +1097,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Split into %lld threads"
+          }
+        }
+      }
+    },
+    "%lld개 스레드에 보내기": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send to %lld thread"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Send to %lld threads"
+                }
+              }
+            }
           }
         }
       }
@@ -3233,6 +3265,16 @@
         }
       }
     },
+    "Super 포함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes Super"
+          }
+        }
+      }
+    },
     "Tailscale 로 이어졌어요": {
       "localizations": {
         "en": {
@@ -4355,6 +4397,16 @@
         }
       }
     },
+    "각 설정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each its own"
+          }
+        }
+      }
+    },
     "간격": {
       "localizations": {
         "en": {
@@ -4921,6 +4973,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Full Result"
+          }
+        }
+      }
+    },
+    "결과 준비 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the result"
           }
         }
       }
@@ -7303,6 +7365,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gives"
+          }
+        }
+      }
+    },
+    "내려받기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
           }
         }
       }
@@ -12557,6 +12629,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep using plop while it downloads"
+          }
+        }
+      }
+    },
+    "받는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading"
           }
         }
       }
@@ -23019,6 +23101,16 @@
         }
       }
     },
+    "첨부 결과 없음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing attached"
+          }
+        }
+      }
+    },
     "첨부 메뉴": {
       "localizations": {
         "en": {
@@ -24355,6 +24447,16 @@
         }
       }
     },
+    "파일 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open file"
+          }
+        }
+      }
+    },
     "파일 위치와 실행한 명령, 출처까지 포함해요.": {
       "localizations": {
         "en": {
@@ -24471,6 +24573,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Making and changing files. The AI at the top goes first."
+          }
+        }
+      }
+    },
+    "파일을 저장하지 못했어요. 다시 눌러 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the file. Tap again."
           }
         }
       }
