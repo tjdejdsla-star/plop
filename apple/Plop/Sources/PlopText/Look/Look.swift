@@ -31,7 +31,7 @@ public nonisolated struct Look: Sendable, Equatable {
     public var family: String?
     /// 본문 크기. 나머지는 모두 여기서 나온다.
     public var body: CGFloat
-    /// 본문 줄 높이(글자 크기의 몇 배)
+    /// 이어지는 글의 줄 높이(글자 크기의 몇 배). 목록의 줄은 이보다 1 좁다.
     public var leading: CGFloat
     /// 읽는 글의 가장 넓은 폭
     public var width: CGFloat

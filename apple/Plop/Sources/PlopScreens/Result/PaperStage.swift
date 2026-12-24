@@ -105,7 +105,15 @@ struct TextStage: View {
             if let source { OpenFile(show: source).padding(.top, 20) }
             #endif
         }
-        .textLook(.paper)
+        .textLook(look)
+    }
+
+    private var look: Look {
+        #if os(macOS)
+        source == nil ? .sheet : .paper
+        #else
+        .sheet
+        #endif
     }
 
     private var bar: some View {

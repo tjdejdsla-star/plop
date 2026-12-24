@@ -82,6 +82,7 @@ private extension Setting {
     /// 글줄의 높이. 글줄 사이에서 자를 수 없는 덩이는 0.
     func line(of block: Block) -> CGFloat {
         if case .heading(let h) = block.body, !h.folds { return headingLine(h.level) }
+        if case .item = block.body { return item }
         return block.isProse ? line : 0
     }
 }
@@ -104,7 +105,7 @@ private struct FlatBlock: View {
             case .item(let mark, let t):
                 HStack(alignment: .top, spacing: setting.pt(ProseText.space)) {
                     sign(mark)
-                    words(t, tone: mark == .check(true) ? .soft : .text)
+                    words(t, tone: mark == .check(true) ? .soft : .text, line: setting.item)
                 }
                 .padding(.leading, CGFloat(block.depth - 1) * setting.pt(ProseText.step))
                 .accessibilityElement(children: .combine)
@@ -124,9 +125,9 @@ private struct FlatBlock: View {
         }
     }
 
-    private func words(_ t: Inline, tone: Tone = .text) -> some View {
+    private func words(_ t: Inline, tone: Tone = .text, line: CGFloat? = nil) -> some View {
         Text(setting.attributed(t, face: setting.text, tone: block.quote > 0 ? .faint : tone, acts: acts))
-            .line(setting.line, setting.text)
+            .line(line ?? setting.line, setting.text)
     }
 
     @ViewBuilder private func sign(_ mark: Block.Mark) -> some View {
@@ -134,15 +135,15 @@ private struct FlatBlock: View {
         case .dot:
             let ring = ProseText.ring(block.depth), size = setting.pt(ring.size)
             Circle().strokeBorder(setting.look.faint, lineWidth: setting.pt(ring.line)).frame(width: size, height: size)
-                .padding(.top, (setting.line / 2 + setting.body * 0.36).rounded() - setting.pt(ring.lift) - size)
+                .padding(.top, (setting.item / 2 + setting.body * 0.36).rounded() - setting.pt(ring.lift) - size)
         case .number(let n):
             Text(verbatim: "\(n).").font(setting.count.font).foregroundStyle(setting.look.faint).lineLimit(1).fixedSize()
-                .line(setting.line, setting.count).frame(minWidth: setting.pt(ProseText.number), alignment: .leading)
+                .line(setting.item, setting.count).frame(minWidth: setting.pt(ProseText.number), alignment: .leading)
         case .check(let done):
             Image(systemName: done ? "checkmark.square.fill" : "square")
                 .font(.system(size: setting.body * 0.94))
                 .foregroundStyle(done ? setting.look.soft : setting.look.faint)
-                .frame(minWidth: setting.pt(ProseText.number), minHeight: setting.line, maxHeight: setting.line, alignment: .leading)
+                .frame(minWidth: setting.pt(ProseText.number), minHeight: setting.item, maxHeight: setting.item, alignment: .leading)
                 .accessibilityLabel(done ? Words.done : Words.undone)
         }
     }

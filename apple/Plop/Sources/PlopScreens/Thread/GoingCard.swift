@@ -165,7 +165,7 @@ struct GoingCard: View {
                 switch state {
                 case .going, .mine: dot(6)
                 case .done: Glyph(.check, 10, .semibold).foregroundStyle(Tone.trace)
-                case .failed: Text(verbatim: "!").font(.system(size: 12, weight: .bold)).foregroundStyle(Tone.muted)
+                case .failed: Glyph(.alert, 10, .bold).foregroundStyle(Tone.text)
                 case .queued, .rest: ring(7)
                 }
             }
