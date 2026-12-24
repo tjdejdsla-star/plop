@@ -26,8 +26,9 @@ struct MacHome: View {
 
     private var reach: some View {
         HStack(spacing: 7) {
-            Circle().fill(plop.reach == .live ? Tone.strong : Tone.trace).frame(width: 7, height: 7).accessibilityHidden(true)
-            Text(plop.reach == .live ? say("연결됐어요") : say("연결이 끊겼어요")).type(.sub).foregroundStyle(Tone.muted)
+            Circle().fill(plop.reach == .live ? Tone.text : Tone.trace).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(plop.reach == .live ? say("연결됐어요") : plop.reach == .joining ? say("확인 중…") : say("연결이 끊겼어요"))
+                .type(.sub).foregroundStyle(Tone.muted)
         }
     }
 }

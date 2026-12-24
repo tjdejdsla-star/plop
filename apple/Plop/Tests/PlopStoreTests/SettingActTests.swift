@@ -45,6 +45,8 @@ import Testing
 
     @Test func a_refused_switch_goes_back() async throws {
         let (plop, fake) = try await joined([:], answers: ["/engines": engines])
+        let alone = [["engine": "claude"]] as JSON
+        fake.answer("/engines", ["engines": engines["engines"], "roles": ["work": alone, "talk": alone, "plan": alone]], after: "/engines")
         let watching = try await opened(plop.settings.engines)
         defer { watching.cancel() }
         plop.set(engines: ["gemini"], on: false)
@@ -53,8 +55,8 @@ import Testing
         await plop.commit()
         fake.refuse(try #require(fake.calls(.post).first?.path), 409, "AI 를 하나는 골라 주세요.")
         plop.set(engines: ["gemini"], on: true)
-        try await until("되돌아온다") { plop.word?.text == "AI 를 하나는 골라 주세요." }
-        #expect(plop.settings.engines.value?.roles[.work]?.count == 1)
+        try await until("까닭을 말한다") { plop.word?.text == "AI 를 하나는 골라 주세요." }
+        try await until("되돌아온다") { plop.settings.engines.value?.roles[.work]?.count == 1 }
     }
 
     @Test func a_forgotten_fact_can_be_taken_back_before_it_is_sent() async throws {
