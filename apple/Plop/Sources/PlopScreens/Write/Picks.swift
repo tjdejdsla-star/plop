@@ -67,8 +67,9 @@ import SwiftUI
 /// 쓰는 칸 바로 위에, 그 칸과 같은 너비로 뜨는 목록.
 struct PickList: View {
     let picks: Picks
+    /// 쓰는 칸의 가장 넓은 너비.
+    let most: CGFloat
     let choose: (Hit) -> Void
-    @Environment(\.barMost) private var most
     /// 글이 쓰는 칸의 글과 나란히 시작하는 자리.
     private static let lead: CGFloat = 14
 
@@ -83,13 +84,18 @@ struct PickList: View {
 
     private func list(_ title: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(title).type(12).foregroundStyle(Tone.faint)
-                .padding(EdgeInsets(top: 8, leading: Self.lead, bottom: 4, trailing: 10))
-                .accessibilityAddTraits(.isHeader)
-            ForEach(Array(picks.hits.enumerated()), id: \.element.id) { index, hit in row(hit, isOver: index == picks.over).onHover { if $0 { picks.point(at: index) } } }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).type(12).foregroundStyle(Tone.faint)
+                    .padding(EdgeInsets(top: 8, leading: Self.lead, bottom: 4, trailing: 10))
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(picks.hits.enumerated()), id: \.element.id) { index, hit in row(hit, isOver: index == picks.over).onHover { if $0 { picks.point(at: index) } } }
+            }
+            .padding(4)
         }
-        .padding(4)
+        // 작은 화면에서 자리가 모자랄 때만 구른다
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.never)
         .background { shape.fill(Tone.card).shadow(color: .black.opacity(0.06), radius: 12, y: 4) }
         .overlay { shape.strokeBorder(pick(Tone.rule, Tone.line), lineWidth: 1).allowsHitTesting(false) }
         .transition(.opacity.combined(with: .offset(y: 6)))

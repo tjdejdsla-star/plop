@@ -97,7 +97,7 @@ struct WriteBox: View {
             }
             #endif
         }
-        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.keepsKeys().alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } }
+        .popup(Binding { !picks.hits.isEmpty } set: { if !$0 { picks.close() } }, .above(pick(8, 12))) { PickList(picks: picks, most: most) { take($0) }.keepsKeys() }
         .padding(.top, pick(pen.target == .home ? 14 : 20, 8))
         .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
         .tellsRefusal(pen)
