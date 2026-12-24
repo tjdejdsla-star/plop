@@ -48,7 +48,7 @@ struct RoomPhone: View {
                 if page.items.isEmpty, sending.isEmpty { hand }
                 ForEach(flow.turns) { RoomTurn(turn: $0, flow: flow, name: name) }
                 ForEach(sending) { RoomGoing(sending: $0) }
-                if sending.contains(where: { $0.state != .waiting && !$0.hasFailed }) { RoomWater { ThinkingDots() } }
+                if sending.contains(where: { $0.state != .waiting && !$0.hasFailed }) { RoomWait() }
             }
             .frame(maxWidth: Extent.home)
             .padding(.horizontal, Space.side)

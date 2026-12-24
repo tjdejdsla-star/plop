@@ -13,7 +13,7 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case outside
     /// Mac: 메뉴 막대에서 보낸 말의 답을 그 창에서 받기.
     case bar
-    /// 아이폰 프로젝트 목록에서 찾던 이름이나 빈 화면의 단추로 바로 만들기.
+    /// 아이폰 프로젝트 목록에서 찾던 이름이나 빈 화면의 단추로 바로 만들기. Mac 은 만들 때 폴더나 저장소에 묶기.
     case maker
     /// Mac: 첫 실행의 "아이폰 잇기"와 "macOS 의 허용", 한 줄 창을 부르는 글쇠.
     case first
