@@ -61,6 +61,7 @@ struct GoogleNone: View {
             Text(say("연결된 Google 계정이 없어요")).type(.value, .medium).foregroundStyle(Tone.strong)
             Text(say("계정 추가에서 Google 을 골라 이어요.")).type(.sub).foregroundStyle(Tone.faint)
         }
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .padding(.horizontal, Space.row)
     }
@@ -107,6 +108,7 @@ struct AddGoogle: View {
         }
         .tint(Tone.strong)
         .disabled(on.wrappedValue && !other)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .padding(.horizontal, Space.row)
         .rowLine(from: Space.row, height: 0.5)

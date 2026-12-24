@@ -189,6 +189,7 @@ private struct LevelRow: View {
                 if isPicked { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong).transition(.opacity) }
             }
             .padding(.horizontal, Space.row)
+            .padding(.vertical, 6)
             .frame(minHeight: 56)
         }
         .feel(isPicked)

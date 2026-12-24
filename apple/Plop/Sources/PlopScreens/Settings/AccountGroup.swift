@@ -160,6 +160,7 @@ struct AccountFace<Dot: View>: View {
             acts
         }
         .padding(.horizontal, Space.row)
+        .padding(.vertical, 6)
         .frame(minHeight: pick(line == nil ? 44 : 56, 60))
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
