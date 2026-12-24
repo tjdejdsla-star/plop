@@ -117,7 +117,13 @@ public struct Engines: Readable {
     public var saving: Saving
 
     public init?(_ json: JSON) {
-        all = json["engines"].all()
+        // 없는 로컬 모델은 잇는 목록에서만 숨기라고 따로 적혀 온다
+        let hidden = Set(json["connect"]["tools"].list.filter { $0["hide"].on }.compactMap { $0["id"].text })
+        all = json["engines"].all().map { (engine: Engine) in
+            var engine = engine
+            if hidden.contains(engine.id) { engine.isHidden = true }
+            return engine
+        }
         guard !all.isEmpty else { return nil }
         roles = [:]
         for role in Role.allCases {

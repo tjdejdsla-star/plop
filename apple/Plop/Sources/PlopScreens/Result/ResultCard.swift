@@ -63,13 +63,13 @@ public struct ResultCard: View {
     private var rows: [FileRow] {
         let tiles = tiles
         let files = finish.files.filter { file in !tiles.contains { $0.holds(file) } }.map { file in
-            FileRow(icon: file.kind.icon, name: file.name, show: Show(file) ?? finish.shows.first { $0.holds(file) })
+            FileRow(icon: file.kind.icon(file.name), name: file.name, show: Show(file) ?? finish.shows.first { $0.holds(file) })
         }
         let rest = finish.shows.filter { show in
             // 글은 결과 화면에 펼쳐지고, 카드에는 첫 줄들이 보인다
             !tiles.contains { $0.id == show.id } && !finish.files.contains(where: show.holds) && !(show.kind == .doc && (isPage || !finish.preview.isEmpty))
         }
-        return files + rest.map { FileRow(icon: $0.kind.icon, name: $0.name ?? $0.caption ?? $0.kind.name, show: $0) }
+        return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, show: $0) }
     }
 
     private var preview: some View {
@@ -169,11 +169,21 @@ nonisolated extension Show.Kind {
         switch self {
         case .page: .web
         case .image, .pair: .photo
-        case .video: .camera
+        case .video: .film
         case .audio: .wave
         case .pdf: .rich
         case .doc: .text
         case .file: .file
+        }
+    }
+
+    /// 표와 글은 본체가 그냥 파일이라고 알리므로 이름의 끝을 보고 안다.
+    func icon(_ name: String?) -> Icon {
+        guard self == .file else { return icon }
+        return switch name?.split(separator: ".").last?.lowercased() {
+        case "xlsx", "xls", "numbers": .table
+        case "docx", "doc", "rtf": .text
+        default: icon
         }
     }
 

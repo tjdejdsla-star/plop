@@ -3159,6 +3159,16 @@
         }
       }
     },
+    "plop 이 매일 아침 %@ 에 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop looks for these every morning at %@. Keep one to make it a memo; mark Not interested to see fewer like it."
+          }
+        }
+      }
+    },
     "plop 이 멈춰 있어요": {
       "localizations": {
         "en": {
@@ -12851,6 +12861,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing new. I’ll look again."
+          }
+        }
+      }
+    },
+    "새로 찾아 온 것이 없어요. 아침에 다시 찾아볼게요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new. I’ll look again in the morning."
           }
         }
       }

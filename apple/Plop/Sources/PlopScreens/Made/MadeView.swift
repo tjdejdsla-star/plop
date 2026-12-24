@@ -155,6 +155,9 @@ enum MadePart: String, CaseIterable {
 extension Outcome {
     /// 남은 것이 있는 결과인가. 말로만 끝난 일은 만든 것이 아니다.
     var isMade: Bool { !shows.isEmpty || file?.media != nil }
+
+    /// 가장 앞에 둘 것. 만든 파일이 있으면 그 파일이고, 없으면 첫 그림이다.
+    public var lead: Show? { file.flatMap(Show.init) ?? shows.first }
 }
 
 /// 만든 것 하나. 결과 하나에서 가장 앞에 둘 것으로 보인다.
@@ -170,7 +173,7 @@ struct MadeItem: Identifiable, Equatable {
         return outcomes.compactMap { outcome in
             guard project == nil || outcome.project == project, outcome.isMade else { return nil }
             if let job = outcome.job, !seen.insert(job).inserted { return nil }
-            guard var show = outcome.file.flatMap(Show.init) ?? outcome.shows.first else { return nil }
+            guard var show = outcome.lead else { return nil }
             if show.thumb == nil { show.thumb = outcome.thumb }
             return MadeItem(outcome: outcome, show: show)
         }

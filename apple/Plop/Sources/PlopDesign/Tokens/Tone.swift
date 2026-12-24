@@ -15,8 +15,8 @@ public nonisolated enum Tone {
     public static let faint = Color(Shade.faint)
     /// 빈 칸의 자리 글과 글이 아닌 옅은 표시(꺾쇠, 기다림 점).
     public static let trace = Color(Shade.trace)
-    /// 쓰는 칸의 자리 글. 아이폰은 시스템의 자리 글과 같은 진하기다.
-    public static let hint = Color(pick(Shade.trace, Shade.hint))
+    /// 쓰는 칸의 자리 글. 시스템의 자리 글과 같은 진하기다.
+    public static let hint = Color(Shade.hint)
     /// 짙은 판 위의 글과 켜진 스위치의 손잡이.
     public static let inverse = Color(Shade.gray(0xFF, 0x0B))
 
@@ -78,7 +78,9 @@ nonisolated enum Shade {
     static let muted = gray(pick(0x5F, 0x3A), pick(0xA0, 0xD0), high: (0x3C, 0xC4))
     static let faint = gray(pick(0x70, 0x64), pick(0x8A, 0xA6), high: (0x4A, 0xB4))
     static let trace = gray(pick(0x92, 0xA6), pick(0x72, 0x5C), high: (0x60, 0xA0))
-    static let hint = shade { isDark, isHigh in PlatformColor(white: isDark ? 0.93 : 0.24, alpha: isHigh ? 0.6 : 0.3) }
+    static let hint = shade { isDark, isHigh in
+        pick(PlatformColor(white: isDark ? 1 : 0, alpha: isHigh ? 0.7 : isDark ? 0.55 : 0.5), PlatformColor(white: isDark ? 0.93 : 0.24, alpha: isHigh ? 0.6 : 0.3))
+    }
     static let chosen = veil(0.085, 0.11)
     static let selection = veil(0.16, 0.22)
 

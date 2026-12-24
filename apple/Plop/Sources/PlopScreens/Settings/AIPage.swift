@@ -52,7 +52,7 @@ private struct AIHome: View {
     }
 
     private func usable(_ engines: Engines) -> some View {
-        SettingGroup(say("쓸 AI")) { ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { FamilyRow(family: $0) } }.here("list")
+        SettingGroup(say("쓸 AI")) { ForEach(engines.all) { EngineSwitch(engine: $0, isOn: engines.isPicked($0.id)) } }.here("list")
     }
 
     #if os(iOS)
@@ -136,7 +136,7 @@ struct Family: Identifiable {
         let extra = Set(accounts.filter { !$0.isFirst }.map(\.id))
         return engines.all.filter { !$0.isHidden && !extra.contains($0.id) && !($0.ai == .local && $0.link == .missing) }.map { engine in
             let ids = [engine.id] + accounts.filter { $0.ai == engine.ai && $0.id != engine.id && engine.ai != .local }.map(\.id)
-            return Family(engine: engine, ids: ids, isOn: engines.roles.values.joined().contains { ids.contains($0.engine) })
+            return Family(engine: engine, ids: ids, isOn: ids.contains(where: engines.isPicked))
         }
     }
 
@@ -155,21 +155,27 @@ struct Family: Identifiable {
 
 // MARK: - 쓸 AI
 
-/// 켜고 끄는 줄. 이어지지 않았으면 이을 단추.
-private struct FamilyRow: View {
-    let family: Family
+private extension Engines {
+    /// 어느 역할에든 앉아 있나.
+    func isPicked(_ engine: String) -> Bool { roles.values.joined().contains { $0.engine == engine } }
+}
+
+/// 켜고 끄는 줄. 이어지지 않았으면 이을 단추. 덧붙인 계정과 못 쓰는 로컬 모델도 한 줄씩이다.
+private struct EngineSwitch: View {
+    let engine: PlopData.Engine
+    let isOn: Bool
     @Environment(Plop.self) private var plop
     /// 방금 이 기기에서 눌러 컴퓨터에 창이 열렸다.
     @State private var isPressed = false
 
     var body: some View {
-        let engine = family.engine
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: pick(14, 10)) {
                     EngineDot(engine.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
-                    Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(engine.link == .ready ? Tone.text : Tone.faint)
+                    Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(isReady || Taste.isMac ? Tone.text : Tone.faint)
                 }
+                .opacity(isReady || !Taste.isMac ? 1 : 0.45)
                 if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, pick(21, 18)) }
             }
             Spacer(minLength: 8)
@@ -180,18 +186,20 @@ private struct FamilyRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// 로그인이 풀린 것도 Mac 에서는 켜고 끌 수 있다. 로그인은 바로 아래 계정의 줄에서 한다.
+    private var isReady: Bool { engine.link == .ready || Taste.isMac && engine.isUsable }
+
     private var line: String? {
-        if family.engine.isBusy, isPressed, !Taste.isMac { return say("Mac 에서 창이 열려요") }
-        if let until = family.engine.restsUntil { return say("사용량을 다 썼어요 · \(Moment.next(until))") }
-        return family.engine.link == .ready ? family.engine.whyOff : nil
+        if engine.isBusy, isPressed, !Taste.isMac { return say("Mac 에서 창이 열려요") }
+        if let until = engine.restsUntil { return say("사용량을 다 썼어요 · \(Moment.next(until))") }
+        return engine.link == .ready ? engine.whyOff : nil
     }
 
     @ViewBuilder private var control: some View {
-        let engine = family.engine
         if engine.isBusy {
             PlopDesign.Mark.running
-        } else if engine.link == .ready {
-            Knob(say("\(engine.name) 쓰기"), Binding { family.isOn } set: { plop.set(engines: family.ids, on: $0) })
+        } else if isReady {
+            Knob(say("\(engine.name) 쓰기"), Binding { isOn } set: { plop.set(engines: [engine.id], on: $0) })
         } else if let fix = engine.fix, let label = engine.fixLabel {
             GlassButton(label, size: .small) {
                 isPressed = true

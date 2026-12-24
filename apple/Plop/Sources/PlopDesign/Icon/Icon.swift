@@ -26,7 +26,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case copy = "doc.on.doc", cursor = "text.cursor", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch"
     case done = "checkmark.circle"
     // 결과의 종류
-    case web = "macwindow", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", tray
+    case web = "macwindow", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", film, tray
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar

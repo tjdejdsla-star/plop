@@ -145,13 +145,15 @@ private struct MadeDeskRow: View {
 
     private var under: String { [names ? item.outcome.project : nil, item.outcome.at.map { Moment.date($0) }].compactMap(\.self).joined(separator: " · ") }
 
-    /// 글은 작게 줄이면 모두 같아 보여서 종류의 그림으로 둔다.
+    private var hasFile: Bool { item.outcome.file != nil }
+
+    /// 글은 작게 줄이면 모두 같아 보여서 종류의 그림으로 둔다. 파일이 없는 일도 글이다.
     @ViewBuilder private var face: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        if item.show.kind != .doc, item.show.kind != .pdf, !isLost, let picture = Poster.address(item.show, wide: false) {
+        if hasFile, item.outcome.thumb != nil, item.show.kind != .doc, !isLost, let picture = Poster.address(item.show, wide: false) {
             Photo(picture, width: 38, height: 38, radius: 9) { isLost = true }
         } else {
-            Glyph(item.show.kind.icon, 14).foregroundStyle(Tone.muted).frame(width: 38, height: 38).background(Tone.hover, in: shape)
+            Glyph(hasFile ? item.show.kind.icon(item.show.title) : .text, 14).foregroundStyle(Tone.muted).frame(width: 38, height: 38).background(Tone.hover, in: shape)
         }
     }
 }

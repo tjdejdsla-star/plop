@@ -13,7 +13,7 @@ struct MadePane: View {
         /// 결과나 파일이 아니면 nil.
         init?(_ place: Place, _ plop: Plop) {
             switch place {
-            case .result(let job): (self.job, show) = (job, plop.work.outcome(of: job)?.shows.first)
+            case .result(let job): (self.job, show) = (job, plop.work.outcome(of: job)?.lead)
             case .show(let show): (job, self.show) = (show.job, show)
             default: return nil
             }
