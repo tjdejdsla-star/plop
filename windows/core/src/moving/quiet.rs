@@ -8,15 +8,22 @@ use crate::signals;
 
 /// new 는 다 채운 새 기록, set 은 옮길 설정. 켜져 있던 것의 이름을 준다.
 pub fn all(old: &Old, new: &Store, set: &Settings, seen: &Seen) -> Vec<Line> {
-    let (bots, set, mut out) = (set.bots.clone(), &set.patch, vec![]);
+    let (mut talks, set, mut out) = (bots(set), &set.patch, vec![]);
     add(&mut out, Line::named("예약", seen.booked(new), "예약 목록에서 하나씩 켜 주세요."));
     add(&mut out, Line::named("내 기능", addons(old, new), "내 기능 화면에서 켜 주세요."));
     add(&mut out, Line::named("지켜보기", watching(old, new, &set.get("signals").cloned().unwrap_or_default()), "지켜보기 화면에서 켜 주세요."));
     add(&mut out, Line::named("꺼지면 알림 받기", guarded(new, set), "설정의 켜고 끄기에서 켜 주세요."));
     let search = set.get("suggest").cloned().unwrap_or_default();
-    let bots_say = "두 plop 이 함께 켜져 있으면 봇에게 온 말을 나눠 갖게 돼요. 옛 plop 을 끈 뒤 봇 키를 다시 넣어 이어 주세요.";
-    add(&mut out, Line::named("메신저", bots, bots_say));
+    out.append(&mut talks);
     add(&mut out, Line::new("새 자료 찾아 오기", usize::from(searching(new, &search)), "하루 한 번 인터넷에서 찾던 것이에요. 메모 화면에서 켜 주세요."));
+    out
+}
+
+/// 메신저는 자리를 이어받을 때도 꺼 둔다. 봇 키는 옮기지 않아 다시 넣어야 한다.
+pub fn bots(set: &Settings) -> Vec<Line> {
+    let mut out = vec![];
+    let say = "두 plop 이 함께 켜져 있으면 봇에게 온 말을 나눠 갖게 돼요. 옛 plop 을 끈 뒤 봇 키를 다시 넣어 이어 주세요.";
+    add(&mut out, Line::named("메신저", set.bots.clone(), say));
     out
 }
 

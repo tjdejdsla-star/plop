@@ -25,6 +25,8 @@ const OLD_DAYS: f64 = 14.0;
 #[derive(Default)]
 pub struct Seen {
     at: f64,
+    /// 옛 plop 의 자리를 이어받는가. 그러면 스스로 돌던 것을 켜 둔 채로 둔다
+    instead: bool,
     pub count: HashMap<&'static str, Tally>,
     /// 멈춘 채로 온 일과, 이어서 하려던 말
     stopped: Vec<(i64, String)>,
@@ -114,7 +116,7 @@ fn told(r: &mut Row, _: &mut Seen) {
 }
 
 fn booked(r: &mut Row, seen: &mut Seen) {
-    if r.s("status") == "on" {
+    if r.s("status") == "on" && !seen.instead {
         seen.booked.push(r.i("id"));
         r.set("status", "paused");
         r.set("last_note", schedule::row::BROUGHT_IS_OFF);
@@ -130,6 +132,9 @@ fn booked(r: &mut Row, seen: &mut Seen) {
 fn noted(r: &mut Row, seen: &mut Seen) {
     if r.os("state").is_none() {
         first_state(r);
+    }
+    if seen.instead {
+        return;
     }
     if r.s("state") == "reading" || r.b("redo") {
         seen.reading += 1;
@@ -196,8 +201,8 @@ impl<'a> Pen<'a> {
 }
 
 /// 옛 기록을 빈 기록 s 에 채운다.
-pub fn fill(old: &Old, s: &Store) -> Result<Seen, String> {
-    let mut seen = Seen { at: now(), ..Seen::default() };
+pub fn fill(old: &Old, s: &Store, instead: bool) -> Result<Seen, String> {
+    let mut seen = Seen { at: now(), instead, ..Seen::default() };
     let why = |e: rusqlite::Error| format!("옮긴 것을 적지 못했어요: {e}");
     let db = s.lock();
     db.execute_batch("PRAGMA synchronous=OFF; BEGIN").map_err(why)?;
