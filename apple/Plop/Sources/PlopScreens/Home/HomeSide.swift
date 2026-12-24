@@ -112,7 +112,7 @@ private struct SideRest: View {
         switch task {
         case .send: .write
         case .phone: .phone
-        case .schedule: .auto
+        case .schedule: .turning
         }
     }
 }

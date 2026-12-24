@@ -55,13 +55,16 @@ struct Floor: View {
         if studio.scene.main == .home {
             HomeView()
         } else if isBlank {
-            Blank(say("아직 프로젝트가 없어요"), .tray) {
+            VStack(spacing: 15) {
+                Glyph(.tray, 24, .light).foregroundStyle(Tone.muted)
+                Text(say("아직 프로젝트가 없어요")).type(14, .semibold).foregroundStyle(Tone.text)
                 GlassButton(say("맡기러 가기"), size: .small) {
                     studio.go(.home)
                     plop.pens[.home].isTyping = true
                 }
             }
-            .frame(maxHeight: .infinity)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .deskPane()
         } else if studio.scene.menu == .made, let place = studio.scene.main, let made = MadePane.Made(place, plop) {
             MadePane(studio: studio, made: made, width: fit.main).id(place).deskPane()
@@ -73,7 +76,7 @@ struct Floor: View {
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
                 } else {
-                    Color.clear
+                    Text(hint ?? "").type(14).foregroundStyle(Tone.faint).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if hasLate, manner == .detail, studio.isAtDesk, !studio.isSolo, !studio.isQuiet, studio.height >= LateWork.least {
                     LateWork(studio: studio, width: fit.main, isLow: studio.height < 940)
@@ -83,9 +86,19 @@ struct Floor: View {
         }
     }
 
+    /// 왼쪽 목록이 비어 고를 것이 없을 때. 아직 받는 중이거나 못 받았으면 목록이 말한다.
+    private var hint: String? {
+        switch studio.scene.menu {
+        case .memos: plop.memos.page.value == nil ? nil : say("왼쪽에서 메모를 고르면 여기에 보여요")
+        case .made: say("왼쪽에서 고르면 미리 볼 수 있어요")
+        case .auto, .turns: say("왼쪽에서 고르면 여기에 보여요")
+        default: nil
+        }
+    }
+
     /// 프로젝트도 스레드도 아직 없다.
     private var isBlank: Bool {
-        studio.isAtDesk && !studio.isSolo && studio.scene.main == nil && plop.projects.cards.value?.isEmpty == true && plop.threads.bench.value?.isEmpty == true
+        studio.scene.menu.keepsDesk && studio.scene.main == nil && plop.projects.cards.value?.isEmpty == true && plop.threads.bench.value?.isEmpty == true
     }
 }
 

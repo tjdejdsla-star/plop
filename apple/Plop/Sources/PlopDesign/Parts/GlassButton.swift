@@ -177,8 +177,9 @@ private struct GlassFace<Label: View>: View {
             .onChange(of: able, initial: true) { if !behind { was = able } }
     }
 
-    /// 창 위에 다른 것이 떠서 못 누르는 동안에는 모습이 그대로다.
-    private var enabled: Bool { behind ? was ?? able : able }
+    /// 창 위에 다른 것이 떠서 못 누르는 동안에는 모습이 그대로다. 그동안 새로 생긴 단추는 누를 수 있는 것으로 보고,
+    /// 빈 채로 시작하는 쓰는 칸의 것만 못 누르는 것으로 본다.
+    private var enabled: Bool { behind ? was ?? (room != .panel) : able }
 
     private var room: GlassRoom { style.isFree ? .open : around }
 

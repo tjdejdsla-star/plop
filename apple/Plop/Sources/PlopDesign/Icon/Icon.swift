@@ -17,7 +17,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath", clock
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
     case detail = "list.bullet.rectangle", point = "cursorarrow"
-    case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
+    case undo = "arrow.uturn.backward", retry = "arrow.clockwise", turning = "arrow.triangle.2.circlepath"
     // 담기
     case mic, stop = "stop.fill", quit = "stop", pause = "pause.fill", rest = "pause", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
@@ -49,7 +49,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     /// 안쪽을 옅게 채워 그리는 것.
     var isLayered: Bool {
         switch self {
-        case .mac, .devices, .notebook, .desktop, .mini, .studio, .laptop: true
+        case .mac, .devices, .notebook, .desktop, .mini, .studio, .laptop, .phone: true
         default: false
         }
     }
