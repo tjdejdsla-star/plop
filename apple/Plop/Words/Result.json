@@ -134,6 +134,8 @@
   "요약 없음": "No summary",
   "작업 기록 열기": "Open the work log",
   "파일 열기": "Open file",
+  "결과 로드 실패": "Couldn’t load the result",
+  "미리보기 불가": "Can’t preview",
   "첨부 결과 없음": "Nothing attached",
   "결과 준비 중": "Preparing the result",
   "%@ 내려받기": "Download %@",

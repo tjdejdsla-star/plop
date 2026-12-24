@@ -94,7 +94,7 @@ private struct ZoomPicture: View {
                         .accessibilityLabel(name)
                         .accessibilityAddTraits(.isImage)
                 } else if missing {
-                    Blank(say("사진을 열지 못했어요."), .photo) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
+                    StageFault(words: say("사진을 열지 못했어요."), icon: .photo) { await load() }
                 } else {
                     Opening()
                 }

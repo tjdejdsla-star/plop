@@ -37,7 +37,7 @@ public struct ResultView: View {
 
     private func page(_ outcome: Outcome?) -> some View {
         Leaf(plop.work.page(job: job).value?.job.title ?? say("결과"), .own, kicker: outcome?.project, width: Extent.reading) {
-            Loaded(plop.work.page(job: job)) { page in
+            Loaded(plop.work.page(job: job), lost: isBeside ? say("결과 로드 실패") : nil) { page in
                 #if os(macOS)
                 if isBeside { ResultPaper(page: page) { link } } else { whole(page, outcome) }
                 #else

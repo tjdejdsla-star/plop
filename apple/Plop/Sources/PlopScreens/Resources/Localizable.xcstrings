@@ -5277,6 +5277,16 @@
         }
       }
     },
+    "결과 로드 실패": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load the result"
+          }
+        }
+      }
+    },
     "결과 링크 복사": {
       "localizations": {
         "en": {
@@ -12821,6 +12831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preview"
+          }
+        }
+      }
+    },
+    "미리보기 불가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t preview"
           }
         }
       }
@@ -25651,6 +25671,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files and folders"
+          }
+        }
+      }
+    },
+    "파일 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View files"
           }
         }
       }

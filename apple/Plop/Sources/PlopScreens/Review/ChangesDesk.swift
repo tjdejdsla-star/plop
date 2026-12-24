@@ -20,9 +20,10 @@ struct ChangesDesk: View {
             if let patch, !patch.files.isEmpty {
                 sheet(patch, isOld: changes.fault != nil)
             } else if changes.value != nil {
-                DeskEmpty(say("변경 파일 없음"), .plain, say("모두 보기")) { go(.changes(job)) }
+                let thread = plop.work.page(job: job).value?.thread
+                DeskEmpty(say("변경 파일 없음"), .file, thread == nil ? nil : say("파일 보기")) { if let thread { go(.folder("", in: "thread:\(thread)")) } }
             } else if changes.fault != nil {
-                DeskEmpty(say("변경 기록 로드 실패"), .text, say("다시 불러오기")) { Task { await changes.reload() } }
+                DeskEmpty(say("변경 기록 로드 실패"), .noteSide, say("다시 불러오기")) { Task { await changes.reload() } }
             } else {
                 PlopDesign.Mark.running.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -151,7 +152,7 @@ private struct FileBody: View {
                     for isBefore in [true, false] { sides[isBefore] = await plop.picture(job: job, site: file.site, path: file.path, isBefore: isBefore) }
                 }
         } else if file.hunks.isEmpty {
-            DeskEmpty(file.say ?? say("줄별 비교 없음"), .plain)
+            DeskEmpty(file.say ?? say("줄별 비교 없음"), .file)
         } else {
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0) {
