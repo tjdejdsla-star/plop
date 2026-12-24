@@ -41,11 +41,10 @@ fn the_file_is_the_original_and_people_may_edit_it() {
     let t = b.file();
     assert!(t.find("## 기준") < t.find("- 날씨는 서울 기준") && t.find("- 날씨는 서울 기준") < t.find("## 답하는 방식"));
 
-    b.write(
-        &t.replace("서울 기준", "서울 기준으로")
-            .replace("- 답은 짧게 해 줘\n", "")
-            .replace("## 그 밖\n", "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 회사 일은 회사 프로젝트로 (고정)\n- Call me Sam (pinned)\n"),
-    );
+    b.write(&t.replace("서울 기준", "서울 기준으로").replace("- 답은 짧게 해 줘\n", "").replace(
+        "## 그 밖\n",
+        "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 회사 일은 회사 프로젝트로 (고정)\n- Call me Sam (pinned)\n",
+    ));
     let now = book::read(&b.app);
     let of = |t: &str| now.items.iter().find(|i| i.text == t);
     assert_eq!(of("날씨는 서울 기준으로").map(|i| i.id), Some(id), "고쳐 쓴 줄은 번호를 잇는다");
