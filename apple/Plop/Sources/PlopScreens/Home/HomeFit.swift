@@ -18,7 +18,7 @@ nonisolated struct HomeFit: Equatable {
     static let over: CGFloat = 20, under: CGFloat = 16
     private static let edge: CGFloat = 12
     /// 쓰는 칸 위의 빈 곳. 글을 쓰는 동안 물방울은 칸의 윗변까지를 제 방으로 보고 그 가운데에 앉는다.
-    private static let lip: CGFloat = 16
+    private static let lip: CGFloat = 22
 
     init(top: CGFloat, radius: CGFloat, gap: CGFloat, rows: CGFloat, answerMost: CGFloat) {
         (self.top, self.radius, self.gap, self.rows, self.answerMost) = (top, radius, gap, rows, answerMost)

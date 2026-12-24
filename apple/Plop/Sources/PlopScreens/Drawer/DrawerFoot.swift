@@ -9,6 +9,8 @@ public struct DrawerFoot: View {
     @Environment(\.stand) private var stand
     @Environment(\.go) private var go
 
+    public static let height: CGFloat = 62
+
     public init() {}
 
     public var body: some View {

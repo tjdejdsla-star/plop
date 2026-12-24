@@ -111,7 +111,7 @@ struct DrawerLayer: View {
                 Mist(drawer: drawer).ignoresSafeArea()
                 VStack(spacing: 0) {
                     DrawerList(isShown: drawer.isAway).modifier(Rise(drawer: drawer, from: 0.47, over: 0.44, slip: slip))
-                    DrawerFoot().modifier(Rise(drawer: drawer, from: 0.74, over: 0.23, slip: 0))
+                    foot.modifier(Rise(drawer: drawer, from: 0.74, over: 0.23, slip: 0))
                 }
                 .frame(width: column)
             }
@@ -126,6 +126,11 @@ struct DrawerLayer: View {
         .onFrame(drawer.isMoving) { drawer.step($0.step) }
         .feel(drawer.ticks)
         .onChange(of: isCalm, initial: true) { drawer.isCalm = isCalm }
+    }
+
+    /// 유리 위의 단추는 가려 두어도 화면을 읽어 주는 쪽에 남는다. 닫혀 있는 동안은 자리만 둔다.
+    @ViewBuilder private var foot: some View {
+        if drawer.isShown { DrawerFoot() } else { Color.clear.frame(height: DrawerFoot.height) }
     }
 }
 

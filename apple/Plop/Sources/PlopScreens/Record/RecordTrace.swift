@@ -96,7 +96,7 @@ struct RecordHanded: View {
         let state = state
         Button(action: open) {
             HStack(spacing: 12) {
-                Glyph(state == .done ? .check : state == .stopped ? .pause : .hand, 12, .semibold)
+                Glyph(state == .done ? .check : state == .stopped ? .rest : .hand, 12, .semibold)
                     .foregroundStyle(state == .done ? Tone.inverse : Tone.muted)
                     .frame(width: 30, height: 30)
                     .background(state == .done ? Tone.strong : Tone.fill, in: .circle)
@@ -229,7 +229,7 @@ struct RecordNews: View {
                         .type(.sub, tight: true)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                     RecordSign(mark: chat?.mark ?? place.mark)
                 }
                 .padding(.horizontal, 6)
