@@ -23,6 +23,14 @@ fn calm(k: &str, v: &str) -> Option<Value> {
     Some(rec)
 }
 
+/// 지나온 과정의 설명. 다 적은 뒤에 더 한 일이면 맞지 않는 글이라 두고 온다.
+fn story(s: &Store, job: i64, v: &str) {
+    let (rec, done) = (parse(v), s.job(job).map_or(0.0, |j| j.f("finished")));
+    if truthy(&rec["steps"]) && done > 0.0 && num(&rec["at"]) >= done {
+        s.set(&crate::result::story::key(job), json!({"plan": rec["plan"], "steps": rec["steps"], "until": done as i64}));
+    }
+}
+
 pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
     let t = old.rows("kv", |r| {
         let (k, v) = (r.s("k"), r.s("v"));
@@ -31,6 +39,10 @@ pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
             if truthy(&left["what"]) {
                 crate::ship::leave(s, job, st(&left["what"]), st(&left["how"]));
             }
+            return Ok(());
+        }
+        if let Some(job) = k.strip_prefix("phasestory:").and_then(|n| n.parse().ok()) {
+            story(s, job, v);
             return Ok(());
         }
         match calm(k, v) {

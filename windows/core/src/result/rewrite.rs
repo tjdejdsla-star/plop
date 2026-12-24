@@ -4,7 +4,7 @@
 use super::gate::{self, Report, HEAD_MAX, LINES, SAID_MAX, SIDE_MAX};
 use super::lines::{change, last_words, Change};
 use super::words::{hard, Level};
-use super::{next, report_of, summary_of};
+use super::{next, report_of, story, summary_of};
 use crate::app::{App, A};
 use crate::conf;
 use crate::engines;
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 /// 끝남 알림이 이만큼 늦어질 수 있다
-const LIMIT: Duration = Duration::from_secs(60);
+pub const LIMIT: Duration = Duration::from_secs(60);
 /// 다음 걸음을 물을 때 채운 판. 묻는 글이 달라지면 올려 옛 것을 다시 채운다
 const NEXT_VERSION: i64 = 2;
 
@@ -160,18 +160,21 @@ impl Report {
 #[derive(Default)]
 struct Turn(Mutex<()>);
 
-/// 일이 끝난 뒤: 일한 AI 가 '다음:' 줄을 안 썼으면 뒤에서 한 번 묻는다.
+/// 일이 끝난 뒤 뒤에서: 일한 AI 가 '다음:' 줄을 안 썼으면 묻고, 지나온 과정을 사람의 말로 적는다.
 pub fn finished(app: &A, j: &Row, _: &Finish) {
-    let rep = j.json("report");
-    let c = conf::get();
-    if !allowed(j) || !needs_next(&rep) || c["next_actions"]["off"] == true || c["next_actions"]["fill_off"] == true {
+    let next = &conf::get()["next_actions"];
+    if !allowed(j) || !truthy(&j.json("report")["head"]) {
         return;
     }
+    let ask_next = next["off"] != true && next["fill_off"] != true;
     let (app, id) = (app.clone(), j.i("id"));
     App::thread("다음 걸음", move || {
         let turn = app.of::<Turn>();
         let _one = turn.0.lock();
-        fill_next(&app, id);
+        if ask_next {
+            fill_next(&app, id);
+        }
+        story::write(&app, id);
     });
 }
 

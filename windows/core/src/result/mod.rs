@@ -28,6 +28,7 @@ mod serve;
 mod shelf;
 pub mod shots;
 pub mod show;
+pub mod story;
 pub mod thumbs;
 pub mod used;
 mod whole;

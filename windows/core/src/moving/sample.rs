@@ -193,6 +193,8 @@ impl OldPlop {
             ("watch_controls", json!(["oven", "gone"])),
             ("execution:2", json!({"state": "retrying", "retry_at": now() + 60.0, "can_retry": true})),
             ("ship_done:8", json!({"at": DAY + 90.0, "finished": DAY + 90.0, "outcome": "done"})),
+            ("phasestory:9", json!({"sig": "a", "plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "at": DAY + 95.0})),
+            ("phasestory:8", json!({"sig": "b", "plan": "", "steps": ["앞 차례의 말"], "at": DAY + 80.0})),
             ("ship_quiet:9", json!({"what": "휴무일을 아이폰 앱에", "how": "", "at": DAY})),
             ("later:3", json!(["가까운 역도 적어 줘"])),
             ("usage:last", json!({"claude": 40})),

@@ -79,6 +79,8 @@ fn what_was_left_to_ship_stays_as_a_button() {
     assert_eq!(left(7), (json!("quiet"), json!("주문 화면을 사이트에")), "결과에 적어 둔 것");
     assert!(s.get("ship:8").is_null(), "이미 올린 것은 다시 묻지 않는다");
     assert_eq!(left(9), (json!("quiet"), json!("휴무일을 아이폰 앱에")), "나중에 하기로 한 것");
+    assert_eq!(s.get("phasestory:9"), json!({"plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "until": DAY as i64 + 90}));
+    assert!(s.get("phasestory:8").is_null(), "그 뒤에 더 한 일의 옛 설명은 두고 온다");
     assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM asks WHERE kind='올리기'"), 0, "지나간 물음을 다시 띄우지 않는다");
 }
 
