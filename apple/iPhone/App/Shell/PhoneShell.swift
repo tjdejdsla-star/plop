@@ -57,6 +57,7 @@ struct PhoneShell: View {
                     AnyView(
                         TabPage(tab: tab, slide: slide) { PlaceView(tab.place) }
                             .environment(\.openDrawer, opener)
+                            .environment(\.isOverTabs, true)
                             .modifier(hand)
                             .furnished(by: plop)
                             .environment(computers).environment(links).environment(pairer)
@@ -82,7 +83,7 @@ struct PhoneShell: View {
     private func under(floor: CGFloat, safe: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
         ZStack(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                content()
+                content().environment(\.isOverTabs, true)
                 TabStrip(chosen: paths.extra == nil ? paths.tab : nil, slide: slide, pick: pick).padding(.bottom, floor - safe)
             }
             .allowsHitTesting(!drawer.isAway)

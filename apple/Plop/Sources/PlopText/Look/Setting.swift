@@ -84,8 +84,9 @@ nonisolated struct Setting: Equatable, Sendable {
 
 extension View {
     /// 줄 높이를 정한다. 시스템은 남는 높이를 모두 글자 아래에 두므로, 글자가 줄 한가운데 오게 내린다.
+    /// 바깥 글씨의 줄 사이는 여기에 또 더해지므로 비운다.
     func line(_ height: CGFloat, _ face: Face) -> some View {
-        lineHeight(.exact(points: height)).offset(y: face.drop(in: height))
+        lineHeight(.exact(points: height)).lineSpacing(0).offset(y: face.drop(in: height))
     }
 }
 

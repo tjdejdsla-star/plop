@@ -67,7 +67,7 @@ struct HomeAnswer<Tail: View>: View {
         ScrollView {
             words
                 .padding(.horizontal, TalkSize.side)
-                .padding(.vertical, TalkSize.words)
+                .padding(.vertical, TalkSize.answer)
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { scroll.width = $0 }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
