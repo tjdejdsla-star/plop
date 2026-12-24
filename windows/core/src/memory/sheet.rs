@@ -161,6 +161,29 @@ pub(super) fn blank(name: &str) -> String {
     format!("# {name}\n\n{}\n", PROJECT_HEAD.replace("{name}", name))
 }
 
+/// 이름이 바뀐 프로젝트의 한 장을 새 이름으로. 새 이름의 장이 있으면 그 아래에 붙인다. 붙여서 한도를 넘으면 옛 장을 그대로 둔다.
+pub fn renamed(app: &A, from: &str, to: &str) -> Result<(), String> {
+    let mem = app.of::<Memory>();
+    let _one = mem.one.lock();
+    let (old, new) = (project_path(&app.store, from), project_path(&app.store, to));
+    let Ok(text) = std::fs::read_to_string(&old) else { return Ok(()) };
+    // 대소문자만 바꾼 이름은 같은 파일일 수 있다
+    let same = old.canonicalize().ok().zip(new.canonicalize().ok()).is_some_and(|(a, b)| a == b);
+    let text = match std::fs::read_to_string(&new) {
+        Ok(there) if !same => format!("{}\n\n{}\n", there.trim_end(), body(&text)),
+        _ => text.replacen(&format!("# {from}\n"), &format!("# {to}\n"), 1).replacen(&format!("<!-- '{from}' "), &format!("<!-- '{to}' "), 1),
+    };
+    if text.chars().count() > SHEET {
+        return Ok(());
+    }
+    let done = if same {
+        write_file(&old, text.as_bytes()).and_then(|()| std::fs::rename(&old, &new))
+    } else {
+        write_file(&new, text.as_bytes()).and_then(|()| std::fs::remove_file(&old))
+    };
+    done.map_err(|e| format!("프로젝트 기억의 이름을 바꾸지 못했어요: {e}"))
+}
+
 /// 켜진 프로젝트의 이름, 최근에 쓴 것부터.
 pub(super) fn projects(s: &Store) -> Vec<String> {
     s.q("SELECT name FROM projects WHERE state='on' ORDER BY updated DESC", []).iter().map(|r| r.s("name").to_string()).collect()

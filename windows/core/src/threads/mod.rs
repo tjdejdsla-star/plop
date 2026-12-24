@@ -6,6 +6,7 @@ use crate::prelude::*;
 pub mod ahead;
 pub mod assign;
 pub mod card;
+mod carry;
 pub mod edit;
 pub mod find;
 pub mod finish;
@@ -168,7 +169,7 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 fn start(app: &A) {
     tables(&app.store);
     for (from, to) in projects::merge_similar(&app.store) {
-        crate::project::rules::renamed(app, &from, &to);
+        carry::names(app, &from, &to, true);
     }
     projects::sync_topics(&app.store, None);
     tidy(app);

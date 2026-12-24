@@ -63,11 +63,16 @@ pub fn level_patch(level: &Value) -> Result<Map<String, Value>, String> {
     overview::patch(&Map::from_iter([("level".to_string(), level.clone())]), &crate::conf::get())
 }
 
-/// 이름이 바뀐 프로젝트에 정해 둔 단계를 새 이름으로 옮긴다. 합쳐진 것이면 새 이름의 단계를 둔다.
-pub fn project_renamed(from: &str, to: &str) -> Result<(), String> {
-    let mut levels = crate::conf::get()["perm_projects"].as_object().cloned().unwrap_or_default();
-    let Some(level) = levels.shift_remove(from) else { return Ok(()) };
-    levels.entry(to).or_insert(level);
+/// 이름이 바뀐 프로젝트에 정해 둔 단계를 새 이름으로 옮긴다. 이미 있던 프로젝트와 합쳐지면(joined) 어느 쪽 일의 권한도 넓어지지 않게 좁은 쪽을 둔다.
+pub fn project_renamed(from: &str, to: &str, joined: bool) -> Result<(), String> {
+    let c = crate::conf::get();
+    let mut levels = c["perm_projects"].as_object().cloned().unwrap_or_default();
+    let Some(mut level) = levels.shift_remove(from) else { return Ok(()) };
+    if joined {
+        let of = |v: Option<&Value>| v.and_then(Value::as_str).and_then(levels::Level::from).unwrap_or_else(|| levels::stored(&c));
+        level = of(Some(&level)).min(of(levels.get(to))).id().into();
+    }
+    levels.insert(to.into(), level);
     crate::conf::save(serde_json::json!({"perm_projects": levels}))
 }
 

@@ -29,6 +29,16 @@ pub(super) fn snippets(s: &Store) -> Vec<Value> {
     s.get(SNIPPETS).as_array().into_iter().flatten().filter(|x| truthy(&x["text"])).cloned().collect()
 }
 
+pub(super) fn project_renamed(s: &Store, from: &str, to: &str) {
+    let _one = s.lock();
+    let mut all = snippets(s);
+    let mine: Vec<&mut Value> = all.iter_mut().filter(|x| st(&x["project"]) == from).collect();
+    if !mine.is_empty() {
+        mine.into_iter().for_each(|x| x["project"] = json!(to));
+        keep(s, all);
+    }
+}
+
 pub(super) fn keep(s: &Store, all: Vec<Value>) {
     s.set(SNIPPETS, json!(all));
     s.changed();

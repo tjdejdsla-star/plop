@@ -2,9 +2,10 @@
 //!
 //! 같은 대상은 한 프로젝트다. 이름 끝의 "하는 일의 종류"는 떼고 견준다("여행 고치기" = "여행").
 use super::card::cards;
+use super::carry;
 use super::text::key;
 use crate::prelude::*;
-use crate::{notice, permissions, workfolders};
+use crate::workfolders;
 
 const NAME_MAX: usize = 32;
 const RENAME_MAX: usize = 40;
@@ -127,7 +128,8 @@ pub fn sync_topics(s: &Store, thread: Option<i64>) {
 }
 
 /// 이름을 바꾼다. 같은 이름이 있으면 한 프로젝트로 합쳐진다.
-fn rename(s: &Store, from: &str, to: &str) -> Result<Value, Bad> {
+fn rename(app: &A, from: &str, to: &str) -> Result<Value, Bad> {
+    let s = &app.store;
     let (from, to) = (head(&one_line(from), RENAME_MAX), head(&one_line(to), RENAME_MAX));
     if from.is_empty() || to.is_empty() {
         return bad(400, "이름이 비어 있어요.");
@@ -135,11 +137,12 @@ fn rename(s: &Store, from: &str, to: &str) -> Result<Value, Bad> {
     if from == to {
         return Ok(json!({"ok": true, "from": from, "to": to, "jobs": 0, "done": 0}));
     }
-    let _g = s.lock();
+    let one = s.lock();
     let jobs = s.x("UPDATE jobs SET topic=? WHERE topic=?", (&to, &from));
     let done = s.x("UPDATE done SET topic=? WHERE topic=?", (&to, &from));
-    let old = s.n("SELECT COUNT(*) FROM projects WHERE name=?", [&from]) > 0;
-    if old && s.n("SELECT COUNT(*) FROM projects WHERE name=?", [&to]) > 0 {
+    let there = |name: &String| s.n("SELECT COUNT(*) FROM projects WHERE name=?", [name]) > 0;
+    let joined = there(&to);
+    if joined && there(&from) {
         s.x("DELETE FROM projects WHERE name=?", [&from]);
     } else {
         s.x("UPDATE projects SET name=? WHERE name=?", (&to, &from));
@@ -147,6 +150,8 @@ fn rename(s: &Store, from: &str, to: &str) -> Result<Value, Bad> {
     s.x("UPDATE threads SET project=? WHERE project=?", (&to, &from));
     s.x("UPDATE threads SET cand=? WHERE cand=?", (&to, &from));
     workfolders::renamed(s, &from, &to);
+    drop(one);
+    carry::names(app, &from, &to, joined);
     s.changed();
     Ok(json!({"ok": true, "from": from, "to": to, "jobs": jobs, "done": done}))
 }
@@ -225,11 +230,7 @@ fn r_add(app: &A, rq: &Rq) -> Res {
 
 fn r_rename(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
-    let done = rename(&app.store, st(&d["from"]), st(&d["to"]))?;
-    let (from, to) = (st(&done["from"]), st(&done["to"]));
-    crate::project::rules::renamed(app, from, to);
-    permissions::project_renamed(from, to).and_then(|()| notice::project_renamed(from, to)).map_err(|e| Bad::new(500, e))?;
-    Ok(done.into())
+    Ok(rename(app, st(&d["from"]), st(&d["to"]))?.into())
 }
 
 fn r_pin(app: &A, rq: &Rq) -> Res {
@@ -253,6 +254,8 @@ pub fn routes(r: &mut Router) {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+    use crate::testing::Plop;
+    use crate::{conf, memory};
 
     #[test]
     fn the_kind_of_work_is_not_part_of_the_name() {
@@ -273,27 +276,82 @@ mod tests {
 
     #[test]
     fn renaming_onto_another_project_joins_them() {
-        let s = memory_store();
+        let plop = Plop::new();
+        let s = plop.store();
         for n in ["여행", "제주"] {
-            touch(&s, n, "on", "");
+            touch(s, n, "on", "");
             s.x("INSERT INTO threads(project,title,updated) VALUES(?,?,1)", (n, n));
         }
-        rename(&s, "제주", "여행").unwrap();
+        rename(&plop.app, "제주", "여행").unwrap();
         assert_eq!(s.n("SELECT COUNT(*) FROM threads WHERE project='여행'", []), 2);
         assert_eq!(s.n("SELECT COUNT(*) FROM projects", []), 1);
-        assert_eq!(rename(&s, "", "가").unwrap_err().msg, "이름이 비어 있어요.");
+        assert_eq!(rename(&plop.app, "", "가").unwrap_err().msg, "이름이 비어 있어요.");
+    }
+
+    /// 이름을 바꾸는 부탁까지 해 보는 자리.
+    fn named(levels: Value) -> Plop {
+        crate::temp::data("renamed");
+        conf::save(json!({"perm_level": "basic", "perm_projects": levels})).unwrap();
+        Plop::new()
+    }
+
+    impl Plop {
+        fn rename(&self, from: &str, to: &str) {
+            self.call("POST", "/projects/rename", json!({"from": from, "to": to})).unwrap();
+        }
+
+        /// 프로젝트를 만들고 기억 한 장에 한 줄 적어 둔다.
+        fn project(&self, name: &str, fact: &str) {
+            touch(self.store(), name, "on", "");
+            assert!(crate::memory::bring(&self.app, fact, Some(name)));
+        }
     }
 
     #[test]
-    fn a_renamed_project_keeps_its_level_and_its_silence() {
-        let _mine = crate::temp::data("renamed");
-        let plop = crate::testing::Plop::new();
-        crate::conf::save(json!({"perm_projects": {"여행": "manual"}, "notify": {"mute": {"projects": ["여행"], "threads": []}}})).unwrap();
-        touch(plop.store(), "여행", "on", "");
-        plop.call("POST", "/projects/rename", json!({"from": "여행", "to": "가족 여행"})).unwrap();
-        let now = crate::conf::get();
+    fn what_was_kept_by_name_follows_a_renamed_project() {
+        let plop = named(json!({"봄 여행": "manual"}));
+        let s = plop.store();
+        plop.project("봄 여행", "숙소는 바닷가로 잡는다");
+        conf::save(json!({"notify": {"mute": {"projects": ["봄 여행", "가게"], "threads": []}}})).unwrap();
+        plop.call("POST", "/extend/mcp/pick", json!({"scope": "project:봄 여행", "name": "notes", "use": false})).unwrap();
+        super::super::menu::add(s, "표 새로 정리해 줘", "", "봄 여행").unwrap();
+        crate::schedule::row::table(s);
+        crate::signals::tables(s);
+        s.x("INSERT INTO sched(text,project) VALUES('날씨 보기','봄 여행')", []);
+        s.x("INSERT INTO signals(source,key,project) VALUES('hook','a','봄 여행')", []);
+
+        plop.rename("봄 여행", "가족 여행");
+        let now = conf::get();
         assert_eq!(now["perm_projects"], json!({"가족 여행": "manual"}));
-        assert_eq!(now["notify"]["mute"]["projects"], json!(["가족 여행"]));
+        assert_eq!(now["notify"]["mute"]["projects"], json!(["가게", "가족 여행"]));
+        assert_eq!(now["job_kit"]["mcp_pick"], json!({"project:가족 여행": {"use": [], "skip": ["notes"]}}));
+        assert_eq!(super::super::menu::snippets(s)[0]["project"], "가족 여행");
+        for table in ["sched", "signals"] {
+            assert_eq!(s.n(&format!("SELECT COUNT(*) FROM {table} WHERE project='가족 여행'"), []), 1, "{table}");
+        }
+        assert!(memory::project_text(s, "가족 여행").contains("바닷가") && memory::project_text(s, "봄 여행").is_empty());
+    }
+
+    #[test]
+    fn joining_never_widens_what_a_project_may_do() {
+        let plop = named(json!({"봄 가게": "super", "가게": "read", "꽃집": "auto"}));
+        plop.project("봄 가게", "글자는 먹색으로 한다");
+        plop.project("가게", "사진은 정사각형으로 한다");
+        plop.project("꽃집", "배송은 금요일에 한다");
+        plop.project("빵집", "문은 여덟 시에 연다");
+        plop.rename("봄 가게", "가게");
+        plop.rename("꽃집", "빵집");
+        assert_eq!(conf::get()["perm_projects"], json!({"가게": "read", "빵집": "basic"}), "정해 두지 않은 쪽은 기본 단계로 본다");
+        let both = memory::project_text(plop.store(), "가게");
+        assert!(both.contains("먹색") && both.contains("정사각형"), "{both}");
+    }
+
+    #[test]
+    fn a_change_of_letter_case_keeps_the_sheet() {
+        let plop = named(json!({}));
+        plop.project("shop", "배송은 금요일에 한다");
+        plop.rename("shop", "SHOP");
+        assert!(memory::project_text(plop.store(), "SHOP").contains("금요일"));
     }
 
     #[test]

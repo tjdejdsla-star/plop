@@ -15,7 +15,7 @@ const ASK: Duration = Duration::from_secs(120);
 pub const OURS: [&str; 2] = [GATE, "plop"];
 
 rx!(LINE, r"^\s*(.+?):\s+(.*?)\s+-\s+(\S+)\s*(.*)$");
-rx!(SCOPE, r"^(project|thread|engine|job):\S{1,60}$");
+rx!(SCOPE, r"^(project:\S[^\n]{0,59}|(thread|engine|job):\S{1,60})$"); // 프로젝트 이름에는 빈칸이 있을 수 있다
 rx!(TABLE, r#"(?m)^\s*\[mcp_servers\.(?:"([^"\]]+)"|([A-Za-z0-9_\-]+))\]"#);
 
 /// 이름마다 지금 어떤지 알아 둔 것.
@@ -162,6 +162,14 @@ pub fn pick_view(scope: &str) -> Value {
         _ => Value::Null,
     };
     json!({"scope": scope, "items": names.iter().map(|n| json!({"name": n, "use": choice(n), "off": off.contains(n)})).collect::<Vec<_>>()})
+}
+
+/// 이름이 바뀐 프로젝트에서 고른 것을 새 이름으로. 새 이름에서 고른 것이 있으면 그것을 둔다.
+pub fn project_renamed(from: &str, to: &str) -> Result<(), String> {
+    let mut all = conf::get()["job_kit"]["mcp_pick"].as_object().cloned().unwrap_or_default();
+    let Some(picked) = all.shift_remove(&format!("project:{from}")) else { return Ok(()) };
+    all.entry(format!("project:{to}")).or_insert(picked);
+    conf::patch("job_kit", json!({"mcp_pick": all}))
 }
 
 /// 이 범위에서 쓰기(true), 빼기(false), 고르지 않음(null).

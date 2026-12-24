@@ -22,7 +22,7 @@ use parking_lot::Mutex;
 
 pub use give::{for_talk, for_work, interests, learn, still, Given};
 pub use say::{at_once, keep_line};
-pub use sheet::text as project_text;
+pub use sheet::{renamed as project_renamed, text as project_text};
 pub use words::secret;
 
 /// 기억 한 줄로 적을 수 있는 글인가.
