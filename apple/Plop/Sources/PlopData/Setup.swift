@@ -261,6 +261,8 @@ public struct Sheet: Readable, Identifiable {
     public var text: String?
     public var version: String?
     public var hint: String?
+    /// 방금 저장할 때 비밀처럼 보여 빼고 적은 줄의 수.
+    public var left = 0
 
     public init?(_ json: JSON) {
         guard let id = json["id"].text else { return nil }
@@ -272,6 +274,7 @@ public struct Sheet: Readable, Identifiable {
         if case .string(let s) = json["text"] { text = s }
         version = json["ver"].text
         hint = json["hint"].line
+        left = json["skipped"].list.count
     }
 }
 

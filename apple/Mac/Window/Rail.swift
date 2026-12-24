@@ -17,7 +17,7 @@ struct Rail: View {
                 }
             }
             Spacer(minLength: Space.small)
-            Button { studio.over = .keys } label: { Glyph(.keyboard, 15).frame(width: 56, height: 40) }
+            Button { studio.over = .keys } label: { Glyph(.keyboard, 15).foregroundStyle(Tone.muted).frame(width: 56, height: 40) }
                 .buttonStyle(DeskStyle(radius: 12))
                 .help(say("단축키"))
                 .accessibilityLabel(say("단축키"))
@@ -46,8 +46,8 @@ private struct RailButton: View {
     var body: some View {
         Button(action: press) {
             VStack(spacing: 5) {
-                Glyph(icon == .history && isOn ? .clock : icon, icon == .plop ? 21 : 16.5, isOn ? .semibold : .regular, filled: isOn).frame(width: 24, height: 20)
-                Text(title).tracking(-0.1).type(11, isOn ? .bold : .medium).lineLimit(1).minimumScaleFactor(0.8)
+                Glyph(icon == .history && isOn ? .clock : icon, size, isOn && icon != .settings ? .semibold : .regular, filled: isOn).frame(width: 24, height: 20)
+                Text(title).type(11, isOn ? .bold : .medium).tracking(-0.1).lineLimit(1).minimumScaleFactor(0.88)
             }
             .frame(width: 56, height: 52)
             .overlay(alignment: .topLeading) { if count > 0 { badge } }
@@ -58,9 +58,19 @@ private struct RailButton: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
+    /// 직접 그린 그림은 판의 크기가 저마다 달라 눈에 같아 보이게 맞춘다.
+    private var size: CGFloat {
+        switch icon {
+        case .plop: 17.2
+        case .work: 15.7
+        case .memo where isOn: 16
+        default: 16.5
+        }
+    }
+
     /// 바닥색 테두리가 그림과 숫자를 가른다.
     private var badge: some View {
-        Text(count > 99 ? "99+" : "\(count)").type(11, .semibold)
+        Text(count > 99 ? "99+" : "\(count)").type(11, .semibold).monospacedDigit()
             .foregroundStyle(Tone.turnInk)
             .padding(.horizontal, 5)
             .frame(minWidth: 17, minHeight: 17, maxHeight: 17)

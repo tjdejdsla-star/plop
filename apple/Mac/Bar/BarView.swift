@@ -1,3 +1,4 @@
+import AppKit
 import PlopData
 import PlopDesign
 import PlopScreens
@@ -147,19 +148,23 @@ private struct BarFoot: View {
     var body: some View {
         HStack(spacing: 0) {
             BarRow(say("plop 열기")) { show(nil) }
-            DeskMenu(say("더 보기"), radius: 9, items) { Glyph(.dots, 13, .medium).frame(width: 38, height: 34) }.fixedSize()
+            Menu {
+                Button(say("설정")) { show(.settings(nil)) }
+                Button(say("모두 멈추기…")) { StopAll.ask(plop) }
+                Button(isPaused ? say("다시 시작") : say("새 일 잠시 멈추기")) { plop.hold(!isPaused) }
+                Divider()
+                Button(say("끝내기"), action: quit)
+            } label: {
+                Glyph(.dots, 13, .medium).foregroundStyle(Tone.faint).frame(width: 38, height: 34).contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(say("더 보기"))
+            .accessibilityLabel(say("더 보기"))
         }
         .padding(6)
-    }
-
-    private func items() -> [[MenuItem]] {
-        [
-            [
-                MenuItem(say("설정")) { show(.settings(nil)) },
-                MenuItem(isPaused ? say("다시 시작") : say("새 일 잠시 멈추기")) { plop.hold(!isPaused) },
-            ] + (plop.work.going.isEmpty ? [] : [MenuItem(say("모두 멈추기"), again: say("하던 일과 기다리던 일을 모두 멈출까요?")) { plop.stopAll() }]),
-            [MenuItem(say("끝내기"), action: quit)],
-        ]
     }
 }
 

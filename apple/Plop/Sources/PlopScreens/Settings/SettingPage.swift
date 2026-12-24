@@ -258,25 +258,35 @@ private struct SettingSeek {
 }
 
 extension View {
-    /// 찾기로 올 수 있는 줄. 이름은 `SettingItem` 의 `at` 과 같다. 찾아서 왔으면 눈앞으로 굴러와 한 번 짙어진다.
-    func here(_ name: String) -> some View { modifier(Here(name: name)) }
+    /// 찾기로 올 수 있는 줄. 이름은 `SettingItem` 의 `at` 과 같다. 찾아서 왔으면 눈앞으로 굴러온다.
+    /// 아이폰은 줄이 한 번 짙어지고, Mac 은 그 줄만 밝게 남는다. `words` 는 그때 줄 아래에 할 말.
+    func here(_ name: String, words: String? = nil) -> some View { modifier(Here(name: name, words: words)) }
 }
 
 private struct Here: ViewModifier {
     let name: String
+    let words: String?
     @Environment(\.settingSeek) private var seek
     @State private var isLit = false
 
     func body(content: Content) -> some View {
         content
-            .background { Tone.chosen.opacity(isLit ? 1 : 0).padding(.horizontal, pick(0, -Space.side)) }
+            #if os(macOS)
+            .anchorPreference(key: SettingSpot.Key.self, value: .bounds) { isLit ? SettingSpot(anchor: $0, words: words) : nil }
+            #else
+            .background { Tone.chosen.opacity(isLit ? 1 : 0).padding(.horizontal, -Space.side) }
             .animation(.easeOut(duration: 0.3), value: isLit)
+            #endif
             .id(name)
-            .task {
+            // 이미 펼쳐 둔 쪽에서 다른 줄을 찾아올 수도 있다
+            .task(id: seek.at) {
+                isLit = false
                 guard seek.at == name else { return }
+                // 접어 둔 묶음이 펼쳐져 자리를 잡은 뒤에
+                if isMac { try? await Task.sleep(for: .milliseconds(120)) }
                 seek.scroll(name)
                 isLit = true
-                try? await Task.sleep(for: .seconds(1.4))
+                try? await Task.sleep(for: .seconds(isMac && words == nil ? 2.2 : 1.4))
                 isLit = false
             }
     }

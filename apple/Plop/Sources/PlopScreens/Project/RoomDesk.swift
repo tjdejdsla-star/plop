@@ -39,8 +39,8 @@ public struct RoomDots: View {
     }
 
     public var body: some View {
-        DeskMenu(.dots, say("대화 메뉴")) {
-            [
+        BareMenu(.dots, say("대화 메뉴")) {
+            MenuLines([
                 [
                     MenuItem(say("프로젝트 대화 열기"), .talk, chosen: part.wrappedValue == .talk) { part.wrappedValue = .talk },
                     MenuItem(say("스레드에 나눠 맡기기"), .steps, chosen: part.wrappedValue == .hand) { part.wrappedValue = .hand },
@@ -49,9 +49,8 @@ public struct RoomDots: View {
                     MenuItem(say("프로젝트 관리"), .settings, chosen: part.wrappedValue == .setup) { part.wrappedValue = .setup },
                     MenuItem(say("이 프로젝트에서 만든 것"), .made) { go(.made(in: name)) },
                 ]
-            ] + ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups + more
+            ] + ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups + more)
         }
-        .fixedSize()
         .popup($renaming) {
             Panel {
                 RenameField(name) { renaming = false } save: { new in

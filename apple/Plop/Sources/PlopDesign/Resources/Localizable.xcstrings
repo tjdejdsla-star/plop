@@ -2,6 +2,7 @@
   "sourceLanguage" : "ko",
   "strings" : {
     "%lld단계 가운데 %lld단계 끝남" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "%2$lld of %1$lld steps done" } } } },
+    "%@ 조절 · 두 번 누르면 기본 너비" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Drag to resize the %@. Double-click for the default width." } } } },
     "기다림" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Waiting" } } } },
     "내 차례" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Your turn" } } } },
     "닫기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } } } },

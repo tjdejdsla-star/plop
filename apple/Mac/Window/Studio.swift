@@ -23,7 +23,9 @@ import SwiftUI
 
     /// 창 위에 뜨는 것.
     enum Over: Equatable {
-        case find, keys, project
+        case find, keys, project, late
+        /// 좁은 창에서 나란히 놓지 못한 살펴보기.
+        case aside
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -244,7 +246,6 @@ import SwiftUI
     }
 
     /// 하던 일을 치우고 목록만.
-    func leaveMain() { show(Scene(menu: scene.menu, list: scene.list)) }
     /// 그 메뉴의 목록에서 갈라진 목록을 떠난다.
     func leaveList() { show(Scene(menu: scene.menu, list: scene.menu.first, main: scene.main)) }
 
@@ -261,7 +262,7 @@ import SwiftUI
     func unfoldAside(isAsked: Bool = true) {
         guard isAsked else { return }
         (isQuiet, isListFirst) = (false, false)
-        aside.unfold(isTight: width < Fit.tight)
+        if width < Fit.tight { over = .aside } else { aside.unfold() }
     }
 
     func keep() {

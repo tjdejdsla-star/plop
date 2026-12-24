@@ -18,12 +18,14 @@ struct Menus: Commands {
         CommandGroup(replacing: .newItem) { DeedButtons(group: .file, hands: hands, show: show) }
         CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .sidebar) { DeedButtons(group: .look, hands: hands, show: show) }
-        CommandMenu(DeedGroup.go.title) { DeedButtons(group: .go, hands: hands, show: show) }
         CommandMenu(DeedGroup.thread.title) {
             DeedButtons(group: .thread, hands: hands, show: show)
             if !studio.isSolo { TabButtons(studio: studio, faces: hands.shown) }
         }
-        CommandGroup(replacing: .help) { DeedButton(deed: .help, hands: Hands(main, computers.plop), show: show) }
+        CommandGroup(replacing: .help) {
+            DeedButton(deed: .help, hands: Hands(main, computers.plop), show: show)
+            DeedButton(deed: .keys, hands: Hands(main, computers.plop), show: show)
+        }
     }
 
     /// 창이 닫혀 있을 때 메뉴에서 고르면 먼저 창을 연다.
@@ -89,6 +91,7 @@ extension Menus {
         bar.addItem(withTitle: "plop", action: nil, keyEquivalent: "").submenu = NSHostingMenu(rootView: Group {
             DeedButton(deed: .settings, hands: hands) {}
             DeedButton(deed: .help, hands: hands) {}
+            DeedButton(deed: .keys, hands: hands) {}
         })
         NSApp.mainMenu = bar
     }

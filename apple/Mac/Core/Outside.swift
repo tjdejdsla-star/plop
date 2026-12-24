@@ -142,7 +142,12 @@ final class Outside {
         plop.threads.bench.know()
         let project = ring.thread.flatMap { id in plop.threads.bench.value?.first { $0.id == id }?.project }
         let around = Bell.Around(isWatching: NSApp.isActive, thread: doors.thread, isLocked: Self.isLocked, project: project)
-        if let new = bell.ring(ring, plop.settings.notice, around) { notices.post(new.chime, insteadOf: new.also) }
+        guard var new = bell.ring(ring, plop.settings.notice, around) else { return }
+        guard new.chime.buttons == .reply, let asked = ring.message else { return notices.post(new.chime, insteadOf: new.also) }
+        Task {
+            new.chime.picks = await plop.picks(message: asked)
+            notices.post(new.chime, insteadOf: new.also)
+        }
     }
 
     private static var isLocked: Bool {

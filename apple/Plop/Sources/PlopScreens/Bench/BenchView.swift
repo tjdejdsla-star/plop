@@ -75,11 +75,9 @@ private struct BenchList: View {
         }
         .bottomBar { bar }
         .refreshable { await plop.threads.bench.reload() }
-        #if os(macOS)
-        .background {
-            Button(say("스레드 찾기")) { typing = true }.keyboardShortcut("f", modifiers: [.option, .command]).opacity(0).accessibilityHidden(true)
+        .onChange(of: board.wantsFind, initial: true) {
+            if board.wantsFind { (typing, board.wantsFind) = (true, false) }
         }
-        #endif
     }
 
     /// 상태 하나만 골라 보면 머리가 위 칸의 이름을 되풀이할 뿐이다(아이폰).

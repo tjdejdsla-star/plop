@@ -20,11 +20,10 @@ public struct ThreadDots: View {
 
     public var body: some View {
         let chat = plop.threads.open(id)
-        DeskMenu(.dots, say("대화 메뉴")) {
+        BareMenu(.dots, say("대화 메뉴")) {
             // 지우고 나면 어디로 갈지는 창이 정한다
-            ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: nil) { page = $0 }.groups + more
+            MenuLines(ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: nil) { page = $0 }.groups + more)
         }
-        .fixedSize()
         .overlay(alignment: .bottomTrailing) { ThreadPages(page: $page, chat: chat, plop: plop).padding(.trailing, -Space.medium) }
     }
 }

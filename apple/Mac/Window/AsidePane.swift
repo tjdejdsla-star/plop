@@ -9,6 +9,8 @@ struct AsidePane: View {
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     let studio: Studio
     let width: CGFloat
+    /// 창으로 떠 있나. 닫는 단추는 창의 머리에 있다.
+    var isAlone = false
     /// 다시 불러오려고 새로 짓는 번호.
     @State private var round = 0
     @State private var isTelling = false
@@ -55,7 +57,7 @@ struct AsidePane: View {
         }
     }
 
-    private var close: some View { DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() } }
+    @ViewBuilder private var close: some View { if !isAlone { DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() } } }
 
     // MARK: 무엇을 보나
 

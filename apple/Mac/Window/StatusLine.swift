@@ -38,7 +38,7 @@ struct StatusLine: View {
             Button(action: act) {
                 HStack(spacing: 6) {
                     mark.frame(width: 12, height: 12)
-                    Text("\(words) \(number)")
+                    Text("\(words) \(number)").monospacedDigit()
                 }
                 .statusFace()
             }
@@ -62,7 +62,7 @@ struct StatusLine: View {
                 Text(say("사용량"))
                 if let most = plop.settings.usage?.most {
                     EngineDot(most.ai.dot, side: 6)
-                    Text(verbatim: "\(Int((most.share * 100).rounded()))%")
+                    Text(verbatim: "\(Int((most.share * 100).rounded()))%").monospacedDigit()
                 }
             }
             .statusFace()

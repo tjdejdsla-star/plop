@@ -12,22 +12,26 @@ extension Command {
             (.memos, say("메모"), "memos notes 노트"), (.made, say("만든 것"), "made results 결과 파일 그림"), (.auto(.bookings), say("자동화"), "automations 예약 반복"),
             (.record, say("기록"), "history log 대화"),
         ]
-        return [Command(.newThread(), say("새 스레드"), .plus, "new thread 맡기기"), Command(.booking(nil), say("새 자동화"), .plus, "new automation schedule 예약 알람")]
-            + places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
-            + own
-            + [
+        let start = [
+            Command(.newThread(), say("새 스레드"), .plus, "new thread 맡기기"), Command(.booking(nil), say("새 자동화"), .plus, "new automation schedule 예약 알람"),
+        ]
+        let opens = places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
+        let looks = [
                 Command(.manner(manner == .simple ? .detail : .simple), manner == .simple ? say("자세히 보기") : say("간단히 보기"), .grid, "simple detailed view 보기 방식"),
                 Command(.light(.light), say("밝은 화면"), .sun, "light theme 라이트 모드"),
-                Command(.light(.dark), say("어두운 화면"), .sun, "dark theme 다크 모드"),
-                Command(.light(.system), say("화면은 시스템 설정대로"), .sun, "system theme auto 자동 모드"),
+                Command(.light(.dark), say("어두운 화면"), .moon, "dark theme 다크 모드"),
+                Command(.light(.system), say("화면은 시스템 설정대로"), .half, "system theme auto 자동 모드"),
                 Command(.settings(nil), say("설정 열기"), .settings, "settings preferences"),
+            ]
+        let rest = [
+                Command(.stopAll, say("모두 멈추기"), .stop, "stop all 그만 중지"),
                 Command(.projects, say("프로젝트 모두 보기"), .project, "projects 폴더"),
                 Command(.archive, say("보관한 스레드"), .archive, "archive 보관함"),
                 Command(.pair, say("아이폰 잇기"), .phone, "pair iphone 연결 큐알"),
                 Command(.hold(true), say("새 일 잠시 멈추기"), .pause, "pause 일시정지"),
                 Command(.hold(false), say("멈춘 일 다시 시작하기"), .retry, "resume 재개"),
-                Command(.stopAll, say("모두 멈추기"), .stop, "stop all 그만 중지"),
             ]
+        return [Array(own.prefix(1)), start, opens, Array(own.dropFirst().prefix(1)), looks, Array(own.dropFirst(2)), rest].flatMap(\.self)
     }
 }
 

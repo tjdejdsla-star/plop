@@ -42,6 +42,7 @@ private struct MemorySheet: View {
     /// 고치기 시작한 판. 다른 데서 먼저 고쳤는지는 이것으로 안다.
     @State private var base: Sheet?
     @State private var isLate = false
+    @State private var left = 0
     @State private var isSaving = false
     @FocusState private var isTyping: Bool
 
@@ -71,7 +72,7 @@ private struct MemorySheet: View {
 
     private var foot: some View {
         HStack(spacing: 10) {
-            Text(isLate ? say("다른 곳에서 먼저 바뀌었어요") : "").type(12).foregroundStyle(Tone.muted)
+            Text(isLate ? say("다른 곳에서 먼저 바뀌었어요") : left > 0 ? say("비밀처럼 보이는 줄 \(left)개는 빼고 저장했어요") : "").type(12).foregroundStyle(Tone.muted)
             Spacer(minLength: 0)
             if isLate {
                 DeskPill(say("다시 불러오기"), action: reload)
@@ -101,7 +102,10 @@ private struct MemorySheet: View {
             defer { isSaving = false }
             do throws(Fault) {
                 try await plop.revise(sheet: base, text)
-                if let new = plop.settings.sheet(id).value { take(new) }
+                if let new = plop.settings.sheet(id).value {
+                    take(new)
+                    left = new.left
+                }
                 plop.remark(say("저장했어요"))
             } catch {
                 if case .refused(409, _) = error { isLate = true } else { plop.remark(say("지금은 저장하지 못했어요")) }

@@ -34,7 +34,6 @@ public struct SearchDesk: View {
     @State private var commands: [Command] = []
     @State private var settings: [SettingItem] = []
     @State private var tree: Tree?
-    @State private var isStopping = false
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
 
@@ -50,10 +49,6 @@ public struct SearchDesk: View {
         VStack(spacing: 0) {
             SearchHead(search: search, press: { press(current) }, step: step, close: close)
             SearchHits(groups: groups, chosen: current?.id, bringing: bringing, press: press)
-        }
-        .confirm($isStopping, say("하던 일과 기다리던 일을 모두 멈출까요?"), yes: say("모두 멈추기")) {
-            close()
-            plop.stopAll()
         }
         .onChange(of: search.text) {
             chosen = nil
@@ -123,7 +118,7 @@ public struct SearchDesk: View {
                 plop.hold(on)
                 plop.remark(on ? say("새 일을 시작하지 않아요. 하던 일은 끝까지 해요") : say("다시 시작했어요"))
             }
-        case .stopAll: isStopping = true
+        case .stopAll: finish { StopAll.ask(plop) }
         case .manner(let new): finish { manner = new }
         case .deed(let title): finish { deeds.first { $0.title == title }?.run() }
         case .bring(let one): bring(one, hit.id)

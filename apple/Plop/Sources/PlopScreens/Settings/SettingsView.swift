@@ -61,6 +61,7 @@ struct SettingsFrame<Page: View>: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.leave) private var leave
     @Environment(\.go) private var go
+    @Environment(\.isSettingTight) private var isTight
 
     init(_ place: Place, @ViewBuilder page: () -> Page) {
         self.place = place
@@ -72,6 +73,12 @@ struct SettingsFrame<Page: View>: View {
         Group {
             if width == .compact {
                 page
+            } else if isTight {
+                VStack(spacing: 0) {
+                    SettingsTop(close: leave)
+                    page.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } })
+                }
+                .background(Tone.page)
             } else {
                 HStack(spacing: 0) {
                     SettingsSide(chosen: place.settingRoot, close: leave).frame(width: 216)
@@ -81,5 +88,34 @@ struct SettingsFrame<Page: View>: View {
             }
         }
         .environment(\.settingBack, place.settingBack ?? say("설정"))
+    }
+}
+
+public extension EnvironmentValues {
+    /// 설정 창이 좁아 왼쪽 목록을 나란히 둘 수 없다.
+    @Entry var isSettingTight = false
+}
+
+/// 좁은 설정 창의 머리: 왼쪽 목록 대신 메뉴로 쪽을 고른다.
+private struct SettingsTop: View {
+    let close: Leave?
+    @Environment(\.go) private var go
+
+    var body: some View {
+        HStack {
+            Menu {
+                ForEach(SettingShelf.all.flatMap(\.places), id: \.self) { place in Button(place.settingTitle) { go(place) } }
+            } label: {
+                Label(say("설정 항목"), systemImage: "list.bullet")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Spacer()
+            if let close { SheetTool(.close, 14, say("설정 닫기")) { close() } }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
     }
 }
