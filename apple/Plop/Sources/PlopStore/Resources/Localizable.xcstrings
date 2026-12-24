@@ -233,6 +233,16 @@
         }
       }
     },
+    "‘%@’ 키를 맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored the key “%@”"
+          }
+        }
+      }
+    },
     "‘%@’에 맡겼어요": {
       "localizations": {
         "en": {
@@ -289,6 +299,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marked as not interested"
+          }
+        }
+      }
+    },
+    "그대로 두었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept as is"
           }
         }
       }
@@ -443,6 +463,16 @@
         }
       }
     },
+    "다른 Mac 을 붙였어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added the other Mac"
+          }
+        }
+      }
+    },
     "다시 담았어요": {
       "localizations": {
         "en": {
@@ -499,6 +529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undone"
+          }
+        }
+      }
+    },
+    "되살렸어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored"
           }
         }
       }
@@ -683,6 +723,16 @@
         }
       }
     },
+    "방금 새로 받았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just updated"
+          }
+        }
+      }
+    },
     "보고": {
       "localizations": {
         "en": {
@@ -729,6 +779,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Removed"
+          }
+        }
+      }
+    },
+    "사용량을 새로 받는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting new usage numbers"
           }
         }
       }
@@ -803,6 +863,36 @@
         }
       }
     },
+    "수신 범위를 저장하지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save what this device receives"
+          }
+        }
+      }
+    },
+    "쉬던 AI 를 풀고 새로 받는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woke the resting AI, getting new numbers"
+          }
+        }
+      }
+    },
+    "쉬던 AI 를 풀고 새로 받았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woke the resting AI and got new numbers"
+          }
+        }
+      }
+    },
     "스레드 %lld개를 삭제했어요": {
       "localizations": {
         "en": {
@@ -821,6 +911,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "스레드를 복구했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread restored"
           }
         }
       }
@@ -855,6 +955,38 @@
         }
       }
     },
+    "시험 알림 %lld건을 발송했어요.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld test notification."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld test notifications."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "시험 알림 발송을 확인하지 못했어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the test notification was sent."
+          }
+        }
+      }
+    },
     "아이폰에서도 이어 볼 수 있어요": {
       "localizations": {
         "en": {
@@ -885,6 +1017,16 @@
         }
       }
     },
+    "알림을 보내지 못했어요. 기기 연결과 알림 권한을 확인하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the notification. Check the device connection and notification permission."
+          }
+        }
+      }
+    },
     "알림을 취소했어요": {
       "localizations": {
         "en": {
@@ -901,6 +1043,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t go back to the previous version."
+          }
+        }
+      }
+    },
+    "역할마다 AI 가 하나는 있어야 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every role needs at least one AI"
+          }
+        }
+      }
+    },
+    "연결을 끊었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
           }
         }
       }
@@ -931,6 +1093,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t move it"
+          }
+        }
+      }
+    },
+    "완전히 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted permanently"
+          }
+        }
+      }
+    },
+    "원래 AI 로 다시 하도록 차례에 넣었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued to run again with the original AI"
           }
         }
       }
@@ -1017,6 +1199,16 @@
         }
       }
     },
+    "저장했어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved."
+          }
+        }
+      }
+    },
     "저장했어요. / 를 치면 나와요": {
       "localizations": {
         "en": {
@@ -1053,6 +1245,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Asked it to start now"
+          }
+        }
+      }
+    },
+    "지금 하고 있어요. 끝나면 알릴게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working on it. I’ll let you know when it’s done"
           }
         }
       }
@@ -1163,6 +1365,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sent as text only"
+          }
+        }
+      }
+    },
+    "프로젝트를 복구했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project restored"
           }
         }
       }

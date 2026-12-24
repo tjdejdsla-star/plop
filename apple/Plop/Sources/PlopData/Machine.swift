@@ -70,6 +70,13 @@ public struct Service: Readable, Identifiable {
         public var asks: Bool
     }
 
+    /// 마지막에 한 동작이 남긴 것.
+    public struct Past: Sendable, Equatable {
+        public var text: String
+        public var at: String?
+        public var isGood: Bool
+    }
+
     public let id: String
     public var name: String
     /// 알 수 없으면 nil.
@@ -78,10 +85,11 @@ public struct Service: Readable, Identifiable {
     public var note: String?
     /// 지금 하는 중인 것(`Act` 의 번호).
     public var busy: String?
-    /// 마지막에 안 된 까닭.
-    public var fault: String?
+    public var last: Past?
     /// 꺼지면 알린다.
     public var isWatched: Bool
+    /// 꺼지면 알리기만 하지 않고 맡길지 묻는다.
+    public var asksWhenDown: Bool
     public var downSince: String?
 
     public init?(_ json: JSON) {
@@ -98,8 +106,10 @@ public struct Service: Readable, Identifiable {
         }
         note = json["note"].line
         busy = json["busy"].line
-        fault = json["last"]["ok"].bool == false ? json["last"]["text"].line ?? json["last"]["say"].line : nil
+        let past = json["last"]
+        if case .object = past { last = Past(text: past["text"].text ?? past["say"].text ?? "", at: past["at"].text, isGood: past["ok"].bool != false) }
         isWatched = json["watch"].on
+        asksWhenDown = json["watch_do"].text == "ask"
         downSince = json["down_since"].text
     }
 }

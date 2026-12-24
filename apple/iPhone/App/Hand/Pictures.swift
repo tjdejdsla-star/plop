@@ -7,7 +7,7 @@ enum Pictures {
     static func find(_ wish: Wish) async throws -> Hand.Done {
         try await allow()
         let photos = await look(wish)
-        return .init(photos.isEmpty ? say("그런 사진이 없어요") : say("사진 \(photos.count)장을 찾아 알려 줬어요"), ["photos": .array(photos)])
+        return .init(photos.isEmpty ? say("그런 사진이 없어요") : say("사진 \(photos.count)장을 찾아 plop 에 알려 줬어요"), ["photos": .array(photos)])
     }
 
     @concurrent private static func look(_ wish: Wish) async -> [JSON] {
@@ -44,7 +44,8 @@ enum Pictures {
 
     static func gather(_ wish: Wish) async throws -> Hand.Done {
         let ids = wish.list("ids")
-        guard let name = wish["name"], !ids.isEmpty else { throw Hand.Cannot(say("앨범의 이름이나 사진이 적혀 있지 않아요")) }
+        guard let name = wish["name"] else { throw Hand.Cannot(say("앨범 이름이 없어요")) }
+        guard !ids.isEmpty else { throw Hand.Cannot(say("옮길 사진이 없어요")) }
         try await allow()
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in
@@ -63,14 +64,14 @@ enum Pictures {
     /// iOS 가 한 번 더 묻는다. 지운 것은 "최근 삭제된 항목"에 30일 남는다.
     static func delete(_ wish: Wish) async throws -> Hand.Done {
         let ids = wish.list("ids")
-        guard !ids.isEmpty else { throw Hand.Cannot(say("지울 사진이 적혀 있지 않아요")) }
+        guard !ids.isEmpty else { throw Hand.Cannot(say("지울 사진이 없어요")) }
         try await allow()
         let count = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).count
         guard count > 0 else { throw Hand.Cannot(say("그 사진이 이제 없어요")) }
         do {
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets(PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)) }
         } catch { throw Hand.Cannot(say("사진을 지우지 않았어요")) }
-        return .init(say("사진 \(count)장을 지웠어요. 사진 앱의 최근 삭제된 항목에 30일 남아요"), ["deleted": .int(count)])
+        return .init(say("사진 \(count)장을 지웠어요. 사진 앱 최근 삭제된 항목에 30일 남아요"), ["deleted": .int(count)])
     }
 
     private static func allow() async throws {

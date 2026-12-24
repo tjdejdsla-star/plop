@@ -12,7 +12,7 @@ struct EnginesPage: View {
         SettingPage(say("모델과 점검")) {
             SettingLoaded(plop.settings.engines) { engines in
                 SettingGroup(icons: true) {
-                    ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { family in
+                    ForEach(Family.all(engines, plop.settings.accounts.value?.ai ?? [])) { family in
                         Row(family.engine.name, sub: family.line, opens: true, action: { go(AIPage.place(of: family.id)) }) {
                             EngineDot(family.engine.ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true)
                         } tail: { EmptyView() }
@@ -44,7 +44,7 @@ struct EnginePage: View {
     }
 
     private var family: Family? { plop.settings.engines.value.flatMap(family) }
-    private func family(in engines: Engines) -> Family? { Family.all(engines, plop.settings.accounts.value ?? []).first { $0.id == id } }
+    private func family(in engines: Engines) -> Family? { Family.all(engines, plop.settings.accounts.value?.ai ?? []).first { $0.id == id } }
 }
 
 // MARK: - 모델과 살펴보기

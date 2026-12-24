@@ -41,7 +41,9 @@ private struct ToolsHome: View {
     #if !os(macOS)
     @ViewBuilder private var home: some View {
         let services = plop.gear.services.value.map { $0.filter { $0.id != StoragePage.tidy } }
-        SettingPage(Place.Setting.tools.title, lead: services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
+        let isMissed = services == nil && plop.gear.services.fault != nil
+        SettingPage(Place.Setting.tools.title, lead: isMissed ? nil : services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
+            if isMissed { MissedRow(words: say("서비스 목록을 불러오지 못했어요."), isBusy: plop.gear.services.isLoading) { plop.gear.services.refresh() } }
             ServiceGroup(all: services ?? [])
             if let all = plop.gear.connectors.value, !all.isEmpty {
                 SettingGroup(say("연결"), icons: true) {

@@ -5,10 +5,10 @@ import PlopScreens
 /// 연락처. 말한 이름만 찾고 목록 전체를 읽지 않는다.
 enum People {
     static func find(_ wish: Wish) async throws -> Hand.Done {
-        guard let name = wish["query"], !name.isEmpty else { throw Hand.Cannot(say("누구를 찾을지 적혀 있지 않아요")) }
+        guard let name = wish["query"], !name.isEmpty else { throw Hand.Cannot(say("누구를 찾을지 알 수 없어요")) }
         guard (try? await CNContactStore().requestAccess(for: .contacts)) == true else { throw Hand.Cannot.denied(say("연락처")) }
         let people = await look(for: name)
-        return .init(people.isEmpty ? say("‘\(name)’의 연락처가 없어요") : say("‘\(name)’의 연락처 \(people.count)개를 알려 줬어요"), ["people": .array(people)])
+        return .init(people.isEmpty ? say("‘\(name)’ 연락처가 없어요") : say("‘\(name)’ 연락처 \(people.count)개를 plop 에 알려 줬어요"), ["people": .array(people)])
     }
 
     @concurrent private static func look(for name: String) async -> [JSON] {

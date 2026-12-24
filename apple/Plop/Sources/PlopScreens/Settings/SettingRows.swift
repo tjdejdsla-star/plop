@@ -76,54 +76,86 @@ struct PickRow: View {
     }
 }
 
-/// 설명이 긴 것의 값을 고르는 줄. `ValueRow` 와 같고 설명이 잘리지 않는다.
-struct LongValueRow<Value: Hashable>: View {
-    private let title: String
-    private let about: String?
-    private let choices: [(value: Value, name: String)]
-    @Binding private var chosen: Value
-    @State private var isOpen = false
-
-    init(_ title: String, _ about: String?, _ chosen: Binding<Value>, _ choices: [(value: Value, name: String)]) {
-        self.title = title
-        self.about = about
-        self.choices = choices
-        _chosen = chosen
-    }
-
-    var body: some View {
-        LongRow(title, about, action: { isOpen.toggle() }) {
-            HStack(spacing: 5) {
-                Text(name).type(pick(.sub, .value)).foregroundStyle(isOpen ? Tone.strong : Tone.muted).lineLimit(1).fixedSize()
-                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(Tone.faint)
-            }
-            .popup($isOpen) {
-                MenuList(choices.map { choice in MenuItem(choice.name, chosen: choice.value == chosen) { chosen = choice.value } })
-            }
-        }
-        .feel(chosen)
-        .accessibilityValue(name)
-    }
-
-    private var name: String { choices.first { $0.value == chosen }?.name ?? "" }
-}
-
-/// 설정에서 가져와 보이는 묶음들. 아직이면 줄의 뼈대를 카드에 담는다.
+/// 설정에서 가져와 보이는 묶음들. 아직이면 줄의 뼈대를, 못 가져왔으면 그 까닭과 다시 하기를 그 자리에 둔다.
 struct SettingLoaded<Value: Sendable & Equatable, Content: View>: View {
     private let shelf: Shelf<Value>
+    private let failed: String?
     private let content: (Value) -> Content
 
-    init(_ shelf: Shelf<Value>, @ViewBuilder content: @escaping (Value) -> Content) {
+    /// `failed` 는 무엇을 못 가져왔는지. 없으면 까닭만 적는다.
+    init(_ shelf: Shelf<Value>, failed: String? = nil, @ViewBuilder content: @escaping (Value) -> Content) {
         self.shelf = shelf
+        self.failed = failed
         self.content = content
     }
 
     var body: some View {
-        Loaded(shelf) { value in
-            VStack(alignment: .leading, spacing: SettingGap.between) { content(value) }
-        } wait: {
-            Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
+        Group {
+            if let value = shelf.value {
+                VStack(alignment: .leading, spacing: SettingGap.between) { content(value) }
+            } else if let fault = shelf.fault {
+                MissedRow(words: failed ?? fault.line, isBusy: shelf.isLoading) { shelf.refresh() }
+            } else {
+                Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
+            }
         }
+        .task(id: ObjectIdentifier(shelf)) { await shelf.watch() }
+    }
+}
+
+/// 가져오지 못한 묶음의 자리. 한 줄과 다시 시도.
+struct MissedRow: View {
+    let words: String
+    let isBusy: Bool
+    let retry: () -> Void
+
+    var body: some View {
+        #if os(macOS)
+        Rows {
+            HStack(spacing: 8) {
+                Text(words).type(.sub).foregroundStyle(Tone.muted).frame(maxWidth: .infinity, alignment: .leading)
+                GlassButton(isBusy ? say("확인 중…") : say("다시 시도"), size: .small, action: retry).disabled(isBusy)
+            }
+            .padding(.horizontal, Space.row)
+            .frame(minHeight: 41)
+        }
+        #else
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(words).fixedSize()
+                Spacer(minLength: 0)
+                button
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(words).fixedSize(horizontal: false, vertical: true)
+                button
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .type(.value)
+        .foregroundStyle(Tone.muted)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(Tone.card, in: .rect(cornerRadius: 18))
+        .padding(.top, 16)
+        #endif
+    }
+
+    #if os(iOS)
+    private var button: some View { WordButton(isBusy ? say("확인 중…") : say("다시 시도"), .retry, step: .value, tone: Tone.strong, action: retry).disabled(isBusy) }
+    #endif
+}
+
+/// 묶음 안의 빈 자리. Mac 에서 비어 있다고 알리는 한 줄.
+struct EmptyLine: View {
+    let words: String
+
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        Text(words).type(.sub).foregroundStyle(Tone.faint)
+            .padding(.horizontal, Space.row)
+            .frame(maxWidth: .infinity, minHeight: pick(41, 44), alignment: .leading)
     }
 }
 

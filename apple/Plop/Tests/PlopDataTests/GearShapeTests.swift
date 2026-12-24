@@ -27,7 +27,7 @@ import Testing
         let box = try #require(Keybox(["keys": [row], "can_write": false, "locked": true]))
         let key = try #require(box.keys.first)
         #expect(!String(describing: box).contains("made-up"))
-        #expect(key.ask == .always && key.used == 7 && key.tokens == 25 && key.loans.map(\.count) == [2])
+        #expect(key.ask == .always && key.used == 7 && key.sent + key.got == 25 && key.loans.map(\.count) == [2])
         #expect(!box.canWrite && box.isLocked)
     }
 

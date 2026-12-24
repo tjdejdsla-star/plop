@@ -21,7 +21,7 @@ extension API {
         return post("/engines", ["route": .object(route)])
     }
 
-    public static func refreshUsage(engine: String? = nil) -> Call { post("/usage/refresh", ["engine": JSON(engine)], patience: 60) }
+    public static let refreshUsage = Query<Usage.Again>(post("/usage/refresh", patience: 60))
     /// 한도 때문에 대신 한 일을 원래 맡을 AI 로 다시 하거나, 그대로 둔다.
     public static func redo(_ job: Int, again: Bool) -> Call { post("/redo/\(job)", ["act": .string(again ? "go" : "drop")]) }
     public static func readUsage(_ on: Bool) -> Call { post("/usage/settings", ["read": .bool(on)]) }
@@ -123,7 +123,8 @@ extension API {
     public static func set(take: Notice.Take, of device: String) -> Query<Notice.Take> {
         Query(post("/push/device", ["device": .string(device), "take": .string(take.rawValue)])) { $0["take"].text.flatMap(Notice.Take.init) }
     }
-    public static let testPush = post("/push/test")
+    /// 답은 몇 곳으로 보냈는지.
+    public static let testPush = Query<Int>(post("/push/test")) { $0["sent"].int }
 }
 
 // MARK: - 처음, 새 판, 나

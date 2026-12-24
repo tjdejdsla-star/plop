@@ -6,7 +6,7 @@ nonisolated extension Icon {
         let name = name.lowercased().filter { $0.isLetter || $0.isNumber }
         let families: [(words: [String], icon: Icon)] = [
             (["macbook", "맥북"], .notebook), (["imac", "아이맥"], .desktop),
-            (["macmini", "맥미니"], .mini), (["macstudio", "맥스튜디오"], .studio),
+            (["macmini", "맥미니"], .mini), (["macstudio", "맥스튜디오"], .studio), (["macpro", "맥프로"], .tower),
         ]
         return families.first { $0.words.contains(where: name.contains) }?.icon ?? .mac
     }

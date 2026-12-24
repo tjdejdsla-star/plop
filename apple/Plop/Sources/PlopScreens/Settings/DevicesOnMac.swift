@@ -28,7 +28,7 @@ struct DevicesOnMac: View {
                         )
                         .here("family")
                     }
-                    if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { plop.testPush() }) }
+                    if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { Task { plop.tell(await plop.testPush()) } }) }
                     Row(say("알림"), opens: true, action: { go(.settings(.notice)) })
                 }
                 AfarNews()
@@ -36,6 +36,10 @@ struct DevicesOnMac: View {
         }
         .task { await plop.gear.machine.watch() }
         .task { await plop.work.afar.watch() }
+        .onChange(of: plop.settings.phones.value?.phones) { old, new in
+            guard let old, let phone = new?.first(where: { one in !old.contains { $0.id == one.id } }) else { return }
+            plop.tell(say("\(phone.name)이 연결됐어요"), say("내 기기가 아니면 끊기")) { go(.settings(.phones, at: "phones.list")) }
+        }
         // 화면 공유는 시스템 설정에서 켜고 끈다. 이 쪽이 보이는 동안만 묻는다
         .task {
             while !Task.isCancelled {

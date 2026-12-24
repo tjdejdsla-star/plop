@@ -8,29 +8,39 @@ struct KindTable: View {
     let permission: Permission
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var isAsking = false
 
     var body: some View {
         ForEach(permission.groups) { group in
             SettingGroup(group.name) { ForEach(group.kinds) { row($0) } }
         }
         if permission.kinds.contains(where: { $0.mode != $0.usual }) {
-            SettingGroup {
-                Row(say("모두 기본값으로"), action: { isAsking = true })
-                    .confirm($isAsking, say("바꾼 것을 모두 처음대로 할까요?"), yes: say("기본값으로")) {
-                        plop.set(modes: Dictionary(permission.kinds.map { ($0.id, $0.usual) }) { $1 })
-                    }
-            }
+            reset.transition(.opacity)
         }
     }
 
+    @ViewBuilder private var reset: some View {
+        let words = say("모두 기본값으로")
+        #if os(macOS)
+        WordButton(words, step: .sub, tone: Tone.faint, action: restore).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, -10)
+        #else
+        WordButton(words, tone: Tone.strong, action: restore).padding(.leading, 10).padding(.top, 22)
+        #endif
+    }
+
+    private func restore() {
+        withAnimation(Move.small) { plop.set(modes: Dictionary(permission.kinds.map { ($0.id, $0.usual) }) { $1 }) }
+    }
+
     @ViewBuilder private func row(_ kind: Permission.Kind) -> some View {
+        let differs = kind.mode != kind.usual
         if Taste.isMac {
-            LongValueRow(kind.name, kind.about, Binding { kind.mode } set: { plop.set(mode: $0, for: kind.id) }, kind.modes.map { ($0, $0.name) })
+            ValueRow(
+                kind.name, Binding { kind.mode } set: { plop.set(mode: $0, for: kind.id) }, kind.modes.map { Choice($0, $0.name) }, sub: kind.about,
+                look: differs ? .strong : .menu)
         } else {
-            let differs = kind.mode != kind.usual
             Row(kind.name, opens: true, action: { go(.settings(.permission, at: "/kind/\(kind.id)")) }) { EmptyView() } tail: {
-                Text(kind.mode.name).type(pick(.sub, .value), differs ? .semibold : .regular).foregroundStyle(differs ? Tone.strong : Tone.faint).lineLimit(1)
+                Text(kind.mode.name).type(.value, differs ? .semibold : .regular).foregroundStyle(differs ? Tone.strong : Tone.faint).lineLimit(1)
+                    .padding(.trailing, -8)
             }
         }
     }
@@ -45,7 +55,7 @@ struct KindPage: View {
         let kind = plop.settings.permission.value?.kinds.first { $0.id == id }
         SettingPage(kind?.name ?? say("항목")) {
             if let kind {
-                SettingGroup(hint: kind.about) {
+                SettingGroup {
                     ForEach(kind.modes, id: \.self) { mode in
                         PickRow(mode.name, mode == kind.usual ? say("plop 기본값") : nil, isPicked: mode == kind.mode) { plop.set(mode: mode, for: id) }
                     }
@@ -60,30 +70,49 @@ struct GrantPage: View {
     @Environment(Plop.self) private var plop
     @State private var isAsking = false
 
+    #if os(macOS)
     var body: some View {
         let isEmpty = plop.settings.grants.value?.isEmpty ?? true
-        SettingPage(say("허용한 항목"), lead: isEmpty || Taste.isMac ? nil : say("한 번 허용해서 다음부터 묻지 않는 것이에요. 지우면 다음에 다시 물어요.")) {
+        SettingPage(say("허용한 항목")) {
+            if isAsking {
+                AskBox(say("모두 거둘까요?"), say("다음부터 다시 물어요."), yes: say("모두 거두기")) {
+                    isAsking = false
+                    plop.forgetAllGrants()
+                } no: {
+                    isAsking = false
+                }
+                .padding(.bottom, -6)
+            }
             SettingLoaded(plop.settings.grants) { grants in
-                if grants.isEmpty {
-                    Blank(say("허용한 항목이 없어요"), .check, sub: say("확인 카드에서 허용하면 여기에 모여요"))
-                } else {
-                    SettingGroup { ForEach(grants) { GrantRow(grant: $0) } }
-                    #if os(iOS)
-                    SettingGroup {
-                        Row(say("모두 지우기"), action: { isAsking = true })
-                            .confirm($isAsking, say("모두 지울까요? 다음부터 다시 물어요."), yes: say("모두 지우기")) { plop.forgetAllGrants() }
-                    }
-                    #endif
+                SettingGroup {
+                    if grants.isEmpty { EmptyLine(say("허용한 항목이 없어요.")) } else { ForEach(grants) { GrantRow(grant: $0) } }
                 }
             }
         } tail: {
-            if Taste.isMac, !isEmpty {
-                WordButton(say("모두 거두기"), step: .sub, tone: Tone.faint) { isAsking = true }
-                    .confirm($isAsking, say("모두 거둘까요? 다음부터 다시 물어요."), yes: say("모두 거두기")) { plop.forgetAllGrants() }
-                    .frame(height: 22)
+            if !isEmpty, !isAsking { WordButton(say("모두 거두기"), step: .sub, tone: Tone.faint) { isAsking = true }.frame(height: 22) }
+        }
+        .animation(Move.small, value: isAsking)
+        .animation(Move.small, value: plop.settings.grants.value)
+    }
+    #else
+    var body: some View {
+        let isEmpty = plop.settings.grants.value?.isEmpty ?? true
+        SettingPage(say("허용한 항목"), lead: isEmpty ? nil : say("한 번 허용해서 다음부터 묻지 않는 것이에요. 지우면 다음에 다시 물어요.")) {
+            SettingLoaded(plop.settings.grants) { grants in
+                if grants.isEmpty {
+                    Blank(say("허용한 항목이 없어요"), .done, sub: say("확인 카드에서 허용하면 여기에 모여요"))
+                } else {
+                    SettingGroup { ForEach(grants) { GrantRow(grant: $0) } }
+                    SettingGroup {
+                        Row(say("모두 지우기"), action: { isAsking = true })
+                            .confirm($isAsking, say("모두 지울까요?"), about: say("다음부터 다시 물어요."), yes: say("모두 지우기")) { plop.forgetAllGrants() }
+                    }
+                }
             }
         }
+        .animation(Move.small, value: plop.settings.grants.value)
     }
+    #endif
 }
 
 private struct GrantRow: View {
@@ -112,10 +141,12 @@ struct PassedPage: View {
             if !Taste.isMac { bar.padding(.top, 18) }
             SettingLoaded(plop.settings.log()) { rows in
                 let seen = rows.filter(isShown)
-                if seen.isEmpty {
-                    SettingHint(say("기록 없음"))
+                if !seen.isEmpty {
+                    SettingGroup { ForEach(seen.prefix(pick(300, 200))) { PassedRow(passed: $0) } }
+                } else if Taste.isMac {
+                    SettingGroup { EmptyLine(show == .all ? say("지난 7일 기록이 없어요.") : say("이 칸에 든 기록이 없어요.")) }
                 } else {
-                    SettingGroup { ForEach(seen.prefix(200)) { PassedRow(passed: $0) } }
+                    SettingHint(say("기록 없음"))
                 }
             }
         } tail: {
@@ -144,14 +175,15 @@ private struct PassedRow: View {
     var body: some View {
         Row(passed.title, sub: line, action: passed.job.map { job in { go(.job(job)) } }) { EmptyView() } tail: {
             HStack(spacing: Space.tight) {
-                if passed.way == .full { Glyph(.shield, 10) }
+                if passed.way == .full, !Taste.isMac { Glyph(.shield, 10) }
                 Text(way).type(.sub, pick(passed.way == .denied ? .semibold : .regular, .medium))
             }
             .foregroundStyle(passed.way == .denied ? Tone.strong : Tone.faint)
-            if passed.canPass {
+            if passed.canPass, Novel.pass.isIn {
                 RowMenu(say("\(passed.title) 더 보기")) { [[MenuItem(say("이번만 허용"), .check) { plop.pass(passed) }]] }
             }
         }
+        .help(passed.what ?? "")
     }
 
     private var way: String {
@@ -170,10 +202,5 @@ private struct PassedRow: View {
         return Calendar.current.isDateInToday(date) ? say("오늘 \(clock)") : "\(date.formatted(.dateTime.month().day())) \(clock)"
     }
 
-    /// 무엇을 했는지는 모두 보기로 한 사람에게만 적는다.
-    private var line: String {
-        let when = passed.at.map(Self.when)
-        let what = plop.settings.depth == .pro ? passed.what?.split(whereSeparator: \.isNewline).first.map(String.init) : nil
-        return [when, passed.from == passed.title ? nil : passed.from, what].compactMap(\.self).joined(separator: " · ")
-    }
+    private var line: String { [passed.at.map(Self.when), passed.from].compactMap(\.self).joined(separator: " · ") }
 }

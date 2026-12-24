@@ -36,7 +36,6 @@ struct DrawerFirst: View {
                 .padding(.top, 10)
                 .padding(.bottom, 6)
                 .animation(.easeOut(duration: 0.4), value: first.done)
-            if first.hasNoAI { line(say("AI 잇기"), isDone: false) { go(.settings(.ai)) } }
             ForEach(first.tasks, id: \.self) { task in
                 line(task.name, isDone: first.done.contains(task)) { start(task) }
             }
@@ -68,7 +67,9 @@ struct DrawerFirst: View {
 
     private func start(_ task: FirstRun.Task) {
         switch task {
-        case .send: stand(.home)
+        case .send:
+            stand(.home)
+            plop.pens[.home].isTyping = true
         case .phone: go(.settings(.phones))
         case .schedule: stand(.auto(.bookings))
         }

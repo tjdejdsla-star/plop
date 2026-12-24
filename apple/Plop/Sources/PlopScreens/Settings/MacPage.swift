@@ -71,15 +71,26 @@ struct HoldLines: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SwitchRow(say("잠깐 멈추기"), Binding { plop.work.isPaused } set: { plop.hold($0) }, .hold).here("hold")
+        let isHeld = plop.work.isPaused
+        SwitchRow(
+            say("잠깐 멈추기"), Binding { isHeld } set: { plop.hold($0) }, .hold,
+            sub: !isMac ? nil : isHeld ? say("맡긴 일은 멈춘 자리에서 기다려요. 끄면 바로 이어서 해요.") : say("켜면 새 일을 시작하지 않아요. 하던 일은 마저 끝내요."),
+            warning: isMac && isHeld ? say("새 일을 시작하지 않아요.") : nil
+        )
+        .here("hold")
         if let awake = plop.gear.awake.value, plop.gear.machine.value?.skills.contains(.awake) == true {
-            SwitchRow(say("일하는 동안 Mac 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) }, .sleep).here("awake")
+            SwitchRow(
+                say("일하는 동안 Mac 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) }, .sleep,
+                sub: !isMac ? nil : awake.isOn && awake.isHolding && !awake.isAlways ? say("진행 중 · 잠자기 방지") : say("작업 중에만 적용")
+            )
+            .here("awake")
             if awake.isOn, Taste.isMac { always(awake) }
         }
     }
 
     private func always(_ awake: Awake) -> some View {
-        SwitchRow(say("plop 켜진 동안 늘 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("배터리를 더 써요")).here("always")
+        SwitchRow(say("plop 켜진 동안 늘 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("아이폰으로 밖에서 이을 때 켜 두세요. 배터리를 더 써요"))
+            .here("always")
     }
 }
 
@@ -197,7 +208,7 @@ private struct PassGroup: View {
             }
             if hasKept, !isTyping {
                 Row(say("저장한 암호 지우기"), .trash, action: { isAsking = true })
-                    .confirm($isAsking, say("암호를 지울까요? 다음부터는 직접 넣어요."), yes: say("지우기")) {
+                    .confirm($isAsking, say("암호를 지울까요?"), about: say("다음부터는 직접 넣어요."), yes: say("지우기")) {
                         Far.PassBox.forget(plop.id)
                         hasKept = false
                         plop.remark(say("지웠어요"))

@@ -36,19 +36,19 @@ struct DrawerUse {
     }
 
     private static func line(_ plan: Usage.Plan) -> Line? {
+        if let back = plan.restsUntil {
+            let label = say("\(Moment.brief(back))에 새로")
+            return Line(id: plan.id, ai: plan.ai, share: 1, label: label, value: nil, words: say("\(plan.name), 한도에 닿았어요, \(label)"))
+        }
         let windows = plan.windows.filter { $0.group == nil }
         if let top = windows.max(by: { $0.share < $1.share }) {
-            if plan.isWaiting, let back = top.resets {
-                let label = say("\(Moment.next(back))에 새로")
-                return Line(id: plan.id, ai: plan.ai, share: 1, label: label, value: nil, words: say("\(plan.name), 한도에 닿았어요, \(label)"))
-            }
             let all = windows.map { "\($0.name) \(percent($0.share))" }
             return Line(
                 id: plan.id, ai: plan.ai, share: top.share, label: top.name, value: percent(top.share),
                 words: ([plan.name] + all).joined(separator: ", "))
         }
-        guard plan.kind == .key, let cost = plan.cost, cost > 0 else { return nil }
-        let label = say("이번 달 약 \(cost.formatted(.currency(code: "USD")))")
+        guard plan.kind == .key else { return nil }
+        let label = plan.cost.map { say("이번 달 약 \($0.formatted(.currency(code: "USD")))") } ?? say("이번 달 \((plan.tokens ?? 0).formatted(.number.notation(.compactName))) 토큰")
         return Line(id: plan.id, ai: plan.ai, share: nil, label: label, value: nil, words: "\(plan.name), \(label)")
     }
 
