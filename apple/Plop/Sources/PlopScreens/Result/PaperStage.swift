@@ -201,6 +201,8 @@ struct DocInline: View {
     let show: Show
     /// 화면 위에 이미 적힌 요약. 글이 같은 말로 시작하면 되풀이하지 않는다.
     let told: String?
+    /// 글이 제 이름을 모를 때(파일 그대로) 부르는 이름. 본체가 덩이로 준 글에는 이름이 들어 있다.
+    let name: String?
     @Environment(Plop.self) private var plop
     @State private var writing: Writing?
     @State private var fault: Fault?
@@ -218,6 +220,7 @@ struct DocInline: View {
                 PlopDesign.Mark.running
             }
         }
+        .textLook(.document)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: show.id) { await load() }
@@ -226,7 +229,11 @@ struct DocInline: View {
     private func load() async {
         guard let media = show.media else { return }
         fault = nil
-        do throws(Fault) { writing = await Writing.open(try await plop.media.data(media.writing)).without([told].compactMap(\.self)) } catch { fault = error }
+        do throws(Fault) {
+            var read = await Writing.open(try await plop.media.data(media.writing))
+            read.title = read.title ?? name
+            writing = read.without([told].compactMap(\.self))
+        } catch { fault = error }
     }
 }
 

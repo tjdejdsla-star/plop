@@ -86,10 +86,16 @@ public extension Look {
         body: TypeStep.body.size, leading: pick(23 / 15, 25 / 16), radius: 12
     )
 
-    /// 온 화면으로 읽는 문서 한 편.
-    static let sheet: Look = {
+    /// 결과 화면의 카드 아래에 이어지는 문서.
+    static let document: Look = {
         var look = Look.plop
         (look.body, look.leading) = (15.5, pick(25, 26) / 15.5)
+        return look
+    }()
+
+    /// 온 화면으로 읽는 문서 한 편.
+    static let sheet: Look = {
+        var look = Look.document
         look.title = .init(22, .semibold)
         return look
     }()
