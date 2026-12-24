@@ -91,7 +91,7 @@ private struct ResultMore: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let more = outcome?.report?.more, !more.isEmpty { Fold(say("더 알아둘 것 \(more.count)가지")) { lines(more) } }
-            Fold(say("과정 보기")) { VStack(alignment: .leading, spacing: 18) { story } }
+            Fold(say("과정 보기"), isOpen: Taste.opensSteps) { VStack(alignment: .leading, spacing: 18) { story } }
         }
     }
 
@@ -160,10 +160,11 @@ private extension Review {
 struct Fold<Inside: View>: View {
     private let title: String
     private let inside: Inside
-    @State private var open = false
+    @State private var open: Bool
 
-    init(_ title: String, @ViewBuilder inside: () -> Inside) {
+    init(_ title: String, isOpen: Bool = false, @ViewBuilder inside: () -> Inside) {
         self.title = title
+        _open = State(initialValue: isOpen)
         self.inside = inside()
     }
 

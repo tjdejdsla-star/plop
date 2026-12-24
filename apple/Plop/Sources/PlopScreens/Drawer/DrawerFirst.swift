@@ -50,7 +50,7 @@ struct DrawerFirst: View {
     private func line(_ words: String, isDone: Bool, press: @escaping () -> Void) -> some View {
         Button(action: press) {
             HStack(spacing: 10) {
-                Circle().strokeBorder(isDone ? Tone.strong : Tone.trace, lineWidth: 1.5)
+                Circle().strokeBorder(isDone ? Tone.strong : Tone.faint.opacity(0.7), lineWidth: 1.5)
                     .overlay {
                         if isDone { Circle().fill(Tone.strong).overlay { Glyph(.check, 8, .heavy).foregroundStyle(Tone.inverse) } }
                     }

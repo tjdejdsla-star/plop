@@ -38,7 +38,7 @@ private struct Stage: Identifiable {
             let worker = step.worker ?? page.job.worker
             return Stage(
                 id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error, about: step.why, inner: step.inner,
-                notes: page.notes.filter { ($0.step ?? now) == index }.map { Note(id: $0.id, at: $0.at.map(Moment.tick), text: $0.text) },
+                notes: page.notes.filter { ($0.step ?? now) == index }.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) },
                 job: step.canEdit ? step.job : nil, worker: worker)
         }
     }
@@ -115,7 +115,7 @@ private struct StageRow: View {
             StageSign(state: stage.state).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 Text(stage.title).type(.plain, isNow ? .semibold : .regular).foregroundStyle(stage.state == .ahead ? Tone.faint : Tone.strong)
-                if isNow, !isOpen, let line = stage.error ?? stage.notes.last?.text ?? now { Text(line).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
+                if isNow, !isOpen, let line = stage.error ?? stage.notes.last?.text ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)

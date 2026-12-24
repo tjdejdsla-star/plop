@@ -10,11 +10,11 @@ private struct Feel<T: Equatable>: ViewModifier {
     @Environment(\.touches) private var touches
 
     func body(content: Content) -> some View {
-        content.sensoryFeedback(trigger: trigger) { _, _ in touches ? .impact(flexibility: .soft, intensity: 0.45) : nil }
+        content.sensoryFeedback(trigger: trigger) { _, _ in touches > 0 ? .impact(flexibility: .soft, intensity: min(1, 0.45 * touches)) : nil }
     }
 }
 
 public extension EnvironmentValues {
-    /// 설정에서 진동을 껐으면 거짓.
-    @Entry var touches = true
+    /// 톡의 세기. 설정에서 진동을 껐으면 0.
+    @Entry var touches = 1.0
 }

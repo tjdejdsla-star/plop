@@ -1,36 +1,33 @@
 import Foundation
 import Observation
 import PlopData
+import PlopDesign
 import PlopStore
 import PlopText
 
-/// 지난 대화를 화면에 늘어놓은 것: 어느 묶음을 펼쳤고, 무엇을 찾고 있나.
+/// 지난 대화를 화면에 늘어놓은 것: 오간 말이 이어져 있고, 찾는 중이면 찾은 말만 남는다.
 @Observable final class RecordBook {
     enum Line: Identifiable, Equatable {
-        case day(String)
-        case closed(RecordPile)
-        /// 펼친 묶음의 머리. 맨 끝 묶음은 접지 않는다.
-        case open(RecordPile, isLast: Bool)
-        case talk(Talk)
-        /// 찾은 말. 누르면 그 묶음이 펼쳐진다.
-        case hit(Talk, pile: Int)
+        /// gap 은 앞의 말과 벌어지는 만큼.
+        case turn(RecordTurn, gap: CGFloat)
+        /// 찾은 말. 누르면 그 자리로 간다.
+        case hit(Talk)
 
         var id: String {
             switch self {
-            case .day(let name): "day:\(name)"
-            case .closed(let pile), .open(let pile, _): "pile:\(pile.id)"
-            case .talk(let talk): RecordBook.id(talk.id)
-            case .hit(let talk, _): "hit:\(talk.id)"
+            case .turn(let turn, _): RecordBook.id(turn.id)
+            case .hit(let talk): "hit:\(talk.id)"
             }
         }
     }
 
     private(set) var lines: [Line] = []
     var text = "" { didSet { if text != oldValue { arrange() } } }
-    var isEmpty: Bool { piles.isEmpty }
+    var isEmpty: Bool { turns.isEmpty }
+    /// 맨 끝의 말. "답변 끝"은 여기에만 적는다.
+    var last: Int? { turns.last?.id }
 
-    private var piles: [RecordPile] = []
-    @ObservationIgnored private var opened: Set<Int> = []
+    private var turns: [RecordTurn] = []
     @ObservationIgnored private var hays: [Int: (text: String, hay: Sift.Hay)] = [:]
     @ObservationIgnored private var written: [Int: (text: String, writing: Writing)] = [:]
     @ObservationIgnored private var growing: [Int: Live] = [:]
@@ -38,58 +35,27 @@ import PlopText
     static func id(_ talk: Int) -> String { "talk:\(talk)" }
 
     func take(_ rows: [Home.Row], cuts: Set<Int>) {
-        let new = RecordPile.all(rows, cuts: cuts)
-        guard new != piles else { return }
-        piles = new
+        let new = RecordTurn.all(rows, cuts: cuts)
+        guard new != turns else { return }
+        turns = new
         arrange()
-    }
-
-    func toggle(_ pile: Int) {
-        if opened.remove(pile) == nil { opened.insert(pile) }
-        arrange()
-    }
-
-    /// 찾던 것을 거두고 그 말이 있는 묶음을 편다.
-    func open(_ pile: Int) {
-        opened.insert(pile)
-        text = ""
     }
 
     private func arrange() {
-        let sift = Sift(text)
-        var out: [Line] = [], day: String?
-        for pile in piles {
-            let found = sift.map { sift in pile.talks.filter { sift.finds(hay($0)) }.map { Line.hit($0, pile: pile.id) } }
-            if found?.isEmpty == true { continue }
-            if pile.day != day { out.append(.day(pile.day)) }
-            day = pile.day
-            if let found { out += found } else { out += spread(pile) }
+        let new: [Line]
+        if let sift = Sift(text) {
+            new = turns.map(\.talk).filter { sift.finds(hay($0)) }.map(Line.hit)
+        } else {
+            new = turns.indices.map { i in .turn(turns[i], gap: i == 0 ? 0 : Self.gap(turns[i - 1].talk, turns[i].talk)) }
         }
-        if lines != out { lines = out }
+        if lines != new { lines = new }
     }
 
-    private func spread(_ pile: RecordPile) -> [Line] {
-        let isLast = pile.id == piles.last?.id
-        guard isLast || opened.contains(pile.id) else { return [.closed(pile)] }
-        return [.open(pile, isLast: isLast)] + Self.merge(pile.talks).map(Line.talk)
-    }
-
-    /// 한 묶음에서 같은 스레드의 소식은 처음 자리에 한 줄로 모으고, 내용은 가장 나중 것으로 바꾼다.
-    private static func merge(_ talks: [Talk]) -> [Talk] {
-        var out: [Talk] = [], seats: [Int: Int] = [:]
-        for talk in talks {
-            guard talk.kind != .me, !talk.isAnswer, let thread = talk.place?.id else {
-                out.append(talk)
-                continue
-            }
-            if let seat = seats[thread] {
-                out[seat].place = talk.place
-            } else {
-                seats[thread] = out.count
-                out.append(talk)
-            }
-        }
-        return out
+    /// 같은 쪽이 잇달아 말하면 가깝게, 쪽이 바뀌면 넉넉히. 일로 간 줄의 앞뒤는 더 넉넉히.
+    private static func gap(_ before: Talk, _ now: Talk) -> CGFloat {
+        if before.isTrace { return now.isTrace ? 16 : RecordGap.turn }
+        if now.isTrace { return before.kind == .me ? 27 : 20 }
+        return before.kind == now.kind ? RecordGap.same : RecordGap.turn
     }
 
     private func hay(_ talk: Talk) -> Sift.Hay {
@@ -116,4 +82,14 @@ import PlopText
         growing[talk.id] = new
         return new
     }
+}
+
+enum RecordGap {
+    static let same: CGFloat = pick(22, 18)
+    static let turn: CGFloat = pick(34, 30)
+}
+
+extension Talk {
+    /// 말풍선이 아니라 한 줄로 놓이는 것: 일로 간 말, 이어 붙인 말, 소식.
+    var isTrace: Bool { kind != .me && (isHanded || (kind != .plop && place != nil)) }
 }

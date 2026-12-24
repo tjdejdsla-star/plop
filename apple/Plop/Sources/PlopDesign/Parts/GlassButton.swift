@@ -18,6 +18,7 @@ public struct GlassButton: View {
     private let action: () -> Void
     @State private var taps = 0
     @Environment(\.glassRoom) private var room
+    @Environment(\.rowRoom) private var row
 
     /// 글 단추. wide 면 자리를 가득 채운다. number 는 이름 뒤에 옅게 적는 글쇠.
     public init(
@@ -69,7 +70,7 @@ public struct GlassButton: View {
             HStack(spacing: size == .small ? 5 : 7) {
                 if let icon { Glyph(icon, metric.icon, .semibold) }
                 Text(title)
-                    .type(metric.step, size == .small ? .medium : .semibold)
+                    .type(metric.step, size == .small && !isInRow ? .medium : .semibold)
                     .multilineTextAlignment(.center)
                     .lineLimit(wide ? 2 : 1)
                     .minimumScaleFactor(0.8)
@@ -83,9 +84,12 @@ public struct GlassButton: View {
         }
     }
 
+    /// 설정의 줄 안에 든 작은 단추. 줄이 높아지지 않게 한 둘레 낮다.
+    private var isInRow: Bool { !isMac && row == .card && size == .small }
+
     private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
-        case .small: pick((28, 11, .sub, 11), (32, 14, .sub, 12))
+        case .small: pick((28, 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 12))
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))

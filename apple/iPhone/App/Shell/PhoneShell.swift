@@ -109,7 +109,7 @@ struct PhoneShell: View {
         knock = nil
         drawer.close()
         switch new {
-        case .place(let place): paths.go(place)
+        case .place(let place): paths.land(place)
         case .pair, .torn: paths.go(.pair)
         case .write(let text):
             paths.go(.home)

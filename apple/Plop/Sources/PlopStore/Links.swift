@@ -100,6 +100,9 @@ import PlopLink
 
     // MARK: 알림
 
+    /// 본체가 이 기기를 부르는 번호. 아직 받지 못했으면 nil.
+    public var pushName: String? { push?.token.map { String(format: "%02x", $0) }.joined() }
+
     /// iOS 가 준 기기 번호. 켤 때마다 온다. 짝지은 컴퓨터마다 이어지는 대로 알린다.
     public func push(_ token: Data, sandbox: Bool) {
         push = (token, sandbox)

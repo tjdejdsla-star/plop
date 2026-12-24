@@ -103,7 +103,7 @@ private struct Talk: View {
         }
         .scrollTargetLayout()
         .padding(.top, 6)
-        .padding(.bottom, 20)
+        .padding(.bottom, pick(20, 12))
         .talkWidth()
         .animation(Move.small, value: turn?.id)
     }

@@ -3,46 +3,38 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 얼마나 썼고 언제 다시 차나.
+/// 얼마나 썼고 언제 다시 차나. 한 겹 아래에 쓴 양이 있다.
 struct UsagePage: View {
-    enum Part: String { case limits, spent }
+    @Environment(\.settingAt) private var at
 
     var body: some View {
-        SettingParts(say("사용량"), [Choice(Part.limits, say("한도")), Choice(.spent, say("쓴 양"))]) { part in
-            switch part {
-            case .limits: LimitPart()
-            case .spent: SpentPart()
-            }
-        }
+        if at == "/spent" { SettingPage(say("쓴 양")) { SpentPart() } } else { UsageHome() }
     }
 }
 
-// MARK: - 한도
-
-private struct LimitPart: View {
+private struct UsageHome: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
-        if let usage = plop.settings.usage {
-            if let reach = usage.reach {
-                HStack(spacing: Space.small) {
-                    EngineDot(reach.ai.dot)
-                    Text(reach.text).type(.sub).foregroundStyle(Tone.muted)
+        SettingPage(Place.Setting.usage.title) {
+            if let usage = plop.settings.usage {
+                plans(usage)
+                if !plop.settings.redo.isEmpty { RedoGroup(all: plop.settings.redo) }
+                SettingFold(holding: ["read"]) {
+                    SettingGroup {
+                        Row(say("쓴 양"), opens: true, action: { go(.settings(.usage, at: "/spent")) })
+                        SwitchRow(
+                            say("사용량 읽어 오기"), Binding { !usage.isOff } set: { plop.readUsage($0) }, sub: say("끄면 한도에 닿기 전에 알 수 없어요")
+                        )
+                        .here("read")
+                    }
                 }
-                .padding(.horizontal, Space.row)
+            } else {
+                Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
             }
-            plans(usage)
-            if !plop.settings.redo.isEmpty { RedoGroup(all: plop.settings.redo) }
-            SettingGroup {
-                Row(say("사용량 아끼기"), sub: say("쉬운 일은 가벼운 모델로"), opens: true, action: { go(.settings(.ai, at: "roles.saving")) })
-                SwitchRow(
-                    say("사용량 읽어 오기"), Binding { !usage.isOff } set: { plop.readUsage($0) }, sub: say("끄면 한도에 닿기 전에 알 수 없어요")
-                )
-                .here("limits.read")
-            }
-        } else {
-            Rows { SkeletonRows(4) }
+        } tail: {
+            BarButton(.retry, say("새로 고침")) { plop.refreshUsage() }
         }
     }
 
@@ -52,67 +44,75 @@ private struct LimitPart: View {
         if usage.isOff {
             Blank(say("사용량을 읽지 않고 있어요"), .gauge)
         } else if seen.isEmpty {
-            Blank(say("아직 읽어 온 사용량이 없어요"), .gauge, sub: say("AI 가 일을 하나 하고 나면 보여요.")) { refresh }
+            Blank(say("아직 읽어 온 사용량이 없어요"), .gauge, sub: say("AI 가 일을 하나 하고 나면 보여요."))
         } else {
-            VStack(alignment: .leading, spacing: Space.small) {
-                SectionHead(say("AI 마다")) { refresh }.padding(.horizontal, Space.row)
-                ForEach(seen) { PlanCard(plan: $0) }
-            }
-            .here("limits.plans")
+            ForEach(seen) { plan in PlanGroup(plan: plan, reach: usage.reach?.ai == plan.ai ? usage.reach?.text : nil) }.here("limits")
         }
     }
-
-    private var refresh: some View { GlassButton(say("새로 고침"), .retry, size: .small) { plop.refreshUsage() } }
 }
 
-/// AI 하나의 한도들.
-private struct PlanCard: View {
+/// AI 하나의 한도들. 첫 줄이 이름이고 그 아래가 이번 주, 5시간, 모델 차례다.
+private struct PlanGroup: View {
     let plan: Usage.Plan
+    let reach: String?
 
     var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: Space.large) {
-                HStack(spacing: Space.small) {
-                    EngineDot(plan.ai.dot).accessibilityHidden(true)
-                    Text(plan.name).type(.row, .semibold).foregroundStyle(Tone.strong)
-                    Spacer(minLength: Space.small)
-                    if let kind = plan.plan { Text(kind).type(.sub).foregroundStyle(Tone.faint) }
-                }
-                ForEach(plan.windows) { WindowBar(window: $0) }
-                if let cost = plan.cost {
-                    HStack {
-                        Text(say("이번 달")).type(.sub).foregroundStyle(Tone.muted)
-                        Spacer()
-                        Text(cost, format: .currency(code: "USD")).type(.sub).foregroundStyle(Tone.text)
-                    }
-                }
-                if let line = plan.line { Text(line).type(.sub).foregroundStyle(Tone.faint) }
+        SettingGroup {
+            Row(plan.name) { EngineDot(plan.ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true) } tail: {
+                if isFull { Text(say("한도에 닿았어요")).type(.sub, .semibold).foregroundStyle(Tone.strong) }
+            }
+            ForEach(windows) { WindowBar(window: $0) }
+            if let cost = plan.cost { Row(say("이번 달"), note: cost.formatted(.currency(code: "USD"))) }
+            if let line = reach ?? plan.line {
+                Text(line).type(.sub).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.row).padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
+
+    private var isFull: Bool { plan.windows.contains { $0.group == nil && $0.share >= 1 } }
+
+    private var windows: [Usage.Window] {
+        plan.windows.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// 묶음이 없는 것 가운데 5시간이 아닌 것이 이번 주다.
+    private func rank(_ window: Usage.Window) -> Int { window.group != nil ? 2 : window.isShort ? 1 : 0 }
+}
+
+private extension Usage.Window {
+    /// 몇 시간마다 차는 것인지. 하루를 넘는 이름에는 숫자가 없다.
+    var isShort: Bool { name.first?.isNumber == true }
 }
 
 private struct WindowBar: View {
     let window: Usage.Window
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(name).type(.sub).foregroundStyle(Tone.muted)
+                Text(name).type(.row).foregroundStyle(Tone.text)
                 Spacer(minLength: Space.small)
-                Text(window.share, format: .percent.precision(.fractionLength(0))).type(.sub, .medium).foregroundStyle(Tone.strong)
+                Text(window.share, format: .percent.precision(.fractionLength(0))).type(.value, .semibold).foregroundStyle(Tone.strong).monospacedDigit()
             }
-            ShareBar(window.share)
-            if let line { Text(line).type(.sub).foregroundStyle(Tone.faint) }
+            ShareBar(window.share).padding(.top, 12).padding(.bottom, 9)
+            Text(line).type(.sub).foregroundStyle(Tone.faint)
         }
+        .padding(.horizontal, Space.row)
+        .padding(.vertical, 15)
         .accessibilityElement(children: .combine)
     }
 
-    private var name: String { [window.name, window.group].compactMap(\.self).joined(separator: " · ") }
-    private var line: String? {
-        let resets = window.resets.map { say("\(Moment.next($0))에 다시 차요") }
-        if window.share >= 1 { return [say("다 썼어요"), resets].compactMap(\.self).joined(separator: " · ") }
-        return [window.forecast, resets].compactMap(\.self).joined(separator: " · ")
+    /// 모델만 따로 재는 이번 주는 모델의 이름만 적는다.
+    private var name: String {
+        guard let group = window.group else { return window.name }
+        return window.isShort ? say("\(window.name) 한도 · \(group)") : group
+    }
+
+    private var line: String {
+        let opens = window.resets.map { Moment.opens($0) } ?? (window.isShort ? say("5시간마다 풀려요") : say("매주 풀려요"))
+        return [window.share < 1 ? window.forecast : nil, opens].compactMap(\.self).joined(separator: " · ")
     }
 }
 
@@ -123,7 +123,7 @@ struct ShareBar: View {
     init(_ share: Double) { self.share = min(1, max(0, share)) }
 
     var body: some View {
-        Capsule().fill(Tone.line).frame(height: 6)
+        Capsule().fill(Tone.fill).frame(height: 6)
             .overlay {
                 GeometryReader { space in
                     Capsule().fill(Tone.strong).frame(width: share > 0 ? max(6, space.size.width * share) : 0)
@@ -134,26 +134,32 @@ struct ShareBar: View {
     }
 }
 
-/// 한도 때문에 다른 AI 가 대신 한 일들.
+/// 한도 때문에 다른 AI 가 대신 한 일들. 넷이 넘으면 셋만 보인다.
 private struct RedoGroup: View {
     let all: [Redo]
     @Environment(Plop.self) private var plop
+    @State private var showsAll = false
 
     var body: some View {
-        SettingGroup(say("대신 한 일"), hint: say("원래 맡을 AI 의 사용량이 다시 차면 다시 맡길 수 있어요.")) {
-            ForEach(all) { redo in
-                Row(redo.title, sub: line(redo)) {} tail: {
-                    GlassButton(say("그대로 두기"), size: .small) { plop.redo(redo.id, again: false) }
-                    if redo.isReady { GlassButton(say("다시 하기"), size: .small) { plop.redo(redo.id, again: true) } }
+        SettingGroup(say("되풀이하는 일")) {
+            ForEach(showsAll ? all : Array(all.prefix(3))) { redo in
+                Row(redo.title, sub: redo.did.map { say("\($0) 가 대신 했어요") }) { EmptyView() } tail: {
+                    if redo.isReady {
+                        GlassButton(say("다시 하기"), nil, .main, size: .small) { plop.redo(redo.id, again: true) }
+                    } else {
+                        Text(redo.when.map { say("\($0)에 풀려요") } ?? say("아직 한도 안")).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
+                    }
                 }
             }
+            if all.count > 3 {
+                Row(showsAll ? say("접기") : say("모두 보기"), note: showsAll ? nil : say("\(all.count)개"), action: { withAnimation(Move.small) { showsAll.toggle() } }) {
+                    EmptyView()
+                } tail: { Glyph(.down, 10, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(showsAll ? 180 : 0)) }
+            }
+        } tail: {
+            WordButton(say("모두 두기"), step: .sub) { for redo in all { plop.redo(redo.id, again: false) } }
         }
-        .here("limits.redo")
-    }
-
-    private func line(_ redo: Redo) -> String? {
-        let did = redo.did.map { say("\($0)이 했어요") }
-        return [did, redo.isReady ? nil : redo.when].compactMap(\.self).joined(separator: " · ")
+        .here("redo")
     }
 }
 
@@ -161,9 +167,9 @@ nonisolated extension SettingItem {
     static var usage: [SettingItem] {
         [
             SettingItem(.usage, at: "limits", say("AI 마다의 한도"), say("5시간 이번 주 남은 양 다시 차는 때 리셋 구독")),
-            SettingItem(.usage, at: "limits.redo", say("대신 한 일"), say("다시 하기 다른 AI 한도")),
-            SettingItem(.usage, at: "limits.read", say("사용량 읽어 오기"), say("끄기 켜기 새로 고침")),
-            SettingItem(.usage, at: "spent", say("쓴 양"), say("날마다 모델 프로젝트 통계 토큰 그래프")),
+            SettingItem(.usage, at: "redo", say("되풀이하는 일"), say("다시 하기 다른 AI 한도 대신 한 일")),
+            SettingItem(.usage, at: "read", say("사용량 읽어 오기"), say("끄기 켜기 새로 고침")),
+            SettingItem(.usage, at: "/spent", say("쓴 양"), say("날마다 모델 프로젝트 통계 토큰 그래프")),
         ]
     }
 }

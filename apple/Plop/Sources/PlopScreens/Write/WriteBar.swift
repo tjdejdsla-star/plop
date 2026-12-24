@@ -88,6 +88,11 @@ private struct WriteBox: View {
     @ViewBuilder private var lead: some View {
         AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
         if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+        #if os(iOS)
+        if case .room(let name) = pen.target, !tape.isOn {
+            ComposerTool(say("스레드에 나눠 맡기기"), action: { go(.room(name, .hand)) }) { Glyph(.branch, 18, .medium).foregroundStyle(Tone.strong) }
+        }
+        #endif
     }
 
     @ViewBuilder private var field: some View {
@@ -204,6 +209,11 @@ private struct WriteBox: View {
     // MARK: 누르기
 
     private func open() {
+        // 사진을 찍을 때만: 이 글을 쳐 둔 모습으로 연다
+        if let typed = UserDefaults.standard.string(forKey: "typed"), pen.isEmpty {
+            pen.text = typed
+            pen.isTyping = true
+        }
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened

@@ -89,7 +89,7 @@ public struct Notice: Readable {
             case .each: say("하나씩")
             case .group: say("묶어서")
             case .brief: say("하루 한 번")
-            case .off: say("끄기")
+            case .off: say("끔")
             }
         }
     }
@@ -99,11 +99,18 @@ public struct Notice: Readable {
 
         public var name: String {
             switch self {
-            case .away: say("plop 을 안 볼 때")
-            case .always: say("늘")
-            case .off: say("끄기")
+            case .away: say("Mac 안 쓸 때만")
+            case .always: say("항상")
+            case .off: say("끔")
             }
         }
+    }
+
+    /// 기기 하나가 받을 것.
+    public enum Take: String, Sendable, CaseIterable {
+        case all, mine = "me"
+
+        public var name: String { self == .all ? say("모두") : say("내 차례만") }
     }
 
     public enum Sound: String, Sendable, CaseIterable {
@@ -113,7 +120,7 @@ public struct Notice: Readable {
             switch self {
             case .all: say("모두")
             case .ask: say("내 차례만")
-            case .off: say("끄기")
+            case .off: say("끔")
             }
         }
     }
@@ -274,9 +281,9 @@ public enum Depth: String, Sendable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .easy: say("쉽게")
-        case .mid: say("보통")
-        case .pro: say("자세히")
+        case .easy: say("요약")
+        case .mid: say("파일명 포함")
+        case .pro: say("전체 정보")
         }
     }
 }

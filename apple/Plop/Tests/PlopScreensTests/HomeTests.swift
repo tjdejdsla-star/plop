@@ -96,6 +96,19 @@ import Testing
     @Test func words_that_became_work_are_not_an_answer() throws {
         let moved = try talk(["id": 1, "role": "hub", "text": "바로 시작할게요.", "done": true, "extra": ["moved": ["to": "task", "jobs": [3]]], "thread": ["id": 4]])
         #expect(!moved.isAnswer)
+        #expect(moved.isHanded)
+    }
+
+    @Test func what_i_pointed_at_and_the_project_are_taken_off_my_words() throws {
+        let mine = try talk(["id": 1, "role": "me", "text": "> 세 곳이에요.\n\n둘째가 좋아\n(프로젝트: 가을 여행)"])
+        #expect((mine.quote, mine.text, mine.topic) == ("세 곳이에요.", "둘째가 좋아", "가을 여행"))
+        #expect(try talk(["id": 2, "role": "me", "text": "비 와? (내일)"]).text == "비 와? (내일)")
+    }
+
+    @Test func an_answer_that_also_started_work_is_still_an_answer() throws {
+        let both = try talk(["id": 1, "role": "hub", "text": "화요일이에요. 표도 만들게요.", "done": true, "extra": ["then": ["jobs": [3]]]])
+        #expect(both.isAnswer)
+        #expect(!both.isHanded)
     }
 
     @Test func a_warning_without_an_ai_is_not_an_answer() throws {
@@ -109,7 +122,7 @@ import Testing
     }
 }
 
-/// 지난 대화를 묶는 법과 찾는 법.
+/// 지난 대화를 잇는 법과 찾는 법.
 @Suite struct RecordTests {
     private func talk(_ id: Int, _ role: String, _ text: String, _ day: String, _ time: String) -> Home.Row {
         .talk(Talk(["id": .int(id), "role": .string(role), "text": .string(text), "day": .string(day), "at": .string(time), "done": true])!)
@@ -123,37 +136,40 @@ import Testing
         ]
     }
 
-    @Test func a_long_rest_and_a_new_day_start_a_new_pile() {
-        let piles = RecordPile.all(rows)
-        #expect(piles.map(\.id) == [1, 3, 5])
-        #expect(piles.map(\.day) == ["어제", "어제", "오늘"])
-        #expect(piles[1].title == "전시 알려 줘")
-        #expect(piles[1].last == "세 곳이에요.")
+    private func timed(_ turns: [RecordTurn]) -> [Int] { turns.filter { $0.time != nil }.map(\.id) }
+
+    @Test func the_time_is_written_after_a_long_rest_and_on_a_new_day() {
+        #expect(RecordTurn.all(rows).map(\.id) == [1, 2, 3, 4, 5, 6])
+        #expect(timed(RecordTurn.all(rows)) == [1, 3, 5])
     }
 
-    @Test func starting_fresh_cuts_the_pile() {
-        #expect(RecordPile.all(rows, cuts: [5]).map(\.id) == [1, 3, 5, 6])
+    @Test func starting_fresh_writes_the_time_again() {
+        #expect(timed(RecordTurn.all(rows, cuts: [5])) == [1, 3, 5, 6])
     }
 
-    @Test func only_the_last_pile_is_open_at_first() {
+    @Test func the_same_answer_twice_in_a_row_is_one_line() {
+        let twice = [talk(1, "me", "표", "2026-10-15", "08:00"), talk(2, "hub", "바로 시작할게요.", "2026-10-15", "08:01"), talk(3, "hub", "바로 시작할게요.", "2026-10-15", "08:01")]
+        #expect(RecordTurn.all(twice).map(\.id) == [1, 3])
+    }
+
+    @Test func words_stand_closer_when_one_side_goes_on() {
         let book = RecordBook()
-        book.take(rows, cuts: [])
-        #expect(book.lines.map(\.id) == ["day:어제", "pile:1", "pile:3", "day:오늘", "pile:5", "talk:5", "talk:6"])
-        book.toggle(1)
-        #expect(book.lines.map(\.id).prefix(4) == ["day:어제", "pile:1", "talk:1", "talk:2"])
-        book.toggle(1)
-        #expect(!book.lines.map(\.id).contains("talk:1"))
+        book.take([talk(1, "me", "비 와?", "2026-10-15", "08:00"), talk(2, "me", "내일은?", "2026-10-15", "08:01"), talk(3, "hub", "안 와요.", "2026-10-15", "08:01")], cuts: [])
+        let gaps = book.lines.compactMap { line -> CGFloat? in
+            guard case .turn(_, let gap) = line else { return nil }
+            return gap
+        }
+        #expect(gaps == [0, RecordGap.same, RecordGap.turn])
     }
 
-    @Test func finding_shows_only_the_words_and_opens_their_pile() {
+    @Test func finding_shows_only_the_words() {
         let book = RecordBook()
         book.take(rows, cuts: [])
         book.text = "전시"
-        #expect(book.lines.map(\.id) == ["day:어제", "hit:3"])
+        #expect(book.lines.map(\.id) == ["hit:3"])
         book.text = "없는 말"
         #expect(book.lines.isEmpty)
-        book.open(3)
-        #expect(book.text.isEmpty)
+        book.text = ""
         #expect(book.lines.map(\.id).contains("talk:3"))
     }
 
