@@ -48,7 +48,7 @@ struct SaveLine: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(minHeight: 44)
-        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
 

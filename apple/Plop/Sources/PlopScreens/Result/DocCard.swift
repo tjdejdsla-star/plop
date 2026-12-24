@@ -39,7 +39,7 @@ struct DocCard: View {
             .padding(pick(20, 16))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Tone.card, in: shape)
-            .overlay { shape.strokeBorder(Tone.line, lineWidth: 1) }
+            .overlay { shape.strokeBorder(CardInk.line, lineWidth: 1) }
             .contentShape(shape)
         }
         .buttonStyle(DimStyle())
@@ -76,7 +76,7 @@ private struct BlockLine: View {
         case .code(let code): Text(code.text).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(CardInk.soft).lineLimit(lines)
         case .table(let table): sheet(table)
         case .paragraph where block.quote > 0:
-            words(block.plain).foregroundStyle(CardInk.mute).padding(.leading, 10).overlay(alignment: .leading) { bar(Tone.line, 1.5) }
+            words(block.plain).foregroundStyle(CardInk.mute).padding(.leading, 10).overlay(alignment: .leading) { bar(CardInk.line, 1.5) }
         case .rule, .picture: EmptyView()
         case .paragraph, .math, .chart: words(block.plain, leading: pick(4, 6)).foregroundStyle(CardInk.soft)
         }
@@ -111,7 +111,7 @@ private struct BlockLine: View {
             words(note.text.plain).foregroundStyle(CardInk.soft)
         }
         .padding(.leading, 12)
-        .overlay(alignment: .leading) { bar(note.kind == .key ? Tone.strong : Tone.line, 2) }
+        .overlay(alignment: .leading) { bar(note.kind == .key ? Tone.strong : CardInk.line, 2) }
     }
 
     private func list(_ steps: [Block.Step]) -> some View {

@@ -108,13 +108,13 @@ struct SoundStage: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            Circle().fill(Tone.fill).strokeBorder(Tone.line, lineWidth: 1).frame(width: 84, height: 84)
+            Circle().fill(Tone.well).strokeBorder(CardInk.line, lineWidth: 1).frame(width: 84, height: 84)
                 .overlay { Glyph(.wave, 32, .light).foregroundStyle(Tone.strong) }
             VStack(spacing: 6) {
                 Text(name).type(.head).foregroundStyle(Tone.strong).multilineTextAlignment(.center).lineLimit(2)
                 if let ending {
                     Text(verbatim: ending).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Tone.muted)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Tone.fill, in: Capsule())
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Tone.well, in: Capsule())
                 }
             }
             .padding(.horizontal, 28)

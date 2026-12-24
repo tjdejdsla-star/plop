@@ -42,6 +42,7 @@ struct AsidePane: View {
             }
         }
         .environment(\.go, Go { studio.goFromAside($0, plop) })
+        .environment(\.jot, Jot { studio.jot($0, about: $1, plop) })
         .tells(told, $telling)
     }
 
@@ -92,7 +93,7 @@ struct AsidePane: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
-            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(seen.job) }.disabled(seen.job == nil)
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(thread, seen.job) }.disabled(seen.job == nil)
             if manner == .detail || look.job != nil {
                 DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
                     studio.aside.hold(look.job == nil ? seen.job : nil, thread)
@@ -110,8 +111,9 @@ struct AsidePane: View {
         .background(Tone.side)
     }
 
-    private func reload(_ job: Int?) {
+    private func reload(_ thread: Int, _ job: Int?) {
         round += 1
+        if studio.aside.look(thread).part == .files { plop.files.walk(in: "thread:\(line(thread, job)?.id ?? thread)").reload() }
         if let job { Task { await plop.work.page(job: job).reload() } }
     }
 
@@ -238,15 +240,9 @@ struct AsidePart: View {
         case .changes:
             if let job = seen.job { ChangesView(job: job) } else { none }
         case .files:
-            if let thread { FolderView("", in: "thread:\(thread)") } else { none }
+            if let thread { FilesDesk(thread: thread) } else { none }
         case .terminal:
-            if let terminal {
-                TerminalView(terminal)
-            } else if let job = seen.job {
-                TerminalView(TerminalView.record(of: job))
-            } else {
-                none
-            }
+            if let thread { TerminalDesk(thread: thread, job: seen.job, chosen: terminal) } else { none }
         }
     }
 

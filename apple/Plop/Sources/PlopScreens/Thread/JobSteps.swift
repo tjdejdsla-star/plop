@@ -144,7 +144,7 @@ private struct RoundLine: View {
         HStack(spacing: 7) {
             Glyph(.move, 10.5, .semibold)
             Text(round > 1 ? say("이어서 \(round)차") : say("이어서 하는 일")).type(.tag, .semibold)
-            Rectangle().fill(Tone.line).frame(height: 1)
+            Rectangle().fill(CardInk.line).frame(height: 1)
         }
         .foregroundStyle(isNow ? Tone.muted : Tone.faint)
         .padding(.top, 10)
@@ -282,7 +282,7 @@ private struct StageInside: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var isBare: Bool { stage.error == nil && stage.about == nil && stage.task == nil && stage.inner.isEmpty && stage.notes.isEmpty }

@@ -39,7 +39,7 @@ struct FilmInline: View {
     private var cover: some View {
         Button { Task { await play() } } label: {
             ZStack {
-                Tone.fill
+                Tone.well
                 if let still { Image(decorative: still, scale: 1).resizable().scaledToFit().transition(.opacity) }
                 Circle().fill(.black.opacity(0.45)).frame(width: 56, height: 56).overlay {
                     if isLoading {
@@ -51,7 +51,7 @@ struct FilmInline: View {
             }
             .frame(height: height(260))
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Tone.line, lineWidth: 1) }
+            .overlay { shape.strokeBorder(CardInk.line, lineWidth: 1) }
             .contentShape(shape)
         }
         .buttonStyle(DimStyle())
@@ -140,8 +140,8 @@ struct SoundInline: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Tone.fill, in: shape)
-        .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+        .background(Tone.well, in: shape)
+        .overlay { shape.strokeBorder(CardInk.line, lineWidth: 1).allowsHitTesting(false) }
         .onChange(of: plop.media.speaker.now) { _, now in deck.yield(to: now) }
         .onDisappear { deck.stop() }
     }

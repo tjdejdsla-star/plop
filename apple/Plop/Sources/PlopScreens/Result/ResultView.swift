@@ -66,9 +66,7 @@ public struct ResultView: View {
         ScrollViewReader { reader in
             Column(width: Extent.reading) {
                 BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
-                if let model = [page.finish?.worker, page.job.worker, page.job.pick?.worker].compactMap({ $0?.special }).first {
-                    Text(model).type(.sub).foregroundStyle(Tone.faint).padding(.top, 6 - Space.large - pick(0, 6)).padding(.bottom, Space.large + pick(0, 6))
-                }
+                under(page)
                 DraftsNote(outcome: outcome).padding(.top, -6).padding(.bottom, Space.large)
                 link.padding(.bottom, links ? Space.large : 0)
                 ResultBody(page: page, outcome: outcome)
@@ -83,6 +81,20 @@ public struct ResultView: View {
                 // 펼쳐진 다음이라야 갈 자리가 있다
                 Task { withAnimation(Move.small) { reader.scrollTo(ResultMore.story, anchor: .top) } }
             }
+        }
+    }
+
+    /// 제목 바로 아래: 따로 고른 모델, 맡길 때의 폴더와 권한, AI 가 바뀌었으면 그 한 줄.
+    @ViewBuilder private func under(_ page: JobPage) -> some View {
+        let model = [page.finish?.worker, page.job.worker, page.job.pick?.worker].compactMap { $0?.special }.first
+        if model != nil || page.job.basis != nil || page.job.handoff != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if let model { Text(model).type(.sub).foregroundStyle(Tone.faint).padding(.top, 6) }
+                if let basis = page.job.basis { BasisLines(basis).padding(.top, 12) }
+                if let handoff = page.job.handoff { HandoffLine(handoff: handoff).padding(.top, 12) }
+            }
+            .padding(.top, -Space.large - pick(0, 6))
+            .padding(.bottom, Space.large + pick(0, 6))
         }
     }
 

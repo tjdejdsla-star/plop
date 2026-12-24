@@ -161,7 +161,7 @@ private struct DeedLine: View {
                 ScrollView(.horizontal) {
                     Text(out).font(.system(size: 13, design: .monospaced)).foregroundStyle(Tone.muted).fixedSize().textSelection(.enabled).padding(10)
                 }
-                .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
+                .background(Tone.well, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
                 .task { if deed.isCut, whole == nil { whole = await plop.output(job: job, at: deed.id) } }
             }
         }

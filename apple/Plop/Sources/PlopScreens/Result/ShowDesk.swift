@@ -104,7 +104,7 @@ extension ShowView {
         guard let job else { return }
         isPointing = false
         let x = Int((spot.x * device.size.width).rounded()), y = Int((spot.y * device.size.height).rounded())
-        plop.jot(say("작업 #\(job)") + " · \(device.name) \(device.words) · " + say("왼쪽 위에서 (\(x), \(y))") + "\n", about: job)
+        jot(say("작업 #\(job)") + " · \(device.name) \(device.words) · " + say("왼쪽 위에서 (\(x), \(y))") + "\n", about: plop.work.page(job: job).value?.thread)
     }
 }
 
