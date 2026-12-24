@@ -33,32 +33,53 @@ struct ThreadMenu {
     let plop: Plop
     let hand: Hand
     let apart: Go?
-    /// 여러 개를 함께 고를 수 있는 목록이면 참. 프로젝트 카드에는 셋뿐이라 없다.
+    /// 여러 개를 함께 고를 수 있는 목록이면 참.
     var picks = true
 
-    var groups: [[MenuItem]] {
-        [look, change] + (picks ? [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }]] : []) + [away]
+    var groups: [[MenuItem]] { [look, change, away, more] }
+
+    /// 아이폰에서 줄을 밀면 나오는 것.
+    var slides: [SlideAct] {
+        [
+            SlideAct(row.isPinned ? say("고정 해제") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) },
+            SlideAct(say("보관"), .archive) { plop.archive(threads: [row.id]) },
+            SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(threads: [row.id]) },
+        ]
     }
 
     private var look: [MenuItem] {
-        [MenuItem(row.isPinned ? say("고정 풀기") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }]
-            + unread + later + [quiet] + (apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(row.id)) }] } ?? [])
+        [MenuItem(row.isPinned ? say("고정 풀기") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }] + unread + [quiet]
     }
 
     private var change: [MenuItem] {
         [
+            MenuItem(say("다른 프로젝트로"), .move, under: projects),
             MenuItem(say("이름 바꾸기"), .rename) { hand.take(row.id, .rename) },
-            MenuItem(say("프로젝트로 옮기기"), .move) { hand.take(row.id, .move) },
-            MenuItem(sayOne("메모"), .memo) { hand.take(row.id, .note) },
-            MenuItem(say("권한"), .shield) { hand.take(row.id, .level) },
+            MenuItem(say("메모 남기기"), .memo) { hand.take(row.id, .note) },
+            MenuItem(say("권한"), .shield, under: LevelMenu.items(.thread(row.id), plop)),
+        ]
+    }
+
+    /// 한 겹 안에는 열 개까지. 더 있으면 모두 나오는 판을 연다.
+    private var projects: [[MenuItem]] {
+        let names = plop.projects.cards.value?.map(\.name) ?? []
+        return [
+            names.prefix(10).map { name in MenuItem(name, chosen: name == row.project) { plop.move(thread: row.id, to: name) } }
+                + (names.count > 10 ? [MenuItem(say("더 보기"), .dots) { hand.take(row.id, .move) }] : []),
+            [MenuItem(say("프로젝트 없음"), chosen: row.project == nil) { plop.move(thread: row.id, to: nil) }],
         ]
     }
 
     private var away: [MenuItem] {
         [
             MenuItem(say("보관"), .archive) { plop.archive(threads: [row.id]) },
-            MenuItem(say("지우기"), .trash) { plop.delete(threads: [row.id]) },
+            MenuItem(say("지우기"), .trash, isDanger: true) { plop.delete(threads: [row.id]) },
         ]
+    }
+
+    private var more: [MenuItem] {
+        later + (picks ? [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }] : [])
+            + (apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(row.id)) }] } ?? [])
     }
 
     private var unread: [MenuItem] {
@@ -81,7 +102,7 @@ struct ThreadMenu {
     /// 조용히 해도 내 차례는 알린다.
     private var quiet: MenuItem {
         let isMuted = plop.settings.notice?.mutedThreads.contains(row.id) ?? false
-        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.mute(thread: row.id, !isMuted) }
+        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 조용히"), isMuted ? .bell : .mute) { plop.mute(thread: row.id, !isMuted) }
     }
 }
 
@@ -123,14 +144,16 @@ struct LevelMenu: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
+        MenuList(Self.items(reach, plop)).task { await plop.settings.permission.watch() }
+    }
+
+    static func items(_ reach: API.Reach, _ plop: Plop) -> [[MenuItem]] {
         let permission = plop.settings.permission.value
         let now = permission?.level(for: reach)
-        MenuList(
+        return [
             [MenuItem(say("전체를 따르기"), .none, sub: permission?.level.name, chosen: now == nil) { plop.set(level: nil, for: reach) }],
-            Level.allCases.map { level in
-                MenuItem(level.name, sub: level.line, chosen: level == now) { plop.set(level: level, for: reach) }
-            })
-            .task { await plop.settings.permission.watch() }
+            Level.allCases.map { level in MenuItem(level.name, sub: level.line, chosen: level == now) { plop.set(level: level, for: reach) } },
+        ]
     }
 }
 

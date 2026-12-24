@@ -27,10 +27,11 @@ public struct RoomView: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
-    public init(_ name: String) {
+    public init(_ name: String, at part: Place.Part? = nil) {
         _name = State(initialValue: name)
+        _part = State(initialValue: part.flatMap { Part(rawValue: $0.rawValue) } ?? .threads)
         #if DEBUG
-        _part = State(initialValue: UserDefaults.standard.string(forKey: "part").flatMap(Part.init) ?? .threads)
+        if let part = UserDefaults.standard.string(forKey: "part").flatMap(Part.init) { _part = State(initialValue: part) }
         #endif
     }
 
@@ -145,7 +146,7 @@ private struct RoomThreads: View {
                 }
                 .padding(.horizontal, Space.tight)
                 .padding(.bottom, Space.small)
-                ForEach(rows) { ThreadRow($0, hand, names: false, dated: board.twins.contains($0.id)) }
+                ForEach(rows) { ThreadRow($0, hand, names: false, isTwin: board.twins.contains($0.id)) }
             }
             .rowInk(Tone.thread)
             .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }

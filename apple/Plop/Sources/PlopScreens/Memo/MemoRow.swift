@@ -19,8 +19,7 @@ struct MemoRow: View {
             Row(memo.title, sub: sub, chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { lead } tail: { tail }
                 .heldMenu { MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups }
                 .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
-                .slides(.leading) { pin }
-                .slides(.trailing) { put }
+                .slides(memo.title) { hand.picked == nil ? acts : [] }
         }
     }
 
@@ -49,20 +48,14 @@ struct MemoRow: View {
         }
     }
 
-    private var pin: some View {
-        Button { plop.pin(memo: memo.id, !memo.isPinned) } label: {
-            Label(memo.isPinned ? say("고정 풀기") : say("고정"), systemImage: memo.isPinned ? "pin.slash" : "pin")
-        }
-        .tint(Color(white: 0.4))
-    }
-
-    @ViewBuilder private var put: some View {
-        if memo.state == .folded {
-            Button { plop.press(memo: memo.id, .unfold) } label: { Label(say("다시 담기"), systemImage: "arrow.uturn.backward") }.tint(Color(white: 0.4))
-        } else {
-            Button { plop.fold(memos: [memo.id]) } label: { Label(say("보관"), systemImage: "archivebox") }.tint(Color(white: 0.4))
-        }
-        Button { plop.delete(memos: [memo.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+    private var acts: [SlideAct] {
+        [
+            SlideAct(memo.isPinned ? say("고정 해제") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
+            memo.state == .folded
+                ? SlideAct(say("다시 담기"), .undo) { plop.press(memo: memo.id, .unfold) }
+                : SlideAct(say("보관"), .archive) { plop.fold(memos: [memo.id]) },
+            SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(memos: [memo.id]) },
+        ]
     }
 }
 

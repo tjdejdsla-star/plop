@@ -68,9 +68,7 @@ private struct BookingRow: View {
                 MenuItem(say("지우기"), .trash) { plop.press(booking: booking.id, .cancel) },
             ]]
         }
-        .slides(.trailing) {
-            Button { plop.press(booking: booking.id, .cancel) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
-        }
+        .slides(booking.title) { [SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) }] }
     }
 
     /// 다음이 며칠인지는 달력과 예약 안에서 본다. 줄에는 얼마나 자주인지만.

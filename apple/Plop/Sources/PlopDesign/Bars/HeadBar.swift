@@ -46,14 +46,28 @@ private struct Veil: View {
     @Environment(\.ground) private var around
 
     var body: some View {
-        VStack(spacing: 0) {
-            if edge == .bottom { slope }
-            ground
-            if edge == .top { slope }
+        Group {
+            if isMac {
+                VStack(spacing: 0) {
+                    if edge == .bottom { slope }
+                    ground
+                    if edge == .top { slope }
+                }
+                .padding(.bottom, edge == .top ? -14 : 0)
+            } else {
+                mist.padding(.top, -16)
+            }
         }
-        .padding(.bottom, edge == .top ? -14 : 0)
         .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
         .allowsHitTesting(false)
+    }
+
+    /// 아이폰의 아래. 줄이 유리 칸 밑으로 들어가며 서서히 사라진다.
+    private var mist: some View {
+        LinearGradient(
+            stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.94), location: 0.27), .init(color: ground, location: 0.82)],
+            startPoint: .top, endPoint: .bottom
+        )
     }
 
     private var ground: Color { own ?? around }

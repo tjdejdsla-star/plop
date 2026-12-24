@@ -113,7 +113,7 @@ struct Hands {
 
     /// 프로젝트의 방을 보고 있으면 그 프로젝트의 새 스레드로.
     private func newThread() {
-        if case .room(let name) = studio.scene.main { studio.go(.newThread(project: name)) } else { studio.go(.newThread()) }
+        if case .room(let name, _) = studio.scene.main { studio.go(.newThread(project: name)) } else { studio.go(.newThread()) }
     }
 
     private func look(_ part: Aside.Part) {
