@@ -46,6 +46,11 @@ async function steps(t) {
     if (await t.count('.top button')) throw Error('첫 장인데 뒤로나 닫기가 있어요');
   });
   await t.check('뒤로 가도 고른 단계가 남아 있음. 방향키로 고르고 Enter 로 계속', async () => {
+    await t.press('[data-a=go][data-v=join]');   // 맞는 주소로 연결하는 것은 computers.mjs 가 본다
+    await t.page.locator('#addr').fill('아직 없음');
+    await t.press('[data-a=join]');
+    await t.sees(/연결 주소가 아니에요/);
+    await t.press('.foot [data-v=ai]');
     await t.press(go('level'));
     await t.sees(on('level'));
     await t.press(level('auto'));
@@ -63,7 +68,7 @@ async function steps(t) {
     await t.same(() => t.attr(level('auto'), 'aria-checked'), 'true', '위 방향키로 옮겨 가지 않아요');
     await t.keys('Enter');
     await t.sees(on('phone'));
-  });
+  }, { fine: /POST \/peers$/ });
 }
 
 async function halfway(t) {

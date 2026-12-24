@@ -432,13 +432,15 @@ mod tests {
             assert!(e.agent(&req).is_some());
             let out = e.run(&app, &req, &mut |_| {}, &Stop::default());
             assert!(out.ok() && !out.text.is_empty(), "{out:?}");
-            assert!(e.agent(&req).is_none()); // 다음부터는 곧바로 보통의 길로 간다
+            // 다음부터는 곧바로 보통의 길로 간다. 윈도우의 흉내는 .cmd 라 켜 둔 자리가 아니면 처음부터 에이전트가 없는 acp 로 간다
+            assert_eq!(e.agent(&req).is_some(), cfg!(windows) && !warm);
             warm::close(&app);
         }
     }
 
     #[test]
     fn our_agent_is_not_told_what_it_can_not_do_anyway() {
+        crate::temp::shared_data("engines"); // 에이전트 파일을 자료 폴더에 적는다
         let e = Agy::new("gemini-words", json!({}));
         let req = Req { tools: Tools::Read, system: "지시".into(), cwd: "/work".into(), ..Req::new(Role::Talk, "안녕") };
         let agent = e.agent(&req).unwrap();

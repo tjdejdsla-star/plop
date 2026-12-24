@@ -4,9 +4,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 use windows::core::{Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Graphics::Gdi::{CreateFontIndirectW, GetMonitorInfoW, MonitorFromPoint, HFONT, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+use windows::Win32::UI::HiDpi::{GetSystemMetricsForDpi, SystemParametersInfoForDpi};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub trait Face {
@@ -119,6 +119,18 @@ impl Drop for Icon {
     }
 }
 
+/// 윈도우가 쓰는 글꼴(한국어 윈도우면 맑은 고딕)을 이 크기로.
+/// 쓰고 나면 부르는 쪽이 버린다.
+///
+/// SAFETY: 윈도우에 글꼴의 이름을 묻고 하나를 만든다.
+pub unsafe fn font(size: i32, dpi: u32) -> HFONT {
+    let mut m = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
+    let _ = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, m.cbSize, Some(std::ptr::from_mut(&mut m).cast()), 0, dpi);
+    m.lfMessageFont.lfHeight = -super::window::scale(size, dpi);
+    m.lfMessageFont.lfWeight = 400;
+    CreateFontIndirectW(&m.lfMessageFont)
+}
+
 /// 그 점이 있는 화면에서 작업 표시줄을 뺀 자리.
 pub fn work_area(at: POINT) -> RECT {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -134,6 +146,14 @@ pub fn front(hwnd: HWND) {
         let _ = ShowWindow(hwnd, if IsIconic(hwnd).as_bool() { SW_RESTORE } else { SW_SHOW });
         let _ = SetForegroundWindow(hwnd);
     }
+}
+
+/// 작업 표시줄의 숨은 아이콘 창인가. 앞의 창이 닫히면 누르지 않아도 저 혼자 되살아나 앞자리를 가져간다.
+pub fn hidden_icons(hwnd: HWND) -> bool {
+    let mut name = [0u16; 64];
+    // SAFETY: 받을 자리의 길이를 함께 준다
+    let n = unsafe { GetClassNameW(hwnd, &mut name) };
+    String::from_utf16_lossy(&name[..n.max(0) as usize]) == "TopLevelWindowForOverflowXamlIsland"
 }
 
 pub fn inside(hwnd: HWND) -> RECT {

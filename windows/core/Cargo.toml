@@ -40,6 +40,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 # 한글 이름을 모아 쓰는 데(util::nfc). url 이 이미 데려온 것
 icu_normalizer = "2.4.0"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# 폰이 화면 보기의 이름과 암호를 잠그는 옛 약속(RFB 방식 30)에만 쓴다. sha2 와 한 집 것이라 더 딸려 오지 않는다
+md-5 = "0.11.0"
 mdns-sd = "0.23.1"
 parking_lot = "0.13.0"
 portable-pty = "0.9.0"
@@ -66,4 +68,10 @@ serde_json = "1.0.157"
 libc = "0.2.192"
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Power", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell", "Win32_Globalization", "Win32_System_Console", "Win32_System_Time", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Power", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell", "Win32_Globalization", "Win32_System_Console", "Win32_System_Time", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+
+# 화면을 바뀐 자리만 잡는 길(DXGI)은 COM 이라 windows-sys 로는 부를 수 없다. 창(windows/app)이 이미 쓰는 것이다
+[target."cfg(windows)".dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"]
+

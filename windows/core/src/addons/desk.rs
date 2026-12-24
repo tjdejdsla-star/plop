@@ -149,7 +149,7 @@ pub fn delete(app: &A, id: &str) -> Result<(), Bad> {
     }
     let _g = s.lock();
     let to = bin(s).join(format!("{id}-{}", (now() * 1000.0) as i64));
-    saved(std::fs::create_dir_all(bin(s)).and_then(|()| std::fs::rename(&a.dir, &to)))?;
+    saved(std::fs::create_dir_all(bin(s)).and_then(|()| move_to(&a.dir, &to)))?;
     let mut all = binned(s);
     all.push(json!({"id": id, "name": a.name, "dir": to.to_string_lossy(), "at": now(), "on": book::chosen(s, id)}));
     s.set(TRASH, json!(all));
@@ -193,7 +193,7 @@ pub fn restore(s: &Store, id: &str) -> Result<Addon, Bad> {
         return bad(409, "같은 이름의 기능이 이미 있어요.");
     }
     let x = all.remove(at);
-    saved(std::fs::rename(st(&x["dir"]), &to))?;
+    saved(move_to(Path::new(st(&x["dir"])), &to))?;
     s.set(TRASH, json!(all));
     if let Some(on) = x["on"].as_bool() {
         book::set_on(s, id, Some(on));

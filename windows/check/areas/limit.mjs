@@ -5,7 +5,7 @@ export const title = '사용 한도';
 
 /// 풀리기까지. 느린 컴퓨터에서도 사용량을 열어 볼 때까지는 차 있어야 한다. 몸통은 풀린다는 때보다 1분 더 쉰다
 const FULL = 12, REST = FULL + 61;
-const WAITS = /한도가 풀리면 시작 · \d\d:\d\d쯤/;
+const WAITS = /한도가 풀리면 시작 · 오[전후] \d+:\d\d쯤/;
 
 export async function run(t) {
   await t.start();
@@ -16,7 +16,7 @@ export async function run(t) {
   let row;
   await t.check('한도에 닿으면: 언제까지 쉬는지 알림이 뜨고, 보기를 누르면 사용량이 열림', async () => {
     row = await t.give('긴 보고서 써 줘', { want: 'run' });
-    await t.sees('#toast >> text=/사용 한도에 닿아 \\d\\d:\\d\\d쯤까지 쉬어요/', 20);
+    await t.sees('#toast >> text=/사용 한도에 닿아 오[전후] \\d+:\\d\\d쯤까지 쉬어요/', 20);
     await t.press('#toast button');
     await t.sees('.s3h >> text=사용량');
     await t.sees(/100%/, 20);

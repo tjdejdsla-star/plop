@@ -1,14 +1,20 @@
 //! 어느 컴퓨터인가(이름, 종류, 할 수 있는 것)와, 여러 컴퓨터를 한 목록으로(server/peers.py).
 //! 폰은 컴퓨터마다 따로 이어 보고, 앱은 can 을 보고 이 컴퓨터에 없는 기능을 감춘다.
 //! 다른 컴퓨터의 연결 화면에 뜬 QR 글로 한 번 붙이면, 그쪽의 내 차례와 새 결과를 함께 보고 일을 그쪽에 맡길 수 있다.
-//! 그 컴퓨터의 기기 목록에 이 컴퓨터가 보이고, 거기서 끊으면 바로 끊긴다. book 이 붙여 둔 것을 적는다.
+//! 그 컴퓨터의 기기 목록에 이 컴퓨터가 보이고, 거기서 끊으면 바로 끊긴다. book 이 붙여 둔 것을 적고,
+//! road 가 그 컴퓨터로 가는 길을 쥐고, screen 이 그 컴퓨터의 화면을 이 컴퓨터에서 열어 주고, watch 가 창에서 쓰는 컴퓨터를 지켜본다.
 mod book;
+mod road;
+pub mod screen;
 #[cfg(test)]
 mod tests;
+pub mod watch;
 
 use crate::guard;
-use crate::link::far::{self, Far, Miss, Place};
-use crate::link::{self, noise, pc_name};
+use crate::http::Peer;
+use crate::link::far::Miss;
+use crate::link::pipe::Pipe;
+use crate::link::{self, pc_name};
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,61 +56,46 @@ pub fn me() -> Value {
 
 // ---------------------------------------------------------------- 보고 오기
 /// 이어져 있는 동안 물어 온 것. 닿지 않으면 까닭만.
-async fn look(mine: noise::Raw, to: &Place) -> (Value, Option<Place>) {
-    let mut far = match far::call(mine, to, None).await {
-        Ok(far) => far,
-        Err(why) => return (json!({"online": false, "at": now(), "error": said(&why)}), None),
-    };
-    let moved = moved(&far, to);
-    let asked = async {
-        let (health, inbox) = (far.ask("GET", "/health", None).await?.1, far.ask("GET", "/inbox", None).await?.1);
-        let count = |k: &str| inbox[k].as_array().map_or(0, Vec::len);
-        let line = |phase: &str, x: &Value| json!({"id": x["id"], "title": x["title"], "phase": phase, "sub": x["sub"]});
-        let rows = |k: &'static str| inbox[k].as_array().cloned().unwrap_or_default().into_iter().map(move |x| line(k, &x));
-        let running = |x: Value| json!({"id": x["id"], "title": x["title"], "phase": "run", "sub": x["sub"]});
-        let runs = inbox["running"].as_array().cloned().unwrap_or_default().into_iter().map(running);
-        let items: Vec<Value> = rows("me").chain(runs).chain(rows("new")).take(ITEMS).collect();
-        let running = inbox["running"].as_array().map_or_else(|| i64::from(health["worker"] == "busy"), |r| r.len() as i64);
-        Ok::<Value, Miss>(json!({
-            "online": true, "at": now(), "via": far.via, "version": health["version"], "computer": health["computer"],
-            "running": running, "me": count("me"), "new": count("new"), "items": items,
-        }))
-    }
-    .await;
-    far.bye().await;
-    (asked.unwrap_or_else(|why| json!({"online": false, "at": now(), "error": said(&why)})), moved)
-}
-
-/// 그쪽이 악수에서 알려 준 지금의 주소. 달라졌으면 다음부터 그리로 간다(QR 을 다시 찍지 않게). 방금 닿은 주소는 그쪽이 모르는 길일 수 있어 맨 앞에 남긴다.
-fn moved(far: &Far, was: &Place) -> Option<Place> {
-    let relay = Some(st(&far.hello["relay"]).trim_end_matches('/')).filter(|r| !r.is_empty()).unwrap_or(&was.relay);
-    let told = far.hello["lan"].as_array().into_iter().flatten().map(|h| head(st(h), 60)).filter(|h| far.near.as_ref() != Some(h));
-    let lan: Vec<String> = far.near.clone().into_iter().chain(told).take(6).collect();
-    let new = Place { relay: relay.into(), lan: if lan.is_empty() { was.lan.clone() } else { lan }, ..was.clone() };
-    (new != *was).then_some(new)
+async fn look(app: &A, name: &str) -> Result<Value, Miss> {
+    let pipe = road::to(app, name).await?;
+    let (health, inbox) = (pipe.json("GET", "/health", None).await?.1, pipe.json("GET", "/inbox", None).await?.1);
+    let count = |k: &str| inbox[k].as_array().map_or(0, Vec::len);
+    let line = |phase: &str, x: &Value| json!({"id": x["id"], "title": x["title"], "phase": phase, "sub": x["sub"]});
+    let rows = |k: &'static str| inbox[k].as_array().cloned().unwrap_or_default().into_iter().map(move |x| line(k, &x));
+    let running = |x: Value| json!({"id": x["id"], "title": x["title"], "phase": "run", "sub": x["sub"]});
+    let runs = inbox["running"].as_array().cloned().unwrap_or_default().into_iter().map(running);
+    let items: Vec<Value> = rows("me").chain(runs).chain(rows("new")).take(ITEMS).collect();
+    let running = inbox["running"].as_array().map_or_else(|| i64::from(health["worker"] == "busy"), |r| r.len() as i64);
+    Ok(json!({
+        "online": true, "at": now(), "via": pipe.via, "version": health["version"], "computer": health["computer"],
+        "running": running, "me": count("me"), "new": count("new"), "items": items,
+    }))
 }
 
 fn said(why: &Miss) -> &'static str {
     match why {
         Miss::Refused(w) if w == "unknown-device" => "그 컴퓨터의 연결 목록에서 지워졌어요",
         Miss::Refused(_) => "그 컴퓨터가 받지 않았어요",
+        Miss::Keyless => "연결 열쇠를 읽지 못했어요. 떼었다가 다시 붙여 주세요",
         Miss::Away => "닿지 않아요",
     }
 }
 
 /// 한 대를 보고 와서 적어 둔다.
 async fn visit(app: &A, name: &str) {
-    let s = &app.store;
-    let (Some(to), Ok(mine)) = (book::all(s).get(name).and_then(book::place), book::mine(s)) else { return };
-    let (seen, moved) = look(mine, &to).await;
-    if let Some(new) = moved.filter(|_| book::all(s).contains_key(name)) {
-        book::moved(s, name, &new);
+    let seen = look(app, name).await.unwrap_or_else(|why| json!({"online": false, "at": now(), "error": said(&why)}));
+    if book::all(&app.store).contains_key(name) {
+        let items = seen["items"].as_array().cloned();
+        app.of::<Seen>().all.lock().insert(name.into(), seen);
+        app.store.changed();
+        if let Some(items) = items {
+            watch::seen(app, name, &items);
+        }
     }
-    app.of::<Seen>().all.lock().insert(name.into(), seen);
-    s.changed();
 }
 
 fn tick(app: &A) {
+    screen::tidy(app);
     let seen = app.of::<Seen>();
     if book::all(&app.store).is_empty() || seen.going.swap(true, Ordering::SeqCst) {
         return;
@@ -142,6 +133,11 @@ fn list(app: &A) -> Value {
         d
     };
     json!({"me": pc_name(), "computer": me(), "peers": book::all(&app.store).keys().map(line).collect::<Vec<_>>()})
+}
+
+/// 붙여 둔 컴퓨터의 이름들.
+pub fn names(app: &A) -> Vec<String> {
+    book::all(&app.store).keys().cloned().collect()
 }
 
 fn r_list(app: &A, _: &Rq) -> Res {
@@ -191,20 +187,19 @@ fn r_pair(app: &A, rq: &Rq) -> Res {
     person(app, rq)?;
     let (to, word, called) = book::read_qr(st(&rq.json()?["qr"]))?;
     if link::of(app).is_some_and(|l| l.face() == to.key) {
-        return bad(400, "이 컴퓨터의 QR 이에요. 붙일 컴퓨터의 연결 화면에서 복사해 주세요.");
+        return bad(400, "이 컴퓨터의 연결 주소예요. 연결할 컴퓨터에서 복사해 주세요.");
     }
     let mine = book::mine(&app.store).map_err(|e| Bad::new(500, format!("연결 열쇠를 적어 두지 못했어요: {e}")))?;
-    let far = app.rt.block_on(far::call(mine, &to, Some(&word))).map_err(|why| match why {
+    let pipe = app.rt.block_on(Pipe::open(mine, &to, Some(&word))).map_err(|why| match why {
         Miss::Away => Bad::new(502, "그 컴퓨터에 닿지 않아요. 켜져 있는지, 두 컴퓨터가 인터넷에 이어져 있는지 봐 주세요."),
         Miss::Refused(w) if w == "too-many-devices" => Bad::new(403, "그 컴퓨터에 이어 둔 기기가 너무 많아요. 안 쓰는 것을 먼저 끊어 주세요."),
-        Miss::Refused(_) => Bad::new(403, "그 컴퓨터가 받지 않았어요. QR 은 10분 안에 한 번만 쓸 수 있어요. 새로 띄워 주세요."),
+        Miss::Refused(_) | Miss::Keyless => Bad::new(403, "그 컴퓨터가 받지 않았어요. 연결 주소는 한 번만 쓸 수 있고 때가 지나면 못 써요. 새로 복사해 주세요."),
     })?;
-    let name = Some(st(&far.hello["mac"])).filter(|n| !n.is_empty()).unwrap_or(&called).to_string();
-    let name = book::add(&app.store, &pc_name(), &name, &moved(&far, &to).unwrap_or(to), &far.hello["device"])?;
-    app.rt.block_on(async {
-        far.bye().await;
-        visit(app, &name).await;
-    });
+    let name = Some(st(&pipe.hello["mac"])).filter(|n| !n.is_empty()).unwrap_or(&called).to_string();
+    let name = book::add(&app.store, &pc_name(), &name, &book::now_at(&pipe, &to).unwrap_or(to), &pipe.hello["device"])?;
+    drop(pipe);
+    road::forget(app, &name);
+    app.rt.block_on(visit(app, &name));
     let peer = list(app)["peers"].as_array().and_then(|all| all.iter().find(|p| p["name"] == name.as_str()).cloned());
     Ok(json!({"ok": true, "peer": peer}).into())
 }
@@ -216,10 +211,21 @@ fn r_forget(app: &A, rq: &Rq) -> Res {
         return bad(404, "그런 컴퓨터는 붙여 두지 않았어요.");
     }
     app.of::<Seen>().all.lock().shift_remove(rq.s(0));
+    screen::forget(app, rq.s(0));
+    road::forget(app, rq.s(0));
     app.store.changed();
     let mut out = list(app);
     out["ok"] = json!(true);
     Ok(out.into())
+}
+
+/// POST /peers/<이름>/open → {url}. 그 컴퓨터의 plop 화면으로 들어가는 한 번짜리 주소.
+fn r_open(app: &A, rq: &Rq) -> Res {
+    person(app, rq)?;
+    if !matches!(rq.from, Peer::Local(_)) {
+        return bad(403, "다른 컴퓨터의 화면은 이 컴퓨터에서만 열 수 있어요.");
+    }
+    Ok(json!({"ok": true, "url": screen::open(app, rq.s(0))?}).into())
 }
 
 /// 어디에 맡길까: 이름이면 그 컴퓨터, "auto" 면 여기가 바쁘고 저쪽이 놀 때만. 여기면 None.
@@ -253,26 +259,17 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
             bad(409, "이 컴퓨터의 스레드·결과·폴더에 딸린 말은 다른 컴퓨터에 맡길 수 없어요. 새로 맡겨 주세요.")
         };
     }
-    let s = &app.store;
-    let (Some(to), Ok(mine)) = (book::all(s).get(&name).and_then(book::place), book::mine(s)) else {
-        return bad(500, "그 컴퓨터의 열쇠를 읽지 못했어요. 떼었다가 다시 붙여 주세요.");
-    };
     let mut body = d.clone();
     for k in ["mac", "preset"] {
         body.as_object_mut().map(|b| b.shift_remove(k)); // 저장해 둔 말의 값은 이미 채워져 있다
     }
-    let far = app.rt.block_on(far::call(mine, &to, None)).map_err(|why| Bad::new(502, format!("{name}: {}. 맡기지 않았어요.", said(&why))))?;
-    let got = app.rt.block_on(async {
-        let mut far = far;
-        let got = far.ask("POST", "/capture", Some(&body)).await;
-        far.bye().await;
-        got
-    });
+    let pipe = app.rt.block_on(road::to(app, &name)).map_err(|why| Bad::new(502, format!("{name}: {}. 맡기지 않았어요.", said(&why))))?;
+    let got = app.rt.block_on(pipe.json("POST", "/capture", Some(&body)));
     let lost = |_| Bad::new(502, format!("{name}에서 답이 오지 않았어요. 맡겨졌는지 그 컴퓨터에서 확인해 주세요."));
     let (code, mut out) = got.map_err(lost)?;
     if code >= 400 {
         let why = Some(st(&out["error"])).filter(|e| !e.is_empty()).unwrap_or("그 컴퓨터가 받지 않았어요");
-        return Err(Bad::new(u16::try_from(code).unwrap_or(502), why.to_string()));
+        return Err(Bad::new(code, why.to_string()));
     }
     out["mac"] = json!(name);
     follow(app, name);
@@ -281,12 +278,15 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
 
 pub const PIECE: Piece = Piece {
     name: "peers",
+    also: &[("peers_open", 1)],
     routes: |r| {
         r.get("/peers", r_list);
         r.get("/peers/all", r_all);
         r.post("/peers", r_pair);
         r.post("/peers/{s}/forget", r_forget);
+        r.post("/peers/{s}/open", r_open);
     },
+    start: watch::start,
     state,
     every: EVERY,
     tick,

@@ -202,7 +202,7 @@ pub fn write_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension(format!("tmp-{}", token(6)));
-    let done = fill(&tmp, data).and_then(|()| swap(&tmp, path));
+    let done = fill(&tmp, data).and_then(|()| move_to(&tmp, path));
     if done.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -217,17 +217,19 @@ fn fill(tmp: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     f.sync_all()
 }
 
-fn swap(tmp: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
-    let mut last = None;
-    for wait in [0u64, 20, 60, 150, 300] {
-        // 윈도우에서는 백신이나 다른 프로그램이 잠깐 쥐고 있으면 바꾸기가 거절된다
-        std::thread::sleep(std::time::Duration::from_millis(wait));
-        match std::fs::rename(tmp, path) {
-            Ok(()) => return Ok(()),
-            Err(e) => last = Some(e),
+/// 파일이나 폴더를 옮긴다. 윈도우에서는 백신이나 다른 프로그램이 그 안의 파일을 잠깐 쥐고만 있어도
+/// 거절되므로, 기다려서 풀릴 수 있는 까닭이면 조금씩 기다렸다 다시 한다.
+pub fn move_to(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    use std::io::ErrorKind::{AlreadyExists, CrossesDevices, NotFound};
+    for wait in [20u64, 60, 150, 300] {
+        match std::fs::rename(from, to) {
+            Err(e) if !matches!(e.kind(), NotFound | CrossesDevices | AlreadyExists) => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+            }
+            done => return done,
         }
     }
-    Err(last.unwrap())
+    std::fs::rename(from, to)
 }
 
 /// 한 줄 기록(자료 폴더의 plop.log). 받은 글 내용은 적지 않는다.
@@ -275,6 +277,23 @@ mod tests {
         ];
         let left: Vec<String> = crate::testing::without_english(texts).into_iter().filter(|t| !t.starts_with("Connect 시트")).collect();
         assert!(left.is_empty(), "{left:#?}");
+    }
+
+    #[test]
+    fn a_folder_moves_once_the_file_inside_is_let_go() {
+        let at = std::env::temp_dir().join(format!("plop-move-{}", token(6)));
+        write_file(&at.join("가/글.txt"), "글".as_bytes()).unwrap();
+        // 윈도우는 안의 파일이 열려 있으면 폴더를 옮기지 못하고, 다른 곳에서는 그냥 옮겨진다
+        let held = std::fs::File::open(at.join("가/글.txt")).unwrap();
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            drop(held);
+        });
+        move_to(&at.join("가"), &at.join("나")).unwrap();
+        free.join().unwrap();
+        assert!(at.join("나/글.txt").is_file() && !at.join("가").exists());
+        assert_eq!(move_to(&at.join("가"), &at.join("다")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        std::fs::remove_dir_all(at).unwrap();
     }
 
     #[test]

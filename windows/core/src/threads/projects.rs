@@ -4,6 +4,7 @@
 use super::card::cards;
 use super::carry;
 use super::text::key;
+use crate::permissions;
 use crate::prelude::*;
 use crate::{conf, workfolders};
 
@@ -98,6 +99,8 @@ fn add(s: &Store, d: &Map<String, Value>) -> Result<Value, Bad> {
         return bad(400, format!("이미 같은 이름의 프로젝트가 있어요: {name}"));
     }
     insert(s, &name, &about, &head(&text("body"), BODY_MAX), state);
+    // 같은 이름으로 지운 프로젝트에 정해 두었던 권한을 새 프로젝트가 물려받지 않게
+    permissions::project_gone(&name).map_err(|e| Bad::new(500, e))?;
     s.changed();
     Ok(json!({"name": name, "about": about, "state": state, "raw_name": name, "raw_about": about, "refinement": null}))
 }
@@ -264,8 +267,8 @@ pub fn routes(r: &mut Router) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::memory_store;
     use crate::memory;
+    use crate::store::memory_store;
     use crate::testing::Plop;
 
     #[test]

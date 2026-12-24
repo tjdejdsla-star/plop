@@ -14,12 +14,20 @@ struct Head {
     group: String,
 }
 
+/// 앞에 붙는 말. 시험은 나란히 도는 다른 시험과 섞이지 않게 자료 폴더마다 따로 둔다.
+fn top() -> String {
+    #[cfg(test)]
+    return format!("plop/시험/{}/", &crate::util::sha256_hex(crate::conf::data().to_string_lossy().as_bytes())[..12]);
+    #[cfg(not(test))]
+    "plop/".into()
+}
+
 fn place(name: &str) -> String {
-    format!("plop/{name}")
+    format!("{}{name}", top())
 }
 
 fn part(name: &str, group: &str, i: usize) -> String {
-    format!("plop/{name}#{group}.{i}")
+    format!("{}{name}#{group}.{i}", top())
 }
 
 fn put(target: &str, user: &str, value: &[u8]) -> Result<(), String> {
@@ -118,7 +126,7 @@ pub fn clear() {
     let mut n = 0u32;
     // SAFETY: 받은 목록에서 이름만 읽어 지우고 목록을 돌려준다
     unsafe {
-        if CredEnumerateW(wide("plop/*").as_ptr(), 0, &mut n, &mut list) == 0 {
+        if CredEnumerateW(wide(&(top() + "*")).as_ptr(), 0, &mut n, &mut list) == 0 {
             return;
         }
         for c in std::slice::from_raw_parts(list, n as usize) {
@@ -134,7 +142,8 @@ mod tests {
 
     #[test]
     fn long_secrets_come_back_whole() {
-        let name = format!("시험/{}", token(6));
+        let _ = crate::temp::data("secret-parts");
+        let name = token(6);
         for size in [0usize, 1, MOST, MOST + 1, MOST * 3 + 7, 10] {
             let v: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
             set(&name, &v).unwrap();
@@ -147,7 +156,8 @@ mod tests {
 
     #[test]
     fn shorter_ones_leave_nothing_behind() {
-        let name = format!("시험/{}", token(6));
+        let _ = crate::temp::data("secret-parts");
+        let name = token(6);
         set(&name, &vec![7; MOST * 2]).unwrap();
         let h = head(&name).unwrap();
         set(&name, b"short").unwrap();

@@ -128,12 +128,20 @@
   }
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
   function keep(el) { return el && el.closest && el.closest("[data-i18n-keep],[contenteditable=true],.i18n-keep"); }
+  // 옮기기 전 글. 앱이 그 자리에 새 글을 쓰면 옮긴 글과 달라져 저절로 버려진다
+  var was = new WeakMap();
+  function source(n) {
+    if (n.nodeType === 3) { var w = was.get(n); return w && w.now === n.nodeValue ? w.src : n.nodeValue; }
+    var s = "";
+    for (var c = n.firstChild; c; c = c.nextSibling) s += source(c);
+    return s;
+  }
   function node(n) {
     if (n.nodeType === 3) {
       var p = n.parentNode;
       if (!p || SKIP[p.nodeName] || keep(p)) return;
       var v = n.nodeValue;
-      if (HAN.test(v)) { var t = tr(v); if (t !== v) n.nodeValue = t; }
+      if (HAN.test(v)) { var t = tr(v); if (t !== v) { n.nodeValue = t; was.set(n, { src: v, now: t }); } }
     } else if (n.nodeType === 1) {
       if (keep(n)) return;
       for (var i = 0; i < ATTRS.length; i++) {
@@ -218,5 +226,5 @@
     }).catch(function () { return "ko"; });
   });
   window.plopT = T;
-  window.plopI18n = { ready: ready, t: T, watch: function (root) { if (st.on) observe(root); }, lang: function () { return st.lang; }, load: load, on: function (v) { st.on = !!v; } };
+  window.plopI18n = { ready: ready, t: T, source: source, watch: function (root) { if (st.on) observe(root); }, lang: function () { return st.lang; }, load: load, on: function (v) { st.on = !!v; } };
 })();

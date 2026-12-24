@@ -213,7 +213,7 @@ function menu(kind){
  if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
   (X.project?option('project-note','프로젝트 메모','note'):'')+
   (X.thread?option('detail-thread','자세히 보기','detail',{id:X.thread}):''));
- if(kind==='device')sheet('연결',`<p class="said">${esc(/^(127\.|localhost$|\[?::1)/.test(location.hostname)||!location.hostname?'이 Mac':location.hostname)} · ${X.offline?'연결 끊김':'연결됨'}</p>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
+ if(kind==='device')sheet('연결',`<p class="said">${esc(placeName())} · ${X.offline?'연결 끊김':'연결됨'}</p>`+(mcOpens()?mcNames().map(n=>option('open-place',n+' 열기','monitor',{name:n})).join(''):'')+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
  if(kind==='engine')sheet('',option('set-engine','알아서','<i class="ring"></i>',{name:''},'',!draft().engine?ic('check'):'')+
@@ -234,7 +234,7 @@ async function details(job){
  const sheet=popup('details','세부 내용',loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
  try{
   const info=(await jget('/jobs/'+job)).job;if(sheet!==X.popup)return;
-  const sections=[['요청',info.body||info.raw],['결과',info.result_text||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
+  const sections=[['요청',info.body||info.raw],['결과',lastWords(info.result_text)||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
@@ -334,7 +334,12 @@ const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`$
 const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item ',X.tool==='inbox'&&t.phase==='me'?'class="item asks ':'class="item ');
 const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
 const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
+/* 적다 만 글은 다른 화면에 다녀와도 남는다 */
+const JOTS='#memo-new,#auto-new,#auto-ask',jotKey=el=>el.id+(el.dataset.id||'');
+const keepJots=()=>{for(const el of qa(JOTS))X.typed.set(jotKey(el),el.value)};
+const putJots=()=>{for(const el of qa(JOTS))el.value||=X.typed.get(jotKey(el))||''};
 function renderTool(){
+ keepJots();
  const lib=q('#library');lib.hidden=paneOf()!=='blank';
  if(!X.tool){delete q('#tool-head').dataset.of;setHtml('#tool-head','');setHtml('#tool-list','');return}
  const [title]=TOOLS[X.tool];
@@ -369,7 +374,8 @@ function renderTool(){
  setHtml('#tool-list',body);
  const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
  lib.classList.toggle('sheeted',!!sheet);
- if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool))
+ if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool));
+ putJots()
 }
 // Specialist forms retain the existing permission, notification and attachment
 // workflows. Open them above the workspace, with a single return point.

@@ -173,7 +173,8 @@ fn the_base_folder_moves_only_to_a_fit_place() {
     assert_eq!(fit(&h, "~/Documents/플롭").unwrap(), p);
     assert_eq!(fit(&h, "~/Documents").unwrap(), h.docs);
     make(&h, ".ssh", "");
-    for (text, code) in [("~/없는 곳", 404), ("Documents", 404), ("", 404), ("~/.ssh", 403), ("~", 403), ("/", 403)] {
+    let top = if cfg!(windows) { "C:/" } else { "/" };
+    for (text, code) in [("~/없는 곳", 404), ("Documents", 404), ("", 404), ("~/.ssh", 403), ("~", 403), (top, 403)] {
         assert_eq!(fit(&h, text).unwrap_err().code, code, "{text}");
     }
 }

@@ -139,7 +139,7 @@ async function removal(t, mark) {
     await t.sees('#rail ' + does('home'));
     if (mark && existsSync(mark)) throw Error('취소했는데 지우는 프로그램을 불렀어요');
   }, { seconds: 60 });
-  if (WIN) return t.cannot('plop 지우기의 마지막 단추', '정말 지워져요. 설치 점검(windows/installer)이 따로 봐요');
+  if (WIN) return t.leave('plop 지우기의 마지막 단추', '정말 지워져요. 설치 점검(windows/installer)이 따로 봐요', /^su › go bye$/);
   for (const [want, args, name] of [['true', '/S', '내 자료를 남기고'], ['false', '/S /PURGE', '내 자료까지']]) await t.check(`plop 지우기: ${name} 지우기를 누르면 지우는 프로그램에 그대로 전함`, async () => {
     rmSync(mark, { force: true });
     await ask();

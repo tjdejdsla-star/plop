@@ -106,7 +106,8 @@ async function attaching(t) {
     await t.write(BOX, '사진 봐 줘');
     await t.press(SEND);
     await t.gone('.picked');
-    await t.phase((await asked(t, '사진 살펴보기')).id, 'new');   // 일이 되면 지난 대화는 비켜난다
+    await t.phase((await asked(t, '사진 살펴보기')).id, 'new');
+    await t.sees('#toast.on >> text=사진 살펴보기', 15);   // 화면이 그 소식을 받을 때 지난 대화는 비켜난다. 뒤의 점검이 연 것이 닫히지 않게
   });
   await t.check('지난 대화에 남은 보낸 사진: 누르면 크게 열리고, Esc 를 누르면 사진만 닫힘', async () => {
     await home(t);

@@ -70,6 +70,7 @@ pub const PIECES: &[Piece] = &[
     crate::memory::PIECE,
     crate::signals::PIECE,
     crate::addons::PIECE,
+    crate::addons::HOOKS,
     crate::extend::PIECE,
     crate::memo::PIECE,
     crate::suggest::PIECE,
@@ -94,7 +95,6 @@ pub const PIECES: &[Piece] = &[
     crate::turn::PIECE,
     crate::phone::PIECE,
     crate::term::PIECE,
-    #[cfg(target_os = "macos")]
     crate::macview::PIECE,
     #[cfg(target_os = "macos")]
     crate::macask::PIECE,

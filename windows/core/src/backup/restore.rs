@@ -37,7 +37,7 @@ pub fn restore(app: &A, rq: &Rq) -> Res {
     })?;
     let before = make(app, "되살리기 전")?["name"].clone();
     clear(&data.join(READY));
-    fs::rename(&taking, data.join(READY)).map_err(|e| Bad::new(500, format!("되살릴 것을 옮겨 두지 못했어요: {e}")))?;
+    move_to(&taking, &data.join(READY)).map_err(|e| Bad::new(500, format!("되살릴 것을 옮겨 두지 못했어요: {e}")))?;
     let say = format!(
         "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요. 지금 모습은 {} 로 먼저 백업해 뒀어요. 설정은 백업에 키가 빠져 있어서 되살리지 않아요.",
         st(&before)
@@ -112,9 +112,9 @@ pub fn swap(data: &Path) -> Option<String> {
     if old == Some(None) {
         return failed();
     }
-    if let Err(e) = fs::rename(&new, &now) {
+    if let Err(e) = move_to(&new, &now) {
         note!("되살릴 기록을 옮기지 못했어요: {e}");
-        old.flatten().map(|was| fs::rename(was, &now));
+        old.flatten().map(|was| move_to(&was, &now));
         return failed();
     }
     for name in FOLDERS {

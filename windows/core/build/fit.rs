@@ -30,9 +30,7 @@ const PAGE: &[Row] = &[
     // Mac 의 앱을 누르는 권한과 Google 계정이 함께 있던 장. 윈도우에서는 Google 계정만 다룬다
     ("s3r('Mac 제어와 Google',", "s3r('Google 계정',", Pc),
     ("'앱 조작 권한 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
-    ("설정 › Mac 제어와 Google 에 Google Cloud 앱을", "설정의 Google 계정에 Google Cloud 앱을", Pc),
-    // 폰에서 이 컴퓨터의 화면을 보는 기능이 없어, 켜질 때마다도 내 차례를 열 때마다도 있는지 묻지 않는다
-    ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; ", All),
+    // 따로 띄워 두던 옛 화면 서비스(asks.json)는 본체와 함께 오지 않는다. 있는지 묻지 않는다
     ("function mwWant(){ return live&&", "function mwWant(){ return false&&", All),
     // 설정 찾기에서도 Mac 의 줄을 뺀다. 눌러도 갈 줄이 없다
     (
@@ -42,10 +40,14 @@ const PAGE: &[Row] = &[
     ),
     // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
     ("남에게 보이지 마세요.</small>", "남에게 보이지 마세요.</small><small>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요.</small>", Pc),
-    // 여러 컴퓨터 잇기는 아직 없다. 붙이는 칸을 보이지 않는다
-    ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", "", All),
     // 달라진 것 가운데 Mac 의 이야기: 윈도우는 설치 창이 따로 있고, 켜 줄 권한이 없다
     ("'설치부터 첫 설정까지 창 하나에서 끝나요','Mac 권한을 쓰고 있었다면 설정 > Mac 에서 한 번 더 켜 주세요',", "", Pc),
+    // 이 판에서 달라진 것
+    (
+        "var HP_CHG={",
+        "var HP_CHG={'1.19.0':{d:'12월 24일',l:['밖의 PC 에서 집 컴퓨터의 plop 을 그대로 쓸 수 있어요. 설정 > PC > 기기에서 연결하세요','폰에서 이 PC 의 화면을 보고 다룰 수 있어요','Google 일정과 메일을 지켜보고, 메일을 보내고 Drive 에 올려요','한글 문서를 바로 미리 보고, 웹의 사진을 답에 띄워요','첫 답이 더 빨리 나와요']},",
+        Pc,
+    ),
 ];
 
 pub fn page(s: String) -> String {
@@ -79,13 +81,46 @@ fn google(s: String) -> String {
     swap(s, TO, "</div>\n<h2 class=\"s3th\"><span>연결한 계정</span>")
 }
 
-/// 그 밖의 화면. 폰에서 이 컴퓨터의 화면을 보는 것은 본체에 아직 없어 그 단추를 뺀다.
+/// 폰의 브라우저로 이 컴퓨터를 보는 화면. 윈도우에서는 화면 공유가 아니라 plop 이 내주고, 계정 암호가 아니라 plop 이 만든 암호를 묻는다.
+const VIEWER: &[Row] = &[
+    (
+        "'Mac 의 화면 공유가 꺼져 있어요', 'Mac 에서 시스템 설정 > 일반 > 공유를 열고 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 돼요.'",
+        "'PC 의 화면 보기가 꺼져 있어요', 'PC 의 plop 에서 설정 > PC > 기기를 열고 화면 보기를 켜 주세요. 한 번만 켜 두면 돼요.'",
+        Pc,
+    ),
+    ("'Mac 의 plop 에서 폰 연결을 열고 이 기기의 화면 보기를 켜 주세요.'", "'PC 의 plop 에서 설정 > PC > 기기를 열고 이 기기의 화면 보기를 켜 주세요.'", Pc),
+    (
+        "'폰과 Mac 에서 Tailscale 을 켜고 plop 앱에서 열어 주세요. 브라우저로 연 plop 에서는 볼 수 없어요.'",
+        "'PC 의 plop 에서 설정 > PC > 기기를 열고 집 밖에서도 화면 보기를 켜면 밖에서도 볼 수 있어요.'",
+        Pc,
+    ),
+    ("['밖에서는 Tailscale 로 볼 수 있어요',", "['집 밖에서는 아직 볼 수 없어요',", Pc),
+    ("creds.username = el.user.value.trim();", "creds.username = 'plop';", Pc), // 이름은 보지 않지만 약속이 자리를 비우지 못하게 한다
+    ("el.userRow.hidden = !needUser;", "el.userRow.hidden = true;", Pc),
+    ("needUser ? 'Mac 암호' : '화면 공유 암호'", "'화면 보기 암호'", Pc),
+    (
+        "needUser ? 'Mac 에 로그인할 때 쓰는 이름과 암호예요.' : 'Mac 의 화면 공유에 정해 둔 암호예요.'",
+        "'PC 의 plop 에서 설정 > PC > 기기에 보이는 숫자 여덟 자리예요.'",
+        Pc,
+    ),
+    ("화면 공유가 켜져 있는지 확인해 주세요.", "화면 보기가 켜져 있는지 확인해 주세요.", Pc),
+];
+
+pub fn viewer(name: &str, s: String) -> String {
+    match name {
+        "app.js" => fitted(VIEWER, s),
+        "index.html" if !crate::for_mac() => swap(s, "type=\"password\"", "type=\"password\" inputmode=\"numeric\""),
+        _ => s,
+    }
+}
+
+/// 그 밖의 화면. 기기 장의 "화면 보기"는 여기 적힌 것과 켜는 자리가 달라 윈도우에서는 가린다.
 /// 키를 파일로 두던 옛 판은 본체에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
         "direct.html" if !crate::for_mac() => swap(s, "<title>Mac 제어와 Google · plop</title>", "<title>Google 계정 · plop</title>"),
         "direct_panel.js" if !crate::for_mac() => google(s),
-        "link.html" => swap(swap(s, "el.append(c, b);", "el.append(b);"), "\nmv();\n", "\n"),
+        "link.html" if !crate::for_mac() => swap(s, "\nmv();\n", "\n"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,
     }

@@ -153,7 +153,7 @@ async function room(t) {
     await t.press(`${ROOM} [data-in^="room:"]`);
     await t.find(shield).first().focus();
     await t.give(`우유 값 알아봐 줘\n(프로젝트: ${NAME})`);
-    await t.sees(`${ROOM} >> text=한 병에 3,000원이에요`);
+    await t.sees(`${ROOM} >> text=한 병에 3,000원이에요`, 20);   // 대화방은 여섯 초에 한 번 새로 읽는다
     await t.same(() => t.count(shield + ':focus'), 1, '초점을 잃었어요');
     await t.sees(shield);
   });

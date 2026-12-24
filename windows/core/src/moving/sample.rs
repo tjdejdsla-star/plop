@@ -36,7 +36,7 @@ pub struct OldPlop {
 
 impl OldPlop {
     fn on(file: &str, shape: &str) -> OldPlop {
-        let work = fs::canonicalize(temp::folder("old-plop")).unwrap();
+        let work = crate::result::files::real(&temp::folder("old-plop")).unwrap();
         let dir = work.join("apps/plop/server/data"); // 적어 두지 않은 작업 폴더는 server 에서 세 칸 위다
         fs::create_dir_all(&dir).unwrap();
         fs::create_dir_all(work.join("_AI작업실/결과")).unwrap();
@@ -260,7 +260,8 @@ impl OldPlop {
 pub fn print(dir: &Path) -> BTreeMap<PathBuf, (u64, SystemTime, String)> {
     let mut out = BTreeMap::new();
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let (at, m) = (e.path(), e.metadata().unwrap());
+        let at = e.path();
+        let m = fs::metadata(&at).unwrap(); // 윈도우는 폴더 목록에 적힌 시각을 늦게 고친다. 직접 물어야 지금 것이다
         let body = if m.is_dir() {
             out.extend(print(&at));
             String::new()

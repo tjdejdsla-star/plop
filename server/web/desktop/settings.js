@@ -1,7 +1,9 @@
 /* 설정: 이름은 왼쪽, 값은 오른쪽 끝. 말은 고르는 데 꼭 필요한 줄에만 붙인다 */
 const LEVELS={read:'읽기만 하고 바꾸지 않아요',basic:'처음 한 번만 묻고 기억해요. 설치는 매번 물어봐요',manual:'종류마다 내가 정한 대로 해요',auto:'묻지 않고 해요. 설치와 외부 전송은 AI가 먼저 검토해요',super:'편집과 일반 설치는 바로 해요. 원본 삭제, 결제 같은 일은 물어봐요'};
 const easy=()=>{try{return localStorage.getItem('plopView')==='simple'}catch{return false}};
-const macHere=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const macHere=onThis;
+/* 지금 보고 있는 plop 이 있는 컴퓨터의 이름 */
+const placeName=()=>macHere()||!location.hostname?'이 Mac':HP.at||location.hostname;
 const choice=(act,name,list,now,off='')=>`<div class="s3g" role="group" aria-label="${name}">${list.map(([v,l])=>`<button type="button" data-s3="${act}" data-v="${v}" aria-pressed="${v===now}"${off}>${l}</button>`).join('')}</div>`;
 const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;return t.content};
 const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;
@@ -41,7 +43,7 @@ s3Eng=function(){
  const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
  return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
   `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
-  s3moreB()+more
+  outerBox()+s3moreB()+more
 };
 
 /* Mac 권한: 이 Mac 에서 열었을 때만. 켜졌는지와 이 macOS 가 부르는 이름은 서버가 알려 준다(direct_mac.py 의 status).

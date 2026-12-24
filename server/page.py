@@ -12,7 +12,7 @@ import safefile
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 JOINED = {
-    "desktop.js": ["core", "navigation", "live", "water", "home", "conversation", "inspector", "screen", "terminal", "next", "tools", "auto", "memo", "spot", "settings", "commands", "actions", "start"],
+    "desktop.js": ["core", "navigation", "live", "water", "home", "conversation", "inspector", "screen", "terminal", "next", "tools", "auto", "memo", "spot", "settings", "connect", "commands", "actions", "start"],
     "desktop.css": ["layout", "conversation", "inspector", "terminal", "tools", "studio"],
     "desktop-outside.css": ["outside"],
 }

@@ -1,6 +1,7 @@
 //! 끝난 일이 보여 줄 것: 결과 파일이 무엇이고 어떤 창으로 여는지(server/readable.py show_for, server.py _result_file).
 use super::text::rx;
 use crate::conf;
+use crate::result::hwp;
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -153,7 +154,7 @@ fn item(kind: &str, url: &str, name: &str) -> Value {
         "html" => json!({"kind": "page", "url": url, "thumb": format!("{url}/thumb")}),
         "text" => json!({"kind": "doc", "url": format!("{url}/doc")}),
         "video" => json!({"kind": "video", "url": url, "thumb": format!("{url}/thumb"), "name": name}),
-        kind => json!({"kind": kind, "url": url, "name": name}),
+        kind => hwp::tag(json!({"kind": kind, "url": url, "name": name})),
     }
 }
 
@@ -162,7 +163,7 @@ fn item_main(kind: &str, id: i64, name: &str) -> Value {
     match kind {
         "html" => json!({"kind": "page", "url": url, "thumb": thumb}),
         "video" => json!({"kind": "video", "url": url, "name": name, "thumb": thumb}),
-        kind => json!({"kind": kind, "url": url, "name": name}),
+        kind => hwp::tag(json!({"kind": kind, "url": url, "name": name})),
     }
 }
 

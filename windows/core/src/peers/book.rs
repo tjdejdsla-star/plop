@@ -1,6 +1,7 @@
 //! 붙여 둔 컴퓨터들과 이 컴퓨터가 거는 쪽일 때의 열쇠. 열쇠는 폰 연결 열쇠와 같은 보관소에만 두고, 저장소에는 찾는 번호만 적는다.
 use crate::link::far::Place;
 use crate::link::noise::{self, Raw};
+use crate::link::pipe::Pipe;
 use crate::os;
 use crate::prelude::*;
 
@@ -52,6 +53,15 @@ pub fn add(s: &Store, mine: &str, name: &str, to: &Place, device: &Value) -> Res
     Ok(name)
 }
 
+/// 그쪽이 악수에서 알려 준 지금의 주소. 달라졌으면 다음부터 그리로 간다(QR 을 다시 찍지 않게). 방금 닿은 주소는 그쪽이 모르는 길일 수 있어 맨 앞에 남긴다.
+pub fn now_at(pipe: &Pipe, was: &Place) -> Option<Place> {
+    let relay = Some(st(&pipe.hello["relay"]).trim_end_matches('/')).filter(|r| !r.is_empty()).unwrap_or(&was.relay);
+    let told = pipe.hello["lan"].as_array().into_iter().flatten().map(|h| head(st(h), 60)).filter(|h| pipe.near.as_ref() != Some(h));
+    let lan: Vec<String> = pipe.near.clone().into_iter().chain(told).take(6).collect();
+    let new = Place { relay: relay.into(), lan: if lan.is_empty() { was.lan.clone() } else { lan }, ..was.clone() };
+    (new != *was).then_some(new)
+}
+
 /// 그쪽의 주소가 바뀌었다.
 pub fn moved(s: &Store, name: &str, to: &Place) {
     let _g = s.lock();
@@ -72,11 +82,13 @@ pub fn drop(s: &Store, name: &str) -> bool {
     had
 }
 
-/// 다른 컴퓨터의 연결 화면에 뜬 QR 의 글 → (갈 곳, 한 번 쓰는 말, 이름).
+/// 다른 컴퓨터의 연결 화면에서 복사한 글 → (갈 곳, 한 번 쓰는 말, 이름). 앱을 위한 것(plop://)과 브라우저를 위한 것(https://)은 # 뒤가 같다.
 pub fn read_qr(text: &str) -> Result<(Place, String, String), Bad> {
     // 나란히 깔린 판은 plop-next:// 처럼 다른 앞말을 쓴다
-    let Some(rest) = text.trim().split_once("://pair#").filter(|(scheme, _)| scheme.starts_with("plop")).map(|(_, rest)| rest) else {
-        return bad(400, "plop 의 연결 주소가 아니에요. 붙일 컴퓨터에서 '주소 복사'로 복사한 것을 붙여 넣어 주세요.");
+    let ours = |at: &str| at.starts_with("https://") || at.strip_suffix("://pair").is_some_and(|scheme| scheme.starts_with("plop"));
+    let whole = text.trim().split_once('#').filter(|(at, _)| ours(at));
+    let Some(rest) = whole.map(|(_, rest)| rest).filter(|r| r.split('&').any(|p| p == "v=1")) else {
+        return bad(400, "plop 의 연결 주소가 아니에요. 연결할 컴퓨터의 plop 에서 복사한 것을 그대로 붙여 넣어 주세요.");
     };
     let part = |k: &str| rest.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).map(plain).unwrap_or_default();
     let room = Some(part("r")).filter(|r| r.len() == 26 && r.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));

@@ -43,6 +43,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "memo",
             "spot",
             "settings",
+            "connect",
             "commands",
             "actions",
             "start",
@@ -195,6 +196,9 @@ fn main() {
     }
     for p in files(&web.join("welcome")) {
         out.put(&format!("welcome/{}", name_of(&p)), words::screen(&fit::welcome(&name_of(&p), read(&p))).as_bytes(), true);
+    }
+    for p in files(&web.join("macview")) {
+        out.put(&format!("macview/{}", name_of(&p)), words::screen(&fit::viewer(&name_of(&p), read(&p))).as_bytes(), true);
     }
     out.put("welcome/live.js", read(&web.join("desktop/live.js")).as_bytes(), true); // 물방울은 첫 화면과 한 벌
                                                                                      // 이미 줄어 있는 것은 그대로 담는다

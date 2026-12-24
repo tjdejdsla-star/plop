@@ -32,7 +32,7 @@ pub fn run() -> windows::core::Result<()> {
     let hwnd = win::make(w!("plop.warm"), "", (WS_POPUP, WS_EX_TOOLWINDOW), Place { x: 0, y: 0, w: 400, h: 300 }, Rc::new(Hidden))?;
     // SAFETY: 우리 창의 시계
     unsafe { SetTimer(Some(hwnd), 1, LIMIT, None) };
-    let view = View::open(hwnd, "about:blank".into(), "", (Look::system(), 1.0), |s| {
+    let view = View::open(hwnd, None, "about:blank".into(), (Look::system(), 1.0), |s| {
         if matches!(s, Said::Loaded | Said::Broken(_)) {
             stop();
         }

@@ -20,10 +20,16 @@ const X={
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
-  drafts:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
+  drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
 };
 const phases={run:'하는 중',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
 const ids=()=>X.index?.items||[], item=n=>ids().find(r=>r.id===Number(n));
+/* AI 가 결과 끝에 plop 에게 적는 줄(서버의 끝맺는 줄과 같은 이름). 사람에게는 그 앞의 말만, 없으면 요약만 보인다 */
+const ENDING=/^[ \t]*(?:(?:[-*•>]|#{1,6}|\d{1,2}[.)])[ \t]+)*(?:\*\*|__)?[ \t]*(요약|바뀐\s*것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못\s*한\s*것|내가\s*할\s*일|다음|다시\s*켜기|판정|고칠\s*것|판단|확인할\s*것|고르기|일정\s*적기|로그인|예약|맡기기|묻기|시안|검토|올리기|제목|아이폰)[ \t]*(?:\*\*|__)?[ \t]*[:：][ \t]*(?:\*\*|__)?[ \t]*(.*)$/gm;
+function lastWords(text){
+ const t=String(text||''),said=t.replace(ENDING,'').replace(/^[ \t]*\[(?:단계[ \t]*\d+|검토|이어[ \t]*계획)\].*$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+ return said||[...t.matchAll(ENDING)].filter(m=>m[1]==='요약').pop()?.[2].replace(/(?:\*\*|__)\s*$/,'').trim()||''
+}
 const projectList=()=>X.index?.projects||[], group=p=>ids().filter(r=>r.project===p);
 const projectExists=p=>!!p&&(projectList().some(r=>r.name===p)||ids().some(r=>r.project===p));
 const roomPath=p=>'/project/'+encodeURIComponent(p);
@@ -63,8 +69,10 @@ function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','messages']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
+/* 꾸민 답은 꾸미기 전의 글을 _said 에 둔다. 글이 그대로면 다시 그리지 않아, 사진을 새로 받거나 깜빡이지 않는다 */
+const saidIn=el=>el.dataset.media??el.textContent;
 function morph(live,next){
  const pool=new Map();
  for(const n of live.childNodes){const k=partKey(n);if(!pool.has(k))pool.set(k,[]);pool.get(k).push(n)}
@@ -74,6 +82,7 @@ function morph(live,next){
   if(!old){live.insertBefore(n,at);continue}
   if(old===at)at=at.nextSibling;else live.insertBefore(old,at);
   if(old.nodeType!==1){if(old.nodeValue!==n.nodeValue)old.nodeValue=n.nodeValue;continue}
+  if(old._said!==undefined){if(old._said===saidIn(n))continue;delete old._said}
   for(const {name} of [...old.attributes])if(!n.hasAttribute(name)&&name!=='data-doing')old.removeAttribute(name);
   for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value);
   delete old._html;morph(old,n)
@@ -92,10 +101,19 @@ function setHtml(el,s){
 }
 /* 되돌릴 수 있는 일은 묻지 않고 하고, 알림에 되돌리기를 둔다 */
 let undoing=null;
+/* 알림은 쓰는 칸 바로 위에 뜬다. 위 가운데에 두면 탭과 파일 이름을 덮는다. 쓰는 칸이 없는 화면에서는 아래 가운데,
+   설정이나 창이 쓰는 칸을 덮고 있으면 그 안의 단추를 가리지 않게 맨 아래 */
+function noteSpot(n){
+ const page=q('#shell').getBoundingClientRect(),middle=top=>({left:page.left,width:page.width,top});
+ const bar=qa('#composer,.askbar').find(el=>el.offsetWidth&&el.offsetHeight),at=bar?.getBoundingClientRect();
+ const seen=at&&bar.contains(ui.elementFromPoint(at.left+at.width/2,at.top+at.height/2));
+ const over=X.popup||doc.querySelector('[data-studio-settings]'),box=seen?at:middle(page.bottom-(over?0:40));
+ n.style.left=box.left-page.left+box.width/2+'px';n.style.bottom=page.bottom-box.top+12+'px'
+}
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
- clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
+ noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
 }
 /* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
    "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */

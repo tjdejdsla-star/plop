@@ -8,6 +8,7 @@
 //!   checks  내가 확인할 것                        changes 일이 git 폴더에서 바꾼 파일
 //!   browse  일하는 폴더 둘러보기                  used    결과마다 쓴 시간과 양
 //!   shelf   그 폴더에 넣고 치우고 묶어 받기        serve   결과를 보여 주는 주소
+//!   hwp     한글 문서 미리 보기
 //!   rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
 mod browse;
@@ -16,6 +17,7 @@ pub mod checks;
 pub mod done;
 pub mod files;
 pub mod gate;
+pub mod hwp;
 pub mod lines;
 pub mod next;
 pub mod page;
@@ -27,6 +29,7 @@ pub mod shots;
 pub mod show;
 pub mod thumbs;
 pub mod used;
+mod whole;
 pub mod words;
 
 pub use browse::resolve as folder_at;
@@ -107,10 +110,20 @@ fn summary_of(text: &str) -> String {
     line(&said).or_else(|| line(text)).unwrap_or_else(|| "끝났어요.".into())
 }
 
+/// 사람에게 보일 말. 끝맺는 줄만 남긴 답이면 그 요약.
+pub fn spoken(text: &str) -> String {
+    let said = lines::last_words(text);
+    if said.is_empty() {
+        lines::last(text, "요약").unwrap_or_default()
+    } else {
+        said
+    }
+}
+
 /// 가벼운 부탁은 파일도 보고도 없이 답만 남긴다.
 fn quick(text: &str) -> Finish {
-    let said = lines::last_words(text);
-    let answer = if said.is_empty() { lines::last(text, "요약").unwrap_or_else(|| "했어요.".into()) } else { said };
+    let said = spoken(text);
+    let answer = if said.is_empty() { "했어요.".into() } else { said };
     Finish { summary: Some(head(&one_line(&answer), 300)), path: None, text: Some(tail(&answer, 20000)) }
 }
 

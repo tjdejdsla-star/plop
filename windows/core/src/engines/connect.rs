@@ -31,11 +31,14 @@ pub fn begin(app: &A, id: &str, what: &str) -> Result<Value, Bad> {
             busy.insert(m.id, Busy { what, done: false, note: String::new() });
             let app = app.clone();
             App::thread("AI 연결", move || {
-                let note = run(&app, m, what).err().unwrap_or_default();
+                let (window, note) = run(&app, m, what).map_or_else(|why| (None, why), |w| (w, String::new()));
                 warm::close(&app); // 앞 로그인으로 켜 둔 것
                 link::scan(&app);
                 app.of::<Links>().busy.lock().insert(m.id, Busy { what, done: true, note });
                 app.store.changed();
+                if let Some(mut w) = window {
+                    w.wait(Duration::from_secs(10)); // 브라우저에 "로그인됐어요"를 보여 주고 스스로 끝나게
+                }
             });
         }
     }
@@ -43,16 +46,16 @@ pub fn begin(app: &A, id: &str, what: &str) -> Result<Value, Bad> {
     Ok(link::state(app))
 }
 
-/// 끝까지 한다. 못 하면 화면에 보일 까닭.
-fn run(app: &A, m: &'static Maker, what: &str) -> Result<(), String> {
+/// 끝까지 한다. 로그인했으면 아직 열려 있는 로그인 프로그램을, 못 하면 화면에 보일 까닭을 준다.
+fn run(app: &A, m: &'static Maker, what: &str) -> Result<Option<Proc>, String> {
     if what == "install" {
         install(m)?;
         app.of::<Links>().busy.lock().insert(m.id, Busy { what: "login", done: false, note: String::new() });
         app.store.changed();
     }
     match link::check(m)["state"].as_str() {
-        Some("ready") => Ok(()),
-        Some("login") => login(app, m, &m.program().ok_or("먼저 설치를 눌러 주세요.")?),
+        Some("ready") => Ok(None),
+        Some("login") => login(app, m, &m.program().ok_or("먼저 설치를 눌러 주세요.")?).map(Some),
         _ => Err("먼저 설치를 눌러 주세요.".into()),
     }
 }
@@ -108,7 +111,7 @@ impl Drop for PlainTemp {
 }
 
 /// 로그인 창을 열고, 끝나거나 시간이 다 될 때까지 지켜본다.
-fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
+fn login(app: &A, m: &Maker, p: &Program) -> Result<Proc, String> {
     let mut cmd = m.command(p, m.login, &Value::Null);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut window = proc::spawn_opener(&mut cmd).map_err(|e| {
@@ -119,8 +122,7 @@ fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
     while Instant::now() < end && !app.closing() {
         let closed = wait_a_bit(&mut window);
         if link::check(m)["state"] == "ready" {
-            window.wait(Duration::from_secs(10)); // 브라우저에 "로그인됐어요"를 보여 주고 스스로 끝나게
-            return Ok(());
+            return Ok(window);
         }
         if closed {
             break; // 창이 닫혔는데 로그인되지 않았다

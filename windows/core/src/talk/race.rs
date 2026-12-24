@@ -201,7 +201,7 @@ fn close(app: &A, group: &str) {
     let one = |j: &i64| json!({"label": label(&rec, *j), "does": s.job(*j).map(|j| threads::head_of(&j)), "job": j});
     let (q, options) = (json!(ASK), json!(good.iter().map(one).collect::<Vec<_>>()));
     let why = if good.iter().any(|j| site::mark(app, *j).held) { json!(WHY) } else { Value::Null };
-    let card = Question { q: &q, options: &options, rec: &Value::Null, why: &why, hold: false, via: "race", race: Some(group) };
+    let card = Question { q: &q, options: &options, rec: &Value::Null, why: &why, hold: false, via: "race", race: Some(group), then: None };
     if let Ok(id) = choice::create(s, good[good.len() - 1], &card) {
         settle(s, group, json!({"card": id}));
     }

@@ -1,5 +1,6 @@
 // 설정 창에서 여러 점검이 함께 쓰는 것: 한 장 열기, 줄 찾기, 고르는 칸과 스위치 다루기, 잠깐 뜨는 알림 읽기.
-import { does } from './hand.mjs';
+import { execFileSync } from 'node:child_process';
+import { does, WIN } from './hand.mjs';
 
 export const PAGES = { perm: '권한', eng: 'AI', use: '사용량', look: '화면 및 소리', noti: '알림', mac: 'PC', help: '도움말' };
 export const PANE = '.settings-pane';
@@ -69,7 +70,16 @@ export const said = (t, what) => t.until(async () => what.test(await t.page.eval
 })), `알림이 뜨지 않아요: ${what}`);
 
 /// 복사해 둔 글.
-export const copied = t => t.page.evaluate(() => navigator.clipboard.readText());
+/// 복사된 글. 윈도우에서 페이지로 읽으면 창이 앞에 있지 않을 때 끝나지 않기도 해서 윈도우에게 묻는다.
+export const copied = async t => WIN ? clipboard() : t.page.evaluate(() => navigator.clipboard.readText());
+function clipboard(again = true) {
+  try {
+    return execFileSync('pwsh', ['-NoProfile', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8' }).replace(/\r?\n$/, '');
+  } catch (e) {
+    if (again && /Internal CLR error/.test(e.message)) return clipboard(false);   // 읽어 주는 PowerShell 이 켜지다 죽는 때가 있다
+    throw e;
+  }
+}
 
 /// 권한을 화면을 거치지 않고 정한다. 점검이 앞의 것에 기대지 않게.
 export async function permit(t, body) {

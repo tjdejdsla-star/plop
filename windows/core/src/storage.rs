@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(4);
 const RECORD: [&str; 3] = ["plop.db", "plop.db-wal", "plop.db-shm"];
 /// 다시 만들면 되는 것: 줄인 그림, 미리 보기, 묶은 파일
-const SPARE: [&str; 3] = ["thumbs", "files/prev", "files/zip"];
+const SPARE: [&str; 4] = ["thumbs", crate::result::hwp::KEPT, "files/prev", "files/zip"];
 
 fn size(at: &Path, until: Instant) -> u64 {
     let Ok(m) = fs::symlink_metadata(at) else { return 0 };
@@ -23,7 +23,7 @@ fn parts() -> Value {
     let (data, until) = (conf::data(), Instant::now() + PATIENCE);
     let sum = |names: &[&str]| names.iter().map(|n| size(&data.join(n), until)).sum::<u64>();
     let (record, spare, kept) = (sum(&RECORD), sum(&SPARE), sum(&["backups"]));
-    let files = sum(&["files"]).saturating_sub(sum(&SPARE[1..]));
+    let files = sum(&["files"]).saturating_sub(sum(&SPARE[2..]));
     let rest = size(&data, until).saturating_sub(record + spare + kept + files);
     json!([
         {"id": "record", "label": "대화와 일 기록", "bytes": record},

@@ -97,4 +97,39 @@ async function stopping(t) {
     await t.gone('#shB');
     await t.until(async () => (await t.threads()).find(l => l.id === row.id)?.phase !== 'run', '멈추지 않아요');
   });
+  await t.check('그만둔 일의 상자: 대화에 그만뒀다고 남고, 누르면 그 일이 열림', async () => {
+    await t.press('.th-job >> text=그만뒀어요');
+    await t.sees('#shB >> text=그만뒀어요');
+    await t.sees(`#sheet >> text=${NAME}`);
+    await t.gone('#sheet >> text=끝남');
+    await t.keys('Escape');
+    await t.gone('#shB');
+  });
+  await t.check('일의 창을 열어 둔 채 다른 곳에서 그만두면: 창의 말도 그만둠으로 바뀜', async () => {
+    const row = await t.give('표 정리 한 번만 더 해 줘', { want: 'run' });
+    await detail(t, row.id);
+    await t.press(LIVE);
+    await t.sees('#shF >> text=그만두기');
+    const [job] = (await t.state()).jobs.filter(j => j.status === 'running');
+    await t.post(`/jobs/${job.id}/cancel`, {});
+    await t.sees('#sheet >> text=그만둠', 20);
+    await t.sees(`#sheet >> text=${NAME}`);
+  });
+  await t.check('그 창에서 말 걸기: 내 말이 남고 plop 이 답함', async () => {
+    await t.write('#shF textarea', '왜 그만뒀는지 알려 줘');
+    await t.press('#shF .send');
+    await t.sees('.sh-c-me >> text=왜 그만뒀는지 알려 줘');
+    await t.until(async () => (await t.text('.sh-c-plop')).trim().length > 2 && !await t.count('.sh-c-wait'), '답이 나오지 않아요', 20);
+    await t.keys('Escape');
+    await t.gone('#shF');
+    await t.press('#aux-bar ' + does('aux-close'));
+  });
+  await t.check('그만둔 일의 검토 창: 취소됨이라고 하고, 세부 내용과 결과 화면에 일의 제목이 보임', async () => {
+    await t.page.locator('#messages ' + does('look')).nth(-2).click();
+    await t.sees('#output >> text=취소됨');
+    await t.press('#output ' + does('details'));
+    await t.press('.sheet >> text=결과와 다음 작업 보기');
+    await t.same(() => t.text('h2.dt').catch(() => ''), NAME, '결과 화면에 일의 제목이 없어요');
+    await t.sees('text=그만뒀어요');
+  });
 }

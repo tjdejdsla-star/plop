@@ -107,12 +107,13 @@ async function action(b,e){
    break
   }
   case 'attach':q('#upload').click();break;
-  case 'remove-file':draft().files.splice(+d.i,1);renderControls();break;
+  case 'remove-file':draft().files.splice(+d.i,1);keepFiles();renderControls();break;
   case 'expand-entry':popup('expand','요청 쓰기',`<textarea class="editor" aria-label="요청 쓰기" autofocus>${esc(draft().text)}</textarea>`,textBtn('expand-done','접기','primary'),true);break;
   case 'expand-done':dismiss();q('#entry').focus();break;
   case 'combine':combine(d.entry);break;
   case 'receipt':await receipt(d.entry);break;
   case 'reload':await refresh(true);break;
+  case 'open-place':mcOpen(d.name);break;
   case 'earlier':X.limit=Math.min(200,X.limit+60);await readConversation();break;
   case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:'instant'});break;
   case 'details':await details(job);break;
@@ -192,7 +193,7 @@ function setupEvents(){
  ui.addEventListener('input',e=>{
   const el=e.target,s=X.popup;
   if(s?.when)whenInput(e);
-  if(el.id==='auto-sheet')sheetDirty();
+  if(el.closest('#auto-sheet'))sheetDirty();
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');

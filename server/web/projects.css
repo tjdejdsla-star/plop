@@ -74,7 +74,7 @@
 .pjto .ib svg{width:14px;height:14px}
 .pjgo:focus-visible,.pjcv:focus-visible,.pjm:focus-visible{outline-offset:-3px}
 @media(hover:hover){.pjm:hover{color:var(--ink)}.pjf .pl:hover{background:var(--well)}.pjgo:hover .pjn b,.pjcv:hover .cv{color:var(--ink2)}}
-.app.nar .pjh{min-height:68px;background:var(--bg)}
+.app.nar .pjh{position:static;min-height:68px;background:var(--bg)}
 .app.nar .pjs.on>.pjh{min-height:52px}
 .app.nar .pjh .pji{width:22px;height:22px;stroke-width:1.35}
 .app.nar .pjn b{font-size:18px;letter-spacing:-.028em}
@@ -120,6 +120,7 @@
 .app.nar .pjr{margin-bottom:0;padding-bottom:8px}
 .app.nar .pjf{padding-top:0;padding-bottom:12px}
 .app.nar .pjf .ib{height:32px}
+.app.nar .pjf .ib svg{width:18px;height:18px}
 /* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 AI 색점을 왼쪽에, 상태 점을 줄 오른쪽에 둔다. 결과 선은 제목 왼쪽 끝의 그림에 닿는다. */
 .app.nar .pjai{left:-19px}
 .app.nar .pjai.under{display:none}

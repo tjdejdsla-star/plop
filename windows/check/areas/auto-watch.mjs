@@ -5,8 +5,8 @@ import { does } from '../hand.mjs';
 export const title = '지켜보기';
 
 const watch = t => t.get('/signals');
-const source = async (t, id) => (await watch(t)).sources.find(s => s.id === id);
-const rowOf = (t, words) => t.page.locator('#tool-list .item-row', { hasText: words });
+export const source = async (t, id) => (await watch(t)).sources.find(s => s.id === id);
+export const rowOf = (t, words) => t.page.locator('#tool-list .item-row', { hasText: words });
 const line = (t, words) => t.page.locator('#library .line', { hasText: words });
 
 /// 켜고 끌 수 있는 작은 웹 서버
@@ -19,17 +19,19 @@ function site() {
   };
 }
 
-async function open(t, words) {
+export async function open(t, words) {
   if (await t.count('#layer .sheet')) await t.keys('Escape');
   await t.press('#rail ' + does('auto'));
   await t.press(rowOf(t, words).locator(does('manage-auto')));
 }
 
+const FALLEN = { when: '서버.*꺼', plan: { title: '꺼진 서버 살피기' }, do: [{ end: '요약: 서버를 다시 켰어요.\n파일: 없음' }] };
+
 export async function run(t) {
   const blog = site();
   await blog.up();
   await t.start({ env: { PLOP_SIGNALS: '1' }, config: { signals: { server: { every: 20 } } } });
-  t.acts([{ when: '서버.*꺼', plan: { title: '꺼진 서버 살피기' }, do: [{ end: '요약: 서버를 다시 켰어요.\n파일: 없음' }] }]);
+  t.acts([FALLEN]);
   try {
     await sources(t);
     await adding(t, blog);
@@ -39,6 +41,8 @@ export async function run(t) {
     await blog.down();
   }
 }
+
+export const flip = (t, name) => rowOf(t, name).locator(does('flip'));
 
 async function sources(t) {
   const doing = async (id, name) => {
@@ -51,13 +55,18 @@ async function sources(t) {
     await t.press(does('au-do', { k: was }));
     await t.same(async () => (await source(t, id)).do, was, '되돌아가지 않았어요');
   };
-  const flip = name => rowOf(t, name).locator(does('flip'));
+  await t.check('연결을 알아본 적이 없을 때 새 메일을 켜면: 그때 알아보기 시작함', async () => {
+    await open(t, '새 메일이 오면');
+    await t.press(flip(t, '새 메일이 오면'));
+    await t.sees(/연결을 아직 알아보지 못했어요\. 잠시 뒤/);
+    await t.until(async () => (await t.get('/connectors')).at, '알아보지 않아요', 20);
+  }, { fine: /409 POST \/signals\/source/ });
   for (const [id, name] of [['mail', '새 메일이 오면'], ['calendar', '일정이 다가오면']]) {
-    await t.check(`${name}: 아직 안 되는 것이라 켜면 까닭을 말하고 꺼진 채로, 생기면 할 일은 바뀜`, async () => {
+    await t.check(`${name}: 연결하지 않았으면 켜도 까닭을 말하고 꺼진 채로, 생기면 할 일은 바뀜`, async () => {
       await open(t, name);
-      await t.press(flip(name));
-      await t.sees(/아직 윈도우에서는/);
-      await t.same(() => t.attr(flip(name), 'aria-checked'), 'false', '켜지지 않았는데 켜진 것처럼 보여요');
+      await t.press(flip(t, name));
+      await t.sees(/아직 연결되지 않았어요/);
+      await t.same(() => t.attr(flip(t, name), 'aria-checked'), 'false', '켜지지 않았는데 켜진 것처럼 보여요');
       if ((await source(t, id)).on) throw Error('안 되는 것이 켜졌어요');
       await doing(id, name);
     }, { fine: /409 POST \/signals\/source/ });
@@ -66,9 +75,9 @@ async function sources(t) {
     const name = '다른 앱이 알리면', was = (await source(t, 'hook')).on;
     await open(t, name);
     for (const on of [!was, was]) {
-      await t.press(flip(name));
+      await t.press(flip(t, name));
       await t.same(async () => (await source(t, 'hook')).on, on, '켜고 끄기가 바뀌지 않았어요');
-      await t.same(() => t.attr(flip(name), 'aria-checked'), String(on), '스위치가 그대로예요');
+      await t.same(() => t.attr(flip(t, name), 'aria-checked'), String(on), '스위치가 그대로예요');
     }
     await doing('hook', name);
   });

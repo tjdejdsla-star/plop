@@ -63,26 +63,34 @@ function renderHome(){
   (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+
   (fresh.length?`<h3>새 결과</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
   (firstSteps()||empty('다 확인했어요')))&&talk){
-  for(const a of qa('#side-body .answer')){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+  dressAnswers(q('#side-body'));
   q('#side-body').scrollTop=1e6
  }
- noteAnswers();sea.sync()
+ makeRoom();noteAnswers();sea.sync()
+}
+/* 말풍선이 나와 있으면 아래의 일 목록이 그만큼 내려앉는다. slide: 다 내려앉는 때 */
+let slide=0;
+function makeRoom(){
+ const say=q('#home-say'),flow=q('#home-flow'),need=say.hidden||!flow.childElementCount?0:say.offsetTop+say.offsetHeight-q('#home-spot').offsetHeight+12,to=need>parseFloat(getComputedStyle(flow).getPropertyValue('--gap'))?need+'px':'';
+ if(flow.style.marginTop!==to){flow.style.marginTop=to;slide=performance.now()+500}
 }
 /* 말풍선. id 는 plop 의 답일 때 그 번호, tap 은 물방울을 눌러 꺼낼 때 */
-function sayAtHome(text,ms=5200,id=0,tap=false){
+function sayAtHome(text,ms=5200,id=0,tap=false,media=[]){
  const el=q('#home-say'),shown=!el.hidden,n=++sayTurn;clearTimeout(sayTimer);saying=!!text;sayId=id;
  if(!text){if(shown){sea.swallow();el.hidden=true}return}
  const show=()=>{
   if(n!==sayTurn)return false;
-  fillSay(text);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
+  fillSay(text,media);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
   return true
  };
  if(shown)show();else sea.breathe(show,tap)
 }
-function fillSay(text){
- const el=q('#home-say');if(text===sayText&&el.childNodes.length)return;
- sayText=text;try{mdInto(el,text)}catch{el.textContent=text}
+function fillSay(text,media=[]){
+ const el=q('#home-say'),now=text+JSON.stringify(media);if(now===sayText&&el.childNodes.length)return;
+ sayText=now;try{mdInto(el,text)}catch{el.textContent=text}
+ putMedia(el,media)
 }
+const mediaOf=a=>normMedia(a.media,a.extra);
 /* 마지막 답과 어디까지 봤는지. 아직 안 본 답이 있을 때만 물방울이 말풍선을 내쉰다 */
 const lastAnswer=()=>asList(D.talk).filter(t=>t.role!=='me'&&t.text&&+t.id>0).at(-1);
 const complete=t=>t.done!==false||!!t.failed;
@@ -93,7 +101,7 @@ function noteAnswers(){
  const id=+a.id,seen=seenUpTo(),done=complete(a),here=saying&&sayId===id&&!q('#home-say').hidden;
  if(seen===null)saw(done?id:id-1);   // 처음 여는 기기: 이미 있던 답은 모두 본 것으로
  else if(id<seen)saw(id);
- if(here)fillSay(a.text);
+ if(here)fillSay(a.text,mediaOf(a));
  if(done&&!doc.hidden&&(here||homeSide==='talk'&&q('#home-side').offsetWidth)&&id>seenUpTo())saw(id)
 }
 /* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
@@ -101,7 +109,7 @@ function followAnswer(){
  clearTimeout(answerTimer);if(!isHome()||Date.now()>answerUntil)answerAfter=-1;
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;sayAtHome(a.text,clamp(9000,3000+a.text.length*70,30000),+a.id);return}
+ if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(a.text,mediaOf(a).length?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a));return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */
@@ -110,7 +118,7 @@ function tapDrop(){
  noteAnswers();
  const a=lastAnswer();
  if(!a||+a.id<=(seenUpTo()??Infinity)){sea.poke();return}
- answerAfter=-1;sayAtHome(a.text,0,+a.id,true);followAnswer()
+ answerAfter=-1;sayAtHome(a.text,0,+a.id,true,mediaOf(a));followAnswer()
 }
 /* 보낸 뒤: 새로 생긴 스레드마다 제 줄에 방울이 맺힌다 */
 function splitAtHome(parts,seen){
@@ -126,18 +134,22 @@ const MOVING=['run','wait','apply','later'];
 /* 지금 바탕: 답을 기다리면 일하는 중, 내 차례가 있으면 부르기, 하는 일이 있으면 꼬리물기 */
 const waterMood=()=>X.pending.has(currentKey())?'work':ids().some(t=>t.phase==='me')||looseAsks().length?'ask':ids().some(t=>t.phase==='run')?'work':'idle';
 function openSea(){
- const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),behind=seeThrough(box,[q('#home-flow'),q('#dock')]),rows=new Map(),phase=new Map(),hid=new Set();
- let DPR=Math.min(2,devicePixelRatio||1),W=0,H=0,unit=0,raf=-1,rest=0,last=0,avg=16,heavy=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
+ const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock')]),rows=new Map(),phase=new Map(),hid=new Set();
+ let W=0,H=0,unit=0,raf=-1,rest=0,last=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
+ new ResizeObserver(()=>{makeRoom();sea.sync()}).observe(say);
  const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);raf=-1;reveal();q('#home').classList.remove('wet')});if(!paint)return;
+ if(paint.soft)load.soft();
  const live=()=>known&&raf>=0&&!reduce.matches&&!doc.hidden&&isHome();
  const spot=el=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1,r=el.getBoundingClientRect();return{x:(r.left+r.width/2-o.left)/z/unit,y:(r.top+r.height/2-o.top)/z/unit,h:r.height/z/unit,w:r.width/z/unit}};
  /* 방울이 앉을 때까지 숨겨 둔 새 줄의 글을 보인다 */
  function reveal(id){
   for(const k of id?[id]:[...hid]){hid.delete(k);q('#home-flow [data-id="'+k+'"]')?.classList.remove('soon')}
  }
+ /* 버거운 컴퓨터(load.slow)에서는 canvas 크기를 그릴 때 물에 맞춘다 */
+ const fill=()=>{const a=Math.round(W*load.d),b=Math.round(H*load.d);if(!load.slow&&(cv.width!==a||cv.height!==b)){cv.width=a;cv.height=b}};
  function place(){
   const w=box.offsetWidth,h=box.offsetHeight,u=drop.offsetWidth*.42/62;if(!w||!u)return false;
-  if(w!==W||h!==H||cv.width!==Math.round(w*DPR)){W=w;H=h;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR)}
+  W=w;H=h;fill();
   const fresh=u!==unit;unit=u;const p=spot(drop);
   if(fresh){reveal();water.still(p.x,p.y,known?62:0);water.V.bead=11/u;for(const r of rows.values())r.b=null}else water.carry(p.x,p.y);
   const d=spot(q('#dock'));Object.assign(water.V.box,{l:0,r:w/u,t:0,b:d.y-d.h/2});
@@ -178,20 +190,23 @@ function openSea(){
  function frame(now){
   raf=0;if(!X.on||doc.hidden){last=0;reveal();return}
   if(!isHome()){away=performance.now();last=0;reveal();return}
-  const still=reduce.matches,dt=last?Math.min(.05,(now-last)/1000||.016):.016,calm=water.quiet();
-  if(last&&!calm){avg+=(dt*1000-avg)*.04;if(avg>24&&DPR>1.1&&++heavy>70){DPR=DPR>1.6?1.5:1;heavy=0;avg=16;place()}}   // 버거운 컴퓨터에서는 조금 거칠게
+  if(load.early(now,last)){raf=requestAnimationFrame(frame);return}   // 초당 30번이면 되는 컴퓨터
+  if(now<slide)sync();   // 내려앉는 동안 줄의 방울도 함께
+  const still=reduce.matches,ms=now-last,dt=last?Math.min(load.slow?.1:.05,ms/1000||.016):.016,calm=water.quiet();
+  if(last&&(!calm||ms>70)&&load.tick(ms))fill();
   last=now;
   if(still)water.fix();
-  else{const shown=!say.hidden||pill.on||talk>now;water.mood(shown?'idle':X.pending.has(currentKey())?'work':mood,shown);water.advance(dt)}
+  else{const shown=!say.hidden||pill.on||talk>now;water.mood(shown?'idle':X.pending.has(currentKey())?'work':mood,shown);water.advance(dt,.1)}
   const night=node.dataset.theme==='dark',ready=water.quiet()&&!pill.moving;
-  if(paint(water,{unit,dpr:DPR,dark:night,paper:night?29:255,say:bubble(still?0:dt,still?0:now/1000),warm:ready,see:behind})===false)q('#home').classList.add('flat');
+  if(paint(water,{unit,dpr:load.d,only:load.slow?{w:W,h:H}:null,dark:night,paper:night?29:255,say:bubble(still?0:dt,still?0:now/1000),warm:ready,see:behind})===false)q('#home').classList.add('flat');
   if(still)last=0;else if(ready)rest=setTimeout(wake,IDLE);else raf=requestAnimationFrame(frame)
  }
  /* 말풍선의 물. 글 자리를 따라 눕고, 거두면 한 방울로 모여 큰 물방울이 이어받는다 */
  function bubble(dt,t){
-  if(!pill.on)return null;
+  if(!pill.on){water.V.low=1e4;return null}
   if(!dt)pill.lay();
   if(!say.hidden){const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1,r=say.getBoundingClientRect();box0={x:(r.left+r.width/2-o.left)/z,y:(r.top-o.top)/z,w:r.width/z,h:r.height/z}}
+  water.V.low=say.hidden?1e4:box0.y/unit;
   const b=box0,ball=pill.step(dt,b.w,b.h,{x:water.M.x*unit-b.x,y:(water.M.y+water.M.r*.8)*unit-b.y}),s=pill.shape();
   if(ball){water.take((b.x+ball.x)/unit,(b.y+ball.y)/unit,ball.r/unit,ball.vx/unit,ball.vy/unit);return null}
   if(!pill.on)return null;
@@ -208,13 +223,14 @@ function openSea(){
  });
  drop.addEventListener('pointermove',e=>{
   if(!grab)return;const [x,y]=hand(e);if(Math.hypot(x-grab.x,y-grab.y)*unit>5)grab.go=1;if(!grab.go||reduce.matches)return;
-  const h=water.V.home,edge=50;water.drag(clamp(edge,h.x+x-grab.x,W/unit-edge)-h.x,clamp(edge,h.y+y-grab.y,spot(q('#dock')).y-spot(q('#dock')).h/2-edge*.6)-h.y);wake()
+  const h=water.V.home,edge=50,d=spot(q('#dock'));water.drag(clamp(edge,h.x+x-grab.x,W/unit-edge)-h.x,clamp(edge,h.y+y-grab.y,Math.min(d.y-d.h/2-edge*.6,water.V.low-water.V.R-6))-h.y);wake()
  });
  const free=()=>{if(!grab)return;const g=grab;grab=null;water.release();if(g.go){drop.dataset.moved='1';setTimeout(()=>delete drop.dataset.moved,60)}};
  drop.addEventListener('pointerup',free);drop.addEventListener('pointercancel',free);
  q('#home-main').addEventListener('scroll',sync,{passive:true});
  q('#home-main').addEventListener('click',e=>{if(live()&&!e.target.closest('button,a,input,textarea,#home-say')&&!String(doc.getSelection?.()||'')){water.toward(...hand(e));wake()}});
- new ResizeObserver(sync).observe(box);reduce.addEventListener('change',()=>{unit=0;sync()});
+ new ResizeObserver(sync).observe(box);new ResizeObserver(()=>wake()).observe(say);   // 말풍선의 사진은 늦게 온다
+ reduce.addEventListener('change',()=>{unit=0;sync()});
  /* 물이 준비될 때까지는 그림으로 된 물방울이 자리를 지킨다 */
  paint.ready.then(()=>{
  raf=0;q('#home').classList.add('wet');
@@ -231,7 +247,7 @@ function openSea(){
    if(!live()){lie();return}
    const turn=sayTurn;let done=0;talk=performance.now()+4500;
    const once=back=>{if(done)return;done=1;talk=0;if(!lie()&&back===true&&live())water.take(water.V.home.x,mouth(),15/unit)};   // 그 사이 거두라 했으면 그대로 도로 삼킨다
-   const mouth=()=>{const p=spot(q('#home-spot'));return p.y+p.h/2+15/unit},out=()=>{if(turn!==sayTurn){talk=0;return}talk=performance.now()+1500;setTimeout(once,1500);water.speak(water.V.home.x,mouth(),15/unit,()=>once(true),tap)};
+   const mouth=()=>{const p=spot(q('#home-spot'));return p.y+p.h*.61+15/unit},out=()=>{if(turn!==sayTurn){talk=0;return}talk=performance.now()+1500;setTimeout(once,1500);water.speak(water.V.home.x,mouth(),15/unit,()=>once(true),tap)};
    if(tap&&!water.busy()&&!water.own().length&&water.M.r>43)out();else water.call(out);
    setTimeout(once,4500);wake()
   },

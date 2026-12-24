@@ -19,6 +19,8 @@ pub mod conf;
 pub mod connectors;
 pub mod controls;
 pub mod daily;
+#[cfg(not(target_os = "macos"))]
+pub mod desk;
 pub mod diag;
 pub mod direct;
 pub mod drafts;
@@ -39,7 +41,6 @@ pub mod link;
 pub mod logs;
 #[cfg(target_os = "macos")]
 pub mod macask;
-#[cfg(target_os = "macos")]
 pub mod macview;
 pub mod memo;
 pub mod memory;
@@ -60,6 +61,7 @@ pub mod project;
 pub mod prompts;
 pub mod proxy;
 pub mod push;
+pub mod reading;
 pub mod result;
 pub mod route;
 pub mod rules;

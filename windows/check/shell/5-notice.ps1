@@ -16,36 +16,6 @@ $drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; 
         @{ end = "다 했어요.`n`n요약: 도구를 지웠어요.`n파일: 없음"; refused = "다 했어요.`n`n요약: 허락이 없어 지우지 않았어요.`n파일: 없음" }) }
 Acts $asks, $drops, $ends, $picks, $fails
 
-# 보이는 알림에서 그 글이 든 것
-function Notice-With($pattern) {
-    $part = Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
-    if ($part) { $part } else { Let-Go }
-}
-# 앞의 알림이 들어가지 않으면 다음 알림은 그 뒤에서 기다린다. 글쇠를 들고 있는 것은 바탕 화면을 눌러 놓아주고,
-# 그래도 12초 넘게 그대로면(가상 기계에서는 마우스가 얹힌 줄 안다) 사람처럼 x 로 닫는다
-function Let-Go {
-    if ([Win]::Title([Win]::GetForegroundWindow()) -match '^(New notification|새 알림)') { Click-Desktop }
-    $front = Parts | Where-Object { $_.Current.Name -match '^(Move this notification|Dismiss|Close|Clear this|닫기|이 알림)' -and -not $_.Current.IsOffscreen } | Select-Object -First 1
-    if (-not $front) { $script:stood = $null; return }
-    if (-not $stood) { $script:stood = [Diagnostics.Stopwatch]::StartNew(); return }
-    if ($stood.Elapsed.TotalSeconds -lt 12) { return }
-    Write-Host "     들어가지 않는 알림을 닫았어요: $((Parts | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join ' | ')"
-    Click-Part ([IntPtr]::Zero) $front
-    $script:stood = $null
-    Step-Aside
-}
-# 알림이 뜨면 그 부분을 누른다. 밀려 들어오는 움직임이 끝난 뒤에
-function Press-Notice($pattern, $limit = 30) {
-    $null = Until { Notice-With $pattern } "알림이 뜨지 않아요: $pattern" $limit
-    Start-Sleep -Milliseconds 900
-    $part = Notice-With $pattern
-    Must $part "누르기 앞에 알림이 사라졌어요: $pattern"
-    $r = $part.Current.BoundingRectangle
-    Click ([IntPtr]::Zero) ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
-    Step-Aside
-}
-# 마우스가 얹혀 있어도 알림은 들어가지 않는다
-function Step-Aside { [Win]::Move(960, 300) }
 function Center-Open { [bool](Notice-With '^(Notification Center|알림 센터)') }
 function Result-Of($t) { (Ask-Plop "/jobs/$((Ask-Plop '/state').done[0].id)").job.result_text }
 function Pending { @((Ask-Plop '/state').asks) }
@@ -65,9 +35,9 @@ Check '거절을 누르면: AI 에게 안 된다고 전해져 하지 않고 끝�
 }
 Check '허용 알림의 글을 누르면: 창이 열리고 그 물음이 보임' {
     $t = Give '사진 정리하는 도구 하나 설치해 줘' 'me'
-    Press-Notice '사진 크기를 한 번에|winget install'
+    Press-Notice '프로그램을 설치해도'
     $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 30
-    $null = Until { (Words (Window)) -match 'winget install|사진 크기를 한 번에' } '창에 그 물음이 보이지 않아요' 30
+    $null = Until { (Words (Window)) -match '프로그램을 설치해도' } '창에 그 물음이 보이지 않아요' 30
     $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $true }
     $null = Phase $t.id 'new'
     Close-Window
@@ -83,8 +53,8 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
     $add, $drop = (Give '사진 정리하는 도구 하나 설치해 줘' 'me'), (Give '안 쓰는 도구를 지워 줘' 'me')
     $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 60   # 앞의 알림을 x 로 닫은 뒤에는 윈도우가 다음 것을 30초쯤 늦게 띄우기도 한다
     Start-Sleep -Milliseconds 900
-    $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
-    $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
+    $said, $yes = (Notice-With '프로그램을 설치해도|명령을 실행해도').Current.Name, (Notice-With '^허용$')
+    $mine, $other = if ($said -match '설치') { $add, $drop } else { $drop, $add }
     Click-Part ([IntPtr]::Zero) $yes
     Step-Aside
     $null = Phase $mine.id 'new'
@@ -94,7 +64,7 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
 }
 Check '맡긴 일이 끝나면 알림이 뜨고, 누르면: 그 결과가 열림' {
     $null = Give '제주 여행 일정 짜 줘'
-    Press-Notice '제주 여행 짜기'
+    Press-Notice '제주 여행 짜기' 60   # 앞의 점검이 남긴 알림이 먼저 지나가야 한다
     $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 30
     $null = Until { (Words (Window)) -match '성산 일출봉부터 가요' } '창에 결과가 보이지 않아요' 30
     Close-Window

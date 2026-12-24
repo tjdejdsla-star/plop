@@ -16,6 +16,7 @@ either one.
 | `core/src/os/` | Everything that touches Windows: processes, the recycle bin, stored keys, the terminal. Nothing else in `core/` knows which system it is on. |
 | `core/build/` | What is different on Windows when the shared pages are packed: "Mac" becomes "PC", and what only a Mac has is left out |
 | `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
+| `hwp/` | A small program of its own that draws Hangul documents (hwp, hwpx) with [rhwp](https://crates.io/crates/rhwp) |
 | `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
 | `check/` | Presses every button and uses every function the way a person would, and keeps a record of what worked |
 | `규칙.md` | The rules every change here follows. Read it before you change anything. |
@@ -57,6 +58,34 @@ shows what waits on every computer in one list, and `POST /capture` with `"mac":
 The other computer lists this one among its devices and can cut it off there. A task cannot join computers or send work
 to one; only a person can. Without a joined computer nothing is sent anywhere.
 
+### Use the plop at home from another PC
+
+A PC at school or at work can show the plop of the computer at home, a Mac or a PC, instead of working by itself. On the
+computer at home, Settings › PC › Devices › "Use this PC from another computer" copies an address that works once and for a
+day. Pasted on the other PC (Settings › PC › Devices, or the first question of the guide), it joins the two, and that
+computer's plop opens in the window as it is there: its threads, its AI, its files. Everything runs at home; the PC you
+sit at keeps nothing but the key to the link.
+
+`core/src/peers/screen.rs` serves that page from an address of its own on 127.0.0.1, so that the two plops never share a
+cookie or a stored setting, and `core/src/link/pipe.rs` carries many requests at once over the one encrypted link. The
+terminal is the only part of the window that does not pass through it.
+
+## This PC's screen on a phone
+
+A connected phone can see this PC's screen and use its mouse and keyboard. It is off until someone turns it on in
+Settings › PC › Devices, which also shows the eight digits the phone asks for. `core/src/desk` is a small screen server
+(RFB 3.8) inside plop. It opens no port: `core/src/macview` carries its bytes over the encrypted link, the same way it
+carries them from macOS Screen Sharing, so the iPhone app and the page in `../server/web/macview` work with either.
+Phones that come through the relay need a second switch, and each phone can be turned off by itself.
+
+While someone watches, a small sign with a "Stop" button stays above the taskbar (`app/src/app/mark.rs`). Only what
+changed is copied and sent; when nobody watches, nothing runs. Windows does not let an ordinary program see or press the
+lock screen, a permission window (UAC) or a window that runs as administrator: the phone gets a card that says so for
+the first two, and clicks on the third do nothing.
+
+`cargo test -p plop-core -- --ignored --test-threads 1 desk::real` tries it on the real desktop, and takes over the
+mouse while it does. `.github/workflows/screen.yml` does that and then the whole way with the real window.
+
 ## Move from the older plop
 
 The older plop is the Python server in [`../server`](../server). Its data folder holds `plop.db`.
@@ -74,6 +103,17 @@ stops and says so; `--over` goes on and keeps the current records in `backups`. 
 plops with the same key push each other off the relay. An app calls the same thing at `POST /internal/moving`
 (`{"from", "dry", "work", "over"}`) and `POST /internal/moving/phones`, only from this computer. While the new plop is
 answering or working it refuses (409), because an answer that arrives later would land on an old record.
+
+## Hangul documents
+
+```sh
+cd hwp && cargo build --release                        # about ten minutes the first time
+PLOP_HWP=$PWD/target/release/plop-hwp cargo run --manifest-path ../Cargo.toml -p plop-core
+```
+
+`core/src/result/hwp.rs` starts it for one document at a time and gives it ninety seconds. Documents come from strangers;
+if one makes it crash or hang, plop goes on and offers the download. The installer puts it next to `plop.exe`. Without it
+everything else works, and no preview is offered.
 
 ## Test
 
@@ -117,7 +157,7 @@ notices, the one-line window, the terminal command, updating and removing. Its f
 order they run. They leave the same kind of ledger, so `table.mjs` puts everything into one table.
 
 ```powershell
-check\shell.ps1 -Setup installer\plop-1.18.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
+check\shell.ps1 -Setup installer\plop-1.19.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
 ```
 
 ## Make the installer
@@ -126,10 +166,11 @@ You need [NSIS](https://nsis.sourceforge.io) (`choco install nsis`).
 
 ```powershell
 cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
-makensis /V2 /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-1.18.0-setup.exe installer\plop.nsi
+cargo build --release --manifest-path hwp\Cargo.toml
+makensis /V2 /DVERSION=1.19.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-1.19.0-setup.exe installer\plop.nsi
 ```
 
-The version is the one in `Cargo.toml`. The result is `installer\plop-1.18.0-setup.exe`. It installs for the
+The version is the one in `Cargo.toml`. The result is `installer\plop-1.19.0-setup.exe`. It installs for the
 current user without an administrator, and `/S` installs without asking anything. `installer\check.ps1` tries
 all of it, but it removes the plop that is installed, so run it only on a machine or account made for testing.
 
@@ -158,15 +199,15 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
 
 - A real Claude or ChatGPT account. The real programs have been installed and used on Windows, but a stand-in
   answered for the model and the sign-ins were made up.
-- A real iPhone and the real relay. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
+- A real Google account. A stand-in for Google's servers took the mail, the uploads and the questions about the calendar.
+- A real iPhone and the real relay, also for the screen and for two computers. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
   The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.
 
 ## Not there yet
 
-- Google accounts: watching a calendar or a mailbox, and add-ons that read Drive. plop says so where you would
-  connect one.
-- Showing pictures found on the web in a conversation
-- Joining several computers into one list
+- Keeping a task inside a sandbox. macOS has one that any program can use; here a task is held back by the permission
+  cards alone.
+- Projects on another computer over SSH
 - The installer is not signed. SmartScreen asks before it opens. A PC with
   [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
   turned on is likely to refuse it, and that has no way around for one program

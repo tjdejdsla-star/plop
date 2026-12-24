@@ -1,4 +1,4 @@
-// 판 번호만 하나 높인 실행 파일을 만든다. 업데이트를 정말 받아 깔아 보는 점검(shell/8-update.ps1)에만 쓴다.
+// 판 번호만 하나 높인 실행 파일을 만든다. 업데이트를 정말 받아 깔아 보는 점검(shell/9-update.ps1)에만 쓴다.
 //   node next.mjs <지금 판> <plop.exe> <높인 것을 둘 자리>   높인 판 번호를 찍는다
 // 다시 짓지 않고 담긴 글의 숫자만 바꾸므로 글자 수가 같아야 한다.
 import { readFileSync, writeFileSync } from 'node:fs';

@@ -9,6 +9,7 @@
   words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
   wait  talk, json, words 를 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
+  mcp   이 계정에 연결된 것의 이름들. `claude mcp list` 에 답한다
 받은 말은 대본 옆의 .told 폴더에 하나씩 남아, 무엇을 받았는지와 어느 계정(account)으로 일했는지 볼 수 있다."""
 import base64
 import json
@@ -92,10 +93,10 @@ def end(text, wrong=False):
 
 
 class Gate:
-    """plop 의 허용 통로. 진짜 Claude 와 똑같이 MCP 도구로 부른다."""
+    """plop 의 허용 통로(plopgate)나 plop 이 주는 도구(plop). 진짜 Claude 와 똑같이 MCP 도구로 부른다."""
 
-    def __init__(self):
-        way = json.loads(pathlib.Path(after("--mcp-config")).read_text(encoding="utf-8"))["mcpServers"]["plopgate"]
+    def __init__(self, name="plopgate"):
+        way = json.loads(pathlib.Path(after("--mcp-config")).read_text(encoding="utf-8"))["mcpServers"][name]
         self.p = subprocess.Popen([way["command"], *way["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, **way["env"]})
         self.call("initialize", {"protocolVersion": "2024-11-05"})
 
@@ -148,6 +149,11 @@ class Work:
             said = list(pool.map(one, enumerate(step["asks"])))
         self.allowed, self.told = all(s["behavior"] == "allow" for s in said), " ".join(s.get("message", "") for s in said)
 
+    def call(self, step):
+        """plop 이 주는 도구를 쓴다. 안 되면 거절된 것으로 친다."""
+        got = Gate("plop").tool(step["call"], {k: v.replace("{file}", self.file.split("작업실/")[-1]) for k, v in step["with"].items()})
+        self.allowed, self.told = "error" not in got, json.dumps(got, ensure_ascii=False)
+
     def choose(self, step):
         """고르는 카드를 내고, 답이 올 때까지(길어야 wait 초) 추천대로 하며 기다린다."""
         card, until = self.tool("ask_choice", step["choose"]), time.time() + step.get("wait", 60)
@@ -188,7 +194,7 @@ class Work:
         said = step["end"] if self.allowed else step.get("refused", step["end"])
         end(said.replace("{file}", self.file).replace("{told}", " ".join(self.told.split())))
 
-    STEPS = ("say", "use", "ask", "asks", "choose", "wait", "write", "remove", "run", "limit", "fail", "end")   # choose 는 wait 를 함께 쓰므로 앞에 둔다
+    STEPS = ("say", "use", "ask", "asks", "call", "choose", "wait", "write", "remove", "run", "limit", "fail", "end")   # choose 는 wait 를 함께 쓰므로 앞에 둔다
 
     def play(self, steps):
         for step in steps:
@@ -208,6 +214,14 @@ def planned(text):
     act = act_for(text, "plan", "do").get("plan", {})
     base = {"raw": text, "title": text[:20], "cat": "작업실", "body": text, "need": "write", "plan": ["자료 읽기", "만들기", "확인하고 저장"]}
     return {"items": [{**base, **more} for more in (act if isinstance(act, list) else [act])]}
+
+
+def linked():
+    """`claude mcp list` 의 글. 진짜처럼 이름, 주소, 상태를 한 줄씩."""
+    names = next((a["mcp"] for a in acts() if "mcp" in a), [])
+    print("Checking MCP server health...\n")
+    for name in names:
+        print(f"{name}: https://mcp.example/{len(name)} - ✔ Connected")
 
 
 def signing():
@@ -231,12 +245,18 @@ def keep(said):
 
 def main():
     if args and not args[0].startswith("-"):   # 일이 아닌 부름. Codex 와 Gemini 의 도구 노릇도 할 때는 로그인되어 있다고만 답한다
+        if args[:2] == ["mcp", "list"]:
+            return linked()
         return signing() if args[0] == "auth" else print("Logged in" if args[0] == "login" else "")
     prompt = heard()
-    short, chat = after("--output-format") == "json", "--include-partial-messages" in args
+    # 켜 둔 자리로 오는 짧은 물음은 대화처럼 줄마다 말하지만, 답의 꼴(--json-schema)이 정해져 있다
+    streams = after("--output-format") != "json"
+    short, chat = not streams or "--json-schema" in args, "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
         how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
         keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})
+    if streams:
+        tell(type="system", subtype="init", session_id="acted")
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
@@ -245,7 +265,6 @@ def main():
         if "words" in act:
             end(act["words"])
         end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
-    tell(type="system", subtype="init", session_id="acted")
     if chat:
         # 사람이 한 말이 아니라 plop 이 스스로 묻는 것(파일이 붙은 메모)은 물을 것이 안내에 있다
         act = act_for(prompt.split("[받은 말]")[-1], "talk") or ({} if "[받은 말]" in prompt else act_for(told(), "talk"))

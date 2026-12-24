@@ -22,7 +22,7 @@ const PROJECT_HEAD: &str = "<!-- '{name}' 일과 대화에만 건네는 기억�
 rx! {
     COMMENT = r"(?s)<!--.*?-->";
     BULLET = r"^\s*(?:[-*+•·]|\d{1,3}[.)])\s+";
-    PIN = r"\s*[(（]\s*고정\s*[)）]\s*$";
+    PIN = r"\s*[(（]\s*(?i:고정|pinned)\s*[)）]\s*$";
     TITLE = r"^#\s+(.+?)\s*$";
     SHELF = r"^#{2,6}\s*(.+?)\s*#*$";
     RULE = r"^[-=_*]{3,}$";
@@ -177,7 +177,7 @@ pub fn renamed(app: &A, from: &str, to: &str) -> Result<(), String> {
         return Ok(());
     }
     let done = if same {
-        write_file(&old, text.as_bytes()).and_then(|()| std::fs::rename(&old, &new))
+        write_file(&old, text.as_bytes()).and_then(|()| move_to(&old, &new))
     } else {
         write_file(&new, text.as_bytes()).and_then(|()| std::fs::remove_file(&old))
     };

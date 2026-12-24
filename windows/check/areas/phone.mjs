@@ -16,6 +16,7 @@ export async function run(t) {
     if (WIN) await wall(t);
     await relay(t, far);
     await forget(t, far);
+    await stranger(t, far);
     await shares(t, far);
     t.cannot('아이폰으로 QR 찍기', '진짜 아이폰과 카메라가 있어야 해요. 여기서는 QR 에 담긴 글로 흉내 낸 폰이 들어와 봐요');
   } finally {
@@ -115,6 +116,19 @@ async function forget(t, far) {
     await t.same(async () => (await names(t)).length, 0, '몸통에 아직 남아 있어요');
     await t.until(async () => !(await far.say({ do: 'ask', name: PHONE, path: '/state' })).ok, '끊은 폰이 아직 볼 수 있어요', 10);
     if ((await far.say({ do: 'back', name: PHONE })).ok) throw Error('끊은 폰이 다시 들어왔어요');
+  }, { seconds: 60 });
+}
+
+async function stranger(t, far) {
+  await t.check('이 화면에서 부르지 않은 기기가 들어오면: 알리고, 내 기기가 아니면 끊기를 누르면 바로 끊김', async () => {
+    const { pairing } = await t.post('/internal/link/pair', {});
+    const got = await far.say({ do: 'pair', name: '모르는 폰', qr: pairing.qr });
+    if (!got.ok) throw Error(`폰이 들어오지 못했어요: ${got.why}`);
+    await page(t);   // 기기 화면을 열 때 목록을 다시 읽는다
+    await t.press('#toast button:text-is("내 기기가 아니면 끊기")', { timeout: 20000 });
+    await said(t, /연결을 끊었어요/);
+    await t.same(async () => (await names(t)).length, 0, '몸통에 아직 남아 있어요');
+    await t.until(async () => !(await far.say({ do: 'ask', name: '모르는 폰', path: '/state' })).ok, '끊은 폰이 아직 볼 수 있어요', 10);
   }, { seconds: 60 });
 }
 

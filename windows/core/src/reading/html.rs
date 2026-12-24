@@ -113,8 +113,13 @@ fn without_blocks(s: &str) -> String {
     out
 }
 
+/// 짧은 조각에서 꼬리표를 떼고 한 줄로.
+pub fn words(s: &str) -> String {
+    one_line(&signs(&TAG.replace_all(s, " ")))
+}
+
 /// `&amp;` `&#39;` 같은 것을 글자로.
-fn signs(s: &str) -> String {
+pub fn signs(s: &str) -> String {
     let named = |n: &str| {
         Some(match n {
             "amp" => "&",

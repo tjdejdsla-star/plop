@@ -120,6 +120,7 @@ fn car(w: &World) {
         hold: true,
         via: "line",
         race: None,
+        then: None,
     };
     let _ = choice::create(w.s(), id, &q);
 }

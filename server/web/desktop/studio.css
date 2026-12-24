@@ -71,10 +71,11 @@ svg{stroke-width:1.5}
 #home-main{flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:clamp(10px,calc((100vh - 700px)*.28),84px) var(--gutter) 12px}
 #home-drop{position:relative;flex:none;width:248px;height:248px;border-radius:50%;padding:0;touch-action:none}#home-drop:hover,#home-drop:active{background:none!important}
 #home:not(.wet) #home-drop:before{content:"";position:absolute;inset:20px;border-radius:50%;background:radial-gradient(circle at 60% 63%,var(--bubble) 38%,var(--inset) 56%,var(--quiet))}
-@keyframes say{from{opacity:0;scale:.25 .7}}#home-say{z-index:4;position:absolute;left:50%;bottom:0;translate:-50% 100%;width:max-content;max-width:min(560px,86cqw);padding:9px 16px;border-radius:18px;background:var(--bubble);font-size:14px;line-height:1.55;user-select:text;animation:say .24s cubic-bezier(.2,.9,.3,1)}
+@keyframes say{from{opacity:0;scale:.25 .7}}#home-say{z-index:4;position:absolute;left:50%;top:111%;translate:-50%;width:max-content;max-width:min(560px,86cqw);padding:9px 16px;border-radius:18px;background:var(--bubble);font-size:14px;line-height:1.55;user-select:text;animation:say .24s cubic-bezier(.2,.9,.3,1)}
 /* 물이 그려지는 곳에서는 말풍선도 물이고, 글은 물이 거의 누웠을 때 나타난다 */
 .wet:not(.flat) #home-say{background:none;border-radius:0;animation:none;opacity:0}.wet:not(.flat) #home-say.ink{opacity:1;transition:opacity .3s ease-out}
-#home-flow{width:100%;max-width:760px;margin-top:56px;flex:none}
+#home-say .md-list{margin:8px 0 5px;width:min(440px,78cqw)}
+#home-flow{width:100%;max-width:760px;--gap:56px;margin-top:var(--gap);flex:none;transition:margin-top .42s cubic-bezier(.3,.8,.3,1)}@media(prefers-reduced-motion:reduce){#home-flow{transition:none}}
 .flow{width:100%;height:56px;padding:0 12px 0 8px;gap:12px;justify-content:flex-start;border-radius:14px}
 .bead{width:32px;height:32px;flex:none}.flow>:not(.bead){transition:opacity .18s}.flow.soon>:not(.bead){opacity:0}
 .flow .what{flex:1;min-width:0}.flow b{font-size:14px;font-weight:560;line-height:20px}.flow .muted{font-size:13px;line-height:19px}
@@ -91,7 +92,7 @@ svg{stroke-width:1.5}
 .got{width:100%;min-height:54px;padding:6px 10px;gap:11px;justify-content:flex-start;border-radius:12px}.got b{font-weight:560}.got .muted{font-size:13px}.got small{align-self:flex-start;margin-top:3px}
 .past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px;border-radius:16px 16px 5px 16px}
 .compact #home-side{width:300px}.compact .flow .where{display:none}
-@media(max-height:780px){#home-drop{width:200px;height:200px}.flow{height:50px}#home-flow{margin-top:46px}}
+@media(max-height:780px){#home-drop{width:200px;height:200px}.flow{height:50px}#home-flow{--gap:46px}}
 .got .where{width:110px;flex:none;color:var(--faint);font-size:13px}.sheet .got small,#matches .got small{width:64px;text-align:right;align-self:center;margin:0}
 #home-spot{position:relative;flex:none;display:grid;place-items:center}
 @media(max-height:720px){#home-drop{width:164px;height:164px}.flow{height:46px}}
@@ -135,12 +136,12 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 /* 메뉴 화면의 줄 */
 .tile{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:10px;background:var(--inset);color:var(--mute);object-fit:cover}.tile svg{width:18px;height:18px}
 .flip{width:34px;height:20px;min-height:20px;padding:2px;border-radius:10px;justify-content:flex-start;background:var(--edge)}.flip:hover:not(:disabled){background:var(--edge)}.flip i{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:translate .12s ease-out}.flip[aria-checked=true],.flip[aria-checked=true]:hover:not(:disabled){background:var(--text)}.flip[aria-checked=true] i{translate:14px 0;background:var(--paper)}
-.legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{gap:10px;font-size:11.5px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:10px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
+.legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{flex-wrap:wrap;gap:6px 10px;font-size:11.5px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:10px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
 /* 으뜸 단추는 어디서나 오른쪽 끝 */
 .answers{display:flex;flex-direction:row-reverse;justify-content:flex-start}
 /* 처음 쓰는 화면 */
 #composer.locked{background:var(--chosen);box-shadow:none}#composer.locked .inputActions{opacity:.45}
-.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
+.got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
 /* 간단히: 대화와 결과만. 도구는 자세히에서 */
 .is-easy :is([data-do=review-request],[data-do=expand-entry],#inspect-tabs [data-tab]:not([data-tab=preview]),#inspect-tabs [data-do=meta],#inspect-bar [data-do=pin],#inspect-bar .muted,.receipt .combine){display:none}
 /* 찾기 */
@@ -170,6 +171,7 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .card:has(textarea):focus-within{border-color:var(--edge);box-shadow:0 0 0 3px var(--hover)}
 .card .acts{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:8px 10px 10px 16px;font-size:13px}
 .card .send,.askbar .send{width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--desk)}.card .send svg,.askbar .send svg{width:18px;height:18px}
+.sheets{display:grid;gap:4px}.sheets h3{margin:20px 2px 6px}.sheets textarea{min-height:44px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);field-sizing:content;resize:none;line-height:1.6}.sheets textarea:focus{border-color:var(--mute)}.sheet-end{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;padding:14px 0;background:linear-gradient(transparent,var(--paper) 14px)}
 .card.write:has(textarea:placeholder-shown) .send,.askbar:has(input:placeholder-shown) .send{opacity:.35;pointer-events:none}
 .tabsrow{display:flex;gap:2px;margin:-4px 0 12px;overflow:auto;scrollbar-width:none}
 /* 글이 길어 굴려도 늘 아래에 떠 있다. 자리는 .doc 아래 여백을 빌려 쓴다 */
@@ -189,7 +191,7 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .chatty{display:flex;flex-direction:column;gap:8px}.chatty p{max-width:78%;padding:9px 14px;border-radius:18px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.chatty .mine{align-self:flex-end;background:var(--bubble)}.chatty .back{align-self:flex-start;box-shadow:inset 0 0 0 1px var(--line)}.chatty .wait{display:flex;align-items:center;gap:6px;color:var(--mute)}
 .after{margin-top:14px}.after .option{min-height:38px;font-size:13px;color:var(--mute)}.after .option b{font-weight:500}.after .option:hover{color:var(--ink)}
 .kinds{margin:0 0 8px}
-#toast{display:flex;align-items:center;gap:4px;top:52px;padding:8px 16px}#toast[hidden]{display:none}#toast .text{min-height:24px;height:24px;margin:-2px -8px -2px 4px;padding:0 9px;border-radius:12px;background:#8885;color:inherit;font-size:13px;pointer-events:auto}
+#toast{display:flex;align-items:center;gap:4px;padding:8px 16px}#toast[hidden]{display:none}#toast .text{min-height:24px;height:24px;margin:-2px -8px -2px 4px;padding:0 9px;border-radius:12px;background:#8885;color:inherit;font-size:13px;pointer-events:auto}
 .flip-up{rotate:180deg}
 .headline{gap:8px}.headline .aiName{flex:none}.activity-row.own{grid-template-columns:auto 1fr}
 .got{align-items:flex-start;padding-block:8px}.got .aiName{height:20px}.got b{line-height:20px}.got .where,.sheet .got small,#matches .got small{align-self:flex-start;line-height:20px;margin:0}.got .state{height:20px}

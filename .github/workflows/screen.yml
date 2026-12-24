@@ -1,0 +1,84 @@
+name: Screen
+
+# Watching and using this PC's screen from the phone, on real Windows desktops: taking the picture, the mouse, Korean typing, the clipboard.
+on:
+  push:
+    branches: [claude/project-thread-h4etmu]
+    paths:
+      - '.github/workflows/screen.yml'
+      - 'windows/core/**'
+      - 'windows/app/**'
+      - 'windows/check/**'
+      - 'windows/Cargo.*'
+      - 'server/web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    working-directory: windows
+
+jobs:
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+          key: screen
+          cache-on-failure: true
+      - name: Watch, click and type on the real screen
+        shell: pwsh
+        run: |
+          $env:PLOP_PICTURES = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\screen"
+          $Out = $env:PLOP_PICTURES; . .\installer\lib.ps1; Clear-Desktop
+          cargo test -p plop-core --lib -- --ignored --nocapture --test-threads 1 desk::real
+          $code = $LASTEXITCODE
+          .\installer\print.ps1 $env:PLOP_PICTURES
+          exit $code
+      - name: The rest of the screen's tests
+        if: always()
+        run: |
+          cargo test -p plop-core --lib -- desk:: macview:: link:: peers::
+
+  # The whole way with the real window: turn it on in settings, come in as a phone through the locked line, see the desktop, get cut off.
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-11-arm, scale: 175 }
+          - { os: windows-latest, scale: 0 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+          key: screen-use
+          cache-on-failure: true
+      - name: Build
+        run: cargo build -p plop-app
+      - name: Press everything
+        shell: pwsh
+        run: |
+          .\check\run.ps1 -Built target\debug\plop.exe -Scale ${{ matrix.scale }} -Area phone-screen -Out "$env:RUNNER_TEMP\press"
+          $code = $LASTEXITCODE
+          .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"
+          exit $code

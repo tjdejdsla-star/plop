@@ -1,5 +1,6 @@
 //! 카드를 내고(gate), 보고(gate, 화면), 답하는(화면) 주소.
 use super::*;
+use crate::agents::left;
 use crate::talk::race;
 use carry::{carry_on, is_active};
 
@@ -43,7 +44,7 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     let s = &app.store;
     let id = a.i("id");
     if a.of("expires").is_some_and(|e| now() >= e) {
-        drop_card(s, id, LEFT);
+        drop_card(s, id, unpicked(&a.json("more")));
         return bad(409, "이미 끝난 물음이에요.");
     }
     let picks = !matches!(d["pick"], Value::Null) && !d["pick"].is_i64();
@@ -58,7 +59,7 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     }
     let pick = match (&d["pick"], words, d["allow"].as_bool()) {
         (Value::Null, None, Some(false)) => {
-            if !drop_card(s, id, "고르지 않아 추천대로 두었어요") {
+            if !drop_card(s, id, if m["then"].is_null() { "고르지 않아 추천대로 두었어요" } else { "하지 않기로 했어요" }) {
                 return bad(409, "이미 답한 물음이에요.");
             }
             return Ok(json!({"ok": true, "picked": null}).into());
@@ -78,6 +79,11 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
     };
     if !answer(s, id, &reply, "card") {
         return bad(409, "이미 답했거나 없는 물음이에요.");
+    }
+    if pick == Some(0) && !m["then"].is_null() {
+        let mut out = left::picked(app, a)?;
+        (out["ok"], out["picked"], out["label"]) = (json!(true), json!(0), m["options"][0]["label"].clone());
+        return Ok(out.into());
     }
     let continued = carry_on(app, id);
     crate::work::kick(app);

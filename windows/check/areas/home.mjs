@@ -129,7 +129,11 @@ async function drop(t) {
     await t.keys('Enter');
     await t.until(async () => (await t.state()).talk.some(m => m.text === answer && m.done), '답이 오지 않아요', 20);
   };
-  await t.check('물방울에게 말 걸기: 일이 아니면 답이 말풍선으로 나오고, 물방울을 누르면 들어감', async () => {
+  await t.check('물방울에게 말 걸기: 일이 아니면 답이 말풍선으로 나오고, 물방울을 누르면 들어감. 끝난 일의 소식이 막 왔어도 그럼', async () => {
+    const news = await t.until(async () => { const last = (await t.state()).talk.at(-1); return last?.kind === 'news' && last.text; }, '끝난 일의 소식이 대화에 오지 않아요', 30);
+    await t.press('#side-tabs ' + does('home-side', { k: 'talk' }));
+    await t.sees('#side-body >> text=' + news);
+    await t.press('#side-tabs ' + does('home-side', { k: 'todo' }));
     await talk('안녕', HELLO);
     await t.sees(SAY, 40);   // 물방울이 모였다가 내쉰다. 바쁜 기계에서는 이 움직임이 길다
     await t.same(() => t.text(SAY), HELLO, '다른 말이 나왔어요');

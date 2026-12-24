@@ -2,6 +2,7 @@
 use super::pack;
 use crate::os::proc::{self, Output};
 use crate::prelude::*;
+use crate::result::files::real;
 use crate::threads::text::rx;
 use crate::{outside, paths};
 use std::fs;
@@ -171,11 +172,11 @@ fn from_path(path: &str, to: &Path) -> Result<Got, Bad> {
     if paths::away(path) {
         return bad(400, "다른 컴퓨터의 폴더는 받지 않아요.");
     }
-    let at = fs::canonicalize(conf::expand(path)).or(bad(400, "그 자리에 없어요. 자리를 다시 확인해 주세요."))?;
-    let from = |ver| Got { from: at.to_string_lossy().trim_start_matches(r"\\?\").into(), ver, ..Got::default() };
+    let at = real(&conf::expand(path)).ok_or(Bad::new(400, "그 자리에 없어요. 자리를 다시 확인해 주세요."))?;
+    let from = |ver| Got { from: at.to_string_lossy().into(), ver, ..Got::default() };
     if at.is_dir() {
-        let real = |p: PathBuf| fs::canonicalize(&p).unwrap_or(p);
-        if at.starts_with(real(conf::data())) || at == real(conf::home()) || at.parent().is_none() {
+        let is = |p: PathBuf| real(&p).unwrap_or(p);
+        if at.starts_with(is(conf::data())) || at == is(conf::home()) || at.parent().is_none() {
             return bad(400, "그 폴더는 받을 수 없어요.");
         }
         gather(&at, to)?;

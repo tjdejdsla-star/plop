@@ -91,6 +91,10 @@ pub fn kick(app: &A) {
 pub fn cancel(app: &A, jid: i64) -> bool {
     let s = &app.store;
     let Some(j) = s.job(jid).filter(|j| ["planning", "queued", "running", "failed"].contains(&j.s("status"))) else { return false };
+    if j.s("kind") == "project" {
+        // 하나씩 그만두면 그사이에 일꾼이 남은 미션을 집어 간다
+        s.x("UPDATE jobs SET status='canceled', finished=? WHERE parent=? AND status='queued' AND followup IS NULL", (now(), jid));
+    }
     let running = desk(app).halt(jid, Halt::Cancel);
     if !running {
         if has_result(&j) && j.b("followup") {
@@ -106,6 +110,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
     }
     if j.s("kind") == "project" {
         for k in s.children(jid) {
+            s.cancel_asks_of(k.i("id"));
             cancel(app, k.i("id"));
         }
     } else if let Some(p) = j.oi("parent").filter(|p| *p > 0 && !running) {

@@ -17,6 +17,7 @@ export async function run(t) {
   t.acts([
     { when: /결과를 모아/, talk: '둘 다 끝났고 남은 쟁점은 없어요.' },
     { when: /표 도구/, plan: { title: '표 만드는 도구 깔기' }, do: [{ ask: 'winget install --id Test.Table', why: '표를 만들려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] },
+    ...['그림', '소리'].map(k => ({ when: `${k} 도구`, plan: { title: `${k} 도구 깔기` }, do: [{ ask: `winget install --id Test.${k === '그림' ? 'Draw' : 'Sound'}`, why: `${k}을 다루려고` }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] })),
     { when: /간판/, plan: { title: '간판 고치기' }, do: [{ end: '요약: 간판 글을 세 줄로 줄였어요.\n파일: 없음' }] },
     { when: /장부/, plan: { title: '장부 맞추기' }, do: [{ end: '요약: 이번 달 합계가 맞아요.\n파일: 없음' }] },
     { when: /\d번째 글/, plan: { title: '글 다듬기' }, do: [{ end: '요약: 다듬었어요.\n파일: 없음' }] },
@@ -29,6 +30,7 @@ export async function run(t) {
   await activity(t);
   await turn(t);
   await longer(t);
+  await more(t);
 }
 
 async function starting(t) {
@@ -114,6 +116,17 @@ async function turn(t) {
     await t.press(t.page.locator('#mn [data-act=need]', { hasText: '허용' }));
     await t.phase(asked.id, 'new');
     await t.gone('#decision ' + does('decision-details'));
+  });
+}
+
+async function more(t) {
+  await t.check('물음이 둘이면 쓰는 칸 위에 하나와 "+1개": 누르면 둘 다 있는 내 차례로 감', async () => {
+    for (const k of ['그림', '소리']) await t.give(`${k} 도구 깔아 줘`, { room: ROOM, want: 'me' });
+    await home(t);
+    await t.same(() => t.text('#decision ' + does('inbox')), '+1개', '남은 물음의 수가 달라요');
+    await t.press('#decision ' + does('inbox'));
+    await t.same(() => t.attr('#rail ' + does('inbox'), 'aria-current'), 'page', '내 차례 화면이 아니에요');
+    for (const k of ['그림', '소리']) await t.sees(`#mn >> text=${k} 도구 깔기`);
   });
 }
 

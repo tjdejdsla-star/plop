@@ -1,8 +1,8 @@
 //! 메모를 화면에 줄 모양으로(server/memo.py public·listing·seg·brief, server/linkmemo.py public·counts).
-use super::link::Kind;
 use super::table::{self, State, LIVE};
 use super::{ask, files, offers, remind};
 use crate::prelude::*;
+use crate::reading::link::Kind;
 use crate::threads;
 
 const LISTED: i64 = 500;

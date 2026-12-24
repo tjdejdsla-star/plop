@@ -2,6 +2,8 @@
 //! 뜨기까지는 두 번(환경, 화면) 기다리고, 그 답은 main 스레드로 온다.
 use super::look::Look;
 use super::{menu, zoom};
+use plop_core::app::A;
+use plop_core::peers::screen;
 use plop_core::util::{parse, st};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -16,6 +18,8 @@ use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
 pub enum Said {
     /// 화면 글을 다 읽었다. 곧 그린다
     Loaded,
+    /// 화면이 바뀐다. 다른 컴퓨터의 plop 이면 그 이름
+    At(Option<String>),
     /// 첫 그림을 그렸다. 이제 드러내도 된다
     Drawn,
     Look(Look),
@@ -36,9 +40,10 @@ struct Kit {
 
 pub struct View {
     hwnd: HWND,
-    home: String,
-    /// 화면이 뜨면 갈 자리
-    key: RefCell<String>,
+    /// 설치 파일이 브라우저를 미리 데울 때(warm.rs)는 몸통이 없다
+    core: Option<A>,
+    /// 화면이 뜨면 갈 주소
+    to: RefCell<String>,
     back: Look,
     zoom: f64,
     kit: RefCell<Option<Kit>>,
@@ -88,11 +93,11 @@ const WATCH: &str = r"(() => {
 
 impl View {
     /// 띄우기 시작한다. 첫 그림을 그리면 Said::Drawn 이 온다.
-    pub fn open(hwnd: HWND, home: String, key: &str, (back, zoom): (Look, f64), said: impl Fn(Said) + 'static) -> Rc<View> {
+    pub fn open(hwnd: HWND, core: Option<&A>, to: String, (back, zoom): (Look, f64), said: impl Fn(Said) + 'static) -> Rc<View> {
         let v = Rc::new(View {
             hwnd,
-            home,
-            key: RefCell::new(key.into()),
+            core: core.cloned(),
+            to: RefCell::new(to),
             back,
             zoom,
             kit: RefCell::default(),
@@ -175,8 +180,8 @@ impl View {
         self.listen(&web)?;
         *self.kit.borrow_mut() = Some(Kit { controller, web });
         self.fit(super::win::inside(self.hwnd));
-        let key = self.key.take();
-        self.go(&key);
+        let to = self.to.take();
+        self.go(&to);
         self.focus();
         Ok(())
     }
@@ -205,25 +210,30 @@ impl View {
         }
     }
 
-    /// 창 안에는 plop 의 화면만 있다. 다른 주소는 쓰던 브라우저로 보낸다.
-    fn keep_inside(&self, web: &ICoreWebView2) -> Result<()> {
+    /// 창 안에는 이 PC 와 붙여 둔 컴퓨터의 plop 만 있다. 다른 주소는 쓰던 브라우저로 보낸다.
+    fn keep_inside(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
         let mut t = 0i64;
-        let home = format!("{}/", self.home);
+        let (home, core, say) = (self.core.as_ref().map(|c| c.url() + "/"), self.core.clone(), self.teller());
         let going = NavigationStartingEventHandler::create(Box::new(move |_, a| {
             let Some(a) = a else { return Ok(()) };
             // SAFETY: 받은 것에서 주소를 읽고 막는다. 글은 read 가 옮겨 적고 돌려준다
             let uri = read(|p| unsafe { a.Uri(p) });
-            if !uri.starts_with(&home) && !uri.starts_with("about:") {
-                unsafe { a.SetCancel(true)? };
-                outside(&uri);
+            match core.as_ref().and_then(|c| screen::at(c, &uri)) {
+                None if uri.starts_with("about:") => {}
+                None if !home.as_ref().is_some_and(|h| uri.starts_with(h)) => {
+                    unsafe { a.SetCancel(true)? };
+                    outside(core.as_ref(), &uri);
+                }
+                far => say(Said::At(far)),
             }
             Ok(())
         }));
+        let core = self.core.clone();
         let fresh = NewWindowRequestedEventHandler::create(Box::new(move |_, a| {
             let Some(a) = a else { return Ok(()) };
             // SAFETY: 위와 같다
             unsafe { a.SetHandled(true)? };
-            outside(&read(|p| unsafe { a.Uri(p) }));
+            outside(core.as_ref(), &read(|p| unsafe { a.Uri(p) }));
             Ok(())
         }));
         // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
@@ -307,14 +317,13 @@ impl View {
         unsafe { web.add_ProcessFailed(&crash, &mut t) }
     }
 
-    /// 그 자리로 간다. 이미 떠 있으면 화면이 주소 끝(#open=…)만 보고 옮긴다.
-    pub fn go(&self, key: &str) {
+    /// 그 주소로 간다. 이미 떠 있는 화면이면 주소 끝(#open=…)만 보고 옮긴다.
+    pub fn go(&self, to: &str) {
         let kit = self.kit.borrow();
         let Some(k) = kit.as_ref() else {
-            *self.key.borrow_mut() = key.into();
+            *self.to.borrow_mut() = to.into();
             return;
         };
-        let to = if key.is_empty() { format!("{}/", self.home) } else { format!("{}/#open={key}", self.home) };
         // SAFETY: 글이 부르는 동안 살아 있다
         let _ = unsafe { k.web.Navigate(&HSTRING::from(to)) };
     }
@@ -328,9 +337,9 @@ impl View {
     }
 
     /// 비켜 둔 화면을 창에 들인다. 여기까지 걸린 시간을 나눠 적은 글을 준다.
-    pub fn reveal(&self) -> String {
+    pub fn reveal(&self, room: RECT) -> String {
         self.shown.set(true);
-        self.fit(super::win::inside(self.hwnd));
+        self.fit(room);
         let [browser, screen, words] = self.steps.get();
         format!("브라우저 {browser}, 자리 {screen}, 글 {words}")
     }
@@ -406,7 +415,9 @@ pub fn read(f: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
 }
 
 /// 바깥 주소는 쓰던 브라우저로. 파일이나 다른 프로그램을 부르는 주소는 열지 않는다.
-fn outside(uri: &str) {
+fn outside(core: Option<&A>, uri: &str) {
+    let lent = core.and_then(|c| screen::lend(c, uri)); // 다른 컴퓨터의 화면이면 그 브라우저도 들어갈 수 있는 주소로
+    let uri = lent.as_deref().unwrap_or(uri);
     if ["http://", "https://", "mailto:"].iter().any(|p| uri.starts_with(p)) {
         if let Err(e) = plop_core::os::open(uri) {
             plop_core::note!("바깥 주소를 열지 못했어요: {e}");

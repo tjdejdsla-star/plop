@@ -26,9 +26,10 @@ fn status(app: &A, _: &Rq) -> Res {
     Ok(link(app)?.status().into())
 }
 
+/// {for: "computer"} 면 다른 컴퓨터에서 하루 안에 쓸 주소.
 fn pair(app: &A, rq: &Rq) -> Res {
-    rq.body()?;
-    Ok(json!({"ok": true, "pairing": link(app)?.start_pairing(app)}).into())
+    let far = rq.json()?["for"] == "computer";
+    Ok(json!({"ok": true, "pairing": link(app)?.start_pairing(app, far)}).into())
 }
 
 fn cancel(app: &A, rq: &Rq) -> Res {

@@ -1,8 +1,9 @@
 //! 메모에 붙인 사진과 파일, 링크의 대표 그림(server/memo.py 의 붙인 것).
 //! 파일은 모두 작업실의 첨부 폴더에 있고, 화면은 GET /memos/N/files/I 로만 연다(자리는 표에서만 꺼내므로 주소로 다른 파일에 닿을 수 없다).
-use super::net::{Web, PICTURE};
 use super::table;
 use crate::prelude::*;
+use crate::reading::net::{Web, PICTURE};
+use crate::reading::picture;
 use crate::result::{files, thumbs};
 use crate::talk::ATT_MARK;
 use regex::Regex;
@@ -10,8 +11,6 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 const MOST: usize = 20;
-/// 펼치면 너무 커지는 그림은 받지 않는다(점 수)
-const PIXELS: u64 = 50_000_000;
 
 /// 저장한 첨부 글(talk::save_files)과 보낸 것 → 메모에 둘 목록. 보낸 이름을 차례로 붙인다.
 pub fn from_att(att: &str, sent: &Value) -> Vec<Value> {
@@ -93,20 +92,6 @@ pub fn cover(s: &Store, web: &Web, id: i64, url: &str) {
         Ok(()) => drop(keep(s, id, &[json!({"kind": "사진", "path": path, "name": "링크의 그림", "cover": true})], |f| f["cover"] != true)),
         Err(e) => note!("메모의 그림을 저장하지 못했어요: {e}"),
     }
-}
-
-/// 정말 그림이면 그 확장자. 이름표만 그림인 것과, 펼치면 메모리를 다 쓰는 것은 받지 않는다.
-fn picture(raw: &[u8]) -> Option<&'static str> {
-    let from = image::ImageReader::new(std::io::Cursor::new(raw)).with_guessed_format().ok()?;
-    let ext = match from.format()? {
-        image::ImageFormat::Png => "png",
-        image::ImageFormat::Jpeg => "jpg",
-        image::ImageFormat::Gif => "gif",
-        image::ImageFormat::WebP => "webp",
-        _ => return None,
-    };
-    let (w, h) = from.into_dimensions().ok()?;
-    (w >= 40 && h >= 40 && w as u64 * h as u64 <= PIXELS).then_some(ext)
 }
 
 /// 붙인 것 하나를 내준다. small 이면 목록에 쓸 작은 그림.

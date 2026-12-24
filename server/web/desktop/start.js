@@ -73,7 +73,9 @@ function begin(){
  X.last={p:t?.project||first,id:t?.id||0};
  const back=X.back;X.back=null;   // 창을 줄였다 넓히면 보던 자리로
  if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('');
- if(matchMedia('(pointer:fine)').matches)q('#entry').focus({preventScroll:true})   // 열자마자 쓴다
+ const at=sessionStorage.getItem('plopSettingsAt');sessionStorage.removeItem('plopSettingsAt');   // 언어를 바꾸면 화면을 새로 연다. 보던 설정으로 돌아간다
+ if(at)preferences(at);
+ else if(matchMedia('(pointer:fine)').matches)q('#entry').focus({preventScroll:true})   // 열자마자 쓴다
 }
 function beginKept(){
  const kept=X.index?null:read('index',null);
@@ -131,7 +133,7 @@ function activate(){
  liveFeedTimer=setInterval(()=>{
   if(doc.hidden)return;
   if(!X.on||X.offline||X.aux==='page')return schedule(500);
-  noteAnswers();greet();
+  isHome()?renderHome():noteAnswers();greet();   // 말은 목록과 따로 온다. 지난 대화가 새 답을 기다리지 않게
   if(X.tool==='auto')autoLoad();
   const writing=!X.project&&!X.thread&&asList(D.talk).some(t=>t.done===false&&!t.failed)||roomEvents().some(t=>t.wait)||timeline().some(t=>t.kind==='talk'&&t.done===false);
   if(!X.syncing&&(writing||Date.now()-(X.lastPoll||0)>14000)){X.lastPoll=Date.now();refresh()}

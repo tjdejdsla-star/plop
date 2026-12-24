@@ -111,6 +111,16 @@ async function attaching(t) {
     await t.sees(/영수증\.txt/);
     await none();
   });
+  await t.check('첨부한 채 화면을 다시 열면: 파일이 그대로 붙어 있고, 빼면 다시 열어도 없음', async () => {
+    await choose(t, made('영수증.txt', '9,900원'));
+    await t.sees(/영수증\.txt/);
+    await t.reload();
+    await t.sees(/영수증\.txt/);
+    await none();
+    await t.reload();
+    await t.sees('#home-drop');
+    await t.never(async () => await files(t), '뺀 파일이 되살아났어요', 1);
+  });
   await t.check('파일 붙여넣기와 끌어다 놓기: 둘 다 붙음', async () => {
     await handed(t, ENTRY, 'paste', '붙인 글.txt', '하나');
     await t.sees(/붙인 글\.txt/);

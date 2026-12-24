@@ -18,6 +18,7 @@ pub const KIND: &str = "고르기";
 pub const STOPPED: &str = "일을 멈춰서 내렸어요";
 const LEFT: &str = "답이 없어 추천대로 두었어요";
 const UNPICKED: &str = "고르지 않아 모두 그대로 두었어요";
+const DROPPED: &str = "답이 없어 내렸어요";
 /// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
 const TTL: f64 = 3.0 * 86400.0;
 const MAX_OPTIONS: usize = 4;
@@ -34,15 +35,17 @@ pub struct Question<'a> {
     pub why: &'a Value,
     /// 되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있다
     pub hold: bool,
-    /// 어느 길로 왔는지: mcp(도구), line(결과 글의 한 줄), race(여러 AI 로 견주기)
+    /// 어느 길로 왔는지: mcp(도구), line(결과 글의 한 줄), race(여러 AI 로 견주기), login·sched(agents/left.rs)
     pub via: &'static str,
     /// 견주는 묶음. 추천이 없고, 고르면 일에 잇지 않고 그 안을 원본에 넣는다
     pub race: Option<&'a str>,
+    /// 첫째 보기를 고르면 일에 잇는 대신 plop 이 할 것(agents/left.rs). 추천이 없다
+    pub then: Option<Value>,
 }
 
 impl<'a> Question<'a> {
     pub fn of(d: &'a Value, via: &'static str) -> Question<'a> {
-        Question { q: &d["q"], options: &d["options"], rec: &d["rec"], why: &d["why"], hold: truthy(&d["hold"]), via, race: None }
+        Question { q: &d["q"], options: &d["options"], rec: &d["rec"], why: &d["why"], hold: truthy(&d["hold"]), via, race: None, then: None }
     }
 }
 
@@ -110,6 +113,9 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
     if let Some(group) = d.race {
         (more["rec"], more["race"]) = (Value::Null, json!(group));
     }
+    if let Some(then) = &d.then {
+        (more["rec"], more["then"]) = (Value::Null, then.clone());
+    }
     let id = s.add_ask(NewAsk {
         kind: KIND.into(),
         title: q.clone(),
@@ -122,7 +128,7 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
         more,
         ..NewAsk::default()
     });
-    if d.race.is_none() {
+    if d.race.is_none() && d.then.is_none() {
         s.note_quiet(job, &format!("고르기 '{q}' 를 내 차례로 냈어요(추천: {}).", label(rec)));
     }
     Ok(id)
@@ -265,7 +271,7 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
         let (got, pick) = match label {
             Some(l) => (l.clone(), format!("{l} 선택")),
             None if a.s("status") == "answered" => (plain(&m["words"], 40), plain(&m["words"], 40)),
-            None => (if m["race"].is_null() { "추천대로 둠" } else { "고르지 않음" }.into(), String::new()),
+            None => (if !no_advice(&m) { "추천대로 둠" } else { "고르지 않음" }.into(), String::new()),
         };
         let q = plain(&m["say"], 28);
         let at = a.of("decided").unwrap_or_else(|| a.f("created"));
@@ -273,6 +279,20 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
     };
     let shown = |a: &Row| is_choice(a) && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
     jobs.iter().flat_map(closed).filter(shown).map(line).collect()
+}
+
+/// 추천이 없는 카드인가: 답이 없을 때 추천대로 두었다고 하지 않는다.
+fn no_advice(m: &Value) -> bool {
+    !m["race"].is_null() || !m["then"].is_null()
+}
+
+/// 답 없이 내리는 카드에 남기는 말.
+fn unpicked(m: &Value) -> &'static str {
+    match (m["race"].is_null(), m["then"].is_null()) {
+        (false, _) => UNPICKED,
+        (_, false) => DROPPED,
+        _ => LEFT,
+    }
 }
 
 /// 화면의 확인 카드에 더 보일 칸: 단추 이름, 시작 전 카드의 네 줄, 곁에 붙는 한마디.

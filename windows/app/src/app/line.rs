@@ -6,10 +6,13 @@ use super::say;
 use super::win::{self, Face, Place};
 use super::window::scale;
 use plop_core::app::A;
+use plop_core::peers::{self, watch};
 use plop_core::{i18n, talk};
+use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
@@ -18,8 +21,10 @@ use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, Ope
 use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetAsyncKeyState, SendInput, SetFocus, INPUT, INPUT_MOUSE, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_RETURN,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -31,6 +36,9 @@ const LETTER: i32 = 18;
 /// 아래에 한 줄 더 알릴 때 늘어나는 높이
 const MORE: i32 = 30;
 const HIDE: usize = 1;
+const BACK: usize = 2;
+/// 막 뜬 뒤 이만큼은, 누르지 않았는데 앞자리를 잃으면 되찾는다
+const FRESH: Duration = Duration::from_millis(400);
 
 pub struct Line {
     core: A,
@@ -41,6 +49,11 @@ pub struct Line {
     small: Cell<HFONT>,
     brush: Cell<HBRUSH>,
     look: Cell<Look>,
+    since: Cell<Instant>,
+    /// 앞자리를 잃어 되찾기 시작한 때
+    lost: Cell<Instant>,
+    /// 뜨기 앞서 쓰던 창. 닫히면 그리로 돌아간다
+    from: Cell<HWND>,
     /// 글 아래에 알리는 말(보내지 못한 까닭)
     say: RefCell<String>,
 }
@@ -56,6 +69,9 @@ impl Line {
             small: Cell::default(),
             brush: Cell::default(),
             look: Cell::new(Look::system()),
+            since: Cell::new(Instant::now()),
+            lost: Cell::new(Instant::now()),
+            from: Cell::default(),
             say: RefCell::default(),
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
@@ -67,8 +83,6 @@ impl Line {
         unsafe {
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
             let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
-            let hint = say("plop 에게 한 줄 보내기");
-            SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
             let _ = SetWindowSubclass(edit, Some(pasted), 0, 0);
             line.edit.set(edit);
         }
@@ -94,10 +108,16 @@ impl Line {
     /// 마우스가 있는 화면의 위쪽 가운데에 띄운다.
     pub fn front(&self) {
         let hwnd = self.hwnd.get();
+        if !self.shown() {
+            // SAFETY: 지금 앞에 있는 창을 묻는다
+            self.from.set(unsafe { GetForegroundWindow() });
+        }
         self.tell("");
+        self.hint();
         self.look.set(Look::system());
         self.place();
         self.dress();
+        self.since.set(Instant::now());
         win::front(hwnd);
         // SAFETY: 우리 창과 글 칸
         unsafe {
@@ -105,6 +125,16 @@ impl Line {
             let _ = EnableWindow(self.edit.get(), true);
             let _ = SetFocus(Some(self.edit.get()));
         }
+    }
+
+    /// 빈 칸에 누구에게 가는지 적는다. 창에서 다른 컴퓨터를 쓰고 있으면 그 컴퓨터다.
+    fn hint(&self) {
+        let hint = match watch::shown(&self.core) {
+            Some(name) => HSTRING::from(i18n::note(&format!("{name} 의 plop 에게 한 줄 보내기"))),
+            None => say("plop 에게 한 줄 보내기"),
+        };
+        // SAFETY: 우리 글 칸. 글은 윈도우가 베껴 간다
+        unsafe { SendMessageW(self.edit.get(), EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize))) };
     }
 
     fn place(&self) {
@@ -131,8 +161,8 @@ impl Line {
         // SAFETY: 새로 만든 것을 쓰고 앞의 것은 버린다
         unsafe {
             let dpi = GetDpiForWindow(hwnd);
-            drop_old(self.font.replace(font(LETTER, dpi)).into());
-            drop_old(self.small.replace(font(13, dpi)).into());
+            drop_old(self.font.replace(win::font(LETTER, dpi)).into());
+            drop_old(self.small.replace(win::font(13, dpi)).into());
             drop_old(self.brush.replace(CreateSolidBrush(rgb(paper(look)))).into());
             SendMessageW(self.edit.get(), WM_SETFONT, Some(WPARAM(self.font.get().0 as usize)), Some(LPARAM(1)));
             let (edge, tall, letter) = (scale(EDGE, dpi), scale(TALL, dpi), scale(LETTER + 8, dpi));
@@ -155,9 +185,56 @@ impl Line {
         true
     }
 
+    /// 숨고, 쓰던 창으로 돌아간다. 윈도우에 맡기면 닫혀 있던 숨은 아이콘 창을 골라 되살리기도 한다.
     pub fn hide(&self) {
-        // SAFETY: 우리 창
-        let _ = unsafe { ShowWindow(self.hwnd.get(), SW_HIDE) };
+        let (hwnd, from) = (self.hwnd.get(), self.from.get());
+        // SAFETY: 우리 창을 숨긴다. 쓰던 창은 그사이 없어졌을 수 있어 먼저 묻는다
+        unsafe {
+            // 앞자리는 갖고 있을 때만 내줄 수 있어 숨기 앞서 넘긴다
+            if GetForegroundWindow() == hwnd && IsWindowVisible(from).as_bool() && !IsIconic(from).as_bool() && !win::hidden_icons(from) {
+                let _ = SetForegroundWindow(from);
+            }
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+
+    /// 앞자리를 다른 창에 내줌. 다른 곳을 눌렀으면 숨는다.
+    /// 메뉴나 앞의 창이 닫히며 윈도우가 늦게 앞자리를 돌려주는 때와 겹치면, 누르지도 않았는데 뜨자마자 사라지므로 되찾는다.
+    fn left(&self) {
+        // SAFETY: 단추가 눌려 있는지 묻고, 우리 창에 시계를 건다
+        unsafe {
+            let pressed = [VK_LBUTTON, VK_RBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
+            let stolen = self.since.get().elapsed() <= FRESH || win::hidden_icons(GetForegroundWindow());
+            if pressed || !stolen {
+                self.hide();
+            } else {
+                self.lost.set(Instant::now());
+                SetTimer(Some(self.hwnd.get()), BACK, 50, None);
+            }
+        }
+    }
+
+    /// 잠깐 동안 거듭 되찾아 보고, 그래도 안 되면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
+    fn back(&self) {
+        let hwnd = self.hwnd.get();
+        // SAFETY: 우리 창과 글 칸
+        unsafe {
+            if self.shown() && GetForegroundWindow() != hwnd {
+                // 윈도우는 마지막 입력을 받은 프로그램에만 앞자리를 준다. 움직임이 없는 마우스 입력이면 된다
+                SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+                let _ = SetForegroundWindow(hwnd);
+            }
+            let mine = GetForegroundWindow() == hwnd;
+            if self.shown() && !mine && self.lost.get().elapsed() < FRESH * 2 {
+                return;
+            }
+            let _ = KillTimer(Some(hwnd), BACK);
+            if mine {
+                let _ = SetFocus(Some(self.edit.get()));
+            } else {
+                self.hide();
+            }
+        }
     }
 
     fn text(&self) -> String {
@@ -178,8 +255,11 @@ impl Line {
         let _ = unsafe { EnableWindow(self.edit.get(), false) };
         let (core, door) = (self.core.clone(), self.door.clone());
         self.core.rt.spawn_blocking(move || {
-            let line = talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() };
-            door.send(Word::Sent(talk::take(&core, line).map(|_| ()).map_err(|e| e.msg)));
+            let sent = match watch::shown(&core) {
+                Some(name) => peers::hand(&core, &json!({"mac": name, "text": text, "from": "windows"})).map(|_| ()),
+                None => talk::take(&core, talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() }).map(|_| ()),
+            };
+            door.send(Word::Sent(sent.map_err(|e| e.msg)));
         });
     }
 
@@ -271,7 +351,7 @@ unsafe fn copied(hwnd: HWND) -> Option<String> {
 }
 
 /// 글 칸의 바탕(화면의 입력창과 같은 빛깔).
-fn paper(look: Look) -> (u8, u8, u8) {
+pub fn paper(look: Look) -> (u8, u8, u8) {
     if look.dark {
         (0x1D, 0x1D, 0x1D)
     } else {
@@ -280,7 +360,7 @@ fn paper(look: Look) -> (u8, u8, u8) {
 }
 
 /// 테두리.
-fn rim(look: Look) -> (u8, u8, u8) {
+pub fn rim(look: Look) -> (u8, u8, u8) {
     if look.dark {
         (0x3A, 0x3A, 0x3A)
     } else {
@@ -288,16 +368,7 @@ fn rim(look: Look) -> (u8, u8, u8) {
     }
 }
 
-/// 윈도우가 쓰는 글꼴(한국어 윈도우면 맑은 고딕)을 이 크기로.
-unsafe fn font(size: i32, dpi: u32) -> HFONT {
-    let mut m = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
-    let _ = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, m.cbSize, Some(std::ptr::from_mut(&mut m).cast()), 0, dpi);
-    m.lfMessageFont.lfHeight = -scale(size, dpi);
-    m.lfMessageFont.lfWeight = 400;
-    CreateFontIndirectW(&m.lfMessageFont)
-}
-
-unsafe fn drop_old(o: HGDIOBJ) {
+pub unsafe fn drop_old(o: HGDIOBJ) {
     if !o.is_invalid() {
         let _ = DeleteObject(o);
     }
@@ -320,7 +391,8 @@ impl Face for Line {
                 }
                 return Some(LRESULT(self.brush.get().0 as isize));
             }
-            WM_ACTIVATE if win::low(w.0 as isize) == WA_INACTIVE as i32 => self.hide(),
+            WM_ACTIVATE if win::low(w.0 as isize) == WA_INACTIVE as i32 => self.left(),
+            WM_TIMER if w.0 == BACK => self.back(),
             WM_TIMER if w.0 == HIDE => {
                 // SAFETY: 우리 창의 시계
                 let _ = unsafe { KillTimer(Some(hwnd), HIDE) };

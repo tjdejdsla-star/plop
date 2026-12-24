@@ -2,6 +2,7 @@
 //!
 //! SQLite 로 원본을 열면 읽기만 해도 그 폴더에 -shm 을 만들고 잠근다. 켜져 있는 옛 plop 을 건드리지 않게 파일째 베낀 것을 연다.
 use crate::prelude::*;
+use crate::result::files::real;
 use crate::store::to_value;
 use crate::{backup, paths};
 use rusqlite::Connection;
@@ -74,8 +75,8 @@ pub fn find(given: &str) -> Result<PathBuf, String> {
     let top = given.strip_prefix("~/").map(|rest| conf::home().join(rest)).unwrap_or_else(|| given.into());
     let saved = |d: &PathBuf| record(d).is_some() || (d.join("backups").is_dir() && d.join("config.json").is_file());
     let hit = [top.clone(), top.join("data"), top.join("server").join("data")].into_iter().find(saved);
-    let dir = hit.and_then(|d| fs::canonicalize(d).ok()).ok_or("그 폴더에서 옛 plop 의 기록을 찾지 못했어요. plop.db 가 든 자료 폴더를 알려 주세요.")?;
-    if fs::canonicalize(conf::data()).is_ok_and(|here| here == dir) {
+    let dir = hit.and_then(|d| real(&d)).ok_or("그 폴더에서 옛 plop 의 기록을 찾지 못했어요. plop.db 가 든 자료 폴더를 알려 주세요.")?;
+    if real(&conf::data()).is_some_and(|here| here == dir) {
         return Err("지금 쓰는 자료 폴더예요. 옛 plop 의 자료 폴더를 알려 주세요.".into());
     }
     Ok(dir)

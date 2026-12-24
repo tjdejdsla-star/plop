@@ -28,6 +28,7 @@
 .inbox .ib-label b{font-size:var(--ib-text);font-weight:590;letter-spacing:-.017em;color:var(--ink);white-space:normal}
 .inbox .ib-label>span{font-size:13.5px;color:var(--ink2)}
 .inbox .ib-label .ib-meta,.inbox .ib-label .model{font-size:13px;color:var(--ink3)}
+.inbox .ib-label .model{display:flex;align-items:center;gap:6px}
 .ib-meta{display:flex;align-items:baseline;gap:12px;justify-content:space-between}
 .ib-meta time{flex:none;font-variant-numeric:tabular-nums;font-size:12px}
 .inbox .ib-toggle>svg,.inbox .ib-pick>svg{flex:none;align-self:center;color:var(--ink3);width:15px;height:15px;stroke-width:1.75;transform:rotate(-90deg);transition:transform .24s cubic-bezier(.2,.75,.2,1)}
@@ -44,7 +45,7 @@
 .ib-body fieldset:disabled{opacity:.6}
 .ib-input{width:100%;flex-wrap:nowrap}
 .ib-input input{flex:1;min-width:0;width:0;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--bg);font:inherit}
-.inbox .ib-pick:before,.inbox button.ib-toggle:before{content:'';position:absolute;inset:3px 0;border-radius:10px;z-index:-1;pointer-events:none}
+.inbox .ib-pick:before,.inbox button.ib-toggle:before{content:'';position:absolute;inset:3px -11px;border-radius:10px;z-index:-1;pointer-events:none}
 .inbox .ib-pick.cur:before{background:var(--pick)}
 @media(hover:hover) and (pointer:fine){
   .inbox .ib-pick:hover:before,.inbox button.ib-toggle:hover:before{background:var(--pick)}
@@ -59,7 +60,7 @@
 @media(pointer:coarse){.ib-body button,.ib-input input,.ib-head button{min-height:44px}.ib-input input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.inbox .ib-toggle>svg,.ib-reveal{transition:none}}
 .ib-toggle:disabled{opacity:1;cursor:default}
-.inbox .ib-label>span:not(.ib-meta){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
+.inbox .ib-label>span:not(.ib-meta,.model){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
 .inbox .ib-pick .ib-label b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .inbox .ib-message .ib-body fieldset{white-space:normal}
 .ib-body .ib-input button{flex:none}
@@ -77,7 +78,7 @@
  .inbox.ib-split .lpad,.inbox.ib-split .ib-message{position:static}
  .inbox .ib-toggle,.inbox .row.ib-pick{padding:10px 8px;min-height:48px}
  .inbox .ib-label{gap:3px}
- .inbox .ib-label b,.inbox .ib-label>span:not(.ib-meta){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .inbox .ib-label b,.inbox .ib-label>span:not(.ib-meta,.model){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .inbox .ib-toggle[aria-expanded=true]:before{background:var(--pick)}
  .ib-split .ib-preview,.ib-split .ib-reveal{position:absolute;inset:56px 0 auto min(41%,432px);overflow:auto;overscroll-behavior:contain}
  .ib-split .ib-preview,.ib-split .ib-reveal:not([inert]){bottom:0;padding:30px max(30px,calc((100% - 1070px)/2))}

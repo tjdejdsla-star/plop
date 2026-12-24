@@ -2,6 +2,7 @@
 //! 대화 AI 가 `[보여주기] …` 로 적은 파일과 사진을 이 PC 에서 찾아 답에 붙인다. 못 찾거나 못 하는 것은 그렇다고 말한다.
 use super::marks;
 use crate::prelude::*;
+use crate::reading::{net::Web, photos};
 use crate::result::files;
 use crate::threads::find;
 use regex::Regex;
@@ -12,10 +13,10 @@ const MOST: usize = 6;
 /// 찾은 것을 보이는 수
 const FOUND: usize = 12;
 const READY: &str = "바로 확인해 보실 수 있게 준비했어요.";
-const NO_WEB: &str = pc!("인터넷의 사진을 찾아 띄우는 것은 아직 윈도우에서는 못 해요.");
 
 static LOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(?:파일|사진)\s*)?찾기\s*[:：]\s*([^|]*[^|\s])").expect("고정 정규식"));
-static WEB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]").expect("고정 정규식"));
+static WEB: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]\s*([^|]*[^|\s])\s*(?:\|\s*(\d+)?.*)?$").expect("고정 정규식"));
 static NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:없음|없어요|없습니다|해당 없음|-)?\s*\.?$").expect("고정 정규식"));
 
 /// 답 하나에 딸린 것.
@@ -26,12 +27,16 @@ struct Shown {
     say: Vec<String>,
 }
 
-/// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로.
-pub(super) fn dress(s: &Store, whole: &str, ans: String) -> (String, Map<String, Value>) {
+/// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로. said 는 받은 말.
+pub(super) fn dress(s: &Store, web: &Web, said: &str, whole: &str, ans: String) -> (String, Map<String, Value>) {
     let (mut out, mut lost) = (Shown::default(), None);
     for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l)) {
-        if WEB.is_match(&line) {
-            out.say.push(NO_WEB.into());
+        if let Some(c) = WEB.captures(&line) {
+            let most = c.get(2).and_then(|n| n.as_str().parse().ok()).unwrap_or(2);
+            match photos::subject(s, said, &c[1]) {
+                Some(what) => out.web(photos::search(web, &what, usize::clamp(most, 1, 4))),
+                None => out.look(s, &format!("{} 사진", &c[1])),
+            }
         } else if let Some(c) = LOOK.captures(&line) {
             out.look(s, &c[1]);
         } else if let Some(name) = out.file(&line) {
@@ -73,7 +78,7 @@ impl Shown {
         let kind = Some(st(&f["kind"])).filter(|k| !["text", "html"].contains(k)).unwrap_or("file");
         let mut item = json!({"kind": kind, "url": f["url"], "name": f["name"]});
         let caption = head(&one_line(caption), 60);
-        for (key, v) in [("thumb", f["thumb"].clone()), ("caption", json!(caption))] {
+        for (key, v) in [("thumb", f["thumb"].clone()), ("preview", f["preview"].clone()), ("caption", json!(caption))] {
             if truthy(&v) {
                 item[key] = v;
             }
@@ -82,6 +87,17 @@ impl Shown {
             self.media.push(item);
         }
         None
+    }
+
+    /// 인터넷에서 받아 온 사진.
+    fn web(&mut self, got: photos::Found) {
+        self.say.push(got.say);
+        for (path, name) in got.files {
+            self.file(&format!("{} | {name}", path.display()));
+            if let Some(m) = self.media.last_mut() {
+                m["name"] = json!(format!("{name}.{}", ext(&path))); // 받아 둔 파일의 이름은 뜻 없는 글자다
+            }
+        }
     }
 
     /// 말로 찾는다. 답 하나에 한 번만.
@@ -209,14 +225,26 @@ impl Got {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::memory_store;
+    use crate::reading::site::{answer, page, png, Site};
 
     #[test]
-    fn what_cannot_be_shown_is_told() {
-        let s = memory_store();
-        assert_eq!(dress(&s, "네.", "네.".into()), ("네.".into(), Map::new()));
-        assert_eq!(dress(&s, "네.\n[보여주기] 없음", "네.".into()).0, "네.");
-        assert_eq!(dress(&s, "찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.".into()).0, NO_WEB);
+    fn a_picture_from_the_web_is_shown_with_where_it_is_from() {
+        let room = crate::result::files::tests::room();
+        let s = &room.app().store;
+        let site = Site::new(|host, _| match host {
+            "search.daum.net" => page(r#"{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/b",docurl:"https://zoo.example/1",thumbnail:"x"}"#),
+            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60)),
+            _ => answer("404 Not Found", "", b""),
+        });
+        let dress = |whole: &str, ans: &str| dress(s, &site.web(), "판다 사진 보여 줘", whole, ans.into());
+        assert_eq!(dress("네.", "네."), ("네.".into(), Map::new()));
+        assert_eq!(dress("네.\n[보여주기] 없음", "네.").0, "네.");
+        let (said, extra) = dress("찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.");
+        assert_eq!(said, "판다 사진 1장이에요. [출처 1](https://zoo.example/1)");
+        assert_eq!((&extra["media"][0]["kind"], &extra["media"][0]["caption"]), (&json!("image"), &json!("판다 1")));
+        // 사람이 말하지 않은 이름은 인터넷에 보내지 않고 이 컴퓨터에서 찾는다
+        let (said, extra) = dress("[보여주기] 웹 사진: 김민수", "");
+        assert!(said.contains("찾지 못했어요") && extra["find"]["where"] == "photo", "{said}");
     }
 
     #[test]

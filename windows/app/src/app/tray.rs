@@ -1,8 +1,10 @@
 //! 트레이. 왼쪽을 누르면 창, 오른쪽을 누르면 메뉴. 내 차례가 있으면 그림에 점이 붙는다.
 use super::door::Word;
+use super::spot::{Spot, HOME};
 use super::win::Icon;
 use super::{boot, say, win, ICON, ICON_TURN};
-use plop_core::i18n;
+use plop_core::app::A;
+use plop_core::{i18n, peers};
 use std::cell::Cell;
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -76,21 +78,23 @@ impl Tray {
     }
 
     /// WM_TRAY 를 듣고 할 일을 고른다.
-    pub fn heard(&self, w: WPARAM, l: LPARAM) -> Option<Word> {
+    pub fn heard(&self, w: WPARAM, l: LPARAM, core: &A) -> Option<Word> {
         match win::low(l.0) as u32 {
             NIN_SELECT | NIN_KEYSELECT => Some(Word::Open(String::new())),
-            WM_CONTEXTMENU => self.menu(win::low(w.0 as isize), win::high(w.0 as isize)),
+            WM_CONTEXTMENU => self.menu((win::low(w.0 as isize), win::high(w.0 as isize)), core),
             _ => None,
         }
     }
 
-    fn menu(&self, x: i32, y: i32) -> Option<Word> {
+    fn menu(&self, (x, y): (i32, i32), core: &A) -> Option<Word> {
         const OPEN: usize = 1;
         const LINE: usize = 2;
         const BOOT: usize = 3;
         const QUIT: usize = 4;
+        const PLACE: usize = 10;
         let hwnd = self.hwnd.get();
         let boot = boot::on();
+        let (far, shown) = (peers::names(core), peers::watch::shown(core));
         // SAFETY: 만든 메뉴를 쓰고 끝에서 버린다
         let picked = unsafe {
             let m = CreatePopupMenu().ok()?;
@@ -104,7 +108,15 @@ impl Tray {
             item(MF_STRING, OPEN, say("열기"));
             item(MF_STRING, LINE, HSTRING::from(i18n::note("한 줄 보내기") + key));
             gap();
-            item(MF_STRING | if boot { MF_CHECKED } else { MF_UNCHECKED }, BOOT, say("PC 를 켤 때 함께 켜기"));
+            let tick = |on| MF_STRING | if on { MF_CHECKED } else { MF_UNCHECKED };
+            if !far.is_empty() {
+                item(tick(shown.is_none()), PLACE, say("이 PC"));
+                for (i, name) in far.iter().enumerate() {
+                    item(tick(shown.as_ref() == Some(name)), PLACE + 1 + i, HSTRING::from(name.replace('&', "&&")));
+                }
+                gap();
+            }
+            item(tick(boot), BOOT, say("PC 를 켤 때 함께 켜기"));
             gap();
             item(MF_STRING, QUIT, say("끝내기"));
             let _ = SetMenuDefaultItem(m, OPEN as u32, 0);
@@ -123,6 +135,8 @@ impl Tray {
                 None
             }
             QUIT => Some(Word::Quit),
+            PLACE => Some(Word::Open(HOME.into())),
+            n if n > PLACE => far.get(n - PLACE - 1).map(|name| Word::Open(Spot::far(name, ""))),
             _ => None,
         }
     }

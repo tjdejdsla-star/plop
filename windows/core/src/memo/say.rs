@@ -1,8 +1,8 @@
 //! 대화와 잇는 자리(server/memo.py take·take_shared, server/linkmemo.py learn·parse_marker, server/keep.py): 말에서 담을 것을 알아보고, 답에 적힌 표시를 읽는다.
-use super::link::{self, Kind};
 use super::save::{self, Draft, New};
 use super::{desk, offers, words};
 use crate::prelude::*;
+use crate::reading::link::{self, Kind};
 use crate::{rules, threads};
 use regex::Regex;
 use std::sync::LazyLock;

@@ -1,7 +1,7 @@
 // plop 하나를 빈 자료로 켜고 끈다. 윈도우에서는 깔린 plop.exe 의 진짜 창에 붙고, 다른 곳에서는 몸통(plop-core)을 Chromium 으로 연다.
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,16 +45,32 @@ export class Plop {
     this.acts = join(box, 'acts.json');
   }
 
+  /// 창 없이 몸통만 켠다. 이 plop 이 연결할 다른 컴퓨터 노릇을 한다.
+  async beside(config) {
+    this.fresh(config);
+    if (WIN) {   // --quit 은 같은 실행 파일로 도는 것을 모두 끈다. 다른 컴퓨터까지 꺼지지 않게 파일을 따로 둔다
+      copyFileSync(this.exe, join(this.box, 'plop.exe'));
+      this.exe = join(this.box, 'plop.exe');
+    }
+    await this.wake();
+    await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
+  }
+
   /// 켠다. guide 가 참이면 처음 안내부터, 아니면 안내를 끝낸 사람의 plop 이다. tour 가 참이면 홈에서 한 번 나오는 안내도 나온다.
   async start({ guide = false, tour = guide, config = {}, env = {} } = {}) {
-    rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
-    for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
-    writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', ...config }));
-    writeFileSync(this.acts, '[]');
-    this.env = { ...process.env, ...this.own(), ...env };
+    this.fresh(config, env);
     await this.wake();
     if (!guide) await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
     await this.open(tour);
+  }
+
+  /// 자료를 비우고 새로 시작한다.
+  fresh(config = {}, env = {}) {
+    rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', suggest: { on: false }, ...config }));   // 매일 자료를 찾는 때(아침 7시 30분)에 점검이 돌면 누르기 전에 목록이 찬다
+    writeFileSync(this.acts, '[]');
+    this.env = { ...process.env, ...this.own(), ...env };
   }
 
   /// 이 plop 만의 자리와, AI 노릇을 할 것. 깔려 있는 다른 AI 와 GitHub 도구는 못 찾게 한다: 기계마다 결과가 달라지지 않게.
@@ -69,12 +85,14 @@ export class Plop {
     };
   }
 
-  /// 몸통을 켜고 답할 때까지 기다린다. 창은 아직 없다.
+  /// 몸통을 켜고 답할 때까지 기다린다. 창은 아직 없다. 같은 문에 먼저 켜진 plop 이 있으면 그것을 눌러 보게 되니 멈춘다.
   async wake() {
+    const answers = () => fetch(this.url + '/health').then(r => r.ok, () => false);
+    await until(async () => !(await answers()), `${this.port} 문에 다른 plop 이 이미 켜져 있어요`, 10);
     const out = openSync(join(this.box, 'out.txt'), 'a');
     this.body = spawn(this.exe, WIN ? ['--tray'] : [], { env: this.env, stdio: ['ignore', out, out], detached: WIN });
     this.body.unref();
-    await until(() => fetch(this.url + '/health').then(r => r.ok, () => false), 'plop 이 켜지지 않아요', 40);
+    await until(answers, 'plop 이 켜지지 않아요', 40);
   }
 
   /// 창을 열고 붙는다. 눈(seen.js)은 화면보다 먼저 들어가야 해서, 이미 뜬 창은 한 번 다시 읽는다.
@@ -107,6 +125,12 @@ export class Plop {
     this.page.setDefaultTimeout(8 * SECOND);
   }
 
+  /// 이 PC 의 창이 아닌, 폰의 브라우저 한 장.
+  async phone() {
+    this.far ??= await chromium.launch({ channel: WIN ? 'msedge' : undefined });
+    return this.far.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'ko-KR' });
+  }
+
   /// 도구를 떼어 내고 바탕 화면으로 창을 본 뒤 다시 붙는다. 새빨간 것이 창에서 차지하는 몫을 준다.
   async redAlone(seconds) {
     await this.browser.close();
@@ -120,12 +144,16 @@ export class Plop {
   /// 윈도우 방화벽이 묻는 창에 허용을 누르고, 방화벽이 plop 을 어떻게 하는지 준다(Allow, Block). 창이 남아 있으면 빈 글.
   allowed() { return shell('window.ps1', '-Allow').trim(); }
 
+  /// 화면을 보고 있다는 표시에서 끊기를 누르고, 거기 적혀 있던 글을 준다.
+  cut() { return shell('window.ps1', '-Cut').trim(); }
+
   async eyes(tour) {
     await this.context.addInitScript({ path: join(HERE, 'seen.js') });
     if (!tour) await this.context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {
+    await this.far?.close().catch(() => {});
     await this.browser?.close().catch(() => {});
     if (WIN) execFileSync(this.exe, ['--quit'], { env: this.env });
     else this.body.kill();
@@ -147,9 +175,13 @@ export class Plop {
   /// how 를 하는 동안 바깥 브라우저로 열린 주소. want 에 맞는 것이 없으면 멈춘다.
   async outside(how, want) {
     if (WIN) {
-      shell('window.ps1', '-Close');
-      await how();
-      return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
+      for (const last of [false, true]) {
+        shell('window.ps1', '-Close');
+        await how();
+        const at = shell('window.ps1', '-Opened', want.source).trim();
+        if (at === 'taken' && !last) continue;   // 닫은 사이 윈도우가 브라우저를 미리 켜 두면 주소가 그리로 넘어가 보이지 않는다. 한 번 더 해 본다
+        return at && at !== 'taken' ? at : Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
+      }
     }
     const far = url => want.test(url.href) && !url.href.startsWith(this.url);
     await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다

@@ -135,13 +135,21 @@ pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<
     if all_asked() && matches!(how, Mode::Allow | Mode::Remember) {
         (how, sigs) = (Mode::Ask, vec![]);
     }
-    let grave = (level == Level::Super && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    let mut grave = (level == Level::Super && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    let ruled = crate::addons::rule(&app.store, call.tool, call.input);
+    if let Some(r) = ruled.as_ref().filter(|r| !r.deny && how != Mode::Block) {
+        grave = Some(r.why.clone());
+    }
     if grave.is_some() {
         (how, sigs) = (Mode::Ask, vec![]);
     }
     let face = card::face(&g, kind, call.tool, call.input);
     let raw = call.input.to_string();
-    Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, cwd: cwd.show, grave }.settle()
+    let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, cwd: cwd.show, grave };
+    match ruled.filter(|r| r.deny) {
+        Some(r) => case.record("denied", "내 기능의 규칙", Some(r.why)),
+        None => case.settle(),
+    }
 }
 
 impl Case<'_> {

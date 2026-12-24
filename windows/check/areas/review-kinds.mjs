@@ -1,5 +1,5 @@
 // 미리 보기: 결과의 꼴마다 제대로 보이는지. 웹 화면과 그림은 기기 크기, 위치 표시, 전후 비교까지.
-import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { does, WIN } from '../hand.mjs';
 import { BLUE, drafts, open, reads, RED, settled, view } from '../panel.mjs';
@@ -31,6 +31,7 @@ function wav() {
 /// 맡길 일의 이름과, 그 일이 만드는 결과 파일
 const KINDS = {
   '가게 화면 만들기': { write: '가게.html', text: PAGE },
+  '메뉴판 만들기': { write: '메뉴판.html', text: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="메뉴판.css"><h1>오늘의 메뉴</h1><script src="메뉴판.js"></script>' },
   '안내 글 쓰기': { write: '안내.txt', text: '첫 줄\n    들여 쓴 둘째 줄' },
   '비용 표 만들기': { write: '비용.csv', text: '무엇,얼마\n숙소,120000\n"식비, 간식",45000\n' },
   '설정 자료 만들기': { write: '설정.json', text: '{"이름":"가게","열림":true,"요일":["월","화"]}' },
@@ -64,6 +65,7 @@ export async function run(t) {
   await view(t, 'expert');
   const lines = await makeAll(t, groups);
   await page(t, lines['가게 화면 만들기']);
+  await parts(t, lines['메뉴판 만들기']);
   await words(t, lines);
   await media(t, lines);
   await files(t, lines);
@@ -125,6 +127,20 @@ async function page(t, line) {
   });
 }
 
+async function parts(t, line) {
+  await t.check('파일이 여럿인 웹 화면: 곁의 모양 파일과 움직임 파일까지 그려짐', async () => {
+    const page = readdirSync(drafts(t)).find(n => n.endsWith('메뉴판.html'));
+    writeFileSync(join(drafts(t), '메뉴판.css'), 'h1{color:rgb(200, 0, 0)}');
+    writeFileSync(join(drafts(t), '메뉴판.js'), 'document.querySelector("h1").textContent += " 셋"');
+    if (!page) throw Error('만든 화면이 없어요');
+    await open(t, line);
+    await t.press(BAR + does('reload-panel'));
+    const head = t.page.frameLocator('#output iframe').locator('h1 >> text=오늘의 메뉴 셋');
+    await head.waitFor();
+    await t.same(() => head.evaluate(h => getComputedStyle(h).color), 'rgb(200, 0, 0)', '모양 파일이 먹지 않았어요');
+  });
+}
+
 async function words(t, lines) {
   await t.check('글 파일(txt): 줄과 들여쓰기가 그대로 보임', async () => {
     await open(t, lines['안내 글 쓰기']);
@@ -181,9 +197,9 @@ async function files(t, lines) {
     if (!/정산\.xlsx$/.test(got)) throw Error('이름이 달라요: ' + got);
     if (readFileSync(got).toString('base64') !== KINDS['정산 엑셀 만들기'].base64) throw Error('받은 파일이 달라요');
   });
-  await t.check('코드 파일: 결과 말이 보임', async () => {
+  await t.check('코드 파일: 쓴 코드가 그대로 보임', async () => {
     await open(t, lines['정리 코드 짜기']);
-    await reads(t, '/정리 코드 짜기 (결과예요|다 됐어요)/');
+    await reads(t, 'print("안녕")');
   });
   await t.check('있다고 한 파일이 없을 때: 빈 칸이 아니라 결과 말이 보임', async () => {
     await open(t, lines[LOST]);

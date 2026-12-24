@@ -273,7 +273,7 @@ fn item(h: &Hit, roots: &[PathBuf]) -> Option<Value> {
     if kind == "image" {
         d["thumb"] = json!(format!("{url}/thumb"));
     }
-    Some(d)
+    Some(crate::result::hwp::tag(d))
 }
 
 fn owned(mut d: Value, project: Option<String>) -> Value {

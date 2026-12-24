@@ -5,6 +5,8 @@ use super::{about, drop, held, plan, route_line, shown, split, status, Talks, Tu
 use crate::connectors::{self, Link};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
+use crate::reading::{self, film, link, net::Web};
+use crate::route::cards::Ai;
 use crate::route::words::neun_apart;
 use crate::{memo, memory, prompts, route, rules, usage, workfolders};
 use parking_lot::Mutex;
@@ -289,8 +291,8 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
 /// handing: 일로 넘기는 말이 있다.
 fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String, Map<String, Value>) {
     let s = &app.store;
-    let (mut ans, mut extra) = shown::dress(s, whole, ans);
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    let (mut ans, mut extra) = shown::dress(s, &Web::default(), said, whole, ans);
     // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
     if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
         if ans.is_empty() {
@@ -331,7 +333,10 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         note.push_str(&session::recent(s, t.me, ses.last.filter(|_| resume.is_some())));
     }
     let thrown = drop::look(&t.text);
-    let guide = thrown.as_ref().map(|d| d.guide());
+    let guide = match &thrown {
+        Some(d) => Some(d.guide(|url| ahead(app, seat, url))),
+        None => Some(reading::beside(&Web::default(), t.text.split(ATT_MARK).next().unwrap_or(""))).filter(|b| !b.is_empty()),
+    };
     let link = seat.link.as_deref();
     let unable = route::unable(&seat.ai, &seat.model, &t.text).map(|what| UNABLE.replace("{}", &what));
     let now =
@@ -349,6 +354,15 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         limit: Duration::from_secs((int(&c["timeouts"]["talk"]).max(20) as u64).max(thrown.map_or(0, |d| d.limit()))),
         ..all
     }
+}
+
+/// 던진 주소를 plop 이 먼저 읽는다. 영상은 답할 AI 가 직접 볼 수 있으면 None.
+fn ahead(app: &A, seat: &Seat, url: &str) -> Option<String> {
+    let web = Web::default();
+    if link::video(url).is_some() {
+        return film::told(app, &web, url, Ai::of(&seat.ai).card(&seat.model).hear == Some(true));
+    }
+    Some(reading::told(&web, url))
 }
 
 /// 늘어나는 답을 지켜보며 화면에 보낸다.

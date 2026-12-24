@@ -149,7 +149,7 @@ impl Addon {
 
     /// 명령을 돌리는 기능인가. 앱에서는 켜고 끄기만 된다.
     pub fn commands(&self) -> bool {
-        self.fetches() || truthy(&self.conf["apply"]) || self.tool()
+        self.fetches() || truthy(&self.conf["apply"]) || self.tool() || self.hook_runs()
     }
 
     pub fn links(&self) -> Vec<&'static str> {
@@ -191,7 +191,7 @@ impl Addon {
         if let Some(said) = self.conf["perms"].as_array().filter(|l| !l.is_empty()) {
             return said.iter().filter_map(|p| at(st(p))).collect();
         }
-        let mut ids: Vec<String> = if self.fetches() || truthy(&self.conf["apply"]) { vec!["run".into()] } else { vec![] };
+        let mut ids: Vec<String> = if self.fetches() || truthy(&self.conf["apply"]) || self.hook_runs() { vec!["run".into()] } else { vec![] };
         ids.extend(self.links().iter().map(|k| format!("{k}.read")));
         if !self.tool() {
             ids.push("plop.say".into());
@@ -240,7 +240,7 @@ impl Addon {
         if truthy(&self.conf["when"]) {
             return when::label(&self.conf["when"]);
         }
-        self.asks().first().map(|a| format!("\"{a}\" 라고 하면")).unwrap_or_default()
+        self.asks().first().map_or_else(|| self.hook_label(), |a| format!("\"{a}\" 라고 하면"))
     }
 
     /// 글 안의 {dir} 을 이 기능의 폴더로.

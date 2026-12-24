@@ -2,6 +2,7 @@
 use super::ATT_MARK;
 use crate::prelude::*;
 use crate::prompts;
+use crate::reading::{self, link};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -30,6 +31,8 @@ enum Kind {
     Media,
     Web,
     Drive,
+    /// plop 이 먼저 읽어 두는 곳
+    Post(link::Kind),
     Pdf,
     Doc,
     Picture,
@@ -40,7 +43,9 @@ impl Kind {
     fn of_url(u: &str) -> Kind {
         let path = u.split(['?', '#']).next().unwrap_or("").to_lowercase();
         let ends = |of: &[&str]| of.iter().any(|e| path.ends_with(e));
+        let place = link::Kind::of(u);
         match () {
+            _ if reading::reads(place) => Kind::Post(place),
             _ if VIDEO.is_match(u) => Kind::Video,
             _ if ends(&[".pdf"]) => Kind::Pdf,
             _ if ends(&[".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic"]) => Kind::Picture,
@@ -65,6 +70,7 @@ impl Kind {
             Kind::Media => "영상·음성",
             Kind::Web => "웹 글",
             Kind::Drive => "구글 문서",
+            Kind::Post(of) => of.label(),
             Kind::Pdf => "PDF 문서",
             Kind::Doc => "문서",
             Kind::Picture => "사진",
@@ -80,7 +86,7 @@ impl Kind {
                  직접 받을 수 없으면 그 주소의 제목·설명 글·자막을 읽을 수 있는 만큼만 읽고, 첫 줄에 \"영상을 직접 보지는 못했고 설명 글만 읽었어요\"라고 밝힌다. \
                  영상 안의 내용을 짐작해 적지 않는다."
             }
-            Kind::Web | Kind::Drive => {
+            Kind::Web | Kind::Drive | Kind::Post(_) => {
                 "그 주소를 직접 열어 읽는다. 셋째 자리에는 글이 내세우는 근거나 숫자 한두 가지를 적는다. 열리지 않으면(로그인, 막힘) 그렇게 밝힌다."
             }
             Kind::Pdf | Kind::Doc => {
@@ -101,7 +107,7 @@ impl Kind {
             Kind::Video | Kind::Media => &["web", "hear", "see"],
             Kind::Web | Kind::Drive => &["web"],
             Kind::Pdf | Kind::Doc => &["long"],
-            Kind::Picture => &["see"],
+            Kind::Picture | Kind::Post(_) => &["see"],
             Kind::Audio => &["hear"],
         }
     }
@@ -149,8 +155,10 @@ impl Thrown {
         }
     }
 
-    pub fn guide(&self) -> String {
-        let list = self.items.iter().enumerate().map(|(n, (k, at))| format!("{}. {}: {at}\n   {}", n + 1, k.name(), k.how()));
+    /// 답할 AI 에게 줄 안내. ahead 는 주소를 plop 이 먼저 읽어 준 말(없으면 그 AI 가 스스로 연다).
+    pub fn guide(&self, ahead: impl Fn(&str) -> Option<String>) -> String {
+        let how = |k: &Kind, at: &str| matches!(k, Kind::Post(_) | Kind::Video).then(|| ahead(at)).flatten().unwrap_or_else(|| k.how().into());
+        let list = self.items.iter().enumerate().map(|(n, (k, at))| format!("{}. {}: {at}\n   {}", n + 1, k.name(), how(k, at)));
         let say = if self.say.is_empty() {
             "함께 적은 말은 없다.".into()
         } else {
@@ -185,9 +193,17 @@ mod tests {
     }
 
     #[test]
+    fn what_plop_read_ahead_takes_the_place_of_the_how() {
+        let d = look("https://www.instagram.com/p/AbCdEfGh1/?igsh=x 이거 봐 줘").unwrap();
+        assert_eq!((d.items[0].0, d.uses().as_str()), (Kind::Post(link::Kind::Instagram), "see"));
+        let g = d.guide(|at| at.contains("AbCdEfGh1").then(|| "미리 읽은 글".into()));
+        assert!(g.contains("1. 인스타그램: https://www.instagram.com/p/AbCdEfGh1/?igsh=x\n   미리 읽은 글"), "{g}");
+    }
+
+    #[test]
     fn the_guide_names_each_thing() {
         let d = look("https://youtu.be/abcdefghijk https://a.kr/y 이거 뭐야?").unwrap();
-        let g = d.guide();
+        let g = d.guide(|_| None);
         assert!(
             g.contains("1. 유튜브 영상: https://youtu.be/abcdefghijk") && g.contains("2. 웹 글: https://a.kr/y") && g.contains("함께 적은 말: \"이거 뭐야?\""),
             "{g}"

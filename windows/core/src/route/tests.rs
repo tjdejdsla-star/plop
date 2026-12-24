@@ -176,3 +176,16 @@ fn a_nearly_spent_ai_answers_after_the_others() {
     assert_eq!(line(99, Value::Null, &["claude", "local"]).0, "claude local");
     assert_eq!(line(95, json!({"plain": ["codex", "agy"]}), &all).0, "codex gemini claude local");
 }
+
+/// 남의 결과를 읽고 짚기만 하는 자리는 생각하는 일이라도 보통 출발점에서 고른다
+#[test]
+fn a_reviewer_starts_where_any_work_does() {
+    let step = |review: bool| {
+        let want = Want { need: "think".into(), level: "normal".into(), review, ..Default::default() };
+        let need = need::read(&want);
+        let chooser = Chooser { role: Role::Work, want: &want, need, facts: Facts::default(), rules: Rules::of(&Value::Null), waiting: false, away: vec![] };
+        chooser.line_up(vec![(ai("gemini"), String::new())], None)[0].effort_step
+    };
+    // 셋째 칸이 높음, 둘째 칸이 보통이다
+    assert_eq!((step(false), step(true)), (3, 2));
+}

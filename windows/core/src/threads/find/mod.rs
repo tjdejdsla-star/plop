@@ -140,6 +140,9 @@ fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
 
 fn r_found(_: &A, rq: &Rq) -> Res {
     let (path, ext) = found(rq)?;
+    if let Some(seen) = crate::result::hwp::asked(rq, &path) {
+        return seen;
+    }
     let mut reply = FileReply { ctype: inline(&ext).unwrap_or("application/octet-stream").into(), ..Default::default() };
     reply.headers.push(("x-content-type-options", "nosniff".into()));
     if inline(&ext).is_none() {

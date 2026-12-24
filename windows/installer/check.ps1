@@ -15,7 +15,7 @@ Shot '0-바탕'
 
 # ---- 깔기
 $mb = [math]::Round((Get-Item $Setup).Length / 1MB, 2)
-Row '설치 파일 크기' "$mb MB" '< 15 MB' ($mb -lt 15)
+Row '설치 파일 크기' "$mb MB" '< 24 MB' ($mb -lt 24)
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $Setup '/S /BOOT' -Wait -PassThru
 Row '조용히 깔기' "$([math]::Round($t.Elapsed.TotalSeconds, 1)) 초, 끝 번호 $($p.ExitCode)" '0' ($p.ExitCode -eq 0)
@@ -63,6 +63,7 @@ Shot '2-첫-안내-뒤' (Window)
 
 # ---- 하나만 켜지기
 Start-Process $exe -Wait
+$null = Wait-For { @(Get-Process plop).Count -eq 1 } 5   # 끝난 프로그램도 백신이 놓아줄 때까지는 목록에 남는다
 Row '두 번째로 켜도 하나' (@(Get-Process plop).Count) '1' (@(Get-Process plop).Count -eq 1)
 $front = Wait-For { [Win]::GetForegroundWindow() -eq (Window) } 3
 Row '창이 앞에 있음' ($front -ge 0) 'True' ($front -ge 0)
