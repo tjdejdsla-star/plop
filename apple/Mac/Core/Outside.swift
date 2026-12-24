@@ -31,7 +31,7 @@ final class Outside {
         let core = LocalTransport(folder: folder)
         kin = Kin(core)
         let version = Version(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
-        let keeper = Keeper(.mac(folder: folder), kept: .standard)
+        let keeper = Keeper(.mac(folder: folder))
         let updater = Updater(version, .mac(folder: folder.appending(path: "update"), core: core), kept: .standard)
         self.keeper = keeper
         self.updater = updater

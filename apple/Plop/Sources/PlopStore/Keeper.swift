@@ -4,7 +4,7 @@ import PlopData
 
 /// 이 컴퓨터의 본체를 켜 두는 일. 무엇을 할지는 여기서 정하고, macOS 를 만지는 손은 앱이 준다(`Mac/Core/CoreHands.swift`).
 ///
-///     let keeper = Keeper(.mac(app: .main, folder: core), kept: .standard)
+///     let keeper = Keeper(.mac(app: .main, folder: core))
 ///     await keeper.start()          // 올리고, 문이 열릴 때까지 기다린다
 ///     await keeper.restart()        // 껐다 켠다. 다시 답하면 참
 @Observable public final class Keeper {
@@ -26,24 +26,25 @@ import PlopData
         public var isSettled: Bool
         /// 앱에 든 본체의 표. 앱이 새 판이 되면 달라진다.
         public var mark: () -> String?
+        /// 지금 답하는 본체의 표. 답이 없으면 nil, 표를 모르는 앞 판이면 빈 글.
+        public var running: () async -> String?
         public var listing: () -> Listing
         public var list: () throws -> Void
         /// 도는 것을 끄고 앱에 든 것으로 다시 켠다.
-        public var kick: () async -> Bool
-        public var isAnswering: () async -> Bool
+        public var kick: () async -> Void
         /// 로그인 항목을 고치는 자리를 연다.
         public var openSettings: () -> Void
 
         public init(
-            isSettled: Bool, mark: @escaping () -> String?, listing: @escaping () -> Listing, list: @escaping () throws -> Void,
-            kick: @escaping () async -> Bool, isAnswering: @escaping () async -> Bool, openSettings: @escaping () -> Void
+            isSettled: Bool, mark: @escaping () -> String?, running: @escaping () async -> String?, listing: @escaping () -> Listing,
+            list: @escaping () throws -> Void, kick: @escaping () async -> Void, openSettings: @escaping () -> Void
         ) {
             self.isSettled = isSettled
             self.mark = mark
+            self.running = running
             self.listing = listing
             self.list = list
             self.kick = kick
-            self.isAnswering = isAnswering
             self.openSettings = openSettings
         }
     }
@@ -53,7 +54,6 @@ import PlopData
     public private(set) var isOld = false
 
     @ObservationIgnored private let hands: Hands
-    @ObservationIgnored private let kept: UserDefaults
     @ObservationIgnored private let patience: Duration
     @ObservationIgnored private let beat: Duration
     @ObservationIgnored private var run: Task<Void, Never>?
@@ -61,12 +61,12 @@ import PlopData
     @ObservationIgnored private var kicks: [ContinuousClock.Instant] = []
     /// 이만큼 다시 켜도 멎으면 그만둔다.
     private static let most = 3
-    private static let markKey = "core.mark"
+    /// 새것으로 바꾸려 한 횟수. 바뀌지 않는 것을 켤 때마다 껐다 켜지 않는다.
+    @ObservationIgnored private var renewals = 0
 
     /// `patience` 는 켠 뒤 문이 열리기를 기다리는 시간. 처음 켤 때는 옛 기록을 읽느라 몇 초 걸린다.
-    public init(_ hands: Hands, kept: UserDefaults, patience: Duration = .seconds(20), beat: Duration = .milliseconds(250)) {
+    public init(_ hands: Hands, patience: Duration = .seconds(20), beat: Duration = .milliseconds(250)) {
         self.hands = hands
-        self.kept = kept
         self.patience = patience
         self.beat = beat
     }
@@ -97,7 +97,7 @@ import PlopData
     public func lost() async {
         guard state == .on else { return }
         await alone {
-            if await self.waits(self.patience / 2) { return }
+            if await self.waits(self.patience / 2) != nil { return }
             self.kicks = self.kicks.filter { ContinuousClock.now - $0 < .seconds(600) }
             guard self.kicks.count < Self.most else { return self.state = .stuck(say("plop 이 켜지자마자 멈춰요. 문제 알리기로 알려 주세요.")) }
             self.kicks.append(.now)
@@ -108,7 +108,8 @@ import PlopData
 
     /// 앞 판의 본체를 새것으로 바꾼다. 하는 일이 없을 때 부른다.
     public func renew() async {
-        guard isOld, state == .on else { return }
+        guard isOld, state == .on, renewals < Self.most else { return }
+        renewals += 1
         await alone { await self.push() }
     }
 
@@ -118,13 +119,10 @@ import PlopData
 
     private func open() async {
         guard hands.isSettled else { return state = .misplaced }
-        if await hands.isAnswering() {
+        if let now = await hands.running() {
             // 손으로 켠 것일 수도 있다. 다음 로그인에도 켜지게 적어 둔다
             if hands.listing() == .off { try? hands.list() }
-            let old = kept.string(forKey: Self.markKey), new = hands.mark()
-            isOld = old != nil && new != nil && old != new
-            if old == nil { kept.set(new, forKey: Self.markKey) }
-            return state = .on
+            return settle(now)
         }
         if state != .starting { state = .starting }
         if hands.listing() == .off {
@@ -134,31 +132,33 @@ import PlopData
             }
         }
         if hands.listing() == .needsConsent { return state = .needsConsent }
-        if await waits(patience) { return settle() }
+        if let now = await waits(patience) { return settle(now) }
         await push()
     }
 
     private func push() async {
-        _ = await hands.kick()
-        // 막 끈 것이 아직 답할 수 있다
+        await hands.kick()
+        // 막 끈 것이 아직 답할 수 있다. 앱에 든 것이 답할 때까지 기다린다
         try? await Task.sleep(for: beat)
-        if await waits(patience) { settle() } else { state = .stuck(say("plop 이 켜지지 않아요. 다시 켜 보고, 그래도 안 되면 컴퓨터를 다시 켜 주세요.")) }
+        if let now = await waits(patience, for: hands.mark()) { settle(now) } else { state = .stuck(say("plop 이 켜지지 않아요. 다시 켜 보고, 그래도 안 되면 컴퓨터를 다시 켜 주세요.")) }
     }
 
-    /// 지금 도는 것은 앱에 든 것이다.
-    private func settle() {
-        kept.set(hands.mark(), forKey: Self.markKey)
-        isOld = false
+    private func settle(_ now: String) {
+        let ours = hands.mark()
+        isOld = ours != nil && ours != now
         state = .on
     }
 
-    private func waits(_ time: Duration) async -> Bool {
+    /// 답하는 본체의 표. `mark` 를 주면 그것이 답할 때까지 기다리고, 끝내 다른 것이 답하면 그 표를 준다.
+    private func waits(_ time: Duration, for mark: String? = nil) async -> String? {
         let end = ContinuousClock.now + time
+        var now: String?
         repeat {
-            if await hands.isAnswering() { return true }
+            now = await hands.running()
+            if let now, mark == nil || now == mark { return now }
             try? await Task.sleep(for: beat)
         } while ContinuousClock.now < end
-        return false
+        return now
     }
 
     /// 한 번에 하나만. 켜는 중에 또 부르면 앞의 것이 끝나기를 기다렸다 한다.

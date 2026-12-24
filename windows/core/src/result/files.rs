@@ -4,7 +4,11 @@ use super::plain::{grp, has, rx};
 use crate::http::{bad, Blob, FileReply, Reply, Res};
 use crate::util::{ext, from_url, url_part};
 use crate::{conf, paths};
+use parking_lot::Mutex;
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 const MB: u64 = 1024 * 1024;
 
@@ -99,13 +103,27 @@ pub fn real(p: &Path) -> Option<PathBuf> {
     }
 }
 
+/// 작업 폴더나 자료 폴더처럼 파일마다 되묻는 자리의 진짜 자리. 상태 하나에 수백 번 물으므로 몇 초 동안은 푼 것을 다시 쓴다.
+fn root(p: PathBuf) -> Option<PathBuf> {
+    const FRESH: Duration = Duration::from_secs(5);
+    static KEPT: LazyLock<Mutex<HashMap<PathBuf, (Instant, PathBuf)>>> = LazyLock::new(Mutex::default);
+    if let Some((at, r)) = KEPT.lock().get(&p) {
+        if at.elapsed() < FRESH {
+            return Some(r.clone());
+        }
+    }
+    let r = real(&p)?;
+    KEPT.lock().insert(p, (Instant::now(), r.clone()));
+    Some(r)
+}
+
 /// 작업 폴더 안이면 그 안에서의 자리(나눔은 /), 밖이면 그대로.
 pub fn relative(p: &Path) -> String {
     let text = p.to_string_lossy().into_owned();
     let inside = |root: &Path, p: &Path| p.strip_prefix(root).ok().map(|r| r.components().filter_map(part).collect::<Vec<_>>().join("/"));
     let work = conf::work_dir();
     let Some(at) = full(&text) else { return text };
-    let real_in = || inside(&real(&work)?, &real(&at)?);
+    let real_in = || inside(&root(work.clone())?, &real(&at)?);
     inside(&work, &at).or_else(real_in).unwrap_or(text)
 }
 
@@ -139,10 +157,9 @@ pub fn look(place: &str) -> Option<Found> {
         return None;
     }
     let p = real(&full(place)?)?;
-    let root = real(&conf::work_dir())?;
-    let inner = p.strip_prefix(&root).ok()?;
+    let inner = p.strip_prefix(root(conf::work_dir())?).ok()?;
     let hidden = inner.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
-    if hidden || has(&SECRET, &inner.to_string_lossy()) || real(&conf::data()).is_some_and(|d| p.starts_with(d)) {
+    if hidden || has(&SECRET, &inner.to_string_lossy()) || root(conf::data()).is_some_and(|d| p.starts_with(d)) {
         return None;
     }
     let (kind, ctype) = kind_of(&p)?;

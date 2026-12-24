@@ -9,37 +9,43 @@ private final class FakeMac {
     var isUp = false
     /// 몇 번 물어본 뒤에 켜지나(macOS 가 스스로 다시 켜는 사이).
     var wakesAfter: Int?
+    /// 앱에 든 것과, 지금 도는 것의 표.
     var mark: String? = "하나"
+    var running = ""
     var isSettled = true
     /// 올리거나 밀면 켜지나.
     var wakes = true
+    /// 껐다 켜라는 말이 듣나. macOS 가 물리치면 앞의 것이 그대로 돈다.
+    var obeys = true
     var needsConsent = false
     var refuses = false
     private(set) var did: [String] = []
 
-    func keeper(_ kept: UserDefaults, patience: Duration = .milliseconds(40)) -> Keeper {
+    private func wake() { (isUp, running) = (wakes, mark ?? "") }
+
+    func keeper(patience: Duration = .milliseconds(40)) -> Keeper {
         Keeper(
             Keeper.Hands(
-                isSettled: isSettled, mark: { self.mark }, listing: { self.listing },
+                isSettled: isSettled, mark: { self.mark },
+                running: {
+                    if let left = self.wakesAfter {
+                        self.wakesAfter = left > 0 ? left - 1 : nil
+                        self.isUp = left == 0
+                    }
+                    return self.isUp ? self.running : nil
+                }, listing: { self.listing },
                 list: {
                     self.did.append("올림")
                     if self.refuses { throw CocoaError(.fileNoSuchFile) }
                     self.listing = self.needsConsent ? .needsConsent : .on
                     if self.needsConsent { throw CocoaError(.featureUnsupported) }
-                    self.isUp = self.wakes
+                    self.wake()
                 },
                 kick: {
                     self.did.append("다시")
-                    self.isUp = self.wakes
-                    return true
-                }, isAnswering: {
-                    if let left = self.wakesAfter {
-                        self.wakesAfter = left > 0 ? left - 1 : nil
-                        self.isUp = left == 0
-                    }
-                    return self.isUp
+                    if self.obeys { self.wake() }
                 }, openSettings: { self.did.append("설정") }),
-            kept: kept, patience: patience, beat: .milliseconds(4))
+            patience: patience, beat: .milliseconds(4))
     }
 }
 
@@ -47,7 +53,7 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
 
 @Suite struct KeeperTests {
     @Test func the_first_time_it_is_listed_and_waited_for() async {
-        let mac = FakeMac(), keeper = mac.keeper(fresh())
+        let mac = FakeMac(), keeper = mac.keeper()
         await keeper.start()
         #expect(keeper.state == .on && mac.did == ["올림"])
         await keeper.start()
@@ -55,7 +61,7 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
     }
 
     @Test func when_consent_is_needed_it_waits_for_the_person() async {
-        let mac = FakeMac(), keeper = mac.keeper(fresh())
+        let mac = FakeMac(), keeper = mac.keeper()
         mac.needsConsent = true
         await keeper.start()
         #expect(keeper.state == .needsConsent && mac.did == ["올림"])
@@ -69,13 +75,13 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
     @Test func from_a_disk_image_nothing_is_listed() async {
         let mac = FakeMac()
         mac.isSettled = false
-        let keeper = mac.keeper(fresh())
+        let keeper = mac.keeper()
         await keeper.start()
         #expect(keeper.state == .misplaced && mac.did.isEmpty)
     }
 
     @Test func a_listed_but_silent_one_is_pushed_once_and_then_told() async {
-        let mac = FakeMac(), keeper = mac.keeper(fresh())
+        let mac = FakeMac(), keeper = mac.keeper()
         (mac.listing, mac.wakes) = (.on, false)
         await keeper.start()
         guard case .stuck = keeper.state else { return #expect(Bool(false), "켜지지 않은 것을 켜졌다고 한다") }
@@ -85,7 +91,7 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
     }
 
     @Test func a_refusal_is_told() async {
-        let mac = FakeMac(), keeper = mac.keeper(fresh())
+        let mac = FakeMac(), keeper = mac.keeper()
         mac.refuses = true
         await keeper.start()
         guard case .stuck = keeper.state else { return #expect(Bool(false)) }
@@ -93,23 +99,40 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
     }
 
     @Test func after_an_update_the_old_one_is_changed_when_idle() async {
-        let kept = fresh(), mac = FakeMac()
-        await mac.keeper(kept).start()
+        let mac = FakeMac()
+        await mac.keeper().start()
         mac.mark = "둘"
-        let next = mac.keeper(kept)
+        let next = mac.keeper()
         await next.start()
         #expect(next.state == .on && next.isOld && mac.did == ["올림"], "하는 일이 있을 수 있다. 바로 끄지 않는다")
         await next.renew()
         #expect(!next.isOld && next.state == .on && mac.did == ["올림", "다시"])
         await next.renew()
         #expect(mac.did.count == 2)
-        let last = mac.keeper(kept)
+        let last = mac.keeper()
         await last.start()
         #expect(!last.isOld)
     }
 
+    @Test func an_old_one_that_would_not_go_is_not_taken_for_the_new() async {
+        let mac = FakeMac()
+        await mac.keeper().start()
+        (mac.mark, mac.obeys) = ("둘", false)
+        let next = mac.keeper()
+        await next.start()
+        await next.renew()
+        #expect(next.isOld && next.state == .on, "앞의 것이 답하는 동안은 쓸 수 있다")
+        for _ in 0..<5 { await next.renew() }
+        #expect(mac.did.count { $0 == "다시" } == 3, "듣지 않는 것을 끝없이 밀지 않는다")
+        mac.obeys = true
+        let last = mac.keeper()
+        await last.start()
+        await last.renew()
+        #expect(!last.isOld && mac.running == "둘")
+    }
+
     @Test func one_that_keeps_dying_is_not_pushed_forever() async {
-        let mac = FakeMac(), keeper = mac.keeper(fresh())
+        let mac = FakeMac(), keeper = mac.keeper()
         await keeper.start()
         for _ in 0..<5 {
             mac.isUp = false
@@ -121,7 +144,7 @@ private func fresh() -> UserDefaults { UserDefaults(suiteName: "plop-tests-\(UUI
 
     @Test func a_short_silence_is_left_to_the_system() async {
         // 느린 컴퓨터에서도 세 번은 물어볼 만큼
-        let mac = FakeMac(), keeper = mac.keeper(fresh(), patience: .seconds(20))
+        let mac = FakeMac(), keeper = mac.keeper(patience: .seconds(20))
         await keeper.start()
         (mac.isUp, mac.wakesAfter) = (false, 2)
         await keeper.lost()

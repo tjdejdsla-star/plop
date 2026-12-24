@@ -14,6 +14,9 @@ const SHOWN: usize = 2;
 /// 일을 멈춰서 거둔 물음은 답이 없었던 것이 아니다.
 const WHERE: &str = "status='expired' AND blocking=1 AND tool_name IS NOT NULL AND decided>=expires";
 
+/// 뒤에 같은 것을 다시 물어 허락했나. +status 로 적어 이 일의 카드만 본다. 그냥 두면 SQLite 가 허용한 카드 몇만 장을 다 훑는다.
+const LATER: &str = "SELECT COUNT(*) FROM asks WHERE job_id=? AND id>? AND +status='allowed' AND tool_name=? AND tool_input=?";
+
 /// 이런 물음이 남은 일을 찾는 조각 SQL(받은 편지함이 이 일들의 스레드를 함께 본다).
 pub fn jobs_sql() -> String {
     format!("SELECT a.job_id FROM asks a WHERE a.{} AND a.decided>{}", WHERE.replace(" AND ", " AND a."), now() - KEEP)
@@ -27,9 +30,8 @@ pub fn read(s: &Store, jobs: &[i64]) -> HashMap<i64, Vec<Row>> {
         let sql = format!("SELECT * FROM asks WHERE {WHERE} AND decided>{} AND job_id IN ({}) ORDER BY id DESC", now() - KEEP, marks(part.len()));
         for a in s.q(&sql, rusqlite::params_from_iter(part)) {
             let job = a.i("job_id");
-            let later = "SELECT COUNT(*) FROM asks WHERE job_id=? AND id>? AND status='allowed' AND tool_name=? AND tool_input=?";
             let new = seen.insert(again::print(job, a.s("tool_name"), &a.json("tool_input")));
-            if new && s.n(later, (job, a.i("id"), a.s("tool_name"), a.s("tool_input"))) == 0 {
+            if new && s.n(LATER, (job, a.i("id"), a.s("tool_name"), a.s("tool_input"))) == 0 {
                 out.entry(job).or_default().push(a);
             }
         }
@@ -86,4 +88,14 @@ pub fn again(app: &A, ask: i64) -> bool {
     }
     super::close::set(s, &format!("ask:{ask}"), true);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it_looks_only_at_the_cards_of_that_job() {
+        let s = crate::store::memory_store();
+        let how: String = s.q(&format!("EXPLAIN QUERY PLAN {}", super::LATER), (1, 1, "Bash", "{}")).iter().map(|r| r.s("detail").to_string()).collect();
+        assert!(how.contains("asks_job"), "{how}");
+    }
 }
