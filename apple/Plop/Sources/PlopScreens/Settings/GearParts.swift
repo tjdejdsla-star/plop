@@ -81,30 +81,6 @@ struct StepLines: View {
     }
 }
 
-/// 되는지 안 되는지 한 줄.
-struct CheckLine: View {
-    enum State { case good, bad, unknown }
-    private let title: String
-    private let about: String?
-    private let state: State
-
-    init(_ title: String, _ about: String?, _ state: State) {
-        self.title = title
-        self.about = about
-        self.state = state
-    }
-
-    var body: some View {
-        LongRow(title, about) {
-            switch state {
-            case .good: Glyph(.check, 14, .semibold).foregroundStyle(Tone.strong).accessibilityLabel(say("잘 돼요"))
-            case .bad: Glyph(.info, 15).foregroundStyle(Tone.muted).accessibilityLabel(say("안 돼요"))
-            case .unknown: Text(say("아직 몰라요")).type(.sub).foregroundStyle(Tone.faint)
-            }
-        }
-    }
-}
-
 extension Int {
     /// "21.3GB". 하나도 없으면 말로.
     var asSize: String { self > 0 ? formatted(.byteCount(style: .file)) : say("없음") }

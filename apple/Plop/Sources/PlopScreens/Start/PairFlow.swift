@@ -44,9 +44,9 @@ private struct PairWelcome: View {
 
     var body: some View {
         WaterStage(water) {
-            JoinPage {
+            JoinPage(isNamed: true) {
                 Spacer(minLength: 32)
-                WaterHome(radius: 62).padding(.vertical, 4)
+                WaterHome(radius: 56).padding(.vertical, 3.4)
                 Text(say("내 Mac에 연결")).type(.big, .bold).accessibilityAddTraits(.isHeader).padding(.top, 34)
                 guide.padding(.top, 14)
                 Spacer(minLength: 44)
@@ -221,7 +221,7 @@ struct ConsentPage: View {
     @Environment(\.openURL) private var open
 
     var body: some View {
-        JoinPage {
+        JoinPage(isNamed: true) {
             Spacer(minLength: 36)
             MacMark(name: name)
             Text(name).type(.big, .bold).padding(.top, 18).accessibilityAddTraits(.isHeader)

@@ -13607,16 +13607,6 @@
         }
       }
     },
-    "아직 몰라요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not checked"
-          }
-        }
-      }
-    },
     "아직 봐 달라고 하지 않아요": {
       "localizations": {
         "en": {

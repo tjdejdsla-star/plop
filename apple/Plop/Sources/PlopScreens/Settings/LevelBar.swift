@@ -30,7 +30,7 @@ struct LevelBar<Value: Hashable>: View {
                     .accessibilityAddTraits(stop.id == chosen ? .isSelected : [])
             }
         }
-        .dropSelection(.horizontal, radius: pick(6, 100), tone: pick(Tone.tile, Tone.page))
+        .dropSelection(.horizontal, radius: pick(6, 100), tone: pick(Tone.tile, Tone.page), isRaised: true)
         .padding(2)
         .background(Tone.well, in: RoundedRectangle(cornerRadius: pick(8, 100), style: .continuous))
         .feel(chosen)

@@ -4,12 +4,17 @@ import SwiftUI
 
 /// 잇기와 첫 실행의 한 장. 가운데 줄에 놓고, 글이 커져 넘치면 구른다.
 struct JoinPage<Content: View>: View {
+    /// 잇는 두 장에는 맨 위에 앱의 이름이 있다.
+    var isNamed = false
     @ViewBuilder let content: Content
 
     var body: some View {
         GeometryReader { room in
             ScrollView {
-                VStack(spacing: 0) { content }
+                VStack(spacing: 0) {
+                    if isNamed { BrandMark().foregroundStyle(Tone.strong).padding(.top, 22) }
+                    content
+                }
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 410, minHeight: min(room.size.height, 824))
                     .fixedSize(horizontal: false, vertical: true)

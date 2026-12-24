@@ -4,7 +4,8 @@ import SwiftUI
 public struct GlassButton: View {
     /// main 은 한 화면에 하나, 오른쪽에 둔다.
     public enum Look: Sendable { case plain, main }
-    public enum Size: Sendable { case small, regular, big }
+    /// answer 는 카드 위에서도 유리인 답 단추다.
+    public enum Size: Sendable { case small, regular, answer, big }
 
     private let title: String?
     private let icon: Icon?
@@ -59,7 +60,7 @@ public struct GlassButton: View {
             taps += 1
             action()
         } label: { face }
-            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow))
+            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer))
             .accessibilityLabel(words)
             .feel(taps)
         if title == nil { button.tip(words, keys) } else { button }
@@ -92,6 +93,7 @@ public struct GlassButton: View {
         case .small: pick((28, isInRow ? 12 : 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 11))
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
+        case .answer: (pick(32, 40), 18, .value, 13)
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
         }
     }
@@ -103,12 +105,12 @@ public struct GlassButton: View {
         #if os(iOS)
         return switch size {
         case .small: (28, 12, .semibold)
-        case .regular: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : .regular)
+        case .regular, .answer: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : .regular)
         case .big: (58, 20, main ? .semibold : .medium)
         }
         #else
-        let side: CGFloat = switch size { case .small: 28; case .regular: 32; case .big: 40 }
-        let glyph: CGFloat = switch size { case .small: 13; case .regular: 15; case .big: 17 }
+        let side: CGFloat = switch size { case .small: 28; case .regular, .answer: 32; case .big: 40 }
+        let glyph: CGFloat = switch size { case .small: 13; case .regular, .answer: 15; case .big: 17 }
         return inPanel ? (side, size == .small ? 14 : 16, main ? .semibold : size == .small ? .regular : .medium) : (side, glyph, main ? .semibold : .medium)
         #endif
     }
@@ -140,6 +142,7 @@ private struct GlassStyle: ButtonStyle {
     let round: Bool
     let filled: Bool
     let isInRow: Bool
+    let isFree: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         GlassFace(style: self, pressed: configuration.isPressed, label: configuration.label)
@@ -150,7 +153,7 @@ private struct GlassFace<Label: View>: View {
     let style: GlassStyle
     let pressed: Bool
     let label: Label
-    @Environment(\.glassRoom) private var room
+    @Environment(\.glassRoom) private var around
     @Environment(\.composerFold) private var fold
     @Environment(\.isEnabled) private var enabled
     @Environment(\.appearsActive) private var front
@@ -163,6 +166,8 @@ private struct GlassFace<Label: View>: View {
             .animation(Move.small, value: over)
             .animation(Move.small, value: enabled)
     }
+
+    private var room: GlassRoom { style.isFree ? .open : around }
 
     @ViewBuilder private var plate: some View {
         let ink = label.foregroundStyle(tone)

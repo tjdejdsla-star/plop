@@ -43,13 +43,13 @@ struct MemoActs: View {
         case .reading: EmptyView()
         case .folded:
             Pills {
-                GlassButton(say("삭제")) { plop.delete(memos: [memo.id]) }
-                GlassButton(say("다시 담기"), nil, .main) { plop.press(memo: memo.id, .unfold) }
+                GlassButton(say("삭제"), size: .answer) { plop.delete(memos: [memo.id]) }
+                GlassButton(say("다시 담기"), nil, .main, size: .answer) { plop.press(memo: memo.id, .unfold) }
             }
         case .applied:
             Pills {
-                GlassButton(say("적용 되돌리기")) { plop.press(memo: memo.id, .unapply) }
-                if let thread = memo.thread { GlassButton(say("스레드 보기"), nil, .main) { go(.thread(thread)) } }
+                GlassButton(say("적용 되돌리기"), size: .answer) { plop.press(memo: memo.id, .unapply) }
+                if let thread = memo.thread { GlassButton(say("스레드 보기"), nil, .main, size: .answer) { go(.thread(thread)) } }
             }
         case .out:
             ViewThatFits(in: .horizontal) {
@@ -61,18 +61,18 @@ struct MemoActs: View {
             }
         case .kept:
             if memo.reminder != nil {
-                Pills { GlassButton(say("알림 취소")) { plop.press(memo: memo.id, .unremind) } }
+                Pills { GlassButton(say("알림 취소"), size: .answer) { plop.press(memo: memo.id, .unremind) } }
             } else if memo.step != nil {
                 Pills { apply }
             }
         }
     }
 
-    private var later: some View { GlassButton(say("나중에")) { plop.press(memo: memo.id, .later) } }
+    private var later: some View { GlassButton(say("나중에"), size: .answer) { plop.press(memo: memo.id, .later) } }
 
     @ViewBuilder private var apply: some View {
-        GlassButton(say("내일 알려 주기"), nil, memo.canApply ? .plain : .main) { plop.tell(memo: API.remind(memo: memo.id, "")) }
-        if memo.canApply { GlassButton(memo.act ?? say("적용하기"), nil, .main) { plop.tell(memo: API.apply(memo: memo.id)) } }
+        GlassButton(say("내일 알려 주기"), nil, memo.canApply ? .plain : .main, size: .answer) { plop.tell(memo: API.remind(memo: memo.id, "")) }
+        if memo.canApply { GlassButton(memo.act ?? say("적용하기"), nil, .main, size: .answer) { plop.tell(memo: API.apply(memo: memo.id)) } }
     }
 }
 

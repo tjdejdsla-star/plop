@@ -45,7 +45,8 @@ private struct KeyRow: View {
 
     private var line: String {
         let hosts = key.hosts.first.map { key.hosts.count > 1 ? say("\($0) 외 \(key.hosts.count - 1)곳") : $0 }
-        return ["••••\(key.tail ?? "")", hosts, key.restsUntil != nil ? say("잔액이 없어 쉬는 중") : nil].compactMap(\.self).joined(separator: " · ")
+        // 쉬는 까닭이 먼저다. 어디에 쓰는지는 열면 있다
+        return ["••••\(key.tail ?? "")", key.restsUntil != nil ? say("잔액이 없어 쉬는 중") : hosts].compactMap(\.self).joined(separator: " · ")
     }
 }
 

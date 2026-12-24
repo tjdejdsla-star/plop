@@ -17,7 +17,7 @@ struct LinksOnMac<More: View>: View {
         SettingPage(say("연결")) {
             SettingGroup {
                 if let engines = plop.settings.engines.value {
-                    let all = engines.all.filter { !$0.isHidden }
+                    let all = engines.all.filter { $0.hasWay && !$0.isHidden }
                     if all.isEmpty { Row(say("찾은 AI 가 없어요.")) }
                     ForEach(all) { EngineLinkRow(engine: $0) }
                 } else {

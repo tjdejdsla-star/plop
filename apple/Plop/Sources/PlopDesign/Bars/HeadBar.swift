@@ -194,8 +194,8 @@ private struct LeadButton: View {
                     Text(name).type(.row, .medium).lineLimit(1)
                 }
                 .foregroundStyle(Tone.strong)
-                .padding(.leading, 8)
-                .padding(.trailing, 14)
+                .padding(.leading, 6)
+                .padding(.trailing, 10)
                 .frame(minHeight: Extent.touch)
                 .glass(Capsule(), interactive: true)
             }

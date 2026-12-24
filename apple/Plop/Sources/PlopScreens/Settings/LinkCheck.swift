@@ -14,12 +14,15 @@ struct LinkPath {
     let steps: [Step]
     static let names = [say("인터넷"), say("중계"), "Mac"]
 
-    init(_ links: Links?, _ reach: Plop.Reach) { steps = Self.steps(links?.state ?? Self.state(reach)) }
+    init(_ links: Links?, _ reach: Plop.Reach) {
+        // 이은 것 없이 주소로 바로 닿은 자리(연습)에서는 이음이 쉬고 있어도 길은 살아 있다
+        let state = if let links, links.state != .resting { links.state } else { Self.state(reach) }
+        steps = Self.steps(state)
+    }
 
     /// 처음 막힌 데의 이름.
     var stuck: String? { zip(Self.names, steps).first { $0.1.isBad }?.0 }
 
-    /// 이은 것이 없이 주소로 바로 닿는 자리(연습).
     private static func state(_ reach: Plop.Reach) -> LinkState {
         switch reach {
         case .joining: .connecting
