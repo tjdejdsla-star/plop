@@ -40,11 +40,14 @@ Check '숨기자마자 다시 부르기를 여섯 번: 뜰 때마다 사라지�
         Hide-Line
     }
 }
-Check 'Esc: 창이 숨음' {
+Check 'Esc: 창이 숨고, 쓰던 창으로 돌아감' {
+    Click-Desktop
+    $was = [Win]::GetForegroundWindow()
     Show-Line
     [Win]::Write('그만')
     Press-Keys 0x1B
     $null = Until { -not (Line-Shown) } 'Esc 를 눌러도 숨지 않아요' 3
+    $null = Until { [Win]::GetForegroundWindow() -eq $was } '쓰던 창으로 돌아가지 않아요' 3
 }
 Check '다른 곳을 누르면: 숨지만, 다시 열면 쓰던 글이 그대로' {
     Show-Line

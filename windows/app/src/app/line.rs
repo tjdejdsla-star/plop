@@ -50,6 +50,10 @@ pub struct Line {
     brush: Cell<HBRUSH>,
     look: Cell<Look>,
     since: Cell<Instant>,
+    /// 앞자리를 잃어 되찾기 시작한 때
+    lost: Cell<Instant>,
+    /// 뜨기 앞서 쓰던 창. 닫히면 그리로 돌아간다
+    from: Cell<HWND>,
     /// 글 아래에 알리는 말(보내지 못한 까닭)
     say: RefCell<String>,
 }
@@ -66,6 +70,8 @@ impl Line {
             brush: Cell::default(),
             look: Cell::new(Look::system()),
             since: Cell::new(Instant::now()),
+            lost: Cell::new(Instant::now()),
+            from: Cell::default(),
             say: RefCell::default(),
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
@@ -102,6 +108,10 @@ impl Line {
     /// 마우스가 있는 화면의 위쪽 가운데에 띄운다.
     pub fn front(&self) {
         let hwnd = self.hwnd.get();
+        if !self.shown() {
+            // SAFETY: 지금 앞에 있는 창을 묻는다
+            self.from.set(unsafe { GetForegroundWindow() });
+        }
         self.tell("");
         self.hint();
         self.look.set(Look::system());
@@ -175,9 +185,17 @@ impl Line {
         true
     }
 
+    /// 숨고, 쓰던 창으로 돌아간다. 윈도우에 맡기면 닫혀 있던 숨은 아이콘 창을 골라 되살리기도 한다.
     pub fn hide(&self) {
-        // SAFETY: 우리 창
-        let _ = unsafe { ShowWindow(self.hwnd.get(), SW_HIDE) };
+        let (hwnd, from) = (self.hwnd.get(), self.from.get());
+        // SAFETY: 우리 창을 숨긴다. 쓰던 창은 그사이 없어졌을 수 있어 먼저 묻는다
+        unsafe {
+            let mine = self.shown() && GetForegroundWindow() == hwnd;
+            let _ = ShowWindow(hwnd, SW_HIDE);
+            if mine && IsWindowVisible(from).as_bool() && !IsIconic(from).as_bool() && !win::hidden_icons(from) {
+                let _ = SetForegroundWindow(from);
+            }
+        }
     }
 
     /// 앞자리를 다른 창에 내줌. 다른 곳을 눌렀으면 숨는다.
@@ -186,15 +204,17 @@ impl Line {
         // SAFETY: 단추가 눌려 있는지 묻고, 우리 창에 시계를 건다
         unsafe {
             let pressed = [VK_LBUTTON, VK_RBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
-            if pressed || self.since.get().elapsed() > FRESH {
+            let stolen = self.since.get().elapsed() <= FRESH || win::hidden_icons(GetForegroundWindow());
+            if pressed || !stolen {
                 self.hide();
             } else {
+                self.lost.set(Instant::now());
                 SetTimer(Some(self.hwnd.get()), BACK, 50, None);
             }
         }
     }
 
-    /// 막 뜬 동안은 거듭 되찾아 보고, 그래도 안 되면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
+    /// 잠깐 동안 거듭 되찾아 보고, 그래도 안 되면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
     fn back(&self) {
         let hwnd = self.hwnd.get();
         // SAFETY: 우리 창과 글 칸
@@ -205,7 +225,7 @@ impl Line {
                 let _ = SetForegroundWindow(hwnd);
             }
             let mine = GetForegroundWindow() == hwnd;
-            if self.shown() && !mine && self.since.get().elapsed() < FRESH * 2 {
+            if self.shown() && !mine && self.lost.get().elapsed() < FRESH * 2 {
                 return;
             }
             let _ = KillTimer(Some(hwnd), BACK);
