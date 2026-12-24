@@ -249,10 +249,14 @@ def main():
             return linked()
         return signing() if args[0] == "auth" else print("Logged in" if args[0] == "login" else "")
     prompt = heard()
-    short, chat = after("--output-format") == "json", "--include-partial-messages" in args
+    # 켜 둔 자리로 오는 짧은 물음은 대화처럼 줄마다 말하지만, 답의 꼴(--json-schema)이 정해져 있다
+    streams = after("--output-format") != "json"
+    short, chat = not streams or "--json-schema" in args, "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
         how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
         keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})
+    if streams:
+        tell(type="system", subtype="init", session_id="acted")
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
@@ -261,7 +265,6 @@ def main():
         if "words" in act:
             end(act["words"])
         end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
-    tell(type="system", subtype="init", session_id="acted")
     if chat:
         # 사람이 한 말이 아니라 plop 이 스스로 묻는 것(파일이 붙은 메모)은 물을 것이 안내에 있다
         act = act_for(prompt.split("[받은 말]")[-1], "talk") or ({} if "[받은 말]" in prompt else act_for(told(), "talk"))

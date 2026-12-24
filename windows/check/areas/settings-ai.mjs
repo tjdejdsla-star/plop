@@ -1,4 +1,6 @@
-// 설정 › AI 와 사용량: 쓸 AI, 계정 더하기·로그인·고르기·빼기, 더 보기의 고르는 법과 역할, 사용량 새로 고침.
+// 설정 › AI 와 사용량: 쓸 AI, 계정 더하기·로그인·키 넣기·고르기·빼기, 더 보기의 고르는 법과 역할, 사용량 새로 고침.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { chosen, more, open, pick, row } from '../settings.mjs';
 
 export const title = '설정 › AI 와 사용량';
@@ -8,6 +10,7 @@ export async function run(t) {
   await missing(t);
   await sheet(t);
   await account(t);
+  await keyed(t);
   await t.stop();
   // Codex 와 Gemini 도 이 PC 에 있고 로그인한 사람의 plop. 셋 다 acted.py 가 로그인을 답하지만, 일은 Claude 노릇만 할 수 있어 여기서는 맡기지 않는다
   const actor = t.plop.own().PLOP_CLAUDE;
@@ -22,6 +25,33 @@ const show = async t => { await t.reload(); await open(t, 'eng'); };
 const use = id => `#wdS [data-s3=use][data-v=${id}]`;
 const act = (name, id = '') => `#wdS [data-account=${name}]` + (id && `[data-id="${id}"]`);
 const SHEET = '#wdS .acct-sheet';
+/// 로그인 대신 Google AI Studio 의 키로 쓰는 Gemini. 키가 맞는지는 처음 일을 맡길 때 Google 이 답한다.
+async function keyed(t) {
+  const NAME = '키로 쓰는 것', KEY = 'AIza-check-key', mine = `#wdS .account-row:has-text("${NAME}")`;
+  await t.check('Gemini 를 API 키로 더하기: 키를 넣어야 등록할 수 있고, 등록하면 목록과 역할에 들어감. 키는 설정에 남지 않음', async () => {
+    await show(t);
+    await t.press(act('add'));
+    await t.press(`${SHEET} .acct-kind[data-id=gemini]`);
+    await t.press(act('next'));
+    await t.press(act('auth', 'api_key'));
+    if (!await t.find(`${SHEET} [type=submit]`).isDisabled()) throw Error('키를 넣지 않았는데 등록할 수 있어요');
+    await t.write(`${SHEET} input[name=label]`, NAME);
+    await t.write(`${SHEET} input[name=api_key]`, KEY);
+    await t.press(`${SHEET} [type=submit]`);
+    await t.gone(SHEET, 20);
+    await t.sees(`${mine} >> text=API 키 저장됨`, 20);
+    if (!(await roles(t)).work.includes('gemini-api')) throw Error('맡을 일에 들어가지 않았어요');
+    if (readFileSync(join(t.plop.data, 'config.json'), 'utf8').includes(KEY)) throw Error('설정 파일에 키가 그대로 적혔어요');
+  });
+  await t.check('키로 더한 계정 빼기: 목록과 역할에서 사라짐', async () => {
+    await show(t);
+    await t.press(`${mine} [data-account=ask]`);
+    await t.press(`${mine} [data-account=remove]`);
+    await t.gone(mine, 20);
+    if ((await roles(t)).work.includes('gemini-api')) throw Error('맡을 일에 남아 있어요');
+  });
+}
+
 /// 역할마다 맡는 AI 의 이름: { work: ['claude', …], … }
 const roles = async t => Object.fromEntries(Object.entries((await t.get('/engines')).roles).map(([k, l]) => [k, l.map(r => r.engine ?? String(r).split(':')[0])]));
 async function missing(t) {
