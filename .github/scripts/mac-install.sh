@@ -38,7 +38,7 @@ mount() { mkdir -p "$2"; /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint
 installer() { bash "$1/plop 설치.app/Contents/Resources/install.command"; }   # 1.17.1 까지의 plop 이 새 판을 받을 때 찾는 이름. 새 판에서는 plop.app 을 가리킨다
 is_app() { [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = "$1" ]; }
 allow() {   # 사람이 시스템 설정에서 켜는 일. 시험용 Mac 이라 권한 기록에 바로 적는다
-  sudo /usr/bin/sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+  sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "/Library/Application Support/com.apple.TCC/TCC.db" \
     "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags) values ('$1', 'app.plop.server', 0, 2, 4, 1, 0)"
 }
 
@@ -64,7 +64,7 @@ quit_app() { pkill -f "^$APP/Contents/MacOS/" || true; soon app_gone || true; }
 tools_window() { pgrep -f "Install Command Line Developer Tools"; }
 asker() { pgrep -f universalAccessAuthWarn | tail -1 | grep .; }   # macOS 가 손쉬운 사용과 화면 기록을 묻는 창
 asks() { win windows | grep -q '"universalAccessAuthWarn"'; }
-listed() { sudo /usr/bin/sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select auth_value from access where service = '$1' and client = 'app.plop.server'" | grep .; }
+listed() { sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "/Library/Application Support/com.apple.TCC/TCC.db" "select auth_value from access where service = '$1' and client = 'app.plop.server'" | grep .; }
 answer() {   # 묻는 창이 뜨면 사람이 하는 대로 "시스템 설정 열기"를 누른다(시스템의 말은 영어)
   for _ in $(seq 1 12); do ! asks || break; sleep 0.5; done
   sleep 1; win windows | tee "$OUT/$1.txt"; shot "$1"
@@ -148,8 +148,8 @@ want "다 켜면 plop 창이 앞으로 온다" soon in_front
 want "우리가 연 시스템 설정은 저절로 닫힌다" soon sh -c '! pgrep -x "System Settings"'
 get /internal/direct/access; echo
 pic 2-done 1
-{ sudo /usr/bin/sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true
-  sudo /usr/bin/sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true; } | tee "$OUT/2-tcc.txt"
+{ sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true
+  sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true; } | tee "$OUT/2-tcc.txt"
 want "시스템이 권한을 plop 앞으로 적는다" grep -q "|app.plop.server|0|" "$OUT/2-tcc.txt"
 deny "Python 앞으로 적은 것이 없다" grep -qi "ython" "$OUT/2-tcc.txt"
 { sudo /usr/bin/sfltool dumpbtm || true; } > "$OUT/2-login-items.txt" 2>&1
