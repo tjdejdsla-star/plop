@@ -6,6 +6,7 @@ import SwiftUI
 
 /// 오른쪽 살펴보기 칸: 결과 미리보기, 바뀐 것, 작업 폴더, 터미널. 그 위에 연 것이 있으면 그것을 보인다.
 struct AsidePane: View {
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     let studio: Studio
     let width: CGFloat
     /// 다시 불러오려고 새로 짓는 번호.
@@ -69,10 +70,12 @@ struct AsidePane: View {
             Spacer(minLength: 0)
             if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
             DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { round += 1 }
-            DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
-                studio.aside.hold(look.job == nil ? seen.job : nil, thread)
+            if manner == .detail || look.job != nil {
+                DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
+                    studio.aside.hold(look.job == nil ? seen.job : nil, thread)
+                }
+                .disabled(seen.job == nil)
             }
-            .disabled(seen.job == nil)
             DeskButton(.open, studio.thread == nil ? say("스레드 열기") : say("결과 자세히 보기"), size: 13, side: 25) {
                 if studio.thread == nil { studio.go(.thread(thread)) } else if let job = seen.job { studio.goFromAside(.result(job), plop) }
             }
@@ -113,11 +116,15 @@ struct AsideTabs<Tail: View>: View {
     let width: CGFloat
     let pick: (Aside.Part) -> Void
     @ViewBuilder let tail: Tail
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(Plop.self) private var plop
+
+    /// 간단히 볼 때는 미리보기만. 다른 것을 짚어 열었으면 그것도 보인다.
+    private var parts: [Aside.Part] { manner == .detail ? Aside.Part.allCases : [.preview] + (part.map { $0 == .preview ? [] : [$0] } ?? []) }
 
     var body: some View {
         HStack(spacing: width < 455 ? 0 : 8) {
-            ForEach(Aside.Part.allCases) { tab($0) }
+            ForEach(parts) { tab($0) }
             Spacer(minLength: 0)
             tail
         }

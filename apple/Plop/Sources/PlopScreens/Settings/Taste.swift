@@ -106,8 +106,26 @@ public nonisolated enum Taste {
     }
 
     /// 남기는 이름들.
+    /// Mac 창에 얼마나 많이 늘어놓나. 간단히면 살펴보기에 미리보기만 두고, 활동 칸과 드물게 쓰는 단추를 뺀다.
+    public enum Manner: String, CaseIterable, Sendable {
+        case simple, detail
+
+        var name: String {
+            switch self {
+            case .simple: say("간단히")
+            case .detail: say("자세히")
+            }
+        }
+
+        /// 처음 쓰는 사람은 간단히, 쓰던 사람은 자세히. 한 번 정해지면 고칠 때까지 그대로다.
+        public static func settle(isNew: Bool) {
+            let kept = UserDefaults.standard
+            if kept.object(forKey: Key.manner) == nil { kept.set((isNew ? Self.simple : .detail).rawValue, forKey: Key.manner) }
+        }
+    }
+
     public enum Key {
-        public static let light = "taste.light"
+        public static let light = "taste.light", manner = "taste.manner"
         static let size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touch = "taste.touch"
         static let language = "taste.language", steps = "taste.steps"
     }

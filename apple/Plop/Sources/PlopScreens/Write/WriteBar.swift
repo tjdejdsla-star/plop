@@ -64,6 +64,8 @@ private struct WriteBox: View {
     /// Mac 에서 글 칸을 넓혔나.
     @State private var isWide = false
     @State private var width: CGFloat = 0
+    /// Mac 의 보기 방식. 간단히면 드물게 쓰는 단추를 뺀다.
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(WaterDirector.self) private var water: WaterDirector?
     @Environment(\.go) private var go
     @Environment(\.barMost) private var most
@@ -113,15 +115,15 @@ private struct WriteBox: View {
     }
 
     @ViewBuilder private var more: some View {
-        FolderButton(pen: pen, thread: chat?.id, open: $showsFolder)
+        if !isMac || manner == .detail { FolderButton(pen: pen, thread: chat?.id, open: $showsFolder) }
         if isMac { AimButton(pen: pen, plop: plop, chat: chat, most: width < 426 ? 84 : 150) }
     }
 
     @ViewBuilder private var side: some View {
         LevelButton(pen: pen, plop: plop, thread: chat?.id, open: $showsLevel)
         if isMac {
-            if width > 376 { LookButton(pen: pen, plop: plop, place: place) }
-            GlassButton(.widen, say("입력창 넓히기"), size: .small, filled: isWide) { isWide.toggle() }
+            if width > 376, manner == .detail { LookButton(pen: pen, plop: plop, place: place) }
+            if manner == .detail { GlassButton(.widen, say("입력창 넓히기"), size: .small, filled: isWide) { isWide.toggle() } }
         } else if !pen.isEmpty, !ears.isOn {
             ComposerTool(say("받아쓰기"), action: listen) { Glyph(.mic, 18, .medium).foregroundStyle(Tone.strong) }
         }

@@ -2699,16 +2699,6 @@
         }
       }
     },
-    "plop 끄기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quit plop"
-          }
-        }
-      }
-    },
     "plop 다시 켜기": {
       "localizations": {
         "en": {
@@ -5851,16 +5841,6 @@
         }
       }
     },
-    "내 차례 %lld개 더": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld more for you"
-          }
-        }
-      }
-    },
     "내 차례에서 빼기": {
       "localizations": {
         "en": {
@@ -8777,16 +8757,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "View the task"
-          }
-        }
-      }
-    },
-    "맡긴 일은 이어서 해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jobs keep running"
           }
         }
       }
@@ -11775,28 +11745,6 @@
         }
       }
     },
-    "새 결과 %lld개": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld new result"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld new results"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "새 결과가 없어요": {
       "localizations": {
         "en": {
@@ -11993,16 +11941,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pause new tasks"
-          }
-        }
-      }
-    },
-    "새 일을 시작하지 않아요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No new jobs will start"
           }
         }
       }
@@ -21237,6 +21175,16 @@
         }
       }
     },
+    "하는 중 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working %lld"
+          }
+        }
+      }
+    },
     "하는 중 %lld개": {
       "localizations": {
         "en": {
@@ -21305,16 +21253,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop all current and waiting work?"
-          }
-        }
-      }
-    },
-    "하던 일까지 그만둬요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ends the work in progress too"
           }
         }
       }

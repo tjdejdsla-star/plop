@@ -153,6 +153,7 @@ struct SearchPanel: View {
             plop.hold(on)
             plop.remark(on ? say("새 일을 시작하지 않아요. 하던 일은 끝까지 해요") : say("다시 시작했어요"))
         case .stopAll: plop.stopAll()
+        case .manner: break
         case .deed: break
         case .bring(let one):
             guard bringing == nil else { return }

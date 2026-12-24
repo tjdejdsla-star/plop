@@ -18,6 +18,7 @@ struct Match: Identifiable, Equatable {
         /// 새 일을 시작하지 않게 멈추거나 다시 시작한다.
         case hold(Bool)
         case stopAll
+        case manner(Taste.Manner)
         /// 창이 하는 일(`SearchDeed` 의 이름).
         case deed(String)
     }

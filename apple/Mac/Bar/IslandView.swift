@@ -42,6 +42,8 @@ struct IslandView: View {
             // 노치는 언제나 검다. 밝은 화면에서도 글은 어두운 쪽으로 그린다
             .environment(\.colorScheme, .dark)
             .furnished(by: plop)
+            // 큰 창을 열지 않았어도 카드가 누가 맡았는지 안다
+            .task(id: plop.id) { plop.threads.bench.know() }
             .preferredColorScheme(.dark)
             .environment(\.go, Go { place in
                 isOpen = false
@@ -59,13 +61,13 @@ struct IslandView: View {
         VStack(spacing: 0) {
             IslandHead(face: state.islet.face, isOpen: isOpen, notch: state.notch, hide: hide)
             if isOpen {
-                IslandMore(plop: plop, face: state.islet.face, most: state.most - state.notch.height)
+                IslandMore(plop: plop, face: state.islet.face, most: state.most - state.notch.height, hide: hide)
                     .transition(.opacity)
             }
         }
         .frame(width: isOpen ? Self.opened : Self.closed(state.notch))
-        .background(.black, in: shape)
-        .overlay { shape.stroke(.white.opacity(isOpen ? 0.14 : 0.1), lineWidth: 0.5) }
+        .background(.black.opacity(0.94), in: shape)
+        .overlay { shape.stroke(.white.opacity(isOpen ? 0.14 : 0.1), lineWidth: 1) }
         .clipShape(shape)
         .contentShape(shape)
         .onHover(perform: hover)
@@ -73,10 +75,7 @@ struct IslandView: View {
         .accessibilityLabel("plop")
     }
 
-    private var shape: UnevenRoundedRectangle {
-        let radius: CGFloat = isOpen ? 24 : 14
-        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
-    }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isOpen ? 16 : 12, style: .circular) }
 
     /// 올리면 바로, 떠나면 조금 있다가. 단추로 건너가다 잠깐 벗어나도 접히지 않는다.
     private func hover(_ isOver: Bool) {
@@ -86,6 +85,13 @@ struct IslandView: View {
             try? await Task.sleep(for: .milliseconds(260))
             if !Task.isCancelled { withAnimation(Self.open) { isOpen = false } }
         }
+    }
+}
+
+/// 노치의 글씨. 검은 판에 흰 글이라 앱의 글씨 단계를 쓰지 않는다.
+private extension View {
+    func island(_ size: CGFloat, _ weight: Font.Weight = .semibold, _ light: Double = 1) -> some View {
+        font(.system(size: size, weight: weight)).foregroundStyle(.white.opacity(light)).lineLimit(1)
     }
 }
 
@@ -103,34 +109,47 @@ private struct IslandHead: View {
             Color.clear.frame(width: notch.width)
             right.frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, isOpen ? 10 : 12)
+        .padding(.horizontal, 14)
         .frame(height: notch.height)
         .accessibilityElement(children: isOpen ? .contain : .ignore)
         .accessibilityLabel(spoken)
     }
 
     @ViewBuilder private var left: some View {
-        if isOpen {
-            GlassButton(.plop, say("plop 열기"), size: .small) { go(.home) }
+        if isOpen, case .turns(let count) = face {
+            Button { go(.turns) } label: { Text(say("내 차례 \(count)")).island(12, .semibold, 0.62).fixedSize().frame(height: 24).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
         } else {
-            switch face {
-            case .ended: Glyph(.check, 13, .semibold).foregroundStyle(Tone.strong)
-            default: WaterDrop(size: 18)
+            HStack(spacing: 7) {
+                Glyph(.plop, isOpen ? 14 : 13).foregroundStyle(.white)
+                if isOpen { Text(phase).island(11, .semibold, 0.78).fixedSize() }
+                if isOpen, case .going(let one) = face, let ai = one.ai { EngineDot(ai.dot, side: 7) }
             }
         }
     }
 
     @ViewBuilder private var right: some View {
-        if isOpen {
-            GlassButton(.close, say("지금만 숨기기"), size: .small, action: hide)
-        } else {
-            switch face {
-            case .turns(let count): Badge(count, turn: true)
-            case .going(let one):
-                if let share = one.share { ProgressRing(share) } else { ThinkingDots() }
-            default: EmptyView()
+        switch face {
+        case .turns(let count):
+            if isOpen {
+                IslandClose(hide: hide)
+            } else {
+                Text(count, format: .number).font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(.black)
+                    .padding(.horizontal, 6).padding(.vertical, 1).background(.white, in: Capsule())
             }
+        case .going(let one):
+            if let count = one.count {
+                Text(count).island(11, .semibold, isOpen ? 0.88 : 0.75).monospacedDigit()
+            } else if !isOpen {
+                if let ai = one.ai { EngineDot(ai.dot, side: 7) } else { Circle().fill(.white).frame(width: 7, height: 7) }
+            }
+        case .ended: if !isOpen { Glyph(.check, 10, .bold).foregroundStyle(.white) }
+        case .none: EmptyView()
         }
+    }
+
+    private var phase: String {
+        if case .ended = face { say("끝남") } else { say("하는 중") }
     }
 
     private var spoken: String {
@@ -143,31 +162,44 @@ private struct IslandHead: View {
     }
 }
 
+private struct IslandClose: View {
+    let hide: () -> Void
+
+    var body: some View {
+        Button(action: hide) {
+            Glyph(.close, 10, .semibold).foregroundStyle(.white.opacity(0.62)).frame(width: 24, height: 24)
+                .background(.white.opacity(0.1), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(say("지금만 숨기기"))
+        .help(say("지금만 숨기기"))
+    }
+}
+
 /// 펼친 속: 내 차례면 카드 셋까지, 아니면 하는 일 하나.
 private struct IslandMore: View {
     let plop: Plop
     let face: Islet.Face
     let most: CGFloat
+    let hide: () -> Void
     @Environment(\.go) private var go
 
     var body: some View {
         switch face {
         case .turns: turns
-        case .going(let one): going(one)
-        case .ended(let title):
-            Row(title, sub: say("끝났어요"), opens: true) { go(.record) } lead: { EmptyView() } tail: { EmptyView() }.padding(8)
+        case .going(let one): job(one.title, one.now, share: one.share) { go(.thread(one.id)) }
+        case .ended(let title): job(title, say("끝났어요"), share: nil) { go(.record) }
         case .none: EmptyView()
         }
     }
 
     private var turns: some View {
         ScrollView {
-            VStack(spacing: Space.small) {
-                ForEach(plop.work.turns.prefix(3)) { TurnCard($0, .small) }
-                if plop.work.turns.count > 3 { WordButton(say("내 차례 \(plop.work.turns.count - 3)개 더"), .next, step: .sub) { go(.turns) } }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, Space.medium)
+            VStack(spacing: Space.small) { ForEach(plop.work.turns.prefix(3)) { TurnCard($0, .small) } }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
@@ -175,24 +207,34 @@ private struct IslandMore: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func going(_ one: Glance.Going) -> some View {
-        Button { go(.thread(one.id)) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 7) {
-                    if let ai = one.ai { EngineDot(ai.dot) }
-                    Text(one.title).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
-                    Spacer(minLength: Space.small)
-                    if let count = one.count { Text(count).type(.sub).foregroundStyle(Tone.muted).monospacedDigit() }
+    private func job(_ title: String, _ now: String?, share: Double?, _ open: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).island(14)
+                    HStack(spacing: 6) {
+                        if let now { Text(now).island(12, .medium, 0.72) }
+                        Spacer(minLength: 6)
+                        if plop.glance.going.count > 1 { Text(say("하는 중 \(plop.glance.going.count)")).island(11, .medium, 0.55).monospacedDigit() }
+                    }
                 }
-                if let now = one.now { Text(now).type(.sub).foregroundStyle(Tone.muted).lineLimit(2).multilineTextAlignment(.leading) }
-                if let share = one.share { IslandBar(share: share) }
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            if let share { IslandBar(share: share) }
+            HStack(spacing: Space.small) {
+                Button { go(.home) } label: {
+                    Text(say("plop 열기")).island(11, .semibold, 0.9).padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 4)
+                IslandClose(hide: hide)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 14)
     }
 }
 
@@ -200,9 +242,9 @@ private struct IslandBar: View {
     let share: Double
 
     var body: some View {
-        Capsule().fill(Tone.line).frame(height: 3)
+        Capsule().fill(.white.opacity(0.16)).frame(height: 3)
             .overlay(alignment: .leading) {
-                GeometryReader { room in Capsule().fill(Tone.strong).frame(width: max(6, room.size.width * min(share, 1))) }
+                GeometryReader { room in Capsule().fill(.white.opacity(0.86)).frame(width: max(6, room.size.width * min(share, 1))) }
             }
             .animation(Move.small, value: share)
             .accessibilityHidden(true)

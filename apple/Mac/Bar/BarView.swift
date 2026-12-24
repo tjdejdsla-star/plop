@@ -4,11 +4,11 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 메뉴 막대의 판: 지금 형편, 내 차례, 하는 중, 한 줄 보내기.
+/// 메뉴 막대의 판: 한 줄 보내기, 내 차례, 새 결과와 하는 중, 큰 창 열기.
 struct BarView: View {
     static let width: CGFloat = 340
     /// 판이 자랄 수 있는 만큼.
-    static let room = CGSize(width: width + Slip<EmptyView>.margin * 2, height: 700)
+    static let room = CGSize(width: width + Slip<EmptyView>.margin * 2, height: 820)
 
     let computers: Computers
     /// 큰 창에서 연다. 자리를 주지 않으면 보던 그대로.
@@ -36,16 +36,19 @@ private struct BarFace: View {
     var body: some View {
         let glance = plop.glance
         VStack(spacing: 0) {
-            BarHead(plop: plop, glance: glance, show: show, quit: quit)
-            Hairline()
-            CoreLine().padding([.horizontal, .top], Space.medium)
-            BarLists(plop: plop, glance: glance)
-            VStack(spacing: Space.small) {
-                if let said { BarSaid(line: said, plop: plop).id(said.id) }
-                HomeNotes(plop: plop)
-                WriteBar(.home) { said = $0 }
+            BarPen { said = $0 }
+            Snug {
+                VStack(spacing: Space.small) {
+                    if let said { BarSaid(line: said, plop: plop).id(said.id) }
+                    HomeNotes(plop: plop, tellsState: false)
+                    CoreLine().padding(.horizontal, Space.medium)
+                }
             }
-            .padding(.top, Space.small)
+            BarRule()
+            BarTurns(turns: plop.work.turns)
+            BarRows(plop: plop, glance: glance)
+            BarRule()
+            BarFoot(plop: plop, isPaused: glance.isPaused, show: show, quit: quit)
         }
         .animation(Move.small, value: said?.id)
         .denseRows()
@@ -54,92 +57,146 @@ private struct BarFace: View {
     }
 }
 
-/// 맨 윗줄: 지금 무엇을 하고 있나, 큰 창 열기, 그 밖.
-private struct BarHead: View {
+private struct BarRule: View {
+    var body: some View { Rectangle().fill(Tone.line).frame(height: 1).accessibilityHidden(true) }
+}
+
+/// 속이 있을 때만 아래를 띄운다.
+private struct Snug: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        var size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        if size.height > 0 { size.height += Space.medium }
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+/// 내 차례의 카드. 셋까지 여기서 바로 답하고 나머지는 큰 창에서.
+private struct BarTurns: View {
+    let turns: [Turn]
+    @Environment(\.go) private var go
+    @State private var tall: CGFloat = 80
+    private static let cards = 3
+
+    var body: some View {
+        if !turns.isEmpty {
+            ScrollView {
+                VStack(spacing: Space.small) { ForEach(turns.prefix(Self.cards)) { TurnCard($0, .small) } }
+                    .padding(10)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            // 답이나 본체의 형편이 함께 나오면 카드가 그만큼 물러난다
+            .frame(maxHeight: min(460, max(80, tall)))
+            .animation(Move.small, value: turns.map(\.id))
+            if turns.count > Self.cards {
+                BarRow(say("내 차례 \(turns.count)")) { go(.turns) }.padding([.horizontal, .bottom], 6)
+            }
+            BarRule()
+        }
+    }
+}
+
+/// 새 결과와 하는 중인 스레드. 아무것도 없으면 지금 형편을 한 줄로.
+private struct BarRows: View {
     let plop: Plop
     let glance: Glance
+    @Environment(\.go) private var go
+    private static let most = 4
+
+    var body: some View {
+        // 누르면 나오는 목록과 같은 수를 센다
+        let fresh = plop.threads.board.counts[.fresh] ?? 0, going = glance.going, isLong = going.count > Self.most
+        VStack(spacing: 0) {
+            if let state = state(isEmpty: glance.turns == 0 && going.isEmpty && fresh == 0) { BarRow(state, mark: plop.reach == .live ? .waiting : nil) }
+            if fresh > 0 { BarRow(say("새 결과 \(fresh)"), mark: .fresh) { go(.turns) } }
+            ForEach(going.prefix(isLong ? Self.most - 1 : Self.most)) { one in
+                BarRow(one.title, mark: .running) { go(.thread(one.id)) }
+            }
+            if isLong { BarRow(say("외 \(going.count - Self.most + 1)개"), isFaint: true, action: openGoing) }
+        }
+        .padding(6)
+    }
+
+    /// 이어지지 않았거나 쉬게 해 두었으면 다른 줄이 있어도 말한다.
+    private func state(isEmpty: Bool) -> String? {
+        if plop.reach != .live { return plop.reach == .joining ? say("연결하는 중") : say("연결이 끊겼어요") }
+        if glance.isPaused { return say("잠깐 멈춤") }
+        return isEmpty ? say("쉬는 중") : nil
+    }
+
+    /// 작업실을 하는 중인 것만 걸러 연다.
+    private func openGoing() {
+        plop.threads.board.showAll()
+        plop.threads.board.filter = .working
+        go(.bench)
+    }
+}
+
+/// 맨 아랫줄: 큰 창 열기와 그 밖의 것.
+private struct BarFoot: View {
+    let plop: Plop
+    let isPaused: Bool
     let show: (Place?) -> Void
     let quit: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(words).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
-            Spacer(minLength: Space.small)
-            GlassButton(say("plop 열기"), size: .small) { show(nil) }
-            BarMenu(.dots, say("더 보기")) {
-                [
-                    [MenuItem(glance.isPaused ? say("다시 시작") : say("잠시 멈추기"), sub: glance.isPaused ? nil : say("새 일을 시작하지 않아요")) { plop.hold(!glance.isPaused) }]
-                        + (plop.work.going.isEmpty ? [] : [MenuItem(say("모두 멈추기"), sub: say("하던 일까지 그만둬요")) { plop.stopAll() }]),
-                    [MenuItem(say("설정")) { show(.settings(nil)) }],
-                    [MenuItem(say("plop 끄기"), sub: say("맡긴 일은 이어서 해요"), action: quit)],
-                ]
-            }
+        HStack(spacing: 0) {
+            BarRow(say("plop 열기")) { show(nil) }
+            DeskMenu(say("더 보기"), radius: 9, items) { Glyph(.dots, 13, .medium).frame(width: 38, height: 34) }.fixedSize()
         }
-        .padding(.leading, Space.large)
-        .padding(.trailing, Space.medium)
-        .frame(minHeight: 46)
+        .padding(6)
     }
 
-    private var words: String {
-        if plop.reach != .live { return plop.reach == .joining ? say("연결하는 중") : say("연결이 끊겼어요") }
-        if glance.turns > 0 { return say("내 차례 \(glance.turns)개") }
-        if glance.isPaused { return say("잠깐 멈춤") }
-        return glance.going.isEmpty ? say("쉬는 중") : say("하는 중 \(glance.going.count)개")
+    private func items() -> [[MenuItem]] {
+        [
+            [
+                MenuItem(say("설정")) { show(.settings(nil)) },
+                MenuItem(isPaused ? say("다시 시작") : say("새 일 잠시 멈추기")) { plop.hold(!isPaused) },
+            ] + (plop.work.going.isEmpty ? [] : [MenuItem(say("모두 멈추기"), again: say("하던 일과 기다리던 일을 모두 멈출까요?")) { plop.stopAll() }]),
+            [MenuItem(say("끝내기"), action: quit)],
+        ]
     }
 }
 
-private struct BarLists: View {
-    let plop: Plop
-    let glance: Glance
-    @Environment(\.go) private var go
-    @State private var tall: CGFloat = most
-    private static let most: CGFloat = 540
-    /// 다 보이지 않으면 나머지는 큰 창에서.
-    private static let cards = 3, rows = 4
+/// 판의 한 줄. 이름은 왼쪽, 상태는 오른쪽. 누를 일이 없으면 글만.
+private struct BarRow: View {
+    let words: String
+    let mark: PlopDesign.Mark?
+    let isFaint: Bool
+    let action: (() -> Void)?
+    @State private var isOver = false
+
+    init(_ words: String, mark: PlopDesign.Mark? = nil, isFaint: Bool = false, action: (() -> Void)? = nil) {
+        self.words = words
+        self.mark = mark
+        self.isFaint = isFaint
+        self.action = action
+    }
 
     var body: some View {
-        let turns = plop.work.turns
-        // 누르면 나오는 목록과 같은 수를 센다
-        let fresh = plop.threads.board.counts[.fresh] ?? 0
-        if !turns.isEmpty || !glance.going.isEmpty || fresh > 0 {
-            ScrollView {
-                VStack(spacing: Space.small) {
-                    ForEach(turns.prefix(Self.cards)) { TurnCard($0, .small) }
-                    if turns.count > Self.cards { more(say("내 차례 \(turns.count - Self.cards)개 더")) { go(.turns) } }
-                    if !glance.going.isEmpty { going }
-                    if fresh > 0 {
-                        Row(say("새 결과 \(fresh)개"), opens: true) { open(.fresh) } lead: { PlopDesign.Mark.fresh.frame(width: PlopDesign.Mark.slot) } tail: { EmptyView() }
-                    }
-                }
-                .padding(Space.medium)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.never)
-            // 답이나 본체의 형편이 함께 나오면 목록이 그만큼 물러난다
-            .frame(maxHeight: min(tall, Self.most))
-            .animation(Move.small, value: turns.map(\.id))
+        if let action {
+            Button(action: action) { row }.buttonStyle(.plain).onHover { isOver = $0 }
+        } else {
+            row
         }
     }
 
-    private var going: some View {
-        VStack(spacing: 0) {
-            ForEach(glance.going.prefix(Self.rows)) { one in
-                Row(one.title, sub: one.now, note: one.count) { go(.thread(one.id)) } lead: { PlopDesign.Mark.running.frame(width: PlopDesign.Mark.slot) } tail: { EmptyView() }
-            }
-            if glance.going.count > Self.rows { more(say("외 \(glance.going.count - Self.rows)개")) { open(.working) } }
+    private var row: some View {
+        HStack(spacing: 10) {
+            Text(words).type(.sub).foregroundStyle(action == nil || isFaint ? Tone.faint : Tone.text).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let mark { mark }
         }
-    }
-
-    private func more(_ words: String, _ act: @escaping () -> Void) -> some View {
-        WordButton(words, .next, step: .sub, action: act).frame(maxWidth: .infinity)
-    }
-
-    /// 작업실을 그것만 걸러 연다.
-    private func open(_ filter: Bench.Filter) {
-        plop.threads.board.showAll()
-        plop.threads.board.filter = filter
-        go(.bench)
+        .padding(.leading, 12)
+        .padding(.trailing, 9)
+        .frame(height: 34)
+        .background(isOver ? Tone.fill : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

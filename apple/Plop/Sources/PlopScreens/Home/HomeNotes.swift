@@ -6,15 +6,20 @@ import SwiftUI
 /// 쓰는 칸 바로 위의 조용한 줄들: 막힌 까닭, 아직 못 보낸 말, 앞의 답을 기다리는 말.
 public struct HomeNotes: View {
     private let plop: Plop
+    private let tellsState: Bool
     @Environment(\.go) private var go
     @Environment(\.isTour) private var isTour
     @Environment(\.barMost) private var most
 
-    public init(plop: Plop) { self.plop = plop }
+    /// tellsState 를 끄면 멈춰 있다거나 쉬는 중이라는 말은 하지 않는다. 그 말을 할 자리가 따로 있는 판에서.
+    public init(plop: Plop, tellsState: Bool = true) {
+        self.plop = plop
+        self.tellsState = tellsState
+    }
 
     public var body: some View {
         VStack(spacing: 6) {
-            if Taste.isMac, let words = HomeState.words(plop) { NoteLine(words) { EmptyView() } }
+            if Taste.isMac, tellsState, let words = HomeState.words(plop) { NoteLine(words) { EmptyView() } }
             if isTour {
                 NoteLine(say("둘러보는 중이에요")) { GlassButton(say("잇기"), size: .small) { go(.pair) } }
             } else if !Taste.isMac, plop.reach == .unpaired {

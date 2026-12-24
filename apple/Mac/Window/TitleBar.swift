@@ -12,6 +12,7 @@ struct TitleBar: View {
     let hasLights: Bool
     @State private var spin = 0
     @AppStorage(LateWork.key) private var hasLate = false
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(Plop.self) private var plop
     @Environment(\.apart) private var apart
 
@@ -105,7 +106,7 @@ struct TitleBar: View {
         if studio.isAtDesk {
             if studio.scene.menu == .bench, !studio.isSolo {
                 DeskButton(fit.hasList ? .listOpen : .listSide, fit.hasList ? say("목록 접기") : say("목록 펼치기"), keys: Deed.list.sign) { hands.list() }
-                DeskButton(hasLate ? .floorOpen : .floorSide, hasLate ? say("활동 접기") : say("활동 펼치기")) { hasLate.toggle() }
+                if manner == .detail { DeskButton(hasLate ? .floorOpen : .floorSide, hasLate ? say("활동 접기") : say("활동 펼치기")) { hasLate.toggle() } }
             }
             DeskButton(fit.hasSide ? .noteOpen : .noteSide, fit.hasSide ? say("검토 창 접기") : say("검토 창 펼치기"), keys: "⌘\\") { hands.aside() }
                 .disabled(!hands.canFlipAside)

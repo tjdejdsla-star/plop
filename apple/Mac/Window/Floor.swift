@@ -11,6 +11,7 @@ struct Floor: View {
     @AppStorage(Self.shareKey) private var share = Fit.usualShare
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @AppStorage(LateWork.key) private var hasLate = false
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(\.go) private var go
     @Environment(Plop.self) private var plop
 
@@ -40,6 +41,9 @@ struct Floor: View {
         .environment(\.here, studio.scene.main)
         .environment(\.roomPart, Bindable(studio).roomPart)
         .background { Scout(studio: studio) }
+        .task(id: plop.threads.bench.value == nil) {
+            if let rows = plop.threads.bench.value { Taste.Manner.settle(isNew: rows.isEmpty) }
+        }
     }
 
     /// 이것이 달라질 때만 미끄러진다. 끌거나 창을 키울 때는 바로 따라간다.
@@ -65,7 +69,7 @@ struct Floor: View {
                 } else {
                     Color.clear
                 }
-                if hasLate, studio.isAtDesk, !studio.isSolo, !studio.isQuiet, studio.height >= LateWork.least {
+                if hasLate, manner == .detail, studio.isAtDesk, !studio.isSolo, !studio.isQuiet, studio.height >= LateWork.least {
                     LateWork(studio: studio, width: fit.main, isLow: studio.height < 940)
                 }
             }

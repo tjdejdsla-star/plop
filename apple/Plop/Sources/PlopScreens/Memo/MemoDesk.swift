@@ -97,6 +97,7 @@ private struct MemoSteps: View {
 
 private struct MemoDeskBody: View {
     let memo: Memo
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
@@ -112,7 +113,7 @@ private struct MemoDeskBody: View {
         DeskRows(say("함께 모은 것")) {
             ForEach(kin) { other in DeskGo { go(.memo(other.id)) } label: { Text(other.title).lineLimit(1) } }
         }
-        DeskRows(say("다시 본 기록")) { ForEach(past) { DeskTell($0.text) } }
+        if manner == .detail { DeskRows(say("다시 본 기록")) { ForEach(past) { DeskTell($0.text) } } }
         MemoDeskTalk(memo: memo)
     }
 

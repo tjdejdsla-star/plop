@@ -5,7 +5,7 @@ import PlopStore
 
 extension Command {
     /// ">" 로 부르는 것까지 모두. 창이 하는 일은 deeds 로 받는다.
-    static func desk(_ deeds: [SearchDeed]) -> [Command] {
+    static func desk(_ deeds: [SearchDeed], _ manner: Taste.Manner) -> [Command] {
         let own = deeds.map { Command(.deed($0.title), $0.title, $0.icon, $0.words) }
         let places: [(Place, String, String)] = [
             (.home, say("홈"), "home 처음"), (.bench, say("작업실"), "workspace 스레드 목록"), (.turns, say("내 차례"), "my turn inbox 허락 답"),
@@ -16,6 +16,7 @@ extension Command {
             + places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
             + own
             + [
+                Command(.manner(manner == .simple ? .detail : .simple), manner == .simple ? say("자세히 보기") : say("간단히 보기"), .grid, "simple detailed view 보기 방식"),
                 Command(.light(.light), say("밝은 화면"), .sun, "light theme 라이트 모드"),
                 Command(.light(.dark), say("어두운 화면"), .sun, "dark theme 다크 모드"),
                 Command(.light(.system), say("화면은 시스템 설정대로"), .sun, "system theme auto 자동 모드"),

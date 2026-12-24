@@ -19,6 +19,7 @@ struct LookPage: View {
 
 private struct LookHome: View {
     @AppStorage(Taste.Key.steps) private var steps = Taste.Steps.folded
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
     @AppStorage(Taste.Key.size) private var size = Taste.Size.first
     @AppStorage(Taste.Key.loudness) private var loudness = Taste.Loudness.usual
@@ -35,6 +36,7 @@ private struct LookHome: View {
     var body: some View {
         SettingPage(Place.Setting.look.title) {
             SettingGroup(Taste.isMac ? say("이 Mac") : say("이 기기")) {
+                if Taste.isMac { ValueRow(say("보기 방식"), $manner, Taste.Manner.allCases.map { Choice($0, $0.name) }).here("manner") }
                 ValueRow(say("결과 보기"), $steps, Taste.Steps.allCases.map { Choice($0, $0.name) }).here("steps")
                 ValueRow(say("화면 스타일"), $light, Taste.Light.allCases.map { Choice($0, $0.name) }).here("light")
                 ValueRow(say("소리"), $loudness, Taste.Loudness.allCases.map { Choice($0, $0.name) }).here("sound")
@@ -179,7 +181,7 @@ nonisolated extension SettingItem {
             SettingItem(.look, at: "/packs", say("소리 종류"), say("물방울 도토리 구름섬")),
             SettingItem(.look, at: "depth", say("결과 보고"), say("자세히 쉽게 전문가 요약")),
         ]
-        guard !Taste.isMac else { return all }
+        guard !Taste.isMac else { return [SettingItem(.look, at: "manner", say("보기 방식"), say("간단히 자세히 활동 칸"))] + all }
         return all + [
             SettingItem(.look, at: "touch", say("진동"), say("햅틱 톡")),
             SettingItem(.look, at: "/easier", say("더 편하게 쓰기"), say("위젯 동작 버튼 공유 잠금 화면")),

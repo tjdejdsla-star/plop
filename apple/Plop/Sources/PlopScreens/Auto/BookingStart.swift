@@ -16,13 +16,14 @@ struct BookingStart: View {
     @State private var more = BookingMore()
     @State private var draft: BookingDraft?
     @State private var ideas: [BookingIdeas] = []
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
 
     var body: some View {
         DeskDoc(say("새 자동화")) {
             field
             if !said.isEmpty { read }
             DeskRows(sayOne("예시")) {
-                ForEach(ideas.flatMap(\.items)) { idea in
+                ForEach(shown) { idea in
                     Button { (text, isTyping) = (idea.text, true) } label: {
                         HStack(spacing: 0) {
                             Text(idea.title).type(14, .medium).lineLimit(1).frame(width: 128, alignment: .leading)
@@ -35,13 +36,19 @@ struct BookingStart: View {
                     .buttonStyle(DeskStyle(radius: 0, ink: Tone.text))
                 }
             }
-            DeskRows { DeskGo { go(.plan(PlanView.new)) } label: { Text(say("하나씩 정해서 기능 붙이기")).type(14, .medium) } }
+            if manner == .detail { DeskRows { DeskGo { go(.plan(PlanView.new)) } label: { Text(say("하나씩 정해서 기능 붙이기")).type(14, .medium) } } }
         }
         .onAppear { isTyping = true }
         .task { ideas = await plop.auto.ideas() }
         .task { await plop.projects.cards.watch() }
         .task { await plop.settings.engines.watch() }
         .task(id: form) { await look() }
+    }
+
+    /// 간단히 볼 때는 앞의 몇 가지만.
+    private var shown: [BookingIdeas.Item] {
+        let all = ideas.flatMap(\.items)
+        return manner == .detail ? all : Array(all.prefix(4))
     }
 
     private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }

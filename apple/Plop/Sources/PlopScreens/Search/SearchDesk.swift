@@ -36,6 +36,7 @@ public struct SearchDesk: View {
     @State private var tree: Tree?
     @State private var isStopping = false
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
+    @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
 
     /// root 는 보고 있는 프로젝트. 있으면 그 폴더의 파일 안까지 찾는다.
     public init(root: String? = nil, deeds: [SearchDeed] = [], close: @escaping () -> Void = {}) {
@@ -69,7 +70,7 @@ public struct SearchDesk: View {
     }
 
     private func ready(_ search: Search) async {
-        commands = Command.desk(deeds)
+        commands = Command.desk(deeds, manner)
         settings = SettingItem.all
         tree = root.map { plop.files.tree(Root.project($0).text) }
         #if DEBUG
@@ -123,6 +124,7 @@ public struct SearchDesk: View {
                 plop.remark(on ? say("새 일을 시작하지 않아요. 하던 일은 끝까지 해요") : say("다시 시작했어요"))
             }
         case .stopAll: isStopping = true
+        case .manner(let new): finish { manner = new }
         case .deed(let title): finish { deeds.first { $0.title == title }?.run() }
         case .bring(let one): bring(one, hit.id)
         }
