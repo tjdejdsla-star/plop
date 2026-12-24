@@ -150,11 +150,17 @@ pub fn picked(scope: &str) -> (Vec<String>, Vec<String>) {
     (words(&p["use"]), words(&p["skip"]))
 }
 
+/// 이 컴퓨터에 달아 둔 서버와 받은 서버의 이름 모두.
+pub fn names() -> Vec<String> {
+    let mut all: Vec<String> = of_claude().into_iter().map(|m| m.name).chain(of_codex()).chain(pack::servers().into_iter().map(|p| p.name)).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// 고를 수 있는 서버 모두와 이 범위에서 고른 값.
 pub fn pick_view(scope: &str) -> Value {
-    let mut names: Vec<String> = of_claude().into_iter().map(|m| m.name).chain(of_codex()).chain(pack::servers().into_iter().map(|p| p.name)).collect();
-    names.sort();
-    names.dedup();
+    let names = names();
     let ((used, skipped), off) = (picked(scope), off());
     let choice = |n: &String| match (used.contains(n), skipped.contains(n)) {
         (true, _) => json!(true),

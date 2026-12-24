@@ -80,6 +80,7 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let seen = tables::fill(&old, &new, ask.instead).map_err(no)?;
     kept::places(&old, &new).map_err(no)?;
     let mut set = settings::read(&old.dir);
+    set.rules(packs::rules(&old));
     let work = set.work(&old, ask.work.as_deref()).map_err(no)?;
     let off = if ask.instead { quiet::bots(&set) } else { quiet::all(&old, &new, &set, &seen) };
     let shelf = (ask.over && !ask.dry).then(|| conf::data().join("backups").join(format!("plop-옮기기앞-{}-{}", fmt("%Y%m%d-%H%M%S", now()), token(4))));

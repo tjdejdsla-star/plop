@@ -80,6 +80,16 @@ fn listed(old: &Old) -> Vec<Listed> {
     list["items"].as_array().into_iter().flatten().filter_map(one).collect()
 }
 
+/// 이 컴퓨터에 달아 둔 MCP 서버 가운데, 옛 plop 이 목록을 보고 맞는 일에만 붙이던 것: 이름 → 맞는 말.
+pub fn rules(old: &Old) -> Map<String, Value> {
+    /// 목록과 다른 이름으로 단 것
+    const ALSO: [(&str, &str); 2] = [("blender", "blender-mcp"), ("xcode", "swift-lsp")];
+    let list = read(&old.dir.parent().unwrap_or(&old.dir).join("bundle/bundle.json"));
+    let find = |name: &str| list["items"].as_array()?.iter().find(|it| it["name"] == name).map(|it| it["rule"].clone()).filter(truthy);
+    let listed = |n: &String| ALSO.iter().find(|(mine, _)| mine == n).map_or(n.clone(), |(_, there)| there.to_string());
+    extend::server_names().into_iter().filter_map(|n| find(&listed(&n)).map(|rule| (n, rule))).collect()
+}
+
 pub fn bring(old: &Old, to: &mut Ledger) -> Result<Vec<Line>, String> {
     let bundle = old.dir.join("bundle");
     let got: Vec<String> = inside(&bundle, true).into_iter().filter(|n| received(&bundle, n)).collect();

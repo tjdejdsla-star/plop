@@ -63,7 +63,7 @@ fn gather(job: &Job, cwd: &Path) -> (Gear, String) {
     let mut held = vec![];
     let skipped = servers::words(&conf::get()["job_kit"]["skip"]);
     let mut fits = |name: &str, note: &Value| {
-        if skipped.iter().any(|s| s == name) || !matches(note, &job.text) {
+        if skipped.iter().any(|s| s == name) || !matches(&note["rule"], &job.text) {
             return false;
         }
         let need = st(&note["needs"]);
@@ -91,14 +91,17 @@ fn gather(job: &Job, cwd: &Path) -> (Gear, String) {
 }
 
 /// 받을 때 정한 말에 이 일의 글이 맞나.
-fn matches(note: &Value, text: &str) -> bool {
-    let rule = st(&note["rule"]);
+fn matches(rule: &Value, text: &str) -> bool {
+    let rule = st(rule);
     rule.is_empty() || rule == "." || Regex::new(&format!("(?i){rule}")).is_ok_and(|re| re.is_match(text))
 }
 
 /// 제 설정을 스스로 읽는 AI(Codex, Gemini)에게는 받은 것과 고른 것만 더하고, 뺄 것은 이름으로 알린다.
 fn attach_servers(gear: &mut Gear, job: &Job, cwd: &Path, received: Vec<pack::Server>) {
     let (mut skip, mut want) = (servers::off(), vec![]);
+    // 맞는 일에만 붙이기로 한 것. 서버마다 프로그램이 하나씩 켜져서, 쓰지 않을 일에 붙이면 느려지기만 한다
+    let ruled = &conf::get()["job_kit"]["rules"];
+    skip.extend(ruled.as_object().into_iter().flatten().filter(|(_, rule)| !matches(rule, &job.text)).map(|(n, _)| n.clone()));
     for scope in &job.scopes {
         let (used, skipped) = servers::picked(scope);
         want.retain(|n| !skipped.contains(n));
@@ -242,5 +245,18 @@ mod tests {
         let codex = crate::engines::get("codex").unwrap();
         let gear = gather(&job(codex.as_ref(), "정리", false), Path::new("/work")).0;
         assert!(names(&gear) == ["notes", "db"] && gear.off.is_empty());
+    }
+
+    #[test]
+    fn a_server_with_a_rule_waits_for_a_job_it_fits() {
+        crate::temp::data("gear");
+        write_file(&conf::ai_home().join(".claude.json"), br#"{"mcpServers": {"kiln": {"command": "a"}, "db": {"command": "b"}}}"#).unwrap();
+        conf::patch("job_kit", json!({"rules": {"kiln": "도자기|가마"}})).unwrap();
+        let claude = crate::engines::get("claude").unwrap();
+        let of = |text: &str| gather(&job(claude.as_ref(), text, false), Path::new("/work")).0;
+        assert_eq!((names(&of("가마 온도표")), names(&of("정리"))), (vec!["kiln", "db"], vec!["db"]));
+        assert_eq!(of("정리").off, ["kiln"], "제 설정을 스스로 읽는 AI 에게는 끄라고 알린다");
+        servers::pick("job:3", "kiln", Some(true)).unwrap();
+        assert_eq!(names(&of("정리")), ["kiln", "db"], "사람이 고른 것이 먼저다");
     }
 }

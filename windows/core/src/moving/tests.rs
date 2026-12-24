@@ -395,7 +395,9 @@ fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
 #[test]
 fn packs_from_the_old_list_keep_joining_the_jobs_they_fit() {
     let (s, old) = (new_plop(), OldPlop::full());
+    write_file(&conf::ai_home().join(".claude.json"), br#"{"mcpServers": {"handing": {"command": "a"}, "mine": {"command": "b"}}}"#).unwrap();
     let r = moved(&old, &s);
+    assert_eq!(conf::get()["job_kit"]["rules"], json!({"handing": "handing"}), "달아 둔 서버도 전처럼 맞는 일에만 붙는다");
     assert_eq!(line(&r.brought, "옛 plop 의 목록에 있던 꾸러미").names, ["docs", "browser", "speed"]);
     let note = |rel: &str| parse(&fs::read_to_string(conf::data().join(rel)).unwrap());
     let docs = note("bundle/docs/.plop-source.json");

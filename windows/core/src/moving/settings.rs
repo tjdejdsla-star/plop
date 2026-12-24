@@ -130,6 +130,19 @@ impl Settings {
         self.keyed = all.iter().filter(|(_, c)| ["key", "key_file", "profile"].iter().any(|k| truthy(&c[*k]))).map(|(n, _)| n.clone()).collect();
     }
 
+    /// 서버마다 어떤 일에 붙일지. 사람이 적어 둔 것이 있으면 그것을 둔다.
+    pub fn rules(&mut self, all: Map<String, Value>) {
+        if all.is_empty() {
+            return;
+        }
+        let kit = self.patch.entry("job_kit").or_insert(json!({}));
+        for (name, rule) in all.into_iter().filter(|_| kit.is_object()).collect::<Vec<_>>() {
+            if kit["rules"][&name].is_null() {
+                kit["rules"][name] = rule;
+            }
+        }
+    }
+
     /// 작업 폴더를 정한다. asked 는 사람이 알려 준 곳.
     pub fn work(&mut self, old: &Old, asked: Option<&str>) -> Result<Work, String> {
         let results = results(old);
