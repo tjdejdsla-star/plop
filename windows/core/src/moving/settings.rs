@@ -11,7 +11,7 @@ const KEEP: &str = "owner work_dir workshop drafts trash guide_file cats default
     quick permissions perm_level perm_threads perm_projects perm_engines perm_review perm_outside super_mode lifeline_guard ask_wait_min status_file \
     feedback_file feedback_mode report_level next_actions talk_front talk_parallel talk_effort talk_first_wait talk_trace timeouts idle_min services \
     live_services live_words controls notify presence prefs lang view awake daily backup gitpr sessions me memory suggest signals detect addonplan link \
-    brain connectors extend agents find links flow job_kit job_sandbox many projects proxy sian";
+    brain connectors extend agents find links flow access job_kit job_sandbox many projects proxy sian";
 /// 문 번호와 사본 표시는 옛 plop 의 것이다
 const NOT_LINK: [&str; 2] = ["lan_port", "allow_copy"];
 /// 키의 값이 아니라 이름을 적는 칸
@@ -65,6 +65,7 @@ pub fn read(dir: &Path) -> Settings {
     if let Some(link) = out.patch.get_mut("link").and_then(Value::as_object_mut) {
         NOT_LINK.iter().for_each(|k| drop(link.shift_remove(*k)));
     }
+    out.front(dir);
     out.engines(added(dir));
     out.patch.entry("workshop").or_insert(json!(OLD_SHOP));
     out
@@ -107,6 +108,17 @@ impl Settings {
         if !kept.is_empty() {
             self.patch.insert("channels".into(), Value::Object(kept));
         }
+    }
+
+    /// 제 도메인으로 여는 길(front). 옛 plop 은 열어 둔 이름을 따로 적어 두었다. 주인을 적지 않았으면 새 plop 에서는 닫힌다.
+    fn front(&mut self, dir: &Path) {
+        let Some(old) = self.patch.shift_remove("access") else { return };
+        let names = std::fs::read_to_string(dir.join("hosts.txt")).unwrap_or_default();
+        let hosts: Vec<&str> = names.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+        if hosts.is_empty() || !truthy(&old["team"]) || !truthy(&old["owners"]) {
+            return self.left.push("access".into());
+        }
+        self.patch.insert("access".into(), json!({"hosts": hosts, "team": old["team"], "owners": old["owners"], "aud": old["aud"]}));
     }
 
     /// 새 plop 이 아는 AI 만. 키로 쓰던 것은 키를 다시 넣어야 한다. added 는 설정 밖에 적혀 있던 것.

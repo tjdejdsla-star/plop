@@ -29,6 +29,7 @@ pub mod expert;
 pub mod extend;
 pub mod feed;
 pub mod firstrun;
+mod front;
 pub mod gate;
 pub mod gitpr;
 pub mod google;

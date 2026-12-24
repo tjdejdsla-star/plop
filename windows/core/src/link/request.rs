@@ -92,8 +92,8 @@ impl Ask {
     }
 }
 
-/// 이 PC 안에서만 쓰는 주소. 막는 까닭과 번호는 Mac 판과 같다.
-fn closed(rq: &Rq) -> Option<(u16, &'static str)> {
+/// 이 PC 안에서만 쓰는 주소(폰과 제 도메인으로 연 브라우저에 닫는다). 막는 까닭과 번호는 Mac 판과 같다.
+pub fn closed(rq: &Rq) -> Option<(u16, &'static str)> {
     let parts: Vec<&str> = rq.path.split('/').filter(|p| !p.is_empty()).collect();
     let writes = !matches!(rq.method.as_str(), "GET" | "HEAD");
     Some(match parts.as_slice() {

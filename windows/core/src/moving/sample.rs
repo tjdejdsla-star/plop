@@ -218,9 +218,11 @@ impl OldPlop {
                 "slack": {"type": "slack", "key": "slack-bot", "user": "U0000001", "off": true},
                 "bell": {"type": "command", "argv": ["bell"]},
             },
+            "access": {"mode": "enforce", "team": "bakery", "owners": ["baker@example.com"], "certs_file": ""},
             "job_kit": {"skip": ["maps"]}, "link": {"lan_port": 8791, "relay": "wss://relay.example"},
         });
         self.file("config.json", conf.to_string());
+        self.file("hosts.txt", "# 바깥에서 여는 이름\nplop.bakery.example\n");
         self.file("engines/local.json", r#"{"type": "openai", "base_url": "http://127.0.0.1:9/v1"}"#);
         self.file("keybox.json", r#"{"bread-ai": {"hosts": ["ai.example"]}}"#);
         self.file("secrets/push.p8", "-----BEGIN PRIVATE KEY-----");

@@ -1,11 +1,13 @@
 //! GitHub 프로그램(gh) 부르기, 깔렸는지와 로그인돼 있는지, 깔기와 로그인(server/gitpr.py 의 gh_check·gh_install·gh_login).
 use super::remote;
+use crate::diag::{self, Problem};
 use crate::os::proc::{self, Output};
 use crate::prelude::*;
 use crate::site::rec;
 use parking_lot::Mutex;
 use regex::Regex;
 use std::io::{BufRead, BufReader, Read};
+use std::net::ToSocketAddrs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +23,8 @@ const JOBS: usize = 60;
 /// 로그인 코드가 나오기를 기다리는 동안과, 사람이 그 코드를 넣기를 gh 가 기다리는 동안
 const CODE: Duration = Duration::from_secs(20);
 const LOGIN: Duration = Duration::from_secs(900);
+/// 되던 로그인이 풀렸다고 알리는 줄(diag)
+const LOST: &str = "login:gh";
 const HOW: [(&str, &str, &str); 2] = [
     ("install", pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요."), GET.show),
     ("login", "gh 로 GitHub 에 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "gh auth login"),
@@ -58,6 +62,8 @@ pub struct Gh {
     pub program: Mutex<Option<PathBuf>>,
     seen: Mutex<Option<(Instant, Value)>>,
     busy: AtomicBool,
+    /// 사람이 넣기를 기다리는 로그인 코드
+    code: Mutex<Option<String>>,
 }
 
 pub fn program(app: &A) -> Option<PathBuf> {
@@ -112,13 +118,16 @@ pub fn why(o: &Output) -> String {
 }
 
 fn check(app: &A) -> Value {
-    let state = if program(app).is_none() {
-        "install"
-    } else if run(app, &["auth", "status"], None).ok() {
-        "ready"
-    } else {
-        "login"
+    let said = program(app).map(|_| run(app, &["auth", "status"], None));
+    let state = match &said {
+        None => "install",
+        Some(o) if o.ok() => "ready",
+        Some(_) => "login",
     };
+    match said.is_some_and(|o| lost(&o)) && online() {
+        true => tell(app),
+        false => diag::clear(app, LOST),
+    }
     let user = if state == "ready" { run(app, &["api", "user", "--jq", ".login"], None).out.trim().to_string() } else { String::new() };
     let mut out = json!({"state": state, "user": user});
     if let Some((_, say, command)) = HOW.iter().find(|(s, ..)| *s == state) {
@@ -126,6 +135,26 @@ fn check(app: &A) -> Value {
         out["command"] = json!(command);
     }
     out
+}
+
+/// 되던 로그인이 풀렸나. 한 번도 로그인하지 않은 것은 아니다.
+fn lost(o: &Output) -> bool {
+    !o.ok() && [&o.out, &o.err].iter().any(|t| t.contains("is invalid"))
+}
+
+/// gh 는 인터넷이 끊겨 묻지 못한 것도 풀렸다고 한다.
+fn online() -> bool {
+    ("github.com", 443).to_socket_addrs().is_ok()
+}
+
+/// 풀렸다고 알린다. 단추를 누른 뒤에는 그 자리에서 코드를 보인다(폰에서 눌렀을 수도 있다).
+fn tell(app: &A) {
+    let say = match &*app.of::<Gh>().code.lock() {
+        Some(code) => format!("github.com/login/device 를 열고 {code} 를 넣어 주세요."),
+        None => "GitHub 로그인이 풀렸어요. PR 만들기와 빌드 실패 알림이 멈춰 있어요.".into(),
+    };
+    let again = |app: &A| login(app).inspect(|_| tell(app));
+    diag::raise(app, Problem { id: LOST.into(), kind: "link", name: "GitHub".into(), say, fix: Some(("로그인", again)) });
 }
 
 /// 지금 다시 본다.
@@ -234,15 +263,20 @@ fn login(app: &A) -> Res {
     let mut p = proc::spawn(c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped())).map_err(|e| Bad::new(502, e.to_string()))?;
     let said = p.child.stderr.take();
     let (tell, code) = mpsc::channel();
+    let gh = app.of::<Gh>();
     let app = app.clone();
     std::thread::spawn(move || {
         read_code(said, &tell);
         p.wait(LOGIN);
+        *app.of::<Gh>().code.lock() = None;
         look(&app);
         app.store.changed();
     });
     match code.recv_timeout(CODE) {
-        Ok(code) => Ok(json!({"ok": true, "code": code, "url": "https://github.com/login/device", "say": "주소를 열고 코드를 넣어 주세요."}).into()),
+        Ok(code) => {
+            *gh.code.lock() = Some(code.clone());
+            Ok(json!({"ok": true, "code": code, "url": "https://github.com/login/device", "say": "주소를 열고 코드를 넣어 주세요."}).into())
+        }
         Err(_) => bad(502, "로그인 코드를 받지 못했어요. 잠시 뒤 다시 해 주세요."),
     }
 }
@@ -253,5 +287,18 @@ fn read_code(said: Option<impl Read>, tell: &mpsc::Sender<String>) {
         if let Some(m) = ONE_TIME.captures(&line) {
             let _ = tell.send(m[1].to_string());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_login_that_worked_before_is_lost() {
+        let said = |code, err: &str| lost(&Output { code, out: String::new(), err: err.into() });
+        assert!(said(1, "github.com\n  X Failed to log in to github.com account lee (keyring)\n  - The token in keyring is invalid."));
+        assert!(!said(1, "You are not logged into any GitHub hosts. To log in, run: gh auth login"));
+        assert!(!said(0, "✓ Logged in to github.com account lee (keyring)"));
     }
 }

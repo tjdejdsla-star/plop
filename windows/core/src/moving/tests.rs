@@ -390,6 +390,8 @@ fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
     assert!(!kept.contains("nk_0123456789") && parse(&kept)["server"] == json!({"command": "notes"}), "{kept}");
     assert!(crate::os::secret_get("mcp-notes").is_some_and(|k| String::from_utf8_lossy(&k).contains("nk_0123456789")));
     assert_eq!(conf::get()["job_kit"]["skip"], json!(["maps"]), "꺼 둔 것은 꺼진 채다");
+    let door = json!({"hosts": ["plop.bakery.example"], "team": "bakery", "owners": ["baker@example.com"], "aud": null});
+    assert_eq!(conf::get()["access"], door, "제 도메인으로 여는 길도 이어진다");
 }
 
 #[test]

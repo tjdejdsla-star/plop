@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const REPO: &str = "tjdejdsla-star/plop";
 /// 이보다 적게 남으면 알린다(GB). 설정 prefs.disk_low_gb
-const LOW_DISK: f64 = 10.0;
+const LOW_DISK: f64 = 30.0;
 /// 기록 파일을 살피는 것은 디스크를 많이 읽으므로 여섯 번에 한 번(한 시간)만
 const DEEP: u64 = 6;
 
