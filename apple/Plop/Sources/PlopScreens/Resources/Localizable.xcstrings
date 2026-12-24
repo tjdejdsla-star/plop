@@ -11141,16 +11141,6 @@
         }
       }
     },
-    "맡기기 그만두기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop handing over"
-          }
-        }
-      }
-    },
     "맡기는 중": {
       "localizations": {
         "en": {
@@ -26915,16 +26905,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "By Project"
-          }
-        }
-      }
-    },
-    "프로젝트에 요청": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask a project"
           }
         }
       }

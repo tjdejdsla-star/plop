@@ -49,6 +49,7 @@ private struct BenchList: View {
     @Environment(\.go) private var go
     @Environment(\.here) private var here
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.isElsewhere) private var isElsewhere
     @State private var place = ScrollPosition(edge: .top)
     @State private var isTyping = false
 
@@ -70,6 +71,8 @@ private struct BenchList: View {
         .scrollPosition($place)
         // 다른 것을 찾으면 맨 위부터
         .onChange(of: [board.word, board.room ?? "", board.filter.rawValue]) { place.scrollTo(edge: .top) }
+        // 다른 탭으로 가면 찾던 말을 거둔다
+        .onChange(of: isElsewhere) { if isElsewhere { board.word = "" } }
         // 줄이 하나도 없을 때도 붙어 있어야 새로 생긴 줄이 온다
         .task(id: plop.work.peers.isEmpty) { if !plop.work.peers.isEmpty { await plop.work.afar.watch() } }
         .task {

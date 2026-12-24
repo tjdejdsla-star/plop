@@ -9,6 +9,7 @@ struct ProjectList: View {
     let all: [Project]
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.isElsewhere) private var isElsewhere
     @Environment(\.sure) private var sure
     @State private var fold = ProjectFold()
     @State private var hand = Hand()
@@ -40,6 +41,8 @@ struct ProjectList: View {
             await plop.threads.bench.reload()
         }
         .task { await plop.threads.bench.watch() }
+        // 다른 탭으로 가면 찾던 말과 쓰는 칸을 거둔다. 쓰던 글은 남는다
+        .onChange(of: isElsewhere) { if isElsewhere { (word, isAsking) = ("", false) } }
         .task { plop.settings.permission.know() }
     }
 
@@ -52,20 +55,12 @@ struct ProjectList: View {
 
     @ViewBuilder private var bar: some View {
         if isAsking {
-            VStack(alignment: .leading, spacing: 0) {
-                Button { withAnimation(Move.small) { isAsking = false } } label: {
-                    HStack(spacing: 6) {
-                        Text(say("맡기기")).type(.sub, .medium)
-                        Glyph(.close, 10, .semibold)
-                    }
-                    .foregroundStyle(Tone.faint)
-                    .padding(.horizontal, 28)
-                    .frame(minHeight: 30)
-                    .contentShape(Rectangle())
+            VStack(spacing: 0) {
+                BarAside(say("맡기기")) {
+                    plop.pens[.new()].isTyping = false
+                    withAnimation(Move.small) { isAsking = false }
                 }
-                .buttonStyle(DimStyle())
-                .accessibilityLabel(say("맡기기 그만두기"))
-                WriteBar(.new(), say("프로젝트에 요청")) { _ in isAsking = false }
+                WriteBar(.new(), say("\(say("그 밖의 일"))에 요청")) { _ in isAsking = false }
             }
         } else {
             FindBar($word, say("프로젝트와 일 찾기"))
