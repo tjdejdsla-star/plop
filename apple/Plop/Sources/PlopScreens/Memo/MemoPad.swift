@@ -9,10 +9,16 @@ struct NewMemo: View {
     /// 아직 없는 메모. 본체의 번호는 1 부터다.
     static let target = Target.memo(0)
 
+    /// 담고 나서.
+    var done: () -> Void = {}
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        MemoPad(Self.target, say("링크나 메모를 적어 두세요"), say("담기")) { await plop.add(memo: $0, url: nil, files: $1) != nil }
+        MemoPad(Self.target, say("링크나 메모를 적어 두세요"), say("담기"), foot: pick(15, plop.pens[Self.target].isTyping ? 16 : 12)) {
+            guard await plop.add(memo: $0, url: nil, files: $1) != nil else { return false }
+            done()
+            return true
+        }
     }
 }
 
@@ -21,26 +27,28 @@ struct MemoPad: View {
     private let target: Target
     private let hint: String
     private let deed: String
+    private let foot: CGFloat
     private let put: (String, [Line.Attachment]) async -> Bool
     @Environment(Plop.self) private var plop
     @State private var ears = Ears()
     @State private var isSending = false
 
-    init(_ target: Target, _ hint: String, _ deed: String, put: @escaping (String, [Line.Attachment]) async -> Bool) {
+    init(_ target: Target, _ hint: String, _ deed: String, foot: CGFloat = pick(15, 8), put: @escaping (String, [Line.Attachment]) async -> Bool) {
         self.target = target
         self.hint = hint
         self.deed = deed
+        self.foot = foot
         self.put = put
     }
 
     var body: some View {
         @Bindable var pen = plop.pens[target]
-        Composer {
+        Composer(isSlim: true, foot: foot) {
             MemoAdd(pen: pen)
         } field: {
             VStack(alignment: .leading, spacing: 0) {
                 Tray(pen: pen)
-                Editor($pen.text, hint, focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
+                Editor($pen.text, hint, size: TypeStep.body.size, focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
             }
         } tail: {
             slot(pen)

@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ %@ %@가 인계 완료": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ so %3$@ took over"
+          }
+        }
+      }
+    },
+    "%@ %@ 인계 대기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ waiting for another AI"
+          }
+        }
+      }
+    },
     "%@ 남음": {
       "localizations": {
         "en": {
@@ -11,12 +31,22 @@
         }
       }
     },
-    "%@ 답이 없어 %@로 이어서 해요": {
+    "%@ 다른 AI 가 이어받았어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is not answering, so %@ is carrying on"
+            "value": "%@ so another AI took over"
+          }
+        }
+      }
+    },
+    "%@ 다른 AI 가 이어받을 차례예요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ so another AI is next in line"
           }
         }
       }
@@ -27,36 +57,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "in %@"
-          }
-        }
-      }
-    },
-    "%@ 로그인이 풀려 %@로 이어서 해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ was signed out, so %@ is carrying on"
-          }
-        }
-      }
-    },
-    "%@ 막혀서 %@로 이어서 해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ got stuck, so %@ is carrying on"
-          }
-        }
-      }
-    },
-    "%@ 사용량이 다 되어 %@로 이어서 해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ reached its limit, so %@ is carrying on"
           }
         }
       }
@@ -257,6 +257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only when the Mac is idle"
+          }
+        }
+      }
+    },
+    "plop 이 다시 켜지는 사이 끊겨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was cut off while plop restarted,"
           }
         }
       }
@@ -571,12 +581,12 @@
         }
       }
     },
-    "다른 AI": {
+    "답 없이 멈춰": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Another AI"
+            "value": "It stopped answering,"
           }
         }
       }
@@ -597,6 +607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply"
+          }
+        }
+      }
+    },
+    "로그인이 풀려": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was signed out,"
           }
         }
       }
@@ -667,6 +687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "멈춰": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It stopped,"
           }
         }
       }
@@ -781,6 +811,16 @@
         }
       }
     },
+    "빈 결과로 끝나": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It came back empty,"
+          }
+        }
+      }
+    },
     "빼기": {
       "localizations": {
         "en": {
@@ -891,6 +931,16 @@
         }
       }
     },
+    "시간이 다 돼 끊겨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It ran out of time,"
+          }
+        }
+      }
+    },
     "시작": {
       "localizations": {
         "en": {
@@ -961,12 +1011,12 @@
         }
       }
     },
-    "앞의 AI": {
+    "앞 AI": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The previous AI"
+            "value": "The first AI"
           }
         }
       }
@@ -1377,6 +1427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
+          }
+        }
+      }
+    },
+    "한도로 끊겨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It hit its limit,"
           }
         }
       }

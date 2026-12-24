@@ -77,7 +77,7 @@ public struct MemoView: View {
         let ask = isAsking
             ? MenuItem(say("생각 덧붙이기"), .talk) { isAsking = false } : MenuItem(say("이 메모로 일 맡기기"), .spark) { isAsking = true }
         return MemoMenu(
-            memo: memo, plop: plop, open: open, rename: { hand.take(id, .note) }, renames: say("고치기"), ask: { hand.take(id, $0) }, gone: { leave?() }
+            memo: memo, plop: plop, open: open, isWhole: true, rename: { hand.take(id, .note) }, ask: { hand.take(id, $0) }, gone: { leave?() }
         ).groups + [[ask]]
     }
 
@@ -108,7 +108,7 @@ private struct MemoBody: View {
         }
         MemoThought(memo: memo)
         if memo.state != .applied, !memo.ideas.isEmpty { MemoIdeas(memo: memo) }
-        MemoKin(memo: memo)
+        if Novel.kin.isIn { MemoKin(memo: memo) }
         if !past.isEmpty { MemoPast(entries: past) }
         MemoTalk(memo: memo)
     }
@@ -143,7 +143,7 @@ private struct MemoTop: View {
             HStack(spacing: Space.small) {
                 Text(from).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
                 Spacer(minLength: 0)
-                if let url = memo.url { GlassButton(say("원본"), size: .small) { Inside.open(url, or: open) } }
+                if let url = memo.url { GlassButton(say("원본"), size: .chip) { Inside.open(url, or: open) } }
             }
             .frame(minHeight: pick(28, memo.url == nil ? nil : 44))
             Text(memo.title).type(.title).foregroundStyle(Tone.strong).textSelection(.enabled)

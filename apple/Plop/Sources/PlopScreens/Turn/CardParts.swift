@@ -12,6 +12,8 @@ enum CardInk {
     /// 파일 줄과 명령의 판.
     static let fill = pick(Tone.hover, Tone.fill)
     static let edge = pick(Tone.edge, Tone.deep)
+    /// 결과 안의 그림과 문서를 두르고 과정의 때를 나누는 선.
+    static let line = pick(Tone.rule, Tone.line)
 }
 
 /// 카드 안의 작은 글 단추: 명령 보기, 자세히, 바로 가기. 펴고 접는 것이면 `isOpen` 을 준다.
@@ -20,6 +22,7 @@ struct Quiet: View {
     private let icon: Icon?
     private let isOpen: Bool
     private let action: () -> Void
+    @Environment(\.thud) private var thud
 
     init(_ title: String, _ icon: Icon? = nil, isOpen: Bool = false, action: @escaping () -> Void) {
         self.title = title
@@ -29,7 +32,7 @@ struct Quiet: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button { thud(); action() } label: {
             HStack(spacing: 5) {
                 Text(title).type(.aside, .medium).multilineTextAlignment(.leading)
                 if let icon { Glyph(icon, 9.5, .semibold).rotationEffect(.degrees(isOpen ? 180 : 0)) }
@@ -47,6 +50,7 @@ struct Quiet: View {
 struct CloseButton: View {
     private let label: String
     private let action: () -> Void
+    @Environment(\.thud) private var thud
 
     init(_ label: String, action: @escaping () -> Void) {
         self.label = label
@@ -54,7 +58,7 @@ struct CloseButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button { thud(); action() } label: {
             Glyph(.close, 12, .semibold).foregroundStyle(CardInk.mute)
                 .frame(width: 28, height: 28)
                 .glass(Circle(), interactive: true)

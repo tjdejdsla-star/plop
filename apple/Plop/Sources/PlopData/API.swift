@@ -192,7 +192,8 @@ public struct JobPage: Readable {
         if let result { return result }
         return switch job.phase {
         case .waiting(let why), .failed(let why): why
-        case .working(let now): now
+        // 걸음의 이름뿐이면 읽을 글이 아니다
+        case .working(let now): job.steps.contains { $0.title == now } ? nil : now
         case .sorting, .asking, .done, .canceled: nil
         }
     }

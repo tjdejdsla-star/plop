@@ -36,6 +36,7 @@ public struct Job: Readable, Identifiable {
     public var pick: Pick?
     public var steps: [Step]
     public var handoff: Handoff?
+    public var basis: Basis?
     public var review: Review?
     /// 쓴 시간과 양. `usedSoFar` 면 아직 늘고 있다.
     public var used: String?
@@ -60,6 +61,7 @@ public struct Job: Readable, Identifiable {
         steps = Step.list(isLarge ? json["missions"] : json["plan"])
         phase = Self.phase(json, steps: steps)
         handoff = json["handoff"].one()
+        basis = json["requestContext"].one()
         review = json["council"]["review"].one()
         used = json["used"]["text"].text
         usedSoFar = json["used"]["so_far"].on
@@ -145,6 +147,20 @@ public struct Step: Sendable, Equatable, Identifiable {
     }
 }
 
+/// 맡길 때 고른 폴더와 권한. 지나간 것이라 보이기만 하고, 보인다고 그 폴더가 열리는 것도 아니다.
+public struct Basis: Readable, Hashable {
+    public var folder: String?
+    public var refs: [String]
+    public var level: Level?
+
+    public init?(_ json: JSON) {
+        folder = json["path"].text
+        refs = json["refs"].list.compactMap(\.text)
+        level = json["permission"].text.flatMap(Level.init)
+        if folder == nil, refs.isEmpty, level == nil { return nil }
+    }
+}
+
 /// 왜 이 AI 를 골랐나.
 public struct Pick: Readable {
     public var worker: Worker?
@@ -177,15 +193,27 @@ public struct Handoff: Readable {
         cause = json["fail"].text.flatMap(Cause.init)
     }
 
-    /// AI 이름은 모두 받침 없이 읽혀서 "로"만 쓴다.
-    public var line: String {
-        let (old, new) = (from?.name ?? say("앞의 AI"), to?.name ?? say("다른 AI"))
-        return switch cause {
-        case .limit: say("\(old) 사용량이 다 되어 \(new)로 이어서 해요")
-        case .login: say("\(old) 로그인이 풀려 \(new)로 이어서 해요")
-        case .timeout: say("\(old) 답이 없어 \(new)로 이어서 해요")
-        default: say("\(old) 막혀서 \(new)로 이어서 해요")
+    /// 끊긴 까닭. 이어지는 말의 앞에 온다.
+    private var why: String {
+        switch cause {
+        case .limit: say("한도로 끊겨")
+        case .empty: say("빈 결과로 끝나")
+        case .timeout: say("시간이 다 돼 끊겨")
+        case .down: say("답 없이 멈춰")
+        case .login: say("로그인이 풀려")
+        case .orphan: say("plop 이 다시 켜지는 사이 끊겨")
+        case nil: say("멈춰")
         }
+    }
+
+    /// 화면의 한 줄. 어느 AI 인지는 앞의 점이 말한다.
+    public var line: String { to == nil ? say("\(why) 다른 AI 가 이어받을 차례예요") : say("\(why) 다른 AI 가 이어받았어요") }
+
+    /// 화면을 읽어 줄 때. 점을 볼 수 없어 이름을 말한다.
+    public var spoken: String {
+        let old = from?.name ?? say("앞 AI")
+        guard let to else { return say("\(old) \(why) 인계 대기") }
+        return say("\(old) \(why) \(to.name)가 인계 완료")
     }
 }
 

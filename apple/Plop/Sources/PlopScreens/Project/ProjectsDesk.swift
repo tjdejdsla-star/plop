@@ -45,8 +45,8 @@ struct ProjectsDesk: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(names, id: \.self) { name in ProjectRow(name: name, chosen: name == picked) { choose(name) } }
-                    if names.isEmpty, plop.projects.cards.value != nil {
-                        Text(say("plop 에 맡기면 알아서 프로젝트로 묶여요")).type(14).foregroundStyle(Tone.faint).padding(.horizontal, 14).padding(.top, 18)
+                    if names.isEmpty, plop.projects.cards.fault ?? plop.threads.bench.fault != nil {
+                        MissedLine { await again() }.padding(.horizontal, 24).padding(.top, 10)
                     }
                 }
                 .dropSelection(radius: 14)
@@ -58,18 +58,23 @@ struct ProjectsDesk: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func again() async {
+        await plop.projects.cards.reload()
+        await plop.threads.bench.reload()
+    }
+
     private func choose(_ name: String) {
         withAnimation(Move.small) { picked = name }
         isListUp = false
     }
 
-    /// 요즘 것부터. 프로젝트가 없는 일은 맨 끝. plop 이 있을 법하다고만 본 것은 두지 않는다.
+    /// 요즘 것부터. 프로젝트가 없는 일은 비어 있어도 맨 끝에 있다. plop 이 있을 법하다고만 본 것은 두지 않는다.
     private func gather() {
         // 둘 다 와야 차례를 안다. 먼저 온 것으로 고르면 "그 밖의 일"이 골라진 채 열린다
         guard let cards = plop.projects.cards.value, plop.threads.bench.value != nil else { return }
         let last = plop.threads.board.rooms.mapValues { rows in rows.compactMap(\.updated).max() ?? .distantPast }
         let sorted = cards.filter { !$0.isMaybe }.sorted { last[$0.name] ?? .distantPast > last[$1.name] ?? .distantPast }
-        let new = sorted.map(\.name) + (plop.threads.board.loose.isEmpty ? [] : [""])
+        let new = sorted.map(\.name) + [""]
         if names != new { names = new }
         if picked.map({ !new.contains($0) }) ?? true { picked = new.first }
     }

@@ -33,6 +33,10 @@ struct AsideTold: View {
                 if !files.isEmpty { changed }
                 if let steps = page?.job.steps, !steps.isEmpty { walk(steps) }
                 if let runs = page?.runs, !runs.isEmpty { hands(runs) }
+                if let basis = page?.job.basis {
+                    BasisLines(basis, isSmall: true).padding(.top, 15)
+                    rule
+                }
                 near
                 if let job {
                     Button { press(.job(job)) } label: {

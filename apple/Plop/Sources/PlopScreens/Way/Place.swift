@@ -82,6 +82,8 @@ public nonisolated enum Place: Hashable, Sendable {
     case wide(Target)
     /// 쓰던 말이 어디로 어떻게 가는지, 보내기 전에(Mac).
     case look(Target)
+    /// 파일 하나를 하던 일 위에서 고치기(Mac).
+    case edit(String, in: String)
     /// 폰에서 Mac 화면 보기.
     case screen
     /// 컴퓨터 잇기.

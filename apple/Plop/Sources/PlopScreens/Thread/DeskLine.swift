@@ -104,9 +104,9 @@ private struct DeskReply: View {
         if said.text.isEmpty, !said.isDone {
             PlopDesign.Mark.running
         } else if let live = reading.live(said, id: id) {
-            GrowingWords(live: live, text: said.text, isDone: said.isDone)
+            GrowingWords(live: live, text: said.text, isDone: said.isDone).padding(.vertical, TalkSize.bare)
         } else {
-            Snippet(reading.writing(said, id: id))
+            Snippet(reading.writing(said, id: id)).padding(.vertical, TalkSize.bare)
         }
     }
 }

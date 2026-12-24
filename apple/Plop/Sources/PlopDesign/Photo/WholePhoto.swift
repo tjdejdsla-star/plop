@@ -27,13 +27,13 @@ public struct WholePhoto: View {
             if let picture {
                 Image(decorative: picture, scale: density).resizable().scaledToFit().transition(.opacity.animation(.easeOut(duration: 0.18)))
             } else {
-                Tone.fill.frame(maxWidth: .infinity, minHeight: 115, maxHeight: 160).overlay { Mark.running }
+                Tone.well.frame(maxWidth: .infinity, minHeight: 115, maxHeight: 160).overlay { Mark.running }
             }
         }
         // 너비를 함께 묶어야 세로로 긴 그림에 테두리가 딱 붙는다
         .frame(maxWidth: isFramed ? .infinity : picture.map { most * CGFloat($0.width) / CGFloat(max($0.height, 1)) }, maxHeight: most)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+        .overlay { shape.strokeBorder(pick(Tone.rule, Tone.line), lineWidth: 1).allowsHitTesting(false) }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: id) { await fetch() }
         .accessibilityElement()

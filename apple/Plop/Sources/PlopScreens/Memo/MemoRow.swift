@@ -43,7 +43,7 @@ struct MemoRow: View {
 
     private var sub: String? {
         if memo.state == .reading { return say("읽고 있어요") }
-        return memo.applied?.summary ?? memo.line ?? memo.source
+        return memo.line
     }
 
     private var day: String? { memo.reminder.map { $0.day(in: plop) } }
@@ -70,16 +70,19 @@ struct MemoLine<Note: View, Tail: View>: View {
     let title: String
     let sub: String?
     var files: [Memo.Attached] = []
+    /// 묶음의 줄. 이름 바로 옆에 점을 놓는다.
+    var isPile = false
     @ViewBuilder let note: Note
     @ViewBuilder let tail: Tail
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.small) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-                    Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: isPile ? .center : .firstTextBaseline, spacing: isPile ? 6 : Space.small) {
+                    Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(2).frame(maxWidth: isPile ? nil : .infinity, alignment: .leading)
                     note
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(2) }
                 if !files.isEmpty {
                     MemoFiles(files: files, isSmall: true).padding(.top, 5)
@@ -147,30 +150,26 @@ struct MemoMenu {
     let memo: Memo
     let plop: Plop
     let open: OpenURLAction
+    /// 메모 하나를 열어 둔 화면의 메뉴. 줄의 메뉴보다 할 것이 많고, 이름만이 아니라 글까지 고친다.
+    var isWhole = false
     let rename: () -> Void
-    /// 이름만 고치는지 글까지 고치는지에 맞는 말.
-    var renames = say("이름 바꾸기")
     /// 창을 하나 더 띄워야 하는 것(날짜 고르기).
     let ask: (ThreadDeed.Kind) -> Void
     /// 보관한 뒤에 갈 데(메모 화면에서 했을 때). 지운 것은 그 화면이 스스로 알아챈다.
     var gone: () -> Void = {}
 
     var groups: [[MenuItem]] {
-        #if os(macOS)
         [usual, more]
-        #else
-        [use, change, put]
-        #endif
     }
 
     #if os(macOS)
-    /// 지금 Mac 앱의 줄과 차례 그대로.
+    /// 지금 앱의 줄과 차례 그대로.
     private var usual: [MenuItem] {
         var out: [MenuItem] = []
         if memo.state == .out { out.append(MenuItem(say("나중에"), .clock) { plop.press(memo: memo.id, .later) }) }
         if memo.state == .applied { out.append(MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) }) }
         if memo.state == .folded { out.append(MenuItem(say("다시 담기"), .unarchive) { plop.press(memo: memo.id, .unfold) }) }
-        if memo.state != .reading { out.append(MenuItem(renames, .rename, action: rename)) }
+        if memo.state != .reading { out.append(edit) }
         if [.kept, .out].contains(memo.state) { out.append(MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }) }
         if memo.state != .folded { out.append(MenuItem(say("보관"), .archive, action: fold)) }
         return out + [MenuItem(say("지우기"), .trash, isDanger: true) { plop.delete(memos: [memo.id]) }]
@@ -178,12 +177,48 @@ struct MemoMenu {
 
     /// 새로 생긴 줄은 그 아래에.
     private var more: [MenuItem] {
-        (isLive && memo.state != .reading ? remind : []) + [
-            MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
-            MenuItem(say("프로젝트에 잇기"), .project, under: projects),
-        ] + source
+        (isLive && memo.state != .reading ? [remind] + others : []) + kept + source
+    }
+    #else
+    /// 지금 앱의 줄과 차례 그대로.
+    private var usual: [MenuItem] {
+        let gone = MenuItem(say("삭제"), .trash, isDanger: true) { plop.delete(memos: [memo.id]) }
+        guard isWhole else { return (memo.state == .applied ? [] : [put]) + [gone] + source }
+        let deeds: [MenuItem] =
+            switch memo.state {
+            case .folded: [put]
+            case .applied: [unapply]
+            case .reading: [edit, look, put]
+            case .kept, .out: (memo.isMine ? [] : [apply]) + [remind, edit, look, put]
+            }
+        return deeds + [gone] + source
+    }
+
+    /// 새로 생긴 줄은 그 아래에.
+    private var more: [MenuItem] {
+        let isRead = isLive && memo.state != .reading
+        if isWhole { return (isRead ? others : []) + (isLive ? [] : [edit]) + kept }
+        let deeds = isRead ? (memo.canApply ? [apply] : []) + [remind] + others : memo.state == .applied ? [unapply] : []
+        return deeds + [edit] + kept + (isRead ? [look] : [])
+    }
+
+    private var look: MenuItem { MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) } }
+    private var apply: MenuItem { MenuItem(memo.act ?? say("적용하기"), .sparks) { plop.tell(memo: API.apply(memo: memo.id)) } }
+    private var unapply: MenuItem { MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) } }
+    private var put: MenuItem {
+        memo.state == .folded
+            ? MenuItem(say("다시 담기"), .unarchive) { plop.press(memo: memo.id, .unfold) } : MenuItem(say("보관"), .archive, action: fold)
     }
     #endif
+
+    private var edit: MenuItem { MenuItem(isWhole ? say("고치기") : say("이름 바꾸기"), .rename, action: rename) }
+
+    private var kept: [MenuItem] {
+        [
+            MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
+            MenuItem(say("프로젝트에 잇기"), .project, under: projects),
+        ]
+    }
 
     private func fold() {
         plop.fold(memos: [memo.id])
@@ -192,28 +227,15 @@ struct MemoMenu {
 
     private var isLive: Bool { ![.applied, .folded].contains(memo.state) }
 
-    private var use: [MenuItem] {
-        guard isLive else { return memo.state == .applied ? [MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) }] : [] }
-        guard memo.state != .reading else { return [] }
-        let apply = memo.canApply ? [MenuItem(memo.act ?? say("적용하기"), .spark) { plop.tell(memo: API.apply(memo: memo.id)) }] : []
-        return apply + remind
+    private var remind: MenuItem {
+        memo.reminder == nil
+            ? MenuItem(say("내일 알려 주기"), .bell) { plop.tell(memo: API.remind(memo: memo.id, "")) }
+            : MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }
     }
 
-    private var remind: [MenuItem] {
-        guard memo.reminder == nil else { return [MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }] }
-        return [
-            MenuItem(say("내일 알려 주기"), .bell) { plop.tell(memo: API.remind(memo: memo.id, "")) },
-            MenuItem(say("다른 때 알려 주기"), .calendar, under: ThreadLines.times { plop.remind(memo: memo.id, at: $0) } other: { ask(.later) }),
-        ]
-    }
-
-    private var change: [MenuItem] {
-        [
-            MenuItem(renames, .rename, action: rename),
-            MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
-            MenuItem(say("프로젝트에 잇기"), .project, under: projects),
-        ] + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
-            + source
+    private var others: [MenuItem] {
+        guard memo.reminder == nil else { return [] }
+        return [MenuItem(say("다른 때 알려 주기"), .calendar, under: ThreadLines.times { plop.remind(memo: memo.id, at: $0) } other: { ask(.later) })]
     }
 
     private var projects: [[MenuItem]] {
@@ -226,15 +248,6 @@ struct MemoMenu {
     }
 
     private var source: [MenuItem] { memo.url.map { url in [MenuItem(say("원본 열기"), .out) { Inside.open(url, or: open) }] } ?? [] }
-
-    private var put: [MenuItem] {
-        [
-            memo.state == .folded
-                ? MenuItem(say("다시 담기"), .unarchive) { plop.press(memo: memo.id, .unfold) }
-                : MenuItem(say("보관"), .archive, action: fold),
-            MenuItem(say("삭제"), .trash, isDanger: !isMac) { plop.delete(memos: [memo.id]) },
-        ]
-    }
 }
 
 extension Memo {

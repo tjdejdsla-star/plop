@@ -60,7 +60,7 @@ private struct Talk: View {
             }
         } tail: {
             if !chat.isGone {
-                if let mark = chat.chat?.mark, mark != .rest { mark.sign.padding(.leading, 4).padding(.trailing, 2) }
+                if let mark = chat.chat?.mark, mark != .rest { mark.sign.padding(.leading, pick(4, 7)).padding(.trailing, pick(2, 5)) }
                 BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go, apart: apart, leave: leave) { asked = $0 }.groups }.threadAsks($asked, chat, plop, leave: leave)
             }
         }
@@ -82,8 +82,10 @@ private struct Talk: View {
     @ViewBuilder private var talk: some View {
         if chat.items.isEmpty, chat.sending.isEmpty {
             Group {
-                if let fault = chat.fault {
-                    Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await chat.watch() } } }
+                if chat.fault != nil {
+                    ScrollView {
+                        MissedLine { await chat.know() }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24).talkWidth()
+                    }
                 } else if chat.isLoading {
                     ScrollView { TalkSkeleton().talkWidth() }.scrollDisabled(true)
                 } else {
@@ -149,7 +151,7 @@ private struct OriginMark: View {
             .background(Tone.fill, in: Capsule())
             .frame(minHeight: 36)
             .padding(.top, -4)
-            .padding(.bottom, 8 - TalkSize.gap)
+            .padding(.bottom, pick(8, 14) - TalkSize.gap)
     }
 }
 

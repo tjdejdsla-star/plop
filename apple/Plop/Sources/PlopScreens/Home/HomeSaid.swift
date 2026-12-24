@@ -61,8 +61,10 @@ private struct HomeTold: View {
         .onDisappear { water.isRead = false }
     }
 
-    /// 만지는 동안, 이어서 쓰는 동안, 아래에 더 있는 동안은 읽는 중이다.
-    private var isRead: Bool { isTouched || scroll.isTouched || scroll.reach.below || plop.pens[.home].isTyping }
+    /// 만지는 동안, 메뉴가 떠 있는 동안, 이어서 쓰는 동안, 아래에 더 있는 동안, 소리나 영상을 트는 동안은 읽는 중이다.
+    private var isRead: Bool {
+        isTouched || scroll.isTouched || scroll.isHeld || scroll.reach.below || plop.pens[.home].isTyping || plop.media.speaker.now != nil
+    }
 
     private var room: CGFloat {
         max(60, most - (asked == nil ? 0 : askedHeight + Self.gap) - Self.clear - Self.gap - HomeTail.height)
@@ -110,7 +112,8 @@ private struct HomeTail: View {
     static let height: CGFloat = 16
 
     var body: some View {
-        let isOpen = water.bubble.ink > 0
+        let isOpen = water.bubble.ink > 0, isReady = isOpen && !water.bubble.isLeaving && talk?.isDone == true
+        let offer = water.bubble.isLeaving ? nil : offer
         HStack(spacing: 5) {
             if let talk {
                 HStack(spacing: 5) {
@@ -139,7 +142,7 @@ private struct HomeTail: View {
         }
         .opacity(isPulled ? 0 : 1)
         .animation(.easeOut(duration: isPulled ? 0.1 : 0.25), value: isPulled)
-        .task(id: isOpen && talk?.isDone == true) { await show(isOpen && talk?.isDone == true) }
+        .task(id: isReady) { await show(isReady) }
     }
 
     private func show(_ isReady: Bool) async {

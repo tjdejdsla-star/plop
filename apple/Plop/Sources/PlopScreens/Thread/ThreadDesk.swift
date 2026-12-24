@@ -266,8 +266,8 @@ struct ThreadDesk: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if let fault = chat.fault {
-            Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await chat.watch() } } }
+        if chat.fault != nil {
+            MissedLine { await chat.know() }
         } else if chat.isLoading {
             PlopDesign.Mark.running
         } else {

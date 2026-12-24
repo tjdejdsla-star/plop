@@ -7,6 +7,7 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
     private let open: Bool
     private let isTall: Bool
     private let isAimed: Bool
+    private let isSlim: Bool
     private let foot: CGFloat
     private let top: Top
     private let lead: Lead
@@ -16,10 +17,13 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
     private let tail: Tail
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.barMost) private var most
+    #if os(macOS)
+    @Environment(\.isEnabled) private var enabled
+    #endif
 
-    /// isTall 은 높은 창에서 넉넉하게(Mac). isAimed 는 끌고 온 파일을 놓을 자리인 동안(Mac). foot 은 아래에 비울 만큼. top 은 판 안에서 글 위에 놓는 것(Mac 만).
+    /// isTall 은 높은 창에서 넉넉하게(Mac). isAimed 는 끌고 온 파일을 놓을 자리인 동안(Mac). isSlim 은 조금 낮은 칸(아이폰의 메모). foot 은 아래에 비울 만큼. top 은 판 안에서 글 위에 놓는 것(Mac 만).
     public init(
-        open: Bool = false, isTall: Bool = false, isAimed: Bool = false, foot: CGFloat = pick(15, 8),
+        open: Bool = false, isTall: Bool = false, isAimed: Bool = false, isSlim: Bool = false, foot: CGFloat = pick(15, 8),
         @ViewBuilder lead: () -> Lead, @ViewBuilder field: () -> Middle,
         @ViewBuilder more: () -> More = { EmptyView() }, @ViewBuilder side: () -> Side = { EmptyView() },
         @ViewBuilder tail: () -> Tail, @ViewBuilder top: () -> Top = { EmptyView() }
@@ -27,6 +31,7 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
         self.open = open
         self.isTall = isTall
         self.isAimed = isAimed
+        self.isSlim = isSlim
         self.foot = foot
         self.top = top()
         self.lead = lead()
@@ -46,26 +51,33 @@ public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: Vi
     }
 
     #if os(macOS)
+    /// 위에 창이 떠 쓸 수 없는 동안에는 물러나 보인다. 글과 보내기는 반쯤, 단추 그림은 더 옅게.
     private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
         return VStack(alignment: .leading, spacing: isTall ? 13 : 7) {
-            top
-            field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: isTall ? 46 : 39, alignment: .topLeading)
+            Group {
+                top
+                field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: isTall ? 46 : 39, alignment: .topLeading)
+            }
+            .opacity(enabled ? 1 : 0.5)
             HStack(spacing: Space.tight) {
-                lead
-                more
-                Spacer(minLength: 0)
-                side
-                tail
+                Group {
+                    lead
+                    more
+                    Spacer(minLength: 0)
+                    side
+                }
+                .opacity(enabled ? 1 : 0.36)
+                tail.opacity(enabled ? 1 : 0.5)
             }
         }
         .padding(EdgeInsets(top: isTall ? 12 : 9, leading: 12, bottom: 10, trailing: 12))
         .background(Tone.card, in: shape)
-        .overlay { shape.strokeBorder(isAimed ? Tone.strong : open ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: isAimed ? 2 : 1).allowsHitTesting(false) }
+        .overlay { shape.strokeBorder(isAimed ? Tone.strong : open && enabled ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: isAimed ? 2 : 1).allowsHitTesting(false) }
     }
     #else
     private var plate: some View {
-        Fold(progress: open ? 1 : 0, lead: lead, field: field, more: more, side: side, tail: tail)
+        Fold(progress: open ? 1 : 0, edge: isSlim ? CGSize(width: 4, height: 2) : CGSize(width: 5, height: 3), lead: lead, field: field, more: more, side: side, tail: tail)
             .animation(calm ? nil : .smooth(duration: 0.26), value: open)
             .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .lively(open)
@@ -87,6 +99,7 @@ extension EnvironmentValues {
 /// 한 줄과 두 줄 사이. 글 상자가 내내 같은 자리(첫 뷰)에 있어 커서와 조합이 끊기지 않는다.
 private struct Fold<Lead: View, Middle: View, More: View, Side: View, Tail: View>: View, Animatable {
     var progress: CGFloat
+    let edge: CGSize
     let lead: Lead
     let field: Middle
     let more: More
@@ -101,7 +114,7 @@ private struct Fold<Lead: View, Middle: View, More: View, Side: View, Tail: View
     var body: some View {
         // 단추는 글이 비켜난 뒤에 나타난다
         let seen = max(0, min(1, (progress - 0.54) / 0.46))
-        FoldLayout(progress: progress) {
+        FoldLayout(progress: progress, edge: edge) {
             field.padding(EdgeInsets(top: 8, leading: 4 + 2 * progress, bottom: 8, trailing: 6)).frame(minHeight: 40)
             HStack(spacing: 0) { lead }
             HStack(spacing: 0) { if seen > 0 { more } }.opacity(seen).allowsHitTesting(seen > 0.6)
@@ -114,28 +127,27 @@ private struct Fold<Lead: View, Middle: View, More: View, Side: View, Tail: View
 
 private struct FoldLayout: Layout {
     let progress: CGFloat
+    /// 판의 안쪽 여백.
+    let edge: CGSize
     private static let row: CGFloat = 44
-    private static let edge = CGSize(width: 5, height: 3)
-
-    init(progress: CGFloat) { self.progress = progress }
 
     /// 글이 단추의 자리로 넓어지는 만큼. 위로 비켜난 뒤에야 넓어진다.
     private var spread: CGFloat { max(0, min(1, (progress - 0.34) / 0.66)) }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
-        return CGSize(width: width, height: tall(field(in: width, subviews)) + (3 + Self.row) * progress + Self.edge.height * 2)
+        return CGSize(width: width, height: tall(field(in: width, subviews)) + (3 + Self.row) * progress + edge.height * 2)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 5 else { return }
         let box = field(in: bounds.width, subviews)
         subviews[0].place(
-            at: CGPoint(x: bounds.minX + box.minX, y: bounds.minY + Self.edge.height + 3 * progress + (tall(box) - box.height) / 2),
+            at: CGPoint(x: bounds.minX + box.minX, y: bounds.minY + edge.height + 3 * progress + (tall(box) - box.height) / 2),
             proposal: ProposedViewSize(box.size)
         )
-        let line = bounds.maxY - Self.edge.height - Self.row / 2
-        var (left, right) = (bounds.minX + Self.edge.width, bounds.maxX - Self.edge.width)
+        let line = bounds.maxY - edge.height - Self.row / 2
+        var (left, right) = (bounds.minX + edge.width, bounds.maxX - edge.width)
         for index in [1, 2] {
             subviews[index].place(at: CGPoint(x: left, y: line), anchor: .leading, proposal: .unspecified)
             left += subviews[index].sizeThatFits(.unspecified).width
@@ -151,8 +163,8 @@ private struct FoldLayout: Layout {
         guard subviews.count == 5 else { return .zero }
         let lead = subviews[1].sizeThatFits(.unspecified).width
         let tail = subviews[4].sizeThatFits(.unspecified).width
-        let left = Self.edge.width + lead + (8 - lead) * spread
-        let right = Self.edge.width + tail + (8 - tail) * spread
+        let left = edge.width + lead + (8 - lead) * spread
+        let right = edge.width + tail + (8 - tail) * spread
         let room = max(0, width - left - right)
         return CGRect(x: left, y: 0, width: room, height: subviews[0].sizeThatFits(ProposedViewSize(width: room, height: nil)).height)
     }

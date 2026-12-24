@@ -22,10 +22,10 @@ public struct ReceiptWindow: View {
     public var body: some View {
         let shelf = plop.projects.receipt(id, in: room)
         SheetFrame(say("요청 #\(id)"), close: close) {
-            Loaded(shelf) { receipt in
+            Loaded(shelf, asLine: 0) { receipt in
                 VStack(alignment: .leading, spacing: 16) {
-                    if receipt.hasContext {
-                        ReceiptContext(receipt: receipt)
+                    if let basis = receipt.basis {
+                        BasisLines(basis)
                         Divider()
                     }
                     ForEach(receipt.parts) { part($0) }
@@ -54,7 +54,7 @@ public struct ReceiptWindow: View {
         }
         Text(part.request).foregroundStyle(Tone.muted).textSelection(.enabled)
         if !part.text.isEmpty {
-            Snippet(Writing(part.text)).frame(maxWidth: .infinity, alignment: .leading)
+            Snippet(Writing(part.text)).textLook(.small).frame(maxWidth: .infinity, alignment: .leading)
         } else if let end = part.end {
             Text(end).foregroundStyle(Tone.faint)
         } else {

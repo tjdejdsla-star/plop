@@ -33,7 +33,7 @@ public struct MadeView: View {
                 }
             }
             .slideRoom()
-            .animation(Move.small, value: part)
+            .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.32), value: part)
             .bottomBar { AskBar(project: project) }
         } tail: {
             if !all.isEmpty { BarMenu(.dots, say("더 보기")) { acts } }
@@ -221,7 +221,7 @@ struct MadeMenu: ViewModifier {
         // Mac 은 줄을 누르면 곁에 결과와 "이어서 부탁하기"가 있다
         let job = isMac ? nil : item.outcome.job
         return [
-            (job.map { job in [MenuItem(say("결과 보기"), .text) { go(.result(job)) }] } ?? [])
+            (job.map { job in [MenuItem(say("결과 보기"), .result) { go(.result(job)) }] } ?? [])
                 + [MenuItem(say("바로 열기"), .widen) { go(.show(item.show)) }],
             (job.map { job in
                 [

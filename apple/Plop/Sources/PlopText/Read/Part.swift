@@ -82,6 +82,8 @@ nonisolated struct Gap: Equatable, Sendable {
     var heads = 0.0
     var solids = 0.0
     var lines = 0.0
+    /// 글줄 가운데 목록의 줄. 줄 높이가 조금 좁다.
+    var items = 0.0
 
     static let none = Gap()
 }
@@ -90,6 +92,7 @@ nonisolated extension Gap {
     init(from a: Block, to b: Block) {
         guard !b.follows else { return }
         lines = (a.isLine ? 1 : 0) + (b.isLine ? 1 : 0)
+        items = (a.isItem ? 1 : 0) + (b.isItem ? 1 : 0)
         times = 1
         solids = (a.isSolid ? 1 : 0) + (b.isSolid ? 1 : 0)
         switch (a.body, b.body) {

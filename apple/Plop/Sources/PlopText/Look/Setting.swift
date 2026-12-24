@@ -48,6 +48,9 @@ nonisolated struct Setting: Equatable, Sendable {
     /// 보통 글자 크기에서의 점. 글자를 키우면 함께 커진다.
     func pt(_ n: CGFloat) -> CGFloat { n * body / look.body }
 
+    /// 목록 한 줄의 높이. 이어지는 글보다 조금 좁다.
+    var item: CGFloat { line - pt(1).rounded() }
+
     var isTight: Bool { flat || look.isTight }
 
     /// 한글이 섞인 한 줄의 제 높이. 영어 글씨의 위와 한글 글씨의 아래를 합친 만큼이다.
@@ -57,7 +60,7 @@ nonisolated struct Setting: Equatable, Sendable {
     func points(_ gap: Gap) -> CGFloat {
         guard gap.times > 0 else { return 0 }
         let (step, head, solid): (CGFloat, CGFloat, CGFloat) = isTight ? (10, 10, 2) : (12, 14, 4)
-        return max(0, pt(step * gap.times + head * gap.heads + solid * gap.solids) - gap.lines * (line - body * Self.tall) / 2).rounded()
+        return max(0, pt(step * gap.times + head * gap.heads + solid * gap.solids) - (gap.lines * (line - body * Self.tall) - gap.items * (line - item)) / 2).rounded()
     }
 
     // MARK: 글씨

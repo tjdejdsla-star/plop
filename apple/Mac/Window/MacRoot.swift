@@ -18,6 +18,7 @@ struct MacRoot: View {
 
     var body: some View {
         if let plop = computers.plop {
+            let apart = Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } }
             WindowFrame(studio: studio) {
                 VStack(spacing: 0) {
                     TitleBar(studio: studio)
@@ -36,7 +37,8 @@ struct MacRoot: View {
             .animation(isCalm ? nil : .easeOut(duration: 0.18), value: studio.over == nil)
             .overlay { FirstGate().ignoresSafeArea(.container, edges: .top) }
             .takesDrops(at: studio.scene.main)
-            .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
+            .environment(\.apart, apart)
+            .environment(\.threadWays, ThreadWays { TabMenu(id: $0, isPinned: false, studio: studio, plop: plop, room: studio.project(plop), apart: apart, near: []).ways })
             .tellsHappenings()
             .tellsNews()
             .furnished(by: plop)

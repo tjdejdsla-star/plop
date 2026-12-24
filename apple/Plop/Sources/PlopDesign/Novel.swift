@@ -25,12 +25,20 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case screen
     /// 메모의 "찾아 온 것" 아래에 전에 담은 것을 접어 두기.
     case tips
+    /// 아이폰의 메모 하나에 비슷한 메모, plop 이 읽은 줄거리, 까닭까지 보이기.
+    case kin
+    /// 예약 카드에 지난번에 안 된 것과 지금 하는 중인 것까지 보이기.
+    case health
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
     case models
     /// 아이폰의 잇는 첫 장: "Mac 앱 받기"의 주소를 AirDrop 이나 메시지로 컴퓨터에 보내기.
     case send
+    /// Mac: 살펴보기 칸의 바뀐 것에서 파일마다의 "…"(이 파일만 되돌리기, 이름 복사)과 온 화면으로 "모두 보기".
+    case review
+    /// Mac: 살펴보기 칸의 아래 줄에서 바로 보내기, 저장, 찾기, 다시 하기. 보고 있는 스레드의 결과를 온전한 화면으로 열기.
+    case foot
 
     private static let chosen: Set<Self> = []
 

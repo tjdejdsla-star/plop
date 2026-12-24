@@ -65,7 +65,7 @@ struct MemoDesk: View {
     private func menu(_ memo: Memo) -> [[MenuItem]] {
         let ask = isAsking
             ? MenuItem(say("생각 덧붙이기"), .talk) { isAsking = false } : MenuItem(say("이 메모로 일 맡기기"), .spark) { isAsking = true }
-        return MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(id, .note) }, renames: say("고치기")) { hand.take(id, $0) }.groups + [[ask]]
+        return MemoMenu(memo: memo, plop: plop, open: open, isWhole: true, rename: { hand.take(id, .note) }) { hand.take(id, $0) }.groups + [[ask]]
     }
 }
 

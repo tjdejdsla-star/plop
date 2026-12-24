@@ -4,8 +4,8 @@ import SwiftUI
 public struct GlassButton: View {
     /// main 은 한 화면에 하나, 오른쪽에 둔다.
     public enum Look: Sendable { case plain, main }
-    /// answer 는 카드 위에서도 유리인 답 단추, mid 는 글이 많은 화면 가운데에 놓이는 큰 단추다.
-    public enum Size: Sendable { case small, regular, answer, mid, big }
+    /// chip 은 글 옆에 붙는 한 둘레 낮은 것, answer 는 카드 위에서도 유리인 답 단추, tall 은 카드의 맨 아래에 나란히 서는 그것, mid 는 글이 많은 화면 가운데에 놓이는 큰 단추다.
+    public enum Size: Sendable { case small, chip, regular, answer, tall, mid, big }
 
     private let title: String?
     private let icon: Icon?
@@ -17,7 +17,7 @@ public struct GlassButton: View {
     private let filled: Bool
     private let keys: String?
     private let action: () -> Void
-    @State private var taps = 0
+    @Environment(\.thud) private var thud
     @Environment(\.glassRoom) private var room
     @Environment(\.rowRoom) private var row
 
@@ -57,12 +57,11 @@ public struct GlassButton: View {
 
     public var body: some View {
         let button = Button {
-            taps += 1
+            thud()
             action()
         } label: { face }
-            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer))
+            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer || size == .tall))
             .accessibilityLabel(words)
-            .feel(taps)
         if title == nil { button.tip(words, keys) } else { button }
     }
 
@@ -71,7 +70,7 @@ public struct GlassButton: View {
             HStack(spacing: size == .small ? 5 : 7) {
                 if let icon { Glyph(icon, metric.icon, .semibold) }
                 Text(title)
-                    .type(metric.step, size == .small && (isMac ? look == .plain : !isInRow) ? .medium : .semibold)
+                    .type(metric.step, size == .chip || size == .small && (isMac ? look == .plain : !isInRow) ? .medium : .semibold)
                     .multilineTextAlignment(.center)
                     .lineLimit(wide ? 2 : 1)
                     .minimumScaleFactor(0.8)
@@ -91,9 +90,11 @@ public struct GlassButton: View {
     private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
         case .small: pick((28, isInRow ? 12 : 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 11))
+        case .chip: pick((28, 11, .sub, 11), (30, 12, .sub, 12))
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .answer: (pick(32, 40), 18, .value, 13)
+        case .tall: (pick(40, 50), 14, .value, 15)
         case .mid: pick((40, 20, .action, 13), (52, 14, .action, 15))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
         }
@@ -105,13 +106,13 @@ public struct GlassButton: View {
         let main = look == .main
         #if os(iOS)
         return switch size {
-        case .small: (28, 12, .semibold)
+        case .small, .chip: (28, 12, .semibold)
         case .regular, .answer: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : .regular)
-        case .mid, .big: (58, 20, main ? .semibold : .medium)
+        case .tall, .mid, .big: (58, 20, main ? .semibold : .medium)
         }
         #else
-        let side: CGFloat = switch size { case .small: 28; case .regular, .answer: 32; case .mid, .big: 40 }
-        let glyph: CGFloat = switch size { case .small: 13; case .regular, .answer: 15; case .mid, .big: 17 }
+        let side: CGFloat = switch size { case .small, .chip: 28; case .regular, .answer: 32; case .tall, .mid, .big: 40 }
+        let glyph: CGFloat = switch size { case .small, .chip: 13; case .regular, .answer: 15; case .tall, .mid, .big: 17 }
         return inPanel ? (side, size == .small ? 14 : 16, main ? .semibold : size == .small ? .regular : .medium) : (side, glyph, main ? .semibold : .medium)
         #endif
     }
@@ -121,15 +122,21 @@ public struct GlassButton: View {
 public struct GlassMark: View {
     private let icon: Icon
     @Environment(\.glassRoom) private var room
+    @Environment(\.composerFold) private var fold
 
     public init(_ icon: Icon) { self.icon = icon }
 
     public var body: some View {
-        let mark = Glyph(icon, pick(15, 19), pick(.medium, .regular))
-            .foregroundStyle(Tone.strong)
+        let inPanel = !isMac && room == .panel
+        let mark = Glyph(icon, pick(15, inPanel ? 17 : 19), pick(.medium, .regular))
+            .foregroundStyle(inPanel ? Tone.muted : Tone.strong)
             .frame(width: pick(32, 44), height: pick(32, 44))
             .contentShape(Rectangle())
-        if room == .open { mark.glass(Circle(), interactive: true) } else { mark }
+        if room == .open {
+            mark.glass(Circle(), interactive: true)
+        } else {
+            mark.background(inPanel ? Tone.dip.opacity(1 - fold) : .clear, in: Circle().inset(by: 3 + 2 * fold))
+        }
     }
 }
 

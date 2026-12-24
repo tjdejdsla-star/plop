@@ -40,30 +40,6 @@ extension Receipt.Part {
     }
 }
 
-/// 맡길 때 고른 폴더와 권한. 지나간 것을 보일 뿐이라 여기서 바꾸지 않는다.
-struct ReceiptContext: View {
-    let receipt: Receipt
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let folder = receipt.folder {
-                Text(say("원본")).type(13, .semibold)
-                Text(folder).foregroundStyle(Tone.faint).textSelection(.enabled)
-            }
-            if !receipt.refs.isEmpty {
-                Text(say("참고 폴더")).type(13, .semibold)
-                ForEach(receipt.refs, id: \.self) { path in Text(path).foregroundStyle(Tone.faint).textSelection(.enabled) }
-            }
-            if let level = receipt.level { Text(say("권한 · \(level)")).type(13, .medium) }
-        }
-        .type(13)
-        .foregroundStyle(Tone.text)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-    }
-}
-
 /// 아직 도는 일이 있는 동안 영수증을 새로 읽는다. 걸음은 소식으로 오지 않는다.
 struct ReceiptWatch: ViewModifier {
     let shelf: Shelf<Receipt>
@@ -90,10 +66,10 @@ struct RoomReceipt: View {
     var body: some View {
         let shelf = plop.projects.receipt(id, in: room)
         Leaf(say("요청 #\(id)"), .plain) {
-            Loaded(shelf) { receipt in
+            Loaded(shelf, asLine: Space.side) { receipt in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
-                        if receipt.hasContext { ReceiptContext(receipt: receipt).padding(.horizontal, 12) }
+                        if let basis = receipt.basis { BasisLines(basis).padding(.horizontal, 12) }
                         ForEach(receipt.parts) { card($0) }
                     }
                     .padding(.horizontal, Space.side)

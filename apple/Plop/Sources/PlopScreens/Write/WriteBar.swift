@@ -35,8 +35,6 @@ public struct WriteBar: View {
 extension EnvironmentValues {
     /// 오간 말 아래에 놓인 칸이다. AI 를 고르는 단추는 더하기 안에만 있다.
     @Entry var isInTalk = false
-    /// 아래 탭 바로 위에 놓인 화면이다. 앱의 틀이 알린다.
-    @Entry public var isOverTabs = false
 }
 
 struct WriteBox: View {
@@ -98,7 +96,7 @@ struct WriteBox: View {
             #endif
         }
         .popup(Binding { !picks.hits.isEmpty } set: { if !$0 { picks.close() } }, .above(pick(8, 12))) { PickList(picks: picks, most: most) { take($0) }.keepsKeys() }
-        .padding(.top, pick(pen.target == .home ? 14 : 20, 8))
+        .padding(.top, large == nil ? pick(8, pen.target == .home ? 14 : 20) : 0)
         .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
         .tellsRefusal(pen)
         .onChange(of: pen.text) { heard() }

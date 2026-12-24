@@ -85,7 +85,7 @@ private struct ProjectThread: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ProjectLine(title: row.title, sub: sub, phase: row.phase, ai: row.worker?.ai, isPinned: row.isPinned, isDraft: !row.draft.isEmpty) {
+            ProjectLine(title: row.title, sub: sub, phase: row.phase, ai: row.worker?.ai, isPinned: row.isPinned, thread: row) {
                 go(.thread(row.id))
             }
             .background(Tone.page)
@@ -118,7 +118,7 @@ private struct ProjectLine: View {
     let phase: Bench.Phase
     var ai: AI?
     var isPinned = false
-    var isDraft = false
+    var thread: Bench?
     let action: () -> Void
 
     var body: some View {
@@ -132,7 +132,7 @@ private struct ProjectLine: View {
                     if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(1) }
                 }
                 Spacer(minLength: Space.small)
-                if isDraft { DraftSign() }
+                if let thread { DraftSign(row: thread) }
                 PhaseSign(phase: phase)
             }
             .padding(.leading, ProjectSize.text)

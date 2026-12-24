@@ -80,19 +80,42 @@ private struct OwnSymbols: ViewModifier {
 }
 
 public extension Look {
-    /// 결과 글이 앱의 다른 글과 같은 색과 크기를 쓴다.
+    /// 답과 결과의 글이 앱의 다른 글과 같은 색과 크기를 쓴다.
     static let plop = Look(
         ink: Tone.text, text: Tone.text, soft: Tone.muted, faint: Tone.faint, line: pick(Tone.rule, Tone.line), fill: Tone.fill, paper: Tone.page,
-        body: TypeStep.body.size, radius: 12
+        body: TypeStep.body.size, leading: pick(23 / 15, 25 / 16), radius: 12
     )
 
-    /// 글 문서 한 편.
-    static let paper: Look = {
+    /// 온 화면으로 읽는 문서 한 편.
+    static let sheet: Look = {
         var look = Look.plop
-        (look.body, look.leading) = pick((15, 22 / 15), (15.5, 25.5 / 15.5))
-        look.title = pick(.init(20, .bold), .init(22, .semibold))
-        look.width = pick(730, 760)
-        look.isTight = Taste.isMac
+        (look.body, look.leading) = (15.5, pick(25, 26) / 15.5)
+        look.title = .init(22, .semibold)
         return look
     }()
+
+    /// 접힌 과정 안의 "AI 가 남긴 말".
+    static let said: Look = {
+        var look = Look.plop
+        (look.body, look.leading) = (15, pick(24, 25) / 15)
+        return look
+    }()
+
+    #if os(macOS)
+    /// 살펴보기 칸에서 읽는 글.
+    static let paper: Look = {
+        var look = Look.plop
+        look.title = .init(20, .bold)
+        look.width = 730
+        look.isTight = true
+        return look
+    }()
+
+    /// 맡긴 요청 창에 붙은 결과.
+    static let small: Look = {
+        var look = Look.plop
+        (look.body, look.leading) = (14, 22 / 14)
+        return look
+    }()
+    #endif
 }

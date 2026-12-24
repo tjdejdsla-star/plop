@@ -19,7 +19,7 @@ struct SlideAct: Identifiable {
 }
 
 extension View {
-    /// 줄을 옆으로 밀면 나오는 것(아이폰). name 은 줄이 비켜난 동안 왼쪽에 남는 이름이다. `Lines` 안의 줄에 붙인다.
+    /// 줄을 옆으로 밀면 나오는 것(아이폰. 아이패드는 길게 누르는 메뉴로만). name 은 줄이 비켜난 동안 왼쪽에 남는 이름이다. `Lines` 안의 줄에 붙인다.
     /// Mac 의 목록에는 미는 손짓이 없는데 붙여 두기만 해도 줄마다 시간이 들어서, 거기서는 아무것도 하지 않는다.
     ///
     /// inset 은 줄이 화면 끝에서 들어와 있는 만큼. end 는 단추들의 오른쪽 여백을 따로 정할 때.
@@ -27,7 +27,7 @@ extension View {
     ///     Row(…).slides(row.title) { [SlideAct(say("보관"), .archive) { … }] }
     @ViewBuilder func slides(_ name: String, inset: CGFloat = Space.small, end: CGFloat? = nil, _ acts: () -> [SlideAct]) -> some View {
         #if os(iOS)
-        modifier(SlideRow(name: name, inset: inset, end: end ?? 10 - inset, acts: acts()))
+        if isPhone { modifier(SlideRow(name: name, inset: inset, end: end ?? 10 - inset, acts: acts())) } else { self }
         #else
         self
         #endif
@@ -36,7 +36,7 @@ extension View {
     /// 두 줄로 놓인 칸을 미는 것. 칸이 단추에 밀려 그대로 비켜나고 이름은 남지 않는다.
     @ViewBuilder func tileSlides(_ acts: () -> [SlideAct]) -> some View {
         #if os(iOS)
-        modifier(SlideRow(name: nil, inset: 0, end: 4, acts: acts()))
+        if isPhone { modifier(SlideRow(name: nil, inset: 0, end: 4, acts: acts())) } else { self }
         #else
         self
         #endif
@@ -53,6 +53,8 @@ extension View {
 }
 
 #if os(iOS)
+private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
 /// 단추가 나와 있는 줄. 목록에 하나뿐이라 다른 줄을 밀거나 목록을 굴리면 닫힌다.
 @Observable final class SlideDesk {
     var open: UUID?

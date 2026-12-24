@@ -25,6 +25,7 @@ public struct FindBar: View {
                 .type(.body)
                 .foregroundStyle(Tone.strong)
                 .submitLabel(.search)
+                .autocorrectionDisabled()
                 .focused($typing)
                 .onSubmit(done)
             if !text.isEmpty { ClearButton($text) }

@@ -83,6 +83,7 @@ public struct WordButton: View {
     private let tone: Color
     private let number: String?
     private let action: () -> Void
+    @Environment(\.thud) private var thud
 
     public init(
         _ title: String, _ icon: Icon? = nil, step: TypeStep = .row, weight: Font.Weight = .medium, tone: Color = Tone.muted,
@@ -98,7 +99,7 @@ public struct WordButton: View {
     }
 
     public var body: some View {
-        Button(action: action) {
+        Button { thud(); action() } label: {
             HStack(spacing: 5) {
                 Text(title).type(step, weight).multilineTextAlignment(.leading)
                 if let number { Text(number).type(.tag, .medium).opacity(0.55).accessibilityHidden(true) }

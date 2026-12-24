@@ -8,6 +8,10 @@ struct TipList: View {
     /// 찾는 말. 비어 있으면 모두.
     var word = ""
     @Environment(Plop.self) private var plop
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    /// 담거나 넘긴 카드는 조금 오므라들며 사라진다.
+    private static let leaving = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
 
     var body: some View {
         Loaded(plop.memos.tips) { page in
@@ -17,7 +21,7 @@ struct TipList: View {
                 if fresh.isEmpty {
                     Text(none(page)).type(.value).foregroundStyle(Tone.faint).padding(.top, 28)
                 } else {
-                    VStack(spacing: Space.medium) { ForEach(fresh) { TipCard(tip: $0) } }.padding(.top, Space.large)
+                    VStack(spacing: Space.medium) { ForEach(fresh) { TipCard(tip: $0).transition(Self.leaving) } }.padding(.top, Space.large)
                 }
                 if Novel.tips.isIn, !kept.isEmpty {
                     TipFold(title: say("담은 것 \(kept.count)")) { VStack(spacing: Space.medium) { ForEach(kept) { TipCard(tip: $0, isKept: true) } }.padding(.top, Space.small) }
@@ -26,6 +30,7 @@ struct TipList: View {
                     TipFold(title: say("관심 없음으로 넘긴 것 \(hidden.count)")) { ForEach(hidden) { HiddenTip(tip: $0) } }
                 }
             }
+            .animation(isCalm ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.42), value: fresh.map(\.id))
             .refreshable { await plop.memos.tips.reload() }
         } wait: {
             LinesWait()
@@ -43,7 +48,7 @@ struct TipList: View {
                 ?? say("plop 이 날마다 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요."))
                 .type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            GlassButton(page.isBusy ? say("찾는 중") : say("지금 찾기"), size: .small) { plop.findTips() }.disabled(page.isBusy)
+            GlassButton(page.isBusy ? say("찾는 중") : say("지금 찾기"), size: .chip) { plop.findTips() }.fontWeight(.semibold).disabled(page.isBusy)
         }
     }
 
@@ -61,7 +66,7 @@ private struct TipFold<Inside: View>: View {
     @State private var isOpen = false
 
     var body: some View {
-        Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+        Button { withAnimation(Move.fold(opens: !isOpen)) { isOpen.toggle() } } label: {
             HStack(spacing: 6) {
                 Text(title).type(.sub, .medium).foregroundStyle(Tone.faint)
                 Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 90 : 0))
@@ -126,7 +131,7 @@ private struct TipCard: View {
 
     /// 꾹 누르면 바로 시켜 볼 수 있다.
     private var acts: [[MenuItem]] {
-        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .spark) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
+        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .sparks) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
     }
 
     /// 해 본다면 무엇부터. 시켜 보았으면 그 일로 가는 단추가 있다.

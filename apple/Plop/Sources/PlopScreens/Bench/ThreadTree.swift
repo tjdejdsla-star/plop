@@ -247,7 +247,7 @@ private struct TreeLine: View {
     @Environment(\.here) private var here
 
     var body: some View {
-        line.threadMenu(row, hand).draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
+        line.deskMenu(row, hand).draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
     }
 
     /// 같은 프로젝트에 같은 이름이 또 있으면 번호로 가린다.

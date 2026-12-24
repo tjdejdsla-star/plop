@@ -69,12 +69,17 @@ struct ThreadMenu {
 
     private var look: [MenuItem] {
         [
-            MenuItem(row.isPinned ? say("고정 풀기") : say("맨 위에 고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) },
+            MenuItem(pin, row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) },
             row.phase == .fresh
                 ? MenuItem(say("읽음으로"), .check) { plop.seen(thread: row.id) }
                 : MenuItem(say("안 읽음으로"), .unread) { plop.unseen(thread: row.id) },
             ThreadLines.quiet(row.id, plop),
         ]
+    }
+
+    /// 작업실의 목록에서는 줄을 밀었을 때와 같은 짧은 말로 부른다.
+    private var pin: String {
+        if picks { row.isPinned ? say("고정 해제") : say("고정") } else { row.isPinned ? say("고정 풀기") : say("맨 위에 고정") }
     }
 
     private var change: [MenuItem] {

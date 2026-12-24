@@ -42,6 +42,7 @@ struct AsidePane: View {
             }
         }
         .environment(\.go, Go { studio.goFromAside($0, plop) })
+        .environment(\.jot, Jot { studio.jot($0, about: $1, plop) })
         .tells(told, $telling)
     }
 
@@ -92,26 +93,27 @@ struct AsidePane: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
-            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(seen.job) }.disabled(seen.job == nil)
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(thread, seen.job) }.disabled(seen.job == nil)
             if manner == .detail || look.job != nil {
-                DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
+                DeskButton(look.job == nil ? .pin : .pinned, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
                     studio.aside.hold(look.job == nil ? seen.job : nil, thread)
                 }
                 .disabled(seen.job == nil)
             }
             let owner = line(thread, seen.job)?.id ?? thread
-            DeskButton(.open, studio.thread != owner ? say("스레드 열기") : say("결과 자세히 보기"), size: 13, side: 25) {
-                if studio.thread != owner { studio.go(.thread(owner)) } else if let job = seen.job { studio.goFromAside(.result(job), plop) }
+            let isHere = studio.thread == owner && Novel.foot.isIn
+            DeskButton(.open, isHere ? say("결과 자세히 보기") : say("스레드 열기"), size: 13, side: 25) {
+                if isHere, let job = seen.job { studio.goFromAside(.result(job), plop) } else { studio.go(.thread(owner)) }
             }
-            .disabled(studio.thread == owner && seen.job == nil)
         }
         .padding(.horizontal, 12)
         .deskHead(40)
         .background(Tone.side)
     }
 
-    private func reload(_ job: Int?) {
+    private func reload(_ thread: Int, _ job: Int?) {
         round += 1
+        if studio.aside.look(thread).part == .files { plop.files.walk(in: "thread:\(line(thread, job)?.id ?? thread)").reload() }
         if let job { Task { await plop.work.page(job: job).reload() } }
     }
 
@@ -238,15 +240,9 @@ struct AsidePart: View {
         case .changes:
             if let job = seen.job { ChangesView(job: job) } else { none }
         case .files:
-            if let thread { FolderView("", in: "thread:\(thread)") } else { none }
+            if let thread { FilesDesk(thread: thread) } else { none }
         case .terminal:
-            if let terminal {
-                TerminalView(terminal)
-            } else if let job = seen.job {
-                TerminalView(TerminalView.record(of: job))
-            } else {
-                none
-            }
+            if let thread { TerminalDesk(thread: thread, job: seen.job, chosen: terminal) } else { none }
         }
     }
 

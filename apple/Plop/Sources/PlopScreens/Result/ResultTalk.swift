@@ -76,6 +76,7 @@ struct ReplyStrip: View {
     let title: String
     let close: () -> Void
     private var canClose = true
+    @Environment(\.thud) private var thud
 
     init(title: String, close: @escaping () -> Void) { (self.title, self.close) = (title, close) }
 
@@ -93,7 +94,7 @@ struct ReplyStrip: View {
             Text(title).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
             Spacer(minLength: 4)
             if canClose {
-                Button(action: close) { Glyph(.close, 11, .bold).foregroundStyle(Tone.faint).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                Button { thud(); close() } label: { Glyph(.close, 11, .bold).foregroundStyle(Tone.faint).frame(width: 32, height: 32).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(say("입력칸 닫기"))
             }

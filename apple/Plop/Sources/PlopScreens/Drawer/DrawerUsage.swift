@@ -80,6 +80,8 @@ struct DrawerUsage: View {
             .accessibilityHidden(isShut)
         }
         .padding(.top, 2)
+        .padding(.leading, Space.tight)
+        .padding(.trailing, 2)
         .lively(isShut)
         .lively(isAll)
         .feel([isShut, isAll])
@@ -93,6 +95,7 @@ struct DrawerUsage: View {
                 ViewThatFits(in: .horizontal) {
                     meters(26)
                     meters(12)
+                    Text(say("AI \(use.meters.count)개")).type(.sub).lineLimit(1)
                     Color.clear.frame(width: 0, height: 0)
                 }
                 .opacity(isShut ? 1 : 0)
@@ -105,7 +108,7 @@ struct DrawerUsage: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(say("AI 사용량"))
-        .accessibilityValue(isShut ? say("접힘") : say("펼침"))
+        .accessibilityValue(isShut ? ([say("접힘")] + use.lines.map(\.words)).joined(separator: ", ") : say("펼침"))
     }
 
     private func meters(_ width: CGFloat) -> some View {

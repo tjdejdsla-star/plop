@@ -60,9 +60,11 @@ extension ShowView {
                     Button { isComparing.toggle() } label: { Text(say("전후 비교")).padding(6) }.buttonStyle(DeskStyle(chosen: isComparing))
                 }
                 turns(origin)
-                DeskButton(.share, say("저장하거나 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
-                let groups = menu(origin, points: false)
-                if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
+                if Novel.foot.isIn {
+                    DeskButton(.share, say("저장하거나 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
+                    let groups = menu(origin, points: false)
+                    if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
+                }
             }
         }
     }
@@ -104,7 +106,7 @@ extension ShowView {
         guard let job else { return }
         isPointing = false
         let x = Int((spot.x * device.size.width).rounded()), y = Int((spot.y * device.size.height).rounded())
-        plop.jot(say("작업 #\(job)") + " · \(device.name) \(device.words) · " + say("왼쪽 위에서 (\(x), \(y))") + "\n", about: job)
+        jot(say("작업 #\(job)") + " · \(device.name) \(device.words) · " + say("왼쪽 위에서 (\(x), \(y))") + "\n", about: plop.work.page(job: job).value?.thread)
     }
 }
 

@@ -21,7 +21,9 @@ import UserNotifications
 
     @Test func each_button_knows_what_to_do() {
         #expect(NoticeReply(.did, info)?.call.path == "/mine/m3" && NoticeReply(.retry, info)?.call.path == "/jobs/7/retry" && NoticeReply(.close, info)?.call.path == "/msg/9/read")
-        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, info) == nil && NoticeReply(.allow, [:]) == nil)
+        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, ["jobID": 7]) == nil && NoticeReply(.allow, [:]) == nil)
+        // 열어 본 말은 읽었다고 알리되, 못 가도 말하지 않는다
+        #expect(NoticeReply(.view, info)?.call.path == "/msg/9/read" && NoticeReply(.view, info)?.isQuiet == true && NoticeReply(.say, info, text: "네")?.isQuiet == false)
     }
 
     @Test func allowing_asks_for_the_phone_to_be_unlocked() throws {
@@ -32,7 +34,7 @@ import UserNotifications
             #expect(action.options.contains(.authenticationRequired))
         }
         #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE", "HUB_ALLOW"])
-        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_DENY"])
+        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE"])
     }
 
     private func body(_ reply: NoticeReply?) -> JSON? { reply?.call.body.flatMap { JSON(reading: $0) } }

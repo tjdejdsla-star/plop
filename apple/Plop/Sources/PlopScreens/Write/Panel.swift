@@ -1,7 +1,7 @@
 import PlopDesign
 import SwiftUI
 
-/// 누른 단추 옆에 뜨는 작은 판. 줄을 누르면 닫히지 않고 다음 장으로 넘어갈 수 있다. 한 번 고르고 닫히는 것은 `MenuList` 를 쓴다.
+/// 누른 단추 옆에 뜨는 작은 판. 줄을 누르면 닫히지 않고 다음 장으로 넘어갈 수 있다. 한 번 고르고 닫히는 것은 시스템의 `Menu` 를 쓴다.
 struct Panel<Content: View>: View {
     private let title: String?
     private let back: (() -> Void)?

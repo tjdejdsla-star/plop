@@ -6,7 +6,7 @@ public struct PillButton: View {
     private let words: String
     private let isMain: Bool
     private let action: () -> Void
-    @State private var taps = 0
+    @Environment(\.thud) private var thud
     @Environment(\.isEnabled) private var isEnabled
 
     public init(_ words: String, isMain: Bool = false, action: @escaping () -> Void) {
@@ -20,12 +20,11 @@ public struct PillButton: View {
         GlassButton(words, nil, isMain ? .main : .plain, size: .small, action: action)
         #else
         Button {
-            taps += 1
+            thud()
             action()
         } label: { face }
             .buttonStyle(PillPress())
             .opacity(isEnabled ? 1 : 0.35)
-            .feel(taps)
             .fixedSize()
         #endif
     }

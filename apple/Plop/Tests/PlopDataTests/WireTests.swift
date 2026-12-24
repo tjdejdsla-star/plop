@@ -207,7 +207,9 @@ import Testing
         ]
         guard case .sent(_, let lines, _, let receipt?, _) = Room.list(.array([sent])).first else { Issue.record("영수증이 없다"); return }
         #expect(lines.map(\.phase) == [.done, .waiting])
-        #expect(receipt.id == 5 && receipt.done == 1 && receipt.isGoing && receipt.folder == "~/여행" && receipt.level == Level.auto.name)
+        #expect(receipt.id == 5 && receipt.done == 1 && receipt.isGoing)
+        #expect(receipt.basis?.folder == "~/여행" && receipt.basis?.refs == ["~/사진"] && receipt.basis?.level == .auto)
+        #expect(WorkFolder(["path": "/집/문서/여행", "short": "~/문서/여행"])?.short == "~/문서/여행")
         #expect(receipt.parts.map(\.state) == [.over, .waiting] && receipt.parts[0].engine == .claude)
     }
 

@@ -13,7 +13,7 @@ public struct ProjectsView: View {
         #if os(macOS)
         ProjectsDesk()
         #else
-        Leaf(say("프로젝트"), .plain) { Loaded(plop.projects.cards) { ProjectList(all: $0) } wait: { LinesWait() } }
+        Leaf(say("프로젝트"), .plain) { Loaded(plop.projects.cards, asLine: Space.medium) { ProjectList(all: $0) } wait: { LinesWait() } }
         #endif
     }
 }

@@ -45,6 +45,8 @@ struct OverWindow: View {
                 case .note(let name): NoteWindow(name, close: close).overFrame(width(495, room))
                 case .wide(let target): if let plop { WideWindow(plop.pens[target], close: close).overFrame(width(840, room)) }
                 case .look(let target): if let plop { LookWindow(plop.pens[target], close: close).overFrame(width(620, room)) }
+                case .edit(let path, let root, _):
+                    PaperWindow(path, in: root, close: close).frame(width: width(840, room)).overDialog()
                 case .settings(let place):
                     SettingsSheet(studio: studio, place: place)
                         .environment(\.isSettingTight, room.width - 48 < 760)
@@ -66,7 +68,7 @@ struct OverWindow: View {
     private func width(_ usual: CGFloat, _ room: CGSize) -> CGFloat { min(usual, max(275, room.width - 44)) }
 
     private var isSettings: Bool { if case .settings = over { true } else { false } }
-    private func close() { studio.over = nil }
+    private func close() { if case .edit(_, _, isInside: true) = over { studio.over = .aside } else { studio.over = nil } }
 
     /// 다른 데를 보다가 연 창이면 그 프로젝트의 방을 뒤에 편다.
     private func stand() {

@@ -33,6 +33,7 @@ public struct ShowView: View {
     @State var fit: CGFloat = 1
     @State var isComparing = false
     @Environment(\.leafFoot) var leafFoot
+    @Environment(\.jot) var jot
     #endif
 
     public var body: some View {

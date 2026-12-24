@@ -4,15 +4,21 @@ import SwiftUI
 
 /// 서랍의 큰 자리들. 자주 가는 둘만 보이고 나머지는 "더 보기"에 접혀 있다.
 struct DrawerMenu: View {
+    let isShown: Bool
+    let lead: String?
     @State private var isOpen = false
-    /// 한 번 펼치기 전에는 만들지 않는다.
+    /// 처음 펼칠 때 멈칫하지 않게, 서랍이 다 열린 뒤 접힌 채로 미리 놓는다.
     @State private var isBuilt = false
+    @AppStorage("drawer.project") private var project = ""
     @Environment(\.stand) private var stand
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
-    #if DEBUG
-    init() { (_isOpen, _isBuilt) = (State(initialValue: Trial.showsMore), State(initialValue: Trial.showsMore)) }
-    #endif
+    init(isShown: Bool, lead: String?) {
+        (self.isShown, self.lead) = (isShown, lead)
+        #if DEBUG
+        (_isOpen, _isBuilt) = (State(initialValue: Trial.showsMore), State(initialValue: Trial.showsMore))
+        #endif
+    }
 
     var body: some View {
         DrawerRow(say("프로젝트"), .project) { stand(.projects) }
@@ -28,6 +34,12 @@ struct DrawerMenu: View {
                 .accessibilityHidden(!isOpen)
         }
         .lively(isOpen)
+        .onChange(of: lead, initial: true) { if let lead { (isBuilt, isOpen, project) = (true, true, lead) } }
+        .task(id: isShown) {
+            guard isShown, !isBuilt else { return }
+            try? await Task.sleep(for: .milliseconds(430))
+            if !Task.isCancelled { isBuilt = true }
+        }
     }
 
     private var more: some View {
@@ -58,7 +70,7 @@ private struct DrawerMore: View {
 
     var body: some View {
         let memos = plop.memos.counts
-        DrawerRow(say("메모"), .memo, count: memos.fresh + memos.out) { stand(.memos) }
+        DrawerRow(say("메모"), .memo, count: memos.fresh + (memos.out == nil ? 0 : 1)) { stand(.memos) }
         DrawerRow(say("만든 것"), .made, count: plop.work.outcomes.count { $0.isFresh && ($0.file != nil || $0.thumb != nil) }) { stand(.made) }
         DrawerRow(say("자동화"), .auto, count: broken) { stand(.auto(.last)) }.task { await plop.auto.addons.watch() }
         if let use = DrawerUse(plop.settings.usage) {
@@ -69,9 +81,9 @@ private struct DrawerMore: View {
         DrawerProjects()
     }
 
-    /// 켜 두었는데 지난번에 안 된 예약과 기능.
+    /// 켜 두었는데 지난번에 안 된 기능(과 예약).
     private var broken: Int {
-        plop.auto.bookings.count { $0.isOn && $0.health == .failed }
+        (Novel.health.isIn ? plop.auto.bookings.count { $0.isOn && $0.health == .failed } : 0)
             + (plop.auto.addons.value ?? []).count { $0.isOn && ($0.error != nil || $0.last?.isGood == false) }
     }
 }

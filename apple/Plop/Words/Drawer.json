@@ -27,5 +27,6 @@
   "전송 실패": "Not sent",
   "처음 해 볼 것 닫기": "Dismiss first steps",
   "프로젝트 열기": "Open Project",
-  "프로젝트별 보기": "By Project"
+  "프로젝트별 보기": "By Project",
+  "AI %lld개": "%lld AIs"
 }

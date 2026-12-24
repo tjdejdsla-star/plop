@@ -9,17 +9,17 @@ struct DrawerThreads: View {
 
     var body: some View {
         let shelf = plop.threads.recent
-        DrawerPiles(chats: shelf.value ?? [], isKnown: shelf.value != nil, failed: shelf.value == nil && shelf.fault != nil) { shelf.refresh() }
+        DrawerPiles(chats: shelf.value ?? [], isKnown: shelf.value != nil, failed: shelf.value == nil && shelf.fault != nil) { await shelf.reload() }
     }
 }
 
 private struct DrawerPiles: View {
     private let pinned: [DrawerLine], recent: [DrawerLine]
     private let isKnown: Bool, failed: Bool
-    private let again: () -> Void
+    private let again: () async -> Void
     @Environment(\.go) private var go
 
-    init(chats: [Chat], isKnown: Bool, failed: Bool, again: @escaping () -> Void) {
+    init(chats: [Chat], isKnown: Bool, failed: Bool, again: @escaping () async -> Void) {
         let lines = DrawerLine.all(chats)
         (pinned, recent) = (lines.filter(\.chat.isPinned), lines.filter { !$0.chat.isPinned })
         (self.isKnown, self.failed, self.again) = (isKnown, failed, again)
@@ -45,32 +45,11 @@ private struct DrawerPiles: View {
             .buttonStyle(.plain)
         }
         .padding(.top, 10)
-        if failed { DrawerFault(again: again) }
+        if failed { MissedLine(again: again) }
         // "더 보기"를 접을 때 곧바로 드러나는 앞의 줄들은 미리 놓고, 화면 밖의 것만 가까워질 때 만든다
         ForEach(recent.prefix(12)) { DrawerThread(line: $0) }
         if recent.count > 12 { LazyVStack(alignment: .leading, spacing: 0) { ForEach(recent.dropFirst(12)) { DrawerThread(line: $0) } } }
         if isKnown, recent.isEmpty { Text(say("스레드 없음")).type(.plain).foregroundStyle(Tone.faint).padding(.vertical, Space.medium) }
-    }
-}
-
-/// 목록을 가져오지 못했을 때 그 자리에만 한 줄.
-private struct DrawerFault: View {
-    let again: () -> Void
-
-    var body: some View {
-        Button(action: again) {
-            HStack(spacing: 6) {
-                Text(say("불러오지 못했어요"))
-                Text("·")
-                Text(say("다시")).fontWeight(.semibold).foregroundStyle(Tone.strong)
-            }
-            .type(.row)
-            .foregroundStyle(Tone.faint)
-            .frame(minHeight: Extent.row)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(say("불러오지 못했어요. 다시 불러오기"))
     }
 }
 
@@ -113,7 +92,7 @@ private struct DrawerThread: View {
                 .buttonStyle(.plain)
                 .heldMenu {
                     [[MenuItem(chat.isPinned ? say("고정 풀기") : say("맨 위에 고정"), chat.isPinned ? .unpin : .pin) { plop.pin(thread: chat.id, !chat.isPinned) }]
-                        + (chat.project.map { name in [MenuItem(say("프로젝트 열기"), .project) { go(.room(name)) }] } ?? [])]
+                        + (chat.project.map { name in [MenuItem(say("프로젝트 열기"), .project) { stand(.room(name)) }] } ?? [])]
                 }
             if isOpen { DrawerShows(line: line).padding(.leading, 6).padding(.bottom, 10).transition(.opacity.combined(with: .offset(y: -6))) }
         }
