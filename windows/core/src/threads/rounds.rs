@@ -90,9 +90,8 @@ impl History {
     fn starts(&self, j: &Row) -> Vec<Round> {
         let mut out = vec![Round { start: j.f("created"), ..Round::default() }];
         for r in self.records[j.i("id").to_string()].as_array().into_iter().flatten().filter(|r| truthy(&r["at"])) {
-            let text = st(&r["text"]);
-            let mine = r["mine"] != false && !text.starts_with('[');
-            out.push(Round { start: num(&r["at"]), text: text.into(), title: st(&r["title"]).into(), mine, ..Round::default() });
+            let mine = r["mine"] == true; // 표시가 없는 옛 차례는 plop 이 쓴 지시문이다
+            out.push(Round { start: num(&r["at"]), text: st(&r["text"]).into(), title: st(&r["title"]).into(), mine, ..Round::default() });
         }
         let notes = j.json("notes");
         for n in notes.as_array().into_iter().flatten().filter(|n| st(&n["t"]).starts_with(ROUND_NOTE)) {
@@ -100,7 +99,7 @@ impl History {
             let at = num(&n["at"]);
             if at > 0.0 && !out.iter().any(|r| (r.start - at).abs() < 30.0) {
                 let text = st(&n["t"]).split_once(':').map_or(st(&n["t"]), |(_, t)| t).trim();
-                out.push(Round { start: at, text: text.into(), mine: !text.starts_with('['), ..Round::default() });
+                out.push(Round { start: at, text: text.into(), ..Round::default() });
             }
         }
         out.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -189,12 +188,6 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
             ("d", j.of("finished").unwrap_or(r.start))
         }
         (None, "canceled") if j.b("summary") || j.b("path") => ("d", j.of("finished").unwrap_or(r.start)),
-        (None, "canceled") if last && !j.b("error") => {
-            for (k, v) in [("failed", json!(true)), ("stopped", json!(true)), ("now", json!("멈췄어요"))] {
-                out[k] = v;
-            }
-            ("d", j.of("finished").unwrap_or(r.start))
-        }
         (None, "queued") => ("w", r.start),
         (None, "waiting") => ("m", r.start),
         _ => return None,

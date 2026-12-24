@@ -164,9 +164,7 @@ impl<'a> Lay<'a> {
         self.handed(&it);
         let Some(j) = self.desk.page.job(int(&it["job"])) else { return };
         if it["s"] == "d" {
-            if it["stopped"] == true {
-                self.out.push(it); // 결과 없이 멈춘 일: '다시 하기'가 붙은 한 줄
-            } else if it["failed"] == true && j.s("status") == "failed" {
+            if it["failed"] == true && j.s("status") == "failed" {
                 // 까닭과 '다시 하기'를 내 차례 카드가 말하는 동안에는 그것 하나만
                 if self.desk.need != format!("job:{}", j.i("id")) {
                     self.out.push(self.desk.failed(j, &it));

@@ -3,7 +3,7 @@
 //! 파이썬 판은 여러 조각이 겹겹이 감싸 만들던 답이다(dispatch.thread_items → flow.flow_items → talkreply → roundlog → cardrole).
 //! 여기서는 한 번 읽은 자료로 차례대로 만든다: 말과 일 → 답한 물음 끼우기 → 진행 줄 끼우기 → 결과 카드로 바꾸기.
 use super::card::{card, must};
-use super::page::{halted, marks, select, visible, Page};
+use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
 use super::text::{ask_text, bubble, plain, process, report};
 use super::{finish, lay, results, who};
@@ -23,9 +23,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let with_cards = rq.q("steps") == Some("3");
     let three = with_cards && rq.q("cards") == Some("3");
     let waits = matches!(rq.q("steps"), Some("2" | "3"));
-    let halted = page.raw(id).iter().filter(|j| halted(j));
-    let steps =
-        jobs.iter().copied().chain(halted).flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
+    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
     let mut items = rounds::place(items, steps);
     if with_cards {
         let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
@@ -210,21 +208,15 @@ impl Items<'_> {
         if row.s("kind") != "talk" || row.v("id").is_null() {
             return;
         }
-        let refs = job_refs(row.v("extra"));
-        let away: Vec<i64> = refs.iter().copied().filter(|j| self.home_of(*j) != self.thread).collect();
-        if !away.is_empty() && away.len() == refs.len() {
+        let (away, here): (Vec<i64>, Vec<i64>) = job_refs(row.v("extra")).into_iter().partition(|j| self.home_of(*j) != self.thread);
+        if !away.is_empty() && here.is_empty() {
             self.drop_asked(i, &away);
         }
+        away.iter().for_each(|job| self.relay(*job, row));
         let before = self.out.len();
-        for job in &refs {
-            if away.contains(job) {
-                self.relay(*job, row)
-            } else {
-                self.job(*job)
-            }
-        }
+        here.iter().for_each(|job| self.job(*job));
         // "~할게요" 한 줄은 그 일보다 먼저
-        if away.is_empty() && self.out.len() > before && refs.iter().any(|j| self.tl.born.get(j) == Some(&row.i("id"))) {
+        if self.out.len() > before && here.iter().any(|j| self.tl.born.get(j) == Some(&row.i("id"))) {
             self.out.insert(before, talk(row, self.tl));
         }
         match relocated(row.v("extra")) {
@@ -239,7 +231,7 @@ impl Items<'_> {
     }
 
     fn job(&mut self, id: i64) {
-        let Some(j) = self.tl.jobs.get(&id).filter(|j| visible(j) || halted(j)) else { return };
+        let Some(j) = self.tl.jobs.get(&id).filter(|j| visible(j)) else { return };
         if self.shown.insert(id) {
             let mut card = job(self.s, j, self.tl.runs.get(&id).map(Vec::as_slice).unwrap_or(&[]));
             if self.tl.born.contains_key(&id) {
