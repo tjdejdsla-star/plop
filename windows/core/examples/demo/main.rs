@@ -18,6 +18,7 @@ cargo run --example demo --features practice -- <빈 폴더> [포트] [옵션]
   --lang ko|en        글의 언어(기본 ko)
   --empty             아무것도 없는 처음 켠 상태. AI 는 로그인·설치가 남아 있다
   --many              스레드 300개와 긴 목록
+  --pro               과정을 자세히 보는 것으로(전문가용 줄까지 보인다)
   --speed N           가짜 AI 의 빠르기(기본 1, 10 이면 열 배 빠르게, 0 이면 시작한 채 멈춰 있음)
   --clock HH:MM       늘 이 시각에 켜진 것처럼(\"2026-10-15 14:20\" 처럼 날짜까지 적어도 된다)
   --ai mixed|ready|new  AI 연결 상태(기본 mixed: Codex 만 로그인이 남음)
