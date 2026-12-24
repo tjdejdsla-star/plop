@@ -136,7 +136,6 @@ nonisolated struct Dress: Hashable, Sendable {
     var face: Face
     var tone: Tone
     var strike = false
-    var underline = false
     var marked = false
     /// 위첨자와 아래첨자
     var lift: CGFloat = 0
@@ -165,7 +164,8 @@ nonisolated struct Dress: Hashable, Sendable {
             face.size = (base.size * 0.7).rounded()
         }
         marked = style.contains(.marked)
-        underline = link
+        // 링크는 밑줄 없이 글보다 짙게만
+        if link { self.tone = .ink }
     }
 }
 
@@ -181,7 +181,6 @@ extension Setting {
             part.foregroundColor = color(d.tone)
             part.tracking = d.face.tracking
             if d.strike { part.strikethroughStyle = Text.LineStyle(pattern: .solid, color: look.faint) }
-            if d.underline { part.underlineStyle = Text.LineStyle(pattern: .solid, color: look.faint) }
             if d.lift != 0 { part.baselineOffset = d.lift }
             if d.marked { part.backgroundColor = look.mark }
             if let url { part.link = url }

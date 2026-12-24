@@ -100,7 +100,7 @@ nonisolated extension InlineReader {
         let text = b.text(r), mail = !text.contains(":") && text.contains("@")
         guard mail || text.hasPrefix("http") || text.hasPrefix("mailto:") else { return nil }
         nodes.append(Node(range: out.count..<out.count, sealed: true))
-        push(Address.short(text), sealed: true)
+        push(text, sealed: true)
         links.append(Link(from: nodes.count - 1, to: nodes.count, target: mail ? "mailto:" + text : text))
         return r.upperBound + 1
     }

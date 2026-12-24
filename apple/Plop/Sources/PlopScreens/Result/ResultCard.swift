@@ -260,6 +260,7 @@ struct LineRow: View {
 
     /// 더 볼 것이 있는 줄: 올린 PR, 원본과 겹친 자리.
     private var look: (name: String, place: Place)? {
+        guard Novel.review.isIn else { return nil }
         if line.id.hasPrefix("pr") { return (say("PR 보기"), .pull(job)) }
         return line.id.hasPrefix("merge") && line.state == .held ? (say("겹친 자리"), .clash(job)) : nil
     }

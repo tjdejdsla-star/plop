@@ -169,10 +169,6 @@ struct ProseText {
                 look[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
                 look[.strikethroughColor] = palette.faint
             }
-            if d.underline {
-                look[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                look[.underlineColor] = palette.faint
-            }
             if d.lift != 0 {
                 look[.baselineOffset] = d.lift
                 look[.init(kCTBaselineOffsetAttributeName as String)] = d.lift

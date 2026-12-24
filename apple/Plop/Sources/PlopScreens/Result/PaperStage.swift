@@ -84,7 +84,7 @@ struct TextStage: View {
             switch reading {
             case .writing(let writing): page(writing)
             case .raw(let pieces): RawPage(pieces: pieces)
-            case .some(.none): Blank(say("이 파일은 글로 미리 볼 수 없어요. 내려받아 여세요."), .text).frame(maxHeight: .infinity)
+            case .some(.none): sealed.frame(maxHeight: .infinity)
             case nil:
                 if let fault {
                     StageFault(words: fault.fileLine) { await load() }.frame(maxHeight: .infinity)
@@ -98,6 +98,17 @@ struct TextStage: View {
         .onChange(of: word) { if case .writing(let writing) = reading { finder.look(for: word, in: writing) } }
         .task(id: media) { await load() }
     }
+
+    /// 글이 아니라 여기서는 못 보는 파일.
+    @ViewBuilder private var sealed: some View {
+        #if os(macOS)
+        if let source { SealedFile(show: source) } else { cannot }
+        #else
+        cannot
+        #endif
+    }
+
+    private var cannot: some View { Blank(say("이 파일은 글로 미리 볼 수 없어요. 내려받아 여세요."), .text) }
 
     private func page(_ writing: Writing) -> some View {
         Page(writing, title: title, finder: finder) {
@@ -156,6 +167,17 @@ private struct OpenFile: View {
 
     var body: some View {
         DeskPill(say("파일 열기")) { Task { file = await plop.file(of: show) } }.quickLookPreview($file)
+    }
+}
+
+/// 살펴보기 칸에서 미리 볼 수 없는 파일: 이름과 여는 단추.
+private struct SealedFile: View {
+    let show: Show
+    @State private var file: URL?
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        DeskEmpty(show.name ?? say("파일"), .file, say("파일 열기")) { Task { file = await plop.file(of: show) } }.quickLookPreview($file)
     }
 }
 #endif

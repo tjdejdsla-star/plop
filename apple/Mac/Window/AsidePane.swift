@@ -93,7 +93,7 @@ struct AsidePane: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
-            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(thread, seen.job) }.disabled(seen.job == nil)
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { reload(thread, seen.job) }
             if manner == .detail || look.job != nil {
                 DeskButton(look.job == nil ? .pin : .pinned, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
                     studio.aside.hold(look.job == nil ? seen.job : nil, thread)
