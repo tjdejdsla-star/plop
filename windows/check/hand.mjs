@@ -188,18 +188,25 @@ export class Hand {
   /// 지금 있는 스레드(GET /threads 의 줄).
   async threads() { return (await this.get('/threads')).threads; }
 
-  /// 한 줄을 맡기고, 새로 생긴 스레드가 그 꼴이 될 때까지 기다린다. want: 'new' 끝났고 아직 안 봄, 'done' 끝났고 봄(열려 있던 화면이 바로 읽음), 'run' 하는 중, 'me' 내 차례.
-  async give(text, { want = ['new', 'done'], seconds = 40, ...more } = {}) {
+  /// 한 줄을 맡기고, 새로 생긴 스레드가 그 꼴이 될 때까지 기다린다. want: 'new' 끝났음, 'run' 하는 중, 'me' 내 차례.
+  async give(text, { want = 'new', seconds = 40, ...more } = {}) {
     const had = new Set((await this.threads()).map(l => l.id));
     await this.post('/capture', { text, from: 'windows', ...more });
     const fresh = await until(async () => (await this.threads()).find(l => !had.has(l.id)), `스레드가 생기지 않아요: ${text}`, seconds);
     return this.phase(fresh.id, want, seconds);
   }
 
-  /// 그 스레드가 그 꼴이 될 때까지.
+  /// 그 스레드가 그 꼴이 될 때까지. 열려 있던 화면은 끝난 일을 바로 읽어 'new' 를 'done' 으로 바꾸므로 그것도 끝난 것으로 친다.
+  /// 다만 이어 시킨 일은 앞에서 끝난 채일 수 있어, 도는 것을 보았거나 5초 동안 그대로일 때만이다.
   phase(id, want, seconds = 40) {
-    let now;
-    return until(async () => (now = (await this.threads()).find(l => l.id === id))?.phase && [want].flat().includes(now.phase) && now, () => `스레드 ${id} 이 ${want} 가 되지 않아요(지금 ${now?.phase})`, seconds);
+    const from = Date.now();
+    let now, ran = false;
+    return until(async () => {
+      now = (await this.threads()).find(l => l.id === id);
+      ran ||= !!now && now.phase !== 'done';
+      const read = want === 'new' && now?.phase === 'done' && (ran || Date.now() - from > 5000);
+      return (now?.phase === want || read) && now;
+    }, () => `스레드 ${id} 이 ${want} 가 되지 않아요(지금 ${now?.phase})`, seconds);
   }
 }
 
