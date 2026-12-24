@@ -4561,16 +4561,6 @@
         }
       }
     },
-    "그 폴더를 아는 채로 일해요. 없으면 넘어가도 돼요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "plop will work knowing what’s in it. Skip if you don’t have one"
-          }
-        }
-      }
-    },
     "그대로 두기": {
       "localizations": {
         "en": {
@@ -5431,16 +5421,6 @@
         }
       }
     },
-    "끝나면 알려 드릴까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Want to hear when it’s done?"
-          }
-        }
-      }
-    },
     "끝난 스레드를 보관하면 작업실이 가벼워져요": {
       "localizations": {
         "en": {
@@ -6267,16 +6247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Always loaded tools use more tokens"
-          }
-        }
-      }
-    },
-    "다 됐어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All done"
           }
         }
       }
@@ -8297,16 +8267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in or API key"
-          }
-        }
-      }
-    },
-    "로그인만 하면 돼요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Just sign in"
           }
         }
       }
@@ -10523,16 +10483,6 @@
         }
       }
     },
-    "밖에서도 맡기고, 물음에 답할 수 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand over jobs and answer questions on the go"
-          }
-        }
-      }
-    },
     "밖에서도 보기": {
       "localizations": {
         "en": {
@@ -12185,16 +12135,6 @@
         }
       }
     },
-    "새로 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search Again"
-          }
-        }
-      }
-    },
     "새로 찾아 온 것이 없어요. 다시 찾아볼게요.": {
       "localizations": {
         "en": {
@@ -12685,16 +12625,6 @@
         }
       }
     },
-    "스레드, 메모, 프로젝트와 이어 둔 폰까지 가져와요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Threads, notes, projects, and even your paired phone"
-          }
-        }
-      }
-    },
     "스레드도 함께 지워요. 최근 삭제된 항목에서 되살릴 수 있어요": {
       "localizations": {
         "en": {
@@ -12905,6 +12835,16 @@
         }
       }
     },
+    "시작했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started"
+          }
+        }
+      }
+    },
     "시키는 말": {
       "localizations": {
         "en": {
@@ -13001,16 +12941,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run"
-          }
-        }
-      }
-    },
-    "써 보기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try It"
           }
         }
       }
@@ -13135,16 +13065,6 @@
         }
       }
     },
-    "쓰던 것을 그대로 가져올까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bring over what you had?"
-          }
-        }
-      }
-    },
     "쓰지 않기": {
       "localizations": {
         "en": {
@@ -13225,16 +13145,6 @@
         }
       }
     },
-    "쓸 AI 를 이어 주세요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect an AI"
-          }
-        }
-      }
-    },
     "쓸 곳": {
       "localizations": {
         "en": {
@@ -13301,16 +13211,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could be better"
-          }
-        }
-      }
-    },
-    "아이디어만 똑, 나머지는 알아서": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drop an idea. plop does the rest."
           }
         }
       }
@@ -13791,16 +13691,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notification preview, %@, %@"
-          }
-        }
-      }
-    },
-    "알림 받기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on notifications"
           }
         }
       }
@@ -16545,16 +16435,6 @@
         }
       }
     },
-    "이미 쓰는 구독을 그대로 써요. 하나만 있어도 돼요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It uses the subscription you already have. One is enough"
-          }
-        }
-      }
-    },
     "이미 연결한 Mac이에요. 새 연결로 바뀌어요.": {
       "localizations": {
         "en": {
@@ -16861,16 +16741,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Will send when connected"
-          }
-        }
-      }
-    },
-    "이어짐": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected"
           }
         }
       }
@@ -17493,16 +17363,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved phrases"
-          }
-        }
-      }
-    },
-    "자주 일하는 폴더가 있나요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Have a folder you work in?"
           }
         }
       }
@@ -19047,26 +18907,6 @@
         }
       }
     },
-    "창을 닫아도 메뉴 막대의 물방울이 남아 있고, 로그인하면 함께 켜져요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close the window and the drop stays in the menu bar. plop opens when you log in"
-          }
-        }
-      }
-    },
-    "창을 닫아도 일은 이어져요. 고를 것이 생기거나 일이 끝날 때만 알려요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jobs keep going with the window closed. We’ll only tell you when there’s a choice to make or a job is done"
-          }
-        }
-      }
-    },
     "찾고 있어요. 다 찾으면 여기에 둘게요.": {
       "localizations": {
         "en": {
@@ -20595,16 +20435,6 @@
         }
       }
     },
-    "폰에서도 이어서 쓸까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use it on your phone too?"
-          }
-        }
-      }
-    },
     "폰으로 찍을 QR": {
       "localizations": {
         "en": {
@@ -20681,16 +20511,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder"
-          }
-        }
-      }
-    },
-    "폴더 고르기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Folder"
           }
         }
       }
@@ -21165,16 +20985,6 @@
         }
       }
     },
-    "필요할 때 쓰게 열어 둘까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Give plop access for when it’s needed?"
-          }
-        }
-      }
-    },
     "필요할 때만": {
       "localizations": {
         "en": {
@@ -21191,16 +21001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Working on it"
-          }
-        }
-      }
-    },
-    "하나 더 고르기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Another"
           }
         }
       }
@@ -21463,16 +21263,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick Line"
-          }
-        }
-      }
-    },
-    "한 줄 적으면 이 컴퓨터의 AI 가 하고, 고를 것이 생기면 물어봐요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write one line and the AI on this computer does it, asking when there’s a choice"
           }
         }
       }

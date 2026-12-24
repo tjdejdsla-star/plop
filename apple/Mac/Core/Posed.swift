@@ -9,21 +9,18 @@ import SwiftUI
 ///
 ///     tools/shot.sh mac out/bar          signs · island · island-open · going · going-open · quick · quick-answer · trouble · update
 ///                                        quick-answer 가 보낼 말은 EXTRA="-say 시험"
-///     tools/shot.sh mac out/first-ai     첫 실행의 장면(`FirstGuide.Step`)
+///     tools/shot.sh mac out/first        첫 실행의 한 장
 struct Posed: View {
-    private enum Pose: String { case bar, signs, island, islandOpen = "island-open", going, goingOpen = "going-open", quick, quickAnswer = "quick-answer", trouble, update }
-    private let pose: Pose?
-    private let step: FirstGuide.Step?
+    private enum Pose: String { case bar, signs, island, islandOpen = "island-open", going, goingOpen = "going-open", quick, quickAnswer = "quick-answer", trouble, update, first }
+    private let pose: Pose
     private let computers: Computers
     /// 큰 창에서 열었을 자리. 여기에는 큰 창이 없어 글로 보인다.
     @State private var went: String?
 
     init?(_ name: String, _ computers: Computers) {
         guard name.hasPrefix("out/") else { return nil }
-        let name = String(name.dropFirst(4))
-        pose = Pose(rawValue: name)
-        step = name.hasPrefix("first-") ? FirstGuide.Step(rawValue: String(name.dropFirst(6))) : nil
-        if pose == nil, step == nil { return nil }
+        guard let pose = Pose(rawValue: String(name.dropFirst(4))) else { return nil }
+        self.pose = pose
         self.computers = computers
     }
 
@@ -39,7 +36,7 @@ struct Posed: View {
             case .going: IslandHold(computers: computers, isOpen: false, isQuiet: true, show: go)
             case .goingOpen: IslandHold(computers: computers, isOpen: true, isQuiet: true, show: go)
             case .update: if let plop = computers.plop { SettingView(.update).furnished(by: plop).environment(Self.newer).task { await Self.newer.look(takesPreview: false) } }
-            case nil: if let plop = computers.plop, let step { FirstGuide(plop: plop, at: step, done: { went = "첫 화면" }).furnished(by: plop) }
+            case .first: if let plop = computers.plop { FirstSheet(plop: plop, skip: { went = "둘러보기" }, done: { went = "첫 화면" }).furnished(by: plop) }
             case .quickAnswer: QuickView(state: Self.asking, computers: computers, show: go).padding(.top, Space.wide).task { await ask() }
             case .quick: QuickView(state: Quick.State(isShown: true), computers: computers, show: go).padding(.top, Space.wide)
             }

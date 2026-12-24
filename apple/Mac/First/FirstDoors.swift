@@ -7,16 +7,13 @@ import SwiftUI
 /// macOS 가 막아 둔 것 가운데 자주 쓰는 셋. 왜 필요한지 말하고, 여는 단추를 두고, 켜지면 스스로 안다.
 struct FirstDoors: View {
     let plop: Plop
-    let next: () -> Void
     /// 방금 시스템 설정을 연 것. 켜지는지 잠깐 지켜본다.
     @State private var asked: Access.Door?
 
     var body: some View {
         let access = plop.settings.access.value
-        let isDone = access.map { access in Self.doors.allSatisfy { access.isOpen($0) } } ?? false
-        StartScene(say("필요할 때 쓰게 열어 둘까요?"), sub: say("지금 켜지 않아도 돼요. 필요한 일이 생기면 그때 다시 물어요")) {
-            StartMark(.shield)
-        } middle: {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(say("지금 켜지 않아도 돼요. 필요한 일이 생기면 그때 다시 물어요")).type(12).foregroundStyle(Tone.faint).padding(.horizontal, 2)
             Rows {
                 ForEach(Self.doors, id: \.self) { door in
                     Row(name(door, access), sub: asked == door ? say("목록에서 plop 을 켜 주세요. 없으면 + 로 더해요") : Self.why(door)) {} tail: {
@@ -28,9 +25,8 @@ struct FirstDoors: View {
                     }
                 }
             }
-        } acts: {
-            GlassButton(isDone ? say("다음") : say("나중에"), nil, isDone ? .main : .plain, size: .big, wide: true, action: next)
         }
+        .padding(16)
         .task { await plop.settings.access.watch() }
         .task(id: asked) { await follow() }
     }

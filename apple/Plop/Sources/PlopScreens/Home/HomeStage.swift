@@ -41,7 +41,7 @@ struct HomeStage: View {
     }
 
     var body: some View {
-        WaterStage(water, paper: Tone.page) {
+        WaterStage(water, paper: Tone.page, light: isOff ? 0.35 : 1) {
             #if os(macOS)
             GeometryReader { space in desk(HomeRoom(size: space.size, dock: dock)) }
             #else
@@ -76,16 +76,27 @@ struct HomeStage: View {
         let fit = HomeFit(room, rows: rows.shown.count, answer: answerHeight)
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            HomeColumn(fit) { answer(fit.answerMost) } lines: { HomeDeskList(rows: rows, room: room) }
-                .frame(width: room.size.width, height: room.inner, alignment: .top)
-                // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
-                .animation(Self.slide, value: answerHeight)
-                .animation(.easeOut(duration: 0.3), value: rows.shown.map(\.id))
+            Group {
+                if isOff {
+                    VStack(spacing: 0) {
+                        WaterHome(radius: min(room.drop, 174) * 0.42).padding(.top, room.above + min(room.drop, 174) * 0.04)
+                        HomeOff(plop: plop).padding(.horizontal, 28).padding(.top, 30)
+                    }
+                    .transition(.opacity)
+                } else {
+                    HomeColumn(fit) { answer(fit.answerMost) } lines: { HomeDeskList(rows: rows, room: room) }.transition(.opacity)
+                }
+            }
+            .frame(width: room.size.width, height: room.inner, alignment: .top)
+            // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
+            .animation(Self.slide, value: answerHeight)
+            .animation(.easeOut(duration: 0.3), value: rows.shown.map(\.id))
             bar.environment(\.barMost, 750)
                 .padding(.horizontal, room.side - Extent.barSide)
                 .padding(.top, 8)
                 .padding(.bottom, 7)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { dock = $0 }
+                .standsLow()
             Spacer(minLength: 0)
         }
         .frame(width: room.size.width, height: room.size.height)
@@ -124,7 +135,7 @@ struct HomeStage: View {
     private var bar: some View {
         VStack(spacing: Space.small) {
             if Taste.isMac, isFirstDay { HomeStarters(pen: pen) }
-            HomeNotes(plop: plop)
+            HomeNotes(plop: plop, tellsState: !isOff)
             WriteBar(.home) { sent($0) }
         }
         .animation(Move.small, value: isFirstDay)
@@ -132,6 +143,8 @@ struct HomeStage: View {
 
     // MARK: 무엇을
 
+    /// Mac 에서 본체에 닿지 않는다. 남겨 둔 것이 있으면 잇는 동안에는 그것을 보인다.
+    private var isOff: Bool { Taste.isMac && (plop.reach == .away || plop.reach == .joining && !plop.isTold && rows.shown.isEmpty) }
     private var pen: Pen { plop.pens[.home] }
     private static func jobs(_ plop: Plop) -> HomeJobs { HomeJobs(plop.work.jobs, isPaused: plop.work.isPaused) }
     /// 작은 방울이 앉을 줄.

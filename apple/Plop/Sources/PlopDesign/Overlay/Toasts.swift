@@ -21,7 +21,7 @@ import SwiftUI
     public func show(_ words: String, undo: (() -> Void)? = nil) {
         now = Item(words: words, undo: undo)
         AccessibilityNotification.Announcement(words).post()
-        wait(undo == nil ? pick(3, 2) : Self.undoTime)
+        wait(undo == nil ? pick(2.5, 2) : Self.undoTime)
     }
 
     public func hide() {
@@ -55,7 +55,7 @@ public extension View {
                 let middle = space.size.width / 2
                 let under = bars.map { space[$0] }.filter { $0.minX < middle + ToastPlace.reach && $0.maxX > middle - ToastPlace.reach }
                 ToastPlace(toasts: toasts)
-                    .padding(.bottom, max(0, space.size.height - (under.map(\.minY).min() ?? .infinity)))
+                    .padding(.bottom, under.map(\.minY).min().map { max(0, space.size.height - $0) } ?? 28 - Space.medium)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
@@ -86,28 +86,37 @@ private struct ToastPlace: View {
     private func plate(_ item: Toasts.Item) -> some View {
         HStack(spacing: Space.medium) {
             Text(item.words)
-                .type(.value, .medium)
+                .type(pick(13, 15.5), .medium)
                 .foregroundStyle(Tone.strong)
                 .lineLimit(3)
                 .frame(maxWidth: isMac ? nil : .infinity, alignment: .leading)
             if let undo = item.undo {
-                GlassButton(String(localized: "되돌리기", bundle: .module), size: .small) {
-                    toasts.hide()
-                    undo()
-                }
-                .fixedSize()
+                back(undo).fixedSize()
             }
         }
         .padding(.leading, pick(18, 16))
-        .padding(.trailing, item.undo == nil ? pick(18, 16) : 9)
+        .padding(.trailing, item.undo == nil ? pick(18, 16) : pick(18, 9))
         .padding(.vertical, 8)
-        .frame(minHeight: pick(44, 50))
+        .frame(minHeight: pick(40, 50))
         .frame(maxWidth: Self.reach * 2)
         .fixedSize(horizontal: isMac, vertical: true)
         .background(Tone.page, in: .bubble)
         // 바탕과 반대되는 판. 안의 글과 단추도 그 판에 맞춘다
         .environment(\.colorScheme, scheme == .dark ? .light : .dark)
-        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+        .shadow(color: .black.opacity(pick(0.18, 0.14)), radius: pick(12, 14), y: pick(6, 5))
         .onHover { toasts.hold($0) }
+    }
+
+    @ViewBuilder private func back(_ undo: @escaping () -> Void) -> some View {
+        let words = String(localized: "되돌리기", bundle: .module)
+        let act = {
+            toasts.hide()
+            undo()
+        }
+        if isMac {
+            Button(action: act) { Text(words).type(13, .bold).foregroundStyle(Tone.strong).contentShape(.rect) }.buttonStyle(.plain)
+        } else {
+            GlassButton(words, size: .small, action: act)
+        }
     }
 }

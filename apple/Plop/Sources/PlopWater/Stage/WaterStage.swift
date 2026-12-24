@@ -12,11 +12,11 @@ import SwiftUI
 ///     .onAppear { water.appear() }
 public struct WaterStage<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    private let water: WaterDirector, paper: Color?, content: Content
+    private let water: WaterDirector, paper: Color?, light: Double, content: Content
 
-    /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다.
-    public init(_ water: WaterDirector, paper: Color? = nil, @ViewBuilder content: () -> Content) {
-        (self.water, self.paper) = (water, paper)
+    /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다. light 를 낮추면 물만 흐려진다.
+    public init(_ water: WaterDirector, paper: Color? = nil, light: Double = 1, @ViewBuilder content: () -> Content) {
+        (self.water, self.paper, self.light) = (water, paper, light)
         self.content = content()
     }
 
@@ -27,6 +27,7 @@ public struct WaterStage<Content: View>: View {
             .overlay {
                 FlyingLetters(water: water).allowsHitTesting(false).accessibilityHidden(true)
                 WaterCanvas(water: water, paper: paper)
+                    .opacity(light)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)

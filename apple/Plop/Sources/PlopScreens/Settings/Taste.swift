@@ -99,7 +99,7 @@ public nonisolated enum Taste {
     }
 
     /// 결과를 열었을 때 과정까지 보일지.
-    enum Steps: String, CaseIterable, Sendable {
+    public enum Steps: String, CaseIterable, Sendable {
         case folded, open
 
         var name: String { self == .folded ? say("간단히") : say("과정 펼치기") }
@@ -127,7 +127,8 @@ public nonisolated enum Taste {
     public enum Key {
         public static let light = "taste.light", manner = "taste.manner"
         static let size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touch = "taste.touch"
-        static let language = "taste.language", steps = "taste.steps"
+        static let language = "taste.language"
+        public static let steps = "taste.steps"
     }
 
     static let isMac: Bool = {

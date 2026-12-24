@@ -28,9 +28,12 @@ public extension View {
             bar()
                 .frame(maxWidth: .infinity)
                 .background { Veil(edge: .bottom, own: ground) }
-                .anchorPreference(key: BottomBarPlace.self, value: .bounds) { [$0] }
+                .standsLow()
         }
     }
+
+    /// 화면이 손수 놓은 아래 막대(Mac 첫 화면의 작성칸). 짧은 알림이 이것을 가리지 않고 그 위에 뜬다.
+    func standsLow() -> some View { anchorPreference(key: BottomBarPlace.self, value: .bounds) { [$0] } }
 }
 
 /// 아래 막대들이 놓인 자리. 짧은 알림이 이것을 보고 막대를 가리지 않게 그 위에 뜬다. 넓은 창에는 칸마다 하나씩 있다.
