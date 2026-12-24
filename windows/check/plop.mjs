@@ -68,7 +68,7 @@ export class Plop {
   fresh(config = {}, env = {}) {
     rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
     for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
-    writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', ...config }));
+    writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', suggest: { on: false }, ...config }));   // 매일 자료를 찾는 때(아침 7시 30분)에 점검이 돌면 누르기 전에 목록이 찬다
     writeFileSync(this.acts, '[]');
     this.env = { ...process.env, ...this.own(), ...env };
   }
