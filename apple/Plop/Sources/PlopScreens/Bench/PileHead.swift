@@ -93,7 +93,7 @@ struct PileHead: View {
         let threads = urls.compactMap { Place($0)?.thread }
         guard !threads.isEmpty else { return false }
         switch pile.id {
-        case .project(let name): threads.forEach { plop.move(thread: $0, to: name) }
+        case .project(let name): plop.move(threads: threads, to: name)
         case .pinned: threads.forEach { plop.pin(thread: $0, true) }
         default: return false
         }

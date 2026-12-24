@@ -162,6 +162,7 @@ private struct JobDock: View {
     let plop: Plop
     @State private var isStopping = false
     @Environment(\.go) private var go
+    @Environment(\.leave) private var leave
 
     private var job: Job { page.job }
 
@@ -188,6 +189,7 @@ private struct JobDock: View {
             GlassButton(say("그만두기"), nil, .main, size: .big, wide: true) {
                 isStopping = false
                 plop.cancel(job: job.id)
+                leave?()
             }
         } else if case .failed = job.phase {
             GlassButton(say("그만두기"), size: .big, wide: true) { isStopping = true }
@@ -202,7 +204,13 @@ private struct JobDock: View {
         }
     }
 
-    private var again: some View { GlassButton(say("다시 시도"), .retry, .main, size: .big, wide: true) { plop.retry(job: job.id) } }
+    /// 다시 차례에 넣으면 볼 것이 없다. 있던 데로 돌아간다.
+    private var again: some View {
+        GlassButton(say("다시 시도"), .retry, .main, size: .big, wide: true) {
+            plop.retry(job: job.id)
+            leave?()
+        }
+    }
 
     @ViewBuilder private func talk(_ look: GlassButton.Look) -> some View {
         if let thread = page.thread { GlassButton(say("대화 보기"), .talk, look, size: .big, wide: true) { go(.thread(thread)) } }

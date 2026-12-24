@@ -195,7 +195,7 @@ struct GoingCard: View {
     /// 도는 중이면 맡은 AI 의 색, 내 답을 기다리면 노란 점.
     @ViewBuilder private func dot(_ side: CGFloat) -> some View {
         switch state {
-        case .going: if let worker { EngineDot(worker.ai.dot, side: side) } else { Circle().fill(Tone.strong).frame(width: side, height: side) }
+        case .going: if let worker { EngineDot(worker.ai.dot, side: side) } else { Circle().fill(Tone.strong).overlay { Sheen() }.frame(width: side, height: side) }
         case .mine: Circle().fill(Tone.turn).frame(width: side, height: side).accessibilityLabel(say("내 차례"))
         case .queued, .failed, .rest, .done: ring(side)
         }
