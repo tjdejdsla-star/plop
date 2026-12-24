@@ -13,7 +13,7 @@ struct NoticePage: View {
             if let notice = plop.settings.notice {
                 EveryDevice(notice: notice)
                 TestNotice(notice: notice)
-                SettingFold(holding: ["fold", "view", "muted"]) {
+                SettingFold(holding: pick(["news"], []) + ["fold", "view", "muted"]) {
                     NoticeFolds(notice: notice)
                     QuietPlaces(notice: notice)
                 }
@@ -58,7 +58,7 @@ private struct EveryDevice: View {
         SettingGroup(say("모든 기기"), hint: say("조용한 시간에도 내 차례와 예약한 알림은 받아요.")) {
             ValueRow(say("끝난 일과 보고"), Binding { notice.done } set: { plop.set(notice: .done($0)) }, whens).here("done")
             ValueRow(say("멈춘 일과 문제"), Binding { notice.problem } set: { plop.set(notice: .problem($0)) }, whens).here("problem")
-            ValueRow(say("새 소식"), Binding { notice.news } set: { plop.set(notice: .news($0)) }, whens).here("news")
+            if !Taste.isMac { NewsWhen(notice: notice) }
             ValueRow(say("조용한 시간"), Binding { notice.quiet } set: { plop.set(notice: .quiet($0)) }, spans).here("quiet")
             ValueRow(say("알림 소리"), Binding { notice.sound } set: { plop.set(notice: .sound($0)) }, Notice.Sound.allCases.map { Choice($0, $0.name) })
                 .here("sound")
@@ -80,6 +80,15 @@ private struct EveryDevice: View {
     private static func words(_ span: String) -> String {
         let hours = span.split(separator: "-").compactMap { $0.split(separator: ":").first.flatMap { Int($0) } }
         return hours.count == 2 ? say("\(String(hours[0]))~\(String(hours[1]))시") : span
+    }
+}
+
+private struct NewsWhen: View {
+    let notice: Notice
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        ValueRow(say("새 소식"), Binding { notice.news } set: { plop.set(notice: .news($0)) }, Notice.When.allCases.map { Choice($0, $0.name) }).here("news")
     }
 }
 
@@ -131,6 +140,7 @@ private struct NoticeFolds: View {
 
     var body: some View {
         SettingGroup {
+            if Taste.isMac { NewsWhen(notice: notice) }
             SwitchRow(say("같은 스레드끼리 모으기"), Binding { notice.folds } set: { plop.set(notice: .folds($0)) }).here("fold")
             if notice.news != .off {
                 ValueRow(say("새 소식 묶기"), Binding { notice.view } set: { plop.set(notice: .view($0)) }, Notice.View.allCases.map { Choice($0, $0.name) })

@@ -84,8 +84,8 @@ private struct FactRow: View {
         if let text {
             HStack(spacing: Space.small) {
                 Field(Binding { text } set: { self.text = $0 }, say("기억할 것"), done: save)
-                GlassButton(say("그만두기"), size: .small) { self.text = nil }
-                GlassButton(say("고치기"), nil, .main, size: .small, action: save).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                PillButton(say("그만두기")) { self.text = nil }
+                PillButton(say("고치기"), isMain: true, action: save).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
@@ -125,8 +125,8 @@ private struct MaybeGroup: View {
         SettingGroup(say("기억할까요?")) {
             ForEach(all) { fact in
                 LongRow(fact.text, nil) {
-                    GlassButton(say("아니요"), size: .small) { plop.settle(maybe: fact, keep: false) }
-                    GlassButton(say("기억하기"), size: .small) { plop.settle(maybe: fact, keep: true) }
+                    PillButton(say("아니요")) { plop.settle(maybe: fact, keep: false) }
+                    PillButton(say("기억하기"), isMain: true) { plop.settle(maybe: fact, keep: true) }
                 }
             }
         }

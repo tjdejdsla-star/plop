@@ -213,8 +213,8 @@ private struct EngineSwitch: View {
                 HStack(spacing: pick(14, 10)) {
                     EngineDot(engine.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
                     Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(isReady || Taste.isMac ? Tone.text : Tone.faint)
+                        .opacity(isReady || !Taste.isMac ? 1 : 0.45)
                 }
-                .opacity(isReady || !Taste.isMac ? 1 : 0.45)
                 if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, pick(21, 18)) }
             }
             Spacer(minLength: 8)
@@ -236,7 +236,7 @@ private struct EngineSwitch: View {
 
     @ViewBuilder private var control: some View {
         if engine.isBusy {
-            PlopDesign.Mark.running
+            Wheel()
         } else if isReady {
             Knob(say("\(engine.name) 쓰기"), Binding { isOn } set: { plop.set(engines: [engine.id], on: $0) })
         } else if let fix = engine.fix, let label = engine.fixLabel {

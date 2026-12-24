@@ -29,7 +29,7 @@ public struct HelpView: View {
                         Glyph(.out, pick(10, 12), .semibold).foregroundStyle(Tone.trace)
                     }
                     .help(isMac ? say("GitHub 에 새 글을 열어요. 판 · 기기 · OS 가 채워져요.") : "")
-                    Row(say("진단 묶음 만들기"), action: bundle) { EmptyView() } tail: { if isBundling { PlopDesign.Mark.running } }
+                    Row(say("진단 묶음 만들기"), action: bundle) { EmptyView() } tail: { if isBundling { Wheel() } }
                         .disabled(isBundling || plop.reach == .away)
                         .help(isMac ? say("plop 상태를 글로 모아 복사해요. 비밀 값은 담지 않아요.") : "")
                 }

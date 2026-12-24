@@ -81,13 +81,14 @@ private struct SeatRow: View {
 
     private var acts: some View {
         HStack(spacing: 8) {
-            GlassButton(say("앞으로"), size: .small) { change(.move(-1)) }.disabled(at == 0)
-            GlassButton(say("뒤로"), size: .small) { change(.move(1)) }.disabled(at == count - 1)
+            PillButton(say("앞으로")) { change(.move(-1)) }.disabled(at == 0)
+            PillButton(say("뒤로")) { change(.move(1)) }.disabled(at == count - 1)
             Spacer(minLength: 0)
-            GlassButton(say("빼기"), size: .small) { change(.leave) }
+            PillButton(say("빼기")) { change(.leave) }
         }
-        .padding(.leading, 48)
-        .padding(.trailing, 12)
+        // 아이폰의 줄은 화면 가장자리의 여백 안에 있어 그만큼 뺀다
+        .padding(.leading, pick(48, 30))
+        .padding(.trailing, pick(12, -6))
         .padding(.bottom, 8)
     }
 }

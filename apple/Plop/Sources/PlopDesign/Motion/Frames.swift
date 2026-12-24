@@ -44,7 +44,8 @@ public extension View {
     }
 
     /// 구르는 동안 높은 주사율을 부탁한다. ScrollView 나 List 에 붙인다.
-    func livelyScroll() -> some View { modifier(LivelyScroll()) }
+    /// 아이폰의 화면은 굴러도 옆에 막대를 보이지 않는다. 첫 화면의 줄만 `bar` 로 보인다.
+    func livelyScroll(bar: Bool = false) -> some View { modifier(LivelyScroll(bar: bar)) }
 }
 
 private struct Pulse: View {
@@ -90,6 +91,7 @@ private struct LivelyChange<T: Equatable>: ViewModifier {
 }
 
 private struct LivelyScroll: ViewModifier {
+    let bar: Bool
     @State private var moving = false
 
     func body(content: Content) -> some View {
@@ -97,6 +99,7 @@ private struct LivelyScroll: ViewModifier {
             content
         } else {
             content
+                .scrollIndicators(bar ? .automatic : .hidden)
                 .background { Pulse(running: moving, act: nil) }
                 .onScrollPhaseChange { _, phase in moving = phase != .idle }
         }

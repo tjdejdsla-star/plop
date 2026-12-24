@@ -2,7 +2,7 @@
 //!
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
 use crate::prelude::*;
-use crate::{awake, engines, permissions};
+use crate::{awake, engines, permissions, workfolders};
 
 const KEY: &str = "firstrun";
 const VIEWS: [&str; 2] = ["simple", "detail"];
@@ -16,12 +16,18 @@ fn status(app: &A) -> Value {
     }
     let mut out = json!({
         "done_at": rec["done_at"], "ai": engines::connections(app), "perm": permissions::level(), "notify": notify,
-        "awake": awake::status(app)["on"], "view": view,
+        "awake": awake::status(app)["on"], "view": view, "storage": home(),
     });
     if engines::none_ready(app) {
         out["no_ai"] = json!(true);
     }
     out
+}
+
+/// 첨부 파일과 새 자료를 두는 폴더.
+fn home() -> Value {
+    let at = conf::workshop_dir();
+    json!({"name": at.file_name().unwrap_or_default().to_string_lossy(), "short": workfolders::short(&at), "path": at.to_string_lossy()})
 }
 
 /// 고른 것을 한꺼번에 살핀 뒤에 적는다. 하나라도 틀리면 아무것도 적지 않는다.
@@ -156,6 +162,14 @@ mod tests {
         assert_eq!(done(false), want(true, false, true));
         assert!(todo(&s, &rec, true).is_empty());
         assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
+    }
+
+    #[test]
+    fn the_guide_says_where_new_things_are_kept() {
+        let plop = crate::testing::Plop::new();
+        let kept = &status(&plop.app)["storage"];
+        assert_eq!(st(&kept["path"]), conf::workshop_dir().to_string_lossy());
+        assert!(!st(&kept["name"]).is_empty() && !st(&kept["short"]).is_empty());
     }
 
     #[test]

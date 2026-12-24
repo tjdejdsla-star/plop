@@ -30,7 +30,7 @@ struct DeviceNotice: View {
             case .on: taking
             case .off: line(say("알림이 꺼져 있어요")) { GlassButton(say("설정 열기"), nil, .main, size: .small) { Permit.settings.map { open($0) } } }
             case .unasked: line(say("알림이 꺼져 있어요")) { GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } } }
-            case nil: line(say("알림 권한 확인 중…")) { PlopDesign.Mark.running }
+            case nil: line(say("알림 권한 확인 중…")) { ProgressView() }
             }
             #endif
         }
@@ -60,7 +60,7 @@ struct DeviceNotice: View {
         } else if isAsked {
             line(say("수신 범위를 확인할 수 없어요")) { again(say("다시 시도")) }
         } else {
-            line(say("수신 범위 확인 중…")) { PlopDesign.Mark.running }
+            line(say("수신 범위 확인 중…")) { ProgressView() }
         }
     }
 

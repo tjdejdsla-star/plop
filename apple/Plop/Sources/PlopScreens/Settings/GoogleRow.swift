@@ -77,17 +77,17 @@ struct AddGoogle: View {
     @State private var problem: String?
 
     var body: some View {
-        SettingPage(say("Google 계정 추가")) {
-            SettingGroup(say("별칭")) { AccountSlot(hint: say("예: 학교, 개인"), text: $name) {} }
-            SettingGroup(say("쓸 기능")) {
+        AccountPaper(say("Google 계정 추가")) {
+            PaperGroup(say("별칭")) { AccountSlot(hint: say("예: 학교, 개인"), text: $name) {} }
+            PaperGroup(say("쓸 기능")) {
                 use(say("Gmail 보내기"), say("받은편지함은 읽지 않아요"), $sendsMail, other: usesDrive)
                 use(say("Drive에 올리기"), say("새 파일로만 저장해요"), $usesDrive, other: sendsMail)
             }
-            Text(problem ?? guide).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).padding(.top, pick(0, 10))
+            Text(problem ?? guide).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).paperSide().padding(.top, 10)
             if isNew {
-                GlassButton(say("파일 고르기")) { isPicking = true }
+                GlassButton(say("파일 고르기")) { isPicking = true }.paperSide().padding(.top, 16)
             } else {
-                AccountButton(Taste.isMac ? say("Google에서 계속") : say("Mac 에서 더할 수 있어요"), isOff: !Taste.isMac, action: next).padding(.top, pick(0, 16))
+                AccountButton(Taste.isMac ? say("Google에서 계속") : say("Mac 에서 더할 수 있어요"), isOff: !Taste.isMac, action: next).paperSide().padding(.top, 16)
             }
         }
         .onChange(of: name) { if name.count > 20 { name = String(name.prefix(20)) } }

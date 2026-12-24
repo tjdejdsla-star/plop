@@ -80,8 +80,8 @@ private struct ConfirmSwap: ViewModifier {
                 if let about { Text(about).type(.sub).foregroundStyle(Tone.faint).lineLimit(2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            AskButton(words: String(localized: "아니요", bundle: .module)) { asking = false }
-            AskButton(words: yes, isMain: true, action: agree)
+            PillButton(String(localized: "아니요", bundle: .module)) { asking = false }
+            PillButton(yes, isMain: true, action: agree)
         }
         .padding(.leading, room.side)
         .padding(.trailing, room.side == 0 ? -10 : 10)
@@ -95,25 +95,3 @@ private struct ConfirmSwap: ViewModifier {
         accept()
     }
 }
-
-#if os(iOS)
-/// 줄 안에서 묻는 단추. 줄이 높아지지 않게 낮고, 닿는 자리는 그대로다.
-private struct AskButton: View {
-    let words: String
-    var isMain = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(words).type(.value, .semibold, tight: true).lineLimit(1)
-                .foregroundStyle(isMain ? Tone.inverse : Tone.strong)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .background(isMain ? Tone.strong : Tone.well, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-    }
-}
-#endif

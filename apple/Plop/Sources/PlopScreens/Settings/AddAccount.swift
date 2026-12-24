@@ -14,11 +14,11 @@ struct AddAccountPage: View {
     }
 
     private var kinds: some View {
-        SettingPage(say("계정 추가"), lead: say("어떤 계정을 넣을까요?")) {
-            SettingGroup {
-                line(AI.claude.dot.name, say("대화·코딩"), at: "claude") { EngineDot(.claude, side: 10) }
-                line(AI.codex.dot.name, say("코딩"), at: "codex") { EngineDot(.codex, side: 10) }
-                line(AI.gemini.dot.name, say("로그인 또는 API 키"), at: "gemini") { EngineDot(.gemini, side: 10) }
+        AccountPaper(say("계정 추가"), lead: say("어떤 계정을 넣을까요?")) {
+            PaperGroup(lead: AccountSpot.lead) {
+                line(AI.claude.dot.name, say("대화·코딩"), at: "claude") { EngineDot(.claude, side: 10, isFlat: true) }
+                line(AI.codex.dot.name, say("코딩"), at: "codex") { EngineDot(.codex, side: 10, isFlat: true) }
+                line(AI.gemini.dot.name, say("로그인 또는 API 키"), at: "gemini") { EngineDot(.gemini, side: 10, isFlat: true) }
                 if plop.settings.accounts.value?.google != nil { line(say("Google"), say("메일 보내기·Drive"), at: "google") { GoogleDot() } }
             }
         }
@@ -35,7 +35,7 @@ struct AddAccountPage: View {
                     Text(about).type(.sub).foregroundStyle(Tone.faint)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace)
+                Glyph(.next, 13, .semibold).foregroundStyle(Tone.trace)
             }
             .padding(.horizontal, Space.row)
             .frame(minHeight: 60)
@@ -56,20 +56,20 @@ private struct AddAccount: View {
     @State private var fault: String?
 
     var body: some View {
-        SettingPage(say("\(ai.dot.name) 계정 추가")) {
+        AccountPaper(say("\(ai.dot.name) 계정 추가")) {
             if ai == .gemini {
                 Picker(say("등록 방식"), selection: $usesKey) {
                     Text(say("로그인")).tag(false)
                     Text(say("API 키")).tag(true)
                 }
-                .pickerStyle(.segmented).labelsHidden().disabled(isSending).padding(.top, pick(0, SettingGap.plain))
+                .pickerStyle(.segmented).disabled(isSending).paperSide()
             }
             if usesKey { keyed } else {
-                SettingGroup(say("별칭")) { AccountSlot(hint: say("예: 업무용"), text: $name) {} }
+                PaperGroup(say("별칭")) { AccountSlot(hint: say("예: 업무용"), text: $name) {} }
                 Text(fault ?? say("Mac 에서 로그인 창이 열려요.")).type(.sub).foregroundStyle(Tone.faint)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, pick(0, 10))
+                    .fixedSize(horizontal: false, vertical: true).paperSide().padding(.top, 10)
             }
-            AccountButton(title, isOff: isOff, isFlat: usesKey, action: send).padding(.top, pick(0, 16))
+            AccountButton(title, isOff: isOff, isFlat: usesKey, action: send).paperSide().padding(.top, 16)
         }
         .disabled(isSending)
         .onChange(of: name) { if name.count > 20 { name = String(name.prefix(20)) } }
@@ -84,11 +84,11 @@ private struct AddAccount: View {
     }
 
     @ViewBuilder private var keyed: some View {
-        SettingHead(say("Google AI Studio API 키"))
-        AccountSlot(hint: say("API 키 붙여 넣기"), text: $key, isSecret: true, isBoxed: true) {}
-        if let line = problem ?? fault { Text(line).type(.sub, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
-        SettingHead(say("별칭 (선택)"))
-        AccountSlot(hint: say("예: 업무용"), text: $name, isBoxed: true) {}
+        PaperHead(say("Google AI Studio API 키"))
+        AccountSlot(hint: say("API 키 붙여 넣기"), text: $key, isSecret: true, isBoxed: true) {}.paperSide()
+        if let line = problem ?? fault { Text(line).type(.sub, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).paperSide().padding(.top, 8) }
+        PaperHead(say("별칭 (선택)"))
+        AccountSlot(hint: say("예: 업무용"), text: $name, isBoxed: true) {}.paperSide()
         VStack(alignment: .leading, spacing: 10) {
             Text(say("연결된 Mac에 키를 보관하고, AI 자동 선택에 이 계정을 추가해요."))
             Text(say("Google AI 구독과 API 요금은 별도예요. 무료 사용에는 한도가 있고 유료 프로젝트는 사용량에 따라 요금이 나가요."))
@@ -97,7 +97,7 @@ private struct AddAccount: View {
                 link(say("공식 요금표"), "https://ai.google.dev/gemini-api/docs/pricing")
             }
         }
-        .type(.sub).foregroundStyle(Tone.muted).padding(.top, 12)
+        .type(.sub).foregroundStyle(Tone.muted).paperSide().padding(.top, 12)
     }
 
     @ViewBuilder private func link(_ title: String, _ address: String) -> some View {
@@ -172,6 +172,7 @@ struct AccountSlot: View {
             .textInputAutocapitalization(isSecret ? .never : nil)
             #endif
             .focused($isTyping)
+            .onAppear { if isMac, isSecret { isTyping = true } }
             .onSubmit(done)
             .type(.value)
             .foregroundStyle(Tone.strong)

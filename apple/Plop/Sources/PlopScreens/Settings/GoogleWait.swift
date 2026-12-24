@@ -19,7 +19,6 @@ struct GoogleWait: View {
     @State private var isHelpOpen = false
     @State private var turn = 0
 
-
     init?(at: String) {
         guard at.hasPrefix(Self.root) else { return nil }
         let parts = at.dropFirst(Self.root.count).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
@@ -28,7 +27,7 @@ struct GoogleWait: View {
     }
 
     var body: some View {
-        SettingPage(say("Google 계정 연결")) {
+        AccountPaper(say("Google 계정 연결")) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     if isWaiting { ProgressView().controlSize(.small) }
@@ -40,6 +39,8 @@ struct GoogleWait: View {
                 if isHelpOpen { help }
                 buttons.padding(.top, 4)
             }
+            .paperSide()
+            .padding(.top, 14)
         }
         .task(id: turn) { await run() }
         .onChange(of: isFront) { if isFront { Task { await check() } } }

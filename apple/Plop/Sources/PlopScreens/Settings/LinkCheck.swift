@@ -87,7 +87,7 @@ struct LinkCheck: View {
                 }
             }
             SettingGroup {
-                Row(isBusy ? say("점검하는 중") : say("다시 점검"), action: look) { EmptyView() } tail: { if isBusy { PlopDesign.Mark.running } }.disabled(isBusy)
+                Row(isBusy ? say("점검하는 중") : say("다시 점검"), action: look) { EmptyView() } tail: { if isBusy { Wheel() } }.disabled(isBusy)
                 Row(say("기록 복사"), action: { copy(path) }) { EmptyView() } tail: { Glyph(.copy, 14).foregroundStyle(Tone.faint) }.disabled(isBusy)
             }
             if !isBusy, path.stuck != nil {
@@ -105,7 +105,7 @@ struct LinkCheck: View {
     @ViewBuilder private func mark(_ step: LinkPath.Step) -> some View {
         switch step {
         case .wait: EmptyView()
-        case .run: PlopDesign.Mark.running
+        case .run: Wheel()
         case .good: Glyph(.check, 14, .semibold).foregroundStyle(Tone.strong).accessibilityLabel(say("잘 돼요"))
         case .bad: Glyph(.close, 14, .semibold).foregroundStyle(Tone.faint).accessibilityLabel(say("안 돼요"))
         }

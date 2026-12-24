@@ -134,6 +134,8 @@ extension API {
         post("/firstrun", ["perm": .string(level.rawValue), "notify": JSON(allowsNotice)])
     }
     public static let closeFirstRun = post("/firstrun/todo", ["close": true])
+    /// 첨부 파일과 새 자료를 두는 폴더. 줄여 적은 길("~/…").
+    public static let keptAt = Query<String>(get("/firstrun")) { $0["storage"]["short"].text }
 
     public static let update = Query<Update>(get("/update"))
     public enum UpdateAct: String, Sendable { case check, apply, undo }

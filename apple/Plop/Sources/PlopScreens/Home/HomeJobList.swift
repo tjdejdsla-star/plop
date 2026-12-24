@@ -29,7 +29,7 @@ struct HomeJobList: View {
                 .padding(.horizontal, Space.side)
                 .animation(HomePiles.spring, value: rows.map(\.id))
             }
-            .livelyScroll()
+            .livelyScroll(bar: true)
             .lively(piles.open)
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await refresh() }

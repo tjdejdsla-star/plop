@@ -191,7 +191,7 @@ private struct AccountRow: View {
     let drop: () -> Void
 
     var body: some View {
-        AccountFace(title: account.ai.dot.name, alias: alias, line: line, first: first, more: more) { EngineDot(account.ai.dot, side: 10) }
+        AccountFace(title: account.ai.dot.name, alias: alias, line: line, first: first, more: more) { EngineDot(account.ai.dot, side: 10, isFlat: true) }
             .heldMenu { held }
     }
 

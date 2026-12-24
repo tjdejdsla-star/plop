@@ -108,7 +108,7 @@ struct NewVersion: View {
         if Self.isShown(plop), let update = plop.settings.update.value, let new = update.latest {
             Row(say("plop 새 판 \(new)"), sub: line(update)) { EmptyView() } tail: {
                 if update.isBusy {
-                    PlopDesign.Mark.running
+                    Wheel()
                 } else {
                     GlassButton(say("올리기"), nil, .main, size: .small) { if update.canUpdate, !Taste.isMac { plop.update(.apply) } else { go(.settings(.update)) } }
                 }
@@ -225,11 +225,11 @@ private struct PassGroup: View {
             Field($user, say("Mac 사용자 이름"))
             HStack(spacing: 8) {
                 Field($password, say("Mac 암호"), .key, secret: true, done: save)
-                GlassButton(say("취소"), size: .small) {
+                PillButton(say("취소")) {
                     password = ""
                     withAnimation(Move.small) { isTyping = false }
                 }
-                GlassButton(say("저장"), nil, .main, size: .small, action: save).disabled(user.isEmpty || password.isEmpty)
+                PillButton(say("저장"), isMain: true, action: save).disabled(user.isEmpty || password.isEmpty)
             }
         }
         .padding(.vertical, 8)

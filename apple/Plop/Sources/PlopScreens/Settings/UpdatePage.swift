@@ -51,7 +51,7 @@ private struct CoreNews: View {
         SettingGroup(say("컴퓨터의 plop"), hint: update.error ?? update.line) {
             LongRow(isNew ? say("새 판이 나왔어요") : say("가장 새 판이에요"), line) {
                 if update.isBusy {
-                    PlopDesign.Mark.running
+                    Wheel()
                 } else if update.canUpdate, isNew {
                     GlassButton(say("올리기"), nil, .main, size: .small) { plop.update(.apply) }
                 } else {

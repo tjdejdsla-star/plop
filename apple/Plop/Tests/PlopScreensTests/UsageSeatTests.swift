@@ -24,11 +24,12 @@ import Testing
 
     @Test func the_ai_that_hit_its_limit_says_when_it_is_back() throws {
         let limit = try #require(Limit(["key": "cool:gemini:pro:1", "text": "쉬어요", "until": 1_798_031_400, "by_label": "Claude"]))
-        let seats = UsageSeat.all(try #require(usage), [], limit)
+        let usage = try #require(usage)
+        let seats = UsageSeat.all(usage, [], limit)
         #expect(limit.isHit && seats.compactMap(\.rest) == [limit.full] && seats[1].rest == limit.full)
         #expect(limit.full.hasSuffix("쯤 풀려요 · 그동안 Claude 가 대신 해요"))
         let near = try #require(Limit(["key": "near:week:1", "text": "Claude 이번 주 한도를 80% 썼어요"]))
-        #expect(!near.isHit && near.engine == "claude" && UsageSeat.all(try #require(usage), [], near).allSatisfy { $0.rest == nil })
+        #expect(!near.isHit && near.engine == "claude" && UsageSeat.all(usage, [], near).allSatisfy { $0.rest == nil })
     }
 
     @Test func the_drawer_says_when_a_resting_ai_is_back() throws {

@@ -80,7 +80,7 @@ private struct Checkup: View {
         SettingGroup(say("안 될 때")) {
             Row(say("무엇이 문제인지 살펴보기")) {} tail: {
                 if isLooking {
-                    PlopDesign.Mark.running
+                    Wheel()
                 } else {
                     GlassButton(say("살펴보기"), size: .small, action: look)
                 }

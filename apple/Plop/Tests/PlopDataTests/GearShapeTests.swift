@@ -50,7 +50,7 @@ import Testing
     @Test func a_service_is_on_off_or_unknown() {
         let rows: [JSON] = [["id": "a", "state": "on"], ["id": "b", "state": "off"], ["id": "c", "last": ["ok": false, "text": "자리가 없어요"]]]
         let all = rows.compactMap(Service.init)
-        #expect(all.map(\.isOn) == [true, false, nil] && all.map(\.fault) == [nil, nil, "자리가 없어요"])
+        #expect(all.map(\.isOn) == [true, false, nil] && all.map(\.last?.text) == [nil, nil, "자리가 없어요"] && all[2].last?.isGood == false)
     }
 
     @Test func this_phone_knows_itself_in_the_list() throws {

@@ -106,7 +106,7 @@ private struct ToolPart: View {
             if all.isEmpty { Row(say("아직 없어요")) }
             ForEach(all) { ToolLine(tool: $0) { draft = $0 } }
         } tail: {
-            if page.isLooking { PlopDesign.Mark.running } else { GlassButton(say("다시 확인"), .retry, size: .small) { plop.lookTools() } }
+            if page.isLooking { Wheel() } else { GlassButton(say("다시 확인"), .retry, size: .small) { plop.lookTools() } }
         }
         .here("tools.servers")
         // 도구마다 켜 보느라 몇 초 걸린다. 끝났다는 소식이 따로 오지 않는다

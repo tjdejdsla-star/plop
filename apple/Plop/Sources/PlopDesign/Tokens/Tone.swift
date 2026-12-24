@@ -24,6 +24,8 @@ public nonisolated enum Tone {
 
     /// 읽는 화면의 바탕.
     public static let page = Color(Shade.gray(pick(0xFF, 0xF4), pick(0x1D, 0x00)))
+    /// 카드를 늘어놓는 종이. Mac 의 첫 실행과 프로젝트 목록.
+    public static let paper = Color(Shade.gray(pick(0xF5, 0xF4), pick(0x1C, 0x00)))
     /// Mac 창의 바닥. 칸 사이로 보인다.
     public static let desk = Color(Shade.gray(pick(0xF7, 0xF4), pick(0x10, 0x00)))
     /// 목록 칸.

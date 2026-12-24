@@ -75,7 +75,7 @@ private struct KeyPage: View {
                 SettingFold(isNear: !box.canWrite) {
                     if box.canWrite { HostGroup(key: key) }
                     SettingGroup(hint: key.test) {
-                        Row(say("시험해 보기"), action: { test(key) }) { EmptyView() } tail: { if isTesting { PlopDesign.Mark.running } }.disabled(isTesting)
+                        Row(say("시험해 보기"), action: { test(key) }) { EmptyView() } tail: { if isTesting { Wheel() } }.disabled(isTesting)
                     }
                 }
             } else if box != nil {
