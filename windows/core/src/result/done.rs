@@ -37,7 +37,7 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
     let ids: Vec<i64> = done.iter().filter_map(|d| d["id"].as_i64()).collect();
     let jobs = jobs(&app.store, &ids);
     let (pairs, checks, sums) = (shots::of(app, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
-    let ends = used::ends(&app.store, &join(&ids));
+    let (ends, wide) = (used::ends(&app.store, &join(&ids)), crate::permissions::kept::counts(&app.store, &join(&ids)));
     let mut met: HashMap<i64, usize> = HashMap::new();
     for d in done {
         let Some(j) = d["id"].as_i64().and_then(|id| jobs.get(&id)) else { continue };
@@ -46,6 +46,9 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
         d["plan"] = json!(one.put(d, &title, &path, &summary));
         if let Some(x) = sums.get(&j.i("id")) {
             d["x"] = x.clone();
+        }
+        if let Some(n) = wide.get(&j.i("id")) {
+            d["super"] = json!(n);
         }
         stopped::decorate(&app.store, j, d);
         d["place"] = json!(if j.s("kind") == OLD_DELIVERY { "log" } else { "new" });

@@ -1,14 +1,16 @@
 //! Super 에서 한 번 더 보는 눈. 글에 낱말이 보이기만 하는지, 정말 지우고 열어 보고 바꾸는지 가린다.
 //! 가려낼 수 없으면 늘 "그렇다" 쪽이다(묻는다).
+use super::classify::{path_of, shell_of, WRITES};
 use super::command::Desk;
 use super::place::{Ground, Spot};
 use super::shell::progs::{self, git_args, has, plain, Names};
 use super::shell::{scan, Prog, Scan, Shell};
-use super::touch::Walk;
+use super::touch::{touches, Walk};
 use super::words::{secret, DEL_CODE, KEYBOX, SECRET_FILE};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
+use serde_json::Value;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -42,7 +44,7 @@ impl Close<'_> {
     /// 지워도 되는 자리인가: 지금 없는 것, 임시 자리, 이 일이 작업실에 새로 만든 것, 찌꺼기.
     fn spare(&self, g: &Ground, s: &Spot) -> bool {
         let wild = s.show.contains(WILD);
-        if g.disk && !wild && gone(&s.show) || TEMP.is_match(&s.show) && !g.inside(s, &g.home) || in_temp(g, s) {
+        if g.disk && !wild && gone(&s.show) || temp(g, s) {
             return true;
         }
         let rest = s.show.get(g.shop.show.len()..).filter(|r| g.in_shop(s) && r.len() > 1).unwrap_or("");
@@ -50,7 +52,7 @@ impl Close<'_> {
         if mine || !wild && rest.matches('/').count() > 1 && born(&s.show) >= self.since() {
             return true;
         }
-        BUILT.captures(&s.show).is_some_and(|c| [".git", ".hg", ".svn"].iter().all(|m| gone(&format!("{}/{m}", &c[1]))))
+        built(s)
     }
 
     /// 다른 데서 옮겨 온 원본들의 지금 자리. 임시 자리로 옮긴 뒤 지우면 원본을 지우는 것이다.
@@ -110,6 +112,34 @@ fn gone(path: &str) -> bool {
 fn born(path: &str) -> f64 {
     let at = std::fs::symlink_metadata(path).and_then(|m| m.created()).ok();
     at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn built(s: &Spot) -> bool {
+    BUILT.captures(&s.show).is_some_and(|c| [".git", ".hg", ".svn"].iter().all(|m| gone(&format!("{}/{m}", &c[1]))))
+}
+
+fn temp(g: &Ground, s: &Spot) -> bool {
+    TEMP.is_match(&s.show) && !g.inside(s, &g.home) || in_temp(g, s)
+}
+
+/// 이 동작이 고치거나 지우는 것 가운데 지금 있는 것(임시 자리와 다시 만들어지는 것은 뺀다)과, 그 가운데 지우는 것이 있는가.
+pub fn at_stake(d: &Desk, tool: &str, input: &Value) -> (Vec<Spot>, bool) {
+    const RUBS: Names = Names(&["rm rmdir unlink shred srm del erase rd remove-item"]);
+    let real = |s: &Spot| !gone(&s.show) && !temp(d.g, s) && !built(s);
+    if WRITES.contains(&tool) {
+        return (d.g.spot(Some(d.cwd), path_of(input)).filter(real).into_iter().collect(), false);
+    }
+    let Some(res) = shell_of(tool, input).and_then(|sh| scan(sh, input["command"].as_str().unwrap_or(""))) else { return (vec![], false) };
+    let mut walk = Walk::new(d.g, &res, d.cwd);
+    let mut out = vec![];
+    for p in &res.progs {
+        walk.go(p);
+        let args = plain(&p.args).into_iter().filter(|_| has(RUBS, &p.name));
+        out.extend(args.filter_map(|a| walk.spots(a, p.deep)).flatten().filter(real));
+    }
+    let rubs = !out.is_empty();
+    out.extend(touches(d.g, &res, d.cwd).paths.into_iter().filter(real));
+    (out, rubs)
 }
 
 /// 이 컴퓨터가 정해 둔 임시 폴더 안인가(윈도우).
@@ -282,7 +312,8 @@ pub fn changed_args(p: &Prog) -> Vec<&String> {
 
 /// 보기만 하거나 plop 이 맡긴 일의 자리라, 시스템을 바꾸는 것이 아닌 곳. arg 는 쓰는 자리가 아니라 프로그램에 준 이름일 때.
 pub fn calm(s: &Spot, arg: bool) -> bool {
-    static NOTES: LazyLock<Regex> = LazyLock::new(|| re(r"/\.claude/(?:projects|worktrees)/"));
+    static NOTES: LazyLock<Regex> =
+        LazyLock::new(|| re(r"/\.claude/(?:projects|worktrees)/|/\.gemini/(?:antigravity[^/]*/(?:brain|builtin|bin|scratch)|skills)(?:/|$)"));
     static READ: LazyLock<Regex> =
         LazyLock::new(|| re(r"/\.claude/(?:skills|plugins)/|^/(?:system|library|private/etc|etc)(?:/|$)|^/dev/(?:std(?:in|out|err)|fd/\d+|null)$"));
     let k = s.key.to_lowercase();

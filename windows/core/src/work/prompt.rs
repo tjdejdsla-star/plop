@@ -92,6 +92,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
         text += &crate::keybox::prompt(app);
         text += &crate::connectors::job_note(app, j, s.engine);
         text += &crate::engines::cage::note();
+        text += crate::permissions::kept::job_note(&app.store, j);
     }
     text
 }

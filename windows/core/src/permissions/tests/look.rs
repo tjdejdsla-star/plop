@@ -1,5 +1,5 @@
 //! Super 의 한 번 더 보는 눈. 진짜 폴더에 파일을 만들어 놓고 본다(명령은 돌리지 않는다).
-use super::super::look::Close;
+use super::super::look::{at_stake, Close};
 use super::*;
 use crate::store::{memory_store, NewJob, Store};
 use Kind::*;
@@ -44,6 +44,12 @@ impl Home {
     fn run(&self, cmd: &str) -> Kind {
         self.kind("Bash", &json!({"command": cmd}))
     }
+    fn at_stake(&self, cmd: &str) -> (Vec<String>, bool) {
+        let shop = self.g.make(format!("{}/shop", self.g.work.show));
+        let d = Desk { g: &self.g, cwd: &shop, mode: &|_| Mode::Allow, close: None };
+        let (spots, rubs) = at_stake(&d, "Bash", &json!({"command": cmd}));
+        (spots.iter().map(|s| self.g.tilde(&s.show)).collect(), rubs)
+    }
     fn asks(&self, rows: &[(&str, Kind)]) {
         let bad: Vec<_> = rows.iter().map(|(c, want)| (c, *want, self.run(c))).filter(|(_, want, got)| want != got).collect();
         assert!(bad.is_empty(), "{bad:#?}");
@@ -69,6 +75,7 @@ fn words_that_are_only_seen_pass() {
         "cp ~/plop/data/plop.sqlite /tmp/copy.sqlite",
         "sqlite3 ~/plop/data/notes.db 'select count(*) from asks'",
         "bash update.sh --now",
+        "mkdir -p ~/.gemini/antigravity/scratch/a && cp a.txt ~/.gemini/antigravity/scratch/a/ && cd ~/.gemini/antigravity/scratch/a && xcodebuild -project a.xcodeproj build",
         "gh api repos/a/b/pulls --jq '.[].number'",
         "ls -la /Applications/plop.app/Contents/Helpers/plop-keyhelper",
         "grep -rn plop-keyhelper . ; git log --oneline -- plop-keyhelper",
@@ -163,4 +170,16 @@ fn files_are_judged_by_what_they_are() {
     assert_eq!(h.kind("Read", &at("Work/shop/token.json")), Secret);
     assert_eq!(h.kind("Read", &at("Server/app.py")), ReadOut);
     assert_eq!(h.kind("Edit", &at("Server/app.py")), Servers);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_copy_is_kept_only_of_what_is_there_and_cannot_be_made_again() {
+    let h = home();
+    let none: (Vec<String>, bool) = (vec![], false);
+    assert_eq!(h.at_stake("rm -f token.json gone.txt"), (vec!["~/Work/shop/token.json".into()], true));
+    assert_eq!(h.at_stake("sed -i '' s/a/b/ TokenStore.swift; echo a > .env"), (vec!["~/Work/shop/TokenStore.swift".into(), "~/Work/shop/.env".into()], false));
+    for cmd in ["rm -rf node_modules", "rm -rf /tmp/plop-try", "cat .env", "echo a > new.txt", "rm -f gone.txt"] {
+        assert_eq!(h.at_stake(cmd), none, "{cmd}");
+    }
 }

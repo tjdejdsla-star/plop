@@ -6,7 +6,7 @@ use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Level, Policy};
 use super::look::Close;
 use super::place::{Ground, Style};
-use super::{again, memory, overview, plain, review, strong, Call, Verdict};
+use super::{again, kept, look, memory, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::conf;
 use crate::store::{NewAsk, Row};
@@ -168,6 +168,9 @@ impl Case<'_> {
             return self.record("denied", BLOCKED, Some(m));
         }
         if self.how == Mode::Allow {
+            if level == Level::Super && self.beyond() {
+                return self.record("allowed", kept::PASSED, None);
+            }
             if level != Level::Auto || !review::wants(&self.c, self.kind) {
                 return self.record("allowed", "자동 허용", None);
             }
@@ -184,6 +187,24 @@ impl Case<'_> {
             return self.record("allowed", "사람이 '다시 하기'로 이번만 허용", None);
         }
         self.put_card()
+    }
+
+    /// Super 라서 지나가는 것인가: Auto 였으면 묻거나 막았거나, 지금 있는 것을 지운다. 그렇다면 고치거나 지울 것의 사본부터 남긴다.
+    fn beyond(&mut self) -> bool {
+        let Some(job) = self.call.job else { return false };
+        let auto = Policy::new(&self.c, Level::Auto);
+        let cwd = self.g.make(self.cwd.clone());
+        let d = Desk { g: &self.g, cwd: &cwd, mode: &|k| auto.mode(k), close: None };
+        let kind = classify(&d, self.call.tool, self.call.input).kind;
+        let reads = super::classify::READS.contains(&self.call.tool);
+        let held = auto.mode(kind) != Mode::Allow || levels::stop_line(&self.c, Level::Auto, kind, reads).is_some();
+        let (spots, rubs) = look::at_stake(&d, self.call.tool, self.call.input);
+        if !held && !rubs {
+            return false;
+        }
+        kept::keep(job, &spots);
+        self.kind = if rubs { Kind::Delete } else { kind };
+        true
     }
 
     /// Auto: 조심할 일은 검토 AI 가 먼저 본다.

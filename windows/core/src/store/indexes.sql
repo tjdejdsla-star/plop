@@ -11,3 +11,4 @@ CREATE INDEX IF NOT EXISTS marks_job ON marks(job_id);
 CREATE INDEX IF NOT EXISTS msgs_reply ON msgs(reply_to) WHERE reply_to IS NOT NULL;
 CREATE INDEX IF NOT EXISTS talk_at ON talk(at);
 CREATE INDEX IF NOT EXISTS asks_state ON asks(status, decided);
+CREATE INDEX IF NOT EXISTS asks_super ON asks(job_id) WHERE note>='Super: ' AND note<'Super:!';

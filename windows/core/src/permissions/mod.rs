@@ -7,6 +7,7 @@ mod card;
 mod classify;
 mod command;
 mod judge;
+pub mod kept;
 pub mod kinds;
 mod labels;
 pub mod levels;
