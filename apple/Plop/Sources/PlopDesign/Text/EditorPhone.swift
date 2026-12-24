@@ -60,7 +60,13 @@ final class EditorDriver: NSObject, UITextViewDelegate {
             // 그 사이 사람이 칸을 눌렀을 수 있어 지금 값을 다시 읽는다
             let wants = focus.wrappedValue
             guard view.isFirstResponder != wants else { return }
-            if wants { view.becomeFirstResponder() } else { view.resignFirstResponder() }
+            guard wants else {
+                view.resignFirstResponder()
+                return
+            }
+            // 화면이 밀려 드나드는 사이에 글자판을 올리면 SwiftUI 가 그 높이를 놓쳐 쓰는 칸이 글자판 뒤에 남는다
+            if view.slide?.animate(alongsideTransition: nil, completion: { [weak self] _ in self?.settleFocus(view) }) == true { return }
+            view.becomeFirstResponder()
         }
     }
 
@@ -101,6 +107,11 @@ final class EditorView: UITextView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         driver?.settleFocus(self)
+    }
+
+    /// 이 칸이 든 화면이 지금 밀려 드나드는 중이면 그 움직임.
+    var slide: UIViewControllerTransitionCoordinator? {
+        sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first?.transitionCoordinator
     }
 
     /// 바깥에서 글을 바꿨을 때. 조합하던 글자는 버리고 커서를 끝으로 보낸다.

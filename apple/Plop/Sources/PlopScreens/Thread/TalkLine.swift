@@ -121,24 +121,28 @@ private struct AnsweredLine: View {
     @State private var isWhole = false
 
     var body: some View {
-        Button { withAnimation(Move.small) { isWhole.toggle() } } label: {
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(given.question).type(.sub).foregroundStyle(Tone.faint).lineLimit(isWhole ? nil : 1).multilineTextAlignment(.trailing)
-                if let answer = given.answer {
-                    HStack(spacing: 5) {
-                        Glyph(.check, 10, .semibold).foregroundStyle(Tone.muted)
-                        Text(answer).type(.sub, .medium).foregroundStyle(Tone.strong).lineLimit(isWhole ? nil : 2)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Tone.fill, in: .bubble)
-                }
-            }
-            .contentShape(Rectangle())
+        ViewThatFits(in: .horizontal) {
+            words.fixedSize()
+            // 다 보이지 않을 때만 눌러서 편다
+            Button { withAnimation(Move.small) { isWhole.toggle() } } label: { words.contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
         .padding(.leading, TalkSize.mine)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .combine)
+    }
+
+    private var words: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text(given.question).type(.sub).foregroundStyle(Tone.faint).lineLimit(isWhole ? nil : 1).multilineTextAlignment(.trailing)
+            if let answer = given.answer {
+                HStack(spacing: 5) {
+                    Glyph(.check, 10, .semibold).foregroundStyle(Tone.muted)
+                    Text(answer).type(.sub, .medium).foregroundStyle(Tone.strong).lineLimit(isWhole ? nil : 2)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Tone.fill, in: .bubble)
+            }
+        }
     }
 }
