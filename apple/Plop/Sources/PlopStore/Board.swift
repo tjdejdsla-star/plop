@@ -38,9 +38,9 @@ import PlopData
 
     /// 처음에 묶는 법. 아이폰은 상태마다 머리를 달고, Mac 은 좁은 칸이라 한 줄로 잇는다.
     #if os(iOS)
-    private static let usual = Bench.Group.phase
+    public static let usual = Bench.Group.phase
     #else
-    private static let usual = Bench.Group.none
+    public static let usual = Bench.Group.none
     #endif
 
     init(_ kept: UserDefaults = .standard) {
