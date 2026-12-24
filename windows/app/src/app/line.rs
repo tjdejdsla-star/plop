@@ -22,7 +22,9 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetAsyncKeyState, SetFocus, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetAsyncKeyState, SendInput, SetFocus, INPUT, INPUT_MOUSE, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_RETURN,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -192,18 +194,25 @@ impl Line {
         }
     }
 
-    /// 되찾지 못하면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
+    /// 막 뜬 동안은 거듭 되찾아 보고, 그래도 안 되면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
     fn back(&self) {
         let hwnd = self.hwnd.get();
         // SAFETY: 우리 창과 글 칸
         unsafe {
-            let _ = KillTimer(Some(hwnd), BACK);
-            if self.shown() {
+            if self.shown() && GetForegroundWindow() != hwnd {
+                // 윈도우는 마지막 입력을 받은 프로그램에만 앞자리를 준다. 움직임이 없는 마우스 입력이면 된다
+                SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
                 let _ = SetForegroundWindow(hwnd);
+            }
+            let mine = GetForegroundWindow() == hwnd;
+            if self.shown() && !mine && self.since.get().elapsed() < FRESH * 2 {
+                return;
+            }
+            let _ = KillTimer(Some(hwnd), BACK);
+            if mine {
                 let _ = SetFocus(Some(self.edit.get()));
-                if GetForegroundWindow() != hwnd {
-                    self.hide();
-                }
+            } else {
+                self.hide();
             }
         }
     }
