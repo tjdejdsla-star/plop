@@ -36,7 +36,7 @@ public struct EngineDot: View {
     private let side: CGFloat
     private let isFlat: Bool
 
-    /// `isFlat` 은 반사 없이. 계정 줄의 큰 점만 이렇다.
+    /// `isFlat` 은 반사 없이. 계정 줄과 작성칸의 큰 점만 이렇다.
     public init(_ engine: Engine, side: CGFloat = 7, isFlat: Bool = false) {
         self.engine = engine
         self.side = side
