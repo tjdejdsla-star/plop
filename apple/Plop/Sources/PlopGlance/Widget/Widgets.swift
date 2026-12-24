@@ -1,4 +1,5 @@
 #if os(iOS)
+import PlopDesign
 import SwiftUI
 import WidgetKit
 
@@ -36,7 +37,7 @@ public struct NowWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: "plop.now", provider: Clock()) { NowPlate(kept: $0.kept) }
             .configurationDisplayName(say("지금"))
-            .description(say("하는 중인 일과 걸음, 다음에 할 일을 보여 줘요."))
+            .description(say("지금 하는 일이 어디까지 왔는지, 다음에 무엇을 하는지 보여 줘요."))
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -65,8 +66,8 @@ public struct TurnWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: "plop.turns", provider: Clock()) { TurnPlate(kept: $0.kept) }
             .configurationDisplayName(say("내 차례"))
-            .description(say("답을 기다리는 물음을 보여 주고, 여기서 바로 답해요."))
-            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+            .description(say("내가 답하거나 할 일을 보여 줘요. 동그라미를 누르면 끝냄으로 바뀌어요."))
+            .supportedFamilies(Novel.reply.isIn ? [.systemSmall, .systemMedium, .systemLarge] : [.systemSmall, .systemMedium])
     }
 }
 
@@ -86,7 +87,7 @@ public struct MadeWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: "plop.made", provider: Clock(hasPictures: true)) { MadePlate(kept: $0.kept) }
             .configurationDisplayName(say("결과"))
-            .description(say("가장 새로 끝난 일의 결과를 보여 줘요."))
+            .description(say("plop 이 만든 것을 보여 줘요. 누르면 그 결과가 열려요."))
             .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
@@ -96,7 +97,7 @@ private struct MadePlate: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        MadeFace(kept: kept, size: family == .systemLarge ? .large : .medium).plate(kept.trouble == .alone ? Spot.pair : Spot.record)
+        MadeFace(kept: kept, size: family == .systemLarge ? .large : .medium).plate(kept.trouble == .alone ? Spot.pair : Spot.projects)
     }
 }
 
@@ -104,9 +105,9 @@ public struct DropWidget: Widget {
     public init() {}
 
     public var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "plop.drop", provider: Clock()) { RoundFace(kept: $0.kept).plate($0.kept.spot) }
+        StaticConfiguration(kind: "plop.drop", provider: Clock()) { RoundFace(kept: $0.kept).plate($0.kept.ring) }
             .configurationDisplayName("plop")
-            .description(say("내 차례의 수와 얼마나 했는지. 쉴 때 누르면 바로 써요."))
+            .description(say("하는 일이 얼마나 왔는지 고리로, 내 차례는 수로 보여 줘요. 쉴 때 누르면 바로 쓸 수 있어요."))
             .supportedFamilies([.accessoryCircular])
     }
 }

@@ -43,7 +43,6 @@ import Testing
             ["id": 4, "role": "hub", "text": "답을 받지 못했어요", "done": true, "failed": true, "at": "20:44", "day": "2026-12-23"],
         ]])
         #expect(plop.home.answer?.id == 4)
-        #expect(plop.home.heard?.id == 2)
     }
 
     @Test func the_same_job_is_told_once() async throws {

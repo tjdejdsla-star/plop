@@ -32,6 +32,7 @@ public struct MadeView: View {
                     older
                 }
             }
+            .slideRoom()
             .animation(Move.small, value: part)
             .bottomBar { AskBar(project: project) }
         } tail: {
@@ -73,7 +74,7 @@ public struct MadeView: View {
 
     @ViewBuilder private var list: some View {
         if shown.isEmpty {
-            Blank(word.isEmpty ? say("여기에는 아직 없어요") : say("“\(word)”에 맞는 것이 없어요"), word.isEmpty ? .made : .search)
+            Blank(word.isEmpty ? part.none : say("“\(word)”에 맞는 것이 없어요"), word.isEmpty ? part.icon : .search)
         } else if look == .wall {
             MadeWall(items: shown, names: project == nil).padding(.top, 22)
         } else {
@@ -137,6 +138,29 @@ enum MadePart: String, CaseIterable {
         case .web: say("화면")
         case .film: say("영상")
         case .file: say("파일")
+        }
+    }
+
+    /// 이 종류로 만든 것이 하나도 없을 때.
+    var none: String {
+        switch self {
+        case .all: say("아직 만든 것이 없어요")
+        case .text: say("문서는 아직 없어요")
+        case .picture: say("그림은 아직 없어요")
+        case .web: say("화면은 아직 없어요")
+        case .film: say("영상은 아직 없어요")
+        case .file: say("파일은 아직 없어요")
+        }
+    }
+
+    var icon: Icon {
+        switch self {
+        case .all: .made
+        case .text: Show.Kind.doc.icon
+        case .picture: Show.Kind.image.icon
+        case .web: Show.Kind.page.icon
+        case .film: Show.Kind.video.icon
+        case .file: Show.Kind.file.icon
         }
     }
 

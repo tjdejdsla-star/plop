@@ -257,7 +257,7 @@ private nonisolated struct LiftKey: PreferenceKey {
 
 #if os(iOS)
 /// 시스템의 위 막대를 감추면 왼쪽 끝에서 밀어 돌아가는 손짓도 함께 꺼진다. 다시 켠다.
-private struct SwipeBack: UIViewControllerRepresentable {
+struct SwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Holder { Holder() }
     func updateUIViewController(_ holder: Holder, context: Context) {}
 

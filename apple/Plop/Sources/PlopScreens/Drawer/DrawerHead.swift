@@ -12,7 +12,10 @@ struct DrawerHead: View {
     var body: some View {
         let running = plop.work.going.count { $0.isRunning }
         HStack(spacing: 0) {
-            Button { stand(.home) } label: {
+            Button {
+                Taste.drip()
+                stand(.home)
+            } label: {
                 BrandMark().foregroundStyle(Tone.strong)
                     .frame(maxWidth: .infinity, minHeight: Extent.touch, alignment: .leading)
                     .contentShape(Rectangle())
@@ -21,7 +24,7 @@ struct DrawerHead: View {
             if isTour {
                 Text(say("둘러보는 중")).type(.sub).foregroundStyle(Tone.faint)
             } else if plop.reach != .live, plop.reach != .joining {
-                Text(say("Mac 연결 끊김")).type(.sub).foregroundStyle(Tone.faint)
+                Text(say("Mac 연결 끊김")).type(12).foregroundStyle(Tone.faint)
             } else if running > 0 {
                 HStack(spacing: 1) {
                     PlopDesign.Mark.running

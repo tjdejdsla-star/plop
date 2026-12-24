@@ -70,6 +70,18 @@ nonisolated extension Mind {
         }
     }
 
+    /// 답을 잡아끈다. 위로 넉넉히 밀면(isPast) 놓을 때 물방울에 들어간다고 톡 알린다.
+    mutating func tug(isPast: Bool) {
+        if isPast { water.kick(1.6) }
+        felt.append(.hand(isPast ? 0.5 : 0.35))
+    }
+    /// 보낸 말이 돌아왔다. 움찔한다.
+    mutating func refuse() {
+        guard isHere else { return }
+        water.kick(-1.6)
+        felt.append(.hand(0.55))
+    }
+
     private mutating func splash(_ at: Point) {
         let isWhole = !water.hasDropsOut
         guard isWhole || water.situation == .touching, water.body.radius > water.stage.rest * 0.5 else { water.ruffle(at); return }

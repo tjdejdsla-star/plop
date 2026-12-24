@@ -30,6 +30,7 @@ import PlopData
     @ObservationIgnored var landing: [Int: String] = [:]
 
     public let home: Home
+    public let sorting: Sorting
     public let work: Work
     public let threads: Threads
     public let memos: Memos
@@ -54,6 +55,8 @@ import PlopData
     @ObservationIgnored let order = Order()
     @ObservationIgnored var deed: Deed?
     @ObservationIgnored var back: Back?
+    /// 떠 있는 말에 달린 단추가 하는 일.
+    @ObservationIgnored var next: (word: Int, act: () -> Void)?
     @ObservationIgnored var sweep: Task<Void, Never>?
     @ObservationIgnored var hush: Task<Void, Never>?
     @ObservationIgnored var words = 0
@@ -93,6 +96,7 @@ import PlopData
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         presence = Presence(wire)
         home = Home()
+        sorting = Sorting(home)
         work = Work(wire, nudges)
         threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
         memos = Memos(wire, nudges)
@@ -179,7 +183,9 @@ import PlopData
             streams[stream.id] = stream
             draw()
             threads.hear(stream)
-        case .route(let route): home.hear(route)
+        case .route(let route):
+            home.hear(route)
+            sorting.hear(route)
         case .bench: nudges.touch(["bench"])
         case .ring(let ring): self.ring(ring)
         case .lost(let new): if reach != new { reach = new }

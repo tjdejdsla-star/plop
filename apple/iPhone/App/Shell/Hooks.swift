@@ -1,4 +1,5 @@
 import BackgroundTasks
+import PlopDesign
 import PlopGlance
 import PlopScreens
 import PlopStore
@@ -126,10 +127,11 @@ import UserNotifications
     // MARK: 아이콘을 길게
 
     private static var shortcuts: [UIApplicationShortcutItem] {
-        [
-            ("write", say("바로 쓰기"), "square.and.pencil"), ("thread/new", say("새 스레드"), "plus.bubble"),
-            ("turns", say("내 차례"), "circle.inset.filled"), ("search", say("찾기"), "magnifyingglass"),
-        ].map { place, title, icon in
+        var all = [("write", say("빠른 입력"), "square.and.pencil")]
+        if Novel.touch.isIn {
+            all += [("thread/new", say("새 스레드"), "plus.bubble"), ("turns", say("내 차례"), "circle.inset.filled"), ("search", say("찾기"), "magnifyingglass")]
+        }
+        return all.map { place, title, icon in
             UIApplicationShortcutItem(type: "plop://\(place)", localizedTitle: title, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: icon))
         }
     }

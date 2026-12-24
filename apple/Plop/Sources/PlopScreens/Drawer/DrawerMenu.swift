@@ -60,13 +60,19 @@ private struct DrawerMore: View {
         let memos = plop.memos.counts
         DrawerRow(say("메모"), .memo, count: memos.fresh + memos.out) { stand(.memos) }
         DrawerRow(say("만든 것"), .made, count: plop.work.outcomes.count { $0.isFresh && ($0.file != nil || $0.thumb != nil) }) { stand(.made) }
-        DrawerRow(say("자동화"), .auto, count: plop.auto.bookings.count { $0.isOn && $0.health == .failed }) { stand(.auto(.bookings)) }
+        DrawerRow(say("자동화"), .auto, count: broken) { stand(.auto(.bookings)) }.task { await plop.auto.addons.watch() }
         if let use = DrawerUse(plop.settings.usage) {
             DrawerUsage(use: use)
         } else {
             DrawerRow(say("사용량"), .usage) { go(.settings(.usage)) }
         }
         DrawerProjects()
+    }
+
+    /// 켜 두었는데 지난번에 안 된 예약과 기능.
+    private var broken: Int {
+        plop.auto.bookings.count { $0.isOn && $0.health == .failed }
+            + (plop.auto.addons.value ?? []).count { $0.isOn && ($0.error != nil || $0.last?.isGood == false) }
     }
 }
 

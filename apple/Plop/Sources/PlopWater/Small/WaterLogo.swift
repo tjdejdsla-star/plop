@@ -72,18 +72,19 @@ final class Lap {
 }
 
 nonisolated struct Ring: SwiftUI.Shape {
-    private struct Bead { let place: Double, far: Double, near: Double, radius: Double }
+    struct Bead { let place: Double, far: Double, near: Double, radius: Double }
     private struct Ball { let at: Point, radius: Double }
 
     static let box = CGSize(width: 88, height: 92)
-    private static let beads = [
+    static let beads = [
         Bead(place: 0.060791, far: 1, near: 1, radius: 0.25), Bead(place: 0.196914, far: 1, near: 1, radius: 0.24),
         Bead(place: 0.366885, far: 1, near: 1, radius: 0.225), Bead(place: 0.545288, far: 0.997709, near: 1.001557, radius: 0.24),
         Bead(place: 0.694792, far: 0.997644, near: 0.999758, radius: 0.23), Bead(place: 0.879854, far: 1, near: 1, radius: 0.245),
     ]
     /// 두 쌍은 이어진 채로 돈다.
     private static let groups = [[0, 1], [2], [3, 4], [5]]
-    private static let tilt = Point(angle: 23.5 * .pi / 180), wide = 0.861855, flat = 0.7
+    static let lean = 23.5 * Double.pi / 180, wide = 0.861855
+    private static let tilt = Point(angle: lean), flat = 0.7
     private static let swell = 0.27, spread = 0.1                       // 앞에 온 방울이 커지고 바깥으로 나오는 만큼
     private static let corner = Point(-0.889775, 0.787754), scale = 37.8751, top = 2.71
 
@@ -126,17 +127,8 @@ nonisolated struct Ring: SwiftUI.Shape {
 
     /// 이어진 두 방울. 오목한 원 둘이 목을 만들고, 멀수록 목이 가늘다.
     private func join(_ a: Ball, _ b: Ball, _ path: inout Path) {
-        let off = b.at - a.at, far = off.length, way = off / far, side = Point(-way.y, way.x), least = min(a.radius, b.radius)
-        let neck = least * (0.34 - 0.26 * pow(((far / ((a.radius + b.radius) / 2) - 2.66) / 0.62).capped, 0.8))
-        var low = max((far - a.radius - b.radius) / 2, 1e-3), high = 60 * least, bend = 0.0, along = 0.0, out = 0.0
-        for _ in 0..<26 {
-            bend = (low + high) / 2
-            let near = a.radius + bend, other = b.radius + bend
-            along = (far * far + near * near - other * other) / (2 * far)
-            out = max(0, near * near - along * along).squareRoot()
-            if out - bend < neck { low = bend } else { high = bend }
-        }
-        let mid = a.at + way * along, one = mid + side * out, two = mid - side * out
+        let off = b.at - a.at, far = off.length, way = off / far, side = Point(-way.y, way.x), waist = Self.waist(far, a.radius, b.radius)
+        let mid = a.at + way * waist.along, one = mid + side * waist.out, two = mid - side * waist.out, bend = waist.bend
         path.addPath(Path { path in
             path.addArc(center: one.cg, radius: bend, startAngle: Self.toward(one, a.at), endAngle: Self.toward(one, b.at), clockwise: false)
             path.addArc(center: b.at.cg, radius: b.radius, startAngle: Self.toward(b.at, one), endAngle: Self.toward(b.at, two), clockwise: true)
@@ -146,6 +138,34 @@ nonisolated struct Ring: SwiftUI.Shape {
         })
     }
     private static func toward(_ from: Point, _ to: Point) -> Angle { .radians((to - from).angle) }
+
+    /// 목을 만드는 오목한 원: 반지름과, 두 방울을 잇는 줄에서 가운데까지 간 만큼과 벗어난 만큼.
+    static func waist(_ far: Double, _ a: Double, _ b: Double) -> (bend: Double, along: Double, out: Double) {
+        let least = min(a, b), neck = least * (0.34 - 0.26 * pow(((far / ((a + b) / 2) - 2.66) / 0.62).capped, 0.8))
+        var low = max((far - a - b) / 2, 1e-3), high = 60 * least, bend = 0.0, along = 0.0, out = 0.0
+        for _ in 0..<26 {
+            bend = (low + high) / 2
+            let near = a + bend, other = b + bend
+            along = (far * far + near * near - other * other) / (2 * far)
+            out = max(0, near * near - along * along).squareRoot()
+            if out - bend < neck { low = bend } else { high = bend }
+        }
+        return (bend, along, out)
+    }
+
+    /// 방울의 자리와, 앞에 와서 커 보이는 만큼. y 는 위로 커진다. far 는 고리를 1 로 본 거리, high 는 고리에서 뜬 높이, eye 는 0 이면 거의 옆에서 1 이면 표식의 자리에서.
+    static func spot(_ i: Int, turned: Double, far: Double = 1, high: Double = 0, eye: Double) -> (at: Point, size: Double) {
+        let bead = beads[i], angle = angle(bead.place + turned), rise = sin(angle), level = eye.between(0.15, flat), way = Point(angle: lean * eye)
+        let reach = (1 + spread * rise) * bead.far * wide * far, x = cos(angle) * reach
+        let y = -level * rise * reach + high * (1 - level * level).squareRoot()
+        return (Point(x * way.x - y * way.y, x * way.y + y * way.x), 1 + swell * rise)
+    }
+    /// 멈춘 표식을 감싸는 네모와 그 가운데(y 는 위로).
+    static let ink: CGRect = beads.indices.reduce(CGRect.null) { box, i in
+        let spot = spot(i, turned: 0, eye: 1), r = beads[i].radius * spot.size
+        return box.union(CGRect(x: spot.at.x - r, y: spot.at.y - r, width: r * 2, height: r * 2))
+    }
+    static let middle = Point(ink.midX, ink.midY)
 }
 
 private nonisolated extension SIMD2<Double> { var cg: CGPoint { CGPoint(x: x, y: y) } }

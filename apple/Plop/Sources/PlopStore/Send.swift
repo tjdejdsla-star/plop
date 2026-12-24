@@ -85,12 +85,18 @@ final class Outbox {
     }
 }
 
+private extension Line {
+    /// 스레드도 프로젝트도 정하지 않고 홈에서 한 말.
+    var isHome: Bool { thread == nil && project == nil }
+}
+
 extension Plop {
     /// 말을 보낸다. 바로 보이고, 이어져 있지 않으면 적어 두었다가 이어지면 한 번 보낸다.
     public func send(_ line: Line) {
         var line = line
         // 결과에 답한 말은 그 일의 스레드에 이어진다. 번호를 함께 적어야 거기에 바로 보인다
         if line.thread == nil, let job = line.job { line.thread = work.page(job: job).value?.thread }
+        if line.isHome { sorting.sent() }
         outbox.add(line)
         sendNext()
     }
@@ -139,6 +145,8 @@ extension Plop {
             if let mac = sent.mac { return hand(line, to: mac) }
             remark(line, sent)
             if line.thread == nil { follow(line, sent) }
+            if line.isHome { sorting.took(line.id, sent) }
+            if let often = sent.often { suggest(often, project: line.project) }
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다
@@ -155,6 +163,7 @@ extension Plop {
             guard !error.isPassing else { return hold(line) }
             outbox.mark(line.id, .failed(error.line))
             if line.thread == nil { refused[line.id] = error.line }
+            if line.isHome { sorting.failed() }
             sendNext()
         }
     }

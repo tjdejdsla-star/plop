@@ -1,9 +1,11 @@
 import PlopData
 import PlopDesign
+import PlopStore
 import SwiftUI
 
 /// 아이폰 첫 화면에서 물방울 아래를 구르는 줄들. 끝은 쓰는 칸과 아래 탭 밑으로 비치며 지나간다.
 struct HomeJobList: View {
+    let plop: Plop
     let jobs: HomeJobs
     let piles: HomePiles
     /// 쓰는 칸과 아래 탭이 덮는 높이.
@@ -48,9 +50,9 @@ struct HomeJobList: View {
 
     @ViewBuilder private func face(_ row: HomeJobs.Row, _ reader: ScrollViewProxy) -> some View {
         switch row {
-        case .line(let line): HomeJobRow(line: line) { go(.job(line.id)) }
+        case .line(let line): HomeJobRow(line: line) { go(.job(line.id)) }.offers(job: line.id, plop)
         case .inside(let line):
-            HomeJobRow(line: line) { go(.job(line.id)) }.padding(.leading, Space.large).opacity(piles.isFading ? 0 : 1)
+            HomeJobRow(line: line) { go(.job(line.id)) }.offers(job: line.id, plop).padding(.leading, Space.large).opacity(piles.isFading ? 0 : 1)
         case .pile(let pile):
             HomePileRow(pile: pile, isOpen: piles.open?.pile == pile.id) {
                 piles.press(pile)

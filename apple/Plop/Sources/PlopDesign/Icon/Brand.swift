@@ -22,6 +22,80 @@ public struct BrandMark: View {
     }
 }
 
+/// "plop" 네 글자가 물이 스미듯 굵어지며 나오고, 도로 가늘어지며 걷힌다. 앱을 켤 때만 쓴다.
+public struct BrandWord: View {
+    private let height: CGFloat, rise: Double, set: Double
+
+    /// 나오기 시작한 뒤와 걷히기 시작한 뒤로 흐른 초.
+    public init(height: CGFloat, rise: Double, set: Double) { (self.height, self.rise, self.set) = (height, rise, set) }
+
+    public var body: some View {
+        let scale = height / Vector.word.box.height
+        Canvas { page, _ in
+            // 번질 때 바깥으로 조금 나온다
+            page.translateBy(x: Self.room, y: Self.room)
+            page.scaleBy(x: scale, y: scale)
+            for (i, letter) in Self.letters.enumerated() {
+                let wet = wetness(of: i)
+                guard wet.light > 0 else { continue }
+                page.drawLayer { page in
+                    page.opacity = wet.light
+                    for piece in letter { Self.draw(piece, wet.width, on: &page) }
+                }
+            }
+        }
+        .frame(width: Vector.word.box.width * scale + Self.room * 2, height: height + Self.room * 2)
+        .padding(-Self.room)
+        .accessibilityHidden(true)
+    }
+
+    private static let room: CGFloat = 4
+
+    /// width 가 0 보다 작으면 획을 그만큼 안으로 깎고, 크면 바깥으로 불린다.
+    private static func draw(_ piece: Path, _ width: Double, on page: inout GraphicsContext) {
+        let edge = StrokeStyle(lineWidth: abs(width) * 2, lineJoin: .round)
+        guard width < 0 else {
+            page.fill(piece, with: .foreground)
+            if width > 0 { page.stroke(piece, with: .foreground, style: edge) }
+            return
+        }
+        page.drawLayer { page in
+            page.fill(piece, with: .foreground)
+            page.blendMode = .destinationOut
+            page.stroke(piece, with: .color(.black), style: edge)
+        }
+    }
+
+    private func wetness(of i: Int) -> (width: Double, light: Double) {
+        if set > 0 {
+            let part = min(1, set / 0.22)
+            return (-4.9 * Self.eased(part / 0.9), 1 - Self.eased((part - 0.35) / 0.65))
+        }
+        let time = rise - 0.05 * Double(i), part = min(1, max(0, time / 0.56))
+        // 살짝 도톰해졌다가 제 굵기로 마른다
+        let width = part < 0.7 ? -4.9 + 5.45 * (1 - pow(1 - part / 0.7, 2.3)) : 0.55 * (1 - Self.eased((part - 0.7) / 0.3))
+        return (width, Self.eased(time / 0.07))
+    }
+    private static func eased(_ x: Double) -> Double { let u = min(1, max(0, x)); return u * u * (3 - 2 * u) }
+
+    /// 글자마다의 조각. 기둥과 고리는 따로 깎아야 겹친 데가 파이지 않는다.
+    private static let letters: [[Path]] = {
+        var parts: [Path] = []
+        Vector.word.path.forEach { element in
+            switch element {
+            case .move(let to): parts.append(Path { $0.move(to: to) })
+            case .line(let to): parts[parts.count - 1].addLine(to: to)
+            case .quadCurve(let to, let control): parts[parts.count - 1].addQuadCurve(to: to, control: control)
+            case .curve(let to, let first, let second): parts[parts.count - 1].addCurve(to: to, control1: first, control2: second)
+            case .closeSubpath: parts[parts.count - 1].closeSubpath()
+            }
+        }
+        // 적힌 차례: p 의 고리·기둥·구멍, l, o 의 고리·구멍, p 의 고리·기둥·구멍
+        func whole(_ i: Int, _ hole: Int) -> Path { var path = parts[i]; path.addPath(parts[hole]); return path }
+        return [[whole(0, 2), parts[1]], [parts[3]], [whole(4, 5)], [whole(6, 8), parts[7]]]
+    }()
+}
+
 private nonisolated extension Vector {
     /// "plop" 네 글자.
     static let word = Vector(CGSize(width: 186.3, height: 92), at: 92, isJoined: true, """

@@ -5,17 +5,13 @@ import SwiftUI
 struct Lines<Content: View>: View {
     private let content: Content
     @Environment(\.pageName) private var name
-    #if os(iOS)
-    @State private var desk = SlideDesk()
-    #endif
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
         #if os(iOS)
         rolling
-            .environment(\.slideDesk, desk)
-            .onScrollPhaseChange { _, phase in if phase == .interacting { desk.open = nil } }
+            .slideRoom()
             .lifts()
         #else
         rolling

@@ -31,6 +31,16 @@
         }
       }
     },
+    "%@ 서버를 지켜볼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watching %@"
+          }
+        }
+      }
+    },
     "%@ 컴퓨터를 뗐어요": {
       "localizations": {
         "en": {
@@ -588,7 +598,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved to notes"
+            "value": "Added to Memos"
           }
         }
       }
@@ -875,6 +885,16 @@
         }
       }
     },
+    "옮기지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move it"
+          }
+        }
+      }
+    },
     "음성": {
       "localizations": {
         "en": {
@@ -937,12 +957,42 @@
         }
       }
     },
+    "자주 쓰는 부탁이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You ask this often"
+          }
+        }
+      }
+    },
     "작업 폴더 · %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Working folder · %@"
+          }
+        }
+      }
+    },
+    "저장해 두기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save it"
+          }
+        }
+      }
+    },
+    "저장했어요. / 를 치면 나와요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Type / to use it"
           }
         }
       }
@@ -967,12 +1017,12 @@
         }
       }
     },
-    "지금 시작했어요": {
+    "지금 시작하라고 전했어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started"
+            "value": "Asked it to start now"
           }
         }
       }

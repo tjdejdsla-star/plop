@@ -9,11 +9,11 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
     var isDark = false { didSet { if isDark != oldValue { wake() } } }
     var paper: SIMD3<Float>? { didSet { if paper != oldValue { wake() } } }
 
-    private let renderer: WaterRenderer, water: WaterDirector
+    private let renderer: WaterRenderer, water: any Pool
     private var link: CAMetalDisplayLink?
     private var last: CFTimeInterval?
 
-    init?(_ water: WaterDirector) {
+    init?(_ water: any Pool) {
         guard let renderer = WaterRenderer() else { return nil }
         (self.renderer, self.water) = (renderer, water)
         super.init()
@@ -44,13 +44,13 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
         guard let link else { return }
         if link.isPaused || !isVisible { last = nil }
         link.isPaused = !isVisible
-        water.tilt.isOn = isVisible && !water.isStill
+        water.watched(isVisible && !water.isStill)
     }
     /// 화면에서 치워진다.
     func stop() {
         link?.invalidate()
         link = nil
-        water.tilt.isOn = false
+        water.watched(false)
     }
 
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
@@ -59,14 +59,14 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
         last = now
         let scale = layer.contentsScale, size = CGSize(width: Double(texture.width) / scale, height: Double(texture.height) / scale)
         let scene = water.scene(size: size, scale: scale, isDark: isDark, paper: paper)
-        renderer.draw(scene, waves: water.mind.water.ripples, behind: water.glimpses(on: renderer.device), into: texture) { buffer in
+        renderer.draw(scene, waves: water.ripples, behind: water.glimpses(on: renderer.device), into: texture) { buffer in
             buffer.present(update.drawable)
         }
         let pace = water.isBreathing ? CAFrameRateRange.calm : .lively
         if link.preferredFrameRateRange != pace { link.preferredFrameRateRange = pace }
         if water.isStill {
             link.isPaused = true
-            water.tilt.isOn = false
+            water.watched(false)
         }
     }
 }

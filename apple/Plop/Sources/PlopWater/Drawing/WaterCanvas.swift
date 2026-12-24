@@ -3,7 +3,7 @@ import SwiftUI
 /// 물을 그리는 판을 화면에 얹는다. 창이 가려지거나 앱이 뒤로 가면 멈춘다.
 #if os(macOS)
 struct WaterCanvas: NSViewRepresentable {
-    let water: WaterDirector, paper: Color?
+    let water: any Pool, paper: Color?
 
     func makeNSView(context: Context) -> Sheet { Sheet(Painter(water)) }
     func updateNSView(_ sheet: Sheet, context: Context) { sheet.painter?.dress(context.environment, paper) }
@@ -41,7 +41,7 @@ struct WaterCanvas: NSViewRepresentable {
 }
 #else
 struct WaterCanvas: UIViewRepresentable {
-    let water: WaterDirector, paper: Color?
+    let water: any Pool, paper: Color?
 
     func makeUIView(context: Context) -> Sheet { Sheet(Painter(water)) }
     func updateUIView(_ sheet: Sheet, context: Context) {

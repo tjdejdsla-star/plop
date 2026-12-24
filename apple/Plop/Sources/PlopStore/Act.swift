@@ -10,6 +10,8 @@ public struct Word: Identifiable, Equatable {
     public let id: Int
     public var text: String
     public var kind: Kind
+    /// 그 옆의 단추. 되돌리기는 여기 적지 않는다.
+    public var press: String?
 }
 
 /// 되돌릴 수 있는 동안 기다리는 것 하나.
@@ -100,6 +102,19 @@ extension Plop {
         self.back = nil
         word = nil
         act(back.call, refresh: back.refresh) { if $0 != nil { back.refresh() } }
+    }
+
+    /// 떠 있는 말의 단추를 누른다.
+    public func press(_ word: Word) {
+        guard let next, next.word == word.id else { return }
+        self.next = nil
+        next.act()
+    }
+
+    /// 단추 하나가 달린 말. 4초 동안 떠 있다.
+    func tell(_ text: String, press: String, _ act: @escaping () -> Void) {
+        next = (tell(text, for: .seconds(4)), act)
+        word?.press = press
     }
 
     /// 앱이 닫히거나 뒤로 갈 때. 되돌리기를 기다리던 것까지, 누른 것을 다 보낼 때까지 기다린다.

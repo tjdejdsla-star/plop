@@ -13,7 +13,7 @@ extension Plop {
         switch act {
         case .cancel: later(Self.onMac(say("지웠어요")) ?? say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
         // 본체의 말에는 "8번 예약"처럼 화면에 없는 번호가 들어 있다
-        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(Self.onMac(say("지금 할게요")) ?? say("지금 시작했어요")) } }
+        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(Self.onMac(say("지금 할게요")) ?? say("지금 시작하라고 전했어요")) } }
         case .pause, .resume:
             let cover = guess { world in
                 if let i = world.bookings.firstIndex(where: { $0.id == booking }) { world.bookings[i].isOn = act == .resume }
@@ -62,7 +62,7 @@ extension Plop {
     public func watch(url: String, name: String? = nil) { act(API.watch(url: url, name: name), auto.signals.cover { _ in }) }
     public func watch(_ program: Program) {
         let cover = auto.signals.cover { page in page.found.removeAll { $0.id == program.id } }
-        act(API.watch(program), saying: Self.onMac(say("지켜볼게요")), isSeen: Self.onMac("") != nil) { cover($0 != nil) }
+        act(API.watch(program), saying: Self.onMac(say("지켜볼게요")) ?? say("\(program.name) 서버를 지켜볼게요"), isSeen: true) { cover($0 != nil) }
     }
     public func stopOffering() { act(API.stopOffering, auto.signals.cover { $0.isOffering = false }) }
     public func unwatch(_ id: String) {

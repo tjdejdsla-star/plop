@@ -16,5 +16,10 @@
   "그림으로 보기": "View as pictures",
   "문서": "Documents",
   "바로 열기": "Open",
-  "여기에는 아직 없어요": "Nothing here yet"
+  "여기에는 아직 없어요": "Nothing here yet",
+  "그림은 아직 없어요": "No images yet",
+  "문서는 아직 없어요": "No documents yet",
+  "영상은 아직 없어요": "No videos yet",
+  "파일은 아직 없어요": "No files yet",
+  "화면은 아직 없어요": "No pages yet"
 }

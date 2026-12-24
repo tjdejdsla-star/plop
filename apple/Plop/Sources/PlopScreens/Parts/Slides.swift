@@ -22,12 +22,30 @@ extension View {
     /// 줄을 옆으로 밀면 나오는 것(아이폰). name 은 줄이 비켜난 동안 왼쪽에 남는 이름이다. `Lines` 안의 줄에 붙인다.
     /// Mac 의 목록에는 미는 손짓이 없는데 붙여 두기만 해도 줄마다 시간이 들어서, 거기서는 아무것도 하지 않는다.
     ///
-    /// inset 은 줄이 화면 끝에서 들어와 있는 만큼.
+    /// inset 은 줄이 화면 끝에서 들어와 있는 만큼. end 는 단추들의 오른쪽 여백을 따로 정할 때.
     ///
     ///     Row(…).slides(row.title) { [SlideAct(say("보관"), .archive) { … }] }
-    @ViewBuilder func slides(_ name: String, inset: CGFloat = Space.small, _ acts: () -> [SlideAct]) -> some View {
+    @ViewBuilder func slides(_ name: String, inset: CGFloat = Space.small, end: CGFloat? = nil, _ acts: () -> [SlideAct]) -> some View {
         #if os(iOS)
-        modifier(SlideRow(name: name, inset: inset, acts: acts()))
+        modifier(SlideRow(name: name, inset: inset, end: end ?? 10 - inset, acts: acts()))
+        #else
+        self
+        #endif
+    }
+
+    /// 두 줄로 놓인 칸을 미는 것. 칸이 단추에 밀려 그대로 비켜나고 이름은 남지 않는다.
+    @ViewBuilder func tileSlides(_ acts: () -> [SlideAct]) -> some View {
+        #if os(iOS)
+        modifier(SlideRow(name: nil, inset: 0, end: 4, acts: acts()))
+        #else
+        self
+        #endif
+    }
+
+    /// 밀 수 있는 줄이 든 화면에 한 번. 밀려 있는 줄이 하나뿐이고, 굴리면 닫힌다.
+    @ViewBuilder func slideRoom() -> some View {
+        #if os(iOS)
+        modifier(SlideRoom())
         #else
         self
         #endif
@@ -44,9 +62,21 @@ extension EnvironmentValues {
     @Entry var slideDesk: SlideDesk?
 }
 
+private struct SlideRoom: ViewModifier {
+    @State private var desk = SlideDesk()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.slideDesk, desk)
+            .onScrollPhaseChange { _, phase in if phase == .interacting { desk.open = nil } }
+    }
+}
+
 private struct SlideRow: ViewModifier {
-    let name: String
+    /// 없으면 두 줄로 놓인 칸이다.
+    let name: String?
     let inset: CGFloat
+    let end: CGFloat
     let acts: [SlideAct]
     @State private var id = UUID()
     /// 단추가 나온 만큼.
@@ -54,8 +84,8 @@ private struct SlideRow: ViewModifier {
     @State private var isOpen = false
     @Environment(\.slideDesk) private var desk
 
-    private var cell: CGFloat { acts.count > 2 ? 60 : 68 }
-    private var reach: CGFloat { cell * CGFloat(acts.count) + 10 }
+    private var cell: CGFloat { name == nil ? 54 : acts.count > 2 ? 60 : 68 }
+    private var reach: CGFloat { cell * CGFloat(acts.count) + (name == nil ? 4 : 10) }
     private var part: CGFloat { min(1, shift / reach) }
     private static let move = Animation.smooth(duration: 0.2)
 
@@ -65,21 +95,23 @@ private struct SlideRow: ViewModifier {
 
     private func sliding(_ content: Content) -> some View {
         content
-            .offset(x: -shift * 0.24)
-            .opacity(1 - part)
+            .offset(x: name == nil ? -shift : -shift * 0.24)
+            // 줄의 글이 다 사라진 뒤에 이름이 나온다. 함께 보이면 두 글이 겹쳐 읽힌다
+            .opacity(name == nil ? 1 : max(0, 1 - 2 * part))
             .overlay { if isOpen { Color.clear.contentShape(Rectangle()).onTapGesture(perform: close).accessibilityHidden(true) } }
-            .overlay(alignment: .leading) { if shift > 0 { title } }
+            .overlay(alignment: .leading) { if shift > 0, let name { title(name) } }
             .overlay(alignment: .trailing) { if shift > 0 { buttons } }
+            .modifier(SlideEdge(isOn: name == nil && shift > 0))
             .gesture(SlidePan(isOpen: isOpen, moved: moved, ended: ended))
             .onChange(of: desk?.open) { _, open in if isOpen, open != id { close() } }
             .accessibilityActions { ForEach(acts) { act in Button(act.title, action: act.action) } }
     }
 
-    private var title: some View {
+    private func title(_ name: String) -> some View {
         Text(name)
-            .type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
+            .type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
             .padding(.leading, 16 - inset).padding(.trailing, reach)
-            .opacity(part)
+            .opacity(max(0, 2 * part - 1))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -90,7 +122,7 @@ private struct SlideRow: ViewModifier {
                 Button { press(act) } label: { SlideFace(act: act).frame(width: cell) }.buttonStyle(DimStyle())
             }
         }
-        .padding(.trailing, 10 - inset)
+        .padding(.trailing, end)
         .offset(x: max(0, reach - shift))
     }
 
@@ -100,9 +132,8 @@ private struct SlideRow: ViewModifier {
     }
 
     private func moved(_ x: CGFloat) {
-        let to = (isOpen ? reach : 0) - x
-        // 다 나온 뒤로는 무겁게 따라온다
-        shift = to > reach ? reach + (to - reach) * 0.2 : max(0, to)
+        // 다 나온 뒤로는 더 따라오지 않는다
+        shift = min(reach, max(0, (isOpen ? reach : 0) - x))
         if desk?.open != id { desk?.open = id }
     }
 
@@ -122,11 +153,17 @@ private struct SlideRow: ViewModifier {
     }
 }
 
+/// 비켜난 칸이 옆의 칸을 덮지 않게 제 자리에서 자른다.
+private struct SlideEdge: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View { content.mask { Rectangle().padding(isOn ? 0 : -400) } }
+}
+
 private struct SlideFace: View {
     let act: SlideAct
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 3) {
             Glyph(act.icon, 17, .medium).frame(height: 20)
             Text(act.title).type(.tag).lineLimit(1).minimumScaleFactor(0.8)
         }

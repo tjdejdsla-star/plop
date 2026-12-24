@@ -39,7 +39,8 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
     /// 몇 번째 옮김인지. 옮기던 중에 다시 옮기면 앞의 것은 뒷정리를 하지 않는다.
     private var turn = 0
     private var isStowed = false
-    private var pull: (neighbor: Paths.Tab, from: CGFloat)?
+    /// 손가락이 띠를 잡은 자리와 지금 자리(칸).
+    private var grip: CGFloat?, spot: CGFloat = 0
 
     init(first: Paths.Tab, slide: Slide, pick: @escaping (Paths.Tab) -> Void, page: @escaping (Paths.Tab) -> AnyView) {
         (self.slide, self.pick, self.page) = (slide, pick, page)
@@ -155,42 +156,70 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
     // MARK: 손짓
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        guard let pan = gesture as? UIPanGestureRecognizer, slots.count == 1 else { return false }
+        guard let pan = gesture as? UIPanGestureRecognizer, !isStowed else { return false }
         let speed = pan.velocity(in: view), start = pan.location(in: view)
-        guard abs(speed.x) > abs(speed.y) * 1.3, shown.beside(speed.x < 0) != nil else { return false }
+        guard abs(speed.x) > abs(speed.y) * 1.3 else { return false }
         // 왼쪽에서 오른쪽으로 미는 것은 서랍의 손짓이다
         if speed.x > 0, start.x < width * DrawerPan.side { return false }
         return !view.holdsSide(at: start, rightward: speed.x > 0)
     }
 
     @objc private func drag(_ pan: UIPanGestureRecognizer) {
-        let moved = pan.translation(in: view).x
         switch pan.state {
-        case .began:
-            guard let next = shown.beside(pan.velocity(in: view).x < 0) else { return }
-            line(up: next)
-            pull = (next, strip.transform.tx)
-            slide.resting = nil
-        case .changed:
-            guard let pull else { return }
-            let reach = next(pull.neighbor) ? min(0, max(-width, moved)) : max(0, min(width, moved))
-            strip.transform = CGAffineTransform(translationX: pull.from + reach, y: 0)
-            slide.pulled = Slide.Pulled(toward: pull.neighbor, part: abs(reach) / width)
-        case .ended, .cancelled, .failed:
-            guard let pull else { return }
-            self.pull = nil
-            let speed = pan.velocity(in: view).x
-            let far = moved + speed * 0.15
-            let passes = pan.state == .ended && (next(pull.neighbor) ? far < -width * 0.42 : far > width * 0.42)
-            if passes { shown = pull.neighbor }
-            settle(speed: speed)
-            if passes { pick(pull.neighbor) }
-            slide.pulled = nil
+        case .began: grab()
+        case .changed: pull(by: pan.translation(in: view).x / width)
+        case .ended: drop(speed: -pan.velocity(in: view).x / width)
+        case .cancelled, .failed: drop(speed: 0)
         default: break
         }
     }
 
-    private func next(_ tab: Paths.Tab) -> Bool { tab.order > shown.order }
+    /// 옮겨 가던 중이면 그 자리에서 잡는다. 빠르게 두 번 넘길 때 두 번째 손짓이 버려지지 않는다.
+    private func grab() {
+        let now = strip.layer.presentation()?.affineTransform().tx ?? strip.transform.tx
+        turn += 1
+        strip.layer.removeAllAnimations()
+        strip.transform = CGAffineTransform(translationX: now, y: 0)
+        spot = -now / width
+        grip = spot
+        slide.resting = nil
+    }
+
+    private func pull(by moved: CGFloat) {
+        guard let grip else { return }
+        let home = CGFloat(slots[shown] ?? 0)
+        var now = grip - moved
+        // 옆에 화면이 없으면 조금만 따라온다
+        let next = now == home ? nil : neighbor(now > home)
+        if next == nil { now = home + (now - home) * 0.3 }
+        spot = min(home + 1, max(home - 1, now))
+        strip.transform = CGAffineTransform(translationX: -spot * width, y: 0)
+        if let next { slide.pulled = Slide.Pulled(toward: next, part: abs(spot - home)) }
+    }
+
+    /// 튕겼으면 그 방향으로, 아니면 반을 넘겼을 때 넘어간다. speed 는 초마다 화면 몇 장.
+    private func drop(speed: CGFloat) {
+        guard let grip else { return }
+        self.grip = nil
+        let home = CGFloat(slots[shown] ?? 0), isFlick = abs(speed) > 0.6
+        let leaves = isFlick ? (spot - grip) * speed >= 0 : abs(spot - home) > 0.5
+        let next = leaves ? neighbor(isFlick ? speed > 0 : spot > home) : nil
+        if let next { shown = next }
+        slide.speed = speed
+        settle(speed: -speed * width)
+        if let next { pick(next) }
+        slide.pulled = nil
+    }
+
+    /// 바로 옆 칸의 화면. 비어 있으면 옆 탭의 화면을 놓는다.
+    private func neighbor(_ isRight: Bool) -> Paths.Tab? {
+        let at = (slots[shown] ?? 0) + (isRight ? 1 : -1)
+        if let there = slots.first(where: { $0.value == at })?.key { return there }
+        guard let next = shown.beside(isRight), slots[next] == nil else { return nil }
+        slots[next] = at
+        attach(next)
+        return next
+    }
 }
 
 extension Paths.Tab {

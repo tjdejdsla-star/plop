@@ -48,6 +48,19 @@ public struct ProjectActs {
         ]
     }
 
+    /// 서랍의 줄을 길게 누르면 나오는 것.
+    var held: [[MenuItem]] {
+        [
+            [
+                MenuItem(say("프로젝트 열기"), .out) { go(.room(name)) },
+                MenuItem(say("기억"), .plain) { go(.room(name, .know)) },
+                MenuItem(say("이름 바꾸기"), .rename, action: rename),
+                MenuItem(say("프로젝트 삭제"), .trash, action: delete),
+            ],
+            more,
+        ]
+    }
+
     /// 아이폰의 "…"에 먼저 나오는 셋.
     var short: [[MenuItem]] {
         [[

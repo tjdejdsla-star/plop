@@ -18,7 +18,7 @@ public nonisolated struct Doing: ActivityAttributes {
             if let state = DoingState(glance) {
                 await activity.update(ActivityContent(state: state, staleDate: .now + stale))
             } else {
-                await activity.end(ActivityContent(state: .over(glance, after: activity.content.state), staleDate: nil), dismissalPolicy: .after(.now + 20))
+                await activity.end(ActivityContent(state: .over(after: activity.content.state), staleDate: nil), dismissalPolicy: .after(.now + 20))
             }
         }
     }

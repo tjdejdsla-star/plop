@@ -10,9 +10,13 @@ nonisolated struct Mind: Sendable {
     var isWanted = false
     /// 잠깐 다녀왔다. 바로 차오른다.
     var isBrief = false
+    /// 나타나는 몸짓 없이 처음부터 제자리에 있다.
+    var isSettled = false
     /// 위에서 떨어지며 나타나도 되는 기기.
     var canFall = false
     var isThinking = false
+    /// 답을 만지거나 읽는 중이다. 저절로 거두지 않는다.
+    var isRead = false
     var isAsking = false { didSet { if isAsking, !oldValue { nextAt = min(nextAt, water.time + 0.3) } } }
 
     // 지금.
@@ -134,8 +138,9 @@ nonisolated struct Mind: Sendable {
         switch presence {
         case .gone:
             guard isWanted else { return }
-            water.rest(at: water.stage.home, radius: 0)
+            water.rest(at: water.stage.home, radius: isSettled ? water.stage.rest : 0)
             presence = .here
+            guard !isSettled else { isSettled = false; return }
             let gesture = isBrief || !canFall ? .arriveSwell : decks.draw(.arriving, &water.dice)
             begin(gesture ?? .arriveSwell, tempo: isBrief ? 4 : 1)
         case .here:

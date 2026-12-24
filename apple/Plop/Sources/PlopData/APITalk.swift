@@ -149,6 +149,10 @@ public struct Sent: Readable {
     public var parts: [Part]
     /// 지금 하는 답이 끝나면 보낸다.
     public var isHeld: Bool
+    /// 이 말이 어디로 갔나.
+    public var route: Route?
+    /// 여러 번 한 부탁이라 담아 두면 좋을 말.
+    public var often: String?
     /// 다른 컴퓨터가 받았으면 그 이름. 그때 위의 번호들은 모두 그쪽 것이다.
     public var mac: String?
 
@@ -159,6 +163,8 @@ public struct Sent: Readable {
         thread = json["thread"].ref
         parts = json["parts"].list.compactMap { p in p.ref.map { Part(job: $0, thread: p["thread"].ref, title: p["title"].line) } }
         isHeld = json["held"].on
+        route = Route(json["route"])
+        often = json["suggest_snippet"].line
         mac = json["mac"].line
     }
 }

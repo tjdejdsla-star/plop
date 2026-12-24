@@ -60,6 +60,7 @@ public struct WaterHome: View {
                 let place = frame.frame(in: .named(Space.name))
                 return CGPoint(x: place.midX, y: place.midY)
             } action: { water.place(home: $0, radius: radius) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { water.frame = $0 }
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Space.name))
                     .updating($hand) { now, place, _ in place = now.location }
@@ -99,8 +100,6 @@ public struct WaterAnswer<Content: View>: View {
                 .modifier(InBubble(water: water))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { place = $0 }
                 .onChange(of: Plot(place: place, width: width)) { if let frame = $1.frame { water.place(answer: frame) } }
-                .contentShape(Rectangle())
-                .onTapGesture { water.takeBack() }
                 .id(id)
         }
     }
