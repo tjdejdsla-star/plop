@@ -51,24 +51,24 @@ function flow(fn){const me=++run,ok=async p=>{const v=await(typeof p==='number'?
 /* ---------- 물방울: 기다리는 장에만. 홈에서 일할 때처럼 천천히 꼬리를 문다 (../desktop/live.js) ---------- */
 const sea=(()=>{
  const cv=$('#sea'),w=liveWater(),on=document.body.classList;
- let paint=null,flat=null,W=0,H=0,D=Math.min(2,devicePixelRatio||1),u=1,zone=null,x=0,y=0,raf=0,last=0,avg=16,heavy=0,out=0;
+ let paint=null,flat=null,W=0,H=0,load=waterLoad(),u=1,zone=null,x=0,y=0,raf=0,last=0,out=0;
  try{paint=waterGL(cv,()=>{paint=null;fall()})}catch{paint=null}
- if(paint)paint.ready.then(wake);else fall();
+ if(paint?.soft)load.soft();if(paint)paint.ready.then(wake);else fall();
  function fall(){if(flat)return;cv.hidden=true;flat=document.createElement('div');flat.id='flat';cv.after(flat);wake()}   // 물을 그리지 못하는 Mac: 점 여섯이 대신 돈다
  const still=()=>REDUCE.matches||!paint;
  const aim=()=>{const z=zone.getBoundingClientRect();return{x:z.left+z.width/2,y:z.top+z.height/2,r:Math.max(24,Math.min(60,z.height*.36,z.width*.4))}};
- function size(){const a=innerWidth,b=innerHeight;if(a!==W||b!==H||cv.width!==Math.round(a*D)){W=a;H=b;cv.width=Math.round(a*D);cv.height=Math.round(b*D)}}
+ function size(){const a=innerWidth,b=innerHeight;W=a;H=b;const x=Math.round(a*load.d),y=Math.round(b*load.d);if(!load.slow&&(cv.width!==x||cv.height!==y)){cv.width=x;cv.height=y}}
  function wake(){if(zone&&!raf)raf=requestAnimationFrame(frame)}
  function frame(now){
   raf=0;if(document.hidden||!zone){last=0;return}
-  const dt=last?Math.min(.05,(now-last)/1000||.016):.016;
-  if(last&&!still()){avg+=(dt*1000-avg)*.04;if(avg>26&&D>1.1&&++heavy>80){D=D>1.6?1.5:1;heavy=0;avg=16}}   // 버거운 Mac 에서는 조금 거칠게
+  if(load.early(now,last)){raf=requestAnimationFrame(frame);return}
+  const ms=now-last,dt=last?Math.min(load.slow?.1:.05,ms/1000||.016):.016;if(last&&!still())load.tick(ms);
   last=now;size();
   const z=aim(),e=still()?1:1-Math.exp(-dt*9),was=u;x+=(z.x-x)*e;y+=(z.y-y)*e;u+=(z.r/62-u)*e;
   if(u!==was)w.carry(w.V.home.x*was/u,w.V.home.y*was/u);   // 크기가 바뀌어도 제자리에서 커진다
   w.V.home.x=x/u;w.V.home.y=y/u;w.V.bead=10/u;Object.assign(w.V.box,{l:0,r:W/u,t:30/u,b:(H-20)/u});
-  if(still())w.still(x/u,y/u,62);else w.advance(dt);
-  if(paint)paint(w,{unit:u,dpr:D,dark:NIGHT.matches,paper:NIGHT.matches?29:255,say:null,warm:false});
+  if(still())w.still(x/u,y/u,62);else w.advance(dt,.1);
+  if(paint)paint(w,{unit:u,dpr:load.d,only:load.slow?{w:W,h:H}:null,dark:NIGHT.matches,paper:NIGHT.matches?29:255,say:null,warm:false});
   else Object.assign(flat.style,{left:x-z.r+'px',top:y-z.r+'px',width:z.r*2+'px',height:z.r*2+'px'});
   if(still())last=0;else raf=requestAnimationFrame(frame)
  }

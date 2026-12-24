@@ -8,7 +8,7 @@ function liveWater(){
    - 갈라짐·합쳐짐: 두 겉면을 물처럼 잇는 섞임 + 닿는 순간의 운동량. */
 const DT=1/240,TAU=Math.PI*2,rnd=(a,b)=>a+Math.random()*(b-a),cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,ss=u=>{u=cl(u);return u*u*(3-2*u)},
   bell=u=>Math.sin(Math.PI*cl(u)),mix=(a,b,t)=>a+(b-a)*t,sin=Math.sin,cos=Math.cos;
-const V={R:62,home:{x:0,y:0},rows:[],box:{l:-1e4,r:1e4,t:-1e4,b:1e4},bead:7.6,from:{x:0,y:300},tempo:1};         // 화면 짜임: 큰 물방울 자리, 새 일 줄, 갈라진 방울이 넘지 않는 자리, 줄 방울 반지름, 말이 올라오는 자리
+const V={R:62,home:{x:0,y:0},rows:[],box:{l:-1e4,r:1e4,t:-1e4,b:1e4},low:1e4,bead:7.6,from:{x:0,y:300},tempo:1};         // 화면 짜임: 큰 물방울 자리, 새 일 줄, 갈라진 방울이 넘지 않는 자리, 몸이 닿지 않을 아래 끝(말풍선), 줄 방울 반지름, 말이 올라오는 자리
 const C={x:0,y:0};                                                                         // 지금 물방울이 있을 자리(끌면 따라 움직임)
 const M={x:0,y:0,z:0,vx:0,vy:0,vz:0,r:0,vr:0,q:new Float64Array(12),v:new Float64Array(12),hide:false};
 let I,T=0,gx=0,gy=0;const sats=[];
@@ -75,6 +75,8 @@ function step(){
   pace=(1+.09*nz(T*.9,7))*V.tempo;const br=sin(T*1.25+.2*sin(T*1.25));I.rs+=.012*br;I.y-=1.4*br;st(.018*br);
   I.q[0]+=.012*nz(T,1);I.q[1]+=.012*nz(T,2);I.q[5]+=.007*nz(T*1.3,3);I.q[6]+=.007*nz(T*1.3,4);I.gx+=.05*nz(T*.6,5);I.gy+=.03*nz(T*.6,6);
   drive();for(const h of hooks.slice())if(h.next().done)hooks.splice(hooks.indexOf(h),1);
+  // 아래에 말풍선이 있으면 숙이는 몸짓도 그 앞에서 멎는다
+  if(V.low<1e4&&I.y>0){const room=Math.max(2,V.low-V.home.y-V.R-8);I.y=room*(1-Math.exp(-I.y/room))}
   // 큰 물방울
   soak();JB*=1-2.2*DT;
   let left=1,far=0,out=0;for(const s of sats)if(s.own&&!s.free){left-=s.a;out+=s.a;far+=s.a*ss((Math.hypot(s.x-M.x,s.y-M.y)/V.R-.05)/.55)}
@@ -378,8 +380,8 @@ function listen(space){
  else ear.key(space)
 }
 function unhear(){if(!ear)return;const e=ear;ear=null;e.out&&e.out();nextAt=T+4}
-function advance(sec){
- late+=Math.min(sec,.05);while(late>=DT){step();late-=DT}
+function advance(sec,most=.05){
+ late+=Math.min(sec,most);while(late>=DT){step();late-=DT}
  V.rows.forEach((r,i)=>{if(!r.in&&sats.some(s=>s.row===i&&Math.hypot(s.x-r.x,s.y-r.y)<7)){r.in=1;onSeat&&onSeat(r)}});   // 방울이 닿는 대로 그 줄의 글이 나온다
  if(ear&&T-keyAt>4)unhear();
  if(D.on||pressed)return;
@@ -661,6 +663,28 @@ void main(){
  }
  o=col;
 }`;
+/* 이 컴퓨터가 버거워하면 한 단계씩 가볍게, 다시 넉넉해지면 도로 곱게. d: 화면 1px 에 그리는 점, slow: 초당 30번만 그리고 물이 있는 자리만 canvas 로 덮는다.
+   그래픽 카드를 못 쓰는 브라우저(soft)는 처음부터 slow 다 */
+function waterLoad(){
+ const top=Math.min(2,devicePixelRatio||1),steps=[top,...[1.5,1].filter(d=>d<top)].map(d=>({d})),slow=steps.length;
+ for(const d of [1,.75])steps.push({d:Math.min(top,d),slow:true});
+ let at=0,least=0,avg=16,bad=0,good=0,age=0,patience=3e4;
+ const go=i=>{at=i;avg=steps[i].slow?33:16;bad=good=0;return true};
+ return{
+  get d(){return steps[at].d},get slow(){return !!steps[at].slow},
+  soft(){least=slow;if(at<slow)go(slow)},
+  early:(now,last)=>steps[at].slow&&last&&now-last<30,
+  /* ms: 앞 그림과의 사이. 단계가 바뀌면 참 */
+  tick(ms){
+   if(ms>1000||(age+=ms)<2500)return false;   // 다른 창에 다녀왔거나, 화면을 여느라 바쁜 때
+   avg+=(ms-avg)*(1-Math.exp(-ms/500));const s=steps[at].slow;
+   if(avg>(s?42:24)){good=0;bad+=ms}else{bad=Math.max(0,bad-ms);good+=ms}
+   if(bad>1500&&at<steps.length-1)return go(at+1);
+   if(good>patience&&at>least){patience*=4;return go(at-1)}
+   return false
+  }
+ }
+}
 /* canvas 하나에 물을 그린다. unit: 한 단위의 화면 길이, paper: 물이 놓인 바탕(0~255), say: 말풍선의 물(px), warm: 말풍선 준비 */
 function waterGL(cv,lost){
  const gl=cv.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:true});if(!gl)return null;
@@ -695,40 +719,55 @@ function waterGL(cv,lost){
  /* 말풍선은 물 위에 겹쳐 그린다. 그리지 못하는 기기면 false */
  /* floor: 말풍선의 물이 넘지 않는 아래 끝(작성칸) */
  function pill(p,H,dpr,dark,ink){
-  bubble??=make(PILL);const up=bubble.up();if(up===null)return;hot=true;if(!up)return false;const L=bubble.L,s=v=>Math.round(v*dpr),x0=Math.max(0,s(p.x-p.w/2-16)),x1=Math.min(cv.width,s(p.x+p.w/2+16)),y0=Math.max(0,s(p.y-p.h/2-16)),y1=Math.min(H,s(p.y+p.h/2+26),s(p.floor??1e5));if(x1<=x0||y1<=y0)return;
+  p={...p,x:p.x-ox,y:p.y-oy,floor:(p.floor??1e5)-oy};
+  bubble??=make(PILL);const up=bubble.up();if(up===null)return;hot=true;if(!up)return false;const L=bubble.L,s=v=>Math.round(v*dpr),x0=Math.max(0,s(p.x-p.w/2-16)),x1=Math.min(cv.width,s(p.x+p.w/2+16)),y0=Math.max(0,s(p.y-p.h/2-16)),y1=Math.min(H,s(p.y+p.h/2+26),s(p.floor));if(x1<=x0||y1<=y0)return;
   gl.useProgram(bubble.prog);gl.enable(gl.SCISSOR_TEST);gl.scissor(x0,H-y1,x1-x0,y1-y0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.uniform1f(L('uH'),H);gl.uniform1f(L('uPx'),dpr);gl.uniform1f(L('uDark'),+dark);gl.uniform1f(L('uT'),p.t);gl.uniform3f(L('uPaper'),ink,ink,ink);
   gl.uniform4f(L('uP'),p.x,p.y,p.w/2,p.h/2);gl.uniform4f(L('uQ'),p.fr,p.age,p.amp,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)
  }
- const paint=(water,{unit,dpr,dark,paper,say,warm,see})=>{
+ /* 물이 있는 자리만 canvas 로 덮는다. 화면을 CPU 로 합치는 컴퓨터는 빈 canvas 도 통째로 옮기기 때문이다. b: 덮을 네모(px), all: 화면 전체 */
+ let ox=0,oy=0,fit=null;
+ function wrap(b,all,dpr){
+  const g=64,l=Math.max(0,Math.floor(b[0]/g)*g),t=Math.max(0,Math.floor(b[1]/g)*g),r=Math.min(all.w,Math.ceil(b[2]/g)*g),e=Math.min(all.h,Math.ceil(b[3]/g)*g);if(r<=l||e<=t)return;
+  if(!fit||fit.dpr!==dpr||l<fit.l||t<fit.t||r>fit.r||e>fit.e||(r-l)*(e-t)<.5*(fit.r-fit.l)*(fit.e-fit.t)){
+   fit={l,t,r,e,dpr};ox=l;oy=t;Object.assign(cv.style,{left:l+'px',top:t+'px',width:r-l+'px',height:e-t+'px'});cv.width=Math.round((r-l)*dpr);cv.height=Math.round((e-t)*dpr)
+  }
+ }
+ /* only: 물이 있는 자리만 덮을 때의 화면 크기 {w,h} */
+ const paint=(water,{unit,dpr,dark,paper,say,warm,see,only})=>{
   if(!body?.ok)return;const{prog,L}=body;
-  const px=dpr*unit,W=cv.width,H=cv.height,M=water.M,all=water.drops().filter(d=>d.r>=1.2),ink=paper/255,discs=see?all.map(d=>({x:d.x*unit,y:d.y*unit,r:d.r*unit*1.15+3})):[],back=see&&discs.length?see.look(discs,dpr,!!dark):null;
-  gl.viewport(0,0,W,H);if(warm&&!hot)pill({x:40,y:40,w:40,h:30,t:0,fr:.5,age:0,amp:0},H,dpr,dark,ink);   // 한가할 때 미리 준비해 두어 처음 나올 때 멈칫하지 않는다. 바로 지운다
-  gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(!all.length)return say?pill(say,H,dpr,dark,ink):undefined;
-  gl.useProgram(prog);gl.uniform1f(L('uH'),H);gl.uniform1f(L('uPx'),px);gl.uniform1f(L('uDark'),+dark);gl.uniform1f(L('uAA'),1.15/unit);gl.uniform3f(L('uPaper'),ink,ink,ink);gl.uniform1i(L('uSeen'),1);
-  if(back){all.forEach((d,i)=>{d.see=discs[i].see});carry(back);gl.uniform4f(L('uAt'),back.x/unit,back.y/unit,back.w/unit,back.h/unit)}
+  if(!only&&fit){fit=null;ox=oy=0;for(const k of ['left','top','width','height'])cv.style[k]=''}
+  const px=dpr*unit,M=water.M,all=water.drops().filter(d=>d.r>=1.2),ink=paper/255,discs=see?all.map(d=>({x:d.x*unit,y:d.y*unit,r:d.r*unit*1.15+3})):[],back=see&&discs.length?see.look(discs,dpr,!!dark):null;
   // 서로 닿지 않는 방울끼리는 따로, 그 둘레만 그린다
-  const box=d=>{const f=d.r*(d.b===M?2.35:2.1)+8+Math.max(0,-d.z)*.5;return[d.x-f,d.y-f,d.x+f,d.y+f]},hits=(a,b)=>a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3],parts=[];
+  const box=d=>{const f=d.r*(d.b===M?2.35:2.1)+8+Math.max(0,-d.z)*.5;return[d.x-f,d.y-f,d.x+f,d.y+f]},hits=(a,b)=>a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3],join=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],parts=[];
   for(const d of all){
    let p={b:box(d),d:[d]};
-   for(let i=parts.length-1;i>=0;i--)if(hits(parts[i].b,p.b)){const q=parts.splice(i,1)[0];p={b:[Math.min(p.b[0],q.b[0]),Math.min(p.b[1],q.b[1]),Math.max(p.b[2],q.b[2]),Math.max(p.b[3],q.b[3])],d:[...q.d,...p.d]};i=parts.length}
+   for(let i=parts.length-1;i>=0;i--)if(hits(parts[i].b,p.b)){const q=parts.splice(i,1)[0];p={b:join(p.b,q.b),d:[...q.d,...p.d]};i=parts.length}
    parts.push(p)
   }
+  if(only){const b=parts.map(p=>p.b.map(v=>v*unit));if(say)b.push([say.x-say.w/2-16,say.y-say.h/2-16,say.x+say.w/2+16,Math.min(say.y+say.h/2+26,say.floor??1e5)]);if(b.length)wrap(b.reduce(join),only,dpr)}
+  const W=cv.width,H=cv.height,X=ox/unit,Y=oy/unit;
+  gl.viewport(0,0,W,H);if(warm&&!hot)pill({x:ox+40,y:oy+40,w:40,h:30,t:0,fr:.5,age:0,amp:0},H,dpr,dark,ink);   // 한가할 때 미리 준비해 두어 처음 나올 때 멈칫하지 않는다. 바로 지운다
+  gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(!all.length)return say?pill(say,H,dpr,dark,ink):undefined;
+  gl.useProgram(prog);gl.uniform1f(L('uH'),H);gl.uniform1f(L('uPx'),px);gl.uniform1f(L('uDark'),+dark);gl.uniform1f(L('uAA'),1.15/unit/Math.min(1,dpr));gl.uniform3f(L('uPaper'),ink,ink,ink);gl.uniform1i(L('uSeen'),1);
+  if(back){all.forEach((d,i)=>{d.see=discs[i].see});carry(back);gl.uniform4f(L('uAt'),back.x/unit-X,back.y/unit-Y,back.w/unit,back.h/unit)}
   gl.enable(gl.SCISSOR_TEST);
   const slope=water.slopes(),q=M.q,[gx,gy]=water.gloss(),t=water.touchAt();
   if(slope)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,G,G,gl.RG,gl.FLOAT,slope);
   for(const p of parts){
-   const x0=Math.max(0,Math.floor(p.b[0]*px)),x1=Math.min(W,Math.ceil(p.b[2]*px)),y0=Math.max(0,Math.floor(p.b[1]*px)),y1=Math.min(H,Math.ceil(p.b[3]*px));if(x1<=x0||y1<=y0)continue;
+   const x0=Math.max(0,Math.floor((p.b[0]-X)*px)),x1=Math.min(W,Math.ceil((p.b[2]-X)*px)),y0=Math.max(0,Math.floor((p.b[1]-Y)*px)),y1=Math.min(H,Math.ceil((p.b[3]-Y)*px));if(x1<=x0||y1<=y0)continue;
    gl.scissor(x0,H-y1,x1-x0,y1-y0);
    const main=p.d.findIndex(d=>d.b===M),on=main>=0;
-   p.d.forEach((d,i)=>{B.set([d.x,d.y,d.z,d.r],i*4);S.set([d.q[0],d.q[1],d.q[2],d.k],i*4)});
+   p.d.forEach((d,i)=>{B.set([d.x-X,d.y-Y,d.z,d.r],i*4);S.set([d.q[0],d.q[1],d.q[2],d.k],i*4)});
    gl.uniform1i(L('uN'),p.d.length);gl.uniform1f(L('uSee'),back&&p.d.some(d=>d.see)?1:0);gl.uniform1i(L('uMain'),main);gl.uniform4fv(L('uB'),B);gl.uniform4fv(L('uS'),S);
    gl.uniform2f(L('uE'),on?q[3]:0,on?q[4]:0);gl.uniform4f(L('uL3'),...on?[q[5],q[6],q[7],q[8]]:[0,0,0,0]);gl.uniform3f(L('uL4'),...on?[q[9],q[10],q[11]]:[0,0,0]);
-   gl.uniform4f(L('uTouch'),...on?t:[0,0,0,0]);gl.uniform2f(L('uGloss'),on?gx:0,on?gy:0);gl.uniform1f(L('uWaveOn'),on&&slope&&M.r>6?.78:0);
+   gl.uniform4f(L('uTouch'),...on?[t[0]-X,t[1]-Y,t[2],t[3]]:[0,0,0,0]);gl.uniform2f(L('uGloss'),on?gx:0,on?gy:0);gl.uniform1f(L('uWaveOn'),on&&slope&&M.r>6?.78:0);
    gl.drawArrays(gl.TRIANGLES,0,3)
   }
   return say?pill(say,H,dpr,dark,ink):undefined
  };
+ /* 그래픽 카드 없이 CPU 로 그리는 브라우저인가(가속을 끈 크롬, 가상 컴퓨터) */
+ const card=gl.getExtension('WEBGL_debug_renderer_info');paint.soft=/swiftshader|basic render|llvmpipe|softpipe|software/i.test(String(gl.getParameter(card?card.UNMASKED_RENDERER_WEBGL:gl.RENDERER)));
  /* 이제 그릴 수 있다. 끝내 안 되면 lost 를 부른다 */
  paint.ready=new Promise(ok=>{
   const look=()=>{const up=body.up();if(up===null)return setTimeout(look,30);cv.hidden=!up;up?ok():lost()};
