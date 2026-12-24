@@ -1,7 +1,7 @@
 //! 폰에서 이 PC 의 화면을 보는 동안 맨 위에 떠 있는 표시. plop 창이 닫혀 있어도 뜨고, 그 자리에서 끊는다.
 //! 폰에도 그대로 보인다. 가리면 폰에서 보이지 않는 단추를 누르게 된다.
 use super::door::{Door, Word};
-use super::line::{drop_old, font, paper, rim};
+use super::line::{drop_old, paper, rim};
 use super::look::{rgb, set, Look};
 use super::say;
 use super::win::{self, Face, Place};
@@ -108,7 +108,7 @@ impl Mark {
         // SAFETY: 새로 만든 글꼴로 바꾸고 앞의 것은 버린다. 나머지는 우리 창과 단추의 자리다
         unsafe {
             let dpi = GetDpiForWindow(hwnd);
-            drop_old(self.font.replace(font(LETTER, dpi)).into());
+            drop_old(self.font.replace(win::font(LETTER, dpi)).into());
             let (edge, gap) = (scale(EDGE, dpi), scale(8, dpi));
             let (cut_w, cut_h, h) = (scale(BUTTON.0, dpi), scale(BUTTON.1, dpi), scale(TALL, dpi));
             let w = (self.measure() + 1).min(scale(WIDEST, dpi)) + edge * 2 + cut_w + gap;

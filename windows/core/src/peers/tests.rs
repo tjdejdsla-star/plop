@@ -1,4 +1,6 @@
 use super::*;
+use crate::link::far::Place;
+use crate::link::noise;
 use crate::testing::{without_english, Plop};
 
 #[test]
@@ -21,7 +23,9 @@ fn a_pasted_code_is_read_whole_or_refused() {
     let good = format!("  plop://pair#v=1&k={key}&r={room}&t=word&u=https://relay.example/&n=%EC%84%9C%EC%9E%AC&l=192.168.0.4:47821,10.0.0.2:1\n");
     let (to, word, name) = book::read_qr(&good).unwrap();
     assert_eq!((to.key, to.relay.as_str(), to.lan.len(), word.as_str(), name.as_str()), ([7; 32], "https://relay.example", 2, "word", "서재"));
-    for bad in ["https://plop.example", "plop://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")] {
+    let web = good.replace("plop://pair#", "https://link.example/#");
+    assert_eq!(book::read_qr(&web).unwrap().0, to, "브라우저를 위한 주소도 같은 글이다");
+    for bad in ["https://plop.example", "https://plop.example/#top", "plop://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")] {
         assert_eq!(book::read_qr(bad).unwrap_err().code, 400, "{bad}");
     }
 }
@@ -39,9 +43,9 @@ fn two_computers_of_one_name_are_told_apart_and_one_joined_twice_is_one() {
 
 #[test]
 fn what_people_read_has_english() {
-    let misses = [Miss::Away, Miss::Refused("unknown-device".into()), Miss::Refused("other".into())];
+    let misses = [Miss::Away, Miss::Refused("unknown-device".into()), Miss::Refused("other".into()), Miss::Keyless];
     assert_eq!(without_english(misses.iter().map(said)), [""; 0]);
-    let source = [include_str!("mod.rs"), include_str!("book.rs")].concat();
+    let source = [include_str!("mod.rs"), include_str!("book.rs"), include_str!("screen.rs")].concat();
     let spoken = crate::testing::korean_in(&source).into_iter().filter(|s| s.contains("요"));
     assert_eq!(without_english(spoken), [""; 0]);
 }

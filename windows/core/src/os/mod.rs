@@ -263,6 +263,21 @@ pub fn known_folders() -> [Option<PathBuf>; 3] {
     imp::known_folders()
 }
 
+/// 열면 macOS 가 사람에게 허용을 묻고, 답할 때까지 돌아오지 않는 폴더인가(처음 여는 문서, 데스크탑, 다운로드).
+/// 사람이 시킨 것이 아니라 둘러보는 것이면 이런 곳은 없는 셈 친다. 말을 보내다가 갑자기 묻는 창에 막히지 않게.
+pub fn asks_first(dir: &Path) -> bool {
+    #[cfg(test)]
+    return dir.ancestors().any(|d| d.join(ASKS).exists());
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return allow::asks_first(dir);
+    #[cfg(all(not(test), any(not(target_os = "macos"), feature = "practice")))]
+    return dir.as_os_str().is_empty();
+}
+
+/// 시험에서는 이 파일이 든 폴더를 아직 허용하지 않은 곳으로 친다.
+#[cfg(test)]
+pub const ASKS: &str = ".아직-허용-안-함";
+
 /// 폴더의 지문. 같은 자리에 다른 폴더가 들어와도 알아본다.
 pub fn stamp(path: &Path) -> Option<String> {
     imp::stamp(path)

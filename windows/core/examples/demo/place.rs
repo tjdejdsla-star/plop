@@ -23,6 +23,8 @@ pub struct Options {
     pub ko: bool,
     pub empty: bool,
     pub many: bool,
+    /// 전문가용("자세히")으로 켠다
+    pub pro: bool,
     pub speed: f64,
     pub clock: Option<String>,
     pub links: Links,
@@ -38,6 +40,7 @@ impl Options {
             ko: true,
             empty: false,
             many: false,
+            pro: false,
             speed: 1.0,
             clock: None,
             links: Links::Mixed,
@@ -52,6 +55,7 @@ impl Options {
                 "--lang" => o.ko = value()? != "en",
                 "--empty" => o.empty = true,
                 "--many" => o.many = true,
+                "--pro" => o.pro = true,
                 "--speed" => o.speed = value()?.parse().map_err(|_| "--speed 는 숫자예요.")?,
                 "--clock" => o.clock = Some(value()?),
                 "--phone" => o.phone = true,
@@ -201,6 +205,7 @@ impl Place {
             conf::save(self.config(opt, &web))?;
             if !opt.empty {
                 crate::seed::links::phones(&data, opt.ko).map_err(|e| format!("보기 폰을 적지 못했어요: {e}"))?;
+                crate::seed::outside::fill(&home, opt.ko).map_err(|e| format!("보기 대화를 적지 못했어요: {e}"))?;
             }
         }
         Ok(())
@@ -222,6 +227,9 @@ impl Place {
             "link": {"relay_on": false, "lan": opt.phone, "lan_port": 47822, "name": t("가게 맥북", "Shop MacBook")},
             "detect": {"roles": opt.links == Links::New},
         });
+        if opt.pro {
+            c["report_level"] = json!("pro");
+        }
         if !opt.empty {
             c["controls"] = json!([
                 {"id": "order", "label": t("주문 서버", "Order server"), "check": {"http": format!("{web}/shop")}, "actions": {

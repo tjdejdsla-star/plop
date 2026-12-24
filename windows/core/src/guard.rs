@@ -67,7 +67,7 @@ fn looks(rq: &Rq) -> bool {
 
 // ---------------------------------------------------------------- 다른 웹페이지
 /// plop 의 화면이 아닌 웹페이지가 보냈나. 브라우저가 붙이는 머리말로 안다(브라우저가 아니면 없다).
-fn from_elsewhere(rq: &Rq, host: &str) -> bool {
+pub(crate) fn from_elsewhere(rq: &Rq, host: &str) -> bool {
     if let Some(origin) = rq.header("origin") {
         return origin.split_once("://").is_none_or(|(_, h)| h.to_lowercase() != host);
     }
@@ -100,7 +100,7 @@ fn not_from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {
     if open_to_jobs(&rq.path) || looks(rq) && !for_people(&rq.path) {
         return Ok(());
     }
-    match sender(app, peer) {
+    match sender(app, peer, app.port()) {
         Sender::Person => Ok(()),
         Sender::Job => {
             bad(403, "plop 이 맡긴 일 안에서는 plop 설정·권한·키·터미널을 바꿀 수 없어요(쓸 수 있는 것: plop 도구, 새 부탁). plop 화면에서 해 주세요.")
@@ -112,7 +112,12 @@ fn not_from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {
 
 /// 맡긴 일이 보낸 요청인가. 일에도 열어 둔 주소(새 부탁)가 권한을 덜 줄 때 쓴다. 누구인지 모르면 일로 본다.
 pub fn sent_by_job(app: &A, rq: &Rq) -> bool {
-    matches!(&rq.from, Peer::Local(peer) if sender(app, *peer) != Sender::Person)
+    matches!(&rq.from, Peer::Local(peer) if from_job(app, *peer, app.port()))
+}
+
+/// 이 plop 이 연 문(port)으로 온 것을 맡긴 일이 보냈나. 누구인지 모르면 일로 본다.
+pub fn from_job(app: &A, peer: SocketAddr, port: u16) -> bool {
+    sender(app, peer, port) != Sender::Person
 }
 
 #[derive(PartialEq, Debug)]
@@ -123,8 +128,8 @@ enum Sender {
     Gone,
 }
 
-fn sender(app: &A, peer: SocketAddr) -> Sender {
-    match os::peer(peer.port(), app.port()) {
+fn sender(app: &A, peer: SocketAddr, port: u16) -> Sender {
+    match os::peer(peer.port(), port) {
         Holder::Gone => Sender::Gone,
         Holder::Unknown => Sender::Person, // 물어볼 수 없는 PC 에서 화면까지 멈추지 않게
         Holder::Program(pid) => {

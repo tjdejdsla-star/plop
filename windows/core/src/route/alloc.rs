@@ -325,7 +325,8 @@ impl<'a> Walk<'a> {
         // 표에 없으면 난이도 순서대로
         let usual = if tab["base"].is_object() { 1 } else { self.level as usize - 2 };
         let level = self.level.to_string();
-        self.step = at(&tab["base_by_kind"][r.kind.as_str()][level.as_str()], at(&tab["base"][level.as_str()], usual));
+        let common = at(&tab["base"][level.as_str()], usual);
+        self.step = if r.review { common } else { at(&tab["base_by_kind"][r.kind.as_str()][level.as_str()], common) };
         self.note("level", ["쉬운 일이라", "보통 난이도라", "어려운 일이라"][self.level as usize - 2], 0);
         if r.heavy && self.level >= 3 && listed(&tab["heavy_up"], &r.kind) && self.step < self.work_top {
             self.step += 1;

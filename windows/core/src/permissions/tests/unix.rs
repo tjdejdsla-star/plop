@@ -22,6 +22,9 @@ fn everyday_reading_is_not_asked() {
             "python3 --version",
             "mkdir -p _AI작업실/drafts && ls -la _AI작업실/drafts",
             "echo hi > _AI작업실/a.txt",
+            "ls -la src 2>&1; [ -f src/README.md ] && cat src/README.md",
+            "[[ -d src ]] && ls src",
+            "if [ \"$X\" = 1 ]; then ls; fi",
         ],
     );
 }
@@ -56,6 +59,11 @@ fn changes_have_a_kind() {
             ("echo hi > notes.txt", WriteWork),
             ("echo hi > ~/x.txt", WriteOut),
             ("cat /etc/hosts", ReadOut),
+            ("[ -f x ] && rm -rf build", Delete),
+            ("[ -n \"$(rm -rf build)\" ]", Delete),
+            ("[[ 'a[$(rm -rf build)]' -eq 0 ]]", Delete),
+            ("[[ 'a[$(make it)]' -eq 0 ]]", Unclear),
+            ("test -v 'a[$(rm -rf build)]'", Delete),
             ("eval \"$X\"", Unclear),
             ("bash -c \"$CMD\"", Unclear),
             ("npm run build", Command),

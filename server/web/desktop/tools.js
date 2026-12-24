@@ -213,7 +213,7 @@ function menu(kind){
  if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
   (X.project?option('project-note','프로젝트 메모','note'):'')+
   (X.thread?option('detail-thread','자세히 보기','detail',{id:X.thread}):''));
- if(kind==='device')sheet('연결',`<p class="said">${esc(/^(127\.|localhost$|\[?::1)/.test(location.hostname)||!location.hostname?'이 Mac':location.hostname)} · ${X.offline?'연결 끊김':'연결됨'}</p>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
+ if(kind==='device')sheet('연결',`<p class="said">${esc(placeName())} · ${X.offline?'연결 끊김':'연결됨'}</p>`+(mcOpens()?mcNames().map(n=>option('open-place',n+' 열기','monitor',{name:n})).join(''):'')+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
  if(kind==='engine')sheet('',option('set-engine','알아서','<i class="ring"></i>',{name:''},'',!draft().engine?ic('check'):'')+

@@ -101,6 +101,8 @@ pub struct Need {
     pub level: i64,
     /// 검토에서 모자랐던 결과를 다시 고치는 일
     pub stuck: bool,
+    /// 남이 한 것을 읽고 고칠 곳만 짚는 일
+    pub review: bool,
     pub quick: bool,
     pub redo: i64,
     /// 아끼는 정도: quality balance save
@@ -152,6 +154,7 @@ pub fn read(w: &Want) -> Need {
         lv,
         level: (lv + heavy as i64).min(5),
         stuck: w.stuck,
+        review: w.review,
         quick: w.quick,
         redo: w.redo,
         ..Default::default()

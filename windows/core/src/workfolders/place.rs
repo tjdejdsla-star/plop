@@ -196,7 +196,11 @@ impl Ground {
         if !self.safe(&path, false) || !path.is_dir() {
             return None;
         }
-        let first: BTreeSet<String> = std::fs::read_dir(&path).ok()?.flatten().take(PEEK).map(|e| e.file_name().to_string_lossy().to_lowercase()).collect();
+        // 아직 허용하지 않은 곳이면 종류만 모르는 채로 둔다. 허용은 그 안에서 일을 시작할 때 묻는다
+        let first: BTreeSet<String> = match os::asks_first(&path) {
+            true => BTreeSet::new(),
+            false => std::fs::read_dir(&path).ok()?.flatten().take(PEEK).map(|e| e.file_name().to_string_lossy().to_lowercase()).collect(),
+        };
         Some(Folder { stamp: os::stamp(&path)?, kind: kind(&path, &first), path, via })
     }
 

@@ -1,7 +1,9 @@
 /* 설정: 이름은 왼쪽, 값은 오른쪽 끝. 말은 고르는 데 꼭 필요한 줄에만 붙인다 */
 const LEVELS={read:'읽기만 하고 바꾸지 않아요',basic:'처음 한 번만 묻고 기억해요. 설치는 매번 물어봐요',manual:'종류마다 내가 정한 대로 해요',auto:'묻지 않고 해요. 설치와 외부 전송은 AI가 먼저 검토해요',super:'편집과 일반 설치는 바로 해요. 원본 삭제, 결제 같은 일은 물어봐요'};
 const easy=()=>{try{return localStorage.getItem('plopView')==='simple'}catch{return false}};
-const macHere=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const macHere=onThis;
+/* 지금 보고 있는 plop 이 있는 컴퓨터의 이름 */
+const placeName=()=>macHere()||!location.hostname?'이 Mac':HP.at||location.hostname;
 const choice=(act,name,list,now,off='')=>`<div class="s3g" role="group" aria-label="${name}">${list.map(([v,l])=>`<button type="button" data-s3="${act}" data-v="${v}" aria-pressed="${v===now}"${off}>${l}</button>`).join('')}</div>`;
 const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;return t.content};
 const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;

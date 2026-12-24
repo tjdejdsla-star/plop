@@ -222,6 +222,9 @@ impl Engine for Agy {
     fn auth(&self) -> Auth {
         Auth::Subscription
     }
+    fn cut_off(&self) -> bool {
+        reach::cut("www.googleapis.com", &self.conf)
+    }
     fn available(&self) -> bool {
         self.program().is_some()
     }

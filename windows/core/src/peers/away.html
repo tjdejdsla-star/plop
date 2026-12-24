@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>plop</title>
+<style>
+:root{color-scheme:light dark;--back:#fff;--ink:#1d1d1f;--soft:#6e6e73}
+@media (prefers-color-scheme:dark){:root{--back:#1d1d1f;--ink:#f5f5f7;--soft:#a1a1a6}}
+body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:8px;background:var(--back);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI","Malgun Gothic",system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:22px;font-weight:600}
+p{margin:0;color:var(--soft)}
+button{margin-top:16px;padding:9px 20px;border:0;border-radius:999px;background:var(--ink);color:var(--back);font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+</style>
+<h1>{name}</h1>
+<p role="status">{why}</p>
+<p>{hint}</p>
+<button type="button" onclick="location.reload()">{again}</button>
+<script>
+// 화면을 새로 그리지 않고 물어보다가, 닿으면 그때 연다
+setInterval(() => fetch('/health', {cache: 'no-store'}).then(r => { if (r.ok) location.reload(); }, () => {}), 5000);
+</script>

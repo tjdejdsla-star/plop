@@ -122,7 +122,7 @@ struct Sheet {
 }
 
 fn header(width: usize, height: usize) -> BITMAPINFO {
-    let bmiHeader = BITMAPINFOHEADER {
+    let head = BITMAPINFOHEADER {
         biSize: size_of::<BITMAPINFOHEADER>() as u32,
         biWidth: width as i32,
         biHeight: -(height as i32),
@@ -131,7 +131,7 @@ fn header(width: usize, height: usize) -> BITMAPINFO {
         biCompression: BI_RGB,
         ..Default::default()
     };
-    BITMAPINFO { bmiHeader, ..Default::default() }
+    BITMAPINFO { bmiHeader: head, ..Default::default() }
 }
 
 impl Sheet {

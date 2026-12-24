@@ -12,9 +12,12 @@ mod moves;
 
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
 
-struct Fake(&'static str, Act);
+struct Fake(&'static str, Act, bool);
 
 impl Engine for Fake {
+    fn cut_off(&self) -> bool {
+        self.2
+    }
     fn name(&self) -> &str {
         self.0
     }
@@ -39,7 +42,18 @@ impl Engine for Fake {
 }
 
 fn ai(name: &'static str, act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) -> E {
-    Arc::new(Fake(name, Box::new(act)))
+    Arc::new(Fake(name, Box::new(act), false))
+}
+
+/// 인터넷이 끊겨 멈추라고 할 때까지 아무 말이 없는 AI.
+fn unreached(name: &'static str) -> Seat {
+    let act: Act = Box::new(|_, _, stop| {
+        while !stop.is() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Outcome::failed(Fail::Stopped, "")
+    });
+    seat(Arc::new(Fake(name, act, true)))
 }
 
 fn seat(e: E) -> Seat {
@@ -136,6 +150,24 @@ fn the_next_ai_takes_over_when_one_is_out_of_quota() {
 }
 
 #[test]
+fn a_lost_connection_is_told_without_waiting() {
+    let t = asked("오늘 비 와?");
+    let began = Instant::now();
+    reply::answer(app(), &t, vec![unreached("far"), unreached("away")]);
+    let r = line(t.reply);
+    assert_eq!((r.s("text"), r.b("failed")), ("인터넷에 연결되지 않아 FAR 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.", true));
+    assert!(began.elapsed() < Duration::from_secs(5), "닿지 못하는 다른 AI 까지 기다리지 않는다");
+}
+
+#[test]
+fn an_ai_on_this_computer_answers_when_the_connection_is_lost() {
+    let t = asked("상추는 언제 심어?");
+    reply::answer(app(), &t, vec![unreached("far"), says("near", "봄이에요.")]);
+    let r = line(t.reply);
+    assert_eq!((r.s("text"), r.s("engine"), r.b("failed")), ("봄이에요.", "near", false));
+}
+
+#[test]
 fn an_answer_from_a_resting_ai_ends_its_rest() {
     let t = asked("이제 돼?");
     crate::engines::rest(app(), "waker", now() + 900.0, "usage limit reached");
@@ -161,7 +193,7 @@ fn an_answer_can_be_stopped_in_the_middle() {
     let stopper = std::thread::spawn(move || {
         let shown = app().store.wait_for(5.0, || Some(line(reply)).filter(|r| r.s("text") == "옛날 옛적에"));
         assert!(shown.is_some_and(|r| !r.b("done")), "쓰는 동안 화면에 보인다");
-        app().of::<Talks>().runs.lock().values().for_each(Stop::now);
+        app().of::<Talks>().runs.lock()[&reply].now();
     });
     reply::answer(app(), &t, vec![slow]);
     stopper.join().unwrap();

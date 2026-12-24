@@ -15,8 +15,9 @@ const MAX_BODY: usize = 100 * 1024 * 1024;
 /// 먼저 나간 앱이 답에서 찾는 이름. 이름을 한꺼번에 바꾸는 도구가 건드리지 않게 나눠 적는다.
 const OLD_API: &str = concat!("x-h", "ub-api");
 const OLD_KEY: &str = concat!("x-h", "ub-key");
-const TAKE: [&str; 9] = ["content-type", "accept", "last-event-id", "x-plop-key", OLD_KEY, "accept-language", "x-plop-lang", "range", "if-none-match"];
-const GIVE: [&str; 11] = [
+/// 요청과 답의 머리글 가운데 이 길로 오가는 것. 다른 컴퓨터의 화면을 여는 쪽(peers::screen)도 이것만 싣는다
+pub const TAKE: [&str; 9] = ["content-type", "accept", "last-event-id", "x-plop-key", OLD_KEY, "accept-language", "x-plop-lang", "range", "if-none-match"];
+pub const GIVE: [&str; 11] = [
     "content-type",
     "cache-control",
     "content-disposition",

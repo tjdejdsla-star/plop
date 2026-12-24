@@ -1,8 +1,8 @@
 //! 이 PC 의 파일 찾기: 찾는 폴더를 직접 훑어 이름이 맞는 것을 새것부터. 말한 그대로가 없으면 비슷한 것을 찾는다.
 use super::query::{read, Ask};
 use super::{day_text, root_name, roots, slashed, ticket, NEVER};
-use crate::conf;
 use crate::util::*;
+use crate::{conf, os};
 use serde_json::{json, Value};
 use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
@@ -308,8 +308,14 @@ fn pointed(q: &str, all: &[PathBuf]) -> Option<(PathBuf, String)> {
     })
 }
 
+/// 사람이 아직 허용하지 않아 찾지 않은 폴더가 있다는 말.
+fn shut(closed: &[PathBuf]) -> String {
+    let names: Vec<String> = closed.iter().map(|r| root_name(r)).collect();
+    format!("{} 폴더는 아직 볼 수 없어요. 설정의 권한에서 허용하면 함께 찾아요.", names.join(", "))
+}
+
 pub fn find(q: &str, photo: bool, limit: usize) -> Value {
-    let all = roots();
+    let (closed, all): (Vec<_>, Vec<_>) = roots().into_iter().partition(|r| os::asks_first(r));
     let there = pointed(q, &all);
     let mut ask = read(there.as_ref().map_or(q, |t| &t.1));
     if photo && !matches!(ask.kind, Some("image" | "shot")) {
@@ -327,9 +333,11 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
         let near = found.top.first().is_some_and(|h| (h.score.0 as usize) < ask.words.len());
         let items: Vec<Value> = found.top.iter().take(limit).filter_map(|h| item(h, &roots)).collect();
         let done = !items.is_empty();
+        let say = (!done && !closed.is_empty()).then(|| shut(&closed));
         out = json!({
             "items": items, "total": found.total, "words": ask.words, "when": ask.when, "kind": ask.kind, "days": days, "loose": near,
             "places": roots.iter().map(|r| root_name(r)).collect::<Vec<_>>(),
+            "say": say,
         });
         if done {
             break;

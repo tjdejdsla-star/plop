@@ -44,6 +44,9 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
             };
         }
         let fail = took.out.fail.unwrap_or(Fail::Other);
+        if took.out.is_cut() {
+            return give_up(app, &j, &c, &took, fail, before.as_ref()); // 다른 AI 도 닿지 못한다. 연결되면 하던 데서 이어 한다
+        }
         if fail == Fail::Limit {
             engines::limited(app, c.engine.as_ref(), &c.pick.model, &took.out);
             if let Some(other) = other_model(app, &j, &c, &took, &tried) {
@@ -159,7 +162,7 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
     let empty = fail == Fail::Down && (took.mute || took.out.text.trim().is_empty());
     let word = match fail {
         _ if took.out.unpaid() => "billing",
-        _ if empty && took.silent.is_none() => "empty",
+        _ if empty && took.silent.is_none() && !took.out.is_cut() => "empty",
         f => f.name(),
     };
     let broken = handoff::Broken {
@@ -169,8 +172,8 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
         err: &took.out.why,
         text: took.words(),
         began: took.began,
-        // 한도는 풀린 뒤 같은 대화를 이어도 된다
-        dead: j.os("session_id").filter(|_| fail != Fail::Limit),
+        // 한도와 끊긴 인터넷은 풀린 뒤 같은 대화를 이어도 된다
+        dead: j.os("session_id").filter(|_| fail != Fail::Limit && !took.out.is_cut()),
     };
     handoff::leave(app, j.i("id"), &broken);
 }

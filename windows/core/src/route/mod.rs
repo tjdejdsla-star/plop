@@ -46,6 +46,8 @@ pub struct Want {
     pub quick: bool,
     /// 검토에서 모자랐던 결과를 다시 고치는 일
     pub stuck: bool,
+    /// 남이 한 것을 읽고 고칠 곳만 짚는 일
+    pub review: bool,
     /// engine 을 정한 까닭: 빈 글(사용자가 고름), named, resume, handoff, short, review
     pub how: String,
     /// how 가 handoff·short 일 때 까닭의 앞부분("Codex가 한도에 닿아")
@@ -74,6 +76,7 @@ impl Want {
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
             quick: j.s("kind") == "quick",
+            review: j.s("kind") == "review",
             ..Default::default()
         }
     }

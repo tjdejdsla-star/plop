@@ -153,6 +153,8 @@ impl Call<'_> {
         if silent.is_some() {
             out.fail = Some(Fail::Down);
         }
+        let out = out.check(c.engine.as_ref());
+        let silent = silent.filter(|_| !out.is_cut());
         self.record(kind, started, &out, ear.gemini);
         Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, said: ear.said }
     }

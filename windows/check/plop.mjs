@@ -45,16 +45,28 @@ export class Plop {
     this.acts = join(box, 'acts.json');
   }
 
+  /// 창 없이 몸통만 켠다. 이 plop 이 연결할 다른 컴퓨터 노릇을 한다.
+  async beside(config) {
+    this.fresh(config);
+    await this.wake();
+    await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
+  }
+
   /// 켠다. guide 가 참이면 처음 안내부터, 아니면 안내를 끝낸 사람의 plop 이다. tour 가 참이면 홈에서 한 번 나오는 안내도 나온다.
   async start({ guide = false, tour = guide, config = {}, env = {} } = {}) {
+    this.fresh(config, env);
+    await this.wake();
+    if (!guide) await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
+    await this.open(tour);
+  }
+
+  /// 자료를 비우고 새로 시작한다.
+  fresh(config = {}, env = {}) {
     rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
     for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
     writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', ...config }));
     writeFileSync(this.acts, '[]');
     this.env = { ...process.env, ...this.own(), ...env };
-    await this.wake();
-    if (!guide) await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
-    await this.open(tour);
   }
 
   /// 이 plop 만의 자리와, AI 노릇을 할 것. 깔려 있는 다른 AI 와 GitHub 도구는 못 찾게 한다: 기계마다 결과가 달라지지 않게.

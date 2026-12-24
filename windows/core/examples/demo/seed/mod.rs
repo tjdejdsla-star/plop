@@ -11,6 +11,7 @@ pub mod links;
 mod loose;
 mod many;
 mod memos;
+pub mod outside;
 mod own;
 mod phone;
 mod shop;

@@ -1,6 +1,7 @@
 //! 이름이 맞는 폴더 찾기. 홈 전체를 뒤지지 않고 프로젝트를 모아 두는 자리만, 짧은 시간 안에서 얕게 본다.
 use super::place::{called, name_of, Ground};
 use super::words::{alias, common, norm};
+use crate::os;
 use parking_lot::Mutex;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -35,6 +36,9 @@ pub struct Looks {
 
 /// 폴더 하나 아래에 있는 폴더들의 이름만 읽는다.
 fn children(dir: &Path, most: usize) -> std::io::Result<Vec<(String, PathBuf, bool)>> {
+    if os::asks_first(dir) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
     let rows = std::fs::read_dir(dir)?.flatten().take(most).filter_map(|e| {
         let kind = e.file_type().ok()?;
         (kind.is_dir() || kind.is_symlink()).then(|| (e.file_name().to_string_lossy().into_owned(), e.path(), kind.is_symlink()))
