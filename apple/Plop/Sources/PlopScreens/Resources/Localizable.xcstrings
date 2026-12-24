@@ -23399,6 +23399,16 @@
         }
       }
     },
+    "준비하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting ready"
+          }
+        }
+      }
+    },
     "줄 바꾸기": {
       "localizations": {
         "en": {
