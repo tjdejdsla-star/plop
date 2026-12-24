@@ -243,7 +243,7 @@ struct ThreadDesk: View {
     }
 
     /// 나중에 하기로 미룬 동안에는 카드를 꺼내지 않는다.
-    private var turn: Turn? { chat.chat.flatMap { $0.later.map { $0 > .now } == true ? nil : Turn($0) } }
+    private var turn: Turn? { chat.chat.flatMap { $0.later == nil ? Turn($0) : nil } }
 
     private var talk: some View {
         DeskTalk(.thread(chat.id), turn: turn, turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
