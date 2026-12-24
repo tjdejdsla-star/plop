@@ -48,7 +48,7 @@ struct ThreadMenu {
     }
 
     private var look: [MenuItem] {
-        [MenuItem(row.isPinned ? say("고정 풀기") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }] + unread + [quiet]
+        [MenuItem(row.isPinned ? say("고정 풀기") : say("맨 위에 고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }] + unread + [quiet]
     }
 
     private var change: [MenuItem] {
@@ -66,7 +66,7 @@ struct ThreadMenu {
         return [
             names.prefix(10).map { name in MenuItem(name, chosen: name == row.project) { plop.move(thread: row.id, to: name) } }
                 + (names.count > 10 ? [MenuItem(say("더 보기"), .dots) { hand.take(row.id, .move) }] : []),
-            [MenuItem(say("프로젝트 없음"), chosen: row.project == nil) { plop.move(thread: row.id, to: nil) }],
+            [MenuItem(say("그 밖의 일(프로젝트 없음)"), chosen: row.project == nil) { plop.move(thread: row.id, to: nil) }],
         ]
     }
 
