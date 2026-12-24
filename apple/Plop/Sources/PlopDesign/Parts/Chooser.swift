@@ -24,6 +24,7 @@ public struct Chooser<Value: Hashable>: View {
     @Binding private var chosen: Value
     private let choices: [Choice<Value>]
     private let wide: Bool
+    @Environment(\.accessibilityReduceMotion) private var calm
 
     /// wide 면 칸을 같은 너비로 나눠 자리를 채운다. 자리가 모자라면 옆으로 구른다.
     public init(_ chosen: Binding<Value>, _ choices: [Choice<Value>], wide: Bool = false) {
@@ -35,10 +36,22 @@ public struct Chooser<Value: Hashable>: View {
     public var body: some View {
         ViewThatFits(in: .horizontal) {
             track
-            ScrollView(.horizontal) { track }.scrollIndicators(.hidden).clipShape(Capsule())
+            rolling
         }
         .glass(Capsule())
         .feel(chosen)
+    }
+
+    /// 가장자리에 걸쳐 잘린 칸을 골라도, 고른 채로 열려도 그 칸이 다 보이게 굴린다.
+    private var rolling: some View {
+        ScrollViewReader { place in
+            ScrollView(.horizontal) { track }
+                .scrollIndicators(.hidden)
+                .clipShape(Capsule())
+                .onChange(of: chosen, initial: true) { was, now in
+                    withAnimation(calm || was == now ? nil : .smooth(duration: 0.3)) { place.scrollTo(now, anchor: .center) }
+                }
+        }
     }
 
     private var track: some View {
