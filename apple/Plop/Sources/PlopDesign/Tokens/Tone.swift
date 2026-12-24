@@ -15,6 +15,8 @@ public nonisolated enum Tone {
     public static let faint = Color(Shade.faint)
     /// 빈 칸의 자리 글과 글이 아닌 옅은 표시(꺾쇠, 기다림 점).
     public static let trace = Color(Shade.trace)
+    /// 쓰는 칸의 자리 글. 아이폰은 시스템의 자리 글과 같은 진하기다.
+    public static let hint = Color(pick(Shade.trace, Shade.hint))
     /// 짙은 판 위의 글과 켜진 스위치의 손잡이.
     public static let inverse = Color(Shade.gray(0xFF, 0x0B))
 
@@ -41,6 +43,8 @@ public nonisolated enum Tone {
     public static let edge = Color(Shade.veil(0.15, 0.17))
     /// 손이 올라간 줄, 누르고 있는 줄.
     public static let hover = Color(Shade.veil(0.05, 0.06))
+    /// 유리 위의 동그란 바탕. 작성칸의 더하기와 AI 점.
+    public static let dip = Color(Shade.veil(0.07, 0.07))
     /// 고른 줄.
     public static let chosen = Color(Shade.chosen)
 
@@ -52,6 +56,8 @@ public nonisolated enum Tone {
     public static let turnFill = Color(Shade.color(0xFFDA42, 0xFFD60A))
     /// 개나리색 위의 글.
     public static let turnInk = Color(Shade.color(0x1D1909, 0x1D1909))
+    /// 묻지 않고 다 하는 가장 넓은 권한의 방패. 켜 둔 것을 잊지 않게 이것만 색이 있다.
+    public static let free = Color.orange
     /// 프로젝트 방에서 스레드 이름.
     public static let thread = Color(Shade.color(0x2F6FDB, 0x8AB4F8))
 }
@@ -64,6 +70,7 @@ nonisolated enum Shade {
     static let muted = gray(pick(0x5F, 0x3A), pick(0xA0, 0xD0), high: (0x3C, 0xC4))
     static let faint = gray(pick(0x70, 0x64), pick(0x8A, 0xA6), high: (0x4A, 0xB4))
     static let trace = gray(pick(0x92, 0xA6), pick(0x72, 0x5C), high: (0x60, 0xA0))
+    static let hint = shade { isDark, isHigh in PlatformColor(white: isDark ? 0.93 : 0.24, alpha: isHigh ? 0.6 : 0.3) }
     static let chosen = veil(0.085, 0.11)
     static let selection = veil(0.16, 0.22)
 

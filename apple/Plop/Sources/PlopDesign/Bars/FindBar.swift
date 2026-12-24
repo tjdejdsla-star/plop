@@ -20,7 +20,7 @@ public struct FindBar: View {
     public var body: some View {
         HStack(spacing: 10) {
             Glyph(.search, 16, .medium).foregroundStyle(Tone.muted)
-            TextField(text: $text, prompt: Text(hint).foregroundStyle(Tone.trace)) { Text(hint) }
+            TextField(text: $text, prompt: Text(hint).foregroundStyle(Tone.hint)) { Text(hint) }
                 .textFieldStyle(.plain)
                 .type(.body)
                 .foregroundStyle(Tone.strong)

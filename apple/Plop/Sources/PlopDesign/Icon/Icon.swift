@@ -23,7 +23,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 스레드와 결과
     case pin, unpin = "pin.slash", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
     case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"
-    case copy = "doc.on.doc", reply = "text.bubble", link
+    case copy = "doc.on.doc", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye"
     // 결과의 종류
     case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
     // 설정
