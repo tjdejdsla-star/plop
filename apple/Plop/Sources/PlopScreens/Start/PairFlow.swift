@@ -40,16 +40,18 @@ private struct PairWelcome: View {
     @State private var isPicking = false
     @State private var isTyping = false
     @State private var photo: PhotosPickerItem?
+    @State private var height = CGFloat.infinity
     @Environment(\.openURL) private var open
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         WaterStage(water) {
             JoinPage(isNamed: true) {
-                Spacer(minLength: 32)
-                WaterHome(radius: 56).padding(.vertical, 3.4)
-                Text(say("내 Mac에 연결")).type(.big, .bold).accessibilityAddTraits(.isHeader).padding(.top, 34)
+                Spacer(minLength: isTight ? 18 : 32)
+                WaterHome(radius: isTight ? 36.5 : 56).padding(.vertical, isTight ? 2.2 : 3.4)
+                Text(say("내 Mac에 연결")).type(.big, .bold).accessibilityAddTraits(.isHeader).padding(.top, isTight ? 18 : 34)
                 guide.padding(.top, 14)
-                Spacer(minLength: 44)
+                Spacer(minLength: isTight ? 24 : 44)
                 if let problem = pairer.problem { Text(problem).type(.value).foregroundStyle(Tone.danger).padding(.bottom, 16) }
                 // 내 Apple 계정의 컴퓨터는 찍지 않아도 된다
                 ForEach(pairer.mine, id: \.self) { ticket in
@@ -59,7 +61,7 @@ private struct PairWelcome: View {
                 StartButton(say("QR 코드 스캔"), .scan) { pairer.scan() }
                 others.padding(.top, 4)
                 if let tour {
-                    Spacer(minLength: 22)
+                    Spacer(minLength: isTight ? 12 : 22)
                     StartWord(title: say("Mac 없이 둘러보기"), weight: .semibold, height: 44, tone: Tone.strong, action: tour)
                     Text(say("입력한 내용은 Mac이나 AI에 보내지 않아요.")).type(.sub).foregroundStyle(Tone.faint)
                 }
@@ -67,6 +69,7 @@ private struct PairWelcome: View {
                 foot.padding(.bottom, 8)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .onAppear {
             (water.sound, water.touches) = (Taste.sound(), Taste.touches)
             water.appear()
@@ -83,10 +86,25 @@ private struct PairWelcome: View {
         .sheet(isPresented: $isTyping) { PairAddress { pairer.read($0) }.presentationDetents([.medium, .large]) }
     }
 
+    /// 키가 작은 폰이거나 글이 아주 크면 물방울과 빈 곳이 물러난다.
+    private var isTight: Bool { height < 660 || textSize.isAccessibilitySize }
+
+    /// 한 줄에 들지 않으면 뜻이 끊기는 자리에서 나눈다.
     private var guide: some View {
         VStack(spacing: 7) {
-            Text(say("Mac에서 plop을 열어 주세요.")).type(.row).foregroundStyle(Tone.faint)
-            Text(say("설정  ›  Mac  ›  기기  ›  새 기기 연결")).type(.value, .medium).foregroundStyle(Tone.muted)
+            ViewThatFits(in: .horizontal) {
+                Text(say("Mac에서 plop을 열어 주세요.")).fixedSize()
+                Text(say("Mac에서 plop을\n열어 주세요."))
+            }
+            .type(.row).foregroundStyle(Tone.faint)
+            ViewThatFits(in: .horizontal) {
+                Text(say("설정  ›  Mac  ›  기기  ›  새 기기 연결")).fixedSize()
+                VStack(spacing: 4) {
+                    Text(say("설정  ›  Mac  ›  기기"))
+                    Text(say("새 기기 연결"))
+                }
+            }
+            .type(.value, .medium).foregroundStyle(Tone.muted)
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
@@ -108,18 +126,30 @@ private struct PairWelcome: View {
 
     @ViewBuilder private var foot: some View {
         if let home = Site.home, let privacy = Site.privacy {
-            HStack(spacing: 20) {
-                Menu {
-                    Button(say("홈페이지 열기"), systemImage: "safari") { open(home) }
-                    // AirDrop 이나 메시지로 컴퓨터에 보낸다
-                    Button(say("Mac으로 주소 보내기"), systemImage: "square.and.arrow.up") { Sender.offer(home) }
-                } label: { Text(say("Mac 앱 받기")).frame(minHeight: 44) }
-                Button { open(privacy) } label: { Text(say("개인정보 처리방침")).frame(minHeight: 44) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { ways(home, privacy) }
+                VStack(spacing: 0) { ways(home, privacy) }
             }
             .buttonStyle(DimStyle())
             .type(.sub)
             .foregroundStyle(Tone.faint)
         }
+    }
+
+    @ViewBuilder private func ways(_ home: URL, _ privacy: URL) -> some View {
+        if Novel.send.isIn {
+            Menu {
+                Button(say("홈페이지 열기"), systemImage: "safari") { open(home) }
+                Button(say("Mac으로 주소 보내기"), systemImage: "square.and.arrow.up") { Sender.offer(home) }
+            } label: { foot(say("Mac 앱 받기")) }
+        } else {
+            Button { open(home) } label: { foot(say("Mac 앱 받기")) }
+        }
+        Button { open(privacy) } label: { foot(say("개인정보 처리방침")) }
+    }
+
+    private func foot(_ title: String) -> some View {
+        Text(title).fixedSize(horizontal: true, vertical: false).frame(minHeight: 44).contentShape(Rectangle())
     }
 
     /// 고른 한 장만 받으므로 사진 보관함 허용을 묻지 않는다.

@@ -64,12 +64,14 @@ private struct SignalMore: View {
                     SwitchRow(source.name, Binding { source.move == .run } set: { plop.set(signal: source.id, move: $0 ? .run : .ask) })
                 }
             }
-            // 서버와 달력은 내 것이라 처음부터 모두 믿는다. 고를 것이 있는 곳만 보인다
-            ForEach(live.filter { trusted[$0.id] != nil && $0.id != "server" && $0.id != "calendar" }) { source in
-                let isAll = trusted[source.id]?.contains("*") == true
-                SettingGroup(say("\(source.short)에서 믿을 곳"), hint: say("처음 보는 곳에서 온 것은 바로 맡기지 않고 먼저 물어봐요")) {
-                    SwitchRow(say("모두 믿기"), Binding { isAll } set: { plop.trust("*", in: source.id, $0) })
-                    if !isAll { AddLine(source.id == "mail" ? say("믿을 메일 주소") : say("믿을 이름")) { plop.trust($0, in: source.id, true) } }
+            if Novel.trust.isIn {
+                // 서버와 달력은 내 것이라 처음부터 모두 믿는다. 고를 것이 있는 곳만 보인다
+                ForEach(live.filter { trusted[$0.id] != nil && $0.id != "server" && $0.id != "calendar" }) { source in
+                    let isAll = trusted[source.id]?.contains("*") == true
+                    SettingGroup(say("\(source.short)에서 믿을 곳"), hint: say("처음 보는 곳에서 온 것은 바로 맡기지 않고 먼저 물어봐요")) {
+                        SwitchRow(say("모두 믿기"), Binding { isAll } set: { plop.trust("*", in: source.id, $0) })
+                        if !isAll { AddLine(source.id == "mail" ? say("믿을 메일 주소") : say("믿을 이름")) { plop.trust($0, in: source.id, true) } }
+                    }
                 }
             }
             #if os(macOS)

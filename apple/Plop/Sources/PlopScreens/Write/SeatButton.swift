@@ -15,7 +15,7 @@ struct SeatButton: View {
         ComposerMenu(say("맡길 AI"), value: chosen) {
             SeatLines(pen: pen, engines: engines) { choose($0) }
         } face: {
-            if pen.rivals.count > 1 { EngineDots(pen.rivals.compactMap { AI($0)?.dot }) } else { EngineDot(dot, side: pick(15, 11)) }
+            if pen.rivals.count > 1 { EngineDots(pen.rivals.compactMap { AI($0)?.dot }) } else { EngineDot(dot, side: pick(15, 11), isFlat: true) }
         }
     }
 

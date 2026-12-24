@@ -17,7 +17,7 @@ struct TipList: View {
         Loaded(plop.memos.tips) { page in
             let fresh = sifted(page.fresh), kept = sifted(page.kept), hidden = sifted(page.hidden)
             Column {
-                head(page)
+                head(page).padding(.top, pick(0, Space.tight))
                 if fresh.isEmpty {
                     Text(none(page)).type(.value).foregroundStyle(Tone.faint).padding(.top, 28)
                 } else {
@@ -131,7 +131,7 @@ private struct TipCard: View {
 
     /// 꾹 누르면 바로 시켜 볼 수 있다.
     private var acts: [[MenuItem]] {
-        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .spark) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
+        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .sparks) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
     }
 
     /// 해 본다면 무엇부터. 시켜 보았으면 그 일로 가는 단추가 있다.

@@ -8,6 +8,7 @@ import SwiftUI
 public struct BenchView: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var hand = Hand()
 
     public init() {}
@@ -22,7 +23,7 @@ public struct BenchView: View {
         } tail: {
             if hand.picked == nil {
                 let look = BenchLook(board: board, hand: hand, go: go)
-                BarMenu(.dots, say("골라 보기")) { look.phone }
+                BarMenu(.dots, say("골라 보기")) { look.phone(filters: !textSize.isAccessibilitySize) }
             } else {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
             }
@@ -50,21 +51,16 @@ private struct BenchList: View {
     @Environment(\.here) private var here
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.isElsewhere) private var isElsewhere
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var place = ScrollPosition(edge: .top)
     @State private var isTyping = false
 
     var body: some View {
         let far = self.far
         Lines {
-            BenchTabs(board: board).padding(.bottom, hasHeads ? 0 : 10)
             if let room = board.room { BenchScope(room: room) { board.room = nil } }
-            ForEach(board.piles) { pile in
-                if hasHeads, !pile.name.isEmpty { PileHead(pile: pile, board: board) }
-                if !hasHeads || !board.isFolded(pile) {
-                    ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project, isTwin: board.twins.contains($0.id)) }
-                        .environment(\.here, here ?? peek)
-                }
-            }
+            Group { if isReading { ReadingTabs(board: board) } else { BenchTabs(board: board) } }.padding(.bottom, hasHeads ? 0 : 10)
+            if isReading { large } else { usual }
             if board.piles.isEmpty, far.isEmpty { none }
             if !far.isEmpty { FarRows(rows: far) }
         }
@@ -84,6 +80,26 @@ private struct BenchList: View {
         .background { if width == .regular { BenchKeys(board: board, isTyping: $isTyping) } }
         .refreshable { await plop.threads.bench.reload() }
     }
+
+    private var usual: some View {
+        ForEach(board.piles) { pile in
+            if hasHeads, !pile.name.isEmpty { PileHead(pile: pile, board: board) }
+            if !hasHeads || !board.isFolded(pile) {
+                ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project, isTwin: board.twins.contains($0.id)) }
+                    .environment(\.here, here ?? peek)
+            }
+        }
+    }
+
+    private var large: some View {
+        ForEach(board.piles) { pile in
+            if hasHeads, !pile.name.isEmpty { ReadingHead(name: pile.title) }
+            ForEach(pile.rows) { ReadingRow(row: $0, hand: hand, isTwin: board.twins.contains($0.id)) }
+                .environment(\.here, here ?? peek)
+        }
+    }
+
+    private var isReading: Bool { textSize.isAccessibilitySize }
 
     /// 상태 하나만 골라 보면 머리가 위 칸의 이름을 되풀이할 뿐이다.
     private var hasHeads: Bool { board.filter == .all || board.group != .phase }
@@ -210,9 +226,10 @@ struct BenchLook {
         Bench.Filter.allCases.filter { !BenchTabs.main.contains($0) && (board.filter == $0 || board.tally[$0] ?? 0 > 0) }
     }
 
-    var phone: [[MenuItem]] {
+    /// 큰 글자에서는 거르개가 모두 위의 메뉴에 있어 filters 를 끈다.
+    func phone(filters: Bool) -> [[MenuItem]] {
         [
-            [MenuItem(Bench.Filter.all.name, chosen: BenchTabs.main.contains(board.filter)) { board.filter = .all }]
+            !filters ? [] : [MenuItem(Bench.Filter.all.name, chosen: BenchTabs.main.contains(board.filter)) { board.filter = .all }]
                 + others.map { filter in
                     MenuItem("\(filter.name)  \(board.tally[filter] ?? 0)", chosen: board.filter == filter) { board.filter = filter }
                 },

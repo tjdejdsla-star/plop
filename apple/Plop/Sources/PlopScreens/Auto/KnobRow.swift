@@ -28,11 +28,21 @@ struct KnobRow: View {
         Row(title, sub: sub, chosen: chosen, opens: opens, action: action) {
             EmptyView()
         } tail: {
-            if isBusy { PlopDesign.Mark.running }
+            if isBusy { if isMac { PlopDesign.Mark.running } else { BusyDot() } }
             // 줄도 단추라, 그 안에 넣은 스위치는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
             if on == nil { Text(say("멈춤")).type(.value).foregroundStyle(Tone.faint) } else { Color.clear.frame(width: pick(34, 46), height: 1) }
         }
         .overlay(alignment: .trailing) { if let on { Knob(title, on).padding(.trailing, side + (opens ? pick(17, 23) : 0)) } }
+    }
+}
+
+/// 기능이 도는 중이거나 짜는 중. 돌지 않는 점 하나.
+struct BusyDot: View {
+    var body: some View {
+        Circle().fill(Tone.muted).overlay { Sheen() }
+            .frame(width: 7, height: 7)
+            .accessibilityElement()
+            .accessibilityLabel(say("하는 중"))
     }
 }
 

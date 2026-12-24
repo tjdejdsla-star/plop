@@ -29,10 +29,14 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case kin
     /// 예약 카드에 지난번에 안 된 것과 지금 하는 중인 것까지 보이기.
     case health
+    /// 아이폰의 지켜보기에서 묻지 않고 맡길 곳을 손수 더하기. 지금은 물어 온 카드에서 허락할 때만 는다.
+    case trust
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
     case models
+    /// 아이폰의 잇는 첫 장: "Mac 앱 받기"의 주소를 AirDrop 이나 메시지로 컴퓨터에 보내기.
+    case send
     /// Mac: 살펴보기 칸의 바뀐 것에서 파일마다의 "…"(이 파일만 되돌리기, 이름 복사)과 온 화면으로 "모두 보기".
     case review
     /// Mac: 살펴보기 칸의 아래 줄에서 바로 보내기, 저장, 찾기, 다시 하기. 보고 있는 스레드의 결과를 온전한 화면으로 열기.

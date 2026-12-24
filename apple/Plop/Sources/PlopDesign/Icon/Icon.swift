@@ -5,11 +5,11 @@ import SwiftUI
 public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 큰 자리
     case plop = "own.plop", project = "folder", work = "own.work", memo = "note.text"
-    case made = "shippingbox", auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
+    case made = "shippingbox", cube, auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
     // 여닫고 옮기기
     case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus, minus
-    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square", out = "arrow.up.right", fill = "arrow.up.left"
+    case send = "arrow.up", sendRound = "arrow.up.circle.fill", bottom = "arrow.down", open = "arrow.up.right.square", out = "arrow.up.right", fill = "arrow.up.left"
     case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
     case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
     case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"
@@ -27,9 +27,9 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case copy = "doc.on.doc", cursor = "text.cursor", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch", manage = "folder.badge.gearshape", lostFolder = "folder.badge.questionmark", all = "tray.full", gather = "arrow.turn.down.left"
     case done = "checkmark.circle", keep = "bookmark", unkeep = "bookmark.slash"
     // 결과의 종류
-    case web = "macwindow", page = "safari", fit = "rectangle.compress.vertical", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", slide = "rectangle.on.rectangle", film, video = "play.rectangle", tray
+    case result = "text.below.photo", web = "macwindow", page = "safari", fit = "rectangle.compress.vertical", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", slide = "rectangle.on.rectangle", film, video = "play.rectangle", tray
     // 설정
-    case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", moon, half = "circle.lefthalf.filled", mac = "display"
+    case spark = "sparkle", sparks = "sparkles", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", moon, half = "circle.lefthalf.filled", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar
     case person, who = "person.crop.circle", newWho = "person.crop.circle.badge.plus", key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle", save = "arrow.down.to.line"
     case report = "exclamationmark.bubble", warn = "exclamationmark.triangle", alert = "exclamationmark", lost = "icloud.slash", torn = "photo.badge.exclamationmark", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"

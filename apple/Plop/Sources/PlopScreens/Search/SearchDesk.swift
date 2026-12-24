@@ -58,9 +58,11 @@ public struct SearchDesk: View {
         .onChange(of: plop.threads.bench.value) { search.renew(); gather() }
         .onChange(of: plop.projects.cards.value) { search.renew() }
         .onChange(of: plop.memos.page.value) { search.renew() }
+        .onChange(of: plop.auto.addons.value) { search.renew() }
         .task { await plop.threads.bench.watch() }
         .task { await plop.projects.cards.watch() }
         .task { await plop.memos.page.watch() }
+        .task { await plop.auto.addons.watch() }
         .task { await ready(search) }
     }
 
@@ -273,7 +275,6 @@ private struct HitRow: View {
         switch hit.look {
         case .mark(let mark): mark
         case .icon(let icon): Glyph(icon, 13).foregroundStyle(Tone.muted)
-        case .photo(let media, _): Photo(media.path, width: 18, height: 18, words: hit.title).clipShape(RoundedRectangle(cornerRadius: 4))
         case .engine(let ai): EngineDot(ai.dot, side: 7)
         case .project(let name): ProjectMark(name, 13).foregroundStyle(Tone.muted)
         }

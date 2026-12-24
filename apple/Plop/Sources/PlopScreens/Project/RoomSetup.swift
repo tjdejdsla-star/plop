@@ -54,7 +54,7 @@ private struct RoomFolders: View {
                         }
                     }
                     Row(say("폴더 더하기"), .plus, action: { flip(.folder) })
-                    Row(say("GitHub 에서 가져오기"), .link, action: { flip(.gitHub) })
+                    Row(say("GitHub 에서 가져오기"), pick(.plus, .link), action: { flip(.gitHub) })
                 }
                 adder
             }

@@ -90,18 +90,23 @@ private struct HelpDoor: View {
 private struct HelpFoot: View {
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let core = plop.gear.machine.value?.version {
-                Text(verbatim: "plop \(core)")
-                Text(verbatim: "·")
+        Group {
+            // 아주 큰 글씨에서 한 줄이면 끝의 단추가 잘린다
+            if textSize.isAccessibilitySize {
+                VStack(spacing: Space.small) {
+                    HStack(spacing: 6) { versions }
+                    HStack(spacing: 6) { ways }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    versions
+                    Text(verbatim: "·")
+                    ways
+                }
             }
-            Text(say("앱 \(Bundle.main.version)"))
-            Text(verbatim: "·")
-            Button(pick(say("누리집"), say("홈페이지"))) { Feedback.home.map { open($0) } }
-            Text(verbatim: "·")
-            Button(say("GitHub 에 별 주기")) { Feedback.code.map { open($0) } }
         }
         .buttonStyle(DimStyle())
         .type(12)
@@ -110,6 +115,20 @@ private struct HelpFoot: View {
         .minimumScaleFactor(0.85)
         .frame(maxWidth: .infinity)
         .padding(.top, 22)
+    }
+
+    @ViewBuilder private var versions: some View {
+        if let core = plop.gear.machine.value?.version {
+            Text(verbatim: "plop \(core)")
+            Text(verbatim: "·")
+        }
+        Text(say("앱 \(Bundle.main.version)"))
+    }
+
+    @ViewBuilder private var ways: some View {
+        Button(pick(say("누리집"), say("홈페이지"))) { Feedback.home.map { open($0) } }
+        Text(verbatim: "·")
+        Button(say("GitHub 에 별 주기")) { Feedback.code.map { open($0) } }
     }
 }
 

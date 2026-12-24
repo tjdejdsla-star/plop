@@ -21,7 +21,9 @@ import UserNotifications
 
     @Test func each_button_knows_what_to_do() {
         #expect(NoticeReply(.did, info)?.call.path == "/mine/m3" && NoticeReply(.retry, info)?.call.path == "/jobs/7/retry" && NoticeReply(.close, info)?.call.path == "/msg/9/read")
-        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, info) == nil && NoticeReply(.allow, [:]) == nil)
+        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, ["jobID": 7]) == nil && NoticeReply(.allow, [:]) == nil)
+        // 열어 본 말은 읽었다고 알리되, 못 가도 말하지 않는다
+        #expect(NoticeReply(.view, info)?.call.path == "/msg/9/read" && NoticeReply(.view, info)?.isQuiet == true && NoticeReply(.say, info, text: "네")?.isQuiet == false)
     }
 
     @Test func allowing_asks_for_the_phone_to_be_unlocked() throws {

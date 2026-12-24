@@ -63,7 +63,7 @@ struct FilesLook: View {
         HStack(spacing: 8) {
             Text(file.name).font(.headline).lineLimit(1).truncationMode(.middle)
             if pen.files.count > 1 {
-                Text(verbatim: "\(index + 1) / \(pen.files.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Tone.muted).fixedSize()
+                Text(verbatim: "\(index + 1) / \(pen.files.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Tone.faint).fixedSize()
             }
             Spacer(minLength: 0)
             GlassButton(say("완료"), nil, .main) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -204,7 +204,7 @@ private struct FileStage: View {
                 VStack(spacing: 12) {
                     FileTile(file: file, side: 96)
                     Text(isLost ? say("사진을 크게 열지 못했어요") : file.name).lineLimit(3).truncationMode(.middle).multilineTextAlignment(.center)
-                    Text(Int64(file.file.data.count), format: .byteCount(style: .file)).font(.subheadline).foregroundStyle(Tone.muted)
+                    Text(Int64(file.file.data.count), format: .byteCount(style: .file)).font(.subheadline).foregroundStyle(Tone.faint)
                 }
                 .padding(.horizontal, 24)
             } else {

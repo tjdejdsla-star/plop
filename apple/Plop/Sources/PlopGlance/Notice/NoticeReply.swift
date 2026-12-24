@@ -11,7 +11,7 @@ public nonisolated struct NoticeReply: Sendable {
     /// 이 답으로 끝나는 내 차례의 표.
     private let ask: String?
 
-    /// 알림에 실린 것으로 할 말을 정한다. 할 말이 없는 단추(보기, 10분 뒤)면 nil.
+    /// 알림에 실린 것으로 할 말을 정한다. 할 말이 없는 단추(10분 뒤)면 nil. 열어 본 것(`.view`)은 읽었다고 알린다.
     public init?(_ act: NoticeAct, _ info: [AnyHashable: Any], text: String? = nil) {
         func number(_ key: String) -> Int? { info[key] as? Int ?? (info[key] as? String).flatMap { Int($0) } }
         let (ask, message, job) = (number("askID"), number("msgID"), number("jobID"))
@@ -24,10 +24,10 @@ public nonisolated struct NoticeReply: Sendable {
             case .once: ask.map { API.answer(ask: $0, .allow(.once)) }
             case .deny: ask.map { API.answer(ask: $0, .deny) }
             case .say: typed.isEmpty ? nil : message.map { API.reply(message: $0, typed) } ?? ask.map { API.answer(ask: $0, .words(typed)) }
-            case .close: message.map { API.read(message: $0) }
+            case .close, .view: message.map { API.read(message: $0) }
             case .did: todo.map { API.check(todo: $0, done: true) } ?? message.map { API.read(message: $0) }
             case .retry: job.map { API.retry(job: $0) }
-            case .later, .view: nil
+            case .later: nil
             }
         guard let call else { return nil }
         self.call = call
@@ -45,6 +45,10 @@ public nonisolated struct NoticeReply: Sendable {
 
     /// 물음에 답한 것인가. 아니면 다시 하기나 다 했어요다.
     public var isAnswer: Bool { call.path.hasPrefix("/ask/") || call.path.hasPrefix("/msg/") }
+    /// 확인 카드가 아니라 말로 물은 것.
+    public var isWord: Bool { call.path.hasPrefix("/msg/") }
+    /// 읽었다고 알리는 것뿐이라 못 가도 사람에게 말하지 않는다.
+    public var isQuiet: Bool { isWord && call.path.hasSuffix("/read") }
 
     /// 전한다. 안 되면 보여도 되는 까닭을 준다.
     public func give(in root: URL = .plop, by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> End {

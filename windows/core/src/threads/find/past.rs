@@ -4,9 +4,11 @@ use super::query::Ask;
 use crate::store::{Row, Store};
 use crate::threads::page::select;
 use crate::threads::show::result_file;
+use crate::threads::{job_topic, who};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// 글에 낱말이 몇 개 들었나.
 fn score(text: &str, words: &[String]) -> usize {
@@ -29,7 +31,7 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
     let raw = if words.is_empty() { "NULL" } else { "raw" }; // 때만 물었으면 맡긴 글을 읽지 않는다
     let rows = s.q(
         &format!(
-            "SELECT id,title,summary,path,finished,created,{raw} AS raw FROM jobs WHERE status='done' AND IFNULL(kind,'') NOT IN ('mission','review','quick') \
+            "SELECT id,title,summary,path,finished,created,topic,cat,engine,model,effort,pick,{raw} AS raw FROM jobs WHERE status='done' AND IFNULL(kind,'') NOT IN ('mission','review','quick') \
              ORDER BY finished DESC, id LIMIT 600"
         ),
         [],
@@ -45,6 +47,10 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
         if r.b("summary") {
             d["summary"] = json!(head(r.s("summary"), 160));
         }
+        if let Some(project) = project(s, r) {
+            d["project"] = json!(project);
+        }
+        who::fill(&mut d, &who::meta(r));
         if r.b("path") {
             d["path"] = json!(r.s("path"));
             if result_file(r.s("path")).is_some() {
@@ -56,6 +62,19 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
     let mut out = answer(hits.iter().take(limit).map(item).collect(), hits.len(), &words);
     out["when"] = json!(ask.when);
     out
+}
+
+/// 찾은 파일이 어느 일의 결과이면 그 일의 프로젝트.
+pub fn owner(s: &Store, file: &Path) -> Option<String> {
+    let name = file.file_name()?.to_string_lossy();
+    s.q("SELECT id,path,topic,cat FROM jobs WHERE path LIKE ? ORDER BY id DESC LIMIT 5", [format!("%{name}")])
+        .iter()
+        .find(|j| result_file(j.s("path")).is_some_and(|f| f.path == file))
+        .and_then(|j| project(s, j))
+}
+
+fn project(s: &Store, j: &Row) -> Option<String> {
+    job_topic(s, j).or(j.os("cat").map(String::from)).filter(|p| !p.is_empty())
 }
 
 /// 나눈 대화.
@@ -103,6 +122,9 @@ pub fn notes(s: &Store, ask: &Ask, limit: usize) -> Value {
         .into_iter()
         .take(limit)
         .map(|(_, at, mut d)| {
+            if let Some(m) = (d["kind"] == "memo").then(|| s.one("SELECT * FROM memos WHERE id=?", [d["id"].as_i64()])).flatten() {
+                d["memo"] = crate::memo::public(s, &m, false);
+            }
             if at > 0.0 {
                 d["at"] = json!(at as i64);
                 d["day"] = json!(day_text(at));
@@ -122,10 +144,11 @@ mod tests {
     #[test]
     fn past_work_and_words_are_found_together() {
         let s = memory_store();
-        s.ins("INSERT INTO jobs(title,raw,summary,status,created,finished,plan,notes) VALUES('표지','여행 책자 표지','파란 표지예요','done',1,?,'[]','[{\"t\":\"여행 사진을 골랐어요\",\"at\":5}]')", [now()]);
+        s.ins("INSERT INTO jobs(title,raw,summary,status,created,finished,plan,notes,topic,engine) VALUES('표지','여행 책자 표지','파란 표지예요','done',1,?,'[]','[{\"t\":\"여행 사진을 골랐어요\",\"at\":5}]','제주 사흘','claude')", [now()]);
         s.add_talk("me", "여행 어디로 갈까", true, json!({}));
         let ask = read("여행");
-        assert_eq!(jobs(&s, &ask, 5)["items"][0]["title"], "표지");
+        let work = &jobs(&s, &ask, 5)["items"][0];
+        assert_eq!((&work["title"], &work["project"], &work["ai"]), (&json!("표지"), &json!("제주 사흘"), &json!("claude")));
         assert_eq!(talk(&s, &ask, 5)["total"], 1);
         assert_eq!(notes(&s, &ask, 5)["items"][0]["text"], "여행 사진을 골랐어요");
         assert_eq!(jobs(&s, &read("어제 여행"), 5)["total"], 0);

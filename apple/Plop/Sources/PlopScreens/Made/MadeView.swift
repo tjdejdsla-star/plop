@@ -221,7 +221,7 @@ struct MadeMenu: ViewModifier {
         // Mac 은 줄을 누르면 곁에 결과와 "이어서 부탁하기"가 있다
         let job = isMac ? nil : item.outcome.job
         return [
-            (job.map { job in [MenuItem(say("결과 보기"), .text) { go(.result(job)) }] } ?? [])
+            (job.map { job in [MenuItem(say("결과 보기"), .result) { go(.result(job)) }] } ?? [])
                 + [MenuItem(say("바로 열기"), .widen) { go(.show(item.show)) }],
             (job.map { job in
                 [

@@ -18,7 +18,7 @@ struct FolderButton: View {
         ComposerMenu(say("작업 폴더"), value: pen.folder?.name ?? pick(say("자동 찾기"), say("자동")), detail: pen.folder?.path) {
             FolderLines(pen: pen, near: near.folders) { open = true } browse: { browseFolder(for: pen, plop, spot) }
         } face: {
-            Glyph(.folder, pick(15, 12), .medium, filled: pen.folder != nil).foregroundStyle(Tone.faint)
+            Glyph(.folder, pick(15, 11), .medium, filled: pen.folder != nil).foregroundStyle(Tone.faint)
         }
         #if os(macOS)
         .popover(isPresented: $open, arrowEdge: .bottom) {

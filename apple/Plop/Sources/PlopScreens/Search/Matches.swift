@@ -5,7 +5,7 @@ import PlopStore
 
 /// 찾은 것 하나. 어디서 왔든 같은 꼴로 놓고, 화살표가 이것을 하나씩 짚는다.
 struct Match: Identifiable, Equatable {
-    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), photo(Media, Icon), engine(AI), project(String) }
+    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), engine(AI), project(String) }
     enum Deed: Equatable {
         case go(Place)
         /// 다른 앱의 대화를 스레드로 가져온다.
@@ -25,6 +25,8 @@ struct Match: Identifiable, Equatable {
 
     let id: String
     let title: String
+    /// 누가 했는지. 이름과 작은 글 사이에 놓인다(아이폰).
+    var model: String?
     var sub: String?
     var note: String?
     let look: Look
@@ -115,7 +117,7 @@ enum Matches {
             MatchGroup("results", say("결과"), results.filter { $0.kind == .plop && $0.memo == nil }.map(result)),
             MatchGroup("talks", say("나눈 대화"), results.filter { $0.kind == .talk }.map(result)),
             MatchGroup("memos", say("메모"), near.memos.map(memo) + results.filter { $0.memo != nil }.map(result)),
-            MatchGroup("auto", say("자동화"), near.bookings.map(booking)),
+            MatchGroup("auto", say("자동화"), near.bookings.map(booking) + near.addons.map(addon)),
             MatchGroup("files", say("파일"), results.filter { $0.kind == .file || $0.kind == .photo }.map(result)),
             MatchGroup("outside", say("다른 앱에서 하던 대화"), search.outside.map(outside)),
         ].compactMap(\.self)
@@ -131,19 +133,27 @@ enum Matches {
     }
 
     static func thread(_ row: Bench) -> Match {
-        Match(id: "thread:\(row.id)", title: row.title, sub: row.project, look: .icon(.talk), deed: .go(.thread(row.id)))
+        Match(id: "thread:\(row.id)", title: row.title, model: row.worker?.named, sub: row.project, look: .icon(.talk), deed: .go(.thread(row.id)))
     }
 
+    /// 작은 글은 지금 하는 일, 없으면 마지막에 한 일.
     static func project(_ one: Project) -> Match {
-        Match(id: "project:\(one.name)", title: one.name, sub: one.about, look: .project(one.name), deed: .go(.room(one.name)))
+        let now = one.threads.first { $0.mark == .mine || $0.mark == .working } ?? one.threads.max { ($0.updated ?? .distantPast) < ($1.updated ?? .distantPast) }
+        return Match(id: "project:\(one.name)", title: one.name, sub: now?.title, look: .project(one.name), deed: .go(.room(one.name)))
     }
 
     static func memo(_ memo: Memo) -> Match {
-        Match(id: "memo:\(memo.id)", title: memo.title, sub: memo.note, look: .icon(.memo), deed: .go(.memo(memo.id)))
+        Match(id: "memo:\(memo.id)", title: memo.title, sub: memo.from, look: .icon(.text), deed: .go(.memo(memo.id)))
     }
 
     static func booking(_ one: Booking) -> Match {
-        Match(id: "booking:\(one.id)", title: one.title, look: .icon(.auto), deed: .go(.booking(one.id)))
+        Match(
+            id: "booking:\(one.id)", title: one.title, sub: [say("예약"), one.when].filter { !$0.isEmpty }.joined(separator: " · "),
+            look: .icon(.auto), deed: .go(.booking(one.id)))
+    }
+
+    static func addon(_ one: Addon) -> Match {
+        Match(id: "addon:\(one.id)", title: one.name, sub: say("내 기능"), look: .icon(.auto), deed: .go(.addon(one.id)))
     }
 
     static func command(_ one: Command) -> Match {
@@ -164,15 +174,25 @@ enum Matches {
         let icon: Icon =
             switch one.kind {
             case .talk: .talk
-            case .file, .photo: FileKind(one.title).icon
-            case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : .memo
+            case .file, .photo: Taste.isMac ? .cube : .file
+            case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : (Taste.isMac ? .memo : .text)
             }
-        // 아이폰은 오른쪽에 때를 적지 않는다. 대화는 언제였는지, 끝난 일은 언제 끝났는지를 작은 글로
-        let when = Taste.isMac ? nil : one.at.map { one.kind == .talk ? Moment.stamp($0) : Moment.date($0) }
-        let sub = one.kind == .talk ? when ?? one.line : one.kind == .plop ? [when, one.line].compactMap(\.self).joined(separator: " · ") : one.line
         return Match(
-            id: one.id, title: one.title, sub: sub, note: one.at.map { Moment.ago($0) }, look: one.thumb.map { .photo($0, icon) } ?? .icon(icon),
-            deed: .go(place ?? .record))
+            id: one.id, title: one.title, model: one.worker?.codex.map(codex), sub: Taste.isMac ? one.line : under(one), note: one.at.map { Moment.ago($0) },
+            look: .icon(icon), deed: .go(place ?? .record), side: one.project)
+    }
+
+    /// 색 점이 없는 줄은 모델 앞에 이름도 적는다.
+    static func codex(_ model: String) -> String { "\(AI.codex.name) · \(model)" }
+
+    /// 아이폰은 오른쪽에 때를 적지 않는다. 대화는 언제였는지, 끝난 일은 어느 프로젝트의 것이고 언제 끝났는지를 작은 글로.
+    private static func under(_ one: Found) -> String? {
+        switch one.kind {
+        case .talk: one.at.map { Moment.stamp($0) } ?? one.line
+        case .plop where one.memo == nil: [one.project, one.at.map { Moment.date($0) }].compactMap(\.self).joined(separator: " · ")
+        case .plop, .note: one.note?.from ?? one.line
+        case .file, .photo: one.project ?? one.line
+        }
     }
 
     static func outside(_ one: Outside) -> Match {

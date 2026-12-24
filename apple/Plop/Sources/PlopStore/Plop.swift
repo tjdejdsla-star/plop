@@ -105,9 +105,10 @@ import PlopData
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
         settings = Settings(wire, nudges)
-        let lists = (threads.bench, projects.cards, memos.page)
+        let lists = (threads.bench, projects.cards, memos.page, auto.addons)
         search = Search(wire, Search.Lists(
-            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
+            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] },
+            addons: { (lists.3.value ?? []).filter { !$0.isBuiltIn } }))
         files = Files(wire, nudges)
         media = Loader(transport, keeping: folder?.appending(path: "drawn"))
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }

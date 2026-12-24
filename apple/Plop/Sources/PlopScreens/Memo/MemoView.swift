@@ -141,7 +141,7 @@ private struct MemoTop: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.small) {
-                Text(from).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
+                Text(memo.from).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
                 Spacer(minLength: 0)
                 if let url = memo.url { GlassButton(say("원본"), size: .chip) { Inside.open(url, or: open) } }
             }
@@ -158,17 +158,6 @@ private struct MemoTop: View {
     }
 
     private var said: String? { memo.said ?? memo.note }
-
-    private var from: String {
-        if memo.isFound { return [say("plop 이 찾아 옴"), memo.source].compactMap(\.self).joined(separator: " · ") }
-        switch memo.kind {
-        case .youtube: return say("유튜브")
-        case .instagram: return say("인스타그램")
-        case .pinterest: return say("핀터레스트")
-        case .note: return say("직접 적음")
-        case .web: return memo.source ?? (memo.url == nil ? say("직접 적음") : say("웹"))
-        }
-    }
 }
 
 /// 같은 이야기의 다른 메모.

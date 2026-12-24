@@ -62,7 +62,7 @@ struct ThreadRow: View {
         }
         #else
         HStack(spacing: Space.small) {
-            if !row.draft.isEmpty { DraftSign() }
+            DraftSign(row: row)
             if let pull = row.pull, plop.settings.depth == .pro { PullSign(pull) }
             PhaseSign(phase: row.phase)
         }
@@ -79,10 +79,21 @@ struct PhaseSign: View {
     }
 }
 
-/// 쓰다 만 말이 남아 있는 줄.
+/// 보내지 못한 말이나 쓰다 만 말이 남아 있는 줄. 다른 기기에서 쓰다 만 것까지.
 struct DraftSign: View {
+    let row: Bench
+    @Environment(Plop.self) private var plop
+
     var body: some View {
-        Text(say("작성 중")).type(.tag).foregroundStyle(Tone.muted).padding(.horizontal, 7).padding(.vertical, 3).background(Tone.fill, in: Capsule())
+        if plop.threads.unsent.contains(row.id) {
+            pill(say("전송 실패"))
+        } else if !row.draft.isEmpty || !plop.pens[.thread(row.id)].isEmpty {
+            pill(say("작성 중"))
+        }
+    }
+
+    private func pill(_ words: String) -> some View {
+        Text(words).type(.tag).lineLimit(1).fixedSize().foregroundStyle(Tone.muted).padding(.horizontal, 7).padding(.vertical, 3).background(Tone.fill, in: Capsule())
     }
 }
 

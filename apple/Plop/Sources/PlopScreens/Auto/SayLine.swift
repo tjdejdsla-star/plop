@@ -27,9 +27,17 @@ struct SayLine: View {
     private var pill: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Editor($text, hint, lines: 1...4, step: .value, focus: $isTyping, send: go).disabled(isBusy).padding(.vertical, 11)
-            GlassButton(.send, words, .main, size: .small, action: go)
-                .frame(width: Extent.touch, height: Extent.touch)
-                .disabled(said.isEmpty || isBusy)
+            Button(action: go) {
+                Glyph(.send, 14, .bold).foregroundStyle(Tone.inverse)
+                    .frame(width: 30, height: 30)
+                    .glass(Circle(), tint: Tone.strong)
+                    .frame(width: Extent.touch, height: Extent.touch)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .disabled(said.isEmpty || isBusy)
+            .opacity(said.isEmpty || isBusy ? 0.3 : 1)
+            .accessibilityLabel(words)
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)
@@ -38,13 +46,10 @@ struct SayLine: View {
 
     private var row: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            Editor($text, hint, lines: 1...4, focus: $isTyping, send: go).disabled(isBusy)
+            Editor($text, hint, lines: 1...4, size: TypeStep.body.size, focus: $isTyping, send: go).disabled(isBusy)
             Button(action: go) {
-                Glyph(.send, 13, .bold).foregroundStyle(Tone.card)
-                    .frame(width: 26, height: 26)
-                    .background(said.isEmpty || isBusy ? Tone.faint : Tone.strong, in: Circle())
+                Glyph(.sendRound, 26).foregroundStyle(said.isEmpty || isBusy ? Tone.faint : Tone.strong)
                     .opacity(said.isEmpty || isBusy ? 0.5 : 1)
-                    .padding(2)
                     .contentShape(Circle().inset(by: -7))
             }
             .buttonStyle(DimStyle())

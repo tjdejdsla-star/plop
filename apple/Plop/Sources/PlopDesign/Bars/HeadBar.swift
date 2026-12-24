@@ -3,6 +3,8 @@ import SwiftUI
 public extension EnvironmentValues {
     /// 화면이 놓인 바탕의 색. 위아래 막대가 이 색으로 내용을 지운다. Mac 의 목록 칸처럼 창의 바닥에 바로 놓이면 바꿔 준다.
     @Entry var ground = Tone.page
+    /// 아래 탭 위에 놓인 화면(아이폰). 밀어 넣은 화면에는 탭이 없다.
+    @Entry var isOverTabs = false
 }
 
 public extension View {
@@ -49,6 +51,7 @@ private struct Veil: View {
     let edge: VerticalEdge
     let own: Color?
     @Environment(\.ground) private var around
+    @Environment(\.isOverTabs) private var isOverTabs
 
     var body: some View {
         Group {
@@ -59,11 +62,14 @@ private struct Veil: View {
                     if edge == .top { slope }
                 }
                 .padding(.bottom, edge == .top ? -14 : 0)
-            } else {
+            } else if isOverTabs {
                 mist.padding(.top, -16)
+            } else {
+                haze
             }
         }
-        .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+        // 글자판 뒤까지 늘이면 비탈이 그만큼 길어져, 칸 위의 한 줄이 목록의 글과 겹쳐 보인다
+        .ignoresSafeArea(isOverTabs ? .container : .all, edges: edge == .top ? .top : .bottom)
         .allowsHitTesting(false)
     }
 
@@ -73,6 +79,11 @@ private struct Veil: View {
             stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.94), location: 0.27), .init(color: ground, location: 0.82)],
             startPoint: .top, endPoint: .bottom
         )
+    }
+
+    /// 밀어 넣은 화면의 아래. 칸 바로 위까지 또렷하고 칸 뒤에서 짧게 사라진다.
+    private var haze: some View {
+        LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground, location: 0.3)], startPoint: .top, endPoint: .bottom)
     }
 
     private var ground: Color { own ?? around }

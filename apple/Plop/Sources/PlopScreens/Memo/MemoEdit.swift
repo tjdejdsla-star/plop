@@ -16,19 +16,16 @@ struct MemoEdit: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    cap(say("제목"))
-                    TextField(say("제목"), text: $title).type(.body).padding(12).background(Tone.fill, in: box).padding(.top, 6)
-                    cap(memo.url == nil ? say("메모") : say("함께 적은 말")).padding(.top, 18)
-                    TextEditor(text: $text).type(.value).scrollContentBackground(.hidden).scrollDisabled(true)
-                        .padding(8).frame(minHeight: 140).background(Tone.fill, in: box).padding(.top, 6)
-                        .accessibilityLabel(memo.url == nil ? say("메모") : say("함께 적은 말"))
-                }
-                .foregroundStyle(Tone.strong)
-                .padding(.horizontal, Space.side).padding(.bottom, Space.far)
+            VStack(alignment: .leading, spacing: 0) {
+                cap(say("제목"))
+                TextField(say("제목"), text: $title).type(.body).padding(12).background(Tone.fill, in: box).padding(.top, 6)
+                cap(memo.url == nil ? say("메모") : say("함께 적은 말")).padding(.top, 18)
+                TextEditor(text: $text).type(.value).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
+                    .padding(8).frame(minHeight: 140).background(Tone.fill, in: box).padding(.top, 6)
+                    .accessibilityLabel(memo.url == nil ? say("메모") : say("함께 적은 말"))
             }
-            .scrollDismissesKeyboard(.interactively)
+            .foregroundStyle(Tone.strong)
+            .padding(.horizontal, Space.side)
         }
         .background(Tone.page)
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -41,16 +38,17 @@ struct MemoEdit: View {
         ZStack {
             Text(say("메모 고치기")).type(.value, .semibold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
             HStack {
-                word(say("취소"), Tone.faint) { dismiss() }
+                word(say("취소"), .body, Tone.faint) { dismiss() }
                 Spacer()
-                word(isSaving ? say("저장 중") : say("저장"), Tone.strong, .semibold, action: save).disabled(isSaving)
+                word(isSaving ? say("저장 중") : say("저장"), .value, Tone.strong, .semibold, action: save).disabled(isSaving)
             }
         }
-        .padding(.horizontal, Space.side).padding(.top, 4)
+        .padding(.horizontal, Space.side).padding(.top, 18).padding(.bottom, 14)
     }
 
-    private func word(_ words: String, _ tone: Color, _ weight: Font.Weight = .regular, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(words).type(.value, weight).foregroundStyle(tone).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+    /// 글은 화면의 끝에 맞추고, 눌리는 자리만 그 둘레로 넓힌다.
+    private func word(_ words: String, _ step: TypeStep, _ tone: Color, _ weight: Font.Weight = .regular, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(words).type(step, weight).foregroundStyle(tone).contentShape(Rectangle().inset(by: -12)) }
             .buttonStyle(DimStyle())
     }
 
