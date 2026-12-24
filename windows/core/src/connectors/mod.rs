@@ -131,6 +131,13 @@ fn r_change(app: &A, rq: &Rq) -> Res {
     Ok(out.into())
 }
 
+/// 아직 알아본 적이 없으면 알아보기 시작한다. "잠시 뒤 다시"라고 했으니 그때는 답이 있어야 한다.
+pub fn learn(app: &A) {
+    if known::at(&app.store) == 0.0 {
+        extend::look_at_servers(app, true);
+    }
+}
+
 fn routes(r: &mut Router) {
     r.get("/connectors", r_status);
     r.post("/connectors", r_change);

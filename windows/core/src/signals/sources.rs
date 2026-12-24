@@ -134,6 +134,7 @@ pub fn set(app: &A, id: &str, d: &Value) -> Result<(), Bad> {
     let s = &app.store;
     let on = d["on"].as_bool();
     if let Some(why) = connectors::find(id).filter(|_| on == Some(true)).and_then(|k| k.shut(s)) {
+        connectors::learn(app);
         return bad(409, why);
     }
     let was = read(s, id).on;
