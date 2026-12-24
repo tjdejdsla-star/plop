@@ -18,21 +18,22 @@ public struct ResultView: View {
 
     public var body: some View {
         let outcome = plop.work.outcome(of: job)
-        Leaf(say("결과"), .own, kicker: outcome?.project, width: Extent.reading) {
+        Leaf(plop.work.page(job: job).value?.job.title ?? say("결과"), .own, kicker: outcome?.project, width: Extent.reading) {
             Loaded(plop.work.page(job: job)) { page in
-                Column(width: Extent.reading, gap: Space.wide) {
-                    ResultTop(page: page, at: outcome?.at)
-                    if links { LinkCard(job: job) { links = false } }
+                Column(width: Extent.reading) {
+                    BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
+                    if links { LinkCard(job: job) { links = false }.padding(.bottom, Space.large) }
                     ResultBody(page: page, outcome: outcome)
-                    ResultMore(page: page, outcome: outcome)
+                    ResultMore(page: page, outcome: outcome).padding(.top, Space.wide)
                 }
+                .padding(.horizontal, pick(0, 2))
                 .animation(Move.small, value: links)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 찾지 못한 일에는 이어서 말할 데가 없다
             .bottomBar { if plop.work.page(job: job).value != nil { WriteBar(.job(job)) } }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { RetryMenu(job: job) }
+            BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { RetryMenu(job: job) }.bareButtons()
         }
         .task(id: outcome?.isFresh) { if outcome?.isFresh == true { plop.seen(job: job) } }
     }
@@ -62,28 +63,6 @@ private extension Optional where Wrapped == [MenuItem] {
     var orEmpty: [MenuItem] { self ?? [] }
 }
 
-/// 이름과 맡은 AI, 끝난 때.
-private struct ResultTop: View {
-    let page: JobPage
-    let at: Date?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(page.job.title).type(.title).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-            HStack(spacing: 6) {
-                if let worker = page.finish?.worker ?? page.job.worker {
-                    EngineDot(worker.ai.dot, side: 7)
-                    Text(worker.line)
-                }
-                if let at = page.finish?.at ?? at { Text(at.formatted(.dateTime.month().day().hour().minute())) }
-            }
-            .type(.sub)
-            .foregroundStyle(Tone.faint)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, Space.small)
-    }
-}
 
 /// 카드의 내용, 시안, 결과가 글이면 그 글 전부.
 private struct ResultBody: View {
@@ -91,51 +70,81 @@ private struct ResultBody: View {
     let outcome: Outcome?
 
     var body: some View {
-        if let finish = page.finish {
-            ResultFace(finish: finish, thread: nil, isPage: true)
-        } else {
-            VStack(alignment: .leading, spacing: Space.medium) {
+        VStack(alignment: .leading, spacing: Space.large) {
+            if let finish = page.finish {
+                ResultCard(page: finish)
+            } else {
                 Text(outcome?.line ?? page.job.title).type(.body).foregroundStyle(Tone.strong)
-                if !page.shows.isEmpty { ShowStrip(shows: page.shows, bleed: Space.side) }
-                if let drafts = outcome?.drafts { DraftPicker(drafts: drafts, job: page.job.id) }
-                if let doc = page.shows.first(where: { $0.kind == .doc }) { DocInline(show: doc) }
+                if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
             }
+            if let drafts = outcome?.drafts { DraftPicker(drafts: drafts, job: page.job.id) }
+            if let doc = (page.finish?.shows ?? page.shows).first(where: { $0.kind == .doc }) { DocInline(show: doc) }
         }
     }
 }
 
-/// 결과를 더 알고 싶을 때만 보는 것들. 접혀 있다.
+/// 결과를 더 알고 싶을 때만 보는 것들. 두 줄로 접혀 있다.
 private struct ResultMore: View {
     let page: JobPage
     let outcome: Outcome?
 
     var body: some View {
-        let report = outcome?.report
         VStack(alignment: .leading, spacing: 0) {
-            if let verdict = report?.verdict { note(verdict.label, verdict.text) }
-            if let review = report?.review { note(review.line, nil) }
-            if let pairs = report?.changes, !pairs.isEmpty, page.finish?.process?.changes.isEmpty ?? true {
-                Fold(say("바뀐 것 \(pairs.count)가지")) { PairList(pairs: pairs) }
-            }
-            if let more = report?.more, !more.isEmpty { Fold(say("더 알아둘 것 \(more.count)가지")) { lines(more) } }
-            if let proof = report?.evidence, !proof.isEmpty { Fold(say("확인한 것 \(max(proof.count, report?.evidenceCount ?? 0))가지")) { lines(proof) } }
-            if let said = page.result { Fold(say("AI 가 남긴 말")) { Snippet(Writing(said)) } }
-            if let asked = page.asked { Fold(say("내가 맡긴 말")) { Text(asked).type(.sub).foregroundStyle(Tone.text).textSelection(.enabled) } }
+            if let more = outcome?.report?.more, !more.isEmpty { Fold(say("더 알아둘 것 \(more.count)가지")) { lines(more) } }
+            Fold(say("과정 보기")) { VStack(alignment: .leading, spacing: 18) { story } }
         }
     }
 
-    private func note(_ head: String, _ text: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(head).type(.sub, .semibold).foregroundStyle(Tone.text)
-            if let text { Text(text).type(.sub).foregroundStyle(Tone.muted) }
+    /// 누가 언제, 무엇을 바꿨고, 어떻게 확인했고, 무슨 말을 남겼는지.
+    @ViewBuilder private var story: some View {
+        let report = outcome?.report
+        HStack(spacing: 6) {
+            if let worker = page.finish?.worker ?? page.job.worker {
+                EngineDot(worker.ai.dot, side: 7)
+                Text(worker.line)
+            }
+            if let at = page.finish?.at ?? outcome?.at { Text(at.formatted(.dateTime.month().day().hour().minute())) }
+        }
+        .type(.sub)
+        .foregroundStyle(Tone.faint)
+        // 카드에 싣지 않은 미리보기
+        if let shows = outcome?.shows.filter(\.isPicture), !shows.isEmpty, page.finish?.shows.isEmpty ?? false, outcome?.drafts == nil { ShowStrip(shows: shows) }
+        if let process = page.finish?.process { ProcessFace(process: process) }
+        if let pairs = report?.changes, !pairs.isEmpty, page.finish?.process?.changes.isEmpty ?? true { part(say("바뀐 것 \(pairs.count)가지")) { PairList(pairs: pairs) } }
+        if let verdict = report?.verdict, let words = verdict.text { part(verdict.label) { Text(words).type(.plain).foregroundStyle(Tone.muted) } }
+        if let line = report?.review?.line { Text(line).type(.plain).foregroundStyle(Tone.muted) }
+        if let proof = report?.evidence, !proof.isEmpty { part(say("확인한 것 \(max(proof.count, report?.evidenceCount ?? 0))가지")) { checked(proof) } }
+        if let said = page.result { part(say("AI 가 남긴 말")) { Snippet(Writing(said)) } }
+        if let asked = page.asked { part(say("내가 맡긴 말")) { Text(asked).type(.plain).foregroundStyle(Tone.muted).textSelection(.enabled) } }
+    }
+
+    private func part<Inside: View>(_ head: String, @ViewBuilder inside: () -> Inside) -> some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Text(head).type(.sub, .semibold).foregroundStyle(Tone.faint)
+            inside()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, Space.medium)
     }
 
     private func lines(_ all: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(all.indices, id: \.self) { Text(all[$0]).type(.sub).foregroundStyle(Tone.text) }
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(all.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle().fill(Tone.muted).frame(width: 4, height: 4).offset(y: -3)
+                    Text(all[i]).type(.plain).foregroundStyle(Tone.muted)
+                }
+            }
+        }
+    }
+
+    private func checked(_ all: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(all.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Glyph(.check, 11, .semibold).foregroundStyle(Tone.muted).frame(width: 14)
+                    Text(all[i]).type(.plain).foregroundStyle(Tone.muted)
+                }
+            }
         }
     }
 }
@@ -163,15 +172,15 @@ struct Fold<Inside: View>: View {
             Hairline()
             Button { withAnimation(Move.small) { open.toggle() } } label: {
                 HStack {
-                    Text(title).type(.row).foregroundStyle(Tone.text)
+                    Text(title).type(.value, .medium).foregroundStyle(Tone.muted)
                     Spacer(minLength: Space.small)
-                    Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(open ? 180 : 0))
+                    Glyph(.down, 12, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(open ? 180 : 0))
                 }
-                .frame(minHeight: Extent.row)
+                .frame(minHeight: pick(42, 50))
                 .contentShape(Rectangle())
             }
             .buttonStyle(DimStyle())
-            if open { inside.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, Space.large).transition(.opacity) }
+            if open { inside.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14).transition(.opacity) }
         }
     }
 }

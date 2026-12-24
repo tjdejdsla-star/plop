@@ -76,7 +76,7 @@ private struct MemoBody: View {
     var body: some View {
         MemoTop(memo: memo, hand: hand)
         if memo.said != nil || memo.note != nil || memo.kind == .note { MemoWords(memo: memo) }
-        if !shows.isEmpty { ShowStrip(shows: shows, bleed: Space.side) }
+        if !shows.isEmpty { ShowStrip(shows: shows) }
         MemoThought(memo: memo)
         if !memo.ideas.isEmpty { MemoIdeas(memo: memo) }
         MemoKin(memo: memo)

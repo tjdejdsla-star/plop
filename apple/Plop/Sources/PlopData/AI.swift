@@ -73,6 +73,8 @@ public struct Worker: Readable, Hashable {
     public var ai: AI
     public var model: String?
     public var effort: Effort?
+    /// 본체가 적은 모델 이름 그대로("GPT-6-astra"). `model` 은 이것을 줄인 것이다.
+    public var label: String?
 
     public init(ai: AI, model: String? = nil, effort: Effort? = nil) {
         self.ai = ai
@@ -85,13 +87,20 @@ public struct Worker: Readable, Hashable {
         let named = AI(engine: json["ai"].text ?? json["engine"].text, model: json["model"].text)
         guard let ai = named ?? json["who"].text.flatMap(AI.known) else { return nil }
         self.ai = ai
-        model = (json["model_label"].text ?? json["model"].text).flatMap { Self.short($0, ai: ai) }
+        let said = json["model_label"].text ?? json["model"].text
+        model = said.flatMap { Self.short($0, ai: ai) }
+        label = model == nil ? nil : said
         effort = Effort(said: json["effort"].text) ?? Effort(said: json["effort_label"].text)
     }
 
     /// 색 점 옆에 적는 글. 점이 이미 AI 를 말하므로 이름은 모델을 모를 때만 적는다.
     public var line: String {
         [model ?? ai.name, effort?.name].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// 모델 이름을 줄이지 않은 글. 일 화면처럼 자리가 넓은 데서 쓴다.
+    public var whole: String {
+        [label ?? model ?? ai.name, effort?.name].compactMap(\.self).joined(separator: " · ")
     }
 
     private static let names = [

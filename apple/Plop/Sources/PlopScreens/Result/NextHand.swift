@@ -79,3 +79,8 @@ struct RetryMenu: View {
         plop.remark(say("다른 AI 로 처음부터 다시 해요"))
     }
 }
+
+private extension Finish {
+    /// 카드에 그림을 싣지 않는 본체도 있다. 그때는 끝난 일의 것을 쓴다.
+    func shown(_ outcome: Outcome?) -> [Show] { shows.isEmpty ? outcome?.shows ?? [] : shows }
+}

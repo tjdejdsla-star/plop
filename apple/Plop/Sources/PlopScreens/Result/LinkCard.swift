@@ -21,7 +21,7 @@ struct LinkCard: View {
                     CloseButton(say("닫기"), action: close)
                 }
                 Hint(say("링크를 받은 사람은 누구나 이 결과를 볼 수 있어요. 고칠 수는 없고, 정한 날이 지나면 저절로 닫혀요"))
-                Chooser($days, [Choice(1, say("하루")), Choice(7, say("일주일")), Choice(30, say("30일"))])
+                Chooser($days, [Choice(1, say("하루")), Choice(7, say("일주일")), Choice(30, say("30일"))], .track, wide: true)
                 ForEach(links) { row($0) }
                 ActRow(items: [.init(id: "make", label: isMaking ? say("만드는 중") : say("링크 만들기"), role: .main, run: make)], size: .small)
                     .disabled(isMaking)

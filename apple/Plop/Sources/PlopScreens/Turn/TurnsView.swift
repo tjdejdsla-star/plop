@@ -3,56 +3,71 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 답을 기다리는 것과 새 결과.
+/// 답을 기다리는 카드들. 새 결과와 나중에 볼 것은 카드 아래의 줄에서 연다.
 public struct TurnsView: View {
     enum Part: Hashable { case turns, fresh, later }
 
     @Environment(Plop.self) private var plop
-    @State private var part: Part?
+    @State private var part = Part.turns
 
     public init() {}
 
     public var body: some View {
         let inbox = plop.work.inbox.value
-        let now = part ?? first(inbox)
-        Leaf(say("내 차례"), width: Extent.reading) {
-            VStack(spacing: 0) {
-                Chooser(Binding { now } set: { part = $0 }, choices(inbox))
-                    .padding(.horizontal, Space.side)
-                    .padding(.vertical, Space.small)
-                    .frame(maxWidth: Extent.reading + Space.side * 2, alignment: .leading)
-                switch now {
-                case .turns: TurnList(turns: plop.work.turns)
-                case .fresh: FreshList()
-                case .later: LaterList()
-                }
+        Leaf(say("내 차례"), .plain, width: Extent.reading) {
+            switch part {
+            case .turns: TurnList(turns: plop.work.turns) { others(inbox) }
+            case .fresh: tabbed(inbox) { FreshList() }
+            case .later: tabbed(inbox) { LaterList() }
             }
         } tail: {
-            if now == .fresh, let results = inbox?.results, results.count > 1 { BarWord(say("모두 읽음")) { results.forEach(plop.seen) } }
-            if now == .turns, batch.count > 1 { BarWord(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
+            if part == .fresh, let results = inbox?.results, results.count > 1 { BarWord(say("모두 읽음")) { results.forEach(plop.seen) } }
+            if part == .turns, batch.count > 1 { BarWord(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
         }
         .task { await plop.work.inbox.watch() }
     }
 
-    private var batch: [Turn] { plop.work.turns.filter { $0.need.isBatch && $0.need.ask != nil && $0.need.hold == nil } }
-
-    private func choices(_ inbox: Inbox?) -> [Choice<Part>] {
-        [
-            Choice(.turns, say("내 차례"), count: plop.work.count),
-            Choice(.fresh, say("새 결과"), count: inbox?.results.count ?? plop.work.fresh),
-            Choice(.later, say("나중에"), count: inbox?.later.count ?? 0),
-        ]
+    /// 카드 다음에 놓이는 줄. 그쪽에 볼 것이 있을 때만.
+    @ViewBuilder private func others(_ inbox: Inbox?) -> some View {
+        ForEach(choices(inbox).dropFirst()) { choice in
+            if choice.many > 0 {
+                Row(choice.name, note: "\(choice.many)", opens: true) { withAnimation(Move.small) { part = choice.part } }
+            }
+        }
     }
 
-    /// 답할 것이 없으면 새 결과부터 보인다. 고른 뒤에는 바꾸지 않는다.
-    private func first(_ inbox: Inbox?) -> Part {
-        plop.work.turns.isEmpty && !(inbox?.results.isEmpty ?? true) ? .fresh : .turns
+    private func tabbed<Inside: View>(_ inbox: Inbox?, @ViewBuilder inside: () -> Inside) -> some View {
+        VStack(spacing: 0) {
+            Chooser($part, choices(inbox).map { Choice($0.part, $0.name, count: $0.many) })
+                .padding(.horizontal, Space.side)
+                .padding(.vertical, Space.small)
+                .frame(maxWidth: Extent.reading + Space.side * 2, alignment: .leading)
+            inside()
+        }
+    }
+
+    private struct Pile: Identifiable {
+        let part: Part
+        let name: String
+        let many: Int
+        var id: Part { part }
+    }
+
+    private var batch: [Turn] { plop.work.turns.filter { $0.need.isBatch && $0.need.ask != nil && $0.need.hold == nil } }
+
+    private func choices(_ inbox: Inbox?) -> [Pile] {
+        [
+            Pile(part: .turns, name: say("내 차례"), many: plop.work.count),
+            Pile(part: .fresh, name: say("새 결과"), many: inbox?.results.count ?? plop.work.fresh),
+            Pile(part: .later, name: say("나중에"), many: inbox?.later.count ?? 0),
+        ]
     }
 }
 
 /// 카드들. 맨 앞의 것에 글쇠로 답하고, 화살표로 다음 카드로 옮긴다.
-private struct TurnList: View {
+private struct TurnList<Foot: View>: View {
     let turns: [Turn]
+    @ViewBuilder let foot: Foot
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     /// 화살표로 옮겨 간 카드. 없으면 맨 앞.
@@ -62,21 +77,24 @@ private struct TurnList: View {
 
     var body: some View {
         if turns.isEmpty {
-            if plop.work.macAsks.isEmpty || pick(true, false) {
-                Blank(say("다 답했어요"), .check, sub: say("plop 이 물어보면 여기에 떠요")).frame(maxHeight: .infinity, alignment: .top)
-            } else {
-                Column(width: Extent.reading, gap: Space.medium) { MacAskCard() }
+            Column(width: Extent.reading, gap: Space.medium) {
+                MacAskCard()
+                if plop.work.macAsks.isEmpty || isMac { Blank(say("확인할 일 없음"), .check).padding(.top, 40) }
+                VStack(spacing: 0) { foot }
             }
         } else {
             ScrollViewReader { place in
-                Column(width: Extent.reading, gap: Space.medium) {
+                Column(width: Extent.reading, gap: pick(Space.small, Space.medium)) {
                     MacAskCard()
                     ForEach(turns) { turn in
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)
-                            .focusRing(spot == turn.id, .bubble)
+                            .overlay { if spot == turn.id { RoundedRectangle(cornerRadius: pick(14, 22), style: .continuous).strokeBorder(Tone.faint, lineWidth: 1).allowsHitTesting(false) } }
                             .id(turn.id)
                     }
+                    // 카드의 옆 여백이 화면보다 좁다
+                    .padding(.horizontal, pick(0, -4))
+                    VStack(spacing: 0) { foot }.padding(.top, Space.small)
                 }
                 .animation(Move.small, value: turns.map(\.id))
                 .turnKeys { key in press(key, place) }
