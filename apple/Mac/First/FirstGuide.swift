@@ -10,6 +10,7 @@ struct FirstGuide: View {
     enum Step: String, CaseIterable { case hello, moving, ai, folder, doors, notice, phone, end }
 
     let plop: Plop
+    let began: () -> Void
     let done: () -> Void
     @State private var step: Step
     /// 보일 것이 없어 건너뛴 장면. 뒤로 갈 때도 서지 않는다.
@@ -17,8 +18,9 @@ struct FirstGuide: View {
     /// 알림을 받겠다고 했나. 묻지 않았으면 nil.
     @State private var allows: Bool?
 
-    init(plop: Plop, at step: Step = .hello, done: @escaping () -> Void) {
+    init(plop: Plop, at step: Step = .hello, began: @escaping () -> Void = {}, done: @escaping () -> Void) {
         self.plop = plop
+        self.began = began
         self.done = done
         _step = State(initialValue: step)
     }
@@ -26,7 +28,7 @@ struct FirstGuide: View {
     var body: some View {
         ZStack {
             switch step {
-            case .hello: FirstHello(plop: plop, next: next)
+            case .hello: FirstHello(plop: plop, next: begin)
             case .moving: FirstMoving(next: next, skip: skip)
             case .ai: FirstAI(plop: plop, next: next)
             case .folder: FirstFolder(plop: plop, next: next)
@@ -44,6 +46,11 @@ struct FirstGuide: View {
         .overlay(alignment: .topLeading) {
             if step != .hello { GlassButton(.back, say("뒤로"), action: back).padding(.leading, Space.medium).padding(.top, 44) }
         }
+    }
+
+    private func begin() {
+        began()
+        next()
     }
 
     private func next() { move(1) }
