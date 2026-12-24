@@ -94,8 +94,9 @@ struct ReadingRow: View {
             .background { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isChosen ? Tone.chosen : .clear) }
             .liftedRow()
             .threadMenu(row, hand, picks: true)
-            .slides(row.title) { hand.picked == nil ? menu.slides : [] }
-            .padding(.horizontal, 11)
+            .slides(row.title, inset: 11) { hand.picked == nil ? menu.slides : [] }
+            // 목록이 이미 양옆을 8 비워 둔다
+            .padding(.horizontal, 3)
             .padding(.vertical, 4)
             Divider().padding(.horizontal, Space.medium)
         }
