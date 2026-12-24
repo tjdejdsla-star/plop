@@ -45,8 +45,12 @@ extension Plop {
         }
     }
 
-    /// 메모에 말을 덧붙인다. plop 이 읽고 답한다.
-    public func add(words: String, to memo: Int) { tell(memo: API.say(memo: memo, words)) }
+    /// 메모에 말이나 파일을 덧붙인다. plop 이 읽고 답한다. 닿지 않았으면 거짓.
+    @discardableResult public func add(words: String, files: [Line.Attachment] = [], to memo: Int) async -> Bool {
+        guard let new = await get(API.say(memo: memo, words, files: files)) else { return false }
+        memos.arrive(new)
+        return true
+    }
 
     // MARK: 찾아 온 것
 

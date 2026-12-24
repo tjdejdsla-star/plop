@@ -212,7 +212,7 @@ private struct MemoJot: View {
     @State private var isSending = false
 
     var body: some View {
-        @Bindable var pen = plop.pens[MemoPad.target]
+        @Bindable var pen = plop.pens[NewMemo.target]
         VStack(alignment: .leading, spacing: 6) {
             Tray(pen: pen)
             HStack(alignment: .top, spacing: 8) {
@@ -231,7 +231,7 @@ private struct MemoJot: View {
 
     /// 담기지 않았으면 쓴 것을 그대로 둔다.
     private func put() {
-        let pen = plop.pens[MemoPad.target]
+        let pen = plop.pens[NewMemo.target]
         guard !pen.isEmpty, !isSending else { return }
         let files = pen.files
         isSending = true

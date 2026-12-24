@@ -60,7 +60,7 @@ public struct MemosView: View {
         .onChange(of: pen.isTyping) { if !pen.isTyping, pen.isEmpty { isWriting = false } }
     }
 
-    private var pen: Pen { plop.pens[MemoPad.target] }
+    private var pen: Pen { plop.pens[NewMemo.target] }
 
     private func write() {
         if part != .kept { part = .kept }
@@ -76,7 +76,7 @@ public struct MemosView: View {
         if let picked = hand.picked {
             MemoPickBar(picked: picked, isFolded: part == .folded, hand: hand)
         } else if Taste.isMac ? part == .kept : isWriting {
-            MemoPad()
+            NewMemo()
         } else if !Taste.isMac {
             FindBar($word, say("메모 찾기"))
         }

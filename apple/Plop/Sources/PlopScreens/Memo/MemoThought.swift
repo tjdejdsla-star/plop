@@ -136,28 +136,12 @@ private struct MemoBubble: View {
     }
 }
 
-/// 메모 아래의 칸. 적은 말을 메모에 덧붙인다.
+/// 메모 아래의 칸. 적은 말과 붙인 것을 메모에 덧붙인다.
 struct NoteBar: View {
-    let memo: Memo
+    let memo: Int
     @Environment(Plop.self) private var plop
-    @State private var text = ""
-    @State private var isTyping = false
 
     var body: some View {
-        Composer {
-            Color.clear.frame(width: pick(4, 10), height: 1)
-        } field: {
-            Editor($text, say("생각 덧붙이기"), focus: $isTyping, send: send)
-        } tail: {
-            GlassButton(.send, say("덧붙이기"), .main, action: send).disabled(said.isEmpty)
-        }
-    }
-
-    private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func send() {
-        guard !said.isEmpty else { return }
-        plop.add(words: said, to: memo.id)
-        text = ""
+        MemoPad(.memo(memo), say("생각 덧붙이기"), say("덧붙이기")) { await plop.add(words: $0, files: $1, to: memo) }
     }
 }
