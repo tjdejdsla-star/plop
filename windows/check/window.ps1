@@ -31,14 +31,13 @@ if ($Allow) {
 }
 if ($Cut) {
     # 표시에 적힌 글을 주고, 그 안의 단추를 마우스로 누른다
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $mark = [Win]::FindWindow('plop.mark', [NullString]::Value)
     if (-not [Win]::IsWindowVisible($mark)) { throw '표시가 떠 있지 않아요' }
-    $all = [System.Windows.Automation.AutomationElement]::FromHandle($mark)
-    $all.Current.Name
-    $button = $all.FindFirst([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
-    $r = $button.Current.BoundingRectangle
-    $null = [Win]::Click([IntPtr]::Zero, [int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $false, 1)
+    [Win]::Title($mark)
+    $button = [Win]::FindWindowEx($mark, [IntPtr]::Zero, 'Button', [NullString]::Value)
+    $r = [Win]::Rect($button)
+    $why = [Win]::Click($mark, [int](($r.L + $r.Rt) / 2), [int](($r.T + $r.B) / 2), $false, 1)
+    if ($why) { throw "표시의 단추를 누르지 못했어요($($r.L),$($r.T) $($r.Rt),$($r.B)): $why" }
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
