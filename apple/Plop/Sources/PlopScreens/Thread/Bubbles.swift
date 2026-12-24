@@ -49,9 +49,11 @@ struct PlopBubble: View {
                         .textLook(.talk)
                         .frame(minWidth: 36, alignment: .leading)
                         .padding(.horizontal, TalkSize.side)
-                        .padding(.vertical, TalkSize.words)
+                        // 답의 글은 줄마다 위아래로 줄 사이를 나눠 가진다
+                        .padding(.vertical, TalkSize.words - pick(0, 2))
                         .waterPlate()
                 }
+                .padding(.top, pick(0, -4))
                 .padding(.leading, -TalkSize.out)
                 .padding(.trailing, TalkSize.plop - TalkSize.out)
                 // 물의 그림자가 다음 줄에 닿지 않게

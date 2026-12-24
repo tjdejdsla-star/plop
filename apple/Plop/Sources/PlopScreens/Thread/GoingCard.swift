@@ -16,7 +16,7 @@ struct GoingCard: View {
     private let plop: Plop
     @Environment(\.go) private var go
 
-    private enum State { case going, mine, failed, rest }
+    private enum State { case going, queued, mine, failed, rest }
 
     /// need 는 이 일이 지금 내게 묻는 것. 걸음이 아직 돈다고 적혀 있어도 묻는 동안에는 서 있는 것이다.
     init(_ run: Item.Run, need: Need?, plop: Plop) {
@@ -38,7 +38,7 @@ struct GoingCard: View {
         worker = work.worker
         state =
             switch work.phase {
-            case .working: .going
+            case .working: work.isQueued ? .queued : .going
             case .mine: .mine
             case .fresh, .rest: .rest
             }
@@ -119,7 +119,7 @@ struct GoingCard: View {
                 switch state {
                 case .going, .mine: dot(6)
                 case .failed: Text(verbatim: "!").font(.system(size: 12, weight: .bold)).foregroundStyle(Tone.muted)
-                case .rest: ring(7)
+                case .queued, .rest: ring(7)
                 }
             }
             .frame(width: 12, height: 18)
@@ -142,7 +142,7 @@ struct GoingCard: View {
         switch state {
         case .going: if let worker { EngineDot(worker.ai.dot, side: side) } else { Circle().fill(Tone.strong).frame(width: side, height: side) }
         case .mine: Circle().fill(Tone.turn).frame(width: side, height: side).accessibilityLabel(say("내 차례"))
-        case .failed, .rest: ring(side)
+        case .queued, .failed, .rest: ring(side)
         }
     }
 
@@ -153,7 +153,7 @@ struct GoingCard: View {
         case .going: say("지금")
         case .mine: say("내 차례")
         case .failed: ""
-        case .rest: say("기다림")
+        case .queued, .rest: say("기다림")
         }
     }
 
@@ -180,7 +180,7 @@ struct GoingCard: View {
     private var groups: [[MenuItem]] {
         var first = [MenuItem(say("과정 보기"), .steps) { go(.job(job)) }]
         switch state {
-        case .going, .mine:
+        case .going, .queued, .mine:
             // 이미 하고 있는 일은 앞으로 당길 것이 없다
             if isQueued { first.append(MenuItem(say("먼저 하기"), .send) { plop.first(job: job) }) }
             first.append(MenuItem(say("멈추기"), .stop) { plop.cancel(job: job) })

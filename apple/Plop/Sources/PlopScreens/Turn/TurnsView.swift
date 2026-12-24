@@ -90,6 +90,7 @@ private struct TurnList<Foot: View>: View {
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)
                             .overlay { if spot == turn.id { RoundedRectangle(cornerRadius: pick(14, 22), style: .continuous).strokeBorder(Tone.faint, lineWidth: 1).allowsHitTesting(false) } }
+                            .padding(.top, !isMac && turn.id == turns.first?.id ? -4 : 0)
                             .id(turn.id)
                     }
                     // 카드의 옆 여백이 화면보다 좁다

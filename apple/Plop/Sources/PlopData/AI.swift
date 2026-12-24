@@ -89,7 +89,7 @@ public struct Worker: Readable, Hashable {
         self.ai = ai
         let said = json["model_label"].text ?? json["model"].text
         model = said.flatMap { Self.short($0, ai: ai) }
-        label = model == nil ? nil : said
+        label = model == nil ? nil : said.map { Self.full($0, ai: ai) }
         effort = Effort(said: json["effort"].text) ?? Effort(said: json["effort_label"].text)
     }
 
@@ -106,6 +106,13 @@ public struct Worker: Readable, Hashable {
     private static let names = [
         "opus", "sonnet", "haiku", "fable", "argon", "carbon", "neon", "helium", "hydrogen", "flash", "gemma", "qwen",
     ]
+
+    /// 앞에 붙은 AI 이름만 뗀다: "Gemini Carbon" → "Carbon".
+    static func full(_ model: String, ai: AI) -> String {
+        let family = ai.name + " "
+        if model.lowercased().hasPrefix(family.lowercased()) { return String(model.dropFirst(family.count)) }
+        return model.lowercased().hasPrefix("gpt-") ? "GPT-" + model.dropFirst(4) : model
+    }
 
     /// "claude-opus-5-6" → "Opus", "gpt-5.6-codex" → "GPT-5.6".
     static func short(_ model: String, ai: AI) -> String? {
