@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 fn room() -> (Plop, PathBuf) {
     temp::data("project");
     let work = temp::folder("project-work");
-    let work = std::fs::canonicalize(&work).unwrap();
+    let work = crate::result::files::real(&work).unwrap();
     conf::save(json!({"work_dir": work})).unwrap();
     (Plop::new(), work)
 }
@@ -69,10 +69,10 @@ fn a_folder_of_repositories_is_bound_at_once() {
 #[test]
 fn a_repository_is_received_and_bound() {
     let (p, work) = room();
-    let from = repo(&mk(temp::folder("project-from").join("앱.git")), &[("a.txt", "1")]);
-    let (dest, say) = folders::fetch(&from.to_string_lossy(), &work).unwrap();
+    let from = repo(&mk(temp::folder("project-from").join("앱.git")), &[("a.txt", "1")]).to_string_lossy().replace('\\', "/");
+    let (dest, say) = folders::fetch(&from, &work).unwrap();
     assert_eq!((dest.join("a.txt").is_file(), say), (true, "받아서 묶었어요."));
-    assert_eq!(folders::fetch(&from.to_string_lossy(), &work).unwrap().1, "이미 받아 둔 폴더라 그대로 묶었어요.");
+    assert_eq!(folders::fetch(&from, &work).unwrap().1, "이미 받아 둔 폴더라 그대로 묶었어요.");
     assert!(folders::fetch("https://git.example/a/..", &work).is_err());
     let why = p.call_with("POST", "/project/앱/folders", json!({"clone": "--upload-pack=x"}), &[]).unwrap_err();
     assert!(why.1.contains("Git 주소 모양이 아니에요"));

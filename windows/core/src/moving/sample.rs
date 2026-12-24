@@ -36,7 +36,7 @@ pub struct OldPlop {
 
 impl OldPlop {
     fn on(file: &str, shape: &str) -> OldPlop {
-        let work = fs::canonicalize(temp::folder("old-plop")).unwrap();
+        let work = crate::result::files::real(&temp::folder("old-plop")).unwrap();
         let dir = work.join("apps/plop/server/data"); // 적어 두지 않은 작업 폴더는 server 에서 세 칸 위다
         fs::create_dir_all(&dir).unwrap();
         fs::create_dir_all(work.join("_AI작업실/결과")).unwrap();

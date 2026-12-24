@@ -173,7 +173,7 @@ pub fn pulls(app: &A) -> Vec<(i64, Value)> {
 pub fn amend(app: &A, job: i64, origin: &Path, f: impl FnOnce(&mut rec::Site)) {
     app.of::<Sites>().on_job(job, || {
         let mut rec = rec::load(job);
-        if let Some(s) = rec.sites.iter_mut().find(|s| s.origin == origin) {
+        if let Some(s) = rec.sites.iter_mut().find(|s| git::same(&s.origin, origin)) {
             f(s);
             rec::save(app, &rec);
         }
