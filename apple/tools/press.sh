@@ -56,6 +56,8 @@ build_runner() { # 누르는 쪽(XCUITest)과 함정 앱
         exit 1
     }
     runner=$(ls build/dd-press/Build/Products/*.xctestrun | head -1)
+    # 그대로 두면 누르는 동안의 화면을 모두 찍어 시뮬레이터에 남긴다(한 번에 1GB 까지)
+    for set in "PreferredScreenCaptureFormat screenshots" "SystemAttachmentLifetime keepNever"; do /usr/libexec/PlistBuddy -c "Set :press:$set" "$runner" || exit 1; done
 }
 
 name_of() { /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$1/Info.plist"; }
