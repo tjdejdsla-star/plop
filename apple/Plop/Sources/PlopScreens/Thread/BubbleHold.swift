@@ -59,11 +59,12 @@ struct BubbleHold<Content: View>: View {
     }
 
     private var groups: [[MenuItem]] {
-        var words = [MenuItem(say("복사"), .copy) { BubbleHand.copy(said.text, plop) }]
-        words.append(MenuItem(say("골라서 복사"), .text) { isPicking = true })
-        words.append(MenuItem(say("인용해 답하기"), .reply) { hand.cite(said.text) })
-        words.append(MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) })
-        return [words, said.isMine ? mine : theirs]
+        let words = [
+            MenuItem(say("텍스트 선택"), .cursor) { isPicking = true },
+            MenuItem(say("복사"), .copy) { BubbleHand.copy(said.text, plop) },
+            MenuItem(say("답장"), .answer) { hand.cite(said.text) },
+        ]
+        return [words, [MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) }] + (said.isMine ? mine : theirs)]
     }
 
     private var mine: [MenuItem] {

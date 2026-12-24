@@ -15,6 +15,8 @@ nonisolated struct DeskRoom: Equatable, Sendable {
     static let most: CGFloat = 850
     var pad: CGFloat { min(37, max(18, width * 0.05)) }
     var isLow: Bool { height < 940 }
+    /// 위 탭까지 더한 칸의 높이.
+    var tall: CGFloat { height + 46 }
     var gap: CGFloat { isLow ? 16 : 23 }
     var foot: CGFloat { isLow ? 15 : 19 }
 }
@@ -65,8 +67,9 @@ struct DeskTalk<Content: View>: View {
 
     private var foot: some View {
         VStack(spacing: room.isLow ? 12 : 16) {
-            if let turn, !hasTurns { DeskTurn(turn: turn, count: turns, limit: room.height * 0.42, isHere: target == turn.thread.map(Target.thread)).id(turn.id) }
-            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide).environment(\.barMost, DeskRoom.most)
+            if let turn, !hasTurns { DeskTurn(turn: turn, count: turns, limit: room.tall * 0.42, isHere: target == turn.thread.map(Target.thread)).id(turn.id) }
+            // 붙인 것이 놓이는 줄이 비어 있어도 쓰는 칸 위에 그 사이가 남는다
+            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide).padding(.top, -Space.small).environment(\.barMost, DeskRoom.most)
         }
         .frame(maxWidth: DeskRoom.most)
         .padding(.horizontal, room.pad)
