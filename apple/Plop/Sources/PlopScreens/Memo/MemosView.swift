@@ -85,8 +85,9 @@ public struct MemosView: View {
     private var head: some View {
         Chooser($part, Part.allCases.map { Choice($0, $0.name) })
             .frame(maxWidth: Extent.home, alignment: .leading)
-            .padding(.horizontal, pick(Space.side, 0))
+            .padding(.horizontal, Space.side)
             .padding(.vertical, pick(6, 0))
+            .padding(.top, pick(0, 16))
     }
 }
 

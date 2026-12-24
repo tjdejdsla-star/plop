@@ -248,9 +248,12 @@ private struct ResultFoot: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.openURL) private var link
-    @State private var open = false
+    @State private var opened: Bool?
     @State private var more = false
     @State private var other = false
+
+    /// 결과 화면은 설정에서 고른 대로 과정을 펼친 채 연다.
+    private var open: Bool { opened ?? (isPage && Taste.opensSteps) }
 
     var body: some View {
         let outcome = plop.work.outcome(of: finish.job)
@@ -294,7 +297,7 @@ private struct ResultFoot: View {
                 Text(checking).type(.sub).foregroundStyle(Tone.muted)
             }
         } else if finish.process != nil {
-            WordButton(foot ?? say("과정 보기"), .down, step: .sub) { withAnimation(Move.small) { open.toggle() } }
+            WordButton(foot ?? say("과정 보기"), .down, step: .sub) { withAnimation(Move.small) { opened = !open } }
                 .accessibilityHint(say("어떻게 했는지 펼쳐요"))
         } else if let foot {
             Text(foot).type(.sub).foregroundStyle(Tone.faint)

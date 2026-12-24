@@ -159,7 +159,7 @@ struct MadeItem: Identifiable, Equatable {
         return outcomes.compactMap { outcome in
             guard project == nil || outcome.project == project, outcome.isMade else { return nil }
             if let job = outcome.job, !seen.insert(job).inserted { return nil }
-            guard var show = outcome.shows.first ?? outcome.file.flatMap(Show.init) else { return nil }
+            guard var show = outcome.file.flatMap(Show.init) ?? outcome.shows.first else { return nil }
             if show.thumb == nil { show.thumb = outcome.thumb }
             return MadeItem(outcome: outcome, show: show)
         }

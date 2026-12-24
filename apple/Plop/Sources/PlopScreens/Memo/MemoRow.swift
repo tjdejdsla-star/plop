@@ -31,7 +31,7 @@ struct MemoRow: View {
         } tail: {
             if let picked = hand.picked {
                 PickMark(on: picked.contains(memo.id))
-            } else {
+            } else if MemoDot.shows(memo) {
                 MemoDot(memo: memo).frame(width: 14, height: 22)
             }
         }
@@ -109,6 +109,10 @@ struct MemoDot: View {
     let memo: Memo
     /// 묶음의 줄에서는 담아 둔 것도 작은 점으로 세어 보인다.
     var keepsPlace = false
+
+    /// 표시할 것이 있는지.
+    static func shows(_ memo: Memo) -> Bool { memo.state == .out || memo.state == .reading || memo.isFresh }
+
     @State private var isDim = false
     @Environment(\.accessibilityReduceMotion) private var calm
 

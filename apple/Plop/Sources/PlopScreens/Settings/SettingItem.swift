@@ -77,7 +77,8 @@ nonisolated extension Place {
         case .settings(let page?, _):
             if let inner = settingInner {
                 let over = inner.split(separator: "/").dropLast().joined(separator: "/")
-                return .settings(page, at: over.isEmpty ? nil : "/" + over)
+                // 이것들은 묶는 이름일 뿐 제 쪽이 없다
+                return .settings(page, at: ["", "role", "kind", "sheet"].contains(over) ? nil : "/" + over)
             }
             return switch page {
             case .phones, .keys, .tools, .storage, .update: .settings(.mac)
@@ -96,6 +97,7 @@ nonisolated extension Place {
     var settingTitle: String {
         switch self {
         case .settings(.ai, "/engines"): say("모델과 점검")
+        case .settings(.phones, "/mine"): say("Mac 연결")
         case .settings(.ai, "/add"): say("계정 추가")
         case .settings(let page, _): page?.title ?? say("설정")
         case .auto: say("내 기능")
