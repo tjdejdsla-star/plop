@@ -124,7 +124,8 @@ nonisolated extension Place {
         guard let name = parts.first else { return nil }
         let rest = parts.dropFirst().joined(separator: "/")
         let number = Int(rest)
-        let asked = URLComponents(string: "?" + (halves.count > 1 ? halves[1] : ""))?.queryItems?.first?.value
+        let asked = halves.dropFirst().first.flatMap { $0.split(separator: "&").first?.split(separator: "=", maxSplits: 1).dropFirst().first }
+            .map { $0.removingPercentEncoding ?? String($0) }
         if let plain = Self.plain[name], rest.isEmpty {
             self = plain
             return

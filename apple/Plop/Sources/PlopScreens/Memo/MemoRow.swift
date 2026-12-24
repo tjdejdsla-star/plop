@@ -107,9 +107,9 @@ struct MemoDot: View {
     var body: some View {
         ZStack {
             if memo.state == .out {
-                Circle().fill(Tone.strong).accessibilityLabel(say("plop 의 제안"))
+                Circle().fill(Tone.strong).overlay { Sheen() }.accessibilityLabel(say("plop 의 제안"))
             } else if memo.state == .reading {
-                Circle().fill(Tone.faint).accessibilityLabel(say("읽는 중"))
+                Circle().fill(Tone.faint).overlay { Sheen() }.accessibilityLabel(say("읽는 중"))
             } else if memo.isFresh {
                 Circle().strokeBorder(Tone.strong, lineWidth: 1.75).accessibilityLabel(say("새 생각"))
             } else if keepsPlace {

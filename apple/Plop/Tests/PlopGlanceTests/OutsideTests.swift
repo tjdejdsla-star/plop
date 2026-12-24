@@ -31,7 +31,7 @@ import UserNotifications
         for action in kinds.flatMap(\.actions) where guarded.contains(where: { $0.rawValue == action.identifier }) {
             #expect(action.options.contains(.authenticationRequired))
         }
-        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_ONCE", "HUB_DENY"])
+        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE", "HUB_ALLOW"])
         #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_DENY"])
     }
 
