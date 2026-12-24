@@ -220,7 +220,7 @@ struct LineRow: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: Space.small) {
                 sign.frame(width: 14, height: 18)
-                Text(line.text).type(.plain, isHeld ? .semibold : .regular).foregroundStyle(isHeld ? Tone.strong : CardInk.mute)
+                Text(line.text).type(.plain, isHeld ? .semibold : .regular, tight: true).foregroundStyle(isHeld ? Tone.strong : CardInk.mute)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
