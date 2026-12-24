@@ -3,10 +3,15 @@
 //! 설정 awake = {"on": true, "always": false}. always 면 일이 없어도 늘(밖에서 아이폰으로 이을 때).
 use crate::os;
 use crate::prelude::*;
+use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 struct Held(AtomicBool);
+
+/// 알아 둔 잠들 때까지의 시간과, 알아본 때
+#[derive(Default)]
+struct Sleeps(Mutex<(f64, Option<i64>)>);
 
 fn on() -> bool {
     conf::get()["awake"]["on"] != json!(false)
@@ -30,9 +35,20 @@ fn tick(app: &A) {
     }
 }
 
+/// 앱은 이것으로 이 컴퓨터에 닿지 않을 때 잠든 것인지 꺼진 것인지 가려 말한다.
+pub fn power(app: &A) -> Value {
+    const FRESH: f64 = 600.0;
+    let sleeps = app.of::<Sleeps>();
+    let mut known = sleeps.0.lock();
+    if now() - known.0 > FRESH {
+        *known = (now(), os::sleeps_after());
+    }
+    json!({"sleep_min": known.1, "awake_since": app.born, "holding": app.of::<Held>().0.load(Ordering::Relaxed)})
+}
+
 pub fn status(app: &A) -> Value {
-    let holding = app.of::<Held>().0.load(Ordering::Relaxed);
-    json!({"on": on(), "always": always(), "holding": holding, "available": true, "power": {"sleep_min": null, "awake_since": app.born, "holding": holding}})
+    let power = power(app);
+    json!({"on": on(), "always": always(), "holding": power["holding"], "available": true, "power": power})
 }
 
 fn save(app: &A, rq: &Rq) -> Res {

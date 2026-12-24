@@ -211,6 +211,14 @@ pub fn keep_awake(on: bool) {
     hands::keep_awake(on)
 }
 
+/// 손대지 않으면 몇 분 뒤에 잠드나. 0 이면 잠들지 않고, 모르면 None.
+pub fn sleeps_after() -> Option<i64> {
+    #[cfg(target_os = "macos")]
+    return said("pmset", &["-g".as_ref()])?.lines().find_map(|l| l.trim().strip_prefix("sleep ")?.split_whitespace().next()?.parse().ok());
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// 열쇠 보관(윈도우 자격 증명 관리자, macOS 열쇠고리). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
 pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
     secret::set(name, value)
