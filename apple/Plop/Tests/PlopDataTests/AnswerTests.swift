@@ -29,6 +29,26 @@ import Testing
         #expect(done.words == "다 했어요")
     }
 
+    @Test func a_step_opens_to_what_it_was_given_and_how_it_went() throws {
+        let page = try #require(JobPage([
+            "id": 11, "title": "화면 새로 짜기", "status": "running",
+            "step_details": [
+                ["index": 0, "summary": "셋을 골랐어요", "body": "여섯 곳을 견준다", "substeps": [["t": "여섯 곳을 견준다", "s": "d"]], "notes": []],
+                ["index": 1, "now": "합계를 붙이는 중", "error": "", "notes": [["at": 1_792_039_200, "t": "뼈대를 잡았어요", "step": 1]]],
+                ["summary": "몇째인지 모르는 것"],
+            ],
+        ]))
+        #expect(page.logs.map(\.id) == [0, 1])
+        #expect(page.logs[0].summary == "셋을 골랐어요" && page.logs[0].body == "여섯 곳을 견준다" && page.logs[0].inner.first?.state == .done)
+        #expect(page.logs[1].now == "합계를 붙이는 중" && page.logs[1].error == nil && page.logs[1].notes.map(\.text) == ["뼈대를 잡았어요"])
+    }
+
+    @Test func what_cannot_be_taken_back_asks_first() throws {
+        let undo = try #require(Next(["id": "site_undo", "label": "되돌리기", "do": "post", "url": "/site/2/undo", "ask": "모두 원래대로 돌릴까요?"]))
+        #expect(undo.asks == "모두 원래대로 돌릴까요?")
+        #expect(try #require(Next(["id": "more", "label": "더 찾기", "do": "follow", "text": "더 찾아 줘"])).asks == nil)
+    }
+
     @Test func the_memory_lines_at_the_end_are_taken_out_of_the_answer() {
         let (words, notes) = MemoryNote.split("그렇게 할게요.\n\n기억해 둘게요: 회의는 화요일\n(아니면 \"방금 거 잊어 줘\")")
         #expect(words == "그렇게 할게요." && notes == [MemoryNote("회의는 화요일")])
@@ -56,5 +76,13 @@ import Testing
         let at = try #require(Calendar.current.date(bySettingHour: 9, minute: 5, second: 0, of: .now))
         #expect(Moment.mark(at).hasSuffix(" 9:05"))
         #expect(Moment.mark(at, isPadded: true).hasSuffix(" 09:05"))
+    }
+
+    @Test func a_name_takes_the_ending_that_fits_it() {
+        let isKorean = Call.language == "ko"
+        #expect("가을 여행".josa("으로", "로", rieul: "로") == (isKorean ? "가을 여행으로" : "가을 여행"))
+        #expect("그 밖의 일".josa("으로", "로", rieul: "로") == (isKorean ? "그 밖의 일로" : "그 밖의 일"))
+        #expect("plop".josa("으로", "로") == (isKorean ? "plop 로" : "plop"))
+        #expect("숙소".particle("을", "를") == (isKorean ? "를" : ""))
     }
 }

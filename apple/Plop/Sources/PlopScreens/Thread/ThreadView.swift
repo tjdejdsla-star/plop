@@ -82,8 +82,10 @@ private struct Talk: View {
     @ViewBuilder private var talk: some View {
         if chat.items.isEmpty, chat.sending.isEmpty {
             Group {
-                if let fault = chat.fault {
-                    Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await chat.watch() } } }
+                if chat.fault != nil {
+                    ScrollView {
+                        MissedLine { await chat.know() }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24).talkWidth()
+                    }
                 } else if chat.isLoading {
                     ScrollView { TalkSkeleton().talkWidth() }.scrollDisabled(true)
                 } else {

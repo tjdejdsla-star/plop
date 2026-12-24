@@ -79,7 +79,7 @@ struct ThreadMenu {
 
     private var change: [MenuItem] {
         [
-            MenuItem(say("다른 프로젝트로"), .move, under: ThreadLines.projects(but: row.project, plop) { plop.move(thread: row.id, to: $0) }),
+            MenuItem(say("다른 프로젝트로"), .move, under: ThreadLines.projects(but: row.project, plop) { plop.move(threads: [row.id], to: $0) }),
             MenuItem(say("이름 바꾸기"), .rename) { hand.take(row.id, .rename) },
             MenuItem(row.note == nil ? say("메모 남기기") : say("메모 고치기"), .memo) { hand.take(row.id, .note) },
             MenuItem(say("권한"), .shield, under: ThreadLines.levels(row.id, plop) { hand.take(row.id, .level($0)) }),

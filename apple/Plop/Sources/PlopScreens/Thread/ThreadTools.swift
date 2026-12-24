@@ -28,7 +28,7 @@ struct ThreadTools {
 
     private var place: [MenuItem] {
         var out = [
-            MenuItem(say("다른 프로젝트로"), .move, under: ThreadLines.projects(but: head?.project, plop) { plop.move(thread: id, to: $0) }),
+            MenuItem(say("다른 프로젝트로"), .move, under: ThreadLines.projects(but: head?.project, plop) { plop.move(threads: [id], to: $0) }),
             MenuItem(say("이름 바꾸기"), .rename) { ask(.rename) },
             MenuItem(head?.note == nil ? say("메모 남기기") : say("메모 고치기"), .memo) { ask(.note) },
             MenuItem(say("권한"), .shield, under: ThreadLines.levels(id, plop) { ask(.level($0)) }),

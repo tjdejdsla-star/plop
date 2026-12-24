@@ -18,7 +18,7 @@ struct PaperStage: View {
             if let paper {
                 PaperFrame(paper: paper)
             } else if let fault {
-                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
+                StageFault(words: fault.fileLine) { await load() }
             } else {
                 Opening()
             }
@@ -87,7 +87,7 @@ struct TextStage: View {
             case .some(.none): Blank(say("이 파일은 글로 미리 볼 수 없어요. 내려받아 여세요."), .text).frame(maxHeight: .infinity)
             case nil:
                 if let fault {
-                    Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }.frame(maxHeight: .infinity)
+                    StageFault(words: fault.fileLine) { await load() }.frame(maxHeight: .infinity)
                 } else {
                     TextWait().frame(maxHeight: .infinity, alignment: .top)
                 }
@@ -182,8 +182,8 @@ struct DocInline: View {
                     Text(title).type(.body, .semibold).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
                 Blocks(writing)
-            } else if let fault {
-                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
+            } else if fault != nil {
+                MissedLine { await load() }
             } else {
                 PlopDesign.Mark.running
             }

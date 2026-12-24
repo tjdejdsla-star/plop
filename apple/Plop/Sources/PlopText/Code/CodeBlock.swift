@@ -64,7 +64,7 @@ private struct CodeRows: View {
             }
             .padding(.horizontal, pad).padding(.top, 4).padding(.bottom, 13)
         } else {
-            Sideways(ground: setting.look.fill) {
+            Sideways {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(sheet.chunks) { MonoBox(text: $0.text, wide: sheet.width) }
                 }

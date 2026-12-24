@@ -6,7 +6,7 @@ extension Plop {
 
     /// 고정, 이름, 프로젝트처럼 작업실과 프로젝트 카드와 열린 스레드가 함께 보이는 것을 바꾼다.
     private func change(
-        _ thread: Int, _ call: Call, saying: String? = nil, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void
+        _ thread: Int, _ call: Call, saying: String? = nil, undo: Call? = nil, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void
     ) {
         let covers = [
             threads.bench.cover { rows in
@@ -26,7 +26,7 @@ extension Plop {
             },
             threads.cover(thread, card),
         ]
-        act(call, saying: saying) { echo in covers.forEach { $0(echo != nil) } }
+        act(call, saying: saying, undo: undo, refresh: { [weak self] in self?.threads.refresh(thread) }) { echo in covers.forEach { $0(echo != nil) } }
     }
 
     /// 목록이 보이지 않는 데서도 고정하므로 말로 알린다.
@@ -42,8 +42,22 @@ extension Plop {
         change(thread, API.rename(thread: thread, title), row: { $0.title = title }, card: { $0.title = title })
     }
 
-    public func move(thread: Int, to project: String?) {
-        change(thread, API.move(thread: thread, to: project), row: { $0.project = project }, card: { $0.project = project })
+    /// 옮긴 것은 보던 목록에서 사라진다. 어디로 갔는지 말하고, 하나면 되돌릴 수 있게 한다.
+    public func move(threads ids: [Int], to project: String?) {
+        let place = (project ?? say("그 밖의 일")).josa("으로", "로", rieul: "로")
+        guard ids.count == 1, let thread = ids.first else {
+            for id in ids { move(id, to: project) }
+            return remark(say("스레드 \(ids.count)개를 \(place) 옮겼어요"))
+        }
+        let row = threads.bench.value?.first { $0.id == thread }, chat = threads.open(thread).chat
+        let title = row?.title ?? chat?.title ?? "", short = title.count > 14 ? String(title.prefix(14)) + "…" : title
+        let words = say("‘\(short)’\(title.particle("을", "를")) \(place) 옮겼어요")
+        move(thread, to: project, saying: words, undo: API.move(thread: thread, to: row?.project ?? chat?.project))
+    }
+
+    private func move(_ thread: Int, to project: String?, saying: String? = nil, undo: Call? = nil) {
+        change(
+            thread, API.move(thread: thread, to: project), saying: saying, undo: undo, row: { $0.project = project }, card: { $0.project = project })
     }
 
     public func note(thread: Int, _ text: String) {

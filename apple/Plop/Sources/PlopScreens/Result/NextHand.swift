@@ -10,10 +10,16 @@ struct NextHand {
     let plop: Plop
     let go: Go
     let open: OpenURLAction
+    let ask: Asker
 
-    /// 본체에 보낸 것이면 참, 화면만 열었으면 거짓.
-    func callAsFunction(_ next: Next) -> Bool {
-        guard let left = plop.press(next, job: finish.job, thread: thread) else { return true }
+    /// `sent` 는 본체에 보냈을 때만 불린다. 화면을 열기만 했거나 묻는 말에 그만두면 불리지 않는다.
+    func callAsFunction(_ next: Next, sent: @escaping () -> Void = {}) {
+        guard let question = next.asks else { return press(next, sent) }
+        ask(next.label, question, yes: next.label) { press(next, sent) }
+    }
+
+    private func press(_ next: Next, _ sent: () -> Void) {
+        guard let left = plop.press(next, job: finish.job, thread: thread) else { return sent() }
         switch left {
         case .open(let media): go(show(media).map(Place.show) ?? .result(finish.job))
         case .web(let url): open(url)
@@ -23,7 +29,6 @@ struct NextHand {
         case .check: if let thread { go(.thread(thread)) } else { go(.turns) }
         default: break
         }
-        return false
     }
 
     private func show(_ media: Media?) -> Show? {

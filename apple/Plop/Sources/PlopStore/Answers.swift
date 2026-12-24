@@ -9,7 +9,8 @@ extension Plop {
         guard case .call(let call) = act.move else { return act.move }
         // 으뜸 단추와 고르기만 반갑다. 안 하겠다는 답에는 로고가 가만히 있는다
         let isGood = turn.need.isChoice || act.id == turn.need.acts.first?.id
-        if let delay = act.delay { hold(call, delay, turn, isGood) } else { answer(call, turn, isGood) }
+        let words = Self.said(act, on: turn.need)
+        if let delay = act.delay { hold(call, delay, turn, words, isGood) } else { answer(call, turn, words, isGood) }
         return nil
     }
 
@@ -17,7 +18,7 @@ extension Plop {
     public func write(_ text: String, to turn: Turn) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let call = turn.need.write?.call(text) else { return }
-        answer(call, turn, true)
+        answer(call, turn, say("답장 전송"), true)
     }
 
     /// X. 답하지 않고 내 차례에서 뺀다. 되돌릴 수 있다.
@@ -54,27 +55,40 @@ extension Plop {
     @discardableResult
     public func press(_ act: Need.Act, job: Int, thread: Int?) -> Need.Act.Move? {
         guard case .call(let call) = act.move else { return act.move }
-        self.act(call, refresh: refresh(job: job, thread: thread)) { [weak self] in if $0 != nil { self?.refresh(job: job, thread: thread)() } }
+        self.act(call, saying: say("\(act.label) · 알렸어요"), refresh: refresh(job: job, thread: thread)) { [weak self] in if $0 != nil { self?.refresh(job: job, thread: thread)() } }
         return nil
     }
 
     // MARK: 안쪽
 
-    private func answer(_ call: Call, _ turn: Turn, _ isGood: Bool) {
+    /// 카드는 누르자마자 사라진다. 본체가 따로 말하지 않아도 무엇을 눌렀는지는 한마디 남긴다.
+    private static func said(_ act: Need.Act, on need: Need) -> String {
+        switch (need.kind, act.id) {
+        case (.message, _): act.label
+        case (.signal, "go"): say("맡겼어요")
+        case (.signal, "skip"): say("넘겼어요")
+        case (.signal, "trust"): say("이곳은 앞으로 늘 맡길게요")
+        case (.memo, "later"): say("나중에 다시 물어요")
+        default: say("\(act.label) · 알렸어요")
+        }
+    }
+
+    private func answer(_ call: Call, _ turn: Turn, _ words: String, _ isGood: Bool) {
         let gone = remove(turn, then: .working)
-        act(call, refresh: refresh(turn)) { [weak self] echo in
+        act(call, saying: words, refresh: refresh(turn)) { [weak self] echo in
             gone(echo != nil)
             if echo != nil, isGood { self?.cheers += 1 }
         }
     }
 
     /// 밖으로 보내는 것은 몇 초 뒤에 한다. 기다리지 않는 본체라면 보통 답처럼 카드를 거둔다.
-    private func hold(_ call: Call, _ delay: Int, _ turn: Turn, _ isGood: Bool) {
+    private func hold(_ call: Call, _ delay: Int, _ turn: Turn, _ words: String, _ isGood: Bool) {
         let guess = set(hold: Need.Hold(delay, undo: turn.need.ask.map(API.takeBack)), on: turn)
         act(call, refresh: refresh(turn)) { [weak self] echo in
             guess(false)
             guard let self, let echo else { return }
             if isGood { cheers += 1 }
+            if echo.hold == nil, echo.line == nil { tell(words) }
             (echo.hold.map { self.set(hold: $0, on: turn) } ?? remove(turn, then: .working))(true)
         }
     }

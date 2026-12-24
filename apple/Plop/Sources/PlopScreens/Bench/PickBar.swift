@@ -27,7 +27,7 @@ struct PickBar: View {
         ]
     }
 
-    private func move(to name: String?) { finish { picked.forEach { plop.move(thread: $0, to: name) } } }
+    private func move(to name: String?) { finish { plop.move(threads: Array(picked), to: name) } }
 
     private func finish(_ act: () -> Void) {
         act()
