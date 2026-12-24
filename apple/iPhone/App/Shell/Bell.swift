@@ -82,7 +82,7 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-private extension String {
+private nonisolated extension String {
     /// 뒤에 말을 이을 수 있게 끝의 마침표를 뗀다.
     var stopless: String { hasSuffix(".") ? String(dropLast()) : self }
 }
