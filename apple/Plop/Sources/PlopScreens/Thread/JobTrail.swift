@@ -8,11 +8,12 @@ struct JobTrail: View {
     let page: JobPage
     let plop: Plop
     @State private var isOpen = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Hairline()
-            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+            Button { unfold { isOpen.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(say("기록")).type(.sub, .semibold).foregroundStyle(Tone.faint)
                     Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
@@ -141,11 +142,12 @@ private struct DeedLine: View {
     let job: Int
     let plop: Plop
     @State private var isOpen = false
+    @Environment(\.unfold) private var unfold
     @State private var whole: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+            Button { unfold { isOpen.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Glyph(deed.hasFailed ? .close : .check, 9, .bold).foregroundStyle(deed.hasFailed ? Tone.strong : Tone.trace)
                     Text(deed.text).font(.system(size: 13, design: .monospaced)).foregroundStyle(Tone.text).lineLimit(isOpen ? nil : 1).multilineTextAlignment(.leading)

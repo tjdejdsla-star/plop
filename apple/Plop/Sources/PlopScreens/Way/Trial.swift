@@ -36,6 +36,8 @@ public nonisolated struct Trial: Sendable {
     static var drop: String? { UserDefaults.standard.string(forKey: "drop") }
     static var tellsNews: Bool { UserDefaults.standard.bool(forKey: "news") }
     static var showsFar: Bool { UserDefaults.standard.bool(forKey: "far") }
+    /// Mac 허용 창 카드가 연습용 화면에 바로 들어갈 암호(`-macpass 1`).
+    static var macPassword: String? { UserDefaults.standard.string(forKey: "macpass") }
     static var showsMore: Bool { UserDefaults.standard.bool(forKey: "more") }
     static var asked: Level? { UserDefaults.standard.string(forKey: "pick").flatMap(Level.init) }
     public static var opening: String? { UserDefaults.standard.string(forKey: "opening") }

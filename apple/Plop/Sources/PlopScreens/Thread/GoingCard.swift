@@ -65,7 +65,7 @@ struct GoingCard: View {
             Button { go(.job(job)) } label: {
                 HStack(spacing: 10) {
                     sign
-                    Text(state == .mine ? say("답을 기다려요") : line ?? title).type(15, .medium).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
+                    Text(line ?? (state == .mine ? say("답을 기다려요") : title)).type(15, .medium).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
                     if steps.count > 1 { Text("\(min(done + 1, steps.count))/\(steps.count)").type(13).monospacedDigit().foregroundStyle(Tone.muted) }
                 }
                 .contentShape(Rectangle())

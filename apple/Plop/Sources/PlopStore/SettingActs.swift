@@ -34,9 +34,10 @@ extension Plop {
 
     public func press(addon: String, _ act: API.AddonAct) {
         let call = API.addon(addon, act)
-        // Mac 은 짧게, 폰은 끝날 때 알린다고까지 말한다
-        let said = act == .run ? Self.onMac(say("지금 할게요")) ?? say("지금 하고 있어요. 끝나면 알릴게요") : nil
-        guard act == .delete else { return change(addon: addon, call, done: said) { if act == .run { $0.isBusy = true } } }
+        guard act == .delete else {
+            let done = act == .run ? Self.onMac(say("지금 할게요")) ?? say("지금 하고 있어요. 끝나면 알릴게요") : nil
+            return change(addon: addon, call, done: done) { if act == .run { $0.isBusy = true } }
+        }
         later(say("기능을 지웠어요"), call, auto.addons.cover { rows in rows.removeAll { $0.id == addon } })
     }
 

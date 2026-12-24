@@ -52,6 +52,21 @@ private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\
     #expect(paths[.home].count == 2)
 }
 
+@Test func every_screen_that_comes_or_goes_is_one_step() {
+    let paths = Paths()
+    var steps = [paths.step]
+    for act in [{ paths.go(.turns) }, { paths.go(.thread(3)) }, { paths.back() }, { paths.go(.memos) }] {
+        act()
+        #expect(paths.step != steps.last)
+        steps.append(paths.step)
+    }
+    // 같은 화면에서 읽던 자리만 바뀐 것은 걸음이 아니다
+    paths.go(.memo(4))
+    let here = paths.step
+    paths.go(.memo(4))
+    #expect(paths.step == here)
+}
+
 @Test func the_last_seen_place_comes_back_for_that_computer_only() throws {
     let name = "phone-\(UUID().uuidString)"
     let kept = try #require(UserDefaults(suiteName: name))

@@ -40,7 +40,7 @@ extension ShowView {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .bottomBar { if !isPointing { foot(origin) } }
+            .bottomBar { if links { foot(origin) } }
             .background(isWriting ? Tone.page : Tone.inset)
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { wide = $0 }
             FootLine(foot: line) {

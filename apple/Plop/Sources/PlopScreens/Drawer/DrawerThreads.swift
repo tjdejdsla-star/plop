@@ -153,6 +153,7 @@ struct DrawerFold: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, -8)
+        .feel(isOpen)
         .accessibilityLabel(isOpen ? say("결과 그림 접기") : say("결과 그림 펼치기"))
     }
 }

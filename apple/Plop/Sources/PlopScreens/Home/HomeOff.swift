@@ -4,7 +4,7 @@ import PlopStore
 import SwiftUI
 
 /// 본체에 닿지 않을 때 흐린 물방울 아래에 놓는 말. Mac 을 막 켰을 때는 본체가 앱보다 늦어, 한동안은 켜지는 중으로 본다.
-struct HomeOff: View {
+public struct HomeOff: View {
     let plop: Plop
     @State private var isEarly = left > 0
     @State private var isTrying = false
@@ -14,7 +14,9 @@ struct HomeOff: View {
     private static let born = ContinuousClock.now
     private static var left: Double { 15 - (ContinuousClock.now - born) / .seconds(1) }
 
-    var body: some View {
+    public init(plop: Plop) { self.plop = plop }
+
+    public var body: some View {
         VStack(spacing: 6) {
             if isEarly {
                 Text(say("plop 을 켜고 있어요")).type(15, .semibold).foregroundStyle(Tone.text)
@@ -81,5 +83,10 @@ struct HomeOff: View {
             if plop.reach != .live { plop.remark(say("아직 안 켜졌어요. 무엇이 문제인지 보기를 눌러 보세요")) }
         }
     }
+}
+
+public extension Plop {
+    /// 본체에 닿지 않아 보여 줄 것이 없다. 잇는 중이어도 받아 둔 것이 있으면 그것을 보인다.
+    var isOut: Bool { reach == .away || reach == .joining && !isTold }
 }
 #endif

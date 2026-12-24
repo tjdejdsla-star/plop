@@ -14,9 +14,9 @@ nonisolated struct DeskRoom: Equatable, Sendable {
 
     static let most: CGFloat = 850
     var pad: CGFloat { min(37, max(18, width * 0.05)) }
-    var isLow: Bool { height < 940 }
-    /// 위 탭까지 더한 칸의 높이.
-    var tall: CGFloat { height + 46 }
+    var isLow: Bool { tall < 940 }
+    /// 위 막대와 탭, 아래 상태 줄까지 더한 창의 높이.
+    var tall: CGFloat { height + 120 }
     var gap: CGFloat { isLow ? 16 : 23 }
     var foot: CGFloat { isLow ? 15 : 19 }
 }
@@ -246,7 +246,8 @@ struct ThreadDesk: View {
         DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
-            ForEach(chat.items) { item in
+            // 날짜 줄은 그리지 않는데 두면 사이가 한 번 더 벌어진다
+            ForEach(chat.items.filter { if case .day = $0 { false } else { true } }) { item in
                 DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at).marksSpot(item.id)
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }

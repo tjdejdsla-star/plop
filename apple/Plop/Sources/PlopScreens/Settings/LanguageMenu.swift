@@ -21,7 +21,6 @@ public struct LanguageMenu: View {
                 Glyph(.down, 9, .semibold)
             }
             .foregroundStyle(Tone.faint)
-            .padding(.horizontal, 6)
             .frame(height: 28)
         }
         .fixedSize()

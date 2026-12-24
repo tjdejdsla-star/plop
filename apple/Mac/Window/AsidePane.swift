@@ -197,10 +197,12 @@ struct Seen {
     let ai: AI?
 
     init(_ chat: OpenChat, _ held: Int?) {
-        let all = chat.finishes, finish = held.flatMap { job in all.last { $0.job == job } } ?? all.last
-        job = held ?? finish?.job
-        show = finish?.shows.first
-        name = finish?.shows.first?.name ?? finish?.files.first?.name
+        // 다시 하고 있으면 앞의 결과가 아니라 지금 하는 일을 본다
+        let all = chat.finishes, job = held ?? chat.going ?? chat.chat?.need?.job ?? all.last?.job
+        let finish = all.last { $0.job == job }
+        self.job = job
+        show = finish?.lead
+        name = finish?.files.first?.name ?? show?.name
         ai = finish?.worker?.ai
     }
 
@@ -249,14 +251,7 @@ struct AsidePart: View {
     }
 
     private var none: some View {
-        VStack(spacing: 15) {
-            Glyph(.noteSide, 24, .light).foregroundStyle(Tone.muted)
-            Text(say("볼 결과를 골라 주세요")).type(14, .semibold).foregroundStyle(Tone.text)
-            GlassButton(say("만든 것 보기"), size: .small) { go(.made) }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Tone.inset)
+        DeskEmpty(say("볼 결과를 골라 주세요"), .noteSide, say("만든 것 보기")) { go(.made) }
     }
 }
 

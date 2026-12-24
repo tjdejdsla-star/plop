@@ -76,6 +76,9 @@ import Foundation
 
     public func back() { _ = stacks[tab]?.popLast() }
 
+    /// 탭을 옮기거나 화면이 드나들 때마다 바뀐다. 그때 손끝에 톡 한 번.
+    public var step: String { "\(tab.rawValue) \(self[tab].count)" }
+
     private func keep() {
         guard let kept else { return }
         var now = ["tab": [tab.rawValue]]

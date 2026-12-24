@@ -85,7 +85,7 @@ struct SheetPage: View {
         Task {
             defer { isSaving = false }
             do throws(Fault) {
-                skipped = try await plop.revise(sheet: base, text).left
+                skipped = try await plop.revise(sheet: base, text).skipped
                 (self.text, self.base, isOlder) = (nil, nil, false)
             } catch {
                 if case .refused(409, _) = error { isOlder = true } else { plop.tell(error == .away ? error.line : say("지금은 저장하지 못했어요"), .fault) }

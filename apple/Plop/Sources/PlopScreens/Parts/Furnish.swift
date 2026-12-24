@@ -15,6 +15,8 @@ public extension View {
 private struct Furnished: ViewModifier {
     let plop: Plop
     @State private var photos: Photos
+    @State private var link: URL?
+    @State private var isAsking = false
     @Environment(\.go) private var go
     @Environment(\.openURL) private var open
 
@@ -35,13 +37,22 @@ private struct Furnished: ViewModifier {
             .environment(\.photos, photos)
             .modifier(OwnSymbols(cards: plop.projects.cards))
             .environment(plop)
+            .alert(say("이 링크를 열까요?"), isPresented: $isAsking) {
+                Button(say("취소"), role: .cancel) {}
+                Button(say("열기")) { if let link { open(link) } }
+            } message: { Text(String((link?.absoluteString ?? "").prefix(120))) }
     }
+
+    private static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
 
     private var acts: Acts {
         let photos = photos
         return Acts(
-            open: { if let place = Place($0) { go(place) } else { open($0) } },
-            opens: { [Place.scheme, "http", "https", "mailto", "tel"].contains($0.scheme?.lowercased() ?? "") },
+            open: { url in
+                if let place = Place(url) { return go(place) }
+                if Self.isWeb(url) { open(url) } else { (link, isAsking) = (url, true) }
+            },
+            opens: { $0.scheme.map { !["file", "data", "javascript", "about"].contains($0.lowercased()) } ?? false },
             picture: { source, size in await photos.image(source, pixels: Int(max(size.width, size.height))) }
         )
     }

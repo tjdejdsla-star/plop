@@ -45,7 +45,7 @@ struct MemoDesk: View {
         DeskDoc(memo.title) {
             MemoSteps(memo: memo)
             DeskMore { menu(memo) }
-                .popup(Binding { panel != nil } set: { if !$0 { hand.drop() } }) { MemoPanel(memo: memo, deed: panel) }
+                .memoLater(id, hand)
         } main: {
             MemoDeskBody(memo: memo)
         } dock: {
@@ -61,7 +61,6 @@ struct MemoDesk: View {
     }
 
     /// 메뉴 옆에 띄울 판. 고치기는 판이 아니라 그 자리에서 한다.
-    private var panel: ThreadDeed.Kind? { hand.deed(on: id).flatMap { $0 == .note ? nil : $0 } }
 
     private func menu(_ memo: Memo) -> [[MenuItem]] {
         let ask = isAsking
@@ -102,7 +101,7 @@ private struct MemoDeskBody: View {
         if let said, bare(said) != bare(memo.title) {
             Text(said).lineSpacing(6).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 14)
         }
-        if !shows.isEmpty { MemoFiles(shows: shows).padding(.top, 14) }
+        if memo.files.contains(where: { $0.media != nil }) { MemoFiles(files: memo.files).padding(.top, 14) }
         facts
         thought
         if memo.state != .applied { ideas }
@@ -116,7 +115,6 @@ private struct MemoDeskBody: View {
 
     private var said: String? { memo.said ?? memo.note }
     private func bare(_ text: String) -> String { text.filter { !$0.isWhitespace && $0 != "." } }
-    private var shows: [Show] { memo.files.compactMap { file in file.media.map { Show(file.kind, $0, name: file.name) } } }
 
     /// 주고받은 말은 따로 있어 기록에서는 뺀다.
     private var past: [Memo.Entry] {

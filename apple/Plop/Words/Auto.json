@@ -28,7 +28,6 @@
   "plop 이 쓸 지시 보기": "See the instructions plop will use",
   "plop 이 쓸 지시 접기": "Hide the instructions plop will use",
   "plop 이 짜는 중이에요": "plop is planning it",
-  "‘%@’에서 온 신호도 다음부터 먼저 물어볼까요?": "Ask first about signals from “%@” from now on?",
   "건너뛰었어요": "Skipped",
   "계속": "No limit",
   "고치기": "Edit",
@@ -134,6 +133,7 @@
   "예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘": "Example: every weekday morning, pick out emails from my family and tell me who asked what",
   "예약": "Scheduled",
   "예약 지우기": "Delete schedule",
+  "예약을 삭제할까요?": "Delete this schedule?",
   "예약하기": "Schedule",
   "이 기능은 이제 없어요": "This feature is gone",
   "이 예약은 이제 없어요": "This schedule is gone",
@@ -174,5 +174,7 @@
   "한 번": "Once",
   "한 스레드에 이어서": "Keep one thread",
   "할 일": "What to do",
-  "했어요": "Done"
+  "했어요": "Done",
+  "‘%@’ 빼기": "Remove “%@”",
+  "다음부터는 이곳에서 온 신호도 먼저 물어요.": "From now on, signals from here ask you first."
 }

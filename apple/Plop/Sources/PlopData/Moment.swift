@@ -33,10 +33,11 @@ public enum Moment {
 
     public static func time(_ date: Date) -> String { date.formatted(.dateTime.hour().minute()) }
 
-    /// 대화 사이의 때: 오늘 09:10, 10월 14일(수) 11:10.
-    public static func mark(_ date: Date, now: Date = .now) -> String {
+    /// 대화 사이의 때: 오늘 9:10, 10월 14일(수) 11:10. 지난 대화에서는 시각을 두 자리로 맞춘다(09:10).
+    public static func mark(_ date: Date, isPadded: Bool = false, now: Date = .now) -> String {
         let day = near(date, now) ?? say("\(short(date, now: now))(\(date.formatted(.dateTime.weekday(.abbreviated))))")
-        return "\(day) \(clock(date))"
+        let time = clock(date)
+        return "\(day) \(!isPadded && time.hasPrefix("0") ? String(time.dropFirst()) : time)"
     }
 
     private static func near(_ date: Date, _ now: Date) -> String? {

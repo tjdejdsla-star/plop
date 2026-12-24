@@ -8,20 +8,22 @@ struct Tray: View {
     let pen: Pen
     /// 하던 일에 바로 끼워 넣기로 했나.
     var showsNow = false
-    /// 붙인 것도 여기에 놓나. Mac 의 쓰는 칸은 글과 한 판에 담는다.
-    var showsFiles = true
+    /// 붙인 것의 줄을 옆으로 들이는 만큼. 없으면 놓지 않는다. Mac 의 쓰는 칸은 글과 한 판에 담는다.
+    var filesInset: CGFloat? = 0
+    /// 답하려는 말을 옆으로 들이는 만큼.
+    var citedInset: CGFloat = 6
 
     var body: some View {
         if pen.cited != nil || hasFiles || !chips.isEmpty {
             VStack(alignment: .leading, spacing: Space.small) {
-                if hasFiles { FilesStrip(pen: pen) }
+                if hasFiles { FilesStrip(pen: pen).padding(.horizontal, filesInset) }
                 if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } }.padding(.horizontal, 6) }
-                if let cited = pen.cited { quote(cited).padding(.horizontal, 6) }
+                if let cited = pen.cited { quote(cited).padding(.horizontal, citedInset) }
             }
         }
     }
 
-    private var hasFiles: Bool { showsFiles && pen.hasFiles }
+    private var hasFiles: Bool { filesInset != nil && pen.hasFiles }
 
     private func quote(_ words: String) -> some View {
         HStack(spacing: Space.small) {
@@ -82,6 +84,16 @@ struct Tray: View {
             .buttonStyle(.plain)
             .accessibilityLabel(chip.words)
             .accessibilityHint(say("누르면 빼요"))
+        }
+    }
+}
+
+extension Target {
+    /// 아이폰의 아래 탭 위에 늘 있는 칸인가. 그 위의 줄은 화면 끝까지 간다.
+    var isDocked: Bool {
+        switch self {
+        case .home, .new, .room: !isMac
+        default: false
         }
     }
 }

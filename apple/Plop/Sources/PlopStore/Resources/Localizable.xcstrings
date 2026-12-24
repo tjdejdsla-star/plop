@@ -723,6 +723,16 @@
         }
       }
     },
+    "받는 중에 연결이 끊겼어요. 다시 눌러 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection dropped while downloading. Tap again."
+          }
+        }
+      }
+    },
     "방금 새로 받았어요": {
       "localizations": {
         "en": {
@@ -1127,6 +1137,16 @@
         }
       }
     },
+    "이 파일을 열 권한이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You don’t have permission to open this file"
+          }
+        }
+      }
+    },
     "이 폰과 컴퓨터의 연결이 끊겼어요. 다시 이어 주세요.": {
       "localizations": {
         "en": {
@@ -1269,6 +1289,16 @@
         }
       }
     },
+    "지금은 Mac 에 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac can’t be reached right now"
+          }
+        }
+      }
+    },
     "지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.": {
       "localizations": {
         "en": {
@@ -1365,6 +1395,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sent as text only"
+          }
+        }
+      }
+    },
+    "파일을 받지 못했어요. 잠시 뒤에 다시 해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t get the file. Try again in a moment."
+          }
+        }
+      }
+    },
+    "파일이 너무 커서 앱에서 못 열어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too big to open here"
+          }
+        }
+      }
+    },
+    "파일이 너무 커서 앱에서 못 열어요. Mac 에서 열어 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too big to open here. Open it on the Mac."
+          }
+        }
+      }
+    },
+    "파일이 없어요. 옮겨졌거나 지워졌어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is gone. It was moved or deleted."
           }
         }
       }

@@ -60,7 +60,7 @@ private struct DrawerMore: View {
         let memos = plop.memos.counts
         DrawerRow(say("메모"), .memo, count: memos.fresh + memos.out) { stand(.memos) }
         DrawerRow(say("만든 것"), .made, count: plop.work.outcomes.count { $0.isFresh && ($0.file != nil || $0.thumb != nil) }) { stand(.made) }
-        DrawerRow(say("자동화"), .auto, count: broken) { stand(.auto(.bookings)) }.task { await plop.auto.addons.watch() }
+        DrawerRow(say("자동화"), .auto, count: broken) { stand(.auto(.last)) }.task { await plop.auto.addons.watch() }
         if let use = DrawerUse(plop.settings.usage) {
             DrawerUsage(use: use)
         } else {

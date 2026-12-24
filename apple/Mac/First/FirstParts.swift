@@ -96,9 +96,6 @@ struct FirstWait: View {
 struct FirstEngine: View {
     let engine: PlopData.Engine
     let plop: Plop
-    /// AI 가 하나도 없을 때의 큰 줄. 이으면 무엇을 쓰는지 말한다.
-    var isTall = false
-    @Environment(\.openURL) private var open
 
     var body: some View {
         HStack(spacing: 12) {
@@ -108,7 +105,7 @@ struct FirstEngine: View {
             tail
         }
         .padding(.horizontal, 16)
-        .frame(height: isTall ? 66 : 50)
+        .frame(height: 50)
     }
 
     private var isLocal: Bool { engine.ai == .local }
@@ -118,14 +115,6 @@ struct FirstEngine: View {
         case .ready: return engine.line.map(Self.bare)
         case .signIn: return say("로그인 필요")
         case .install, .missing: break
-        }
-        if isTall {
-            switch engine.ai {
-            case .claude: return say("Claude 구독")
-            case .codex: return say("ChatGPT 구독")
-            case .gemini: return say("Gemini · Google 계정")
-            case .local: return say("구독 없이 써요 · 조금 느려요")
-            }
         }
         return isLocal ? say("LM Studio 를 깔면 구독 없이 써요") : engine.line.map(Self.bare) ?? say("깔려 있지 않아요")
     }
@@ -141,7 +130,7 @@ struct FirstEngine: View {
             }
             .foregroundStyle(Tone.faint)
         } else if isLocal {
-            FirstButton(words: say("알아보기")) { if let page = URL(string: "https://lmstudio.ai") { open(page) } }
+            FirstLocal()
         } else if engine.isBusy {
             FirstWait(words: engine.link == .install ? say("설치 중") : engine.ai == .codex ? say("ChatGPT 앱에서 로그인해 주세요") : say("기다리는 중"))
         } else {
@@ -149,6 +138,59 @@ struct FirstEngine: View {
                 plop.connect(engine: engine.id, engine.fix ?? (engine.link == .signIn ? .login : .install))
             }
         }
+    }
+}
+
+/// AI 가 하나도 없을 때의 큰 줄. 이으면 무엇을 쓰는지 말한다. 이 컴퓨터에 아직 없는 것도 줄은 있다.
+struct FirstStarter: View {
+    let ai: AI
+    let engine: PlopData.Engine?
+    let plop: Plop
+
+    var body: some View {
+        HStack(spacing: 12) {
+            EngineDot(ai.dot, side: 10).accessibilityHidden(true)
+            FirstWords(title: title, sub: engine?.link == .signIn ? say("로그인 필요") : sub)
+            Spacer(minLength: 8)
+            if ai == .local {
+                FirstLocal()
+            } else if engine?.isBusy == true {
+                FirstWait(words: way == .login ? say("기다리는 중") : say("설치 중"))
+            } else {
+                FirstButton(words: engine?.fixLabel ?? (way == .login ? say("로그인") : say("설치"))) { plop.connect(engine: engine?.id ?? ai.rawValue, way) }
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 66)
+    }
+
+    private var way: API.EngineAct { engine?.fix ?? (engine?.link == .signIn ? .login : .install) }
+
+    /// Gemini 는 Antigravity 를 깔아 쓴다. 무엇을 까는지 이름으로 말한다.
+    private var title: String {
+        switch ai {
+        case .gemini: "Antigravity"
+        case .local: say("내 Mac 안의 AI")
+        default: ai.name
+        }
+    }
+
+    private var sub: String {
+        switch ai {
+        case .claude: say("Claude 구독")
+        case .codex: say("ChatGPT 구독")
+        case .gemini: say("Gemini · Google 계정")
+        case .local: say("구독 없이 써요 · 조금 느려요")
+        }
+    }
+}
+
+/// 내 컴퓨터에서 도는 AI 는 프로그램부터 깔아야 한다.
+private struct FirstLocal: View {
+    @Environment(\.openURL) private var open
+
+    var body: some View {
+        FirstButton(words: say("알아보기")) { if let page = URL(string: "https://lmstudio.ai") { open(page) } }
     }
 }
 

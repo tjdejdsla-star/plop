@@ -22,6 +22,7 @@ public struct AutoView: View {
                 content.id(part).transition(.opacity)
             }
             .animation(Move.small, value: part)
+            .onChange(of: part, initial: true) { Place.Auto.last = part }
             .bottomBar { AskBar() }
         } tail: {
             switch part {
@@ -49,6 +50,12 @@ public struct AutoView: View {
 }
 
 extension Place.Auto {
+    /// 마지막으로 보던 칸. 서랍에서 다시 열면 거기부터.
+    static var last: Self {
+        get { UserDefaults.standard.string(forKey: "auto.part").flatMap(Self.init) ?? .bookings }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "auto.part") }
+    }
+
     var name: String {
         switch self {
         case .bookings: say("예약")

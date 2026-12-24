@@ -13,10 +13,6 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case outside
     /// Mac: 메뉴 막대에서 보낸 말의 답을 그 창에서 받기.
     case bar
-    /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
-    case pass
-    /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
-    case models
     /// 아이폰 프로젝트 목록에서 찾던 이름이나 빈 화면의 단추로 바로 만들기. Mac 은 만들 때 폴더나 저장소에 묶기.
     case maker
     /// Mac: 첫 실행의 "아이폰 잇기"와 "macOS 의 허용", 한 줄 창을 부르는 글쇠.
@@ -27,6 +23,12 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case touch
     /// 폰에서 보는 Mac 화면의 "더 보기"(글 붙여 넣기와 가져오기, 화질)와, 뜬 허용 창을 크게 여는 것.
     case screen
+    /// 메모의 "찾아 온 것" 아래에 전에 담은 것을 접어 두기.
+    case tips
+    /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
+    case pass
+    /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
+    case models
 
     private static let chosen: Set<Self> = []
 

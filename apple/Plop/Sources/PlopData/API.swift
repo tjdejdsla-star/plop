@@ -186,6 +186,16 @@ public struct JobPage: Readable {
     /// 끝난 일이면 결과 카드. 대화 속의 것과 같다.
     public var finish: Finish?
 
+    /// 지금 읽을 수 있는 글. 결과가 아직 없으면 멈춘 까닭이나 지금 하는 것.
+    public var words: String? {
+        if let result { return result }
+        return switch job.phase {
+        case .waiting(let why), .failed(let why): why
+        case .working(let now): now
+        case .sorting, .asking, .done, .canceled: nil
+        }
+    }
+
     public init?(_ json: JSON) {
         guard let job = Job(json) else { return nil }
         self.job = job

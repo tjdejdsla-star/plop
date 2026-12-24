@@ -1,6 +1,5 @@
 {
   "%@ 빼기": "Remove %@",
-  "%@로 두면 묻지 않고 해요": "With %@, it won't ask first",
   "AI 더 잇기": "Connect more AIs",
   "가지를 만들지 않아요": "No branch is made",
   "끝의 기준": "Done when",
@@ -35,7 +34,6 @@
   "일에 맞는 AI 를 plop 이 골라요": "plop picks the AI that fits",
   "자주 쓰는 말": "Saved phrases",
   "작업 폴더": "Working folder",
-  "정해 둔 대로": "Default",
   "최근 스크린숏": "Latest screenshot",
   "최근 스크린숏이 없어요": "No recent screenshot",
   "파일": "File",
@@ -166,5 +164,11 @@
   "앨범 이름을 너비에 맞추기": "Fit album names to the width",
   "앨범 이름을 시스템 글자 크기로 보기": "Show album names at the system text size",
   "최근 스크린샷 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent screenshots. Tap again to send them too",
-  "최근 사진 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent photos. Tap again to send them too"
+  "최근 사진 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent photos. Tap again to send them too",
+  "Super 포함": "Includes Super",
+  "각 설정": "Each its own",
+  "%lld개 스레드에 보내기": {
+    "one": "Send to %lld thread",
+    "other": "Send to %lld threads"
+  }
 }

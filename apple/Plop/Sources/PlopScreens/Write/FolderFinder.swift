@@ -136,7 +136,9 @@ struct FolderFinder: View {
                     Task { if await remember(nil, as: alias) { turn += 1 } }
                 }
             }
-            if isMac { FinderAccess(close: close) }
+            #if os(macOS)
+            FinderAccess(plop: plop, close: close)
+            #endif
         } label: {
             Image(systemName: keeps ? "pin.fill" : "ellipsis").font(.system(size: 16, weight: .semibold)).frame(width: Self.hit, height: Self.hit).contentShape(Rectangle())
         }
@@ -290,18 +292,20 @@ private struct FinderDoor: View {
     }
 }
 
+#if os(macOS)
 private struct FinderAccess: View {
+    let plop: Plop
     let close: () -> Void
-    @Environment(\.go) private var go
 
     var body: some View {
         Divider()
         Button(say("Mac 접근 권한"), systemImage: "lock") {
             close()
-            go(.settings(.permission, at: "/mac"))
+            DoorGuide.show(plop)
         }
     }
 }
+#endif
 
 /// Finder 에서 이번 말의 폴더를 고른다. 본체가 일해도 된다고 하는 폴더만 된다.
 func browseFolder(for pen: Pen, _ plop: Plop, _ spot: Nearby.Spot) {

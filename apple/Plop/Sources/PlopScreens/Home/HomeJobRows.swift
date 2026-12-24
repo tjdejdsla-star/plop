@@ -11,7 +11,7 @@ struct HomeJobRow: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: 14) {
-                HomeDrop(id: line.id, isGoing: line.mark == .running, radius: HomeDrop.one)
+                WaterSeat(line.id, radius: HomeDrop.one)
                     .opacity(line.isIdle ? 0.55 : 1)
                     .frame(width: 24, height: 24)
                 VStack(alignment: .leading, spacing: Space.tight) {
@@ -51,7 +51,7 @@ struct HomePileRow: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: 10) {
-                HomeDrop(id: pile.id, isGoing: pile.running > 0, radius: HomeDrop.many).frame(width: 24, height: 22)
+                WaterSeat(pile.id, radius: HomeDrop.many).frame(width: 24, height: 22)
                 VStack(alignment: .leading, spacing: Space.tight) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(pile.name).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
@@ -104,18 +104,8 @@ struct HomePileEnd: View {
     }
 }
 
-/// 줄 앞의 작은 물방울. 하는 중인 줄에는 큰 물방울에서 갈라져 나온 방울이 와서 앉는다.
-struct HomeDrop: View {
-    static let one = 8.4, many = 10.4
-
-    let id: Int
-    let isGoing: Bool
-    let radius: Double
-
-    var body: some View {
-        if isGoing { WaterSeat(id, radius: radius) } else { WaterDrop(radius: radius) }
-    }
-}
+/// 줄 앞에 앉는 작은 물방울의 크기. 맡기면 큰 물방울에서 갈라져 나와 앉고, 끝나면 돌아간다.
+enum HomeDrop { static let one = 8.4, many = 10.4 }
 
 private struct HomePress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

@@ -134,16 +134,16 @@ private struct FirstWords: View {
             SideNote(say("‘\(mac)’에 맡겼어요. 스레드와 결과는 그 컴퓨터의 plop 에 생겨요"), .mac)
         } else if plop.reach != .live {
             TailNote(say("이어지면 보내요"), .history).frame(maxWidth: .infinity, alignment: .trailing)
+        } else if let reply, !reply.text.isEmpty {
+            GrowingWords(live: live, text: reply.text, isDone: reply.isDone)
+                .textLook(.talk)
+                .padding(.horizontal, TalkSize.side)
+                .padding(.vertical, TalkSize.words)
+                .waterPlate()
+                .padding(.leading, -TalkSize.out)
+                .padding(.trailing, TalkSize.plop - TalkSize.out)
         } else {
-            Group {
-                if let reply, !reply.text.isEmpty { GrowingWords(live: live, text: reply.text, isDone: reply.isDone) } else { ThinkingDots().frame(minHeight: 20) }
-            }
-            .textLook(.talk)
-            .padding(.horizontal, TalkSize.side)
-            .padding(.vertical, TalkSize.words)
-            .waterPlate()
-            .padding(.leading, -TalkSize.out)
-            .padding(.trailing, TalkSize.plop - TalkSize.out)
+            WaitBubble()
         }
     }
 }

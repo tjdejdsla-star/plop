@@ -7,14 +7,15 @@ struct BubbleWords: View {
     /// 지난 대화는 스레드보다 줄이 조금 촘촘하다.
     var isClose = false
     @State private var isWhole = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
                 .transformEnvironment(\.lineSpacing) { if isClose { $0 = 4 } }
-                .type(.body).foregroundStyle(Tone.strong).lineLimit(isWhole || !isLong ? nil : 12)
+                .type(.body).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(isWhole || !isLong ? nil : 12)
             if isLong {
-                Button { isWhole.toggle() } label: {
+                Button { unfold { isWhole.toggle() } } label: {
                     Text(isWhole ? say("접기") : say("더 보기")).type(.sub, .semibold).foregroundStyle(Tone.muted).frame(minHeight: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

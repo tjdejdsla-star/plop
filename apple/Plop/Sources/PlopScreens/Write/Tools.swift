@@ -40,20 +40,18 @@ struct LevelButton: View {
     let isRoomy: Bool
 
     var body: some View {
-        ComposerMenu(say("권한 방식"), value: words) {
+        ComposerMenu(say("권한 방식"), value: pen.levelWords(base)) {
             LevelLines(pen: pen, plop: plop, base: base)
         } face: {
             HStack(spacing: 5) {
-                Glyph(.shield, pick(16, 18)).foregroundStyle((pen.level ?? base) == .full ? Tone.free : Tone.muted)
+                Glyph(.shield, pick(16, 18)).foregroundStyle(pen.isFree(base) ? Tone.free : Tone.muted)
                 if let level = pen.level, isRoomy { Text(level.title).type(.sub, .medium).foregroundStyle(Tone.text).lineLimit(1).fixedSize() }
             }
             .padding(.horizontal, pick(6, pen.level != nil && isRoomy ? 9 : 0))
         }
     }
 
-    private var base: Level { plop.settings.permission.value?.level(thread: thread, project: project, engine: pen.seat?.engine) ?? .basic }
-
-    private var words: String { "\((pen.level ?? base).title) · \(pen.level == nil ? say("기본값") : say("이번 요청만"))" }
+    private var base: Heritage { Heritage(pen, plop, thread: thread, project: project) }
 }
 
 /// 어디로 보낼 말인지(Mac). 첫 화면은 프로젝트를 메뉴에서 고르고, 스레드와 방은 보낼 곳을 고르는 창을 연다.
@@ -92,8 +90,8 @@ struct AimButton: View {
 
     private var words: String? {
         switch pen.target {
-        case .thread: say("이 스레드")
-        case .room: say("프로젝트 전체")
+        case .thread: pen.aimWords ?? say("이 스레드")
+        case .room(let name): pen.aimWords ?? (name.isEmpty ? say("전체") : say("프로젝트 전체"))
         case .home, .new, .job, .memo: nil
         }
     }
@@ -104,7 +102,7 @@ extension Target {
         switch self {
         case .home, .new: say("메시지 입력")
         case .thread: say("답장")
-        case .room(let name): say("\(name)에 메시지")
+        case .room(let name): name.isEmpty ? say("메시지 입력") : say("\(name)에 메시지")
         case .job: say("결과에 답장")
         case .memo: say("생각 덧붙이기")
         }

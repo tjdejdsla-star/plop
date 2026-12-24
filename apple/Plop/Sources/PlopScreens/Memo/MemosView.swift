@@ -185,6 +185,7 @@ private struct MemoList: View {
         }
         .animation(isCalm ? nil : Move.list, value: piles)
         .lively(piles)
+        .feel(opened)
         .refreshable { await plop.memos.page.reload() }
     }
 

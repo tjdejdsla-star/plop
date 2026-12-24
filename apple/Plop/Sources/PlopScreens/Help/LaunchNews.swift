@@ -64,7 +64,7 @@ private struct LaunchNews: ViewModifier {
     }
 
     private func crash() {
-        plop.tell(say("지난번에 멈췄어요"), say("기록 보기")) { plop.sendFeedback(open) }
+        plop.tell(say("지난번에 멈췄어요"), say("기록 보기"), isWay: true) { plop.sendFeedback(open) }
     }
 }
 

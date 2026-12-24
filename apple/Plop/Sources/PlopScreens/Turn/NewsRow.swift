@@ -15,6 +15,7 @@ struct NewsRow: View {
     let news: News
     @Environment(Plop.self) private var plop
     @State private var open = false
+    @Environment(\.unfold) private var unfold
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
@@ -69,7 +70,7 @@ struct NewsRow: View {
     }
 
     private func toggle() {
-        withAnimation(Move.small) { open.toggle() }
+        unfold { open.toggle() }
         plop.read(news)
     }
 }
