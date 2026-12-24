@@ -87,6 +87,8 @@ struct SeatLines: View {
     private static let most = 6
     /// 이보다 묵으면 다시 묻는다(초).
     private static let old: TimeInterval = 60
+    /// 빈 답은 닿지 못한 것일 수 있어 이만큼만 믿는다(초).
+    private static let empty: TimeInterval = 5
 
     private(set) var folders: [WorkFolder] = []
     /// 일을 시작할 수 있는 곳. 자세히 볼 때만 받는다.
@@ -104,7 +106,7 @@ struct SeatLines: View {
         asked = (spot, .now)
         let new = await plop.folders("", project: spot.project, thread: spot.thread)
         guard asked?.spot == spot else { return }
-        if new.isEmpty { asked = nil }
+        if new.isEmpty { asked = (spot, .now - Self.old + Self.empty) }
         folders = Array(new.prefix(Self.most))
         if plop.settings.depth == .pro { starts = await plop.starts() }
     }
