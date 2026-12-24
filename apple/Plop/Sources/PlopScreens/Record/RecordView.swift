@@ -65,7 +65,7 @@ struct RecordList: View {
         }
         .scrollTargetLayout()
         .padding(.top, 10)
-        .padding(.bottom, pick(18, 15))
+        .padding(.bottom, pick(18, 8))
         .talkWidth()
     }
 
