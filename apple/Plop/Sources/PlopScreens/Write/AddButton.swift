@@ -74,7 +74,11 @@ struct AddButton: View {
     private func takeShots() { clip.takeLastShot() }
     #else
     private var face: some View {
-        GlassButton(.plus, say("사진·파일 붙이기"), filled: isOpen) { isOpen.toggle() }
+        GlassButton(.plus, say("사진·파일 붙이기"), filled: isOpen) {
+            // 글자판을 둔 채 펴면 좁은 틈에 카드가 끼인다
+            pen.isTyping = false
+            isOpen.toggle()
+        }
             .keyboardShortcut(pen.isTyping ? KeyboardShortcut("a", modifiers: [.command, .shift]) : nil)
             .popup($isOpen, .over) {
                 PlusCard(isFull: pen.room == 0, more: more { isOpen = false }) { choose($0) }
@@ -85,9 +89,7 @@ struct AddButton: View {
         isOpen = false
         switch act {
         case .camera: picker = .camera
-        case .photos:
-            pen.isTyping = false
-            picker = .photos
+        case .photos: picker = .photos
         case .files: picker = .files
         case .record: record()
         case .folder: find(frame)

@@ -30,7 +30,8 @@ public struct ResultView: View {
                 page(outcome)
             }
         }
-        .task(id: outcome?.isFresh) { if outcome?.isFresh == true { plop.seen(job: job) } }
+        // 결과마다 처음 열 때 한 번. 옆에 띄워 둔 채 "안 읽음으로"를 고르면 그대로 남아야 한다
+        .task(id: outcome?.id) { if outcome?.isFresh == true { plop.seen(job: job) } }
         // 시안을 골랐으면 할 일이 끝났다
         .onChange(of: outcome?.drafts == nil ? 0 : plop.work.drafting(job).done) { was, now in if now > was { leave?() } }
     }
@@ -75,6 +76,7 @@ public struct ResultView: View {
                     ResultTalk(thread: thread, target: .job(job), said: said, plop: plop) { reader.scrollTo(ResultTalk.end, anchor: .bottom) }.padding(.top, 18)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .padding(.horizontal, pick(0, 2))
             .animation(Move.small, value: links)
             .onChange(of: story) {
@@ -180,7 +182,7 @@ private struct ResultBody: View {
                 if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
             }
             if let doc {
-                DocInline(show: doc, told: [page.job.title, page.finish?.head ?? outcome?.line].compactMap(\.self)).padding(.top, 4)
+                DocInline(show: doc, told: page.finish?.head ?? outcome?.line).padding(.top, 4)
             }
         }
     }

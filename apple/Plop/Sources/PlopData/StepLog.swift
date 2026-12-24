@@ -31,7 +31,8 @@ public struct StepLog: Readable, Identifiable {
 extension JobPage.Note {
     static func list(_ json: JSON) -> [Self] {
         json.list.enumerated().compactMap { index, note in
-            note["t"].line.map { Self(id: index, text: $0, at: note["at"].date, step: note["step"].int) }
+            let allowed = note["t"].text.flatMap(Allowed.what)
+            return (allowed ?? note["t"].line).map { Self(id: index, text: $0, at: note["at"].date, step: note["step"].int, isAllowed: allowed != nil) }
         }
     }
 }

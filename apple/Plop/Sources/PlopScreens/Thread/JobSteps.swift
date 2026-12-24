@@ -28,17 +28,24 @@ private struct Stage: Identifiable {
     struct Note: Identifiable {
         var id: Int
         var at: String?
-        var text: String
+        /// 남긴 말. 허용한 것이면 비어 있다.
+        private var words = ""
         /// 물어보지 않고 허용한 것들을 묶은 줄이면 하나하나 무엇이었는지.
-        var allowed: [String] = []
+        private(set) var allowed: [String] = []
+
+        var text: String { allowed.isEmpty ? words : say("자동으로 허용한 것 \(allowed.count)개") }
+
+        init(id: Int, at: String?, text: String) { (self.id, self.at, words) = (id, at, text) }
+
+        init(_ note: JobPage.Note) {
+            (id, at) = (note.id, note.at.map(Moment.clock))
+            if note.isAllowed { allowed = [note.text] } else { words = note.text }
+        }
 
         /// 이어진 허용은 한 줄로 묶는다.
         static func list(_ notes: [Note]) -> [Note] {
             notes.reduce(into: []) { out, note in
-                guard let what = Allowed.what(note.text) else { return out.append(note) }
-                if out.last?.allowed.isEmpty ?? true { out.append(Note(id: note.id, at: note.at, text: "")) }
-                out[out.count - 1].allowed.append(what)
-                out[out.count - 1].text = say("자동으로 허용한 것 \(out[out.count - 1].allowed.count)개")
+                if note.allowed.isEmpty || out.last?.allowed.isEmpty ?? true { out.append(note) } else { out[out.count - 1].allowed += note.allowed }
             }
         }
     }
@@ -48,7 +55,7 @@ private struct Stage: Identifiable {
             return phases.map { phase in
                 Stage(
                     id: phase.id, title: phase.name, state: phase.isNow ? .now : phase.isDone ? .done : .ahead, meta: phase.took, about: phase.about,
-                    notes: Note.list(phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) }))
+                    notes: phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) })
             }
         }
         let steps = page.job.steps
@@ -59,7 +66,7 @@ private struct Stage: Identifiable {
             let notes = log.flatMap { $0.notes.isEmpty ? nil : $0.notes } ?? page.notes.filter { ($0.step ?? now) == index }
             return Stage(
                 id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error ?? log?.error, about: log?.summary, task: log?.body,
-                now: log?.now, inner: log?.inner ?? step.inner, notes: Note.list(notes.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) }),
+                now: log?.now, inner: log?.inner ?? step.inner, notes: Note.list(notes.map(Note.init)),
                 job: step.canEdit ? step.job : nil, worker: worker, round: step.round)
         }
     }
@@ -119,7 +126,7 @@ struct JobSteps: View {
         let done = stages.count { $0.state == .done }
         let current = stages.first { [.now, .mine, .failed].contains($0.state) } ?? stages.first { $0.state == .ahead }
         return VStack(alignment: .leading, spacing: 12) {
-            Steps(done: done, of: stages.count, now: page.job.phase.hasResult ? .none : page.job.phase.isOver ? .still : .moving, height: 4)
+            Steps(done: done, of: stages.count, now: page.job.phase.hasResult || current?.state != .now ? .none : page.job.phase.isOver ? .still : .moving, height: 4)
             HStack(spacing: Space.small) {
                 Text(current?.title ?? (page.job.phase.isOver ? say("완료") : say("마무리 중"))).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
@@ -276,7 +283,7 @@ private struct StageInside: View {
                 }
             }
             if !stage.inner.isEmpty, !stage.notes.isEmpty { Hairline() }
-            ForEach(stage.notes) { note in if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) } }
+            ForEach(stage.notes) { LogEntry(note: $0) }
             if stage.notes.isEmpty, stage.state == .now, let now = stage.now ?? now { Text(now).type(.sub).foregroundStyle(Tone.muted) } else if isBare { Text(empty).type(.sub).foregroundStyle(Tone.faint) }
         }
         .textSelection(.enabled)
@@ -295,6 +302,31 @@ private struct StageInside: View {
         case .done: say("단계 완료")
         default: say("아직 남은 기록이 없어요")
         }
+    }
+}
+
+/// 하는 동안 남긴 말을 단계를 가리지 않고 새것부터. 하나뿐이면 단계 아래에 이미 보이므로 모으지 않는다.
+struct JobNotes: View {
+    private let notes: [Stage.Note]
+
+    var count: Int { notes.count }
+
+    init?(_ page: JobPage) {
+        guard page.notes.count > 1 else { return nil }
+        notes = Stage.Note.list(page.notes.suffix(12).reversed().map(Stage.Note.init))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { ForEach(notes) { LogEntry(note: $0) } }.textSelection(.enabled)
+    }
+}
+
+/// 남긴 말 하나. 허용한 것들을 묶은 줄은 펼쳐진다.
+private struct LogEntry: View {
+    let note: Stage.Note
+
+    var body: some View {
+        if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) }
     }
 }
 

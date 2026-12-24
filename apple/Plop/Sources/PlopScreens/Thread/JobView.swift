@@ -43,7 +43,7 @@ private struct JobPaper: View {
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
                 if let finish = page.finish, page.job.phase.hasResult { ResultCard(finish, in: page.thread).padding(.top, 18) }
                 JobSteps(page: page, plop: plop)
-                JobTrail(page: page, plop: plop).padding(.top, 10)
+                JobTrail(page: page, plop: plop)
             }
             .padding(.horizontal, pick(0, 2))
         }
@@ -71,7 +71,8 @@ private struct JobTop: View {
             HStack(spacing: 10) {
                 state
                 Spacer(minLength: Space.small)
-                change
+                // 여러 일로 나눠 하는 큰 일은 단계마다 바꾼다
+                if job.isLarge { dot } else { change }
             }
             Text(job.title).type(.big).foregroundStyle(Tone.strong).textSelection(.enabled).accessibilityAddTraits(.isHeader).padding(.top, 14)
             if let worker = job.worker ?? job.pick?.worker {
@@ -79,13 +80,16 @@ private struct JobTop: View {
                     .type(.sub).foregroundStyle(Tone.faint).padding(.top, 6)
             }
             if let project = job.project { Text(project).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 5) }
-            if let used = job.used ?? job.estimate {
+            if !hasFailed, let used = job.used ?? job.estimate {
                 Text(used).type(.sub).monospacedDigit().foregroundStyle(Tone.trace).contentTransition(.numericText()).padding(.top, 3)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, pick(0, -4))
     }
+
+    /// 멈춘 일에는 쓴 양을 적지 않는다. 아래의 멈춘 까닭이 먼저다.
+    private var hasFailed: Bool { if case .failed = job.phase { true } else { false } }
 
     private var state: some View {
         HStack(spacing: 6) {
@@ -98,10 +102,14 @@ private struct JobTop: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder private var dot: some View {
+        if let ai = job.worker?.ai ?? job.pick?.worker?.ai { EngineDot(ai.dot, side: 7) }
+    }
+
     private var change: some View {
         Button { go(.seat(job.id, again: job.phase.isOver)) } label: {
             HStack(spacing: 6) {
-                if let ai = job.worker?.ai ?? job.pick?.worker?.ai { EngineDot(ai.dot, side: 7).accessibilityHidden(true) }
+                dot.accessibilityHidden(true)
                 Text(say("AI 바꾸기")).type(.tag, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Glyph(.next, 10, .semibold).foregroundStyle(Tone.trace)
             }

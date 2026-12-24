@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 맨 아래의 "기록" 한 줄. 펼치면 맡긴 말, 왜 이 AI 인지, 쓴 것, 쓴 도구와 고친 파일이 나온다.
+/// 맨 아래의 "기록" 한 줄. 펼치면 하는 동안 남긴 말, 맡긴 말, 왜 이 AI 인지, 쓴 것, 쓴 도구와 고친 파일이 나온다.
 struct JobTrail: View {
     let page: JobPage
     let plop: Plop
@@ -11,11 +11,12 @@ struct JobTrail: View {
     @Environment(\.unfold) private var unfold
 
     var body: some View {
+        let notes = JobNotes(page)
         VStack(alignment: .leading, spacing: 0) {
-            Hairline()
             Button { unfold { isOpen.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(say("기록")).type(.sub, .semibold).foregroundStyle(Tone.faint)
+                    if let notes { Text(verbatim: "\(notes.count)").type(.aside).monospacedDigit().foregroundStyle(Tone.faint) }
                     Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
                     Spacer(minLength: 0)
                 }
@@ -25,8 +26,17 @@ struct JobTrail: View {
             .buttonStyle(.plain)
             .feel(isOpen)
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
-            if isOpen { JobRecord(page: page, plop: plop).padding(.bottom, 8).transition(.opacity) }
+            if isOpen {
+                VStack(alignment: .leading, spacing: 18) {
+                    notes
+                    JobRecord(page: page, plop: plop)
+                }
+                .padding(.bottom, 8)
+                .transition(.opacity)
+            }
         }
+        .padding(.top, 10)
+        .overlay(alignment: .top) { Hairline() }
     }
 }
 

@@ -66,7 +66,7 @@ extension Matches {
             MatchGroup("results", say("끝난 일"), results.filter { $0.kind == .plop && $0.memo == nil }.prefix(6).map(result)),
             MatchGroup("memos", say("메모"), near.memos.prefix(6).map { Match(id: "memo:\($0.id)", title: $0.title, look: .icon(.memo), deed: .go(.memo($0.id)), side: $0.project) }
                 + results.filter { $0.memo != nil }.prefix(6).map(result)),
-            MatchGroup("auto", say("자동화"), near.bookings.prefix(6).map(auto)),
+            MatchGroup("auto", say("자동화"), near.bookings.prefix(6).map(auto) + near.addons.prefix(6).map(own)),
             MatchGroup("commands", say("명령"), commands.filter { sift?.finds($0.hay) ?? false }.map(command)),
             MatchGroup("settings", say("설정"), items.prefix(6).map(item)),
             MatchGroup("files", say("파일"), root.map { root in spots.prefix(15).map { spot($0, root) } } ?? []),
@@ -93,6 +93,10 @@ extension Matches {
 
     private static func auto(_ one: Booking) -> Match {
         Match(id: "booking:\(one.id)", title: one.title, sub: one.when, look: .icon(.cycle), deed: .go(.booking(one.id)), side: one.project)
+    }
+
+    private static func own(_ one: Addon) -> Match {
+        Match(id: "addon:\(one.id)", title: one.name, look: .icon(.cycle), deed: .go(.addon(one.id)))
     }
 
     private static func item(_ one: SettingItem) -> Match {

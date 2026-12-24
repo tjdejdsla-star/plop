@@ -60,11 +60,9 @@ extension ShowView {
                     Button { isComparing.toggle() } label: { Text(say("전후 비교")).padding(6) }.buttonStyle(DeskStyle(chosen: isComparing))
                 }
                 turns(origin)
-                if Novel.foot.isIn {
-                    DeskButton(.share, say("저장하거나 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
-                    let groups = menu(origin, points: false)
-                    if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
-                }
+                DeskButton(.share, say("저장하거나 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
+                let groups = menu(origin, points: false)
+                if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
             }
         }
     }

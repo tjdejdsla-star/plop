@@ -242,8 +242,11 @@ struct ThreadDesk: View {
         }
     }
 
+    /// 나중에 하기로 미룬 동안에는 카드를 꺼내지 않는다.
+    private var turn: Turn? { chat.chat.flatMap { $0.later == nil ? Turn($0) : nil } }
+
     private var talk: some View {
-        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
+        DeskTalk(.thread(chat.id), turn: turn, turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
             // 날짜 줄은 그리지 않는데 두면 사이가 한 번 더 벌어진다
@@ -258,7 +261,8 @@ struct ThreadDesk: View {
         let project = chat.chat?.project
         let ai = chat.chat?.worker ?? plop.threads.bench.value?.first { $0.id == chat.id }?.worker?.ai
         return DeskName(chat.chat?.title ?? "", ai: ai, hasDot: true) {
-            DeskWord(.detail, say("자세히 보기")) { go(chat.going.map(Place.job) ?? chat.lastJob.map(Place.result) ?? .folder("", in: "thread:\(chat.id)")) }
+            // 결과는 옆 칸에 이미 보인다. 단계와 기록까지 있는 일의 화면을 연다
+            DeskWord(.detail, say("자세히 보기")) { go((chat.going ?? chat.lastJob).map(Place.job) ?? .folder("", in: "thread:\(chat.id)")) }
             if let project {
                 DeskWord(.memo, say("프로젝트 메모")) { go(.room(project, .note)) }
             }

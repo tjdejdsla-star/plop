@@ -156,10 +156,10 @@ struct InlineReading {
 
     @Test func links_and_bare_addresses() {
         #expect(line("[이름](https://a.com/b) 끝") == "[이름](https://a.com/b) 끝")
-        #expect(line("https://example.com/path를 보세요.") == "[example.com/path](https://example.com/path)를 보세요.")
-        #expect(line("(https://a.com/b_(c))") == "([a.com/b_(c)](https://a.com/b_(c)))")
+        #expect(line("https://example.com/path를 보세요.") == "[https://example.com/path](https://example.com/path)를 보세요.")
+        #expect(line("(https://a.com/b_(c))") == "([https://a.com/b_(c)](https://a.com/b_(c)))")
         #expect(line("mail@example.com 으로") == "[mail@example.com](mailto:mail@example.com) 으로")
-        #expect(line("<https://a.com>") == "[a.com](https://a.com)")
+        #expect(line("<https://a.com>") == "[https://a.com](https://a.com)")
         #expect(line("**[굵은 링크](https://a.com)**") == "[<b>굵은 링크</b>](https://a.com)")
     }
 
