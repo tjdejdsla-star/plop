@@ -50,7 +50,8 @@ struct TipList: View {
 
     private func head(_ page: TipPage) -> some View {
         HStack(alignment: .top, spacing: Space.medium) {
-            Text(say("plop 이 날마다 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요."))
+            Text(page.morning.map { say("plop 이 매일 아침 \($0) 에 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요.") }
+                ?? say("plop 이 날마다 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요."))
                 .type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             GlassButton(page.isBusy ? say("찾는 중") : say("지금 찾기"), size: .small) { plop.findTips() }.disabled(page.isBusy)
@@ -59,7 +60,8 @@ struct TipList: View {
 
     private func none(_ page: TipPage) -> String {
         if !word.isEmpty { return say("‘\(word)’에 맞는 것이 없어요") }
-        return page.isBusy ? say("찾고 있어요. 다 찾으면 여기에 둘게요.") : say("새로 찾아 온 것이 없어요. 다시 찾아볼게요.")
+        if page.isBusy { return say("찾고 있어요. 다 찾으면 여기에 둘게요.") }
+        return page.morning == nil ? say("새로 찾아 온 것이 없어요. 다시 찾아볼게요.") : say("새로 찾아 온 것이 없어요. 아침에 다시 찾아볼게요.")
     }
 }
 
@@ -122,13 +124,13 @@ private struct TipCard: View {
             .accessibilityHint(say("원본 열기"))
             if let step = tip.step { trial(step).padding(.top, Space.medium) }
             Pills {
-                GlassButton(say("관심 없음")) { plop.hide(tip: tip) }
-                if !isKept { GlassButton(say("담기"), nil, .main) { plop.keep(tip: tip) } }
+                GlassButton(say("관심 없음"), size: .answer) { plop.hide(tip: tip) }
+                if !isKept { GlassButton(say("담기"), nil, .main, size: .answer) { plop.keep(tip: tip) } }
             }
             .padding(.top, 14)
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
-        .plate()
+        .floats()
     }
 
     /// 해 본다면 무엇부터. 바로 시켜 볼 수도 있다.

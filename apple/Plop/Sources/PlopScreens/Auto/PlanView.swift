@@ -50,7 +50,7 @@ private struct PlanAsk: View {
             Text(say("어떤 기능이 있으면 좋을까요?")).type(.sub, .medium).foregroundStyle(Tone.faint).padding(.bottom, 8)
             BookingWords(text: $text, isTyping: $isTyping, hint: say("예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘"), least: 3)
             if plan == nil || plan?.error != nil {
-                GlassButton(isAsking ? say("보내는 중") : say("plop 에게 짜 달라기"), nil, .main, size: .big, wide: true, action: ask)
+                GlassButton(isAsking ? say("보내는 중") : say("plop 에게 짜 달라기"), nil, .main, size: .mid, wide: true, action: ask)
                     .disabled(said.count < 5 || isAsking)
                     .padding(.top, 14)
             }
@@ -139,7 +139,7 @@ private struct PlanBody: View {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     ForEach(Array(plan.acts.filter { $0.id != "drop" }.enumerated().reversed()), id: \.element.id) { i, act in
-                        GlassButton(act.label, nil, i == 0 ? .main : .plain, size: .big, wide: true) { press(act) }
+                        GlassButton(act.label, nil, i == 0 ? .main : .plain, size: .mid, wide: true) { press(act) }
                     }
                 }
                 if let drop = plan.acts.first(where: { $0.id == "drop" }) {

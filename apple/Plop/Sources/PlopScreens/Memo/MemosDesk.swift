@@ -39,7 +39,7 @@ struct MemosDesk: View {
         .onChange(of: Source(page: plop.memos.page.value, tips: plop.memos.tips.value, word: word), initial: true) { _, now in
             stacks = MemoStacks(now.page, now.tips, word: now.word)
         }
-        .picks(among: stacks.places, when: plop.memos.page.value != nil)
+        .picks(among: stacks.places)
     }
 
     private var menu: [[MenuItem]] {
@@ -146,6 +146,8 @@ struct MemoStacks: Equatable {
         applied = all.filter { $0.state == .applied }
         folded = all.filter { $0.state == .folded }
         (found, hidden) = (sifted(tips?.fresh), sifted(tips?.hidden))
+        // 찾아 온 것이 먼저 오면 그 첫 줄이 골라진다. 제안이 맨 위라 메모를 기다린다
+        guard page != nil else { return }
         places = offers.map { .memo($0.id) } + found.map { .tip($0.id) } + (kept + applied).map { .memo($0.id) }
     }
 

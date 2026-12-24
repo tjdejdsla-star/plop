@@ -173,8 +173,9 @@ private struct EngineSwitch: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: pick(14, 10)) {
                     EngineDot(engine.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
-                    Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(isReady ? Tone.text : Tone.faint)
+                    Text(engine.name).type(.row, pick(.medium, .regular)).foregroundStyle(isReady || Taste.isMac ? Tone.text : Tone.faint)
                 }
+                .opacity(isReady || !Taste.isMac ? 1 : 0.45)
                 if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, pick(21, 18)) }
             }
             Spacer(minLength: 8)

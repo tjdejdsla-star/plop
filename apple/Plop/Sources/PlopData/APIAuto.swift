@@ -71,6 +71,8 @@ extension API {
 public struct TipPage: Readable {
     public var isOn: Bool
     public var isBusy: Bool
+    /// 아침마다 찾는 때("7:30"). 아침이 아니면 비어 있다.
+    public var morning: String?
     public var fresh: [Tip]
     public var kept: [Tip]
     public var hidden: [Tip]
@@ -79,6 +81,7 @@ public struct TipPage: Readable {
         guard case .object = json else { return nil }
         isOn = json["on"].bool ?? true
         isBusy = json["busy"].on || json["more_busy"].on
+        morning = json["at"].text.flatMap { $0 < "12" ? String($0.trimmingPrefix("0")) : nil }
         fresh = json["new"].all()
         kept = json["kept"].all()
         hidden = json["hidden"].all()
