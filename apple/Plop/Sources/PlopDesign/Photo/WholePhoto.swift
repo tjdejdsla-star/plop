@@ -5,16 +5,18 @@ import SwiftUI
 public struct WholePhoto: View {
     private let id: String
     private let most: CGFloat
+    private let isFramed: Bool
     private let words: String
     private let lost: () -> Void
     @State private var picture: CGImage?
     @Environment(\.photos) private var photos
     @Environment(\.displayScale) private var density
 
-    /// 그림을 얻지 못하면 lost 를 부른다.
-    public init(_ id: String, most: CGFloat, words: String = "", lost: @escaping () -> Void = {}) {
+    /// 그림을 얻지 못하면 lost 를 부른다. isFramed 면 세로로 긴 그림도 테두리는 온 너비를 두르고 그림은 그 가운데에 놓인다.
+    public init(_ id: String, most: CGFloat, isFramed: Bool = isMac, words: String = "", lost: @escaping () -> Void = {}) {
         self.id = id
         self.most = most
+        self.isFramed = isFramed
         self.words = words
         self.lost = lost
     }
@@ -29,7 +31,7 @@ public struct WholePhoto: View {
             }
         }
         // 너비를 함께 묶어야 세로로 긴 그림에 테두리가 딱 붙는다
-        .frame(maxWidth: isMac ? .infinity : picture.map { most * CGFloat($0.width) / CGFloat(max($0.height, 1)) }, maxHeight: most)
+        .frame(maxWidth: isFramed ? .infinity : picture.map { most * CGFloat($0.width) / CGFloat(max($0.height, 1)) }, maxHeight: most)
         .clipShape(shape)
         .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
         .frame(maxWidth: .infinity, alignment: .leading)

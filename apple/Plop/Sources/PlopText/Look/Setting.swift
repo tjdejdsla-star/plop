@@ -83,7 +83,8 @@ nonisolated struct Setting: Equatable, Sendable {
     func headingLine(_ level: Int) -> CGFloat { (heading(level).size * Self.tall).rounded() }
 
     var codeLine: CGFloat { (code * 1.5).rounded() }
-    var tableLine: CGFloat { (table * Self.tall).rounded() }
+    /// 표의 줄은 시스템 글씨의 제 줄 사이를 쓴다.
+    var tableLine: CGFloat { (table * 1.2).rounded() }
 
     func color(_ tone: Tone) -> Color {
         switch tone {

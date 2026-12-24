@@ -66,6 +66,9 @@ public struct ResultView: View {
         ScrollViewReader { reader in
             Column(width: Extent.reading) {
                 BigName(page.job.title, kicker: [outcome?.project, say("결과")].compactMap(\.self).joined(separator: " · "))
+                if let model = [page.finish?.worker, page.job.worker, page.job.pick?.worker].compactMap({ $0?.special }).first {
+                    Text(model).type(.sub).foregroundStyle(Tone.faint).padding(.top, 6 - Space.large - pick(0, 6)).padding(.bottom, Space.large + pick(0, 6))
+                }
                 DraftsNote(outcome: outcome).padding(.top, -6).padding(.bottom, Space.large)
                 link.padding(.bottom, links ? Space.large : 0)
                 ResultBody(page: page, outcome: outcome)
@@ -140,6 +143,14 @@ public struct ResultView: View {
         ]
         if phase.isOver { rest.append(MenuItem(say("처음부터 다시 하기"), .retry) { plop.retry(job: job) }) }
         return [first, phase == .done ? judge : [], rest]
+    }
+}
+
+private extension Worker {
+    /// 이름만으로 모델을 알 수 없는 Codex 는 무엇이 했는지 적는다.
+    var special: String? {
+        guard ai == .codex, let name = label ?? model, !["", "auto", "default", "codex"].contains(name.lowercased()) else { return nil }
+        return "\(ai.name) · \(name)"
     }
 }
 

@@ -20,7 +20,7 @@ public struct RecordTurn: Identifiable, Equatable, Sendable {
             case .talk(let talk):
                 let gap = last?.at.flatMap { talk.at?.timeIntervalSince($0) } ?? 0
                 let isApart = last == nil || day != nil || gap >= rest
-                let time = isApart ? talk.at.map { Moment.mark($0) } ?? day : nil
+                let time = isApart ? talk.at.map { Moment.mark($0, isPadded: true) } ?? day : nil
                 // 같은 답이 잇달아 오면 뒤의 것만 남긴다
                 if let twin = out.last, repeats(twin.talk, talk) {
                     out[out.count - 1] = RecordTurn(talk: talk, time: twin.time ?? time)

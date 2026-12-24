@@ -14,9 +14,9 @@ nonisolated struct DeskRoom: Equatable, Sendable {
 
     static let most: CGFloat = 850
     var pad: CGFloat { min(37, max(18, width * 0.05)) }
-    var isLow: Bool { height < 940 }
-    /// 위 탭까지 더한 칸의 높이.
-    var tall: CGFloat { height + 46 }
+    var isLow: Bool { tall < 940 }
+    /// 위 막대와 탭, 아래 상태 줄까지 더한 창의 높이.
+    var tall: CGFloat { height + 120 }
     var gap: CGFloat { isLow ? 16 : 23 }
     var foot: CGFloat { isLow ? 15 : 19 }
 }

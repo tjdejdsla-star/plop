@@ -39,7 +39,7 @@ private struct Stage: Identifiable {
     }
 
     static func list(_ page: JobPage) -> [Stage] {
-        if let phases = page.process?.phases, !phases.isEmpty {
+        if page.job.phase.hasResult || page.job.steps.isEmpty, let phases = page.process?.phases, !phases.isEmpty {
             return phases.map { phase in
                 Stage(
                     id: phase.id, title: phase.name, state: phase.isNow ? .now : phase.isDone ? .done : .ahead, meta: phase.took, about: phase.about,
@@ -74,7 +74,7 @@ struct JobSteps: View {
         } else {
             // 이어서 시킨 차례를 하는 중이면 어디까지 왔는지는 그 차례만으로 센다
             let round = page.job.steps.round
-            if page.finish == nil { bar(round.map { round in stages.filter { $0.round == round } } ?? stages).padding(.top, 22) }
+            if page.finish == nil || !page.job.phase.hasResult { bar(round.map { round in stages.filter { $0.round == round } } ?? stages).padding(.top, 22) }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(stages.indices, id: \.self) { index in
                     let stage = stages[index]
@@ -112,7 +112,7 @@ struct JobSteps: View {
         let done = stages.count { $0.state == .done }
         let current = stages.first { [.now, .mine, .failed].contains($0.state) } ?? stages.first { $0.state == .ahead }
         return VStack(alignment: .leading, spacing: 12) {
-            Steps(done: done, of: stages.count, now: page.job.phase.isOver ? .none : page.job.phase == .asking ? .still : .moving, height: 4)
+            Steps(done: done, of: stages.count, now: page.job.phase.hasResult ? .none : page.job.phase.isOver ? .still : .moving, height: 4)
             HStack(spacing: Space.small) {
                 Text(current?.title ?? (page.job.phase.isOver ? say("완료") : say("마무리 중"))).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
@@ -196,7 +196,7 @@ private struct StageRow: View {
             StageSign(state: stage.state).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 Text(stage.title).type(.plain, isNow ? .semibold : .regular).foregroundStyle(stage.state == .ahead ? Tone.faint : Tone.strong)
-                if isNow, !isOpen, let line = stage.error ?? stage.notes.last?.text ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
+                if isNow, !isOpen, let line = stage.notes.last?.text ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)

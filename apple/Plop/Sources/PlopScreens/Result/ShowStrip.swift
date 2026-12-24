@@ -5,12 +5,14 @@ import SwiftUI
 /// 결과물의 미리보기. 그림 하나는 통째로, 여럿은 두 칸으로 놓는다. 누르면 크게 본다.
 struct ShowStrip: View {
     let shows: [Show]
+    /// 이름이 있는 그림과 파일 아래에 내려받기 줄을 둔다. 파일의 줄이 따로 있는 결과 카드에는 두지 않는다.
+    var saves = true
     @State private var room: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(groups, id: \.first?.id) { group in
-                if group.count > 1 { grid(group) } else if let show = group.first { ShowPiece(show: show, room: room) }
+                if group.count > 1 { grid(group) } else if let show = group.first { ShowPiece(show: show, room: room, saves: saves) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,7 +29,7 @@ struct ShowStrip: View {
     private func grid(_ shows: [Show]) -> some View {
         let cell = GridItem(.flexible(minimum: 0), spacing: 10, alignment: .top)
         return LazyVGrid(columns: Array(repeating: cell, count: room >= 620 && shows.count > 2 ? 3 : 2), alignment: .leading, spacing: 14) {
-            ForEach(shows) { ShowPiece(show: $0, room: room, isTile: true) }
+            ForEach(shows) { ShowPiece(show: $0, room: room, saves: saves, isTile: true) }
         }
     }
 }
@@ -44,6 +46,7 @@ nonisolated extension Show {
 private struct ShowPiece: View {
     let show: Show
     let room: CGFloat
+    let saves: Bool
     var isTile = false
     @Environment(\.go) private var go
     /// 본체에 그림이 없었다. 빈 네모를 두지 않고 이름만 적는다.
@@ -56,23 +59,29 @@ private struct ShowPiece: View {
             case (.audio, let media?): SoundInline(show: show, media: media)
             case (.doc, let media?): DocCard(show: show, media: media)
             case (.image, _) where isLost: again
+            // 내려받기 줄이 곧 이 파일이다
+            case (.file, _?) where keeps != nil: EmptyView()
             default:
                 Button { go(.show(show)) } label: { face.contentShape(Rectangle()) }
                     .buttonStyle(DimStyle())
                     .accessibilityLabel(show.title)
                     .accessibilityHint(say("크게 봐요"))
             }
-            if let caption = show.caption, [.image, .video, .pair].contains(show.kind), !isLost {
-                Text(caption).type(.sub).foregroundStyle(CardInk.soft).multilineTextAlignment(.leading)
+            if let media = keeps { SaveLine(show: show, media: media) }
+            if let caption = show.caption, [.image, .video, .pair, .file].contains(show.kind), !isLost {
+                Text(caption).tracking(pick(-0.1, -0.16)).lineSpacing(3).type(.sub).foregroundStyle(CardInk.soft).multilineTextAlignment(.leading)
             }
         }
     }
+
+    /// 내려받을 것.
+    private var keeps: Media? { saves && show.name != nil && [.image, .pdf, .file].contains(show.kind) ? show.media : nil }
 
     @ViewBuilder private var face: some View {
         let picture = Poster.address(show, wide: room > 440)
         switch show.kind {
         case .image where isTile: tile(picture ?? "")
-        case .image: WholePhoto(picture ?? "", most: pick(380, 300), words: show.title) { isLost = true }
+        case .image: WholePhoto(picture ?? "", most: pick(380, 300), isFramed: isMac || keeps != nil, words: show.title) { isLost = true }
         case .page: page(picture)
         case .pair: pair
         case .pdf: line(.rich, show.caption ?? say("PDF 미리보기"), .next)
@@ -150,7 +159,7 @@ private struct ShowPiece: View {
             if let tail { Glyph(tail, 12, .semibold).foregroundStyle(CardInk.dim) }
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: pick(46, 54))
+        .frame(minHeight: 54)
         .background(Tone.card, in: shape)
         .overlay { rim }
     }

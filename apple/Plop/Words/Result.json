@@ -135,5 +135,9 @@
   "작업 기록 열기": "Open the work log",
   "파일 열기": "Open file",
   "첨부 결과 없음": "Nothing attached",
-  "결과 준비 중": "Preparing the result"
+  "결과 준비 중": "Preparing the result",
+  "%@ 내려받기": "Download %@",
+  "내려받기": "Download",
+  "받는 중": "Downloading",
+  "파일을 저장하지 못했어요. 다시 눌러 주세요.": "Couldn’t save the file. Tap again."
 }

@@ -32,7 +32,7 @@ public struct ResultCard: View {
         let foot = ResultFoot(finish: finish, outcome: outcome, isPage: isPage)
         VStack(alignment: .leading, spacing: 14) {
             ResultHead(finish: finish, thread: thread, isPage: isPage)
-            if !tiles.isEmpty { ShowStrip(shows: tiles) }
+            if !tiles.isEmpty { ShowStrip(shows: tiles, saves: false) }
             if !rows.isEmpty { VStack(spacing: 6) { ForEach(rows) { $0 } } }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
             if !finish.next.isEmpty { NextRow(finish: finish, next: finish.next, thread: thread) }
@@ -78,7 +78,7 @@ private struct ResultHead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: Space.small) {
-                Text(finish.head ?? finish.title ?? say("끝났어요")).type(.ask).foregroundStyle(Tone.strong).textSelection(.enabled)
+                title.foregroundStyle(Tone.strong).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !menu.allSatisfy(\.isEmpty) { dots }
@@ -88,6 +88,15 @@ private struct ResultHead: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var title: some View {
+        let words = Text(finish.head ?? finish.title ?? say("끝났어요")).lineSpacing(5)
+        #if os(macOS)
+        return words.type(15.5, .semibold)
+        #else
+        return words.type(.ask)
+        #endif
     }
 
     private var dots: some View {
@@ -338,7 +347,7 @@ private struct ResultFoot: View {
 
     private var inside: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !rest.isEmpty { ShowStrip(shows: rest) }
+            if !rest.isEmpty { ShowStrip(shows: rest, saves: false) }
             if let process = finish.process { ProcessFace(process: process, job: finish.job) }
         }
     }

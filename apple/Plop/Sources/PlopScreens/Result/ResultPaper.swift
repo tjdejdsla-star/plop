@@ -24,7 +24,7 @@ struct ResultPaper<Top: View>: View {
             VStack(alignment: .leading, spacing: 20) {
                 top
                 Text(page.job.title).type(20, .bold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-                Snippet(Writing(words))
+                Snippet(Writing(words)).textLook(.paper)
             }
             .textSelection(.enabled)
             .frame(maxWidth: 730, alignment: .leading)
