@@ -1,5 +1,6 @@
 import Foundation
 import PlopData
+import PlopStore
 
 /// 화면 하나의 자리. 어느 화면에서든 이것으로 다른 화면을 연다.
 /// 밀어 넣을지, 탭을 바꿀지, 옆 칸에 펼칠지는 앱의 틀(`Mac/`, `iPhone/`)이 정한다.
@@ -66,6 +67,10 @@ public nonisolated enum Place: Hashable, Sendable {
     case trash
     case archive
     case search
+    /// 쓰던 말을 넓은 창에서(Mac).
+    case wide(Target)
+    /// 쓰던 말이 어디로 어떻게 가는지, 보내기 전에(Mac).
+    case look(Target)
     /// 폰에서 Mac 화면 보기.
     case screen
     /// 컴퓨터 잇기.

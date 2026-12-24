@@ -6,19 +6,22 @@ import SwiftUI
 /// 쓰는 글 위에 놓이는 것: 답하려는 말, 붙인 것, 내가 정해 둔 것. 아무것도 없으면 자리도 없다.
 struct Tray: View {
     let pen: Pen
-    /// 하던 일에 바로 끼워 넣기로 했으면 그것을 끄는 손잡이.
-    var isNow: Binding<Bool>?
+    /// 하던 일에 바로 끼워 넣기로 했나.
+    var showsNow = false
+    /// 붙인 것도 여기에 놓나. Mac 의 쓰는 칸은 글과 한 판에 담는다.
+    var showsFiles = true
 
     var body: some View {
-        if pen.cited != nil || !pen.files.isEmpty || !chips.isEmpty {
+        if pen.cited != nil || hasFiles || !chips.isEmpty {
             VStack(alignment: .leading, spacing: Space.small) {
-                if !pen.files.isEmpty { files }
-                if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } } }
-                if let cited = pen.cited { quote(cited) }
+                if hasFiles { FilesStrip(pen: pen) }
+                if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } }.padding(.horizontal, 6) }
+                if let cited = pen.cited { quote(cited).padding(.horizontal, 6) }
             }
-            .padding(.horizontal, 6)
         }
     }
+
+    private var hasFiles: Bool { showsFiles && pen.hasFiles }
 
     private func quote(_ words: String) -> some View {
         HStack(spacing: Space.small) {
@@ -34,16 +37,6 @@ struct Tray: View {
         .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
-    private var files: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.small) {
-                ForEach(pen.files) { file in AttachedView(file: file) { pen.detach(file.id) } }
-            }
-        }
-        .scrollIndicators(.never)
-        .scrollClipDisabled()
-    }
-
     // MARK: 정해 둔 것
 
     struct Chip: Identifiable {
@@ -55,7 +48,7 @@ struct Tray: View {
 
     private var chips: [Chip] {
         var out: [Chip] = []
-        if let isNow { out.append(Chip(id: "now", words: say("하던 일에 바로 반영"), icon: .move) { isNow.wrappedValue = false }) }
+        if showsNow { out.append(Chip(id: "now", words: say("하던 일에 바로 반영"), icon: .move) { pen.isNow = false }) }
         if pen.branch != nil { out.append(Chip(id: "branch", words: say("새 스레드로 갈라서"), icon: .move) { pen.branch = nil }) }
         switch pen.mode {
         case .auto: break
@@ -90,55 +83,6 @@ struct Tray: View {
             .accessibilityLabel(chip.words)
             .accessibilityHint(say("누르면 빼요"))
         }
-    }
-}
-
-/// 붙인 것 하나. 그림은 작은 그림으로, 다른 것은 이름으로.
-private struct AttachedView: View {
-    let file: Attached
-    let drop: () -> Void
-
-    private static let side: CGFloat = pick(40, 48)
-
-    var body: some View {
-        HStack(spacing: 0) {
-            tile
-            if picture == nil {
-                Text(file.file.name).type(.sub).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: 118, alignment: .leading).fixedSize(horizontal: true, vertical: false).padding(.leading, Space.small)
-            }
-            Button(action: drop) {
-                Glyph(.close, 8, .bold)
-                    .foregroundStyle(Tone.muted)
-                    .frame(width: 17, height: 17)
-                    .background(Tone.chosen, in: Circle())
-                    .frame(width: pick(30, 44), height: Self.side)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(say("\(file.file.name) 빼기"))
-        }
-        .padding([.vertical, .leading], 4)
-        .background(Tone.line.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private var tile: some View {
-        ZStack {
-            if let picture {
-                Image(decorative: picture, scale: 1).resizable().scaledToFill()
-            } else {
-                Glyph(.file, Self.side * 0.4).foregroundStyle(Tone.text)
-            }
-        }
-        .frame(width: Self.side, height: Self.side)
-        .background(Tone.line.opacity(0.48))
-        .clipShape(RoundedRectangle(cornerRadius: Self.side * 0.2))
-        .overlay { RoundedRectangle(cornerRadius: Self.side * 0.2).strokeBorder(Tone.strong.opacity(0.09), lineWidth: 0.75) }
-    }
-
-    private var picture: CGImage? {
-        guard let thumb = file.thumb, let source = CGImageSourceCreateWithData(thumb as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }
 
@@ -182,17 +126,6 @@ struct Flow: Layout {
             if x > 0, x + size.width > width { (x, y, tall) = (0, y + tall + spacing, 0) }
             defer { (x, tall) = (x + size.width + spacing, max(tall, size.height)) }
             return CGRect(origin: CGPoint(x: x, y: y), size: size)
-        }
-    }
-}
-
-extension Start {
-    /// 고르는 자리에 적는 이름.
-    var name: String {
-        switch way {
-        case .fresh: say("새 가지에서")
-        case .direct: say("원본에서 바로")
-        case .reuse(_, let branch): title ?? branch ?? say("앞의 일에 이어서")
         }
     }
 }

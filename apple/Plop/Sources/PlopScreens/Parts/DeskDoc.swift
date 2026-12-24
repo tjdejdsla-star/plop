@@ -140,29 +140,33 @@ struct DeskBlank: View {
 public struct DeskPill: View {
     private let words: String
     private let isMain: Bool
+    private let isBig: Bool
     private let action: () -> Void
 
-    public init(_ words: String, isMain: Bool = false, action: @escaping () -> Void) {
+    /// isBig 은 뜬 창의 단추.
+    public init(_ words: String, isMain: Bool = false, isBig: Bool = false, action: @escaping () -> Void) {
         self.words = words
         self.isMain = isMain
+        self.isBig = isBig
         self.action = action
     }
 
-    public var body: some View { Button(words, action: action).buttonStyle(DeskPillStyle(isMain: isMain)) }
+    public var body: some View { Button(words, action: action).buttonStyle(DeskPillStyle(isMain: isMain, isBig: isBig)) }
 }
 
 private struct DeskPillStyle: ButtonStyle {
     let isMain: Bool
+    let isBig: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .type(12.5, .semibold)
+            .type(isBig ? 13.5 : 12.5, .semibold)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 13)
-            .frame(height: 33)
+            .padding(.horizontal, isBig ? 16 : 13)
+            .frame(height: isBig ? 37 : 33)
             .foregroundStyle(isMain ? Tone.page : Tone.text)
             .background(isMain ? Tone.strong : Tone.chosen, in: Capsule())
             .contentShape(Capsule())

@@ -46,6 +46,7 @@ struct MemoPad: View {
             slot(pen)
         }
         .takesDrops(pen, plop)
+        .tellsRefusal(pen)
         .overlay(alignment: .topLeading) { heard.alignmentGuide(.top) { $0[.bottom] + Space.small } }
         .onChange(of: ears.words) { pen.text = ears.words }
         .onDisappear { ears.drop() }

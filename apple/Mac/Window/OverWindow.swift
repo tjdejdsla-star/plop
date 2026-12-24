@@ -40,6 +40,10 @@ struct OverWindow: View {
                     .frame(maxHeight: max(268, space.size.height - 56))
                     .fixedSize(horizontal: false, vertical: true)
                     .overSheet(20)
+                case .wide(let target):
+                    if let plop { WideWindow(plop.pens[target], close: close).overFrame(840, in: space.size) }
+                case .look(let target):
+                    if let plop { LookWindow(plop.pens[target], close: close).overFrame(620, in: space.size) }
                 case .settings(let place):
                     SettingsSheet(studio: studio, place: place)
                         .frame(width: min(912, space.size.width - 48), height: min(666, space.size.height - 64))
@@ -84,13 +88,21 @@ private struct SettingsSheet: View {
 }
 
 private extension View {
+    /// 제 높이만큼만 서는 창.
+    func overFrame(_ width: CGFloat, in room: CGSize) -> some View {
+        environment(\.sheetRoom, room.height)
+            .frame(width: min(width, max(275, room.width - 44)))
+            .fixedSize(horizontal: false, vertical: true)
+            .overSheet(20, line: 1, shade: (0.23, 42, 18))
+    }
+
     /// 떠 있는 창의 판.
-    func overSheet(_ radius: CGFloat) -> some View {
+    func overSheet(_ radius: CGFloat, line: CGFloat = 0.5, shade: (Double, CGFloat, CGFloat) = (0.18, 28, 10)) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background(Tone.page)
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Tone.edge, lineWidth: 0.5).allowsHitTesting(false) }
-            .shadow(color: .black.opacity(0.18), radius: 28, y: 10)
+            .overlay { shape.strokeBorder(Tone.edge, lineWidth: line).allowsHitTesting(false) }
+            .shadow(color: .black.opacity(shade.0), radius: shade.1, y: shade.2)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
     }

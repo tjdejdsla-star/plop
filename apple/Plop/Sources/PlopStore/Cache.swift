@@ -77,22 +77,47 @@ nonisolated final class Cache: Sendable {
     }
 }
 
-/// 이어지지 않을 때 쓴 말을 디스크에 남겨 두는 상자.
+/// 이어지지 않을 때 쓴 말을 디스크에 남겨 두는 상자. 붙인 것은 영상까지 있어 크니, 옆의 폴더에 한 번만 따로 적는다.
 nonisolated struct Box: Sendable {
     let file: URL?
+    private var store: URL? { file?.deletingPathExtension() }
 
     func load() -> [Line] {
-        guard let file, let data = try? Data(contentsOf: file) else { return [] }
-        return (try? JSONDecoder().decode([Line].self, from: data)) ?? []
+        guard let file, let store, let data = try? Data(contentsOf: file) else { return [] }
+        var lines = (try? JSONDecoder().decode([Line].self, from: data)) ?? []
+        for i in lines.indices {
+            for n in lines[i].files.indices where lines[i].files[n].data.isEmpty {
+                lines[i].files[n].data = (try? Data(contentsOf: store.appending(path: "\(lines[i].id)/\(n)"))) ?? Data()
+            }
+            lines[i].files.removeAll(where: \.data.isEmpty)
+        }
+        return lines
     }
 
     func save(_ lines: [Line]) {
-        guard let file else { return }
+        guard let file, let store else { return }
+        for old in (try? FileManager.default.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? [] {
+            if !lines.contains(where: { $0.id == old.lastPathComponent }) { try? FileManager.default.removeItem(at: old) }
+        }
         guard !lines.isEmpty else {
             try? FileManager.default.removeItem(at: file)
             return
         }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(lines).write(to: file, options: Cache.options)
+        try? JSONEncoder().encode(lines.map { apart($0, in: store) }).write(to: file, options: Cache.options)
+    }
+
+    /// 붙인 것을 폴더에 적고, 적힌 것은 비운 한 줄.
+    private func apart(_ line: Line, in store: URL) -> Line {
+        guard !line.files.isEmpty else { return line }
+        var line = line
+        let desk = store.appending(path: line.id)
+        try? FileManager.default.createDirectory(at: desk, withIntermediateDirectories: true)
+        for n in line.files.indices {
+            let place = desk.appending(path: "\(n)")
+            let isKept = FileManager.default.fileExists(atPath: place.path) || (try? line.files[n].data.write(to: place, options: Cache.options)) != nil
+            if isKept { line.files[n].data = Data() }
+        }
+        return line
     }
 }

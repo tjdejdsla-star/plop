@@ -45,16 +45,12 @@ struct SeatMenu: View {
     @Binding var seat: Engines.Seat?
     @Binding var level: Level?
     var thread: Int?
-    /// 새로 맡기는 말이면 여러 AI 를 견줄 수 있다. 이미 한 일을 다시 맡길 때는 없다.
-    var rivals: Binding<[Engines.Seat]>?
-    /// 다른 판에서 넘어왔으면 돌아갈 길.
-    var back: (() -> Void)?
     @Binding var open: Bool
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var page: Page?
 
-    private enum Page: Hashable { case engine(String), level, rivals }
+    private enum Page: Hashable { case engine(String), level }
 
     var body: some View {
         Group {
@@ -64,36 +60,21 @@ struct SeatMenu: View {
                     ModelPage(engine: engine, seat: $seat) { page = nil }
                 }
             case .level: LevelPage(level: $level, thread: thread) { page = nil }
-            case .rivals: if let rivals { RivalPage(rivals: rivals) { page = nil } done: { open = false } }
             case nil: main
             }
         }
         .task { await plop.settings.engines.watch() }
     }
 
-    /// 하나만 고른 것은 견주기가 아니다.
-    private var racing: [Engines.Seat] { rivals.map(\.wrappedValue).flatMap { $0.count > 1 ? $0 : nil } ?? [] }
-
-    private func pick(_ new: Engines.Seat?) {
-        seat = new
-        rivals?.wrappedValue = []
-    }
-
     private var main: some View {
-        Panel(back == nil ? nil : say("맡길 AI"), back: back) {
-            PanelRow(say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"), chosen: seat == nil && racing.isEmpty) {
-                pick(nil)
+        Panel {
+            PanelRow(say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"), chosen: seat == nil) {
+                seat = nil
                 open = false
             }
             PanelLine()
             if let engines = plop.settings.engines.value {
                 ForEach(engines.all) { engine in if engine.link == .ready, !engine.isHidden { row(engine) } }
-                if rivals != nil, engines.canRace {
-                    PanelRow(
-                        say("여러 AI 로 견주기"), .steps, note: racing.isEmpty ? nil : racing.compactMap { AI($0)?.name }.joined(separator: ", "),
-                        chosen: !racing.isEmpty, opens: true
-                    ) { page = .rivals }
-                }
                 PanelRow(say("AI 더 잇기"), .plus) {
                     open = false
                     go(.settings(.ai))
@@ -107,9 +88,9 @@ struct SeatMenu: View {
     }
 
     private func row(_ engine: PlopData.Engine) -> some View {
-        let isMine = seat?.engine == engine.id && racing.isEmpty
+        let isMine = seat?.engine == engine.id
         return Row(engine.name, sub: engine.restLine ?? engine.whyOff, note: isMine ? seat?.name(in: engine) : nil, opens: engine.canWork) {
-            if !isMine { pick(Engines.Seat(engine: engine.id)) }
+            if !isMine { seat = Engines.Seat(engine: engine.id) }
             page = .engine(engine.id)
         } lead: {
             EngineDot(engine.ai.dot).frame(width: PlopDesign.Mark.slot)

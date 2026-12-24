@@ -24,6 +24,8 @@ import SwiftUI
     /// 창 위에 뜨는 것.
     enum Over: Equatable {
         case find, keys, project
+        /// 쓰던 말을 넓은 칸에서, 또는 보내기 전에 한눈에.
+        case wide(Target), look(Target)
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -94,6 +96,8 @@ import SwiftUI
             // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
             go(.room(name))
             roomPart = RoomPart(part)
+        case .wide(let target): over = .wide(target)
+        case .look(let target): over = .look(target)
         case .search: over = .find
         case .settings, .trash, .pair, .help: over = .settings(place)
         case _ where place.isBeside:
@@ -316,6 +320,14 @@ extension Place {
     var isBeside: Bool {
         switch self {
         case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job: true
+        default: false
+        }
+    }
+
+    /// 쓰던 말을 그 창에서 펴는 것.
+    var isPen: Bool {
+        switch self {
+        case .wide, .look: true
         default: false
         }
     }

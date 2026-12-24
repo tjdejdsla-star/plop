@@ -11,43 +11,21 @@ struct FolderButton: View {
     let near: Nearby
     /// 폴더를 찾는 판이 떠 있나.
     @Binding var open: Bool
-    @State private var browses = false
+    /// 아이폰의 판은 이 단추 자리에서 방울로 맺힌다. 화면 좌표.
+    @Binding var seed: CGRect
 
     var body: some View {
         ComposerMenu(say("작업 폴더"), value: pen.folder?.name ?? pick(say("자동 찾기"), say("자동")), detail: pen.folder?.path) {
-            FolderLines(pen: pen, near: near.folders) { open = true } browse: { browses = true }
+            FolderLines(pen: pen, near: near.folders) { open = true } browse: { browseFolder(for: pen, plop, spot) }
         } face: {
             Glyph(.folder, pick(15, 12), .medium, filled: pen.folder != nil).foregroundStyle(Tone.faint)
         }
-        .modifier(FinderPanel(open: $open) { FolderPage(pen: pen, thread: spot.thread, back: nil) { open = false } })
         #if os(macOS)
-        .fileImporter(isPresented: $browses, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { take(url.path(percentEncoded: false)) }
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            FolderFinder(pen: pen, plop: plop, spot: spot) { open = false }.frame(width: 370, height: 375)
         }
-        .fileDialogConfirmationLabel(say("선택"))
-        #endif
-    }
-
-    /// 본체가 일해도 된다고 하는 폴더만 고를 수 있다.
-    private func take(_ path: String) {
-        let path = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-        Task {
-            let found = await plop.folders(path, project: spot.project, thread: spot.thread)
-            if let mine = found.first(where: { $0.path == path }) { pen.folder = mine } else { plop.remark(say("이 폴더는 고를 수 없어요")) }
-        }
-    }
-}
-
-/// 폴더를 찾는 판. Mac 은 단추에 붙은 창, 아이폰은 단추에서 펴지는 유리 판.
-private struct FinderPanel<Panel: View>: ViewModifier {
-    @Binding var open: Bool
-    @ViewBuilder let panel: () -> Panel
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content.popover(isPresented: $open, arrowEdge: .bottom) { panel().frame(width: 370, height: 375) }
         #else
-        content.popup($open, panel)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { seed = $0 }
         #endif
     }
 }
@@ -78,102 +56,65 @@ struct LevelButton: View {
     private var words: String { "\((pen.level ?? base).title) · \(pen.level == nil ? say("기본값") : say("이번 요청만"))" }
 }
 
-/// 어디로 보낼 말인지(Mac). 폰에서는 화면이 곧 보낼 곳이라 없다.
+/// 어디로 보낼 말인지(Mac). 첫 화면은 프로젝트를 메뉴에서 고르고, 스레드와 방은 보낼 곳을 고르는 창을 연다.
+/// 폰에서는 화면이 곧 보낼 곳이라 없다.
 struct AimButton: View {
     let pen: Pen
     let plop: Plop
-    let chat: OpenChat?
+    let project: String?
     let most: CGFloat
-    @State private var open = false
     @Environment(\.go) private var go
 
     var body: some View {
-        if let words {
-            ComposerTool(say("보낼 곳"), lit: open) { open.toggle() } face: {
-                HStack(spacing: 5) {
-                    Text(words).type(.sub).lineLimit(1).frame(maxWidth: most, alignment: .leading).fixedSize(horizontal: true, vertical: false)
-                    Glyph(.down, 9)
+        if pen.target.picksProject {
+            ComposerMenu(say("보낼 프로젝트"), value: pen.project ?? say("자동")) {
+                Picker(say("보낼 프로젝트"), selection: Bindable(pen).project) {
+                    Text(say("자동")).tag(String?.none)
+                    ForEach(plop.projects.cards.value ?? []) { Text($0.name).tag($0.name as String?) }
                 }
-                .foregroundStyle(Tone.muted)
-                .padding(.horizontal, 7)
+                .pickerStyle(.inline)
+            } face: {
+                face(pen.project ?? sayOne("프로젝트"))
             }
-            .accessibilityValue(words)
-            .popup($open) {
-                switch pen.target {
-                case .home, .new: ProjectPage(pen: pen, isRoot: true) { open = false }
-                default: MenuList(places)
-                }
-            }
+        } else if let project, let words {
+            ComposerTool("\(say("보낼 곳")), \(words)") { go(.room(project, .hand)) } face: { face(words) }.help(say("보낼 곳과 스레드별 요청"))
         }
+    }
+
+    private func face(_ words: String) -> some View {
+        HStack(spacing: 5) {
+            Text(words).type(.sub).lineLimit(1).frame(maxWidth: most, alignment: .leading).fixedSize(horizontal: true, vertical: false).padding(.trailing, 4)
+            Glyph(.down, 9)
+        }
+        .foregroundStyle(Tone.muted)
+        .padding(.horizontal, 7)
     }
 
     private var words: String? {
         switch pen.target {
-        case .home, .new: pen.project ?? sayOne("프로젝트")
         case .thread: say("이 스레드")
         case .room: say("프로젝트 전체")
-        case .job, .memo: nil
+        case .home, .new, .job, .memo: nil
         }
-    }
-
-    private var project: String? {
-        if case .room(let name) = pen.target { name } else { chat?.chat?.project }
-    }
-
-    /// 쓰던 말을 들고 그 자리로 간다.
-    private var places: [[MenuItem]] {
-        let rows = project.flatMap { plop.threads.board.rooms[$0] } ?? []
-        var top: [MenuItem] = []
-        if let project { top.append(MenuItem(say("프로젝트 전체"), .project, chosen: chat == nil) { move(to: .room(project), .room(project)) }) }
-        if let chat { top.append(MenuItem(say("새 스레드로 갈라서"), .move, chosen: pen.branch != nil) { pen.branch = pen.branch == nil ? Branching(after: chat.going) : nil }) }
-        return [top, rows.prefix(8).map { row in MenuItem(row.title, chosen: row.id == chat?.id) { move(to: .thread(row.id), .thread(row.id)) } }]
-    }
-
-    private func move(to target: Target, _ place: Place) {
-        guard target != pen.target else { return }
-        if !pen.text.isEmpty {
-            plop.pens[target].put(pen.text)
-            pen.text = ""
-        }
-        go(place)
     }
 }
 
-/// 보내기 전에 무엇이 어디로 가는지 한눈에(Mac).
-struct LookButton: View {
-    let pen: Pen
-    let plop: Plop
-    let place: String
-    @State private var open = false
-
-    var body: some View {
-        GlassButton(.look, say("보낼 내용 확인"), size: .small, filled: open) { open.toggle() }
-            .popup($open) { sheet }
+extension Target {
+    var hint: String {
+        switch self {
+        case .home, .new: say("메시지 입력")
+        case .thread: say("답장")
+        case .room(let name): say("\(name)에 메시지")
+        case .job: say("결과에 답장")
+        case .memo: say("생각 덧붙이기")
+        }
     }
 
-    private var sheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(place).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
-                Spacer(minLength: Space.medium)
-                EngineDot(pen.seat.flatMap { AI(engine: $0.engine, model: $0.model) }?.dot ?? .auto)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                fact(.folder, pen.folder?.name ?? say("폴더 자동 찾기"))
-                fact(.shield, say("권한 · \(pen.level?.name ?? say("기본값"))"))
-            }
-            if !pen.text.isEmpty { Text(pen.text).type(.row).foregroundStyle(Tone.text).textSelection(.enabled).lineLimit(12) }
-            ForEach(pen.files) { file in fact(.clip, file.file.name) }
+    /// 프로젝트를 고를 수 있는 말인가. 다른 것은 놓인 자리가 곧 프로젝트다.
+    var picksProject: Bool {
+        switch self {
+        case .home, .new: true
+        default: false
         }
-        .padding(18)
-        .frame(width: 320, alignment: .leading)
-    }
-
-    private func fact(_ icon: Icon, _ words: String) -> some View {
-        HStack(spacing: 7) {
-            Glyph(icon, 13).frame(width: 16)
-            Text(words).type(.sub).lineLimit(1).truncationMode(.middle)
-        }
-        .foregroundStyle(Tone.muted)
     }
 }

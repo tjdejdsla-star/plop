@@ -21,8 +21,9 @@ struct ThreadWindow: View {
         if let plop = computers.plop {
             WindowFrame(studio: studio) {
                 TitleBar(studio: studio)
-                Floor(studio: studio).padding(.bottom, Fit.gap)
+                Floor(studio: studio).padding(.bottom, Fit.gap).disabled(studio.over != nil)
             }
+            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).transition(.opacity) } }
             .takesDrops(at: studio.scene.main)
             .furnished(by: plop)
             .environment(computers)
@@ -33,7 +34,7 @@ struct ThreadWindow: View {
     }
 
     private func go(_ place: Place) {
-        if place.isBeside || place.thread == studio.thread {
+        if place.isBeside || place.isPen || place.thread == studio.thread {
             studio.go(place)
         } else {
             main.go(place)

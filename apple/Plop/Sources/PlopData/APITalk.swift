@@ -16,11 +16,19 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         /// "image/jpeg" 같은 것.
         public var type: String
         public var data: Data
+        /// 목소리면 이 기기에서 받아쓴 글.
+        public var transcript: String?
 
         public init(name: String, type: String, data: Data) {
             self.name = name
             self.type = type
             self.data = data
+        }
+
+        var body: JSON {
+            var out: [String: JSON] = ["name": .string(name), "type": .string(type), "data": .string(data.base64EncodedString())]
+            if let transcript { out["transcript"] = .string(transcript) }
+            return .object(out)
         }
     }
 
@@ -102,7 +110,7 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
     var body: JSON {
         var out: [String: JSON] = ["text": .string(text), "mode": .string(mode.rawValue), "rid": .string(id)]
         if !files.isEmpty {
-            out["files"] = .array(files.map { ["name": .string($0.name), "type": .string($0.type), "data": .string($0.data.base64EncodedString())] })
+            out["files"] = .array(files.map(\.body))
         }
         if let thread { out["thread"] = .int(thread) }
         if let job { out["about"] = .int(job) }

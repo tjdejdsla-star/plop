@@ -88,6 +88,8 @@ struct SeatLines: View {
     private static let old: TimeInterval = 60
 
     private(set) var folders: [WorkFolder] = []
+    /// 일을 시작할 수 있는 곳. 자세히 볼 때만 받는다.
+    private(set) var starts: [Start] = []
     @ObservationIgnored private var asked: (spot: Spot, at: Date)?
 
     struct Spot: Hashable {
@@ -103,5 +105,6 @@ struct SeatLines: View {
         guard asked?.spot == spot else { return }
         if new.isEmpty { asked = nil }
         folders = Array(new.prefix(Self.most))
+        if plop.settings.depth == .pro { starts = await plop.starts() }
     }
 }

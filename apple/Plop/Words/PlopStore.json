@@ -1,8 +1,6 @@
 {
   "%@ 도구를 지웠어요": "%@ deleted",
   "%@ 컴퓨터를 뗐어요": "%@ removed",
-  "%@ 파일은 너무 커서 붙일 수 없어요": "%@ is too large to attach",
-  "%@ 파일을 읽지 못했어요": "Couldn't read %@",
   "%@ 파일을 지웠어요": "Deleted %@",
   "%@ 폴더를 뗐어요": "Unlinked the %@ folder",
   "%@ 폴더를 지웠어요": "Deleted the folder %@",
@@ -72,9 +70,22 @@
   "키를 지웠어요": "Key deleted",
   "하는 중": "Working",
   "하던 대화를 가져왔어요": "Brought the chat over",
-  "한 번에 %lld개까지 붙일 수 있어요": "You can attach up to %lld at a time",
   "했어요": "Done",
   "허용을 거뒀어요": "Took back the permission",
   "허용하거나 거절해 주세요": "Allow or deny it",
-  "지웠어요": "Deleted"
+  "지웠어요": "Deleted",
+  "붙이지 못했어요": "Couldn’t attach",
+  "사진": "Photo",
+  "영상": "Video",
+  "음성": "Audio",
+  "%@ 받아쓰기 없음": "%@, no transcript",
+  "사진, 영상, 음성, 문서(pdf·한글·워드 등)만 붙일 수 있어요. 하나에 20MB(영상은 70MB)까지예요.": "You can attach photos, videos, audio, and documents (PDF, HWP, Word and so on), up to 20 MB each, or 70 MB for a video.",
+  "선택한 사진이나 영상을 읽지 못했어요. 다시 선택해 주세요.": "The photo or video couldn’t be read. Choose it again.",
+  "한 번에 모두 72MB까지예요. 나눠서 보내 주세요.": "You can send up to 72 MB at a time. Split it into several messages.",
+  "한 번에 여섯 개까지 붙일 수 있어요": "You can attach up to six at a time",
+  "남은 자리에 맞춰 앞에서부터 준비해요. 나머지는 나눠서 보내 주세요.": "The first ones that fit are being prepared. Send the rest separately.",
+  "찾아 붙인 사진": "Photo plop found",
+  "텍스트만 전송됨": "Sent as text only",
+  "스크린샷 첨부는 설정 › 앱 › plop › 사진에서 허용하세요.": "To attach screenshots, allow it in Settings › Apps › plop › Photos.",
+  "녹음이 너무 짧았어요": "The recording was too short"
 }

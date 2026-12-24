@@ -132,7 +132,7 @@ extension Plop {
 
     private func deliver(_ line: Line) async {
         do throws(Fault) {
-            let sent = try await wire.ask(API.send(line))
+            let sent = try await wire.ask(Self.pack(line))
             if let mac = sent.mac { return hand(line, to: mac) }
             if line.thread == nil { follow(line, sent) }
             outbox.mark(line.id, .sent(talk: sent.talk))
@@ -154,6 +154,9 @@ extension Plop {
             sendNext()
         }
     }
+
+    /// 붙인 것을 글자로 바꾸는 일은 화면을 멈추지 않게 뒤에서 한다.
+    @concurrent private nonisolated static func pack(_ line: Line) async -> Query<Sent> { API.send(line) }
 
     /// 다른 컴퓨터가 받았다. 돌려받은 번호는 그쪽 것이라 여기 스레드로 치면 엉뚱한 것이 열린다.
     private func hand(_ line: Line, to mac: String) {
