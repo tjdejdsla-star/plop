@@ -30,8 +30,9 @@ struct PhoneShell: View {
             if width == .regular { wide(floor: floor, safe: safe) } else { stack(floor: floor, safe: safe) }
         }
         .overlay(alignment: .top) { JoinedNote() }
-        .modifier(hand)
         .furnished(by: plop)
+        // 작은 판과 글 속의 링크도 화면을 옮긴다. 판은 furnished 가 띄우니 손은 그 바깥에서 준다
+        .modifier(hand)
         .feel(paths.tab)
         .onChange(of: isCovered, initial: true) { slide.isCovered = isCovered }
         .onChange(of: drawer.isAway) { if drawer.isAway { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
@@ -57,15 +58,14 @@ struct PhoneShell: View {
                     AnyView(
                         TabPage(tab: tab, slide: slide) { PlaceView(tab.place) }
                             .environment(\.openDrawer, opener)
-                            .modifier(hand)
                             .furnished(by: plop)
+                            .modifier(hand)
                             .environment(computers).environment(links).environment(pairer)
                     )
                 }
                 .ignoresSafeArea()
                 if let extra = paths.extra {
                     PlaceView(extra)
-                        .bottomBar { WriteBar(.home) { _ in paths.stand(.home) } }
                         .environment(\.openDrawer, opener)
                         .safeAreaPadding(.bottom, TabStrip.height + floor - safe)
                         .background(Tone.page)
