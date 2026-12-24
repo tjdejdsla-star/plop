@@ -90,9 +90,10 @@ struct WriteBox: View {
             #endif
             #if os(iOS)
             .background {
-                Color.clear.padding(.horizontal, Extent.barSide).popup($showsFolder, .bloom(from: seed)) {
+                Color.clear.popup($showsFolder, .bloom(from: seed)) {
                     FolderFinder(pen: pen, plop: plop, spot: spot) { showsFolder = false }
                 }
+                .padding(.horizontal, Extent.barSide)
             }
             #endif
         }

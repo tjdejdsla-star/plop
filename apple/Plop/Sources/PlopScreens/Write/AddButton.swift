@@ -118,7 +118,10 @@ private struct PlusCard: View {
                 row(say("파일"), .clip, .files).keyboardShortcut("f", modifiers: [.command, .shift]).disabled(isFull)
                 if more.pen.target == .home { row(say("녹음"), .mic, .record).disabled(isFull) }
                 row(say("Mac 폴더 찾기"), .project, .folder)
-                Menu { more } label: { face(say("더 보기"), .dots) }.menuOrder(.fixed).buttonStyle(.plain)
+                // 메뉴의 이름표 안에 둔 유리는 제자리를 벗어나 그려진다. 줄은 밑에 그대로 그리고 그 위를 누르게 한다
+                face(say("더 보기"), .dots).accessibilityHidden(true).overlay {
+                    Menu { more } label: { Color.clear.contentShape(Rectangle()) }.menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel(say("더 보기"))
+                }
             }
             .padding(10)
         }

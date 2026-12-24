@@ -71,7 +71,10 @@ static void shutPanels(void) {
          ^(id me, NSMenu *menu, id context, id event, id view, id font, BOOL async, id done) { press_menu(menu); });
     turn(object_getClass(NSClassFromString(@"NSContextMenuImpl")), NSSelectorFromString(@"presentPopup:fromView:withContext:animated:async:completionBlock:"), NO,
          ^(id me, id popup, id view, id context, BOOL animated, BOOL async, id done) {
-        // 여기까지 온 것은 위에서 미리 받지 못한 길이다. 띄우지는 않되 놓쳤다고 말한다
+        // 단추 모양을 입힌 메뉴는 위의 길을 거치지 않고 이리로 온다
+        NSMenu *menu = [popup respondsToSelector:@selector(menu)] ? [popup valueForKey:@"menu"] : nil;
+        if ([menu isKindOfClass:NSMenu.class]) { press_menu(menu); return; }
+        // 어느 메뉴인지 모르면 띄우지는 않되 놓쳤다고 말한다
         press_note([@"메뉴를 띄우려 함 " stringByAppendingString:[popup className] ?: @""]);
     });
     turn(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), NO, ^BOOL(NSMenu *me, NSMenuItem *item, NSPoint at, NSView *view) { return press_menu(me); });
