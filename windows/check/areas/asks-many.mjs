@@ -29,7 +29,7 @@ async function several(t) {
   await t.check('여럿을 한꺼번에 물으면: 모두 홈에 나오고, 누르면 하려는 일과 네 단추가 나옴', async () => {
     id = await ask('셋을 한꺼번에', INSTALL, PUSH, SCRIPT);
     await t.same(() => t.count(LINE), 2, '따로 나온 물음의 수가 달라요');
-    await t.press(LINE + ' >> text=바깥으로 보내도 될까요');
+    await t.press(LINE + ' >> text=GitHub에 올려도 될까요');
     await t.sees(/허용하면 다음부터 묻지 않는 것: git push origin/);
     for (const a of ['0', 'once', 'job', 'always']) await t.sees(one(a));
   });
@@ -92,10 +92,13 @@ async function several(t) {
     await ended(t, id, NO);
     await t.press(does('aux-close'));
   });
-  await t.check('모두 허용: 따로 나온 물음이 한 번에 허용됨', async () => {
+  await t.check('모두 허용: 따로 나온 물음이 한 번에 허용됨. 밖으로 보내는 것은 남겨 두고 그렇다고 말함', async () => {
     id = await ask('셋을 마지막으로 한꺼번에', INSTALL, PUSH, SCRIPT);
     await t.press(LINE);
     await t.press('[data-act=askall][data-v=allow]');
+    await t.sees('#toast >> text=1개 허용했어요. 밖으로 보내는 것은 하나씩 봐 주세요');
+    await left(2);
+    await t.press(one('once'));
     await left(1);
     await home(t);
     await t.press(HOME + ' ' + does('decision-details'));

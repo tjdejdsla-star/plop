@@ -72,13 +72,11 @@ async function failing(t) {
   await t.check('실패하면: 내 차례로 올라오고 까닭을 보여 주며, 이어서 말하면 다시 함', async () => {
     const { id } = await t.give('방 크기 재 줘', { want: 'me', room: ROOM });
     await open(t, '방 크기 재기');
-    await t.sees('#decision >> text=실행 실패');
-    await t.press('#decision ' + does('decision-details'));
-    await t.sees(/실행을 마치지 못했어요/);
-    await t.keys('Escape');
+    await t.sees('#decision >> text=끝내지 못했어요');
+    await t.sees(/도면 파일을 읽지 못했어요/);
     await tell(t, '다시 재 줘');
     await t.sees(line('방 셋을 다시 쟀어요'), 40);
-    await t.gone('#decision >> text=실행 실패');
+    await t.gone('#decision >> text=끝내지 못했어요');
     await t.until(async () => (await mine(t, id)).phase === 'done', '다시 했는데 내 차례에 남아 있어요');
   });
 }

@@ -146,7 +146,7 @@ async function leave(t, home) {
     await t.press(s3('mcgo'));
     await said(t, /연결을 끊었어요/);
     await t.gone(row(HOME));
-    await t.page.goto(there);
+    await t.page.goto(there).catch(e => { if (!/ERR_ABORTED/.test(e)) throw e; });   // 창은 연결하지 않은 곳으로 가지 않는다
     if (await t.count(new RegExp(AT_HOME))) throw Error('끊었는데 아직 보여요');
     await back(t);
     if ((await peers(t.plop)).length) throw Error('몸통에 아직 남아 있어요');

@@ -1,7 +1,7 @@
 // plop 하나를 빈 자료로 켜고 끈다. 윈도우에서는 깔린 plop.exe 의 진짜 창에 붙고, 다른 곳에서는 몸통(plop-core)을 Chromium 으로 연다.
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +48,10 @@ export class Plop {
   /// 창 없이 몸통만 켠다. 이 plop 이 연결할 다른 컴퓨터 노릇을 한다.
   async beside(config) {
     this.fresh(config);
+    if (WIN) {   // --quit 은 같은 실행 파일로 도는 것을 모두 끈다. 다른 컴퓨터까지 꺼지지 않게 파일을 따로 둔다
+      copyFileSync(this.exe, join(this.box, 'plop.exe'));
+      this.exe = join(this.box, 'plop.exe');
+    }
     await this.wake();
     await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
   }

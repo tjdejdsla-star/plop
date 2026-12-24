@@ -36,16 +36,16 @@ async function thread(t) {
   await t.check('AI 가 허용을 물으면: 홈에 무엇을 하려는지 나오고 왼쪽 메뉴에 1이 붙음', async () => {
     t.acts([work('사진 줄이기', INSTALL)]);
     row = await t.give('사진 줄이기 해 줘', { want: 'me' });
-    await t.sees(HOME + ' >> text=사진 크기를 줄이는 도구 깔기');
+    await t.sees(HOME + ' >> text=프로그램을 설치해도 될까요?');
     await t.sees(HOME + ' >> text=설치: ImageMagick.ImageMagick (winget)');
     await t.same(() => t.text(BADGE), '1', '왼쪽 메뉴의 수가 달라요');
   });
   await t.check('확인하기: 자세히 창에 하려는 일, 까닭, 두 단추가 나옴', async () => {
     await t.press(HOME + ' ' + does('decision-details'));
     await t.sees('.mine >> text=설치: ImageMagick.ImageMagick (winget)');
-    await t.sees('.mine >> text=종류는 매번 묻게 되어 있어요');
+    await t.sees('.mine >> text=나중에 지울 수 있어요');
     await t.sees(need('거절'));
-    await t.sees(need('허용'));
+    await t.sees(need('이번만 허용'));
   });
   await t.check('거절: AI 가 거절을 듣고, 카드가 모든 자리에서 사라짐', async () => {
     await t.press(need('거절'));

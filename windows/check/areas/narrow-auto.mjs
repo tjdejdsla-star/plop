@@ -118,7 +118,7 @@ async function booking(t) {
 async function watching(t) {
   const on = async id => (await t.get('/signals')).sources.find(s => s.id === id).on;
   for (const [id, name] of Object.entries(SIGNALS)) {
-    await t.check(`지켜보기의 ${name}: 줄을 누르면 설명이 나오고, 스위치는 되는 것만 켜지고 안 되는 것은 까닭을 말함`, async () => {
+    await t.check(`지켜보기의 ${name}: 줄을 누르면 설명이 나오고, 스위치는 켜지고 연결하지 않은 것은 까닭을 말함`, async () => {
       await auto(t);
       await t.press(seg('signal'));
       await t.press(`${PANE} ${act('pick', 'auto:signal:' + id)}`);
@@ -127,7 +127,7 @@ async function watching(t) {
       const lamp = `${PANE} ${act('sw', id)}`;
       const was = await on(id);
       await t.press(lamp);
-      if (id === 'mail' || id === 'calendar') { await t.sees(/아직 윈도우에서는/); return t.same(() => on(id), was, '안 되는 것이 켜졌어요'); }
+      if (id === 'mail' || id === 'calendar') { await t.sees(/연결을 아직 알아보지|아직 연결되지 않았어요/); return t.same(() => on(id), was, '연결하지 않은 것이 켜졌어요'); }
       await t.same(() => on(id), !was, '스위치가 몸통에 닿지 않아요');
       await t.press(lamp);
       await t.same(() => on(id), was, '되돌아가지 않아요');
