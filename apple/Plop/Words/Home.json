@@ -19,11 +19,13 @@
   "끝났어요": "Finished",
   "남은 %lld개": "%lld left",
   "내가 한 말": "You said",
+  "내가 한 말, %@": "You said, %@",
   "누르면 묶인 일이 펼쳐져요": "Tap to expand",
   "누르면 물방울이 삼켜요": "Tap to let the drop swallow it",
   "누르면 접혀요": "Tap to collapse",
   "다 확인했어요": "All caught up",
   "답변 끝": "Done",
+  "답이 아래에 더 있어요. 누르면 다음 부분으로 내려가요": "There is more of the answer below. Tap to scroll to the next part",
   "대화 기록, 새 답이 있어요": "Chat History, new reply",
   "대화 기록에서 찾기": "Search Chat History",
   "더 오래된 말": "Older",
@@ -33,6 +35,7 @@
   "맡긴 일 보기": "View the task",
   "맨 앞으로": "Move to front",
   "멈춤이 풀리면 시작": "Starts when resumed",
+  "멈췄어요": "Stopped",
   "메모 보기": "Open note",
   "보내지 못했어요": "Couldn't send",
   "새로 시작하기": "Start fresh",
@@ -45,6 +48,7 @@
   "연결되면 보여 드려요": "Shows up once connected",
   "열어 보기": "Open",
   "예약 하나 만들기": "Schedule something",
+  "이어 읽기": "Keep reading",
   "이어지는 중": "Connecting",
   "이제부터 새 이야기로 들어요": "Starting a new conversation",
   "일로 맡겼어요": "Started as a task",
@@ -61,6 +65,5 @@
   "프로젝트에서 모두 보기": "See all in the project",
   "한 줄 맡겨 보기": "Hand off one line",
   "한도가 풀리면 보내요": "Sends when the limit resets",
-  "확인 중": "Checking",
-  "멈췄어요": "Stopped"
+  "확인 중": "Checking"
 }

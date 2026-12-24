@@ -65,7 +65,6 @@ struct PhoneShell: View {
                 .ignoresSafeArea()
                 if let extra = paths.extra {
                     PlaceView(extra)
-                        .bottomBar { WriteBar(.home) { _ in paths.stand(.home) } }
                         .environment(\.openDrawer, opener)
                         .safeAreaPadding(.bottom, TabStrip.height + floor - safe)
                         .background(Tone.page)

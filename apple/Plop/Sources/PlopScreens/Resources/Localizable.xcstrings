@@ -4645,6 +4645,16 @@
         }
       }
     },
+    "내가 한 말, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You said, %@"
+          }
+        }
+      }
+    },
     "내놓는 것": {
       "localizations": {
         "en": {
@@ -5881,6 +5891,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t send your answer"
+          }
+        }
+      }
+    },
+    "답이 아래에 더 있어요. 누르면 다음 부분으로 내려가요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is more of the answer below. Tap to scroll to the next part"
           }
         }
       }
@@ -13487,6 +13507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected computers"
+          }
+        }
+      }
+    },
+    "이어 읽기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep reading"
           }
         }
       }

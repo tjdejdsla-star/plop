@@ -15,7 +15,7 @@ public struct RecordView: View {
     public var body: some View {
         Leaf(say("대화 기록")) {
             RecordList(plop: plop, book: book, place: $place)
-                .bottomBar { WriteBar(.home, say("plop 에게 말하기")) { _ in place.scrollTo(edge: .bottom) } }
+                .bottomBar { WriteBar(.home, say("plop 에게 말하기")) { _ in place.scrollTo(edge: .bottom) }.environment(\.isInTalk, true) }
                 .topBar {
                     if isFinding {
                         Field($book.text, say("대화 기록에서 찾기"), .search, focus: $isFinding)
