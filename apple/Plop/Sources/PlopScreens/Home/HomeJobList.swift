@@ -93,23 +93,28 @@ private struct HomeSpot: ViewModifier {
     let id: Int
     let dock: CGFloat
     let sight: HomeSight
+    /// 다른 화면에 다녀와도 줄의 자리는 그대로라 자리를 다시 재지 않는다. 그래서 적어 둔다.
+    @State private var spot = Spot()
 
-    private nonisolated struct Spot: Equatable { let isBelow: Bool, isLow: Bool }
+    private nonisolated struct Spot: Equatable { var isBelow = false, isLow = false }
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: Spot.self) { [dock] space in
-                guard let seen = space.bounds(of: .scrollView(axis: .vertical)) else { return Spot(isBelow: false, isLow: false) }
+                guard let seen = space.bounds(of: .scrollView(axis: .vertical)) else { return Spot() }
                 // 보이는 자리는 쓰는 칸 위까지다
                 return Spot(isBelow: space.size.height > seen.maxY + 14, isLow: -seen.minY > (seen.height + dock) * 0.55)
-            } action: { spot in
-                if spot.isBelow != sight.below.contains(id) { if spot.isBelow { sight.below.insert(id) } else { sight.below.remove(id) } }
-                if spot.isLow { sight.low.insert(id) } else { sight.low.remove(id) }
+            } action: {
+                spot = $0
+                tell($0)
             }
-            .onDisappear {
-                sight.below.remove(id)
-                sight.low.remove(id)
-            }
+            .onAppear { tell(spot) }
+            .onDisappear { tell(Spot()) }
+    }
+
+    private func tell(_ spot: Spot) {
+        if spot.isBelow != sight.below.contains(id) { if spot.isBelow { sight.below.insert(id) } else { sight.below.remove(id) } }
+        if spot.isLow { sight.low.insert(id) } else { sight.low.remove(id) }
     }
 }
 

@@ -79,6 +79,8 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         guard tab != shown else { return }
         let isNew = slots[tab] == nil && !slide.isMoving
         line(up: tab)
+        // 처음 만든 첫 화면도 떠나 있던 모습에서 시작해야 물방울이 옅게 떠오른다
+        if isNew, tab == .home { hosts[tab]?.view.layoutIfNeeded() }
         shown = tab
         slide.chosen = tab
         guard isNew, !isCalm, !isStowed else { return settle(speed: 0, isCalm: isCalm || isStowed) }
