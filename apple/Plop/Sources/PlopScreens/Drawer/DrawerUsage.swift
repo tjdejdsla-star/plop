@@ -82,6 +82,7 @@ struct DrawerUsage: View {
         .padding(.top, 2)
         .lively(isShut)
         .lively(isAll)
+        .feel([isShut, isAll])
     }
 
     private var head: some View {

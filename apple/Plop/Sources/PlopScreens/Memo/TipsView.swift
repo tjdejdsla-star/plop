@@ -71,6 +71,7 @@ private struct TipFold<Inside: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())
+        .feel(isOpen)
         .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
         if isOpen { inside.transition(.opacity) }
     }

@@ -166,9 +166,11 @@ private struct BookingTile: View {
 private struct AddTile: View {
     let isFirst: Bool
     @Environment(Plop.self) private var plop
+    @State private var taps = 0
 
     var body: some View {
         Button {
+            taps += 1
             let pen = plop.pens[.new(project: nil)]
             if pen.isEmpty { pen.put(say("매일 아침 7시에 날씨 알려 줘")) } else { pen.isTyping = true }
         } label: {
@@ -184,6 +186,7 @@ private struct AddTile: View {
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(PressStyle())
+        .feel(taps)
         .accessibilityLabel(say("새 예약 만들기. plop 에게 말로 맡기기"))
     }
 }

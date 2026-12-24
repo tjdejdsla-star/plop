@@ -10804,7 +10804,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop and Delete"
+            "value": "Stop and delete"
           }
         }
       }
@@ -17242,7 +17242,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening"
+            "value": "Opening it"
           }
         }
       }
@@ -24241,6 +24241,28 @@
         }
       }
     },
+    "파일 %lld개": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "파일 %lld개 +%lld −%lld": {
       "localizations": {
         "en": {
@@ -25494,7 +25516,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The task in progress stops too."
+            "value": "Work in progress stops too."
           }
         }
       }

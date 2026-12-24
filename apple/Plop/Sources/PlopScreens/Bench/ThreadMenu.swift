@@ -14,11 +14,6 @@ import SwiftUI
     func drop() { (row, deed) = (nil, nil) }
     func deed(on row: Int) -> ThreadDeed.Kind? { self.row == row ? deed : nil }
 
-    /// 줄 옆에 판을 띄우는 것이면 참. 이름은 판이 아니라 그 줄에서 바꾼다.
-    func isOpen(on row: Int) -> Binding<Bool> {
-        Binding { self.deed(on: row).map { $0 != .rename } ?? false } set: { if !$0, self.row == row { self.drop() } }
-    }
-
     func toggle(_ row: Int) {
         if picked?.remove(row) == nil { picked?.insert(row) }
     }
@@ -146,7 +141,7 @@ enum ThreadLines {
 
     /// 자주 고르는 때와, 달력을 여는 줄.
     static func times(_ pick: @escaping (Date) -> Void, other: @escaping () -> Void) -> [[MenuItem]] {
-        [LaterMenu.times().map { time in MenuItem(time.name, sub: Moment.time(time.at)) { pick(time.at) } }, [MenuItem(say("날짜 고르기"), .calendar, action: other)]]
+        [Later.times().map { time in MenuItem(time.name, sub: Moment.time(time.at)) { pick(time.at) } }, [MenuItem(say("날짜 고르기"), .calendar, action: other)]]
     }
 }
 
@@ -161,51 +156,8 @@ extension Plop {
     }
 }
 
-/// 어느 프로젝트로 옮길지.
-struct ProjectMenu: View {
-    let now: String?
-    let move: (String?) -> Void
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        let names = plop.projects.cards.value?.map(\.name) ?? []
-        MenuList(
-            names.map { name in MenuItem(name, .folder, chosen: name == now) { move(name) } },
-            [MenuItem(say("프로젝트 없음"), .none, chosen: now == nil) { move(nil) }])
-            .task { await plop.projects.cards.watch() }
-    }
-}
-
-/// 언제 다시 볼지. 자주 고르는 때와 날짜 고르기.
-struct LaterMenu: View {
-    let pick: (Date) -> Void
-    @Environment(\.closePopup) private var close
-    @State private var times = Self.times()
-    @State private var isPicking = false
-    @State private var day = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-
-    var body: some View {
-        Panel {
-            ForEach(times, id: \.at) { time in PanelRow(time.name, note: Moment.time(time.at)) { choose(time.at) } }
-            PanelLine()
-            PanelRow(say("날짜 고르기"), chosen: isPicking) { withAnimation(Move.small) { isPicking.toggle() } }
-            if isPicking {
-                VStack(spacing: Space.small) {
-                    DatePicker(say("날짜 고르기"), selection: $day, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
-                    GlassButton(say("이때 다시 보기"), nil, .main, size: .small, wide: true) { choose(day) }
-                }
-                .padding(10)
-            }
-        }
-    }
-
-    private func choose(_ date: Date) {
-        pick(date)
-        close()
-    }
-
+/// 나중에 다시 볼, 자주 고르는 때.
+enum Later {
     struct Time {
         var name: String
         var at: Date

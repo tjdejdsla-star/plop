@@ -49,6 +49,8 @@ struct RecordTalk: View {
         case .join where talk.place != nil: RecordJoined(talk: talk)
         case _ where talk.isHanded: RecordHanded(talk: talk, plop: plop)
         case .route where talk.place != nil, .check where talk.place != nil: RecordCard(talk: talk, chat: chat)
+        // 답을 기다리는 동안은 판 없이 물방울만
+        case _ where talk.isThinking: Waits().frame(maxWidth: .infinity, alignment: .leading)
         default: answer
         }
     }
@@ -100,9 +102,7 @@ struct RecordTalk: View {
     }
 
     @ViewBuilder private var words: some View {
-        if talk.isThinking {
-            ThinkingDots().frame(minHeight: 20)
-        } else if let live = book.live(talk) {
+        if let live = book.live(talk) {
             GrowingWords(live: live, text: talk.text, isDone: talk.isDone)
         } else {
             Snippet(book.writing(talk), lines: 40)

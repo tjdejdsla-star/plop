@@ -1037,16 +1037,6 @@
         }
       }
     },
-    "저장해 두기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save it"
-          }
-        }
-      }
-    },
     "저장했어요. / 를 치면 나와요": {
       "localizations": {
         "en": {

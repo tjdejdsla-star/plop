@@ -41,7 +41,7 @@ public struct MemoView: View {
         } tail: {
             if let memo = shelf.value, !isGone {
                 BarMenu(.dots, say("더 보기"), isBare: true) { menu(memo) }
-                    .popup(hand.isPanel(on: id)) { MemoPanel(memo: memo, deed: hand.deed(on: id)) }
+                    .memoLater(id, hand)
             }
         }
         .task { await plop.projects.cards.watch() }
@@ -83,14 +83,6 @@ public struct MemoView: View {
 
     /// 옆의 목록에서 지운 것도 알아챈다.
     private var isListed: Bool { plop.memos.page.value?.items.contains { $0.id == id } == true }
-}
-
-private extension Hand {
-    /// 판을 띄우는 것이면 참. 고치기는 판이 아니라 그 자리에서 한다.
-    func isPanel(on row: Int) -> Binding<Bool> {
-        let open = isOpen(on: row)
-        return Binding { open.wrappedValue && self.deed(on: row) != .note } set: { open.wrappedValue = $0 }
-    }
 }
 
 private struct MemoWait: View {
