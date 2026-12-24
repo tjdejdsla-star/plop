@@ -50,7 +50,7 @@ public struct Chooser<Value: Hashable>: View {
             track
             rolling
         }
-        .background(look == .track ? Tone.fill : .clear, in: pan)
+        .background(look == .track ? Tone.well : .clear, in: pan)
         .background(alignment: .bottom) { if look == .line { Hairline() } }
         .feel(chosen)
     }
@@ -85,7 +85,7 @@ public struct Chooser<Value: Hashable>: View {
 
     private func segment(_ choice: Choice<Value>, on: Bool) -> some View {
         HStack(spacing: pick(5, 6)) {
-            if let icon = choice.icon { Glyph(icon, pick(13, 15), .medium, filled: on) }
+            if let icon = choice.icon { Glyph(icon, pick(look == .track ? 10 : 13, 15), .medium, filled: on) }
             // 굵기가 바뀌어도 칸 너비가 그대로이게, 굵은 글의 자리를 미리 잡는다
             Text(choice.title).type(step, .semibold).lineLimit(1).hidden()
                 .overlay { Text(choice.title).type(step, on || !isMac ? .semibold : look == .track ? .regular : .medium).lineLimit(1).fixedSize() }
@@ -100,7 +100,13 @@ public struct Chooser<Value: Hashable>: View {
 
     private var step: TypeStep { look == .line ? pick(.sub, .value) : pick(.sub, .pill) }
 
-    private var gap: CGFloat { look == .line ? pick(18, 0) : 0 }
+    private var gap: CGFloat {
+        switch look {
+        case .line: pick(18, 0)
+        case .track: pick(2, 0)
+        case .plate: 0
+        }
+    }
 
     private var side: CGFloat {
         switch look {
@@ -131,7 +137,8 @@ private struct Slide: ViewModifier {
                     if let spot {
                         let place = space[spot]
                         Rectangle().fill(Tone.strong)
-                            .frame(width: place.width, height: 2)
+                            // 아이폰은 아래의 옅은 선이 끊기지 않고 고른 자리의 선을 받친다
+                            .frame(width: place.width, height: pick(2, 1))
                             .offset(x: place.minX, y: place.maxY - 2)
                             .animation(Move.small, value: place)
                             .lively(place)
@@ -140,7 +147,7 @@ private struct Slide: ViewModifier {
                 .allowsHitTesting(false)
             }
             .transformPreference(SpotKey.self) { $0 = nil }
-        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.card)
+        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.tile)
         case .plate: content.dropSelection(.horizontal, radius: Round.small)
         }
     }

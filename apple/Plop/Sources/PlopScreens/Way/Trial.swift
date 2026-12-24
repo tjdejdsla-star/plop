@@ -18,8 +18,8 @@ import PlopStore
 ///     -keep YES           앱처럼 마지막에 본 것을 남긴다. 본체를 끈 채 다시 켜 볼 때 쓴다. 없으면 늘 처음과 같다
 ///     -more YES           서랍의 "더 보기"를 펼친 채로
 ///     -typing YES         첫 화면을 글을 쓰는 모습으로
-///     -tell YES           첫 화면의 물방울이 마지막 답을 누르지 않아도 내쉰다
-///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
+///     -drop tell|think|work   첫 화면의 물방울이 마지막 답을 바로 내쉰다 | 고민한다 | 일한다
+///     -start scan|fail|first|notice|tour|missing   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
     public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }
@@ -29,7 +29,7 @@ public nonisolated struct Trial: Sendable {
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
     public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
     static var isTyping: Bool { UserDefaults.standard.bool(forKey: "typing") }
-    static var tells: Bool { UserDefaults.standard.bool(forKey: "tell") }
+    static var drop: String? { UserDefaults.standard.string(forKey: "drop") }
     static var showsMore: Bool { UserDefaults.standard.bool(forKey: "more") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 

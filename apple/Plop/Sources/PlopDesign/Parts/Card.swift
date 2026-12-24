@@ -38,12 +38,15 @@ public extension View {
 /// 가는 선. 점선은 쓰지 않는다.
 public struct Hairline: View {
     private let from: CGFloat
+    private let tone: Color
 
     /// from 은 왼쪽에서 비울 만큼.
-    public init(from: CGFloat = 0) { self.from = from }
+    public init(from: CGFloat = 0) { self.init(from: from, Tone.line) }
+
+    init(from: CGFloat, _ tone: Color) { (self.from, self.tone) = (from, tone) }
 
     public var body: some View {
-        Rectangle().fill(Tone.line).frame(height: 1).padding(.leading, from).accessibilityHidden(true)
+        Rectangle().fill(tone).frame(height: 1).padding(.leading, from).accessibilityHidden(true)
     }
 }
 

@@ -98,9 +98,9 @@ private struct WatchGroup: View {
             let isAsking = page.watched.isEmpty && page.isOffering
             SettingGroup(isAsking ? say("서버가 멈추면 알려 드릴까요?") : say("Mac 에서 도는 것"), icons: true) {
                 ForEach(page.found) { program in
-                    Row(program.name, .server, sub: say("포트 \(String(program.id))")) {
+                    Row(program.name, .server, sub: say("포트 \(String(program.id))"), tail: {
                         SignalWord(say("지켜보기"), isStrong: true) { plop.watch(program) }
-                    }
+                    })
                 }
             }
             if isAsking {
@@ -133,7 +133,7 @@ private struct WatchRow: View {
     @State private var isOpen = false
 
     var body: some View {
-        Row(it.name, isSite ? .site : .server, sub: line) {
+        Row(it.name, isSite ? .site : .server, sub: line, tail: {
             Button { isOpen.toggle() } label: {
                 HStack(spacing: 4) {
                     Text(it.move == .tell ? say("알리기만") : say("맡길지 묻기")).type(.value).foregroundStyle(Tone.muted)
@@ -153,7 +153,7 @@ private struct WatchRow: View {
             .accessibilityLabel(say("꺼지면"))
             .accessibilityValue(it.move == .tell ? say("알리기만") : say("맡길지 묻기"))
             SignalWord(say("빼기")) { plop.unwatch(it.id) }
-        }
+        })
     }
 
     private var address: URLComponents? { it.url.flatMap { URLComponents(string: $0) } }

@@ -85,11 +85,8 @@ struct MacMark: View {
     }
 
     private var icon: Icon {
-        let name = name.lowercased()
-        if name.contains("mini") || name.contains("미니") { return .mini }
-        if name.contains("studio") || name.contains("스튜디오") { return .studio }
-        if name.contains("imac") || name.contains("아이맥") { return .desktop }
-        return .laptop
+        let icon = Icon.computer(name)
+        return icon == .notebook ? .laptop : icon
     }
 }
 #endif

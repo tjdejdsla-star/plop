@@ -19,7 +19,15 @@ struct AccountsOnMac: View {
         SettingGroup(say("계정"), hint: problem ?? say("AI 계정은 한도를 다 쓰면 다음 계정으로 넘겨요.")) {
             AccountLines(accounts: accounts)
             if let book = plop.gear.google.value { lines(book) }
-            Row(say("계정 더하기"), .plus, action: { go(.settings(.ai, at: "/add")) })
+            RowButton { go(.settings(.ai, at: "/add")) } label: {
+                HStack(spacing: Space.medium) {
+                    Glyph(.plus, 12, .semibold).foregroundStyle(Tone.muted).frame(width: AccountLines.dot)
+                    Text(say("계정 더하기")).type(.sub).foregroundStyle(Tone.text)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Space.row)
+                .frame(minHeight: 41)
+            }
         } tail: {
             WordButton(say("새로 고침"), step: .sub) { Task { await plop.refreshAccounts() } }
         }

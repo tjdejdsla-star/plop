@@ -89,7 +89,7 @@ public struct GlassButton: View {
 
     private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
-        case .small: pick((28, isInRow ? 12 : 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 12))
+        case .small: pick((28, isInRow ? 12 : 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 11))
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))

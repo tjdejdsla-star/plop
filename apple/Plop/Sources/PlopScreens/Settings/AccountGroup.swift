@@ -14,6 +14,8 @@ struct AccountGroup: View {
 /// 이어 둔 AI 계정들. 같은 AI 끼리 모으고, 처음부터 있던 것을 앞에.
 struct AccountLines: View {
     let accounts: [Account]
+    /// 점이 앉는 너비. 글은 그 뒤에서 시작한다.
+    static let dot: CGFloat = 24
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -21,6 +23,7 @@ struct AccountLines: View {
         let rows = order.flatMap { ai in accounts.filter { $0.ai == ai } }
         ForEach(rows) { account in
             AccountRow(account: account, orders: orders(account, rows.filter { $0.ai == account.ai }.map(\.id)))
+                .rowLine(from: Taste.isMac && account.id == rows.last?.id ? 0 : Space.row + Self.dot + Space.medium)
         }
     }
 
@@ -45,7 +48,7 @@ private struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            EngineDot(account.ai.dot, side: 10).frame(width: 24).accessibilityHidden(true)
+            EngineDot(account.ai.dot, side: 10).frame(width: AccountLines.dot).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 0) {
                     Text(account.ai.dot.name).type(.value, .semibold).foregroundStyle(Tone.strong)
