@@ -3265,6 +3265,16 @@
         }
       }
     },
+    "Mac에서 plop을\n열어 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open plop\non your Mac."
+          }
+        }
+      }
+    },
     "Mac에서 plop을 열고 설정, Mac, 기기 순서로 이동해 새 기기 연결을 선택하세요.": {
       "localizations": {
         "en": {
@@ -15549,6 +15559,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "설정  ›  Mac  ›  기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings  ›  Mac  ›  Devices"
           }
         }
       }

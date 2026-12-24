@@ -29,6 +29,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
     case models
+    /// 아이폰의 잇는 첫 장: "Mac 앱 받기"의 주소를 AirDrop 이나 메시지로 컴퓨터에 보내기.
+    case send
 
     private static let chosen: Set<Self> = []
 
