@@ -56,3 +56,12 @@ fn a_month_is_added_up_by_day_model_and_project() {
     assert_eq!(p.call("GET", "/usage/report", Value::Null).unwrap()["total"]["runs"], 2);
     assert_eq!(p.call("GET", "/usage/report?days=8", Value::Null), Err(400));
 }
+
+#[test]
+fn a_plan_says_until_when_its_ai_rests() {
+    let app = crate::engines::test_app();
+    let plan = |v: &Value| v["plans"].as_array().unwrap().iter().find(|p| p["ai"] == "claude").cloned().unwrap();
+    assert!(plan(&plans::build(app))["cool"].is_null());
+    crate::engines::rest(app, "claude", now() + 3600.0, "한도");
+    assert!(plan(&plans::build(app))["cool"].is_string());
+}

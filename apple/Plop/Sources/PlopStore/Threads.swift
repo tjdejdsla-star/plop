@@ -99,6 +99,8 @@ import PlopData
     /// 열어 둔 스레드의 머리도 함께 바꿔 보인다. 열려 있지 않으면 할 일이 없다.
     func cover(_ id: Int, _ edit: @escaping (inout Chat) -> Void) -> Cover { open[id]?.chat?.cover(edit) ?? { _ in } }
 
+    /// 그 일이 든 스레드.
+    public func holding(job: Int) async -> Chat? { (try? await wire.ask(API.threads(of: job)))?.first }
     public func list(project: String?) -> Shelf<[Chat]> { nudges.shared(wire, API.threads(project: project ?? "-", limit: 200), on: ["inbox"]) }
 }
 

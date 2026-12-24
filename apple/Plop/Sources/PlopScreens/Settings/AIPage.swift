@@ -9,11 +9,15 @@ struct AIPage: View {
 
     var body: some View {
         switch at {
-        case "/add"?: AddAccountPage(ai: nil)
+        case "/add"?: AddAccountPage(kind: nil)
         case "/engines"?: EnginesPage()
-        case let at? where at.hasPrefix("/add/"): AddAccountPage(ai: AI(engine: String(at.dropFirst(5))))
-        case let at? where at.hasPrefix("/engines/"): EnginePage(id: String(at.dropFirst(9)))
+        case let at? where at.hasPrefix("/add/"): AddAccountPage(kind: String(at.dropFirst(5)))
+        #if os(macOS)
+        case let at? where at.hasPrefix("/google/"): GoogleWait(at: at)
+        #else
         case let at? where at.hasPrefix("/role/"): if let role = Engines.Role(rawValue: String(at.dropFirst(6))) { RolePage(role: role) }
+        #endif
+        case let at? where at.hasPrefix("/engines/"): EnginePage(id: String(at.dropFirst(9)))
         default: AIHome()
         }
     }
@@ -28,21 +32,26 @@ private struct AIHome: View {
     var body: some View {
         SettingPage(Place.Setting.ai.title) {
             #if os(macOS)
-            SettingLoaded(plop.settings.engines) { usable($0) }
-            SettingLoaded(plop.settings.accounts) { AccountsOnMac(accounts: $0) }
+            SettingLoaded(plop.settings.engines, failed: Self.failed) { usable($0) }
+            SettingLoaded(plop.settings.accounts, failed: say("계정을 불러오지 못했어요. Mac 연결을 확인하세요.")) { AccountGroup(book: $0) }
             if let engines = plop.settings.engines.value {
-                SettingFold(holding: ["roles", "roles.choosing", "roles.saving", "list.find", "list.address"]) {
+                SettingFold(holding: ["roles.choosing", "roles.saving", "role.work", "role.talk", "role.plan", "list.find", "list.address"]) {
                     choosing(engines)
+                    ForEach(Self.roles, id: \.self) { RoleBox(role: $0, engines: engines) }
                     more(engines)
                 }
             }
             #else
             head
-            SettingLoaded(plop.settings.accounts) { AccountGroup(accounts: $0) }
-            SettingLoaded(plop.settings.engines) { engines in
+            SettingLoaded(plop.settings.accounts, failed: say("계정을 불러오지 못했어요. Mac 연결을 확인하세요.")) { AccountGroup(book: $0) }
+            SettingLoaded(plop.settings.engines, failed: Self.failed) { engines in
+                if let fault = engines.fault { SettingGroup(icons: true) { Row(fault, .warn) } }
                 choosing(engines)
                 usable(engines)
-                SettingFold(holding: ["roles", "list.find", "list.address"]) { more(engines) }
+                SettingFold(holding: ["list.find", "list.address"]) {
+                    roles(engines)
+                    more(engines)
+                }
             }
             #endif
         }
@@ -54,6 +63,9 @@ private struct AIHome: View {
     private func usable(_ engines: Engines) -> some View {
         SettingGroup(say("쓸 AI")) { ForEach(engines.all) { EngineSwitch(engine: $0, isOn: engines.isPicked($0.id)) } }.here("list")
     }
+
+    private static let failed = say("AI 설정을 불러오지 못했어요.")
+    private static let roles = [Engines.Role.work, .talk, .plan]
 
     #if os(iOS)
     private var head: some View {
@@ -67,40 +79,45 @@ private struct AIHome: View {
         }
         .padding(.top, 6)
     }
+
+    private func roles(_ engines: Engines) -> some View {
+        SettingGroup {
+            ForEach(Self.roles, id: \.self) { role in
+                let first = engines.roles[role]?.first.flatMap { seat in engines.all.first { $0.id == seat.engine } }
+                Row(role.name, opens: true, action: { go(.settings(.ai, at: "/role/\(role.rawValue)")) }) { EmptyView() } tail: {
+                    if let first {
+                        HStack(spacing: 6) {
+                            EngineDot(first.ai.dot, side: 8).accessibilityHidden(true)
+                            Text(first.name).type(.value).foregroundStyle(Tone.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
     #endif
 
     private func choosing(_ engines: Engines) -> some View {
         SettingGroup {
             ValueRow(
                 say("고르는 법"), Binding { engines.choosing } set: { plop.set(choosing: $0) },
-                [Choice(.best, say("가장 잘할 AI")), Choice(.order, say("정한 순서"))]
+                [Choice(.best, say("가장 잘할 AI")), Choice(.order, say("정한 순서"))], sub: Taste.isMac ? engines.choosing.about : nil
             )
             .here("roles.choosing")
             if engines.choosing == .best {
                 ValueRow(
                     say("한도 아끼기"), Binding { engines.saving } set: { plop.set(saving: $0) },
-                    [Choice(.quality, say("끔")), Choice(.balance, say("균형")), Choice(.save, say("많이"))]
+                    [Choice(.quality, say("끔")), Choice(.balance, say("균형")), Choice(.save, say("많이"))], sub: Taste.isMac ? engines.saving.about : nil
                 )
                 .here("roles.saving")
             }
+            #if os(macOS)
+            if let fault = engines.fault { SettingHint(fault, .warn).padding(.horizontal, Space.row).padding(.bottom, Space.small) }
+            #endif
         }
     }
 
     @ViewBuilder private func more(_ engines: Engines) -> some View {
-        SettingGroup {
-            ForEach([Engines.Role.work, .talk, .plan], id: \.self) { role in
-                let first = engines.roles[role]?.first.flatMap { seat in engines.all.first { $0.id == seat.engine } }
-                Row(role.name, opens: true, action: { go(.settings(.ai, at: "/role/\(role.rawValue)")) }) { EmptyView() } tail: {
-                    if let first {
-                        HStack(spacing: 6) {
-                            EngineDot(first.ai.dot, side: pick(7, 8)).accessibilityHidden(true)
-                            Text(first.name).type(pick(.sub, .value)).foregroundStyle(Tone.muted)
-                        }
-                    }
-                }
-            }
-        }
-        .here("roles")
         SettingGroup {
             Row(say("모델과 점검"), opens: true, action: { go(.settings(.ai, at: "/engines")) })
             Row(say("AI 새로 찾기"), action: {
@@ -120,6 +137,28 @@ nonisolated extension Engines.Role {
         case .work: say("일하기")
         case .talk: say("답하기")
         case .plan: say("나누기")
+        }
+    }
+
+    /// 이 역할을 고치는 자리. Mac 은 첫 쪽에 모두 있고, 아이폰은 한 겹 아래다.
+    var at: String { Taste.isMac ? "role.\(rawValue)" : "/role/\(rawValue)" }
+}
+
+private extension Engines.Choosing {
+    var about: String {
+        switch self {
+        case .best: say("요청마다 가장 알맞은 AI 를 plop 이 골라요.")
+        case .order: say("일마다 정해 둔 순서대로 맡아요. 앞 AI 를 쓸 수 없으면 다음 AI 가 맡아요.")
+        }
+    }
+}
+
+private extension Engines.Saving {
+    var about: String {
+        switch self {
+        case .quality: say("한도를 아끼지 않아요")
+        case .balance: say("한도가 거의 차면 가벼운 일부터 다른 AI 로 넘겨요")
+        case .save: say("한도를 절반쯤 쓰면 가벼운 일부터 다른 AI 로 넘겨요")
         }
     }
 }
@@ -273,13 +312,13 @@ private struct AddAddress: View {
 nonisolated extension SettingItem {
     static var ai: [SettingItem] {
         [
-            SettingItem(.ai, at: "list", say("쓸 AI"), say("클로드 코덱스 제미나이 챗GPT 연결 로그인 켜기 끄기")),
+            SettingItem(.ai, at: "list", say("쓸 AI"), say("클로드 코덱스 제미나이 챗GPT 연결 로그인 켜기 끄기 모델 엔진 Codex Claude Gemini Google 계정")),
             SettingItem(.ai, at: "/add", say("계정 추가"), say("여러 계정 로그인 구독 API 키 구글")),
             SettingItem(.ai, at: "roles.choosing", say("고르는 법"), say("알아서 가장 잘할 AI 정한 순서")),
             SettingItem(.ai, at: "roles.saving", say("한도 아끼기"), say("사용량 절약 균형")),
-            SettingItem(.ai, at: "/role/work", say("일하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
-            SettingItem(.ai, at: "/role/talk", say("답하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
-            SettingItem(.ai, at: "/role/plan", say("나누기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: Engines.Role.work.at, say("일하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: Engines.Role.talk.at, say("답하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: Engines.Role.plan.at, say("나누기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
             SettingItem(.ai, at: "/engines", say("모델과 점검"), say("모델 이름 더하기 안 될 때 살펴보기")),
             SettingItem(.ai, at: "list.find", say("AI 새로 찾기"), say("설치 자동 찾기 로컬 내 컴퓨터 AI")),
         ]

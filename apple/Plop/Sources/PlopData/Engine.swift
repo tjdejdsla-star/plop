@@ -19,6 +19,11 @@ public struct Engine: Readable, Identifiable {
         public var efforts: [Effort]
     }
 
+    public struct Tired: Sendable, Hashable, Identifiable {
+        public var id: String
+        public var until: Date?
+    }
+
     public let id: String
     public var ai: AI
     public var name: String
@@ -37,6 +42,8 @@ public struct Engine: Readable, Identifiable {
     /// 사용량이 다 되어 쉬는 때까지.
     public var restsUntil: Date?
     public var restLine: String?
+    /// 저만 한도에 닿은 모델과 풀리는 때.
+    public var tired: [Tired]
     public var whyOff: String?
     /// 다른 AI 보다 잘하는 일들.
     public var good: [String]
@@ -58,6 +65,7 @@ public struct Engine: Readable, Identifiable {
         isUsable = json["ok"].on
         restsUntil = json["rest_until"].date ?? json["cool"].date
         restLine = json["rest"].line
+        tired = json["models_cool"].fields.map { Tired(id: $0.key, until: $0.value.date) }.sorted { $0.id < $1.id }
         whyOff = json["off_why"].line
         good = json["good"].list.compactMap(\.line)
         models = json["choices"].list.compactMap { c in
@@ -115,6 +123,8 @@ public struct Engines: Readable {
     public var roles: [Role: [Seat]]
     public var choosing: Choosing
     public var saving: Saving
+    /// 맡기는 규칙을 적은 파일이 깨졌을 때의 한 줄.
+    public var fault: String?
 
     public init?(_ json: JSON) {
         // 없는 로컬 모델은 잇는 목록에서만 숨기라고 따로 적혀 온다
@@ -133,5 +143,6 @@ public struct Engines: Readable {
         }
         choosing = json["route"]["mode"].text.flatMap(Choosing.init) ?? .best
         saving = json["route"]["save"].text.flatMap(Saving.init) ?? .balance
+        fault = json["config_error"].line
     }
 }

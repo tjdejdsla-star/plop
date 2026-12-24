@@ -78,7 +78,6 @@ private struct FactRow: View {
     let fact: AboutMe.Fact
     let kinds: [AboutMe.Kind]
     @Environment(Plop.self) private var plop
-    @State private var isOpen = false
     @State private var text: String?
 
     var body: some View {
@@ -91,15 +90,15 @@ private struct FactRow: View {
             .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
         } else {
-            LongRow(fact.text, fact.source, action: { isOpen = true }) {
-                HStack(spacing: Space.small) {
-                    if fact.isPinned { Glyph(.pin, 12).foregroundStyle(Tone.faint) }
-                    Glyph(.dots, 14, .medium).foregroundStyle(Tone.muted)
-                }
-                .popup($isOpen) { MenuList(acts, moves, [MenuItem(say("지우기"), .trash) { plop.forget(fact: fact) }]) }
+            LongRow(fact.text, fact.source) {
+                if fact.isPinned { Glyph(.pin, 12).foregroundStyle(Tone.faint) }
+                RowMenu(say("더 보기")) { groups }
             }
+            .contextMenu { MenuLines(groups) }
         }
     }
+
+    private var groups: [[MenuItem]] { [acts, moves, [MenuItem(say("지우기"), .trash) { plop.forget(fact: fact) }]] }
 
     private var acts: [MenuItem] {
         [

@@ -35,6 +35,7 @@ struct MacRoot: View {
             .overlay { FirstGate() }
             .takesDrops(at: studio.scene.main)
             .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
+            .tellsNews()
             .furnished(by: plop)
             .environment(computers)
             .environment(\.shortcuts, Shortcuts.all)

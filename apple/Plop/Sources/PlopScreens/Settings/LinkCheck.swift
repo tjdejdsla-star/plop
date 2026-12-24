@@ -47,14 +47,14 @@ struct LinkPath {
     }
 
     var record: String {
-        let lines = zip(Self.names, steps).map { name, step in
+        let lines = zip(zip(Self.names, [say("이어져 있어요"), say("닿았어요"), say("plop 이 답했어요")]), steps).map { name, step in
             let word = switch step {
             case .wait: "-"
             case .run: say("보는 중")
-            case .good: say("이어져 있어요")
+            case .good: name.1
             case .bad(let why): why
             }
-            return "\(name): \(word)"
+            return "\(name.0): \(word)"
         }
         let head = [say("plop \(Bundle.main.version) 연결 점검"), Date.now.formatted(date: .numeric, time: .standard)]
         return (head + lines).joined(separator: "\n")

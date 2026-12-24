@@ -37,18 +37,25 @@ private struct LookHome: View {
         SettingPage(Place.Setting.look.title) {
             SettingGroup(Taste.isMac ? say("이 Mac") : say("이 기기")) {
                 if Taste.isMac { ValueRow(say("보기 방식"), $manner, Taste.Manner.allCases.map { Choice($0, $0.name) }).here("manner") }
-                ValueRow(say("결과 보기"), $steps, Taste.Steps.allCases.map { Choice($0, $0.name) }).here("steps")
+                ValueRow(say("결과 보기"), $steps, Taste.Steps.allCases.map { Choice($0, $0.name) }, sub: isMac ? say("결과를 열 때 작업 과정을 펼칠지 정해요") : nil).here("steps")
                 ValueRow(say("화면 스타일"), $light, Taste.Light.allCases.map { Choice($0, $0.name) }).here("light")
-                ValueRow(say("소리"), $loudness, Taste.Loudness.allCases.map { Choice($0, $0.name) }).here("sound")
+                ValueRow(say("소리"), $loudness, Taste.Loudness.allCases.map { Choice($0, $0.name) }, sub: isMac ? say("방울을 조작하거나 알림이 올 때만 소리가 나요") : nil)
+                    .here("sound")
                 if !Taste.isMac { ValueRow(say("진동"), $touch, Taste.Touch.allCases.map { Choice($0, $0.name) }).here("touch") }
                 #if os(macOS)
-                ValueRow(say("소리 종류"), Binding { pack } set: { hear($0) }, WaterSound.Pack.allCases.map { Choice($0, $0.name, sub: $0.about) })
+                ValueRow(
+                    say("소리 종류"), Binding { pack } set: { hear($0) }, WaterSound.Pack.allCases.map { Choice($0, $0.name) },
+                    sub: loudness == .off ? say("지금은 소리가 꺼져 있어요") : say("같은 소리를 다시 골라 들어볼 수 있어요"), look: .again)
                 #else
                 Row(say("소리 종류"), note: pack.name, opens: true, action: { go(.settings(.look, at: "/packs")) })
                 #endif
             }
             SettingGroup(say("모든 기기"), hint: Taste.isMac ? nil : Self.about(plop.settings.depth)) {
-                ValueRow(say("결과 보고"), Binding { plop.settings.depth } set: { plop.set(depth: $0) }, Depth.allCases.map { Choice($0, $0.name) }).here("depth")
+                ValueRow(
+                    say("결과 보고"), Binding { plop.settings.depth } set: { plop.set(depth: $0) }, Depth.allCases.map { Choice($0, $0.name) },
+                    sub: isMac ? Self.about(plop.settings.depth) : nil
+                )
+                .here("depth")
             }
             if !Taste.isMac { SettingGroup { Row(say("더 편하게 쓰기"), opens: true, action: { go(.settings(.look, at: "/easier")) }) } }
             SettingFold(holding: ["size", "language"]) {
@@ -173,12 +180,12 @@ extension Language {
 nonisolated extension SettingItem {
     static var look: [SettingItem] {
         let all = [
-            SettingItem(.look, at: "steps", say("결과 보기"), say("과정 펼치기 간단히")),
+            SettingItem(.look, at: "steps", say("결과 보기"), say("과정 펼치기 간단히 파일명 자세히")),
             SettingItem(.look, at: "light", say("화면 스타일"), say("다크 모드 라이트 어둡게 밝게 밝기 테마")),
             SettingItem(.look, at: "size", say("글자 크기"), say("큰 글씨 폰트 텍스트")),
             SettingItem(.look, at: "language", say("언어"), "한국어 영어 English Korean Language"),
             SettingItem(.look, at: "sound", say("소리"), say("효과음 음소거 볼륨")),
-            SettingItem(.look, at: "/packs", say("소리 종류"), say("물방울 도토리 구름섬")),
+            SettingItem(.look, at: "/packs", say("소리 종류"), say("물방울 도토리 구름섬 효과음 재질")),
             SettingItem(.look, at: "depth", say("결과 보고"), say("자세히 쉽게 전문가 요약")),
         ]
         guard !Taste.isMac else { return [SettingItem(.look, at: "manner", say("보기 방식"), say("간단히 자세히 활동 칸"))] + all }

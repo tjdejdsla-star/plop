@@ -8,6 +8,8 @@ struct StoragePage: View {
     /// 컴퓨터를 치우는 프로그램. 있으면 서비스가 아니라 여기에 보인다.
     static let tidy = "tidy"
     @Environment(Plop.self) private var plop
+    @Environment(\.ask) private var ask
+    @State private var asked: Service.Act?
 
     var body: some View {
         SettingPage(Place.Setting.storage.title) {
@@ -19,8 +21,13 @@ struct StoragePage: View {
                             Text(free < 0.06 ? say("아주 빠듯해요") : say("빠듯해요")).type(pick(.sub, .value), pick(.medium, .semibold)).foregroundStyle(Tone.strong)
                         }
                     }
-                    if let tidy = plop.gear.services.value?.first(where: { $0.id == Self.tidy }) { TidyRow(service: tidy) }
+                    if let tidy { TidyRow(service: tidy, press: press) }
                 }
+                #if os(macOS)
+                if let asked {
+                    AskBox(asked.question, asked.about, yes: asked.yes) { send(asked) } no: { self.asked = nil }.padding(.top, 10 - SettingGap.between)
+                }
+                #endif
                 SettingFold(holding: Taste.isMac ? ["parts", "backup", "moving"] : ["parts", "backup"]) {
                     SpaceGroup(storage: storage)
                     BackupGroup()
@@ -36,6 +43,45 @@ struct StoragePage: View {
         }
         .task { await plop.gear.services.watch() }
     }
+
+    private var tidy: Service? { plop.gear.services.value?.first { $0.id == Self.tidy } }
+
+    /// 가벼운 정리는 바로 하고, 나머지는 한 번 묻는다. Mac 은 묶음 아래에서, 아이폰은 가운데 창으로.
+    private func press(_ act: Service.Act) {
+        if act.id == "now" {
+            plop.tell(say("정리를 시작했어요"))
+            send(act)
+        } else if isMac {
+            withAnimation(Move.small) { asked = act }
+        } else {
+            ask(act.question, act.about, yes: act.yes) { send(act) }
+        }
+    }
+
+    private func send(_ act: Service.Act) {
+        asked = nil
+        if let tidy { plop.press(service: tidy, act) }
+    }
+}
+
+private extension Service.Act {
+    var title: String {
+        switch id {
+        case "now": say("지금 정리")
+        case "all": say("전부 정리")
+        case "back": say("마지막 것 되돌리기")
+        default: name
+        }
+    }
+    var question: String { id == "back" ? say("되돌릴까요?") : id == "all" ? say("전부 정리할까요?") : say("\(name) 할까요?") }
+    var about: String? {
+        switch id {
+        case "all": Taste.isMac ? say("옮긴 파일은 되돌릴 수 있어요.") : say("쉬고 있는 프로그램과 캐시까지 치워요. 옮긴 파일은 되돌릴 수 있어요.")
+        case "back": Taste.isMac ? nil : say("옮겨 둔 파일을 제자리로 돌려놓아요.")
+        default: nil
+        }
+    }
+    var yes: String { id == "back" ? say("되돌리기") : id == "all" ? say("정리") : say("실행") }
 }
 
 private struct DiskRow: View {
@@ -60,20 +106,25 @@ private struct DiskRow: View {
 /// 컴퓨터를 치우는 줄. 누르면 할 수 있는 정리가 나온다.
 private struct TidyRow: View {
     let service: Service
-    @State private var isOpen = false
-    @Environment(Plop.self) private var plop
+    let press: (Service.Act) -> Void
 
     var body: some View {
-        Row(say("Mac 정리"), action: { isOpen.toggle() }) { EmptyView() } tail: {
-            HStack(spacing: 5) {
-                Text(service.busy == nil ? say("정리") : say("정리하는 중")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint))
-                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(pick(Tone.faint, Tone.trace))
+        Row(say("Mac 정리")) { EmptyView() } tail: {
+            Menu {
+                ForEach(service.acts) { act in Button(act.title) { press(act) } }
+            } label: {
+                HStack(spacing: pick(5, 4)) {
+                    Text(service.busy == nil ? say("정리") : say("정리하는 중")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint)).lineLimit(1)
+                    Glyph(.choose, pick(9, 10), .semibold).foregroundStyle(pick(Tone.faint, Tone.trace))
+                }
+                .contentShape(Rectangle())
             }
-            .popup($isOpen) {
-                MenuList(service.acts.map { act in MenuItem(act.name, again: act.asks ? say("한 번 더 누르면 해요") : nil) { plop.press(service: service, act) } })
-            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
         }
         .disabled(service.busy != nil)
+        .help(isMac ? service.note ?? "" : "")
     }
 }
 

@@ -25,11 +25,13 @@ public struct HelpView: View {
                     }
                     #endif
                     Row(say("처음 안내 다시 보기"), action: { plop.resetFirstRun() })
-                    Row(say("의견 보내기"), action: { Feedback.url(core: plop.gear.machine.value?.version).map { open($0) } }) { EmptyView() } tail: {
+                    Row(say("의견 보내기"), action: { plop.sendFeedback(open) }) { EmptyView() } tail: {
                         Glyph(.out, pick(10, 12), .semibold).foregroundStyle(Tone.trace)
                     }
+                    .help(isMac ? say("GitHub 에 새 글을 열어요. 판 · 기기 · OS 가 채워져요.") : "")
                     Row(say("진단 묶음 만들기"), action: bundle) { EmptyView() } tail: { if isBundling { PlopDesign.Mark.running } }
                         .disabled(isBundling || plop.reach == .away)
+                        .help(isMac ? say("plop 상태를 글로 모아 복사해요. 비밀 값은 담지 않아요.") : "")
                 }
                 SettingFold {
                     AskHelp()
@@ -116,15 +118,15 @@ enum Feedback {
     static let home = URL(string: "https://plop.sungdong.app")
     static let code = URL(string: "https://github.com/tjdejdsla-star/plop")
 
-    static func url(core: String?) -> URL? {
+    static func url(core: String?, title: String, more: String?) -> URL? {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let device = Taste.isMac ? "Mac" : "iPhone"
         let facts = [
             say("판: \([core.map { "plop \($0)" }, say("앱 \(Bundle.main.version)")].compactMap(\.self).joined(separator: " · "))"),
             say("기기: \(device)"), "OS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
         ]
-        let body = say("무엇이 불편했나요?") + "\n\n\n---\n" + facts.map { "- " + $0 }.joined(separator: "\n")
-        return code?.appending(path: "issues/new").appending(queryItems: [URLQueryItem(name: "title", value: say("의견")), URLQueryItem(name: "body", value: body)])
+        let body = say("무엇이 불편했나요?") + "\n\n\n---\n" + facts.map { "- " + $0 }.joined(separator: "\n") + (more.map { "\n\n" + $0 } ?? "")
+        return code?.appending(path: "issues/new").appending(queryItems: [URLQueryItem(name: "title", value: title), URLQueryItem(name: "body", value: body)])
     }
 }
 

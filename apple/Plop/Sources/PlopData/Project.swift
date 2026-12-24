@@ -136,8 +136,14 @@ public struct Trash: Readable {
             json[name].list.compactMap { row in
                 guard let key = row["id"].text ?? row["name"].text else { return nil }
                 let count = row["threads"].int.flatMap { $0 > 0 ? say("스레드 \($0)개") : nil }
+                let blank = switch kind {
+                case .project: key
+                case .thread: say("이름 없는 스레드")
+                case .memo: say("메모")
+                case .addon: say("기능")
+                }
                 return Row(
-                    kind: kind, key: key, title: row["title"].line ?? row["name"].line ?? key, note: count ?? row["project"].text,
+                    kind: kind, key: key, title: row["title"].line ?? row["name"].line ?? blank, note: count ?? row["project"].text,
                     daysLeft: max(0, row["left_days"].int ?? 0))
             }
         }

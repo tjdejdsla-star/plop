@@ -12,6 +12,7 @@ public extension View {
             .foregroundStyle(Tone.text)
             .tint(Tone.strong)
             .popups()
+            .questions()
     }
 
     /// 위 막대. 내용은 막대 밑으로 들어가고, 높이는 막대가 스스로 정한다. on 은 그 화면의 바탕색이고, 안 주면 `ground` 를 따른다.

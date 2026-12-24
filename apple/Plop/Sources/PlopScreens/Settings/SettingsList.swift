@@ -74,6 +74,7 @@ private struct ComputerRow: View {
         }
         .buttonStyle(DimStyle())
         .accessibilityElement(children: .combine)
+        .accessibilityHint(say("Mac 연결을 열어요"))
     }
 
     /// 이어져 있으면 채운 점, 아니면 빈 고리.
@@ -159,7 +160,7 @@ struct SettingsSide: View {
     }
 
     private var list: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             ForEach(SettingShelf.all, id: \.self) { shelf in
                 VStack(spacing: 2) {
                     ForEach(shelf.places, id: \.self) { place in SideRow(place: place, isChosen: place == chosen) { go(place) } }

@@ -155,5 +155,8 @@
   "지켜보는 것": "Watching",
   "지켜볼 서버 · “블로그 멈추면 알려 줘”": "A server to watch · “Tell me if the blog goes down”",
   "최근 신호": "Recent signals",
-  "포트 %@": "Port %@"
+  "포트 %@": "Port %@",
+  "평균 1초 안": "under 1 s on average",
+  "평균 %lld초": "%lld s on average",
+  "plop 이 쓸 지시 접기": "Hide the instructions plop will use"
 }

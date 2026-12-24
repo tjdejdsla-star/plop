@@ -31,6 +31,7 @@ struct PhoneShell: View {
         }
         .overlay { if !isTour { MacMissing() } }
         .overlay(alignment: .top) { JoinedNote() }
+        .tellsNews()
         .furnished(by: plop)
         // 작은 판과 글 속의 링크도 화면을 옮긴다. 판은 furnished 가 띄우니 손은 그 바깥에서 준다
         .modifier(hand)

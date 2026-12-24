@@ -22,5 +22,14 @@
   "취소": "Cancel",
   "허용은 기억하고, 이번만은 다음에 또 물어요": "Allow is remembered. Once asks again next time",
   "%@의 결과 보기": "View the result from %@",
-  "확인할 일 없음": "Nothing to answer"
+  "확인할 일 없음": "Nothing to answer",
+  "‘%@’ 스레드": "Thread “%@”",
+  "그 스레드로 가요": "Goes to that thread",
+  "끝낸 확인": "Checked off",
+  "끝냄": "Done",
+  "나온 곳": "Came from",
+  "다시 확인할 것으로": "Put back on the list",
+  "이 확인할 것은 이제 없어요": "This to-do is gone",
+  "확인할 것": "To check",
+  "확인할 것의 제목": "Title of what to check"
 }

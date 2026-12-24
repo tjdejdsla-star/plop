@@ -7,10 +7,13 @@ import PlopData
 public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     public var id: String
     public var name: String
+    /// "book-pro", "mini" 처럼 어떤 컴퓨터인지.
+    public var family: String?
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String, family: String? = nil) {
         self.id = id
         self.name = name
+        self.family = family
     }
 
     /// 지금 이 컴퓨터(Mac 앱).

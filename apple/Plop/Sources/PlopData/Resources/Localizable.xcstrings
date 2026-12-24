@@ -1,16 +1,6 @@
 {
   "sourceLanguage": "ko",
   "strings": {
-    "%@ %@에 풀려요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resets %@ at %@"
-          }
-        }
-      }
-    },
     "%@ 남음": {
       "localizations": {
         "en": {
@@ -77,6 +67,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@에 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@"
+          }
+        }
+      }
+    },
+    "%@쯤 풀려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets around %@"
           }
         }
       }
@@ -291,12 +301,32 @@
         }
       }
     },
+    "그동안 %@ 가 대신 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is filling in"
+          }
+        }
+      }
+    },
     "급한 것부터": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Urgent first"
+          }
+        }
+      }
+    },
+    "기능": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feature"
           }
         }
       }
@@ -671,12 +701,22 @@
         }
       }
     },
-    "묻지 않기": {
+    "묻지 않아요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't Ask"
+            "value": "Doesn't ask"
+          }
+        }
+      }
+    },
+    "묻지 않음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
           }
         }
       }
@@ -807,6 +847,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every Time"
+          }
+        }
+      }
+    },
+    "쓸 때마다 물어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks every time"
+          }
+        }
+      }
+    },
+    "아이패드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPad"
           }
         }
       }
@@ -951,6 +1011,16 @@
         }
       }
     },
+    "이름 없는 스레드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled thread"
+          }
+        }
+      }
+    },
     "이름 없는 일": {
       "localizations": {
         "en": {
@@ -1001,12 +1071,22 @@
         }
       }
     },
-    "일마다 한 번": {
+    "일마다": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Once per Task"
+            "value": "Per task"
+          }
+        }
+      }
+    },
+    "일마다 물어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks once per task"
           }
         }
       }

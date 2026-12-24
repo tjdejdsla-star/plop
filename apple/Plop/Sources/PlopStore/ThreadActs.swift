@@ -119,14 +119,20 @@ extension Plop {
             case .addon: API.addon(row.key, .restore)
             }
         guard let call else { return }
+        let done =
+            switch row.kind {
+            case .project: say("프로젝트를 복구했어요")
+            case .thread: say("스레드를 복구했어요")
+            case .memo, .addon: say("되살렸어요")
+            }
         // 돌아온 것이 보일 목록들은 본체가 받은 뒤에 다시 묻는다
         act(
-            call, threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } }, threads.bench.cover { _ in },
+            call, done: done, threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } }, threads.bench.cover { _ in },
             projects.cards.cover { _ in }, memos.page.cover { _ in }, auto.addons.cover { _ in })
     }
 
     /// 되돌릴 수 없다. 화면이 그 자리에서 한 번 더 물은 뒤에만 부른다.
-    public func emptyTrash() { act(API.emptyTrash, threads.trash.cover { $0.rows = [] }) }
+    public func emptyTrash() { act(API.emptyTrash, done: say("완전히 지웠어요"), threads.trash.cover { $0.rows = [] }) }
 
     // MARK: 프로젝트
 

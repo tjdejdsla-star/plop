@@ -40,7 +40,11 @@ private struct Words: ViewModifier {
             .toasts(toasts)
             .onChange(of: plop.word) { _, word in
                 guard let word else { return toasts.hide() }
-                toasts.show(word.text, undo: word.kind == .undo ? { plop.undo() } : nil)
+                if let button = word.button {
+                    toasts.show(word.text, button.title, press: button.press)
+                } else {
+                    toasts.show(word.text, undo: word.kind == .undo ? { plop.undo() } : nil)
+                }
             }
     }
 }

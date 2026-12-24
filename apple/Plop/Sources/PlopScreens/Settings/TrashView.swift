@@ -76,39 +76,51 @@ private struct TrashGroup: View {
     }
 }
 
-/// 누르면 그 자리에서 되돌릴지 묻는다. Mac 은 줄마다 단추가 있다. 완전히 지우기는 길게 눌러서 연다.
+/// 누르면 그 자리에서 되돌릴지 묻는다. Mac 은 줄마다 단추가 있다. 완전히 지우기는 밀거나 길게 눌러서 연다.
 private struct TrashLine: View {
     let row: Trash.Row
     @Environment(Plop.self) private var plop
     @State private var isAsking = false
+    @State private var isErasing = false
 
     var body: some View {
         face
-            .heldMenu {
-                [
-                    [MenuItem(isOwn ? say("되살리기") : say("복구"), .undo) { plop.restore(row) }],
-                    [MenuItem(say("완전히 지우기"), .trash, again: say("되살릴 수 없어요")) { plop.erase(row) }],
-                ]
+            .heldMenu { [[MenuItem(back, .undo, action: restore)], [MenuItem(say("완전히 지우기"), .trash, isDanger: true) { isErasing = true }]] }
+            .alert(say("‘\(name)’ 완전히 지울까요?"), isPresented: $isErasing) {
+                Button(say("취소"), role: .cancel) {}
+                Button(say("완전히 지우기"), role: .destructive) { plop.erase(row) }
+            } message: {
+                Text(say("되살릴 수 없어요."))
             }
     }
 
     @ViewBuilder private var face: some View {
         #if os(macOS)
         Row(row.title, sub: line) { EmptyView() } tail: { GlassButton(say("되살리기"), size: .small) { plop.restore(row) } }
+            .help(say("30일 동안 여기 있다가 사라져요."))
         #else
-        Row(row.title, icon, sub: line, action: { isAsking = true })
-            .confirm($isAsking, isOwn ? say("되살릴까요?") : say("복구할까요?"), yes: isOwn ? say("되살리기") : say("복구")) { plop.restore(row) }
+        Row(row.title, sub: line, action: { isAsking = true }) { sign } tail: { EmptyView() }
+            .confirm($isAsking, isOwn ? say("‘\(name)’ 되살릴까요?") : say("‘\(name)’ 복구할까요?"), yes: back, accept: restore)
+            .slides(row.title, inset: 0) {
+                guard !isAsking else { return [] }
+                return [SlideAct(back, .undo) { isAsking = true }] + (isOwn ? [SlideAct(say("완전히 지우기"), .trash, isDanger: true) { isErasing = true }] : [])
+            }
         #endif
     }
 
+    private func restore() { plop.restore(row) }
+    private var back: String { isOwn ? say("되살리기") : say("복구") }
+    /// 물음에 적는 짧은 이름.
+    private var name: String { row.title.count > 14 ? row.title.prefix(14) + "…" : row.title }
+
     private var isOwn: Bool { row.kind == .memo || row.kind == .addon }
 
-    private var icon: Icon {
+    @ViewBuilder private var sign: some View {
         switch row.kind {
-        case .project: .hive
-        case .thread: .reply
-        case .memo: .memo
-        case .addon: .puzzle
+        case .project: ProjectMark(row.title).foregroundStyle(Tone.muted).frame(width: PlopDesign.Mark.slot)
+        case .thread: RowIcon(.reply)
+        case .memo: RowIcon(.memo)
+        case .addon: RowIcon(.puzzle)
         }
     }
 
@@ -130,6 +142,9 @@ private struct TrashLine: View {
 
 nonisolated extension SettingItem {
     static var trash: [SettingItem] {
-        [SettingItem(.trash, say("최근 삭제된 항목"), say("휴지통 지운 것 되살리기 복구 비우기 완전히 삭제"))]
+        [
+            SettingItem(.trash, say("최근 삭제된 항목"), say("휴지통 지운 것 되살리기 복구 비우기 완전히 삭제")),
+            SettingItem(.archive, say("보관한 스레드"), say("보관함 꺼내기 복원")),
+        ]
     }
 }

@@ -15,7 +15,7 @@ struct DeviceNotice: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        SettingGroup(Taste.isMac ? say("이 Mac") : say("이 iPhone")) {
+        SettingGroup(Self.here) {
             #if os(macOS)
             // Mac 은 앱이 스스로 알려서 고를 것이 없다
             Row(say("시스템 알림"), sub: state == .off || state == .unasked ? say("이 Mac에서 알림이 꺼져 있어요") : nil) { EmptyView() } tail: {
@@ -35,8 +35,17 @@ struct DeviceNotice: View {
             #endif
         }
         .here("device")
+        .animation(Move.small, value: state)
         // 시스템 설정에서 바꾸고 돌아오면 바로 맞춘다
         .task(id: phase) { if phase != .background { await look() } }
+    }
+
+    private static var here: String {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? say("이 iPad") : say("이 iPhone")
+        #else
+        say("이 Mac")
+        #endif
     }
 
     #if os(iOS)
@@ -47,15 +56,20 @@ struct DeviceNotice: View {
         if let take {
             ValueRow(say("받을 알림"), Binding { take } set: { set($0) }, Notice.Take.allCases.map { Choice($0, $0.name) })
         } else if device == nil {
-            line(say("알림을 받을 기기 등록 대기 중")) { again }
+            line(say("알림을 받을 기기 등록 대기 중")) { again(say("다시 확인")) }
         } else if isAsked {
-            line(say("수신 범위를 확인할 수 없어요")) { again }
+            line(say("수신 범위를 확인할 수 없어요")) { again(say("다시 시도")) }
         } else {
             line(say("수신 범위 확인 중…")) { PlopDesign.Mark.running }
         }
     }
 
-    private var again: some View { GlassButton(say("다시 확인"), size: .small) { Task { await look() } } }
+    private func again(_ words: String) -> some View {
+        GlassButton(words, size: .small) {
+            isAsked = false
+            Task { await look() }
+        }
+    }
 
     private func set(_ new: Notice.Take) {
         guard let device else { return }

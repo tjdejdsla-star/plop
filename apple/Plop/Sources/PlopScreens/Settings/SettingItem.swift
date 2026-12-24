@@ -90,7 +90,7 @@ nonisolated extension Place {
             case .me: .auto(.addons)
             default: nil
             }
-        case .trash: return .settings(.mac)
+        case .trash, .archive: return .settings(.mac)
         default: return nil
         }
     }
@@ -110,6 +110,7 @@ nonisolated extension Place {
         case .settings(let page, _): page?.title ?? say("설정")
         case .auto: say("내 기능")
         case .trash: say("최근 삭제된 항목")
+        case .archive: say("보관한 스레드")
         case .help: say("도움말")
         default: ""
         }
@@ -128,6 +129,7 @@ nonisolated extension Place {
         switch self {
         case .settings(let page, _): page?.icon ?? .settings
         case .trash: .trash
+        case .archive: .archive
         default: .help
         }
     }

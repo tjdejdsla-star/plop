@@ -211,6 +211,9 @@ extension API {
         .list(get("/threads", ["project": project, "archived": archived ? "1" : nil, "limit": String(limit)]), at: "threads")
     }
 
+    /// 그 일이 든 스레드. 없으면 빈 목록.
+    public static func threads(of job: Int) -> Query<[Chat]> { .list(get("/threads", ["job": String(job)]), at: "threads") }
+
     public static func pin(thread: Int, _ on: Bool) -> Call { post("/threads/\(thread)/pin", ["on": .bool(on)]) }
     public static func archive(thread: Int, _ on: Bool) -> Call { post("/threads/\(thread)/archive", ["on": .bool(on)]) }
     public static func note(thread: Int, _ text: String) -> Call { post("/threads/\(thread)/memo", ["text": .string(text)]) }

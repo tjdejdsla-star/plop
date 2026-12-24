@@ -6,6 +6,7 @@ import SwiftUI
     struct Item: Equatable {
         let id = UUID()
         let words: String
+        let button: String
         let undo: (() -> Void)?
         static func == (left: Item, right: Item) -> Bool { left.id == right.id }
     }
@@ -19,9 +20,16 @@ import SwiftUI
 
     /// undo 를 주면 되돌리기 단추가 붙고 7초, 아니면 잠깐 보인다.
     public func show(_ words: String, undo: (() -> Void)? = nil) {
-        now = Item(words: words, undo: undo)
-        AccessibilityNotification.Announcement(words).post()
-        wait(undo == nil ? pick(2.5, 2) : Self.undoTime)
+        show(Item(words: words, button: String(localized: "되돌리기", bundle: .module), undo: undo))
+    }
+
+    /// 되돌리기가 아닌 단추. "새 판이 있어요 · 올리기"
+    public func show(_ words: String, _ button: String, press: @escaping () -> Void) { show(Item(words: words, button: button, undo: press)) }
+
+    private func show(_ item: Item) {
+        now = item
+        AccessibilityNotification.Announcement(item.words).post()
+        wait(item.undo == nil ? pick(2.5, 2) : Self.undoTime)
     }
 
     public func hide() {
@@ -91,7 +99,7 @@ private struct ToastPlace: View {
                 .lineLimit(3)
                 .frame(maxWidth: isMac ? nil : .infinity, alignment: .leading)
             if let undo = item.undo {
-                back(undo).fixedSize()
+                back(item.button, undo).fixedSize()
             }
         }
         .padding(.leading, pick(18, 16))
@@ -107,8 +115,7 @@ private struct ToastPlace: View {
         .onHover { toasts.hold($0) }
     }
 
-    @ViewBuilder private func back(_ undo: @escaping () -> Void) -> some View {
-        let words = String(localized: "되돌리기", bundle: .module)
+    @ViewBuilder private func back(_ words: String, _ undo: @escaping () -> Void) -> some View {
         let act = {
             toasts.hide()
             undo()

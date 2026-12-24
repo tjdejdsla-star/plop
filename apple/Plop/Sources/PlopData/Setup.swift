@@ -31,13 +31,23 @@ public struct Phones: Readable {
     /// 지금 보여 주는 짝짓기 글(QR).
     public var pairing: Pairing?
 
+    /// 이름을 알리지 않은 기기를 부르는 말.
+    private static func plain(_ kind: String?) -> String {
+        switch kind?.lowercased() {
+        case "ipad": say("아이패드")
+        case "mac", "macos": "Mac"
+        case "windows": "Windows PC"
+        default: say("아이폰")
+        }
+    }
+
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
         name = json["mac"].text ?? json["mac"]["name"].text
         phones = json["devices"].list.compactMap { d in
             guard let id = d["id"].text else { return nil }
             return Phone(
-                id: id, name: d["name"].line ?? say("아이폰"), seen: d["seen"].date, ways: d["via"].texts.compactMap(Phone.Way.init),
+                id: id, name: d["name"].line ?? Self.plain(d["kind"].text), seen: d["seen"].date, ways: d["via"].texts.compactMap(Phone.Way.init),
                 hasNotice: d["push"].on, isMe: d["me"].on, canWatch: d["screen"].bool ?? true)
         }
         if json["relay_on"].on {
@@ -261,10 +271,13 @@ public struct Sheet: Readable, Identifiable {
     public var text: String?
     public var version: String?
     public var hint: String?
+    /// 남길 때 비밀처럼 보여서 뺀 줄의 수.
+    public var skipped: Int
 
     public init?(_ json: JSON) {
         guard let id = json["id"].text else { return nil }
         self.id = id
+        skipped = json["skipped"].list.count
         title = json["title"].line ?? id
         isMe = json["kind"].text == "me"
         count = json["n"].int ?? 0
