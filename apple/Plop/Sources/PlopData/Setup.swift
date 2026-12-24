@@ -277,7 +277,6 @@ public struct Sheet: Readable, Identifiable {
     public init?(_ json: JSON) {
         guard let id = json["id"].text else { return nil }
         self.id = id
-        skipped = json["skipped"].list.count
         title = json["title"].line ?? id
         isMe = json["kind"].text == "me"
         count = json["n"].int ?? 0
@@ -285,6 +284,7 @@ public struct Sheet: Readable, Identifiable {
         if case .string(let s) = json["text"] { text = s }
         version = json["ver"].text
         hint = json["hint"].line
+        skipped = json["skipped"].list.count
     }
 }
 

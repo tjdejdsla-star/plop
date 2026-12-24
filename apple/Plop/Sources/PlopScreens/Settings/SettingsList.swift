@@ -167,7 +167,7 @@ struct SettingsSide: View {
                 }
             }
         }
-        .dropSelection(radius: 8)
+        .dropSelection(radius: 8, tone: Tone.text.opacity(0.075))
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.downArrow) { step(1) }
