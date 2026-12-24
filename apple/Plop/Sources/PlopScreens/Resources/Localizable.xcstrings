@@ -11933,6 +11933,16 @@
         }
       }
     },
+    "변경 파일  %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed files  %lld"
+          }
+        }
+      }
+    },
     "별칭": {
       "localizations": {
         "en": {
@@ -23925,6 +23935,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Items you allow on a card appear here"
+          }
+        }
+      }
+    },
+    "확인 필요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs a look"
           }
         }
       }

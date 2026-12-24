@@ -161,8 +161,16 @@ public struct JobPage: Readable {
         public var step: Int?
     }
 
+    /// 이 일을 맡았던 AI. 끝났으면 `end` 가 있다(잘 끝났으면 true).
+    public struct Run: Sendable, Equatable {
+        public var ai: AI
+        public var end: Bool?
+    }
+
     public var job: Job
     public var thread: Int?
+    /// AI 마다 마지막 것 하나씩.
+    public var runs: [Run]
     public var need: Need?
     /// 맡긴 말 전부.
     public var asked: String?
@@ -179,6 +187,11 @@ public struct JobPage: Readable {
         guard let job = Job(json) else { return nil }
         self.job = job
         thread = json["thread"].ref
+        runs = json["runs"].list.reduce(into: []) { all, run in
+            guard let ai = AI(engine: run["engine"].text, model: run["model"].text) else { return }
+            all.removeAll { $0.ai == ai }
+            all.append(Run(ai: ai, end: run["finished"].date == nil ? nil : run["ok"].on))
+        }
         need = json["need"].one()
         asked = json["body"].text ?? job.asked
         result = json["result_text"].text ?? job.report?.said
