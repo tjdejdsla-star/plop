@@ -97,4 +97,11 @@ async function stopping(t) {
     await t.gone('#shB');
     await t.until(async () => (await t.threads()).find(l => l.id === row.id)?.phase !== 'run', '멈추지 않아요');
   });
+  await t.check('그만둔 일의 상자: 대화에 그만뒀다고 남고, 누르면 그 일이 열림', async () => {
+    await t.press('.th-job >> text=그만뒀어요');
+    await t.sees('#shB >> text=그만뒀어요');
+    await t.gone('#sheet >> text=끝남');
+    await t.keys('Escape');
+    await t.gone('#shB');
+  });
 }

@@ -8560,7 +8560,7 @@ function sheetRefresh(fromFetch){ if(!shOpen||!shJob) return; var L=aiOpen(), j=
 function sheetDone(d){ doneSeen(d); sheetOpen(function(k,t,b,f,tok){
   const inlineDoc=live&&d.id!=null&&((d.file&&d.file.kind==='text'&&(!/\./.test(d.file.name||'')||/\.(md|txt|markdown)$/i.test(d.file.name)))||(d.show||[]).some(x=>x.kind==='doc'));
   if(inlineDoc)d={...d,show:(d.show||[]).filter(x=>x.kind!=='doc'),next:(d.next||[]).filter(x=>x.do!=='open')};
-  k.textContent='끝남'+(d.cat?' · '+d.cat:'');   // 12-18: 시간은 줄 화면 구분선에만 t.textContent=d.title;
+  k.textContent=(d.gone?'그만둠':'끝남')+(d.cat?' · '+d.cat:'');   // 12-18: 시간은 줄 화면 구분선에만 t.textContent=d.title;
   var cx=codexTag(d.pick); if(cx) k.textContent+=' · '+cx;
   var fl=d.file, can=!!seeKind(d), isImg=!!(fl&&fl.kind==='image'), hd=h('div'); b.appendChild(hd);
   // plopfix-197 + 플롭-475: 보여 줄 것(show: 그림·소리·영상·화면·문서·전후 비교)이 있으면 창 안에 바로 표시·재생한다
@@ -8576,7 +8576,7 @@ function sheetDone(d){ doneSeen(d); sheetOpen(function(k,t,b,f,tok){
   }
   var rp=d.report, lv=RP_LV, p;   // 1.15.1 (피드백 23 "끝남과 열어보기가 크게 다르지 않아"): 끝남 창은 한 일 한 문장과 전 → 후, 원본은 자세히, 근거와 AI가 남긴 말은 접어 둔다
   if(rp) p=rpCard(b,rp);
-  else { p=h('div','sh-tx'+(d.summary?'':' mute')); mdInto(p,d.summary||'요약이 없어요'); b.appendChild(p);   // shown as writing, not as marks (see7.js mdInto)
+  else { p=h('div','sh-tx'+(d.summary?'':' mute')); mdInto(p,d.summary||(d.gone?'그만뒀어요':'요약이 없어요')); b.appendChild(p);   // shown as writing, not as marks (see7.js mdInto)
     if(!inlineDoc&&live&&!can&&fl&&fl.kind==='text') fetch(fileSrc(fl)).then(function(r){ return r.ok?r.text():null }).then(function(tx){ if(tok!==shTok||!tx) return; mdInto(p,tx.length>6000?tx.slice(0,6000)+'\n…':tx); p.classList.remove('mute') }).catch(function(){}) }
   if(inlineDoc) b.appendChild(resultDocument(d));
   var ob=inlineDoc||live&&d.next&&d.next.some(function(x){ return x.do==='open' })?null:seeBtn(d,isImg?'크게 보기':'자세히'); if(ob) b.appendChild(ob);   // next-1203: 열기가 아래 단추에 있으면 겹치지 않게   // plopfix-197: html·글·PDF 원본은 이 단추로
@@ -10079,7 +10079,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   function openJob(it){ var token=shTok, origin=S.th&&S.th.id, id=String(it.id); var j=null; try{ j=(D.jobs||[]).concat(typeof rest!=='undefined'?rest:[]).filter(function(x){ return String(x.id)===id })[0] }catch(e){}
     if(j) return sheetJob(j); var d=(D.done||[]).filter(function(x){ return String(x.id)===id })[0]; if(d) return sheetDone(d);
     jget('/jobs/'+encodeURIComponent(id)).then(function(r){ if(shTok!==token||origin!==(S.th&&S.th.id))return; var job=r&&r.job; if(!job) throw 0; if(job.status==='done'||job.status==='canceled'){ var res=job.result||{};
-        sheetDone({id:job.id,title:job.title||it.title,summary:(typeof res==='object'&&res.summary)||it.summary||'',cat:job.cat,topic:job.topic,report:rpNorm(job.report),file:normFile(job.file),thumb:normThumb(job.thumb),show:normShow(job.show),log:normThumb(job.log),shots:shotsNorm(job.shots),at:'',day:''}) } else sheetJob(job) })
+        sheetDone({id:job.id,title:job.title||it.title,gone:job.status==='canceled',summary:(typeof res==='object'&&res.summary)||it.summary||'',cat:job.cat,topic:job.topic,report:rpNorm(job.report),file:normFile(job.file),thumb:normThumb(job.thumb),show:normShow(job.show),log:normThumb(job.log),shots:shotsNorm(job.shots),at:'',day:''}) } else sheetJob(job) })
       .catch(function(){ toast('지금은 열지 못했어요') }) }
 
   /* 작성칸: 줄 화면에서는 그 줄에 이어서, 프로젝트 화면에서는 그 프로젝트에 맡기기 */
