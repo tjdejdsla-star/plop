@@ -47,7 +47,7 @@ async function steps(t) {
   });
   await t.check('뒤로 가도 고른 단계가 남아 있음. 방향키로 고르고 Enter 로 계속', async () => {
     await t.press('[data-a=go][data-v=join]');   // 주소를 넣고 연결하는 것은 computers.mjs 가 본다
-    await t.sees('#addr');
+    await t.page.locator('#addr').fill('아직 없음');
     await t.press('.foot [data-v=ai]');
     await t.press(go('level'));
     await t.sees(on('level'));
