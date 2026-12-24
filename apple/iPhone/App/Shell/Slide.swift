@@ -18,5 +18,6 @@ import SwiftUI
         let part: CGFloat
     }
 
+    func isElsewhere(_ tab: Paths.Tab) -> Bool { resting != tab }
     func isAside(_ tab: Paths.Tab) -> Bool { resting != tab || isCovered }
 }

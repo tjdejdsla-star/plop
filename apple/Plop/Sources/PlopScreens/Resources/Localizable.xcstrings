@@ -251,6 +251,16 @@
         }
       }
     },
+    "%@ 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %@"
+          }
+        }
+      }
+    },
     "%@ 대화": {
       "localizations": {
         "en": {
@@ -23909,12 +23919,12 @@
         }
       }
     },
-    "지켜볼 서버 · “블로그 멈추면 알려 줘”": {
+    "지켜볼 서버 · \"블로그 멈추면 알려 줘\"": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A server to watch · “Tell me if the blog goes down”"
+            "value": "A server to watch · \"Tell me if the blog goes down\""
           }
         }
       }
