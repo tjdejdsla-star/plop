@@ -28,21 +28,24 @@ private struct Stage: Identifiable {
     struct Note: Identifiable {
         var id: Int
         var at: String?
-        var text: String
+        /// 남긴 말. 허용한 것이면 비어 있다.
+        private var words = ""
         /// 물어보지 않고 허용한 것들을 묶은 줄이면 하나하나 무엇이었는지.
-        var allowed: [String] = []
+        private(set) var allowed: [String] = []
 
-        init(id: Int, at: String?, text: String) { (self.id, self.at, self.text) = (id, at, text) }
+        var text: String { allowed.isEmpty ? words : say("자동으로 허용한 것 \(allowed.count)개") }
 
-        init(_ note: JobPage.Note) { self.init(id: note.id, at: note.at.map(Moment.clock), text: note.text) }
+        init(id: Int, at: String?, text: String) { (self.id, self.at, words) = (id, at, text) }
+
+        init(_ note: JobPage.Note) {
+            (id, at) = (note.id, note.at.map(Moment.clock))
+            if note.isAllowed { allowed = [note.text] } else { words = note.text }
+        }
 
         /// 이어진 허용은 한 줄로 묶는다.
         static func list(_ notes: [Note]) -> [Note] {
             notes.reduce(into: []) { out, note in
-                guard let what = Allowed.what(note.text) else { return out.append(note) }
-                if out.last?.allowed.isEmpty ?? true { out.append(Note(id: note.id, at: note.at, text: "")) }
-                out[out.count - 1].allowed.append(what)
-                out[out.count - 1].text = say("자동으로 허용한 것 \(out[out.count - 1].allowed.count)개")
+                if note.allowed.isEmpty || out.last?.allowed.isEmpty ?? true { out.append(note) } else { out[out.count - 1].allowed += note.allowed }
             }
         }
     }
@@ -52,7 +55,7 @@ private struct Stage: Identifiable {
             return phases.map { phase in
                 Stage(
                     id: phase.id, title: phase.name, state: phase.isNow ? .now : phase.isDone ? .done : .ahead, meta: phase.took, about: phase.about,
-                    notes: Note.list(phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) }))
+                    notes: phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) })
             }
         }
         let steps = page.job.steps

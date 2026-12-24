@@ -160,6 +160,8 @@ public struct JobPage: Readable {
         public var at: Date?
         /// 몇째 단계를 하다 남긴 말인지(0부터).
         public var step: Int?
+        /// 물어보지 않고 허용한 것이다. 글은 그 까닭이다.
+        public var isAllowed = false
     }
 
     /// 이 일을 맡았던 AI. 끝났으면 `end` 가 있다(잘 끝났으면 true).
