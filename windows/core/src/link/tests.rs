@@ -53,7 +53,7 @@ impl Desk {
     /// 표의 글자(QR 안의 t).
     fn ticket(&self) -> String {
         self.link.kept();
-        *self.link.ticket.lock() = Some(Ticket::new());
+        *self.link.ticket.lock() = Some(Ticket::new(false));
         let shown = self.link.pairing();
         st(&shown["qr"]).split("&t=").nth(1).unwrap().split('&').next().unwrap().to_string()
     }
@@ -226,9 +226,8 @@ async fn a_note_is_sealed_for_the_phone_and_a_dead_number_is_dropped() {
     }
 }
 
-/// 진짜 웹소켓으로 이 컴퓨터 안의 다른 plop 에 붙는다: 붙이기, 함께 보기, 그쪽에 맡기기, 그쪽에서 끊기.
-#[tokio::test(flavor = "multi_thread")]
-async fn another_computer_is_joined_seen_and_given_work() {
+/// 같은 Wi-Fi 의 문까지 연 다른 plop 하나와 그 연결 글.
+async fn other_computer() -> (Desk, String) {
     let mut far = desk();
     far.link = Arc::new(Link::new(crate::temp::folder("link-far"))); // 자료 폴더가 하나뿐인 시험에서도 열쇠는 서로 다르게
     let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -239,7 +238,13 @@ async fn another_computer_is_joined_seen_and_given_work() {
     let word = far.ticket();
     let home = far.link.home();
     let qr = format!("plop://pair#v=1&k={}&r={}&t={word}&u=http://127.0.0.1:9&n=x&l={at}", noise::b64(&home.public), home.room);
+    (far, qr)
+}
 
+/// 진짜 웹소켓으로 이 컴퓨터 안의 다른 plop 에 붙는다: 붙이기, 함께 보기, 그쪽에 맡기기, 그쪽에서 끊기.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_computer_is_joined_seen_and_given_work() {
+    let (far, qr) = other_computer().await;
     let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store()); // 두 컴퓨터가 한 자료를 쓰지 않게
     let ask = |m: &'static str, p: String, body: Value| {
         let app = app.clone();
@@ -271,4 +276,53 @@ async fn another_computer_is_joined_seen_and_given_work() {
     let path = format!("/peers/{}/forget", url_part(&name));
     assert_eq!(ask("POST", path.clone(), json!({})).await.1["peers"], json!([]));
     assert_eq!(ask("POST", path, json!({})).await.0, 404);
+}
+
+/// 다른 컴퓨터의 화면을 여는 문에 브라우저처럼 묻는다 → (번호, 머리글, 몸의 앞 most 바이트).
+async fn knock(url: &str, cookie: &str, most: usize) -> (u16, axum::http::HeaderMap, Vec<u8>) {
+    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
+    let (host, port, path) = (host.to_string(), host.rsplit_once(':').unwrap().1.to_string(), path.to_string());
+    let cookie = cookie.to_string();
+    let asked = move || {
+        let agent =
+            ureq::Agent::config_builder().max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(20))).build().new_agent();
+        let r = agent.get(format!("http://127.0.0.1:{port}/{path}")).header("host", &host).header("cookie", &cookie).call().unwrap();
+        let (head, body) = r.into_parts();
+        let mut got = vec![];
+        body.into_reader().take(most as u64).read_to_end(&mut got).unwrap();
+        (head.status.as_u16(), head.headers, got)
+    };
+    tokio::task::spawn_blocking(asked).await.unwrap()
+}
+
+/// 한 번짜리 주소로 들어가면 그 컴퓨터의 화면, 소식, 큰 파일이 이 컴퓨터에서 열리고, 열쇠가 없으면 아무것도 보이지 않는다.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_screen_of_another_computer_opens_here() {
+    let (_far, qr) = other_computer().await;
+    let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store());
+    let (a, body) = (app.clone(), json!({"qr": qr}));
+    let v = tokio::task::spawn_blocking(move || crate::http::test_call(&a, "POST", "/peers", body)).await.unwrap().1;
+    let name = st(&v["peer"]["name"]).to_string();
+    let url = crate::peers::screen::open(&app, &name).ok().unwrap();
+    let home = crate::peers::screen::home(&app, &name).ok().unwrap();
+    let at = |p: &str| format!("{home}{p}");
+    assert_eq!(crate::peers::screen::at(&app, &at("/#open=thread:1")), Some(name.clone()));
+    assert_eq!(crate::peers::screen::at(&app, "http://plop-0123456789.localhost:1/"), None);
+    assert_eq!(knock(&at("/health"), "", 999).await.0, 401);
+
+    let (code, h, _) = knock(&url, "", 0).await;
+    assert_eq!((code, h["location"].to_str().unwrap()), (302, "/"));
+    let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    assert_eq!(knock(&url, "", 999).await.0, 401, "한 번만 쓴다");
+
+    let (code, h, page) = knock(&at("/"), &cookie, 200_000).await;
+    assert!(code == 200 && h["content-type"].to_str().unwrap().starts_with("text/html") && !page.is_empty());
+    // 끝나지 않는 소식을 듣는 동안에도 큰 파일이 온다
+    let (events, big) = (at("/events"), at("/test/big"));
+    let (news, file) = tokio::join!(knock(&events, &cookie, 12), knock(&big, &cookie, BIG * 2));
+    assert_eq!((news.0, &news.2[..]), (200, &b"event: state"[..]));
+    assert!(file.2.len() == BIG && file.2.iter().enumerate().all(|(i, b)| *b == (i % 251) as u8));
+    assert_eq!(knock(&at("/internal/link"), &cookie, 999).await.0, 403, "그 컴퓨터 안에서만 쓰는 주소는 여기서도 닫혀 있다");
+    let elsewhere = at("/health").replacen("plop-", "plop-0", 1);
+    assert_eq!(knock(&elsewhere, &cookie, 999).await.0, 403);
 }

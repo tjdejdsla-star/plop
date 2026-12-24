@@ -109,6 +109,6 @@ pub fn korean_in(source: &str) -> Vec<String> {
     let place = regex::Regex::new(r"\{[a-z_.]*\}").unwrap();
     let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
     let said = |l: &str| text.captures_iter(l).map(|c| place.replace_all(&c[1], "3").into_owned()).collect::<Vec<_>>();
-    let code = source.lines().map(|l| l.split("//").next().unwrap_or(l)).filter(|l| !l.contains("rx!(") && !l.contains("note("));
+    let code = source.lines().map(|l| l.split("//").next().unwrap_or(l)).filter(|l| !["rx!(", "note(", "note!("].iter().any(|own| l.contains(own)));
     code.flat_map(said).filter(|s| korean(s) && s.contains(' ') && !s.starts_with(' ')).collect()
 }

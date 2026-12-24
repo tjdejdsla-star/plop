@@ -287,7 +287,7 @@ fn fits(parts: &[Part], segs: &[&str]) -> Option<Vec<String>> {
 
 // ---------------------------------------------------------------- 받아서 답하기
 /// 사진 한 묶음까지 받는다.
-const MAX_BODY: usize = 110 * 1024 * 1024;
+pub const MAX_BODY: usize = 110 * 1024 * 1024;
 
 /// 요청 하나를 끝까지. 아이폰 연결(link)도 이것을 부른다.
 pub fn handle(app: &A, rq: Rq) -> Reply {

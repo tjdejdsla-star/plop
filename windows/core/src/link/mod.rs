@@ -1,7 +1,7 @@
 //! 아이폰과 잇기(server/link.py). QR 한 번으로 짝짓고, 같은 Wi-Fi 나 중계로 온 폰을 잠긴 길로 받는다.
 //!
 //! noise 잠금 · frames 틀 · session 폰 하나와의 대화 · request 폰이 부른 주소 · relay 중계 줄 · lan 같은 Wi-Fi 문 ·
-//! far 다른 컴퓨터에 붙기 · home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
+//! far 다른 컴퓨터에 붙기 · pipe 그 길에 여러 요청 싣기 · home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
 //! 바이트까지 지킬 약속은 link/docs/PROTOCOL.md 에 있다. 이미 나간 앱이 그대로 붙어야 해서 바꾸지 않는다.
 pub mod adopt;
 mod bonjour;
@@ -14,6 +14,7 @@ mod lan;
 pub mod mail;
 pub(crate) mod noise;
 mod pair;
+pub mod pipe;
 mod relay;
 mod request;
 mod routes;
@@ -31,6 +32,7 @@ use home::Home;
 use noise::Raw;
 use pair::Ticket;
 use parking_lot::Mutex;
+pub(crate) use request::{GIVE, TAKE};
 use session::Line;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -200,14 +202,16 @@ impl Link {
     }
 
     // ---------------------------------------------------------------- 짝짓기
-    /// 새 짝 표. 앞의 표는 못 쓰게 된다.
-    fn start_pairing(self: &Arc<Self>, app: &A) -> Value {
+    /// 새 짝 표. 앞의 표는 못 쓰게 된다. far 면 다른 컴퓨터에 붙여 넣을 주소다.
+    fn start_pairing(self: &Arc<Self>, app: &A, far: bool) -> Value {
         self.kept();
-        *self.ticket.lock() = Some(Ticket::new());
+        let ticket = Ticket::new(far);
+        let left = ticket.left();
+        *self.ticket.lock() = Some(ticket);
         self.turned(app);
         let (link, app) = (self.clone(), app.clone());
         app.rt.clone().spawn(async move {
-            tokio::time::sleep(Duration::from_secs_f64(pair::SECONDS + 1.0)).await;
+            tokio::time::sleep(Duration::from_secs_f64(left + 1.0)).await;
             link.turned(&app); // 아무도 오지 않았으면 닫는다
         });
         self.pairing()
