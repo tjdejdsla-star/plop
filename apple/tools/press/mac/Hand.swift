@@ -170,7 +170,7 @@ private extension Hand {
         guard let view = window.contentView else { return [:] }
         let there = CGPoint(x: window.frame.minX + spot.x, y: window.frame.maxY - spot.y)
         guard let found = spoken(view).accessibilityHitTest?(there) ?? nil else { return ["i": -1] }
-        return ["i": tree.things.firstIndex { $0 === found as AnyObject } ?? -1, "l": spoken(found).accessibilityLabel?() ?? ""]
+        return ["i": tree.things.firstIndex { $0 === found as AnyObject } ?? -1, "l": plain(spoken(found).accessibilityLabel?())]
     }
 
     static func lines(_ menu: NSMenu) -> [[String: Any]] {
