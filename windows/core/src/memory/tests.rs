@@ -44,13 +44,14 @@ fn the_file_is_the_original_and_people_may_edit_it() {
     b.write(
         &t.replace("서울 기준", "서울 기준으로")
             .replace("- 답은 짧게 해 줘\n", "")
-            .replace("## 그 밖\n", "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 회사 일은 회사 프로젝트로 (고정)\n"),
+            .replace("## 그 밖\n", "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 회사 일은 회사 프로젝트로 (고정)\n- Call me Sam (pinned)\n"),
     );
     let now = book::read(&b.app);
     let of = |t: &str| now.items.iter().find(|i| i.text == t);
     assert_eq!(of("날씨는 서울 기준으로").map(|i| i.id), Some(id), "고쳐 쓴 줄은 번호를 잇는다");
     assert!(of("답은 짧게 해 줘").is_none() && of("자차로 다녀요").is_some());
     assert!(of("회사 일은 회사 프로젝트로").is_some_and(|i| i.pin && i.src == "sheet"));
+    assert!(of("Call me Sam").is_some_and(|i| i.pin), "영어 안내대로 적은 줄도 고정된다");
     assert!(!now.items.iter().any(|i| i.text.contains("abc123")) && now.sheet_skipped.len() == 1);
     assert!(b.file().contains("abc123"), "편집기가 열어 둔 파일은 곧바로 다시 쓰지 않는다");
 

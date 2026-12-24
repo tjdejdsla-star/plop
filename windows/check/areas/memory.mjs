@@ -3,8 +3,10 @@ import { does } from '../hand.mjs';
 
 export const title = '기억';
 
-const box = '#auto-sheet', save = does('au-sheet-save');
-const written = t => t.page.inputValue(box);
+const boxes = '#auto-sheet textarea', save = does('au-sheet-save');
+const last = t => t.page.locator(boxes).last();
+/// 칸에 보이는 글을 모두 이은 것
+const written = t => t.page.locator(boxes).evaluateAll(all => all.map(el => el.value).join('\n'));
 const sheet = (t, id) => t.get('/memory/' + encodeURIComponent(id));
 /// AI 가 받은 안내와 글을 모두 이은 것
 const told = t => t.told().map(l => l.told + l.text).join('\n');
@@ -14,14 +16,14 @@ const tab = (t, name) => t.page.locator(does('au-sheet'), { hasText: new RegExp(
 async function toMemory(t) {
   await t.press('#rail ' + does('auto'));
   await t.press('#tool-list ' + does('manage-auto', { id: '__mem' }));
-  await t.sees(box);
+  await t.sees(boxes);
   if (await t.count(tab(t, '나'))) await t.press(tab(t, '나'));   // 프로젝트가 있으면 앞에 보던 장이 열린다
-  await t.until(async () => (await written(t)).startsWith('# 나'), '나의 장이 열리지 않아요');
+  await t.sees('#auto-sheet h3');
 }
 
-/// 지금 글의 끝에 한 줄을 더 적고 저장한다.
+/// 마지막 칸의 끝에 한 줄을 더 적고 저장한다.
 async function addLine(t, line) {
-  await t.press(box);
+  await t.press(last(t));
   await t.keys('Control+End', 'Enter');
   await t.page.keyboard.type(line);
   await t.press(save);
@@ -40,7 +42,10 @@ export async function run(t) {
 async function writing(t) {
   await t.check('열어 보기: 한 장이 열리고, 고치기 전에는 저장이 눌리지 않음', async () => {
     await toMemory(t);
-    if (await written(t) !== (await sheet(t, 'me')).text) throw Error('적혀 있는 것과 다르게 보여요');
+    const titles = [...(await sheet(t, 'me')).text.matchAll(/^## (.+)$/gm)].map(m => m[1]);
+    const seen = await t.page.locator('#auto-sheet h3').allInnerTexts();
+    if (seen.join() !== titles.join()) throw Error('적혀 있는 제목과 다르게 보여요: ' + seen);
+    if (/^#|<!--/m.test(await written(t))) throw Error('기호가 그대로 보여요');
     if (!(await t.page.locator(save).isDisabled())) throw Error('고친 것이 없는데 저장이 눌려요');
   });
   await t.check('한 줄 더 적고 저장: 다시 읽어도 남고 저장은 다시 눌리지 않음', async () => {
@@ -51,6 +56,17 @@ async function writing(t) {
     await toMemory(t);
     if (!/짧게 해 주는/.test(await written(t))) throw Error('다시 여니 없어졌어요');
     if (!(await t.page.locator(save).isDisabled())) throw Error('저장한 뒤인데 저장이 눌려요');
+  });
+  await t.check('칸을 고쳐 저장: 적은 칸의 제목 아래에 남고, 안내와 다른 칸은 그대로', async () => {
+    await toMemory(t);
+    const before = (await sheet(t, 'me')).text;
+    await t.write(t.page.locator(boxes).first(), '보고서는 한 장으로');
+    await t.press(save);
+    await t.sees(/저장했어요/);
+    const first = /^## .+$/m.exec(before)[0];
+    await t.until(async () => (await sheet(t, 'me')).text.includes(first + '\n- 보고서는 한 장으로\n'), '제목 아래에 적히지 않았어요');
+    const after = (await sheet(t, 'me')).text;
+    if (after.replace('- 보고서는 한 장으로\n', '').replace(/\n+/g, '\n') !== before.replace(/\n+/g, '\n')) throw Error('다른 곳이 달라졌어요');
   });
   await t.check('비밀번호처럼 보이는 줄: 빼고 저장하고 그렇게 알려 줌', async () => {
     await toMemory(t);
@@ -63,7 +79,7 @@ async function writing(t) {
     await toMemory(t);
     const now = await sheet(t, 'me');
     await t.post('/memory/me', { text: now.text.trimEnd() + '\n- 폰에서 적은 줄이에요\n', ver: now.ver });
-    await t.press(box);
+    await t.press(last(t));
     await t.keys('Control+End', 'Enter');
     await t.page.keyboard.type('- PC 에서 적은 줄이에요');
     await t.press(save);
@@ -72,8 +88,7 @@ async function writing(t) {
     await t.button('다시 불러오기');
     await t.until(async () => /폰에서 적은/.test(await written(t)), '바뀐 글이 보이지 않아요');
     await addLine(t, '- PC 에서 적은 줄이에요');
-    const both = (await sheet(t, 'me')).text;
-    if (!/폰에서 적은/.test(both) || !/PC 에서 적은/.test(both)) throw Error('둘 가운데 하나가 없어졌어요');
+    await t.until(async () => /폰에서 적은[^]*PC 에서 적은/.test((await sheet(t, 'me')).text), '둘 가운데 하나가 없어졌어요');
   }, { fine: /409 POST \/memory/ });
 }
 
@@ -84,7 +99,7 @@ async function perProject(t) {
     await toMemory(t);
     await t.press(tab(t, '전시회'));
     await t.same(() => t.attr(tab(t, '전시회'), 'aria-pressed'), 'true', '고른 장이 표시되지 않아요');
-    await t.sees(box);
+    await t.sees(boxes);
     await addLine(t, '포스터 색은 파란색으로 정했어요');
     await t.press(tab(t, '나'));
     await t.until(async () => /짧게 해 주는/.test(await written(t)), '나의 장으로 돌아오지 않아요');
@@ -106,7 +121,7 @@ async function givenToAi(t) {
   }, { seconds: 70 });
   await t.check('지운 줄: 다음 일의 AI 가 더는 받지 않음', async () => {
     await toMemory(t);
-    await t.write(box, '- 아침에는 전화하지 않기');
+    await t.write(last(t), '- 아침에는 전화하지 않기');
     await t.press(save);
     await t.sees(/저장했어요/);
     const before = told(t).length;

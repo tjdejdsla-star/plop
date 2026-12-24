@@ -101,10 +101,15 @@ function setHtml(el,s){
 }
 /* 되돌릴 수 있는 일은 묻지 않고 하고, 알림에 되돌리기를 둔다 */
 let undoing=null;
+/* 알림은 쓰는 칸 바로 위에 뜬다. 위 가운데에 두면 탭과 파일 이름을 덮는다. 쓰는 칸이 없는 화면에서는 아래 가운데 */
+function noteSpot(n){
+ const page=q('#shell').getBoundingClientRect(),box=qa('#composer,.askbar').map(el=>el.getBoundingClientRect()).find(r=>r.width&&r.height)||{left:page.left,width:page.width,top:page.bottom-40};
+ n.style.left=box.left-page.left+box.width/2+'px';n.style.bottom=page.bottom-box.top+12+'px'
+}
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
- clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
+ noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
 }
 /* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
    "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */

@@ -78,8 +78,26 @@ function memoryDoc(){
  return `<div class="doc">${docHead('나를 기억하기')}
   ${list.length>1?`<div class="tabsrow">${list.map(v=>btn('au-sheet',name(v),esc(name(v)),'tab '+(AU.open===v.id?'chosen':''),{k:v.id},`aria-pressed="${AU.open===v.id}"`)).join('')}</div>`:''}
   ${s?.error?empty('불러오지 못했어요','',textBtn('au-sheet','다시 불러오기','',{k:AU.open})):!s?loadable():
-   `<div class="card write"><textarea id="auto-sheet" data-id="${esc(AU.open+s.turn)}" rows="8" spellcheck="false" aria-label="기억" placeholder="${esc(s.hint||'부르는 이름, 좋아하는 말투처럼 늘 알아 두면 좋은 것')}">${esc(s.text)}</textarea>
-    <div class="acts"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div></div>`}</div>`
+   `<p class="note muted">한 줄에 하나씩 적으면 다음 대화부터 써요. 줄 끝에 (고정)을 붙이면 늘 함께 써요.</p>
+   <div id="auto-sheet" class="sheets">${sheetParts(s.text).parts.map((p,i)=>`${p.name?`<h3>${esc(p.name)}</h3>`:''}<textarea data-id="${esc(AU.open+s.turn+'-'+i)}" rows="${Math.max(1,p.text.split('\n').length)}" spellcheck="false" aria-label="${esc(p.name||'기억')}" placeholder="${esc(SHEET_HINT[p.name]||'')}">${esc(p.text)}</textarea>`).join('')}</div>
+   <div class="sheet-end"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div>`}</div>`
+}
+const SHEET_HINT={'기준':'예: 보고서는 한 장으로','답하는 방식':'예: 짧게, 해요체로','자리':'예: 사진은 바탕 화면의 사진 폴더','나에 대해':'예: 부르는 이름, 하는 일'};
+/* <! 를 그대로 적으면 브라우저가 화면 글의 주석으로 읽는다. 파일은 마크다운 한 장이다. 제목과 안내는 감춰 두고 칸마다 줄만 보였다가, 저장할 때 도로 붙인다 */
+function sheetParts(text){
+ const head=/^\s*(?:# .*\n+)?(?:<[!]--[\s\S]*?-->\s*)?/.exec(text)[0],parts=[{name:'',mark:'',lines:[]}];
+ for(const l of text.slice(head.length).split('\n')){
+  const m=/^#{2,6}\s*(.+?)\s*#*$/.exec(l);
+  if(m)parts.push({name:m[1],mark:l,lines:[]});else parts.at(-1).lines.push(l.replace(/^- /,''))
+ }
+ if(parts.length>1&&!parts[0].lines.join('').trim())parts.shift();
+ return {head,parts:parts.map(p=>({name:p.name,mark:p.mark,text:p.lines.join('\n').trim()}))}
+}
+/* 칸에 적힌 것으로 다시 한 장을 짓는다 */
+function sheetText(){
+ const {head,parts}=sheetParts(AU.sheet.text),boxes=qa('#auto-sheet textarea');
+ const lines=v=>v.split('\n').filter(l=>l.trim()).map(l=>/^(\s*[-*+•]\s|\s*\d{1,3}[.)]\s|#)/.test(l)?l:'- '+l).join('\n');
+ return head+parts.map((p,i)=>[p.mark,lines(boxes[i]?.value??p.text)].filter(Boolean).join('\n')).join('\n\n')+'\n'
 }
 async function loadSheets(){
  try{const r=await jget('/memory');AU.sheets=asList(r.sheets).length?r.sheets:[{id:'me',kind:'me'}]}catch{AU.sheets=[{id:'me',kind:'me'}]}
@@ -95,12 +113,12 @@ async function loadSheet(id){
 }
 async function saveSheet(){
  const s=AU.sheet,box=q('#auto-sheet');if(!s||!box||s.saving)return;
- const text=box.value;s.saving=true;q('[data-do=au-sheet-save]').disabled=true;
+ const text=sheetText();s.saving=true;q('[data-do=au-sheet-save]').disabled=true;
  try{const r=await post('/memory/'+encodeURIComponent(AU.open),{text,ver:s.ver});if(AU.sheet!==s)return;AU.sheet=page({text:r.text??text,ver:r.ver,hint:s.hint,skip:asList(r.skipped).length});message('저장했어요')}
  catch(e){s.saving=false;if(e.status===409)s.clash=true;else{message(failure(e,'저장하지 못했어요'));sheetDirty()}}
  renderTool()
 }
-function sheetDirty(){const b=q('[data-do=au-sheet-save]'),t=q('#auto-sheet');if(b&&t)b.disabled=t.value===AU.sheet?.text}
+function sheetDirty(){const b=q('[data-do=au-sheet-save]'),t=qa('#auto-sheet textarea');if(b&&t.length)b.disabled=t.every(el=>el.value===el.defaultValue)}
 /* 지난 기록은 한 번 더 돌거나 그 일이 끝났을 때만 다시 받는다 */
 async function loadRuns(r){
  const mark=[r.id,r.runs,r.health,r.last?.at,r.last?.note].join();if(AU.ran===mark)return;AU.ran=mark;

@@ -1134,5 +1134,10 @@
   "{1} (내 기능 '{2}'의 규칙)": "{1} (rule from your add-on “{2}”)",
   "내 기능의 규칙": "Add-on rule",
   "이 PC 의 브라우저로 열어요:": "Opens in this PC’s browser:",
-  "이 Mac 의 브라우저로 열어요:": "Opens in this Mac’s browser:"
+  "이 Mac 의 브라우저로 열어요:": "Opens in this Mac’s browser:",
+  "한 줄에 하나씩 적으면 다음 대화부터 써요. 줄 끝에 (고정)을 붙이면 늘 함께 써요.": "Write one thing per line, used from the next conversation. End a line with (pinned) to always include it.",
+  "예: 보고서는 한 장으로": "e.g. Keep reports to one page",
+  "예: 짧게, 해요체로": "e.g. Short and friendly",
+  "예: 사진은 바탕 화면의 사진 폴더": "e.g. Photos go in the Photos folder on the desktop",
+  "예: 부르는 이름, 하는 일": "e.g. What to call you, what you do"
 }

@@ -193,7 +193,7 @@ function setupEvents(){
  ui.addEventListener('input',e=>{
   const el=e.target,s=X.popup;
   if(s?.when)whenInput(e);
-  if(el.id==='auto-sheet')sheetDirty();
+  if(el.closest('#auto-sheet'))sheetDirty();
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
