@@ -130,7 +130,7 @@ struct JobSteps: View {
             HStack(spacing: Space.small) {
                 Text(current?.title ?? (page.job.phase.isOver ? say("완료") : say("마무리 중"))).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(verbatim: "\(min(done + 1, stages.count)) / \(stages.count)").type(.aside).foregroundStyle(Tone.faint)
+                Text(verbatim: "\(min(done + 1, stages.count)) / \(stages.count)").type(.aside).monospacedDigit().foregroundStyle(Tone.faint)
             }
             Hairline()
         }

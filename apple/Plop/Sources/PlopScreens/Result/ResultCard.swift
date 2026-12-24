@@ -337,7 +337,7 @@ private struct ResultFoot: View {
         Button { unfold { open.toggle() } } label: {
             HStack(spacing: 5) {
                 Spacer(minLength: 0)
-                Text(finish.foot ?? say("과정 보기")).type(.aside)
+                Text(finish.foot ?? say("과정 보기")).type(.aside).monospacedDigit()
                 if opens { Glyph(.down, 10, .semibold).rotationEffect(.degrees(open ? 180 : 0)) }
             }
             .foregroundStyle(CardInk.mute)

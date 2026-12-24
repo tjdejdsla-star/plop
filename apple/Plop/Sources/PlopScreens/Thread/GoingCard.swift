@@ -121,7 +121,7 @@ struct GoingCard: View {
                 dot(7)
                 Text(title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(steps.isEmpty ? word : "\(min(done + 1, steps.count)) / \(steps.count)").type(.tag, .semibold).foregroundStyle(Tone.muted).lineLimit(1)
+                Text(steps.isEmpty ? word : "\(min(done + 1, steps.count)) / \(steps.count)").type(.tag, .semibold).monospacedDigit().foregroundStyle(Tone.muted).lineLimit(1)
                 Glyph(.next, 10.5, .semibold).foregroundStyle(Tone.trace)
             }
             if let worker { WorkerLine(worker, isStrong: true) }

@@ -220,7 +220,7 @@ private struct TurnHead: View {
             Spacer(minLength: Space.small)
             if let until = turn.need.until {
                 TimelineView(.everyMinute) { now in
-                    if let left = Moment.left(until: until, now: now.date) { Text(left).type(.sub).foregroundStyle(CardInk.mute) }
+                    if let left = Moment.left(until: until, now: now.date) { Text(left).type(.sub).monospacedDigit().foregroundStyle(CardInk.mute) }
                 }
                 .fixedSize()
             }
