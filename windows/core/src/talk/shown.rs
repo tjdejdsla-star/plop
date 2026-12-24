@@ -232,8 +232,8 @@ mod tests {
         let room = crate::result::files::tests::room();
         let s = &room.app().store;
         let site = Site::new(|host, _| match host {
-            "search.daum.net" => page(r#"{ndid64:"1",url:"https://search1.kakaocdn.net/argon/a/b",docurl:"https://zoo.example/1",thumbnail:"x"}"#),
-            "search1.kakaocdn.net" => answer("200 OK", "Content-Type: image/png", &png(60)),
+            "search.daum.net" => page(r#"{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/b",docurl:"https://zoo.example/1",thumbnail:"x"}"#),
+            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60)),
             _ => answer("404 Not Found", "", b""),
         });
         let dress = |whole: &str, ans: &str| dress(s, &site.web(), "판다 사진 보여 줘", whole, ans.into());

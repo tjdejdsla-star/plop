@@ -18,7 +18,7 @@ macro_rules! rx {
 
 rx! {
     CARD = r"\bndid64\s*:";
-    THUMB = r"^https://search[0-9]+\.kakaocdn\.net/argon/[a-zA-Z0-9_]+/[a-zA-Z0-9_-]+$";
+    THUMB = r"^https://search[0-9]+\.(?:daum|kakao)cdn\.net/argon/[a-zA-Z0-9_]+/[a-zA-Z0-9_-]+$";
     PICTURE_AT = r#"\burl\s*:\s*("(?:[^"\\]|\\.)*")"#;
     PAGE_AT = r#"\bdocurl\s*:\s*("(?:[^"\\]|\\.)*")"#;
     // 눌러 여는 글이 되므로 글의 표시를 깨뜨릴 글자가 든 주소는 쓰지 않는다
@@ -109,14 +109,15 @@ mod tests {
     #[test]
     fn a_result_needs_a_small_picture_and_a_safe_page() {
         let card = |url: &str, doc: &str| format!(r#"{{ndid64:"1",url:"{url}",docurl:"{doc}",thumbnail:"x",url:"https://no"}}"#);
-        let good = "https://search3.kakaocdn.net/argon/130x130_85_c/AbC-1";
+        let (good, old) = ("https://search3.daumcdn.net/argon/320x320_85_c/AbC-1", "https://search3.kakaocdn.net/argon/130x130_85_c/AbC-1");
         let page = [
             card(good, "http://blog.naver.com/a/1"),
             card(good, "https://a.kr/2"),
-            card("https://evil.kr/x", "https://a.kr/3"),
-            card("https://search1.kakaocdn.net/argon/a/b", "https://a.kr/(4)"),
+            card(old, "https://a.kr/3"),
+            card("https://evil.kr/x", "https://a.kr/4"),
+            card("https://search1.daumcdn.net/argon/a/b", "https://a.kr/(5)"),
         ]
         .concat();
-        assert_eq!(results(&page), [(good.to_string(), "https://blog.naver.com/a/1".to_string())]);
+        assert_eq!(results(&page), [(good.into(), "https://blog.naver.com/a/1".into()), (old.into(), "https://a.kr/3".into())]);
     }
 }

@@ -113,7 +113,7 @@ fn the_real_sites_still_answer_in_the_shapes_we_read() {
     if found.files.is_empty() {
         let seen = web.get("https://search.daum.net/search?w=img&q=%ED%8C%90%EB%8B%A4", &net::TEXT);
         let page = seen.map(|g| String::from_utf8_lossy(&g.body).into_owned()).unwrap_or_default();
-        for mark in ["ndid", "docurl", "thumbnail", "kakaocdn.net/argon", "imgUrl", "<img"] {
+        for mark in ["ndid", "docurl", "/argon/"] {
             let at: Vec<usize> = page.match_indices(mark).map(|(i, _)| i).collect();
             println!("[검색 쪽] {mark}: {}곳", at.len());
             for i in at.iter().step_by(at.len() / 3 + 1) {

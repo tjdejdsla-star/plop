@@ -4,7 +4,7 @@ import { does } from '../hand.mjs';
 
 export const title = '인터넷의 사진과 주소 읽기';
 const SAY = '#home-say';
-const THUMB = 'search1.kakaocdn.net/argon/130x130_85_c/', card = n => `{ndid64:"${n}",url:"https://${THUMB}Panda-${n}",docurl:"https://zoo.example/${n}",thumbnail:"x"}`;
+const THUMB = 'search1.daumcdn.net/argon/320x320_85_c/', card = n => `{ndid64:"${n}",url:"https://${THUMB}Panda-${n}",docurl:"https://zoo.example/${n}",thumbnail:"x"}`;
 const COVER = 'scontent.cdninstagram.com/', PIN = 'i.pinimg.com/';
 const post = { owner: { username: 'garden' }, display_url: `https://${COVER}1.jpg`, edge_media_to_caption: { edges: [{ node: { text: '봄 화분 고르기' } }] },
   edge_sidecar_to_children: { edges: [1, 2].map(n => ({ node: { display_url: `https://${COVER}${n}.jpg` } })) } };
