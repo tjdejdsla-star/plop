@@ -48,6 +48,7 @@ private struct FreshRow: View {
                     if let ai = result.chat?.worker ?? result.chat?.ais.first { EngineDot(ai.dot, side: 7) }
                 }
             }
+            .liftedRow()
             .heldMenu { [menu] }
             .popup($later) { LaterMenu { date in if let id = result.chat?.id { plop.later(thread: id, until: date) } } }
             if !result.older.isEmpty { older }

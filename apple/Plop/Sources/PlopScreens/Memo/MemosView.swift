@@ -124,8 +124,8 @@ struct MemoPiles: Equatable {
             return
         }
         offers = rows.filter { $0.state == .out }
-        let pinned = rows.filter { $0.state != .out && $0.isPinned }
-        let rest = rows.filter { $0.state != .out && !$0.isPinned }
+        let pinned = rows.filter { $0.state != .out && $0.isUp }
+        let rest = rows.filter { $0.state != .out && !$0.isUp }
         lines = pinned.map(Line.one) + Self.bundled(rest, page.groups)
     }
 

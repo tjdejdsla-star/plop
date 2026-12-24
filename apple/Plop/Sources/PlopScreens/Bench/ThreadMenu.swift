@@ -36,20 +36,27 @@ struct ThreadMenu {
     /// 여러 개를 함께 고를 수 있는 목록이면 참.
     var picks = true
 
-    var groups: [[MenuItem]] { [look, change, away, more] }
+    var groups: [[MenuItem]] { isShort ? [[pin(say("고정"), say("고정 해제"))]] : [look, change, away, more] }
+
+    /// 아이폰 작업실의 줄에서는 고정만 한다. 나머지는 스레드 화면과 프로젝트 목록에 있다.
+    private var isShort: Bool { !isMac && picks && !Novel.menus.isIn }
 
     /// 아이폰에서 줄을 밀면 나오는 것.
     var slides: [SlideAct] {
         [
             SlideAct(row.isPinned ? say("고정 해제") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) },
-        ] + (Novel.menus.isIn ? [
+        ] + (!picks || Novel.menus.isIn ? [
             SlideAct(say("보관"), .archive) { plop.archive(threads: [row.id]) },
             SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(threads: [row.id]) },
         ] : [])
     }
 
     private var look: [MenuItem] {
-        [MenuItem(row.isPinned ? say("고정 풀기") : say("맨 위에 고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }] + unread + [quiet]
+        [pin(say("맨 위에 고정"), say("고정 풀기"))] + unread + [quiet]
+    }
+
+    private func pin(_ on: String, _ off: String) -> MenuItem {
+        MenuItem(row.isPinned ? off : on, row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }
     }
 
     private var change: [MenuItem] {

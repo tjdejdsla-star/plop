@@ -34,6 +34,7 @@ struct ThreadRow: View {
             let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: apart)
             Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
                 .rowDot(Taste.isMac || hand.picked != nil ? nil : row.worker?.ai.dot)
+                .liftedRow()
                 .heldMenu { menu.groups }
                 .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
                 .slides(row.title) { hand.picked == nil ? menu.slides : [] }

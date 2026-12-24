@@ -79,7 +79,8 @@ private struct TurnList<Foot: View>: View {
         if turns.isEmpty {
             Column(width: Extent.reading, gap: Space.medium) {
                 MacAskCard()
-                if plop.work.macAsks.isEmpty || isMac { Blank(say("확인할 일 없음"), .check).padding(.top, 40) }
+                // 첫 소식이 오기 전에는 없다고 말하지 않는다
+                if plop.isTold, plop.work.macAsks.isEmpty || isMac { Blank(say("확인할 일 없음"), .check).padding(.top, 40) }
                 VStack(spacing: 0) { foot }
             }
         } else {

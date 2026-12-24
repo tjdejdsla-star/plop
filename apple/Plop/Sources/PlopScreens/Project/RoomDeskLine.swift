@@ -163,6 +163,7 @@ struct WorkRows: View {
 
 private struct WorkRow: View {
     let line: WorkRows.Work
+    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
@@ -190,12 +191,18 @@ private struct WorkRow: View {
             .buttonStyle(DimStyle())
             if let job = line.job {
                 DeskButton(.noteSide, say("\(line.title) 결과 검토"), size: 12.5) { go(.result(job)) }
+            } else if let job = going {
+                DeskButton(.noteSide, say("작업 과정 보기"), size: 12.5) { go(.job(job)) }
             } else {
                 Color.clear.frame(width: 30, height: 1)
             }
         }
         .padding(.trailing, 7)
+        .task { if line.job == nil { plop.threads.recent.know() } }
     }
+
+    /// 아직 결과가 없는 스레드에서 하고 있는 일. 작업실의 줄에는 없어서 스레드 목록에서 찾는다.
+    private var going: Int? { plop.threads.recent.value?.first { $0.id == line.id }?.steps.last { $0.job != nil }?.job }
 }
 
 /// 무엇을 맡겼고 스레드마다 무엇이 돌아왔나.

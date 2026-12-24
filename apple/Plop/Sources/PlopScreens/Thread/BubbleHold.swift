@@ -39,6 +39,9 @@ struct BubbleHold<Content: View>: View {
                 content(true)
                 Button { isPicking = false } label: { TailNote(say("고르기 끝내기"), .close) }.buttonStyle(.plain)
             }
+        } else if !isMac, !Novel.menus.isIn {
+            // 아이폰의 스레드에서는 말풍선의 글을 그 자리에서 고른다
+            content(false).textSelection(.enabled)
         } else {
             content(false)
                 .heldShape()

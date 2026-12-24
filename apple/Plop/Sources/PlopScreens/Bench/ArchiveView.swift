@@ -73,6 +73,7 @@ private struct ArchiveRow: View {
         }
         // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
         .overlay(alignment: .trailing) { back.padding(.trailing, pick(Space.medium, 0)) }
+        .liftedRow()
         .heldMenu { [[MenuItem(say("작업실로 꺼내기"), .undo) { takeOut() }] + (canDelete ? [MenuItem(say("지우기"), .trash, isDanger: true) { delete() }] : [])] }
         .slides(chat.title) {
             [SlideAct(say("꺼내기"), .unarchive) { takeOut() }] + (canDelete ? [SlideAct(say("삭제"), .trash, isDanger: true) { delete() }] : [])

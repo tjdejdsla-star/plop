@@ -137,7 +137,7 @@ struct MemoStacks: Equatable {
                 sift?.finds(Sift.Hay(memo.title, memo.line, memo.said, memo.project, memo.source, memo.tags.joined(separator: " "))) ?? true
             }
             .sorted { one, other in
-                if one.isPinned != other.isPinned { return one.isPinned }
+                if one.isUp != other.isUp { return one.isUp }
                 return one.isFresh == other.isFresh ? one.id > other.id : one.isFresh
             }
         let sifted = { (tips: [Tip]?) in (tips ?? []).filter { sift?.finds(Sift.Hay($0.title, $0.why, $0.step, $0.source)) ?? true } }
@@ -168,7 +168,7 @@ private struct MemoDeskRow: View {
             RenameField(memo.title, done: hand.drop) { plop.rename(memo: memo.id, $0) }
         } else {
             DeskItem(memo.title, sub: sub, chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) {
-                if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
+                if memo.isUp { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
                 if let day = memo.reminder?.day(in: plop) { Text(day).type(12).foregroundStyle(Tone.faint).lineLimit(1).fixedSize() }
                 sign
             }

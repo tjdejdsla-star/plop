@@ -17,6 +17,7 @@ struct MemoRow: View {
             RenameField(memo.title, done: hand.drop) { plop.rename(memo: memo.id, $0) }
         } else {
             RowButton(chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { face }
+                .liftedRow()
                 .heldMenu { menu }
                 .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
                 .slides(memo.title) { hand.picked == nil ? acts : [] }
@@ -25,7 +26,7 @@ struct MemoRow: View {
 
     private var face: some View {
         MemoLine(title: memo.title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
-            if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
+            if memo.isUp { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
             if let day { Text(day).type(.tag).foregroundStyle(Tone.faint).fixedSize() }
         } tail: {
             if let picked = hand.picked {
@@ -48,7 +49,8 @@ struct MemoRow: View {
     private var day: String? { memo.reminder.map { $0.day(in: plop) } }
 
     private var menu: [[MenuItem]] {
-        MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups
+        let all = MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }
+        return (isMac || Novel.menus.isIn ? all.groups : [all.short])
             + (Novel.menus.isIn ? [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [memo.id] }]] : [])
     }
 
@@ -158,6 +160,8 @@ struct MemoMenu {
     var gone: () -> Void = {}
 
     var groups: [[MenuItem]] { [use, change, put] }
+    /// 목록의 줄에서 바로 하는 것만. 나머지는 메모를 열면 있다.
+    var short: [MenuItem] { (memo.state == .applied ? Array(put.suffix(1)) : put) + source }
 
     private var isLive: Bool { ![.applied, .folded].contains(memo.state) }
 
@@ -184,8 +188,10 @@ struct MemoMenu {
             MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
             MenuItem(say("프로젝트에 잇기"), .project) { ask(.move) },
         ] : []) + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
-            + (memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? [])
+            + source
     }
+
+    private var source: [MenuItem] { memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? [] }
 
     private var put: [MenuItem] {
         [
@@ -195,7 +201,7 @@ struct MemoMenu {
                     plop.fold(memos: [memo.id])
                     gone()
                 },
-            MenuItem(say("삭제"), .trash) { plop.delete(memos: [memo.id]) },
+            MenuItem(say("삭제"), .trash, isDanger: !isMac) { plop.delete(memos: [memo.id]) },
         ]
     }
 }
@@ -203,6 +209,8 @@ struct MemoMenu {
 extension Memo {
     /// plop 이 할 수 있는 걸음이 있나. 내가 몸으로 할 일이면 알려 주기만 한다.
     var canApply: Bool { !isMine && step != nil }
+    /// 고정해서 맨 위에 두는 메모.
+    var isUp: Bool { isPinned && Novel.menus.isIn }
 }
 
 /// 메뉴에서 이어지는 판.
