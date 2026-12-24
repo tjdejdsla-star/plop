@@ -143,6 +143,11 @@ static void shutSystem(void) {
         press_note(@"말 받아쓰기 허용 묻기");
         if (done) done(1);
     });
+    turn(NSClassFromString(@"LAContext"), NSSelectorFromString(@"evaluatePolicy:localizedReason:reply:"), NO, ^(id me, NSInteger policy, NSString *why, void (^done)(BOOL, NSError *)) {
+        // 그대로 두면 암호를 묻는 창이 쓰는 이의 화면 한가운데에 뜬다.
+        press_note(@"본인 확인");
+        if (done) done(YES, nil);
+    });
     turn(NSClassFromString(@"NSConcreteTask"), NSSelectorFromString(@"launchAndReturnError:"), NO, ^BOOL(NSTask *me, NSError **why) {
         press_note([NSString stringWithFormat:@"프로그램 켜기 %@ %@", me.executableURL.lastPathComponent, [me.arguments componentsJoinedByString:@" "]]);
         if (why) *why = refused();
