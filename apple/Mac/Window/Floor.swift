@@ -75,6 +75,8 @@ struct Floor: View {
                     PlaceView(place).id(place.face)
                         .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
                         .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
+                } else if plop.isOut {
+                    HomeOff(plop: plop).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Text(hint ?? "").type(14).foregroundStyle(Tone.faint).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

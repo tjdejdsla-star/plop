@@ -79,7 +79,7 @@ private struct SideRest: View {
                 .buttonStyle(DimStyle()).type(13).foregroundStyle(Tone.muted).padding(.leading, 12).padding(.top, 8)
         } else {
             // 닿지 않을 때는 없는 것이 아니라 모르는 것이다
-            Text(plop.reach == .live && plop.isTold ? say("다 확인했어요") : say("연결되면 보여 드려요")).type(14)
+            Text(plop.isOut ? say("연결되면 보여 드려요") : say("다 확인했어요")).type(14)
                 .foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 96)
                 .task { await plop.settings.engines.watch() }
             if hasNoAI { joinAI.padding(.top, 14) }

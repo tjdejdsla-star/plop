@@ -21,7 +21,7 @@ public struct TurnsDesk: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if turns.isEmpty, results.isEmpty {
-                        Text(say("다 확인했어요")).type(14).foregroundStyle(Tone.muted).padding(.horizontal, 12).padding(.top, 14)
+                        Text(plop.isOut ? say("연결되면 보여 드려요") : say("다 확인했어요")).type(14).foregroundStyle(Tone.muted).padding(.horizontal, 12).padding(.top, 14)
                     }
                     DeskTurns(turns: turns, chosen: here?.thread).padding(.trailing, 4)
                     if !results.isEmpty {

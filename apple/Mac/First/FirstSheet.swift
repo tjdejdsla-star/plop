@@ -58,7 +58,7 @@ private struct FirstHead: View {
                 Spacer()
                 LanguageMenu()
             }
-            .frame(height: 28)
+            .frame(height: 32)
             Text(title).type(28, .semibold).foregroundStyle(Tone.text).accessibilityAddTraits(.isHeader).padding(.top, gap)
             Text(sub).type(15).foregroundStyle(Tone.faint).padding(.top, 8)
         }
@@ -78,13 +78,13 @@ private struct FirstWhole: View {
     let done: () -> Void
     @State private var tall: CGFloat = 520
     /// 머리와 바닥의 높이.
-    private static let ends: CGFloat = 211
+    private static let ends: CGFloat = 216
     /// 두 칸이 이보다 낮아지지 않는다: 오른쪽 칸의 줄마다 67, 그 위의 이름과 아래의 도움말.
     private var least: CGFloat { (choices.tells == nil ? 3 : 4) * 67 + 88 }
 
     var body: some View {
         VStack(spacing: 0) {
-            FirstHead(title: say("첫 대화 준비하기"), sub: say("Mac에서 로그인하세요. 계정은 설정 › AI에서 바꿔요."), gap: 16).padding(.top, 24)
+            FirstHead(title: say("첫 대화 준비하기"), sub: say("Mac에서 로그인하세요. 계정은 설정 › AI에서 바꿔요."), gap: 16).padding(.top, 25)
             ScrollView {
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 0) {
