@@ -123,6 +123,8 @@ async function star(t) {
     await t.until(async () => (await t.state()).done.length >= 10, '열 개가 끝나지 않아요', 120);
     await t.reload();
     await open(t, 'help');
+    await t.page.evaluate(() => localStorage.removeItem('plopFrPhoneSaid'));
+    await t.sees('.toast.on >> text=아이폰에서도 이어 볼 수 있어요');   // 떠 있는 알림이 이 줄을 가리지 않는지도 본다
     await t.outside(() => t.press(s3('hpstar')), /github\.com/);
     await t.sees('#wdS .s3foot a:text-is("GitHub")');
     await t.reload();

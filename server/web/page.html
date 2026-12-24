@@ -11474,7 +11474,7 @@ function tShow(o){ const el=$('#toast'); if(!el) return; tCur=o; const {t,act,fn
 function wToastAt(el){ const app=el.parentElement; if(!app) return; const A=app.getBoundingClientRect(); const vis=e=>{ if(!e) return null; const r=e.getBoundingClientRect(); return (r.width>40&&r.height>10&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(e).visibility!=='hidden')?r:null; };
   try{ const sl=document.getElementById('wdsl'); const q=sl&&!sl.hidden?sl.getBoundingClientRect():null; if(q&&q.height>10){ el.style.left=Math.round(q.left+q.width/2-A.left)+'px'; el.style.bottom=Math.round(A.bottom-q.top+12)+'px'; return; } }catch(_){}
   let r=null; const cs=[...SR.querySelectorAll('#mn .pane:not([data-gone]) :is(.comp,.ft .acts)')]; for(let i=cs.length-1;i>=0&&!r;i--) r=vis(cs[i]);
-  const set=doc.getElementById('wdS'); const sr_=set&&S.settingsOpen?vis(set):null;
+  const set=doc.getElementById('wdS'); const sr_=set&&S.settingsOpen?vis(set.assignedSlot?.parentElement||set):null;   // 글의 길이가 아니라 창의 아래에 맞춘다
   if(!r&&!sr_&&S.page==='plop'&&!S.stack.length){ const lc=[...doc.querySelectorAll('.composer')]; for(let i=lc.length-1;i>=0&&!r;i--) r=vis(lc[i]); }
   if(r&&!sr_){ el.style.left=Math.round(r.left+r.width/2-A.left)+'px'; el.style.bottom=Math.round(A.bottom-r.top+12)+'px'; return; }
   let c=sr_; if(!c){ const st=[...SR.querySelectorAll('#mn > .pane:not([data-gone])')].filter(n=>!n.querySelector('.pg-none')).map(vis).filter(Boolean); c=st.length?st[st.length-1]:vis(SR.getElementById('mn')); }

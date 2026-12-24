@@ -101,9 +101,13 @@ function setHtml(el,s){
 }
 /* 되돌릴 수 있는 일은 묻지 않고 하고, 알림에 되돌리기를 둔다 */
 let undoing=null;
-/* 알림은 쓰는 칸 바로 위에 뜬다. 위 가운데에 두면 탭과 파일 이름을 덮는다. 쓰는 칸이 없는 화면에서는 아래 가운데 */
+/* 알림은 쓰는 칸 바로 위에 뜬다. 위 가운데에 두면 탭과 파일 이름을 덮는다. 쓰는 칸이 없는 화면에서는 아래 가운데,
+   설정이나 창이 쓰는 칸을 덮고 있으면 그 안의 단추를 가리지 않게 맨 아래 */
 function noteSpot(n){
- const page=q('#shell').getBoundingClientRect(),box=qa('#composer,.askbar').map(el=>el.getBoundingClientRect()).find(r=>r.width&&r.height)||{left:page.left,width:page.width,top:page.bottom-40};
+ const page=q('#shell').getBoundingClientRect(),middle=top=>({left:page.left,width:page.width,top});
+ const bar=qa('#composer,.askbar').find(el=>el.offsetWidth&&el.offsetHeight),at=bar?.getBoundingClientRect();
+ const seen=at&&bar.contains(ui.elementFromPoint(at.left+at.width/2,at.top+at.height/2));
+ const over=X.popup||doc.querySelector('[data-studio-settings]'),box=seen?at:middle(page.bottom-(over?0:40));
  n.style.left=box.left-page.left+box.width/2+'px';n.style.bottom=page.bottom-box.top+12+'px'
 }
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
