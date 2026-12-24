@@ -26,7 +26,9 @@ fn a_pasted_code_is_read_whole_or_refused() {
     let web = good.replace("plop://pair#", "https://link.example/#");
     assert_eq!(book::read_qr(&web).unwrap().0, to, "브라우저를 위한 주소도 같은 글이다");
     assert_eq!(book::read_qr(&good.replace("plop://", "plop-next://")).unwrap().0, to);
-    for bad in ["https://plop.example", "https://plop.example/#top", "plop://pair#v=1", "zoom://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")] {
+    for bad in
+        ["https://plop.example", "https://plop.example/#top", "plop://pair#v=1", "zoom://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")]
+    {
         assert_eq!(book::read_qr(bad).unwrap_err().code, 400, "{bad}");
     }
 }
