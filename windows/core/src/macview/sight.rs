@@ -1,17 +1,17 @@
-//! 열려 있는 화면 하나하나. 화면 공유와의 줄을 쥐고, 폰의 말은 차례를 맞춰 넣고 화면의 말은 오는 대로 넘긴다.
+//! 열려 있는 화면 하나하나. 화면이 오는 줄을 쥐고, 폰의 말은 차례를 맞춰 넣고 화면의 말은 오는 대로 넘긴다.
+use super::line::Line;
 use crate::link;
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, HashMap};
-use std::io::{ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::io::{ErrorKind, Read};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// 한꺼번에 볼 수 있는 수
 const MOST: usize = 3;
-/// 기기마다 1분에 여는 수. Mac 암호를 마구 넣어 보지 못하게(틀릴 때마다 새로 이어야 한다)
+/// 기기마다 1분에 여는 수. 암호를 마구 넣어 보지 못하게(틀릴 때마다 새로 이어야 한다)
 const OPENS_PER_MINUTE: usize = 12;
 /// 화면이 그대로일 때 이만큼마다 살아 있다고 알린다
 const BEAT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
@@ -19,12 +19,10 @@ const BEAT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
 const PATIENCE: Duration = Duration::from_secs(30);
 /// 차례를 기다리며 쌓아 둘 조각 수
 const AHEAD: u64 = 256;
-/// 화면 공유가 로그인 앞에 하는 말은 이보다 짧다. 넘었으면 암호가 맞아 그림이 오고 있는 것이다
+/// 화면 쪽이 로그인 앞에 하는 말은 이보다 짧다. 넘었으면 암호가 맞아 그림이 오고 있는 것이다
 const GREETING: usize = 2048;
-/// Mac 에서 끊으면 그 폰은 이만큼 다시 열지 못한다. 폰이 저절로 다시 잇는 것보다 길어야 끊은 것이 끊은 것이다
+/// 컴퓨터에서 끊으면 그 폰은 이만큼 다시 열지 못한다. 폰이 저절로 다시 잇는 것보다 길어야 끊은 것이 끊은 것이다
 const SHUT_OUT: Duration = Duration::from_secs(10);
-/// 화면 공유가 받지 않으면 이만큼 기다린다
-const STUCK: Duration = Duration::from_secs(10);
 
 pub enum Refusal {
     Often,
@@ -43,7 +41,7 @@ pub struct Sight {
     pub sid: String,
     pub device: String,
     pub name: String,
-    line: TcpStream,
+    line: Box<dyn Line>,
     turn: Mutex<Turn>,
     opened: Instant,
     since: f64,
@@ -53,7 +51,7 @@ pub struct Sight {
 }
 
 impl Sight {
-    /// Mac 암호를 대고 들어와 그림을 받고 있나.
+    /// 암호를 대고 들어와 그림을 받고 있나.
     pub fn is_in(&self) -> bool {
         self.came.load(Ordering::Relaxed) > GREETING
     }
@@ -68,14 +66,10 @@ impl Sight {
         loop {
             let at = turn.next;
             let Some(data) = turn.ahead.remove(&at) else { break };
-            (&self.line).write_all(&data)?;
+            self.line.put(&data)?;
             turn.next += 1;
         }
         Ok(true)
-    }
-
-    fn shut(&self) {
-        let _ = self.line.shutdown(Shutdown::Both); // 이미 끊겼으면 할 일이 없다
     }
 }
 
@@ -87,7 +81,7 @@ pub struct Sights {
 }
 
 impl Sights {
-    pub fn open(&self, device: &str, name: &str, port: u16) -> Result<String, Refusal> {
+    pub fn open(&self, device: &str, name: &str, line: impl FnOnce() -> Option<Box<dyn Line>>) -> Result<String, Refusal> {
         if self.stopped.lock().get(device).is_some_and(|t| t.elapsed() < SHUT_OUT) {
             return Err(Refusal::Stopped);
         }
@@ -106,9 +100,7 @@ impl Sights {
         if self.open.lock().len() >= MOST {
             return Err(Refusal::Full);
         }
-        let line = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(3)).map_err(|_| Refusal::Off)?;
-        let ready = line.set_nodelay(true).and_then(|_| line.set_read_timeout(Some(BEAT))).and_then(|_| line.set_write_timeout(Some(STUCK)));
-        ready.map_err(|_| Refusal::Off)?;
+        let line = line().ok_or(Refusal::Off)?;
         let sid = token(24);
         let sight = Sight {
             sid: sid.clone(),
@@ -133,7 +125,7 @@ impl Sights {
         self.open.lock().iter().find(|s| !sid.is_empty() && s.sid == sid).cloned()
     }
 
-    /// 지금 보고 있는 폰. Mac 의 표시가 이것을 읽는다.
+    /// 지금 보고 있는 폰. 컴퓨터의 표시가 이것을 읽는다.
     pub fn watching(&self) -> Vec<Value> {
         let all = self.open.lock();
         all.iter().filter(|s| s.taken.load(Ordering::Relaxed)).map(|s| json!({"id": s.device, "name": s.name, "since": s.since as i64})).collect()
@@ -143,7 +135,7 @@ impl Sights {
         self.drop_all(app, |s| s.sid == sid);
     }
 
-    /// 이 Mac 앞의 사람이 끊었다.
+    /// 컴퓨터 앞의 사람이 끊었다.
     pub fn stop(&self, app: &A) {
         let now = Instant::now();
         self.stopped.lock().extend(self.open.lock().iter().map(|s| (s.device.clone(), now)));
@@ -152,7 +144,7 @@ impl Sights {
 
     pub fn drop_all(&self, app: &A, which: impl Fn(&Sight) -> bool) {
         let gone: Vec<_> = self.open.lock().extract_if(.., |s| which(s)).collect();
-        gone.iter().for_each(|s| s.shut());
+        gone.iter().for_each(|s| s.line.shut());
         if !gone.is_empty() {
             app.store.bus.dirty();
         }
@@ -182,11 +174,11 @@ impl Tap {
 impl Read for Tap {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let (len, body) = buf.split_at_mut(4);
-        let n = match (&self.sight.line).read(body) {
+        let n = match self.sight.line.take(body, BEAT) {
             Ok(0) => return Ok(0),
             Ok(n) => n,
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => 0,
-            Err(_) => return Ok(0), // 화면 공유가 끊었다. 폰에는 끝난 것과 같다
+            Err(_) => return Ok(0), // 화면 쪽이 끊었다. 폰에는 끝난 것과 같다
         };
         self.sight.came.fetch_add(n, Ordering::Relaxed);
         len.copy_from_slice(&(n as u32).to_be_bytes());

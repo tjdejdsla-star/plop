@@ -1,9 +1,10 @@
-//! Mac 화면 보기: 짝지은 폰과 이 Mac 의 화면 공유(127.0.0.1:5900) 사이에서 바이트만 옮긴다(server/macview.py).
+//! 이 컴퓨터의 화면 보기: 짝지은 폰과 화면이 오는 줄(line) 사이에서 바이트만 옮긴다(server/macview.py).
 //!
-//! 그림을 읽고 Mac 암호를 대는 것은 폰과 화면 공유가 직접 한다. 여기서는 암호를 볼 수도, 적을 수도 없다.
-//! 볼 수 있는 폰은 설정의 기기 목록에서 하나씩 끄고, 보는 동안은 Mac 화면에 표시(state 의 macview)가 떠서 바로 끊을 수 있다.
+//! 그림을 읽고 암호를 대는 것은 폰과 화면 쪽이 직접 한다. 여기서는 암호를 볼 수도, 적을 수도 없다.
+//! 볼 수 있는 폰은 설정의 기기 목록에서 하나씩 끄고, 보는 동안은 이 컴퓨터에 표시(state 의 macview)가 떠서 바로 끊을 수 있다.
 //! 중계를 거쳐 온 폰에는 사람이 따로 켰을 때만 연다.
 mod clip;
+mod line;
 mod sight;
 #[cfg(test)]
 mod tests;
@@ -14,36 +15,19 @@ use crate::prelude::*;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use sight::{Refusal, Sights};
-use std::net::TcpStream;
 use std::sync::Arc;
-use std::time::Duration;
 
-/// macOS 의 화면 공유가 듣는 자리
-const PORT: u16 = 5900;
+#[cfg(target_os = "macos")]
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Sharing-Settings.extension";
 const FAR: &str =
-    "밖에서는 Tailscale 로 볼 수 있어요. 폰과 Mac 에서 Tailscale 을 켜고 plop 앱을 완전히 닫았다 다시 열어 주세요. 같은 Wi-Fi 에서는 그냥 열려요.";
+    pc!("밖에서는 Tailscale 로 볼 수 있어요. 폰과 PC 에서 Tailscale 을 켜고 plop 앱을 완전히 닫았다 다시 열어 주세요. 같은 Wi-Fi 에서는 그냥 열려요.");
 /// 폰이 한 번에 보내는 조각의 가장 큰 크기. 글쇠와 손가락 자리뿐이라 넉넉하다
 const PIECE_MOST: usize = 1 << 20;
 /// 한 번에 주고받는 글의 길이
 const CLIP_MOST: usize = 1_000_000;
 
-fn part() -> Value {
-    conf::get()["macview"].clone()
-}
-
-/// 시험과 연습에서는 적어 준 자리에만 붙는다. 진짜 화면 공유를 건드리지 않게.
-fn port() -> Option<u16> {
-    let given = part()["port"].as_u64().and_then(|n| u16::try_from(n).ok()).filter(|n| *n > 0);
-    given.or((!cfg!(any(test, feature = "practice"))).then_some(PORT))
-}
-
-fn sharing() -> bool {
-    port().is_some_and(|p| TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), Duration::from_millis(400)).is_ok())
-}
-
 fn relay_ok() -> bool {
-    part()["relay"] == true
+    conf::get()["macview"]["relay"] == true
 }
 
 // ---------------------------------------------------------------- 누가 보나
@@ -77,14 +61,8 @@ fn is_phone(rq: &Rq) -> bool {
 // ---------------------------------------------------------------- 폰이 부르는 것
 fn status(_: &A, rq: &Rq) -> Res {
     let phone = is_phone(rq);
-    let user = if phone { std::env::var("USER").unwrap_or_default() } else { String::new() };
-    Ok(json!({"ok": true, "link": phone, "on": sharing(), "user": user, "relay": relay_ok(), "displays": displays()}).into())
-}
-
-/// 모니터가 여럿이면 그 자리들. 폰이 하나씩 골라 크게 본다.
-fn displays() -> Vec<Value> {
-    let all = crate::os::mac_displays::all();
-    all.iter().filter(|_| all.len() > 1).map(|p| json!({"x": p.x, "y": p.y, "w": p.width, "h": p.height})).collect()
+    let user = if phone { line::user() } else { String::new() };
+    Ok(json!({"ok": true, "link": phone, "on": line::is_on(), "user": user, "relay": relay_ok(), "displays": line::displays()}).into())
 }
 
 fn open(app: &A, rq: &Rq) -> Res {
@@ -97,8 +75,7 @@ fn open(app: &A, rq: &Rq) -> Res {
     if !who.near && !relay_ok() {
         return Ok(json!({"ok": false, "error": FAR, "code": "need-tailscale"}).into());
     }
-    let Some(port) = port() else { return no("sharing-off") };
-    match app.of::<Sights>().open(&who.id, &who.name, port) {
+    match app.of::<Sights>().open(&who.id, &who.name, || line::open(app)) {
         Ok(sid) => Ok(json!({"ok": true, "sid": sid}).into()),
         Err(Refusal::Often) => no("too-many"),
         Err(Refusal::Full) => no("busy"),
@@ -120,7 +97,7 @@ fn stream(app: &A, rq: &Rq) -> Res {
         return bad(409, "이미 받고 있어요.");
     };
     if let Some(link) = link::of(app) {
-        link.wrote("Mac 화면을 열었어요", &sight.name);
+        link.wrote(pc!("PC 화면을 열었어요"), &sight.name);
     }
     app.store.bus.dirty();
     let headers = [("content-type", "application/octet-stream"), ("cache-control", "no-store")];
@@ -163,7 +140,7 @@ fn seeing(app: &A, rq: &Rq, sid: &str) -> Result<(), Bad> {
 
 fn copied(app: &A, rq: &Rq) -> Res {
     seeing(app, rq, rq.q("sid").unwrap_or(""))?;
-    let text = clip::read().ok_or_else(|| Bad::new(500, "Mac 의 클립보드를 읽지 못했어요."))?;
+    let text = clip::read().ok_or_else(|| Bad::new(500, pc!("PC 의 클립보드를 읽지 못했어요.")))?;
     Ok(json!({"ok": true, "text": head(&text, CLIP_MOST)}).into())
 }
 
@@ -175,11 +152,11 @@ fn copy(app: &A, rq: &Rq) -> Res {
     };
     match clip::write(text) {
         true => ok(),
-        false => bad(500, "Mac 의 클립보드에 넣지 못했어요."),
+        false => bad(500, pc!("PC 의 클립보드에 넣지 못했어요.")),
     }
 }
 
-// ---------------------------------------------------------------- 이 Mac 이 부르는 것
+// ---------------------------------------------------------------- 이 컴퓨터의 화면이 부르는 것
 fn given(d: &Value) -> Result<bool, Bad> {
     d["on"].as_bool().ok_or_else(|| Bad::new(400, "on 은 true 또는 false 여야 해요."))
 }
@@ -189,7 +166,38 @@ fn found(app: &A) -> Result<Arc<Link>, Bad> {
 }
 
 fn now_seen(app: &A, _: &Rq) -> Res {
-    Ok(json!({"ok": true, "on": sharing(), "relay": relay_ok(), "watching": app.of::<Sights>().watching()}).into())
+    #[cfg_attr(target_os = "macos", expect(unused_mut))]
+    let mut out = json!({"ok": true, "on": line::is_on(), "relay": relay_ok(), "watching": app.of::<Sights>().watching()});
+    // 화면을 plop 이 내주는 컴퓨터에서는 켜고 끄는 것도, 암호도 여기 것이다
+    #[cfg(not(target_os = "macos"))]
+    {
+        out["own"] = json!(true);
+        out["password"] = json!(crate::desk::password().filter(|_| line::is_on()));
+    }
+    Ok(out.into())
+}
+
+/// 화면 보기를 켜고 끈다. 끄면 보고 있던 것도 바로 닫는다.
+#[cfg(not(target_os = "macos"))]
+fn turn(app: &A, rq: &Rq) -> Res {
+    let on = given(&rq.json()?)?;
+    crate::desk::turn(on).map_err(|e| Bad::new(500, e))?;
+    if !on {
+        app.of::<Sights>().drop_all(app, |_| true);
+    }
+    if let Some(link) = link::of(app) {
+        link.wrote(if on { pc!("PC 화면 보기를 켰어요") } else { pc!("PC 화면 보기를 껐어요") }, "");
+    }
+    now_seen(app, rq)
+}
+
+/// 새 암호. 옛 암호로 보고 있던 것은 닫는다.
+#[cfg(not(target_os = "macos"))]
+fn renew(app: &A, rq: &Rq) -> Res {
+    rq.body()?;
+    crate::desk::renew().map_err(|e| Bad::new(500, e))?;
+    app.of::<Sights>().drop_all(app, |_| true);
+    now_seen(app, rq)
 }
 
 /// 그 폰이 화면을 볼 수 있게 할지. 끄면 보고 있던 화면도 바로 닫는다.
@@ -210,7 +218,7 @@ fn relay(app: &A, rq: &Rq) -> Res {
     let on = given(&rq.json()?)?;
     conf::patch("macview", json!({"relay": on})).map_err(|e| Bad::new(500, e))?;
     if let Some(link) = link::of(app) {
-        link.wrote(if on { "밖에서도 Mac 화면 보기를 켰어요" } else { "밖에서도 Mac 화면 보기를 껐어요" }, "");
+        link.wrote(if on { pc!("밖에서도 PC 화면 보기를 켰어요") } else { pc!("밖에서도 PC 화면 보기를 껐어요") }, "");
     }
     ok()
 }
@@ -222,6 +230,7 @@ fn stop(app: &A, rq: &Rq) -> Res {
     ok()
 }
 
+#[cfg(target_os = "macos")]
 fn settings(_: &A, rq: &Rq) -> Res {
     rq.body()?;
     if !cfg!(any(test, feature = "practice")) {
@@ -245,7 +254,12 @@ pub const PIECE: Piece = Piece {
         r.post("/internal/macview/allow", allow);
         r.post("/internal/macview/relay", relay);
         r.post("/internal/macview/stop", stop);
+        #[cfg(target_os = "macos")]
         r.post("/internal/macview/settings", settings);
+        #[cfg(not(target_os = "macos"))]
+        r.post("/internal/macview/turn", turn);
+        #[cfg(not(target_os = "macos"))]
+        r.post("/internal/macview/password", renew);
     },
     state: |app, out| {
         out.insert("macview".into(), json!({"watching": app.of::<Sights>().watching()}));

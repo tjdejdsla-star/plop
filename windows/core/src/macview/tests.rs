@@ -152,6 +152,5 @@ fn without_a_given_port_tests_never_touch_the_real_screen() {
     crate::temp::data("macview-none");
     let plop = Plop::new();
     link::of(&plop.app).unwrap().welcome("phone-a", "거실 폰");
-    assert_eq!(port(), None);
     assert_eq!(plop.call("GET", "/internal/macview", Value::Null).unwrap()["on"], false);
 }

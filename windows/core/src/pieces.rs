@@ -93,7 +93,6 @@ pub const PIECES: &[Piece] = &[
     crate::turn::PIECE,
     crate::phone::PIECE,
     crate::term::PIECE,
-    #[cfg(target_os = "macos")]
     crate::macview::PIECE,
     #[cfg(target_os = "macos")]
     crate::macask::PIECE,
