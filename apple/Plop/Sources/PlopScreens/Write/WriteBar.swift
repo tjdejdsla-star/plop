@@ -15,7 +15,7 @@ public struct WriteBar: View {
     private let sent: (Line) -> Void
     @Environment(Plop.self) private var plop
 
-    /// sent 는 보낸 바로 그때 불린다. 말은 이미 가게에 넘어가 있다.
+    /// hint 를 안 주면 자리에 맞는 말이 나온다. sent 는 보낸 바로 그때 불린다. 말은 이미 가게에 넘어가 있다.
     public init(_ target: Target, _ hint: String? = nil, sent: @escaping (Line) -> Void = { _ in }) {
         self.target = target
         self.hint = hint
@@ -23,43 +23,53 @@ public struct WriteBar: View {
     }
 
     public var body: some View {
-        WriteBox(pen: plop.pens[target], plop: plop, hint: hint, sent: sent).id(target)
+        WriteBox(pen: plop.pens[target], plop: plop, hint: hint ?? target.hint, sent: sent).id(target)
+    }
+}
+
+private extension Target {
+    var hint: String {
+        switch self {
+        case .home, .new: say("메시지 입력")
+        case .thread: say("답장")
+        case .room(let name): say("\(name)에 메시지")
+        case .job: say("결과에 답장")
+        case .memo: say("생각 덧붙이기")
+        }
     }
 }
 
 private struct WriteBox: View {
     let pen: Pen
     let plop: Plop
-    let hint: String?
+    let hint: String
     let sent: (Line) -> Void
     /// 스레드에 쓰는 칸이면 그 스레드. 도는 일과 쓰다 만 말을 본다.
     @State private var chat: OpenChat?
     @State private var ears = Ears()
+    @State private var tape = Tape()
     @State private var picks = Picks()
-    @State private var turn = SendTurn.after
+    /// 하던 일에 바로 끼워 넣을 말인가. 아니면 끝난 뒤에 이어서 한다.
+    @State private var isNow = false
+    /// 펴진 채로 두어야 하는 작은 판이 떠 있나.
+    @State private var showsFolder = false
+    @State private var showsLevel = false
+    /// Mac 에서 글 칸을 넓혔나.
+    @State private var isWide = false
+    @State private var width: CGFloat = 0
     @Environment(WaterDirector.self) private var water: WaterDirector?
     @Environment(\.go) private var go
+    @Environment(\.barMost) private var most
 
     var body: some View {
-        Composer {
-            AddButton(pen: pen, plop: plop, chat: chat, listen: listen)
-        } field: {
-            VStack(alignment: .leading, spacing: 0) {
-                Tray(pen: pen)
-                if change != nil, !pen.isEmpty { TurnChooser(turn: $turn, canChange: pen.files.isEmpty) }
-                if ears.isOn { Wave(ears: ears) }
-                if let problem = ears.problem { EarsProblem(problem: problem) { ears.drop() } }
-                editor
-            }
-        } tail: {
-            if ears.isOn {
-                GlassButton(.check, say("받아쓰기 끝내기")) { ears.stop() }
-            } else {
-                SeatButton(pen: pen, plop: plop, thread: chat?.id)
-            }
-            slot
+        VStack(spacing: Space.small) {
+            above
+            Composer(open: isOpen, foot: foot) { lead } field: { field } more: { more } side: { side } tail: { slot }
+            .simultaneousGesture(folds)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         }
-        .overlay(alignment: .top) { PickList(picks: picks) { pick($0) }.alignmentGuide(.top) { $0[.bottom] + 6 } }
+        .padding(.top, pick(0, pen.target == .home ? 6 : 12))
+        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + 6 } }
         .takesDrops(pen, plop)
         .onChange(of: pen.text) { heard() }
         .onChange(of: ears.words) { pen.text = ears.words }
@@ -69,27 +79,91 @@ private struct WriteBox: View {
             if let new, new != pen.text, pen.text == (old ?? "") { pen.text = new }
         }
         .onAppear(perform: open)
-        .onDisappear { ears.drop() }
+        .onDisappear {
+            ears.drop()
+            tape.drop()
+        }
+    }
+
+    @ViewBuilder private var lead: some View {
+        AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
+        if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+    }
+
+    @ViewBuilder private var field: some View {
+        if tape.isOn { TapeLine(tape: tape) } else { editor }
+    }
+
+    @ViewBuilder private var more: some View {
+        FolderButton(pen: pen, thread: chat?.id, open: $showsFolder)
+        if isMac { AimButton(pen: pen, plop: plop, chat: chat, most: width < 426 ? 84 : 150) }
+    }
+
+    @ViewBuilder private var side: some View {
+        LevelButton(pen: pen, plop: plop, thread: chat?.id, open: $showsLevel)
+        if isMac {
+            if width > 376 { LookButton(pen: pen, plop: plop, place: place) }
+            GlassButton(.widen, say("입력창 넓히기"), size: .small, filled: isWide) { isWide.toggle() }
+        } else if !pen.isEmpty, !ears.isOn {
+            ComposerTool(say("받아쓰기"), action: listen) { Glyph(.mic, 18, .medium).foregroundStyle(Tone.strong) }
+        }
+    }
+
+    private var isOpen: Bool { (pen.isTyping || showsFolder || showsLevel) && !tape.isOn }
+
+    /// 글자판 위에서는 조금 더 띄운다. 첫 화면의 칸은 아래 탭 바로 위에 붙는다.
+    private var foot: CGFloat { pick(15, pen.target == .home ? (pen.isTyping ? 16 : 12) : 8) }
+
+    /// 아이폰의 스레드와 결과에서는 고른 AI 가 있을 때만 보인다. 고르는 자리는 더하기 안에도 있다.
+    private var showsSeat: Bool {
+        if isMac || pen.seat != nil || pen.rivals.count > 1 { return true }
+        return switch pen.target {
+        case .home, .new: true
+        default: false
+        }
+    }
+
+    /// 칸 위에 뜨는 것: 붙인 것, 답하려는 말, 듣고 있다는 말, 정해 둔 것.
+    private var above: some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Tray(pen: pen, isNow: change != nil && isNow ? $isNow : nil)
+            if ears.isOn || tape.isOn {
+                Text(ears.isOn ? say("받아쓰기 중") : say("녹음 중")).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20)
+            }
+            if let problem = ears.problem ?? tape.problem {
+                EarsProblem(problem: problem) {
+                    ears.drop()
+                    tape.drop()
+                }
+                .padding(.leading, 20)
+            }
+        }
+        .frame(maxWidth: most, alignment: .leading)
+        .padding(.horizontal, Extent.barSide)
     }
 
     private var editor: some View {
         @Bindable var pen = pen
         return Editor(
-            $pen.text, going == nil ? hint ?? say("할 일을 적어 주세요") : say("이어서 할 말을 적어 주세요"), focus: $pen.isTyping, send: send,
+            $pen.text, hint, lines: isWide ? 7...15 : isMac || isOpen ? 1...5 : 1...1, focus: $pen.isTyping, send: send,
             paste: { Clip(pen: pen, plop: plop).take($0) }, keys: key
         )
         .waterField(edges: EdgeInsets(), size: TypeStep.body.size)
     }
 
-    /// 으뜸 단추의 자리. 도는 중이면 멈추기, 쓴 것이 없으면 말하기, 있으면 보내기.
-    @ViewBuilder private var slot: some View {
-        if !pen.isEmpty || ears.isOn {
-            GlassButton(.send, say("보내기"), .main, action: send).disabled(pen.isEmpty)
-        } else if canStop {
-            GlassButton(.stop, say("멈추기"), .main, keys: "esc") { stop() }
-        } else {
-            GlassButton(.mic, say("말로 쓰기"), action: listen)
+    // MARK: 으뜸 단추
+
+    /// 듣는 중이면 그만 듣기, 쓴 것이 있으면 보내기, 비었으면 말로 하기(Mac 은 늘 보내기).
+    private var slot: some View {
+        let (icon, words): (Icon, String) =
+            tape.isOn ? (.stop, say("녹음 멈추고 붙이기")) : ears.isOn ? (.stop, say("말 끝내기")) : pen.isEmpty && !isMac ? (.mic, say("말로 하기")) : (.send, say("보내기"))
+        return GlassButton(icon, words, .main) {
+            if tape.isOn { keepTape() } else if ears.isOn { ears.stop() } else if pen.isEmpty { listen() } else { send() }
         }
+        .disabled(isMac && pen.isEmpty && !ears.isOn)
+        .contentTransition(.symbolEffect(.replace))
+        .overlay { if ears.isOn || tape.isOn { HearRing() } }
+        .animation(Move.small, value: icon)
     }
 
     private var going: Int? {
@@ -100,8 +174,8 @@ private struct WriteBox: View {
         }
     }
 
-    /// 바뀐 말대로 하게 할 수 있는 일. 여러 AI 가 견주는 동안에는 하나만 바꾸면 견줄 것이 달라진다.
-    private var change: Int? { chat?.racing.isEmpty == false ? nil : going }
+    /// 바뀐 말대로 하게 할 수 있는 일. 여러 AI 가 견주는 동안에는 하나만 바꾸면 견줄 것이 달라진다. 파일이 붙은 말도 끼워 넣을 수 없다.
+    private var change: Int? { chat?.racing.isEmpty == false || !pen.files.isEmpty ? nil : going }
 
     /// 하던 일이나 쓰는 중인 답이 있나.
     private var canStop: Bool { pen.target == .home ? plop.home.answering != nil : chat?.canStop ?? (going != nil) }
@@ -113,6 +187,17 @@ private struct WriteBox: View {
             plop.stop(talk: talk)
         } else if let going {
             plop.cancel(job: going)
+        }
+    }
+
+    /// 보낼 곳의 이름.
+    private var place: String {
+        switch pen.target {
+        case .home, .new: pen.project ?? say("프로젝트 자동")
+        case .thread: chat?.chat?.title ?? say("이 스레드")
+        case .room(let name): name
+        case .job: say("이 결과")
+        case .memo: say("이 메모")
         }
     }
 
@@ -136,10 +221,10 @@ private struct WriteBox: View {
     private func send() {
         ears.stop()
         if let branch = pen.branch, let thread = chat?.id { return fork(thread, branch) }
-        guard let line = pen.take(changing: turn == .now && pen.files.isEmpty ? change : nil) else { return }
+        guard let line = pen.take(changing: isNow ? change : nil) else { return }
         plop.send(line)
         sent(line)
-        turn = .after
+        (isNow, isWide) = (false, false)
         picks.close()
     }
 
@@ -162,48 +247,42 @@ private struct WriteBox: View {
         ears.start(after: pen.text)
     }
 
-    private func pick(_ hit: Hit) {
+    private func record() {
+        pen.isTyping = false
+        tape.start()
+    }
+
+    private func keepTape() {
+        if let file = tape.stop() { Clip(pen: pen, plop: plop).take([file]) }
+    }
+
+    private func take(_ hit: Hit) {
         pen.choose(hit, for: picks.word)
         picks.close()
     }
 
     private func key(_ key: EditorKey) -> Bool {
-        if picks.key(key, choose: pick) { return true }
+        if picks.key(key, choose: take) { return true }
         guard key == .escape, pen.isEmpty, canStop else { return false }
         stop()
         return true
     }
+
+    /// 아래로 짧게 쓸면 접힌다. 긴 글을 굴리는 손짓과 섞이지 않게, 칸이 높을 때는 단추 줄에서 시작한 것만 본다.
+    private var folds: some SwiftUI.Gesture {
+        DragGesture(minimumDistance: 14).onChanged { drag in
+            guard !isMac, isOpen, pen.text.count < 80 else { return }
+            if drag.translation.height > 24, drag.translation.height > abs(drag.translation.width) * 1.5 { pen.isTyping = false }
+        }
+    }
 }
 
-/// 일을 하는 중에 쓴 말을 언제 전할지.
-enum SendTurn: Hashable { case after, now }
-
-private struct TurnChooser: View {
-    @Binding var turn: SendTurn
-    /// 파일이 붙은 말은 하던 일에 끼워 넣을 수 없다.
-    let canChange: Bool
-
+/// 듣는 동안 으뜸 단추 둘레로 번지는 고리.
+private struct HearRing: View {
     var body: some View {
-        HStack(spacing: Space.tight) {
-            choice(.after, say("끝나면 이어서"))
-            choice(.now, say("지금 반영")).disabled(!canChange)
-        }
-        .padding(.bottom, Space.small)
-        .onChange(of: canChange) { if !canChange { turn = .after } }
-    }
-
-    private func choice(_ value: SendTurn, _ words: String) -> some View {
-        let isOn = turn == value
-        return Button { turn = value } label: {
-            Text(words)
-                .type(.sub, isOn ? .semibold : .regular)
-                .foregroundStyle(isOn ? Tone.strong : Tone.faint)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 26)
-                .background(isOn ? Tone.chosen : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        Circle().strokeBorder(Tone.strong, lineWidth: 2).padding(-2)
+            .phaseAnimator([0.85, 1.3]) { ring, size in ring.scaleEffect(size).opacity(size > 1 ? 0 : 0.7) } animation: { _ in .easeOut(duration: 1.1) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

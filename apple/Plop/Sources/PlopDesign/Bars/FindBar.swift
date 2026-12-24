@@ -20,7 +20,7 @@ public struct FindBar: View {
     public var body: some View {
         HStack(spacing: 10) {
             Glyph(.search, 16, .medium).foregroundStyle(Tone.muted)
-            TextField(text: $text, prompt: Text(hint).foregroundStyle(Tone.trace)) { Text(hint) }
+            TextField(text: $text, prompt: Text(hint).foregroundStyle(Tone.hint)) { Text(hint) }
                 .textFieldStyle(.plain)
                 .type(.body)
                 .foregroundStyle(Tone.strong)
@@ -36,7 +36,8 @@ public struct FindBar: View {
         .onTapGesture { typing = true }
         .glass(Capsule())
         .padding(.horizontal, Extent.barSide)
-        .padding(.vertical, 6)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
         .onChange(of: focus) { if focus != typing { typing = focus } }
         .onChange(of: typing) { if focus != typing { focus = typing } }
     }

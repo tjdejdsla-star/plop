@@ -30,7 +30,7 @@ public struct ResultView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // 찾지 못한 일에는 이어서 말할 데가 없다
-            .bottomBar { if plop.work.page(job: job).value != nil { WriteBar(.job(job), say("이 결과에 이어서 말하기")) } }
+            .bottomBar { if plop.work.page(job: job).value != nil { WriteBar(.job(job)) } }
         } tail: {
             BarMenu(.dots, say("더 보기")) { menu(outcome) }.popup($other) { RetryMenu(job: job) }
         }

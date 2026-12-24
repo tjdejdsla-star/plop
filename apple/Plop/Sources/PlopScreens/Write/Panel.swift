@@ -37,7 +37,7 @@ struct Panel<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
         .denseRows()
-        .frame(width: 290)
+        .frame(width: 286)
     }
 }
 

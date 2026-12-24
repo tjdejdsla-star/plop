@@ -12,12 +12,19 @@ struct NewProject: View {
     /// 만든 이름. 그만두면 nil.
     let done: (String?) -> Void
     @Environment(Plop.self) private var plop
-    @State private var name = ""
+    @State private var name: String
     @State private var focus = true
     @State private var ground = Ground.none
     @State private var folder: Nook?
     @State private var address = ""
     @State private var busy = false
+
+    /// name 은 찾다가 만들 때 적어 둔 이름.
+    init(isFirst: Bool, name: String = "", done: @escaping (String?) -> Void) {
+        self.isFirst = isFirst
+        self.done = done
+        _name = State(initialValue: name)
+    }
 
     var body: some View {
         Card {
@@ -25,7 +32,7 @@ struct NewProject: View {
                 Text(say("새 프로젝트")).type(.head).foregroundStyle(Tone.strong)
                 if isFirst { Hint(say("같은 일에 대한 스레드와 파일, 기억을 한곳에 모아요")) }
                 Field($name, say("이름"), problem: isTaken ? say("같은 이름이 이미 있어요") : nil, focus: $focus) { if ground == .none { make() } }
-                Chooser($ground, [Choice(.none, say("빈 프로젝트")), Choice(.folder, say("내 폴더")), Choice(.gitHub, say("GitHub"))])
+                Chooser($ground, [Choice(.none, say("빈 프로젝트")), Choice(.folder, say("내 폴더")), Choice(.gitHub, say("GitHub"))], .track)
                 more
                 HStack(spacing: Space.small) {
                     if busy { Hint(ground == .gitHub ? say("받아 오고 있어요. 큰 저장소는 몇 분 걸려요") : say("만드는 중이에요")) }

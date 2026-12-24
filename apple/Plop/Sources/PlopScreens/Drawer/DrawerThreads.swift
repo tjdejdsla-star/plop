@@ -110,7 +110,7 @@ private struct DrawerThread: View {
         HStack(spacing: Space.small) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 0) {
-                    Text(chat.title).type(.value).foregroundStyle(Tone.strong).lineLimit(1)
+                    Text(chat.title).type(.plain).foregroundStyle(Tone.strong).lineLimit(1)
                     if !line.shows.isEmpty { DrawerFold(isOpen: $isOpen) }
                 }
                 if let hint = line.hint { Text(hint).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }

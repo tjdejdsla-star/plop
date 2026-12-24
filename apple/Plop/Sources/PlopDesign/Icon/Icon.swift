@@ -11,23 +11,28 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus
     case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square"
     case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
+    case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
+    case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"
     // 찾고 고르기
-    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath"
+    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath", clock
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
+    case detail = "list.bullet.rectangle", point = "cursorarrow"
     case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
     // 담기
     case mic, stop = "stop.fill", pause = "pause.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
     case pin, unpin = "pin.slash", hand = "arrow.right", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
-    case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"
-    case copy = "doc.on.doc", reply = "text.bubble", link
+    case rename = "pencil", archive = "archivebox", unarchive = "tray.and.arrow.up", trash, shield = "own.shield", share = "square.and.arrow.up"
+    case copy = "doc.on.doc", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch"
     // 결과의 종류
-    case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
+    case web = "macwindow", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", tray
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar
     case person, key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle"
-    case report = "exclamationmark.bubble"
+    case report = "exclamationmark.bubble", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
+    case server = "server.rack", code = "chevron.left.forwardslash.chevron.right", mail = "envelope", site = "globe"
+    case devices = "laptopcomputer.and.iphone", pulse = "waveform.path.ecg", drive = "internaldrive", drop, copies = "square.on.square"
 
     /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
     var nudge: CGSize {

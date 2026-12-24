@@ -76,7 +76,7 @@ struct RecordTalk: View {
             }
             if let topic = talk.topic {
                 HStack(spacing: 5) {
-                    Glyph(.project, 10.5, .medium)
+                    ProjectMark(topic, 10.5, .medium)
                     Text(topic).type(.tag, .regular)
                 }
                 .foregroundStyle(Tone.faint)

@@ -13,6 +13,7 @@ public struct Row<Lead: View, Tail: View>: View {
     private let tail: Tail
     @Environment(\.rowRoom) private var room
     @Environment(\.rowInk) private var ink
+    @Environment(\.rowDot) private var dot
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// opens 는 오른쪽에 꺾쇠를 붙인다. action 이 없으면 누를 수 없는 줄이다.
@@ -44,18 +45,19 @@ public struct Row<Lead: View, Tail: View>: View {
     private var face: some View {
         HStack(spacing: room.gap) {
             lead
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: pick(2, 4)) {
                 Text(title)
                     .type(.row, chosen ? .semibold : room.weight)
                     .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
-                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
+                    .hangs(dot)
+                if let sub { Text(sub).type(.sub).foregroundStyle(room.sub).lineLimit(textSize.isAccessibilitySize ? 4 : room.lines) }
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : room.titleLines)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
             tail
-            if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
+            if opens { Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
         .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
@@ -100,6 +102,27 @@ public struct RowIcon: View {
         Glyph(icon, filled: chosen)
             .foregroundStyle(chosen ? Tone.strong : Tone.muted)
             .frame(width: Mark.slot)
+    }
+}
+
+/// 안을 스스로 그리는 줄. 누르는 느낌과 고른 판은 `Row` 와 같다. 여백은 안에서 준다.
+/// `RowButton(chosen: true, action: open) { … }`
+public struct RowButton<Label: View>: View {
+    private let chosen: Bool
+    private let action: () -> Void
+    private let label: Label
+
+    public init(chosen: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.chosen = chosen
+        self.action = action
+        self.label = label()
+    }
+
+    public var body: some View {
+        Button(action: action) { label.contentShape(Rectangle()) }
+            .buttonStyle(RowStyle(chosen: chosen))
+            .spot(chosen)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -148,14 +171,16 @@ struct RowRoom: Equatable {
     /// 작은 글의 줄 수. 목록은 훑는 것이라 한 줄, 설정의 풀이말은 끝까지 읽혀야 한다.
     var lines = 1
     var titleLines = 1
+    /// 둘째 줄의 색.
+    var sub = Tone.faint
 
     static let list = RowRoom(
         side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 14), radius: pick(Round.medium, 0),
-        weight: pick(.medium, .regular), note: pick(.tag, .sub)
+        weight: pick(.medium, .regular), note: pick(.tag, .sub), titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
     )
     static let card = RowRoom(
-        side: pick(16, 0), height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
-        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2)
+        side: Space.row, height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
+        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
     )
     static let dense = RowRoom(
         side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),
@@ -171,6 +196,7 @@ private extension RowRoom {
 extension EnvironmentValues {
     @Entry var rowRoom = RowRoom.list
     @Entry var rowInk: Color?
+    @Entry var rowDot: Engine?
 }
 
 public extension View {
@@ -179,6 +205,14 @@ public extension View {
 
     /// 안의 줄 제목의 색. 프로젝트 방에서 스레드 이름을 파랗게 할 때만 쓴다.
     func rowInk(_ ink: Color) -> some View { environment(\.rowInk, ink) }
+
+    /// 안의 줄 제목 왼쪽에 거는 AI 점. 글의 자리는 그대로다.
+    func rowDot(_ engine: Engine?) -> some View { environment(\.rowDot, engine) }
+
+    /// 글의 첫 줄 왼쪽 바깥에 AI 점 하나를 건다. `Row` 를 쓰지 않는 줄에 붙인다.
+    func hangs(_ engine: Engine?) -> some View {
+        overlay(alignment: .topLeading) { if let engine { EngineDot(engine, side: 6).frame(width: 20, height: 21).offset(x: -26) } }
+    }
 }
 
 /// 한 묶음의 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.

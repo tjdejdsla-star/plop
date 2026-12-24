@@ -8,6 +8,7 @@ public struct HomeNotes: View {
     private let plop: Plop
     @Environment(\.go) private var go
     @Environment(\.isTour) private var isTour
+    @Environment(\.barMost) private var most
 
     public init(plop: Plop) { self.plop = plop }
 
@@ -28,7 +29,7 @@ public struct HomeNotes: View {
                 Text(say("\(queued.count - Self.most)개 더 기다려요")).type(.sub).foregroundStyle(Tone.faint)
             }
         }
-        .frame(maxWidth: Extent.home)
+        .frame(maxWidth: most)
         .padding(.horizontal, Extent.barSide)
         .animation(Move.small, value: stuck.map(\.id))
         .animation(Move.small, value: queued.map(\.id))

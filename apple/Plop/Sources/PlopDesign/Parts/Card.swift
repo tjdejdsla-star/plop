@@ -25,6 +25,14 @@ public extension View {
             .background(fill, in: .bubble)
             .overlay { Bubble().strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
     }
+
+    /// 내 차례와 결과의 카드 판. 짧아도 둥글기가 그대로다. Mac 은 종이 위에 테두리만 있다.
+    func askPlate(round: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
+        return environment(\.glassRoom, .card)
+            .background(pick(.clear, Tone.card), in: shape)
+            .overlay { shape.strokeBorder(pick(Tone.edge, Tone.deep), lineWidth: 1).allowsHitTesting(false) }
+    }
 }
 
 /// 가는 선. 점선은 쓰지 않는다.

@@ -22,7 +22,7 @@ public enum Mark: View, Sendable {
             case .turn: dot(Tone.turn).overlay { Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5).padding(6) }
             case .running: LoopMark(.ring(side: 10, width: 1.5, color: Shade.strong)).transition(.opacity)
             case .fresh: dot(Tone.strong)
-            case .waiting: dot(Tone.trace)
+            case .waiting: dot(Tone.faint)
             case .none: Color.clear
             }
         }

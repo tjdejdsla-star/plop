@@ -4,97 +4,55 @@ import PlopStore
 import PlopWater
 import SwiftUI
 
-/// 첫 화면의 줄 하나: 하는 중인 스레드거나 내 차례. 끝난 일은 놓지 않는다.
-struct HomeRow: Identifiable, Equatable {
+/// Mac 첫 화면의 줄 하나: 하는 중이거나 차례를 기다리는 스레드.
+struct HomeRow: Identifiable, Hashable {
     /// 물방울에서 나온 방울이 이 번호의 줄에 가서 앉는다.
     let id: Int
     let title: String
     let sub: String?
+    let project: String?
     let ai: AI?
-    let mark: PlopData.Mark
-    /// 얼마나 했는지(0~1). 걸음을 아직 짜는 중이면 없다.
-    let part: Double?
-    let turn: Turn?
+    let mark: PlopDesign.Mark
+    let job: Int?
 
-    fileprivate init(_ chat: Chat) {
+    /// known 은 작업실의 줄. 소식에는 없는 것을 여기서 채운다.
+    init(_ chat: Chat, _ known: Bench?, isWaiting: Bool) {
         id = chat.id
         title = chat.title
-        sub = chat.now ?? chat.line
-        mark = chat.mark
-        turn = nil
+        sub = chat.now ?? chat.line ?? known?.line
+        project = chat.project ?? known?.project
         let steps = chat.steps.flatMap { $0.inner.isEmpty ? [$0] : $0.inner }
-        let now = steps.first { $0.state == .now }, done = steps.count { $0.state == .done }
-        ai = chat.worker ?? (now ?? steps.first)?.worker?.ai
-        part = steps.count > 1 ? (Double(done) + (now == nil ? 0 : 0.5)) / Double(steps.count) : nil
-    }
-
-    fileprivate init(_ turn: Turn) {
-        // 스레드 없이 온 물음은 겹치지 않는 번호를 따로 만든다
-        id = turn.thread ?? -1 - abs(turn.id.hashValue % 1_000_000)
-        title = turn.title
-        sub = turn.need.text
-        ai = turn.ai
-        mark = .mine
-        part = nil
-        self.turn = turn
+        ai = chat.worker ?? (steps.first { $0.state == .now } ?? steps.first)?.worker?.ai ?? known?.worker?.ai
+        mark = isWaiting || known?.phase == .waiting ? .waiting : .running
+        job = known?.job
     }
 }
 
-/// 첫 화면에 놓을 줄들.
+/// Mac 첫 화면에 놓을 줄들.
 struct HomeRows: Equatable {
     private(set) var shown: [HomeRow] = []
     /// 자리가 없어 여기에 놓지 못한 것.
     private(set) var more = 0
     /// 작은 방울이 앉을 줄.
-    private(set) var going: [Int] = []
+    var going: [Int] { shown.map(\.id) }
 
-    /// 내 답을 기다리느라 멈춘 것이 먼저, 그다음 하는 중인 것. 한 스레드가 여럿을 물어도 한 줄이다.
-    /// 내 차례가 많아도 하는 중인 것이 밀려나지 않는다: 내 차례 화면이 따로 있다.
-    /// most 는 놓을 수 있는 줄 수(HomeFit.most).
-    init(running: [Chat], turns: [Turn], most: Int) {
-        let asking = Set(turns.compactMap(\.thread))
-        var seen: Set<Int> = []
-        let mine = turns.map(HomeRow.init).filter { seen.insert($0.id).inserted }
-        let run = running.filter { !asking.contains($0.id) }.map(HomeRow.init)
-        // 하나만 남으면 "1개 더" 대신 그 줄을 놓는다
-        let most = mine.count + run.count == most + 1 ? most + 1 : most
-        let few = Array(mine.prefix(max(most / 3, most - run.count))), rest = Array(run.prefix(most - min(most, few.count)))
-        shown = few + rest
-        more = mine.count + run.count - shown.count
-        going = rest.map(\.id)
+    static let most = 6
+
+    init(_ plop: Plop) {
+        let waiting = plop.work.jobs.compactMap { job in if case .waiting = job.phase { job.id } else { nil } }
+        self.init(running: plop.threads.running, asking: plop.work.turns, known: plop.threads.board.known, waiting: Set(waiting))
     }
-}
 
-/// 작은 방울이 앉은 줄.
-struct HomeLine: View {
-    let row: HomeRow
-    let isOpen: Bool
-    let press: () -> Void
-    @Environment(\.go) private var go
-
-    var body: some View {
-        Row(row.title, sub: row.sub, action: press) {
-            ZStack { if row.turn == nil { WaterSeat(row.id) } else { PlopDesign.Mark.turn } }.frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
-                .padding(.trailing, Space.tight)
-        } tail: {
-            HStack(spacing: Space.small) {
-                if let part = row.part { HomePart(part: part) }
-                if let ai = row.ai { EngineDot(ai.dot, side: 7) }
-                if row.turn == nil { row.mark.sign }
-            }
+    /// 물어보느라 멈춘 것은 오른쪽의 내 차례에 있다. 여섯을 넘으면 정말 하는 중인 것부터 놓는다.
+    init(running: [Chat], asking: [Turn], known: [Int: Bench] = [:], waiting: Set<Int> = []) {
+        let asking = Set(asking.compactMap(\.thread))
+        var rows = running.filter { !asking.contains($0.id) }.map { chat in
+            let row = known[chat.id]
+            return HomeRow(chat, row, isWaiting: row?.job.map(waiting.contains) ?? false)
         }
-        .seenThroughWater("\(row.id)\(row.title)\(row.sub ?? "")", as: HomeGhost(row: row))
-        .accessibilityHint(row.turn == nil ? say("스레드를 열어요") : say("답할 카드를 봐요"))
-        .accessibilityAddTraits(isOpen ? .isSelected : [])
-    }
-}
-
-/// 물방울이 위로 지나갈 때 물속에 비치는 줄의 모습.
-private struct HomeGhost: View {
-    let row: HomeRow
-
-    var body: some View {
-        Row(row.title, sub: row.sub) { Color.clear.frame(width: PlopDesign.Mark.slot, height: 1) } tail: { EmptyView() }
+        if rows.count > Self.most { rows = rows.filter { $0.mark == .running } + rows.filter { $0.mark != .running } }
+        shown = Array(rows.prefix(Self.most))
+        more = rows.count - shown.count
     }
 }
 

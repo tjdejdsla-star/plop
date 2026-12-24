@@ -1,61 +1,80 @@
+#if os(macOS)
 import PlopData
 import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 넓은 창의 오른쪽 칸: 내 차례와 대화 기록.
+/// Mac 첫 화면의 오른쪽 판: 내 차례와 지난 대화.
 struct HomeSide: View {
-    enum Part: Hashable { case turns, record }
-
     let plop: Plop
-    @State private var part = Part.turns
+    @State private var hasTalk = false
     @State private var book = RecordBook()
+    @State private var isFinding = false
     @State private var place = ScrollPosition(idType: String.self)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Chooser($part, [Choice(.turns, say("내 차례"), count: plop.work.count), Choice(.record, say("대화 기록"))])
-                .padding(.horizontal, Space.medium)
-                .frame(minHeight: Extent.bar)
-            switch part {
-            case .turns: SideTurns(plop: plop)
-            case .record: RecordList(plop: plop, book: book, place: $place)
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                tab(say("내 차례"), plop.work.count, isOn: !hasTalk) { hasTalk = false }
+                tab(say("지난 대화"), 0, isOn: hasTalk) { hasTalk = true }
+                Spacer(minLength: 0)
+                if hasTalk {
+                    DeskMenu(.dots, say("더 보기")) {
+                        [[
+                            MenuItem(say("찾기"), .search, chosen: isFinding) { find() },
+                            MenuItem(say("새로 시작하기"), .write) { RecordCuts.start(plop) },
+                        ]]
+                    }
+                } else { DeskAllOnce(turns: plop.work.turns) }
             }
+            .padding(.leading, 8)
+            .padding(.trailing, 6)
+            .deskHead()
+            if hasTalk, isFinding {
+                Field($book.text, say("지난 대화에서 찾기"), .search, focus: $isFinding).padding(.horizontal, 10).padding(.top, 10)
+            }
+            if hasTalk { RecordList(plop: plop, book: book, place: $place) } else { SideTurns(plop: plop) }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Tone.side)
-        .overlay(alignment: .leading) { Rectangle().fill(Tone.line).frame(width: 1) }
+    }
+
+    private func find() {
+        isFinding.toggle()
+        if !isFinding { book.text = "" }
+    }
+
+    private func tab(_ name: String, _ count: Int, isOn: Bool, press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            HStack(spacing: 6) {
+                Text(name).type(13, isOn ? .semibold : .medium)
+                if count > 0 { Text("\(count)").type(12, .medium).monospacedDigit().foregroundStyle(Tone.faint) }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+        }
+        .buttonStyle(DeskStyle(chosen: isOn, radius: 10))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
 private struct SideTurns: View {
     let plop: Plop
-    @Environment(\.go) private var go
 
     var body: some View {
         let turns = plop.work.turns, results = plop.work.inbox.value?.results ?? []
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.small) {
-                // 여기서는 ⏎ 로 답하지 않는다. 글쇠는 쓰는 칸의 것이다
-                ForEach(turns) { TurnCard($0, .small) }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if !turns.isEmpty { DeskTurns(turns: turns).padding(.top, 10) }
                 if !results.isEmpty {
-                    SectionHead(say("새 결과"), count: results.count).padding(.horizontal, Space.small).padding(.top, Space.medium)
-                    ForEach(results) { result in
-                        Row(result.title, sub: result.chat?.end?.head ?? result.chat?.line, mark: .fresh, note: result.at.map { Moment.ago($0) }) { open(result) }
-                    }
+                    DeskCap(say("새 결과 \(results.count)"))
+                    ForEach(results) { DeskFresh(result: $0, isTight: false) }
                 }
                 if turns.isEmpty, results.isEmpty { SideRest(plop: plop) }
             }
-            .padding(Space.medium)
-            .animation(Move.small, value: turns.map(\.id))
+            .padding(.horizontal, 10)
+            .padding(.bottom, 20)
         }
-        .livelyScroll()
+        .scrollIndicators(.never)
         .task { await plop.work.inbox.watch() }
-    }
-
-    private func open(_ result: Inbox.Result) {
-        if let thread = result.chat?.id { go(.thread(thread)) } else if let job = result.job { go(.result(job)) }
-        plop.seen(result)
     }
 }
 
@@ -66,33 +85,33 @@ private struct SideRest: View {
 
     var body: some View {
         if let first = plop.home.firstRun, first.tasks.contains(where: { !first.done.contains($0) }) {
-            SectionHead(say("처음 해 볼 것")).padding(.horizontal, Space.small)
-            if first.hasNoAI { Row(say("AI 잇기"), .spark, opens: true) { go(.settings(.ai)) } }
+            DeskCap(say("처음 해 볼 것"))
+            if first.hasNoAI { FirstRow(name: say("AI 잇기"), icon: .spark) { go(.settings(.ai)) } }
             ForEach(first.tasks, id: \.self) { task in
-                Row(Self.name(task), Self.icon(task), opens: !first.done.contains(task)) { start(task) } tail: {
-                    if first.done.contains(task) { Glyph(.check, 12, .semibold).foregroundStyle(Tone.muted) }
-                }
-                .disabled(first.done.contains(task))
+                FirstRow(name: Self.name(task), icon: Self.icon(task), isDone: first.done.contains(task)) { start(task) }
+                    .disabled(first.done.contains(task) || task != .phone && first.hasNoAI)
             }
-            WordButton(say("그만 보기"), step: .sub) { plop.closeFirstRun() }.padding(.horizontal, Space.medium)
+            Button(say("그만 보기")) { plop.closeFirstRun() }
+                .buttonStyle(DimStyle()).type(13).foregroundStyle(Tone.muted).padding(.leading, 12).padding(.top, 8)
         } else {
             // 닿지 않을 때는 없는 것이 아니라 모르는 것이다
-            Text(plop.reach == .live && plop.isTold ? say("다 확인했어요") : say("연결되면 보여 드려요")).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).padding(.top, 96)
+            Text(plop.reach == .live && plop.isTold ? say("다 확인했어요") : say("연결되면 보여 드려요")).type(14)
+                .foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 96)
         }
     }
 
     private func start(_ task: FirstRun.Task) {
         switch task {
-        case .send: plop.pens[.home].put(say("이번 주말에 갈 만한 전시를 세 곳 찾아 줘"))
+        case .send: plop.pens[.home].put(say("일정을 정리하는 법 알려 줘"))
         case .phone: go(.settings(.phones))
-        case .schedule: go(.booking(nil))
+        case .schedule: go(.auto(.bookings))
         }
     }
 
     private static func name(_ task: FirstRun.Task) -> String {
         switch task {
         case .send: say("한 줄 맡겨 보기")
-        case .phone: say("아이폰 잇기")
+        case .phone: say("아이폰 연결하기")
         case .schedule: say("예약 하나 만들기")
         }
     }
@@ -105,3 +124,26 @@ private struct SideRest: View {
         }
     }
 }
+
+private struct FirstRow: View {
+    let name: String
+    let icon: Icon
+    var isDone = false
+    let press: () -> Void
+
+    var body: some View {
+        Button(action: press) {
+            HStack(spacing: 11) {
+                Glyph(icon, 14).foregroundStyle(Tone.muted).frame(width: 20)
+                Text(name).type(14, .medium).lineLimit(1)
+                Spacer(minLength: 0)
+                Glyph(isDone ? .check : .next, 11, .medium).foregroundStyle(Tone.muted)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+        }
+        .buttonStyle(DeskStyle(radius: 12, ink: Tone.text))
+        .accessibilityValue(isDone ? say("했어요") : "")
+    }
+}
+#endif

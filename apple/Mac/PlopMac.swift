@@ -33,10 +33,10 @@ struct PlopMac: App {
                 .environment(tend.outside?.keeper)
                 .environment(tend.outside?.updater)
                 .environment(\.macHand, MacHand(restart: tend.outside.map { outside in { await outside.keeper.restart() } }, switches: tend.outside == nil ? [] : [LoginItem.knob]))
-                .frame(minWidth: 720, minHeight: 520)
+                .frame(minWidth: 700, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1240, height: 820)
+        .defaultSize(width: 1440, height: 900)
         .commands { Menus(main: studio, computers: computers, doors: tend.doors) }
 
         WindowGroup("plop", id: ThreadWindow.name, for: Int.self) { $thread in
@@ -46,7 +46,7 @@ struct PlopMac: App {
             }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 720, height: 780)
+        .defaultSize(width: 690, height: 740)
         .commandsRemoved()
     }
 }

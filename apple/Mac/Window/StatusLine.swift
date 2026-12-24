@@ -4,74 +4,83 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 창 아래: 지금 도는 일과 새 결과, 이어짐, 가장 많이 쓴 한도.
+/// 창 아래: 작업실이면 지금 도는 일과 새 결과, 오른쪽에 이어짐과 가장 많이 쓴 한도.
 struct StatusLine: View {
     let studio: Studio
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        // 누르면 나오는 목록과 같은 수를 센다
-        let counts = plop.threads.board.counts
-        let working = counts[.working] ?? 0, fresh = counts[.fresh] ?? 0
-        HStack(spacing: 2) {
-            if working > 0 { item(say("하는 중 \(working)")) { filter(.working) } }
-            if fresh > 0 { item(say("새 결과 \(fresh)")) { filter(.fresh) } }
+        HStack(spacing: 14) {
+            if studio.scene.menu == .bench { counts }
             ScreenMark()
-            Spacer(minLength: Space.medium)
-            if let most = plop.settings.usage?.most { usage(most) }
+            Spacer(minLength: 0)
             reach
+            usage
         }
-        .padding(.leading, Extent.rail - Space.small)
-        .padding(.trailing, Space.small)
+        .buttonStyle(DeskStyle(radius: 6, ink: Tone.faint))
+        .type(12)
+        .lineLimit(1)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
         .frame(height: 26)
     }
 
-    private func filter(_ filter: Bench.Filter) {
-        plop.threads.board.showAll()
-        plop.threads.board.filter = filter
-        studio.go(.bench)
+    @ViewBuilder private var counts: some View {
+        let board = plop.threads.board
+        count(.turn, say("내 차례"), plop.work.count) { studio.pick(.turns) }
+        // 나무를 하는 중인 것으로 거르고, 다시 누르면 푼다
+        count(.running, say("하는 중"), plop.threads.bench.value?.count { $0.phase == .working } ?? 0) { board.only = board.only == .working ? nil : .working }
+        count(.fresh, say("새 결과"), board.counts[.fresh] ?? 0) { studio.pick(.turns) }
     }
 
-    private func usage(_ most: Usage.Most) -> some View {
-        Button { studio.go(.settings(.usage)) } label: {
-            HStack(spacing: 5) {
-                EngineDot(most.ai.dot, side: 6)
-                Text("\(most.ai.name) \(most.name) \(Int((most.share * 100).rounded()))%").type(.tag, .regular).monospacedDigit()
+    @ViewBuilder private func count(_ mark: PlopDesign.Mark, _ words: String, _ number: Int, _ act: @escaping () -> Void) -> some View {
+        if number > 0 {
+            Button(action: act) {
+                HStack(spacing: 6) {
+                    mark.frame(width: 12, height: 12)
+                    Text("\(words) \(number)")
+                }
+                .statusFace()
             }
-            .statusFace()
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(say("\(most.ai.name) \(most.name) 한도를 \(Int((most.share * 100).rounded()))% 썼어요"))
-        .help(plop.settings.usage?.lines ?? "")
     }
 
     private var reach: some View {
-        item(plop.reach.words, tip: say("다시 잇기")) { plop.wake(isNewPath: true) }
+        Button { if plop.reach == .live { studio.go(.settings(.mac)) } else { plop.wake(isNewPath: true) } } label: {
+            HStack(spacing: 7) {
+                Circle().fill(plop.reach == .away || plop.reach == .unpaired ? Tone.turn : Tone.muted).frame(width: 5, height: 5)
+                Text(plop.reach.words)
+            }
+            .statusFace()
+        }
+        .help(plop.reach == .live ? "" : say("다시 잇기"))
     }
 
-    private func item(_ words: String, tip: String? = nil, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(words).type(.tag, .regular).monospacedDigit().statusFace() }
-            .buttonStyle(.plain)
-            .help(tip ?? "")
+    private var usage: some View {
+        Button { studio.go(.settings(.usage)) } label: {
+            HStack(spacing: 6) {
+                Text(say("사용량"))
+                if let most = plop.settings.usage?.most {
+                    EngineDot(most.ai.dot, side: 6)
+                    Text(verbatim: "\(Int((most.share * 100).rounded()))%")
+                }
+            }
+            .statusFace()
+        }
+        .help(plop.settings.usage?.lines ?? "")
     }
 }
 
 private extension View {
-    func statusFace() -> some View {
-        foregroundStyle(Tone.faint)
-            .lineLimit(1)
-            .padding(.horizontal, Space.small)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-    }
+    func statusFace() -> some View { padding(.horizontal, 5).frame(height: 20) }
 }
 
 private extension Plop.Reach {
     var words: String {
         switch self {
-        case .joining: say("연결하는 중")
+        case .joining: say("불러오는 중")
         case .live: say("연결됨")
-        case .away: say("plop 에 닿지 않아요")
+        case .away: say("연결 확인")
         case .unpaired: say("이어져 있지 않아요")
         }
     }

@@ -70,7 +70,7 @@ private struct FactRow: View {
                 GlassButton(say("그만두기"), size: .small) { self.text = nil }
                 GlassButton(say("고치기"), nil, .main, size: .small, action: save).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .padding(.horizontal, Space.card)
+            .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
         } else {
             LongRow(fact.text, fact.source, action: { isOpen = true }) {

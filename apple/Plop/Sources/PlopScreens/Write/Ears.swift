@@ -12,8 +12,6 @@ import SwiftUI
     private(set) var words = ""
     /// 지금 목소리의 크기. 0 에서 1.
     private(set) var loudness = 0.0
-    /// 물결로 그릴 지난 크기들.
-    private(set) var wave: [Double] = []
     private(set) var problem: Problem?
     @ObservationIgnored private var mic: Mic?
     @ObservationIgnored private var run: Task<Void, Never>?
@@ -45,7 +43,6 @@ import SwiftUI
         run = nil
         if isOn { isOn = false }
         if loudness != 0 { loudness = 0 }
-        wave = []
     }
 
     private func listen(after text: String) async {
@@ -61,9 +58,7 @@ import SwiftUI
         for await piece in heard {
             guard !Task.isCancelled else { return }
             switch piece {
-            case .loudness(let new):
-                loudness = new
-                wave = wave.suffix(47) + [new]
+            case .loudness(let new): loudness = new
             case .words(let new):
                 if new.count < last.count / 2 { kept = Self.join(kept, last) }
                 last = new
@@ -140,27 +135,6 @@ private nonisolated final class Mic: @unchecked Sendable {
     }
 }
 
-/// 듣는 동안의 물결.
-struct Wave: View {
-    let ears: Ears
-
-    var body: some View {
-        let wave = ears.wave
-        Canvas { space, size in
-            let step: CGFloat = 6
-            for (index, level) in wave.reversed().enumerated() {
-                let x = size.width - CGFloat(index) * step - 3
-                guard x > 0 else { break }
-                let tall = max(3, CGFloat(level) * size.height)
-                let bar = CGRect(x: x - 1.5, y: (size.height - tall) / 2, width: 3, height: tall)
-                space.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(Tone.strong))
-            }
-        }
-        .frame(height: 26)
-        .padding(.bottom, Space.small)
-        .accessibilityLabel(say("듣고 있어요"))
-    }
-}
 
 /// 듣지 못하는 까닭과 할 일.
 struct EarsProblem: View {
@@ -174,7 +148,6 @@ struct EarsProblem: View {
             if problem != .broken, let url { GlassButton(say("설정 열기"), size: .small) { open(url) } }
             DropButton(words: say("닫기"), action: close).keyboardShortcut(.cancelAction)
         }
-        .padding(.bottom, Space.small)
     }
 
     private var words: String {

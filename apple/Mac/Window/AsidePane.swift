@@ -1,3 +1,4 @@
+import PlopData
 import PlopDesign
 import PlopScreens
 import PlopStore
@@ -6,43 +7,147 @@ import SwiftUI
 /// 오른쪽 살펴보기 칸: 결과 미리보기, 바뀐 것, 작업 폴더, 터미널. 그 위에 연 것이 있으면 그것을 보인다.
 struct AsidePane: View {
     let studio: Studio
-    let part: Aside.Part?
+    let width: CGFloat
+    /// 다시 불러오려고 새로 짓는 번호.
+    @State private var round = 0
+    @State private var isTelling = false
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
 
     var body: some View {
-        let look = studio.aside.look(studio.thread)
+        let thread = studio.subject(plop), look = studio.aside.look(thread)
         VStack(spacing: 0) {
-            if let thread = studio.thread { head(thread, isOver: !look.stack.isEmpty) }
+            if let thread { parts(thread, look) }
             if let top = look.stack.last {
                 PlaceView(top).id(top)
-                    .environment(\.leave, canLeave(look) ? Leave { studio.aside.back(studio.thread) } : nil)
-            } else if let thread = studio.thread, let part {
-                AsidePart(part: part, thread: thread, latest: studio.aside.latest, terminal: look.terminal).id(part)
+                    .environment(\.leave, Leave { back(thread, look) })
+            } else if let thread {
+                let seen = Seen(plop.threads.open(thread), look.job)
+                picker(thread, look, seen)
+                AsidePart(part: look.part, thread: thread, seen: seen, terminal: look.terminal)
+                    .id("\(look.part.rawValue)/\(seen.job ?? 0)/\(round)")
                     .environment(\.leave, nil)
+                    .environment(\.leafFoot, foot(look.part, seen))
             }
         }
-        .environment(\.go, Go { studio.goFromAside($0) })
+        .environment(\.go, Go { studio.goFromAside($0, plop) })
     }
 
-    private func head(_ thread: Int, isOver: Bool) -> some View {
-        HStack(spacing: Space.small) {
-            Chooser(
-                Binding { isOver ? nil : part } set: { if let new = $0 { studio.aside.pick(new, thread) } },
-                Aside.Part.allCases.map { Choice($0, $0.title) }
-            )
+    /// 스레드 옆이면 하나 앞으로, 아니면 다 돌아왔을 때 닫는다.
+    private func back(_ thread: Int?, _ look: Aside.Look) {
+        studio.aside.back(thread)
+        if thread == nil, look.stack.count < 2 { studio.aside.fold() }
+    }
+
+    // MARK: 갈래
+
+    private func parts(_ thread: Int, _ look: Aside.Look) -> some View {
+        HStack(spacing: width < 455 ? 0 : 8) {
+            ForEach(Aside.Part.allCases) { part in
+                let isOn = look.part == part && look.stack.isEmpty
+                Button { studio.aside.pick(part, thread) } label: {
+                    HStack(spacing: 6) {
+                        Text(part.title)
+                        if part == .changes, let count = files(thread, look), count > 0 { Text("\(count)").type(12).foregroundStyle(Tone.faint) }
+                    }
+                    .type(width < 440 ? 12 : 13.5, isOn ? .semibold : .medium)
+                    .foregroundStyle(isOn ? Tone.strong : Tone.muted)
+                    .lineLimit(1)
+                    .padding(.horizontal, width < 455 ? 7 : 9)
+                    .frame(height: 44)
+                    .overlay(alignment: .bottom) { if isOn { Capsule().fill(Tone.strong).frame(height: 2).padding(.horizontal, 6) } }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
             Spacer(minLength: 0)
-            GlassButton(.close, say("살펴보기 닫기"), size: .small, keys: Deed.aside.sign) {
-                studio.aside.close(thread)
-                studio.keep()
-            }
+            DeskButton(.info, say("세부 정보"), size: 13) { isTelling = true }
+                .popover(isPresented: $isTelling, arrowEdge: .bottom) { AsideTold(studio: studio, thread: thread, job: Seen(plop.threads.open(thread), look.job).job) { isTelling = false } }
+            DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() }
         }
-        .padding(.horizontal, Space.medium)
-        .padding(.top, Space.small)
-        .padding(.bottom, 2)
+        .padding(.horizontal, width < 455 ? 6 : 13)
+        .deskHead()
     }
 
-    /// 뒤에 돌아갈 것이 있을 때만. 스레드 옆이 아니면 뒤로 가는 것이 곧 닫는 것이다.
-    private func canLeave(_ look: Aside.Look) -> Bool { look.stack.count > 1 || part != nil || studio.thread == nil }
+    private func files(_ thread: Int, _ look: Aside.Look) -> Int? {
+        Seen(plop.threads.open(thread), look.job).job.flatMap { plop.work.outcome(of: $0)?.size?.files }
+    }
+
+    // MARK: 무엇을 보나
+
+    private func picker(_ thread: Int, _ look: Aside.Look, _ seen: Seen) -> some View {
+        HStack(spacing: 6) {
+            DeskMenu(say("검토할 결과 선택")) { choices(thread, seen) } face: {
+                HStack(spacing: 7) {
+                    ThreadDot(ai: seen.ai ?? row(thread)?.worker?.ai)
+                    Text(row(thread)?.title ?? plop.threads.open(thread).chat?.title ?? "").type(13, .medium).lineLimit(1)
+                    Glyph(.down, 9)
+                }
+                .foregroundStyle(Tone.text)
+                .padding(.horizontal, 5)
+                .frame(height: 29)
+            }
+            .frame(maxWidth: max(145, width * 0.45), alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if width > 485, let name = seen.name { Text(name).type(12).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { round += 1 }
+            DeskButton(.pin, look.job == nil ? say("이 결과 고정") : say("고정 해제"), chosen: look.job != nil, size: 12, side: 25) {
+                studio.aside.hold(look.job == nil ? seen.job : nil, thread)
+            }
+            .disabled(seen.job == nil)
+            DeskButton(.open, studio.thread == nil ? say("스레드 열기") : say("결과 자세히 보기"), size: 13, side: 25) {
+                if studio.thread == nil { studio.go(.thread(thread)) } else if let job = seen.job { studio.goFromAside(.result(job), plop) }
+            }
+            .disabled(studio.thread != nil && seen.job == nil)
+        }
+        .padding(.horizontal, 12)
+        .deskHead(40)
+        .background(Tone.side)
+    }
+
+    private func row(_ thread: Int) -> Bench? { plop.threads.bench.value?.first { $0.id == thread } }
+
+    private func choices(_ thread: Int, _ seen: Seen) -> [[MenuItem]] {
+        var list: [MenuItem] = []
+        if let room = studio.room {
+            list = (plop.threads.board.rooms[room] ?? []).filter { $0.job != nil }.map { row in
+                MenuItem(row.title, chosen: row.id == thread) { studio.aside.pick(row.id, in: room) }
+            }
+        } else {
+            list = plop.threads.open(thread).finishes.reversed().map { finish in
+                MenuItem(finish.title ?? say("작업 #\(finish.job)"), chosen: finish.job == seen.job) { studio.aside.hold(finish.job, thread) }
+            }
+        }
+        return [list, [MenuItem(say("만든 것 보기")) { studio.go(.made) }]].filter { !$0.isEmpty }
+    }
+
+    /// 미리보기에만 아래 줄이 있다. 터미널과 파일은 저마다의 줄을 가진다.
+    private func foot(_ part: Aside.Part, _ seen: Seen) -> LeafFoot? {
+        guard let job = seen.job, part == .preview || part == .changes else { return nil }
+        return LeafFoot(say("작업 #\(job)"), say("작업 세부 내용 열기")) { studio.goFromAside(.job(job), plop) }
+    }
+}
+
+/// 살펴보는 결과 하나.
+private struct Seen {
+    let job: Int?
+    let show: Show?
+    let name: String?
+    let ai: AI?
+
+    init(_ chat: OpenChat, _ held: Int?) {
+        let all = chat.finishes, finish = held.flatMap { job in all.last { $0.job == job } } ?? all.last
+        job = held ?? finish?.job
+        show = finish?.shows.first
+        name = finish?.shows.first?.name ?? finish?.files.first?.name
+        ai = finish?.worker?.ai
+    }
+}
+
+private extension OpenChat {
+    var finishes: [Finish] { items.compactMap { if case .result(let finish) = $0 { finish } else { nil } } }
 }
 
 private extension Aside.Part {
@@ -59,29 +164,127 @@ private extension Aside.Part {
 private struct AsidePart: View {
     let part: Aside.Part
     let thread: Int
-    let latest: Aside.Latest?
+    let seen: Seen
     let terminal: String?
+    @Environment(\.go) private var go
 
     var body: some View {
         switch part {
         case .preview:
-            if let show = latest?.show { ShowView(show).id(show) } else if let latest { ResultView(job: latest.job).id(latest.job) } else { none(.web) }
+            if let show = seen.show { ShowView(show) } else if let job = seen.job { ResultView(job: job) } else { none }
         case .changes:
-            if let latest { ChangesView(job: latest.job).id(latest.job) } else { none(.text) }
+            if let job = seen.job { ChangesView(job: job) } else { none }
         case .files:
             FolderView("", in: "thread:\(thread)")
         case .terminal:
             if let terminal {
-                TerminalView(terminal).id(terminal)
-            } else if let latest {
-                TerminalView(TerminalView.record(of: latest.job)).id(latest.job)
+                TerminalView(terminal)
+            } else if let job = seen.job {
+                TerminalView(TerminalView.record(of: job))
             } else {
-                Blank(say("아직 결과가 없어요"), .web, sub: say("일이 끝나면 터미널에서 이어 할 수 있어요"))
+                none
             }
         }
     }
 
-    private func none(_ icon: Icon) -> some View {
-        Blank(say("아직 결과가 없어요"), icon, sub: say("일이 끝나면 여기에서 볼 수 있어요"))
+    private var none: some View {
+        VStack(spacing: 15) {
+            Glyph(.noteSide, 24, .light).foregroundStyle(Tone.muted)
+            Text(say("볼 결과를 골라 주세요")).type(14, .semibold).foregroundStyle(Tone.text)
+            GlassButton(say("만든 것 보기"), size: .small) { go(.made) }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Tone.inset)
+    }
+}
+
+/// "세부 정보": 그 결과의 걸음과 같은 프로젝트의 다른 스레드.
+private struct AsideTold: View {
+    let studio: Studio
+    let thread: Int
+    let job: Int?
+    let close: () -> Void
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let job {
+                    let page = plop.work.page(job: job).value
+                    if let steps = page?.job.steps, !steps.isEmpty {
+                        head(say("작업 단계"))
+                        ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
+                            HStack(spacing: 7) {
+                                mark(step).frame(width: 16)
+                                Text(step.title).foregroundStyle(Tone.muted).lineLimit(2)
+                            }
+                            .frame(minHeight: 30)
+                        }
+                    }
+                    if let worker = page?.finish?.worker ?? page?.job.worker {
+                        head(say("에이전트"))
+                        HStack(spacing: 7) {
+                            ThreadDot(ai: worker.ai)
+                            Text(worker.line)
+                        }
+                        .frame(height: 32)
+                    }
+                }
+                near
+                if let job {
+                    Button { close(); studio.goFromAside(.job(job), plop) } label: {
+                        HStack(spacing: 7) {
+                            Glyph(.detail, 12)
+                            Text(say("작업 세부 내용"))
+                        }
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(DeskStyle(ink: Tone.text))
+                }
+            }
+            .type(12)
+            .foregroundStyle(Tone.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+        .frame(width: 240, height: 380)
+        .background(Tone.side)
+        .task(id: job) { if let job { await plop.work.page(job: job).watch() } }
+    }
+
+    @ViewBuilder private var near: some View {
+        let rows = (studio.project(plop).flatMap { plop.threads.board.rooms[$0] } ?? []).filter { $0.job != nil && $0.id != thread }.prefix(8)
+        if !rows.isEmpty {
+            head(say("같은 프로젝트의 스레드"))
+            ForEach(rows) { row in
+                Button {
+                    close()
+                    if let room = studio.room { studio.aside.pick(row.id, in: room) } else { studio.go(.thread(row.id)) }
+                } label: {
+                    HStack(spacing: 7) {
+                        ThreadDot(ai: row.worker?.ai)
+                        Text(row.title).lineLimit(1)
+                        Spacer(minLength: 0)
+                        row.phase.treeMark
+                    }
+                    .frame(height: 33)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(DeskStyle(ink: Tone.text))
+            }
+        }
+    }
+
+    private func head(_ words: String) -> some View { Text(words).type(12.5, .semibold).padding(.top, 18).padding(.bottom, 10) }
+
+    @ViewBuilder private func mark(_ step: Step) -> some View {
+        switch step.state {
+        case .done: Glyph(.check, 11).foregroundStyle(Tone.faint)
+        case .now: PlopDesign.Mark.running
+        default: PlopDesign.Mark.waiting
+        }
     }
 }

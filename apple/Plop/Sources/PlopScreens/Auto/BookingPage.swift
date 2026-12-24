@@ -36,7 +36,7 @@ struct BookingPage: View {
 
     private var edit: some View {
         VStack(alignment: .leading, spacing: Space.small) {
-            SectionHead(booking.isReminder ? say("알려 줄 것") : say("할 일")).padding(.horizontal, Space.card)
+            SectionHead(booking.isReminder ? say("알려 줄 것") : say("할 일")).padding(.horizontal, Space.row)
             BookingWords(text: $text, isTyping: $isTyping, hint: say("무엇을 할까요"))
             Rows {
                 SwitchRow(say("때 바꾸기"), $byHand, sub: booking.when)
@@ -154,10 +154,10 @@ private struct BookingRuns: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.small) {
-            SectionHead(say("지난 기록")).padding(.horizontal, Space.card)
+            SectionHead(say("지난 기록")).padding(.horizontal, Space.row)
             Loaded(plop.auto.runs(booking.id)) { runs in
                 if runs.isEmpty {
-                    Hint(say("아직 한 적이 없어요")).padding(.horizontal, Space.card)
+                    Hint(say("아직 한 적이 없어요")).padding(.horizontal, Space.row)
                 } else {
                     Rows(icons: true) { ForEach(runs) { row($0) } }
                 }

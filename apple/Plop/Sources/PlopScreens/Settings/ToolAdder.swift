@@ -17,7 +17,7 @@ struct ToolAdder: View {
             VStack(alignment: .leading, spacing: 0) {
                 AddLine(say("주소나 설정 글"), trying: { text in await add(text.hasPrefix("https://") ? .link(text) : .text(text)) })
                 if isBusy { waiting }
-                if let problem { Hint(problem, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
+                if let problem { Hint(problem, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
             }
             #if os(macOS)
             Row(say("이 컴퓨터의 폴더나 파일에서"), .folder, action: { isPicking = true })
@@ -34,7 +34,7 @@ struct ToolAdder: View {
             PlopDesign.Mark.running
             Text(say("받고 있어요")).type(.sub).foregroundStyle(Tone.faint)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.bottom, Space.medium)
     }
 

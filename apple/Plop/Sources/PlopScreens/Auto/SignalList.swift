@@ -3,23 +3,21 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 밖에서 생긴 일을 지켜보는 자리: 어디를 볼지, 서버와 사이트, 믿는 곳, 다른 앱의 알림, 요즘 온 것.
+/// 밖에서 생긴 일을 지켜보는 자리: 어디를 볼지, 지켜보는 서버, 믿는 곳, 최근 신호.
 struct SignalList: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Column(width: Extent.reading, gap: Space.group) {
-            SettingLoaded(plop.auto.signals) { page in
-                SourceGroup(sources: page.sources.filter { !$0.isEmpty })
-                WatchGroup(watched: page.watched, found: page.found)
-                TrustGroup(sources: page.sources.filter(\.isOn), trusted: page.trusted)
-                #if os(macOS)
-                // 이 컴퓨터 안에서만 통하는 주소라 폰에서는 쓸 데가 없다
-                if let hook = page.sources.first(where: { $0.door != nil }), let door = hook.door, hook.isOn { DoorGroup(door: door) }
-                #endif
-                RangGroup(rangs: page.recent, names: Dictionary(page.sources.map { ($0.id, $0.short) }) { first, _ in first })
-            }
+        SettingLoaded(plop.auto.signals) { page in
+            // 지켜볼 서버가 하나도 없으면 그 줄은 숨긴다. 아래에서 더하면 나온다
+            let sources = page.sources.filter { !$0.isEmpty }, live = sources.filter(\.isOn)
+            SourceGroup(sources: sources)
+            WatchGroup(page: page, isResting: page.sources.first { $0.id == "server" }?.isOn == false)
+            if !live.isEmpty { SignalMore(live: live, trusted: page.trusted) }
+            TrustGroup(sources: sources, trusted: page.trusted)
+            RangGroup(rangs: Array(page.recent.prefix(8)), names: Dictionary(page.sources.map { ($0.id, $0.name) }) { first, _ in first })
         }
+        .padding(.top, Space.tight)
     }
 }
 
@@ -30,130 +28,199 @@ private struct SourceGroup: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingGroup(say("알려 줄 일")) {
+        SettingGroup(icons: true) {
             ForEach(sources) { source in
-                LongRow(source.name, source.isOn && source.error != nil ? say("연결을 확인해 주세요") : source.about) {
-                    HStack(spacing: Space.small) {
-                        if source.isOn { RowMenu(say("\(source.short) 어떻게 할지")) { moves(source) } }
-                        Knob(source.name, Binding { source.isOn } set: { plop.set(signal: source.id, on: $0) })
-                    }
-                }
+                SwitchRow(source.name, Binding { source.isOn } set: { plop.set(signal: source.id, on: $0) }, icon(source.id), sub: line(source))
             }
         }
     }
 
-    private func moves(_ source: Signal) -> [[MenuItem]] {
-        [[
-            MenuItem(say("먼저 물어보기"), chosen: source.move == .ask) { plop.set(signal: source.id, move: .ask) },
-            MenuItem(say("묻지 않고 바로 맡기기"), chosen: source.move == .run) { plop.set(signal: source.id, move: .run) },
-        ]]
+    private func line(_ source: Signal) -> String? {
+        if source.isOn, source.error != nil { return say("연결을 확인해 주세요") }
+        return source.move == .run ? say("바로 맡겨요") : nil
+    }
+
+    private func icon(_ id: String) -> Icon {
+        switch id {
+        case "server": .server
+        case "github": .code
+        case "calendar": .calendar
+        case "mail": .mail
+        default: .bell
+        }
     }
 }
 
-/// 줄 끝의 더 보기 단추.
-struct RowMenu: View {
-    private let words: String
-    private let groups: () -> [[MenuItem]]
-    @State private var isOpen = false
-
-    init(_ words: String, _ groups: @escaping () -> [[MenuItem]]) {
-        self.words = words
-        self.groups = groups
-    }
+/// 드물게 바꾸는 것: 묻지 않고 바로 맡기기, 믿을 곳 더하기, 다른 앱이 알릴 주소.
+private struct SignalMore: View {
+    let live: [Signal]
+    let trusted: [String: [String]]
+    @Environment(Plop.self) private var plop
 
     var body: some View {
-        Button { isOpen.toggle() } label: {
-            Glyph(.dots, 14, .medium)
-                .foregroundStyle(isOpen ? Tone.strong : Tone.muted)
-                .frame(width: Extent.touch, height: Extent.touch)
-                .contentShape(Rectangle())
+        SettingFold {
+            SettingGroup(say("묻지 않고 바로 맡기기")) {
+                ForEach(live) { source in
+                    SwitchRow(source.name, Binding { source.move == .run } set: { plop.set(signal: source.id, move: $0 ? .run : .ask) })
+                }
+            }
+            // 서버와 달력은 내 것이라 처음부터 모두 믿는다. 고를 것이 있는 곳만 보인다
+            ForEach(live.filter { trusted[$0.id] != nil && $0.id != "server" && $0.id != "calendar" }) { source in
+                let isAll = trusted[source.id]?.contains("*") == true
+                SettingGroup(say("\(source.short)에서 믿을 곳"), hint: say("처음 보는 곳에서 온 것은 바로 맡기지 않고 먼저 물어봐요")) {
+                    SwitchRow(say("모두 믿기"), Binding { isAll } set: { plop.trust("*", in: source.id, $0) })
+                    if !isAll { AddLine(source.id == "mail" ? say("믿을 메일 주소") : say("믿을 이름")) { plop.trust($0, in: source.id, true) } }
+                }
+            }
+            #if os(macOS)
+            // 이 컴퓨터 안에서만 통하는 주소라 폰에서는 쓸 데가 없다
+            if let door = live.compactMap(\.door).first { DoorGroup(door: door) }
+            #endif
         }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel(words)
-        .popup($isOpen) { MenuList(groups()) }
     }
 }
 
 // MARK: 서버와 사이트
 
 private struct WatchGroup: View {
-    let watched: [Watched]
-    let found: [Program]
+    let page: SignalPage
+    /// 서버 살피기를 꺼 두었다.
+    let isResting: Bool
     @Environment(Plop.self) private var plop
-    /// 알아듣지 못했을 때 본체가 해 준 말.
-    @State private var problem: String?
 
     var body: some View {
-        SettingGroup(say("서버와 사이트"), hint: problem ?? say("1분 넘게 응답이 없으면 알려 줘요")) {
-            ForEach(watched) { row($0) }
-            ForEach(found) { program in
-                LongRow(program.name, say("이 컴퓨터에서 돌고 있어요")) {
-                    GlassButton(say("지켜보기"), size: .small) { plop.watch(program) }
+        if !page.watched.isEmpty {
+            SettingGroup(say("지켜보는 것"), hint: isResting ? say("서버 살피기가 꺼져 있어 지금은 쉬고 있어요.") : nil, icons: true) {
+                ForEach(page.watched) { WatchRow(it: $0).opacity(isResting ? 0.45 : 1) }
+            }
+        }
+        if !page.found.isEmpty {
+            let isAsking = page.watched.isEmpty && page.isOffering
+            SettingGroup(isAsking ? say("서버가 멈추면 알려 드릴까요?") : say("Mac 에서 도는 것"), icons: true) {
+                ForEach(page.found) { program in
+                    Row(program.name, .server, sub: say("포트 \(String(program.id))")) {
+                        SignalWord(say("지켜보기"), isStrong: true) { plop.watch(program) }
+                    }
                 }
             }
-            AddLine(say("주소나 “블로그 멈추면 알려 줘”"), trying: add)
-        }
-    }
-
-    private func row(_ it: Watched) -> some View {
-        LongRow(it.name, [it.isDown ? say("응답이 없어요") : nil, it.url].compactMap(\.self).joined(separator: " · ").nilIfEmpty) {
-            RowMenu(say("\(it.name) 더 보기")) {
-                [
-                    [
-                        MenuItem(say("알리기만 하기"), chosen: it.move == .tell) { plop.set(watched: it.id, asks: false) },
-                        MenuItem(say("고칠지 물어보기"), chosen: it.move != .tell) { plop.set(watched: it.id, asks: true) },
-                    ],
-                    [MenuItem(say("그만 지켜보기"), .trash) { plop.unwatch(it.id) }],
-                ]
+            if isAsking {
+                Button(say("다시 묻지 않기")) { plop.stopOffering() }
+                    .buttonStyle(DimStyle()).type(.sub).foregroundStyle(Tone.faint)
+                    .padding(.horizontal, Space.row).padding(.top, pick(0, 8))
             }
         }
+        SettingGroup {
+            SayLine(say("지켜볼 서버 · “블로그 멈추면 알려 줘”"), say("보내기"), send: add)
+        }
     }
 
-    /// 주소만 적었으면 그대로 더하고, 말이면 본체가 읽는다.
+    /// 주소만 적었으면 그대로 더하고, 말이면 본체가 읽는다. 알아듣지 못했으면 되묻는 말을 알림으로 보인다.
     private func add(_ words: String) async -> Bool {
-        problem = nil
         guard words.contains(" ") || !words.hasPrefix("http") else {
             plop.watch(url: words)
             return true
         }
         guard let answer = await plop.watch(words: words) else { return false }
-        if !answer.isClear { problem = answer.line }
+        if !answer.isClear, let line = answer.line { plop.remark(line) }
         return answer.isClear
     }
 }
 
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
+/// 지켜보는 것 하나. 멈추면 어떻게 할지를 고르고, 목록에서 뺀다.
+private struct WatchRow: View {
+    let it: Watched
+    @Environment(Plop.self) private var plop
+    @State private var isOpen = false
+
+    var body: some View {
+        Row(it.name, isSite ? .site : .server, sub: line) {
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 4) {
+                    Text(it.move == .tell ? say("알리기만") : say("맡길지 묻기")).type(.value).foregroundStyle(Tone.muted)
+                    Glyph(.choose, 11, .semibold).foregroundStyle(Tone.trace)
+                }
+                .fixedSize()
+                .frame(minHeight: Extent.touch)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(DimStyle())
+            .popup($isOpen) {
+                MenuList([
+                    MenuItem(say("알리기만"), chosen: it.move == .tell) { plop.set(watched: it.id, asks: false) },
+                    MenuItem(say("맡길지 묻기"), chosen: it.move != .tell) { plop.set(watched: it.id, asks: true) },
+                ])
+            }
+            .accessibilityLabel(say("꺼지면"))
+            .accessibilityValue(it.move == .tell ? say("알리기만") : say("맡길지 묻기"))
+            SignalWord(say("빼기")) { plop.unwatch(it.id) }
+        }
+    }
+
+    private var address: URLComponents? { it.url.flatMap { URLComponents(string: $0) } }
+    private var isHere: Bool { ["127.0.0.1", "localhost"].contains(address?.host) }
+    private var isSite: Bool { address != nil && !isHere }
+
+    private var line: String {
+        if it.isDown { return it.since.map { say("꺼져 있어요 · \(Self.when($0))부터") } ?? say("꺼져 있어요") }
+        guard let url = it.url else { return say("서비스") }
+        return isHere ? address?.port.map { say("포트 \(String($0))") } ?? url : url
+    }
+
+    private static func when(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date) ? Moment.clock(date) : "\(Moment.date(date)) \(Moment.clock(date))"
+    }
+}
+
+/// 줄 끝의 글 단추.
+private struct SignalWord: View {
+    private let words: String
+    private let isStrong: Bool
+    private let action: () -> Void
+
+    init(_ words: String, isStrong: Bool = false, action: @escaping () -> Void) {
+        self.words = words
+        self.isStrong = isStrong
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(words).type(.value, isStrong ? .medium : .regular).foregroundStyle(isStrong ? Tone.strong : Tone.muted)
+                .fixedSize()
+                .frame(minHeight: Extent.touch)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DimStyle())
+    }
 }
 
 // MARK: 믿는 곳
 
-/// 처음 보는 곳에서 온 것은 늘 먼저 묻는다. 여기 적힌 곳만 바로 맡긴다.
+/// 여기 적힌 곳에서 온 것만 묻지 않고 맡긴다. 누르면 뺀다.
 private struct TrustGroup: View {
     let sources: [Signal]
     let trusted: [String: [String]]
-    @Environment(Plop.self) private var plop
 
     var body: some View {
-        // 서버와 달력은 내 것이라 처음부터 모두 믿는다. 고를 것이 있는 곳만 보인다
-        let open = sources.filter { trusted[$0.id] != nil && $0.id != "server" && $0.id != "calendar" }
-        if !open.isEmpty {
-            SettingGroup(say("믿는 곳"), hint: say("처음 보는 곳에서 온 것은 바로 맡기지 않고 먼저 물어봐요")) {
-                ForEach(open) { source in
-                    let names = trusted[source.id] ?? []
-                    SwitchRow(say("\(source.short) 모두 믿기"), Binding { names.contains("*") } set: { plop.trust("*", in: source.id, $0) })
-                    if !names.contains("*") {
-                        ForEach(names, id: \.self) { name in
-                            Row(name, sub: source.short) { EmptyView() } tail: {
-                                GlassButton(.close, say("\(name) 빼기"), size: .small) { plop.trust(name, in: source.id, false) }
-                            }
-                        }
-                        AddLine(source.id == "mail" ? say("믿을 메일 주소") : say("믿을 이름")) { plop.trust($0, in: source.id, true) }
-                    }
-                }
-            }
-        }
+        let all = sources.flatMap { source in (trusted[source.id] ?? []).map { TrustRow(source: source, who: $0) } }
+        if !all.isEmpty { SettingGroup(say("믿는 곳")) { ForEach(all, id: \.id) { $0 } } }
     }
+}
+
+private struct TrustRow: View {
+    let source: Signal
+    let who: String
+    @Environment(Plop.self) private var plop
+    @State private var isAsking = false
+
+    var id: String { "\(source.id)|\(who)" }
+
+    var body: some View {
+        Row(name, sub: source.name, action: { isAsking = true })
+            .confirm($isAsking, say("‘\(name)’에서 온 신호도 다음부터 먼저 물어볼까요?"), yes: say("빼기")) { plop.trust(who, in: source.id, false) }
+    }
+
+    private var name: String { who == "*" ? say("모든 곳") : who }
 }
 
 // MARK: 다른 앱의 알림
@@ -189,7 +256,7 @@ private struct DoorGroup: View {
     }
 }
 
-// MARK: 요즘 온 것
+// MARK: 최근 신호
 
 private struct RangGroup: View {
     let rangs: [Rang]
@@ -197,31 +264,14 @@ private struct RangGroup: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            SectionHead(say("요즘 온 것")).padding(.horizontal, Space.card)
-            if rangs.isEmpty {
-                Hint(say("아직 온 것이 없어요")).padding(.horizontal, Space.card)
-            } else {
-                Rows {
-                    ForEach(rangs) { rang in
-                        Row(
-                            rang.title, sub: [names[rang.source], rang.state.name].compactMap(\.self).joined(separator: " · "),
-                            note: rang.at.map { Moment.ago($0) }, opens: rang.thread != nil, action: rang.thread.map { id in { go(.thread(id)) } })
-                    }
+        if !rangs.isEmpty {
+            SettingGroup(say("최근 신호")) {
+                ForEach(rangs) { rang in
+                    Row(rang.title, sub: names[rang.source], note: rang.at.map(when), action: rang.thread.map { id in { go(.thread(id)) } })
                 }
             }
         }
     }
-}
 
-extension Rang.State {
-    var name: String {
-        switch self {
-        case .new: say("답을 기다려요")
-        case .go: say("맡겼어요")
-        case .skip: say("그냥 뒀어요")
-        case .gone: say("저절로 풀렸어요")
-        case .held: say("알리지 않았어요")
-        }
-    }
+    private func when(_ date: Date) -> String { Calendar.current.isDateInToday(date) ? Moment.clock(date) : Moment.date(date) }
 }
