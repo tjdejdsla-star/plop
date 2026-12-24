@@ -50,7 +50,7 @@ struct MatchGroup: Identifiable, Equatable {
         self.hits = hits
     }
 
-    var isLong: Bool { hits.count > Self.short && (isMac || Novel.finds.isIn) }
+    var isLong: Bool { hits.count > Self.short }
 
     func shown(_ open: Set<String>) -> ArraySlice<Match> { open.contains(id) || !isLong ? hits[...] : hits.prefix(Self.short) }
 }

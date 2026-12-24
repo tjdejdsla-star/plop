@@ -34,7 +34,7 @@ public struct MenuLines: View {
 
 public extension View {
     /// 목록의 줄에 바탕을 깔아 둔다. 메뉴가 길면 아이폰이 길게 누른 줄을 들어 옮기는데, 바탕이 없으면 밑의 글과 겹쳐 보인다.
-    func liftedRow() -> some View { background(isMac || !Novel.menus.isIn ? .clear : Tone.page) }
+    func liftedRow() -> some View { background(isMac ? .clear : Tone.page) }
 
     /// 길게 누르거나(아이폰) 오른쪽으로 누르면(Mac) 뜨는 메뉴. 열 때 한 번만 만든다.
     /// note 는 메뉴의 맨 위에 흐리게 적는 한 줄(정확한 시각처럼 늘 보일 것은 아닌 것).

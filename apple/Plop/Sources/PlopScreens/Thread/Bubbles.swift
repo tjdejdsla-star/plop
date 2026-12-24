@@ -113,7 +113,7 @@ private struct ReplyTail: View {
                     BreathDot()
                 }
                 if let word { Text(word).foregroundStyle(said.hasFailed ? Tone.muted : Tone.faint) }
-                if let again, Novel.job.isIn {
+                if let again, Novel.again.isIn {
                     Button(action: again) { Text(say("다시 답하기")).foregroundStyle(Tone.strong).padding(.horizontal, 6).padding(.vertical, 14).contentShape(Rectangle()).padding(.vertical, -14) }
                         .buttonStyle(DimStyle())
                 }

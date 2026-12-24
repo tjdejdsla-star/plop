@@ -13,11 +13,9 @@ struct NoticePage: View {
             if let notice = plop.settings.notice {
                 EveryDevice(notice: notice)
                 TestNotice(notice: notice)
-                if Novel.folds.isIn {
-                    SettingFold(holding: ["fold", "view", "muted"]) {
-                        NoticeFolds(notice: notice)
-                        QuietPlaces(notice: notice)
-                    }
+                SettingFold(holding: ["fold", "view", "muted"]) {
+                    NoticeFolds(notice: notice)
+                    QuietPlaces(notice: notice)
                 }
             } else {
                 Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)

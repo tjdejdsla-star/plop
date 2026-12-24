@@ -21,7 +21,7 @@ public struct TrashView: View {
                     ForEach(TrashPile.all(trash.rows)) { TrashGroup(title: $0.title, rows: $0.rows) }
                     SettingHint(say("삭제한 스레드와 프로젝트, 메모, 내 기능은 30일 뒤 사라져요.")).padding(.top, 2)
                     #endif
-                    if !trash.rows.isEmpty, Novel.folds.isIn {
+                    if !trash.rows.isEmpty {
                         SettingFold {
                             SettingGroup {
                                 Row(say("모두 비우기"), action: { isAsking = true })

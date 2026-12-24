@@ -50,7 +50,7 @@ private struct ToolsHome: View {
                     }
                 }
             }
-            if Novel.folds.isIn { SettingFold { doors } }
+            SettingFold { doors }
         }
         .task { await plop.gear.services.watch() }
         .task { await plop.gear.connectors.watch() }

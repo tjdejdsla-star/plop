@@ -126,7 +126,7 @@ private struct MemoDeskBody: View {
 
     private var facts: some View {
         DeskRows {
-            if let project = memo.project, Novel.desk.isIn { DeskFact(sayOne("프로젝트"), project) }
+            if let project = memo.project { DeskFact(sayOne("프로젝트"), project) }
             if memo.state == .applied { DeskFact(say("적용함"), memo.applied?.summary ?? say("맡겼어요")) }
             if memo.state != .applied, let day = memo.reminder?.day(in: plop) {
                 DeskFact(say("알림")) {

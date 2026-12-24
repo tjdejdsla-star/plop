@@ -71,7 +71,7 @@ struct SearchPanel: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .overlay(alignment: .topTrailing) { if !search.text.isEmpty, Novel.dots.isIn { places(search).offset(y: -Extent.bar + 4).padding(.trailing, Space.small) } }
+        .overlay(alignment: .topTrailing) { if !search.text.isEmpty { places(search).offset(y: -Extent.bar + 4).padding(.trailing, Space.small) } }
     }
 
     /// 찾을 곳을 좁히는 메뉴. 글이 있을 때만 나온다.
@@ -94,11 +94,9 @@ struct SearchPanel: View {
                 SkeletonRows(4)
             } else {
                 if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, 40) }
-                if Novel.finds.isIn {
-                    Button { press(ask) } label: { SearchLine(title: ask.title, sub: ask.sub, isFirst: true) { Glyph(.write, 18).foregroundStyle(Tone.muted) } }
-                        .buttonStyle(PressStyle())
-                        .padding(.top, Space.wide)
-                }
+                Button { press(ask) } label: { SearchLine(title: ask.title, sub: ask.sub, isFirst: true) { Glyph(.write, 18).foregroundStyle(Tone.muted) } }
+                    .buttonStyle(PressStyle())
+                    .padding(.top, Space.wide)
             }
         }
     }
@@ -111,7 +109,7 @@ struct SearchPanel: View {
     // MARK: 고르기
 
     /// 화살표로 옮길 수 있는 차례.
-    private var order: [Match] { groups.flatMap { $0.shown(open) } + (plop.search.text.isEmpty || !Novel.finds.isIn ? [] : [ask]) }
+    private var order: [Match] { groups.flatMap { $0.shown(open) } + (plop.search.text.isEmpty ? [] : [ask]) }
 
     /// 치는 동안에는 늘 맨 위의 것. 아직 아무것도 안 쳤으면 아무것도 고르지 않는다.
     private var current: Match? {
@@ -122,7 +120,7 @@ struct SearchPanel: View {
     private func gather() {
         let search = plop.search
         let new = search.text.isEmpty
-            ? Novel.finds.isIn ? Matches.idle(search.recent, commands: commands, others: others).filter { $0.id == "outside" } : []
+            ? Novel.outside.isIn ? Matches.idle(search.recent, commands: commands, others: others).filter { $0.id == "outside" } : []
             : Matches.phone(Matches.found(search, commands: commands, settings: settings))
         if groups != new { groups = new }
     }

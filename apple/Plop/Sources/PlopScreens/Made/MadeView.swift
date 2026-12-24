@@ -35,7 +35,7 @@ public struct MadeView: View {
             .animation(Move.small, value: part)
             .bottomBar { AskBar(project: project) }
         } tail: {
-            if !all.isEmpty, Novel.dots.isIn { BarMenu(.dots, say("더 보기")) { acts } }
+            if !all.isEmpty { BarMenu(.dots, say("더 보기")) { acts } }
         }
         .onChange(of: plop.work.outcomes, initial: true) { fill() }
         .onChange(of: plop.work.older) { fill() }

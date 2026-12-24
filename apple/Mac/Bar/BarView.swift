@@ -207,7 +207,7 @@ private struct BarSaid: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        if !Novel.desk.isIn {
+        if !Novel.bar.isIn {
             if plop.refused[line.id] == nil { Text(say("맡겼어요")).type(.sub).foregroundStyle(Tone.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.large) }
         } else if let thread = plop.landed[line.id] {
             HStack(spacing: Space.small) {

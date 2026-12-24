@@ -29,11 +29,9 @@ private struct MeHome: View {
             }
             SettingLoaded(plop.settings.me) { me in
                 if !me.maybe.isEmpty { MaybeGroup(all: me.maybe) }
-                if Novel.folds.isIn {
-                    SettingFold(holding: ["on", "learn"]) {
-                        SettingGroup { Row(say("기억 하나씩 보기"), note: say("\(me.facts.count)개"), opens: true, action: { go(.settings(.me, at: "/facts")) }) }
-                        MemoryRules(me: me)
-                    }
+                SettingFold(holding: ["on", "learn"]) {
+                    SettingGroup { Row(say("기억 하나씩 보기"), note: say("\(me.facts.count)개"), opens: true, action: { go(.settings(.me, at: "/facts")) }) }
+                    MemoryRules(me: me)
                 }
             }
         }

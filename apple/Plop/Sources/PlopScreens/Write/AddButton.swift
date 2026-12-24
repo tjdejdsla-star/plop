@@ -73,7 +73,7 @@ private struct AddMenu: View {
         Panel {
             PanelRow(say("사진 및 동영상…"), .photo) { run { pick(.photos) } }
             PanelRow(say("파일 선택…"), .clip) { run { pick(.files) } }
-            if Novel.menus.isIn { PanelRow(say("더 보기"), .dots, opens: true) { page = .more } }
+            PanelRow(say("더 보기"), .dots, opens: true) { page = .more }
         }
     }
     #else
@@ -84,7 +84,7 @@ private struct AddMenu: View {
             PlusLine(say("파일"), .clip) { run { pick(.files) } }
             if pen.target == .home { PlusLine(say("녹음"), .mic) { run(button.record) } }
             PlusLine(say("Mac 폴더 찾기"), .folder) { page = .folder }
-            if Novel.menus.isIn { PlusLine(say("더 보기"), .dots) { page = .more } }
+            PlusLine(say("더 보기"), .dots) { page = .more }
         }
         .padding(10)
         .frame(width: 286)

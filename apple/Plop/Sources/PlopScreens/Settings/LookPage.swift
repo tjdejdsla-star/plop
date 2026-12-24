@@ -51,12 +51,10 @@ private struct LookHome: View {
                 ValueRow(say("결과 보고"), Binding { plop.settings.depth } set: { plop.set(depth: $0) }, Depth.allCases.map { Choice($0, $0.name) }).here("depth")
             }
             if !Taste.isMac { SettingGroup { Row(say("더 편하게 쓰기"), opens: true, action: { go(.settings(.look, at: "/easier")) }) } }
-            if Novel.folds.isIn {
-                SettingFold(holding: ["size", "language"]) {
-                    SettingGroup(hint: hasSpoken ? say("언어는 plop 을 껐다 켜면 바뀌어요.") : nil) {
-                        ValueRow(say("글자 크기"), $size, Taste.Size.all.map { Choice($0, $0.name) }).here("size")
-                        ValueRow(say("언어"), Binding { language } set: { speak($0) }, Language.allCases.map { Choice($0, $0.name) }).here("language")
-                    }
+            SettingFold(holding: ["size", "language"]) {
+                SettingGroup(hint: hasSpoken ? say("언어는 plop 을 껐다 켜면 바뀌어요.") : nil) {
+                    ValueRow(say("글자 크기"), $size, Taste.Size.all.map { Choice($0, $0.name) }).here("size")
+                    ValueRow(say("언어"), Binding { language } set: { speak($0) }, Language.allCases.map { Choice($0, $0.name) }).here("language")
                 }
             }
         }

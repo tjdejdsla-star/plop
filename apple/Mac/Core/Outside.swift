@@ -112,7 +112,7 @@ final class Outside {
             pack = wish
             Task { await Bells.lay(wish) }
         }
-        let summon = Novel.quick.isIn ? Summon.current : .off
+        let summon = Summon.current
         guard key?.summon != summon else { return }
         // 앞의 것을 먼저 놓아야 같은 글쇠를 다시 잡을 수 있다
         key = nil

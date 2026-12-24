@@ -125,10 +125,9 @@ private struct ResultHead: View {
         let hand = NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other)
         let size = plop.work.outcome(of: finish.job)?.size
         let look = isPage ? [] : [MenuItem(say("크게 보기"), .widen) { go(.result(finish.job)) }]
-        return (!Novel.menus.isIn ? [] : [
+        return [
             look + (size.map { size in [MenuItem(say("바뀐 것 보기"), .text, sub: size.line) { go(.changes(finish.job)) }] } ?? []),
-        ]) + [
-            finish.more.map { next in MenuItem(next.label, Novel.menus.isIn ? next.act.icon : nil) { _ = hand(next) } },
+            finish.more.map { next in MenuItem(next.label, next.act.icon) { _ = hand(next) } },
         ]
     }
 }

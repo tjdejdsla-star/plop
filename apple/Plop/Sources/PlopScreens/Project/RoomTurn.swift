@@ -267,7 +267,7 @@ private struct RoomAsk: View {
         .heldMenu {
             [
                 [MenuItem(say("스레드 열기"), .talk) { go(.thread(line.id)) }]
-                    + (turn == nil || !Novel.menus.isIn ? [] : [MenuItem(say("여기서 답하기"), .reply) { withAnimation(Move.small) { isHere = true } }])
+                    + (turn == nil ? [] : [MenuItem(say("여기서 답하기"), .reply) { withAnimation(Move.small) { isHere = true } }])
             ]
         }
     }

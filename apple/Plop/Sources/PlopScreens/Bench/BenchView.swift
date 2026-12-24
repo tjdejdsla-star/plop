@@ -27,7 +27,7 @@ public struct BenchView: View {
                 BarButton(.write, say("새 스레드"), keys: "⌘N") { go(.newThread()) }
                 #else
                 let look = BenchLook(board: board, hand: hand, go: go)
-                if Novel.menus.isIn || !look.others.isEmpty { BarMenu(.dots, say("골라 보기")) { look.phone } }
+                BarMenu(.dots, say("골라 보기")) { look.phone }
                 #endif
             } else {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
@@ -197,10 +197,9 @@ private struct BenchLook {
                 + others.map { filter in
                     MenuItem("\(filter.name)  \(board.counts[filter] ?? 0)", chosen: board.filter == filter) { board.filter = filter }
                 },
-        ] + (Novel.menus.isIn ? [
             [MenuItem(say("묶기"), under: [piles]), MenuItem(say("차례"), under: [orders])],
             whole + [MenuItem(say("새 스레드"), .write) { go(.newThread()) }],
-        ] : [])
+        ]
     }
     #endif
 

@@ -58,11 +58,9 @@ extension ShowView {
                     }
                     .buttonStyle(DeskStyle(chosen: isPointing))
                 }
-                if Novel.desk.isIn {
-                    DeskButton(.share, say("다른 앱으로 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
-                    let groups = menu(origin)
-                    if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
-                }
+                DeskButton(.share, say("다른 앱으로 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
+                let groups = menu(origin)
+                if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
             }
         }
     }

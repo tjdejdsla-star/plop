@@ -9,21 +9,13 @@ struct RecordLine: View {
     let line: RecordBook.Line
     let book: RecordBook
     let plop: Plop
-    /// 찾아온 그 말. 잠깐 밝아졌다 돌아온다.
-    let isMarked: Bool
-    let find: (_ talk: Int) -> Void
 
     var body: some View {
-        switch line {
-        case .turn(let turn, let gap):
-            VStack(alignment: .leading, spacing: 0) {
-                if let time = turn.time { RecordTime(words: time).padding(.top, gap == 0 ? 4 : 22).padding(.bottom, 14) }
-                RecordTalk(talk: turn.talk, book: book, plop: plop).background { if isMarked { RecordGlow() } }
-            }
-            .padding(.top, gap)
-        case .hit(let talk):
-            Row(talk.text.flat, sub: talk.kind == .me ? say("내가 한 말") : talk.place?.title, note: talk.at.map { Moment.ago($0) }) { find(talk.id) }
+        VStack(alignment: .leading, spacing: 0) {
+            if let time = line.turn.time { RecordTime(words: time).padding(.top, line.gap == 0 ? 4 : 22).padding(.bottom, 14) }
+            RecordTalk(talk: line.turn.talk, book: book, plop: plop)
         }
+        .padding(.top, line.gap)
     }
 }
 
@@ -117,28 +109,5 @@ struct RecordTalk: View {
         } else {
             Snippet(book.writing(talk), lines: 40)
         }
-    }
-}
-
-/// 찾아온 말의 뒤가 잠깐 밝아진다.
-private struct RecordGlow: View {
-    @State private var isOn = true
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: Round.medium, style: .continuous)
-            .fill(Tone.chosen)
-            .padding(.horizontal, -Space.small)
-            .opacity(isOn ? 1 : 0)
-            .task {
-                try? await Task.sleep(for: .seconds(1))
-                withAnimation(.easeOut(duration: 0.6)) { isOn = false }
-            }
-    }
-}
-
-private extension String {
-    /// 한 줄 목록에 놓을 모습. 굵게와 제목 표시는 글자로 보이지 않게 뺀다.
-    var flat: String {
-        String(prefix(300)).split(whereSeparator: \.isNewline).joined(separator: " ").replacing(/[*#`>]+ ?/, with: "")
     }
 }

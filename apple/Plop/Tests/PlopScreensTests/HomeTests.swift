@@ -122,7 +122,7 @@ import Testing
     }
 }
 
-/// 지난 대화를 잇는 법과 찾는 법.
+/// 지난 대화를 잇는 법.
 @Suite struct RecordTests {
     private func talk(_ id: Int, _ role: String, _ text: String, _ day: String, _ time: String) -> Home.Row {
         .talk(Talk(["id": .int(id), "role": .string(role), "text": .string(text), "day": .string(day), "at": .string(time), "done": true])!)
@@ -143,10 +143,6 @@ import Testing
         #expect(timed(RecordTurn.all(rows)) == [1, 3, 5])
     }
 
-    @Test func starting_fresh_writes_the_time_again() {
-        #expect(timed(RecordTurn.all(rows, cuts: [5])) == [1, 3, 5, 6])
-    }
-
     @Test func the_same_answer_twice_in_a_row_is_one_line() {
         let twice = [talk(1, "me", "표", "2026-10-15", "08:00"), talk(2, "hub", "바로 시작할게요.", "2026-10-15", "08:01"), talk(3, "hub", "바로 시작할게요.", "2026-10-15", "08:01")]
         #expect(RecordTurn.all(twice).map(\.id) == [1, 3])
@@ -154,29 +150,10 @@ import Testing
 
     @Test func words_stand_closer_when_one_side_goes_on() {
         let book = RecordBook()
-        book.take([talk(1, "me", "비 와?", "2026-10-15", "08:00"), talk(2, "me", "내일은?", "2026-10-15", "08:01"), talk(3, "hub", "안 와요.", "2026-10-15", "08:01")], cuts: [])
-        let gaps = book.lines.compactMap { line -> CGFloat? in
-            guard case .turn(_, let gap) = line else { return nil }
-            return gap
-        }
-        #expect(gaps == [0, RecordGap.same, RecordGap.turn])
+        book.take([talk(1, "me", "비 와?", "2026-10-15", "08:00"), talk(2, "me", "내일은?", "2026-10-15", "08:01"), talk(3, "hub", "안 와요.", "2026-10-15", "08:01")])
+        #expect(book.lines.map(\.gap) == [0, RecordGap.same, RecordGap.turn])
     }
 
-    @Test func finding_shows_only_the_words() {
-        let book = RecordBook()
-        book.take(rows, cuts: [])
-        book.text = "전시"
-        #expect(book.lines.map(\.id) == ["hit:3"])
-        book.text = "없는 말"
-        #expect(book.lines.isEmpty)
-        book.text = ""
-        #expect(book.lines.map(\.id).contains("talk:3"))
-    }
-
-    @Test func only_the_last_twenty_cuts_are_kept() {
-        let words = (1...30).reduce("") { RecordCuts.add($1, to: $0) }
-        #expect(RecordCuts.read(words) == Set(11...30))
-    }
 }
 
 /// 받아 둔 말: 본체가 받는 것만 눌리게 한다. 기다리는 말에는 다시 넣기(go)가 없고, 지운 말은 다시 보이지 않는다.

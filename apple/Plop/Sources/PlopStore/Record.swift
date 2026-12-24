@@ -11,15 +11,15 @@ public struct RecordTurn: Identifiable, Equatable, Sendable {
     /// 이만큼 쉬었다 말하면 때를 다시 적는다.
     static let rest: TimeInterval = 3600
 
-    /// 첫 말, 날이 바뀐 말, 한참 쉰 뒤의 말, 새로 시작한 자리의 말 앞에 때를 적는다. cuts 는 새로 시작하기 바로 앞의 말.
-    public static func all(_ rows: [Home.Row], cuts: Set<Int> = []) -> [RecordTurn] {
+    /// 첫 말, 날이 바뀐 말, 한참 쉰 뒤의 말 앞에 때를 적는다.
+    public static func all(_ rows: [Home.Row]) -> [RecordTurn] {
         var out: [RecordTurn] = [], day: String?, last: Talk?
         for row in rows {
             switch row {
             case .day(let name): day = name
             case .talk(let talk):
                 let gap = last?.at.flatMap { talk.at?.timeIntervalSince($0) } ?? 0
-                let isApart = last == nil || day != nil || gap >= rest || last.map { cuts.contains($0.id) } == true
+                let isApart = last == nil || day != nil || gap >= rest
                 let time = isApart ? talk.at.map { Moment.mark($0) } ?? day : nil
                 // 같은 답이 잇달아 오면 뒤의 것만 남긴다
                 if let twin = out.last, repeats(twin.talk, talk) {

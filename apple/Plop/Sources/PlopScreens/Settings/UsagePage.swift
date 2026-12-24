@@ -24,15 +24,13 @@ private struct UsageHome: View {
                 WeekBars(days: usage.days)
                 #endif
                 if !plop.settings.redo.isEmpty { RedoGroup(all: plop.settings.redo) }
-                if Novel.folds.isIn {
-                    SettingFold(holding: ["read"]) {
-                        SettingGroup {
-                            Row(say("쓴 양"), opens: true, action: { go(.settings(.usage, at: "/spent")) })
-                            SwitchRow(
-                                say("사용량 읽어 오기"), Binding { !usage.isOff } set: { plop.readUsage($0) }, sub: say("끄면 한도에 닿기 전에 알 수 없어요")
-                            )
-                            .here("read")
-                        }
+                SettingFold(holding: ["read"]) {
+                    SettingGroup {
+                        Row(say("쓴 양"), opens: true, action: { go(.settings(.usage, at: "/spent")) })
+                        SwitchRow(
+                            say("사용량 읽어 오기"), Binding { !usage.isOff } set: { plop.readUsage($0) }, sub: say("끄면 한도에 닿기 전에 알 수 없어요")
+                        )
+                        .here("read")
                     }
                 }
             } else {

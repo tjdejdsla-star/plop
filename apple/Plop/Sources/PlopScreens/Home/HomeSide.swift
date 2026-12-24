@@ -9,7 +9,6 @@ struct HomeSide: View {
     let plop: Plop
     @State private var hasTalk = false
     @State private var book = RecordBook()
-    @State private var isFinding = false
     @State private var place = ScrollPosition(idType: String.self)
 
     var body: some View {
@@ -18,30 +17,13 @@ struct HomeSide: View {
                 tab(say("내 차례"), plop.work.count, isOn: !hasTalk) { hasTalk = false }
                 tab(say("지난 대화"), 0, isOn: hasTalk) { hasTalk = true }
                 Spacer(minLength: 0)
-                if hasTalk, !Novel.record.isIn {
-                    EmptyView()
-                } else if hasTalk {
-                    DeskMenu(.dots, say("더 보기")) {
-                        [[
-                            MenuItem(say("찾기"), .search, chosen: isFinding) { find() },
-                            MenuItem(say("새로 시작하기"), .write) { RecordCuts.start(plop) },
-                        ]]
-                    }
-                } else { DeskAllOnce(turns: plop.work.turns) }
+                if !hasTalk { DeskAllOnce(turns: plop.work.turns) }
             }
             .padding(.leading, 8)
             .padding(.trailing, 6)
             .deskHead()
-            if hasTalk, isFinding {
-                Field($book.text, say("지난 대화에서 찾기"), .search, focus: $isFinding).padding(.horizontal, 10).padding(.top, 10)
-            }
             if hasTalk { RecordList(plop: plop, book: book, place: $place) } else { SideTurns(plop: plop) }
         }
-    }
-
-    private func find() {
-        isFinding.toggle()
-        if !isFinding { book.text = "" }
     }
 
     private func tab(_ name: String, _ count: Int, isOn: Bool, press: @escaping () -> Void) -> some View {

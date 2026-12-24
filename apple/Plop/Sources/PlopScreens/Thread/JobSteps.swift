@@ -132,7 +132,7 @@ private struct StageRow: View {
     private var isNow: Bool { [.now, .mine, .failed].contains(stage.state) }
 
     /// AI 를 바꿀 수 있는 단계의 일 번호.
-    private var seat: Int? { Novel.job.isIn ? stage.job : nil }
+    private var seat: Int? { stage.job }
 
     private var word: String {
         switch stage.state {

@@ -182,7 +182,7 @@ extension Matches {
         let order: [(id: String, title: String)] = [
             ("threads", say("스레드")), ("projects", say("프로젝트")), ("results", say("끝난 일")), ("talks", say("대화")), ("memos", say("메모")),
             ("files", say("만든 것")), ("auto", say("자동화")),
-        ] + (Novel.finds.isIn ? [("commands", say("바로 가기")), ("outside", say("다른 앱에서 하던 대화"))] : [])
+        ] + (Novel.outside.isIn ? [("commands", say("바로 가기")), ("outside", say("다른 앱에서 하던 대화"))] : [])
         return order.compactMap { slot in groups.first { $0.id == slot.id }.flatMap { MatchGroup(slot.id, slot.title, $0.hits) } }
     }
 

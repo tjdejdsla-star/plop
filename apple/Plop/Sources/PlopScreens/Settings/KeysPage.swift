@@ -18,7 +18,7 @@ private struct KeysHome: View {
     var body: some View {
         SettingPage(Place.Setting.keys.title, lead: say("plop 의 일이 쓰는 API 키를 Mac 키체인에 맡겨 두고, 쓸 때만 잠깐 빌려줘요.")) {
             GearLoaded(plop.gear.keys) { box in
-                let canWrite = box.canWrite && (isMac || Novel.folds.isIn)
+                let canWrite = box.canWrite
                 if box.isLocked { SettingHint(say("Mac 이 잠겨 키를 못 꺼내요. Mac 잠금을 풀면 다시 빌려줄 수 있어요.")) }
                 if box.keys.isEmpty {
                     SettingGroup { Row(say("맡긴 키가 없어요"), sub: canWrite ? nil : say("키는 Mac 의 plop 화면에서 맡겨요")) }

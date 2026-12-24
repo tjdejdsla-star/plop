@@ -39,9 +39,6 @@ struct BubbleHold<Content: View>: View {
                 content(true)
                 Button { isPicking = false } label: { TailNote(say("고르기 끝내기"), .close) }.buttonStyle(.plain)
             }
-        } else if !isMac, !Novel.menus.isIn {
-            // 아이폰의 스레드에서는 말풍선의 글을 그 자리에서 고른다
-            content(false).textSelection(.enabled)
         } else {
             content(false)
                 .heldShape()
@@ -58,8 +55,7 @@ struct BubbleHold<Content: View>: View {
 
     /// 정확한 시각과 답한 AI. 늘 보일 것은 아니라 메뉴에만 적는다.
     private var note: String? {
-        guard Novel.menus.isIn else { return nil }
-        return [said.at.map { "\(Moment.day($0)) \(Moment.time($0))" }, said.worker?.line].compactMap(\.self).joined(separator: " · ").line
+        [said.at.map { "\(Moment.day($0)) \(Moment.time($0))" }, said.worker?.line].compactMap(\.self).joined(separator: " · ").line
     }
 
     private var groups: [[MenuItem]] {
@@ -68,7 +64,6 @@ struct BubbleHold<Content: View>: View {
             MenuItem(say("복사"), .copy) { BubbleHand.copy(said.text, plop) },
             MenuItem(say("답장"), .answer) { hand.cite(said.text) },
         ]
-        guard Novel.menus.isIn else { return [words] }
         return [words, [MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) }] + (said.isMine ? mine : theirs)]
     }
 

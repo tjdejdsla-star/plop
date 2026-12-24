@@ -98,7 +98,7 @@ private struct DeskReply: View {
             // 손을 올리면 나오는 단추는 글의 너비를 줄이지 않고 옆 여백에 놓인다
             .padding(.trailing, -min(32, room.pad))
             if !said.media.isEmpty { Pictures(shows: said.media, side: .leading) }
-            if said.hasFailed, Novel.job.isIn, let before = chat.asked(before: id) {
+            if said.hasFailed, Novel.again.isIn, let before = chat.asked(before: id) {
                 Button { BubbleHand(plop: plop, chat: chat, go: go).again(before) } label: { TailNote(say("다시 답하기"), .retry) }.buttonStyle(.plain)
             }
             MovedNote(said: said)

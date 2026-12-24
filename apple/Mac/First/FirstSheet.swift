@@ -214,7 +214,7 @@ private struct FirstRules: View {
             Glyph(.shield, 12).frame(width: 13)
             VStack(alignment: .leading, spacing: 3) {
                 Text(say("‘이번 주 일정 정리해 줘’라고 보내세요. 진행 상황은 작업실에, 답할 일은 알림에 보여요."))
-                if Novel.quick.isIn, let keys = Summon.current.sign { Text(say("어느 앱에서나 \(keys) 를 누르면 한 줄을 적을 수 있어요")) }
+                if let keys = Summon.current.sign { Text(say("어느 앱에서나 \(keys) 를 누르면 한 줄을 적을 수 있어요")) }
             }
             .fixedSize(horizontal: false, vertical: true)
         }

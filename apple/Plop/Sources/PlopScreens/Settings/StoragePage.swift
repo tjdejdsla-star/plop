@@ -21,18 +21,16 @@ struct StoragePage: View {
                     }
                     if let tidy = plop.gear.services.value?.first(where: { $0.id == Self.tidy }) { TidyRow(service: tidy) }
                 }
-                if Novel.folds.isIn {
-                    SettingFold(holding: Taste.isMac ? ["parts", "backup", "moving"] : ["parts", "backup"]) {
-                        SpaceGroup(storage: storage)
-                        BackupGroup()
-                    #if os(macOS)
-                        VStack(alignment: .leading, spacing: 0) {
-                            SettingHead(say("옛 plop 에서 가져오기"))
-                            MovingCard()
-                        }
-                        .here("moving")
-                    #endif
+                SettingFold(holding: Taste.isMac ? ["parts", "backup", "moving"] : ["parts", "backup"]) {
+                    SpaceGroup(storage: storage)
+                    BackupGroup()
+                #if os(macOS)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SettingHead(say("옛 plop 에서 가져오기"))
+                        MovingCard()
                     }
+                    .here("moving")
+                #endif
                 }
             }
         }

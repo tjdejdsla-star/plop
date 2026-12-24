@@ -16,7 +16,7 @@ import Testing
     @Test func offers_come_first_then_pinned_and_the_like_ones_share_a_line() throws {
         let piles = MemoPiles(try #require(page), MemosView.Part.kept.holds, word: "")
         #expect(piles.offers.map(\.id) == [4])
-        #expect(piles.lines.map(\.id) == (Novel.menus.isIn ? ["2", "g"] : ["g", "2"]), "고정은 허락받은 뒤에만 맨 위로 올린다")
+        #expect(piles.lines.map(\.id) == ["2", "g"], "고정한 것이 맨 위에 온다")
     }
 
     @Test func searching_shows_what_was_found_as_it_is() throws {

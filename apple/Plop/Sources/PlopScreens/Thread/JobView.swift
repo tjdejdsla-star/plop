@@ -44,7 +44,7 @@ private struct JobPaper: View {
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
                 if let finish = page.finish { ResultCard(finish, in: page.thread).padding(.top, 18) }
                 JobSteps(page: page, plop: plop)
-                if Novel.job.isIn { JobTrail(page: page, plop: plop).padding(.top, 10) }
+                JobTrail(page: page, plop: plop).padding(.top, 10)
             }
             .padding(.horizontal, pick(0, 2))
         }

@@ -42,7 +42,7 @@ public struct ArchiveView: View {
                 LinesWait()
             }
         }
-        .bottomBar { if all?.isEmpty == false, Novel.archive.isIn { FindBar($word, Self.find) } }
+        .bottomBar { if all?.isEmpty == false { FindBar($word, Self.find) } }
         .environment(\.settingBack, Place.Setting.mac.title)
     }
     #endif
@@ -74,13 +74,11 @@ private struct ArchiveRow: View {
         // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
         .overlay(alignment: .trailing) { back.padding(.trailing, pick(Space.medium, 0)) }
         .liftedRow()
-        .heldMenu { [[MenuItem(say("작업실로 꺼내기"), .undo) { takeOut() }] + (canDelete ? [MenuItem(say("지우기"), .trash, isDanger: true) { delete() }] : [])] }
+        .heldMenu { [[MenuItem(say("작업실로 꺼내기"), .undo) { takeOut() }, MenuItem(say("지우기"), .trash, isDanger: true) { delete() }]] }
         .slides(chat.title) {
-            [SlideAct(say("꺼내기"), .unarchive) { takeOut() }] + (canDelete ? [SlideAct(say("삭제"), .trash, isDanger: true) { delete() }] : [])
+            [SlideAct(say("꺼내기"), .unarchive) { takeOut() }, SlideAct(say("삭제"), .trash, isDanger: true) { delete() }]
         }
     }
-
-    private var canDelete: Bool { isMac || Novel.archive.isIn }
 
     private var sub: String? {
         guard !Taste.isMac else { return chat.project }

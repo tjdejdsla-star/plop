@@ -17,13 +17,11 @@ struct AutoDesk: View {
         let signals = plop.auto.signals.value?.shown ?? []
         VStack(spacing: 0) {
             DeskListHead(say("자동화")) {
-                if Novel.dots.isIn {
-                    DeskMenu(.dots, say("더 보기")) {
-                        [[
-                            MenuItem(say("달력으로 보기"), .calendar) { go(.calendar) },
-                            MenuItem(say("기능 붙이기"), .plus) { go(.plan(PlanView.new)) },
-                        ]]
-                    }
+                DeskMenu(.dots, say("더 보기")) {
+                    [[
+                        MenuItem(say("달력으로 보기"), .calendar) { go(.calendar) },
+                        MenuItem(say("기능 붙이기"), .plus) { go(.plan(PlanView.new)) },
+                    ]]
                 }
                 DeskButton(.plus, say("새 자동화"), chosen: here == .booking(nil)) { go(.booking(nil)) }
             }

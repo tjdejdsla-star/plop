@@ -100,7 +100,6 @@ struct RoomPhone: View {
         return [
             [MenuItem(say("스레드에 나눠 맡기기"), .branch) { go(.room(name, .hand)) }],
             flow.threads.map { line in MenuItem(line.title) { go(.thread(line.id)) } },
-        ] + (Novel.menus.isIn ? [
             [
                 MenuItem(say("스레드 모두 보기"), .talk) { go(.room(name, .threads)) },
                 MenuItem(say("만든 것"), .made) { go(.made(in: name)) },
@@ -109,7 +108,7 @@ struct RoomPhone: View {
                 MenuItem(say("프로젝트 관리"), .settings) { go(.room(name, .setup)) },
                 MenuItem(say("더 보기"), .dots, under: acts.groups),
             ],
-        ] : [])
+        ]
     }
 }
 

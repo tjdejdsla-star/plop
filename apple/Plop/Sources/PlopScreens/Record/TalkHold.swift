@@ -25,7 +25,6 @@ struct TalkHold<Content: View>: View {
     }
 
     private var note: String? {
-        guard Novel.menus.isIn else { return nil }
         let words = [talk.at.map { "\(Moment.day($0)) \(Moment.time($0))" }, talk.worker?.line].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
@@ -43,6 +42,6 @@ struct TalkHold<Content: View>: View {
         let memo = MenuItem(say("메모로 담기"), .memo) {
             Task { if await plop.add(memo: talk.text) != nil { plop.remark(say("메모에 담았어요")) } }
         }
-        return Novel.menus.isIn ? [words, [memo]] : [words]
+        return [words, [memo]]
     }
 }

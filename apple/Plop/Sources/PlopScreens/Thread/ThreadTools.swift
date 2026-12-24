@@ -18,7 +18,7 @@ struct ThreadTools {
     let leave: Leave?
     let open: (ThreadPage) -> Void
 
-    var groups: [[MenuItem]] { isMac || Novel.menus.isIn ? [mine, place, work, away] : [[move], [delete]] }
+    var groups: [[MenuItem]] { [mine, place, work, away] }
 
     private var id: Int { chat.id }
     private var head: Chat? { chat.chat }
@@ -52,7 +52,7 @@ struct ThreadTools {
         return out
     }
 
-    private var move: MenuItem { MenuItem(Novel.menus.isIn ? say("프로젝트로 옮기기") : say("다른 프로젝트로"), .move) { open(.project) } }
+    private var move: MenuItem { MenuItem(say("다른 프로젝트로"), .move) { open(.project) } }
 
     private var work: [MenuItem] {
         var out: [MenuItem] = []
@@ -79,7 +79,7 @@ struct ThreadTools {
     }
 
     private var delete: MenuItem {
-        MenuItem(isMac || Novel.menus.isIn ? say("지우기") : say("삭제"), .trash) {
+        MenuItem(pick(say("지우기"), say("삭제")), .trash) {
             plop.delete(threads: [id])
             leave?()
         }
