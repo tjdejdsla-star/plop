@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 넓은 창의 오른쪽 칸: 내 차례와 지난 대화.
+/// 넓은 창의 오른쪽 칸: 내 차례와 대화 기록.
 struct HomeSide: View {
     enum Part: Hashable { case turns, record }
 
@@ -14,7 +14,7 @@ struct HomeSide: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Chooser($part, [Choice(.turns, say("내 차례"), count: plop.work.count), Choice(.record, say("지난 대화"))])
+            Chooser($part, [Choice(.turns, say("내 차례"), count: plop.work.count), Choice(.record, say("대화 기록"))])
                 .padding(.horizontal, Space.medium)
                 .frame(minHeight: Extent.bar)
             switch part {

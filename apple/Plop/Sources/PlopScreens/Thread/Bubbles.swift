@@ -159,7 +159,7 @@ struct SendingBubble: View {
 // MARK: 말풍선에 딸린 것
 
 /// 답하려고 가리킨 말 한두 줄.
-private struct QuoteLine: View {
+struct QuoteLine: View {
     let words: String
 
     var body: some View {

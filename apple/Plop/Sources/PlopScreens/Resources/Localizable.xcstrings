@@ -533,6 +533,16 @@
         }
       }
     },
+    "%@에 이었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continued in %@"
+          }
+        }
+      }
+    },
     "%@에게 답하기": {
       "localizations": {
         "en": {
@@ -2265,6 +2275,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something is wrong with plop. Find out what and fix it.\n\n"
+          }
+        }
+      }
+    },
+    "plop 에게 말하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message plop"
           }
         }
       }
@@ -6455,6 +6475,16 @@
         }
       }
     },
+    "답변 끝": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
     "답을 기다려요": {
       "localizations": {
         "en": {
@@ -6581,6 +6611,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chat History"
+          }
+        }
+      }
+    },
+    "대화 기록, 새 답이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat History, new reply"
+          }
+        }
+      }
+    },
+    "대화 기록에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Chat History"
           }
         }
       }
@@ -6841,6 +6891,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Help and Shortcuts"
+          }
+        }
+      }
+    },
+    "도중에 멈춤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped partway"
           }
         }
       }
@@ -7721,6 +7781,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What you asked"
+          }
+        }
+      }
+    },
+    "맡긴 일 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the task"
           }
         }
       }
@@ -13903,16 +13973,6 @@
         }
       }
     },
-    "이 대화 접기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Collapse this chat"
-          }
-        }
-      }
-    },
     "이 동안에는 쓴 양이 없어요": {
       "localizations": {
         "en": {
@@ -14933,6 +14993,16 @@
         }
       }
     },
+    "일로 맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started as a task"
+          }
+        }
+      }
+    },
     "일로 맡기기": {
       "localizations": {
         "en": {
@@ -15048,7 +15118,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens the job"
+            "value": "Opens the task"
           }
         }
       }
@@ -16479,26 +16549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Past chats"
-          }
-        }
-      }
-    },
-    "지난 대화, 새 답이 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Past chats, new reply"
-          }
-        }
-      }
-    },
-    "지난 대화에서 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search past chats"
           }
         }
       }
@@ -18079,16 +18129,6 @@
         }
       }
     },
-    "펼쳐서 읽어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens to read"
-          }
-        }
-      }
-    },
     "펼치기": {
       "localizations": {
         "en": {
@@ -19479,6 +19519,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quality"
+          }
+        }
+      }
+    },
+    "확인 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking"
           }
         }
       }

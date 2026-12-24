@@ -34,8 +34,8 @@ private struct DrawerPiles: View {
             DrawerTitle(say("스레드"))
             Spacer()
             Button { go(.record) } label: {
-                HStack(spacing: Space.small) {
-                    Glyph(.history, 15)
+                HStack(spacing: 9) {
+                    Glyph(.history, 13, .medium)
                     Text(say("대화 기록")).type(.sub, .medium)
                 }
                 .foregroundStyle(Tone.faint)

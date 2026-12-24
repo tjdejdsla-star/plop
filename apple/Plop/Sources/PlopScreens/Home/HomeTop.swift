@@ -4,7 +4,7 @@ import PlopStore
 import SwiftUI
 
 extension View {
-    /// 아이폰 첫 화면의 위: 왼쪽 메뉴, 가운데 이음의 상태, 오른쪽 지난 대화. Mac 은 왼쪽 메뉴가 이것을 맡는다.
+    /// 아이폰 첫 화면의 위: 왼쪽 메뉴, 가운데 이음의 상태, 오른쪽 대화 기록. Mac 은 왼쪽 메뉴가 이것을 맡는다.
     func homeTop(_ plop: Plop, isFresh: Bool) -> some View { modifier(HomeTop(plop: plop, isFresh: isFresh)) }
 }
 
@@ -56,7 +56,7 @@ private struct HomeTop: ViewModifier {
         content
             .topBar {
                 HeadBar("plop", shown: false, lead: openDrawer.map { open in .menu { open() } }) {
-                    GlassButton(.talk, isFresh ? say("지난 대화, 새 답이 있어요") : say("지난 대화")) { go(.record) }
+                    GlassButton(.talk, isFresh ? say("대화 기록, 새 답이 있어요") : say("대화 기록")) { go(.record) }
                         .overlay(alignment: .topTrailing) {
                             Circle().fill(Tone.strong).frame(width: 7, height: 7).padding(11)
                                 .scaleEffect(isFresh ? 1 : 0.01).opacity(isFresh ? 1 : 0).allowsHitTesting(false)

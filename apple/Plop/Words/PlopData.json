@@ -110,5 +110,6 @@
   "묻지 않기": "Don't Ask",
   "쓸 때마다": "Every Time",
   "일마다 한 번": "Once per Task",
-  "지난 일": "Past task"
+  "지난 일": "Past task",
+  "%@(%@)": "%1$@ (%2$@)"
 }
