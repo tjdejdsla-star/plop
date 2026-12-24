@@ -130,7 +130,7 @@ struct RoomDesk: View {
                 DeskWord(.memo, say("프로젝트 메모")) { go(.room(name, .note)) }
             }
             if hasMore ?? shelf.value?.hasMore ?? false {
-                Button(say("이전 내용 보기"), action: more).buttonStyle(DimStyle()).type(12.5).foregroundStyle(Tone.muted)
+                Button(say("이전 내용 보기"), action: more).buttonStyle(.plain).type(12.5).foregroundStyle(Tone.muted)
             }
             if let fault = shelf.fault, shelf.value == nil {
                 Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { shelf.refresh() } }
