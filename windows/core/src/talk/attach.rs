@@ -124,6 +124,19 @@ pub fn save(files: &Value) -> Result<(String, usize), Bad> {
     Ok((format!("{MARK}{}{LOOK}", lines.join("\n")), got.len()))
 }
 
+/// 이 컴퓨터에서 찾은 그림을 첨부 폴더로 베껴 와 첨부 덩어리를 만든다. (자리, 그 그림을 이르는 말)
+pub fn bring_in(found: &[(PathBuf, String)]) -> Option<String> {
+    let at = now();
+    let (dir, stamp) = (conf::attach_dir().join(day(at)), fmt("%H%M%S", at));
+    let copy = |(i, (from, say)): (usize, &(PathBuf, String))| {
+        let to = free_name(&dir, &format!("{stamp}-{}", i + 1), &ext(from));
+        std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(from, &to)).ok()?;
+        Some(format!("- 사진: {}\n  {say}", to.display()))
+    };
+    let lines: Vec<String> = found.iter().enumerate().filter_map(copy).collect();
+    (!lines.is_empty()).then(|| format!("{MARK}{}{LOOK}\n(사용자가 말한 최근 그림을 plop 이 찾아 붙인 것이다.)", lines.join("\n")))
+}
+
 fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let taken = |s: &str| std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with(&format!("{s}.")));
     let name = std::iter::once(stem.to_string()).chain((2..).map(|k| format!("{stem}-{k}"))).find(|s| !taken(s)).unwrap_or_default();

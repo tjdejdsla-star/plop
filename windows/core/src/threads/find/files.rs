@@ -139,6 +139,8 @@ impl Got {
 
 struct Walk<'a> {
     roots: &'a [PathBuf],
+    /// 들여다보지 않을 폴더
+    but: Option<PathBuf>,
     ask: &'a Ask,
     words: Vec<String>,
     end: Instant,
@@ -150,7 +152,7 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
     fn new(roots: &'a [PathBuf], ask: &'a Ask, end: Instant) -> Self {
         let words = ask.words.iter().map(|w| plain(w)).collect();
-        Walk { roots, ask, words, end, seen: AtomicUsize::new(0), sure: AtomicBool::new(false) }
+        Walk { roots, but: None, ask, words, end, seen: AtomicUsize::new(0), sure: AtomicBool::new(false) }
     }
 
     fn run(&self) -> Pile {
@@ -199,7 +201,7 @@ impl<'a> Walk<'a> {
                 self.file(&e, &name, dir.named, got);
             } else if !PACK.iter().any(|p| name.ends_with(p)) {
                 let path = e.path();
-                if !self.roots.contains(&path) {
+                if !self.roots.contains(&path) && self.but.as_ref() != Some(&path) {
                     got.dirs.push(Dir { path, named: dir.named | self.named(&name) });
                 }
             }
@@ -352,6 +354,18 @@ pub fn find(q: &str, photo: bool, limit: usize, whose: impl Fn(&Path) -> Option<
         }
     }
     out
+}
+
+/// 사람이 찍거나 받은 그림을 새것부터. AI 가 만든 것이 쌓이는 작업실은 뺀다 → (자리와 때, 어디를 보았는지).
+pub fn recent(mut ask: Ask, n: usize) -> (Vec<(PathBuf, f64)>, String) {
+    let (closed, open): (Vec<_>, Vec<_>) = roots().into_iter().partition(|r| os::asks_first(r));
+    ask.since = ask.since.or_else(|| Some(now() - DAYS as f64 * 86400.0));
+    let mut walk = Walk::new(&open, &ask, Instant::now() + TIME);
+    walk.but = conf::workshop_dir().canonicalize().ok();
+    let found = walk.run().top.into_iter().take(n).map(|h| (h.path, h.at)).collect();
+    let names: Vec<String> = open.iter().map(|r| root_name(r)).collect();
+    let looked = format!("찾아본 곳: {}.", names.join(", "));
+    (found, if closed.is_empty() { looked } else { format!("{looked} {}", shut(&closed)) })
 }
 
 #[cfg(test)]

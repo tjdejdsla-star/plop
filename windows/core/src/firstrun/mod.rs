@@ -27,7 +27,7 @@ fn status(app: &A) -> Value {
 /// 첨부 파일과 새 자료를 두는 폴더.
 fn home() -> Value {
     let at = conf::workshop_dir();
-    json!({"name": at.file_name().unwrap_or_default().to_string_lossy(), "short": workfolders::short(&at), "path": at.to_string_lossy()})
+    json!({"name": at.file_name().unwrap_or_default().to_string_lossy(), "short": workfolders::short(&at), "path": at.to_string_lossy(), "outputs": workfolders::short(&conf::drafts_dir())})
 }
 
 /// 고른 것을 한꺼번에 살핀 뒤에 적는다. 하나라도 틀리면 아무것도 적지 않는다.

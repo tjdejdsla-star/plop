@@ -43,6 +43,7 @@ fn core(s: &Store) -> Map<String, Value> {
         "usage": {"week": null, "five": null, "gemini": 0, "days": s.done_days(7)},
         "talk": s.talk_list(60), "mine": s.mine_list(), "worker": "idle", "msgs": s.msg_list(40, None),
         "agents": s.agent_list(), "today": s.today_get(None), "feedback": s.feedback_list(None, 14.0, 20),
+        "links": crate::conf::get()["links"], // 사람이 설정 파일에 적어 둔 Mac 화면 주소(screen)
     });
     match v {
         Value::Object(m) => m,

@@ -46,7 +46,7 @@ use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 
-pub use attach::{save as save_files, MARK as ATT_MARK};
+pub use attach::{bring_in, save as save_files, MARK as ATT_MARK};
 pub use capture::send;
 pub use marks::is_ack;
 

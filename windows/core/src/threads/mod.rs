@@ -26,7 +26,7 @@ mod results;
 pub mod room;
 pub mod rounds;
 mod show;
-mod stopped;
+pub mod stopped;
 pub mod text;
 mod trash;
 mod view;

@@ -4,6 +4,7 @@
 mod files;
 mod past;
 mod query;
+pub mod recent;
 
 use crate::http::FileReply;
 use crate::prelude::*;
@@ -204,6 +205,7 @@ fn r_find(app: &A, rq: &Rq) -> Res {
 
 pub fn routes(r: &mut Router) {
     r.get("/find", r_find);
+    r.post("/wanted", recent::asked);
     r.get("/found/{s}/thumb", r_thumb);
     r.get("/found/{s}", r_found);
 }

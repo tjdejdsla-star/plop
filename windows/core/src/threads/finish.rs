@@ -204,7 +204,7 @@ impl Desk<'_> {
         out.insert("failed".into(), json!(true));
         out.insert("head".into(), json!(self.why(j)));
         out.insert("foot".into(), json!(foot(j, step["took"].as_f64().or_else(|| span(j)), &Value::Null, st(&step["ai"]))));
-        let (now, more) = split(&json!(for_failed(j.s("error"))));
+        let (now, more) = split(&json!(stopped::buttons(self.store(), j, for_failed(j.s("error")))));
         for (k, v) in [("next", now), ("more", more)] {
             if !v.is_empty() {
                 out.insert(k.into(), json!(v));

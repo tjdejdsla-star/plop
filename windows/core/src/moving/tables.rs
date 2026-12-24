@@ -9,6 +9,8 @@ use crate::{addons, memo, schedule, signals, talk, threads};
 use rusqlite::{params_from_iter, Connection};
 use std::collections::HashMap;
 
+/// 옛 plop 이 올리기 차례를 시작하며 일에 남긴 쪽지의 첫머리
+const SHIPPED: [&str; 3] = ["결과 화면에서 '올리기'를 눌러", "올리기를 허락받아", "맞춰 올리기:"];
 const MOVED: &str = "옛 plop 에서 옮겨 오며 멈췄어요.";
 const WAS_DOING: &str = "옛 plop 에서 하던 일이라 여기서는 멈춰 뒀어요. 거기서 끝났는지 보고, 끝나지 않았으면 다시 시도를 눌러 주세요.";
 const WAS_TALKING: &str = "옛 plop 이 답하던 중에 옮겨 와서 답이 없어요. 다시 물어봐 주세요.";
@@ -245,13 +247,17 @@ impl Seen {
             }
             s.set(&key, Value::Object(v));
         }
-        // 올리지 않은 것이 남았다고 적고 끝난 일: 물음은 옛 plop 에서 지나갔으니 결과의 단추로 둔다
-        let done = "SELECT id,result_text,finished FROM jobs WHERE status='done' AND IFNULL(parent,0)=0 AND result_text LIKE '%올리기%'";
+        // 올리지 않은 것이 남았다고 하고 끝난 일: 물음은 옛 plop 에서 지나갔으니 결과의 단추로 둔다
+        let done =
+            "SELECT id,raw,result_text,finished,notes FROM jobs WHERE status='done' AND IFNULL(parent,0)=0 AND IFNULL(kind,'') NOT IN ('quick','review')";
         for j in s.q(done, ()) {
             let id = j.i("id");
             let last = s.get(&format!("ship_done:{id}"));
-            let sent = last["finished"] == *j.v("finished") && last["outcome"] != "blocked";
-            if let Some((what, how)) = crate::ship::told(j.s("result_text")).filter(|_| !sent && s.get(&format!("ship:{id}")).is_null()) {
+            let before = s.one("SELECT MAX(at) AS at FROM done WHERE job_id=? AND at<?", (id, j.f("finished") - 1.0)).map_or(0.0, |r| r.f("at"));
+            let notes = j.json("notes");
+            let went = |n: &Value| num(&n["at"]) > before && SHIPPED.iter().any(|w| st(&n["t"]).starts_with(w));
+            let sent = last["finished"] == *j.v("finished") && last["outcome"] != "blocked" || notes.as_array().into_iter().flatten().any(went);
+            if let Some((what, how)) = crate::ship::told(&j).filter(|_| !sent && s.get(&format!("ship:{id}")).is_null()) {
                 crate::ship::leave(s, id, &what, &how);
             }
         }

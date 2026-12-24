@@ -239,6 +239,12 @@ pub fn used(s: &Store, j: &Row, since: f64, until: f64) -> Value {
     if tin + tout > 0 {
         out.extend([("tokens".to_string(), json!(tin + tout)), ("tokens_in".into(), json!(tin)), ("tokens_out".into(), json!(tout))]);
     }
+    let cost = runs.iter().filter(|r| ["", "claude"].contains(&r.s("engine"))).map(|r| r.f("cost")).sum();
+    for kind in ["five", "week"] {
+        if let Some(pct) = crate::usage::limits::share(s, kind, cost) {
+            out.insert(kind.into(), json!(pct));
+        }
+    }
     let who = workers(&runs, &j.json("pick"));
     if !who.is_empty() {
         out.insert("who".into(), json!(who));

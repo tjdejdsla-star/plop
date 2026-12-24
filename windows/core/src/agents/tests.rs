@@ -116,6 +116,16 @@ fn todays_data_keeps_only_what_the_screen_knows() {
     assert_eq!((&out["day"], &out["kept"]), (&json!("2030-01-02"), &json!(["events"])));
     let kept = p.s().today_get(Some("2030-01-02"));
     assert!(kept.to_string().contains("회의") && !kept.to_string().contains("secret"));
+    assert_eq!(p.get("/today?day=2030-01-02").unwrap(), kept);
+}
+
+#[test]
+fn deadlines_marked_done_in_the_old_plop_are_told_to_their_agent() {
+    let p = Open::new("agents-due");
+    p.s().set("due_done", json!({"school\ta": {"agent": "school", "key": "a", "done": true}, "diary\tb": {"agent": "diary", "key": "b", "done": true}}));
+    let out = p.get("/agent/due/done?agent=school").unwrap();
+    assert_eq!(out["items"], json!([{"agent": "school", "key": "a", "done": true}]));
+    assert_eq!(code(p.get("/agent/due/done")), 400);
 }
 
 #[test]

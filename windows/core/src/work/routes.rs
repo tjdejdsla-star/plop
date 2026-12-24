@@ -6,6 +6,7 @@ use crate::app::A;
 use crate::guard;
 use crate::http::*;
 use crate::store::Row;
+use crate::threads::stopped;
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -96,6 +97,9 @@ fn cancel(app: &A, rq: &Rq) -> Res {
 
 fn retry(app: &A, rq: &Rq) -> Res {
     let j = find(app, rq)?;
+    if stopped::barred(&app.store, &j) {
+        return bad(409, "지금은 다시 실행할 수 없어요. 필요한 조치를 확인해 주세요.");
+    }
     followup::retry(app, j.i("id")).map_err(|why| Bad::new(409, why))?;
     ok()
 }

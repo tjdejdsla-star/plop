@@ -135,9 +135,8 @@ fn finished(app: &A, j: &Row, fin: &Finish) {
         return;
     }
     let wish = words::wish(j.s("raw"));
-    let bare = || (wish.is_some() && words::unshipped(&text)).then(|| ("고친 것을 실제로 쓰는 곳에".to_string(), String::new()));
     let wanted = left.filter(|l| l.phase == Phase::Want).map(|l| (l.what, l.how));
-    let Some((what, how)) = words::line(&text).or(wanted).or_else(bare) else { return };
+    let Some((what, how)) = words::line(&text).or(wanted).or_else(|| words::left(wish, &text)) else { return };
     match j.oi("parent").filter(|p| *p > 0) {
         Some(whole) => Left { phase: Phase::Want, what, how }.save(s, whole),
         None => ask(app, j, Left { phase: Phase::Asked, what, how }, wish == Some(Wish::Said)),
@@ -203,9 +202,10 @@ pub fn leave(s: &Store, job: i64, what: &str, how: &str) {
     Left { phase: Phase::Quiet, what: what.into(), how: how.into() }.save(s, job);
 }
 
-/// 결과 글이 남겼다고 적은 것(무엇, 어떻게).
-pub fn told(text: &str) -> Option<(String, String)> {
-    words::line(&tail(text))
+/// 끝난 일의 결과가 아직 올리지 않았다고 하는 것(무엇, 어떻게).
+pub fn told(j: &Row) -> Option<(String, String)> {
+    let text = tail(j.s("result_text"));
+    words::line(&text).or_else(|| words::left(words::wish(j.s("raw")), &text))
 }
 
 fn tail(text: &str) -> String {

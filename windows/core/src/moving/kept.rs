@@ -8,7 +8,7 @@ const KEEP: &str = "me memo_groups memo_tune memo_out suggest suggest_conf snipp
     talk_about talk_new_at talkreply_rounds route_log route_fixes route_traces folders:choices:v1 dispatch_moves daily_last daily_made \
     watch_controls signals_conf addons_on folder:entry: folder:job: drafts: explain: execution: ship_done: sched_more: sched_runs: \
     addon_last: addon_prev: workbench:draft: roundlog: flow_sofar: \
-    redo brain_clients presets models_custom thread_links job_links: room_sent usage_read server_offer_off selfupdate:prefs";
+    redo due_done brain_clients presets models_custom thread_links job_links: room_sent usage_read server_offer_off selfupdate:prefs";
 
 fn keep(k: &str) -> bool {
     let fits = |p: &str| if p.ends_with(':') { k.starts_with(p) } else { k == p };

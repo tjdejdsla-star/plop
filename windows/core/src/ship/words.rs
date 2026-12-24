@@ -116,6 +116,11 @@ pub fn unshipped(text: &str) -> bool {
     !SAME.is_match(text) && (LEFT.is_match(&rest) || denied(&rest))
 }
 
+/// 올려 달라고 했는데 결과가 무엇인지 적지 않고 올리지 않았다고만 했으면, 물을 말.
+pub fn left(wish: Option<Wish>, text: &str) -> Option<(String, String)> {
+    (wish.is_some() && unshipped(text)).then(|| ("고친 것을 실제로 쓰는 곳에".to_string(), String::new()))
+}
+
 /// 올리기를 허락받은 차례가 못 올렸다고 하나(일부만 올린 것도).
 pub fn failed(text: &str) -> bool {
     let missed = MISSED.captures_iter(text).any(|m| !["없음", "없어요", "없습니다"].iter().any(|n| m[1].trim_end_matches(['.', ' ']) == *n));

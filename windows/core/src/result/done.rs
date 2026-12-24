@@ -8,7 +8,7 @@ use super::used;
 use super::words::Level;
 use crate::app::A;
 use crate::store::{Row, Store};
-use crate::threads::{finish, process};
+use crate::threads::{finish, process, stopped};
 use crate::util::*;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -17,13 +17,18 @@ use std::collections::HashMap;
 const TAIL: usize = 4000;
 /// 지난 카드에 남기는 단추. 보기만 하고 일을 새로 시키지 않는다
 const VIEW_ONLY: [&str; 3] = ["open", "share", "link"];
+/// 옛 plop 이 제 앱을 새로 깔던 뒤처리 일. 내 차례에 올리지 않는다
+const OLD_DELIVERY: &str = "plop_delivery";
 
 pub fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("report_level".into(), json!(Level::now().id()));
     for j in list(out, "jobs") {
         if j["status"] == "failed" || j["failed"] == true {
             j["next"] = json!(for_failed(st(&j["error"])));
-        } else if let Some(u) = (j["status"] == "running").then(|| app.store.job(int(&j["id"]))).flatten().and_then(|j| used::so_far(&j)) {
+            if let Some(row) = app.store.job(int(&j["id"])) {
+                stopped::decorate(&app.store, &row, j);
+            }
+        } else if let Some(u) = (j["status"] == "running").then(|| app.store.job(int(&j["id"]))).flatten().and_then(|j| used::so_far(&app.store, &j)) {
             j["used"] = u;
         }
     }
@@ -41,7 +46,8 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
         if let Some(x) = sums.get(&j.i("id")) {
             d["x"] = x.clone();
         }
-        d["place"] = json!("new");
+        stopped::decorate(&app.store, j, d);
+        d["place"] = json!(if j.s("kind") == OLD_DELIVERY { "log" } else { "new" });
         // 같은 일의 끝난 카드는 새것부터 온다. 뒤에 또 나온 것과 이어서 하는 중인 것은 지난 카드다
         let nth = met.entry(j.i("id")).or_default();
         let round = ends.get(&j.i("id")).and_then(|e| used::window(e, *nth));
@@ -83,13 +89,14 @@ fn outcome(app: &A, j: &Row, d: &mut Value) {
         "failed" => d["next"] = json!(for_failed(j.s("error"))),
         "done" => result(app, j, d),
         _ => {
-            if let Some(u) = used::so_far(j) {
+            if let Some(u) = used::so_far(&app.store, j) {
                 d["used"] = u;
             }
             return;
         }
     }
     let (s, id, rep) = (&app.store, j.i("id"), report(j));
+    stopped::decorate(s, j, d);
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let card = process::card(j, &rep, &list(&d["show"]), &list(&d["next"]));
     if truthy(&card) {

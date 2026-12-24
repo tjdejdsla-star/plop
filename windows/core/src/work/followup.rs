@@ -7,7 +7,7 @@ use crate::engines;
 use crate::models;
 use crate::permissions::{levels::Level, round};
 use crate::store::{Row, Store, RECOVER_AGAIN};
-use crate::threads;
+use crate::threads::{self, stopped};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -288,6 +288,9 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
     };
     if t.s("status") == "done" && !c.rerun {
         return Err((409, "끝난 일은 다시 하기로만 바꿀 수 있어요.".into()));
+    }
+    if c.rerun && stopped::barred(s, &t) {
+        return Err((409, "실행 상태를 확인하고 있어요. 가능한 경우에만 다시 시도 단추가 나타나요.".into()));
     }
     let c = &Config { model: whole(app, c), engine: c.engine.clone(), effort: c.effort.clone(), rerun: c.rerun };
     let want = wanted(app, c)?;
