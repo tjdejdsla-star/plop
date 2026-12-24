@@ -12,7 +12,7 @@ struct SettingsHome: View {
     var body: some View {
         Leaf(say("설정"), .plain, width: Extent.reading) {
             Column(width: Extent.reading) {
-                Field($text, say("설정 검색"), .search).padding(.top, pick(0, -Space.tight))
+                SettingSearch(text: $text).padding(.top, pick(0, -Space.tight))
                 if text.allSatisfy(\.isWhitespace) {
                     ComputerRow()
                     Troubles()
@@ -31,6 +31,39 @@ struct SettingsHome: View {
             }
             .scrollDismissesKeyboard(.immediately)
         }
+    }
+}
+
+private struct SettingSearch: View {
+    @Binding var text: String
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Glyph(.search, 17).foregroundStyle(Tone.muted)
+            TextField(text: $text, prompt: Text(say("설정 검색")).foregroundStyle(Tone.hint)) { Text(say("설정 검색")) }
+                .textFieldStyle(.plain)
+                .focused($isTyping)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(say("검색 지우기"))
+            }
+        }
+        .type(.body)
+        .foregroundStyle(Tone.strong)
+        .padding(.leading, 13)
+        .frame(minHeight: 44)
+        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 13))
+        .contentShape(Rectangle())
+        .onTapGesture { isTyping = true }
     }
 }
 
