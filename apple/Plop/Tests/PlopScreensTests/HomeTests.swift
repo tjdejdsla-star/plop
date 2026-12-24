@@ -155,7 +155,10 @@ import Testing
     @Test func words_stand_closer_when_one_side_goes_on() {
         let book = RecordBook()
         book.take([talk(1, "me", "비 와?", "2026-10-15", "08:00"), talk(2, "me", "내일은?", "2026-10-15", "08:01"), talk(3, "hub", "안 와요.", "2026-10-15", "08:01")], cuts: [])
-        let gaps = book.lines.map { if case .turn(_, let gap) = $0 { gap } else { -1 } }
+        let gaps = book.lines.compactMap { line -> CGFloat? in
+            guard case .turn(_, let gap) = line else { return nil }
+            return gap
+        }
         #expect(gaps == [0, RecordGap.same, RecordGap.turn])
     }
 

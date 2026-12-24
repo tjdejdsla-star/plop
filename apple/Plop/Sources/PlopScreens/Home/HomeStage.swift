@@ -158,6 +158,9 @@ struct HomeStage: View {
         if !Taste.isMac { water.seatRadius = HomeDrop.one }
         water.working(going)
         tell()
+        #if DEBUG
+        if Trial.isTyping { pen.isTyping = true }
+        #endif
         Task {
             // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
             if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
