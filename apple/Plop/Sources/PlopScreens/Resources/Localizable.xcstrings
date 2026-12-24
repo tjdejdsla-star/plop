@@ -3525,6 +3525,16 @@
         }
       }
     },
+    "그 밖의 일(프로젝트 없음)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other work (no project)"
+          }
+        }
+      }
+    },
     "그 사진이 이제 없어요": {
       "localizations": {
         "en": {
