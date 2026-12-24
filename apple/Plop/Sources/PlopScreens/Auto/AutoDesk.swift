@@ -229,15 +229,11 @@ struct BrainsDesk: View {
         DeskDoc(say("plop 의 AI 를 쓰는 프로그램")) {
             DeskRows {
                 ForEach(plop.auto.brains.value ?? []) { one in
-                    DeskFact(one.name.isEmpty ? say("이름 없는 프로그램") : one.name, note: note(one)) { if let ai = one.ai { DeskAgent(ai: ai) } }
+                    DeskFact(one.name.isEmpty ? say("이름 없는 프로그램") : one.name, note: one.line) { if let ai = one.ai { DeskAgent(ai: ai) } }
                 }
             }
         }
         .task { await plop.auto.brains.watch() }
-    }
-
-    private func note(_ one: Brain) -> String {
-        [say("오늘 \(one.calls)번"), one.fails > 0 ? say("실패 \(one.fails)번") : nil].compactMap(\.self).joined(separator: " · ")
     }
 }
 #endif

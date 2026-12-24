@@ -77,3 +77,26 @@ fn going_off_is_told_once_and_coming_back_too() {
     test_call(app, "POST", "/controls/t2/watch", json!({"on": false}));
     assert!(app.of::<Panel>().watched.lock().is_empty());
 }
+
+#[test]
+fn one_that_asks_opens_a_card_and_takes_it_down() {
+    let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = door.local_addr().unwrap().port();
+    let app = test_app();
+    let _held = with(json!([{"id": "t3", "label": "사진 서버", "check": {"port": port}}]));
+    test_call(app, "POST", "/controls/t3/watch", json!({"on": true}));
+    assert_eq!(one(app)["watch_do"], "notify");
+    assert_eq!(test_call(app, "POST", "/controls/t3/watch", json!({"do": "run"})).0, 400);
+    test_call(app, "POST", "/controls/t3/watch", json!({"do": "ask"}));
+    assert_eq!(one(app)["watch_do"], "ask");
+    assert!(!watch::round(app));
+    drop(door);
+    assert_eq!([watch::round(app), watch::round(app), watch::round(app)], [false, true, false]);
+    let state = || app.store.one("SELECT state FROM signals WHERE who='ctl:t3' ORDER BY id DESC", []).map(|r| r.s("state").to_string());
+    assert_eq!(state().as_deref(), Some("new"));
+    assert!(app.store.q("SELECT id FROM msgs WHERE nid='srv-t3'", []).is_empty());
+    let _door = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    assert!(watch::round(app));
+    assert_eq!(state().as_deref(), Some("gone"));
+    test_call(app, "POST", "/controls/t3/watch", json!({"on": false}));
+}

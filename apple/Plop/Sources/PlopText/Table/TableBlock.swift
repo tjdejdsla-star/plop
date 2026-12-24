@@ -139,7 +139,7 @@ extension View {
     }
 }
 
-/// 옆으로 굴리는 칸. 오른쪽에 더 있으면 끝을 옅게 지워 알린다.
+/// 옆으로 굴리는 칸. 오른쪽에 더 있으면 끝을 옅게 지워 알린다. 칸 사이만큼 넘친 것은 가려진 글이 없어 그대로 둔다.
 struct Sideways<Content: View>: View {
     let ground: Color
     @ViewBuilder let content: Content
@@ -148,7 +148,7 @@ struct Sideways<Content: View>: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 4 } action: { more = $1 }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 16 } action: { more = $1 }
             .overlay(alignment: .trailing) {
                 LinearGradient(colors: [ground.opacity(0), ground], startPoint: .leading, endPoint: .trailing)
                     .frame(width: 28)

@@ -23,7 +23,7 @@ struct ProjectBody: View {
             switch line {
             case .thread(let row): ProjectThread(row: row, hand: hand)
             case .turn(let turn): ProjectLine(title: turn.title, sub: turn.need.text, phase: .mine) { go(.turns) }
-            case .todo(let todo): ProjectLine(title: todo.title, sub: todo.due ?? todo.from ?? say("내 차례"), phase: .mine) { go(.turns) }
+            case .todo(let todo): ProjectLine(title: todo.title, sub: todo.due ?? todo.from ?? say("내 차례"), phase: .mine) { go(todo.isDraft ? .turns : .todo(todo.id)) }
             }
         }
         if shelf.lines.isEmpty {

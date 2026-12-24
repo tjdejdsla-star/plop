@@ -48,6 +48,9 @@ public struct Finish: Sendable, Equatable {
 }
 
 extension Finish {
+    /// 먼저 보여 줄 하나. 만든 파일이 있으면 그것이 으뜸이고, 곁들인 그림은 그다음이다.
+    public var lead: Show? { files.first.flatMap(Show.init) ?? shows.first }
+
     /// 결과 화면의 답에는 일 번호가 들어 있지 않아 따로 받는다.
     init?(_ json: JSON, job known: Int? = nil) {
         guard case .object = json, let job = json["job"].ref ?? known else { return nil }

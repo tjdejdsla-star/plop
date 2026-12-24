@@ -31,7 +31,7 @@ struct ToolAdder: View {
 
     private var waiting: some View {
         HStack(spacing: Space.small) {
-            PlopDesign.Mark.running
+            Wheel()
             Text(say("받고 있어요")).type(.sub).foregroundStyle(Tone.faint)
         }
         .padding(.horizontal, Space.row)
@@ -70,7 +70,7 @@ struct ToolDraftCard: View {
                     Text(draft.name).type(.row, .semibold).foregroundStyle(Tone.strong)
                     if let kind = draft.kind { Text(kind).type(.sub).foregroundStyle(Tone.faint) }
                     Spacer(minLength: 0)
-                    if draft.isReading { PlopDesign.Mark.running }
+                    if draft.isReading { Wheel() }
                 }
                 if draft.isReading { Hint(say("무엇을 하는 도구인지 살펴보고 있어요")) }
                 VStack(alignment: .leading, spacing: Space.small) {

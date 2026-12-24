@@ -40,7 +40,7 @@ private struct JobPaper: View {
                 if let need = page.need { TurnCard(Turn(need, in: page.thread, title: page.job.title), .head).padding(.top, 18) }
                 if let handoff = page.job.handoff { Hint(handoff.line, .move).padding(.top, 12) }
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
-                if let finish = page.finish { ResultCard(finish, in: page.thread).padding(.top, 18) }
+                if let finish = page.finish, page.job.phase.hasResult { ResultCard(finish, in: page.thread).padding(.top, 18) }
                 JobSteps(page: page, plop: plop)
                 JobTrail(page: page, plop: plop).padding(.top, 10)
             }
@@ -48,6 +48,11 @@ private struct JobPaper: View {
         }
         .bottomBar(on: pick(nil, Tone.card)) { JobDock(page: page, plop: plop) }
     }
+}
+
+extension Job.Phase {
+    /// 결과를 보일 때인가. 멈춘 일은 어디까지 하다 왜 멈췄는지를 보인다.
+    var hasResult: Bool { if case .failed = self { false } else { isOver } }
 }
 
 // MARK: 머리

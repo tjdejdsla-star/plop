@@ -32,7 +32,7 @@ public struct ResultCard: View {
         let foot = ResultFoot(finish: finish, outcome: outcome, isPage: isPage)
         VStack(alignment: .leading, spacing: 14) {
             ResultHead(finish: finish, thread: thread, isPage: isPage)
-            if !tiles.isEmpty { ShowStrip(shows: tiles) }
+            if !tiles.isEmpty { ShowStrip(shows: tiles, saves: false) }
             if !rows.isEmpty { VStack(spacing: 6) { ForEach(rows) { $0 } } }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
             if !finish.next.isEmpty { NextRow(finish: finish, next: finish.next, thread: thread) }
@@ -62,7 +62,7 @@ public struct ResultCard: View {
             FileRow(icon: file.kind.icon(file.name), name: file.name, show: Show(file) ?? finish.shows.first { $0.holds(file) })
         }
         let rest = finish.shows.filter { show in show.kind == .file && !finish.files.contains(where: show.holds) }
-        return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, show: $0) }
+        return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, note: $0.name == nil ? nil : $0.caption, show: $0) }
     }
 }
 
@@ -78,7 +78,7 @@ private struct ResultHead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: Space.small) {
-                Text(finish.head ?? finish.title ?? say("끝났어요")).type(.ask).foregroundStyle(Tone.strong).textSelection(.enabled)
+                title.foregroundStyle(Tone.strong).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !menu.allSatisfy(\.isEmpty) { dots }
@@ -88,6 +88,15 @@ private struct ResultHead: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var title: some View {
+        let words = Text(finish.head ?? finish.title ?? say("끝났어요")).lineSpacing(5)
+        #if os(macOS)
+        return words.type(15.5, .semibold)
+        #else
+        return words.type(.ask)
+        #endif
     }
 
     private var dots: some View {
@@ -118,12 +127,25 @@ private struct ResultHead: View {
 private struct FileRow: View, Identifiable {
     let icon: Icon
     let name: String
+    /// 무엇인지 적은 말.
+    var note: String?
     let show: Show?
     @Environment(\.go) private var go
 
     var id: String { show?.id ?? name }
 
     var body: some View {
+        if let note {
+            VStack(alignment: .leading, spacing: 7) {
+                row
+                Text(note).type(.sub).foregroundStyle(Tone.text).fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         Button { if let show { go(.show(show)) } } label: {
             HStack(spacing: 10) {
                 Glyph(icon, pick(13.5, 15)).foregroundStyle(CardInk.mute).frame(width: 18)
@@ -284,6 +306,7 @@ private struct ResultFoot: View {
     let outcome: Outcome?
     let isPage: Bool
     @State private var open = false
+    @Environment(\.unfold) private var unfold
 
     var isShown: Bool { finish.checking != nil || finish.foot != nil || opens }
     private var opens: Bool { !isPage && (finish.process != nil || !rest.isEmpty) }
@@ -307,7 +330,7 @@ private struct ResultFoot: View {
     }
 
     private var line: some View {
-        Button { withAnimation(Move.small) { open.toggle() } } label: {
+        Button { unfold { open.toggle() } } label: {
             HStack(spacing: 5) {
                 Spacer(minLength: 0)
                 Text(finish.foot ?? say("과정 보기")).type(.aside)
@@ -324,7 +347,7 @@ private struct ResultFoot: View {
 
     private var inside: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !rest.isEmpty { ShowStrip(shows: rest) }
+            if !rest.isEmpty { ShowStrip(shows: rest, saves: false) }
             if let process = finish.process { ProcessFace(process: process, job: finish.job) }
         }
     }

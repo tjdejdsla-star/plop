@@ -63,18 +63,15 @@ struct HomeJobs: Equatable {
     }
 
     let entries: [Entry]
-    /// 물방울에서 나온 방울이 앉을 줄.
-    let going: [Int]
+    /// 목록에 있는 일 모두.
+    let all: Set<Int>
+    let isRunning: Bool
 
     init(_ jobs: [Job], isPaused: Bool) {
         let lines = jobs.filter { $0.phase != .done && $0.phase != .canceled }.map { Line($0, isPaused: isPaused) }
         entries = lines.count < 5 ? lines.map(Entry.line) : Self.piled(lines)
-        going = entries.compactMap {
-            switch $0 {
-            case .line(let line): line.mark == .running ? line.id : nil
-            case .pile(let pile): pile.running > 0 ? pile.id : nil
-            }
-        }
+        all = Set(lines.map(\.id))
+        isRunning = lines.contains { $0.mark == .running }
     }
 
     /// 내 차례와 멈춘 일은 내가 봐야 하므로 묶지 않는다.
@@ -86,6 +83,19 @@ struct HomeJobs: Equatable {
             let name = line.project ?? say("그 밖의 일")
             return .pile(Pile(id: -1 - abs(name.hashValue % 1_000_000_000), name: name, project: line.project, lines: inside, running: inside.count { $0.mark == .running }))
         }
+    }
+
+    /// 이 일들이 지금 놓인 줄. 묶음 안에 접혀 있으면 묶음의 줄이다.
+    func seats(of jobs: Set<Int>, _ open: HomePiles.Open?) -> Set<Int> {
+        guard !jobs.isEmpty else { return [] }
+        let rows = rows(open), shown = Set(rows.compactMap(\.job))
+        return Set(rows.compactMap { row in
+            switch row {
+            case .line(let line), .inside(let line): jobs.contains(line.id) ? line.id : nil
+            case .pile(let pile): pile.lines.contains { jobs.contains($0.id) && !shown.contains($0.id) } ? pile.id : nil
+            case .more, .all: nil
+            }
+        })
     }
 
     func rows(_ open: HomePiles.Open?) -> [Row] {

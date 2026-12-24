@@ -12,8 +12,6 @@ struct ThreadDeed: View {
         case rename, note, delete, later, export
         /// 묻지 않고 넓게 하는 단계를 켤 때.
         case level(Level)
-        /// 메모 줄이 쓰는 것. 스레드는 메뉴 안에서 고른다.
-        case move
     }
 
     let kind: Kind
@@ -109,7 +107,6 @@ private struct Asking: ViewModifier {
             content.fileExporter(isPresented: $isOpen, document: TalkFile(plop.threads.open(deed.thread).script), contentType: .plainText, defaultFilename: name) {
                 if case .success = $0 { plop.remark(say("파일로 내보냈어요")) }
             }
-        case .move: content
         }
     }
 

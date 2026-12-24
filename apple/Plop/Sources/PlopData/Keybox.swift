@@ -9,8 +9,17 @@ public struct Keybox: Readable {
         public var name: String {
             switch self {
             case .once: say("쓸 때마다")
-            case .job: say("일마다 한 번")
-            case .always: say("묻지 않기")
+            case .job: say("일마다")
+            case .always: say("묻지 않음")
+            }
+        }
+
+        /// 고르면 어떻게 되는지.
+        public var about: String {
+            switch self {
+            case .once: say("쓸 때마다 물어요")
+            case .job: say("일마다 물어요")
+            case .always: say("묻지 않아요")
             }
         }
     }
@@ -35,7 +44,9 @@ public struct Keybox: Readable {
         public var limit: Int
         /// 이번 달에 쓴 횟수.
         public var used: Int
-        public var tokens: Int
+        /// 이번 달에 보낸 토큰과 받은 토큰.
+        public var sent: Int
+        public var got: Int
         public var added: Date?
         public var line: String?
         public var loans: [Loan]
@@ -52,7 +63,8 @@ public struct Keybox: Readable {
             ask = json["ask"].text.flatMap(Ask.init) ?? .job
             limit = json["limit"].int ?? 0
             used = json["month"]["n"].int ?? 0
-            tokens = (json["month"]["tin"].int ?? 0) + (json["month"]["tout"].int ?? 0)
+            sent = json["month"]["tin"].int ?? 0
+            got = json["month"]["tout"].int ?? 0
             added = json["added"].date
             line = json["last"]["say"].line
             loans = json["recent"].list.compactMap { r in

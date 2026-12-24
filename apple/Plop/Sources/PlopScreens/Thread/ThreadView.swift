@@ -46,7 +46,7 @@ private struct Talk: View {
     }
 
     var body: some View {
-        Leaf(chat.chat?.title ?? "", .side, kicker: chat.chat?.project) {
+        Leaf(chat.chat?.title ?? "", .side, kicker: chat.chat.map { $0.project ?? say("그 밖의 일") }) {
             if chat.isGone {
                 Blank(say("없는 스레드예요. 지웠을 수 있어요"), .talk) { GlassButton(say("작업실로"), .work) { go(.bench) } }
             } else {
@@ -148,7 +148,8 @@ private struct OriginMark: View {
             .padding(.vertical, 2)
             .background(Tone.fill, in: Capsule())
             .frame(minHeight: 36)
-            .padding(.bottom, 8)
+            .padding(.top, -4)
+            .padding(.bottom, 8 - TalkSize.gap)
     }
 }
 

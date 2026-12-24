@@ -74,7 +74,8 @@ extension Far {
         @ObservationIgnored private var going: Task<Void, Never>?
         @ObservationIgnored private var fading: Task<Void, Never>?
         @ObservationIgnored private var tiles: [Int: Tile] = [:]
-        @ObservationIgnored private var size = CGSize.zero
+        /// Mac 화면 모두의 크기(화면 공유의 점)
+        private(set) var size = CGSize.zero
 
         private static var first: String { say("Mac 화면에 연결하는 중") }
         private static var again: String { say("다시 연결하는 중") }

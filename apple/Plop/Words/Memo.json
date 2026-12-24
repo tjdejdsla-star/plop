@@ -1,4 +1,5 @@
 {
+  "%@ 붙음": "%@ attached",
   "%@ 알림": "Reminder %@",
   "%@, 메모 %lld개": "%@, %lld memos",
   "AI에게 맡겼어요": "Handed to AI",
@@ -38,6 +39,10 @@
   "보관한 메모는 plop 이 다시 꺼내지 않아요.": "plop doesn’t bring archived memos back up.",
   "붙인 것": "Attached",
   "비슷한 메모": "Similar notes",
+  "사진 %lld장": {
+    "one": "%lld photo",
+    "other": "%lld photos"
+  },
   "새 메모": "New memo",
   "새 생각": "New thought",
   "새로 찾아 온 것이 없어요. 다시 찾아볼게요.": "Nothing new. I’ll look again.",
@@ -75,5 +80,9 @@
   "하다가 멈췄어요": "Stopped partway",
   "함께 적은 말": "What you wrote with it",
   "해 보기": "Try it",
-  "해 본다면": "First step"
+  "해 본다면": "First step",
+  "파일 %lld개": {
+    "one": "%lld file",
+    "other": "%lld files"
+  }
 }

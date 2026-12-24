@@ -126,7 +126,7 @@ private struct ProjectSheet: View {
     @State private var hand = Hand()
 
     var body: some View {
-        let rows = plop.threads.board.rooms[name] ?? []
+        let rows = (plop.threads.board.rooms[name] ?? []).sorted { $0.updated ?? .distantPast > $1.updated ?? .distantPast }
         VStack(alignment: .leading, spacing: 0) {
             head
             ScrollView {
@@ -190,13 +190,23 @@ private struct SheetLine: View {
             mark.frame(width: 30, height: 21).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title).tracking(-0.17).lineSpacing(2).type(15, .semibold).foregroundStyle(Tone.text)
-                if let line = (row.phase == .done ? plop.firstTime(of: row.job) : nil) ?? row.line { Text(line).lineSpacing(3).type(13).foregroundStyle(Tone.faint) }
+                if let line { Text(line).lineSpacing(3).type(13).foregroundStyle(Tone.faint) }
             }
             .lineLimit(2)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(EdgeInsets(top: 10, leading: 4, bottom: 10, trailing: 12))
+    }
+
+    /// 내 차례는 물음 그대로, 새 결과는 첫 문장만.
+    private var line: String? {
+        switch row.phase {
+        case .mine: row.need?.text ?? row.line
+        case .fresh: row.line?.firstSentence
+        case .done: plop.firstTime(of: row.job) ?? row.line
+        default: row.line
+        }
     }
 
     /// 내 차례는 큰 점, 하는 중은 작은 점, 새 결과는 고리, 나머지는 옅은 점.
@@ -207,6 +217,17 @@ private struct SheetLine: View {
         case .fresh: Circle().strokeBorder(Tone.text, lineWidth: 1.75).frame(width: 9, height: 9)
         case .done, .later: Circle().fill(Tone.trace).frame(width: 5, height: 5)
         }
+    }
+}
+
+private extension String {
+    /// 첫 문장. 물음표와 느낌표는 남기고 마침표는 뗀다.
+    var firstSentence: String {
+        var cut = self[...]
+        for end in [". ", "\n"] { if let at = cut.range(of: end) { cut = cut[..<at.lowerBound] } }
+        for end in ["? ", "! "] { if let at = cut.range(of: end) { cut = cut[...at.lowerBound] } }
+        while cut.hasSuffix(".") { cut.removeLast() }
+        return String(cut)
     }
 }
 #endif

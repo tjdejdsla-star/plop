@@ -6,6 +6,8 @@ public struct Brain: Readable, Identifiable {
     public var name: String
     public var calls: Int
     public var fails: Int
+    /// 한 번에 걸리는 시간.
+    public var pace: Double?
     public var last: Date?
     public var ai: AI?
 
@@ -19,6 +21,7 @@ public struct Brain: Readable, Identifiable {
         name = id.replacing("_", with: " ").replacing("-", with: " ").trimmingCharacters(in: .whitespaces)
         calls = json["calls"].int ?? 0
         fails = json["fails"].int ?? 0
+        pace = json["sec"].double
         last = json["last"].date
         ai = AI(engine: json["engine"].text)
     }

@@ -233,6 +233,16 @@
         }
       }
     },
+    "‘%@’ 키를 맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored the key “%@”"
+          }
+        }
+      }
+    },
     "‘%@’에 맡겼어요": {
       "localizations": {
         "en": {
@@ -289,6 +299,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marked as not interested"
+          }
+        }
+      }
+    },
+    "그대로 두었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept as is"
           }
         }
       }
@@ -443,6 +463,16 @@
         }
       }
     },
+    "다른 Mac 을 붙였어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added the other Mac"
+          }
+        }
+      }
+    },
     "다시 담았어요": {
       "localizations": {
         "en": {
@@ -499,6 +529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undone"
+          }
+        }
+      }
+    },
+    "되살렸어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored"
           }
         }
       }
@@ -683,6 +723,26 @@
         }
       }
     },
+    "받는 중에 연결이 끊겼어요. 다시 눌러 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection dropped while downloading. Tap again."
+          }
+        }
+      }
+    },
+    "방금 새로 받았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just updated"
+          }
+        }
+      }
+    },
     "보고": {
       "localizations": {
         "en": {
@@ -729,6 +789,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Removed"
+          }
+        }
+      }
+    },
+    "사용량을 새로 받는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting new usage numbers"
           }
         }
       }
@@ -803,6 +873,36 @@
         }
       }
     },
+    "수신 범위를 저장하지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save what this device receives"
+          }
+        }
+      }
+    },
+    "쉬던 AI 를 풀고 새로 받는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woke the resting AI, getting new numbers"
+          }
+        }
+      }
+    },
+    "쉬던 AI 를 풀고 새로 받았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woke the resting AI and got new numbers"
+          }
+        }
+      }
+    },
     "스레드 %lld개를 삭제했어요": {
       "localizations": {
         "en": {
@@ -821,6 +921,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "스레드를 복구했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread restored"
           }
         }
       }
@@ -855,6 +965,38 @@
         }
       }
     },
+    "시험 알림 %lld건을 발송했어요.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld test notification."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld test notifications."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "시험 알림 발송을 확인하지 못했어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the test notification was sent."
+          }
+        }
+      }
+    },
     "아이폰에서도 이어 볼 수 있어요": {
       "localizations": {
         "en": {
@@ -885,6 +1027,16 @@
         }
       }
     },
+    "알림을 보내지 못했어요. 기기 연결과 알림 권한을 확인하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the notification. Check the device connection and notification permission."
+          }
+        }
+      }
+    },
     "알림을 취소했어요": {
       "localizations": {
         "en": {
@@ -901,6 +1053,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t go back to the previous version."
+          }
+        }
+      }
+    },
+    "역할마다 AI 가 하나는 있어야 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every role needs at least one AI"
+          }
+        }
+      }
+    },
+    "연결을 끊었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected"
           }
         }
       }
@@ -935,12 +1107,42 @@
         }
       }
     },
+    "완전히 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted permanently"
+          }
+        }
+      }
+    },
+    "원래 AI 로 다시 하도록 차례에 넣었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued to run again with the original AI"
+          }
+        }
+      }
+    },
     "음성": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Audio"
+          }
+        }
+      }
+    },
+    "이 파일을 열 권한이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You don’t have permission to open this file"
           }
         }
       }
@@ -1017,6 +1219,16 @@
         }
       }
     },
+    "저장했어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved."
+          }
+        }
+      }
+    },
     "저장했어요. / 를 치면 나와요": {
       "localizations": {
         "en": {
@@ -1057,12 +1269,32 @@
         }
       }
     },
+    "지금 하고 있어요. 끝나면 알릴게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working on it. I’ll let you know when it’s done"
+          }
+        }
+      }
+    },
     "지금 할게요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Running it now"
+          }
+        }
+      }
+    },
+    "지금은 Mac 에 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac can’t be reached right now"
           }
         }
       }
@@ -1163,6 +1395,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sent as text only"
+          }
+        }
+      }
+    },
+    "파일을 받지 못했어요. 잠시 뒤에 다시 해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t get the file. Try again in a moment."
+          }
+        }
+      }
+    },
+    "파일이 너무 커서 앱에서 못 열어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too big to open here"
+          }
+        }
+      }
+    },
+    "파일이 너무 커서 앱에서 못 열어요. Mac 에서 열어 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too big to open here. Open it on the Mac."
+          }
+        }
+      }
+    },
+    "파일이 없어요. 옮겨졌거나 지워졌어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is gone. It was moved or deleted."
+          }
+        }
+      }
+    },
+    "프로젝트를 복구했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project restored"
           }
         }
       }

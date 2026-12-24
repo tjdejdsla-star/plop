@@ -15,11 +15,11 @@ struct JoinPage<Content: View>: View {
                     if isNamed { BrandMark().foregroundStyle(Tone.strong).padding(.top, 22) }
                     content
                 }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 410, minHeight: min(room.size.height, 824))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity, minHeight: room.size.height)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 410, minHeight: min(room.size.height, 824))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, minHeight: room.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -78,21 +78,6 @@ struct StartWord: View {
             Text(title).type(.row, weight).foregroundStyle(tone).frame(maxWidth: .infinity, minHeight: height).contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())
-    }
-}
-
-/// 어느 컴퓨터인지 이름으로 짐작해 그린다.
-struct MacMark: View {
-    let name: String
-    var width: CGFloat = 82
-
-    var body: some View {
-        Glyph(icon, width * 0.71, .light).foregroundStyle(Tone.strong).frame(width: width, height: width * 0.74).accessibilityHidden(true)
-    }
-
-    private var icon: Icon {
-        let icon = Icon.computer(name)
-        return icon == .notebook ? .laptop : icon
     }
 }
 #endif

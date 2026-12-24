@@ -20,11 +20,10 @@ extension Far.Sight {
 final class FarPad: UIView, Far.Pane {
     private let sight: Far.Sight
     private let input: TermInput
-    private let world = CALayer()
+    private let world = FarWorld()
     private let arrow = CALayer()
     /// 길게 눌러 끌 수 있게 되었다는 표시
     private let ring = CALayer()
-    private var tiles: [Int: CALayer] = [:]
     private var camera = Far.Camera()
     private var fingers = Far.Fingers()
     private var names: [ObjectIdentifier: Int] = [:]
@@ -60,8 +59,6 @@ final class FarPad: UIView, Far.Pane {
         isAccessibilityElement = true
         accessibilityLabel = say("Mac 화면")
         accessibilityTraits = .allowsDirectInteraction
-        world.anchorPoint = .zero
-        world.masksToBounds = true
         arrow.zPosition = 1
         arrow.anchorPoint = .zero
         ring.bounds.size = CGSize(width: 28, height: 28)
@@ -70,7 +67,7 @@ final class FarPad: UIView, Far.Pane {
         ring.borderColor = UIColor(white: 1, alpha: 0.85).cgColor
         ring.backgroundColor = UIColor(white: 1, alpha: 0.12).cgColor
         ring.isHidden = true
-        layer.addSublayer(world)
+        layer.addSublayer(world.layer)
         layer.addSublayer(ring)
         layer.addSublayer(arrow)
         addSubview(input)
@@ -98,63 +95,31 @@ final class FarPad: UIView, Far.Pane {
 
     func use(_ size: CGSize, _ parts: [CGRect], _ new: [Far.Tile]) {
         guard size.width > 0 else { return }
-        tiles.values.forEach { $0.removeFromSuperlayer() }
-        tiles = [:]
         camera.use(size, parts)
-        still { world.bounds = CGRect(origin: .zero, size: size) }
+        world.use(size, new)
         let first = parts.first ?? CGRect(origin: .zero, size: size)
         spot = CGPoint(x: first.midX, y: first.midY)
         pointed = nil
-        draw(new)
         place()
     }
 
-    func draw(_ new: [Far.Tile]) {
-        still {
-            for tile in new {
-                let layer = tiles[tile.at] ?? make(tile)
-                layer.contents = tile.surface
-            }
-        }
-    }
-
-    private func make(_ tile: Far.Tile) -> CALayer {
-        let layer = CALayer()
-        layer.frame = CGRect(x: tile.box.x, y: tile.box.y, width: tile.box.width, height: tile.box.height)
-        layer.isOpaque = true
-        layer.minificationFilter = .trilinear
-        world.addSublayer(layer)
-        tiles[tile.at] = layer
-        return layer
-    }
+    func draw(_ new: [Far.Tile]) { world.draw(new) }
 
     /// Mac 이 모양을 주지 않으면 화살표를 그린다. 커서는 화면을 키우고 줄여도 크기가 같다.
     func cursor(_ cursor: Far.Cursor?) {
-        still {
+        FarWorld.still {
             if let cursor, let image = cursor.image {
                 let part: CGFloat = cursor.height >= 48 ? 0.5 : 0.75
                 arrow.contents = image
                 arrow.bounds.size = CGSize(width: CGFloat(cursor.width) * part, height: CGFloat(cursor.height) * part)
                 hot = CGPoint(x: CGFloat(cursor.x) * part, y: CGFloat(cursor.y) * part)
             } else {
-                arrow.contents = Self.plain.cgImage
-                arrow.bounds.size = Self.plain.size
+                arrow.contents = FarWorld.arrow.cgImage
+                arrow.bounds.size = FarWorld.arrow.size
                 hot = CGPoint(x: 1, y: 1)
             }
         }
         place()
-    }
-
-    private static let plain = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 26)).image { _ in
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: 1, y: 1))
-        for (x, y) in [(1, 20), (6, 15.5), (9.5, 23.5), (12.5, 22), (9, 14.5), (15.5, 14.5)] as [(CGFloat, CGFloat)] { path.addLine(to: CGPoint(x: x, y: y)) }
-        path.close()
-        UIColor.black.setFill()
-        path.fill()
-        UIColor.white.setStroke()
-        (path.lineWidth, path.lineJoinStyle) = (1.4, .round)
-        path.stroke()
     }
 
     /// 다음 모니터, 또는 모두.
@@ -172,17 +137,9 @@ final class FarPad: UIView, Far.Pane {
 
     func setTyping(_ isOn: Bool) { _ = isOn ? input.becomeFirstResponder() : input.resignFirstResponder() }
 
-    private func still(_ act: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        act()
-        CATransaction.commit()
-    }
-
     private func place() {
-        still {
-            world.position = camera.origin
-            world.setAffineTransform(CGAffineTransform(scaleX: camera.scale, y: camera.scale))
+        FarWorld.still {
+            world.place(at: camera.origin, camera.scale)
             let tip = camera.point(of: spot)
             arrow.position = CGPoint(x: tip.x - hot.x, y: tip.y - hot.y)
             arrow.isHidden = camera.world == .zero

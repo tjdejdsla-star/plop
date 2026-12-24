@@ -42,6 +42,8 @@ public struct MacMissing: View {
     }
 
     private var isGone: Bool { plop.reach == .unpaired }
+    /// 첫 화면에 아직 못 보낸 말이 있다.
+    private var hasUnsent: Bool { plop.home.rows.contains { if case .sending = $0 { true } else { false } } }
     private var isOffline: Bool { links?.state == .apart(.phoneOffline) }
 
     private var page: some View {
@@ -57,7 +59,7 @@ public struct MacMissing: View {
                 StartButton(say("다시 연결")) { aside(.pair) }
             } else {
                 StartButton(isFinding ? say("확인하는 중…") : say("다시 시도"), action: find).disabled(isFinding)
-                StartWord(title: say("먼저 글쓰기"), height: 52, tone: Tone.strong) {
+                StartWord(title: hasUnsent ? say("대기함과 글쓰기") : say("먼저 글쓰기"), height: 52, tone: Tone.strong) {
                     aside(.home)
                     plop.pens[.home].isTyping = true
                 }

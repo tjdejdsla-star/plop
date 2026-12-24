@@ -160,45 +160,6 @@ public struct Bot: Readable {
     }
 }
 
-/// 이 컴퓨터에서 직접 로그인한 Google 계정들. 컴퓨터 앞에서만 보인다.
-public struct GoogleBook: Readable {
-    public struct Account: Readable, Identifiable {
-        public let id: String
-        public var mail: String
-        public var label: String?
-        public var services: [String]
-        public var isFirst: Bool
-        /// 로그인이 풀렸다.
-        public var isStale: Bool
-
-        public init?(_ json: JSON) {
-            guard let id = json["uid"].text else { return nil }
-            self.id = id
-            mail = json["email"].text ?? id
-            label = json["label"].line
-            services = json["services"].texts
-            isFirst = json["default"].on
-            isStale = json["stale"].on
-        }
-    }
-
-    public var accounts: [Account]
-    /// 로그인에 쓸 앱이 이 컴퓨터에 등록되어 있다.
-    public var isReady: Bool
-    /// 브라우저에서 로그인을 마치기를 기다린다.
-    public var isWaiting: Bool
-    public var line: String?
-
-    public init?(_ json: JSON) {
-        let json = json["google"]
-        guard case .object = json else { return nil }
-        accounts = json["accounts"].all()
-        isReady = json["registered"].on || !accounts.isEmpty
-        isWaiting = json["pending"].on
-        line = json["error"].line ?? json["message"].line
-    }
-}
-
 /// 회사나 학교 망에서 밖으로 나갈 때 거치는 곳.
 public struct NetGate: Readable {
     /// 사람이 적어 둔 주소.

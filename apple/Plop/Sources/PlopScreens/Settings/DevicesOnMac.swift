@@ -13,10 +13,7 @@ struct DevicesOnMac: View {
 
     var body: some View {
         SettingPage(Place.Setting.phones.title) {
-            GearLoaded(plop.settings.phones) { link in
-                HereGroup(link: link)
-                LinkedGroup(phones: link.phones)
-            }
+            links
             if let screen { WatchGroup(state: screen) { self.screen?.isFarOK = $0 } }
             OtherMacs()
             SettingFold(holding: ["family"]) {
@@ -28,14 +25,19 @@ struct DevicesOnMac: View {
                         )
                         .here("family")
                     }
-                    if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { plop.testPush() }) }
+                    if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { Task { plop.tell(await plop.testPush()) } }) }
                     Row(say("알림"), opens: true, action: { go(.settings(.notice)) })
                 }
                 AfarNews()
             }
         }
+        .task { await plop.settings.phones.watch() }
         .task { await plop.gear.machine.watch() }
         .task { await plop.work.afar.watch() }
+        .onChange(of: plop.settings.phones.value?.phones) { old, new in
+            guard let old, let phone = new?.first(where: { one in !old.contains { $0.id == one.id } }) else { return }
+            plop.tell(say("\(phone.name)이 연결됐어요"), say("내 기기가 아니면 끊기")) { go(.settings(.phones, at: "phones.list")) }
+        }
         // 화면 공유는 시스템 설정에서 켜고 끈다. 이 쪽이 보이는 동안만 묻는다
         .task {
             while !Task.isCancelled {
@@ -44,45 +46,60 @@ struct DevicesOnMac: View {
             }
         }
     }
+
+    /// 줄은 늘 같아서 바로 보이고, 오른쪽은 알아낸 뒤에 채운다.
+    @ViewBuilder private var links: some View {
+        let shelf = plop.settings.phones
+        if shelf.value == nil, shelf.fault != nil {
+            GearLoaded(shelf) { _ in EmptyView() }
+        } else {
+            HereGroup(link: shelf.value)
+            LinkedGroup(phones: shelf.value?.phones)
+        }
+    }
 }
 
 /// 이 Mac 의 이름과 집 밖의 길. 막혔을 때만 까닭을 적는다.
 private struct HereGroup: View {
-    let link: Phones
+    /// 아직 모르면 nil.
+    let link: Phones?
     @Environment(Plop.self) private var plop
 
     var body: some View {
         SettingGroup {
-            Row(say("이 Mac"), sub: link.isNearOn || link.relay == .on ? nil : say("지금은 닿는 길이 없어요")) { EmptyView() } tail: {
-                Text(link.name ?? plop.name).type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
+            Row(say("이 Mac"), sub: isCut ? say("지금은 닿는 길이 없어요") : nil) { EmptyView() } tail: {
+                Text(link.map { $0.name ?? plop.name } ?? "—").type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
             }
             Row(say("집 밖에서도 잇기"), sub: trouble) { EmptyView() } tail: {
-                Knob(say("집 밖에서도 잇기"), Binding { link.relay != .off } set: { plop.relay($0) })
+                Knob(say("집 밖에서도 잇기"), Binding { link.map { $0.relay != .off } ?? false } set: { plop.relay($0) }).disabled(link == nil)
             }
             .here("phones.road")
         }
     }
 
+    private var isCut: Bool { link.map { !$0.isNearOn && $0.relay != .on } ?? false }
+
     private var trouble: String? {
-        switch link.relay {
-        case .on: nil
+        switch link?.relay {
+        case .on, nil: nil
         case .off: say("같은 Wi-Fi 에서만 닿아요")
-        case .broken(let why): why ?? link.relayLine ?? say("지금 중계에 닿지 않아요")
+        case .broken(let why): why ?? link?.relayLine ?? say("지금 중계에 닿지 않아요")
         }
     }
 }
 
 private struct LinkedGroup: View {
-    let phones: [Phones.Phone]
+    /// 아직 모르면 nil.
+    let phones: [Phones.Phone]?
     @State private var isPairing = false
 
     var body: some View {
         SettingGroup(say("연결된 기기")) {
-            ForEach(phones) { PhoneLine(phone: $0) }
+            ForEach(phones ?? []) { PhoneLine(phone: $0) }
             if isPairing {
                 PairCode { isPairing = false }
             } else {
-                Row(say("새 기기 연결"), .plus, action: { isPairing = true })
+                Row(say("새 기기 연결"), .plus, action: { isPairing = true }).disabled(phones == nil).opacity(phones == nil ? 0.5 : 1)
             }
         }
         .here("phones.list")

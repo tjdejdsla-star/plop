@@ -26,14 +26,21 @@ public extension Moment {
     /// 한도가 풀리는 때: "2시간 59분 뒤 풀려요", 먼 것은 "토요일 오후 5:00에 풀려요".
     static func opens(_ date: Date, now: Date = .now) -> String {
         let left = Int(date.timeIntervalSince(now) / 60)
-        guard (1..<720).contains(left) else {
-            // 한도는 길어야 이레라 요일이 날짜보다 빨리 읽힌다
-            let day = near(date, now, (say("어제"), say("오늘"), say("내일"))) ?? date.formatted(.dateTime.weekday(.wide))
-            return say("\(day) \(time(date))에 풀려요")
-        }
+        guard (1..<720).contains(left) else { return say("\(weekday(date, now: now))에 풀려요") }
         let (hours, minutes) = left.quotientAndRemainder(dividingBy: 60)
         if hours == 0 { return say("\(minutes)분 뒤 풀려요") }
         return minutes == 0 ? say("\(hours)시간 뒤 풀려요") : say("\(hours)시간 \(minutes)분 뒤 풀려요")
+    }
+
+    /// 한도는 길어야 이레라 요일이 날짜보다 빨리 읽힌다: "토요일 오후 5:00".
+    static func weekday(_ date: Date, now: Date = .now) -> String {
+        "\(near(date, now, (say("어제"), say("오늘"), say("내일"))) ?? date.formatted(.dateTime.weekday(.wide))) \(time(date))"
+    }
+
+    /// 좁은 자리에 적는 때: 오늘이면 "18:29", 아니면 "목 18:29".
+    static func brief(_ date: Date, now: Date = .now) -> String {
+        let isToday = Calendar.current.isDate(date, inSameDayAs: now)
+        return isToday ? clock(date) : "\(date.formatted(.dateTime.weekday(.abbreviated))) \(clock(date))"
     }
 
     /// 둥근 시계 없이 읽는 시각: 07:30, 21:00.

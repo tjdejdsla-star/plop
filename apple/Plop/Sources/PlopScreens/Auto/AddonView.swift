@@ -31,6 +31,7 @@ private struct AddonPage: View {
     let addon: Addon
     @Environment(Plop.self) private var plop
     @Environment(\.leave) private var leave
+    @State private var isFixing = false
 
     var body: some View {
         SettingPage(addon.name, lead: addon.about) {
@@ -51,8 +52,12 @@ private struct AddonPage: View {
                 }
             }
             // 앱에서 바로 고칠 수 없는 기능은 본체가 일로 맡긴다
-            SettingGroup(say("말로 고치기")) {
-                SayLine(say("평일 아침 8시로 바꿔 줘"), say("고치기")) { await plop.fix(addon: addon.id, $0) }
+            SettingGroup(say("말로 고치기"), hint: isFixing ? say("고치는 중이에요") : nil) {
+                SayLine(say("평일 아침 8시로 바꿔 줘"), say("고치기")) { words in
+                    isFixing = true
+                    defer { isFixing = false }
+                    return await plop.fix(addon: addon.id, words)
+                }
             }
             if addon.canRemove, !Taste.isMac { SettingGroup { remove } }
             more

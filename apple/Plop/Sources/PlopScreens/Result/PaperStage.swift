@@ -3,6 +3,7 @@ import PlopData
 import PlopDesign
 import PlopStore
 import PlopText
+import QuickLook
 import SwiftUI
 
 /// PDF. 시스템의 보기를 그대로 쓴다(쪽 넘기기, 키우기, 글 고르기가 함께 온다).
@@ -53,7 +54,9 @@ private extension PDFView {
         let view = PDFView()
         view.autoScales = true
         view.displayMode = .singlePageContinuous
-        view.backgroundColor = .clear
+        #if os(iOS)
+        view.backgroundColor = UIColor(Tone.fill)
+        #endif
         return view
     }
 }
@@ -65,6 +68,8 @@ struct TextStage: View {
     var name: String?
     /// 무엇의 글인지. 글이 같은 제목으로 시작하면 보이지 않는다.
     let title: String?
+    /// 글 끝에서 원래 파일을 열 수 있게 할 때.
+    var source: Show?
     @Binding var isFinding: Bool
     @Environment(Plop.self) private var plop
     @State private var reading: FileWords?
@@ -77,7 +82,7 @@ struct TextStage: View {
         VStack(spacing: 0) {
             if isFinding { bar }
             switch reading {
-            case .writing(let writing): Page(writing, title: title, finder: finder).textLook(.paper)
+            case .writing(let writing): page(writing)
             case .raw(let pieces): RawPage(pieces: pieces)
             case .some(.none): Blank(say("이 파일은 글로 미리 볼 수 없어요. 내려받아 여세요."), .text).frame(maxHeight: .infinity)
             case nil:
@@ -92,6 +97,15 @@ struct TextStage: View {
         .onChange(of: isFinding) { focus = isFinding }
         .onChange(of: word) { if case .writing(let writing) = reading { finder.look(for: word, in: writing) } }
         .task(id: media) { await load() }
+    }
+
+    private func page(_ writing: Writing) -> some View {
+        Page(writing, title: title, finder: finder) {
+            #if os(macOS)
+            if let source { OpenFile(show: source).padding(.top, 20) }
+            #endif
+        }
+        .textLook(.paper)
     }
 
     private var bar: some View {
@@ -124,6 +138,19 @@ struct TextStage: View {
         do throws(Fault) { reading = await FileWords.open(try await plop.media.data(media.writing), name: name) } catch { fault = error }
     }
 }
+
+#if os(macOS)
+/// 파일을 받아 시스템의 미리보기로 연다.
+private struct OpenFile: View {
+    let show: Show
+    @State private var file: URL?
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        DeskPill(say("파일 열기")) { Task { file = await plop.file(of: show) } }.quickLookPreview($file)
+    }
+}
+#endif
 
 /// 글이 오는 동안의 자리.
 private struct TextWait: View {

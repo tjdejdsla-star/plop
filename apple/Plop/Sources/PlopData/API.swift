@@ -104,6 +104,7 @@ extension API {
     }
 
     public static func check(todo: Int, done: Bool) -> Call { post("/mine/m\(todo)", ["done": .bool(done)]) }
+    public static func rename(todo: Int, _ title: String) -> Call { post("/mine/m\(todo)", ["title": .string(title)]) }
     public static func drop(todo: Int) -> Call { post("/mine/m\(todo)/drop") }
 
     public static func reply(message: Int, _ text: String) -> Call { post("/msg/\(message)/reply", ["text": .string(text)]) }
@@ -184,6 +185,16 @@ public struct JobPage: Readable {
     public var next: [Next]
     /// 끝난 일이면 결과 카드. 대화 속의 것과 같다.
     public var finish: Finish?
+
+    /// 지금 읽을 수 있는 글. 결과가 아직 없으면 멈춘 까닭이나 지금 하는 것.
+    public var words: String? {
+        if let result { return result }
+        return switch job.phase {
+        case .waiting(let why), .failed(let why): why
+        case .working(let now): now
+        case .sorting, .asking, .done, .canceled: nil
+        }
+    }
 
     public init?(_ json: JSON) {
         guard let job = Job(json) else { return nil }

@@ -116,10 +116,12 @@ extension Plop {
     // MARK: 기억
 
     /// 기억 한 장을 고친다. 다른 데서 먼저 고쳤으면 `Fault.refused(409)`.
-    public func revise(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) {
+    @discardableResult
+    public func revise(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) -> Sheet {
         let new = try await wire.ask(API.write(sheet: sheet.id, text, version: over ? nil : sheet.version))
         settings.sheet(sheet.id).put(new)
         settings.sheets.touch()
+        return new
     }
 
     // MARK: 스레드 줄의 메뉴

@@ -20,6 +20,8 @@ private struct ToBottom: ViewModifier {
     let sign: Mark?
     @State private var far = false
     @State private var hasNews = false
+    /// 펼치거나 접는 동안. 맨 아래를 보고 있어도 누른 줄을 제자리에 둔다.
+    @State private var isUnfolding = false
     @State private var held = Held()
     @Environment(\.readingSpot) private var spot
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -28,7 +30,7 @@ private struct ToBottom: ViewModifier {
         content
             .scrollPosition($place)
             .defaultScrollAnchor(start, for: .initialOffset)
-            .defaultScrollAnchor(start, for: .sizeChanges)
+            .defaultScrollAnchor(isUnfolding ? .top : start, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Reach.self) { space in
                 // containerSize 는 막대와 글자판에 가려진 곳을 뺀 높이다
@@ -41,7 +43,7 @@ private struct ToBottom: ViewModifier {
             } action: { old, now in
                 look(now.far)
                 if now.isPast { comeBack() }
-                guard start == .bottom else { return }
+                guard start == .bottom, !isUnfolding else { return }
                 // 다 보이던 짧은 대화는 맨 위에 붙들려 있다. 글자판이 올라오거나 글이 들어와 넘치면 맨 아래로 옮긴다.
                 // 아이폰에서는 새 높이가 스크롤 상자에 적히기 전이라 다음 차례에 옮겨야 듣는다
                 if old.hidden < 1, now.hidden >= 1 {
@@ -63,6 +65,7 @@ private struct ToBottom: ViewModifier {
             }
             .onChange(of: last) { if far, sign != nil { hasNews = true } }
             .livelyScroll()
+            .environment(\.unfold, Unfold { unfolds() })
             .overlay(alignment: sign == nil ? .bottom : .bottomTrailing) {
                 ZStack { if far { button } }
                     .padding(.bottom, sign == nil ? pick(12, 10) : 10)
@@ -91,6 +94,14 @@ private struct ToBottom: ViewModifier {
         .help(words)
         #endif
         .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+    }
+
+    private func unfolds() {
+        isUnfolding = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isUnfolding = false
+        }
     }
 
     private var words: String { isMac ? String(localized: "최신 대화로 이동", bundle: .module) : String(localized: "맨 아래로", bundle: .module) }

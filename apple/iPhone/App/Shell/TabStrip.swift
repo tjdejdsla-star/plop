@@ -41,7 +41,7 @@ struct TabStrip: View {
     private func face(_ tab: Paths.Tab) -> some View {
         let isChosen = bead.near.map { $0 == tab.order && chosen != nil } ?? (tab == chosen)
         return Group {
-            if tab == .home { WaterLogo(height: 24, spin: spin.turns, turn: .half) } else { Glyph(tab.icon, tab.side(isChosen), .medium, filled: isChosen) }
+            if tab == .home { WaterLogo(height: 24, spin: spin.turns, turn: .half).offset(x: 1.5, y: 3) } else { Glyph(tab.icon, tab.side(isChosen), .medium, filled: isChosen) }
         }
             .foregroundStyle(Tone.strong)
             .opacity(isChosen ? 1 : 0.5)

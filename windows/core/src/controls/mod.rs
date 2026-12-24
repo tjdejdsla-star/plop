@@ -120,6 +120,7 @@ pub fn listing(app: &A, fresh: bool) -> Vec<Value> {
         }
         if let Some(w) = panel.watched.lock().get(id) {
             d["watch"] = json!(true);
+            d["watch_do"] = json!(watch::way(&app.store, id));
             if let Some(at) = w.down() {
                 d["down_since"] = json!(hm(at));
             }

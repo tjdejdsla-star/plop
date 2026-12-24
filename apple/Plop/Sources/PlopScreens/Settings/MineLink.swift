@@ -20,16 +20,18 @@ struct MineLink: View {
                     StartButton(say("둘러보기 종료")) { endTour() }
                 } else {
                     HStack(spacing: Space.medium) {
-                        MacMark(name: computer?.name ?? plop.name, width: 38)
+                        MacMark(name: computer?.name ?? plop.name, family: computer?.family, width: 38)
                         Text(computer?.name ?? plop.name).type(.title).foregroundStyle(Tone.strong)
                     }
                     Text(say("Mac과 주고받는 내용은 암호화돼요. 연결을 끊으면 이 기기의 연결 키가 삭제돼요. Mac에서 시작한 작업은 계속돼요."))
                         .type(.body).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true)
                 }
                 if let computer {
-                    Button(say("연결 끊기")) { isAsking = true }
+                    Button(say("연결 끊기"), role: .destructive) { isAsking = true }
                         .buttonStyle(DimStyle()).type(.body).foregroundStyle(Tone.danger)
-                        .confirm($isAsking, say("이 Mac과 연결을 끊을까요?"), yes: say("연결 끊기")) { cut(computer.id) }
+                        .confirmationDialog(say("이 Mac과 연결을 끊을까요?"), isPresented: $isAsking) {
+                            Button(say("연결 끊기"), role: .destructive) { cut(computer.id) }
+                        }
                 }
                 if let problem { Hint(problem, .info) }
                 Button(say("개인정보 처리방침")) { Feedback.home.map { open($0.appending(path: "privacy")) } }

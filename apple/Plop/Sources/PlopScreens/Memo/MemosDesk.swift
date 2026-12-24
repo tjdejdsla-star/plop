@@ -173,7 +173,7 @@ private struct MemoDeskRow: View {
                 sign
             }
             .heldMenu { menu }
-            .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
+            .memoLater(memo.id, hand)
         }
     }
 

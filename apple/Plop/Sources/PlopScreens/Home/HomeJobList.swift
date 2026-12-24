@@ -14,6 +14,7 @@ struct HomeJobList: View {
     let isQuiet: Bool
     let refresh: @MainActor () async -> Void
     @State private var sight = HomeSight()
+    @State private var taps = 0
     @Environment(\.go) private var go
 
     var body: some View {
@@ -31,8 +32,9 @@ struct HomeJobList: View {
                 .padding(.horizontal, Space.side)
                 .animation(HomePiles.spring, value: rows.map(\.id))
             }
-            .livelyScroll()
+            .livelyScroll(bar: true)
             .lively(piles.open)
+            .feel(taps)
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await refresh() }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 8 } action: { sight.hasPassed = $1 }
@@ -40,6 +42,7 @@ struct HomeJobList: View {
             .overlay(alignment: .bottom) {
                 HomeMore(sight: sight, isHidden: isQuiet) {
                     guard let next = rows.first(where: { $0.isJob && sight.below.contains($0.id) }) else { return }
+                    taps += 1
                     withAnimation(Self.glide) { reader.scrollTo(next.id, anchor: .center) }
                 }
             }
@@ -55,13 +58,17 @@ struct HomeJobList: View {
             HomeJobRow(line: line) { go(.job(line.id)) }.offers(job: line.id, plop).padding(.leading, Space.large).opacity(piles.isFading ? 0 : 1)
         case .pile(let pile):
             HomePileRow(pile: pile, isOpen: piles.open?.pile == pile.id) {
+                taps += 1
                 piles.press(pile)
                 // 아래쪽에서 펼치면 나온 줄이 쓰는 칸에 가린다
                 if piles.open?.pile != pile.id, sight.low.contains(pile.id) { withAnimation(Self.glide) { reader.scrollTo(pile.id, anchor: .top) } }
             }
         case .more(let pile, let left):
             if !piles.isPouring {
-                HomePileEnd(words: say("\(min(left, HomePiles.step))개 더 보기"), left: left > HomePiles.step ? left : nil, opens: false) { piles.more(pile) }
+                HomePileEnd(words: say("\(min(left, HomePiles.step))개 더 보기"), left: left > HomePiles.step ? left : nil, opens: false) {
+                    taps += 1
+                    piles.more(pile)
+                }
             }
         case .all(let pile, let left):
             if !piles.isPouring {

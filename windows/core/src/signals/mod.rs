@@ -30,7 +30,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub use card::{ask_in, claim, give_back, needs, News, OUTSIDE, THREADS};
+pub use card::{ask_in, claim, drop_quietly, fire, give_back, needs, resolve, News, OUTSIDE, THREADS};
 pub use found::name_of;
 pub use sources::{short, IDS};
 pub use words::at_once;

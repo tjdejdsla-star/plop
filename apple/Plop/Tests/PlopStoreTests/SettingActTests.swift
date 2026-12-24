@@ -20,24 +20,27 @@ import Testing
         return watching
     }
 
-    @Test func turning_an_ai_off_leaves_no_role_empty() async throws {
+    @Test func the_last_ai_of_a_role_stays_on() async throws {
         let (plop, fake) = try await joined([:], answers: ["/engines": engines])
         let watching = try await opened(plop.settings.engines)
         defer { watching.cancel() }
         plop.set(engines: ["claude"], on: false)
         let roles = try #require(plop.settings.engines.value?.roles)
-        #expect(roles[.work]?.map(\.engine) == ["gemini"] && roles[.talk]?.map(\.engine) == ["gemini"] && roles[.plan]?.map(\.engine) == ["gemini"])
-        try await until("보낸다") { fake.calls(.post).count == 1 }
+        #expect(roles[.work]?.map(\.engine) == ["claude", "gemini"] && roles[.talk]?.map(\.engine) == ["claude"])
+        #expect(plop.word != nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(fake.calls(.post).isEmpty)
     }
 
-    @Test func an_ai_turned_on_stands_last_and_only_once() async throws {
+    @Test func an_ai_turned_on_stands_last_in_every_role_and_only_once() async throws {
         let alone: JSON = ["engines": [["name": "claude"], ["name": "gemini"]], "roles": ["work": [["engine": "gemini"]]]]
         let (plop, fake) = try await joined([:], answers: ["/engines": alone])
         let watching = try await opened(plop.settings.engines)
         defer { watching.cancel() }
         fake.slow(.milliseconds(200))
         for _ in 0..<2 { plop.set(engines: ["claude"], on: true) }
-        #expect(plop.settings.engines.value?.roles[.work]?.map(\.engine) == ["gemini", "claude"])
+        let roles = plop.settings.engines.value?.roles
+        #expect(roles?[.work]?.map(\.engine) == ["gemini", "claude"] && roles?[.talk]?.map(\.engine) == ["claude"])
     }
 
     @Test func a_refused_switch_goes_back() async throws {
@@ -49,9 +52,9 @@ import Testing
         try await until("보낸다") { fake.calls(.post).count == 1 }
         await plop.commit()
         fake.refuse(try #require(fake.calls(.post).first?.path), 409, "AI 를 하나는 골라 주세요.")
-        plop.set(engines: ["claude", "gemini"], on: false)
+        plop.set(engines: ["gemini"], on: true)
         try await until("되돌아온다") { plop.word?.text == "AI 를 하나는 골라 주세요." }
-        #expect(plop.settings.engines.value?.roles[.work]?.isEmpty == false)
+        #expect(plop.settings.engines.value?.roles[.work]?.count == 1)
     }
 
     @Test func a_forgotten_fact_can_be_taken_back_before_it_is_sent() async throws {

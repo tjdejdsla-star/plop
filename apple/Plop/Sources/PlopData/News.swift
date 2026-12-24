@@ -156,6 +156,8 @@ public struct Todo: Readable, Identifiable {
     public var from: String?
     public var isDone: Bool
     public var isCheck: Bool
+    /// 시안 가운데 하나를 고르는 것. 내 차례의 카드에서 고른다.
+    public var isDraft: Bool
     public var at: Date?
     public var due: String?
     public var job: Int?
@@ -168,6 +170,7 @@ public struct Todo: Readable, Identifiable {
         from = json["from"].line
         isDone = json["done"].on
         isCheck = (json["kind"].text ?? "check") == "check"
+        isDraft = json["drafts"].on
         at = Date(day: json["day"].text, time: json["at"].text)
         due = json["due"].line
         job = json["job"].ref

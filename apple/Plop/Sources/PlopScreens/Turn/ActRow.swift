@@ -61,6 +61,7 @@ struct ActRow: View {
             WordButton(item.label, step: pick(.sub, .plain), weight: .semibold, tone: CardInk.mute, number: item.key, action: item.run)
                 // 손 닿는 자리는 넓게 두고, 줄의 높이는 옆 단추에 맞춘다
                 .padding(.vertical, pick(0, -2))
+                .padding(.trailing, 10)
         }
     }
 

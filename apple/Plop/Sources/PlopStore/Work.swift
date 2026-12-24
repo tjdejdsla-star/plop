@@ -120,6 +120,16 @@ extension Plop {
             { [weak self] isDone in if isDone, done { self?.cheers += 1 } })
     }
 
+    public func rename(_ todo: Todo, _ title: String) {
+        act(
+            API.rename(todo: todo.id, title),
+            guess { world in
+                if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].title = title }
+            })
+    }
+
+    public func drop(_ todo: Todo) { act(API.drop(todo: todo.id), guess { world in world.todos.removeAll { $0.id == todo.id } }) }
+
     public func reply(to news: News, option: Int) { act(API.reply(message: news.id, option: option), guess { $0.answered(news.id) }) }
     public func reply(to news: News, _ text: String) { act(API.reply(message: news.id, text), guess { $0.answered(news.id) }) }
 

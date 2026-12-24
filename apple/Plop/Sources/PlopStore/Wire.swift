@@ -70,6 +70,28 @@ extension Fault {
         }
     }
 
+    /// 파일을 가져오지 못한 까닭. 다시 눌러 될 일인지 사람이 알게.
+    public nonisolated var fileLine: String {
+        switch self {
+        case .away: onPhone(say("지금은 Mac 에 닿지 않아요")) ?? line
+        case .slow: say("받는 중에 연결이 끊겼어요. 다시 눌러 주세요")
+        case .refused(404, _), .refused(410, _): say("파일이 없어요. 옮겨졌거나 지워졌어요")
+        case .refused(413, _): onPhone(say("파일이 너무 커서 앱에서 못 열어요. Mac 에서 열어 주세요")) ?? say("파일이 너무 커서 앱에서 못 열어요")
+        case .refused(401, _), .refused(403, _): say("이 파일을 열 권한이 없어요")
+        case .refused(_, let said) where !said.isEmpty: said
+        case .refused, .garbled: say("파일을 받지 못했어요. 잠시 뒤에 다시 해 주세요")
+        case .unpaired: line
+        }
+    }
+
+    private nonisolated func onPhone(_ words: String) -> String? {
+        #if os(iOS)
+        words
+        #else
+        nil
+        #endif
+    }
+
     /// 다시 이어지면 될 일인가. 아니면 본체가 정말로 안 된다고 한 것이다.
     nonisolated var isPassing: Bool {
         switch self {

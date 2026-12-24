@@ -51,9 +51,9 @@ struct FarStage: View {
         HStack(spacing: 4) {
             FarTap(say("뒤로")) { leave?() } label: { Glyph(.back, 19, .medium).frame(width: 44, height: 44) }
                 .buttonStyle(PressStyle())
-            Text(say("Mac 화면")).type(.plain, .semibold).foregroundStyle(Tone.strong).fixedSize().accessibilityAddTraits(.isHeader)
+            Text(say("Mac 화면")).far(16, .semibold).foregroundStyle(Tone.strong).fixedSize().accessibilityAddTraits(.isHeader)
             Text(sight.hint ?? sight.making)
-                .type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, 8)
+                .far(14).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, 8)
                 .opacity(sight.hint == nil && sight.making.isEmpty ? 0 : 1)
                 .animation(calm ? nil : .easeOut(duration: 0.2), value: sight.hint)
                 .accessibilityAddTraits(.updatesFrequently)
@@ -83,6 +83,21 @@ struct FarStage: View {
             .pickerStyle(.inline)
         } label: { Glyph(.dots, 15, .medium).foregroundStyle(Tone.strong).frame(width: 40, height: 40).contentShape(Rectangle()) }
             .accessibilityLabel(say("더 보기"))
+    }
+}
+
+extension View {
+    /// 이 화면의 글씨. 설정한 글자 크기를 따라 1.3배까지만 자란다: 화면이 설 자리를 남겨야 한다.
+    func far(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(FarType(size: size, weight: weight)) }
+}
+
+private struct FarType: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @ScaledMetric(relativeTo: .body) private var one: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * min(one, 1.3), weight: weight)).tracking(size >= 16 && weight == .semibold ? -0.3 : 0)
     }
 }
 

@@ -219,7 +219,7 @@ private struct TrustRow: View {
 
     var body: some View {
         Row(name, sub: source.name, action: { isAsking = true })
-            .confirm($isAsking, say("‘\(name)’에서 온 신호도 다음부터 먼저 물어볼까요?"), yes: say("빼기")) { plop.trust(who, in: source.id, false) }
+            .confirm($isAsking, say("‘\(name)’ 빼기"), about: say("다음부터는 이곳에서 온 신호도 먼저 물어요."), yes: say("빼기")) { plop.trust(who, in: source.id, false) }
     }
 
     private var name: String { who == "*" ? say("모든 곳") : who }
