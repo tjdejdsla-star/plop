@@ -34,10 +34,13 @@ public enum Engine: String, CaseIterable, Sendable {
 public struct EngineDot: View {
     private let engine: Engine
     private let side: CGFloat
+    private let isFlat: Bool
 
-    public init(_ engine: Engine, side: CGFloat = 7) {
+    /// `isFlat` 은 반사 없이. 계정 줄의 큰 점만 이렇다.
+    public init(_ engine: Engine, side: CGFloat = 7, isFlat: Bool = false) {
         self.engine = engine
         self.side = side
+        self.isFlat = isFlat
     }
 
     public var body: some View {
@@ -48,8 +51,25 @@ public struct EngineDot: View {
             }
         }
         .frame(width: side, height: side)
+        .overlay { if engine != .auto, !isFlat { Sheen() } }
         .accessibilityElement()
         .accessibilityLabel(engine.name)
+    }
+}
+
+/// 채운 점 위에 얹는 반사. 위가 밝고 아래가 조금 어둡다. `Circle().fill(…).overlay { Sheen() }`
+public struct Sheen: View {
+    public init() {}
+
+    public var body: some View {
+        Circle()
+            .fill(LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.32), location: 0), .init(color: .white.opacity(0), location: 0.28),
+                    .init(color: .black.opacity(0), location: 0.72), .init(color: .black.opacity(0.15), location: 1),
+                ], startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

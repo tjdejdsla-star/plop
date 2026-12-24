@@ -58,25 +58,31 @@ extension API {
 
     public static let google = Query<GoogleBook>(get("/internal/direct/state"))
     public enum GoogleAct: Sendable {
-        case join([String])
         case register(JSON)
-        case first(String), leave(String)
+        case first(String), leave(String), rename(String, String)
         case cancel, forget
     }
-    /// 이 컴퓨터 앞에서만 받는다. 로그인을 시작하면 브라우저로 열 주소가 온다.
-    public static func google(_ act: GoogleAct) -> Query<URL?> {
+    /// 이 컴퓨터 앞에서만 받는다.
+    public static func google(_ act: GoogleAct) -> Call {
         let body: JSON =
             switch act {
-            case .join(let services): ["action": "connect", "services": .array(services.map(JSON.string)), "label": ""]
             case .register(let file): ["action": "register", "desktop": file]
             case .first(let id): ["action": "default", "uid": .string(id)]
             case .leave(let id): ["action": "disconnect", "uid": .string(id)]
+            case .rename(let id, let label): ["action": "rename", "uid": .string(id), "label": .string(label)]
             case .cancel: ["action": "cancel"]
             case .forget: ["action": "forget"]
             }
+        return direct(body)
+    }
+    /// 로그인을 시작한다. 브라우저로 열 주소가 온다.
+    public static func joinGoogle(label: String, services: [String]) -> Query<GoogleDoor> {
+        Query(direct(["action": "connect", "services": .array(services.map(JSON.string)), "label": .string(label)]))
+    }
+    private static func direct(_ body: JSON) -> Call {
         var call = post("/internal/direct", body, patience: 40)
         call.headers["x-plop-settings"] = "direct"
-        return Query(call) { $0["url"].text.flatMap(URL.init) }
+        return call
     }
 
     public static let netGate = Query<NetGate>(get("/settings/proxy"))
@@ -122,6 +128,8 @@ extension API {
     public static let services = Query<[Service]>.list(get("/controls"), at: "controls")
     public static func press(service: String, _ act: String) -> Call { post("/controls/\(escape(service))/\(escape(act))") }
     public static func watch(service: String, _ on: Bool) -> Call { post("/controls/\(escape(service))/watch", ["on": .bool(on)]) }
+    /// 꺼졌을 때 알리기만 할지, 맡길지 물을지.
+    public static func watch(service: String, asks: Bool) -> Call { post("/controls/\(escape(service))/watch", ["do": .string(asks ? "ask" : "notify")]) }
 
     /// 처음 안내를 다시 보인다.
     public static let resetFirstRun = post("/firstrun/reset")

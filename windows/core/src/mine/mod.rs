@@ -1,4 +1,4 @@
-//! 내가 확인할 것(server/server.py 의 /mine): 끝난 일이 남긴 확인 부탁을 확인했다고 하거나 거둔다.
+//! 내가 확인할 것(server/server.py 의 /mine): 끝난 일이 남긴 확인 부탁을 확인했다고 하거나, 제목을 고치거나, 거둔다.
 use crate::prelude::*;
 use crate::turn;
 
@@ -9,9 +9,24 @@ fn found(s: &Store, name: &str) -> Result<i64, Bad> {
     row.map(|r| r.i("id")).ok_or_else(|| Bad::new(404, "확인할 것을 찾지 못했어요."))
 }
 
+/// 제목은 여든 글자까지. 빈 제목으로는 바꾸지 않는다.
+fn rename(s: &Store, id: i64, title: &str) -> Res {
+    let title = head(title.trim(), 80);
+    if title.is_empty() {
+        return bad(400, "제목을 적어 주세요.");
+    }
+    s.x("UPDATE mine SET title=? WHERE id=?", (title, id));
+    s.changed();
+    ok()
+}
+
 fn check(app: &A, rq: &Rq) -> Res {
     let id = found(&app.store, rq.s(0))?;
-    let Some(done) = rq.json()?["done"].as_bool() else {
+    let body = rq.json()?;
+    if let Some(title) = body["title"].as_str() {
+        return rename(&app.store, id, title);
+    }
+    let Some(done) = body["done"].as_bool() else {
         return bad(400, "done 은 true 또는 false 여야 해요.");
     };
     app.store.set_mine(id, done);
@@ -57,6 +72,8 @@ mod tests {
             s.x("UPDATE mine SET due=? WHERE id=?", (due, id));
             assert_eq!(s.mine_list()[0]["due"], want);
         }
+        assert!(rename(&s, id, " 간판 고르기 ").is_ok() && rename(&s, id, "  ").is_err());
+        assert_eq!(s.one("SELECT title FROM mine WHERE id=?", [id]).unwrap().s("title"), "간판 고르기");
         s.x("UPDATE mine SET status='handed' WHERE id=?", [id]);
         assert_eq!(found(&s, &id.to_string()).unwrap_err().code, 404);
         assert_eq!(found(&s, "문서").unwrap_err().code, 404);

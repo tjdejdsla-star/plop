@@ -86,7 +86,9 @@ private struct PlanBody: View {
     let revised: () -> Void
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var isBusy = false
+    @Environment(\.leave) private var leave
+    /// 지금 누른 단추.
+    @State private var pressing: String?
 
     var body: some View {
         if plan.isThinking {
@@ -127,7 +129,7 @@ private struct PlanBody: View {
             }
             if let check = plan.check { Text(check).type(.sub).foregroundStyle(Tone.muted) }
             if let why = plan.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
-            if let prompt = plan.prompt { Fold(say("plop 이 쓸 지시 보기")) { Text(prompt).type(.value).foregroundStyle(Tone.muted).textSelection(.enabled) } }
+            if let prompt = plan.prompt { PlanPrompt(text: prompt) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -139,7 +141,7 @@ private struct PlanBody: View {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     ForEach(Array(plan.acts.filter { $0.id != "drop" }.enumerated().reversed()), id: \.element.id) { i, act in
-                        GlassButton(act.label, nil, i == 0 ? .main : .plain, size: .mid, wide: true) { press(act) }
+                        GlassButton(pressing == act.id ? say("하는 중") : act.label, nil, i == 0 ? .main : .plain, size: .mid, wide: true) { press(act) }
                     }
                 }
                 if let drop = plan.acts.first(where: { $0.id == "drop" }) {
@@ -149,24 +151,31 @@ private struct PlanBody: View {
                     .buttonStyle(DimStyle())
                 }
             }
-            .disabled(isBusy)
-            Rows {
-                SayLine(say("다르게 말하기"), say("다시 짜 달라기")) { words in
-                    guard await plop.revise(plan: plan.id, words) != nil else { return false }
-                    revised()
-                    return true
-                }
+            .disabled(pressing != nil)
+            SayLine(say("다르게 말하기"), say("다시 짜 달라기"), isPill: true) { words in
+                guard await plop.revise(plan: plan.id, words) != nil else { return false }
+                revised()
+                return true
             }
         }
     }
 
     private func press(_ act: Need.Act) {
-        isBusy = true
+        pressing = act.id
         Task {
-            if let answer = await plop.press(plan: plan.id, act) {
-                if let addon = answer.addon { go(.addon(addon)) } else if act.id == "drop" { go(.auto(.addons)) }
-            }
-            isBusy = false
+            if let answer = await plop.press(plan: plan.id, act) { close(answer.addon, act) }
+            pressing = nil
+        }
+    }
+
+    /// 아이폰은 목록으로 돌아가 새 줄을 잠깐 밝히고, 목록이 늘 곁에 있는 Mac 은 붙인 것을 연다.
+    private func close(_ addon: String?, _ act: Need.Act) {
+        guard addon != nil || act.id == "drop" else { return }
+        if !isMac, let leave {
+            plop.auto.arrived = addon
+            leave()
+        } else {
+            go(addon.map { .addon($0) } ?? .auto(.addons))
         }
     }
 
@@ -177,6 +186,34 @@ private struct PlanBody: View {
             GlassButton(say("만드는 일 보기"), nil, .main, size: .big, wide: true) { go(.job(job)) }
         } else {
             Hint(say("그만둔 계획이에요"))
+        }
+    }
+}
+
+/// 때마다 AI 가 받을 지시. 접어 둔다.
+private struct PlanPrompt: View {
+    let text: String
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+                HStack(spacing: 4) {
+                    Text(isOpen ? say("plop 이 쓸 지시 접기") : say("plop 이 쓸 지시 보기")).type(.sub, .medium).foregroundStyle(Tone.muted)
+                    Glyph(.down, 10, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
+                }
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .feel(isOpen)
+            if isOpen {
+                Text(text).type(.value).foregroundStyle(Tone.muted).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(Tone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .transition(.opacity)
+            }
         }
     }
 }

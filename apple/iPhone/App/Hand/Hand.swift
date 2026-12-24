@@ -16,10 +16,12 @@ struct Hand {
     /// 하지 못한 까닭. 화면에 그대로 보인다.
     struct Cannot: Error {
         var say: String
+        /// 이 아이폰이 허용하지 않아서다. 설정을 여는 단추를 함께 보인다.
+        var isDenied = false
 
-        init(_ say: String) { self.say = say }
+        init(_ say: String, isDenied: Bool = false) { (self.say, self.isDenied) = (say, isDenied) }
 
-        static func denied(_ what: String) -> Cannot { Cannot(PlopScreens.say("plop 의 \(what) 허용이 꺼져 있어요. 설정 › 앱 › plop 에서 켤 수 있어요")) }
+        static func denied(_ what: String) -> Cannot { Cannot(PlopScreens.say("\(what) 권한이 없어요. 설정 > plop 에서 허용해 주세요"), isDenied: true) }
     }
 
     let plop: Plop
@@ -31,7 +33,11 @@ struct Hand {
             plop.finish(turn, op: op, data: done.data, did: done.say)
             return nil
         } catch {
-            return (error as? Cannot)?.say ?? say("하지 못했어요. 다시 눌러 주세요")
+            let why = error as? Cannot
+            if let why, why.isDenied {
+                plop.tell(why.say, say("설정 열기")) { URL(string: UIApplication.openSettingsURLString).map { UIApplication.shared.open($0) } }
+            }
+            return why?.say ?? say("하지 못했어요. 다시 눌러 주세요")
         }
     }
 
@@ -49,7 +55,7 @@ struct Hand {
         case "message.compose": try await Letter().message(wish)
         case "mail.compose": try await Letter().mail(wish)
         case "shortcut.run": try await Letter.shortcut(wish)
-        default: throw Cannot(say("이 판의 plop 이 아직 모르는 일이에요. 앱을 업데이트해 주세요"))
+        default: throw Cannot(say("아직 아이폰에서 할 수 없는 일이에요"))
         }
     }
 }

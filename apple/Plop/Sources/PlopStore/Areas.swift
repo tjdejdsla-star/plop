@@ -74,6 +74,8 @@ import PlopData
     public private(set) var bookings: [Booking] = []
     /// 새로 온 신호의 수.
     public private(set) var fresh = 0
+    /// 방금 붙인 기능. 목록이 그 줄을 잠깐 밝히고 비운다.
+    public var arrived: String?
     public let addons: Shelf<[Addon]>
     public let signals: Shelf<SignalPage>
     /// plop 의 AI 를 빌려 쓰는 다른 프로그램들.
@@ -121,7 +123,7 @@ import PlopData
     public let phones: Shelf<Phones>
     public let update: Shelf<Update>
     public let sheets: Shelf<[Sheet]>
-    public let accounts: Shelf<[Account]>
+    public let accounts: Shelf<AccountBook>
     public let otherAIs: Shelf<[OtherAI]>
     public let me: Shelf<AboutMe>
     /// 이 Mac 에 열려 있는 권한. 폰에서는 받지 못한다.

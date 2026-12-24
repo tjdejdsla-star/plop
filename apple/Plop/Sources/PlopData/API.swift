@@ -104,6 +104,7 @@ extension API {
     }
 
     public static func check(todo: Int, done: Bool) -> Call { post("/mine/m\(todo)", ["done": .bool(done)]) }
+    public static func rename(todo: Int, _ title: String) -> Call { post("/mine/m\(todo)", ["title": .string(title)]) }
     public static func drop(todo: Int) -> Call { post("/mine/m\(todo)/drop") }
 
     public static func reply(message: Int, _ text: String) -> Call { post("/msg/\(message)/reply", ["text": .string(text)]) }

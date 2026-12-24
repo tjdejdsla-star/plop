@@ -26,8 +26,8 @@
   "plop 에게 “매일 7시에 날씨 알려 줘”처럼 말하면 생겨요": "Tell plop something like “Tell me the weather at 7 every day”",
   "plop 에게 짜 달라기": "Ask plop to plan it",
   "plop 이 쓸 지시 보기": "See the instructions plop will use",
+  "plop 이 쓸 지시 접기": "Hide the instructions plop will use",
   "plop 이 짜는 중이에요": "plop is planning it",
-  "‘%@’에서 온 신호도 다음부터 먼저 물어볼까요?": "Ask first about signals from “%@” from now on?",
   "건너뛰었어요": "Skipped",
   "계속": "No limit",
   "고치기": "Edit",
@@ -164,6 +164,8 @@
   "컴퓨터가 꺼져 때를 놓치면 켜졌을 때 지금 할지 물어봐요": "If the computer is off at that time, plop asks whether to do it once it is back on",
   "컴퓨터가 꺼져 때를 놓치면, 한 번 할 일은 지금 할지 묻고 되풀이하는 일은 다음 차례에 해요": "If the computer is off at that time, one-time runs ask you and repeating ones wait for the next time",
   "켜 두기": "On",
+  "평균 %lld초": "%lld s on average",
+  "평균 1초 안": "under 1 s on average",
   "평일 아침 8시로 바꿔 줘": "Change it to 8 on weekday mornings",
   "평일 아침 9시에 깨진 시험이 있으면 까닭 찾아 고쳐 줘": "On weekdays at 9 AM, find out why any tests are broken and fix them",
   "평일 오후 5시에 오늘 온 메일 중 답해야 할 것만 추려 줘": "On weekdays at 5 PM, pick out today’s emails that need a reply",
@@ -172,5 +174,7 @@
   "한 번": "Once",
   "한 스레드에 이어서": "Keep one thread",
   "할 일": "What to do",
-  "했어요": "Done"
+  "했어요": "Done",
+  "‘%@’ 빼기": "Remove “%@”",
+  "다음부터는 이곳에서 온 신호도 먼저 물어요.": "From now on, signals from here ask you first."
 }

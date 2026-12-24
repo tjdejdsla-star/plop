@@ -25,6 +25,10 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case screen
     /// 메모의 "찾아 온 것" 아래에 전에 담은 것을 접어 두기.
     case tips
+    /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
+    case pass
+    /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
+    case models
 
     private static let chosen: Set<Self> = []
 

@@ -55,7 +55,7 @@ import PlopLink
         let new = await line.computer
         road.keep(line, for: new.id)
         hasLeft = false
-        computers.add(Computer(id: new.id, name: new.name))
+        computers.add(Computer(id: new.id, name: new.name, family: new.family))
     }
 
     /// 짝을 끊는다. 열쇠부터 지워서, 하다가 앱이 닫혀도 되살아나지 않는다.

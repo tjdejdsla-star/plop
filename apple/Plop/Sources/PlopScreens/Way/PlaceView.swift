@@ -18,6 +18,7 @@ public struct PlaceView: View {
         switch place {
         case .home: HomeView()
         case .turns: TurnsView()
+        case .todo(let id): TodoView(id)
         case .record: RecordView()
         case .bench: BenchView()
         case .thread(let id, let at): ThreadView(id, at: at)

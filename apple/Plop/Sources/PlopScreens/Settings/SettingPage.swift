@@ -202,14 +202,17 @@ struct SettingHint: View {
 struct SettingFold<Content: View>: View {
     private let title: String
     private let names: [String]
+    private let isNear: Bool
     private let content: Content
     @Environment(\.settingAt) private var at
     @State private var opened: Bool?
 
     /// `holding` 은 안에 든 줄들의 `here` 이름. 찾아서 온 줄이 이 안의 것이면 펼친 채로 연다.
-    init(_ title: String = say("더 보기"), holding names: [String] = [], @ViewBuilder content: () -> Content) {
+    /// `isNear` 는 이름 없는 묶음이 바로 아래에 올 때. 이름이 있는 묶음이 오면 끈다.
+    init(_ title: String = say("더 보기"), holding names: [String] = [], isNear: Bool = true, @ViewBuilder content: () -> Content) {
         self.title = title
         self.names = names
+        self.isNear = isNear
         self.content = content()
     }
 
@@ -229,6 +232,7 @@ struct SettingFold<Content: View>: View {
             .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
             .padding(.horizontal, pick(2, 0))
             .padding(.top, pick(4, 12))
+            .padding(.bottom, isMac && isOpen && isNear ? 8 - SettingGap.between : 0)
             if isOpen { content.transition(.opacity) }
         }
     }

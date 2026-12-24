@@ -32,7 +32,7 @@ struct MacNews: View {
         case .idle:
             LongRow(say("가장 새 판이에요"), say("지금 판 \(now)")) { look(updater) }
         case .looking:
-            LongRow(say("새 판이 있는지 보고 있어요"), say("지금 판 \(now)")) { PlopDesign.Mark.running }
+            LongRow(say("새 판이 있는지 보고 있어요"), say("지금 판 \(now)")) { Wheel() }
         case .found(let new):
             LongRow(say("새 판이 나왔어요"), say("지금 판 \(now) · 새 판 \(new.version.description)")) {
                 GlassButton(say("올리기"), nil, .main, size: .small) { Task { await updater.take() } }
@@ -43,7 +43,7 @@ struct MacNews: View {
                 Text(part.formatted(.percent.precision(.fractionLength(0)))).type(.sub).foregroundStyle(Tone.muted).monospacedDigit()
             }
         case .swapping(let new):
-            LongRow(say("새 판 \(new.version.description) 으로 바꾸고 있어요"), say("곧 앱이 다시 켜져요")) { PlopDesign.Mark.running }
+            LongRow(say("새 판 \(new.version.description) 으로 바꾸고 있어요"), say("곧 앱이 다시 켜져요")) { Wheel() }
         case .failed(let line):
             LongRow(say("업데이트하지 못했어요"), line) { look(updater) }
         }

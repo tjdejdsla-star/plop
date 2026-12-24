@@ -72,7 +72,7 @@ private struct JoinLine: View {
         VStack(alignment: .leading, spacing: 0) {
             LongRow(name, joining?.isReady == true ? say("이어졌어요") : about) {
                 if isBusy {
-                    PlopDesign.Mark.running
+                    Wheel()
                 } else if joining == nil {
                     GlassButton(say("잇기"), size: .small, action: join).accessibilityLabel(say("\(name) 잇기"))
                 }
@@ -143,7 +143,7 @@ private struct ChatLine: View {
             LongRow(name, line) {
                 switch bot.state {
                 case .linked: Knob(say("\(name) 쓰기"), Binding { bot.isOn } set: { plop.set(messenger: kind, on: $0) })
-                case .waiting: PlopDesign.Mark.running
+                case .waiting: Wheel()
                 case .none: GlassButton(isOpen ? say("접기") : say("잇기"), size: .small) { isOpen.toggle() }.accessibilityLabel(say("\(name) 잇기"))
                 }
             }

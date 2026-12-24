@@ -13,6 +13,8 @@ public nonisolated enum Place: Hashable, Sendable {
     case home
     /// 답을 기다리는 것 모두.
     case turns
+    /// 확인할 것 하나.
+    case todo(Int)
     /// 지난 대화.
     case record
     /// 스레드가 모두 있는 작업실.
@@ -130,6 +132,7 @@ nonisolated extension Place {
         switch name {
         case "thread":
             if let number { self = .thread(number, at: asked) } else if rest == "new" { self = .newThread(project: asked) } else { return nil }
+        case "todo": guard let number else { return nil }; self = .todo(number)
         case "job": guard let number else { return nil }; self = .job(number)
         case "seat": guard let number else { return nil }; self = .seat(number, again: asked == "1")
         case "result": guard let number else { return nil }; self = .result(number)
@@ -170,6 +173,7 @@ nonisolated extension Place {
         switch self {
         case .thread(let id, let at): "thread/\(id)" + Self.asking("at", at)
         case .newThread(let project): "thread/new" + Self.asking("project", project)
+        case .todo(let id): "todo/\(id)"
         case .job(let id): "job/\(id)"
         case .seat(let id, let again): "seat/\(id)" + (again ? "?again=1" : "")
         case .result(let id): "result/\(id)"

@@ -7,7 +7,7 @@ final class Letter: NSObject, MFMessageComposeViewControllerDelegate, MFMailComp
     private var done: CheckedContinuation<String, Never>?
 
     func message(_ wish: Wish) async throws -> Hand.Done {
-        guard MFMessageComposeViewController.canSendText() else { throw Hand.Cannot(say("이 기기에서는 문자를 보낼 수 없어요")) }
+        guard MFMessageComposeViewController.canSendText() else { throw Hand.Cannot(say("이 아이폰에서는 문자를 보낼 수 없어요")) }
         let view = MFMessageComposeViewController()
         view.recipients = wish.list("to")
         view.body = wish["body"]
@@ -26,7 +26,7 @@ final class Letter: NSObject, MFMessageComposeViewControllerDelegate, MFMailComp
         view.mailComposeDelegate = self
         switch try await show(view) {
         case "sent": return .init(say("메일을 보냈어요"), ["result": "sent"])
-        case "saved": return .init(say("메일을 임시 보관함에 두었어요"), ["result": "saved"])
+        case "saved": return .init(say("메일을 임시 저장했어요"), ["result": "saved"])
         default: throw Hand.Cannot(say("메일을 보내지 않았어요"))
         }
     }
@@ -37,23 +37,23 @@ final class Letter: NSObject, MFMessageComposeViewControllerDelegate, MFMailComp
         link.scheme = "mailto"
         link.path = wish.list("to").joined(separator: ",")
         link.queryItems = [URLQueryItem(name: "subject", value: wish["subject"] ?? ""), URLQueryItem(name: "body", value: wish["body"] ?? "")]
-        guard let url = link.url, await UIApplication.shared.open(url) else { throw Hand.Cannot(say("이 기기에서는 메일을 보낼 수 없어요")) }
-        return .init(say("메일 앱에 글을 채워 열었어요"), ["result": "opened"])
+        guard let url = link.url, await UIApplication.shared.open(url) else { throw Hand.Cannot(say("이 아이폰에서는 메일을 보낼 수 없어요")) }
+        return .init(say("메일 앱에 내용을 채워 열었어요"), ["result": "opened"])
     }
 
     static func shortcut(_ wish: Wish) async throws -> Hand.Done {
-        guard let name = wish["name"], var link = URLComponents(string: "shortcuts://run-shortcut") else { throw Hand.Cannot(say("어떤 단축어인지 적혀 있지 않아요")) }
+        guard let name = wish["name"], var link = URLComponents(string: "shortcuts://run-shortcut") else { throw Hand.Cannot(say("어떤 단축어인지 알 수 없어요")) }
         link.queryItems = [URLQueryItem(name: "name", value: name)]
         if let input = wish["input"] { link.queryItems? += [URLQueryItem(name: "input", value: "text"), URLQueryItem(name: "text", value: input)] }
         guard let url = link.url, await UIApplication.shared.open(url) else { throw Hand.Cannot(say("단축어 앱을 열지 못했어요")) }
-        return .init(say("‘\(name)’ 단축어를 열었어요"), ["result": "opened"])
+        return .init(say("‘\(name)’ 단축어를 실행했어요"), ["result": "opened"])
     }
 
     // MARK: 창
 
     private func show(_ view: UIViewController) async throws -> String {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-        guard var top = scene?.keyWindow?.rootViewController else { throw Hand.Cannot(say("쓰는 창을 열지 못했어요")) }
+        guard var top = scene?.keyWindow?.rootViewController else { throw Hand.Cannot(say("작성 창을 띄우지 못했어요")) }
         while let next = top.presentedViewController { top = next }
         return await withCheckedContinuation { waiting in
             done = waiting

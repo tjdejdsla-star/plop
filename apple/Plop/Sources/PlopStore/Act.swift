@@ -49,6 +49,10 @@ extension Plop {
     @discardableResult
     func act(_ call: Call, _ covers: Cover...) -> Task<Bool, Never> { act(call) { echo in covers.forEach { $0(echo != nil) } } }
 
+    /// 본체가 말하지 않으면 `done` 을 띄운다.
+    @discardableResult
+    func act(_ call: Call, done: String?, _ covers: Cover...) -> Task<Bool, Never> { act(call, saying: done) { echo in covers.forEach { $0(echo != nil) } } }
+
     /// 보내고 답을 듣는다. 안 됐으면 `heard` 에 nil 이 간다.
     /// 본체의 답에 든 말과 되돌리기는 여기서 알림이 된다. `saying` 과 `undo` 는 본체가 말하지 않았을 때의 것이다.
     /// 스위치처럼 누른 것이 그 자리에 바로 보이면 `isSeen` 으로 본체의 말을 삼킨다. 그때 `saying` 이 있으면 그것만 말한다.

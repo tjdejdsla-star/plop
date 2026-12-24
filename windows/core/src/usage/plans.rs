@@ -68,6 +68,9 @@ fn plan(app: &A, e: &E, usage: &Value, week: f64) -> Option<Value> {
         Auth::Local => ("local", pc!("내 PC")),
     };
     let mut d = json!({"ai": e.name(), "name": e.label(), "kind": kind, "state": "ok", "windows": [], "plan": word});
+    if let Some(until) = engines::resting(app, e.name()) {
+        d["cool"] = json!(iso(until)); // 한도에 닿아 쉰다
+    }
     if kind != "sub" {
         let (tokens, cost) = runs::spent(app, e.name(), if kind == "key" { month_start() } else { week });
         if tokens == 0 && usage["enginesWeek"][e.name()].is_null() {
