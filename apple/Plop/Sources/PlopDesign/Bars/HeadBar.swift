@@ -68,7 +68,8 @@ private struct Veil: View {
                 haze
             }
         }
-        .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+        // 글자판 뒤까지 늘이면 비탈이 그만큼 길어져, 칸 위의 한 줄이 목록의 글과 겹쳐 보인다
+        .ignoresSafeArea(isOverTabs ? .container : .all, edges: edge == .top ? .top : .bottom)
         .allowsHitTesting(false)
     }
 

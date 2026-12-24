@@ -51,7 +51,7 @@ public struct Editor: View {
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
                 // 아이폰의 굵은 커서와 첫 글자가 겹치지 않게 살짝 민다
-                Group { if let size { Text(hint).type(size) } else { Text(hint).type(step) } }.foregroundStyle(Tone.hint).lineLimit(1).padding(.leading, pick(0, 2))
+                Group { if let size { Text(hint).type(size) } else { Text(hint).type(step) } }.foregroundStyle(Tone.hint).lineLimit(lines.lowerBound).padding(.leading, pick(0, 2))
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }

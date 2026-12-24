@@ -46,7 +46,7 @@ private struct AddonPage: View {
             if addon.canRun || addon.isBusy {
                 SettingGroup(icons: true) {
                     Row(say("지금 하기"), .play, action: { plop.press(addon: addon.id, .run) }) {
-                        if addon.isBusy { PlopDesign.Mark.running }
+                        if addon.isBusy { ProgressView().controlSize(.small).tint(Tone.faint) }
                     }
                     .disabled(addon.isBusy)
                 }

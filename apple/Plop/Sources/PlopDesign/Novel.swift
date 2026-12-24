@@ -29,6 +29,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case kin
     /// 예약 카드에 지난번에 안 된 것과 지금 하는 중인 것까지 보이기.
     case health
+    /// 아이폰의 지켜보기에서 묻지 않고 맡길 곳을 손수 더하기. 지금은 물어 온 카드에서 허락할 때만 는다.
+    case trust
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
