@@ -163,6 +163,7 @@ struct AccountFace<Dot: View>: View {
         .frame(minHeight: pick(line == nil ? 44 : 56, 60))
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(alias.map { "\(title), \($0)" } ?? title)
     }
 
     @ViewBuilder private var acts: some View {
