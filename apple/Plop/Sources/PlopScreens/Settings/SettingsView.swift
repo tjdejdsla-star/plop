@@ -11,7 +11,7 @@ public struct SettingsView: View {
         if width == .compact {
             SettingsHome()
         } else {
-            SettingView(.ai)
+            SettingView(.permission)
         }
     }
 }
@@ -28,7 +28,7 @@ public struct SettingView: View {
     }
 
     public var body: some View {
-        SettingsFrame(.settings(page)) { chosen.environment(\.settingAt, at).id(at) }
+        SettingsFrame(.settings(page, at: at)) { chosen.environment(\.settingAt, at).id(at) }
     }
 
     /// 쪽마다 파일 하나(`Settings/<이름>Page.swift`).
@@ -59,6 +59,8 @@ struct SettingsFrame<Page: View>: View {
     private let place: Place
     private let page: Page
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.leave) private var leave
+    @Environment(\.go) private var go
 
     init(_ place: Place, @ViewBuilder page: () -> Page) {
         self.place = place
@@ -66,14 +68,19 @@ struct SettingsFrame<Page: View>: View {
     }
 
     var body: some View {
-        if width == .compact {
-            page
-        } else {
-            HStack(spacing: 0) {
-                SettingsSide(chosen: place).frame(width: 236).background(Tone.side)
-                Rectangle().fill(Tone.line).frame(width: 1).ignoresSafeArea()
-                page.frame(maxWidth: .infinity)
+        let parent = place.settingParent
+        Group {
+            if width == .compact {
+                page
+            } else {
+                HStack(spacing: 0) {
+                    SettingsSide(chosen: place.settingRoot).frame(width: 236).background(Tone.side)
+                    Rectangle().fill(Tone.line).frame(width: 1).ignoresSafeArea()
+                    // 목록과 나란한 칸에는 쌓인 화면이 없다. 돌아갈 데를 이 쪽이 안다
+                    page.frame(maxWidth: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } } ?? leave)
+                }
             }
         }
+        .environment(\.settingBack, parent?.settingTitle ?? say("설정"))
     }
 }

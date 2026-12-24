@@ -75,18 +75,18 @@ import Foundation
 }
 
 private nonisolated extension Place {
-    /// 어느 줄까지 내려가 있는지만 다르면 같은 화면이다.
+    /// 어느 줄까지 내려가 있는지만 다르면 같은 화면이다. 설정의 한 겹 아래 쪽은 따로 쌓인다.
     func isSame(as other: Place) -> Bool {
         switch (self, other) {
         case (.thread(let a, _), .thread(let b, _)): a == b
-        case (.settings(let a, _), .settings(let b, _)): a == b
+        case (.settings(let a, _), .settings(let b, _)): a == b && settingInner == other.settingInner
         default: self == other
         }
     }
 
     var points: Bool {
         switch self {
-        case .thread(_, let at), .settings(_, let at): at != nil
+        case .thread(_, let at), .settings(_, let at): at != nil && settingInner == nil
         default: false
         }
     }

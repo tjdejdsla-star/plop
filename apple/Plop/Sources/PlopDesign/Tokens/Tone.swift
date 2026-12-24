@@ -58,6 +58,8 @@ public nonisolated enum Tone {
     public static let turnInk = Color(Shade.color(0x1D1909, 0x1D1909))
     /// 묻지 않고 다 하는 가장 넓은 권한의 방패. 켜 둔 것을 잊지 않게 이것만 색이 있다.
     public static let free = Color.orange
+    /// 되돌리기 어려운 것을 하는 글 단추(지우기, 연결 끊기).
+    public static let danger = Color.red
     /// 프로젝트 방에서 스레드 이름.
     public static let thread = Color(Shade.color(0x2F6FDB, 0x8AB4F8))
 }

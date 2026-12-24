@@ -40,7 +40,7 @@ private struct AskHelp: View {
                 Field($text, say("plop 쓰는 법을 물어보세요"), done: send)
                 GlassButton(.send, say("묻기"), .main, size: .small, action: send).disabled(said.isEmpty)
             }
-            .padding(.horizontal, Space.card)
+            .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
         }
     }

@@ -50,7 +50,7 @@ struct FormCard<Fields: View>: View {
                 GlassButton(yes, nil, .main, size: .small, action: press).disabled(!isReady || isBusy)
             }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
         .onSubmit { if isReady, !isBusy { press() } }
     }

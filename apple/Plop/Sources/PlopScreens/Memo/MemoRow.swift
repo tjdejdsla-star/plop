@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 메모 한 줄: 작은 그림이나 갈래, 이름과 한 줄, 끝에 알림과 고정.
+/// 메모 한 줄: 이름과 한 줄 생각, 붙인 사진, 오른쪽 끝에 알릴 날과 지금 어떤지.
 struct MemoRow: View {
     let memo: Memo
     let hand: Hand
@@ -16,11 +16,24 @@ struct MemoRow: View {
         if hand.deed(on: memo.id) == .rename {
             RenameField(memo.title, done: hand.drop) { plop.rename(memo: memo.id, $0) }
         } else {
-            Row(memo.title, sub: sub, chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { lead } tail: { tail }
-                .heldMenu { MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups }
+            RowButton(chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { face }
+                .heldMenu { menu }
                 .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
                 .slides(.leading) { pin }
                 .slides(.trailing) { put }
+        }
+    }
+
+    private var face: some View {
+        MemoLine(title: memo.title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
+            if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
+            if let day { Text(day).type(.tag).foregroundStyle(Tone.faint).fixedSize() }
+        } tail: {
+            if let picked = hand.picked {
+                PickMark(on: picked.contains(memo.id))
+            } else {
+                MemoDot(memo: memo).frame(width: 14, height: 22)
+            }
         }
     }
 
@@ -33,20 +46,11 @@ struct MemoRow: View {
         return memo.applied?.summary ?? memo.line ?? memo.source
     }
 
-    @ViewBuilder private var lead: some View {
-        if let picked = hand.picked { PickMark(on: picked.contains(memo.id)) } else { MemoFace(memo: memo) }
-    }
+    private var day: String? { memo.reminder.map { $0.day(in: plop) } }
 
-    private var tail: some View {
-        HStack(spacing: Space.small) {
-            if memo.reminder != nil { Glyph(.bell, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("알려 드리기로 했어요")) }
-            if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
-            if memo.state == .reading {
-                PlopDesign.Mark.running
-            } else if memo.isFresh {
-                PlopDesign.Mark.fresh.accessibilityLabel(say("새로 적어 둔 생각이 있어요"))
-            }
-        }
+    private var menu: [[MenuItem]] {
+        MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups
+            + [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [memo.id] }]]
     }
 
     private var pin: some View {
@@ -57,41 +61,83 @@ struct MemoRow: View {
     }
 
     @ViewBuilder private var put: some View {
+        Button { plop.delete(memos: [memo.id]) } label: { Label(say("삭제"), systemImage: "trash") }.tint(Color(white: 0.24))
         if memo.state == .folded {
-            Button { plop.press(memo: memo.id, .unfold) } label: { Label(say("다시 담기"), systemImage: "arrow.uturn.backward") }.tint(Color(white: 0.4))
-        } else {
+            Button { plop.press(memo: memo.id, .unfold) } label: { Label(say("다시 담기"), systemImage: "tray.and.arrow.up") }.tint(Color(white: 0.4))
+        } else if memo.state != .applied {
             Button { plop.fold(memos: [memo.id]) } label: { Label(say("보관"), systemImage: "archivebox") }.tint(Color(white: 0.4))
         }
-        Button { plop.delete(memos: [memo.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+        if let url = memo.url { Button { open(url) } label: { Label(say("원본"), systemImage: "arrow.up.right") }.tint(Color(white: 0.55)) }
     }
 }
 
-/// 줄 앞의 네모: 그림이 있으면 그림, 없으면 갈래의 그림.
-struct MemoFace: View {
-    private let icon: Icon
-    private let picture: String?
-    @State private var isLost = false
-
-    init(icon: Icon, picture: String?) {
-        self.icon = icon
-        self.picture = picture
-    }
-
-    init(memo: Memo) {
-        self.init(icon: memo.kind.icon, picture: memo.files.first { $0.kind == .image }?.media?.path)
-    }
+/// 메모 목록의 줄 모양. 글은 왼쪽 끝에서 시작하고 표시는 오른쪽 끝에 둔다.
+struct MemoLine<Note: View, Tail: View>: View {
+    let title: String
+    let sub: String?
+    var pictures: [String] = []
+    @ViewBuilder let note: Note
+    @ViewBuilder let tail: Tail
 
     var body: some View {
-        if let picture, !isLost {
-            Photo(picture, width: side, height: side, radius: Round.small) { isLost = true }
-        } else {
-            Glyph(icon, pick(14, 17)).foregroundStyle(Tone.muted)
-                .frame(width: side, height: side)
-                .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
+        HStack(alignment: .top, spacing: Space.small) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+                    Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    note
+                }
+                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(2) }
+                if !pictures.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(pictures.prefix(4), id: \.self) { Photo($0, width: 40, height: 40, radius: 8) {} }
+                        if pictures.count > 4 { Text("+\(pictures.count - 4)").type(.tag).foregroundStyle(Tone.faint) }
+                    }
+                    .padding(.top, 5)
+                }
+            }
+            tail
         }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, pick(10, Space.medium))
+        .padding(.vertical, 8)
+        .frame(minHeight: sub == nil ? Extent.row : Extent.rowTall, alignment: .leading)
     }
+}
 
-    private let side: CGFloat = pick(34, 40)
+/// 지금 어떤 메모인지: 먼저 꺼낸 것은 채운 점, 읽는 중은 숨 쉬는 회색 점, 새 생각이 있으면 고리.
+struct MemoDot: View {
+    let memo: Memo
+    /// 묶음의 줄에서는 담아 둔 것도 작은 점으로 세어 보인다.
+    var keepsPlace = false
+    @State private var isDim = false
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    var body: some View {
+        ZStack {
+            if memo.state == .out {
+                Circle().fill(Tone.strong).accessibilityLabel(say("plop 의 제안"))
+            } else if memo.state == .reading {
+                Circle().fill(Tone.faint).opacity(isDim ? 0.35 : 1).accessibilityLabel(say("읽는 중"))
+                    .onAppear { if !calm { withAnimation(.easeInOut(duration: 1.1).repeatForever()) { isDim = true } } }
+            } else if memo.isFresh {
+                Circle().strokeBorder(Tone.strong, lineWidth: 1.75).accessibilityLabel(say("새 생각"))
+            } else if keepsPlace {
+                Circle().fill(Tone.faint.opacity(0.6)).frame(width: 5, height: 5).accessibilityHidden(true)
+            }
+        }
+        .frame(width: 9, height: 9)
+    }
+}
+
+extension Memo.Reminder {
+    /// 알릴 날의 짧은 말. 걸린 알림의 때를 고쳤을 수 있어 예약을 본다. 본체는 따로 정하지 않으면 내일 아침에 건다.
+    @MainActor func day(in plop: Plop) -> String {
+        guard let date = booking.flatMap({ id in plop.auto.bookings.first { $0.id == id } })?.nextAt, !Calendar.current.isDateInTomorrow(date) else {
+            return say("내일 알림")
+        }
+        if Calendar.current.isDateInToday(date) { return say("오늘 알림") }
+        return say("\(date.formatted(.dateTime.month(.wide).day())) 알림")
+    }
 }
 
 nonisolated extension Memo.Kind {
@@ -111,34 +157,35 @@ struct MemoMenu {
     let plop: Plop
     let open: OpenURLAction
     let rename: () -> Void
+    /// 이름만 고치는지 글까지 고치는지에 맞는 말.
+    var renames = say("이름 바꾸기")
     /// 옆에 판을 하나 더 띄워야 하는 것(알릴 때, 프로젝트).
     let ask: (Hand.Deed) -> Void
     /// 보관한 뒤에 갈 데(메모 화면에서 했을 때). 지운 것은 그 화면이 스스로 알아챈다.
     var gone: () -> Void = {}
 
-    var groups: [[MenuItem]] {
-        [
-            [
-                MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
-                MenuItem(say("이름 바꾸기"), .rename, action: rename),
-                MenuItem(say("프로젝트에 잇기"), .project) { ask(.move) },
-            ],
-            time + (memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? []) + look,
-            put,
-        ]
-    }
+    var groups: [[MenuItem]] { [use, change, put] }
 
     private var isLive: Bool { ![.applied, .folded].contains(memo.state) }
 
-    private var time: [MenuItem] {
-        guard isLive else { return [] }
-        return memo.reminder == nil
-            ? [MenuItem(say("나중에 알려 주기"), .bell) { ask(.later) }]
-            : [MenuItem(say("알림 빼기"), .mute) { plop.press(memo: memo.id, .unremind) }]
+    private var use: [MenuItem] {
+        guard isLive else { return memo.state == .applied ? [MenuItem(say("적용 되돌리기"), .undo) { plop.press(memo: memo.id, .unapply) }] : [] }
+        guard memo.state != .reading else { return [] }
+        let apply = memo.canApply ? [MenuItem(memo.act ?? say("적용하기"), .spark) { plop.tell(memo: API.apply(memo: memo.id)) }] : []
+        guard memo.reminder == nil else { return apply + [MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }] }
+        return apply + [
+            MenuItem(say("내일 알려 주기"), .bell) { plop.tell(memo: API.remind(memo: memo.id, "")) },
+            MenuItem(say("다른 때 알려 주기"), .calendar) { ask(.later) },
+        ]
     }
 
-    private var look: [MenuItem] {
-        isLive && memo.state != .reading ? [MenuItem(say("다시 읽어 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : []
+    private var change: [MenuItem] {
+        [
+            MenuItem(renames, .rename, action: rename),
+            MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
+            MenuItem(say("프로젝트에 잇기"), .project) { ask(.move) },
+        ] + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
+            + (memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? [])
     }
 
     private var put: [MenuItem] {
@@ -149,9 +196,14 @@ struct MemoMenu {
                     plop.fold(memos: [memo.id])
                     gone()
                 },
-            MenuItem(say("지우기"), .trash) { plop.delete(memos: [memo.id]) },
+            MenuItem(say("삭제"), .trash) { plop.delete(memos: [memo.id]) },
         ]
     }
+}
+
+extension Memo {
+    /// plop 이 할 수 있는 걸음이 있나. 내가 몸으로 할 일이면 알려 주기만 한다.
+    var canApply: Bool { !isMine && step != nil }
 }
 
 /// 메뉴에서 이어지는 판.
@@ -166,76 +218,5 @@ struct MemoPanel: View {
         case .move: ProjectMenu(now: memo.project) { plop.set(project: $0, memo: memo.id) }
         default: EmptyView()
         }
-    }
-}
-
-/// plop 이 먼저 해 보자고 하는 메모. 목록의 맨 위에서 그 자리에서 답한다.
-struct MemoOffer: View {
-    let memo: Memo
-    @Environment(\.go) private var go
-
-    var body: some View {
-        Card(pad: Space.large) {
-            VStack(alignment: .leading, spacing: Space.medium) {
-                Button { go(.memo(memo.id)) } label: {
-                    VStack(alignment: .leading, spacing: Space.tight) {
-                        Text(say("plop 의 제안")).type(.sub).foregroundStyle(Tone.faint)
-                        Text(memo.title).type(.row, .semibold).foregroundStyle(Tone.strong)
-                        if let line = memo.step ?? memo.line { Text(line).type(.sub).foregroundStyle(Tone.muted) }
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(DimStyle())
-                MemoActs(memo: memo, size: .small)
-            }
-        }
-    }
-}
-
-/// 지금 이 메모에 할 만한 것. 으뜸은 하나뿐이다.
-struct MemoActs: View {
-    let memo: Memo
-    var size: GlassButton.Size = .regular
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-    @State private var isTiming = false
-
-    var body: some View {
-        let items = items
-        if !items.isEmpty {
-            ActRow(items: items, size: size).popup($isTiming) { LaterMenu { plop.remind(memo: memo.id, at: $0) } }
-        }
-    }
-
-    private var items: [ActRow.Item] {
-        switch memo.state {
-        case .reading: []
-        case .folded: [.init(id: "keep", label: say("다시 담기"), role: .main) { plop.press(memo: memo.id, .unfold) }]
-        case .applied: done
-        case .kept, .out: fresh
-        }
-    }
-
-    private var done: [ActRow.Item] {
-        var out: [ActRow.Item] = [.init(id: "back", label: say("적용 되돌리기"), role: .side) { plop.press(memo: memo.id, .unapply) }]
-        if let thread = memo.thread { out.append(.init(id: "thread", label: say("스레드 보기"), role: .main) { go(.thread(thread)) }) }
-        return out
-    }
-
-    private var fresh: [ActRow.Item] {
-        var out: [ActRow.Item] = []
-        if memo.state == .out { out.append(.init(id: "later", label: say("나중에"), role: .side) { plop.press(memo: memo.id, .later) }) }
-        let canApply = !memo.isMine && memo.step != nil
-        if memo.reminder == nil {
-            out.append(.init(id: "remind", label: say("알려 주기"), role: canApply ? .near : .main) { isTiming = true })
-        } else {
-            out.append(.init(id: "unremind", label: say("알림 빼기"), role: .side) { plop.press(memo: memo.id, .unremind) })
-        }
-        if canApply {
-            out.append(.init(id: "apply", label: memo.act ?? say("적용하기"), role: .main) { plop.tell(memo: API.apply(memo: memo.id)) })
-        }
-        return out
     }
 }

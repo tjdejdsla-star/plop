@@ -100,7 +100,7 @@ private struct ToolLine: View {
                     ForEach(Array(log.enumerated()), id: \.offset) { Text($1).type(.sub).foregroundStyle(Tone.muted).textSelection(.enabled) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.card)
+                .padding(.horizontal, Space.row)
                 .padding(.bottom, Space.medium)
             }
         }
@@ -180,7 +180,7 @@ private struct NetField: View {
                 problem = await plop.set(netGate: text)
                 return problem == nil
             })
-            if let problem { Hint(problem, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
+            if let problem { Hint(problem, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
         }
     }
 }

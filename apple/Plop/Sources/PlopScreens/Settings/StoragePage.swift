@@ -16,7 +16,7 @@ struct StoragePage: View {
             BackupGroup()
             #if os(macOS)
             VStack(alignment: .leading, spacing: Space.small) {
-                SectionHead(say("옛 plop 에서 가져오기")).padding(.horizontal, Space.card)
+                SectionHead(say("옛 plop 에서 가져오기")).padding(.horizontal, Space.row)
                 MovingCard()
             }
             .here("moving")
@@ -39,7 +39,7 @@ private struct DiskGroup: View {
                 ShareBar(storage.used)
                 if storage.used > 0.95 { Hint(say("자리가 얼마 남지 않았어요. 모자라면 일이 도중에 멈춰요."), .info) }
             }
-            .padding(.horizontal, Space.card)
+            .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
             .accessibilityElement(children: .combine)
         }

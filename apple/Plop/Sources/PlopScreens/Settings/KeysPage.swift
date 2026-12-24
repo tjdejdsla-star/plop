@@ -75,7 +75,7 @@ private struct KeyLine: View {
                 FactLine(say("물어보기"), key.ask.name)
             }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.small)
     }
 
@@ -100,7 +100,7 @@ private struct KeyLine: View {
             if !key.hosts.contains(host) { plop.set(key: key.name, .hosts(key.hosts + [host])) }
             return true
         })
-        if isOdd { Hint(Self.odd, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
+        if isOdd { Hint(Self.odd, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
     }
 
     /// 고를 수 있는 한도. 다른 데서 정한 값도 그대로 보인다.
@@ -126,7 +126,7 @@ private struct KeyLine: View {
             .disabled(isTesting)
             if canWrite { GlassButton(say("지우기"), .trash, size: .small) { plop.remove(key: key.name) } }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
     }
 }
