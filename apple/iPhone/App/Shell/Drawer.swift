@@ -122,6 +122,8 @@ struct DrawerLayer: View {
         .allowsHitTesting(drawer.isOpen)
         .accessibilityElement(children: .contain)
         .accessibilityHidden(!drawer.isOpen)
+        // 밑의 화면은 가려 두어도 쌓인 화면(NavigationStack) 속 단추가 읽힌다
+        .accessibilityAddTraits(drawer.isOpen ? .isModal : [])
         .accessibilityAction(.escape) { drawer.close() }
         .onFrame(drawer.isMoving) { drawer.step($0.step) }
         .feel(drawer.ticks)
