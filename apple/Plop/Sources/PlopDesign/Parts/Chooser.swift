@@ -147,7 +147,7 @@ private struct Slide: ViewModifier {
                 .allowsHitTesting(false)
             }
             .transformPreference(SpotKey.self) { $0 = nil }
-        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.tile)
+        case .track: content.dropSelection(.horizontal, radius: pick(6, 100), tone: Tone.tile, isRaised: true)
         case .plate: content.dropSelection(.horizontal, radius: Round.small)
         }
     }

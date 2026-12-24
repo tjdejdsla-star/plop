@@ -72,7 +72,7 @@ private struct ArchiveRow: View {
 
     private var sub: String? {
         guard !Taste.isMac else { return chat.project }
-        let words = [chat.project, chat.updated.map { say("\(Moment.day($0)) 보관") }].compactMap(\.self)
+        let words = [chat.project, chat.updated.map { say("\(Moment.date($0)) 보관") }].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 

@@ -80,6 +80,6 @@ struct SettingsFrame<Page: View>: View {
                 }
             }
         }
-        .environment(\.settingBack, parent?.settingTitle ?? say("설정"))
+        .environment(\.settingBack, place.settingBack ?? say("설정"))
     }
 }
