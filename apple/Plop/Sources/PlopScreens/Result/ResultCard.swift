@@ -1,7 +1,6 @@
 import PlopData
 import PlopDesign
 import PlopStore
-import PlopText
 import SwiftUI
 
 /// 결과 한 장: 결론, 못 한 것, 미리보기, 파일, 원본에 들어갔는지, 다음 할 일, 맨 아래 걸린 시간. 대화와 결과 화면이 같은 것을 그린다.
@@ -33,15 +32,12 @@ public struct ResultCard: View {
         let foot = ResultFoot(finish: finish, outcome: outcome, isPage: isPage)
         VStack(alignment: .leading, spacing: 14) {
             ResultHead(finish: finish, thread: thread, isPage: isPage)
-            let isPicking = isPage && outcome?.drafts != nil
-            if !tiles.isEmpty, !isPicking { ShowStrip(shows: tiles) }
-            if !finish.preview.isEmpty, !isPage { preview }
-            if !rows.isEmpty, !isPicking { VStack(spacing: 6) { ForEach(rows) { $0 } } }
+            if !tiles.isEmpty { ShowStrip(shows: tiles) }
+            if !rows.isEmpty { VStack(spacing: 6) { ForEach(rows) { $0 } } }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
-            // 시안이 바로 아래에 펼쳐져 있으면 그것을 보러 가는 단추는 군더더기다
-            let next = isPicking ? finish.next.filter { if case .check = $0.act { false } else { true } } : finish.next
-            if !next.isEmpty { NextRow(finish: finish, next: next, thread: thread) }
-            if let closed = outcome?.closed?.text { Text(closed).type(.plain).foregroundStyle(CardInk.mute) }
+            if !finish.next.isEmpty { NextRow(finish: finish, next: finish.next, thread: thread) }
+            // 결과 화면에서는 아래의 한 줄이 말한다
+            if !isPage, let closed = outcome?.closed?.text { Text(closed).type(.plain).foregroundStyle(CardInk.mute) }
             if foot.isShown { foot }
         }
         .padding(EdgeInsets(top: 17, leading: 18, bottom: foot.isShown ? 6 : 18, trailing: 18))
@@ -50,36 +46,23 @@ public struct ResultCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// 카드에 바로 보일 것. 파일에만 이름이 적혀 있으면 옮겨 적는다. 문서는 아래 파일 줄에 놓인다.
+    /// 카드에 바로 보일 것. 파일에만 이름이 적혀 있으면 옮겨 적는다. 글은 결과 화면에서는 아래에 펼쳐진다.
     private var tiles: [Show] {
-        finish.shows.filter { $0.isPicture && $0.kind != .pdf }.map { show in
+        finish.shows.filter { $0.kind != .file && !(isPage && $0.kind == .doc) }.map { show in
             var show = show
             show.name = show.name ?? finish.files.first(where: show.holds)?.name
             return show
         }
     }
 
-    /// 그림이 없는 것과 파일은 줄로. 위에 그림으로 보인 것은 다시 적지 않는다.
+    /// 나머지는 파일 줄로. 위에 보인 것은 다시 적지 않는다.
     private var rows: [FileRow] {
         let tiles = tiles
         let files = finish.files.filter { file in !tiles.contains { $0.holds(file) } }.map { file in
             FileRow(icon: file.kind.icon(file.name), name: file.name, show: Show(file) ?? finish.shows.first { $0.holds(file) })
         }
-        let rest = finish.shows.filter { show in
-            // 글은 결과 화면에 펼쳐지고, 카드에는 첫 줄들이 보인다
-            !tiles.contains { $0.id == show.id } && !finish.files.contains(where: show.holds) && !(show.kind == .doc && (isPage || !finish.preview.isEmpty))
-        }
+        let rest = finish.shows.filter { show in show.kind == .file && !finish.files.contains(where: show.holds) }
         return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, show: $0) }
-    }
-
-    private var preview: some View {
-        let text = finish.preview.joined(separator: "\n")
-        return Snippet(Writing(Commas.table(text) ?? text), lines: 8) {
-            go(finish.shows.first { $0.kind == .doc }.map(Place.show) ?? .result(finish.job))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
-        .background(CardInk.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -91,8 +74,6 @@ private struct ResultHead: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.openURL) private var link
-    @State private var more = false
-    @State private var other = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -107,27 +88,28 @@ private struct ResultHead: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .popup($other) { RetryMenu(job: finish.job) }
     }
 
     private var dots: some View {
-        Button { more.toggle() } label: {
+        Menu { MenuLines(menu) } label: {
             Glyph(.dots, pick(13.5, 15), .medium).foregroundStyle(CardInk.mute).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(DimStyle())
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
         .accessibilityLabel(say("더 보기"))
         .padding(.vertical, -12)
         .padding(.trailing, -13)
-        .popup($more) { MenuList(menu) }
     }
 
     private var menu: [[MenuItem]] {
-        let hand = NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other)
+        let hand = NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link)
         let size = plop.work.outcome(of: finish.job)?.size
-        let look = isPage ? [] : [MenuItem(say("크게 보기"), .widen) { go(.result(finish.job)) }]
+        let look = isPage ? [] : [MenuItem(say("크게 보기")) { go(.result(finish.job)) }]
         return [
-            look + (size.map { size in [MenuItem(say("바뀐 것 보기"), .text, sub: size.line) { go(.changes(finish.job)) }] } ?? []),
-            finish.more.map { next in MenuItem(next.label, next.act.icon) { _ = hand(next) } },
+            finish.more.map { next in MenuItem(next.label) { _ = hand(next) } },
+            look + (size.map { size in [MenuItem(say("바뀐 것 보기"), sub: size.line) { go(.changes(finish.job)) }] } ?? []),
         ]
     }
 }
@@ -167,22 +149,20 @@ private nonisolated extension Show {
 nonisolated extension Show.Kind {
     var icon: Icon {
         switch self {
-        case .page: .web
+        case .page: .page
         case .image, .pair: .photo
-        case .video: .film
+        case .video: .video
         case .audio: .wave
-        case .pdf: .rich
-        case .doc: .text
-        case .file: .file
+        case .pdf, .doc, .file: .text
         }
     }
 
-    /// 표와 글은 본체가 그냥 파일이라고 알리므로 이름의 끝을 보고 안다.
+    /// 표와 코드는 본체가 글이나 그냥 파일이라고 알리므로 이름의 끝을 보고 안다.
     func icon(_ name: String?) -> Icon {
-        guard self == .file else { return icon }
+        guard self == .file || self == .doc else { return icon }
         return switch name?.split(separator: ".").last?.lowercased() {
-        case "xlsx", "xls", "numbers": .table
-        case "docx", "doc", "rtf": .text
+        case "csv", "tsv", "xlsx", "xls", "numbers": .table
+        case "js", "ts", "css", "py", "swift", "sh", "json": .code
         default: icon
         }
     }
@@ -207,6 +187,8 @@ struct LineRow: View {
     let line: Finish.Line
     let job: Int
     let thread: Int?
+    /// 눌러 두고 본체의 답을 기다린다.
+    @State private var isBusy = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
@@ -226,10 +208,21 @@ struct LineRow: View {
             }
             if let sub = line.line { Text(sub).type(.plain).foregroundStyle(CardInk.mute).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
             if line.acts.count > 1 {
-                ActRow(items: line.acts.enumerated().map { i, act in
-                    .init(id: act.id, label: act.label, role: i == 0 ? .main : act.isOnce ? .near : .side) { press(act) }
-                }).padding(.top, 5)
+                // 버리는 것은 으뜸이 되지 않는다
+                let lead = line.acts.first { $0.id != "drop" }?.id
+                ActRow(items: line.acts.map { act in .init(id: act.id, label: act.label, role: act.id == lead ? .main : .side) { press(act) } }).padding(.top, 5)
             }
+        }
+        .opacity(isBusy ? 0.45 : 1)
+        .allowsHitTesting(!isBusy)
+        .animation(Move.small, value: isBusy)
+        .onChange(of: line) { isBusy = false }
+        .onChange(of: plop.word) { _, word in if word?.kind == .fault { isBusy = false } }
+        .task(id: isBusy) {
+            guard isBusy else { return }
+            // 본체가 받았는데 줄이 그대로면 다시 누를 수 있어야 한다
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { isBusy = false }
         }
     }
 
@@ -248,7 +241,11 @@ struct LineRow: View {
         return line.id.hasPrefix("merge") && line.state == .held ? (say("겹친 자리"), .clash(job)) : nil
     }
 
-    private func press(_ act: Need.Act) { if Press.take() { plop.press(act, job: job, thread: thread) } }
+    private func press(_ act: Need.Act) {
+        guard Press.take() else { return }
+        isBusy = true
+        plop.press(act, job: job, thread: thread)
+    }
 }
 
 /// 결과에서 이어서 할 것. 누른 것은 잠기고 "보냈어요"로 바뀐다.
@@ -259,26 +256,25 @@ private struct NextRow: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.openURL) private var link
-    @State private var sent: String?
-    @State private var other = false
+    /// 보낸 것들. 보낸 것만 잠기고 나머지는 그대로 누를 수 있다.
+    @State private var sent: Set<String> = []
 
     var body: some View {
         FlowRow(gap: Space.small, line: Space.small) {
             ForEach(next.prefix(3)) { next in
-                GlassButton(sent == next.id ? say("보냈어요") : next.label) { press(next) }.opacity(sent == next.id ? 0.5 : 1)
+                let isSent = sent.contains(next.id)
+                GlassButton(isSent ? say("보냈어요") : next.label) { press(next) }.disabled(isSent).opacity(isSent ? 0.5 : 1)
             }
         }
-        .disabled(sent != nil)
         // 본체가 받지 않았으면 다시 누를 수 있어야 한다
-        .onChange(of: plop.word) { _, word in if word?.kind == .fault { sent = nil } }
-        .popup($other) { RetryMenu(job: finish.job) }
+        .onChange(of: plop.word) { _, word in if word?.kind == .fault { sent = [] } }
     }
 
-    private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other) }
+    private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link) }
 
     private func press(_ next: Next) {
         guard Press.take() else { return }
-        if hand(next) { withAnimation(Move.small) { sent = next.id } }
+        if hand(next) { withAnimation(Move.small) { _ = sent.insert(next.id) } }
     }
 }
 
@@ -329,7 +325,7 @@ private struct ResultFoot: View {
     private var inside: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !rest.isEmpty { ShowStrip(shows: rest) }
-            if let process = finish.process { ProcessFace(process: process) }
+            if let process = finish.process { ProcessFace(process: process, job: finish.job) }
         }
     }
 }

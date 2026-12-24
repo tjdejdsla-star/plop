@@ -11,26 +11,41 @@ struct MyBubble: View {
     let chat: OpenChat
     let plop: Plop
     @Environment(\.go) private var go
+    @Environment(\.launch) private var launch
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 7) {
             if !said.media.isEmpty { Pictures(shows: said.media, side: .trailing) }
-            BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .leading) { isPicking in
-                VStack(alignment: .leading, spacing: 6) {
-                    if let quote = said.quote { QuoteLine(words: quote) }
-                    BubbleWords(text: said.text, isPicking: isPicking)
-                }
-                .minePlate()
+            if said.media.isEmpty || !said.text.isEmpty {
+                BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .leading) { MyWords(quote: said.quote, text: said.text).minePlate() }
             }
             if let memo = said.memo {
                 Button { go(.memo(memo)) } label: { TailNote(say("메모에서 시작했어요"), .memo) }.buttonStyle(.plain)
             }
-            MovedNote(said: said)
         }
         .padding(.leading, TalkSize.mine)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, -TalkSize.out)
+        .modifier(Rising(since: launch?.since(said.text)))
     }
+}
+
+/// 내 말풍선의 속: 답하려고 가리킨 말과 내가 쓴 글.
+struct MyWords: View {
+    let quote: String?
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let quote { QuoteLine(words: quote) }
+            BubbleWords(text: text.isEmpty ? say("첨부 전송됨") : text)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// 답 끝의 기억 줄을 글에서 떼어 단추와 함께 보이는 자리인가.
+    @Entry var tellsMemory = false
 }
 
 /// plop 의 말. 물방울 하나에 담긴 글.
@@ -44,8 +59,8 @@ struct PlopBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if !said.text.isEmpty || said.media.isEmpty {
-                BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) { isPicking in
-                    words(isPicking)
+                BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) {
+                    WithMemory(said: said, plop: plop) { words($0) }
                         .textLook(.talk)
                         .frame(minWidth: 36, alignment: .leading)
                         .padding(.horizontal, TalkSize.side)
@@ -59,9 +74,8 @@ struct PlopBubble: View {
                 // 물의 그림자가 다음 줄에 닿지 않게
                 .padding(.bottom, pick(0, 8))
             }
-            if !said.media.isEmpty { Pictures(shows: said.media, side: .leading) }
+            if !said.media.isEmpty { ShowStrip(shows: said.media).padding(.top, 5) }
             ReplyTail(said: said, isLast: chat.items.last?.id == id && chat.sending.isEmpty, again: again)
-            MovedNote(said: said)
         }
         .frame(maxWidth: Extent.reading, alignment: .leading)
     }
@@ -73,11 +87,9 @@ struct PlopBubble: View {
         return { BubbleHand(plop: plop, chat: chat, go: go).again(before) }
     }
 
-    @ViewBuilder private func words(_ isPicking: Bool) -> some View {
+    @ViewBuilder private func words(_ said: Item.Said) -> some View {
         if said.text.isEmpty, !said.isDone {
             ThinkingDots().frame(minHeight: 20)
-        } else if isPicking {
-            BubbleWords(text: said.text, isPicking: true)
         } else if let live = reading.live(said, id: id) {
             GrowingWords(live: live, text: said.text, isDone: said.isDone)
         } else {
@@ -144,73 +156,19 @@ struct GrowingWords: View {
     }
 }
 
-/// 보내는 중이거나 아직 못 보낸 내 말. 바로 보이고, 안 되면 그 아래에 까닭과 다시 하기.
-struct SendingBubble: View {
-    let sending: Sending
-    let plop: Plop
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Text(sending.line.text)
-                .type(.body)
-                .foregroundStyle(Tone.strong)
-                .minePlate()
-                .opacity(isSettled ? 1 : 0.6)
-                .animation(Move.small, value: isSettled)
-                .heldShape()
-                .heldMenu { groups }
-            if !sending.line.files.isEmpty { TailNote(say("붙인 것 \(sending.line.files.count)개"), .clip) }
-            under
-        }
-        .padding(.leading, pick(0, TalkSize.mine))
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, -TalkSize.out)
-    }
-
-    /// 하던 일을 바꾸려던 말. 막 끝나는 참이면 본체가 받지 않는다.
-    private var isChange: Bool { sending.line.change != nil }
-    private var isSettled: Bool { if case .sent = sending.state { true } else { false } }
-
-    @ViewBuilder private var under: some View {
-        switch sending.state {
-        case .failed(let why):
-            Button { plop.resend(sending.id, later: isChange) } label: {
-                VStack(alignment: .trailing, spacing: 2) {
-                    TailNote(isChange ? say("지금은 못 바꿔요 · 끝나면 이어서") : say("보내지 못했어요 · 다시"), .retry, tone: Tone.strong)
-                    Text(why).type(.sub).foregroundStyle(Tone.faint).multilineTextAlignment(.trailing)
-                }
-            }
-            .buttonStyle(.plain)
-        case .waiting where plop.reach != .live: TailNote(say("이어지면 보내요"), .history)
-        default: EmptyView()
-        }
-    }
-
-    private var groups: [[MenuItem]] {
-        var first = [MenuItem(say("복사"), .copy) { BubbleHand.copy(sending.line.text, plop) }]
-        guard case .failed = sending.state else { return [first] }
-        first.insert(MenuItem(say("다시 보내기"), .retry) { plop.resend(sending.id) }, at: 0)
-        let put = MenuItem(say("쓰는 칸으로 되돌리기"), .rename) {
-            sending.line.thread.map { plop.pens[.thread($0)].put(sending.line.text) }
-            plop.discard(sending.id)
-        }
-        return [first + [put], [MenuItem(say("지우기"), .trash) { plop.discard(sending.id) }]]
-    }
-}
-
 // MARK: 말풍선에 딸린 것
 
-/// 답하려고 가리킨 말 한두 줄.
+/// 답하려고 가리킨 말 한 줄.
 struct QuoteLine: View {
     let words: String
 
     var body: some View {
-        Text(words)
-            .type(.sub)
-            .foregroundStyle(Tone.muted)
-            .lineLimit(2)
-            .padding(.leading, 9)
-            .overlay(alignment: .leading) { Capsule().fill(Tone.trace).frame(width: 2) }
+        HStack(spacing: 7) {
+            Rectangle().fill(Tone.line).frame(width: 1.5, height: 14)
+            Text(words).type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(say("답장한 말, \(words)"))
     }
 }
 
@@ -235,12 +193,6 @@ struct TailNote: View {
         .frame(minHeight: Extent.touch * 0.7)
         .contentShape(Rectangle())
     }
-}
-
-struct MovedNote: View {
-    let said: Item.Said
-
-    var body: some View { if let to = said.movedTo { MovedLine(to: to, title: said.movedTitle).fixedSize(horizontal: false, vertical: true) } }
 }
 
 /// 말에 붙은 그림과 파일. 누르면 크게 본다.

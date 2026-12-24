@@ -20,7 +20,7 @@ public struct ChoiceLines<Value: Hashable>: View {
                 if one.value == chosen {
                     Label(one.title, systemImage: Icon.check.rawValue)
                 } else if let icon = one.icon {
-                    Label { Text(one.title) } icon: { icon.drawn }
+                    Label { Text(one.title) } icon: { icon.menuImage }
                 } else {
                     Text(one.title)
                 }
@@ -85,16 +85,5 @@ struct ChoiceWord: View {
             Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(Tone.faint)
         }
         .foregroundStyle(isStrong ? Tone.strong : Tone.muted)
-    }
-}
-
-private extension Icon {
-    /// 시스템의 메뉴는 화면에 그리는 것을 받지 않는다. 직접 그린 것은 그림 한 장으로 구워 준다.
-    var drawn: Image {
-        guard let vector = vector(filled: false) else { return Image(systemName: rawValue) }
-        let baker = ImageRenderer(content: VectorMark(vector: vector, side: 13, weight: .regular).foregroundStyle(.black))
-        baker.scale = 3
-        guard let sheet = baker.cgImage else { return Image(systemName: "bolt.shield") }
-        return Image(decorative: sheet, scale: 3).renderingMode(.template)
     }
 }

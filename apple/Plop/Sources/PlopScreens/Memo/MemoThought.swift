@@ -112,7 +112,7 @@ struct MemoTalk: View {
                 if memo.isStuck {
                     Text(say("곧 다시 볼게요")).type(.sub).foregroundStyle(Tone.faint)
                 } else if memo.isAnswering {
-                    ThinkingDots()
+                    Waits()
                 }
             }
         }

@@ -147,20 +147,39 @@ public struct Talk: Readable, Identifiable {
 
 /// 말을 어디로 보냈는지 정해지는 순간의 소식.
 public struct Route: Readable {
+    public enum To: String, Sendable {
+        /// 말로 답한다.
+        case talk
+        /// 말로 답하지 않고 일로 시작했다.
+        case work = "task"
+        /// 답도 하고 일도 한다.
+        case both = "mixed"
+        /// 아직 정하는 중.
+        case pending
+        case other
+    }
+
+    public var to: To
     /// 답할 자리.
     public var reply: Int?
-    /// 아직 정하는 중.
-    public var isPending: Bool
-    /// 말로 답하지 않고 일로 시작했다.
-    public var isWork: Bool
     public var jobs: [Int]
 
     public init?(_ json: JSON) {
         guard let to = json["to"].text else { return nil }
+        self.to = To(rawValue: to) ?? .other
         reply = json["reply_id"].int
-        isPending = to == "pending"
-        isWork = to == "task"
         jobs = json["jobs"].list.compactMap(\.ref)
+    }
+}
+
+/// 말이 간 곳을 대화에서 일로, 일에서 대화로 바꾼 뒤.
+public struct Turned: Readable {
+    /// 대화가 됐으면 답할 자리.
+    public var reply: Int?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        reply = json["talk"]["reply_id"].int
     }
 }
 
@@ -198,4 +217,9 @@ public struct OlderTalk: Readable {
 extension API {
     /// 이 말보다 앞의 말 예순 개.
     public static func talk(before id: Int) -> Query<OlderTalk> { Query(get("/talk", ["before": "\(id)"])) }
+
+    /// 일로 맡긴 말에 말로 답하게.
+    public static func answer(job: Int) -> Query<Turned> { Query(post("/reroute", ["job": .int(job), "to": "talk"])) }
+    /// 말로 답한 말을 일로 하게.
+    public static func work(talk: Int) -> Query<Turned> { Query(post("/reroute", ["talk": .int(talk), "to": "task"])) }
 }

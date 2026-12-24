@@ -22,8 +22,18 @@ import SwiftUI
     }
 
     /// 창 위에 뜨는 것.
-    enum Over: Equatable {
-        case find, keys, project
+    enum Over: Hashable {
+        case find, keys, project, late
+        /// 좁은 창에서 나란히 놓지 못한 살펴보기.
+        case aside
+        /// 쓰는 말을 어느 스레드들에 보낼지. isNew 면 새 스레드부터 적는다.
+        case scope(String, isNew: Bool)
+        /// 방에서 맡긴 요청 하나.
+        case receipt(Int, in: String)
+        /// 그 프로젝트의 메모.
+        case note(String)
+        /// 쓰던 말을 넓은 칸에서, 또는 보내기 전에 한눈에.
+        case wide(Target), look(Target)
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -91,11 +101,18 @@ import SwiftUI
     func go(_ place: Place) {
         switch place {
         case .room(let name, let part?):
-            // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
-            go(.room(name))
-            roomPart = RoomPart(part)
+            if let new = Over(part, of: name) {
+                over = new
+            } else {
+                // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
+                go(.room(name))
+                roomPart = RoomPart(part)
+            }
+        case .receipt(let id, let room): over = .receipt(id, in: room)
+        case .wide(let target): over = .wide(target)
+        case .look(let target): over = .look(target)
         case .search: over = .find
-        case .settings, .trash, .pair, .help: over = .settings(place)
+        case .settings, .trash, .archive, .pair, .help: over = .settings(place)
         case _ where place.isBeside:
             over = nil
             aside.open(place, thread, isDeeper: false)
@@ -155,6 +172,9 @@ import SwiftUI
         show(new)
     }
 
+    /// 그 프로젝트의 새 스레드를 적는 창. 고른 프로젝트가 없으면 프로젝트부터 만든다.
+    func start(in project: String?) { over = project.map { .scope($0, isNew: true) } ?? .project }
+
     /// 모든 스레드를 한 목록으로. 나무는 곁에 그대로 있다.
     func openAll() {
         over = nil
@@ -210,13 +230,13 @@ import SwiftUI
         keep()
     }
 
-    /// 보고 있던 스레드가 지워졌다. 옆의 탭을 보인다.
-    func skip(among rows: [Int]) {
+    /// 보고 있던 스레드가 지워졌다. 그 프로젝트의 방(room)을, 프로젝트가 없으면 옆의 탭을 보인다.
+    func skip(to room: String?, among rows: [Int]) {
         let ids = tabs.all.map(\.id)
         let at = thread.flatMap(ids.firstIndex) ?? 0
         let next = ids.indices.sorted { abs($0 - at) < abs($1 - at) }.map { ids[$0] }.first { rows.contains($0) }
         desk = nil
-        land(Scene(menu: scene.menu, list: scene.list, main: next.map { .thread($0) }))
+        land(Scene(menu: scene.menu, list: scene.list, main: room.map { .room($0) } ?? next.map { .thread($0) }))
     }
 
     func reopen() { if let id = tabs.reopen() { go(.thread(id)) } }
@@ -243,8 +263,6 @@ import SwiftUI
         keep()
     }
 
-    /// 하던 일을 치우고 목록만.
-    func leaveMain() { show(Scene(menu: scene.menu, list: scene.list)) }
     /// 그 메뉴의 목록에서 갈라진 목록을 떠난다.
     func leaveList() { show(Scene(menu: scene.menu, list: scene.menu.first, main: scene.main)) }
 
@@ -261,12 +279,32 @@ import SwiftUI
     func unfoldAside(isAsked: Bool = true) {
         guard isAsked else { return }
         (isQuiet, isListFirst) = (false, false)
-        aside.unfold(isTight: width < Fit.tight)
+        if width < Fit.tight { over = .aside } else { aside.unfold() }
     }
 
     func keep() {
         guard let kept else { return }
         Kept(tabs: tabs.all, scene: scene, desk: desk, isListOn: isListOn, isAsideOn: aside.isOn).write(to: kept)
+    }
+}
+
+extension Studio.Over {
+    /// 방의 갈래 가운데 창으로 뜨는 것.
+    init?(_ part: Place.Part, of room: String) {
+        switch part {
+        case .hand: self = .scope(room, isNew: false)
+        case .fresh: self = .scope(room, isNew: true)
+        case .note: self = .note(room)
+        case .threads, .files, .know, .setup: return nil
+        }
+    }
+
+    /// 이 창이 떠 있을 프로젝트.
+    var room: String? {
+        switch self {
+        case .scope(let name, _), .receipt(_, let name), .note(let name): name
+        default: nil
+        }
     }
 }
 
@@ -315,7 +353,15 @@ extension Place {
     /// 하던 일을 덮지 않고 곁에 두고 볼 것.
     var isBeside: Bool {
         switch self {
-        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job: true
+        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job, .seat: true
+        default: false
+        }
+    }
+
+    /// 쓰던 말을 그 창에서 펴는 것.
+    var isPen: Bool {
+        switch self {
+        case .wide, .look: true
         default: false
         }
     }

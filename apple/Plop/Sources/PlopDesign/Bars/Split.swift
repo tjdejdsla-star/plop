@@ -94,6 +94,7 @@ public struct DeskGrip: View {
             },
             drop: { from = nil }, reset: { change(nil) }, nudge: { change(width + $0) }, words: words
         )
+        .help(String(localized: "\(words) 조절 · 두 번 누르면 기본 너비", bundle: .module))
     }
 }
 

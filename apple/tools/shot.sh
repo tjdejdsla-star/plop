@@ -55,15 +55,18 @@ build() { # 받을곳
 each() { # 찍는함수 쪽…
     snap=$1
     shift
-    for page in ${*:-$every}; do
+    # shellcheck disable=SC2086
+    [ $# -gt 0 ] || set -- $every
+    for page; do
         for look in ${LOOK:-light dark}; do
-            file="$out/$(echo "$page" | tr '/?' '--')-$look${TEXT:+-$TEXT}${WORDS:+-$WORDS}.png"
+            file="$out/$(echo "$page" | tr '/? ' '---')-$look${TEXT:+-$TEXT}${WORDS:+-$WORDS}.png"
             $snap "$page" "$look" "$file" && echo "apple/$file"
         done
     done
 }
 
-args() { echo "-shot $1 -look $2 -text ${TEXT:-large} -size ${SIZE:-1180x800} -AppleLanguages (${WORDS:-ko}) $EXTRA"; }
+# 쪽의 이름에는 빈칸이 있을 수 있어(room/빵집 주문 페이지) 따로 준다
+args() { echo "-look $1 -text ${TEXT:-large} -size ${SIZE:-1180x800} -AppleLanguages (${WORDS:-ko}) $EXTRA"; }
 
 snap_mac() {
     log="build/shots/run.txt"
@@ -71,7 +74,7 @@ snap_mac() {
     lively=$LIVELY
     [ -z "$lively" ] && [ "$1" = home ] && lively=9
     # shellcheck disable=SC2046,SC2086
-    "$bin" $(args "$1" "$2") ${lively:+-lively $lively} > "$log" 2>&1 &
+    "$bin" -shot "$1" $(args "$2") ${lively:+-lively $lively} > "$log" 2>&1 &
     pid=$!
     tries=0
     until grep -q "^window" "$log" || [ $tries -gt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
@@ -86,7 +89,7 @@ snap_mac() {
 
 snap_phone() {
     # shellcheck disable=SC2046
-    sim 60 launch --terminate-running-process "$phone" "$id" $(args "$1" "$2") > /dev/null &&
+    sim 60 launch --terminate-running-process "$phone" "$id" -shot "$1" $(args "$2") > /dev/null &&
         sleep "${WAIT:-2}" && sim 30 io "$phone" screenshot --type=png "$3" > /dev/null 2>&1
 }
 

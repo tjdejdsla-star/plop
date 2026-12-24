@@ -63,6 +63,8 @@ import PlopData
     /// 프로젝트 방. 화면이 들고 있는 동안만 새것으로 맞춘다.
     public func room(_ name: String) -> Shelf<RoomPage> { nudges.shared(wire, API.room(name), on: ["inbox", "jobs", "done", "asks", "talk"]) }
     func reload(_ name: String) async { await (nudges.known(API.room(name).call) as Shelf<RoomPage>?)?.reload() }
+    /// 방에서 골라 맡긴 요청 하나.
+    public func receipt(_ id: Int, in project: String) -> Shelf<Receipt> { nudges.shared(wire, API.receipt(id, in: project), on: ["jobs", "done"]) }
     /// 더 오래된 것.
     public func older(_ name: String, than date: Date) async -> RoomPage? { try? await wire.ask(API.room(name, before: date)) }
 }

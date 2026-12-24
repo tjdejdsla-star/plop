@@ -1,6 +1,11 @@
 import Foundation
 
 extension API {
+    /// 이 기기에서 보고 있는지. `thread` 는 띄워 둔 스레드.
+    public static func presence(device: String, app: String, isSeen: Bool, thread: Int?) -> Call {
+        post("/presence", ["device": .string(device), "app": .string(app), "visible": .bool(isSeen), "thread": JSON(thread)])
+    }
+
     /// 실시간 현황을 밀어 넣어 달라는 부탁. 그 길이 없는 본체는 안 된다고 답한다.
     public static func live(token: Data, activity: String, isSandbox: Bool) -> Call {
         post(

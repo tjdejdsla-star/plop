@@ -16,19 +16,12 @@ struct Panel<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let title, let back {
-                    Button(action: back) {
-                        HStack(spacing: Space.small) {
-                            Glyph(.back, 12, .semibold).foregroundStyle(Tone.muted)
-                            Text(title).type(.row, .semibold).foregroundStyle(Tone.strong)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: Extent.touch + 4)
-                        .contentShape(Rectangle())
+                if let title {
+                    if let back {
+                        Button(action: back) { head(title, .back) }.buttonStyle(.plain).accessibilityLabel(say("뒤로, \(title)"))
+                    } else {
+                        head(title).accessibilityAddTraits(.isHeader)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(say("뒤로, \(title)"))
                 }
                 content
             }
@@ -38,6 +31,17 @@ struct Panel<Content: View>: View {
         .scrollIndicators(.never)
         .denseRows()
         .frame(width: 286)
+    }
+
+    private func head(_ title: String, _ icon: Icon? = nil) -> some View {
+        HStack(spacing: Space.small) {
+            if let icon { Glyph(icon, 12, .semibold).foregroundStyle(Tone.muted) }
+            Text(title).type(.row, .semibold).foregroundStyle(Tone.strong)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: Extent.touch + 4)
+        .contentShape(Rectangle())
     }
 }
 

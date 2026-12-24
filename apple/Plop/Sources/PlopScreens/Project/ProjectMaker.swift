@@ -4,7 +4,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 창 위에 뜨는 "새 프로젝트": 이름과 설명, 그리고 묶을 폴더나 저장소. 만든 이름을 알려 주고, 그만두면 nil.
+/// 창 위에 뜨는 "새 프로젝트": 이름과 설명. 만든 이름을 알려 주고, 그만두면 nil.
 public struct ProjectMaker: View {
     private let done: (String?) -> Void
     @Environment(Plop.self) private var plop
@@ -17,35 +17,20 @@ public struct ProjectMaker: View {
     public init(done: @escaping (String?) -> Void) { self.done = done }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            head
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    slot(say("이름")) { TextField(say("프로젝트 이름"), text: $name).focused($isTyping).onSubmit(make) }
-                    slot(say("설명")) { TextField(say("선택 사항"), text: $about, axis: .vertical).lineLimit(4...8) }
-                    if isTaken { Text(say("이미 사용 중인 프로젝트 이름")).type(14).foregroundStyle(Tone.muted) }
-                    GroundFold(ground: $ground) { if name.isEmpty { name = $0 } }
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 15)
+        SheetFrame(say("새 프로젝트"), isBusy: isBusy) { done(nil) } main: {
+            VStack(alignment: .leading, spacing: 16) {
+                slot(say("이름")) { TextField(say("프로젝트 이름"), text: $name).focused($isTyping).onSubmit(make) }
+                slot(say("설명")) { TextField(say("선택 사항"), text: $about, axis: .vertical).lineLimit(4...8) }
+                if isTaken { Text(say("이미 사용 중인 프로젝트 이름")).foregroundStyle(Tone.muted) }
+                if Novel.maker.isIn { GroundFold(ground: $ground) { if name.isEmpty { name = $0 } } }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: false, vertical: true)
-            foot
+        } foot: {
+            if isBusy, ground.kind == .gitHub { Text(say("받아 오고 있어요. 큰 저장소는 몇 분 걸려요")).type(13).foregroundStyle(Tone.faint) }
+            Spacer(minLength: 0)
+            DeskPill(say("취소"), isBig: true) { done(nil) }
+            DeskPill(say("만들기"), isMain: true, isBig: true, action: make).disabled(!isReady)
         }
-        .disabled(isBusy)
         .onAppear { isTyping = true }
-    }
-
-    private var head: some View {
-        HStack {
-            Text(say("새 프로젝트")).type(17, .semibold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Space.small)
-            if isBusy { PlopDesign.Mark.running }
-            DeskButton(.close, say("닫기"), size: 12) { done(nil) }
-        }
-        .padding(.horizontal, 20)
-        .deskHead(57)
     }
 
     private func slot(_ title: String, @ViewBuilder field: () -> some View) -> some View {
@@ -54,18 +39,6 @@ public struct ProjectMaker: View {
             field().textFieldStyle(.plain).type(15).foregroundStyle(Tone.text).padding(13)
                 .background(Tone.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
-    }
-
-    private var foot: some View {
-        HStack(spacing: 10) {
-            if isBusy, ground.kind == .gitHub { Text(say("받아 오고 있어요. 큰 저장소는 몇 분 걸려요")).type(13).foregroundStyle(Tone.faint) }
-            Spacer(minLength: 0)
-            DeskPill(say("취소")) { done(nil) }
-            DeskPill(say("만들기"), isMain: true, action: make).disabled(!isReady)
-        }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 20)
-        .overlay(alignment: .top) { Tone.line.frame(height: 1) }
     }
 
     private var said: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }

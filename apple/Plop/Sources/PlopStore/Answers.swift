@@ -7,7 +7,9 @@ extension Plop {
     @discardableResult
     public func press(_ act: Need.Act, on turn: Turn) -> Need.Act.Move? {
         guard case .call(let call) = act.move else { return act.move }
-        if let delay = act.delay { hold(call, delay, turn) } else { answer(call, turn) }
+        // 으뜸 단추와 고르기만 반갑다. 안 하겠다는 답에는 로고가 가만히 있는다
+        let isGood = turn.need.isChoice || act.id == turn.need.acts.first?.id
+        if let delay = act.delay { hold(call, delay, turn, isGood) } else { answer(call, turn, isGood) }
         return nil
     }
 
@@ -15,7 +17,7 @@ extension Plop {
     public func write(_ text: String, to turn: Turn) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let call = turn.need.write?.call(text) else { return }
-        answer(call, turn)
+        answer(call, turn, true)
     }
 
     /// X. 답하지 않고 내 차례에서 뺀다. 되돌릴 수 있다.
@@ -41,6 +43,7 @@ extension Plop {
             let done = echo.map { $0.decided ?? turns.compactMap(\.need.ask) } ?? []
             for (ask, cover) in gone { cover(ask.map(done.contains) ?? false) }
             guard echo != nil else { return }
+            if !done.isEmpty { self?.cheers += 1 }
             self?.tell(done.isEmpty ? say("이미 답한 것이에요") : say("\(done.count)개를 이번만 허용했어요"))
         }
     }
@@ -57,17 +60,21 @@ extension Plop {
 
     // MARK: 안쪽
 
-    private func answer(_ call: Call, _ turn: Turn) {
+    private func answer(_ call: Call, _ turn: Turn, _ isGood: Bool) {
         let gone = remove(turn, then: .working)
-        act(call, refresh: refresh(turn)) { gone($0 != nil) }
+        act(call, refresh: refresh(turn)) { [weak self] echo in
+            gone(echo != nil)
+            if echo != nil, isGood { self?.cheers += 1 }
+        }
     }
 
     /// 밖으로 보내는 것은 몇 초 뒤에 한다. 기다리지 않는 본체라면 보통 답처럼 카드를 거둔다.
-    private func hold(_ call: Call, _ delay: Int, _ turn: Turn) {
+    private func hold(_ call: Call, _ delay: Int, _ turn: Turn, _ isGood: Bool) {
         let guess = set(hold: Need.Hold(delay, undo: turn.need.ask.map(API.takeBack)), on: turn)
         act(call, refresh: refresh(turn)) { [weak self] echo in
             guess(false)
             guard let self, let echo else { return }
+            if isGood { cheers += 1 }
             (echo.hold.map { self.set(hold: $0, on: turn) } ?? remove(turn, then: .working))(true)
         }
     }

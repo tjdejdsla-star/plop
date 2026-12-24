@@ -34,8 +34,9 @@ import UIKit
     public init(in root: URL = .plop, close: @escaping () -> Void) { (self.root, self.close) = (root, close) }
 
     /// 갤러리에서 받은 것처럼 채운다.
-    init(given: String, links: [URL], files: [FileOnDisk], kind: Parcel.Kind, trouble: String? = nil) {
+    init(given: String, links: [URL], files: [FileOnDisk], kind: Parcel.Kind, note: String = "", trouble: String? = nil) {
         (root, close) = (.temporaryDirectory, {})
+        self.note = note
         (self.given, self.links, self.files, self.kind, self.trouble) = (given, links, files, kind, trouble)
         stage = .writing
     }
@@ -43,10 +44,10 @@ import UIKit
     public func take(_ items: [NSExtensionItem]) async {
         do throws(Errand.Trouble) { _ = try Errand(in: root) } catch { isAlone = error == .alone }
         await basket.take(items)
-        (given, links, files) = (basket.text.joined(separator: "\n"), basket.links, basket.files)
+        (links, files) = (basket.links, basket.files)
         trouble = basket.left.first
-        // 링크만 왔으면 두고 보려는 것일 때가 많다
-        if !links.isEmpty, files.isEmpty { kind = .memo }
+        // 링크는 메모로 담고, 글은 고쳐서 보낼 수 있게 칸에 넣는다
+        if !links.isEmpty, files.isEmpty { (kind, given) = (.memo, basket.text.joined(separator: "\n")) } else { note = basket.text.joined(separator: "\n") }
         stage = .writing
         for file in files { thumbs[file.url] = await Basket.thumb(file) }
     }
@@ -81,7 +82,7 @@ import UIKit
         case .sent: stage = .over(kind == .memo ? say("메모에 담았어요") : say("맡겼어요"))
         case .waiting: stage = .over(say("적어 두었어요. 컴퓨터에 닿으면 보낼게요"))
         }
-        try? await Task.sleep(for: .seconds(end == .waiting ? 1.8 : 0.9))
+        try? await Task.sleep(for: .seconds(end == .waiting ? 1.8 : 0.7))
         basket.clear()
         close()
     }

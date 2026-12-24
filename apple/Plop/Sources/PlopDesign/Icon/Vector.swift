@@ -40,6 +40,31 @@ nonisolated struct Vector: Sendable {
     }
 }
 
+extension Vector {
+    /// 메뉴의 글과 같은 색으로 칠해지는 그림 한 장. 속을 채우는 것에만 쓴다.
+    func image(_ side: CGFloat) -> Image {
+        let scale = side / natural
+        let size = CGSize(width: box.width * scale, height: box.height * scale)
+        let shape = path.applying(CGAffineTransform(scaleX: scale, y: scale)).cgPath
+        #if os(macOS)
+        let picture = NSImage(size: size, flipped: true) { _ in
+            guard let pen = NSGraphicsContext.current?.cgContext else { return false }
+            pen.addPath(shape)
+            pen.fillPath(using: .evenOdd)
+            return true
+        }
+        picture.isTemplate = true
+        return Image(nsImage: picture)
+        #else
+        let picture = UIGraphicsImageRenderer(size: size).image { pen in
+            pen.cgContext.addPath(shape)
+            pen.cgContext.fillPath(using: .evenOdd)
+        }
+        return Image(uiImage: picture.withRenderingMode(.alwaysTemplate))
+        #endif
+    }
+}
+
 struct VectorMark: View {
     let vector: Vector
     let side: CGFloat
@@ -140,8 +165,14 @@ nonisolated extension Vector {
         M0.75 2.5Q0.75 1.25 2 1.25L4.29 1.25L5.94 2.8L9 2.8Q10.25 2.8 10.25 4.05L10.25 8.5Q10.25 9.75 9 9.75\
         L2 9.75Q0.75 9.75 0.75 8.5Z
         """
+    /// Mac 은 크게 그리되 선은 그대로다.
+    private static let wideFolderLine = """
+        M0.75 2.5Q0.75 1.25 2 1.25L5.85 1.25L8.1 2.8L13 2.8Q14.25 2.8 14.25 4.05L14.25 12.5Q14.25 13.75 13 13.75\
+        L2 13.75Q0.75 13.75 0.75 12.5Z
+        """
+    private static let folderSide: CGFloat = pick(15, 11)
 
     /// 작성칸의 작업 폴더. AI 고리와 짝이라 선이 굵다.
-    static let folder = Vector(CGSize(width: 11, height: 11), at: 11, stroke: 1.5, folderLine)
-    static let folderFilled = Vector(CGSize(width: 11, height: 11), at: 11, folderLine)
+    static let folder = Vector(CGSize(width: folderSide, height: folderSide), at: folderSide, stroke: 1.5, pick(wideFolderLine, folderLine))
+    static let folderFilled = Vector(CGSize(width: folderSide, height: folderSide), at: folderSide, pick(wideFolderLine, folderLine))
 }

@@ -70,10 +70,10 @@ private struct SideRest: View {
     var body: some View {
         if let first = plop.home.firstRun, first.tasks.contains(where: { !first.done.contains($0) }) {
             DeskCap(say("처음 해 볼 것"))
-            if first.hasNoAI { FirstRow(name: say("AI 잇기"), icon: .spark) { go(.settings(.ai)) } }
+            if hasNoAI { joinAI }
             ForEach(first.tasks, id: \.self) { task in
                 FirstRow(name: Self.name(task), icon: Self.icon(task), isDone: first.done.contains(task)) { start(task) }
-                    .disabled(first.done.contains(task) || task != .phone && first.hasNoAI)
+                    .disabled(first.done.contains(task) || task != .phone && hasNoAI)
             }
             Button(say("그만 보기")) { plop.closeFirstRun() }
                 .buttonStyle(DimStyle()).type(13).foregroundStyle(Tone.muted).padding(.leading, 12).padding(.top, 8)
@@ -81,12 +81,20 @@ private struct SideRest: View {
             // 닿지 않을 때는 없는 것이 아니라 모르는 것이다
             Text(plop.reach == .live && plop.isTold ? say("다 확인했어요") : say("연결되면 보여 드려요")).type(14)
                 .foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 96)
+                .task { await plop.settings.engines.watch() }
+            if hasNoAI { joinAI.padding(.top, 14) }
         }
     }
 
+    private var hasNoAI: Bool { plop.home.firstRun?.hasNoAI ?? plop.settings.engines.value.map { !$0.all.contains(where: \.canWork) } ?? false }
+    private var joinAI: some View { FirstRow(name: say("AI 계정 연결하기"), icon: .newWho) { go(.settings(.ai)) } }
+
     private func start(_ task: FirstRun.Task) {
         switch task {
-        case .send: plop.pens[.home].put(say("일정을 정리하는 법 알려 줘"))
+        case .send:
+            let pen = plop.pens[.home]
+            if pen.text.isEmpty { pen.text = say("일정을 정리하는 법 알려 줘") }
+            pen.isTyping = true
         case .phone: go(.settings(.phones))
         case .schedule: go(.auto(.bookings))
         }

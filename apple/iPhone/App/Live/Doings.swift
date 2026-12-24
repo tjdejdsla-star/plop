@@ -101,7 +101,7 @@ actor Doings {
         guard let shown, let state, DoingState(last) == nil else { return }
         (self.shown, self.state) = (nil, nil)
         tokens?.cancel()
-        await Self.end(shown, saying: .over(last, after: state))
+        await Self.end(shown, saying: .over(after: state))
     }
 
     func rest() async {

@@ -30,6 +30,27 @@ import Testing
         #expect(plop.work.jobs.first?.phase == .asking)
     }
 
+    @Test func only_a_yes_that_went_through_is_cheered() async throws {
+        let (plop, fake) = try await joined(asks)
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.first), on: turn)
+        #expect(plop.cheers == 0)
+        try await until("받아들여진다") { plop.cheers == 1 }
+
+        let (other, deaf) = try await joined(asks)
+        deaf.refuse("/ask/7", 409, "이미 답했거나 없는 확인이에요.")
+        let same = try #require(other.work.turns.first)
+        other.press(try #require(same.need.acts.first), on: same)
+        try await until("되돌아온다") { other.work.count == 1 }
+        #expect(other.cheers == 0)
+
+        let (third, _) = try await joined(asks)
+        let no = try #require(third.work.turns.first)
+        third.press(try #require(no.need.acts.last), on: no)
+        await third.commit()
+        #expect(third.cheers == 0 && fake.calls(.post).count == 1)
+    }
+
     @Test func quick_presses_on_one_thing_arrive_in_order_and_others_do_not_wait() async throws {
         let (plop, fake) = try await joined([:])
         fake.slow(.milliseconds(60))

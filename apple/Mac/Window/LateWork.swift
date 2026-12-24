@@ -21,7 +21,7 @@ struct LateWork: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Button { studio.go(.record) } label: { Text(say("최근 활동")).type(12.5, .semibold).padding(.horizontal, 4).frame(height: 24) }
+                Button { studio.over = .late } label: { Text(say("최근 활동")).type(12.5, .semibold).padding(.horizontal, 4).frame(height: 24) }
                     .buttonStyle(DeskStyle(radius: 6, ink: Tone.text))
                 Button { terminal() } label: { Text(say("터미널")).padding(.horizontal, 4).frame(height: 24) }
                     .buttonStyle(DeskStyle(radius: 6))
@@ -38,13 +38,17 @@ struct LateWork: View {
         .padding(.bottom, isLow ? 9 : 16)
         .background(Tone.side)
         .overlay(alignment: .top) { Rectangle().fill(Tone.line).frame(height: 1) }
-        .onChange(of: plop.threads.board.rooms[studio.project(plop) ?? ""], initial: true) { _, all in
-            rows = Array((all ?? []).sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }.prefix(isLow ? 2 : 3))
-        }
+        .onChange(of: Seen(rows: plop.threads.bench.value, main: studio.scene.main), initial: true) { rows = Array(studio.late(plop).prefix(isLow ? 2 : 3)) }
     }
 
+    private struct Seen: Equatable {
+        let rows: [Bench]?
+        let main: Place?
+    }
+
+    /// 결과가 있으면 곁에 펴고, 없으면 그 스레드로.
     private func row(_ row: Bench) -> some View {
-        Button { if row.id == studio.thread, let job = row.job { go(.result(job)) } else { go(.thread(row.id)) } } label: {
+        Button { if let job = row.job { if !studio.look(at: .result(job), plop) { go(.result(job)) } } else { go(.thread(row.id)) } } label: {
             HStack(spacing: 11) {
                 Text(row.updated.map(Moment.time) ?? "").monospacedDigit().foregroundStyle(Tone.faint)
                 HStack(spacing: 6) {

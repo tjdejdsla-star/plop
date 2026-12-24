@@ -19,9 +19,9 @@ import Testing
         #expect(piles.lines.map(\.id) == ["2", "g"], "고정한 것이 맨 위에 온다")
     }
 
-    @Test func searching_shows_what_was_found_as_it_is() throws {
+    @Test func searching_keeps_the_same_shape() throws {
         let piles = MemoPiles(try #require(page), MemosView.Part.kept.holds, word: "빵")
-        #expect(piles.offers.isEmpty && piles.lines.map(\.id) == ["1", "3"])
+        #expect(piles.offers.isEmpty && piles.lines.map(\.id) == ["g"])
     }
 
     @Test func the_same_work_made_twice_is_shown_once_and_only_in_its_project() throws {

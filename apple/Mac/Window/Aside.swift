@@ -27,8 +27,6 @@ import SwiftUI
 
     /// 스레드와 방의 옆에 펴 두나. 닫으면 다시 열 때까지 어느 스레드에서도 닫혀 있다.
     private(set) var isOn: Bool
-    /// 좁은 창에서 하던 일을 덮고 있나.
-    private(set) var isOver = false
     /// 지금 살펴보는 스레드의 것. 결과가 새로 오면 바뀐다.
     var latest: Latest?
     private var looks: [Int: Look] = [:]
@@ -44,8 +42,8 @@ import SwiftUI
         return looks[thread] ?? Look()
     }
 
-    func unfold(isTight: Bool) { if isTight { isOver = true } else { isOn = true } }
-    func fold() { (isOn, isOver, loose) = (isOver && isOn, false, []) }
+    func unfold() { isOn = true }
+    func fold() { (isOn, loose) = (false, []) }
 
     /// 방에서 살펴볼 스레드. 고른 것이 없거나 사라졌으면 결과가 있는 첫 줄.
     func subject(in room: String, _ rows: [Bench]) -> Int? {
@@ -92,7 +90,7 @@ import SwiftUI
     }
 
     /// 하던 일이 바뀌면 그 옆에 연 것도 치운다.
-    func clear() { (loose, isOver) = ([], false) }
+    func clear() { loose = [] }
 
     /// 갈래에 이미 있는 것이면 위에 또 열지 않는다.
     private func part(for place: Place, _ thread: Int) -> Part? {

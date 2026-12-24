@@ -2,7 +2,7 @@ import PlopDesign
 import SwiftUI
 
 /// 아이폰에서 화면의 이름이 놓이는 꼴. Mac 은 모두 칸의 머리에 그린다.
-public enum LeafLook: Sendable {
+public enum LeafLook: Sendable, Equatable {
     /// 내용의 첫머리에 큰 이름. 굴려서 사라지면 위 막대 가운데에 작게 나온다.
     case page
     /// 위 막대 가운데에 늘 작게. 이름보다 내용이 먼저인 첫 화면들.
@@ -13,6 +13,8 @@ public enum LeafLook: Sendable {
     case side
     /// 이름 없이 단추만. 맨 위에 찾는 칸이 있는 화면.
     case bare
+    /// 크게 보는 화면. 두 줄짜리 이름이 유리 알약에 담겨 내용 위에 뜬다.
+    case view(isShown: Bool)
 }
 
 /// 화면 하나의 틀: 이름과 단추가 있는 위 막대, 그 아래 내용.
@@ -60,9 +62,9 @@ public struct Leaf<Content: View, Tail: View>: View {
             .environment(\.pageName, look == .page ? title : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onPreferenceChange(LiftKey.self) { lifted = $0 }
-            .topBar { bar }
+            .topBar { if case .view(let isShown) = look { floating(isShown) } else { bar } }
             // 글자판의 둥근 모서리 뒤까지 깔아야 흰 창이 비치지 않는다
-            .background { Tone.page.ignoresSafeArea() }
+            .background { ground.ignoresSafeArea() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .background { SwipeBack() }
         #endif
@@ -79,6 +81,34 @@ public struct Leaf<Content: View, Tail: View>: View {
     #endif
 
     #if os(iOS)
+    @Environment(\.ground) private var ground
+
+    private func floating(_ isShown: Bool) -> some View {
+        HStack(spacing: 10) {
+            if let leave { GlassButton(.back, say("뒤로")) { leave() } }
+            VStack(spacing: 1) {
+                Text(title).type(.value, .semibold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
+                if let kicker { Text(kicker).type(.tag, .medium).foregroundStyle(Tone.muted) }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .glass(Capsule())
+            tail
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .background {
+            LinearGradient(colors: [ground, ground.opacity(0.9), ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -18).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+                .opacity(ground == .black ? 0 : 1)
+        }
+        .opacity(isShown ? 1 : 0)
+        .offset(y: isShown ? 0 : -12)
+        .animation(.easeOut(duration: 0.22), value: isShown)
+        .dynamicTypeSize(...(.xLarge))
+    }
+
     @ViewBuilder private var bar: some View {
         let isSide = look == .side
         HeadBar(
@@ -227,7 +257,7 @@ private nonisolated struct LiftKey: PreferenceKey {
 
 #if os(iOS)
 /// 시스템의 위 막대를 감추면 왼쪽 끝에서 밀어 돌아가는 손짓도 함께 꺼진다. 다시 켠다.
-private struct SwipeBack: UIViewControllerRepresentable {
+struct SwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Holder { Holder() }
     func updateUIViewController(_ holder: Holder, context: Context) {}
 

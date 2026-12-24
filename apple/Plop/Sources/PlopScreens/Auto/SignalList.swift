@@ -36,7 +36,7 @@ private struct SourceGroup: View {
     }
 
     private func line(_ source: Signal) -> String? {
-        if source.isOn, source.error != nil { return say("연결을 확인해 주세요") }
+        if source.error != nil { return say("연결을 확인해 주세요") }
         return source.move == .run ? say("바로 맡겨요") : nil
     }
 
@@ -130,28 +130,30 @@ private struct WatchGroup: View {
 private struct WatchRow: View {
     let it: Watched
     @Environment(Plop.self) private var plop
-    @State private var isOpen = false
 
     var body: some View {
         Row(it.name, isSite ? .site : .server, sub: line, tail: {
-            Button { isOpen.toggle() } label: {
+            Menu {
+                Picker(say("꺼지면"), selection: Binding { it.move == .ask } set: { plop.set(watched: it.id, asks: $0) }) {
+                    Text(say("알리기만")).tag(false)
+                    Text(say("맡길지 묻기")).tag(true)
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } label: {
                 HStack(spacing: 4) {
-                    Text(it.move == .tell ? say("알리기만") : say("맡길지 묻기")).type(.value).foregroundStyle(Tone.muted)
+                    Text(it.move == .ask ? say("맡길지 묻기") : say("알리기만")).type(.value).foregroundStyle(Tone.muted)
                     Glyph(.choose, 11, .semibold).foregroundStyle(Tone.trace)
                 }
                 .fixedSize()
                 .frame(minHeight: Extent.touch)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(DimStyle())
-            .popup($isOpen) {
-                MenuList([
-                    MenuItem(say("알리기만"), chosen: it.move == .tell) { plop.set(watched: it.id, asks: false) },
-                    MenuItem(say("맡길지 묻기"), chosen: it.move != .tell) { plop.set(watched: it.id, asks: true) },
-                ])
-            }
+            #if os(macOS)
+            .menuStyle(.button).buttonStyle(.plain).fixedSize()
+            #endif
+            .menuIndicator(.hidden)
             .accessibilityLabel(say("꺼지면"))
-            .accessibilityValue(it.move == .tell ? say("알리기만") : say("맡길지 묻기"))
+            .accessibilityValue(it.move == .ask ? say("맡길지 묻기") : say("알리기만"))
             SignalWord(say("빼기")) { plop.unwatch(it.id) }
         })
     }

@@ -9,6 +9,14 @@ public extension Moment {
         return minutes % 60 == 0 ? say("\(minutes / 60)시간") : say("\(minutes / 60)시간 \(minutes % 60)분")
     }
 
+    /// 초까지 적는다: 11초, 1분 30초, 2시간 5분.
+    static func exact(_ seconds: Int) -> String {
+        let minutes = seconds / 60, rest = seconds % 60
+        if minutes < 1 { return say("\(rest)초") }
+        if minutes < 60 { return rest == 0 ? say("\(minutes)분") : say("\(minutes)분 \(rest)초") }
+        return span(seconds)
+    }
+
     /// 답을 기다리는 남은 시간: 42분 남음, 3시간 남음, 곧 지나가요. 지났으면 nil.
     static func left(until end: Date, now: Date = .now) -> String? {
         let seconds = Int(end.timeIntervalSince(now))

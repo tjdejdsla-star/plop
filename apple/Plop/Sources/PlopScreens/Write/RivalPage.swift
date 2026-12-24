@@ -6,7 +6,6 @@ import SwiftUI
 /// 같은 일을 따로 맡겨 견줄 AI 를 둘에서 넷까지 고른다. 보낸 뒤에는 비워진다.
 struct RivalPage: View {
     @Binding var rivals: [Engines.Seat]
-    let back: () -> Void
     let done: () -> Void
     @Environment(Plop.self) private var plop
     /// AI 의 모델까지 하나하나 고른다.
@@ -14,7 +13,7 @@ struct RivalPage: View {
 
     var body: some View {
         let engines = plop.settings.engines.value?.usable ?? []
-        Panel(say("여러 AI 로 견주기"), back: back) {
+        Panel(say("여러 AI 로 견주기")) {
             Hint(say("같은 일을 저마다 끝까지 하고, 다 끝나면 하나를 골라요. 사용량도 그만큼 들어요.")).padding(.horizontal, 10).padding(.bottom, 6)
             ForEach(engines) { engine in
                 if isFine {

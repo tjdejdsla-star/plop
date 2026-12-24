@@ -3,6 +3,7 @@ import PlopData
 import PlopDesign
 import PlopStore
 import PlopText
+import PlopWater
 import SwiftUI
 
 /// 방에서 오간 것 하나.
@@ -20,16 +21,16 @@ struct RoomTurn: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .reply(_, let text, let isWaiting, _):
-            RoomWater {
-                if !text.isEmpty { Snippet(Writing(text)).textLook(.talk) } else if isWaiting { ThinkingDots() } else { Text(say("답을 멈췄어요")).type(.body) }
+            if text.isEmpty, isWaiting { RoomWait() } else {
+                RoomWater { if text.isEmpty { Text(say("답변 중단")).type(.body) } else { Snippet(Writing(text)).textLook(.talk) } }
             }
-        case .sent(_, let lines, _): RoomSent(lines: lines, ends: turn.ends, flow: flow, name: name)
+        case .sent(_, let lines, _, let receipt, _): RoomSent(lines: lines, receipt: receipt, ends: turn.ends, flow: flow, name: name)
         case .ask(_, let line, let text, let isOpen, let answer, _): RoomAsk(line: line, text: text, isOpen: isOpen, answer: answer)
         case .done:
             ForEach(turn.ends) { end in
                 VStack(alignment: .leading, spacing: Space.small) {
-                    RoomTail(line: end.line)
-                    RoomEnd(end: end, words: (end.isGood ? say("끝났어요") : say("멈췄어요")) + (end.text.isEmpty ? "" : "\n" + end.text))
+                    RoomTail(line: end.thread)
+                    RoomEnd(end: end, words: end.whole)
                 }
             }
         case .started, .step: EmptyView()
@@ -68,6 +69,16 @@ struct RoomWater<Content: View>: View {
     }
 }
 
+/// 아직 한 글자도 오지 않은 답: 판 없이 물방울 셋만.
+struct RoomWait: View {
+    var body: some View {
+        WaterTrio(paper: Tone.page)
+            .padding(.vertical, Space.small)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(say("답을 준비하는 중"))
+    }
+}
+
 /// 보내는 중이거나 아직 못 보낸 말.
 struct RoomGoing: View {
     let sending: Sending
@@ -75,7 +86,7 @@ struct RoomGoing: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            RoomMine(text: sending.line.text).opacity(0.88)
+            RoomMine(text: sending.line.shown).opacity(0.88)
             if case .failed(let why) = sending.state {
                 Text(why).type(.sub).foregroundStyle(Tone.faint)
                 HStack(spacing: Space.small) {
@@ -94,45 +105,48 @@ extension Sending {
     var hasFailed: Bool { if case .failed = state { true } else { false } }
 }
 
-/// 나눠 맡긴 것: 스레드마다 카드 하나, 그 스레드의 결과는 바로 아래.
+/// 나눠 맡긴 것: 스레드마다 카드 하나, 그 스레드의 결과는 바로 아래. 골라 맡긴 것이면 맨 아래에 영수증.
 private struct RoomSent: View {
     let lines: [Room.Line]
+    let receipt: Receipt?
     let ends: [RoomFlow.End]
     let flow: RoomFlow
     let name: String
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
 
     var body: some View {
-        let known = Dictionary((plop.threads.board.rooms[name] ?? []).map { ($0.id, $0.phase.mark) }) { first, _ in first }
+        let known = Dictionary((plop.threads.board.rooms[name] ?? []).map { ($0.id, $0.phase) }) { first, _ in first }
         VStack(alignment: .leading, spacing: 10) {
             ForEach(lines) { line in
-                let end = ends.first { $0.line.id == line.id }, mark = known[line.id] ?? line.mark
-                RoomCard(line: line, mark: mark, now: mark == .working ? flow.now[line.id] : flow.stopped.contains(line.id) ? say("멈춤") : nil)
-                if let end { RoomEnd(end: end, words: RoomFlow.brief(end.text), isBrief: true) }
+                let phase = known[line.id] ?? line.phase
+                RoomCard(line: line, phase: phase, note: flow.note(line.id, phase, job: receipt?.parts.first { $0.thread == line.id }?.id))
+                if let end = ends.first(where: { $0.thread.id == line.id }) { RoomEnd(end: end, words: end.line.isEmpty ? end.whole : end.line, small: end.small) }
             }
-            if lines.count > 1 {
-                HStack(spacing: 14) {
-                    Text(say("\(lines.count)개 가운데 \(finished)개 끝남")).type(.sub).monospacedDigit().foregroundStyle(Tone.faint)
-                    if finished > 0 {
-                        Button(action: gather) {
-                            Text(say("결과 모아 묻기")).type(.sub, .medium).foregroundStyle(Tone.strong)
-                                .frame(minHeight: Extent.touch).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .frame(minHeight: Extent.touch)
-            }
+            if let receipt { foot(receipt) }
         }
     }
 
-    private var finished: Int { lines.count { $0.mark == .rest || $0.mark == .fresh } }
-
-    private func gather() {
-        let titles = lines.map { "“\($0.title)”" }.joined(separator: ", ")
-        var line = Line(say("\(titles) 의 결과를 모아 한 번에 정리해 줘"), project: name)
-        line.refs = lines.map { .thread($0.id) }
-        plop.send(line)
+    private func foot(_ receipt: Receipt) -> some View {
+        HStack(spacing: 14) {
+            Button { go(.receipt(receipt.id, in: name)) } label: {
+                HStack(spacing: 5) {
+                    Text(say("요청 #\(receipt.id) · \(receipt.done)/\(receipt.parts.count)")).monospacedDigit()
+                    Glyph(.next, 10)
+                }
+                .type(13)
+                .foregroundStyle(Tone.faint)
+                .frame(minHeight: Extent.touch)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(say("요청 \(receipt.id), 결과 \(receipt.parts.count)개 중 \(receipt.done)개, 세부 내용"))
+            if receipt.done > 0 {
+                Button { plop.gather(receipt.id, in: name) } label: {
+                    Text(say("결과 모아 묻기")).type(13, .medium).foregroundStyle(Tone.strong).frame(minHeight: Extent.touch).contentShape(Rectangle())
+                }
+            }
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -140,9 +154,8 @@ private struct RoomSent: View {
 private struct RoomCard: View {
     let line: Room.Line
     /// 작업실이 아는 지금 상태.
-    let mark: PlopData.Mark
-    /// 지금 하는 것, 또는 멈췄다는 말.
-    let now: String?
+    let phase: Bench.Phase
+    let note: String?
     @Environment(\.go) private var go
 
     var body: some View {
@@ -150,10 +163,10 @@ private struct RoomCard: View {
             HStack(spacing: Space.medium) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(line.title).type(.sub, .medium).foregroundStyle(Tone.strong).lineLimit(2).multilineTextAlignment(.leading)
-                    if let now { Text(now).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1) }
+                    if let note { Text(note).type(12).foregroundStyle(Tone.faint).lineLimit(1) }
                 }
                 Spacer(minLength: 6)
-                mark.sign
+                phase.treeMark
                 Glyph(.next, 10, .semibold).foregroundStyle(Tone.faint.opacity(0.6))
             }
             .padding(.leading, 12)
@@ -163,9 +176,10 @@ private struct RoomCard: View {
             .background(Tone.fill.opacity(0.6), in: shape)
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .padding(.leading, -5)
-        .accessibilityHint(say("스레드를 열어요"))
+        .accessibilityValue(phase == .done ? "" : phase.name)
+        .accessibilityHint(say("스레드 열기"))
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
@@ -175,23 +189,21 @@ private struct RoomCard: View {
 private struct RoomEnd: View {
     let end: RoomFlow.End
     let words: String
-    /// 카드 바로 아래의 한 줄. 파일 수를 밑에 적는다.
-    var isBrief = false
+    var small: String?
     @Environment(\.go) private var go
 
     var body: some View {
         Button {
-            if let job = end.job { go(.result(job)) } else if end.line.id > 0 { go(.thread(end.line.id)) }
+            if let job = end.job { go(.result(job)) } else if end.thread.id > 0 { go(.thread(end.thread.id)) }
         } label: {
             RoomWater {
-                Text(words.isEmpty ? (end.isGood ? say("끝났어요") : say("멈췄어요")) : words)
-                    .type(.body).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
-                if isBrief, end.files > 0 { Text(say("파일 \(end.files)개")).type(.tag, .regular).foregroundStyle(Tone.faint) }
+                Text(words).type(.body).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
+                if let small { Text(small).type(12).foregroundStyle(Tone.faint) }
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(say("결과를 열어요"))
+        .buttonStyle(PressStyle())
+        .accessibilityHint(say("세부 내용 보기"))
     }
 }
 
@@ -240,7 +252,7 @@ private struct RoomAsk: View {
 
     var body: some View {
         if !isOpen {
-            Text("\(line.title): \(answer ?? say("답했어요"))").type(.sub).foregroundStyle(Tone.faint).lineLimit(2)
+            Text("\(line.title): \(answer ?? say("답변함"))").type(.sub).foregroundStyle(Tone.faint).lineLimit(2)
         } else {
             VStack(alignment: .leading, spacing: Space.small) {
                 RoomTail(line: line)

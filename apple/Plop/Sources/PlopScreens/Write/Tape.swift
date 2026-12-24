@@ -17,7 +17,7 @@ import SwiftUI
         guard run == nil else { return }
         problem = nil
         run = Task {
-            guard await AVAudioApplication.requestRecordPermission() else { return fail(.closed) }
+            guard await AVAudioApplication.requestRecordPermission() else { return fail(.noMic) }
             guard !Task.isCancelled, open() else { return fail(.broken) }
             while !Task.isCancelled, let recorder, recorder.isRecording {
                 let now = Int(recorder.currentTime)
@@ -28,11 +28,16 @@ import SwiftUI
     }
 
     /// 담은 것. 1초가 안 되면 없는 것으로 본다.
-    func stop() -> URL? {
+    func stop() -> (url: URL, seconds: Int)? {
         guard let recorder, isOn else { return nil }
-        let length = max(recorder.currentTime, TimeInterval(seconds))
+        // 저절로 멈춘 뒤에는 녹음기가 0 을 돌려준다
+        let length = max(Int(recorder.currentTime.rounded()), seconds)
         close()
-        return length >= 1 ? recorder.url : nil
+        guard length >= 1 else {
+            recorder.deleteRecording()
+            return nil
+        }
+        return (recorder.url, length)
     }
 
     /// 담던 것을 버린다.

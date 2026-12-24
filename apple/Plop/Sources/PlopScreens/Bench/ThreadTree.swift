@@ -41,7 +41,7 @@ public struct ThreadTree: View {
         .task { await plop.threads.bench.watch() }
     }
 
-    private var names: [String] { (plop.projects.cards.value ?? []).map(\.name) }
+    private var names: [String] { plop.threads.board.names(plop.projects.cards.value ?? []) }
 
     private var rows: some View {
         ScrollViewReader { place in
@@ -49,6 +49,7 @@ public struct ThreadTree: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(names, id: \.self) { TreeRoom(name: $0, hand: hand) }
                     if plop.threads.board.rooms[""] != nil { TreeRoom(name: "", hand: hand) }
+                    if plop.projects.cards.value?.isEmpty == true { DeskPill(say("프로젝트 만들기"), action: newProject).padding(12) }
                 }
                 .padding(.trailing, 2)
             }
@@ -59,7 +60,7 @@ public struct ThreadTree: View {
     }
 
     private var fresh: some View {
-        Button { go(.newThread(project: project)) } label: {
+        Button { if let project { go(.room(project, .fresh)) } else { newProject() } } label: {
             HStack(spacing: 9) {
                 Glyph(.write, 13)
                 Text(say("새 스레드")).type(13, .medium)
@@ -161,33 +162,30 @@ private struct TreeRoom: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
-    @State private var renaming = false
+    @Environment(\.sure) private var sure
     @State private var takes = false
 
     var body: some View {
         let board = plop.threads.board
         let rows = board.tree[name] ?? []
         let isShut = board.isShut(name)
-        // 거르는 동안에는 맞는 줄이 있는 프로젝트만 남는다
-        if !rows.isEmpty || board.only == nil && board.sought.isEmpty {
+        // 거르는 동안에는 맞는 줄이 있는 프로젝트와, 이름이 맞는 프로젝트만 남는다
+        if !rows.isEmpty || board.only == nil && (board.sought.isEmpty || name.localizedCaseInsensitiveContains(board.sought)) {
             VStack(spacing: 1) {
-                if renaming {
-                    RenameField(name) { renaming = false } save: { plop.rename(project: name, to: $0) }
-                } else {
-                    head(rows, isShut)
-                }
+                head(rows, isShut)
                 if !isShut { ForEach(rows) { TreeLine(row: $0, hand: hand).id($0.id) } }
             }
         }
     }
 
-    private var isHere: Bool { !name.isEmpty && here == .room(name) }
+    private var isHere: Bool { here == .room(name) }
+    private var title: String { name.isEmpty ? say("그 밖의 일") : name }
 
     private func head(_ rows: [Bench], _ isShut: Bool) -> some View {
-        Button { go(name.isEmpty ? .home : .room(name)) } label: {
+        Button { go(.room(name)) } label: {
             HStack(spacing: 9) {
                 Glyph(.project, 13).foregroundStyle(Tone.muted).frame(width: 16)
-                Text(name.isEmpty ? say("그 밖의 일") : name).type(14, isHere ? .semibold : .medium).lineLimit(1)
+                Text(title).type(14, isHere ? .semibold : .medium).lineLimit(1)
                 Spacer(minLength: 0)
                 if isShut, let first = rows.map(\.phase).min(), first.treeMark != .none { first.treeMark.frame(width: 16) }
             }
@@ -196,8 +194,9 @@ private struct TreeRoom: View {
             .frame(height: 34)
         }
         .buttonStyle(DeskStyle(chosen: isHere || takes, radius: 9, ink: Tone.text))
+        .help(say("\(title) 대화"))
         .overlay(alignment: .leading) { fold(isShut) }
-        .modifier(RoomMenu(name: name, plop: plop, go: go) { renaming = true })
+        .modifier(RoomMenu(name: name, plop: plop, go: go, sure: sure))
         .dropDestination(for: URL.self) { urls, _ in take(urls) } isTargeted: { takes = $0 && !name.isEmpty }
     }
 
@@ -207,7 +206,7 @@ private struct TreeRoom: View {
         }
         .buttonStyle(DeskStyle(radius: 7))
         .padding(.leading, 2)
-        .accessibilityLabel(isShut ? say("펼치기") : say("접기"))
+        .accessibilityLabel(isShut ? say("\(title) 펼치기") : say("\(title) 접기"))
     }
 
     /// 스레드를 끌어다 놓으면 이 프로젝트로 옮긴다.
@@ -223,17 +222,17 @@ private struct RoomMenu: ViewModifier {
     let name: String
     let plop: Plop
     let go: Go
-    let rename: () -> Void
+    let sure: Sure
 
     func body(content: Content) -> some View {
         if name.isEmpty {
-            content
+            content.heldMenu { [[MenuItem(say("프로젝트 대화 열기"), .talk) { go(.room(name)) }]] }
         } else {
             content.heldMenu {
-                [[MenuItem(say("프로젝트 대화 열기"), .talk) { go(.room(name)) }]]
+                [ProjectActs.desk(name, go)]
                     + ProjectActs(
                         name: name, isPinned: plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false,
-                        plop: plop, go: go, rename: rename
+                        plop: plop, go: go, sure: sure, hasStart: true
                     ).groups
             }
         }
@@ -246,25 +245,20 @@ private struct TreeLine: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
-        } else {
-            line
-                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
-                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
-        }
+        line.threadMenu(row, hand).draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
     }
+
+    /// 같은 프로젝트에 같은 이름이 또 있으면 번호로 가린다.
+    private var title: String { plop.threads.board.twins.contains(row.id) ? "\(row.title) · #\(row.id)" : row.title }
 
     private var line: some View {
         let isHere = here?.thread == row.id
         return Button { go(.thread(row.id)) } label: {
             HStack(spacing: 9) {
                 ThreadDot(ai: row.worker?.ai).frame(width: 8)
-                Text(row.title).type(13, isHere ? .semibold : .regular).lineLimit(1).truncationMode(.tail)
+                Text(title).type(13, isHere ? .semibold : .regular).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 row.phase.treeMark.frame(width: 16)
             }
@@ -273,7 +267,7 @@ private struct TreeLine: View {
             .frame(height: 32)
         }
         .buttonStyle(DeskStyle(chosen: isHere, radius: 9))
-        .help([row.title, row.phase.name].joined(separator: " · "))
+        .help([row.title, row.phase == .done ? nil : row.phase.name].compactMap(\.self).joined(separator: " · "))
         .accessibilityLabel(row.title)
         .accessibilityValue(row.phase.name)
         .accessibilityAddTraits(isHere ? .isSelected : [])
@@ -288,19 +282,6 @@ public struct ThreadDot: View {
 
     public var body: some View {
         if let ai { EngineDot(ai.dot, side: 7) } else { Circle().fill(Tone.faint).frame(width: 6, height: 6).accessibilityHidden(true) }
-    }
-}
-
-public extension Bench.Phase {
-    /// Mac 의 나무와 탭에 붙는 표시. 끝난 것은 자리를 비운다.
-    var treeMark: PlopDesign.Mark {
-        switch self {
-        case .mine: .turn
-        case .working: .running
-        case .fresh: .fresh
-        case .waiting, .later: .waiting
-        case .done: .none
-        }
     }
 }
 #endif

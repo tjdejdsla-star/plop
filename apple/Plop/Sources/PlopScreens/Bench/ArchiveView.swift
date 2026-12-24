@@ -11,41 +11,26 @@ public struct ArchiveView: View {
 
     public init() {}
 
-    #if os(macOS)
     public var body: some View {
-        Leaf(say("보관한 스레드")) {
-            Loaded(plop.threads.archived) { all in
-                if all.isEmpty {
-                    Blank(say("보관한 스레드가 없어요"), .archive, sub: say("끝난 스레드를 보관하면 작업실이 가벼워져요"))
-                } else {
-                    Lines {
-                        Field($word, Self.find, .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small)
-                        rows
+        let isEmpty = plop.threads.archived.value?.isEmpty
+        SettingsFrame(.archive) {
+            SettingPage(say("보관한 스레드"), lead: isEmpty == true ? say("보관한 스레드가 없어요.") : nil) {
+                Loaded(plop.threads.archived) { all in
+                    VStack(spacing: 0) {
+                        if !all.isEmpty {
+                            if Taste.isMac { Field($word, Self.find, .search).padding(.bottom, Space.medium) }
+                            SettingGroup { rows }
+                        }
                     }
                     .onChange(of: all, initial: true) { sift(all) }
                     .onChange(of: word) { sift(all) }
+                } wait: {
+                    LinesWait()
                 }
-            } wait: {
-                LinesWait()
             }
         }
+        .bottomBar { if !Taste.isMac, isEmpty == false { FindBar($word, Self.find) } }
     }
-    #else
-    public var body: some View {
-        let all = plop.threads.archived.value
-        SettingPage(say("보관한 스레드"), lead: all?.isEmpty == true ? say("보관한 스레드가 없어요.") : nil) {
-            Loaded(plop.threads.archived) { all in
-                VStack(spacing: 0) { if !all.isEmpty { SettingGroup { rows } } }
-                    .onChange(of: all, initial: true) { sift(all) }
-                    .onChange(of: word) { sift(all) }
-            } wait: {
-                LinesWait()
-            }
-        }
-        .bottomBar { if all?.isEmpty == false { FindBar($word, Self.find) } }
-        .environment(\.settingBack, Place.Setting.mac.title)
-    }
-    #endif
 
     @ViewBuilder private var rows: some View {
         ForEach(shown) { ArchiveRow(chat: $0) }
@@ -66,11 +51,7 @@ private struct ArchiveRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Row(chat.title, sub: sub, action: { go(.thread(chat.id)) }) {
-            if Taste.isMac { RowIcon(.archive) }
-        } tail: {
-            back.hidden().accessibilityHidden(true)
-        }
+        Row(chat.title, sub: sub, action: { go(.thread(chat.id)) }) {} tail: { back.hidden().accessibilityHidden(true) }
         // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
         .overlay(alignment: .trailing) { back.padding(.trailing, pick(Space.medium, 0)) }
         .liftedRow()
@@ -81,7 +62,6 @@ private struct ArchiveRow: View {
     }
 
     private var sub: String? {
-        guard !Taste.isMac else { return chat.project }
         let words = [chat.project, chat.updated.map { say("\($0.formatted(.dateTime.month(.wide).day())) 보관") }].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }

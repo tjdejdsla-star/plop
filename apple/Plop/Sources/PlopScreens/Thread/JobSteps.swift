@@ -17,11 +17,25 @@ private struct Stage: Identifiable {
     /// AI 를 바꿀 수 있는 단계면 그 일의 번호.
     var job: Int?
     var worker: Worker?
+    /// 이어서 시킨 차례면 몇 번째인지.
+    var round = 0
 
     struct Note: Identifiable {
         var id: Int
         var at: String?
         var text: String
+        /// 물어보지 않고 허용한 것들을 묶은 줄이면 하나하나 무엇이었는지.
+        var allowed: [String] = []
+
+        /// 이어진 허용은 한 줄로 묶는다.
+        static func list(_ notes: [Note]) -> [Note] {
+            notes.reduce(into: []) { out, note in
+                guard let what = Allowed.what(note.text) else { return out.append(note) }
+                if out.last?.allowed.isEmpty ?? true { out.append(Note(id: note.id, at: note.at, text: "")) }
+                out[out.count - 1].allowed.append(what)
+                out[out.count - 1].text = say("자동으로 허용한 것 \(out[out.count - 1].allowed.count)개")
+            }
+        }
     }
 
     static func list(_ page: JobPage) -> [Stage] {
@@ -29,7 +43,7 @@ private struct Stage: Identifiable {
             return phases.map { phase in
                 Stage(
                     id: phase.id, title: phase.name, state: phase.isNow ? .now : phase.isDone ? .done : .ahead, meta: phase.took, about: phase.about,
-                    notes: phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) })
+                    notes: Note.list(phase.notes.map { Note(id: $0.id, at: $0.at, text: $0.text) }))
             }
         }
         let steps = page.job.steps
@@ -38,8 +52,8 @@ private struct Stage: Identifiable {
             let worker = step.worker ?? page.job.worker
             return Stage(
                 id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error, about: step.why, inner: step.inner,
-                notes: page.notes.filter { ($0.step ?? now) == index }.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) },
-                job: step.canEdit ? step.job : nil, worker: worker)
+                notes: Note.list(page.notes.filter { ($0.step ?? now) == index }.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) }),
+                job: step.canEdit ? step.job : nil, worker: worker, round: step.round)
         }
     }
 }
@@ -54,9 +68,15 @@ struct JobSteps: View {
         if stages.isEmpty {
             if let waiting { Text(waiting).type(.value).foregroundStyle(Tone.faint).padding(.top, 24) }
         } else {
-            if page.finish == nil { bar(stages).padding(.top, 22) }
+            // 이어서 시킨 차례를 하는 중이면 어디까지 왔는지는 그 차례만으로 센다
+            let round = page.job.steps.round
+            if page.finish == nil { bar(round.map { round in stages.filter { $0.round == round } } ?? stages).padding(.top, 22) }
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(stages) { stage in StageRow(stage: stage, now: now, plop: plop) }
+                ForEach(stages.indices, id: \.self) { index in
+                    let stage = stages[index]
+                    if stage.round > 0, index == 0 || stages[index - 1].round != stage.round { RoundLine(round: stage.round, isNow: stage.round == round) }
+                    StageRow(stage: stage, now: now).opacity(round.map { stage.round < $0 } ?? false ? 0.58 : 1)
+                }
             }
             .padding(.top, 8)
         }
@@ -67,6 +87,8 @@ struct JobSteps: View {
     /// 단계가 아직 없을 때의 한마디.
     private var waiting: String? {
         switch page.job.phase {
+        // 앞의 결과가 있으면 새로 시작하는 것이 아니라 이어서 하려는 것이다
+        case .sorting where page.result != nil, .waiting where page.result != nil: say("이어서 진행 준비 중")
         case .sorting: say("계획 작성 중")
         case .waiting(let why): why ?? say("시작 대기")
         case .working(let now): now ?? say("계획 작성 중")
@@ -90,11 +112,57 @@ struct JobSteps: View {
     }
 }
 
+extension [Step] {
+    /// 이어서 시킨 차례 가운데 아직 끝나지 않은 것. 없으면 nil.
+    var round: Int? { filter { $0.round > 0 && $0.state != .done }.map(\.round).max() }
+}
+
+/// 이어서 시킨 차례가 시작되는 자리.
+private struct RoundLine: View {
+    let round: Int
+    let isNow: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Glyph(.move, 10.5, .semibold)
+            Text(round > 1 ? say("이어서 \(round)차") : say("이어서 하는 일")).type(.tag, .semibold)
+            Rectangle().fill(Tone.line).frame(height: 1)
+        }
+        .foregroundStyle(isNow ? Tone.muted : Tone.faint)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 물어보지 않고 허용한 것들. 누르면 무엇이었는지 하나하나 펼쳐진다.
+private struct AllowedRow: View {
+    let note: Stage.Note
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { withAnimation(Move.small) { isOpen.toggle() } } label: {
+                HStack(spacing: 6) {
+                    LogRow(at: note.at, text: note.text)
+                    Glyph(.down, 9, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
+            if isOpen {
+                ForEach(note.allowed.indices, id: \.self) { LogRow(at: note.at == nil ? nil : "", text: note.allowed[$0]) }.transition(.opacity)
+            }
+        }
+    }
+}
+
 /// 단계 하나. 누르면 그 안에서 한 것이 펼쳐진다.
 private struct StageRow: View {
     let stage: Stage
     let now: String?
-    let plop: Plop
     @State private var isOpen = false
 
     var body: some View {
@@ -104,7 +172,7 @@ private struct StageRow: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityValue([word, stage.meta, isOpen ? say("펼침") : say("접힘")].compactMap(\.self).joined(separator: ", "))
-                if let seat { StageSeat(job: seat, worker: stage.worker, plop: plop) }
+                if let seat { StageSeat(job: seat, worker: stage.worker, again: stage.state == .failed) }
             }
             if isOpen { StageInside(stage: stage, now: now).padding(.leading, 28).padding(.bottom, 8).transition(.opacity) }
         }
@@ -185,7 +253,7 @@ private struct StageInside: View {
                 }
             }
             if !stage.inner.isEmpty, !stage.notes.isEmpty { Hairline() }
-            ForEach(stage.notes) { LogRow(at: $0.at, text: $0.text) }
+            ForEach(stage.notes) { note in if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) } }
             if stage.notes.isEmpty, stage.state == .now, let now { Text(now).type(.sub).foregroundStyle(Tone.muted) } else if isBare { Text(empty).type(.sub).foregroundStyle(Tone.faint) }
         }
         .textSelection(.enabled)
@@ -224,12 +292,11 @@ struct LogRow: View {
 private struct StageSeat: View {
     let job: Int
     let worker: Worker?
-    let plop: Plop
-    @State private var seat: Engines.Seat?
-    @State private var isChoosing = false
+    let again: Bool
+    @Environment(\.go) private var go
 
     var body: some View {
-        Button { isChoosing.toggle() } label: {
+        Button { go(.seat(job, again: again)) } label: {
             HStack(spacing: 5) {
                 if let worker { EngineDot(worker.ai.dot, side: 6).accessibilityHidden(true) }
                 Text(worker?.whole ?? say("바꾸기")).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1)
@@ -245,7 +312,5 @@ private struct StageSeat: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(say("AI 바꾸기"))
-        .popup($isChoosing) { SeatMenu(seat: $seat, level: .constant(nil), open: $isChoosing) }
-        .onChange(of: seat) { if let seat { plop.assign(job: job, to: seat) } }
     }
 }

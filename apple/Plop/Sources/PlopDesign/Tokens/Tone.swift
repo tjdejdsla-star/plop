@@ -46,15 +46,17 @@ public nonisolated enum Tone {
     /// Mac 의 설정 상자를 두르고 줄을 나누는 선. 바탕이 한 가지라 겹치는 막이 아니다.
     public static let rule = Color(Shade.gray(0xE3, 0x2C, high: (0xB4, 0x5C)))
     /// 가는 선.
-    public static let line = Color(pick(Shade.veil(0.085, 0.10), Shade.gray(0xE6, 0x22, high: (0xB4, 0x5C))))
+    public static let line = Color(pick(Shade.veil(0.085, 0.085), Shade.gray(0xE6, 0x22, high: (0xB4, 0x5C))))
     /// 칸과 입력칸의 테두리.
-    public static let edge = Color(Shade.veil(0.15, 0.17))
+    public static let edge = Color(Shade.veil(0.15, pick(0.15, 0.17)))
     /// 손이 올라간 줄, 누르고 있는 줄.
-    public static let hover = Color(Shade.veil(0.05, 0.06))
+    public static let hover = Color(Shade.veil(0.05, pick(0.05, 0.06)))
     /// 유리 위의 동그란 바탕. 작성칸의 더하기와 AI 점.
     public static let dip = Color(Shade.veil(0.07, 0.07))
     /// 고른 줄.
     public static let chosen = Color(Shade.chosen)
+    /// 내 차례 점의 테두리. 밝은 바탕에서만 보인다.
+    static let turnRim = Color(shade { isDark, _ in PlatformColor(red: 0.47, green: 0.33, blue: 0, alpha: isDark ? 0 : 0.28) })
 
     // 허락된 색
 
@@ -83,7 +85,7 @@ nonisolated enum Shade {
     static let hint = shade { isDark, isHigh in
         pick(PlatformColor(white: isDark ? 1 : 0, alpha: isHigh ? 0.7 : isDark ? 0.55 : 0.5), PlatformColor(white: isDark ? 0.93 : 0.24, alpha: isHigh ? 0.6 : 0.3))
     }
-    static let chosen = veil(0.085, 0.11)
+    static let chosen = veil(0.085, pick(0.085, 0.11))
     static let selection = veil(0.16, 0.22)
 
     static func gray(_ light: Int, _ dark: Int, high: (light: Int, dark: Int)? = nil) -> PlatformColor {

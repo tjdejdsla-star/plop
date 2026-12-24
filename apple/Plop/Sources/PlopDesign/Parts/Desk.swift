@@ -63,7 +63,7 @@ public struct DeskButton: View {
     }
 
     public var body: some View {
-        Button(action: action) { Glyph(icon, size).frame(width: side, height: side) }
+        Button(action: action) { DeskMark(icon: icon, size: size, side: side, chosen: chosen) }
             .buttonStyle(DeskStyle(chosen: chosen))
             .accessibilityLabel(words)
             .tip(words, keys)
@@ -101,12 +101,35 @@ public extension DeskMenu where Face == DeskMark {
     }
 }
 
+/// 판 없이 그림만 있는 메뉴: 제목 막대의 화면 구성과 탭 줄의 "…". 너비는 그림만큼이다.
+public struct BareMenu<Lines: View>: View {
+    private let icon: Icon
+    private let words: String
+    private let lines: Lines
+
+    public init(_ icon: Icon, _ words: String, @ViewBuilder lines: () -> Lines) {
+        self.icon = icon
+        self.words = words
+        self.lines = lines()
+    }
+
+    public var body: some View {
+        Menu { lines } label: { Glyph(icon, 14).foregroundStyle(Tone.text).frame(width: 29, height: 29) }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(words)
+    }
+}
+
 public struct DeskMark: View {
     let icon: Icon
     let size: CGFloat
     let side: CGFloat
+    var chosen = false
 
-    public var body: some View { Glyph(icon, size).frame(width: side, height: side) }
+    /// 손이 올라가면 판만 깔리고 그림의 색은 그대로다.
+    public var body: some View { Glyph(icon, size).foregroundStyle(chosen ? Tone.strong : Tone.muted).frame(width: side, height: side) }
 }
 
 public extension Tone {

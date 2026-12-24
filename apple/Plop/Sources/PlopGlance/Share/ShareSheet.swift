@@ -4,144 +4,130 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 공유 창. 무엇을 보내는지 보여 주고, 한 줄 붙여 맡기거나 메모로 담는다.
+/// 공유 창. 링크는 왜 담는지 한 줄을 붙여 메모에 담고, 글과 파일은 plop 에 보낸다.
 public struct ShareSheet: View {
     @State private var sharing: Sharing
     @FocusState private var isWriting: Bool
-    @Environment(\.dynamicTypeSize) private var textSize
 
     public init(_ sharing: Sharing) { _sharing = State(initialValue: sharing) }
 
+    private var isMemo: Bool { sharing.kind == .memo }
+
     public var body: some View {
-        VStack(spacing: 0) {
-            bar
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(isMemo ? say("메모에 담기") : say("plop 에 보내기")).font(.system(size: 13, weight: .medium)).tracking(0.6).foregroundStyle(.secondary)
+                Spacer()
+                Button(say("취소")) { sharing.cancel() }.font(.system(size: 15)).foregroundStyle(.primary)
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.large) {
-                    if sharing.isAlone {
-                        note(say("먼저 plop 앱에서 컴퓨터를 이어 주세요"))
-                    } else {
-                        Chooser($sharing.kind, [Choice(.line, say("맡기기"), .work), Choice(.memo, say("메모"), .memo)], wide: true)
-                    }
-                    if let trouble = sharing.trouble { note(trouble) }
-                    field
-                    given
+                VStack(alignment: .leading, spacing: 0) {
+                    if isMemo { memo } else { line }
                 }
-                .padding(Space.side)
             }
             .scrollBounceBehavior(.basedOnSize)
+            Spacer(minLength: 16)
+            foot
         }
-        .background(Tone.page)
-        .overlay { if case .over(let words) = sharing.stage { over(words) } }
-        .animation(Move.small, value: sharing.stage)
-        .disabled(sharing.stage == .sending)
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .systemBackground))
     }
 
-    // MARK: 위의 줄
+    // MARK: 링크
 
-    private var bar: some View {
-        HStack {
-            Button(say("취소")) { sharing.cancel() }.type(.row).foregroundStyle(Tone.muted).frame(minHeight: Extent.touch)
-            Spacer()
-            Glyph(.plop, 22).foregroundStyle(Tone.strong)
-            Spacer()
-            Button { Task { await sharing.send() } } label: {
-                Group {
-                    if sharing.stage == .sending { ProgressView().controlSize(.small) } else { Text(sharing.kind == .memo ? say("담기") : say("보내기")).type(.row, .semibold) }
-                }
-                .foregroundStyle(sharing.canSend ? Tone.strong : Tone.trace)
-                .frame(minWidth: 44, minHeight: Extent.touch, alignment: .trailing)
+    @ViewBuilder private var memo: some View {
+        if let link = sharing.links.first {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(link.host()?.replacing("www.", with: "") ?? say("링크")).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
+                Text(link.absoluteString).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
             }
-            .disabled(!sharing.canSend)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 14, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .padding(.top, 16)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Space.side)
-        .padding(.top, Space.small)
-    }
-
-    private var field: some View {
-        TextField("", text: $sharing.note, prompt: Text(hint).foregroundStyle(Tone.trace), axis: .vertical)
-            .type(.body)
-            .foregroundStyle(Tone.strong)
-            .lineLimit(3...8)
+        TextField(say("왜 담는지 한 줄 (비워 둬도 돼요)"), text: $sharing.note, axis: .vertical)
+            .font(.system(size: 17)).tracking(-0.2).lineSpacing(4).lineLimit(1...6)
+            .textFieldStyle(.plain)
             .focused($isWriting)
-            .padding(Space.card)
-            .background(Tone.card, in: .bubble)
-            .overlay { Bubble().strokeBorder(Tone.edge, lineWidth: 0.5) }
-            .onAppear { isWriting = !sharing.isAlone }
-            .accessibilityLabel(hint)
+            .submitLabel(.done)
+            .padding(.top, 18)
+        Text(say("적은 말은 메모 맨 위에 남고, plop 이 이 링크를 곱씹을 때 함께 읽어요.")).font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 8)
     }
 
-    private var hint: String {
-        if sharing.kind == .memo { return say("왜 담는지 한 줄 적어 두면 좋아요") }
-        return sharing.files.isEmpty && sharing.links.isEmpty ? say("한 줄 덧붙이기") : say("이걸로 무엇을 할까요?")
+    // MARK: 글과 파일
+
+    @ViewBuilder private var line: some View {
+        TextField(say("보낼 글"), text: $sharing.note, axis: .vertical)
+            .font(.system(size: 18)).tracking(-0.2).lineSpacing(5).lineLimit((sharing.files.isEmpty ? 3 : 1)...14)
+            .textFieldStyle(.plain)
+            .focused($isWriting)
+            .padding(.top, 16)
+        VStack(alignment: .leading, spacing: 10) { ForEach(sharing.files, id: \.url) { row($0) } }.padding(.top, 18)
     }
 
-    // MARK: 받은 것
-
-    @ViewBuilder private var given: some View {
-        if sharing.stage == .taking { SkeletonRows(1) }
-        if !sharing.given.isEmpty {
-            Text(sharing.given).type(.sub).foregroundStyle(Tone.text).lineLimit(8)
-                .padding(Space.card).frame(maxWidth: .infinity, alignment: .leading).background(Tone.fill, in: .bubble)
-        }
-        ForEach(sharing.links, id: \.self) { link in
-            row(.link, link.host() ?? link.absoluteString, link.path().count > 1 ? link.path() : nil)
-        }
-        if !sharing.files.isEmpty { files }
-    }
-
-    private var files: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            ForEach(sharing.files, id: \.url) { file in
-                HStack(spacing: Space.medium) {
-                    if let thumb = sharing.thumbs[file.url] {
-                        Image(uiImage: thumb).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Round.small, style: .continuous)).accessibilityHidden(true)
-                    }
-                    row(file.type.hasPrefix("video/") ? .wave : file.type.hasPrefix("image/") ? .photo : .file, file.name, weight(file.url), hasIcon: sharing.thumbs[file.url] == nil)
-                    Button { sharing.drop(file) } label: {
-                        Glyph(.close, 13).foregroundStyle(Tone.muted).frame(width: Extent.touch, height: Extent.touch).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(say("빼기"))
-                }
+    private func row(_ file: FileOnDisk) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let thumb = sharing.thumbs[file.url] { Image(uiImage: thumb).resizable().scaledToFill() } else { Glyph(icon(file)).foregroundStyle(.secondary) }
             }
+            .frame(width: 44, height: 44)
+            .background(.primary.opacity(0.05))
+            .clipShape(.rect(cornerRadius: 10, style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                if let weight = weight(file.url) { Text(weight).font(.system(size: 13)).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+            Button { sharing.drop(file) } label: {
+                Glyph(.close, 13).foregroundStyle(.secondary).frame(width: Extent.touch, height: Extent.touch).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(say("빼기"))
         }
     }
+
+    private func icon(_ file: FileOnDisk) -> Icon { file.type.hasPrefix("video/") ? .film : file.type.hasPrefix("image/") ? .photo : .file }
 
     private func weight(_ url: URL) -> String? {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0).formatted(.byteCount(style: .file)) }
     }
 
-    private func row(_ icon: Icon, _ title: String, _ sub: String?, hasIcon: Bool = true) -> some View {
-        HStack(spacing: Space.medium) {
-            if hasIcon { Glyph(icon).foregroundStyle(Tone.muted).frame(width: 40, height: 40).background(Tone.fill, in: .rect(cornerRadius: Round.small, style: .continuous)) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(textSize.isAccessibilitySize ? 2 : 1).truncationMode(.middle)
-                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }
+    // MARK: 보내기
+
+    private var foot: some View {
+        HStack(spacing: 12) {
+            Text(said ?? "").font(.system(size: 13)).foregroundStyle(sharing.trouble == nil && !sharing.isAlone ? .secondary : .primary).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { Task { await sharing.send() } } label: {
+                Group {
+                    if sharing.stage == .sending {
+                        ProgressView().controlSize(.small).tint(Color(uiColor: .systemBackground))
+                    } else {
+                        Text(isMemo ? say("담기") : say("보내기")).font(.system(size: 15, weight: .semibold))
+                    }
+                }
+                .frame(minWidth: 52, minHeight: 20)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .background(.primary.opacity(sharing.canSend ? 1 : 0.22), in: Capsule())
             }
-            Spacer(minLength: 0)
+            .buttonStyle(.plain)
+            .disabled(!sharing.canSend)
         }
-        .accessibilityElement(children: .combine)
+        .onChange(of: said) { if let said { AccessibilityNotification.Announcement(said).post() } }
     }
 
-    private func note(_ words: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-            Glyph(.info, 15).foregroundStyle(Tone.muted)
-            Text(words).type(.sub).foregroundStyle(Tone.text)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func over(_ words: String) -> some View {
-        VStack(spacing: Space.medium) {
-            Glyph(.check, 26, .semibold).foregroundStyle(Tone.strong)
-            Text(words).type(.head).foregroundStyle(Tone.strong).multilineTextAlignment(.center)
-        }
-        .padding(Space.wide)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Tone.page)
-        .transition(.opacity)
-        .onAppear { AccessibilityNotification.Announcement(words).post() }
+    /// 단추 옆의 한마디: 다 됐다는 말이나 안 된 까닭.
+    private var said: String? {
+        if case .over(let words) = sharing.stage { return words }
+        return sharing.trouble ?? (sharing.isAlone ? Delivery.Trouble.alone.line : nil)
     }
 }
 #endif

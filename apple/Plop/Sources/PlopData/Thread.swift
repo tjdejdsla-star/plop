@@ -63,6 +63,10 @@ public struct Chat: Readable, Identifiable {
     public var end: End?
     /// 제목을 내가 지었다.
     public var isNamed: Bool
+    /// 무엇으로 시작한 스레드인가.
+    public var origin: Origin?
+
+    public enum Origin: String, Sendable { case job, talk }
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
@@ -83,6 +87,7 @@ public struct Chat: Readable, Identifiable {
         ais = json["ai"].texts.compactMap { AI(engine: $0) }
         end = Self.end(json["end"])
         isNamed = json["title_by"].text == "user"
+        origin = json["origin"].text.flatMap(Origin.init)
     }
 
     private static func end(_ json: JSON) -> End? {

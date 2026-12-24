@@ -87,6 +87,21 @@ public struct Engine: Readable, Identifiable {
     public var canWork: Bool { link == .ready && restsUntil == nil && whyOff == nil }
 }
 
+extension Engine {
+    /// 그 모델이 받는 공들이는 정도. 모델을 고르지 않았으면 이 AI 의 것 모두.
+    public func efforts(of model: String?) -> [Effort] {
+        guard let model else { return Effort.allCases.filter { one in models.contains { $0.efforts.contains(one) } } }
+        return models.first { $0.id == model }?.efforts ?? []
+    }
+
+    /// 이 AI 가 맡은 일이면 그 자리. 이제 고를 수 없는 모델과 정도는 비워 둔다.
+    public func seat(of worker: Worker) -> Engines.Seat? {
+        guard ai == worker.ai else { return nil }
+        let model = worker.model.flatMap { name in models.first { Worker.short($0.id, ai: ai) == name || $0.name == name }?.id }
+        return Engines.Seat(engine: id, model: model, effort: worker.effort.flatMap { efforts(of: model).contains($0) ? $0 : nil })
+    }
+}
+
 extension Engine.Model {
     /// 손수 더해서 이름만 아는 모델.
     public init(named id: String) { self.init(id: id, name: id, efforts: []) }

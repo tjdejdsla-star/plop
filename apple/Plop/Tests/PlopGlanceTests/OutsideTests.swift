@@ -43,7 +43,7 @@ import UserNotifications
         let glance = Glance(world(running: [thread(17, job: 20, plan: ["d", "c", "w"])], jobs: [["id": 20, "title": "가", "status": "running"]], asks: [ask(11, "명령", ["allow", "deny"])]))
         let state = try #require(DoingState(glance))
         #expect(state.phase == .asking && state.title == "해도 될까요?" && state.ask == "ask:11" && state.acts.count == 2)
-        #expect(state.done == 1 && state.steps == 3 && state.tally != nil)
+        #expect(state.done == 1 && state.steps == 3 && state.tally == nil)
         #expect(DoingState(Glance()) == nil)
     }
 
@@ -60,13 +60,22 @@ import UserNotifications
         #expect(DoingState(glance) == nil)
     }
 
-    @Test func the_end_names_the_new_result_and_never_an_old_one() throws {
+    @Test func the_end_names_the_work_and_never_the_question() throws {
         var glance = Kept.sample.glance
-        glance.at = .now
+        let asked = try #require(DoingState(glance))
+        #expect(asked.phase == .asking && DoingState.over(after: asked).title == glance.asks[0].title)
+        glance.asks = []
         let last = try #require(DoingState(glance))
-        #expect(DoingState.over(glance, after: last).title == glance.makes[0].line)
-        for i in glance.makes.indices { glance.makes[i].at = .now - 3600 }
-        #expect(DoingState.over(glance, after: last).title == last.title && DoingState.over(glance, after: last).line == nil)
+        #expect(DoingState.over(after: last).title == last.title && DoingState.over(after: DoingState()).title == "일을 마쳤어요")
+    }
+
+    @Test func the_side_counts_only_what_the_title_leaves_out() throws {
+        var glance = Kept.sample.glance
+        for i in glance.asks.indices { glance.asks[i].isBlock = false }
+        #expect(try #require(DoingState(glance)).tally == "내 차례 3 · 하는 중 2")
+        (glance.asks, glance.works) = ([], [glance.works[0]])
+        let one = try #require(DoingState(glance))
+        #expect(one.tally == nil && one.share == 2.0 / 3)
     }
 
     @Test func what_is_sent_fits_in_a_push() throws {

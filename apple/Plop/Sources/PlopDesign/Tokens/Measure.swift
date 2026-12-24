@@ -57,6 +57,10 @@ public nonisolated enum Move {
     public static let small: Animation = pick(
         .easeOut(duration: 0.14), .spring(response: 0.38, dampingFraction: 0.74)
     )
+    /// 목록에서 줄이 들고 나거나 자리를 옮길 때.
+    public static let list: Animation = pick(small, .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.46))
+    /// 접어 둔 것을 펴고 접을 때.
+    public static func fold(opens: Bool) -> Animation { pick(small, .timingCurve(0.28, 0.07, 0.2, 1, duration: opens ? 0.38 : 0.31)) }
     /// 고른 자리의 판. 앞선 끝이 먼저 닿고 따라가는 끝이 늦게 닿아, 물방울처럼 늘어났다 모인다.
     static func drop(forward: Bool) -> Animation {
         let lead = Spring(response: pick(0.2, 0.26), dampingRatio: 0.86)

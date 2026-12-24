@@ -12,14 +12,7 @@ struct MacHome: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        SettingLoaded(plop.settings.access) { access in
-            SettingGroup(say("권한")) {
-                DoorRow(say("손쉬운 사용"), say("앱을 대신 누르고 글자를 넣어요"), isOn: access.canPress, .accessibility)
-                DoorRow(say("화면 기록"), say("화면을 보고 확인해요"), isOn: access.canSee, .screen)
-                DoorRow(say("자동화"), say("Finder·메모·캘린더를 다뤄요"), isOn: nil, .automation)
-                DoorRow(say("파일 및 폴더"), say("문서와 다운로드를 읽어요"), isOn: access.canRead, .files)
-            }
-        }
+        DoorGroup()
         SettingGroup {
             TroubleLines()
             NewVersion()
@@ -39,6 +32,32 @@ struct MacHome: View {
     }
 }
 
+/// macOS 가 열어 준 것 넷. 줄은 늘 같아서 바로 보이고, 켜졌는지는 알아낸 뒤에 붙는다.
+private struct DoorGroup: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        let shelf = plop.settings.access
+        Group {
+            if shelf.value == nil, shelf.fault != nil {
+                SettingLoaded(shelf) { _ in EmptyView() }
+            } else {
+                rows(shelf.value).environment(\.isDoorKnown, shelf.value != nil)
+            }
+        }
+        .task(id: ObjectIdentifier(shelf)) { await shelf.watch() }
+    }
+
+    private func rows(_ access: Access?) -> some View {
+        SettingGroup(say("권한")) {
+            DoorRow(access?.pressName ?? say("손쉬운 사용"), say("앱을 대신 누르고 글자를 넣어요"), isOn: access?.canPress, .accessibility)
+            DoorRow(say("화면 기록"), say("화면을 보고 확인해요"), isOn: access?.canSee, .screen)
+            DoorRow(say("자동화"), say("Finder·메모·캘린더를 다뤄요"), isOn: nil, .automation)
+            DoorRow(say("파일 및 폴더"), say("문서와 다운로드를 읽어요"), isOn: access?.canRead, .files)
+        }
+    }
+}
+
 /// 드물게 쓰는 것과, 이 컴퓨터가 지금 어떤지.
 private struct MacRare: View {
     @AppStorage(Habit.island) private var showsIsland = true
@@ -50,7 +69,7 @@ private struct MacRare: View {
     var body: some View {
         if let services = plop.gear.services.value { ServiceGroup(all: services.filter { $0.id != StoragePage.tidy }) }
         SettingGroup {
-            Row(say("Mac 권한 자세히")) { EmptyView() } tail: { GlassButton(say("열기"), size: .small) { go(.settings(.permission, at: "/mac")) } }
+            Row(say("Mac 권한 자세히")) { EmptyView() } tail: { GlassButton(say("열기"), size: .small) { DoorGuide.show(plop) } }
             Door(say("저장 공간"), .drive, .settings(.storage), note: free)
             Door(say("최근 삭제된 항목"), .trash, .trash)
             ArchiveDoor()

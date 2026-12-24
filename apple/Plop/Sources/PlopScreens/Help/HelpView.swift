@@ -74,7 +74,7 @@ struct KeyCap: View {
         Text(verbatim: keys).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(Tone.text)
             .padding(.horizontal, 8)
             .frame(minWidth: 32, minHeight: 22)
-            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tone.line, lineWidth: 1) }
+            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tone.rule, lineWidth: 1) }
     }
 }
 

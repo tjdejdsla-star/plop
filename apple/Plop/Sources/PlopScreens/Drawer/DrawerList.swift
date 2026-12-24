@@ -7,25 +7,36 @@ import SwiftUI
 public struct DrawerList: View {
     private let isShown: Bool
     @Environment(Plop.self) private var plop
+    #if os(iOS)
+    @State private var desk = SlideDesk()
+    #endif
 
     /// 보이는 동안에만 스레드를 새것으로 맞춘다. 여닫을 때마다 긴 목록을 다시 그리지는 않는다.
     public init(isShown: Bool) { self.isShown = isShown }
 
     public var body: some View {
         let threads = plop.threads
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                DrawerHead()
-                DrawerMenu()
-                DrawerFirst()
-                DrawerThreads()
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    DrawerHead()
+                    DrawerMenu()
+                    DrawerFirst()
+                    DrawerThreads()
+                }
+                .padding(.horizontal, 27)
+                .padding(.top, Space.large)
+                .padding(.bottom, 20)
             }
-            .padding(.horizontal, 27)
-            .padding(.top, Space.large)
-            .padding(.bottom, 20)
+            .environment(\.reach, Reach { id in withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { reader.scrollTo(id) } })
         }
         .scrollIndicators(.hidden)
         .livelyScroll()
+        #if os(iOS)
+        .environment(\.slideDesk, desk)
+        .onScrollPhaseChange { _, phase in if phase == .interacting { desk.open = nil } }
+        .onChange(of: isShown) { desk.open = nil }
+        #endif
         .refreshable { await threads.recent.reload() }
         .mask {
             VStack(spacing: 0) {
@@ -36,6 +47,16 @@ public struct DrawerList: View {
         // 처음 열 때 빈 서랍이 보이지 않게 미리 한 번 가져온다
         .task(id: isShown) { if isShown { await threads.recent.watch() } else { threads.recent.know() } }
     }
+}
+
+/// 목록 속의 줄이 다 보이게 굴린다.
+struct Reach {
+    let to: (String) -> Void
+    init(_ to: @escaping (String) -> Void) { self.to = to }
+}
+
+extension EnvironmentValues {
+    @Entry var reach: Reach?
 }
 
 /// 묶음의 이름.

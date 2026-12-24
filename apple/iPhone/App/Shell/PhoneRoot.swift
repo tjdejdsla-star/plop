@@ -10,6 +10,7 @@ struct PhoneRoot: View {
     /// 컴퓨터 없이 둘러보는 중이면 지어낸 자료의 가게.
     @State private var tour: Computers?
     @State private var knock: Knock?
+    @State private var isOpening = Opening.claim()
     @AppStorage("started") private var hasStarted = false
     @Environment(\.scenePhase) private var phase
 
@@ -23,6 +24,8 @@ struct PhoneRoot: View {
 
     var body: some View {
         inside
+            .dropsKeys()
+            .overlay { if isOpening { Opening { isOpening = false }.transition(.opacity) } }
             #if DEBUG
             .shotLook()
             #endif

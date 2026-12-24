@@ -50,7 +50,7 @@ private struct LaunchNews: ViewModifier {
         let isNew = seen != now && !seen.isEmpty
         #endif
         guard isNew, plop.word == nil else { return }
-        plop.tell(say("새 판이에요"), say("달라진 것 보기")) { go(.settings(.about, at: "/new")) }
+        plop.tell(say("새 판이에요"), say("달라진 것 보기"), isWay: true) { go(.settings(.about, at: "/new")) }
     }
 
     private var found: String? { if case .found(let new) = updater?.state { new.version.description } else { nil } }

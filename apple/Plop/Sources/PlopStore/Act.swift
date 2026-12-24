@@ -10,6 +10,8 @@ public struct Word: Identifiable, Equatable {
     /// 말 옆의 단추 하나. 되돌리기는 `Kind.undo` 가 스스로 갖는다.
     public struct Button {
         public let title: String
+        /// 어디로 데려가는 단추. 그러면 알림 줄 어디를 눌러도 간다.
+        public var isWay = false
         public let press: () -> Void
     }
     public let id: Int
@@ -53,7 +55,7 @@ extension Plop {
 
     /// 보내고 답을 듣는다. 안 됐으면 `heard` 에 nil 이 간다.
     /// 본체의 답에 든 말과 되돌리기는 여기서 알림이 된다. `saying` 과 `undo` 는 본체가 말하지 않았을 때의 것이다.
-    /// 스위치처럼 누른 것이 그 자리에 바로 보이면 `isSeen` 으로 본체의 말을 삼킨다.
+    /// 스위치처럼 누른 것이 그 자리에 바로 보이면 `isSeen` 으로 본체의 말을 삼킨다. 그때 `saying` 이 있으면 그것만 말한다.
     @discardableResult
     func act(
         _ call: Call, saying: String? = nil, isSeen: Bool = false, undo: Call? = nil, refresh: @escaping () -> Void = {}, _ heard: @escaping (Echo?) -> Void
@@ -63,7 +65,7 @@ extension Plop {
             do throws(Fault) {
                 let echo = Echo(try await wire.tell(call))
                 heard(echo)
-                show(isSeen ? nil : echo.line ?? saying, undo: echo.undo ?? undo, refresh)
+                show(isSeen ? saying : echo.line ?? saying, undo: echo.undo ?? undo, refresh)
                 return true
             } catch {
                 heard(nil)
@@ -79,6 +81,15 @@ extension Plop {
             return
         }
         back = Back(word: tell(line ?? say("했어요"), .undo, for: Self.undoTime), call: call, refresh: refresh)
+    }
+
+    /// Mac 에서만 하는 말. 폰은 누른 줄이 눈앞에서 바뀌어 말하지 않는다.
+    nonisolated static func onMac(_ words: String) -> String? {
+        #if os(macOS)
+        words
+        #else
+        nil
+        #endif
     }
 
     /// 묻지 않고 지운다. 7초 동안 되돌릴 수 있고, 그 뒤에야 본체에 보낸다.
@@ -143,9 +154,9 @@ extension Plop {
     }
 
     /// 한 마디와 그 옆의 단추. 되돌리기만큼 머문다.
-    public func tell(_ text: String, _ button: String, press: @escaping () -> Void) {
+    public func tell(_ text: String, _ button: String, isWay: Bool = false, press: @escaping () -> Void) {
         let id = tell(text, for: Self.undoTime)
-        if word?.id == id { word?.button = Word.Button(title: button, press: press) }
+        if word?.id == id { word?.button = Word.Button(title: button, isWay: isWay, press: press) }
     }
 
     /// 묻고 답을 받는다. 안 되면 까닭을 말하고 nil.

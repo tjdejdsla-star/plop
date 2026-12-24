@@ -42,19 +42,53 @@ public struct WorkFolder: Readable, Hashable, Identifiable, Codable {
     /// 그사이 다른 폴더로 바뀌지 않았는지 본체가 견주는 표.
     var stamp: String?
     public var name: String
+    /// 줄여 적은 길("~/사진").
+    public var short: String?
     /// 무슨 폴더인지("Git", "문서").
     public var kind: String?
+    /// 함께 읽기만 할 폴더들. 먼저 줄 세워 둔 말에는 이 칸이 없을 수 있다.
+    public var refs: [WorkFolder]?
     public var id: String { path }
+    /// 본체가 받는 참고 폴더의 수.
+    public static let mostRefs = 4
 
     public init?(_ json: JSON) {
         guard let path = json["path"].text else { return nil }
         self.path = path
         stamp = json["stamp"].text
         name = json["name"].line ?? path.split(separator: "/").last.map(String.init) ?? path
+        short = json["short"].line
         kind = json["kind"].line
     }
 
-    var body: JSON { ["path": .string(path), "stamp": JSON(stamp), "refs": []] }
+    private var mark: [String: JSON] { ["path": .string(path), "stamp": JSON(stamp)] }
+    var body: JSON { .object(mark.merging(["refs": .array((refs ?? []).map { .object($0.mark) })]) { $1 }) }
+}
+
+/// 폴더 찾기의 답.
+public struct FolderSearch: Readable {
+    public var folders: [WorkFolder]
+    /// 찾은 말에서 읽은 이름. 폴더를 이 이름으로 기억해 둘 수 있다.
+    public var alias: String?
+    /// 그 이름으로 기억해 둔 폴더가 있다.
+    public var isKept: Bool
+    /// macOS 가 막아 보지 못한 폴더가 있다.
+    public var isDenied: Bool
+    public var hasMore: Bool
+    /// plop 이 일하는 폴더와 결과를 두는 폴더.
+    public var home: String?
+    public var outputs: String?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        folders = json["items"].all()
+        alias = json["alias"].text
+        isKept = json["remembered"].on
+        isDenied = json["denied"].on
+        hasMore = json["more"].on
+        home = json["home"]["short"].text
+        outputs = json["home"]["outputs"].text
+    }
 }
 
 /// 어디서부터 고치기 시작하나(전문가용).
@@ -95,12 +129,28 @@ extension API {
     public static func slash(_ word: String, project: String? = nil) -> Query<[Hit]> {
         .list(get("/slash", ["q": word, "project": project]), at: "items")
     }
+    /// 자주 쓰는 부탁으로 저장한다.
+    public static func keep(habit text: String, project: String?) -> Call { post("/snippets", ["text": .string(text), "project": JSON(project)]) }
 
     /// 고를 수 있는 폴더. `words` 는 찾는 이름이나 길.
     public static func folders(_ words: String, project: String?, thread: Int?) -> Query<[WorkFolder]> {
         .list(
             post("/workfolders", ["browse": true, "query": .string(words), "project": JSON(project), "thread": JSON(thread)], patience: 30),
             at: "items")
+    }
+
+    /// 폴더 찾기. words 가 비었으면 `said`(보내려는 말)에 맞는 것을 찾는다. browses 면 아는 폴더를 모두 늘어놓는다.
+    public static func search(folder words: String, said: String, project: String?, thread: Int?, browses: Bool, again: Bool) -> Query<FolderSearch> {
+        Query(post(
+            "/workfolders",
+            [
+                "browse": .bool(browses), "query": .string(words), "text": .string(said), "project": JSON(project), "thread": JSON(thread), "refresh": .bool(again),
+            ], patience: 30))
+    }
+
+    /// 이 이름이면 이 폴더라고 기억한다. nil 이면 잊는다.
+    public static func remember(folder: WorkFolder?, as alias: String) -> Call {
+        post("/workfolders/remember", folder.map { ["alias": .string(alias), "folder": $0.body] } ?? ["alias": .string(alias), "forget": true])
     }
 
     public static let starts = Query<[Start]>.list(get("/site/options"), at: "options")

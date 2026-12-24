@@ -30,27 +30,25 @@ public nonisolated struct DoingState: Codable, Hashable, Sendable {
 
     /// 하는 중인 일도, 멈춘 채 답을 기다리는 일도 없으면 nil. 쌓아 둔 확인거리 때문에 현황이 남아 있지는 않는다.
     public init?(_ glance: Glance) {
-        (works, turns) = (glance.works.count, glance.asks.count)
+        (works, turns) = (glance.works.count + (glance.stuck == nil ? 0 : 1), glance.asks.count)
         // 막힌 일의 물음은 하는 중인 일보다 급하다
         if let ask = glance.asks.first(where: \.isBlock) {
             (phase, title, line, ai) = (.asking, ask.text, ask.title, ask.ai)
             (self.ask, acts) = (ask.id, ask.acts.map { Act(id: $0.id, label: $0.label, isBest: $0.isBest) })
         } else if let work = glance.works.first {
-            (title, line, ai) = (work.title, work.now, work.ai)
+            (title, line, ai) = (work.title, work.now ?? work.step?.title, work.ai)
         } else {
             return nil
         }
         if let work = glance.works.first { (done, steps) = (work.done, work.steps.count) }
     }
 
-    /// 다 끝났을 때의 모습. 방금 나온 결과가 있으면 그것을, 없으면 하던 일의 이름을 말한다.
-    public static func over(_ glance: Glance, after last: DoingState) -> DoingState {
-        let made = glance.makes.first { ($0.at ?? .distantPast) > glance.at - 300 }
+    /// 다 끝났을 때의 모습. 하던 일의 이름을 말한다. 물음이 떠 있었으면 그 일의 이름이다.
+    public static func over(after last: DoingState) -> DoingState {
+        let name = last.phase == .asking ? last.line ?? last.title : last.title
         var state = DoingState()
         state.phase = .done
-        state.title = made?.line ?? last.title
-        state.line = made?.title
-        state.ai = made == nil || made?.title == last.title ? last.ai : nil
+        state.title = name.isEmpty ? say("일을 마쳤어요") : name
         return state
     }
 
@@ -69,9 +67,12 @@ public nonisolated struct DoingState: Codable, Hashable, Sendable {
         acts = (try? box.decode([Act].self, forKey: .acts)) ?? []
     }
 
-    /// 여럿일 때 아래에 적는 셈.
+    /// 하는 중일 때 옆에 적는 셈.
     var tally: String? {
-        guard works + turns > 1 else { return nil }
-        return [turns > 0 ? say("내 차례 \(turns)") : nil, works > 0 ? say("하는 중 \(works)") : nil].compactMap(\.self).joined(separator: " · ")
+        let parts = [turns > 0 ? say("내 차례 \(turns)") : nil, works > 1 ? say("하는 중 \(works)") : nil].compactMap(\.self)
+        return phase == .working && !parts.isEmpty ? parts.joined(separator: " · ") : nil
     }
+
+    /// 막대의 길이. 지금 하는 걸음까지 찬다.
+    var share: Double { steps > 0 ? Double(min(done + 1, steps)) / Double(steps) : 0 }
 }

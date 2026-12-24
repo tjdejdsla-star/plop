@@ -1,5 +1,6 @@
 {
   "%@ 결과": "Result of %@",
+  "%@ 스레드 %lld개 더 보기": "Show %2$lld more threads in %1$@",
   "%@ 스레드 접기": "Collapse threads in %@",
   "%@ 스레드 펼치기": "Expand threads in %@",
   "%@, 한도에 닿았어요, %@": "%@, limit reached, %@",
@@ -15,16 +16,16 @@
   "대화 기록": "Chat History",
   "둘러보는 중": "Demo",
   "맨 위에 고정": "Pin to Top",
-  "불러오지 못했어요 · 다시": "Couldn’t load · Retry",
+  "불러오지 못했어요. 다시 불러오기": "Couldn’t load. Try again",
   "사용량 보기": "Shows usage",
   "새 대화": "New Chat",
   "스레드 없음": "No threads",
+  "이번 달 %@ 토큰": "%@ tokens this month",
   "이번 달 약 %@": "About %@ this month",
   "작성 중": "Draft",
   "작업 없음": "Nothing here",
   "전송 실패": "Not sent",
   "처음 해 볼 것 닫기": "Dismiss first steps",
   "프로젝트 열기": "Open Project",
-  "프로젝트별 보기": "By Project",
-  "이번 달 %@ 토큰": "%@ tokens this month"
+  "프로젝트별 보기": "By Project"
 }

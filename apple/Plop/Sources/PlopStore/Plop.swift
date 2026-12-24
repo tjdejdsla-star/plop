@@ -18,6 +18,8 @@ import PlopData
     public internal(set) var word: Word?
     /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
     public internal(set) var landed: [String: Int] = [:]
+    /// 마지막에 나눠 맡긴 스레드들. Mac 은 이것을 탭으로 편다.
+    public internal(set) var spread: [Int] = []
     /// 스레드를 정하지 않고 보낸 말에 답하는 말의 번호(`Line.id` 로). 물음은 스레드가 되지 않고 여기에 답만 온다.
     var replies: [String: Int] = [:]
     /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).
@@ -28,6 +30,7 @@ import PlopData
     @ObservationIgnored var landing: [Int: String] = [:]
 
     public let home: Home
+    public let sorting: Sorting
     public let work: Work
     public let threads: Threads
     public let memos: Memos
@@ -38,6 +41,9 @@ import PlopData
     public let files: Files
     public let media: Loader
     public let pens = Pens()
+    public let presence: Presence
+    /// 읽다 나온 대화의 자리: 맨 위에 걸려 있던 줄과 그 줄의 어디쯤(0…1).
+    @ObservationIgnored public var spots: [Target: (id: String, depth: Double)] = [:]
 
     /// 본체가 지금 알리라고 한 것을 받는 곳(Mac 알림).
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }
@@ -55,6 +61,10 @@ import PlopData
 
     @ObservationIgnored private var live: Live?
     @ObservationIgnored private var isShown = false
+    /// 내 차례에 답한 것이 잘 받아들여질 때마다 하나씩 는다. 로고가 이것을 보고 한 번 눌렸다 돌아온다.
+    public internal(set) var cheers = 0
+    /// 방금 새로 생긴 일. 창이 아래 알림 줄로 말한다.
+    public internal(set) var happened: Happening?
     /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다). 비어 있다고 말해도 되는 때다.
     public private(set) var isTold = false
     /// 이 컴퓨터의 것을 한 번이라도 봤다(지난번에 남긴 것도 친다). 닿지 않아도 보일 것이 있다.
@@ -86,7 +96,9 @@ import PlopData
         hasSeen = !cache.state.isEmpty
         tray = Tray(in: folder)
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
+        presence = Presence(wire)
         home = Home()
+        sorting = Sorting(home)
         work = Work(wire, nudges)
         threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
         memos = Memos(wire, nudges)
@@ -127,6 +139,7 @@ import PlopData
     /// 폰이 뒤로 갔다. 줄을 놓고, 되돌리기를 기다리던 것은 지금 보낸다.
     public func rest() async {
         isShown = false
+        await presence.stop(saying: reach == .live)
         await commit()
         // 기다리던 것을 보내는 사이 다시 보이기 시작했으면 줄을 놓지 않는다
         guard !isShown else { return }
@@ -143,6 +156,7 @@ import PlopData
     /// 이 컴퓨터를 더 쓰지 않는다. 남겨 둔 것도 지운다.
     public func forget() async {
         isShown = false
+        await presence.stop(saying: reach == .live)
         await live?.stop()
         await wire.transport.sleep()
         live = nil
@@ -171,7 +185,9 @@ import PlopData
             streams[stream.id] = stream
             draw()
             threads.hear(stream)
-        case .route(let route): home.hear(route)
+        case .route(let route):
+            home.hear(route)
+            sorting.hear(route)
         case .bench: nudges.touch(["bench"])
         case .ring(let ring): self.ring(ring)
         case .lost(let new): if reach != new { reach = new }
@@ -179,6 +195,8 @@ import PlopData
     }
 
     private func take(_ world: World) {
+        // 처음 받은 것은 새로 생긴 일이 아니다
+        if isTold { note(from: truth, to: world) }
         truth = world
         if !hasSeen { hasSeen = true }
         streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }

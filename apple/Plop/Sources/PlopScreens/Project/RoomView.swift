@@ -9,14 +9,14 @@ public struct RoomView: View {
     #if os(iOS)
     private let side: Place.Part?
     #endif
-    @State private var name: String
+    private let name: String
     /// 프로젝트 목록이 새것이라, 거기 없으면 정말 없다.
     @State private var isSure = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     public init(_ name: String, at part: Place.Part? = nil) {
-        _name = State(initialValue: name)
+        self.name = name
         #if os(iOS)
         side = part
         #endif
@@ -33,10 +33,10 @@ public struct RoomView: View {
     }
 
     #if os(macOS)
-    private var face: some View { RoomDesk(name: name, isGone: isGone, rename: rename) }
+    @ViewBuilder private var face: some View { if name.isEmpty { PlainDesk() } else { RoomDesk(name: name, isGone: isGone) } }
     #else
     @ViewBuilder private var face: some View {
-        if isGone { Leaf(sayOne("프로젝트"), .plain) { gone } } else if let side { RoomSide(name: name, part: side, rename: rename) } else { RoomPhone(name: name, rename: rename) }
+        if isGone { Leaf(sayOne("프로젝트"), .plain) { gone } } else if let side { RoomSide(name: name, part: side) } else { RoomPhone(name: name) }
     }
 
     private var gone: some View {
@@ -48,13 +48,6 @@ public struct RoomView: View {
 
     /// 지웠거나 이름이 바뀐 프로젝트. 아직 불러오는 중이면 없는 것으로 보지 않는다.
     private var isGone: Bool { isSure && plop.projects.cards.value?.contains { $0.name == name } == false }
-
-    private func rename(_ new: String) {
-        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !new.isEmpty, new != name else { return }
-        plop.rename(project: name, to: new)
-        name = new
-    }
 }
 
 /// 방의 파일. 묶인 폴더가 없으면 묶으러 가게 한다.

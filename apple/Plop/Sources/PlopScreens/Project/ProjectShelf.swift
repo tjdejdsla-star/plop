@@ -48,8 +48,10 @@ struct ProjectShelf: Identifiable {
     static func all(_ projects: [Project], _ plop: Plop) -> [ProjectShelf] {
         let rooms = plop.threads.board.rooms
         let made = Dictionary(grouping: plop.work.outcomes.filter(\.isMade), by: \.project).mapValues(\.count)
-        let shelves = projects.map { project in
+        let shelves = projects.compactMap { project -> ProjectShelf? in
             let rows = rooms[project.name] ?? project.threads.map { Bench($0, in: project.name) }
+            // plop 이 있을 법하다고만 본 것은 하는 중일 때만 보인다
+            if project.isMaybe, !rows.contains(where: { $0.phase == .working }) { return nil }
             return ProjectShelf(name: project.name, isPinned: project.isPinned, lines: urgent(rows), made: made[project.name] ?? 0)
         }
         // 고정한 것, 하는 중인 것이 있는 것, 나머지 차례. 같은 자리에서는 본체가 준 차례 그대로다

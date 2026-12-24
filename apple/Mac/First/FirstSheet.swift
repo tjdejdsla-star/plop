@@ -126,32 +126,49 @@ private struct FirstOld: View {
 
 private struct FirstFolders: View {
     @Bindable var choices: FirstChoices
-    @State private var isPicking = false
+    @State private var showsAll = false
+    private static let most = 3
 
     var body: some View {
         FirstSection(title: say("2. 일할 폴더"), sub: say("프로젝트가 돼요")) {
-            ForEach($choices.folders) { $folder in
+            ForEach($choices.folders.prefix(showsAll ? .max : Self.most)) { $folder in
                 FirstFolderRow(folder: $folder)
                 FirstRule()
             }
-            Button { isPicking = true } label: {
-                HStack(spacing: 10) {
-                    Glyph(.plus, 12, .semibold).frame(width: 18)
-                    Text(say("폴더 연결 (선택)")).type(14)
-                    Spacer()
-                }
-                .foregroundStyle(Tone.faint)
-                .padding(.horizontal, 16)
-                .frame(height: 42)
-                .contentShape(Rectangle())
+            if !showsAll, choices.folders.count > Self.most {
+                line(say("더 보기 \(choices.folders.count - Self.most)개"), .down, 11) { withAnimation(.easeOut(duration: 0.2)) { showsAll = true } }
+                FirstRule()
             }
-            .buttonStyle(.plain)
+            line(say("폴더 연결 (선택)"), .plus, 12, action: add)
         }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { if case .success(let url) = $0 { choices.add(url) } }
+    }
+
+    private func line(_ words: String, _ icon: Icon, _ size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Glyph(icon, size, .semibold).frame(width: 18)
+                Text(words).type(14)
+                Spacer()
+            }
+            .foregroundStyle(Tone.faint)
+            .padding(.horizontal, 16)
+            .frame(height: 42)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func add() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = say("더하기")
+        panel.message = say("plop 이 일할 폴더를 고르세요")
+        if panel.runModal() == .OK, let url = panel.url { choices.add(url) }
     }
 }
 
-/// 권한과 화면, 그 아래 새로 생긴 두 가지: 아이폰 잇기와 macOS 의 허용.
+/// 권한과 화면.
 private struct FirstRules: View {
     let plop: Plop
     @Bindable var choices: FirstChoices
@@ -172,15 +189,17 @@ private struct FirstRules: View {
                 FirstRow(title: say("보기"), sub: choices.steps == .open ? say("AI 가 돌린 명령과 바뀐 줄까지 보여요") : say("쉬운 말 한 줄로 보여요")) {
                     Chooser($choices.steps, [Choice(.folded, say("간단히")), Choice(.open, say("자세히"))], .track).fixedSize()
                 }
-                FirstRule()
-                FirstRow(title: say("아이폰 잇기"), sub: say("밖에서도 맡기고 답할 수 있어요")) {
-                    FirstButton(words: say("QR 보기")) { showsPhone = true }
-                        .popover(isPresented: $showsPhone, arrowEdge: .leading) { PairCode().padding(24).frame(width: 320) }
-                }
-                FirstRule()
-                FirstRow(title: say("macOS 의 허용"), sub: say("파일과 폴더, 손쉬운 사용, 화면 기록")) {
-                    FirstButton(words: say("열기")) { showsDoors = true }
-                        .popover(isPresented: $showsDoors, arrowEdge: .leading) { FirstDoors(plop: plop).frame(width: 380) }
+                if Novel.first.isIn {
+                    FirstRule()
+                    FirstRow(title: say("아이폰 잇기"), sub: say("밖에서도 맡기고 답할 수 있어요")) {
+                        FirstButton(words: say("QR 보기")) { showsPhone = true }
+                            .popover(isPresented: $showsPhone, arrowEdge: .leading) { PairCode().padding(24).frame(width: 320) }
+                    }
+                    FirstRule()
+                    FirstRow(title: say("macOS 의 허용"), sub: say("파일과 폴더, 손쉬운 사용, 화면 기록")) {
+                        FirstButton(words: say("열기")) { showsDoors = true }
+                            .popover(isPresented: $showsDoors, arrowEdge: .leading) { FirstDoors(plop: plop).frame(width: 380) }
+                    }
                 }
             }
             hint
@@ -211,10 +230,10 @@ private struct FirstRules: View {
 
     private var hint: some View {
         HStack(alignment: .top, spacing: 6) {
-            Glyph(.shield, 12).frame(width: 13)
+            Glyph(.shield, 13).frame(width: 13)
             VStack(alignment: .leading, spacing: 3) {
                 Text(say("‘이번 주 일정 정리해 줘’라고 보내세요. 진행 상황은 작업실에, 답할 일은 알림에 보여요."))
-                if let keys = Summon.current.sign { Text(say("어느 앱에서나 \(keys) 를 누르면 한 줄을 적을 수 있어요")) }
+                if Novel.first.isIn, let keys = Summon.current.sign { Text(say("어느 앱에서나 \(keys) 를 누르면 한 줄을 적을 수 있어요")) }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -235,6 +254,7 @@ private struct FirstFoot: View {
                 Spacer()
                 Button(action: start) {
                     HStack(spacing: 8) {
+                        if isBusy { ProgressView().controlSize(.small).scaleEffect(0.7).tint(Tone.page) }
                         Text(isBusy ? say("시작하는 중") : say("시작하기")).type(14, .semibold)
                         Text(verbatim: "⌘↵").type(11, .medium).opacity(0.75)
                             .padding(.horizontal, 5)

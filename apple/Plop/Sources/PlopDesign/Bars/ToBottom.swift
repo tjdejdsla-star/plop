@@ -5,10 +5,10 @@ public extension View {
     /// 위를 읽고 있으면 그대로 두고 내려가기 단추를 띄운다. 아래 막대보다 먼저 붙인다.
     /// `@State private var place = ScrollPosition()` 으로 시작한다. 처음부터 `edge: .bottom` 을 주면 글이 늘 때 따라가지 않는다.
     /// `ScrollView { … }.toBottom($place).bottomBar { … }`
-    /// last 는 맨 아래에 있는 것의 이름. 위를 읽는 동안 이것이 바뀌면 단추가 "새 말"이 된다.
     /// from 이 `.top` 이면 위에서 읽어 내려가는 글이다. 저절로 옮기지 않고 단추만 띄운다.
-    func toBottom(_ place: Binding<ScrollPosition>, from start: UnitPoint = .bottom, away: CGFloat = 160, last: String? = nil) -> some View {
-        modifier(ToBottom(place: place, start: start, away: away, last: last))
+    /// last 는 맨 아래에 있는 것의 이름, news 는 위를 읽는 동안 그것이 바뀌면 화살표에 달 표시. 그때는 단추를 오른쪽에 놓는다.
+    func toBottom(_ place: Binding<ScrollPosition>, from start: UnitPoint = .bottom, away: CGFloat = 24, last: String? = nil, news sign: Mark? = nil) -> some View {
+        modifier(ToBottom(place: place, start: start, away: away, last: last, sign: sign))
     }
 }
 
@@ -17,9 +17,11 @@ private struct ToBottom: ViewModifier {
     let start: UnitPoint
     let away: CGFloat
     let last: String?
+    let sign: Mark?
     @State private var far = false
-    @State private var news = false
+    @State private var hasNews = false
     @State private var held = Held()
+    @Environment(\.readingSpot) private var spot
     @Environment(\.accessibilityReduceMotion) private var calm
 
     func body(content: Content) -> some View {
@@ -52,36 +54,45 @@ private struct ToBottom: ViewModifier {
                 held.foot = foot
                 look()
             }
-            .onChange(of: last) { if far { news = true } }
+            .onChange(of: last) { if far, sign != nil { hasNews = true } }
             .livelyScroll()
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: sign == nil ? .bottom : .bottomTrailing) {
                 ZStack { if far { button } }
-                    .padding(.bottom, 10)
+                    .padding(.bottom, sign == nil ? pick(12, 10) : 10)
+                    .padding(.trailing, sign == nil ? 0 : 17)
                     .animation(Move.small, value: far)
             }
     }
 
     private var button: some View {
-        Group {
-            if news {
-                GlassButton(String(localized: "새 말", bundle: .module), .bottom, size: .small) { goDown(pick(0.25, 0.4)) }
-            } else {
-                #if os(iOS)
-                Button { goDown(0.4) } label: { Glyph(.bottom, 15, .semibold).foregroundStyle(Tone.strong).frame(width: 40, height: 40).glass(Circle(), interactive: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "맨 아래로", bundle: .module))
-                #else
-                GlassButton(.bottom, String(localized: "맨 아래로", bundle: .module)) { goDown(0.25) }
-                #endif
-            }
+        Button { goDown(pick(0.22, 0.25)) } label: {
+            #if os(iOS)
+            Glyph(.bottom, 15, .semibold).foregroundStyle(Tone.strong).frame(width: 40, height: 40).glass(Circle(), interactive: true)
+                .overlay(alignment: .topTrailing) {
+                    if hasNews, let sign { sign.background { Circle().fill(Tone.page).frame(width: 13, height: 13) }.offset(x: 4, y: -3) }
+                }
+            #else
+            Glyph(.bottom, 14, .regular).foregroundStyle(Tone.muted).frame(width: 34, height: 34)
+                .background(Tone.card, in: Circle())
+                .shadow(color: .black.opacity(0.15), radius: 9)
+                .contentShape(Circle())
+            #endif
         }
-        .transition(.scale(scale: 0.85).combined(with: .opacity))
+        .buttonStyle(.plain)
+        .accessibilityLabel(words)
+        #if os(macOS)
+        .help(words)
+        #endif
+        .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
     }
+
+    private var words: String { isMac ? String(localized: "최신 대화로 이동", bundle: .module) : String(localized: "맨 아래로", bundle: .module) }
 
     /// Mac 에서는 두 소식(스크롤, 막대의 높이)이 어느 쪽이 먼저 올지 몰라 늘 마지막에 잰 둘로 본다.
     private func look(_ said: Bool = false) {
         far = isMac ? held.under + held.foot > away : said
-        if !far { news = false }
+        spot?.isUp = far
+        if !far { hasNews = false }
     }
 
     /// 시간을 안 주면 바로 옮긴다. 지난 대화가 한꺼번에 들어왔을 때는 굴러가는 것이 보이지 않아야 한다.
