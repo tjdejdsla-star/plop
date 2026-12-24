@@ -57,8 +57,11 @@ async function lend(t, home) {
     const late = await home.post('/peers', { qr: first }).then(() => '', e => String(e));
     if (!late) throw Error('그만둔 주소로 들어왔어요');
   });
-  await t.check('그 주소를 다른 컴퓨터의 plop 에 붙여 넣으면 그 이름이 여기 연결된 기기에 보임', async () => {
+  await t.check('그 주소를 다른 컴퓨터의 plop 에 붙여 넣으면 그 이름이 여기 연결된 기기에 보임. 기기 화면을 나갔다 와도 주소는 그대로', async () => {
     await t.press(s3('lkfar'));
+    await t.sees(row('다른 컴퓨터를 기다리고 있어요'));
+    await t.press(s3('hpback'));
+    await t.press(s3('hpdev'));
     await t.sees(row('다른 컴퓨터를 기다리고 있어요'));
     await t.until(async () => (await t.get('/internal/link')).relay_online, '중계에 붙지 않아요', 15);
     await home.post('/peers', { qr: await copied(t) });

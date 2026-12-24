@@ -12600,8 +12600,8 @@ function addPinItem(kind,key,raw){ if(!FEAT||!+FEAT.lineopt) return; const m=[..
   const first=m.querySelector('button'); const at=first&&/^열기$/.test(first.textContent.trim())?first.nextSibling:first; m.insertBefore(b,at); }
 function hp4Click(a,k){ const v=k&&k.dataset?k.dataset.v:'';
   if(a==='hpcan'||a==='hpchg'){ HP4.page=a==='hpcan'?'can':'chg'; hp4Re(); try{ doc.getElementById('v-set').scrollTop=0 }catch(_){} return true; }
-  if(a==='hpback'){ if(HP4.page==='dev'&&HP4.pair){ post('/internal/link/cancel',{}).catch(()=>{}); HP4.pair=null; } HP4.page=null; hp4Re(); return true; }
-  if(a==='hpdev'){ HP4.page='dev'; lkLoad(true); screenLoad(); try{ mcPeersLoad(true); }catch(_){} hp4Re(); try{ doc.getElementById('v-set').scrollTop=0 }catch(_){} return true; }
+  if(a==='hpback'){ if(HP4.page==='dev'&&HP4.pair){ if(HP4.pair.for!=='computer') post('/internal/link/cancel',{}).catch(()=>{}); HP4.pair=null; } HP4.page=null; hp4Re(); return true; }
+  if(a==='hpdev'){ HP4.page='dev'; lkLoad(true).then(()=>{ const p=HP4.lk&&HP4.lk.pairing; if(p&&!HP4.pair&&HP4.page==='dev'){ HP4.pair=p; HP4.pairAt=Date.now(); lkPoll(); } }); screenLoad(); try{ mcPeersLoad(true); }catch(_){} hp4Re(); try{ doc.getElementById('v-set').scrollTop=0 }catch(_){} return true; }
   if(a==='lkpx'){ HP4.pair=null; if(HP4.lk) HP4.lk.pairing=null; post('/internal/link/cancel',{}).catch(()=>{}); hp4Re(); return true; }
   if(a==='updgo'){ updApply(); return true; }
   if(a==='hpuse'){ hpUse(v); return true; }
