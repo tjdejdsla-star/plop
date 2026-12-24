@@ -135,7 +135,8 @@ private struct BookingTile: View {
 
     private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
-            clock.frame(height: 41).padding(.trailing, 52)
+            // 켜고 끄기의 자리를 비운다. 좁은 화면에서는 시각이 그만큼 작아진다
+            clock.frame(height: 41).padding(.trailing, 62)
             Text(often).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 4)
             Spacer(minLength: 18)
             Text(booking.title).tracking(-0.3).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
