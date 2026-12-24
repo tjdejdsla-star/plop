@@ -34,11 +34,13 @@ struct Line<'a> {
 }
 
 pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
-    if KEYBOX.is_match(text) {
+    let near = d.close.is_some();
+    let res = scan(shell, text);
+    if KEYBOX.is_match(text) && !(near && res.as_ref().is_some_and(|r| look::sees_box(r, text))) {
         return Found::bare(Kind::Keybox);
     }
-    let Some(res) = scan(shell, text) else { return blind(d, text) };
-    if life::cuts(d.g, &res, text) {
+    let Some(res) = res else { return blind(d, text) };
+    if life::cuts(d.g, &res, text, near) {
         return Found::bare(Kind::Lifeline);
     }
     let ro = !res.fed && !res.progs.is_empty() && !res.shifty && res.writes.iter().all(|w| super::place::sink(&w.path)) && res.progs.iter().all(progs::reads);
@@ -122,7 +124,7 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
     } {
         return Some(Found::bare(Kind::Secret));
     }
-    if g.blocked_in(l.text) && blocked_touch(g, l) {
+    if (g.blocked_in(l.text) || l.touch.paths.iter().any(|p| g.blocked_in(&p.show))) && blocked_touch(g, l) {
         return Some(Found::bare(Kind::Servers));
     }
     if let Some(f) = found(&[Kind::Delete, Kind::Secret, Kind::Servers, Kind::System, Kind::Outbox, Kind::Send]) {
@@ -337,13 +339,17 @@ fn admin(d: &Desk, l: &Line) -> Option<Found> {
             || p.name == "git" && plain(&git(p)).first() == Some(&"config") && low.iter().any(|a| a == "--global" || a == "--system") && !progs::reads(p)
     });
     let simple = |p: &Prog| p.name == "chmod" && touch::chmod_simple(&p.args);
-    let hard = any(res, |p| (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name) || mac::changes(p)) && !simple(p) && !progs::reads(p));
+    // 끄는 것은 life::cuts 가 무엇을 끄는지 이미 보았다. 가까이 볼 때는 파일도 함께 다룬다고 해서 다시 묻지 않는다
+    let near = d.close.is_some();
+    let seen = |p: &Prog| near && matches!(p.name.as_str(), "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process");
+    let hard =
+        any(res, |p| !seen(p) && (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name) && !near || mac::changes(p)) && !simple(p) && !progs::reads(p));
     if !(up || hard && !l.ro) {
         return None;
     }
     // 레지스트리 자리는 tweak 가 스스로 가린다. 그 밖의 파일까지 건드리면 이름표를 붙이지 않는다
     let files = l.touch.paths.iter().any(|p| !REGISTRY.is_match(&p.show));
-    let sigs = if up || l.touch.unknown || files || touches_system(d, res) { None } else { super::tweak::sigs(d.g, res) };
+    let sigs = if up || !near && (l.touch.unknown || files) || touches_system(d, res) { None } else { super::tweak::sigs(d.g, res, near) };
     Some(match sigs {
         Some(s) => Found::tagged(Kind::Tweak, s),
         None => Found::bare(Kind::System),

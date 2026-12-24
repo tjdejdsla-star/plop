@@ -79,12 +79,13 @@ fn one(g: &Ground, res: &Scan, p: &Prog) -> Option<Vec<String>> {
     }
 }
 
-pub fn sigs(g: &Ground, res: &Scan) -> Option<Vec<String>> {
+/// 이 명령이 하는 바꾸기의 이름표들. beside 이면 다른 일을 하는 프로그램은 건너뛴다(그것은 따로 가렸다).
+pub fn sigs(g: &Ground, res: &Scan, beside: bool) -> Option<Vec<String>> {
     if !g.guard {
         return None; // 지킴이를 꺼 두었으면 Claude 를 끄는 것도 여기 올 수 있으니 기억하지 않는다
     }
     let mut out = vec![];
-    for p in res.progs.iter().filter(|p| !progs::reads(p)) {
+    for p in res.progs.iter().filter(|p| !progs::reads(p) && !(beside && !progs::has(progs::SYSTEM, &p.name) && !super::mac::changes(p))) {
         out.extend(one(g, res, p)?);
     }
     (!out.is_empty()).then_some(out)

@@ -5,7 +5,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub static HOST: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z0-9-]+|localhost|\[::1\])(?::(?:\d+|\$\w+|\$\{\w+\}))?(?:/|$|\?)").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z0-9-]+|localhost|\[::1\])(?::(?:\d+|\$\w+|\$\{\w+\}))?(?:/|$|\?|\$)").unwrap());
 
 /// 읽거나 보내는 주소의 이름들.
 pub fn hosts(res: &Scan) -> Vec<String> {

@@ -5,6 +5,8 @@ use super::shell::progs::{self, params, plain};
 use super::shell::{Prog, Scan, JOIN};
 use super::words::{KILL_CODE, KILL_WORD, LIFE, QUIT_SCRIPT, SHELL_FED};
 use crate::os::Process;
+use regex::Regex;
+use std::sync::LazyLock;
 
 /// 이 이름이 끄면 안 되는 것인가.
 pub fn vital_name(name: &str) -> bool {
@@ -177,7 +179,8 @@ fn power(p: &Prog) -> bool {
 }
 
 /// 이 명령이 생명줄을 끊거나, 무엇을 끄는지 미리 확인할 수 없는가.
-pub fn cuts(g: &Ground, res: &Scan, text: &str) -> bool {
+/// near 이면 코드와 흘려 넣은 글은 정말 그런 것을 끄는 줄만 친다.
+pub fn cuts(g: &Ground, res: &Scan, text: &str, near: bool) -> bool {
     if !g.guard {
         return false;
     }
@@ -208,5 +211,15 @@ pub fn cuts(g: &Ground, res: &Scan, text: &str) -> bool {
     let named = |list: progs::Names| res.progs.iter().any(|p| progs::has(list, &p.name));
     // 코드나 셸에 흘려 넣은 글 안에서 끄는 것은 무엇을 끄는지 확인할 수 없다
     let coded = named(progs::CODERS) && (res.fed || !res.code.is_empty());
-    coded && KILL_CODE.is_match(text) || (named(progs::SHELLS) || named(progs::HOSTS)) && (res.fed || SHELL_FED.is_match(text)) && KILL_WORD.is_match(text)
+    let fed = (named(progs::SHELLS) || named(progs::HOSTS)) && (res.fed || SHELL_FED.is_match(text));
+    if near {
+        // 무엇을 끄는지 그 줄에 적혀 있으면 그 이름을, 아니면 글 전체를 본다. os.kill(p.pid, …) 는 이 코드가 띄운 것이고 0 은 살았는지만 본다
+        static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r#"(?i)\b(?:pkill|killall|taskkill)(?:\.exe)?(?:(?:\s+-\w+)*\s+[a-z][\w./-]*|['"]\s*,.*['"][a-z][\w./-]*['"])"#).unwrap()
+        });
+        let blind = |l: &str| l.contains("psutil") || l.contains("os.kill") && !l.contains(".pid") && !l.replace(' ', "").contains(",0)");
+        let cut = |l: &str| LIFE.is_match(l) || blind(l) || !NAMED.is_match(l) && !l.contains(".pid") && LIFE.is_match(text);
+        return text.split(['\n', ';']).any(|l| (coded && KILL_CODE.is_match(l) || fed && KILL_WORD.is_match(l)) && cut(l));
+    }
+    coded && KILL_CODE.is_match(text) || fed && KILL_WORD.is_match(text)
 }

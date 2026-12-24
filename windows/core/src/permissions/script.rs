@@ -139,7 +139,7 @@ fn look(g: &Ground, path: &std::path::Path, cwd: &Spot, depth: u8) -> Option<Kin
 }
 
 fn look_shell(g: &Ground, res: &Scan, body: &str, fresh: bool, cwd: &Spot, depth: u8) -> Option<Kind> {
-    if life::cuts(g, res, body) {
+    if life::cuts(g, res, body, false) {
         return Some(Kind::Lifeline);
     }
     const OWN: &[&str] = &["kill", "chmod"];

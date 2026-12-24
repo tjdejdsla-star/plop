@@ -5,7 +5,7 @@ use super::place::{Ground, Spot};
 use super::shell::progs::{self, git_args, has, plain, Names};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::Walk;
-use super::words::{secret, DEL_CODE, SECRET_FILE};
+use super::words::{secret, DEL_CODE, KEYBOX, SECRET_FILE};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
@@ -42,7 +42,7 @@ impl Close<'_> {
     /// 지워도 되는 자리인가: 지금 없는 것, 임시 자리, 이 일이 작업실에 새로 만든 것, 찌꺼기.
     fn spare(&self, g: &Ground, s: &Spot) -> bool {
         let wild = s.show.contains(WILD);
-        if g.disk && !wild && gone(&s.show) || TEMP.is_match(&s.show) || in_temp(g, s) {
+        if g.disk && !wild && gone(&s.show) || TEMP.is_match(&s.show) && !g.inside(s, &g.home) || in_temp(g, s) {
             return true;
         }
         let rest = s.show.get(g.shop.show.len()..).filter(|r| g.in_shop(s) && r.len() > 1).unwrap_or("");
@@ -198,7 +198,7 @@ static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|
 /// 비밀 낱말이 보이지만 비밀이 아닌 것: 코드 속 환경값, 보기 파일, 표시, 누구나 보는 인증서
 static FINE: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"\b(?:process|import\.meta|Deno|Bun)\.env\b|\.env\.(?:example|sample|template|dist)\b|(?:^|\s)--?[A-Za-z][\w-]*|/etc/ssl/cert\.pem\b|\bcacert\.pem\b|\bca-(?:bundle|certificates)\.(?:pem|crt)\b",
+        r"\b(?:process|import\.meta|Deno|Bun)\.env\b|\.env\.(?:example|sample|template|dist)\b|(?:^|\s)--?[A-Za-z][\w-]*|/etc/ssl/cert\.pem\b|\bcacert\.pem\b|\bca-(?:bundle|certificates)\.(?:pem|crt)\b|/\.gemini/(?:antigravity[^/]*/(?:brain|builtin|bin|scratch)|skills)(?:/|$)",
     )
 });
 static SOURCE: LazyLock<Regex> = LazyLock::new(|| {
@@ -214,6 +214,7 @@ static COMMON: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)secrets?|credentials?
 pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     let shown = || spots.into_iter().flatten().map(|s| s.show.as_str());
     let one = |w: &str| {
+        let w = &*FINE.replace_all(w, " ");
         let dir = w.rsplit_once('/').map_or("", |x| x.0);
         secret(w) && !(SOURCE.is_match(w) && !VAULT.is_match(dir))
     };
@@ -282,9 +283,22 @@ pub fn changed_args(p: &Prog) -> Vec<&String> {
 /// 보기만 하거나 plop 이 맡긴 일의 자리라, 시스템을 바꾸는 것이 아닌 곳. arg 는 쓰는 자리가 아니라 프로그램에 준 이름일 때.
 pub fn calm(s: &Spot, arg: bool) -> bool {
     static NOTES: LazyLock<Regex> = LazyLock::new(|| re(r"/\.claude/(?:projects|worktrees)/"));
-    static READ: LazyLock<Regex> = LazyLock::new(|| re(r"/\.claude/(?:skills|plugins)/|^/(?:system|library|private/etc|etc)(?:/|$)"));
+    static READ: LazyLock<Regex> =
+        LazyLock::new(|| re(r"/\.claude/(?:skills|plugins)/|^/(?:system|library|private/etc|etc)(?:/|$)|^/dev/(?:std(?:in|out|err)|fd/\d+|null)$"));
     let k = s.key.to_lowercase();
-    NOTES.is_match(&k) || arg && READ.is_match(&k)
+    NOTES.is_match(&k) || arg && (READ.is_match(&k) || Path::new(&s.show).is_dir() && s.show.rsplit('/').next().is_some_and(|n| n.starts_with('.')))
+}
+
+/// 키 보관소의 이름만 보는가: 목록, 서명 확인, 저장소 기록, 글 찾기. 돌리거나 다른 것에 넘기면 아니다.
+pub fn sees_box(res: &Scan, text: &str) -> bool {
+    const LOOKS: Names = Names(&["git codesign spctl"]);
+    let looks = |p: &Prog| {
+        has(SEES, &p.name) || has(progs::QUIET, &p.name) || has(progs::FINDERS, &p.name) || has(LOOKS, &p.name) && (p.name == "git" || progs::reads(p))
+    };
+    !res.fed
+        && !FEEDS.is_match(text)
+        && !res.writes.iter().any(|w| KEYBOX.is_match(&w.path))
+        && res.progs.iter().all(|p| !KEYBOX.is_match(&format!("{} {}", p.head, p.args.join(" "))) || looks(p) && !KEYBOX.is_match(&p.head))
 }
 
 /// 맡긴 일이 아닌 다른 것에게 시켜 plop 을 부르는가. plop 은 맡긴 일이 보낸 바꾸기는 스스로 거절하지만, 이렇게 온 것은 사람이 보낸 것으로 보인다.
