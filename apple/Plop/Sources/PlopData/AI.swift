@@ -103,6 +103,14 @@ public struct Worker: Readable, Hashable {
         [label ?? model ?? ai.name, effort?.name].compactMap(\.self).joined(separator: " · ")
     }
 
+    /// AI 이름부터 적은 글. 색 점이 없는 줄에서 쓴다.
+    public var named: String {
+        [ai.name, ai == .codex ? label : model, effort?.name].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// 목록의 줄에는 Codex 만 어느 모델이 했는지 적는다. 나머지는 nil.
+    public var codex: String? { ai == .codex ? label : nil }
+
     private static let names = [
         "opus", "sonnet", "haiku", "fable", "argon", "carbon", "neon", "helium", "hydrogen", "flash", "gemma", "qwen",
     ]

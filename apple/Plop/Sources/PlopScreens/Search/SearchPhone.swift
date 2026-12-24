@@ -96,14 +96,23 @@ struct SearchIdle: View {
         } else {
             Cap(title: say("최근 일"), top: recent.isEmpty ? 22 : 28) {}
             ForEach(rows) { row in
-                Button { go(.thread(row.id)) } label: { SearchLine(title: row.title, sub: row.project, dot: row.worker?.ai.dot, isFirst: row.id == rows.first?.id) { face(row.phase) } }
-                    .buttonStyle(PressStyle())
+                Button { go(.thread(row.id)) } label: { line(row) }.buttonStyle(PressStyle())
             }
         }
     }
 }
 
 private extension SearchIdle {
+    /// 하는 중인 일은 누가 하는지를 점으로, 끝난 일은 언제 끝났는지를 말로.
+    func line(_ row: Bench) -> some View {
+        let isOver = row.phase == .done || row.phase == .fresh, model = row.worker?.codex
+        return SearchLine(
+            title: row.title, model: isOver ? model.map(Matches.codex) : model,
+            sub: isOver ? [row.project, row.updated.map { Moment.date($0) }].compactMap(\.self).joined(separator: " · ") : row.project,
+            dot: isOver ? nil : row.worker?.ai.dot, isFirst: row.id == rows.first?.id
+        ) { face(row.phase) }
+    }
+
     /// 끝난 일은 줄 끝이 아니라 앞에 놓이므로 자리를 비우지 않고 끝났다는 그림을 둔다.
     @ViewBuilder func face(_ phase: Bench.Phase) -> some View {
         if phase == .done || phase == .fresh { Glyph(.done, 17).foregroundStyle(Tone.muted) } else { phase.treeMark }
@@ -126,7 +135,7 @@ struct SearchGroup: View {
         let shown = isOpen || !group.isLong ? group.hits[...] : group.hits.prefix(MatchGroup.short)
         ForEach(shown) { hit in
             Button { press(hit) } label: {
-                SearchLine(title: hit.title, sub: hit.sub, isFirst: hit.id == shown.first?.id, isBusy: bringing == hit.id) { MatchFace(hit: hit) }
+                SearchLine(title: hit.title, model: hit.model, sub: hit.sub, isFirst: hit.id == shown.first?.id, isBusy: bringing == hit.id) { MatchFace(hit: hit) }
             }
             .buttonStyle(PressStyle())
             .modifier(MatchHold(hit: hit))
@@ -159,6 +168,7 @@ private struct MatchHold: ViewModifier {
 /// 찾은 것 한 줄. 두 줄까지의 제목, 작은 글, 꺾쇠. 선은 글에서 시작해 화면 끝까지 간다.
 struct SearchLine<Lead: View>: View {
     let title: String
+    var model: String?
     let sub: String?
     var dot: PlopDesign.Engine?
     let isFirst: Bool
@@ -170,10 +180,11 @@ struct SearchLine<Lead: View>: View {
             lead.frame(width: PlopDesign.Mark.slot)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(2)
-                if let sub {
+                if let model { Text(model).type(.sub).foregroundStyle(Tone.faint) }
+                if dot != nil || sub != nil {
                     HStack(spacing: 7) {
                         if let dot { EngineDot(dot, side: 6) }
-                        Text(sub).type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
+                        if let sub { Text(sub).type(.sub).foregroundStyle(dot == nil ? Tone.muted : Tone.faint).lineLimit(1) }
                     }
                 }
             }

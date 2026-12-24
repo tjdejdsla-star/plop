@@ -58,7 +58,7 @@ private let rows: JSON = [
 @Suite struct SearchTests {
     private let plopFinds: JSON = [
         "where": "plop",
-        "items": [["id": 7, "title": "숙소 견적", "text": "세 곳을 견줬어요", "thread": 4]],
+        "items": [["id": 7, "title": "숙소 견적", "summary": "세 곳을 견줬어요", "thread": 4, "project": "제주 사흘", "ai": "codex", "model": "GPT-5.6"]],
         "talk": [["id": 31, "text": "숙소는 역에서 가까운 데로", "thread": 4]],
         "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때"]],
     ]
@@ -73,7 +73,17 @@ private let rows: JSON = [
         try await until("찾아 온다") { !plop.search.isLooking }
         let talk = try #require(plop.search.results.first { $0.kind == .talk })
         #expect(talk.thread == 4 && talk.talk == 31)
-        #expect(plop.search.results.contains { $0.memo == 9 } && plop.search.results.contains { $0.job == 7 })
+        let work = try #require(plop.search.results.first { $0.job == 7 })
+        #expect(plop.search.results.contains { $0.memo == 9 } && work.project == "제주 사흘" && work.worker?.codex == "GPT-5.6")
+    }
+
+    @Test func a_feature_of_mine_is_found_by_its_name() async throws {
+        let mine: JSON = ["addons": [["id": "a1", "name": "장보기 정리", "about": "살 것을 모아요"], ["id": "a2", "name": "장보기 도우미", "builtin": true]]]
+        let (plop, _) = try await joined([:], answers: ["/addons": mine, "/find": ["items": []], "/chats": ["items": []]])
+        plop.auto.addons.refresh()
+        try await until("기능이 온다") { plop.auto.addons.value != nil }
+        plop.search.text = "장보기"
+        #expect(plop.search.near.addons.map(\.id) == ["a1"])
     }
 
     @Test func a_list_that_comes_late_is_searched_again() async throws {
@@ -100,7 +110,7 @@ private let rows: JSON = [
         let kept = try #require(UserDefaults(suiteName: "plop-search-tests"))
         kept.removePersistentDomain(forName: "plop-search-tests")
         let fake = FakeTransport(state: [:], answers: ["/find": ["items": []], "/chats": ["items": []]])
-        let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }), kept: kept)
+        let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }, addons: { [] }), kept: kept)
         for word in ["표지", "숙소", "표지", "ㄱ"] {
             search.text = word
             search.keep()

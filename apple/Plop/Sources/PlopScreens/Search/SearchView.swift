@@ -40,9 +40,11 @@ struct SearchPanel: View {
             .onChange(of: plop.threads.bench.value) { search.renew() }
             .onChange(of: plop.projects.cards.value) { search.renew() }
             .onChange(of: plop.memos.page.value) { search.renew() }
+            .onChange(of: plop.auto.addons.value) { search.renew() }
             .task { await plop.threads.bench.watch() }
             .task { await plop.projects.cards.watch() }
             .task { await plop.memos.page.watch() }
+            .task { await plop.auto.addons.watch() }
             .task {
                 commands = Command.all()
                 settings = SettingItem.all

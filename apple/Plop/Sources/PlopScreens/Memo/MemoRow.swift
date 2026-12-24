@@ -251,6 +251,18 @@ struct MemoMenu {
 }
 
 extension Memo {
+    /// 어디서 온 메모인가.
+    var from: String {
+        if isFound { return [say("plop 이 찾아 옴"), source].compactMap(\.self).joined(separator: " · ") }
+        switch kind {
+        case .youtube: return say("유튜브")
+        case .instagram: return say("인스타그램")
+        case .pinterest: return say("핀터레스트")
+        case .note: return say("직접 적음")
+        case .web: return source ?? (url == nil ? say("직접 적음") : say("웹"))
+        }
+    }
+
     /// plop 이 할 수 있는 걸음이 있나. 내가 몸으로 할 일이면 알려 주기만 한다.
     var canApply: Bool { !isMine && step != nil }
 }

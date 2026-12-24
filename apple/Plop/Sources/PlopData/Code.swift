@@ -226,6 +226,9 @@ public struct Found: Sendable, Equatable, Identifiable {
     public var talk: Int?
     /// 크게 볼 수 있는 파일.
     public var show: Show?
+    /// 끝난 일이면 어느 프로젝트의 것이고 누가 했는지.
+    public var project: String?
+    public var worker: Worker?
 
     /// 답은 찾은 곳마다 꼴이 달라서, 어디서 찾았는지를 함께 받는다.
     init?(_ json: JSON, in place: Kind) {
@@ -242,6 +245,8 @@ public struct Found: Sendable, Equatable, Identifiable {
         memo = isMemo ? json["id"].int : nil
         talk = place == .talk ? json["id"].int : nil
         show = place == .file || place == .photo ? Show(json) : nil
+        project = place == .plop ? json["project"].text : nil
+        worker = place == .plop ? Worker(json) : nil
         id = "\(place.rawValue):\(isMemo ? "memo" : ""):\(json["id"].text ?? json["job"].text ?? media?.path ?? title)"
     }
 }
