@@ -8419,7 +8419,7 @@ function sheetJobFetch(j,force){ if(!live||!j||j.id==null) return; var sig=sheet
       const result=(D.done||[]).find(x=>String(x.id)===String(jid));
       if(result){ sheetDone(result);return }
       const res=latest.result||{};
-      sheetDone({id:jid,title:latest.title||shJob.title,summary:res.summary||latest.summary||'',
+      sheetDone({id:jid,title:latest.title||shJob.title,gone:latest.status==='canceled',summary:res.summary||latest.summary||'',
         cat:latest.cat,topic:latest.topic,report:rpNorm(latest.report),next:nextNorm(latest.next),file:normFile(latest.file),
         thumb:normThumb(latest.thumb),show:normShow(latest.show),log:normThumb(latest.log),shots:shotsNorm(latest.shots)});
       return;
@@ -8560,7 +8560,7 @@ function sheetRefresh(fromFetch){ if(!shOpen||!shJob) return; var L=aiOpen(), j=
 function sheetDone(d){ doneSeen(d); sheetOpen(function(k,t,b,f,tok){
   const inlineDoc=live&&d.id!=null&&((d.file&&d.file.kind==='text'&&(!/\./.test(d.file.name||'')||/\.(md|txt|markdown)$/i.test(d.file.name)))||(d.show||[]).some(x=>x.kind==='doc'));
   if(inlineDoc)d={...d,show:(d.show||[]).filter(x=>x.kind!=='doc'),next:(d.next||[]).filter(x=>x.do!=='open')};
-  k.textContent=(d.gone?'그만둠':'끝남')+(d.cat?' · '+d.cat:'');   // 12-18: 시간은 줄 화면 구분선에만 t.textContent=d.title;
+  k.textContent=(d.gone?'그만둠':'끝남')+(d.cat?' · '+d.cat:''); t.textContent=d.title;   // 12-18: 시간은 줄 화면 구분선에만
   var cx=codexTag(d.pick); if(cx) k.textContent+=' · '+cx;
   var fl=d.file, can=!!seeKind(d), isImg=!!(fl&&fl.kind==='image'), hd=h('div'); b.appendChild(hd);
   // plopfix-197 + 플롭-475: 보여 줄 것(show: 그림·소리·영상·화면·문서·전후 비교)이 있으면 창 안에 바로 표시·재생한다

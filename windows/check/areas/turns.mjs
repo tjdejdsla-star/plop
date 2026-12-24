@@ -100,8 +100,19 @@ async function stopping(t) {
   await t.check('그만둔 일의 상자: 대화에 그만뒀다고 남고, 누르면 그 일이 열림', async () => {
     await t.press('.th-job >> text=그만뒀어요');
     await t.sees('#shB >> text=그만뒀어요');
+    await t.sees(`#sheet >> text=${NAME}`);
     await t.gone('#sheet >> text=끝남');
     await t.keys('Escape');
     await t.gone('#shB');
+  });
+  await t.check('일의 창을 열어 둔 채 다른 곳에서 그만두면: 창의 말도 그만둠으로 바뀜', async () => {
+    const row = await t.give('표 정리 한 번만 더 해 줘', { want: 'run' });
+    await detail(t, row.id);
+    await t.press(LIVE);
+    await t.sees('#shF >> text=그만두기');
+    const [job] = (await t.state()).jobs.filter(j => j.status === 'running');
+    await t.post(`/jobs/${job.id}/cancel`, {});
+    await t.sees('#sheet >> text=그만둠', 20);
+    await t.sees(`#sheet >> text=${NAME}`);
   });
 }
