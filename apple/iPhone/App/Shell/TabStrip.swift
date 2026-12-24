@@ -22,7 +22,7 @@ struct TabStrip: View {
         HStack(spacing: 0) {
             ForEach(Paths.Tab.allCases) { tab in
                 Button { tap(tab) } label: { face(tab) }
-                    .buttonStyle(TabTouch())
+                    .buttonStyle(TabTouch { slide.pressed = $0 ? tab : nil })
                     .accessibilityLabel(tab.name)
                     .accessibilityAddTraits(tab == chosen ? [.isSelected, .isTabBar] : .isTabBar)
             }
@@ -87,7 +87,10 @@ struct TabStrip: View {
 
     private static let last = CGFloat(Paths.Tab.allCases.count - 1)
 
-    private func type(_ on: Bool) { withAnimation(.easeOut(duration: 0.18)) { isTyping = on } }
+    private func type(_ on: Bool) {
+        slide.isTyping = on
+        withAnimation(.easeOut(duration: 0.18)) { isTyping = on }
+    }
 }
 
 /// 누를 때마다 고리가 반 바퀴 돈다. 도는 동안 다시 누르면 하던 대로 돈다.
@@ -102,7 +105,11 @@ private struct Spin {
 }
 
 private struct TabTouch: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.7 : 1) }
+    let press: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1).onChange(of: configuration.isPressed) { press($1) }
+    }
 }
 
 /// 고른 자리에 앉는 물방울. 장마다 스스로 움직여, 옮겨 가던 중에 다시 눌러도 그 자리와 빠르기에서 이어진다.

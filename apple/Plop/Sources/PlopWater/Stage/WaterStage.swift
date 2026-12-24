@@ -12,11 +12,14 @@ import SwiftUI
 ///     .onAppear { water.appear() }
 public struct WaterStage<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    private let water: WaterDirector, paper: Color?, light: Double, content: Content
+    private let water: WaterDirector, paper: Color?, light: Double, isIn: Bool, isParting: Bool, content: Content
 
     /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다. light 를 낮추면 물만 흐려진다.
-    public init(_ water: WaterDirector, paper: Color? = nil, light: Double = 1, @ViewBuilder content: () -> Content) {
-        (self.water, self.paper, self.light) = (water, paper, light)
+    /// isIn 이 거짓이면 물이 바로 없어지고, 참이 되면 제자리에서 나타난다. isParting 은 떠나려고 누르고 있는 동안.
+    public init(
+        _ water: WaterDirector, paper: Color? = nil, light: Double = 1, isIn: Bool = true, isParting: Bool = false, @ViewBuilder content: () -> Content
+    ) {
+        (self.water, self.paper, self.light, self.isIn, self.isParting) = (water, paper, light, isIn, isParting)
         self.content = content()
     }
 
@@ -28,6 +31,10 @@ public struct WaterStage<Content: View>: View {
                 FlyingLetters(water: water).allowsHitTesting(false).accessibilityHidden(true)
                 WaterCanvas(water: water, paper: paper)
                     .opacity(light)
+                    .opacity(isParting ? 0.2 : 1)
+                    .animation(isCalm ? nil : .easeOut(duration: isParting ? 0.11 : 0.15), value: isParting)
+                    .opacity(isIn ? 1 : 0)
+                    .animation(isCalm || !isIn ? nil : .easeOut(duration: 0.2), value: isIn)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)

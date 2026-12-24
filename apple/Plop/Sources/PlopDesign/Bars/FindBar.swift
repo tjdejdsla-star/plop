@@ -8,6 +8,7 @@ public struct FindBar: View {
     @Binding private var text: String
     @Binding private var focus: Bool
     @FocusState private var typing: Bool
+    @Environment(\.barStand) private var stand
 
     /// focus 로 바깥에서 초점을 옮긴다.
     public init(_ text: Binding<String>, _ hint: String, focus: Binding<Bool>? = nil, done: @escaping () -> Void = {}) {
@@ -42,5 +43,9 @@ public struct FindBar: View {
         .padding(.bottom, 12)
         .onChange(of: focus) { if focus != typing { typing = focus } }
         .onChange(of: typing) { if focus != typing { focus = typing } }
+        .onChange(of: stand?.isAsked) {
+            guard let stand, stand.isAsked else { return }
+            (stand.isAsked, typing) = (false, true)
+        }
     }
 }

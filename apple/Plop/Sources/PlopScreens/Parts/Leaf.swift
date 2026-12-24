@@ -35,6 +35,9 @@ public struct Leaf<Content: View, Tail: View>: View {
     private let tail: Tail
     /// 내용이 이름만큼 굴러 올라갔는지. 구르는 것을 알리지 않는 화면이면 nil.
     @State private var lifted: Bool?
+    /// 화면이 뜨고 조금 지났다. 구르는 것이 스스로 알릴 틈을 준 뒤다.
+    @State private var isSettled = false
+    @Environment(\.isRising) private var isRising
     @Environment(\.leave) private var leave
     @Environment(\.openDrawer) private var openDrawer
 
@@ -59,9 +62,14 @@ public struct Leaf<Content: View, Tail: View>: View {
         if let foot { FootLeaf(foot: foot, content: content, tail: tail) } else { headed }
         #else
         content
+            .rises(when: isRising)
             .environment(\.pageName, look == .page ? title : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onPreferenceChange(LiftKey.self) { lifted = $0 }
+            .task {
+                try? await Task.sleep(for: .milliseconds(300))
+                isSettled = true
+            }
             .topBar { if case .view(let isShown) = look { floating(isShown) } else { bar } }
             // 글자판의 둥근 모서리 뒤까지 깔아야 흰 창이 비치지 않는다
             .background { ground.ignoresSafeArea() }
@@ -112,12 +120,22 @@ public struct Leaf<Content: View, Tail: View>: View {
     @ViewBuilder private var bar: some View {
         let isSide = look == .side
         HeadBar(
-            title, kicker: isSide ? kicker : nil, emblem: emblem, shown: look != .bare && (isSide || look == .plain || lifted != false),
+            title, kicker: isSide ? kicker : nil, emblem: emblem, shown: isNamed,
             band: look == .bare ? .clear : isSide || lifted == true ? .veil : lifted == nil ? .solid : .clear, lead: lead
         ) {
             if isSide { tail.bareButtons() } else { tail }
         }
         .dynamicTypeSize(...(isSide ? .xLarge : .accessibility1))
+    }
+
+    /// 위 막대에 이름을 보이나. 큰 이름을 그리는 화면은 그것이 지나간 뒤에만 보인다.
+    private var isNamed: Bool {
+        switch look {
+        case .side, .plain: true
+        case .page: lifted ?? isSettled
+        case .own: lifted == true
+        case .bare, .view: false
+        }
     }
 
     private var lead: HeadLead? {
@@ -234,6 +252,30 @@ struct PageName: View {
 extension EnvironmentValues {
     /// 구르는 내용이 첫머리에 그릴 이름. `Leaf` 가 넣고 `Column` 과 `Lines` 가 그린다.
     @Entry var pageName: String?
+}
+
+public extension EnvironmentValues {
+    /// 이 화면의 글이 떠오르며 나온다. 아래 칸이 있는 화면은 구르는 것에 `rises()` 를 붙인다. 그 칸은 떠오르지 않는다.
+    @Entry var isRising = false
+}
+
+public extension View {
+    /// 밀려 들어오는 동안 글이 아래에서 떠오르며 또렷해진다. 화면마다 한 번.
+    func rises(when isRising: Bool = true) -> some View { modifier(Rises(isRising: isRising)) }
+}
+
+private struct Rises: ViewModifier {
+    let isRising: Bool
+    @State private var isUp = false
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    func body(content: Content) -> some View {
+        let isLow = isRising && !isMac && !isCalm && !isUp
+        content
+            .opacity(isLow ? 0 : 1)
+            .offset(y: isLow ? 18 : 0)
+            .onAppear { withAnimation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.05)) { isUp = true } }
+    }
 }
 
 extension View {

@@ -23,6 +23,7 @@ public struct AddonView: View {
             }
         }
         .environment(\.settingBack, say("내 기능"))
+        .environment(\.isRising, true)
         .task { await plop.auto.addons.watch() }
     }
 }

@@ -27,6 +27,7 @@ public struct PlanView: View {
             .padding(.top, 18)
         }
         .environment(\.settingBack, say("내 기능"))
+        .environment(\.isRising, true)
         .task(id: Wait(id: id, turn: turn)) { if let id { await plop.auto.wait(plan: id) } }
     }
 

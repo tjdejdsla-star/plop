@@ -27,13 +27,7 @@ public extension View {
 
     /// 아래 막대. 높이를 스스로 재서 내용이 가리지 않는다. 글자가 커지거나 작성칸이 자라도 따라간다.
     func bottomBar<Bar: View>(on ground: Color? = nil, @ViewBuilder _ bar: () -> Bar) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            bar()
-                .clearsKeys()
-                .frame(maxWidth: .infinity)
-                .background { Veil(edge: .bottom, own: ground) }
-                .standsLow()
-        }
+        safeAreaInset(edge: .bottom, spacing: 0) { FootBar(ground: ground, bar: bar()) }
     }
 
     /// 화면이 손수 놓은 아래 막대(Mac 첫 화면의 작성칸). 짧은 알림이 이것을 가리지 않고 그 위에 뜬다.
@@ -44,6 +38,21 @@ public extension View {
 struct BottomBarPlace: PreferenceKey {
     static let defaultValue: [Anchor<CGRect>] = []
     static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
+}
+
+private struct FootBar<Bar: View>: View {
+    let ground: Color?
+    let bar: Bar
+    @Environment(\.barStand) private var stand
+
+    var body: some View {
+        bar
+            .handed(to: stand, on: ground)
+            .clearsKeys()
+            .frame(maxWidth: .infinity)
+            .background { Veil(edge: .bottom, own: ground) }
+            .standsLow()
+    }
 }
 
 /// 막대 뒤의 바탕. 시스템의 막대 효과는 유리 밑의 글이 그대로 비쳐 작성칸의 글과 겹친다. 바탕색으로 지우면 또렷하고, 흐리지 않아 가볍다.
