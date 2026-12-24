@@ -109,6 +109,8 @@ public struct Grant: Readable, Identifiable {
     public var title: String
     public var what: String?
     public var count: Int
+    /// 허용한 날(2026-10-13).
+    public var day: String?
 
     public init?(_ json: JSON) {
         guard let id = json["sig"].text else { return nil }
@@ -116,6 +118,7 @@ public struct Grant: Readable, Identifiable {
         title = json["title"].line ?? id
         what = json["what"].text
         count = json["count"].int ?? 0
+        day = json["day"].line
     }
 }
 

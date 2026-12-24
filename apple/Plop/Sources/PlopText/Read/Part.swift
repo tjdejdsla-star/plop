@@ -6,8 +6,8 @@ nonisolated struct Part: Sendable, Identifiable, Equatable {
     let blocks: [Block]
     /// 이 조각이 끝나는 자리(덩이 목록에서)
     let end: Int
-    /// 위쪽 사이. 본문 글자 크기의 몇 배.
-    let above: Double
+    /// 위쪽 사이
+    let above: Gap
 
     var under: Int? { blocks[0].under }
     var isProse: Bool { blocks[0].isProse }
@@ -34,7 +34,7 @@ nonisolated struct Part: Sendable, Identifiable, Equatable {
                     end += 1
                 }
             }
-            parts.append(Part(blocks: Array(blocks[i..<end]), end: end, above: parts.isEmpty ? 0 : Rhythm.gap(from: blocks[i - 1], to: first)))
+            parts.append(Part(blocks: Array(blocks[i..<end]), end: end, above: parts.isEmpty ? .none : Gap(from: blocks[i - 1], to: first)))
             i = end
         }
         return parts
@@ -75,30 +75,42 @@ nonisolated extension Inline {
     var weight: Int { pieces.reduce(0) { $0 + $1.text.utf8.count } }
 }
 
-/// 덩이 사이의 세로 사이. 본문 글자 크기의 몇 배로 적는다. 큰 묶음일수록 멀고, 제목은 제 글에 붙는다.
-nonisolated enum Rhythm {
-    static func gap(from a: Block, to b: Block) -> Double {
-        if b.follows { return 0 }
-        if case .heading(let h) = b.body {
-            if case .heading = a.body { return 0.7 }
-            return h.folds ? 1.7 : [2.0, 1.9, 1.5, 1.15][min(max(h.level, 1), 4) - 1]
+/// 덩이 사이의 세로 사이. 정한 사이의 몇 배인지, 제목 앞과 표·코드 곁에 얼마를 더하는지,
+/// 그 위아래에 글줄이 몇인지(제목과 표는 줄 높이에 빈 데가 없다).
+nonisolated struct Gap: Equatable, Sendable {
+    var times = 0.0
+    var heads = 0.0
+    var solids = 0.0
+    var lines = 0.0
+
+    static let none = Gap()
+}
+
+nonisolated extension Gap {
+    init(from a: Block, to b: Block) {
+        guard !b.follows else { return }
+        lines = (a.isLine ? 1 : 0) + (b.isLine ? 1 : 0)
+        times = 1
+        solids = (a.isSolid ? 1 : 0) + (b.isSolid ? 1 : 0)
+        switch (a.body, b.body) {
+        case (_, .heading(let h)): heads = h.folds ? 0.5 : 1
+        case (.rule, _), (_, .rule): times = 2
+        default: break
         }
-        if case .heading(let h) = a.body { return h.level == 1 ? 0.8 : solid(b) ? 0.75 : 0.5 }
-        if case .rule = a.body { return 1.5 }
-        if case .rule = b.body { return 1.5 }
-        if solid(a) || solid(b) { return 1.1 }
-        if a.quote != b.quote { return 1.0 }
-        switch (a.isItem || a.depth > 0, b.isItem) {
-        case (true, true): return a.depth == b.depth ? 0.42 : 0.36
-        case (_, true): return 0.55
-        case (true, false): return b.depth > 0 ? 0.4 : 0.9
-        default: return 0.85
+    }
+}
+
+nonisolated extension Block {
+    fileprivate var isLine: Bool {
+        switch body {
+        case .paragraph, .item: true
+        default: false
         }
     }
 
     /// 글이 아닌 덩이(표, 코드, 그림)는 숨 쉴 자리가 더 필요하다.
-    private static func solid(_ b: Block) -> Bool {
-        switch b.body {
+    fileprivate var isSolid: Bool {
+        switch body {
         case .code, .table, .picture, .chart, .steps, .callout, .math: true
         default: false
         }

@@ -34,10 +34,11 @@ public struct MemosView: View {
     @State private var isWriting = false
     @Environment(Plop.self) private var plop
 
-    public init() {
+    init(_ part: Part = .kept) {
         #if DEBUG
-        _part = State(initialValue: UserDefaults.standard.string(forKey: "part").flatMap(Part.init) ?? .kept)
+        let part = UserDefaults.standard.string(forKey: "part").flatMap(Part.init) ?? part
         #endif
+        _part = State(initialValue: part)
     }
 
     public var body: some View {

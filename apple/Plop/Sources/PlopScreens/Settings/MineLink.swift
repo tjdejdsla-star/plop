@@ -32,7 +32,7 @@ struct MineLink: View {
                         .confirm($isAsking, say("이 Mac과 연결을 끊을까요?"), yes: say("연결 끊기")) { cut(computer.id) }
                 }
                 if let problem { Hint(problem, .info) }
-                Button(say("개인정보 처리방침")) { URL(string: "https://plop.sungdong.app/privacy").map { open($0) } }
+                Button(say("개인정보 처리방침")) { Feedback.home.map { open($0.appending(path: "privacy")) } }
                     .buttonStyle(DimStyle()).type(.sub).foregroundStyle(Tone.faint)
             }
             .padding(.horizontal, 4)

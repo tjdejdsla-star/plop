@@ -21,19 +21,19 @@ struct RolePage: View {
                         )
                     }
                 }
-                let free = free(engines, seats)
+                let free = engines.all.filter { engine in !seats.contains { $0.engine == engine.id } }
                 if !free.isEmpty {
                     SettingGroup(say("쓰지 않음"), icons: true) {
                         ForEach(free) { engine in
-                            Row(engine.name, action: { plop.set(role: role, seats + [Engines.Seat(engine: engine.id)]) }) {
-                                EngineDot(engine.ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true)
-                            } tail: { Glyph(.plus, 15).foregroundStyle(Tone.muted) }
+                            Row(engine.name, sub: engine.about(nil), action: { plop.set(role: role, seats + [Engines.Seat(engine: engine.id)]) }) {
+                                Glyph(.plus, 13, .semibold).foregroundStyle(Tone.faint).frame(width: PlopDesign.Mark.slot)
+                            } tail: { EngineDot(engine.ai.dot, side: 8).opacity(0.45).accessibilityHidden(true) }
+                            .accessibilityHint(say("차례 맨 뒤에 더해요"))
                         }
                     }
                 }
             }
         }
-        .task { await plop.settings.accounts.watch() }
     }
 
     private var title: String {
@@ -52,14 +52,6 @@ struct RolePage: View {
         }
     }
 
-    /// 이어져 있는데 아직 이 역할을 맡지 않은 것.
-    private func free(_ engines: Engines, _ seats: [Engines.Seat]) -> [PlopData.Engine] {
-        let out = Set((plop.settings.accounts.value ?? []).filter { $0.state == .signedOut }.map(\.id))
-        return engines.all.filter { engine in
-            engine.link == .ready && !engine.isHidden && engine.whyOff == nil && !out.contains(engine.id) && !seats.contains { $0.engine == engine.id }
-        }
-    }
-
     private func change(_ seats: [Engines.Seat], _ at: Int, _ what: SeatRow.Change) {
         var new = seats
         guard new.indices.contains(at) else { return }
@@ -70,6 +62,16 @@ struct RolePage: View {
         case .leave: new.remove(at: at)
         }
         plop.set(role: role, new)
+    }
+}
+
+private extension PlopData.Engine {
+    /// 맡기는 모델과 무엇을 잘하는지. 지금 맡지 못하면 그 까닭.
+    func about(_ model: String?) -> String? {
+        guard isUsable else { return whyOff ?? say("지금은 쓸 수 없어요") }
+        if let until = restsUntil { return say("사용량을 다 썼어요 · \(Moment.next(until))") }
+        let words = [model, ai == .local ? say("이 Mac 에서 돌아 한도 없음") : good.isEmpty ? nil : good.prefix(3).joined(separator: ", ")].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 }
 
@@ -88,7 +90,7 @@ private struct SeatRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Row(engine?.name ?? seat.engine, sub: engine.flatMap(off) ?? worker, action: open) {
+            Row(engine?.name ?? seat.engine, sub: engine?.about(worker) ?? worker, action: open) {
                 Text("\(at + 1)").type(.sub, .semibold).foregroundStyle(Tone.faint).frame(width: PlopDesign.Mark.slot)
             } tail: {
                 EngineDot((engine?.ai ?? .local).dot, side: 8).accessibilityHidden(true)
@@ -117,11 +119,6 @@ private struct SeatRow: View {
     private var worker: String? {
         let words = [model?.name ?? seat.model, seat.effort?.name].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
-    }
-
-    /// 지금은 일을 맡지 못하는 까닭.
-    private func off(_ engine: PlopData.Engine) -> String? {
-        engine.canWork ? nil : Family(engine: engine, ids: [engine.id], isOn: true).line ?? say("지금은 쓸 수 없어요")
     }
 
     private var models: [MenuItem] {

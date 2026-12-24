@@ -95,7 +95,7 @@ private struct GrantRow: View {
         #if os(macOS)
         Row(grant.title, sub: grant.what) { EmptyView() } tail: { WordButton(say("거두기"), step: .sub) { plop.forget(grant: grant.id) } }
         #else
-        Row(grant.title, sub: grant.count > 0 ? say("\(grant.count)번 통과") : nil, action: { isAsking = true })
+        Row(grant.title, sub: [grant.what, say("\(grant.count)번 통과"), grant.day].compactMap(\.self).joined(separator: " · "), action: { isAsking = true })
             .confirm($isAsking, say("이 항목을 지울까요?"), yes: say("지우기")) { plop.forget(grant: grant.id) }
         #endif
     }

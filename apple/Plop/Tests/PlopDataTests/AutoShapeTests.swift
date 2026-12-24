@@ -62,11 +62,10 @@ import Testing
         #expect(page.recent[0].thread == 48 && page.recent[0].isTrusted)
     }
 
-    @Test func an_addon_says_its_time_the_way_a_booking_does() throws {
-        func when(_ label: String) throws -> String? { try #require(Addon(["id": "a", "when_label": .string(label)])).when }
-        #expect(try when("매일 23:00") == "매일 오후 11시")
-        #expect(try when("평일 07:20") == "평일 오전 7시 20분")
-        #expect(try when("매일 8시~21시 3시간마다") == "매일 8시~21시 3시간마다")
+    @Test func an_addon_says_its_time_as_the_core_writes_it() throws {
+        func when(_ label: JSON) throws -> String? { try #require(Addon(["id": "a", "when_label": label, "when": "daily"])).when }
+        #expect(try when("매일 23:00") == "매일 23:00")
+        #expect(try when(.null) == "daily")
     }
 
     @Test func a_plan_knows_when_it_is_still_being_made_and_when_it_is_over() throws {

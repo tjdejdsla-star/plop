@@ -44,14 +44,15 @@ public extension View {
 public struct Hairline: View {
     private let from: CGFloat
     private let tone: Color
+    private let height: CGFloat
 
     /// from 은 왼쪽에서 비울 만큼.
     public init(from: CGFloat = 0) { self.init(from: from, Tone.line) }
 
-    init(from: CGFloat, _ tone: Color) { (self.from, self.tone) = (from, tone) }
+    init(from: CGFloat, _ tone: Color, height: CGFloat = 1) { (self.from, self.tone, self.height) = (from, tone, height) }
 
     public var body: some View {
-        Rectangle().fill(tone).frame(height: 1).padding(.leading, from).accessibilityHidden(true)
+        Rectangle().fill(tone).frame(height: height).padding(.leading, from).accessibilityHidden(true)
     }
 }
 

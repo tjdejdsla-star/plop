@@ -22,7 +22,7 @@ struct MadeWall: View {
         for item in items {
             let at = tall.indices.min { tall[$0] < tall[$1] } ?? 0
             rows[at].append(item)
-            tall[at] += MadeTile.height(item.show) + 54
+            tall[at] += item.height + 54
         }
         return rows
     }
@@ -35,26 +35,16 @@ private struct MadeTile: View {
     @State private var isLost = false
     @Environment(\.go) private var go
 
-    static func height(_ show: Show) -> CGFloat {
-        switch show.kind {
-        case .doc, .pdf: 210
-        case .page: 190
-        case .image, .pair, .video: 160
-        case .file where show.isTable: 150
-        case .audio, .file: 130
-        }
-    }
-
     var body: some View {
         Button { item.open(go) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 face
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.height(item.show))
+                    .frame(height: item.height)
                     .background(pick(Tone.fill, Tone.card))
                     .clipShape(RoundedRectangle(cornerRadius: Round.large, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.label).type(.value, .semibold).foregroundStyle(Tone.strong)
+                    Text(item.label).tracking(-0.3).type(.value, .semibold).foregroundStyle(Tone.strong)
                     Text(item.under(names: names)).type(.sub).foregroundStyle(Tone.faint)
                 }
                 .lineLimit(1)
@@ -68,12 +58,12 @@ private struct MadeTile: View {
     }
 
     @ViewBuilder private var face: some View {
-        let kind = item.show.kind
+        let kind = item.kind
         if kind == .pair {
-            ShowFace(show: item.show, width: nil, height: Self.height(item.show), isWide: false, isLost: $isLost)
+            ShowFace(show: item.show, width: nil, height: item.height, isWide: false, isLost: $isLost)
         } else if kind != .doc, !isLost, let picture = Poster.address(item.show, wide: false) {
-            Photo(picture, height: Self.height(item.show), radius: 0, words: item.label, anchor: item.show.isSheet ? .top : .center) { isLost = true }
-        } else if kind == .doc || kind == .pdf || item.show.isTable {
+            Photo(picture, height: item.height, radius: 0, words: item.label, anchor: item.show.isSheet ? .top : .center) { isLost = true }
+        } else if kind == .doc || kind == .pdf || item.isTable {
             MadePaper(outcome: item.outcome)
         } else {
             Glyph(kind.icon, 24, .light).foregroundStyle(Tone.trace)
@@ -88,7 +78,7 @@ private struct MadePaper: View {
     var body: some View {
         let ground = pick(Tone.fill, Tone.card)
         VStack(alignment: .leading, spacing: 9) {
-            Text(outcome.title).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
+            Text(outcome.title).tracking(-0.3).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
             Text(outcome.summary ?? "").lineSpacing(pick(2, 4)).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(9)
             Spacer(minLength: 0)
         }
@@ -108,10 +98,10 @@ struct MadeRow: View {
 
     var body: some View {
         Row(item.outcome.title, sub: item.under(names: names), action: { item.open(go) }) {
-            if item.show.isPicture, !isLost, let picture = Poster.address(item.show, wide: false) {
+            if item.outcome.file != nil, item.show.isPicture, !isLost, let picture = Poster.address(item.show, wide: false) {
                 Photo(picture, width: side, height: side, radius: 8) { isLost = true }
             } else {
-                Glyph(item.show.kind.icon(item.show.title), 15).foregroundStyle(Tone.muted)
+                Glyph(item.kind.icon(item.show.title), 15).foregroundStyle(Tone.muted)
                     .frame(width: side, height: side)
                     .background(Tone.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
@@ -125,6 +115,17 @@ struct MadeRow: View {
 }
 
 private extension MadeItem {
+    /// 갈래마다 다른 그림 자리의 높이.
+    var height: CGFloat {
+        switch kind {
+        case .doc, .pdf: 210
+        case .page: 190
+        case .image, .pair, .video: 160
+        case .file: isTable ? 150 : 130
+        case .audio: 130
+        }
+    }
+
     /// 누르면 그 일의 결과로 간다. 일이 없는 것은 바로 크게 본다.
     func open(_ go: Go) { if let job = outcome.job { go(.result(job)) } else { go(.show(show)) } }
 
@@ -137,6 +138,3 @@ private extension MadeItem {
     }
 }
 
-private extension Show {
-    var isTable: Bool { kind.icon(title) == .table }
-}

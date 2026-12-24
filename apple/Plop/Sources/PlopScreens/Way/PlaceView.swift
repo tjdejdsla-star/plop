@@ -42,7 +42,7 @@ public struct PlaceView: View {
         case .terminal(let id): TerminalView(id)
         case .memos: MemosView()
         case .memo(let id): MemoView(id)
-        case .tips, .tip: TipsView()
+        case .tips, .tip: MemosView(.found)
         case .made(let project): MadeView(in: project)
         case .auto(let part): AutoView(part)
         case .booking(let id): BookingView(id)

@@ -48,7 +48,17 @@ private struct Furnished: ViewModifier {
 public extension Look {
     /// 결과 글이 앱의 다른 글과 같은 색과 크기를 쓴다.
     static let plop = Look(
-        ink: Tone.strong, text: Tone.text, soft: Tone.muted, faint: Tone.faint, line: Tone.line, fill: Tone.fill, paper: Tone.page,
-        body: TypeStep.body.size, radius: Round.medium
+        ink: Tone.text, text: Tone.text, soft: Tone.muted, faint: Tone.faint, line: pick(Tone.rule, Tone.line), fill: Tone.fill, paper: Tone.page,
+        body: TypeStep.body.size, radius: 12
     )
+
+    /// 글 문서 한 편.
+    static let paper: Look = {
+        var look = Look.plop
+        (look.body, look.leading) = pick((15, 22 / 15), (15.5, 25.5 / 15.5))
+        look.title = pick(.init(20, .bold), .init(22, .semibold))
+        look.width = pick(730, 760)
+        look.isTight = Taste.isMac
+        return look
+    }()
 }

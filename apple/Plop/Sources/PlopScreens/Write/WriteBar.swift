@@ -303,7 +303,7 @@ private struct WriteBox: View {
 }
 
 /// 듣는 동안 으뜸 단추 둘레로 번지는 고리.
-private struct HearRing: View {
+struct HearRing: View {
     var body: some View {
         Circle().strokeBorder(Tone.strong, lineWidth: 2).padding(-2)
             .phaseAnimator([0.85, 1.3]) { ring, size in ring.scaleEffect(size).opacity(size > 1 ? 0 : 0.7) } animation: { _ in .easeOut(duration: 1.1) }

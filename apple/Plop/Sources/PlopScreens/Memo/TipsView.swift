@@ -3,18 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// plop 이 찾아 온 것. 하는 일에 맞춰 날마다 몇 가지를 골라 온다.
-public struct TipsView: View {
-    @Environment(\.go) private var go
-
-    public init() {}
-
-    public var body: some View {
-        Leaf(say("찾아 온 것"), .plain) { TipList() } tail: { BarButton(.memo, say("메모")) { go(.memos) } }
-    }
-}
-
-/// 메모 화면의 한 칸이기도 하다.
+/// plop 이 찾아 온 것. 하는 일에 맞춰 날마다 몇 가지를 골라 온다. 메모 화면의 한 칸이다.
 struct TipList: View {
     /// 찾는 말. 비어 있으면 모두.
     var word = ""
@@ -131,9 +120,15 @@ private struct TipCard: View {
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
         .floats()
+        .heldMenu { acts }
     }
 
-    /// 해 본다면 무엇부터. 바로 시켜 볼 수도 있다.
+    /// 꾹 누르면 바로 시켜 볼 수 있다.
+    private var acts: [[MenuItem]] {
+        [(tip.step != nil && tip.applied == nil ? [MenuItem(say("해 보기"), .spark) { plop.apply(tip: tip.id) }] : []) + [MenuItem(say("원본 열기"), .link, action: read)]]
+    }
+
+    /// 해 본다면 무엇부터. 시켜 보았으면 그 일로 가는 단추가 있다.
     private func trial(_ step: String) -> some View {
         HStack(spacing: Space.small) {
             VStack(alignment: .leading, spacing: 4) {
@@ -143,8 +138,6 @@ private struct TipCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let job = tip.applied?.jobs.first {
                 GlassButton(say("보기"), size: .small) { go(.job(job)) }
-            } else {
-                GlassButton(say("해 보기"), size: .small) { plop.apply(tip: tip.id) }
             }
         }
         .padding(.horizontal, Space.medium).padding(.vertical, 10)

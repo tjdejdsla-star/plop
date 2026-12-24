@@ -51,7 +51,7 @@ public struct MadeDesk: View {
     }
 
     private var menu: [[MenuItem]] {
-        let parts = MadePart.allCases.filter { part in part == .all || all.contains { part.holds($0.show.kind) } }
+        let parts = MadePart.allCases.filter { part in part == .all || all.contains { part.holds($0) } }
         return [
             [
                 MenuItem(say("찾기"), .search) { (isFinding, isTyping) = (true, true) },
@@ -108,7 +108,7 @@ public struct MadeDesk: View {
 
     private func sift() {
         let sift = Sift(word)
-        shown = all.filter { item in part.holds(item.show.kind) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
+        shown = all.filter { item in part.holds(item) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
     }
 }
 
@@ -145,15 +145,13 @@ private struct MadeDeskRow: View {
 
     private var under: String { [names ? item.outcome.project : nil, item.outcome.at.map { Moment.date($0) }].compactMap(\.self).joined(separator: " · ") }
 
-    private var hasFile: Bool { item.outcome.file != nil }
-
     /// 글은 작게 줄이면 모두 같아 보여서 종류의 그림으로 둔다. 파일이 없는 일도 글이다.
     @ViewBuilder private var face: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        if hasFile, item.outcome.thumb != nil, item.show.kind != .doc, !isLost, let picture = Poster.address(item.show, wide: false) {
+        if item.outcome.thumb != nil, item.kind != .doc, !isLost, let picture = Poster.address(item.show, wide: false) {
             Photo(picture, width: 38, height: 38, radius: 9) { isLost = true }
         } else {
-            Glyph(hasFile ? item.show.kind.icon(item.show.title) : .text, 14).foregroundStyle(Tone.muted).frame(width: 38, height: 38).background(Tone.hover, in: shape)
+            Glyph(item.kind.icon(item.show.title), 14).foregroundStyle(Tone.muted).frame(width: 38, height: 38).background(Tone.hover, in: shape)
         }
     }
 }

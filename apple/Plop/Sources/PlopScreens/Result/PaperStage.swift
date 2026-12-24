@@ -61,6 +61,8 @@ private extension PDFView {
 /// 글. 글 안에서 찾을 수 있다.
 struct TextStage: View {
     let media: Media
+    /// 무엇의 글인지. 글이 같은 제목으로 시작하면 보이지 않는다.
+    let title: String?
     @Binding var isFinding: Bool
     @Environment(Plop.self) private var plop
     @State private var writing: Writing?
@@ -73,7 +75,7 @@ struct TextStage: View {
         VStack(spacing: 0) {
             if isFinding { bar }
             if let writing {
-                Page(writing, finder: finder)
+                Page(writing, title: title, finder: finder).textLook(.paper)
             } else if let fault {
                 Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }.frame(maxHeight: .infinity)
             } else {

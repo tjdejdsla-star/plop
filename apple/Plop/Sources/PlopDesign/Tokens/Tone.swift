@@ -42,7 +42,7 @@ public nonisolated enum Tone {
     // 아래 바탕 위에 겹치는 옅은 막
 
     /// Mac 의 설정 상자를 두르고 줄을 나누는 선. 바탕이 한 가지라 겹치는 막이 아니다.
-    static let rule = Color(Shade.gray(0xE3, 0x2C, high: (0xB4, 0x5C)))
+    public static let rule = Color(Shade.gray(0xE3, 0x2C, high: (0xB4, 0x5C)))
     /// 가는 선.
     public static let line = Color(pick(Shade.veil(0.085, 0.10), Shade.gray(0xE6, 0x22, high: (0xB4, 0x5C))))
     /// 칸과 입력칸의 테두리.

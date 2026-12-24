@@ -50,7 +50,7 @@ struct AddonDesk: View {
                 }
             }
         } dock: {
-            if addon.canEdit { DeskAsk(say("평일 아침 8시로 바꿔 줘")) { await plop.fix(addon: addon.id, $0) } }
+            DeskAsk(say("평일 아침 8시로 바꿔 줘")) { await plop.fix(addon: addon.id, $0) }
         }
     }
 }

@@ -23,6 +23,7 @@ struct MemoPad: View {
     private let deed: String
     private let put: (String, [Line.Attachment]) async -> Bool
     @Environment(Plop.self) private var plop
+    @State private var ears = Ears()
     @State private var isSending = false
 
     init(_ target: Target, _ hint: String, _ deed: String, put: @escaping (String, [Line.Attachment]) async -> Bool) {
@@ -42,14 +43,45 @@ struct MemoPad: View {
                 Editor($pen.text, hint, focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
             }
         } tail: {
-            GlassButton(.send, deed, .main, action: send).disabled(pen.isEmpty || isSending)
+            slot(pen)
         }
         .takesDrops(pen, plop)
+        .overlay(alignment: .topLeading) { heard.alignmentGuide(.top) { $0[.bottom] + Space.small } }
+        .onChange(of: ears.words) { pen.text = ears.words }
+        .onDisappear { ears.drop() }
+    }
+
+    /// 듣는 중이면 그만 듣기, 비었으면 말로 적기(Mac 은 늘 보내기).
+    private func slot(_ pen: Pen) -> some View {
+        let (icon, words): (Icon, String) = ears.isOn ? (.stop, say("말 끝내기")) : pen.isEmpty && !isMac ? (.mic, say("말로 하기")) : (.send, deed)
+        return GlassButton(icon, words, .main) {
+            if ears.isOn {
+                ears.stop()
+            } else if pen.isEmpty {
+                pen.isTyping = false
+                ears.start(after: "")
+            } else {
+                send()
+            }
+        }
+        .disabled(isSending || isMac && pen.isEmpty)
+        .contentTransition(.symbolEffect(.replace))
+        .overlay { if ears.isOn { HearRing() } }
+        .animation(Move.small, value: icon)
+    }
+
+    @ViewBuilder private var heard: some View {
+        Group {
+            if ears.isOn { Text(say("받아쓰기 중")).type(.sub).foregroundStyle(Tone.faint) }
+            if let problem = ears.problem { EarsProblem(problem: problem) { ears.drop() } }
+        }
+        .padding(.leading, Extent.barSide + 20)
     }
 
     /// 닿지 않았으면 쓴 것을 그대로 둔다.
     private func send() {
         let pen = plop.pens[target]
+        ears.stop()
         guard !pen.isEmpty, !isSending else { return }
         let (text, files) = (pen.text.trimmingCharacters(in: .whitespacesAndNewlines), pen.files)
         isSending = true

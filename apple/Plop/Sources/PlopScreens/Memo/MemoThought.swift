@@ -19,7 +19,7 @@ struct MemoThought: View {
 
     @ViewBuilder private var words: some View {
         if let gist = memo.gist ?? memo.summary {
-            Text(gist).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(gist).tracking(0).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         if let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil { FoldText(summary, lines: 3).padding(.top, 10) }
         VStack(alignment: .leading, spacing: 10) {

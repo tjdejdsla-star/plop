@@ -24,7 +24,7 @@ struct MemoRow: View {
     }
 
     private var face: some View {
-        MemoLine(title: title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
+        MemoLine(title: memo.title, sub: sub, pictures: memo.files.filter { $0.kind == .image }.compactMap { $0.media?.path }) {
             if memo.isPinned { Glyph(.pin, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("고정")) }
             if let day { Text(day).type(.tag).foregroundStyle(Tone.faint).fixedSize() }
         } tail: {
@@ -38,13 +38,6 @@ struct MemoRow: View {
 
     private func press() {
         if hand.picked == nil { go(.memo(memo.id)) } else { hand.toggle(memo.id) }
-    }
-
-    /// 다 읽기 전에는 이름이 없다. 어느 링크인지 알게 주소를 보인다.
-    private var title: String {
-        guard memo.state == .reading, let url = memo.url, let host = url.host() else { return memo.title }
-        let path = url.path()
-        return host + (path == "/" ? "" : path)
     }
 
     private var sub: String? {
@@ -113,16 +106,12 @@ struct MemoDot: View {
     /// 표시할 것이 있는지.
     static func shows(_ memo: Memo) -> Bool { memo.state == .out || memo.state == .reading || memo.isFresh }
 
-    @State private var isDim = false
-    @Environment(\.accessibilityReduceMotion) private var calm
-
     var body: some View {
         ZStack {
             if memo.state == .out {
                 Circle().fill(Tone.strong).accessibilityLabel(say("plop 의 제안"))
             } else if memo.state == .reading {
-                Circle().fill(Tone.faint).opacity(isDim ? 0.35 : 1).accessibilityLabel(say("읽는 중"))
-                    .onAppear { if !calm { withAnimation(.easeInOut(duration: 1.1).repeatForever()) { isDim = true } } }
+                Circle().fill(Tone.faint).accessibilityLabel(say("읽는 중"))
             } else if memo.isFresh {
                 Circle().strokeBorder(Tone.strong, lineWidth: 1.75).accessibilityLabel(say("새 생각"))
             } else if keepsPlace {

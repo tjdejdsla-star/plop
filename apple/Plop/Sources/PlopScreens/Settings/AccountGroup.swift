@@ -23,7 +23,7 @@ struct AccountLines: View {
         let rows = order.flatMap { ai in accounts.filter { $0.ai == ai } }
         ForEach(rows) { account in
             AccountRow(account: account, orders: orders(account, rows.filter { $0.ai == account.ai }.map(\.id)))
-                .rowLine(from: Taste.isMac && account.id == rows.last?.id ? 0 : Space.row + Self.dot + Space.medium)
+                .rowLine(from: Taste.isMac && account.id == rows.last?.id ? 0 : Space.row + Self.dot + Space.medium, height: pick(1, 0.5))
         }
     }
 
@@ -105,71 +105,4 @@ private struct AccountRow: View {
     }
 
     private func press(_ act: API.AccountAct) { Task { await plop.press(account: account, act) } }
-}
-
-/// 어떤 계정을 넣을지 고르고, 그 계정을 더하는 쪽.
-struct AddAccountPage: View {
-    let ai: AI?
-    @Environment(\.go) private var go
-
-    var body: some View {
-        if let ai { AddAccount(ai: ai) } else { kinds }
-    }
-
-    private var kinds: some View {
-        SettingPage(say("계정 추가"), lead: say("어떤 계정을 넣을까요?")) {
-            SettingGroup(icons: true) {
-                kind(.claude, say("대화·코딩"))
-                kind(.codex, say("코딩"))
-                kind(.gemini, say("로그인 또는 API 키"))
-            }
-            if !Taste.isMac { SettingHint(say("Google 계정은 Mac 에서 더할 수 있어요")) }
-        }
-    }
-
-    private func kind(_ ai: AI, _ about: String) -> some View {
-        Row(ai.dot.name, sub: about, opens: true, action: { go(.settings(.ai, at: "/add/\(ai.dot.rawValue)")) }) {
-            EngineDot(ai.dot, side: 10).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true)
-        } tail: { EmptyView() }
-    }
-}
-
-/// 계정 하나를 더한다. 로그인은 그 AI 의 창이 컴퓨터에서 열린다.
-private struct AddAccount: View {
-    let ai: AI
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-    @State private var name = ""
-    @State private var key = ""
-    @State private var usesKey = false
-    @State private var isSending = false
-
-    var body: some View {
-        SettingPage(say("\(ai.dot.name) 계정 추가")) {
-            VStack(alignment: .leading, spacing: 14) {
-                if takesKey { Chooser($usesKey, [Choice(false, say("로그인")), Choice(true, say("API 키"))], .track, wide: true) }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(say("별칭")).type(.sub, .medium).foregroundStyle(Tone.faint)
-                    Field($name, say("예: 업무용"), done: send)
-                }
-                if usesKey { Field($key, say("Google AI Studio 의 API 키"), secret: true, done: send) }
-                Text(usesKey ? say("키는 이 컴퓨터의 키 보관소에만 있어요.") : say("Mac 에서 로그인 창이 열려요.")).type(.sub).foregroundStyle(Tone.faint)
-                GlassButton(isSending ? say("더하는 중") : usesKey ? say("키로 등록") : say("추가하고 로그인"), nil, .main, size: .big, wide: true, action: send)
-                    .disabled(isSending || usesKey && key.isEmpty)
-            }
-            .padding(.top, 22)
-        }
-    }
-
-    /// 본체는 Gemini 의 열쇠만, 그것도 이 컴퓨터 앞에서만 받는다.
-    private var takesKey: Bool { ai == .gemini && Taste.isMac }
-
-    private func send() {
-        guard !isSending else { return }
-        isSending = true
-        Task {
-            if await plop.add(account: name, of: ai, key: usesKey ? key.trimmingCharacters(in: .whitespacesAndNewlines) : nil) { go(.settings(.ai)) }
-            isSending = false
-        }
-    }
 }

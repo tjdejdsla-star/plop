@@ -40,7 +40,7 @@ public struct MemoView: View {
             }
         } tail: {
             if let memo = shelf.value, !isGone {
-                BarMenu(.dots, say("더 보기")) { menu(memo) }
+                BarMenu(.dots, say("더 보기"), isBare: true) { menu(memo) }
                     .popup(hand.isPanel(on: id)) { MemoPanel(memo: memo, deed: hand.deed(on: id)) }
             }
         }
@@ -150,7 +150,7 @@ private struct MemoTop: View {
                 Spacer(minLength: 0)
                 if let url = memo.url { GlassButton(say("원본"), size: .small) { open(url) } }
             }
-            .frame(minHeight: pick(28, memo.url == nil ? 18 : 44))
+            .frame(minHeight: pick(28, memo.url == nil ? nil : 44))
             Text(memo.title).type(.title).foregroundStyle(Tone.strong).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 6).accessibilityAddTraits(.isHeader)
             if let said, said != memo.title {
