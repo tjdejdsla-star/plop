@@ -1,4 +1,5 @@
 import Foundation
+import PlopDesign
 import Testing
 @testable import PlopScreens
 
@@ -11,7 +12,7 @@ import Testing
 
     @Test func common_words_find_the_right_row_first() {
         let first = { (text: String) in SettingItem.find(text, in: SettingItem.all).first?.place }
-        #expect(first("글자") == .settings(.look, at: "size"))
+        #expect(first("글자") == (Novel.folds.isIn ? .settings(.look, at: "size") : nil), "접힌 곳을 아직 열지 않았으면 찾아 주지도 않는다")
         #expect(first("방해 금지") == .settings(.notice, at: "quiet"))
         #expect(first("제미나이") != nil && first("허락") != nil && first("다크") != nil)
         #expect(SettingItem.find("  ", in: SettingItem.all).isEmpty)

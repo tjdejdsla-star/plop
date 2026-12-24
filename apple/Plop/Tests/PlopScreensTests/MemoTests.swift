@@ -25,8 +25,8 @@ import Testing
 
     @Test func the_same_work_made_twice_is_shown_once_and_only_in_its_project() throws {
         let all = [
-            Outcome(["id": 7, "done_id": 3, "title": "표지", "topic": "소식지", "show": [["kind": "image", "name": "표지-2.png", "url": "/file?p=2"]]]),
-            Outcome(["id": 7, "done_id": 2, "title": "표지", "topic": "소식지", "show": [["kind": "image", "name": "표지-1.png", "url": "/file?p=1"]]]),
+            Outcome(["id": 7, "done_id": 3, "title": "표지", "topic": "소식지", "file": ["kind": "image", "name": "표지-2.png", "url": "/file?p=2"], "show": [["kind": "image", "name": "표지-2.png", "url": "/file?p=2"]]]),
+            Outcome(["id": 7, "done_id": 2, "title": "표지", "topic": "소식지", "file": ["kind": "image", "name": "표지-1.png", "url": "/file?p=1"], "show": [["kind": "image", "name": "표지-1.png", "url": "/file?p=1"]]]),
             Outcome(["id": 8, "done_id": 1, "title": "답만 한 일", "topic": "소식지"]),
         ].compactMap(\.self)
         try #require(all.count == 3)

@@ -41,7 +41,9 @@ private struct BookingDeskPage: View {
         } main: {
             facts
             DeskDuty(saved) { await change(say("저장했어요")) { [new = $0] in $0.text = new } }
-            DeskFold(say("더 정하기")) { BookingDeskMore(booking: booking) { edit in Task { await change(nil, edit) } } }
+            if Novel.desk.isIn {
+                DeskFold(say("더 정하기")) { BookingDeskMore(booking: booking) { edit in Task { await change(nil, edit) } } }
+            }
             DeskRows(say("지난 기록")) {
                 ForEach(plop.auto.runs(booking.id).value?.prefix(8) ?? []) { run in
                     DeskPast(at: run.at, text: words(run), thread: run.health == .skipped ? nil : run.thread)

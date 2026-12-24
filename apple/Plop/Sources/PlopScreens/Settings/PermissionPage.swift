@@ -51,12 +51,14 @@ private struct PermissionHome: View {
                     if !Taste.isMac { door(say("AI 마다"), "/engines") }
                 }
                 if Taste.isMac { SettingFold(say("AI 마다"), holding: ["engines"]) { EngineLevels(permission: permission) } }
-                SettingFold(holding: ["wait"]) {
-                    SettingGroup(hint: say("그때까지 답이 없으면 그 일은 하지 않고 넘어가요.")) {
-                        let places = permission.projects.count + permission.threads.count
-                        door(say("프로젝트와 스레드마다"), "/places", note: places > 0 ? say("\(places)개") : nil)
-                        if Taste.isMac { door(say("macOS 가 묻는 권한"), "/mac") }
-                        ValueRow(say("답을 기다리는 시간"), Binding { permission.wait } set: { plop.wait(minutes: $0) }, Self.waits(permission.wait)).here("wait")
+                if Novel.folds.isIn {
+                    SettingFold(holding: ["wait"]) {
+                        SettingGroup(hint: say("그때까지 답이 없으면 그 일은 하지 않고 넘어가요.")) {
+                            let places = permission.projects.count + permission.threads.count
+                            door(say("프로젝트와 스레드마다"), "/places", note: places > 0 ? say("\(places)개") : nil)
+                            if Taste.isMac { door(say("macOS 가 묻는 권한"), "/mac") }
+                            ValueRow(say("답을 기다리는 시간"), Binding { permission.wait } set: { plop.wait(minutes: $0) }, Self.waits(permission.wait)).here("wait")
+                        }
                     }
                 }
             }

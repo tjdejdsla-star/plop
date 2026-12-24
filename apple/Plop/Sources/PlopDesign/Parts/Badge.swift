@@ -53,24 +53,27 @@ public struct ProgressRing: View {
     }
 }
 
-/// 일의 단계. 끝난 칸은 짙고, 하는 칸은 반만 차서 숨 쉬고, 남은 칸은 옅다.
+/// 일의 단계. 끝난 칸은 짙고, 하는 칸은 반만 차서 숨 쉬고(물어보느라 섰으면 가만히), 남은 칸은 옅다.
 public struct Steps: View {
     private let done: Int
     private let total: Int
-    private let running: Bool
+    private let now: Now
     private let height: CGFloat
 
-    public init(done: Int, of total: Int, running: Bool = false, height: CGFloat = 3) {
+    /// 하는 칸의 모습.
+    public enum Now: Sendable { case none, still, moving }
+
+    public init(done: Int, of total: Int, now: Now = .none, height: CGFloat = 3) {
         self.done = done
         self.total = total
-        self.running = running
+        self.now = now
         self.height = height
     }
 
     public var body: some View {
         HStack(spacing: height) {
             ForEach(0..<max(total, 1), id: \.self) { index in
-                Capsule().fill(index < done ? Tone.strong : Tone.deep).overlay { if index == done, running { half } }
+                Capsule().fill(index < done ? Tone.strong : Tone.deep).overlay { if index == done, now != .none { half } }
             }
         }
         .frame(height: height)
@@ -81,7 +84,10 @@ public struct Steps: View {
 
     private var half: some View {
         GeometryReader { space in
-            LoopMark(.breath(radius: height / 2, color: Shade.strong)).frame(width: space.size.width / 2, height: height)
+            Group {
+                if now == .moving { LoopMark(.breath(radius: height / 2, color: Shade.strong)) } else { Capsule().fill(Tone.strong) }
+            }
+            .frame(width: space.size.width / 2, height: height)
         }
     }
 }

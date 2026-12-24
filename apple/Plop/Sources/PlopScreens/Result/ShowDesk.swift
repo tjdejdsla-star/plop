@@ -36,7 +36,7 @@ extension ShowView {
                 if isWeb, let media = show.media {
                     OnDevice(device: device, isRound: true) { WebStage(media: media, isWide: false, device: device.size) }
                 } else if isPicture {
-                    OnDevice(device: device, isRound: false) { stage(origin) }
+                    OnDevice(device: device, isRound: false) { stage(origin, margin: 0) }
                 } else {
                     stage(origin)
                 }
@@ -44,6 +44,7 @@ extension ShowView {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .bottomBar { foot(origin) }
             .background(isWriting ? Tone.page : Tone.inset)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { wide = $0 }
             FootLine(foot: line) {
                 if isWeb || isPicture { sizes } else { Text(line.words).foregroundStyle(Tone.muted) }
             } tail: {
@@ -57,9 +58,11 @@ extension ShowView {
                     }
                     .buttonStyle(DeskStyle(chosen: isPointing))
                 }
-                DeskButton(.share, say("다른 앱으로 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
-                let groups = menu(origin)
-                if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
+                if Novel.desk.isIn {
+                    DeskButton(.share, say("다른 앱으로 보내기"), size: 13, side: 25) { Task { await Sender.send(show, plop) } }
+                    let groups = menu(origin)
+                    if !groups.isEmpty { DeskMenu(.dots, say("더 보기"), size: 13, side: 25) { groups }.fixedSize() }
+                }
             }
         }
     }
@@ -71,18 +74,17 @@ extension ShowView {
         DeskMenu(say("화면 크기")) {
             [ShowDevice.allCases.map { kind in MenuItem("\(kind.name)   \(kind.words)", chosen: device == kind) { device = kind } }]
         } face: {
-            HStack(spacing: 5) {
-                Text(device.name)
-                Glyph(.down, 9)
+            HStack(spacing: 8) {
+                Glyph(.down, 11, .medium)
+                Text(device.name).fontWeight(.medium)
             }
+            .foregroundStyle(Tone.strong)
             .padding(.horizontal, 4)
             .frame(height: 25)
         }
         .fixedSize()
-        ViewThatFits(in: .horizontal) {
-            Text(device.words).monospacedDigit().foregroundStyle(Tone.faint).fixedSize()
-            Color.clear.frame(width: 0, height: 1)
-        }
+        // 넓은 칸에서만 크기를 적는다
+        if wide > 450 { Text(device.words).monospacedDigit().foregroundStyle(Tone.faint).fixedSize() }
     }
 }
 

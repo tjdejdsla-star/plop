@@ -68,11 +68,11 @@ public struct ResultView: View {
             MenuItem(say("아쉬워요"), chosen: rate < 0) { plop.rate(job: job, rate < 0 ? 0 : -1) },
         ]
         return [
-            phase == .done ? judge : [],
-            [MenuItem(say("링크로 보내기"), .link) { links = true }]
+            phase == .done && Novel.menus.isIn ? judge : [],
+            (Novel.menus.isIn ? [MenuItem(say("링크로 보내기"), .link) { links = true }] : [])
                 + (outcome?.shows.first ?? page?.shows.first).map { show in [MenuItem(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(show, plop) } }] }.orEmpty,
             [MenuItem(say("AI 바꿔 다시 하기"), .spark) { other = true }]
-                + (phase.isOver ? [MenuItem(say("처음부터 다시 하기"), .retry) { plop.retry(job: job) }] : []),
+                + (phase.isOver && Novel.menus.isIn ? [MenuItem(say("처음부터 다시 하기"), .retry) { plop.retry(job: job) }] : []),
             (page?.thread).map { thread in [MenuItem(say("스레드 보기"), .talk) { go(.thread(thread)) }] }.orEmpty
                 + [MenuItem(say("바뀐 것 보기"), .text) { go(.changes(job)) }, MenuItem(say("작업 과정 보기"), .steps) { go(.job(job)) }],
         ]

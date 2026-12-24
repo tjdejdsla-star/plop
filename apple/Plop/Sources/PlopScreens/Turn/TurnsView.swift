@@ -30,7 +30,7 @@ public struct TurnsView: View {
     /// 카드 다음에 놓이는 줄. 그쪽에 볼 것이 있을 때만.
     @ViewBuilder private func others(_ inbox: Inbox?) -> some View {
         ForEach(choices(inbox).dropFirst()) { choice in
-            if choice.many > 0 {
+            if choice.many > 0, Novel.turns.isIn {
                 Row(choice.name, note: "\(choice.many)", opens: true) { withAnimation(Move.small) { part = choice.part } }
             }
         }

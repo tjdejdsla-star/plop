@@ -1759,6 +1759,16 @@
         }
       }
     },
+    "API 키 붙여 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste an API key"
+          }
+        }
+      }
+    },
     "API 키 저장됨": {
       "localizations": {
         "en": {
@@ -1969,12 +1979,22 @@
         }
       }
     },
-    "Google AI Studio 의 API 키": {
+    "Google AI Studio API 키": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "API key from Google AI Studio"
+            "value": "Google AI Studio API key"
+          }
+        }
+      }
+    },
+    "Google AI 구독과 API 요금은 별도예요. 무료 사용에는 한도가 있고 유료 프로젝트는 사용량에 따라 요금이 나가요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Google AI subscription and API charges are separate. Free use has limits, and paid projects are billed by usage."
           }
         }
       }
@@ -4557,6 +4577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter"
+          }
+        }
+      }
+    },
+    "공식 요금표": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official pricing"
           }
         }
       }
@@ -8051,16 +8081,6 @@
         }
       }
     },
-    "더하는 중": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adding"
-          }
-        }
-      }
-    },
     "더한 언어": {
       "localizations": {
         "en": {
@@ -8537,6 +8557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Play"
+          }
+        }
+      }
+    },
+    "등록 중…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding…"
           }
         }
       }
@@ -11433,6 +11463,16 @@
         }
       }
     },
+    "별칭 (선택)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nickname (optional)"
+          }
+        }
+      }
+    },
     "보고 있다가": {
       "localizations": {
         "en": {
@@ -11529,6 +11569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No archived threads"
+          }
+        }
+      }
+    },
+    "보관한 스레드가 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No archived threads."
           }
         }
       }
@@ -15495,6 +15545,16 @@
         }
       }
     },
+    "연결된 Mac에 키를 보관하고, AI 자동 선택에 이 계정을 추가해요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the key on the connected Mac and adds this account to automatic AI choice."
+          }
+        }
+      }
+    },
     "연결된 기기": {
       "localizations": {
         "en": {
@@ -16511,6 +16571,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This Mac"
+          }
+        }
+      }
+    },
+    "이 Mac 에서 돌아 한도 없음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on this Mac, no limits"
           }
         }
       }
@@ -18267,6 +18337,16 @@
         }
       }
     },
+    "잇는 중…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting…"
+          }
+        }
+      }
+    },
     "자동": {
       "localizations": {
         "en": {
@@ -19987,6 +20067,16 @@
         }
       }
     },
+    "차례 맨 뒤에 더해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds it to the end of the order"
+          }
+        }
+      }
+    },
     "차례를 기다려요": {
       "localizations": {
         "en": {
@@ -20919,6 +21009,16 @@
         }
       }
     },
+    "키 발급": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get a key"
+          }
+        }
+      }
+    },
     "키 보관소": {
       "localizations": {
         "en": {
@@ -20959,6 +21059,26 @@
         }
       }
     },
+    "키 중간에 공백이 있어요. 키만 다시 붙여 넣어 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is a space inside the key. Paste only the key."
+          }
+        }
+      }
+    },
+    "키가 너무 길어요. 키만 붙여 넣어 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key is too long. Paste only the key."
+          }
+        }
+      }
+    },
     "키는 AI 에게 보이지 않아요. plop 이 대신 붙여요.": {
       "localizations": {
         "en": {
@@ -20995,16 +21115,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key goes only into this computer's keychain. Once added, it can't be shown again, even here."
-          }
-        }
-      }
-    },
-    "키는 이 컴퓨터의 키 보관소에만 있어요.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The key stays in this computer's key vault."
           }
         }
       }

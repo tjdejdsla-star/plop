@@ -13,9 +13,19 @@ public struct JobView: View {
     public var body: some View {
         let shelf = plop.work.page(job: id)
         Leaf(shelf.value?.job.title ?? say("작업 과정"), .own, width: Extent.reading) {
-            Loaded(shelf) { page in JobPaper(page: page, plop: plop) }
+            Loaded(shelf) { page in JobPaper(page: page.holding(plop.work.held[id]), plop: plop) }
         }
         .id(id)
+    }
+}
+
+private extension JobPage {
+    /// 본체의 쪽에는 이 일이 내게 묻는 것이 실리지 않을 때가 있다. 내 차례에 와 있으면 그것을 함께 보인다.
+    func holding(_ asked: Need?) -> JobPage {
+        guard need == nil, !job.phase.isOver, let asked else { return self }
+        var page = self
+        (page.need, page.job.phase) = (asked, .asking)
+        return page
     }
 }
 
@@ -34,7 +44,7 @@ private struct JobPaper: View {
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
                 if let finish = page.finish { ResultCard(finish, in: page.thread).padding(.top, 18) }
                 JobSteps(page: page, plop: plop)
-                JobTrail(page: page, plop: plop).padding(.top, 10)
+                if Novel.job.isIn { JobTrail(page: page, plop: plop).padding(.top, 10) }
             }
             .padding(.horizontal, pick(0, 2))
         }

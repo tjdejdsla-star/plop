@@ -50,7 +50,9 @@ struct MatchGroup: Identifiable, Equatable {
         self.hits = hits
     }
 
-    func shown(_ open: Set<String>) -> ArraySlice<Match> { open.contains(id) ? hits[...] : hits.prefix(Self.short) }
+    var isLong: Bool { hits.count > Self.short && (isMac || Novel.finds.isIn) }
+
+    func shown(_ open: Set<String>) -> ArraySlice<Match> { open.contains(id) || !isLong ? hits[...] : hits.prefix(Self.short) }
 }
 
 /// 이름으로 바로 부르는 것. 메뉴에 있는 자리와, 바로 하는 일.

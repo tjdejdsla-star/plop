@@ -25,6 +25,7 @@ public struct AutoView: View {
             .bottomBar { AskBar() }
         } tail: {
             switch part {
+            case .bookings where !Novel.dots.isIn: EmptyView()
             case .bookings:
                 BarMenu(.dots, say("더 보기")) {
                     [[

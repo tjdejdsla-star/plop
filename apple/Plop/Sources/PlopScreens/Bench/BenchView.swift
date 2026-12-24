@@ -26,7 +26,8 @@ public struct BenchView: View {
                 BarMenu(.filter, say("보기")) { BenchLook(board: board, hand: hand, go: go).groups }
                 BarButton(.write, say("새 스레드"), keys: "⌘N") { go(.newThread()) }
                 #else
-                BarMenu(.dots, say("골라 보기")) { BenchLook(board: board, hand: hand, go: go).phone }
+                let look = BenchLook(board: board, hand: hand, go: go)
+                if Novel.menus.isIn || !look.others.isEmpty { BarMenu(.dots, say("골라 보기")) { look.phone } }
                 #endif
             } else {
                 BarButton(.check, say("마치기")) { hand.picked = nil }
@@ -185,17 +186,21 @@ private struct BenchLook {
     #if os(macOS)
     var groups: [[MenuItem]] { [piles, orders, whole] }
     #else
-    /// 위 칸에 없는 거르개가 먼저다. 해당하는 줄이 있는 것만 보인다.
+    /// 위 칸에 없는 거르개. 해당하는 줄이 있는 것만 보인다.
+    var others: [Bench.Filter] {
+        Bench.Filter.allCases.filter { !BenchTabs.main.contains($0) && (board.filter == $0 || board.counts[$0] ?? 0 > 0) }
+    }
+
     var phone: [[MenuItem]] {
-        let others = Bench.Filter.allCases.filter { !BenchTabs.main.contains($0) && (board.filter == $0 || board.counts[$0] ?? 0 > 0) }
-        return [
+        [
             [MenuItem(Bench.Filter.all.name, chosen: BenchTabs.main.contains(board.filter)) { board.filter = .all }]
                 + others.map { filter in
                     MenuItem("\(filter.name)  \(board.counts[filter] ?? 0)", chosen: board.filter == filter) { board.filter = filter }
                 },
+        ] + (Novel.menus.isIn ? [
             [MenuItem(say("묶기"), under: [piles]), MenuItem(say("차례"), under: [orders])],
             whole + [MenuItem(say("새 스레드"), .write) { go(.newThread()) }],
-        ]
+        ] : [])
     }
     #endif
 

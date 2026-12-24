@@ -257,7 +257,7 @@ private struct RoomAsk: View {
                 PlopDesign.Mark.turn.frame(width: 20, height: 20)
                 Text(say("내 차례")).type(.sub, .medium).foregroundStyle(Tone.faint)
             }
-            Text(text).font(TypeStep.body.font()).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(TypeStep.body.font()).tracking(0).lineSpacing(0).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true)
             if line.id > 0 { GlassButton(say("스레드에서 답장")) { go(.thread(line.id)) }.frame(maxWidth: .infinity, alignment: .trailing) }
         }
         .padding(Space.large)
@@ -267,7 +267,7 @@ private struct RoomAsk: View {
         .heldMenu {
             [
                 [MenuItem(say("스레드 열기"), .talk) { go(.thread(line.id)) }]
-                    + (turn == nil ? [] : [MenuItem(say("여기서 답하기"), .reply) { withAnimation(Move.small) { isHere = true } }])
+                    + (turn == nil || !Novel.menus.isIn ? [] : [MenuItem(say("여기서 답하기"), .reply) { withAnimation(Move.small) { isHere = true } }])
             ]
         }
     }

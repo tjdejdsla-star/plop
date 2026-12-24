@@ -32,7 +32,7 @@ struct LinksOnMac<More: View>: View {
                     }
                 }
             }
-            SettingFold { more }
+            if Novel.folds.isIn { SettingFold { more } }
         } tail: {
             WordButton(isLooking ? say("찾는 중") : say("다시 찾기"), step: .sub) {
                 isLooking = true

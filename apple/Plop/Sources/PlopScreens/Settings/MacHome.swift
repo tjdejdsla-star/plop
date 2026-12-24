@@ -62,9 +62,11 @@ private struct MacRare: View {
         .task { await plop.gear.services.watch() }
         .task { await plop.gear.storage.watch() }
         SettingGroup {
-            ValueRow(
-                say("한 줄 창 부르기"), $summon, Summon.allCases.map { Choice($0, $0.sign ?? say("쓰지 않기")) },
-                sub: say("어느 앱에 있든 이 글쇠로 한 줄을 맡겨요"))
+            if Novel.quick.isIn {
+                ValueRow(
+                    say("한 줄 창 부르기"), $summon, Summon.allCases.map { Choice($0, $0.sign ?? say("쓰지 않기")) },
+                    sub: say("어느 앱에 있든 이 글쇠로 한 줄을 맡겨요"))
+            }
             if plop.gear.machine.value?.skills.contains(.screen) == true { Row(say("폰에서 이 Mac 화면 보기"), opens: true, action: { go(.screen) }) }
             Door(say("업데이트"), .update, .settings(.update))
             StopRow()

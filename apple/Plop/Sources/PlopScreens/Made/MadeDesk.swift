@@ -27,7 +27,7 @@ public struct MadeDesk: View {
     public var body: some View {
         VStack(spacing: 0) {
             DeskListHead(project ?? say("만든 것")) {
-                if !all.isEmpty { DeskMenu(.dots, say("더 보기")) { menu } }
+                if !all.isEmpty, Novel.dots.isIn { DeskMenu(.dots, say("더 보기")) { menu } }
             }
             if isFinding { find }
             ScrollView {

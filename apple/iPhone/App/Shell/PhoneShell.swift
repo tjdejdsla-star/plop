@@ -60,6 +60,7 @@ struct PhoneShell: View {
                         TabPage(tab: tab, slide: slide) { PlaceView(tab.place) }
                             .environment(\.openDrawer, opener)
                             .environment(\.isOverTabs, true)
+                            .environment(\.screenFoot, safe)
                             .furnished(by: plop)
                             .modifier(hand)
                             .environment(computers).environment(links).environment(pairer)

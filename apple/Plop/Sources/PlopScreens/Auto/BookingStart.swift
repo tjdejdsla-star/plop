@@ -78,7 +78,7 @@ struct BookingStart: View {
             if let what = draft?.what { DeskTell(say("하는 일"), what) }
             ForEach([draft?.until, draft?.tell, draft?.asks].compactMap(\.self), id: \.self) { DeskTell($0).foregroundStyle(Tone.muted) }
         }
-        DeskFold(say("더 정하기")) { BookingStartMore(more: $more) }
+        if Novel.desk.isIn { DeskFold(say("더 정하기")) { BookingStartMore(more: $more) } }
     }
 
     /// 치다가 잠깐 멈추면 어떻게 알아들었는지 물어본다.

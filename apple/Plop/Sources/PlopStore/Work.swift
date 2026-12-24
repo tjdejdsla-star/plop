@@ -16,6 +16,8 @@ import PlopData
     private var isOlderLeft: Bool?
     /// 내가 답할 것들.
     public private(set) var turns: [Turn] = []
+    /// 하던 일이 멈춰 서서 묻는 것. 일의 번호로 찾는다.
+    public private(set) var held: [Int: Need] = [:]
     /// 내 차례의 수. 배지, 메뉴, 위젯이 모두 이 수를 쓴다.
     public private(set) var count = 0
     /// 안 본 결과의 수.
@@ -60,6 +62,8 @@ import PlopData
         }
         let mine = world.turns
         if turns != mine { turns = mine }
+        let asked = Dictionary(world.asks.compactMap { ask in ask.job.map { ($0, ask.need) } }) { first, _ in first }
+        if held != asked { held = asked }
         if count != mine.count { count = mine.count }
         if fresh != world.fresh { fresh = world.fresh }
         if todos != world.todos { todos = world.todos }

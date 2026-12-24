@@ -24,7 +24,7 @@ struct MemosDesk: View {
         VStack(spacing: 0) {
             DeskListHead(hand.picked.map { say("\($0.count)개 고름") } ?? say("메모")) {
                 if hand.picked == nil {
-                    DeskMenu(.dots, say("더 보기")) { menu }
+                    if Novel.dots.isIn { DeskMenu(.dots, say("더 보기")) { menu } }
                 } else {
                     DeskButton(.check, say("마치기")) { hand.picked = nil }
                 }

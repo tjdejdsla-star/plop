@@ -103,7 +103,7 @@ struct ProjectList: View {
 
     private func acts(_ shelf: ProjectShelf) -> [[MenuItem]] {
         let acts = ProjectActs(name: shelf.name, isPinned: shelf.isPinned, plop: plop, go: go, rename: { renaming = shelf.name })
-        return acts.short + [acts.more + [MenuItem(say("새 프로젝트"), .plus) { make("") }]]
+        return acts.short + (!Novel.menus.isIn ? [] : [acts.more + [MenuItem(say("새 프로젝트"), .plus) { make("") }]])
     }
 }
 

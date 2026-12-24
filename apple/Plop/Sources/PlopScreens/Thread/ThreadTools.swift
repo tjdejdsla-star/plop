@@ -18,7 +18,7 @@ struct ThreadTools {
     let leave: Leave?
     let open: (ThreadPage) -> Void
 
-    var groups: [[MenuItem]] { [mine, place, work, away] }
+    var groups: [[MenuItem]] { isMac || Novel.menus.isIn ? [mine, place, work, away] : [[move], [delete]] }
 
     private var id: Int { chat.id }
     private var head: Chat? { chat.chat }
@@ -41,7 +41,7 @@ struct ThreadTools {
         let isMuted = plop.settings.notice?.mutedThreads.contains(id) == true
         var out: [MenuItem] = apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(id)) }] } ?? []
         if let project = head?.project { out.append(MenuItem(say("프로젝트 방 열기"), .project, sub: project) { go(.room(project)) }) }
-        out.append(MenuItem(say("프로젝트로 옮기기"), .move) { open(.project) })
+        out.append(move)
         if head?.later == nil {
             out.append(MenuItem(say("나중에 하기"), .history) { open(.later) })
         } else {
@@ -51,6 +51,8 @@ struct ThreadTools {
         out.append(MenuItem(say("권한"), .shield, sub: plop.settings.permission.value?.threads[id]?.name) { open(.level) })
         return out
     }
+
+    private var move: MenuItem { MenuItem(Novel.menus.isIn ? say("프로젝트로 옮기기") : say("다른 프로젝트로"), .move) { open(.project) } }
 
     private var work: [MenuItem] {
         var out: [MenuItem] = []
@@ -72,11 +74,15 @@ struct ThreadTools {
                 plop.archive(threads: [id])
                 leave?()
             },
-            MenuItem(say("지우기"), .trash) {
-                plop.delete(threads: [id])
-                leave?()
-            },
+            delete,
         ]
+    }
+
+    private var delete: MenuItem {
+        MenuItem(isMac || Novel.menus.isIn ? say("지우기") : say("삭제"), .trash) {
+            plop.delete(threads: [id])
+            leave?()
+        }
     }
 
     private func mute(_ on: Bool) {

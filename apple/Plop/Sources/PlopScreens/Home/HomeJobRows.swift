@@ -55,7 +55,7 @@ struct HomePileRow: View {
                 VStack(alignment: .leading, spacing: Space.tight) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(pile.name).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
-                        Text("\(pile.lines.count)").type(.sub, .medium).monospacedDigit().foregroundStyle(Tone.faint)
+                        Text("\(pile.lines.count)").type(14.5, .medium).foregroundStyle(Tone.faint)
                             .contentTransition(.numericText(value: Double(pile.lines.count)))
                     }
                     Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)

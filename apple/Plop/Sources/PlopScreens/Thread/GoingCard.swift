@@ -110,7 +110,7 @@ struct GoingCard: View {
             }
             if let worker { WorkerLine(worker, isStrong: true) }
             if !steps.isEmpty {
-                Steps(done: done, of: steps.count, running: state == .going, height: 3.5)
+                Steps(done: done, of: steps.count, now: state == .going ? .moving : state == .mine ? .still : .none, height: 3.5)
                 VStack(alignment: .leading, spacing: 6) { ForEach(steps) { row($0) } }.padding(.top, 1)
             } else if let line {
                 Text(line).type(.sub).foregroundStyle(Tone.faint).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)

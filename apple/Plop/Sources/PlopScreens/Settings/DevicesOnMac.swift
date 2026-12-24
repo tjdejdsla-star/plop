@@ -19,19 +19,21 @@ struct DevicesOnMac: View {
             }
             if let screen { WatchGroup(state: screen) { self.screen?.isFarOK = $0 } }
             OtherMacs()
-            SettingFold(holding: ["family"]) {
-                SettingGroup {
-                    if let takes = plop.settings.phones.value?.takesFamily {
-                        SwitchRow(
-                            say("내 아이폰은 저절로 잇기"), Binding { takes } set: { plop.family($0) },
-                            sub: say("같은 Apple 계정의 아이폰에 plop 을 깔고 열면 QR 없이 이어져요. 기기를 끊으면 함께 꺼져요")
-                        )
-                        .here("family")
+            if Novel.folds.isIn {
+                SettingFold(holding: ["family"]) {
+                    SettingGroup {
+                        if let takes = plop.settings.phones.value?.takesFamily {
+                            SwitchRow(
+                                say("내 아이폰은 저절로 잇기"), Binding { takes } set: { plop.family($0) },
+                                sub: say("같은 Apple 계정의 아이폰에 plop 을 깔고 열면 QR 없이 이어져요. 기기를 끊으면 함께 꺼져요")
+                            )
+                            .here("family")
+                        }
+                        if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { plop.testPush() }) }
+                        Row(say("알림"), opens: true, action: { go(.settings(.notice)) })
                     }
-                    if plop.settings.phones.value?.phones.contains(where: \.hasNotice) == true { Row(say("시험 알림 보내기"), action: { plop.testPush() }) }
-                    Row(say("알림"), opens: true, action: { go(.settings(.notice)) })
+                    AfarNews()
                 }
-                AfarNews()
             }
         }
         .task { await plop.gear.machine.watch() }

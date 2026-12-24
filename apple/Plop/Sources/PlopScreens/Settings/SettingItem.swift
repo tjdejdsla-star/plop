@@ -29,8 +29,19 @@ nonisolated struct SettingItem: Identifiable, Hashable, Sendable {
 
     static var all: [SettingItem] {
         let front = ai + permission + usage + notice + look + me
-        return front + tools + keys + phones + mac + storage + trash + report + update + about + help
+        let all = front + tools + keys + phones + mac + storage + trash + report + update + about + help
+        return Novel.folds.isIn ? all : all.filter { !folded.contains($0.place) }
     }
+
+    /// 접힌 "더 보기" 안에만 있는 것.
+    private static let folded: Set<Place> = {
+        let inside: [(Place.Setting, [String?])] = [
+            (.phones, ["computers.add"]), (.usage, ["read", "/spent"]), (.me, ["/facts", "on", "learn"]), (.permission, ["wait", "/places", "/mac"]),
+            (.storage, ["parts", "backup", "moving"]), (.keys, isMac ? [] : ["new"]), (.notice, ["fold", "view", "muted"]), (.tools, ["/tools", "/net"]),
+            (.look, ["size", "language"]), (.report, ["problems", "send"]), (.about, [nil, "parts", "/fix"]),
+        ]
+        return Set(inside.flatMap { page, ats in ats.map { Place.settings(page, at: $0) } })
+    }()
 
     /// 적은 낱말이 모두 들어 있는 것. 이름이 그 말로 시작하는 것부터.
     static func find(_ text: String, in items: [SettingItem]) -> [SettingItem] {
@@ -120,6 +131,7 @@ nonisolated extension Place {
         switch self {
         case .settings(.look, "/packs"): pick(say("화면 및 소리"), say("화면·소리"))
         case .settings(.look, "/easier"): pick(say("화면 및 소리"), say("화면"))
+        case .settings(.storage, nil), .settings(.tools, nil), .settings(.keys, nil), .trash: isMac || Novel.back.isIn ? settingParent?.settingTitle : nil
         default: settingParent?.settingTitle
         }
     }

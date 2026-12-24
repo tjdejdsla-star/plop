@@ -34,9 +34,11 @@ private struct Devices: View {
             }
             GearLoaded(plop.gear.devices) { link in PhoneGroup(all: link.phones) }
             PeerGroup()
-            SettingFold(holding: ["computers.add"]) {
-                SettingGroup { Row(say("알림"), sub: say("무엇을 언제 폰으로 알릴지 정해요"), opens: true, action: { go(.settings(.notice)) }) }
-                AddPeer()
+            if Novel.folds.isIn {
+                SettingFold(holding: ["computers.add"]) {
+                    SettingGroup { Row(say("알림"), sub: say("무엇을 언제 폰으로 알릴지 정해요"), opens: true, action: { go(.settings(.notice)) }) }
+                    AddPeer()
+                }
             }
         }
         .task { await plop.gear.machine.watch() }

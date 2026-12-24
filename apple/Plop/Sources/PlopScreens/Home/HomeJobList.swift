@@ -90,7 +90,8 @@ private struct HomeSpot: ViewModifier {
         content
             .onGeometryChange(for: Spot.self) { [dock] space in
                 guard let seen = space.bounds(of: .scrollView(axis: .vertical)) else { return Spot(isBelow: false, isLow: false) }
-                return Spot(isBelow: space.size.height > seen.maxY - dock + 14, isLow: -seen.minY > (seen.height - dock) * 0.55)
+                // 보이는 자리는 쓰는 칸 위까지다
+                return Spot(isBelow: space.size.height > seen.maxY + 14, isLow: -seen.minY > (seen.height + dock) * 0.55)
             } action: { spot in
                 if spot.isBelow != sight.below.contains(id) { if spot.isBelow { sight.below.insert(id) } else { sight.below.remove(id) } }
                 if spot.isLow { sight.low.insert(id) } else { sight.low.remove(id) }
@@ -122,6 +123,21 @@ private struct HomeFade: View {
     }
 }
 
+/// 아래 탭 밑으로 비치며 지나가는 줄을 화면 맨 아래의 둥근 띠 앞에서 지운다.
+struct HomeFoot: View {
+    @Environment(\.screenFoot) private var foot
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            LinearGradient(colors: [Tone.page.opacity(0), Tone.page], startPoint: .top, endPoint: .bottom).frame(height: 20)
+            Tone.page.frame(height: foot)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
 /// 아래로 가려진 줄이 있을 때 쓰는 칸 위에 뜨는 알약.
 private struct HomeMore: View {
     let sight: HomeSight
@@ -135,7 +151,7 @@ private struct HomeMore: View {
                 Button(action: press) {
                     HStack(spacing: 5) {
                         Glyph(.bottom, 11, .semibold)
-                        Text(say("\(count)개 더")).type(.sub, .semibold).monospacedDigit().contentTransition(.numericText(value: Double(count)))
+                        Text(say("\(count)개 더")).type(14, .semibold).contentTransition(.numericText(value: Double(count)))
                     }
                     .foregroundStyle(Tone.inverse)
                     .padding(.horizontal, 13)
@@ -149,7 +165,7 @@ private struct HomeMore: View {
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }
-        .padding(.bottom, 28)
+        .padding(.bottom, 20)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: count > 0 && !isHidden)
     }
 }

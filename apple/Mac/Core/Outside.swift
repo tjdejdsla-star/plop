@@ -1,5 +1,6 @@
 import AppKit
 import PlopData
+import PlopDesign
 import PlopScreens
 import PlopStore
 import PlopWater
@@ -111,7 +112,7 @@ final class Outside {
             pack = wish
             Task { await Bells.lay(wish) }
         }
-        let summon = Summon.current
+        let summon = Novel.quick.isIn ? Summon.current : .off
         guard key?.summon != summon else { return }
         // 앞의 것을 먼저 놓아야 같은 글쇠를 다시 잡을 수 있다
         key = nil

@@ -12,6 +12,8 @@ public struct Shot {
     public let text: DynamicTypeSize
     /// `-size 1180x800`. Mac 창의 크기.
     public let size: CGSize
+    /// `-low YES`. 긴 화면을 맨 아래까지 내린 모습.
+    public let isLow: Bool
 
     /// 사진 찍기로 켜졌을 때만 있다.
     public static var current: Shot? {
@@ -23,7 +25,8 @@ public struct Shot {
             name: name,
             dark: given.string(forKey: "look") == "dark",
             text: DynamicTypeSize.allCases.first { String(describing: $0) == text } ?? .large,
-            size: sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : CGSize(width: 1180, height: 800)
+            size: sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : CGSize(width: 1180, height: 800),
+            isLow: given.bool(forKey: "low")
         )
     }
 }
@@ -32,7 +35,9 @@ public extension View {
     /// 찍을 모습으로 맞춘다. 사진 찍기가 아니면 아무것도 하지 않는다.
     @ViewBuilder func shotLook(_ shot: Shot? = .current) -> some View {
         if let shot {
-            environment(\.dynamicTypeSize, shot.text).preferredColorScheme(shot.dark ? .dark : .light)
+            environment(\.dynamicTypeSize, shot.text)
+                .preferredColorScheme(shot.dark ? .dark : .light)
+                .defaultScrollAnchor(shot.isLow ? .bottom : nil)
         } else {
             self
         }

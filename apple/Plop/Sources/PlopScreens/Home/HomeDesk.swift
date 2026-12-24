@@ -43,10 +43,10 @@ extension HomeFit {
         let keep = CGFloat(min(2, count)) * room.row
         let lack = answer > 0 ? max(0, room.above + room.drop + 34 + answer + keep - room.inner) : 0
         let above = max(12, room.above - lack)
-        // 물방울이 놓이는 네모의 지름은 0.84, 높이는 0.92 만큼이다
+        // 물방울의 지름은 네모의 0.84 만큼이고, 위아래로 0.08 만큼씩 비운다
         let box = max(110, room.drop - max(0, lack - (room.above - above)))
-        let top = above + box * 0.04, radius = box * 0.42
-        let gap = box * 0.04 + (answer > 0 ? Self.over + answer + 14 : 50)
+        let top = above + box * 0.08, radius = box * 0.42
+        let gap = box * 0.08 + (answer > 0 ? Self.over + answer + 14 : 50)
         self.init(
             top: top, radius: radius, gap: gap, rows: max(0, room.inner - top - radius * 2 - gap),
             answerMost: max(60, room.inner - 12 - 110 - 34 - keep))

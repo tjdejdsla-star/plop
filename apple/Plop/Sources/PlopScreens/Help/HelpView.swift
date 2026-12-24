@@ -31,13 +31,15 @@ public struct HelpView: View {
                     Row(say("진단 묶음 만들기"), action: bundle) { EmptyView() } tail: { if isBundling { PlopDesign.Mark.running } }
                         .disabled(isBundling || plop.reach == .away)
                 }
-                SettingFold {
-                    AskHelp()
-                    SettingGroup {
-                        if !Taste.isMac, !shortcuts.isEmpty { page(say("단축키"), "/keys") }
-                        page(say("안 될 때"), "/fix")
-                        page(Place.Setting.report.title, .report)
-                        page(Place.Setting.about.title, .about)
+                if Novel.folds.isIn {
+                    SettingFold {
+                        AskHelp()
+                        SettingGroup {
+                            if !Taste.isMac, !shortcuts.isEmpty { page(say("단축키"), "/keys") }
+                            page(say("안 될 때"), "/fix")
+                            page(Place.Setting.report.title, .report)
+                            page(Place.Setting.about.title, .about)
+                        }
                     }
                 }
                 HelpFoot()

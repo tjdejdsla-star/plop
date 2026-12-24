@@ -16,16 +16,21 @@ struct HomeRow: Identifiable, Hashable {
     let job: Int?
 
     /// known 은 작업실의 줄. 소식에는 없는 것을 여기서 채운다.
-    init(_ chat: Chat, _ known: Bench?, isWaiting: Bool) {
+    init(_ chat: Chat, _ known: Bench?, waiting: Set<Int>) {
         id = chat.id
         title = chat.title
-        sub = chat.now ?? chat.line ?? known?.line
+        sub = known?.line ?? chat.now ?? chat.line
         project = chat.project ?? known?.project
-        let steps = chat.steps.flatMap { $0.inner.isEmpty ? [$0] : $0.inner }
-        ai = chat.worker ?? (steps.first { $0.state == .now } ?? steps.first)?.worker?.ai ?? known?.worker?.ai
-        mark = isWaiting || known?.phase == .waiting ? .waiting : .running
-        job = known?.job
+        let step = chat.steps.going
+        ai = known?.worker?.ai ?? chat.worker ?? (step?.inner.going ?? step)?.worker?.ai
+        job = known?.job ?? step?.job
+        mark = job.map(waiting.contains) == true || known?.phase == .waiting || known?.isQueued == true ? .waiting : .running
     }
+}
+
+private extension [Step] {
+    /// 지금 하는 걸음. 아직 시작하지 않았으면 첫 걸음.
+    var going: Step? { first { $0.state == .now } ?? first }
 }
 
 /// Mac 첫 화면에 놓을 줄들.
@@ -40,16 +45,15 @@ struct HomeRows: Equatable {
 
     init(_ plop: Plop) {
         let waiting = plop.work.jobs.compactMap { job in if case .waiting = job.phase { job.id } else { nil } }
-        self.init(running: plop.threads.running, asking: plop.work.turns, known: plop.threads.board.known, waiting: Set(waiting))
+        self.init(running: plop.threads.running, asking: plop.work.turns, known: plop.threads.board.known, waiting: Set(waiting), order: plop.work.jobs.map(\.id))
     }
 
-    /// 물어보느라 멈춘 것은 오른쪽의 내 차례에 있다. 여섯을 넘으면 정말 하는 중인 것부터 놓는다.
-    init(running: [Chat], asking: [Turn], known: [Int: Bench] = [:], waiting: Set<Int> = []) {
+    /// 물어보느라 멈춘 것은 오른쪽의 내 차례에 있다. 맡긴 차례(order)대로 놓고, 여섯을 넘으면 정말 하는 중인 것부터.
+    init(running: [Chat], asking: [Turn], known: [Int: Bench] = [:], waiting: Set<Int> = [], order: [Int] = []) {
         let asking = Set(asking.compactMap(\.thread))
-        var rows = running.filter { !asking.contains($0.id) }.map { chat in
-            let row = known[chat.id]
-            return HomeRow(chat, row, isWaiting: row?.job.map(waiting.contains) ?? false)
-        }
+        let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+        var rows = running.filter { !asking.contains($0.id) }.map { HomeRow($0, known[$0.id], waiting: waiting) }.enumerated()
+            .map { (row: $1, at: ($1.job.flatMap { place[$0] } ?? order.count, $0)) }.sorted { $0.at < $1.at }.map(\.row)
         if rows.count > Self.most { rows = rows.filter { $0.mark == .running } + rows.filter { $0.mark != .running } }
         shown = Array(rows.prefix(Self.most))
         more = rows.count - shown.count

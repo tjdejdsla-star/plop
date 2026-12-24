@@ -79,7 +79,7 @@ struct JobSteps: View {
         let done = stages.count { $0.state == .done }
         let current = stages.first { [.now, .mine, .failed].contains($0.state) } ?? stages.first { $0.state == .ahead }
         return VStack(alignment: .leading, spacing: 12) {
-            Steps(done: done, of: stages.count, running: !page.job.phase.isOver, height: 4)
+            Steps(done: done, of: stages.count, now: page.job.phase.isOver ? .none : page.job.phase == .asking ? .still : .moving, height: 4)
             HStack(spacing: Space.small) {
                 Text(current?.title ?? (page.job.phase.isOver ? say("완료") : say("마무리 중"))).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
@@ -104,7 +104,7 @@ private struct StageRow: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityValue([word, stage.meta, isOpen ? say("펼침") : say("접힘")].compactMap(\.self).joined(separator: ", "))
-                if let job = stage.job { StageSeat(job: job, worker: stage.worker, plop: plop) }
+                if let seat { StageSeat(job: seat, worker: stage.worker, plop: plop) }
             }
             if isOpen { StageInside(stage: stage, now: now).padding(.leading, 28).padding(.bottom, 8).transition(.opacity) }
         }
@@ -120,7 +120,7 @@ private struct StageRow: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if stage.job == nil, let meta = stage.meta {
+            if seat == nil, let meta = stage.meta {
                 Text(meta).type(.tag, .regular).foregroundStyle(isNow ? Tone.muted : stage.state == .ahead ? Tone.trace : Tone.faint).lineLimit(1).layoutPriority(1)
             }
             Glyph(.down, 10, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
@@ -130,6 +130,9 @@ private struct StageRow: View {
     }
 
     private var isNow: Bool { [.now, .mine, .failed].contains(stage.state) }
+
+    /// AI 를 바꿀 수 있는 단계의 일 번호.
+    private var seat: Int? { Novel.job.isIn ? stage.job : nil }
 
     private var word: String {
         switch stage.state {

@@ -72,7 +72,7 @@ public struct MemoView: View {
             ? MenuItem(say("생각 덧붙이기"), .talk) { isAsking = false } : MenuItem(say("이 메모로 일 맡기기"), .spark) { isAsking = true }
         return MemoMenu(
             memo: memo, plop: plop, open: open, rename: { hand.take(id, .note) }, renames: say("고치기"), ask: { hand.take(id, $0) }, gone: { leave?() }
-        ).groups + [[ask]]
+        ).groups + (Novel.menus.isIn ? [[ask]] : [])
     }
 
     /// 옆의 목록에서 지운 것도 알아챈다.

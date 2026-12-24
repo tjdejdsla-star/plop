@@ -154,10 +154,10 @@ private struct TurnFace: View {
         Text(words).type(.sub).foregroundStyle(CardInk.mute).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
     }
 
-    /// 셋이 다 있는 카드에서만 다른 점을 말한다. 여러 장이면 맨 앞에 한 번.
+    /// 셋이 다 있는 카드에서만 다른 점을 말한다. 여러 장이면 맨 앞에 한 번. "늘"이 따로 있으면 허용이 기억하는 것이 아니다.
     private var explains: Bool {
         need.effect == nil && look != .small && (isFirst || look == .head) && need.acts.contains(where: \.isOnce)
-            && ["allow", "deny"].allSatisfy { id in need.acts.contains { $0.id == id } }
+            && need.main?.id == "allow" && need.acts.contains { $0.id == "deny" } && !need.acts.contains { $0.id == "always" }
     }
 
 

@@ -165,8 +165,12 @@ import PlopData
     private func sift(_ sift: Sift) -> Near {
         warm()
         var near = Near()
-        near.threads = piles.threads.find(sift)
         near.projects = piles.projects.find(sift)
+        // 프로젝트의 이름으로 맞았으면 그 줄 하나로 충분하다. 안의 스레드를 다시 늘어놓지 않는다
+        let named = Set(near.projects.map(\.name))
+        near.threads = piles.threads.find(sift).filter { row in
+            row.project.map(named.contains) != true || sift.finds(Sift.Hay(row.title, row.line))
+        }
         near.memos = piles.memos.find(sift)
         near.bookings = piles.bookings.find(sift)
         return near

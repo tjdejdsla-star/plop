@@ -42,9 +42,10 @@ struct ThreadMenu {
     var slides: [SlideAct] {
         [
             SlideAct(row.isPinned ? say("고정 해제") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) },
+        ] + (Novel.menus.isIn ? [
             SlideAct(say("보관"), .archive) { plop.archive(threads: [row.id]) },
             SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(threads: [row.id]) },
-        ]
+        ] : [])
     }
 
     private var look: [MenuItem] {
@@ -78,7 +79,7 @@ struct ThreadMenu {
     }
 
     private var more: [MenuItem] {
-        later + (picks ? [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }] : [])
+        (Novel.menus.isIn ? later : []) + (picks && Novel.menus.isIn ? [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }] : [])
             + (apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(row.id)) }] } ?? [])
     }
 

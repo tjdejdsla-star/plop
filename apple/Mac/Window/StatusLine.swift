@@ -29,7 +29,7 @@ struct StatusLine: View {
         let board = plop.threads.board
         count(.turn, say("내 차례"), plop.work.count) { studio.pick(.turns) }
         // 나무를 하는 중인 것으로 거르고, 다시 누르면 푼다
-        count(.running, say("하는 중"), plop.threads.bench.value?.count { $0.phase == .working } ?? 0) { board.only = board.only == .working ? nil : .working }
+        count(.running, say("하는 중"), plop.threads.bench.value?.count { $0.phase == .working && !$0.isQueued } ?? 0) { board.only = board.only == .working ? nil : .working }
         count(.fresh, say("새 결과"), board.counts[.fresh] ?? 0) { studio.pick(.turns) }
     }
 
@@ -93,10 +93,10 @@ extension Usage {
         let share: Double
     }
 
-    /// 가장 많이 찬 한도.
+    /// 가장 많이 찬 한도. 한 모델만 따로 재는 것은 다른 모델로 이어 가면 되므로 세지 않는다.
     var most: Most? {
         guard !isOff else { return nil }
-        return plans.flatMap { plan in plan.windows.map { Most(ai: plan.ai, name: $0.name, share: $0.share) } }.max { $0.share < $1.share }
+        return plans.flatMap { plan in plan.windows.filter { $0.group == nil }.map { Most(ai: plan.ai, name: $0.name, share: $0.share) } }.max { $0.share < $1.share }
     }
 
     /// AI 마다 한 줄씩.

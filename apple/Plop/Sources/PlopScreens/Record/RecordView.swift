@@ -26,8 +26,10 @@ public struct RecordView: View {
                     }
                 }
         } tail: {
-            BarButton(.search, say("찾기"), keys: "⌘F") { find() }.keyboardShortcut("f")
-            RecordFresh(plop: plop)
+            if Novel.record.isIn {
+                BarButton(.search, say("찾기"), keys: "⌘F") { find() }.keyboardShortcut("f")
+                RecordFresh(plop: plop)
+            }
         }
         .animation(Move.small, value: isFinding)
     }

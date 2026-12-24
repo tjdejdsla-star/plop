@@ -8,6 +8,8 @@ struct PictureStage: View {
     @Binding var turned: Show?
     let first: Show
     let isPointing: Bool
+    /// 그림 둘레에 비워 두는 만큼. 이미 틀에 담겼으면 비우지 않는다.
+    var margin = Space.large
     let pointed: (UnitPoint) -> Void
 
     private var index: Int { shows.firstIndex { $0.id == (turned ?? first).id } ?? 0 }
@@ -21,7 +23,7 @@ struct PictureStage: View {
                             if show.kind == .pair, let before = show.before, let after = show.after {
                                 PairStage(before: before, after: after)
                             } else if let media = show.media ?? show.after ?? show.thumb {
-                                ZoomPicture(media: media, name: show.title, isPointing: isPointing, pointed: pointed)
+                                ZoomPicture(media: media, name: show.title, isPointing: isPointing, margin: margin, pointed: pointed)
                             }
                         }
                         .containerRelativeFrame([.horizontal, .vertical])
@@ -63,6 +65,7 @@ private struct ZoomPicture: View {
     let media: Media
     let name: String
     let isPointing: Bool
+    let margin: CGFloat
     let pointed: (UnitPoint) -> Void
     @Environment(\.photos) private var photos
     @State private var picture: CGImage?
@@ -106,7 +109,7 @@ private struct ZoomPicture: View {
 
     private func fit(_ picture: CGImage, in space: CGSize) -> CGSize {
         let (w, h) = (CGFloat(picture.width), CGFloat(picture.height))
-        let room = CGSize(width: max(1, space.width - Space.large * 2), height: max(1, space.height - Space.large * 2))
+        let room = CGSize(width: max(1, space.width - margin * 2), height: max(1, space.height - margin * 2))
         // 작은 그림을 억지로 키워 흐리게 보이지 않는다
         let ratio = min(room.width / w, room.height / h, 1.5)
         return CGSize(width: w * ratio, height: h * ratio)

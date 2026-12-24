@@ -24,6 +24,8 @@ public struct ShowView: View {
     #if os(macOS)
     /// 살펴보기 칸에서 고른 화면 크기.
     @State var device = ShowDevice.phone
+    /// 살펴보기 칸의 너비.
+    @State var wide: CGFloat = 0
     @Environment(\.leafFoot) var leafFoot
     #endif
 
@@ -50,10 +52,10 @@ public struct ShowView: View {
 
     // MARK: 가운데
 
-    @ViewBuilder func stage(_ origin: Outcome?) -> some View {
+    @ViewBuilder func stage(_ origin: Outcome?, margin: CGFloat = Space.large) -> some View {
         switch show.kind {
         case .image, .pair:
-            PictureStage(shows: album(origin), turned: $turned, first: first, isPointing: isPointing) { spot in
+            PictureStage(shows: album(origin), turned: $turned, first: first, isPointing: isPointing, margin: margin) { spot in
                 point(at: spot, origin)
             }
         case .video: if let media = show.media { FilmStage(media: media) } else { nothing }

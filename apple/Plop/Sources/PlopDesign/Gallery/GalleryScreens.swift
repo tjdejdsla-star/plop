@@ -125,7 +125,7 @@ struct TalkPage: View {
                     EngineDot(.claude)
                 }
                 Text("안쪽 벽의 너비를 재는 중").type(.sub).foregroundStyle(Tone.faint)
-                Steps(done: 2, of: 4, running: true)
+                Steps(done: 2, of: 4, now: .moving)
             }
         }
     }

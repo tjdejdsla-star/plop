@@ -49,11 +49,11 @@ struct MemoRow: View {
 
     private var menu: [[MenuItem]] {
         MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(memo.id, .rename) }) { hand.take(memo.id, $0) }.groups
-            + [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [memo.id] }]]
+            + (Novel.menus.isIn ? [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [memo.id] }]] : [])
     }
 
     private var acts: [SlideAct] {
-        var acts = [SlideAct(memo.isPinned ? say("고정 해제") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) }]
+        var acts = Novel.menus.isIn ? [SlideAct(memo.isPinned ? say("고정 해제") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) }] : []
         if let url = memo.url { acts.append(SlideAct(say("원본"), .open) { open(url) }) }
         if memo.state == .folded {
             acts.append(SlideAct(say("다시 담기"), .undo) { plop.press(memo: memo.id, .unfold) })
@@ -174,16 +174,16 @@ struct MemoMenu {
         guard memo.reminder == nil else { return [MenuItem(say("알림 취소"), .mute) { plop.press(memo: memo.id, .unremind) }] }
         return [
             MenuItem(say("내일 알려 주기"), .bell) { plop.tell(memo: API.remind(memo: memo.id, "")) },
-            MenuItem(say("다른 때 알려 주기"), .calendar) { ask(.later) },
-        ]
+        ] + (Novel.menus.isIn ? [MenuItem(say("다른 때 알려 주기"), .calendar) { ask(.later) }] : [])
     }
 
     private var change: [MenuItem] {
         [
             MenuItem(renames, .rename, action: rename),
+        ] + (Novel.menus.isIn ? [
             MenuItem(memo.isPinned ? say("고정 풀기") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) },
             MenuItem(say("프로젝트에 잇기"), .project) { ask(.move) },
-        ] + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
+        ] : []) + (isLive && memo.state != .reading ? [MenuItem(say("지금 다시 보기"), .retry) { plop.press(memo: memo.id, .relook) }] : [])
             + (memo.url.map { url in [MenuItem(say("원본 열기"), .open) { open(url) }] } ?? [])
     }
 

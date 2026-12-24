@@ -37,7 +37,7 @@ struct MineLink: View {
             }
             .padding(.horizontal, 4)
             .padding(.top, 24)
-            if let links {
+            if let links, Novel.folds.isIn {
                 SettingFold {
                     VStack(alignment: .leading, spacing: 0) { PairedList(links: links, inset: Space.row) }.padding(.top, SettingGap.plain)
                     if let computer { Naming(computer: computer, links: links).id(computer.id) }

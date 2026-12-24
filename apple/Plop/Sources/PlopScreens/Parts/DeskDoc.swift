@@ -99,6 +99,9 @@ struct DeskFold<Content: View>: View {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
+        #if DEBUG
+        _isOpen = State(initialValue: Trial.showsMore)
+        #endif
     }
 
     var body: some View {

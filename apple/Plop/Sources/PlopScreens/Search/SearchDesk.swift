@@ -187,7 +187,7 @@ private struct SearchHead: View {
                 .onKeyPress(.upArrow) { step(-1); return .handled }
                 .onSubmit(press)
                 .onExitCommand(perform: close)
-            if !search.text.isEmpty, !search.text.hasPrefix(">") {
+            if !search.text.isEmpty, !search.text.hasPrefix(">"), Novel.dots.isIn {
                 DeskMenu(say("찾을 곳")) { [Self.places.map { one in MenuItem(one.name, chosen: search.place == one.kind) { search.place = one.kind } }] } face: {
                     Glyph(.dots, 14).frame(width: 30, height: 30)
                 }

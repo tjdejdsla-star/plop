@@ -46,6 +46,7 @@ struct HomeStage: View {
             GeometryReader { space in desk(HomeRoom(size: space.size, dock: dock)) }
             #else
             GeometryReader { space in phone(space.size, dock: space.safeAreaInsets.bottom) }
+                .overlay { HomeFoot() }
                 // 줄은 쓰는 칸과 아래 탭 밑으로 비치며 지나간다
                 .bottomBar(on: .clear) { bar }
             #endif
@@ -94,7 +95,6 @@ struct HomeStage: View {
             .animation(.easeOut(duration: 0.3), value: rows.shown.map(\.id))
             bar.environment(\.barMost, 750)
                 .padding(.horizontal, room.side - Extent.barSide)
-                .padding(.top, 8)
                 .padding(.bottom, 7)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { dock = $0 }
                 .standsLow()
@@ -134,7 +134,8 @@ struct HomeStage: View {
     }
 
     private var bar: some View {
-        VStack(spacing: Space.small) {
+        // Mac 의 쓰는 칸은 위를 스스로 비운다
+        VStack(spacing: pick(0, Space.small)) {
             if Taste.isMac, isFirstDay { HomeStarters(pen: pen) }
             HomeNotes(plop: plop, tellsState: !isOff)
             WriteBar(.home) { sent($0) }
@@ -272,4 +273,6 @@ public extension EnvironmentValues {
     @Entry var isAside = false
     /// 첫 화면을 갈 때마다 새로 만드는 틀이 물방울을 대신 쥐고 있을 때. 그러면 잠깐 다녀와도 처음처럼 오래 맺히지 않는다.
     @Entry var homeWater: WaterDirector?
+    /// 화면 맨 아래의 둥근 띠(홈 표시줄)의 높이. 앱의 틀이 알린다.
+    @Entry var screenFoot: CGFloat = 0
 }

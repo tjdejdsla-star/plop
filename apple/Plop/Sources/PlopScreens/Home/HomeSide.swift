@@ -18,7 +18,9 @@ struct HomeSide: View {
                 tab(say("내 차례"), plop.work.count, isOn: !hasTalk) { hasTalk = false }
                 tab(say("지난 대화"), 0, isOn: hasTalk) { hasTalk = true }
                 Spacer(minLength: 0)
-                if hasTalk {
+                if hasTalk, !Novel.record.isIn {
+                    EmptyView()
+                } else if hasTalk {
                     DeskMenu(.dots, say("더 보기")) {
                         [[
                             MenuItem(say("찾기"), .search, chosen: isFinding) { find() },

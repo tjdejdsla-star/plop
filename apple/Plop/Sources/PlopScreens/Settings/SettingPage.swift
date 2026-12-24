@@ -233,7 +233,13 @@ struct SettingFold<Content: View>: View {
         }
     }
 
-    private var isOpen: Bool { opened ?? at.map(names.contains) ?? false }
+    private var isOpen: Bool { opened ?? at.map(names.contains) ?? isFirstOpen }
+
+    #if DEBUG
+    private var isFirstOpen: Bool { Trial.showsMore }
+    #else
+    private var isFirstOpen: Bool { false }
+    #endif
 }
 
 // MARK: 찾아서 온 줄
