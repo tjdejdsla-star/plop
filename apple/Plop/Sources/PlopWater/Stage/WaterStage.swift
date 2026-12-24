@@ -131,12 +131,13 @@ private struct InBubble: ViewModifier {
 /// 일하는 중인 줄에 앉은 작은 방울. 물방울에서 갈라져 나온 방울이 와서 앉고, 일이 끝나면 돌아간다.
 public struct WaterSeat: View {
     @Environment(WaterDirector.self) private var water
-    private let id: Int
+    private let id: Int, radius: Double?
 
-    public init(_ id: Int) { self.id = id }
+    /// radius 는 앉은 방울의 반지름. 주지 않으면 다른 줄과 같다(`WaterDirector.seatRadius`).
+    public init(_ id: Int, radius: Double? = nil) { (self.id, self.radius) = (id, radius) }
 
     public var body: some View {
-        WaterDrop(radius: water.rowRadius)
+        WaterDrop(radius: radius ?? water.rowRadius)
             .opacity(water.seated.contains(id) ? 1 : 0)
             .onGeometryChange(for: CGPoint.self) { frame in
                 let place = frame.frame(in: .named(Space.name))

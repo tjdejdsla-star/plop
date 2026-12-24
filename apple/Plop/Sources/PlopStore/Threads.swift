@@ -6,12 +6,16 @@ import PlopData
 @Observable public final class Threads {
     public private(set) var pending: [Chat] = []
     public private(set) var running: [Chat] = []
+    /// 보내지 못한 말이 남아 있는 스레드.
+    public private(set) var unsent: Set<Int> = []
 
     /// 작업실의 줄들. 고른 대로 이미 거르고 묶고 늘어놓았다.
     public let board = Board()
     public var piles: [Bench.Pile] { board.piles }
 
     public let bench: Shelf<[Bench]>
+    /// 고정한 것과 요즘 것 예순 개. 아이폰의 서랍에 놓인다.
+    public let recent: Shelf<[Chat]>
     public let archived: Shelf<[Chat]>
     public let trash: Shelf<Trash>
 
@@ -35,6 +39,7 @@ import PlopData
         self.keep = keep
         let desk = desk
         bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.arrive($0) }
+        recent = nudges.shelf(wire, API.threads(limit: 60), on: ["bench", "inbox"], keeps: true)
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
         trash = nudges.shelf(wire, API.trash, on: [])
         desk.threads = self
@@ -50,6 +55,8 @@ import PlopData
         let old = self.world
         self.world = world
         self.sending = sending
+        let stuck = Set(sending.compactMap { if case .failed = $0.state { $0.line.thread } else { nil } })
+        if unsent != stuck { unsent = stuck }
         for chat in chats() { chat.take(world, before: old, sending: sending) }
     }
 

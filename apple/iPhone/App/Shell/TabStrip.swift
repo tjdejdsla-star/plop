@@ -8,7 +8,8 @@ struct TabStrip: View {
     private static let cell = CGSize(width: 72, height: height)
     private static let pill = CGSize(width: 64, height: 42)
 
-    let chosen: Paths.Tab
+    /// 탭에 없는 화면이 놓여 있으면 nil. 그동안 알약도 없다.
+    let chosen: Paths.Tab?
     let slide: Slide
     let pick: (Paths.Tab) -> Void
     /// 알약의 두 끝. 가는 쪽 끝이 먼저 닿아 옮겨 가는 동안 길어진다.
@@ -35,12 +36,12 @@ struct TabStrip: View {
                     .accessibilityAddTraits(tab == chosen ? [.isSelected, .isTabBar] : .isTabBar)
             }
         }
-        .background(alignment: .leading) { glass }
+        .background(alignment: .leading) { if chosen != nil { glass } }
         .simultaneousGesture(drag)
         .opacity(isTyping ? 0 : 1)
         .allowsHitTesting(!isTyping)
         .ignoresSafeArea(.keyboard)
-        .onChange(of: chosen, initial: true) { old, new in move(to: middle(new), animated: old != new) }
+        .onChange(of: chosen, initial: true) { old, new in if let new { move(to: middle(new), animated: old != nil && old != new) } }
         .onChange(of: slide.pulled) { follow() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in type(true) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in type(false) }
@@ -85,6 +86,7 @@ struct TabStrip: View {
 
     /// 손가락이 화면을 미는 동안은 알약도 그만큼 간다.
     private func follow() {
+        guard let chosen else { return }
         guard let pulled = slide.pulled else { return move(to: middle(chosen), animated: true) }
         ends = Ends(at: middle(chosen) + (middle(pulled.toward) - middle(chosen)) * pulled.part)
     }
@@ -92,6 +94,7 @@ struct TabStrip: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { touch in
+                guard let chosen else { return }
                 let from = grip ?? middle(chosen)
                 if grip == nil {
                     // 알약을 잡았을 때만 끌린다
@@ -117,7 +120,7 @@ private extension Paths.Tab {
     /// 그림마다 눈에 같은 크기로 보이는 값이 다르다.
     func side(_ isChosen: Bool) -> CGFloat {
         switch self {
-        case .home: 24
+        case .home: 17
         case .memos: isChosen ? 18 : 20
         case .bench: 18.5
         case .projects: 20

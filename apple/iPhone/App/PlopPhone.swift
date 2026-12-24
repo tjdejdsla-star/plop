@@ -55,6 +55,15 @@ enum Paired {
     }
     #endif
 
+    /// 찍을 때 서랍을 연 채로 켠다.
+    static var isDrawerOpen: Bool {
+        #if DEBUG
+        Shot.current?.name == "drawer"
+        #else
+        false
+        #endif
+    }
+
     static var place: Place? {
         #if DEBUG
         Shot.current.flatMap { Place($0.name) } ?? Trial.place

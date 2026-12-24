@@ -11,6 +11,9 @@ extension Plop {
             threads.bench.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == thread }) { row(&rows[i]) }
             },
+            threads.recent.cover { chats in
+                if let i = chats.firstIndex(where: { $0.id == thread }) { card(&chats[i]) }
+            },
             projects.cards.cover { projects in
                 for p in projects.indices {
                     guard let i = projects[p].threads.firstIndex(where: { $0.id == thread }) else { continue }

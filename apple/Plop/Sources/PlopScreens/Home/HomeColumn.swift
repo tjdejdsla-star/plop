@@ -19,7 +19,7 @@ struct HomeColumn<Answer: View, Lines: View>: View, Animatable {
 
     var body: some View {
         VStack(spacing: 0) {
-            WaterHome(radius: radius).padding(.top, max(0, top))
+            WaterHome(radius: radius).holdsSwipe().padding(.top, max(0, top))
             Color.clear
                 .frame(height: max(0, gap))
                 .overlay(alignment: .top) { answer.padding(.top, HomeFit.over) }

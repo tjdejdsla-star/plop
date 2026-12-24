@@ -11,6 +11,9 @@ struct HomeStage: View {
     /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
     let hasSide: Bool
     @State private var rows: HomeRows
+    /// 아이폰의 줄. 맡긴 일이 온 차례로 놓인다.
+    @State private var jobs: HomeJobs
+    @State private var piles = HomePiles()
     /// 이 창에 놓을 줄 수.
     @State private var most = Taste.isMac ? 6 : 4
     @State private var telling: HomeTelling
@@ -37,6 +40,7 @@ struct HomeStage: View {
         self.water = water
         self.hasSide = hasSide
         _rows = State(initialValue: Self.rows(plop, hasSide, Taste.isMac ? 6 : 4))
+        _jobs = State(initialValue: Self.jobs(plop))
         _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
         _seen = AppStorage(HomeTelling.key(plop))
     }
@@ -44,10 +48,15 @@ struct HomeStage: View {
     var body: some View {
         WaterStage(water, paper: Tone.page) {
             GeometryReader { space in
-                stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
-                    .onChange(of: room(space.size), initial: true) { if !isTucked { most = $1 } }
+                if Taste.isMac {
+                    stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
+                        .onChange(of: room(space.size), initial: true) { most = $1 }
+                } else {
+                    phone(space.size, dock: space.safeAreaInsets.bottom)
+                }
             }
-            .bottomBar { bar }
+            // 아이폰의 줄은 쓰는 칸과 아래 탭 밑으로 비치며 지나간다
+            .bottomBar(on: Taste.isMac ? nil : .clear) { bar }
         }
         .background(Tone.page)
         .homeTop(plop, isFresh: isFresh)
@@ -59,7 +68,8 @@ struct HomeStage: View {
         }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
         .onChange(of: Self.rows(plop, hasSide, most)) { rows = $1 }
-        .onChange(of: rows.going) { water.working(rows.going) }
+        .onChange(of: Self.jobs(plop)) { jobs = $1 }
+        .onChange(of: going) { water.working(going) }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
         .onChange(of: Said(plop.home.answer)) { tell() }
@@ -78,6 +88,26 @@ struct HomeStage: View {
 
     private struct Cause: Equatable { let answer: CGFloat, rows: [Int], opened: Int?, isTucked: Bool }
     private static let slide = Animation.spring(response: 0.52, dampingFraction: 0.88)
+
+    private func phone(_ size: CGSize, dock: CGFloat) -> some View {
+        let rows = jobs.rows(piles.open).map(\.id)
+        let fit = HomeFit(phone: .init(size: size, dock: dock, lines: rows.count, hasPill: hasPill, isOpen: piles.open != nil, isTyping: isTucked, answer: answerHeight))
+        return HomeColumn(fit) { answer(fit.answerMost) } lines: {
+            VStack(spacing: 0) {
+                if hasPill { HomePill(count: plop.work.count) { go(.turns) }.padding(.bottom, Space.large).transition(.opacity) }
+                HomeJobList(jobs: jobs, piles: piles, dock: dock, isQuiet: answerHeight > 0 || isTucked) { await plop.threads.bench.reload() }
+            }
+            // 글을 쓰기 시작하면 줄은 그 자리에서 바로 옅어지고, 마치면 물방울이 돌아온 뒤에 나타난다
+            .opacity(isTucked ? 0 : 1)
+            .animation(isTucked ? .easeOut(duration: 0.055) : .easeOut(duration: 0.18).delay(0.17), value: isTucked)
+            .allowsHitTesting(!isTucked)
+            .accessibilityHidden(isTucked)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .animation(Self.slide, value: answerHeight)
+        .animation(.smooth(duration: 0.26), value: isTucked)
+        .animation(HomePiles.spring, value: rows)
+    }
 
     private func answer(_ most: CGFloat) -> some View {
         WaterAnswer { id in HomeSay(plop.home.talk(id), most: most) }
@@ -107,14 +137,11 @@ struct HomeStage: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
-        .opacity(isTucked ? 0 : 1)
-        .allowsHitTesting(!isTucked)
-        .accessibilityHidden(isTucked)
     }
 
     private var bar: some View {
         VStack(spacing: Space.small) {
-            if isFirstDay { HomeStarters(pen: pen) }
+            if Taste.isMac, isFirstDay { HomeStarters(pen: pen) }
             HomeNotes(plop: plop)
             WriteBar(.home) { sent($0) }
         }
@@ -127,6 +154,9 @@ struct HomeStage: View {
     private static func rows(_ plop: Plop, _ hasSide: Bool, _ most: Int) -> HomeRows {
         HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns, most: most)
     }
+    private static func jobs(_ plop: Plop) -> HomeJobs { HomeJobs(plop.work.jobs, isPaused: plop.work.isPaused) }
+    /// 작은 방울이 앉을 줄.
+    private var going: [Int] { Taste.isMac ? rows.going : jobs.going }
     private var hasPill: Bool { !hasSide && plop.work.count > 0 }
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
@@ -135,7 +165,7 @@ struct HomeStage: View {
 
     /// 줄이 다 보이려면 드는 높이. 처음 한 장은 어림한다.
     private var wanted: CGFloat {
-        guard !isTucked, hasPill || !rows.shown.isEmpty else { return 0 }
+        guard hasPill || !rows.shown.isEmpty else { return 0 }
         return rowsHeight ?? CGFloat(rows.shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
     }
 
@@ -145,7 +175,7 @@ struct HomeStage: View {
     }
 
     private func largest(_ size: CGSize) -> CGFloat {
-        Taste.isMac ? min(80, max(56, size.height * 0.12)) : 62 * min(1.25, max(1, size.width / 370))
+        min(80, max(56, size.height * 0.12))
     }
 
     private struct Said: Equatable {
@@ -161,7 +191,8 @@ struct HomeStage: View {
         water.touches = Taste.touches
         water.isAsking = plop.work.count > 0
         water.isThinking = isAnswering
-        water.working(rows.going)
+        if !Taste.isMac { water.seatRadius = HomeDrop.one }
+        water.working(going)
         tell()
         Task {
             // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다

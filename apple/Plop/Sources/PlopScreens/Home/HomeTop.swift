@@ -8,6 +8,42 @@ extension View {
     func homeTop(_ plop: Plop, isFresh: Bool) -> some View { modifier(HomeTop(plop: plop, isFresh: isFresh)) }
 }
 
+/// 머리줄 가운데: 하는 일이 있으면 도는 고리, 없으면 이어져 있는지 보이는 점. 알릴 것이 있을 때만 그 아래에 한 줄.
+private struct HomePulse: View {
+    let plop: Plop
+
+    var body: some View {
+        let isOnline = plop.reach == .live, isRunning = plop.work.going.contains { $0.isRunning }
+        let words = Self.words(plop)
+        ZStack {
+            if isOnline, isRunning {
+                PlopDesign.Mark.running
+            } else {
+                Circle().fill(isOnline ? Tone.text : Tone.trace).frame(width: 7, height: 7)
+                    .accessibilityElement()
+                    .accessibilityLabel(isOnline ? say("연결됨") : say("연결 끊김"))
+            }
+            if let words { Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).offset(y: 16).id(words).transition(.opacity) }
+        }
+        .padding(.horizontal, 64)
+        .animation(.easeOut(duration: 0.2), value: words)
+        .animation(.easeOut(duration: 0.2), value: isOnline)
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func words(_ plop: Plop) -> String? {
+        if plop.reach == .away { return say("Mac 에 닿지 않아요") }
+        guard plop.work.isPaused else { return nil }
+        let running = plop.work.going.count { $0.isRunning }, waiting = plop.work.going.count
+        if running > 0 { return say("\(running)개 하는 중 · 새 일은 잠깐 멈춤") }
+        return waiting == 0 ? say("잠깐 멈춤") : say("잠깐 멈춤 · 일 \(waiting)개 기다림")
+    }
+}
+
+extension Job {
+    var isRunning: Bool { if case .working = phase { true } else { false } }
+}
+
 private struct HomeTop: ViewModifier {
     let plop: Plop
     /// 안 본 답을 물방울이 품고 있다.
@@ -27,7 +63,7 @@ private struct HomeTop: ViewModifier {
                         }
                         .animation(Move.small, value: isFresh)
                 }
-                .overlay { HomeState(plop: plop) }
+                .overlay { HomePulse(plop: plop) }
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
         #else

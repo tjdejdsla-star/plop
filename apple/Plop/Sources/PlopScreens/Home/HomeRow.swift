@@ -104,8 +104,8 @@ struct HomePart: View {
 
     var body: some View {
         Capsule().fill(Tone.line)
-            .overlay(alignment: .leading) { Capsule().fill(Tone.muted).frame(width: max(4, 36 * part)) }
-            .frame(width: 36, height: 3)
+            .overlay(alignment: .leading) { Capsule().fill(Tone.text).frame(width: max(4, 40 * part)) }
+            .frame(width: 40, height: 3)
             .animation(Move.small, value: part)
             .accessibilityElement()
             .accessibilityLabel(say("진행"))
@@ -120,21 +120,22 @@ struct HomePill: View {
 
     var body: some View {
         Button(action: press) {
-            HStack(spacing: 9) {
-                Text(say("내 차례")).type(.body, .semibold)
+            HStack(spacing: 10) {
+                Text(say("내 차례")).type(.row, .semibold)
                 Text("\(count)")
-                    .type(.sub, .bold)
+                    .type(.tag, .semibold)
+                    .monospacedDigit()
                     .foregroundStyle(Tone.turnFill)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 7)
                     .frame(minWidth: 22, minHeight: 22)
                     .background(Tone.turnInk, in: Capsule())
                     .contentTransition(.numericText(value: Double(count)))
-                Glyph(.next, 12, .semibold).opacity(0.7)
+                Glyph(.next, 13, .semibold).opacity(0.65)
             }
             .foregroundStyle(Tone.turnInk)
             .padding(.leading, 20)
-            .padding(.trailing, 16)
-            .frame(minHeight: 46)
+            .padding(.trailing, 12)
+            .frame(minHeight: 48)
             .background(Tone.turnFill, in: .bubble)
             .contentShape(.bubble)
         }
