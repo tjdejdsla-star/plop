@@ -49,6 +49,7 @@ pub fn open() -> Stage {
         let stage = Stage { paper: make("STATIC", (40, 40, 300, 200), 0), edit: make("EDIT", (40, 260, 600, 200), ES_MULTILINE as u32) };
         // SAFETY: 방금 만든 창이고, 이 스레드가 창의 말을 받는다
         unsafe {
+            UpdateWindow(stage.paper); // 처음 그리기를 미루면 칠한 색을 나중에 덮는다
             SetForegroundWindow(stage.edit);
             SetFocus(stage.edit);
             tell.send(stage).unwrap();

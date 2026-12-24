@@ -60,6 +60,7 @@ fn a_phone_watches_and_types_on_a_real_windows() {
     let start = Instant::now();
     p.ask(false);
     println!("첫 그림 {} 점, {:?}", p.draw(), start.elapsed());
+    keep(&p, "first");
     see(&mut p, (190, 140), stage::RED.1);
     stage.paint(stage::BLUE.0);
     let (took, sum) = see(&mut p, (190, 140), stage::BLUE.1);
