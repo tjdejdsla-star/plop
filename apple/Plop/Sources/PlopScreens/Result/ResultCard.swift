@@ -74,6 +74,7 @@ private struct ResultHead: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.openURL) private var link
+    @Environment(\.ask) private var ask
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -113,11 +114,11 @@ private struct ResultHead: View {
     }
 
     private var menu: [[MenuItem]] {
-        let hand = NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link)
+        let hand = NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, ask: ask)
         let size = plop.work.outcome(of: finish.job)?.size
         let look = isPage ? [] : [MenuItem(say("크게 보기")) { go(.result(finish.job)) }]
         return [
-            finish.more.map { next in MenuItem(next.label) { _ = hand(next) } },
+            finish.more.map { next in MenuItem(next.label) { hand(next) } },
             look + (size.map { size in [MenuItem(say("바뀐 것 보기"), sub: size.line) { go(.changes(finish.job)) }] } ?? []),
         ]
     }
@@ -278,6 +279,7 @@ private struct NextRow: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.openURL) private var link
+    @Environment(\.ask) private var ask
     /// 보낸 것들. 보낸 것만 잠기고 나머지는 그대로 누를 수 있다.
     @State private var sent: Set<String> = []
 
@@ -292,11 +294,11 @@ private struct NextRow: View {
         .onChange(of: plop.word) { _, word in if word?.kind == .fault { sent = [] } }
     }
 
-    private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link) }
+    private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, ask: ask) }
 
     private func press(_ next: Next) {
         guard Press.take() else { return }
-        if hand(next) { withAnimation(Move.small) { _ = sent.insert(next.id) } }
+        hand(next) { withAnimation(Move.small) { _ = sent.insert(next.id) } }
     }
 }
 

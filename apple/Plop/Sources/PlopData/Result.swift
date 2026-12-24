@@ -133,6 +133,8 @@ public struct Next: Readable, Hashable, Identifiable {
     public var label: String
     public var act: Act
     public var isMain: Bool
+    /// 하기 전에 물을 말. 버리기와 되돌리기, 밖으로 내보내는 것에 있다.
+    public var asks: String?
     /// 카드 아래에 늘 보이는 것. 아니면 더 보기 안에.
     public var isUpFront: Bool
 
@@ -142,6 +144,7 @@ public struct Next: Readable, Hashable, Identifiable {
         self.act = act
         id = json["id"].text ?? label
         isMain = json["primary"].on
+        asks = json["ask"].line
         isUpFront = json["place"].text != "row"
     }
 

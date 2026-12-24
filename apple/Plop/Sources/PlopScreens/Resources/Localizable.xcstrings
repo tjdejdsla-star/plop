@@ -281,16 +281,6 @@
         }
       }
     },
-    "%@ 를 켤까요?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on %@?"
-          }
-        }
-      }
-    },
     "%@ 메뉴": {
       "localizations": {
         "en": {

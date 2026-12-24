@@ -213,7 +213,7 @@ private struct TreeRoom: View {
     private func take(_ urls: [URL]) -> Bool {
         let threads = urls.compactMap { Place($0)?.thread }
         guard !threads.isEmpty, !name.isEmpty else { return false }
-        threads.forEach { plop.move(thread: $0, to: name) }
+        plop.move(threads: threads, to: name)
         return true
     }
 }

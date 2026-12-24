@@ -94,6 +94,23 @@ import Testing
         #expect(fake.calls(.post)[0].path == "/mine/m3/say" && body(fake.calls(.post)[0]) == ["from": "card", "text": "사진을 더 크게"])
     }
 
+    @Test func an_answer_says_what_was_pressed_when_the_computer_is_silent() async throws {
+        let (plop, fake) = try await joined(check)
+        fake.answer("/mine/m3", ["ok": true])
+        let turn = try #require(plop.work.turns.first)
+        plop.press(turn.need.acts[0], on: turn)
+        try await until("누른 단추의 이름이 남는다") { plop.word?.text.contains("좋아요") == true }
+    }
+
+    @Test func a_sending_that_is_not_held_says_so_too() async throws {
+        let (plop, fake) = try await joined(sending)
+        fake.answer("/ask/7", ["ok": true])
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.first), on: turn)
+        try await until("누른 단추의 이름이 남는다") { plop.word?.text.contains("보내기") == true }
+        #expect(plop.work.count == 0)
+    }
+
     @Test func a_button_the_screen_must_do_is_handed_back_and_nothing_is_sent() async throws {
         let (plop, fake) = try await joined(check)
         let turn = try #require(plop.work.turns.first)
