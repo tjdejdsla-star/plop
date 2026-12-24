@@ -192,7 +192,10 @@ private struct MemoList: View {
     let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    @State private var piles = MemoPiles()
+    /// 아직 받지 않았으면 nil. 다 읽기 전에 없다고 하지 않는다.
+    @State private var piles: MemoPiles?
+    /// 화면이 뜬 뒤에 받았다. 그때만 줄들이 내려앉는다.
+    @State private var isAwaited = false
     @State private var opened: Set<String> = []
     @State private var isClearing = false
 
@@ -211,24 +214,24 @@ private struct MemoList: View {
                 .onChange(of: page, initial: true) { sift(page) }
                 .onChange(of: word) { sift(page) }
         } wait: {
-            LinesWait()
+            if Taste.isMac { LinesWait() } else { Color.clear.frame(height: 1).onAppear { isAwaited = true } }
         }
     }
 
-    private var isEmpty: Bool { piles.offers.isEmpty && piles.lines.isEmpty }
+    private var isEmpty: Bool { piles.map { $0.offers.isEmpty && $0.lines.isEmpty } ?? false }
 
     private var list: some View {
         MemoRoll {
             if Taste.isMac { Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.top, Space.small) }
             if part == .folded, !isEmpty { folded }
-            ForEach(piles.offers) {
+            ForEach(piles?.offers ?? []) {
                 MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, Space.large)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
             Color.clear.frame(height: 10).accessibilityHidden(true)
-            ForEach(piles.lines) { line in
+            ForEach(piles?.lines ?? []) { line in
                 switch line {
-                case .one(let memo): MemoRow(memo: memo, hand: hand)
+                case .one(let memo): MemoRow(memo: memo, hand: hand).transition(.asymmetric(insertion: pick(.opacity, unfolds(0)), removal: .opacity))
                 case .many(let group, let memos): pile(group, memos)
                 }
             }
@@ -293,7 +296,11 @@ private struct MemoList: View {
         isCalm ? .opacity : .opacity.combined(with: .move(edge: .top)).animation(Move.fold(opens: true).delay(0.04 * Double(at % 6)))
     }
 
-    private func sift(_ page: MemoPage) { piles = MemoPiles(page, part.holds, word: word) }
+    private func sift(_ page: MemoPage) {
+        var turn = Transaction()
+        turn.disablesAnimations = piles == nil && !isAwaited
+        withTransaction(turn) { piles = MemoPiles(page, part.holds, word: word) }
+    }
 
     private var none: String {
         switch part {

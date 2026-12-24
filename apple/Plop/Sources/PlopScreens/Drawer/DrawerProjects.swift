@@ -128,16 +128,16 @@ private struct DrawerFolder: View {
     private var name: some View {
         Button { stand(.room(project.name)) } label: {
             HStack(spacing: 2) {
-                Text(project.name).tracking(-0.16).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
+                Text(project.name).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Spacer(minLength: 6)
                 // 이어져 있지 않으면 마지막으로 안 수가 지금 것처럼 보이지 않게 숨긴다
                 if plop.reach == .live || plop.reach == .joining {
-                    if turns > 1 { Text("\(turns)").type(.sub, .medium).foregroundStyle(Tone.faint) }
+                    if turns > 1 { Text("\(turns)").type(.sub, .medium).monospacedDigit().foregroundStyle(Tone.faint).padding(.trailing, -1) }
                     mark
                 }
             }
             .padding(.leading, Space.large)
-            .padding(.trailing, Space.small)
+            .padding(.trailing, 7)
             .frame(minHeight: Extent.row)
             .contentShape(Rectangle())
         }
@@ -213,7 +213,7 @@ private struct DrawerLeaf: View {
             line.chat.glance
         }
         .padding(.leading, Space.far)
-        .padding(.trailing, 14)
+        .padding(.trailing, 13)
         .frame(minHeight: Extent.row)
         .contentShape(Rectangle())
     }

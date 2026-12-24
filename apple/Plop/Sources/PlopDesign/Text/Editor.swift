@@ -41,17 +41,20 @@ public struct Editor: View {
         self.paste = paste
     }
 
+    /// 글씨 단계의 줄 사이와 자간을 따르나. 아이폰의 칸은 시스템 글씨 그대로 쓴다.
+    private var spaced: Bool { isMac && size == nil }
+
     public var body: some View {
         let factor = step.factor(textSize)
         return EditorBox(text: $text, setup: EditorSetup(
-            hint: hint, lines: lines, size: TypeStep.snap((size ?? step.size) * factor), gap: (size == nil ? step.gap : gap) * factor,
-            tracking: size == nil ? step.tracking * factor : 0, fills: fills, enabled: enabled,
+            hint: hint, lines: lines, size: TypeStep.snap((size ?? step.size) * factor), gap: (spaced ? step.gap : gap) * factor,
+            tracking: spaced ? step.tracking * factor : 0, fills: fills, enabled: enabled,
             focus: steered ? $focus : nil, wants: focus, keys: keys, send: send, paste: paste
         ))
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
                 // 아이폰의 굵은 커서와 첫 글자가 겹치지 않게 살짝 민다
-                Group { if let size { Text(hint).type(size) } else { Text(hint).type(step) } }.foregroundStyle(Tone.hint).lineLimit(lines.lowerBound).padding(.leading, pick(0, 2))
+                Group { if let size { Text(hint).type(size) } else { Text(hint).type(step).environment(\.isUntracked, !spaced) } }.foregroundStyle(Tone.hint).lineLimit(lines.lowerBound).padding(.leading, pick(0, 2))
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }

@@ -32,6 +32,7 @@ public struct MadeView: View {
                     older
                 }
             }
+            .rises(when: project != nil)
             .slideRoom()
             .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.32), value: part)
             .bottomBar { AskBar(project: project) }

@@ -57,13 +57,13 @@ public final class WaterDirector: Pool {
 
     // MARK: 화면이 알리는 것
 
-    /// 물방울이 있는 화면이 보인다.
-    public func appear() {
+    /// 물방울이 있는 화면이 보인다. atOnce 면 맺히는 몸짓 없이 처음부터 제자리에 있다.
+    public func appear(atOnce: Bool = false) {
         guard !mind.isWanted else { return }
         let gone = leftAt.map { $0.duration(to: .now) }
         mind.isBrief = gone.map { $0 < .seconds(30) } ?? false
         if let gone { mind.passed(gone / .seconds(1)) }
-        mind.isSettled = WaterOpening.isCovering
+        mind.isSettled = atOnce || WaterOpening.isCovering
         mind.isWanted = true
         WaterOpening.shown = self
         changed()

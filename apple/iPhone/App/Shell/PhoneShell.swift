@@ -69,6 +69,7 @@ struct PhoneShell: View {
                     )
                 }
                 .ignoresSafeArea()
+                StillBar(slide: slide, room: TabStrip.height + floor - safe) { plop.pens[.home].isTyping = true }
                 if let extra = paths.extra {
                     PlaceView(extra)
                         .environment(\.openDrawer, opener)
@@ -200,7 +201,13 @@ private struct TabPage<Content: View>: View {
     let slide: Slide
     @ViewBuilder let content: Content
 
-    var body: some View { content.environment(\.isAside, slide.isAside(tab)).environment(\.isElsewhere, slide.isElsewhere(tab)) }
+    var body: some View {
+        content
+            .environment(\.isAside, slide.isAside(tab))
+            .environment(\.isElsewhere, slide.isElsewhere(tab))
+            .environment(\.isParting, slide.isParting(tab))
+            .environment(\.barStand, slide.stands[tab])
+    }
 }
 
 /// 막 이은 컴퓨터의 이름을 위에 잠깐 띄운다.

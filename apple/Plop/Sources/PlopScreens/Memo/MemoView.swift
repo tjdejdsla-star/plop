@@ -29,6 +29,7 @@ public struct MemoView: View {
             } else {
                 Loaded(shelf) { memo in
                     Column(width: Extent.reading) { MemoBody(memo: memo) }
+                        .rises()
                         .toBottom($place, from: .top)
                         .bottomBar { bar }
                         // 덧붙인 말도 그 답도 맨 아래에 놓인다

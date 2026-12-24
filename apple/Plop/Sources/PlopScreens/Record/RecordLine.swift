@@ -26,7 +26,7 @@ private struct RecordTime: View {
     var body: some View {
         HStack(spacing: 10) {
             line
-            Text(words).type(.tag, .regular).foregroundStyle(Tone.trace).lineLimit(1).fixedSize()
+            Text(words).type(.tag, .regular).monospacedDigit().foregroundStyle(Tone.trace).lineLimit(1).fixedSize()
             line
         }
         .accessibilityElement(children: .combine)
@@ -92,6 +92,7 @@ struct RecordTalk: View {
                 }
                 // 물의 테두리는 글 상자보다 조금 넓고, 그림자는 다음 줄 앞에서 끝난다
                 .padding(.leading, pick(0, -4))
+                .padding(.top, pick(0, -3))
                 .padding(.bottom, pick(0, 8))
             }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .leading) }

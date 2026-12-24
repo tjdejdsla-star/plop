@@ -57,7 +57,8 @@ private struct HomeTold: View {
         }
         .tugged(tug, rolls: scroll.rolls, isDone: talk?.isDone == true, isTouched: $isTouched)
         .holdsSwipe()
-        .onChange(of: isRead, initial: true) { water.isRead = isRead }
+        .onChange(of: isRead) { water.isRead = isRead }
+        .onAppear { water.isRead = isRead }
         .onDisappear { water.isRead = false }
     }
 
