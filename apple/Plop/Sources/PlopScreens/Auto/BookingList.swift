@@ -108,8 +108,7 @@ private struct BookingTile: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Button { go(.booking(booking.id)) } label: { face }
-            .buttonStyle(DimStyle())
+        card
             .accessibilityHint(say("길게 누르면 지금 하기, 예약 지우기"))
             .overlay(alignment: .topTrailing) {
                 Knob(booking.title, Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) })
@@ -126,12 +125,20 @@ private struct BookingTile: View {
             }
     }
 
+    @ViewBuilder private var card: some View {
+        if Novel.tile.isIn {
+            Button { go(.booking(booking.id)) } label: { face }.buttonStyle(DimStyle())
+        } else {
+            face.accessibilityElement(children: .combine)
+        }
+    }
+
     private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
             clock.frame(height: 41).padding(.trailing, 52)
             Text(often).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 4)
             Spacer(minLength: 18)
-            Text(booking.title).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
+            Text(booking.title).tracking(-0.3).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
             HStack(spacing: Space.tight) {
                 if booking.health == .running, Novel.health.isIn { PlopDesign.Mark.running.frame(width: 14, height: 14) }
                 Text(next).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)

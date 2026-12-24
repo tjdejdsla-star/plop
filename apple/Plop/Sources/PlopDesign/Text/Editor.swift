@@ -44,7 +44,7 @@ public struct Editor: View {
     public var body: some View {
         let factor = step.factor(textSize)
         return EditorBox(text: $text, setup: EditorSetup(
-            hint: hint, lines: lines, size: (size ?? step.size) * factor, gap: (size == nil ? step.gap : gap) * factor,
+            hint: hint, lines: lines, size: TypeStep.snap((size ?? step.size) * factor), gap: (size == nil ? step.gap : gap) * factor,
             tracking: size == nil ? step.tracking * factor : 0, fills: fills, enabled: enabled,
             focus: steered ? $focus : nil, wants: focus, keys: keys, send: send, paste: paste
         ))

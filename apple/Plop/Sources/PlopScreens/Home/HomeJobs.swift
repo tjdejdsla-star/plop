@@ -126,7 +126,7 @@ private extension HomeJobs.Line {
         case .waiting(let why):
             let when = isPaused ? say("멈춤이 풀리면 시작") : why ?? say("앞의 일이 끝나면 시작")
             (sub, mark, isIdle) = (job.project.map { "\($0) · \(when)" } ?? when, .waiting, true)
-        case .sorting: (sub, mark) = (say("알아듣는 중"), .waiting)
+        case .sorting: (sub, mark) = (say("준비하는 중"), .running)
         case .working(let doing):
             (sub, mark) = (now?.title ?? doing ?? job.project ?? say("알아듣는 중"), .running)
             // 함께 도는 걸음은 하나마다 반 칸으로 친다

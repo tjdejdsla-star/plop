@@ -105,10 +105,20 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         }
     }
 
+    /// 아이폰은 글씨 크기를 화면의 점에 맞춘다. 시스템이 글씨를 키울 때 하는 것과 같아, 세 배 화면에서 15.5 는 15.67 이 된다.
+    static func snap(_ size: CGFloat) -> CGFloat {
+        #if os(iOS)
+        let scale = max(1, UITraitCollection.current.displayScale)
+        return (size * scale).rounded() / scale
+        #else
+        return size
+        #endif
+    }
+
     /// 글씨만 필요할 때. 자간과 줄 사이까지 맞추려면 `type(_:)` 을 쓴다.
     /// 숫자는 글과 같은 너비다. 자꾸 바뀌거나 위아래로 줄을 맞출 숫자에만 `.monospacedDigit()` 을 붙인다.
     public func font(_ factor: CGFloat = 1, _ weight: Font.Weight? = nil) -> Font {
-        let font = Font.system(size: size * factor, weight: weight ?? self.weight)
+        let font = Font.system(size: Self.snap(size * factor), weight: weight ?? self.weight)
         switch self {
         case .number: return font.monospacedDigit()
         default: return font
@@ -138,7 +148,7 @@ private struct SizeModifier: ViewModifier {
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size * TypeStep.row.factor(textSize), weight: weight)).tracking(0).lineSpacing(0)
+        content.font(.system(size: TypeStep.snap(size * TypeStep.row.factor(textSize)), weight: weight)).tracking(0).lineSpacing(0)
     }
 }
 

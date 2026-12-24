@@ -64,6 +64,8 @@ private struct Veil: View {
                 .padding(.bottom, edge == .top ? -14 : 0)
             } else if isOverTabs {
                 mist.padding(.top, -16)
+                    // 글자판은 반쯤 비친다. 그 뒤로는 목록이 지나가지 않고 바탕만 있다
+                    .overlay(alignment: .bottom) { ground.ignoresSafeArea(edges: .bottom).frame(height: 1) }
             } else {
                 haze
             }

@@ -76,16 +76,16 @@ public struct MadeView: View {
         if shown.isEmpty {
             Blank(word.isEmpty ? part.none : say("“\(word)”에 맞는 것이 없어요"), word.isEmpty ? part.icon : .search)
         } else if look == .wall {
-            MadeWall(items: shown, names: project == nil).padding(.top, 22)
+            MadeWall(items: shown).padding(.top, 22)
         } else {
-            VStack(spacing: 0) { ForEach(shown) { MadeRow(item: $0, names: project == nil) } }
+            VStack(spacing: 0) { ForEach(shown) { MadeRow(item: $0) } }
                 .padding(.horizontal, pick(-10, -12)).padding(.top, 10)
         }
     }
 
     /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
     @ViewBuilder private var older: some View {
-        if plop.work.hasOlder {
+        if Novel.older.isIn, plop.work.hasOlder {
             WordButton(isTurning ? say("가져오는 중") : say("더 오래된 것")) {
                 let now = shown.count
                 Task { await turn(until: { shown.count > now }) }
@@ -190,8 +190,10 @@ struct MadeItem: Identifiable, Equatable {
     let show: Show
     var id: Int { outcome.id }
     var name: String { outcome.file == nil ? outcome.title : show.name ?? outcome.file?.name ?? outcome.title }
-    /// 파일이 없는 결과는 글로 본다.
-    var kind: Show.Kind { outcome.file == nil ? .doc : show.kind }
+    /// 파일이 없는 결과와 글을 담은 파일은 글로 본다.
+    var kind: Show.Kind { outcome.file == nil || show.kind == .file && Self.papers.contains(ending) ? .doc : show.kind }
+    private var ending: String { ((outcome.file?.name ?? "") as NSString).pathExtension.lowercased() }
+    private static let papers: Set = ["", "md", "markdown", "txt", "doc", "docx", "rtf"]
     var isTable: Bool { kind.icon(show.title) == .table }
 
     /// 새것부터. 같은 일을 여러 번 고쳤으면 마지막 것만 남긴다.

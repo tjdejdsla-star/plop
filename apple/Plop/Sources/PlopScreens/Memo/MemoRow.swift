@@ -79,7 +79,7 @@ struct MemoLine<Note: View, Tail: View>: View {
         HStack(alignment: .top, spacing: Space.small) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: isPile ? .center : .firstTextBaseline, spacing: isPile ? 6 : Space.small) {
-                    Text(title).type(.row).foregroundStyle(Tone.strong).lineLimit(2).frame(maxWidth: isPile ? nil : .infinity, alignment: .leading)
+                    Text(title).tracking(pick(-0.08, -0.16)).type(.row, tight: !isMac).foregroundStyle(Tone.strong).lineLimit(2).frame(maxWidth: isPile ? nil : .infinity, alignment: .leading)
                     note
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

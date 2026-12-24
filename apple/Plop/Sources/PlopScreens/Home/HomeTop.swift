@@ -82,7 +82,13 @@ private struct HomePulse: View {
 }
 
 extension Job {
-    var isRunning: Bool { if case .working = phase { true } else { false } }
+    /// 무엇을 할지 읽는 동안도 하는 중이다.
+    var isRunning: Bool {
+        switch phase {
+        case .working, .sorting: true
+        default: false
+        }
+    }
 }
 
 private struct HomeTop: ViewModifier {

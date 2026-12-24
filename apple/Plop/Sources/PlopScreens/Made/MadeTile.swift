@@ -6,12 +6,11 @@ import SwiftUI
 /// 벽돌처럼 엇갈려 쌓은 칸들. 갈래마다 높이가 달라, 새것부터 그때 낮은 줄에 놓는다.
 struct MadeWall: View {
     let items: [MadeItem]
-    let names: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(rows.indices, id: \.self) { at in
-                LazyVStack(alignment: .leading, spacing: 20) { ForEach(rows[at]) { MadeTile(item: $0, names: names) } }
+                LazyVStack(alignment: .leading, spacing: 20) { ForEach(rows[at]) { MadeTile(item: $0) } }
                     .frame(maxWidth: .infinity, alignment: .top)
             }
         }
@@ -31,7 +30,6 @@ struct MadeWall: View {
 /// 칸 하나: 첫 모습, 이름, 프로젝트와 때.
 private struct MadeTile: View {
     let item: MadeItem
-    let names: Bool
     @State private var isLost = false
     @Environment(\.go) private var go
 
@@ -45,7 +43,7 @@ private struct MadeTile: View {
                     .clipShape(RoundedRectangle(cornerRadius: Round.large, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.label).tracking(-0.3).type(.value, .semibold).foregroundStyle(Tone.strong)
-                    Text(item.under(names: names)).type(.sub).foregroundStyle(Tone.faint)
+                    Text(item.under).type(.sub).foregroundStyle(Tone.faint)
                 }
                 .lineLimit(1)
                 .padding(.horizontal, 2)
@@ -53,7 +51,7 @@ private struct MadeTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .accessibilityLabel("\(item.kind.name), \(item.label), \(item.under(names: names))")
+        .accessibilityLabel("\(item.kind.name), \(item.label), \(item.under)")
         .modifier(MadeMenu(item: item))
         .tileSlides { item.outcome.file == nil ? [] : [SlideAct(say("바로 열기"), .widen) { go(.show(item.show)) }] }
     }
@@ -62,7 +60,7 @@ private struct MadeTile: View {
         let kind = item.kind
         if kind == .pair {
             ShowFace(show: item.show, width: nil, height: item.height, isWide: false, isLost: $isLost)
-        } else if kind != .doc, !isLost, let picture = Poster.address(item.show, wide: false) {
+        } else if kind != .doc || item.isTable, !isLost, let picture = Poster.address(item.show, wide: false) {
             Photo(picture, height: item.height, radius: 0, words: item.label, anchor: item.show.isSheet ? .top : .center) { isLost = true }
         } else if kind == .doc || kind == .pdf || item.isTable {
             MadePaper(outcome: item.outcome)
@@ -93,12 +91,11 @@ private struct MadePaper: View {
 /// 줄로 볼 때.
 struct MadeRow: View {
     let item: MadeItem
-    let names: Bool
     @Environment(\.go) private var go
     @State private var isLost = false
 
     var body: some View {
-        Row(item.outcome.title, sub: item.under(names: names), action: { item.open(go) }) {
+        Row(item.outcome.title, sub: item.under, action: { item.open(go) }) {
             if item.outcome.file != nil, item.show.isPicture, !isLost, let picture = Poster.address(item.show, wide: false) {
                 Photo(picture, width: side, height: side, radius: 8) { isLost = true }
             } else {
@@ -118,12 +115,12 @@ struct MadeRow: View {
 private extension MadeItem {
     /// 갈래마다 다른 그림 자리의 높이.
     var height: CGFloat {
-        switch kind {
+        if isTable { return 150 }
+        return switch kind {
         case .doc, .pdf: 210
         case .page: 190
         case .image, .pair, .video: 160
-        case .file: isTable ? 150 : 130
-        case .audio: 130
+        case .file, .audio: 130
         }
     }
 
@@ -133,9 +130,10 @@ private extension MadeItem {
     /// 파일 이름의 이음표는 글자 사이의 빈칸으로 읽는다.
     var label: String { name.replacingOccurrences(of: "[-_]+", with: " ", options: .regularExpression) }
 
-    func under(names: Bool) -> String {
+    /// 어디에서 언제. 프로젝트가 아니면 일의 갈래를 적는다.
+    var under: String {
         let when = outcome.at.map { Calendar.current.isDateInToday($0) ? Moment.clock($0) : "\(Moment.date($0)) \(Moment.clock($0))" }
-        return [names ? outcome.project : nil, when].compactMap(\.self).joined(separator: " · ")
+        return [outcome.project ?? outcome.cat, when].compactMap(\.self).joined(separator: " · ")
     }
 }
 

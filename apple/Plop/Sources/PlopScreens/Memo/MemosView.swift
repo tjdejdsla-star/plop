@@ -45,9 +45,8 @@ public struct MemosView: View {
 
     public var body: some View {
         Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("메모"), .plain) {
-            ZStack { content.id(part).transition(.opacity) }
+            parts
                 .animation(isCalm ? nil : .easeOut(duration: 0.3), value: part)
-                .topBar { head }
                 .bottomBar { bar }
         } tail: {
             if hand.picked != nil {
@@ -76,6 +75,28 @@ public struct MemosView: View {
     private func stopWriting() {
         pen.isTyping = false
         isWriting = false
+    }
+
+    @ViewBuilder private var parts: some View {
+        if isMac {
+            ZStack { content.id(part).transition(.opacity) }.topBar { head }
+        } else {
+            // 칸을 고르는 자리도 목록과 함께 올라간다
+            ScrollView {
+                VStack(spacing: 0) {
+                    head
+                    content.id(part).transition(.opacity)
+                }
+                .padding(.bottom, 58)
+            }
+            .livelyScroll()
+            .slideRoom()
+            .lifts()
+            .refreshable {
+                await plop.memos.page.reload()
+                await plop.memos.tips.reload()
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -152,6 +173,19 @@ struct MemoPiles: Equatable {
     }
 }
 
+/// 메모 화면의 한 칸. Mac 에서는 제 자리에서 구르고, 아이폰에서는 화면이 통째로 구르니 줄만 내놓는다.
+struct MemoRoll<Inside: View>: View {
+    @ViewBuilder let inside: Inside
+
+    var body: some View {
+        if isMac {
+            Lines { inside }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0) { inside }.padding(.horizontal, Space.small)
+        }
+    }
+}
+
 private struct MemoList: View {
     let part: MemosView.Part
     @Binding var word: String
@@ -165,7 +199,7 @@ private struct MemoList: View {
     var body: some View {
         let shelf = plop.memos.page
         if !Taste.isMac, shelf.value == nil, shelf.fault != nil {
-            Lines { MissedLine { await shelf.reload() }.padding(.horizontal, Space.medium).padding(.top, Space.large) }
+            MemoRoll { MissedLine { await shelf.reload() }.padding(.horizontal, Space.medium).padding(.top, Space.large) }
         } else {
             loaded(shelf)
         }
@@ -184,7 +218,7 @@ private struct MemoList: View {
     private var isEmpty: Bool { piles.offers.isEmpty && piles.lines.isEmpty }
 
     private var list: some View {
-        Lines {
+        MemoRoll {
             if Taste.isMac { Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.top, Space.small) }
             if part == .folded, !isEmpty { folded }
             ForEach(piles.offers) {

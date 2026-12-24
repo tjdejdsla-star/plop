@@ -45,7 +45,7 @@ public struct DrawerList: View {
         .refreshable { await threads.recent.reload() }
         .mask {
             VStack(spacing: 0) {
-                Color.black.ignoresSafeArea()
+                Color.black
                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
             }
         }

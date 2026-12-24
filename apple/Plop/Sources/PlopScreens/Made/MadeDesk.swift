@@ -80,7 +80,7 @@ public struct MadeDesk: View {
 
     /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
     @ViewBuilder private var older: some View {
-        if plop.work.hasOlder, !all.isEmpty {
+        if Novel.older.isIn, plop.work.hasOlder, !all.isEmpty {
             DeskOption(isTurning ? say("가져오는 중") : say("더 오래된 것"), .history) {
                 let now = shown.count
                 Task { await turn(until: { shown.count > now }) }

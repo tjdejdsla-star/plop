@@ -9,7 +9,7 @@ struct DrawerProjects: View {
 
     var body: some View {
         let shelf = plop.projects.cards
-        DrawerFolders(projects: shelf.value ?? []).task { await shelf.watch() }
+        DrawerFolders(projects: shelf.value ?? [], outcomes: plop.work.outcomes).task { await shelf.watch() }
     }
 }
 
@@ -21,7 +21,7 @@ private struct DrawerFolders: View {
         let mark: PlopDesign.Mark
         var id: String { project.name }
 
-        init(_ project: Project) {
+        init(_ project: Project, _ outcomes: [Outcome]) {
             self.project = project
             turns = project.threads.count { $0.mark == .mine }
             let first = project.threads.min { $0.mark.order < $1.mark.order }
@@ -31,7 +31,7 @@ private struct DrawerFolders: View {
                 let a = ($0.element.isPinned ? 0 : 1, $0.element.mark.order, $0.offset)
                 return a < ($1.element.isPinned ? 0 : 1, $1.element.mark.order, $1.offset)
             }
-            lines = DrawerLine.all(sorted.map(\.element))
+            lines = DrawerLine.all(sorted.map(\.element), outcomes)
         }
     }
 
@@ -40,8 +40,8 @@ private struct DrawerFolders: View {
     @State private var hand = Hand()
     @Environment(\.reach) private var reach
 
-    init(projects: [Project]) {
-        let known = projects.map(Folder.init).filter { !$0.project.isMaybe || $0.mark == .running }
+    init(projects: [Project], outcomes: [Outcome]) {
+        let known = projects.map { Folder($0, outcomes) }.filter { !$0.project.isMaybe || $0.mark == .running }
         // 하는 중인 프로젝트를 앞으로
         folders = known.filter { $0.mark == .running } + known.filter { $0.mark != .running }
     }
@@ -128,7 +128,7 @@ private struct DrawerFolder: View {
     private var name: some View {
         Button { stand(.room(project.name)) } label: {
             HStack(spacing: 2) {
-                Text(project.name).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
+                Text(project.name).tracking(-0.16).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Spacer(minLength: 6)
                 // 이어져 있지 않으면 마지막으로 안 수가 지금 것처럼 보이지 않게 숨긴다
                 if plop.reach == .live || plop.reach == .joining {
@@ -202,7 +202,7 @@ private struct DrawerLeaf: View {
     private var face: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(line.chat.title).type(14, .medium).foregroundStyle(line.chat.mark == .rest ? Tone.faint : Tone.muted).lineLimit(1)
+                Text(line.chat.title).tracking(-0.16).type(14, .medium).foregroundStyle(line.chat.mark == .rest ? Tone.faint : Tone.muted).lineLimit(1)
                 if let hint = line.hint { Text(hint).type(12).foregroundStyle(Tone.faint).lineLimit(1) }
             }
             .padding(.vertical, line.hint == nil ? 0 : 6)

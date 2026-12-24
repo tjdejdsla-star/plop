@@ -33,6 +33,10 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case trust
     /// 아이폰: 붙인 기능 하나의 접힌 "더 보기"(지난번, 부르는 말, 쓰는 권한, 시키는 말).
     case addon
+    /// 대화 기록과 만든 것의 끝에서 더 앞의 것까지 가져오기. 지금은 요즘 것만 보인다.
+    case older
+    /// 아이폰: 예약 카드를 누르면 그 예약이, 최근 신호를 누르면 그 스레드가 열리기. 지금은 눌러도 아무 일이 없다.
+    case tile
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).

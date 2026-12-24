@@ -80,6 +80,7 @@ private struct HomeAsked: View {
     var body: some View {
         let isOpen = water.bubble.ink > 0
         Text(words)
+            .tracking(-0.2)
             .type(.value)
             .foregroundStyle(Tone.muted)
             .lineLimit(3)
