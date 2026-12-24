@@ -62,7 +62,7 @@ public struct ResultCard: View {
             FileRow(icon: file.kind.icon(file.name), name: file.name, show: Show(file) ?? finish.shows.first { $0.holds(file) })
         }
         let rest = finish.shows.filter { show in show.kind == .file && !finish.files.contains(where: show.holds) }
-        return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, show: $0) }
+        return files + rest.map { FileRow(icon: $0.kind.icon($0.name), name: $0.name ?? $0.caption ?? $0.kind.name, note: $0.name == nil ? nil : $0.caption, show: $0) }
     }
 }
 
@@ -118,12 +118,25 @@ private struct ResultHead: View {
 private struct FileRow: View, Identifiable {
     let icon: Icon
     let name: String
+    /// 무엇인지 적은 말.
+    var note: String?
     let show: Show?
     @Environment(\.go) private var go
 
     var id: String { show?.id ?? name }
 
     var body: some View {
+        if let note {
+            VStack(alignment: .leading, spacing: 7) {
+                row
+                Text(note).type(.sub).foregroundStyle(Tone.text).fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         Button { if let show { go(.show(show)) } } label: {
             HStack(spacing: 10) {
                 Glyph(icon, pick(13.5, 15)).foregroundStyle(CardInk.mute).frame(width: 18)

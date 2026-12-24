@@ -107,8 +107,12 @@ private extension Item {
     /// 아직 한 글자도 오지 않은 답.
     var isThinking: Bool {
         guard case .said(let said) = self else { return false }
-        return !said.isMine && !said.isDone && said.text.isEmpty && said.media.isEmpty && said.movedTo == nil
+        return said.isThinking
     }
+}
+
+extension Item.Said {
+    var isThinking: Bool { !isMine && !isDone && text.isEmpty && media.isEmpty && movedTo == nil }
 }
 
 struct TimeLine: View {

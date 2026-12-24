@@ -79,7 +79,7 @@ struct WriteRow: View {
                     .frame(width: 36, height: 38)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(DimStyle())
+            .buttonStyle(.plain)
             .disabled(isEmpty)
             .accessibilityLabel(say("보내기"))
         }

@@ -12,7 +12,7 @@ struct BubbleWords: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
                 .transformEnvironment(\.lineSpacing) { if isClose { $0 = 4 } }
-                .type(.body).foregroundStyle(Tone.strong).lineLimit(isWhole || !isLong ? nil : 12)
+                .type(.body).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(isWhole || !isLong ? nil : 12)
             if isLong {
                 Button { isWhole.toggle() } label: {
                     Text(isWhole ? say("접기") : say("더 보기")).type(.sub, .semibold).foregroundStyle(Tone.muted).frame(minHeight: 28).contentShape(Rectangle())

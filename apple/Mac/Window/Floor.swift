@@ -244,7 +244,7 @@ private struct Scout: View {
 
 private extension OpenChat {
     var latest: Aside.Latest? {
-        for case .result(let finish) in items.reversed() { return Aside.Latest(thread: id, job: finish.job, show: finish.shows.first) }
+        for case .result(let finish) in items.reversed() { return Aside.Latest(thread: id, job: finish.job, show: finish.lead) }
         return nil
     }
 }

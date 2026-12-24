@@ -66,7 +66,11 @@ struct JobSteps: View {
     var body: some View {
         let stages = Stage.list(page)
         if stages.isEmpty {
-            if let waiting { Text(waiting).type(.value).foregroundStyle(Tone.faint).padding(.top, 24) }
+            if isAgain {
+                Waits(say("이어서 진행 준비 중")).padding(.top, 24)
+            } else if let waiting {
+                Text(waiting).type(.value).foregroundStyle(Tone.faint).padding(.top, 24)
+            }
         } else {
             // 이어서 시킨 차례를 하는 중이면 어디까지 왔는지는 그 차례만으로 센다
             let round = page.job.steps.round
@@ -84,11 +88,18 @@ struct JobSteps: View {
 
     private var now: String? { if case .working(let now) = page.job.phase { now } else { nil } }
 
+    /// 앞의 결과가 있으면 새로 시작하는 것이 아니라 이어서 하려는 것이다.
+    private var isAgain: Bool {
+        switch page.job.phase {
+        case .sorting: page.result != nil
+        case .waiting: page.result != nil
+        default: false
+        }
+    }
+
     /// 단계가 아직 없을 때의 한마디.
     private var waiting: String? {
         switch page.job.phase {
-        // 앞의 결과가 있으면 새로 시작하는 것이 아니라 이어서 하려는 것이다
-        case .sorting where page.result != nil, .waiting where page.result != nil: say("이어서 진행 준비 중")
         case .sorting: say("계획 작성 중")
         case .waiting(let why): why ?? say("시작 대기")
         case .working(let now): now ?? say("계획 작성 중")

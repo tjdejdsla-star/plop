@@ -110,14 +110,23 @@ public struct ShowView: View {
         case .video: if let media = show.media { FilmStage(media: media) } else { nothing }
         case .audio: if let media = show.media { SoundStage(media: media, name: show.title, ending: show.ending) } else { nothing }
         case .pdf: if let media = show.media { PaperStage(media: media) } else { nothing }
-        case .doc, .file: if let media = show.media { TextStage(media: media, name: show.name, title: origin?.title, isFinding: $isFinding) } else { nothing }
+        case .doc, .file: if let media = show.media { TextStage(media: media, name: show.name, title: origin?.title, source: loose, isFinding: $isFinding) } else { nothing }
         case .page: if let media = show.media { page(media, origin) } else { nothing }
         }
     }
 
     /// 본체가 글을 웹 화면으로 감싸 준 것은 글로 읽는다. 찾기와 글자 크기가 함께 온다.
     @ViewBuilder private func page(_ media: Media, _ origin: Outcome?) -> some View {
-        if media.isWriting { TextStage(media: media, title: origin?.title, isFinding: $isFinding) } else { WebStage(media: media, isWide: isWide) }
+        if media.isWriting { TextStage(media: media, title: origin?.title, source: loose, isFinding: $isFinding) } else { WebStage(media: media, isWide: isWide) }
+    }
+
+    /// 살펴보기 칸에는 위 막대가 없어 글 끝에서 파일을 연다.
+    private var loose: Show? {
+        #if os(macOS)
+        leafFoot == nil ? nil : show
+        #else
+        nil
+        #endif
     }
 
     /// 여기서 볼 수 없는 것. 무엇인지 말하고 다른 길을 준다.

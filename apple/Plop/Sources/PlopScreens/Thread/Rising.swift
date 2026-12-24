@@ -45,15 +45,8 @@ extension EnvironmentValues {
 /// 답이 시작되기 전에 그 자리에 놓이는 물방울.
 struct WaitBubble: View {
     var body: some View {
-        ThinkingDots()
-            .frame(minHeight: 20)
-            .frame(minWidth: 36, alignment: .leading)
-            .padding(.horizontal, TalkSize.side)
-            .padding(.vertical, TalkSize.answer)
-            .waterPlate()
-            .padding(.top, pick(0, -4))
-            .padding(.leading, -TalkSize.out)
-            .padding(.bottom, pick(0, 8))
+        Waits()
+            .padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
     }

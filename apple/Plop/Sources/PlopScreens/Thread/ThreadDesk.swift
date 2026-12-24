@@ -246,7 +246,8 @@ struct ThreadDesk: View {
         DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
-            ForEach(chat.items) { item in
+            // 날짜 줄은 그리지 않는데 두면 사이가 한 번 더 벌어진다
+            ForEach(chat.items.filter { if case .day = $0 { false } else { true } }) { item in
                 DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at).marksSpot(item.id)
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }

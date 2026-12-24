@@ -39,7 +39,7 @@ public struct ResultView: View {
         Leaf(plop.work.page(job: job).value?.job.title ?? say("결과"), .own, kicker: outcome?.project, width: Extent.reading) {
             Loaded(plop.work.page(job: job)) { page in
                 #if os(macOS)
-                if isBeside, let said = page.result { ResultPaper(title: page.job.title, said: said) { link } } else { whole(page, outcome) }
+                if isBeside { ResultPaper(page: page) { link } } else { whole(page, outcome) }
                 #else
                 whole(page, outcome)
                 #endif
@@ -142,32 +142,6 @@ public struct ResultView: View {
         return [first, phase == .done ? judge : [], rest]
     }
 }
-
-#if os(macOS)
-/// 살펴보기 칸에서 그림도 파일도 없는 결과. 옆 대화의 카드를 되풀이하지 않고 AI 가 남긴 글을 그대로 읽는다.
-private struct ResultPaper<Top: View>: View {
-    let title: String
-    let said: String
-    @ViewBuilder let top: Top
-    @State private var isWide = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                top
-                Text(title).type(20, .bold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-                Snippet(Writing(said))
-            }
-            .textSelection(.enabled)
-            .frame(maxWidth: 730, alignment: .leading)
-            .padding(isWide ? 44 : 28)
-            .frame(maxWidth: .infinity)
-        }
-        .onGeometryChange(for: Bool.self) { $0.size.width > 480 } action: { isWide = $0 }
-        .livelyScroll()
-    }
-}
-#endif
 
 /// 카드의 내용, 결과가 글이면 그 글 전부.
 private struct ResultBody: View {
