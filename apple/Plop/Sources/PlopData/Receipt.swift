@@ -71,8 +71,9 @@ public struct Receipt: Readable, Identifiable {
         self.id = id
         parts = json["results"].list.compactMap(Part.init)
         let context = json["requestContext"]
-        folder = context["path"].line
-        refs = context["refs"].list.compactMap(\.line)
+        // 길을 한 줄 글로 읽으면 마지막 이름만 남는다
+        folder = context["path"].text
+        refs = context["refs"].texts
         level = context["permission"].text.flatMap(Level.init)?.name
         guard !parts.isEmpty else { return nil }
     }
