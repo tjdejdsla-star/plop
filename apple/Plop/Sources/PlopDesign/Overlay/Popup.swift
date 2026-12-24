@@ -9,14 +9,16 @@ public extension View {
 
     /// 누른 단추 바로 옆에 작은 판을 띄운다. 바깥을 누르거나 esc 로 닫힌다.
     /// `GlassButton(.dots, "더 보기") { open = true }.popup($open) { MenuList([…]) }`
-    func popup<Content: View>(_ open: Binding<Bool>, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-        modifier(PopupSource(open: open, content: content))
+    /// over 이면 단추 옆이 아니라 단추를 덮으며 위로 펴진다. 작성칸의 더하기가 그렇다.
+    func popup<Content: View>(_ open: Binding<Bool>, over: Bool = false, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        modifier(PopupSource(open: open, over: over, content: content))
     }
 }
 
 struct Popup {
     let id: UUID
     let anchor: Anchor<CGRect>
+    let over: Bool
     let content: AnyView
     let close: () -> Void
 }
@@ -28,13 +30,14 @@ nonisolated struct PopupKey: PreferenceKey {
 
 private struct PopupSource<Panel: View>: ViewModifier {
     @Binding var open: Bool
+    let over: Bool
     let content: () -> Panel
     @State private var id = UUID()
 
     func body(content view: Content) -> some View {
         // 한 단추에 판이 둘 붙어도 닫힌 쪽이 열린 쪽을 지우지 않게, 열렸을 때만 올린다
         view.transformAnchorPreference(key: PopupKey.self, value: .bounds) { shown, anchor in
-            if open { shown = Popup(id: id, anchor: anchor, content: AnyView(content()), close: { open = false }) }
+            if open { shown = Popup(id: id, anchor: anchor, over: over, content: AnyView(content()), close: { open = false }) }
         }
     }
 }
@@ -59,15 +62,15 @@ private struct PopupLayer: View {
         GeometryReader { space in
             ZStack(alignment: .topLeading) {
                 if let popup {
-                    Color.clear
+                    Color.black.opacity(popup.over ? 0.045 : 0)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: popup.close)
                         .ignoresSafeArea()
                         .accessibilityLabel(String(localized: "닫기", bundle: .module))
                         .accessibilityAddTraits(.isButton)
                     let spot = space[popup.anchor]
-                    BesideLayout(spot: spot) { panel(popup) }
-                        .transition(calm || isMac ? .opacity : .scale(scale: 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))
+                    BesideLayout(spot: spot, over: popup.over) { panel(popup) }
+                        .transition(calm || isMac ? .opacity : .scale(scale: popup.over ? 0.78 : 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))
                         .id(popup.id)
                 }
             }
@@ -81,7 +84,7 @@ private struct PopupLayer: View {
     private func panel(_ popup: Popup) -> some View {
         popup.content
             .environment(\.closePopup, PopupClose(id: popup.id, act: popup.close))
-            .glass(RoundedRectangle(cornerRadius: Round.large, style: .continuous))
+            .glass(RoundedRectangle(cornerRadius: popup.over ? 32 : Round.large, style: .continuous))
             .background {
                 Button("", action: popup.close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
             }
@@ -98,10 +101,14 @@ private struct PopupLayer: View {
 /// 누른 자리의 아래에 놓고, 모자라면 위로, 옆이 넘치면 안쪽으로 민다.
 private struct BesideLayout: Layout {
     let spot: CGRect
+    let over: Bool
     private let gap: CGFloat = 6
     private let margin: CGFloat = pick(8, 12)
 
-    init(spot: CGRect) { self.spot = spot }
+    init(spot: CGRect, over: Bool) {
+        self.spot = spot
+        self.over = over
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -109,6 +116,14 @@ private struct BesideLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let panel = subviews.first else { return }
+        if over {
+            let room = CGSize(width: bounds.width - margin * 2, height: max(80, spot.maxY - margin))
+            let wanted = panel.sizeThatFits(ProposedViewSize(width: room.width, height: nil))
+            let size = CGSize(width: wanted.width, height: min(wanted.height, room.height))
+            let left = min(max(spot.minX - 4, margin), max(margin, bounds.width - size.width - margin))
+            panel.place(at: CGPoint(x: bounds.minX + left, y: bounds.minY + spot.maxY - size.height), proposal: ProposedViewSize(size))
+            return
+        }
         let below = bounds.height - spot.maxY - gap - margin
         let above = spot.minY - gap - margin
         let wanted = panel.sizeThatFits(ProposedViewSize(width: bounds.width - margin * 2, height: nil))

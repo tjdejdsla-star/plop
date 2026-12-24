@@ -9,8 +9,10 @@ import PlopData
     /// 거르개마다 몇 줄인지.
     public private(set) var counts: [Bench.Filter: Int] = [:]
     public private(set) var folded: Set<String>
-    /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다.
+    /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다. 프로젝트가 없는 줄은 빈 이름에 모인다.
     public private(set) var rooms: [String: [Bench]] = [:]
+    /// 번호로 찾는 줄. 소식에는 없는 맡은 AI 와 프로젝트를 여기서 본다.
+    public private(set) var known: [Int: Bench] = [:]
     /// 프로젝트가 없는 줄.
     public private(set) var loose: [Bench] = []
     /// 같은 프로젝트에 같은 이름이 또 있는 줄. 이름만으로는 가릴 수 없어 때를 함께 보인다.
@@ -20,6 +22,11 @@ import PlopData
     public var order: Bench.Order { didSet { if order != oldValue { changed(Self.orderKey, order.rawValue) } } }
     public var filter = Bench.Filter.all { didSet { if filter != oldValue { lay() } } }
     public var word = "" { didSet { if word != oldValue { lay() } } }
+
+    /// Mac 의 프로젝트 나무에 보일 줄. 고른 상태(only)와 찾는 말(sought)로 거른다.
+    public private(set) var tree: [String: [Bench]] = [:]
+    public var only: Bench.Phase? { didSet { if only != oldValue { layTree() } } }
+    public var sought = "" { didSet { if sought != oldValue { layTree() } } }
 
     @ObservationIgnored private var rows: [Bench] = []
     @ObservationIgnored private var hays: [Int: Sift.Hay] = [:]
@@ -56,6 +63,7 @@ import PlopData
     func take(_ rows: [Bench]) {
         self.rows = rows
         hays = [:]
+        known = Dictionary(rows.map { ($0.id, $0) }) { first, _ in first }
         gather()
         lay()
     }
@@ -79,7 +87,7 @@ import PlopData
     private func gather() {
         var (rooms, seen) = ([String: [Bench]](), [String: [Int]]())
         for row in rows {
-            if let project = row.project { rooms[project, default: []].append(told(row)) }
+            rooms[row.project ?? "", default: []].append(told(row))
             seen["\(row.project ?? "")\n\(row.title)", default: []].append(row.id)
         }
         rooms = rooms.mapValues { $0.sorted(by: Bench.before) }
@@ -88,6 +96,15 @@ import PlopData
         if self.loose != loose { self.loose = loose }
         let twins = Set(seen.values.filter { $0.count > 1 }.joined())
         if self.twins != twins { self.twins = twins }
+        layTree()
+    }
+
+    private func layTree() {
+        let sift = Sift(sought)
+        let new = only == nil && sift == nil ? rooms : rooms.mapValues { rows in
+            rows.filter { row in (only.map { $0 == row.phase } ?? true) && (sift?.finds(hay(row)) ?? true) }
+        }
+        if tree != new { tree = new }
     }
 
     private func lay() {
@@ -109,11 +126,13 @@ import PlopData
 
     private func found(_ rows: [Bench]) -> [Bench] {
         guard let sift = Sift(word) else { return rows }
-        return rows.filter { row in
-            let hay = hays[row.id] ?? Sift.Hay(row.title, row.project, row.line, row.worker?.ai.name)
-            hays[row.id] = hay
-            return sift.finds(hay)
-        }
+        return rows.filter { sift.finds(hay($0)) }
+    }
+
+    private func hay(_ row: Bench) -> Sift.Hay {
+        let hay = hays[row.id] ?? Sift.Hay(row.title, row.project, row.line, row.worker?.ai.name)
+        hays[row.id] = hay
+        return hay
     }
 
     // MARK: 접기와 오가기
@@ -127,9 +146,19 @@ import PlopData
     }
 
     public func foldAll(_ on: Bool) {
-        folded = on ? Set(piles.map(\.key)) : []
+        folded = folded.filter { $0.hasPrefix(Self.shut) }.union(on ? piles.map(\.key) : [])
         keepFolds()
     }
+
+    /// 나무에서 그 프로젝트를 접어 두었나. 찾는 동안에는 펴서 보인다.
+    public func isShut(_ room: String) -> Bool { sought.isEmpty && folded.contains(Self.shut + room) }
+
+    public func shut(_ room: String, _ on: Bool) {
+        if on { folded.insert(Self.shut + room) } else { folded.remove(Self.shut + room) }
+        keepFolds()
+    }
+
+    private static let shut = "room."
 
     private func keepFolds() { kept.set(folded.sorted(), forKey: Self.foldKey) }
 

@@ -1,34 +1,33 @@
 import PlopDesign
 import SwiftUI
 
-/// 설정 한 쪽의 틀. 안에 묶음을 늘어놓는다.
+/// 설정 한 쪽의 틀. 안에 묶음을 늘어놓는다. 앞 화면의 이름은 `SettingsFrame` 이 안다.
 ///
 ///     SettingPage(say("화면 및 소리")) {
-///         SettingGroup(say("화면")) { ValueRow(…); SwitchRow(…) }
-///         SettingGroup(say("소리"), hint: say("…")) { … }
+///         SettingGroup(say("이 기기")) { ValueRow(…); SwitchRow(…) }
+///         SettingGroup(say("모든 기기"), hint: say("…")) { … }
 ///     }
-struct SettingPage<Content: View>: View {
+struct SettingPage<Content: View, Tail: View>: View {
     private let title: String
+    private let lead: String?
     private let content: Content
+    private let tail: Tail
+    @Environment(\.settingBack) private var back
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    /// `lead` 는 큰 이름 아래의 한 줄, `tail` 은 위 막대 오른쪽의 단추.
+    init(_ title: String, lead: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
         self.title = title
+        self.lead = lead
         self.content = content()
+        self.tail = tail()
     }
 
     var body: some View {
-        Leaf(title, back: say("설정"), width: Extent.reading) { SettingScroll { content } }
+        Leaf(title, back: back, width: Extent.reading) { SettingScroll(lead: lead) { content } } tail: { tail }
     }
 }
 
-/// 담을 것이 많은 쪽. 위에서 구획을 고르게 한다.
-///
-///     enum Part: String { case level, kinds }
-///     SettingParts(say("권한"), [Choice(Part.level, say("단계")), Choice(.kinds, say("종류"))]) { part in
-///         switch part { … }
-///     }
-///
-/// 찾아서 온 자리(`at`)가 "kinds" 나 "kinds.send" 면 그 구획으로 열린다.
+/// 안에 구획이 있는 설정 한 쪽. 이름 아래에서 구획을 바꾼다.
 struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: View {
     private let title: String
     private let parts: [Choice<Part>]
@@ -43,12 +42,10 @@ struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: V
     }
 
     var body: some View {
-        Leaf(title, back: say("설정"), width: Extent.reading) {
+        SettingPage(title) {
             if let part {
-                SettingScroll { content(part) } head: {
-                    Chooser(Binding { part } set: { picked = $0 }, parts).padding(.bottom, pick(0, 6))
-                }
-                .id(part)
+                Chooser(Binding { part } set: { picked = $0 }, parts).padding(.top, pick(0, 18))
+                content(part)
             }
         }
     }
@@ -60,27 +57,27 @@ struct SettingParts<Part: Hashable & RawRepresentable<String>, Content: View>: V
 }
 
 /// 설정의 구르는 내용. 찾아서 온 줄이 있으면 그 줄이 스스로 눈앞에 온다.
-private struct SettingScroll<Content: View, Head: View>: View {
+private struct SettingScroll<Content: View>: View {
+    private let lead: String?
     private let content: Content
-    private let head: Head
     @Environment(\.settingAt) private var at
     @Environment(\.pageName) private var name
 
-    /// head 는 첫머리의 구획 고르기.
-    init(@ViewBuilder content: () -> Content, @ViewBuilder head: () -> Head = { EmptyView() }) {
+    init(lead: String?, @ViewBuilder content: () -> Content) {
+        self.lead = lead
         self.content = content()
-        self.head = head()
     }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let name { PageName(name) }
-                    VStack(alignment: .leading, spacing: Space.group) {
-                        head
-                        content
+                    if let name { PageName(name, gap: 0) }
+                    if let lead {
+                        Text(lead).type(.value).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, pick(0, 6)).padding(.bottom, pick(Space.large, 0))
                     }
+                    VStack(alignment: .leading, spacing: SettingGap.between) { content }
                 }
                 .frame(maxWidth: Extent.reading, alignment: .leading)
                 .padding(.horizontal, Space.side)
@@ -89,13 +86,22 @@ private struct SettingScroll<Content: View, Head: View>: View {
                 .frame(maxWidth: .infinity)
             }
             .livelyScroll()
+            .scrollDismissesKeyboard(.interactively)
             .lifts()
             .environment(\.settingSeek, SettingSeek(at: at) { reader.scrollTo($0, anchor: .center) })
         }
     }
 }
 
-/// 묶음 하나: 이름, 카드에 담은 줄들, 아래 귀띔. 줄은 PlopDesign 의 `SwitchRow`, `ValueRow`, `Row` 를 쓴다.
+/// 묶음 둘레의 빈 곳. 아이폰은 이름이 있는 묶음과 없는 묶음이 위를 다르게 비워서, 묶음 사이가 아니라 묶음이 스스로 비운다.
+nonisolated enum SettingGap {
+    static let between: CGFloat = pick(Space.group, 0)
+    static let named: CGFloat = pick(0, 28)
+    static let plain: CGFloat = pick(0, 16)
+    static let hint: CGFloat = pick(Space.small, 12)
+}
+
+/// 묶음 하나: 이름, 줄들, 아래 귀띔. 줄은 PlopDesign 의 `SwitchRow`, `ValueRow`, `Row` 를 쓴다.
 /// 단추가 있는 줄은 `Row("…", sub: "…") { 앞의 표시 } tail: { GlassButton("…", size: .small) { … } }`
 struct SettingGroup<Content: View, Tail: View>: View {
     private let title: String?
@@ -104,7 +110,7 @@ struct SettingGroup<Content: View, Tail: View>: View {
     private let content: Content
     private let tail: Tail
 
-    /// `icons` 는 줄마다 앞에 그림이나 표시가 있을 때. `tail` 은 이름 오른쪽의 작은 단추.
+    /// `icons` 는 줄마다 앞에 그림이나 표시가 있을 때. `tail` 은 이름 오른쪽의 작은 글이나 단추.
     init(
         _ title: String? = nil, hint: String? = nil, icons: Bool = false,
         @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }
@@ -117,19 +123,93 @@ struct SettingGroup<Content: View, Tail: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            if let title { SectionHead(title) { tail }.padding(.horizontal, Space.card) }
+        VStack(alignment: .leading, spacing: 0) {
+            if let title { SettingHead(title) { tail } }
             Rows(icons: icons) { content }
-            if let hint { Hint(hint).padding(.horizontal, Space.card) }
+            if let hint, !hint.isEmpty { SettingHint(hint) }
+        }
+        .padding(.top, title == nil ? SettingGap.plain : 0)
+    }
+}
+
+/// 묶음의 이름. 글자의 자리는 18 이지만 오른쪽에 단추가 앉을 수 있게 28 을 잡고, 그만큼 위아래를 덜 비운다.
+struct SettingHead<Tail: View>: View {
+    private let title: String
+    private let tail: Tail
+
+    init(_ title: String, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+        self.title = title
+        self.tail = tail()
+    }
+
+    var body: some View {
+        SectionHead(title) { tail }
+            .padding(.horizontal, Space.row)
+            .padding(.top, pick(0, SettingGap.named - 5))
+            .padding(.bottom, pick(Space.small, 5))
+    }
+}
+
+/// 묶음 아래의 귀띔.
+struct SettingHint: View {
+    private let words: String
+    private let icon: Icon?
+
+    init(_ words: String, _ icon: Icon? = nil) {
+        self.words = words
+        self.icon = icon
+    }
+
+    var body: some View {
+        Hint(words, icon).lineSpacing(pick(0, 1)).padding(.horizontal, Space.row).padding(.top, SettingGap.hint)
+    }
+}
+
+/// 자주 쓰지 않는 묶음을 접어 두는 자리. "더 보기 ⌄" 를 누르면 아래로 펼친다.
+struct SettingFold<Content: View>: View {
+    private let title: String
+    private let names: [String]
+    private let content: Content
+    @Environment(\.settingAt) private var at
+    @State private var opened: Bool?
+
+    /// `holding` 은 안에 든 줄들의 `here` 이름. 찾아서 온 줄이 이 안의 것이면 펼친 채로 연다.
+    init(_ title: String = say("더 보기"), holding names: [String] = [], @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.names = names
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingGap.between) {
+            Button { withAnimation(Move.small) { opened = !isOpen } } label: {
+                HStack(spacing: Space.tight) {
+                    Text(isOpen ? say("접기") : title).type(.sub)
+                    Glyph(.down, 10, .semibold).rotationEffect(.degrees(isOpen ? 180 : 0))
+                }
+                .foregroundStyle(Tone.faint)
+                .frame(minHeight: Extent.touch)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .feel(isOpen)
+            .accessibilityValue(isOpen ? say("펼침") : say("접힘"))
+            .padding(.horizontal, Space.row)
+            .padding(.top, pick(0, 12))
+            if isOpen { content.transition(.opacity) }
         }
     }
+
+    private var isOpen: Bool { opened ?? at.map(names.contains) ?? false }
 }
 
 // MARK: 찾아서 온 줄
 
 extension EnvironmentValues {
-    /// 이 쪽에서 눈앞에 둘 구획이나 줄.
+    /// 이 쪽에서 눈앞에 둘 줄.
     @Entry var settingAt: String?
+    /// 뒤로 단추에 적을 앞 화면의 이름.
+    @Entry var settingBack = say("설정")
     @Entry fileprivate var settingSeek = SettingSeek(at: nil) { _ in }
 }
 
@@ -150,7 +230,7 @@ private struct Here: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { Tone.chosen.opacity(isLit ? 1 : 0) }
+            .background { Tone.chosen.opacity(isLit ? 1 : 0).padding(.horizontal, pick(0, -Space.side)) }
             .animation(.easeOut(duration: 0.3), value: isLit)
             .id(name)
             .task {

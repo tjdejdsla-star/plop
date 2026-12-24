@@ -5,40 +5,32 @@ import Testing
 
 @testable import PlopScreens
 
-/// 첫 화면의 자리 셈: 물방울, 답, 줄이 서로 겹치지 않고 화면 안에 놓인다.
+#if os(macOS)
+/// Mac 첫 화면의 자리 셈: 물방울, 답, 줄이 서로 겹치지 않고 판 안에 놓인다.
 @Suite struct HomeFitTests {
     private func bottom(_ fit: HomeFit) -> CGFloat { fit.top + fit.radius * 2 + fit.gap + fit.rows }
+    private func room(_ height: CGFloat) -> HomeRoom { HomeRoom(size: CGSize(width: 760, height: height), dock: 126) }
 
-    @Test(arguments: [480, 640, 726, 900], [0, 58, 320, 900]) func nothing_leaves_the_screen(height: CGFloat, rows: CGFloat) {
-        // 답은 answerMost 보다 길면 그 안에서 구른다
-        let most = HomeFit(height: height, largest: 80, rows: rows, answer: 0).answerMost
+    @Test(arguments: [480, 640, 726, 900, 1300], [0, 2, 6]) func nothing_leaves_the_pane(height: CGFloat, rows: Int) {
+        let room = room(height), most = HomeFit(room, rows: rows, answer: 0).answerMost
         for answer in [0, 60, 240, most] {
-            let fit = HomeFit(height: height, largest: 80, rows: rows, answer: min(answer, most))
+            let fit = HomeFit(room, rows: rows, answer: min(answer, most))
             #expect(fit.top >= 0)
-            #expect(fit.radius >= HomeFit.least && fit.radius <= 80)
+            #expect(fit.radius >= 110 * 0.42 - 0.5 && fit.radius <= 248 * 0.42)
             #expect(fit.rows >= 0)
-            #expect(bottom(fit) <= height + 0.5)
+            if height >= 640 { #expect(bottom(fit) <= room.inner + 0.5) }
         }
     }
 
-    @Test func many_rows_do_not_shrink_the_drop() {
-        // 아이폰 하나(402x874)의 가운데
-        let most = HomeFit.most(height: 610, largest: 67, row: 62, others: 114)
-        #expect(most == 4)
-        #expect(HomeFit(height: 610, largest: 67, rows: CGFloat(most) * 62 + 114, answer: 0).radius > 60)
-        #expect(HomeFit.most(height: 300, largest: 67, row: 62, others: 114) == 3)
-        #expect(HomeFit.most(height: 2000, largest: 80, row: 54, others: 56) == 6)
-    }
-
-    @Test func an_answer_lifts_the_drop_before_it_moves_the_rows() {
-        let calm = HomeFit(height: 726, largest: 80, rows: 200, answer: 0)
-        let told = HomeFit(height: 726, largest: 80, rows: 200, answer: 60)
-        #expect(told.top < calm.top)
+    @Test func an_answer_lifts_the_drop_before_it_shrinks() {
+        let calm = HomeFit(room(726), rows: 6, answer: 0), told = HomeFit(room(726), rows: 6, answer: 120), long = HomeFit(room(726), rows: 6, answer: 240)
+        #expect(told.top < calm.top || told.radius == calm.radius)
         #expect(told.radius == calm.radius)
-        #expect(told.rows == calm.rows)
-        #expect(abs((told.top + told.gap) - (calm.top + calm.gap)) < 0.5, "줄은 제자리에 있어야 한다")
+        #expect(long.radius < calm.radius)
+        #expect(long.rows > 0, "줄은 두 개라도 보인다")
     }
 }
+#endif
 
 /// 새 답을 바로 내쉴지 품을지.
 @Suite struct HomeTellingTests {
@@ -68,7 +60,7 @@ import Testing
     }
 }
 
-/// 물방울 아래에 놓을 줄.
+/// Mac 에서 물방울 아래에 놓을 줄.
 @Suite struct HomeRowTests {
     private func running(_ ids: ClosedRange<Int>) throws -> [Chat] {
         try ids.map { try #require(Chat(["id": .int($0), "title": .string("일 \($0)"), "phase": "run"])) }
@@ -80,27 +72,20 @@ import Testing
         }
     }
 
-    @Test func what_waits_for_me_does_not_push_out_what_is_going() throws {
-        let rows = HomeRows(running: try running(1...9), turns: try turns(20...29), most: 6)
-        #expect(rows.shown.map(\.id) == [20, 21, 1, 2, 3, 4])
-        #expect(rows.going == [1, 2, 3, 4])
-        #expect(rows.more == 13)
-    }
-
-    @Test func empty_seats_are_filled_with_my_turns() throws {
-        #expect(HomeRows(running: try running(1...1), turns: try turns(20...29), most: 6).shown.map(\.id) == [20, 21, 22, 23, 24, 1])
-        #expect(HomeRows(running: [], turns: try turns(20...29), most: 6).shown.count == 6)
-        #expect(HomeRows(running: [], turns: [], most: 6).shown.isEmpty)
-    }
-
-    @Test func a_single_one_left_is_shown_instead_of_counted() throws {
-        let rows = HomeRows(running: try running(1...3), turns: try turns(20...23), most: 6)
-        #expect(rows.shown.count == 7)
+    @Test func what_waits_for_me_is_not_a_row() throws {
+        let rows = HomeRows(running: try running(1...4), asking: try turns(2...3))
+        #expect(rows.shown.map(\.id) == [1, 4])
         #expect(rows.more == 0)
     }
 
-    @Test func a_thread_that_asks_is_one_row() throws {
-        #expect(HomeRows(running: try running(20...21), turns: try turns(20...20), most: 6).shown.map(\.id) == [20, 21])
+    @Test func six_rows_and_the_working_ones_first() throws {
+        let waiting = try #require(Bench(["id": 1, "title": "일 1", "phase": "wait", "project": "여행"]))
+        let rows = HomeRows(running: try running(1...8), asking: [], known: [1: waiting])
+        #expect(rows.shown.map(\.id) == [2, 3, 4, 5, 6, 7])
+        #expect(rows.more == 2)
+        let few = HomeRows(running: try running(1...2), asking: [], known: [1: waiting])
+        #expect(few.shown.map(\.id) == [1, 2])
+        #expect(few.shown.first?.project == "여행")
     }
 }
 

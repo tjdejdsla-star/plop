@@ -57,7 +57,7 @@ public struct Row<Lead: View, Tail: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
             tail
-            if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
+            if opens { Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
         .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
@@ -102,6 +102,27 @@ public struct RowIcon: View {
         Glyph(icon, filled: chosen)
             .foregroundStyle(chosen ? Tone.strong : Tone.muted)
             .frame(width: Mark.slot)
+    }
+}
+
+/// 안을 스스로 그리는 줄. 누르는 느낌과 고른 판은 `Row` 와 같다. 여백은 안에서 준다.
+/// `RowButton(chosen: true, action: open) { … }`
+public struct RowButton<Label: View>: View {
+    private let chosen: Bool
+    private let action: () -> Void
+    private let label: Label
+
+    public init(chosen: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.chosen = chosen
+        self.action = action
+        self.label = label()
+    }
+
+    public var body: some View {
+        Button(action: action) { label.contentShape(Rectangle()) }
+            .buttonStyle(RowStyle(chosen: chosen))
+            .spot(chosen)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -158,8 +179,8 @@ struct RowRoom: Equatable {
         weight: pick(.medium, .regular), note: pick(.tag, .sub), titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
     )
     static let card = RowRoom(
-        side: pick(16, 0), height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
-        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2)
+        side: Space.row, height: 44, tall: pick(56, 60), gap: pick(10, 14), radius: 0,
+        weight: .regular, note: pick(.sub, .value), lines: 2, titleLines: pick(1, 2), sub: pick(Tone.faint, Tone.muted)
     )
     static let dense = RowRoom(
         side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),

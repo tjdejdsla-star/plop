@@ -6,22 +6,36 @@ import SwiftUI
 
 /// 결과물 하나를 크게: 그림, 영상, 소리, PDF, 웹 화면, 글.
 public struct ShowView: View {
-    private let first: Show
-    @Environment(Plop.self) private var plop
+    let first: Show
+    @Environment(Plop.self) var plop
     /// 넘겨 본 그림. 없으면 처음 연 것.
-    @State private var turned: Show?
+    @State var turned: Show?
     @State private var links = false
-    @State private var isPointing = false
-    @State private var isFinding = false
+    @State var isPointing = false
+    @State var isFinding = false
     @State private var isWide = false
 
     public init(_ show: Show) {
         first = show
     }
 
-    private var show: Show { turned ?? first }
+    var show: Show { turned ?? first }
+
+    #if os(macOS)
+    /// 살펴보기 칸에서 고른 화면 크기.
+    @State var device = ShowDevice.phone
+    @Environment(\.leafFoot) var leafFoot
+    #endif
 
     public var body: some View {
+        #if os(macOS)
+        if let leafFoot { beside(leafFoot) } else { whole }
+        #else
+        whole
+        #endif
+    }
+
+    @ViewBuilder private var whole: some View {
         let origin = plop.origin(of: first)
         Leaf(show.title, .side, kicker: origin?.title == show.title ? nil : origin?.title, width: .infinity) {
             stage(origin)
@@ -36,7 +50,7 @@ public struct ShowView: View {
 
     // MARK: 가운데
 
-    @ViewBuilder private func stage(_ origin: Outcome?) -> some View {
+    @ViewBuilder func stage(_ origin: Outcome?) -> some View {
         switch show.kind {
         case .image, .pair:
             PictureStage(shows: album(origin), turned: $turned, first: first, isPointing: isPointing) { spot in
@@ -75,7 +89,7 @@ public struct ShowView: View {
 
     // MARK: 아래
 
-    @ViewBuilder private func foot(_ origin: Outcome?) -> some View {
+    @ViewBuilder func foot(_ origin: Outcome?) -> some View {
         if links, let job = origin?.job ?? show.job {
             LinkCard(job: job) { links = false }.frame(maxWidth: Extent.reading).padding(Space.medium)
         } else if isPointing {
@@ -87,7 +101,7 @@ public struct ShowView: View {
 
     // MARK: 단추
 
-    private func menu(_ origin: Outcome?) -> [[MenuItem]] {
+    func menu(_ origin: Outcome?) -> [[MenuItem]] {
         var own: [MenuItem] = []
         if show.kind == .image || show.kind == .pair, origin?.job ?? show.job != nil {
             own.append(MenuItem(say("고칠 곳 짚기"), .rename, chosen: isPointing) { isPointing.toggle() })

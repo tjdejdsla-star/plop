@@ -24,11 +24,6 @@ public enum Moment {
         return "\(day) \(time(date))"
     }
 
-    /// 요일까지 적은 날: 오늘, 12월 21일(월).
-    public static func date(_ date: Date, now: Date = .now) -> String {
-        near(date, now) ?? "\(short(date, now: now))(\(date.formatted(.dateTime.weekday())))"
-    }
-
     /// 찾은 말의 때: 오늘 14:08, 12월 21일(월) 09:05.
     public static func stamp(_ date: Date, now: Date = .now) -> String {
         let clock = Date.VerbatimFormatStyle(

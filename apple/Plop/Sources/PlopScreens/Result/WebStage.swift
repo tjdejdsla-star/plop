@@ -12,21 +12,23 @@ struct WebStage: View {
     let media: Media
     /// 컴퓨터 화면 너비로 그려 줄여 보인다.
     let isWide: Bool
+    /// 이 크기의 화면으로 그려 칸에 맞게 줄인다.
+    var device: CGSize?
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open
 
     var body: some View {
         GeometryReader { space in
-            WebFrame(html: Self.frame(media, wide: isWide && space.size.width < 1024 ? space.size.width / 1024 : nil), gate: plop.media.gate) { open($0) }
+            WebFrame(html: Self.frame(media, wide: isWide && space.size.width < 1024 ? space.size.width / 1024 : nil, on: device.map { ($0, space.size.width / $0.width) }), gate: plop.media.gate) { open($0) }
         }
         .ignoresSafeArea(edges: .bottom)
         .id(media)
     }
 
     /// 바깥 틀. 스크립트가 없는 빈 쪽에 iframe 하나만 있다.
-    static func frame(_ media: Media, wide scale: CGFloat?) -> String {
+    static func frame(_ media: Media, wide scale: CGFloat?, on device: (size: CGSize, scale: CGFloat)? = nil) -> String {
         let address = (Loader.url(media)?.absoluteString ?? "about:blank").replacing("&", with: "&amp;").replacing("\"", with: "&quot;")
-        let size = scale.map { "width:1024px;height:calc(100% / \($0));transform:scale(\($0));transform-origin:0 0" } ?? "width:100%;height:100%"
+        let size = device.map { "width:\($0.size.width)px;height:\($0.size.height)px;transform:scale(\($0.scale));transform-origin:0 0" } ?? scale.map { "width:1024px;height:calc(100% / \($0));transform:scale(\($0));transform-origin:0 0" } ?? "width:100%;height:100%"
         return """
             <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
             <style>html,body{margin:0;height:100%;overflow:hidden}iframe{border:0;display:block;\(size)}</style>

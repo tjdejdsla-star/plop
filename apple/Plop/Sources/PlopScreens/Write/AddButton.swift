@@ -4,12 +4,16 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 쓰는 칸 왼쪽의 `+`. 늘 보이지 않는 것은 모두 여기에 있다.
+/// 쓰는 칸 왼쪽의 `+`. 첫 장은 붙이는 것 몇 가지뿐이고, 늘 쓰지 않는 것은 모두 "더 보기" 안에 있다.
 struct AddButton: View {
     let pen: Pen
     let plop: Plop
     let chat: OpenChat?
+    /// 하던 일에 바로 끼워 넣을지. 도는 일이 없으면 nil.
+    let isNow: Binding<Bool>?
+    let stop: (() -> Void)?
     let listen: () -> Void
+    let record: () -> Void
     @State private var open = false
     @State private var picker: Picker?
     @State private var photos: [PhotosPickerItem] = []
@@ -18,7 +22,7 @@ struct AddButton: View {
 
     var body: some View {
         GlassButton(.plus, say("더하기"), filled: open) { open.toggle() }
-            .popup($open) { AddMenu(pen: pen, plop: plop, chat: chat, open: $open, pick: { picker = $0 }, listen: listen) }
+            .popup($open, over: !isMac) { AddMenu(button: self, open: $open) { picker = $0 } }
             .photosPicker(
                 isPresented: showing(.photos, .shots), selection: $photos, maxSelectionCount: max(1, Attach.most - pen.files.count),
                 matching: picker == .shots ? .screenshots : .any(of: [.images, .videos]))
@@ -39,21 +43,24 @@ struct AddButton: View {
 }
 
 private struct AddMenu: View {
-    enum Page { case main, project, folder, start, goal, mac, issues }
+    enum Page { case main, more, seat, project, folder, start, goal, mac, issues }
 
-    let pen: Pen
-    let plop: Plop
-    let chat: OpenChat?
+    let button: AddButton
     @Binding var open: Bool
     let pick: (AddButton.Picker) -> Void
-    let listen: () -> Void
     @State private var page = Page.main
+    private var pen: Pen { button.pen }
+    private var plop: Plop { button.plop }
+    private var chat: OpenChat? { button.chat }
 
     var body: some View {
         switch page {
         case .main: main
+        case .more: more
+        case .seat:
+            SeatMenu(seat: Bindable(pen).seat, level: Bindable(pen).level, thread: chat?.id, rivals: Bindable(pen).rivals, back: goBack, open: $open)
         case .project: ProjectPage(pen: pen, back: goBack)
-        case .folder: FolderPage(pen: pen, thread: chat?.id, back: goBack, done: close)
+        case .folder: FolderPage(pen: pen, thread: chat?.id, back: isMac ? goBack : { page = .main }, done: close)
         case .start: StartPage(pen: pen, back: goBack)
         case .issues: IssuePicker(pen: pen, back: goBack, done: close)
         case .goal: if let chat { GoalPage(thread: chat.id, back: goBack, done: close) }
@@ -61,18 +68,52 @@ private struct AddMenu: View {
         }
     }
 
+    #if os(macOS)
     private var main: some View {
         Panel {
-            media
-            PanelLine()
-            PanelRow(say("말로 쓰기"), .mic) { run(listen) }
+            PanelRow(say("사진 및 동영상…"), .photo) { run { pick(.photos) } }
+            PanelRow(say("파일 선택…"), .clip) { run { pick(.files) } }
+            PanelRow(say("더 보기"), .dots, opens: true) { page = .more }
+        }
+    }
+    #else
+    private var main: some View {
+        VStack(spacing: 0) {
+            PlusLine(say("카메라"), .camera) { run { pick(.camera) } }
+            PlusLine(say("사진"), .photo) { run { pick(.photos) } }
+            PlusLine(say("파일"), .clip) { run { pick(.files) } }
+            if pen.target == .home { PlusLine(say("녹음"), .mic) { run(button.record) } }
+            PlusLine(say("Mac 폴더 찾기"), .folder) { page = .folder }
+            PlusLine(say("더 보기"), .dots) { page = .more }
+        }
+        .padding(10)
+        .frame(width: 286)
+    }
+    #endif
+
+    private var more: some View {
+        Panel(say("더 보기")) { page = .main } content: {
+            if let stop = button.stop { PanelRow(say("멈추기"), .stop) { run(stop) } }
+            if let isNow = button.isNow {
+                PanelRow(say("하던 일에 바로 반영"), .move, chosen: isNow.wrappedValue) { run { isNow.wrappedValue.toggle() } }
+            }
+            PanelRow(say("최근 스크린숏"), .mac) {
+                #if os(macOS)
+                run { Clip(pen: pen, plop: plop).takeLastShot() }
+                #else
+                run { pick(.shots) }
+                #endif
+            }
+            PanelRow(say("붙여 넣기"), .copy) { run { Clip(pen: pen, plop: plop).takePasteboard() } }
+            if isMac { PanelRow(say("말로 쓰기"), .mic) { run(button.listen) } }
             PanelRow(say("가리키기"), .link, note: "@") { run { type("@") } }
             PanelRow(say("자주 쓰는 말"), .talk, note: "/") { run { pen.text = "/"; pen.isTyping = true } }
             PanelLine()
             PanelRow(say("묻기만"), .talk, chosen: pen.mode == .ask) { run { pen.mode = pen.mode == .ask ? .auto : .ask } }
             PanelRow(say("일로 맡기기"), .work, chosen: pen.mode == .task) { run { pen.mode = pen.mode == .task ? .auto : .task } }
+            PanelRow(say("맡길 AI"), .spark, opens: true) { page = .seat }
             if picksProject { PanelRow(sayOne("프로젝트"), .project, note: pen.project, opens: true) { page = .project } }
-            PanelRow(say("작업 폴더"), .folder, note: pen.folder?.name, opens: true) { page = .folder }
+            if isMac { PanelRow(say("작업 폴더"), .folder, note: pen.folder?.name, opens: true) { page = .folder } }
             if picksMac { PanelRow(say("어느 컴퓨터에서"), .mac, note: pen.macName, opens: true) { page = .mac } }
             if plop.settings.depth == .pro {
                 PanelLine()
@@ -81,22 +122,6 @@ private struct AddMenu: View {
                 if chat != nil { PanelRow(say("끝의 기준"), .check, opens: true) { page = .goal } }
             }
         }
-    }
-
-    @ViewBuilder private var media: some View {
-        PanelRow(say("사진"), .photo) { run { pick(.photos) } }
-        #if os(iOS)
-        PanelRow(say("사진 찍기"), .camera) { run { pick(.camera) } }
-        #endif
-        PanelRow(say("파일"), .clip) { run { pick(.files) } }
-        PanelRow(say("최근 스크린숏"), .mac) {
-            #if os(macOS)
-            run { Clip(pen: pen, plop: plop).takeLastShot() }
-            #else
-            run { pick(.shots) }
-            #endif
-        }
-        PanelRow(say("붙여 넣기"), .copy) { run { Clip(pen: pen, plop: plop).takePasteboard() } }
     }
 
     private var picksProject: Bool {
@@ -121,7 +146,7 @@ private struct AddMenu: View {
         pen.isTyping = true
     }
 
-    private func goBack() { page = .main }
+    private func goBack() { page = .more }
     private func close() { open = false }
 
     private func run(_ action: () -> Void) {
@@ -130,16 +155,48 @@ private struct AddMenu: View {
     }
 }
 
+#if os(iOS)
+/// 첫 장의 큰 줄. 그림이 유리 동그라미에 담긴다.
+private struct PlusLine: View {
+    let title: String
+    let icon: Icon
+    let action: () -> Void
+
+    init(_ title: String, _ icon: Icon, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 15) {
+                Glyph(icon, 17, .medium).frame(width: 38, height: 38).glass(Circle())
+                Text(title).font(.body.weight(.medium)).lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Tone.strong)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif
+
 // MARK: - 다음 장들
 
 struct ProjectPage: View {
     let pen: Pen
+    /// 작성칸에서 바로 열면 돌아갈 장이 없다.
+    var isRoot = false
     let back: () -> Void
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Panel(sayOne("프로젝트"), back: back) {
-            PanelRow(say("알아서"), sub: say("말을 보고 plop 이 정해요"), chosen: pen.project == nil) { choose(nil) }
+        Panel(sayOne("프로젝트"), back: isRoot ? nil : back) {
+            PanelRow(say("자동"), sub: say("말을 보고 plop 이 정해요"), chosen: pen.project == nil) { choose(nil) }
             PanelLine()
             ForEach(plop.projects.cards.value ?? []) { project in
                 PanelRow(project.name, .project, chosen: pen.project == project.name) { choose(project.name) }
@@ -186,10 +243,10 @@ extension Pen {
     var macName: String? { mac == Line.anyMac ? say("덜 바쁜 데서") : mac }
 }
 
-private struct FolderPage: View {
+struct FolderPage: View {
     let pen: Pen
     let thread: Int?
-    let back: () -> Void
+    let back: (() -> Void)?
     let done: () -> Void
     @Environment(Plop.self) private var plop
     @State private var words = ""
@@ -197,8 +254,8 @@ private struct FolderPage: View {
 
     var body: some View {
         Panel(say("작업 폴더"), back: back) {
-            Field($words, say("이름으로 찾기"), .search).padding(.horizontal, 4).padding(.bottom, 6)
-            PanelRow(say("알아서"), sub: say("말을 보고 plop 이 정해요"), chosen: pen.folder == nil) {
+            Field($words, say("Mac 폴더 검색"), .search).padding(.horizontal, 4).padding(.bottom, 6)
+            PanelRow(say("자동 찾기"), sub: say("말을 보고 plop 이 정해요"), chosen: pen.folder == nil) {
                 pen.folder = nil
                 done()
             }

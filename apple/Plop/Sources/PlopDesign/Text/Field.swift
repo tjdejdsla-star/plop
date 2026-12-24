@@ -64,7 +64,7 @@ public struct Field: View {
         .onSubmit(done)
     }
 
-    private var prompt: Text { Text(hint).foregroundStyle(Tone.trace) }
+    private var prompt: Text { Text(hint).foregroundStyle(Tone.hint) }
 
     /// 찾는 칸은 테두리 없이 회색 자리로 둔다.
     private var isSearch: Bool { icon == .search }

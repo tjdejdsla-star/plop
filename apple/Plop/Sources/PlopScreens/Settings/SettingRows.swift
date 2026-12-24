@@ -27,17 +27,18 @@ struct LongRow<Tail: View>: View {
 
     private var face: some View {
         HStack(spacing: Space.medium) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: pick(2, 4)) {
                 Text(title).type(.row).foregroundStyle(Tone.text)
-                if let about { Text(about).type(.sub).foregroundStyle(Tone.faint) }
+                if let about { Text(about).type(.sub).foregroundStyle(pick(Tone.faint, Tone.muted)) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             tail
         }
-        .padding(.horizontal, Space.card)
-        .padding(.vertical, Space.medium)
+        .padding(.horizontal, Space.row)
+        .padding(.vertical, pick(Space.medium, 8))
+        .frame(minHeight: pick(0, about == nil ? 44 : 60))
         .contentShape(Rectangle())
     }
 }
@@ -47,7 +48,7 @@ private struct LongRowStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background { Tone.hover.opacity(configuration.isPressed || isOver ? 1 : 0) }
+            .background { Tone.hover.opacity(configuration.isPressed || isOver ? 1 : 0).padding(.horizontal, pick(0, -Space.side)) }
             .onHover { isOver = $0 }
     }
 }
@@ -57,18 +58,18 @@ struct PickRow: View {
     private let title: String
     private let about: String?
     private let isPicked: Bool
-    private let pick: () -> Void
+    private let choose: () -> Void
 
     init(_ title: String, _ about: String? = nil, isPicked: Bool, pick: @escaping () -> Void) {
         self.title = title
         self.about = about
         self.isPicked = isPicked
-        self.pick = pick
+        choose = pick
     }
 
     var body: some View {
-        LongRow(title, about, action: pick) {
-            Glyph(.check, 14, .semibold).foregroundStyle(Tone.strong).opacity(isPicked ? 1 : 0)
+        LongRow(title, about, action: choose) {
+            Glyph(.check, pick(13, 16), .semibold).foregroundStyle(Tone.strong).opacity(isPicked ? 1 : 0)
         }
         .feel(isPicked)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
@@ -93,8 +94,8 @@ struct LongValueRow<Value: Hashable>: View {
     var body: some View {
         LongRow(title, about, action: { isOpen.toggle() }) {
             HStack(spacing: 5) {
-                Text(name).type(.sub).foregroundStyle(isOpen ? Tone.strong : Tone.faint).lineLimit(1).fixedSize()
-                Glyph(.choose, 10, .semibold).foregroundStyle(Tone.trace)
+                Text(name).type(pick(.sub, .value)).foregroundStyle(isOpen ? Tone.strong : pick(Tone.faint, Tone.muted)).lineLimit(1).fixedSize()
+                Glyph(.choose, pick(9, 10), .semibold).foregroundStyle(pick(Tone.trace, Tone.faint))
             }
             .popup($isOpen) {
                 MenuList(choices.map { choice in MenuItem(choice.name, chosen: choice.value == chosen) { chosen = choice.value } })
@@ -119,9 +120,9 @@ struct SettingLoaded<Value: Sendable & Equatable, Content: View>: View {
 
     var body: some View {
         Loaded(shelf) { value in
-            VStack(alignment: .leading, spacing: Space.group) { content(value) }
+            VStack(alignment: .leading, spacing: SettingGap.between) { content(value) }
         } wait: {
-            Rows { SkeletonRows(4) }
+            Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
         }
     }
 }
@@ -153,7 +154,7 @@ struct AddLine: View {
             Field($text, hint, done: send)
             GlassButton(yes, size: .small, action: send).disabled(said.isEmpty || isBusy)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
     }
 

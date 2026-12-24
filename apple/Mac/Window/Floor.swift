@@ -1,100 +1,169 @@
+import PlopData
 import PlopDesign
 import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 창의 바닥: 목록, 하던 일, 살펴보기. 목록은 바닥에 바로 놓이고 나머지는 카드로 떠 있다.
+/// 창의 바닥: 목록, 하던 일, 살펴보기. 목록은 바닥에 바로 놓이고 나머지는 저마다 판이다.
 struct Floor: View {
     let studio: Studio
-    @AppStorage("split.list") private var list = 280.0
-    @AppStorage("split.cards") private var cards = 380.0
+    @AppStorage(Self.listKey) private var list = Double(Fit.usualList)
+    @AppStorage(Self.shareKey) private var share = Fit.usualShare
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @AppStorage(LateWork.key) private var hasLate = false
+    @Environment(\.go) private var go
+    @Environment(Plop.self) private var plop
+
+    static let listKey = "studio.list", shareKey = "studio.share"
 
     var body: some View {
-        let part = studio.aside.part(studio.thread, isWide: studio.width >= Fit.wide)
-        let fit = Fit(studio, side: part != nil || !studio.aside.look(studio.thread).stack.isEmpty)
-        let isCards = studio.scene.list == .turns
-        let isWhole = !fit.hasMain && !fit.hasSide
-        Split(isCards ? "cards" : "list", width: isCards ? 380 : 280, range: fit.list, shown: fit.hasList, whole: isWhole) {
-            if let place = studio.scene.list { ListPane(studio: studio, place: place, isWhole: isWhole) }
-        } main: {
-            VStack(spacing: 0) {
-                if !studio.isSolo { TabStrip(studio: studio) }
-                Split("side", .trailing, width: 440, range: fit.side(beside: isCards ? cards : list), shown: fit.hasSide, whole: !fit.hasMain) {
-                    AsidePane(studio: studio, part: part).card().padding(.leading, fit.hasMain ? Fit.gap / 2 : 0)
-                } main: {
-                    if let place = studio.scene.main { main(place, fit).card().padding(.trailing, fit.hasSide ? Fit.gap / 2 : 0) }
-                }
+        let fit = Fit(studio, list: list, share: share)
+        HStack(spacing: 0) {
+            if fit.hasList, let place = studio.scene.list {
+                ListPane(studio: studio, place: place).frame(width: fit.list)
+                DeskGrip(say("목록 너비"), width: fit.list) { list = Double(min(410, max(224, $0 ?? Fit.usualList))) }
             }
-            .padding(.leading, fit.hasList ? Fit.gap / 2 : 0)
+            if fit.hasMain { main(fit).frame(width: fit.main) }
+            if fit.hasSide {
+                if fit.hasMain {
+                    DeskGrip(say("살펴보기 너비"), width: fit.side, isTrailing: true) { width in
+                        share = width.map { min(0.72, max(0.27, $0 / max(fit.room, 1))) } ?? Fit.usualShare
+                    }
+                }
+                AsidePane(studio: studio, width: fit.side).deskPane().frame(width: fit.side)
+            }
         }
-        .id(isCards)
         .padding(.leading, studio.isSolo ? Fit.gap : 0)
-        .padding(.trailing, Fit.gap)
+        .padding(.trailing, Fit.edge)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .animation(isCalm ? nil : .smooth(duration: 0.22), value: Shape(fit))
         .environment(\.here, studio.scene.main)
+        .environment(\.roomPart, Bindable(studio).roomPart)
         .background { Scout(studio: studio) }
     }
 
-    private func main(_ place: Place, _ fit: Fit) -> some View {
-        PlaceView(place).id(place.face)
-            .environment(\.leave, fit.isTight ? Leave { studio.leaveMain() } : nil)
+    /// 이것이 달라질 때만 미끄러진다. 끌거나 창을 키울 때는 바로 따라간다.
+    private struct Shape: Equatable {
+        let hasList: Bool, hasSide: Bool
+
+        init(_ fit: Fit) { (hasList, hasSide) = (fit.hasList, fit.hasSide) }
+    }
+
+    @ViewBuilder private func main(_ fit: Fit) -> some View {
+        if studio.scene.main == .home {
+            HomeView()
+        } else {
+            VStack(spacing: 0) {
+                if studio.isAtDesk, !studio.isSolo { TabStrip(studio: studio, width: fit.main) }
+                if let place = studio.scene.main {
+                    PlaceView(place).id(place.face)
+                        .environment(\.leave, leave(fit))
+                        .environment(\.hasTurnsBeside, fit.hasList && studio.scene.menu == .turns)
+                        .environment(\.go, Go { if !studio.look(at: $0, plop) { go($0) } })
+                } else {
+                    Color.clear
+                }
+                if hasLate, studio.isAtDesk, !studio.isSolo, !studio.isQuiet, studio.height >= LateWork.least {
+                    LateWork(studio: studio, width: fit.main, isLow: studio.height < 940)
+                }
+            }
+            .deskPane()
+        }
+    }
+
+    /// 목록이 곁에 없는 좁은 창에서만 돌아갈 데가 있다. 스레드와 방은 제목 막대의 단추로 목록을 편다.
+    private func leave(_ fit: Fit) -> Leave? {
+        studio.scene.list != nil && !fit.hasList && !studio.isAtDesk ? Leave { studio.leaveMain() } : nil
     }
 }
 
 private extension Place {
-    /// 이것이 같으면 화면을 새로 짓지 않고 이어 쓴다. 설정은 쪽을 바꿔도 왼쪽 목록과 찾던 말이 남는다.
-    var face: AnyHashable {
-        switch self {
-        case .thread(let id, _): id
-        case .settings: "settings"
-        default: self
-        }
-    }
+    /// 이것이 같으면 화면을 새로 짓지 않고 이어 쓴다.
+    var face: AnyHashable { if case .thread(let id, _) = self { id } else { self } }
 }
 
-private extension View {
-    /// 읽고 만지는 큰 칸의 흰 판. isOn 이 거짓이면 바닥에 바로 놓인다(칸을 새로 짓지 않아 굴린 자리가 남는다).
-    func card(_ isOn: Bool = true) -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isOn ? Tone.page : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: isOn ? Round.large : 0))
-            .overlay { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5).opacity(isOn ? 1 : 0).allowsHitTesting(false) }
-    }
-}
-
-/// 왼쪽 목록 칸. 여기서 고른 것은 늘 하던 일 자리에 열린다. 곁에 연 것이 없으면(isWhole) 저 혼자 큰 칸이다.
+/// 왼쪽 목록 칸. 여기서 고른 것은 늘 하던 일 자리에 열린다.
 private struct ListPane: View {
     let studio: Studio
     let place: Place
-    let isWhole: Bool
     @Environment(Plop.self) private var plop
     @FocusState private var isHere: Bool
 
     var body: some View {
-        PlaceView(place).id(place)
-            .environment(\.ground, isWhole ? Tone.page : Tone.desk)
-            .environment(\.go, Go {
-                studio.goFromList($0)
-                // 고른 다음부터 화살표로 위아래 스레드를 볼 수 있게
-                isHere = place == .bench
-            })
-            .environment(\.leave, place == Studio.first(of: studio.scene.menu).list ? nil : Leave { studio.leaveList() })
-            .card(isWhole)
-            .padding(.trailing, isWhole ? 0 : Fit.gap / 2)
-            .focusable(place == .bench)
-            .focused($isHere)
-            .focusEffectDisabled()
-            .onKeyPress(.upArrow) { step(-1) }
-            .onKeyPress(.downArrow) { step(1) }
+        Group {
+            switch place {
+            case .bench: ThreadTree(project: studio.project(plop), showAll: studio.openAll) { studio.over = .project }
+            case .turns: TurnsDesk()
+            case .record: RecordDesk(openTalk: studio.openTalk)
+            default: PlaceView(place).id(place)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .environment(\.ground, Tone.desk)
+        .environment(\.go, Go {
+            studio.goFromList($0)
+            // 고른 다음부터 화살표로 위아래 스레드를 볼 수 있게
+            isHere = place == .bench
+        })
+        .environment(\.leave, place == studio.scene.menu.first ? nil : Leave { studio.leaveList() })
+        .focusable(place == .bench)
+        .focused($isHere)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { step(-1) }
+        .onKeyPress(.downArrow) { step(1) }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
-        guard place == .bench, let id = plop.threads.board.step(from: studio.thread, by: by) else { return .ignored }
+        guard place == .bench, let id = studio.beside(by, plop) else { return .ignored }
         studio.go(.thread(id))
         return .handled
     }
 }
 
-/// 보고 있는 스레드를 곁에서 살핀다: 새 결과가 왔는지, 지워졌는지.
+extension Studio {
+    /// 보고 있는 프로젝트. 프로젝트가 없는 스레드면 nil.
+    func project(_ plop: Plop) -> String? {
+        switch scene.main {
+        case .room(let name, _): name
+        case .thread(let id, _): plop.threads.bench.value?.first { $0.id == id }?.project ?? plop.threads.open(id).chat?.project
+        case .newThread(let project): project
+        default: nil
+        }
+    }
+
+    /// 살펴보기가 보여 줄 스레드: 보고 있는 것이거나, 방이면 그 안에서 고른 것.
+    func subject(_ plop: Plop) -> Int? {
+        thread ?? room.flatMap { aside.subject(in: $0, plop.threads.board.rooms[$0] ?? []) }
+    }
+
+    /// 대화에서 결과를 누르면 그 위에 또 열지 않고, 살펴보기가 보여 주는 것을 그 결과로 바꾼다.
+    func look(at place: Place, _ plop: Plop) -> Bool {
+        guard case .result(let job) = place, isAtDesk else { return false }
+        if let room {
+            guard let row = plop.threads.board.rooms[room]?.first(where: { $0.job == job }) else { return false }
+            aside.pick(row.id, in: room)
+        }
+        guard let id = subject(plop) else { return false }
+        aside.hold(aside.latest?.job == job || room != nil ? nil : job, id)
+        aside.pick(.preview, id)
+        unfoldAside()
+        keep()
+        return true
+    }
+
+    /// 나무에 보이는 차례로 위아래의 스레드. 끝에서는 처음으로 돌아온다.
+    func beside(_ by: Int, _ plop: Plop) -> Int? {
+        let board = plop.threads.board
+        let names = (plop.projects.cards.value ?? []).map(\.name) + [""]
+        let ids = names.filter { !board.isShut($0) }.flatMap { board.tree[$0] ?? [] }.map(\.id)
+        guard !ids.isEmpty else { return nil }
+        guard let now = thread.flatMap(ids.firstIndex) else { return by > 0 ? ids.first : ids.last }
+        return ids[(now + by + ids.count) % ids.count]
+    }
+}
+
+/// 보고 있는 스레드를 곁에서 살핀다: 새 결과가 왔는지, 지워졌는지, 메뉴를 막 열어 무엇을 먼저 보일지.
 private struct Scout: View {
     let studio: Studio
     @Environment(Plop.self) private var plop
@@ -104,10 +173,16 @@ private struct Scout: View {
         let isListed: Bool
     }
 
+    private struct Need: Equatable {
+        let menu: Studio.Menu
+        let isEmpty: Bool
+        let isKnown: Bool
+    }
+
     var body: some View {
-        let id = studio.thread
+        let id = studio.thread, subject = studio.subject(plop)
         let rows = plop.threads.bench.value
-        let latest = id.flatMap { plop.threads.open($0).latest }
+        let latest = subject.flatMap { plop.threads.open($0).latest }
         let alive = Alive(thread: id, isListed: rows?.contains { $0.id == id } ?? false)
         Color.clear
             .onChange(of: latest, initial: true) { studio.aside.latest = latest }
@@ -115,7 +190,31 @@ private struct Scout: View {
                 // 방금까지 목록에 있던 것이 사라졌다. 되돌릴 수 있으니 탭은 남겨 두고 옆의 것을 보인다
                 if old.thread == new.thread, old.isListed, !new.isListed, let rows { studio.skip(among: rows.map(\.id)) }
             }
+            .onChange(of: need, initial: true) { first() }
+            .onChange(of: studio.scene.menu == .turns ? plop.work.turns.map(\.id) : [], initial: true) { if studio.scene.menu == .turns { ask() } }
             .task { await plop.threads.bench.watch() }
+            .task { await plop.projects.cards.watch() }
+            .task(id: studio.thread == nil ? subject : nil) { if studio.thread == nil, let subject { await plop.threads.open(subject).watch() } }
+    }
+
+    private var need: Need {
+        Need(menu: studio.scene.menu, isEmpty: studio.scene.main == nil, isKnown: plop.projects.cards.value != nil && plop.threads.bench.value != nil)
+    }
+
+    /// 작업실을 처음 열면 첫 프로젝트의 방, 프로젝트가 없으면 가장 새 스레드.
+    private func first() {
+        guard studio.scene.menu.keepsDesk, studio.scene.main == nil else { return }
+        if studio.scene.menu == .turns, plop.work.turns.contains(where: { $0.thread != nil }) { return ask() }
+        if let project = plop.projects.cards.value?.first { return studio.fill(.room(project.name)) }
+        let newest = plop.threads.bench.value?.max { ($0.updated ?? .distantPast) < ($1.updated ?? .distantPast) }
+        if plop.projects.cards.value != nil, let newest { studio.fill(.thread(newest.id)) }
+    }
+
+    /// 내 차례를 열면 첫 물음의 스레드부터. 이미 물음이 있는 스레드를 보고 있으면 그대로 둔다.
+    private func ask() {
+        let ids = plop.work.turns.compactMap(\.thread)
+        guard let first = ids.first, !ids.contains(studio.thread ?? 0) else { return }
+        studio.fill(.thread(first))
     }
 }
 

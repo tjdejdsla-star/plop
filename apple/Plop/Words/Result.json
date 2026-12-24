@@ -36,6 +36,7 @@
   "더 보기": "More",
   "더 알아둘 것 %lld가지": "%lld more things to know",
   "덧붙일 말이 있으면 적어 주세요": "Anything to add",
+  "데스크톱": "Desktop",
   "듣기": "Play",
   "링크 만들기": "Create link",
   "링크로 보내기": "Share as a link",
@@ -66,6 +67,7 @@
   "왼쪽": "left",
   "웹 화면": "Web page",
   "위": "top",
+  "위치 표시": "Mark a Spot",
   "이 결과에 이어서 말하기": "Reply to this result",
   "일주일": "A week",
   "작업 과정 보기": "See the work",
@@ -80,11 +82,14 @@
   "처음부터 다시 하기": "Start over",
   "크게 보기": "Open",
   "크게 봐요": "Opens it larger",
+  "태블릿": "Tablet",
   "토큰 %@": "%@ tokens",
   "파일": "File",
   "파일 %lld개 +%lld −%lld": "%lld files +%lld −%lld",
   "하루": "A day",
+  "화면 크기": "Screen Size",
   "화면에 맞춤": "Fit to screen",
   "확인한 것 %lld가지": "%lld checks",
-  "후": "After"
+  "후": "After",
+  "휴대폰": "Phone"
 }

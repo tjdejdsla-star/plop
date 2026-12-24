@@ -3,52 +3,46 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 예약들. 켜 둔 것을 다음에 할 차례대로, 꺼 둔 것은 아래에.
+/// 예약들을 두 줄의 카드로. 켜 둔 것을 다음에 할 차례대로, 꺼 둔 것은 뒤에 흐리게.
 struct BookingList: View {
     let isCalendar: Bool
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-    @State private var on: [Booking] = []
-    @State private var off: [Booking] = []
+    @State private var shown: [Booking] = []
 
     var body: some View {
         Group {
-            if plop.auto.bookings.isEmpty {
-                if plop.reach == .joining { LinesWait() } else { none }
-            } else if isCalendar {
-                Column { BookingDays() }
+            if isCalendar, !shown.isEmpty {
+                BookingDays().padding(.top, Space.large)
+            } else if Taste.isMac {
+                Rows { ForEach(shown) { BookingRow(booking: $0) } }.padding(.top, Space.large)
+                if shown.isEmpty { Hint(say("plop 에게 “매일 7시에 날씨 알려 줘”처럼 말하면 생겨요")).padding(Space.card) }
             } else {
-                list
+                LazyVGrid(columns: Self.columns, spacing: 10) {
+                    if plop.auto.bookings.isEmpty, plop.reach == .joining {
+                        ForEach(0..<4, id: \.self) { _ in Skeleton(height: BookingTile.height) }
+                    } else {
+                        ForEach(shown) { BookingTile(booking: $0) }
+                        AddTile(isFirst: shown.isEmpty)
+                    }
+                }
+                .padding(.top, 22)
             }
         }
         .onChange(of: plop.auto.bookings, initial: true) { _, all in sort(all) }
     }
 
-    private var list: some View {
-        Lines {
-            ForEach(on) { BookingRow(booking: $0) }
-            if !off.isEmpty {
-                SectionHead(say("꺼 둔 것")).padding(.horizontal, Space.medium).padding(.top, Space.large)
-                ForEach(off) { BookingRow(booking: $0) }
-            }
-        }
-    }
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
 
     /// 몸으로 가는 약속은 달력에만 보인다. plop 이 하는 일이 아니다.
     private func sort(_ all: [Booking]) {
-        let mine = all.filter { $0.event == nil }
-        on = mine.filter(\.isOn).sorted { ($0.nextAt ?? .distantFuture) < ($1.nextAt ?? .distantFuture) }
-        off = mine.filter { !$0.isOn }
-    }
-
-    private var none: some View {
-        Blank(say("아직 예약이 없어요"), .auto, sub: say("“매일 아침 7시에 날씨 알려 줘”처럼 적으면 그때마다 해 둬요")) {
-            GlassButton(say("새 예약"), .plus, .main) { go(.booking(nil)) }
+        shown = all.filter { $0.event == nil }.sorted { one, other in
+            if one.isOn != other.isOn { return one.isOn }
+            return (one.nextAt ?? .distantFuture) < (other.nextAt ?? .distantFuture)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
+/// Mac 의 줄: 이름과 때, 스위치.
 private struct BookingRow: View {
     let booking: Booking
     @Environment(Plop.self) private var plop
@@ -56,23 +50,118 @@ private struct BookingRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        KnobRow(booking.title, sub: sub, chosen: here == .booking(booking.id), Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) }) {
-            go(.booking(booking.id))
-        } lead: {
-            if booking.health == .running { PlopDesign.Mark.running } else { RowIcon(booking.isReminder ? .bell : booking.watch != nil ? .file : .auto) }
-        }
-        .heldMenu {
-            [[
-                MenuItem(say("지금 한 번 하기"), .retry) { plop.press(booking: booking.id, .run) },
-                MenuItem(say("고치기"), .rename) { go(.booking(booking.id)) },
-                MenuItem(say("지우기"), .trash) { plop.press(booking: booking.id, .cancel) },
-            ]]
-        }
+        KnobRow(
+            booking.title, sub: booking.when, chosen: here == .booking(booking.id),
+            Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) }, isBusy: booking.health == .running, opens: false
+        ) { go(.booking(booking.id)) }
+        .opacity(booking.isOn ? 1 : 0.5)
+        .modifier(BookingMenu(booking: booking))
         .slides(booking.title) { [SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) }] }
     }
+}
 
-    /// 다음이 며칠인지는 달력과 예약 안에서 본다. 줄에는 얼마나 자주인지만.
-    private var sub: String {
-        [booking.health == .failed ? say("지난번에는 안 됐어요") : nil, booking.when, booking.project].compactMap(\.self).joined(separator: " · ")
+private struct BookingMenu: ViewModifier {
+    let booking: Booking
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+
+    func body(content: Content) -> some View {
+        content.heldMenu {
+            [[
+                MenuItem(say("지금 하기"), .play) { plop.press(booking: booking.id, .run) },
+                MenuItem(say("고치기"), .rename) { go(.booking(booking.id)) },
+                MenuItem(say("예약 지우기"), .trash) { plop.press(booking: booking.id, .cancel) },
+            ]]
+        }
+    }
+}
+
+/// 예약 하나: 큰 시각과 스위치, 얼마나 자주, 이름, 다음 때.
+private struct BookingTile: View {
+    static let height: CGFloat = 168
+
+    let booking: Booking
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+
+    var body: some View {
+        Button { go(.booking(booking.id)) } label: { face }
+            .buttonStyle(DimStyle())
+            .overlay(alignment: .topTrailing) {
+                Knob(booking.title, Binding { booking.isOn } set: { plop.press(booking: booking.id, $0 ? .resume : .pause) })
+                    .padding(.top, 16).padding(.trailing, 12)
+            }
+            .opacity(booking.isOn ? 1 : 0.5)
+            .animation(Move.small, value: booking.isOn)
+            .modifier(BookingMenu(booking: booking))
+    }
+
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            clock.frame(height: 41).padding(.trailing, 52)
+            Text(often).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 4)
+            Spacer(minLength: 18)
+            Text(booking.title).type(.value, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
+            HStack(spacing: Space.tight) {
+                if booking.health == .running { PlopDesign.Mark.running.frame(width: 14, height: 14) }
+                Text(next).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
+            }
+            .padding(.top, 3)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
+        .background(Tone.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    /// 때가 없는 것(파일이나 메일을 지켜보는 것)은 그림으로.
+    @ViewBuilder private var clock: some View {
+        if let time {
+            Text(time).type(.number, .light).foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.7)
+        } else {
+            Glyph(booking.isReminder ? .bell : booking.watch != nil ? .file : .auto, 26, .light).foregroundStyle(Tone.strong)
+        }
+    }
+
+    /// 본체가 준 시각이 먼저다. 한 번만 하는 것은 그날의 시각.
+    private var time: String? {
+        if let time = booking.time { return time }
+        return booking.watch == nil ? booking.nextAt.map(Moment.clock) : nil
+    }
+
+    /// 시각은 위의 큰 숫자가 말하니 뺀다.
+    private var often: String { booking.time == nil && booking.nextAt == nil ? booking.when : booking.often }
+
+    private var next: String {
+        if !booking.isOn { return say("꺼 둠") }
+        if booking.health == .failed { return say("지난번에는 안 됐어요") }
+        return booking.nextAt.map { Moment.soon($0) } ?? say("다음 차례를 기다려요")
+    }
+}
+
+/// 마지막 칸. 누르면 아래 쓰는 칸에 보기를 채워 둔다.
+private struct AddTile: View {
+    let isFirst: Bool
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Button {
+            let pen = plop.pens[.new(project: nil)]
+            if pen.isEmpty { pen.put(say("매일 아침 7시에 날씨 알려 줘")) } else { pen.isTyping = true }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Glyph(.plus, 22, .light).foregroundStyle(Tone.faint)
+                Spacer(minLength: 18)
+                if isFirst { Text(say("plop 에게 “매일 7시에 날씨 알려 줘”처럼 말하면 생겨요")).type(.sub).foregroundStyle(Tone.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: BookingTile.height, alignment: .topLeading)
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Tone.deep, lineWidth: 1.5) }
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(DimStyle())
+        .accessibilityLabel(say("새 예약"))
     }
 }
