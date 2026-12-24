@@ -11,6 +11,7 @@ import Foundation
     /// 본 차례. 끝이 가장 나중에 본 것.
     @ObservationIgnored private var seen: [Int] = []
     private var closed: [Int] = []
+    @ObservationIgnored private var seeded: Set<String> = []
     /// 고정하지 않은 탭은 이만큼까지. 넘으면 가장 오래 안 본 것부터 닫는다.
     static let most = 12
 
@@ -25,6 +26,15 @@ import Foundation
         guard loose.count > Self.most else { return }
         let oldest = loose.min { (seen.lastIndex(of: $0) ?? -1) < (seen.lastIndex(of: $1) ?? -1) }
         all.removeAll { $0.id == oldest }
+    }
+
+    /// 처음 여는 프로젝트의 탭을 채운다. 한 프로젝트에 한 번만 하고, 채웠으면 참.
+    /// ids 가 비었으면 이미 쓰던 프로젝트라 그대로 둔다. 방금 연 것(now)은 맨 뒤에 남는다.
+    func seed(_ project: String, _ ids: [Int], before now: Int?) -> Bool {
+        guard seeded.insert(project).inserted, !ids.isEmpty else { return false }
+        let new = ids.filter { id in !all.contains { $0.id == id } }.map { Tab(id: $0) }
+        all.insert(contentsOf: new, at: all.firstIndex { $0.id == now } ?? all.count)
+        return true
     }
 
     /// 닫고, 그 자리에 이어 볼 탭을 준다.

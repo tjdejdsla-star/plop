@@ -8,10 +8,10 @@ import SwiftUI
 ///     앱의 맨 바깥(`furnished`)이 밝기와 글자 크기를 건다.
 ///     물방울이 있는 화면은 `Taste.sound` 와 `Taste.touches` 를 물에 전한다.
 public nonisolated enum Taste {
-    enum Light: String, CaseIterable, Sendable {
+    public enum Light: String, CaseIterable, Sendable {
         case system, light, dark
 
-        var name: String {
+        public var name: String {
             switch self {
             case .system: say("자동")
             case .light: say("라이트")
@@ -106,8 +106,9 @@ public nonisolated enum Taste {
     }
 
     /// 남기는 이름들.
-    enum Key {
-        static let light = "taste.light", size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touch = "taste.touch"
+    public enum Key {
+        public static let light = "taste.light"
+        static let size = "taste.size", loudness = "taste.loudness", pack = "taste.pack", touch = "taste.touch"
         static let language = "taste.language", steps = "taste.steps"
     }
 

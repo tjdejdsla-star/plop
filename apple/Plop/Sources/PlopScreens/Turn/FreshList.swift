@@ -98,7 +98,7 @@ extension Plop {
 }
 
 /// 다른 데서 온 소식 하나. 누르면 그 자리에서 펼쳐 읽고 답한다.
-private struct NewsRow: View {
+struct NewsRow: View {
     let news: News
     @Environment(Plop.self) private var plop
     @State private var open = false

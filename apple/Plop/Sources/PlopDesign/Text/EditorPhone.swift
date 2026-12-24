@@ -51,7 +51,11 @@ final class EditorDriver: NSObject, UITextViewDelegate {
     }
 
     func textViewDidBeginEditing(_ view: UITextView) { focusMoved(true) }
-    func textViewDidEndEditing(_ view: UITextView) { focusMoved(false) }
+    func textViewDidEndEditing(_ view: UITextView) {
+        // 칸이 한 줄로 접히면 첫 줄이 보이게
+        view.setContentOffset(.zero, animated: false)
+        focusMoved(false)
+    }
 
     /// 바깥에서 정한 초점으로 옮긴다. 화면을 그리는 도중이라 다음 차례로 미룬다.
     func settleFocus(_ view: EditorView) {

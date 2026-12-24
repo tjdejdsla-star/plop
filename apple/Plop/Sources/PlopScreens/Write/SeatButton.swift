@@ -10,35 +10,17 @@ struct SeatButton: View {
     /// 이 스레드의 권한을 함께 바꾼다. 없으면 이 말의 권한만.
     let thread: Int?
     @State private var open = false
-    @State private var over = false
 
     var body: some View {
-        Button { open.toggle() } label: {
-            face
-                .frame(width: side, height: side)
-                .background(over || open ? Tone.chosen : Tone.hover, in: Circle().inset(by: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { over = $0 }
-        .tip(say("누가 할지"))
-        .accessibilityLabel(say("누가 할지"))
-        .accessibilityValue(chosen)
+        ComposerTool(say("맡길 AI"), lit: open) { open.toggle() } face: { face }
+            .accessibilityValue(chosen)
         .popup($open) {
             SeatMenu(seat: Bindable(pen).seat, level: Bindable(pen).level, thread: thread, rivals: Bindable(pen).rivals, open: $open)
         }
     }
 
-    private var side: CGFloat {
-        #if os(macOS)
-        32
-        #else
-        44
-        #endif
-    }
-
     @ViewBuilder private var face: some View {
-        if pen.rivals.count > 1 { EngineDots(pen.rivals.compactMap { AI($0)?.dot }) } else { EngineDot(dot, side: pen.seat == nil ? 13 : 11) }
+        if pen.rivals.count > 1 { EngineDots(pen.rivals.compactMap { AI($0)?.dot }) } else { EngineDot(dot, side: pick(15, 11)) }
     }
 
     private var chosen: String {
@@ -61,6 +43,8 @@ struct SeatMenu: View {
     var thread: Int?
     /// 새로 맡기는 말이면 여러 AI 를 견줄 수 있다. 이미 한 일을 다시 맡길 때는 없다.
     var rivals: Binding<[Engines.Seat]>?
+    /// 다른 판에서 넘어왔으면 돌아갈 길.
+    var back: (() -> Void)?
     @Binding var open: Bool
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -92,7 +76,7 @@ struct SeatMenu: View {
     }
 
     private var main: some View {
-        Panel {
+        Panel(back == nil ? nil : say("맡길 AI"), back: back) {
             PanelRow(say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"), chosen: seat == nil && racing.isEmpty) {
                 pick(nil)
                 open = false
@@ -177,19 +161,21 @@ struct LevelPage: View {
     @Binding var level: Level?
     /// 스레드가 있으면 이 스레드에 남겨 다음 말에도 쓴다.
     var thread: Int?
+    /// 작성칸의 방패에서 바로 열면 돌아갈 장이 없다.
+    var isRoot = false
     let back: () -> Void
     @Environment(Plop.self) private var plop
     @State private var asking: Level?
 
     var body: some View {
-        Panel(say("권한"), back: back) {
-            PanelRow(say("정해 둔 대로"), sub: plop.settings.permission.value?.level.name, chosen: now == nil) { set(nil) }
+        Panel(say("권한"), back: isRoot ? nil : back) {
+            PanelRow(say("기본값"), sub: plop.settings.permission.value?.level.name, chosen: now == nil) { set(nil) }
             PanelLine()
             ForEach(Level.allCases, id: \.self) { item in
                 if asking == item {
                     Confirm(say("\(item.name)로 두면 묻지 않고 해요"), yes: say("바꾸기")) { set(item) } no: { asking = nil }.padding(.horizontal, 10)
                 } else {
-                    PanelRow(item.name, sub: item.line, chosen: now == item) {
+                    PanelRow(item.name, sub: item.about, chosen: now == item) {
                         if item >= .auto, now != item { asking = item } else { set(item) }
                     }
                 }

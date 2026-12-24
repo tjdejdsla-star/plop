@@ -152,7 +152,7 @@ extension Item.Said {
     }
 
     /// 앞에 붙은 인용(`> …`)과 내가 쓴 말을 가른다.
-    private static func parts(_ text: String) -> (String?, String) {
+    static func parts(_ text: String) -> (String?, String) {
         guard text.hasPrefix("> ") else { return (nil, text) }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let quote = lines.prefix { $0.hasPrefix("> ") }.map { $0.dropFirst(2) }.joined(separator: " ")

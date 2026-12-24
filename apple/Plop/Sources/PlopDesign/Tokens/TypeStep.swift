@@ -17,6 +17,12 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     case action
     /// 대화와 읽는 글.
     case body
+    /// 카드의 물음과 결과의 첫 줄.
+    case ask
+    /// 카드의 풀이와 단추.
+    case plain
+    /// 카드의 작은 글: 명령 보기, 걸린 시간.
+    case aside
     /// 막대와 목록의 제목.
     case head
     /// 화면 제목.
@@ -37,8 +43,8 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     var weight: Font.Weight {
         switch self {
         case .tag: .medium
-        case .sub, .row, .value, .body, .number: .regular
-        case .pill, .action, .head, .title, .big, .page: .semibold
+        case .sub, .row, .value, .body, .plain, .aside, .number: .regular
+        case .pill, .action, .ask, .head, .title, .big, .page: .semibold
         }
     }
 
@@ -51,6 +57,9 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         case .pill: pick((14, 20, -0.08), (14.5, 19, -0.15))
         case .action: pick((14, 20, -0.08), (17, 22, -0.3))
         case .body: pick((15, 24, -0.1), (16, 25, -0.16))
+        case .ask: pick((15, 22, 0), (17, 24.4, 0))
+        case .plain: pick((13.5, 19.2, 0), (15, 21, 0))
+        case .aside: pick((12.5, 15, 0), (13.5, 16.2, 0))
         case .head: pick((18, 24, -0.3), (16, 22, -0.2))
         case .title: (22, 28, -0.6)
         case .big: (28, 34, -1)
@@ -64,7 +73,7 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         let full = Self.growth(size)
         switch self {
         case .tag: return min(full, 1.6)
-        case .sub, .row, .value, .pill, .action, .body: return full
+        case .sub, .row, .value, .pill, .action, .body, .ask, .plain, .aside: return full
         case .head: return 1 + (full - 1) * 0.6
         case .title, .big, .page, .number: return 1 + (full - 1) * 0.35
         }
@@ -92,7 +101,7 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     public func font(_ factor: CGFloat = 1, _ weight: Font.Weight? = nil) -> Font {
         let font = Font.system(size: size * factor, weight: weight ?? self.weight)
         switch self {
-        case .tag, .sub, .number: return font.monospacedDigit()
+        case .tag, .sub, .aside, .number: return font.monospacedDigit()
         default: return font
         }
     }
@@ -103,6 +112,19 @@ public extension View {
     /// `tight` 는 카드의 두 줄 제목처럼 줄 사이를 더 비우지 않을 때.
     func type(_ step: TypeStep, _ weight: Font.Weight? = nil, tight: Bool = false) -> some View {
         modifier(TypeModifier(step: step, weight: weight, isTight: tight))
+    }
+
+    /// 단계에 없는 크기. Mac 창의 틀처럼 지금 앱의 값을 그대로 따르는 작은 글에만 쓴다.
+    func type(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(SizeModifier(size: size, weight: weight)) }
+}
+
+private struct SizeModifier: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * TypeStep.row.factor(textSize), weight: weight).monospacedDigit()).tracking(0).lineSpacing(0)
     }
 }
 

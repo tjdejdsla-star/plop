@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 지난 대화: 물방울과 오간 말이 날마다 묶여 있다. 앞의 묶음은 접혀 있고, 아래 칸에서 이어서 말한다.
+/// 대화 기록: 물방울과 오간 말이 이어져 있고, 아래 칸에서 이어서 말한다.
 public struct RecordView: View {
     @Environment(Plop.self) private var plop
     @State private var book = RecordBook()
@@ -13,12 +13,12 @@ public struct RecordView: View {
     public init() {}
 
     public var body: some View {
-        Leaf(say("지난 대화")) {
+        Leaf(say("대화 기록")) {
             RecordList(plop: plop, book: book, place: $place)
-                .bottomBar { WriteBar(.home) { _ in place.scrollTo(edge: .bottom) } }
+                .bottomBar { WriteBar(.home, say("plop 에게 말하기")) { _ in place.scrollTo(edge: .bottom) } }
                 .topBar {
                     if isFinding {
-                        Field($book.text, say("지난 대화에서 찾기"), .search, focus: $isFinding)
+                        Field($book.text, say("대화 기록에서 찾기"), .search, focus: $isFinding)
                             .frame(maxWidth: Extent.home)
                             .padding(.horizontal, Space.side)
                             .padding(.vertical, Space.small)
@@ -41,22 +41,8 @@ public struct RecordView: View {
 /// 앞의 이야기를 잊고 새로 시작한다.
 struct RecordFresh: View {
     let plop: Plop
-    @AppStorage private var cuts: String
 
-    init(plop: Plop) {
-        self.plop = plop
-        _cuts = AppStorage(wrappedValue: "", RecordCuts.key(plop))
-    }
-
-    var body: some View {
-        BarButton(.write, say("새로 시작하기")) {
-            guard let last = plop.home.last else { return }
-            cuts = RecordCuts.add(last, to: cuts)
-            plop.newTalk()
-            plop.remark(say("이제부터 새 이야기로 들어요"))
-        }
-        .disabled(plop.home.last == nil)
-    }
+    var body: some View { BarButton(.write, say("새로 시작하기")) { RecordCuts.start(plop) }.disabled(plop.home.last == nil) }
 }
 
 /// 새로 시작한 자리. 본체가 줄로 적어 두지 않아서 기기에 남긴다.
@@ -66,10 +52,17 @@ enum RecordCuts {
         let old = words.split(separator: ",").map(String.init)
         return (old.suffix(19) + [String(id)]).joined(separator: ",")
     }
+    /// 앞의 이야기를 끊고 새 이야기로 들어간다.
+    static func start(_ plop: Plop) {
+        guard let last = plop.home.last else { return }
+        UserDefaults.standard.set(add(last, to: UserDefaults.standard.string(forKey: key(plop)) ?? ""), forKey: key(plop))
+        plop.newTalk()
+        plop.remark(say("이제부터 새 이야기로 들어요"))
+    }
     static func read(_ words: String) -> Set<Int> { Set(words.split(separator: ",").compactMap { Int($0) }) }
 }
 
-/// 묶음과 말의 목록. 지난 대화 화면과 Mac 첫 화면의 옆 칸이 함께 쓴다.
+/// 말의 목록. 대화 기록 화면과 Mac 첫 화면의 옆 칸이 함께 쓴다.
 struct RecordList: View {
     private let plop: Plop
     private let book: RecordBook
@@ -98,11 +91,16 @@ struct RecordList: View {
 
     @ViewBuilder private var list: some View {
         if book.isEmpty, plop.home.unsent.isEmpty {
-            Blank(say("아직 나눈 말이 없어요"), .talk).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Glyph(.plop, 28)
+                .foregroundStyle(Tone.faint)
+                .padding(.top, 120)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .accessibilityElement()
+                .accessibilityLabel(say("아직 나눈 말이 없어요"))
         } else if book.lines.isEmpty {
             Blank(say("찾은 말이 없어요"), .search) { older }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView { lines }
+            ScrollView { lines }.scrollIndicators(.hidden)
         }
     }
 
@@ -112,10 +110,11 @@ struct RecordList: View {
             ForEach(book.lines) { line in
                 RecordLine(line: line, book: book, plop: plop, isMarked: marked.map(RecordBook.id) == line.id, find: find)
             }
-            if book.text.isEmpty { ForEach(plop.home.unsent) { SendingBubble(sending: $0, plop: plop) } }
+            if book.text.isEmpty { ForEach(plop.home.unsent) { SendingBubble(sending: $0, plop: plop).padding(.top, RecordGap.same) } }
         }
         .scrollTargetLayout()
-        .padding(.vertical, Space.medium)
+        .padding(.top, 10)
+        .padding(.bottom, 18)
         .talkWidth()
     }
 
@@ -126,7 +125,7 @@ struct RecordList: View {
         }
     }
 
-    /// 줄이 하나라도 늘 때까지 앞으로 넘긴다. 찾는 중이면 한 번에 스무 묶음까지 본다.
+    /// 줄이 하나라도 늘 때까지 앞으로 넘긴다. 찾는 중이면 한 번에 스무 번까지 본다.
     private func turnBack() async {
         isTurning = true
         defer { isTurning = false }
@@ -138,10 +137,10 @@ struct RecordList: View {
         stay(at: before)
     }
 
-    /// 위에 줄이 늘어도 보던 자리에 머문다. 그냥 두면 목록이 맨 아래로 내려간다. 날짜 줄은 그날의 앞 묶음이 더 오면 위로 밀려나서 세지 않는다.
+    /// 위에 줄이 늘어도 보던 자리에 머문다. 그냥 두면 목록이 맨 아래로 내려간다.
     private func stay(at before: [String]) {
         let now = Set(book.lines.map(\.id))
-        guard book.lines.count > before.count, let top = before.first(where: { !$0.hasPrefix("day:") && now.contains($0) }) else { return }
+        guard book.lines.count > before.count, let top = before.first(where: now.contains) else { return }
         Task { place.scrollTo(id: top, anchor: .top) }
     }
 
@@ -150,8 +149,8 @@ struct RecordList: View {
         if let answer = plop.home.answer, answer.isDone, answer.id > seen ?? 0 { seen = answer.id }
     }
 
-    private func find(_ talk: Int, in pile: Int) {
-        book.open(pile)
+    private func find(_ talk: Int) {
+        book.text = ""
         marked = talk
         // 줄이 놓인 다음에야 그 자리를 안다
         Task { place.scrollTo(id: RecordBook.id(talk), anchor: .center) }

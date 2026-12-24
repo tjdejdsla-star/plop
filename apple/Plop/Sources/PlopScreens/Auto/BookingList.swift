@@ -57,6 +57,7 @@ private struct BookingRow: View {
         ) { go(.booking(booking.id)) }
         .opacity(booking.isOn ? 1 : 0.5)
         .modifier(BookingMenu(booking: booking))
+        .slides(booking.title) { [SlideAct(say("삭제"), .trash, isDanger: true) { plop.press(booking: booking.id, .cancel) }] }
     }
 }
 

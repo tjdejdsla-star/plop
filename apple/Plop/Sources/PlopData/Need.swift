@@ -63,6 +63,8 @@ public struct Need: Readable, Identifiable {
         var path: String
         var key: String
         var body: JSON = [:]
+        /// 시작하기 전에 내용을 고쳐 적는 칸.
+        public var fixes: Bool { key == "fix" }
 
         public func call(_ text: String) -> Call? {
             var all = body.fields

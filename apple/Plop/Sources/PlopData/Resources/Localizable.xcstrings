@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@(%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "%lld분": {
       "localizations": {
         "en": {

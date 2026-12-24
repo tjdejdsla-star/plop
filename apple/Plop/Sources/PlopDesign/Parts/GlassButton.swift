@@ -12,6 +12,7 @@ public struct GlassButton: View {
     private let look: Look
     private let size: Size
     private let wide: Bool
+    private let number: String?
     private let filled: Bool
     private let keys: String?
     private let action: () -> Void
@@ -19,12 +20,13 @@ public struct GlassButton: View {
     @Environment(\.glassRoom) private var room
     @Environment(\.rowRoom) private var row
 
-    /// 글 단추. wide 면 자리를 가득 채운다.
+    /// 글 단추. wide 면 자리를 가득 채운다. number 는 이름 뒤에 옅게 적는 글쇠.
     public init(
         _ title: String, _ icon: Icon? = nil, _ look: Look = .plain, size: Size = .regular,
-        wide: Bool = false, action: @escaping () -> Void
+        wide: Bool = false, number: String? = nil, action: @escaping () -> Void
     ) {
         self.title = title
+        self.number = number
         self.icon = icon
         self.look = look
         self.size = size
@@ -49,6 +51,7 @@ public struct GlassButton: View {
         self.action = action
         title = nil
         wide = false
+        number = nil
     }
 
     public var body: some View {
@@ -71,6 +74,7 @@ public struct GlassButton: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(wide ? 2 : 1)
                     .minimumScaleFactor(0.8)
+                if let number { Text(number).type(.tag, .medium).opacity(0.55).accessibilityHidden(true) }
             }
             .padding(.horizontal, metric.side)
             .padding(.vertical, 4)
@@ -86,6 +90,7 @@ public struct GlassButton: View {
     private var metric: (height: CGFloat, side: CGFloat, step: TypeStep, icon: CGFloat) {
         switch size {
         case .small: pick((28, 11, .sub, 11), isInRow ? (30, 12, .sub, 12) : (32, 14, .sub, 12))
+        case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
         }
@@ -98,13 +103,13 @@ public struct GlassButton: View {
         #if os(iOS)
         return switch size {
         case .small: (28, 12, .semibold)
-        case .regular: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : inPanel ? .medium : .regular)
+        case .regular: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : .regular)
         case .big: (58, 20, main ? .semibold : .medium)
         }
         #else
         let side: CGFloat = switch size { case .small: 28; case .regular: 32; case .big: 40 }
         let glyph: CGFloat = switch size { case .small: 13; case .regular: 15; case .big: 17 }
-        return (side, inPanel ? glyph - 1.5 : glyph, main ? .semibold : .medium)
+        return inPanel ? (side, size == .small ? 14 : 16, main ? .semibold : size == .small ? .regular : .medium) : (side, glyph, main ? .semibold : .medium)
         #endif
     }
 }
@@ -145,6 +150,7 @@ private struct GlassFace<Label: View>: View {
     let pressed: Bool
     let label: Label
     @Environment(\.glassRoom) private var room
+    @Environment(\.composerFold) private var fold
     @Environment(\.isEnabled) private var enabled
     @Environment(\.appearsActive) private var front
     @State private var over = false
@@ -159,7 +165,9 @@ private struct GlassFace<Label: View>: View {
 
     @ViewBuilder private var plate: some View {
         let ink = label.foregroundStyle(tone)
-        if style.look == .main, !enabled {
+        if style.look == .main, !enabled, room == .panel {
+            ink.background(Tone.strong, in: Capsule().inset(by: inner)).opacity(pick(0.2, 0.4))
+        } else if style.look == .main, !enabled {
             ink.background(Tone.chosen, in: Capsule().inset(by: inner))
         } else if style.look == .main, room == .open, front {
             ink.glass(Capsule(), tint: Tone.strong, interactive: true)
@@ -169,9 +177,9 @@ private struct GlassFace<Label: View>: View {
         } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
         } else if room == .card, !style.round {
-            ink.background(over ? Tone.chosen : Tone.deep, in: Capsule()).opacity(pressed ? 0.7 : 1)
+            ink.background(isMac ? Tone.chosen.opacity(over ? 1.5 : 1) : Tone.deep, in: Capsule()).opacity(pressed ? 0.7 : 1)
         } else {
-            ink.background(lit ? Tone.chosen : room == .panel ? Tone.hover : .clear, in: Capsule().inset(by: inner))
+            ink.background(lit ? Tone.chosen : room == .panel && !isMac ? Tone.dip.opacity(1 - fold) : .clear, in: Capsule().inset(by: inner))
         }
     }
 
@@ -179,16 +187,17 @@ private struct GlassFace<Label: View>: View {
     private var inner: CGFloat {
         switch room {
         case .open, .card: 0
-        case .panel: pick(1, 3)
+        // 작성칸이 펴지면 동그라미가 조금 작아진다
+        case .panel: pick(0, 3 + 2 * fold)
         case .group: 3
         }
     }
     private var lit: Bool { pressed || over || style.filled }
 
     private var tone: Color {
+        if style.look == .main, enabled || room == .panel { return Tone.inverse }
         if !enabled { return Tone.trace }
-        if style.look == .main { return Tone.inverse }
-        return !style.round || lit ? Tone.strong : pick(Tone.muted, Tone.strong)
+        return !style.round || lit ? Tone.strong : room == .panel ? Tone.muted : pick(Tone.muted, Tone.strong)
     }
 }
 

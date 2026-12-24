@@ -6,25 +6,32 @@ import SwiftUI
 /// 쓰는 글 위에 놓이는 것: 답하려는 말, 붙인 것, 내가 정해 둔 것. 아무것도 없으면 자리도 없다.
 struct Tray: View {
     let pen: Pen
+    /// 하던 일에 바로 끼워 넣기로 했으면 그것을 끄는 손잡이.
+    var isNow: Binding<Bool>?
 
     var body: some View {
         if pen.cited != nil || !pen.files.isEmpty || !chips.isEmpty {
             VStack(alignment: .leading, spacing: Space.small) {
-                if let cited = pen.cited { quote(cited) }
                 if !pen.files.isEmpty { files }
                 if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } } }
+                if let cited = pen.cited { quote(cited) }
             }
-            .padding(.bottom, Space.small)
+            .padding(.horizontal, 6)
         }
     }
 
     private func quote(_ words: String) -> some View {
         HStack(spacing: Space.small) {
-            Capsule().fill(Tone.trace).frame(width: 2.5)
-            Text(words).type(.sub).foregroundStyle(Tone.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            DropButton(words: say("인용 빼기")) { pen.cited = nil }
+            Glyph(.answer, 11.5, .semibold).foregroundStyle(Tone.faint)
+            Text(say("답장")).type(.tag, .semibold).foregroundStyle(Tone.muted)
+            Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            DropButton(words: say("답장 그만두기")) { pen.cited = nil }
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(minHeight: 34)
+        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     private var files: some View {
@@ -32,7 +39,6 @@ struct Tray: View {
             HStack(spacing: Space.small) {
                 ForEach(pen.files) { file in AttachedView(file: file) { pen.detach(file.id) } }
             }
-            .padding(.top, 6)
         }
         .scrollIndicators(.never)
         .scrollClipDisabled()
@@ -49,16 +55,17 @@ struct Tray: View {
 
     private var chips: [Chip] {
         var out: [Chip] = []
+        if let isNow { out.append(Chip(id: "now", words: say("하던 일에 바로 반영"), icon: .move) { isNow.wrappedValue = false }) }
         if pen.branch != nil { out.append(Chip(id: "branch", words: say("새 스레드로 갈라서"), icon: .move) { pen.branch = nil }) }
         switch pen.mode {
         case .auto: break
         case .ask: out.append(Chip(id: "mode", words: say("묻기만"), icon: .talk) { pen.mode = .auto })
         case .task: out.append(Chip(id: "mode", words: say("일로 맡기기"), icon: .work) { pen.mode = .auto })
         }
-        if let project = pen.project { out.append(Chip(id: "project", words: project, icon: .project) { pen.project = nil }) }
+        // Mac 은 보낼 곳이 작성칸 안에 늘 적혀 있다
+        if !isMac, let project = pen.project { out.append(Chip(id: "project", words: project, icon: .project) { pen.project = nil }) }
         if let folder = pen.folder { out.append(Chip(id: "folder", words: folder.name, icon: .folder) { pen.folder = nil }) }
         if let mac = pen.macName { out.append(Chip(id: "mac", words: mac, icon: .mac) { pen.mac = nil }) }
-        if let level = pen.level { out.append(Chip(id: "level", words: level.name, icon: .shield) { pen.level = nil }) }
         if let start = pen.start { out.append(Chip(id: "start", words: start.name, icon: .move) { pen.start = nil }) }
         return out
     }
@@ -91,38 +98,42 @@ private struct AttachedView: View {
     let file: Attached
     let drop: () -> Void
 
+    private static let side: CGFloat = pick(40, 48)
+
     var body: some View {
-        content
-            .overlay(alignment: .topTrailing) {
-                Button(action: drop) {
-                    Glyph(.close, 8, .bold)
-                        .foregroundStyle(Tone.inverse)
-                        .frame(width: 18, height: 18)
-                        .background(Tone.strong, in: Circle())
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(say("\(file.file.name) 빼기"))
-                .offset(x: 11, y: -11)
+        HStack(spacing: 0) {
+            tile
+            if picture == nil {
+                Text(file.file.name).type(.sub).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: 118, alignment: .leading).fixedSize(horizontal: true, vertical: false).padding(.leading, Space.small)
             }
+            Button(action: drop) {
+                Glyph(.close, 8, .bold)
+                    .foregroundStyle(Tone.muted)
+                    .frame(width: 17, height: 17)
+                    .background(Tone.chosen, in: Circle())
+                    .frame(width: pick(30, 44), height: Self.side)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(say("\(file.file.name) 빼기"))
+        }
+        .padding([.vertical, .leading], 4)
+        .background(Tone.line.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    @ViewBuilder private var content: some View {
-        if let picture {
-            Image(decorative: picture, scale: 2).resizable().scaledToFill()
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: Round.small, style: .continuous))
-        } else {
-            HStack(spacing: 6) {
-                Glyph(.file, 13).foregroundStyle(Tone.muted)
-                Text(file.file.name).type(.sub).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
+    private var tile: some View {
+        ZStack {
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFill()
+            } else {
+                Glyph(.file, Self.side * 0.4).foregroundStyle(Tone.text)
             }
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .background(Tone.chosen, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
         }
+        .frame(width: Self.side, height: Self.side)
+        .background(Tone.line.opacity(0.48))
+        .clipShape(RoundedRectangle(cornerRadius: Self.side * 0.2))
+        .overlay { RoundedRectangle(cornerRadius: Self.side * 0.2).strokeBorder(Tone.strong.opacity(0.09), lineWidth: 0.75) }
     }
 
     private var picture: CGImage? {

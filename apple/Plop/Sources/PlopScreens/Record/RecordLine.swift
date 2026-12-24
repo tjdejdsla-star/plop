@@ -11,50 +11,37 @@ struct RecordLine: View {
     let plop: Plop
     /// 찾아온 그 말. 잠깐 밝아졌다 돌아온다.
     let isMarked: Bool
-    let find: (_ talk: Int, _ pile: Int) -> Void
+    let find: (_ talk: Int) -> Void
 
     var body: some View {
         switch line {
-        case .day(let name):
-            Text(name).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).padding(.vertical, Space.medium).accessibilityAddTraits(.isHeader)
-        case .closed(let pile): RecordClosed(pile: pile) { withAnimation(Move.small) { book.toggle(pile.id) } }
-        case .open(let pile, let isLast): head(pile, isLast)
-        case .talk(let talk): RecordTalk(talk: talk, book: book, plop: plop).padding(.vertical, 5).background { if isMarked { RecordGlow() } }
-        case .hit(let talk, let pile):
-            Row(talk.text.flat, sub: talk.kind == .me ? say("내가 한 말") : talk.place?.title, note: talk.at.map(Moment.time)) { find(talk.id, pile) }
-        }
-    }
-
-    @ViewBuilder private func head(_ pile: RecordPile, _ isLast: Bool) -> some View {
-        if isLast {
-            if let at = pile.at { Text(Moment.time(at)).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).padding(.vertical, Space.small) }
-        } else {
-            Button { withAnimation(Move.small) { book.toggle(pile.id) } } label: {
-                HStack(spacing: 5) {
-                    if let at = pile.at { Text(Moment.time(at)).type(.sub) }
-                    Glyph(.down, 10, .semibold).rotationEffect(.degrees(180))
-                }
-                .foregroundStyle(Tone.faint)
-                .frame(maxWidth: .infinity, minHeight: Extent.touch)
-                .contentShape(Rectangle())
+        case .turn(let turn, let gap):
+            VStack(alignment: .leading, spacing: 0) {
+                if let time = turn.time { RecordTime(words: time).padding(.top, gap == 0 ? 4 : 22).padding(.bottom, 14) }
+                RecordTalk(talk: turn.talk, book: book, plop: plop).background { if isMarked { RecordGlow() } }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(say("이 대화 접기"))
+            .padding(.top, gap)
+        case .hit(let talk):
+            Row(talk.text.flat, sub: talk.kind == .me ? say("내가 한 말") : talk.place?.title, note: talk.at.map { Moment.ago($0) }) { find(talk.id) }
         }
     }
 }
 
-/// 접어 둔 묶음: 내가 꺼낸 말과 마지막에 들은 말.
-private struct RecordClosed: View {
-    let pile: RecordPile
-    let open: () -> Void
+/// 이야기 사이의 때. 가는 선 가운데에 적는다.
+private struct RecordTime: View {
+    let words: String
 
     var body: some View {
-        Row(pile.title.flat, sub: pile.last?.flat, note: pile.at.map(Moment.time), action: open) { EmptyView() } tail: {
-            Glyph(.down, 10, .semibold).foregroundStyle(Tone.trace)
+        HStack(spacing: 10) {
+            line
+            Text(words).type(.tag, .regular).foregroundStyle(Tone.trace).lineLimit(1).fixedSize()
+            line
         }
-        .accessibilityHint(say("펼쳐서 읽어요"))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
+
+    private var line: some View { Rectangle().fill(Tone.line).frame(height: 0.5) }
 }
 
 /// 말 하나. 내 말은 회색 판, 답은 물방울, 일로 간 말과 소식은 한 줄.
@@ -66,13 +53,20 @@ struct RecordTalk: View {
     var body: some View {
         switch talk.kind {
         case .me: mine
-        case .plop where talk.isAnswer: answer
-        case .plop, .route, .join, .news, .check: RecordMove(talk: talk, chat: talk.place.flatMap { plop.threads.chat($0.id) })
+        case .news where talk.place != nil: RecordNews(talk: talk, chat: chat)
+        case .join where talk.place != nil: RecordJoined(talk: talk)
+        case _ where talk.isHanded: RecordHanded(talk: talk, plop: plop)
+        case .route where talk.place != nil, .check where talk.place != nil: RecordCard(talk: talk, chat: chat)
+        default: answer
         }
     }
 
+    /// 도는 중이거나 내 차례면 지금 모습.
+    private var chat: Chat? { talk.place.flatMap { plop.threads.chat($0.id) } }
+
     private var mine: some View {
-        VStack(alignment: .trailing, spacing: 5) {
+        VStack(alignment: .trailing, spacing: 7) {
+            if let quote = talk.quote { QuoteLine(words: quote).padding(.trailing, 6) }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .trailing) }
             RecordHold(talk: talk, plop: plop, side: .trailing) { isPicking in
                 BubbleWords(text: talk.text, isPicking: isPicking)
@@ -80,25 +74,37 @@ struct RecordTalk: View {
                     .padding(.vertical, TalkSize.words)
                     .background(Tone.fill, in: .bubble)
             }
+            if let topic = talk.topic {
+                HStack(spacing: 5) {
+                    ProjectMark(topic, 10.5, .medium)
+                    Text(topic).type(.tag, .regular)
+                }
+                .foregroundStyle(Tone.faint)
+                .padding(.trailing, 6)
+            }
         }
         .padding(.leading, TalkSize.mine)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var answer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             RecordHold(talk: talk, plop: plop, side: .leading) { isPicking in
                 words(isPicking)
                     .textLook(.talk)
+                    .frame(minWidth: 36, alignment: .leading)
                     .padding(.horizontal, TalkSize.side)
                     .padding(.vertical, TalkSize.words)
                     .waterPlate()
             }
+            // 물의 테두리는 글 상자보다 조금 넓고, 그림자는 다음 줄 앞에서 끝난다
+            .padding(.leading, pick(0, -4))
+            .padding(.bottom, pick(0, 8))
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .leading) }
-            HomeTail(talk: talk)
+            RecordTail(talk: talk, isLast: talk.id == book.last)
         }
         .frame(maxWidth: Extent.reading, alignment: .leading)
-        .padding(.trailing, TalkSize.plop)
+        .padding(.trailing, pick(56, 28))
     }
 
     @ViewBuilder private func words(_ isPicking: Bool) -> some View {
@@ -151,43 +157,6 @@ private struct RecordHold<Content: View>: View {
                 Task { if await plop.add(memo: talk.text) != nil { plop.remark(say("메모에 담았어요")) } }
             },
         ]]
-    }
-}
-
-/// 말이 간 스레드와 그 스레드의 지금. 소식도 이 한 줄이다. 누르면 그리로 간다.
-private struct RecordMove: View {
-    let talk: Talk
-    /// 도는 중이거나 내 차례면 지금 모습.
-    let chat: Chat?
-    @Environment(\.go) private var go
-
-    var body: some View {
-        if let place = talk.place {
-            Button { go(.thread(place.id)) } label: {
-                HStack(spacing: Space.small) {
-                    (chat?.mark ?? place.mark).sign.frame(width: PlopDesign.Mark.slot)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(place.title).type(.sub, .medium).foregroundStyle(Tone.strong)
-                        if let now { Text(now).type(.sub).foregroundStyle(Tone.faint) }
-                    }
-                    .lineLimit(1)
-                    Glyph(.next, 10, .semibold).foregroundStyle(Tone.trace)
-                }
-                .padding(.vertical, 6)
-                .padding(.trailing, Space.small)
-                .frame(minHeight: Extent.touch)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(DimStyle())
-            .accessibilityElement(children: .combine)
-            .accessibilityHint(say("스레드를 열어요"))
-        } else {
-            SideNote(talk.text)
-        }
-    }
-
-    private var now: String? {
-        chat.flatMap { $0.need?.text ?? $0.now } ?? talk.place.flatMap { $0.result ?? $0.now } ?? (talk.kind == .plop ? nil : talk.text)
     }
 }
 

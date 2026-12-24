@@ -33,4 +33,8 @@ public extension EnvironmentValues {
     @Entry var leave: Leave?
     /// 아이폰의 첫 화면들에만 있다. 위 막대 왼쪽에 서랍 단추가 놓인다.
     @Entry var openDrawer: OpenDrawer?
+    /// 서랍에서 고른 화면을 그 자리에 놓는 손. 밀려 들어오지 않고, 서랍이 물러나면 이미 거기에 있다.
+    @Entry var stand = Go { _ in }
+    /// 이은 컴퓨터 없이 지어낸 자료를 둘러보는 중.
+    @Entry var isTour = false
 }

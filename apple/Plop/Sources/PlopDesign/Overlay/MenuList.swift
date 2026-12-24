@@ -9,12 +9,15 @@ public struct MenuItem: Identifiable {
     let keys: String?
     let chosen: Bool
     let again: String?
+    let isDanger: Bool
+    let under: [[MenuItem]]
     let action: () -> Void
 
     /// again 은 되돌릴 수 없는 일에만. 누르면 그 줄이 물음으로 바뀌어 한 번 더 묻는다.
+    /// isDanger 는 지우는 일. 시스템의 메뉴가 그 색으로 그린다.
     public init(
         _ title: String, _ icon: Icon? = nil, sub: String? = nil, keys: String? = nil, chosen: Bool = false,
-        again: String? = nil, action: @escaping () -> Void
+        again: String? = nil, isDanger: Bool = false, action: @escaping () -> Void
     ) {
         self.title = title
         self.icon = icon
@@ -22,7 +25,18 @@ public struct MenuItem: Identifiable {
         self.keys = keys
         self.chosen = chosen
         self.again = again
+        self.isDanger = isDanger
         self.action = action
+        under = []
+    }
+
+    /// 한 겹 더 들어가서 고르는 줄.
+    public init(_ title: String, _ icon: Icon? = nil, sub: String? = nil, under: [[MenuItem]]) {
+        self.title = title
+        self.icon = icon
+        self.sub = sub
+        self.under = under.filter { !$0.isEmpty }
+        (keys, again, chosen, isDanger, action) = (nil, nil, false, false, {})
     }
 }
 
@@ -31,6 +45,8 @@ public struct MenuList: View {
     private let groups: [[MenuItem]]
     @State private var over: MenuItem.ID?
     @State private var asking: MenuItem.ID?
+    /// 그 자리에서 펼친 줄.
+    @State private var opened: MenuItem.ID?
     @FocusState private var focused: Bool
     @Environment(\.closePopup) private var close
 
@@ -43,7 +59,7 @@ public struct MenuList: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(groups.indices, id: \.self) { index in
                     if index > 0 { Hairline().padding(.horizontal, 12).padding(.vertical, 5) }
-                    ForEach(groups[index]) { line($0) }
+                    ForEach(laid(groups[index])) { line($0).padding(.leading, isUnder($0) ? 14 : 0) }
                 }
             }
             .padding(pick(6, 8))
@@ -77,11 +93,20 @@ public struct MenuList: View {
         }
     }
 
-    private var items: [MenuItem] { groups.flatMap(\.self) }
+    private var items: [MenuItem] { groups.flatMap(laid) }
+
+    private func laid(_ group: [MenuItem]) -> [MenuItem] { group.flatMap { $0.id == opened ? [$0] + $0.under.flatMap(\.self) : [$0] } }
+    private func isUnder(_ item: MenuItem) -> Bool { groups.joined().contains { $0.id == opened && $0.under.joined().contains { $0.id == item.id } } }
     private var hasIcons: Bool { items.contains { $0.icon != nil } }
 
     private func press(_ item: MenuItem) {
-        if item.again == nil { run(item) } else { withAnimation(Move.small) { asking = item.id } }
+        if !item.under.isEmpty {
+            withAnimation(Move.small) { opened = opened == item.id ? nil : item.id }
+        } else if item.again == nil {
+            run(item)
+        } else {
+            withAnimation(Move.small) { asking = item.id }
+        }
     }
 
     private func run(_ item: MenuItem) {
@@ -124,6 +149,7 @@ private struct MenuFace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let keys = item.keys, isMac { Keys(keys) }
             if item.chosen { Glyph(.check, pick(11, 13), .semibold).foregroundStyle(Tone.strong) }
+            if !item.under.isEmpty { Glyph(.down, 10, .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

@@ -20,6 +20,8 @@ public final class WaterDirector {
     private(set) var flight: Int?
 
     @ObservationIgnored var mind: Mind
+    /// 줄에 앉는 방울의 반지름(포인트). 정하지 않으면 큰 물방울의 크기를 따라간다.
+    @ObservationIgnored public var seatRadius: Double? { didSet { if seatRadius != oldValue { fitSeats() } } }
     /// 다시 그려야 할 때 부른다.
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored let tilt = Tilt()
@@ -161,6 +163,7 @@ public final class WaterDirector {
     func place(home: CGPoint, radius: Double) {
         if unit != radius / Self.rest {
             unit = radius / Self.rest
+            fitSeats()
             place(stage: sheet)
             if field != .zero { place(field: field, writing) }
         }
@@ -194,6 +197,7 @@ public final class WaterDirector {
     }
     /// 줄에 앉은 방울의 반지름(포인트).
     var rowRadius: Double { mind.water.stage.rowRadius * unit }
+    private func fitSeats() { if let seatRadius, unit > 0 { mind.water.stage.rowRadius = seatRadius / unit } }
     private func point(_ place: CGPoint) -> Point { Point(place.x, place.y) / unit }
 
     // MARK: 한 장

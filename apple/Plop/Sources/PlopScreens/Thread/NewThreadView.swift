@@ -54,7 +54,7 @@ public struct NewThreadView: View {
     private var opening: some View {
         VStack(spacing: Space.medium) {
             Text(say("무엇을 할까요")).type(.title).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-            WriteBar(target, say("할 일을 적어 주세요")) { sent = $0 }
+            WriteBar(target) { sent = $0 }
             GlassButton(pen.project ?? say("프로젝트는 알아서"), .project, size: .small) { isChoosing.toggle() }
                 .popup($isChoosing) { ProjectMenu(now: pen.project) { pen.project = $0 } }
         }
