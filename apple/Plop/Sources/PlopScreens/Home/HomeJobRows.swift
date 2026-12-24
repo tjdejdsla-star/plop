@@ -20,7 +20,7 @@ struct HomeJobRow: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                line.mark
+                line.mark.padding(.trailing, pick(0, -1))
             }
             .padding(.horizontal, Space.tight)
             .padding(.vertical, 10)

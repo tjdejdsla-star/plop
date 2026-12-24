@@ -42,7 +42,7 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
     private var isStowed = false
     /// 손가락이 띠를 잡은 자리와 지금 자리(칸).
     private var grip: CGFloat?, spot: CGFloat = 0
-    /// 물방울이 그려지는 판. 첫 화면이 옆으로 밀려도 물방울은 제자리에 있다.
+    /// 물방울이 그려지는 판. 탭을 눌러 옮기면 첫 화면이 밀려도 제자리에 있다.
     private weak var water: UIView?
 
     init(first: Paths.Tab, slide: Slide, pick: @escaping (Paths.Tab) -> Void, page: @escaping (Paths.Tab) -> AnyView) {
@@ -138,7 +138,7 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         attach(tab)
     }
 
-    /// 첫 화면이 밀린 만큼 물방울을 되밀어 제자리에 둔다. place 는 띠가 지금 놓인 자리.
+    /// 탭을 눌러 옮길 때는 첫 화면이 밀린 만큼 물방울을 되밀어 제자리에 둔다. place 는 띠가 지금 놓인 자리.
     private func still(at place: CGFloat) {
         guard let slot = slots[.home], let host = hosts[.home] else { return }
         // 옆 화면이 물방울을 가리지 않는다
@@ -148,8 +148,14 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         water?.transform = CGAffineTransform(translationX: -(CGFloat(slot) * width + place), y: 0)
     }
 
+    /// 손가락으로 밀 때는 물방울이 첫 화면에 붙어 함께 밀린다.
+    private func free() {
+        water?.layer.removeAllAnimations()
+        water?.transform = .identity
+    }
+
     /// 고른 화면이 가운데 오게 띠를 옮긴다. speed 는 손을 뗄 때의 빠르기(초마다 pt).
-    private func settle(speed: CGFloat, isCalm: Bool = false) {
+    private func settle(speed: CGFloat, isCalm: Bool = false, isDropped: Bool = false) {
         turn += 1
         let mine = turn, goal = resting
         slide.isMoving = true
@@ -162,7 +168,7 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
             return done()
         }
         let now = strip.layer.presentation()?.affineTransform().tx ?? strip.transform.tx, left = goal.tx - now
-        still(at: now)
+        if !isDropped { still(at: now) }
         UIView.animate(
             springDuration: 0.35, bounce: 0, initialSpringVelocity: abs(left) > 1 ? speed / left : 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
@@ -212,7 +218,7 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         spot = -now / width
         grip = spot
         slide.isMoving = true
-        still(at: now)
+        free()
     }
 
     private func pull(by moved: CGFloat) {
@@ -224,7 +230,6 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         if next == nil { now = home + (now - home) * 0.3 }
         spot = min(home + 1, max(home - 1, now))
         strip.transform = CGAffineTransform(translationX: -spot * width, y: 0)
-        still(at: -spot * width)
         if let next { slide.pulled = Slide.Pulled(toward: next, part: abs(spot - home)) }
     }
 
@@ -237,7 +242,7 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         let next = leaves ? neighbor(isFlick ? speed > 0 : spot > home) : nil
         if let next { (shown, slide.chosen) = (next, next) }
         slide.speed = speed
-        settle(speed: -speed * width)
+        settle(speed: -speed * width, isDropped: true)
         if let next { pick(next) }
         slide.pulled = nil
     }
