@@ -104,6 +104,7 @@ public enum HeadBand: Sendable {
 public struct HeadBar<Tail: View>: View {
     private let title: String
     private let kicker: String?
+    private let emblem: Bool
     private let shown: Bool
     private let band: HeadBand
     private let lead: HeadLead?
@@ -111,12 +112,14 @@ public struct HeadBar<Tail: View>: View {
     @Environment(\.ground) private var ground
 
     /// kicker 는 이름과 나란한 작은 글(프로젝트 이름). shown 이 거짓이면 이름을 감춘다. 큰 제목이 아직 보일 때 쓴다.
+    /// emblem 이면 이름을 프로젝트의 그림과 함께 유리 알약에 담는다(아이폰의 방).
     public init(
-        _ title: String, kicker: String? = nil, shown: Bool = true, band: HeadBand = .clear, lead: HeadLead? = nil,
+        _ title: String, kicker: String? = nil, emblem: Bool = false, shown: Bool = true, band: HeadBand = .clear, lead: HeadLead? = nil,
         @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
         self.title = title
         self.kicker = kicker
+        self.emblem = emblem
         self.shown = shown
         self.band = band
         self.lead = lead
@@ -125,17 +128,14 @@ public struct HeadBar<Tail: View>: View {
 
     public var body: some View {
         BarLayout(centered: centered) {
-            ZStack { if let lead { LeadButton(lead: lead) } }
-            VStack(alignment: centered ? .center : .leading, spacing: 0) {
-                if let kicker { Text(kicker).type(.tag, .regular).foregroundStyle(Tone.faint) }
-                Text(title).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-            }
+            ZStack { if let lead { LeadButton(lead: lead, firm: emblem) } }
+            Group { if emblem { pill } else { words } }
             .lineLimit(1)
             .opacity(shown ? 1 : 0)
             .animation(Move.small, value: shown)
             GlassRow(gap: pick(6, 2)) { tail }
         }
-        .padding(.horizontal, pick(16, 8))
+        .padding(.horizontal, emblem ? 16 : pick(16, 8))
         .frame(minHeight: Extent.bar)
         .padding(.vertical, pick(4, 0))
         // 두 줄이면 작은 글이 판의 가장자리에 닿는다
@@ -144,6 +144,24 @@ public struct HeadBar<Tail: View>: View {
     }
 
     private var centered: Bool { !isMac && kicker == nil }
+
+    private var words: some View {
+        VStack(alignment: centered ? .center : .leading, spacing: 0) {
+            if let kicker { Text(kicker).type(.tag, .regular).foregroundStyle(Tone.faint) }
+            Text(title).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var pill: some View {
+        HStack(spacing: 8) {
+            ProjectMark(title, 14, .medium).foregroundStyle(Tone.faint).frame(width: 30, height: 30).background(Tone.fill, in: Circle())
+            Text(title).type(.body, .medium).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, 16)
+        .frame(minHeight: Extent.touch)
+        .glass(Capsule())
+    }
 
     private var under: some View {
         ZStack(alignment: .bottom) {
@@ -164,6 +182,8 @@ public struct HeadBar<Tail: View>: View {
 
 private struct LeadButton: View {
     let lead: HeadLead
+    /// 유리 알약과 나란한 단추. 꺾쇠가 조금 굵다.
+    var firm = false
 
     var body: some View {
         switch lead {
@@ -180,6 +200,12 @@ private struct LeadButton: View {
                 .glass(Capsule(), interactive: true)
             }
             .buttonStyle(.plain)
+        case .back(_, let action) where firm:
+            Button(action: action) {
+                Glyph(.back, 18, .medium).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).glass(Circle(), interactive: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "뒤로", bundle: .module))
         case .back(_, let action): GlassButton(.back, String(localized: "뒤로", bundle: .module), action: action)
         case .menu(let action): GlassButton(.menu, String(localized: "메뉴", bundle: .module), action: action)
         }

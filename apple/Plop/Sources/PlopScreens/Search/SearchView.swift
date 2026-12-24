@@ -7,7 +7,7 @@ import SwiftUI
 public struct SearchView: View {
     public init() {}
 
-    public var body: some View { Leaf(say("찾기")) { SearchPanel() } }
+    public var body: some View { Leaf(say("찾기"), .bare) { SearchPanel() } }
 }
 
 /// 찾는 칸과 찾은 것. Mac 의 ⌘K 판과 아이폰의 찾기 화면이 함께 쓴다.
@@ -31,13 +31,7 @@ public struct SearchPanel: View {
 
     public var body: some View {
         let search = plop.search
-        list
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            #if os(macOS)
-            .topBar { head(search) }
-            #else
-            .bottomBar { head(search) }
-            #endif
+        page(search)
             .onKeyPress(.upArrow) { step(-1) }
             .onKeyPress(.downArrow) { step(1) }
             .onKeyPress(.escape) { leave() }
@@ -62,13 +56,46 @@ public struct SearchPanel: View {
             }
     }
 
+    #if os(iOS)
+    private func page(_ search: Search) -> some View {
+        @Bindable var search = search
+        return VStack(spacing: 0) {
+            SearchField(text: $search.text) { search.keep() }
+            Lines {
+                if search.text.isEmpty {
+                    SearchIdle(recent: search.recent, rows: Matches.latest(plop.threads.bench.value ?? [])) { search.text = $0 } forget: { search.forget() }
+                }
+                ForEach(groups) { group in
+                    SearchGroup(group: group, isFirst: group.id == groups.first?.id && !search.text.isEmpty, isOpen: open.contains(group.id), bringing: bringing) { flip(group.id) } press: { press($0) }
+                }
+                foot
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .topTrailing) { if !search.text.isEmpty { places(search).offset(y: -Extent.bar + 4).padding(.trailing, Space.small) } }
+    }
+
+    /// 찾을 곳을 좁히는 메뉴. 글이 있을 때만 나온다.
+    private func places(_ search: Search) -> some View {
+        BarMenu(.dots, say("찾을 곳")) {
+            [Self.places.map { one in MenuItem(one.name, chosen: search.place == one.kind) { search.place = one.kind } }]
+        }
+    }
+    #else
+    private func page(_ search: Search) -> some View {
+        list
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .topBar { head(search) }
+    }
+
     // MARK: 찾는 칸
 
     private func head(_ search: Search) -> some View {
         @Bindable var search = search
         return VStack(alignment: .leading, spacing: Space.small) {
             Field($search.text, say("무엇이든 찾기"), .search, focus: $typing) { press(current) }
-            if !search.text.isEmpty { Chooser($search.place, Self.places) }
+            if !search.text.isEmpty { Chooser($search.place, Self.places.map { Choice($0.kind, $0.name) }) }
         }
         .frame(maxWidth: Extent.home, alignment: .leading)
         .padding(.horizontal, Space.small + Space.tight)
@@ -76,12 +103,15 @@ public struct SearchPanel: View {
         .frame(maxWidth: .infinity)
     }
 
-    private static let places: [Choice<Found.Kind?>] = [
-        Choice(nil, say("모두")), Choice(.plop, say("결과")), Choice(.talk, say("대화")), Choice(.file, say("파일")), Choice(.photo, say("사진")),
+    #endif
+
+    private static let places: [(kind: Found.Kind?, name: String)] = [
+        (nil, say("모두")), (.plop, say("결과")), (.talk, say("대화")), (.file, say("파일")), (.photo, say("사진")),
     ]
 
     // MARK: 찾은 것
 
+    #if os(macOS)
     private var list: some View {
         ScrollViewReader { scroll in
             Lines {
@@ -113,14 +143,22 @@ public struct SearchPanel: View {
         .padding(.bottom, Space.tight)
     }
 
+    #endif
+
     @ViewBuilder private var foot: some View {
         let search = plop.search
         if !search.text.isEmpty {
             if search.isLooking, groups.isEmpty {
                 SkeletonRows(4)
             } else {
-                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line) }
+                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line ?? say("다른 말로 찾아보세요")).padding(.top, pick(0, 40)) }
+                #if os(iOS)
+                Button { press(ask) } label: { SearchLine(title: ask.title, sub: ask.sub, isFirst: true) { Glyph(.write, 18).foregroundStyle(Tone.muted) } }
+                    .buttonStyle(PressStyle())
+                    .padding(.top, Space.wide)
+                #else
                 MatchRow(hit: ask, chosen: current?.id == ask.id, isBusy: false) { press(ask) }.id(ask.id).padding(.top, Space.small)
+                #endif
             }
         }
     }
@@ -143,7 +181,10 @@ public struct SearchPanel: View {
 
     private func gather() {
         let search = plop.search
-        let new = search.text.isEmpty ? Matches.idle(search.recent, commands: commands, others: others) : Matches.found(search, commands: commands, settings: settings)
+        var new = search.text.isEmpty ? Matches.idle(search.recent, commands: commands, others: others) : Matches.found(search, commands: commands, settings: settings)
+        #if os(iOS)
+        new = search.text.isEmpty ? new.filter { $0.id == "outside" } : Matches.phone(new)
+        #endif
         if groups != new { groups = new }
     }
 
@@ -209,6 +250,7 @@ private struct Seen: Equatable {
     }
 }
 
+#if os(macOS)
 private struct MatchRow: View {
     let hit: Match
     let chosen: Bool
@@ -226,6 +268,8 @@ private struct MatchRow: View {
         case .photo(let media, _):
             Photo(media.path, width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot, words: hit.title).clipShape(RoundedRectangle(cornerRadius: 4))
         case .engine(let ai): EngineDot(ai.dot, side: 8).frame(width: PlopDesign.Mark.slot)
+        case .project(let name): ProjectMark(name).foregroundStyle(Tone.muted).frame(width: PlopDesign.Mark.slot)
         }
     }
 }
+#endif

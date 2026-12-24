@@ -24,6 +24,13 @@ public enum Moment {
         return "\(day) \(time(date))"
     }
 
+    /// 찾은 말의 때: 오늘 14:08, 12월 21일(월) 09:05.
+    public static func stamp(_ date: Date, now: Date = .now) -> String {
+        let clock = Date.VerbatimFormatStyle(
+            format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", timeZone: .current, calendar: .current)
+        return "\(self.date(date, now: now)) \(date.formatted(clock))"
+    }
+
     public static func time(_ date: Date) -> String { date.formatted(.dateTime.hour().minute()) }
 
     private static func near(_ date: Date, _ now: Date) -> String? {
