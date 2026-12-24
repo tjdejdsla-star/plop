@@ -11566,7 +11566,7 @@ function s3UseSet(eid){ const R=D.roles||{}, on=s3Used(eid);
   post('/engines',body).then(r=>{ if(r&&r.roles){ D.roles=roleNorm(r.roles); if(Array.isArray(r.engines)) D.engines=r.engines.map(engNorm); } try{ macEngFill() }catch(_){} doc.getElementById('wdS')._h=''; s3Draw(); },()=>{ D.roles=was; try{ macEngFill(true) }catch(_){} doc.getElementById('wdS')._h=''; s3Draw(); wToast('바꾸지 못했어요. 다시 시도하세요'); });
   try{ macEngFill(true) }catch(_){} doc.getElementById('wdS')._h=''; s3Draw(); }
 function s3DirectClose(w){
-  if(w&&w._direct){w._direct.dispose?.();w._direct=null;w._h='';}
+  if(w&&w._direct){w._direct.dispose?.();w._direct=null;w._h='';accountUI.at=0}   // 거기서 더하거나 뺀 계정이 AI 의 계정 목록에도 바로 보이게
 }
 function s3DirectOpen(w){
   if(!w||!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return;
