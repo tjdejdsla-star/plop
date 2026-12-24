@@ -202,7 +202,7 @@ impl OldPlop {
             "owner": {"name": "빵집 주인"}, "lang": "ko", "parallel": 3, "port": 18787, "app_bundle": "app.example",
             "engines": {"claude": {"type": "claude_code"}, "mail": {"type": "openai", "base_url": "http://127.0.0.1:9/v1", "key": "bread-ai"}, "odd": {"type": "acp"}},
             "controls": [{"id": "oven", "label": "오븐 화면", "actions": {}}],
-            "notify": {"push": true, "ntfy_token": "tk_0123456789abcdef"},
+            "notify": {"push": true, "ntfy_token": "tk_0123456789abcdef"}, "permissions": {"secret": "ask", "web": "allow"},
             "channels": {
                 "telegram": {"type": "telegram", "key_file": "bot.token", "chat_id": 41, "events": ["ask"]},
                 "slack": {"type": "slack", "key": "slack-bot", "user": "U0000001", "off": true},

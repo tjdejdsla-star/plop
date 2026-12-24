@@ -339,6 +339,7 @@ fn only_settings_that_still_mean_something_come_over() {
     assert_eq!((&c["owner"]["name"], &c["parallel"], &c["lang"], &c["notify"]["push"]), (&json!("빵집 주인"), &json!(3), &json!("ko"), &json!(true)));
     assert_eq!(c["work_dir"], json!(old.work.to_string_lossy()), "적어 두지 않은 작업 폴더를 찾아 적는다");
     assert_eq!(c["workshop"], "_AI작업실");
+    assert_eq!(c["permissions"], json!({"secret": "ask", "web": "allow"}), "비밀 파일을 읽을 때의 방식은 비밀이 아니다");
     assert_eq!((&c["engines"]["mail"]["key"], &c["engines"]["local"]["type"], &c["engines"]["odd"]), (&json!("bread-ai"), &json!("openai"), &Value::Null));
     assert_eq!(c["link"], json!({"relay": "wss://relay.example"}));
     assert_eq!(sorted(&line(&r.left, "설정 칸").names), ["app_bundle", "channels.bell", "engines.odd", "port"]);

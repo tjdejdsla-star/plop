@@ -1,5 +1,6 @@
 //! 설정(config.json)에서 새 plop 이 읽는 칸만 옮긴다. 비밀로 보이는 값은 두고 오고, 결과와 첨부는 제자리에서 보게 작업 폴더를 그대로 잇는다.
 use super::old::Old;
+use crate::permissions::kinds::Mode;
 use crate::prelude::*;
 use crate::{backup, paths};
 use std::collections::HashSet;
@@ -72,7 +73,9 @@ pub fn read(dir: &Path) -> Settings {
 impl Settings {
     /// 비밀로 보이는 값을 뺀다.
     fn clean(&mut self, at: &str, key: &str, v: Value) -> Option<Value> {
-        let named = backup::secret_name(key) && !NAMES_A_KEY.contains(&key);
+        // "비밀 파일 읽기"의 방식처럼 이름만 비밀 같은 칸
+        let mode = at.starts_with("permissions.") && Mode::from(st(&v)).is_some();
+        let named = backup::secret_name(key) && !NAMES_A_KEY.contains(&key) && !mode;
         match v {
             Value::Object(m) => Some(m.into_iter().filter_map(|(k, v)| Some((k.clone(), self.clean(&format!("{at}.{k}"), &k, v)?))).collect()),
             Value::Array(a) => Some(a.into_iter().filter_map(|v| self.clean(at, key, v)).collect()),
