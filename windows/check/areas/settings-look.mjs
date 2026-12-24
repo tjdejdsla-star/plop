@@ -141,12 +141,9 @@ async function language(t) {
     await show(t);
     await t.page.selectOption(box('언어'), 'en');
     await t.until(async () => await lang() === 'en', '몸통의 언어가 그대로예요');
-    await t.sees('#rail [aria-label="Settings"]', 20);
-    await t.press('#rail ' + does('preferences'));
-    await t.press('[data-act=gs][data-v=look]');
-    await t.sees(box('Language'));
+    await t.sees(box('Language'), 20);   // 화면을 새로 읽어도 보던 설정이 그대로 열려 있다
     await t.page.selectOption(box('Language'), 'ko');
     await t.until(async () => await lang() === 'ko', '몸통의 언어가 돌아오지 않아요');
-    await t.sees('#rail [aria-label="설정"]', 20);
+    await t.sees(box('언어'), 20);
   });
 }

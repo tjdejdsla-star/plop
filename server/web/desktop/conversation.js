@@ -62,12 +62,13 @@ function workRows(lines,entry=0,results=[]){
 }
 function roomBody(){
  const events=roomEvents(),inGroups=new Set(events.filter(v=>v.k==='sent').flatMap(v=>asList(v.results).map(r=>r.job)));
- let body='';
+ let body='',cards=new Set();   // 바로 위의 스레드 줄에 이미 보이는 결과는 되풀이하지 않는다
  for(const e of events){
+  if(e.k==='me'||e.k==='reply')cards=new Set();
   if(e.k==='me')body+=myLine(e.text,e.at);
   if(e.k==='reply')body+=plopLine(e.text,e.at,e.wait);
-  if(e.k==='sent')body+=workRows(asList(e.lines),e.entry,asList(e.results));
-  if(e.k==='done'&&!inGroups.has(e.job)){
+  if(e.k==='sent'){body+=workRows(asList(e.lines),e.entry,asList(e.results));for(const l of asList(e.lines))cards.add(l.id)}
+  if(e.k==='done'&&!inGroups.has(e.job)&&!(cards.has(e.line)&&item(e.line)?.job===e.job)){
    body+=btn('look',(e.title||'결과')+' 옆에서 보기',`${mark(e.ok?'done':'wait')}<span class="grow"><b>${esc(e.title)}</b> <time>${hm(e.at)}</time><span>${esc(e.text||(!e.ok?'작업 중단':'완료'))}</span></span>${ic('side')}`,'event-result',{job:e.job,id:e.line})
   }
  }
@@ -223,14 +224,30 @@ async function decide(d){
   ibLoad(true);cardsLoad(true);await refresh();renderDecision()
  }
 }
-/* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 첨부와 보낼 곳은 남기지 않는다 */
+/* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 보낼 곳은 남기지 않는다 */
 const keptTexts=()=>macHere()?read('drafts',{}):{};
 function keepText(key=currentKey()){
  if(!macHere())return;
  const {[key]:was='',...rest}=keptTexts(),text=X.drafts.get(key)?.text||'';
  if(text!==was)write('drafts',Object.fromEntries(Object.entries(text.trim()?{...rest,[key]:text}:rest).slice(-20)))
 }
+/* 붙인 파일은 글보다 커서 브라우저의 큰 자리(IndexedDB)에 둔다. 못 두면 창을 닫을 때 빠질 뿐이다 */
+const fileShelf=job=>new Promise((done,fail)=>{
+ const open=indexedDB.open('plop.drafts',1);
+ open.onupgradeneeded=()=>open.result.createObjectStore('files');
+ open.onerror=()=>fail(open.error);
+ open.onsuccess=()=>{const db=open.result,t=db.transaction('files','readwrite'),got=job(t.objectStore('files'));t.oncomplete=()=>{db.close();done(got?.result)};t.onabort=()=>{db.close();fail(t.error)}}
+});
+const keepFiles=(key=currentKey())=>{if(macHere()){const files=X.drafts.get(key)?.files||[];fileShelf(s=>files.length?s.put(files.slice(),key):s.delete(key)).catch(()=>{})}};
+async function putFiles(){
+ if(!macHere())return;
+ const key=currentKey(),d=draft(),files=await fileShelf(s=>s.get(key)).catch(()=>null);
+ if(d.shelved)return;
+ d.shelved=true;
+ if(asList(files).length&&!d.files.length){d.files=files;if(key===currentKey())renderControls()}
+}
 function loadDraft(){
+ putFiles();
  const d=draft(),el=q('#entry');el.value=d.text;
  fitInput();renderControls()
 }
@@ -268,7 +285,7 @@ function addFiles(list){
  if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
  if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
  if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
- d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
+ d.files.push(...files.map(file=>({file,id:rid()})));d.shelved=true;keepFiles();renderControls()
 }
 async function serialized(f){
  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);
@@ -322,7 +339,7 @@ async function sendRequest(){
    Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
   if(!ok)throw Error('receipt');
   if(d.text===text){d.text='';keepText(key)}
-  d.files=d.files.filter(f=>!files.includes(f));
+  d.files=d.files.filter(f=>!files.includes(f));keepFiles(key);
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
   X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게

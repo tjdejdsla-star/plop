@@ -234,7 +234,7 @@ async function details(job){
  const sheet=popup('details','세부 내용',loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
  try{
   const info=(await jget('/jobs/'+job)).job;if(sheet!==X.popup)return;
-  const sections=[['요청',info.body||info.raw],['결과',info.result_text||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
+  const sections=[['요청',info.body||info.raw],['결과',lastWords(info.result_text)||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
@@ -334,7 +334,12 @@ const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`$
 const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item ',X.tool==='inbox'&&t.phase==='me'?'class="item asks ':'class="item ');
 const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
 const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
+/* 적다 만 글은 다른 화면에 다녀와도 남는다 */
+const JOTS='#memo-new,#auto-new,#auto-ask',jotKey=el=>el.id+(el.dataset.id||'');
+const keepJots=()=>{for(const el of qa(JOTS))X.typed.set(jotKey(el),el.value)};
+const putJots=()=>{for(const el of qa(JOTS))el.value||=X.typed.get(jotKey(el))||''};
 function renderTool(){
+ keepJots();
  const lib=q('#library');lib.hidden=paneOf()!=='blank';
  if(!X.tool){delete q('#tool-head').dataset.of;setHtml('#tool-head','');setHtml('#tool-list','');return}
  const [title]=TOOLS[X.tool];
@@ -369,7 +374,8 @@ function renderTool(){
  setHtml('#tool-list',body);
  const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
  lib.classList.toggle('sheeted',!!sheet);
- if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool))
+ if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool));
+ putJots()
 }
 // Specialist forms retain the existing permission, notification and attachment
 // workflows. Open them above the workspace, with a single return point.

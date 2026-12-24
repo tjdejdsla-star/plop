@@ -871,7 +871,7 @@ a.mc-row .chev{flex:none}
 .md-hr{height:1px;background:var(--s-line);margin:24px 0;opacity:.6}
 .md-tw{min-width:0;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:20px 0}
 .md-tbl{border-collapse:collapse;table-layout:auto;width:100%;font-size:calc(var(--t-body,15px) - .5px);line-height:1.55;font-variant-numeric:tabular-nums}
-.md-tbl th,.md-tbl td{box-sizing:content-box;min-width:4.5em;padding:14px 16px 14px 0;text-align:left;vertical-align:top;white-space:pre-line;word-break:normal;overflow-wrap:anywhere}
+.md-tbl th,.md-tbl td{box-sizing:content-box;min-width:4.5em;padding:14px 16px 14px 0;text-align:left;vertical-align:top;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
 .md-tbl th{padding-top:2px;padding-bottom:12px;color:var(--s-mute);font-size:.9em;font-weight:500;border-bottom:1px solid var(--s-line)}
 .md-tbl td{color:var(--s-body,var(--s-ink));border-bottom:1px solid rgba(0,0,0,.06)}
 .phone[data-c="k"] .md-tbl td{border-bottom-color:rgba(255,255,255,.075)}
@@ -2954,8 +2954,8 @@ h1,h2,h3,p,ul{ margin:0; padding:0; } ul{ list-style:none; }
    흰 카드는 아이폰과 같은 세 곳(plop 이 꺼낸 것, 내 차례, 지금까지)에만. */
 .pane{ container-type:inline-size; }
 /* 824: 흰 바탕은 넓은 웹에서만. 좁은 웹은 아이폰처럼 첫 화면과 같은 바탕 */
-:where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child){ background:var(--paper); }
-.t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child){ background:#161616; }
+:where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --s-bg:var(--paper); background:var(--paper); }
+.t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --s-bg:#161616; background:#161616; }
 .pane.base-swap .bd{ animation:bswap .26s var(--m-out); } @keyframes bswap{ from{ opacity:.35; } }
 .pane{ --pbg:var(--bg); } :where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --pbg:var(--paper); } .t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --pbg:#161616; }
 .ft{ flex:none; position:relative; padding:8px 0 0; }
@@ -3715,6 +3715,7 @@ li.gone{ opacity:.45; }
 .app.nar .s3li[data-v=use]{order:5}.app.nar .s3li[data-v=perm]{order:6}.app.nar .s3li[data-v=mac]{order:7}.app.nar .s3li[data-v=help]{order:8;margin-top:18px}
 .app.nar .s3li:is([data-v=look],[data-v=mac],[data-v=help]){border-bottom:0}
 /* 메모 점검 1217: 보관 머리줄·관심 없음으로 넘긴 것·글 고치기·걸어 둔 알림·오늘 일정 고치기 */
+.app.nar .memo .lpad{ padding-inline:20px; } .app.nar .memo .mfbar{ margin-inline:0; }
 .memo .mfbar{ display:flex; align-items:center; gap:12px; margin:12px 12px 8px; font-size:var(--t-sub); line-height:18px; color:var(--ink3); }
 .memo .mfbar>span{ flex:1; min-width:0; } .memo .mfbar .lnk{ flex:none; } .memo .mfbar.ask{ color:var(--ink); flex-wrap:wrap; justify-content:flex-end; } .memo .mfbar.ask>span{ flex:1 0 100%; } .memo .mfbar .btn{ flex:none; }
 .memo .mhid{ margin:20px 12px 0; padding-top:12px; border-top:1px solid var(--hair); }
@@ -9816,7 +9817,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   }
   // 12-18 시안 A: 과정 카드 = 누가·어떤 단계·얼마나 썼는지(요약 글 없음), 결과 카드 = 결론·못 한 것·파일·다음 단추 하나.
   // 같은 글이 두 곳에 나오지 않게, 바뀐 것·작업 기록은 과정 카드를 펼쳐야 보인다. 자료는 서버 cardrole.py(it.process·missed·files)
-  function thNum(n){ n=+n||0; var f=function(v){ return (Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'') }; return n>=1e8?f(n/1e8)+'억':n>=1e4?f(n/1e4)+'만':String(n) }
+  function thNum(n){ n=+n||0; var f=function(v){ return (Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'') }; return n>=1e8?f(n/1e8)+'억':n>=1e4?f(n/1e4)+'만':n.toLocaleString('ko-KR') }
   function thPct(v){ v=+v; if(!isFinite(v)||v<=0) return ''; return v<1?(Math.max(.1,Math.round(v*10)/10))+'%':Math.round(v)+'%' }
   function thAiDot(k){ var d=el('i','aidot'); if(k) d.dataset.ai=k; d.setAttribute('aria-hidden','true'); return d }
   function thSec(t){ return el('span','sec',t) }
@@ -11477,7 +11478,7 @@ function wToastAt(el){ const app=el.parentElement; if(!app) return; const A=app.
   if(!r&&!sr_&&S.page==='plop'&&!S.stack.length){ const lc=[...doc.querySelectorAll('.composer')]; for(let i=lc.length-1;i>=0&&!r;i--) r=vis(lc[i]); }
   if(r&&!sr_){ el.style.left=Math.round(r.left+r.width/2-A.left)+'px'; el.style.bottom=Math.round(A.bottom-r.top+12)+'px'; return; }
   let c=sr_; if(!c){ const st=[...SR.querySelectorAll('#mn > .pane:not([data-gone])')].filter(n=>!n.querySelector('.pg-none')).map(vis).filter(Boolean); c=st.length?st[st.length-1]:vis(SR.getElementById('mn')); }
-  if(c){ el.style.left=Math.round(c.left+c.width/2-A.left)+'px'; el.style.bottom='24px'; } else { el.style.left=''; el.style.bottom=''; } }
+  if(c){ el.style.left=Math.round(c.left+c.width/2-A.left)+'px'; const low=vis($('.wtabs')); el.style.bottom=Math.round(sr_?A.bottom-sr_.bottom+20:low?A.bottom-low.top+12:24)+'px'; } else { el.style.left=''; el.style.bottom=''; } }
 
 /* ---------- 동작 ---------- */
 let focusSel=null; function restoreFocus(){ if(!focusSel) return; const el=$(`#mn [data-in="${CSS.escape(focusSel)}"]`); if(el&&SR.activeElement!==el){ el.focus({preventScroll:true}); const v=el.value; el.value=''; el.value=v; } focusSel=null; }
@@ -12436,7 +12437,7 @@ function hpLangLoad(){ if(Date.now()-HP.langAt<60000) return; HP.langAt=Date.now
 function hpLangRow(){ hpLangLoad(); const L=HP.lang; if(!L) return ''; const sel=`<select class="s3sel" data-hp="lang" aria-label="언어">${L.list.map(x=>`<option value="${esc(x.code)}"${x.code===L.code?' selected':''}>${esc(x.name)}</option>`).join('')}<option disabled>──────</option><option value="@ask">다른 언어 부탁하기…</option></select>`;
   return s3r('언어',sel); }
 doc.addEventListener('change',e=>{ const s=e.target; if(!s||!s.matches||!s.matches('#wdS select[data-hp="lang"]')) return; const v=s.value; if(v==='@ask'){ if(HP.lang) s.value=HP.lang.code; try{ window.open(HP_GH+'/issues/new?title='+encodeURIComponent('언어 부탁: '),'_blank','noopener'); }catch(_){} return; } if(HP.lang&&v===HP.lang.code) return; s.disabled=true;
-  fetch(API+'/i18n',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lang:v})}).then(r=>{ if(!r.ok) throw 0; location.reload(); }).catch(()=>{ s.disabled=false; if(HP.lang) s.value=HP.lang.code; wToast('바꾸지 못했어요. 잠시 뒤 다시 골라 주세요'); }); });
+  fetch(API+'/i18n',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lang:v})}).then(r=>{ if(!r.ok) throw 0; try{ sessionStorage.setItem('plopSettingsAt',s3Cur()) }catch(_){} location.reload(); }).catch(()=>{ s.disabled=false; if(HP.lang) s.value=HP.lang.code; wToast('바꾸지 못했어요. 잠시 뒤 다시 골라 주세요'); }); });
 /* 단축키 한 장(?) */
 var HP_KEYS=[['⌘ K','찾기'],['⌘ ,','설정'],['⌘ 0','plop 첫 화면'],['⌘ 1 ~ 4','메모 · 만든 것 · 자동화 · 프로젝트'],['⌘ [','뒤로'],['\\','서랍 접기 · 펴기'],['↑ ↓','목록에서 고르기'],['1 ~ 9','카드 단추 누르기'],['N','새로 맡기기'],['Esc','닫기 · 뒤로'],['⌘ +  ⌘ −','글 크게 · 작게'],['?','이 안내']];
 function hpKeysOpen(){ if(!S.on) return; hpKeysClose(); const w=doc.createElement('div'); w.className='kbh-w'; w.innerHTML=`<div class="kbh" role="dialog" aria-modal="true" aria-label="단축키"><div class="kbh-h"><b>단축키</b><button type="button" class="kbh-x" aria-label="닫기">${ic('x')}</button></div><dl>${HP_KEYS.map(k=>`<div><dt>${k[0].split(/\s{2,}| (?=[⌘←→↑↓])/).map(x=>`<kbd>${esc(x)}</kbd>`).join('')}</dt><dd>${esc(k[1])}</dd></div>`).join('')}</dl></div>`;

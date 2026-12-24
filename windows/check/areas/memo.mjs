@@ -61,6 +61,11 @@ async function writing(t) {
     await t.page.keyboard.type('우유 사기');
     await t.same(() => t.page.inputValue('#memo-new'), '우유 사기', '적는 칸에 써지지 않아요');
   });
+  await t.check('쓰던 메모: 다른 화면에 다녀와도 그대로 남음', async () => {
+    await t.press('#rail ' + does('auto'));
+    await t.press('#rail ' + does('memo'));
+    await t.same(() => t.page.inputValue('#memo-new'), '우유 사기', '쓰던 메모가 사라졌어요');
+  });
   await t.check('메모 적기: Enter 를 누르면 목록에 생기고 plop 의 생각이 적힘', async () => {
     await jot(t, '우유 사기');
     await t.same(() => t.page.inputValue('#memo-new'), '', '담은 뒤에도 글이 남아 있어요');

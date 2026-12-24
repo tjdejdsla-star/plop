@@ -73,7 +73,9 @@ function begin(){
  X.last={p:t?.project||first,id:t?.id||0};
  const back=X.back;X.back=null;   // 창을 줄였다 넓히면 보던 자리로
  if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('');
- if(matchMedia('(pointer:fine)').matches)q('#entry').focus({preventScroll:true})   // 열자마자 쓴다
+ const at=sessionStorage.getItem('plopSettingsAt');sessionStorage.removeItem('plopSettingsAt');   // 언어를 바꾸면 화면을 새로 연다. 보던 설정으로 돌아간다
+ if(at)preferences(at);
+ else if(matchMedia('(pointer:fine)').matches)q('#entry').focus({preventScroll:true})   // 열자마자 쓴다
 }
 function beginKept(){
  const kept=X.index?null:read('index',null);
