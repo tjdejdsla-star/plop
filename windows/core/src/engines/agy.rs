@@ -432,7 +432,8 @@ mod tests {
             assert!(e.agent(&req).is_some());
             let out = e.run(&app, &req, &mut |_| {}, &Stop::default());
             assert!(out.ok() && !out.text.is_empty(), "{out:?}");
-            assert!(e.agent(&req).is_none()); // 다음부터는 곧바로 보통의 길로 간다
+            // 다음부터는 곧바로 보통의 길로 간다. 윈도우의 흉내는 .cmd 라 처음부터 에이전트가 없는 acp 로 간다
+            assert_eq!(e.agent(&req).is_some(), cfg!(windows));
             warm::close(&app);
         }
     }
