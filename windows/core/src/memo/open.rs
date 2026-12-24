@@ -1,11 +1,11 @@
 //! 담은 링크를 열어 제목, 설명, 대표 그림을 채운다. AI 를 부르지 않으므로 AI 가 쉬는 동안에도 메모가 무엇인지 보인다.
 //! (Mac 판은 이것까지 AI 가 읽을 때 함께 한다: server/memo.py ponder)
-use super::link::{self, Kind};
-use super::net::Web;
-use super::read::{self, Page};
 use super::table::{self, LIVE};
 use super::{files, save};
 use crate::prelude::*;
+use crate::reading::link::{self, Kind};
+use crate::reading::net::Web;
+use crate::reading::page::{self, Page};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -18,7 +18,7 @@ pub fn next(s: &Store) -> Option<Row> {
 
 pub fn look(s: &Store, web: &Web, m: &Row) {
     let id = m.i("id");
-    match read::page(web, m.s("url")) {
+    match page::page(web, m.s("url")) {
         Ok(page) => {
             fill(s, m, &page);
             if let Some(at) = &page.picture {

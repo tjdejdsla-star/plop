@@ -1,5 +1,5 @@
 //! 말을 알아보는 자리(server/memo.py note_of·take, server/linkmemo.py is_memo_link): 담아 달라는 말인가, 담을 말은 무엇인가.
-use super::link;
+use crate::reading::link;
 use fancy_regex::Regex;
 use std::sync::LazyLock;
 

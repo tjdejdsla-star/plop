@@ -59,6 +59,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
             prompt += &threads::assign::prior(&app.store, j);
         }
         prompt += &memory::for_work(app, j.s("raw"), threads::job_topic(&app.store, j).as_deref());
+        prompt += &crate::reading::beside(&crate::reading::net::Web::default(), if s.resume { j.s("followup") } else { j.s("raw") });
         let rules = project::note::project(app, j).map(|n| project::rules::own(&n)).unwrap_or_default();
         prompt += &addons::tools_note(&app.store, j.s("raw"), &rules);
         prompt += &gitpr::links::note(app, j, s.resume);

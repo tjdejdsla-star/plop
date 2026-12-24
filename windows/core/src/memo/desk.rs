@@ -1,9 +1,9 @@
 //! 메모를 보는 자리(server/memo.py once·loop): 담은 링크를 열어 보고, AI 에게 따져 보게 하고, 때가 된 것을 꺼내 묻는다.
 //! 스레드를 붙잡아 두지 않는다: 담거나 고쳤을 때(poke)와 때마다(tick) 짧게 띄우고, 볼 것이 없으면 끝난다. 한 번에 하나만 본다.
-use super::net::Web;
 use super::{ask, open, think};
 use crate::pieces::safely;
 use crate::prelude::*;
+use crate::reading::net::Web;
 use parking_lot::Mutex;
 
 /// 켜고 끄기와 횟수. 설정의 memo 에 적은 것만 바뀐다.
@@ -104,7 +104,7 @@ fn step(app: &A) -> bool {
     let desk = app.of::<Desk>();
     if let Some(m) = open::next(&app.store) {
         *desk.busy.lock() = Some(m.i("id"));
-        open::look(&app.store, &Web::new(), &m);
+        open::look(&app.store, &Web::default(), &m);
         return true;
     }
     if let Some(id) = think::next(app) {

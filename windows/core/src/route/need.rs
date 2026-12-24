@@ -145,7 +145,7 @@ pub fn read(w: &Want) -> Need {
         },
         web: says("web") || kind == "research" || guess(kinds.contains(&"research") || WEB_LINK.is_match(body)),
         long: says("long") || kind == "longread" || guess(kinds.contains(&"longread")),
-        see: says("see") || PHOTO.is_match(files),
+        see: says("see") || PHOTO.is_match(files) || crate::reading::any(body),
         hear: says("hear") || VOICE.is_match(files),
         feel: says("feel") || guess(FEEL.is_match(body)),
         risk: says("risk") || guess(RISK.is_match(body)),

@@ -1,9 +1,9 @@
 //! 메모에 적는다(server/linkmemo.py save_memo, server/memo.py capture·adopt_found). 같은 링크는 하나로 모은다.
-use super::link::{self, Kind};
 use super::table::{self, State};
 use super::{files, offers, words};
 use crate::memory;
 use crate::prelude::*;
+use crate::reading::link::{self, Kind};
 
 pub const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요.";
 const NOTHING: &str = "담을 것이 비어 있어요.";

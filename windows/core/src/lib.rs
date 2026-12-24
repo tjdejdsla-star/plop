@@ -61,6 +61,7 @@ pub mod project;
 pub mod prompts;
 pub mod proxy;
 pub mod push;
+pub mod reading;
 pub mod result;
 pub mod route;
 pub mod rules;

@@ -1,4 +1,4 @@
-//! 바깥 글을 받아 오는 손(server/linkmemo.py 의 _host_safe·web_read).
+//! 바깥 글을 받아 오는 손(server/linkmemo.py 의 _host_safe·web_read). 남이 준 주소는 모두 이 손으로만 연다.
 //!
 //! 남이 준 주소를 대신 여는 일이라 안쪽으로는 가지 않는다: 이 PC, 공유기, 같은 망의 다른 컴퓨터, 클라우드가 자기 정보를 두는 자리.
 //! 이름을 먼저 물어 확인하고 나중에 이으면 그 사이 답이 바뀔 수 있어서, 이을 번호를 정하는 그 자리(Names)에서 거른다.
@@ -39,6 +39,15 @@ pub const TEXT: Want = Want {
     accept: "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5",
     most: 1536 * 1024,
     part: true,
+};
+/// 자료를 쪽 안에 통째로 실어 보내는 곳
+pub const LONG: Want = Want { most: 8 * 1024 * 1024, ..TEXT };
+/// 새 글 목록(RSS)
+pub const FEED: Want = Want {
+    types: &["application/rss+xml", "application/xml", "text/xml"],
+    accept: "application/rss+xml,application/xml,*/*;q=0.5",
+    most: 4 * 1024 * 1024,
+    part: false,
 };
 pub const PICTURE: Want = Want { types: &["image/"], accept: "image/webp,image/png,image/jpeg,image/gif", most: 8 * 1024 * 1024, part: false };
 
@@ -161,23 +170,19 @@ pub struct Web {
     wait: Duration,
 }
 
-/// 만드는 동안에만: 바깥 이름을 모두 가짜 웹 서버로 보내 끝까지 눌러 본다. 배포판에는 들어가지 않는다.
-#[cfg(debug_assertions)]
+/// 눌러 보는 점검이 가짜 웹 서버를 두는 문. 번호만 받아 이 컴퓨터 밖으로는 돌릴 수 없다.
 fn stand_in() -> Option<SocketAddr> {
-    std::env::var("PLOP_FAKE_WEB").ok()?.parse().ok()
+    Some(([127, 0, 0, 1], std::env::var("PLOP_FAKE_WEB").ok()?.parse().ok()?).into())
 }
 
-#[cfg(not(debug_assertions))]
-fn stand_in() -> Option<SocketAddr> {
-    None
+impl Default for Web {
+    fn default() -> Web {
+        Web::to(stand_in())
+    }
 }
 
 impl Web {
-    pub fn new() -> Web {
-        Web::to(stand_in())
-    }
-
-    pub(super) fn to(stand_in: Option<SocketAddr>) -> Web {
+    pub(crate) fn to(stand_in: Option<SocketAddr>) -> Web {
         let config = Config::builder()
             .http_status_as_error(false)
             .proxy(None) // 거쳐 가는 곳이 대신 이으면 어디로 이었는지 볼 수 없다
@@ -192,7 +197,7 @@ impl Web {
     }
 
     #[cfg(test)]
-    pub(super) fn within(mut self, wait: Duration) -> Web {
+    pub(crate) fn within(mut self, wait: Duration) -> Web {
         self.wait = wait;
         self
     }
