@@ -8,6 +8,7 @@ use crate::threads::{job_topic, who};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// 글에 낱말이 몇 개 들었나.
 fn score(text: &str, words: &[String]) -> usize {
@@ -46,7 +47,7 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
         if r.b("summary") {
             d["summary"] = json!(head(r.s("summary"), 160));
         }
-        if let Some(project) = job_topic(s, r).or(r.os("cat").map(String::from)).filter(|p| !p.is_empty()) {
+        if let Some(project) = project(s, r) {
             d["project"] = json!(project);
         }
         who::fill(&mut d, &who::meta(r));
@@ -61,6 +62,19 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
     let mut out = answer(hits.iter().take(limit).map(item).collect(), hits.len(), &words);
     out["when"] = json!(ask.when);
     out
+}
+
+/// 찾은 파일이 어느 일의 결과이면 그 일의 프로젝트.
+pub fn owner(s: &Store, file: &Path) -> Option<String> {
+    let name = file.file_name()?.to_string_lossy();
+    s.q("SELECT id,path,topic,cat FROM jobs WHERE path LIKE ? ORDER BY id DESC LIMIT 5", [format!("%{name}")])
+        .iter()
+        .find(|j| result_file(j.s("path")).is_some_and(|f| f.path == file))
+        .and_then(|j| project(s, j))
+}
+
+fn project(s: &Store, j: &Row) -> Option<String> {
+    job_topic(s, j).or(j.os("cat").map(String::from)).filter(|p| !p.is_empty())
 }
 
 /// 나눈 대화.
@@ -108,6 +122,9 @@ pub fn notes(s: &Store, ask: &Ask, limit: usize) -> Value {
         .into_iter()
         .take(limit)
         .map(|(_, at, mut d)| {
+            if let Some(m) = (d["kind"] == "memo").then(|| s.one("SELECT * FROM memos WHERE id=?", [d["id"].as_i64()])).flatten() {
+                d["memo"] = crate::memo::public(s, &m, false);
+            }
             if at > 0.0 {
                 d["at"] = json!(at as i64);
                 d["day"] = json!(day_text(at));

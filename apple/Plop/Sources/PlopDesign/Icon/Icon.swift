@@ -5,7 +5,7 @@ import SwiftUI
 public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 큰 자리
     case plop = "own.plop", project = "folder", work = "own.work", memo = "note.text"
-    case made = "shippingbox", auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
+    case made = "shippingbox", cube, auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
     // 여닫고 옮기기
     case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus, minus

@@ -5,7 +5,7 @@ import PlopStore
 
 /// 찾은 것 하나. 어디서 왔든 같은 꼴로 놓고, 화살표가 이것을 하나씩 짚는다.
 struct Match: Identifiable, Equatable {
-    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), photo(Media, Icon), engine(AI), project(String) }
+    enum Look: Equatable { case mark(PlopDesign.Mark?), icon(Icon), engine(AI), project(String) }
     enum Deed: Equatable {
         case go(Place)
         /// 다른 앱의 대화를 스레드로 가져온다.
@@ -143,7 +143,7 @@ enum Matches {
     }
 
     static func memo(_ memo: Memo) -> Match {
-        Match(id: "memo:\(memo.id)", title: memo.title, sub: memo.from, look: .icon(.memo), deed: .go(.memo(memo.id)))
+        Match(id: "memo:\(memo.id)", title: memo.title, sub: memo.from, look: .icon(.text), deed: .go(.memo(memo.id)))
     }
 
     static func booking(_ one: Booking) -> Match {
@@ -174,12 +174,12 @@ enum Matches {
         let icon: Icon =
             switch one.kind {
             case .talk: .talk
-            case .file, .photo: FileKind(one.title).icon
-            case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : .memo
+            case .file, .photo: Taste.isMac ? .cube : .file
+            case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : (Taste.isMac ? .memo : .text)
             }
         return Match(
             id: one.id, title: one.title, model: one.worker?.codex.map(codex), sub: Taste.isMac ? one.line : under(one), note: one.at.map { Moment.ago($0) },
-            look: one.thumb.map { .photo($0, icon) } ?? .icon(icon), deed: .go(place ?? .record))
+            look: .icon(icon), deed: .go(place ?? .record), side: one.project)
     }
 
     /// 색 점이 없는 줄은 모델 앞에 이름도 적는다.
@@ -190,7 +190,8 @@ enum Matches {
         switch one.kind {
         case .talk: one.at.map { Moment.stamp($0) } ?? one.line
         case .plop where one.memo == nil: [one.project, one.at.map { Moment.date($0) }].compactMap(\.self).joined(separator: " · ")
-        default: one.line
+        case .plop, .note: one.note?.from ?? one.line
+        case .file, .photo: one.project ?? one.line
         }
     }
 

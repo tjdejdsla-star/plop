@@ -211,8 +211,6 @@ private struct MatchFace: View {
         case .icon(let icon): Glyph(icon, 18).foregroundStyle(Tone.muted)
         case .project(let name): ProjectMark(name, 18).foregroundStyle(Tone.muted)
         case .engine(let ai): EngineDot(ai.dot, side: 8)
-        case .photo(let media, _):
-            Photo(media.path, width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot, words: hit.title).clipShape(RoundedRectangle(cornerRadius: 4))
         }
     }
 }

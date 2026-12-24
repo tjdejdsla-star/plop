@@ -60,7 +60,7 @@ private let rows: JSON = [
         "where": "plop",
         "items": [["id": 7, "title": "숙소 견적", "summary": "세 곳을 견줬어요", "thread": 4, "project": "제주 사흘", "ai": "codex", "model": "GPT-5.6"]],
         "talk": [["id": 31, "text": "숙소는 역에서 가까운 데로", "thread": 4]],
-        "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때"]],
+        "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때", "memo": ["id": 9, "title": "숙소 고를 때", "kind": "youtube"]]],
     ]
 
     @Test func near_things_show_at_once_and_the_rest_follow() async throws {
@@ -74,7 +74,7 @@ private let rows: JSON = [
         let talk = try #require(plop.search.results.first { $0.kind == .talk })
         #expect(talk.thread == 4 && talk.talk == 31)
         let work = try #require(plop.search.results.first { $0.job == 7 })
-        #expect(plop.search.results.contains { $0.memo == 9 } && work.project == "제주 사흘" && work.worker?.codex == "GPT-5.6")
+        #expect(plop.search.results.contains { $0.memo == 9 && $0.note?.kind == .youtube } && work.project == "제주 사흘" && work.worker?.codex == "GPT-5.6")
     }
 
     @Test func a_feature_of_mine_is_found_by_its_name() async throws {

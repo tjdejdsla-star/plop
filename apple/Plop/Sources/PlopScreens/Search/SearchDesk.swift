@@ -275,7 +275,6 @@ private struct HitRow: View {
         switch hit.look {
         case .mark(let mark): mark
         case .icon(let icon): Glyph(icon, 13).foregroundStyle(Tone.muted)
-        case .photo(let media, _): Photo(media.path, width: 18, height: 18, words: hit.title).clipShape(RoundedRectangle(cornerRadius: 4))
         case .engine(let ai): EngineDot(ai.dot, side: 7)
         case .project(let name): ProjectMark(name, 13).foregroundStyle(Tone.muted)
         }
