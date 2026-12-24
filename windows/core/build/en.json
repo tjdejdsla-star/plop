@@ -1130,6 +1130,9 @@
   "답이 없어 내렸어요": "Closed without an answer",
   "하지 않기로 했어요": "Chose not to do it",
   "일로 나뉘지 않음": "it wasn’t turned into a task",
+  "막아 둔 일이에요.": "This is blocked.",
+  "{1} (내 기능 '{2}'의 규칙)": "{1} (rule from your add-on “{2}”)",
+  "내 기능의 규칙": "Add-on rule",
   "이 PC 의 브라우저로 열어요:": "Opens in this PC’s browser:",
   "이 Mac 의 브라우저로 열어요:": "Opens in this Mac’s browser:"
 }

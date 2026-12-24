@@ -68,6 +68,12 @@ pub fn root() -> PathBuf {
     std::env::var_os("PLOP_SITE_ROOT").map_or_else(|| conf::work_dir().join("plop-sites"), PathBuf::from)
 }
 
+/// 지금 있는 작업 자리의 폴더들(<root>/<일 번호>/<이름>).
+pub fn places() -> std::collections::HashSet<PathBuf> {
+    let inside = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+    inside(root()).flat_map(inside).collect()
+}
+
 /// 단추를 고를 때 보는 것.
 #[derive(Clone, Default)]
 pub struct Mark {

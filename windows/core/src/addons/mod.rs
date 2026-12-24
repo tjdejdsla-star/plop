@@ -7,6 +7,7 @@
 //!   ask     "주간회의 정리해 줘"처럼 부르면 지금 한 번
 //!   tool    켜 둔 도구를 일하는 AI 에게 알리기
 //!   keys    찾기 창에 더하는 명령과 단축키
+//!   hook    일이 시작하고 끝날 때, 물을 때, 도구를 쓰기 전에 끼어들기
 //!   plan    "…하는 에이전트 만들어 줘" → 제안 한 장 → 붙이기
 //!   edit    말 한 줄로 고치기
 //!   trial   저장하거나 알리지 않고 한 번 해 보기
@@ -19,6 +20,7 @@ mod book;
 mod card;
 mod desk;
 mod edit;
+mod hook;
 mod keys;
 mod pages;
 mod plan;
@@ -36,6 +38,7 @@ pub use ask::at_once;
 pub use book::{commands, fits_id, get, last_key, load, root, Addon};
 pub use card::{clean as clean_card, is_day, today as clean_today};
 pub use desk::{delete, purge, trash, update};
+pub use hook::{rule, start_note};
 pub use keys::palette;
 pub use plan::{heard, needs, tables, THREADS};
 pub use tool::{list as tools, note as tools_note};
@@ -46,6 +49,8 @@ pub use trial::trial;
 struct Live {
     /// 지금 도는 기능
     busy: Mutex<HashSet<String>>,
+    /// 끼어들 자리를 어디까지 보았나
+    seen: Mutex<Option<hook::Seen>>,
 }
 
 /// 시험할 때는 스스로 돌지 않는다.
@@ -63,5 +68,16 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("addons".into(), book::shown(app));
 }
 
-pub const PIECE: Piece =
-    Piece { name: "addons", also: &[("addonplan", 1)], routes: pages::routes, state, start: plan::recover, every: 60, tick, ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "addons",
+    also: &[("addonplan", 1)],
+    routes: pages::routes,
+    state,
+    start: plan::recover,
+    every: 60,
+    tick,
+    finished: hook::finished,
+    ..Piece::NONE
+};
+/// 새로 생긴 카드와 말, 작업 자리를 보고 그때 도는 기능을 돌린다.
+pub const HOOKS: Piece = Piece { name: "addon-hooks", every: 10, tick: hook::watch, ..Piece::NONE };

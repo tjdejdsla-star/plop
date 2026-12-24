@@ -48,15 +48,18 @@ pub(super) fn is_turn(s: &Store, a: &Addon, at: f64) -> bool {
 
 /// 뒤에서 돌린다. 이미 도는 중이면 false.
 pub fn start(app: &A, a: Addon, by_hand: bool) -> bool {
+    alone(app, a, move |app, a| once(&app.store, a, by_hand, &|a, prompt| think(app, a, prompt)))
+}
+
+/// 한 기능은 한 번에 하나만 돈다.
+fn alone(app: &A, a: Addon, f: impl FnOnce(&A, &Addon) + Send + 'static) -> bool {
     if !app.of::<Live>().busy.lock().insert(a.id.clone()) {
         return false;
     }
     app.store.changed();
     let app = app.clone();
     App::thread("addon", move || {
-        crate::pieces::safely("addons", "내 기능 돌리기", || {
-            once(&app.store, &a, by_hand, &|a, prompt| think(&app, a, prompt));
-        });
+        crate::pieces::safely("addons", "내 기능 돌리기", || f(&app, &a));
         app.of::<Live>().busy.lock().remove(&a.id);
         app.store.changed();
     });
@@ -85,20 +88,7 @@ fn each(s: &Store, a: &Addon, by_hand: bool, ask: Ask, n: &mut usize) -> Result<
     let (items, word) = items(s, a, by_hand)?;
     says.extend(word.map(|w| (w, Value::Null)));
     for item in items.iter().filter(|i| by_hand || !done.contains(&key_of(i))).take(ITEMS) {
-        let result = object(&ask(a, &prompt(a, item))?).ok_or("AI 의 답에서 JSON 을 찾지 못했어요")?;
-        let out = if truthy(&a.conf["apply"]) {
-            let given = json!({"item": item, "result": result, "manual": by_hand}).to_string();
-            let out = command(a, &a.conf["apply"], Some(&given), by_hand)?;
-            if out["ok"] == false {
-                return Err(Some(st(&out["error"])).filter(|e| !e.is_empty()).unwrap_or("반영하지 못했어요").into());
-            }
-            out
-        } else {
-            result
-        };
-        if !st(&out["say"]).trim().is_empty() {
-            says.push((st(&out["say"]).into(), card::clean(&out["card"])));
-        }
+        says.extend(one(a, item, json!({"manual": by_hand}), ask)?);
         mark(s, &a.id, key_of(item));
         *n += 1;
     }
@@ -107,6 +97,50 @@ fn each(s: &Store, a: &Addon, by_hand: bool, ask: Ask, n: &mut usize) -> Result<
     }
     says.into_iter().for_each(|(text, card)| tell(s, a, &text, "report", card));
     Ok(())
+}
+
+/// 자료 하나를 AI 에게 맡기고 반영한다 → 알릴 말과 카드. more 는 반영하는 명령에 함께 줄 칸.
+fn one(a: &Addon, item: &Value, more: Value, ask: Ask) -> Result<Option<(String, Value)>, String> {
+    let mut out = object(&ask(a, &prompt(a, item))?).ok_or("AI 의 답에서 JSON 을 찾지 못했어요")?;
+    if truthy(&a.conf["apply"]) {
+        let mut given = more;
+        (given["item"], given["result"]) = (item.clone(), out);
+        out = command(a, &a.conf["apply"], Some(&given.to_string()), given["manual"] == true)?;
+        if out["ok"] == false {
+            return Err(Some(st(&out["error"])).filter(|e| !e.is_empty()).unwrap_or("반영하지 못했어요").into());
+        }
+    }
+    let say = st(&out["say"]).trim();
+    Ok((!say.is_empty()).then(|| (say.to_string(), card::clean(&out["card"]))))
+}
+
+/// 끼어드는 때(hook.rs)에 한 차례. 이미 도는 중이면 지나간다. name 은 그때의 이름.
+pub(super) fn on_event(app: &A, a: Addon, event: &'static str, name: &str, info: &Value) {
+    let guide = format!("사건: {name}. 이 사건에 맞는 일을 하고, 알릴 것이 없으면 say 를 빈 글로 둬요.");
+    let item = json!({"key": format!("{event}:{}", info["id"]), "title": a.name, "text": head(&info.to_string(), 6000), "guide": guide});
+    let note = format!("{name} 때 한 번");
+    alone(app, a, move |app, a| {
+        let (s, key) = (&app.store, book::last_key(&a.id));
+        let got = one(a, &item, json!({"manual": false, "event": event}), &|a, prompt| think(app, a, prompt));
+        // 정해진 때의 "안 되면 다시"는 건드리지 않는다
+        let mut last = s.get(&key).as_object().cloned().unwrap_or_default();
+        let note = got.as_ref().err().map_or(note, |why| head(why, 240));
+        last.extend([("at".to_string(), json!(now())), ("ok".into(), json!(got.is_ok())), ("note".into(), json!(note))]);
+        s.set(&key, Value::Object(last));
+        if let Ok(Some((text, card))) = got {
+            tell(s, a, &text, "report", card);
+        }
+    });
+}
+
+/// 답을 읽지 않는 명령 하나(작업 자리).
+pub(super) fn bare(a: &Addon, spec: &Value, input: &str) -> Result<(), String> {
+    let got = spawn(a, spec, Some(input), false)?;
+    if got.ok() {
+        Ok(())
+    } else {
+        Err(head(&one_line(&got.err), 160))
+    }
 }
 
 /// 이번에 다룰 자료와, 가져오기가 스스로 하는 말.
@@ -200,8 +234,8 @@ pub(super) fn think(app: &A, a: &Addon, prompt: &str) -> Result<String, String> 
     Err(why)
 }
 
-/// 기능이 적어 둔 명령 하나를 돌려 표준 출력의 JSON 을 받는다.
-fn command(a: &Addon, spec: &Value, input: Option<&str>, by_hand: bool) -> Result<Value, String> {
+/// 기능이 적어 둔 명령 하나를 돌린다.
+fn spawn(a: &Addon, spec: &Value, input: Option<&str>, by_hand: bool) -> Result<proc::Output, String> {
     let words: Vec<&str> = spec["cmd"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let [program, rest @ ..] = &words[..] else { return Err("cmd 는 글 목록이어야 해요".into()) };
     let mut cmd = Command::new(program_of(program)?);
@@ -210,7 +244,12 @@ fn command(a: &Addon, spec: &Value, input: Option<&str>, by_hand: bool) -> Resul
     cmd.current_dir(if cwd.is_empty() { a.dir.clone() } else { PathBuf::from(home_path(cwd)) });
     cmd.env("PLOP_ADDON", &a.id).env("PLOP_MANUAL", if by_hand { "1" } else { "0" }).env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
     let limit = Some(int(&spec["timeout"])).filter(|n| *n > 0).unwrap_or(300) as u64;
-    let got = proc::output(&mut cmd, input.map(str::as_bytes), Duration::from_secs(limit)).map_err(|e| format!("명령을 돌리지 못했어요: {e}"))?;
+    proc::output(&mut cmd, input.map(str::as_bytes), Duration::from_secs(limit)).map_err(|e| format!("명령을 돌리지 못했어요: {e}"))
+}
+
+/// 명령을 돌려 표준 출력의 JSON 을 받는다.
+fn command(a: &Addon, spec: &Value, input: Option<&str>, by_hand: bool) -> Result<Value, String> {
+    let got = spawn(a, spec, input, by_hand)?;
     let lines: Vec<&str> = got.out.trim().lines().collect();
     if !got.ok() {
         let said = lines.last().and_then(|l| object(l)).map(|v| st(&v["error"]).to_string()).filter(|e| !e.is_empty());
