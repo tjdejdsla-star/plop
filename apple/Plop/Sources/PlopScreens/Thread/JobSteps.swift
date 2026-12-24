@@ -115,7 +115,7 @@ private struct StageRow: View {
             StageSign(state: stage.state).frame(width: 16)
             VStack(alignment: .leading, spacing: 3) {
                 Text(stage.title).type(.plain, isNow ? .semibold : .regular).foregroundStyle(stage.state == .ahead ? Tone.faint : Tone.strong)
-                if isNow, !isOpen, let line = stage.error ?? stage.notes.last?.text ?? now { Text(line).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
+                if isNow, !isOpen, let line = stage.error ?? stage.notes.last?.text ?? now { Text(line).lineSpacing(0).type(.sub).foregroundStyle(Tone.faint).transition(.opacity) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)

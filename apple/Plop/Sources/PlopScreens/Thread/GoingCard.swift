@@ -53,7 +53,7 @@ struct GoingCard: View {
             Button { go(.job(job)) } label: {
                 HStack(spacing: 10) {
                     sign
-                    Text(line ?? title).type(15, .medium).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
+                    Text(state == .mine ? say("답을 기다려요") : line ?? title).type(15, .medium).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
                     if steps.count > 1 { Text("\(min(done + 1, steps.count))/\(steps.count)").type(13).monospacedDigit().foregroundStyle(Tone.muted) }
                 }
                 .contentShape(Rectangle())
@@ -64,6 +64,15 @@ struct GoingCard: View {
         .help(title)
         .contextMenu { MenuLines(groups) }
         .accessibilityHint(say("과정을 펼쳐 봐요"))
+    }
+
+    @ViewBuilder private var sign: some View {
+        switch state {
+        case .going: PlopDesign.Mark.running
+        case .mine: PlopDesign.Mark.turn
+        case .failed: Glyph(.info, 13, .medium).foregroundStyle(Tone.strong).frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
+        case .queued, .rest: PlopDesign.Mark.waiting
+        }
     }
     #else
     var body: some View {
@@ -125,7 +134,7 @@ struct GoingCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(step.title).type(.sub, isNow ? .semibold : .regular)
                     .foregroundStyle(isNow ? Tone.strong : step.state == .done ? Tone.faint : Tone.trace)
-                if isNow, let line, line != step.title { Text(line).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(2) }
+                if isNow, let line, line != step.title { Text(line).lineSpacing(0).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
