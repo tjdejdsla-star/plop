@@ -7993,7 +7993,10 @@ function SVOL_OK4(v){ return SVOL_OK(v)||v==='high' }
 var SVOL={off:0,low:.45,mid:1,high:1.5}, HMUL={off:0,low:.8,mid:1};
 var AC=null, sMain=null, sAny=0, sHeard=-1e9, sSleepT=0, sGap={}, sLog=[], sBufCache={}, sBufN=0, sDripN=0;
 function sndSave(){ try{ localStorage.setItem('plop9snd',JSON.stringify(SN)) }catch(e){} }
-function sCtx(){ if(AC) return AC; var C=window.AudioContext||window.webkitAudioContext; if(!C) return null;
+/* 소리 장치를 처음 찾는 일은 바쁜 컴퓨터에서 몇 초씩 화면을 멈춘다. 화면 밖에서 먼저 찾아 두고, 그때까지는 소리 없이 움직인다 */
+var sFound=false;
+(function(){ var md=navigator.mediaDevices, ok=function(){ sFound=true }; if(!md||!md.enumerateDevices) return ok(); try{ md.enumerateDevices().then(ok,ok) }catch(e){ ok() } })();
+function sCtx(){ if(AC) return AC; if(!sFound) return null; var C=window.AudioContext||window.webkitAudioContext; if(!C) return null;
   try{ AC=new C({latencyHint:'interactive'}) }catch(e){ try{ AC=new C() }catch(e2){ AC=null; return null } }
   sMain=AC.createGain(); sMain.gain.value=SVOL[SN.s]*(sNightNow()?SNIGHT.g:1); setTimeout(function(){ sC5Load(AC) },0);
   /* 21판 마감 (플롭 고치기 158): 100Hz 아래를 걷어 내고(울림만 남고 웅웅거림은 없게), 밤에는 4kHz 위를 3dB 낮추고, 마지막에 리미터로 여러 소리가 겹쳐도 뭉개지지 않게. 네이티브 PlopFeel 도 같은 숫자 */
