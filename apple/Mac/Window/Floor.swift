@@ -148,9 +148,10 @@ extension Studio {
 
     /// 대화에서 결과를 누르면 그 위에 또 열지 않고, 살펴보기가 보여 주는 것을 그 결과로 바꾼다.
     func look(at place: Place, _ plop: Plop) -> Bool {
-        guard case .result(let job) = place, isAtDesk else { return false }
+        guard isAtDesk, let now = subject(plop) else { return false }
+        guard case .result(let job) = place else { return room != nil && place.isBeside && beside(place, now) }
         if let room {
-            guard let row = plop.threads.board.rooms[room]?.first(where: { $0.job == job }) else { return false }
+            guard let row = plop.threads.board.rooms[room]?.first(where: { $0.job == job }) else { return beside(place, now) }
             aside.pick(row.id, in: room)
         }
         guard let id = subject(plop) else { return false }
@@ -158,6 +159,13 @@ extension Studio {
         aside.pick(.preview, id)
         unfoldAside()
         keep()
+        return true
+    }
+
+    /// 방에는 제 스레드가 없어, 지금 살펴보는 스레드의 것 위에 연다.
+    private func beside(_ place: Place, _ thread: Int) -> Bool {
+        aside.open(place, thread, isDeeper: false)
+        unfoldAside()
         return true
     }
 
