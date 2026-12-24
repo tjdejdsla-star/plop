@@ -19,7 +19,7 @@ struct NewsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
-            Button(action: toggle) { face }.buttonStyle(DimStyle())
+            Button(action: toggle) { face }.buttonStyle(DimStyle()).feel(open)
             if open { inside.padding(.leading, PlopDesign.Mark.slot + Space.small) }
         }
         .padding(.horizontal, Space.medium)

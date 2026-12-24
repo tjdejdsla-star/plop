@@ -13,10 +13,11 @@ struct SaveLine: View {
     @State private var file: SavedFile?
     @State private var problem: String?
     @Environment(Plop.self) private var plop
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { Task { await fetch() } } label: { face }
+            Button { thud(); Task { await fetch() } } label: { face }
                 .buttonStyle(DimStyle())
                 .disabled(isFetching)
                 .accessibilityLabel(say("\(show.title) 내려받기"))

@@ -20,6 +20,7 @@ struct BubbleWords: View {
                     Text(isWhole ? say("접기") : say("더 보기")).type(.sub, .semibold).foregroundStyle(Tone.muted).frame(minHeight: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .feel(isWhole)
             }
         }
     }

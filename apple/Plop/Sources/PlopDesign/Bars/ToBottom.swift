@@ -25,6 +25,7 @@ private struct ToBottom: ViewModifier {
     @State private var held = Held()
     @Environment(\.readingSpot) private var spot
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.thud) private var thud
 
     func body(content: Content) -> some View {
         content
@@ -75,7 +76,10 @@ private struct ToBottom: ViewModifier {
     }
 
     private var button: some View {
-        Button { goDown(pick(0.22, 0.25)) } label: {
+        Button {
+            thud()
+            goDown(pick(0.22, 0.25))
+        } label: {
             #if os(iOS)
             Glyph(.bottom, 15, .semibold).foregroundStyle(Tone.strong).frame(width: 40, height: 40).glass(Circle(), interactive: true)
                 .overlay(alignment: .topTrailing) {

@@ -105,6 +105,7 @@ struct SoundStage: View {
     let ending: String?
     @Environment(Plop.self) private var plop
     @State private var deck = Deck()
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(spacing: 22) {
@@ -131,6 +132,7 @@ struct SoundStage: View {
             .padding(.horizontal, 32)
             if deck.isLost { Text(say("재생하지 못했어요")).type(.sub).foregroundStyle(Tone.muted) }
             Button {
+                thud()
                 Task {
                     await deck.load(media, from: plop.media)
                     deck.toggle()

@@ -317,6 +317,7 @@ struct Fold<Inside: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(DimStyle())
+            .feel(open)
             if open { inside.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14).transition(.opacity) }
         }
     }

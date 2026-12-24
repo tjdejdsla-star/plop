@@ -10,12 +10,13 @@ struct ChoiceRows: View {
     let counts: Bool
     let press: (Need.Act) -> Void
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(acts.enumerated()), id: \.element.id) { i, act in
                 HStack(spacing: Space.small) {
-                    Button { press(act) } label: { face(act, i) }.buttonStyle(ChoiceStyle())
+                    Button { thud(); press(act) } label: { face(act, i) }.buttonStyle(ChoiceStyle())
                     if let job = act.job {
                         // 고르면 그 안이 바로 원본에 들어간다. 고르기 앞에 열어 볼 수 있어야 한다
                         Quiet(say("결과 보기"), .next) { go(.result(job)) }.accessibilityLabel(say("\(act.label)의 결과 보기")).padding(.trailing, 10)
@@ -63,6 +64,7 @@ struct WriteRow: View {
     let hint: String
     let send: (String) -> Void
     @State private var text = ""
+    @Environment(\.thud) private var thud
 
     var body: some View {
         let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -90,6 +92,7 @@ struct WriteRow: View {
     private func run() {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
+        thud()
         send(said)
         text = ""
     }

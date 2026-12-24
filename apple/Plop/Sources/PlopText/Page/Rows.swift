@@ -1,3 +1,4 @@
+import PlopDesign
 import SwiftUI
 
 extension EnvironmentValues {
@@ -119,6 +120,7 @@ struct FoldHead: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .feel(isOpen)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(isOpen ? Words.opened : Words.folded)
     }

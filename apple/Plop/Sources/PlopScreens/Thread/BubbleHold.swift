@@ -16,6 +16,7 @@ struct BubbleHold<Content: View>: View {
     @State private var isOver = false
     @State private var isMoving = false
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         #if os(macOS)
@@ -49,7 +50,7 @@ struct BubbleHold<Content: View>: View {
     }
 
     private var groups: [[MenuItem]] {
-        [BubbleHand.words(words, plop, go) { hand.cite(words) }, [MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) }] + (said.isMine ? mine : theirs)]
+        [BubbleHand.words(words, plop, go, thud) { hand.cite(words) }, [MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) }] + (said.isMine ? mine : theirs)]
     }
 
     private var mine: [MenuItem] {
@@ -152,9 +153,9 @@ struct BubbleHand {
     private var pen: Pen { plop.pens[.thread(chat.id)] }
 
     /// 어느 말풍선에나 있는 셋. Mac 은 글을 바로 끌어 고를 수 있어 앞의 것이 없다.
-    static func words(_ text: @autoclosure @escaping () -> String, _ plop: Plop, _ go: Go, cite: @escaping () -> Void) -> [MenuItem] {
+    static func words(_ text: @autoclosure @escaping () -> String, _ plop: Plop, _ go: Go, _ thud: Thud, cite: @escaping () -> Void) -> [MenuItem] {
         (isMac ? [] : [MenuItem(say("텍스트 선택"), .cursor) { go(.words(text())) }])
-            + [MenuItem(say("복사"), .copy) { copy(text(), plop) }, MenuItem(say("답장"), .answer, action: cite)]
+            + [MenuItem(say("복사"), .copy) { thud(); copy(text(), plop) }, MenuItem(say("답장"), .answer) { thud(); cite() }]
     }
 
     static func copy(_ text: String, _ plop: Plop, saying words: String = say("복사했어요")) {

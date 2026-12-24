@@ -1,3 +1,4 @@
+import PlopDesign
 import SwiftUI
 
 /// 바뀐 파일과 줄. 색 없이 짙기로만 가른다: 더한 줄은 짙은 바탕, 뺀 줄은 흐리게 긋기.
@@ -217,6 +218,7 @@ private struct FileHead: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .feel(isOpen)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([file.name, badge, file.added + file.removed > 0 ? Words.counts(file.added, file.removed) : nil].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits([.isHeader, .isButton])

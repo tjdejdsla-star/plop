@@ -22,6 +22,7 @@ struct Quiet: View {
     private let icon: Icon?
     private let isOpen: Bool
     private let action: () -> Void
+    @Environment(\.thud) private var thud
 
     init(_ title: String, _ icon: Icon? = nil, isOpen: Bool = false, action: @escaping () -> Void) {
         self.title = title
@@ -31,7 +32,7 @@ struct Quiet: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button { thud(); action() } label: {
             HStack(spacing: 5) {
                 Text(title).type(.aside, .medium).multilineTextAlignment(.leading)
                 if let icon { Glyph(icon, 9.5, .semibold).rotationEffect(.degrees(isOpen ? 180 : 0)) }
@@ -49,6 +50,7 @@ struct Quiet: View {
 struct CloseButton: View {
     private let label: String
     private let action: () -> Void
+    @Environment(\.thud) private var thud
 
     init(_ label: String, action: @escaping () -> Void) {
         self.label = label
@@ -56,7 +58,7 @@ struct CloseButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button { thud(); action() } label: {
             Glyph(.close, 12, .semibold).foregroundStyle(CardInk.mute)
                 .frame(width: 28, height: 28)
                 .glass(Circle(), interactive: true)

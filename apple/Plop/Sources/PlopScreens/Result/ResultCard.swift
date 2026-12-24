@@ -343,6 +343,7 @@ private struct ResultFoot: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .feel(open)
         .disabled(!opens)
         .accessibilityHint(opens ? say("어떻게 했는지 펼쳐요") : "")
     }
