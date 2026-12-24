@@ -40,7 +40,7 @@ private struct HomePulse: View {
     }
 }
 
-private extension Job {
+extension Job {
     var isRunning: Bool { if case .working = phase { true } else { false } }
 }
 

@@ -9,6 +9,8 @@ struct Pager: UIViewControllerRepresentable {
     /// 아래 탭이 안전한 자리 위로 차지하는 높이.
     let room: CGFloat
     let slide: Slide
+    /// 서랍에서 고른 화면이 이 자리를 차지하고 있다.
+    let isStowed: Bool
     let pick: (Paths.Tab) -> Void
     /// 한 번만 부른다. 그 뒤로 화면은 스스로 바뀐다.
     let page: (Paths.Tab) -> AnyView
@@ -20,6 +22,7 @@ struct Pager: UIViewControllerRepresentable {
     func updateUIViewController(_ pager: PagerController, context: Context) {
         if pager.additionalSafeAreaInsets.bottom != room { pager.additionalSafeAreaInsets.bottom = room }
         pager.show(chosen, isCalm: context.environment.accessibilityReduceMotion || slide.isCovered)
+        pager.stow(isStowed)
     }
 }
 
@@ -35,10 +38,8 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
     private var shown: Paths.Tab
     /// 몇 번째 옮김인지. 옮기던 중에 다시 옮기면 앞의 것은 뒷정리를 하지 않는다.
     private var turn = 0
+    private var isStowed = false
     private var pull: (neighbor: Paths.Tab, from: CGFloat)?
-
-    /// 서랍을 여는 손짓이 시작되는 왼쪽 자리. 화면 너비에 대한 비율이다.
-    private static let drawerSide: CGFloat = 0.36
 
     init(first: Paths.Tab, slide: Slide, pick: @escaping (Paths.Tab) -> Void, page: @escaping (Paths.Tab) -> AnyView) {
         (self.slide, self.pick, self.page) = (slide, pick, page)
@@ -74,7 +75,15 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         guard tab != shown else { return }
         line(up: tab)
         shown = tab
-        settle(speed: 0, isCalm: isCalm)
+        settle(speed: 0, isCalm: isCalm || isStowed)
+    }
+
+    /// 다른 화면이 이 자리에 놓여 있는 동안은 치워 둔다. 보이지 않는 물방울과 쓰는 칸이 함께 돌지 않는다.
+    func stow(_ isStowed: Bool) {
+        guard self.isStowed != isStowed else { return }
+        self.isStowed = isStowed
+        loadViewIfNeeded()
+        if isStowed { detach(shown) } else { attach(shown) }
     }
 
     // MARK: 띠
@@ -149,21 +158,9 @@ final class PagerController: UIViewController, UIGestureRecognizerDelegate {
         guard let pan = gesture as? UIPanGestureRecognizer, slots.count == 1 else { return false }
         let speed = pan.velocity(in: view), start = pan.location(in: view)
         guard abs(speed.x) > abs(speed.y) * 1.3, shown.beside(speed.x < 0) != nil else { return false }
-        if speed.x > 0, start.x < width * Self.drawerSide { return false }
-        return !isHeld(at: start, rightward: speed.x > 0)
-    }
-
-    /// 손가락 밑에 스스로 옆으로 움직이는 것이 있는지.
-    private func isHeld(at point: CGPoint, rightward: Bool) -> Bool {
-        var under = view.hitTest(point, with: nil)
-        while let one = under, one !== view {
-            if let roll = one as? UIScrollView, roll.contentSize.width > roll.bounds.width + 1 {
-                let isAtEnd = rightward ? roll.contentOffset.x <= 0 : roll.contentOffset.x >= roll.contentSize.width - roll.bounds.width
-                if !isAtEnd { return true }
-            }
-            under = one.superview
-        }
-        return hosts[shown]?.view.hasWall(at: point, from: view) == true
+        // 왼쪽에서 오른쪽으로 미는 것은 서랍의 손짓이다
+        if speed.x > 0, start.x < width * DrawerPan.side { return false }
+        return !view.holdsSide(at: start, rightward: speed.x > 0)
     }
 
     @objc private func drag(_ pan: UIPanGestureRecognizer) {
@@ -203,13 +200,5 @@ extension Paths.Tab {
     func beside(_ right: Bool) -> Paths.Tab? {
         let spot = order + (right ? 1 : -1)
         return Self.allCases.indices.contains(spot) ? Self.allCases[spot] : nil
-    }
-}
-
-private extension UIView {
-    func hasWall(at point: CGPoint, from root: UIView) -> Bool {
-        guard !isHidden else { return false }
-        if self is SwipeWall.Wall, bounds.contains(convert(point, from: root)) { return true }
-        return subviews.contains { $0.hasWall(at: point, from: root) }
     }
 }
