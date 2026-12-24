@@ -300,7 +300,7 @@ async function sendRequest(){
  const sig=JSON.stringify([path,payload,files.map(f=>f.id),plopFolders.encode(folder)]);
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
- const seenTalk=asList(D.talk).filter(t=>t.role!=='me').at(-1)?.id;
+ const seenTalk=Math.max(0,...asList(D.talk).map(t=>+t.id||0));   // 사이에 끼는 소식 줄의 번호는 음수다
  X.pending.add(key);renderControls();sayAtHome('');(isHome()?sea:pond).send();
  try{
   if(X.index.workfolders){
