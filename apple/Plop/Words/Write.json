@@ -166,5 +166,11 @@
   "앨범 이름을 너비에 맞추기": "Fit album names to the width",
   "앨범 이름을 시스템 글자 크기로 보기": "Show album names at the system text size",
   "최근 스크린샷 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent screenshots. Tap again to send them too",
-  "최근 사진 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent photos. Tap again to send them too"
+  "최근 사진 %lld장을 붙였어요. 한 번 더 누르면 함께 보내요": "Added %lld recent photos. Tap again to send them too",
+  "Super 포함": "Includes Super",
+  "각 설정": "Each its own",
+  "%lld개 스레드에 보내기": {
+    "one": "Send to %lld thread",
+    "other": "Send to %lld threads"
+  }
 }

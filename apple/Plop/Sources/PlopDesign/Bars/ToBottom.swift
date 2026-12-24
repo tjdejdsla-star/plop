@@ -37,9 +37,12 @@ private struct ToBottom: ViewModifier {
                 let page = space.containerSize.height
                 held.under = space.contentSize.height - space.visibleRect.maxY
                 let left = held.under + (isMac ? held.foot : space.contentInsets.bottom)
-                return Reach(far: left > away, isLow: left < 1, hidden: max(space.contentSize.height - page, 0), page: page)
+                let hidden = max(space.contentSize.height - page, 0)
+                held.past = isMac ? 0 : hidden < 1 ? space.visibleRect.minY + space.contentInsets.top : -left
+                return Reach(far: left > away, isLow: left < 1, isPast: held.past > 1, hidden: hidden, page: page)
             } action: { old, now in
                 look(now.far)
+                if now.isPast { comeBack() }
                 guard start == .bottom else { return }
                 // 다 보이던 짧은 대화는 맨 위에 붙들려 있다. 글자판이 올라오거나 글이 들어와 넘치면 맨 아래로 옮긴다.
                 // 아이폰에서는 새 높이가 스크롤 상자에 적히기 전이라 다음 차례에 옮겨야 듣는다
@@ -49,6 +52,10 @@ private struct ToBottom: ViewModifier {
                     // 내려가는 사이에 그림이 들어와 더 길어졌다
                     Task { @MainActor in goDown(nil) }
                 }
+            }
+            .onScrollPhaseChange { _, phase in
+                held.isByHand = phase == .tracking || phase == .interacting || phase == .decelerating
+                comeBack()
             }
             // Mac 은 아래 막대가 낮아져도(카드가 사라질 때) 스크롤 상자에 적힌 막대의 높이가 앞의 것이라, 맨 아래인데도 단추가 남는다. 따로 잰다
             .onGeometryChange(for: CGFloat.self) { isMac ? $0.safeAreaInsets.bottom : 0 } action: { foot in
@@ -93,6 +100,14 @@ private struct ToBottom: ViewModifier {
         if !far { news = false }
     }
 
+    /// 글자판이 올라오는 사이에 옮기면 드물게 글자판의 높이만큼 두 번 내려가, 글이 모두 화면 위로 나가고 빈 화면이 남는다. 글의 끝으로 데려온다.
+    /// 손으로 끝을 당기는 동안에는 제자리로 튕겨 돌아오니 두고 본다.
+    private func comeBack() {
+        Task { @MainActor in
+            if held.past > 1, !held.isByHand { place.scrollTo(edge: start == .bottom ? .bottom : .top) }
+        }
+    }
+
     /// 읽던 말이 있으면 거기로. 없으면 거짓.
     private func goBack() -> Bool {
         guard let id = spot?.wrappedValue else { return false }
@@ -113,12 +128,17 @@ private final class Held {
     var under: CGFloat = 0
     /// 아래 막대의 높이.
     var foot: CGFloat = 0
+    /// 글의 끝을 지나쳐 빈 곳이 보이는 높이.
+    var past: CGFloat = 0
+    /// 손가락이 굴리는 중이거나 그 힘으로 구르는 중.
+    var isByHand = false
 }
 
-/// 구르는 동안 매 장 바뀌는 값은 담지 않는다. far 는 단추를 띄울 만큼 멀어졌는지, hidden 은 화면에 다 들어오지 못하고 남는 높이.
+/// 구르는 동안 매 장 바뀌는 값은 담지 않는다. far 는 단추를 띄울 만큼 멀어졌는지, isPast 는 끝을 지나쳤는지, hidden 은 화면에 다 들어오지 못하고 남는 높이.
 private nonisolated struct Reach: Equatable {
     let far: Bool
     let isLow: Bool
+    let isPast: Bool
     let hidden: CGFloat
     let page: CGFloat
 }
