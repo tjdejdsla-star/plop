@@ -32,7 +32,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", moon, half = "circle.lefthalf.filled", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar
     case person, who = "person.crop.circle", newWho = "person.crop.circle.badge.plus", key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle", save = "arrow.down.to.line"
-    case report = "exclamationmark.bubble", warn = "exclamationmark.triangle", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
+    case report = "exclamationmark.bubble", warn = "exclamationmark.triangle", alert = "exclamationmark", lost = "icloud.slash", torn = "photo.badge.exclamationmark", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
     case server = "server.rack", code = "chevron.left.forwardslash.chevron.right", mail = "envelope", site = "globe"
     case devices = "laptopcomputer.and.iphone", pulse = "waveform.path.ecg", drive = "internaldrive", drop, copies = "square.on.square"
     case hive = "circle.hexagongrid", tiles = "square.grid.2x2", press = "button.programmable", command, roam = "arrow.up.and.down.and.arrow.left.and.right", lock, power, scan = "qrcode.viewfinder"

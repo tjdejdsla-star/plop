@@ -147,7 +147,7 @@ private struct JobFailed: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Text(verbatim: "!").font(.system(size: 12, weight: .black)).foregroundStyle(Tone.page).frame(width: 20, height: 20).background(Tone.strong, in: Circle())
+            Glyph(.alert, 11, .black).foregroundStyle(Tone.page).frame(width: 20, height: 20).background(Tone.strong, in: Circle())
             Text(why ?? say("작업 중단")).type(.value).foregroundStyle(Tone.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)

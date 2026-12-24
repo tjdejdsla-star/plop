@@ -54,7 +54,7 @@ public struct ReceiptWindow: View {
         }
         Text(part.request).foregroundStyle(Tone.muted).textSelection(.enabled)
         if !part.text.isEmpty {
-            Snippet(Writing(part.text)).frame(maxWidth: .infinity, alignment: .leading)
+            Snippet(Writing(part.text)).textLook(.small).frame(maxWidth: .infinity, alignment: .leading)
         } else if let end = part.end {
             Text(end).foregroundStyle(Tone.faint)
         } else {

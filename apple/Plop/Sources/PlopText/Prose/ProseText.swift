@@ -66,7 +66,7 @@ struct ProseText {
             out.addAttributes(Native.heading(h.level), range: NSRange(location: 0, length: out.length))
             return (out, 0)
         case .item(let mark, let t):
-            let style = paragraph(block, after: last, line: setting.line)
+            let style = paragraph(block, after: last, line: setting.item)
             let done = mark == .check(true)
             let out = NSMutableAttributedString(attributedString: sign(mark, depth: block.depth, style: style))
             let lead = out.length

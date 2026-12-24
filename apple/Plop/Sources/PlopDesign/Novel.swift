@@ -35,6 +35,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case models
     /// Mac: 살펴보기 칸의 바뀐 것에서 파일마다의 "…"(이 파일만 되돌리기, 이름 복사)과 온 화면으로 "모두 보기".
     case review
+    /// Mac: 살펴보기 칸의 아래 줄에서 바로 보내기, 저장, 찾기, 다시 하기. 보고 있는 스레드의 결과를 온전한 화면으로 열기.
+    case foot
 
     private static let chosen: Set<Self> = []
 

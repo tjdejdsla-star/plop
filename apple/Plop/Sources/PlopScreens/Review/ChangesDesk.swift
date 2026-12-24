@@ -142,15 +142,11 @@ private struct FileBody: View {
     let file: Patch.File
     let choose: (Patch.Line) -> Void
     @Environment(Plop.self) private var plop
-    @State private var sides: [Bool: Media] = [:]
 
     var body: some View {
         if file.kind == .picture {
             HStack(alignment: .top, spacing: 12) { side(true, say("수정 전")); side(false, say("수정 후")) }
                 .padding(18)
-                .task(id: file.id) {
-                    for isBefore in [true, false] { sides[isBefore] = await plop.picture(job: job, site: file.site, path: file.path, isBefore: isBefore) }
-                }
         } else if file.hunks.isEmpty {
             DeskEmpty(file.say ?? say("줄별 비교 없음"), .file)
         } else {
@@ -208,9 +204,34 @@ private struct FileBody: View {
     private func side(_ isBefore: Bool, _ words: String) -> some View {
         VStack(spacing: 8) {
             Text(words).type(12.5).foregroundStyle(Tone.muted)
-            if let media = sides[isBefore] { WholePhoto(media.path, most: 420, words: words) } else { Color.clear.frame(height: 120) }
+            SidePicture(media: plop.picture(job: job, site: file.site, path: file.path, isBefore: isBefore), words: words).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// 고치기 앞이나 뒤의 그림. 새로 생긴 그림에는 앞의 것이 없어 깨진 그림 표시가 남는다.
+private struct SidePicture: View {
+    let media: Media?
+    let words: String
+    @State private var picture: CGImage?
+    @State private var isMissing = false
+    @Environment(\.photos) private var photos
+
+    var body: some View {
+        Group {
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFit().accessibilityLabel(words)
+            } else if isMissing {
+                Glyph(.torn, 13).accessibilityLabel(say("이미지 열기 실패"))
+            } else {
+                Mark.running
+            }
+        }
+        .task(id: media) {
+            isMissing = false
+            picture = if let media { await photos.image(media.path, pixels: 2048) } else { nil }
+            isMissing = picture == nil && !Task.isCancelled
+        }
     }
 }
 

@@ -48,7 +48,7 @@ public struct ResultView: View {
             // 찾지 못한 일에는 이어서 말할 데가 없고, 대화 옆에서 보는 것은 그 대화에 답한다
             .bottomBar { if !isBeside, let page = plop.work.page(job: job).value { foot(page, outcome) } }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { menu(outcome) }.bareButtons()
+            if !isBeside || Novel.foot.isIn { BarMenu(.dots, say("더 보기")) { menu(outcome) }.bareButtons() }
         }
     }
 
@@ -240,7 +240,7 @@ private struct ResultMore: View {
         if let verdict = report?.verdict, let words = verdict.text { part(verdict.label) { Text(words).type(.plain).foregroundStyle(Tone.muted) } }
         if let line = report?.review?.line { Text(line).type(.plain).foregroundStyle(Tone.muted) }
         if let proof = report?.evidence, !proof.isEmpty { part(say("확인한 것 \(max(proof.count, report?.evidenceCount ?? 0))가지")) { checked(proof) } }
-        if let said = page.result { part(say("AI 가 남긴 말")) { Snippet(Writing(said)) } }
+        if let said = page.result { part(say("AI 가 남긴 말")) { Snippet(Writing(said)).textLook(.said) } }
         if let asked = page.asked { part(say("내가 맡긴 말")) { Text(asked).type(.plain).foregroundStyle(Tone.muted).textSelection(.enabled) } }
         if !page.spent.isEmpty {
             part(say("쓴 양")) {

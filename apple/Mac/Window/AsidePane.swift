@@ -101,10 +101,10 @@ struct AsidePane: View {
                 .disabled(seen.job == nil)
             }
             let owner = line(thread, seen.job)?.id ?? thread
-            DeskButton(.open, studio.thread != owner ? say("스레드 열기") : say("결과 자세히 보기"), size: 13, side: 25) {
-                if studio.thread != owner { studio.go(.thread(owner)) } else if let job = seen.job { studio.goFromAside(.result(job), plop) }
+            let isHere = studio.thread == owner && Novel.foot.isIn
+            DeskButton(.open, isHere ? say("결과 자세히 보기") : say("스레드 열기"), size: 13, side: 25) {
+                if isHere, let job = seen.job { studio.goFromAside(.result(job), plop) } else { studio.go(.thread(owner)) }
             }
-            .disabled(studio.thread == owner && seen.job == nil)
         }
         .padding(.horizontal, 12)
         .deskHead(40)
