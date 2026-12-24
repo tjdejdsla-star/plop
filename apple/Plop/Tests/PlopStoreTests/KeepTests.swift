@@ -103,7 +103,7 @@ import Testing
     }
 
     @Test func a_moved_thread_can_be_brought_back() async throws {
-        let bench: JSON = ["threads": [["id": 13, "title": "비행기", "project": "여행", "phase": "done"]]]
+        let bench: JSON = ["items": [["id": 13, "title": "비행기", "project": "여행", "phase": "done"]]]
         let (plop, fake) = try await joined([:], answers: ["/workbench": bench])
         await plop.threads.bench.reload()
         let place = { plop.threads.bench.value?.first { $0.id == 13 }?.project }
