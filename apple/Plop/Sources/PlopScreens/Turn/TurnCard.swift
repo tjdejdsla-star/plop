@@ -219,7 +219,7 @@ private struct TurnHead: View {
         let face = HStack(spacing: 7) {
             // 누가 맡았는지 모르는 스레드도 점은 있다
             let ai = turn.ai ?? turn.thread.flatMap { plop.threads.board.known[$0]?.worker?.ai }
-            if ai != nil || turn.thread != nil { EngineDot(ai?.dot ?? .local, side: 7) }
+            if ai != nil || turn.thread != nil { EngineDot(ai?.dot ?? .local, side: 7).accessibilityHidden(ai == nil) }
             Text(turn.title).type(.sub, .medium).foregroundStyle(CardInk.mute).lineLimit(1)
         }
         if let thread = turn.thread {
