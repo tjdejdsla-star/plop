@@ -110,6 +110,7 @@ public struct ResultView: View {
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.bottom, 6)
             .talkWidth()
+            .modifier(FootGround(fades: false))
             .accessibilityElement(children: .combine)
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -120,6 +121,7 @@ public struct ResultView: View {
                     if page.thread == nil { plop.remark(say("보냈어요")) }
                 }
             }
+            .modifier(FootGround(fades: true))
         }
     }
 
@@ -165,6 +167,25 @@ private extension Worker {
     var special: String? {
         guard ai == .codex, let name = label ?? model, !["", "auto", "default", "codex"].contains(name.lowercased()) else { return nil }
         return "\(ai.name) · \(name)"
+    }
+}
+
+/// 아이폰에서 아래 막대의 뒤. 스레드와 달리 막대 뒤는 바탕만 있고, 글은 막대에 닿기 앞에서 짧게 사라진다.
+private struct FootGround: ViewModifier {
+    let fades: Bool
+    @Environment(\.ground) private var ground
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.background(ground).background(alignment: .top) {
+            if fades {
+                LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 28).offset(y: -28).allowsHitTesting(false)
+            }
+        }
+        #else
+        content
+        #endif
     }
 }
 
