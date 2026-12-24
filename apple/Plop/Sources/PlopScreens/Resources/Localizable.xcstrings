@@ -9519,6 +9519,16 @@
         }
       }
     },
+    "답 없음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer"
+          }
+        }
+      }
+    },
     "답변 끝": {
       "localizations": {
         "en": {
@@ -12729,6 +12739,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allowed when asked"
+          }
+        }
+      }
+    },
+    "물음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked"
           }
         }
       }
