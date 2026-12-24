@@ -2,18 +2,17 @@
 use super::page::ACTIVE;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{engines, rules, talk, work, workfolders};
+use crate::{rules, talk, work, workfolders};
 use std::collections::HashSet;
 
 /// 한 번에 맡길 수 있는 스레드 수
 pub const MAX_TARGETS: usize = 12;
 const MAX_TEXT: usize = 8000;
 
-/// 이 요청에 고른 것. 폴더는 글에 한 번, 권한과 노력은 일마다 적는다.
+/// 이 요청에 고른 것. 폴더는 글에 한 번, 권한은 일마다 적는다.
 #[derive(Default)]
 struct Once<'a> {
     level: Option<&'a str>,
-    effort: Option<&'a str>,
     /// @ 로 가리킨 것들의 글
     refs: String,
 }
@@ -26,6 +25,7 @@ struct Target {
     extra: String,
     raw: String,
     engine: Option<String>,
+    effort: Option<String>,
 }
 
 fn text(v: &Value, max: usize) -> Result<String, Bad> {
@@ -37,7 +37,7 @@ fn text(v: &Value, max: usize) -> Result<String, Bad> {
     Ok(t.into())
 }
 
-fn targets(d: &Value) -> Result<(String, Vec<Target>), Bad> {
+fn targets(app: &A, d: &Value) -> Result<(String, Vec<Target>), Bad> {
     let mut common = text(&d["text"], MAX_TEXT)?;
     if common.is_empty() && truthy(&d["files"]) {
         common = "붙인 파일을 확인해 주세요.".into();
@@ -64,12 +64,10 @@ fn targets(d: &Value) -> Result<(String, Vec<Target>), Bad> {
         if raw.is_empty() {
             return bad(400, "선택한 스레드에 맡길 내용을 입력해 주세요.");
         }
-        let engine = text(if truthy(&it["engine"]) { &it["engine"] } else { &d["engine"] }, 128)?;
-        let engine = Some(engine).filter(|e| !e.is_empty());
-        if engine.as_ref().is_some_and(|e| engines::get(e.split(':').next().unwrap_or("")).is_none()) {
-            return bad(400, "선택한 AI를 찾지 못했어요. 다시 골라 주세요.");
-        }
-        out.push(Target { id, title, extra, raw, engine });
+        // 스레드마다 고른 AI, 없으면 이 요청에 고른 것
+        let own = truthy(&it["engine"]) || truthy(&it["effort"]);
+        let (engine, effort) = work::picked(app, if own { it } else { d })?;
+        out.push(Target { id, title, extra, raw, engine, effort });
     }
     Ok((common, out))
 }
@@ -88,7 +86,7 @@ fn check_scope(s: &Store, name: &str, targets: &[Target]) -> Result<(), Bad> {
 
 fn assign(app: &A, name: &str, d: &Value) -> Result<Value, Bad> {
     let s = &app.store;
-    let (common, targets) = targets(d)?;
+    let (common, targets) = targets(app, d)?;
     check_scope(s, name, &targets)?;
     let mut asked = d.clone();
     asked["project"] = json!(name);
@@ -96,7 +94,7 @@ fn assign(app: &A, name: &str, d: &Value) -> Result<Value, Bad> {
     let (attached, _) = talk::attach::save(&d["files"])?;
     let said = if common.is_empty() { "스레드별로 맡긴 요청" } else { &common };
     let picked = |k: &str| d[k].as_str().filter(|v| !v.is_empty());
-    let once = Once { level: picked("perm"), effort: picked("effort"), refs: super::menu::refs_text(s, &d["refs"]) };
+    let once = Once { level: picked("perm"), refs: super::menu::refs_text(s, &d["refs"]) };
     let (entry, parts) = {
         let _g = s.lock(); // 일과 스레드와 앞뒤 차례가 함께 보이게
         check_scope(s, name, &targets)?;
@@ -143,7 +141,7 @@ fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, once: &Once) -> Valu
     if let Some(level) = once.level {
         s.set(&format!("reqperm:job:{id}"), level);
     }
-    if let Some(effort) = once.effort {
+    if let Some(effort) = &t.effort {
         s.update_job_quiet(id, json!({"effort": effort}));
     }
     super::attach(s, "job", id, thread);
@@ -273,6 +271,8 @@ mod tests {
 
     #[test]
     fn what_was_chosen_must_make_sense() {
+        let app = crate::testing::Plop::new();
+        let targets = |d: &Value| targets(&app.app, d);
         assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": []}))), "한 번에 1~12개 스레드를 선택해 주세요.");
         assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": [{"id": 1}, {"id": 1}]}))), "스레드 선택이 겹치거나 번호가 올바르지 않아요.");
         assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": [{"title": ""}]}))), "새 스레드의 이름을 입력해 주세요.");
@@ -286,10 +286,17 @@ mod tests {
         let s = memory_store();
         super::super::project(&s, "여행", true);
         let t = super::super::open(&s, Some("여행"), "표지");
-        let t = Target { id: Some(t), title: String::new(), extra: "파랗게 칠해 줘".into(), raw: "파랗게 칠해 줘".into(), engine: None };
+        let t = Target {
+            id: Some(t),
+            title: String::new(),
+            extra: "파랗게 칠해 줘".into(),
+            raw: "파랗게 칠해 줘".into(),
+            engine: None,
+            effort: Some("high".into()),
+        };
         assert!(check_scope(&s, "여행", std::slice::from_ref(&t)).is_ok());
         let e = s.add_entry("표지", "room", None);
-        let one = hand_over(&s, e, "여행", &t, &Once { level: Some("read"), effort: Some("high"), ..Default::default() });
+        let one = hand_over(&s, e, "여행", &t, &Once { level: Some("read"), ..Default::default() });
         let two = hand_over(&s, e, "여행", &t, &Once::default());
         assert_eq!((s.get(&format!("reqperm:job:{}", one["id"])), s.job(int(&one["id"])).unwrap().s("effort").to_string()), (json!("read"), "high".into()));
         assert_eq!(two["after"], json!([one["id"]]));

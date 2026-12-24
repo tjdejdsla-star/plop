@@ -312,7 +312,7 @@ fn a_new_line_on_finished_work_brings_its_own_ai_and_level() {
         d.until(id, "done");
     };
     assert_eq!(shown(), "auto");
-    go(&Once { want: Some("codex"), level: Some(Level::Read), by_job: false });
+    go(&Once { want: Some("codex"), effort: Some("high"), level: Some(Level::Read), by_job: false });
     let last = d.fakes.calls().pop().unwrap();
     assert_eq!((last.engine.as_str(), level(), shown()), ("codex", json!("read"), json!("read")));
     assert!(last.resume.is_none() && last.prompt.contains("[이어서 시키는 말]\n표도 넣어 줘"), "다른 AI 는 새 대화로 받는다");
@@ -501,7 +501,7 @@ fn a_family_name_and_an_effort_make_one_model() {
     assert_eq!(set("g-neon", "low"), (200, "claude:g-neon-low".into()));
     assert_eq!(set("g-carbon", ""), (200, "claude:g-carbon-medium".into()));
     assert_eq!(set("g-neon-high", ""), (200, "claude:g-neon-high".into()));
-    assert_eq!(set("g-neon", "max").0, 400, "그 이름에 없는 노력");
+    assert_eq!(set("g-neon", "max"), (200, "claude:g-neon-high".into()), "그 이름에 없는 노력이면 바로 아래 것");
     assert_eq!(set("nope", "").0, 400);
 }
 

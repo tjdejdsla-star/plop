@@ -135,6 +135,8 @@ impl New {
 pub struct From<'a> {
     pub src: &'a str,
     pub want: Option<&'a str>,
+    /// 고른 노력. 표에는 want 뒤에 붙여 적는다("claude:opus@high", "@high")
+    pub effort: Option<&'a str>,
     pub att: &'a str,
     /// 말한 스레드. 거기서 맡긴 일은 그 스레드에 이어 붙는다
     pub thread: Option<i64>,
@@ -147,6 +149,7 @@ pub struct Booked {
     pub text: String,
     pub att: String,
     pub want: Option<String>,
+    pub effort: Option<String>,
     pub kind: String,
     pub rule: when::Rule,
     said: String,
@@ -171,11 +174,13 @@ impl Booked {
     fn read(s: &Store, r: &Row) -> Booked {
         let id = r.i("id");
         let text = |k: &str| r.os(k).filter(|v| !v.is_empty()).map(String::from);
+        let picked = r.s("want").split_once('@').map_or((Some(r.s("want")), None), |(ai, effort)| (Some(ai), Some(effort)));
         Booked {
             id,
             text: r.s("text").into(),
             att: r.s("att").into(),
-            want: text("want"),
+            want: picked.0.filter(|w| !w.is_empty()).map(String::from),
+            effort: picked.1.map(String::from),
             kind: text("kind").unwrap_or(RUN.into()),
             rule: when::Rule::read(r.s("rule")),
             said: r.s("say").into(),
@@ -267,6 +272,7 @@ pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
         Some(e) => super::event::say(e, at),
         None => say::when(&new.when.rule, new.when.next, at),
     };
+    let want = from.effort.map(|e| format!("{}@{e}", from.want.unwrap_or(""))).or(from.want.map(String::from));
     let id = {
         let db = s.lock(); // 함께 온 여러 예약이 한도를 넘기지 않게 세고 적는 사이를 막는다
         let on: i64 = db.query_row("SELECT COUNT(*) FROM sched WHERE status IN ('on','paused')", [], |r| r.get(0)).unwrap_or(0);
@@ -276,7 +282,7 @@ pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
         let (status, note) = if from_outside(from.src) { ("paused", Some(NEW_IS_OFF)) } else { ("on", None) };
         s.ins(
             "INSERT INTO sched(text,att,want,kind,rule,say,next,status,last_note,src,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (&text, from.att, from.want, new.kind, new.when.rule.text(), &said, new.when.next, status, note, from.src, at, at),
+            (&text, from.att, want, new.kind, new.when.rule.text(), &said, new.when.next, status, note, from.src, at, at),
         )
     };
     extend(s, id, new, from.thread);

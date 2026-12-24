@@ -2,7 +2,7 @@
 use super::{attach, once, preset, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{agents, engines, guard, memo, peers, rules, site, threads, workfolders};
+use crate::{agents, engines, guard, memo, peers, rules, site, threads, work, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -60,6 +60,10 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let mut here = here(&app.store, d, &mut text, perm);
     let placed = !here["thread"].is_null();
     let refs = Some(threads::menu::refs_text(&app.store, &d["refs"])).filter(|r| !r.is_empty());
+    // 없어진 AI 를 고른 옛 화면의 말은 알아서 맡긴다
+    let known = engines::get(st(&d["engine"]).split(':').next().unwrap_or("")).is_some();
+    let only_effort = json!({"effort": d["effort"]});
+    let (want, effort) = work::picked(app, if known { d } else { &only_effort })?;
     let shape = Some(agents::shape::clean(&d["schema"])?).filter(Value::is_object);
     put(
         &mut here,
@@ -69,13 +73,12 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
             ("race", json!(d["race"].as_array())),
             ("folder", folder),
             ("site", json!(site)),
-            ("effort", json!(d["effort"].as_str())),
+            ("effort", json!(effort)),
             ("shape", json!(shape)),
             ("refs", json!(refs)),
         ],
     );
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
-    let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
     let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
     let mut out = super::take(app, line)?;
     let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));

@@ -1,11 +1,12 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
 use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
-use crate::util::local_now;
+use crate::route::EFFORTS;
+use crate::util::{local_now, st};
 use chrono::{Datelike, Local, TimeZone, Timelike};
+use regex::Regex;
 use serde_json::{json, Value};
-
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+use std::sync::LazyLock;
 
 /// (이름에 든 말, 이름, 제목, 한 줄 설명, 노력을 고를 수 있나)
 const CLAUDE: [(&str, &str, &str, &str, bool); 4] = [
@@ -108,6 +109,29 @@ fn local(models: &[String], here: bool) -> Vec<Value> {
         .collect()
 }
 
+/// 밀어서 고르는 자리: 계열마다 가장 새 모델 하나씩, 가벼운 것부터. choices 는 센 것과 새 것부터 온다. 고를 것이 하나뿐이면 비운다.
+fn ladder(choices: &[Value]) -> Vec<Value> {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:gpt|gemini)[- ]").unwrap());
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\W\d_]+|\d[\d.]*").unwrap());
+    let mut out: Vec<(String, Value)> = vec![];
+    for c in choices {
+        let name = NAME.replace(st(&c["name"]), "").to_string();
+        let (version, family): (Vec<&str>, Vec<&str>) = WORD.find_iter(&name).map(|m| m.as_str()).partition(|w| w.starts_with(|c: char| c.is_ascii_digit()));
+        let family = family.join(" ");
+        if out.iter().all(|(f, _)| !f.eq_ignore_ascii_case(&family)) {
+            let mut one = c.clone();
+            one["name"] = json!([&[family.as_str()], version.as_slice()].concat().join(" ").trim());
+            one.as_object_mut().unwrap().retain(|k, _| !["title", "note"].contains(&k.as_str()));
+            out.push((family, one));
+        }
+    }
+    if out.len() > 1 {
+        out.into_iter().rev().map(|(_, c)| c).collect()
+    } else {
+        vec![]
+    }
+}
+
 /// 쓸 수 없는 AI 의 까닭 한 줄.
 fn off_why(e: &E) -> &'static str {
     match (e.auth(), e.place()) {
@@ -131,12 +155,17 @@ pub fn decorate(app: &A, e: &E, row: &mut Value) {
     let mut models = e.models();
     models.extend(menu::own(app, e.name()).into_iter().filter(|m| !models.contains(m)).collect::<Vec<_>>());
     models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
-    row["choices"] = json!(match e.kind() {
+    let mut choices = match e.kind() {
         "claude_code" => claude(&models),
         "agy" => gemini(&models),
         "codex" => codex(&models),
         _ => local(&models, e.auth() == Auth::Local),
-    });
+    };
+    for c in choices.iter_mut().filter(|c| crate::route::finishes(st(&c["id"]))) {
+        c["finish"] = json!(true); // 완주를 맡길 만큼 센 모델
+    }
+    row["ladder"] = json!(ladder(&choices));
+    row["choices"] = json!(choices);
     row["models"] = json!(models);
 }
 
@@ -154,6 +183,19 @@ mod tests {
             json!({"id": "gemini-3-neon", "name": "Neon", "title": "가장 똑똑하게", "note": "생각이 많은 일·코드에", "efforts": ["low", "high"]})
         );
         assert_eq!((got.len(), &got[1]["name"]), (2, &json!("Hydrogen")));
+    }
+
+    #[test]
+    fn a_slider_gets_the_newest_of_each_family_from_light_to_strong() {
+        let of = |names: &[&str]| ladder(&names.iter().map(|n| plain(n, vec![])).collect::<Vec<_>>());
+        let names = |list: &[&str]| of(list).iter().map(|c| st(&c["name"]).to_string()).collect::<Vec<_>>();
+        let gpt = ["GPT-6.3-Astra", "GPT-6.2-Astra", "GPT-6.2-Sol", "GPT-6.1 Terra", "GPT-6-Luna", "GPT-5.6-Luna"];
+        assert_eq!(names(&gpt), ["Luna 6", "Terra 6.1", "Sol 6.2", "Astra 6.3"]);
+        assert_eq!(names(&["Fable", "Opus", "Sonnet", "Haiku"]), ["Haiku", "Sonnet", "Opus", "Fable"]);
+        assert_eq!((names(&["Gemma"]).len(), &of(&gpt)[0]), (0, &json!({"id": "GPT-6-Luna", "name": "Luna 6", "efforts": []})));
+        let strong = ["fable", "claude-opus-5-6", "sonnet", "haiku", "gpt-6.3-astra", "gpt-6.1-terra", "gemini-4-neon", "gemini-4-carbon", "gemma", ""];
+        let strong: Vec<&str> = strong.into_iter().filter(|m| crate::route::finishes(m)).collect();
+        assert_eq!(strong, ["fable", "claude-opus-5-6", "gpt-6.3-astra", "gemini-4-neon"]);
     }
 
     #[test]

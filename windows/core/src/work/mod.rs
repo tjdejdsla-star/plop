@@ -73,7 +73,7 @@ pub mod waits;
 pub use choose::{based, front};
 pub use desk::owner;
 pub use folders::{folder_of, home_of};
-pub use followup::{amend, carry_on, configure, follow, say, Config, Once};
+pub use followup::{amend, carry_on, configure, follow, picked, say, Config, Once};
 
 use crate::app::A;
 use crate::pieces::Piece;

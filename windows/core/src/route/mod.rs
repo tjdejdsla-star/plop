@@ -16,7 +16,8 @@ use crate::engines::{self, Auth, Role, E};
 use crate::store::Row;
 use crate::util::*;
 use crate::{conf, models};
-use cards::{Ai, Rules, Seat, EFFORTS};
+pub use cards::{finishes, EFFORTS};
+use cards::{Ai, Rules, Seat};
 use need::Need;
 use rank::Facts;
 use serde_json::Value;
@@ -372,7 +373,7 @@ impl Chooser<'_> {
         let own = cards::split_effort(&model).1;
         let effort = match () {
             _ if !own.is_empty() => own.to_string(), // Gemini 는 노력이 모델 이름 끝에 있다
-            _ if !asked.is_empty() && !model.contains("haiku") => asked.to_string(),
+            _ if !asked.is_empty() && !model.contains("haiku") => ai.nearest(&model, asked),
             _ if self.role == Role::Work => ai.effort_for(&self.need, &model),
             _ => String::new(),
         };

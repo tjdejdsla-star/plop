@@ -44,13 +44,15 @@ struct Data {
     models: Vec<(Regex, Value)>,
     /// 대화 차례표: 갈래마다 먼저 답할 AI 의 종류
     talk: Value,
+    /// 완주(끝까지 만들고 써 보고 고치기)를 맡길 만큼 센 모델의 계열
+    finish: Vec<String>,
 }
 
 static DATA: LazyLock<Data> = LazyLock::new(|| {
     let raw = parse(&crate::web::text("cards.json").unwrap_or_default());
     let rx = |m: &Value| RegexBuilder::new(st(&m["match"])).case_insensitive(true).build().ok();
     let models = raw["models"].as_array().into_iter().flatten().filter_map(|m| Some((rx(m)?, m.clone()))).collect();
-    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone() }
+    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone(), finish: names(&raw["finish"]) }
 });
 
 /// "26b", "7B" 처럼 이름에 적힌 모델 크기
@@ -93,6 +95,12 @@ pub fn talk_line(kind: &str, mine: &Value) -> Vec<String> {
     let own = if mine[kind].is_null() && table[kind].is_null() { "plain" } else { kind };
     let row = if table[own].is_null() { &table["plain"] } else { &table[own] };
     names(&mine[own]).into_iter().chain(names(row)).collect()
+}
+
+/// 완주를 맡길 만큼 센 모델인가.
+pub fn finishes(model: &str) -> bool {
+    let low = model.to_lowercase();
+    low.split(|c: char| !c.is_ascii_alphabetic()).any(|w| DATA.finish.iter().any(|f| f == w))
 }
 
 /// 이 AI 의 분배표를 쓰기 시작한 날. 그 앞의 결과는 단계 번호와 모델이 지금과 달라 배우지 않는다.
@@ -266,7 +274,7 @@ impl Ai {
         st(&self.part("effort_by_level")[r.level.to_string()]).into()
     }
 
-    /// 노력이 모델 이름 끝에 붙는 AI(Gemini)에서, 고른 노력의 모델 이름으로 바꾼다.
+    /// 노력이 모델 이름 끝에 붙는 AI(Gemini)에서, 고른 노력의 모델 이름으로 바꾼다. 그 모델에 없는 노력이면 바로 아래 것.
     pub fn with_effort(&self, model: &str, effort: &str) -> String {
         if self.kind != "agy" || !EFFORTS.contains(&effort) {
             return model.into();
@@ -277,7 +285,15 @@ impl Ai {
             let end = format!("-{effort}");
             return self.models.iter().flatten().find(|m| m.ends_with(&end)).cloned().unwrap_or_default();
         }
-        Some(format!("{base}-{effort}")).filter(known).unwrap_or_else(|| model.into())
+        let below = EFFORTS.iter().rev().skip_while(|e| **e != effort);
+        below.map(|e| format!("{base}-{e}")).find(known).unwrap_or_else(|| model.into())
+    }
+
+    /// 고른 노력. 그 모델에 없으면 바로 아래 것.
+    pub fn nearest(&self, model: &str, effort: &str) -> String {
+        let had = if self.kind == "codex" { crate::engines::codex_label(model).1 } else { vec![] };
+        let below = EFFORTS.iter().rev().skip_while(|e| **e != effort);
+        below.copied().find(|e| had.iter().any(|h| h == e)).unwrap_or(effort).into()
     }
 
     /// 한도가 차면 넘어갈 다음 모델(큰 것부터). 없으면 None.
