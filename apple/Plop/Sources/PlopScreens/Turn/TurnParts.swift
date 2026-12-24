@@ -12,35 +12,38 @@ struct ChoiceRows: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(spacing: Space.tight + 2) {
+        VStack(spacing: 0) {
             ForEach(Array(acts.enumerated()), id: \.element.id) { i, act in
                 HStack(spacing: Space.small) {
                     Button { press(act) } label: { face(act, i) }.buttonStyle(ChoiceStyle())
                     if let job = act.job {
                         // 고르면 그 안이 바로 원본에 들어간다. 고르기 앞에 열어 볼 수 있어야 한다
-                        GlassButton(say("결과 보기"), size: .small) { go(.result(job)) }.accessibilityLabel(say("\(act.label)의 결과 보기"))
+                        Quiet(say("결과 보기"), .next) { go(.result(job)) }.accessibilityLabel(say("\(act.label)의 결과 보기")).padding(.trailing, 10)
                     }
                 }
             }
         }
+        .padding(.horizontal, -10)
+        .padding(.top, 8)
     }
 
     private func face(_ act: Need.Act, _ i: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.small + 2) {
-            #if os(macOS)
-            if counts, i < 3 { Text("\(i + 1)").type(.sub).foregroundStyle(Tone.faint) }
-            #endif
+        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(act.label).type(.row, act.isBest ? .semibold : .medium).foregroundStyle(Tone.strong)
-                if let sub = act.sub { Text(sub).type(.sub).foregroundStyle(Tone.muted) }
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(act.label).type(.value, .semibold).foregroundStyle(Tone.strong)
+                    if act.isBest { Text(say("추천")).type(.sub).foregroundStyle(CardInk.mute).fixedSize() }
+                }
+                if let sub = act.sub { Text(sub).type(.aside).foregroundStyle(CardInk.mute) }
             }
             .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if act.isBest { Text(say("추천")).type(.tag, .semibold).foregroundStyle(Tone.muted) }
+            if isMac, counts, i < 3 { Text("\(i + 1)").type(.tag, .medium).foregroundStyle(CardInk.mute).opacity(0.55) }
         }
-        .padding(.horizontal, Space.medium + 2)
-        .padding(.vertical, Space.small + 2)
-        .frame(minHeight: Extent.touch)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }
@@ -49,31 +52,46 @@ private struct ChoiceStyle: ButtonStyle {
     @State private var over = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Round.medium, style: .continuous)
         configuration.label
-            .background(Tone.fill, in: shape)
-            .background(over || configuration.isPressed ? Tone.hover : .clear, in: shape)
+            .background(over || configuration.isPressed ? CardInk.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .onHover { over = $0 }
     }
 }
 
-/// 카드 안에서 직접 쓰는 한 줄.
+/// 카드 안에서 직접 쓰는 칸. 길면 다섯 줄까지 자란다.
 struct WriteRow: View {
     let hint: String
     let send: (String) -> Void
     @State private var text = ""
 
     var body: some View {
-        HStack(spacing: Space.small) {
-            Field($text, hint, done: run)
-            if !text.isEmpty { GlassButton(.send, say("보내기"), .main, action: run).transition(.opacity) }
+        let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        HStack(alignment: .bottom, spacing: Space.tight) {
+            TextField(text: $text, prompt: Text(hint).foregroundStyle(Tone.hint), axis: .vertical) { Text(hint) }
+                .textFieldStyle(.plain)
+                .type(.plain)
+                .foregroundStyle(Tone.strong)
+                .lineLimit(1...5)
+                .padding(.vertical, 10)
+                .onSubmit { if isMac { run() } }
+            Button(action: run) {
+                Glyph(.send, 13, .semibold).foregroundStyle(isEmpty ? CardInk.dim : Tone.strong)
+                    .frame(width: 36, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DimStyle())
+            .disabled(isEmpty)
+            .accessibilityLabel(say("보내기"))
         }
-        .animation(Move.small, value: text.isEmpty)
+        .padding(.leading, 13)
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(CardInk.edge, lineWidth: 1).allowsHitTesting(false) }
     }
 
     private func run() {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !said.isEmpty { send(said) }
+        guard !said.isEmpty else { return }
+        send(said)
+        text = ""
     }
 }
 
@@ -86,28 +104,26 @@ struct ExactFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.tight) {
-            WordButton(open ? say("\(exact.name) 접기") : say("\(exact.name) 보기"), .down, step: .sub) { withAnimation(Move.small) { open.toggle() } }
-                .accessibilityAddTraits(open ? .isSelected : [])
+            Quiet(say("\(exact.name) 보기"), .down, isOpen: open) { withAnimation(Move.small) { open.toggle() } }
             if open { box }
         }
-        .padding(.vertical, -Space.tight)
     }
 
     private var box: some View {
-        let limit = 18 * 4.4 * TypeStep.sub.factor(textSize)
+        let limit = 86 * TypeStep.sub.factor(textSize)
         return ScrollView {
             Text(exact.text)
                 .type(.sub).monospaced()
-                .foregroundStyle(Tone.text)
+                .foregroundStyle(CardInk.soft)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { tall = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: min(max(tall, 18), limit))
-        .padding(.horizontal, Space.medium)
-        .padding(.vertical, Space.small + 2)
-        .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.medium, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(CardInk.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -147,8 +163,8 @@ struct ClashLine: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.small) {
             if !clash.ais.isEmpty { EngineDots(clash.ais.map(\.dot)) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(clash.text).type(.sub, .medium).foregroundStyle(Tone.text)
-                if let sub = clash.sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
+                Text(clash.text).type(.aside).foregroundStyle(CardInk.soft)
+                if let sub = clash.sub { Text(sub).type(.aside).foregroundStyle(CardInk.mute) }
             }
         }
     }
@@ -161,10 +177,9 @@ struct PlaceLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let place = need.place, place != need.line { Text(place).type(.sub).foregroundStyle(Tone.muted) }
-            if let web = need.web { WordButton(need.placeLabel ?? web.host() ?? web.absoluteString, .open, step: .sub) { open(web) } }
+            if let place = need.place, place != need.line { Text(place).type(.plain).foregroundStyle(CardInk.soft).padding(.top, 5) }
+            if let web = need.web { Quiet(need.placeLabel ?? web.host() ?? web.absoluteString, .open) { open(web) } }
         }
-        .padding(.vertical, -Space.tight)
     }
 }
 

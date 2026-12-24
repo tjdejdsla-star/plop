@@ -5,13 +5,13 @@ import AppKit
 typealias PlatformColor = NSColor
 typealias PlatformFont = NSFont
 typealias PlatformView = NSView
-nonisolated let isMac = true
+public nonisolated let isMac = true
 #else
 import UIKit
 typealias PlatformColor = UIColor
 typealias PlatformFont = UIFont
 typealias PlatformView = UIView
-nonisolated let isMac = false
+public nonisolated let isMac = false
 #endif
 
 /// Mac 값과 아이폰 값 가운데 하나.
