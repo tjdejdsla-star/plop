@@ -53,8 +53,8 @@ import Testing
         await plop.commit()
         fake.refuse(try #require(fake.calls(.post).first?.path), 409, "AI 를 하나는 골라 주세요.")
         plop.set(engines: ["gemini"], on: true)
-        try await until("되돌아온다") { plop.word?.text == "AI 를 하나는 골라 주세요." }
-        #expect(plop.settings.engines.value?.roles[.work]?.count == 1)
+        try await until("까닭을 말한다") { plop.word?.text == "AI 를 하나는 골라 주세요." }
+        try await until("되돌아온다") { plop.settings.engines.value?.roles[.work]?.count == 1 }
     }
 
     @Test func a_forgotten_fact_can_be_taken_back_before_it_is_sent() async throws {
