@@ -63,8 +63,10 @@ function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','messages']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
+/* 꾸민 답은 꾸미기 전의 글을 _said 에 둔다. 글이 그대로면 다시 그리지 않아, 사진을 새로 받거나 깜빡이지 않는다 */
+const saidIn=el=>el.dataset.media??el.textContent;
 function morph(live,next){
  const pool=new Map();
  for(const n of live.childNodes){const k=partKey(n);if(!pool.has(k))pool.set(k,[]);pool.get(k).push(n)}
@@ -74,6 +76,7 @@ function morph(live,next){
   if(!old){live.insertBefore(n,at);continue}
   if(old===at)at=at.nextSibling;else live.insertBefore(old,at);
   if(old.nodeType!==1){if(old.nodeValue!==n.nodeValue)old.nodeValue=n.nodeValue;continue}
+  if(old._said!==undefined){if(old._said===saidIn(n))continue;delete old._said}
   for(const {name} of [...old.attributes])if(!n.hasAttribute(name)&&name!=='data-doing')old.removeAttribute(name);
   for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value);
   delete old._html;morph(old,n)

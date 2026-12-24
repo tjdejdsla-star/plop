@@ -35,8 +35,12 @@ function plopLine(text,at,waiting=false,a='',model='',media=[]){
 }
 /* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다 */
 function dressAnswers(root){
- for(const a of qa('.answer',root)){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
- for(const a of qa('.with-answer',root))putMedia(a,JSON.parse(a.dataset.media))
+ for(const a of qa('.answer,.with-answer',root)){
+  if(a._said!==undefined)continue;
+  const v=a._said=saidIn(a);
+  if(a.dataset.media)putMedia(a,JSON.parse(v));
+  else try{mdInto(a,v)}catch{a.textContent=v}
+ }
 }
 const putMedia=(el,list)=>{
  const box=mediaListEl(list,{compact:true}),look=q('#media-style');if(!box)return;

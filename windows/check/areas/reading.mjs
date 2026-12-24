@@ -56,10 +56,20 @@ async function pictures(t, web) {
     await t.press('#home-drop');
     await t.gone(SAY);
   });
+  const side = k => '#side-tabs ' + does('home-side', { k });
   await t.check('지난 대화에도 그 사진이 남아 있음', async () => {
-    const side = k => '#side-tabs ' + does('home-side', { k });
     await t.press(side('talk'));
     await t.until(() => t.page.locator('#side-body img').evaluateAll(l => l.length === 2 && l.every(i => i.naturalWidth > 0)), '지난 대화에 사진이 없어요', 10);
+  });
+  await t.check('새 말이 와도 앞 답의 사진과 굵은 글씨는 다시 그려지지 않음', async () => {
+    t.acts([{ when: /이름/, talk: '**너구리판다**라고도 해요.' }, { when: /어디/, talk: '히말라야에 살아요.' }]);
+    await talk(t, '다른 이름은 뭐야?', '너구리판다');
+    await t.sees('#side-body b >> text=너구리판다', 10);
+    const drawn = await t.page.locator('#side-body img, #side-body .answer b').elementHandles();
+    await talk(t, '어디 살아?', '히말라야');
+    await t.sees('#side-body >> text=히말라야에 살아요', 10);
+    const kept = await Promise.all(drawn.map(el => el.evaluate(n => n.isConnected)));
+    if (kept.join() !== 'true,true,true') throw Error('다시 그렸어요: ' + kept);
     await t.press(side('todo'));
   });
 }
