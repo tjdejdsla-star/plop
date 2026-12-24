@@ -37,7 +37,11 @@ private struct UsageHome: View {
                 Rows { SkeletonRows(4) }.padding(.top, SettingGap.plain)
             }
         } tail: {
+            #if os(macOS)
+            SheetTool(.retry, 13, say("새로 고침")) { plop.refreshUsage() }.frame(height: 22)
+            #else
             BarButton(.retry, say("새로 고침")) { plop.refreshUsage() }
+            #endif
         }
     }
 
@@ -126,10 +130,10 @@ struct ShareBar: View {
     init(_ share: Double) { self.share = min(1, max(0, share)) }
 
     var body: some View {
-        Capsule().fill(Tone.fill).frame(height: 6)
+        Capsule().fill(Tone.well).frame(height: 6)
             .overlay {
                 GeometryReader { space in
-                    Capsule().fill(Tone.strong).frame(width: share > 0 ? max(6, space.size.width * share) : 0)
+                    Capsule().fill(pick(Tone.text, Tone.strong)).frame(width: share > 0 ? max(6, space.size.width * share) : 0)
                 }
             }
             .animation(Move.small, value: share)

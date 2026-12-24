@@ -97,7 +97,7 @@ private struct HelpFoot: View {
             }
             Text(say("앱 \(Bundle.main.version)"))
             Text(verbatim: "·")
-            Button(say("홈페이지")) { Feedback.home.map { open($0) } }
+            Button(pick(say("누리집"), say("홈페이지"))) { Feedback.home.map { open($0) } }
             Text(verbatim: "·")
             Button(say("GitHub 에 별 주기")) { Feedback.code.map { open($0) } }
         }

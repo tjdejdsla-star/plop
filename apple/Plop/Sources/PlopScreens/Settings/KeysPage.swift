@@ -23,13 +23,13 @@ private struct KeysHome: View {
                     SettingGroup { Row(say("맡긴 키가 없어요"), sub: box.canWrite ? nil : say("키는 Mac 의 plop 화면에서 맡겨요")) }
                 } else {
                     SettingGroup(
-                        say("맡긴 키"), hint: box.canWrite ? say("AI 에게는 키를 보여 주지 않아요. 정해 둔 곳으로 보낼 때만 plop 이 대신 붙여요.") : say("키는 Mac 의 plop 화면에서 맡겨요. 값은 아이폰을 거치지 않아요."),
+                        say("맡긴 키"), hint: box.canWrite ? say("키는 AI 에게 보이지 않아요. plop 이 대신 붙여요.") : say("키는 Mac 의 plop 화면에서 맡겨요. 값은 아이폰을 거치지 않아요."),
                         icons: true
                     ) {
                         ForEach(box.keys) { KeyRow(key: $0) }
                     }
                 }
-                if box.canWrite { NewKey(names: Set(box.keys.map { $0.name.lowercased() })) }
+                if box.canWrite { SettingFold(holding: ["new"]) { NewKey(names: Set(box.keys.map { $0.name.lowercased() })) } }
             }
         }
     }

@@ -15,9 +15,21 @@ public struct PairCode: View {
     /// 새 QR 을 달라고 누른 횟수.
     @State private var turn = 0
 
-    public init() {}
+    /// 설정의 줄 안에 놓일 때 닫는 것. 있으면 그림이 작고 글이 옆에 온다.
+    private let close: (() -> Void)?
+
+    public init() { close = nil }
+    init(close: @escaping () -> Void) { self.close = close }
 
     public var body: some View {
+        Group {
+            if let close { line(close) } else { tall }
+        }
+        .task(id: turn) { await show() }
+        .onDisappear { plop?.stopPairing() }
+    }
+
+    private var tall: some View {
         VStack(spacing: Space.large) {
             if let joined {
                 StartMark(.check)
@@ -33,8 +45,29 @@ public struct PairCode: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .task(id: turn) { await show() }
-        .onDisappear { plop?.stopPairing() }
+    }
+
+    private func line(_ close: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 20) {
+            square
+            VStack(alignment: .leading, spacing: 6) {
+                Text(say("아이폰 plop 에서 이 QR 을 찍어 주세요")).type(.row, .medium).foregroundStyle(Tone.text)
+                if let until = code?.until {
+                    TimelineView(.periodic(from: .now, by: 20)) { now in
+                        Text(say("\(max(1, Int(until.timeIntervalSince(now.date) / 60 + 0.99)))분 남았어요")).type(.sub).foregroundStyle(Tone.muted).monospacedDigit()
+                    }
+                }
+                Text(hasFailed ? hint : say("QR 은 열쇠와 같아요. 남에게 보이지 마세요.")).type(12).foregroundStyle(Tone.faint)
+                Spacer(minLength: Space.small)
+                HStack(spacing: Space.small) {
+                    GlassButton(say("닫기"), size: .small, action: close).keyboardShortcut(.cancelAction)
+                    GlassButton(isCopied ? say("복사했어요") : say("주소 복사"), size: .small) { copy() }.disabled(code == nil)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 156, alignment: .leading)
+        }
+        .padding(Space.row)
+        .onChange(of: joined) { if joined != nil { close() } }
     }
 
     private var square: some View {
@@ -42,7 +75,7 @@ public struct PairCode: View {
             // 어두운 화면에서도 QR 은 흰 바탕이라야 카메라가 읽는다
             RoundedRectangle(cornerRadius: Round.large).fill(.white)
             if let picture {
-                Image(decorative: picture, scale: 1).interpolation(.none).resizable().padding(Space.large)
+                Image(decorative: picture, scale: 1).interpolation(.none).resizable().padding(close == nil ? Space.large : 6)
                     .accessibilityElement().accessibilityLabel(say("폰으로 찍을 QR"))
             } else if hasFailed {
                 Glyph(.info, 26, .light).foregroundStyle(.gray)
@@ -50,8 +83,8 @@ public struct PairCode: View {
                 ThinkingDots()
             }
         }
-        .frame(width: 232, height: 232)
-        .overlay { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5) }
+        .frame(width: close == nil ? 232 : 156, height: close == nil ? 232 : 156)
+        .overlay { if close == nil { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5) } }
     }
 
     private var hint: String {

@@ -30,20 +30,21 @@ struct LevelBar<Value: Hashable>: View {
                     .accessibilityAddTraits(stop.id == chosen ? .isSelected : [])
             }
         }
-        .dropSelection(.horizontal, radius: 100, tone: Tone.page)
+        .dropSelection(.horizontal, radius: pick(6, 100), tone: pick(Tone.tile, Tone.page))
         .padding(2)
-        .background(Tone.fill, in: Capsule())
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: pick(8, 100), style: .continuous))
         .feel(chosen)
     }
 
     private func face(_ stop: Stop, on: Bool) -> some View {
         HStack(spacing: 4) {
             if let icon = stop.icon { Glyph(icon, 10).accessibilityHidden(true) }
-            Text(stop.name).type(.sub, on ? .semibold : .medium).lineLimit(1)
+            Text(stop.name).type(.sub, on ? .semibold : pick(.regular, .medium)).lineLimit(1)
         }
         .foregroundStyle(on ? Tone.strong : Tone.muted)
-        .frame(maxWidth: .infinity)
-        .frame(height: pick(28, 32))
-        .contentShape(Capsule())
+        .padding(.horizontal, pick(12, 0))
+        .frame(maxWidth: pick(nil, .infinity))
+        .frame(height: pick(24, 32))
+        .contentShape(Rectangle())
     }
 }

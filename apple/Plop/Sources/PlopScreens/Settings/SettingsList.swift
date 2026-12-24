@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsHome: View {
     @State private var text = ""
     @Environment(\.go) private var go
+    @Environment(\.isTour) private var isTour
 
     var body: some View {
         Leaf(say("설정"), .plain, width: Extent.reading) {
@@ -16,7 +17,13 @@ struct SettingsHome: View {
                     ComputerRow()
                     Troubles()
                     ForEach(SettingShelf.all, id: \.self) { shelf in
-                        SettingGroup(shelf.name, icons: true) { ForEach(shelf.places, id: \.self) { ShelfRow(place: $0) } }
+                        // 둘러보기에는 컴퓨터가 없다. 거기서 오는 설정은 고장처럼 보여서 뺀다
+                        let places = shelf.places.filter { !isTour || [.settings(.look), .help].contains($0) }
+                        if places.isEmpty {
+                            SettingHint(say("알림, AI·계정, 권한, Mac 설정은 Mac을 연결하면 보여요.")).padding(.top, 2)
+                        } else {
+                            SettingGroup(shelf.name, icons: true) { ForEach(places, id: \.self) { ShelfRow(place: $0) } }
+                        }
                     }
                 } else {
                     SettingFinds(text: text)
@@ -43,18 +50,19 @@ private struct ShelfRow: View {
 private struct ComputerRow: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.isTour) private var isTour
 
     var body: some View {
         Button { go(.settings(.phones, at: "/mine")) } label: {
             HStack(spacing: 14) {
-                Glyph(.mac, 20, .medium).foregroundStyle(Tone.inverse)
+                Glyph(isTour ? .person : plop.reach == .live ? .computer(plop.name) : .mac, 20, .medium).foregroundStyle(Tone.inverse)
                     .frame(width: 50, height: 50)
                     .background(Tone.strong, in: Circle())
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(say("내 Mac")).type(.action).foregroundStyle(Tone.strong)
+                    Text(say("내 Mac")).type(18, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                     HStack(spacing: 6) {
                         dot
-                        Text(line).type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
+                        Text(line).type(.sub).foregroundStyle(Tone.muted).lineLimit(2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +83,8 @@ private struct ComputerRow: View {
     }
 
     private var line: String {
-        switch plop.reach {
+        if isTour { return say("둘러보기 종료 · Mac 연결") }
+        return switch plop.reach {
         case .live: plop.name
         case .joining: say("\(plop.name)에 연결하는 중")
         case .away: say("\(plop.name)에 닿지 않아요")
@@ -99,8 +108,8 @@ struct TroubleLines: View {
     var body: some View {
         ForEach(plop.home.problems) { problem in
             HStack(spacing: 10) {
-                if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).accessibilityHidden(true) }
-                Text(problem.text).type(pick(.row, .value), pick(.medium, .regular)).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(2)
+                if !Taste.isMac { Circle().fill(Tone.muted).frame(width: 6, height: 6).frame(width: 8).accessibilityHidden(true) }
+                Text(problem.text).type(.row, pick(.medium, .regular), tight: true).foregroundStyle(pick(Tone.text, Tone.strong)).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let label = problem.fixLabel { GlassButton(label, size: .small) { plop.fix(problem: problem.id) } }
             }
@@ -125,7 +134,7 @@ struct SettingsSide: View {
                 HStack {
                     Text(say("설정")).type(16, .semibold).foregroundStyle(Tone.strong).padding(.leading, 12)
                     Spacer()
-                    if let close { SideClose { close() } }
+                    if let close { SheetTool(.close, 14, say("설정 닫기")) { close() } }
                 }
                 .frame(minHeight: 30)
                 .padding(.bottom, 8)
@@ -170,13 +179,24 @@ struct SettingsSide: View {
     }
 }
 
-private struct SideClose: View {
-    let action: () -> Void
+/// 설정 창의 작은 그림 단추. 손을 올릴 때만 판이 보인다.
+struct SheetTool: View {
+    private let icon: Icon
+    private let size: CGFloat
+    private let words: String
+    private let action: () -> Void
     @State private var isOver = false
+
+    init(_ icon: Icon, _ size: CGFloat, _ words: String, action: @escaping () -> Void) {
+        self.icon = icon
+        self.size = size
+        self.words = words
+        self.action = action
+    }
 
     var body: some View {
         Button(action: action) {
-            Glyph(.close, 14).foregroundStyle(isOver ? Tone.strong : Tone.muted)
+            Glyph(icon, size).foregroundStyle(isOver ? Tone.strong : Tone.muted)
                 .frame(width: 30, height: 30)
                 .background(isOver ? Tone.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .contentShape(Rectangle())
@@ -184,8 +204,8 @@ private struct SideClose: View {
         .buttonStyle(.plain)
         .onHover { isOver = $0 }
         .animation(Move.small, value: isOver)
-        .help(say("설정 닫기"))
-        .accessibilityLabel(say("설정 닫기"))
+        .help(words)
+        .accessibilityLabel(words)
     }
 }
 
