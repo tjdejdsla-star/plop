@@ -21,14 +21,17 @@ struct ThreadWindow: View {
         if let plop = computers.plop {
             WindowFrame(studio: studio) {
                 TitleBar(studio: studio)
-                Floor(studio: studio).padding(.bottom, Fit.gap).disabled(studio.over != nil)
+                Floor(studio: studio).padding(.bottom, Fit.gap)
             }
-            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).transition(.opacity) } }
+            .disabled(studio.over != nil)
+            .environment(\.isBehind, studio.over != nil)
+            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).ignoresSafeArea(.container, edges: .top) } }
             .takesDrops(at: studio.scene.main)
             .furnished(by: plop)
             .environment(computers)
             .environment(\.go, Go { go($0) })
             .focusedSceneValue(studio)
+            .background { SeatWatch(thread: studio.thread) }
             .navigationTitle(plop.threads.open(studio.thread ?? 0).chat?.title ?? "plop")
         }
     }

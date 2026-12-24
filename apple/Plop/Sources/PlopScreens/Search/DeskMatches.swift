@@ -4,30 +4,32 @@ import PlopDesign
 import PlopStore
 
 extension Command {
-    /// ">" 로 부르는 것까지 모두. 창이 하는 일은 deeds 로 받는다.
-    static func desk(_ deeds: [SearchDeed], _ manner: Taste.Manner) -> [Command] {
-        let own = deeds.map { Command(.deed($0.title), $0.title, $0.icon, $0.words) }
+    /// ">" 로 부르는 것까지 모두. 창이 하는 일은 deeds 로 받는다: 맨 앞, 화면을 여는 것들 뒤, 설정 뒤.
+    static func desk(_ deeds: [[SearchDeed]], _ manner: Taste.Manner) -> [Command] {
+        let own = deeds.map { $0.map { Command(.deed($0.title), $0.title, $0.icon, $0.words) } }
         let places: [(Place, String, String)] = [
             (.home, say("홈"), "home 처음"), (.bench, say("작업실"), "workspace 스레드 목록"), (.turns, say("내 차례"), "my turn inbox 허락 답"),
             (.memos, say("메모"), "memos notes 노트"), (.made, say("만든 것"), "made results 결과 파일 그림"), (.auto(.bookings), say("자동화"), "automations 예약 반복"),
             (.record, say("기록"), "history log 대화"),
         ]
-        return [Command(.newThread(), say("새 스레드"), .plus, "new thread 맡기기"), Command(.booking(nil), say("새 자동화"), .plus, "new automation schedule 예약 알람")]
-            + places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
-            + own
-            + [
+        let start = [Command(.booking(nil), say("새 자동화"), .plus, "new automation schedule 예약 알람")]
+        let opens = places.map { Command($0.0, say("\($0.1) 열기"), .hand, "open " + $0.2) }
+        let looks = [
                 Command(.manner(manner == .simple ? .detail : .simple), manner == .simple ? say("자세히 보기") : say("간단히 보기"), .grid, "simple detailed view 보기 방식"),
                 Command(.light(.light), say("밝은 화면"), .sun, "light theme 라이트 모드"),
-                Command(.light(.dark), say("어두운 화면"), .sun, "dark theme 다크 모드"),
-                Command(.light(.system), say("화면은 시스템 설정대로"), .sun, "system theme auto 자동 모드"),
+                Command(.light(.dark), say("어두운 화면"), .moon, "dark theme 다크 모드"),
+                Command(.light(.system), say("화면은 시스템 설정대로"), .half, "system theme auto 자동 모드"),
                 Command(.settings(nil), say("설정 열기"), .settings, "settings preferences"),
+            ]
+        let rest = [
+                Command(.stopAll, say("모두 멈추기"), .stop, "stop all 그만 중지"),
                 Command(.projects, say("프로젝트 모두 보기"), .project, "projects 폴더"),
                 Command(.archive, say("보관한 스레드"), .archive, "archive 보관함"),
                 Command(.pair, say("아이폰 잇기"), .phone, "pair iphone 연결 큐알"),
                 Command(.hold(true), say("새 일 잠시 멈추기"), .pause, "pause 일시정지"),
                 Command(.hold(false), say("멈춘 일 다시 시작하기"), .retry, "resume 재개"),
-                Command(.stopAll, say("모두 멈추기"), .stop, "stop all 그만 중지"),
             ]
+        return [own.first ?? [], start, opens, own.dropFirst().first ?? [], looks, own.dropFirst(2).first ?? [], rest].flatMap(\.self)
     }
 }
 
@@ -59,7 +61,7 @@ extension Matches {
         let near = search.near, results = search.results
         return [
             MatchGroup("threads", say("스레드"), near.threads.prefix(12).map(row)),
-            MatchGroup("projects", say("프로젝트"), near.projects.prefix(6).map { Match(id: "project:\($0.name)", title: $0.name, look: .project($0.name), deed: .go(.room($0.name))) }),
+            MatchGroup("projects", say("프로젝트"), near.projects.prefix(6).map { Match(id: "project:\($0.name)", title: $0.name, look: .icon(.project), deed: .go(.room($0.name))) }),
             MatchGroup("made", say("만든 것"), results.filter { $0.kind == .file || $0.kind == .photo }.prefix(6).map(found)),
             MatchGroup("results", say("끝난 일"), results.filter { $0.kind == .plop && $0.memo == nil }.prefix(6).map(found)),
             MatchGroup("memos", say("메모"), near.memos.prefix(6).map { Match(id: "memo:\($0.id)", title: $0.title, look: .icon(.memo), deed: .go(.memo($0.id))) }
@@ -86,7 +88,7 @@ extension Matches {
     private static func row(_ one: Bench) -> Match {
         Match(
             id: "thread:\(one.id)", title: one.title, sub: one.line, note: one.updated.map { Moment.brief($0) },
-            look: one.worker.map { .engine($0.ai) } ?? .mark(nil), deed: .go(.thread(one.id)), side: one.project ?? "", mark: one.phase.mark.sign)
+            look: one.worker.map { .engine($0.ai) } ?? .mark(nil), deed: .go(.thread(one.id)), side: one.project ?? "", mark: one.phase.treeMark)
     }
 
     /// 그 일이 있던 곳은 오른쪽에 적지 않는다. 어디의 것인지는 작은 글에 있다.

@@ -66,19 +66,15 @@ private struct DrawerFolder: View {
     let mark: PlopDesign.Mark
     let isOpen: Bool
     let fold: () -> Void
-    @State private var renaming = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.sure) private var sure
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if renaming {
-                RenameField(project.name) { renaming = false } save: { plop.rename(project: project.name, to: $0) }.padding(.vertical, Space.tight)
-            } else {
-                HStack(spacing: 0) {
-                    name
-                    chevron
-                }
+            HStack(spacing: 0) {
+                name
+                chevron
             }
             VStack(alignment: .leading, spacing: 0) { if isOpen { leaves } }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -99,7 +95,7 @@ private struct DrawerFolder: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(say("프로젝트 방을 열어요"))
-        .heldMenu { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, rename: { renaming = true }).groups }
+        .heldMenu { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, sure: sure).groups }
     }
 
     private var chevron: some View {

@@ -75,6 +75,10 @@ public struct Access: Readable {
     public var canRead: Bool?
     /// 앱을 대신 누르는 권한은 macOS 마다 이름이 다르다.
     public var pressName: String?
+    /// 그 권한이 켜기 한 번으로 되지 않는다. 사람이 목록에 + 로 더해야 한다.
+    public var isByHand: Bool
+    /// 권한을 받을 프로그램(본체)의 번호.
+    public var pid: Int?
 
     public init?(_ json: JSON) {
         guard case .object = json, json["accessibility"].bool != nil else { return nil }
@@ -82,5 +86,17 @@ public struct Access: Readable {
         canSee = json["screen"].on
         canRead = json["files"].bool
         pressName = json["control"]["name"].line
+        isByHand = json["control"]["quick"].bool == false
+        pid = json["pid"].int
+    }
+
+    /// 켜져 있나. 앱마다 따로 켜거나 아직 묻지 않아 알 수 없으면 nil.
+    public func isOpen(_ door: Door) -> Bool? {
+        switch door {
+        case .accessibility: canPress
+        case .screen: canSee
+        case .files: canRead
+        case .automation: nil
+        }
     }
 }

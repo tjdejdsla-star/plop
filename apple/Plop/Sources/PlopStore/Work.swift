@@ -200,9 +200,15 @@ extension Plop {
     public func hold(_ on: Bool) { act(API.hold(on), guess { $0.isPaused = on }) }
 
     /// 하던 일과 기다리던 일을 모두 그만둔다. 멈춘 일은 스레드에서 다시 시작할 수 있다.
-    public func stopAll() {
+    /// isSure 는 가운데 물음 창에서 이미 답한 것. 바로 멈춘다.
+    public func stopAll(isSure: Bool = false) {
         let count = work.going.count
         guard count > 0 else { return remark(say("멈출 일이 없어요")) }
+        guard !isSure else {
+            let cover = guess { $0.isPaused = true }
+            act(API.stopAll, saying: say("모든 일을 멈췄어요"), isSeen: true) { cover($0 != nil) }
+            return
+        }
         later(say("일 \(count)개를 모두 멈춰요"), API.stopAll, guess { $0.isPaused = true })
     }
     public func order(jobs: [Int]) { act(API.order(jobs: jobs)) }

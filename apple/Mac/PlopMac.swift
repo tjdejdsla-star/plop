@@ -39,14 +39,16 @@ struct PlopMac: App {
         .defaultSize(width: 1440, height: 900)
         .commands { Menus(main: studio, computers: computers, doors: tend.doors) }
 
-        WindowGroup("plop", id: ThreadWindow.name, for: Int.self) { $thread in
+        WindowGroup(say("plop 대화"), id: ThreadWindow.name, for: Int.self) { $thread in
             if let thread {
                 ThreadWindow(thread, computers: computers, main: studio)
-                    .frame(minWidth: 460, minHeight: 420)
+                    .frame(minWidth: 400, minHeight: 400)
             }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 690, height: 740)
+        // 다시 띄우는 것은 스스로 한다(WindowSeats)
+        .restorationBehavior(.disabled)
         .commandsRemoved()
     }
 }

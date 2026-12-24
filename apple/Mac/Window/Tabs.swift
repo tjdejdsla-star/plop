@@ -28,6 +28,9 @@ import Foundation
         all.removeAll { $0.id == oldest }
     }
 
+    /// 맨 뒤에 펴 두기만 한다. 보던 것은 그대로다.
+    func add(_ ids: [Int]) { all += ids.filter { id in !all.contains { $0.id == id } }.map { Tab(id: $0) } }
+
     /// 처음 여는 프로젝트의 탭을 채운다. 한 프로젝트에 한 번만 하고, 채웠으면 참.
     /// ids 가 비었으면 이미 쓰던 프로젝트라 그대로 둔다. 방금 연 것(now)은 맨 뒤에 남는다.
     func seed(_ project: String, _ ids: [Int], before now: Int?) -> Bool {

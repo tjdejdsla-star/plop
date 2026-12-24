@@ -98,10 +98,11 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
     }
 
     /// 글씨만 필요할 때. 자간과 줄 사이까지 맞추려면 `type(_:)` 을 쓴다.
+    /// 숫자는 글과 같은 너비다. 자꾸 바뀌거나 위아래로 줄을 맞출 숫자에만 `.monospacedDigit()` 을 붙인다.
     public func font(_ factor: CGFloat = 1, _ weight: Font.Weight? = nil) -> Font {
         let font = Font.system(size: size * factor, weight: weight ?? self.weight)
         switch self {
-        case .tag, .sub, .aside, .number: return font.monospacedDigit()
+        case .number: return font.monospacedDigit()
         default: return font
         }
     }
@@ -129,7 +130,7 @@ private struct SizeModifier: ViewModifier {
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size * TypeStep.row.factor(textSize), weight: weight).monospacedDigit()).tracking(0).lineSpacing(0)
+        content.font(.system(size: size * TypeStep.row.factor(textSize), weight: weight)).tracking(0).lineSpacing(0)
     }
 }
 

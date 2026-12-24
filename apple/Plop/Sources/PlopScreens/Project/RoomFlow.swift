@@ -13,11 +13,23 @@ nonisolated struct RoomFlow: Equatable {
     /// 스레드 하나의 끝.
     struct End: Identifiable, Equatable {
         let id: String
-        let line: Room.Line
+        let thread: Room.Line
         let job: Int?
         let text: String
         let isGood: Bool
-        let files: Int
+        var rest = Room.End()
+
+        /// 카드 바로 아래에 접어 둔 한 줄. 비면 끝났다는 말만 있다.
+        var line: String { RoomFlow.brief(cut.first ?? "") }
+        /// 그 밑의 작은 글: 나온 파일과 못 한 것.
+        var small: String? {
+            let bits = [rest.files, rest.isShort || cut.count > 1 ? say("못 한 것 1") : nil].compactMap(\.self)
+            return bits.isEmpty ? nil : bits.joined(separator: " · ")
+        }
+        /// 따로 선 말풍선의 글.
+        var whole: String { (isGood ? say("끝났어요") : say("멈췄어요")) + (text.isEmpty ? "" : "\n" + text) }
+        /// 본체가 못 한 것을 글 끝에 이어 적기도 한다.
+        private var cut: [String] { text.components(separatedBy: " · 못 한 것") }
     }
 
     private(set) var turns: [Turn] = []
@@ -25,26 +37,26 @@ nonisolated struct RoomFlow: Equatable {
     private(set) var threads: [Room.Line] = []
     /// 아직 도는 스레드가 지금 하는 것.
     private(set) var now: [Int: String] = [:]
-    /// 끝까지 못 가고 멈춘 스레드.
-    private(set) var stopped: Set<Int> = []
+    /// 스레드마다 마지막에 온 결과.
+    private(set) var last: [Int: End] = [:]
 
     init(_ items: [Room] = []) {
         var open: [Int: Int] = [:]
         for item in items {
             switch item {
             case .started(_, let line, _): now[line.id] = say("시작")
-            case .step(_, let line, let text, let index, let count, _): now[line.id] = count > 1 ? "\(index)/\(count) \(text)" : text
+            case .step(_, let line, let text, let index, let count, _): now[line.id] = count > 0 ? "\(index)/\(count) \(text)" : text
             case .said:
                 open = [:]
                 turns.append(Turn(item: item))
-            case .sent(_, let lines, _):
+            case .sent(_, let lines, _, _):
                 for line in lines { open[line.id] = turns.count }
                 threads = lines + threads.filter { old in !lines.contains { $0.id == old.id } }
                 turns.append(Turn(item: item))
-            case .done(let id, let line, let job, let text, let isGood, let files, _):
+            case .done(let id, let line, let job, let text, let isGood, let rest, _):
+                let end = End(id: id, thread: line, job: job, text: text, isGood: isGood, rest: rest)
                 now[line.id] = nil
-                if isGood { stopped.remove(line.id) } else { stopped.insert(line.id) }
-                let end = End(id: id, line: line, job: job, text: text, isGood: isGood, files: files)
+                last[line.id] = end
                 if let place = open.removeValue(forKey: line.id) {
                     turns[place].ends.append(end)
                 } else {
@@ -53,6 +65,13 @@ nonisolated struct RoomFlow: Equatable {
             case .ask, .reply: turns.append(Turn(item: item))
             }
         }
+    }
+
+    /// 맡긴 카드의 작은 글: 하는 중이면 지금 하는 것, 끝났으면 걸린 시간이나 멈췄다는 말. `job` 은 그 카드로 맡긴 일.
+    func note(_ thread: Int, _ phase: Bench.Phase, job: Int?) -> String? {
+        if phase == .working, let now = now[thread] { return now }
+        guard phase == .fresh || phase == .done, let end = last[thread], job == nil || end.job == job else { return nil }
+        return end.isGood ? end.rest.time : say("중단")
     }
 
     /// 접어 둔 결과의 한 줄. 60자 안에서 끝나는 문장까지 보이고, 첫 문장이 그보다 길면 그 문장을 다 보인다.

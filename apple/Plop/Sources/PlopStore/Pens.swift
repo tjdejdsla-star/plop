@@ -53,6 +53,9 @@ public nonisolated struct Branching: Hashable, Sendable {
     /// 커서가 이 칸에 있나. 참으로 바꾸면 커서를 둔다.
     public var isTyping = false
 
+    /// 이 대화에서 읽던 말. 맨 아래를 보고 있었으면 nil.
+    @ObservationIgnored public var spot: String?
+
     public private(set) var files: [Attached] = []
     /// 줄이거나 받아쓰고 있는, 곧 붙을 것의 수.
     public private(set) var coming = 0
@@ -76,6 +79,10 @@ public nonisolated struct Branching: Hashable, Sendable {
     /// 이번 말에만 쓰는 권한. nil 이면 스레드나 프로젝트에 정해 둔 것.
     public var level: Level?
     public var project: String?
+    /// 프로젝트의 방에서 나눠 맡길 스레드들. 비면 방 전체에 하는 말이다.
+    public var targets: [Aim] = []
+    /// 스레드에 쓰는 칸이지만 이 프로젝트의 방으로 보낸다.
+    public var whole: String?
     public var folder: WorkFolder?
     public var start: Start?
     /// 하던 일에 바로 끼워 넣을 말인가. 아니면 끝난 뒤에 이어서 한다.
@@ -90,7 +97,9 @@ public nonisolated struct Branching: Hashable, Sendable {
         if case .new(let project) = target { self.project = project }
     }
 
-    public var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
+    public var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) && !isAllSaid }
+    /// 스레드마다 할 말이 따로 있어 함께 할 말이 없어도 된다.
+    private var isAllSaid: Bool { !targets.isEmpty && targets.allSatisfy(\.isFull) }
     /// 지금 보낼 수 있나. 붙일 것을 준비하는 동안 보내면 그것이 빠진다.
     public var isReady: Bool { !isEmpty && coming == 0 }
 
@@ -211,11 +220,12 @@ public nonisolated struct Branching: Hashable, Sendable {
         switch target {
         case .home: break
         case .new: line.isNew = true
-        case .thread(let id): line.thread = id
+        case .thread(let id): if let whole { line.project = whole } else { line.thread = id }
         case .room(let name): line.project = name
         case .job(let id): line.job = id
         case .memo(let id): line.refs.append(.memo(id))
         }
+        if !targets.isEmpty { line.targets = targets }
     }
 
     /// 이번 말에만 듣는 것은 비우고, 누가 하는지는 다음 말에도 이어 쓴다. 권한이 남으면 한 번 넓힌 것이 모르는 새 이어진다.
@@ -232,6 +242,8 @@ public nonisolated struct Branching: Hashable, Sendable {
         branch = nil
         rivals = []
         mac = nil
+        targets = []
+        whole = nil
         isNow = false
         if case .home = target { project = nil }
     }

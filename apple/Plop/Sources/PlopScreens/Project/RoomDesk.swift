@@ -6,13 +6,12 @@ import SwiftUI
 
 /// Mac 의 방에서 펴 둔 갈래. 대화가 바탕이고 나머지는 "…" 메뉴에서 연다.
 public enum RoomPart: Sendable {
-    case talk, hand, files, know, setup
+    case talk, files, know, setup
 
     /// 밖에서 갈래까지 짚어 연 방.
     public init(_ part: Place.Part) {
         self = switch part {
-        case .threads: .talk
-        case .hand: .hand
+        case .threads, .hand, .fresh, .note: .talk
         case .files: .files
         case .know: .know
         case .setup: .setup
@@ -22,15 +21,17 @@ public enum RoomPart: Sendable {
 
 public extension EnvironmentValues {
     @Entry var roomPart: Binding<RoomPart> = .constant(.talk)
+    /// 새 프로젝트 창을 연다.
+    @Entry var newProject: () -> Void = {}
 }
 
 /// 방의 "…". 탭 줄에 놓인다.
 public struct RoomDots: View {
     private let name: String
     private let more: [[MenuItem]]
-    @State private var renaming = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.sure) private var sure
     @Environment(\.roomPart) private var part
 
     public init(_ name: String, more: [[MenuItem]] = []) {
@@ -39,30 +40,26 @@ public struct RoomDots: View {
     }
 
     public var body: some View {
-        DeskMenu(.dots, say("대화 메뉴")) {
-            [
+        BareMenu(.dots, say("대화 메뉴")) {
+            MenuLines([
                 [
                     MenuItem(say("프로젝트 대화 열기"), .talk, chosen: part.wrappedValue == .talk) { part.wrappedValue = .talk },
-                    MenuItem(say("스레드에 나눠 맡기기"), .steps, chosen: part.wrappedValue == .hand) { part.wrappedValue = .hand },
-                    MenuItem(say("프로젝트 메모"), .memo, chosen: part.wrappedValue == .know) { part.wrappedValue = .know },
+                    MenuItem(say("새 스레드"), .write) { go(.room(name, .fresh)) },
+                    MenuItem(say("스레드에 나눠 맡기기"), .branch) { go(.room(name, .hand)) },
+                    MenuItem(say("프로젝트 메모"), .memo) { go(.room(name, .note)) },
+                    MenuItem(say("프로젝트 관리"), .manage, chosen: part.wrappedValue == .setup) { part.wrappedValue = .setup },
+                ],
+                [
                     MenuItem(say("파일"), .folder, chosen: part.wrappedValue == .files) { part.wrappedValue = .files },
-                    MenuItem(say("프로젝트 관리"), .settings, chosen: part.wrappedValue == .setup) { part.wrappedValue = .setup },
+                    MenuItem(say("기억"), .plain, chosen: part.wrappedValue == .know) { part.wrappedValue = .know },
                     MenuItem(say("이 프로젝트에서 만든 것"), .made) { go(.made(in: name)) },
-                ]
-            ] + ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups + more
+                ],
+            ] + acts.groups + more)
         }
-        .fixedSize()
-        .popup($renaming) {
-            Panel {
-                RenameField(name) { renaming = false } save: { new in
-                    let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !new.isEmpty, new != name else { return }
-                    plop.rename(project: name, to: new)
-                    go(.room(new))
-                }
-                .padding(.horizontal, 6)
-            }
-        }
+    }
+
+    private var acts: ProjectActs {
+        ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, sure: sure, renamed: { go(.room($0)) }, gone: { go(.projects) }, hasStart: true)
     }
 
     private var isPinned: Bool { plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false }
@@ -72,10 +69,9 @@ public struct RoomDots: View {
 struct RoomDesk: View {
     let name: String
     let isGone: Bool
-    let rename: (String) -> Void
     @State private var pairs: [RoomPair] = []
-    /// 더 불러온 앞의 것들.
-    @State private var before: [Room] = []
+    /// 받은 것 모두. 새로 받은 쪽에서 앞이 밀려나도 읽던 글은 그 자리에 있다.
+    @State private var items: [Room] = []
     @State private var hasMore: Bool?
     @State private var place = ScrollPosition(idType: String.self)
     @Environment(Plop.self) private var plop
@@ -101,9 +97,8 @@ struct RoomDesk: View {
     private var title: String {
         switch part.wrappedValue {
         case .talk: name
-        case .hand: say("스레드에 나눠 맡기기")
         case .files: say("파일")
-        case .know: say("프로젝트 메모")
+        case .know: say("기억")
         case .setup: say("프로젝트 관리")
         }
     }
@@ -111,10 +106,9 @@ struct RoomDesk: View {
     @ViewBuilder private var page: some View {
         switch part.wrappedValue {
         case .talk: EmptyView()
-        case .hand: HandOut(name: name, rows: rows) { _ in part.wrappedValue = .talk }
         case .files: RoomFiles(name: name) { part.wrappedValue = .setup }
         case .know: RoomKnow(name: name)
-        case .setup: RoomSetup(name: name, rename: rename) { go(.projects) }
+        case .setup: RoomSetup(name: name) { go(.room($0)) } gone: { go(.projects) }
         }
     }
 
@@ -129,7 +123,7 @@ struct RoomDesk: View {
             DeskName(name) {
                 DeskCounts(rows: rows)
             } tail: {
-                DeskWord(.memo, say("프로젝트 메모")) { part.wrappedValue = .know }
+                DeskWord(.memo, say("프로젝트 메모")) { go(.room(name, .note)) }
             }
             if hasMore ?? shelf.value?.hasMore ?? false {
                 Button(say("이전 내용 보기"), action: more).buttonStyle(DimStyle()).type(12.5).foregroundStyle(Tone.muted)
@@ -145,26 +139,27 @@ struct RoomDesk: View {
             ForEach(sending) { RoomSending(sending: $0) }
         }
         .task(id: name) { await shelf.watch() }
-        .onChange(of: shelf.value?.items, initial: true) { lay() }
-        .onChange(of: before) { lay() }
+        .onChange(of: shelf.value?.items, initial: true) { lay(items.joined(shelf.value?.items ?? [])) }
     }
 
     @ViewBuilder private var empty: some View {
         if rows.isEmpty {
-            GlassButton(say("새 스레드"), nil, .main, size: .small) { go(.newThread(project: name)) }
+            DeskPill(say("새 스레드"), isMain: true) { go(.room(name, .fresh)) }
         } else {
             WorkRows(rows: Array(rows.prefix(12)).map { WorkRows.Work($0) })
         }
     }
 
-    private func lay() { pairs = RoomPair.all(before + (plop.projects.room(name).value?.items ?? [])) }
+    private func lay(_ new: [Room]) {
+        items = new
+        pairs = RoomPair.all(new)
+    }
 
     private func more() {
-        guard let first = (before.first ?? plop.projects.room(name).value?.items.first)?.at else { return }
+        guard let first = items.first?.at else { return }
         Task {
             guard let page = await plop.projects.older(name, than: first) else { return }
-            let known = Set(before.map(\.id))
-            before = page.items.filter { !known.contains($0.id) } + before
+            lay(page.items.joined(items))
             hasMore = page.hasMore && !page.items.isEmpty
         }
     }
@@ -186,7 +181,7 @@ private struct DeskBack: View {
 }
 
 /// 이름 아래의 상태 개수. 없는 상태는 적지 않는다.
-private struct DeskCounts: View {
+struct DeskCounts: View {
     let rows: [Bench]
 
     var body: some View {
@@ -218,8 +213,6 @@ private struct DeskCounts: View {
 struct RoomPair: Identifiable, Equatable {
     let item: Room
     var done: [Done] = []
-    /// 맡길 때 한 말.
-    var asked: String?
     var id: String { item.id }
 
     struct Done: Identifiable, Equatable {
@@ -232,19 +225,18 @@ struct RoomPair: Identifiable, Equatable {
 
     /// 시작했다는 것과 걸음은 대화에 적지 않는다. 나눠 맡긴 카드의 표시로 보인다.
     static func all(_ items: [Room]) -> [RoomPair] {
-        var out: [RoomPair] = [], said: String?
+        var out: [RoomPair] = []
         /// 결과가 아직 오지 않은 스레드마다 그것을 맡긴 자리.
         var open: [Int: Int] = [:]
         for item in items {
             switch item {
             case .started, .step: continue
-            case .said(_, let text, _, _):
-                said = text
+            case .said:
                 open = [:]
                 out.append(RoomPair(item: item))
-            case .sent(_, let lines, _):
+            case .sent(_, let lines, _, _):
                 for line in lines { open[line.id] = out.count }
-                out.append(RoomPair(item: item, asked: said))
+                out.append(RoomPair(item: item))
             case .done(let id, let line, let job, let text, _, _, _):
                 let new = Done(id: id, line: line.id, title: line.title, job: job, text: text)
                 if let at = open.removeValue(forKey: line.id) { out[at].done.append(new) } else { out.append(RoomPair(item: item, done: [new])) }

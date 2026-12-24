@@ -102,13 +102,11 @@ struct MemoAdd: View {
 
     let pen: Pen
     @Environment(Plop.self) private var plop
-    @State private var isOpen = false
     @State private var picker: Picker?
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
         plus
-            .popup($isOpen) { MenuList(items) }
             .photosPicker(
                 isPresented: showing(.photos), selection: $photos, maxSelectionCount: max(1, Attach.most - pen.files.count), matching: .any(of: [.images, .videos]))
             .fileImporter(isPresented: showing(.files), allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -124,9 +122,14 @@ struct MemoAdd: View {
 
     @ViewBuilder private var plus: some View {
         #if os(macOS)
-        DeskButton(.plus, say("더하기"), chosen: isOpen, size: 12, side: 22) { isOpen.toggle() }
+        Menu { MenuLines([items]) } label: { Glyph(.plus, 12).foregroundStyle(Tone.muted).frame(width: 22, height: 22).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(say("더하기"))
+            .accessibilityLabel(say("더하기"))
         #else
-        GlassButton(.plus, say("더하기"), filled: isOpen) { isOpen.toggle() }
+        BarMenu(.plus, say("더하기")) { [items] }
         #endif
     }
 

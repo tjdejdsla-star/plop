@@ -2,48 +2,34 @@ import PlopDesign
 import PlopScreens
 import SwiftUI
 
-/// "단축키와 상태": 자주 쓰는 글쇠, 표시의 뜻, 도움말로 가는 길.
+/// "단축키와 상태": 자주 쓰는 글쇠와 표시의 뜻.
 struct KeysSheet: View {
     let close: () -> Void
-    @Environment(\.go) private var go
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(say("단축키와 상태")).type(17, .semibold).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Space.small)
-                DeskButton(.close, say("닫기"), size: 12, action: close)
-            }
-            .padding(.horizontal, 20)
-            .deskHead(57)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Self.keys, id: \.0) { line($0.0, $0.1) }
-                Rectangle().fill(Tone.line).frame(height: 1).padding(.vertical, 12)
-                ForEach(Self.marks, id: \.1) { mark, words in
-                    HStack(spacing: 10) {
-                        mark.frame(width: 16)
-                        Text(words).foregroundStyle(Tone.text)
+        SheetFrame(say("단축키와 상태"), close: close) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Self.keys, id: \.0) { words, sign in
+                    HStack {
+                        Text(words)
+                        Spacer()
+                        Text(verbatim: sign).type(13, .medium).foregroundStyle(Tone.muted)
                     }
-                    .frame(height: 30)
+                    .frame(height: 26)
+                    .accessibilityElement(children: .combine)
                 }
-                Button(say("단축키 모두와 도움말")) { go(.help) }
-                    .buttonStyle(DeskStyle())
-                    .padding(.top, 10)
+                Divider()
+                HStack(spacing: 12) {
+                    ForEach(Self.marks, id: \.1) { mark, words in
+                        HStack(spacing: 5) {
+                            mark.frame(width: 14, height: 14)
+                            Text(words)
+                        }
+                    }
+                }
+                .type(12.5)
             }
-            .type(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 15)
         }
-    }
-
-    private func line(_ words: String, _ sign: String) -> some View {
-        HStack {
-            Text(words).foregroundStyle(Tone.text)
-            Spacer(minLength: Space.medium)
-            Text(sign).type(13).foregroundStyle(Tone.muted)
-        }
-        .frame(height: 33)
     }
 
     private static var keys: [(String, String)] {
@@ -53,7 +39,7 @@ struct KeysSheet: View {
         ]
     }
 
-    private static var marks: [(Mark, String)] {
+    private static var marks: [(PlopDesign.Mark, String)] {
         [(.turn, say("내 차례")), (.running, say("하는 중")), (.fresh, say("새 결과")), (.waiting, say("기다림"))]
     }
 }

@@ -124,12 +124,9 @@ fn row(b: &Brief, t: &Row, j: Option<&Row>, desktop: bool) -> Value {
     let moved = j.map_or(0.0, |j| j.of("finished").or(j.of("started")).unwrap_or(0.0));
     let mut d = json!({
         "id": id, "title": t.os("title").unwrap_or("제목 없는 대화"), "project": t.s("project"), "phase": phase, "sub": plain(&sub, Some(100)),
-        "updated": t.f("updated").max(moved), "pinned": t.b("pinned"),
+        "updated": t.f("updated").max(moved), "pinned": t.b("pinned"), "job": j.map(|j| j.i("id")), "need": detail["need"],
     });
-    if desktop {
-        d["job"] = json!(j.map(|j| j.i("id")));
-        d["need"] = detail["need"].clone();
-    } else if queued {
+    if queued && !desktop {
         d["queued"] = json!(true);
     }
     d
@@ -239,6 +236,8 @@ mod tests {
         assert_eq!(v["turnCount"], 1);
         let queued = snapshot(&s, false)["items"].as_array().unwrap().iter().filter(|d| d["queued"] == true).count();
         assert_eq!(queued, 1);
+        // 방의 미리보기 단추와 목록의 결과 그림이 이 번호로 선다
+        assert!(snapshot(&s, false)["items"].as_array().unwrap().iter().all(|d| d["job"].is_i64()));
     }
 
     #[test]

@@ -150,15 +150,23 @@ private struct GlassStyle: ButtonStyle {
     }
 }
 
+public extension EnvironmentValues {
+    /// 이 화면 위에 설정이나 찾기가 떠 있다.
+    @Entry var isBehind = false
+}
+
 private struct GlassFace<Label: View>: View {
     let style: GlassStyle
     let pressed: Bool
     let label: Label
     @Environment(\.glassRoom) private var around
     @Environment(\.composerFold) private var fold
-    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isEnabled) private var able
+    @Environment(\.isBehind) private var behind
     @Environment(\.appearsActive) private var front
     @State private var over = false
+    /// 뒤로 물러나기 전에 누를 수 있었나.
+    @State private var was: Bool?
 
     var body: some View {
         plate
@@ -166,7 +174,11 @@ private struct GlassFace<Label: View>: View {
             .onHover { over = $0 }
             .animation(Move.small, value: over)
             .animation(Move.small, value: enabled)
+            .onChange(of: able, initial: true) { if !behind { was = able } }
     }
+
+    /// 창 위에 다른 것이 떠서 못 누르는 동안에는 모습이 그대로다.
+    private var enabled: Bool { behind ? was ?? able : able }
 
     private var room: GlassRoom { style.isFree ? .open : around }
 

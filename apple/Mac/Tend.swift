@@ -12,6 +12,7 @@ final class Tend: NSObject, NSApplicationDelegate {
     /// 시험판에는 없다.
     private(set) lazy var outside = Here.outside(computers, doors) { [weak self] in self?.menu() ?? NSMenu() }
     private var ear: Any?
+    private var icon: DockIcon?
 
     func applicationWillFinishLaunching(_ note: Notification) {
         AppDependencyManager.shared.add(dependency: self)
@@ -23,6 +24,7 @@ final class Tend: NSObject, NSApplicationDelegate {
             if !event.modifierFlags.isDisjoint(with: [.command, .control, .option]) { NSApp.mainMenu?.freshen() }
             return event
         }
+        icon = DockIcon()
         guard let outside else { return }
         outside.start()
         NSApp.servicesProvider = self
@@ -34,10 +36,16 @@ final class Tend: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ note: Notification) { outside?.turn(front: true) }
     func applicationDidResignActive(_ note: Notification) { outside?.turn(front: false) }
     func applicationDidChangeScreenParameters(_ note: Notification) { outside?.screensChanged() }
+    func applicationWillTerminate(_ note: Notification) { WindowSeats.shared.isLeaving = true }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { menu() }
 
-    @objc nonisolated private func habitsChanged() { Task { @MainActor in outside?.habits() } }
+    @objc nonisolated private func habitsChanged() {
+        Task { @MainActor in
+            outside?.habits()
+            icon?.match()
+        }
+    }
 
     private func menu() -> NSMenu {
         DockMenu.make(computers.plop, doors: doors, quick: outside.map { outside in { outside.quick.open() } })

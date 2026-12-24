@@ -1,5 +1,6 @@
 import Foundation
 import PlopData
+import PlopDesign
 import PlopStore
 
 /// 화면 하나의 자리. 어느 화면에서든 이것으로 다른 화면을 연다.
@@ -36,6 +37,8 @@ public nonisolated enum Place: Hashable, Sendable {
     case projects
     /// 프로젝트 방. 둘째 값이 있으면 그 방의 그 자리부터.
     case room(String, Part? = nil)
+    /// 방에서 골라 맡긴 요청 하나와 그 결과들.
+    case receipt(Int, in: String)
     /// `in` 은 프로젝트 이름이나 스레드의 작업 폴더.
     case folder(String, in: String)
     case page(String, in: String)
@@ -79,8 +82,9 @@ public nonisolated enum Place: Hashable, Sendable {
 
     public enum Auto: String, Sendable, CaseIterable { case bookings, signals, addons }
 
-    /// 방 안의 자리: 스레드, 파일, 알아 둘 것, 설정, 나눠 맡기기.
-    public enum Part: String, Sendable, CaseIterable { case threads, files, know, setup, hand }
+    /// 방 안의 자리: 스레드, 파일, 알아 둘 것, 설정, 보낼 곳 고르기, 새 스레드를 적어 맡기기, 메모.
+    /// Mac 에서는 뒤의 셋이 하던 일 위에 뜨는 창이다.
+    public enum Part: String, Sendable, CaseIterable { case threads, files, know, setup, hand, fresh, note }
 
     /// 프로젝트를 가리지 않은 만든 것 모두.
     public static var made: Place { .made(in: nil) }
@@ -126,7 +130,8 @@ nonisolated extension Place {
         case "clash": guard let number else { return nil }; self = .clash(number)
         case "pull": guard let number else { return nil }; self = .pull(number)
         case "branch": guard let number else { return nil }; self = .branch(number)
-        case "room": guard !rest.isEmpty else { return nil }; self = .room(rest, asked.flatMap(Part.init))
+        case "room": guard isMac || !rest.isEmpty else { return nil }; self = .room(rest, asked.flatMap(Part.init))
+        case "receipt": guard let number, let asked else { return nil }; self = .receipt(number, in: asked)
         case "folder": guard let asked else { return nil }; self = .folder(rest, in: asked)
         case "page": guard let asked else { return nil }; self = .page(rest, in: asked)
         case "terminal": guard !rest.isEmpty else { return nil }; self = .terminal(rest)
@@ -164,6 +169,7 @@ nonisolated extension Place {
         case .pull(let id): "pull/\(id)"
         case .branch(let id): "branch/\(id)"
         case .room(let name, let part): "room/" + Self.safe(name) + Self.asking("part", part?.rawValue)
+        case .receipt(let id, let room): "receipt/\(id)" + Self.asking("in", room)
         case .folder(let path, let root): "folder/" + Self.safe(path) + Self.asking("in", root)
         case .page(let path, let root): "page/" + Self.safe(path) + Self.asking("in", root)
         case .terminal(let id): "terminal/" + Self.safe(id)

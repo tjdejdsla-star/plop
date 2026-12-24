@@ -18,6 +18,8 @@ import PlopData
     public internal(set) var word: Word?
     /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
     public internal(set) var landed: [String: Int] = [:]
+    /// 마지막에 나눠 맡긴 스레드들. Mac 은 이것을 탭으로 편다.
+    public internal(set) var spread: [Int] = []
     /// 스레드를 정하지 않고 보낸 말에 답하는 말의 번호(`Line.id` 로). 물음은 스레드가 되지 않고 여기에 답만 온다.
     var replies: [String: Int] = [:]
     /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).

@@ -68,14 +68,3 @@ struct FirstDoors: View {
         self.asked = nil
     }
 }
-
-private extension Access {
-    func isOpen(_ door: Door) -> Bool {
-        switch door {
-        case .accessibility: canPress
-        case .screen: canSee
-        case .files: canRead == true
-        case .automation: false
-        }
-    }
-}
