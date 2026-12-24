@@ -84,7 +84,10 @@ fn bound() -> Option<Ipv4Addr> {
 /// 늘 쓰는 포트가 차 있으면 빈 자리로. 폰은 QR 과 이름표로 포트를 안다.
 fn bind() -> std::io::Result<std::net::TcpListener> {
     let link = &conf::get()["link"];
-    let port = link["lan_port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0).unwrap_or(PORT);
+    let set = link["lan_port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0);
+    // 앞선 판과 나란히 깔린 앱은 다른 문을 쓴다(apple/Mac/core.plist)
+    let given = || std::env::var("PLOP_LAN_PORT").ok().and_then(|p| p.parse().ok());
+    let port = set.or_else(given).unwrap_or(PORT);
     let ip = bound().unwrap_or(Ipv4Addr::UNSPECIFIED);
     let l = std::net::TcpListener::bind((ip, port)).or_else(|_| std::net::TcpListener::bind((ip, 0)))?;
     l.set_nonblocking(true)?;

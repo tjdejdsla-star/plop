@@ -6,6 +6,11 @@ PLOP_GROUP = group.$(PLOP_ID)
 PLOP_SITE =
 // 새 판이 올라오는 GitHub 저장소. 비우면 새 판을 찾지 않는다.
 PLOP_REPO = tjdejdsla-star/plop
+// 본체가 여는 문(이 컴퓨터 안의 것, 같은 Wi-Fi 의 폰이 찾는 것)과 밖에서 화면을 여는 주소의 앞말.
+// 앞선 판의 plop 과 나란히 깔아 볼 때는 Local.xcconfig 에서 모두 다른 것으로 바꾼다. 그대로 두면 먼저 켜진 쪽이 차지한다.
+PLOP_PORT = 8787
+PLOP_LAN_PORT = 47821
+PLOP_SCHEME = plop
 // 서비스 메뉴와 Finder 가 넘기는 것(글, 파일). 지어 보기만 한 앱이 사람의 메뉴에 끼지 않게, 시험판과 서명하지 않은 것은 아무도 보내지 않는 것을 받는다.
 PLOP_SENDS = $(PLOP_SENDS_$(CODE_SIGNING_ALLOWED))
 PLOP_SENDS_YES = public.utf8-plain-text

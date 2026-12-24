@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- 본체를 늘 켜 두는 부속. tools/embed-core.sh 가 APP_ID 를 앱의 이름표로 채워 Contents/Library/LaunchAgents 에 넣고,
+<!-- 본체를 늘 켜 두는 부속. tools/embed-core.sh 가 APP_ID 와 문 번호(CORE_…)를 채워 Contents/Library/LaunchAgents 에 넣고,
      앱이 SMAppService.agent(plistName: "<앱의 이름표>.core.plist").register() 로 켠다. -->
 <plist version="1.0">
 <dict>
@@ -10,6 +10,13 @@
 	<string>Contents/Helpers/plop-core</string>
 	<key>AssociatedBundleIdentifiers</key>
 	<string>APP_ID</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PLOP_SERVER_PORT</key>
+		<string>CORE_PORT</string>
+		<key>PLOP_LAN_PORT</key>
+		<string>CORE_LAN_PORT</string>
+	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<!-- 고장으로 꺼지면 다시 켠다. 잘 끝난 것(끄라는 말을 들었거나 이미 켜져 있을 때)은 그대로 둔다 -->

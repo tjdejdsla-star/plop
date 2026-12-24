@@ -14,7 +14,7 @@
 			<string>plop</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>plop</string>
+				<string>$(PLOP_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
