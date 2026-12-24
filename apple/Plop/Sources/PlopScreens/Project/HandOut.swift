@@ -16,7 +16,9 @@ struct HandOut: View {
     @State private var title = ""
     @State private var text = ""
     @State private var engine: String?
-    @State private var typing = true
+    /// 아이폰에서는 먼저 고르고 나서 적는다. 글자판이 고를 목록을 가리지 않게.
+    @State private var typing = Taste.isMac
+    @State private var filter = ""
 
     /// 본체가 한 번에 받는 만큼.
     private static let most = 12
@@ -26,25 +28,47 @@ struct HandOut: View {
     var body: some View {
         Lines {
             Hint(say("고른 스레드마다 일을 하나씩 맡겨요. 한 번에 \(Self.most)개까지예요."))
-                .padding(.horizontal, Space.medium).padding(.bottom, Space.small)
-            ForEach(rows) { row in line(row) }
+                .padding(.horizontal, Space.medium).padding(.top, pick(0, Space.small)).padding(.bottom, Space.small)
+            if rows.count > 6 { Field($filter, say("스레드 찾기"), .search).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.bottom, Space.small) }
+            ForEach(shown) { row in line(row) }
             ForEach(fresh, id: \.self) { title in
                 Row(title, sub: say("새 스레드"), action: { fresh.removeAll { $0 == title } }) { PickMark(on: true) } tail: { EmptyView() }
             }
             Field($title, say("새 스레드 이름을 적고 더하기"), .plus, done: add).padding(.horizontal, Space.tight).padding(.top, Space.small).disabled(isFull)
         }
+        #if os(macOS)
         .rowInk(Tone.thread)
+        #endif
         .bottomBar { bar }
         .task { await plop.settings.engines.watch() }
     }
 
     @ViewBuilder private func line(_ row: Bench) -> some View {
         let isPicked = picked.contains(row.id)
+        #if os(macOS)
         Row(row.title, sub: row.line, chosen: isPicked, action: { toggle(row.id) }) { PickMark(on: isPicked) } tail: { row.phase.mark.sign }
+        #else
+        Row(row.title, action: { toggle(row.id) }) { PickMark(on: isPicked) } tail: {
+            if let ai = row.worker?.ai {
+                HStack(spacing: 5) {
+                    EngineDot(ai.dot, side: 6)
+                    Text(ai.name).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1)
+                }
+                .frame(maxWidth: 86, alignment: .trailing)
+            }
+            row.phase.mark.sign
+        }
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+        #endif
         if isPicked {
             Field(own(row.id), say("이 스레드에만 할 말"))
                 .padding(.leading, Space.huge).padding(.trailing, Space.tight).padding(.vertical, Space.tight)
         }
+    }
+
+    private var shown: [Bench] {
+        guard let sift = Sift(filter) else { return rows }
+        return rows.filter { picked.contains($0.id) || sift.finds(Sift.Hay($0.title)) }
     }
 
     private var bar: some View {

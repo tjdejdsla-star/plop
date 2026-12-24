@@ -146,7 +146,7 @@ struct RoomSide: View {
     private var title: String {
         switch part {
         case .threads: say("스레드")
-        case .hand: say("나눠 맡기기")
+        case .hand: say("보낼 곳")
         case .files: say("파일")
         case .know: say("기억")
         case .setup: say("프로젝트 관리")
@@ -163,7 +163,10 @@ struct RoomSide: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             } else {
-                Lines { ForEach(rows) { ThreadRow($0, hand, names: false, isTwin: plop.threads.board.twins.contains($0.id)) } }
+                Lines {
+                    ForEach(rows) { ThreadRow($0, hand, names: false, isTwin: plop.threads.board.twins.contains($0.id)) }
+                }
+                .contentMargins(.top, Space.small, for: .scrollContent)
                     .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
                     .refreshable { await plop.threads.bench.reload() }
             }
