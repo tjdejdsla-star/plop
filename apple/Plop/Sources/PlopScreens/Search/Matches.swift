@@ -178,12 +178,15 @@ enum Matches {
             case .plop, .note: one.memo == nil ? (Taste.isMac ? .tray : .done) : (Taste.isMac ? .memo : .text)
             }
         return Match(
-            id: one.id, title: one.title, model: one.worker?.codex.map(codex), sub: Taste.isMac ? one.line : under(one), note: one.at.map { Moment.ago($0) },
-            look: .icon(icon), deed: .go(place ?? .record), side: one.project)
+            id: one.id, title: one.title, model: one.worker?.codex.map(codex), sub: Taste.isMac ? beside(one) : under(one), note: one.at.map { Moment.ago($0) },
+            look: .icon(icon), deed: .go(place ?? .record), side: one.project ?? one.note?.project)
     }
 
     /// 색 점이 없는 줄은 모델 앞에 이름도 적는다.
     static func codex(_ model: String) -> String { "\(AI.codex.name) · \(model)" }
+
+    /// 적은 글이 그대로 이름인 메모는 같은 말을 두 번 적지 않는다.
+    private static func beside(_ one: Found) -> String? { one.line == one.title ? nil : one.line }
 
     /// 아이폰은 오른쪽에 때를 적지 않는다. 대화는 언제였는지, 끝난 일은 어느 프로젝트의 것이고 언제 끝났는지를 작은 글로.
     private static func under(_ one: Found) -> String? {
