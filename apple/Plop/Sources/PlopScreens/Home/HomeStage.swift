@@ -229,11 +229,9 @@ struct HomeStage: View {
         }
         #endif
         Task {
-            // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
-            let isFirst = !hasLeft
-            if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
+            // 위의 화면이 걷히기 시작하면 바로 맺힌다. 다 멈춘 뒤에 시작하면 굼떠 보인다.
             // 아이폰에서 처음 보일 때는 이미 제자리에 있다. 다른 탭이나 알림에서 시작해 이제 밀려드는 화면일 수도 있다
-            if isShown, !isAside { water.appear(atOnce: isFirst && !Taste.isMac) }
+            if isShown, !isAside { water.appear(atOnce: !hasLeft && !Taste.isMac) }
         }
     }
 
