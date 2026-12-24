@@ -6,7 +6,7 @@
 //!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
 use super::files::{self, Found};
 use super::words::{Level, LEVELS};
-use super::{blocks, changes, page, shots, show, thumbs};
+use super::{blocks, changes, hwp, page, shots, show, thumbs};
 use crate::app::A;
 use crate::conf;
 use crate::http::*;
@@ -51,7 +51,7 @@ fn job(app: &A, rq: &Rq) -> Result<Row, Bad> {
 
 fn file(app: &A, rq: &Rq) -> Res {
     match files::look(job(app, rq)?.s("path")) {
-        Some(f) => files::send(&f, rq.q_on("download")),
+        Some(f) => hwp::asked(rq, &f.path).unwrap_or_else(|| files::send(&f, rq.q_on("download"))),
         None => bad(404, "보여 줄 수 있는 결과 파일이 없어요."),
     }
 }
@@ -183,7 +183,7 @@ impl Src {
         if written && !rq.q_on("raw") && !rq.q_on("download") {
             return self.html();
         }
-        files::send(&self.found, rq.q_on("download"))
+        hwp::asked(rq, &self.found.path).unwrap_or_else(|| files::send(&self.found, rq.q_on("download")))
     }
 
     fn doc(&self, rq: &Rq) -> Res {

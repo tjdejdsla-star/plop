@@ -1107,5 +1107,6 @@
   "이 PC 로 돌아가기": "Back to this PC",
   "이 PC": "This PC",
   "{1} 의 plop": "plop on {1}",
-  "{1} 의 plop 에게 한 줄 보내기": "Send a line to plop on {1}"
+  "{1} 의 plop 에게 한 줄 보내기": "Send a line to plop on {1}",
+  "{1}쪽": "Page {1}"
 }

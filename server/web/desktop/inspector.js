@@ -142,6 +142,7 @@ function preview(j,f){
   const media=f.kind==='html'?`<iframe width="390" height="844" sandbox="allow-scripts" title="${esc(f.name||'화면 미리보기')}" referrerpolicy="no-referrer" src="${src}"></iframe>`:`<img alt="${esc(f.name)}" src="${src}">`;
   return '<div class="devices">'+device(media)+'</div>'
  }
+ if(f?.preview)return `<iframe class="pdf" sandbox title="${esc(f.name)}" referrerpolicy="no-referrer" src="${esc(API+f.preview.replace('preview=1','preview=html'))}"></iframe>`; // 한글 문서
  if(f?.kind==='pdf')return `<iframe class="pdf" title="PDF 문서" src="${src}"></iframe>`;
  if(f?.kind==='video'||f?.kind==='audio')return `<div class="media"><${f.kind} controls preload="metadata" src="${src}"></${f.kind}></div>`;
  if(f?.kind==='text')return `<article class="report"><div data-plain="${src}" class="plain-doc">${loadable()}</div></article>`;

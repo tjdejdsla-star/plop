@@ -42,6 +42,11 @@ jobs:
         run: cargo test --workspace --no-fail-fast
         env:
           PLOP_CLAUDE: C:\Windows\System32\where.exe
+      # The sites whose pages plop reads ahead, asked for real. They change when they like, so this only tells; it never fails the run.
+      - name: Ask the real sites
+        if: always()
+        continue-on-error: true
+        run: cargo test -p plop-core -- --ignored --nocapture the_real_sites
       # A permission card shown as a real Windows notice, and its button pressed the way a person would.
       - name: Press a notice
         if: always()
@@ -73,11 +78,20 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: windows
+          workspaces: |
+            windows
+            windows/hwp
           key: release
           cache-on-failure: true
       - name: Build
         run: cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli --bin plop-core
+      # Draws Hangul documents (hwp, hwpx). It hardly ever changes and takes long to build, so it is a program and a cache of its own.
+      - name: Build the document viewer and try it
+        working-directory: windows/hwp
+        run: |
+          cargo test --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release
       - name: Make the installer
         shell: pwsh
         run: |
@@ -85,7 +99,7 @@ jobs:
           "VERSION=$version" >> $env:GITHUB_ENV
           $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis --yes --no-progress | Out-Null }
-          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
+          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DHWP=..\hwp\target\release\plop-hwp.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -101,7 +115,7 @@ jobs:
           $next = node check\next.mjs $env:VERSION target\release\plop.exe next\plop.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          & $nsis /V2 "/DVERSION=$next" "/DEXE=..\next\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=..\next\plop-$next-setup.exe" installer\plop.nsi
+          & $nsis /V2 "/DVERSION=$next" "/DEXE=..\next\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DHWP=..\hwp\target\release\plop-hwp.exe" "/DOUT=..\next\plop-$next-setup.exe" installer\plop.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item target\release\plop-core.exe next   # the other computer in check/shell/8-computers.ps1
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -118,7 +132,7 @@ jobs:
         run: |
           $defender = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
           & $defender -SignatureUpdate
-          foreach ($file in "installer\plop-$env:VERSION-setup.exe", 'target\release\plop.exe', 'target\release\plop-cli.exe') {
+          foreach ($file in "installer\plop-$env:VERSION-setup.exe", 'target\release\plop.exe', 'target\release\plop-cli.exe', 'hwp\target\release\plop-hwp.exe') {
             & $defender -Scan -ScanType 3 -DisableRemediation -File "$PWD\$file"
             if ($LASTEXITCODE) { Write-Host "::error::Defender stopped at $file"; $bad = 1 }
           }

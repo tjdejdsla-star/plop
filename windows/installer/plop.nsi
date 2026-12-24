@@ -1,7 +1,7 @@
 ﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
 ; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
-;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-setup.exe plop.nsi
+;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-setup.exe plop.nsi
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
@@ -235,6 +235,11 @@ Section
   Call EndPlop
   SetOutPath "$INSTDIR"
   File "/oname=plop.exe" "${EXE}"
+  ; 한글 문서를 그려 주는 것과 그 저작권 알림. 마침 그리는 중이면 그대로 두고 다음 판에서 바꾼다
+  SetOverwrite try
+  File "/oname=plop-hwp.exe" "${HWP}"
+  File "/oname=plop-hwp.txt" "..\hwp\NOTICE.txt"
+  SetOverwrite on
   ; 터미널에서 쓰는 plop. 지금 쓰고 있으면(plop wait) 그대로 두고 다음 판에서 바꾼다
   SetOutPath "$INSTDIR\bin"
   SetOverwrite try
@@ -289,6 +294,8 @@ Section "Uninstall"
   Pop $0
   Delete "$INSTDIR\bin\plop.exe"
   RMDir "$INSTDIR\bin"
+  Delete "$INSTDIR\plop-hwp.exe"
+  Delete "$INSTDIR\plop-hwp.txt"
   Delete "$INSTDIR\plop.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

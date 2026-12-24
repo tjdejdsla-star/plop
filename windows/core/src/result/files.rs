@@ -187,7 +187,7 @@ pub fn stamp(p: &Path) -> u64 {
 // ---------------------------------------------------------------- 내주기
 /// 눌러 보는 페이지가 많아 그 페이지 안의 스크립트만 돌게 한다. plop 의 쿠키와 주소에는 닿지 못하고, 바깥으로 보내지도 못한다.
 pub const PAGE_CSP: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";
-const MEDIA_CSP: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:";
+pub const MEDIA_CSP: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:";
 pub const PICTURE_CSP: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 
 /// 파일 하나를 내준다. save 면 내려받기로.

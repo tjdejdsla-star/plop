@@ -273,7 +273,7 @@ fn item(h: &Hit, roots: &[PathBuf]) -> Option<Value> {
     if kind == "image" {
         d["thumb"] = json!(format!("{url}/thumb"));
     }
-    Some(d)
+    Some(crate::result::hwp::tag(d))
 }
 
 /// 찾을 곳을 짚은 말("다운로드 폴더에서")이면 그 폴더와 나머지 말.
