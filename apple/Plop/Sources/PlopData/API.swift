@@ -161,14 +161,24 @@ public struct JobPage: Readable {
         public var step: Int?
     }
 
+    /// 이 일을 맡았던 AI. 끝났으면 `end` 가 있다(잘 끝났으면 true).
+    public struct Run: Sendable, Equatable {
+        public var ai: AI
+        public var end: Bool?
+    }
+
     public var job: Job
     public var thread: Int?
+    /// AI 마다 마지막 것 하나씩.
+    public var runs: [Run]
     public var need: Need?
     /// 맡긴 말 전부.
     public var asked: String?
     /// 결과 글 그대로(마크다운).
     public var result: String?
     public var notes: [Note]
+    /// 쓴 양을 적은 줄들. 끝난 일에만 있다.
+    public var spent: [String]
     public var process: Process?
     public var shows: [Show]
     public var next: [Next]
@@ -179,12 +189,18 @@ public struct JobPage: Readable {
         guard let job = Job(json) else { return nil }
         self.job = job
         thread = json["thread"].ref
+        runs = json["runs"].list.reduce(into: []) { all, run in
+            guard let ai = AI(engine: run["engine"].text, model: run["model"].text) else { return }
+            all.removeAll { $0.ai == ai }
+            all.append(Run(ai: ai, end: run["finished"].date == nil ? nil : run["ok"].on))
+        }
         need = json["need"].one()
         asked = json["body"].text ?? job.asked
         result = json["result_text"].text ?? job.report?.said
         notes = json["notes"].list.enumerated().compactMap { i, n in
             n["t"].line.map { Note(id: i, text: $0, at: n["at"].date, step: n["step"].int) }
         }
+        spent = json["meter"]["lines"].list.compactMap(\.line)
         process = json["process"].one()
         shows = json["show"].all()
         next = json["next"].all()

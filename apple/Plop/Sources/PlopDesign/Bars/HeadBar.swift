@@ -26,6 +26,7 @@ public extension View {
     func bottomBar<Bar: View>(on ground: Color? = nil, @ViewBuilder _ bar: () -> Bar) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
             bar()
+                .clearsKeys()
                 .frame(maxWidth: .infinity)
                 .background { Veil(edge: .bottom, own: ground) }
                 .standsLow()

@@ -29,11 +29,13 @@ private struct Furnished: ViewModifier {
     func body(content: Content) -> some View {
         content
             .words(of: plop)
+            .sure(of: plop)
             .groundwork()
             .tasted()
             .textLook(.plop)
             .textActs(acts)
             .environment(\.photos, photos)
+            .modifier(OwnSymbols(cards: plop.projects.cards))
             .environment(plop)
             .alert(say("이 링크를 열까요?"), isPresented: $isAsking) {
                 Button(say("취소"), role: .cancel) {}
@@ -53,6 +55,16 @@ private struct Furnished: ViewModifier {
             opens: { $0.scheme.map { !["file", "data", "javascript", "about"].contains($0.lowercased()) } ?? false },
             picture: { source, size in await photos.image(source, pixels: Int(max(size.width, size.height))) }
         )
+    }
+}
+
+/// 내가 정해 둔 프로젝트 그림을 깐다. 목록이 바뀔 때 화면 전체가 다시 그려지지 않게 따로 둔다.
+private struct OwnSymbols: ViewModifier {
+    let cards: Shelf<[Project]>
+
+    func body(content: Content) -> some View {
+        let own = (cards.value ?? []).compactMap { one in one.symbol.map { (one.name, $0) } }
+        content.environment(\.projectSymbols, Dictionary(own) { first, _ in first })
     }
 }
 

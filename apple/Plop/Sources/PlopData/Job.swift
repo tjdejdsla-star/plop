@@ -116,8 +116,8 @@ public struct Step: Sendable, Equatable, Identifiable {
     public var worker: Worker?
     public var why: String?
     public var error: String?
-    /// 하는 중에 덧붙인 걸음.
-    public var isAdded: Bool
+    /// 이어서 시킨 차례면 몇 번째인지. 처음 맡긴 것은 0.
+    public var round: Int
     public var canEdit: Bool
     /// 따로 도는 일이면 그 번호. 이 걸음만 AI 를 바꾸거나 다시 할 수 있다.
     public var job: Int?
@@ -139,7 +139,7 @@ public struct Step: Sendable, Equatable, Identifiable {
         worker = Worker(json)
         why = json["why"].line
         error = json["error"].line
-        isAdded = json["followup"].on
+        round = json["followup"].int ?? (json["followup"].on ? 1 : 0)
         canEdit = json["editable"].on
         inner = Step.list(json["plan"])
     }

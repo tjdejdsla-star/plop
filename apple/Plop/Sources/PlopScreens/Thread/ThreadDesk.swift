@@ -25,6 +25,8 @@ extension EnvironmentValues {
     @Entry var deskRoom = DeskRoom()
     /// 내 차례의 목록이 곁에 있나. 그러면 대화 아래에 같은 카드를 또 두지 않는다.
     @Entry public var hasTurnsBeside = false
+    /// 방에서 오른쪽 칸에 펴 둔 스레드. 내 차례가 여럿이면 그 스레드의 것부터 보인다.
+    @Entry public var beside: Int?
 }
 
 /// Mac 의 대화 한 칸: 굴러가는 말, 그 아래에 내 차례 카드와 쓰는 칸. 스레드와 프로젝트의 방이 함께 쓴다.
@@ -35,23 +37,34 @@ struct DeskTalk<Content: View>: View {
     /// 여기에 걸린 내 차례가 몇인지. 하나보다 많으면 모두 보러 갈 수 있다.
     let turns: Int
     let last: String?
+    /// 보이는 만큼만 그린다. 방처럼 짧은 것까지 그러면 높이를 어림하다가 맨 아래가 빈 채로 열리는 때가 있다.
+    let isLong: Bool
     @Binding var place: ScrollPosition
     let content: Content
+    /// 찾아온 말이 따로 있으면 읽다 나간 자리로 가지 않는다.
+    let isSought: Bool
     @State private var room = DeskRoom()
+    @State private var spot = ReadingSpot()
+    @State private var launch = Launch()
+    @State private var isThere = false
+    @Environment(Plop.self) private var plop
     @Environment(\.hasTurnsBeside) private var hasTurns
+    @Environment(\.go) private var go
 
-    init(_ target: Target, turn: Turn?, turns: Int, last: String?, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
+    init(_ target: Target, turn: Turn?, turns: Int, last: String?, isSought: Bool = false, isLong: Bool = true, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
+        self.isSought = isSought
         self.target = target
         self.turn = turn
         self.turns = turns
         self.last = last
+        self.isLong = isLong
         _place = place
         self.content = content()
     }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: room.gap) { content }
+            lines
                 .scrollTargetLayout()
                 .frame(maxWidth: DeskRoom.most, alignment: .leading)
                 .padding(.horizontal, room.pad)
@@ -59,17 +72,42 @@ struct DeskTalk<Content: View>: View {
                 .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
-        .toBottom($place, away: 46, last: last)
+        .toBottom($place, away: 46)
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onGeometryChange(for: DeskRoom.self) { DeskRoom($0.size) } action: { room = $0 }
         .environment(\.deskRoom, room)
+        .environment(\.readingSpot, spot)
+        .environment(\.launch, launch)
+        .onChange(of: last == nil, initial: true) { returns() }
+        .onDisappear { plop.spots[target] = spot.mark.map { ($0.id, $0.anchor.y) } }
+    }
+
+    /// 읽다 나간 자리로 한 번만 간다.
+    private func returns() {
+        guard !isThere, last != nil else { return }
+        isThere = true
+        guard !isSought, let left = plop.spots[target] else { return }
+        // 줄이 놓인 다음에야 그 자리를 안다
+        Task { place.scrollTo(id: left.id, anchor: UnitPoint(x: 0.5, y: left.depth)) }
+    }
+
+    @ViewBuilder private var lines: some View {
+        if isLong { LazyVStack(alignment: .leading, spacing: room.gap) { content } } else { VStack(alignment: .leading, spacing: room.gap) { content } }
+    }
+
+    private var pen: Pen { plop.pens[target] }
+
+    /// 스레드에 쓰던 말을 프로젝트의 방으로 보냈으면 그 방으로 따라간다.
+    private func sent(_ line: PlopData.Line) {
+        place.scrollTo(edge: .bottom)
+        if case .thread = target, let project = line.project { go(.room(project)) }
     }
 
     private var foot: some View {
         VStack(spacing: room.isLow ? 12 : 16) {
             if let turn, !hasTurns { DeskTurn(turn: turn, count: turns, limit: room.tall * 0.42, isHere: target == turn.thread.map(Target.thread)).id(turn.id) }
             // 붙인 것이 놓이는 줄이 비어 있어도 쓰는 칸 위에 그 사이가 남는다
-            WriteBar(target) { _ in place.scrollTo(edge: .bottom) }.padding(.horizontal, -Extent.barSide).padding(.top, -Space.small).environment(\.barMost, DeskRoom.most)
+            WriteBar(target) { sent($0) }.padding(.horizontal, -Extent.barSide).padding(.top, -Space.small).environment(\.barMost, DeskRoom.most)
         }
         .frame(maxWidth: DeskRoom.most)
         .padding(.horizontal, room.pad)
@@ -176,7 +214,6 @@ struct ThreadDesk: View {
     /// 찾아온 말까지 한 번 내려갔다.
     @State private var isThere = false
     @Environment(\.go) private var go
-    @Environment(\.roomPart) private var part
 
     init(_ id: Int, at: String?, plop: Plop) {
         self.plop = plop
@@ -194,6 +231,8 @@ struct ThreadDesk: View {
             }
         }
         .task { await chat.watch() }
+        .onAppear { plop.presence.look(chat.id) }
+        .onDisappear { plop.presence.leave(chat.id) }
         // 아직 못 가져왔을 때도 세면 한 번 열 때 두 번 알린다. 남겨 둔 옛 모습은 새 결과를 본 것이 아니다
         .onChange(of: chat.isRecalled ? nil : chat.items.last?.id, initial: true) { _, last in if last != nil { plop.seen(thread: chat.id) } }
         .onChange(of: chat.items.isEmpty, initial: true) { find() }
@@ -204,11 +243,11 @@ struct ThreadDesk: View {
     }
 
     private var talk: some View {
-        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, place: $place) {
+        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
             ForEach(chat.items) { item in
-                DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at)
+                DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at).marksSpot(item.id)
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }
         }
@@ -220,10 +259,7 @@ struct ThreadDesk: View {
         return DeskName(chat.chat?.title ?? "", ai: ai, hasDot: true) {
             DeskWord(.detail, say("자세히 보기")) { go(chat.going.map(Place.job) ?? chat.lastJob.map(Place.result) ?? .folder("", in: "thread:\(chat.id)")) }
             if let project {
-                DeskWord(.memo, say("프로젝트 메모")) {
-                    go(.room(project))
-                    part.wrappedValue = .know
-                }
+                DeskWord(.memo, say("프로젝트 메모")) { go(.room(project, .note)) }
             }
         }
     }

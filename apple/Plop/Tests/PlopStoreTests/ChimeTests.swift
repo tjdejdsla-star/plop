@@ -24,7 +24,7 @@ import Testing
         var bell = Bell()
         let chime = try #require(bell.ring(try ask(), try notice(), .init())?.chime)
         #expect(chime.name == "ask-12" && chime.buttons == .ask && chime.pops && chime.sound == "plop-bell-1.caf")
-        #expect(chime.title == "내 차례예요" && chime.text == "사진 고르기\n폴더를 지워요")
+        #expect(chime.title == "내 차례예요" && chime.under == "사진 고르기" && chime.text == "폴더를 지워요")
         #expect(chime.info["askID"] == "12" && chime.info["open"] == "ask:12")
         #expect(bell.ring(try ask(13, ["two": true]), nil, .init())?.chime.buttons == .two)
     }
@@ -35,12 +35,20 @@ import Testing
         #expect(bell.ring(try ask(2, ["mac": true]), nil, .init())?.chime.buttons == nil)
     }
 
+    @Test func words_that_wait_can_be_answered_and_what_is_due_can_wait_ten_minutes() throws {
+        var bell = Bell()
+        let asked = try #require(bell.ring(try ring("msg", "일기 봇", "몇 시에 쓸까요?", ["id": 5, "level": 1, "kind": "ask", "waiting": true]), nil, .init())?.chime)
+        #expect(asked.buttons == .reply && asked.under == "내 차례예요" && asked.pile == "agent-일기 봇" && asked.info["msgID"] == "5")
+        let due = try #require(bell.ring(try ring("msg", "할 일", "장보기", ["id": 6, "level": 2, "kind": "alert", "open": "mine:m3"]), nil, .init())?.chime)
+        #expect(due.buttons == .remind && due.under == "주의" && due.sound == "plop-bell-2.caf")
+    }
+
     @Test func behind_the_lock_only_that_something_came_is_told() throws {
         var bell = Bell()
         let hides = try notice(["hide": true])
         let locked = try #require(bell.ring(try ask(), hides, .init(isLocked: true))?.chime)
-        #expect(!locked.text.contains("사진") && locked.buttons == nil && locked.info["open"] == "ask:12")
-        #expect(bell.ring(try ask(), hides, .init(isLocked: false))?.chime.text.contains("사진") == true)
+        #expect(locked.under.isEmpty && !locked.text.contains("폴더") && locked.buttons == nil && locked.info["open"] == "ask:12")
+        #expect(bell.ring(try ask(), hides, .init(isLocked: false))?.chime.under == "사진 고르기")
     }
 
     @Test func the_night_is_quiet_but_my_turn_still_rings() throws {

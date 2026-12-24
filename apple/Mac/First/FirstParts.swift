@@ -86,7 +86,7 @@ struct FirstWait: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            PlopDesign.Mark.running
+            ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
             Text(words).type(12).foregroundStyle(Tone.faint).lineLimit(1)
         }
     }
@@ -143,7 +143,7 @@ struct FirstEngine: View {
         } else if isLocal {
             FirstButton(words: say("알아보기")) { if let page = URL(string: "https://lmstudio.ai") { open(page) } }
         } else if engine.isBusy {
-            FirstWait(words: engine.link == .install ? say("설치 중") : say("기다리는 중"))
+            FirstWait(words: engine.link == .install ? say("설치 중") : engine.ai == .codex ? say("ChatGPT 앱에서 로그인해 주세요") : say("기다리는 중"))
         } else {
             FirstButton(words: engine.fixLabel ?? (engine.link == .signIn ? say("로그인") : say("설치"))) {
                 plop.connect(engine: engine.id, engine.fix ?? (engine.link == .signIn ? .login : .install))
@@ -188,7 +188,7 @@ struct FirstPlate<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         content
             .frame(width: width)
-            .background { shape.fill(Tone.page).shadow(color: .black.opacity(0.22), radius: 30, y: 18) }
+            .background { shape.fill(Tone.paper).shadow(color: .black.opacity(0.22), radius: 30, y: 18) }
             .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
             .clipShape(shape)
     }

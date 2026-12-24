@@ -3,9 +3,12 @@ import SwiftUI
 /// 작성칸의 틀. 아이폰은 쉴 때 유리 한 줄이고, `open` 이면 글이 위로 올라가고 그 밑에 단추 줄이 펴진다. Mac 은 늘 위에 글, 아래에 단추가 있는 카드다.
 /// `more` 와 `side` 는 펴졌을 때만 보인다(Mac 은 늘). more 는 왼쪽 단추 뒤에, side 는 오른쪽 단추 앞에 놓인다.
 /// `.bottomBar { Composer(open: isTyping) { 더하기 } field: { Editor(…) } more: { 폴더 } side: { 권한 } tail: { 보내기 } }`
-public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: View>: View {
+public struct Composer<Top: View, Lead: View, Middle: View, More: View, Side: View, Tail: View>: View {
     private let open: Bool
+    private let isTall: Bool
+    private let isAimed: Bool
     private let foot: CGFloat
+    private let top: Top
     private let lead: Lead
     private let field: Middle
     private let more: More
@@ -14,15 +17,18 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.barMost) private var most
 
-    /// foot 은 아래에 비울 만큼.
+    /// isTall 은 높은 창에서 넉넉하게(Mac). isAimed 는 끌고 온 파일을 놓을 자리인 동안(Mac). foot 은 아래에 비울 만큼. top 은 판 안에서 글 위에 놓는 것(Mac 만).
     public init(
-        open: Bool = false, foot: CGFloat = pick(15, 8),
+        open: Bool = false, isTall: Bool = false, isAimed: Bool = false, foot: CGFloat = pick(15, 8),
         @ViewBuilder lead: () -> Lead, @ViewBuilder field: () -> Middle,
         @ViewBuilder more: () -> More = { EmptyView() }, @ViewBuilder side: () -> Side = { EmptyView() },
-        @ViewBuilder tail: () -> Tail
+        @ViewBuilder tail: () -> Tail, @ViewBuilder top: () -> Top = { EmptyView() }
     ) {
         self.open = open
+        self.isTall = isTall
+        self.isAimed = isAimed
         self.foot = foot
+        self.top = top()
         self.lead = lead()
         self.field = field()
         self.more = more()
@@ -42,8 +48,9 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
     #if os(macOS)
     private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
-        return VStack(alignment: .leading, spacing: 7) {
-            field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 39, alignment: .topLeading)
+        return VStack(alignment: .leading, spacing: isTall ? 13 : 7) {
+            top
+            field.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: isTall ? 46 : 39, alignment: .topLeading)
             HStack(spacing: Space.tight) {
                 lead
                 more
@@ -52,9 +59,9 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
                 tail
             }
         }
-        .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
+        .padding(EdgeInsets(top: isTall ? 12 : 9, leading: 12, bottom: 10, trailing: 12))
         .background(Tone.card, in: shape)
-        .overlay { shape.strokeBorder(open ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: 1).allowsHitTesting(false) }
+        .overlay { shape.strokeBorder(isAimed ? Tone.strong : open ? Tone.strong.opacity(0.32) : Tone.edge, lineWidth: isAimed ? 2 : 1).allowsHitTesting(false) }
     }
     #else
     private var plate: some View {
@@ -176,8 +183,50 @@ public struct ComposerTool<Face: View>: View {
     }
 }
 
+/// 누르면 시스템의 메뉴가 열리는 작성칸의 단추. 꼴은 `ComposerTool` 과 같다.
+///
+///     ComposerMenu(say("맡길 AI"), value: "Claude") { Picker(…) { … } } face: { EngineDot(.claude, side: 11) }
+public struct ComposerMenu<Lines: View, Face: View>: View {
+    private let words: String
+    private let value: String?
+    private let detail: String?
+    private let lines: () -> Lines
+    private let face: Face
+
+    /// value 는 지금 고른 것. detail 은 화면 읽기에만 더 알리는 것(폴더의 길).
+    public init(_ words: String, value: String? = nil, detail: String? = nil, @ViewBuilder lines: @escaping () -> Lines, @ViewBuilder face: () -> Face) {
+        self.words = words
+        self.value = value
+        self.detail = detail
+        self.lines = lines
+        self.face = face()
+    }
+
+    public var body: some View {
+        menu
+            .menuOrder(.fixed)
+            .accessibilityLabel(value.map { "\(words), \($0)" } ?? words)
+            .accessibilityValue(detail ?? "")
+    }
+
+    #if os(macOS)
+    private var menu: some View {
+        Menu(content: lines) { face }
+            .menuStyle(.button)
+            .buttonStyle(ToolStyle())
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help((detail ?? value).map { "\(words) · \($0)" } ?? words)
+    }
+    #else
+    private var menu: some View {
+        Menu(content: lines) { ToolFace(lit: false, label: face) }
+    }
+    #endif
+}
+
 private struct ToolStyle: ButtonStyle {
-    let lit: Bool
+    var lit = false
 
     func makeBody(configuration: Configuration) -> some View {
         ToolFace(lit: lit || configuration.isPressed, label: configuration.label)

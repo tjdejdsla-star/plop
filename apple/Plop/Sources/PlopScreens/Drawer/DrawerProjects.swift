@@ -80,19 +80,15 @@ private struct DrawerFolder: View {
     let hand: Hand
     let isOpen: Bool
     let fold: () -> Void
-    @State private var renaming = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.sure) private var sure
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if renaming {
-                RenameField(project.name) { renaming = false } save: { plop.rename(project: project.name, to: $0) }.padding(.vertical, Space.tight)
-            } else {
-                HStack(spacing: 0) {
-                    name
-                    chevron
-                }
+            HStack(spacing: 0) {
+                name
+                chevron
             }
             VStack(alignment: .leading, spacing: 0) { if isOpen { leaves } }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -113,14 +109,11 @@ private struct DrawerFolder: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(say("프로젝트 방을 열어요"))
-        .heldMenu { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, rename: { renaming = true }).held }
-        .slides(project.name, inset: 16, end: 10) {
-            [
-                SlideAct(say("이름 변경"), .rename) { renaming = true },
-                SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(project: project.name) },
-            ]
-        }
+        .heldMenu { acts.held }
+        .slides(project.name, inset: 16, end: 10) { acts.slides }
     }
+
+    private var acts: ProjectActs { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, sure: sure) }
 
     private var chevron: some View {
         Button(action: fold) {
@@ -162,21 +155,12 @@ private struct DrawerLeaf: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        if hand.deed(on: line.id) == .rename {
-            RenameField(line.chat.title, done: hand.drop) { plop.rename(thread: line.id, $0) }.padding(.leading, Space.large)
-        } else {
-            row
-        }
-    }
-
-    private var row: some View {
-        let bench = Bench(line.chat, in: project), menu = ThreadMenu(row: bench, plop: plop, hand: hand, apart: nil, picks: false)
-        return VStack(alignment: .leading, spacing: 0) {
+        let bench = Bench(line.chat, in: project)
+        VStack(alignment: .leading, spacing: 0) {
             Button { go(.thread(line.id)) } label: { face }
                 .buttonStyle(.plain)
-                .heldMenu { menu.groups }
-                .popup(hand.isOpen(on: line.id)) { ThreadPanel(row: bench, deed: hand.deed(on: line.id)) }
-                .slides(line.chat.title, inset: 16, end: 10) { menu.slides }
+                .threadMenu(bench, hand)
+                .slides(line.chat.title, inset: 16, end: 10) { ThreadMenu(row: bench, plop: plop, hand: hand, apart: nil).slides }
             if isOpen { DrawerShows(line: line).padding(.leading, 6).padding(.bottom, 10).transition(.opacity.combined(with: .offset(y: -6))) }
         }
         .padding(.leading, Space.large)

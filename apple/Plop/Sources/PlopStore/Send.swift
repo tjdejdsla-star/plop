@@ -93,6 +93,9 @@ private extension Line {
 extension Plop {
     /// 말을 보낸다. 바로 보이고, 이어져 있지 않으면 적어 두었다가 이어지면 한 번 보낸다.
     public func send(_ line: Line) {
+        var line = line
+        // 결과에 답한 말은 그 일의 스레드에 이어진다. 번호를 함께 적어야 거기에 바로 보인다
+        if line.thread == nil, let job = line.job { line.thread = work.page(job: job).value?.thread }
         if line.isHome { sorting.sent() }
         outbox.add(line)
         sendNext()
@@ -138,11 +141,12 @@ extension Plop {
 
     private func deliver(_ line: Line) async {
         do throws(Fault) {
-            let sent = try await wire.ask(API.send(line))
+            let sent = try await wire.ask(Self.pack(line))
             if let mac = sent.mac { return hand(line, to: mac) }
+            remark(line, sent)
             if line.thread == nil { follow(line, sent) }
             if line.isHome { sorting.took(line.id, sent) }
-            if let often = sent.often { suggest(often, project: line.project) }
+            offer(sent.habit, project: line.project)
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다
@@ -163,6 +167,20 @@ extension Plop {
             sendNext()
         }
     }
+
+    /// 폴더를 골랐거나 여러 스레드로 나눠 보냈으면 어디로 갔는지 한마디.
+    private func remark(_ line: Line, _ sent: Sent) {
+        if line.isHandedOut { spread = sent.parts.compactMap(\.thread) }
+        guard line.thread != nil || line.project != nil, line.isNew != true else { return }
+        #if os(macOS)
+        let folder = line.folder.map { "\($0.name) · " } ?? ""
+        if line.isHandedOut { tell(folder + say("\(sent.parts.count)개 스레드에 전송")) } else if !folder.isEmpty { tell(folder + say("전송됨")) }
+        #else
+        if line.thread == nil, let folder = line.folder { tell(say("작업 폴더 · \(folder.name)")) }
+        #endif
+    }
+    /// 붙인 것을 글자로 바꾸는 일은 화면을 멈추지 않게 뒤에서 한다.
+    @concurrent private nonisolated static func pack(_ line: Line) async -> Query<Sent> { API.send(line) }
 
     /// 다른 컴퓨터가 받았다. 돌려받은 번호는 그쪽 것이라 여기 스레드로 치면 엉뚱한 것이 열린다.
     private func hand(_ line: Line, to mac: String) {

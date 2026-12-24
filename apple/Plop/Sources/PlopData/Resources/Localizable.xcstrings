@@ -91,6 +91,16 @@
         }
       }
     },
+    "%lld분 %lld초": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min %lld sec"
+          }
+        }
+      }
+    },
     "%lld분 뒤 풀려요": {
       "localizations": {
         "en": {
@@ -201,6 +211,16 @@
         }
       }
     },
+    "%lld초": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sec"
+          }
+        }
+      }
+    },
     "1분 안쪽": {
       "localizations": {
         "en": {
@@ -237,6 +257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Doing it in {n} s"
+          }
+        }
+      }
+    },
+    "개별 요청은 8,000자 이내": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate requests can be up to 8,000 characters"
           }
         }
       }
@@ -631,6 +661,16 @@
         }
       }
     },
+    "명령 하나": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One command"
+          }
+        }
+      }
+    },
     "모두": {
       "localizations": {
         "en": {
@@ -751,6 +791,16 @@
         }
       }
     },
+    "새 스레드 이름 필요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name the new thread"
+          }
+        }
+      }
+    },
     "새것부터": {
       "localizations": {
         "en": {
@@ -777,6 +827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld threads"
+          }
+        }
+      }
+    },
+    "스레드 이름은 한 줄, 40자 이내": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A thread name is one line, up to 40 characters"
           }
         }
       }

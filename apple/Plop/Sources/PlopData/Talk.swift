@@ -222,6 +222,4 @@ extension API {
     public static func answer(job: Int) -> Query<Turned> { Query(post("/reroute", ["job": .int(job), "to": "talk"])) }
     /// 말로 답한 말을 일로 하게.
     public static func work(talk: Int) -> Query<Turned> { Query(post("/reroute", ["talk": .int(talk), "to": "task"])) }
-    /// 자주 쓰는 말로 담는다. 글을 쓰다 / 를 치면 나온다.
-    public static func keep(phrase: String, project: String?) -> Call { post("/snippets", ["text": .string(phrase), "project": JSON(project)]) }
 }

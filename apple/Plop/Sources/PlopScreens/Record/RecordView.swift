@@ -38,7 +38,7 @@ struct RecordList: View {
 
     var body: some View {
         list
-            .toBottom($place, last: plop.home.unsent.last?.id ?? plop.home.last.map(RecordBook.id))
+            .toBottom($place)
             .onChange(of: plop.home.rows, initial: true) { take() }
     }
 

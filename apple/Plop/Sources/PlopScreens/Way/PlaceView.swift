@@ -23,12 +23,15 @@ public struct PlaceView: View {
         case .thread(let id, let at): ThreadView(id, at: at)
         case .newThread(let project): NewThreadView(project: project)
         case .job(let id): JobView(id)
+        case .seat(let id, let again): SeatPage(job: id, again: again)
         case .result(let id): ResultView(job: id)
+        case .drafts(let id): DraftsWide(job: id)
         case .changes(let id): ChangesView(job: id)
         case .clash(let id): ClashView(job: id)
         case .pull(let id): PullView(job: id)
         case .branch(let id): BranchView(job: id)
         case .show(let show): ShowView(show)
+        case .words(let text): WordsPage(text: text)
         default: more
         }
     }
@@ -37,6 +40,12 @@ public struct PlaceView: View {
         switch place {
         case .projects: ProjectsView()
         case .room(let name, let part): RoomView(name, at: part)
+        case .receipt(let id, let room):
+            #if os(iOS)
+            RoomReceipt(id: id, room: room)
+            #else
+            EmptyView()
+            #endif
         case .folder(let path, let root): FolderView(path, in: root)
         case .page(let path, let root): PageView(path, in: root)
         case .terminal(let id): TerminalView(id)

@@ -44,6 +44,7 @@ private struct TurnList: View {
                     ForEach(turns) { turn in
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)
+                            .environment(\.explainsTurn, turn.id == turns.first(where: \.need.hasThree)?.id)
                             .overlay { if spot == turn.id { RoundedRectangle(cornerRadius: pick(14, 22), style: .continuous).strokeBorder(Tone.faint, lineWidth: 1).allowsHitTesting(false) } }
                             .padding(.top, !isMac && turn.id == turns.first?.id ? -4 : 0)
                             .id(turn.id)

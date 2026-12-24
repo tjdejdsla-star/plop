@@ -9,6 +9,8 @@ public final class Loader {
     public nonisolated let transport: any Transport
     /// 앱이 떠 둔 첫 모습들.
     public nonisolated let drawn: Drawn
+    /// 지금 소리를 내는 것이 누구인지. 한 번에 하나만 낸다.
+    public let speaker = Speaker()
     private let kept = NSCache<NSString, NSData>()
     private var going: [Media: Task<Data, any Error>] = [:]
 

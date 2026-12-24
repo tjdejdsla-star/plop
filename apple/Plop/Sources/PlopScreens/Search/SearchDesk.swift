@@ -23,7 +23,7 @@ public struct SearchDeed {
 /// ⌘K 의 판: 한 칸에서 스레드, 프로젝트, 만든 것, 메모, 자동화, 명령, 설정, 파일까지. ">" 로 시작하면 명령만 나온다.
 public struct SearchDesk: View {
     private let root: String?
-    private let deeds: [SearchDeed]
+    private let deeds: [[SearchDeed]]
     private let close: () -> Void
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -34,12 +34,11 @@ public struct SearchDesk: View {
     @State private var commands: [Command] = []
     @State private var settings: [SettingItem] = []
     @State private var tree: Tree?
-    @State private var isStopping = false
     @AppStorage(Taste.Key.light) private var light = Taste.Light.system
     @AppStorage(Taste.Key.manner) private var manner = Taste.Manner.detail
 
     /// root 는 보고 있는 프로젝트. 있으면 그 폴더의 파일 안까지 찾는다.
-    public init(root: String? = nil, deeds: [SearchDeed] = [], close: @escaping () -> Void = {}) {
+    public init(root: String? = nil, deeds: [[SearchDeed]] = [], close: @escaping () -> Void = {}) {
         self.root = root
         self.deeds = deeds
         self.close = close
@@ -50,10 +49,6 @@ public struct SearchDesk: View {
         VStack(spacing: 0) {
             SearchHead(search: search, press: { press(current) }, step: step, close: close)
             SearchHits(groups: groups, chosen: current?.id, bringing: bringing, press: press)
-        }
-        .confirm($isStopping, say("하던 일과 기다리던 일을 모두 멈출까요?"), yes: say("모두 멈추기")) {
-            close()
-            plop.stopAll()
         }
         .onChange(of: search.text) {
             chosen = nil
@@ -123,9 +118,9 @@ public struct SearchDesk: View {
                 plop.hold(on)
                 plop.remark(on ? say("새 일을 시작하지 않아요. 하던 일은 끝까지 해요") : say("다시 시작했어요"))
             }
-        case .stopAll: isStopping = true
+        case .stopAll: finish { StopAll.ask(plop) }
         case .manner(let new): finish { manner = new }
-        case .deed(let title): finish { deeds.first { $0.title == title }?.run() }
+        case .deed(let title): finish { deeds.joined().first { $0.title == title }?.run() }
         case .bring(let one): bring(one, hit.id)
         }
     }

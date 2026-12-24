@@ -6,10 +6,11 @@ extension Plop {
 
     /// 어디서 온 것까지 믿을지.
     public func trust(_ who: String, in signal: String, _ on: Bool) {
-        act(API.trust(who, in: signal, on), auto.signals.cover { page in
+        let cover = auto.signals.cover { page in
             page.trusted[signal, default: []].removeAll { $0 == who }
             if on { page.trusted[signal, default: []].append(who) }
-        })
+        }
+        act(API.trust(who, in: signal, on), saying: on ? nil : say("뺐어요")) { cover($0 != nil) }
     }
 
     /// 말로 적은 것을 지켜보게 한다. 알아듣지 못했으면 되묻는 말이 답에 있다.

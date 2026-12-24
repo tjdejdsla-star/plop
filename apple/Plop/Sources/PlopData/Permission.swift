@@ -94,6 +94,11 @@ public struct Permission: Readable {
         remembered = json["remembered"].int ?? 0
     }
 
+    /// 따로 정하지 않은 말이 물려받는 단계. 좁은 데서 정한 것이 이긴다: 스레드, 프로젝트, AI, 전체의 차례.
+    public func level(thread: Int?, project: String?, engine: String?) -> Level {
+        thread.flatMap { threads[$0] } ?? project.flatMap { projects[$0] } ?? engine.flatMap { engines[$0] } ?? level
+    }
+
     private static func kind(_ json: JSON) -> Kind? {
         guard let id = json["id"].text, let name = json["label"].line else { return nil }
         let mode = json["mode"].text.flatMap(Mode.init) ?? .ask

@@ -41,12 +41,21 @@ import PlopData
 
     @ObservationIgnored let wire: Wire
     @ObservationIgnored let nudges: Nudges
+    @ObservationIgnored private var desks: [Int: Drafting] = [:]
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
         inbox = nudges.shelf(wire, API.inbox, on: ["inbox", "msgs", "done"])
         afar = nudges.shelf(wire, API.peerRows, on: ["macs"])
+    }
+
+    /// 이 일의 시안을 고르는 자리.
+    public func drafting(_ job: Int) -> Drafting {
+        if let desk = desks[job] { return desk }
+        let desk = Drafting()
+        desks[job] = desk
+        return desk
     }
 
     func take(_ world: World) {
@@ -107,7 +116,8 @@ extension Plop {
             API.check(todo: todo.id, done: done),
             guess { world in
                 if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].isDone = done }
-            })
+            },
+            { [weak self] isDone in if isDone, done { self?.cheers += 1 } })
     }
 
     public func reply(to news: News, option: Int) { act(API.reply(message: news.id, option: option), guess { $0.answered(news.id) }) }
@@ -177,32 +187,28 @@ extension Plop {
         act(API.seen(job: job), result(of: job) { $0.isFresh = false }, work.inbox.cover { $0.results.removeAll { $0.job == job } })
     }
 
-    /// 다른 AI 에게 맡긴다. `again` 이면 처음부터.
-    public func assign(job: Int, to seat: Engines.Seat, again: Bool = false) {
-        act(
-            API.assign(job: job, engine: seat.engine, model: seat.model, effort: seat.effort, again: again),
-            guess { world in
-                guard let i = world.jobs.firstIndex(where: { $0.id == job }), let ai = AI(engine: seat.engine, model: seat.model) else { return }
-                world.jobs[i].worker = Worker(ai: ai, model: seat.model, effort: seat.effort)
-            })
+    /// 누가 할지 바꾼다. nil 이면 본체가 다시 고르고, `again` 이면 처음부터 다시 한다. 본체가 받지 않았으면 그 까닭을 돌려준다.
+    public func configure(job: Int, to seat: Engines.Seat?, again: Bool = false) async -> String? {
+        let isWorking = if case .working = work.jobs.first(where: { $0.id == job })?.phase { true } else { false }
+        let call = API.assign(job: job, engine: seat?.engine ?? "", model: seat?.model, effort: seat?.effort, again: again)
+        do throws(Fault) { _ = try await wire.tell(call) } catch { return error.line }
+        work.refresh(job: job)
+        tell(again ? say("바꾼 설정으로 다시 시작해요") : isWorking ? say("바꾼 설정으로 이어서 해요") : say("AI 설정을 바꿨어요"))
+        return nil
     }
 
-    public func pick(draft: String, of job: Int, note: String? = nil) {
-        act(
-            API.pick(job: job, draft: draft, note: note),
-            result(of: job) {
-                $0.drafts?.picked = draft
-                $0.drafts?.isOpen = false
-            })
-    }
-
-    public func moreDrafts(of job: Int, note: String? = nil) { act(API.moreDrafts(job: job, note: note)) }
     public func hold(_ on: Bool) { act(API.hold(on), guess { $0.isPaused = on }) }
 
     /// 하던 일과 기다리던 일을 모두 그만둔다. 멈춘 일은 스레드에서 다시 시작할 수 있다.
-    public func stopAll() {
+    /// isSure 는 가운데 물음 창에서 이미 답한 것. 바로 멈춘다.
+    public func stopAll(isSure: Bool = false) {
         let count = work.going.count
         guard count > 0 else { return remark(say("멈출 일이 없어요")) }
+        guard !isSure else {
+            let cover = guess { $0.isPaused = true }
+            act(API.stopAll, saying: say("모든 일을 멈췄어요"), isSeen: true) { cover($0 != nil) }
+            return
+        }
         later(say("일 \(count)개를 모두 멈춰요"), API.stopAll, guess { $0.isPaused = true })
     }
     public func order(jobs: [Int]) { act(API.order(jobs: jobs)) }

@@ -178,7 +178,7 @@ struct PlaceLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let place = need.place, place != need.line { Text(place).type(.plain).foregroundStyle(CardInk.soft).padding(.top, 5) }
-            if let web = need.web { Quiet(need.placeLabel ?? web.host() ?? web.absoluteString, .open) { open(web) } }
+            if let web = need.web { Quiet(need.placeLabel ?? say("열기"), .open) { open(web) } }
         }
     }
 }

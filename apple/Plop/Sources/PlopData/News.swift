@@ -25,6 +25,8 @@ public struct News: Readable, Identifiable {
     public var isUnread: Bool
     public var isMine: Bool
     public var isQuiet: Bool
+    /// 작을수록 급하다. 다섯은 적어 두기만 하는 것.
+    public var level: Int
     public var card: Card?
     /// 같은 소식을 접은 수와 그 앞의 것들.
     public var count: Int
@@ -44,6 +46,7 @@ public struct News: Readable, Identifiable {
         isUnread = json["unread"].on
         isMine = json["from"].text == "me"
         isQuiet = json["quiet"].on
+        level = json["level"].int ?? 4
         card = json["card"].one()
         count = json["n"].int ?? 1
         older = json["kids"].list.compactMap { kid in

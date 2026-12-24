@@ -107,5 +107,6 @@ extension Plop {
     }
 
     /// 이 Mac 의 권한을 켜는 자리를 연다.
-    public func open(access door: Access.Door) { act(API.open(access: door), settings.access.cover { _ in }) }
+    @discardableResult
+    public func open(access door: Access.Door) -> Task<Bool, Never> { act(API.open(access: door), settings.access.cover { _ in }) }
 }

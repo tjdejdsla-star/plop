@@ -22,7 +22,7 @@ struct SearchField: View {
                 .autocorrectionDisabled()
                 .onSubmit(keep)
                 .frame(height: Extent.touch)
-                .accessibilityLabel(say("무엇이든 찾기"))
+                .accessibilityLabel(say("일, 대화, 만든 것, 프로젝트 찾기"))
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Tone.trace)
@@ -96,10 +96,17 @@ struct SearchIdle: View {
         } else {
             Cap(title: say("최근 일"), top: recent.isEmpty ? 22 : 28) {}
             ForEach(rows) { row in
-                Button { go(.thread(row.id)) } label: { SearchLine(title: row.title, sub: row.project, dot: row.worker?.ai.dot, isFirst: row.id == rows.first?.id) { row.phase.mark.sign } }
+                Button { go(.thread(row.id)) } label: { SearchLine(title: row.title, sub: row.project, dot: row.worker?.ai.dot, isFirst: row.id == rows.first?.id) { face(row.phase) } }
                     .buttonStyle(PressStyle())
             }
         }
+    }
+}
+
+private extension SearchIdle {
+    /// 끝난 일은 줄 끝이 아니라 앞에 놓이므로 자리를 비우지 않고 끝났다는 그림을 둔다.
+    @ViewBuilder func face(_ phase: Bench.Phase) -> some View {
+        if phase == .done || phase == .fresh { Glyph(.done, 17).foregroundStyle(Tone.muted) } else { phase.treeMark }
     }
 }
 
@@ -122,6 +129,29 @@ struct SearchGroup: View {
                 SearchLine(title: hit.title, sub: hit.sub, isFirst: hit.id == shown.first?.id, isBusy: bringing == hit.id) { MatchFace(hit: hit) }
             }
             .buttonStyle(PressStyle())
+            .modifier(MatchHold(hit: hit))
+        }
+    }
+}
+
+/// 스레드와 프로젝트의 줄은 제 목록에서처럼 길게 누르고 민다.
+private struct MatchHold: ViewModifier {
+    let hit: Match
+    @State private var hand = Hand()
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+    @Environment(\.sure) private var sure
+
+    func body(content: Content) -> some View {
+        if case .go(.thread(let id, nil)) = hit.deed, let row = plop.threads.board.known[id] {
+            content.background(Tone.page).threadMenu(row, hand)
+                .slides(row.title) { ThreadMenu(row: row, plop: plop, hand: hand, apart: nil).slides }
+        } else if case .go(.room(let name, nil)) = hit.deed {
+            let isPinned = plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false
+            let acts = ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, sure: sure)
+            content.background(Tone.page).heldMenu { acts.short }.slides(name) { acts.slides }
+        } else {
+            content
         }
     }
 }

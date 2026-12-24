@@ -28,22 +28,37 @@ struct MacRoot: View {
                     StatusLine(studio: studio)
                 }
                 .disabled(studio.over != nil)
+                .environment(\.isBehind, studio.over != nil)
                 .accessibilityHidden(studio.over != nil)
             }
-            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).transition(.opacity) } }
+            // 어두운 막이 제목 막대까지 덮는다
+            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).ignoresSafeArea(.container, edges: .top).transition(.opacity) } }
             .animation(isCalm ? nil : .easeOut(duration: 0.18), value: studio.over == nil)
-            .overlay { FirstGate() }
+            .overlay { FirstGate().ignoresSafeArea(.container, edges: .top) }
             .takesDrops(at: studio.scene.main)
             .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
+            .tellsHappenings()
             .furnished(by: plop)
             .environment(computers)
             .environment(\.shortcuts, Shortcuts.all)
             .environment(\.go, Go { studio.go($0) })
             .focusedSceneValue(studio)
             .onOpenURL { if let knock = Knock($0) { studio.take(knock, plop) } }
+            .background { SeatWatch(thread: nil) }
+            .onChange(of: plop.threads.bench.value == nil, initial: true) { returnWindows(plop) }
             .onAppear { computers.appear() }
         } else {
             PairView().groundwork().environment(computers)
+        }
+    }
+
+    /// 지난번에 따로 띄워 둔 스레드 창을 다시 띄운다. 로그인할 때 저절로 켜져 큰 창을 띄우지 않았으면 이것도 띄우지 않는다.
+    private func returnWindows(_ plop: Plop) {
+        guard let rows = plop.threads.bench.value else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard WindowSeats.main?.isVisible == true else { return }
+            for id in WindowSeats.shared.takeBack(among: Set(rows.map(\.id))) { openWindow(id: ThreadWindow.name, value: id) }
         }
     }
 }
@@ -79,7 +94,7 @@ private struct WindowKeys: View {
         let hands = Hands(studio, plop)
         Group {
             // 글을 쓰는 중의 esc 는 쓰는 칸이 받는다
-            Button("") { hands.stop() }.keyboardShortcut(.escape, modifiers: []).disabled(!hands.canStop || isWriting || studio.over != nil)
+            Button("") { hands.retreat() }.keyboardShortcut(.escape, modifiers: []).disabled(!hands.canRetreat || isWriting || studio.over != nil)
             // ⌘+ 를 ⇧ 없이 눌러도
             Button("") { hands(.larger) }.keyboardShortcut("=")
             Button("") { hands(.aside) }.keyboardShortcut("\\")

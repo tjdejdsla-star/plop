@@ -36,32 +36,34 @@ struct TabStrip: View {
                 ThreadDots(id, more: more(project))
             } else if let project {
                 RoomDots(project, more: more(nil))
+            } else {
+                BareMenu(.dots, say("대화 메뉴")) { MenuLines(more(nil)) }
             }
         }
         .padding(.horizontal, 10)
         .deskHead()
-        .onChange(of: Seen(tabs: studio.tabs.all, rows: plop.threads.bench.value, now: studio.scene.main), initial: true) {
+        .onChange(of: Seen(tabs: studio.tabs.all, rows: plop.threads.bench.value, now: studio.scene.main), initial: true) { old, new in
             faces = TabFace.all(studio, plop)
-            seed(project)
+            // 그 자리에서 탭을 다 닫은 것은 닫은 채로 둔다
+            if old == new || old.now != new.now || old.rows == nil { fill(project) }
         }
+        .onChange(of: plop.spread) { _, new in studio.tabs.add(new) }
     }
 
     private func strip(_ project: String?) -> some View {
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
                 HStack(spacing: Self.gap) {
-                    Button { if let project { studio.go(.room(project)) } else { studio.openAll() } } label: {
-                        HStack(spacing: 6) {
-                            Glyph(.talk, 12.5)
-                            Text(project == nil ? say("작업실") : say("프로젝트 대화")).type(12.5, .semibold).lineLimit(1)
-                        }
-                        .padding(.horizontal, 11)
-                        .frame(height: 31)
+                    Button { studio.go(.room(project ?? "")) } label: {
+                        Label(project == nil ? say("작업실") : say("프로젝트 대화"), systemImage: Icon.talk.rawValue)
+                            .type(12.5, .semibold).lineLimit(1)
+                            .padding(.horizontal, 11)
+                            .frame(height: 31)
                     }
-                    .buttonStyle(DeskStyle(chosen: studio.room != nil))
+                    .buttonStyle(DeskStyle(chosen: studio.room != nil, ink: Tone.text))
                     .id(0)
                     ForEach(faces) { tab($0, project) }
-                    DeskButton(.plus, say("새 스레드"), size: 13, side: 27, keys: Deed.newThread.sign) { studio.go(.newThread(project: project)) }
+                    DeskButton(.plus, say("새 스레드"), size: 13, side: 27, keys: Deed.newThread.sign) { studio.start(in: project) }
                 }
                 .animation(Move.small, value: faces.map(\.id))
             }
@@ -78,38 +80,32 @@ struct TabStrip: View {
     private func tab(_ face: TabFace, _ project: String?) -> some View {
         TabButton(face: face, isOn: face.id == studio.thread, isTight: width < 630, open: { studio.go(.thread(face.id)) }, close: { studio.close(tab: face.id, room: project) })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sides[face.id] = $0 }
-            .contextMenu { MenuLines(TabMenu(tab: face.tab, studio: studio, room: project, apart: apart, near: faces.map(\.id)).groups) }
+            .contextMenu { MenuLines(TabMenu(id: face.id, isPinned: face.tab.isPinned, studio: studio, plop: plop, room: project, apart: apart, near: faces.map(\.id)).groups) }
             .offset(x: held?.id == face.id ? shift : 0)
             .zIndex(held?.id == face.id ? 1 : 0)
             .highPriorityGesture(drag(face))
             .id(face.id)
     }
 
-    /// 스레드의 "…" 뒤에 이어 놓는 것: 그 프로젝트의 것과 창 전체의 것.
+    /// 스레드의 "…" 뒤에 이어 놓는 것: 그 결과와 탭, 프로젝트의 것, 창 전체의 것.
     private func more(_ project: String?) -> [[MenuItem]] {
-        let room = project.map { name in
-            [
-                MenuItem(say("프로젝트 대화 열기"), .talk) { studio.go(.room(name)) },
-                MenuItem(say("새 스레드"), .plus) { studio.go(.newThread(project: name)) },
-                MenuItem(say("스레드에 나눠 맡기기"), .steps) { studio.go(.room(name, .hand)) },
-                MenuItem(say("프로젝트 메모"), .memo) { studio.go(.room(name, .know)) },
-                MenuItem(say("프로젝트 관리"), .folder) { studio.go(.room(name, .setup)) },
-            ]
-        }
+        let near = studio.thread.map { TabMenu(id: $0, isPinned: false, studio: studio, plop: plop, room: project, apart: nil, near: []).seen } ?? []
         return [
-            room ?? [],
+            near,
+            project.map { ProjectActs.desk($0, Go { studio.go($0) }) } ?? [],
             [
-                MenuItem(say("모든 스레드 보기"), .work) { studio.openAll() },
-                MenuItem(say("작업 기록"), .history) { studio.go(.record) },
-                MenuItem(say("단축키와 상태 안내"), .info) { studio.over = .keys },
+                MenuItem(say("모든 대화와 초안"), .all) { studio.openAll() },
+                MenuItem(say("작업 기록"), .history) { studio.over = .late },
+                MenuItem(say("단축키와 상태 안내"), .keyboard) { studio.over = .keys },
             ],
         ].filter { !$0.isEmpty }
     }
 
-    /// 프로젝트를 처음 열면 맨 앞의 스레드 셋을 탭으로 펴 둔다.
-    private func seed(_ project: String?) {
-        guard let project, let rows = plop.threads.board.rooms[project], !rows.isEmpty else { return }
-        if studio.tabs.seed(project, faces.allSatisfy { $0.id == studio.thread } ? rows.prefix(3).map(\.id) : [], before: studio.thread) { faces = TabFace.all(studio, plop) }
+    /// 프로젝트의 대화로 왔는데 열어 둔 탭이 없으면 맨 앞의 스레드 셋을 펴 둔다.
+    private func fill(_ project: String?) {
+        guard studio.thread == nil, faces.isEmpty, let project, !project.isEmpty else { return }
+        studio.tabs.add((plop.threads.board.rooms[project] ?? []).prefix(3).map(\.id))
+        faces = TabFace.all(studio, plop)
     }
 
     // MARK: 끌어 옮기기
@@ -204,28 +200,48 @@ private struct TabButton: View {
 
 /// 탭의 오른쪽 누르기 메뉴.
 private struct TabMenu {
-    let tab: Tabs.Tab
+    let id: Int
+    let isPinned: Bool
     let studio: Studio
+    let plop: Plop
     let room: String?
     let apart: Go?
     /// 지금 보이는 탭들. 다른 프로젝트의 탭은 건드리지 않는다.
     let near: [Int]
 
-    var groups: [[MenuItem]] {
-        let tabs = studio.tabs
-        let after = Array(near.drop { $0 != tab.id }.dropFirst())
-        let others = near.filter { $0 != tab.id }
+    var groups: [[MenuItem]] { [open + seen, whole] }
+
+    private var open: [MenuItem] { studio.thread == id ? [] : [MenuItem(say("대화 열기"), .talk) { studio.go(.thread(id)) }] }
+
+    /// 그 스레드의 결과와 탭.
+    var seen: [MenuItem] {
+        let job = plop.threads.bench.value?.first { $0.id == id }?.job
+        var out: [MenuItem] = []
+        if let job {
+            out.append(MenuItem(say("결과 보기"), .noteSide) {
+                if studio.thread != id { studio.go(.thread(id)) }
+                studio.aside.hold(nil, id)
+                studio.aside.pick(.preview, id)
+                studio.unfoldAside()
+            })
+            out.append(MenuItem(say("자세히 보기"), .detail) {
+                if studio.thread != id { studio.go(.thread(id)) }
+                studio.go(.job(job))
+            })
+        }
+        if let apart { out.append(MenuItem(say("새 창에서 열기"), .open) { apart(.thread(id)) }) }
+        if studio.tabs.all.contains(where: { $0.id == id }) { out.append(MenuItem(say("탭 닫기"), .close) { studio.close(tab: id, room: room) }) }
+        return out
+    }
+
+    private var whole: [MenuItem] {
+        let after = Array(near.drop { $0 != id }.dropFirst()), others = near.filter { $0 != id }
         return [
-            [
-                MenuItem(tab.isPinned ? say("탭 고정 풀기") : say("탭 고정"), tab.isPinned ? .unpin : .pin) {
-                    tabs.pin(tab.id, !tab.isPinned)
-                    studio.keep()
-                }
-            ] + (apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(tab.id)) }] } ?? []),
-            [
-                MenuItem(say("탭 닫기"), .close) { studio.close(tab: tab.id, room: room) },
-                MenuItem(say("다른 탭 닫기"), .none) { studio.close(others, keeping: tab.id) },
-            ] + (after.isEmpty ? [] : [MenuItem(say("오른쪽 탭 닫기"), .none) { studio.close(after, keeping: tab.id) }]),
-        ]
+            MenuItem(isPinned ? say("탭 고정 풀기") : say("탭 고정"), isPinned ? .unpin : .pin) {
+                studio.tabs.pin(id, !isPinned)
+                studio.keep()
+            }
+        ] + (others.isEmpty ? [] : [MenuItem(say("다른 탭 닫기"), .none) { studio.close(others, keeping: id) }])
+            + (after.isEmpty ? [] : [MenuItem(say("오른쪽 탭 닫기"), .none) { studio.close(after, keeping: id) }])
     }
 }

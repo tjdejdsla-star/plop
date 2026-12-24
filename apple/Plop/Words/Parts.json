@@ -1,5 +1,26 @@
 {
+  "%@가 있어요. 삭제하면 멈춰요.": "It has %@. Deleting stops it all.",
+  "AI 가 하는 일 %lld개": {
+    "one": "%lld job in progress",
+    "other": "%lld jobs in progress"
+  },
+  "‘%@’ 프로젝트를 삭제할까요?": "Delete the project “%@”?",
+  "기호 자동 변경": "Its symbol changes with the name",
+  "내 차례인 일 %lld개": {
+    "one": "%lld waiting on you",
+    "other": "%lld waiting on you"
+  },
   "다시 해 보기": "Try again",
   "답을 준비하는 중": "Getting the answer ready",
-  "이 링크를 열까요?": "Open this link?"
+  "멈추고 삭제": "Stop and delete",
+  "바꾸기": "Change",
+  "스레드 %lld개도 함께 삭제돼요.": {
+    "one": "%lld thread is deleted with it.",
+    "other": "%lld threads are deleted with it."
+  },
+  "이 링크를 열까요?": "Open this link?",
+  "이 스레드를 삭제할까요?": "Delete this thread?",
+  "최근 삭제된 항목에서 30일 동안 복구할 수 있어요.": "You can restore it from Recently Deleted for 30 days.",
+  "프로젝트 이름": "Project name",
+  "하는 중인 일도 멈춰요.": "Work in progress stops too."
 }

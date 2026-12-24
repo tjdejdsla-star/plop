@@ -9,10 +9,10 @@ struct ProjectList: View {
     let all: [Project]
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.sure) private var sure
     @State private var fold = ProjectFold()
     @State private var hand = Hand()
     @State private var word = ""
-    @State private var renaming: String?
     /// 만들고 있는 프로젝트의 이름. 아직 짓지 않았으면 빈 글.
     @State private var making: String?
     /// 아래 칸이 찾는 칸에서 맡기는 칸으로 바뀌었나.
@@ -26,13 +26,13 @@ struct ProjectList: View {
                 NewProject(isFirst: all.isEmpty, name: making, done: made).padding(.horizontal, Space.medium).padding(.bottom, Space.large)
             }
             ForEach(shelves) { shelf in
-                ProjectSection(shelf: shelf, fold: fold, hand: hand, isFound: !word.isEmpty, renaming: $renaming, acts: acts(shelf)) { ask() }
+                ProjectSection(shelf: shelf, fold: fold, hand: hand, isFound: !word.isEmpty, acts: acts(shelf)) { ask() }
                     .overlay(alignment: .top) { if shelf.id != shelves.first?.id { Hairline(from: ProjectSize.text) } }
                     // 줄이 화면 끝까지 닿는다. 안에서는 화면의 왼쪽 끝부터 잰다
                     .padding(.horizontal, -Space.small)
             }
             if shelves.isEmpty, making == nil { none }
-            if isNew { Row(say("“\(name)” 프로젝트 만들기"), .plus, action: { make(name) }) }
+            if Novel.maker.isIn, isNew { Row(say("“\(name)” 프로젝트 만들기"), .plus, action: { make(name) }) }
         }
         .bottomBar { bar }
         .refreshable {
@@ -95,15 +95,14 @@ struct ProjectList: View {
 
     @ViewBuilder private var none: some View {
         if name.isEmpty {
-            Blank(say("프로젝트 없음"), .project) { GlassButton(say("새 프로젝트"), .plus) { make("") } }
+            Blank(say("프로젝트 없음"), .project) { if Novel.maker.isIn { GlassButton(say("새 프로젝트"), .plus) { make("") } } }
         } else {
-            Blank(say("“\(name)” 검색 결과 없음"), .search)
+            Blank(say("‘\(name)’ 검색 결과 없음"), .search)
         }
     }
 
-    private func acts(_ shelf: ProjectShelf) -> [[MenuItem]] {
-        let acts = ProjectActs(name: shelf.name, isPinned: shelf.isPinned, plop: plop, go: go, rename: { renaming = shelf.name })
-        return acts.short + [acts.more + [MenuItem(say("새 프로젝트"), .plus) { make("") }]]
+    private func acts(_ shelf: ProjectShelf) -> ProjectActs {
+        ProjectActs(name: shelf.name, isPinned: shelf.isPinned, plop: plop, go: go, sure: sure, renamed: { fold.rename(shelf.name, to: $0) }, maker: { make("") })
     }
 }
 
@@ -126,8 +125,7 @@ private struct ProjectSection: View {
     let hand: Hand
     /// 찾는 중이라 접어 둔 것도 펴서 보인다.
     let isFound: Bool
-    @Binding var renaming: String?
-    let acts: [[MenuItem]]
+    let acts: ProjectActs
     let ask: () -> Void
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -135,17 +133,9 @@ private struct ProjectSection: View {
     var body: some View {
         let isOpen = isFound || fold.open.contains(shelf.id)
         VStack(alignment: .leading, spacing: 0) {
-            if renaming == shelf.name {
-                RenameField(shelf.name) { renaming = nil } save: { new in
-                    plop.rename(project: shelf.name, to: new)
-                    fold.rename(shelf.name, to: new)
-                }
-                .padding(.horizontal, Space.side)
-            } else {
-                head(isOpen)
-            }
+            head(isOpen)
             Unfold(isOpen: isOpen) {
-                ProjectBody(shelf: shelf, hand: hand, acts: acts, isWhole: isFound || fold.whole.contains(shelf.id)) { fold.whole.insert(shelf.id) } ask: { ask() }
+                ProjectBody(shelf: shelf, hand: hand, acts: acts.short, isWhole: isFound || fold.whole.contains(shelf.id)) { fold.whole.insert(shelf.id) } ask: { ask() }
             }
         }
     }
@@ -154,7 +144,7 @@ private struct ProjectSection: View {
         HStack(spacing: 0) {
             Button { shelf.isLoose ? fold.flip(shelf.id) : go(.room(shelf.name)) } label: { name(isOpen) }
                 .accessibilityElement(children: .combine)
-                .accessibilityHint(shelf.isLoose ? "" : say("프로젝트 방을 열어요"))
+                .accessibilityHint(shelf.isLoose ? "" : say("대화방 열기"))
             Button { fold.flip(shelf.id) } label: {
                 Glyph(.down, 13, .semibold).foregroundStyle(Tone.trace)
                     .rotationEffect(.degrees(isOpen ? 180 : 0))
@@ -168,8 +158,8 @@ private struct ProjectSection: View {
         .buttonStyle(PressStyle())
         .feel(isOpen)
         .background(Tone.page)
-        .heldMenu { shelf.isLoose ? [] : acts }
-        .slides(shelf.name, inset: 0) { slides }
+        .heldMenu { shelf.isLoose ? [] : acts.short }
+        .slides(shelf.name, inset: 0) { shelf.isLoose ? [] : acts.slides }
     }
 
     private func name(_ isOpen: Bool) -> some View {
@@ -187,13 +177,6 @@ private struct ProjectSection: View {
         .contentShape(Rectangle())
     }
 
-    private var slides: [SlideAct] {
-        guard !shelf.isLoose else { return [] }
-        return [
-            SlideAct(say("이름 변경"), .rename) { renaming = shelf.name },
-            SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(project: shelf.name) },
-        ]
-    }
 }
 
 /// 그 자리에서 펼쳐지고 접히는 것. 내용은 제 높이로 서 있고 아래쪽부터 가려진다.

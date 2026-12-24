@@ -6,9 +6,12 @@ import SwiftUI
 
 /// 메뉴 막대에 놓는 물방울과 그 옆의 짧은 글.
 enum BarSign {
+    /// 물방울이 18 칸을 꽉 채우는 크기.
+    private static let side: CGFloat = 14.76
+
     /// 밝고 어두운 막대에 맞춰 macOS 가 색을 입힌다.
     static func drop() -> NSImage? {
-        let paint = ImageRenderer(content: Glyph(.plop, 16, .medium).frame(width: 22, height: 18))
+        let paint = ImageRenderer(content: Glyph(.plop, Self.side).frame(width: 22, height: 18))
         paint.scale = 2
         let image = paint.nsImage
         image?.isTemplate = true

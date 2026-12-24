@@ -61,7 +61,7 @@ struct MemoDesk: View {
     }
 
     /// 메뉴 옆에 띄울 판. 고치기는 판이 아니라 그 자리에서 한다.
-    private var panel: Hand.Deed? { hand.deed(on: id).flatMap { $0 == .note ? nil : $0 } }
+    private var panel: ThreadDeed.Kind? { hand.deed(on: id).flatMap { $0 == .note ? nil : $0 } }
 
     private func menu(_ memo: Memo) -> [[MenuItem]] {
         let ask = isAsking
@@ -84,9 +84,9 @@ private struct MemoSteps: View {
         case .out, .kept:
             if memo.step != nil {
                 if memo.reminder == nil {
-                    DeskPill(say("내일 알려 주기"), isMain: memo.isMine) { plop.tell(memo: API.remind(memo: memo.id, "")) }
+                    DeskPill(say("내일 알려 주기"), isMain: memo.isMine) { plop.tell(memo: API.remind(memo: memo.id, ""), saying: say("내일 알려 드릴게요")) }
                 }
-                if !memo.isMine { DeskPill(memo.act ?? say("적용하기"), isMain: true) { plop.tell(memo: API.apply(memo: memo.id)) } }
+                if !memo.isMine { DeskPill(memo.act ?? say("적용하기"), isMain: true) { plop.tell(memo: API.apply(memo: memo.id), saying: say("맡겼어요")) } }
             }
         }
     }
@@ -126,7 +126,7 @@ private struct MemoDeskBody: View {
     private var facts: some View {
         DeskRows {
             if let project = memo.project { DeskFact(sayOne("프로젝트"), project) }
-            if memo.state == .applied { DeskFact(say("적용함"), memo.applied?.summary ?? say("맡겼어요")) }
+            if memo.state == .applied { DeskFact(say("적용함"), memo.isMine ? say("직접 하기로 했어요") : say("맡겼어요")) }
             if memo.state != .applied, let day = memo.reminder?.day(in: plop) {
                 DeskFact(say("알림")) {
                     Text(day)
@@ -163,7 +163,7 @@ private struct MemoDeskBody: View {
                 HStack(spacing: 12) {
                     Group { if let place = idea.place { DeskTell(place, idea.text) } else { DeskTell(idea.text) } }.help(idea.why ?? "")
                     if memo.state != .reading {
-                        DeskPill(say("이걸로")) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
+                        DeskPill(say("이걸로")) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place), saying: say("맡겼어요")) }
                             .accessibilityLabel(say("“\(idea.text)” 해 보기"))
                             .padding(.trailing, 12)
                     }
@@ -242,6 +242,7 @@ private struct MemoDeskEdit: View {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines), words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if name != memo.title { plop.rename(memo: memo.id, name) }
         if !words.isEmpty, words != saved { plop.write(memo: memo.id, words) }
+        if name != memo.title || !words.isEmpty && words != saved { plop.remark(say("고쳤어요")) }
         done()
     }
 }

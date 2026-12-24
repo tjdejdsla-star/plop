@@ -9,16 +9,28 @@ public extension View {
 
     /// 누른 단추 바로 옆에 작은 판을 띄운다. 바깥을 누르거나 esc 로 닫힌다.
     /// `GlassButton(.dots, "더 보기") { open = true }.popup($open) { MenuList([…]) }`
-    /// over 이면 단추 옆이 아니라 단추를 덮으며 위로 펴진다. 작성칸의 더하기가 그렇다.
-    func popup<Content: View>(_ open: Binding<Bool>, over: Bool = false, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-        modifier(PopupSource(open: open, over: over, content: content))
+    func popup<Content: View>(_ open: Binding<Bool>, _ way: PopupWay = .beside, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        modifier(PopupSource(open: open, way: way, content: content))
     }
+}
+
+/// 판이 펴지는 꼴.
+public enum PopupWay {
+    /// 단추의 바로 옆.
+    case beside
+    /// 단추를 덮으며 위로. 작성칸의 더하기.
+    case over
+    /// 화면의 그 자리(단추)에서 유리 방울로 맺혀, 붙인 곳의 위에 그 너비로 커진다. 작성칸의 폴더 찾기.
+    case bloom(from: CGRect)
+
+    var isOver: Bool { if case .over = self { true } else { false } }
+    var seed: CGRect? { if case .bloom(let spot) = self { spot } else { nil } }
 }
 
 struct Popup {
     let id: UUID
     let anchor: Anchor<CGRect>
-    let over: Bool
+    let way: PopupWay
     let content: AnyView
     let close: () -> Void
 }
@@ -30,14 +42,14 @@ nonisolated struct PopupKey: PreferenceKey {
 
 private struct PopupSource<Panel: View>: ViewModifier {
     @Binding var open: Bool
-    let over: Bool
+    let way: PopupWay
     let content: () -> Panel
     @State private var id = UUID()
 
     func body(content view: Content) -> some View {
         // 한 단추에 판이 둘 붙어도 닫힌 쪽이 열린 쪽을 지우지 않게, 열렸을 때만 올린다
         view.transformAnchorPreference(key: PopupKey.self, value: .bounds) { shown, anchor in
-            if open { shown = Popup(id: id, anchor: anchor, over: over, content: AnyView(content()), close: { open = false }) }
+            if open { shown = Popup(id: id, anchor: anchor, way: way, content: AnyView(content()), close: { open = false }) }
         }
     }
 }
@@ -62,29 +74,36 @@ private struct PopupLayer: View {
         GeometryReader { space in
             ZStack(alignment: .topLeading) {
                 if let popup {
-                    Color.black.opacity(popup.over ? 0.045 : 0)
+                    Color.black.opacity(popup.way.isOver ? 0.045 : 0)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: popup.close)
                         .ignoresSafeArea()
                         .accessibilityLabel(String(localized: "닫기", bundle: .module))
                         .accessibilityAddTraits(.isButton)
                     let spot = space[popup.anchor]
-                    BesideLayout(spot: spot, over: popup.over) { panel(popup) }
-                        .transition(calm || isMac ? .opacity : .scale(scale: popup.over ? 0.78 : 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))
-                        .id(popup.id)
+                    if let seed = popup.way.seed {
+                        BloomLayout(bar: spot) { words(popup).modifier(Bloom(seed: seed, calm: calm)) }.transition(.bloom(calm: calm)).id(popup.id)
+                    } else {
+                        BesideLayout(spot: spot, over: popup.way.isOver) { panel(popup) }
+                            .transition(calm || isMac ? .opacity : .scale(scale: popup.way.isOver ? 0.78 : 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))
+                            .id(popup.id)
+                    }
                 }
             }
             // 닫힌 판이 사라지는 사이에 남아 다음 누르기를 삼키지 않게
             .allowsHitTesting(popup != nil)
-            .animation(pick(.easeOut(duration: 0.1), Move.small), value: popup?.id)
+            .animation(pick(.easeOut(duration: 0.1), popup == nil ? .easeOut(duration: 0.18) : popup?.way.isOver == false ? Move.small : .smooth(duration: 0.32)), value: popup?.id)
             .lively(popup?.id)
         }
     }
 
     private func panel(_ popup: Popup) -> some View {
+        words(popup).glass(RoundedRectangle(cornerRadius: popup.way.isOver ? 32 : Round.large, style: .continuous))
+    }
+
+    private func words(_ popup: Popup) -> some View {
         popup.content
             .environment(\.closePopup, PopupClose(id: popup.id, act: popup.close))
-            .glass(RoundedRectangle(cornerRadius: popup.over ? 32 : Round.large, style: .continuous))
             .background {
                 Button("", action: popup.close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
             }
