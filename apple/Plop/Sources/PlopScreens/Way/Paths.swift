@@ -38,18 +38,32 @@ import Foundation
     }
 
     /// 서랍에서 고른 화면을 제자리에 놓는다. 밀어 넣은 것이 없던 자리에서 시작한다.
+    /// 프로젝트의 방과 메모 하나는 그 목록 위에 놓여, 뒤로 가면 목록이 나온다.
     public func stand(_ place: Place) {
-        guard Self.root(place) == nil else { return go(place) }
-        stacks[tab] = []
-        extra = place
+        switch place {
+        case .room: lay(place, on: .projects)
+        case .memo: lay(place, on: .memos)
+        case _ where Self.root(place) != nil: go(place)
+        default:
+            stacks[tab] = []
+            extra = place
+        }
     }
 
-    /// 밖에서 열라고 한 화면. 서랍에 있는 큰 자리는 제자리에 놓고, 나머지는 밀어 넣는다.
+    /// 밖에서 열라고 한 화면. 밀어 넣어 둔 것을 모두 빼고 그 하나만 연다. 큰 자리는 제자리에 놓는다.
     public func land(_ place: Place) {
         switch place {
-        case .auto, .made: stand(place)
-        default: go(place)
+        case .auto, .made, .room, .memo: stand(place)
+        default:
+            // 보고 있던 그 화면이면 다시 밀려 들어오지 않는다
+            stacks[tab] = self[tab].last.map { $0.isSame(as: place) ? [$0] : [] } ?? []
+            go(place)
         }
+    }
+
+    private func lay(_ place: Place, on root: Tab) {
+        tab = root
+        stacks[root] = [place]
     }
 
     public func go(_ place: Place) {

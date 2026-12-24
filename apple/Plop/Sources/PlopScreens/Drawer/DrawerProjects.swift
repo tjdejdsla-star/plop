@@ -102,6 +102,7 @@ private struct DrawerFolder: View {
     @State private var isKept = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.stand) private var stand
     @Environment(\.sure) private var sure
 
     var body: some View {
@@ -125,7 +126,7 @@ private struct DrawerFolder: View {
     }
 
     private var name: some View {
-        Button { go(.room(project.name)) } label: {
+        Button { stand(.room(project.name)) } label: {
             HStack(spacing: 2) {
                 Text(project.name).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Spacer(minLength: 6)
@@ -165,7 +166,7 @@ private struct DrawerFolder: View {
             Text(say("작업 없음")).type(14).foregroundStyle(Tone.faint).padding(.leading, Space.far).frame(minHeight: Extent.row)
         }
         if lines.count > 3 {
-            Button { go(.room(project.name)) } label: {
+            Button { stand(.room(project.name)) } label: {
                 Text(say("그 밖에 \(lines.count - 3)개")).type(14, .medium).foregroundStyle(Tone.faint)
                     .padding(.leading, Space.far)
                     .frame(maxWidth: .infinity, minHeight: Extent.row, alignment: .leading)

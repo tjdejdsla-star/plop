@@ -18,6 +18,8 @@ import SwiftUI
     private(set) var isMoving = false
     /// 손끝의 톡이 필요할 때마다 는다: 여닫힐 때, 끌다가 가운데를 넘을 때.
     private(set) var ticks = 0
+    /// 밖에서 연 스레드의 프로젝트. 서랍이 이것을 펼쳐 보인다.
+    var lead: String?
     @ObservationIgnored var isCalm = false
     @ObservationIgnored private var speed: CGFloat = 0
     @ObservationIgnored private var overSpeed: CGFloat = 0
@@ -36,7 +38,10 @@ import SwiftUI
         (isOpen, isAway, isShown, isMoving) = (true, true, true, false)
     }
 
-    func close() { go(to: false, speed: 0) }
+    func close() {
+        lead = nil
+        go(to: false, speed: 0)
+    }
 
     /// 새 화면이 서랍 밑에 다 놓인 뒤에 물러난다.
     func close(after act: () -> Void) {
@@ -118,7 +123,7 @@ struct DrawerLayer: View {
             ZStack(alignment: .bottomLeading) {
                 Mist(drawer: drawer).ignoresSafeArea()
                 VStack(spacing: 0) {
-                    DrawerList(isShown: drawer.isAway).dynamicTypeSize(...DynamicTypeSize.accessibility2).modifier(Rise(drawer: drawer, from: 0.47, over: 0.44, slip: slip))
+                    DrawerList(isShown: drawer.isAway, lead: drawer.lead).dynamicTypeSize(...DynamicTypeSize.accessibility2).modifier(Rise(drawer: drawer, from: 0.47, over: 0.44, slip: slip))
                     foot.modifier(Rise(drawer: drawer, from: 0.74, over: 0.23, slip: 0))
                 }
                 .frame(width: column)

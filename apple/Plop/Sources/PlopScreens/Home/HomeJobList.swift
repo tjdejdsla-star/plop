@@ -16,6 +16,7 @@ struct HomeJobList: View {
     @State private var sight = HomeSight()
     @State private var taps = 0
     @Environment(\.go) private var go
+    @Environment(\.stand) private var stand
 
     var body: some View {
         let rows = jobs.rows(piles.open)
@@ -72,7 +73,7 @@ struct HomeJobList: View {
             }
         case .all(let pile, let left):
             if !piles.isPouring {
-                HomePileEnd(words: say("프로젝트에서 모두 보기"), left: left, opens: true) { go(pile.project.map { .room($0) } ?? .bench) }
+                HomePileEnd(words: say("프로젝트에서 모두 보기"), left: left, opens: true) { pick(go, stand)(pile.project.map { .room($0) } ?? pick(.bench, .projects)) }
             }
         }
     }
