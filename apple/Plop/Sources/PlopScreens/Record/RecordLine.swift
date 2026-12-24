@@ -68,7 +68,7 @@ struct RecordTalk: View {
         VStack(alignment: .trailing, spacing: 7) {
             if let quote = talk.quote { QuoteLine(words: quote).padding(.trailing, 6) }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .trailing) }
-            RecordHold(talk: talk, plop: plop, side: .trailing) { isPicking in
+            TalkHold(talk: talk, plop: plop, side: .trailing) { isPicking in
                 BubbleWords(text: talk.text, isPicking: isPicking)
                     .padding(.horizontal, TalkSize.side)
                     .padding(.vertical, TalkSize.words)
@@ -89,7 +89,7 @@ struct RecordTalk: View {
 
     private var answer: some View {
         VStack(alignment: .leading, spacing: 7) {
-            RecordHold(talk: talk, plop: plop, side: .leading) { isPicking in
+            TalkHold(talk: talk, plop: plop, side: .leading) { isPicking in
                 words(isPicking)
                     .textLook(.talk)
                     .frame(minWidth: 36, alignment: .leading)
@@ -117,46 +117,6 @@ struct RecordTalk: View {
         } else {
             Snippet(book.writing(talk), lines: 40)
         }
-    }
-}
-
-/// 말풍선을 길게 누르거나 오른쪽 단추를 누르면 나오는 것.
-private struct RecordHold<Content: View>: View {
-    let talk: Talk
-    let plop: Plop
-    let side: HorizontalAlignment
-    @ViewBuilder let content: (Bool) -> Content
-    @State private var isPicking = false
-
-    var body: some View {
-        if isPicking {
-            VStack(alignment: side, spacing: 4) {
-                content(true)
-                Button { isPicking = false } label: { TailNote(say("고르기 끝내기"), .close) }.buttonStyle(.plain)
-            }
-        } else {
-            content(false).heldShape().heldMenu(note: note) { groups }
-        }
-    }
-
-    private var note: String? {
-        let words = [talk.at.map { "\(Moment.day($0)) \(Moment.time($0))" }, talk.worker?.line].compactMap(\.self)
-        return words.isEmpty ? nil : words.joined(separator: " · ")
-    }
-
-    private var groups: [[MenuItem]] {
-        let pen = plop.pens[.home]
-        return [[
-            MenuItem(say("복사"), .copy) { BubbleHand.copy(talk.text, plop) },
-            MenuItem(say("골라서 복사"), .text) { isPicking = true },
-            MenuItem(say("인용해 답하기"), .reply) {
-                pen.cite(talk.text)
-                pen.isTyping = true
-            },
-            MenuItem(say("메모로 담기"), .memo) {
-                Task { if await plop.add(memo: talk.text) != nil { plop.remark(say("메모에 담았어요")) } }
-            },
-        ]]
     }
 }
 

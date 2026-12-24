@@ -16343,6 +16343,16 @@
         }
       }
     },
+    "텍스트 선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select text"
+          }
+        }
+      }
+    },
     "토요일 오전과 오후 가운데 언제가 좋을까요?": {
       "localizations": {
         "en": {
