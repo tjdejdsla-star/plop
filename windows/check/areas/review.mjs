@@ -181,7 +181,8 @@ async function about(t, trip) {
     await open(t, trip);
     await t.press('#inspect-footer ' + does('details'));
     await t.sees('.sheet >> text=제주 2박 3일 가족 여행 일정 짜 줘');
-    await t.sees('.sheet >> text=하루 세 곳씩');
+    await t.sees('.sheet .answer >> text=사려니숲길');
+    await t.gone('.sheet .answer >> text=/요약:|파일:/');   // plop 에게 적은 줄은 사람에게 보이지 않는다
     await t.press('.sheet ' + does('look'));
     await t.gone('.sheet');
     await reads(t, '/제주 2박 3일 가족 여행/');
