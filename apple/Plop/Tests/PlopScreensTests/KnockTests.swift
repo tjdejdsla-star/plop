@@ -52,6 +52,22 @@ private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\
     #expect(paths[.home].count == 2)
 }
 
+@Test func what_came_from_outside_is_the_only_open_screen() {
+    let paths = Paths()
+    for place in [Place.turns, .thread(3)] { paths.go(place) }
+    paths.land(.thread(9))
+    #expect(paths[.home] == [.thread(9)])
+    paths.land(.thread(9, at: "talk:5"))
+    #expect(paths[.home] == [.thread(9, at: "talk:5")])
+    paths.land(.memo(4))
+    #expect(paths.tab == .memos && paths[.memos] == [.memo(4)])
+    paths.land(.auto(.bookings))
+    #expect(paths.extra == .auto(.bookings) && paths[.memos].isEmpty)
+    // 뒤로 가면 프로젝트 목록이 나온다
+    paths.stand(.room("여행"))
+    #expect(paths.tab == .projects && paths.extra == nil && paths[.projects] == [.room("여행")])
+}
+
 @Test func every_screen_that_comes_or_goes_is_one_step() {
     let paths = Paths()
     var steps = [paths.step]

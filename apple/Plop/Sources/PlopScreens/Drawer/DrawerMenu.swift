@@ -5,14 +5,16 @@ import SwiftUI
 /// 서랍의 큰 자리들. 자주 가는 둘만 보이고 나머지는 "더 보기"에 접혀 있다.
 struct DrawerMenu: View {
     let isShown: Bool
+    let lead: String?
     @State private var isOpen = false
     /// 처음 펼칠 때 멈칫하지 않게, 서랍이 다 열린 뒤 접힌 채로 미리 놓는다.
     @State private var isBuilt = false
+    @AppStorage("drawer.project") private var project = ""
     @Environment(\.stand) private var stand
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
-    init(isShown: Bool) {
-        self.isShown = isShown
+    init(isShown: Bool, lead: String?) {
+        (self.isShown, self.lead) = (isShown, lead)
         #if DEBUG
         (_isOpen, _isBuilt) = (State(initialValue: Trial.showsMore), State(initialValue: Trial.showsMore))
         #endif
@@ -32,6 +34,7 @@ struct DrawerMenu: View {
                 .accessibilityHidden(!isOpen)
         }
         .lively(isOpen)
+        .onChange(of: lead, initial: true) { if let lead { (isBuilt, isOpen, project) = (true, true, lead) } }
         .task(id: isShown) {
             guard isShown, !isBuilt else { return }
             try? await Task.sleep(for: .milliseconds(430))

@@ -6,13 +6,15 @@ import SwiftUI
 /// 서랍의 내용: 큰 자리들, 고정한 스레드, 요즘 스레드. 맨 아래 단추들은 `DrawerFoot`.
 public struct DrawerList: View {
     private let isShown: Bool
+    private let lead: String?
     @Environment(Plop.self) private var plop
     #if os(iOS)
     @State private var desk = SlideDesk()
     #endif
 
     /// 보이는 동안에만 스레드를 새것으로 맞춘다. 여닫을 때마다 긴 목록을 다시 그리지는 않는다.
-    public init(isShown: Bool) { self.isShown = isShown }
+    /// `lead` 는 미리 펼쳐 둘 프로젝트.
+    public init(isShown: Bool, lead: String? = nil) { (self.isShown, self.lead) = (isShown, lead) }
 
     public var body: some View {
         let threads = plop.threads
@@ -20,7 +22,7 @@ public struct DrawerList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     DrawerHead()
-                    DrawerMenu(isShown: isShown)
+                    DrawerMenu(isShown: isShown, lead: lead)
                     DrawerFirst()
                     DrawerThreads()
                 }
