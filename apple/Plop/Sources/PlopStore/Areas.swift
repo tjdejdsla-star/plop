@@ -74,6 +74,8 @@ import PlopData
     public private(set) var fresh = 0
     public let addons: Shelf<[Addon]>
     public let signals: Shelf<SignalPage>
+    /// plop 의 AI 를 빌려 쓰는 다른 프로그램들.
+    public var brains: Shelf<[Brain]> { nudges.shared(wire, API.brains, on: ["addons"]) }
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 

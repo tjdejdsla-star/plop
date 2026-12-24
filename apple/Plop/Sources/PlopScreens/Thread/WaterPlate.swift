@@ -4,7 +4,11 @@ import SwiftUI
 extension View {
     /// 내 말의 판: 안 여백과 회색 바탕.
     func minePlate() -> some View {
+        #if os(macOS)
+        modifier(MinePlate())
+        #else
         padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.words).background(Tone.fill, in: .bubble)
+        #endif
     }
 
     /// 물방울 말풍선. 속은 바탕이 그대로 비치고 가장자리에만 물이 도톰하다. 밝을 때는 왼쪽 위가 그늘지고 오른쪽 아래가 빛난다.

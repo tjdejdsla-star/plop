@@ -36,7 +36,7 @@ public enum Moment {
     /// 대화 사이의 때: 오늘 09:10, 10월 14일(수) 11:10.
     public static func mark(_ date: Date, now: Date = .now) -> String {
         let day = near(date, now) ?? say("\(short(date, now: now))(\(date.formatted(.dateTime.weekday(.abbreviated))))")
-        return "\(day) \(clock(date))"
+        return "\(day) \(tick(date))"
     }
 
     private static func near(_ date: Date, _ now: Date) -> String? {

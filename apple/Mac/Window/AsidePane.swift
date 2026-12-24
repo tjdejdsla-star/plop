@@ -17,7 +17,7 @@ struct AsidePane: View {
     var body: some View {
         let thread = studio.subject(plop), look = studio.aside.look(thread)
         VStack(spacing: 0) {
-            if let thread { parts(thread, look) }
+            if let thread { tabs(thread, look) }
             if let top = look.stack.last {
                 PlaceView(top).id(top)
                     .environment(\.leave, Leave { back(thread, look) })
@@ -41,37 +41,13 @@ struct AsidePane: View {
 
     // MARK: 갈래
 
-    private func parts(_ thread: Int, _ look: Aside.Look) -> some View {
-        HStack(spacing: width < 455 ? 0 : 8) {
-            ForEach(Aside.Part.allCases) { part in
-                let isOn = look.part == part && look.stack.isEmpty
-                Button { studio.aside.pick(part, thread) } label: {
-                    HStack(spacing: 6) {
-                        Text(part.title)
-                        if part == .changes, let count = files(thread, look), count > 0 { Text("\(count)").type(12).foregroundStyle(Tone.faint) }
-                    }
-                    .type(width < 440 ? 12 : 13.5, isOn ? .semibold : .medium)
-                    .foregroundStyle(isOn ? Tone.strong : Tone.muted)
-                    .lineLimit(1)
-                    .padding(.horizontal, width < 455 ? 7 : 9)
-                    .frame(height: 44)
-                    .overlay(alignment: .bottom) { if isOn { Capsule().fill(Tone.strong).frame(height: 2).padding(.horizontal, 6) } }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
+    private func tabs(_ thread: Int, _ look: Aside.Look) -> some View {
+        let job = Seen(plop.threads.open(thread), look.job).job
+        return AsideTabs(part: look.stack.isEmpty ? look.part : nil, job: job, width: width) { studio.aside.pick($0, thread) } tail: {
             DeskButton(.info, say("세부 정보"), size: 13) { isTelling = true }
-                .popover(isPresented: $isTelling, arrowEdge: .bottom) { AsideTold(studio: studio, thread: thread, job: Seen(plop.threads.open(thread), look.job).job) { isTelling = false } }
+                .popover(isPresented: $isTelling, arrowEdge: .bottom) { AsideTold(studio: studio, thread: thread, job: job) { isTelling = false } }
             DeskButton(.close, say("검토 창 닫기"), size: 12, keys: Deed.aside.sign) { studio.flipAside() }
         }
-        .padding(.horizontal, width < 455 ? 6 : 13)
-        .deskHead()
-    }
-
-    private func files(_ thread: Int, _ look: Aside.Look) -> Int? {
-        Seen(plop.threads.open(thread), look.job).job.flatMap { plop.work.outcome(of: $0)?.size?.files }
     }
 
     // MARK: 무엇을 보나
@@ -130,8 +106,49 @@ struct AsidePane: View {
     }
 }
 
+/// 살펴보기의 갈래와 오른쪽의 단추. 그 위에 연 것이 있으면 아무 갈래도 고르지 않은 것이다(part 가 nil).
+struct AsideTabs<Tail: View>: View {
+    let part: Aside.Part?
+    let job: Int?
+    let width: CGFloat
+    let pick: (Aside.Part) -> Void
+    @ViewBuilder let tail: Tail
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        HStack(spacing: width < 455 ? 0 : 8) {
+            ForEach(Aside.Part.allCases) { tab($0) }
+            Spacer(minLength: 0)
+            tail
+        }
+        .padding(.horizontal, width < 455 ? 6 : 13)
+        .deskHead()
+    }
+
+    private func tab(_ one: Aside.Part) -> some View {
+        let isOn = one == part
+        return Button { pick(one) } label: {
+            HStack(spacing: 6) {
+                Text(one.title)
+                if one == .changes, let files, files > 0 { Text("\(files)").type(12).foregroundStyle(Tone.faint) }
+            }
+            .type(width < 440 ? 12 : 13.5, isOn ? .semibold : .medium)
+            .foregroundStyle(isOn ? Tone.strong : Tone.muted)
+            .lineLimit(1)
+            .padding(.horizontal, width < 455 ? 7 : 9)
+            .frame(height: 44)
+            .overlay(alignment: .bottom) { if isOn { Capsule().fill(Tone.strong).frame(height: 2).padding(.horizontal, 6) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private var files: Int? { job.flatMap { plop.work.outcome(of: $0)?.size?.files } }
+}
+
 /// 살펴보는 결과 하나.
-private struct Seen {
+struct Seen {
     let job: Int?
     let show: Show?
     let name: String?
@@ -144,6 +161,8 @@ private struct Seen {
         name = finish?.shows.first?.name ?? finish?.files.first?.name
         ai = finish?.worker?.ai
     }
+
+    init(job: Int?, show: Show?) { (self.job, self.show, name, ai) = (job, show, show?.name, nil) }
 }
 
 private extension OpenChat {
@@ -161,9 +180,9 @@ private extension Aside.Part {
     }
 }
 
-private struct AsidePart: View {
+struct AsidePart: View {
     let part: Aside.Part
-    let thread: Int
+    let thread: Int?
     let seen: Seen
     let terminal: String?
     @Environment(\.go) private var go
@@ -175,7 +194,7 @@ private struct AsidePart: View {
         case .changes:
             if let job = seen.job { ChangesView(job: job) } else { none }
         case .files:
-            FolderView("", in: "thread:\(thread)")
+            if let thread { FolderView("", in: "thread:\(thread)") } else { none }
         case .terminal:
             if let terminal {
                 TerminalView(terminal)
@@ -200,9 +219,9 @@ private struct AsidePart: View {
 }
 
 /// "세부 정보": 그 결과의 걸음과 같은 프로젝트의 다른 스레드.
-private struct AsideTold: View {
+struct AsideTold: View {
     let studio: Studio
-    let thread: Int
+    let thread: Int?
     let job: Int?
     let close: () -> Void
     @Environment(Plop.self) private var plop

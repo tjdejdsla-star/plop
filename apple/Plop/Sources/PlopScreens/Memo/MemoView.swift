@@ -206,7 +206,7 @@ private struct MemoEdit: View {
 }
 
 /// 붙인 사진과 파일. 누르면 크게.
-private struct MemoFiles: View {
+struct MemoFiles: View {
     let shows: [Show]
     @Environment(\.go) private var go
 

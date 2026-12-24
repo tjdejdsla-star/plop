@@ -46,10 +46,8 @@ struct RoomMine: View {
             .type(.body)
             .foregroundStyle(Tone.strong)
             .textSelection(.enabled)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 15)
-            .background(Tone.fill, in: .bubble)
-            .padding(.leading, 56)
+            .minePlate()
+            .padding(.leading, TalkSize.mine)
     }
 }
 
@@ -60,10 +58,10 @@ struct RoomWater<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) { content }
             .frame(minWidth: 36, alignment: .leading)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 15)
+            .padding(.horizontal, TalkSize.side)
+            .padding(.vertical, TalkSize.words)
             .waterPlate()
-            .padding(.horizontal, -4)
+            .padding(.horizontal, -TalkSize.out)
             .padding(.top, -3)
             .padding(.bottom, Space.small)
             .frame(maxWidth: .infinity, alignment: .leading)
