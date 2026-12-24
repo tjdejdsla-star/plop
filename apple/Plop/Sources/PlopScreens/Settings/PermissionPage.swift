@@ -48,8 +48,9 @@ private struct PermissionHome: View {
                 SettingGroup {
                     door(say("권한 기록"), "/log")
                     if let count = plop.settings.grants.value?.count, count > 0 { door(say("허용한 항목"), "/grants", note: say("\(count)개")) }
-                    door(say("AI 마다"), "/engines")
+                    if !Taste.isMac { door(say("AI 마다"), "/engines") }
                 }
+                if Taste.isMac { SettingFold(say("AI 마다"), holding: ["engines"]) { EngineLevels(permission: permission) } }
                 SettingFold(holding: ["wait"]) {
                     SettingGroup(hint: say("그때까지 답이 없으면 그 일은 하지 않고 넘어가요.")) {
                         let places = permission.projects.count + permission.threads.count
@@ -95,7 +96,7 @@ private struct LevelGroup: View {
 
     @ViewBuilder private var faces: some View {
         if Taste.isMac {
-            SettingGroup { ForEach(levels, id: \.self) { level in PickRow(level.name, level.about, isPicked: level == now) { choose(level) } } }
+            Rows { ForEach(levels, id: \.self) { level in LevelRow(level: level, isPicked: level == now) { choose(level) } } }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 LevelBar(Binding { now } set: { choose($0) }, levels.map { .init($0, $0.name, $0.icon) })
@@ -117,31 +118,65 @@ private struct LevelGroup: View {
     }
 }
 
+/// Mac 의 단계 한 줄. 이름을 굵게, 고른 줄에 체크.
+private struct LevelRow: View {
+    let level: Level
+    let isPicked: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        RowButton(action: choose) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        if let icon = level.icon { Glyph(icon, 13) }
+                        Text(level.name).type(.row, .semibold)
+                    }
+                    .foregroundStyle(Tone.strong)
+                    Text(level.about).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if isPicked { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong).transition(.opacity) }
+            }
+            .padding(.horizontal, Space.row)
+            .frame(minHeight: 56)
+        }
+        .feel(isPicked)
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+}
+
 /// AI 마다 다르게 정하는 쪽.
 private struct LevelEngines: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingPage(say("AI 마다")) {
-            SettingLoaded(plop.settings.permission) { permission in
-                // AI 를 찾는 데는 몇 초가 걸리기도 한다. 그동안 이름만 있고 아래가 비어 보이지 않게 뼈대를 둔다
-                SettingGroup(icons: true) {
-                    if let engines = engines(permission) {
-                        ForEach(engines) { engine in
-                            PlaceRow(engine.name, permission.engines[engine.id], ai: engine.ai) { plop.set(level: $0, for: .engine(engine.id)) }
-                        }
-                    } else {
-                        SkeletonRows(3, tall: false)
-                    }
+        SettingPage(say("AI 마다")) { SettingLoaded(plop.settings.permission) { EngineLevels(permission: $0) } }
+    }
+}
+
+private struct EngineLevels: View {
+    let permission: Permission
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        // AI 를 찾는 데는 몇 초가 걸리기도 한다. 그동안 이름만 있고 아래가 비어 보이지 않게 뼈대를 둔다
+        SettingGroup(icons: true) {
+            if let engines {
+                ForEach(engines) { engine in
+                    PlaceRow(engine.name, permission.engines[engine.id], ai: engine.ai) { plop.set(level: $0, for: .engine(engine.id)) }
                 }
+            } else {
+                SkeletonRows(3, tall: false)
             }
         }
+        .here("engines")
         .task { await plop.settings.engines.watch() }
         .task { await plop.settings.accounts.watch() }
     }
 
     /// 아직 모르면 nil.
-    private func engines(_ permission: Permission) -> [PlopData.Engine]? {
+    private var engines: [PlopData.Engine]? {
         guard let all = plop.settings.engines.value else { return nil }
         return Family.all(all, plop.settings.accounts.value ?? []).map(\.engine).filter { $0.link == .ready || permission.engines[$0.id] != nil }
     }
@@ -200,11 +235,11 @@ private struct PlaceRow: View {
 
     var body: some View {
         Row(title, action: { isOpen = true }) {
-            if let ai { EngineDot(ai.dot, side: 8).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true) }
+            if let ai { EngineDot(ai.dot, side: pick(7, 8)).frame(width: pick(nil, PlopDesign.Mark.slot)).accessibilityHidden(true) }
         } tail: {
-            HStack(spacing: Space.tight) {
-                Text(level?.name ?? say("따로 정하지 않음")).type(.sub).foregroundStyle(isOpen || level != nil ? Tone.strong : Tone.faint)
-                Glyph(.choose, 10, .semibold).foregroundStyle(Tone.trace)
+            HStack(spacing: pick(5, Space.tight)) {
+                Text(level?.name ?? say("따로 정하지 않음")).type(.sub).foregroundStyle(isOpen || level != nil ? Tone.strong : pick(Tone.muted, Tone.faint))
+                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(pick(Tone.faint, Tone.trace))
             }
             .popup($isOpen) {
                 MenuList(
@@ -221,7 +256,7 @@ nonisolated extension SettingItem {
             SettingItem(.permission, at: "level", say("권한 단계"), "Basic Manual Auto Super Read " + say("허락 자동 승인 물어보기 읽기만")),
             SettingItem(.permission, at: "/log", say("권한 기록"), say("거절 자동 허용 내역")),
             SettingItem(.permission, at: "/grants", say("허용한 항목"), say("기억한 허용 지우기 다시 묻기 취소")),
-            SettingItem(.permission, at: "/engines", say("AI 마다의 권한"), say("클로드 코덱스 제미나이 단계")),
+            SettingItem(.permission, at: pick("engines", "/engines"), say("AI 마다의 권한"), say("클로드 코덱스 제미나이 단계")),
             SettingItem(.permission, at: "/places", say("프로젝트마다의 권한"), say("스레드 단계 예외")),
             SettingItem(.permission, at: "wait", say("답을 기다리는 시간"), say("시간 초과 대기")),
         ]

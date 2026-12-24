@@ -8,7 +8,7 @@ struct ServiceGroup: View {
     let all: [Service]
 
     var body: some View {
-        if !all.isEmpty { SettingGroup(icons: true) { ForEach(all) { ServiceRow(service: $0) } }.here("services") }
+        if !all.isEmpty { SettingGroup(pick(say("켜고 끄기"), nil), icons: true) { ForEach(all) { ServiceRow(service: $0) } }.here("services") }
     }
 }
 
@@ -20,9 +20,11 @@ private struct ServiceRow: View {
 
     var body: some View {
         Row(service.name, sub: service.busy != nil ? say("바꾸는 중이에요") : service.fault, action: { go(.settings(.tools, at: "/service/\(service.id)")) }) {
-            Circle().fill(service.isOn == true ? Tone.strong : .clear)
-                .overlay { Circle().strokeBorder(service.isOn == true ? .clear : Tone.trace, lineWidth: 1.5) }
-                .frame(width: 9, height: 9).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true)
+            if !Taste.isMac {
+                Circle().fill(service.isOn == true ? Tone.strong : .clear)
+                    .overlay { Circle().strokeBorder(service.isOn == true ? .clear : Tone.trace, lineWidth: 1.5) }
+                    .frame(width: 9, height: 9).frame(width: PlopDesign.Mark.slot).accessibilityHidden(true)
+            }
         } tail: {
             HStack(spacing: Space.small) {
                 if service.isWatched { Glyph(.bell, 12, filled: true).foregroundStyle(Tone.trace).accessibilityLabel(say("꺼지는지 지켜봐요")) }
@@ -31,6 +33,8 @@ private struct ServiceRow: View {
                         if turn.asks { isAsking = true } else { plop.press(service: service, turn) }
                     })
                     .disabled(service.busy != nil)
+                } else if Taste.isMac {
+                    Text(service.isOn.map { $0 ? say("켜져 있어요") : say("꺼져 있어요") } ?? "").type(.sub).foregroundStyle(Tone.faint)
                 } else {
                     Glyph(.next, 13, .semibold).foregroundStyle(Tone.trace)
                 }

@@ -26,9 +26,9 @@ struct LongRow<Tail: View>: View {
     }
 
     private var face: some View {
-        HStack(spacing: Space.medium) {
-            VStack(alignment: .leading, spacing: pick(2, 4)) {
-                Text(title).type(.row).foregroundStyle(Tone.text)
+        HStack(spacing: pick(14, Space.medium)) {
+            VStack(alignment: .leading, spacing: pick(3, 4)) {
+                Text(title).type(.row, pick(.medium, .regular)).foregroundStyle(Tone.text)
                 if let about { Text(about).type(.sub).foregroundStyle(pick(Tone.faint, Tone.muted)) }
             }
             .multilineTextAlignment(.leading)
@@ -37,8 +37,8 @@ struct LongRow<Tail: View>: View {
             tail
         }
         .padding(.horizontal, Space.row)
-        .padding(.vertical, pick(Space.medium, 8))
-        .frame(minHeight: pick(0, about == nil ? 44 : 60))
+        .padding(.vertical, 8)
+        .frame(minHeight: about == nil ? pick(41, 44) : pick(56, 60))
         .contentShape(Rectangle())
     }
 }
@@ -69,7 +69,7 @@ struct PickRow: View {
 
     var body: some View {
         LongRow(title, about, action: choose) {
-            Glyph(.check, pick(13, 16), .semibold).foregroundStyle(Tone.strong).opacity(isPicked ? 1 : 0)
+            Glyph(.check, pick(12, 16), .semibold).foregroundStyle(Tone.strong).opacity(isPicked ? 1 : 0)
         }
         .feel(isPicked)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
@@ -94,8 +94,8 @@ struct LongValueRow<Value: Hashable>: View {
     var body: some View {
         LongRow(title, about, action: { isOpen.toggle() }) {
             HStack(spacing: 5) {
-                Text(name).type(pick(.sub, .value)).foregroundStyle(isOpen ? Tone.strong : pick(Tone.faint, Tone.muted)).lineLimit(1).fixedSize()
-                Glyph(.choose, pick(9, 10), .semibold).foregroundStyle(pick(Tone.trace, Tone.faint))
+                Text(name).type(pick(.sub, .value)).foregroundStyle(isOpen ? Tone.strong : Tone.muted).lineLimit(1).fixedSize()
+                Glyph(pick(.down, .choose), pick(9, 10), .semibold).foregroundStyle(Tone.faint)
             }
             .popup($isOpen) {
                 MenuList(choices.map { choice in MenuItem(choice.name, chosen: choice.value == chosen) { chosen = choice.value } })

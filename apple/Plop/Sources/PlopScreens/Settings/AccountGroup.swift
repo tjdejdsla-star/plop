@@ -3,22 +3,26 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 이어 둔 AI 계정들. 같은 AI 끼리 모으고, 처음부터 있던 것을 앞에.
 struct AccountGroup: View {
     let accounts: [Account]
 
     var body: some View {
+        SettingGroup(say("AI"), hint: say("AI 계정은 한도를 다 쓰면 다음 계정으로 넘겨요."), icons: true) { AccountLines(accounts: accounts) }.here("accounts")
+    }
+}
+
+/// 이어 둔 AI 계정들. 같은 AI 끼리 모으고, 처음부터 있던 것을 앞에.
+struct AccountLines: View {
+    let accounts: [Account]
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
         let order: [AI] = [.claude, .codex, .gemini]
         let rows = order.flatMap { ai in accounts.filter { $0.ai == ai } }
-        SettingGroup(say("AI"), hint: say("AI 계정은 한도를 다 쓰면 다음 계정으로 넘겨요."), icons: true) {
-            ForEach(rows) { account in
-                AccountRow(account: account, orders: orders(account, rows.filter { $0.ai == account.ai }.map(\.id)))
-            }
+        ForEach(rows) { account in
+            AccountRow(account: account, orders: orders(account, rows.filter { $0.ai == account.ai }.map(\.id)))
         }
-        .here("accounts")
     }
-
-    @Environment(Plop.self) private var plop
 
     /// 이어받는 차례를 바꾸는 길. 본체는 Claude 의 차례만 받는다.
     private func orders(_ account: Account, _ ids: [String]) -> [MenuItem] {
@@ -36,6 +40,7 @@ struct AccountGroup: View {
 private struct AccountRow: View {
     let account: Account
     let orders: [MenuItem]
+    @State private var isAsking = false
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -51,11 +56,18 @@ private struct AccountRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if account.state == .signedOut, !account.isKey { GlassButton(say("로그인"), size: .small) { press(.login) } }
+            #if os(macOS)
+            if account.state == .ready, !account.isChosen { WordButton(say("이 계정으로 전환"), step: .sub) { press(.select) } }
+            if !account.isFirst {
+                WordButton(say("목록에서 빼기"), step: .sub) { isAsking = true }.confirm($isAsking, dropping, yes: say("목록에서 빼기")) { press(.remove) }
+            }
+            #else
             // 처음부터 있던 계정에는 여기서 할 것이 거의 없다. 줄을 길게 누르면 나온다
             if !account.isFirst || !account.isChosen && account.state == .ready { RowMenu(say("\(name) 더 보기")) { menu } }
+            #endif
         }
         .padding(.horizontal, Space.row)
-        .frame(minHeight: 60)
+        .frame(minHeight: pick(56, 60))
         .contentShape(Rectangle())
         .heldMenu { menu }
         .accessibilityElement(children: .contain)
@@ -81,13 +93,12 @@ private struct AccountRow: View {
             // 로그인 자료는 컴퓨터에 남아 다시 더할 수 있지만, 같은 이름으로 되살리는 길은 없어 한 번 더 묻는다
             account.isFirst
                 ? []
-                : [
-                    MenuItem(
-                        say("목록에서 빼기"), .trash,
-                        again: account.isKey ? say("목록에서만 빼요. 키는 키 보관소에 남아요.") : say("목록에서만 빼요. Mac의 로그인 자료는 남아요.")
-                    ) { press(.remove) }
-                ],
+                : [MenuItem(say("목록에서 빼기"), .trash, again: dropping) { press(.remove) }],
         ].filter { !$0.isEmpty }
+    }
+
+    private var dropping: String {
+        account.isKey ? say("목록에서만 빼요. 키는 키 보관소에 남아요.") : say("목록에서만 빼요. Mac의 로그인 자료는 남아요.")
     }
 
     private func press(_ act: API.AccountAct) { Task { await plop.press(account: account, act) } }

@@ -57,6 +57,8 @@ import PlopData
     @ObservationIgnored private var isShown = false
     /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다). 비어 있다고 말해도 되는 때다.
     public private(set) var isTold = false
+    /// 이 컴퓨터의 것을 한 번이라도 봤다(지난번에 남긴 것도 친다). 닿지 않아도 보일 것이 있다.
+    public private(set) var hasSeen: Bool
     @ObservationIgnored private let cache: Cache
     /// 앱 밖에서 맡은 것이 놓이는 자리.
     @ObservationIgnored let tray: Tray
@@ -81,6 +83,7 @@ import PlopData
         self.cache = cache
         self.nudges = nudges
         truth = raw.world
+        hasSeen = !cache.state.isEmpty
         tray = Tray(in: folder)
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         home = Home()
@@ -177,6 +180,7 @@ import PlopData
 
     private func take(_ world: World) {
         truth = world
+        if !hasSeen { hasSeen = true }
         streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }
         outbox.drop(seen: Set(world.talk.map(\.id)))
         land()

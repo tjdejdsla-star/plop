@@ -74,10 +74,9 @@ struct SettingsFrame<Page: View>: View {
                 page
             } else {
                 HStack(spacing: 0) {
-                    SettingsSide(chosen: place.settingRoot).frame(width: 236).background(Tone.side)
-                    Rectangle().fill(Tone.line).frame(width: 1).ignoresSafeArea()
+                    SettingsSide(chosen: place.settingRoot, close: leave).frame(width: 216)
                     // 목록과 나란한 칸에는 쌓인 화면이 없다. 돌아갈 데를 이 쪽이 안다
-                    page.frame(maxWidth: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } } ?? leave)
+                    page.frame(maxWidth: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } })
                 }
             }
         }

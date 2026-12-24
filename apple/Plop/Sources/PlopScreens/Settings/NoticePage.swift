@@ -63,12 +63,22 @@ private struct TestNotice: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingGroup(hint: notice.canTest ? say("연결된 모든 수신 기기로 보내요.") : say("Mac에서 푸시 설정과 기기 연결을 확인해 주세요."), icons: true) {
+        #if os(macOS)
+        SettingGroup { Row(say("시험 알림"), sub: hint) { EmptyView() } tail: { GlassButton(say("보내기"), size: .small) { plop.testPush() }.disabled(!notice.canTest) } }
+            .here("test")
+        #else
+        SettingGroup(hint: hint, icons: true) {
             Row(say("시험 알림 보내기"), .ring, action: { plop.testPush() })
                 .disabled(!notice.canTest)
                 .opacity(notice.canTest ? 1 : 0.5)
         }
         .here("test")
+        #endif
+    }
+
+    private var hint: String {
+        if notice.canTest { return say("연결된 모든 수신 기기로 보내요.") }
+        return Taste.isMac ? say("푸시 설정과 기기 연결을 확인해 주세요.") : say("Mac에서 푸시 설정과 기기 연결을 확인해 주세요.")
     }
 }
 

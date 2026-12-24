@@ -33,7 +33,7 @@ public struct MadeView: View {
                 }
             }
             .animation(Move.small, value: part)
-            .bottomBar { AskBar(project: project) }
+            .bottomBar { if Taste.isMac { AskBar(project: project) } }
         } tail: {
             if !all.isEmpty { BarMenu(.dots, say("더 보기")) { acts } }
         }

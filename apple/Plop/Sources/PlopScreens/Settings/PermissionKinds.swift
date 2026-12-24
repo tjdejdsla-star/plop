@@ -30,7 +30,7 @@ struct KindTable: View {
         } else {
             let differs = kind.mode != kind.usual
             Row(kind.name, opens: true, action: { go(.settings(.permission, at: "/kind/\(kind.id)")) }) { EmptyView() } tail: {
-                Text(kind.mode.name).type(.value, differs ? .semibold : .regular).foregroundStyle(differs ? Tone.strong : Tone.faint).lineLimit(1)
+                Text(kind.mode.name).type(pick(.sub, .value), differs ? .semibold : .regular).foregroundStyle(differs ? Tone.strong : Tone.faint).lineLimit(1)
             }
         }
     }

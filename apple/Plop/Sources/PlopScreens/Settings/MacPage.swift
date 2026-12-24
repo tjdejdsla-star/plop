@@ -10,28 +10,25 @@ struct MacPage: View {
 
     var body: some View {
         SettingPage(Place.Setting.mac.title, lead: plop.reach == .away ? say("Mac 전원과 인터넷 연결을 확인하세요.") : nil) {
-            if !Taste.isMac, plop.gear.machine.value?.skills.contains(.screen) == true {
+            #if os(macOS)
+            MacHome(devices: count)
+            #else
+            if plop.gear.machine.value?.skills.contains(.screen) == true {
                 GlassButton(say("Mac 화면 보기"), .mac, .main, size: .big, wide: true) { go(.screen) }.padding(.top, 22)
             }
-            HoldGroup()
-            NewVersion()
+            SettingGroup(icons: true) { HoldLines() }
+            if NewVersion.isShown(plop) { SettingGroup { NewVersion() } }
             SettingGroup(icons: true) {
                 Door(say("기기"), .devices, .settings(.phones), note: count)
-                #if os(iOS)
                 CheckDoor()
-                #endif
             }
-            #if os(iOS)
             PassGroup()
-            #else
-            AppGroup()
-            WorkGroup()
-            #endif
             SettingGroup(icons: true) {
                 Door(say("서비스"), .link, .settings(.tools))
                 Door(say("키 보관소"), .key, .settings(.keys))
             }
             SettingFold(holding: ["always", "health"]) { MacMore() }
+            #endif
         }
         .task { await plop.gear.machine.watch() }
         .task { await plop.gear.awake.watch() }
@@ -70,33 +67,39 @@ struct Door: View {
     var body: some View { Row(title, icon, note: note, opens: true, action: { go(place) }) }
 }
 
-private struct HoldGroup: View {
+struct HoldLines: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingGroup(icons: true) {
-            SwitchRow(say("잠깐 멈추기"), Binding { plop.work.isPaused } set: { plop.hold($0) }, .hold).here("hold")
-            if let awake = plop.gear.awake.value, plop.gear.machine.value?.skills.contains(.awake) == true {
-                SwitchRow(say("일하는 동안 Mac 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) }, .sleep).here("awake")
-            }
+        SwitchRow(say("잠깐 멈추기"), Binding { plop.work.isPaused } set: { plop.hold($0) }, .hold).here("hold")
+        if let awake = plop.gear.awake.value, plop.gear.machine.value?.skills.contains(.awake) == true {
+            SwitchRow(say("일하는 동안 Mac 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) }, .sleep).here("awake")
+            if awake.isOn, Taste.isMac { always(awake) }
         }
+    }
+
+    private func always(_ awake: Awake) -> some View {
+        SwitchRow(say("plop 켜진 동안 늘 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("배터리를 더 써요")).here("always")
     }
 }
 
 /// 새 판이 있을 때만 나오는 줄.
-private struct NewVersion: View {
+struct NewVersion: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
+    static func isShown(_ plop: Plop) -> Bool {
+        guard let update = plop.settings.update.value, let new = update.latest else { return false }
+        return new != update.current || update.isBusy
+    }
+
     var body: some View {
-        if let update = plop.settings.update.value, let new = update.latest, new != update.current || update.isBusy {
-            SettingGroup {
-                Row(say("plop 새 판 \(new)"), sub: line(update)) { EmptyView() } tail: {
-                    if update.isBusy {
-                        PlopDesign.Mark.running
-                    } else {
-                        GlassButton(say("올리기"), nil, .main, size: .small) { if update.canUpdate, !Taste.isMac { plop.update(.apply) } else { go(.settings(.update)) } }
-                    }
+        if Self.isShown(plop), let update = plop.settings.update.value, let new = update.latest {
+            Row(say("plop 새 판 \(new)"), sub: line(update)) { EmptyView() } tail: {
+                if update.isBusy {
+                    PlopDesign.Mark.running
+                } else {
+                    GlassButton(say("올리기"), nil, .main, size: .small) { if update.canUpdate, !Taste.isMac { plop.update(.apply) } else { go(.settings(.update)) } }
                 }
             }
         }
@@ -108,39 +111,51 @@ private struct NewVersion: View {
     }
 }
 
+#if os(iOS)
 /// 드물게 쓰는 것과, 그 컴퓨터가 지금 어떤지.
 private struct MacMore: View {
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-    @State private var isAsking = false
 
     var body: some View {
         SettingGroup(icons: true) {
             Door(say("저장 공간"), .drive, .settings(.storage))
             Door(say("최근 삭제된 항목"), .trash, .trash)
-            Door(say("보관한 스레드"), .archive, .archive, note: plop.threads.archived.value.flatMap { $0.isEmpty ? nil : "\($0.count)" })
+            ArchiveDoor()
             Door(say("업데이트"), .update, .settings(.update))
         }
-        .task { await plop.threads.archived.watch() }
         SettingGroup {
             if let awake = plop.gear.awake.value, awake.isOn {
                 SwitchRow(say("일이 없을 때도 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("배터리를 더 써요")).here("always")
             }
-            Row(say("하던 일 모두 멈추기"), sub: say("스레드에서 다시 시작할 수 있어요"), action: { isAsking = true })
-                .confirm($isAsking, say("하던 일과 기다리던 일을 모두 멈출까요?"), yes: say("모두 멈추기")) { plop.stopAll() }
-                .disabled(plop.work.going.isEmpty)
-                .opacity(plop.work.going.isEmpty ? 0.5 : 1)
-            #if os(macOS)
-            CoreRow()
-            if plop.gear.machine.value?.skills.contains(.screen) == true { Row(say("폰에서 이 Mac 화면 보기"), opens: true, action: { go(.screen) }) }
-            Row(say("macOS 가 묻는 권한"), opens: true, action: { go(.settings(.permission, at: "/mac")) })
-            #endif
+            StopRow()
         }
         MacHealth()
     }
 }
+#endif
 
-private struct MacHealth: View {
+struct ArchiveDoor: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Door(say("보관한 스레드"), .archive, .archive, note: plop.threads.archived.value.flatMap { $0.isEmpty ? nil : "\($0.count)" })
+            .task { await plop.threads.archived.watch() }
+    }
+}
+
+struct StopRow: View {
+    @Environment(Plop.self) private var plop
+    @State private var isAsking = false
+
+    var body: some View {
+        Row(say("하던 일 모두 멈추기"), sub: say("스레드에서 다시 시작할 수 있어요"), action: { isAsking = true })
+            .confirm($isAsking, say("하던 일과 기다리던 일을 모두 멈출까요?"), yes: say("모두 멈추기")) { plop.stopAll() }
+            .disabled(plop.work.going.isEmpty)
+            .opacity(plop.work.going.isEmpty ? 0.5 : 1)
+    }
+}
+
+struct MacHealth: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
