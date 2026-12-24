@@ -12479,6 +12479,8 @@ function shClick(a,k){ const v=k&&k.dataset?k.dataset.v:'';
   if(a==='shmenu'){ const r=k.getBoundingClientRect(); shMenu(v,r.left-100,r.bottom+4); return true; }
   return false; }
 /* p23 넘김-웹 1차 묶음 C(12-11): 709·702 여러 Mac 한 곳에서(완성도 넘김 19절). state.macs 가 있을 때만 보임 */
+/* plop 이 도는 컴퓨터 앞에서 보고 있나 */
+function onThis(){ return ['localhost','127.0.0.1','[::1]'].includes(location.hostname); }
 var MC={macs:null,sel:'auto',all:null,at:0,peers:null,pat:0,add:false,busy:false,forget:null};
 try{ const v=localStorage.getItem('plopMacPick'); if(v) MC.sel=v; }catch(_){}
 function mcList(){ const macs=MC?.macs; return Array.isArray(macs)?macs.filter(m=>m&&m.name):[]; }   /* 프로젝트 화면에서 다시 읽으면 첫 그리기가 위의 MC 보다 먼저 부른다 */
@@ -12507,7 +12509,7 @@ function mcBox(){ mcPeersLoad(); if(MC.peers==null) return ''; const rows=MC.pee
       :`<button type="button" class="s3r s3a s3plus" data-s3="mcadd"><span class="s3n"><b><i class="s3pl" aria-hidden="true"></i>이 Mac 에서 다른 컴퓨터 쓰기</b></span></button>`);
   return s3box('다른 컴퓨터',rows); }
 /* 그 컴퓨터의 plop 화면을 이 창에서 통째로 연다. 이 컴퓨터 앞에서만 된다 */
-function mcOpens(){ return !!(FEAT&&FEAT.peers_open)&&['localhost','127.0.0.1','[::1]'].includes(location.hostname); }
+function mcOpens(){ return !!(FEAT&&FEAT.peers_open)&&onThis(); }
 function mcNames(){ return mcList().map(m=>String(m.name)); }
 function mcOpen(name){ return post('/peers/'+encodeURIComponent(name)+'/open',{}).then(r=>{ location.href=r.url; },()=>wToast('열지 못했어요. 잠시 뒤 다시 해 주세요')); }
 function mcRe(){ const w=doc.getElementById('wdS'); if(w) w._h=''; s3Draw(); }
@@ -12548,7 +12550,7 @@ function hpNewVer(){ const v=HP.v; if(!v||!S.on) return; const seen=hpLS('plopSe
   setTimeout(()=>wToast('새 판이에요','달라진 것 보기',()=>hpOpenPage('chg'),9000),1800); }
 function hpOpenPage(p){ HP4.page=p; const g=hpHome(p); S.setSec=g; try{ localStorage.setItem('plopSetG',g) }catch(_){} if(typeof settingsOpen==='function') settingsOpen(g); else go('set'); setTimeout(hp4Re,60); }
 /* 기기(로그인 없는 연결): /internal 은 Mac 안에서만 열려서, 밖에서 연 웹이면 상자가 없음 */
-async function lkLoad(force){ if(!FEAT||!+FEAT.link) return; if(!force&&Date.now()-HP4.lkAt<30000) return; HP4.lkAt=Date.now(); const was=JSON.stringify([HP4.lk,HP4.lkBad]);
+async function lkLoad(force){ if(!FEAT||!+FEAT.link||!onThis()) return; if(!force&&Date.now()-HP4.lkAt<30000) return; HP4.lkAt=Date.now(); const was=JSON.stringify([HP4.lk,HP4.lkBad]);
   try{ const d=await fetch(API+'/internal/link',{cache:'no-store'}).then(r=>r.ok?r.json():null); HP4.lk=d&&d.ok&&Array.isArray(d.devices)?d:null; HP4.lkBad=!HP4.lk; lkNew(); }catch(_){ HP4.lkBad=true; }
   if(JSON.stringify([HP4.lk,HP4.lkBad])!==was) hp4Re(); }
 function lkNew(){ const L=HP4.lk; if(!L) return; const ids=L.devices.map(x=>String(x.id)); let old=null; try{ old=JSON.parse(hpLS('plopLinkDevs')||'null'); }catch(_){} hpLS('plopLinkDevs',JSON.stringify(ids)); if(!Array.isArray(old)) return;

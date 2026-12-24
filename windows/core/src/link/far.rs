@@ -38,11 +38,17 @@ impl Place {
     fn doors(&self) -> Vec<(&'static str, String, Duration)> {
         let near = |h: &String| h.parse::<SocketAddr>().is_ok_and(|a| !lan::public(a.ip()));
         let mut out: Vec<_> = self.lan.iter().filter(|h| near(h)).map(|h| ("lan", format!("ws://{h}/v1/direct"), NEAR_LIMIT)).collect();
-        if relay::on() && self.relay.starts_with("https://") {
-            out.push(("relay", format!("{}/v1/client/{}", self.relay.replacen("https", "wss", 1), self.room), FAR_LIMIT));
+        if let Some(relay) = safe(&self.relay).filter(|_| relay::on()) {
+            out.push(("relay", format!("{relay}/v1/client/{}", self.room), FAR_LIMIT));
         }
         out
     }
+}
+
+/// 중계의 웹소켓 주소. 잠그지 않은 것(http)은 이 컴퓨터 안에서 도는 중계일 때만 받는다.
+fn safe(relay: &str) -> Option<String> {
+    let inside = |h: &&str| h.parse::<SocketAddr>().is_ok_and(|a| a.ip().is_loopback());
+    relay.strip_prefix("https://").map(|h| format!("wss://{h}")).or_else(|| relay.strip_prefix("http://").filter(inside).map(|h| format!("ws://{h}")))
 }
 
 pub(super) type Line = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -112,5 +118,7 @@ mod tests {
         assert_eq!(near.iter().map(|d| d.1.as_str()).collect::<Vec<_>>(), ["ws://192.168.0.4:47821/v1/direct", "ws://[::1]:9/v1/direct"]);
         let far = Place { relay: "https://relay.example".into(), lan: vec![], ..p }.doors();
         assert_eq!((far.len(), far[0].1.as_str()), (1, "wss://relay.example/v1/client/abc"));
+        assert_eq!(safe("http://127.0.0.1:9").as_deref(), Some("ws://127.0.0.1:9"));
+        assert!(safe("http://127.0.0.1.example:9").is_none() && safe("http://192.168.0.4:9").is_none());
     }
 }

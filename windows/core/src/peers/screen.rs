@@ -157,7 +157,7 @@ fn enter(app: &A, rq: &Rq, peer: SocketAddr) -> Result<Way, Bad> {
     let Some(name) = host.strip_suffix(&format!(":{port}")).and_then(|h| whose(&app.store, h)) else {
         return bad(403, "허용되지 않은 주소로 들어왔어요.");
     };
-    if guard::from_elsewhere(rq, &host) {
+    if guard::from_elsewhere(rq, &host) && !arriving(rq) {
         return bad(403, "다른 사이트에서 보낸 요청은 받지 않아요.");
     }
     if rq.path == ENTER && door.spend(rq.q("t").unwrap_or("")) {
@@ -170,6 +170,12 @@ fn enter(app: &A, rq: &Rq, peer: SocketAddr) -> Result<Way, Bad> {
         return bad(403, "plop 이 맡긴 일 안에서는 다른 컴퓨터의 plop 을 다룰 수 없어요.");
     }
     Ok(Way::To(name))
+}
+
+/// 이 컴퓨터의 plop 에서 창째로 건너오는 길. 브라우저는 주소가 다르다고 다른 사이트에서 온 것으로 친다.
+/// 한 번 쓰는 표가 있어야 들어온다.
+fn arriving(rq: &Rq) -> bool {
+    rq.path == ENTER && rq.header("sec-fetch-dest") == Some("document")
 }
 
 fn has_key(rq: &Rq, key: &str) -> bool {
