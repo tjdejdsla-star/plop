@@ -40,10 +40,7 @@ public struct FilesDesk: View {
                 DeskButton(.talk, say("수정 요청"), size: 13, side: 26) { jot(walk.path + "\n", about: thread) }
                 DeskButton(.write, say("텍스트 편집"), size: 13, side: 26) { go(.edit(walk.path, in: root)) }
             }
-            DeskButton(.search, say("파일 내용 검색"), chosen: walk.isSearching, size: 13, side: 26) {
-                walk.search()
-                isTyping = walk.isSearching
-            }
+            DeskButton(.search, say("파일 내용 검색"), chosen: walk.isSearching, size: 13, side: 26) { walk.search() }
         }
         .padding(.horizontal, 12)
         .deskHead(42)
@@ -59,7 +56,6 @@ public struct FilesDesk: View {
             .background(Tone.fill, in: RoundedRectangle(cornerRadius: 10))
             .padding(10)
             .onSubmit { walk.look() }
-            // 칸이 놓인 뒤에야 글쇠를 받는다
             .onAppear { isTyping = true }
     }
 

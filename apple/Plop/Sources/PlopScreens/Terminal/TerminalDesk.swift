@@ -72,7 +72,7 @@ public struct TerminalDesk: View {
 
     private func tab(_ id: String?, @ViewBuilder _ label: () -> some View) -> some View {
         Button { chosen = id } label: { label() }
-            .buttonStyle(DeskStyle(chosen: id == chosen))
+            .buttonStyle(DeskStyle(chosen: id == chosen, ink: Tone.text))
             .accessibilityAddTraits(id == chosen ? .isSelected : [])
     }
 
@@ -113,7 +113,11 @@ private struct ShellStage: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 if let session, session.id == id {
-                    TermGlass(session: session, isDark: scheme == .dark, size: size).padding(17).opacity(session.isReady ? 1 : 0)
+                    TermGlass(session: session, isDark: scheme == .dark, size: size)
+                        // 글 상자가 스스로 두는 여백을 뺀 만큼
+                        .padding(.horizontal, 17 - Space.medium)
+                        .padding(.vertical, 17 - Space.small)
+                        .opacity(session.isReady ? 1 : 0)
                     TermNotice(session: session, again: nil)
                 }
             }
