@@ -118,6 +118,11 @@ public extension View {
     func type(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(SizeModifier(size: size, weight: weight)) }
 }
 
+public extension EnvironmentValues {
+    /// 글씨 단계의 자간을 쓰지 않는 화면(잇기와 첫 실행).
+    @Entry var isUntracked = false
+}
+
 private struct SizeModifier: ViewModifier {
     let size: CGFloat
     let weight: Font.Weight
@@ -133,12 +138,13 @@ private struct TypeModifier: ViewModifier {
     let weight: Font.Weight?
     let isTight: Bool
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.isUntracked) private var isUntracked
 
     func body(content: Content) -> some View {
         let factor = step.factor(textSize)
         content
             .font(step.font(factor, weight))
-            .tracking(step.tracking * factor)
+            .tracking(isUntracked ? 0 : step.tracking * factor)
             .lineSpacing(isTight ? 0 : step.gap * factor)
     }
 }

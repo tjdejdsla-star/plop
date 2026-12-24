@@ -28,7 +28,7 @@ struct MemoOffer: View {
             MemoActs(memo: memo)
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
-        .plate()
+        .floats()
     }
 }
 

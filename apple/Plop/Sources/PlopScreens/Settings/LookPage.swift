@@ -111,7 +111,7 @@ private struct EasierPage: View {
     var body: some View {
         SettingPage(say("더 편하게 쓰기")) {
             SettingGroup(icons: true) {
-                way(.person, say("AI 연결"), say("설정 › AI·계정 › 계정 추가. Mac에서 로그인 후 새로고침"))
+                way(.who, say("AI 연결"), say("설정 › AI·계정 › 계정 추가. Mac에서 로그인 후 새로고침"))
                 way(.reply, say("진행 상황"), say("작업실 › 스레드"))
                 way(.mac, say("Mac 화면 보기"), say("같은 Wi-Fi에서 연결. 외부에서는 두 기기의 Tailscale에 같은 계정으로 로그인"))
                 way(.tiles, say("위젯"), say("홈 화면 길게 누르기 › 편집 › 위젯 추가 › plop"))

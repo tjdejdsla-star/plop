@@ -178,7 +178,7 @@ private struct GlassFace<Label: View>: View {
         } else if isMac, style.isInRow, !style.round {
             // Mac 의 설정 줄에서는 테두리만 있는 낮은 네모다
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-            ink.background(over && enabled ? Tone.hover : .clear, in: shape).overlay { shape.strokeBorder(Tone.line, lineWidth: 1) }
+            ink.background(over && enabled ? Tone.hover : .clear, in: shape).overlay { shape.strokeBorder(Tone.deep, lineWidth: 1) }
                 .opacity(pressed ? 0.6 : 1)
         } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
@@ -203,6 +203,7 @@ private struct GlassFace<Label: View>: View {
     private var tone: Color {
         if style.look == .main, enabled || room == .panel { return Tone.inverse }
         if !enabled { return Tone.trace }
+        if isMac, style.isInRow, !style.round { return Tone.text }
         return !style.round || lit ? Tone.strong : room == .panel ? Tone.muted : pick(Tone.muted, Tone.strong)
     }
 }

@@ -19,6 +19,7 @@ struct JoinPage<Content: View>: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .type(.row)
+        .environment(\.isUntracked, true)
         .foregroundStyle(Tone.strong)
         .background(Tone.page.ignoresSafeArea())
     }
@@ -81,7 +82,7 @@ struct MacMark: View {
     var width: CGFloat = 82
 
     var body: some View {
-        Glyph(icon, width * 0.78, .light).foregroundStyle(Tone.strong).frame(width: width, height: width * 0.74).accessibilityHidden(true)
+        Glyph(icon, width * 0.71, .light).foregroundStyle(Tone.strong).frame(width: width, height: width * 0.74).accessibilityHidden(true)
     }
 
     private var icon: Icon {

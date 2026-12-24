@@ -115,6 +115,15 @@ nonisolated extension Place {
         }
     }
 
+    /// 이 쪽의 뒤로 단추에 적을 이름. 긴 이름은 줄여 적는다.
+    var settingBack: String? {
+        switch self {
+        case .settings(.look, "/packs"): pick(say("화면 및 소리"), say("화면·소리"))
+        case .settings(.look, "/easier"): pick(say("화면 및 소리"), say("화면"))
+        default: settingParent?.settingTitle
+        }
+    }
+
     var settingIcon: Icon {
         switch self {
         case .settings(let page, _): page?.icon ?? .settings

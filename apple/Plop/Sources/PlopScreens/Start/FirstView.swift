@@ -78,7 +78,7 @@ private struct NoticeAsk: View {
     /// 알림이 오면 보일 모습.
     private func sample(_ title: String, _ words: String, _ when: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Glyph(.plop, 24).foregroundStyle(Tone.inverse).frame(width: 34, height: 34)
+            BrandMark(height: 7.7).foregroundStyle(Tone.inverse).frame(width: 34, height: 34)
                 .background(Tone.strong, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack {

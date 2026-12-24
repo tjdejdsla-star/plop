@@ -46,6 +46,7 @@ private struct AIHome: View {
             }
             #endif
         }
+        .refreshable { _ = await plop.findEngines().value }
         .task { await plop.settings.accounts.watch() }
         .task { await plop.settings.otherAIs.watch() }
     }

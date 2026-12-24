@@ -45,7 +45,7 @@ struct AutoDesk: View {
         .task { await plop.auto.addons.watch() }
         .task { await plop.auto.signals.watch() }
         .task { await plop.auto.brains.watch() }
-        .picks(among: bookings.map { .booking($0.id) } + [.memory()] + addons.map { .addon($0.id) } + signals.map { .watch($0.id) }, when: plop.reach != .joining)
+        .picks(among: bookings.map { .booking($0.id) } + [.memory()] + addons.map { .addon($0.id) } + signals.map { .watch($0.id) }, when: plop.isTold)
     }
 }
 
