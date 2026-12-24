@@ -42,7 +42,8 @@ fn an_empty_day_sends_nothing_and_a_full_one_sends_a_card() {
     assert_eq!(send(&p.app).0, "오늘은 알릴 것이 없어 보내지 않음");
     let id = s.add_job(NewJob { raw: "표지".into(), title: "표지 <b>만들기".into(), status: "running".into(), ..Default::default() });
     s.finish_job(id, Finish { summary: Some("다 했어요".into()), ..Default::default() });
-    let d = Digest::build(&p.app, now());
+    // 새벽에 만들면 어제를 정리하므로 한낮에 만든 것으로 한다
+    let d = Digest::build(&p.app, midnight(now()) + 12.0 * 3600.0);
     assert_eq!((d.done.len(), d.empty()), (1, false));
     assert!(d.text().contains("끝난 일 1개\n- "));
     assert!(page::page(&d).contains("표지 &lt;b&gt;만들기"));
