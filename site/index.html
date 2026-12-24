@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>plop — AI tasks on your Mac</title>
-<meta name="description" content="Drop an idea. plop splits the work between AI tools on your Mac. Follow progress and approve changes from your iPhone.">
+<title>plop — AI tasks on your computer</title>
+<meta name="description" content="Drop an idea. plop splits the work between AI tools on your Mac or Windows PC. Follow progress and approve changes from your iPhone.">
 <meta property="og:title" content="plop">
 <meta property="og:description" content="Drop an idea. plop does the rest.">
 <meta property="og:image" content="https://plop.sungdong.app/assets/og.jpg">
@@ -19,7 +19,7 @@
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="hero/water.js?v=1180" as="script">
-<link rel="preload" href="hero/hero.js?v=801" as="script">
+<link rel="preload" href="hero/hero.js?v=802" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
@@ -63,23 +63,21 @@ a:where(:not(.logo,.download)):hover,button:hover,summary:hover{color:var(--ink)
 #plopHero:not(.plh-on){background:var(--paper);padding:var(--space) 20px}
 .plh-head p{font-size:clamp(16px,1.6vw,20px);line-height:1.5;margin:14px auto 0;text-wrap:balance}
 .downloads{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:24px}
-.download{display:inline-flex;white-space:nowrap;gap:9px;align-items:center;justify-content:center;min-height:46px;padding:0 22px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600;border-radius:24px;transition:transform .18s,opacity .18s}
-.download:hover{color:var(--bg);text-decoration:none;opacity:.85}
-.download.phone{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent);color:var(--ink)}
-@media (pointer:coarse) and (hover:none){
-  .download.phone{background:var(--ink);color:var(--bg);box-shadow:none}
-  .download.mac{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent)}
-}
+.download{display:inline-flex;white-space:nowrap;gap:9px;align-items:center;justify-content:center;min-height:46px;padding:0 22px;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent);font-size:15px;font-weight:600;border-radius:24px;transition:transform .18s,opacity .18s}
+.download:hover{text-decoration:none;opacity:.85}
+.download .brief{display:none}
+/* the button for the device in hand is filled and comes first */
+.downloads:not([data-on]) .mac,[data-on=win] .win,[data-on=phone] .phone{background:var(--ink);color:var(--bg);box-shadow:none;order:-1}
 .download:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
 .plh-head .requirements{font-size:13px;margin-top:10px;max-width:none}
 /* after the download button: the drop thinks while the file comes down, then one picture says what to do with it */
-#plopHero[data-got] .plh-head>:not(.got),#plopHero:not([data-got]) .got,#plopHero[data-got=wait] .open,#plopHero[data-got=open] .wait{display:none}
+#plopHero[data-got] .plh-head>:not(.got),#plopHero:not([data-got]) .got,#plopHero[data-got=wait] .open,#plopHero[data-got=open] .wait,#plopHero[data-file=win] .got .mac,#plopHero:not([data-file=win]) .got .win{display:none}
 .got{height:100%;display:grid;place-content:end center;justify-items:center}
 .got>*{animation:come .4s ease both}
 @keyframes come{from{opacity:0;transform:translateY(6px)}}
 .got h2{font-size:clamp(27px,3.2vw,38px)}
 .open img{display:block;margin:0 auto 24px;filter:drop-shadow(0 14px 20px rgba(0,0,0,.17)) drop-shadow(0 1px 1px rgba(0,0,0,.14))}
-.plh-head .open p{margin-top:10px}
+.plh-head .open p{margin-top:10px;max-width:24em}
 .plh-head .open .again{font-size:14px;margin-top:22px}
 .again a{text-decoration:underline;text-underline-offset:4px}
 .plh-on[data-got=open] .got{position:absolute;inset:0 0 auto;height:calc(100vh - 64px - 2*clamp(32px,6.8vh,76px));place-content:center}
@@ -108,10 +106,13 @@ footer strong{color:var(--ink);margin-right:auto}
   .plh-head p{max-width:22em}
   .downloads{margin-top:20px;gap:8px}
   .download{font-size:14px;gap:6px;padding:0 16px}
+  .download .full{display:none}
+  .download .brief{display:inline}
   .plh-head .requirements{font-size:12px}
   footer strong{width:100%}
 }
 @media(max-width:360px){
+  .downloads{gap:6px}
   .download{padding:0 12px}
   .download svg{width:16px;height:16px}
   .plh-head .requirements{font-size:11.5px}
@@ -141,25 +142,31 @@ footer strong{color:var(--ink);margin-right:auto}
   <section class="plh" id="plopHero">
     <div class="plh-head">
       <h1 data-ko="아이디어만 똑,&#10;나머지는 알아서">Drop an idea.&#10;plop does the rest.</h1>
-      <p data-ko="여러 AI가 Mac에서 나눠 해요">Your AIs share the work on your Mac</p>
+      <p data-ko="여러 AI가 내 컴퓨터에서 나눠 해요">Your AIs share the work on your computer</p>
       <div class="downloads">
         <a class="download mac" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.18.0/plop-1.18.0.dmg">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
-          <span data-ko="Mac용 다운로드">Get for Mac</span>
+          <span class="full" data-ko="Mac용 다운로드">Get for Mac</span><span class="brief">Mac</span>
+        </a>
+        <a class="download win" href="https://github.com/tjdejdsla-star/plop/releases/download/windows-v1.19.0/plop-1.19.0-setup.exe">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+          <span class="full" data-ko="Windows용 다운로드">Get for Windows</span><span class="brief">Windows</span>
         </a>
         <a class="download phone" href="https://apps.apple.com/app/id6840802721">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M10.5 18.5h3"/></svg>
           <span>App Store</span>
         </a>
       </div>
-      <p class="requirements" data-ko="Apple 칩 Mac · macOS 13 이상">Apple silicon · macOS 13 or later</p>
+      <p class="requirements" data-ko="Apple 칩 Mac, macOS 13 이상 · Windows 11">Apple silicon Mac, macOS 13 or later · Windows 11</p>
       <div class="got" role="status">
         <h2 class="wait" data-ko="받고 있어요">Downloading</h2>
         <div class="open">
-          <img src="assets/disk.svg" width="160" height="130" alt="" loading="lazy">
+          <img class="mac" src="assets/disk.svg" width="160" height="130" alt="" loading="lazy">
+          <img class="win" src="assets/setup.svg" width="176" height="124" alt="" loading="lazy">
           <h2 data-ko="받은 파일을 여세요">Open the file</h2>
-          <p data-ko="열린 창에서 plop 을 두 번 누르면 시작돼요">Then double-click plop to start</p>
-          <p class="again"><a href="https://github.com/tjdejdsla-star/plop/releases/download/v1.18.0/plop-1.18.0.dmg" data-ko="받아지지 않으면 다시 받기">Didn’t start? Download again</a></p>
+          <p class="mac" data-ko="열린 창에서 plop 을 두 번 누르면 시작돼요">Then double-click plop to start</p>
+          <p class="win" data-ko="아직 서명이 없어 파란 창이 떠요. ‘추가 정보’를 누른 다음 ‘실행’을 누르세요">It isn’t signed yet, so a blue window appears. Choose More info, then Run anyway</p>
+          <p class="again"><a class="mac" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.18.0/plop-1.18.0.dmg" data-ko="받아지지 않으면 다시 받기">Didn’t start? Download again</a><a class="win" href="https://github.com/tjdejdsla-star/plop/releases/download/windows-v1.19.0/plop-1.19.0-setup.exe" data-ko="받아지지 않으면 다시 받기">Didn’t start? Download again</a></p>
         </div>
       </div>
     </div>
@@ -169,7 +176,7 @@ footer strong{color:var(--ink);margin-right:auto}
     <div>
       <article id="how">
         <h3 data-ko="작업별 AI 선택">Tool selection</h3>
-        <p data-ko="plop은 Mac에 설치된 도구 중에서 작업에 맞는 AI를 고릅니다. Claude Code, Codex, Antigravity의 Gemini, 로컬 모델을 지원합니다.">plop selects a tool for each task from those installed on your Mac. It supports Claude Code, Codex, Gemini through Antigravity, and local models.</p>
+        <p data-ko="plop은 컴퓨터에 설치된 도구 중에서 작업에 맞는 AI를 고릅니다. Claude Code, Codex, Antigravity의 Gemini, 로컬 모델을 지원합니다.">plop selects a tool for each task from those installed on your computer. It supports Claude Code, Codex, Gemini through Antigravity, and local models.</p>
       </article>
       <article>
         <h3 data-ko="다른 AI로 이어서 작업">Task handoff</h3>
@@ -181,7 +188,7 @@ footer strong{color:var(--ink);margin-right:auto}
       </article>
       <article>
         <h3 data-ko="변경 사항 검토">Review changes</h3>
-        <p data-ko="Mac과 웹에서 대화 옆에 변경된 파일을 열어 보세요. 승인이 필요한 작업은 iPhone이나 iPad에서도 확인할 수 있습니다.">Open changed files beside your conversation on Mac and web. Review requests for approval on iPhone or iPad.</p>
+        <p data-ko="Mac, Windows, 웹에서 대화 옆에 변경된 파일을 열어 보세요. 승인이 필요한 작업은 iPhone이나 iPad에서도 확인할 수 있습니다.">Open changed files beside your conversation on Mac, Windows and web. Review requests for approval on iPhone or iPad.</p>
       </article>
     </div>
   </section>
@@ -189,9 +196,14 @@ footer strong{color:var(--ink);margin-right:auto}
     <h2 data-ko="자주 묻는 질문">FAQ</h2>
     <div>
       <details>
-        <summary data-ko="어떤 Mac에 설치할 수 있나요?">Which Macs are supported?</summary>
-        <p data-ko="Apple 칩을 쓰는 macOS 13 이상의 Mac이면 됩니다. 따로 설치할 것은 없습니다.">Any Apple silicon Mac on macOS 13 or later. There’s nothing else to install.</p>
-        <p><a href="https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0" data-ko="Mac 1.18.0 변경 사항 ↗">What’s new in plop 1.18.0 for Mac ↗</a></p>
+        <summary data-ko="어떤 컴퓨터에 설치할 수 있나요?">Which computers are supported?</summary>
+        <p data-ko="Apple 칩을 쓰는 macOS 13 이상의 Mac이나 Windows 11 PC면 됩니다. Claude Code나 Codex 같은 AI를 쓸 수 있는 계정이 하나 필요합니다.">Any Apple silicon Mac on macOS 13 or later, or a PC with Windows 11. You also need an account for an AI tool such as Claude Code or Codex.</p>
+        <p data-ko="Windows용은 이번에 처음 나왔습니다. 실제 AI 계정, 한국어 입력, iPhone 연결은 아직 확인하는 중입니다.">The Windows version is brand new. Real AI accounts, Korean typing and the iPhone connection are still being checked.</p>
+        <p><a href="https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0" data-ko="Mac 1.18.0 변경 사항 ↗">What’s new in plop 1.18.0 for Mac ↗</a><br><a href="https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.19.0" data-ko="Windows 1.19.0 안내 ↗">About plop 1.19.0 for Windows ↗</a></p>
+      </details>
+      <details id="windows">
+        <summary data-ko="Windows에서 파란 창이 떠요">Windows shows a blue warning</summary>
+        <p data-ko="설치 파일에 아직 서명이 없어 Windows가 한 번 확인하는 창입니다. ‘추가 정보’를 누른 다음 ‘실행’을 누르세요. 브라우저가 다운로드를 막으면 그 파일의 메뉴에서 ‘유지’를 고르세요. 스마트 앱 컨트롤이 켜진 PC에서는 설치가 막힐 수 있습니다.">The installer isn’t signed yet, so Windows asks once. Choose More info, then Run anyway. If your browser holds the download back, choose Keep in that file’s menu. Windows may block the installer on a PC with Smart App Control turned on.</p>
       </details>
       <details>
         <summary data-ko="어떻게 업데이트하나요?">How do I update?</summary>
@@ -199,11 +211,11 @@ footer strong{color:var(--ink);margin-right:auto}
       </details>
       <details>
         <summary data-ko="집 밖에서도 쓸 수 있나요?">Can I use plop away from home?</summary>
-        <p data-ko="iPhone 또는 iPad 앱으로 Mac의 QR 코드를 스캔하세요. 외부에서 연결하려면 Mac이 잠자기 상태가 아니어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your Mac with the iPhone or iPad app. Keep the Mac awake and both devices online for remote access. The iPhone and iPad app is in Korean for now.</p>
+        <p data-ko="iPhone 또는 iPad 앱으로 컴퓨터의 QR 코드를 스캔하세요. 앱은 컴퓨터 한 대에만 연결됩니다. 외부에서 연결하려면 컴퓨터가 잠자기 상태가 아니어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your computer with the iPhone or iPad app, which connects to one computer. Keep the computer awake and both devices online for remote access. The iPhone and iPad app is in Korean for now.</p>
       </details>
       <details id="privacy">
         <summary data-ko="파일과 작업 기록은 어디에 저장되나요?">Where are my files and task history stored?</summary>
-        <p data-ko="파일과 기록은 Mac에 저장됩니다. 클라우드 AI를 사용하면 요청과 관련 자료가 해당 서비스로 전송될 수 있습니다.">Your files and history are stored on your Mac. Cloud AI tools may send prompts and relevant content to their providers.</p>
+        <p data-ko="파일과 기록은 plop을 설치한 컴퓨터에 저장됩니다. 클라우드 AI를 사용하면 요청과 관련 자료가 해당 서비스로 전송될 수 있습니다.">Your files and history are stored on the computer running plop. Cloud AI tools may send prompts and relevant content to their providers.</p>
       </details>
       <details>
         <summary data-ko="비용이 드나요?">How much does it cost?</summary>
@@ -230,7 +242,7 @@ footer strong{color:var(--ink);margin-right:auto}
   function setLanguage(lang){
     for(const [node,en] of labels) node.textContent = lang==="ko" ? node.dataset.ko : en;
     document.documentElement.lang = lang;
-    document.title = lang==="ko" ? "plop — Mac에서 실행하는 AI 작업" : "plop — AI tasks on your Mac";
+    document.title = lang==="ko" ? "plop — 내 컴퓨터에서 실행하는 AI 작업" : "plop — AI tasks on your computer";
     document.querySelector(".lang").ariaLabel = lang==="ko" ? "언어" : "Language";
     for(const button of buttons) button.setAttribute("aria-pressed",String(button.dataset.l===lang));
   }
@@ -244,8 +256,11 @@ footer strong{color:var(--ink);margin-right:auto}
   if(location.hash==="#privacy") document.getElementById("privacy").open=true;
   // A page cannot see the download end, so it waits about as long as one takes
   const hero = document.getElementById("plopHero"), head = hero.querySelector(".plh-head");
-  if(matchMedia("(hover:hover)").matches) document.querySelector(".download.mac").onclick=()=>{
+  const touch = matchMedia("(pointer:coarse) and (hover:none)").matches, windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform);
+  if(touch||windows) document.querySelector(".downloads").dataset.on = touch ? "phone" : "win";
+  if(matchMedia("(hover:hover)").matches) for(const file of ["mac","win"]) document.querySelector(".download."+file).onclick=()=>{
     setTimeout(()=>{
+      hero.dataset.file = file;
       head.style.height = head.offsetHeight+"px";   // the drop keeps its place while the words change
       hero.dataset.got = "wait";
     },300);
@@ -254,6 +269,6 @@ footer strong{color:var(--ink);margin-right:auto}
 }
 </script>
 <script src="hero/water.js?v=1180"></script>
-<script src="hero/hero.js?v=801"></script>
+<script src="hero/hero.js?v=802"></script>
 </body>
 </html>

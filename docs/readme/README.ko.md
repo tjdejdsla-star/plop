@@ -26,12 +26,12 @@
   프로젝트와 내 방식을 더 잘 알아요.
 
 plop 은 이미 쓰고 있는 AI 도구들을 한곳에서 부리는 무료 오픈소스 관제실이에요.
-아이폰, Mac, Windows PC, 브라우저 어디서든 한 줄을 쓰면, 내 Mac 에서 도는 plop 이
+아이폰, Mac, Windows PC, 브라우저 어디서든 한 줄을 쓰면, 내 Mac 이나 PC 에서 도는 plop 이
 그 한 줄을 프로젝트와 스레드와 단계로 나누고, 단계마다 맞는 AI 와 공들일 정도를
 골라 돌린 뒤, 쉬운 말 몇 줄로 결과를 알려 줘요. 내가 나설 일이 있을 때만 불러요.
 
-> [Mac용 plop 받기](https://plop.sungdong.app/) · [App Store 에서 iPhone·iPad 앱 받기](https://apps.apple.com/app/id6840802721)
-> 지금 Mac 판이 어디까지 왔는지는 [공개 준비](#공개-준비)를 보세요.
+> [Mac·Windows용 plop 받기](https://plop.sungdong.app/) · [App Store 에서 iPhone·iPad 앱 받기](https://apps.apple.com/app/id6840802721)
+> 지금 어디까지 왔는지는 [공개 준비](#공개-준비)를 보세요.
 
 ## 하는 일
 
@@ -72,10 +72,13 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 ## 필요한 것
 
 - 늘 켜 두는 Apple 칩 Mac(M1 이상, macOS 13 이상 / 선택 Mac 앱은 macOS 26 이상)
-- AI 도구 하나 이상의 계정(예: Claude Code, Codex, Antigravity(`agy`)). 아직 Mac 에 없으면 plop 이 깔고 로그인하는 것을 도와줘요
+- 또는 Windows 11 PC
+- AI 도구 하나 이상의 계정(예: Claude Code, Codex, Antigravity(`agy`)). 아직 컴퓨터에 없으면 plop 이 깔고 로그인하는 것을 도와줘요
 - 다른 곳에서 부탁하려면 아이폰, Windows PC, 브라우저 중 아무것이나(선택)
 
 ## 설치
+
+### Mac
 
 > [Mac용 plop 1.18.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
 
@@ -88,6 +91,16 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 새 판으로 바꿀 때는 설정에서 **업데이트** 를 누르거나, 새 디스크 이미지를 열어 plop 을 두 번 눌러요. 자료와 설정은 그대로예요.
 
 지울 때는 설정 > 도움말의 **plop 지우기** 를 눌러요. 내 자료를 남겨 둘지 물어봐요.
+
+### Windows
+
+> [Windows용 plop 1.19.0](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.19.0) 은 Windows 11 에서 돼요. 윈도우에서 쓰는 첫 판이고, 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
+
+1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.19.0) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
+2. 아직 서명이 없어 파란 창이 떠요. **추가 정보** 를 누른 다음 **실행** 을 눌러요.
+
+판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.19.0` 의
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.19.0/windows) 에 있어요.
 
 ## 소스에서 바로 켜기
 
@@ -104,9 +117,9 @@ python3 server.py                       # http://127.0.0.1:8787
 
 ## 개인 정보
 
-- plop 은 내 Mac 에서 돌아요. 일을 모아 두는 plop 클라우드는 없어요.
+- plop 은 내 컴퓨터에서 돌아요. 일을 모아 두는 plop 클라우드는 없어요.
 - 계정과 로그인이 없어요. 기기는 QR 로 짝지어요.
-- 같은 Wi-Fi 에서는 Mac 과 바로 이어지고, 밖에서는 잠긴 내용만 넘기는 중계를 거쳐요.
+- 같은 Wi-Fi 에서는 컴퓨터와 바로 이어지고, 밖에서는 잠긴 내용만 넘기는 중계를 거쳐요.
   중계는 내용을 볼 수 없어요. 중계를 직접 띄우거나 Tailscale 같은 VPN 을 써도 돼요.
 - 사용 기록을 밖으로 보내지 않아요.
 
@@ -120,6 +133,8 @@ python3 server.py                       # http://127.0.0.1:8787
 - [x] 끝에서 끝까지 잠긴 중계, 같은 Wi-Fi 면 바로 연결(Mac 쪽)
 - [x] 기기 언어를 따르는 화면(영어·한국어 먼저)
 - [x] 서명·공증된 Mac 설치 파일을 Releases 에
+- [x] PC 에서 혼자 도는 Windows 판
+- [ ] 서명된 Windows 설치 파일
 - [x] [App Store 의 iPhone·iPad 앱](https://apps.apple.com/app/id6840802721)
 
 ## 함께 만들기
