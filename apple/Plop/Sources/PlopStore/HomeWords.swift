@@ -20,6 +20,8 @@ extension Plop {
 extension Home {
     /// 가장 최근에 말로 한 답. 쓰는 중일 수도 있다.
     public var answer: Talk? { talk { $0.isAnswer } }
+    /// 가장 최근에 끝까지 받은 답. 받지 못한 것은 건너뛴다.
+    public var heard: Talk? { talk { $0.isAnswer && $0.isDone && !$0.hasFailed && !$0.text.isEmpty } }
 
     public func talk(_ id: Int) -> Talk? { talk { $0.id == id } }
 

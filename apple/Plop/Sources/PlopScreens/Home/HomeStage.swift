@@ -182,7 +182,7 @@ struct HomeStage: View {
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
         guard talk.isDone || mine != nil else { return }
         // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
-        if mine == nil, talk.hasFailed { return }
+        if mine == nil, talk.hasFailed { return hold() }
         guard let way = telling.hear(talk.id, isMine: mine != nil) else { hold(); return keep() }
         asked.removeAll { $0 == mine }
         isFresh = way == .keep
@@ -201,7 +201,7 @@ struct HomeStage: View {
 
     /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
     private func hold() {
-        guard water.answer == nil, let talk = plop.home.answer, talk.isDone, !talk.hasFailed, !talk.text.isEmpty else { return }
+        guard water.answer == nil, let talk = plop.home.heard else { return }
         water.answer(talk.text, id: talk.id, waits: true)
     }
 

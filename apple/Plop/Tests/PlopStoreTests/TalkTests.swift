@@ -35,6 +35,17 @@ import Testing
         try await until("없다는 답이 온다") { chat.isGone }
     }
 
+    @Test func a_failed_answer_does_not_hide_the_one_before_it() async throws {
+        let (plop, _) = try await joined(["talk": [
+            ["id": 1, "role": "me", "text": "어디가 좋아?", "at": "20:41", "day": "2026-12-23"],
+            ["id": 2, "role": "hub", "text": "바다가 좋아요", "done": true, "at": "20:42", "day": "2026-12-23"],
+            ["id": 3, "role": "me", "text": "비 와?", "at": "20:43", "day": "2026-12-23"],
+            ["id": 4, "role": "hub", "text": "답을 받지 못했어요", "done": true, "failed": true, "at": "20:44", "day": "2026-12-23"],
+        ]])
+        #expect(plop.home.answer?.id == 4)
+        #expect(plop.home.heard?.id == 2)
+    }
+
     @Test func the_same_job_is_told_once() async throws {
         let (_, _, chat, watching) = try await opened()
         defer { watching.cancel() }
