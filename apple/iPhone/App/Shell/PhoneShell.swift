@@ -187,7 +187,7 @@ private struct TabPage<Content: View>: View {
     let slide: Slide
     @ViewBuilder let content: Content
 
-    var body: some View { content.environment(\.isAside, slide.isAside(tab)) }
+    var body: some View { content.environment(\.isAside, slide.isAside(tab)).environment(\.isElsewhere, slide.isElsewhere(tab)) }
 }
 
 /// 막 이은 컴퓨터의 이름을 위에 잠깐 띄운다.

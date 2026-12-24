@@ -143,7 +143,7 @@ private struct MemoTop: View {
             HStack(spacing: Space.small) {
                 Text(from).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
                 Spacer(minLength: 0)
-                if let url = memo.url { GlassButton(say("원본"), size: .small) { Inside.open(url, or: open) } }
+                if let url = memo.url { GlassButton(say("원본"), size: .chip) { Inside.open(url, or: open) } }
             }
             .frame(minHeight: pick(28, memo.url == nil ? nil : 44))
             Text(memo.title).type(.title).foregroundStyle(Tone.strong).textSelection(.enabled)

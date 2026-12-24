@@ -154,7 +154,6 @@
   "지운 기능은 30일 동안 휴지통에 있어요": "Deleted features stay in the trash for 30 days",
   "지켜보기": "Watch",
   "지켜보는 것": "Watching",
-  "지켜볼 서버 · “블로그 멈추면 알려 줘”": "A server to watch · “Tell me if the blog goes down”",
   "차례마다 새 스레드를 만들지 않아요": "Does not open a new thread each time",
   "처음 보는 곳에서 온 것은 바로 맡기지 않고 먼저 물어봐요": "Anything from someone new asks you first",
   "최근 신호": "Recent signals",
@@ -176,5 +175,7 @@
   "할 일": "What to do",
   "했어요": "Done",
   "‘%@’ 빼기": "Remove “%@”",
-  "다음부터는 이곳에서 온 신호도 먼저 물어요.": "From now on, signals from here ask you first."
+  "다음부터는 이곳에서 온 신호도 먼저 물어요.": "From now on, signals from here ask you first.",
+  "지켜볼 서버 · \"블로그 멈추면 알려 줘\"": "A server to watch · \"Tell me if the blog goes down\"",
+  "%@ 닫기": "Close %@"
 }

@@ -47,13 +47,20 @@ private struct MemoFile: View {
     @State private var isLost = false
 
     private var isSmall: Bool { side < 50 }
+    private var icon: Icon {
+        switch file.kind {
+        case .pdf: .rich
+        case .audio: .wave
+        default: .file
+        }
+    }
 
     var body: some View {
         if file.kind == .image, let path = file.media?.path, !isLost {
             Photo(path, width: side, height: side, radius: isSmall ? 9 : 14) { isLost = true }
         } else {
             HStack(spacing: 6) {
-                Glyph(file.kind.icon(file.name), isSmall ? 12 : 15, .medium)
+                Glyph(icon, isSmall ? 12 : 15, .medium)
                 Text(file.name).type(isSmall ? .tag : .aside, .regular).lineLimit(1).truncationMode(.middle)
             }
             .foregroundStyle(Tone.muted)

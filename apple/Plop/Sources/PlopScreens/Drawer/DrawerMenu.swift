@@ -67,7 +67,7 @@ private struct DrawerMore: View {
 
     var body: some View {
         let memos = plop.memos.counts
-        DrawerRow(say("메모"), .memo, count: memos.fresh + memos.out) { stand(.memos) }
+        DrawerRow(say("메모"), .memo, count: memos.fresh + (memos.out == nil ? 0 : 1)) { stand(.memos) }
         DrawerRow(say("만든 것"), .made, count: plop.work.outcomes.count { $0.isFresh && ($0.file != nil || $0.thumb != nil) }) { stand(.made) }
         DrawerRow(say("자동화"), .auto, count: broken) { stand(.auto(.last)) }.task { await plop.auto.addons.watch() }
         if let use = DrawerUse(plop.settings.usage) {
@@ -78,9 +78,9 @@ private struct DrawerMore: View {
         DrawerProjects()
     }
 
-    /// 켜 두었는데 지난번에 안 된 예약과 기능.
+    /// 켜 두었는데 지난번에 안 된 기능(과 예약).
     private var broken: Int {
-        plop.auto.bookings.count { $0.isOn && $0.health == .failed }
+        (Novel.health.isIn ? plop.auto.bookings.count { $0.isOn && $0.health == .failed } : 0)
             + (plop.auto.addons.value ?? []).count { $0.isOn && ($0.error != nil || $0.last?.isGood == false) }
     }
 }

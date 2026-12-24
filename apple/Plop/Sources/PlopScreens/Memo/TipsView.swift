@@ -17,7 +17,7 @@ struct TipList: View {
         Loaded(plop.memos.tips) { page in
             let fresh = sifted(page.fresh), kept = sifted(page.kept), hidden = sifted(page.hidden)
             Column {
-                head(page).padding(.top, pick(0, Space.tight))
+                head(page)
                 if fresh.isEmpty {
                     Text(none(page)).type(.value).foregroundStyle(Tone.faint).padding(.top, 28)
                 } else {
@@ -48,7 +48,7 @@ struct TipList: View {
                 ?? say("plop 이 날마다 찾아 와요. 담으면 메모가 되고, 관심 없음으로 넘기면 비슷한 건 덜 찾아와요."))
                 .type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            GlassButton(page.isBusy ? say("찾는 중") : say("지금 찾기"), size: .small) { plop.findTips() }.disabled(page.isBusy)
+            GlassButton(page.isBusy ? say("찾는 중") : say("지금 찾기"), size: .chip) { plop.findTips() }.fontWeight(.semibold).disabled(page.isBusy)
         }
     }
 
