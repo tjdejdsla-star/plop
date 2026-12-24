@@ -105,6 +105,9 @@ struct AddGoogle: View {
                 Text(title).type(.value).foregroundStyle(Tone.strong)
                 Text(about).type(.sub).foregroundStyle(Tone.faint)
             }
+            // 이것이 없으면 Mac 에서 네모만 눌리고 글과 빈 곳은 눌리지 않는다
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .tint(Tone.strong)
         .disabled(on.wrappedValue && !other)

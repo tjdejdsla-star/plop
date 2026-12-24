@@ -45,6 +45,8 @@ import Testing
 
     @Test func a_refused_switch_goes_back() async throws {
         let (plop, fake) = try await joined([:], answers: ["/engines": engines])
+        let alone = [["engine": "claude"]] as JSON
+        fake.answer("/engines", ["engines": engines["engines"], "roles": ["work": alone, "talk": alone, "plan": alone]], after: "/engines")
         let watching = try await opened(plop.settings.engines)
         defer { watching.cancel() }
         plop.set(engines: ["gemini"], on: false)
