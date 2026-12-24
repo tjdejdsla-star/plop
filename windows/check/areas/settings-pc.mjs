@@ -214,7 +214,7 @@ async function find(t) {
       if ((await rows()).includes(word)) throw Error(`눌러도 갈 곳이 없는 것이 나와요: ${word}`);
     }
     await t.write(box, '구글');
-  XX
+    await t.press('.settings-rail .s3fr >> text=Google 캘린더');
     await t.sees('#wdS [data-s3=linkgo][data-v=calendar]');
   });
 }

@@ -285,7 +285,7 @@ unsafe fn copied(hwnd: HWND) -> Option<String> {
 }
 
 /// 글 칸의 바탕(화면의 입력창과 같은 빛깔).
-fn paper(look: Look) -> (u8, u8, u8) {
+pub fn paper(look: Look) -> (u8, u8, u8) {
     if look.dark {
         (0x1D, 0x1D, 0x1D)
     } else {
@@ -294,7 +294,7 @@ fn paper(look: Look) -> (u8, u8, u8) {
 }
 
 /// 테두리.
-fn rim(look: Look) -> (u8, u8, u8) {
+pub fn rim(look: Look) -> (u8, u8, u8) {
     if look.dark {
         (0x3A, 0x3A, 0x3A)
     } else {
@@ -302,7 +302,7 @@ fn rim(look: Look) -> (u8, u8, u8) {
     }
 }
 
-unsafe fn drop_old(o: HGDIOBJ) {
+pub unsafe fn drop_old(o: HGDIOBJ) {
     if !o.is_invalid() {
         let _ = DeleteObject(o);
     }

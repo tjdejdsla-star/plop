@@ -6,7 +6,7 @@
 //   터치패드: 밀면 커서 이동 · 톡 = 누르기 · 두 손가락 톡 = 오른쪽 누르기
 //             길게 누른 채 움직이면 끌기 · 두 손가락 밀기 = 스크롤 · 두 손가락 벌리기 = 확대
 //   바로 누르기: 톡 한 자리를 누름 · 한 손가락 밀기 = 화면 옮기기 · 나머지는 같음
-import { RFB, keysyms } from './novnc.js';
+import { RFB } from './novnc.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -25,6 +25,7 @@ const REFUSED = {
   busy: ['이미 다른 기기에서 보고 있어요', '다른 기기에서 화면을 닫고 다시 연결해 주세요.'],
   'not-allowed': ['이 기기는 Mac 화면 보기가 꺼져 있어요', 'Mac 의 plop 에서 폰 연결을 열고 이 기기의 화면 보기를 켜 주세요.'],
   'need-tailscale': ['밖에서는 Tailscale 로 볼 수 있어요', '폰과 Mac 에서 Tailscale 을 켜고 plop 앱에서 열어 주세요. 브라우저로 연 plop 에서는 볼 수 없어요.'],
+  stopped: ['Mac 에서 화면 보기를 끊었어요', '계속 보려면 잠시 뒤에 다시 연결해 주세요.'],
   'too-many': ['잠깐 쉬었다 다시 해 주세요', '짧은 동안 너무 여러 번 연결했어요. 1분 뒤에 다시 연결해 주세요.'],
 };
 const b64 = (u8) => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
@@ -225,14 +226,15 @@ function tapKey(sym) {
 function typeChar(ch) {
   if (ch === '\n' || ch === '\r') return tapKey(KEY.Return);
   if (ch === '\t') return tapKey(KEY.Tab);
-  tapKey(keysyms.lookup(ch.codePointAt(0)));
+  const cp = ch.codePointAt(0);
+  tapKey(cp > 0xff ? 0x01000000 | cp : cp);      // 옛 번호표(keysyms)에는 한글 자모처럼 받는 쪽이 모르는 번호가 있음
 }
 function combo(text) {                   // 예: "cmd+space"
   if (!st.connected) return;
   const parts = text.split('+'), key = parts.pop();
   releaseMods();
   parts.forEach((m) => st.rfb.sendKey(modSym[m], null, true));
-  const sym = KEY[key] !== undefined ? KEY[key] : keysyms.lookup(key.codePointAt(0));
+  const sym = KEY[key] !== undefined ? KEY[key] : key.codePointAt(0);
   st.rfb.sendKey(sym, null, true); st.rfb.sendKey(sym, null, false);
   parts.reverse().forEach((m) => st.rfb.sendKey(modSym[m], null, false));
 }

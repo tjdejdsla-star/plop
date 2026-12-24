@@ -1,8 +1,13 @@
 //! 운영체제와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우와 macOS 의 함수는 이 폴더 안에서만 부른다.
 //! 윈도우(windows*)와 macOS(mac*)는 진짜이고, 리눅스(unix)는 켜서 시험할 만큼만 흉내 낸다.
+#[cfg(windows)]
+#[path = "windows_clipboard.rs"]
+pub mod clipboard;
 pub mod command;
 pub mod proc;
 pub mod pty;
+#[cfg(not(target_os = "macos"))]
+pub mod screen;
 
 #[cfg(all(target_os = "macos", any(test, feature = "practice")))]
 #[path = "mac_fake.rs"]

@@ -121,6 +121,12 @@ export class Plop {
     this.page.setDefaultTimeout(8 * SECOND);
   }
 
+  /// 이 PC 의 창이 아닌, 폰의 브라우저 한 장.
+  async phone() {
+    this.far ??= await chromium.launch({ channel: WIN ? 'msedge' : undefined });
+    return this.far.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'ko-KR' });
+  }
+
   /// 도구를 떼어 내고 바탕 화면으로 창을 본 뒤 다시 붙는다. 새빨간 것이 창에서 차지하는 몫을 준다.
   async redAlone(seconds) {
     await this.browser.close();
@@ -134,12 +140,16 @@ export class Plop {
   /// 윈도우 방화벽이 묻는 창에 허용을 누르고, 방화벽이 plop 을 어떻게 하는지 준다(Allow, Block). 창이 남아 있으면 빈 글.
   allowed() { return shell('window.ps1', '-Allow').trim(); }
 
+  /// 화면을 보고 있다는 표시에서 끊기를 누르고, 거기 적혀 있던 글을 준다.
+  cut() { return shell('window.ps1', '-Cut').trim(); }
+
   async eyes(tour) {
     await this.context.addInitScript({ path: join(HERE, 'seen.js') });
     if (!tour) await this.context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {
+    await this.far?.close().catch(() => {});
     await this.browser?.close().catch(() => {});
     if (WIN) execFileSync(this.exe, ['--quit'], { env: this.env });
     else this.body.kill();

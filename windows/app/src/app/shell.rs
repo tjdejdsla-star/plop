@@ -1,6 +1,7 @@
 //! 껍데기의 가운데. 보이지 않는 창 하나가 트레이, 단축키, 다른 스레드와 다른 plop 이 보낸 말을 듣고 나눠 준다.
 use super::door::{Door, Word, WM_DOOR};
 use super::line::Line;
+use super::mark::Mark;
 use super::toast::Notice;
 use super::tray::{Tray, WM_TRAY};
 use super::win::{self, Face, Place};
@@ -22,6 +23,7 @@ pub struct Shell {
     pub door: Arc<Door>,
     window: RefCell<Option<Rc<Window>>>,
     line: RefCell<Option<Rc<Line>>>,
+    mark: RefCell<Option<Rc<Mark>>>,
     tray: Tray,
     /// 못 낸 알림. 조금 뒤에 다시 낸다
     late: RefCell<Vec<Notice>>,
@@ -45,6 +47,7 @@ impl Shell {
             door: Arc::default(),
             window: RefCell::default(),
             line: RefCell::default(),
+            mark: RefCell::default(),
             tray: Tray::default(),
             late: RefCell::default(),
             taskbar,
@@ -84,6 +87,7 @@ impl Shell {
                 toast::clear(&ids);
             }
             Word::Turns(n) => self.tray.turns(n),
+            Word::Watched(names) => self.watched(&names),
             Word::Sent(r) => {
                 if let Some(l) = self.quick() {
                     l.sent(r);
@@ -121,6 +125,21 @@ impl Shell {
         match Line::open(&self.core, self.door.clone()) {
             Ok(l) => *self.line.borrow_mut() = Some(l),
             Err(e) => plop_core::note!("한 줄 창을 열지 못했어요: {e}"),
+        }
+    }
+
+    /// 아무도 보지 않으면 표시를 없앤다.
+    fn watched(&self, names: &[String]) {
+        let mark = self.mark.take().filter(|m| m.alive());
+        if names.is_empty() {
+            return mark.into_iter().for_each(|m| m.close());
+        }
+        match mark.map_or_else(|| Mark::open(&self.core), Ok) {
+            Ok(m) => {
+                m.show(names);
+                *self.mark.borrow_mut() = Some(m);
+            }
+            Err(e) => plop_core::note!("화면을 보고 있다는 표시를 띄우지 못했어요: {e}"),
         }
     }
 
@@ -169,6 +188,7 @@ impl Shell {
         if let Some(l) = self.quick() {
             l.close();
         }
+        self.watched(&[]);
         self.tray.remove();
         // SAFETY: 우리 창
         let _ = unsafe { DestroyWindow(self.hwnd.get()) };

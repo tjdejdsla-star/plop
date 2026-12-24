@@ -384,7 +384,7 @@ impl Link {
         let all = self.kept().devices.lock();
         let row = |d: &Device| {
             let via: Vec<&str> = live.iter().filter(|(id, _)| *id == d.id).map(|(_, v)| *v).collect();
-            json!({"id": d.id, "name": d.name, "kind": d.kind, "added": d.added, "seen": d.seen, "via": via, "push": d.push.is_some(), "screen": cfg!(target_os = "macos") && d.may_watch()})
+            json!({"id": d.id, "name": d.name, "kind": d.kind, "added": d.added, "seen": d.seen, "via": via, "push": d.push.is_some(), "screen": d.may_watch()})
         };
         all.list.iter().map(row).collect()
     }

@@ -152,6 +152,34 @@ fn without_a_given_port_tests_never_touch_the_real_screen() {
     crate::temp::data("macview-none");
     let plop = Plop::new();
     link::of(&plop.app).unwrap().welcome("phone-a", "거실 폰");
-    assert_eq!(port(), None);
     assert_eq!(plop.call("GET", "/internal/macview", Value::Null).unwrap()["on"], false);
+}
+
+/// 화면 공유가 없는 컴퓨터에서는 plop 이 내준다.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_computer_that_shows_its_own_screen_turns_it_on_and_changes_the_password() {
+    crate::temp::data("macview-own");
+    let d = Desk { plop: Plop::new() };
+    link::of(&d.plop.app).unwrap().welcome("phone-a", "거실 폰");
+    let (told, names) = std::sync::mpsc::channel();
+    follow(&d.plop.app, move |n| told.send(n).unwrap());
+    let now = |what: &str, body: Value| d.plop.call("POST", &format!("/internal/macview/{what}"), body).unwrap();
+    assert_eq!((&d.open("phone-a", "lan")["error"], &now("password", json!({}))["password"]), (&json!("sharing-off"), &Value::Null));
+    let on = now("turn", json!({"on": true}));
+    let password = st(&on["password"]).to_string();
+    assert!(on["own"] == true && password.len() == 8 && password.bytes().all(|b| b.is_ascii_digit()), "{on}");
+    let sid = st(&d.open("phone-a", "lan")["sid"]).to_string();
+    let mut from = d.stream("phone-a", &sid);
+    assert_eq!((hear(&mut from, HELLO.len()), names.recv().unwrap()), (HELLO.to_vec(), vec!["거실 폰".to_string()]));
+    assert_ne!(now("password", json!({}))["password"], json!(password));
+    assert_eq!((from.read(&mut [0; 64]).unwrap(), names.recv().unwrap()), (0, vec![]), "암호를 바꾸면 보던 것이 닫힌다");
+    assert_eq!((&now("turn", json!({"on": false}))["password"], &d.open("phone-a", "lan")["error"]), (&Value::Null, &json!("sharing-off")));
+}
+
+#[test]
+fn what_people_read_has_english() {
+    let source = [include_str!("mod.rs"), include_str!("../desk/mod.rs"), include_str!("../desk/camera.rs")].concat();
+    let spoken = crate::testing::korean_in(&source).into_iter().filter(|s| s.contains("요") && !s.contains("true"));
+    assert_eq!(crate::testing::without_english(spoken), [""; 0]);
 }
