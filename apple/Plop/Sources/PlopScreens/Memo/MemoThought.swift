@@ -1,6 +1,7 @@
 import PlopData
 import PlopDesign
 import PlopStore
+import PlopText
 import SwiftUI
 
 /// plop 의 생각: 무슨 이야기인지, 어디에 쓸지, 해 본다면 무엇부터. 아래에 할 만한 것의 단추.
@@ -21,7 +22,9 @@ struct MemoThought: View {
         if let gist = memo.gist ?? memo.summary {
             Text(gist).tracking(0).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
-        if let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil { FoldText(summary, lines: 3).padding(.top, 10) }
+        if Novel.kin.isIn, let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil {
+            FoldText(summary, lines: 3).padding(.top, 10)
+        }
         VStack(alignment: .leading, spacing: 10) {
             fact(say("쓸 곳"), memo.place)
             fact(say("드는 품"), memo.cost)
@@ -29,7 +32,7 @@ struct MemoThought: View {
             fact(say("해 본다면"), memo.step)
         }
         .padding(.top, 16)
-        if let reason = memo.reason { Hint(reason, .info).padding(.top, 10) }
+        if Novel.kin.isIn, let reason = memo.reason { Hint(reason, .info).padding(.top, 10) }
     }
 
     @ViewBuilder private func fact(_ name: String, _ text: String?) -> some View {
@@ -51,7 +54,7 @@ private struct MemoDeed: View {
         switch memo.state {
         case .applied:
             VStack(alignment: .leading, spacing: 10) {
-                Text(done).type(.value).foregroundStyle(Tone.faint).lineLimit(2)
+                Text(memo.threadName.map { say("‘\($0)’ 스레드에 맡겼어요") } ?? say("AI에게 맡겼어요")).type(.value).foregroundStyle(Tone.faint).lineLimit(2)
                 MemoActs(memo: memo)
             }
         case .kept where memo.reminder != nil:
@@ -63,12 +66,6 @@ private struct MemoDeed: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         default: MemoActs(memo: memo)
         }
-    }
-
-    private var done: String {
-        if let summary = memo.applied?.summary { return summary }
-        if memo.applied?.state == .failed { return say("하다가 멈췄어요") }
-        return memo.threadName.map { say("‘\($0)’ 스레드에 맡겼어요") } ?? say("AI에게 맡겼어요")
     }
 }
 
@@ -85,7 +82,7 @@ struct MemoIdeas: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let place = idea.place { Text(place).type(.value, .semibold).foregroundStyle(Tone.strong) }
                     Text(idea.text).type(.value).foregroundStyle(Tone.muted)
-                    if let why = idea.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
+                    if Novel.kin.isIn, let why = idea.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,35 +101,74 @@ struct MemoIdeas: View {
 struct MemoTalk: View {
     let memo: Memo
 
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
     var body: some View {
-        if !memo.lines.isEmpty || memo.isAnswering {
-            MemoCap(say("덧붙인 말"))
+        VStack(alignment: .leading, spacing: 0) {
+            if !memo.lines.isEmpty || memo.isAnswering { MemoCap(say("덧붙인 말")) }
             VStack(alignment: .leading, spacing: Space.medium) {
-                ForEach(memo.lines) { MemoBubble(text: $0.text, isMine: $0.isMine) }
-                if memo.isStuck {
-                    Text(say("곧 다시 볼게요")).type(.sub).foregroundStyle(Tone.faint)
-                } else if memo.isAnswering {
-                    Waits()
+                ForEach(memo.lines) { line in
+                    if line.isMine {
+                        MemoSaid(text: line.text).transition(isCalm ? .opacity : .asymmetric(insertion: MemoSaid.rising, removal: .opacity))
+                    } else {
+                        MemoReply(line.text).id(line.text).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                    }
                 }
+                if memo.isAnswering { Waits().transition(.opacity) }
+                if memo.isStuck { Text(say("곧 다시 볼게요")).type(.sub).foregroundStyle(Tone.faint) }
             }
+            .animation(.spring(duration: Launch.time, bounce: 0.22), value: memo.lines.count)
+            .animation(.easeOut(duration: 0.25), value: memo.isAnswering)
         }
     }
 }
 
-private struct MemoBubble: View {
+/// 내가 덧붙인 말. 보내면 스레드의 말풍선처럼 아래에서 떠오른다.
+private struct MemoSaid: View {
     let text: String
-    let isMine: Bool
+
+    static let rising = AnyTransition.modifier(active: Sunk(far: 1), identity: Sunk(far: 0))
 
     var body: some View {
         Text(text)
-            .type(isMine ? .value : .body)
+            .type(.value)
             .foregroundStyle(Tone.strong)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(isMine ? Tone.fill : Tone.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-            .padding(isMine ? .leading : .trailing, isMine ? Space.huge : Space.far)
+            .background(Tone.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, Space.huge)
+    }
+
+    /// `Rising` 과 같은 만큼 내려앉은 모습.
+    private struct Sunk: ViewModifier {
+        let far: CGFloat
+
+        func body(content: Content) -> some View {
+            content.scaleEffect(1 - 0.07 * far, anchor: .bottomTrailing).offset(y: 46 * far).opacity(1 - 0.7 * far)
+        }
+    }
+}
+
+/// plop 의 답. 스레드의 답과 같은 물방울 말풍선이다.
+private struct MemoReply: View {
+    @State private var writing: Writing
+
+    init(_ text: String) { _writing = State(initialValue: Writing(text)) }
+
+    var body: some View {
+        Snippet(writing)
+            .textLook(.talk)
+            .textSelection(.enabled)
+            .frame(minWidth: 36, alignment: .leading)
+            .padding(.horizontal, TalkSize.side)
+            .padding(.vertical, TalkSize.answer)
+            .waterPlate()
+            .padding(.leading, -4)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, Space.far)
     }
 }
 

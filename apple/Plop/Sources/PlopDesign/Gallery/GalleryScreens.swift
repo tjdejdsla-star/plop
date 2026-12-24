@@ -43,17 +43,16 @@ struct MenuPage: View {
             HStack {
                 Text("작은 전시회").type(.title).foregroundStyle(Tone.strong)
                 Spacer()
-                GlassButton(.dots, "더 보기") { open.toggle() }
-                    .popup($open) {
-                        MenuList([
-                            MenuItem("고정", .pin, keys: "⌘P") {},
-                            MenuItem("이름 바꾸기", .rename) {},
-                            MenuItem("알림 조용히", .mute, chosen: true) {},
-                        ], [
-                            MenuItem("보관", .archive, keys: "⌘E") {},
-                            MenuItem("모두 지우기", .trash, again: "되돌릴 수 없어요") {},
-                        ])
-                    }
+                Menu("더 보기") {
+                    MenuLines([[
+                        MenuItem("고정", .pin) {},
+                        MenuItem("이름 바꾸기", .rename) {},
+                        MenuItem("알림 조용히", .mute, chosen: true) {},
+                    ], [
+                        MenuItem("보관", .archive) {},
+                        MenuItem("모두 지우기", .trash, again: "되돌릴 수 없어요") {},
+                    ]])
+                }
             }
             .padding(Space.side)
             Spacer()

@@ -40,9 +40,10 @@ import PlopText
     // MARK: 읽어 둔 글
 
     func writing(_ talk: Talk) -> Writing {
-        if let kept = written[talk.id], kept.text == talk.text { return kept.writing }
-        let new = Writing(talk.text)
-        written[talk.id] = (talk.text, new)
+        let words = talk.told.words
+        if let kept = written[talk.id], kept.text == words { return kept.writing }
+        let new = Writing(words)
+        written[talk.id] = (words, new)
         return new
     }
 
@@ -50,7 +51,7 @@ import PlopText
     func live(_ talk: Talk) -> Live? {
         if talk.isDone { return growing[talk.id] }
         if let live = growing[talk.id] { return live }
-        let new = Live(talk.text)
+        let new = Live(talk.told.words)
         growing[talk.id] = new
         return new
     }

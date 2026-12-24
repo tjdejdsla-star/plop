@@ -33,7 +33,7 @@ public struct MadeView: View {
                 }
             }
             .slideRoom()
-            .animation(Move.small, value: part)
+            .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.32), value: part)
             .bottomBar { AskBar(project: project) }
         } tail: {
             if !all.isEmpty { BarMenu(.dots, say("더 보기")) { acts } }

@@ -32,7 +32,7 @@ import UserNotifications
             #expect(action.options.contains(.authenticationRequired))
         }
         #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE", "HUB_ALLOW"])
-        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_DENY"])
+        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE"])
     }
 
     private func body(_ reply: NoticeReply?) -> JSON? { reply?.call.body.flatMap { JSON(reading: $0) } }

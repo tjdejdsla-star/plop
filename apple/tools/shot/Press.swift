@@ -1,4 +1,4 @@
-// 눌러 봐야 아는 것을 스스로 살핀다: 작은 메뉴가 열리고 닫히는지, 되묻는지, 되돌리는지, 끌어 바꾼 너비가 남는지.
+// 눌러 봐야 아는 것을 스스로 살핀다: 작은 판이 열리고 닫히는지, 되묻는지, 되돌리는지, 끌어 바꾼 너비가 남는지.
 // 누를 자리는 창을 찍어 보이는 글을 읽어 찾는다. 그래서 가려지거나 잘린 것은 누르지 못하고 드러난다.
 // 마우스와 글쇠는 이 앱의 창에만 보낸다. 쓰고 있는 마우스는 움직이지 않는다. tools/shot.sh press 로 돌린다.
 #if os(macOS)
@@ -27,8 +27,7 @@ import Vision
     func run(in window: NSWindow) async {
         self.window = window
         await rest()
-        await menu()
-        await menuKeys()
+        await panel()
         await asks()
         await picks()
         await finds()
@@ -38,28 +37,11 @@ import Vision
         print(failures == 0 ? "모두 됨" : "틀린 것 \(failures)개")
     }
 
-    private func menu() async {
+    private func panel() async {
         await click("더 보기")
-        expect(open && find("고정") != nil, "단추를 누르면 메뉴가 열림")
+        expect(open && find("작은 판") != nil, "단추를 누르면 작은 판이 열림")
         await click(CGPoint(x: 520, y: 40))
-        expect(!open && find("고정") == nil, "바깥을 누르면 닫힘")
-        await click("더 보기")
-        await click("고정")
-        expect(!open && done == ["고정"], "줄을 누르면 한 번 하고 닫힘 \(done)")
-        await click("더 보기")
-        await click("모두 지우기")
-        expect(open && done == ["고정"] && find("취소") != nil, "되돌릴 수 없는 줄은 그 자리에서 되물음")
-        await click("모두 지우기")
-        expect(!open && done == ["고정", "모두 지우기"], "한 번 더 누르면 함 \(done)")
-    }
-
-    private func menuKeys() async {
-        done = []
-        await click("더 보기")
-        await key(125, "\u{F701}")
-        await key(125, "\u{F701}")
-        await key(36, "\r")
-        expect(done == ["이름 바꾸기"], "아래 화살표 두 번과 돌아옴 글쇠로 둘째 줄을 고름 \(done)")
+        expect(!open && find("작은 판") == nil, "바깥을 누르면 닫힘")
         await click("더 보기")
         await key(53, "\u{1B}")
         expect(!open, "esc 로 닫힘")
@@ -238,7 +220,7 @@ struct PressView: View {
             side.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bench.width = $0 }
         } main: {
             VStack(alignment: .leading, spacing: Space.large) {
-                GlassButton("더 보기", .dots) { bench.open = true }.popup($bench.open) { menu }
+                GlassButton("더 보기", .dots) { bench.open = true }.popup($bench.open) { Text("작은 판").type(.row).padding(Space.large) }
                 Chooser($bench.part, [Choice("대화", "대화"), Choice("자료", "자료", count: 3)])
                 Rows {
                     Row("받아 둔 파일", note: "1.2GB").confirm($bench.asking, "되돌릴 수 없어요", yes: "지우기") { bench.done.append("지우기") }
@@ -279,13 +261,6 @@ struct PressView: View {
         .dropSelection()
         .padding(Space.small)
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private var menu: some View {
-        MenuList(
-            [MenuItem("고정", .pin) { bench.done.append("고정") }, MenuItem("이름 바꾸기", .rename) { bench.done.append("이름 바꾸기") }],
-            [MenuItem("모두 지우기", .trash, again: "되돌릴 수 없어요") { bench.done.append("모두 지우기") }]
-        )
     }
 }
 #endif

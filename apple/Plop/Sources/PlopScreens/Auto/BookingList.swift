@@ -133,7 +133,7 @@ private struct BookingTile: View {
             Spacer(minLength: 18)
             Text(booking.title).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
             HStack(spacing: Space.tight) {
-                if booking.health == .running { PlopDesign.Mark.running.frame(width: 14, height: 14) }
+                if booking.health == .running, Novel.health.isIn { PlopDesign.Mark.running.frame(width: 14, height: 14) }
                 Text(next).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
             }
             .padding(.top, 3)
@@ -165,7 +165,7 @@ private struct BookingTile: View {
 
     private var next: String {
         if !booking.isOn { return say("꺼 둠") }
-        if booking.health == .failed { return say("지난번에는 안 됐어요") }
+        if booking.health == .failed, Novel.health.isIn { return say("지난번에는 안 됐어요") }
         return booking.nextAt.map { Moment.soon($0) } ?? say("다음 차례를 기다려요")
     }
 }

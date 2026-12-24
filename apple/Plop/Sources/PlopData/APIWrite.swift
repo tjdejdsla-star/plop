@@ -57,7 +57,7 @@ public struct WorkFolder: Readable, Hashable, Identifiable, Codable {
         self.path = path
         stamp = json["stamp"].text
         name = json["name"].line ?? path.split(separator: "/").last.map(String.init) ?? path
-        short = json["short"].line
+        short = json["short"].text
         kind = json["kind"].line
     }
 

@@ -67,10 +67,8 @@ struct DrawerFirst: View {
 
     private func start(_ task: FirstRun.Task) {
         switch task {
-        case .send:
-            stand(.home)
-            plop.pens[.home].isTyping = true
-        case .phone: go(.settings(.phones))
+        case .send: stand(.home)
+        case .phone: go(.settings(nil))
         case .schedule: stand(.auto(.bookings))
         }
     }
