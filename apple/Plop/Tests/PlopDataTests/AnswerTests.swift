@@ -67,9 +67,18 @@ import Testing
     }
 
     @Test func a_note_that_something_was_allowed_says_what() {
-        #expect(Allowed.what("자동 허용: git push") == "git push")
+        #expect(Allowed.what("자동 허용: 앱 위치를 읽으려고 · ls -al") == "앱 위치를 읽으려고")
+        #expect(Allowed.what("자동 허용: git push") == "명령 하나")
         #expect(Allowed.what("허용 : 폴더 읽기") == "폴더 읽기")
         #expect(Allowed.what("허용할지 물었어요") == nil)
+    }
+
+    @Test func what_was_allowed_stays_among_the_notes_of_a_step() throws {
+        let page = try #require(JobPage(["id": 11, "title": "화면 새로 짜기", "status": "running", "notes": [
+            ["t": "자동 허용: 앱 위치를 읽으려고 · ls -al", "step": 0], ["t": "뼈대를 잡았어요", "step": 0], ["t": "ls -al /tmp"],
+        ]]))
+        #expect(page.notes.map(\.text) == ["앱 위치를 읽으려고", "뼈대를 잡았어요"])
+        #expect(page.notes.map(\.isAllowed) == [true, false])
     }
 
     @Test func the_time_between_words_is_padded_only_in_past_talks() throws {
