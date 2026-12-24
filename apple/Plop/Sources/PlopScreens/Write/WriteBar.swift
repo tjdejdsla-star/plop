@@ -90,7 +90,11 @@ private struct WriteBox: View {
         if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
         #if os(iOS)
         if case .room(let name) = pen.target, !tape.isOn {
-            ComposerTool(say("스레드에 나눠 맡기기"), action: { go(.room(name, .hand)) }) { Glyph(.branch, 18, .medium).foregroundStyle(Tone.strong) }
+            Button { go(.room(name, .hand)) } label: {
+                Glyph(.branch, 16, .medium).foregroundStyle(Tone.muted).frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(say("스레드에 나눠 맡기기"))
         }
         #endif
     }

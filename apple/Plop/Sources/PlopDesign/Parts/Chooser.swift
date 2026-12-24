@@ -128,7 +128,8 @@ private struct Slide: ViewModifier {
                     if let spot {
                         let place = space[spot]
                         Rectangle().fill(Tone.strong)
-                            .frame(width: place.width, height: 2)
+                            // 아이폰은 아래의 옅은 선이 끊기지 않고 고른 자리의 선을 받친다
+                            .frame(width: place.width, height: pick(2, 1))
                             .offset(x: place.minX, y: place.maxY - 2)
                             .animation(Move.small, value: place)
                             .lively(place)
