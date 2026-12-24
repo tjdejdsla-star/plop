@@ -71,6 +71,16 @@
         }
       }
     },
+    "%@안으로 이어서 만들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carrying on with option %@"
+          }
+        }
+      }
+    },
     "%@에 합칠게요": {
       "localizations": {
         "en": {
@@ -129,6 +139,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Closes in 5 minutes"
+          }
+        }
+      }
+    },
+    "AI 설정을 바꿨어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI settings changed"
           }
         }
       }
@@ -233,6 +253,16 @@
         }
       }
     },
+    "고정을 풀었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpinned"
+          }
+        }
+      }
+    },
     "고쳤어요": {
       "localizations": {
         "en": {
@@ -289,6 +319,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Took back all remembered permissions"
+          }
+        }
+      }
+    },
+    "꺼냈어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken out of the archive"
           }
         }
       }
@@ -453,6 +493,16 @@
         }
       }
     },
+    "맨 위에 고정했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned to the top"
+          }
+        }
+      }
+    },
     "멈춘 일이 있어요": {
       "localizations": {
         "en": {
@@ -559,6 +609,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Question"
+          }
+        }
+      }
+    },
+    "바꾼 설정으로 다시 시작해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting again with the new settings"
+          }
+        }
+      }
+    },
+    "바꾼 설정으로 이어서 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuing with the new settings"
           }
         }
       }
@@ -731,6 +801,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "To attach screenshots, allow it in Settings › Apps › plop › Photos."
+          }
+        }
+      }
+    },
+    "시안을 새로 만들어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making new options"
+          }
+        }
+      }
+    },
+    "안 읽음으로 했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked as unread"
           }
         }
       }

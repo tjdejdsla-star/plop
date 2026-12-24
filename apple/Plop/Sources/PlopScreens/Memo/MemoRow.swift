@@ -154,7 +154,7 @@ struct MemoMenu {
     /// 이름만 고치는지 글까지 고치는지에 맞는 말.
     var renames = say("이름 바꾸기")
     /// 옆에 판을 하나 더 띄워야 하는 것(알릴 때, 프로젝트).
-    let ask: (Hand.Deed) -> Void
+    let ask: (ThreadDeed.Kind) -> Void
     /// 보관한 뒤에 갈 데(메모 화면에서 했을 때). 지운 것은 그 화면이 스스로 알아챈다.
     var gone: () -> Void = {}
 
@@ -239,7 +239,7 @@ extension Memo {
 /// 메뉴에서 이어지는 판.
 struct MemoPanel: View {
     let memo: Memo
-    let deed: Hand.Deed?
+    let deed: ThreadDeed.Kind?
     @Environment(Plop.self) private var plop
 
     var body: some View {

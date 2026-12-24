@@ -28,18 +28,12 @@ struct ThreadRow: View {
     }
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
-        } else {
-            let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: apart)
-            Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
-                .rowDot(Taste.isMac || hand.picked != nil ? nil : row.worker?.ai.dot)
-                .liftedRow()
-                .heldMenu { menu.groups }
-                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .slides(row.title) { hand.picked == nil ? menu.slides : [] }
-                .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
-        }
+        Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
+            .rowDot(Taste.isMac || hand.picked != nil ? nil : row.worker?.ai.dot)
+            .liftedRow()
+            .threadMenu(row, hand, picks: true)
+            .slides(row.title) { hand.picked == nil ? ThreadMenu(row: row, plop: plop, hand: hand, apart: apart).slides : [] }
+            .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
     }
 
     private var isChosen: Bool { hand.picked?.contains(row.id) ?? (here?.thread == row.id) }

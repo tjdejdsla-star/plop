@@ -19,7 +19,7 @@ struct PaperStage: View {
             } else if let fault {
                 Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
             } else {
-                Skeleton(height: 360, radius: Round.large).frame(maxWidth: 280)
+                Opening()
             }
         }
         .task(id: media) { await load() }
@@ -61,11 +61,13 @@ private extension PDFView {
 /// 글. 글 안에서 찾을 수 있다.
 struct TextStage: View {
     let media: Media
+    /// 파일의 이름. 끝을 보고 글인지 코드인지 안다.
+    var name: String?
     /// 무엇의 글인지. 글이 같은 제목으로 시작하면 보이지 않는다.
     let title: String?
     @Binding var isFinding: Bool
     @Environment(Plop.self) private var plop
-    @State private var writing: Writing?
+    @State private var reading: FileWords?
     @State private var fault: Fault?
     @State private var finder = Finder()
     @State private var word = ""
@@ -74,17 +76,21 @@ struct TextStage: View {
     var body: some View {
         VStack(spacing: 0) {
             if isFinding { bar }
-            if let writing {
-                Page(writing, title: title, finder: finder).textLook(.paper)
-            } else if let fault {
-                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }.frame(maxHeight: .infinity)
-            } else {
-                TextWait().frame(maxHeight: .infinity, alignment: .top)
+            switch reading {
+            case .writing(let writing): Page(writing, title: title, finder: finder).textLook(.paper)
+            case .raw(let pieces): RawPage(pieces: pieces)
+            case .some(.none): Blank(say("이 파일은 글로 미리 볼 수 없어요. 내려받아 여세요."), .text).frame(maxHeight: .infinity)
+            case nil:
+                if let fault {
+                    Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }.frame(maxHeight: .infinity)
+                } else {
+                    TextWait().frame(maxHeight: .infinity, alignment: .top)
+                }
             }
         }
         .background { Button("") { isFinding = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
         .onChange(of: isFinding) { focus = isFinding }
-        .onChange(of: word) { if let writing { finder.look(for: word, in: writing) } }
+        .onChange(of: word) { if case .writing(let writing) = reading { finder.look(for: word, in: writing) } }
         .task(id: media) { await load() }
     }
 
@@ -115,7 +121,7 @@ struct TextStage: View {
 
     private func load() async {
         fault = nil
-        do throws(Fault) { writing = await Writing.open(try await plop.media.data(media.writing)) } catch { fault = error }
+        do throws(Fault) { reading = await FileWords.open(try await plop.media.data(media.writing), name: name) } catch { fault = error }
     }
 }
 
@@ -133,28 +139,53 @@ private struct TextWait: View {
     }
 }
 
-/// 결과 화면 안에 바로 펼쳐 두는 글. 길면 앞부분만 보이고 눌러서 온 글을 연다.
+/// 결과 화면 안에 펼쳐 두는 온 글.
 struct DocInline: View {
     let show: Show
+    /// 화면 위에 이미 적힌 이름과 요약. 글이 같은 말로 시작하면 되풀이하지 않는다.
+    let told: [String]
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
     @State private var writing: Writing?
+    @State private var fault: Fault?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             if let writing {
-                Snippet(writing, lines: 40)
-                WordButton(say("크게 보기"), .next, step: .sub) { go(.show(show)) }
+                if let title = writing.title, !told.contains(title) {
+                    Text(title).type(.body, .semibold).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+                }
+                Blocks(writing)
+            } else if let fault {
+                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
             } else {
-                Skeleton(height: 120, radius: Round.medium)
+                PlopDesign.Mark.running
             }
         }
+        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: show.id) {
-            guard let media = show.media, let bytes = try? await plop.media.data(media.writing) else { return }
-            writing = await Writing.open(bytes)
-        }
+        .task(id: show.id) { await load() }
     }
+
+    private func load() async {
+        guard let media = show.media else { return }
+        fault = nil
+        do throws(Fault) { writing = await Writing.open(try await plop.media.data(media.writing)).without(told) } catch { fault = error }
+    }
+}
+
+nonisolated extension Writing {
+    /// 맨 앞에서 이미 적힌 말을 되풀이하는 덩이를 뺀다.
+    func without(_ told: [String]) -> Writing {
+        let told = Set((told + [title].compactMap(\.self)).map(Self.bare))
+        return Writing(title: title, blocks: Array(blocks.drop { block in
+            switch block.body {
+            case .heading, .paragraph: told.contains(Self.bare(block.plain))
+            default: false
+            }
+        }))
+    }
+
+    private static func bare(_ text: String) -> String { text.filter { !$0.isWhitespace } }
 }
 
 nonisolated extension Writing {
@@ -165,7 +196,7 @@ nonisolated extension Writing {
             if blocks.count == 1, let sheet = blocks[0]["text"].text.flatMap(Commas.table) { return Writing(sheet) }
             return Writing(served: json)
         }
-        if let sheet = Commas.table(String(decoding: bytes, as: UTF8.self)) { return Writing(sheet) }
-        return Writing(bytes: bytes)
+        let text = bytes.words
+        return Writing(Commas.table(text) ?? text)
     }
 }

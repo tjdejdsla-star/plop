@@ -18,16 +18,16 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath", clock
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
     case detail = "list.bullet.rectangle", point = "cursorarrow"
-    case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
+    case undo = "arrow.uturn.backward", retry = "arrow.clockwise", turning = "arrow.triangle.2.circlepath"
     // 담기
     case mic, stop = "stop.fill", quit = "stop", pause = "pause.fill", rest = "pause", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
     case pin, unpin = "pin.slash", hand = "arrow.right", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
     case rename = "pencil", archive = "archivebox", unarchive = "tray.and.arrow.up", trash, shield = "own.shield", share = "square.and.arrow.up"
     case copy = "doc.on.doc", cursor = "text.cursor", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch", manage = "folder.badge.gearshape", all = "tray.full", gather = "arrow.turn.down.left"
-    case done = "checkmark.circle"
+    case done = "checkmark.circle", keep = "bookmark", unkeep = "bookmark.slash"
     // 결과의 종류
-    case web = "macwindow", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", film, tray
+    case web = "macwindow", page = "safari", fit = "rectangle.compress.vertical", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", table = "tablecells", film, video = "play.rectangle", tray
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", moon, half = "circle.lefthalf.filled", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar

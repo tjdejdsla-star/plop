@@ -40,6 +40,9 @@ import PlopData
     public let files: Files
     public let media: Loader
     public let pens = Pens()
+    public let presence: Presence
+    /// 읽다 나온 대화의 자리: 맨 위에 걸려 있던 줄과 그 줄의 어디쯤(0…1).
+    @ObservationIgnored public var spots: [Target: (id: String, depth: Double)] = [:]
 
     /// 본체가 지금 알리라고 한 것을 받는 곳(Mac 알림).
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }
@@ -88,6 +91,7 @@ import PlopData
         hasSeen = !cache.state.isEmpty
         tray = Tray(in: folder)
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
+        presence = Presence(wire)
         home = Home()
         work = Work(wire, nudges)
         threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
@@ -129,6 +133,7 @@ import PlopData
     /// 폰이 뒤로 갔다. 줄을 놓고, 되돌리기를 기다리던 것은 지금 보낸다.
     public func rest() async {
         isShown = false
+        await presence.stop(saying: reach == .live)
         await commit()
         // 기다리던 것을 보내는 사이 다시 보이기 시작했으면 줄을 놓지 않는다
         guard !isShown else { return }
@@ -145,6 +150,7 @@ import PlopData
     /// 이 컴퓨터를 더 쓰지 않는다. 남겨 둔 것도 지운다.
     public func forget() async {
         isShown = false
+        await presence.stop(saying: reach == .live)
         await live?.stop()
         await wire.transport.sleep()
         live = nil

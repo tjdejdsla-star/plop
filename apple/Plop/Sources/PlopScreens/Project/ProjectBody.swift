@@ -84,20 +84,14 @@ private struct ProjectThread: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }.padding(.horizontal, Space.side)
-        } else {
-            let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: nil, picks: false)
-            VStack(alignment: .leading, spacing: 0) {
-                ProjectLine(title: row.title, sub: sub, phase: row.phase, ai: row.worker?.ai, isPinned: row.isPinned, isDraft: !row.draft.isEmpty) {
-                    go(.thread(row.id))
-                }
-                .background(Tone.page)
-                .heldMenu { menu.groups }
-                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .slides(row.title, inset: 0) { menu.slides }
-                pictures
+        VStack(alignment: .leading, spacing: 0) {
+            ProjectLine(title: row.title, sub: sub, phase: row.phase, ai: row.worker?.ai, isPinned: row.isPinned, isDraft: !row.draft.isEmpty) {
+                go(.thread(row.id))
             }
+            .background(Tone.page)
+            .threadMenu(row, hand)
+            .slides(row.title, inset: 0) { ThreadMenu(row: row, plop: plop, hand: hand, apart: nil).slides }
+            pictures
         }
     }
 

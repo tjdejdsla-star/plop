@@ -32,13 +32,11 @@ private extension JobPage {
 private struct JobPaper: View {
     let page: JobPage
     let plop: Plop
-    /// 바꾸려고 고른 AI. 아래 단추를 눌러야 바뀐다.
-    @State private var seat: Engines.Seat?
 
     var body: some View {
         Column(width: Extent.reading) {
             VStack(alignment: .leading, spacing: 0) {
-                JobTop(page: page, seat: $seat)
+                JobTop(page: page, isPaused: plop.work.isPaused)
                 if let need = page.need { TurnCard(Turn(need, in: page.thread, title: page.job.title), .head).padding(.top, 18) }
                 if let handoff = page.job.handoff { Hint(handoff.line, .move).padding(.top, 12) }
                 if case .failed(let why) = page.job.phase { JobFailed(why: why).padding(.top, 18) }
@@ -48,7 +46,7 @@ private struct JobPaper: View {
             }
             .padding(.horizontal, pick(0, 2))
         }
-        .bottomBar(on: pick(nil, Tone.card)) { JobDock(page: page, plop: plop, seat: $seat) }
+        .bottomBar(on: pick(nil, Tone.card)) { JobDock(page: page, plop: plop) }
     }
 }
 
@@ -57,8 +55,8 @@ private struct JobPaper: View {
 /// 지금 어디쯤인지, 이름, 맡은 AI, 프로젝트, 지금까지 쓴 것.
 private struct JobTop: View {
     let page: JobPage
-    @Binding var seat: Engines.Seat?
-    @State private var isChoosing = false
+    let isPaused: Bool
+    @Environment(\.go) private var go
 
     private var job: Job { page.job }
 
@@ -95,10 +93,10 @@ private struct JobTop: View {
     }
 
     private var change: some View {
-        Button { isChoosing.toggle() } label: {
+        Button { go(.seat(job.id, again: job.phase.isOver)) } label: {
             HStack(spacing: 6) {
-                if let ai = seat.flatMap({ AI(engine: $0.engine, model: $0.model) }) ?? job.worker?.ai ?? job.pick?.worker?.ai { EngineDot(ai.dot, side: 7).accessibilityHidden(true) }
-                Text(seatName ?? say("AI 바꾸기")).type(.tag, .medium).foregroundStyle(Tone.muted).lineLimit(1)
+                if let ai = job.worker?.ai ?? job.pick?.worker?.ai { EngineDot(ai.dot, side: 7).accessibilityHidden(true) }
+                Text(say("AI 바꾸기")).type(.tag, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Glyph(.next, 10, .semibold).foregroundStyle(Tone.trace)
             }
             .padding(.horizontal, 10)
@@ -109,12 +107,6 @@ private struct JobTop: View {
             .padding(.vertical, -8)
         }
         .buttonStyle(.plain)
-        .popup($isChoosing) { SeatMenu(seat: $seat, level: .constant(nil), thread: page.thread, open: $isChoosing) }
-    }
-
-    private var seatName: String? {
-        guard let seat, let ai = AI(engine: seat.engine, model: seat.model) else { return nil }
-        return Worker(ai: ai, model: seat.model, effort: seat.effort).line
     }
 
     @ViewBuilder private var sign: some View {
@@ -128,11 +120,13 @@ private struct JobTop: View {
     }
 
     private var words: String {
-        switch job.phase {
+        let isNext = job.steps.round != nil
+        return switch job.phase {
         case _ where page.need != nil: say("내 차례")
         case .sorting: say("계획을 세우는 중")
-        case .waiting: say("시작 대기")
-        case .working: say("하는 중")
+        case .waiting where isPaused: say("잠깐 쉬는 중")
+        case .waiting: isNext ? say("이전 단계 대기") : say("시작 대기")
+        case .working: isNext ? say("이어서 하는 중") : say("하는 중")
         case .asking: say("내 차례")
         case .failed: say("중단")
         case .done: say("끝남")
@@ -161,7 +155,6 @@ private struct JobFailed: View {
 private struct JobDock: View {
     let page: JobPage
     let plop: Plop
-    @Binding var seat: Engines.Seat?
     @State private var isStopping = false
     @Environment(\.go) private var go
 
@@ -191,25 +184,20 @@ private struct JobDock: View {
                 isStopping = false
                 plop.cancel(job: job.id)
             }
+        } else if case .failed = job.phase {
+            GlassButton(say("그만두기"), size: .big, wide: true) { isStopping = true }
+            if job.canRetry { again }
+        } else if job.phase.isOver {
+            talk(.plain)
+            again
         } else {
-            if !job.phase.isOver {
-                GlassButton(say("그만두기"), .quit, size: .big, wide: true) { isStopping = true }
-            } else if page.thread != nil {
-                talk(.plain)
-            }
-            if let seat {
-                GlassButton(job.phase.isOver ? say("바꿔서 다시") : say("바꿔서 이어 하기"), .check, .main, size: .big, wide: true) {
-                    plop.assign(job: job.id, to: seat, again: job.phase.isOver)
-                    self.seat = nil
-                }
-            } else if job.phase.isOver {
-                GlassButton(say("다시 시도"), .retry, .main, size: .big, wide: true) { plop.retry(job: job.id) }
-            } else {
-                // 내게 묻는 카드가 떠 있으면 그 카드의 단추가 먼저다
-                talk(page.need == nil ? .main : .plain)
-            }
+            GlassButton(say("그만두기"), .quit, size: .big, wide: true) { isStopping = true }
+            // 내게 묻는 카드가 떠 있으면 그 카드의 단추가 먼저다
+            talk(page.need == nil ? .main : .plain)
         }
     }
+
+    private var again: some View { GlassButton(say("다시 시도"), .retry, .main, size: .big, wide: true) { plop.retry(job: job.id) } }
 
     @ViewBuilder private func talk(_ look: GlassButton.Look) -> some View {
         if let thread = page.thread { GlassButton(say("대화 보기"), .talk, look, size: .big, wide: true) { go(.thread(thread)) } }

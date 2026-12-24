@@ -65,7 +65,7 @@ import Testing
         ]
         let (_, _, chat, watching) = try await opened(talk)
         defer { watching.cancel() }
-        #expect(chat.items.dropFirst().map(\.id) == ["talk:7", "moved:31", "moved:32"])
+        #expect(chat.items.dropFirst().map(\.id) == ["talk:7", "moved:31", "talk:8"])
     }
 
     @Test func a_stopped_job_is_not_going() async throws {

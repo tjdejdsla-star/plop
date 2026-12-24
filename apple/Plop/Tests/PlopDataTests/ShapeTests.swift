@@ -41,7 +41,7 @@ import Testing
         #expect(job.steps.map(\.state) == [.done, .now, .ahead])
         #expect(job.steps.map(\.worker?.ai) == [.gemini, .claude, .codex])
         #expect(job.steps[1].worker?.line == "Opus · 최대")
-        #expect(job.steps[1].isAdded)
+        #expect(job.steps.map(\.round) == [0, 1, 0])
         #expect(job.at == 1)
         #expect(Set(job.steps.map(\.id)).count == 3)
         #expect(job.project == "여행")

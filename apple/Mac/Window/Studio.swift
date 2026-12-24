@@ -353,7 +353,7 @@ extension Place {
     /// 하던 일을 덮지 않고 곁에 두고 볼 것.
     var isBeside: Bool {
         switch self {
-        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job: true
+        case .result, .changes, .clash, .pull, .branch, .show, .folder, .page, .terminal, .job, .seat: true
         default: false
         }
     }

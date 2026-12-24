@@ -248,26 +248,19 @@ private struct BenchLine: View {
     let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
-        } else {
-            let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: apart)
-            HStack(spacing: 0) {
-                if let picked = hand.picked { PickMark(on: picked.contains(row.id)).padding(.leading, 6) }
-                Button(action: press) { face }
-                    .buttonStyle(.plain)
-                    .accessibilityValue([row.phase == .done ? nil : row.phase.name, row.isPinned ? say("고정됨") : nil].compactMap(\.self).joined(separator: ", "))
-                if isTwin { Text(verbatim: "#\(row.id)").type(12).monospacedDigit().foregroundStyle(Tone.faint).lineLimit(1).frame(width: 54, alignment: .trailing).padding(.trailing, 6) }
-                pin
-            }
-            .background { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isChosen ? Tone.chosen : isLit ? Tone.hover : .clear) }
-            .heldMenu { menu.groups }
-            .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-            .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
+        HStack(spacing: 0) {
+            if let picked = hand.picked { PickMark(on: picked.contains(row.id)).padding(.leading, 6) }
+            Button(action: press) { face }
+                .buttonStyle(.plain)
+                .accessibilityValue([row.phase == .done ? nil : row.phase.name, row.isPinned ? say("고정됨") : nil].compactMap(\.self).joined(separator: ", "))
+            if isTwin { Text(verbatim: "#\(row.id)").type(12).monospacedDigit().foregroundStyle(Tone.faint).lineLimit(1).frame(width: 54, alignment: .trailing).padding(.trailing, 6) }
+            pin
         }
+        .background { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isChosen ? Tone.chosen : isLit ? Tone.hover : .clear) }
+        .threadMenu(row, hand, picks: true)
+        .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
     }
 
     private var isChosen: Bool { hand.picked?.contains(row.id) == true }

@@ -84,7 +84,7 @@ struct HomeAnswer<Tail: View>: View {
     /// 길게 누르면 복사하거나 답장한다.
     @ViewBuilder private var held: some View {
         if let talk {
-            TalkHold(talk: talk, plop: plop, side: .leading, picks: false) { _ in
+            TalkHold(talk: talk, plop: plop) {
                 words.padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.answer)
             }
         }

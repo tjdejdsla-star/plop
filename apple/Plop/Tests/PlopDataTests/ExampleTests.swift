@@ -91,7 +91,7 @@ private func same(_ call: Call?, _ json: JSON) -> Bool {
     private func check(_ finish: Finish, _ row: JSON) {
         #expect(finish.head == row["head"].line && finish.missed == row["missed"].line)
         #expect(finish.shows.count == row["show"].list.count && finish.files.count == row["files"].list.count)
-        #expect(finish.preview.count == row["preview"].list.count && finish.lines.count == row["lines"].list.count)
+        #expect(finish.lines.count == row["lines"].list.count)
         for (line, given) in zip(finish.lines, row["lines"].list) {
             #expect(line.state.rawValue == given["state"].text && line.text == given["text"].line && line.line == given["line"].line)
             #expect(line.acts.count == given["acts"].list.count && line.acts.allSatisfy { $0.move != .none })

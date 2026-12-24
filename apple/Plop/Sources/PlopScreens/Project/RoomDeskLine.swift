@@ -162,20 +162,9 @@ private struct WorkRow: View {
     let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if let row = line.row {
-            if hand.deed(on: row.id) == .rename {
-                RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }.padding(.horizontal, 14).frame(height: 54)
-            } else {
-                face
-                    .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
-                    .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-            }
-        } else {
-            face
-        }
+        if let row = line.row { face.threadMenu(row, hand) } else { face }
     }
 
     private var face: some View {
