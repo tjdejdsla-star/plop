@@ -31,6 +31,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case health
     /// 아이폰의 지켜보기에서 묻지 않고 맡길 곳을 손수 더하기. 지금은 물어 온 카드에서 허락할 때만 는다.
     case trust
+    /// 아이폰: 붙인 기능 하나의 접힌 "더 보기"(지난번, 부르는 말, 쓰는 권한, 시키는 말).
+    case addon
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).

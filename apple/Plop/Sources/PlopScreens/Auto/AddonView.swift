@@ -60,7 +60,7 @@ private struct AddonPage: View {
                 }
             }
             if addon.canRemove, !Taste.isMac { SettingGroup { remove } }
-            more
+            if Taste.isMac || Novel.addon.isIn { more }
         } tail: {
             if addon.canRemove, Taste.isMac { BarWord(say("삭제"), action: delete) }
         }

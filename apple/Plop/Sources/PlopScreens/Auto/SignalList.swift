@@ -15,7 +15,7 @@ struct SignalList: View {
             WatchGroup(page: page, isResting: page.sources.first { $0.id == "server" }?.isOn == false)
             if !live.isEmpty { SignalMore(live: live, trusted: page.trusted) }
             TrustGroup(sources: sources, trusted: page.trusted)
-            RangGroup(rangs: Array(page.recent.prefix(8)), names: Dictionary(page.sources.map { ($0.id, $0.name) }) { first, _ in first })
+            RangGroup(rangs: Array(page.recent.prefix(8)), names: Dictionary(sources.map { ($0.id, $0.name) }) { first, _ in first })
         }
         .padding(.top, Space.tight)
     }
@@ -171,7 +171,7 @@ private struct WatchRow: View {
     }
 
     private static func when(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? Moment.clock(date) : "\(Moment.date(date)) \(Moment.clock(date))"
+        Calendar.current.isDateInToday(date) ? Moment.hour(date) : "\(Moment.short(date)) \(Moment.hour(date))"
     }
 }
 
@@ -277,5 +277,5 @@ private struct RangGroup: View {
         }
     }
 
-    private func when(_ date: Date) -> String { Calendar.current.isDateInToday(date) ? Moment.clock(date) : Moment.date(date) }
+    private func when(_ date: Date) -> String { Calendar.current.isDateInToday(date) ? Moment.hour(date) : Moment.short(date) }
 }
