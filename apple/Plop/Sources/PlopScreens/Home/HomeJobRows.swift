@@ -15,7 +15,7 @@ struct HomeJobRow: View {
                     .opacity(line.isIdle ? 0.55 : 1)
                     .frame(width: 24, height: 24)
                 VStack(alignment: .leading, spacing: Space.tight) {
-                    Text(line.title).type(.row, .medium).foregroundStyle(line.isIdle ? Tone.text : Tone.strong).lineLimit(2)
+                    Text(line.title).tracking(-0.35).type(.row, .medium).foregroundStyle(line.isIdle ? Tone.text : Tone.strong).lineLimit(2)
                     under
                 }
                 .multilineTextAlignment(.leading)
@@ -54,7 +54,7 @@ struct HomePileRow: View {
                 WaterSeat(pile.id, radius: HomeDrop.many).frame(width: 24, height: 22)
                 VStack(alignment: .leading, spacing: Space.tight) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
-                        Text(pile.name).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
+                        Text(pile.name).tracking(-0.3).type(.row, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                         Text("\(pile.lines.count)").type(14.5, .medium).foregroundStyle(Tone.faint)
                             .contentTransition(.numericText(value: Double(pile.lines.count)))
                     }

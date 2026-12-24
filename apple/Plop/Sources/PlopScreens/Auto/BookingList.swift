@@ -131,7 +131,7 @@ private struct BookingTile: View {
             clock.frame(height: 41).padding(.trailing, 52)
             Text(often).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.top, 4)
             Spacer(minLength: 18)
-            Text(booking.title).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
+            Text(booking.title).tracking(-0.3).type(.value, .semibold, tight: true).foregroundStyle(Tone.strong).lineLimit(2)
             HStack(spacing: Space.tight) {
                 if booking.health == .running, Novel.health.isIn { PlopDesign.Mark.running.frame(width: 14, height: 14) }
                 Text(next).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)

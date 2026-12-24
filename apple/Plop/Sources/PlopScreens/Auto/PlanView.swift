@@ -100,7 +100,7 @@ private struct PlanBody: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if let error = plan.error { Text(error).type(.value).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true) }
-                if let line = plan.line { Text(line).type(.body, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true) }
+                if let line = plan.line { Text(line).tracking(-0.3).lineSpacing(4).type(.body, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true) }
                 facts
                 notes.padding(.top, 12)
                 if plan.isOver { over.padding(.top, 18) } else if !plan.acts.isEmpty { acts.padding(.top, 18) }

@@ -101,7 +101,7 @@ struct RecordHanded: View {
                     .frame(width: 30, height: 30)
                     .background(state == .done ? Tone.strong : Tone.fill, in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(talk.text).type(.row, .medium).foregroundStyle(Tone.strong)
+                    Text(talk.text).type(.value, .medium).foregroundStyle(Tone.strong)
                     Text(words(state)).type(.sub).foregroundStyle(Tone.faint)
                 }
                 .lineLimit(1)
@@ -160,7 +160,8 @@ struct RecordCard: View {
                     if let worker = chat?.worker { EngineDot(worker.dot) }
                     VStack(alignment: .leading, spacing: 3) {
                         Text([chat?.project ?? place.project, chat?.title ?? place.title].compactMap(\.self).joined(separator: " › "))
-                            .type(.row, .medium)
+                            .tracking(-0.2)
+                            .type(.value, .medium)
                             .foregroundStyle(Tone.strong)
                             .lineLimit(1)
                         if let now = now(place) { Text(now).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).contentTransition(.opacity) }
