@@ -71,20 +71,26 @@ nonisolated extension Far {
             for (id, point) in all where spots[id] != nil { spots[id] = point }
             let (here, wide) = (center, width)
             if !hasMoved || doing == .held {
-                guard hypot(here.x - start.x, here.y - start.y) > Self.slack || abs(wide - gap) > Self.slack * 1.5 else { return [] }
-                hasMoved = true
+                guard doing == .two || hypot(here.x - start.x, here.y - start.y) > Self.slack else { return [] }
+                hasMoved = doing != .two
                 if doing == .held {
                     (doing, last) = (.dragging, here)
                     return [.grab(start), .drag(here, by: CGPoint(x: here.x - start.x, y: here.y - start.y))]
                 }
             }
             if doing == .two {
-                // 벌어진 만큼이 움직인 만큼보다 크면 벌리는 것이다
-                doing = abs(wide - gap) > hypot(here.x - start.x, here.y - start.y) * 0.8 ? .pinching : .scrolling
+                if abs(wide - gap) > 14, abs(wide / gap - 1) > 0.15 {
+                    doing = .pinching
+                } else if hypot(here.x - start.x, here.y - start.y) > 12 {
+                    doing = .scrolling
+                } else {
+                    return []
+                }
+                hasMoved = true
             }
             let by = CGPoint(x: here.x - last.x, y: here.y - last.y)
             let time = max(now - moved, 0.001)
-            speed = CGPoint(x: speed.x * 0.4 + by.x / time * 0.6, y: speed.y * 0.4 + by.y / time * 0.6)
+            speed = CGPoint(x: speed.x * 0.35 + by.x / time * 0.65, y: speed.y * 0.35 + by.y / time * 0.65)
             (last, moved) = (here, now)
             switch doing {
             case .one: return [.slide(here, by: by)]
@@ -96,6 +102,9 @@ nonisolated extension Far {
             case .nothing, .held, .two, .over: return []
             }
         }
+
+        /// 길게 누르지 않았어도 지금부터 끄는 것으로 본다(끌기 단추를 눌러 두었을 때).
+        mutating func grab() { if doing == .one { doing = .dragging } }
 
         mutating func up(_ id: Int, _ now: TimeInterval, isLost: Bool = false) -> [Act] {
             let here = center

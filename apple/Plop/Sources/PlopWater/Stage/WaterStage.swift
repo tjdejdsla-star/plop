@@ -100,8 +100,6 @@ public struct WaterAnswer<Content: View>: View {
                 .modifier(InBubble(water: water))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { place = $0 }
                 .onChange(of: Plot(place: place, width: width)) { if let frame = $1.frame { water.place(answer: frame) } }
-                .contentShape(Rectangle())
-                .onTapGesture { water.takeBack() }
                 .id(id)
         }
     }

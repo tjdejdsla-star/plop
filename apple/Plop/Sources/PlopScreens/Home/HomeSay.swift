@@ -25,6 +25,10 @@ public struct HomeSay: View {
     struct Reach: Equatable { var above = false, below = false }
 
     var reach = Reach()
+    /// 다 보이지 않아 안에서 구른다.
+    fileprivate(set) var rolls = false
+    /// 손이 닿아 있다.
+    fileprivate(set) var isTouched = false
     var spot = ScrollPosition()
     /// 글이 정말로 차지한 폭.
     fileprivate(set) var width: CGFloat?
@@ -36,6 +40,7 @@ public struct HomeSay: View {
         y = max(0, geometry.contentOffset.y + geometry.contentInsets.top)
         page = geometry.containerSize.height
         end = max(0, geometry.contentSize.height - page)
+        if rolls != (end > 1) { rolls = end > 1 }
         let now = Reach(above: y > 6, below: end - y > 24)
         if reach != now { reach = now }
     }
@@ -72,13 +77,14 @@ struct HomeAnswer<Tail: View>: View {
         }
         .scrollPosition($scroll.spot)
         .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { scroll.note($1) }
+        .onScrollPhaseChange { scroll.isTouched = $1 == .tracking || $1 == .interacting }
+        .scrollDisabled(!scroll.rolls)
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: most)
         .fixedSize(horizontal: false, vertical: true)
         .mask { HomeFade(reach: scroll.reach) }
         .accessibilityElement(children: .contain)
-        .accessibilityHint(say("누르면 물방울이 삼켜요"))
     }
 
     /// 길게 누르면 복사하거나 답장한다.

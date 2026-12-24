@@ -15,6 +15,8 @@ nonisolated struct Mind: Sendable {
     /// 위에서 떨어지며 나타나도 되는 기기.
     var canFall = false
     var isThinking = false
+    /// 답을 만지거나 읽는 중이다. 저절로 거두지 않는다.
+    var isRead = false
     var isAsking = false { didSet { if isAsking, !oldValue { nextAt = min(nextAt, water.time + 0.3) } } }
 
     // 지금.

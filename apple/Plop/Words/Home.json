@@ -20,7 +20,6 @@
   "남은 %lld개": "%lld left",
   "내가 한 말, %@": "You said, %@",
   "누르면 묶인 일이 펼쳐져요": "Tap to expand",
-  "누르면 물방울이 삼켜요": "Tap to let the drop swallow it",
   "누르면 접혀요": "Tap to collapse",
   "다 확인했어요": "All caught up",
   "답변 끝": "Done",
@@ -62,5 +61,12 @@
   "한 줄 맡겨 보기": "Hand off one line",
   "한도가 풀리면 보내요": "Sends when the limit resets",
   "확인 중": "Checking",
-  "대화 기록, 새 답": "Chat history, new answer"
+  "대화 기록, 새 답": "Chat history, new answer",
+  "바로 답 듣기": "Answer now",
+  "바로 답할게요": "Answering now",
+  "대화로 바꾸기": "Answer instead",
+  "보내지 못했어요. 쓴 글은 그대로 있어요": "Couldn’t send. Your words are still here",
+  "살펴보는 중": "Looking into it",
+  "%lld개로 나누는 중": "Splitting into %lld",
+  "%lld개로 나눠 순서에 넣었어요": "Split into %lld and queued"
 }

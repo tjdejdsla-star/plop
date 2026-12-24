@@ -2,64 +2,48 @@
 import PlopDesign
 import SwiftUI
 
-/// 화면이 열리기 앞의 쪽들: 안내, 로그인, 기다림, 이을 수 없는 까닭.
+/// 화면이 열리기 앞과 끊긴 뒤: 기다림, 암호, 이을 수 없는 까닭.
 struct FarGate: View {
     let sight: Far.Sight
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         switch sight.phase {
-        case .looking: SkeletonRows(3).padding(Space.side)
-        case .guide: FarGuide(sight: sight)
+        case .joining(let words): FarWait(words: words)
         case .login(let why): FarLogin(sight: sight, why: why)
-        case .joining, .live: FarWait(words: say("Mac 화면에 잇는 중"))
         case .lost(let lost):
-            Blank(lost.title, .mac, sub: lost.sub) {
-                if lost.canRetry { GlassButton(say("다시 해 보기"), .retry, .main) { Task { await sight.look() } } }
+            GateBox {
+                title(lost.title)
+                if let sub = lost.sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
+                if lost.needsTailscale {
+                    GateButton(say("Tailscale 열기"), isMain: false) { openURL(URL(string: "https://apps.apple.com/app/tailscale/id1470499037")!) }
+                }
+                if lost.canRetry { again }
             }
+        case .ended:
+            GateBox {
+                title(say("연결을 끊었어요"))
+                again
+            }
+        case .live: EmptyView()
         }
     }
+
+    private func title(_ words: String) -> some View { Text(words).type(.ask).foregroundStyle(Tone.strong) }
+    private var again: some View { GateButton(say("다시 연결")) { Task { await sight.retry() } } }
 }
 
-struct FarWait: View {
+private struct FarWait: View {
     let words: String
 
     var body: some View {
-        VStack(spacing: Space.medium) {
-            ThinkingDots().accessibilityHidden(true)
-            Text(words).type(.sub, .medium).foregroundStyle(Tone.muted)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct FarGuide: View {
-    let sight: Far.Sight
-
-    var body: some View {
-        Column {
-            VStack(alignment: .leading, spacing: Space.group) {
-                Text(say("아이폰에서 Mac 화면을 보고 눌러요")).type(.title).foregroundStyle(Tone.strong)
-                VStack(alignment: .leading, spacing: Space.large) {
-                    line(.key, say("Mac 에 로그인하는 암호를 한 번 물어요"), say("암호는 이 아이폰에서 잠겨 Mac 으로만 가요"))
-                    line(.mac, say("보는 동안 Mac 에 표시가 떠요"), say("Mac 과 아이폰 어디에서나 바로 끊을 수 있어요"))
-                    line(.phone, say("이어 둔 이 아이폰만 볼 수 있어요"), say("같은 Wi-Fi 나 Tailscale 로만 이어져요"))
-                }
-                GlassButton(say("이어서"), nil, .main, wide: true) { sight.agree() }
+        GateBox {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small).tint(Tone.faint)
+                Text(words).type(.plain).foregroundStyle(Tone.strong)
             }
-            .padding(.vertical, Space.wide)
+            .accessibilityElement(children: .combine)
         }
-    }
-
-    private func line(_ icon: Icon, _ title: String, _ sub: String) -> some View {
-        HStack(alignment: .top, spacing: Space.medium) {
-            Glyph(icon, 20).foregroundStyle(Tone.muted).frame(width: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).type(.body, .medium).foregroundStyle(Tone.strong)
-                Text(sub).type(.sub).foregroundStyle(Tone.muted)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -68,42 +52,85 @@ private struct FarLogin: View {
     let why: String?
     @State private var user = ""
     @State private var password = ""
-    @State private var keeps = true
-    @State private var isAtUser = false
-    @State private var isAtPassword = false
+    @FocusState private var isTyping: Bool
 
-    private var isReady: Bool { !user.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty }
+    private var isReady: Bool { !password.isEmpty && !user.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        Column {
-            VStack(alignment: .leading, spacing: Space.large) {
-                Text(say("Mac 에 로그인할 때 쓰는 이름과 암호를 적어 주세요")).type(.body).foregroundStyle(Tone.muted)
-                VStack(spacing: Space.small) {
-                    Field($user, say("Mac 이름"), .person, focus: $isAtUser) { isAtPassword = true }
+        GateBox {
+            Text(say("Mac 암호를 넣어 주세요")).type(.ask).foregroundStyle(Tone.strong)
+            Text(why ?? say("Mac 에 로그인할 때 쓰는 이름과 암호예요.")).type(.sub).foregroundStyle(Tone.faint)
+            VStack(spacing: 8) {
+                // 이름은 Mac 이 알려 준다. 모르거나 틀렸을 때만 적게 한다
+                if sight.user.isEmpty || why != nil {
+                    TextField(say("Mac 사용자 이름"), text: $user)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Field($password, say("Mac 암호"), .key, secret: true, problem: why, focus: $isAtPassword, done: enter)
-                        .textContentType(.password)
+                        .modifier(GateField())
                 }
-                SwitchRow(say("Face ID 로 다시 열기"), $keeps, sub: say("이 아이폰의 열쇠고리에만 두어요"))
-                GlassButton(say("화면 열기"), nil, .main, wide: true, action: enter).disabled(!isReady)
-                if sight.hasKept, why == nil {
-                    GlassButton(say("Face ID 로 열기"), .key, wide: true) { Task { await sight.unlock() } }
-                }
+                SecureField(say("Mac 암호"), text: $password)
+                    .textContentType(.password)
+                    .focused($isTyping)
+                    .submitLabel(.go)
+                    .onSubmit(enter)
+                    .modifier(GateField())
             }
-            .padding(.vertical, Space.wide)
+            .padding(.top, 6)
+            GateButton(say("연결"), act: enter).disabled(!isReady).opacity(password.isEmpty ? 0.4 : 1).padding(.top, -6)
         }
-        .onAppear {
+        .task(id: why) {
             user = sight.user
-            if user.isEmpty { isAtUser = true } else if !sight.hasKept || why != nil { isAtPassword = true }
+            password = ""
+            try? await Task.sleep(for: .seconds(0.35))
+            isTyping = true
         }
     }
 
     private func enter() {
         guard isReady else { return }
-        sight.enter(Far.Login(user: user.trimmingCharacters(in: .whitespaces), password: password), keep: keeps)
+        isTyping = false
+        sight.enter(Far.Login(user: user.trimmingCharacters(in: .whitespaces), password: password))
         password = ""
+    }
+}
+
+private struct GateBox<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) { content }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 340, alignment: .leading)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct GateButton: View {
+    private let words: String
+    private let isMain: Bool
+    private let act: () -> Void
+
+    init(_ words: String, isMain: Bool = true, act: @escaping () -> Void) { (self.words, self.isMain, self.act) = (words, isMain, act) }
+
+    var body: some View {
+        FarTap(words, isOn: isMain, act: act) {
+            Text(words).type(.plain, .semibold)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(isMain ? Tone.strong : Tone.fill, in: .rect(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+    }
+}
+
+private struct GateField: ViewModifier {
+    func body(content: Content) -> some View {
+        content.type(.plain).foregroundStyle(Tone.strong)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 46)
+            .background(Tone.fill, in: .rect(cornerRadius: 12, style: .continuous))
     }
 }
 #endif

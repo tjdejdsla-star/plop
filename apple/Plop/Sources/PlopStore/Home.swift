@@ -67,7 +67,7 @@ import PlopData
 
     /// 말로 답하지 않고 일이 되면 고민하는 점을 바로 거둔다.
     func hear(_ route: Route) {
-        if route.isWork, isThinking { isThinking = false }
+        if route.to == .work, isThinking { isThinking = false }
     }
 
     /// 날이 바뀌는 자리에만 날짜를 끼운다.

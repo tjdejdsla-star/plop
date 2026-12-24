@@ -23,48 +23,38 @@ private struct FarPage: View {
 
     var body: some View {
         ZStack {
-            if let sight { FarStage(sight: sight) } else { Tone.page.ignoresSafeArea() }
+            Far.page.ignoresSafeArea()
+            if let sight { FarStage(sight: sight) }
         }
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .background { SwipeBack() }
         .task(id: plop.id) {
             let new = Far.Sight(plop)
             sight?.leave(forgets: true)
             sight = new
+            #if DEBUG
+            if Trial.showsFar { return new.pose() }
+            #endif
             await new.appear()
         }
         // 뒤로 가면 곧바로 끊는다. 돌아오면 다시 묻지 않고 잇는다
         .onChange(of: scene) { _, now in
             switch now {
             case .background: sight?.leave(forgets: false)
-            case .active: Task { await sight?.appear() }
+            case .active: Task { await sight?.comeBack() }
             default: break
             }
         }
-        .onDisappear { sight?.leave(forgets: true) }
+        // 보기만 하는 동안에도 화면이 꺼지지 않게
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            sight?.leave(forgets: true)
+        }
     }
 }
 
-private struct FarStage: View {
-    let sight: Far.Sight
-    @Environment(\.accessibilityReduceMotion) private var calm
-
-    private var isShowing: Bool {
-        switch sight.phase {
-        case .live, .joining(isAgain: true): true
-        default: false
-        }
-    }
-
-    var body: some View {
-        Group {
-            if isShowing {
-                FarLive(sight: sight)
-                    .toolbar(.hidden, for: .navigationBar, .tabBar)
-                    .persistentSystemOverlays(.hidden)
-            } else {
-                Leaf(say("Mac 화면")) { FarGate(sight: sight) }
-            }
-        }
-        .animation(calm ? nil : Move.small, value: isShowing)
-    }
+extension Far {
+    static let page = Color(uiColor: .systemBackground)
 }
 #endif

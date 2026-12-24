@@ -46,6 +46,14 @@ struct HomeJobs: Equatable {
             }
         }
 
+        /// 줄 하나가 일 하나면 그 번호.
+        var job: Int? {
+            switch self {
+            case .line(let line), .inside(let line): line.id
+            case .pile, .more, .all: nil
+            }
+        }
+
         var isJob: Bool {
             switch self {
             case .line, .inside, .pile: true

@@ -601,6 +601,16 @@
         }
       }
     },
+    "옮기지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move it"
+          }
+        }
+      }
+    },
     "이 폰과 컴퓨터의 연결이 끊겼어요. 다시 이어 주세요.": {
       "localizations": {
         "en": {
@@ -639,6 +649,36 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "자주 쓰는 부탁이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You ask this often"
+          }
+        }
+      }
+    },
+    "저장해 두기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save it"
+          }
+        }
+      }
+    },
+    "저장했어요. / 를 치면 나와요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Type / to use it"
           }
         }
       }

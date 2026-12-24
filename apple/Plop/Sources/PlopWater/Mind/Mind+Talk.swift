@@ -163,6 +163,7 @@ nonisolated extension Mind {
 
     private mutating func show(_ answer: Answer, _ read: Double) {
         bubble?.step()
+        guard !isRead else { return saying = .shown(answer, read: 0) }
         guard !answer.isPinned, !answer.isGrowing, bubble?.isOpen == true, time - lastKey > 1 else { return }
         let long = min(60, max(7, 2 + 0.15 * Double(answer.letters))), now = read + Tuning.dt
         saying = .shown(answer, read: now)
@@ -170,11 +171,6 @@ nonisolated extension Mind {
         if read < long - 0.35, now >= long - 0.35, !water.hasDropsOut { water.also(.nod(0.8, slow: 1)) }
         if now >= long { takeBack(isQuiet: true) }
     }
-    /// 만졌으면 읽는 시간을 처음부터 다시 센다.
-    mutating func readAgain() {
-        if case .shown(let answer, _) = saying { saying = .shown(answer, read: 0) }
-    }
-
     private mutating func receiveBubble(_ isQuiet: Bool) {
         guard let bead = bubble?.gather(toward: water.body) else { return }
         bubble = nil

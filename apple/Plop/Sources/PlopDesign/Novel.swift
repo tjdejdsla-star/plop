@@ -17,6 +17,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case reply
     /// 아이콘을 길게 누르면 새 스레드, 내 차례, 찾기로 바로 가기.
     case touch
+    /// 폰에서 보는 Mac 화면의 "더 보기"(글 붙여 넣기와 가져오기, 화질)와, 뜬 허용 창을 크게 여는 것.
+    case screen
 
     private static let chosen: Set<Self> = []
 

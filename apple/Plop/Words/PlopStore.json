@@ -78,5 +78,9 @@
   "메모에 담았어요": "Added to Memos",
   "지금 시작하라고 전했어요": "Asked it to start now",
   "뺐어요": "Removed",
-  "%@ 서버를 지켜볼게요": "Watching %@"
+  "%@ 서버를 지켜볼게요": "Watching %@",
+  "옮기지 못했어요": "Couldn’t move it",
+  "자주 쓰는 부탁이에요": "You ask this often",
+  "저장해 두기": "Save it",
+  "저장했어요. / 를 치면 나와요": "Saved. Type / to use it"
 }

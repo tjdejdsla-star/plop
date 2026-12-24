@@ -5,7 +5,7 @@ import SwiftUI
 
 /// 화면과 물 사이의 말. 화면은 무슨 일이 있었는지 알리고, 물이 하고 있는 일을 여기서 읽는다.
 @Observable
-public final class WaterDirector {
+public final class WaterDirector: Pool {
     /// 지금 글을 놓아야 할 답. `WaterAnswer` 가 읽는다.
     public private(set) var answer: Int?
     /// 말풍선에서 글이 보이는 만큼.
@@ -26,7 +26,7 @@ public final class WaterDirector {
     @ObservationIgnored public var seatRadius: Double? { didSet { if seatRadius != oldValue { fitSeats() } } }
     /// 다시 그려야 할 때 부른다.
     @ObservationIgnored var onChange: () -> Void = {}
-    @ObservationIgnored let tilt = Tilt()
+    @ObservationIgnored private let tilt = Tilt()
     @ObservationIgnored private let sounds = Sounds()
     @ObservationIgnored private let haptics = Haptics()
     /// 큰 물방울의 쉬는 반지름(엔진 단위). 화면에서의 크기가 달라도 움직임은 같다.
@@ -158,8 +158,27 @@ public final class WaterDirector {
         mind.tap(point(place))
         changed()
     }
-    /// 답을 만지는 동안은 거두지 않는다.
-    func readAgain() { mind.readAgain() }
+    /// 답을 만지거나 읽는 동안은 거두지 않는다. 놓으면 읽는 시간을 처음부터 다시 센다.
+    public var isRead: Bool { get { mind.isRead } set { mind.isRead = newValue } }
+    /// 답을 잡아끌기 시작했거나, 놓으면 들어갈 만큼(isPast) 밀었다.
+    public func tug(isPast: Bool = false) {
+        mind.tug(isPast: isPast)
+        changed()
+    }
+    /// 말을 보내지 못했다.
+    public func refuse() {
+        mind.refuse()
+        changed()
+    }
+    /// 글이 다 스미고, 답도 다 나왔고, 방울도 제 줄에 앉았다.
+    public var isSettled: Bool {
+        guard mind.letters == nil, mind.next == nil, mind.rows.isStill else { return false }
+        switch mind.saying {
+        case .nothing: return !mind.isBusy
+        case .shown: return mind.bubble?.isOpen != false
+        case .placing, .pouring, .closing, .taking: return false
+        }
+    }
     func text(of id: Int) -> String { words[id] ?? "" }
 
     // MARK: 자리
@@ -247,6 +266,9 @@ public final class WaterDirector {
     var isStill: Bool { isCalm || (mind.presence == .gone && !mind.isWanted) }
     /// 가만히 숨만 쉰다.
     var isBreathing: Bool { mind.isHere && mind.water.isQuiet && mind.letters == nil && mind.bubble?.isOpen != false && mind.doing == nil }
+
+    var ripples: Ripples? { mind.water.ripples }
+    func watched(_ isWatched: Bool) { tilt.isOn = isWatched }
 
     func scene(size: CGSize, scale: Double, isDark: Bool, paper: SIMD3<Float>?) -> WaterScene {
         var scene = WaterScene(size: Point(size.width, size.height) / unit, pixels: scale * unit, isDark: isDark, paper: paper)
