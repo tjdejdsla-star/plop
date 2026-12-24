@@ -47,7 +47,7 @@ struct FilesLook: View {
                 if pen.files.count > 1, !isLow {
                     HStack(spacing: 0) {
                         if !below { step(-1, index) }
-                        GeometryReader { Film(files: pen.files, now: $now, width: $0.size.width, move: move) }.frame(height: 54)
+                        GeometryReader { Reel(files: pen.files, now: $now, width: $0.size.width, move: move) }.frame(height: 54)
                         if !below { step(1, index) }
                     }
                     .frame(maxWidth: min(590, CGFloat(pen.files.count) * 62 + (below ? 6 : 94)))
@@ -155,7 +155,7 @@ struct FilesLook: View {
 }
 
 /// 붙인 것 모두를 작게 늘어놓은 줄.
-private struct Film: View {
+private struct Reel: View {
     let files: [Attached]
     @Binding var now: Attached.ID
     let width: CGFloat

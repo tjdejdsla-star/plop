@@ -10784,7 +10784,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop and Delete"
+            "value": "Stop and delete"
           }
         }
       }
@@ -25442,7 +25442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The task in progress stops too."
+            "value": "Work in progress stops too."
           }
         }
       }
