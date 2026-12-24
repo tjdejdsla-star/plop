@@ -1,4 +1,5 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SECOND, nap, until, WIN } from './plop.mjs';
@@ -9,6 +10,16 @@ export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(
 const LEFT = 'net::ERR_ABORTED';
 /// 긴 까닭은 처음과 끝만. 누르지 못한 까닭(무엇에 덮였는지)은 끝에 있다
 const brief = lines => (lines.length > 12 ? [...lines.slice(0, 4), '…', ...lines.slice(-7)] : lines).join('\n');
+
+/// 윈도우가 이을 자리가 없다고 하면 누가 자리를 쥐고 있는지 함께 적는다: 상태와 문마다 몇 개인지, 많은 것부터.
+const crowd = () => {
+  const n = {};
+  for (const l of execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'latin1' }).split('\n')) {
+    const [kind, , to, state] = l.trim().split(/\s+/);
+    if (kind === 'TCP') { const k = state + ' ' + to.split(':').pop(); n[k] = (n[k] || 0) + 1; }
+  }
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}: ${v}`).join(', ');
+};
 
 export class Hand {
   constructor(plop, ledger) {
@@ -38,7 +49,10 @@ export class Hand {
     p.on('pageerror', e => wrong('화면이 틀림: ' + (e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') || m.text().startsWith('plop')) wrong('화면의 기록: ' + m.text()); });
     p.on('response', r => { if (r.status() >= 400) wrong(`안 된 요청: ${r.status()} ${r.request().method()} ${r.url().replace(this.plop.url, '')}`); });
-    p.on('requestfailed', r => { if (r.failure()?.errorText !== LEFT) wrong(`닿지 않은 요청: ${r.failure()?.errorText} ${r.url()}`); });
+    p.on('requestfailed', r => {
+      const why = r.failure()?.errorText;
+      if (why !== LEFT) wrong(`닿지 않은 요청: ${why} ${r.url()}` + (WIN && /NO_BUFFER/.test(why) ? '\n' + crowd() : ''));
+    });
   }
 
   async stop() {

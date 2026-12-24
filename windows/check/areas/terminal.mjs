@@ -17,8 +17,12 @@ const echo = words => (WIN ? `echo "${words}"` : `echo ${words}`);
 const SUM = { pwsh: 'echo "kind-$(40+4)"', powershell: 'echo "kind-$(40+4)"', cmd: 'set /a 40+4' };
 
 const says = (t, words, seconds = 15) => {
-  let now = '';
-  return t.until(async () => (now = await t.text(SHELL)).includes(words), () => `터미널에 나오지 않아요: ${words}\n지금 보이는 끝: ${JSON.stringify(now.slice(-400))}`, seconds);
+  let now = '', kept = '';   // kept: 몸통이 적어 둔 글. 껍데기가 답하지 않은 것과 화면에 닿지 않은 것을 가른다
+  return t.until(async () => {
+    if ((now = await t.text(SHELL)).includes(words)) return true;
+    const last = (await t.get('/term')).terms.filter(v => v.alive).sort((a, b) => a.started - b.started).at(-1);
+    kept = last ? (await t.get(`/term/${last.id}?since=-300`)).data : '';
+  }, () => `터미널에 나오지 않아요: ${words}\n지금 보이는 끝: ${JSON.stringify(now.slice(-400))}\n적힌 끝: ${JSON.stringify(kept)}`, seconds);
 };
 const type = async (t, line) => { await t.press(SHELL); await t.page.keyboard.type(line); await t.keys('Enter'); };
 const up = port => fetch(`http://127.0.0.1:${port}/`).then(r => r.ok, () => false);
