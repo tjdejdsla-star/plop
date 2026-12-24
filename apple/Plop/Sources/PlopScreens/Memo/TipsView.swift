@@ -16,7 +16,7 @@ struct TipList: View {
     var body: some View {
         Loaded(plop.memos.tips) { page in
             let fresh = sifted(page.fresh), kept = sifted(page.kept), hidden = sifted(page.hidden)
-            Column {
+            roll {
                 head(page).padding(.top, pick(0, Space.tight))
                 if fresh.isEmpty {
                     Text(none(page)).type(.value).foregroundStyle(Tone.faint).padding(.top, 28)
@@ -34,6 +34,14 @@ struct TipList: View {
             .refreshable { await plop.memos.tips.reload() }
         } wait: {
             LinesWait()
+        }
+    }
+
+    @ViewBuilder private func roll(@ViewBuilder _ inside: () -> some View) -> some View {
+        if isMac {
+            Column(content: inside)
+        } else {
+            MemoRoll { VStack(alignment: .leading, spacing: 0, content: inside).padding(.horizontal, Space.medium).padding(.top, Space.medium) }
         }
     }
 

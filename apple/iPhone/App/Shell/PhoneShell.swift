@@ -237,6 +237,8 @@ private extension UIWindow {
     static func unveil(_ act: () -> Void) {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let window, !UIAccessibility.isReduceMotionEnabled, let veil = window.snapshotView(afterScreenUpdates: false) else { return act() }
+        // 걷히는 동안에도 밑의 새 화면은 바로 눌린다
+        veil.isUserInteractionEnabled = false
         window.addSubview(veil)
         var still = Transaction()
         still.disablesAnimations = true

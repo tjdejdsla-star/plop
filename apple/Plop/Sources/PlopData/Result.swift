@@ -253,6 +253,8 @@ public struct Outcome: Readable, Identifiable {
     public var job: Int?
     public var title: String
     public var project: String?
+    /// 본체가 나눈 갈래의 이름("작업실").
+    public var cat: String?
     public var at: Date?
     public var summary: String?
     public var explain: String?
@@ -279,6 +281,7 @@ public struct Outcome: Readable, Identifiable {
         job = json["id"].int
         title = json["title"].line ?? say("이름 없는 일")
         project = json["topic"].text
+        cat = json["cat"].line
         at = json["notif_stamp"].date ?? Date(day: json["day"].text, time: json["at"].text)
         summary = json["summary"].line
         explain = json["explain"].text

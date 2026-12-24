@@ -19,7 +19,7 @@ public struct AutoView: View {
         Leaf(say("자동화")) {
             Column {
                 Chooser($part, Self.parts.map { Choice($0, $0.name) }).padding(.top, -Space.small)
-                content.id(part).transition(.opacity)
+                content.padding(.bottom, pick(0, 40)).id(part).transition(.opacity)
             }
             .animation(Move.small, value: part)
             .onChange(of: part, initial: true) { Place.Auto.last = part }

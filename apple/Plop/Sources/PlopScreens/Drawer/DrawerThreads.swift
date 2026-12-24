@@ -9,7 +9,7 @@ struct DrawerThreads: View {
 
     var body: some View {
         let shelf = plop.threads.recent
-        DrawerPiles(chats: shelf.value ?? [], isKnown: shelf.value != nil, failed: shelf.value == nil && shelf.fault != nil) { await shelf.reload() }
+        DrawerPiles(chats: shelf.value ?? [], outcomes: plop.work.outcomes, isKnown: shelf.value != nil, failed: shelf.value == nil && shelf.fault != nil) { await shelf.reload() }
     }
 }
 
@@ -19,8 +19,8 @@ private struct DrawerPiles: View {
     private let again: () async -> Void
     @Environment(\.go) private var go
 
-    init(chats: [Chat], isKnown: Bool, failed: Bool, again: @escaping () async -> Void) {
-        let lines = DrawerLine.all(chats)
+    init(chats: [Chat], outcomes: [Outcome], isKnown: Bool, failed: Bool, again: @escaping () async -> Void) {
+        let lines = DrawerLine.all(chats, outcomes)
         (pinned, recent) = (lines.filter(\.chat.isPinned), lines.filter { !$0.chat.isPinned })
         (self.isKnown, self.failed, self.again) = (isKnown, failed, again)
     }
@@ -61,14 +61,23 @@ struct DrawerLine: Identifiable {
     let shows: [Show]
     var id: Int { chat.id }
 
-    static func all(_ chats: [Chat]) -> [DrawerLine] {
+    static func all(_ chats: [Chat], _ outcomes: [Outcome]) -> [DrawerLine] {
+        let ends = Dictionary(outcomes.compactMap { one in one.job.map { ($0, one) } }) { first, _ in first }
         let twins = Dictionary(grouping: chats, by: \.title).filter { $0.value.count > 1 }
         return chats.map { chat in
             let same = twins[chat.title]?.filter { $0.project == chat.project } ?? []
             let hint = twins[chat.title] == nil ? nil : same.count > 1 ? [chat.project, "#\(chat.id)"].compactMap(\.self).joined(separator: " · ") : chat.project
             let isOver = chat.mark == .fresh || chat.mark == .rest
-            return DrawerLine(chat: chat, hint: hint, shows: isOver ? chat.end?.shows.filter { $0.kind != .audio } ?? [] : [])
+            return DrawerLine(chat: chat, hint: hint, shows: isOver ? chat.end.map { shows($0, $0.job.flatMap { ends[$0] }) } ?? [] : [])
         }
+    }
+
+    /// 스레드에 딸려 온 그림이 없으면 그 결과의 것, 그것도 없으면 만든 파일 하나.
+    private static func shows(_ end: Chat.End, _ outcome: Outcome?) -> [Show] {
+        let own = (end.shows.isEmpty ? outcome?.shows ?? [] : end.shows).filter { $0.kind != .audio }
+        guard own.isEmpty, let outcome, outcome.isMade, outcome.file?.kind != .audio, var lead = outcome.lead, lead.kind != .audio else { return own }
+        if lead.thumb == nil { lead.thumb = outcome.thumb }
+        return [lead]
     }
 }
 
@@ -103,7 +112,7 @@ private struct DrawerThread: View {
         HStack(spacing: Space.small) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 0) {
-                    Text(chat.title).type(.plain).foregroundStyle(Tone.strong).lineLimit(1)
+                    Text(chat.title).tracking(-0.16).type(.plain).foregroundStyle(Tone.strong).lineLimit(1)
                     if !line.shows.isEmpty { DrawerFold(isOpen: $isOpen) }
                 }
                 if let hint = line.hint { Text(hint).type(12.5).foregroundStyle(Tone.faint).lineLimit(1).truncationMode(.middle) }

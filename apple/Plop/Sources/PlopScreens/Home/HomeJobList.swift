@@ -117,7 +117,7 @@ private struct HomeSpot: ViewModifier {
 private struct HomeRest: View {
     let sight: HomeSight
 
-    var body: some View { Color.clear.frame(height: sight.below.isEmpty ? 20 : 46) }
+    var body: some View { Color.clear.frame(height: sight.below.isEmpty ? 30 : 56) }
 }
 
 /// 굴려서 잘린 윗줄을 바탕으로 녹인다.

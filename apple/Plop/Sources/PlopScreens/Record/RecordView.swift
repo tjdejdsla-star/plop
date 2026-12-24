@@ -71,7 +71,7 @@ struct RecordList: View {
 
     /// 본체는 최근 말 예순 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
     @ViewBuilder private var older: some View {
-        if plop.home.hasOlder {
+        if Novel.older.isIn, plop.home.hasOlder {
             GlassButton(isTurning ? say("가져오는 중") : say("더 오래된 말"), size: .small) { Task { await turnBack() } }.disabled(isTurning)
         }
     }

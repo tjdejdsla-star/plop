@@ -5,6 +5,7 @@ import SwiftUI
 struct Lines<Content: View>: View {
     private let content: Content
     @Environment(\.pageName) private var name
+    @Environment(\.isOverTabs) private var isOverTabs
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
@@ -29,7 +30,7 @@ struct Lines<Content: View>: View {
             #endif
             .frame(maxWidth: Extent.home)
             .padding(.horizontal, Space.small)
-            .padding(.bottom, Space.large)
+            .padding(.bottom, isOverTabs ? 52 : Space.large)
             .frame(maxWidth: .infinity)
         }
         .livelyScroll()

@@ -184,6 +184,7 @@ public struct Column<Content: View>: View {
     private let gap: CGFloat
     private let content: Content
     @Environment(\.pageName) private var name
+    @Environment(\.isOverTabs) private var isOverTabs
 
     public init(width: CGFloat = Extent.home, gap: CGFloat = 0, @ViewBuilder content: () -> Content) {
         self.width = width
@@ -200,7 +201,7 @@ public struct Column<Content: View>: View {
             .frame(maxWidth: width)
             .padding(.horizontal, Space.side)
             .padding(.top, name == nil ? Space.medium : 0)
-            .padding(.bottom, pick(Space.medium, 40))
+            .padding(.bottom, pick(Space.medium, isOverTabs ? 52 : 40))
             .frame(maxWidth: .infinity)
         }
         .livelyScroll()
