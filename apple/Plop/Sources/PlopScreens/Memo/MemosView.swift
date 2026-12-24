@@ -85,8 +85,9 @@ public struct MemosView: View {
     private var head: some View {
         Chooser($part, Part.allCases.map { Choice($0, $0.name) })
             .frame(maxWidth: Extent.home, alignment: .leading)
-            .padding(.horizontal, pick(Space.side, 0))
+            .padding(.horizontal, Space.side)
             .padding(.vertical, pick(6, 0))
+            .padding(.top, pick(0, 16))
     }
 }
 
@@ -164,7 +165,7 @@ private struct MemoList: View {
         Lines {
             if Taste.isMac { Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.top, Space.small) }
             if part == .folded, !isEmpty { folded }
-            ForEach(piles.offers) { MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, Space.large) }
+            ForEach(piles.offers) { MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, pick(Space.large, 20)) }
             Color.clear.frame(height: 10).accessibilityHidden(true)
             ForEach(piles.lines) { line in
                 switch line {

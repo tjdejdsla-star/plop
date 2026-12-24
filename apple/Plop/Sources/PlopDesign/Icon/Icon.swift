@@ -9,7 +9,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 여닫고 옮기기
     case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus
-    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square"
+    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square", out = "arrow.up.right", fill = "arrow.up.left"
     case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
     case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
     case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"
@@ -34,6 +34,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case report = "exclamationmark.bubble", ring = "bell.badge", play, hold = "pause.circle", sleep = "moon.zzz"
     case server = "server.rack", code = "chevron.left.forwardslash.chevron.right", mail = "envelope", site = "globe"
     case devices = "laptopcomputer.and.iphone", pulse = "waveform.path.ecg", drive = "internaldrive", drop, copies = "square.on.square"
+    case tiles = "square.grid.2x2", press = "button.programmable", lock, power
 
     /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
     var nudge: CGSize {

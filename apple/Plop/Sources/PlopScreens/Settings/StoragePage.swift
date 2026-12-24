@@ -3,46 +3,77 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 무엇이 얼마나 쓰는지, 백업, 옛 plop 에서 가져오기.
+/// 남은 공간과 정리. 무엇이 얼마나 쓰는지, 백업, 옛 plop 에서 가져오기는 더 보기 안에 있다.
 struct StoragePage: View {
+    /// 컴퓨터를 치우는 프로그램. 있으면 서비스가 아니라 여기에 보인다.
+    static let tidy = "tidy"
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingPage(say("저장 공간")) {
+        SettingPage(Place.Setting.storage.title) {
             GearLoaded(plop.gear.storage) { storage in
-                DiskGroup(storage: storage)
-                SpaceGroup(storage: storage)
+                SettingGroup {
+                    DiskRow(storage: storage)
+                    if let free = storage.memoryFree, free < 0.15 {
+                        Row(say("메모리")) { EmptyView() } tail: {
+                            Text(free < 0.06 ? say("아주 빠듯해요") : say("빠듯해요")).type(.value, .semibold).foregroundStyle(Tone.strong)
+                        }
+                    }
+                    if let tidy = plop.gear.services.value?.first(where: { $0.id == Self.tidy }) { TidyRow(service: tidy) }
+                }
+                SettingFold(holding: Taste.isMac ? ["parts", "backup", "moving"] : ["parts", "backup"]) {
+                    SpaceGroup(storage: storage)
+                    BackupGroup()
+                    #if os(macOS)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SettingHead(say("옛 plop 에서 가져오기"))
+                        MovingCard()
+                    }
+                    .here("moving")
+                    #endif
+                }
             }
-            BackupGroup()
-            #if os(macOS)
-            VStack(alignment: .leading, spacing: Space.small) {
-                SectionHead(say("옛 plop 에서 가져오기")).padding(.horizontal, Space.row)
-                MovingCard()
-            }
-            .here("moving")
-            #endif
         }
+        .task { await plop.gear.services.watch() }
     }
 }
 
-private struct DiskGroup: View {
+private struct DiskRow: View {
     let storage: Storage
 
     var body: some View {
-        SettingGroup(say("이 컴퓨터")) {
-            VStack(alignment: .leading, spacing: Space.small) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(say("\(storage.free.asSize) 남았어요")).type(.row).foregroundStyle(Tone.text)
-                    Spacer(minLength: Space.small)
-                    Text(say("모두 \(storage.total.asSize)")).type(.sub).foregroundStyle(Tone.faint)
-                }
-                ShareBar(storage.used)
-                if storage.used > 0.95 { Hint(say("자리가 얼마 남지 않았어요. 모자라면 일이 도중에 멈춰요."), .info) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(say("디스크")).type(.row).foregroundStyle(Tone.text)
+                Spacer(minLength: Space.small)
+                Text(say("\(storage.free.asSize) 남음")).type(.value).foregroundStyle(Tone.faint).monospacedDigit()
             }
-            .padding(.horizontal, Space.row)
-            .padding(.vertical, Space.medium)
-            .accessibilityElement(children: .combine)
+            ShareBar(storage.used)
         }
+        .padding(.horizontal, Space.row)
+        .padding(.vertical, 15)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(storage.used.formatted(.percent.precision(.fractionLength(0))))
+    }
+}
+
+/// 컴퓨터를 치우는 줄. 누르면 할 수 있는 정리가 나온다.
+private struct TidyRow: View {
+    let service: Service
+    @State private var isOpen = false
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Row(say("Mac 정리"), action: { isOpen.toggle() }) { EmptyView() } tail: {
+            HStack(spacing: 5) {
+                Text(service.busy == nil ? say("정리") : say("정리하는 중")).type(.value).foregroundStyle(Tone.faint)
+                Glyph(.choose, 10, .semibold).foregroundStyle(Tone.trace)
+            }
+            .popup($isOpen) {
+                MenuList(service.acts.map { act in MenuItem(act.name, again: act.asks ? say("한 번 더 누르면 해요") : nil) { plop.press(service: service, act) } })
+            }
+        }
+        .disabled(service.busy != nil)
     }
 }
 

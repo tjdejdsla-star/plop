@@ -17,6 +17,7 @@ struct SpentPart: View {
             Chooser($days, [7, 30, 90].map { Choice($0, say("\($0)일")) })
             Spacer(minLength: 0)
         }
+        .padding(.top, pick(0, 18))
         Loaded(shelf) { page($0) } wait: {
             if let seen { page(seen).opacity(0.5).allowsHitTesting(false) } else { Rows { SkeletonRows(4) } }
         }

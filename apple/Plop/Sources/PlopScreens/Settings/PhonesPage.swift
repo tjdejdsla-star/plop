@@ -1,78 +1,127 @@
 import PlopData
 import PlopDesign
-import PlopLink
 import PlopStore
 import SwiftUI
 
-/// 이어 둔 기기들. 컴퓨터에서는 폰을, 폰에서는 컴퓨터를 먼저 보인다.
+/// 이 컴퓨터에 이은 기기와 다른 컴퓨터. 연결 점검과 폰의 연결은 한 겹 아래에 있다.
 struct PhonesPage: View {
-    enum Part: String { case mine, phones, computers }
+    @Environment(\.settingAt) private var at
 
     var body: some View {
-        SettingParts(say("기기"), parts) { part in
-            switch part {
-            case .mine:
-                #if os(iOS)
-                MyComputers()
-                #endif
-            case .phones: PhonesPart()
-            case .computers: PeersPart()
-            }
-        }
-    }
-
-    private var parts: [Choice<Part>] {
         #if os(iOS)
-        [Choice(.mine, say("내 컴퓨터")), Choice(.phones, say("이어진 기기")), Choice(.computers, say("다른 컴퓨터"))]
+        switch at {
+        case "/check"?: LinkCheck()
+        case "/mine"?: MineLink()
+        default: Devices()
+        }
         #else
-        [Choice(.phones, say("폰과 태블릿")), Choice(.computers, say("다른 컴퓨터"))]
+        Devices()
         #endif
     }
 }
 
-// MARK: - 이 컴퓨터에 이은 폰
-
-private struct PhonesPart: View {
+private struct Devices: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var isPairing = false
-
-    /// 폰이 이어지는 자리는 컴퓨터 앞에서만 고친다. 폰에서는 목록과 끊기만.
-    private var isHere: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
-    }
 
     var body: some View {
-        GearLoaded(isHere ? plop.settings.phones : plop.gear.devices) { link in
-            if isHere, isPairing || link.phones.isEmpty {
-                VStack(spacing: Space.medium) {
-                    PairCode().padding(.vertical, Space.large)
-                    if !link.phones.isEmpty { GlassButton(say("닫기"), size: .small) { isPairing = false }.keyboardShortcut(.cancelAction) }
-                }
-            }
-            if !link.phones.isEmpty {
-                SettingGroup(say("이어진 기기"), hint: isHere ? nil : say("새 기기는 컴퓨터의 plop 에서 이어요")) {
-                    ForEach(link.phones) { PhoneLine(phone: $0, isHere: isHere) }
-                } tail: {
-                    if isHere, !isPairing { GlassButton(say("폰 잇기"), .plus, size: .small) { isPairing = true } }
-                }
-                .here("phones.list")
-            }
-            if isHere { road(link) }
+        SettingPage(Place.Setting.phones.title) {
+            #if os(iOS)
             SettingGroup {
-                Row(say("알림"), sub: say("무엇을 언제 폰으로 알릴지 정해요"), opens: true, action: { go(.settings(.notice)) })
-                if isHere, link.phones.contains(where: \.hasNotice) {
-                    Row(say("시험 알림 보내기"), action: { plop.testPush() })
+                Row(say("이 Mac"), sub: plop.reach == .away ? say("닿지 않아요") : nil) { EmptyView() } tail: {
+                    Text(plop.gear.machine.value?.name ?? plop.name).type(.sub).foregroundStyle(Tone.faint)
                 }
             }
+            GearLoaded(plop.gear.devices) { link in PhoneGroup(all: link.phones) }
+            #else
+            GearLoaded(plop.settings.phones) { link in
+                PairGroup(link: link)
+                Road(link: link)
+            }
+            #endif
+            PeerGroup()
+            SettingFold(holding: ["computers.add"]) {
+                SettingGroup { Row(say("알림"), sub: say("무엇을 언제 폰으로 알릴지 정해요"), opens: true, action: { go(.settings(.notice)) }) }
+                AddPeer()
+            }
+        }
+        .task { await plop.gear.machine.watch() }
+    }
+}
+
+// MARK: - 이 컴퓨터에 이은 기기
+
+private struct PhoneGroup: View {
+    let all: [Phones.Phone]
+
+    var body: some View {
+        if !all.isEmpty {
+            SettingGroup(say("연결된 기기"), hint: Taste.isMac ? nil : say("새 기기 연결은 Mac 의 plop 설정 > Mac > 기기에서 해요.")) {
+                ForEach(all) { PhoneLine(phone: $0) }
+            }
+            .here("phones.list")
+        }
+    }
+}
+
+private struct PhoneLine: View {
+    let phone: Phones.Phone
+    @State private var isAsking = false
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Row(phone.name, sub: line) { EmptyView() } tail: {
+            if !phone.isMe { GlassButton(say("끊기"), size: .small) { isAsking = true }.accessibilityLabel(say("\(phone.name) 끊기")) }
+        }
+        .confirm($isAsking, say("다시 쓰려면 Mac 에서 QR 로 새로 연결해요."), yes: say("끊기")) {
+            #if os(macOS)
+            plop.forget(phone: phone.id)
+            #else
+            plop.forget(device: phone.id)
+            #endif
         }
     }
 
-    @ViewBuilder private func road(_ link: Phones) -> some View {
+    private var line: String {
+        if phone.isMe { return say("이 아이폰") }
+        if !phone.ways.isEmpty { return phone.ways.contains(.near) ? say("지금 같은 Wi-Fi") : say("지금 집 밖") }
+        guard let seen = phone.seen else { return say("아직 닿지 않았어요") }
+        let minutes = Int(Date.now.timeIntervalSince(seen) / 60)
+        if minutes < 1 { return say("방금 닿았어요") }
+        if minutes < 60 { return say("\(minutes)분 전에 닿았어요") }
+        if minutes < 24 * 60 { return say("\(minutes / 60)시간 전에 닿았어요") }
+        return say("\(seen.formatted(.dateTime.month(.wide).day()))에 닿았어요")
+    }
+}
+
+#if os(macOS)
+/// 폰을 잇는 QR 과 이어 둔 것들. 잇는 것은 컴퓨터 앞에서만 한다.
+private struct PairGroup: View {
+    let link: Phones
+    @State private var isPairing = false
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        if isPairing || link.phones.isEmpty {
+            VStack(spacing: Space.medium) {
+                PairCode().padding(.vertical, Space.large)
+                if !link.phones.isEmpty { GlassButton(say("닫기"), size: .small) { isPairing = false }.keyboardShortcut(.cancelAction) }
+            }
+        } else {
+            PhoneGroup(all: link.phones)
+            SettingGroup {
+                Row(say("새 기기 연결"), .plus, action: { isPairing = true })
+                if link.phones.contains(where: \.hasNotice) { Row(say("시험 알림 보내기"), .bell, action: { plop.testPush() }) }
+            }
+        }
+    }
+}
+
+private struct Road: View {
+    let link: Phones
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
         SettingGroup(say("이어지는 길"), hint: say("오가는 내용은 폰과 이 컴퓨터만 풀 수 있게 잠가서 보내요.")) {
             LongRow(say("집 밖에서도 잇기"), say("같은 Wi-Fi 가 아닐 때 중계 서버를 거쳐요")) {
                 Knob(say("집 밖에서도 잇기"), Binding { link.relay != .off } set: { plop.relay($0) })
@@ -94,78 +143,38 @@ private struct PhonesPart: View {
         .here("phones.road")
     }
 }
-
-private struct PhoneLine: View {
-    let phone: Phones.Phone
-    let isHere: Bool
-    @State private var isAsking = false
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        LongRow(phone.isMe ? say("\(phone.name) (이 기기)") : phone.name, line) {
-            if !phone.isMe { GlassButton(say("끊기"), size: .small) { isAsking = true }.accessibilityLabel(say("\(phone.name) 끊기")) }
-        }
-        .confirm($isAsking, say("다시 쓰려면 QR 로 새로 이어야 해요"), yes: say("끊기")) {
-            if isHere { plop.forget(phone: phone.id) } else { plop.forget(device: phone.id) }
-        }
-    }
-
-    private var line: String {
-        let way: String? = phone.ways.contains(.near) ? say("같은 Wi-Fi 로 이어짐") : phone.ways.contains(.far) ? say("인터넷으로 이어짐") : nil
-        let seen = way ?? phone.seen.map { say("\(Moment.ago($0)) 이어짐") }
-        return [seen, phone.hasNotice ? say("알림 받음") : say("알림 안 받음")].compactMap(\.self).joined(separator: " · ")
-    }
-}
+#endif
 
 // MARK: - 다른 컴퓨터의 plop
 
-private struct PeersPart: View {
-    @State private var problem: String?
+private struct PeerGroup: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        GearLoaded(plop.gear.peers) { all in
-            if !all.isEmpty {
-                SettingGroup(say("붙여 둔 컴퓨터"), hint: say("그 컴퓨터의 내 차례와 새 결과가 여기에도 보여요")) {
-                    ForEach(all) { PeerLine(peer: $0) }
-                }
-                .here("computers.list")
-                items
-            }
-            SettingGroup(say("컴퓨터 붙이기"), hint: say("붙일 컴퓨터의 plop 에서 설정, 기기, 폰 잇기를 열고 ‘주소 복사’를 눌러 여기에 붙여 넣어요.")) {
-                VStack(alignment: .leading, spacing: 0) {
-                    AddLine(say("복사한 주소"), yes: say("붙이기"), trying: { code in
-                        problem = await plop.add(peer: code)
-                        return problem == nil
-                    })
-                    if let problem { Hint(problem, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
-                }
-            }
-            .here("computers.add")
-        }
-    }
-
-    @ViewBuilder private var items: some View {
-        let all = plop.work.afar.value ?? []
-        if !all.isEmpty {
-            SettingGroup(say("그 컴퓨터의 소식")) {
-                ForEach(all) { item in
-                    Row(item.title, sub: "\(item.mac) · \(item.phase.name)")
-                }
+        if let all = plop.gear.peers.value, !all.isEmpty {
+            SettingGroup(say("다른 Mac")) { ForEach(all) { PeerLine(peer: $0) } }.here("computers.list")
+            let news = plop.work.afar.value ?? []
+            if !news.isEmpty {
+                SettingGroup(say("그 컴퓨터의 소식")) { ForEach(news) { Row($0.title, sub: "\($0.mac) · \($0.phase.name)") } }
             }
         }
-        Color.clear.frame(height: 0).task { await plop.work.afar.watch() }.accessibilityHidden(true)
+        Color.clear.frame(height: 0).accessibilityHidden(true)
+            .task { await plop.gear.peers.watch() }
+            .task { await plop.work.afar.watch() }
+            .onAppear { plop.gear.peers.expire() }
     }
 }
 
 private struct PeerLine: View {
     let peer: Peer
+    @State private var isAsking = false
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        LongRow(peer.name, line) {
-            GlassButton(say("떼기"), size: .small) { plop.forget(peer: peer.name) }.accessibilityLabel(say("\(peer.name) 떼기"))
+        Row(peer.name, sub: line) { EmptyView() } tail: {
+            GlassButton(say("떼기"), size: .small) { isAsking = true }.accessibilityLabel(say("\(peer.name) 떼기"))
         }
+        .confirm($isAsking, say("그 Mac 에 맡긴 일은 그 Mac 에 그대로 있어요."), yes: say("떼기")) { plop.forget(peer: peer.name) }
     }
 
     private var line: String {
@@ -175,15 +184,33 @@ private struct PeerLine: View {
     }
 }
 
+private struct AddPeer: View {
+    @State private var problem: String?
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        SettingGroup(say("다른 컴퓨터 붙이기"), hint: problem ?? say("붙일 컴퓨터의 plop 에서 설정, Mac, 기기를 열고 ‘주소 복사’를 눌러 여기에 붙여 넣어요.")) {
+            AddLine(say("복사한 주소"), yes: say("붙이기"), trying: { code in
+                problem = await plop.add(peer: code)
+                return problem == nil
+            })
+        }
+        .here("computers.add")
+    }
+}
+
 nonisolated extension SettingItem {
     static var phones: [SettingItem] {
         #if os(iOS)
-        let own = [SettingItem(.phones, at: "mine.check", say("연결 점검"), say("안 이어져요 끊김 와이파이 인터넷 중계"))]
+        let own = [
+            SettingItem(.phones, at: "/check", say("연결 점검"), say("안 이어져요 끊김 와이파이 인터넷 중계")),
+            SettingItem(.phones, at: "/mine", say("Mac 연결"), say("연결 끊기 다른 컴퓨터 이름 바꾸기 개인정보")),
+        ]
         #else
         let own = [SettingItem(.phones, at: "phones.road", say("집 밖에서도 잇기"), say("중계 바깥 인터넷 와이파이 연결 상태 저절로 자동 연결 iCloud 키체인"))]
         #endif
         return own + [
-            SettingItem(.phones, at: "phones.list", say("이어진 기기"), say("아이폰 아이패드 폰 QR 짝짓기 끊기")),
+            SettingItem(.phones, at: "phones.list", say("연결된 기기"), say("아이폰 아이패드 폰 QR 짝짓기 끊기")),
             SettingItem(.phones, at: "computers.add", say("다른 컴퓨터 붙이기"), say("윈도우 PC 맥 여러 대 두 대")),
         ]
     }

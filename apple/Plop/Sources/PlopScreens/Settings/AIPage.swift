@@ -3,27 +3,110 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 이어 둔 AI 와 누가 무엇을 맡는지. `at` 이 "engine.claude" 면 그 AI 하나의 쪽이다.
+/// 플롭이 쓰는 계정과, 어느 AI 에게 어떻게 맡길지. 한 겹 아래 쪽은 `at` 이 "/" 로 시작한다.
 struct AIPage: View {
-    enum Part: String { case list, roles }
     @Environment(\.settingAt) private var at
+
+    var body: some View {
+        switch at {
+        case "/add"?: AddAccountPage(ai: nil)
+        case "/engines"?: EnginesPage()
+        case let at? where at.hasPrefix("/add/"): AddAccountPage(ai: AI(engine: String(at.dropFirst(5))))
+        case let at? where at.hasPrefix("/engines/"): EnginePage(id: String(at.dropFirst(9)))
+        case let at? where at.hasPrefix("/role/"): if let role = Engines.Role(rawValue: String(at.dropFirst(6))) { RolePage(role: role) }
+        default: AIHome()
+        }
+    }
+
+    static func place(of engine: String) -> Place { .settings(.ai, at: "/engines/\(engine)") }
+}
+
+private struct AIHome: View {
+    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
-        if let engine = at.flatMap(Self.engine) {
-            EnginePage(id: engine).environment(\.leave, Leave { go(.settings(.ai)) })
-        } else {
-            SettingParts(say("AI"), [Choice(Part.list, say("쓸 AI")), Choice(.roles, say("역할"))]) { part in
-                switch part {
-                case .list: AIList()
-                case .roles: AIRoles()
-                }
+        SettingPage(Place.Setting.ai.title) {
+            head
+            SettingLoaded(plop.settings.accounts) { AccountGroup(accounts: $0) }
+            #if os(macOS)
+            GoogleGroup()
+            #endif
+            SettingLoaded(plop.settings.engines) { engines in
+                choosing(engines)
+                SettingGroup(say("쓸 AI")) { ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { FamilyRow(family: $0) } }.here("list")
+                SettingFold(holding: ["roles", "list.find", "list.address"]) { more(engines) }
+            }
+        }
+        .task { await plop.settings.accounts.watch() }
+        .task { await plop.settings.otherAIs.watch() }
+    }
+
+    private var head: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(say("계정")).type(.value, .semibold).foregroundStyle(Tone.strong)
+                Text(say("플롭이 일할 때 쓰는 계정이에요.")).type(.sub).foregroundStyle(Tone.faint)
+            }
+            Spacer(minLength: Space.medium)
+            GlassButton(say("계정 추가"), nil, .main, size: .small) { go(.settings(.ai, at: "/add")) }
+        }
+        .padding(.top, pick(0, 6))
+    }
+
+    private func choosing(_ engines: Engines) -> some View {
+        SettingGroup {
+            ValueRow(
+                say("고르는 법"), Binding { engines.choosing } set: { plop.set(choosing: $0) },
+                [Choice(.best, say("가장 잘할 AI")), Choice(.order, say("정한 순서"))]
+            )
+            .here("roles.choosing")
+            if engines.choosing == .best {
+                ValueRow(
+                    say("한도 아끼기"), Binding { engines.saving } set: { plop.set(saving: $0) },
+                    [Choice(.quality, say("끔")), Choice(.balance, say("균형")), Choice(.save, say("많이"))]
+                )
+                .here("roles.saving")
             }
         }
     }
 
-    private static func engine(_ at: String) -> String? { at.hasPrefix("engine.") ? String(at.dropFirst(7)) : nil }
-    static func place(of engine: String) -> Place { .settings(.ai, at: "engine.\(engine)") }
+    @ViewBuilder private func more(_ engines: Engines) -> some View {
+        SettingGroup {
+            ForEach([Engines.Role.work, .talk, .plan], id: \.self) { role in
+                let first = engines.roles[role]?.first.flatMap { seat in engines.all.first { $0.id == seat.engine } }
+                Row(role.name, opens: true, action: { go(.settings(.ai, at: "/role/\(role.rawValue)")) }) { EmptyView() } tail: {
+                    if let first {
+                        HStack(spacing: 6) {
+                            EngineDot(first.ai.dot, side: 8).accessibilityHidden(true)
+                            Text(first.name).type(.value).foregroundStyle(Tone.muted)
+                        }
+                    }
+                }
+            }
+        }
+        .here("roles")
+        SettingGroup {
+            Row(say("모델과 점검"), opens: true, action: { go(.settings(.ai, at: "/engines")) })
+            Row(say("AI 새로 찾기"), action: {
+                plop.findAIs()
+                Task { await plop.refreshAccounts() }
+            })
+            .here("list.find")
+        }
+        if let found = plop.settings.otherAIs.value, !found.isEmpty { OtherAIs(all: found) }
+        if plop.settings.depth == .pro { AddAddress() }
+    }
+}
+
+nonisolated extension Engines.Role {
+    var name: String {
+        switch self {
+        case .work: say("일하기")
+        case .talk: say("답하기")
+        case .plan: say("나누기")
+        }
+    }
 }
 
 /// 같은 AI 의 계정들을 한 줄로 모은 것.
@@ -57,55 +140,52 @@ struct Family: Identifiable {
 
 // MARK: - 쓸 AI
 
-private struct AIList: View {
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        SettingLoaded(plop.settings.engines) { engines in
-            SettingGroup(say("이어 둔 AI"), icons: true) {
-                ForEach(Family.all(engines, plop.settings.accounts.value ?? [])) { FamilyRow(family: $0) }
-            } tail: {
-                GlassButton(say("새로 찾기"), .search, size: .small) { plop.findAIs() }
-            }
-            .here("list.find")
-            if let more = plop.settings.otherAIs.value, !more.isEmpty { OtherAIs(all: more) }
-            if plop.settings.depth == .pro { AddAddress() }
-        }
-        .task { await plop.settings.accounts.watch() }
-        .task { await plop.settings.otherAIs.watch() }
-    }
-}
-
+/// 켜고 끄는 줄. 이어지지 않았으면 이을 단추.
 private struct FamilyRow: View {
     let family: Family
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
+    /// 방금 이 기기에서 눌러 컴퓨터에 창이 열렸다.
+    @State private var isPressed = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Row(family.engine.name, sub: family.line, action: open) { EngineDot(family.engine.ai.dot).frame(width: Mark.slot).accessibilityHidden(true) } tail: { EmptyView() }
-            control
-            Button(action: open) {
-                Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace)
-                    .padding(.leading, Space.medium).padding(.trailing, Space.row).frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
+        let engine = family.engine
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    EngineDot(engine.ai.dot, side: 8).accessibilityHidden(true)
+                    Text(engine.name).type(.row).foregroundStyle(engine.link == .ready ? Tone.text : Tone.faint)
+                }
+                if let line { Text(line).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).padding(.leading, 18) }
             }
-            .buttonStyle(.plain)
-            .accessibilityHidden(true)
+            Spacer(minLength: 8)
+            control
         }
+        .padding(.horizontal, Space.row)
+        .frame(minHeight: line == nil ? 44 : 60)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var line: String? {
+        if family.engine.isBusy, isPressed, !Taste.isMac { return say("Mac 에서 창이 열려요") }
+        if let until = family.engine.restsUntil { return say("사용량을 다 썼어요 · \(Moment.next(until))") }
+        return family.engine.link == .ready ? family.engine.whyOff : nil
     }
 
     @ViewBuilder private var control: some View {
-        if family.engine.isBusy {
+        let engine = family.engine
+        if engine.isBusy {
             PlopDesign.Mark.running
-        } else if family.engine.link == .ready {
-            Knob(say("\(family.engine.name) 쓰기"), Binding { family.isOn } set: { plop.set(engines: family.ids, on: $0) })
-        } else if let fix = family.engine.fix, let label = family.engine.fixLabel {
-            GlassButton(label, size: .small) { plop.connect(engine: family.engine.id, fix) }
+        } else if engine.link == .ready {
+            Knob(say("\(engine.name) 쓰기"), Binding { family.isOn } set: { plop.set(engines: family.ids, on: $0) })
+        } else if let fix = engine.fix, let label = engine.fixLabel {
+            GlassButton(label, size: .small) {
+                isPressed = true
+                plop.connect(engine: engine.id, fix)
+            }
+        } else {
+            Text(say("연결 안 됨")).type(.sub).foregroundStyle(Tone.trace)
         }
     }
-
-    private func open() { go(AIPage.place(of: family.id)) }
 }
 
 private struct OtherAIs: View {
@@ -171,13 +251,14 @@ nonisolated extension SettingItem {
     static var ai: [SettingItem] {
         [
             SettingItem(.ai, at: "list", say("쓸 AI"), say("클로드 코덱스 제미나이 챗GPT 연결 로그인 켜기 끄기")),
-            SettingItem(.ai, at: "list.find", say("새로 찾기"), say("설치 자동 찾기 로컬 내 컴퓨터 AI")),
-            SettingItem(.ai, at: "engine.claude", say("Claude 계정"), say("여러 계정 로그인 전환 구독 모델")),
-            SettingItem(.ai, at: "engine.codex", say("Codex 계정"), say("ChatGPT 챗GPT 로그인 전환 모델")),
-            SettingItem(.ai, at: "engine.gemini", say("Gemini 계정"), say("구글 제미나이 로그인 API 키 모델")),
-            SettingItem(.ai, at: "roles", say("역할"), say("분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: "/add", say("계정 추가"), say("여러 계정 로그인 구독 API 키 구글")),
             SettingItem(.ai, at: "roles.choosing", say("고르는 법"), say("알아서 가장 잘할 AI 정한 순서")),
-            SettingItem(.ai, at: "roles.saving", say("사용량 아끼기"), say("한도 절약 균형")),
+            SettingItem(.ai, at: "roles.saving", say("한도 아끼기"), say("사용량 절약 균형")),
+            SettingItem(.ai, at: "/role/work", say("일하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: "/role/talk", say("답하기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: "/role/plan", say("나누기"), say("역할 분배 순서 차례 누가 맡기 모델 노력")),
+            SettingItem(.ai, at: "/engines", say("모델과 점검"), say("모델 이름 더하기 안 될 때 살펴보기")),
+            SettingItem(.ai, at: "list.find", say("AI 새로 찾기"), say("설치 자동 찾기 로컬 내 컴퓨터 AI")),
         ]
     }
 }

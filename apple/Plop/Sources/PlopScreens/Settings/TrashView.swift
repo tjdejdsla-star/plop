@@ -11,26 +11,22 @@ public struct TrashView: View {
     public init() {}
 
     public var body: some View {
+        let isEmpty = plop.threads.trash.value?.rows.isEmpty == true
         SettingsFrame(.trash) {
-            SettingPage(say("최근 삭제된 항목")) {
+            SettingPage(say("최근 삭제된 항목"), lead: isEmpty ? say("최근 삭제된 항목이 없어요.") : nil) {
                 GearLoaded(plop.threads.trash) { trash in
-                    if trash.rows.isEmpty {
-                        Blank(say("지운 것이 없어요"), .trash, sub: say("지운 것은 30일 동안 여기 남아 있어요."))
-                    } else {
-                        empty(trash.rows.count)
-                        ForEach(TrashPile.all(trash.rows)) { TrashGroup(pile: $0) }
+                    ForEach(TrashPile.all(trash.rows)) { TrashGroup(pile: $0) }
+                    SettingHint(say("삭제한 스레드와 프로젝트, 메모, 내 기능은 30일 뒤 사라져요."))
+                    if !trash.rows.isEmpty {
+                        SettingFold {
+                            SettingGroup {
+                                Row(say("모두 비우기"), action: { isAsking = true })
+                                    .confirm($isAsking, say("모두 비우면 되돌릴 수 없어요"), yes: say("비우기")) { plop.emptyTrash() }
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-
-    private func empty(_ count: Int) -> some View {
-        SettingGroup {
-            LongRow(say("30일이 지나면 저절로 사라져요"), say("\(count)개가 있어요")) {
-                GlassButton(say("모두 비우기"), size: .small) { isAsking = true }
-            }
-            .confirm($isAsking, say("모두 비우면 되돌릴 수 없어요"), yes: say("비우기")) { plop.emptyTrash() }
         }
     }
 }
@@ -64,7 +60,7 @@ private struct TrashGroup: View {
     @State private var shown = 30
 
     var body: some View {
-        SettingGroup(pile.title) {
+        SettingGroup(pile.title, icons: true) {
             ForEach(pile.rows.prefix(shown)) { TrashLine(row: $0) }
             if pile.rows.count > shown {
                 Row(say("\(pile.rows.count - shown)개 더 보기"), action: { shown += 60 })
@@ -73,18 +69,31 @@ private struct TrashGroup: View {
     }
 }
 
+/// 누르면 그 자리에서 되돌릴지 묻는다. 완전히 지우기는 길게 눌러서 연다.
 private struct TrashLine: View {
     let row: Trash.Row
     @Environment(Plop.self) private var plop
+    @State private var isAsking = false
 
     var body: some View {
-        LongRow(row.title, line) {
-            HStack(spacing: Space.tight) {
-                GlassButton(say("되살리기"), size: .small) { plop.restore(row) }.accessibilityLabel(say("\(row.title) 되살리기"))
-                RowMenu(say("\(row.title) 더 보기")) {
-                    [[MenuItem(say("완전히 지우기"), .trash, again: say("되돌릴 수 없어요")) { plop.erase(row) }]]
-                }
+        Row(row.title, icon, sub: line, action: { isAsking = true })
+            .confirm($isAsking, isOwn ? say("되살릴까요?") : say("복구할까요?"), yes: isOwn ? say("되살리기") : say("복구")) { plop.restore(row) }
+            .heldMenu {
+                [
+                    [MenuItem(isOwn ? say("되살리기") : say("복구"), .undo) { plop.restore(row) }],
+                    [MenuItem(say("완전히 지우기"), .trash, again: say("되살릴 수 없어요")) { plop.erase(row) }],
+                ]
             }
+    }
+
+    private var isOwn: Bool { row.kind == .memo || row.kind == .addon }
+
+    private var icon: Icon {
+        switch row.kind {
+        case .project: .project
+        case .thread: .reply
+        case .memo: .memo
+        case .addon: .puzzle
         }
     }
 
