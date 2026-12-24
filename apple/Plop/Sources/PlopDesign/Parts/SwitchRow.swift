@@ -51,12 +51,12 @@ struct KnobFace: View {
     var body: some View {
         let height: CGFloat = pick(20, 28), width: CGFloat = pick(36, 46), room: CGFloat = pick(2, 3)
         Capsule()
-            .fill(on ? Tone.strong : Tone.deep)
+            .fill(on ? pick(Tone.text, Tone.strong) : Tone.deep)
             .frame(width: width, height: height)
             .overlay(alignment: on ? .trailing : .leading) {
                 Circle()
                     .fill(on ? Tone.inverse : Color.white)
-                    .shadow(color: .black.opacity(0.25), radius: pick(1, 2), y: pick(0.5, 1))
+                    .shadow(color: .black.opacity(pick(0.18, 0.25)), radius: pick(1, 2), y: pick(0.5, 1))
                     .frame(width: height - room * 2, height: height - room * 2)
                     .padding(room)
             }

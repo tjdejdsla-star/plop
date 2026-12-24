@@ -96,7 +96,11 @@ nonisolated extension Place {
     }
 
     /// 목록에서 고른 것으로 보일 줄.
-    var settingRoot: Place { settingParent?.settingRoot ?? self }
+    var settingRoot: Place {
+        if let settingParent { return settingParent.settingRoot }
+        if case .settings(let page?, _) = self { return .settings(page) }
+        return self
+    }
 
     var settingTitle: String {
         switch self {

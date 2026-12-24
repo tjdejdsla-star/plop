@@ -26,7 +26,13 @@ struct SettingPage<Content: View, Tail: View>: View {
     var body: some View {
         #if os(macOS)
         SettingScroll(lead: lead) {
-            VStack(alignment: .leading, spacing: 0) { head; VStack(alignment: .leading, spacing: SettingGap.between) { content } }
+            VStack(alignment: .leading, spacing: 0) {
+                head
+                VStack(alignment: .leading, spacing: SettingGap.between) {
+                    if let lead { Text(lead).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2) }
+                    content
+                }
+            }
         }
         #else
         Leaf(title, back: back, width: Extent.reading) { SettingScroll(lead: lead) { content } } tail: { tail }
@@ -55,7 +61,6 @@ struct SettingPage<Content: View, Tail: View>: View {
                 Spacer(minLength: 0)
                 tail
             }
-            if let lead { Text(lead).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 10)
@@ -92,6 +97,7 @@ private struct SettingScroll<Content: View>: View {
                 .padding(.bottom, pick(36, 40))
                 .frame(maxWidth: .infinity)
             }
+            .background { if isMac { Tone.card } }
             .livelyScroll()
             .scrollDismissesKeyboard(.interactively)
             .lifts()
@@ -114,17 +120,19 @@ struct SettingGroup<Content: View, Tail: View>: View {
     private let title: String?
     private let hint: String?
     private let icons: Bool
+    private let isLined: Bool
     private let content: Content
     private let tail: Tail
 
     /// `icons` 는 줄마다 앞에 그림이나 표시가 있을 때. `tail` 은 이름 오른쪽의 작은 글이나 단추.
     init(
-        _ title: String? = nil, hint: String? = nil, icons: Bool = false,
+        _ title: String? = nil, hint: String? = nil, icons: Bool = false, isLined: Bool = true,
         @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
         self.title = title
         self.hint = hint
         self.icons = icons
+        self.isLined = isLined
         self.content = content()
         self.tail = tail()
     }
@@ -132,7 +140,7 @@ struct SettingGroup<Content: View, Tail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title { SettingHead(title) { tail } }
-            Rows(icons: icons) { content }
+            Rows(icons: icons, isLined: isLined) { content }
             if let hint, !hint.isEmpty { SettingHint(hint) }
         }
         .padding(.top, title == nil ? SettingGap.plain : 0)
@@ -156,6 +164,7 @@ struct SettingHead<Tail: View>: View {
             Spacer(minLength: 0)
             tail
         }
+        .frame(height: 16)
         .padding(.horizontal, 2)
         .padding(.bottom, Space.small)
         #else

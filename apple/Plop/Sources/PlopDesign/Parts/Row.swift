@@ -60,7 +60,7 @@ public struct Row<Lead: View, Tail: View>: View {
             if opens { Glyph(.next, pick(10, 13), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
-        .padding(.vertical, room.lines > 1 ? pick(10, 8) : 6)
+        .padding(.vertical, room.lines > 1 && !(isMac && sub == nil) ? pick(10, 8) : 6)
         .frame(minHeight: sub == nil ? room.height : room.tall)
         .contentShape(Rectangle())
     }
@@ -212,7 +212,14 @@ extension EnvironmentValues {
     @Entry var rowDot: Engine?
 }
 
+extension ContainerValues {
+    @Entry var rowLine: CGFloat?
+}
+
 public extension View {
+    /// `Rows` 안에서 이 줄 아래의 선이 시작할 자리.
+    func rowLine(from: CGFloat) -> some View { containerValue(\.rowLine, from) }
+
     /// 안의 줄을 낮고 촘촘하게. Mac 의 프로젝트 나무와 작은 메뉴에 쓴다.
     func denseRows() -> some View { environment(\.rowRoom, .dense) }
 
@@ -232,11 +239,13 @@ public extension View {
 /// Mac 은 테두리 상자 하나에 담고, 아이폰은 종이에 바로 놓아 선이 글에서 시작해 화면 끝까지 간다.
 public struct Rows<Content: View>: View {
     private let inset: CGFloat
+    private let isLined: Bool
     private let content: Content
 
     /// icons 가 참이면 선이 그림을 지나 글이 시작하는 자리에서 시작한다.
-    public init(icons: Bool = false, @ViewBuilder content: () -> Content) {
+    public init(icons: Bool = false, isLined: Bool = true, @ViewBuilder content: () -> Content) {
         let room = RowRoom.card
+        self.isLined = isLined
         inset = isMac ? 0 : room.side + (icons ? Mark.slot + room.gap : 0)
         self.content = content()
     }
@@ -246,14 +255,16 @@ public struct Rows<Content: View>: View {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
                     row
-                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, pick(0, -Space.side)).padding(.bottom, -1) }
+                    if isLined, row.id != rows.last?.id {
+                        Hairline(from: row.containerValues.rowLine ?? inset, pick(Tone.rule, Tone.line)).padding(.trailing, pick(0, -Space.side)).padding(.bottom, -1)
+                    }
                 }
             }
         }
         .environment(\.rowRoom, .card)
         #if os(macOS)
         .clipShape(box)
-        .overlay { box.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+        .overlay { box.strokeBorder(Tone.rule, lineWidth: 1).allowsHitTesting(false) }
         .environment(\.glassRoom, .card)
         #endif
     }

@@ -378,5 +378,45 @@
   "켜고 끄기": "Turn on and off",
   "설정 닫기": "Close settings",
   "찾은 것이 없어요": "Nothing found",
-  "최근 7일 끝난 일": "Finished in the last 7 days"
+  "최근 7일 끝난 일": "Finished in the last 7 days",
+  "키는 AI 에게 보이지 않아요. plop 이 대신 붙여요.": "AI never sees the key. plop adds it for you.",
+  "모두 거두기": "Revoke all",
+  "거두기": "Revoke",
+  "모두 거둘까요? 다음부터 다시 물어요.": "Revoke all? plop will ask again from now on.",
+  "오늘 %@": "Today %@",
+  "꺼져 있어요": "Turned off",
+  "일 %lld개 하는 중": {
+    "one": "Running %lld job",
+    "other": "Running %lld jobs"
+  },
+  "%lld일 남음": {
+    "one": "%lld day left",
+    "other": "%lld days left"
+  },
+  "지금은 닿는 길이 없어요": "Nothing can reach it right now",
+  "같은 Wi-Fi 에서만 닿아요": "Reachable only on the same Wi-Fi",
+  "지금 중계에 닿지 않아요": "Can't reach the relay right now",
+  "화면 보기": "View screen",
+  "%@ 화면 보기": "View screen from %@",
+  "폰에서 Mac 화면 보기": "View this Mac from your phone",
+  "화면 공유가 켜져 있어요": "Screen Sharing is on",
+  "폰 plop 의 Mac 화면 보기로 이 Mac 을 보고 조종해요.": "See and control this Mac from plop on your phone.",
+  "Mac 에서 시스템 설정 > 일반 > 공유를 열고 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 돼요.": "Open System Settings > General > Sharing and turn on Screen Sharing. You only need to do this once.",
+  "밖에서 볼 때": "When you're away",
+  "Tailscale 없이 plop 중계로도 열려요.": "Also opens through plop's relay, without Tailscale.",
+  "폰과 이 Mac 에 Tailscale 을 깔고 같은 계정으로 로그인해 주세요. 무료 요금제는 개인용이에요.": "Install Tailscale on your phone and this Mac, then sign in with the same account. The free plan is for personal use.",
+  "Tailscale 만": "Tailscale only",
+  "중계도 허용": "Allow relay too",
+  "다른 Mac 붙이기": "Add another Mac",
+  "다른 Mac 의 연결 QR 글(plop://pair#…)": "Text of the other Mac's QR (plop://pair#…)",
+  "아이폰 plop 에서 이 QR 을 찍어 주세요": "Scan this QR in plop on your iPhone",
+  "%lld분 남았어요": {
+    "one": "%lld minute left",
+    "other": "%lld minutes left"
+  },
+  "QR 은 열쇠와 같아요. 남에게 보이지 마세요.": "This QR is like a key. Don't show it to anyone.",
+  "알림, AI·계정, 권한, Mac 설정은 Mac을 연결하면 보여요.": "Notifications, AI and accounts, permissions, and Mac settings appear once you connect a Mac.",
+  "둘러보기 종료 · Mac 연결": "End tour · Connect a Mac",
+  "예시 작업은 이 기기에서만 볼 수 있어요.": "Example work is only on this device.",
+  "둘러보기 종료": "End tour"
 }

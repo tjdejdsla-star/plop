@@ -14,7 +14,7 @@ struct MacHome: View {
     var body: some View {
         SettingLoaded(plop.settings.access) { access in
             SettingGroup(say("권한")) {
-                DoorRow(access.pressName ?? say("손쉬운 사용"), say("앱을 대신 누르고 글자를 넣어요"), isOn: access.canPress, .accessibility)
+                DoorRow(say("손쉬운 사용"), say("앱을 대신 누르고 글자를 넣어요"), isOn: access.canPress, .accessibility)
                 DoorRow(say("화면 기록"), say("화면을 보고 확인해요"), isOn: access.canSee, .screen)
                 DoorRow(say("자동화"), say("Finder·메모·캘린더를 다뤄요"), isOn: nil, .automation)
                 DoorRow(say("파일 및 폴더"), say("문서와 다운로드를 읽어요"), isOn: access.canRead, .files)

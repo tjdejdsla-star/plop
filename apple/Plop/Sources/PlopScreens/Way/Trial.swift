@@ -19,7 +19,7 @@ import PlopStore
 ///     -more YES           서랍의 "더 보기"를 펼친 채로
 ///     -typing YES         첫 화면을 글을 쓰는 모습으로
 ///     -tell YES           첫 화면의 물방울이 마지막 답을 누르지 않아도 내쉰다
-///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
+///     -start scan|fail|first|notice|tour|missing   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
     public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }

@@ -42,16 +42,16 @@ private struct DiskRow: View {
     let storage: Storage
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: pick(8, 10)) {
             HStack(alignment: .firstTextBaseline) {
                 Text(say("디스크")).type(.row, pick(.medium, .regular)).foregroundStyle(Tone.text)
                 Spacer(minLength: Space.small)
-                Text(say("\(storage.free.asSize) 남음")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint)).monospacedDigit()
+                Text(say("\(storage.free.asDisk) 남음")).type(pick(.sub, .value)).foregroundStyle(pick(Tone.muted, Tone.faint)).monospacedDigit()
             }
             ShareBar(storage.used)
         }
         .padding(.horizontal, Space.row)
-        .padding(.vertical, pick(14, 15))
+        .padding(.vertical, pick(13, 15))
         .accessibilityElement(children: .combine)
         .accessibilityValue(storage.used.formatted(.percent.precision(.fractionLength(0))))
     }
