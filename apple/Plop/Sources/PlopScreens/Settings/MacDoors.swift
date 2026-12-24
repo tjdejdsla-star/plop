@@ -30,6 +30,11 @@ struct MacDoors: View {
     private static let disk = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 }
 
+extension EnvironmentValues {
+    /// 켜졌는지 알아냈는지. 그 전에는 줄의 오른쪽을 비워 둔다.
+    @Entry var isDoorKnown = true
+}
+
 struct DoorRow: View {
     let title: String
     let about: String
@@ -38,6 +43,7 @@ struct DoorRow: View {
     let door: Access.Door
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.isDoorKnown) private var isKnown
 
     init(_ title: String, _ about: String, isOn: Bool?, _ door: Access.Door) {
         self.title = title
@@ -47,22 +53,24 @@ struct DoorRow: View {
     }
 
     var body: some View {
-        Row(title, sub: about) { EmptyView() } tail: {
-            if isOn == true {
-                HStack(spacing: 6) {
-                    Glyph(.check, 11, .semibold)
-                    Text(say("켜짐")).type(.sub)
-                }
-                .foregroundStyle(Tone.faint)
-            } else {
-                let act = isOn == nil ? say("열기") : say("켜기")
-                GlassButton(act, nil, isOn == nil ? .plain : .main, size: .small, action: open).accessibilityLabel("\(title), \(act)")
-            }
-        }
+        Row(title, sub: about) { EmptyView() } tail: { if isKnown { state } }
         .here(door.rawValue)
         #if os(macOS)
         .here(Self.on(door), words: say("켜졌어요"))
         #endif
+    }
+
+    @ViewBuilder private var state: some View {
+        if isOn == true {
+            HStack(spacing: 6) {
+                Glyph(.check, 11, .semibold)
+                Text(say("켜짐")).type(.sub)
+            }
+            .foregroundStyle(Tone.faint)
+        } else {
+            let act = isOn == nil ? say("열기") : say("켜기")
+            GlassButton(act, nil, isOn == nil ? .plain : .main, size: .small, action: open).accessibilityLabel("\(title), \(act)")
+        }
     }
 
     #if os(macOS)
