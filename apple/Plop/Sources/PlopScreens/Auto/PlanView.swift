@@ -49,7 +49,7 @@ private struct PlanAsk: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(say("어떤 기능이 있으면 좋을까요?")).type(.sub, .medium).foregroundStyle(Tone.faint).padding(.bottom, 8)
-            BookingWords(text: $text, isTyping: $isTyping, hint: say("예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘"), least: 57)
+            BookingWords(text: $text, isTyping: $isTyping, hint: say("예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘"), least: 57, isCard: true)
             if plan == nil || plan?.error != nil {
                 GlassButton(isAsking ? say("보내는 중") : say("plop 에게 짜 달라기"), nil, .main, size: .mid, wide: true, action: ask)
                     .disabled(!canAsk)
@@ -101,7 +101,7 @@ private struct PlanBody: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if let error = plan.error { Text(error).type(.value).foregroundStyle(Tone.muted).fixedSize(horizontal: false, vertical: true) }
-                if let line = plan.line { Text(line).tracking(-0.3).lineSpacing(4).type(.body, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true) }
+                if let line = plan.line { Text(line).tracking(-0.3).lineSpacing(4).type(.body, .medium).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, pick(0, 4)) }
                 facts
                 notes.padding(.top, 12)
                 if plan.isOver { over.padding(.top, 18) } else if !plan.acts.isEmpty { acts.padding(.top, 18) }

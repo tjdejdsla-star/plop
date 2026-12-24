@@ -166,7 +166,9 @@ private struct MemoReply: View {
             .padding(.horizontal, TalkSize.side)
             .padding(.vertical, TalkSize.answer)
             .waterPlate()
+            // 물의 테두리는 글 상자보다 조금 넓다
             .padding(.leading, -4)
+            .padding(.top, -3)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.trailing, Space.far)

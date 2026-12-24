@@ -35,7 +35,7 @@ public struct Field: View {
             .padding(.horizontal, pick(10, 14))
             .frame(minHeight: pick(32, isSearch ? 44 : 46))
             .background(isSearch ? Tone.fill : Tone.card, in: shape)
-            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: 1).opacity(typing || isSearch ? 0 : 1) }
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: 1).opacity((typing && isMac) || isSearch ? 0 : 1) }
             .focusRing(typing && !isSearch, shape)
             .contentShape(shape)
             .onTapGesture { typing = true }
@@ -93,11 +93,11 @@ struct ClearButton: View {
 }
 
 public extension View {
-    /// 글을 쓰거나 글쇠로 고르는 자리의 테두리. 무채색이고 크기를 바꾸지 않는다.
+    /// 글을 쓰거나 글쇠로 고르는 자리의 테두리. 무채색이고 크기를 바꾸지 않는다. 글쇠로 옮겨 다니는 Mac 에만 보인다.
     func focusRing<S: InsettableShape>(_ on: Bool, _ shape: S) -> some View {
         overlay {
             shape.inset(by: -1.5).stroke(Tone.strong.opacity(0.5), lineWidth: 1.5)
-                .opacity(on ? 1 : 0)
+                .opacity(on && isMac ? 1 : 0)
                 .animation(Move.small, value: on)
                 .allowsHitTesting(false)
         }

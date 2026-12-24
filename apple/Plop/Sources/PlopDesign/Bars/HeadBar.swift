@@ -50,7 +50,7 @@ private struct FootBar<Bar: View>: View {
             .handed(to: stand, on: ground)
             .clearsKeys()
             .frame(maxWidth: .infinity)
-            .background { Veil(edge: .bottom, own: ground) }
+            .background { Veil(edge: .bottom, own: ground).opacity(stand?.isHeld == true ? 0 : 1) }
             .standsLow()
     }
 }

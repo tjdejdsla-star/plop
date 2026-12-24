@@ -124,8 +124,18 @@ struct BookingWords: View {
     let hint: String
     /// 비어 있을 때의 높이. 그보다 길게 적으면 따라 자란다.
     var least: CGFloat = 0
+    /// 아이폰에서 기능을 부탁하는 칸은 카드처럼 둥글고 옅은 선을 두른다.
+    var isCard = false
 
     var body: some View {
+        if isCard, !isMac {
+            plate(RoundedRectangle(cornerRadius: 18, style: .continuous), Tone.line, 1)
+        } else {
+            plate(Bubble(), Tone.edge, pick(1, 0.67))
+        }
+    }
+
+    private func plate(_ shape: some InsettableShape, _ tone: Color, _ width: CGFloat) -> some View {
         Editor($text, hint, lines: 2...8, size: pick(nil, 16), gap: 4, focus: $isTyping)
             .frame(minHeight: least, alignment: .top)
             .padding(.horizontal, Space.card)
@@ -133,9 +143,9 @@ struct BookingWords: View {
             // 글보다 큰 칸의 빈 곳을 눌러도 글자판이 올라온다
             .contentShape(Rectangle())
             .onTapGesture { isTyping = true }
-            .background(Tone.card, in: .bubble)
-            .overlay { Bubble().strokeBorder(Tone.edge, lineWidth: pick(1, 0.67)).opacity(isTyping ? 0 : 1).allowsHitTesting(false) }
-            .focusRing(isTyping, Bubble())
+            .background(Tone.card, in: shape)
+            .overlay { shape.strokeBorder(tone, lineWidth: width).opacity(isMac && isTyping ? 0 : 1).allowsHitTesting(false) }
+            .focusRing(isTyping, shape)
     }
 }
 
