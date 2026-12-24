@@ -124,7 +124,7 @@ extension Studio {
     /// 보고 있는 프로젝트. 프로젝트가 없는 스레드면 nil.
     func project(_ plop: Plop) -> String? {
         switch scene.main {
-        case .room(let name): name
+        case .room(let name, _): name
         case .thread(let id, _): plop.threads.bench.value?.first { $0.id == id }?.project ?? plop.threads.open(id).chat?.project
         case .newThread(let project): project
         default: nil

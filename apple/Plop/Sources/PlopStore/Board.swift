@@ -11,6 +11,8 @@ import PlopData
     public private(set) var folded: Set<String>
     /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다. 프로젝트가 없는 줄은 빈 이름에 모인다.
     public private(set) var rooms: [String: [Bench]] = [:]
+    /// 프로젝트가 없는 줄.
+    public private(set) var loose: [Bench] = []
     /// 같은 프로젝트에 같은 이름이 또 있는 줄. 이름만으로는 가릴 수 없어 때를 함께 보인다.
     public private(set) var twins: Set<Int> = []
 
@@ -32,9 +34,16 @@ import PlopData
 
     private static let groupKey = "bench.group", orderKey = "bench.order", foldKey = "bench.folded"
 
+    /// 처음에 묶는 법. 아이폰은 상태마다 머리를 달고, Mac 은 좁은 칸이라 한 줄로 잇는다.
+    #if os(iOS)
+    private static let usual = Bench.Group.phase
+    #else
+    private static let usual = Bench.Group.none
+    #endif
+
     init(_ kept: UserDefaults = .standard) {
         self.kept = kept
-        group = kept.string(forKey: Self.groupKey).flatMap(Bench.Group.init) ?? .none
+        group = kept.string(forKey: Self.groupKey).flatMap(Bench.Group.init) ?? Self.usual
         order = kept.string(forKey: Self.orderKey).flatMap(Bench.Order.init) ?? .urgent
         folded = Set(kept.stringArray(forKey: Self.foldKey) ?? [])
     }
@@ -80,6 +89,8 @@ import PlopData
         }
         rooms = rooms.mapValues { $0.sorted(by: Bench.before) }
         if self.rooms != rooms { self.rooms = rooms }
+        let loose = rows.filter { $0.project == nil }.map(told).sorted(by: Bench.before)
+        if self.loose != loose { self.loose = loose }
         let twins = Set(seen.values.filter { $0.count > 1 }.joined())
         if self.twins != twins { self.twins = twins }
         layTree()

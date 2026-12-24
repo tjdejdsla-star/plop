@@ -91,9 +91,9 @@ struct TabStrip: View {
             [
                 MenuItem(say("프로젝트 대화 열기"), .talk) { studio.go(.room(name)) },
                 MenuItem(say("새 스레드"), .plus) { studio.go(.newThread(project: name)) },
-                MenuItem(say("스레드에 나눠 맡기기"), .steps) { studio.go(.room(name)); studio.roomPart = .hand },
-                MenuItem(say("프로젝트 메모"), .memo) { studio.go(.room(name)); studio.roomPart = .know },
-                MenuItem(say("프로젝트 관리"), .folder) { studio.go(.room(name)); studio.roomPart = .setup },
+                MenuItem(say("스레드에 나눠 맡기기"), .steps) { studio.go(.room(name, .hand)) },
+                MenuItem(say("프로젝트 메모"), .memo) { studio.go(.room(name, .know)) },
+                MenuItem(say("프로젝트 관리"), .folder) { studio.go(.room(name, .setup)) },
             ]
         }
         return [

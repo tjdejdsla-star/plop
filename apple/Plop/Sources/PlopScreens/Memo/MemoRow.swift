@@ -19,8 +19,7 @@ struct MemoRow: View {
             RowButton(chosen: hand.picked?.contains(memo.id) ?? (here == .memo(memo.id)), action: press) { face }
                 .heldMenu { menu }
                 .popup(hand.isOpen(on: memo.id)) { MemoPanel(memo: memo, deed: hand.deed(on: memo.id)) }
-                .slides(.leading) { pin }
-                .slides(.trailing) { put }
+                .slides(memo.title) { hand.picked == nil ? acts : [] }
         }
     }
 
@@ -53,21 +52,15 @@ struct MemoRow: View {
             + [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [memo.id] }]]
     }
 
-    private var pin: some View {
-        Button { plop.pin(memo: memo.id, !memo.isPinned) } label: {
-            Label(memo.isPinned ? say("고정 풀기") : say("고정"), systemImage: memo.isPinned ? "pin.slash" : "pin")
-        }
-        .tint(Color(white: 0.4))
-    }
-
-    @ViewBuilder private var put: some View {
-        Button { plop.delete(memos: [memo.id]) } label: { Label(say("삭제"), systemImage: "trash") }.tint(Color(white: 0.24))
+    private var acts: [SlideAct] {
+        var acts = [SlideAct(memo.isPinned ? say("고정 해제") : say("고정"), memo.isPinned ? .unpin : .pin) { plop.pin(memo: memo.id, !memo.isPinned) }]
+        if let url = memo.url { acts.append(SlideAct(say("원본"), .open) { open(url) }) }
         if memo.state == .folded {
-            Button { plop.press(memo: memo.id, .unfold) } label: { Label(say("다시 담기"), systemImage: "tray.and.arrow.up") }.tint(Color(white: 0.4))
+            acts.append(SlideAct(say("다시 담기"), .undo) { plop.press(memo: memo.id, .unfold) })
         } else if memo.state != .applied {
-            Button { plop.fold(memos: [memo.id]) } label: { Label(say("보관"), systemImage: "archivebox") }.tint(Color(white: 0.4))
+            acts.append(SlideAct(say("보관"), .archive) { plop.fold(memos: [memo.id]) })
         }
-        if let url = memo.url { Button { open(url) } label: { Label(say("원본"), systemImage: "arrow.up.right") }.tint(Color(white: 0.55)) }
+        return acts + [SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(memos: [memo.id]) }]
     }
 }
 

@@ -22,7 +22,7 @@ private extension Place {
         case .home: .home
         case .thread(let id, _): .thread(id)
         case .newThread(let project): .new(project: project)
-        case .room(let name): .room(name)
+        case .room(let name, _): .room(name)
         case .result(let id), .job(let id): .job(id)
         case .memo(let id): .memo(id)
         default: nil

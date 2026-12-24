@@ -22,10 +22,10 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case mic, stop = "stop.fill", pause = "pause.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
     case pin, unpin = "pin.slash", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
-    case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"
-    case copy = "doc.on.doc", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye"
+    case rename = "pencil", archive = "archivebox", unarchive = "tray.and.arrow.up", trash, shield = "own.shield", share = "square.and.arrow.up"
+    case copy = "doc.on.doc", reply = "text.bubble", answer = "arrowshape.turn.up.left", link, look = "eye", branch = "arrow.triangle.branch"
     // 결과의 종류
-    case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
+    case web = "macwindow", text = "doc.text", rich = "doc.richtext", plain = "doc.plaintext", file = "doc", tray
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar

@@ -81,7 +81,7 @@ import SwiftUI
     var canGoBack: Bool { over != nil || !past.isEmpty }
     var canGoAhead: Bool { !ahead.isEmpty }
     var thread: Int? { scene.main?.thread }
-    var room: String? { if case .room(let name) = scene.main { name } else { nil } }
+    var room: String? { if case .room(let name, _) = scene.main { name } else { nil } }
     /// 스레드나 방을 보고 있나. 그럴 때만 탭과 살펴보기가 있다.
     var isAtDesk: Bool { scene.main?.isDesk == true }
 
@@ -90,6 +90,10 @@ import SwiftUI
     /// 어디서 부르든 여기로 온다. 결과와 파일처럼 곁에 두고 볼 것은 살펴보기 칸에, 나머지는 하던 일 자리에 연다.
     func go(_ place: Place) {
         switch place {
+        case .room(let name, let part?):
+            // 방은 하나다. 어느 갈래를 보는지는 따로 쥔다
+            go(.room(name))
+            roomPart = RoomPart(part)
         case .search: over = .find
         case .settings, .trash, .pair, .help: over = .settings(place)
         case _ where place.isBeside:

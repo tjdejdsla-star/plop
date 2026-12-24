@@ -7,6 +7,17 @@ import SwiftUI
 /// Mac 의 방에서 펴 둔 갈래. 대화가 바탕이고 나머지는 "…" 메뉴에서 연다.
 public enum RoomPart: Sendable {
     case talk, hand, files, know, setup
+
+    /// 밖에서 갈래까지 짚어 연 방.
+    public init(_ part: Place.Part) {
+        self = switch part {
+        case .threads: .talk
+        case .hand: .hand
+        case .files: .files
+        case .know: .know
+        case .setup: .setup
+        }
+    }
 }
 
 public extension EnvironmentValues {

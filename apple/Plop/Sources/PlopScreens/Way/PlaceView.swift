@@ -28,7 +28,7 @@ public struct PlaceView: View {
     @ViewBuilder private var more: some View {
         switch place {
         case .projects: ProjectsView()
-        case .room(let name): RoomView(name)
+        case .room(let name, let part): RoomView(name, at: part)
         case .folder(let path, let root): FolderView(path, in: root)
         case .page(let path, let root): PageView(path, in: root)
         case .terminal(let id): TerminalView(id)

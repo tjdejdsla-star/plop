@@ -3,35 +3,40 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 스레드 하나. 앞에 지금 상태, 이름과 한 줄, 끝에 맡은 AI.
+/// 스레드 하나. Mac 은 앞에 지금 상태, 끝에 맡은 AI. 아이폰은 이름 왼쪽에 맡은 AI 의 점, 끝에 지금 상태.
 struct ThreadRow: View {
     private let row: Bench
     private let sub: String?
     private let note: String?
     private let hand: Hand
+
+    /// 아이폰의 줄 앞. AI 의 점이 걸리고, 여러 개 고를 때는 동그라미가 놓이는 자리다.
+    static var margin: some View { Color.clear.frame(width: 16, height: 1) }
+
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
     @Environment(\.apart) private var apart
 
-    /// 프로젝트로 묶은 목록이면 names 를 끈다. 이름이 이미 머리에 있다. dated 는 이름이 같은 줄이 또 있을 때.
-    init(_ row: Bench, _ hand: Hand, names: Bool, dated: Bool = false) {
+    /// 프로젝트로 묶은 목록이면 names 를 끈다. 이름이 이미 머리에 있다. isTwin 은 이름이 같은 줄이 또 있을 때.
+    init(_ row: Bench, _ hand: Hand, names: Bool, isTwin: Bool = false) {
         self.row = row
         self.hand = hand
-        let words = [names ? row.project : nil, row.line].compactMap(\.self)
+        let words = [names ? row.project : nil, isTwin && !Taste.isMac ? "#\(row.id)" : nil, row.line].compactMap(\.self)
         sub = words.isEmpty ? nil : words.joined(separator: " · ")
-        note = dated ? row.updated.map { Moment.ago($0) } : nil
+        note = isTwin && Taste.isMac ? row.updated.map { Moment.ago($0) } : nil
     }
 
     var body: some View {
         if hand.deed(on: row.id) == .rename {
             RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
         } else {
+            let menu = ThreadMenu(row: row, plop: plop, hand: hand, apart: apart)
             Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
-                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart).groups }
+                .rowDot(Taste.isMac || hand.picked != nil ? nil : row.worker?.ai.dot)
+                .heldMenu { menu.groups }
                 .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-                .slides(.leading) { pin }
-                .slides(.trailing) { put }
+                .slides(row.title) { hand.picked == nil ? menu.slides : [] }
                 .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
         }
     }
@@ -44,33 +49,46 @@ struct ThreadRow: View {
 
     @ViewBuilder private var lead: some View {
         if let picked = hand.picked {
-            PickMark(on: picked.contains(row.id))
-        } else {
+            PickMark(on: picked.contains(row.id)).frame(width: Taste.isMac ? nil : 16)
+        } else if Taste.isMac {
             // 끝난 스레드도 회색 점이라 표시의 이름("기다림")으로 읽으면 틀린다
             row.phase.mark.sign.accessibilityLabel(row.phase.name)
+        } else {
+            Self.margin
         }
     }
 
-    private var tail: some View {
+    @ViewBuilder private var tail: some View {
+        #if os(macOS)
         HStack(spacing: Space.small) {
             if !row.draft.isEmpty { Glyph(.rename, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("쓰다 만 말이 있어요")) }
             if let pull = row.pull { PullSign(pull) }
             if let worker = row.worker { EngineDot(worker.ai.dot, side: 7) }
         }
-    }
-
-    // MARK: 밀기
-
-    private var pin: some View {
-        Button { plop.pin(thread: row.id, !row.isPinned) } label: {
-            Label(row.isPinned ? say("고정 풀기") : say("고정"), systemImage: row.isPinned ? "pin.slash" : "pin")
+        #else
+        HStack(spacing: Space.small) {
+            if !row.draft.isEmpty { DraftSign() }
+            if let pull = row.pull, plop.settings.depth == .pro { PullSign(pull) }
+            PhaseSign(phase: row.phase)
         }
-        .tint(Color(white: 0.4))
+        #endif
     }
+}
 
-    @ViewBuilder private var put: some View {
-        Button { plop.archive(threads: [row.id]) } label: { Label(say("보관"), systemImage: "archivebox") }.tint(Color(white: 0.4))
-        Button { plop.delete(threads: [row.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+/// 아이폰의 줄 끝에 놓이는 지금 상태. 끝난 줄에는 아무것도 없다.
+struct PhaseSign: View {
+    let phase: Bench.Phase
+
+    var body: some View {
+        // 미뤄 둔 것도 내가 답할 것이다
+        if phase != .done { (phase == .later ? PlopDesign.Mark.turn : phase.mark.sign).frame(width: 20).accessibilityLabel(phase.name) }
+    }
+}
+
+/// 쓰다 만 말이 남아 있는 줄.
+struct DraftSign: View {
+    var body: some View {
+        Text(say("작성 중")).type(.tag).foregroundStyle(Tone.muted).padding(.horizontal, 7).padding(.vertical, 3).background(Tone.fill, in: Capsule())
     }
 }
 
