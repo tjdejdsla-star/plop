@@ -50,11 +50,14 @@ fn pdf(src: &Path) -> Res {
     Ok(Reply::File(FileReply { path: at.join("preview.pdf"), ctype: "application/pdf".into(), headers: files::guarded(files::MEDIA_CSP) }))
 }
 
+/// 그리지 못했으면 그렇다는 말만 있는 한 장. 틀 안에 그대로 보이는 것이라 오류로 답하지 않는다.
 fn sheet(src: &Path) -> Res {
-    let Some(at) = drawn(src, "svg") else { return bad(404, SORRY) };
-    let mut pages: Vec<PathBuf> = std::fs::read_dir(&at).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ext(p) == "svg").collect();
-    pages.sort();
-    let all = std::fs::read_to_string(at.join("pages")).ok().and_then(|n| n.parse().ok()).unwrap_or(pages.len());
+    let (mut pages, mut all): (Vec<PathBuf>, usize) = (vec![], 0);
+    if let Some(at) = drawn(src, "svg") {
+        pages.extend(std::fs::read_dir(&at).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| ext(p) == "svg"));
+        pages.sort();
+        all = std::fs::read_to_string(at.join("pages")).ok().and_then(|n| n.parse().ok()).unwrap_or(pages.len());
+    }
     let html = joined(&files::name(src), &pages, all);
     Ok(Reply::Bytes(Blob { ctype: "text/html; charset=utf-8".into(), body: html.into(), headers: files::guarded(files::PAGE_CSP) }))
 }
@@ -66,7 +69,7 @@ fn joined(name: &str, pages: &[PathBuf], all: usize) -> String {
         format!(r#"<img alt="{}" src="data:image/svg+xml;base64,{}">"#, i18n::t(&format!("{}쪽", n + 1)), BASE64_STANDARD.encode(svg))
     };
     let body: String = pages.iter().enumerate().map(picture).collect();
-    let mut note = i18n::t("보기용 그림이에요. 글꼴은 한글에서 연 것과 조금 다를 수 있어요.");
+    let mut note = i18n::t(if pages.is_empty() { SORRY } else { "보기용 그림이에요. 글꼴은 한글에서 연 것과 조금 다를 수 있어요." });
     if all > pages.len() {
         note = format!("{} {note}", i18n::t(&format!("앞 {}쪽만 보여 드려요(모두 {all}쪽).", pages.len())));
     }
@@ -134,6 +137,7 @@ mod tests {
         assert!(html.contains("<title>급식 &lt;안내&gt;.hwp</title>") && !html.contains("<script"));
         assert!(html.find(r#"alt="1쪽""#) < html.find(r#"alt="2쪽""#) && !html.contains("앞 2쪽만"));
         assert!(joined("a.hwp", &pages, 57).contains("앞 2쪽만 보여 드려요(모두 57쪽). 보기용"));
+        assert!(joined("a.hwp", &[], 0).contains(&format!("<body><p>{SORRY}</p>")));
     }
 
     #[test]
