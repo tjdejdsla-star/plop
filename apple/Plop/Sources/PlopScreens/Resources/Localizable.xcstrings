@@ -493,6 +493,16 @@
         }
       }
     },
+    "%@에 메시지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message %@"
+          }
+        }
+      }
+    },
     "%@에 알려 드릴게요": {
       "localizations": {
         "en": {
@@ -529,6 +539,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply to %@"
+          }
+        }
+      }
+    },
+    "%@에서 온 말, 스레드 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@, open thread"
           }
         }
       }
@@ -2315,6 +2335,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "plop didn’t start"
+          }
+        }
+      }
+    },
+    "plop 첫 화면에서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the plop home screen"
           }
         }
       }
@@ -5565,6 +5595,16 @@
         }
       }
     },
+    "다른 말로 찾아보세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try another word"
+          }
+        }
+      }
+    },
     "다른 방법으로 잇기": {
       "localizations": {
         "en": {
@@ -6385,6 +6425,16 @@
         }
       }
     },
+    "답을 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped answering"
+          }
+        }
+      }
+    },
     "답을 받지 못했어요. 다시 적어 주시면 읽어 볼게요": {
       "localizations": {
         "en": {
@@ -6431,6 +6481,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shows the card to answer"
+          }
+        }
+      }
+    },
+    "답했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answered"
           }
         }
       }
@@ -10993,12 +11053,32 @@
         }
       }
     },
+    "스레드 모두 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All threads"
+          }
+        }
+      }
+    },
     "스레드 목록": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "thread list"
+          }
+        }
+      }
+    },
+    "스레드 목록과 나눠 맡기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Threads and split work"
           }
         }
       }
@@ -11019,6 +11099,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No threads"
+          }
+        }
+      }
+    },
+    "스레드 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open thread"
           }
         }
       }
@@ -11079,6 +11169,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the thread"
+          }
+        }
+      }
+    },
+    "스레드에 나눠 맡기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split across threads"
+          }
+        }
+      }
+    },
+    "스레드에서 답장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply in thread"
           }
         }
       }
@@ -11179,6 +11289,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "See drafts"
+          }
+        }
+      }
+    },
+    "시작": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started"
           }
         }
       }
@@ -12729,6 +12849,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Branch from here"
+          }
+        }
+      }
+    },
+    "여기서 답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer here"
           }
         }
       }
@@ -14773,6 +14903,16 @@
         }
       }
     },
+    "일, 대화, 만든 것, 프로젝트를 찾아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find work, chats, things made and projects"
+          }
+        }
+      }
+    },
     "일로 맡기기": {
       "localizations": {
         "en": {
@@ -15843,6 +15983,16 @@
         }
       }
     },
+    "제목이나 내용 한 낱말이면 돼요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One word from the title or text is enough"
+          }
+        }
+      }
+    },
     "조용한 시간": {
       "localizations": {
         "en": {
@@ -16703,6 +16853,16 @@
         }
       }
     },
+    "찾을 곳": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to look"
+          }
+        }
+      }
+    },
     "찾을 말": {
       "localizations": {
         "en": {
@@ -16859,6 +17019,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "No recent screenshot"
+          }
+        }
+      }
+    },
+    "최근 일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent work"
+          }
+        }
+      }
+    },
+    "최근 찾은 말": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent searches"
           }
         }
       }
@@ -18231,6 +18411,16 @@
         }
       }
     },
+    "프로젝트 관리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage project"
+          }
+        }
+      }
+    },
     "프로젝트 더하기": {
       "localizations": {
         "en": {
@@ -18859,6 +19049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What to do"
+          }
+        }
+      }
+    },
+    "할 일을 맡기면 이 프로젝트의 스레드가 생겨요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give it a task and a thread appears in this project"
           }
         }
       }

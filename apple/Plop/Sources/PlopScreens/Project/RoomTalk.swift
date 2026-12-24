@@ -4,6 +4,17 @@ import PlopStore
 import PlopText
 import SwiftUI
 
+extension Room {
+    var at: Date? {
+        switch self {
+        case .said(_, _, let at, _), .reply(_, _, _, let at), .sent(_, _, let at), .started(_, _, let at), .step(_, _, _, _, _, let at),
+            .ask(_, _, _, _, _, let at), .done(_, _, _, _, _, _, let at):
+            at
+        }
+    }
+}
+
+#if os(macOS)
 /// 이 프로젝트에서 나눈 말과, 스레드들이 한 일.
 struct RoomTalk: View {
     let name: String
@@ -43,16 +54,6 @@ struct RoomTalk: View {
         }
         .disabled(loading)
         .frame(maxWidth: .infinity)
-    }
-}
-
-private extension Room {
-    var at: Date? {
-        switch self {
-        case .said(_, _, let at, _), .reply(_, _, _, let at), .sent(_, _, let at), .started(_, _, let at), .step(_, _, _, _, _, let at),
-            .ask(_, _, _, _, _, let at), .done(_, _, _, _, _, _, let at):
-            at
-        }
     }
 }
 
@@ -239,3 +240,4 @@ private struct DoneCard: View {
         .accessibilityHint(say("결과를 열어요"))
     }
 }
+#endif

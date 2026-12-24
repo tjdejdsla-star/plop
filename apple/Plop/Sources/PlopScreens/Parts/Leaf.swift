@@ -11,6 +11,8 @@ public enum LeafLook: Sendable {
     case own
     /// 뒤로 단추 옆 왼쪽에, 작은 글과 두 줄로. 대화가 있는 화면.
     case side
+    /// 이름 없이 단추만. 맨 위에 찾는 칸이 있는 화면.
+    case bare
 }
 
 /// 화면 하나의 틀: 이름과 단추가 있는 위 막대, 그 아래 내용.
@@ -25,6 +27,7 @@ public struct Leaf<Content: View, Tail: View>: View {
     private let kicker: String?
     private let look: LeafLook
     private let back: String?
+    private let emblem: Bool
     private let width: CGFloat
     private let content: Content
     private let tail: Tail
@@ -36,13 +39,14 @@ public struct Leaf<Content: View, Tail: View>: View {
     /// kicker 는 이름과 나란한 작은 글(프로젝트 이름), back 은 뒤로 단추에 적을 앞 화면의 이름.
     /// width 는 내용의 너비로, 넓은 Mac 창에서 이름과 단추가 내용과 한 줄에 선다. 칸을 다 쓰는 화면은 `.infinity`.
     public init(
-        _ title: String, _ look: LeafLook = .page, kicker: String? = nil, back: String? = nil, width: CGFloat = Extent.home,
+        _ title: String, _ look: LeafLook = .page, kicker: String? = nil, back: String? = nil, emblem: Bool = false, width: CGFloat = Extent.home,
         @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
         self.title = title
         self.look = look
         self.kicker = kicker
         self.back = back
+        self.emblem = emblem
         self.width = width
         self.content = content()
         self.tail = tail()
@@ -59,7 +63,8 @@ public struct Leaf<Content: View, Tail: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onPreferenceChange(LiftKey.self) { lifted = $0 }
             .topBar { bar }
-            .background(Tone.page)
+            // 글자판의 둥근 모서리 뒤까지 깔아야 흰 창이 비치지 않는다
+            .background { Tone.page.ignoresSafeArea() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .background { SwipeBack() }
         #endif
@@ -69,8 +74,8 @@ public struct Leaf<Content: View, Tail: View>: View {
     @ViewBuilder private var bar: some View {
         let isSide = look == .side
         HeadBar(
-            title, kicker: isSide ? kicker : nil, shown: isSide || look == .plain || lifted != false,
-            band: isSide || lifted == true ? .veil : lifted == nil ? .solid : .clear, lead: lead
+            title, kicker: isSide ? kicker : nil, emblem: emblem, shown: look != .bare && (isSide || look == .plain || lifted != false),
+            band: look == .bare ? .clear : isSide || lifted == true ? .veil : lifted == nil ? .solid : .clear, lead: lead
         ) {
             if isSide { tail.bareButtons() } else { tail }
         }
