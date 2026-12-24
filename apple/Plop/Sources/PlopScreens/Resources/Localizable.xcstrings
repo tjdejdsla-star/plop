@@ -3281,16 +3281,6 @@
         }
       }
     },
-    "“%@”에 맞는 프로젝트가 없어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No projects with “%@”"
-          }
-        }
-      }
-    },
     "가기": {
       "localizations": {
         "en": {
@@ -21083,16 +21073,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete project"
-          }
-        }
-      }
-    },
-    "프로젝트 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find a project"
           }
         }
       }

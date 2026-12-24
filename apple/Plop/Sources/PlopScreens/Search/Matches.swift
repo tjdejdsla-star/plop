@@ -18,6 +18,8 @@ struct Match: Identifiable, Equatable {
         /// 새 일을 시작하지 않게 멈추거나 다시 시작한다.
         case hold(Bool)
         case stopAll
+        /// 창이 하는 일(`SearchDeed` 의 이름).
+        case deed(String)
     }
 
     let id: String
@@ -26,6 +28,9 @@ struct Match: Identifiable, Equatable {
     var note: String?
     let look: Look
     let deed: Deed
+    /// Mac 의 오른쪽 칸: 프로젝트나 쪽의 이름, 그리고 상태.
+    var side: String?
+    var mark: PlopDesign.Mark?
 }
 
 /// 같은 갈래의 묶음.
@@ -122,34 +127,31 @@ enum Matches {
         ].compactMap(\.self)
     }
 
-    private static func thread(_ row: Bench) -> Match {
-        let sub = Taste.isMac ? [row.project, row.line].compactMap(\.self).joined(separator: " · ") : row.project ?? ""
-        return Match(
-            id: "thread:\(row.id)", title: row.title, sub: sub.isEmpty ? nil : sub, note: row.updated.map { Moment.ago($0) },
-            look: Taste.isMac ? .mark(row.phase.mark.sign) : .icon(.talk), deed: .go(.thread(row.id)))
+    static func thread(_ row: Bench) -> Match {
+        Match(id: "thread:\(row.id)", title: row.title, sub: row.project, look: .icon(.talk), deed: .go(.thread(row.id)))
     }
 
-    private static func project(_ one: Project) -> Match {
+    static func project(_ one: Project) -> Match {
         Match(id: "project:\(one.name)", title: one.name, sub: one.about, look: .project(one.name), deed: .go(.room(one.name)))
     }
 
-    private static func memo(_ memo: Memo) -> Match {
+    static func memo(_ memo: Memo) -> Match {
         Match(id: "memo:\(memo.id)", title: memo.title, sub: memo.note, look: .icon(.memo), deed: .go(.memo(memo.id)))
     }
 
-    private static func booking(_ one: Booking) -> Match {
+    static func booking(_ one: Booking) -> Match {
         Match(id: "booking:\(one.id)", title: one.title, look: .icon(.auto), deed: .go(.booking(one.id)))
     }
 
-    private static func command(_ one: Command) -> Match {
+    static func command(_ one: Command) -> Match {
         Match(id: "command:\(one.title)", title: one.title, look: .icon(one.icon), deed: one.deed)
     }
 
-    private static func setting(_ item: SettingItem) -> Match {
+    static func setting(_ item: SettingItem) -> Match {
         Match(id: "setting:\(item.title)", title: item.title, sub: say("설정 › \(item.place.settingTitle)"), look: .icon(item.place.settingIcon), deed: .go(item.place))
     }
 
-    private static func result(_ one: Found) -> Match {
+    static func result(_ one: Found) -> Match {
         let place: Place? =
             switch one.kind {
             case .talk: one.thread.map { .thread($0, at: one.talk.map { "talk:\($0)" }) }
@@ -170,7 +172,7 @@ enum Matches {
             deed: .go(place ?? .record))
     }
 
-    private static func outside(_ one: Outside) -> Match {
+    static func outside(_ one: Outside) -> Match {
         Match(id: "outside:\(one.engine):\(one.id)", title: one.title, sub: one.folder, note: one.at.map { Moment.ago($0) }, look: .engine(one.ai), deed: .bring(one))
     }
 }
