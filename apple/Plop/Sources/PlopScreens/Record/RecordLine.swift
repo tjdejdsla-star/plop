@@ -69,7 +69,7 @@ struct RecordTalk: View {
             if let quote = talk.quote { QuoteLine(words: quote).padding(.trailing, 6) }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .trailing) }
             TalkHold(talk: talk, plop: plop, side: .trailing) { isPicking in
-                BubbleWords(text: talk.text, isPicking: isPicking)
+                BubbleWords(text: talk.text, isPicking: isPicking, isClose: true)
                     .padding(.horizontal, TalkSize.side)
                     .padding(.vertical, TalkSize.words)
                     .background(Tone.fill, in: .bubble)
@@ -111,7 +111,7 @@ struct RecordTalk: View {
         if talk.isThinking {
             ThinkingDots().frame(minHeight: 20)
         } else if isPicking {
-            BubbleWords(text: talk.text, isPicking: true)
+            BubbleWords(text: talk.text, isPicking: true, isClose: true)
         } else if let live = book.live(talk) {
             GrowingWords(live: live, text: talk.text, isDone: talk.isDone)
         } else {
