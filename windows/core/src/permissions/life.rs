@@ -151,7 +151,7 @@ fn service(p: &Prog) -> bool {
         "unregister-scheduledtask" | "stop-scheduledtask" | "disable-scheduledtask" => true,
         _ => return false,
     };
-    stops && (plain(&p.args).iter().any(|a| vital_name(a.trim_matches('"'))) || low.contains('$') || low.contains('*'))
+    stops && (plain(&p.args).iter().any(|a| vital_name(a.trim_matches('"')) || a.rsplit('/').next().is_some_and(|n| n.contains(['$', '*']))))
 }
 
 /// 전원, 로그아웃, 네트워크 끊기.

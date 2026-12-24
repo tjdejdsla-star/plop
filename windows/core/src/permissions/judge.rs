@@ -4,6 +4,7 @@ use super::classify::{classify, shell_of};
 use super::command::Desk;
 use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Level, Policy};
+use super::look::Close;
 use super::place::{Ground, Style};
 use super::{again, memory, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
@@ -113,7 +114,7 @@ pub fn kind_of(app: &A, call: &Call<'_>) -> Kind {
     let g = ground(app, &c);
     let policy = Policy::new(&c, Level::Read);
     let cwd = call.input["cwd"].as_str().and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
-    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k) }, call.tool, call.input).kind
+    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close: None }, call.tool, call.input).kind
 }
 
 /// 이 설정과 이 PC 에서라면 어떻게 할지.
@@ -123,7 +124,8 @@ pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<
     let policy = Policy::new(&c, level);
     let cwd = cwd.and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
     let mode = |k: Kind| policy.mode(k);
-    let Found { mut kind, mut sigs } = classify(&Desk { g: &g, cwd: &cwd, mode: &mode }, call.tool, call.input);
+    let close = (level == Level::Super).then_some(Close { store: &app.store, job: call.job, deep: 0 });
+    let Found { mut kind, mut sigs } = classify(&Desk { g: &g, cwd: &cwd, mode: &mode, close }, call.tool, call.input);
     if kind != Kind::Outbox
         && !matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret)
         && shell_of(call.tool, call.input).is_some()

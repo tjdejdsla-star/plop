@@ -2,6 +2,7 @@
 use super::command::{self, Desk};
 use super::kinds::{Found, Kind};
 use super::life;
+use super::look;
 use super::place::{Ground, Spot};
 use super::shell::Shell;
 use super::words::{secret, KEYBOX};
@@ -50,12 +51,13 @@ pub fn classify(d: &Desk, tool: &str, input: &Value) -> Found {
 }
 
 /// 지키는 파일인가: 보관소, 비밀, 운영 서버. 편 길과 적힌 글을 함께 본다.
-fn guarded(g: &Ground, raw: &str, at: Option<&Spot>) -> Option<Kind> {
+fn guarded(d: &Desk, raw: &str, at: Option<&Spot>) -> Option<Kind> {
+    let g = d.g;
     let shown = at.map_or("", |s| s.show.as_str());
     if KEYBOX.is_match(raw) || KEYBOX.is_match(shown) {
         return Some(Kind::Keybox);
     }
-    if secret(raw) || secret(shown) {
+    if if d.close.is_some() { look::hides(g, raw, at.map(std::slice::from_ref)) } else { secret(raw) || secret(shown) } {
         return Some(Kind::Secret);
     }
     (g.blocked_in(raw) || g.blocked_in(shown)).then_some(Kind::Servers)
@@ -67,7 +69,7 @@ fn reading(d: &Desk, input: &Value) -> Found {
     let pattern = text(input, "pattern");
     let raw = if raw.is_empty() && pattern.contains(['/', '\\']) { pattern } else { raw };
     let at = if raw.is_empty() { Some(d.cwd.clone()) } else { d.g.spot(Some(d.cwd), raw) };
-    if let Some(k) = guarded(d.g, raw, at.as_ref()) {
+    if let Some(k) = guarded(d, raw, at.as_ref()).filter(|k| !(d.close.is_some() && *k == Kind::Servers)) {
         return Found::bare(k);
     }
     let Some(at) = at else { return Found::bare(Kind::ReadOut) };
@@ -104,12 +106,12 @@ fn read_root(g: &Ground, at: &Spot) -> Option<String> {
 
 fn writing(d: &Desk, raw: &str) -> Found {
     let at = d.g.spot(Some(d.cwd), raw);
-    if let Some(k) = guarded(d.g, raw, at.as_ref()) {
+    if let Some(k) = guarded(d, raw, at.as_ref()) {
         return Found::bare(k);
     }
     let Some(at) = at else { return Found::bare(Kind::WriteOut) };
     let (data, code) = d.g.plop(&at);
-    if data || d.g.system(&at, true) {
+    if data || d.g.system(&at, true) && !(d.close.is_some() && look::calm(&at, false)) {
         return Found::bare(Kind::System);
     }
     if code {

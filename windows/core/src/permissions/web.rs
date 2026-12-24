@@ -5,7 +5,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub static HOST: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z0-9-]+|localhost|\[::1\])(?::\d+)?(?:/|$|\?)").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z0-9-]+|localhost|\[::1\])(?::(?:\d+|\$\w+|\$\{\w+\}))?(?:/|$|\?)").unwrap());
 
 /// 읽거나 보내는 주소의 이름들.
 pub fn hosts(res: &Scan) -> Vec<String> {
@@ -24,6 +24,13 @@ pub fn hosts(res: &Scan) -> Vec<String> {
 
 pub fn local(hosts: &[String]) -> bool {
     !hosts.is_empty() && hosts.iter().all(|h| matches!(h.as_str(), "127.0.0.1" | "localhost" | "0.0.0.0" | "[::1]"))
+}
+
+/// 코드 글에 적힌 주소가 모두 이 PC 안의 것인가(하나도 없으면 아니다).
+pub fn own_urls(text: &str) -> bool {
+    static URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)https?://([^/:\s'\x22`]*)").unwrap());
+    let all: Vec<String> = URL.captures_iter(text).map(|c| c[1].to_lowercase()).collect();
+    local(&all) && !super::words::MAIL_CODE.is_match(text)
 }
 
 /// 인터넷에 읽기만이 아니라 보내는가.

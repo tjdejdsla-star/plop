@@ -81,7 +81,7 @@ fn fill(style: Style, env: HashMap<String, String>, [home, work, shop]: [&str; 3
 fn found(g: &Ground, level: Level, tool: &str, input: &Value) -> (Mode, Found) {
     let policy = Policy::new(&json!({}), level);
     let mode = |k: Kind| policy.mode(k);
-    let f = classify(&Desk { g, cwd: &g.work, mode: &mode }, tool, input);
+    let f = classify(&Desk { g, cwd: &g.work, mode: &mode, close: None }, tool, input);
     (policy.mode(f.kind), f)
 }
 

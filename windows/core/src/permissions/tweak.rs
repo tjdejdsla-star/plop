@@ -17,7 +17,7 @@ fn off(name: &str) -> String {
 }
 
 fn by_id(g: &Ground, id: &str) -> Option<String> {
-    let name = proc_name(g, id.parse().ok()?)?;
+    let name = proc_name(g, id.parse().ok()?).unwrap_or("이미 꺼진 것".into());
     (!name.is_empty()).then(|| off(&base(&name)))
 }
 

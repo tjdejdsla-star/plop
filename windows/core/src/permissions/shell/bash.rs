@@ -1,5 +1,6 @@
 //! bash(윈도우의 Git Bash 포함) 명령 읽기.
-use super::{add, literal, read as scan_in, No, Read, Scan, Shell};
+use super::progs::{CODERS, SHELLS};
+use super::{add, literal, read as scan_in, No, Prog, Read, Scan, Shell};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -21,9 +22,14 @@ struct Lex<'a> {
     subs: Vec<String>,
     /// 이어지는 줄에서 건너뛸 heredoc 의 끝 표시와, 그 글을 bash 가 펼치는지
     pending: Vec<(String, bool)>,
+    /// heredoc 의 글에 다른 명령의 결과가 섞여 들어가는가
+    mixed: bool,
 }
 
-impl Lex<'_> {
+impl<'a> Lex<'a> {
+    fn new(s: &'a [char]) -> Self {
+        Lex { s, i: 0, out: vec![], cur: String::new(), has: false, subs: vec![], pending: vec![], mixed: false }
+    }
     fn at(&self, k: usize) -> char {
         self.s.get(self.i + k).copied().unwrap_or('\0')
     }
@@ -98,8 +104,8 @@ impl Lex<'_> {
             return Ok(false);
         };
         let inner = self.text(from, to);
+        self.cur.push_str(if inner.trim_start().starts_with("mktemp") && !inner.contains([';', '|', '&', '\n']) { "/tmp/plop.mktemp" } else { mark });
         self.subs.push(inner);
-        self.cur.push_str(mark);
         self.has = true;
         self.i = to + 1;
         Ok(true)
@@ -150,11 +156,25 @@ impl Lex<'_> {
                 }
                 upto = self.i;
             }
-            let body = self.text(from, upto.max(from));
-            if live && (body.contains("$(") || body.contains('`')) {
-                return Err(No);
+            if live {
+                self.ran_in(from, upto.max(from))?;
             }
         }
+        Ok(())
+    }
+
+    /// 따옴표 없이 끝을 적은 heredoc 속의 $( ) 들.
+    fn ran_in(&mut self, from: usize, to: usize) -> Read<()> {
+        let mut body = Lex::new(&self.s[from..to]);
+        while body.i < body.s.len() {
+            if body.at(0) == '\\' {
+                body.i += 2;
+            } else if !body.sub()? {
+                body.i += 1;
+            }
+        }
+        self.mixed |= !body.subs.is_empty();
+        self.subs.append(&mut body.subs);
         Ok(())
     }
 
@@ -320,12 +340,12 @@ impl Lex<'_> {
 fn assigns<'a>(ws: &'a [String], out: &mut Scan) -> &'a [String] {
     let mut k = 0;
     while let Some((name, val)) = ws.get(k).and_then(|w| w.split_once('=')) {
-        let name = name.strip_suffix('+').unwrap_or(name);
+        let (name, more) = name.strip_suffix('+').map_or((name, false), |n| (n, true));
         let ok = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
         if !ok {
             break;
         }
-        note_var(out, name, val);
+        note_var(out, name, if more { "$" } else { val });
         k += 1;
     }
     &ws[k..]
@@ -333,10 +353,13 @@ fn assigns<'a>(ws: &'a [String], out: &mut Scan) -> &'a [String] {
 
 fn note_var(out: &mut Scan, name: &str, val: &str) {
     out.shifty |= super::shifts(name);
+    let (vals, used) = out.fill(val);
     if val == "$!" {
         out.kids.insert(name.into());
-    } else if literal(val) {
+    } else if vals.iter().all(|v| literal(v)) {
         out.known.insert(name.into());
+        out.set(name, &vals);
+        out.leans.extend(used.into_iter().map(|by| (name.to_string(), by)));
     } else {
         out.tainted.insert(name.into());
     }
@@ -344,19 +367,23 @@ fn note_var(out: &mut Scan, name: &str, val: &str) {
 
 fn finish(words: &mut Vec<String>, out: &mut Scan, depth: u8) -> Read<()> {
     let ws = std::mem::take(words);
-    let ws = assigns(&ws, out);
-    let Some(first) = ws.first() else { return Ok(()) };
+    let mut ws = assigns(&ws, out).to_vec();
+    let Some(first) = ws.first_mut() else { return Ok(()) };
+    if let (Ok([one]), used) = (<[String; 1]>::try_from(out.fill(first).0), out.fill(first).1) {
+        *first = one; // $X 인자 … 처럼 이름이 변수에 든 것
+        out.leans.extend(used.into_iter().map(|by| (String::new(), by)));
+    }
     if SETTERS.contains(&first.as_str()) {
         for a in ws[1..].iter().filter(|a| !a.starts_with('-')) {
             let name = a.split('=').next().unwrap_or(a).trim_end_matches('+');
-            if first == "export" && a.contains('=') {
+            if ws[0] == "export" && a.contains('=') {
                 note_var(out, name, a.split_once('=').map_or("", |(_, v)| v));
             } else {
                 out.tainted.insert(name.into());
             }
         }
     }
-    add(out, ws, depth)
+    add(out, &ws, depth)
 }
 
 /// case 의 패턴을 건너뛴다. esac 을 만나면 닫는다.
@@ -396,6 +423,9 @@ fn each(toks: &[Tok], mut i: usize, out: &mut Scan) -> Read<usize> {
     let fixed = got.len() >= 2 && got[1] == "in" && got[2..].iter().all(|w| literal(w));
     if let Some(name) = got.first() {
         if fixed { &mut out.known } else { &mut out.tainted }.insert((*name).clone());
+        if fixed {
+            out.set(name, &got[2..].iter().map(|w| w.to_string()).collect::<Vec<_>>());
+        }
     }
     Ok(i)
 }
@@ -403,7 +433,7 @@ fn each(toks: &[Tok], mut i: usize, out: &mut Scan) -> Read<usize> {
 /// 명령의 첫 낱말. case 와 for 는 속의 명령 앞까지 건너가고, 뒤의 이름을 믿을 수 없게 만드는 것은 모른다고 한다. 다음 자리를 돌려준다.
 fn head(toks: &[Tok], mut i: usize, w: &str, words: &mut Vec<String>, cases: &mut i32, out: &mut Scan) -> Read<usize> {
     match w {
-        "select" | "function" | "eval" | "trap" | "alias" | "coproc" | "enable" | "hash" => return Err(No),
+        "select" | "alias" | "coproc" | "enable" | "hash" => return Err(No),
         "zmodload" | "autoload" | "functions" | "sched" | "zargs" | "foreach" | "add-zsh-hook" | "disable" | "emulate" | "zle" if ZSH => return Err(No),
         "noglob" | "nocorrect" | "always" | "-" if ZSH => {}
         "repeat" if ZSH => i += 1, // repeat 3 명령
@@ -420,8 +450,15 @@ fn head(toks: &[Tok], mut i: usize, w: &str, words: &mut Vec<String>, cases: &mu
         "for" => i = each(toks, i, out)?,
         k if KEYWORDS.contains(&k) => {}
         k if k.ends_with("()") && !k.contains('=') && k != "$()" => return Err(No),
-        // 이름 () { … } 로 함수를 만들면 뒤의 이름을 믿을 수 없다
-        _ if toks.get(i) == Some(&Tok::Op("(")) && toks.get(i + 1) == Some(&Tok::Op(")")) => return Err(No),
+        // 함수: 속의 명령은 그 자리에서 도는 것으로 보고, 뒤의 이름은 믿지 않는다
+        "function" => {
+            out.shifty = true;
+            i += if toks.get(i + 1) == Some(&Tok::Op("(")) { 3 } else { 1 };
+        }
+        _ if toks.get(i) == Some(&Tok::Op("(")) && toks.get(i + 1) == Some(&Tok::Op(")")) => {
+            out.shifty = true;
+            i += 2;
+        }
         _ => {
             // zsh 의 =rm 은 rm 이 있는 자리다
             let w = w.strip_prefix('=').filter(|_| ZSH).unwrap_or(w);
@@ -439,9 +476,9 @@ fn closes(words: &[String], w: &str) -> bool {
 
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
     let chars: Vec<char> = text.chars().collect();
-    let mut lex = Lex { s: &chars, i: 0, out: vec![], cur: String::new(), has: false, subs: vec![], pending: vec![] };
+    let mut lex = Lex::new(&chars);
     lex.run()?;
-    let (toks, subs) = (lex.out, lex.subs);
+    let (toks, subs, mixed) = (lex.out, lex.subs, lex.mixed);
     let (mut i, mut words, mut cases) = (0, vec![], 0);
     while let Some(tok) = toks.get(i) {
         match tok {
@@ -483,8 +520,9 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
         }
     }
     finish(&mut words, out, depth)?;
-    if cases != 0 {
-        return Err(No);
+    let runs = |p: &Prog| CODERS.has(&p.name) || SHELLS.has(&p.name);
+    if cases != 0 || mixed && out.progs.iter().any(runs) {
+        return Err(No); // 무엇이 섞일지 모르는 글을 돌린다
     }
     subs.iter().filter(|s| !s.trim().is_empty()).try_for_each(|s| scan_in(Shell::Bash, s, depth + 1, out))
 }
