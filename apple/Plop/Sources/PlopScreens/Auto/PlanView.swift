@@ -48,10 +48,13 @@ private struct PlanAsk: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(say("어떤 기능이 있으면 좋을까요?")).type(.sub, .medium).foregroundStyle(Tone.faint).padding(.bottom, 8)
-            BookingWords(text: $text, isTyping: $isTyping, hint: say("예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘"), least: 3)
+            BookingWords(text: $text, isTyping: $isTyping, hint: say("예: 평일 아침마다 가족이 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘"), least: 57)
             if plan == nil || plan?.error != nil {
                 GlassButton(isAsking ? say("보내는 중") : say("plop 에게 짜 달라기"), nil, .main, size: .mid, wide: true, action: ask)
-                    .disabled(said.count < 5 || isAsking)
+                    .disabled(!canAsk)
+                    // 못 누르는 동안은 같은 유리를 옅게 둔다
+                    .environment(\.isBehind, !canAsk)
+                    .opacity(canAsk ? 1 : 0.175)
                     .padding(.top, 14)
             }
         }
@@ -59,6 +62,7 @@ private struct PlanAsk: View {
     }
 
     private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canAsk: Bool { said.count > 4 && !isAsking }
 
     private func ask() {
         isAsking = true
@@ -73,7 +77,7 @@ private struct PlanAsk: View {
 private struct PlanWait: View {
     var body: some View {
         HStack(spacing: 10) {
-            PlopDesign.Mark.running
+            BusyDot().accessibilityHidden(true)
             Text(say("plop 이 짜는 중이에요")).type(.value).foregroundStyle(Tone.faint)
         }
         .accessibilityElement(children: .combine)

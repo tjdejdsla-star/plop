@@ -66,7 +66,7 @@ struct HomePart: View {
 
     var body: some View {
         Capsule().fill(Tone.line)
-            .overlay(alignment: .leading) { Capsule().fill(Tone.text).frame(width: max(4, 40 * part)) }
+            .overlay(alignment: .leading) { Capsule().fill(Tone.muted).frame(width: max(4, 40 * part)) }
             .frame(width: 40, height: 3)
             .animation(Move.small, value: part)
             .accessibilityElement()

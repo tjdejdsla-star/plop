@@ -122,11 +122,12 @@ struct BookingWords: View {
     @Binding var text: String
     @Binding var isTyping: Bool
     let hint: String
-    /// 비어 있을 때의 줄 수.
-    var least = 2
+    /// 비어 있을 때의 높이. 그보다 길게 적으면 따라 자란다.
+    var least: CGFloat = 0
 
     var body: some View {
-        Editor($text, hint, lines: least...8, focus: $isTyping)
+        Editor($text, hint, lines: 2...8, focus: $isTyping)
+            .frame(minHeight: least, alignment: .top)
             .padding(.horizontal, Space.card)
             .padding(.vertical, pick(Space.medium, 14))
             .background(Tone.card, in: .bubble)
