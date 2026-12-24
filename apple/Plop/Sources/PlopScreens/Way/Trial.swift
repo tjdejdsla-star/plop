@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import PlopData
+import PlopLink
 import PlopStore
 
 /// 시험하고 찍을 때의 실행 인자. 시험판(Debug)은 이것 없이는 어떤 본체에도 붙지 않는다.
@@ -11,6 +12,7 @@ import PlopStore
 ///     -go show/image/done/18/show/0   결과물 하나를 크게(갈래/본체의 자리). 바깥에서는 열 수 없고 찍을 때만 쓴다
 ///     -link YES           배포판처럼 짝지은 컴퓨터에 잇는다. 열쇠고리를 쓰므로 서명해서 지은 것이어야 한다(tools/pair.sh)
 ///     -ticket plop://pair#…   이 표를 QR 로 읽은 것처럼 연다. -join YES 면 묻지 않고 잇는다
+///     -family plop://pair#…   이 표가 내 Apple 계정의 자리에 놓여 있는 것처럼 한다. 빈칸으로 여러 개
 ///     -quietly YES        알림을 묻지 않고 조용히 받는다. 시뮬레이터에서 허용 창 없이 알림을 볼 때
 ///     -cut YES            켜자마자 이어 둔 컴퓨터를 모두 끊는다(시뮬레이터의 열쇠고리를 비울 때)
 ///     -keep YES           앱처럼 마지막에 본 것을 남긴다. 본체를 끈 채 다시 켜 볼 때 쓴다. 없으면 늘 처음과 같다
@@ -19,10 +21,16 @@ public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
     public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }
     public static var ticket: String? { UserDefaults.standard.string(forKey: "ticket") }
+    public static var family: (any Kindred)? { UserDefaults.standard.string(forKey: "family").map(Laid.init) }
     public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
     public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
+
+    private struct Laid: Kindred {
+        let text: String
+        func tickets() -> [Ticket] { text.split(separator: " ").compactMap { try? Ticket(String($0)) } }
+    }
 
     static func show(_ path: String) -> Show? {
         let parts = path.split(separator: "/", maxSplits: 1).map(String.init)

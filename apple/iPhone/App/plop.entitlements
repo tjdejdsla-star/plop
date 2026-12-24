@@ -11,6 +11,7 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)$(PLOP_ID)</string>
+		<string>$(AppIdentifierPrefix)$(PLOP_ID).family</string>
 	</array>
 </dict>
 </plist>

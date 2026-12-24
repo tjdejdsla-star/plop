@@ -2401,12 +2401,32 @@
         }
       }
     },
+    "‘%@’에 잇기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to “%@”"
+          }
+        }
+      }
+    },
     "‘%@’에 잇는 중": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Connecting to “%@”"
+          }
+        }
+      }
+    },
+    "‘%@’에 저절로 이었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to “%@”"
           }
         }
       }
@@ -2717,6 +2737,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show summary"
+          }
+        }
+      }
+    },
+    "같은 Apple 계정의 아이폰에 plop 을 깔고 열면 QR 없이 이어져요. 기기를 끊으면 함께 꺼져요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open plop on an iPhone with the same Apple Account and it connects without a QR code. Disconnecting a device turns this off"
+          }
+        }
+      }
+    },
+    "같은 Apple 계정이라 QR 을 찍지 않아도 돼요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’re signed in to the same Apple Account, so there’s no QR code to scan"
           }
         }
       }
@@ -4785,6 +4825,16 @@
         }
       }
     },
+    "내 아이폰은 저절로 잇기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect My iPhone Automatically"
+          }
+        }
+      }
+    },
     "내 저장소에 내기": {
       "localizations": {
         "en": {
@@ -6601,6 +6651,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anything still running will stop"
+          }
+        }
+      }
+    },
+    "동의하고 시작하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree and Start"
           }
         }
       }
@@ -15713,12 +15773,12 @@
         }
       }
     },
-    "중계 바깥 인터넷 와이파이 연결 상태": {
+    "중계 바깥 인터넷 와이파이 연결 상태 저절로 자동 연결 iCloud 키체인": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "relay outside internet wifi connection status"
+            "value": "relay away outside internet wifi connection status automatic auto connect iCloud Keychain"
           }
         }
       }

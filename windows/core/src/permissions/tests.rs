@@ -125,3 +125,15 @@ fn free(g: &Ground, tool: &str, rows: &[&str]) {
         .collect();
     assert!(bad.is_empty(), "\n{} / {} 줄을 쓸데없이 물어요\n{}", bad.len(), rows.len(), bad.join("\n"));
 }
+
+#[test]
+fn a_talk_opens_other_folders_only_when_reading_outside_is_allowed() {
+    crate::temp::data("open-dirs");
+    let [mine, unasked] = ["open", "unasked"].map(crate::temp::folder);
+    std::fs::write(unasked.join(crate::os::ASKS), "").unwrap();
+    let dirs = json!([mine, unasked, mine.join("없는 폴더"), "~", "상대 길"]);
+    for (level, want) in [("basic", vec![]), ("auto", vec![mine])] {
+        crate::conf::save(json!({"perm_level": level, "talk_read_dirs": dirs})).unwrap();
+        assert_eq!(super::open_dirs(), want, "{level}");
+    }
+}

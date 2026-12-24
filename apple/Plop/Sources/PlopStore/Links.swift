@@ -42,12 +42,19 @@ import PlopLink
 
     // MARK: 짝
 
+    /// 이 폰에서 컴퓨터를 손으로 끊었다. 그 뒤로는 묻지 않고 저절로 잇지 않는다. 앱을 새로 깔면 잊는다.
+    public private(set) var hasLeft: Bool {
+        get { UserDefaults.standard.bool(forKey: "left") }
+        set { UserDefaults.standard.set(newValue, forKey: "left") }
+    }
+
     /// 표로 짝짓고 바로 그 컴퓨터를 본다.
     public func pair(_ ticket: Ticket) async throws {
         guard let vault else { throw Trouble.expired }
         let line = try await LinkTransport.pair(ticket, as: phone, vault: vault)
         let new = await line.computer
         road.keep(line, for: new.id)
+        hasLeft = false
         computers.add(Computer(id: new.id, name: new.name))
     }
 
@@ -56,6 +63,7 @@ import PlopLink
         let line = road.line(to: id)
         try vault?.remove(id)
         road.leave(id)
+        hasLeft = true
         await computers.remove(id)
         try? await line?.unpair()
     }

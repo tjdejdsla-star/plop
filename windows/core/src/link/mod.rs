@@ -1,11 +1,12 @@
 //! 아이폰과 잇기(server/link.py). QR 한 번으로 짝짓고, 같은 Wi-Fi 나 중계로 온 폰을 잠긴 길로 받는다.
 //!
 //! noise 잠금 · frames 틀 · session 폰 하나와의 대화 · request 폰이 부른 주소 · relay 중계 줄 · lan 같은 Wi-Fi 문 ·
-//! far 다른 컴퓨터에 붙기 · pipe 그 길에 여러 요청 싣기 · home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
+//! far 다른 컴퓨터에 붙기 · pipe 그 길에 여러 요청 싣기 · home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · family 내 계정의 기기를 저절로 잇는 말 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
 //! 바이트까지 지킬 약속은 link/docs/PROTOCOL.md 에 있다. 이미 나간 앱이 그대로 붙어야 해서 바꾸지 않는다.
 pub mod adopt;
 mod bonjour;
 mod devices;
+mod family;
 pub mod far;
 mod frames;
 mod home;
@@ -42,7 +43,7 @@ use tokio::sync::watch;
 /// 붙은 뒤 이 안에 열쇠를 대지 못하면 끊는다.
 const HELLO_SECONDS: u64 = 10;
 
-pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, stop, every: 60, tick: worry::look, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, stop, every: 60, tick, ..Piece::NONE };
 /// 폰이 어느 길로 왔는지 요청에 붙이는 머리말. 폰이 스스로 붙인 것은 받지 않고(request 의 TAKE) 여기서만 단다.
 pub const WAY: &str = "x-plop-via";
 /// 폰의 설정 화면이 기기 목록이 있는지 이 이름으로 안다.
@@ -72,6 +73,13 @@ fn start(app: &A) {
     link.turned(app);
 }
 
+fn tick(app: &A) {
+    if let Some(link) = of(app) {
+        link.family_rest(app);
+    }
+    worry::look(app);
+}
+
 fn stop(app: &A) {
     if let Some(link) = of(app) {
         link.lines.lock().iter().for_each(|l| l.end("shutdown"));
@@ -82,6 +90,7 @@ fn stop(app: &A) {
 struct Kept {
     home: Home,
     devices: Mutex<Devices>,
+    family: Mutex<Option<family::Word>>,
 }
 
 /// 중계의 방과, 그 방의 주인임을 보이는 열쇠.
@@ -136,7 +145,8 @@ impl Link {
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");
             }
-            Kept { home, devices: Mutex::new(devices) }
+            let family = Mutex::new(family::Word::load(&home));
+            Kept { home, devices: Mutex::new(devices), family }
         })
     }
 
@@ -164,10 +174,11 @@ impl Link {
     }
 
     // ---------------------------------------------------------------- 언제 열어 두나
-    /// 이을 폰이 있나: 짝지은 폰, 살아 있는 짝 표, 아직 인사를 마치지 않은 줄.
+    /// 이을 폰이 있나: 짝지은 폰, 살아 있는 짝 표, 저절로 올 내 폰, 아직 인사를 마치지 않은 줄.
     fn needed(&self) -> bool {
         let Some(k) = self.kept.get() else { return false };
-        let someone = || self.paired() || self.ticket.lock().as_ref().is_some_and(Ticket::alive) || !self.lines.lock().is_empty();
+        let awaited = || self.ticket.lock().as_ref().is_some_and(Ticket::alive) || k.family.lock().is_some();
+        let someone = || self.paired() || awaited() || !self.lines.lock().is_empty();
         !self.is_copy(&k.home) && someone()
     }
 
@@ -251,13 +262,18 @@ impl Link {
             return Ok(d.clone());
         }
         let pair = said.get("pair").and_then(Value::as_str).ok_or("unknown-device")?;
+        let is_mine = self.kept().family.lock().as_ref().is_some_and(|w| w.fits(pair));
         {
             let mut ticket = self.ticket.lock();
-            ticket.as_ref().filter(|t| t.fits(pair)).ok_or("pair-expired")?;
+            if !is_mine {
+                ticket.as_ref().filter(|t| t.fits(pair)).ok_or("pair-expired")?;
+            }
             if all.list.len() >= devices::MAX {
                 return Err("too-many-devices");
             }
-            *ticket = None; // 한 번만 쓴다
+            if !is_mine {
+                *ticket = None; // 한 번만 쓴다
+            }
         }
         let d = Device {
             name: if name.is_empty() { "phone".into() } else { name },
@@ -277,7 +293,12 @@ impl Link {
         drop(all);
         self.turned(app);
         self.log.note("새 기기를 연결했어요", &d.name);
-        self.tell_others(app, &d);
+        if is_mine {
+            // 컴퓨터 앞에서 QR 을 찍은 것이 아니라서, 이 컴퓨터에도 알린다
+            app.store.notify("msg", "새 기기가 연결됐어요", &d.name, json!({"nid": "link-new", "level": 3}));
+        } else {
+            self.tell_others(app, &d);
+        }
         Ok(d)
     }
 
@@ -319,6 +340,7 @@ impl Link {
         self.lines.lock().iter().filter(|l| l.device == id).for_each(|l| l.end("forgotten"));
         if let Some(d) = &gone {
             self.log.note("기기를 끊었어요", &d.name);
+            self.family_waits();
         }
         self.turned(app);
         gone.is_some()
@@ -404,6 +426,6 @@ impl Link {
         };
         json!({"ok": true, "v": mail::VERSION, "mac": home::pc_name(), "mac_family": "", "room": self.home().room, "relay": relay::address(),
             "relay_online": online, "relay_error": trouble, "relay_on": relay::on(), "relay_say": relay::SAY, "lan": lan,
-            "devices": self.device_list(), "pairing": self.pairing(), "events": self.log.last(8)})
+            "devices": self.device_list(), "pairing": self.pairing(), "family": family::chosen(), "events": self.log.last(8)})
     }
 }

@@ -54,9 +54,17 @@ fn available() -> Vec<String> {
     all
 }
 
-/// 쓸 수 있는 언어로 맞춘다. 사전이 없는 언어는 영어로.
+/// 쓸 수 있는 언어로 맞춘다. 사전이 없는 언어는 영어로. 자주 불리므로 폴더를 훑지 않는다.
 fn fit(code: &str) -> Option<String> {
-    norm(code).map(|c| if available().contains(&c) { c } else { "en".into() })
+    norm(code).map(|c| {
+        let file = format!("{c}.json");
+        let ours = c == KO || web::ASSETS.iter().any(|a| a.name.strip_prefix("locales/") == Some(&file));
+        if ours || conf::data().join("locales").join(file).is_file() {
+            c
+        } else {
+            "en".into()
+        }
+    })
 }
 
 fn setting() -> String {

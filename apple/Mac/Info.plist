@@ -49,6 +49,8 @@
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
+	<key>PlopFamily</key>
+	<string>$(AppIdentifierPrefix)$(PLOP_ID).family</string>
 	<key>PlopRepository</key>
 	<string>$(PLOP_REPO)</string>
 </dict>

@@ -39,17 +39,17 @@ nonisolated struct Reference: Sendable, CustomTestStringConvertible {
 nonisolated struct Rehearsal {
     static let start = 240
     var engine: Engine
-    let gesture: Gesture?, ear: Ear.Kind?, bead: Engine.Return?, isTrail: Bool, isQuick: Bool
+    let gesture: Gesture?, ear: Ear.Kind?, bead: Engine.Return?, isTrail: Bool, isQuick: Bool, isRing: Bool
     private var script = Cursor()
 
     init(_ name: String, seed: Int = 1234) {
         engine = Engine(seed: seed)
-        gesture = Gesture(rawValue: name)
+        isRing = name == "chaseRing"
+        gesture = isRing ? .chase : Gesture(rawValue: name)
         ear = Ear.Kind.allCases.first { "\($0)" == name }
         bead = Engine.Return.allCases.first { "\($0)" == name }
         isTrail = name.hasPrefix("trail")
         isQuick = name == "trailQuick"
-        engine.ringLeast = 12
         let amount = pow(engine.stage.rowRadius / engine.stage.rest, 2)
         for i in 0..<3 {
             let at = Point(36, 260 + 38 * Double(i))
@@ -59,6 +59,7 @@ nonisolated struct Rehearsal {
     }
 
     mutating func step(_ i: Int) {
+        if gesture == .chase { work(Double(i - Self.start) / 240) }
         if i == Self.start { begin() }
         if isTrail { drag(i) }
         if gesture?.situation == .touching {
@@ -84,6 +85,12 @@ nonisolated struct Rehearsal {
         engine.act = Act(gesture: gesture, isTidy: false)
         guard gesture.situation == .splitting else { return }
         for row in engine.rows { if let id = row.drop { engine[id].goal = 0; engine[id].flow = 12 } }
+    }
+
+    /// 고리로 시작하는 것은 6초에 꼬리물기로, 24초에 다시 고리로 넘어간다. 꼬리물기로 시작하는 것은 20초부터 3초 동안 고리가 된다.
+    private mutating func work(_ t: Double) {
+        engine.isWorking = t < 27
+        engine.isPondering = isRing ? t < 6 || t > 24 : t > 20 && t < 23
     }
 
     private mutating func drag(_ i: Int) {

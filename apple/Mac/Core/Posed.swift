@@ -63,7 +63,7 @@ struct Posed: View {
     }
 
     private static let broken = Keeper(
-        Keeper.Hands(isSettled: true, mark: { nil }, listing: { .needsConsent }, list: {}, kick: { false }, isAnswering: { false }, openSettings: {}), kept: UserDefaults(suiteName: "plop-posed") ?? .standard)
+        Keeper.Hands(isSettled: true, mark: { nil }, running: { nil }, listing: { .needsConsent }, list: {}, kick: {}, openSettings: {}))
 
     /// 새 판이 나와 있는 모습. 받거나 바꾸지는 않는다.
     private static let newer = Updater(

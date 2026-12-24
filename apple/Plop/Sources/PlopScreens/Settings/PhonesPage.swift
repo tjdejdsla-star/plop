@@ -77,6 +77,11 @@ private struct PhonesPart: View {
             LongRow(say("집 밖에서도 잇기"), say("같은 Wi-Fi 가 아닐 때 중계 서버를 거쳐요")) {
                 Knob(say("집 밖에서도 잇기"), Binding { link.relay != .off } set: { plop.relay($0) })
             }
+            if let isOn = link.takesFamily {
+                LongRow(say("내 아이폰은 저절로 잇기"), say("같은 Apple 계정의 아이폰에 plop 을 깔고 열면 QR 없이 이어져요. 기기를 끊으면 함께 꺼져요")) {
+                    Knob(say("내 아이폰은 저절로 잇기"), Binding { isOn } set: { plop.family($0) })
+                }
+            }
             CheckLine(say("같은 Wi-Fi"), link.isNearOn ? say("바로 이어져요") : say("지금은 바로 이을 수 없어요"), link.isNearOn ? .good : .bad)
             switch link.relay {
             case .off: EmptyView()
@@ -175,7 +180,7 @@ nonisolated extension SettingItem {
         #if os(iOS)
         let own = [SettingItem(.phones, at: "mine.check", say("연결 점검"), say("안 이어져요 끊김 와이파이 인터넷 중계"))]
         #else
-        let own = [SettingItem(.phones, at: "phones.road", say("집 밖에서도 잇기"), say("중계 바깥 인터넷 와이파이 연결 상태"))]
+        let own = [SettingItem(.phones, at: "phones.road", say("집 밖에서도 잇기"), say("중계 바깥 인터넷 와이파이 연결 상태 저절로 자동 연결 iCloud 키체인"))]
         #endif
         return own + [
             SettingItem(.phones, at: "phones.list", say("이어진 기기"), say("아이폰 아이패드 폰 QR 짝짓기 끊기")),

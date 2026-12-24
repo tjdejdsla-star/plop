@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 fn health(app: &A, _: &Rq) -> Res {
     Ok(json!({
         "ok": true, "version": VERSION, "api": 1, "platform": std::env::consts::OS, "up": (crate::util::now() - app.born) as i64,
-        "features": features(), "computer": crate::peers::me(),
+        "build": app.build, "features": features(), "computer": crate::peers::me(),
     })
     .into())
 }

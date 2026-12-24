@@ -9,6 +9,7 @@ pub fn routes(r: &mut Router) {
     r.get("/internal/link", status);
     r.post("/internal/link/pair", pair);
     r.post("/internal/link/cancel", cancel);
+    r.post("/internal/link/family", family);
     r.post("/internal/link/forget", forget);
     r.post("/internal/link/test", test);
     r.post("/internal/link/relay", set_relay);
@@ -37,10 +38,22 @@ fn cancel(app: &A, rq: &Rq) -> Res {
     ok()
 }
 
-fn forget(app: &A, rq: &Rq) -> Res {
-    if !link(app)?.forget(app, st(&rq.json()?["id"])) {
-        return bad(404, "그 기기를 찾지 못했어요.");
+/// 내 계정의 기기를 저절로 잇는 말. 이 컴퓨터의 앱만 묻는다. 몸의 on 은 사람이 켜고 끈 것.
+fn family(app: &A, rq: &Rq) -> Res {
+    let on = rq.json()?["on"].as_bool();
+    Ok(link(app)?.family(app, on).map_err(|e| Bad::new(500, e))?.into())
+}
+
+/// 사람이 끊었다. 그 폰이 저절로 다시 붙지 않게 내 기기를 저절로 잇는 것도 거둔다.
+fn cut(app: &A, link: &Arc<Link>, id: &str) -> Result<(), Bad> {
+    if !link.forget(app, id) {
+        return Err(Bad::new(404, "그 기기를 찾지 못했어요."));
     }
+    link.close_family(app).map_err(|e| Bad::new(500, e))
+}
+
+fn forget(app: &A, rq: &Rq) -> Res {
+    cut(app, &link(app)?, st(&rq.json()?["id"]))?;
     ok()
 }
 
@@ -89,8 +102,6 @@ fn forget_one(app: &A, rq: &Rq) -> Res {
         return bad(400, pc!("지금 쓰는 이 기기는 여기서 끊을 수 없어요. 다른 기기나 PC 에서 끊어 주세요."));
     }
     let link = link(app)?;
-    if !link.forget(app, rq.s(0)) {
-        return bad(404, "그 기기를 찾지 못했어요.");
-    }
+    cut(app, &link, rq.s(0))?;
     Ok(json!({"ok": true, "devices": list(&link, rq)}).into())
 }

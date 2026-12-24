@@ -269,7 +269,7 @@ fn codex_tells_its_quota_and_what_changed() {
 
 #[test]
 fn stopping_ends_codex_and_gemini_at_once() {
-    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py"), "warm": false}));
     let slow: [(&dyn Engine, &str); 2] = [(&codex(), "느린 일"), (&gemini, "멈춰있기")];
     for (e, text) in slow {
         let (stop, t) = (Stop::default(), Instant::now());
@@ -285,7 +285,7 @@ fn stopping_ends_codex_and_gemini_at_once() {
 
 #[test]
 fn gemini_talks_and_says_its_limit() {
-    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py"), "warm": false}));
     let (seen, out) = play(&gemini, ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
     assert!(out.ok() && !out.text.is_empty(), "{out:?}");
     // 윈도우의 가짜는 .cmd 라 글을 명령줄에 싣지 않는다
@@ -299,7 +299,7 @@ fn gemini_talks_and_says_its_limit() {
 
 #[test]
 fn gemini_takes_a_text_too_long_for_the_command_line_and_still_writes_nothing() {
-    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py"), "warm": false}));
     let req = ask(Role::Talk, Tools::Read, &"긴 글 ".repeat(20_000));
     let cwd = req.cwd.clone();
     let (seen, out) = play(&gemini, req, &Stop::default());

@@ -16,6 +16,8 @@
 		<string>CORE_PORT</string>
 		<key>PLOP_LAN_PORT</key>
 		<string>CORE_LAN_PORT</string>
+		<key>PLOP_SCHEME</key>
+		<string>CORE_SCHEME</string>
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>

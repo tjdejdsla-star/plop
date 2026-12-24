@@ -22,6 +22,7 @@ private let good = "plop://pair#v=1&k=\(Data(repeating: 7, count: 32).base64URL)
         #expect(try Ticket("이 링크로 이어 줘\n\(good)\n고마워").name == "서재 컴퓨터")
         #expect(try Ticket(good.replacingOccurrences(of: "#", with: "%23")).name == "서재 컴퓨터")
         #expect(try Ticket(#require(URL(string: good))).name == "서재 컴퓨터")
+        #expect(try Ticket(good.replacingOccurrences(of: "plop://", with: "plop-next://")).name == "서재 컴퓨터")
     }
 
     @Test(arguments: ["", "https://example.com", "WIFI:S:home;;", "plop://open#v=1"])

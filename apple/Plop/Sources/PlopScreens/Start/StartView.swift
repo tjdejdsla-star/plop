@@ -37,6 +37,8 @@ public struct StartView: View {
         .background(Tone.page)
         // 카메라 앱이나 링크로 QR 을 열고 들어오면 인사를 건너뛴다
         .onChange(of: pairer.step, initial: true) { if pairer.step != .find { scene = .pair } }
+        // 내 계정의 컴퓨터가 여럿이면 고르게 한다. 하나면 저절로 이어진다
+        .onChange(of: pairer.mine.count) { if pairer.mine.count > 1 { scene = .pair } }
     }
 
     private var hello: some View {

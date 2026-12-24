@@ -156,18 +156,29 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
     }
 }
 
-/// AI 하나에게 물어본다 → (일들, 이 글이 가리킬 수 있는 앞 일). 못 쓸 답이면 None.
-fn ask(app: &A, entry: &Row, e: &E, model: &str) -> Option<(Vec<Value>, Vec<i64>)> {
-    let (prompt, earlier) = plan_ask::build(&app.store, entry);
-    let req = Req {
+/// 받은 글을 대화가 읽는 동안, 나눌 AI 를 미리 켜 둔다. 넘길 일이 나오면 켜지기를 기다리지 않는다.
+pub(super) fn ready(app: &A) {
+    if let Some((e, model)) = engines::chain(app, Role::Plan, None).first() {
+        e.ready(app, &order(model, ""));
+    }
+}
+
+/// 나누는 물음의 주문서.
+fn order(model: &str, prompt: &str) -> Req {
+    Req {
         model: model.into(),
         effort: "low".into(),
         schema: Some(json!({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]})),
         limit: Duration::from_secs(int(&conf::get()["timeouts"]["plan"]).max(20) as u64),
         light: true,
         ..Req::new(Role::Plan, prompt)
-    };
-    let out = engines::quiet(app, e.as_ref(), &req);
+    }
+}
+
+/// AI 하나에게 물어본다 → (일들, 이 글이 가리킬 수 있는 앞 일). 못 쓸 답이면 None.
+fn ask(app: &A, entry: &Row, e: &E, model: &str) -> Option<(Vec<Value>, Vec<i64>)> {
+    let (prompt, earlier) = plan_ask::build(&app.store, entry);
+    let out = engines::quiet(app, e.as_ref(), &order(model, &prompt));
     if !out.ok() {
         note!("나누기를 {} 가 못 했어요: {}", e.name(), head(&one_line(&out.why), 200));
         return None;

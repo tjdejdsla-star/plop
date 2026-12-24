@@ -132,7 +132,7 @@ nonisolated struct MindTests {
         var mind = awake()
         mind.isThinking = true
         mind.run(1.2)
-        #expect(mind.doing == .chase)
+        #expect(mind.doing == .chase && mind.water.isPondering)
         mind.isThinking = false
         mind.run(4)
         #expect(mind.doing != .chase && mind.water.drops.isEmpty && mind.isWhole)
@@ -143,10 +143,52 @@ nonisolated struct MindTests {
         for id in 1...3 { mind.rows.places[id] = Point(40, 280 + 44 * Double(id)) }
         mind.working([1, 2, 3])
         mind.run(5) { most = max(most, $0.water.drops.count) }
-        #expect(mind.rows.seated == [1, 2, 3] && mind.water.drops.isEmpty && most >= 3 && mind.isWhole)
+        #expect(mind.rows.seated == [1, 2, 3] && most >= 3)
         mind.working([1, 3])
         mind.run(4) { if $0.doing?.situation == .finishing { isWelcomed = true } }
-        #expect(mind.rows.seated == [1, 3] && isWelcomed && mind.isWhole)
+        #expect(mind.rows.seated == [1, 3] && isWelcomed)
+        mind.working([])
+        mind.run(5)
+        #expect(mind.rows.seated.isEmpty && mind.water.drops.isEmpty && mind.isWhole)
+    }
+
+    @Test @concurrent func while_a_job_runs_it_chases_its_tail_and_stops_for_my_turn_and_my_typing() async {
+        var mind = awake()
+        mind.rows.places[1] = Point(40, 300)
+        mind.working([1])
+        mind.run(5)
+        #expect(mind.doing == .chase && !mind.water.isPondering && mind.water.turning.isChain)
+        mind.isAsking = true
+        mind.run(2.5)
+        #expect(mind.doing != .chase && !mind.water.hasDropsOut && mind.isWhole)
+        mind.isAsking = false
+        mind.run(8)
+        #expect(mind.doing == .chase)
+        for _ in 0..<16 { mind.heard(); mind.run(0.12) }
+        #expect(mind.water.ear.kind != nil && !mind.water.hasDropsOut)
+    }
+
+    /// 고민하다 답 대신 일이 되어도 모였다 다시 펴지지 않고, 돌던 방울이 그대로 이어진다.
+    @Test @concurrent func a_thought_that_becomes_a_job_keeps_turning() async {
+        var mind = awake(), least = Int.max
+        mind.rows.places[1] = Point(40, 300)
+        mind.working([1])
+        mind.isThinking = true
+        mind.run(6)
+        #expect(mind.doing == .chase && !mind.water.turning.isChain)
+        mind.isThinking = false
+        mind.run(4) { least = min(least, $0.water.drops.count) }
+        #expect(mind.water.turning.isChain && least == 6)
+    }
+
+    /// 나올 때마다 바로 앞과 다른 각도로 돈다.
+    @Test @concurrent func every_turn_is_seen_from_another_angle() async {
+        var looks = Looks(), dice = Dice(seed: 5), last: SIMD3<Double>?
+        for turn in 0..<200 {
+            let way = looks.draw(isChain: turn % 3 == 0, way: 1, at: 0, &dice).facing(at: 0)
+            if let last { #expect(way.angle(to: last) > 0.5) }
+            last = way
+        }
     }
 
     @Test @concurrent func a_row_that_moves_takes_its_drop_along() async {
@@ -165,7 +207,7 @@ nonisolated struct MindTests {
         for id in 1...9 { mind.rows.places[id] = Point(40, 250 + 14 * Double(id)) }
         mind.working(Array(1...9))
         mind.run(6) { most = max(most, $0.water.drops.count) }
-        #expect(mind.rows.seated == Set(1...9) && most <= 7 && mind.isWhole)
+        #expect(mind.rows.seated == Set(1...9) && most <= 7)
     }
 
     @Test @concurrent func typing_makes_it_listen_until_four_seconds_after_the_last_key() async {

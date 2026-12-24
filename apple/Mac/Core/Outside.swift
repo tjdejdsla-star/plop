@@ -16,6 +16,7 @@ final class Outside {
     private let bar: BarItem
     private let island: Island
     private let notices: Notices
+    private let kin: Kin
     private var bell = Bell()
     private var key: (summon: Summon, ear: HotKey?)?
     /// 알림 소리로 떼어 둔 결.
@@ -27,9 +28,11 @@ final class Outside {
     init(computers: Computers, doors: Doors, menu: @escaping () -> NSMenu, folder: URL) {
         self.computers = computers
         self.doors = doors
+        let core = LocalTransport(folder: folder)
+        kin = Kin(core)
         let version = Version(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
-        let keeper = Keeper(.mac(folder: folder), kept: .standard)
-        let updater = Updater(version, .mac(folder: folder.appending(path: "update"), core: LocalTransport(folder: folder)), kept: .standard)
+        let keeper = Keeper(.mac(folder: folder))
+        let updater = Updater(version, .mac(folder: folder.appending(path: "update"), core: core), kept: .standard)
         self.keeper = keeper
         self.updater = updater
         let show: (Place?) -> Void = { doors.go($0) }
@@ -54,6 +57,7 @@ final class Outside {
             await keeper.start()
             if case .stuck = keeper.state { updater.confirm(isUp: false) } else { updater.confirm(isUp: true) }
             computers.plop?.wake(isNewPath: true)
+            kin.tend()
         }
         care.repeats = true
         care.interval = 3 * 3600
@@ -79,6 +83,8 @@ final class Outside {
             self?.island.see(now.glance)
             NSApp.dockTile.badgeLabel = now.glance.turns > 0 ? String(now.glance.turns) : nil
         }
+        // 설정에서 켜고 끄거나 폰을 끊으면 바로 따른다
+        follow { computers.plop?.settings.phones.value?.takesFamily } then: { [kin] _ in kin.tend() }
         // 다른 컴퓨터를 보고 있을 때 끊긴 것은 이 Mac 의 본체 탓이 아니다
         follow { computers.plop?.id == Computer.hereID && computers.plop?.reach == .away } then: { [keeper] isAway in if isAway { await keeper.lost() } }
         follow { computers.plop.map { $0.isTold && $0.reach == .live && $0.threads.running.isEmpty } ?? false } then: { [keeper] isIdle in if isIdle { await keeper.renew() } }
@@ -143,6 +149,7 @@ final class Outside {
     }
 
     private func tend() async {
+        kin.tend()
         guard let plop = computers.plop else { return }
         await plop.settings.update.settle()
         let wish = plop.settings.update.value

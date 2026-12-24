@@ -39,9 +39,9 @@ public struct Ticket: Sendable, Hashable {
 
     /// 글 속에 섞여 있어도 표만 골라 읽는다.
     public init(_ text: String) throws(Wrong) {
-        // 메신저를 거치면 # 이 %23 으로 바뀌어 온다
-        let marks = ["plop://pair#", "plop://pair%23", "plop://pair/#"]
-        guard text.utf8.count <= 8192, let start = marks.lazy.compactMap({ text.range(of: $0, options: .caseInsensitive) }).first else {
+        // 메신저를 거치면 # 이 %23 으로 바뀌어 온다. 나란히 깔린 판은 plop-next 처럼 앞말이 다르다
+        let mark = "plop[a-z0-9.+-]*://pair/?(#|%23)"
+        guard text.utf8.count <= 8192, let start = text.range(of: mark, options: [.caseInsensitive, .regularExpression]) else {
             throw .notPlop
         }
         var parts: [Substring: Substring] = [:]

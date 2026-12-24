@@ -46,7 +46,6 @@ nonisolated struct Mind: Sendable {
 
     init(seed: Int) {
         water = Engine(seed: seed)
-        water.ringLeast = 0.5
         water.rest(at: water.stage.home, radius: 0)
         felt.reserveCapacity(16)
     }
@@ -54,10 +53,11 @@ nonisolated struct Mind: Sendable {
     var time: Double { water.time }
     var isHere: Bool { presence == .here }
     var doing: Gesture? { (water.reaction ?? water.act)?.gesture }
-    /// 도중에 그치면 이야기가 끊기는 몸짓을 하는 중이다.
+    /// 도중에 그치면 이야기가 끊기는 몸짓을 하는 중이다. 일하는 꼬리물기는 언제 그쳐도 된다.
     var isBusy: Bool {
-        guard letters == nil, let now = water.act?.gesture.situation else { return letters != nil }
-        return now != .idle && now != .asking
+        guard letters == nil, let now = water.act?.gesture else { return letters != nil }
+        guard now != .chase else { return isThinking }
+        return now.situation != .idle && now.situation != .asking
     }
 
     /// 1/240초 나아간다.

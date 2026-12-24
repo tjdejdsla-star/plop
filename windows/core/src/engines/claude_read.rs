@@ -1,5 +1,6 @@
 //! Claude Code 가 한 줄씩 내는 JSON(stream-json)을 읽어 사건과 끝 결과로 바꾼다.
 use super::cli::{Ended, Next};
+use super::warm::Hear;
 use super::{fault, shape, Event, Fail, Outcome, Req};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -48,20 +49,6 @@ impl Reader {
             end: None,
             tools: vec![],
             called: vec![],
-        }
-    }
-
-    pub fn line(&mut self, line: &str, on: &mut dyn FnMut(Event)) -> Next {
-        match parse(line) {
-            Value::Object(m) => self.take(&Value::Object(m), on),
-            Value::Array(list) => list.iter().map(|m| self.take(m, on)).fold(Next::More, |was, n| if n == Next::More { was } else { n }),
-            _ => {
-                if self.plain.len() < 4000 {
-                    self.plain.push_str(line);
-                    self.plain.push('\n');
-                }
-                Next::More
-            }
         }
     }
 
@@ -143,27 +130,6 @@ impl Reader {
         }
     }
 
-    /// 아직 아무 말도 하지 않았나.
-    pub fn silent(&self) -> bool {
-        self.said.trim().is_empty() && self.last.is_empty()
-    }
-
-    pub fn finish(self, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
-        let signed_out = self.signed_out;
-        let mut out = self.answer(ended);
-        if stopped {
-            out.fail = Some(Fail::Stopped);
-        } else if signed_out {
-            out.fail = Some(Fail::Login);
-        } else if ended.late && !out.ok() {
-            out.fail = Some(Fail::Timeout);
-        }
-        if int(&out.usage["duration_ms"]) == 0 {
-            out.usage["duration_ms"] = json!(took.as_millis() as i64);
-        }
-        fault::settle(out)
-    }
-
     fn answer(self, ended: &Ended) -> Outcome {
         let mut out = Outcome { session: self.session, model: self.model, usage: super::empty_usage(), ..Default::default() };
         let Some(end) = self.end else {
@@ -197,6 +163,42 @@ impl Reader {
             out.fail = Some(fault::named(&self.error, int(&end["api_error_status"])).unwrap_or_else(|| fault::classify(&out.why)));
         }
         out
+    }
+}
+
+impl Hear for Reader {
+    fn line(&mut self, line: &str, on: &mut dyn FnMut(Event)) -> Next {
+        match parse(line) {
+            Value::Object(m) => self.take(&Value::Object(m), on),
+            Value::Array(list) => list.iter().map(|m| self.take(m, on)).fold(Next::More, |was, n| if n == Next::More { was } else { n }),
+            _ => {
+                if self.plain.len() < 4000 {
+                    self.plain.push_str(line);
+                    self.plain.push('\n');
+                }
+                Next::More
+            }
+        }
+    }
+
+    fn silent(&self) -> bool {
+        self.said.trim().is_empty() && self.last.is_empty()
+    }
+
+    fn finish(self, _: &Req, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
+        let signed_out = self.signed_out;
+        let mut out = self.answer(ended);
+        if stopped {
+            out.fail = Some(Fail::Stopped);
+        } else if signed_out {
+            out.fail = Some(Fail::Login);
+        } else if ended.late && !out.ok() {
+            out.fail = Some(Fail::Timeout);
+        }
+        if int(&out.usage["duration_ms"]) == 0 {
+            out.usage["duration_ms"] = json!(took.as_millis() as i64);
+        }
+        fault::settle(out)
     }
 }
 
@@ -240,9 +242,10 @@ mod tests {
 
     /// 줄들을 차례로 읽힌다. (그만 읽은 줄의 차례, 끝)
     fn read(lines: &[String]) -> (Option<usize>, Outcome) {
-        let mut r = Reader::new(&Req::new(Role::Work, ""));
+        let req = Req::new(Role::Work, "");
+        let mut r = Reader::new(&req);
         let end = lines.iter().position(|l| r.line(l, &mut |_| {}) != Next::More);
-        (end, r.finish(&Ended::default(), false, Duration::ZERO))
+        (end, r.finish(&req, &Ended::default(), false, Duration::ZERO))
     }
 
     #[test]

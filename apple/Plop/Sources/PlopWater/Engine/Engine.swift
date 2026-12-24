@@ -15,10 +15,10 @@ nonisolated struct Engine: Sendable {
     var tempo = 1.0
     /// 말하는 소리의 크기(0~1).
     var voice = 0.0
-    /// 참인 동안 생각하는 고리가 돈다. isRushed 면 빨리 모인다.
+    /// 참인 동안 방울들이 돈다. isRushed 면 빨리 모인다.
     var isWorking = false, isRushed = false
-    /// 고리가 적어도 이만큼은 돈다.
-    var ringLeast = 0.0
+    /// 도는 모습: 참이면 고민하는 고리, 거짓이면 일하는 꼬리물기.
+    var isPondering = false
     /// 끝난 일이 앉아 있던 줄. 없으면 마지막 줄.
     var finishedRow: Int?
     /// 글자를 모아 이미 만든 방울. 맡기는 몸짓이 이어받고 비운다.
@@ -44,7 +44,8 @@ nonisolated struct Engine: Sendable {
     /// 지금 하는 몸짓의 때와, 만진 뒤에 돌아갈 때.
     var situation = Situation.idle, resumed = Situation.idle
     var ear = Ear()
-    var ringView = -1, kins = 0
+    var turning = Turning(), looks = Looks()
+    var kins = 0
 
     // 이번 걸음의 힘과 뒤따르는 것들.
     var wish = Wish()
@@ -73,7 +74,7 @@ nonisolated struct Engine: Sendable {
         act = nil; reaction = nil; ear = Ear(); letter = nil
         sides.removeAll(keepingCapacity: true); nextSides.removeAll(keepingCapacity: true)
         drops.removeAll(keepingCapacity: true); rows.removeAll(keepingCapacity: true)
-        isWorking = false; voice = 0; tempo = 1
+        isWorking = false; isPondering = false; voice = 0; tempo = 1
         hand = Hand(); trail = Trail(); gloss = .zero; lure = .zero; slosh = .zero; sloshing = .zero
         kicks = Shape(); pushes = .zero; kept = Shape(); share = 1; shocked = 0
         ripples.calm(0)

@@ -84,7 +84,9 @@ pub fn drop(s: &Store, name: &str) -> bool {
 
 /// 다른 컴퓨터의 연결 화면에서 복사한 글 → (갈 곳, 한 번 쓰는 말, 이름). 앱을 위한 것(plop://)과 브라우저를 위한 것(https://)은 # 뒤가 같다.
 pub fn read_qr(text: &str) -> Result<(Place, String, String), Bad> {
-    let whole = text.trim().split_once('#').filter(|(at, _)| *at == "plop://pair" || at.starts_with("https://"));
+    // 나란히 깔린 판은 plop-next:// 처럼 다른 앞말을 쓴다
+    let ours = |at: &str| at.starts_with("https://") || at.strip_suffix("://pair").is_some_and(|scheme| scheme.starts_with("plop"));
+    let whole = text.trim().split_once('#').filter(|(at, _)| ours(at));
     let Some(rest) = whole.map(|(_, rest)| rest).filter(|r| r.split('&').any(|p| p == "v=1")) else {
         return bad(400, "plop 의 연결 주소가 아니에요. 연결할 컴퓨터의 plop 에서 복사한 것을 그대로 붙여 넣어 주세요.");
     };

@@ -3,9 +3,11 @@
 use super::claude_read::Reader;
 use super::find::{self, Look, Program};
 use super::link::Maker;
+use super::spent::only_this_time;
+use super::warm::{self, Hear, Way};
 use super::*;
 use crate::os::proc;
-use crate::{conf, connectors};
+use crate::{conf, connectors, permissions};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -35,6 +37,10 @@ pub const MAKER: Maker = Maker {
 };
 
 const READ_TOOLS: &str = "Read,Glob,Grep,WebSearch,WebFetch";
+/// 인터넷에서 찾고 읽는 도구. 지켜보는 사람이 없는 물음에서는, 허용한다고 적어 주지 않은 도구를 Claude Code 가 스스로 거절한다
+const WEB: &str = "WebSearch,WebFetch";
+/// 이어서 하는 대화도 그 대화가 처음부터 쓴 돈으로 온다.
+const SUMS: [&str; 1] = ["cost"];
 /// 맡긴 일이 쓰는 도구. 예약·계획 모드·알림처럼 plop 이 대신하는 것은 뺀다. 윈도우에 Git Bash 가 없으면 PowerShell 을 쓴다.
 const WORK_TOOLS: &str = "Task,Bash,PowerShell,Read,Edit,Write,Glob,Grep,Skill,WebSearch,WebFetch,ToolSearch,Monitor,TaskStop";
 /// 설정과 상관없이 늘 막는 읽기.
@@ -114,7 +120,7 @@ fn user_settings() -> Value {
 /// 대화와 나누기는 사용자의 플러그인과 훅 없이 켠다: 켜지는 데 몇 초씩 더 걸리고, 답하는 데 쓰지 않는다.
 fn lean() -> Vec<String> {
     let off: Map<String, Value> = user_settings()["enabledPlugins"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), json!(false))).collect();
-    let mut set = json!({"disableAllHooks": true});
+    let mut set = json!({"disableAllHooks": true, "permissions": {"deny": NEVER_READ}});
     if !off.is_empty() {
         set["enabledPlugins"] = Value::Object(off);
     }
@@ -178,9 +184,19 @@ impl Claude {
             (Tools::None, false) => add(&["--output-format", "json", "--tools", "", "--strict-mcp-config"]),
             (Tools::None, true) => add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config"]),
             (Tools::Read, _) => {
-                add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", READ_TOOLS]);
+                // 지켜보는 사람 없이 메일·일정을 읽을 때는, 남이 쓴 글이 시켜도 인터넷이나 다른 파일에 닿지 않게 한다(Read 는 긴 결과를 이어 읽는 데 쓴다)
+                let alone = req.light && !req.allow.is_empty();
+                add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", if alone { "Read" } else { READ_TOOLS }]);
+                if !alone {
+                    permissions::open_dirs().iter().for_each(|d| add(&["--add-dir", &d.to_string_lossy()]));
+                }
                 match req.allow.is_empty() {
-                    true => add(&["--strict-mcp-config"]),
+                    true => {
+                        add(&["--strict-mcp-config"]);
+                        if permissions::web_open() {
+                            add(&["--allowedTools", WEB]);
+                        }
+                    }
                     false => {
                         add(&["--allowedTools", &req.allow.join(",")]);
                         let shut = connectors::others(&app.store, &req.allow);
@@ -251,29 +267,36 @@ impl Claude {
     }
 }
 
+impl Claude {
+    /// 켜 둔 자리에 물어도 되는 것이면, 그 자리를 켜고 말을 거는 법을 then 에 준다.
+    fn seated<T>(&self, app: &A, p: &Program, req: &Req, then: impl FnOnce(&Way, &Req) -> T) -> Option<T> {
+        if !warm::fits(req) || self.conf["warm"] == false {
+            return None;
+        }
+        let req = Req { stream: true, ..req.clone() }; // 켜 둔 자리는 줄마다 주고받는 꼴로만 말한다
+        let mut papers = Papers::default();
+        let mut args = self.args(app, &req, p.batch(), &mut papers).ok()?;
+        if !papers.0.is_empty() {
+            return None; // 파일로 준 지시문은 이 실행이 끝나면 지워진다
+        }
+        args.extend(["--input-format", "stream-json"].map(String::from));
+        let _ = std::fs::create_dir_all(&req.cwd);
+        let way = Way {
+            shape: format!("{} {args:?}{:?}{}{:?}", self.name, req.cwd, self.conf["profile"], req.env),
+            cmd: &|| self.command(p, &args, &req),
+            resume: "--resume",
+            say: |text| json!({"type": "user", "message": {"role": "user", "content": text}}),
+        };
+        Some(then(&way, &req))
+    }
+}
+
 /// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
 fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
     let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
     let mut servers = req.gear.servers.clone();
     servers.insert(GATE.into(), json!({"command": me, "args": ["gate"], "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string()}}));
     Ok(json!({"mcpServers": servers}))
-}
-
-/// 알려 주는 돈은 그 대화가 처음부터 쓴 합이다(이어서 해도 그렇다). 이번에 든 것만 남긴다.
-fn only_this_time(app: &A, mut out: Outcome) -> Outcome {
-    const KEEP: usize = 300;
-    let total = num(&out.usage["cost"]);
-    let Some(id) = out.session.clone().filter(|_| total > 0.0) else { return out };
-    let mut spent = app.store.get("claude_spent").as_object().cloned().unwrap_or_default();
-    let before = spent.shift_remove(&id).map_or(0.0, |v| num(&v));
-    if before <= total {
-        out.usage["cost"] = json!(total - before);
-    }
-    spent.insert(id, json!(total));
-    let over = spent.len().saturating_sub(KEEP);
-    let spent: Map<String, Value> = spent.into_iter().skip(over).collect();
-    app.store.set("claude_spent", Value::Object(spent));
-    out
 }
 
 impl Engine for Claude {
@@ -318,8 +341,17 @@ impl Engine for Claude {
         (!q.plan.is_empty() || !q.windows.is_empty()).then_some(q)
     }
 
+    fn ready(&self, app: &A, req: &Req) {
+        if let Some(p) = self.program() {
+            self.seated(app, &p, req, |way, req| warm::ready(app, way, req));
+        }
+    }
+
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Claude Code 를 찾지 못했어요.")) };
+        if let Some(Some(out)) = self.seated(app, &p, req, |way, req| warm::run(app, way, req, Reader::new(req), on, stop)) {
+            return only_this_time(app, &SUMS, out);
+        }
         let started = Instant::now();
         let mut papers = Papers::default();
         let mut args = match self.args(app, req, p.batch(), &mut papers) {
@@ -327,13 +359,6 @@ impl Engine for Claude {
             Err(why) => return Outcome::failed(Fail::Down, why),
         };
         let _ = std::fs::create_dir_all(&req.cwd);
-        // 파일로 준 지시문은 이 실행이 끝나면 지워져, 켜 두는 자리에는 쓰지 못한다
-        if warm::fits(req) && papers.0.is_empty() && self.conf["warm"] != false {
-            let shape = format!("{args:?}{:?}{}{:?}", req.cwd, self.conf["profile"], req.env);
-            if let Some(out) = warm::run(app, &shape, &|| self.command(&p, &args, req), req, on, stop) {
-                return only_this_time(app, out);
-            }
-        }
         if let Some(id) = &req.resume {
             args.extend(["--resume".into(), id.clone()]);
             args.extend(req.fork.then(|| "--fork-session".into()));
@@ -343,7 +368,7 @@ impl Engine for Claude {
         connectors::met(&app.store, &self.name, &read.tools);
         read.called.iter().for_each(|t| connectors::used(&app.store, &self.name, t));
         match ran {
-            Ok(ended) => only_this_time(app, read.finish(&ended, stop.is(), started.elapsed())),
+            Ok(ended) => only_this_time(app, &SUMS, read.finish(req, &ended, stop.is(), started.elapsed())),
             Err(e) => Outcome::failed(Fail::Down, format!("Claude Code 를 켜지 못했어요: {e}")),
         }
     }
@@ -352,6 +377,31 @@ impl Engine for Claude {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn args(req: &Req) -> Vec<String> {
+        Claude::new("claude", json!({})).args(super::super::tests::app(), req, false, &mut Papers::default()).unwrap()
+    }
+
+    fn has(args: &[String], name: &str, value: &str) -> bool {
+        args.windows(2).any(|w| w[0] == name && w[1] == value)
+    }
+
+    #[test]
+    fn a_talk_may_look_at_the_web_but_never_at_a_secret() {
+        let said = args(&Req { tools: Tools::Read, stream: true, ..Req::new(Role::Talk, "오늘 날씨 어때?") });
+        assert!(has(&said, "--tools", READ_TOOLS) && has(&said, "--allowedTools", WEB));
+        assert!(said.iter().any(|a| a.contains("disableAllHooks") && a.contains("id_ed25519")));
+    }
+
+    #[test]
+    fn mail_read_with_nobody_watching_reaches_nothing_else() {
+        let allow = vec!["mcp__claude_ai_Gmail__search_threads".to_string()];
+        let said = args(&Req { tools: Tools::Read, allow: allow.clone(), light: true, ..Req::new(Role::Plan, "새 메일") });
+        assert!(has(&said, "--tools", "Read") && has(&said, "--allowedTools", &allow[0]));
+        assert!(!said.iter().any(|a| a == "--add-dir" || a.contains("WebFetch")));
+        // 사람이 보고 있는 대화는 인터넷도 함께 볼 수 있다
+        assert!(has(&args(&Req { tools: Tools::Read, allow, stream: true, ..Req::new(Role::Talk, "메일") }), "--tools", READ_TOOLS));
+    }
 
     #[test]
     fn a_job_takes_its_servers_in_a_file_and_never_on_the_command_line() {

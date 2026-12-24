@@ -26,6 +26,8 @@ public struct Phones: Readable {
     public var relay: Relay
     public var relayLine: String?
     public var isNearOn: Bool
+    /// 내 Apple 계정의 기기를 QR 없이 잇나. 이 컴퓨터의 앱이 그렇게 할 수 없으면 nil.
+    public var takesFamily: Bool?
     /// 지금 보여 주는 짝짓기 글(QR).
     public var pairing: Pairing?
 
@@ -45,6 +47,7 @@ public struct Phones: Readable {
         }
         relayLine = json["relay_say"].line
         isNearOn = json["lan"]["on"].on
+        takesFamily = json["family"].bool
         pairing = json["pairing"].one()
     }
 }
@@ -59,6 +62,19 @@ public struct Pairing: Readable {
         guard let code = json["qr"].text ?? json["url"].text ?? json["code"].text ?? json.text else { return nil }
         self.code = code
         until = json["expires_in"].double.map { Date(timeIntervalSinceNow: $0) }
+    }
+}
+
+/// 내 계정의 폰에 건넬 말.
+public struct FamilyWord: Readable {
+    /// 이 컴퓨터의 방. 말을 놓고 거둘 자리의 이름이다
+    public var room: String
+    /// 꺼 두었으면 nil.
+    public var code: String?
+
+    public init?(_ json: JSON) {
+        guard let room = json["room"].text else { return nil }
+        (self.room, code) = (room, json["code"].text)
     }
 }
 

@@ -3,7 +3,7 @@ public nonisolated enum Situation: String, CaseIterable, Sendable { case working
 
 /// 물방울이 할 줄 아는 몸짓.
 public nonisolated enum Gesture: String, CaseIterable, Sendable {
-    // 생각하는 고리
+    // 고민하는 고리와 일하는 꼬리물기
     case chase
     // 쉬는 중: 꾸벅, 혼자 잔물결, 부르르 털기, 골골, 잠꼬대
     case drowse, ripple, shake, purr, dream

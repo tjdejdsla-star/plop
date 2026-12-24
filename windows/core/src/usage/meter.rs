@@ -53,7 +53,8 @@ pub(super) fn today(s: &Store) -> Option<Value> {
 }
 
 fn since_when(s: &Store, since: f64) -> Option<Value> {
-    count(s, &format!("started>={since}"), &format!("created>={since}"))
+    // 답한 때는 물은 때보다 늦다. 색인(status, decided)으로 요즘 것만 본다. 카드가 몇만 장 쌓인다
+    count(s, &format!("started>={since}"), &format!("created>={since} AND decided>={since}"))
 }
 
 /// 고른 실행(runs)과 고른 허락 카드(asks)를 센다. 두 조건에는 수만 들어온다. 사람이 멈춘 것은 오류가 아니다.

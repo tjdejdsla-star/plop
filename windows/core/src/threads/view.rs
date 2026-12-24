@@ -308,7 +308,7 @@ fn events(s: &Store, page: &Page, t: &Row, items: Vec<Value>) -> Vec<Value> {
 fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
     let family = page.family(jobs);
     let by_person = |a: &Row| !a.s("note").contains("자동") && !a.s("note").contains("안전선") && a.f("decided") - a.f("created") >= 1.5;
-    let sql = format!("SELECT * FROM asks WHERE status IN ('allowed','denied') AND job_id IN ({}) ORDER BY id", marks(family.len()));
+    let sql = format!("SELECT * FROM asks WHERE +status IN ('allowed','denied') AND job_id IN ({}) ORDER BY id", marks(family.len()));
     let asks = if family.is_empty() { vec![] } else { s.q(&sql, rusqlite::params_from_iter(&family)) };
     let mut out: Vec<Value> = asks.iter().filter(|a| by_person(a)).map(answer).collect();
     out.extend(crate::choice::lines(s, &family));

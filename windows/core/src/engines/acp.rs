@@ -49,19 +49,24 @@ struct Turn {
 
 /// 앞에 지시문을 붙인 글. 대화에 남으므로 이어 말할 때는 지시문을 다시 붙이지 않는다.
 pub fn text(req: &Req) -> String {
-    let mut text = req.prompt.clone();
-    if !req.system.is_empty() && req.resume.is_none() {
-        text = format!("[지시문]\n{}\n\n[받은 글]\n{text}", req.system);
-    }
     let lead = match req.tools {
         Tools::None => "도구를 쓰지 말고 글로만 답한다.\n\n",
         Tools::Read => "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n",
         Tools::All => "",
     };
+    format!("{lead}{}", body(req))
+}
+
+/// 도구를 두고 당부하는 말은 뺀 글.
+pub fn body(req: &Req) -> String {
+    let mut text = req.prompt.clone();
+    if !req.system.is_empty() && req.resume.is_none() {
+        text = format!("[지시문]\n{}\n\n[받은 글]\n{text}", req.system);
+    }
     if let Some(s) = &req.schema {
         text.push_str(&shape::ask_for(s));
     }
-    format!("{lead}{text}")
+    text
 }
 
 pub fn run(mut way: Way, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {

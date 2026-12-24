@@ -25,6 +25,8 @@ pub struct App {
     pub bus: Arc<Bus>,
     pub rt: tokio::runtime::Handle,
     pub born: f64,
+    /// 도는 파일의 표("고친 때.크기"). 앱이 새 판이 되면 제 안에 든 것과 견주어 앞 판이 아직 도는지 안다
+    pub build: String,
     port: AtomicU16,
     closing: AtomicBool,
     /// 조각마다 하나씩 두는 것
@@ -39,6 +41,13 @@ pub enum Trouble {
     /// 이미 켜져 있다(그 포트)
     AlreadyOn(u16),
     Other(String),
+}
+
+/// 켜질 때 한 번 적어 둔다. 나중에 재면 그 자리에 놓인 새 판을 재게 된다.
+fn build() -> String {
+    let seen = std::env::current_exe().and_then(std::fs::metadata);
+    let at = seen.as_ref().ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    at.zip(seen.ok()).map(|(at, m)| format!("{}.{}", at.as_secs(), m.len())).unwrap_or_default()
 }
 
 impl App {
@@ -66,6 +75,7 @@ impl App {
             store,
             rt,
             born: now(),
+            build: build(),
             port: AtomicU16::new(0),
             closing: AtomicBool::new(false),
             bag: RwLock::default(),

@@ -15,7 +15,7 @@ struct PhoneRoot: View {
 
     init(_ hooks: Hooks) {
         self.hooks = hooks
-        _pairer = State(initialValue: Pairer(hooks.links))
+        _pairer = State(initialValue: Pairer(hooks.links, family: Paired.family))
     }
 
     private var links: Links { hooks.links }
@@ -49,6 +49,7 @@ struct PhoneRoot: View {
             Tone.page.ignoresSafeArea()
         } else {
             StartView { tour = Computers.tour() }.groundwork()
+                .task(id: phase) { if phase == .active { await pairer.seek() } }
         }
     }
 

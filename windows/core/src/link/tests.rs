@@ -171,6 +171,57 @@ async fn a_forgotten_phone_hears_why_before_the_line_closes() {
     assert!(!d.link.forget(&d.app, &id));
 }
 
+/// 주소에서 말만.
+fn word(code: &Value) -> String {
+    st(code).split("&t=").nth(1).unwrap().split('&').next().unwrap().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phones_of_one_person_join_by_the_word_the_app_hands_over() {
+    let d = desk();
+    let with = |t: &str| json!({"v": 1, "name": "내 폰", "pair": t});
+    d.link.kept();
+    assert!(!d.link.needed() && d.link.status()["family"].is_null());
+    let given = d.link.family(&d.app, None).unwrap();
+    let mine = word(&given["code"]);
+    assert!(d.link.needed() && d.link.status()["family"] == true, "올 폰을 기다린다");
+    assert_eq!(d.link.family(&d.app, None).unwrap(), given, "물을 때마다 같은 것을 준다");
+    assert_eq!(d.call(ME, with("wrong")).await.hello["why"], "pair-expired");
+    let phone = d.call(ME, with(&mine)).await;
+    assert_eq!((&phone.hello["ok"], &d.call([6; 32], with(&mine)).await.hello["ok"]), (&json!(true), &json!(true)), "폰도 태블릿도");
+
+    // 사람이 하나를 끊으면 말도 거둔다. 그 폰이 같은 말로 되살아나지 않게
+    let ask = |p: &str, body: Value| crate::http::test_call(&d.app, "POST", p, body);
+    let link = of(&d.app).unwrap();
+    let theirs = word(&link.family(&d.app, None).unwrap()["code"]);
+    link.welcome("gone", "잃어버린 폰");
+    assert_eq!(ask("/internal/link/forget", json!({"id": "gone"})).0, 200);
+    let off = ask("/internal/link/family", json!({})).1;
+    assert!(off["on"] == false && off["code"].is_null() && off["room"] == link.home().room.as_str());
+    let on = ask("/internal/link/family", json!({"on": true})).1;
+    assert!(on["on"] == true && word(&on["code"]) != theirs, "다시 켜면 새 말이다");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_for_a_phone_that_never_comes_ends() {
+    let d = desk();
+    let mine = word(&d.link.family(&d.app, None).unwrap()["code"]);
+    d.link.family_rest(&d.app);
+    let again = Link::new(d.link.dir.parent().unwrap().into());
+    again.kept();
+    assert!(again.needed(), "다시 켜도 기다린다");
+    let phone = d.call(ME, json!({"v": 1, "pair": mine})).await;
+    d.link.family_since(0.0);
+    d.link.family_rest(&d.app);
+    assert!(d.link.status()["family"] == true, "이어 둔 폰이 있으면 그대로 둔다");
+    assert!(d.link.forget(&d.app, st(&phone.hello["device"])));
+    d.link.family_rest(&d.app);
+    assert!(d.link.status()["family"] == true, "막 떠난 폰은 다시 올 수 있다");
+    d.link.family_since(0.0);
+    d.link.family_rest(&d.app);
+    assert!(d.link.status()["family"] == false && !d.link.needed());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn phones_must_pair_again_when_the_key_did_not_move_along() {
     let d = desk();
