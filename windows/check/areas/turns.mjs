@@ -115,4 +115,21 @@ async function stopping(t) {
     await t.sees('#sheet >> text=그만둠', 20);
     await t.sees(`#sheet >> text=${NAME}`);
   });
+  await t.check('그 창에서 말 걸기: 내 말이 남고 plop 이 답함', async () => {
+    await t.write('#shF textarea', '왜 그만뒀는지 알려 줘');
+    await t.press('#shF .send');
+    await t.sees('.sh-c-me >> text=왜 그만뒀는지 알려 줘');
+    await t.until(async () => (await t.text('.sh-c-plop')).trim().length > 2 && !await t.count('.sh-c-wait'), '답이 나오지 않아요', 20);
+    await t.keys('Escape');
+    await t.gone('#shF');
+    await t.press('#aux-bar ' + does('aux-close'));
+  });
+  await t.check('그만둔 일의 검토 창: 취소됨이라고 하고, 세부 내용과 결과 화면에 일의 제목이 보임', async () => {
+    await t.page.locator('#messages ' + does('look')).nth(-2).click();
+    await t.sees('#output >> text=취소됨');
+    await t.press('#output ' + does('details'));
+    await t.press('.sheet >> text=결과와 다음 작업 보기');
+    await t.same(() => t.text('h2.dt').catch(() => ''), NAME, '결과 화면에 일의 제목이 없어요');
+    await t.sees('text=그만뒀어요');
+  });
 }

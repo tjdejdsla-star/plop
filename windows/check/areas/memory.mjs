@@ -68,6 +68,18 @@ async function writing(t) {
     const after = (await sheet(t, 'me')).text;
     if (after.replace('- 보고서는 한 장으로\n', '').replace(/\n+/g, '\n') !== before.replace(/\n+/g, '\n')) throw Error('다른 곳이 달라졌어요');
   });
+  await t.check('칸마다 적고 저장: 저마다 제 제목 아래에 남음', async () => {
+    await toMemory(t);
+    const titles = await t.page.locator('#auto-sheet h3').allInnerTexts();
+    for (const [i, name] of titles.entries()) {
+      await t.press(t.page.locator(boxes).nth(i));
+      await t.keys('Control+End', 'Enter');
+      await t.page.keyboard.type(`${name}에 적은 줄`);
+    }
+    await t.press(save);
+    const under = (text, name) => text.split(/^## /m).find(s => s.startsWith(name + '\n')) || '';
+    await t.until(async () => { const { text } = await sheet(t, 'me'); return titles.every(n => under(text, n).includes(`- ${n}에 적은 줄`)); }, '적은 칸의 제목 아래에 없어요');
+  });
   await t.check('비밀번호처럼 보이는 줄: 빼고 저장하고 그렇게 알려 줌', async () => {
     await toMemory(t);
     await addLine(t, '- 은행 비밀번호는 hunter2-9918');

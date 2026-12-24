@@ -15,7 +15,7 @@ export async function run(t) {
     await visit();
     await clean(t, name);
   }, { seconds: 40 });
-  t.leave('영어로 바꾼 뒤 다시 누르기', '같은 단추를 한국어 화면에서 눌러 봤어요. 영어에서는 이름이 옮겨졌는지만 봐요', /› (Acorn|Auto|Best AI for the job|Black|Cloud island|Drop|Large|Medium|Pause|Per AI|Progress #|Refresh usage|Search settings|Set order|Small|Turn off|Turn on|Website|White)$/);
+  t.leave('영어로 바꾼 뒤 다시 누르기', '같은 단추를 한국어 화면에서 눌러 봤어요. 영어에서는 이름이 옮겨졌는지만 봐요', /› (Acorn|Auto|Best AI for the job|Black|Cloud island|Dark|Drop|Large|Light|Medium|Off|Pause|Per AI|Progress #|Refresh usage|Search settings|Set order|Small|Smaller at night|Turn off|Turn on|Website|White)$/);
 }
 
 async function toEnglish(t) {

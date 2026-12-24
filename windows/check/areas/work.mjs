@@ -45,6 +45,8 @@ async function tabs(t) {
     await t.same(() => t.text('#messages h1'), '씨앗 고르기', '탭을 눌러도 옮겨 가지 않아요');
     await t.press('#tabs ' + does('project'));
     await t.same(() => t.text('#messages h1'), ROOM, '프로젝트 대화로 가지 않아요');
+    await t.press('#messages ' + does('thread') + ':has-text("씨앗 고르기")');
+    await t.same(() => t.text('#messages h1'), '씨앗 고르기', '프로젝트 대화의 스레드 줄을 눌러도 옮겨 가지 않아요');
   });
   await t.check('탭 닫기: 다른 탭을 닫으면 보던 것이 그대로이고, 보던 탭을 닫으면 프로젝트 대화로 감', async () => {
     await open(t, '씨앗 고르기');

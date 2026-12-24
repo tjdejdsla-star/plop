@@ -1,6 +1,6 @@
 // 설정 › 화면 및 소리: 보기 방식, 화면 스타일, 언어, 결과 보고, 소리와 소리 종류.
 import { does } from '../hand.mjs';
-import { chosen, each, flips, open, pick, row } from '../settings.mjs';
+import { chosen, each, flips, open, pick, row, toggle } from '../settings.mjs';
 
 export const title = '설정 › 화면 및 소리';
 
@@ -66,6 +66,20 @@ async function style(t) {
     }
     await t.page.emulateMedia({ colorScheme: null });
   });
+}
+
+/// 영어로 바꾼 설정에서도 단추가 그대로 듣는지 본다. 모두 처음 값으로 돌려 놓는다.
+async function english(t) {
+  const names = await t.page.locator('#wdS .s3g').evaluateAll(l => l.map(g => [g.closest('.s3r').querySelector('.s3n b').innerText, [...g.children].map(b => b.innerText)]));
+  const group = label => names.find(([, labels]) => labels.includes(label))[0];
+  for (const label of ['Dark', 'Light', 'Auto', 'Off', 'Medium']) {
+    await t.press(pick(group(label), label));
+    await chosen(t, group(label), label);
+  }
+  for (const on of ['true', 'false']) {
+    await t.press(toggle('Smaller at night'));
+    await t.same(() => t.attr(toggle('Smaller at night'), 'aria-checked'), on, '밤에는 작게 스위치가 바뀌지 않아요');
+  }
 }
 
 async function report(t) {
@@ -142,6 +156,7 @@ async function language(t) {
     await t.page.selectOption(box('언어'), 'en');
     await t.until(async () => await lang() === 'en', '몸통의 언어가 그대로예요');
     await t.sees(box('Language'), 20);   // 화면을 새로 읽어도 보던 설정이 그대로 열려 있다
+    await english(t);
     await t.page.selectOption(box('Language'), 'ko');
     await t.until(async () => await lang() === 'ko', '몸통의 언어가 돌아오지 않아요');
     await t.sees(box('언어'), 20);
