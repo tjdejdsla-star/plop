@@ -182,7 +182,7 @@ private struct ResultBody: View {
                 if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
             }
             if let doc {
-                DocInline(show: doc, told: [page.job.title, page.finish?.head ?? outcome?.line].compactMap(\.self)).padding(.top, 4)
+                DocInline(show: doc, told: page.finish?.head ?? outcome?.line).padding(.top, 4)
             }
         }
     }

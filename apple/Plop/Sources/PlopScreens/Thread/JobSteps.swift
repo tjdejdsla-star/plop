@@ -126,7 +126,7 @@ struct JobSteps: View {
         let done = stages.count { $0.state == .done }
         let current = stages.first { [.now, .mine, .failed].contains($0.state) } ?? stages.first { $0.state == .ahead }
         return VStack(alignment: .leading, spacing: 12) {
-            Steps(done: done, of: stages.count, now: page.job.phase.hasResult ? .none : page.job.phase.isOver ? .still : .moving, height: 4)
+            Steps(done: done, of: stages.count, now: page.job.phase.hasResult || current?.state != .now ? .none : page.job.phase.isOver ? .still : .moving, height: 4)
             HStack(spacing: Space.small) {
                 Text(current?.title ?? (page.job.phase.isOver ? say("완료") : say("마무리 중"))).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(1)
                 Spacer(minLength: 6)
