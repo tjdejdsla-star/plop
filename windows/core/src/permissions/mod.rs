@@ -97,6 +97,15 @@ pub fn project_renamed(from: &str, to: &str, joined: bool) -> Result<(), String>
     crate::conf::save(serde_json::json!({"perm_projects": levels}))
 }
 
+/// 이 이름의 프로젝트에 정해 둔 단계를 지운다.
+pub fn project_gone(name: &str) -> Result<(), String> {
+    let mut levels = crate::conf::get()["perm_projects"].as_object().cloned().unwrap_or_default();
+    if levels.shift_remove(name).is_none() {
+        return Ok(());
+    }
+    crate::conf::save(serde_json::json!({"perm_projects": levels}))
+}
+
 /// 도구를 쓰겠다는 것 하나.
 pub struct Call<'a> {
     pub job: Option<i64>,
