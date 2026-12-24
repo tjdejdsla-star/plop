@@ -35,27 +35,26 @@ private struct StepRow: View {
     @Environment(\.setting) private var setting
     @Environment(\.errands) private var acts
 
-    private var ball: CGFloat { setting.line }
-
     var body: some View {
-        HStack(alignment: .top, spacing: setting.em(0.8)) {
-            Text(String(number))
-                .font(setting.face(setting.small, .semibold).font.monospacedDigit())
-                .foregroundStyle(isLast ? setting.look.paper : setting.look.ink)
-                .frame(width: ball, height: ball)
-                .background { Circle().fill(isLast ? setting.look.ink : setting.look.fill) }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(words(step.title, 0, setting.face(setting.body, .semibold), .ink)).line(setting.line, setting.text)
-                if let more = step.more {
-                    Text(words(more, 1, setting.face(setting.table), .soft)).line(setting.tableLine, setting.face(setting.table))
+        HStack(alignment: .top, spacing: 10) {
+            Text(verbatim: number < 10 ? "0\(number)" : "\(number)")
+                .font(.system(size: setting.small - 0.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(setting.look.faint)
+                .frame(minWidth: 24, alignment: .trailing)
+                .padding(.top, 2)
+                .accessibilityLabel(Text(verbatim: "\(number)"))
+            rail
+            VStack(alignment: .leading, spacing: 3) {
+                Text(words(step.title, 0, setting.face(setting.body - 0.5, .semibold), .ink))
+                if let more = step.more { Text(words(more, 1, setting.face(setting.body - 2), .faint)).lineSpacing(3.5) }
+                if !step.branches.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) { ForEach(step.branches.indices, id: \.self) { branch(at: $0) } }.padding(.top, 6)
                 }
-                ForEach(step.branches.indices, id: \.self) { i in branch(step.branches[i], 2 + i * 2) }
             }
-            .padding(.bottom, isLast ? 0 : setting.em(1.1))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, isLast ? 0 : setting.isTight ? 16 : 20)
         }
-        .background(alignment: .topLeading) {
-            if !isLast { setting.look.line.frame(width: 1).padding(.top, ball + 4).padding(.bottom, 4).padding(.leading, ball / 2 - 0.5) }
-        }
+        .fixedSize(horizontal: false, vertical: true)
         .beacon(current.map(hits.contains) ?? false)
         .accessibilityElement(children: .combine)
     }
@@ -64,13 +63,27 @@ private struct StepRow: View {
         setting.attributed(text, face: face, tone: tone, acts: acts, hits: hits.filter { $0.place == first + place }, current: current)
     }
 
-    private func branch(_ b: Block.Step, _ place: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: setting.em(0.45)) {
-            Text(verbatim: "–").foregroundStyle(setting.look.faint).accessibilityHidden(true)
-            Text(words(b.title, place, setting.face(setting.table), .text) + (b.more.map { AttributedString("  ") + words($0, place + 1, setting.face(setting.table), .soft) } ?? AttributedString()))
-                .line(setting.tableLine, setting.face(setting.table))
+    /// 마지막 단계만 속이 찬 동그라미다.
+    private var rail: some View {
+        VStack(spacing: 3) {
+            Circle().strokeBorder(setting.look.ink, lineWidth: isLast ? 4 : 1.5).frame(width: 8, height: 8).padding(.top, 6)
+            if !isLast { setting.look.line.frame(width: 1).frame(maxHeight: .infinity) }
         }
-        .font(setting.face(setting.table).font)
-        .padding(.top, 3)
+        .frame(width: 14)
+    }
+
+    private func branch(at i: Int) -> some View {
+        let b = step.branches[i], place = 2 + i * 2
+        return VStack(alignment: .leading, spacing: 1.5) {
+            Text(words(b.title, place, setting.face(setting.body - 1.5, .semibold), .ink))
+            if let more = b.more { Text(words(more, place + 1, setting.face(setting.body - 2.5), .faint)).lineSpacing(3) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 15)
+        .background(alignment: .topLeading) {
+            // 세로줄은 다음 갈래까지 이어지고, 마지막 갈래에서는 꺾이는 데까지만
+            setting.look.line.frame(width: 1, height: i == step.branches.count - 1 ? 10 : nil).padding(.bottom, i == step.branches.count - 1 ? 0 : -8)
+            setting.look.line.frame(width: 10, height: 1).padding(.top, 9.5)
+        }
     }
 }

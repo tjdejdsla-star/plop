@@ -41,30 +41,22 @@ struct TableSheet {
 
     /// 표의 몇 줄을 판 하나로.
     func slab(_ range: Range<Int>, head: Bool) -> Slab {
-        plan.shape == .cards ? cards(range) : grid(range, head: head)
-    }
-
-    // MARK: 줄과 칸
-
-    private func grid(_ range: Range<Int>, head: Bool) -> Slab {
         let main = Slate(), pinned = plan.shape == .wide ? Slate() : nil, line = setting.tableLine
         var y: CGFloat = 0, rows: [Row] = []
         if head, let names = table.head {
-            let pad = (setting.table * 0.45).rounded(), cells = (0..<table.columns).map { cell(0, $0, names, setting.smallHead, .soft) }
-            let deep = cells.indices.map { Slate.lines(cells[$0], width: plan.widths[$0]) }, most = CGFloat(deep.max() ?? 1)
-            for c in cells.indices { put(cells[c], c, y + pad + (most - CGFloat(deep[c])) * line, main, pinned) }
-            y += most * line + pad * 2
-            rule(y, key.palette.faint, main, pinned)
+            let cells = (0..<table.columns).map { cell(0, $0, names, setting.smallHead, .faint) }
+            y += (cells.indices.map { put(cells[$0], $0, 2, main, pinned) }.max() ?? line) + 13
+            rule(y, 1, key.palette.line, main, pinned)
             rows.append(Row(id: -1, height: y, spoken: names.map(\.plain).joined(separator: ", ")))
         }
-        let pad = (setting.table * 0.62).rounded()
+        let pad: CGFloat = setting.isTight ? 11 : 13
         for i in range {
             let top = y
-            if i > 0 { rule(max(y, 0.5), key.palette.line, main, pinned) }
+            if i > 0 { rule(max(y, 0.5), 0.5, key.palette.hair, main, pinned) }
             var tall = line
             for c in 0..<table.columns {
-                let face = c == 0 ? setting.cell.with(.medium) : setting.cell
-                tall = max(tall, put(cell(i + 1, c, table.rows[i], face, c == 0 ? .ink : .text), c, y + pad, main, pinned))
+                let face = c == 0 ? setting.cell.with(.semibold) : setting.cell
+                tall = max(tall, put(cell(i + 1, c, table.rows[i], face, c == 0 ? .ink : .soft), c, y + pad, main, pinned))
             }
             y += tall + pad * 2
             rows.append(Row(id: i, height: y - top, spoken: spoken(i)))
@@ -84,38 +76,9 @@ struct TableSheet {
         return (c == 0 ? pinned ?? main : main).set(text, x: x, y: y, width: plan.widths[c], align: plan.align[c], em: setting.table, line: setting.tableLine)
     }
 
-    private func rule(_ y: CGFloat, _ color: NativeColor, _ main: Slate, _ pinned: Slate?) {
-        main.fill(CGRect(x: 0, y: y - 0.5, width: plan.total, height: 0.5), color)
-        pinned?.fill(CGRect(x: 0, y: y - 0.5, width: plan.widths[0] + plan.gap / 2, height: 0.5), color)
-    }
-
-    // MARK: 카드
-
-    /// 좁은 화면에서 한 줄을 카드 하나로. 첫 칸이 이름이 되고 나머지는 제목과 값이 된다.
-    private func cards(_ range: Range<Int>) -> Slab {
-        let slate = Slate(), line = setting.tableLine, em = setting.table, pad = (em * 0.8).rounded(), gap = (em * 0.3).rounded(), room = key.room
-        let names = (table.head ?? []).map { text.cell($0, face: setting.smallHead, tone: .soft) }
-        let label = min((table.head ?? []).dropFirst().map { setting.width($0, face: setting.smallHead) }.max() ?? 0, em * 6), side = (label + em * 0.8).rounded()
-        var y: CGFloat = 0, rows: [Row] = []
-        for i in range {
-            let top = y
-            if i > 0 { slate.fill(CGRect(x: 0, y: y, width: room, height: 0.5), key.palette.line) }
-            y += pad
-            for c in 0..<table.columns {
-                let value = cell(i + 1, c, table.rows[i], c == 0 ? setting.cell.with(.semibold) : setting.cell.with(.medium), c == 0 ? .ink : .text)
-                guard value.length > 0 else { continue }
-                if c == 0 {
-                    y += slate.set(value, x: 0, y: y, width: room, em: em, line: line) + gap + 2
-                } else {
-                    let name = c < names.count ? slate.set(names[c], x: 0, y: y, width: label, em: em, line: line) : 0
-                    y += max(name, slate.set(value, x: side, y: y, width: room - side, em: em, line: line)) + gap
-                }
-            }
-            y += pad - gap
-            rows.append(Row(id: i, height: y - top, spoken: spoken(i)))
-        }
-        slate.reach(CGPoint(x: room, y: y))
-        return Slab(main: slate, pinned: nil, rows: rows)
+    private func rule(_ y: CGFloat, _ height: CGFloat, _ color: NativeColor, _ main: Slate, _ pinned: Slate?) {
+        main.fill(CGRect(x: 0, y: y - height, width: plan.total, height: height), color)
+        pinned?.fill(CGRect(x: 0, y: y - height, width: plan.widths[0] + plan.gap / 2, height: height), color)
     }
 
     // MARK: 글

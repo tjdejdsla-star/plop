@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 글 상자에 넣을 색. 지금 화면의 밝기로 이미 정해져 있다.
 struct Palette: Equatable {
-    let ink, text, soft, faint, line, mark, here, paper: NativeColor
+    let ink, text, soft, faint, line, hair, mark, here, paper: NativeColor
     let added, addedWord, removed, removedWord: NativeColor
 
     init(_ look: Look, in environment: EnvironmentValues) {
@@ -12,6 +12,7 @@ struct Palette: Equatable {
         soft = look.soft.native(in: environment)
         faint = look.faint.native(in: environment)
         line = look.line.native(in: environment)
+        hair = look.line.opacity(0.55).native(in: environment)
         mark = look.found(false).native(in: environment)
         here = look.found(true).native(in: environment)
         paper = look.paper.native(in: environment)
@@ -50,8 +51,10 @@ struct ProseText {
     let palette: Palette
     let acts: Errands
 
-    /// 목록 글이 들어가는 폭과 표시가 끝나는 자리(본문 크기의 몇 배)
-    static let step = 1.6, marker = 1.3
+    /// 목록이 한 겹 들어가는 폭, 표시와 글의 사이, 번호가 차지하는 가장 좁은 폭
+    static let step: CGFloat = 18, space: CGFloat = 10, number: CGFloat = 18
+    /// 목록의 점은 속이 빈 동그라미다: 지름, 선의 굵기, 글줄 바닥에서 띄운 높이.
+    static func ring(_ depth: Int) -> (size: CGFloat, line: CGFloat, lift: CGFloat) { depth > 1 ? (4.5, 1.1, 2) : (5.5, 1.3, 2) }
 
     /// 덩이 하나의 글과, 표시를 뺀 본글이 시작하는 자리.
     func text(_ block: Block, after last: Block?) -> (text: NSAttributedString, lead: Int) {
@@ -67,10 +70,10 @@ struct ProseText {
             let done = mark == .check(true)
             let out = NSMutableAttributedString(attributedString: sign(mark, depth: block.depth, style: style))
             let lead = out.length
-            out.append(runs(t, face: setting.text, tone: quote || done ? .soft : .text, style: style))
+            out.append(runs(t, face: setting.text, tone: quote ? .faint : done ? .soft : .text, style: style))
             return (out, lead)
         case .paragraph(let t):
-            return (runs(t, face: setting.text, tone: quote ? .soft : .text, style: paragraph(block, after: last, line: setting.line)), 0)
+            return (runs(t, face: setting.text, tone: quote ? .faint : .text, style: paragraph(block, after: last, line: setting.line)), 0)
         default: return (NSAttributedString(), 0)
         }
     }
@@ -81,20 +84,27 @@ struct ProseText {
         p.maximumLineHeight = line
         p.lineBreakMode = .byWordWrapping
         p.lineBreakStrategy = .standard
-        if let last { p.paragraphSpacingBefore = setting.em(Rhythm.gap(from: last, to: block)) }
-        let inner = CGFloat(block.depth) * Self.step * setting.body
-        p.headIndent = inner
-        if block.isItem {
-            let outer = inner - Self.step * setting.body
-            p.firstLineHeadIndent = outer
-            p.tabStops = [NSTextTab(textAlignment: .right, location: outer + Self.marker * setting.body), NSTextTab(textAlignment: .left, location: inner)]
-        } else {
-            p.firstLineHeadIndent = inner
+        if let last { p.paragraphSpacingBefore = setting.points(Gap(from: last, to: block)) }
+        let outer = CGFloat(block.depth) * setting.pt(Self.step)
+        (p.firstLineHeadIndent, p.headIndent) = (outer, outer)
+        if case .item(let mark, _) = block.body {
+            p.firstLineHeadIndent = outer - setting.pt(Self.step)
+            p.headIndent = p.firstLineHeadIndent + sign(mark, depth: block.depth) + setting.pt(Self.space)
+            p.tabStops = [NSTextTab(textAlignment: .left, location: p.headIndent)]
         }
         return p
     }
 
     // MARK: 목록의 표시
+
+    /// 표시가 차지하는 폭.
+    private func sign(_ mark: Block.Mark, depth: Int) -> CGFloat {
+        switch mark {
+        case .dot: setting.pt(Self.ring(depth).size)
+        case .number(let n): max(setting.pt(Self.number), Setting.width("\(n).", setting.count).rounded(.up))
+        case .check: setting.pt(Self.number)
+        }
+    }
 
     private func sign(_ mark: Block.Mark, depth: Int, style: NSParagraphStyle) -> NSAttributedString {
         let pad = String(repeating: "  ", count: max(0, depth - 1))
@@ -102,26 +112,29 @@ struct ProseText {
         switch mark {
         case .dot:
             look[.copyAs] = pad + "• "
-            return NSAttributedString(string: "\t" + (depth > 1 ? "–" : "•") + "\t", attributes: look)
+            let ring = Self.ring(depth), size = setting.pt(ring.size)
+            return picture(Native.ring(size, line: setting.pt(ring.line), palette.faint), CGRect(x: 0, y: setting.pt(ring.lift), width: size, height: size), look)
         case .number(let n):
+            look = attributes(setting.count, .faint, style)
             look[.copyAs] = pad + "\(n). "
-            return NSAttributedString(string: "\t\(n).\t", attributes: look)
+            return NSAttributedString(string: "\(n).\t", attributes: look)
         case .check(let done):
             look[.copyAs] = pad + (done ? "☑ " : "☐ ")
-            let out = NSMutableAttributedString(string: "\t", attributes: look)
-            let box = NSTextAttachment()
             let image = Native.symbol(done ? "checkmark.square.fill" : "square", size: setting.body)?
                 .tinted(done ? palette.soft : palette.faint, inner: done ? palette.paper : nil)
                 .spoken(done ? Words.done : Words.undone)
-            box.image = image
             let size = image?.size ?? CGSize(width: setting.body, height: setting.body)
-            box.bounds = CGRect(x: 0, y: (setting.body * 0.72 - size.height) / 2, width: size.width, height: size.height)
-            let glyph = NSMutableAttributedString(attachment: box)
-            glyph.addAttributes(look, range: NSRange(location: 0, length: glyph.length))
-            out.append(glyph)
-            out.append(NSAttributedString(string: "\t", attributes: look))
-            return out
+            return picture(image, CGRect(x: 0, y: (setting.body * 0.72 - size.height) / 2, width: size.width, height: size.height), look)
         }
+    }
+
+    private func picture(_ image: NativeImage?, _ bounds: CGRect, _ look: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let box = NSTextAttachment()
+        (box.image, box.bounds) = (image, bounds)
+        let out = NSMutableAttributedString(attachment: box)
+        out.append(NSAttributedString(string: "\t"))
+        out.addAttributes(look, range: NSRange(location: 0, length: out.length))
+        return out
     }
 
     // MARK: 글

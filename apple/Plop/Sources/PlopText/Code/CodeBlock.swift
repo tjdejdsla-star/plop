@@ -12,28 +12,28 @@ struct CodeBlock: View {
 
     private static let most = 24, first = 18, tall = 400
     private var lines: Int { code.text.utf8.count { $0 == Sign.newline } + 1 }
-    private var pad: CGFloat { (setting.code * 1.15).rounded() }
+    private static let pad: CGFloat = 16
 
     var body: some View {
         let count = lines, folded = !whole && count > Self.most && !setting.flat
         VStack(alignment: .leading, spacing: 0) {
-            if let name = Self.name(code.language) {
-                Text(name).font(setting.label.font).foregroundStyle(setting.look.faint)
-                    .padding(.horizontal, pad).padding(.top, pad * 0.75)
-                    .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                Text(Self.name(code.language) ?? "Plaintext").font(setting.label.font).foregroundStyle(setting.look.faint).accessibilityHidden(true)
+                Spacer(minLength: 8)
+                if !code.open { CopyButton(text: code.text) }
             }
+            .padding(.horizontal, Self.pad).padding(.top, 12).padding(.bottom, 4)
             if whole, count > Self.tall {
-                CodeWindow(code: code, setting: setting, pad: pad, hits: hits, current: current)
+                CodeWindow(code: code, setting: setting, pad: Self.pad, hits: hits, current: current)
             } else {
                 let key = CodeSheet.Key(text: code.text, language: code.language, setting: setting, hits: hits, current: current, most: folded ? Self.first : nil)
-                CodeRows(sheet: sheet(key) { CodeSheet(key) }, pad: pad)
+                CodeRows(sheet: sheet(key) { CodeSheet(key) }, pad: Self.pad)
             }
-            if folded { More(Words.all(count)) { whole = true }.padding(.horizontal, pad).padding(.bottom, pad) }
+            if folded { More(Words.all(count)) { whole = true }.padding(.horizontal, Self.pad).padding(.bottom, Self.pad) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(setting.look.fill)
         .clipShape(.rect(cornerRadius: setting.look.radius))
-        .overlay(alignment: .topTrailing) { if !setting.flat, !code.open { CopyButton(text: code.text).padding(5) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Words.code(Self.name(code.language) ?? "", count))
         .onChange(of: current, initial: true) { if let current, hits.contains(current), current.place >= Self.first { whole = true } }
@@ -62,13 +62,13 @@ private struct CodeRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(sheet.chunks) { Text($0.text.plain(setting)).line(setting.codeLine, setting.mono) }
             }
-            .padding(pad)
+            .padding(.horizontal, pad).padding(.top, 4).padding(.bottom, 13)
         } else {
             Sideways(ground: setting.look.fill) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(sheet.chunks) { MonoBox(text: $0.text, wide: sheet.width) }
                 }
-                .padding(pad)
+                .padding(.horizontal, pad).padding(.top, 4).padding(.bottom, 13)
             }
         }
     }
@@ -129,15 +129,15 @@ struct CopyButton: View {
             acts.copied()
             done += 1
         } label: {
-            Image(systemName: done > 0 ? "checkmark" : "square.on.square")
-                .font(.system(size: setting.small, weight: .medium))
-                .foregroundStyle(setting.look.soft)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 32, height: 28)
-                .contentShape(.rect)
+            HStack(spacing: 4) {
+                Image(systemName: done > 0 ? "checkmark" : "doc.on.doc").font(.system(size: setting.small - 0.5, weight: .medium)).contentTransition(.symbolEffect(.replace))
+                Text(done > 0 ? Words.copied : Words.copy).font(setting.label.font)
+            }
+            .foregroundStyle(done > 0 ? setting.look.ink : setting.look.faint)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(done > 0 ? Words.copied : Words.copy)
         .task(id: done) {
             guard done > 0 else { return }
             try? await Task.sleep(for: .seconds(1.4))
