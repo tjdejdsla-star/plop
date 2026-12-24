@@ -12,6 +12,7 @@ use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
@@ -21,7 +22,7 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetAsyncKeyState, SetFocus, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_RETURN};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -33,6 +34,9 @@ const LETTER: i32 = 18;
 /// 아래에 한 줄 더 알릴 때 늘어나는 높이
 const MORE: i32 = 30;
 const HIDE: usize = 1;
+const BACK: usize = 2;
+/// 막 뜬 뒤 이만큼은, 누르지 않았는데 앞자리를 잃으면 되찾는다
+const FRESH: Duration = Duration::from_millis(400);
 
 pub struct Line {
     core: A,
@@ -43,6 +47,7 @@ pub struct Line {
     small: Cell<HFONT>,
     brush: Cell<HBRUSH>,
     look: Cell<Look>,
+    since: Cell<Instant>,
     /// 글 아래에 알리는 말(보내지 못한 까닭)
     say: RefCell<String>,
 }
@@ -58,6 +63,7 @@ impl Line {
             small: Cell::default(),
             brush: Cell::default(),
             look: Cell::new(Look::system()),
+            since: Cell::new(Instant::now()),
             say: RefCell::default(),
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
@@ -99,6 +105,7 @@ impl Line {
         self.look.set(Look::system());
         self.place();
         self.dress();
+        self.since.set(Instant::now());
         win::front(hwnd);
         // SAFETY: 우리 창과 글 칸
         unsafe {
@@ -169,6 +176,36 @@ impl Line {
     pub fn hide(&self) {
         // SAFETY: 우리 창
         let _ = unsafe { ShowWindow(self.hwnd.get(), SW_HIDE) };
+    }
+
+    /// 앞자리를 다른 창에 내줌. 다른 곳을 눌렀으면 숨는다.
+    /// 메뉴나 앞의 창이 닫히며 윈도우가 늦게 앞자리를 돌려주는 때와 겹치면, 누르지도 않았는데 뜨자마자 사라지므로 되찾는다.
+    fn left(&self) {
+        // SAFETY: 단추가 눌려 있는지 묻고, 우리 창에 시계를 건다
+        unsafe {
+            let pressed = [VK_LBUTTON, VK_RBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
+            if pressed || self.since.get().elapsed() > FRESH {
+                self.hide();
+            } else {
+                SetTimer(Some(self.hwnd.get()), BACK, 50, None);
+            }
+        }
+    }
+
+    /// 되찾지 못하면 숨는다. 앞에 있지 않은 창은 다른 곳을 눌러도 닫히지 않는다.
+    fn back(&self) {
+        let hwnd = self.hwnd.get();
+        // SAFETY: 우리 창과 글 칸
+        unsafe {
+            let _ = KillTimer(Some(hwnd), BACK);
+            if self.shown() {
+                let _ = SetForegroundWindow(hwnd);
+                let _ = SetFocus(Some(self.edit.get()));
+                if GetForegroundWindow() != hwnd {
+                    self.hide();
+                }
+            }
+        }
     }
 
     fn text(&self) -> String {
@@ -325,7 +362,8 @@ impl Face for Line {
                 }
                 return Some(LRESULT(self.brush.get().0 as isize));
             }
-            WM_ACTIVATE if win::low(w.0 as isize) == WA_INACTIVE as i32 => self.hide(),
+            WM_ACTIVATE if win::low(w.0 as isize) == WA_INACTIVE as i32 => self.left(),
+            WM_TIMER if w.0 == BACK => self.back(),
             WM_TIMER if w.0 == HIDE => {
                 // SAFETY: 우리 창의 시계
                 let _ = unsafe { KillTimer(Some(hwnd), HIDE) };

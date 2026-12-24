@@ -31,6 +31,15 @@ Check '빈 글이나 빈칸만 쓰고 Enter: 아무것도 보내지 않고 창�
     Never { -not (Line-Shown) -or @(Threads).Count -ne $had } '빈 글인데 보냈거나 창이 숨었어요' 2
     Hide-Line
 }
+Check '숨기자마자 다시 부르기를 여섯 번: 뜰 때마다 사라지지 않고, 바로 쓸 수 있음' {
+    foreach ($turn in 1..6) {
+        Show-Line
+        [Win]::Write("$turn 번째")
+        Never { -not (Line-Shown) } "$turn 번째에 저 혼자 사라졌어요" 0.7
+        Must ((Written) -eq "$turn 번째") "쓴 글이 달라요: $(Written)"
+        Hide-Line
+    }
+}
 Check 'Esc: 창이 숨음' {
     Show-Line
     [Win]::Write('그만')

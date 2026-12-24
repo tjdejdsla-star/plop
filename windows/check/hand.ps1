@@ -218,7 +218,6 @@ function Tall { $r = [Win]::Rect((Named 'plop.line')); $r.B - $r.T }
 function Toggle-Line { Press-Keys 0x11, 0x10, 0x20 }
 # 띄우고, 남아 있던 글을 비운다
 function Show-Line {
-    Start-Sleep -Milliseconds 400   # 막 숨은 뒤면 앞에 있던 창이 돌아오는 중이다. 그 사이 띄우면 다른 곳을 누른 것이 되어 도로 숨는다
     if (-not (Line-Shown)) { Toggle-Line }
     $null = Until { Line-Shown } 'Ctrl+Shift+Space 를 눌러도 뜨지 않아요'
     Start-Sleep -Milliseconds 200
