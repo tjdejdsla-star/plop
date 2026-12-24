@@ -30,7 +30,8 @@ public struct ResultView: View {
                 page(outcome)
             }
         }
-        .task(id: outcome?.isFresh) { if outcome?.isFresh == true { plop.seen(job: job) } }
+        // 결과마다 처음 열 때 한 번. 옆에 띄워 둔 채 "안 읽음으로"를 고르면 그대로 남아야 한다
+        .task(id: outcome?.id) { if outcome?.isFresh == true { plop.seen(job: job) } }
         // 시안을 골랐으면 할 일이 끝났다
         .onChange(of: outcome?.drafts == nil ? 0 : plop.work.drafting(job).done) { was, now in if now > was { leave?() } }
     }

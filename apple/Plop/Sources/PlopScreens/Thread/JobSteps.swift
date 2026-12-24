@@ -32,6 +32,10 @@ private struct Stage: Identifiable {
         /// 물어보지 않고 허용한 것들을 묶은 줄이면 하나하나 무엇이었는지.
         var allowed: [String] = []
 
+        init(id: Int, at: String?, text: String) { (self.id, self.at, self.text) = (id, at, text) }
+
+        init(_ note: JobPage.Note) { self.init(id: note.id, at: note.at.map(Moment.clock), text: note.text) }
+
         /// 이어진 허용은 한 줄로 묶는다.
         static func list(_ notes: [Note]) -> [Note] {
             notes.reduce(into: []) { out, note in
@@ -59,7 +63,7 @@ private struct Stage: Identifiable {
             let notes = log.flatMap { $0.notes.isEmpty ? nil : $0.notes } ?? page.notes.filter { ($0.step ?? now) == index }
             return Stage(
                 id: index, title: step.title, state: step.state, meta: worker?.whole, error: step.error ?? log?.error, about: log?.summary, task: log?.body,
-                now: log?.now, inner: log?.inner ?? step.inner, notes: Note.list(notes.map { Note(id: $0.id, at: $0.at.map(Moment.clock), text: $0.text) }),
+                now: log?.now, inner: log?.inner ?? step.inner, notes: Note.list(notes.map(Note.init)),
                 job: step.canEdit ? step.job : nil, worker: worker, round: step.round)
         }
     }
@@ -276,7 +280,7 @@ private struct StageInside: View {
                 }
             }
             if !stage.inner.isEmpty, !stage.notes.isEmpty { Hairline() }
-            ForEach(stage.notes) { note in if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) } }
+            ForEach(stage.notes) { LogEntry(note: $0) }
             if stage.notes.isEmpty, stage.state == .now, let now = stage.now ?? now { Text(now).type(.sub).foregroundStyle(Tone.muted) } else if isBare { Text(empty).type(.sub).foregroundStyle(Tone.faint) }
         }
         .textSelection(.enabled)
@@ -295,6 +299,31 @@ private struct StageInside: View {
         case .done: say("단계 완료")
         default: say("아직 남은 기록이 없어요")
         }
+    }
+}
+
+/// 하는 동안 남긴 말을 단계를 가리지 않고 새것부터. 하나뿐이면 단계 아래에 이미 보이므로 모으지 않는다.
+struct JobNotes: View {
+    private let notes: [Stage.Note]
+
+    var count: Int { notes.count }
+
+    init?(_ page: JobPage) {
+        guard page.notes.count > 1 else { return nil }
+        notes = Stage.Note.list(page.notes.suffix(12).reversed().map(Stage.Note.init))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { ForEach(notes) { LogEntry(note: $0) } }.textSelection(.enabled)
+    }
+}
+
+/// 남긴 말 하나. 허용한 것들을 묶은 줄은 펼쳐진다.
+private struct LogEntry: View {
+    let note: Stage.Note
+
+    var body: some View {
+        if note.allowed.isEmpty { LogRow(at: note.at, text: note.text) } else { AllowedRow(note: note) }
     }
 }
 
