@@ -45,8 +45,8 @@ struct ProjectsDesk: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(names, id: \.self) { name in ProjectRow(name: name, chosen: name == picked) { choose(name) } }
-                    if names.isEmpty, let fault = plop.projects.cards.fault ?? plop.threads.bench.fault {
-                        Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { again() } }
+                    if names.isEmpty, plop.projects.cards.fault ?? plop.threads.bench.fault != nil {
+                        MissedLine { await again() }.padding(.horizontal, 24).padding(.top, 10)
                     }
                 }
                 .dropSelection(radius: 14)
@@ -58,9 +58,9 @@ struct ProjectsDesk: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func again() {
-        plop.projects.cards.refresh()
-        plop.threads.bench.refresh()
+    private func again() async {
+        await plop.projects.cards.reload()
+        await plop.threads.bench.reload()
     }
 
     private func choose(_ name: String) {

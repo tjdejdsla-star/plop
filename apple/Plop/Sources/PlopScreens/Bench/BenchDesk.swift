@@ -51,7 +51,7 @@ private struct BenchColumn: View {
             if let room = board.room { BenchScope(room: room) { board.room = nil } }
             BenchFilters(board: board)
             Tone.line.frame(height: 1)
-            Loaded(plop.threads.bench) { _ in list } wait: { PlopDesign.Mark.running.frame(maxWidth: .infinity).padding() }
+            Loaded(plop.threads.bench, asLine: 16) { _ in list } wait: { PlopDesign.Mark.running.frame(maxWidth: .infinity).padding() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }

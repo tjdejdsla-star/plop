@@ -132,8 +132,8 @@ struct RoomDesk: View {
             if hasMore ?? shelf.value?.hasMore ?? false {
                 Button(say("이전 내용 보기"), action: more).buttonStyle(.plain).type(12.5).foregroundStyle(Tone.muted)
             }
-            if let fault = shelf.fault, shelf.value == nil {
-                Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { shelf.refresh() } }
+            if shelf.fault != nil, shelf.value == nil {
+                MissedLine { await shelf.reload() }
             } else if shelf.value == nil {
                 PlopDesign.Mark.running
             } else if pairs.isEmpty, sending.isEmpty {

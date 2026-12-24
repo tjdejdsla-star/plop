@@ -19,7 +19,7 @@ struct RoomPhone: View {
 
     var body: some View {
         Leaf(name, .plain, emblem: true) {
-            Loaded(plop.projects.room(name)) { page in
+            Loaded(plop.projects.room(name), asLine: Space.side) { page in
                 talk(page)
             } wait: {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,7 +182,7 @@ struct RoomSide: View {
     private var rows: [Bench] { plop.threads.board.rooms[name] ?? [] }
 
     private var threads: some View {
-        Loaded(plop.threads.bench) { _ in
+        Loaded(plop.threads.bench, asLine: Space.side) { _ in
             if rows.isEmpty {
                 Blank(say("아직 스레드가 없어요"), .work, sub: say("할 일을 맡기면 이 프로젝트의 스레드가 생겨요")) {
                     GlassButton(say("새 스레드"), .write) { go(.newThread(project: name)) }

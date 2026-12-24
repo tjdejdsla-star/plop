@@ -90,7 +90,7 @@ struct RoomReceipt: View {
     var body: some View {
         let shelf = plop.projects.receipt(id, in: room)
         Leaf(say("요청 #\(id)"), .plain) {
-            Loaded(shelf) { receipt in
+            Loaded(shelf, asLine: Space.side) { receipt in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if receipt.hasContext { ReceiptContext(receipt: receipt).padding(.horizontal, 12) }

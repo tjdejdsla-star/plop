@@ -22,7 +22,7 @@ public struct ReceiptWindow: View {
     public var body: some View {
         let shelf = plop.projects.receipt(id, in: room)
         SheetFrame(say("요청 #\(id)"), close: close) {
-            Loaded(shelf) { receipt in
+            Loaded(shelf, asLine: 0) { receipt in
                 VStack(alignment: .leading, spacing: 16) {
                     if receipt.hasContext {
                         ReceiptContext(receipt: receipt)

@@ -15,7 +15,7 @@ public struct ArchiveView: View {
         let isEmpty = plop.threads.archived.value?.isEmpty
         SettingsFrame(.archive) {
             SettingPage(say("보관한 스레드"), lead: isEmpty == true ? say("보관한 스레드가 없어요.") : nil) {
-                Loaded(plop.threads.archived) { all in
+                Loaded(plop.threads.archived, asLine: 0) { all in
                     VStack(spacing: 0) {
                         if !all.isEmpty {
                             if Taste.isMac { Field($word, Self.find, .search).padding(.bottom, Space.medium) }

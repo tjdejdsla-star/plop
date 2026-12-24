@@ -14,7 +14,7 @@ struct RoomScope: View {
 
     var body: some View {
         Leaf(say("보낼 곳"), .plain, back: say("취소")) {
-            Loaded(plop.threads.bench) { _ in
+            Loaded(plop.threads.bench, asLine: Space.side) { _ in
                 ScrollViewReader { place in
                     ScrollView {
                         ScopeList(project: name, aims: $aims) { place.scrollTo($0, anchor: UnitPoint(x: 0.5, y: 0.4)) }

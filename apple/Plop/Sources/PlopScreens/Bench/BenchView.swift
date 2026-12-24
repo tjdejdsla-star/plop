@@ -18,7 +18,7 @@ public struct BenchView: View {
     public var body: some View {
         let board = plop.threads.board
         Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("작업실"), .plain) {
-            Loaded(plop.threads.bench) { _ in BenchList(board: board, hand: hand) } wait: { LinesWait() }
+            Loaded(plop.threads.bench, asLine: Space.medium) { _ in BenchList(board: board, hand: hand) } wait: { LinesWait() }
         } tail: {
             if hand.picked == nil {
                 let look = BenchLook(board: board, hand: hand, go: go)
