@@ -10,6 +10,9 @@ typealias NativeImage = NSImage
 public nonisolated enum Native {
     public static let bodySize: CGFloat = 15
 
+    /// 글씨 크기를 1점의 몇 분의 1까지 가르나.
+    static let grain: CGFloat = 2
+
     /// 긴 글의 둘레.
     static func side(_ width: CGFloat) -> (across: CGFloat, top: CGFloat) { width > 480 ? (44, 44) : (28, 28) }
 

@@ -17,12 +17,14 @@ nonisolated struct Setting: Equatable, Sendable {
         let scale = Self.scale(size), tight = min(scale, 1.5)
         self.look = look
         self.flat = flat
-        body = (look.body * scale * 2).rounded() / 2
+        body = Self.fit(look.body * scale)
         line = (body * look.leading).rounded()
-        table = max(13, ((look.body - 1) * tight * 2).rounded() / 2)
+        table = max(13, Self.fit((look.body - 1) * tight))
         code = max(12.5, ((look.body - 2.5) * tight * 2).rounded() / 2)
-        small = max(11, (12 * tight * 2).rounded() / 2)
+        small = max(11, Self.fit(12 * tight))
     }
+
+    private static func fit(_ size: CGFloat) -> CGFloat { (size * Native.grain).rounded() / Native.grain }
 
     private static func scale(_ size: DynamicTypeSize) -> CGFloat {
         switch size {

@@ -211,7 +211,8 @@ struct DocInline: View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if let writing {
                 if let title = writing.title, title != told {
-                    Text(title).type(.body, .semibold).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+                    // 글줄은 줄 높이 안에 위아래로 조금씩 비워 두었으므로 그만큼 뺀다
+                    Text(title).type(.body, .semibold).foregroundStyle(Tone.strong).fixedSize(horizontal: false, vertical: true).padding(.bottom, pick(7, 6))
                 }
                 Blocks(writing)
             } else if fault != nil {

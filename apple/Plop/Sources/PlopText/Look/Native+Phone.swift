@@ -10,6 +10,9 @@ typealias NativeImage = UIImage
 public nonisolated enum Native {
     public static let bodySize: CGFloat = 16
 
+    /// 글씨 크기를 1점의 몇 분의 1까지 가르나. 시스템이 글씨를 키울 때처럼 화면의 점에 맞춘다: 15.5 는 15.67.
+    static let grain: CGFloat = 3
+
     /// 긴 글의 둘레.
     static func side(_ width: CGFloat) -> (across: CGFloat, top: CGFloat) { (20, 8) }
 
