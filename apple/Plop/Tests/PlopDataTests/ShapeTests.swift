@@ -59,6 +59,11 @@ import Testing
         let running = try #require(Item.Work(["id": 4, "title": "지도", "status": "running"]))
         #expect(queued.isQueued && queued.phase == .working)
         #expect(!running.isQueued)
+        // 스레드의 줄은 걸음(step)으로 온다
+        let waiting = try #require(Item.Run(["job": 5, "t": "지도", "s": "w"]))
+        let going = try #require(Item.Run(["job": 6, "t": "지도", "s": "r"]))
+        let asking = try #require(Item.Run(["job": 7, "t": "지도", "s": "w", "waits": true]))
+        #expect(waiting.isQueued && !going.isQueued && !asking.isQueued)
     }
 
     @Test func a_person_is_never_taken_for_an_ai() {

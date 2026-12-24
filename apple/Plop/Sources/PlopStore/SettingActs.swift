@@ -136,7 +136,8 @@ extension Plop {
             })
     }
 
-    public func findEngines() { act(API.findEngines, settings.engines.cover { _ in }) }
+    @discardableResult
+    public func findEngines() -> Task<Bool, Never> { act(API.findEngines, settings.engines.cover { _ in }) }
     public func refreshUsage(engine: String? = nil) { act(API.refreshUsage(engine: engine)) }
     public func redo(_ job: Int, again: Bool) { act(API.redo(job, again: again), guess { $0.redo.removeAll { $0.id == job } }) }
     public func readUsage(_ on: Bool) { act(API.readUsage(on), guess { $0.usage?.isOff = !on }) }

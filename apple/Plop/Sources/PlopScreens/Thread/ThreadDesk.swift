@@ -30,7 +30,7 @@ struct DeskTalk<Content: View>: View {
     let target: Target
     /// 아래에 띄울 내 차례.
     let turn: Turn?
-    /// 내 차례가 모두 몇인지. 하나보다 많으면 모두 보러 갈 수 있다.
+    /// 여기에 걸린 내 차례가 몇인지. 하나보다 많으면 모두 보러 갈 수 있다.
     let turns: Int
     let last: String?
     @Binding var place: ScrollPosition
@@ -98,6 +98,7 @@ private struct DeskTurn: View {
             }
         }
         .environment(\.isFirstTurn, true)
+        .environment(\.hasTurnKeys, false)
     }
 }
 
@@ -200,7 +201,7 @@ struct ThreadDesk: View {
     }
 
     private var talk: some View {
-        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: plop.work.turns.count, last: chat.sending.last?.id ?? chat.items.last?.id, place: $place) {
+        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
             ForEach(chat.items) { item in

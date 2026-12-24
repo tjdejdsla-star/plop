@@ -41,11 +41,11 @@ struct PhoneRoot: View {
     }
 
     @ViewBuilder private var inside: some View {
-        if let plop = shown.plop, !isFirst {
+        if let plop = shown.plop, !isFirst, !isHello {
             PhoneShell(plop: plop, links: links, isTour: tour != nil, knock: $knock)
                 .environment(\.endTour, tour == nil ? nil : Leave { tour = nil })
                 .id(ObjectIdentifier(plop))
-        } else if let plop = shown.plop {
+        } else if let plop = shown.plop, !isHello {
             FirstView { hasStarted = true }.furnished(by: plop)
         } else if links.isLocked {
             Tone.page.ignoresSafeArea()
@@ -61,6 +61,15 @@ struct PhoneRoot: View {
         if !Paired.isReal { return ["first", "notice"].contains(Trial.start) }
         #endif
         return !hasStarted && tour == nil
+    }
+
+    /// 찍을 때: 이어 둔 것이 있어도 첫 장면을 보인다.
+    private var isHello: Bool {
+        #if DEBUG
+        Trial.start == "hello" && tour == nil
+        #else
+        false
+        #endif
     }
 
     private func answer(_ new: Knock?) {

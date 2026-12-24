@@ -31,6 +31,8 @@ public struct TurnCard: View {
 extension EnvironmentValues {
     /// 여러 장이 놓인 곳에서 지금 답할 카드. 단추의 뜻을 한 번만 풀어 적고, 고르는 줄에 글쇠 번호를 보인다.
     @Entry var isFirstTurn = false
+    /// 숫자 글쇠가 듣는 자리인가. 대화 아래의 카드는 글을 쓰는 칸 곁이라 듣지 않으니 번호도 보이지 않는다.
+    @Entry var hasTurnKeys = true
     /// 아이폰이 직접 하는 일(캘린더에 넣기, 문자 쓰기 …). 아이폰 앱이 깔아 준다. 없으면 어디서 누를지만 말한다.
     @Entry public var phoneHand: PhoneHand?
 }
@@ -59,6 +61,7 @@ private struct TurnFace: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.isFirstTurn) private var isFirst
+    @Environment(\.hasTurnKeys) private var hasKeys
     @Environment(\.phoneHand) private var hand
     /// 이 기기에서 할 수 없는 단추를 눌렀을 때 까닭 한 줄.
     @State private var cannot: String?
@@ -122,7 +125,7 @@ private struct TurnFace: View {
         // 시작 전 카드에서는 읽고 바로 고치도록 글 칸이 단추 위에 온다
         let writesFirst = need.write?.fixes == true && !need.isChoice
         if writesFirst { write.padding(.top, 12) }
-        if need.isChoice { ChoiceRows(acts: shown, counts: isFirst, press: press) }
+        if need.isChoice { ChoiceRows(acts: shown, counts: isFirst && hasKeys, press: press) }
         if need.opensDrafts, let job = need.job {
             ActRow(items: [.init(id: "drafts", label: say("시안 보기"), role: .main) { go(.result(job)) }] + tucked).padding(.top, 14)
         } else if !need.isChoice, !shown.isEmpty {
@@ -159,7 +162,7 @@ private struct TurnFace: View {
 
 
     private func rowItems(_ acts: [Need.Act]) -> [ActRow.Item] {
-        let keys = isMac && isFirst ? need.keyed : []
+        let keys = isMac && isFirst && hasKeys ? need.keyed : []
         return acts.map { act in
             ActRow.Item(
                 id: act.id, label: act.label, role: act == need.main ? .main : act.isOnce ? .near : .side,

@@ -23,6 +23,23 @@ private struct ToolsHome: View {
     @Environment(\.go) private var go
 
     var body: some View {
+        #if os(macOS)
+        LinksOnMac { doors }.task { await plop.gear.connectors.watch() }.onAppear { plop.gear.connectors.expire() }
+        #else
+        home
+        #endif
+    }
+
+    private var doors: some View {
+        SettingGroup(icons: true) {
+            Door(say("바깥 서비스 연결"), .link, .settings(.tools, at: "/links"))
+            Door(say("도구"), .puzzle, .settings(.tools, at: "/tools"))
+            Door(say("네트워크"), .site, .settings(.tools, at: "/net"))
+        }
+    }
+
+    #if !os(macOS)
+    @ViewBuilder private var home: some View {
         let services = plop.gear.services.value.map { $0.filter { $0.id != StoragePage.tidy } }
         SettingPage(Place.Setting.tools.title, lead: services == nil ? say("불러오는 중이에요.") : services == [] ? say("등록된 프로그램이 없어요.") : nil) {
             ServiceGroup(all: services ?? [])
@@ -33,13 +50,7 @@ private struct ToolsHome: View {
                     }
                 }
             }
-            SettingFold {
-                SettingGroup(icons: true) {
-                    Door(say("바깥 서비스 연결"), .link, .settings(.tools, at: "/links"))
-                    Door(say("도구"), .puzzle, .settings(.tools, at: "/tools"))
-                    Door(say("네트워크"), .site, .settings(.tools, at: "/net"))
-                }
-            }
+            SettingFold { doors }
         }
         .task { await plop.gear.services.watch() }
         .task { await plop.gear.connectors.watch() }
@@ -61,6 +72,7 @@ private struct ToolsHome: View {
         case .off, .unknown: say("연결 안 됨")
         }
     }
+    #endif
 }
 
 // MARK: - 도구
@@ -233,7 +245,7 @@ private struct NetField: View {
 nonisolated extension SettingItem {
     static var tools: [SettingItem] {
         [
-            SettingItem(.tools, at: "services", say("서비스"), say("서버 켜기 끄기 지켜보기 프로그램")),
+            SettingItem(isMac ? .mac : .tools, at: "services", say("서비스"), say("서버 켜기 끄기 지켜보기 프로그램")),
             SettingItem(.tools, at: "/links", say("바깥 서비스 연결"), say("구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터 깃허브 텔레그램 슬랙 메신저 봇")),
             SettingItem(.tools, at: "/tools", say("도구"), say("MCP 서버 플러그인 스킬 꾸러미 붙이기 주소 받기 언어")),
             SettingItem(.tools, at: "/net", say("프록시"), say("학교 회사 망 인터넷 네트워크 방화벽")),

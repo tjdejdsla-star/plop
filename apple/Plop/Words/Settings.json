@@ -418,5 +418,13 @@
   "알림, AI·계정, 권한, Mac 설정은 Mac을 연결하면 보여요.": "Notifications, AI and accounts, permissions, and Mac settings appear once you connect a Mac.",
   "둘러보기 종료 · Mac 연결": "End tour · Connect a Mac",
   "예시 작업은 이 기기에서만 볼 수 있어요.": "Example work is only on this device.",
-  "둘러보기 종료": "End tour"
+  "둘러보기 종료": "End tour",
+  "화면·소리": "Display",
+  "찾은 AI 가 없어요.": "No AI found.",
+  "plop 이 읽고 쓰는 곳": "Where plop Reads and Writes",
+  "연결이 풀려 있어요.": "Disconnected.",
+  "다시 찾기": "Look Again",
+  "바로 씀": "Ready",
+  "로그인만 하면 됨": "Just sign in",
+  "설치하면 씀": "Needs install"
 }

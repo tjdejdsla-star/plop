@@ -26,6 +26,11 @@ public extension View {
             .overlay { Bubble().strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
     }
 
+    /// 테두리 없이 옅은 그늘로 떠 있는 판. 바탕에 바로 놓인 카드 하나에 쓴다.
+    func floats() -> some View {
+        environment(\.glassRoom, .card).background { Bubble().fill(Tone.card).shadow(color: .black.opacity(0.06), radius: 10, y: 3) }
+    }
+
     /// 내 차례와 결과의 카드 판. 짧아도 둥글기가 그대로다. Mac 은 종이 위에 테두리만 있다.
     func askPlate(round: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
