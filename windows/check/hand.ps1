@@ -198,14 +198,20 @@ function Press-Tray([switch]$Right) {
         Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
     }
 }
-# 트레이의 메뉴를 연다. 메뉴 창을 준다
+# 트레이의 메뉴를 연다. 메뉴 창을 준다. 다른 프로그램의 그림이 막 생기거나 없어지면 자리가 밀려 옆 그림이 눌린다. 그때는 닫고 다시 누른다
 function Tray-Menu {
-    $bar = Press-Tray -Right
-    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (In-Sight $bar)) {   # 누르는 사이에 닫혔다
-        Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
-        $null = Press-Tray -Right
+    foreach ($try in 1..3) {
+        $bar = Press-Tray -Right
+        if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (In-Sight $bar)) {   # 누르는 사이에 닫혔다
+            Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
+            $null = Press-Tray -Right
+        }
+        $menu = Until { $open = Named '#32768'; if ((Shown $open) -and [Win]::Menu($open)) { $open } } '메뉴가 열리지 않아요' 5
+        $whose = (Get-Process -Id ([Win]::Owner($menu)) -ErrorAction SilentlyContinue).ProcessName
+        if ($whose -eq 'plop' -or $try -eq 3) { return $menu }
+        Write-Host "     옆 그림($whose)의 메뉴가 열려 다시 누름"
+        $null = Close-Menu
     }
-    Until { $menu = Named '#32768'; if ((Shown $menu) -and [Win]::Menu($menu)) { $menu } } '메뉴가 열리지 않아요' 5
 }
 function Close-Menu { Press-Keys 0x1B; $null = Until { -not (Shown (Named '#32768')) } 'Esc 를 눌러도 메뉴가 남아요' }
 function Line-Of($menu, $name) { $line = [Win]::Menu($menu) | Where-Object { $_.Text -like "$name*" } | Select-Object -First 1; Must $line "메뉴에 없어요: $name"; $line }
