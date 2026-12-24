@@ -3,7 +3,7 @@ use super::card::{self, Face};
 use super::classify::{classify, shell_of};
 use super::command::Desk;
 use super::kinds::{Found, Kind, Mode};
-use super::levels::{self, Level, Policy};
+use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::place::{Ground, Style};
 use super::{again, kept, look, memory, overview, plain, review, strong, Call, Verdict};
@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 pub const BLOCKED: &str = "설정에서 금지";
+const STOPPED: &str = "모두 맡기기: 안전선";
+const RULED: &str = "내 기능의 규칙";
 /// 답을 기다리는 동안 이만큼마다 일이 멈췄는지 본다.
 const STEP: f64 = 25.0;
 
@@ -96,6 +98,8 @@ struct Case<'a> {
     sigs: Vec<String>,
     face: Face,
     raw: String,
+    /// 누가 묻는가(일의 제목)
+    from: String,
     /// 일이 도는 폴더
     cwd: String,
     /// 중요한 작업이라 Super 에서도 직접 확인하는 까닭
@@ -120,7 +124,58 @@ pub fn kind_of(app: &A, call: &Call<'_>) -> Kind {
 /// 이 설정과 이 PC 에서라면 어떻게 할지.
 pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<Value>, g: Ground) -> Decision {
     let job = call.job.and_then(|j| app.store.job(j));
-    let (level, _) = levels::effective(&c, &app.store, &levels::facts(&app.store, job.as_ref()));
+    let facts = levels::facts(&app.store, job.as_ref());
+    let (case, denied) = look_into(app, call, cwd, c, g, job, &facts);
+    match denied {
+        Some(why) => case.record("denied", RULED, Some(why)),
+        None => case.settle(),
+    }
+}
+
+/// 고르거나 답해야 하는 물음. 허용할 일이 아니라서 그 AI 의 화면에서 답한다.
+const THEIRS: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
+
+/// plop 밖에서 도는 AI 세션이 제 물음 창을 띄우기 전에 묻는 것. 설정대로 바로 허용하거나 안전선에서 거절할 것만 정하고, 나머지는 카드 없이 그 창에 맡긴다(None).
+pub fn elsewhere(app: &A, call: &Call<'_>, from: String, engine: &str, cwd: &str, c: std::sync::Arc<Value>, g: Ground) -> Option<Decision> {
+    let facts = Facts { engine: engine.into(), ..Facts::default() };
+    let (mut case, denied) = look_into(app, call, Some(cwd), c, g, None, &facts);
+    case.from = from;
+    let left = match case.kind {
+        _ if case.c["outside_asks"] == false => Some("설정에서 꺼 둠"),
+        _ if THEIRS.contains(&call.tool) => Some("고르거나 답해야 하는 물음"),
+        Kind::Lifeline => Some("Claude·plop·바깥 연결 끄기"),
+        Kind::Hub => Some("plop 자신을 건드림"),
+        _ => None,
+    };
+    if let Some(why) = left {
+        case.record("passed", &format!("Mac 에서 직접 묻기: {why}"), None);
+        return None;
+    }
+    if denied.is_some() {
+        return Some(case.record("denied", RULED, denied));
+    }
+    let level = case.policy.level;
+    if case.how != Mode::Allow || level < Level::Auto {
+        return None;
+    }
+    if let Some(m) = case.stop() {
+        return Some(case.record("denied", STOPPED, Some(m)));
+    }
+    let sure = case.kind != Kind::Unclear && (level == Level::Super || !review::wants(&case.c, case.kind));
+    sure.then(|| case.record("allowed", "자동 허용", None))
+}
+
+/// 무엇을 하려는지, 설정대로면 어떻게 할지까지 읽는다. 내 기능의 규칙이 막으면 그 까닭도.
+fn look_into<'a>(
+    app: &'a A,
+    call: &'a Call<'a>,
+    cwd: Option<&str>,
+    c: std::sync::Arc<Value>,
+    g: Ground,
+    job: Option<Row>,
+    facts: &Facts,
+) -> (Case<'a>, Option<String>) {
+    let (level, _) = levels::effective(&c, &app.store, facts);
     let policy = Policy::new(&c, level);
     let cwd = cwd.and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
     let mode = |k: Kind| policy.mode(k);
@@ -147,20 +202,23 @@ pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<
     }
     let face = card::face(&g, kind, call.tool, call.input);
     let raw = call.input.to_string();
-    let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, cwd: cwd.show, grave };
-    match ruled.filter(|r| r.deny) {
-        Some(r) => case.record("denied", "내 기능의 규칙", Some(r.why)),
-        None => case.settle(),
-    }
+    let from = job.as_ref().map_or("plop", |j| j.s("title")).to_string();
+    let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, from, cwd: cwd.show, grave };
+    (case, ruled.filter(|r| r.deny).map(|r| r.why))
 }
 
 impl Case<'_> {
+    /// 안전선에 걸리면 AI 에게 줄 말.
+    fn stop(&self) -> Option<String> {
+        let reads = self.call.tool != "Bash" && super::classify::READS.contains(&self.call.tool);
+        levels::stop_line(&self.c, self.policy.level, self.kind, reads)
+    }
+
     fn settle(mut self) -> Decision {
         let level = self.policy.level;
         if self.how == Mode::Allow {
-            let reads = self.call.tool != "Bash" && super::classify::READS.contains(&self.call.tool);
-            if let Some(m) = levels::stop_line(&self.c, level, self.kind, reads) {
-                return self.record("denied", "모두 맡기기: 안전선", Some(m));
+            if let Some(m) = self.stop() {
+                return self.record("denied", STOPPED, Some(m));
             }
         }
         if self.how == Mode::Block {
@@ -265,7 +323,7 @@ impl Case<'_> {
             kind,
             title,
             what: self.face.what.clone(),
-            from: self.from(),
+            from: self.from.clone(),
             job: self.call.job,
             tool: Some(self.call.tool.into()),
             input: self.call.input.clone(),
@@ -279,10 +337,6 @@ impl Case<'_> {
         Decision { id, verdict: Verdict::Ask(id), strong: false }
     }
 
-    fn from(&self) -> String {
-        self.job.as_ref().map_or("plop", |j| j.s("title")).to_string()
-    }
-
     fn sig(&self) -> Option<String> {
         (!self.sigs.is_empty()).then(|| self.sigs.join("\n"))
     }
@@ -292,7 +346,7 @@ impl Case<'_> {
         let t = now();
         let id = self.app.store.ins(
             "INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
-            rusqlite::params![self.call.job, self.face.kind, self.face.title, self.face.what, self.from(), status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
+            rusqlite::params![self.call.job, self.face.kind, self.face.title, self.face.what, self.from, status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
         );
         if let Some(j) = self.call.job {
             self.app.store.note_quiet(j, &format!("{note}: {}", cut(&self.face.what, 120)));
