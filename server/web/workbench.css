@@ -15,8 +15,8 @@
 .app.nar .wb-cap{padding:6px 0 0}
 .app.nar .wb-cap button{pointer-events:auto;min-height:44px;font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
 .app.nar .wb-cap button span{display:inline}
-.app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;rotate:90deg;transition:rotate .2s}
-.app.nar .wb-cap button[aria-expanded=false] svg{rotate:0deg}
+.app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;transition:rotate .2s}
+.app.nar .wb-cap button[aria-expanded=false] svg{rotate:-90deg}
 .app.nar .wb-open{position:relative;padding-left:30px}
 .app.nar .wb-open .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
 .app.nar .wb-open small .ai{position:absolute;left:11px;top:16px;width:6px;height:6px;margin:0}
@@ -90,6 +90,7 @@
 .wb-actions:hover{color:var(--ink)}
 .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-actions,.wb-actions:focus-visible{opacity:1}
 .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-go{opacity:0}
+@media(hover:hover){.app.nar .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-status{opacity:0}}
 @media(hover:none){
  .wb-row .wb-actions:not(:focus-visible){width:1px;height:1px;right:0;overflow:hidden;opacity:0}
  .wb-row:hover .wb-go{opacity:1}

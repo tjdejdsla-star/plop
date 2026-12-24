@@ -136,12 +136,12 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 /* 메뉴 화면의 줄 */
 .tile{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:10px;background:var(--inset);color:var(--mute);object-fit:cover}.tile svg{width:18px;height:18px}
 .flip{width:34px;height:20px;min-height:20px;padding:2px;border-radius:10px;justify-content:flex-start;background:var(--edge)}.flip:hover:not(:disabled){background:var(--edge)}.flip i{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:translate .12s ease-out}.flip[aria-checked=true],.flip[aria-checked=true]:hover:not(:disabled){background:var(--text)}.flip[aria-checked=true] i{translate:14px 0;background:var(--paper)}
-.legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{gap:10px;font-size:11.5px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:10px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
+.legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{flex-wrap:wrap;gap:6px 10px;font-size:11.5px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:10px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
 /* 으뜸 단추는 어디서나 오른쪽 끝 */
 .answers{display:flex;flex-direction:row-reverse;justify-content:flex-start}
 /* 처음 쓰는 화면 */
 #composer.locked{background:var(--chosen);box-shadow:none}#composer.locked .inputActions{opacity:.45}
-.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
+.got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
 /* 간단히: 대화와 결과만. 도구는 자세히에서 */
 .is-easy :is([data-do=review-request],[data-do=expand-entry],#inspect-tabs [data-tab]:not([data-tab=preview]),#inspect-tabs [data-do=meta],#inspect-bar [data-do=pin],#inspect-bar .muted,.receipt .combine){display:none}
 /* 찾기 */
