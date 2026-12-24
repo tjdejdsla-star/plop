@@ -6281,16 +6281,6 @@
         }
       }
     },
-    "내가 한 말": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You said"
-          }
-        }
-      }
-    },
     "내가 한 말, %@": {
       "localizations": {
         "en": {
@@ -7917,16 +7907,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chat History, new reply"
-          }
-        }
-      }
-    },
-    "대화 기록에서 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search Chat History"
           }
         }
       }
@@ -10663,16 +10643,6 @@
         }
       }
     },
-    "미뤄 둔 것이 없어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing put off"
-          }
-        }
-      }
-    },
     "미리 보기": {
       "localizations": {
         "en": {
@@ -12495,16 +12465,6 @@
         }
       }
     },
-    "새 결과가 없어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No new results"
-          }
-        }
-      }
-    },
     "새 기기 연결": {
       "localizations": {
         "en": {
@@ -12885,16 +12845,6 @@
         }
       }
     },
-    "새로 시작하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start fresh"
-          }
-        }
-      }
-    },
     "새로 열기": {
       "localizations": {
         "en": {
@@ -13255,16 +13205,6 @@
         }
       }
     },
-    "소식": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "News"
-          }
-        }
-      }
-    },
     "소식 %lld": {
       "localizations": {
         "en": {
@@ -13501,16 +13441,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Its threads go too. You can bring them back from Recently Deleted"
-          }
-        }
-      }
-    },
-    "스레드를 길게 눌러 나중에 보기를 고르면 여기에 있다가 때가 되면 돌아와요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hold a thread and choose Later. It waits here and comes back when it is time"
           }
         }
       }
@@ -14841,26 +14771,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Previous match"
-          }
-        }
-      }
-    },
-    "앞의 결과 %lld개": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld earlier results"
-          }
-        }
-      }
-    },
-    "앞의 결과 접기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide earlier results"
           }
         }
       }
@@ -17895,16 +17805,6 @@
         }
       }
     },
-    "이제부터 새 이야기로 들어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starting a new conversation"
-          }
-        }
-      }
-    },
     "인스타그램": {
       "localizations": {
         "en": {
@@ -18083,16 +17983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tells you when work is done or it’s your turn"
-          }
-        }
-      }
-    },
-    "일이 끝나면 여기에 모여요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finished work gathers here"
           }
         }
       }
@@ -19747,16 +19637,6 @@
         }
       }
     },
-    "지난 대화에서 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search past chats"
-          }
-        }
-      }
-    },
     "지난 스레드": {
       "localizations": {
         "en": {
@@ -20183,16 +20063,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing found"
-          }
-        }
-      }
-    },
-    "찾은 말이 없어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matches"
           }
         }
       }
