@@ -65,14 +65,18 @@ nonisolated extension Mind {
         if let gesture = decks.draw(.sending, &water.dice) { begin(gesture) }
     }
 
-    /// 맡긴 말이 스민 뒤에도 답이 없으면 고리로 돈다.
+    /// 하고 있는 일이 있고, 내 차례도 아니고, 글을 쓰고 있지도 않다.
+    private var isAtWork: Bool { !rows.wanted.isEmpty && !isAsking && water.ear.kind == nil && time - lastKey > 4 }
+
+    /// 맡긴 말이 스민 뒤에도 답이 없으면 고리로, 일이 도는 동안은 꼬리물기로 돈다. 고민이 끝나고 일이 되면 돌던 그대로 이어진다.
     mutating func think() {
-        guard isThinking, letters == nil, next == nil, saying == .nothing, rows.isStill, grip == nil else {
+        guard isThinking || isAtWork, letters == nil, next == nil, saying == .nothing, rows.isStill, grip == nil else {
             thought = 0
             water.isWorking = false
             return
         }
         guard !isBusy || doing == .chase else { return }
+        water.isPondering = isThinking
         thought += Tuning.dt
         if thought >= 0.55, water.act?.gesture != .chase { begin(.chase) }
     }
@@ -188,6 +192,8 @@ nonisolated extension Mind {
         let isWord = time - lastKey > 0.45 || keys >= 5
         keys = isWord ? 0 : keys + 1
         lastKey = time
+        // 돌던 방울이 모인 뒤부터 듣는다.
+        guard water.act?.gesture != .chase else { water.isRushed = true; return }
         if water.ear.kind == nil, let kind = decks.ears.draw(&water.dice) {
             water.act = nil
             water.releasePoses()
