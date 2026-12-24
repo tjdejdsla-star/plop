@@ -84,3 +84,35 @@ private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\
     #expect(asked.name == "집 Mac")
     #expect(pairer.links.computers.all.isEmpty)
 }
+
+private struct Laid: Family {
+    let laid: [String]
+    func tickets() -> [Ticket] { laid.compactMap { try? Ticket($0) } }
+}
+
+@Test func my_own_computer_is_joined_without_asking_and_a_stale_word_is_put_aside() async throws {
+    // 새로 짝지을 수 없는 길이라 컴퓨터가 "묵은 표" 라고 답하는 것과 같다
+    let pairer = Pairer(Links(around: Computers(keeping: nil) { _ in nil }), family: Laid(laid: [ticket]))
+    let looking = Task { await pairer.seek() }
+    defer { looking.cancel() }
+    var seen: Set<Pairer.Step> = []
+    for _ in 0..<200 where !(seen.count > 1 && pairer.step == .find) {
+        seen.insert(pairer.step)
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(pairer.step == .find && pairer.mine.isEmpty)
+    #expect(pairer.links.computers.all.isEmpty)
+}
+
+@Test func two_computers_of_mine_are_shown_to_choose_from() async throws {
+    let other = ticket.replacingOccurrences(of: "n=", with: "n=%EB%91%98%EC%A7%B8%20")
+    let pairer = Pairer(Links(around: Computers(keeping: nil) { _ in nil }), family: Laid(laid: [ticket, other]))
+    let looking = Task { await pairer.seek() }
+    defer { looking.cancel() }
+    for _ in 0..<200 where pairer.mine.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(pairer.mine.count == 2 && pairer.step == .find)
+    pairer.join(mine: pairer.mine[0])
+    pairer.rest()
+    #expect(pairer.step == .find)
+}

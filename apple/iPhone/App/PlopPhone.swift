@@ -39,6 +39,15 @@ enum Paired {
         return Links(keeping: .plop, as: Phone(name: UIDevice.current.name, app: version))
     }
 
+    /// 내 Apple 계정의 컴퓨터가 잇는 말을 놓아 두는 자리.
+    static var family: (any Family)? {
+        #if DEBUG
+        Trial.family
+        #else
+        FamilyKeychain.plop
+        #endif
+    }
+
     #if DEBUG
     /// `tools/shot.sh phone widgets/home` 처럼 위젯의 모습을 찍을 때.
     static var gallery: String? {

@@ -21,7 +21,8 @@ fn a_pasted_code_is_read_whole_or_refused() {
     let good = format!("  plop://pair#v=1&k={key}&r={room}&t=word&u=https://relay.example/&n=%EC%84%9C%EC%9E%AC&l=192.168.0.4:47821,10.0.0.2:1\n");
     let (to, word, name) = book::read_qr(&good).unwrap();
     assert_eq!((to.key, to.relay.as_str(), to.lan.len(), word.as_str(), name.as_str()), ([7; 32], "https://relay.example", 2, "word", "서재"));
-    for bad in ["https://plop.example", "plop://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")] {
+    assert_eq!(book::read_qr(&good.replace("plop://", "plop-next://")).unwrap().0, to);
+    for bad in ["https://plop.example", "https://pair#v=1", "plop://pair#v=1", &good.replace("&t=word", ""), &good.replace(&room, "../x")] {
         assert_eq!(book::read_qr(bad).unwrap_err().code, 400, "{bad}");
     }
 }

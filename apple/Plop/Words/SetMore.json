@@ -293,7 +293,6 @@
   "접기": "Hide",
   "정하지 않았어요": "Not set",
   "주소나 설정 글": "Link or setup text",
-  "중계 바깥 인터넷 와이파이 연결 상태": "relay outside internet wifi connection status",
   "중계 서버": "Relay Server",
   "지금 깨워 두고 있어요": "Keeping it awake now",
   "지금 나가는 길": "Current Route",
@@ -371,5 +370,8 @@
   "그 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요.": "Choose the folder where it kept its data. plop.db is inside.",
   "모두 멈추기": "Stop all",
   "하던 일과 기다리던 일을 모두 그만둬요. 멈춘 일은 스레드에서 다시 시작할 수 있어요": "Ends running and waiting tasks. You can start them again from their threads.",
-  "일시 정지 멈춤 모두 멈추기 본체 다시 켜기 재시작": "pause stop all core restart"
+  "일시 정지 멈춤 모두 멈추기 본체 다시 켜기 재시작": "pause stop all core restart",
+  "내 아이폰은 저절로 잇기": "Connect My iPhone Automatically",
+  "같은 Apple 계정의 아이폰에 plop 을 깔고 열면 QR 없이 이어져요. 기기를 끊으면 함께 꺼져요": "Open plop on an iPhone with the same Apple Account and it connects without a QR code. Disconnecting a device turns this off",
+  "중계 바깥 인터넷 와이파이 연결 상태 저절로 자동 연결 iCloud 키체인": "relay away outside internet wifi connection status automatic auto connect iCloud Keychain"
 }

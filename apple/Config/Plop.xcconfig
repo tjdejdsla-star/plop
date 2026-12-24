@@ -11,6 +11,9 @@ PLOP_REPO = tjdejdsla-star/plop
 PLOP_PORT = 8787
 PLOP_LAN_PORT = 47821
 PLOP_SCHEME = plop
+// Mac 앱이 가질 수 있는 것. 내 Apple 계정의 아이폰과 QR 없이 이으려면 프로비저닝 프로파일로 서명하고 Mac/family.entitlements 로 바꾼다.
+// 프로파일 없이 그것을 넣으면 macOS 가 앱을 켜 주지 않아서, 그냥 지을 때는 넣지 않는다(QR 로 잇는다).
+PLOP_MAC_RIGHTS = Mac/plop.entitlements
 // 서비스 메뉴와 Finder 가 넘기는 것(글, 파일). 지어 보기만 한 앱이 사람의 메뉴에 끼지 않게, 시험판과 서명하지 않은 것은 아무도 보내지 않는 것을 받는다.
 PLOP_SENDS = $(PLOP_SENDS_$(CODE_SIGNING_ALLOWED))
 PLOP_SENDS_YES = public.utf8-plain-text

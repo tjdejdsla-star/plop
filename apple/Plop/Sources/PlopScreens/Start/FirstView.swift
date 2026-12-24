@@ -3,10 +3,12 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 막 이은 뒤의 한 장면: 첫 한 줄을 맡겨 보고, 끝나면 알려 줘도 될지 묻는다. 까닭이 눈앞에 있을 때 물어야 고를 수 있다.
+/// 막 이은 뒤의 장면: 첫 한 줄을 맡겨 보고, 끝나면 알려 줘도 될지 묻는다. 까닭이 눈앞에 있을 때 물어야 고를 수 있다.
+/// 묻지 않고 저절로 이어졌으면, 무엇이 어디로 가는지부터 알린다.
 public struct FirstView: View {
     private let done: () -> Void
     @State private var isSent = false
+    @AppStorage("agreed") private var hasAgreed = false
     @Environment(Plop.self) private var plop
 
     public init(done: @escaping () -> Void) {
@@ -18,10 +20,21 @@ public struct FirstView: View {
 
     public var body: some View {
         ZStack {
-            if isSent { NoticeAsk(done: done) } else { line }
+            if !hasAgreed { promise } else if isSent { NoticeAsk(done: done) } else { line }
         }
         .animation(Move.small, value: isSent)
+        .animation(Move.small, value: hasAgreed)
         .background(Tone.page)
+    }
+
+    private var promise: some View {
+        StartScene(say("‘\(plop.name)’에 저절로 이었어요"), sub: say("같은 Apple 계정이라 QR 을 찍지 않아도 돼요")) {
+            StartMark(.check)
+        } middle: {
+            Promise()
+        } acts: {
+            GlassButton(say("동의하고 시작하기"), nil, .main, size: .big, wide: true) { hasAgreed = true }
+        }
     }
 
     private var line: some View {

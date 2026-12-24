@@ -86,5 +86,9 @@
   "할 일을 한 줄 적으면 내 컴퓨터의 AI 가 하고, 고를 것이 생기면 물어봐요": "Write one line and the AI on your computer does it, asking only when there’s a choice to make",
   "바로 쓰기": "Write",
   "둘러보는 중이에요": "Just looking around",
-  "왼쪽에서 골라 주세요": "Choose something on the left"
+  "왼쪽에서 골라 주세요": "Choose something on the left",
+  "‘%@’에 잇기": "Connect to “%@”",
+  "‘%@’에 저절로 이었어요": "Connected to “%@”",
+  "같은 Apple 계정이라 QR 을 찍지 않아도 돼요": "You’re signed in to the same Apple Account, so there’s no QR code to scan",
+  "동의하고 시작하기": "Agree and Start"
 }

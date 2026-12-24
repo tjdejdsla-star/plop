@@ -73,6 +73,9 @@ extension API {
     public static let phones = Query<Phones>(get("/internal/link"))
     public static let pair = Query<Pairing>(post("/internal/link/pair"), at: "pairing")
     public static let stopPairing = post("/internal/link/cancel")
+    /// 내 Apple 계정의 폰에 건넬 말. 앱이 묻는다.
+    public static let family = Query<FamilyWord>(post("/internal/link/family"))
+    public static func family(_ on: Bool) -> Call { post("/internal/link/family", ["on": .bool(on)]) }
     public static func forget(phone: String) -> Call { post("/internal/link/forget", ["id": .string(phone)]) }
     public static func relay(_ on: Bool) -> Call { post("/internal/link/relay", ["on": .bool(on)]) }
 

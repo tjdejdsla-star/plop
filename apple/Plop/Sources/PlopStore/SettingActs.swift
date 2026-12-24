@@ -185,7 +185,16 @@ extension Plop {
     /// 폰이 찍을 그림의 글을 받는다.
     public func pair() async -> Pairing? { await get(API.pair) }
     public func stopPairing() { act(API.stopPairing, settings.phones.cover { $0.pairing = nil }) }
-    public func forget(phone: String) { act(API.forget(phone: phone), settings.phones.cover { p in p.phones.removeAll { $0.id == phone } }) }
+    /// 끊은 폰이 저절로 다시 이어지지 않게, 본체가 내 기기를 저절로 잇는 것도 끈다.
+    public func forget(phone: String) {
+        act(
+            API.forget(phone: phone),
+            settings.phones.cover { p in
+                p.phones.removeAll { $0.id == phone }
+                if p.takesFamily != nil { p.takesFamily = false }
+            })
+    }
+    public func family(_ on: Bool) { act(API.family(on), settings.phones.cover { $0.takesFamily = on }) }
     public func relay(_ on: Bool) { act(API.relay(on), settings.phones.cover { $0.relay = on ? .on : .off }) }
 
     // MARK: 처음, 새 판, 나머지

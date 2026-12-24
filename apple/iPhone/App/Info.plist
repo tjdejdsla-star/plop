@@ -42,6 +42,8 @@
 	<array>
 		<string>$(PLOP_ID).refresh</string>
 	</array>
+	<key>PlopFamily</key>
+	<string>$(AppIdentifierPrefix)$(PLOP_ID).family</string>
 	<key>PlopGroup</key>
 	<string>$(PLOP_GROUP)</string>
 	<key>PlopSite</key>

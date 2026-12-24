@@ -57,7 +57,11 @@ private struct PairFind: View {
         StartScene(say("컴퓨터의 QR 을 찍어 주세요"), sub: say("컴퓨터의 plop 에서 설정 › 기기를 열면 QR 이 보여요")) {
             StartMark(.phone)
         } acts: {
-            GlassButton(say("QR 찍기"), .camera, .main, size: .big, wide: true) { pairer.scan() }
+            // 내 Apple 계정의 컴퓨터는 찍지 않아도 된다
+            ForEach(pairer.mine, id: \.self) { ticket in
+                GlassButton(say("‘\(ticket.name)’에 잇기"), .mac, .main, size: .big, wide: true) { pairer.join(mine: ticket) }
+            }
+            GlassButton(say("QR 찍기"), .camera, pairer.mine.isEmpty ? .main : .plain, size: .big, wide: true) { pairer.scan() }
             Halves {
                 PairPhoto(pairer: pairer)
                 PairPaste(pairer: pairer)
@@ -123,7 +127,7 @@ private struct PairAsk: View {
 }
 
 /// 바깥 AI 로 무엇이 가는지. 동의하기 전에는 아무것도 보내지 않는다.
-private struct Promise: View {
+struct Promise: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: Space.medium) {

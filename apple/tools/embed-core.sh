@@ -17,7 +17,7 @@ fi
 mkdir -p "$inside/Helpers/bin" "$inside/Library/LaunchAgents"
 cp -f "$PLOP_CORE" "$inside/Helpers/plop-core"
 cp -f "$(dirname "$PLOP_CORE")/plop-cli" "$inside/Helpers/bin/plop"
-sed "s/APP_ID/$PRODUCT_BUNDLE_IDENTIFIER/g; s/CORE_PORT/$PLOP_PORT/; s/CORE_LAN_PORT/$PLOP_LAN_PORT/" "$SRCROOT/Mac/core.plist" >"$inside/Library/LaunchAgents/$PRODUCT_BUNDLE_IDENTIFIER.core.plist"
+sed "s/APP_ID/$PRODUCT_BUNDLE_IDENTIFIER/g; s/CORE_PORT/$PLOP_PORT/; s/CORE_LAN_PORT/$PLOP_LAN_PORT/; s/CORE_SCHEME/$PLOP_SCHEME/" "$SRCROOT/Mac/core.plist" >"$inside/Library/LaunchAgents/$PRODUCT_BUNDLE_IDENTIFIER.core.plist"
 
 if [ "$CODE_SIGNING_ALLOWED" = NO ] || [ -z "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
     exit 0

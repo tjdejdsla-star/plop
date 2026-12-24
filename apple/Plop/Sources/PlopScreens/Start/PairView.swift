@@ -39,6 +39,7 @@ private struct PairOnPhone: View {
                 }
             }
         }
+        .task { await pairer?.seek() }
         .onChange(of: pairer?.joined) { isAdding = false }
         .onDisappear { pairer?.rest() }
     }
