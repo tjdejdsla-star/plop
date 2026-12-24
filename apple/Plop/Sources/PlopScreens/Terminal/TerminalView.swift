@@ -59,7 +59,7 @@ private struct TerminalPage: View {
 
     private var glass: some View {
         ZStack {
-            pick(Tone.inset, Tone.page)
+            ground
             if let session { TermGlass(session: session, isDark: scheme == .dark, size: size).opacity(session.isReady ? 1 : 0) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -71,6 +71,15 @@ private struct TerminalPage: View {
             session = new
             await new.listen()
         }
+    }
+
+    /// 글이 칠해지는 바탕과 같은 색.
+    private var ground: Color {
+        #if os(macOS)
+        Tone.inset
+        #else
+        Tone.page
+        #endif
     }
 
     // MARK: 탭과 메뉴
