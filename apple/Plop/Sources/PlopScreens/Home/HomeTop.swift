@@ -33,10 +33,18 @@ private struct HomePulse: View {
 
     private static func words(_ plop: Plop) -> String? {
         if plop.reach == .away { return say("Mac 에 닿지 않아요") }
+        if let words = talking(plop.home) { return words }
         guard plop.work.isPaused else { return nil }
         let running = plop.work.going.count { $0.isRunning }, waiting = plop.work.going.count
         if running > 0 { return say("\(running)개 하는 중 · 새 일은 잠깐 멈춤") }
         return waiting == 0 ? say("잠깐 멈춤") : say("잠깐 멈춤 · 일 \(waiting)개 기다림")
+    }
+
+    /// 보낸 말이 어디까지 갔나.
+    private static func talking(_ home: Home) -> String? {
+        if home.unsent.contains(where: { $0.state == .going }) { return say("읽는 중") }
+        if home.answer?.isDone == false { return say("답하는 중") }
+        return home.isThinking ? say("생각하는 중") : nil
     }
 }
 

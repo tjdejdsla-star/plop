@@ -66,6 +66,7 @@ struct HomeStage: View {
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
         .onChange(of: Said(plop.home.answer)) { tell() }
         .onChange(of: water.answer) { _, id in seat(id) }
+        .onChange(of: coming) { if coming == nil, water.answer == nil { answerHeight = 0 } }
         .onChange(of: seen) { read() }
     }
 
@@ -115,8 +116,8 @@ struct HomeStage: View {
     }
 
     private func answer(_ most: CGFloat) -> some View {
-        HomeSaid(plop: plop, most: most)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { answerHeight = water.answer == nil ? 0 : $0 }
+        HomeSaid(plop: plop, coming: coming, most: most)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { answerHeight = water.answer == nil && coming == nil ? 0 : $0 }
             .frame(maxWidth: 600)
             .padding(.horizontal, pick(28, Space.side))
     }
@@ -140,6 +141,14 @@ struct HomeStage: View {
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
     private var isAnswering: Bool { plop.home.isThinking || plop.home.answer?.isDone == false }
+    /// 여기서 물었고 아직 한 글자도 오지 않은 답. 일이 되면 바로 거둔다.
+    private var coming: Int? {
+        #if DEBUG
+        if Trial.drop == "think" { return plop.home.answer?.id }
+        #endif
+        guard plop.home.isThinking, let talk = plop.home.answer, talk.isThinking, asked.contains(where: { plop.reply(to: $0)?.id == talk.id }) else { return nil }
+        return talk.id
+    }
     private var isFirstDay: Bool { plop.reach == .live && plop.isTold && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
 
     private struct Said: Equatable {

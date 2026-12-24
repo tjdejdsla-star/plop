@@ -73,7 +73,8 @@ struct PhoneShell: View {
                         .background(Tone.page)
                 }
             }
-            .background(Tone.page)
+            // 글자판의 둥근 모서리 뒤까지 깔아야 흰 창이 비치지 않는다
+            .background { Tone.page.ignoresSafeArea() }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Place.self) { place in
                 PlaceView(place).environment(\.leave, Leave { paths.back() })

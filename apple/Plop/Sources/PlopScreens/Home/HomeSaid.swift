@@ -7,13 +7,16 @@ import SwiftUI
 /// 물방울 아래의 한 자리. 한 번에 한 이야기만 놓인다: 내가 한 말, 물 말풍선 속의 답, 그 아래 한 줄.
 struct HomeSaid: View {
     let plop: Plop
+    /// 여기서 물었고 아직 한 글자도 오지 않은 답. 내가 한 말부터 놓는다.
+    let coming: Int?
     /// 셋이 함께 쓸 수 있는 높이. 넘치면 답이 제 안에서 구른다.
     let most: CGFloat
     @Environment(WaterDirector.self) private var water
 
     var body: some View {
+        let shown = water.answer ?? coming
         ZStack(alignment: .top) {
-            if let id = water.answer {
+            if let id = shown {
                 HomeTold(talk: plop.home.talk(id), asked: plop.home.asked(before: id), most: most)
                     .id(id)
                     // 거둘 때는 물이 글을 데려가므로 여기서는 바로 비운다
@@ -21,7 +24,7 @@ struct HomeSaid: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .animation(.easeOut(duration: 0.26), value: water.answer)
+        .animation(.easeOut(duration: 0.26), value: shown)
     }
 }
 
@@ -62,7 +65,7 @@ private struct HomeAsked: View {
     var body: some View {
         let isOpen = water.bubble.ink > 0
         Text(words)
-            .type(.row)
+            .type(.value)
             .foregroundStyle(Tone.muted)
             .lineLimit(3)
             .multilineTextAlignment(.leading)
