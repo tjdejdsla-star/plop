@@ -27,7 +27,7 @@
   const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
   function name(e) {
     const does = DOES.find(a => e.getAttribute(a));
-    const which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || '') && !/\d.*\d.*\d|[A-Z].*[A-Z].*[A-Z]/.test(v));   // 숫자나 큰 글자가 여럿이면 줄마다 다른 번호다
+    const which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || '') && !/\d.*\d.*\d|[A-Z].*[A-Z].*[A-Z]|^(?=.*[A-Z\d])\w{10,}$/.test(v));   // 숫자나 큰 글자가 여럿이거나 길게 섞였으면 줄마다 다른 번호다
     const call = (e.getAttribute('onclick') || '').match(/[\w.]+(?=\()/g)?.find(f => !/^(event|if|this)/.test(f));
     const row = Object.keys(ROWS).find(c => e.matches(c));
     const what = does ? e.getAttribute(does) : row ? ROWS[row] : call || (e.id ? '#' + e.id : '') || e.name || said(e) || e.tagName.toLowerCase();
