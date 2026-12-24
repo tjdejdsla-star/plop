@@ -175,9 +175,13 @@ export class Plop {
   /// how 를 하는 동안 바깥 브라우저로 열린 주소. want 에 맞는 것이 없으면 멈춘다.
   async outside(how, want) {
     if (WIN) {
-      shell('window.ps1', '-Close');
-      await how();
-      return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
+      for (const last of [false, true]) {
+        shell('window.ps1', '-Close');
+        await how();
+        const at = shell('window.ps1', '-Opened', want.source).trim();
+        if (at === 'taken' && !last) continue;   // 닫은 사이 윈도우가 브라우저를 미리 켜 두면 주소가 그리로 넘어가 보이지 않는다. 한 번 더 해 본다
+        return at && at !== 'taken' ? at : Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
+      }
     }
     const far = url => want.test(url.href) && !url.href.startsWith(this.url);
     await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다

@@ -46,6 +46,7 @@ if ($Opened) {
         if (-not $line) { Start-Sleep -Milliseconds 300 }
     } until ($line -or [DateTime]::Now -gt $until)
     if ($line) { [regex]::Match($line, '(https?|mailto):[^\s"]+').Value }
+    elseif (Get-Process msedge -ErrorAction SilentlyContinue) { 'taken' }
 }
 # 이미 켜진 브라우저가 있으면 새 주소가 그리로 넘어가고, 주소를 받은 프로그램은 금방 끝나 볼 수 없다
 if ($Close -or $Opened) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
