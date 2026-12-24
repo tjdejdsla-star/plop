@@ -26,13 +26,23 @@ function myLine(text,at){
  if(!text)return '';
  return `<div class="message user"><div title="${hm(at)}">${esc(text)}</div></div>`
 }
-function plopLine(text,at,waiting=false,a='',model=''){
- if(!text&&!waiting)return '';
+function plopLine(text,at,waiting=false,a='',model='',media=[]){
+ if(!text&&!waiting&&!media.length)return '';
  const detail=[a&&(AIN[aiK(a)]||a),model,hm(at)].filter(Boolean).join(' · ');
- const answer=text?`<div class="answer">${esc(text)}</div>`:'';
+ const answer=(text?`<div class="answer">${esc(text)}</div>`:'')+(media.length?`<div class="with-answer" data-media="${esc(JSON.stringify(media))}"></div>`:'');
  const state=waiting?mark(typeof waiting==='string'?waiting:'run'):'';
  return `<div class="message response"${detail?` title="${esc(detail)}"`:''}>${answer}${state}</div>`
 }
+/* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다 */
+function dressAnswers(root){
+ for(const a of qa('.answer',root)){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+ for(const a of qa('.with-answer',root))putMedia(a,JSON.parse(a.dataset.media))
+}
+const putMedia=(el,list)=>{
+ const box=mediaListEl(list,{compact:true}),look=q('#media-style');if(!box)return;
+ if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent;   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
+ el.append(box)
+};
 function workRows(lines,entry=0,results=[]){
  const mapped=lines.map((l,i)=>{
   const r=results.find(r=>r.line===l.id)||{}, t=item(l.id),title=t?.title||l.title;
@@ -62,7 +72,7 @@ function roomBody(){
 function generalBody(){
  return asList(D.talk).map(m=>{
   if(m.role==='me')return myLine(m.text||m.att,m.at);
-  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra))+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* 말 한 줄이 일이 되면 서버는 그 일을 말보다 먼저 준다. 말과 그 답 뒤로 일을 옮기고, 이미 보이는 말을 일이 또 되풀이하지 않게 한다. 중계 말(relay)은 일 줄이 대신한다 */
@@ -113,7 +123,7 @@ function threadBody(){
   }
   if(r.kind==='talk'){
    if(r.who==='me'){body+=myLine(r.text,r.at);prior=r.text}
-   else{body+=plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model);prior=''}
+   else{body+=plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media));prior=''}
    if(r.failed)body+='<p class="error">답을 마치지 못했어요</p>'
   }
   if(r.kind==='job'){
@@ -141,7 +151,7 @@ function renderConversation(fresh=false){
   body=!t&&r.length?workRows(r.slice(0,12)):t?'':textBtn('new','새 스레드','primary')
  }
  if(setHtml(inner,head+body)){
-  for(const a of qa('.answer',inner)){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+  dressAnswers(inner);
   for(const el of qa('details',inner))if(fold.includes(el.dataset.detail))el.open=true;
   restoreAnchor(anchor||X.positions.get(k));
  }

@@ -63,26 +63,28 @@ function renderHome(){
   (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+
   (fresh.length?`<h3>새 결과</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
   (firstSteps()||empty('다 확인했어요')))&&talk){
-  for(const a of qa('#side-body .answer')){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+  dressAnswers(q('#side-body'));
   q('#side-body').scrollTop=1e6
  }
  noteAnswers();sea.sync()
 }
 /* 말풍선. id 는 plop 의 답일 때 그 번호, tap 은 물방울을 눌러 꺼낼 때 */
-function sayAtHome(text,ms=5200,id=0,tap=false){
+function sayAtHome(text,ms=5200,id=0,tap=false,media=[]){
  const el=q('#home-say'),shown=!el.hidden,n=++sayTurn;clearTimeout(sayTimer);saying=!!text;sayId=id;
  if(!text){if(shown){sea.swallow();el.hidden=true}return}
  const show=()=>{
   if(n!==sayTurn)return false;
-  fillSay(text);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
+  fillSay(text,media);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
   return true
  };
  if(shown)show();else sea.breathe(show,tap)
 }
-function fillSay(text){
- const el=q('#home-say');if(text===sayText&&el.childNodes.length)return;
- sayText=text;try{mdInto(el,text)}catch{el.textContent=text}
+function fillSay(text,media=[]){
+ const el=q('#home-say'),now=text+JSON.stringify(media);if(now===sayText&&el.childNodes.length)return;
+ sayText=now;try{mdInto(el,text)}catch{el.textContent=text}
+ putMedia(el,media)
 }
+const mediaOf=a=>normMedia(a.media,a.extra);
 /* 마지막 답과 어디까지 봤는지. 아직 안 본 답이 있을 때만 물방울이 말풍선을 내쉰다 */
 const lastAnswer=()=>asList(D.talk).filter(t=>t.role!=='me'&&t.text&&+t.id>0).at(-1);
 const complete=t=>t.done!==false||!!t.failed;
@@ -93,7 +95,7 @@ function noteAnswers(){
  const id=+a.id,seen=seenUpTo(),done=complete(a),here=saying&&sayId===id&&!q('#home-say').hidden;
  if(seen===null)saw(done?id:id-1);   // 처음 여는 기기: 이미 있던 답은 모두 본 것으로
  else if(id<seen)saw(id);
- if(here)fillSay(a.text);
+ if(here)fillSay(a.text,mediaOf(a));
  if(done&&!doc.hidden&&(here||homeSide==='talk'&&q('#home-side').offsetWidth)&&id>seenUpTo())saw(id)
 }
 /* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
@@ -101,7 +103,7 @@ function followAnswer(){
  clearTimeout(answerTimer);if(!isHome()||Date.now()>answerUntil)answerAfter=-1;
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;sayAtHome(a.text,clamp(9000,3000+a.text.length*70,30000),+a.id);return}
+ if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;sayAtHome(a.text,mediaOf(a).length?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a));return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */
@@ -110,7 +112,7 @@ function tapDrop(){
  noteAnswers();
  const a=lastAnswer();
  if(!a||+a.id<=(seenUpTo()??Infinity)){sea.poke();return}
- answerAfter=-1;sayAtHome(a.text,0,+a.id,true);followAnswer()
+ answerAfter=-1;sayAtHome(a.text,0,+a.id,true,mediaOf(a));followAnswer()
 }
 /* 보낸 뒤: 새로 생긴 스레드마다 제 줄에 방울이 맺힌다 */
 function splitAtHome(parts,seen){
@@ -214,7 +216,8 @@ function openSea(){
  drop.addEventListener('pointerup',free);drop.addEventListener('pointercancel',free);
  q('#home-main').addEventListener('scroll',sync,{passive:true});
  q('#home-main').addEventListener('click',e=>{if(live()&&!e.target.closest('button,a,input,textarea,#home-say')&&!String(doc.getSelection?.()||'')){water.toward(...hand(e));wake()}});
- new ResizeObserver(sync).observe(box);reduce.addEventListener('change',()=>{unit=0;sync()});
+ new ResizeObserver(sync).observe(box);new ResizeObserver(()=>wake()).observe(say);   // 말풍선의 사진은 늦게 온다
+ reduce.addEventListener('change',()=>{unit=0;sync()});
  /* 물이 준비될 때까지는 그림으로 된 물방울이 자리를 지킨다 */
  paint.ready.then(()=>{
  raf=0;q('#home').classList.add('wet');

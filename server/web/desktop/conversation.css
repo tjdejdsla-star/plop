@@ -32,6 +32,9 @@
 .message.response{text-align:left}
 .response>.state{display:flex;width:fit-content;min-height:14px}
 .response>.answer+.state{margin-top:7px}
+/* 답에 딸린 사진과 파일(previews.css)이 이 화면의 색을 쓰게 한다 */
+.md-list{--s-ink:var(--ink);--s-mute:var(--mute);--s-line:var(--line);--s-fill:var(--hover);--s-fill2:var(--hover);--s-bg:var(--paper)}
+@container media (max-width:360px){.md-photos .md-download{flex-direction:column;align-items:flex-start;gap:2px}}
 .answer,.report,.editor,.block,.source,.diff,.terminal pre,[data-plain]{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 .md{font-size:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
 .md :is(p,ul,ol,blockquote,h1,h2,h3,h4){margin:0 0 .9em}

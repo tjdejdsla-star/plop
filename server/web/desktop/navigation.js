@@ -5,7 +5,7 @@ const navActions=[
 /* 탭이 다 안 들어가면 넘치는 쪽 끝만 옅어진다 */
 function tabEdges(){const t=q('#tabs');if(!t)return;const l=t.scrollLeft>2,r=t.scrollWidth-t.clientWidth-t.scrollLeft>2;t.dataset.edge=(l?'l':'')+(r?'r':'')}
 function buildFrame(){
- ui.innerHTML=`<style>${doc.getElementById('desktop-style').textContent}</style>
+ ui.innerHTML=`<style id="media-style"></style><style>${doc.getElementById('desktop-style').textContent}</style>
  <div id="shell">
   <header id="bar">
    <div class="controls">${btn('home','plop 홈',logo(),'brand')}
