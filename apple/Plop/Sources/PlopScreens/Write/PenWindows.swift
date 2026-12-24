@@ -44,7 +44,7 @@ public struct LookWindow: View {
                 heading(pen.targets.isEmpty ? place : say("공통 요청"), pen.seat)
                 facts
                 if !pen.text.isEmpty { Text(pen.text).textSelection(.enabled) }
-                ForEach(pen.files) { Tag(.clip, $0.name) }
+                ForEach(pen.files) { Label($0.name, systemImage: "paperclip") }
                 ForEach(pen.targets) { aim in
                     Divider()
                     heading(aim.name, aim.engine.map { Engines.Seat(engine: $0) } ?? pen.seat, level: level(of: aim))
@@ -84,9 +84,10 @@ public struct LookWindow: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Tag(.folder, pen.folder?.path ?? say("폴더 자동 찾기"))
-            ForEach(pen.folder?.refs ?? [], id: \.self) { Tag(.text, $0.path) }
-            Tag(.shield, pen.levelWords(base), tint: pen.isFree(base) ? Tone.free : nil).accessibilityLabel(say("권한 방식") + ", " + pen.levelWords(base))
+            Label(pen.folder?.path ?? say("폴더 자동 찾기"), systemImage: "folder")
+            ForEach(pen.folder?.refs ?? [], id: \.self) { Label($0.path, systemImage: "doc.text.magnifyingglass") }
+            Label { Text(pen.levelWords(base)) } icon: { Glyph(.shield, 14).foregroundStyle(pen.isFree(base) ? Tone.free : Tone.muted).frame(width: 14, height: 14) }
+                .accessibilityLabel(say("권한 방식") + ", " + pen.levelWords(base))
         }
         .type(12.5)
         .foregroundStyle(Tone.muted)
@@ -110,21 +111,6 @@ public struct LookWindow: View {
         case .room(let name): name.isEmpty ? say("전체") : say("\(name) 전체")
         case .thread: pen.whole.map { say("\($0) 전체") } ?? pen.place(plop) ?? say("이 스레드")
         case .job, .memo: pen.place(plop) ?? ""
-        }
-    }
-}
-
-private struct Tag: View {
-    let icon: Icon
-    let words: String
-    let tint: Color?
-
-    init(_ icon: Icon, _ words: String, tint: Color? = nil) { (self.icon, self.words, self.tint) = (icon, words, tint) }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Glyph(icon, 13).foregroundStyle(tint ?? Tone.muted).frame(width: 16)
-            Text(words)
         }
     }
 }

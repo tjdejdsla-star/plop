@@ -98,7 +98,7 @@ struct WriteBox: View {
             #endif
         }
         .popup(Binding { !picks.hits.isEmpty } set: { if !$0 { picks.close() } }, .above(pick(8, 12))) { PickList(picks: picks, most: most) { take($0) }.keepsKeys() }
-        .padding(.top, pick(8, pen.target == .home ? 14 : 20))
+        .padding(.top, large == nil ? pick(8, pen.target == .home ? 14 : 20) : 0)
         .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
         .tellsRefusal(pen)
         .onChange(of: pen.text) { heard() }
