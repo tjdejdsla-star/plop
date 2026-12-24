@@ -111,7 +111,7 @@ struct MadeRow: View {
             if item.show.isPicture, !isLost, let picture = Poster.address(item.show, wide: false) {
                 Photo(picture, width: side, height: side, radius: 8) { isLost = true }
             } else {
-                Glyph(item.show.kind.icon, 15).foregroundStyle(Tone.muted)
+                Glyph(item.show.kind.icon(item.show.title), 15).foregroundStyle(Tone.muted)
                     .frame(width: side, height: side)
                     .background(Tone.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
@@ -138,5 +138,5 @@ private extension MadeItem {
 }
 
 private extension Show {
-    var isTable: Bool { kind == .file && [".xlsx", ".xls", ".numbers"].contains { title.lowercased().hasSuffix($0) } }
+    var isTable: Bool { kind.icon(title) == .table }
 }

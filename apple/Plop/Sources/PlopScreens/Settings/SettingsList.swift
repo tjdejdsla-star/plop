@@ -132,7 +132,7 @@ struct SettingsSide: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text(say("설정")).type(16, .semibold).foregroundStyle(Tone.strong).padding(.leading, 12)
+                    Text(say("설정")).type(16, .semibold).foregroundStyle(Tone.text).padding(.leading, 12)
                     Spacer()
                     if let close { SheetTool(.close, 14, say("설정 닫기")) { close() } }
                 }
