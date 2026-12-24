@@ -79,9 +79,9 @@ struct WriteBox: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(spacing: Space.small) {
+        VStack(spacing: 0) {
             above
-            Composer(open: isOpen, isTall: isTall, isAimed: isAimed, foot: foot) { lead } field: { field } more: { more } side: { side } tail: { slot } top: { files }
+            Composer(open: isOpen, isTall: isTall || large != nil, isAimed: isAimed, foot: foot) { lead } field: { field } more: { more } side: { side } tail: { slot } top: { files }
             .simultaneousGesture(folds)
             .onGeometryChange(for: CGFloat.self, of: { [most] in min($0.size.width - 2 * Extent.barSide, most) }) { width = $0 }
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
@@ -97,11 +97,12 @@ struct WriteBox: View {
             }
             #endif
         }
-        .padding(.top, pick(0, pen.target == .home ? 6 : 12))
-        .overlay(alignment: .top) { if large == nil { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } } }
+        .overlay(alignment: .top) { PickList(picks: picks) { take($0) }.alignmentGuide(.top) { $0[.bottom] + pick(8, 12) } }
+        .padding(.top, pick(pen.target == .home ? 14 : 20, 8))
         .takesDrops(pen, plop, isAimed: isMac ? $isAimed : nil)
         .tellsRefusal(pen)
         .onChange(of: pen.text) { heard() }
+        .onChange(of: pen.isTyping) { if isMac, !pen.isTyping { picks.close() } }
         .onChange(of: pen.asked) { if large == nil { send() } }
         .onChange(of: ears.words) { pen.text = ears.words }
         .onChange(of: ears.loudness) { water?.heard(loudness: ears.loudness) }
@@ -202,12 +203,16 @@ struct WriteBox: View {
 
     /// 칸 위에 뜨는 것: 듣고 있다는 말, 붙인 것, 정해 둔 것, 답하려는 말.
     private var above: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            if ears.isOn || tape.isOn {
-                Text(ears.isOn ? say("받아쓰기 중") : say("녹음 중")).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20).transition(.opacity)
+        let out: CGFloat = pen.target.isDocked ? -Extent.barSide : 0
+        return VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if let words = pen.foundWords { Text(words).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20 + out).transition(.opacity) }
+                if ears.isOn || tape.isOn {
+                    Text(ears.isOn ? say("받아쓰기 중") : say("녹음 중")).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20 + out).transition(.opacity)
+                }
+                Tray(pen: pen, showsNow: change != nil && pen.isNow, filesInset: isMac ? nil : pen.target.isDocked ? out : 6, citedInset: 6 + out)
             }
-            if let words = pen.foundWords { Text(words).type(.sub).foregroundStyle(Tone.faint).padding(.leading, 20).transition(.opacity) }
-            Tray(pen: pen, showsNow: change != nil && pen.isNow, showsFiles: !isMac)
+            .padding(.bottom, Space.small)
             if let problem = ears.problem ?? tape.problem {
                 EarsProblem(problem: problem, isTape: tape.problem != nil) {
                     ears.drop()
@@ -253,7 +258,7 @@ struct WriteBox: View {
         return GlassButton(icon, words, .main, keys: isMac && icon == .send ? (large == nil ? say("(↩), 줄바꿈 (⇧↩)") : "(⌘↩)") : nil) {
             if tape.isOn { keepTape() } else if ears.isOn { ears.stop() } else if pen.isEmpty { listen() } else { send() }
         }
-        .disabled(pen.coming > 0 || isMac && pen.isEmpty && !ears.isOn)
+        .disabled(!pen.isEmpty && pen.coming > 0 || isMac && pen.isEmpty && !ears.isOn)
         .keyboardShortcut(isMac ? KeyboardShortcut(.return, modifiers: .command) : nil)
         .contentTransition(.symbolEffect(.replace))
         .overlay { if ears.isOn || tape.isOn { HearRing() } }
@@ -306,7 +311,8 @@ struct WriteBox: View {
     private func heard() {
         water?.heard(pen.text)
         chat?.write(pen.text)
-        picks.look(at: pen.text, plop: plop, project: pen.project ?? chat?.chat?.project)
+        // 넓힌 창에서 고치는 글은 뒤에 있는 칸도 듣는다
+        if large == nil, pen.isTyping { picks.look(at: pen.text, plop: plop, project: pen.project ?? chat?.chat?.project) } else { picks.close() }
     }
 
     private func send() {

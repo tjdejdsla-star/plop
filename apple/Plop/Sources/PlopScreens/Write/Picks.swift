@@ -84,14 +84,14 @@ struct PickList: View {
     private func list(_ title: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(title).type(12).foregroundStyle(Tone.muted)
+            Text(title).type(12).foregroundStyle(Tone.faint)
                 .padding(EdgeInsets(top: 8, leading: Self.lead, bottom: 4, trailing: 10))
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(picks.hits.enumerated()), id: \.element.id) { index, hit in row(hit, isOver: index == picks.over).onHover { if $0 { picks.point(at: index) } } }
         }
         .padding(4)
         .background { shape.fill(Tone.card).shadow(color: .black.opacity(0.06), radius: 12, y: 4) }
-        .overlay { shape.strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) }
+        .overlay { shape.strokeBorder(pick(Tone.rule, Tone.line), lineWidth: 1).allowsHitTesting(false) }
         .transition(.opacity.combined(with: .offset(y: 6)))
     }
 
@@ -99,17 +99,17 @@ struct PickList: View {
         Button { choose(hit) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(hit.title).type(pick(14, 16)).foregroundStyle(Tone.strong)
-                    if let line = hit.line { Text(line).type(12).foregroundStyle(Tone.muted) }
+                    Text(hit.title).type(pick(14, 16)).foregroundStyle(Tone.text)
+                    if let line = hit.line { Text(line).type(12).foregroundStyle(Tone.faint) }
                 }
                 Spacer(minLength: 8)
-                Text(hit.tag).type(12).foregroundStyle(Tone.faint).fixedSize()
+                Text(hit.tag).type(12).foregroundStyle(Tone.trace).fixedSize()
             }
             .lineLimit(1)
             .padding(.leading, Self.lead)
             .padding(.trailing, 10)
             .frame(minHeight: hit.line == nil ? 40 : 56)
-            .background(isOver ? Tone.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(isOver ? Tone.well : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
