@@ -29,6 +29,8 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).
     case models
+    /// Mac: 살펴보기 칸의 바뀐 것에서 파일마다의 "…"(이 파일만 되돌리기, 이름 복사)과 온 화면으로 "모두 보기".
+    case review
 
     private static let chosen: Set<Self> = []
 

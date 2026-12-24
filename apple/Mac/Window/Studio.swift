@@ -34,6 +34,8 @@ import SwiftUI
         case note(String)
         /// 쓰던 말을 넓은 칸에서, 또는 보내기 전에 한눈에.
         case wide(Target), look(Target)
+        /// 작업 폴더의 파일 하나를 고친다. isInside 면 살펴보기 창에서 온 것이라 거기로 돌아간다.
+        case edit(String, in: String, isInside: Bool)
         /// 설정과 도움말, 휴지통. 하던 일은 그 아래에 그대로 있다.
         case settings(Place)
     }
@@ -111,6 +113,7 @@ import SwiftUI
         case .receipt(let id, let room): over = .receipt(id, in: room)
         case .wide(let target): over = .wide(target)
         case .look(let target): over = .look(target)
+        case .edit(let path, let root): over = .edit(path, in: root, isInside: over == .aside)
         case .search: over = .find
         case .settings, .trash, .archive, .pair, .help: over = .settings(place)
         case _ where place.isBeside:
@@ -131,6 +134,16 @@ import SwiftUI
     /// 살펴보기 안에서 더 들어간다.
     func goFromAside(_ place: Place, _ plop: Plop) {
         if place.isBeside { aside.open(place, subject(plop), isDeeper: true) } else { go(place) }
+    }
+
+    /// 살펴보던 것에 대한 말을 지금 보이는 쓰는 칸에 적는다. 하던 일과 다른 데서 난 것이면 그 스레드로 간다.
+    func jot(_ words: String, about thread: Int?, _ plop: Plop) {
+        over = nil
+        let owner = plop.threads.bench.value?.first { $0.id == thread }
+        if let room, owner == nil || owner?.project == room { return plop.pens[.room(room)].put(words) }
+        guard let thread = thread ?? self.thread else { return }
+        if self.thread != thread { go(.thread(thread)) }
+        plop.pens[.thread(thread)].put(words)
     }
 
     /// 다른 메뉴로 가면 보던 자리로. 접어 둔 목록은 편다. 작업실에서 또 누르면 그 프로젝트의 방으로(room).
@@ -358,10 +371,10 @@ extension Place {
         }
     }
 
-    /// 쓰던 말을 그 창에서 펴는 것.
+    /// 쓰던 말이나 파일을 그 창에서 펴는 것.
     var isPen: Bool {
         switch self {
-        case .wide, .look: true
+        case .wide, .look, .edit: true
         default: false
         }
     }

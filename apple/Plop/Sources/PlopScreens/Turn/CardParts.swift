@@ -12,6 +12,8 @@ enum CardInk {
     /// 파일 줄과 명령의 판.
     static let fill = pick(Tone.hover, Tone.fill)
     static let edge = pick(Tone.edge, Tone.deep)
+    /// 결과 안의 그림과 문서를 두르고 과정의 때를 나누는 선.
+    static let line = pick(Tone.rule, Tone.line)
 }
 
 /// 카드 안의 작은 글 단추: 명령 보기, 자세히, 바로 가기. 펴고 접는 것이면 `isOpen` 을 준다.

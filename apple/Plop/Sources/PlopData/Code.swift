@@ -173,7 +173,8 @@ public struct Folder: Readable {
     public var root: String?
     public var path: String
     public var entries: [Entry]
-    public var hasMore: Bool
+    /// 다 보내지 못하고 남은 수.
+    public var more: Int
 
     public init?(_ json: JSON) {
         guard case .array = json["items"] else { return nil }
@@ -184,7 +185,7 @@ public struct Folder: Readable {
                 Entry(name: $0, isFolder: i["dir"].on, size: i["size"].int ?? 0, changed: i["mtime"].date, isLocked: i["locked"].on)
             }
         }
-        hasMore = json["more"].on
+        more = json["more"].int ?? 0
     }
 }
 
@@ -298,6 +299,8 @@ public struct Output: Readable {
     public var size: Size?
     /// 지금까지 나온 것을 다 받았나.
     public var isLast: Bool
+    /// 끝난 값. 아직 돌고 있으면 nil.
+    public var exit: Int?
 
     public struct Size: Hashable, Sendable {
         public var columns: Int
@@ -313,6 +316,7 @@ public struct Output: Readable {
         self.next = next
         if case .string(let s) = json["data"] { data = s } else { data = "" }
         isAlive = json["alive"].bool ?? true
+        exit = json["exit"].int
         base = json["base"].int ?? 0
     }
 }

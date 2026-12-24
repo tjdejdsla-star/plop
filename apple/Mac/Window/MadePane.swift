@@ -49,6 +49,7 @@ struct MadePane: View {
                     .beside(told, isBeside, width: width)
             }
         }
+        .environment(\.jot, Jot { studio.jot($0, about: $1, plop) })
         .environment(\.go, Go { if $0.isBeside { stack.append($0) } else { studio.go($0) } })
         .tells(told, $telling)
     }
@@ -69,7 +70,10 @@ struct MadePane: View {
             Text(made.show?.name ?? made.job.flatMap { plop.work.outcome(of: $0)?.title } ?? "").type(13, .medium).foregroundStyle(Tone.text)
                 .lineLimit(1).truncationMode(.middle).padding(.horizontal, 5)
             Spacer(minLength: 0)
-            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) { round += 1 }
+            DeskButton(.retry, say("다시 불러오기"), size: 12, side: 25) {
+                round += 1
+                if part == .files, let thread { plop.files.walk(in: "thread:\(thread)").reload() }
+            }
             DeskPill(say("이어서 부탁하기")) {
                 // 스레드가 없는 결과에는 그 자리에서 답장한다
                 guard let thread else { return stack = made.job.map { [.result($0)] } ?? [] }

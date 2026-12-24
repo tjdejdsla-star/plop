@@ -49,11 +49,11 @@ nonisolated extension Term {
         let paper: UInt32
         private let table: [UInt32]
 
-        static let light = Palette(ink: 0x1A1A1A, paper: isMac ? 0xFFFFFF : 0xF4F4F4, first: [
+        static let light = Palette(ink: isMac ? 0x3C3C3C : 0x1A1A1A, paper: isMac ? 0xEFEFEF : 0xF4F4F4, first: [
             0x1A1A1A, 0xC3272B, 0x1E7F37, 0x8A6100, 0x2458C5, 0x9A30A8, 0x0B7285, 0x8A8A8A,
             0x707070, 0xD9363A, 0x23863B, 0x966900, 0x2F6FDB, 0xB23CC1, 0x107F94, 0x5F5F5F,
         ])
-        static let dark = Palette(ink: 0xECECEC, paper: isMac ? 0x1D1D1D : 0x000000, first: [
+        static let dark = Palette(ink: isMac ? 0xC4C4C4 : 0xECECEC, paper: isMac ? 0x121212 : 0x000000, first: [
             0x3A3A3A, 0xFF6B68, 0x6BCB77, 0xE5C07B, 0x7AA7FF, 0xD78BFA, 0x5CCFE6, 0xC4C4C4,
             0x8A8A8A, 0xFF8A87, 0x8BE08F, 0xF2D58F, 0x9CC0FF, 0xE5AAFF, 0x86E1F2, 0xF5F5F5,
         ])

@@ -146,6 +146,57 @@ private let rows: JSON = [
     }
 }
 
+@Suite struct FileWalkTests {
+    private let top: JSON = ["path": "", "items": [["name": "글", "dir": true], ["name": "표.csv", "size": 44]], "more": 3]
+
+    private func walk() async throws -> (Plop, FakeTransport, FileWalk) {
+        let (plop, fake) = try await joined([:], answers: ["/files": top])
+        let walk = plop.files.walk(in: "thread:12")
+        walk.start()
+        try await until("뿌리가 온다") { walk.place != nil && !walk.isLoading }
+        return (plop, fake, walk)
+    }
+
+    @Test func it_goes_in_and_comes_back_up_in_the_same_place() async throws {
+        let (plop, fake, walk) = try await walk()
+        let folder: Folder? = if case .folder(let folder) = walk.place { folder } else { nil }
+        #expect(folder?.entries.map(\.size) == [0, 44] && folder?.more == 3 && walk.path.isEmpty)
+        fake.answer("/files/read", ["path": "글/초안.md", "text": "하나\n둘", "kind": "text", "etag": "a"])
+        walk.open("글/초안.md", isFolder: false, line: 2)
+        try await until("파일이 열린다") { walk.page?.text == "하나\n둘" }
+        #expect(walk.path == "글/초안.md" && walk.line == 2 && plop.files.walk(in: "thread:12") === walk)
+        walk.up()
+        try await until("윗 폴더로 온다") { walk.path == "글" }
+        #expect(walk.page == nil)
+    }
+
+    @Test func leaving_the_search_returns_to_what_was_open() async throws {
+        let (_, fake, walk) = try await walk()
+        fake.answer("/files/search", ["hits": [["path": "글/초안.md", "line": 7, "text": " 합계 "]], "partial": true])
+        walk.search()
+        walk.word = "합계"
+        walk.look()
+        try await until("찾는다") { walk.found != nil }
+        #expect(walk.found?.lines.map(\.line) == [7] && walk.found?.isCut == true)
+        walk.search()
+        #expect(!walk.isSearching && walk.word.isEmpty && walk.found == nil)
+        try await until("보던 데로 온다") { !walk.isLoading }
+        #expect(walk.path.isEmpty && !walk.isLost)
+    }
+
+    @Test func a_place_that_cannot_be_read_says_so_and_keeps_the_way_back() async throws {
+        let (_, fake, walk) = try await walk()
+        fake.refuse("/files", 403, "폴더를 읽지 못했어요.")
+        walk.open("글")
+        try await until("못 읽었다") { walk.isLost }
+        #expect(walk.path.isEmpty)
+        fake.allow("/files")
+        walk.open()
+        try await until("다시 읽는다") { !walk.isLoading }
+        #expect(!walk.isLost && walk.place != nil)
+    }
+}
+
 @Suite struct PaperTests {
     private let page: JSON = ["path": "글/초안.md", "text": "처음", "kind": "text", "etag": "a"]
 

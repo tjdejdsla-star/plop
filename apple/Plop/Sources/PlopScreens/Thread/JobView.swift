@@ -93,7 +93,7 @@ private struct JobTop: View {
         }
         .padding(.horizontal, 11)
         .frame(minHeight: 28)
-        .background(Tone.fill, in: Capsule())
+        .background(Tone.well, in: Capsule())
         .accessibilityElement(children: .combine)
     }
 

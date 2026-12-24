@@ -173,6 +173,7 @@ import PlopData
     @ObservationIgnored let wire: Wire
     /// 고치다 만 파일들.
     @ObservationIgnored var papers: [String: Paper] = [:]
+    @ObservationIgnored var walks: [String: FileWalk] = [:]
     @ObservationIgnored let hands: Hands
     @ObservationIgnored private let nudges: Nudges
 
