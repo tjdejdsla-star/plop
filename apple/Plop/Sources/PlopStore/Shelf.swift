@@ -194,6 +194,8 @@ final class Nudges {
         var touch: () -> Void
     }
     private var entries: [Entry] = []
+    /// 막 만든 선반. 화면은 값을 먼저 읽고 조금 뒤에 붙는다. 그 사이 사라지면 화면은 없어진 것을 보고 있어 새 값이 와도 모른다.
+    private var fresh: [ObjectIdentifier: AnyObject] = [:]
     private let cache: Cache
 
     init(_ cache: Cache) {
@@ -214,7 +216,14 @@ final class Nudges {
 
     /// 같은 것을 묻는 선반을 누가 들고 있으면 그것을 함께 쓴다. 화면이 그릴 때마다 불러도 다시 묻지 않는다.
     func shared<T>(_ wire: Wire, _ query: Query<T>, on keys: Set<String>) -> Shelf<T> {
-        known(query.call) ?? shelf(wire, query, on: keys)
+        if let old: Shelf<T> = known(query.call) { return old }
+        let new = shelf(wire, query, on: keys), key = ObjectIdentifier(new)
+        fresh[key] = new
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            self?.fresh[key] = nil
+        }
+        return new
     }
 
     func known<T>(_ call: Call) -> Shelf<T>? {
