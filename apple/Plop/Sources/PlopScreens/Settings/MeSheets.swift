@@ -17,7 +17,7 @@ struct SheetPage: View {
         SettingPage(title(shelf.value), lead: shelf.value.map(lead)) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(say("한 줄에 하나씩 적어요. ## 뒤의 말은 갈래의 이름이에요. 지운 줄은 잊어요."))
-                    .type(.sub).lineSpacing(2).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
                 Loaded(shelf) { editor($0) }
             }
             .padding(.top, 12)
@@ -46,7 +46,7 @@ struct SheetPage: View {
             }, axis: .vertical
         )
         .textFieldStyle(.plain)
-        .type(.value).lineSpacing(7).foregroundStyle(Tone.strong)
+        .lineSpacing(7).type(.value).foregroundStyle(Tone.strong)
         .lineLimit(14...)
         .autocorrectionDisabled()
         .padding(.horizontal, pick(14, 18)).padding(.vertical, 14)

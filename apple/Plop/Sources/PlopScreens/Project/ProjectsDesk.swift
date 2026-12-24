@@ -30,7 +30,7 @@ struct ProjectsDesk: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(say("프로젝트")).type(28, .bold).tracking(-0.9).foregroundStyle(Tone.strong)
+            Text(say("프로젝트")).tracking(-0.9).type(28, .bold).foregroundStyle(Tone.strong)
                 .padding(.top, 54).padding(.horizontal, 24)
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
@@ -87,7 +87,7 @@ private struct ProjectRow: View {
         let mine = rows.count { $0.phase == .mine }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(name.isEmpty ? say("그 밖의 일") : name).type(15, .semibold).tracking(-0.17).foregroundStyle(Tone.text)
+                Text(name.isEmpty ? say("그 밖의 일") : name).tracking(-0.17).type(15, .semibold).foregroundStyle(Tone.text)
                 if !rows.isEmpty { Text(rows.prefix(3).map(\.title).joined(separator: ", ")).type(13).foregroundStyle(Tone.faint) }
             }
             .lineLimit(1)
@@ -180,8 +180,8 @@ private struct SheetLine: View {
         HStack(alignment: .top, spacing: 0) {
             mark.frame(width: 30, height: 21).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.title).type(15, .semibold).tracking(-0.17).foregroundStyle(Tone.text).lineSpacing(2)
-                if let line = row.line { Text(line).type(13).foregroundStyle(Tone.faint).lineSpacing(3) }
+                Text(row.title).tracking(-0.17).lineSpacing(2).type(15, .semibold).foregroundStyle(Tone.text)
+                if let line = row.line { Text(line).lineSpacing(3).type(13).foregroundStyle(Tone.faint) }
             }
             .lineLimit(2)
             .multilineTextAlignment(.leading)

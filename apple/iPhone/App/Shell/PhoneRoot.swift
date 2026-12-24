@@ -44,6 +44,7 @@ struct PhoneRoot: View {
         if let plop = shown.plop, !isFirst, !isHello {
             PhoneShell(plop: plop, links: links, isTour: tour != nil, knock: $knock)
                 .environment(\.endTour, tour == nil ? nil : Leave { tour = nil })
+                .asksNoticeAgain(plop, isTour: tour != nil)
                 .id(ObjectIdentifier(plop))
         } else if let plop = shown.plop, !isHello {
             FirstView { hasStarted = true }.furnished(by: plop)

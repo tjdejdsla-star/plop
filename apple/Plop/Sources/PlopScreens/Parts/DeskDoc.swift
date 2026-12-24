@@ -41,7 +41,7 @@ struct DeskDoc<Acts: View, Main: View, Dock: View>: View {
 
     private var head: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text(title).type(22, .semibold).tracking(-0.5).lineSpacing(4).foregroundStyle(Tone.strong)
+            Text(title).tracking(-0.5).lineSpacing(4).type(22, .semibold).foregroundStyle(Tone.strong)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 2)
                 .textSelection(.enabled)
