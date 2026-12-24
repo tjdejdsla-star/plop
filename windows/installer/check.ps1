@@ -63,6 +63,7 @@ Shot '2-첫-안내-뒤' (Window)
 
 # ---- 하나만 켜지기
 Start-Process $exe -Wait
+$null = Wait-For { @(Get-Process plop).Count -eq 1 } 5   # 끝난 프로그램도 백신이 놓아줄 때까지는 목록에 남는다
 Row '두 번째로 켜도 하나' (@(Get-Process plop).Count) '1' (@(Get-Process plop).Count -eq 1)
 $front = Wait-For { [Win]::GetForegroundWindow() -eq (Window) } 3
 Row '창이 앞에 있음' ($front -ge 0) 'True' ($front -ge 0)
