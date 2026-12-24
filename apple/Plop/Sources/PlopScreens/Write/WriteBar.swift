@@ -88,6 +88,11 @@ private struct WriteBox: View {
     @ViewBuilder private var lead: some View {
         AddButton(pen: pen, plop: plop, chat: chat, isNow: change == nil ? nil : $isNow, stop: canStop ? { stop() } : nil, listen: listen, record: record)
         if showsSeat, !tape.isOn { SeatButton(pen: pen, plop: plop, thread: chat?.id) }
+        #if os(iOS)
+        if case .room(let name) = pen.target, !tape.isOn {
+            ComposerTool(say("스레드에 나눠 맡기기"), action: { go(.room(name, .hand)) }) { Glyph(.branch, 18, .medium).foregroundStyle(Tone.strong) }
+        }
+        #endif
     }
 
     @ViewBuilder private var field: some View {

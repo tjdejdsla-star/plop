@@ -26,7 +26,7 @@ struct RoomPhone: View {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .topBar { if renaming { RenameField(name) { renaming = false } save: { rename($0) }.padding(.horizontal, Space.side) } }
-            .bottomBar { WriteBar(.room(name), say("\(name)에 메시지")) { _ in place.scrollTo(edge: .bottom) } }
+            .bottomBar { WriteBar(.room(name)) { _ in place.scrollTo(edge: .bottom) } }
         } tail: {
             Menu { MenuLines(menu) } label: {
                 Glyph(.steps, 17, .medium).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).glass(Circle(), interactive: true)

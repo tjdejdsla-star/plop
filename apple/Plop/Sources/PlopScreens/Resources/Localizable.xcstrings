@@ -4861,16 +4861,6 @@
         }
       }
     },
-    "나눠 맡기기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Split up a task"
-          }
-        }
-      }
-    },
     "나란히": {
       "localizations": {
         "en": {
