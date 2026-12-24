@@ -193,7 +193,7 @@ struct SettingHint: View {
         .padding(.horizontal, 2)
         .padding(.top, SettingGap.hint)
         #else
-        Hint(words, icon).lineSpacing(1).padding(.top, SettingGap.hint)
+        Hint(words, icon).padding(.top, SettingGap.hint)
         #endif
     }
 }

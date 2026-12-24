@@ -8,6 +8,7 @@ import SwiftUI
 public struct FirstView: View {
     private let done: () -> Void
     @AppStorage("agreed") private var hasAgreed = false
+    @AppStorage(NoticeAgain.key) private var isLater = false
     @State private var isOn = false
     @Environment(Plop.self) private var plop
 
@@ -16,7 +17,7 @@ public struct FirstView: View {
     public var body: some View {
         ZStack {
             if hasAgreed || isShot {
-                NoticeAsk(done: done)
+                NoticeAsk(later: { isLater = true }, done: done)
             } else {
                 ConsentPage(name: plop.name, sub: say("같은 Apple 계정이라 QR 코드 없이 연결했어요."), yes: say("시작하기"), isOn: $isOn) { hasAgreed = true }
             }
@@ -35,8 +36,49 @@ public struct FirstView: View {
     }
 }
 
+public extension View {
+    /// "나중에"로 미룬 사람에게 첫 일이 끝났을 때 한 번만 더 권한다. 둘러보는 중이면 묻지 않는다.
+    func asksNoticeAgain(_ plop: Plop, isTour: Bool) -> some View { modifier(NoticeAgain(plop: plop, isTour: isTour)) }
+}
+
+private struct NoticeAgain: ViewModifier {
+    static let key = "noticeLater"
+
+    /// 처음 이어져 지난 결과가 온 것과 첫 일이 끝난 것을 가른다.
+    private struct Mark: Equatable {
+        let hasSeen: Bool
+        let last: Int?
+    }
+
+    let plop: Plop
+    let isTour: Bool
+    @AppStorage(key) private var isLater = false
+    @State private var isAsking = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isAsking {
+                    NoticeAsk(done: { isAsking = false }).background(Tone.page.ignoresSafeArea()).furnished(by: plop).transition(.opacity)
+                }
+            }
+            .animation(Move.small, value: isAsking)
+            .onChange(of: Mark(hasSeen: plop.hasSeen, last: plop.work.outcomes.first?.id)) { old, new in
+                guard isLater, !isTour, old.hasSeen, old.last == nil, new.last != nil else { return }
+                isLater = false
+                Task {
+                    guard await Permit.now() == .unasked else { return }
+                    // 물방울이 결과를 들고 오는 것을 먼저 보인다
+                    try? await Task.sleep(for: .seconds(2.5))
+                    isAsking = true
+                }
+            }
+    }
+}
+
 /// 시스템의 물음은 한 번뿐이라, 무엇을 알리는지 먼저 보이고 누를 때만 시스템에 묻는다.
 private struct NoticeAsk: View {
+    var later: () -> Void = {}
     let done: () -> Void
     @State private var isBusy = false
     @State private var water = WaterDirector()
@@ -63,7 +105,11 @@ private struct NoticeAsk: View {
                     }
                 }
                 .disabled(isBusy)
-                StartWord(title: say("나중에"), action: done).padding(.top, 4).padding(.bottom, 12)
+                StartWord(title: say("나중에")) {
+                    later()
+                    done()
+                }
+                .padding(.top, 4).padding(.bottom, 12)
             }
         }
         .onAppear {

@@ -15,7 +15,7 @@ struct DeskListHead<Tail: View>: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title).type(18, .semibold).tracking(-0.3).foregroundStyle(Tone.strong).lineLimit(1).accessibilityAddTraits(.isHeader)
+            Text(title).tracking(-0.3).type(18, .semibold).foregroundStyle(Tone.strong).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             tail
         }

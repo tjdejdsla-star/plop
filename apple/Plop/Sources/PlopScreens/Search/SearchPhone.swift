@@ -56,7 +56,7 @@ private struct Cap<Tail: View>: View {
 
     var body: some View {
         HStack(spacing: Space.small) {
-            Text(title).type(.tag, .semibold).tracking(0.25).accessibilityAddTraits(.isHeader)
+            Text(title).tracking(0.25).type(.tag, .semibold).accessibilityAddTraits(.isHeader)
             if let count { Text("\(count)").type(.tag, .medium) }
             Spacer(minLength: 0)
             tail.type(.tag, .medium).buttonStyle(.plain)

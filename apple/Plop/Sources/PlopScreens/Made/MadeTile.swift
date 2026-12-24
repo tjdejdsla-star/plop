@@ -89,7 +89,7 @@ private struct MadePaper: View {
         let ground = pick(Tone.fill, Tone.card)
         VStack(alignment: .leading, spacing: 9) {
             Text(outcome.title).type(.sub, .semibold).foregroundStyle(Tone.strong).lineLimit(2)
-            Text(outcome.summary ?? "").type(.tag, .regular).lineSpacing(pick(2, 4)).foregroundStyle(Tone.faint).lineLimit(9)
+            Text(outcome.summary ?? "").lineSpacing(pick(2, 4)).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(9)
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.leading)
