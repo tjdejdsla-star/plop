@@ -16,6 +16,7 @@ struct SearchPanel: View {
     private let close: (() -> Void)?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
+    @Environment(\.stand) private var stand
     @State private var groups: [MatchGroup] = []
     @State private var open: Set<String> = []
     @State private var chosen: String?
@@ -168,7 +169,11 @@ struct SearchPanel: View {
     private func finish(_ place: Place) {
         plop.search.keep()
         close?()
-        go(place)
+        switch place {
+        // 찾기를 거두고 제 목록 위에 연다. 뒤로 가면 그 목록이다
+        case .room, .memo, .auto: stand(place)
+        default: go(place)
+        }
     }
 }
 

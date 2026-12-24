@@ -251,6 +251,16 @@
         }
       }
     },
+    "%@ 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %@"
+          }
+        }
+      }
+    },
     "%@ 대화": {
       "localizations": {
         "en": {
@@ -11127,16 +11137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hand Over"
-          }
-        }
-      }
-    },
-    "맡기기 그만두기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop handing over"
           }
         }
       }
@@ -24069,12 +24069,12 @@
         }
       }
     },
-    "지켜볼 서버 · “블로그 멈추면 알려 줘”": {
+    "지켜볼 서버 · \"블로그 멈추면 알려 줘\"": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A server to watch · “Tell me if the blog goes down”"
+            "value": "A server to watch · \"Tell me if the blog goes down\""
           }
         }
       }
@@ -26915,16 +26915,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "By Project"
-          }
-        }
-      }
-    },
-    "프로젝트에 요청": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask a project"
           }
         }
       }

@@ -43,7 +43,8 @@ public nonisolated struct World: Sendable, Equatable {
     public struct Memos: Sendable, Equatable {
         public var fresh = 0
         public var reading = 0
-        public var out = 0
+        /// plop 이 꺼내 놓고 답을 기다리는 메모. 늘 하나까지다.
+        public var out: Int?
         public var updated: Date?
     }
 
@@ -86,7 +87,7 @@ public nonisolated struct World: Sendable, Equatable {
             put(
                 \.memos,
                 Memos(
-                    fresh: json["fresh"].int ?? 0, reading: json["reading"].int ?? 0, out: json["out"].int ?? 0, updated: json["recent_at"].date))
+                    fresh: json["fresh"].int ?? 0, reading: json["reading"].int ?? 0, out: json["out"].int, updated: json["recent_at"].date))
         case "signals": put(\.signals, json["new"].int ?? 0)
         case "report_level": put(\.depth, json.text.flatMap(Depth.init) ?? .mid)
         case "worker": put(\.isPaused, json.text == "paused")

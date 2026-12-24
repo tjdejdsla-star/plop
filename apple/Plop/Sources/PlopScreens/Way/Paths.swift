@@ -15,6 +15,12 @@ import Foundation
     }
     /// 탭에는 없지만 서랍에서 골라 제자리에 놓인 화면(자동화, 만든 것). 탭을 고르면 사라진다.
     public private(set) var extra: Place?
+    /// 이름을 눌러 들어간 프로젝트. 목록이 거기를 펼치고 그 자리로 굴려 둔다. 같은 이름으로 다시 들어가도 새것이다.
+    public private(set) var entered: Entered?
+    public struct Entered: Equatable, Sendable {
+        public let room: String
+        let turn: Int
+    }
     private var stacks: [Tab: [Place]] = [:] { didSet { if stacks != oldValue { keep() } } }
     @ObservationIgnored private let kept: UserDefaults?
     @ObservationIgnored private let name: String
@@ -38,18 +44,35 @@ import Foundation
     }
 
     /// 서랍에서 고른 화면을 제자리에 놓는다. 밀어 넣은 것이 없던 자리에서 시작한다.
+    /// 프로젝트의 방과 메모 하나는 그 목록 위에 놓여, 뒤로 가면 목록이 나온다.
     public func stand(_ place: Place) {
-        guard Self.root(place) == nil else { return go(place) }
-        stacks[tab] = []
-        extra = place
+        switch place {
+        case .room: lay(place, on: .projects)
+        case .memo: lay(place, on: .memos)
+        case _ where Self.root(place) != nil: go(place)
+        default:
+            stacks[tab] = []
+            extra = place
+        }
     }
 
-    /// 밖에서 열라고 한 화면. 서랍에 있는 큰 자리는 제자리에 놓고, 나머지는 밀어 넣는다.
+    /// 밖에서 열라고 한 화면. 밀어 넣어 둔 것을 모두 빼고 그 하나만 연다. 큰 자리는 제자리에 놓는다.
     public func land(_ place: Place) {
         switch place {
-        case .auto, .made: stand(place)
-        default: go(place)
+        case .auto, .made, .room, .memo: stand(place)
+        default:
+            // 보고 있던 그 화면이면 다시 밀려 들어오지 않는다
+            stacks[tab] = self[tab].last.map { $0.isSame(as: place) ? [$0] : [] } ?? []
+            go(place)
         }
+    }
+
+    private func lay(_ place: Place, on root: Tab) {
+        // 찾아서 들어갔으면 떠나온 탭에 찾기 화면이 남지 않는다
+        if self[tab].last == .search { _ = stacks[tab]?.popLast() }
+        if case .room(let name, _) = place { entered = Entered(room: name, turn: (entered?.turn ?? 0) + 1) }
+        tab = root
+        stacks[root] = [place]
     }
 
     public func go(_ place: Place) {

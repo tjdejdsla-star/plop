@@ -87,7 +87,7 @@ struct MemoIdeas: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if memo.state != .reading {
-                    GlassButton(say("이걸로"), size: .small) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
+                    GlassButton(say("이걸로"), size: .chip) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
                         .accessibilityLabel(say("“\(idea.text)” 해 보기"))
                 }
             }
@@ -178,6 +178,6 @@ struct NoteBar: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        MemoPad(.memo(memo), say("생각 덧붙이기"), say("덧붙이기")) { await plop.add(words: $0, files: $1, to: memo) }
+        MemoPad(.memo(memo), say("생각 덧붙이기"), say("덧붙이기")) { await plop.add(words: $0, files: $1, to: memo) }.padding(.top, pick(0, 14))
     }
 }

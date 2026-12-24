@@ -118,13 +118,25 @@ struct PhoneShell: View {
         case .place(let place):
             paths.land(place)
             // 뒤로 가면 다른 스레드도 보이게 서랍을 밑에 열어 둔다
-            if width != .regular, case .thread = place { drawer.settle() }
+            if width != .regular, case .thread(let id, _) = place {
+                drawer.settle()
+                lead(to: id)
+            }
         case .pair, .torn: paths.go(.pair)
         case .write(let text):
             paths.go(.home)
             let pen = plop.pens[.home]
             if !text.isEmpty { pen.put(text) }
             pen.isTyping = true
+        }
+    }
+
+    /// 밑에 열어 둔 서랍에서 그 스레드의 프로젝트를 펼쳐 둔다.
+    private func lead(to thread: Int) {
+        let cards = plop.projects.cards
+        Task {
+            if cards.value == nil { await cards.reload() }
+            drawer.lead = cards.value?.first { $0.threads.contains { $0.id == thread } }?.name
         }
     }
 }
@@ -172,6 +184,7 @@ private struct Hold: ViewModifier {
             .environment(\.phoneHand, PhoneHand { [plop] in await Hand(plop: plop).run($0, $1) })
             .environment(\.isTour, isTour)
             .environment(\.stand, Go { place in drawer.close { paths.stand(place) } })
+            .environment(\.entered, paths.entered)
             .environment(\.go, Go { place in
                 if drawer.isOpen, !isWide, case .settings = place { return UIWindow.unveil { paths.go(place) } }
                 paths.go(place)
@@ -187,7 +200,7 @@ private struct TabPage<Content: View>: View {
     let slide: Slide
     @ViewBuilder let content: Content
 
-    var body: some View { content.environment(\.isAside, slide.isAside(tab)) }
+    var body: some View { content.environment(\.isAside, slide.isAside(tab)).environment(\.isElsewhere, slide.isElsewhere(tab)) }
 }
 
 /// 막 이은 컴퓨터의 이름을 위에 잠깐 띄운다.

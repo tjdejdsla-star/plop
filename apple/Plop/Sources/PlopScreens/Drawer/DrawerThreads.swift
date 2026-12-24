@@ -92,7 +92,7 @@ private struct DrawerThread: View {
                 .buttonStyle(.plain)
                 .heldMenu {
                     [[MenuItem(chat.isPinned ? say("고정 풀기") : say("맨 위에 고정"), chat.isPinned ? .unpin : .pin) { plop.pin(thread: chat.id, !chat.isPinned) }]
-                        + (chat.project.map { name in [MenuItem(say("프로젝트 열기"), .project) { go(.room(name)) }] } ?? [])]
+                        + (chat.project.map { name in [MenuItem(say("프로젝트 열기"), .project) { stand(.room(name)) }] } ?? [])]
                 }
             if isOpen { DrawerShows(line: line).padding(.leading, 6).padding(.bottom, 10).transition(.opacity.combined(with: .offset(y: -6))) }
         }

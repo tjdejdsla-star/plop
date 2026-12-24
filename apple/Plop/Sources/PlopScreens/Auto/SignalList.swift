@@ -110,7 +110,7 @@ private struct WatchGroup: View {
             }
         }
         SettingGroup {
-            SayLine(say("지켜볼 서버 · “블로그 멈추면 알려 줘”"), say("보내기"), send: add)
+            SayLine(say("지켜볼 서버 · \"블로그 멈추면 알려 줘\""), say("보내기"), send: add)
         }
     }
 

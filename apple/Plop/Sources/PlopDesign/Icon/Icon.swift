@@ -89,7 +89,7 @@ public struct Glyph: View {
     }
 
     public var body: some View {
-        let side = size * TypeStep.head.factor(textSize)
+        let side = size * TypeStep.markFactor(textSize)
         mark(side)
             .offset(x: icon.nudge.width * side, y: icon.nudge.height * side)
             .accessibilityHidden(true)

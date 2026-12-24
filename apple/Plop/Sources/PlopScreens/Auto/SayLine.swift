@@ -43,7 +43,9 @@ struct SayLine: View {
                 Glyph(.send, 13, .bold).foregroundStyle(Tone.card)
                     .frame(width: 26, height: 26)
                     .background(said.isEmpty || isBusy ? Tone.faint : Tone.strong, in: Circle())
-                    .contentShape(Circle().inset(by: -9))
+                    .opacity(said.isEmpty || isBusy ? 0.5 : 1)
+                    .padding(2)
+                    .contentShape(Circle().inset(by: -7))
             }
             .buttonStyle(DimStyle())
             .disabled(said.isEmpty || isBusy)

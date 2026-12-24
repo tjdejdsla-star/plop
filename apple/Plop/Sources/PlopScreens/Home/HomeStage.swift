@@ -308,6 +308,8 @@ struct HomeStage: View {
 public extension EnvironmentValues {
     /// 이 화면이 옆으로 밀려나는 중이거나 밀려나 있다. 서랍을 열거나 탭을 밀 때 앱의 틀이 알린다. 물방울은 끌려가지 않고 제자리에서 스러진다.
     @Entry var isAside = false
+    /// 아래 탭의 다른 화면을 보고 있다. 위에 다른 화면이 덮인 것과는 다르다.
+    @Entry var isElsewhere = false
     /// 첫 화면을 갈 때마다 새로 만드는 틀이 물방울을 대신 쥐고 있을 때. 그러면 잠깐 다녀와도 처음처럼 오래 맺히지 않는다.
     @Entry var homeWater: WaterDirector?
     /// 화면 맨 아래의 둥근 띠(홈 표시줄)의 높이. 앱의 틀이 알린다.

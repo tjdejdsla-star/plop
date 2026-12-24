@@ -3,7 +3,7 @@ PLOP_ID = app.plop.next
 PLOP_NAME = plop
 PLOP_GROUP = group.$(PLOP_ID)
 // 앱을 받는 곳(https 뒤의 이름만). 비워 두면 첫 실행이 주소 없이 말로만 안내한다.
-PLOP_SITE =
+PLOP_SITE = plop.sungdong.app
 // 새 판이 올라오는 GitHub 저장소. 비우면 새 판을 찾지 않는다.
 PLOP_REPO = tjdejdsla-star/plop
 // 본체가 여는 문(이 컴퓨터 안의 것, 같은 Wi-Fi 의 폰이 찾는 것)과 밖에서 화면을 여는 주소의 앞말.

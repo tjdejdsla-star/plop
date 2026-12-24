@@ -33,6 +33,7 @@ public struct MemosView: View {
     /// 아이폰의 아래 자리는 찾는 칸이고, `+` 를 누르면 쓰는 칸이 된다.
     @State private var isWriting = false
     @Environment(Plop.self) private var plop
+    @Environment(\.isElsewhere) private var isElsewhere
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
     init(_ part: Part = .kept) {
@@ -60,8 +61,8 @@ public struct MemosView: View {
         // 줄의 메뉴가 프로젝트의 이름을 보인다
         .task { await plop.projects.cards.watch() }
         .onChange(of: part) { hand.picked = nil }
-        // 쓰던 것이 없이 글자판을 내리면 찾는 칸으로 돌아간다
-        .onChange(of: pen.isTyping) { if !pen.isTyping, pen.isEmpty { isWriting = false } }
+        // 다른 탭으로 가면 찾던 말과 쓰는 칸을 거둔다. 쓰던 글은 남는다
+        .onChange(of: isElsewhere) { if isElsewhere { (word, isWriting) = ("", false) } }
     }
 
     private var pen: Pen { plop.pens[NewMemo.target] }
@@ -72,6 +73,11 @@ public struct MemosView: View {
         pen.isTyping = true
     }
 
+    private func stopWriting() {
+        pen.isTyping = false
+        isWriting = false
+    }
+
     @ViewBuilder private var content: some View {
         if part == .found { TipList(word: word) } else { MemoList(part: part, word: $word, hand: hand) }
     }
@@ -79,9 +85,14 @@ public struct MemosView: View {
     @ViewBuilder private var bar: some View {
         if let picked = hand.picked {
             MemoPickBar(picked: picked, isFolded: part == .folded, hand: hand)
-        } else if Taste.isMac ? part == .kept : isWriting {
-            NewMemo()
-        } else if !Taste.isMac {
+        } else if Taste.isMac {
+            if part == .kept { NewMemo() }
+        } else if isWriting {
+            VStack(spacing: 0) {
+                BarAside(say("새 메모")) { stopWriting() }
+                NewMemo { stopWriting() }.padding(.top, 6)
+            }
+        } else {
             FindBar($word, say("메모 찾기"))
         }
     }
@@ -92,6 +103,7 @@ public struct MemosView: View {
             .padding(.horizontal, Space.side)
             .padding(.vertical, pick(6, 0))
             .padding(.top, pick(0, 16))
+            .padding(.bottom, pick(0, 4))
     }
 }
 
@@ -176,7 +188,7 @@ private struct MemoList: View {
             if Taste.isMac { Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.top, Space.small) }
             if part == .folded, !isEmpty { folded }
             ForEach(piles.offers) {
-                MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, pick(Space.large, 20))
+                MemoOffer(memo: $0).padding(.horizontal, pick(Space.tight, Space.medium)).padding(.top, Space.large)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
             Color.clear.frame(height: 10).accessibilityHidden(true)

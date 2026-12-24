@@ -79,10 +79,9 @@ struct ClearButton: View {
 
     var body: some View {
         Button { text = "" } label: {
-            Glyph(.close, pick(8, 9), .bold)
-                .foregroundStyle(Tone.muted)
-                .frame(width: pick(16, 20), height: pick(16, 20))
-                .background(Tone.chosen, in: Circle())
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: pick(14, 17), weight: pick(.medium, .regular)))
+                .foregroundStyle(pick(Tone.muted, Tone.trace))
                 // Mac 에서는 모양만 넓혀서는 눌리지 않는다. 자리를 넓혀 두고 바깥에서 되돌린다
                 .padding(10)
                 .contentShape(Rectangle())
