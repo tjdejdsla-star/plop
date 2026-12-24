@@ -4,7 +4,7 @@ const APPLE=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent),INTA
 const NEWK=INTAB?(APPLE?'⌥':'Alt '):MOD;
 const SETFIND=[
  ['perm','권한 단계','basic manual auto super 허용 묻기 승인'],['perm','권한 기록','허용 거절'],
- ['eng','쓸 AI','claude codex gemini 모델'],['eng','계정 더하기','로그인 구독'],['eng','Google','gmail drive 메일 구글'],
+ ['eng','쓸 AI','claude codex gemini 모델'],['eng','계정 더하기','로그인 구독'],['eng','Google','gmail drive 메일 구글'],['eng','Google 캘린더','구글 바깥 연결 일정 커넥터'],['eng','Google 드라이브','구글 바깥 연결 파일 커넥터'],
  ['use','사용량','한도 남은'],
  ['look','보기 방식','간단히 자세히 초보 전문가 쉬운'],['look','화면 스타일','다크 라이트 어둡게 밝게 테마'],['look','결과 보고','요약'],['look','소리','효과음 끄기'],['look','소리 종류','물방울'],['look','밤에는 작게','소리'],
  ['noti','끝난 일','알림'],['noti','새 소식','알림'],['noti','멈춘 일','알림 문제'],['noti','조용한 시간','알림 밤 방해 금지'],['noti','알림 소리',''],['noti','잠금 화면에서 내용 가리기','알림'],

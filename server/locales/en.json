@@ -7089,7 +7089,6 @@
   "쓸 기능": "What to use",
   "예: 학교, 개인": "e.g. School, Personal",
   "예: 업무용": "e.g. Work",
-  "먼저 Mac 앞에서 설정 › Mac 제어와 Google 에 Google Cloud 앱을 한 번 등록해 주세요.": "First, register a Google Cloud app once at your Mac in Settings › Mac control and Google.",
   "이 Mac의 브라우저에서 Google 로그인 창이 열려요. 받은편지함은 읽지 않아요.": "A Google sign-in page opens in this Mac’s browser. plop doesn’t read your inbox.",
   "Mac에서 로그인 창이 열려요. 마치면 목록에 저절로 나타나요.": "A sign-in window opens on your Mac. The account appears here when you’re done.",
   "추가하고 로그인": "Add and sign in",
@@ -9729,6 +9728,15 @@
   "{1}분 안에 한 번 쓸 수 있어요. 그 컴퓨터의 plop 에 붙여 넣어 주세요. 열쇠와 같으니 남에게 보이지 마세요.": "Works once within {1} min. Paste it into plop on that computer. Treat it like a key and keep it private.",
   "주소를 복사했어요. {1}시간 안에 한 번 쓸 수 있어요.": "Address copied. It works once within {1} hours.",
   "주소를 복사했어요. {1}분 안에 한 번 쓸 수 있어요.": "Address copied. It works once within {1} min.",
-  "주소를 만들지 못했어요. 잠시 뒤 다시 해 주세요": "Couldn't make the address. Try again in a moment"
+  "주소를 만들지 못했어요. 잠시 뒤 다시 해 주세요": "Couldn't make the address. Try again in a moment",
+  "바깥 연결": "Connections",
+  "Google 캘린더": "Google Calendar",
+  "Google 드라이브": "Google Drive",
+  "Claude 계정에 연결한 것을 써요": "Uses what is connected to your Claude account",
+  "Claude 화면에서 연결을 누르고 돌아오면 확인해요": "Press Connect on the Claude page and come back. plop checks by itself",
+  "쓰지 않아요": "Not used",
+  "확인하지 못했어요. 다시 시도하세요": "Couldn't check. Try again",
+  "plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 바깥 연결만으로 돼요.": "For plop itself to send and upload, register a Google Cloud app once. Seeing events, mail and files only needs Connections.",
+  "등록하러 가기": "Register it"
  }
 }

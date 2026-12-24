@@ -43,6 +43,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "memo",
             "spot",
             "settings",
+            "connect",
             "commands",
             "actions",
             "start",

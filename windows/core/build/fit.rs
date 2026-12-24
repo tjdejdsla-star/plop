@@ -30,7 +30,6 @@ const PAGE: &[Row] = &[
     // Mac 의 앱을 누르는 권한과 Google 계정이 함께 있던 장. 윈도우에서는 Google 계정만 다룬다
     ("s3r('Mac 제어와 Google',", "s3r('Google 계정',", Pc),
     ("'앱 조작 권한 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
-    ("설정 › Mac 제어와 Google 에 Google Cloud 앱을", "설정의 Google 계정에 Google Cloud 앱을", Pc),
     // 폰에서 이 컴퓨터의 화면을 보는 기능이 없어, 켜질 때마다도 내 차례를 열 때마다도 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; ", All),
     ("function mwWant(){ return live&&", "function mwWant(){ return false&&", All),
