@@ -59,7 +59,7 @@ struct FilesStrip: View {
                 pen.detach(file.id)
                 removed += 1
             } label: {
-                Image(systemName: "xmark.circle.fill").font(.system(size: 17)).symbolRenderingMode(.hierarchical).foregroundStyle(Tone.muted)
+                Image(systemName: "xmark.circle.fill").font(.system(size: 17)).symbolRenderingMode(.hierarchical).foregroundStyle(Tone.faint)
                     .frame(width: pick(30, 44), height: Self.side)
                     .contentShape(Rectangle())
             }
