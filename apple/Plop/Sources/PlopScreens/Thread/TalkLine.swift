@@ -65,7 +65,7 @@ extension View {
     }
 }
 
-private struct Glow: View {
+struct Glow: View {
     @State private var isOn = true
 
     var body: some View {

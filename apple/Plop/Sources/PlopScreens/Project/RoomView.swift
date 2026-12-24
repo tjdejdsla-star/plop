@@ -34,6 +34,9 @@ public struct RoomView: View {
         #endif
     }
 
+    #if os(macOS)
+    public var body: some View { RoomDesk(name: name, isGone: isGone, rename: rename).modifier(Known(isSure: $isSure)) }
+    #else
     public var body: some View {
         Leaf(isGone ? sayOne("프로젝트") : name, .plain) {
             if isGone {
@@ -52,13 +55,9 @@ public struct RoomView: View {
                 }
             }
         }
-        .task { await plop.projects.cards.watch() }
-        .task { await plop.threads.bench.watch() }
-        .task {
-            await plop.projects.cards.settle()
-            isSure = true
-        }
+        .modifier(Known(isSure: $isSure))
     }
+    #endif
 
     private var isPinned: Bool { plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false }
 
@@ -100,6 +99,22 @@ public struct RoomView: View {
         guard !new.isEmpty, new != name else { return }
         plop.rename(project: name, to: new)
         name = new
+    }
+}
+
+/// 프로젝트와 스레드의 목록을 새것으로 지킨다.
+private struct Known: ViewModifier {
+    @Binding var isSure: Bool
+    @Environment(Plop.self) private var plop
+
+    func body(content: Content) -> some View {
+        content
+            .task { await plop.projects.cards.watch() }
+            .task { await plop.threads.bench.watch() }
+            .task {
+                await plop.projects.cards.settle()
+                isSure = true
+            }
     }
 }
 
@@ -155,7 +170,7 @@ private struct RoomThreads: View {
 }
 
 /// 방의 파일. 묶인 폴더가 없으면 묶으러 가게 한다.
-private struct RoomFiles: View {
+struct RoomFiles: View {
     let name: String
     let bind: () -> Void
     @Environment(Plop.self) private var plop

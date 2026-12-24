@@ -9,16 +9,18 @@ struct Kept: Codable {
     private let menu: String
     private let list: URL?
     private let main: URL?
+    private let last: URL?
 
     private static let key = "studio"
 
-    init(tabs: [Tabs.Tab], scene: Studio.Scene, isListOn: Bool, isAsideOn: Bool) {
+    init(tabs: [Tabs.Tab], scene: Studio.Scene, desk: Place?, isListOn: Bool, isAsideOn: Bool) {
         self.tabs = tabs
         self.isListOn = isListOn
         self.isAsideOn = isAsideOn
         menu = scene.menu.rawValue
         list = scene.list?.url
         main = scene.main?.url
+        last = desk?.url
     }
 
     init?(_ defaults: UserDefaults) {
@@ -29,6 +31,9 @@ struct Kept: Codable {
     func write(to defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
     }
+
+    /// 마지막으로 보던 스레드나 방.
+    var desk: Place? { last.flatMap { Place($0) } }
 
     var scene: Studio.Scene? {
         guard let menu = Studio.Menu(rawValue: menu) else { return nil }

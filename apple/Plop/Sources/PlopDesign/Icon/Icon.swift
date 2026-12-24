@@ -11,9 +11,12 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus
     case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square"
     case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
+    case listOpen = "sidebar.squares.leading", noteOpen = "rectangle.trailinghalf.inset.filled"
+    case floorSide = "dock.rectangle", floorOpen = "rectangle.bottomthird.inset.filled"
     // 찾고 고르기
-    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath"
+    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath", clock
     case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
+    case detail = "list.bullet.rectangle", point = "cursorarrow"
     case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
     // 담기
     case mic, stop = "stop.fill", pause = "pause.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"

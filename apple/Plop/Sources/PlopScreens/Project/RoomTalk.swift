@@ -46,7 +46,7 @@ struct RoomTalk: View {
     }
 }
 
-private extension Room {
+extension Room {
     var at: Date? {
         switch self {
         case .said(_, _, let at, _), .reply(_, _, _, let at), .sent(_, _, let at), .started(_, _, let at), .step(_, _, _, _, _, let at),
@@ -123,13 +123,17 @@ private struct Reply: View {
 }
 
 /// 보내는 중이거나 아직 못 보낸 말.
-private struct RoomSending: View {
+struct RoomSending: View {
     let sending: Sending
     @Environment(Plop.self) private var plop
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Space.tight) {
+            #if os(macOS)
+            Text(sending.line.text).modifier(MinePlate()).opacity(0.6)
+            #else
             Mine(text: sending.line.text).opacity(0.6)
+            #endif
             if case .failed(let why) = sending.state {
                 HStack(spacing: Space.small) {
                     Text(why).type(.sub).foregroundStyle(Tone.faint)

@@ -50,9 +50,7 @@ public struct Leaf<Content: View, Tail: View>: View {
 
     public var body: some View {
         #if os(macOS)
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .topBar { HeadBar(title, kicker: kicker, lead: leave.map { leave in .back { leave() } }) { tail }.frame(maxWidth: width + Space.medium * 2) }
+        if let foot { FootLeaf(foot: foot, content: content, tail: tail) } else { headed }
         #else
         content
             .environment(\.pageName, look == .page ? title : nil)
@@ -64,6 +62,16 @@ public struct Leaf<Content: View, Tail: View>: View {
             .background { SwipeBack() }
         #endif
     }
+
+    #if os(macOS)
+    @Environment(\.leafFoot) private var foot
+
+    private var headed: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .topBar { HeadBar(title, kicker: kicker, lead: leave.map { leave in .back { leave() } }) { tail }.frame(maxWidth: width + Space.medium * 2) }
+    }
+    #endif
 
     #if os(iOS)
     @ViewBuilder private var bar: some View {

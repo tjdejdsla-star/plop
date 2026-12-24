@@ -3,12 +3,13 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 큰 창: 제목 막대, 왼쪽 메뉴, 바닥, 상태 줄.
+/// 큰 창: 제목 막대, 왼쪽 메뉴, 바닥, 상태 줄. 설정과 찾기는 그 위에 뜬다.
 struct MacRoot: View {
     static let name = "main"
     let computers: Computers
     @State private var studio: Studio
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     init(computers: Computers, studio: Studio) {
         self.computers = computers
@@ -18,15 +19,19 @@ struct MacRoot: View {
     var body: some View {
         if let plop = computers.plop {
             WindowFrame(studio: studio) { hasLights in
-                TitleBar(studio: studio, hasLights: hasLights)
-                HStack(spacing: 0) {
-                    Rail(studio: studio, turns: plop.work.count)
-                    Floor(studio: studio)
+                VStack(spacing: 0) {
+                    TitleBar(studio: studio, hasLights: hasLights)
+                    HStack(spacing: 0) {
+                        Rail(studio: studio)
+                        Floor(studio: studio)
+                    }
+                    StatusLine(studio: studio)
                 }
-                StatusLine(studio: studio)
+                .disabled(studio.over != nil)
+                .accessibilityHidden(studio.over != nil)
             }
-            .overlay { if studio.isFinding { Finder(studio: studio) } }
-            .animation(.easeOut(duration: 0.08), value: studio.isFinding)
+            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).transition(.opacity) } }
+            .animation(isCalm ? nil : .easeOut(duration: 0.18), value: studio.over == nil)
             .overlay { FirstGate() }
             .takesDrops(at: studio.scene.main)
             .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
@@ -55,7 +60,10 @@ struct WindowFrame<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) { content(hasLights) }
+        content(hasLights)
+            // 안의 것이 넘쳐도 창의 너비를 잰다
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { studio.height = $0 }
             .background(Tone.desk)
             .background { WindowKeys(studio: studio) }
             .ignoresSafeArea(.container, edges: .top)
@@ -73,9 +81,10 @@ private struct WindowKeys: View {
         let hands = Hands(studio, plop)
         Group {
             // 글을 쓰는 중의 esc 는 쓰는 칸이 받는다
-            Button("") { hands.stop() }.keyboardShortcut(.escape, modifiers: []).disabled(!hands.canStop || isWriting || studio.isFinding)
+            Button("") { hands.stop() }.keyboardShortcut(.escape, modifiers: []).disabled(!hands.canStop || isWriting || studio.over != nil)
             // ⌘+ 를 ⇧ 없이 눌러도
             Button("") { hands(.larger) }.keyboardShortcut("=")
+            Button("") { hands(.aside) }.keyboardShortcut("\\")
         }
         .opacity(0)
         .accessibilityHidden(true)

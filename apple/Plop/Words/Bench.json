@@ -202,5 +202,17 @@
   "새 일 잠시 멈추기": "Pause new tasks",
   "일시정지": "pause hold",
   "그만 중지 취소": "stop cancel end",
-  "새 일을 시작하지 않아요. 하던 일은 끝까지 해요": "New tasks won't start. Running tasks will finish."
+  "새 일을 시작하지 않아요. 하던 일은 끝까지 해요": "New tasks won't start. Running tasks will finish.",
+  "%@ 결과 검토": "Review result of %@",
+  "%lld개 스레드로 나눔": "Split into %lld threads",
+  "그 밖의 일": "Other Work",
+  "기다리는 중": "Waiting",
+  "대화 메뉴": "Chat Menu",
+  "목록에서 찾기": "Find in List",
+  "상태로 보기": "Filter by Status",
+  "스레드 1개": "1 thread",
+  "요청과 결과": "Request and Results",
+  "자동": "Auto",
+  "프로젝트 모두 접기": "Collapse All Projects",
+  "프로젝트 모두 펼치기": "Expand All Projects"
 }
