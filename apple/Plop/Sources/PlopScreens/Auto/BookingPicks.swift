@@ -13,7 +13,7 @@ struct RhythmPick: View {
             if rhythm.kind == .weekly { weekdays }
             if rhythm.kind != .every { time }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
         if rhythm.kind == .monthly {
             ValueRow(say("며칠"), $rhythm.day, (1...31).map { Choice($0, say("\($0)일")) } + [Choice(-1, say("마지막 날"))])
@@ -110,7 +110,7 @@ struct BookingMoreRows: View {
                     .datePickerStyle(.compact)
                     .type(.row)
                     .foregroundStyle(Tone.text)
-                    .padding(.horizontal, Space.card)
+                    .padding(.horizontal, Space.row)
                     .padding(.vertical, Space.small)
             }
         }

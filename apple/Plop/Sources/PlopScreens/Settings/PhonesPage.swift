@@ -138,7 +138,7 @@ private struct PeersPart: View {
                         problem = await plop.add(peer: code)
                         return problem == nil
                     })
-                    if let problem { Hint(problem, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
+                    if let problem { Hint(problem, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
                 }
             }
             .here("computers.add")

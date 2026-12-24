@@ -46,6 +46,26 @@ struct GoingCard: View {
         self.plop = plop
     }
 
+    #if os(macOS)
+    /// Mac 에서는 카드가 아니라 한 줄이다: 표시, 지금 하는 것, 몇 번째 걸음.
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { go(.job(job)) } label: {
+                HStack(spacing: 10) {
+                    sign
+                    Text(line ?? title).type(15, .medium).foregroundStyle(Tone.strong).multilineTextAlignment(.leading)
+                    if steps.count > 1 { Text("\(min(done + 1, steps.count))/\(steps.count)").type(13).monospacedDigit().foregroundStyle(Tone.muted) }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(DimStyle())
+            if state == .failed, !isAnswered { GlassButton(say("다시 하기"), .retry, size: .small) { plop.retry(job: job) } }
+        }
+        .help(title)
+        .contextMenu { MenuLines(groups) }
+        .accessibilityHint(say("과정을 펼쳐 봐요"))
+    }
+    #else
     var body: some View {
         HStack(alignment: .top, spacing: Space.small) {
             Button { go(.job(job)) } label: { if isCard { card } else { slim } }
@@ -60,6 +80,7 @@ struct GoingCard: View {
             }
         }
     }
+    #endif
 
     private var isCard: Bool { state == .going || (state != .failed && !steps.isEmpty) }
 

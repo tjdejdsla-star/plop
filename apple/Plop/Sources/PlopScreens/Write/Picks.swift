@@ -68,6 +68,7 @@ import SwiftUI
 struct PickList: View {
     let picks: Picks
     let choose: (Hit) -> Void
+    @Environment(\.barMost) private var most
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -87,7 +88,7 @@ struct PickList: View {
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: Extent.home, alignment: .leading)
+        .frame(maxWidth: most, alignment: .leading)
         .padding(.horizontal, Extent.barSide)
         .animation(Move.small, value: picks.hits.isEmpty)
     }

@@ -116,3 +116,17 @@ private struct Laid: Kindred {
     pairer.rest()
     #expect(pairer.step == .find)
 }
+
+@Test func a_big_place_from_the_drawer_stands_instead_of_being_pushed() {
+    let paths = Paths()
+    paths.go(.thread(3))
+    paths.stand(.made)
+    #expect(paths.extra == .made)
+    #expect(paths[paths.tab].isEmpty)
+    paths.go(.thread(4))
+    paths.go(.made)
+    #expect(paths[paths.tab].isEmpty)
+    #expect(paths.extra == .made)
+    paths.tab = .bench
+    #expect(paths.extra == nil)
+}

@@ -14,13 +14,15 @@ public struct MenuLines: View {
     }
 
     @ViewBuilder private func line(_ item: MenuItem) -> some View {
-        if let again = item.again {
+        if !item.under.isEmpty {
+            Menu { MenuLines(item.under) } label: { face(item) }
+        } else if let again = item.again {
             // 되돌릴 수 없는 일은 한 겹 더 들어가서 고른다
             Menu { Section(again) { Button(item.title, action: item.action) } } label: { face(item) }
         } else if item.chosen {
             Toggle(isOn: Binding(get: { true }, set: { _ in item.action() })) { face(item) }
         } else {
-            Button(action: item.action) { face(item) }
+            Button(role: item.isDanger ? .destructive : nil, action: item.action) { face(item) }
         }
     }
 

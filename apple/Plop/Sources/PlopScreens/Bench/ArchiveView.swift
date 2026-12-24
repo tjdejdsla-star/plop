@@ -27,10 +27,14 @@ public struct ArchiveView: View {
 
     private var list: some View {
         Lines {
-            Field($word, say("보관한 스레드 찾기"), .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small)
-            ForEach(shown) { ArchiveRow(chat: $0) }
+            if Taste.isMac { Field($word, say("보관한 스레드 찾기"), .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small) }
+            ForEach(shown) { chat in
+                ArchiveRow(chat: chat)
+                if !Taste.isMac, chat.id != shown.last?.id { Hairline(from: Space.medium).padding(.trailing, -Space.small) }
+            }
             if shown.isEmpty { Blank(say("“\(word)”에 맞는 스레드가 없어요"), .search) }
         }
+        .bottomBar { if !Taste.isMac { FindBar($word, say("보관한 스레드 찾기")) } }
     }
 
     private func sift(_ all: [Chat]) {
@@ -45,8 +49,8 @@ private struct ArchiveRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Row(chat.title, sub: chat.project, action: { go(.thread(chat.id)) }) {
-            RowIcon(.archive)
+        Row(chat.title, sub: sub, action: { go(.thread(chat.id)) }) {
+            if Taste.isMac { RowIcon(.archive) }
         } tail: {
             back.hidden().accessibilityHidden(true)
         }
@@ -55,12 +59,21 @@ private struct ArchiveRow: View {
         .heldMenu {
             [[
                 MenuItem(say("작업실로 꺼내기"), .undo) { plop.unarchive(threads: [chat.id]) },
-                MenuItem(say("지우기"), .trash) { plop.delete(threads: [chat.id]) },
+                MenuItem(say("지우기"), .trash, isDanger: true) { plop.delete(threads: [chat.id]) },
             ]]
         }
-        .slides(.trailing) {
-            Button { plop.delete(threads: [chat.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+        .slides(chat.title) {
+            [
+                SlideAct(say("꺼내기"), .unarchive) { plop.unarchive(threads: [chat.id]) },
+                SlideAct(say("삭제"), .trash, isDanger: true) { plop.delete(threads: [chat.id]) },
+            ]
         }
+    }
+
+    private var sub: String? {
+        guard !Taste.isMac else { return chat.project }
+        let words = [chat.project, chat.updated.map { say("\(Moment.day($0)) 보관") }].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
     private var back: some View {

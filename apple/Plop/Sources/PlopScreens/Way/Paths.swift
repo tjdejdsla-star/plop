@@ -7,7 +7,14 @@ import Foundation
         public var id: Self { self }
     }
 
-    public var tab: Tab { didSet { if tab != oldValue { keep() } } }
+    public var tab: Tab {
+        didSet {
+            extra = nil
+            if tab != oldValue { keep() }
+        }
+    }
+    /// 탭에는 없지만 서랍에서 골라 제자리에 놓인 화면(자동화, 만든 것). 탭을 고르면 사라진다.
+    public private(set) var extra: Place?
     private var stacks: [Tab: [Place]] = [:] { didSet { if stacks != oldValue { keep() } } }
     @ObservationIgnored private let kept: UserDefaults?
     @ObservationIgnored private let name: String
@@ -22,12 +29,27 @@ import Foundation
             let places = (old[tab.rawValue] ?? []).compactMap { URL(string: $0).flatMap { Place($0) } }
             if !places.isEmpty { stacks[tab] = places }
         }
-        if let place { go(place) }
+        if let place { land(place) }
     }
 
     public subscript(tab: Tab) -> [Place] {
         get { stacks[tab] ?? [] }
         set { stacks[tab] = newValue }
+    }
+
+    /// 서랍에서 고른 화면을 제자리에 놓는다. 밀어 넣은 것이 없던 자리에서 시작한다.
+    public func stand(_ place: Place) {
+        guard Self.root(place) == nil else { return go(place) }
+        stacks[tab] = []
+        extra = place
+    }
+
+    /// 밖에서 열라고 한 화면. 서랍에 있는 큰 자리는 제자리에 놓고, 나머지는 밀어 넣는다.
+    public func land(_ place: Place) {
+        switch place {
+        case .auto, .made: stand(place)
+        default: go(place)
+        }
     }
 
     public func go(_ place: Place) {
@@ -36,6 +58,7 @@ import Foundation
             stacks[root] = []
             return
         }
+        if place == extra { return stacks[tab] = [] }
         var stack = self[tab]
         if case .newThread = stack.last, place.thread != nil {
             // 첫 말이 스레드가 됐다. 돌아가면 빈 새 스레드가 아니라 떠나온 목록이다
@@ -75,18 +98,18 @@ import Foundation
 }
 
 private nonisolated extension Place {
-    /// 어느 줄까지 내려가 있는지만 다르면 같은 화면이다.
+    /// 어느 줄까지 내려가 있는지만 다르면 같은 화면이다. 설정의 한 겹 아래 쪽은 따로 쌓인다.
     func isSame(as other: Place) -> Bool {
         switch (self, other) {
         case (.thread(let a, _), .thread(let b, _)): a == b
-        case (.settings(let a, _), .settings(let b, _)): a == b
+        case (.settings(let a, _), .settings(let b, _)): a == b && settingInner == other.settingInner
         default: self == other
         }
     }
 
     var points: Bool {
         switch self {
-        case .thread(_, let at), .settings(_, let at): at != nil
+        case .thread(_, let at), .settings(_, let at): at != nil && settingInner == nil
         default: false
         }
     }

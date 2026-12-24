@@ -70,7 +70,7 @@ struct Command {
         [
             Command(.newThread(), say("새 스레드"), .write, say("시작 맡기기 새로")),
             Command(.turns, say("내 차례"), .check, say("허락 답 기다리는 것")),
-            Command(.record, say("지난 대화"), .history, say("기록 대화 이어서")),
+            Command(.record, say("대화 기록"), .history, say("기록 대화 이어서")),
             Command(.booking(nil), say("새 자동화"), .auto, say("예약 반복 알람 매일")),
             Command(.home, say("첫 화면"), .plop, say("홈 처음")),
             Command(.bench, say("작업실"), .work, say("스레드 목록")),

@@ -119,7 +119,7 @@ private struct TurnList<Foot: View>: View {
             return true
         case .enter: return answer(turn.need.main, turn)
         case .number(let n):
-            let shown = turn.need.acts.filter { !$0.isTucked }
+            let shown = turn.need.keyed
             return answer(shown.indices.contains(n - 1) ? shown[n - 1] : nil, turn)
         }
     }

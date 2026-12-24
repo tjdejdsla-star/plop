@@ -29,7 +29,7 @@ public extension Bench {
 
     /// 이것만 보기.
     enum Filter: String, Sendable, Hashable, CaseIterable {
-        case all, mine, working, fresh, later
+        case all, mine, working, fresh, later, pinned
 
         public var name: String {
             switch self {
@@ -38,10 +38,11 @@ public extension Bench {
             case .working: say("하는 중")
             case .fresh: say("새 결과")
             case .later: say("나중에")
+            case .pinned: say("고정")
             }
         }
 
-        public func takes(_ row: Bench) -> Bool { takes(row.phase) }
+        public func takes(_ row: Bench) -> Bool { self == .pinned ? row.isPinned : takes(row.phase) }
 
         public func takes(_ phase: Bench.Phase) -> Bool {
             switch self {
@@ -50,6 +51,7 @@ public extension Bench {
             case .working: phase == .working || phase == .waiting
             case .fresh: phase == .fresh
             case .later: phase == .later
+            case .pinned: false
             }
         }
     }

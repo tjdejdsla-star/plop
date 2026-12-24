@@ -122,11 +122,13 @@ struct BookingWords: View {
     @Binding var text: String
     @Binding var isTyping: Bool
     let hint: String
+    /// 비어 있을 때의 줄 수.
+    var least = 2
 
     var body: some View {
-        Editor($text, hint, lines: 2...8, focus: $isTyping)
+        Editor($text, hint, lines: least...8, focus: $isTyping)
             .padding(.horizontal, Space.card)
-            .padding(.vertical, Space.medium)
+            .padding(.vertical, pick(Space.medium, 14))
             .background(Tone.card, in: .bubble)
             .overlay { Bubble().strokeBorder(Tone.edge, lineWidth: pick(1, 0.67)).opacity(isTyping ? 0 : 1).allowsHitTesting(false) }
             .focusRing(isTyping, Bubble())
@@ -156,7 +158,7 @@ private struct BookingIdeaList: View {
     var body: some View {
         ForEach(ideas) { group in
             VStack(alignment: .leading, spacing: Space.small) {
-                SectionHead(group.id).padding(.horizontal, Space.card)
+                SectionHead(group.id).padding(.horizontal, Space.row)
                 Rows { ForEach(group.items) { item in LongRow(item.title, item.text, action: { pick(item.text) }) { EmptyView() } } }
             }
         }

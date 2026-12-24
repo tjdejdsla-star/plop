@@ -12,6 +12,7 @@ struct PhoneShell: View {
     @Binding private var knock: Knock?
     @State private var paths: Paths
     @State private var slide = Slide()
+    @State private var drawer = Drawer(isOpen: Paired.isDrawerOpen)
     @Environment(Computers.self) private var computers
     @Environment(Pairer.self) private var pairer
     @Environment(\.horizontalSizeClass) private var width
@@ -25,72 +26,90 @@ struct PhoneShell: View {
     var body: some View {
         GeometryReader { space in
             // 아래 탭은 바닥의 둥근 띠에 조금 걸쳐 앉는다
-            let floor = max(8, space.safeAreaInsets.bottom - 14)
-            ZStack(alignment: .bottom) {
-                if width == .regular {
-                    WideTab(tab: paths.tab, paths: paths) { noted($0) }
-                        .id(paths.tab)
-                        .safeAreaPadding(.bottom, TabStrip.height + floor - space.safeAreaInsets.bottom)
-                    strip.padding(.bottom, floor - space.safeAreaInsets.bottom)
-                } else {
-                    stack(floor: floor, safe: space.safeAreaInsets.bottom)
-                }
-            }
+            let floor = max(8, space.safeAreaInsets.bottom - 14), safe = space.safeAreaInsets.bottom
+            if width == .regular { wide(floor: floor, safe: safe) } else { stack(floor: floor, safe: safe) }
         }
+        .overlay(alignment: .top) { JoinedNote() }
         .modifier(hand)
         .furnished(by: plop)
         .feel(paths.tab)
+        .onChange(of: isCovered, initial: true) { slide.isCovered = isCovered }
+        .onChange(of: drawer.isAway) { if drawer.isAway { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
         .onChange(of: knock, initial: true) { answer() }
+    }
+
+    private var isCovered: Bool { drawer.isAway || (width != .regular && !paths[paths.tab].isEmpty) }
+
+    private func wide(floor: CGFloat, safe: CGFloat) -> some View {
+        under(floor: floor, safe: safe) {
+            WideTab(root: paths.extra ?? paths.tab.place, paths: paths)
+                .environment(\.openDrawer, opener)
+                .id(paths.extra ?? paths.tab.place)
+                .safeAreaPadding(.bottom, TabStrip.height + floor - safe)
+        }
     }
 
     private func stack(floor: CGFloat, safe: CGFloat) -> some View {
         NavigationStack(path: $paths[paths.tab]) {
-            ZStack(alignment: .bottom) {
-                Pager(chosen: paths.tab, room: TabStrip.height + floor - safe, slide: slide, pick: pick) { tab in
+            under(floor: floor, safe: safe) {
+                Pager(chosen: paths.tab, room: TabStrip.height + floor - safe, slide: slide, isStowed: paths.extra != nil, pick: pick) { tab in
                     // 옆 장은 따로 그려지는 화면이라 바깥에서 준 것이 닿지 않는다. 같은 것을 다시 쥐여 준다
                     AnyView(
-                        TabPage(tab: tab, slide: slide) { noted(tab.place) }
+                        TabPage(tab: tab, slide: slide) { PlaceView(tab.place) }
+                            .environment(\.openDrawer, opener)
                             .modifier(hand)
                             .furnished(by: plop)
                             .environment(computers).environment(links).environment(pairer)
                     )
                 }
                 .ignoresSafeArea()
-                strip.padding(.bottom, floor - safe)
+                if let extra = paths.extra {
+                    PlaceView(extra)
+                        .bottomBar { WriteBar(.home) { _ in paths.stand(.home) } }
+                        .environment(\.openDrawer, opener)
+                        .safeAreaPadding(.bottom, TabStrip.height + floor - safe)
+                        .background(Tone.page)
+                }
             }
             .background(Tone.page)
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Place.self) { place in
-                noted(place).environment(\.leave, Leave { paths.back() })
+                PlaceView(place).environment(\.leave, Leave { paths.back() })
             }
         }
-        .onChange(of: paths[paths.tab].isEmpty, initial: true) { slide.isCovered = !paths[paths.tab].isEmpty }
     }
 
-    private var strip: some View { TabStrip(chosen: paths.tab, slide: slide, pick: pick) }
+    /// 첫 화면들과 아래 탭, 그 위의 서랍.
+    private func under(floor: CGFloat, safe: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
+        ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                content()
+                TabStrip(chosen: paths.extra == nil ? paths.tab : nil, slide: slide, pick: pick).padding(.bottom, floor - safe)
+            }
+            .allowsHitTesting(!drawer.isAway)
+            .accessibilityHidden(drawer.isOpen)
+            DrawerLayer(drawer: drawer)
+        }
+        .gesture(DrawerPan(drawer: drawer))
+    }
 
-    private var hand: Hold { Hold(plop: plop, paths: paths) }
+    private var hand: Hold { Hold(plop: plop, paths: paths, drawer: drawer, isTour: isTour, isWide: width == .regular) }
+    private var opener: OpenDrawer { OpenDrawer { drawer.open() } }
 
     private func pick(_ tab: Paths.Tab) {
+        if paths.extra != nil { return paths.stand(tab.place) }
         // 보던 탭을 다시 누르면 첫 화면으로, 첫 화면이면 맨 위로
         guard tab != paths.tab else { return paths[tab].isEmpty ? UIWindow.climb() : (paths[tab] = []) }
         if width != .regular { paths[tab] = [] }
         paths.tab = tab
     }
 
-    /// 가리지 않고 내용을 그만큼 내린다.
-    private func noted(_ place: Place) -> AnyView {
-        // 잇는 화면은 이어진 모습을 스스로 말한다
-        place == .pair
-            ? AnyView(PlaceView(place))
-            : AnyView(PlaceView(place).safeAreaInset(edge: .top, spacing: 0) { TopNote(links: links, isTour: isTour) })
-    }
-
     private func answer() {
         guard let new = knock else { return }
         knock = nil
+        drawer.close()
         switch new {
-        case .place(let place): paths.go(place)
+        case .place(let place): paths.land(place)
         case .pair, .torn: paths.go(.pair)
         case .write(let text):
             paths.go(.home)
@@ -135,11 +154,20 @@ extension Paths.Tab {
 private struct Hold: ViewModifier {
     let plop: Plop
     let paths: Paths
+    let drawer: Drawer
+    let isTour: Bool
+    let isWide: Bool
 
     func body(content: Content) -> some View {
         content
             .environment(\.phoneHand, PhoneHand { [plop] in await Hand(plop: plop).run($0, $1) })
-            .environment(\.go, Go { paths.go($0) })
+            .environment(\.isTour, isTour)
+            .environment(\.stand, Go { place in drawer.close { paths.stand(place) } })
+            .environment(\.go, Go { place in
+                paths.go(place)
+                // 밀려 들어온 화면은 서랍까지 덮는다. 첫 화면으로 갔거나 옆에 펼쳐질 때만 비킨다
+                if drawer.isOpen, isWide || paths[paths.tab].isEmpty { drawer.close() }
+            })
     }
 }
 
@@ -152,43 +180,31 @@ private struct TabPage<Content: View>: View {
     var body: some View { content.environment(\.isAside, slide.isAside(tab)) }
 }
 
-/// 위에 잠깐 뜨는 것: 막 이은 컴퓨터, 둘러보는 중, 이어지지 않음.
-private struct TopNote: View {
-    let links: Links
-    let isTour: Bool
+/// 막 이은 컴퓨터의 이름을 위에 잠깐 띄운다.
+private struct JoinedNote: View {
     @Environment(Pairer.self) private var pairer
-    @Environment(\.go) private var go
 
     var body: some View {
         ZStack {
             if let name = pairer.joined {
-                pill { Glyph(.check, 13, .semibold); Text(say("‘\(name)’에 이었어요")) }
-                    .task {
-                        try? await Task.sleep(for: .seconds(2.5))
-                        pairer.joined = nil
-                    }
-            } else if isTour {
-                pill {
-                    Text(say("둘러보는 중이에요"))
-                    GlassButton(say("잇기"), size: .small) { go(.pair) }
+                HStack(spacing: Space.small) {
+                    Glyph(.check, 13, .semibold)
+                    Text(say("‘\(name)’에 이었어요"))
                 }
-            } else {
-                LinkNote(links)
+                .type(.sub, .medium)
+                .foregroundStyle(Tone.text)
+                .padding(.horizontal, Space.large)
+                .frame(minHeight: 40)
+                .glass(Capsule())
+                .padding(.vertical, Space.small)
+                .transition(.opacity.combined(with: .offset(y: -8)))
+                .task {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    pairer.joined = nil
+                }
             }
         }
         .animation(Move.small, value: pairer.joined)
-    }
-
-    private func pill(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: Space.small) { content() }
-            .type(.sub, .medium)
-            .foregroundStyle(Tone.text)
-            .padding(.leading, Space.large)
-            .padding(.trailing, isTour && pairer.joined == nil ? Space.small : Space.large)
-            .frame(minHeight: 40)
-            .glass(Capsule())
-            .padding(.vertical, Space.small)
-            .transition(.opacity.combined(with: .offset(y: -8)))
     }
 }
 

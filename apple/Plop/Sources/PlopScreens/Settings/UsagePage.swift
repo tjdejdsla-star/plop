@@ -30,7 +30,7 @@ private struct LimitPart: View {
                     EngineDot(reach.ai.dot)
                     Text(reach.text).type(.sub).foregroundStyle(Tone.muted)
                 }
-                .padding(.horizontal, Space.card)
+                .padding(.horizontal, Space.row)
             }
             plans(usage)
             if !plop.settings.redo.isEmpty { RedoGroup(all: plop.settings.redo) }
@@ -55,7 +55,7 @@ private struct LimitPart: View {
             Blank(say("아직 읽어 온 사용량이 없어요"), .gauge, sub: say("AI 가 일을 하나 하고 나면 보여요.")) { refresh }
         } else {
             VStack(alignment: .leading, spacing: Space.small) {
-                SectionHead(say("AI 마다")) { refresh }.padding(.horizontal, Space.card)
+                SectionHead(say("AI 마다")) { refresh }.padding(.horizontal, Space.row)
                 ForEach(seen) { PlanCard(plan: $0) }
             }
             .here("limits.plans")

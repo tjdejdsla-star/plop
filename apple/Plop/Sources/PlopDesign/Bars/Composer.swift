@@ -12,6 +12,7 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
     private let side: Side
     private let tail: Tail
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.barMost) private var most
 
     /// foot 은 아래에 비울 만큼.
     public init(
@@ -32,7 +33,7 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
     public var body: some View {
         plate
             .environment(\.glassRoom, .panel)
-            .frame(maxWidth: Extent.home)
+            .frame(maxWidth: most)
             .padding(.horizontal, Extent.barSide)
             .padding(.bottom, foot)
     }
@@ -62,6 +63,11 @@ public struct Composer<Lead: View, Middle: View, More: View, Side: View, Tail: V
             .lively(open)
     }
     #endif
+}
+
+public extension EnvironmentValues {
+    /// 쓰는 칸과 그 위에 뜨는 것의 가장 넓은 너비. Mac 의 대화 칸은 읽는 글과 같은 너비로 넓힌다.
+    @Entry var barMost = Extent.home
 }
 
 extension EnvironmentValues {

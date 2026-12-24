@@ -44,6 +44,15 @@ public struct PhoneHand {
     }
 }
 
+extension Need {
+    /// 숫자 글쇠의 차례. 화면에 보이는 왼쪽부터(고르기는 위부터) 1, 2, 3.
+    var keyed: [Act] {
+        let shown = acts.filter { !$0.isTucked }
+        guard !isChoice, let main else { return shown }
+        return shown.filter { $0 != main && !$0.isOnce } + shown.filter { $0 != main && $0.isOnce } + [main]
+    }
+}
+
 private struct TurnFace: View {
     let turn: Turn
     let look: TurnCard.Look
@@ -150,10 +159,11 @@ private struct TurnFace: View {
 
 
     private func rowItems(_ acts: [Need.Act]) -> [ActRow.Item] {
-        acts.enumerated().map { i, act in
+        let keys = isMac && isFirst ? need.keyed : []
+        return acts.map { act in
             ActRow.Item(
                 id: act.id, label: act.label, role: act == need.main ? .main : act.isOnce ? .near : .side,
-                key: isMac && isFirst && i < 3 ? "\(i + 1)" : nil
+                key: keys.firstIndex(of: act).map { "\($0 + 1)" }
             ) { press(act) }
         }
     }
@@ -208,7 +218,8 @@ private struct TurnHead: View {
     @ViewBuilder private var name: some View {
         let face = HStack(spacing: 7) {
             // 누가 맡았는지 모르는 스레드도 점은 있다
-            if turn.ai != nil || turn.thread != nil { EngineDot(turn.ai?.dot ?? .local, side: 7) }
+            let ai = turn.ai ?? turn.thread.flatMap { plop.threads.board.known[$0]?.worker?.ai }
+            if ai != nil || turn.thread != nil { EngineDot(ai?.dot ?? .local, side: 7) }
             Text(turn.title).type(.sub, .medium).foregroundStyle(CardInk.mute).lineLimit(1)
         }
         if let thread = turn.thread {

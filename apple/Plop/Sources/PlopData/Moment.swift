@@ -26,14 +26,7 @@ public enum Moment {
 
     public static func time(_ date: Date) -> String { date.formatted(.dateTime.hour().minute()) }
 
-    /// 기록의 때: 9:05, 18:40.
-    public static func clock(_ date: Date) -> String {
-        date.formatted(
-            Date.VerbatimFormatStyle(
-                format: "\(hour: .defaultDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", timeZone: .current, calendar: .current))
-    }
-
-    /// 대화 사이의 때: 오늘 11:10, 10월 14일(수) 11:10.
+    /// 대화 사이의 때: 오늘 09:10, 10월 14일(수) 11:10.
     public static func mark(_ date: Date, now: Date = .now) -> String {
         let day = near(date, now) ?? say("\(short(date, now: now))(\(date.formatted(.dateTime.weekday(.abbreviated))))")
         return "\(day) \(clock(date))"

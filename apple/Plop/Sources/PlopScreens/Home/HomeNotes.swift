@@ -7,12 +7,19 @@ import SwiftUI
 public struct HomeNotes: View {
     private let plop: Plop
     @Environment(\.go) private var go
+    @Environment(\.isTour) private var isTour
+    @Environment(\.barMost) private var most
 
     public init(plop: Plop) { self.plop = plop }
 
     public var body: some View {
         VStack(spacing: 6) {
             if Taste.isMac, let words = HomeState.words(plop) { NoteLine(words) { EmptyView() } }
+            if isTour {
+                NoteLine(say("둘러보는 중이에요")) { GlassButton(say("잇기"), size: .small) { go(.pair) } }
+            } else if !Taste.isMac, plop.reach == .unpaired {
+                NoteLine(say("컴퓨터에서 연결을 끊었어요")) { GlassButton(say("다시 잇기"), size: .small) { go(.pair) } }
+            }
             if let block = plop.home.block {
                 NoteLine(block.text) { GlassButton(block.fixLabel ?? say("설정 열기"), size: .small) { go(.settings(.ai)) } }
             }
@@ -22,7 +29,7 @@ public struct HomeNotes: View {
                 Text(say("\(queued.count - Self.most)개 더 기다려요")).type(.sub).foregroundStyle(Tone.faint)
             }
         }
-        .frame(maxWidth: Extent.home)
+        .frame(maxWidth: most)
         .padding(.horizontal, Extent.barSide)
         .animation(Move.small, value: stuck.map(\.id))
         .animation(Move.small, value: queued.map(\.id))
@@ -156,7 +163,7 @@ struct HomeState: View {
     }
 
     static func words(_ plop: Plop) -> String? {
-        // 폰에서는 이어지지 않은 것을 앱의 틀이 화면마다 말한다(`LinkNote`)
+        // 폰에서는 이어지지 않은 것을 머리줄과 서랍이 말한다
         if Taste.isMac, plop.reach == .away { return say("plop 이 멈춰 있어요") }
         guard plop.work.isPaused else { return nil }
         let waiting = plop.work.going.count

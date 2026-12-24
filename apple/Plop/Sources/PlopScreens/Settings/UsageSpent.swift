@@ -24,7 +24,7 @@ struct SpentPart: View {
     }
 
     private func page(_ spent: Spent) -> some View {
-        VStack(alignment: .leading, spacing: Space.group) {
+        VStack(alignment: .leading, spacing: SettingGap.between) {
             if spent.runs == 0 {
                 Blank(say("이 동안에는 쓴 양이 없어요"), .gauge)
             } else {
@@ -64,7 +64,7 @@ private struct PartRow: View {
             }
             ShareBar(part.share)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

@@ -35,7 +35,7 @@ struct UpdateNotes: View {
                 GlassButton(say("모두 보기"), size: .small) { isOpen = true }
             }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
     }
 }

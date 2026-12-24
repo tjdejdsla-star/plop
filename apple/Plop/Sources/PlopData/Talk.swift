@@ -42,6 +42,10 @@ public struct Talk: Readable, Identifiable {
     public let id: Int
     public var kind: Kind
     public var text: String
+    /// 내가 답하려고 가리킨 말.
+    public var quote: String?
+    /// 내 말이 간 프로젝트의 이름.
+    public var topic: String?
     public var at: Date?
     public var worker: Worker?
     public var why: String?
@@ -52,6 +56,8 @@ public struct Talk: Readable, Identifiable {
     public var media: [Show]
     public var links: [Link]
     public var place: Place?
+    /// 말 전체가 그대로 일이 되었다. 답이 아니라 맡긴 자리로 보인다.
+    public var isHanded: Bool
     /// 기다리는 말(지금 하는 답이 끝나면 보낸다).
     public var isHeld: Bool
     /// 소식을 보낸 쪽의 말.
@@ -63,9 +69,15 @@ public struct Talk: Readable, Identifiable {
         self.id = id
         let extra = json["extra"]
         kind = Self.kind(json)
-        // 내가 쓴 말은 다듬지 않는다
+        // 내가 쓴 말은 다듬지 않고, 보낼 때 함께 적힌 인용과 프로젝트만 떼어 둔다
         let said = json["text"].text ?? ""
-        text = json["role"].text == "me" ? said : extra["ack"]["text"].line ?? extra["say"].line ?? said
+        if json["role"].text == "me" {
+            let mine = Item.Said.parts(said)
+            quote = mine.0
+            (text, topic) = Self.topic(mine.1)
+        } else {
+            text = extra["ack"]["text"].line ?? extra["say"].line ?? said
+        }
         at = Date(day: json["day"].text, time: json["at"].text)
         worker = Worker(json)
         why = json["why"].line
@@ -75,6 +87,7 @@ public struct Talk: Readable, Identifiable {
         media = Self.media(json)
         links = Self.links(extra)
         place = Self.place(json)
+        isHanded = json["line"].ref == nil && !(extra["trace"]["jobs"].list + extra["moved"]["jobs"].list).isEmpty
         isHeld = extra["held"].on
         message = json["msg"].tail
         agent = json["agent"].text
@@ -83,13 +96,19 @@ public struct Talk: Readable, Identifiable {
     /// 아직 한 글자도 오지 않은 답. 이때만 점 세 개를 보인다.
     public var isThinking: Bool { kind == .plop && !isDone && text.isEmpty }
 
+    /// 글 끝의 "(프로젝트: 이름)".
+    private static func topic(_ text: String) -> (String, String?) {
+        guard text.hasSuffix(")"), let found = text.firstMatch(of: /\s*\(프로젝트:\s*([^)]+)\)$/) else { return (text, nil) }
+        return (String(text[..<found.range.lowerBound]), String(found.1))
+    }
+
     private static func kind(_ json: JSON) -> Kind {
         switch json["kind"].text {
         case "route": .route
         case "join": .join
         case "news": .news
         case "mine": .check
-        default: json["role"].text == "me" ? .me : json["extra"]["trace"].on || json["extra"]["then"].on ? .route : .plop
+        default: json["role"].text == "me" ? .me : json["extra"]["trace"].on ? .route : .plop
         }
     }
 

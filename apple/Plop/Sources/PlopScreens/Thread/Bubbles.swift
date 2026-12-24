@@ -152,9 +152,13 @@ struct SendingBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(sending.line.text)
+                #if os(macOS)
+                .modifier(MinePlate())
+                #else
                 .type(.body)
                 .foregroundStyle(Tone.strong)
                 .minePlate()
+                #endif
                 .opacity(isSettled ? 1 : 0.6)
                 .animation(Move.small, value: isSettled)
                 .heldShape()
@@ -162,7 +166,7 @@ struct SendingBubble: View {
             if !sending.line.files.isEmpty { TailNote(say("붙인 것 \(sending.line.files.count)개"), .clip) }
             under
         }
-        .padding(.leading, TalkSize.mine)
+        .padding(.leading, pick(0, TalkSize.mine))
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, -TalkSize.out)
     }
@@ -201,7 +205,7 @@ struct SendingBubble: View {
 // MARK: 말풍선에 딸린 것
 
 /// 답하려고 가리킨 말 한두 줄.
-private struct QuoteLine: View {
+struct QuoteLine: View {
     let words: String
 
     var body: some View {

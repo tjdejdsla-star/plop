@@ -3,17 +3,30 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 프로젝트 목록. 카드마다 이름과 최근 스레드 셋까지. 날짜는 적지 않는다.
+/// 프로젝트 목록. Mac 은 카드마다 이름과 최근 스레드 셋까지, 아이폰은 그 자리에서 펼쳐지는 줄. 날짜는 적지 않는다.
 public struct ProjectsView: View {
+    @Environment(Plop.self) private var plop
+
+    public init() {}
+
+    public var body: some View {
+        #if os(macOS)
+        ProjectCards()
+        #else
+        Leaf(say("프로젝트"), .plain) { Loaded(plop.projects.cards) { ProjectList(all: $0) } wait: { LinesWait() } }
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct ProjectCards: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var word = ""
     @State private var shown: [Project] = []
     @State private var making = false
 
-    public init() {}
-
-    public var body: some View {
+    var body: some View {
         Leaf(say("프로젝트"), .plain) {
             Loaded(plop.projects.cards) { all in
                 Column(gap: Space.medium) {
@@ -128,8 +141,9 @@ private struct ProjectLine: View {
 
     private var row: Bench { plop.threads.bench.value?.first { $0.id == chat.id } ?? Bench(chat, in: project) }
 }
+#endif
 
-/// 프로젝트에 하는 것. 카드의 메뉴와 방의 메뉴가 같다.
+/// 프로젝트에 하는 것. 목록의 메뉴와 방의 메뉴가 같다.
 struct ProjectActs {
     let name: String
     let isPinned: Bool
@@ -140,20 +154,29 @@ struct ProjectActs {
     var gone: () -> Void = {}
 
     var groups: [[MenuItem]] {
+        [more + [MenuItem(say("이름 바꾸기"), .rename, action: rename)], [MenuItem(say("지우기"), .trash, isDanger: true, action: delete)]]
+    }
+
+    /// 아이폰의 "…"에 먼저 나오는 셋.
+    var short: [[MenuItem]] {
+        [[
+            MenuItem(say("기억"), .plain) { go(.room(name, .know)) },
+            MenuItem(say("이름 바꾸기"), .rename, action: rename),
+            MenuItem(say("프로젝트 삭제"), .trash, action: delete),
+        ]]
+    }
+
+    var more: [MenuItem] {
         let isMuted = plop.settings.notice?.mutedProjects.contains(name) ?? false
         return [
-            [
-                MenuItem(say("새 스레드"), .write) { go(.newThread(project: name)) },
-                MenuItem(isPinned ? say("고정 풀기") : say("고정"), isPinned ? .unpin : .pin) { plop.pin(project: name, !isPinned) },
-                MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.mute(project: name, !isMuted) },
-                MenuItem(say("이름 바꾸기"), .rename, action: rename),
-            ],
-            [
-                MenuItem(say("지우기"), .trash) {
-                    plop.delete(project: name)
-                    gone()
-                },
-            ],
+            MenuItem(say("새 스레드"), .write) { go(.newThread(project: name)) },
+            MenuItem(isPinned ? say("고정 풀기") : say("고정"), isPinned ? .unpin : .pin) { plop.pin(project: name, !isPinned) },
+            MenuItem(isMuted ? say("알림 다시 받기") : say("알림 조용히"), isMuted ? .bell : .mute) { plop.mute(project: name, !isMuted) },
         ]
+    }
+
+    private func delete() {
+        plop.delete(project: name)
+        gone()
     }
 }

@@ -47,6 +47,20 @@ import Testing
         #expect(job.project == "여행")
     }
 
+    @Test func a_model_keeps_its_own_name_where_there_is_room() {
+        #expect(Worker(["engine": "codex", "model_label": "gpt-6-astra", "effort": "high"])?.label == "GPT-6-astra")
+        // 앞에 붙은 AI 이름은 색 점이 이미 말한다
+        #expect(Worker(["engine": "gemini", "model_label": "Gemini Carbon"])?.label == "Carbon")
+        #expect(Worker(["engine": "claude", "model": "claude"])?.label == nil)
+    }
+
+    @Test func work_that_has_not_started_is_not_running() throws {
+        let queued = try #require(Item.Work(["id": 3, "title": "지도", "status": "queued"]))
+        let running = try #require(Item.Work(["id": 4, "title": "지도", "status": "running"]))
+        #expect(queued.isQueued && queued.phase == .working)
+        #expect(!running.isQueued)
+    }
+
     @Test func a_person_is_never_taken_for_an_ai() {
         #expect(Worker(["who": "me"]) == nil)
         #expect(Worker(["who": "plop"]) == nil)

@@ -112,6 +112,19 @@ public extension View {
     func type(_ step: TypeStep, _ weight: Font.Weight? = nil) -> some View {
         modifier(TypeModifier(step: step, weight: weight))
     }
+
+    /// 단계에 없는 크기. Mac 창의 틀처럼 지금 앱의 값을 그대로 따르는 작은 글에만 쓴다.
+    func type(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(SizeModifier(size: size, weight: weight)) }
+}
+
+private struct SizeModifier: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * TypeStep.row.factor(textSize), weight: weight).monospacedDigit()).tracking(0).lineSpacing(0)
+    }
 }
 
 private struct TypeModifier: ViewModifier {

@@ -44,7 +44,7 @@ private struct Naming: View {
                 Field($name, computer.name, done: save)
                 GlassButton(say("바꾸기"), size: .small, action: save).disabled(said.isEmpty || said == computer.name)
             }
-            .padding(.horizontal, Space.card)
+            .padding(.horizontal, Space.row)
             .padding(.vertical, Space.medium)
         }
     }

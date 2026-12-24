@@ -3,40 +3,52 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 내가 붙인 기능들과, 말로 새 기능을 부탁하는 칸.
+/// 나를 기억하기와, 내가 붙인 기능들.
 struct AddonList: View {
     @Environment(Plop.self) private var plop
     @Environment(\.here) private var here
     @Environment(\.go) private var go
 
     var body: some View {
-        Column(width: Extent.reading, gap: Space.group) {
-            AddonAsk()
-            Loaded(plop.auto.addons) { all in
+        VStack(alignment: .leading, spacing: SettingGap.between) {
+            SettingGroup { Row(say("나를 기억하기"), opens: true, action: { go(.settings(.me)) }) }
+            SettingLoaded(plop.auto.addons) { all in
                 let mine = all.filter { !$0.isBuiltIn }
-                if mine.isEmpty {
-                    Hint(say("붙인 기능은 여기에 모여요"), .spark).padding(.horizontal, Space.card)
-                } else {
-                    Rows(icons: true) { ForEach(mine) { row($0) } }
+                SettingGroup {
+                    if mine.isEmpty { none }
+                    ForEach(mine) { row($0) }
+                    // Mac 은 머리의 + 가 같은 일을 한다
+                    if mine.isEmpty, !Taste.isMac { add }
                 }
-            } wait: {
-                Rows { SkeletonRows(4) }
+                .padding(.top, pick(0, 8))
+                if !mine.isEmpty, !Taste.isMac { SettingGroup { add } }
             }
         }
+        .padding(.top, Space.tight)
     }
 
+    private var none: some View {
+        Text(say("plop 에 나만 쓰는 일을 붙여 보세요. 예: 평일 아침 메일에서 가족 연락만 골라 알려 주기"))
+            .type(.value).foregroundStyle(Tone.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.row)
+            .padding(.vertical, Space.large)
+    }
+
+    private var add: some View { Row(say("기능 붙이기"), .plus, opens: true, action: { go(.plan(PlanView.new)) }) }
+
     private func row(_ addon: Addon) -> some View {
-        KnobRow(addon.name, sub: addon.line, chosen: here == .addon(addon.id), Binding { addon.isOn } set: { plop.set(addon: addon.id, on: $0) }) {
-            go(.addon(addon.id))
-        } lead: {
-            if addon.isBusy { PlopDesign.Mark.running } else { RowIcon(addon.error == nil ? .spark : .report) }
-        }
+        KnobRow(
+            addon.name, sub: addon.error, chosen: here == .addon(addon.id),
+            // 고장 난 기능은 켜고 끌 수 없다
+            addon.error == nil ? Binding { addon.isOn } set: { plop.set(addon: addon.id, on: $0) } : nil, isBusy: addon.isBusy
+        ) { go(.addon(addon.id)) }
         .heldMenu {
             [
                 [
-                    addon.canRun ? MenuItem(say("지금 한 번 하기"), .retry) { plop.press(addon: addon.id, .run) } : nil,
-                    MenuItem(say("고치기"), .rename) { go(.addon(addon.id)) },
-                    addon.canRemove ? MenuItem(say("지우기"), .trash) { plop.press(addon: addon.id, .delete) } : nil,
+                    addon.canRun ? MenuItem(say("지금 하기"), .play) { plop.press(addon: addon.id, .run) } : nil,
+                    addon.canRemove ? MenuItem(say("삭제"), .trash) { plop.press(addon: addon.id, .delete) } : nil,
                 ].compactMap(\.self),
             ]
         }
@@ -46,41 +58,4 @@ struct AddonList: View {
 extension Addon {
     /// 지금 눌러서 할 수 있나. 도구는 부를 때만 일한다.
     var canRun: Bool { isOn && !isTool && error == nil && !isBusy }
-
-    /// 목록의 둘째 줄. 멈춘 까닭은 열어서 본다.
-    var line: String? { error == nil ? when ?? about : say("멈춰 있어요") }
-}
-
-/// "…하는 기능 만들어 줘" 를 적는 칸.
-private struct AddonAsk: View {
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-    @State private var text = ""
-    @State private var isTyping = false
-    @State private var isAsking = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.medium) {
-            BookingWords(text: $text, isTyping: $isTyping, hint: say("매일 저녁 내일 준비물을 정리하는 기능 만들어 줘"))
-            HStack(alignment: .firstTextBaseline) {
-                Hint(say("먼저 계획을 보여 주고, 좋다고 하면 붙여요"))
-                Spacer(minLength: Space.small)
-                GlassButton(isAsking ? say("보내는 중") : say("계획 보기"), nil, .main, size: .small, action: ask).disabled(said.isEmpty || isAsking)
-            }
-            .padding(.leading, Space.card)
-        }
-    }
-
-    private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func ask() {
-        isAsking = true
-        Task {
-            if let plan = await plop.plan(addon: said) {
-                text = ""
-                go(.plan(plan.id))
-            }
-            isAsking = false
-        }
-    }
 }

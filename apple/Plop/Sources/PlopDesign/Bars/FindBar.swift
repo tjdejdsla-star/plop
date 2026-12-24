@@ -36,7 +36,8 @@ public struct FindBar: View {
         .onTapGesture { typing = true }
         .glass(Capsule())
         .padding(.horizontal, Extent.barSide)
-        .padding(.vertical, 6)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
         .onChange(of: focus) { if focus != typing { typing = focus } }
         .onChange(of: typing) { if focus != typing { focus = typing } }
     }

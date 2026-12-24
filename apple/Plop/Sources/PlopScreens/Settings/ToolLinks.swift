@@ -98,7 +98,7 @@ private struct JoinLine: View {
             }
             .disabled(isBusy)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.bottom, Space.medium)
     }
 

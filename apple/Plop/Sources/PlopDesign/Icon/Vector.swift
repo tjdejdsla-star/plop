@@ -8,11 +8,14 @@ nonisolated struct Vector: Sendable {
     let natural: CGFloat
     /// 선 그림의 굵기. 없으면 속을 채운다.
     var stroke: CGFloat?
+    /// 겹쳐 그린 데도 채운다. 글자의 기둥과 고리가 그렇다.
+    var isJoined = false
 
-    init(_ box: CGSize, at natural: CGFloat, stroke: CGFloat? = nil, _ text: String) {
+    init(_ box: CGSize, at natural: CGFloat, stroke: CGFloat? = nil, isJoined: Bool = false, _ text: String) {
         self.box = box
         self.natural = natural
         self.stroke = stroke
+        self.isJoined = isJoined
         path = Self.read(text)
     }
 
@@ -49,7 +52,7 @@ struct VectorMark: View {
             if let stroke = vector.stroke {
                 shape.stroke(style: StrokeStyle(lineWidth: stroke * scale * thickness, lineCap: .butt, lineJoin: .round))
             } else {
-                shape.fill(style: FillStyle(eoFill: true))
+                shape.fill(style: FillStyle(eoFill: !vector.isJoined))
             }
         }
         .frame(width: vector.box.width * scale, height: vector.box.height * scale)

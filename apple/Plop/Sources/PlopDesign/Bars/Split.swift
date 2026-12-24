@@ -68,20 +68,50 @@ public struct Split<Side: View, Main: View>: View {
     private func nudge(_ by: CGFloat) { saved = Double(clamp(CGFloat(saved) + by)) }
 }
 
+/// 두 칸 사이에 놓이는 손잡이. 너비는 바깥이 쥔다. 두 번 누르면 nil 을 알려 처음 너비로 돌아가게 한다.
+public struct DeskGrip: View {
+    public static let gap: CGFloat = 7
+    private let words: String
+    private let width: CGFloat
+    private let isTrailing: Bool
+    private let change: (CGFloat?) -> Void
+    @State private var from: CGFloat?
+
+    /// isTrailing 은 손잡이의 오른쪽 칸을 넓히고 줄이는 것일 때.
+    public init(_ words: String, width: CGFloat, isTrailing: Bool = false, change: @escaping (CGFloat?) -> Void) {
+        self.words = words
+        self.width = width
+        self.isTrailing = isTrailing
+        self.change = change
+    }
+
+    public var body: some View {
+        Grip(
+            width: width, moving: from != nil,
+            drag: { moved in
+                if from == nil { from = width }
+                change((from ?? width) + (isTrailing ? -moved : moved))
+            },
+            drop: { from = nil }, reset: { change(nil) }, nudge: { change(width + $0) }, words: words
+        )
+    }
+}
+
 /// 칸 사이의 손잡이. 칸들은 저마다 테두리가 있어 평소에는 보이지 않고, 마우스가 닿으면 나타난다.
 private struct Grip: View {
-    static let reach: CGFloat = 9
+    static let reach: CGFloat = DeskGrip.gap
     let width: CGFloat
     let moving: Bool
     let drag: (CGFloat) -> Void
     let drop: () -> Void
     let reset: () -> Void
     let nudge: (CGFloat) -> Void
+    var words = String(localized: "칸 너비", bundle: .module)
     @State private var over = false
 
     var body: some View {
-        Capsule().fill(Tone.strong.opacity(0.28)).frame(width: 3)
-            .padding(.vertical, Space.large)
+        Capsule().fill(Tone.strong.opacity(0.24)).frame(width: 2)
+            .padding(.vertical, 110)
             .opacity(over || moving ? 1 : 0)
             .animation(Move.small, value: over || moving)
         .frame(width: Self.reach)
@@ -95,7 +125,7 @@ private struct Grip: View {
                 .onEnded { _ in drop() }
         )
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "칸 너비", bundle: .module))
+        .accessibilityLabel(words)
         .accessibilityValue("\(Int(width))")
         .accessibilityAdjustableAction { nudge($0 == .increment ? 16 : -16) }
     }

@@ -19,10 +19,10 @@ struct MemoPad: View {
         } field: {
             VStack(alignment: .leading, spacing: 0) {
                 Tray(pen: pen)
-                Editor($pen.text, say("링크나 생각을 적어 주세요"), focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
+                Editor($pen.text, say("링크나 메모를 적어 두세요"), focus: $pen.isTyping, send: send, paste: { Clip(pen: pen, plop: plop).take($0) })
             }
         } tail: {
-            GlassButton(.send, say("메모 담기"), .main, action: send).disabled(pen.isEmpty || isSending)
+            GlassButton(.send, say("담기"), .main, action: send).disabled(pen.isEmpty || isSending)
         }
         .takesDrops(pen, plop)
     }

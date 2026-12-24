@@ -10,7 +10,7 @@ public struct WaterDrop: View {
 
     /// size 는 물방울이 놓이는 네모의 한 변.
     public init(size: Double) { radius = size * 0.42 }
-    init(radius: Double) { self.radius = radius }
+    public init(radius: Double) { self.radius = radius }
 
     public var body: some View {
         Color.clear.frame(width: radius / 0.42, height: radius / 0.42).overlay {

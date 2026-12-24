@@ -15,7 +15,13 @@ public struct ThreadView: View {
         self.at = at
     }
 
-    public var body: some View { Talk(id, at: at, plop: plop).id(id) }
+    public var body: some View {
+        #if os(macOS)
+        ThreadDesk(id, at: at, plop: plop).id(id)
+        #else
+        Talk(id, at: at, plop: plop).id(id)
+        #endif
+    }
 }
 
 private struct Talk: View {
