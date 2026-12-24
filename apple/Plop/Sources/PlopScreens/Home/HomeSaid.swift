@@ -112,7 +112,8 @@ private struct HomeTail: View {
     static let height: CGFloat = 16
 
     var body: some View {
-        let isOpen = water.bubble.ink > 0
+        let isOpen = water.bubble.ink > 0, isReady = isOpen && !water.bubble.isLeaving && talk?.isDone == true
+        let offer = water.bubble.isLeaving ? nil : offer
         HStack(spacing: 5) {
             if let talk {
                 HStack(spacing: 5) {
@@ -141,7 +142,7 @@ private struct HomeTail: View {
         }
         .opacity(isPulled ? 0 : 1)
         .animation(.easeOut(duration: isPulled ? 0.1 : 0.25), value: isPulled)
-        .task(id: isOpen && talk?.isDone == true) { await show(isOpen && talk?.isDone == true) }
+        .task(id: isReady) { await show(isReady) }
     }
 
     private func show(_ isReady: Bool) async {

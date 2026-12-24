@@ -251,7 +251,7 @@ public final class WaterDirector: Pool {
         publish()
     }
     private func publish() {
-        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.room.x * unit, height: $0.room.y * unit), ink: $0.ink) } ?? WaterBubble()
+        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.room.x * unit, height: $0.room.y * unit), ink: $0.ink, isLeaving: mind.isLeaving) } ?? WaterBubble()
         if bubble != now { bubble = now }
         if answer != mind.answer?.id { answer = mind.answer?.id }
         if seated != mind.rows.seated { seated = mind.rows.seated }
@@ -318,4 +318,6 @@ public struct WaterBubble: Equatable, Sendable {
     public var size = CGSize.zero
     /// 글의 진하기(0~1).
     public var ink = 0.0
+    /// 곧 거둔다.
+    public var isLeaving = false
 }

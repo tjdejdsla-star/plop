@@ -14205,6 +14205,16 @@
         }
       }
     },
+    "불러오지 못했어요. 다시 불러오기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load. Try again"
+          }
+        }
+      }
+    },
     "붙여 넣기": {
       "localizations": {
         "en": {

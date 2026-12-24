@@ -4,8 +4,8 @@ import SwiftUI
 public struct GlassButton: View {
     /// main 은 한 화면에 하나, 오른쪽에 둔다.
     public enum Look: Sendable { case plain, main }
-    /// answer 는 카드 위에서도 유리인 답 단추, mid 는 글이 많은 화면 가운데에 놓이는 큰 단추다.
-    public enum Size: Sendable { case small, regular, answer, mid, big }
+    /// answer 는 카드 위에서도 유리인 답 단추, tall 은 카드의 맨 아래에 나란히 서는 그것, mid 는 글이 많은 화면 가운데에 놓이는 큰 단추다.
+    public enum Size: Sendable { case small, regular, answer, tall, mid, big }
 
     private let title: String?
     private let icon: Icon?
@@ -60,7 +60,7 @@ public struct GlassButton: View {
             taps += 1
             action()
         } label: { face }
-            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer))
+            .buttonStyle(GlassStyle(look: look, round: title == nil, filled: filled, isInRow: isInRow, isFree: size == .answer || size == .tall))
             .accessibilityLabel(words)
             .feel(taps)
         if title == nil { button.tip(words, keys) } else { button }
@@ -94,6 +94,7 @@ public struct GlassButton: View {
         case .regular where room == .card: pick((34, 14, .sub, 12), (40, 17, .plain, 13))
         case .regular: pick((32, 14, .pill, 12), (40, 16, .pill, 13))
         case .answer: (pick(32, 40), 18, .value, 13)
+        case .tall: (pick(40, 50), 14, .value, 15)
         case .mid: pick((40, 20, .action, 13), (52, 14, .action, 15))
         case .big: pick((40, 20, .action, 13), (58, 24, .action, 15))
         }
@@ -107,11 +108,11 @@ public struct GlassButton: View {
         return switch size {
         case .small: (28, 12, .semibold)
         case .regular, .answer: (44, main ? 15 : inPanel ? 17 : 19, main ? .bold : .regular)
-        case .mid, .big: (58, 20, main ? .semibold : .medium)
+        case .tall, .mid, .big: (58, 20, main ? .semibold : .medium)
         }
         #else
-        let side: CGFloat = switch size { case .small: 28; case .regular, .answer: 32; case .mid, .big: 40 }
-        let glyph: CGFloat = switch size { case .small: 13; case .regular, .answer: 15; case .mid, .big: 17 }
+        let side: CGFloat = switch size { case .small: 28; case .regular, .answer: 32; case .tall, .mid, .big: 40 }
+        let glyph: CGFloat = switch size { case .small: 13; case .regular, .answer: 15; case .tall, .mid, .big: 17 }
         return inPanel ? (side, size == .small ? 14 : 16, main ? .semibold : size == .small ? .regular : .medium) : (side, glyph, main ? .semibold : .medium)
         #endif
     }

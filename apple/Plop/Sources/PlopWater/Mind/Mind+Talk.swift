@@ -170,8 +170,14 @@ nonisolated extension Mind {
         let long = answer.stay, now = read + Tuning.dt
         saying = .shown(answer, read: now)
         // 거두기 조금 앞서 고개를 숙여 알린다.
-        if read < long - 0.35, now >= long - 0.35, !water.hasDropsOut { water.also(.nod(0.8, slow: 1)) }
+        if read < long - Self.warning, now >= long - Self.warning, !water.hasDropsOut { water.also(.nod(0.8, slow: 1)) }
         if now >= long { takeBack(isQuiet: true) }
+    }
+    /// 거두기 직전의 알림. 말풍선 아래의 한 줄이 먼저 옅어지고 가장자리가 일렁인다.
+    private static let warning = 0.35
+    var isLeaving: Bool {
+        guard case .shown(let answer, let read) = saying, !isRead, !answer.isPinned, !answer.isGrowing else { return false }
+        return read >= answer.stay - Self.warning
     }
     /// 보고 있지 않은 동안 흐른 시간. 거둘 때가 지난 말은 움직임 없이 거둔다: 돌아왔을 때 잠깐 보였다 사라지지 않게.
     mutating func passed(_ seconds: Double) {
