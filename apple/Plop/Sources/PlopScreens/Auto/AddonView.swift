@@ -50,10 +50,9 @@ private struct AddonPage: View {
                     .disabled(addon.isBusy)
                 }
             }
-            if addon.canEdit {
-                SettingGroup(say("말로 고치기")) {
-                    SayLine(say("평일 아침 8시로 바꿔 줘"), say("고치기")) { await plop.fix(addon: addon.id, $0) }
-                }
+            // 앱에서 바로 고칠 수 없는 기능은 본체가 일로 맡긴다
+            SettingGroup(say("말로 고치기")) {
+                SayLine(say("평일 아침 8시로 바꿔 줘"), say("고치기")) { await plop.fix(addon: addon.id, $0) }
             }
             if addon.canRemove, !Taste.isMac { SettingGroup { remove } }
             more

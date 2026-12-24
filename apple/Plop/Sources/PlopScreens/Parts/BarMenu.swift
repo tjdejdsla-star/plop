@@ -7,12 +7,15 @@ import SwiftUI
 public struct BarMenu: View {
     private let icon: Icon
     private let words: String
+    private let isBare: Bool
     private let groups: () -> [[MenuItem]]
     @State private var open = false
 
-    public init(_ icon: Icon, _ words: String, _ groups: @escaping () -> [[MenuItem]]) {
+    /// `isBare` 는 아이폰에서 유리 없이 그림만 두는 것(메모 하나).
+    public init(_ icon: Icon, _ words: String, isBare: Bool = false, _ groups: @escaping () -> [[MenuItem]]) {
         self.icon = icon
         self.words = words
+        self.isBare = isBare
         self.groups = groups
     }
 
@@ -21,7 +24,14 @@ public struct BarMenu: View {
         GlassButton(icon, words) { open.toggle() }
             .popup($open) { MenuList(groups()) }
         #else
-        Menu { MenuLines(groups()) } label: { GlassMark(icon) }.accessibilityLabel(words)
+        Menu { MenuLines(groups()) } label: {
+            if isBare {
+                Glyph(icon, 17, .semibold).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).contentShape(Rectangle())
+            } else {
+                GlassMark(icon)
+            }
+        }
+        .accessibilityLabel(words)
         #endif
     }
 }

@@ -32,16 +32,6 @@ public struct WatchAnswer: Readable {
     }
 }
 
-extension Addon {
-    /// 내 기능의 때는 "매일 23:00" 으로 온다. 예약과 같은 말("매일 오후 11시")로 맞춘다.
-    static func spoken(_ when: String?) -> String? {
-        when?.replacing(/(\d{1,2}):(\d{2})/) { hit in
-            guard let hour = Int(hit.1), let minute = Int(hit.2), hour < 24 else { return String(hit.0) }
-            return API.clock(hour, minute)
-        }
-    }
-}
-
 // MARK: - 자동화를 손으로 고를 때
 
 /// 언제 할지 손으로 고른 것. 본체는 때를 말로 받으므로 말로 바꿔 보낸다.

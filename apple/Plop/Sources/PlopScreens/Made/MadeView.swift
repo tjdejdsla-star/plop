@@ -54,14 +54,14 @@ public struct MadeView: View {
 
     /// 드물게 만드는 종류. 위의 탭에는 없고 여기서 고른다.
     private var rare: [[MenuItem]] {
-        let kinds = [(MadePart.film, Icon.play), (.file, .file)].filter { kind in all.contains { kind.0.holds($0.show.kind) } }
+        let kinds = [(MadePart.film, Icon.play), (.file, .file)].filter { kind in all.contains { kind.0.holds($0) } }
         return kinds.isEmpty ? [] : [kinds.map { kind, icon in
             MenuItem(part == kind ? say("모두 보기") : say("\(kind.name)만 보기"), icon) { part = part == kind ? .all : kind }
         }]
     }
 
     /// 만든 것에 든 종류의 수. 하나뿐이면 고를 일이 없다.
-    private var kinds: Int { MadePart.front.dropFirst().count { part in all.contains { part.holds($0.show.kind) } } }
+    private var kinds: Int { MadePart.front.dropFirst().count { part in all.contains { part.holds($0) } } }
 
     private var find: some View {
         HStack(spacing: Space.small) {
@@ -113,7 +113,7 @@ public struct MadeView: View {
 
     private func sift() {
         let sift = Sift(word)
-        shown = all.filter { item in part.holds(item.show.kind) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
+        shown = all.filter { item in part.holds(item) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
     }
 
     private var none: some View {
@@ -140,21 +140,21 @@ enum MadePart: String, CaseIterable {
         }
     }
 
-    func holds(_ kind: Show.Kind) -> Bool {
+    func holds(_ item: MadeItem) -> Bool {
         switch self {
         case .all: true
-        case .web: kind == .page
-        case .text: kind == .doc || kind == .pdf
-        case .picture: kind == .image || kind == .pair
-        case .film: kind == .video || kind == .audio
-        case .file: kind == .file
+        case .web: item.kind == .page
+        case .text: item.kind == .doc || item.kind == .pdf || item.isTable
+        case .picture: item.kind == .image || item.kind == .pair
+        case .film: item.kind == .video || item.kind == .audio
+        case .file: item.kind == .file && !item.isTable
         }
     }
 }
 
 extension Outcome {
     /// 남은 것이 있는 결과인가. 말로만 끝난 일은 만든 것이 아니다.
-    var isMade: Bool { !shows.isEmpty || file?.media != nil }
+    var isMade: Bool { thumb != nil || file?.media != nil }
 
     /// 가장 앞에 둘 것. 만든 파일이 있으면 그 파일이고, 없으면 첫 그림이다.
     public var lead: Show? { file.flatMap(Show.init) ?? shows.first }
@@ -165,7 +165,10 @@ struct MadeItem: Identifiable, Equatable {
     let outcome: Outcome
     let show: Show
     var id: Int { outcome.id }
-    var name: String { show.name ?? outcome.file?.name ?? outcome.title }
+    var name: String { outcome.file == nil ? outcome.title : show.name ?? outcome.file?.name ?? outcome.title }
+    /// 파일이 없는 결과는 글로 본다.
+    var kind: Show.Kind { outcome.file == nil ? .doc : show.kind }
+    var isTable: Bool { kind.icon(show.title) == .table }
 
     /// 새것부터. 같은 일을 여러 번 고쳤으면 마지막 것만 남긴다.
     static func all(_ outcomes: [Outcome], in project: String?) -> [MadeItem] {
@@ -191,19 +194,19 @@ struct MadeMenu: ViewModifier {
     }
 
     private var groups: [[MenuItem]] {
-        let job = item.outcome.job
+        // Mac 은 줄을 누르면 곁에 결과와 "이어서 부탁하기"가 있다
+        let job = isMac ? nil : item.outcome.job
         return [
-            [MenuItem(say("바로 열기"), .widen) { go(.show(item.show)) }]
-                + (job.map { job in
-                    [
-                        MenuItem(say("결과 보기"), .text) { go(.result(job)) },
-                        MenuItem(say("이어서 고치기"), .rename) {
-                            plop.pens[.job(job)].isTyping = true
-                            go(.result(job))
-                        },
-                    ]
-                } ?? []),
-            [
+            (job.map { job in [MenuItem(say("결과 보기"), .text) { go(.result(job)) }] } ?? [])
+                + [MenuItem(say("바로 열기"), .widen) { go(.show(item.show)) }],
+            (job.map { job in
+                [
+                    MenuItem(say("이어서 고치기"), .rename) {
+                        plop.pens[.job(job)].isTyping = true
+                        go(.result(job))
+                    },
+                ]
+            } ?? []) + [
                 MenuItem(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(item.show, plop) } },
                 MenuItem(say("저장"), .update) { Task { await Sender.save(item.show, plop) } },
             ],

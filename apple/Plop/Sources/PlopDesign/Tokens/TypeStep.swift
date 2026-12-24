@@ -53,7 +53,7 @@ public nonisolated enum TypeStep: CaseIterable, Sendable {
         case .tag: pick((11, 14, 0), (12, 16, 0))
         case .sub: (13, 18, -0.04)
         case .row: pick((14, 20, -0.08), (16, 21, -0.2))
-        case .value: pick((14, 20, -0.08), (15.5, 21, -0.16))
+        case .value: pick((14, 20, -0.08), (15.5, 21, 0))
         case .pill: pick((14, 20, -0.08), (14.5, 19, -0.15))
         case .action: pick((14, 20, -0.08), (17, 22, -0.3))
         case .body: pick((15, 24, -0.1), (16, 25, -0.16))
