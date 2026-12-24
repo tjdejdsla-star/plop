@@ -124,7 +124,7 @@ public struct Booking: Readable, Identifiable {
         worker = AI(engine: json["engine"].text)
         thread = json["thread"].ref
         let c = json["checks"]
-        watch = c.on ? Watch(file: c["file"].line, web: c["url"].text, isMail: c["mail"].on) : nil
+        watch = c.on ? Watch(file: c["file"].text, web: c["url"].text, isMail: c["mail"].on) : nil
     }
 
     private static func rule(_ json: JSON) -> Repeat {

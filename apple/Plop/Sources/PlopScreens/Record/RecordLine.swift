@@ -62,11 +62,13 @@ struct RecordTalk: View {
         VStack(alignment: .trailing, spacing: 7) {
             if let quote = talk.quote { QuoteLine(words: quote).padding(.trailing, 6) }
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .trailing) }
-            TalkHold(talk: talk, plop: plop) {
-                BubbleWords(text: talk.text, isClose: true)
-                    .padding(.horizontal, TalkSize.side)
-                    .padding(.vertical, TalkSize.words)
-                    .background(Tone.fill, in: .bubble)
+            if !talk.text.isEmpty {
+                TalkHold(talk: talk, plop: plop) {
+                    BubbleWords(text: talk.text, isClose: true)
+                        .padding(.horizontal, TalkSize.side)
+                        .padding(.vertical, TalkSize.words)
+                        .background(Tone.fill, in: .bubble)
+                }
             }
             if let topic = talk.topic {
                 HStack(spacing: 5) {
@@ -81,21 +83,17 @@ struct RecordTalk: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    @ViewBuilder private var answer: some View { if talk.isThinking { WaitBubble() } else { said } }
-
-    private var said: some View {
+    private var answer: some View {
         VStack(alignment: .leading, spacing: 7) {
-            TalkHold(talk: talk, plop: plop) {
-                words
-                    .textLook(.talk)
-                    .frame(minWidth: 36, alignment: .leading)
-                    .padding(.horizontal, TalkSize.side)
-                    .padding(.vertical, TalkSize.answer)
-                    .waterPlate()
+            // 그림만 온 답에는 빈 판을 두지 않는다
+            if !talk.text.isEmpty || talk.media.isEmpty {
+                TalkHold(talk: talk, plop: plop) {
+                    told.padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.answer).waterPlate()
+                }
+                // 물의 테두리는 글 상자보다 조금 넓고, 그림자는 다음 줄 앞에서 끝난다
+                .padding(.leading, pick(0, -4))
+                .padding(.bottom, pick(0, 8))
             }
-            // 물의 테두리는 글 상자보다 조금 넓고, 그림자는 다음 줄 앞에서 끝난다
-            .padding(.leading, pick(0, -4))
-            .padding(.bottom, pick(0, 8))
             if !talk.media.isEmpty { Pictures(shows: talk.media, side: .leading) }
             RecordTail(talk: talk, isLast: talk.id == book.last)
         }
@@ -103,9 +101,19 @@ struct RecordTalk: View {
         .padding(.trailing, pick(56, 28))
     }
 
-    @ViewBuilder private var words: some View {
+    private var told: some View {
+        let (text, notes) = talk.told
+        return VStack(alignment: .leading, spacing: 10) {
+            if !text.isEmpty || notes.isEmpty {
+                words(text).textLook(.talk).frame(minWidth: 36, alignment: .leading)
+            }
+            ForEach(notes, id: \.self) { MemoryRow(note: $0, plop: plop) }
+        }
+    }
+
+    @ViewBuilder private func words(_ text: String) -> some View {
         if let live = book.live(talk) {
-            GrowingWords(live: live, text: talk.text, isDone: talk.isDone)
+            GrowingWords(live: live, text: text, isDone: talk.isDone)
         } else {
             Snippet(book.writing(talk), lines: 40)
         }

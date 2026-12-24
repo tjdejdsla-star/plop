@@ -77,7 +77,7 @@ public struct MemoView: View {
         let ask = isAsking
             ? MenuItem(say("생각 덧붙이기"), .talk) { isAsking = false } : MenuItem(say("이 메모로 일 맡기기"), .spark) { isAsking = true }
         return MemoMenu(
-            memo: memo, plop: plop, open: open, rename: { hand.take(id, .note) }, renames: say("고치기"), ask: { hand.take(id, $0) }, gone: { leave?() }
+            memo: memo, plop: plop, open: open, isWhole: true, rename: { hand.take(id, .note) }, ask: { hand.take(id, $0) }, gone: { leave?() }
         ).groups + [[ask]]
     }
 
@@ -108,7 +108,7 @@ private struct MemoBody: View {
         }
         MemoThought(memo: memo)
         if memo.state != .applied, !memo.ideas.isEmpty { MemoIdeas(memo: memo) }
-        MemoKin(memo: memo)
+        if Novel.kin.isIn { MemoKin(memo: memo) }
         if !past.isEmpty { MemoPast(entries: past) }
         MemoTalk(memo: memo)
     }

@@ -119,7 +119,7 @@ struct MemoPiles: Equatable {
     init(_ page: MemoPage, _ holds: (Memo) -> Bool, word: String) {
         let sift = Sift(word)
         let rows = page.items.filter { memo in
-            holds(memo) && (sift?.finds(Sift.Hay(memo.title, memo.line, memo.said, memo.project, memo.source, memo.tags.joined(separator: " "))) ?? true)
+            holds(memo) && (sift?.finds(Sift.Hay(memo.title, memo.line, memo.said, memo.gist, memo.group, memo.project, memo.source, memo.tags.joined(separator: " "))) ?? true)
         }
         // 카드로 먼저 내미는 것은 하나뿐이다. 나머지는 채운 점을 단 줄로 둔다
         let first = rows.first { $0.state == .out }
@@ -151,7 +151,16 @@ private struct MemoList: View {
     @State private var isClearing = false
 
     var body: some View {
-        Loaded(plop.memos.page) { page in
+        let shelf = plop.memos.page
+        if !Taste.isMac, shelf.value == nil, shelf.fault != nil {
+            Lines { MissedLine { await shelf.reload() }.padding(.horizontal, Space.medium).padding(.top, Space.large) }
+        } else {
+            loaded(shelf)
+        }
+    }
+
+    private func loaded(_ shelf: Shelf<MemoPage>) -> some View {
+        Loaded(shelf) { page in
             list
                 .onChange(of: page, initial: true) { sift(page) }
                 .onChange(of: word) { sift(page) }
@@ -209,13 +218,12 @@ private struct MemoList: View {
         // 찾는 동안에는 펼쳐 둔다. 찾은 것이 접힌 줄에 숨지 않는다
         let isOpen = opened.contains(group.id) || hand.picked != nil || !word.isEmpty
         RowButton { flip(group.id) } label: {
-            MemoLine(title: group.title, sub: group.line) {
+            MemoLine(title: group.title, sub: group.line, isPile: true) {
                 HStack(spacing: Space.tight) {
-                    if !isOpen {
-                        ForEach(memos.prefix(3)) { MemoDot(memo: $0, keepsPlace: true) }
-                        if memos.count > 3 { Text("+\(memos.count - 3)").type(.tag).foregroundStyle(Tone.faint) }
-                    }
+                    ForEach(memos.prefix(3)) { MemoDot(memo: $0, keepsPlace: true) }
+                    if memos.count > 3 { Text("+\(memos.count - 3)").type(.tag).foregroundStyle(Tone.faint) }
                 }
+                .opacity(isOpen ? 0 : 1)
             } tail: {
                 Glyph(.next, 12, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 90 : 0)).padding(.top, 5)
             }

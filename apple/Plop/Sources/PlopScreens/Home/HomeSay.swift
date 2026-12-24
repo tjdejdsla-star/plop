@@ -29,6 +29,8 @@ public struct HomeSay: View {
     fileprivate(set) var rolls = false
     /// 손이 닿아 있다.
     fileprivate(set) var isTouched = false
+    /// 길게 눌러 메뉴가 떠 있다.
+    fileprivate(set) var isHeld = false
     var spot = ScrollPosition()
     /// 글이 정말로 차지한 폭.
     fileprivate(set) var width: CGFloat?
@@ -65,8 +67,9 @@ struct HomeAnswer<Tail: View>: View {
         self.most = most
         self.scroll = scroll
         self.tail = tail()
-        _writing = State(initialValue: Writing(talk?.text ?? ""))
-        _live = State(initialValue: talk?.isDone == false ? Live(talk?.text ?? "") : nil)
+        let words = talk?.told.words ?? ""
+        _writing = State(initialValue: Writing(words))
+        _live = State(initialValue: talk?.isDone == false ? Live(words) : nil)
     }
 
     var body: some View {
@@ -90,20 +93,25 @@ struct HomeAnswer<Tail: View>: View {
     /// 길게 누르면 복사하거나 답장한다.
     @ViewBuilder private var held: some View {
         if let talk {
-            TalkHold(talk: talk, plop: plop) {
+            TalkHold(talk: talk, plop: plop, isUp: { scroll.isHeld = $0 }) {
                 words.padding(.horizontal, TalkSize.side).padding(.vertical, TalkSize.answer)
             }
         }
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Group {
-                if let live { GrowingWords(live: live, text: talk?.text ?? "", isDone: talk?.isDone ?? true) } else { Snippet(writing) }
+        let (text, notes) = talk?.told ?? ("", [])
+        let shows = talk?.media ?? []
+        return VStack(alignment: .leading, spacing: 10) {
+            if !text.isEmpty || (notes.isEmpty && shows.isEmpty) {
+                Group {
+                    if let live { GrowingWords(live: live, text: text, isDone: talk?.isDone ?? true) } else { Snippet(writing) }
+                }
+                .textLook(.talk)
+                .frame(minWidth: 36, alignment: .leading)
             }
-            .textLook(.talk)
-            .frame(minWidth: 36, alignment: .leading)
-            if let shows = talk?.media, !shows.isEmpty { Pictures(shows: shows, side: .leading) }
+            ForEach(notes, id: \.self) { MemoryRow(note: $0, plop: plop) }
+            if !shows.isEmpty { Pictures(shows: shows, side: .leading) }
             tail
         }
     }

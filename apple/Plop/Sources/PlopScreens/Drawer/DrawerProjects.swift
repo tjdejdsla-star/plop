@@ -49,12 +49,16 @@ private struct DrawerFolders: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !folders.isEmpty { DrawerTitle(say("프로젝트별 보기")).padding(.top, Space.large) }
-            ForEach(folders) { folder in
-                DrawerFolder(
-                    project: folder.project, lines: folder.lines, turns: folder.turns, mark: folder.mark, hand: hand, isOpen: open == folder.id
-                ) { fold(folder.id) }
-                .id(folder.id)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(folders) { folder in
+                    DrawerFolder(
+                        project: folder.project, lines: folder.lines, turns: folder.turns, mark: folder.mark, hand: hand, isOpen: open == folder.id
+                    ) { fold(folder.id) }
+                    .id(folder.id)
+                }
             }
+            // 누르는 동안의 판이 글보다 넓게 깔린다
+            .padding(.horizontal, -12)
         }
         .lively(open)
         .feel(open)
@@ -72,6 +76,20 @@ private struct DrawerFolders: View {
     }
 }
 
+/// 누르는 동안: 여는 줄에는 옅은 판이 깔리고, 방으로 가는 이름은 글만 옅어진다.
+private struct DrawerPress: ButtonStyle {
+    var round: CGFloat = 14
+    var isName = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isPressed = configuration.isPressed
+        configuration.label
+            .opacity(isName && isPressed ? 0.62 : 1)
+            .background(Tone.strong.opacity(!isName && isPressed ? 0.1 : 0), in: RoundedRectangle(cornerRadius: round, style: .continuous))
+            .animation(.easeOut(duration: isPressed ? 0.08 : 0.22), value: isPressed)
+    }
+}
+
 private struct DrawerFolder: View {
     let project: Project
     let lines: [DrawerLine]
@@ -80,6 +98,8 @@ private struct DrawerFolder: View {
     let hand: Hand
     let isOpen: Bool
     let fold: () -> Void
+    /// 접히는 동안 줄들이 잘려 들어가게 잠깐 남겨 둔다.
+    @State private var isKept = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.sure) private var sure
@@ -90,9 +110,17 @@ private struct DrawerFolder: View {
                 name
                 chevron
             }
-            VStack(alignment: .leading, spacing: 0) { if isOpen { leaves } }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 0) { if isOpen || isKept { leaves.transition(.identity) } }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: isOpen ? nil : 0, alignment: .top)
                 .clipped()
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
+                .task(id: isOpen) {
+                    if !isOpen { try? await Task.sleep(for: .milliseconds(520)) }
+                    if !Task.isCancelled { isKept = isOpen }
+                }
         }
     }
 
@@ -101,16 +129,21 @@ private struct DrawerFolder: View {
             HStack(spacing: 2) {
                 Text(project.name).type(16, .medium).foregroundStyle(Tone.muted).lineLimit(1)
                 Spacer(minLength: 6)
-                if turns > 1 { Text("\(turns)").type(.sub, .medium).foregroundStyle(Tone.faint) }
-                mark
+                // 이어져 있지 않으면 마지막으로 안 수가 지금 것처럼 보이지 않게 숨긴다
+                if plop.reach == .live || plop.reach == .joining {
+                    if turns > 1 { Text("\(turns)").type(.sub, .medium).foregroundStyle(Tone.faint) }
+                    mark
+                }
             }
+            .padding(.leading, Space.large)
+            .padding(.trailing, Space.small)
             .frame(minHeight: Extent.row)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(say("프로젝트 방을 열어요"))
+        .buttonStyle(DrawerPress(isName: true))
+        .accessibilityHint(say("프로젝트 열기"))
         .heldMenu { acts.held }
-        .slides(project.name, inset: 16, end: 10) { acts.slides }
+        .slides(project.name, inset: 0) { acts.slides }
     }
 
     private var acts: ProjectActs { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, sure: sure) }
@@ -122,23 +155,23 @@ private struct DrawerFolder: View {
                 .frame(width: 44, height: Extent.row)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DrawerPress(round: 9))
         .accessibilityLabel(isOpen ? say("\(project.name) 스레드 접기") : say("\(project.name) 스레드 펼치기"))
     }
 
     @ViewBuilder private var leaves: some View {
         ForEach(lines.prefix(3)) { DrawerLeaf(line: $0, project: project.name, hand: hand) }
         if lines.isEmpty {
-            Text(say("작업 없음")).type(14).foregroundStyle(Tone.faint).padding(.leading, Space.large).frame(minHeight: Extent.row)
+            Text(say("작업 없음")).type(14).foregroundStyle(Tone.faint).padding(.leading, Space.far).frame(minHeight: Extent.row)
         }
         if lines.count > 3 {
             Button { go(.room(project.name)) } label: {
                 Text(say("그 밖에 \(lines.count - 3)개")).type(14, .medium).foregroundStyle(Tone.faint)
-                    .padding(.leading, Space.large)
+                    .padding(.leading, Space.far)
                     .frame(maxWidth: .infinity, minHeight: Extent.row, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DrawerPress())
             .accessibilityLabel(say("\(project.name) 스레드 \(lines.count - 3)개 더 보기"))
         }
         Color.clear.frame(height: Space.tight)
@@ -158,12 +191,11 @@ private struct DrawerLeaf: View {
         let bench = Bench(line.chat, in: project)
         VStack(alignment: .leading, spacing: 0) {
             Button { go(.thread(line.id)) } label: { face }
-                .buttonStyle(.plain)
+                .buttonStyle(DrawerPress())
                 .threadMenu(bench, hand)
-                .slides(line.chat.title, inset: 16, end: 10) { ThreadMenu(row: bench, plop: plop, hand: hand, apart: nil).slides }
-            if isOpen { DrawerShows(line: line).padding(.leading, 6).padding(.bottom, 10).transition(.opacity.combined(with: .offset(y: -6))) }
+                .slides(line.chat.title, inset: 0) { ThreadMenu(row: bench, plop: plop, hand: hand, apart: nil).slides }
+            if isOpen { DrawerShows(line: line).padding(.leading, Space.far + 6).padding(.bottom, 10).transition(.opacity.combined(with: .offset(y: -6))) }
         }
-        .padding(.leading, Space.large)
     }
 
     private var face: some View {
@@ -179,6 +211,7 @@ private struct DrawerLeaf: View {
             DrawerDraft(thread: line.id)
             line.chat.glance
         }
+        .padding(.leading, Space.far)
         .padding(.trailing, 14)
         .frame(minHeight: Extent.row)
         .contentShape(Rectangle())

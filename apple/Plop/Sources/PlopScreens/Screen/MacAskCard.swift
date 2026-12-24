@@ -56,8 +56,8 @@ private struct AskCard: View {
                     Text(ask.canAnswerAfar ? say("Mac 권한") : say("Mac 암호 확인")).type(.sub, .semibold)
                 }
                 .foregroundStyle(Tone.muted)
-                Text(head).type(.head).foregroundStyle(Tone.strong).contentTransition(.opacity).padding(.top, 6)
-                if let about { Text(about).type(.sub).foregroundStyle(Tone.muted).padding(.top, 3) }
+                Text(head).type(.title).foregroundStyle(Tone.strong).contentTransition(.opacity).padding(.top, 6)
+                if let about { Text(about).type(.value).foregroundStyle(Tone.muted).padding(.top, 3) }
                 window
                 buttons.padding(.top, 12)
             }
@@ -154,15 +154,15 @@ private struct AskCard: View {
     private var buttons: some View {
         HStack(spacing: 10) {
             if case .login = phase, Far.PassBox.has(plop.id), let sight {
-                GlassButton(say("Face ID 로 열기"), nil, .main, wide: true) { Task { await sight.look() } }
+                GlassButton(say("Face ID 로 열기"), nil, .main, size: .tall, wide: true) { Task { await sight.look() } }
             } else {
-                GlassButton(say("Mac 화면 전체 보기"), nil, .main, wide: true) {
+                GlassButton(say("Mac 화면 전체 보기"), nil, .main, size: .tall, wide: true) {
                     // 화면 보기는 한 번에 하나만 이어진다
                     sight?.leave(forgets: false)
                     go(.screen)
                 }
             }
-            GlassButton(say("닫기"), wide: true) {
+            GlassButton(say("닫기"), size: .tall, wide: true) {
                 sight?.leave(forgets: true)
                 close()
             }

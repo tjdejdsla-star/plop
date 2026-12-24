@@ -25,6 +25,10 @@ public nonisolated enum Novel: String, CaseIterable, Sendable {
     case screen
     /// 메모의 "찾아 온 것" 아래에 전에 담은 것을 접어 두기.
     case tips
+    /// 아이폰의 메모 하나에 비슷한 메모, plop 이 읽은 줄거리, 까닭까지 보이기.
+    case kin
+    /// 예약 카드에 지난번에 안 된 것과 지금 하는 중인 것까지 보이기.
+    case health
     /// 권한 기록에서 막힌 것을 이번만 지나가게 하기.
     case pass
     /// Mac: 사용량에 모델마다의 한도까지 보이기(아이폰에는 보인다).

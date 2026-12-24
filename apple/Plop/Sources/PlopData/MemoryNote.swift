@@ -51,3 +51,8 @@ public struct MemoryNote: Sendable, Hashable {
         self.init(row[mark.upperBound...].trimmingCharacters(in: .whitespaces), project: String(name.dropFirst().dropLast()))
     }
 }
+
+public extension Talk {
+    /// 답과 그 끝의 기억 줄. 내 말은 적은 그대로다.
+    var told: (words: String, notes: [MemoryNote]) { kind == .me ? (text, []) : MemoryNote.split(text) }
+}
