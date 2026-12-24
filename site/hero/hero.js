@@ -1,6 +1,6 @@
 /* plop hero
    The first screen is only the drop: a line falls in, the drop thinks it over, then shares it out as tasks.
-   Scrolling closes a Mac window around that same drop. More scrolling closes the window in until it is an iPhone.
+   One scroll closes a Mac window around that same drop, the next closes the window in until it is an iPhone; the page stops at each.
    One body, one drop, one list of tasks and one message box go all the way through; only their places change.
    The drop is the app's own: water.js is a copy of server/web/desktop/live.js, so it moves the same, is as clear,
    and bends what lies behind it. The screens are drawn from the Mac app and from the iPhone app 2.0.3.
@@ -60,7 +60,7 @@ let LANG=lang(),TX=T[LANG];
 
 /* ---------- look. 12u is 12 points of a device; 14~16u goes from the Mac's 14 to the iPhone's 16 as one becomes the other ---------- */
 const CSS=`
-.plh{position:relative;height:300vh;padding:0;--w-card:#fff;--w-frame:#f7f7f7;--w-tile:#e4e4e4;--w-fill:#eaeae9;--w-strong:#1a1a1a;--w-ink:#3c3c3c;--w-ink2:#5f5f5f;--w-mute:#707070;--w-faint:#a3a3a3;--w-line:#e8e8e7;--w-edge:#d5d5d4;--w-focus:#a2a2a1;--w-go:#cfcfce;--w-on:#fff;
+.plh{position:relative;padding:0;--w-card:#fff;--w-frame:#f7f7f7;--w-tile:#e4e4e4;--w-fill:#eaeae9;--w-strong:#1a1a1a;--w-ink:#3c3c3c;--w-ink2:#5f5f5f;--w-mute:#707070;--w-faint:#a3a3a3;--w-line:#e8e8e7;--w-edge:#d5d5d4;--w-focus:#a2a2a1;--w-go:#cfcfce;--w-on:#fff;
   --i-bg:#f4f4f4;--i-fill:#ebebeb;--i-fill2:#e6e6e6;--i-ink:#0b0b0b;--i-ink2:#3a3a3a;--i-mute:#646464;--i-faint:#bfbfbf;--i-line:#e2e2e2;--i-glass:#f8f8f8;--i-rim:rgba(0,0,0,.13);--i-body:#0d0d0e;--turn:#ffda42;--turnink:#1d1909}
 .plh.night{--w-card:#242424;--w-frame:#1c1c1c;--w-tile:#333;--w-fill:#2e2e2e;--w-strong:#ececec;--w-ink:#c4c4c4;--w-ink2:#a0a0a0;--w-mute:#8f8f8f;--w-faint:#666;--w-line:#2f2f2f;--w-edge:#3d3d3d;--w-focus:#6a6a6a;--w-go:#3f3f3f;--w-on:#111;
   --i-bg:#000;--i-fill:#1f1f1f;--i-fill2:#2e2e2e;--i-ink:#f2f2f2;--i-ink2:#d0d0d0;--i-mute:#a6a6a6;--i-faint:#5c5c5c;--i-line:#222;--i-glass:#202020;--i-rim:rgba(255,255,255,.16);--i-body:#1b1b1d;--turn:#ffd60a}
@@ -240,6 +240,9 @@ const CSS=`
 .plh-snd[aria-pressed=false] .x{opacity:1}
 .plh.pre .plh-snd{opacity:0}
 .plh.nar .plh-snd{right:8px}
+/* a phone's browser shows a strip of the page behind its lower bar, more than 100lvh: the next part must not peek in there */
+@media (hover:none) and (pointer:coarse){.plh{padding-bottom:72px}}
+.plh.still{height:300vh}
 .plh.still .plh-snd{display:none}
 @media (prefers-reduced-motion:reduce){.plh *{transition:none!important;animation:none!important}}
 `.replace(/(-?[\d.]+)~(-?[\d.]+)u\b/g,(_,a,b)=>`calc(var(--u)*(${a} + ${+(b-a).toFixed(3)}*var(--m)))`).replace(/(-?\d*\.?\d+)u\b/g,"calc(var(--u)*$1)");
@@ -312,8 +315,9 @@ function words(){
 }
 
 /* ---------- state ---------- */
-let vw=0,vh=0,NAV=0,rootTop=0,scrollLen=1,narrow=false,DPR=1,dprCap=2,night=false;
-let P=0,Pgoal=0,Pv=0,q1=0,q2=0,e1=0,de=0; // scroll (smoothed), how far the window has closed, how far it has become the phone, both eased
+let vw=0,vh=0,NAV=0,rootTop=0,narrow=false,DPR=1,dprCap=2,night=false;
+let P=0,Pgoal=0,Pv=0,q1=0,q2=0,e1=0,de=0; // the way from the first screen (0) over the Mac (.5) to the iPhone (1), how far the window has closed, how far it has become the phone, both eased
+let stop=0,aim=0,since=-1e9; // the screen we are at or on the way to (0, 1, 2), its place on the way, and when it was called for
 let clock=0,timers=[],waits=[],epoch=0,started=false,introA=0,rise=null,nIdea=0;
 let mx=0,my=0,mIn=false,leanX=0,leanY=0,unit=1,grey=255,grab=null;
 const G={},Wt={x:0,y:0,k:1,ex:0},Sh={},Cd={},Cm={}; // geometry; where the window's insides are; the body; the paper; the message box
@@ -364,13 +368,13 @@ function paintShade(){
   }
   shade.style.borderImage=`url(${c.toDataURL()}) ${j} ${i} / ${j/k}px ${i/k}px`;
 }
-function measure(){const r=root.getBoundingClientRect();rootTop=r.top+scrollY;scrollLen=Math.max(1,root.offsetHeight-stick.offsetHeight)}
+function measure(){rootTop=root.getBoundingClientRect().top+scrollY}
 const seats=()=>G.hs[tasks.length]||G.hs[3];
 function placeTk(){tks.forEach((e,i)=>{const s=seats()[i];if(s){e.style.left=s.x+"px";e.style.top=s.y+G.hsR+13+"px"}})}
 const wpt=(x,y)=>({x:Wt.x+x*G.s1*Wt.k,y:Wt.y+y*G.s1*Wt.k}),ppt=(x,y)=>({x:G.p2.x+(PH.b+x)*G.sp,y:G.p2.y+(PH.b+y)*G.sp});
 
-/* ---------- where things are for this much scroll ---------- */
-const A1=[.02,.4],A2=[.55,.92];
+/* ---------- where things are on the way ---------- */
+const A1=[.01,.49],A2=[.51,.99];
 function pose(){
   q1=seg(P,A1[0],A1[1]);q2=seg(P,A2[0],A2[1]);e1=smoother(q1);de=smoother(seg(q2,.04,.74));
   const s=G.s1,sp=G.sp,D=WD,w=G.w1,W=D.W*s,H=D.H*s;
@@ -480,19 +484,27 @@ function draw(){
 
 /* ---------- the story: a line arrives, falls in, is thought over and shared out; tasks come home one by one, and one of them asks ---------- */
 let tasks=[],news=[],ask=null,open=false,got;
+/* The next step of the story. Whoever comes to the Mac or the iPhone sees at once what that screen is for, a result or a question:
+   until then (rush) every step takes its short time, and the one already waiting is brought forward. "land" steps wait until the screen has arrived */
+let beat=null,rush=0;const WAY=1.05,short=ms=>rush?ms:0; // WAY: seconds from one screen to the next
+const then=(ms,quick,fn,land)=>{beat={t:clock+(short(quick)||ms)/1000,quick:clock+quick/1000,land,fn:()=>{beat=null;fn()},ep:epoch};timers.push(beat)};
+function visit(way){
+  rush=stop;if(!rush)return;if(["split","done","send"].includes(water.now()))water.V.tempo=Math.max(water.V.tempo,1.8);if(!beat||beat.ep!==epoch)return;
+  const there=clock+way+.25;beat.t=beat.land?clamp(beat.t,there,there+.3):Math.max(clock+.05,Math.min(beat.t,beat.quick));
+}
 const dot=ai=>`<i class="d" style="--c:${AI[ai][1]}"></i>`;
 const fill=(e,ai)=>e.style.setProperty("--c",AI[ai][1]);
 function typeIdea(t){
   ideaEl.className="plh-idea";ideaIn.textContent="";let i=0;
   for(const w of t.split(" ")){const g=el("","","i");for(const ch of w){const s=el("","","span");s.textContent=ch;s.style.setProperty("--i",i++);g.appendChild(s)}ideaIn.append(g," ");i++}
   void ideaEl.offsetWidth;ideaEl.classList.add("in");
-  const n=t.length,step=Math.min(38,1000/n);cmp.classList.add("has");cmpT.textContent="";
+  const n=t.length,step=Math.min(38,(short(650)||1000)/n);cmp.classList.add("has");cmpT.textContent="";
   for(let k=1;k<=n;k++)at(k*step,()=>{cmpT.textContent=t.slice(0,k);cmpT.style.transform=`translateX(${Math.min(0,cmpB.clientWidth-cmpT.offsetWidth)}px)`;water.hear(t[k-1]===" ")});
   return n*step;
 }
 function cycle(){
   if(resting()){at(600,cycle);return}
-  const idea=TX.ideas[nIdea++%TX.ideas.length];at(typeIdea(idea.t)+900,()=>send(idea));
+  const idea=TX.ideas[nIdea++%TX.ideas.length],ms=typeIdea(idea.t);then(ms+900,ms+250,()=>send(idea));
 }
 function send(idea){
   water.unhear();ideaEl.classList.add("go");cmp.classList.add("out");at(190,()=>{cmp.classList.remove("has","out");cmpT.textContent=TX.ph;cmpT.style.transform=""});
@@ -502,7 +514,7 @@ function send(idea){
     water.V.from={x:(G.w1.x+Cm.l+Math.min(90*Cm.u,(Cm.r-Cm.l)/4))/unit,y:(G.w1.y+Cm.b-Cm.h+14*Cm.u-NAV)/unit};water.play("send",{then:mine(()=>think(idea))});
   }
 }
-function think(idea){water.mood("work");sfx("think",nIdea);at(3300,()=>share(idea))}
+function think(idea){water.mood("work");sfx("think",nIdea);then(stop?2200:3300,600,()=>share(idea))}
 function deal(idea){ // its tasks, written where each screen shows them
   tasks=idea.p.map((p,i)=>({...p,i,s:i,in:idea.in,el:rows[i],r:{id:i,x:0,y:0,b:null}}));placeTk();
   for(const t of tasks){
@@ -514,31 +526,33 @@ function deal(idea){ // its tasks, written where each screen shows them
 function share(idea){
   deal(idea);carry();
   // under the big drop the seats lie side by side, so only the ways of sharing that visit each seat by itself fit there
-  water.play("split",{rows:tasks.map(t=>t.r),only:q1<.4?[0,4][nIdea%2]:undefined,then:mine(run)});
+  water.play("split",{rows:tasks.map(t=>t.r),only:q1<.4?[0,4][nIdea%2]:undefined,tempo:rush?1.5:1,then:mine(run)});
 }
 water.seat(r=>{const t=tasks.find(t=>t.r===r);if(!t||t.on)return;t.on=1;tks[t.i].classList.add("on");t.el.classList.add("on");flag("busy",true);sfx("land",t.i);
   [38,62,84].forEach((f,k)=>at(900+k*1700+t.i*350,()=>$("u",t.el).style.setProperty("--f",f+"%")))});
 function run(){
   for(const t of tasks)if(t.r&&t.r.b)t.r.b.busy=1+t.i;
   const line=[...tasks.filter(t=>!t.ask),...tasks.filter(t=>t.ask)];
-  const next=wait=>{const t=line.shift();if(!t){at(1500,cycle);return}at(wait,()=>t.ask&&q1>.3?asks(t,next):finish(t,next))};next(3000);
+  const next=(wait,quick=700)=>{if(!line.length){then(1500,300,()=>rush===2?share(TX.ideas[nIdea++%TX.ideas.length]):cycle());return}
+    then(wait,quick,()=>{const t=rush===2&&line[line.length-1].ask?line.pop():line.shift();t.ask&&q1>.3?asks(t,next):finish(t,next)},true)};next(3000,600);
 }
 function leave(t,ms){t.over=1;if(tasks.every(k=>k.over))flag("busy",false);at(ms,()=>{t.gone=q1>.5;tks[t.i].classList.remove("on");t.el.classList.remove("on")})}
 function finish(t,next){ // its drop comes home and is taken in; the result is waiting on the right
   const r={...t.r,gone:1};t.r=null;$("u",t.el).style.setProperty("--f","100%");if(tasks.every(k=>k.over||k===t))water.mood("idle");
   until(()=>!r.b,()=>{tks[t.i].classList.add("done");t.el.classList.add("done");leave(t,1200)});
-  water.play("done",{done:r,then:mine(()=>{tell(t);next(1500)})});
+  water.play("done",{done:r,tempo:rush?1.5:1,then:mine(()=>{tell(t);if(rush===1&&q1>=1)rush=0;next(1500)})});
 }
 function asks(t,next){ // it needs a word from you: on the Mac a card on the right, on the phone the yellow button
   water.dropRow(t.r);t.r=null;leave(t,0);ask=t;paintAsk();water.mood("ask");water.knock();
-  at(1900,()=>{if(q2>.9)openAsk(t,next);else at(1700,()=>{askB.classList.add("hit");at(330,()=>answer(t,next))})});
+  const where=()=>{if(stop<2)then(1700,1200,()=>{if(stop===2)return where();askB.classList.add("hit");at(330,()=>answer(t,next))},true);else if(q2>.96)openAsk(t,next);else then(150,150,where)};
+  then(1900,1200,where,true);
 }
 function openAsk(t,next){
   tap(pill);at(330,()=>{open=true;phone.classList.add("open");water.mood("idle",true);M.hide=true});
   at(2700,()=>{if(open)tap(yesB)});at(3250,()=>{shut();answer(t,next)});
 }
 function shut(fast){if(!open)return;open=false;phone.classList.remove("open");water.play("born",{tempo:fast?4:1.5})}
-function answer(t,next){ask=null;paintAsk();water.mood("idle");tell(t);at(500,()=>{if(!open)water.bow()});next(900)}
+function answer(t,next){ask=null;rush=0;paintAsk();water.mood("idle");tell(t);at(500,()=>{if(!open)water.bow()});next(900)}
 function tap(e){ // a fingertip, so it is clear that someone presses
   const a=e.getBoundingClientRect(),b=phone.getBoundingClientRect();touch.style.left=a.left+a.width*.62-b.left+"px";touch.style.top=a.top+a.height*.56-b.top+"px";
   touch.classList.remove("go");void touch.offsetWidth;touch.classList.add("go");at(210,()=>e.classList.add("hit"));at(520,()=>e.classList.remove("hit"));
@@ -549,7 +563,8 @@ function paintAsk(){
   flag("turn",!!ask);fold.classList.toggle("on",!!ask);tally();
 }
 function tally(){count.textContent=news.length+(ask?1:0)}
-function tell(t,when=TX.now){
+let nTold=0;
+function tell(t,when=TX.now){nTold++;
   const e=el("plh-fold",`<div><div class="plw-nw"><p>${dot(t.ai)}<b></b><span></span></p><p></p></div></div>`),p=$$("p",e);$("b",e).textContent=t.n;$("span",e).textContent=when;p[1].textContent=t.end;
   newsL.prepend(e);news.unshift(e);void e.offsetWidth;e.classList.add("on");
   if(news.length>4){const o=news.pop();o.classList.remove("on");at(600,()=>o.remove())}
@@ -568,7 +583,7 @@ function follow(){
 function restart(){ // the language changed: begin again in it
   clear();news.forEach(e=>e.remove());news=[];words();layout();tell(TX.old,TX.old.when);water.unhear();water.mood("idle");
   if(!started){started=true;rise=null;flag("pre",false)}
-  at(700,cycle);
+  then(700,700,cycle);
 }
 
 /* ---------- page -> styles ---------- */
@@ -621,8 +636,10 @@ function advance(real,show=true){
   if((fr++&63)===0)measure();
   if(real>.024)slow++;else if(slow>0)slow-=.25; // a display that cannot keep up gets a lighter canvas, never a stutter
   const least=devicePixelRatio>2?1.5:1;if(slow>24&&dprCap>least){dprCap=dprCap>1.5?1.5:least;slow=0;sizeGL()} // (a phone saving power runs at 30 frames too, so it stays sharp enough)
-  Pgoal=clamp((scrollY-rootTop)/scrollLen,0,1);clock+=real;follow();due();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
-  for(let n=Math.max(1,Math.ceil(real/.006)),dt=real/n;n--;){Pv+=(-256*(P-Pgoal)-32*Pv)*dt;P+=Pv*dt} // eased so wheel steps never show
+  clock+=real;follow();due();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
+  const go=real*.5/WAY;Pgoal+=clamp(aim-Pgoal,-go,go); // an even pace towards the screen that was called for; turning round or going one further on the way needs no stop
+  for(let n=Math.max(1,Math.ceil(real/.006)),dt=real/n;n--;){Pv+=(-256*(P-Pgoal)-32*Pv)*dt;P+=Pv*dt}
+  if(Pgoal===aim&&Math.abs(P-aim)<4e-4&&Math.abs(Pv)<4e-3){P=aim;Pv=0}
   const tl=mIn&&q1<.2&&!narrow&&!grab?1:0,f=Math.min(1,real*5);leanX+=(clamp((mx-G.drop.x)*.035,-12,12)*tl-leanX)*f;leanY+=(clamp((my+NAV-G.drop.y)*.035,-9,9)*tl-leanY)*f;
   let n=0;for(const t of tasks){if(t.gone)continue;t.s+=(n++-t.s)*Math.min(1,real*7)} // the line above is done: the rest move up
   pose();carry();if(open&&q2<.86)shut(true);
@@ -636,7 +653,7 @@ const scheme=matchMedia("(prefers-color-scheme: dark)");
 function theme(){const t=document.documentElement.dataset.theme;night=t?t==="dark":scheme.matches;flag("night",night);if(see)see.moved()}
 /* fewer moving things: the same three places as still pictures. Scrolling changes one for the next in a single cut */
 let spot=-1;
-const near=()=>{const p=clamp((scrollY-rootTop)/scrollLen,0,1);return p<.25?0:p<.75?.5:1};
+const near=()=>{const p=clamp((scrollY-rootTop)/Math.max(1,root.offsetHeight-stick.offsetHeight),0,1);return p<.25?0:p<.75?.5:1};
 function renderStill(){
   words();layout();P=spot=near();introA=1;pose();deal(TX.ideas[0]);ideaIn.textContent=TX.ideas[0].t;if(P<=0&&"got" in root.dataset)tasks=[];
   flag("moved",P>0);flag("busy",tasks.length>0);news.forEach(e=>e.remove());news=[];tell(TX.old,TX.old.when);
@@ -648,14 +665,14 @@ function begin(){
   theme();openGL();see=seeThrough(sea,[heroL,win,inn,phone]);
   const change=new MutationObserver(m=>{theme();if(REDUCE)renderStill();else if(lang()!==LANG)restart()});change.observe(document.documentElement,{attributes:true,attributeFilter:["lang","data-theme"]});
   if(REDUCE){flag("still",true);renderStill();addEventListener("resize",renderStill);addEventListener("scroll",()=>{if(near()!==spot)renderStill()},{passive:true});scheme.addEventListener("change",()=>{theme();renderStill()});change.observe(root,{attributes:true,attributeFilter:["data-got"]});document.fonts.ready.then(renderStill);return}
-  scheme.addEventListener("change",theme);words();layout();measure();P=Pgoal=clamp((scrollY-rootTop)/scrollLen,0,1);pose();tell(TX.old,TX.old.when);
+  scheme.addEventListener("change",theme);words();layout();if(scrollY-rootTop>vh*.5)turn(2,true);pose();tell(TX.old,TX.old.when);
   const s=mainSeat(),u=unit=s.r/62,y=(s.y-NAV)/u;held.x=s.x;held.y=s.y-NAV;
-  if(Pgoal<.03){ // the opening is the app's own: a bead forms, then wells up to size, and the words rise with it
+  if(!stop){ // the opening is the app's own: a bead forms, then wells up to size, and the words rise with it
     flag("pre",true);rise={a:0,b:0};water.still(s.x/u,y,0);
-    at(120,()=>{started=true;flag("pre",false);water.play("born");sfx("bloom");at(1300,()=>{rise=null;cycle()})});
-  }else{started=true;water.still(s.x/u,y,62);at(300,cycle)}
+    at(120,()=>{started=true;flag("pre",false);water.play("born");sfx("bloom");at(1300,()=>{rise=null});then(1300,1300,cycle)});
+  }else{started=true;water.still(s.x/u,y,62);then(300,300,cycle)}
   let rt=0;addEventListener("resize",()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{if(vw===stick.clientWidth&&vh===span()&&DPR===ratio())return;layout();pose();const s=mainSeat();held.x=s.x;held.y=s.y-NAV})});
-  hands();
+  hands();steps();
   const live=()=>{lastAct=clock};["scroll","pointermove","pointerdown","keydown","wheel","touchmove"].forEach(n=>addEventListener(n,live,{passive:true}));
   ["pointerup","keydown","click"].forEach(n=>addEventListener(n,()=>{if(!sndLive())sndOpen()},{passive:true,capture:true}));
   sndB.addEventListener("click",()=>{const on=sndLive();sndWant=!on;try{localStorage.setItem("plop.hero.sound",sndWant?"1":"0")}catch(_){}
@@ -664,13 +681,78 @@ function begin(){
   document.fonts.ready.then(()=>{layout();if(see)see.moved()});
   requestAnimationFrame(frame);
 }
+/* ---------- one screen at a time ----------
+   Scrolling down the page catches at the first screen, at the Mac and at the iPhone. One go of the wheel, the trackpad, a finger or a key plays
+   the way to the next one in its own time, however hard it was; the next go, even on the way, leads one further, and after the iPhone the page scrolls on.
+   The page itself stands still at its top meanwhile, so coming back up it stops by itself, at the iPhone. */
+function turn(i,cut){
+  if(i===stop&&!cut)return;stop=i;since=performance.now();const way=Math.abs(i/2-Pgoal)/.5*WAY;aim=i/2;
+  if(cut){P=Pgoal=aim;Pv=0}visit(cut?0:way);
+}
+function steps(){
+  const HOLD=600,LEAVE=900,top=()=>scrollY-rootTop<2,zoomed=()=>!!window.visualViewport&&visualViewport.scale>1.01,can=i=>i>=0&&i<=2;
+  let wasTop=top(),scrolled=-1e9,used=-1e9,jump=false,later=0;
+  const early=(t,i)=>t-since<(can(i)?HOLD:LEAVE);
+  addEventListener("scroll",()=>{const t=performance.now(),is=top();if(t-scrolled>200)jump=t-used>200;scrolled=t;
+    if(is&&!wasTop){since=t;if(jump)turn(0)}wasTop=is},{passive:true}); // back at the top by the page's own means (Home, the logo, a tap on the status bar): the first screen
+
+  for(const n of["wheel","touchmove","touchend"])addEventListener(n,()=>{used=performance.now()},{passive:true});
+
+  /* wheel and trackpad: what one go is has to be read from the stream, since a trackpad rolls on for a second or two after the fingers have left */
+  const W={last:-1e9,dir:0,sum:0,at:-1e9,done:false,free:false,low:0,log:[]};
+  const speed=(t,a,b)=>{let s=0;for(const l of W.log)if(l.t>t-b&&l.t<=t-a)s+=l.d;return s/(b-a)};
+  const again=t=>{ // a second push while the first still rolls: it speeds up again, or simply does not fade
+    const w=t-W.at;if(w<300)return false;
+    const v=speed(t,0,70);if(v>W.low*1.7+.25)return true;W.low=Math.min(W.low,v);
+    const n=speed(t,0,200);return w>1100&&n>.4&&n>.8*speed(t,200,600);
+  };
+  const mark=t=>{W.at=t;W.low=1e9};
+  const wheel=e=>{
+    if(e.ctrlKey||zoomed())return;const y=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),d=Math.abs(y);if(!y||Math.abs(e.deltaX)>d)return;
+    const t=e.timeStamp,dir=y>0?1:-1,stay=()=>{if(e.cancelable)e.preventDefault()};
+    const pause=t-W.last>160;if(!pause&&dir!==W.dir&&d<4){if(!W.free)stay();return} // fingers that lift may twitch back
+    const fresh=pause||dir!==W.dir;W.last=t;W.dir=dir;if(fresh)W.log=[];W.log.push({t,d});while(W.log[0].t<t-600)W.log.shift();
+    if(!top()){W.free=true;mark(t);return}
+    if(fresh||(W.done||W.free)&&again(t)){W.sum=0;W.done=false;W.free=t-scrolled<200;if(W.free)mark(t)} // what has just scrolled the page to its top is spent there
+    if(W.free)return;
+    const i=stop+dir;if(W.done){stay();return}
+    if(early(t,i)){W.sum+=d;stay();return}
+    if(!can(i)){W.free=true;mark(t);return}
+    stay();W.sum+=d;if(W.sum>=16){W.done=true;mark(t);turn(i)}
+  };
+  for(const e of[stick,document.querySelector("nav")])if(e)e.addEventListener("wheel",wheel,{passive:false});
+
+  /* a finger: one swipe, one screen */
+  let F=null;
+  stick.addEventListener("touchstart",e=>{F=e.touches.length===1&&!zoomed()?{x:e.touches[0].clientX,y:e.touches[0].clientY,mine:null}:null},{passive:true});
+  stick.addEventListener("touchmove",e=>{
+    const t=performance.now();if(!F||F.mine===false)return;if(e.touches.length>1){F.mine=false;return}
+    const x=e.touches[0].clientX-F.x,y=F.y-e.touches[0].clientY,d=Math.abs(y);
+    if(F.mine===null){if(d<2&&Math.abs(x)<2)return;F.dir=y>0?1:-1;const i=stop+F.dir;F.mine=top()&&e.cancelable&&d>=Math.abs(x)&&(can(i)||F.dir>0&&early(t,i));if(!F.mine)return}
+    if(e.cancelable)e.preventDefault();if(F.done||y*F.dir<12)return;
+    F.done=true;const i=stop+F.dir;if(!can(i))return;if(early(t,i)){later=F.dir;setTimeout(()=>{if(later&&can(stop+later))turn(stop+later);later=0},HOLD-(t-since))}else turn(i);
+  },{passive:false});
+  const lift=()=>{F=null};stick.addEventListener("touchend",lift,{passive:true});stick.addEventListener("touchcancel",lift,{passive:true});
+
+  /* keys that would scroll the page */
+  addEventListener("keydown",e=>{
+    if(e.defaultPrevented||e.altKey||e.ctrlKey)return;const k=e.key,o=e.target;
+    if(k==="Home"||k==="ArrowUp"&&e.metaKey){if(top())turn(0);return}
+    if(e.metaKey||o.closest&&o.closest("input,textarea,select,[contenteditable],[role=menu]")||k===" "&&o.closest&&o.closest("button,summary"))return;
+    const dir=k==="ArrowDown"||k==="PageDown"||k===" "&&!e.shiftKey?1:k==="ArrowUp"||k==="PageUp"||k===" "&&e.shiftKey?-1:0;if(!dir)return;
+    const t=used=performance.now(),i=stop+dir;if(!top())return;
+    if(can(i)){e.preventDefault();if(t-since>(e.repeat?1100:250))turn(i)}else if(dir>0&&t-since<LEAVE)e.preventDefault();
+  });
+  document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest('a[href="#top"]')&&top())turn(0)});
+}
 /* a press on the drop pinches one or two small ones off, a mouse can pull it along, and a press beside it sends a small one over: all as in the app */
 function hands(){
   const where=e=>{const r=sea.getBoundingClientRect();return[(e.clientX-r.left)/unit,(e.clientY-r.top)/unit]},on=(x,y)=>!M.hide&&Math.hypot(x-M.x,y-M.y)<M.r+10/unit;
   stick.addEventListener("pointermove",e=>{
     const[x,y]=where(e);mx=x*unit;my=y*unit;mIn=e.pointerType==="mouse";
     if(!grab){stick.style.cursor=mIn&&on(x,y)&&!e.target.closest("a,button")?"grab":"";return}
-    if(!grab.mouse)return;if(Math.hypot(x-grab.x,y-grab.y)*unit>5)grab.go=1;if(!grab.go)return;
+    if(!grab.mouse){if(!grab.far&&Math.hypot(x-grab.x,y-grab.y)*unit>14){grab=null;water.release()}return} // a finger that moves on is a swipe, not a press
+    if(Math.hypot(x-grab.x,y-grab.y)*unit>5)grab.go=1;if(!grab.go)return;
     const h=water.V.home,V=water.V.box,g=44;water.drag(clamp(h.x+x-grab.x,V.l+g,V.r-g)-h.x,clamp(h.y+y-grab.y,V.t+g,V.b-g)-h.y);
   },{passive:true});
   stick.addEventListener("pointerleave",()=>{mIn=false},{passive:true});
@@ -683,6 +765,6 @@ function hands(){
     if(g.far){if(tap)water.toward(x,y);return}water.release();if(tap){water.tap(g.u,g.v);sfx("poke")}};
   stick.addEventListener("pointerup",free,{passive:true});stick.addEventListener("pointercancel",free,{passive:true});
 }
-window.plopHero={water,get state(){return{P,q1,q2,clock,now:water.now(),tasks:tasks.length,ask:!!ask,open,r:M.r*unit,unit}},manual(v){manual=!!v},tick(ms){for(let n=Math.max(1,Math.round(ms*.12));n--;)advance(1/120,!n)}};
+window.plopHero={water,get state(){return{stop,P,q1,q2,rush,news:news.length,got:nTold,clock,now:water.now(),tasks:tasks.length,ask:!!ask,open,r:M.r*unit,unit}},manual(v){manual=!!v},go(p,cut){turn(Math.round(p*2),cut);if(cut)aim=P=Pgoal=p},tick(ms){for(let n=Math.max(1,Math.round(ms*.12));n--;)advance(1/120,!n)}};
 begin();
 })();
