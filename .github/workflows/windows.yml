@@ -77,7 +77,7 @@ jobs:
           key: release
           cache-on-failure: true
       - name: Build
-        run: cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
+        run: cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli --bin plop-core
       - name: Make the installer
         shell: pwsh
         run: |
@@ -103,10 +103,13 @@ jobs:
           $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           & $nsis /V2 "/DVERSION=$next" "/DEXE=..\next\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=..\next\plop-$next-setup.exe" installer\plop.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\release\plop-core.exe next   # the other computer in check/shell/8-computers.ps1
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: check-next-version
-          path: windows/next/plop-*-setup.exe
+          path: |
+            windows/next/plop-*-setup.exe
+            windows/next/plop-core.exe
           if-no-files-found: error
           retention-days: 3
       # Virus scanners guess about installers that nobody signed. Hear it here first, not from the person who downloads one.
@@ -254,7 +257,7 @@ jobs:
           path: windows/next
       - name: Press everything around the window
         shell: pwsh
-        run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round ${{ matrix.round }} -Area '${{ matrix.part.area }}' -Out "$env:RUNNER_TEMP\press"
+        run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Core next\plop-core.exe -Round ${{ matrix.round }} -Area '${{ matrix.part.area }}' -Out "$env:RUNNER_TEMP\press"
       - name: Show the pictures in the log too
         if: always() && (matrix.round == 1 || failure())
         shell: pwsh

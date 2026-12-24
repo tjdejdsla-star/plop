@@ -1,6 +1,7 @@
 # 다른 컴퓨터의 plop 을 쓸 때 창 바깥에서 바뀌는 것: 트레이 메뉴, 창 위의 띠, 알림, 한 줄 창, 다시 열 때.
-# 다른 컴퓨터는 이 기계에 자료를 따로 두고 켠 plop 이고, 사이의 중계는 흉내다(phone.py). 창 안의 화면은 areas/computers.mjs 가 본다.
+# 다른 컴퓨터는 이 기계에 자료를 따로 두고 창과 트레이 없이 켠 몸통(-Core)이고, 사이의 중계는 흉내다(phone.py). 창 안의 화면은 areas/computers.mjs 가 본다.
 Area 'computers' '다른 컴퓨터의 plop'
+if (-not $Core) { Cannot '다른 컴퓨터의 plop 쓰기' '다른 컴퓨터 노릇을 할 plop-core.exe 를 받지 못했어요(-Core)'; return }
 python -m pip install --quiet --disable-pip-version-check cryptography
 $far, $relay = 'http://127.0.0.1:8841', 'http://127.0.0.1:8842'
 $link = @{ relay = $relay; lan = $false; bonjour = $false }
@@ -13,16 +14,13 @@ $mail = [Diagnostics.Process]::Start($mail)
 function Ask-Far($path) { Invoke-RestMethod "$far$path" -TimeoutSec 20 }
 function Tell-Far($path, $body) { $url = $far; Tell-Plop $path $body }
 function Far-Threads { @((Ask-Far '/threads').threads) }
-# 집 컴퓨터를 켠다. 자료의 자리와 문만 다른 같은 plop 이다
+# 집 컴퓨터를 켠다. 창까지 있는 plop 을 하나 더 켜면 트레이 그림과 알림이 어느 쪽 것인지 가릴 수 없다
 function Start-Far {
     $env:PLOP_DATA, $env:PLOP_SERVER_PORT, $env:PLOP_WORK_DIR = "$kept\data", '8841', "$kept\work"
-    try { Start-Process $exe '--tray' } finally { $env:PLOP_DATA, $env:PLOP_SERVER_PORT, $env:PLOP_WORK_DIR = $null, $null, $null }
+    try { $script:home_ = Start-Process $Core -PassThru -WindowStyle Hidden } finally { $env:PLOP_DATA, $env:PLOP_SERVER_PORT, $env:PLOP_WORK_DIR = $null, $null, $null }
     $null = Until { try { Ask-Far '/health' } catch { } } '집 컴퓨터의 plop 이 켜지지 않아요' 40
 }
-function Stop-Far {
-    $env:PLOP_DATA = "$kept\data"
-    try { Start-Process $exe '--quit' -Wait } finally { $env:PLOP_DATA = $null }
-}
+function Stop-Far { if ($home_ -and -not $home_.HasExited) { $home_.Kill($true); $home_.WaitForExit() } }
 function Back-Button { [Win]::Inner((Window), '이 PC 로 돌아가기') }
 function At-Home { [Win]::Title((Window)) -eq 'plop · 집 PC' -and (Shown (Back-Button)) }
 function At-Here { [Win]::Title((Window)) -eq 'plop' -and -not (Shown (Back-Button)) }

@@ -35,9 +35,9 @@ Check '거절을 누르면: AI 에게 안 된다고 전해져 하지 않고 끝�
 }
 Check '허용 알림의 글을 누르면: 창이 열리고 그 물음이 보임' {
     $t = Give '사진 정리하는 도구 하나 설치해 줘' 'me'
-    Press-Notice '사진 크기를 한 번에|winget install'
+    Press-Notice '프로그램을 설치해도'
     $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 30
-    $null = Until { (Words (Window)) -match 'winget install|사진 크기를 한 번에' } '창에 그 물음이 보이지 않아요' 30
+    $null = Until { (Words (Window)) -match '프로그램을 설치해도' } '창에 그 물음이 보이지 않아요' 30
     $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $true }
     $null = Phase $t.id 'new'
     Close-Window
@@ -53,8 +53,8 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
     $add, $drop = (Give '사진 정리하는 도구 하나 설치해 줘' 'me'), (Give '안 쓰는 도구를 지워 줘' 'me')
     $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 60   # 앞의 알림을 x 로 닫은 뒤에는 윈도우가 다음 것을 30초쯤 늦게 띄우기도 한다
     Start-Sleep -Milliseconds 900
-    $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
-    $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
+    $said, $yes = (Notice-With '프로그램을 설치해도|명령을 실행해도').Current.Name, (Notice-With '^허용$')
+    $mine, $other = if ($said -match '설치') { $add, $drop } else { $drop, $add }
     Click-Part ([IntPtr]::Zero) $yes
     Step-Aside
     $null = Phase $mine.id 'new'

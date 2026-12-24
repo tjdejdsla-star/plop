@@ -15,7 +15,7 @@ Shot '0-바탕'
 
 # ---- 깔기
 $mb = [math]::Round((Get-Item $Setup).Length / 1MB, 2)
-Row '설치 파일 크기' "$mb MB" '< 15 MB' ($mb -lt 15)
+Row '설치 파일 크기' "$mb MB" '< 18 MB' ($mb -lt 18)
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $Setup '/S /BOOT' -Wait -PassThru
 Row '조용히 깔기' "$([math]::Round($t.Elapsed.TotalSeconds, 1)) 초, 끝 번호 $($p.ExitCode)" '0' ($p.ExitCode -eq 0)

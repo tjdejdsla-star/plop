@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$Setup,
     [string]$Next = '',
+    [string]$Core = '',
     [int]$Round = 1,
     [string]$Area = '',
     [string]$Out = 'shell'
@@ -12,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 $null = New-Item -ItemType Directory -Force $Out
 $Out = (Resolve-Path $Out).Path
 $Setup = (Resolve-Path $Setup).Path
+if ($Core) { $Core = (Resolve-Path $Core).Path }
 . "$PSScriptRoot\..\installer\lib.ps1"
 . "$PSScriptRoot\..\installer\notice.ps1"
 . "$PSScriptRoot\hand.ps1"
