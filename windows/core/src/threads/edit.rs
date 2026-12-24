@@ -127,7 +127,7 @@ fn r_later(app: &A, rq: &Rq) -> Res {
     }
     s.x("UPDATE threads SET later_until=? WHERE id=?", (until, id));
     s.changed();
-    let say = until.map_or("다시 내 차례에 올렸어요.".into(), |t| format!("{}에 다시 보여 드릴게요.", super::inbox::when(t)));
+    let say = until.map_or("다시 내 차례에 올렸어요.".into(), |t| format!("{}에 다시 보여 드릴게요.", crate::schedule::when::say::time(t, now())));
     Ok(json!({"ok": true, "later": until, "say": say}).into())
 }
 

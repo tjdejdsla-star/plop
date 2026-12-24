@@ -222,6 +222,7 @@ struct LineRow: View {
                 sign.frame(width: 14, height: 18)
                 Text(line.text).type(.plain, isHeld ? .semibold : .regular).foregroundStyle(isHeld ? Tone.strong : CardInk.mute)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if line.acts.count == 1 {
                     GlassButton(line.acts[0].label) { press(line.acts[0]) }.fixedSize()

@@ -20,8 +20,10 @@ pub(super) struct Home(pub PathBuf);
 impl Home {
     /// 작업 폴더 밖에 커밋 하나가 든 저장소를 만든다.
     pub fn new(files: &[(&str, &str)]) -> Home {
-        let home = Home(conf::data().join("projects").join("app"));
-        fs::create_dir_all(&home.0).unwrap();
+        let at = conf::data().join("projects").join("app");
+        fs::create_dir_all(&at).unwrap();
+        // Mac 의 임시 폴더는 이어진 이름이고 Git 은 진짜 이름을 말한다. 윈도우에서는 진짜 이름의 앞에 글자가 더 붙어 그대로 둔다
+        let home = Home(if cfg!(unix) { fs::canonicalize(&at).unwrap() } else { at });
         home.git(&["init", "-q", "-b", "main"]);
         home.git(&["config", "user.name", "kim"]);
         home.git(&["config", "user.email", "kim@example.com"]);

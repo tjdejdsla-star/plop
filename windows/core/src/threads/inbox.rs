@@ -15,7 +15,7 @@ const NEWS_MAX: usize = 30;
 const NEWS: &str = "flow_news";
 const NEWS_KEEP: usize = 60;
 
-pub fn when(at: f64) -> String {
+fn when(at: f64) -> String {
     fmt("%Y-%m-%d %H:%M", at)
 }
 
