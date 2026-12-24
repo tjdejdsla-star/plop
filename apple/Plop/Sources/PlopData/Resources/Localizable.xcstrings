@@ -631,6 +631,16 @@
         }
       }
     },
+    "명령 하나": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One command"
+          }
+        }
+      }
+    },
     "모두": {
       "localizations": {
         "en": {

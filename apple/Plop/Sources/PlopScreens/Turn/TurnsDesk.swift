@@ -63,6 +63,7 @@ struct DeskTurns: View {
             ForEach(turns) { turn in
                 TurnCard(turn)
                     .environment(\.isFirstTurn, turn.id == front?.id)
+                    .environment(\.explainsTurn, turn.id == turns.first(where: \.need.hasThree)?.id)
                     .overlay {
                         if turn.thread != nil, turn.thread == chosen {
                             RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Tone.faint).allowsHitTesting(false)
@@ -118,7 +119,7 @@ struct DeskFresh: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
-    @State private var later = false
+    @State private var isPicking = false
 
     var body: some View {
         DeskThreadRow(
@@ -127,18 +128,20 @@ struct DeskFresh: View {
             chosen: isTight && result.chat != nil && here?.thread == result.chat?.id, press: show
         )
         .heldMenu { menu }
-        .popup($later) { LaterMenu { date in if let id = result.chat?.id { plop.later(thread: id, until: date) } } }
+        .modifier(DayWindow(isOpen: $isPicking, choose: later))
         .accessibilityHint(say("새 결과"))
     }
 
     private var menu: [[MenuItem]] {
         var items = [MenuItem(say("본 것으로"), .check) { plop.seen(result) }]
         if let job = result.job { items.append(MenuItem(say("결과 크게 보기"), .widen) { go(.result(job)) }) }
-        if result.chat != nil { items.append(MenuItem(say("나중에 보기"), .history) { later = true }) }
+        if result.chat != nil { items.append(MenuItem(say("나중에 보기"), .history, under: ThreadLines.times(later) { isPicking = true })) }
         let older = result.older.map { old in MenuItem(old.title, .file, sub: old.at.map { Moment.ago($0) }) { go(.result(old.id)) } }
         let all = MenuItem(say("모두 읽음"), .check) { plop.work.inbox.value?.results.forEach(plop.seen) }
         return older.isEmpty ? [items, [all]] : [items, older, [all]]
     }
+
+    private func later(_ date: Date) { if let id = result.chat?.id { plop.later(thread: id, until: date) } }
 
     private func show() {
         if let thread = result.chat?.id { go(.thread(thread)) } else if let job = result.job { go(.result(job)) }

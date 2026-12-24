@@ -21,7 +21,6 @@ struct WebStage: View {
         GeometryReader { space in
             WebFrame(html: Self.frame(media, wide: isWide && space.size.width < 1024 ? space.size.width / 1024 : nil, on: device.map { ($0, space.size.width / $0.width) }), gate: plop.media.gate) { open($0) }
         }
-        .ignoresSafeArea(edges: .bottom)
         .id(media)
     }
 

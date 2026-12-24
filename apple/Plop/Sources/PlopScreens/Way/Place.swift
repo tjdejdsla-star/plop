@@ -20,6 +20,8 @@ public nonisolated enum Place: Hashable, Sendable {
     case newThread(project: String? = nil)
     /// 일 하나를 펼친 것: 단계, 과정, 쓴 양, 기록.
     case job(Int)
+    /// 그 일을 누가, 얼마나 공들여 할지. `again` 이면 처음부터 다시 맡긴다.
+    case seat(Int, again: Bool = false)
     /// 그 일의 결과 한 장.
     case result(Int)
     /// 그 일이 바꾼 것과 합치기, 올리기.
@@ -30,8 +32,12 @@ public nonisolated enum Place: Hashable, Sendable {
     case pull(Int)
     /// 그 일의 가지와 커밋.
     case branch(Int)
+    /// 고르고 있는 시안을 화면 가득.
+    case drafts(Int)
     /// 결과 파일 하나를 크게.
     case show(Show)
+    /// 말 하나의 글자를 짚어 고르기.
+    case words(String)
     case projects
     /// 프로젝트 방. 둘째 값이 있으면 그 방의 그 자리부터.
     case room(String, Part? = nil)
@@ -92,7 +98,7 @@ public nonisolated enum Place: Hashable, Sendable {
 nonisolated extension Place {
     public static let scheme = "plop"
 
-    /// 밖에서 부를 수 없는 자리(결과 파일)는 nil.
+    /// 밖에서 부를 수 없는 자리(결과 파일, 고르던 말)는 nil.
     public var url: URL? { path.flatMap { URL(string: "\(Self.scheme)://\($0)") } }
 
     public init?(_ url: URL) {
@@ -116,7 +122,9 @@ nonisolated extension Place {
         case "thread":
             if let number { self = .thread(number, at: asked) } else if rest == "new" { self = .newThread(project: asked) } else { return nil }
         case "job": guard let number else { return nil }; self = .job(number)
+        case "seat": guard let number else { return nil }; self = .seat(number, again: asked == "1")
         case "result": guard let number else { return nil }; self = .result(number)
+        case "drafts": guard let number else { return nil }; self = .drafts(number)
         case "changes": guard let number else { return nil }; self = .changes(number)
         case "clash": guard let number else { return nil }; self = .clash(number)
         case "pull": guard let number else { return nil }; self = .pull(number)
@@ -153,7 +161,9 @@ nonisolated extension Place {
         case .thread(let id, let at): "thread/\(id)" + Self.asking("at", at)
         case .newThread(let project): "thread/new" + Self.asking("project", project)
         case .job(let id): "job/\(id)"
+        case .seat(let id, let again): "seat/\(id)" + (again ? "?again=1" : "")
         case .result(let id): "result/\(id)"
+        case .drafts(let id): "drafts/\(id)"
         case .changes(let id): "changes/\(id)"
         case .clash(let id): "clash/\(id)"
         case .pull(let id): "pull/\(id)"
@@ -172,7 +182,7 @@ nonisolated extension Place {
         case .watch(let id): "watch/" + Self.safe(id)
         case .memory(let id): "memory" + (id.map { "/" + Self.safe($0) } ?? "")
         case .settings(let page, let at): (page.map { "settings/\($0.rawValue)" } ?? "settings") + Self.asking("at", at)
-        case .show: nil
+        case .show, .words: nil
         default: Self.plain.first { $0.value == self }?.key
         }
     }

@@ -69,6 +69,12 @@ public nonisolated enum Attach {
         return Attached(id: UUID(), file: Line.Attachment(name: "\(short).jpg", type: "image/jpeg", data: less), thumb: thumb)
     }
 
+    /// 붙인 그림의 작은 모습.
+    public static func thumb(_ file: Line.Attachment) -> Data? {
+        guard file.type.hasPrefix("image/"), let source = CGImageSourceCreateWithData(file.data as CFData, nil) else { return nil }
+        return shrink(source, to: 160)
+    }
+
     private static func longest(_ source: CGImageSource) -> Int {
         let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         return max(facts?[kCGImagePropertyPixelWidth] as? Int ?? 0, facts?[kCGImagePropertyPixelHeight] as? Int ?? 0)

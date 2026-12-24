@@ -61,7 +61,7 @@ struct MemoDesk: View {
     }
 
     /// 메뉴 옆에 띄울 판. 고치기는 판이 아니라 그 자리에서 한다.
-    private var panel: Hand.Deed? { hand.deed(on: id).flatMap { $0 == .note ? nil : $0 } }
+    private var panel: ThreadDeed.Kind? { hand.deed(on: id).flatMap { $0 == .note ? nil : $0 } }
 
     private func menu(_ memo: Memo) -> [[MenuItem]] {
         let ask = isAsking

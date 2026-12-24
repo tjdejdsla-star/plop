@@ -12,6 +12,8 @@ struct TalkLine: View {
     let reading: Reading
     /// 찾아온 그 줄. 잠깐 밝아졌다 돌아온다.
     let isMarked: Bool
+    /// plop 의 답에 이어진 걸음.
+    var isBent = false
 
     var body: some View {
         content
@@ -25,9 +27,10 @@ struct TalkLine: View {
         case .day: EmptyView()
         case .said(let said) where said.isMine: MyBubble(said: said, id: item.id, chat: chat, plop: plop)
         case .said(let said) where said.isNote: NoteLine(words: said.text)
+        case .said(let said) where said.movedTo != nil: MovedCard(said: said)
         case .said(let said): PlopBubble(said: said, id: item.id, chat: chat, plop: plop, reading: reading)
         case .work(let work): GoingCard(work, plop: plop)
-        case .step(let run): GoingCard(run, need: chat.chat?.need.flatMap { $0.job == run.job ? $0 : nil }, plop: plop)
+        case .step(let run): GoingCard(run, need: chat.chat?.need.flatMap { $0.job == run.job ? $0 : nil }, isBent: isBent, plop: plop)
         case .result(let finish): ResultCard(finish, in: chat.id)
         case .answered(let given): AnsweredLine(given: given)
         case .moved(let to, let title, _): MovedLine(to: to, title: title)
@@ -73,19 +76,38 @@ extension View {
 struct TimedItem: Identifiable {
     let item: Item
     let time: String?
+    /// plop 의 답 바로 뒤에 이어진 걸음인지. 그 사이에 다른 것이 없을 때만이다.
+    var isBent = false
     var id: String { item.id }
 
-    static func list(_ items: [Item]) -> [TimedItem] {
+    /// 생각하는 물방울은 하나만 둔다. `isAwaiting` 이면 맨 아래에 이미 하나 있다.
+    static func list(_ items: [Item], isAwaiting: Bool = false) -> [TimedItem] {
         var days = DayLine()
-        var last: Date?
+        var last: Date?, isAfter = false
+        let shown = isAwaiting ? nil : items.last(where: \.isThinking)?.id
         return items.compactMap { item in
             if case .day = item { return nil }
-            guard let at = item.at else { return TimedItem(item: item, time: nil) }
+            if item.isThinking, item.id != shown { return nil }
+            let isBent = if case .step = item { isAfter } else { false }
+            isAfter = switch item {
+            case .said(let said): !said.isMine
+            case .step: isAfter
+            default: false
+            }
+            guard let at = item.at else { return TimedItem(item: item, time: nil, isBent: isBent) }
             let isNewDay = days.turn(to: at) != nil
             let isApart = last.map { at.timeIntervalSince($0) >= 3600 || (isNewDay && at > $0) } ?? true
             last = max(last ?? at, at)
-            return TimedItem(item: item, time: isApart ? Moment.mark(at) : nil)
+            return TimedItem(item: item, time: isApart ? Moment.mark(at) : nil, isBent: isBent)
         }
+    }
+}
+
+private extension Item {
+    /// 아직 한 글자도 오지 않은 답.
+    var isThinking: Bool {
+        guard case .said(let said) = self else { return false }
+        return !said.isMine && !said.isDone && said.text.isEmpty && said.media.isEmpty && said.movedTo == nil
     }
 }
 
@@ -150,6 +172,38 @@ private struct NoteLine: View {
     var body: some View {
         Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).padding(.leading, 6).padding(.vertical, -2)
     }
+}
+
+/// 부탁을 다른 스레드에 이어 두었다는 답. 누르면 그 스레드로 간다.
+struct MovedCard: View {
+    let said: Item.Said
+    @Environment(\.go) private var go
+
+    var body: some View {
+        Button { said.movedTo.map { go(.thread($0)) } } label: {
+            HStack(spacing: 12) {
+                Glyph(.move, 13, .semibold).foregroundStyle(Tone.faint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(words).type(.value).foregroundStyle(Tone.muted).lineLimit(2)
+                    if !place.isEmpty { Text(place).type(.sub).foregroundStyle(Tone.faint).lineLimit(1) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Glyph(.next, 12, .semibold).foregroundStyle(Tone.trace)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(Tone.card, in: .bubble)
+            .overlay { Bubble().strokeBorder(Tone.line, lineWidth: 1) }
+            .contentShape(.bubble)
+        }
+        .buttonStyle(DimStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(say("그 스레드를 열어요"))
+    }
+
+    private var words: String { said.text.isEmpty ? say("이 부탁은 ‘\(said.movedProject ?? say("그 밖의 일"))’ 쪽으로 옮겨 처리해요.") : said.text }
+    private var place: String { [said.movedProject, said.movedTitle].compactMap(\.self).joined(separator: " · ") }
 }
 
 /// 다른 스레드로 옮긴 자리. 누르면 그리로 간다.

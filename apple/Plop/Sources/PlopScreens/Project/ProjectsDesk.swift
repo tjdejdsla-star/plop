@@ -161,19 +161,12 @@ private struct ProjectSheet: View {
 private struct SheetLine: View {
     let row: Bench
     let hand: Hand
-    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @Environment(\.apart) private var apart
 
     var body: some View {
-        if hand.deed(on: row.id) == .rename {
-            RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }.padding(.horizontal, 14)
-        } else {
-            Button { go(.thread(row.id)) } label: { face }
-                .buttonStyle(DeskStyle(radius: 14, ink: Tone.text))
-                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
-                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
-        }
+        Button { go(.thread(row.id)) } label: { face }
+            .buttonStyle(DeskStyle(radius: 14, ink: Tone.text))
+            .threadMenu(row, hand)
     }
 
     private var face: some View {

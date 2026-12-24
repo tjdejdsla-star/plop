@@ -15,6 +15,14 @@ public nonisolated enum Target: Hashable, Sendable {
     case memo(Int)
 }
 
+extension Plop {
+    /// 어느 일에 대한 말을 쓰는 칸에 적어 넣는다. 스레드에서 한 일이면 그 스레드의 칸이다.
+    public func jot(_ words: String, about job: Int) {
+        let thread = work.page(job: job).value?.thread
+        pens[thread.map(Target.thread) ?? .job(job)].put(words)
+    }
+}
+
 /// 쓰는 칸들에 든 것. 화면이 사라져도 쓰던 것은 남고, 다른 화면이 글을 넣어 줄 수 있다.
 ///
 ///     plop.pens[.thread(12)].put("사진을 더 밝게 해 줘")   // 글을 넣고 커서를 둔다
@@ -92,6 +100,16 @@ public nonisolated struct Branching: Hashable, Sendable {
         guard !line.isEmpty else { return }
         cited = line.count > 90 ? line.prefix(88) + "…" : line
         isTyping = true
+    }
+
+    /// 보내지 못한 말을 쓰는 칸으로 되돌린다. 쓰던 것이 있으면 섞지 않고 그대로 둔다.
+    public func restore(_ line: Line) -> Bool {
+        isTyping = true
+        guard isEmpty else { return false }
+        (cited, text) = Item.Said.parts(line.text)
+        files = line.files.map { Attached(id: UUID(), file: $0, thumb: Attach.thumb($0)) }
+        (mode, folder, level) = (line.mode, line.folder, line.level.flatMap(Level.init))
+        return true
     }
 
     // MARK: 붙이기

@@ -15,6 +15,8 @@ extension Plop {
                 if let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .done { rows[i].phase = .fresh }
             },
             work.inbox.cover { _ in })
+        // 목록 밖에서 누르면 달라지는 것이 보이지 않는다
+        remark(say("안 읽음으로 했어요"))
     }
 
     /// 이 말부터 다시 말하기. 그 뒤의 것은 보관한 스레드로 옮겨 두고, 쓰는 칸에 다시 넣을 말을 돌려준다.

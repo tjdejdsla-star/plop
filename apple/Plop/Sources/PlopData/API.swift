@@ -169,6 +169,8 @@ public struct JobPage: Readable {
     /// 결과 글 그대로(마크다운).
     public var result: String?
     public var notes: [Note]
+    /// 쓴 양을 적은 줄들. 끝난 일에만 있다.
+    public var spent: [String]
     public var process: Process?
     public var shows: [Show]
     public var next: [Next]
@@ -185,6 +187,7 @@ public struct JobPage: Readable {
         notes = json["notes"].list.enumerated().compactMap { i, n in
             n["t"].line.map { Note(id: i, text: $0, at: n["at"].date, step: n["step"].int) }
         }
+        spent = json["meter"]["lines"].list.compactMap(\.line)
         process = json["process"].one()
         shows = json["show"].all()
         next = json["next"].all()

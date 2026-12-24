@@ -8,7 +8,7 @@
     "되돌리기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Undo" } } } },
     "뒤로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } } } },
     "메뉴" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Menu" } } } },
-    "새 말" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "New messages" } } } },
+    "최신 대화로 이동" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Go to the latest" } } } },
     "맨 아래로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Scroll to bottom" } } } },
     "불러오는 중" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading" } } } },
     "새 결과" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "New result" } } } },

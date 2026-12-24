@@ -10,6 +10,8 @@ struct PictureStage: View {
     let isPointing: Bool
     /// 그림 둘레에 비워 두는 만큼. 이미 틀에 담겼으면 비우지 않는다.
     var margin = Space.large
+    /// 그림만 남기고 위아래 단추를 감췄는지.
+    @Binding var isBare: Bool
     let pointed: (UnitPoint) -> Void
 
     private var index: Int { shows.firstIndex { $0.id == (turned ?? first).id } ?? 0 }
@@ -23,7 +25,7 @@ struct PictureStage: View {
                             if show.kind == .pair, let before = show.before, let after = show.after {
                                 PairStage(before: before, after: after)
                             } else if let media = show.media ?? show.after ?? show.thumb {
-                                ZoomPicture(media: media, name: show.title, isPointing: isPointing, margin: margin, pointed: pointed)
+                                ZoomPicture(media: media, name: show.title, isPointing: isPointing, margin: margin, isBare: $isBare, pointed: pointed)
                             }
                         }
                         .containerRelativeFrame([.horizontal, .vertical])
@@ -36,8 +38,8 @@ struct PictureStage: View {
             .scrollPosition(id: Binding { (turned ?? first).id } set: { id in turned = shows.first { $0.id == id } ?? turned })
             .scrollIndicators(.never)
             .scrollDisabled(shows.count < 2)
-            if shows.count > 1 { steps }
         }
+        .overlay(alignment: .bottom) { if shows.count > 1, !isBare { steps.transition(.opacity) } }
         .focusable(shows.count > 1)
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { move(-1) }
@@ -66,6 +68,7 @@ private struct ZoomPicture: View {
     let name: String
     let isPointing: Bool
     let margin: CGFloat
+    @Binding var isBare: Bool
     let pointed: (UnitPoint) -> Void
     @Environment(\.photos) private var photos
     @State private var picture: CGImage?
@@ -91,27 +94,54 @@ private struct ZoomPicture: View {
                         .accessibilityLabel(name)
                         .accessibilityAddTraits(.isImage)
                 } else if missing {
-                    Blank(say("그림을 가져오지 못했어요"), .photo)
+                    Blank(say("사진을 열지 못했어요."), .photo) { GlassButton(say("다시 해 보기"), .retry) { Task { await load() } } }
                 } else {
-                    Skeleton(height: 200, radius: Round.large).frame(maxWidth: 320)
+                    Opening()
                 }
             }
             .frame(width: space.size.width, height: space.size.height)
             .contentShape(Rectangle())
+            .onTapGesture { if !isPointing { withAnimation(.easeOut(duration: 0.22)) { isBare.toggle() } } }
             .simultaneousGesture(pinch(space.size))
         }
         .clipped()
-        .task(id: media) {
-            picture = await photos.image(media.path, pixels: 3072)
-            missing = picture == nil
+        .overlay(alignment: .bottom) { if isMac, picture != nil { tools } }
+        .task(id: media) { await load() }
+    }
+
+    private func load() async {
+        missing = false
+        picture = await photos.image(media.path, pixels: 3072)
+        missing = picture == nil
+    }
+
+    /// 마우스로 키우고 줄이는 단추.
+    private var tools: some View {
+        HStack(spacing: 4) {
+            Button { zoom(1 / 1.4) } label: { Image(systemName: "minus").frame(width: 32, height: 34).contentShape(Rectangle()) }
+                .disabled(scale <= 1).accessibilityLabel(say("축소"))
+            Button(say("화면 맞춤")) { zoom(0) }.type(13, .medium)
+            Button { zoom(1.4) } label: { Image(systemName: "plus").frame(width: 32, height: 34).contentShape(Rectangle()) }
+                .disabled(scale >= 6).accessibilityLabel(say("확대"))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Tone.strong)
+        .padding(.horizontal, 8)
+        .glass(Capsule())
+        .padding(.bottom, 2)
+    }
+
+    private func zoom(_ by: CGFloat) {
+        withAnimation(Move.small) {
+            scale = min(max(scale * by, 1), 6)
+            settle()
         }
     }
 
     private func fit(_ picture: CGImage, in space: CGSize) -> CGSize {
         let (w, h) = (CGFloat(picture.width), CGFloat(picture.height))
         let room = CGSize(width: max(1, space.width - margin * 2), height: max(1, space.height - margin * 2))
-        // 작은 그림을 억지로 키워 흐리게 보이지 않는다
-        let ratio = min(room.width / w, room.height / h, 1.5)
+        let ratio = min(room.width / w, room.height / h)
         return CGSize(width: w * ratio, height: h * ratio)
     }
 

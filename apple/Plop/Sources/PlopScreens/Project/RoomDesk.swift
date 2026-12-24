@@ -141,7 +141,7 @@ struct RoomDesk: View {
             } else if pairs.isEmpty, sending.isEmpty {
                 empty
             }
-            ForEach(pairs) { RoomDeskLine(pair: $0, name: name) }
+            ForEach(pairs) { RoomDeskLine(pair: $0, name: name).marksSpot($0.id) }
             ForEach(sending) { RoomSending(sending: $0) }
         }
         .task(id: name) { await shelf.watch() }

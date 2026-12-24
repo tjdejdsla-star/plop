@@ -37,10 +37,17 @@ struct DeskTalk<Content: View>: View {
     let last: String?
     @Binding var place: ScrollPosition
     let content: Content
+    /// 찾아온 말이 따로 있으면 읽다 나간 자리로 가지 않는다.
+    let isSought: Bool
     @State private var room = DeskRoom()
+    @State private var spot = ReadingSpot()
+    @State private var launch = Launch()
+    @State private var isThere = false
     @Environment(\.hasTurnsBeside) private var hasTurns
+    @Environment(Plop.self) private var plop
 
-    init(_ target: Target, turn: Turn?, turns: Int, last: String?, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
+    init(_ target: Target, turn: Turn?, turns: Int, last: String?, isSought: Bool = false, place: Binding<ScrollPosition>, @ViewBuilder content: () -> Content) {
+        self.isSought = isSought
         self.target = target
         self.turn = turn
         self.turns = turns
@@ -59,10 +66,23 @@ struct DeskTalk<Content: View>: View {
                 .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
-        .toBottom($place, away: 46, last: last)
+        .toBottom($place, away: 46)
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .onGeometryChange(for: DeskRoom.self) { DeskRoom($0.size) } action: { room = $0 }
         .environment(\.deskRoom, room)
+        .environment(\.readingSpot, spot)
+        .environment(\.launch, launch)
+        .onChange(of: last == nil, initial: true) { returns() }
+        .onDisappear { plop.spots[target] = spot.mark.map { ($0.id, $0.anchor.y) } }
+    }
+
+    /// 읽다 나간 자리로 한 번만 간다.
+    private func returns() {
+        guard !isThere, last != nil else { return }
+        isThere = true
+        guard !isSought, let left = plop.spots[target] else { return }
+        // 줄이 놓인 다음에야 그 자리를 안다
+        Task { place.scrollTo(id: left.id, anchor: UnitPoint(x: 0.5, y: left.depth)) }
     }
 
     private var foot: some View {
@@ -194,6 +214,8 @@ struct ThreadDesk: View {
             }
         }
         .task { await chat.watch() }
+        .onAppear { plop.presence.look(chat.id) }
+        .onDisappear { plop.presence.leave(chat.id) }
         // 아직 못 가져왔을 때도 세면 한 번 열 때 두 번 알린다. 남겨 둔 옛 모습은 새 결과를 본 것이 아니다
         .onChange(of: chat.isRecalled ? nil : chat.items.last?.id, initial: true) { _, last in if last != nil { plop.seen(thread: chat.id) } }
         .onChange(of: chat.items.isEmpty, initial: true) { find() }
@@ -204,11 +226,11 @@ struct ThreadDesk: View {
     }
 
     private var talk: some View {
-        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, place: $place) {
+        DeskTalk(.thread(chat.id), turn: chat.chat.flatMap(Turn.init), turns: 1, last: chat.sending.last?.id ?? chat.items.last?.id, isSought: at != nil, place: $place) {
             name
             if chat.items.isEmpty, chat.sending.isEmpty { empty }
             ForEach(chat.items) { item in
-                DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at)
+                DeskLine(item: item, chat: chat, plop: plop, reading: reading, isMarked: item.id == at).marksSpot(item.id)
             }
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }
         }

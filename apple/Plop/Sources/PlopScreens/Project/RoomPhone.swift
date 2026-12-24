@@ -53,7 +53,7 @@ struct RoomPhone: View {
             .frame(maxWidth: .infinity)
         }
         .lifts()
-        .toBottom($place, last: sending.last?.id ?? flow.turns.last?.id)
+        .toBottom($place)
         .onChange(of: page.items, initial: true) { lay(page) }
         .onChange(of: before) { lay(page) }
     }

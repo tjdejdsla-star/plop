@@ -60,7 +60,7 @@ private struct KeyEar: NSViewRepresentable {
             case 125: return .down
             case 126: return .up
             default:
-                guard let number = event.charactersIgnoringModifiers.flatMap(Int.init), (1...3).contains(number) else { return nil }
+                guard let number = event.charactersIgnoringModifiers.flatMap(Int.init), (1...9).contains(number) else { return nil }
                 return .number(number)
             }
         }

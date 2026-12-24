@@ -76,5 +76,14 @@
   "했어요": "Done",
   "허용을 거뒀어요": "Took back the permission",
   "허용하거나 거절해 주세요": "Allow or deny it",
-  "지웠어요": "Deleted"
+  "지웠어요": "Deleted",
+  "안 읽음으로 했어요": "Marked as unread",
+  "AI 설정을 바꿨어요": "AI settings changed",
+  "바꾼 설정으로 다시 시작해요": "Starting again with the new settings",
+  "바꾼 설정으로 이어서 해요": "Continuing with the new settings",
+  "%@안으로 이어서 만들어요": "Carrying on with option %@",
+  "시안을 새로 만들어요": "Making new options",
+  "맨 위에 고정했어요": "Pinned to the top",
+  "고정을 풀었어요": "Unpinned",
+  "꺼냈어요": "Taken out of the archive"
 }

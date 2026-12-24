@@ -17,9 +17,21 @@ public struct ChangesView: View {
 
     public init(job: Int) { self.job = job }
 
+    #if os(macOS)
+    @Environment(\.leafFoot) private var leafFoot
+    #endif
+
     public var body: some View {
+        #if os(macOS)
+        if leafFoot == nil { whole } else { ChangesDesk(job: job) }
+        #else
+        whole
+        #endif
+    }
+
+    private var whole: some View {
         let changes = plop.work.changes(job: job), page = plop.work.page(job: job)
-        Leaf(say("바뀐 것"), .side, kicker: page.value?.job.title, width: .infinity) {
+        return Leaf(say("바뀐 것"), .side, kicker: page.value?.job.title, width: .infinity) {
             Loaded(changes) { now in
                 if now.isBare {
                     Blank(say("바뀐 파일이 없어요"), .text, sub: say("이 일은 파일을 바꾸지 않았어요"))
@@ -180,12 +192,11 @@ private struct TakenList: View {
 // MARK: - 파일과 덩이의 손
 
 /// 파일 이름 줄 끝의 "…". 다 본 파일이면 표시도 여기에 있다.
-private struct FileTools: View {
+struct FileTools: View {
     let job: Int
     let file: Patch.File
     let canUndo: Bool
     @Environment(Plop.self) private var plop
-    @State private var open = false
 
     private var id: String { "\(file.site ?? ""):\(file.path)" }
 
@@ -193,14 +204,12 @@ private struct FileTools: View {
         let looked = Looked.shared.has(id, job: job)
         HStack(spacing: 0) {
             if looked { Glyph(.check, 11, .semibold).foregroundStyle(Tone.faint).accessibilityLabel(say("확인함")) }
-            #if os(macOS)
-            Button { open.toggle() } label: { dots }
-                .buttonStyle(DimStyle())
-                .popup($open) { MenuList(groups(looked)) }
+            Menu { MenuLines(groups(looked)) } label: { dots }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .accessibilityLabel(say("\(file.name) 더 보기"))
-            #else
-            Menu { MenuLines(groups(looked)) } label: { dots }.accessibilityLabel(say("\(file.name) 더 보기"))
-            #endif
         }
     }
 

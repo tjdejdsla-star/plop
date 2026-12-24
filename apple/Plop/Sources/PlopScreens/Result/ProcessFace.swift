@@ -5,11 +5,14 @@ import SwiftUI
 /// 어떻게 했는지: 지나온 단계, 누가 무엇을, 걸린 시간과 쓴 양, 근거, 처음부터 끝까지의 기록.
 struct ProcessFace: View {
     let process: PlopData.Process
+    /// 기록을 따로 남기지 않은 일이면 그 일의 화면이 기록을 대신한다. nil 이면 기록 줄을 두지 않는다.
+    var job: Int?
     @Environment(\.go) private var go
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(process.phases) { PhaseRow(phase: $0) }
+            let isPlanned = process.phases.first?.isPlan == true
+            ForEach(process.phases) { PhaseRow(phase: $0, number: isPlanned ? $0.id : $0.id + 1) }
             if !process.changes.isEmpty { PairList(pairs: process.changes) }
             if !process.basis.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -19,8 +22,8 @@ struct ProcessFace: View {
             }
             if process.seconds != nil || process.tokens != nil { numbers }
             if !process.who.isEmpty { FlowRow(gap: 6, line: 6) { ForEach(process.who.prefix(3)) { worker($0) } } }
-            if let log = process.log {
-                Button { go(.show(log)) } label: {
+            if let door = process.log.map(Place.show) ?? job.map({ .job($0) }) {
+                Button { go(door) } label: {
                     HStack(spacing: 4) {
                         Text(say("작업 기록 전체 보기")).type(.sub, .medium)
                         Glyph(.next, 10, .semibold)
@@ -47,7 +50,7 @@ struct ProcessFace: View {
     private func number(_ name: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name).type(.tag, .regular).foregroundStyle(Tone.faint)
-            Text(value).type(.ask).monospacedDigit().foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).type(17, .semibold).monospacedDigit().foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -70,12 +73,20 @@ struct ProcessFace: View {
 /// 단계 하나와 그동안 남긴 말.
 private struct PhaseRow: View {
     let phase: PlopData.Process.Phase
+    let number: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-                Text("\(phase.id + 1)").type(.tag, .semibold).foregroundStyle(phase.isNow ? Tone.strong : Tone.faint).monospacedDigit()
-                    .frame(width: 14, alignment: .leading)
+                Group {
+                    // 계획은 일의 걸음이 아니라 번호가 없다
+                    if phase.isPlan {
+                        Circle().strokeBorder(Tone.faint, lineWidth: 1.2).frame(width: 6, height: 6)
+                    } else {
+                        Text("\(number)").type(.tag, .semibold).foregroundStyle(phase.isNow ? Tone.strong : Tone.faint).monospacedDigit()
+                    }
+                }
+                .frame(width: 14, alignment: .leading)
                 Text(phase.name).type(.value, .medium).foregroundStyle(Tone.strong).frame(maxWidth: .infinity, alignment: .leading)
                 Text([phase.steps > 0 ? say("\(phase.steps)걸음") : nil, phase.took].compactMap(\.self).joined(separator: " · "))
                     .type(.tag, .regular).foregroundStyle(Tone.faint).monospacedDigit().fixedSize()

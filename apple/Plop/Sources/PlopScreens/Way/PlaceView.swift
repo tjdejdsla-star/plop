@@ -23,12 +23,15 @@ public struct PlaceView: View {
         case .thread(let id, let at): ThreadView(id, at: at)
         case .newThread(let project): NewThreadView(project: project)
         case .job(let id): JobView(id)
+        case .seat(let id, let again): SeatPage(job: id, again: again)
         case .result(let id): ResultView(job: id)
+        case .drafts(let id): DraftsWide(job: id)
         case .changes(let id): ChangesView(job: id)
         case .clash(let id): ClashView(job: id)
         case .pull(let id): PullView(job: id)
         case .branch(let id): BranchView(job: id)
         case .show(let show): ShowView(show)
+        case .words(let text): WordsPage(text: text)
         default: more
         }
     }

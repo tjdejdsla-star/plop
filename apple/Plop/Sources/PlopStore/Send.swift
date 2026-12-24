@@ -88,6 +88,9 @@ final class Outbox {
 extension Plop {
     /// 말을 보낸다. 바로 보이고, 이어져 있지 않으면 적어 두었다가 이어지면 한 번 보낸다.
     public func send(_ line: Line) {
+        var line = line
+        // 결과에 답한 말은 그 일의 스레드에 이어진다. 번호를 함께 적어야 거기에 바로 보인다
+        if line.thread == nil, let job = line.job { line.thread = work.page(job: job).value?.thread }
         outbox.add(line)
         sendNext()
     }
