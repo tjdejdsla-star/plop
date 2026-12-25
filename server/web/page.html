@@ -4876,7 +4876,7 @@ function capture(text,src,opt){
 /* v1.14 말 나누기 (사용자 11-30: 알아서 나누고 바로 고치기, 꼬이지 않고 매끄럽게). The server tells once where words went (event: route);
    the drop keeps thinking until then, so nothing opens and shuts again. After it lands, one button for 4 s puts it the other way (POST /reroute). */
 var ROUTES={}, ROUTE_EARLY={};
-function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null}; ROUTES[rid]=w; var e=ROUTE_EARLY[rid]; if(e){ delete ROUTE_EARLY[rid]; w.to=e.to==='task'?'task':'talk'; w.jobs=Array.isArray(e.jobs)?e.jobs:null; return w } setTimeout(function(){ if(!w.to&&phase==='ponder'&&$('#state')._t==='생각하는 중') setState('살펴보는 중') },6000); setTimeout(function(){ if(!w.to){ w.to='talk'; routeGo(w) } },45000); return w }   // a long look (files, the web) only adds a line; it never decides by itself before 45 s
+function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null,offer:!!(tkFind(rid)||{}).offer}; ROUTES[rid]=w; var e=ROUTE_EARLY[rid]; if(e){ delete ROUTE_EARLY[rid]; w.to=e.to==='task'?'task':'talk'; w.jobs=Array.isArray(e.jobs)?e.jobs:null; return w } setTimeout(function(){ if(!w.to&&phase==='ponder'&&$('#state')._t==='생각하는 중') setState('살펴보는 중') },6000); setTimeout(function(){ if(!w.to){ w.to='talk'; routeGo(w) } },45000); return w }   // a long look (files, the web) only adds a line; it never decides by itself before 45 s
 function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
 /* what the answering AI is doing right now, in the words the server chose (doing.rs). Kept for the desktop home too */
@@ -7315,6 +7315,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
   m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
+  if(d.extra&&d.extra.offer==='task') m.offer=true;   // the answer can be all there before the page knows these words' route: routeHold looks here
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
   if(!tkFind(id)) D.talk.push({id:id,role:'me',text:text,att:'',at:at,day:day,done:true,failed:false,local:true});
@@ -10710,7 +10711,7 @@ const superBar=()=>PR.d&&(PR.d.level==='super')?`<div class="supbar"><span>${SUP
 /* ---------- 알림 글 ---------- */
 try{ const _toast=toast; toast=function(t){ if(S&&S.on&&typeof t==='string'){ try{ const L=D.limit; if(L&&L.short&&L.text&&t===String(L.text).slice(0,90)) t=String(L.short); }catch(_){} if(t==='적어도 하나는 있어야 해요') t='역할마다 AI 가 하나는 있어야 해요'; arguments[0]=s3Tx(t); } try{ if(S&&S.on){ const st=SR.getElementById('toast'); if(st) st.classList.remove('on'); } }catch(_){} return _toast.apply(this,arguments); }; }catch(e){}
 /* 알림 줄은 하나씩(앱 914 와 같게): 떠 있는 것이 빠진 뒤 다음 것. 손이 필요한 것(단추 있는 것)이 떠 있으면 단추 없는 새 알림은 그 뒤로, 기다리는 것 중엔 단추 있는 것 먼저 */
-let noteUp=()=>!!$('#toast.on');
+let noteUp=()=>!!($('#toast.on')||doc.querySelector('#toast.on'));   // 넓은 창과 좁은 창의 알림 줄이 따로 있다
 // 넌지시 알려 주는 것은 방금 누른 것의 대답에 자리를 내준다: 끝난 일은 새 결과에도 있고, 아이폰 잇기는 설정에도 있다
 let tT=0, tQ=[], tCur=null, tSw=0; const tHint=['결과 보기','잇기'], tFirst=(a,b)=>tRank(b)-tRank(a), tRank=o=>o.hint?0:o.act?2:1;
 function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms,hint:tHint.includes(act)};

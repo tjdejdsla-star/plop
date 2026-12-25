@@ -23,8 +23,25 @@ const TIME = { when: /몇 시/, talk: '낮 세 시쯤이에요.' };
 /// 답은 했지만 해 둘 일이 남은 말. words 는 남았는지 묻는 plop 에게 하는 답이다.
 const SIGN = { when: /간판/, talk: '밝은 색이 잘 보여요.', words: '3. 판정: 네', plan: { title: '간판 색 바꾸기' }, do: [{ wait: 2 }, { end: '요약: 노란색으로 바꿨어요.\n파일: 없음' }] };
 
+/// 뜨고 걷힌 알림을 차례대로 적어 둔다. 한 번뿐인 알림을 놓치면 이것으로 까닭을 찾는다.
+const keep = t => t.page.evaluate(() => {
+  const all = window.plopNotes = [], from = performance.now(), roots = [document, ...[...document.querySelectorAll('*')].flatMap(e => e.shadowRoot || [])];
+  for (const [i, line] of roots.flatMap(r => [...r.querySelectorAll('#toast')]).entries()) {
+    let was = '';
+    new MutationObserver(() => {
+      const now = line.classList.contains('on') ? line.textContent : '';
+      if (now !== was) all.push(`${((performance.now() - from) / 1000).toFixed(1)}초 ${i}번 ${(was = now) || '걷힘'}`);
+    }).observe(line, { attributes: true, childList: true });
+  }
+});
+const story = async t => {
+  const s = await t.state();
+  return JSON.stringify([await t.page.evaluate(() => window.plopNotes), s.firstrun?.todo, s.done?.map(d => [d.id, d.title, d.took]), s.jobs?.map(j => [j.id, j.status])]);
+};
+
 export async function run(t) {
   await t.start();
+  await keep(t);
   await t.check('대화로 바꾸기: 맡겨진 일을 거두고 말로 답함', async () => {
     t.acts([MILK]);
     await ask(t, '우유 값 알아봐 줘');
@@ -44,7 +61,7 @@ export async function run(t) {
     await press(t, '일로 맡기기', 30);
   });
   await t.check('그 일이 스레드가 되어 끝나면 한 번 나오는 아이폰 잇기: 누르면 폰을 잇는 창이 열림', async () => {
-    await press(t, '잇기', 40);   // 아홉 초만 떠 있으니 일이 끝났는지 따로 묻기 앞에 먼저 기다린다
+    await press(t, '잇기', 40).catch(async e => { throw Error(e.message + ' ' + await story(t)); });   // 아홉 초만 떠 있으니 일이 끝났는지 따로 묻기 앞에 먼저 기다린다
     await t.sees(/iPhone|아이폰/);
     await t.keys('Escape');
     await t.until(async () => (await t.threads()).some(l => l.title === '간판 색 바꾸기' && l.phase === 'new'), '맡긴 일이 끝나지 않았어요', 10);
