@@ -201,7 +201,8 @@ pub fn show(app: &A, rq: &Rq) -> Res {
     Ok(v.into())
 }
 
-fn repos(app: &A) -> Vec<Value> {
+/// 이 컴퓨터가 아는 폴더 가운데 GitHub 저장소.
+pub fn repos(app: &A) -> Vec<Value> {
     let known = app.store.get("folders:choices:v1");
     let picked = known.as_object().into_iter().flatten().map(|(_, f)| PathBuf::from(st(&f["path"])));
     let worked = rec::jobs().into_iter().take(JOBS).flat_map(|j| rec::load(j).sites.into_iter().map(|s| s.origin));

@@ -1771,7 +1771,7 @@ html.sb-on .set-use{display:flex}
 
 /* 오른쪽 클릭 메뉴(길게 누르기): 열기 · 다른 프로젝트로 · 이름 바꾸기 */
 .sb-menu{position:fixed;z-index:200;min-width:200px;max-width:280px;padding:6px;border-radius:14px;background:var(--sb-pop,#fff);color:#0b0b0b;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 12px 36px rgba(0,0,0,.16);
-  opacity:0;transform:scale(.96);transform-origin:var(--ox,0) var(--oy,0);transition:opacity .14s ease-out,transform .22s var(--sb-ease);font-family:var(--font)}
+  opacity:0;transform:scale(.96);transform-origin:var(--ox,0) var(--oy,0);transition:opacity .12s ease-out,transform .22s var(--sb-ease);font-family:var(--font)}
 html[data-pc="k"] .sb-menu{--sb-pop:#1f1f1f;color:#f2f2f2;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 36px rgba(0,0,0,.5)}
 .sb-menu.on{opacity:1;transform:none}
 .sb-menu button{display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 10px;border-radius:9px;font-size:14px;text-align:left;color:inherit}
@@ -3270,7 +3270,7 @@ li.gone{ opacity:.45; }
 .home-quick{display:none}
 .app.nrail .home.hA .rail{display:none}
 .app.nrail .home-quick{display:flex;align-items:center;min-height:44px;gap:7px;padding:0 12px;font-size:var(--t-row);font-weight:600;border-radius:22px;background:var(--pick)}
-.app.nar.nrail .stg-tools{align-items:center;top:6px}
+.app.nar.nrail .stg-tools{align-items:center;top:calc(9px + env(safe-area-inset-top,0px));right:12px}
 .app.nar.nrail .stg-tools .ib{width:44px;height:44px}
 @media (prefers-reduced-motion: reduce){ .app.nar .dr{transition:none} }
 .app.nar :is(.row,.wr,.go).cur{background:none}
@@ -9775,6 +9775,7 @@ try{ S.pjOpen=JSON.parse(localStorage.getItem('plopPjOpen')||'{}')||{} }catch(e)
 try{ S.lw=+localStorage.getItem('plopWdLw')||0; S.drHide=localStorage.getItem('plopWdDr')==='0' }catch(e){}
 
 /* ---------- 진짜 자료 → 시안의 꼴 ---------- */
+// piece hand.js
 // piece live-projects.js
 // piece inbox-data.js
 // piece turncard.js
@@ -11265,7 +11266,7 @@ const SVARS=['--s-bg','--s-ink','--s-body','--s-mute','--s-faint','--s-fill','--
 function varsCopy(){ const ph=doc.querySelector('.phone'); if(!ph||!host) return; const cs=getComputedStyle(ph); SVARS.forEach(v=>{ const x=cs.getPropertyValue(v); if(x) host.style.setProperty(v,x.trim()) }); const dk=(root.dataset.pc||'w')==='k'; const app=$('.app'); if(app){ app.classList.toggle('t-dark',dk); app.classList.toggle('t-light',!dk); } }
 function mount(){
   host=doc.createElement('div'); host.id='wd'; host.setAttribute('aria-label','plop');
-  SR=host.attachShadow({mode:'open'});
+  SR=host.attachShadow({mode:'open'}); byHand.listen(SR);
   const css=doc.getElementById('wide-1210-sh'); const st=doc.createElement('style'); st.textContent=(css?.textContent||'')+doc.getElementById('attachment-tray').textContent; SR.appendChild(st);
   const fr=doc.createElement('div'); fr.className='frame web'; fr.innerHTML=`<div class="app${S.drHide?' nodr':''}"><nav class="dr" aria-label="서랍"></nav><button class="drshow" data-act="drhide" aria-label="서랍 펴기" title="서랍 펴기 (\\)">${ic('panel')}</button><button type="button" tabindex="-1" aria-label="서랍 바깥 닫기" class="drscrim" data-act="drclose"></button><main class="mn" id="mn"></main><nav class="wtabs" aria-label="화면 바꾸기"></nav><div class="toast" id="toast" role="status" aria-live="polite"></div></div>`;
   SR.appendChild(fr);
@@ -11439,7 +11440,7 @@ function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhone
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
 setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frField(); naDraw(); }catch(_){} },1500);
-try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
+try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; D.tools=st.tools||null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
 /*/fr-1211*/
 /*nt-1211*/
 /* ---------- 알림 고르기·조용히·기척·최근 삭제·내 자료·문제 한 줄 (완성도 앱-넘김-알림-지우기.md 1·3·4·6·8·9절, 12-11) ----------

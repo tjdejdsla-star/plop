@@ -61,11 +61,16 @@ function mark(v,count){
  const kind=['apply','later','paused'].includes(k)?'wait':k;
  return `<span class="state" role="img" data-state="${kind}" aria-label="${name}" title="${name}">${kind==='run'?'<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="22.81 31.416"/></svg>':'<i></i>'}${count!=null?' <span>'+count+'</span>':''}</span>`
 }
+/* 목록의 줄에는 어느 AI 인지 적지 않는다. 오른쪽 표시는 노랑 내 차례, 고리 하는 중, 검정 안 본 결과, 회색 네모 기다림·멈춤이고 본 것은 없다. 굵은 이름은 내 차례만 */
+const sign=v=>statusOf(v)==='done'?'':mark(v);
+const tone=v=>' is-'+statusOf(v);
 function summary(rows,exclude=''){
  const counts={me:0,run:0,new:0,wait:0};
  for(const r of rows){const k=statusOf(r.phase);if(k!=='done')counts[['apply','later','paused'].includes(k)?'wait':k]++}
  return Object.entries(counts).filter(([k,v])=>k!==exclude&&v>0).map(([k,v])=>mark(k,v)).join('')
 }
+/* 스레드 줄의 PR: 열려 있는 것만. 검사가 실패하면 내 차례 점은 따로 붙는다 */
+const prSign=t=>t.pr?.state==='open'?`<i class="pr-sign" title="PR #${+t.pr.number}">${ic('pr')}</i>`:'';
 function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
@@ -224,6 +229,7 @@ Object.assign(ICON,{
   arrow:'M5 12h13.75|M12.75 6l6 6-6 6',
   trash:'M4.75 7h14.5|M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7|M6.25 7l.75 10.7A2.5 2.5 0 0 0 9.5 20h5a2.5 2.5 0 0 0 2.5-2.3L17.75 7|M9.9 10.5l.2 6|M12 10.5v6|M14.1 10.5l-.2 6',
   grid:'M6 4.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M6 13.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M15 4.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M15 13.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z',
+  pr:'M8.5 6.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M8.5 17.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M19.5 17.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M6.5 8.5v7|M12 6.5h3a2.5 2.5 0 0 1 2.5 2.5v6.5|M13.75 4.5l-2 2 2 2',
   branch:'M4.5 12h2.9a3 3 0 0 0 2.45-1.3l2.05-3a3 3 0 0 1 2.45-1.3H19|M4.5 12h2.9a3 3 0 0 1 2.45 1.3l2.05 3a3 3 0 0 0 2.45 1.3H19|M16.5 3.75 19.15 6.4 16.5 9.05|M16.5 14.95l2.65 2.65-2.65 2.65',
   ring:'M16.1 12a4.1 4.1 0 1 1-8.2 0 4.1 4.1 0 1 1 8.2 0z',
   wbF:'=M6.25 4.5h1.25a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6.25A3 3 0 0 1 3.25 16.5v-9a3 3 0 0 1 3-3z|=M11.25 4.5h6.5a3 3 0 0 1 3 3v2.75a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z|=M11.25 12.75h8.5a1 1 0 0 1 1 1v2.75a3 3 0 0 1-3 3h-6.5a1 1 0 0 1-1-1v-4.75a1 1 0 0 1 1-1z',

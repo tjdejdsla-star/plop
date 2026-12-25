@@ -50,12 +50,36 @@ fn is(it: &Value, kinds: &[&str]) -> bool {
 }
 
 /// steps=3&cards=2 의 줄들을 내 말, 하는 중, 결과로 다시 놓는다.
-pub fn lay(desk: &Desk<'_>, history: &History, items: Vec<Value>) -> Vec<Value> {
+pub fn lay(desk: &Desk<'_>, thread: i64, history: &History, items: Vec<Value>) -> Vec<Value> {
     let mut l = Lay::new(desk, history, &items);
     for it in items {
         l.add(it);
     }
-    below(last_only(l.out), &l.picked)
+    back(thread, below(last_only(l.out), &l.picked))
+}
+
+/// 뒤에 다른 차례가 더 있는 결과의 … 안에 '여기로 되돌리기'.
+fn back(thread: i64, mut items: Vec<Value>) -> Vec<Value> {
+    let mut later: HashSet<i64> = HashSet::new();
+    for it in items.iter_mut().rev() {
+        let job = int(&it["job"]);
+        if is(it, &["result"]) && later.iter().any(|j| *j != job) {
+            let button = json!({
+                "id": "rewind", "label": "여기로 되돌리기", "do": "post", "url": format!("/threads/{thread}/rewind"), "body": {"job": job},
+                "ask": "이 뒤의 대화는 보관하고, 고친 것도 되돌려요",
+            });
+            match it["more"].as_array_mut() {
+                Some(more) => more.push(button),
+                None => it["more"] = json!([button]),
+            }
+        }
+        if is(it, &["result", "step"]) {
+            later.insert(job);
+        } else if truthy(&it["from_job"]) {
+            later.insert(int(&it["from_job"]));
+        }
+    }
+    items
 }
 
 impl<'a> Lay<'a> {
@@ -283,4 +307,16 @@ fn below(mut items: Vec<Value>, picked: &HashMap<String, i64>) -> Vec<Value> {
         }
     }
     items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_result_with_something_after_it_can_be_gone_back_to() {
+        let items = back(3, vec![json!({"kind": "result", "job": 1, "more": [{"id": "redo"}]}), json!({"kind": "result", "job": 2}), json!({"kind": "talk", "from_job": 2})]);
+        assert_eq!((&items[0]["more"][0]["id"], &items[0]["more"][1]["url"], &items[0]["more"][1]["body"]), (&json!("redo"), &json!("/threads/3/rewind"), &json!({"job": 1})));
+        assert!(items[1]["more"].is_null() && items[2]["more"].is_null());
+    }
 }

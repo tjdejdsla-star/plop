@@ -2,7 +2,7 @@
 // its parent, and a late response cannot replace a newer dialog.
 function popup(type,title,content,footer='',wide=false){
  if(light.on())light.stop(false);
- const layer=q('#layer'),quick=['mode','super','engine','folder','room'].includes(type);
+ const layer=q('#layer'),quick=['mode','super','engine','folder','room','attach','issues','site'].includes(type);
  if(layer.hidden)X.focused=quick?q('#entry'):ui.activeElement;
  X.popup?.release?.();
  X.popup={type,key:currentKey()};
@@ -77,7 +77,7 @@ function drawScope(){
  else setHtml('#choices',`<div class="choice-list">
   ${X.thread?btn('thread-only','이 스레드만',ic('room')+'이 스레드만<span class="grow"></span>'+(here?ic('check'):''),'option '+(here?'chosen':''),{},'aria-pressed="'+here+'"'):''}
   ${btn('all-targets','프로젝트 전체',ic('deskFolder')+'프로젝트 전체<span class="grow"></span>'+(whole?ic('check'):''),'option '+(whole?'chosen':''),{},'aria-pressed="'+whole+'"')}
-  ${rows.map(t=>btn('target',t.title,`<span class="check">${has(t.id)?ic('check'):''}</span><span class="truncate grow">${displayName(t)}</span>${agent(t.engine)}${mark(t.phase)}`,'option '+(has(t.id)?'chosen':''),{id:t.id,focus:'target'+t.id},'aria-pressed="'+has(t.id)+'"')).join('')}
+  ${rows.map(t=>btn('target',t.title,`<span class="check">${has(t.id)?ic('check'):''}</span><span class="truncate grow">${displayName(t)}</span>${sign(t.phase)}`,'option '+(has(t.id)?'chosen':''),{id:t.id,focus:'target'+t.id},'aria-pressed="'+has(t.id)+'"')).join('')}
   ${option('add-target','새 스레드','plus')}</div>`);
  filterChoices();if(q('.choice-list'))q('.choice-list').scrollTop=oldScroll;
  setHtml('#instructions',targets.map((t,i)=>`<div class="per-thread"><div class="row">
@@ -110,7 +110,7 @@ function commitScope(){
  draft().whole=!!X.thread&&!targets.length&&X.popup.whole;dismiss(false);
  draft().targets=targets.map(t=>t.id?t:{...t,title:t.title.trim()});renderControls();q('#entry').focus();if(go)return sendRequest()
 }
-const SMALL=['mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
+const SMALL=['attach','issues','site','mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
 function anchorSheet(type,layer){
  let from=X.from;const sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
  if(!SMALL.includes(type)||!from?.isConnected||!from.getClientRects().length||layer.contains(from))return null;
@@ -146,7 +146,7 @@ async function receipt(entry){
 function searchDialog(files=false){
  const s=popup('search',files?'파일 내용 검색':'찾기',
   `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'이름이나 할 일로 찾기'}" autocomplete="off" autofocus></label>
-  <div id="matches"></div><div id="hits"></div>`,'',true);
+  <div id="matches"></div><div id="chats"></div><div id="hits"></div>`,'',true);
  s.onlyFiles=files;q('#layer').dataset.find='1';search('')
 }
 function search(value){
@@ -163,6 +163,11 @@ function search(value){
  const part=(name,html)=>html?`<h3>${name}</h3>`+html:'';
  setHtml('#matches',s.onlyFiles?'':(only?'':word?part('프로젝트와 스레드',common)+part('만든 것',files)+part('메모와 자동화',notes):part('최근',common))+part('명령',show.map(cmdRow).join(''))+part('설정',sets.map(setRowHit).join(''))||'<p class="muted">찾은 것이 없어요</p>');
  q('#matches button,#hits button')?.classList.add('at');setHtml('#hits','');
+ clearTimeout(s.chatTimer);setHtml('#chats','');
+ if(word.length>1&&!only&&!s.onlyFiles)s.chatTimer=setTimeout(()=>jget('/chats?'+new URLSearchParams({q:word}),s.controller.signal).then(v=>{
+  const rows=asList(v?.items).slice(0,5);if(X.popup!==s||!rows.length)return;
+  setHtml('#chats','<h3>다른 앱에서 하던 대화</h3>'+rows.map(chatRow).join(''));if(!q('#matches button'))setHtml('#matches','')
+ }).catch(()=>{}),260);
  if(!outputPlace()||!word||only||!s.onlyFiles&&(easy()||!inWork()))return;
  const query=new URLSearchParams({where:outputPlace(),path:s.onlyFiles?X.folder:'',q:value.trim(),max:'30'});
  s.searchTimer=setTimeout(async()=>{
@@ -185,9 +190,8 @@ const menuRow=(m,n,label,run)=>{const b=doc.createElement('button');b.type='butt
 function moreMenu(kind,id,x,y){
  const old=doc.querySelectorAll('.sb-menu'),back=ui.activeElement;ctxFor(kind,id,x,y);
  const m=[...doc.querySelectorAll('.sb-menu')].filter(e=>![...old].includes(e)).pop();if(!m)return false;
- if(kind==='thread'){const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic('detail')+'자세히 보기';b.onclick=()=>{m.remove();detailThread(id)};m.prepend(b);
-  if(id===X.thread)b.after(menuRow(m,'note','프로젝트 메모',projectNote))}
- if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote));
+ if(kind==='thread'&&id===X.thread)m.prepend(menuRow(m,'note','프로젝트 메모',projectNote));
+ if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote),...(easy()?[]:[menuRow(m,'tune','프로젝트 규칙',rulesOpen)]));
  if(kind==='proj'){const n=madeIn(id).length;if(id&&n)(m.children[id===X.project?1:0]||m.firstChild).after(menuRow(m,'box','만든 것 '+n,()=>showTool('made',null,'push',id)))}
  dress(m,x,y);m.querySelector('button').focus({preventScroll:true});
  m.addEventListener('keydown',e=>{   // 메뉴가 떠 있는 동안 목록이 다시 그려지면 같은 줄의 새 단추로
@@ -266,11 +270,10 @@ function menu(kind){
   option('spread','나란히 보기','columns')+option('reset','기본 너비로 되돌리기','split')+
   `<div class="setting"><span>화면 스타일</span><div class="seg" role="group" aria-label="화면 스타일">${[['a','자동'],['w','라이트'],['k','다크']].map(([v,l])=>btn('theme',l,l,themeMode===v?'chosen':'',{value:v},'aria-pressed="'+(themeMode===v)+'"')).join('')}</div></div>`+viewSeg());
  if(kind==='filter')sheet('상태별 보기',['','me','run','new','wait','done'].map(k=>option('by-state',phases[k]||'모두','',{k},'',(k?mark(k):'')+(X.filter===k?ic('check'):''))).join('')+(names().length>1?'<hr>'+(X.folded.size<names().length?option('fold-all','프로젝트 모두 접기'):option('fold-all','프로젝트 모두 펼치기')):''));
- if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
+ if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['Esc','멈추기'],[NEWK+'I','다음 내 차례'],...(easy()?[]:[[NEWK+'D','바뀐 것 보기']]),['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
   `<div class="legend">${['me','run','new','wait'].map(k=>`<span>${mark(k)}${phases[k]}</span>`).join('')}</div>`);
  if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
-  (X.project?option('project-note','프로젝트 메모','note'):'')+
-  (X.thread?option('detail-thread','자세히 보기','detail',{id:X.thread}):''));
+  (X.project?option('project-note','프로젝트 메모','note'):''));
  if(kind==='device')sheet('연결',`<p class="said">${esc(placeName())} · ${X.offline?'연결 끊김':'연결됨'}</p>`+(mcOpens()?mcNames().map(n=>option('open-place',n+' 열기','monitor',{name:n})).join(''):'')+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
@@ -280,7 +283,7 @@ function menu(kind){
  }
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=[...new Map(timeline().filter(t=>t.kind==='result'&&!recent.some(r=>r.job===t.job)).map(t=>[t.job,t])).values()];
-  sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
+  sheet('검토할 결과',recent.map(t=>option('look',t.title,'',{job:t.job,id:t.id},t.sub,sign(t.phase))).join('')+
    past.map(t=>option('look',t.t||t.head,'doc',{job:t.job,id:X.thread},'#'+t.job)).join('')+option('made','만든 것','box'))
  }
 }
@@ -379,7 +382,7 @@ async function addMemo(el){
  catch(e){message(failure(e,'저장하지 못했어요'))}
  finally{el.disabled=false;el.focus()}
 }
-const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
+const threadOption=t=>btn('thread',t.title+' 열기',`<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${sign(t.phase)}`,'got'+tone(t.phase),{id:t.id});
 const blank=k=>k==='inbox'&&turnN()?empty('왼쪽에서 바로 답할 수 있어요'):empty(...({
  main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
  inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
@@ -391,7 +394,7 @@ const historyRows=()=>[...ids()].sort((a,b)=>b.updated-a.updated);
 const inboxRows=()=>{const all=historyRows();return [...all.filter(t=>t.phase==='me'),...all.filter(t=>t.phase==='new'||X.keep?.has(t.id)&&t.phase==='done'),...all.filter(t=>['wait','apply','later'].includes(t.phase))]};
 /* 목록의 한 줄: 이름과 한 마디, 오른쪽 끝에 때와 상태 */
 const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`${lead}<span class="grow"><b class="truncate">${title}</b>${sub?`<span class="sub">${esc(sub)}</span>`:''}</span>${end?`<span class="end">${end}</span>`:''}`,'item '+(on?'chosen':''),{...data,focus:'i'+(data.key||'')+(data.id||data.job)},on?'aria-current="true"':'');
-const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id);
+const threadItem=t=>itemRow('thread',t.title,'',displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item','class="item'+tone(t.phase));
 const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
 const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
 /* 적다 만 글은 다른 화면에 다녀와도 남는다 */
@@ -462,10 +465,6 @@ function placeAux(){
  set('--ax',c.offsetLeft+(c.offsetParent===p?p.offsetLeft:0));set('--ay',p.offsetTop+c.offsetTop*(c.offsetParent===p)+bar);
  set('--aw',c.offsetWidth);set('--ah',c.offsetHeight-bar)
 }
-function detailThread(id){
- if(!findT(id)?.[1]){auxiliary('inbox',null,{title:'알림 모두 보기'});return}
- auxiliary('workbench',()=>openThread(id,true),{title:item(id)?.title||'자세히 보기',one:true})
-}
 function preferences(page){
  dismiss();settingsOpen(page);
  node.inert=true;host.dataset.studioSettings='';q('.frame',SR).inert=false
@@ -520,7 +519,7 @@ function folderMenu(){
   setHtml('#dialog-body',option('set-folder','자동 찾기','',{i:-1},'',!d.folder?ic('check'):'')+
    mine.map(f=>option('find-folder',plopFolders.short(f),'',{},f.short||f.path,ic('check'))).join('')+
    (near.done?rows.map((f,i)=>option('set-folder',f.name||f.path.split('/').pop(),'',{i},f.short||f.path,f.path===d.folder?.path?ic('check'):'')).join(''):loadable())+
-   '<hr>'+option('find-folder','폴더 찾기','search'))
+   '<hr>'+option('find-folder','폴더 찾기','search')+(easy()?'':option('site','고칠 자리','branch',{},d.site?.name||'')))
  };
  fill();if(!near.done)near.wait.then(()=>{fill();if(X.popup===s)q('#layer button')?.focus({preventScroll:true})})
 }

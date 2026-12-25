@@ -111,13 +111,17 @@ fn r_seen(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "id": id, "seen_at": now(), "cleared": cleared}).into())
 }
 
-/// 내 차례에서 잠시 내린다. until 이 없으면 다시 올린다.
+/// 내 차례에서 잠시 내린다. until 은 시각이나 "내일 아침 8시" 같은 말이고, 없으면 다시 올린다.
 fn r_later(app: &A, rq: &Rq) -> Res {
     let (s, id, d) = (&app.store, rq.n(0), rq.json()?);
     must(s, id)?;
     let until = match &d["until"] {
         Value::Null => None,
         Value::Number(n) => n.as_f64(),
+        Value::String(t) => match crate::schedule::when::read(t, now()) {
+            Some(w) => Some(w.next),
+            None => return bad(400, "언제까지 미룰지 알아듣지 못했어요."),
+        },
         _ => return bad(400, "언제까지 미룰지 시각으로 알려 주세요."),
     };
     if until.is_some_and(|t| t <= now()) {
@@ -125,8 +129,10 @@ fn r_later(app: &A, rq: &Rq) -> Res {
     }
     s.x("UPDATE threads SET later_until=? WHERE id=?", (until, id));
     s.changed();
-    let say = until.map_or("다시 내 차례에 올렸어요.".into(), |t| format!("{}에 다시 보여 드릴게요.", crate::schedule::when::say::time(t, now())));
-    Ok(json!({"ok": true, "later": until, "say": say}).into())
+    let Some(t) = until else { return Ok(json!({"ok": true, "later": null, "say": "다시 내 차례에 올렸어요."}).into()) };
+    let say = format!("{}에 다시 보여 드릴게요.", crate::schedule::when::say::short(t, now()));
+    let undo = json!({"path": format!("/threads/{id}/later"), "body": {"until": null}});
+    Ok(json!({"ok": true, "later": t, "say": say, "undo": undo}).into())
 }
 
 /// 여러 스레드를 한꺼번에.

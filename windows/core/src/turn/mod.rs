@@ -15,16 +15,11 @@ use crate::threads;
 /// 나중에 하기와 같은 뜻의 단추. 카드에 이것이 있으면 X 도 같은 일을 한다.
 const NO: [&str; 3] = ["later", "skip", "drop"];
 
-/// 물음 카드가 아닌 것(확인 부탁, 멈춘 일, 신호, 메모 …)에 한 줄(line)과 X(close)를 얹는다.
+/// 물음 카드가 아닌 것(멈춘 일, 신호, 메모 …)에 한 줄(line)과 X(close)를 얹는다.
 pub fn dress(mut need: Value, thread: i64) -> Value {
     let (kind, at) = (st(&need["kind"]).to_string(), st(&need["ref"]).to_string());
     if at.starts_with("ask:") && kind != "missed" {
         return need; // card 가 다 채웠다
-    }
-    if kind == "check" {
-        let id = at.trim_start_matches("mine:");
-        need["close"] = json!({"path": format!("/mine/{id}/drop"), "body": {}, "undo": {"path": format!("/mine/{id}"), "body": {"done": false}}});
-        return need;
     }
     if truthy(&need["note"]) && !truthy(&need["where"]) && !truthy(&need["line"]) {
         need["line"] = need["note"].clone();
@@ -34,6 +29,25 @@ pub fn dress(mut need: Value, thread: i64) -> Value {
     if let Some(call) = call.or_else(|| close::call(thread, &at)) {
         need["close"] = call;
     }
+    need
+}
+
+/// 카드를 미룰 수 있는 때: 단추에 적을 말과 서버가 읽을 말
+const SNOOZE: [(&str, &str); 3] = [("내일 아침", "내일 아침 8시"), ("오늘 저녁", "오늘 저녁 7시"), ("다음 주 월요일", "다음 주 월요일 아침 8시")];
+
+/// 카드에 미룰 때를 얹는다. 때가 지나면 스스로 지나가는 카드와, '나중에'가 따로 있는 메모는 그대로 둔다.
+pub fn snooze(mut need: Value, thread: i64) -> Value {
+    if need["kind"] == "memo" || truthy(&need["until"]) || truthy(&need["hold"]) {
+        return need;
+    }
+    let mut seen = vec![];
+    let mut options = vec![];
+    for (label, until) in SNOOZE {
+        let Some(at) = crate::schedule::when::read(until, now()).map(|w| w.next as i64).filter(|at| !seen.contains(at)) else { continue };
+        seen.push(at);
+        options.push(json!({"label": label, "until": until}));
+    }
+    need["later"] = json!({"path": format!("/threads/{thread}/later"), "options": options});
     need
 }
 

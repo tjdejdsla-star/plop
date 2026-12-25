@@ -8,7 +8,7 @@ const resultCard=(()=>{
   const keyOf=(it,page)=>[it.kind==='step'?'step':page?'page':'result',it.job,it.round||1].join(':');
   const view=()=>turnCard.view(), safe=turnCard.safe, list=v=>Array.isArray(v)?v:[];
   const maker=k=>(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-rc="${act}" data-focus="rc:${k}:${act}" ${more}>${body}</button>`;
-  const MARK={in:ic('check'),held:'<i class="rc-dot"></i>',run:'<i class="rc-ring"></i>',off:'<i class="rc-off"></i>'};
+  const MARK={in:ic('check'),held:'<i class="rc-dot"></i>',run:'<i class="rc-ring"></i>',off:'<i class="rc-off"></i>',doc:ic('doc')};
 
   /* ---- 결과물 ---- */
   /* 파일 이름의 끝 → 보기 창에서 여는 법과 그림. 여는 법이 비면 내려받는다 */
@@ -70,15 +70,18 @@ const resultCard=(()=>{
   const lines=(it,b,off)=>list(it.lines).map((l,i)=>line(l,i,b,off)).join('');
   /* 멈춰 있는 까닭, 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
   function line(l,i,b,off){
+    /* 누르면 열리는 것(open: 바뀐 것, PR)이 있으면 줄 자체가 단추다 */
+    const said=`<span>${esc(l.text)}</span>${l.note?`<small>${esc(l.note)}</small>`:''}`, name=l.open?b(`${l.open}:${i}`,said+ic('fwd'),'rc-go'):said;
     const acts=list(l.acts).map((a,n)=>({...a,n})), one=acts.length===1, act=(a,cls)=>b(`act:${i}:${a.n}`,esc(a.label),cls,off), [main,...rest]=acts;
-    return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}<span>${esc(l.text)}</span>${one?act(main,main.main?'tc-main':'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
+    return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}${name}${one?act(main,main.main?'tc-main':'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
       ${acts.length>1?turnCard.pair(act(rest[0],'tc-no'),act(main,'tc-main'),rest.slice(1).map(a=>act(a,''))):''}`;
   }
   /* 완주: 접힌 줄은 지금 하는 것과 몇 개나 됐는지. 펼치면 기준마다 되는지, 누르면 무엇을 해 봤는지와 그때의 화면 */
   function finish(f,s,b,off){
     const mark=f.state==='working'?MARK.run:f.state==='done'?MARK.in:f.state==='left'?MARK.held:MARK.off;
+    const same=list(f.rows).every(r=>r.note===f.rows[0].note);   // 줄마다 같은 말이면 되풀이하지 않는다
     const rows=list(f.rows).map((r,i)=>{
-      const src=s.lost?.[r.shot]?'':safe(String(r.shot||'')), proof=r.how||src, on=proof&&s.rows?.[i], row=`${r.mark==='pass'?MARK.in:MARK.off}<b>${esc(r.text)}</b><small>${esc(r.note||'')}</small>`;
+      const src=s.lost?.[r.shot]?'':safe(String(r.shot||'')), proof=r.how||src, on=proof&&s.rows?.[i], row=`${r.mark==='pass'?MARK.in:MARK.off}<b>${esc(r.text)}</b><small>${esc(same&&f.rows.length>1?'':r.note||'')}</small>`;
       return `<li>${proof?b('row:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${r.how?`<p>${esc(r.how)}</p>`:''}${src?`<div class="rc-pics">${b('proof:'+i,`<img alt="" src="${esc(src)}" loading="lazy">`,'','aria-label="확인한 화면 크게 보기"')}</div>`:''}</div>`:''}</li>`;
     }).join('');
     return `<div class="rc-fin">${b('fin',`${mark}<span role="status">${esc(f.say)}</span>${f.sum?`<small>${esc(f.sum)}</small>`:''}`+ic('chev'),'',`aria-expanded="${!!s.fin}"`)}
@@ -136,7 +139,7 @@ const resultCard=(()=>{
       rerun:[job+'/config',{rerun:true}],retry:[job+'/retry'],post:[n.url,n.body]}[n.do]||[];
     if(!path)return;
     if(n.ask&&!el.dataset.sure)return view().menu(el,[[n.ask],[n.label,()=>{ el.dataset.sure='1';run(it,k,n,el);delete el.dataset.sure }]]);
-    send(k,{path,body});
+    send(k,{path,body,quiet:n.id==='x_pr'});
   }
   /* 잘 되면 카드가 바뀌므로 알림 글은 안 됐을 때만 */
   async function send(k,call){
@@ -145,7 +148,8 @@ const resultCard=(()=>{
     s.busy=true;view().log();
     try{
       const r=turnCard.refused(await post(call.path,call.body||{},30000));
-      if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
+      if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
+      else if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
     }catch(e){ view().tell(e?.plop&&e.message||(e?.status===409?'이미 한 일이에요':'됐는지 확인하지 못했어요. 다시 눌러 주세요')) }
     s.busy=false;view().log();view().reload();
   }
@@ -162,6 +166,8 @@ const resultCard=(()=>{
     if(what==='file')open(it,pieces(it,page).files[i],page);
     if(what==='log')viewOpen({kind:'html',title:it.process.log.title||'작업 기록',name:'작업 기록.html',src:safe(it.process.log.url)});
     if(what==='job')view().job(it);
+    if(what==='changes')view().changes(it.job);
+    if(what==='pr'){ const l=it.lines[i];if(view().pr)view().pr(l.job);else window.open(safe(String(l.url||'')),'_blank','noopener') }
     if(what==='more')view().menu(el,extras(it).map(n=>[n.do==='share'?'링크로 보내기':n.label,()=>run(it,k,n,el)]));
     if(what==='next')run(it,k,it.next[i],el);
     if(what==='act')send(k,it.lines[i].acts[n].call);

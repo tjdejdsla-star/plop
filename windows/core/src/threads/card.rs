@@ -118,7 +118,9 @@ fn r_list(app: &A, rq: &Rq) -> Res {
         Some(p) => s.q(&format!("SELECT * FROM threads WHERE project=? AND {rest}"), (p, limit)),
         None => s.q(&format!("SELECT * FROM threads WHERE {rest}"), [limit]),
     };
-    Ok(json!({"threads": cards(s, &rows)}).into())
+    let mut all = cards(s, &rows);
+    crate::gitpr::tag(app, &mut all);
+    Ok(json!({"threads": all}).into())
 }
 
 fn r_archived(app: &A, _: &Rq) -> Res {

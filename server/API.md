@@ -988,7 +988,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 명세 ai-system/일흐름-정돈/명세.md 2~7절. 옛 칸(state·now·now_ai)은 그대로 두고 더한다.
 
 - `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|new|done), `need`, `steps`, `sub`, `title_by`(auto|user).
-  - `need = {"kind": "ask|pick|ship|check|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`.
+  - `need = {"kind": "ask|pick|ship|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`. 끝난 일을 봐 달라는 것(check)은 답이 없어도 되므로 need 가 아니다: phase 는 new 이고, 결과 카드의 `lines` 에 id `look` 한 줄로 온다(목록정돈-1225).
     단추는 `call` 이 있으면 그 path 로 POST(body 그대로), `open: "compose"` 면 줄 작성칸으로, pick 은 시안 고르기 창(`open: "drafts"`, ref "job:N").
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
   - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
@@ -999,7 +999,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 plop 에 접근할 수 있는 기기에 공유된다.
 - `POST /threads/:id/pin`과 기존 대화 상세·보내기 경로를 재사용한다. 초안은 보내기와 별개로 보관한다.
 - `state.inbox = {"count", "new", "pending"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
-- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
+- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 결과 카드에 한 줄로 보임, 내 차례가 아님).
 - GET /appfix 는 설치 전 요청의 job, file, at, thread, title, job_title, stage, status를 반환한다. 완료된 실행은 phase=done, pending_app=true이며 작업실에서만 반영 대기로 분류한다. 대화 상세의 delivery에는 각 작업의 단계, 실제 시각과 문구를 보낸다.
 - POST /appfix/:job 에 state=progress, at=요청 시각, stage=apply·build·test·install·blocked, 선택 사항 note를 보낸다. 요청서가 바뀌면 409를 반환한다.
 - 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 고친 줄이 설치된 맥 앱 원본에 있고 아이폰에도 직접 설치나 TestFlight 판으로 들어갔으면 서버가 스스로 완료로 바꾼다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.

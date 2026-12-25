@@ -111,20 +111,22 @@ function wbRows(){
   let group;
   const body=list.map(t=>{
     const hint=marks.get(+t.id), tag=hint?.startsWith('#')?hint:'';
-    const status=t.queued?'기다림':wbFilters[t.phase]||'대화', model=t.model||t.engine, ai=aiDot(aiK(t.engine)||aiK(model));
+    const status=t.queued?'기다림':wbFilters[t.phase]||'대화', phase=t.queued?'wait':t.phase;
     const note=[t.title,status,t.project].includes(t.sub?.trim())?'':t.sub;
-    const sub=[WB.project==null&&t.project?`<span class="wb-project">${esc(PN(t.project))}</span>`:'',
+    /* 한 마디가 없는 지난 스레드는 한 줄로: 프로젝트는 오른쪽 끝에 옅게 */
+    const where=WB.project==null&&t.project?PN(t.project):'', short=phase==='done'&&!note&&!tag;
+    const sub=[where&&!short?`<span class="wb-project">${esc(where)}</span>`:'',
       tag?`<span class="wb-tag">${esc(tag)}</span>`:'', note?`<span class="wb-note">${esc(note)}</span>`:''].join('');
     const name=titled?wbGroup(t):'', fold=name&&shut.has(name);
     const cap=name&&name!==group?`<h2 class="wb-cap"><button data-act="wbFold" data-v="${esc(name)}" aria-expanded="${!fold}">${name}<span> · ${counts[name]}</span>${ic('chev')}</button></h2>`:'';
     group=name;
     if(fold) return cap;
-    return `${cap}<div class="wb-row">
+    return `${cap}<div class="wb-row is-${esc(phase)}">
       <button class="wb-open" data-act="wbOpen" data-id="${t.id}" aria-current="false">
-        <span class="wb-name"><b>${esc(t.title)}</b>${sub?`<small>${ai}${sub}</small>`:''}</span>
+        <span class="wb-name"><b>${esc(t.title)}</b>${sub?`<small>${sub}</small>`:''}</span>
         ${t.pinned?'<span class="wb-sr wb-pin">고정됨</span>':''}
-        <time>${esc(!tag&&hint||'')}</time>
-        <span class="wb-status" data-phase="${esc(t.queued?'wait':t.phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
+        <time>${esc([!tag&&hint,short&&where].filter(Boolean).join(' · '))}</time>
+        <span class="wb-status" data-phase="${esc(phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
         ${ic('chev','wb-go')}
       </button>
       <button class="wb-actions" data-act="wbActions" data-id="${t.id}" aria-label="${esc(t.title)} 동작" aria-haspopup="menu">${ic('more')}</button>

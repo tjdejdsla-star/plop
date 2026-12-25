@@ -104,24 +104,48 @@ const turnCard=(()=>{
     if(hold)return line1(heldText(hold),b('undo','취소'),` data-tc-left="${ref}"`);
     if(s.said)return line1(s.said.text,s.said.back?b('back',s.said.label,'',off):'');
     const who=here?'<span class="tc-who"><i class="tc-turn"></i><span>내 차례</span></span>':!x.id?`<span class="tc-who"><span>${esc(x.title)}</span></span>`:
-      b('open',`<i style="--ai:${AIC[aiK(x.engine)]||'var(--tc-faint)'}"></i><span>${esc(x.title)}</span>`,'tc-who',`aria-label="${esc(x.title)} 열기" title="${esc([x.project,x.title].filter(Boolean).join(' · '))}"`);
-    const act=(a,cls,body=esc(a.label))=>b('act:'+a.i,body,cls,`${cls==='tc-main'&&keys?'data-tc-top':''}${a.press?` title="${esc(a.press)}"`:''}${off}`);
-    const choose=c.form==='choose', acts=(c.acts||[]).map((a,i)=>({...a,i,on:a.call||a.open})).filter(a=>a.place!=='after');
+      b('open',`<span>${esc(x.title)}</span>`,'tc-who',`aria-label="${esc(x.title)} 열기" title="${esc([x.project,x.title].filter(Boolean).join(' · '))}"`);
+    const now=c.form==='last'?JSON.stringify(c.items):'';
+    if(s.items!==now)Object.assign(s,{items:now,skip:null});   // 담긴 것이 바뀌면 처음부터 다시 고른다
+    const none=c.form==='last'&&c.items?.length&&cut(c,s).length===c.items.length;   // 다 뺐으면 할 것이 없다
+    const act=(a,cls,body=esc(a.label))=>b('act:'+a.i,body,cls,`${cls==='tc-main'&&keys?'data-tc-top':''}${a.press?` title="${esc(a.press)}"`:''}${none&&carries(a)?' disabled':off}`);
+    const choose=c.form==='choose', acts=(c.acts||[]).map((a,i)=>({...a,i,on:a.call||a.open})).filter((a,i,all)=>a.place!=='after'&&!(a.id==='skip'&&c.close&&all.length>2));
     const [main,no,...rest]=acts.filter(a=>a.place!=='more'), more=[...choose?[]:rest,...acts.filter(a=>a.on&&a.place==='more')].map(a=>act(a,''));
     /* 할 것이 하나뿐이면 왼쪽은 내 차례에서 빼기다. 휴대폰 앱만 할 수 있는 것은 단추 대신 그렇게 적는다 */
     const left=no?act(no,'tc-no'):c.close?b('close','넘어가기','tc-no',off):'';
     const go=!main?b('look',c.open==='drafts'?'시안 보기':'열기','tc-main',keys?'data-tc-top':''):main.on?act(main,'tc-main'):'<small>아이폰에서 할 수 있어요</small>';
     const picks=choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
-    const text=c.line||c.note, detail=c.html||esc(c.detail||''), url=c.where?.url&&safe(String(c.where.url)), apart=x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
-    const links=(detail?b('detail',(c.detail_label||'명령')+(s.open?' 접기':' 보기')+ic('chev'),'',`aria-expanded="${!!s.open}"`):'')+
+    const last=c.form==='last', text=c.line||c.note, detail=last?listed(c,s,b,off):c.html||esc(c.detail||''), url=c.where?.url&&safe(String(c.where.url)), apart=!last&&x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
+    const links=(detail?b('detail',(c.detail_label||'명령')+(opened(c,s)?' 접기':' 보기')+ic('chev'),'',`aria-expanded="${opened(c,s)}"`):'')+
       (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&!here&&main?b('job','결과 보기'):'');
     const shots=(c.show||[]).slice(0,3).map((m,i)=>picture(m)?b('show:'+i,`<img alt="" src="${esc(picture(m))}" loading="lazy">`,'',`aria-label="${esc([m.caption||m.title||m.name,'크게 보기'].filter(Boolean).join(' '))}"`):'').join('');
     if(apart&&!here)more.push(b('write-there',esc(c.write.hint||'쓰기')));
-    return `<section class="tc" data-ref="${ref}" data-focus="tc:${ref}"><div class="tc-head">${who}${c.until?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}</div>
+    return `<section class="tc" data-ref="${ref}" data-focus="tc:${ref}"><div class="tc-head">${who}${c.until?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:''}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}</div>
       <h4>${esc(c.text)}</h4>${text&&text!==c.text?`<p${c.grave?' class="tc-grave"':''}>${esc(text)}</p>`:''}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
+      ${last&&c.self?.length?`<p class="tc-self"><b>직접 해 주세요</b>${c.self.map(t=>`<span>${esc(t)}</span>`).join('')}</p>`:''}
       ${shots?`<div class="tc-shots">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
-      ${detail&&s.open?`<div class="tc-more${c.html?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
-      ${picks}${apart?'':writing(c,s,b,off)}${choose||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
+      ${detail&&opened(c,s)?`<div class="tc-more${c.html||last?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
+      ${picks}${apart||last&&!s.why?'':writing(c,s,b,off)}${choose||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
+  }
+  /* 마지막 확인: 할 일마다 우리말 한 줄과 그 아래 명령. 여럿이면 하나씩 뺄 수 있고, 뺀 것에 기대는 일도 함께 빠진다 */
+  const carries=a=>a.call?.body?.allow===true;
+  const opened=(c,s)=>s.open??(c.form==='last'&&c.open===true);   // 한 줄에 다 말하지 못한 카드는 펼친 채로 온다
+  const cut=(c,s)=>(c.items||[]).filter(i=>s.skip?.has(i.id)).map(i=>i.id);
+  function listed(c,s,b,off){
+    const xs=c.items||[], many=xs.length>1;
+    if(!many&&!xs[0]?.detail&&!c.chose?.length)return '';
+    return xs.map((it,n)=>{
+      const out=!!s.skip?.has(it.id);
+      return `<div class="tc-item"${out?' data-out':''}><div><b>${esc(it.text)}</b>${it.line?`<span>${esc(it.line)}</span>`:''}</div>${many&&it.skip?b('cut:'+n,ic('check'),'',`role="switch" aria-checked="${!out}" aria-label="${esc(it.text)}"${off}`):''}${it.detail?`<code>${esc(it.detail)}</code>`:''}</div>`;
+    }).join('')+(c.chose?.length?`<div class="tc-item"><div><b>이렇게 정했어요</b>${c.chose.map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>`:'');
+  }
+  function toggle(c,s,n){
+    const xs=c.items, skip=s.skip||=new Set(), out=!skip.has(xs[n].id), hit=new Set([xs[n].id]);
+    for(let was=0;was!==hit.size;){   // 빼면 기대는 것까지, 되살리면 기댄 것까지
+      was=hit.size;
+      for(const it of xs)for(const need of it.needs||[])if(out?hit.has(need):hit.has(it.id))hit.add(out?it.id:need);
+    }
+    for(const id of hit)out?skip.add(id):skip.delete(id);
   }
   /* 쓰는 한 줄. 거절을 길게 누르면 까닭을 쓰는 줄이 된다 */
   const denial=c=>(c.acts||[]).find(a=>a.id==='deny'&&a.call);
@@ -169,11 +193,25 @@ const turnCard=(()=>{
         leave(c);if(id)finishAsks([id]);
       }
     }catch(e){
-      if(e?.status===409){ leave(c);if(id)finishAsks([id]) }
-      view().tell(e?.status===409?'이미 답한 일이에요':e?.plop&&e.message||'답이 갔는지 확인하지 못했어요. 다시 눌러 주세요');
+      const again=e?.status===409&&c.form==='last';   // 같은 번호로 새로 적은 카드가 올 수 있어 거두지 않고 다시 읽는다
+      if(again)Object.assign(s,{skip:null,open:null,why:false});
+      else if(e?.status===409){ leave(c);if(id)finishAsks([id]) }
+      view().tell(again?'내용이 바뀌었거나 이미 답한 일이에요':e?.status===409?'이미 답한 일이에요':e?.plop&&e.message||'답이 갔는지 확인하지 못했어요. 다시 눌러 주세요');
     }
     s.busy=false;askPending.delete(id);
     settle();
+  }
+  /* 미루기는 한 번 누르면 끝난다. 다른 때로 바꾸기와 도로 놓기는 답한 뒤의 한 줄에 있다 */
+  async function put(x,o){
+    const {path,options}=x.card.later, s=see(x.card.ref), back={path,body:{until:null}};
+    if(s.busy)return;
+    s.busy=true;view().redraw();
+    try{
+      const r=refused(await post(path,{until:o.until},15000));
+      leave(x.card);
+      say(x,r?.say||'미뤘어요','바꾸기',el=>view().menu(el,[...options.filter(v=>v!==o).map(v=>[v.label,()=>put(x,v)]),['미루지 않기',()=>undo(x.card,back)]]));
+    }catch(e){ view().tell(e?.plop&&e.message||'미루지 못했어요. 다시 눌러 주세요') }
+    s.busy=false;settle();
   }
   const kept=(x,once)=>say(x,'허용했어요. 다음부터 묻지 않아요','이번만으로',async()=>{
     try{ say(x,refused(await post(once.path,once.body||{},15000)).say) }
@@ -244,11 +282,13 @@ const turnCard=(()=>{
     const [what,i]=el.dataset.tc.split(':');
     if(what==='all')return once(el.dataset.ids.split(',').map(Number));
     const ref=el.closest('.tc').dataset.ref, x=find(ref), c=x?.card, s=see(ref);
-    if(what==='back')return void s.said?.back?.();   // 답한 카드는 서버의 목록에 더는 없다
+    if(what==='back')return void s.said?.back?.(el);   // 답한 카드는 서버의 목록에 더는 없다
     if(!x)return view().redraw();
     if(what==='open')view().open(x);
-    if(what==='detail'){ s.open=!s.open;view().redraw() }
+    if(what==='detail'){ s.open=!opened(c,s);view().redraw() }
+    if(what==='cut'){ toggle(c,s,+i);view().redraw() }
     if(what==='close')send(x,c.close,'내 차례에서 뺐어요');
+    if(what==='later')put(x,c.later.options[0]);
     if(what==='undo')cancel(c);
     if(what==='write')write(ref);
     if(what==='write-there')view().compose(x);
@@ -262,7 +302,9 @@ const turnCard=(()=>{
     if(what==='act'){
       const a=c.acts[i];
       if(a?.open==='compose')return view().compose(x);
+      if(a?.write)return speak(ref);
       if(!a?.call)return view().open(x);
+      if(c.form==='last'&&carries(a))return send(x,a.call,'답을 보냈어요',{skip:cut(c,s)});
       send(x,a.call,SAID[a.label]||(c.form==='choose'?'골랐어요':'답을 보냈어요'));
     }
   }
@@ -296,6 +338,10 @@ const turnCard=(()=>{
     el.scrollIntoView({block});
     el.querySelector('.tc-main,.tc-pick button,input')?.focus({preventScroll:true});
   }
+  function speak(ref){   // 카드에 쓰는 한 줄을 연다
+    see(ref).why=true;view().redraw();
+    setTimeout(()=>each('[data-in]',el=>{ if(refOf(el)===ref&&el.getClientRects().length)el.focus() }),30);
+  }
   const refOf=el=>/^turn:(.+)$/.exec(el.dataset?.in||'')?.[1];
   function listen(root){
     if(!roots.size)setInterval(()=>each('[data-tc-until]',el=>{ const t=remain(+el.dataset.tcUntil);if(el.textContent!==t)el.textContent=t }),20000);
@@ -304,8 +350,7 @@ const turnCard=(()=>{
     const lift=()=>{ clearTimeout(hold);deny=null };
     const why=()=>{
       const {ref}=deny;
-      lift();skip=true;see(ref).why=true;view().redraw();
-      setTimeout(()=>each('[data-in]',el=>{ if(refOf(el)===ref&&el.getClientRects().length)el.focus() }),30);
+      lift();skip=true;speak(ref);
     };
     root.addEventListener('pointerdown',e=>{
       skip=false;lift();

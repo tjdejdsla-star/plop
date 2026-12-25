@@ -47,12 +47,12 @@ fn live(jobs: &[&Row]) -> bool {
 pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
     let mut p = of_jobs(s, page, t);
     if p.name == "me" {
-        p.need = turn::dress(p.need, t.i("id"));
+        p.need = turn::snooze(turn::dress(p.need, t.i("id")), t.i("id"));
         return p;
     }
     // 담아 둔 메모를 꺼내 여쭤본 스레드는 고르실 때까지 내 차례다
     let Some(need) = crate::memo::need(s, t.i("id")) else { return p };
-    Phase { name: "me", now: st(&need["text"]).into(), need: turn::dress(need, t.i("id")), steps: p.steps, ..Phase::default() }
+    Phase { name: "me", now: st(&need["text"]).into(), need: turn::snooze(turn::dress(need, t.i("id")), t.i("id")), steps: p.steps, ..Phase::default() }
 }
 
 fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
@@ -75,7 +75,7 @@ fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
         let (id, now) = (t.i("id"), plain(&now_line(page, t.i("id")).0, Some(60)));
         return Phase { name: "run", now, steps, rests: page.rests(id), ..Phase::default() };
     }
-    let result = result_line(last);
+    let result = result_line(s, last);
     let seen = match t.of("seen_at") {
         None => !page.fresh.contains(&last.i("id")),
         Some(at) => last.f("finished") <= at,
@@ -91,8 +91,11 @@ fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
     }
 }
 
-/// 결과 한 줄.
-fn result_line(j: &Row) -> String {
+/// 결과 한 줄. 끝내지 못했으면 멈춘 까닭.
+fn result_line(s: &Store, j: &Row) -> String {
+    if let Some(why) = Some(j).filter(|j| j.s("status") == "failed").and_then(|j| super::stopped::of(s, j)) {
+        return plain(&why.why(j), Some(90));
+    }
     let rep = report(j);
     plain(j_head(j, &rep), Some(90))
 }

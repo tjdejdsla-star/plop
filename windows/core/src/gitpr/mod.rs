@@ -27,6 +27,7 @@ use crate::prelude::*;
 use crate::route::words::neun_apart;
 use crate::site::git::git;
 use crate::site::rec::{self, Site};
+use std::collections::HashMap;
 
 /// PR 을 보러 가는 사이
 const EVERY: u64 = 300;
@@ -83,47 +84,47 @@ fn write(app: &A, job: i64, s: &Site, f: impl FnOnce(&mut Site)) {
     crate::site::amend(app, owner(app, job), &s.origin, f);
 }
 
-/// 결과 화면의 단추. 개발하는 사람의 보기(전문가)에서만 보인다.
-fn buttons(job: i64, m: &crate::site::Mark) -> Vec<Value> {
-    let post = |id: &str, label: &str, url: String, ask: &str| json!({"id": id, "label": label, "do": "post", "url": url, "body": {"confirm": true}, "place": "row", "level": "expert", "ask": ask});
-    let send = |label: &str, ask: &str| post("x_pr", label, format!("/site/{job}/pr"), ask);
-    let pr = &m.pr;
-    if pr.is_null() {
-        return if m.hosted { vec![send("PR 만들기", "GitHub 에 이 일의 가지를 올리고 PR 을 만들까요?")] } else { vec![] };
-    }
-    if !["open", "draft"].contains(&st(&pr["state"])) {
-        return vec![];
-    }
-    let see = json!({"id": "x_pr_open", "label": "PR 보기", "do": "link", "url": pr["url"], "place": "row", "level": "expert"});
-    let merge = format!("GitHub 에서 이 PR 을 합칠까요? {}", act::MAIL);
-    let mut out = vec![see, post("x_pr_merge", "PR 합치기", format!("/site/{job}/pr/merge"), &merge)];
-    if pr["behind"] == true {
-        out.insert(1, send("PR 에 고친 것 올리기", "그 뒤에 더 고친 것을 GitHub 의 PR 에 올릴까요?"));
-    }
-    out
+/// 아직 PR 이 없고 낼 수 있을 때의 단추. 누르는 것이 허락이라 다시 묻지 않는다.
+pub fn button(app: &A, job: i64) -> Option<Value> {
+    let m = crate::site::mark(app, job);
+    let can = m.pr.is_null() && m.hosted && gh::state(app)["state"] == "ready";
+    can.then(|| json!({"id": "x_pr", "label": "PR 만들기", "do": "post", "url": format!("/site/{job}/pr"), "body": {"confirm": true}, "place": "row"}))
 }
 
-/// 결과 카드의 PR 한 줄. 만든 PR 이 없으면 None.
-pub fn line(app: &A, job: i64) -> Option<Value> {
+/// 결과 카드의 PR 한 줄. 누르면 바뀐 것 화면의 PR 자리가 열린다. 만든 PR 이 없으면 None.
+pub fn line(app: &A, job: i64, busy: bool, need: &str) -> Option<Value> {
     let pr = crate::site::mark(app, job).pr;
     let n = pr["number"].as_i64()?;
+    let asked = need == format!("pr:{job}"); // 검사가 실패했다는 것은 내 차례 카드가 말하고 있다
     let (state, text) = match (st(&pr["state"]), st(&pr["checks"])) {
         ("merged", _) if pr["back"]["merged"] == true => ("off", "GitHub에서 되돌렸어요"),
         ("merged", _) => ("in", "GitHub에서 PR을 합쳤어요"),
         ("closed", _) => ("off", "PR을 닫았어요"),
-        (_, "fail") => ("held", "PR의 검사가 실패했어요"),
-        (_, "pending") => ("run", "PR의 검사가 돌고 있어요"),
+        (_, "fail") if !asked => ("held", "PR의 검사가 실패했어요"),
+        (_, "running") => ("run", "PR의 검사가 돌고 있어요"),
         _ => ("in", "GitHub에 PR을 올렸어요"),
     };
-    let send = json!({"id": "push", "label": "고친 것 올리기", "call": {"path": format!("/site/{job}/pr"), "body": {"confirm": true}}});
+    let act =
+        |id: &str, label: &str, path: &str, body: Value| json!([{"id": id, "label": label, "call": {"path": format!("/site/{job}/pr{path}"), "body": body}}]);
     let behind = pr["behind"] == true && !["merged", "closed"].contains(&st(&pr["state"]));
-    let told = Some(look::told(&pr)).filter(|t| !t.is_empty() && pr["state"] != "merged" && pr["state"] != "closed");
-    let line = match told {
-        _ if behind => format!("PR #{n} · 그 뒤에 더 고친 것은 아직 안 올렸어요."),
-        Some(t) => format!("PR #{n} · {t}"),
-        None => format!("PR #{n}"),
+    let (line, acts) = match () {
+        _ if busy || asked => ("", json!([])),
+        _ if behind => ("그 뒤에 더 고친 것은 아직 안 올렸어요.", act("push", "고친 것 올리기", "", json!({"confirm": true}))),
+        _ if state == "held" => (st(&pr["why"]), act("fix", "고치기", "/fix", json!({}))),
+        _ => ("", json!([])),
     };
-    Some(json!({"id": "pr", "state": state, "text": text, "line": line, "acts": if behind { vec![send] } else { vec![] }}))
+    Some(json!({"id": "pr", "job": job, "url": pr["url"], "state": state, "text": text, "note": format!("#{n}"), "open": "pr", "line": line, "acts": acts}))
+}
+
+/// 스레드의 줄마다 만들어 둔 PR 을 적는다.
+pub fn tag<'a>(app: &A, rows: impl IntoIterator<Item = &'a mut Value>) {
+    let of = |(job, pr)| Some((crate::threads::of(&app.store, "job", job)?, pr));
+    let by: HashMap<i64, Value> = crate::site::pulls(app).into_iter().filter_map(of).collect();
+    for d in rows {
+        if let Some(pr) = by.get(&int(&d["id"])) {
+            d["pr"] = json!({"number": pr["number"], "state": pr["state"], "checks": pr["checks"]});
+        }
+    }
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
@@ -135,18 +136,16 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     }
 }
 
-/// 결과 하나에 PR 의 모습과 단추를 더한다.
+/// 결과 하나에 PR 의 모습을 더한다.
 pub fn decorate(app: &A, job: i64, d: &mut Value) {
-    let m = crate::site::mark(app, job);
-    if !m.pr.is_null() {
-        if !d["x"].is_object() {
-            d["x"] = json!({});
-        }
-        d["x"]["pr"] = json!({"number": m.pr["number"], "state": m.pr["state"], "checks": m.pr["checks"]});
+    let pr = crate::site::mark(app, job).pr;
+    if pr.is_null() {
+        return;
     }
-    if let Some(next) = d["next"].as_array_mut() {
-        next.extend(buttons(job, &m));
+    if !d["x"].is_object() {
+        d["x"] = json!({});
     }
+    d["x"]["pr"] = json!({"number": pr["number"], "state": pr["state"], "checks": pr["checks"]});
 }
 
 fn routes(r: &mut Router) {

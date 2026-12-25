@@ -55,7 +55,7 @@ function memoDoc(){
  const state=m.state==='applied'?m.applied?.to==='remind'?'때가 되면 알려 드려요':m.applied?.to==='mine'?'직접 하기로 했어요':m.applied?.st==='run'?'하는 중':'끝남':'';
  return `<div class="doc">${docHead(m.title||m.src||'메모',memoActs(m)+icon('me-more','더 보기','more'))}
   ${said?`<p class="note">${esc(said)}</p>`:''}
-  ${cardOf([coverRow(m),m.p?line('프로젝트',esc(m.p)):'',state?line('적용함',state):'',m.remind&&m.state!=='applied'?`<div class="line"><b>알림</b><span class="grow"></span><span>${esc(rmSay(m).replace(/ 알림$/,''))}</span>${textBtn('me-act','취소','soft',{k:'unremind'})}</div>`:'',linkRow(m)])}${withFiles(m)}
+  ${cardOf([coverRow(m),m.p?line('프로젝트',esc(m.p)):'',state?line('적용함',state):'',m.remind&&m.state!=='applied'?`<div class="line"><b>알림</b><span class="grow"></span><span>${esc(rmSay(m).replace(/ 알림$/,''))}</span>${textBtn('me-act','바꾸기','soft',{k:'when'})}</div>`:'',linkRow(m)])}${withFiles(m)}
   <h3>plop 의 생각</h3>${m.state==='reading'?card([`<div class="line">${mark('run')}<span class="grow">읽고 있어요</span></div>`]):cardOf([tell('',m.state==='out'?m.ask:''),tell('',m.gist||m.line),tell('쓸 곳',/^(아직 없어요|None yet)$/.test(m.where)?'':m.where),tell('드는 품',m.cost),tell('걸리는 것',m.block),tell('해 본다면',m.step)])||'<p class="note">적어 두기만 했어요</p>'}
   ${m.other?.length&&m.state!=='applied'?`<h3>다른 곳에 쓴다면</h3>`+card(m.other.map((o,i)=>tell(esc(o.p),o.idea,textBtn('me-act','이걸로','soft',{k:'other',i})))):''}
   ${kin.length?`<h3>함께 모은 것</h3>`+card(kin.map(v=>btn('memo-one',(v.title||'메모')+' 열기',`<span class="grow truncate">${esc(v.title||v.src)}</span>${ic('fwd')}`,'line',{key:'memo',id:v.id}))):''}
@@ -78,14 +78,17 @@ const memoPost=(m,what,body={})=>post('/memos/'+m.id+'/'+what,body,15000).then(r
 const DONE={apply:'맡겼어요',other:'맡겼어요',remind:'내일 알려 드릴게요',later:'나중에 다시 꺼낼게요',fold:'보관했어요',unfold:'다시 담았어요',unapply:'되돌렸어요',unremind:'알림을 취소했어요',delete:'지웠어요'};
 /* 앞의 것을 보내는 동안 누른 것도 버리지 않고 이어서 한다. 같은 것을 두 번 누르면 한 번만 */
 let memoLine=Promise.resolve();const memoNow=new Set();
+/* 알리기는 한 번 누르면 내일 아침이다. 다른 때와 그만두기는 걸어 둔 알림의 '바꾸기' 안에 있다 */
+const memoWhen=()=>popup('auto-more','알림',[new Date().getHours()<19&&['오늘 저녁','오늘 저녁 7시'],['내일 아침','내일 아침 8시'],['다음 주 월요일','다음 주 월요일 아침 8시']].filter(Boolean).map(([label,i])=>option('me-act',label,'',{k:'move',i})).join('')+'<hr>'+option('me-act','알리지 않기','',{k:'unremind'}));
 function memoStep(k,i){
+ if(k==='when')return memoWhen();
  const id=X.pick?.id,key=id+' '+k;if(!id||memoNow.has(key))return;
  memoNow.add(key);return memoLine=memoLine.then(()=>memoSend(id,k,i)).catch(()=>{}).finally(()=>memoNow.delete(key))
 }
 async function memoSend(id,k,i){
  const m=memoOf(id);if(!m)return;
  const rows=memoRows(),was={state:m.state,applied:m.applied,remind:m.remind},at=S.memos.indexOf(m),step=m.step||m.title;
- const [what,body]=k==='other'?['apply',{proposal_index:i}]:k==='remind'?['apply',{to:'remind'}]:k==='apply'?['apply',{to:'task'}]:[k,{}];
+ const [what,body]=k==='other'?['apply',{proposal_index:i}]:k==='remind'?['apply',{to:'remind'}]:k==='move'?['apply',{to:'remind',when:i}]:k==='apply'?['apply',{to:'task'}]:[k,{}];
  if(k==='remind'){m.state='kept';m.remind={line:step,day:dKey(dAdd(TODAY(),1)),sched:-1}}
  if(k==='apply'||k==='other'){m.state='applied';m.applied={st:'run',thread:step,tid:null,to:''}}
  if(['later','unfold','unapply'].includes(k)){m.state='kept';if(k==='unapply')m.applied=null}
@@ -93,8 +96,8 @@ async function memoSend(id,k,i){
  const sent=memoPost(m,what,body);
  if(k==='fold'||k==='delete')showTool('memo',nextOf(rows,memoRows),'pop');else renderTool();
  try{
-  const r=await sent;
-  message(k==='unapply'&&r?.say||DONE[k],k==='fold'||k==='delete'?()=>memoPost(m,k==='fold'?'unfold':'undelete').then(()=>{if(!memoOf(m.id))S.memos.splice(at,0,m);Object.assign(m,was);showTool('memo',{key:'memo',id:m.id},'pop')}):null)
+  const r=await sent;if(k==='move'&&r?.item)m.remind=r.item.remind;
+  message(['unapply','move'].includes(k)&&r?.say||DONE[k],k==='fold'||k==='delete'?()=>memoPost(m,k==='fold'?'unfold':'undelete').then(()=>{if(!memoOf(m.id))S.memos.splice(at,0,m);Object.assign(m,was);showTool('memo',{key:'memo',id:m.id},'pop')}):null)
  }catch(e){Object.assign(m,was);if(!memoOf(m.id))S.memos.splice(at,0,m);message(failure(e,'하지 못했어요. 잠시 뒤에 다시 해 주세요'))}
  renderTool()
 }
@@ -131,7 +134,7 @@ function memoMore(){
   (m.state==='reading'?'':option('me-edit','고치기','pencil'))+(m.state==='folded'?'':option('me-act','보관','arch',{k:'fold'}))+option('me-act','지우기','trash',{k:'delete'}))
 }
 async function memoDo(a,d){
- if(a==='act')memoStep(d.k,+d.i);
+ if(a==='act')memoStep(d.k,d.k==='move'?d.i:+d.i);
  if(a==='sug')foundAct(d.k);
  if(a==='more')memoMore();
  if(a==='url')window.open(d.url,'_blank','noopener');

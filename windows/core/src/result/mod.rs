@@ -13,7 +13,7 @@
 //!   rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
 mod browse;
-mod changes;
+pub mod changes;
 pub mod checks;
 pub mod done;
 pub mod dress;

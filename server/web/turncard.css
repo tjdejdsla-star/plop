@@ -1,9 +1,9 @@
 /* 내 차례 카드(turncard.js). 넓은 화면과 휴대폰 폭이 같은 모양을 쓴다. 두 화면은 색 이름이 달라 여기서 한 번만 맞춘다. 결과 카드(.tc.rc)도 이 색과 단추를 쓴다 */
-.tc,.tc-all{--tc-text:var(--text,var(--ink2));--tc-mute:var(--mute,var(--ink3));--tc-faint:var(--faint,var(--ink3));--tc-edge:var(--edge,var(--line));--tc-soft:var(--hover,var(--pick));--tc-well:var(--inset,var(--well));--tc-on:var(--desk,var(--bg));--tc-tall:34px;--tc-type:13.5px;--tc-big:42px;--tc-say:14.5px}
-.tc{display:block;padding:14px;border:1px solid var(--tc-edge);border-radius:20px;color:var(--tc-text);font-size:var(--tc-type);line-height:1.5;text-align:left;overflow-wrap:anywhere;word-break:keep-all}
+.tc,.tc-all{--tc-text:var(--text,var(--ink2));--tc-mute:var(--mute,var(--ink3));--tc-faint:var(--faint,var(--ink3));--tc-edge:var(--edge,var(--line));--tc-soft:var(--hover,var(--pick));--tc-well:var(--inset,var(--well));--tc-on:var(--desk,var(--bg));--tc-tall:34px;--tc-type:14px;--tc-big:40px;--tc-say:14px}
+.tc{display:block;padding:11px 15px 15px;border:1px solid var(--tc-edge);border-radius:20px;color:var(--tc-text);font-size:var(--tc-type);line-height:1.5;text-align:left;overflow-wrap:anywhere;word-break:keep-all}
 .tc+.tc{margin-top:8px}
 .tc :is(h4,p){margin:0}
-.tc :is(button,a),.tc-all{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:var(--tc-tall);padding:0 8px;border-radius:17px;color:var(--tc-mute);font-size:var(--tc-type);font-weight:560;line-height:1.35;text-align:center;text-decoration:none;white-space:normal;cursor:pointer}
+.tc :is(button,a),.tc-all{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:var(--tc-tall);padding:0 8px;border-radius:17px;color:var(--tc-mute);font-size:var(--tc-type);font-weight:500;line-height:1.35;text-align:center;text-decoration:none;white-space:normal;cursor:pointer}
 .tc :is(button,a):focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .tc button:disabled{opacity:.42;cursor:default}
 .tc svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.tc path{vector-effect:non-scaling-stroke}
@@ -17,11 +17,13 @@
 .tc-who .tc-turn{background:var(--gold,#f8c600)}
 .tc-head small{flex:none;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
 .tc .tc-x{flex:none;width:28px;min-height:28px;margin:-3px -7px -3px -4px;padding:0;border-radius:50%;color:var(--tc-faint)}
+/* 미루기는 카드를 짚거나 고를 때만 보인다. 손가락으로 쓰는 화면에서는 늘 흐리게 */
+@media (hover:hover){.tc .tc-later{opacity:0;transition:opacity .12s}.tc:is(:hover,:focus-within) .tc-later{opacity:1}}
 
 /* 물음 */
-.tc h4{color:var(--ink);font-size:16px;font-weight:660;line-height:1.4;letter-spacing:-.015em}
+.tc h4{color:var(--ink);font-size:15px;font-weight:640;line-height:1.4;letter-spacing:-.015em}
 .tc p{margin-top:3px;white-space:pre-line}
-.tc .tc-grave{color:var(--ink);font-weight:600}
+.tc .tc-grave{color:var(--ink);font-weight:640}
 .tc-clash small{display:block;color:var(--tc-mute);font-size:12.5px}
 .tc-links{display:flex;flex-wrap:wrap;gap:0 4px;margin:3px 0 -4px -8px}
 .tc .tc-links :is(button,a){min-height:30px;font-size:13px;font-weight:500}
@@ -29,16 +31,31 @@
 .tc-links [aria-expanded=true] svg{rotate:180deg}
 .tc-more{max-height:168px;margin-top:7px;padding:9px 11px;overflow:auto;overscroll-behavior:contain;border-radius:9px;background:var(--tc-well);font-size:13px;line-height:1.6}
 .tc-more>*+*{margin-top:6px}
-.tc-more strong{display:block;color:var(--ink);font-weight:600}
+.tc-more strong{display:block;color:var(--ink);font-weight:640}
 .tc-code{font:12px/1.6 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
 .tc-shots{display:flex;gap:6px;margin-top:8px}
 .tc .tc-shots button{flex:1 1 0;max-width:160px;height:84px;padding:0;overflow:hidden;border-radius:10px;background:var(--tc-well)}
 .tc-shots img{width:100%;height:100%;object-fit:cover}
 
+/* 마지막 확인: 할 일마다 한 덩이. 오른쪽 동그라미로 뺀다 */
+.tc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:center}
+.tc-more>.tc-item+.tc-item{margin-top:11px}
+.tc-item :is(b,span){display:block}
+.tc-item b{color:var(--ink);font-weight:640}
+.tc-item code{grid-column:1/-1;padding:7px 9px;border-radius:7px;background:var(--tc-on);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
+.tc .tc-item button{width:22px;min-height:22px;padding:0;border-radius:50%;background:var(--ink);color:var(--tc-on)}
+.tc-item button svg{width:13px;height:13px;stroke-width:2px}
+.tc .tc-item[data-out] button{background:none;box-shadow:inset 0 0 0 1.5px var(--tc-faint);color:transparent}
+.tc-item[data-out] :is(div,code){opacity:.45}
+.tc-more:has(.tc-item){max-height:min(440px,50vh)}
+.tc-self b,.tc-self span{display:block}
+.tc-self b{color:var(--ink);font-weight:640}
+.tc .tc-self{margin-top:9px}
+
 /* 답하기: 단추 둘은 늘 같은 크기로 한 줄. 나아가는 것이 오른쪽 */
 .tc-acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:14px}
 .tc-acts small{align-self:center;color:var(--tc-mute);font-size:13px;text-align:center}
-.tc :is(.tc-main,.tc-no){min-height:var(--tc-big);padding:6px 10px;border-radius:24px;font-size:var(--tc-say);font-weight:600}
+.tc :is(.tc-main,.tc-no){min-height:var(--tc-big);padding:6px 10px;border-radius:24px;font-size:var(--tc-say);font-weight:640}
 .tc :is(.tc-main,.tc-main:hover:not(:disabled)){background:var(--ink);color:var(--tc-on)}
 .tc .tc-no{background:var(--tc-soft);color:var(--ink)}
 .tc .tc-soft{padding:6px 15px;background:var(--tc-soft);color:var(--tc-text)}
@@ -46,7 +63,7 @@
 .tc .tc-small button{min-height:32px;font-size:13px;font-weight:500}
 .tc-pick{display:grid;gap:7px;margin-top:14px}
 .tc .tc-pick button{flex-direction:column;gap:0;padding-inline:16px}
-.tc-pick b{font-weight:600}
+.tc-pick b{font-weight:640}
 .tc-pick span{font-size:12.5px;font-weight:400;opacity:.72}
 .tc-write{display:flex;align-items:center;height:36px;margin-top:9px;padding:0 4px 0 0;border:1px solid var(--line);border-radius:12px}
 .tc-write:focus-within{border-color:var(--tc-faint)}
@@ -57,7 +74,7 @@
 
 /* 답한 뒤의 한 줄 */
 .tc.tc-held{display:flex;align-items:center;gap:7px;min-height:calc(var(--tc-tall) + 12px);padding-block:6px;color:var(--ink);font-size:14px}
-.tc-held button{flex:none;margin-right:-6px;color:var(--ink);font-weight:600}
+.tc-held button{flex:none;margin-right:-6px;color:var(--ink);font-weight:640}
 .tc-held span{flex:1;min-width:0;font-variant-numeric:tabular-nums}
 .tc-all{flex:none;min-height:28px;margin-inline-start:auto;font-size:12.5px;border:0;background:none}
 .tc-here .tc-all{display:flex;margin-bottom:4px}
@@ -72,6 +89,8 @@
  .tc .tc-links :is(button,a){position:relative}
  .tc .tc-links :is(button,a)::after{content:'';position:absolute;inset:-7px 0}
  .tc .tc-small button{min-height:44px}
+ .tc .tc-item button{position:relative}
+ .tc-item button::after{content:'';position:absolute;inset:-11px}
  .tc-write{height:46px;padding:0;border-radius:14px}
  .tc .tc-write input{font-size:16px}
  .tc .tc-write button{width:44px;min-height:44px;padding:5px;background-clip:content-box}

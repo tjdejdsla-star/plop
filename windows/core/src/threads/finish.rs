@@ -7,6 +7,7 @@ use super::text::{duration, plain, report, rx};
 use super::{show, stopped};
 use crate::app::A;
 use crate::models;
+use crate::result::changes;
 use crate::result::next::for_failed;
 use crate::site::landed;
 use crate::store::{Row, Store};
@@ -126,18 +127,36 @@ impl Desk<'_> {
         &self.app.store
     }
 
-    /// 결과 아래 한 줄들: 원본에 들어갔는지, 답이 없어 건너뛴 일, PR.
+    /// 결과 아래 한 줄들: 원본에 들어갔는지, PR, 봐 주세요, 답이 없어 건너뛴 일.
     fn lines(&self, j: &Row, busy: bool) -> Vec<Value> {
         let id = j.i("id");
         let own = self.page.landed.get(&id).filter(|_| self.need != format!("site:{id}"));
         let mut out: Vec<Value> = own.and_then(|seen| landed::row(id, seen, busy)).into_iter().collect();
+        out.extend(crate::gitpr::line(self.app, id, busy, self.need));
         if busy {
             return out;
         }
+        if j.s("effort") != "finish" {
+            out.extend(super::need::look(self.store(), self.page, j)); // 완주는 기준의 표가 직접 볼 것을 말한다
+        }
         let rows: Vec<&Row> = self.page.family(&[j]).iter().filter_map(|i| self.page.missed.get(i)).flatten().collect();
         out.extend(missed::lines(&rows, self.need));
-        out.extend(crate::gitpr::line(self.app, id).filter(|_| self.need != format!("pr:{id}")));
         out
+    }
+
+    /// 바뀐 파일의 수를 원본에 들어갔다는 줄에, 그 줄이 없으면 맨 앞에 한 줄로 적는다. 바꾼 파일이 있으면 true.
+    fn count(&self, j: &Row, lines: &mut Vec<Value>) -> bool {
+        let sums = changes::sums(self.store(), &self.page.family(&[j]));
+        let n: i64 = sums.values().map(|v| int(&v["files"])).sum();
+        if n == 0 {
+            return false;
+        }
+        let said = format!("바뀐 파일 {n}개");
+        match lines.iter_mut().find(|l| l["id"] == "merge") {
+            Some(l) => (l["note"], l["open"]) = (json!(said), json!("changes")),
+            None => lines.insert(0, json!({"id": "changes", "state": "doc", "text": said, "open": "changes", "acts": []})),
+        }
+        true
     }
 
     /// 멈춰 있는 까닭 한 줄. 내 차례 카드가 이미 말하면 뺀다.
@@ -170,12 +189,15 @@ impl Desk<'_> {
             return;
         }
         let busy = ACTIVE.contains(&j.s("status"));
-        let lines = self.lines(j, busy);
+        let mut lines = self.lines(j, busy);
         let again = self.need.starts_with("ask:") || lines.iter().any(|l| l["id"] == "skipped");
         if again && st_of(card, "missed").contains("답이 없") {
             card.shift_remove("missed"); // 그 줄이나 내 차례 카드에 '다시 하기'와 함께 있다
         }
-        let (now, more) = if busy { (vec![], vec![]) } else { split(&next) };
+        let (now, mut more) = if busy { (vec![], vec![]) } else { split(&next) };
+        if !busy && self.count(j, &mut lines) {
+            more.splice(0..0, crate::gitpr::button(self.app, j.i("id")));
+        }
         for (k, v) in [("lines", lines), ("next", now), ("more", more)] {
             if !v.is_empty() {
                 card.insert(k.into(), json!(v));
@@ -196,9 +218,6 @@ impl Desk<'_> {
         out.insert("foot".into(), json!(foot(&j, it["took"].as_f64(), &process, st(&it["ai"]))));
         if latest {
             log(&mut out, j.i("id"));
-            let mut dressed = json!({"next": it["next"]});
-            crate::gitpr::decorate(self.app, j.i("id"), &mut dressed);
-            out.insert("next".into(), dressed["next"].clone());
             self.full(&j, &mut out);
         } else {
             ["next", "process", "missed", "preview"].iter().for_each(|k| drop(out.shift_remove(*k)));

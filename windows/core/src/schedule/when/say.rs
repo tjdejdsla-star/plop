@@ -44,6 +44,15 @@ fn time_ko(at: NaiveDateTime, now: NaiveDateTime) -> String {
     format!("{} {}", day_ko(at.date(), now.date()), clock((at.hour(), at.minute())))
 }
 
+/// "내일 오전 8시". 괄호 안의 날짜와 요일은 뺀다.
+pub fn short(at: f64, now: f64) -> String {
+    let said = time(at, now);
+    match (said.find('('), said.find(')')) {
+        (Some(a), Some(b)) if a < b => format!("{}{}", &said[..a], &said[b + 1..]),
+        _ => said,
+    }
+}
+
 pub fn time(at: f64, now: f64) -> String {
     time_in(i18n::is_ko(), at, now)
 }

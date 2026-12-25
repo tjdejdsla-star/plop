@@ -152,18 +152,9 @@ fn permission() -> Value {
     json!({"level": level, "level_threads": table("perm_threads"), "level_projects": table("perm_projects"), "level_engines": table("perm_engines")})
 }
 
-/// 올려 둔 PR 을 그 스레드의 줄에 붙인다. 검사가 실패한 것은 카드가 내 차례로 올린다(gitpr/fix).
-fn pulls(all: &mut Value, by: &HashMap<i64, Value>) {
-    for d in all["items"].as_array_mut().into_iter().flatten() {
-        let Some(pr) = by.get(&int(&d["id"])).filter(|p| !["merged", "closed"].contains(&st(&p["state"]))) else { continue };
-        d["pr"] = json!({"number": pr["number"], "state": pr["state"], "checks": pr["checks"]});
-    }
-}
-
 fn r_all(app: &A, rq: &Rq) -> Res {
     let mut all = snapshot(&app.store, rq.q("desktop") == Some("1"), true);
-    let by = crate::site::pulls(app).into_iter().filter_map(|(job, pr)| Some((crate::threads::of(&app.store, "job", job)?, pr))).collect();
-    pulls(&mut all, &by);
+    crate::gitpr::tag(app, all["items"].as_array_mut().into_iter().flatten());
     Ok(all.into())
 }
 
@@ -171,6 +162,7 @@ fn r_all(app: &A, rq: &Rq) -> Res {
 fn r_desktop(app: &A, _: &Rq) -> Res {
     let s = &app.store;
     let mut out = snapshot(s, true, false);
+    crate::gitpr::tag(app, out["items"].as_array_mut().into_iter().flatten());
     let projects = s.q("SELECT name,about,pinned FROM projects WHERE state='on' ORDER BY IFNULL(pinned,0) DESC, updated DESC", []);
     out["projects"] = projects.iter().map(|p| json!({"name": p.s("name"), "about": p.v("about"), "pinned": p.v("pinned")})).collect();
     if crate::pieces::features().contains_key("workfolders") {
@@ -246,16 +238,5 @@ mod tests {
         assert_eq!(queued, 1);
         // 방의 미리보기 단추와 목록의 결과 그림이 이 번호로 선다
         assert!(snapshot(&s, false, true)["items"].as_array().unwrap().iter().all(|d| d["job"].is_i64()));
-    }
-
-    #[test]
-    fn a_pull_request_is_shown_until_it_is_merged() {
-        let row = |id: i64| json!({"id": id, "phase": "done", "sub": ""});
-        let mut all = json!({"items": [row(1), row(2), row(3), {"id": 4, "phase": "run", "sub": "하는 중"}]});
-        let pr = |state: &str, checks: &str| json!({"number": 7, "state": state, "checks": checks});
-        let by = [(1, pr("open", "fail")), (2, pr("merged", "fail")), (3, pr("open", "pass")), (4, pr("open", "fail"))].into();
-        pulls(&mut all, &by);
-        let shown: Vec<_> = all["items"].as_array().unwrap().iter().map(|d| (d["pr"]["number"].as_i64(), st(&d["pr"]["checks"]))).collect();
-        assert_eq!(shown, [(Some(7), "fail"), (None, ""), (Some(7), "pass"), (Some(7), "fail")]);
     }
 }

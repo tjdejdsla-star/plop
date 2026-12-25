@@ -36,10 +36,11 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     }
     if three {
         let need = st(&d["need"]["ref"]).to_string();
-        items = lay::lay(&finish::Desk { app, page: &page, need: &need }, &history, items);
+        items = lay::lay(&finish::Desk { app, page: &page, need: &need }, id, &history, items);
         d["cards"] = json!(3);
     }
     crate::talk::race::tag(s, &mut items);
+    crate::gitpr::tag(app, [&mut d]);
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
     d["links"] = crate::gitpr::links::of(s, id);
