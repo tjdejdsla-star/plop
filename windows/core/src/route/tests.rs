@@ -23,7 +23,7 @@ fn ai(name: &str) -> Ai {
         _ => ("열쇠 AI", "openai", Auth::Key, &["big-large"]),
     };
     let models = Some(models.iter().map(|m| m.to_string()).collect());
-    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, efforts: HashMap::new(), conf: Value::Null }
+    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, efforts: HashMap::new(), conf: Value::Null, linked: false }
 }
 
 #[test]
@@ -149,6 +149,13 @@ fn a_page_that_must_be_pressed_goes_to_an_ai_with_hands() {
     assert_eq!(first("hands", json!(["gemini"])).0, "gemini", "누를 줄 아는 AI 가 없으면 있는 AI 가 할 수 있는 데까지 한다");
 }
 
+#[test]
+fn an_ai_linked_to_chrome_may_press_too() {
+    for name in ["codex", "gemini"] {
+        assert!(ai(name).card("").hands != Some(true) && Ai { linked: true, ..ai(name) }.card("").hands == Some(true), "{name}");
+    }
+}
+
 /// 더 큰 표가 있으면 그것도 견준다: PLOP_GOLD=파일 cargo test
 #[test]
 fn picks_the_same_ai_in_a_larger_table() {
@@ -256,6 +263,9 @@ fn a_super_job_that_presses_a_screen_never_goes_to_codex() {
     assert!(chosen[0].why.starts_with("화면을 직접 누르는 일이라 Claude에게 맡겼어요."), "{}", chosen[0].why);
     assert_eq!(names(&line(Want { effort: Some(FINISH.into()), ..press() }, &["codex", "claude"], &[])), ["claude"], "완주도 같다");
     assert_eq!(names(&line(press(), &["codex"], &["claude"])), ["claude"], "Claude 가 쉬면 넘기지 않고 기다린다");
+    let linked = || Want { linked: true, ..press() };
+    assert_eq!(names(&line(linked(), &["codex"], &[])), ["codex"], "plop 의 확장으로 누르면 Codex 도 맡는다");
+    assert_eq!(names(&line(Want { engine: Some("codex".into()), ..linked() }, &["codex", "claude"], &[]))[0], "codex");
     assert!(line(press(), &["codex"], &[]).is_empty() && line(press(), &[], &["codex"]).is_empty());
     for other in [Want { unasked: false, ..press() }, Want { review: true, ..press() }, Want { uses: "web".into(), ..press() }] {
         assert!(names(&line(other, &["codex", "claude"], &[])).contains(&"codex".to_string()), "묻는 일, 검토, 누르지 않는 일은 그대로다");

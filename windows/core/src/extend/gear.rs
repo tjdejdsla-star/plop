@@ -41,8 +41,8 @@ struct Job<'a> {
     engine: &'a dyn Engine,
 }
 
-/// 이 일에 붙일 것과, 일 글에 덧붙일 말.
-pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path) -> (Gear, String) {
+/// 이 일에 붙일 것과, 일 글에 덧붙일 말. chrome 은 plop 의 확장으로 사용자의 Chrome 을 쥐여 주나.
+pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path, chrome: bool) -> (Gear, String) {
     if ["review", "quick"].contains(&j.s("kind")) {
         return (Gear::default(), String::new());
     }
@@ -55,7 +55,7 @@ pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path) -> (Gear, Stri
     let text = format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup"));
     let (mut gear, note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
     gear.servers = crate::project::servers(app, j, gear.servers);
-    gear.servers.extend(crate::agents::server(app, j.i("id")).map(|s| (PLOP.to_string(), s)));
+    gear.servers.extend(crate::agents::server(app, j.i("id"), chrome).map(|s| (PLOP.to_string(), s)));
     (gear, note)
 }
 

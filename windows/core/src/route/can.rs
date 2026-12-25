@@ -1,6 +1,7 @@
 //! 이 일을 맡을 수 있는 AI 인가, 없으면 무엇이라 말하나.
 use super::cards::Ai;
 use super::*;
+use crate::chrome;
 
 /// 찾아보거나 그림을 봐야 하는 일인데 그럴 수 있는 AI 를 하나도 잇지 않았으면 사용자에게 보일 말. 그대로 맡기면 지어낸 결과가 온다.
 pub fn beyond(want: &Want) -> Option<String> {
@@ -22,17 +23,21 @@ pub(super) fn beyond_all(need: &Need, seats: &[(Ai, String)]) -> Option<String> 
     Some(format!("{who} AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요."))
 }
 
+const NO_CLAUDE: &str = "화면을 직접 누르는 일은 Claude 가 맡아야 해요. 설정 > AI 에서 Claude 를 연결한 뒤 다시 시켜 주세요.";
+const NO_HANDS: &str =
+    "화면을 직접 누를 수 있는 AI 가 없어요. 설정 > AI 에서 Claude 를 연결해 주세요. 웹사이트에서 할 일이면 설정 > Mac 에서 Chrome 을 연결해도 돼요.";
+
 /// 맡길 AI 가 하나도 없는 까닭.
 pub fn nobody(want: &Want) -> String {
     let seats = engines::listed(Role::Work, want.engine.as_deref()).into_iter().filter_map(|(name, _)| engines::get(&name));
     let have: Vec<E> = seats.filter(|e| e.available()).collect();
     if !have.is_empty() && have.iter().all(|e| !may(want, e.kind())) {
-        return "화면을 직접 누르는 일은 Claude 가 맡아야 해요. 설정 > AI 에서 Claude 를 연결한 뒤 다시 시켜 주세요.".into();
+        return if chrome::possible() { NO_HANDS } else { NO_CLAUDE }.into();
     }
     NO_AI.into()
 }
 
-/// 이 일을 맡을 수 있는 종류의 AI 인가. Super 일에서 화면을 누르는 것은 Codex 에 맡기지 않는다: 그 화면 도구는 스크립트로 와서 무엇을 누르는지
+/// 이 일을 맡을 수 있는 종류의 AI 인가. Super 일에서 plop 의 Chrome 확장 없이 화면을 누르는 것은 Codex 에 맡기지 않는다: 그 화면 도구는 스크립트로 와서 무엇을 누르는지
 /// 알 수 없어, 결제·제출을 막는 문(permissions/chrome)이 지킬 수 없다. 화면을 누르지 않는 검토와 완주의 확인은 그대로 맡는다.
 pub fn may(want: &Want, kind: &str) -> bool {
     kind != "codex" || !need::read(want).no_codex

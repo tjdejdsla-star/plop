@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>plop</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1a1a1a; --mute: #707070; --paper: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ececec; --mute: #8a8a8a; --paper: #1d1d1d; } }
+  body { width: 280px; margin: 0; padding: 16px; box-sizing: border-box; background: var(--paper); color: var(--ink); font: 400 14px/20px Pretendard, system-ui, sans-serif; letter-spacing: -.01em; }
+  h1 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 640; }
+  p { margin: 4px 0 0; color: var(--mute); font-size: 13px; line-height: 18px; }
+</style>
+<h1 id="head"></h1>
+<p id="say"></p>
+<script src="popup.js"></script>
+</html>

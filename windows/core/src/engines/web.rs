@@ -36,6 +36,7 @@ fn good(e: &E) -> Vec<&'static str> {
         models: None,
         efforts: Default::default(),
         conf: set::conf_of(e.name()),
+        linked: false,
     };
     let weight = ai.goods("");
     let mut list: Vec<(&str, f64)> = TRAITS.iter().filter_map(|t| Some((*t, *weight.get(*t).filter(|w| **w >= 0.5)?))).collect();

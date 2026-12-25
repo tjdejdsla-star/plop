@@ -32,7 +32,14 @@ pub fn signs_in(s: &Store, j: &Row) -> bool {
 
 /// 일마다 준 표.
 #[derive(Default)]
-struct Tickets(Mutex<HashMap<i64, String>>);
+struct Tickets(Mutex<HashMap<i64, Ticket>>);
+
+#[derive(Default)]
+struct Ticket {
+    word: String,
+    /// 이번 차례에 사용자의 Chrome 을 쥐여 주었나
+    chrome: bool,
+}
 
 type Got = Result<Value, Bad>;
 
@@ -44,15 +51,21 @@ pub(super) struct Turn<'a> {
 }
 
 /// 이 일에 붙일 MCP 서버의 설정. 표가 들어 있으니 명령줄과 기록에 쓰지 않는다.
-pub fn server(app: &A, jid: i64) -> Option<Value> {
+pub fn server(app: &A, jid: i64, chrome: bool) -> Option<Value> {
     if super::off() {
         return None;
     }
     let me = std::env::current_exe().ok()?;
-    let ticket = app.of::<Tickets>().0.lock().entry(jid).or_insert_with(|| token(48)).clone();
+    let ticket = {
+        let tickets = app.of::<Tickets>();
+        let mut all = tickets.0.lock();
+        let t = all.entry(jid).or_insert_with(|| Ticket { word: token(48), chrome });
+        t.chrome = chrome;
+        t.word.clone()
+    };
     // 이은 계정이 없으면 보내는 도구는 보이지 않게 한다: 도구가 적을수록 읽는 글이 준다
     let login = app.store.job(jid).is_some_and(|j| signs_in(&app.store, &j)).then_some("login");
-    let sends = ["mail", "drive"].into_iter().filter(|k| google::ready(k)).chain(login).collect::<Vec<_>>().join(",");
+    let sends = ["mail", "drive"].into_iter().filter(|k| google::ready(k)).chain(login).chain(chrome.then_some("chrome")).collect::<Vec<_>>().join(",");
     Some(json!({
         "command": me, "args": ["tools"],
         "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string(), "PLOP_TICKET": ticket, "PLOP_SENDS": sends},
@@ -69,10 +82,10 @@ fn call(app: &A, rq: &Rq) -> Res {
     }
     let jid = rq.header("x-plop-job").and_then(|j| j.parse().ok()).unwrap_or(0);
     let given = rq.header("x-plop-token").unwrap_or("");
-    let fits = app.of::<Tickets>().0.lock().get(&jid).is_some_and(|t| sha256_hex(t.as_bytes()) == sha256_hex(given.as_bytes()));
-    if !fits {
+    let fits = |t: &Ticket| sha256_hex(t.word.as_bytes()) == sha256_hex(given.as_bytes());
+    let Some(chrome) = app.of::<Tickets>().0.lock().get(&jid).filter(|t| fits(t)).map(|t| t.chrome) else {
         return bad(401, "이 일의 키가 맞지 않아요.");
-    }
+    };
     let Some(job) = app.store.job(jid).filter(|j| !over(j)) else { return bad(409, "끝난 일에서는 plop 도구를 쓸 수 없어요.") };
     let d = rq.json()?;
     let t = Turn { app, job: &job, d: &d };
@@ -84,6 +97,8 @@ fn call(app: &A, rq: &Rq) -> Res {
         "plop_ask_thread" => t.ask_thread(),
         "plop_notify" => t.notify(),
         "plop_login" => t.sign_in(),
+        "plop_chrome" if chrome => crate::chrome::call(app, &job, &d),
+        "plop_chrome" => bad(403, "이 일에는 사용자의 Chrome 을 쥐여 주지 않았다."),
         "plop_gmail_send" => google::gmail_send(app, jid, &d),
         _ => google::drive_upload(app, jid, &d),
     }
@@ -282,5 +297,8 @@ impl Turn<'_> {
 }
 
 pub fn routes(r: &mut Router) {
-    r.post("/internal/plop/{plop_delegate|plop_job|plop_stop|plop_later|plop_ask_thread|plop_notify|plop_login|plop_gmail_send|plop_drive_upload}", call);
+    r.post(
+        "/internal/plop/{plop_delegate|plop_job|plop_stop|plop_later|plop_ask_thread|plop_notify|plop_login|plop_chrome|plop_gmail_send|plop_drive_upload}",
+        call,
+    );
 }

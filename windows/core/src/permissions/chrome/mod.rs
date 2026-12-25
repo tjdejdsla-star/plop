@@ -351,12 +351,38 @@ impl Gate {
         }
     }
 
+    /// plop 이 제 확장(crate::chrome)으로 직접 하고 직접 읽은 것. AI 쪽에서 온 글과 섞이지 않게 따로 적는다:
+    /// 이름만 같은 도구가 지어낸 답이 진짜로 읽은 이름을 덮지 못한다. 번호(id)는 plop 만 안다.
+    pub fn called_by_plop(&self, job: i64, id: &str, tool: &str, input: &Value) {
+        self.called(-job, id, tool, input);
+    }
+
+    pub fn result_by_plop(&self, job: i64, id: &str, text: &str, failed: bool) {
+        self.result(-job, id, text, failed);
+    }
+
+    fn by_plop(&self, job: i64, id: &str) -> bool {
+        self.jobs.lock().iter().any(|(n, j)| *n == -job && (j.calls.iter().any(|(c, _)| c == id) || j.said.iter().any(|(c, _)| c == id)))
+    }
+
+    /// plop 이 직접 읽은 것으로, 이것을 하면 막히는가. 한 것으로 치지는 않는다.
+    pub fn would(&self, job: i64, tool: &str, input: &Value) -> Option<No> {
+        let t = tool_of(tool)?;
+        self.with(-job, |j| {
+            let was = j.tabs.clone();
+            let no = act::one(j, &t, input);
+            j.tabs = was;
+            no
+        })
+    }
+
     /// 이 도구를 막아야 하면 그 까닭. 훅과 허락 도구가 같은 동작(id)을 두 번 물으면 처음 판정을 그대로 준다.
     pub fn stop(&self, job: i64, tool: &str, input: &Value, id: &str) -> Option<No> {
         if has(&CODEX, tool) {
             return Some(No { note: SCRIPTED, say: BY_CLAUDE.into(), by_hand: String::new() });
         }
         let t = tool_of(tool)?;
+        let job = if self.by_plop(job, id) { -job } else { job };
         self.with(job, |j| {
             if let Some((_, no)) = j.said.iter().find(|(c, _)| !id.is_empty() && c == id) {
                 return no.clone();

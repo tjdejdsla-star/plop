@@ -27,6 +27,7 @@ extern "C" {
 }
 
 const MISSING: c_int = -25300; // errSecItemNotFound
+const BAD: c_int = -50; // errSecParam
 
 /// 열쇠고리에 보이는 이름. 다른 자료 폴더로 켠 plop 끼리 섞이지 않게 폴더마다 다르다.
 fn service() -> String {
@@ -76,9 +77,8 @@ impl Item {
     }
 
     fn put(&self, value: &[u8]) -> Result<(), c_int> {
-        const BAD: c_int = -50; // errSecParam
-        let (data, label) = (Own::data(value).ok_or(BAD)?, Own::text("plop").ok_or(BAD)?);
-        // SAFETY: 살아 있는 물음과 바꿀 값, 새로 넣을 것을 준다. 결과는 받지 않는다
+        let data = Own::data(value).ok_or(BAD)?;
+        // SAFETY: 살아 있는 물음과 바꿀 값을 준다
         unsafe {
             let (find, change) = (self.with(&[]).ok_or(BAD)?, Own::dict(&[(kSecValueData, data.raw())]).ok_or(BAD)?);
             match SecItemUpdate(find.raw(), change.raw()) {
@@ -87,6 +87,15 @@ impl Item {
                 // 다른 서명으로 지은 plop 이 넣은 것은 고칠 수 없다. 우리 것이니 지우고 새로 넣는다
                 _ => drop(self.delete()),
             }
+        }
+        self.add(value)
+    }
+
+    /// 새로 넣는다. 이미 있으면 안 된다.
+    fn add(&self, value: &[u8]) -> Result<(), c_int> {
+        let (data, label) = (Own::data(value).ok_or(BAD)?, Own::text("plop").ok_or(BAD)?);
+        // SAFETY: 새로 넣을 것을 준다. 결과는 받지 않는다
+        unsafe {
             let item = self.with(&[(kSecValueData, data.raw()), (kSecAttrLabel, label.raw())]).ok_or(BAD)?;
             match SecItemAdd(item.raw(), std::ptr::null_mut()) {
                 0 => Ok(()),
@@ -115,6 +124,13 @@ fn why(code: c_int) -> String {
 
 pub fn set(name: &str, value: &[u8]) -> Result<(), String> {
     Item::at(&service(), Some(name)).ok_or("이름을 적을 수 없어요")?.put(value).map_err(why)
+}
+
+/// 있던 것을 지우고 새로 넣는다. 고쳐 쓰면 다른 프로그램이 누구나 읽게 미리 넣어 둔 항목의 접근 설정이 남는다.
+pub fn fresh(name: &str, value: &[u8]) -> Result<(), String> {
+    let item = Item::at(&service(), Some(name)).ok_or("이름을 적을 수 없어요")?;
+    while item.delete() == 0 {}
+    item.add(value).map_err(why)
 }
 
 pub fn get(name: &str) -> Option<Vec<u8>> {
@@ -153,6 +169,7 @@ mod tests {
         assert_eq!(one.read().as_deref(), Some(&b"first"[..]));
         assert_eq!(one.put(&[0, 255, 7]), Ok(()), "있던 것은 고쳐 적는다");
         assert_eq!(one.read(), Some(vec![0, 255, 7]));
+        assert!(one.add(b"again").is_err(), "있는 것 위에는 새로 넣지 못한다");
         assert_eq!(two.put(b"other"), Ok(()));
         assert_eq!((one.delete(), one.read(), two.read().is_some()), (0, None, true));
         let all = Item::at(&place, None).unwrap();
