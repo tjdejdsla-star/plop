@@ -1247,5 +1247,7 @@
   "직접 돌려 본 검토({1})에서 고칠 것을 찾아 고치는 중이에요.": "The hands-on test review ({1}) found something to fix, so fixes are in progress.",
   "직접 돌려 본 검토({1})에서 고칠 것을 찾아 고치는 중이에요 ({2}번째).": "The hands-on test review ({1}) found something to fix, so fixes are in progress (round {2}).",
   "문서 안 번호를 풀어": "Explain internal numbers",
-  "핵심을 채워": "Add key points"
+  "핵심을 채워": "Add key points",
+  "자세히 볼 때 파일 이름까지 보여요": "File names show up in the details",
+  "자세히 볼 때 위치·명령·출처까지 모두 보여요": "Locations, commands and sources all show up in the details"
 }

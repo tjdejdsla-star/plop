@@ -99,7 +99,7 @@ fn reports_match_the_mac_app() {
     let _room = room();
     for r in parse(include_str!("gold.json")).as_array().unwrap() {
         let (text, level) = (st(&r["text"]), Level::of(st(&r["level"])).unwrap());
-        let got = gate::gate(text, &lines::last(text, "요약").unwrap_or_default(), level).value(level);
+        let got = gate::gate("", text, &lines::last(text, "요약").unwrap_or_default(), level).value(level);
         for (k, want) in r["gold"].as_object().unwrap() {
             assert_eq!(&got[k], want, "{k}: {text}");
         }
