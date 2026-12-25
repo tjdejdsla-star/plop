@@ -1249,5 +1249,14 @@
   "문서 안 번호를 풀어": "Explain internal numbers",
   "핵심을 채워": "Add key points",
   "자세히 볼 때 파일 이름까지 보여요": "File names show up in the details",
-  "자세히 볼 때 위치·명령·출처까지 모두 보여요": "Locations, commands and sources all show up in the details"
+  "자세히 볼 때 위치·명령·출처까지 모두 보여요": "Locations, commands and sources all show up in the details",
+  "무엇을 누르는지 plop 이 이름으로 알 수 없어요": "plop can't tell by name what this would click",
+  "이 단추": "this button",
+  "PC 앱": "PC app",
+  "PC 화면: 무엇을 누르는지 알 수 없음": "PC screen: can't tell what would be clicked",
+  "PC 화면: 사용자가 직접 누를 것": "PC screen: left for you to click",
+  "Codex 화면 도구: 무엇을 누르는지 알 수 없음": "Codex screen tools: can't tell what would be clicked",
+  "사용자의 Chrome: 무엇을 누르는지 알 수 없음": "Your Chrome: can't tell what would be clicked",
+  "사용자의 Chrome: 사용자가 직접 누를 것": "Your Chrome: left for you to click",
+  "사용자의 Chrome: plop 과 Claude 의 화면": "Your Chrome: plop's and Claude's own screens"
 }

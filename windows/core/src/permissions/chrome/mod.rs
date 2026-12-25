@@ -9,12 +9,13 @@
 mod act;
 mod ai;
 mod door;
-mod name;
+pub(super) mod name;
 mod page;
-mod press;
+pub(super) mod press;
 mod script;
 pub use door::door;
 pub use press::money;
+pub(super) use script::reads_only;
 
 use crate::chrome::{Doors, Own};
 use name::{clean, has, place, rx, unquote};
@@ -50,7 +51,7 @@ const BY_URL: &str = "[실행하지 않음] 이름만으로는 옮겨 가는 링
 const NO_NAME: &str = "[실행하지 않음] 이름이 없는 단추라 무엇을 하는지 알 수 없어 누르지 않았다. 이름이 있는 다른 단추나 주소로 옮겨 가는 길을 찾고, 없으면 '내가 할 일:' 에 어디서 무엇을 누르면 되는지 적는다.";
 const ONE_LINE: &str = "[실행하지 않음] 줄바꿈은 보내기가 된다. 한 줄로 적거나 form_input 으로 채운다.";
 
-const OWN: &str = "사용자의 Chrome: plop 과 Claude 의 화면";
+pub(super) const OWN: &str = "사용자의 Chrome: plop 과 Claude 의 화면";
 const BY_PLOP: &str =
     "[실행하지 않음] plop 의 화면은 사용자가 정하는 곳이라 AI 가 열거나 읽거나 누르지 않는다. 다른 길로 돌아가지 않는다. 꼭 필요하면 사용자가 할 일로 남긴다.";
 const READ_ONLY: &str = "[실행하지 않음] claude.ai 는 읽기만 한다. 사용자가 다른 Claude 에게 답하는 곳이라 누르거나 적지 않는다. 이 탭을 다른 곳으로 옮겼으면 tabs_context_mcp 를 다시 본다. 꼭 필요하면 사용자가 할 일로 남긴다.";

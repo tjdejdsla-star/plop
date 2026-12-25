@@ -40,6 +40,7 @@ fn note_var(out: &mut Scan, name: &str, val: &str) {
         out.set(name, &vals);
         out.leans.extend(used.into_iter().map(|by| (name.to_string(), by)));
     } else {
+        out.said.extend(vals.into_iter().filter(|v| v.contains(char::is_whitespace)));
         out.tainted.insert(name.into());
     }
 }
@@ -63,7 +64,11 @@ fn one(ws: &[String], out: &mut Scan, depth: u8) -> Read<()> {
         for a in rest.iter().filter(|a| !a.starts_with('-')) {
             match a.split_once('=') {
                 Some((name, val)) if DECLARES.contains(&first.as_str()) && is_name(name) => note_var(out, name, val),
-                _ => _ = out.tainted.insert(a.split('=').next().unwrap_or(a).trim_end_matches('+').into()),
+                _ => {
+                    let name = a.split('=').next().unwrap_or(a).trim_end_matches('+');
+                    out.shifty |= super::shifts(name);
+                    out.tainted.insert(name.into());
+                }
             }
         }
     }
@@ -196,11 +201,23 @@ fn closes(words: &[String], w: &str) -> bool {
     ZSH && words.first().is_some_and(|f| w == "}" || f == "[[" && words.last().is_some_and(|l| l == "]]"))
 }
 
+/// 이어 적은 글(<<)을 그것을 받는 프로그램에 붙인다: 방금 읽은 명령의 가장 안쪽 것.
+fn give(held: &mut Vec<String>, out: &mut Scan) {
+    let at = out.progs.len().saturating_sub(1);
+    out.docs.extend(held.drain(..).map(|t| (at, t)));
+}
+
+/// 앞에서 받은 글을 보이기만 하는 것인가.
+fn looks(t: &Tok) -> bool {
+    matches!(t, Tok::Word(w) if matches!(base(w).as_str(), "head" | "tail" | "wc" | "sort" | "uniq" | "cut" | "cat" | "grep" | "egrep" | "rg" | "tr" | "nl" | "column"))
+}
+
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
     let chars: Vec<char> = text.chars().collect();
     let mut lex = Lex::new(&chars);
     lex.run()?;
     let (toks, subs, mixed) = (lex.out, lex.subs, lex.mixed);
+    let (mut docs, mut held) = (lex.docs.into_iter(), vec![]);
     let (mut i, mut words, mut cases) = (0, Vec::<String>::new(), 0);
     while let Some(tok) = toks.get(i) {
         match tok {
@@ -225,11 +242,14 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
             }
             Tok::Op("<<") => {
                 out.fed = true;
+                held.extend(docs.next());
                 i += 1;
             }
             Tok::Op(t) => {
                 finish(&mut words, out, depth)?;
+                give(&mut held, out);
                 out.forked |= matches!(*t, "(" | "&");
+                out.pours |= matches!(*t, "|" | "|&") && !toks.get(i + 1).is_some_and(looks);
                 i += 1;
                 if *t == ";;" && cases > 0 {
                     i = pattern(&toks, i, &mut cases, out)?;
@@ -248,6 +268,7 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
         }
     }
     finish(&mut words, out, depth)?;
+    give(&mut held, out);
     let runs = |p: &Prog| CODERS.has(&p.name) || SHELLS.has(&p.name);
     if cases != 0 || mixed && out.progs.iter().any(runs) {
         return Err(No); // 무엇이 섞일지 모르는 글을 돌린다

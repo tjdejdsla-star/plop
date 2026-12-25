@@ -55,6 +55,12 @@ pub struct Scan {
     pub words: Vec<String>,
     /// 명령 안에 적은 글을 프로그램에 흘려 넣는가(heredoc)
     pub fed: bool,
+    /// 그 글들: 받는 프로그램이 몇 번째인지와 적힌 그대로의 글
+    pub docs: Vec<(usize, String)>,
+    /// 변수에 담은, 빈칸이 든 글들. 어떻게 나뉠지 몰라 풀지 않고 따로 적어 둔다
+    pub said: Vec<String>,
+    /// 나온 글을 읽기만 하지 않는 것에 이어 넘기는가: … | sh
+    pub pours: bool,
     /// 표준 입력으로 파일이나 다른 글을 받는다(<, <<<)
     pub input: bool,
     /// 값이 적힌 그대로인 변수
@@ -102,6 +108,7 @@ impl Scan {
     }
 
     fn set(&mut self, name: &str, vals: &[String]) {
+        self.said.extend(vals.iter().filter(|v| v.contains(char::is_whitespace)).cloned());
         if vals.iter().any(|v| v.contains(char::is_whitespace) && !mac_app(v)) || vals.len() > MANY {
             self.vals.entry(name.into()).or_default().resize(MANY + 1, String::new());
         // 다시는 풀지 않는다
@@ -134,6 +141,7 @@ impl Scan {
             out.extend((0..times).map(|n| Prog { args: vals.iter().filter_map(|v| v.get(n % v.len().max(1)).cloned()).collect(), ..p.clone() }));
         }
         self.writes.iter_mut().for_each(|w| w.at = at.get(w.at).copied().unwrap_or(out.len()));
+        self.docs.iter_mut().for_each(|d| d.0 = at.get(d.0).copied().unwrap_or(out.len()));
         self.progs = out;
         self.writes = self.writes.iter().flat_map(|w| self.fill(&w.path).0.into_iter().map(|path| Write { path, ..w.clone() })).collect();
         Ok(())
@@ -307,6 +315,7 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
     if inner(out, &name, args, depth)? {
         out.progs.remove(at); // 속의 명령이 모두 목록에 있으므로 껍질은 하는 일이 없다
         out.writes.iter_mut().filter(|w| w.at > at).for_each(|w| w.at -= 1);
+        out.docs.iter_mut().filter(|d| d.0 > at).for_each(|d| d.0 -= 1);
     }
     Ok(())
 }

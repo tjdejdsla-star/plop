@@ -7,7 +7,7 @@ use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::outbox::Seen;
 use super::place::{Ground, Spot, Style};
-use super::{again, caged, chrome, kept, look, memory, outbox, overview, plain, review, strong, Call, Verdict};
+use super::{again, caged, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::store::{NewAsk, Row};
 use crate::util::{cut, now, st, truthy};
@@ -154,6 +154,7 @@ pub fn elsewhere(app: &A, call: &Call<'_>, from: String, engine: &str, cwd: &str
         _ if THEIRS.contains(&call.tool) => Some("고르거나 답해야 하는 물음"),
         Kind::Lifeline => Some("Claude·plop·바깥 연결 끄기"),
         Kind::Hub => Some("plop 자신을 건드림"),
+        _ if pressgate::stop(&case.g, call.tool, call.input, &case.g.make(case.cwd.clone())).is_some() => Some("앱 화면 누르기"),
         _ => None,
     };
     if let Some(why) = left {
@@ -245,9 +246,9 @@ impl Case<'_> {
 
     fn settle(mut self) -> Decision {
         let level = self.policy.level;
-        let no = if self.how == Mode::Block { None } else { chrome::door(self.app, self.call, level) };
+        let no = if self.how == Mode::Block { None } else { pressgate::door(self.app, &self.g, self.call, &self.cwd, level) };
         if let Some(no) = no {
-            if level == Level::Auto && !no.by_hand.is_empty() {
+            if level < Level::Super && !no.by_hand.is_empty() {
                 return self.ask_at_the_door(&no.by_hand);
             }
             if let Some(j) = self.once_at_the_end().filter(|_| !no.by_hand.is_empty()) {

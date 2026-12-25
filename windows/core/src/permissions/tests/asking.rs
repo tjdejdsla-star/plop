@@ -124,6 +124,42 @@ fn a_press_that_buys_is_asked_at_once_in_auto() {
     }
 }
 
+/// 앱 화면도 Chrome 과 같다: Super 는 남기고, Auto 는 이름을 아는 것만 묻고, 그 아래는 모르는 것도 그때마다 묻는다.
+#[test]
+fn a_press_in_an_app_goes_through_the_same_door() {
+    let refs = super::super::pressgate::tests::snap("Mail", "창", &["보내기", "다음"]);
+    let own = super::super::pressgate::tests::snap("plop", "창", &["Super"]);
+    let click = |r: &str| json!({"command": format!("agent-desktop click {r}")});
+    let said = |v: Verdict, b: &Bench| match v {
+        Verdict::Ask(id) => b.app.store.ask(id).unwrap().s("why").to_string(),
+        Verdict::Deny(m) => m,
+        Verdict::Allow => "allowed".into(),
+    };
+    for (level, send, blind) in [
+        ("basic", "보내기' 누르기. 결제나", "무엇을 누르는지 plop 이 이름으로"),
+        ("manual", "보내기' 누르기. 결제나", "무엇을 누르는지 plop 이 이름으로"),
+        ("auto", "보내기' 누르기. 결제나", "[실행하지 않음] 무엇을"),
+        ("super", "내가 할 일", "[실행하지 않음] 무엇을"),
+    ] {
+        let b = bench(json!({"perm_level": level, "perm_review": {"off": true}}));
+        memory::grant(&b.app.store, b.job, &["cat:press".into(), "cat:apps".into(), "cat:command".into()]);
+        for (input, want) in [(click(&refs[0]), send), (json!({"command": "cliclick c:1,2"}), blind), (click(&own[0]), "사용자가 정하는 곳")] {
+            let got = said(b.by(b.job, "Bash", input.clone()), &b);
+            assert!(got.contains(want), "{level} {input}: {got}");
+        }
+        let plain = said(b.by(b.job, "Bash", click(&refs[1])), &b);
+        assert!(!plain.contains("누르기.") && !plain.contains("이름으로"), "{level}: 이름을 아는 보통 단추는 단계대로 {plain}");
+        assert!(plain == "allowed" || ["basic", "manual"].contains(&level), "{level}: {plain}");
+    }
+    // plop 밖의 세션은 그 창에 맡긴다
+    let b = bench(json!({"perm_level": "super"}));
+    for (input, passes) in [(click(&refs[0]), true), (json!({"command": "cliclick c:1,2"}), true), (click(&refs[1]), false)] {
+        let call = Call { job: None, tool: "Bash", input: &input, id: "" };
+        let v = judge::elsewhere(&b.app, &call, "Claude 세션".into(), "claude", "C:/work/shop", b.conf.clone(), windows());
+        assert_eq!(v.is_none(), passes, "{input}");
+    }
+}
+
 /// Codex 의 화면 도구는 스크립트로 와서 무엇을 누르는지 알 수 없다.
 #[test]
 fn codex_never_presses_a_screen_unasked() {
