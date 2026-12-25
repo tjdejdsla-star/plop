@@ -26,6 +26,7 @@ mod results;
 mod rewind;
 pub mod room;
 pub mod rounds;
+mod saying;
 pub use rounds::typed;
 mod show;
 pub mod stopped;

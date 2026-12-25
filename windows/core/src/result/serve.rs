@@ -6,7 +6,7 @@
 //!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
 use super::files::{self, Found};
 use super::words::{Level, LEVELS};
-use super::{blocks, changes, hwp, page, shots, show, thumbs, viewable};
+use super::{blocks, changes, hwp, lines, page, shots, show, thumbs, viewable};
 use crate::app::A;
 use crate::http::*;
 use crate::store::Row;

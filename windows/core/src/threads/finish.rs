@@ -4,7 +4,7 @@
 use super::page::{Page, ACTIVE};
 use super::process::{self, HEAD_MAX};
 use super::text::{duration, plain, report, rx};
-use super::{results, show, stopped};
+use super::{results, saying, show, stopped};
 use crate::app::A;
 use crate::models;
 use crate::result::next::for_failed;
@@ -219,13 +219,16 @@ impl Desk<'_> {
             // 확인한 것은 기준의 표에 있다
         }
         if early.is_some() {
-            return;
+            return self.say(j, card);
         }
         let busy = ACTIVE.contains(&j.s("status"));
         let mut lines = self.lines(j, busy);
         let again = self.need.starts_with("ask:") || lines.iter().any(|l| l["id"] == "skipped");
         if again && st_of(card, "missed").contains("답이 없") {
             card.shift_remove("missed"); // 그 줄이나 내 차례 카드에 '다시 하기'와 함께 있다
+        }
+        if j.s("status") == "done" {
+            self.say(j, card);
         }
         let (mut now, mut more) = if busy { (vec![], vec![]) } else { split(&next) };
         if !busy && self.count(j, &mut lines) {
@@ -239,6 +242,12 @@ impl Desk<'_> {
                 card.insert(k.into(), json!(v));
             }
         }
+    }
+
+    /// 일한 AI 의 글과 볼 것.
+    fn say(&self, j: &Row, card: &mut Map<String, Value>) {
+        let rep = report(j);
+        saying::tell(j, card, &crate::result::show::list(self.store(), j, &rep), &rep);
     }
 
     /// 차례마다의 결과(results::items) 하나를 카드로.
