@@ -62,6 +62,12 @@ fn too_big(most: u64) -> String {
     format!("너무 커서 앞의 {}만 풀었다", size(most))
 }
 
+/// Mac 이 묶음에 함께 넣는 찌꺼기인가.
+fn litter(name: &str) -> bool {
+    let last = name.rsplit('/').next().unwrap_or("");
+    name.contains("__MACOSX/") || last == ".DS_Store" || last.starts_with("._")
+}
+
 fn unzip(path: &Path, root: &Path, most: u64) -> Option<Listed> {
     let mut z = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
     let (mut note, mut names, mut left, mut n) = (String::new(), vec![], most, 0);
@@ -69,7 +75,7 @@ fn unzip(path: &Path, root: &Path, most: u64) -> Option<Listed> {
         let Ok(raw) = z.by_index_raw(i) else { continue };
         let (name, bytes, locked) = (name_of(raw.name_raw()), raw.size(), raw.get_metadata().is_encrypted());
         drop(raw);
-        if name.ends_with('/') || name.contains("__MACOSX/") || name.ends_with(".DS_Store") {
+        if name.ends_with('/') || litter(&name) {
             continue;
         }
         names.push(format!("{}\t{}", flat(&name.replace('/', " / "), 400), size(bytes)));
@@ -109,11 +115,48 @@ fn watched(mut cmd: Command, root: &Path, most: u64) -> String {
     }
 }
 
-/// zip 이 아닌 묶음(7z, rar, tar, iso …)은 이 컴퓨터에 원래 있는 도구로.
+/// tar 와 tar.gz. 윈도우의 tar 는 그 컴퓨터의 글자표에 없는 이름을 풀지 못해 직접 푼다.
 fn untar(path: &Path, root: &Path, most: u64) -> Option<Listed> {
-    let names: Vec<String> = media::listed(path).iter().map(|n| flat(&n.replace('/', " / "), 400)).collect();
-    let cmd = media::unpack(path, root).filter(|_| !names.is_empty())?;
-    Some((watched(cmd, root, most), names))
+    let file = File::open(path).ok()?;
+    let from: Box<dyn Read> = if front(path, 2)? == b"\x1f\x8b" { Box::new(MultiGzDecoder::new(file)) } else { Box::new(file) };
+    let mut pack = tar::Archive::new(from.take(most.saturating_mul(2))); // 건너뛰는 것이 끝없이 불어날 수도 있다
+    let (mut names, mut note, mut left) = (vec![], String::new(), most);
+    for one in pack.entries().ok()? {
+        let Ok(mut one) = one else {
+            note = "끝이 깨져 앞의 것만 풀었다".into();
+            break;
+        };
+        let name = name_of(&one.path_bytes());
+        let Some(to) = inside(root, &name).filter(|_| one.header().entry_type().is_file() && !litter(&name)) else { continue };
+        if names.len() == FILES {
+            note = format!("너무 많아 앞의 {FILES}개만 풀었다");
+            break;
+        }
+        names.push(flat(&name.replace('/', " / "), 400));
+        let _ = pour(&mut one, &to, &mut left); // 하나가 깨졌어도 나머지는 푼다
+        if left == 0 {
+            note = too_big(most);
+            break;
+        }
+    }
+    (!names.is_empty()).then_some((note, names))
+}
+
+/// 그 밖의 묶음(7z, rar, iso …)은 이 컴퓨터에 원래 있는 도구로.
+/// 이름은 풀린 파일에서 읽는다. 도구가 글로 적어 주는 이름은 윈도우에서 한글이 깨진다.
+fn others(path: &Path, root: &Path, most: u64) -> Option<Listed> {
+    let told = media::listed(path);
+    let cmd = media::unpack(path, root).filter(|_| !told.is_empty())?;
+    let note = watched(cmd, root, most);
+    let mut names = vec![];
+    walk(root, &mut |p, m| {
+        if let Some(at) = p.strip_prefix(root).ok().filter(|_| m.is_file()) {
+            names.push(at.to_string_lossy().replace('\\', "/"));
+        }
+    });
+    names.sort();
+    let names = if names.is_empty() { told } else { names };
+    Some((note, names.iter().map(|n| flat(&n.replace('/', " / "), 400)).collect()))
 }
 
 /// 묶음이 아니라 파일 하나를 눌러 둔 것(gz, bz2, xz).
@@ -184,7 +227,11 @@ pub(super) fn open(path: &Path, name: &str, desc: &str, most: u64) -> Option<(Pa
     let root = folder(path);
     fs::create_dir_all(&root).ok()?;
     let some = |l: &Listed| !l.1.is_empty();
-    let got = unzip(path, &root, most).filter(some).or_else(|| untar(path, &root, most)).or_else(|| ungz(path, &root, name, most));
+    let got = unzip(path, &root, most)
+        .filter(some)
+        .or_else(|| untar(path, &root, most))
+        .or_else(|| others(path, &root, most))
+        .or_else(|| ungz(path, &root, name, most));
     let files = settle(&root);
     if files.is_empty() {
         let _ = fs::remove_dir_all(&root);
