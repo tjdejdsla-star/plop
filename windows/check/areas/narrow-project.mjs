@@ -63,10 +63,20 @@ async function opening(t) {
     await t.press(row('경주 숙소 찾기'));
     await t.sees(`${PANE} .dn`);
     await t.sees(/경주 숙소를 찾았어요/);
-    await t.press('[data-card^="page:"] [data-rc=more]');
-    await t.sees('#ctx button');   // 만드는 것은 넓은 창의 "링크로 보내기" 에서 본다
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(row('경주 숙소 찾기'));
+  });
+  await t.check('프로젝트에서 연 결과의 메뉴: 링크로 보내기는 기간을, AI 바꿔 다시 하기는 고르는 칸을 엶', async () => {
+    await spread(t);
+    await t.press(row('경주 숙소 찾기'));
+    const pick = async name => { await t.press('[data-card^="page:"] [data-rc=more]'); await t.press(`#ctx button >> text=${name}`); };
+    await pick('링크로 보내기');
+    await t.sees('#ctx button >> text=하루');   // 만드는 것은 넓은 창의 "링크로 보내기" 에서 본다
     await t.keys('Escape');
     await t.gone('#ctx.on');
+    await pick('AI 바꿔 다시 하기');
+    await t.sees('text=이 설정으로 다시 하기');
+    await t.press('#shF >> text=닫기');
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('경주 숙소 찾기'));
   });
