@@ -7,7 +7,7 @@ use super::{finish, followup, rest};
 use crate::app::App;
 use crate::engines::{self, when_ko};
 use crate::prelude::*;
-use crate::{conf, os};
+use crate::{conf, os, threads};
 use parking_lot::Mutex;
 use std::collections::HashSet;
 
@@ -296,6 +296,7 @@ pub fn pause(app: &A, j: &Row) -> Result<(), &'static str> {
         return Err("지금 막 끝나고 있어요.");
     }
     s.note(jid, "멈춰 뒀어요.");
+    threads::touched(app); // 상태 소식은 잇단 것을 묶어, 멈췄다 바로 이은 것이 화면에 안 바뀐 것으로 보인다
     Ok(())
 }
 
@@ -315,6 +316,7 @@ pub fn resume(app: &A, j: &Row) {
     finish::pressed(app, jid);
     s.update_job_quiet(jid, json!({"hold": null, "pos": s.top_pos(j)}));
     s.note(jid, "이어서 해요.");
+    threads::touched(app);
     desk(app).ring();
 }
 
