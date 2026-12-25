@@ -70,6 +70,7 @@ pub mod rich;
 pub mod route;
 pub mod rules;
 pub mod schedule;
+pub mod seek;
 pub mod sessions;
 pub mod settings;
 pub mod share;

@@ -196,6 +196,23 @@ pub fn tie(word: &str, with: &str, without: &str) -> String {
     format!("{word}{}", if jong(word) { with } else { without })
 }
 
+/// 다 쓰면 지우는 폴더.
+pub struct Room(pub std::path::PathBuf);
+
+impl Room {
+    /// 임시 자리에 빈 폴더 하나를 만든다.
+    pub fn new(name: &str) -> std::io::Result<Room> {
+        let at = std::env::temp_dir().join(format!("plop-{name}-{}", token(8)));
+        std::fs::create_dir_all(&at).map(|()| Room(at))
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// 파일을 통째로 바꿔 쓴다(쓰다 꺼져도 앞의 것이 남는다).
 pub fn write_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {

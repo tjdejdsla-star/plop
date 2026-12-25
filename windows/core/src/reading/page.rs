@@ -28,6 +28,11 @@ pub struct Page {
 
 /// 읽는다. 못 읽었으면 까닭("열리지 않음 (404)").
 pub fn page(web: &Web, url: &str) -> Result<Page, String> {
+    long(web, url, BODY)
+}
+
+/// 본문을 most 글자까지 읽는다.
+pub fn long(web: &Web, url: &str, most: usize) -> Result<Page, String> {
     match Kind::of(url) {
         Kind::Youtube => film(web, url),
         kind => {
@@ -35,7 +40,7 @@ pub fn page(web: &Web, url: &str) -> Result<Page, String> {
             if let Some(why) = wall(kind, &got.url) {
                 return Err(why.into());
             }
-            story(&got).ok_or_else(|| "공개된 글이 비어 있음".into())
+            story(&got, most).ok_or_else(|| "공개된 글이 비어 있음".into())
         }
     }
 }
@@ -50,11 +55,11 @@ fn wall(kind: Kind, url: &str) -> Option<&'static str> {
     }
 }
 
-fn story(got: &Got) -> Option<Page> {
+fn story(got: &Got, most: usize) -> Option<Page> {
     let text = decoded(got);
     if !got.ctype.contains("html") && !text.trim_start().starts_with('<') {
         let first = text.lines().map(one_line).find(|l| !l.is_empty())?;
-        return Some(Page { title: head(&first, 100), from: link::site(&got.url), body: head(text.trim(), BODY), ..Default::default() });
+        return Some(Page { title: head(&first, 100), from: link::site(&got.url), body: head(text.trim(), most), ..Default::default() });
     }
     let h = Html::new(&text);
     let site = h.meta(&["og:site_name"]);
@@ -62,7 +67,7 @@ fn story(got: &Got) -> Option<Page> {
         title: head(&h.title(), 140),
         from: if site.is_empty() { link::site(&got.url) } else { head(&site, 48) },
         about: head(&h.meta(&["og:description", "description", "twitter:description"]), 400),
-        body: h.body(BODY),
+        body: h.body(most),
         picture: whole(&got.url, &h.meta(&["og:image:secure_url", "og:image", "twitter:image", "twitter:image:src", "image_src"])),
         lack: None,
     };
@@ -70,13 +75,13 @@ fn story(got: &Got) -> Option<Page> {
 }
 
 /// 쪽에 적힌 주소를 온전한 주소로.
-fn whole(page: &str, at: &str) -> Option<String> {
+pub fn whole(page: &str, at: &str) -> Option<String> {
     let at = link::parse(page)?.join(at).ok().filter(|_| !at.is_empty())?;
     matches!(at.scheme(), "http" | "https").then(|| at.into())
 }
 
 /// 글자표를 머리말이나 쪽에서 찾아 푼다. 오래된 한국어 쪽은 아직 EUC-KR 이다.
-fn decoded(got: &Got) -> String {
+pub fn decoded(got: &Got) -> String {
     let front = String::from_utf8_lossy(&got.body[..got.body.len().min(2048)]).to_lowercase();
     let korean = ["euc-kr", "ks_c_5601", "cp949", "windows-949"];
     let named = |s: &str| s.split("charset=").nth(1).map(|c| c.trim_start_matches(['"', '\'']).to_string());
@@ -126,12 +131,12 @@ mod tests {
         let p = story(&got(
             "text/html; charset=utf-8",
             "<meta property=og:title content='봄 나들이'><meta property=og:image content='../p.jpg'><meta property=og:site_name content=소식><article>걷기 좋은 곳</article>".as_bytes(),
-        ))
+        ), BODY)
         .unwrap();
         assert_eq!((p.title.as_str(), p.from.as_str(), p.body.as_str()), ("봄 나들이", "소식", "걷기 좋은 곳"));
         assert_eq!(p.picture.as_deref(), Some("https://news.example/p.jpg"));
-        assert_eq!(story(&got("text/plain", "\n첫 줄\n둘째".as_bytes())).unwrap().title, "첫 줄");
-        assert_eq!(story(&got("text/html", b"<p></p>")), None);
+        assert_eq!(story(&got("text/plain", "\n첫 줄\n둘째".as_bytes()), BODY).unwrap().title, "첫 줄");
+        assert_eq!(story(&got("text/html", b"<p></p>"), BODY), None);
         assert_eq!(whole("https://a.kr/x", "javascript:alert(1)"), None);
     }
 

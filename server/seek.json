@@ -1,0 +1,42 @@
+{
+  "_": "조사 도구가 갈래마다 어디를 뒤질지. sites 는 웹 검색을 그 사이트들로 좁혀 한 번씩 더 찾는 묶음(lang 이 있으면 그 말로 된 검색어만), open 은 누구나 쓰게 열어 둔 검색 창구. closed 는 자동으로 읽는 것을 막아 둔 사이트와 그 까닭. 설정의 seek.kinds 로 갈래를 바꾸거나 더한다.",
+  "closed": {
+    "naver.com": "네이버는 AI 가 글을 가져가 쓰는 것을 막아 두었다",
+    "daum.net": "다음은 자동으로 읽는 것을 막아 두었다"
+  },
+  "kinds": {
+    "design": {
+      "about": "화면·로고·포스터·인쇄·공간·색·글꼴 같은 디자인 참고 자료",
+      "sites": [
+        {"name": "핀터레스트", "on": ["pinterest.com"]},
+        {"name": "작업 모음", "on": ["dribbble.com", "behance.net", "awwwards.com", "notefolio.net", "mobbin.com", "land-book.com", "siteinspire.com"]},
+        {"name": "인스타그램", "on": ["instagram.com"]},
+        {"name": "디자인 글", "on": ["fontsinuse.com", "itsnicethat.com", "the-brandidentity.com", "eyeondesign.aiga.org", "brunch.co.kr", "nngroup.com", "smashingmagazine.com"]}
+      ],
+      "open": ["youtube", "apps"]
+    },
+    "ai": {
+      "about": "AI 모델·도구·에이전트·개발 흐름",
+      "sites": [
+        {"name": "만든 곳의 발표", "on": ["openai.com", "anthropic.com", "deepmind.google", "blog.google", "huggingface.co", "mistral.ai", "github.blog"]},
+        {"name": "한국 글", "on": ["brunch.co.kr", "tistory.com", "velog.io", "yozm.wishket.com", "aitimes.com"], "lang": "ko"},
+        {"name": "해외 글", "on": ["simonwillison.net", "latent.space", "arstechnica.com", "theverge.com", "dev.to", "substack.com"], "lang": "en"}
+      ],
+      "open": ["youtube", "hackernews", "github", "geeknews", "papers", "arxiv"]
+    },
+    "edu": {
+      "about": "수업·평가·교육과정·교육 정책·에듀테크",
+      "sites": [
+        {"name": "교육 기관", "on": ["moe.go.kr", "keris.or.kr", "edunet.net", "kice.re.kr", "ncic.re.kr", "kedi.re.kr", "aiedap.or.kr"], "lang": "ko"},
+        {"name": "교사 글과 교육 언론", "on": ["brunch.co.kr", "tistory.com", "edpl.co.kr", "hangyo.com", "eduinnews.co.kr"], "lang": "ko"},
+        {"name": "해외 수업 자료", "on": ["edutopia.org", "commonsense.org", "code.org", "unesco.org", "tate.org.uk", "moma.org"], "lang": "en"}
+      ],
+      "open": ["youtube", "eric", "crossref"]
+    },
+    "general": {
+      "about": "그 밖의 모든 조사(가게·물건·여행·생활·사회)",
+      "sites": [],
+      "open": ["youtube", "wikipedia"]
+    }
+  }
+}

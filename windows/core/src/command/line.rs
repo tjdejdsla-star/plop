@@ -41,7 +41,12 @@ impl Plop {
     }
 
     pub fn post(&self, path: &str, body: &Value) -> Result<Value, Fail> {
-        self.call(path, Some(body), 60)
+        self.post_for(path, body, 60)
+    }
+
+    /// 오래 걸리는 부탁. 답을 seconds 만큼 기다린다.
+    pub fn post_for(&self, path: &str, body: &Value, seconds: u64) -> Result<Value, Fail> {
+        self.call(path, Some(body), seconds)
     }
 
     fn call(&self, path: &str, body: Option<&Value>, seconds: u64) -> Result<Value, Fail> {

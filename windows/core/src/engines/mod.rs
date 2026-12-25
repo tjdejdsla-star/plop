@@ -25,7 +25,7 @@ mod cli;
 mod codex;
 mod codex_read;
 mod connect;
-mod cool;
+pub mod cool;
 mod doctor;
 mod fault;
 mod find;
@@ -94,6 +94,8 @@ impl Role {
 pub enum Tools {
     #[default]
     None,
+    /// 웹에서 찾기만. 남의 글을 읽는 AI 가 이 컴퓨터의 파일을 보지 않게
+    Seek,
     /// 읽기와 찾기, 웹 보기
     Read,
     /// 모두. 허용이 필요하면 카드로 묻는다
@@ -430,8 +432,14 @@ fn errand(app: &A, job: Option<i64>, prompt: &str, system: &str, schema: Option<
 
 /// 사건을 보여 줄 곳이 없는 부탁을 돌리고 쓴 양을 적는다. 한도 안내도 적어 두어야, 막혔을 때 언제까지 쉴지 안다.
 pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
+    heard(app, e, req, &mut |_| {})
+}
+
+/// quiet 와 같되, 도구를 부른 것과 그 결과를 on 이 듣는다.
+pub fn heard(app: &A, e: &dyn Engine, req: &Req, on: &mut dyn FnMut(&Event)) -> Outcome {
     let started = now();
     let mut hear = |ev| {
+        on(&ev);
         if let Event::Limit(v) = ev {
             crate::usage::heard(app, e.name(), &v);
         }

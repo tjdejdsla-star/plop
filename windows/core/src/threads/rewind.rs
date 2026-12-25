@@ -87,14 +87,14 @@ fn stop(app: &A, jobs: &[i64]) -> Vec<i64> {
     out
 }
 
-fn r_rewind(app: &A, rq: &Rq) -> Res {
-    let (s, d) = (&app.store, rq.json()?);
-    let t = must(s, rq.n(0))?;
+fn rewind(app: &A, thread: i64, to: Option<Point>) -> Res {
+    let s = &app.store;
+    let t = must(s, thread)?;
     // 말은 늦게 붙기도 하므로 붙은 때가 아니라 한 때로 줄을 세운다
     let sql = "SELECT i.kind, i.ref, MIN(i.at, IFNULL(k.at, i.at)) AS at FROM thread_items i LEFT JOIN talk k ON i.kind='talk' AND k.id=i.ref \
                WHERE i.thread=? ORDER BY 3, 2";
     let rows = s.q(sql, [t.i("id")]);
-    let Some((point, at)) = Point::from(&d).map(|p| p.said_first(s, &rows)).and_then(|p| Some((p, p.time(&rows)?))) else {
+    let Some((point, at)) = to.map(|p| p.said_first(s, &rows)).and_then(|p| Some((p, p.time(&rows)?))) else {
         return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요.");
     };
     let made = if let Point::Talk(i) = point { made_by(s, i, &rows, at) } else { vec![] };
@@ -160,7 +160,9 @@ fn set_aside(s: &Store, t: &Row, tail: &[&Row]) -> i64 {
 }
 
 pub fn routes(r: &mut Router) {
-    r.post("/threads/{n}/rewind", r_rewind);
+    r.post("/threads/{n}/rewind", |app, rq| rewind(app, rq.n(0), Point::from(&rq.json()?)));
+    // 앱의 단추는 글을 싣지 않고 누를 때가 있어 일 번호를 주소에도 받는다
+    r.post("/threads/{n}/rewind/{n}", |app, rq| rewind(app, rq.n(0), Some(Point::Job(rq.n(1)))));
 }
 
 #[cfg(test)]
@@ -224,6 +226,8 @@ mod tests {
         assert_eq!((&v["moved"], &v["text"], &v["stopped"]), (&json!(1), &json!(""), &json!([b])));
         assert_eq!(here(s, t)[0], ("job".to_string(), a));
         assert_eq!(p.call("POST", &path, json!({"at": now() + 9.0})).unwrap()["moved"], 0);
+        assert_eq!(p.call("POST", &format!("{path}/{a}"), json!({})).unwrap()["ok"], true);
+        assert_eq!(p.call("POST", &format!("{path}/{b}"), json!({})), Err(400), "이미 옮겨 간 일");
     }
 
     #[test]

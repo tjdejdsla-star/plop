@@ -28,7 +28,7 @@ fn routes(r: &mut Router) {
     r.get("/jobs/{n}/log", log);
 }
 
-fn only_here(rq: &Rq) -> Result<(), Bad> {
+pub fn only_here(rq: &Rq) -> Result<(), Bad> {
     match rq.from {
         Peer::Local(_) => Ok(()),
         Peer::Phone(_) => bad(403, pc!("이 주소는 이 PC 안에서만 쓸 수 있어요.")),
@@ -37,7 +37,7 @@ fn only_here(rq: &Rq) -> Result<(), Bad> {
 
 // ---------------------------------------------------------------- 켜고 끄기
 /// 설치한 명령 파일. 창이 있는 plop 곁의 bin 폴더에 있다.
-fn program() -> Option<PathBuf> {
+pub fn program() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("bin").join(format!("plop{}", std::env::consts::EXE_SUFFIX)))
 }
 

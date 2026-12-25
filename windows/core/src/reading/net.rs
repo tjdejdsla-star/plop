@@ -49,6 +49,10 @@ pub const FEED: Want = Want {
     most: 4 * 1024 * 1024,
     part: false,
 };
+/// 무엇이든: 검색 창구가 주는 자료
+pub const ANY: Want = Want { types: &[""], accept: "*/*", most: 3 * 1024 * 1024, part: true };
+/// 통째로 있어야 쓸 수 있는 파일
+pub const FILE: Want = Want { most: 30_000_000, part: false, ..ANY };
 pub const PICTURE: Want = Want { types: &["image/"], accept: "image/webp,image/png,image/jpeg,image/gif", most: 8 * 1024 * 1024, part: false };
 
 pub struct Got {
@@ -169,6 +173,8 @@ pub struct Web {
     /// 가짜 웹 서버는 https 를 하지 못한다
     plain: bool,
     wait: Duration,
+    /// 어느 쪽을 보다가 여는가(그림 서버가 묻기도 한다)
+    from: Option<String>,
 }
 
 /// 눌러 보는 점검이 가짜 웹 서버를 두는 문. 번호만 받아 이 컴퓨터 밖으로는 돌릴 수 없다.
@@ -194,19 +200,22 @@ impl Web {
             .user_agent(WHO)
             .build();
         let names = Names { stand_in, ..Default::default() };
-        Web { agent: ureq::Agent::with_parts(config, DefaultConnector::default(), names), plain: stand_in.is_some(), wait: WAIT }
+        Web { agent: ureq::Agent::with_parts(config, DefaultConnector::default(), names), plain: stand_in.is_some(), wait: WAIT, from: None }
     }
 
-    #[cfg(test)]
-    pub(crate) fn within(mut self, wait: Duration) -> Web {
-        self.wait = wait;
-        self
+    pub fn within(&self, wait: Duration) -> Web {
+        Web { wait, ..self.clone() }
+    }
+
+    pub fn from(&self, page: &str) -> Web {
+        Web { from: Some(page.into()), ..self.clone() }
     }
 
     /// 주소 하나를 연다. 넘겨질 때마다 처음부터 다시 확인한다.
     pub fn get(&self, url: &str, want: &Want) -> Result<Got, Miss> {
         let end = Instant::now() + self.wait;
         let mut at = link::parse(url).ok_or(Miss::Barred)?;
+        let mut cookies = Cookies::default(); // 쿠키를 주고 다시 부르는 곳이 있다. 이번 한 번만 들고 있다
         for hop in 0..=HOPS {
             let barred = if hop == 0 { Miss::Barred } else { Miss::Astray };
             if !allowed(&at) {
@@ -216,18 +225,26 @@ impl Web {
             if left.is_zero() {
                 return Err(Miss::Slow);
             }
-            let r = self.ask(&at, want, left).map_err(|e| miss(&e, barred))?;
+            let r = self.ask(&at, want, &cookies, left).map_err(|e| miss(&e, barred))?;
             let to = r.headers().get("location").and_then(|v| std::str::from_utf8(v.as_bytes()).ok()).map(String::from);
             match to.filter(|_| r.status().is_redirection()) {
-                Some(to) => at = at.join(&to).map_err(|_| Miss::Astray)?,
+                Some(to) => {
+                    cookies.keep(&at, r.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()));
+                    at = at.join(&to).map_err(|_| Miss::Astray)?;
+                }
                 None => return take(r, at.as_str(), want),
             }
         }
         Err(Miss::Astray)
     }
 
-    fn ask(&self, at: &Url, want: &Want, left: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-        let ask = self.agent.get(self.door(at)).config().timeout_global(Some(left)).build();
+    fn ask(&self, at: &Url, want: &Want, cookies: &Cookies, left: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        let mut ask = self.agent.get(self.door(at)).config().timeout_global(Some(left)).build();
+        for (name, v) in [("cookie", cookies.of(at)), ("referer", self.from.clone().unwrap_or_default())] {
+            if !v.is_empty() {
+                ask = ask.header(name, v);
+            }
+        }
         ask.header("accept", want.accept).header("accept-language", "ko-KR,ko;q=0.9,en;q=0.8").call()
     }
 
@@ -247,6 +264,27 @@ impl Web {
         let r = self.agent.head(self.door(&at)).config().timeout_global(Some(wait)).build().call().ok()?;
         let to = r.headers().get("location").filter(|_| r.status().is_redirection())?;
         std::str::from_utf8(to.as_bytes()).ok().map(String::from)
+    }
+}
+
+/// 넘겨지는 동안 받은 쿠키: (받은 이름, 쿠키의 이름, 값). 준 곳에만 돌려준다.
+#[derive(Default)]
+struct Cookies(Vec<(String, String, String)>);
+
+impl Cookies {
+    fn keep<'a>(&mut self, at: &Url, given: impl Iterator<Item = &'a str>) {
+        let host = at.host_str().unwrap_or("");
+        for line in given {
+            let Some((name, value)) = line.split(';').next().and_then(|p| p.split_once('=')) else { continue };
+            let (host, name) = (host.to_string(), name.trim().to_string());
+            self.0.retain(|(h, n, _)| (h, n) != (&host, &name));
+            self.0.push((host, name, value.trim().into()));
+        }
+    }
+
+    fn of(&self, at: &Url) -> String {
+        let mine = self.0.iter().filter(|(h, ..)| at.host_str() == Some(h));
+        mine.map(|(_, n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ")
     }
 }
 
@@ -326,7 +364,7 @@ mod tests {
     fn a_name_that_leads_inside_is_refused_where_it_is_looked_up() {
         // 이름만 보아서는 모르는 것을 번호로 바꾼 뒤에 거른다
         let web = Web::to(None);
-        let r = web.ask(&Url::parse("http://localhost:9/").unwrap(), &TEXT, Duration::from_secs(3));
+        let r = web.ask(&Url::parse("http://localhost:9/").unwrap(), &TEXT, &Cookies::default(), Duration::from_secs(3));
         assert_eq!(r.map(|_| ()).map_err(|e| miss(&e, Miss::Barred)), Err(Miss::Barred));
     }
 }
