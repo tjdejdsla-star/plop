@@ -20,8 +20,9 @@ function End-Setup($h, $id, $reason) {
 function Box($h, $name) { $box = [Win]::Inner($h, $name); Must (Shown $box) "고르는 칸이 없어요: $name"; $box }
 function Checked($h, $name) { [Win]::Ticked((Box $h $name)) }
 function Choose($h, $name, $on) {
-    if ((Checked $h $name) -ne $on) { Click-Piece $h (Box $h $name) }
-    $null = Until { (Checked $h $name) -eq $on } "눌러도 '$name' 이 바뀌지 않아요"
+    if ((Checked $h $name) -eq $on) { return }
+    Start-Sleep 1   # 쪽이 막 바뀌는 중에는 눌리지 않는다
+    Press-Until { if ((Checked $h $name) -ne $on) { Click-Piece $h (Box $h $name) } } { (Checked $h $name) -eq $on } "눌러도 '$name' 이 바뀌지 않아요"
 }
 # 사람처럼 끝까지 눌러 깐다. 고르지 않은 칸은 나온 그대로 둔다. 두 칸이 처음에 어떻게 나왔는지를 준다
 function Install-By-Hand($open, $boot) {
