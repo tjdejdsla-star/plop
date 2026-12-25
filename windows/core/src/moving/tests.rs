@@ -352,7 +352,8 @@ fn only_settings_that_still_mean_something_come_over() {
     fs::write(&shot, "// 옛 판의 화면 찍기").unwrap();
     let r = moved(&old, &s);
     let c = parse(&fs::read_to_string(conf::data().join("config.json")).unwrap());
-    assert!(crate::toolkit::ours(&shot), "이어 하는 대화는 옛 도구를 그대로 부른다");
+    // 이 도구는 윈도우의 plop 에는 담기지 않는다(build.rs)
+    assert_eq!(crate::toolkit::ours(&shot), !cfg!(windows), "이어 하는 대화는 옛 도구를 그대로 부른다");
     fs::write(&shot, "// 누가 고친 것").unwrap();
     assert!(!crate::toolkit::ours(&shot));
     assert_eq!((&c["owner"]["name"], &c["parallel"], &c["lang"], &c["notify"]["push"]), (&json!("빵집 주인"), &json!(3), &json!("ko"), &json!(true)));
