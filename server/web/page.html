@@ -9353,7 +9353,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     items.forEach(function(it,i){ thSep(fg,it.at); var start=fg.childElementCount;
       if(it.kind==='moved'){
         var mv=el('button','th-moved'); mv.type='button'; mv.textContent='이 말은 ‘'+(it.to&&it.to.title||'다른')+'’ 스레드로 옮겼어요';
-        if(it.to&&it.to.id) mv.onclick=function(){ go({v:'th',id:+it.to.id,p:''}) };
+        if(it.to&&it.to.id) mv.onclick=function(){ openMoved(+it.to.id) };
         fg.appendChild(mv);
       }
       else if(it.kind==='step'||it.kind==='result') fg.appendChild(thCardEl(it));
@@ -9438,6 +9438,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     var model=codexText(active.length?active:jobs.slice(-1)), now=nowLine(t);
     return now.indexOf('Codex · ')===0?now:[model,now].filter(Boolean).join(' · ');
   }
+  function openMoved(id){ go({v:'th',id:id,p:''}) }
   function openJob(it){ var token=shTok, origin=S.th&&S.th.id, id=String(it.id); var j=null; try{ j=(D.jobs||[]).concat(typeof rest!=='undefined'?rest:[]).filter(function(x){ return String(x.id)===id })[0] }catch(e){}
     if(j) return sheetJob(j); var d=(D.done||[]).filter(function(x){ return String(x.id)===id })[0]; if(d) return sheetDone(d);
     jget('/jobs/'+encodeURIComponent(id)).then(function(r){ if(shTok!==token||origin!==(S.th&&S.th.id))return; var job=r&&r.job; if(!job) throw 0; if(job.status==='done'||job.status==='canceled'){ var res=job.result||{};
@@ -11350,6 +11351,8 @@ MQ.addEventListener?MQ.addEventListener('change',modeSync):MQ.addListener(modeSy
 const _openJob=openJob; openJob=function(it){ if(!S.on) return _openJob.apply(this,arguments); const id=String(it.id); let dn=null; try{ dn=(D.done||[]).find(x=>String(x.id)===id) }catch(_){}
   if(it.status==='done'||dn){ const tid=SW.th&&SW.th.id; const t=tid&&findT(tid)[1]; if(t&&t.raw&&t.raw.end&&String(t.raw.end.job)===id){ push({t:'done',id:t.id}); return; } return _openJob.apply(this,arguments); }
   return _openJob.apply(this,arguments); };
+// 되돌리기로 옮긴 차례는 보관한 스레드라 목록에 없다. 대화 칸만 바꾸면 곧 열려 있던 스레드로 되돌아간다
+const _openMoved=openMoved; openMoved=function(id){ if(!S.on) return _openMoved(id); if(findT(id)[1]) openThread(id); else hpOpenArc(); };
 const _toast=toast; toast=function(t,a,fn,ms,lv){ if(S.on&&!root.classList.contains('wd-lift')&&(S.settingsOpen||tCur?.act&&!tCur.hint||!(S.page==='plop'&&!S.stack.length))) return wToast(t,a,fn,ms); return _toast.apply(this,arguments); };
 const _sheetDone=sheetDone; sheetDone=function(d){ const r=_sheetDone.apply(this,arguments); try{ const b=doc.getElementById('shB'); if(b&&shOpen) superLine(b,d) }catch(_){} return r; };
 
