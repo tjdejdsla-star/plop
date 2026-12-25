@@ -3,7 +3,7 @@
 //! 여기서는 그 손이 필요한 일에만 쥐여 주고 쓰는 법을 적는다. 손이 하는 동작도 여느 도구처럼 하나하나 plop 의 허용 규칙(permissions)을 거친다.
 use crate::agents::signs_in;
 use crate::connectors;
-use crate::engines::{at_least, cage, Engine};
+use crate::engines::{at_least, cage, claude_super, Engine};
 use crate::os::proc;
 use crate::permissions::levels;
 use crate::prelude::*;
@@ -51,8 +51,15 @@ rx!(
 );
 rx!(PLUGIN, r#"(?m)^\s*\[plugins\."([^"\]]+)"\]\s*\n(?:\s*[^\[\s][^\n]*\n)*?\s*enabled\s*=\s*true"#);
 
-/// 이 일에 쥐여 줄 손.
-pub fn of(app: &A, j: &Row, e: &dyn Engine) -> Option<Hand> {
+/// 이 일에 쥐여 줄 손과, 일의 지시문에 덧붙일 쓰는 법. at 은 일할 폴더이고, 없으면 쥐여 주지 않는다.
+pub fn lend(app: &A, j: &Row, e: &dyn Engine, at: Option<&Path>) -> (Option<Hand>, String) {
+    match at.and_then(|at| Some((of(app, j, e)?, at))) {
+        Some((Hand::Chrome, at)) if claude_super::held(at) => (None, note(app, j, None) + HELD),
+        hand => (hand.map(|h| h.0), note(app, j, hand.map(|h| h.0))),
+    }
+}
+
+fn of(app: &A, j: &Row, e: &dyn Engine) -> Option<Hand> {
     let kind = e.kind();
     if ["review", "quick"].contains(&j.s("kind")) {
         return None;
@@ -108,8 +115,8 @@ fn pick(kind: &str, presses: bool, said: &str) -> Option<Hand> {
 }
 
 // ---------------------------------------------------------------- 쓰는 법
-/// 일의 지시문에 덧붙일 말. 이어 둔 앱을 쓰는 법은 connectors::job_note 가 적는다.
-pub fn note(app: &A, j: &Row, hand: Option<Hand>) -> String {
+/// 이어 둔 앱을 쓰는 법은 connectors::job_note 가 적는다.
+fn note(app: &A, j: &Row, hand: Option<Hand>) -> String {
     let mut out = String::new();
     if super_here(app, j) && !["review", "quick"].contains(&j.s("kind")) {
         out += &guide(&shut(), proc::find("agent-desktop", &[conf::home().join(".local/bin")]).is_some(), presses(j), signs_in(&app.store, j));
@@ -122,6 +129,7 @@ pub fn note(app: &A, j: &Row, hand: Option<Hand>) -> String {
     out
 }
 
+const HELD: &str = "\n\n이 작업 폴더의 .claude/settings.local.json 에 허용 말고 다른 설정이 있거나 그 파일을 읽을 수 없어 사용자의 Chrome 은 붙이지 않았다. Chrome 이 꼭 필요했으면 요약에 이 까닭을 적는다.";
 /// Chrome 을 켜는 말. 윈도우의 것은 PowerShell 에서도 Git Bash 에서도 된다.
 const OPEN: &str = if cfg!(target_os = "macos") { "open -ga 'Google Chrome'" } else { "powershell -NoProfile -Command Start-Process chrome" };
 const HERE: &str = if cfg!(target_os = "macos") { "Mac" } else { "PC" };

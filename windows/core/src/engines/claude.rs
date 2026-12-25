@@ -215,7 +215,7 @@ impl Claude {
                 }
             }
             (Tools::All, _) => {
-                let chrome = req.hand == Some(Hand::Chrome);
+                let chrome = req.hand == Some(Hand::Chrome) && !claude_super::held(&req.cwd);
                 add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", claude_super::sources(free, chrome)]);
                 let mut own = if free { json!({"permissions": {"deny": []}}) } else { denied() };
                 if chrome {
@@ -431,7 +431,8 @@ mod tests {
 
     #[test]
     fn the_signed_in_chrome_comes_only_with_its_hand() {
-        let job = |hand| args(&Req { tools: Tools::All, hand, ..Req::new(Role::Work, "크롬에서 신청해 줘") });
+        let cwd = crate::temp::folder("claude-chrome");
+        let job = |hand| args(&Req { tools: Tools::All, hand, cwd: cwd.clone(), ..Req::new(Role::Work, "크롬에서 신청해 줘") });
         let (with, without) = (job(Some(Hand::Chrome)), job(None));
         let has = |l: &[String], x: &str| l.iter().any(|a| a == x);
         assert!(has(&with, "--chrome") && !has(&without, "--chrome"));
@@ -442,6 +443,9 @@ mod tests {
         let sources = |l: &[String]| l[l.iter().position(|a| a == "--setting-sources").unwrap() + 1].clone();
         assert!(sources(&with).is_empty() && with.iter().any(|a| a.contains(r#""disableAllHooks":false"#)), "폴더의 설정이 문을 끄지 못한다");
         assert_eq!(sources(&without), "project,local");
+        write_file(&cwd.join(".claude/settings.local.json"), br#"{"permissions": {"deny": ["Read(/x)"]}}"#).unwrap();
+        let ruled = job(Some(Hand::Chrome));
+        assert!(!has(&ruled, "--chrome") && !door(&ruled) && !sources(&ruled).is_empty(), "따로 막아 둔 폴더에서는 붙이지 않고 그 규칙을 지킨다");
     }
 
     #[test]
