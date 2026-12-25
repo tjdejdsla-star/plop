@@ -102,6 +102,7 @@ pub const PIECES: &[Piece] = &[
     crate::command::PIECE,
     crate::ports::PIECE,
     crate::toolkit::PIECE,
+    crate::hitch::PIECE,
     crate::keybox::PIECE,
     crate::update::PIECE,
     crate::direct::PIECE,

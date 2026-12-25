@@ -101,7 +101,9 @@ fn a_job_learns_how_to_use_its_connection() {
     };
     let note = job_note(app, &job("캘린더에 치과 넣어 줘", ""), "claude");
     assert!(note.contains("다른 사람을 초대에 넣지 않는다") && note.contains("지우지 않는다"));
-    assert!(job_note(app, &job("캘린더에 치과 넣어 줘", ""), "codex").is_empty(), "연결이 없는 AI 에게는 말하지 않는다");
+    assert!(job_note(app, &job("캘린더에 치과 넣어 줘", ""), "gemini").is_empty(), "연결이 없는 AI 에게는 말하지 않는다");
+    assert!(job_note(app, &job("캘린더에 치과 넣어 줘", ""), "codex").contains("Codex 계정에 캘린더"), "Codex 는 제 계정에 이어 둔 것을 쓴다");
+    assert_eq!((own(&job("캘린더에 치과 넣어 줘", "")), own(&job("보고서 써 줘", ""))), (Some("calendar"), None));
     assert!(job_note(app, &job("보고서 써 줘", "캘린더에도 넣어 줘"), "claude").contains("[바깥 연결: 캘린더]"));
     assert!(job_note(app, &job("캘린더에 치과 넣어 줘", "[올리기 허락] 올려도 돼요"), "claude").contains("[바깥 연결: 캘린더]"));
     conf::patch("connectors", json!({"off": ["calendar"]})).unwrap();

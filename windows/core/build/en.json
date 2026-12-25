@@ -372,6 +372,8 @@
   "텔레그램이 거절했어요({1})": "Telegram refused ({1})",
   "텔레그램에서 쓴 말을 받지 못하고 있어요({1}).": "Not receiving what you write in Telegram ({1}).",
   "지금은 글만 받을 수 있어요.": "I can only take text here for now.",
+  "끊김 기록이 비어 있어요.": "The hitch report is empty.",
+  "끊김 기록을 남기지 못했어요: {1}": "Couldn’t save the hitch report: {1}",
   "받을 사람(user)이 비어 있어요": "the recipient (user) is empty",
   "봇에 필요한 권한이 없어요. Slack 앱 설정에서 권한을 더하고 다시 설치해 주세요": "the bot lacks a permission. Add it in the Slack app settings and install the app again",
   "봇이 그 채널에 들어 있지 않아요": "the bot isn't in that channel",

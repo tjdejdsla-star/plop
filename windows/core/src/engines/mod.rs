@@ -134,6 +134,8 @@ pub struct Req {
     pub env: Vec<(String, String)>,
     /// 일에 붙일 꾸러미와 MCP 서버
     pub gear: crate::extend::Gear,
+    /// 이 일에만 쥐여 준 손(로그인된 Chrome, 화면, 이어 둔 앱)
+    pub hand: Option<crate::hands::Hand>,
 }
 
 impl Req {
@@ -162,6 +164,7 @@ impl Req {
             light: false,
             env: vec![],
             gear: Default::default(),
+            hand: None,
         }
     }
 }

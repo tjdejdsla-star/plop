@@ -5,6 +5,7 @@ use super::prompt::{self, Setup};
 use super::{folders, handoff, quick, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
+use crate::hands::{self, Hand};
 use crate::permissions::caged;
 use crate::store::{Row, ToolStart};
 use crate::term::output;
@@ -80,7 +81,9 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     let mut texts = prompt::build(app, j, &setup);
     let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
     texts.prompt += &told;
-    let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, more, limit: time_limit(j), began };
+    let hand = seat.is_none().then(|| hands::of(app, j, c.engine.kind())).flatten();
+    texts.system += &hands::note(app, j, hand);
+    let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -126,6 +129,7 @@ pub struct Call<'a> {
     /// 직접 돌려 보는 검토가 쓸 수 있는 자리
     only: Option<Vec<PathBuf>>,
     gear: extend::Gear,
+    hand: Option<Hand>,
     more: bool,
     limit: Duration,
     began: f64,
@@ -154,6 +158,7 @@ impl Call<'_> {
             stream: review || quick,
             light: quick,
             gear: self.gear.clone(),
+            hand: self.hand,
             ..Req::new(Role::Work, prompt)
         };
         let started = now();

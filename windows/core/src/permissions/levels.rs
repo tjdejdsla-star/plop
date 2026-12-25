@@ -139,6 +139,11 @@ pub fn thread_facts(store: &Store, thread: i64) -> Facts {
     Facts { thread: Some(thread), project, ..Facts::default() }
 }
 
+/// 이 일이 Super 로 도나.
+pub fn is_super(s: &Store, j: &Row) -> bool {
+    effective(&crate::conf::get(), s, &facts(s, Some(j))).0 == Level::Super
+}
+
 /// 정해진 단계와, 어디에서 정했는지(entry, job, thread, project, engine, base, outside).
 pub fn effective(c: &Value, store: &Store, f: &Facts) -> (Level, &'static str) {
     let base = stored(c);

@@ -34,6 +34,8 @@ pub mod gate;
 pub mod gitpr;
 pub mod google;
 pub mod guard;
+pub mod hands;
+pub mod hitch;
 pub mod http;
 pub mod i18n;
 pub mod keybox;
