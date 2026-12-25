@@ -241,9 +241,10 @@ function pickGliding(engine,more,way){
 /* 메뉴가 떠 있는 동안 두 슬라이더를 움직인다. → 고른 것이 바뀌었을 때 다시 맞추는 함수(way: 이름이 밀려 오는 쪽, 0 이면 바로) */
 function engineSliders(){
  const box=q('#dialog-body .aiset'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
+ X.popup.picked={};
  const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
   const [v,name]=lists[k][i];
-  X.popup.touched=true;pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
+  X.popup.picked[k]=true;pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
  })]));
  const put=(k,list,value,way)=>{
   const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
@@ -288,9 +289,9 @@ studioRecast=async function(job,from){
  if(X.popup!==now)return;
  const pick=job.model?job:made?.job?.pick||job,ran=String(pick.model||''),ladder=asList(asList(X.models).find(e=>e.name===engine)?.ladder);
  const m=ladder.find(m=>m.id===ran)||ladder.find(m=>ran.startsWith(m.id+'-'));
- const at=now.recast;   // 기다리는 동안 먼저 고른 것은 그대로 두고, 고르지 않은 것만 채운다
- if(engine&&!last[engine]?.model)last[engine]={model:m?.id||'',modelName:m?.name||''};
- if(at.engine===engine)pickAI(engine,{effort:now.touched&&at.effort||pick.effort||cfgExtractEff(ran)});
+ const at=now.recast,{picked}=now;   // 기다리는 동안 먼저 고른 것은 그대로 두고, 고르지 않은 것만 채운다
+ if(engine&&!(picked.model&&last[engine]))last[engine]={model:m?.id||'',modelName:m?.name||''};
+ if(at.engine===engine)pickAI(engine,{effort:picked.effort?at.effort:pick.effort||cfgExtractEff(ran)});
  now.fit(0)
 };
 async function recastGo(b){

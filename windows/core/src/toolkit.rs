@@ -76,25 +76,18 @@ pub fn ours(path: &Path) -> bool {
     text.is_some_and(|t| std::fs::read_to_string(path).is_ok_and(|now| now == t)) || was_ours(path)
 }
 
-/// 설정에 적는 자리의 이름. 윈도우는 같은 자리를 \ 와 / 로, 큰 글자와 작은 글자로도 적는다.
-fn mark(path: &Path) -> String {
-    let s = path.to_string_lossy();
-    if cfg!(windows) {
-        s.replace('\\', "/").to_lowercase()
-    } else {
-        s.into_owned()
-    }
-}
-
 /// 옛 plop 의 도구가 옮겨 올 때 그대로인가. 이어 하는 대화의 AI 는 옛 자리를 기억해 부른다.
 fn was_ours(path: &Path) -> bool {
-    let print = conf::get()[OLD][mark(path)].as_str().map(String::from);
+    let print = conf::get()[OLD][path.to_string_lossy().as_ref()].as_str().map(String::from);
     print.is_some_and(|p| std::fs::read(path).is_ok_and(|now| sha256_hex(&now) == p))
 }
 
 /// 옛 plop 의 폴더에 있는 같은 이름의 도구들과 그 속의 지문. 옮겨 올 때 설정의 OLD 칸에 적는다.
 pub fn prints(old: &Path) -> Value {
-    all().filter_map(|n| Some((mark(&old.join(n)), json!(sha256_hex(&std::fs::read(old.join(n)).ok()?))))).collect::<serde_json::Map<_, _>>().into()
+    all()
+        .filter_map(|n| Some((old.join(n).to_string_lossy().into_owned(), json!(sha256_hex(&std::fs::read(old.join(n)).ok()?)))))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 // ---------------------------------------------------------------- 일마다
