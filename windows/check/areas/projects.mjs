@@ -122,9 +122,10 @@ async function states(t) {
     await t.post(`/threads/${old.id}/seen`);
     await t.give('새 것으로 남을 문고리 골라 줘', home);
     const sign = name => t.page.locator('#tree .leaf', { hasText: name }).locator('.state').getAttribute('data-state');
-    for (const [name, want] of [['표 만드는 도구 깔기', 'me'], ['벽지 값 견주기', 'run'], ['문고리 바꾸기', 'new'], ['커튼 고르기', 'wait'], ['전등 고르기', 'done']]) {
+    for (const [name, want] of [['표 만드는 도구 깔기', 'me'], ['벽지 값 견주기', 'run'], ['문고리 바꾸기', 'new'], ['커튼 고르기', 'wait']]) {
       await t.same(() => sign(name), want, `${name} 의 표시가 달라요`);
     }
+    await t.sees('#tree .leaf:has-text("전등 고르기"):not(:has(.state))');   // 다 본 것에는 표시가 없다
   }, { seconds: 90 });
 }
 

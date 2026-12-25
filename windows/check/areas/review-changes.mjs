@@ -21,7 +21,6 @@ export async function run(t) {
   const code = (name, steps) => ({ when: name, plan: { title: name, body: name, need: 'code' }, do: [...steps, { end: `요약: ${name} 다 했어요.\n파일: 없음` }] });
   t.acts([
     { when: '아침 8시가 아니라 7시', do: [{ end: '요약: 7시로 고쳤어요.\n파일: 없음' }] },
-    { when: '소식을 더 짧게', do: [{ end: '요약: 짧게 고쳤어요.\n파일: 없음' }] },
     code('가게 안내 고치기', [
       { write: '', at: '안내.md', text: SHOP['안내.md'].replace('9시', '8시') }, { write: '', at: '새 소식.md', text: '# 새 소식\n\n봄 메뉴가 나왔어요\n' },
       { remove: '지울 글.txt' }, { write: '', at: '로고.png', base64: BLUE }]),
@@ -39,15 +38,15 @@ export async function run(t) {
   await undo(t, line, shop);
 }
 
-const list = t => t.page.locator(OUT + '.diff-header button').allInnerTexts();
-const pick = (t, name) => t.press(t.page.locator(OUT + '.diff-header button', { hasText: name }));
+const list = t => t.page.locator(OUT + does('change')).allInnerTexts();
+const pick = (t, name) => t.press(t.page.locator(OUT + does('change'), { hasText: name }));
 const lines = (t, kind) => t.page.locator(OUT + `.diff .code-line${kind} code`).allInnerTexts();
-const shown = t => t.text(OUT + '.diff-label b');
+const shown = t => t.text(OUT + '.change.chosen b');
 
 async function look(t, line) {
   await t.check('변경 갈래: 고친 파일이 모두 나오고, 몇 줄이 바뀌었는지 보임', async () => {
     await open(t, line, 'changes');
-    await t.same(() => t.count(OUT + '.diff-header button'), 4, '고친 파일의 수가 달라요');
+    await t.same(() => t.count(OUT + does('change')), 4, '고친 파일의 수가 달라요');
     const rows = (await list(t)).map(s => s.replace(/\s+/g, ' ').trim());
     for (const want of ['안내.md +1 −1', '새 소식.md +3 −0', '지울 글.txt +0 −1', '로고.png']) if (!rows.some(r => r.startsWith(want))) throw Error(`${want} 이 없어요: ${rows.join(' | ')}`);
     await t.sees('#inspect-tabs ' + does('inspect-tab', { tab: 'changes' }) + ' >> text=4');
@@ -91,41 +90,43 @@ async function mark(t, line) {
     await open(t, line, 'preview');
     await open(t, line, 'changes');
     await t.same(sum, '확인한 파일 1 / 4', '확인한 것이 사라졌어요');
-    await pick(t, '안내.md');
+    if (!await t.count(button)) await pick(t, '안내.md');
     await t.press(button);
     await t.same(sum, '확인한 파일 0 / 4', '확인이 풀리지 않아요');
   });
-  await t.check('다음 파일: 차례로 넘어가고, 끝에서는 처음으로 돌아옴', async () => {
-    await open(t, line, 'changes');
-    const first = await shown(t), seen = [];
-    for (let i = 0; i < 4; i++) {
-      seen.push(await shown(t));
-      await t.press(FOOT + does('next-change'));
-      await t.until(async () => (await shown(t)) !== seen.at(-1), '넘어가지 않아요');
+  await t.check('파일을 다시 누르면 접히고, 다른 파일을 누르면 그것만 펼쳐짐', async () => {
+    await pick(t, '안내.md');
+    await t.gone(OUT + '.file-open');
+    for (const name of ['새 소식.md', '안내.md']) {
+      await pick(t, name);
+      await t.same(() => shown(t), name, '다른 파일이 펼쳐져요');
+      await t.same(() => t.count(OUT + '.file-open'), 1, '여럿이 펼쳐져요');
     }
-    if (new Set(seen).size !== 4 || await shown(t) !== first) throw Error('차례가 이상해요: ' + seen.join(' → '));
   });
 }
 
 async function ask(t, line) {
-  await t.check('줄에 수정 요청: 그 줄이 답장 칸에 적히고, 보내면 AI 가 받음', async () => {
+  const box = OUT + '.line-note textarea', send = FOOT + does('notes-send'), kept = say => `${OUT}.line-note >> text=${say}`;
+  const note = async (which, say) => { await t.press(OUT + which); await t.write(box, say); await t.press(OUT + does('note-keep')); await t.sees(kept(say)); };
+  await t.check('줄에 메모: 그 줄 아래에 적는 칸이 나오고, 취소하면 걷히고, 남긴 것은 다시 열어도 있고 지울 수 있음', async () => {
     await open(t, line, 'changes');
-    await pick(t, '안내.md');
+    if (!await t.count(OUT + '.file-open')) await pick(t, '안내.md');
     await t.press(OUT + '.code-line.add');
-    await t.same(async () => /안내\.md · 3행\n> 여는 때: 아침 8시\n$/.test(await t.page.inputValue('#entry')), true, '짚은 줄이 적히지 않아요');
-    await t.page.keyboard.type('아침 8시가 아니라 7시로 해 줘');
-    await t.keys('Enter');
-    await t.heard('안내.md · 3행', '아침 8시가 아니라 7시로 해 줘');
-    await settled(t, line);
-  });
-  await t.check('파일에 수정 요청: 파일 이름이 답장 칸에 적히고, 보내면 AI 가 받음', async () => {
+    await t.press(OUT + does('note-off'));
+    await t.gone(box);
+    await note('.code-line.add', '아침 8시가 아니라 7시로 해 줘');
+    await note('.code-line.remove', '지울 메모');
+    await t.same(() => t.text(send), '메모 2개 보내기', '메모의 수가 달라요');
+    await t.press(t.page.locator(OUT + '.line-note', { hasText: '지울 메모' }).locator(does('note-drop')));
+    await t.gone(kept('지울 메모'));
+    await t.reload();
     await open(t, line, 'changes');
-    await pick(t, '새 소식.md');
-    await t.press(OUT + does('file-note'));
-    await t.same(async () => /새 소식\.md\n$/.test(await t.page.inputValue('#entry')), true, '파일 이름이 적히지 않아요');
-    await t.page.keyboard.type('소식을 더 짧게 해 줘');
-    await t.keys('Enter');
-    await t.heard('새 소식.md', '소식을 더 짧게 해 줘');
+    await t.sees(OUT + '.memos >> text=메모 1');
+  });
+  await t.check('메모 보내기: 짚은 파일과 줄, 적은 말이 함께 AI 에게 가고 단추가 걷힘', async () => {
+    await t.press(send);
+    await t.heard('안내.md', '여는 때: 아침 8시', '아침 8시가 아니라 7시로 해 줘');
+    await t.gone(send);
     await settled(t, line);
   });
 }
@@ -152,6 +153,23 @@ async function none(t, line) {
 }
 
 async function undo(t, line, shop) {
+  await t.check('이 파일 되돌리기: 한 번 묻고, 되돌리면 그 파일만 고치기 전으로 돌아감', async () => {
+    await open(t, line, 'changes');
+    if (!await t.count(OUT + does('file-back'))) await pick(t, '안내.md');
+    await t.press(OUT + does('file-back'));
+    await t.press('#layer >> text=취소');
+    if (!readFileSync(join(shop, '안내.md'), 'utf8').includes('8시')) throw Error('묻는 중에 되돌렸어요');
+    await t.press(OUT + does('file-back'));
+    await t.press('#layer ' + does('sure'));
+    await t.until(() => readFileSync(join(shop, '안내.md'), 'utf8').includes('9시'), '그 파일이 돌아오지 않아요', 20);
+    if (existsSync(join(shop, '지울 글.txt'))) throw Error('다른 파일까지 돌아왔어요');
+  });
+  await t.check('커밋 기록: 그 프로젝트의 커밋이 새것부터 나옴', async () => {
+    await t.press(FOOT + does('commits'));
+    await t.sees('.sheet .commit >> text=처음');
+    await t.keys('Escape');
+    await t.gone('.sheet');
+  });
   await t.check('되돌리기: 결과 카드에서 누르면 원본 폴더의 파일이 고치기 전으로 돌아감', async () => {
     await open(t, line, 'changes');
     if (existsSync(join(shop, '지울 글.txt'))) throw Error('고친 것이 원본에 들어가 있지 않아요');
