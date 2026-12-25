@@ -284,9 +284,10 @@ let word=null;   // 몸으로 가고 있는 그 말
 const GULP=.28,QT=Math.PI/2;
 /* 말이 오는 쪽으로 맞는다. dir: 겉면의 어디쯤에 닿을지, hand: 옆으로 돌아갈 때 몸을 가로지르지 않는 쪽 */
 const off=()=>(V.from.x-M.x)/V.R,dir=()=>QT-cl(off()*.17,-.6,.6),hand=()=>{const b=crowd(word);return b!=null&&Math.abs(b-QT)>.15?Math.sign(b-QT):Math.abs(off())>.6?Math.sign(off()):sgn()};
-/* 앞 말풍선의 방울처럼 먼저 들어가는 것이 있으면 그 옆으로 비켜 들어간다. 같은 자리로 들어가면 둘이 뭉쳐 울퉁불퉁한 덩어리가 된다. crowd: 그 방울이 있는 쪽, shy: 비켜서 닿을 쪽. 비키는 쪽은 한 번 정하면 바꾸지 않고, 둘로 나뉜 것은 그 양옆으로 갈라지거나 한쪽으로 함께 비켜 서로 벌어진 채로 들어간다 */
-const crowd=s=>{const o=sats.find(o=>o!==s&&o.free&&o.ret&&o.r>5&&!(s.kin&&o.kin===s.kin));return o?Math.atan2(o.y-M.y,o.x-M.x):null};
-const shy=(s,g)=>{const b=crowd(s),o=s.kin&&sats.find(o=>o!==s&&o.kin===s.kin);s.dg=s.dg||0;s.g0=g;if(b!=null&&(o||!s.kin)){const to=g=>Math.atan2(sin(g-b),cos(g-b)),d=to(g),mid=Math.abs(b-QT)<=.15;
+/* 앞 말풍선의 방울처럼 먼저 들어가는 것이 있으면 가장 가까운 것의 옆으로 비켜 들어간다. 같은 자리로 들어가면 둘이 뭉쳐 울퉁불퉁한 덩어리가 된다. crowd: 그 방울이 있는 쪽, shy: 비켜서 닿을 쪽. 비키는 쪽은 한 번 정하면 바꾸지 않고, 둘로 나뉜 것은 그 양옆으로 갈라지거나 한쪽으로 함께 비켜 서로 벌어진 채로 들어간다 */
+const crowd=(s,g=QT)=>{const at=o=>Math.atan2(o.y-M.y,o.x-M.x),far=o=>{const d=at(o)-g;return Math.abs(Math.atan2(sin(d),cos(d)))};
+  if(!s.by)s.by=sats.filter(o=>o!==s&&o.ret&&!o.near&&o.r>5&&!(s.kin&&o.kin===s.kin)&&far(o)<1.7).sort((a,b)=>far(a)-far(b))[0];return s.by&&sats.includes(s.by)?at(s.by):null};
+const shy=(s,g)=>{const o=s.kin&&sats.find(o=>o!==s&&o.kin===s.kin);if(o&&o.by)s.by=o.by;const b=crowd(s,g);s.dg=s.dg||0;s.g0=g;if(b!=null&&(o||!s.kin)){const to=g=>Math.atan2(sin(g-b),cos(g-b)),d=to(g),mid=Math.abs(b-QT)<=.15;
   s.sd=s.sd||(o&&o.sd?(mid?-o.sd:o.sd):(o||Math.abs(d)<.85)&&!mid?Math.sign(QT-b):Math.sign(d)||1);
   s.dg+=(Math.max(0,.85-d*s.sd,o&&o.sd===s.sd?.50-to(o.g0)*s.sd:0)*s.sd-s.dg)*Math.min(1,DT/.05)}return g+s.dg};
 const lift=function*(a=.10){const p=V.from,s=word=add(a,p.x,p.y,{a0:.004,ga:26,free:1,up:1,nk:1,vx:0,vy:0});
