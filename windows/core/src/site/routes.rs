@@ -91,6 +91,15 @@ pub fn recount(app: &A, id: i64) {
 /// 원본에 넣은 것을 되돌리거나(undo), 되돌린 것을 다시 넣는다(redo).
 fn flip(app: &A, rq: &Rq, again: bool) -> Res {
     let id = still(app, rq)?;
+    let (out, status) = turn(app, id, again);
+    let (good, back) = if again { ("원본에 다시 넣었어요", "undo") } else { ("원본에서 되돌렸어요", "redo") };
+    let ok = out.failed.is_empty();
+    let say = out.failed.first().map_or(good, String::as_str).to_string();
+    let v = json!({"ok": ok, "done": out.done, "failed": out.failed, "py": false, "status": status});
+    Ok(said(app, id, v, &say, if ok { back } else { "" }))
+}
+
+fn turn(app: &A, id: i64, again: bool) -> (undo::Undone, Value) {
     let (out, status) = app.of::<Sites>().on_job(id, || {
         let mut rec = rec::load(id);
         let out = if again { undo::redo(app, &mut rec) } else { undo::undo(app, &mut rec) };
@@ -98,16 +107,24 @@ fn flip(app: &A, rq: &Rq, again: bool) -> Res {
         (out, rec.status())
     });
     card::withdraw(app, id);
-    let (name, good, back) =
-        if again { ("다시 넣기", "원본에 다시 넣었어요", "undo") } else { ("되돌리기", "원본에서 되돌렸어요", "redo") };
+    let name = if again { "다시 넣기" } else { "되돌리기" };
     for m in out.done.iter().chain(&out.failed) {
         app.store.note_quiet(id, &format!("{name}: {m}"));
     }
     recount(app, id);
-    let ok = out.failed.is_empty();
-    let say = out.failed.first().map_or(good, String::as_str).to_string();
-    let v = json!({"ok": ok, "done": out.done, "failed": out.failed, "py": false, "status": status});
-    Ok(said(app, id, v, &say, if ok { back } else { "" }))
+    (out, status)
+}
+
+/// 원본에 넣은 것이 있으면 되돌린다 → (된 것, 안 된 것).
+pub fn take_back(app: &A, id: i64) -> (Vec<String>, Vec<String>) {
+    if !super::mark(app, id).can_undo {
+        return Default::default();
+    }
+    if super::active(app, id) {
+        return (vec![], vec![format!("일 #{id} 이 아직 멈추지 않아서 원본에 넣은 것을 되돌리지 못했어요")]);
+    }
+    let out = turn(app, id, false).0;
+    (out.done, out.failed)
 }
 
 /// 자리에 둔 것을 버린다 → (버린 수, 못 버린 까닭, 기록).

@@ -27,6 +27,9 @@ import Foundation
         all.removeAll { $0.id == oldest }
     }
 
+    /// 보지는 않고 펴 두기만 한다.
+    func add(_ ids: [Int]) { all += ids.filter { id in !all.contains { $0.id == id } }.map { Tab(id: $0) } }
+
     /// 닫고, 그 자리에 이어 볼 탭을 준다.
     @discardableResult func close(_ id: Int) -> Int? {
         guard let i = all.firstIndex(where: { $0.id == id }) else { return nil }

@@ -32,12 +32,14 @@ mod link;
 mod local;
 mod menu;
 mod more;
+mod newer;
 mod reach;
 mod resume;
 mod roles;
 mod rpc;
 mod set;
 mod shape;
+mod signin;
 mod spent;
 #[cfg(test)]
 mod tests;
@@ -47,7 +49,7 @@ mod web;
 
 pub use choices::when_ko;
 pub use claude::GATE;
-pub use codex::windows as codex_windows;
+pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use fault::limit_notice;
 pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};

@@ -12,6 +12,7 @@
 use crate::app::A;
 use crate::http::{bad, Bad, Peer, Rq};
 use crate::os::{self, Holder, Process};
+use crate::{front, link};
 use parking_lot::RwLock;
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -37,11 +38,13 @@ impl Humans {
 const DEPTH: usize = 40;
 
 /// 요청이 문을 지나도 되는지. 폰은 이을 때 이미 확인했고, 부를 수 있는 주소는 link 가 가른다.
-pub fn enter(app: &A, rq: &Rq) -> Result<(), Bad> {
-    let Peer::Local(peer) = &rq.from else { return Ok(()) };
+/// 주인이 제 도메인으로 연 브라우저(front)는 여기서 확인하고, 그 뒤로는 폰과 같이 다룬다.
+pub fn enter(app: &A, rq: &mut Rq) -> Result<(), Bad> {
+    let Peer::Local(peer) = rq.from else { return Ok(()) };
     let host = rq.header("host").unwrap_or("").to_lowercase();
     let name = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map(|(h, _)| h).unwrap_or(&host);
-    if !["127.0.0.1", "localhost", "[::1]"].contains(&name) {
+    let owner = front::owner(rq, name)?;
+    if !owner && !["127.0.0.1", "localhost", "[::1]"].contains(&name) {
         return bad(403, "허용되지 않은 주소로 들어왔어요.");
     }
     if from_elsewhere(rq, &host) {
@@ -55,10 +58,14 @@ pub fn enter(app: &A, rq: &Rq) -> Result<(), Bad> {
             return bad(415, "Content-Type 은 application/json 이어야 해요.");
         }
     }
+    if owner {
+        rq.from = Peer::Phone(front::WHO.into());
+        return link::closed(rq).map_or(Ok(()), |(code, why)| bad(code, why));
+    }
     if rq.path.starts_with("/internal/") && !peer.ip().is_loopback() {
         return bad(403, pc!("안쪽 통로는 PC 안에서만 쓸 수 있어요."));
     }
-    not_from_job(app, rq, *peer)
+    not_from_job(app, rq, peer)
 }
 
 fn looks(rq: &Rq) -> bool {

@@ -11,9 +11,9 @@ extension Plop {
     public func press(booking: Int, _ act: API.BookingAct) {
         let call = API.booking(booking, act)
         switch act {
-        case .cancel: later(say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
+        case .cancel: later(Self.onMac(say("지웠어요")) ?? say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
         // 본체의 말에는 "8번 예약"처럼 화면에 없는 번호가 들어 있다
-        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(say("지금 시작했어요")) } }
+        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(Self.onMac(say("지금 할게요")) ?? say("지금 시작하라고 전했어요")) } }
         case .pause, .resume:
             let cover = guess { world in
                 if let i = world.bookings.firstIndex(where: { $0.id == booking }) { world.bookings[i].isOn = act == .resume }
@@ -22,9 +22,9 @@ extension Plop {
         }
     }
 
-    private func change(addon: String, _ call: Call, _ edit: @escaping (inout Addon) -> Void) {
+    private func change(addon: String, _ call: Call, done: String? = nil, _ edit: @escaping (inout Addon) -> Void) {
         act(
-            call,
+            call, done: done,
             auto.addons.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == addon }) { edit(&rows[i]) }
             })
@@ -34,7 +34,10 @@ extension Plop {
 
     public func press(addon: String, _ act: API.AddonAct) {
         let call = API.addon(addon, act)
-        guard act == .delete else { return change(addon: addon, call) { if act == .run { $0.isBusy = true } } }
+        guard act == .delete else {
+            let done = act == .run ? Self.onMac(say("지금 할게요")) ?? say("지금 하고 있어요. 끝나면 알릴게요") : nil
+            return change(addon: addon, call, done: done) { if act == .run { $0.isBusy = true } }
+        }
         later(say("기능을 지웠어요"), call, auto.addons.cover { rows in rows.removeAll { $0.id == addon } })
     }
 
@@ -57,11 +60,12 @@ extension Plop {
     /// 멈추면 알려 주게 한다.
     public func watch(url: String, name: String? = nil) { act(API.watch(url: url, name: name), auto.signals.cover { _ in }) }
     public func watch(_ program: Program) {
-        act(API.watch(program), auto.signals.cover { page in page.found.removeAll { $0.id == program.id } })
+        let cover = auto.signals.cover { page in page.found.removeAll { $0.id == program.id } }
+        act(API.watch(program), saying: Self.onMac(say("지켜볼게요")) ?? say("\(program.name) 서버를 지켜볼게요"), isSeen: true) { cover($0 != nil) }
     }
     public func stopOffering() { act(API.stopOffering, auto.signals.cover { $0.isOffering = false }) }
     public func unwatch(_ id: String) {
-        later(say("더는 지켜보지 않아요"), API.unwatch(id), auto.signals.cover { page in page.watched.removeAll { $0.id == id } })
+        later(say("뺐어요"), API.unwatch(id), auto.signals.cover { page in page.watched.removeAll { $0.id == id } })
     }
     /// 멈췄을 때 맡길지 물을까, 알리기만 할까.
     public func set(watched id: String, asks: Bool) {
@@ -136,9 +140,22 @@ extension Plop {
             })
     }
 
-    public func findEngines() { act(API.findEngines, settings.engines.cover { _ in }) }
-    public func refreshUsage(engine: String? = nil) { act(API.refreshUsage(engine: engine)) }
-    public func redo(_ job: Int, again: Bool) { act(API.redo(job, again: again), guess { $0.redo.removeAll { $0.id == job } }) }
+    @discardableResult
+    public func findEngines() -> Task<Bool, Never> { act(API.findEngines, settings.engines.cover { _ in }) }
+    /// 한도에 닿아 쉬던 AI 도 풀고 사용량을 새로 받는다.
+    public func refreshUsage() async {
+        guard let now = await get(API.refreshUsage) else { return }
+        if now.hasWoken {
+            tell(now.isComing ? say("쉬던 AI 를 풀고 새로 받는 중이에요") : say("쉬던 AI 를 풀고 새로 받았어요"))
+        } else {
+            tell(now.isComing ? say("사용량을 새로 받는 중이에요") : say("방금 새로 받았어요"))
+        }
+    }
+    public func redo(_ job: Int, again: Bool) {
+        act(
+            API.redo(job, again: again), done: again ? say("원래 AI 로 다시 하도록 차례에 넣었어요") : say("그대로 두었어요"),
+            guess { $0.redo.removeAll { $0.id == job } })
+    }
     public func readUsage(_ on: Bool) { act(API.readUsage(on), guess { $0.usage?.isOff = !on }) }
 
     // MARK: 폰과 알림
@@ -180,19 +197,31 @@ extension Plop {
     }
 
     public func noticesSeen() { act(API.noticesSeen) }
-    public func testPush() { act(API.testPush) }
+    /// 이 기기가 받을 알림. 답이 없으면 nil.
+    public func take(of device: String) async -> Notice.Take? { try? await wire.ask(API.take(of: device)) }
+    public func set(take: Notice.Take, of device: String) async -> Notice.Take? {
+        guard let now = try? await wire.ask(API.set(take: take, of: device)) else {
+            tell(say("수신 범위를 저장하지 못했어요"), .fault)
+            return nil
+        }
+        return now
+    }
+    /// 시험 알림을 보낸다. 답은 어떻게 됐는지 한 줄.
+    public func testPush() async -> String {
+        guard let count = try? await wire.ask(API.testPush) else { return say("시험 알림 발송을 확인하지 못했어요.") }
+        return count > 0 ? say("시험 알림 \(count)건을 발송했어요.") : say("알림을 보내지 못했어요. 기기 연결과 알림 권한을 확인하세요.")
+    }
 
     /// 폰이 찍을 그림의 글을 받는다.
     public func pair() async -> Pairing? { await get(API.pair) }
     public func stopPairing() { act(API.stopPairing, settings.phones.cover { $0.pairing = nil }) }
     /// 끊은 폰이 저절로 다시 이어지지 않게, 본체가 내 기기를 저절로 잇는 것도 끈다.
     public func forget(phone: String) {
-        act(
-            API.forget(phone: phone),
-            settings.phones.cover { p in
-                p.phones.removeAll { $0.id == phone }
-                if p.takesFamily != nil { p.takesFamily = false }
-            })
+        let cover = settings.phones.cover { p in
+            p.phones.removeAll { $0.id == phone }
+            if p.takesFamily != nil { p.takesFamily = false }
+        }
+        act(API.forget(phone: phone), saying: say("연결을 끊었어요")) { cover($0 != nil) }
     }
     public func family(_ on: Bool) { act(API.family(on), settings.phones.cover { $0.takesFamily = on }) }
     public func relay(_ on: Bool) { act(API.relay(on), settings.phones.cover { $0.relay = on ? .on : .off }) }
@@ -208,11 +237,7 @@ extension Plop {
     public func fix(problem: String) { act(API.fix(problem: problem), guess { $0.problems.removeAll { $0.id == problem } }) }
 
     /// 기억 한 장을 고친다. 다른 데서 먼저 고쳤으면 까닭을 말하고 nil.
-    public func write(sheet: Sheet, _ text: String) async -> Sheet? {
-        guard let new = await get(API.write(sheet: sheet.id, text, version: sheet.version)) else { return nil }
-        settings.sheets.touch()
-        return new
-    }
+
     /// 이 일이 무엇인지 쉬운 말로.
     public func explain(job: Int) async -> String? { await get(API.explain(job: job)) }
 

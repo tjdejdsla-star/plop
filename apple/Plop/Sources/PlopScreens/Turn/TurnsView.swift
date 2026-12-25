@@ -3,51 +3,21 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 답을 기다리는 것과 새 결과.
+/// 답을 기다리는 카드들.
 public struct TurnsView: View {
-    enum Part: Hashable { case turns, fresh, later }
-
     @Environment(Plop.self) private var plop
-    @State private var part: Part?
 
     public init() {}
 
     public var body: some View {
-        let inbox = plop.work.inbox.value
-        let now = part ?? first(inbox)
-        Leaf(say("내 차례"), width: Extent.reading) {
-            VStack(spacing: 0) {
-                Chooser(Binding { now } set: { part = $0 }, choices(inbox))
-                    .padding(.horizontal, Space.side)
-                    .padding(.vertical, Space.small)
-                    .frame(maxWidth: Extent.reading + Space.side * 2, alignment: .leading)
-                switch now {
-                case .turns: TurnList(turns: plop.work.turns)
-                case .fresh: FreshList()
-                case .later: LaterList()
-                }
-            }
+        Leaf(say("내 차례"), .plain, width: Extent.reading) {
+            TurnList(turns: plop.work.turns)
         } tail: {
-            if now == .fresh, let results = inbox?.results, results.count > 1 { BarWord(say("모두 읽음")) { results.forEach(plop.seen) } }
-            if now == .turns, batch.count > 1 { BarWord(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
+            if batch.count > 1 { BarWord(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
         }
-        .task { await plop.work.inbox.watch() }
     }
 
     private var batch: [Turn] { plop.work.turns.filter { $0.need.isBatch && $0.need.ask != nil && $0.need.hold == nil } }
-
-    private func choices(_ inbox: Inbox?) -> [Choice<Part>] {
-        [
-            Choice(.turns, say("내 차례"), count: plop.work.count),
-            Choice(.fresh, say("새 결과"), count: inbox?.results.count ?? plop.work.fresh),
-            Choice(.later, say("나중에"), count: inbox?.later.count ?? 0),
-        ]
-    }
-
-    /// 답할 것이 없으면 새 결과부터 보인다. 고른 뒤에는 바꾸지 않는다.
-    private func first(_ inbox: Inbox?) -> Part {
-        plop.work.turns.isEmpty && !(inbox?.results.isEmpty ?? true) ? .fresh : .turns
-    }
 }
 
 /// 카드들. 맨 앞의 것에 글쇠로 답하고, 화살표로 다음 카드로 옮긴다.
@@ -62,21 +32,25 @@ private struct TurnList: View {
 
     var body: some View {
         if turns.isEmpty {
-            if plop.work.macAsks.isEmpty || pick(true, false) {
-                Blank(say("다 답했어요"), .check, sub: say("plop 이 물어보면 여기에 떠요")).frame(maxHeight: .infinity, alignment: .top)
-            } else {
-                Column(width: Extent.reading, gap: Space.medium) { MacAskCard() }
+            Column(width: Extent.reading, gap: Space.medium) {
+                MacAskCard()
+                // 첫 소식이 오기 전에는 없다고 말하지 않는다
+                if plop.isTold, plop.work.macAsks.isEmpty || isMac { Blank(say("확인할 일 없음"), .check).padding(.top, 40) }
             }
         } else {
             ScrollViewReader { place in
-                Column(width: Extent.reading, gap: Space.medium) {
-                    MacAskCard()
+                Column(width: Extent.reading, gap: pick(Space.small, Space.medium)) {
+                    MacAskCard(isAlone: false)
                     ForEach(turns) { turn in
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)
-                            .focusRing(spot == turn.id, .bubble)
+                            .environment(\.explainsTurn, turn.id == turns.first(where: \.need.hasThree)?.id)
+                            .overlay { if spot == turn.id { RoundedRectangle(cornerRadius: pick(14, 22), style: .continuous).strokeBorder(Tone.faint, lineWidth: 1).allowsHitTesting(false) } }
+                            .padding(.top, !isMac && turn.id == turns.first?.id ? -4 : 0)
                             .id(turn.id)
                     }
+                    // 카드의 옆 여백이 화면보다 좁다
+                    .padding(.horizontal, pick(0, -4))
                 }
                 .animation(Move.small, value: turns.map(\.id))
                 .turnKeys { key in press(key, place) }
@@ -100,7 +74,7 @@ private struct TurnList: View {
             return true
         case .enter: return answer(turn.need.main, turn)
         case .number(let n):
-            let shown = turn.need.acts.filter { !$0.isTucked }
+            let shown = turn.need.keyed
             return answer(shown.indices.contains(n - 1) ? shown[n - 1] : nil, turn)
         }
     }

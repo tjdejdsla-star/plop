@@ -42,6 +42,10 @@ public struct Talk: Readable, Identifiable {
     public let id: Int
     public var kind: Kind
     public var text: String
+    /// 내가 답하려고 가리킨 말.
+    public var quote: String?
+    /// 내 말이 간 프로젝트의 이름.
+    public var topic: String?
     public var at: Date?
     public var worker: Worker?
     public var why: String?
@@ -52,6 +56,8 @@ public struct Talk: Readable, Identifiable {
     public var media: [Show]
     public var links: [Link]
     public var place: Place?
+    /// 말 전체가 그대로 일이 되었다. 답이 아니라 맡긴 자리로 보인다.
+    public var isHanded: Bool
     /// 기다리는 말(지금 하는 답이 끝나면 보낸다).
     public var isHeld: Bool
     /// 소식을 보낸 쪽의 말.
@@ -63,9 +69,15 @@ public struct Talk: Readable, Identifiable {
         self.id = id
         let extra = json["extra"]
         kind = Self.kind(json)
-        // 내가 쓴 말은 다듬지 않는다
-        let said = json["text"].text ?? ""
-        text = json["role"].text == "me" ? said : extra["ack"]["text"].line ?? extra["say"].line ?? said
+        // 내가 쓴 말은 다듬지 않고, 보낼 때 함께 적힌 인용과 프로젝트만 떼어 둔다
+        let said = json["rich"].text ?? json["text"].text ?? ""
+        if json["role"].text == "me" {
+            let mine = Item.Said.parts(said)
+            quote = mine.0
+            (text, topic) = Self.topic(mine.1)
+        } else {
+            text = extra["ack"]["text"].line ?? extra["say"].line ?? said
+        }
         at = Date(day: json["day"].text, time: json["at"].text)
         worker = Worker(json)
         why = json["why"].line
@@ -75,6 +87,7 @@ public struct Talk: Readable, Identifiable {
         media = Self.media(json)
         links = Self.links(extra)
         place = Self.place(json)
+        isHanded = json["line"].ref == nil && !(extra["trace"]["jobs"].list + extra["moved"]["jobs"].list).isEmpty
         isHeld = extra["held"].on
         message = json["msg"].tail
         agent = json["agent"].text
@@ -83,13 +96,19 @@ public struct Talk: Readable, Identifiable {
     /// 아직 한 글자도 오지 않은 답. 이때만 점 세 개를 보인다.
     public var isThinking: Bool { kind == .plop && !isDone && text.isEmpty }
 
+    /// 글 끝의 "(프로젝트: 이름)".
+    private static func topic(_ text: String) -> (String, String?) {
+        guard text.hasSuffix(")"), let found = text.firstMatch(of: /\s*\(프로젝트:\s*([^)]+)\)$/) else { return (text, nil) }
+        return (String(text[..<found.range.lowerBound]), String(found.1))
+    }
+
     private static func kind(_ json: JSON) -> Kind {
         switch json["kind"].text {
         case "route": .route
         case "join": .join
         case "news": .news
         case "mine": .check
-        default: json["role"].text == "me" ? .me : json["extra"]["trace"].on || json["extra"]["then"].on ? .route : .plop
+        default: json["role"].text == "me" ? .me : json["extra"]["trace"].on ? .route : .plop
         }
     }
 
@@ -128,20 +147,39 @@ public struct Talk: Readable, Identifiable {
 
 /// 말을 어디로 보냈는지 정해지는 순간의 소식.
 public struct Route: Readable {
+    public enum To: String, Sendable {
+        /// 말로 답한다.
+        case talk
+        /// 말로 답하지 않고 일로 시작했다.
+        case work = "task"
+        /// 답도 하고 일도 한다.
+        case both = "mixed"
+        /// 아직 정하는 중.
+        case pending
+        case other
+    }
+
+    public var to: To
     /// 답할 자리.
     public var reply: Int?
-    /// 아직 정하는 중.
-    public var isPending: Bool
-    /// 말로 답하지 않고 일로 시작했다.
-    public var isWork: Bool
     public var jobs: [Int]
 
     public init?(_ json: JSON) {
         guard let to = json["to"].text else { return nil }
+        self.to = To(rawValue: to) ?? .other
         reply = json["reply_id"].int
-        isPending = to == "pending"
-        isWork = to == "task"
         jobs = json["jobs"].list.compactMap(\.ref)
+    }
+}
+
+/// 말이 간 곳을 대화에서 일로, 일에서 대화로 바꾼 뒤.
+public struct Turned: Readable {
+    /// 대화가 됐으면 답할 자리.
+    public var reply: Int?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        reply = json["talk"]["reply_id"].int
     }
 }
 
@@ -156,7 +194,7 @@ public struct Stream: Readable {
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
         self.id = id
-        text = json["text"].text ?? ""
+        text = json["rich"].text ?? json["text"].text ?? ""
         isDone = json["done"].on
         hasFailed = json["failed"].on
         thread = json["thread"].ref
@@ -179,4 +217,9 @@ public struct OlderTalk: Readable {
 extension API {
     /// 이 말보다 앞의 말 예순 개.
     public static func talk(before id: Int) -> Query<OlderTalk> { Query(get("/talk", ["before": "\(id)"])) }
+
+    /// 일로 맡긴 말에 말로 답하게.
+    public static func answer(job: Int) -> Query<Turned> { Query(post("/reroute", ["job": .int(job), "to": "talk"])) }
+    /// 말로 답한 말을 일로 하게.
+    public static func work(talk: Int) -> Query<Turned> { Query(post("/reroute", ["talk": .int(talk), "to": "task"])) }
 }

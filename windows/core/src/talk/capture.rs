@@ -41,7 +41,11 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         return Ok(out);
     }
     if d["memo"].is_object() {
-        return memo::shared(app, &text, d);
+        let why = st(&d["memo"]["why"]).trim();
+        if text.is_empty() || truthy(&d["files"]) || !memo::asks(why) {
+            return memo::shared(app, &text, d);
+        }
+        text = format!("{text}\n{}", head(why, 300)); // 까닭 대신 물음을 적었으면 답한다. 링크는 답하면서 메모로 남는다
     }
     if text.is_empty() {
         text = ONLY_FILES.into();

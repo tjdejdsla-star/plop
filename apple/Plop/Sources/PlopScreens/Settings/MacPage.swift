@@ -2,271 +2,250 @@ import PlopData
 import PlopDesign
 import PlopStore
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// plop 이 도는 컴퓨터. Mac 에서는 앱과 본체를 고치고, 폰에서는 그 컴퓨터가 어떤지 본다.
+/// plop 이 도는 컴퓨터. 자주 하는 것을 위에, 드문 것은 더 보기 안에 둔다.
 struct MacPage: View {
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        SettingPage(Place.Setting.mac.title) {
-            GearLoaded(plop.gear.machine) { machine in
-                CoreGroup(machine: machine)
-                #if os(iOS)
-                HealthGroup(machine: machine)
-                #endif
-                if let awake = plop.gear.awake.value, machine.skills.contains(.awake) { AwakeGroup(awake: awake) }
-                #if os(macOS)
-                AppGroup()
-                WorkGroup()
-                #endif
-                ServiceGroup()
-                #if os(macOS)
-                MoreGroup()
-                #endif
-            }
-        }
-        .task { await plop.gear.awake.watch() }
-        .onAppear { plop.gear.awake.expire() }
-    }
-}
-
-// MARK: - 본체
-
-private struct CoreGroup: View {
-    let machine: Machine
-    @State private var isBusy = false
-    @State private var problem: String?
-    @Environment(Plop.self) private var plop
-    @Environment(\.macHand) private var hand
-
-    var body: some View {
-        SettingGroup(machine.name, hint: problem) {
-            LongRow(plop.work.isPaused ? say("잠시 멈췄어요") : say("plop 이 돌고 있어요"), line) {
-                if let restart = hand.restart {
-                    GlassButton(say("다시 켜기"), size: .small) {
-                        (isBusy, problem) = (true, nil)
-                        Task {
-                            if !(await restart()) { problem = say("다시 켜지지 않았어요. plop 앱을 껐다 켜 주세요.") }
-                            isBusy = false
-                            plop.gear.machine.refresh()
-                        }
-                    }
-                    .disabled(isBusy)
-                }
-            }
-            LongRow(say("잠시 멈추기"), say("새 일을 시작하지 않아요. 하던 일은 끝까지 하고, 맡긴 것은 쌓아 둬요")) {
-                Knob(say("잠시 멈추기"), Binding { plop.work.isPaused } set: { plop.hold($0) })
-            }
-            LongRow(say("모두 멈추기"), say("하던 일과 기다리던 일을 모두 그만둬요. 멈춘 일은 스레드에서 다시 시작할 수 있어요")) {
-                GlassButton(say("모두 멈추기"), size: .small) { plop.stopAll() }.disabled(plop.work.going.isEmpty)
-            }
-        }
-        .here("core")
-    }
-
-    private var line: String {
-        let up = machine.since.map { say("\(Moment.ago($0)) 켬") }
-        return [machine.version.map { say("본체 \($0)") }, up].compactMap(\.self).joined(separator: " · ")
-    }
-}
-
-private struct AwakeGroup: View {
-    let awake: Awake
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        SettingGroup(say("잠자기")) {
-            LongRow(say("일하는 동안 깨워 두기"), awake.isHolding ? say("지금 깨워 두고 있어요") : say("일이 끝나면 평소처럼 잠들어요")) {
-                Knob(say("일하는 동안 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) })
-            }
-            if awake.isOn {
-                LongRow(say("늘 깨워 두기"), say("일이 없을 때도 잠들지 않아요. 밖에서 언제든 맡길 수 있지만 배터리를 더 써요")) {
-                    Knob(say("늘 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) })
-                }
-            }
-        }
-        .here("awake")
-    }
-}
-
-// MARK: - 폰에서 보는 그 컴퓨터
-
-#if os(iOS)
-private struct HealthGroup: View {
-    let machine: Machine
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
-        SettingGroup(say("지금 어떤지")) {
-            Row(say("하는 중인 일")) {} tail: { value(say("\(plop.threads.running.count)개")) }
+        SettingPage(Place.Setting.mac.title, lead: plop.reach == .away ? say("Mac 전원과 인터넷 연결을 확인하세요.") : nil) {
+            #if os(macOS)
+            MacHome(devices: count)
+            #else
+            if plop.gear.machine.value?.skills.contains(.screen) == true {
+                GlassButton(say("Mac 화면 보기"), .mac, .main, size: .big, wide: true) { go(.screen) }.padding(.top, 22)
+            }
+            SettingGroup(icons: true) { HoldLines() }
+            if NewVersion.isShown(plop) { SettingGroup { NewVersion() } }
+            SettingGroup(icons: true) {
+                Door(say("기기"), .devices, .settings(.phones), note: count)
+                CheckDoor()
+            }
+            PassGroup()
+            SettingGroup(icons: true) {
+                Door(say("서비스"), .link, .settings(.tools))
+                Door(say("키 보관소"), .key, .settings(.keys))
+            }
+            SettingFold(holding: ["always", "health"]) { MacMore() }
+            #endif
+        }
+        .task { await plop.gear.machine.watch() }
+        .task { await plop.gear.awake.watch() }
+        .task { await plop.gear.devices.watch() }
+        .task { await plop.gear.peers.watch() }
+        .task { await plop.settings.update.watch() }
+        .onAppear {
+            plop.gear.awake.expire()
+            plop.gear.devices.expire()
+        }
+    }
+
+    /// 이어진 기기와 다른 Mac 을 함께 센다.
+    private var count: String? {
+        guard let peers = plop.gear.peers.value else { return nil }
+        let all = peers.count + (plop.gear.devices.value?.phones.count ?? 0)
+        return all == 0 ? say("없음") : say("\(all)대")
+    }
+}
+
+/// 다른 쪽으로 가는 줄.
+struct Door: View {
+    private let title: String
+    private let icon: Icon
+    private let place: Place
+    private let note: String?
+    @Environment(\.go) private var go
+
+    init(_ title: String, _ icon: Icon, _ place: Place, note: String? = nil) {
+        self.title = title
+        self.icon = icon
+        self.place = place
+        self.note = note
+    }
+
+    var body: some View { Row(title, icon, note: note, opens: true, action: { go(place) }) }
+}
+
+struct HoldLines: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        let isHeld = plop.work.isPaused
+        SwitchRow(
+            say("잠깐 멈추기"), Binding { isHeld } set: { plop.hold($0) }, .hold,
+            sub: !isMac ? nil : isHeld ? say("맡긴 일은 멈춘 자리에서 기다려요. 끄면 바로 이어서 해요.") : say("켜면 새 일을 시작하지 않아요. 하던 일은 마저 끝내요."),
+            warning: isMac && isHeld ? say("새 일을 시작하지 않아요.") : nil
+        )
+        .here("hold")
+        if let awake = plop.gear.awake.value, plop.gear.machine.value?.skills.contains(.awake) == true {
+            SwitchRow(
+                say("일하는 동안 Mac 깨워 두기"), Binding { awake.isOn } set: { plop.set(awake: $0) }, .sleep,
+                sub: !isMac ? nil : awake.isOn && awake.isHolding && !awake.isAlways ? say("진행 중 · 잠자기 방지") : say("작업 중에만 적용")
+            )
+            .here("awake")
+            if awake.isOn, Taste.isMac { always(awake) }
+        }
+    }
+
+    private func always(_ awake: Awake) -> some View {
+        SwitchRow(say("plop 켜진 동안 늘 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("아이폰으로 밖에서 이을 때 켜 두세요. 배터리를 더 써요"))
+            .here("always")
+    }
+}
+
+/// 새 판이 있을 때만 나오는 줄.
+struct NewVersion: View {
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+
+    static func isShown(_ plop: Plop) -> Bool {
+        guard let update = plop.settings.update.value, let new = update.latest else { return false }
+        return new != update.current || update.isBusy
+    }
+
+    var body: some View {
+        if Self.isShown(plop), let update = plop.settings.update.value, let new = update.latest {
+            Row(say("plop 새 판 \(new)"), sub: line(update)) { EmptyView() } tail: {
+                if update.isBusy {
+                    Wheel()
+                } else {
+                    GlassButton(say("올리기"), nil, .main, size: .small) { if update.canUpdate, !Taste.isMac { plop.update(.apply) } else { go(.settings(.update)) } }
+                }
+            }
+        }
+    }
+
+    private func line(_ update: Update) -> String {
+        if let error = update.error { return say("새 판으로 바꾸지 못했어요. \(error)") }
+        return update.isBusy ? say("올리는 중이에요. 하던 일이 끝나면 다시 켜져요") : say("하던 일이 끝난 뒤 다시 켜져요")
+    }
+}
+
+#if os(iOS)
+/// 드물게 쓰는 것과, 그 컴퓨터가 지금 어떤지.
+private struct MacMore: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        SettingGroup(icons: true) {
+            Door(say("저장 공간"), .drive, .settings(.storage))
+            Door(say("최근 삭제된 항목"), .trash, .trash)
+            ArchiveDoor()
+            Door(say("업데이트"), .update, .settings(.update))
+        }
+        SettingGroup {
+            if let awake = plop.gear.awake.value, awake.isOn {
+                SwitchRow(say("일이 없을 때도 깨워 두기"), Binding { awake.isAlways } set: { plop.set(alwaysAwake: $0) }, sub: say("배터리를 더 써요")).here("always")
+            }
+            StopRow()
+        }
+        MacHealth()
+    }
+}
+#endif
+
+struct ArchiveDoor: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Door(say("보관한 스레드"), .archive, .archive, note: plop.threads.archived.value.flatMap { $0.isEmpty ? nil : "\($0.count)" })
+            .task { await plop.threads.archived.watch() }
+    }
+}
+
+struct StopRow: View {
+    @Environment(Plop.self) private var plop
+    @State private var isAsking = false
+
+    var body: some View {
+        Row(say("하던 일 모두 멈추기"), sub: say("스레드에서 다시 시작할 수 있어요"), action: { isAsking = true })
+            .confirm($isAsking, say("하던 일과 기다리던 일을 모두 멈출까요?"), yes: say("모두 멈추기")) { plop.stopAll() }
+            .disabled(plop.work.going.isEmpty)
+            .opacity(plop.work.going.isEmpty ? 0.5 : 1)
+    }
+}
+
+struct MacHealth: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        SettingGroup(plop.gear.machine.value?.name ?? say("이 Mac")) {
+            if let version = plop.gear.machine.value?.version { value(say("본체"), version) }
+            value(say("하는 중인 일"), say("\(plop.threads.running.count)개"))
             if let storage = plop.gear.storage.value {
                 if let battery = storage.battery {
-                    Row(say("배터리"), sub: storage.isCharging ? say("전원에 이어져 있어요") : nil) {} tail: { value(battery.formatted(.percent.precision(.fractionLength(0)))) }
+                    let share = battery.formatted(.percent.precision(.fractionLength(0)))
+                    value(say("배터리"), storage.isCharging ? say("\(share) · 충전 중") : share)
                 }
-                Row(say("남은 저장 공간"), opens: true, action: { go(.settings(.storage)) }) {} tail: { value(storage.free.asSize) }
-                if let free = storage.memoryFree { Row(say("남은 메모리")) {} tail: { value(free.formatted(.percent.precision(.fractionLength(0)))) } }
+                if let free = storage.memoryFree { value(say("남은 메모리"), free.formatted(.percent.precision(.fractionLength(0)))) }
             }
-            if machine.skills.contains(.screen) { Row(say("화면 보기"), opens: true, action: { go(.screen) }) }
         }
         .here("health")
         .task { await plop.gear.storage.watch() }
         .onAppear { plop.gear.storage.expire() }
     }
 
-    private func value(_ text: String) -> some View { Text(text).type(.sub).foregroundStyle(Tone.faint).monospacedDigit() }
+    private func value(_ title: String, _ text: String) -> some View { Row(title, note: text) }
 }
-#endif
 
-// MARK: - 켜고 끄는 것들
-
-/// 이 컴퓨터에 적어 둔 서버와 프로그램. 없으면 보이지 않는다.
-private struct ServiceGroup: View {
+#if os(iOS)
+/// Mac 화면을 열 때 대신 넣어 줄 로그인. 이 아이폰의 열쇠고리에만 있다.
+private struct PassGroup: View {
     @Environment(Plop.self) private var plop
+    @State private var isTyping = false
+    @State private var hasKept = false
+    @State private var user = ""
+    @State private var password = ""
+    @State private var isAsking = false
 
     var body: some View {
-        Group {
-            if let all = plop.gear.services.value, !all.isEmpty {
-                SettingGroup(say("서비스"), hint: say("지켜보기를 켜면 꺼졌을 때 알려요")) { ForEach(all) { ServiceLine(service: $0) } }.here("services")
-            } else {
-                Color.clear.frame(height: 0).accessibilityHidden(true)
-            }
-        }
-        .task { await plop.gear.services.watch() }
-        .onAppear { plop.gear.services.expire() }
-    }
-}
-
-private struct ServiceLine: View {
-    let service: Service
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        LongRow(service.name, line) {
-            HStack(spacing: Space.tight) {
-                if service.busy != nil { PlopDesign.Mark.running }
-                RowMenu(say("\(service.name) 더 보기")) { menu }
-            }
-        }
-        // 켜지고 꺼지는 것은 그 프로그램만 안다. 하는 동안만 묻는다
-        .task(id: service.busy) {
-            while service.busy != nil, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                await plop.gear.services.reload()
-            }
-        }
-    }
-
-    private var line: String {
-        if let busy = service.busy { return doing(busy) }
-        if let fault = service.fault { return fault }
-        let state = service.isOn.map { $0 ? say("켜져 있어요") : say("꺼져 있어요") } ?? say("켜졌는지 알 수 없어요")
-        return [state, service.isWatched ? say("지켜보는 중") : nil, service.note].compactMap(\.self).joined(separator: " · ")
-    }
-
-    private func doing(_ act: String) -> String {
-        switch act {
-        case "start": say("켜는 중이에요")
-        case "stop": say("끄는 중이에요")
-        default: say("\(service.acts.first { $0.id == act }?.name ?? act) 하는 중")
-        }
-    }
-
-    private var menu: [[MenuItem]] {
-        [
-            service.acts.map { act in MenuItem(act.name, again: act.asks ? say("바로 해요") : nil) { plop.press(service: service, act) } },
-            [MenuItem(say("꺼지면 알리기"), .bell, chosen: service.isWatched) { plop.watch(service: service, !service.isWatched) }],
-        ]
-    }
-}
-
-// MARK: - Mac 앞에서만
-
-#if os(macOS)
-/// 창 밖의 것들. 노치와 한 줄 창은 앱의 틀이 적힌 값을 보고 바로 따른다(`Habit`).
-private struct AppGroup: View {
-    @AppStorage(Habit.island) private var showsIsland = true
-    @AppStorage(Habit.summon) private var summon = Summon.optionSpace
-    @Environment(\.macHand) private var hand
-
-    var body: some View {
-        SettingGroup(say("앱")) {
-            ForEach(hand.switches) { SwitchLine($0) }
-            LongRow(say("노치에 하는 일 보이기"), say("노치가 있는 화면에서 하는 일과 내 차례를 보여요")) { Knob(say("노치에 하는 일 보이기"), $showsIsland) }
-            ValueRow(
-                say("한 줄 창 부르기"), $summon, Summon.allCases.map { Choice($0, $0.sign ?? say("쓰지 않기")) },
-                sub: say("어느 앱에 있든 이 글쇠로 한 줄을 맡겨요"))
-        }
-        .here("app")
-    }
-}
-
-/// 시스템이 들고 있는 값은 바뀌어도 화면에 알려 주지 않는다. 바꾼 뒤에 정말 바뀌었는지 다시 읽는다.
-private struct SwitchLine: View {
-    let one: MacHand.Switch
-    @State private var isOn: Bool
-
-    init(_ one: MacHand.Switch) {
-        self.one = one
-        _isOn = State(initialValue: one.isOn.wrappedValue)
-    }
-
-    var body: some View {
-        LongRow(one.title, one.about) {
-            Knob(one.title, Binding { isOn } set: {
-                one.isOn.wrappedValue = $0
-                isOn = one.isOn.wrappedValue
-            })
-        }
-    }
-}
-
-private struct WorkGroup: View {
-    @State private var isPicking = false
-    @State private var hasMoved = false
-    @Environment(Plop.self) private var plop
-    @Environment(\.macHand) private var hand
-
-    var body: some View {
-        SettingGroup(say("작업 폴더"), hint: hasMoved ? say("다시 켜면 새 폴더를 써요. 앞 폴더의 것은 그대로 있어요.") : nil) {
-            LongRow(plop.gear.workPlace.value?.name ?? say("작업 폴더"), say("폴더를 따로 고르지 않은 일이 여기에 결과를 만들어요")) {
-                if hasMoved, let restart = hand.restart {
-                    GlassButton(say("다시 켜기"), nil, .main, size: .small) { Task { if await restart() { hasMoved = false } } }
-                } else {
-                    GlassButton(say("바꾸기"), size: .small) { isPicking = true }
+        SettingGroup(icons: !isTyping) {
+            if isTyping { form } else {
+                Row(say("Mac 암호"), .key, action: { withAnimation(Move.small) { isTyping = true } }) {
+                    Text(hasKept ? say("바꾸기") : say("저장")).type(.value, .medium).foregroundStyle(Tone.strong)
                 }
             }
-            if let command = plop.gear.command.value {
-                LongRow(say("터미널에서 plop 쓰기"), command.hint ?? say("터미널에 plop 이라고 적어 일을 맡겨요")) {
-                    Knob(say("터미널에서 plop 쓰기"), Binding { command.isOn } set: { plop.set(command: $0) })
-                }
+            if hasKept, !isTyping {
+                Row(say("저장한 암호 지우기"), .trash, action: { isAsking = true })
+                    .confirm($isAsking, say("암호를 지울까요?"), about: say("다음부터는 직접 넣어요."), yes: say("지우기")) {
+                        Far.PassBox.forget(plop.id)
+                        hasKept = false
+                        plop.remark(say("지웠어요"))
+                    }
             }
         }
-        .here("work")
-        .task { await plop.gear.workPlace.watch() }
-        .task { await plop.gear.command.watch() }
-        .onAppear { plop.gear.command.expire() }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-            guard case .success(let folder) = result else { return }
-            Task { if await plop.set(workPlace: folder.path(percentEncoded: false)) { hasMoved = true } }
-        }
+        .here("pass")
+        .task(id: plop.id) { hasKept = Far.PassBox.has(plop.id) }
+        .onDisappear { password = "" }
     }
-}
 
-private struct MoreGroup: View {
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-
-    var body: some View {
-        SettingGroup {
-            if plop.gear.machine.value?.skills.contains(.screen) == true {
-                Row(say("폰에서 이 Mac 화면 보기"), sub: say("화면 공유가 켜져 있는지, 지금 누가 보는지"), opens: true, action: { go(.screen) })
+    private var form: some View {
+        VStack(spacing: 8) {
+            Field($user, say("Mac 사용자 이름"))
+            HStack(spacing: 8) {
+                Field($password, say("Mac 암호"), .key, secret: true, done: save)
+                PillButton(say("취소")) {
+                    password = ""
+                    withAnimation(Move.small) { isTyping = false }
+                }
+                PillButton(say("저장"), isMain: true, action: save).disabled(user.isEmpty || password.isEmpty)
             }
-            Row(say("macOS 가 묻는 권한"), sub: say("손쉬운 사용, 화면 기록, 파일과 폴더"), opens: true, action: { go(.settings(.permission, at: "mac")) })
-            Row(say("처음 안내 다시 보기"), action: { plop.resetFirstRun() })
         }
-        .here("more")
+        .padding(.vertical, 8)
+    }
+
+    private func save() {
+        guard !user.isEmpty, !password.isEmpty else { return }
+        let login = Far.Login(user: user, password: password)
+        Task {
+            let isKept = await Far.PassBox.keep(login, for: plop.id)
+            plop.remark(isKept ? say("저장했어요") : say("저장하지 못했어요"))
+            hasKept = Far.PassBox.has(plop.id)
+            guard isKept else { return }
+            password = ""
+            withAnimation(Move.small) { isTyping = false }
+        }
     }
 }
 #endif
@@ -274,18 +253,17 @@ private struct MoreGroup: View {
 nonisolated extension SettingItem {
     static var mac: [SettingItem] {
         let both = [
-            SettingItem(.mac, at: "core", say("잠시 멈추기"), say("일시 정지 멈춤 모두 멈추기 본체 다시 켜기 재시작")),
-            SettingItem(.mac, at: "awake", say("일하는 동안 깨워 두기"), say("잠자기 안 자게 카페인 전원")),
-            SettingItem(.mac, at: "services", say("서비스"), say("서버 켜기 끄기 지켜보기")),
+            SettingItem(.mac, at: "hold", say("잠깐 멈추기"), say("일시 정지 멈춤 모두 멈추기")),
+            SettingItem(.mac, at: "awake", say("일하는 동안 Mac 깨워 두기"), say("잠자기 안 자게 카페인 전원")),
+            SettingItem(.mac, at: "health", say("컴퓨터 상태"), say("배터리 메모리 본체 버전")),
         ]
         #if os(macOS)
         return both + [
             SettingItem(.mac, at: "app", say("앱"), say("로그인할 때 열기 메뉴 막대 노치 한 줄 창 단축키")),
-            SettingItem(.mac, at: "more", say("폰에서 이 Mac 화면 보기"), say("화면 공유 원격 허용")),
             SettingItem(.mac, at: "work", say("작업 폴더"), say("터미널 명령 plop 결과 폴더 위치")),
         ]
         #else
-        return both + [SettingItem(.mac, at: "health", say("컴퓨터 상태"), say("배터리 메모리 디스크"))]
+        return both + [SettingItem(.mac, at: "pass", say("Mac 암호"), say("비밀번호 화면 보기 로그인 저장"))]
         #endif
     }
 }

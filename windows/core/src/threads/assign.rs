@@ -3,12 +3,20 @@ use super::page::ACTIVE;
 use crate::prelude::*;
 use crate::store::NewJob;
 use crate::work::{self, Chosen};
-use crate::{rules, talk};
+use crate::{rules, talk, workfolders};
 use std::collections::HashSet;
 
 /// 한 번에 맡길 수 있는 스레드 수
 pub const MAX_TARGETS: usize = 12;
 const MAX_TEXT: usize = 8000;
+
+/// 이 요청에 고른 것. 폴더는 글에 한 번, 권한은 일마다 적는다.
+#[derive(Default)]
+struct Once<'a> {
+    level: Option<&'a str>,
+    /// @ 로 가리킨 것들의 글
+    refs: String,
+}
 
 struct Target {
     /// 없으면 새 스레드(title)
@@ -80,27 +88,38 @@ fn assign(app: &A, name: &str, d: &Value) -> Result<Value, Bad> {
     let s = &app.store;
     let (common, targets) = targets(app, d)?;
     check_scope(s, name, &targets)?;
+    let mut asked = d.clone();
+    asked["project"] = json!(name);
+    let folder = workfolders::prepare(app, &asked)?;
     let (attached, _) = talk::attach::save(&d["files"])?;
     let said = if common.is_empty() { "스레드별로 맡긴 요청" } else { &common };
-    let level = d["perm"].as_str().filter(|l| !l.is_empty());
+    let picked = |k: &str| d[k].as_str().filter(|v| !v.is_empty());
+    let once = Once { level: picked("perm"), refs: super::menu::refs_text(s, &d["refs"]) };
     let (entry, parts) = {
         let _g = s.lock(); // 일과 스레드와 앞뒤 차례가 함께 보이게
         check_scope(s, name, &targets)?;
         let entry = s.add_entry(&format!("{said}\n(프로젝트: {name}){attached}"), "room", None);
-        (entry, targets.iter().map(|t| hand_over(s, entry, name, t, level)).collect::<Vec<_>>())
+        if let Some(level) = once.level {
+            s.set(&format!("reqperm:entry:{entry}"), level);
+        }
+        workfolders::give(app, entry, &[], &json!({"folder": folder}), false);
+        (entry, targets.iter().map(|t| hand_over(s, entry, name, t, &once)).collect::<Vec<_>>())
     };
     work::kick(app);
     s.changed();
     s.emit("workbench", json!({"id": parts[0]["thread"]}));
     let mut out = json!({"ok": true, "entry": entry, "parts": parts});
-    if let Some(level) = level {
+    if let Some(level) = once.level {
         out["perm"] = json!({"level": level});
+    }
+    if folder.is_object() {
+        out["folder"] = folder;
     }
     Ok(out)
 }
 
 /// 스레드 하나에 일 하나. 그 스레드가 하던 일이 끝난 뒤에 시작한다.
-fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, level: Option<&str>) -> Value {
+fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, once: &Once) -> Value {
     let thread = t.id.unwrap_or_else(|| super::open(s, Some(name), &t.title));
     let busy =
         format!("SELECT j.id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? AND j.status IN ('{}')", ACTIVE.join("','"));
@@ -113,13 +132,13 @@ fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, level: Option<&str>)
         cat: rules::cat(&t.raw),
         plan: rules::default_plan("claude"),
         status: "queued".into(),
-        body: Some(t.raw.clone()),
+        body: Some(format!("{}{}", t.raw, once.refs)),
         want: t.chosen.want(),
         after: after.clone(),
         ..Default::default()
     });
     s.x("UPDATE jobs SET topic=?,effort=? WHERE id=?", (name, t.chosen.effort(), id));
-    if let Some(level) = level {
+    if let Some(level) = once.level {
         s.set(&format!("reqperm:job:{id}"), level);
     }
     super::attach(s, "job", id, thread);
@@ -141,7 +160,7 @@ pub fn detail(j: &Row) -> Value {
 pub fn results(s: &Store, name: &str, entry: i64) -> Vec<Value> {
     let rows = s.q(
         "SELECT j.id,j.raw,j.status,j.summary,j.error,j.engine,j.want,j.finished,j.started,t.id AS line,t.title AS line_title FROM jobs j \
-         JOIN entries e ON e.id=j.entry_id AND e.src='room' JOIN thread_items i ON i.ref=j.id AND i.kind='job' JOIN threads t ON t.id=i.thread \
+         JOIN thread_items i ON i.ref=j.id AND i.kind='job' JOIN threads t ON t.id=i.thread \
          WHERE j.entry_id=? AND t.project=? AND j.topic=? AND t.state!='hidden' AND t.archived_at IS NULL AND t.deleted_at IS NULL ORDER BY j.id LIMIT ?",
         (entry, name, name, MAX_TARGETS as i64),
     );
@@ -270,12 +289,18 @@ mod tests {
         let s = memory_store();
         super::super::project(&s, "여행", true);
         let t = super::super::open(&s, Some("여행"), "표지");
-        let t =
-            Target { id: Some(t), title: String::new(), extra: "파랗게 칠해 줘".into(), raw: "파랗게 칠해 줘".into(), chosen: Chosen::default() };
+        let t = Target {
+            id: Some(t),
+            title: String::new(),
+            extra: "파랗게 칠해 줘".into(),
+            raw: "파랗게 칠해 줘".into(),
+            chosen: Chosen { effort: "high".into(), ..Default::default() },
+        };
         assert!(check_scope(&s, "여행", std::slice::from_ref(&t)).is_ok());
         let e = s.add_entry("표지", "room", None);
-        let one = hand_over(&s, e, "여행", &t, None);
-        let two = hand_over(&s, e, "여행", &t, None);
+        let one = hand_over(&s, e, "여행", &t, &Once { level: Some("read"), ..Default::default() });
+        let two = hand_over(&s, e, "여행", &t, &Once::default());
+        assert_eq!((s.get(&format!("reqperm:job:{}", one["id"])), s.job(int(&one["id"])).unwrap().s("effort").to_string()), (json!("read"), "high".into()));
         assert_eq!(two["after"], json!([one["id"]]));
         assert_eq!(results(&s, "여행", e).len(), 2);
         s.x("UPDATE threads SET archived_at=1", []);

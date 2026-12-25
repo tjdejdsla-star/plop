@@ -39,8 +39,8 @@ pub use card::{needs, tables, THREADS};
 pub use connect::speaks as names_service;
 pub use gear::{for_acp, for_codex, for_job, Gear};
 pub use heard::heard;
-pub use pack::{keep_keys, take_keys, MINE, NOTE};
-pub use servers::{at as servers_at, project_renamed, refresh as look_at_servers, wait as wait_for_servers};
+pub use pack::{keep_keys, seal, take_keys, MINE, NOTE};
+pub use servers::{at as servers_at, names as server_names, project_renamed, refresh as look_at_servers, wait as wait_for_servers};
 
 /// 켜져 있는 동안만 기억하는 것.
 #[derive(Default)]

@@ -1,5 +1,6 @@
 import Foundation
 import PlopData
+import PlopDesign
 import Testing
 @testable import PlopScreens
 
@@ -15,18 +16,18 @@ import Testing
     @Test func offers_come_first_then_pinned_and_the_like_ones_share_a_line() throws {
         let piles = MemoPiles(try #require(page), MemosView.Part.kept.holds, word: "")
         #expect(piles.offers.map(\.id) == [4])
-        #expect(piles.lines.map(\.id) == ["2", "g"])
+        #expect(piles.lines.map(\.id) == ["2", "g"], "고정한 것이 맨 위에 온다")
     }
 
-    @Test func searching_shows_what_was_found_as_it_is() throws {
+    @Test func searching_keeps_the_same_shape() throws {
         let piles = MemoPiles(try #require(page), MemosView.Part.kept.holds, word: "빵")
-        #expect(piles.offers.isEmpty && piles.lines.map(\.id) == ["1", "3"])
+        #expect(piles.offers.isEmpty && piles.lines.map(\.id) == ["g"])
     }
 
     @Test func the_same_work_made_twice_is_shown_once_and_only_in_its_project() throws {
         let all = [
-            Outcome(["id": 7, "done_id": 3, "title": "표지", "topic": "소식지", "show": [["kind": "image", "name": "표지-2.png", "url": "/file?p=2"]]]),
-            Outcome(["id": 7, "done_id": 2, "title": "표지", "topic": "소식지", "show": [["kind": "image", "name": "표지-1.png", "url": "/file?p=1"]]]),
+            Outcome(["id": 7, "done_id": 3, "title": "표지", "topic": "소식지", "file": ["kind": "image", "name": "표지-2.png", "url": "/file?p=2"], "show": [["kind": "image", "name": "표지-2.png", "url": "/file?p=2"]]]),
+            Outcome(["id": 7, "done_id": 2, "title": "표지", "topic": "소식지", "file": ["kind": "image", "name": "표지-1.png", "url": "/file?p=1"], "show": [["kind": "image", "name": "표지-1.png", "url": "/file?p=1"]]]),
             Outcome(["id": 8, "done_id": 1, "title": "답만 한 일", "topic": "소식지"]),
         ].compactMap(\.self)
         try #require(all.count == 3)

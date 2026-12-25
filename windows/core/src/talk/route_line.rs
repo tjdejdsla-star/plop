@@ -46,7 +46,7 @@ pub(super) fn tell(app: &A, reply: i64, to: &str, jobs: &[i64]) {
         ev["jobs"] = json!(jobs);
     }
     if to == "talk" {
-        ev["unsure"] = json!(false); // '일로 맡기기'는 답이 끝난 뒤 offer 가 권한다. 그것을 모르는 앱이 아무 말에나 띄우지 않게
+        ev["unsure"] = json!(false); // '일로 맡기기'는 답이 끝난 뒤 권한다(offer). 아직 그것을 모르는 앱이 아무 말에나 띄우지 않게
     }
     app.store.emit("route", ev);
     mark(&app.store, &format!("t{reply}"), "final", to);

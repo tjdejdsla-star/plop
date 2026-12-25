@@ -10,22 +10,25 @@ struct NextHand {
     let plop: Plop
     let go: Go
     let open: OpenURLAction
-    /// 어느 AI 로 다시 할지 고르는 메뉴.
-    @Binding var other: Bool
+    let ask: Asker
 
-    /// 본체에 보낸 것이면 참, 화면만 열었으면 거짓.
-    func callAsFunction(_ next: Next) -> Bool {
-        guard let left = plop.press(next, job: finish.job, thread: thread) else { return true }
+    /// `sent` 는 본체에 보냈을 때만 불린다. 화면을 열기만 했거나 묻는 말에 그만두면 불리지 않는다.
+    func callAsFunction(_ next: Next, sent: @escaping () -> Void = {}) {
+        guard let question = next.asks else { return press(next, sent) }
+        ask(next.label, question, yes: next.label) { press(next, sent) }
+    }
+
+    private func press(_ next: Next, _ sent: () -> Void) {
+        guard let left = plop.press(next, job: finish.job, thread: thread) else { return sent() }
         switch left {
         case .open(let media): go(show(media).map(Place.show) ?? .result(finish.job))
         case .web(let url): open(url)
         case .share: if let show = show(nil) { Task { await Sender.send(show, plop) } }
         case .write: write()
-        case .other: other = true
+        case .other: go(.seat(finish.job, again: true))
         case .check: if let thread { go(.thread(thread)) } else { go(.turns) }
         default: break
         }
-        return false
     }
 
     private func show(_ media: Media?) -> Show? {
@@ -43,39 +46,7 @@ struct NextHand {
     }
 }
 
-extension Next.Act {
-    var icon: Icon? {
-        switch self {
-        case .again, .afresh: .retry
-        case .follow, .reply, .write: .reply
-        case .check: .check
-        case .open: .widen
-        case .web: .open
-        case .share: .share
-        case .other: .spark
-        case .cancel: .stop
-        case .call: .move
-        }
-    }
-}
-
-/// 어느 AI 로 다시 할지.
-struct RetryMenu: View {
-    let job: Int
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        MenuList((plop.settings.engines.value?.all ?? []).filter(\.canWork).map(items))
-            .task { await plop.settings.engines.watch() }
-    }
-
-    private func items(_ engine: PlopData.Engine) -> [MenuItem] {
-        if engine.models.isEmpty { return [MenuItem(engine.name) { pick(.init(engine: engine.id)) }] }
-        return engine.models.map { model in MenuItem(model.name, sub: model.title) { pick(.init(engine: engine.id, model: model.id)) } }
-    }
-
-    private func pick(_ seat: Engines.Seat) {
-        plop.assign(job: job, to: seat, again: true)
-        plop.remark(say("다른 AI 로 처음부터 다시 해요"))
-    }
+private extension Finish {
+    /// 카드에 그림을 싣지 않는 본체도 있다. 그때는 끝난 일의 것을 쓴다.
+    func shown(_ outcome: Outcome?) -> [Show] { shows.isEmpty ? outcome?.shows ?? [] : shows }
 }

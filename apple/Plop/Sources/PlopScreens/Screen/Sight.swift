@@ -1,20 +1,21 @@
 import Foundation
 import Observation
 import PlopData
+import PlopDesign
 import PlopStore
 
 extension Far {
     /// 폰에서 보는 Mac 화면 하나: 잇고, 로그인하고, 끊기면 다시 잇는다.
     @Observable final class Sight {
         enum Phase: Equatable {
-            case looking
-            /// 처음 한 번, 잇기 앞의 안내
-            case guide
-            /// 암호를 묻는다. 까닭이 있으면 함께
+            /// 잇는 중. 무엇을 하는지 함께
+            case joining(String)
+            /// 암호를 묻는다. 틀렸으면 그 말을 함께
             case login(String?)
-            case joining(isAgain: Bool)
             case live
             case lost(Lost)
+            /// 사람이 끊었다
+            case ended
         }
 
         /// 이을 수 없는 까닭과 할 일.
@@ -22,23 +23,29 @@ extension Far {
             var title: String
             var sub: String?
             var canRetry = true
+            var needsTailscale = false
         }
 
         enum Way: String { case pad, direct }
 
-        private(set) var phase = Phase.looking
+        private(set) var phase = Phase.joining(Sight.first)
         private(set) var user = ""
-        private(set) var parts: [CGRect] = []
+        /// 무엇을 보고 있나. 그리는 유리가 적는다
+        var look = Camera.Look.whole
+        /// 단추로 걸어 둔 다음 손짓
+        var arm: Arm?
         private(set) var hand: Hand?
         /// 잠깐 보이는 한마디
         private(set) var hint: String?
         /// 짜 맞추는 중인 글자
         private(set) var making = ""
         private(set) var isTyping = false
-        var mods: Set<Mod> = []
-        var part: Int? { didSet { if part != oldValue { glass?.show(part.map { parts[$0] }) } } }
+        private(set) var mods: Set<Mod> = []
         var way = Way(rawValue: UserDefaults.standard.string(forKey: "screen.way") ?? "") ?? .pad {
-            didSet { UserDefaults.standard.set(way.rawValue, forKey: "screen.way") }
+            didSet {
+                arm = nil
+                UserDefaults.standard.set(way.rawValue, forKey: "screen.way")
+            }
         }
         var quality = Quality(rawValue: UserDefaults.standard.string(forKey: "screen.quality") ?? "") ?? .sharp {
             didSet {
@@ -49,23 +56,29 @@ extension Far {
         /// 그리는 유리. 화면에 붙을 때 스스로 적는다.
         @ObservationIgnored weak var glass: (any Pane)? {
             didSet {
-                glass?.use(size, tiles.values.map { $0 })
+                glass?.use(size, parts, tiles.values.map { $0 })
                 aim()
             }
         }
 
         @ObservationIgnored private let plop: Plop
         @ObservationIgnored private var login: Login?
-        @ObservationIgnored private var isKeeping = false
+        @ObservationIgnored private var parts: [CGRect] = []
+        /// 이번에 손으로 적은 암호인지. 맞았으면 기억하고, 틀렸으면 그렇게 말한다
+        @ObservationIgnored private var isTyped = false
+        /// 잇던 채로 앱을 떠났다
+        @ObservationIgnored private var isAway = false
         @ObservationIgnored private var state: ScreenState?
         @ObservationIgnored private var road: ScreenRoad?
         @ObservationIgnored private var eye: Eye?
         @ObservationIgnored private var going: Task<Void, Never>?
         @ObservationIgnored private var fading: Task<Void, Never>?
         @ObservationIgnored private var tiles: [Int: Tile] = [:]
-        @ObservationIgnored private var size = CGSize.zero
+        /// Mac 화면 모두의 크기(화면 공유의 점)
+        private(set) var size = CGSize.zero
 
-        static let told = "screen.told"
+        private static var first: String { say("Mac 화면에 연결하는 중") }
+        private static var again: String { say("다시 연결하는 중") }
 
         init(_ plop: Plop) { self.plop = plop }
 
@@ -79,36 +92,39 @@ extension Far {
         }
 
         func look() async {
-            phase = .looking
+            phase = .joining(Self.first)
             do {
                 let state = try await plop.screen()
                 self.state = state
                 if user.isEmpty { user = state.user }
                 if !state.isOn { return phase = .lost(Self.lost(.sharingOff)) }
-                phase = UserDefaults.standard.bool(forKey: Self.told) ? .login(nil) : .guide
-                if phase != .guide { await unlock() }
+                // 기억해 둔 암호가 있으면 Face ID 로 꺼내 바로 잇는다. 없거나 그만두면 여기서 적게 한다
+                if PassBox.has(plop.id), let kept = await PassBox.open(plop.id, why: say("Mac 확인 창에 암호를 넣어요")) {
+                    enter(kept, isTyped: false)
+                } else {
+                    phase = .login(nil)
+                }
             } catch {
                 phase = .lost(Self.lost(.fault(error)))
             }
         }
 
-        func agree() {
-            UserDefaults.standard.set(true, forKey: Self.told)
-            phase = .login(nil)
-            Task { await unlock() }
-        }
-
-        var hasKept: Bool { PassBox.has(plop.id) }
-
-        /// 남겨 둔 암호가 있으면 Face ID 로 꺼내 바로 잇는다.
-        func unlock() async {
-            guard hasKept, let kept = await PassBox.open(plop.id, why: say("Mac 화면을 열어요")) else { return }
-            enter(kept, keep: false)
-        }
-
-        func enter(_ login: Login, keep: Bool) {
-            (self.login, user, isKeeping) = (login, login.user, keep)
+        func enter(_ login: Login, isTyped: Bool = true) {
+            (self.login, user, self.isTyped) = (login, login.user, isTyped)
+            if isTyped { phase = .joining(say("확인하는 중")) }
             join()
+        }
+
+        /// 다시 연결. 밖에서 막혔던 것이면 Tailscale 을 켠 길로 가게 연결부터 새로 잇는다.
+        func retry() async {
+            if case .lost(let lost) = phase, lost.needsTailscale { plop.wake(isNewPath: true) }
+            if login != nil { join() } else { await look() }
+        }
+
+        /// 사람이 끊었다. 이 자리에 남아 다시 이을 수 있다.
+        func quit() {
+            leave(forgets: true)
+            phase = .ended
         }
 
         private func join() {
@@ -119,7 +135,7 @@ extension Far {
                 let rests = [0, 0.4, 1.5, 4, 8]
                 var turn = 0
                 while let self, !Task.isCancelled {
-                    phase = .joining(isAgain: !tiles.isEmpty)
+                    if !tiles.isEmpty { phase = .joining(Self.again) } else if case .joining = phase {} else { phase = .joining(Self.first) }
                     if rests[turn] > 0 { try? await Task.sleep(for: .seconds(rests[turn])) }
                     guard !Task.isCancelled else { return }
                     let end = await run(login)
@@ -165,14 +181,16 @@ extension Far {
                 // 틀린 것을 거듭 대면 Mac 이 한동안 막는다. 남겨 둔 것도 지우고 사람에게 묻는다
                 PassBox.forget(plop.id)
                 self.login = nil
-                return End(.login(say("이름이나 암호가 달라요. 다시 적어 주세요.")))
+                return End(.login(isTyped ? say("암호가 맞지 않았어요. 다시 넣어 주세요.") : say("기억해 둔 Mac 암호가 맞지 않았어요. 다시 넣어 주세요.")))
             case .lockedOut:
                 self.login = nil
-                return End(Lost(title: say("잠시 막혔어요"), sub: say("암호를 여러 번 틀려 Mac 이 막았어요. 5분 뒤에 다시 해 주세요.")))
+                return End(Lost(title: say("연결하지 못했어요"), sub: say("암호를 여러 번 틀려 잠시 막았어요. 5분 뒤에 다시 해 주세요.")))
             case .strange:
                 return End(Lost(title: say("화면을 그리지 못했어요"), sub: say("화면을 그리다 멈췄어요. 다시 이으면 될 수 있어요.")))
             case .cut, nil:
-                return End(.lost(Lost(title: say("연결이 끊겼어요"), sub: say("Mac 이 켜져 있는지 확인해 주세요."))), canRetry: true, wasLive: wasLive)
+                let lost = wasLive || !tiles.isEmpty
+                    ? Lost(title: say("연결이 끊겼어요")) : Lost(title: say("연결하지 못했어요"), sub: say("Mac 이 켜져 있는지, 화면 공유가 켜져 있는지 확인해 주세요."))
+                return End(.lost(lost), canRetry: true, wasLive: wasLive)
             }
         }
 
@@ -183,14 +201,15 @@ extension Far {
                 if tiles.isEmpty || size != CGSize(width: width, height: height) { lay(width, height) }
                 hand = Hand(road: way, width: width, height: height)
                 phase = .live
-                if isKeeping, let login {
-                    isKeeping = false
-                    if await PassBox.keep(login, for: plop.id) { tell(say("다음부터는 Face ID 로 열어요")) }
+                if isTyped, let login {
+                    isTyped = false
+                    if await PassBox.keep(login, for: plop.id) { tell(say("Mac 암호를 기억했어요"), 4) }
                 }
             case .resized(let width, let height):
                 hand = Hand(road: way, width: width, height: height)
                 state = (try? await plop.screen()) ?? state
                 lay(width, height)
+                tell(say("Mac 의 화면 구성이 바뀌어 다시 맞췄어요"), 2.6)
             case .drawn(let new):
                 let old = new.compactMap { tiles.updateValue($0, forKey: $0.at) }
                 glass?.draw(new)
@@ -202,13 +221,13 @@ extension Far {
         private func lay(_ width: Int, _ height: Int) {
             size = CGSize(width: width, height: height)
             parts = Camera.parts(state?.displays ?? [], in: size)
-            (tiles, part) = ([:], nil)
-            glass?.use(size, [])
+            tiles = [:]
+            glass?.use(size, parts, [])
             aim()
         }
 
         private func aim() {
-            if size.width > 0, let ask = plop.work.macAsks.first { show(ask) }
+            if Novel.screen.isIn, size.width > 0, let ask = plop.work.macAsks.first { show(ask) }
         }
 
         /// Mac 에 뜬 허용 창이 크게 보이게. 누르는 것은 사람이 한다.
@@ -223,18 +242,37 @@ extension Far {
             going = nil
             road?.close()
             glass?.setTyping(false)
-            (hand, mods, making) = (nil, [], "")
+            letGo()
+            (hand, arm, making) = (nil, nil, "")
             if forgets { (login, tiles) = (nil, [:]) }
-            if phase == .live || phase == .joining(isAgain: true) || phase == .joining(isAgain: false) { phase = .joining(isAgain: true) }
+            switch phase {
+            case .live, .joining: (phase, isAway) = (.joining(Self.again), true)
+            default: break
+            }
         }
+
+        /// 앱으로 돌아왔다. 잇던 것만 다시 잇는다. Face ID 창이 닫힐 때도 불리므로, 떠난 적이 없으면 아무것도 하지 않는다.
+        func comeBack() async {
+            guard isAway else { return }
+            isAway = false
+            if login != nil { join() } else { await look() }
+        }
+
+        #if DEBUG
+        /// 찍을 때: 잇지 않고 이어진 모습만.
+        func pose() {
+            phase = .live
+            lay(1920, 1080)
+        }
+        #endif
 
         // MARK: 한마디와 클립보드
 
-        func tell(_ words: String) {
+        func tell(_ words: String, _ seconds: Double = 2.4) {
             hint = words
             fading?.cancel()
             fading = Task {
-                try? await Task.sleep(for: .seconds(2.4))
+                try? await Task.sleep(for: .seconds(seconds))
                 if !Task.isCancelled { hint = nil }
             }
         }
@@ -261,9 +299,23 @@ extension Far {
 
         // MARK: 글쇠
 
-        func strike(_ keys: [UInt32], _ more: Set<Mod> = []) {
-            hand?.strike(keys, with: mods.union(more))
+        /// 꾸밈 글쇠는 눌러 둔 채로 있다가 다음 글쇠 하나와 함께 떼어진다. 그사이의 마우스 누르기에도 함께 간다.
+        func hold(_ mod: Mod) {
+            guard let hand else { return }
+            mods.formSymmetricDifference([mod])
+            hand.press(mod.key, isDown: mods.contains(mod))
+        }
+
+        private func letGo() {
+            for mod in Mod.allCases.reversed() where mods.contains(mod) { hand?.press(mod.key, isDown: false) }
             mods = []
+        }
+
+        /// more 는 "앱 바꾸기"처럼 스스로 꾸밈 글쇠를 데리고 가는 것.
+        func strike(_ keys: [UInt32], _ more: Set<Mod> = []) {
+            if !more.isEmpty { letGo() }
+            hand?.strike(keys, with: more)
+            letGo()
         }
 
         func focus(_ isOn: Bool) { isTyping = isOn }
@@ -283,14 +335,16 @@ extension Far {
 
         static func lost(_ no: ScreenNo) -> Lost {
             switch no {
-            case .sharingOff: Lost(title: say("Mac 의 화면 공유가 꺼져 있어요"), sub: say("Mac 의 시스템 설정 > 일반 > 공유에서 화면 공유를 켜 주세요."))
+            case .sharingOff: Lost(title: say("Mac 의 화면 공유가 꺼져 있어요"), sub: say("Mac 에서 시스템 설정 > 일반 > 공유를 열고 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 돼요."))
             case .stopped: Lost(title: say("Mac 에서 화면 보기를 끊었어요"), sub: say("다시 보려면 잠시 뒤에 다시 열어 주세요."))
-            case .busy: Lost(title: say("다른 기기에서 보고 있어요"), sub: say("그 기기에서 끊은 뒤 다시 해 주세요."))
-            case .tooOften: Lost(title: say("잠깐 쉬었다가 다시 해 주세요"), sub: say("1분 사이에 너무 여러 번 이었어요."))
+            case .busy: Lost(title: say("이미 다른 기기에서 보고 있어요"))
+            case .tooOften: Lost(title: say("잠깐 쉬었다 다시 해 주세요"))
             case .notAllowed:
-                Lost(title: say("이 아이폰은 화면 보기가 꺼져 있어요"), sub: say("Mac 의 plop 설정 > Mac > 화면 보기에서 켤 수 있어요."))
+                Lost(title: say("이 기기는 Mac 화면 보기가 꺼져 있어요"), sub: say("Mac 의 plop 에서 폰 연결을 열고 이 기기의 화면 보기를 켜 주세요."))
             case .needsTailscale:
-                Lost(title: say("밖에서는 Tailscale 로 볼 수 있어요"), sub: say("아이폰과 Mac 에서 Tailscale 을 켜 주세요. 같은 Wi-Fi 에서는 그냥 열려요."))
+                Lost(
+                    title: say("밖에서는 Tailscale 로 볼 수 있어요"), sub: say("폰과 Mac 에서 Tailscale 을 켠 뒤 다시 연결해 주세요. 같은 Wi-Fi 에서는 그냥 열려요."),
+                    needsTailscale: true)
             case .notHere: Lost(title: say("이 컴퓨터는 화면을 보여 줄 수 없어요"), sub: say("plop 을 새 판으로 바꾸면 될 수 있어요."), canRetry: false)
             case .fault: Lost(title: say("Mac 에 닿지 못했어요"), sub: say("Mac 이 켜져 있고 plop 이 돌고 있는지 확인해 주세요."))
             }
@@ -299,10 +353,9 @@ extension Far {
 
     /// 그림을 붙이는 유리.
     protocol Pane: AnyObject {
-        func use(_ size: CGSize, _ tiles: [Tile])
+        func use(_ size: CGSize, _ parts: [CGRect], _ tiles: [Tile])
         func draw(_ tiles: [Tile])
         func cursor(_ cursor: Cursor?)
-        func show(_ part: CGRect?)
         /// 화면은 그대로 두고 그 자리를 크게 본다.
         func look(at place: CGRect)
         func setTyping(_ isOn: Bool)

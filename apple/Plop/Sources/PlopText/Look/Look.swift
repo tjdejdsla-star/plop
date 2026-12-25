@@ -31,12 +31,23 @@ public nonisolated struct Look: Sendable, Equatable {
     public var family: String?
     /// 본문 크기. 나머지는 모두 여기서 나온다.
     public var body: CGFloat
-    /// 본문 줄 높이(글자 크기의 몇 배)
+    /// 이어지는 글의 줄 높이(글자 크기의 몇 배). 목록의 줄은 이보다 1 좁다.
     public var leading: CGFloat
     /// 읽는 글의 가장 넓은 폭
     public var width: CGFloat
     /// 카드의 둥글기
     public var radius: CGFloat
+    /// 문서의 이름으로 쓰는 가장 큰 제목. nil 이면 본문보다 조금 큰 보통 제목이다.
+    public var title: Title?
+    /// 말풍선처럼 덩이 사이를 아낀다.
+    public var isTight = false
+
+    public struct Title: Sendable, Equatable {
+        let size: CGFloat
+        let weight: Font.Weight
+
+        public init(_ size: CGFloat, _ weight: Font.Weight) { (self.size, self.weight) = (size, weight) }
+    }
 
     public init(
         ink: Color = .grey(0.07, 0.96), text: Color = .grey(0.19, 0.86), soft: Color = .grey(0.42, 0.62), faint: Color = .grey(0.6, 0.45),

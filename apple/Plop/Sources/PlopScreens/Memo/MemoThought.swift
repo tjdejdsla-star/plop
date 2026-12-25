@@ -1,54 +1,71 @@
 import PlopData
 import PlopDesign
 import PlopStore
+import PlopText
 import SwiftUI
 
-/// plop 의 생각: 무슨 이야기인지, 어디에 쓸지, 해 본다면 무엇부터. 단추까지 이 카드에서 끝난다.
+/// plop 의 생각: 무슨 이야기인지, 어디에 쓸지, 해 본다면 무엇부터. 아래에 할 만한 것의 단추.
 struct MemoThought: View {
+    let memo: Memo
+
+    var body: some View {
+        MemoCap(say("plop 의 생각"), top: 28)
+        if memo.state == .reading, memo.gist == nil {
+            Text(say("읽고 있어요. 다 읽으면 여기에 생각을 적어 둘게요.")).type(.value).foregroundStyle(Tone.faint)
+        } else {
+            words
+        }
+        MemoDeed(memo: memo).padding(.top, 14)
+    }
+
+    @ViewBuilder private var words: some View {
+        if let gist = memo.gist ?? memo.summary {
+            Text(gist).tracking(0).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        if Novel.kin.isIn, let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil {
+            FoldText(summary, lines: 3).padding(.top, 10)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            fact(say("쓸 곳"), memo.place)
+            fact(say("드는 품"), memo.cost)
+            fact(say("걸리는 것"), memo.block)
+            fact(say("해 본다면"), memo.step)
+        }
+        .padding(.top, 16)
+        if Novel.kin.isIn, let reason = memo.reason { Hint(reason, .info).padding(.top, 10) }
+    }
+
+    @ViewBuilder private func fact(_ name: String, _ text: String?) -> some View {
+        if let text {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                // 큰 글자나 영어에서 이름이 길어져도 값에 붙지 않게
+                Text(name).type(.sub).foregroundStyle(Tone.faint).padding(.trailing, Space.small).frame(minWidth: 68, alignment: .leading)
+                Text(text).type(.value).foregroundStyle(Tone.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// 지금 어떻게 되어 있는지 한 줄과, 할 만한 것의 단추.
+private struct MemoDeed: View {
     let memo: Memo
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: Space.medium) {
-                if memo.state == .reading, memo.gist == nil {
-                    ThinkingDots()
-                    Text(say("읽고 있어요. 다 읽으면 생각을 적어 둘게요")).type(.sub).foregroundStyle(Tone.faint)
-                } else {
-                    words
-                }
-                if let line { Hint(line, memo.reminder != nil ? .bell : .check) }
+        switch memo.state {
+        case .applied:
+            VStack(alignment: .leading, spacing: 10) {
+                Text(memo.threadName.map { say("‘\($0)’ 스레드에 맡겼어요") } ?? say("AI에게 맡겼어요")).type(.value).foregroundStyle(Tone.faint).lineLimit(2)
                 MemoActs(memo: memo)
             }
-        }
-    }
-
-    @ViewBuilder private var words: some View {
-        SectionHead(say("plop 의 생각"))
-        if let gist = memo.gist ?? memo.summary { Text(gist).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled) }
-        if let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil { FoldText(summary, lines: 3) }
-        VStack(alignment: .leading, spacing: 6) {
-            FactLine(say("쓸 곳"), memo.place)
-            FactLine(say("해 본다면"), memo.step)
-            FactLine(say("드는 품"), memo.cost)
-            FactLine(say("걸리는 것"), memo.block)
-        }
-        if let reason = memo.reason { Hint(reason, .info) }
-    }
-
-    /// 지금 어떻게 되어 있는지 한 줄.
-    private var line: String? {
-        if let reminder = memo.reminder {
-            // 메모에 적힌 날은 처음 건 날이다. 때를 고쳤을 수 있어 걸린 알림을 본다
-            let when = reminder.booking.flatMap { id in plop.auto.bookings.first { $0.id == id } }.map { $0.next ?? $0.when }
-            return when.map { say("\($0)에 알려 드릴게요") } ?? say("알려 드리기로 했어요")
-        }
-        guard memo.state == .applied else { return nil }
-        if let summary = memo.applied?.summary { return summary }
-        return switch memo.applied?.state {
-        case .running: say("“\(memo.threadName ?? say("새 스레드"))”에서 하고 있어요")
-        case .failed: say("하다가 멈췄어요")
-        default: memo.threadName.map { say("“\($0)”에 맡겼어요") } ?? say("맡겼어요")
+        case .kept where memo.reminder != nil:
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text([memo.reminder?.day(in: plop), memo.reminder?.text].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+                    .type(.value).foregroundStyle(Tone.faint).lineLimit(2)
+                MemoActs(memo: memo).fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default: MemoActs(memo: memo)
         }
     }
 }
@@ -59,63 +76,111 @@ struct MemoIdeas: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            SectionHead(say("다른 곳에 쓴다면"))
-            Rows {
-                ForEach(memo.ideas) { idea in
-                    LongRow(idea.text, [idea.place, idea.why].compactMap(\.self).joined(separator: " · ")) {
-                        if memo.state != .reading {
-                            GlassButton(say("이걸로"), size: .small) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
-                                .accessibilityLabel(say("“\(idea.text)” 해 보기"))
-                        }
-                    }
+        MemoCap(say("다른 곳에 쓴다면"))
+        ForEach(memo.ideas) { idea in
+            if idea.id != memo.ideas.first?.id { Hairline() }
+            HStack(spacing: Space.medium) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let place = idea.place { Text(place).type(.value, .semibold).foregroundStyle(Tone.strong) }
+                    Text(idea.text).type(.value).foregroundStyle(Tone.muted)
+                    if Novel.kin.isIn, let why = idea.why { Text(why).type(.sub).foregroundStyle(Tone.faint) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if memo.state != .reading {
+                    GlassButton(say("이걸로"), size: .chip) { plop.tell(memo: API.apply(memo: memo.id, words: idea.text, place: idea.place)) }
+                        .accessibilityLabel(say("“\(idea.text)” 해 보기"))
                 }
             }
+            .padding(.vertical, 6)
+            .frame(minHeight: pick(0, 56))
         }
     }
 }
 
-/// 메모에 대해 주고받은 말. 아래에 한마디 더 적으면 plop 이 읽고 답한다.
+/// 메모에 대해 주고받은 말. 아래 칸에 한마디 적으면 plop 이 읽고 답한다.
 struct MemoTalk: View {
     let memo: Memo
-    @Environment(Plop.self) private var plop
-    @State private var text = ""
+
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.medium) {
-            SectionHead(say("덧붙인 말"))
-            if let question = memo.question { bubble(question, isMine: false) }
-            ForEach(memo.lines) { bubble($0.text, isMine: $0.isMine) }
-            if memo.isStuck {
-                Hint(say("답을 받지 못했어요. 다시 적어 주시면 읽어 볼게요"), .info)
-            } else if memo.isAnswering {
-                ThinkingDots()
+        VStack(alignment: .leading, spacing: 0) {
+            if !memo.lines.isEmpty || memo.isAnswering { MemoCap(say("덧붙인 말")) }
+            VStack(alignment: .leading, spacing: Space.medium) {
+                ForEach(memo.lines) { line in
+                    if line.isMine {
+                        MemoSaid(text: line.text).transition(isCalm ? .opacity : .asymmetric(insertion: MemoSaid.rising, removal: .opacity))
+                    } else {
+                        MemoReply(line.text).id(line.text).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                    }
+                }
+                if memo.isAnswering { Waits().transition(.opacity) }
+                if memo.isStuck { Text(say("곧 다시 볼게요")).type(.sub).foregroundStyle(Tone.faint) }
             }
-            HStack(spacing: Space.medium) {
-                Field($text, memo.question == nil ? say("더 알려 줄 말이나 물어볼 말") : say("답하기"), done: send)
-                if !said.isEmpty { GlassButton(say("덧붙이기"), action: send).transition(.opacity) }
-            }
-            .animation(Move.small, value: said.isEmpty)
+            .animation(.spring(duration: Launch.time, bounce: 0.22), value: memo.lines.count)
+            .animation(.easeOut(duration: 0.25), value: memo.isAnswering)
         }
     }
+}
 
-    private func bubble(_ words: String, isMine: Bool) -> some View {
-        Text(words)
-            .type(.row)
-            .foregroundStyle(isMine ? Tone.strong : Tone.text)
+/// 내가 덧붙인 말. 보내면 스레드의 말풍선처럼 아래에서 떠오른다.
+private struct MemoSaid: View {
+    let text: String
+
+    static let rising = AnyTransition.modifier(active: Sunk(far: 1), identity: Sunk(far: 0))
+
+    var body: some View {
+        Text(text)
+            .type(.value)
+            .foregroundStyle(Tone.strong)
             .textSelection(.enabled)
-            .padding(.horizontal, isMine ? Space.large : 0)
-            .padding(.vertical, isMine ? Space.small + 2 : 0)
-            .background { if isMine { Bubble().fill(Tone.fill) } }
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-            .padding(isMine ? .leading : .trailing, Space.huge)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Tone.fill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, Space.huge)
     }
 
-    private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// `Rising` 과 같은 만큼 내려앉은 모습.
+    private struct Sunk: ViewModifier {
+        let far: CGFloat
 
-    private func send() {
-        guard !said.isEmpty else { return }
-        plop.add(words: said, to: memo.id)
-        text = ""
+        func body(content: Content) -> some View {
+            content.scaleEffect(1 - 0.07 * far, anchor: .bottomTrailing).offset(y: 46 * far).opacity(1 - 0.7 * far)
+        }
+    }
+}
+
+/// plop 의 답. 스레드의 답과 같은 물방울 말풍선이다.
+private struct MemoReply: View {
+    @State private var writing: Writing
+
+    init(_ text: String) { _writing = State(initialValue: Writing(text)) }
+
+    var body: some View {
+        Snippet(writing)
+            .textLook(.talk)
+            .textSelection(.enabled)
+            .frame(minWidth: 36, alignment: .leading)
+            .padding(.horizontal, TalkSize.side)
+            .padding(.vertical, TalkSize.answer)
+            .waterPlate()
+            // 물의 테두리는 글 상자보다 조금 넓다
+            .padding(.leading, -4)
+            .padding(.top, -3)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, Space.far)
+    }
+}
+
+/// 메모 아래의 칸. 적은 말과 붙인 것을 메모에 덧붙인다.
+struct NoteBar: View {
+    let memo: Int
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        MemoPad(.memo(memo), say("생각 덧붙이기"), say("덧붙이기")) { await plop.add(words: $0, files: $1, to: memo) }.padding(.top, pick(0, 14))
     }
 }

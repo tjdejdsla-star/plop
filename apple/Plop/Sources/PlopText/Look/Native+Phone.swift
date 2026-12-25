@@ -10,6 +10,12 @@ typealias NativeImage = UIImage
 public nonisolated enum Native {
     public static let bodySize: CGFloat = 16
 
+    /// 글씨 크기를 1점의 몇 분의 1까지 가르나. 시스템이 글씨를 키울 때처럼 화면의 점에 맞춘다: 15.5 는 15.67.
+    static let grain: CGFloat = 3
+
+    /// 긴 글의 둘레.
+    static func side(_ width: CGFloat) -> (across: CGFloat, top: CGFloat) { (20, 8) }
+
     @MainActor static func copy(_ text: String) { UIPasteboard.general.string = text }
 
     /// 화면 읽기에서 제목끼리 건너뛸 수 있게.
@@ -17,6 +23,16 @@ public nonisolated enum Native {
 
     static func symbol(_ name: String, size: CGFloat, weight: UIFont.Weight = .regular) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: .systemFont(ofSize: size, weight: weight)))
+    }
+
+    /// 속이 빈 작은 동그라미.
+    static func ring(_ size: CGFloat, line: CGFloat, _ color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            let path = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: size, height: size).insetBy(dx: line / 2, dy: line / 2))
+            path.lineWidth = line
+            color.setStroke()
+            path.stroke()
+        }
     }
 }
 

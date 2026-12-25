@@ -297,7 +297,7 @@ pub fn handle(app: &A, rq: Rq) -> Reply {
 
 fn answer(app: &A, mut rq: Rq) -> Reply {
     let run = || -> Res {
-        crate::guard::enter(app, &rq)?;
+        crate::guard::enter(app, &mut rq)?;
         i18n::seen(&rq.headers);
         let method = if rq.method == "HEAD" { "GET" } else { &rq.method };
         let Some((run, args)) = app.router.find(method, &rq.path) else {

@@ -173,7 +173,8 @@ public struct Folder: Readable {
     public var root: String?
     public var path: String
     public var entries: [Entry]
-    public var hasMore: Bool
+    /// 다 보내지 못하고 남은 수.
+    public var more: Int
 
     public init?(_ json: JSON) {
         guard case .array = json["items"] else { return nil }
@@ -184,7 +185,7 @@ public struct Folder: Readable {
                 Entry(name: $0, isFolder: i["dir"].on, size: i["size"].int ?? 0, changed: i["mtime"].date, isLocked: i["locked"].on)
             }
         }
-        hasMore = json["more"].on
+        more = json["more"].int ?? 0
     }
 }
 
@@ -225,6 +226,11 @@ public struct Found: Sendable, Equatable, Identifiable {
     public var talk: Int?
     /// 크게 볼 수 있는 파일.
     public var show: Show?
+    /// 끝난 일이나 그 결과이면 어느 프로젝트의 것이고 누가 했는지.
+    public var project: String?
+    public var worker: Worker?
+    /// 메모이면 그 메모.
+    public var note: Memo?
 
     /// 답은 찾은 곳마다 꼴이 달라서, 어디서 찾았는지를 함께 받는다.
     init?(_ json: JSON, in place: Kind) {
@@ -241,6 +247,9 @@ public struct Found: Sendable, Equatable, Identifiable {
         memo = isMemo ? json["id"].int : nil
         talk = place == .talk ? json["id"].int : nil
         show = place == .file || place == .photo ? Show(json) : nil
+        project = json["project"].text
+        note = json["memo"].one()
+        worker = place == .plop ? Worker(json) : nil
         id = "\(place.rawValue):\(isMemo ? "memo" : ""):\(json["id"].text ?? json["job"].text ?? media?.path ?? title)"
     }
 }
@@ -298,6 +307,8 @@ public struct Output: Readable {
     public var size: Size?
     /// 지금까지 나온 것을 다 받았나.
     public var isLast: Bool
+    /// 끝난 값. 아직 돌고 있으면 nil.
+    public var exit: Int?
 
     public struct Size: Hashable, Sendable {
         public var columns: Int
@@ -313,6 +324,7 @@ public struct Output: Readable {
         self.next = next
         if case .string(let s) = json["data"] { data = s } else { data = "" }
         isAlive = json["alive"].bool ?? true
+        exit = json["exit"].int
         base = json["base"].int ?? 0
     }
 }

@@ -10,7 +10,9 @@ mod power;
 pub mod progs;
 
 use base64::Engine;
-use std::collections::BTreeSet;
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shell {
@@ -55,6 +57,10 @@ pub struct Scan {
     pub input: bool,
     /// 값이 적힌 그대로인 변수
     pub known: BTreeSet<String>,
+    /// 그 값들(여러 번 넣었거나 for 로 도는 것은 여럿). 빈칸이 든 값은 어떻게 나뉠지 몰라 담지 않는다
+    vals: BTreeMap<String, Vec<String>>,
+    /// (변수, 그 값을 정할 때 믿은 변수). 이름 없는 것은 프로그램 이름을 풀 때 믿은 것이다
+    leans: Vec<(String, String)>,
     /// 무엇이 들었는지 알 수 없는 변수
     pub tainted: BTreeSet<String>,
     /// 이 명령이 방금 뒤에서 띄운 프로그램의 번호가 든 변수
@@ -67,7 +73,50 @@ pub struct Scan {
     pub forked: bool,
 }
 
+static VAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{(\w+)\}|\$(\w+)").unwrap());
+/// 변수 하나를 풀어 볼 값의 끝
+const MANY: usize = 24;
+
 impl Scan {
+    /// 값을 아는 변수를 값으로 바꾼 글들. 모르는 변수는 적힌 그대로 두고, 무엇을 믿었는지 함께 준다.
+    fn fill(&self, word: &str) -> (Vec<String>, Vec<String>) {
+        let (mut out, mut used, mut at) = (vec![String::new()], vec![], 0);
+        for c in VAR.captures_iter(word) {
+            let (all, name) = (c.get(0).unwrap(), c.get(1).or(c.get(2)).unwrap().as_str());
+            let Some(vals) = self.vals.get(name).filter(|v| v.len() * out.len() <= MANY && !self.tainted.contains(name)) else { continue };
+            let lead = &word[at..all.start()];
+            out = out.iter().flat_map(|o| vals.iter().map(move |v| format!("{o}{lead}{v}"))).collect();
+            used.push(name.to_string());
+            at = all.end();
+        }
+        out.iter_mut().for_each(|o| o.push_str(&word[at..]));
+        (out, used)
+    }
+
+    fn set(&mut self, name: &str, vals: &[String]) {
+        if vals.iter().any(|v| v.contains(char::is_whitespace)) || vals.len() > MANY {
+            self.vals.entry(name.into()).or_default().resize(MANY + 1, String::new());
+        // 다시는 풀지 않는다
+        } else {
+            self.vals.entry(name.into()).or_default().extend_from_slice(vals);
+        }
+    }
+
+    /// 다 읽은 뒤: 믿은 변수가 나중에 모르는 값이 되면 함께 버리고, 남은 것을 인자와 쓰는 자리에 푼다.
+    fn settle(&mut self) -> Read<()> {
+        while let Some((name, _)) = self.leans.iter().find(|(n, by)| self.tainted.contains(by) && !self.tainted.contains(n)) {
+            if name.is_empty() {
+                return Err(No);
+            }
+            self.tainted.insert(name.clone());
+        }
+        let each = |s: &Scan, words: &[String]| words.iter().flat_map(|w| if w.contains('$') { s.fill(w).0 } else { vec![w.clone()] }).collect::<Vec<_>>();
+        let args: Vec<_> = self.progs.iter().map(|p| each(self, &p.args)).collect();
+        self.progs.iter_mut().zip(args).for_each(|(p, a)| p.args = a);
+        self.writes = self.writes.iter().flat_map(|w| self.fill(&w.path).0.into_iter().map(|path| Write { path, ..w.clone() })).collect();
+        Ok(())
+    }
+
     fn write(&mut self, path: &str, depth: u8) {
         self.words.push(path.to_string());
         self.writes.push(Write { path: path.to_string(), at: self.progs.len(), deep: depth > 0 });
@@ -90,6 +139,7 @@ pub fn scan(shell: Shell, text: &str) -> Option<Scan> {
     }
     let mut out = Scan::default();
     read(shell, text, 0, &mut out).ok()?;
+    out.settle().ok()?;
     let tainted = out.tainted.clone();
     out.known.retain(|k| !tainted.contains(k));
     let known = out.known.clone();
@@ -229,6 +279,10 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
             }
         }
         "wsl" => return wsl(out, args, depth),
+        // 끝날 때 돌 명령을 적어 두는 것과, 글을 명령으로 돌리는 것
+        "trap" => return args.iter().find(|a| !a.starts_with('-')).map_or(Ok(true), |t| read(Shell::Bash, t, depth + 1, out).map(|_| true)),
+        "eval" if args.iter().any(|a| a.contains(['$', '`'])) => return Err(No),
+        "eval" => return read(Shell::Bash, &args.join(" "), depth + 1, out).map(|_| true),
         "forfiles" => {
             for (k, a) in args.iter().enumerate() {
                 if a.trim_start_matches('/').eq_ignore_ascii_case("c") {

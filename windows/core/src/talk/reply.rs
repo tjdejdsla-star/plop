@@ -1,28 +1,29 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
+use super::doing::{self, Doing};
+use super::heard::{self, Seen};
 use super::marks;
 use super::session::{self, Desk, Session};
-use super::{about, doing, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::watch::Watch;
+use super::{about, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
-use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
+use crate::engines::{self, Fail, Outcome, Req, Role, Tools, E};
 use crate::prelude::*;
-use crate::reading::{self, film, link, net::Web};
+use crate::reading::{self, film, link, net::Web, real};
 use crate::route::cards::Ai;
-use crate::route::words::neun_apart;
-use crate::{memo, memory, prompts, route, rules, usage, workfolders};
-use parking_lot::Mutex;
+use crate::route::words::{fixed, ga, neun_apart};
+use crate::{memo, memory, prompts, route, rules, workfolders};
 use std::collections::VecDeque;
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 화면에 이보다 자주 보내지 않는다(초).
-const PUSH: f64 = 0.2;
-/// 이만큼(초) 한 글자도 없으면 인터넷이 끊겼는지 본다.
-const LOOK: f64 = if cfg!(test) { 0.3 } else { 10.0 };
 const FORCED: &str = "(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)";
+/// talk_light.md 에서 가벼운 모델만 받는 뒷부분의 제목
+const MORE: &str = "[더 찾아보기]";
 const FILES: &str = "(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. 다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)";
 /// 찾거나 볼 수 있는 AI 를 잇지 않았을 때. 지어내지 않게 한다.
 const UNABLE: &str = "(지금 너는 {}은 할 수 없다. 그래야만 아는 것을 물었으면 짐작해 말하지 말고 지금은 할 수 없다고 한 문장으로 말한다. 그러지 않아도 되는 말이면 그대로 답한다.)";
+const LOOK_AGAIN: &str =
+    "(찾아 달라는 말인데 방금은 찾지 않고 답했다. 사용자는 그 답을 보지 못했다. 앞 대화의 조건을 모두 담아 지금 인터넷에서 찾고, 찾은 것으로 처음부터 답한다.)";
 const BROKEN: &str = "답하다가 문제가 생겼어요. 다시 물어봐 주세요.";
 
 /// 답할 차례에 세운다.
@@ -44,6 +45,7 @@ pub(super) fn ask(app: &A, t: Turn) {
         let said = t.text.split(ATT_MARK).next().unwrap_or("");
         let link = if drop::look(&t.text).is_none() { connectors::for_talk(&a, said, t.forced) } else { None };
         answer(&a, &t, linked(list, link));
+        offer::after(&a, &t);
     });
 }
 
@@ -125,7 +127,8 @@ fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
 
 fn order_by(app: &A, t: &Turn, uses: String) -> Vec<Seat> {
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
-    let kept = Desk::load(&app.store, &session::key(&t.here)).chosen().filter(|_| t.want.is_none()).map(String::from);
+    let desk = Desk::load(&app.store, &session::key(&t.here));
+    let kept = desk.chosen().filter(|_| t.want.is_none()).map(String::from);
     let want = route::Want {
         cat: rules::cat(said),
         text: t.text.clone(),
@@ -133,6 +136,7 @@ fn order_by(app: &A, t: &Turn, uses: String) -> Vec<Seat> {
         engine: t.want.clone().or(kept),
         effort: [&t.here["effort"], &conf::get()["talk_effort"]].into_iter().map(st).find(|e| !e.is_empty()).map(String::from),
         uses,
+        stay: desk.lately().into(),
         ..Default::default()
     };
     let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why, link: None });
@@ -152,7 +156,10 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
     let mut left: VecDeque<Seat> = list.into();
     let mut tired: Option<E> = None;
     let mut last: Option<(E, Miss)> = None;
-    while let Some(seat) = left.pop_front() {
+    while let Some(mut seat) = left.pop_front() {
+        if let Some((e, m)) = last.as_ref().filter(|(e, _)| e.name() != seat.ai.name()) {
+            seat.why = fixed("handoff", &seat.ai.label(), &fell(e, m.fail));
+        }
         let Err(miss) = one(app, t, &seat, !left.is_empty(), true) else { return };
         let Seat { ai: e, model, .. } = seat;
         let mut same = false;
@@ -175,6 +182,15 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
         }
     }
     give_up(app, t, tired, last);
+}
+
+/// 앞 AI 가 답하지 못한 까닭: 이어받은 AI 옆에 적는 한 줄의 앞부분.
+fn fell(e: &E, fail: Fail) -> String {
+    match fail {
+        Fail::Limit => format!("{} 한도에 닿아", e.label()),
+        Fail::Login => format!("{} 로그인이 풀려", e.label()),
+        _ => format!("{} 답하지 못해", ga(&e.label())),
+    }
 }
 
 /// 아무도 답하지 못했다. 한도면 맡기는 말은 풀릴 때 시작하게 일로 세우고 나머지는 받아 둔다.
@@ -236,13 +252,15 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     let elsewhere = workfolders::chosen(&t.here["folder"]).is_some();
     let side = elsewhere || kept.as_ref().is_some_and(|(_, sid)| !talks.busy.lock().insert(sid.clone()));
     let (mut ses, resume) = kept.filter(|_| !side).map_or_else(|| (Session::new(e.name()), None), |(ses, sid)| (ses, Some(sid)));
+    let doing = Doing::start(app, t);
     let req = order(app, t, seat, &mut ses, resume.clone());
     s.set_talk_engine(t.reply, e.name(), Some(seat.why.as_str()).filter(|w| !w.is_empty()));
     let started = now();
-    let mut watch = Watch::new(app, t, e, more);
+    let mut watch = Watch::new(app, t, e, more, doing);
     talks.runs.lock().insert(t.reply, watch.stop.clone());
     let stop = watch.stop.clone();
     let out = e.run(app, &req, &mut |ev| watch.on(ev, e.name()), &stop);
+    watch.end();
     talks.runs.lock().remove(&t.reply);
     if let Some(sid) = &resume {
         talks.busy.lock().remove(sid);
@@ -263,31 +281,42 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         return Err(Miss { fail, out: Box::new(out), shown: marks::hide(&watch.text) });
     }
     engines::answered(app, e.name());
-    let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
-    let (ans, mut cuts) = marks::cut(whole);
+    let whole = real::fix(&Web::default(), if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() });
+    let (ans, mut cuts) = marks::cut(&whole);
     if watch.handing && cuts.is_empty() {
         cuts = marks::cut(&watch.text).1; // 도구를 쓴 답은 마지막 말만 결과로 오기도 한다
     }
     if let Some(sid) = out.session.clone().or(watch.sid.clone()).filter(|_| !side) {
         ses.said(&t.text, &ans);
-        ses.end(sid, &out.usage, watch.used + 1, t.reply);
+        ses.end(sid, &out.usage, watch.tools.count + 1, t.reply);
         Desk::put(s, &key, ses, chosen);
     }
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
-    let (ans, cuts) = split::only_asked(t, watch.used > 0, ans, cuts);
-    let (ans, extra) = learn(app, t, whole, ans, !cuts.is_empty());
+    if watch.tools.only_web() {
+        let known = memory::for_talk(app, &t.text, about::project(s, &t.here, &t.text).as_deref()).text + &status::text(app);
+        app.of::<Seen>().add(&heard::names(&whole, &known));
+    }
+    let (ans, cuts) = split::only_asked(t, watch.tools.count > 0, ans, cuts);
+    if cuts.is_empty() && watch.tools.count == 0 && marks::shows(&whole).is_empty() && should_look(t, seat) {
+        s.set_talk(t.reply, "", false, false, None);
+        return one(app, &Turn { look: true, ..t.clone() }, seat, more, true);
+    }
+    let (ans, extra) = learn(app, t, &whole, ans, !cuts.is_empty());
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
     } else {
-        let bare = extra.is_empty() && !ans.is_empty();
-        route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, (!extra.is_empty()).then_some(Value::Object(extra)));
-        if bare {
-            offer::after(app, t, &ans);
-        }
+        let extra = (!extra.is_empty()).then_some(Value::Object(extra));
+        route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, extra);
     }
     Ok(())
+}
+
+/// 찾아 달라는 말이라 찾지 않은 답은 받지 않나. 한 번만 다시 시킨다.
+fn should_look(t: &Turn, seat: &Seat) -> bool {
+    let plain = !t.look && seat.link.is_none() && !t.text.contains(ATT_MARK) && drop::look(&t.text).is_none();
+    plain && route::told_to_look(&seat.ai, &seat.model, &t.text)
 }
 
 /// 답에 적힌 표시를 읽어 링크는 메모에, 알게 된 것은 기억에 담는다 → 화면에 보일 글과 곁칸.
@@ -295,7 +324,10 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
 fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String, Map<String, Value>) {
     let s = &app.store;
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
-    let (mut ans, mut extra) = shown::dress(s, &Web::default(), said, whole, ans);
+    if let Some((what, say)) = shown::seeks(whole) {
+        doing::tell(app, t.reply, what, say);
+    }
+    let (mut ans, mut extra) = shown::dress(s, &Web::default(), &app.of::<Seen>(), said, whole, ans);
     // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
     if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
         if ans.is_empty() {
@@ -312,8 +344,15 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
 
 /// 누구에게나 같은 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다.
 fn blank(seat: &Seat, text: &str) -> Req {
+    // 가벼운 모델에게는 답하기 전에 챙길 것을 더 일러 준다. 가운데 모델은 스스로 넉넉히 찾아서, 더 찾으라고 하면 답만 늦어진다
+    let light = prompts::read("talk_light.md");
+    let aid = match Ai::of(&seat.ai).help(&seat.model) {
+        0 => "",
+        1 => light.split(MORE).next().unwrap_or(""),
+        _ => &light,
+    };
     Req {
-        system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
+        system: (prompts::read("talk.md") + aid).replace("{status}", session::STATUS_AT),
         model: seat.model.clone(),
         effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         tools: Tools::Read,
@@ -335,6 +374,8 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     if (resume.is_none() || ses.last.is_some()) && t.here["thread"].is_null() {
         note.push_str(&session::recent(s, t.me, ses.last.filter(|_| resume.is_some())));
     }
+    let before = Desk::load(s, &session::key(&t.here)).last();
+    note.push_str(&before.and_then(|id| shown::beneath(s, id)).unwrap_or_default());
     let thrown = drop::look(&t.text);
     let guide = match &thrown {
         Some(d) => Some(d.guide(|url| ahead(app, seat, url))),
@@ -342,8 +383,14 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     };
     let link = seat.link.as_deref();
     let unable = route::unable(&seat.ai, &seat.model, &t.text).map(|what| UNABLE.replace("{}", &what));
-    let now =
-        [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref(), unable.as_deref(), link.map(|l| l.note(seat.ai.name()))];
+    let now = [
+        t.forced.then_some(FORCED),
+        t.look.then_some(LOOK_AGAIN),
+        t.text.contains(ATT_MARK).then_some(FILES),
+        guide.as_deref(),
+        unable.as_deref(),
+        link.map(|l| l.note(seat.ai.name())),
+    ];
     let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));
@@ -366,129 +413,4 @@ fn ahead(app: &A, seat: &Seat, url: &str) -> Option<String> {
         return film::told(app, &web, url, Ai::of(&seat.ai).card(&seat.model).hear == Some(true));
     }
     Some(reading::told(&web, url))
-}
-
-/// 늘어나는 답을 지켜보며 화면에 보낸다.
-struct Watch<'a> {
-    app: &'a A,
-    t: &'a Turn,
-    stop: Stop,
-    wait: FirstWait,
-    doing: doing::Doing,
-    text: String,
-    sid: Option<String>,
-    last: f64,
-    /// 글자든 도구든 무언가 왔다
-    seen: bool,
-    /// 말풍선에 글이 보였다
-    opened: bool,
-    /// 표시 줄로 시작했다: 일로 넘기는 중
-    handing: bool,
-    /// 쓴 도구 수
-    used: i64,
-}
-
-impl<'a> Watch<'a> {
-    fn new(app: &'a A, t: &'a Turn, ai: &E, more: bool) -> Watch<'a> {
-        let stop = Stop::default();
-        let wait = FirstWait::new(&stop, ai.clone(), more);
-        let doing = doing::Doing::new(app, t.reply, &t.text);
-        Watch { app, t, stop, wait, doing, text: String::new(), sid: None, last: 0.0, seen: false, opened: false, handing: false, used: 0 }
-    }
-
-    fn on(&mut self, ev: Event, engine: &str) {
-        self.doing.on(&ev);
-        match ev {
-            Event::Session(id) => self.sid = Some(id),
-            Event::Limit(v) => usage::heard(self.app, engine, &v),
-            Event::Tool { .. } => {
-                self.came();
-                self.used += 1;
-            }
-            Event::Delta(d) => {
-                self.came();
-                self.text.push_str(&d);
-                self.show();
-            }
-            Event::Gap if !self.text.is_empty() && !self.text.ends_with('\n') => self.text.push_str("\n\n"),
-            _ => {}
-        }
-    }
-
-    fn came(&mut self) {
-        self.seen = true;
-        self.wait.came();
-    }
-
-    /// 넘김 줄과, 넘기고 나서 받아 말하는 한 문장까지는 말풍선을 열지 않는다. 일로만 가는 말이면 물방울이 바로 일로 간다.
-    fn show(&mut self) {
-        if !self.handing && marks::starts_with_mark(&self.text) {
-            self.handing = true;
-            self.doing.hand(&self.text);
-        }
-        let shown = marks::hide(&self.text);
-        if shown.is_empty() || marks::maybe_mark(&shown) || (self.handing && marks::acking(&shown)) {
-            return;
-        }
-        if now() - self.last > PUSH {
-            self.last = now();
-            if !std::mem::replace(&mut self.opened, true) {
-                self.doing.write();
-            }
-            route_line::put(self.app, self.t.reply, &shown, false, false, None);
-        }
-    }
-}
-
-/// 첫 글자를 오래 기다리지 않는다. 잠시 조용하면 인터넷이 끊겼는지 보고, 다음 AI 가 있는데 한 글자도 안 오면 멈추고 넘긴다.
-struct FirstWait {
-    tx: Option<Sender<()>>,
-    end: Arc<Mutex<Option<Quiet>>>,
-}
-
-/// 첫 글자가 오기 전에 멈춘 까닭.
-#[derive(Clone, Copy, PartialEq)]
-enum Quiet {
-    /// 인터넷이 끊겨 더 기다려도 소용없다
-    Cut,
-    Late,
-}
-
-impl FirstWait {
-    fn new(stop: &Stop, ai: E, more: bool) -> FirstWait {
-        let sec = match num(&conf::get()["talk_first_wait"]) {
-            n if n > 0.0 => n,
-            _ => 40.0,
-        };
-        let (tx, rx) = channel::<()>();
-        let end = Arc::new(Mutex::new(None));
-        let (stop, put) = (stop.clone(), end.clone());
-        App::thread("첫 글자", move || {
-            // 글자가 오거나 답이 끝나면 보내는 쪽이 사라져 여기도 끝난다
-            let quiet = |sec: f64| rx.recv_timeout(Duration::from_secs_f64(sec)) == Err(RecvTimeoutError::Timeout);
-            let why = match () {
-                _ if !quiet(LOOK) => return,
-                _ if ai.cut_off() => Quiet::Cut,
-                _ if more && quiet((sec - LOOK).max(0.0)) => Quiet::Late,
-                _ => return,
-            };
-            if quiet(0.0) {
-                *put.lock() = Some(why);
-                stop.now();
-            }
-        });
-        FirstWait { tx: Some(tx), end }
-    }
-
-    fn came(&mut self) {
-        self.tx = None;
-    }
-
-    fn late(&self) -> bool {
-        *self.end.lock() == Some(Quiet::Late)
-    }
-
-    fn cut(&self) -> bool {
-        *self.end.lock() == Some(Quiet::Cut)
-    }
 }

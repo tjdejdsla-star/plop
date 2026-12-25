@@ -1,9 +1,13 @@
+import PlopData
 import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 저절로 하는 일: 정한 때에 하는 예약, 밖에서 생긴 일을 지켜보기, 내가 붙인 기능.
+/// 저절로 하는 일: 정한 때에 하는 예약, 내가 붙인 기능, 밖에서 생긴 일을 지켜보기.
 public struct AutoView: View {
+    /// 칸의 차례.
+    private static let parts: [Place.Auto] = [.bookings, .addons, .signals]
+
     @State private var part: Place.Auto
     @AppStorage("auto.calendar") private var isCalendar = false
     @Environment(Plop.self) private var plop
@@ -13,13 +17,25 @@ public struct AutoView: View {
 
     public var body: some View {
         Leaf(say("자동화")) {
-            content.id(part).topBar { head }
+            Column {
+                Chooser($part, Self.parts.map { Choice($0, $0.name) }).padding(.top, -Space.small)
+                content.padding(.bottom, pick(0, 40)).id(part).transition(.opacity)
+            }
+            .animation(Move.small, value: part)
+            .onChange(of: part, initial: true) { Place.Auto.last = part }
+            .bottomBar { AskBar() }
         } tail: {
-            if part == .bookings {
-                if !plop.auto.bookings.isEmpty {
-                    BarButton(isCalendar ? .steps : .calendar, isCalendar ? say("목록으로 보기") : say("달력으로 보기")) { isCalendar.toggle() }
+            switch part {
+            case .bookings:
+                BarMenu(.dots, say("더 보기")) {
+                    [[
+                        MenuItem(say("새 예약"), .plus) { go(.booking(nil)) },
+                        MenuItem(isCalendar ? say("카드로 보기") : say("달력으로 보기"), isCalendar ? .grid : .calendar) { isCalendar.toggle() },
+                    ]]
                 }
-                BarButton(.plus, say("새 예약")) { go(.booking(nil)) }
+            case .addons:
+                if Taste.isMac { BarButton(.plus, say("기능 붙이기")) { go(.plan(PlanView.new)) } }
+            case .signals: EmptyView()
             }
         }
     }
@@ -31,16 +47,15 @@ public struct AutoView: View {
         case .addons: AddonList()
         }
     }
-
-    private var head: some View {
-        Chooser($part, Place.Auto.allCases.map { Choice($0, $0.name) })
-            .frame(maxWidth: Extent.home, alignment: .leading)
-            .padding(.horizontal, Space.side)
-            .padding(.vertical, 6)
-    }
 }
 
 extension Place.Auto {
+    /// 마지막으로 보던 칸. 서랍에서 다시 열면 거기부터.
+    static var last: Self {
+        get { UserDefaults.standard.string(forKey: "auto.part").flatMap(Self.init) ?? .bookings }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "auto.part") }
+    }
+
     var name: String {
         switch self {
         case .bookings: say("예약")
@@ -50,30 +65,19 @@ extension Place.Auto {
     }
 }
 
-/// 줄을 누르면 열리고, 끝의 스위치는 따로 눌리는 줄.
-struct KnobRow<Lead: View>: View {
-    private let title: String
-    private let sub: String?
-    private let chosen: Bool
-    @Binding private var on: Bool
-    private let action: () -> Void
-    private let lead: Lead
-
-    init(
-        _ title: String, sub: String?, chosen: Bool = false, _ on: Binding<Bool>, action: @escaping () -> Void,
-        @ViewBuilder lead: () -> Lead
-    ) {
-        self.title = title
-        self.sub = sub
-        self.chosen = chosen
-        _on = on
-        self.action = action
-        self.lead = lead()
-    }
+/// 큰 화면들 아래에 늘 있는 쓰는 칸. 보낸 말이 스레드가 되면 그리로 간다.
+struct AskBar: View {
+    var project: String?
+    @State private var sent: Line?
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
 
     var body: some View {
-        // 줄도 단추라, 그 안에 넣은 스위치는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
-        Row(title, sub: sub, chosen: chosen, action: action) { lead } tail: { Color.clear.frame(width: pick(42, 54), height: 1) }
-            .overlay(alignment: .trailing) { Knob(title, $on).padding(.trailing, Space.medium) }
+        WriteBar(.new(project: project), say("메시지 입력")) { sent = $0 }
+            .onChange(of: sent.flatMap { plop.landed[$0.id] }) { _, thread in
+                guard let thread else { return }
+                sent = nil
+                go(.thread(thread))
+            }
     }
 }

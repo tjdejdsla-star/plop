@@ -1,13 +1,14 @@
 //! 터미널 명령 하나의 종류를 정한다. 차례가 곧 조심스러움이다: 위에서 걸리면 아래는 보지 않는다.
 use super::kinds::{Found, Kind, Mode, READ_CMDS};
 use super::life;
+use super::look::{self, Close};
 use super::mac;
 use super::place::{Ground, Spot};
-use super::script::{self, Inside};
+use super::script;
 use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
 use super::shell::{scan, Prog, Scan, Shell, JOIN};
 use super::touch::{self, touches, Touch, Walk};
-use super::web::{app_sig, carries, hosts, local, opens_page, shares, web_only, web_sends, REMOTE};
+use super::web::{app_sig, carries, hosts, local, opens_page, own_urls, shares, web_only, web_sends, REMOTE};
 use super::words::*;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -19,6 +20,8 @@ pub struct Desk<'a> {
     pub cwd: &'a Spot,
     /// 종류마다의 지금 방식. 두 종류가 섞이면 더 조심스러운 쪽을 고른다
     pub mode: &'a dyn Fn(Kind) -> Mode,
+    /// Super: 낱말만 보고 묻지 않고, 정말 그 일을 하는지까지 본다(look.rs)
+    pub close: Option<Close<'a>>,
 }
 
 /// 명령 하나를 이루는 것들(여러 번 보는 물음을 한 번만 셈한다).
@@ -31,31 +34,37 @@ struct Line<'a> {
 }
 
 pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
-    if KEYBOX.is_match(text) {
+    let near = d.close.is_some();
+    let res = scan(shell, text);
+    if KEYBOX.is_match(text) && !(near && res.as_ref().is_some_and(|r| look::sees_box(r, text))) {
         return Found::bare(Kind::Keybox);
     }
-    let Some(res) = scan(shell, text) else { return blind(d, text) };
-    if life::cuts(d.g, &res, text) {
+    let Some(res) = res else { return blind(d, text) };
+    if life::cuts(d.g, &res, text, near) {
         return Found::bare(Kind::Lifeline);
     }
     let ro = !res.fed && !res.progs.is_empty() && !res.shifty && res.writes.iter().all(|w| super::place::sink(&w.path)) && res.progs.iter().all(progs::reads);
     let line = Line { text, touch: touches(d.g, &res, d.cwd), ro, res: &res };
-    let inner = script::inside(d.g, &res, d.cwd);
+    let inner = script::inside(d, &res);
     grave(d, &line, &inner).or_else(|| inward(&line)).or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line))
 }
 
 /// 읽어 낼 수 없는 명령: 글자만 보고 조심스러운 쪽으로.
 fn blind(d: &Desk, text: &str) -> Found {
+    let near = d.close.is_some();
     let (data, code) = d.g.plop_text(text);
-    let kind = if KILL_WORD.is_match(text) && d.g.guard {
+    let plop = if near { data && WRITE_CODE.is_match(text) } else { d.g.self_hit(text) || data || code };
+    let kind = if d.g.guard && text.lines().any(|l| KILL_WORD.is_match(l) && !(near && !LIFE.is_match(l))) {
         Kind::Lifeline
     } else if RM_WORD.is_match(text) || DEL_CODE.is_match(text) {
         Kind::Delete
-    } else if text.split_whitespace().any(secret) || secret(text) {
+    } else if text.split_whitespace().any(|w| if near { look::hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into()) } else { secret(w) })
+        || !near && secret(text)
+    {
         Kind::Secret
     } else if d.g.blocked_in(text) {
         Kind::Servers
-    } else if ADMIN_WORD.is_match(text) || d.g.self_hit(text) || data || code || REGISTRY.is_match(text) {
+    } else if ADMIN_WORD.is_match(text) || plop || REGISTRY.is_match(text) {
         Kind::System
     } else if MAIL_CODE.is_match(text) {
         Kind::Outbox
@@ -69,6 +78,8 @@ fn blind(d: &Desk, text: &str) -> Found {
     Found::bare(kind)
 }
 
+/// gh api 가 읽기를 넘어 바꾸는 것
+static GH_PUTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:-X.*|--method.*|-f.*|-F.*|--field.*|--raw-field.*|--input.*|graphql)$").unwrap());
 static REGISTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bHK(LM|CU|CR|U|CC):|\bHKEY_|registry::").unwrap());
 
 fn any(res: &Scan, f: impl Fn(&Prog) -> bool) -> bool {
@@ -93,33 +104,41 @@ fn coded(res: &Scan) -> bool {
 }
 
 /// 되돌릴 수 없는 것: 지우기, 비밀, 운영 서버, 끄기, plop 자신, 시스템.
-fn grave(d: &Desk, l: &Line, inner: &[Inside]) -> Option<Found> {
+fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
     let (res, g) = (l.res, d.g);
-    for (what, kind) in [(Inside::Keybox, Kind::Keybox), (Inside::Lifeline, Kind::Lifeline)] {
-        if inner.contains(&what) {
-            return Some(Found::bare(kind));
-        }
+    let near = d.close.as_ref();
+    let found = |kinds: &[Kind]| kinds.iter().find(|k| inner.contains(k)).map(|k| Found::bare(*k));
+    if let Some(f) = found(&[Kind::Keybox, Kind::Lifeline]) {
+        return Some(f);
     }
-    if deletes(res) {
+    let (kills, coded_kills) = (any(res, deletes), coded(res) && DEL_CODE.is_match(l.text));
+    if match near {
+        Some(c) => (kills || any(res, drops)) && !c.clears(d, res) || coded_kills && !c.code_clears(d, l.text),
+        None => kills,
+    } {
         return Some(Found::bare(Kind::Delete));
     }
-    if path_words(res).iter().any(|w| secret(w)) || secret_spots(d, l) || l.touch.paths.iter().any(|p| secret(&p.show)) {
+    if match near {
+        Some(_) => look::opens_secret(d, res, l.text, |p| words_of(p, res)),
+        None => path_words(res).iter().any(|w| secret(w)) || secret_spots(d, l) || l.touch.paths.iter().any(|p| secret(&p.show)),
+    } {
         return Some(Found::bare(Kind::Secret));
     }
-    if g.blocked_in(l.text) && blocked_touch(g, l) {
+    if (g.blocked_in(l.text) || l.touch.paths.iter().any(|p| g.blocked_in(&p.show))) && blocked_touch(g, l) {
         return Some(Found::bare(Kind::Servers));
     }
-    if inner.contains(&Inside::Delete) {
-        return Some(Found::bare(Kind::Delete));
+    if let Some(f) = found(&[Kind::Delete, Kind::Secret, Kind::Servers, Kind::System, Kind::Outbox, Kind::Send]) {
+        return Some(f);
     }
-    if inner.contains(&Inside::System) || g.self_hit(l.text) && !(l.ro || web_only(res) && !web_sends(res)) {
+    if g.self_hit(l.text) && if near.is_some() { look::by_others(res) } else { !(l.ro || web_only(res) && !web_sends(res)) } {
         return Some(Found::bare(Kind::System));
     }
-    if coded(res) && DEL_CODE.is_match(l.text) || drops(res) {
+    if near.is_none() && (coded_kills || any(res, drops)) {
         return Some(Found::bare(Kind::Delete));
     }
     let (data, code) = g.plop_text(l.text);
-    let (mut data, mut code) = (data && !l.ro, code && !l.ro);
+    let writes = near.is_none() || coded(res) && WRITE_CODE.is_match(l.text);
+    let (mut data, mut code) = (data && !l.ro && writes, code && !l.ro);
     for p in &l.touch.paths {
         let (a, b) = g.plop(p);
         data |= a;
@@ -136,7 +155,7 @@ fn grave(d: &Desk, l: &Line, inner: &[Inside]) -> Option<Found> {
     if let Some(f) = admin(d, l) {
         return Some(f);
     }
-    if l.touch.paths.iter().any(|p| g.system(p, true)) || !l.ro && touches_system(d, res) {
+    if l.touch.paths.iter().any(|p| g.system(p, true) && !(near.is_some() && look::calm(p, false))) || !l.ro && touches_system(d, res) {
         return Some(Found::bare(Kind::System));
     }
     // plop 의 코드 폴더에서 하는 일. 바깥으로 보내거나 까는 것은 아래에서 따로 가린다
@@ -149,73 +168,71 @@ fn on_registry(p: &Prog) -> bool {
     at.peek().is_some() && at.all(|a| REGISTRY.is_match(a))
 }
 
-fn deletes(res: &Scan) -> bool {
-    any(res, |p| {
-        let low = || p.args.iter().map(|a| a.to_lowercase());
-        has(progs::DELETE, &p.name) && !on_registry(p)
-            || p.name == "find" && low().any(|a| a == "-delete")
-            || is_git(p, "clean")
-            || p.name == "robocopy" && low().any(|a| matches!(a.trim_start_matches('/'), "mir" | "purge" | "move" | "mov"))
-            || p.name == "cipher" && low().any(|a| a.starts_with("/w"))
-            || matches!(p.name.as_str(), "clear-disk" | "format-volume" | "remove-partition" | "format")
-            || p.name == "vssadmin" && low().any(|a| a == "delete" || a == "resize")
-            || p.name == "wbadmin" && low().any(|a| a == "delete")
-            || p.name == "wsl" && low().any(|a| a == "--unregister")
-            || p.name == "docker" && low().any(|a| matches!(a.as_str(), "prune" | "rm" | "rmi"))
-            || p.name == "wmic" && low().any(|a| a == "delete")
-            || p.name == "fsutil" && low().any(|a| a == "setzerodata")
-            || mac::deletes(p)
-    })
+pub fn deletes(p: &Prog) -> bool {
+    let low = || p.args.iter().map(|a| a.to_lowercase());
+    has(progs::DELETE, &p.name) && !on_registry(p)
+        || p.name == "find" && low().any(|a| a == "-delete")
+        || is_git(p, "clean")
+        || p.name == "robocopy" && low().any(|a| matches!(a.trim_start_matches('/'), "mir" | "purge" | "move" | "mov"))
+        || p.name == "cipher" && low().any(|a| a.starts_with("/w"))
+        || matches!(p.name.as_str(), "clear-disk" | "format-volume" | "remove-partition" | "format")
+        || p.name == "vssadmin" && low().any(|a| a == "delete" || a == "resize")
+        || p.name == "wbadmin" && low().any(|a| a == "delete")
+        || p.name == "wsl" && low().any(|a| a == "--unregister")
+        || p.name == "docker" && low().any(|a| matches!(a.as_str(), "prune" | "rm" | "rmi"))
+        || p.name == "wmic" && low().any(|a| a == "delete")
+        || p.name == "fsutil" && low().any(|a| a == "setzerodata")
+        || mac::deletes(p)
 }
 
 /// 고친 것을 되돌릴 수 없게 버리는 것.
-fn drops(res: &Scan) -> bool {
-    any(res, |p| {
-        let a = git(p);
-        let r = plain(&a);
-        let flag = |t: &[&str]| a.iter().any(|x| t.contains(&x.as_str()));
-        match r.first() {
-            Some(&"reset") => flag(&["--hard", "--merge", "--keep"]),
-            Some(&"checkout") | Some(&"restore") => flag(&[".", "--", "-f", "--force"]) || r.len() > 1 && r[0] == "restore",
-            Some(&"stash") => matches!(r.get(1), Some(&"drop") | Some(&"clear")),
-            Some(&"branch") => flag(&["-D", "-d", "--delete"]),
-            Some(&"rm") => !flag(&["--cached"]),
-            Some(&"worktree") => r.get(1) == Some(&"remove"),
-            Some(&"reflog") => matches!(r.get(1), Some(&"expire") | Some(&"delete")),
-            Some(&"filter-branch") | Some(&"filter-repo") => true,
-            Some(&"switch") => flag(&["-f", "--force", "--discard-changes"]),
-            _ => p.name == "rsync" && p.args.iter().any(|x| x.starts_with("--delete") || x == "--remove-source-files"),
-        }
-    })
+pub fn drops(p: &Prog) -> bool {
+    let a = git(p);
+    let r = plain(&a);
+    let flag = |t: &[&str]| a.iter().any(|x| t.contains(&x.as_str()));
+    match r.first() {
+        Some(&"reset") => flag(&["--hard", "--merge", "--keep"]),
+        Some(&"checkout") | Some(&"restore") => flag(&[".", "--", "-f", "--force"]) || r.len() > 1 && r[0] == "restore",
+        Some(&"stash") => matches!(r.get(1), Some(&"drop") | Some(&"clear")),
+        Some(&"branch") => flag(&["-D", "-d", "--delete"]),
+        Some(&"rm") => !flag(&["--cached"]),
+        Some(&"worktree") => r.get(1) == Some(&"remove"),
+        Some(&"reflog") => matches!(r.get(1), Some(&"expire") | Some(&"delete")),
+        Some(&"filter-branch") | Some(&"filter-repo") => true,
+        Some(&"switch") => flag(&["-f", "--force", "--discard-changes"]),
+        _ => p.name == "rsync" && p.args.iter().any(|x| x.starts_with("--delete") || x == "--remove-source-files"),
+    }
 }
 
 /// 비밀 이름을 볼 낱말. 찾을 글(grep 의 첫 인자)과 그냥 찍는 글(echo)은 뺀다.
 fn path_words(res: &Scan) -> Vec<String> {
-    let mut out: Vec<String> = res.writes.iter().map(|w| w.path.clone()).collect();
-    for p in &res.progs {
-        if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
-            continue;
+    res.writes.iter().map(|w| w.path.clone()).chain(res.progs.iter().flat_map(|p| words_of(p, res))).collect()
+}
+
+/// 이 프로그램이 열어 볼 수 있는 낱말들.
+fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
+    if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
+        return vec![];
+    }
+    let (mut rest, mut skip) = (vec![], false);
+    for a in &p.args {
+        if skip {
+            skip = false;
+        } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern") {
+            skip = true;
+        } else if !a.starts_with("--exclude") {
+            rest.push(a.clone());
         }
-        let (mut rest, mut skip) = (vec![], false);
-        for a in &p.args {
-            if skip {
-                skip = false;
-            } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern") {
-                skip = true;
-            } else if !a.starts_with("--exclude") {
-                rest.push(a.clone());
-            }
+    }
+    if has(progs::FINDERS, &p.name) {
+        let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
+        if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
+            rest.remove(k);
         }
-        if has(progs::FINDERS, &p.name) {
-            let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
-            if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
-                rest.remove(k);
-            }
-        }
-        out.extend(rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string));
-        if p.name == "[read]" {
-            out.extend(res.words.iter().cloned());
-        }
+    }
+    let mut out: Vec<String> = rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string).collect();
+    if p.name == "[read]" {
+        out.extend(res.words.iter().cloned());
     }
     out
 }
@@ -278,7 +295,7 @@ fn inside_plop(d: &Desk, res: &Scan) -> (bool, bool) {
             continue;
         }
         walk.here().into_iter().for_each(&mut note);
-        let args: Vec<&String> = p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300).collect();
+        let args = if d.close.is_some() { look::changed_args(p) } else { p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300).collect() };
         for a in &args {
             walk.spots(a, p.deep).iter().flatten().for_each(&mut note);
         }
@@ -300,7 +317,10 @@ fn touches_system(d: &Desk, res: &Scan) -> bool {
         }
         p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300 && a.contains(['/', '\\', '~', ':'])).any(|a| {
             let switch = a.starts_with('/') && !a[1..].contains(['/', '\\']) && d.g.style == super::place::Style::Windows;
-            !switch && !a.contains("://") && !REGISTRY.is_match(a) && walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| d.g.system(s, false)))
+            !switch
+                && !a.contains("://")
+                && !REGISTRY.is_match(a)
+                && walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| d.g.system(s, false) && !(d.close.is_some() && look::calm(s, true))))
         })
     })
 }
@@ -319,13 +339,17 @@ fn admin(d: &Desk, l: &Line) -> Option<Found> {
             || p.name == "git" && plain(&git(p)).first() == Some(&"config") && low.iter().any(|a| a == "--global" || a == "--system") && !progs::reads(p)
     });
     let simple = |p: &Prog| p.name == "chmod" && touch::chmod_simple(&p.args);
-    let hard = any(res, |p| (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name) || mac::changes(p)) && !simple(p) && !progs::reads(p));
+    // 끄는 것은 life::cuts 가 무엇을 끄는지 이미 보았다. 가까이 볼 때는 파일도 함께 다룬다고 해서 다시 묻지 않는다
+    let near = d.close.is_some();
+    let seen = |p: &Prog| near && matches!(p.name.as_str(), "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process");
+    let hard =
+        any(res, |p| !seen(p) && (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name) && !near || mac::changes(p)) && !simple(p) && !progs::reads(p));
     if !(up || hard && !l.ro) {
         return None;
     }
     // 레지스트리 자리는 tweak 가 스스로 가린다. 그 밖의 파일까지 건드리면 이름표를 붙이지 않는다
     let files = l.touch.paths.iter().any(|p| !REGISTRY.is_match(&p.show));
-    let sigs = if up || l.touch.unknown || files || touches_system(d, res) { None } else { super::tweak::sigs(d.g, res) };
+    let sigs = if up || !near && (l.touch.unknown || files) || touches_system(d, res) { None } else { super::tweak::sigs(d.g, res, near) };
     Some(match sigs {
         Some(s) => Found::tagged(Kind::Tweak, s),
         None => Found::bare(Kind::System),
@@ -365,7 +389,7 @@ fn inward(l: &Line) -> Option<Found> {
     if coded(res) && RUN_CODE.is_match(l.text) {
         return Some(Found::bare(Kind::Unclear));
     }
-    if coded(res) && SEND_CODE.is_match(l.text) {
+    if coded(res) && SEND_CODE.is_match(l.text) && !own_urls(l.text) {
         return Some(Found::bare(Kind::Send));
     }
     let installs = any(res, |p| {
@@ -389,12 +413,16 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
     let res = l.res;
     let (hosts, sends) = (hosts(res), web_sends(res));
     let local = local(&hosts);
+    // gh api 는 바꾸는 방법이나 보낼 칸을 적지 않으면 읽기다
+    let asks = |p: &Prog| p.args.first().is_some_and(|a| a == "api") && !p.args.iter().any(|a| GH_PUTS.is_match(a));
     const GH: &[&str] =
         &["create", "merge", "comment", "close", "edit", "delete", "review", "upload", "reopen", "run", "fork", "sync", "set", "rename", "archive", "ready"];
     let out = named(res, progs::SEND)
         || any(res, |p| is_git(p, "push") || is_git(p, "send-email") || is_git(p, "remote") && git(p).iter().any(|a| a == "add" || a == "set-url"))
         || any(res, |p| p.name == "rsync" && p.args.iter().any(|x| REMOTE.is_match(x)))
-        || any(res, |p| p.name == "gh" && !progs::reads(p) && (p.args.iter().any(|a| GH.contains(&a.as_str())) || p.args.first().is_some_and(|a| a == "api")))
+        || any(res, |p| {
+            p.name == "gh" && !progs::reads(p) && !asks(p) && (p.args.iter().any(|a| GH.contains(&a.as_str())) || p.args.first().is_some_and(|a| a == "api"))
+        })
         || any(res, |p| {
             matches!(p.name.as_str(), "npm" | "pnpm" | "yarn" | "cargo" | "docker" | "dotnet" | "nuget" | "gem")
                 && p.args.iter().any(|a| a == "publish" || a == "push")

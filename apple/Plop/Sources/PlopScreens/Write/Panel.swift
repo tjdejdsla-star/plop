@@ -1,7 +1,7 @@
 import PlopDesign
 import SwiftUI
 
-/// 누른 단추 옆에 뜨는 작은 판. 줄을 누르면 닫히지 않고 다음 장으로 넘어갈 수 있다. 한 번 고르고 닫히는 것은 `MenuList` 를 쓴다.
+/// 누른 단추 옆에 뜨는 작은 판. 줄을 누르면 닫히지 않고 다음 장으로 넘어갈 수 있다. 한 번 고르고 닫히는 것은 시스템의 `Menu` 를 쓴다.
 struct Panel<Content: View>: View {
     private let title: String?
     private let back: (() -> Void)?
@@ -16,19 +16,12 @@ struct Panel<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let title, let back {
-                    Button(action: back) {
-                        HStack(spacing: Space.small) {
-                            Glyph(.back, 12, .semibold).foregroundStyle(Tone.muted)
-                            Text(title).type(.row, .semibold).foregroundStyle(Tone.strong)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: Extent.touch + 4)
-                        .contentShape(Rectangle())
+                if let title {
+                    if let back {
+                        Button(action: back) { head(title, .back) }.buttonStyle(.plain).accessibilityLabel(say("뒤로, \(title)"))
+                    } else {
+                        head(title).accessibilityAddTraits(.isHeader)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(say("뒤로, \(title)"))
                 }
                 content
             }
@@ -37,7 +30,18 @@ struct Panel<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
         .denseRows()
-        .frame(width: 290)
+        .frame(width: 286)
+    }
+
+    private func head(_ title: String, _ icon: Icon? = nil) -> some View {
+        HStack(spacing: Space.small) {
+            if let icon { Glyph(icon, 12, .semibold).foregroundStyle(Tone.muted) }
+            Text(title).type(.row, .semibold).foregroundStyle(Tone.strong)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: Extent.touch + 4)
+        .contentShape(Rectangle())
     }
 }
 

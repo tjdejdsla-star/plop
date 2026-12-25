@@ -104,6 +104,25 @@ mod tests {
     }
 
     #[test]
+    fn an_ai_a_model_and_an_effort_are_kept_on_the_job() {
+        let p = Plop::new();
+        let send = |more: Value| {
+            let mut d = json!({"text": "그래프를 만들어 줘", "mode": "task"});
+            d.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let out = p.call_with("POST", "/capture", d, &[]).map_err(|(code, why)| (code, why.contains("다시 골라 주세요")))?;
+            let j = p.store().job(int(&out["parts"][0]["id"])).unwrap();
+            Ok((j.s("want").to_string(), j.s("effort").to_string()))
+        };
+        let is = |want: &str, effort: &str| Ok((want.to_string(), effort.to_string()));
+        assert_eq!(send(json!({"engine": "claude", "model": "opus", "effort": "high"})), is("claude:opus", "high"));
+        assert_eq!(send(json!({"engine": "claude"})), is("claude", ""));
+        assert_eq!(send(json!({"effort": "high"})), is("", "high"), "AI 는 알아서, 노력만");
+        assert_eq!(send(json!({"engine": "nope", "model": "x", "effort": "low"})), is("", "low"), "없어진 AI 여도 고른 노력은 남는다");
+        assert_eq!(send(json!({"effort": "아주"})), Err((400, true)));
+        assert_eq!(send(json!({"engine": "claude", "model": "gpt-9"})), Err((400, true)));
+    }
+
+    #[test]
     fn what_was_chosen_with_it_comes_first() {
         let s = crate::store::memory_store();
         s.set(KEY, json!([{"name": "가", "engine": "claude", "model": "opus", "effort": "high", "perm": "read"}]));

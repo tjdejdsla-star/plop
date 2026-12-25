@@ -53,6 +53,9 @@ const JOINED: [(&str, &[&str]); 3] = [
     ("desktop-outside.css", &["outside"]),
 ];
 
+/// plop 쓰는 법. 대화 AI 가 물을 때만 읽는다(prompts.rs 의 guide)
+const GUIDE: &str = "docs/쓰는-법.md";
+
 struct Out {
     dir: PathBuf,
     table: String,
@@ -177,7 +180,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
     println!("cargo:rerun-if-env-changed=PLOP_VERSION");
-    for d in ["web", "prompts", "locales", "cards.json"] {
+    for d in ["web", "prompts", "locales", "cards.json", GUIDE] {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
@@ -210,6 +213,7 @@ fn main() {
     for p in files(&server.join("prompts")) {
         out.put(&format!("prompts/{}", name_of(&p)), words::prompt(&read(&p)).as_bytes(), true);
     }
+    out.put("guide.md", words::prompt(&read(&server.join(GUIDE))).as_bytes(), true);
     out.put("cards.json", words::json(parse(&server.join("cards.json")), words::text).to_string().as_bytes(), true);
     for p in files(&server.join("locales")) {
         let name = name_of(&p);

@@ -10,10 +10,11 @@ import PlopData
         public var projects: [Project] = []
         public var memos: [Memo] = []
         public var bookings: [Booking] = []
+        public var addons: [Addon] = []
 
         public init() {}
 
-        public var isEmpty: Bool { threads.isEmpty && projects.isEmpty && memos.isEmpty && bookings.isEmpty }
+        public var isEmpty: Bool { threads.isEmpty && projects.isEmpty && memos.isEmpty && bookings.isEmpty && addons.isEmpty }
     }
 
     public var text = "" {
@@ -48,6 +49,7 @@ import PlopData
         var threads: () -> [Bench]
         var projects: () -> [Project]
         var memos: () -> [Memo]
+        var addons: () -> [Addon]
     }
 
     private static let key = "search.recent"
@@ -132,6 +134,7 @@ import PlopData
         var projects = Pile<Project>()
         var memos = Pile<Memo>()
         var bookings = Pile<Booking>()
+        var addons = Pile<Addon>()
     }
 
     private struct Pile<Row: Equatable> {
@@ -160,15 +163,21 @@ import PlopData
         piles.projects.fill(lists.projects()) { Sift.Hay($0.name, $0.about) }
         piles.memos.fill(lists.memos()) { Sift.Hay($0.title, $0.note) }
         piles.bookings.fill(bookings) { Sift.Hay($0.title) }
+        piles.addons.fill(lists.addons()) { Sift.Hay($0.name, $0.about) }
     }
 
     private func sift(_ sift: Sift) -> Near {
         warm()
         var near = Near()
-        near.threads = piles.threads.find(sift)
         near.projects = piles.projects.find(sift)
+        // 프로젝트의 이름으로 맞았으면 그 줄 하나로 충분하다. 안의 스레드를 다시 늘어놓지 않는다
+        let named = Set(near.projects.map(\.name))
+        near.threads = piles.threads.find(sift).filter { row in
+            row.project.map(named.contains) != true || sift.finds(Sift.Hay(row.title, row.line))
+        }
         near.memos = piles.memos.find(sift)
         near.bookings = piles.bookings.find(sift)
+        near.addons = piles.addons.find(sift)
         return near
     }
 }

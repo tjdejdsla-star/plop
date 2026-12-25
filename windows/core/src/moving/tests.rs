@@ -62,13 +62,26 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
         }
     }
     let n = |what: &str| line(&r.brought, what).n;
-    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 6, 4, 5, 1, 3]);
+    assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 9, 4, 5, 1, 3]);
     assert_eq!([n("기억 파일"), n("내 기능의 파일"), n("하루 정리"), n("한 번 허용해 기억한 것")], [2, 2, 1, 2]);
     assert_eq!(s.job(1).unwrap().s("report"), r#"{"head":"됐어요"}"#);
     assert_eq!(s.get("me")["about"], "동네 빵집을 해요");
     assert_eq!(fs::read_to_string(conf::data().join("memory/projects/빵집.md")).unwrap(), "주문은 전날 밤까지 받아요.");
     assert_eq!((r.until, r.hurt.len()), (DAY + 500.0, 0));
     assert!(!r.restart && r.next == ["새 plop 을 켜 주세요."], "{:?}", r.next);
+}
+
+#[test]
+fn what_was_left_to_ship_stays_as_a_button() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    moved(&old, &s);
+    let left = |job: i64| (s.get(&format!("ship:{job}"))["phase"].clone(), s.get(&format!("ship:{job}"))["what"].clone());
+    assert_eq!(left(7), (json!("quiet"), json!("주문 화면을 사이트에")), "결과에 적어 둔 것");
+    assert!(s.get("ship:8").is_null(), "이미 올린 것은 다시 묻지 않는다");
+    assert_eq!(left(9), (json!("quiet"), json!("휴무일을 아이폰 앱에")), "나중에 하기로 한 것");
+    assert_eq!(s.get("phasestory:9"), json!({"plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "until": DAY as i64 + 90}));
+    assert!(s.get("phasestory:8").is_null(), "그 뒤에 더 한 일의 옛 설명은 두고 온다");
+    assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM asks WHERE kind='올리기'"), 0, "지나간 물음을 다시 띄우지 않는다");
 }
 
 #[test]
@@ -314,7 +327,7 @@ fn a_record_that_does_not_open_is_read_from_its_backup() {
     pack("plop-백업-20261014-040000.zip", b"broken");
     let r = moved(&old, &s);
     assert!(r.backup.is_some() && r.say().contains("백업에서 읽었어요"));
-    assert_eq!(line(&r.brought, "맡긴 일").n, 6);
+    assert_eq!(line(&r.brought, "맡긴 일").n, 9);
 }
 
 #[test]
@@ -368,15 +381,61 @@ fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
         (names("받아 붙인 꾸러미"), names("일에 붙이는 내 스킬"), names("받은 MCP 서버")),
         (vec!["maps".into()], vec!["반죽 재기".into()], vec!["notes".into()])
     );
-    assert_eq!(line(&r.left, "옛 plop 의 목록에서 받은 확장").names, ["browser"]);
+    assert_eq!(line(&r.left, "무엇인지 모르는 꾸러미").names, ["odd"]);
     let has = |f: &str| conf::data().join(f).is_file();
     assert!(["bundle/maps/.claude-plugin/plugin.json", "bundle/maps/.plop-source.json", "bundle/maps/skills/road/SKILL.md"].iter().all(|f| has(f)));
-    assert!(has("bundle/mine/skills/반죽 재기/SKILL.md") && !conf::data().join("bundle/browser").exists());
+    assert!(has("bundle/mine/skills/반죽 재기/SKILL.md") && !conf::data().join("bundle/odd").exists());
     assert!(!conf::data().join("extend/staging").exists(), "붙이지 않은 것은 두고 온다");
     let kept = fs::read_to_string(conf::data().join("extend/mcp/notes.json")).unwrap();
     assert!(!kept.contains("nk_0123456789") && parse(&kept)["server"] == json!({"command": "notes"}), "{kept}");
     assert!(crate::os::secret_get("mcp-notes").is_some_and(|k| String::from_utf8_lossy(&k).contains("nk_0123456789")));
     assert_eq!(conf::get()["job_kit"]["skip"], json!(["maps"]), "꺼 둔 것은 꺼진 채다");
+    let door = json!({"hosts": ["plop.bakery.example"], "team": "bakery", "owners": ["baker@example.com"], "aud": null});
+    assert_eq!(conf::get()["access"], door, "제 도메인으로 여는 길도 이어진다");
+}
+
+#[test]
+fn packs_from_the_old_list_keep_joining_the_jobs_they_fit() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    write_file(&conf::ai_home().join(".claude.json"), br#"{"mcpServers": {"handing": {"command": "a"}, "mine": {"command": "b"}}}"#).unwrap();
+    let r = moved(&old, &s);
+    assert_eq!(conf::get()["job_kit"]["rules"], json!({"handing": "handing"}), "달아 둔 서버도 전처럼 맞는 일에만 붙는다");
+    assert_eq!(line(&r.brought, "옛 plop 의 목록에 있던 꾸러미").names, ["docs", "browser", "speed"]);
+    let note = |rel: &str| parse(&fs::read_to_string(conf::data().join(rel)).unwrap());
+    let docs = note("bundle/docs/.plop-source.json");
+    assert_eq!((&docs["received"], &docs["rule"], &docs["about"]), (&json!(true), &json!("docs"), &json!("문서 만드는 법")));
+    assert_eq!((&docs["needs"], &docs["sha256"]), (&json!("run"), &json!("그때의 값")), "스스로 명령을 돌리는 것이고, 받은 때의 확인 값을 잇는다");
+    let browser = note("bundle/browser/.plop-source.json");
+    assert_eq!((&browser["needs"], &browser["about"]), (&json!("read"), &json!("화면 눌러 보기")));
+    assert_eq!(browser["sha256"], json!(crate::extend::seal(&conf::data().join("bundle/browser")).unwrap()), "모르던 확인 값은 지금 센다");
+    assert_eq!(note("extend/mcp/speed.json")["server"], json!({"command": "speed"}));
+    assert!(!conf::data().join("extend/mcp/clicker.json").exists(), "켜야 쓰던 것은 켜지지 않는다");
+    moved(&old, &s);
+    assert_eq!(note("bundle/docs/.plop-source.json"), docs, "두 번 해도 같다");
+}
+
+#[test]
+fn a_plop_that_takes_the_place_of_the_old_one_carries_on() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    old.with_phones();
+    let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    old.file("port", on.local_addr().unwrap().port().to_string());
+    let take = Ask { instead: true, ..ask(&old) };
+    assert_eq!(records(&s, &take).map(|_| ()).unwrap_err().code, 409, "옛 plop 을 먼저 끈다");
+    drop(on);
+    let r = records(&s, &take).unwrap_or_else(|e| panic!("{}", e.msg));
+    assert_eq!(s.one("SELECT status FROM sched WHERE id=1", []).unwrap().s("status"), "on");
+    assert_eq!(s.get("sched_more:1"), json!({"thread": 1, "until": DAY * 2.0}));
+    assert_eq!((s.get("addons_on"), s.get("watch_controls")), (old_kv(&old, "addons_on"), old_kv(&old, "watch_controls")));
+    assert_eq!(s.get("signals_conf"), old_kv(&old, "signals_conf"));
+    assert!(count(&s, "SELECT COUNT(*) AS n FROM memos WHERE state='reading' OR redo=1") > 0, "읽던 메모는 이어 읽는다");
+    assert_eq!(r.off.iter().map(|l| l.what.as_str()).collect::<Vec<_>>(), ["메신저"], "봇 키는 다시 넣어야 한다");
+    assert_eq!(line(&r.brought, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);
+    assert!(r.left.iter().all(|l| l.what != "이어 둔 폰") && conf::data().join("link/devices.json").is_file());
+}
+
+fn old_kv(old: &OldPlop, k: &str) -> Value {
+    Old::open(old.dir.clone()).unwrap().get(k)
 }
 
 #[test]
@@ -464,8 +523,8 @@ fn only_a_person_at_this_computer_may_call_it() {
 #[test]
 fn the_command_reads_its_words() {
     let of = |line: &str| read(&line.split(' ').map(String::from).collect::<Vec<_>>());
-    let (a, phones) = of("/old/data --dry-run --work /w --over").unwrap();
-    assert_eq!((a.from.as_str(), a.dry, a.work.as_deref(), a.over, phones), ("/old/data", true, Some("/w"), true, false));
+    let (a, phones) = of("/old/data --dry-run --work /w --over --instead").unwrap();
+    assert_eq!((a.from.as_str(), a.dry, a.work.as_deref(), a.over, a.instead, phones), ("/old/data", true, Some("/w"), true, true, false));
     assert!(of("--phones /old/data").unwrap().1);
     for wrong in ["", "--dry-run", "/a /b", "/a --work", "/a --what"] {
         assert!(of(wrong).is_none(), "{wrong}");

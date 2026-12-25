@@ -1,36 +1,39 @@
 import PlopDesign
 import SwiftUI
 
-/// 줄이 많은 목록. 보이는 줄만 만든다.
-/// 아이폰은 시스템의 목록을 쓴다. 줄을 옆으로 밀어 고정하고 지우는 것(`swipeActions`)이 거기에만 있다.
+/// 줄이 많은 목록. 보이는 줄만 만든다. 아이폰에서는 줄에 `slides` 를 붙이면 옆으로 밀 수 있다.
 struct Lines<Content: View>: View {
     private let content: Content
+    @Environment(\.pageName) private var name
+    @Environment(\.isOverTabs) private var isOverTabs
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
         #if os(iOS)
-        List {
-            content
-                .listRowInsets(EdgeInsets(top: 0, leading: Space.small, bottom: 0, trailing: Space.small))
-                .listRowSeparator(.hidden)
-                // 비치는 바탕이면 길게 눌러 떠오른 줄에 아래 줄의 글이 겹쳐 보인다
-                .listRowBackground(Tone.page)
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 0)
+        rolling
+            .slideRoom()
+            .lifts()
         #else
+        rolling
+        #endif
+    }
+
+    private var rolling: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) { content }
-                .dropSelection()
-                .frame(maxWidth: Extent.home)
-                .padding(.horizontal, Space.small)
-                .padding(.bottom, Space.large)
-                .frame(maxWidth: .infinity)
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let name { PageName(name).padding(.horizontal, Space.medium) }
+                content
+            }
+            #if os(macOS)
+            .dropSelection()
+            #endif
+            .frame(maxWidth: Extent.home)
+            .padding(.horizontal, Space.small)
+            .padding(.bottom, isOverTabs ? 52 : Space.large)
+            .frame(maxWidth: .infinity)
         }
         .livelyScroll()
-        #endif
     }
 }
 
@@ -41,17 +44,5 @@ struct LinesWait: View {
             .frame(maxWidth: Extent.home)
             .padding(.horizontal, Space.small)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-}
-
-extension View {
-    /// 줄을 옆으로 밀면 나오는 것(아이폰). Mac 의 목록에는 미는 손짓이 없는데 붙여 두기만 해도 줄마다 시간이 들어서,
-    /// 줄이 많은 목록을 굴릴 때 한 장이 2ms 늦어졌다.
-    @ViewBuilder func slides<Actions: View>(_ edge: HorizontalEdge, @ViewBuilder _ actions: () -> Actions) -> some View {
-        #if os(iOS)
-        swipeActions(edge: edge, content: actions)
-        #else
-        self
-        #endif
     }
 }

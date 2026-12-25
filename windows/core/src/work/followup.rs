@@ -4,12 +4,11 @@ use super::chosen::Chosen;
 use super::desk::{desk, Halt};
 use super::{ga, has_result, missions, run};
 use crate::app::A;
-use crate::engines;
-use crate::models;
 use crate::permissions::{levels::Level, round};
 use crate::store::{Row, Store, RECOVER_AGAIN};
-use crate::threads;
+use crate::threads::{self, stopped};
 use crate::util::*;
+use crate::{engines, models};
 use serde_json::{json, Value};
 
 pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
@@ -285,6 +284,9 @@ pub fn configure(app: &A, jid: i64, asked: &Value) -> Result<(), (u16, String)> 
     };
     if t.s("status") == "done" && !again {
         return Err((409, "끝난 일은 다시 하기로만 바꿀 수 있어요.".into()));
+    }
+    if again && stopped::barred(s, &t) {
+        return Err((409, "실행 상태를 확인하고 있어요. 가능한 경우에만 다시 시도 단추가 나타나요.".into()));
     }
     let c = &Chosen::read(app, asked).map_err(|why| (400, why.to_string()))?;
     can_take(app, c)?;

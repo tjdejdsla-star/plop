@@ -3,7 +3,7 @@ import SwiftUI
 /// 물을 그리는 판을 화면에 얹는다. 창이 가려지거나 앱이 뒤로 가면 멈춘다.
 #if os(macOS)
 struct WaterCanvas: NSViewRepresentable {
-    let water: WaterDirector, paper: Color?
+    let water: any Pool, paper: Color?
 
     func makeNSView(context: Context) -> Sheet { Sheet(Painter(water)) }
     func updateNSView(_ sheet: Sheet, context: Context) { sheet.painter?.dress(context.environment, paper) }
@@ -41,7 +41,7 @@ struct WaterCanvas: NSViewRepresentable {
 }
 #else
 struct WaterCanvas: UIViewRepresentable {
-    let water: WaterDirector, paper: Color?
+    let water: any Pool, paper: Color?
 
     func makeUIView(context: Context) -> Sheet { Sheet(Painter(water)) }
     func updateUIView(_ sheet: Sheet, context: Context) {
@@ -52,13 +52,16 @@ struct WaterCanvas: UIViewRepresentable {
 
     final class Sheet: UIView {
         let painter: Painter?
+        /// 그림만 담는다. 이 판은 화면의 배치와 상관없이 밀 수 있다.
+        fileprivate let pane = UIView()
         var isInFront = false { didSet { look() } }
 
         init(_ painter: Painter?) {
             self.painter = painter
             super.init(frame: .zero)
             isUserInteractionEnabled = false
-            if let painter { layer.addSublayer(painter.layer) }
+            addSubview(pane)
+            if let painter { pane.layer.addSublayer(painter.layer) }
         }
         required init?(coder: NSCoder) { nil }
 
@@ -66,6 +69,8 @@ struct WaterCanvas: UIViewRepresentable {
             super.layoutSubviews()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            pane.bounds = bounds
+            pane.center = CGPoint(x: bounds.midX, y: bounds.midY)
             painter?.layer.frame = bounds
             CATransaction.commit()
             painter?.resize(to: bounds.size, scale: traitCollection.displayScale)
@@ -73,6 +78,11 @@ struct WaterCanvas: UIViewRepresentable {
         override func didMoveToWindow() { super.didMoveToWindow(); look() }
         private func look() { painter?.isVisible = isInFront && window != nil }
     }
+}
+
+public extension UIView {
+    /// 이 안에서 물방울이 그려지는 판. 화면이 옆으로 밀릴 때 물방울만 제자리에 두려는 앱의 틀이 쓴다.
+    var waterPane: UIView? { (self as? WaterCanvas.Sheet)?.pane ?? subviews.lazy.compactMap(\.waterPane).first }
 }
 #endif
 

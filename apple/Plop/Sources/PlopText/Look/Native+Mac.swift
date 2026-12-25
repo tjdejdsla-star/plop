@@ -10,6 +10,12 @@ typealias NativeImage = NSImage
 public nonisolated enum Native {
     public static let bodySize: CGFloat = 15
 
+    /// 글씨 크기를 1점의 몇 분의 1까지 가르나.
+    static let grain: CGFloat = 2
+
+    /// 긴 글의 둘레.
+    static func side(_ width: CGFloat) -> (across: CGFloat, top: CGFloat) { width > 480 ? (44, 44) : (28, 28) }
+
     @MainActor static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -20,6 +26,17 @@ public nonisolated enum Native {
 
     static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    }
+
+    /// 속이 빈 작은 동그라미.
+    static func ring(_ size: CGFloat, line: CGFloat, _ color: NSColor) -> NSImage {
+        NSImage(size: CGSize(width: size, height: size), flipped: false) { box in
+            let path = NSBezierPath(ovalIn: box.insetBy(dx: line / 2, dy: line / 2))
+            path.lineWidth = line
+            color.setStroke()
+            path.stroke()
+            return true
+        }
     }
 }
 

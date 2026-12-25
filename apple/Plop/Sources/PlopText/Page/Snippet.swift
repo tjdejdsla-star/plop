@@ -38,8 +38,8 @@ public struct Snippet: View {
             Cut(limit: limit.map { CGFloat($0) * setting.line }, hides: brief.hides) {
                 ForEach(brief.rows) { row in
                     FlatBlock(block: row.block, folding: folding)
-                        .layoutValue(key: Cut.Above.self, value: setting.em(row.above))
-                        .layoutValue(key: Cut.Line.self, value: row.block.isProse ? setting.line : 0)
+                        .layoutValue(key: Cut.Above.self, value: setting.points(row.above))
+                        .layoutValue(key: Cut.Line.self, value: setting.line(of: row.block))
                 }
                 if limit != nil {
                     More(Words.more, action: more)
@@ -58,7 +58,7 @@ nonisolated extension Writing {
     struct Brief {
         struct Row: Identifiable {
             let block: Block
-            let above: Double
+            let above: Gap
             var id: Int { block.id }
         }
         var rows: [Row] = []
@@ -72,9 +72,18 @@ nonisolated extension Writing {
         for block in blocks where block.under.map(open.contains) ?? true {
             if case .rule = block.body { continue }
             if let limit, out.rows.count > limit { out.hides = true; break }
-            out.rows.append(.init(block: block, above: out.rows.last.map { Rhythm.gap(from: $0.block, to: block) * 0.78 } ?? 0))
+            out.rows.append(.init(block: block, above: out.rows.last.map { Gap(from: $0.block, to: block) } ?? .none))
         }
         return out
+    }
+}
+
+private extension Setting {
+    /// 글줄의 높이. 글줄 사이에서 자를 수 없는 덩이는 0.
+    func line(of block: Block) -> CGFloat {
+        if case .heading(let h) = block.body, !h.folds { return headingLine(h.level) }
+        if case .item = block.body { return item }
+        return block.isProse ? line : 0
     }
 }
 
@@ -86,18 +95,19 @@ private struct FlatBlock: View {
     @Environment(\.errands) private var acts
 
     var body: some View {
-        let indent = CGFloat(block.quote) * setting.em(0.9)
+        let indent = CGFloat(block.quote) * QuoteBars.step
         Group {
             switch block.body {
             case .heading(let h) where !h.folds:
-                let face = setting.heading(max(h.level, 3))
-                Text(setting.attributed(h.text, face: face, tone: .ink, acts: acts)).line(setting.line, face)
-            case .paragraph(let t): words(t).padding(.leading, CGFloat(block.depth) * setting.em(ProseText.step))
+                let face = setting.heading(h.level)
+                Text(setting.attributed(h.text, face: face, tone: .ink, acts: acts)).line(setting.headingLine(h.level), face)
+            case .paragraph(let t): words(t).padding(.leading, CGFloat(block.depth) * setting.pt(ProseText.step))
             case .item(let mark, let t):
-                HStack(alignment: .top, spacing: setting.em(0.32)) {
-                    sign(mark).frame(width: CGFloat(block.depth) * setting.em(ProseText.step) - setting.em(0.32), alignment: .topTrailing)
-                    words(t, tone: mark == .check(true) ? .soft : .text)
+                HStack(alignment: .top, spacing: setting.pt(ProseText.space)) {
+                    sign(mark)
+                    words(t, tone: mark == .check(true) ? .soft : .text, line: setting.item)
                 }
+                .padding(.leading, CGFloat(block.depth - 1) * setting.pt(ProseText.step))
                 .accessibilityElement(children: .combine)
             default: Solid(block: block, folding: folding, hits: [], current: nil)
             }
@@ -115,26 +125,27 @@ private struct FlatBlock: View {
         }
     }
 
-    private func words(_ t: Inline, tone: Tone = .text) -> some View {
-        Text(setting.attributed(t, face: setting.text, tone: block.quote > 0 ? .soft : tone, acts: acts))
-            .line(setting.line, setting.text)
+    private func words(_ t: Inline, tone: Tone = .text, line: CGFloat? = nil) -> some View {
+        Text(setting.attributed(t, face: setting.text, tone: block.quote > 0 ? .faint : tone, acts: acts))
+            .line(line ?? setting.line, setting.text)
     }
 
     @ViewBuilder private func sign(_ mark: Block.Mark) -> some View {
         switch mark {
-        case .dot: glyph(block.depth > 1 ? "–" : "•")
-        case .number(let n): glyph("\(n).")
+        case .dot:
+            let ring = ProseText.ring(block.depth), size = setting.pt(ring.size)
+            Circle().strokeBorder(setting.look.faint, lineWidth: setting.pt(ring.line)).frame(width: size, height: size)
+                .padding(.top, (setting.item / 2 + setting.body * 0.36).rounded() - setting.pt(ring.lift) - size)
+        case .number(let n):
+            Text(verbatim: "\(n).").font(setting.count.font).foregroundStyle(setting.look.faint).lineLimit(1).fixedSize()
+                .line(setting.item, setting.count).frame(minWidth: setting.pt(ProseText.number), alignment: .leading)
         case .check(let done):
             Image(systemName: done ? "checkmark.square.fill" : "square")
                 .font(.system(size: setting.body * 0.94))
                 .foregroundStyle(done ? setting.look.soft : setting.look.faint)
-                .frame(height: setting.line)
+                .frame(minWidth: setting.pt(ProseText.number), minHeight: setting.item, maxHeight: setting.item, alignment: .leading)
                 .accessibilityLabel(done ? Words.done : Words.undone)
         }
-    }
-
-    private func glyph(_ s: String) -> some View {
-        Text(verbatim: s).font(setting.text.font).foregroundStyle(setting.look.soft).lineLimit(1).fixedSize().line(setting.line, setting.text)
     }
 }
 

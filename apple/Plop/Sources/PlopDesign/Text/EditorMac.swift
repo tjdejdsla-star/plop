@@ -37,6 +37,7 @@ struct EditorBox: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
         guard let view = scroll.documentView as? EditorView, let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        if setup.fills, let height = proposal.height, height.isFinite { return CGSize(width: width, height: height) }
         return CGSize(width: width, height: setup.clamp(view.textHeight(width: width, limit: setup.height(setup.lines.upperBound))))
     }
 }
@@ -109,7 +110,7 @@ final class EditorView: NSTextView {
     private var dressed: (size: CGFloat, enabled: Bool)?
 
     func dress(_ setup: EditorSetup) {
-        let size = setup.step.size * setup.factor
+        let size = setup.size
         guard dressed?.size != size || dressed?.enabled != setup.enabled else { return }
         dressed = (size, setup.enabled)
         drawsBackground = false

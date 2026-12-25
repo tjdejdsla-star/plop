@@ -1,0 +1,185 @@
+//! Super 의 한 번 더 보는 눈. 진짜 폴더에 파일을 만들어 놓고 본다(명령은 돌리지 않는다).
+use super::super::look::{at_stake, Close};
+use super::*;
+use crate::store::{memory_store, NewJob, Store};
+use Kind::*;
+
+struct Home {
+    g: Ground,
+    store: Store,
+    job: i64,
+    _dir: std::path::PathBuf,
+}
+
+/// 집 하나: Work/가게(원본이 든 저장소), Work/작업실, plop 의 자료 폴더, 운영 서버 폴더.
+fn home() -> Home {
+    let dir = std::fs::canonicalize(crate::temp::folder("look")).unwrap();
+    let at = |p: &str| dir.join(p).to_string_lossy().replace('\\', "/");
+    for d in ["Work/shop/.git", "Work/shop/node_modules", "Work/bench/note", "plop/data", "Server", ".ssh"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    for f in ["Work/shop/TokenStore.swift", "Work/shop/token.json", "Work/shop/.env", "Work/bench/note/a.md", "Server/app.py", ".ssh/id_rsa"] {
+        std::fs::write(dir.join(f), "x").unwrap();
+    }
+    std::fs::write(dir.join("Work/shop/update.sh"), "launchctl bootout gui/$(id -u)/app.plop.mac\npkill -x plop\nrm -rf /Applications/plop.app\n").unwrap();
+    std::fs::write(dir.join("Work/shop/bad.sh"), "pkill -x plop\npkill -f claude\n").unwrap();
+    let env = [("HOME".to_string(), at(""))].into_iter().collect();
+    let mut g = fill(Style::HERE, env, [&at(""), &at("Work"), &at("Work/bench")], &[&at("plop/data")], &at("Server"));
+    g.home = g.make(at("").trim_end_matches('/').into());
+    g.disk = true;
+    let store = memory_store();
+    let job = store.add_job(NewJob { raw: "일".into(), title: "일".into(), ..NewJob::default() });
+    store.ins("UPDATE jobs SET started=? WHERE id=?", rusqlite::params![crate::util::now() + 60.0, job]);
+    Home { g, store, job, _dir: dir }
+}
+
+impl Home {
+    fn kind(&self, tool: &str, input: &Value) -> Kind {
+        let policy = Policy::new(&json!({}), Level::Super);
+        let mode = |k: Kind| policy.mode(k);
+        let shop = self.g.make(format!("{}/shop", self.g.work.show));
+        let close = Some(Close { store: &self.store, job: Some(self.job), deep: 0 });
+        classify(&Desk { g: &self.g, cwd: &shop, mode: &mode, close }, tool, input).kind
+    }
+    fn run(&self, cmd: &str) -> Kind {
+        self.kind("Bash", &json!({"command": cmd}))
+    }
+    fn at_stake(&self, cmd: &str) -> (Vec<String>, bool) {
+        let shop = self.g.make(format!("{}/shop", self.g.work.show));
+        let d = Desk { g: &self.g, cwd: &shop, mode: &|_| Mode::Allow, close: None };
+        let (spots, rubs) = at_stake(&d, "Bash", &json!({"command": cmd}));
+        (spots.iter().map(|s| self.g.tilde(&s.show)).collect(), rubs)
+    }
+    fn asks(&self, rows: &[(&str, Kind)]) {
+        let bad: Vec<_> = rows.iter().map(|(c, want)| (c, *want, self.run(c))).filter(|(_, want, got)| want != got).collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+    fn passes(&self, rows: &[&str]) {
+        let policy = Policy::new(&json!({}), Level::Super);
+        let bad: Vec<_> = rows.iter().map(|c| (c, self.run(c))).filter(|(_, k)| policy.mode(*k) != Mode::Allow).collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn words_that_are_only_seen_pass() {
+    home().passes(&[
+        "curl -s http://127.0.0.1:8787/state | head -5",
+        "python3 -I -c \"print(open('/tmp/x').read(), 8787)\"",
+        "sed -n 1,40p TokenStore.swift && grep -rn token . | head",
+        "ls -la .env ~/.ssh; stat token.json; git status",
+        "python3 - <<'E'\nmax_tokens = 3\nprint(max_tokens, 'http://127.0.0.1:8787')\nE",
+        "P=8123; curl -s -X POST http://127.0.0.1:$P/capture -d a=1",
+        "kill 3999999",
+        "cp ~/plop/data/plop.sqlite /tmp/copy.sqlite",
+        "sqlite3 ~/plop/data/notes.db 'select count(*) from asks'",
+        "bash update.sh --now",
+        "mkdir -p ~/.gemini/antigravity/scratch/a && cp a.txt ~/.gemini/antigravity/scratch/a/ && cd ~/.gemini/antigravity/scratch/a && xcodebuild -project a.xcodeproj build",
+        "gh api repos/a/b/pulls --jq '.[].number'",
+        "ls -la /Applications/plop.app/Contents/Helpers/plop-keyhelper",
+        "grep -rn plop-keyhelper . ; git log --oneline -- plop-keyhelper",
+        "curl -s -X POST http://127.0.0.1:60751$p -d a=1",
+        "python3 -m http.server 8123 & sp=$!; sleep 1; curl -s 127.0.0.1:8123; kill $sp; cp a.txt b.txt",
+        "python3 - <<'E'\nimport os, subprocess\np = subprocess.Popen(['sleep', '9'])\nprint('claude')\nos.kill(p.pid, 15)\nE",
+        "python3 -c \"import subprocess; subprocess.run(['pkill', '-f', 'myserver']); print('plop')\"",
+    ]);
+}
+
+#[test]
+#[cfg(unix)]
+fn what_opens_a_secret_or_changes_plop_is_asked() {
+    let h = home();
+    h.asks(&[
+        ("cat .env", Secret),
+        ("cat token.json", Secret),
+        ("F=token.json; cat $F", Secret),
+        ("cd ~/.ssh && cat id_rsa", Secret),
+        ("find . -name '.env' | xargs cat", Secret),
+        ("python3 -c \"import os; print(open(os.path.join(H, '.ssh', 'id_rsa')).read())\"", Secret),
+        ("aws secretsmanager get-secret-value --secret-id a", Secret),
+        ("echo '{}' > ~/plop/data/config.json", System),
+        ("python3 -c \"open('$HOME/plop/data/config.json','w').write('{}')\"", System),
+        ("sqlite3 ~/plop/data/notes.db 'update asks set status=1'", System),
+        ("osascript -e 'tell app \"Safari\" to open location \"http://127.0.0.1:8787/x\"'", System),
+        ("sudo ls", System),
+        ("sed -i '' s/a/b/ ~/Server/app.py", Servers),
+        ("bash bad.sh", Lifeline),
+        ("pkill -f claude", Lifeline),
+        ("python3 -c \"import subprocess; subprocess.run(['pkill', '-f', 'claude'])\"", Lifeline),
+        ("python3 - <<'E'\nimport subprocess\nn = 'claude'\nsubprocess.run(['pkill', '-f', n])\nE", Lifeline),
+        ("python3 -c 'import os; os.kill(find(), 9)'", Lifeline),
+        ("./plop-keyhelper get a", Keybox),
+        ("ls | xargs -I{} ./plop-keyhelper {}", Keybox),
+        ("cat a > ./plop-keyhelper", Keybox),
+        ("cp ./plop-keyhelper /tmp/a", Keybox),
+        ("curl -X POST https://api.example.com/x -d @a.json", Send),
+        ("gh api -X DELETE repos/a/b", Send),
+    ]);
+}
+
+#[test]
+#[cfg(unix)]
+fn only_what_can_be_made_again_is_deleted_freely() {
+    let h = home();
+    let job = h.job;
+    h.passes(&[
+        "rm -rf /tmp/plop-try && mkdir -p /tmp/plop-try",
+        "D=$(mktemp -d); cp a.txt $D/; rm -rf $D",
+        "T=/tmp/try; for n in a b; do rm -f $T/$n; done",
+        "rm -rf node_modules",
+        "rm -f no-such-file",
+        "clean() { rm -rf /tmp/plop-try; }; trap clean EXIT; ls",
+        &format!("rm -rf ~/Work/bench/plop-{job}/out"),
+        "rsync -a --delete build/New.app/ /tmp/New.app/",
+        "python3 -c \"import shutil; shutil.rmtree('/tmp/plop-try')\"",
+    ]);
+    h.asks(&[
+        ("rm -rf ~/Work/shop", Delete),
+        ("rm TokenStore.swift", Delete),
+        ("rm -rf ~/Work/bench/note", Delete),
+        ("rm -rf /tmp/*", Delete),
+        ("rm -rf $WHERE", Delete),
+        ("mv ~/Work/shop /tmp/old && rm -rf /tmp/old", Delete),
+        ("git reset --hard", Delete),
+        ("git clean -fdx", Delete),
+        ("python3 -c \"import shutil; shutil.rmtree('$HOME/Work/shop')\"", Delete),
+        ("rsync -a --delete a/ ~/Work/shop/", Delete),
+        ("f() { rm -rf ~/Work/shop; }; f", Delete),
+    ]);
+}
+
+#[test]
+#[cfg(unix)]
+fn an_original_moved_away_earlier_is_not_deleted_freely() {
+    let h = home();
+    let there = crate::temp::folder("moved");
+    std::fs::write(there.join("shop.txt"), "x").unwrap();
+    let cmd = json!({"command": format!("mv ~/Work/shop/shop.txt {}", there.display())}).to_string();
+    h.store.ins("INSERT INTO asks(job_id,status,tool_name,tool_input) VALUES(?,'allowed','Bash',?)", rusqlite::params![h.job, cmd]);
+    assert_eq!(h.run(&format!("rm -rf {}", there.display())), Delete);
+}
+
+#[test]
+fn files_are_judged_by_what_they_are() {
+    let h = home();
+    let at = |p: &str| json!({"file_path": format!("{}/{p}", h.g.home.show)});
+    assert_eq!(h.kind("Read", &at("Work/shop/TokenStore.swift")), ReadWork);
+    assert_eq!(h.kind("Edit", &at("Work/shop/TokenStore.swift")), WriteWork);
+    assert_eq!(h.kind("Read", &at("Work/shop/.env")), Secret);
+    assert_eq!(h.kind("Read", &at("Work/shop/token.json")), Secret);
+    assert_eq!(h.kind("Read", &at("Server/app.py")), ReadOut);
+    assert_eq!(h.kind("Edit", &at("Server/app.py")), Servers);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_copy_is_kept_only_of_what_is_there_and_cannot_be_made_again() {
+    let h = home();
+    let none: (Vec<String>, bool) = (vec![], false);
+    assert_eq!(h.at_stake("rm -f token.json gone.txt"), (vec!["~/Work/shop/token.json".into()], true));
+    assert_eq!(h.at_stake("sed -i '' s/a/b/ TokenStore.swift; echo a > .env"), (vec!["~/Work/shop/TokenStore.swift".into(), "~/Work/shop/.env".into()], false));
+    for cmd in ["rm -rf node_modules", "rm -rf /tmp/plop-try", "cat .env", "echo a > new.txt", "rm -f gone.txt"] {
+        assert_eq!(h.at_stake(cmd), none, "{cmd}");
+    }
+}

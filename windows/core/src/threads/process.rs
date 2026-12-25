@@ -3,7 +3,7 @@ use super::rounds::{family_runs, spent_sec};
 use super::show::{self, base_name, file_word};
 use super::text::{duration, overlap, rx};
 use crate::models;
-use crate::result::plain::md_plain;
+use crate::result::{plain::md_plain, story};
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Map, Value};
@@ -30,8 +30,20 @@ rx!(MACHINE, r"(?i)^(처리함|처리했음|완료|끝|done|ok)\b.*$|^\S{1,8}\s*
 rx!(NONE, r"^(없음|없어요|없습니다)");
 rx!(END, r"[요다죠까음함됨임][.!?](?:\s|$)|[.!?]\s");
 
-fn clean(s: &str) -> String {
+pub fn clean(s: &str) -> String {
     one_line(&MARKS.replace_all(&one_line(s), ""))
+}
+
+/// 단계에서 한 말이 아니라 plop 이 남긴 안내.
+pub fn noise(t: &str) -> bool {
+    INTAKE.is_match(t) || NOISE.is_match(t)
+}
+
+/// 일한 AI 가 적은 목표.
+pub fn goal(j: &Row) -> Option<String> {
+    let notes = j.json("notes");
+    let said = notes.as_array()?.iter().map(|n| one_line(st(&n["t"]))).find(|t| GOAL.is_match(t))?;
+    Some(clean(&GOAL.replace(&said, ""))).filter(|g| !g.is_empty())
 }
 
 pub fn sentences(s: &str) -> Vec<String> {
@@ -206,9 +218,7 @@ fn say_of<'a>(items: impl Iterator<Item = &'a str>) -> String {
 fn plan_phase(j: &Row, plan: &[Value], details: &[Value]) -> Option<Value> {
     let names: Vec<String> = plan.iter().map(|p| one_line(st(&p["t"]))).filter(|t| !t.is_empty()).collect();
     let (first, last) = (names.first()?, names.last()?);
-    let notes = j.json("notes");
-    let goal = notes.as_array().into_iter().flatten().map(|n| one_line(st(&n["t"]))).find(|t| GOAL.is_match(t)).map(|t| clean(&GOAL.replace(&t, "")));
-    let mut desc = goal.filter(|g| !g.is_empty()).map(|g| whole(&format!("목표를 이렇게 잡았어요: {g}"), HEAD_MAX)).unwrap_or_default();
+    let mut desc = goal(j).map(|g| whole(&format!("목표를 이렇게 잡았어요: {g}"), HEAD_MAX)).unwrap_or_default();
     if desc.is_empty() {
         desc = match names.len() {
             1 => format!("{first} 한 단계로 하기로 했어요."),
@@ -238,6 +248,12 @@ pub fn used(s: &Store, j: &Row, since: f64, until: f64) -> Value {
     let (tin, tout) = (sum(&["input_tokens", "cache_write"]), sum(&["output_tokens"]));
     if tin + tout > 0 {
         out.extend([("tokens".to_string(), json!(tin + tout)), ("tokens_in".into(), json!(tin)), ("tokens_out".into(), json!(tout))]);
+    }
+    let cost = runs.iter().filter(|r| ["", "claude"].contains(&r.s("engine"))).map(|r| r.f("cost")).sum();
+    for kind in ["five", "week"] {
+        if let Some(pct) = crate::usage::limits::share(s, kind, cost) {
+            out.insert(kind.into(), json!(pct));
+        }
     }
     let who = workers(&runs, &j.json("pick"));
     if !who.is_empty() {
@@ -276,7 +292,14 @@ pub fn process(s: &Store, j: &Row, rep: &Value, since: f64, until: f64) -> Value
     let plan = s.job_public(j)["plan"].as_array().cloned().unwrap_or_default();
     let details = s.job_step_details(j, &plan).0;
     let (mut phases, mut at) = phases(&plan, &details, &head_of(rep, j.s("summary")), st(&rep["said"]));
-    if let Some(p) = plan_phase(j, &plan, &details) {
+    let (told, lines) = story::of(s, j, phases.len()).unwrap_or_default();
+    for (ph, line) in phases.iter_mut().zip(lines).filter(|(_, line)| !line.is_empty()) {
+        ph["desc"] = json!(line);
+    }
+    if let Some(mut p) = plan_phase(j, &plan, &details) {
+        if !told.is_empty() {
+            p["desc"] = json!(told);
+        }
         phases.insert(0, p);
         at = at.map(|i| i + 1);
     }

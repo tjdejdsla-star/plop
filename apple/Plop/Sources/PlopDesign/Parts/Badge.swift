@@ -53,32 +53,41 @@ public struct ProgressRing: View {
     }
 }
 
-/// 일의 단계. 끝난 칸은 짙고, 하는 칸은 반쯤, 남은 칸은 옅다.
+/// 일의 단계. 끝난 칸은 짙고, 하는 칸은 반만 차서 숨 쉬고(물어보느라 섰으면 가만히), 남은 칸은 옅다.
 public struct Steps: View {
     private let done: Int
     private let total: Int
-    private let running: Bool
+    private let now: Now
+    private let height: CGFloat
 
-    public init(done: Int, of total: Int, running: Bool = false) {
+    /// 하는 칸의 모습.
+    public enum Now: Sendable { case none, still, moving }
+
+    public init(done: Int, of total: Int, now: Now = .none, height: CGFloat = 3) {
         self.done = done
         self.total = total
-        self.running = running
+        self.now = now
+        self.height = height
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: height) {
             ForEach(0..<max(total, 1), id: \.self) { index in
-                Capsule().fill(tone(index))
+                Capsule().fill(index < done ? Tone.strong : Tone.deep).overlay { if index == done, now != .none { half } }
             }
         }
-        .frame(height: 3)
+        .frame(height: height)
         .animation(Move.small, value: done)
         .accessibilityElement()
         .accessibilityLabel(String(localized: "\(total)단계 가운데 \(done)단계 끝남", bundle: .module))
     }
 
-    private func tone(_ index: Int) -> Color {
-        if index < done { return Tone.strong }
-        return running && index == done ? Tone.trace : Tone.line
+    private var half: some View {
+        GeometryReader { space in
+            Group {
+                if now == .moving { LoopMark(.breath(radius: height / 2, color: Shade.strong)) } else { Capsule().fill(Tone.strong) }
+            }
+            .frame(width: space.size.width / 2, height: height)
+        }
     }
 }

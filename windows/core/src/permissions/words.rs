@@ -16,7 +16,7 @@ pub static SECRET: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 /// 띄어쓰기가 든 덩어리(코드, SQL)는 비밀 "파일" 을 가리킬 때만 친다.
-static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
+pub static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
     re(&format!(
         r"(?i)[\w.~/:-]*(?:secret|credential|token|passw(?:or)?d|oauth)[\w.-]*\.(?:json|txt|env|key|pem|plist|ya?ml|ini|cfg|conf|db|sqlite)\b|(?:^|[^\w$])\.env\b|telegram\.json|(?:/|~)[\w./-]*\.(?:key|pem|p8|p12)\b|id_rsa|id_ed25519|/\.ssh\b|\.netrc|/\.aws\b|\.gnupg|\.cloudflared|keychain|find-(?:generic|internet)-password|access-token\.txt|{COMMON}|{PLACES}"
     ))

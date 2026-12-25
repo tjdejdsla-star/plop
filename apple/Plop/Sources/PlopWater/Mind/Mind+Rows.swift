@@ -23,15 +23,18 @@ nonisolated extension Mind {
         }
     }
 
-    /// 지금 하고 있는 일들. 새로 생긴 줄에는 방울을 보내고, 빠진 줄의 방울은 돌아온다.
-    mutating func working(_ ids: [Int]) {
-        let new = ids.filter { !rows.wanted.contains($0) }, done = rows.wanted.subtracting(ids)
-        rows.wanted = Set(ids)
-        guard isHere, !ids.isEmpty || !done.isEmpty else { rows.settle(); return }
+    /// 지금 놓인 줄들. new 에는 방울을 보내고 done 의 방울은 돌아온다. 따로 말하지 않으면 새로 생긴 줄과 빠진 줄이 모두 그렇다.
+    mutating func working(_ ids: [Int], new: Set<Int>? = nil, done: Set<Int>? = nil) {
+        let all = Set(ids), old = rows.wanted, new = ids.filter { new?.contains($0) ?? !old.contains($0) }, done = done ?? old.subtracting(all)
+        rows.wanted = all
+        guard isHere else { rows.settle(); return }
         if rows.coming.isEmpty { rows.since = time }
-        rows.coming.append(contentsOf: new)
-        rows.coming.removeAll(where: done.contains)
+        rows.coming.append(contentsOf: new.filter { !rows.coming.contains($0) })
+        rows.coming.removeAll { !all.contains($0) }
         rows.going.append(contentsOf: done.filter(rows.seated.contains).sorted())
+        // 맡기거나 끝나서가 아니라 그저 드나든 줄(펼친 묶음의 안쪽)의 방울은 줄과 함께 드나든다
+        rows.seated.formUnion(all.subtracting(rows.coming).subtracting(rows.splitting))
+        rows.seated.formIntersection(all.union(rows.going))
     }
 
     mutating func tendRows() {
@@ -43,6 +46,12 @@ nonisolated extension Mind {
     /// 줄의 자리가 모두 정해지고 몸이 온전해지면 나눈다. 여섯이 넘으면 나머지는 바로 앉는다.
     private mutating func split() {
         let waited = time - rows.since, isPlaced = rows.coming.allSatisfy { rows.places[$0] != nil }
+        // 오래 갈라져 나올 틈이 없으면 줄이 방울 없이 남지 않게 바로 앉힌다
+        if waited > 7 {
+            rows.seated.formUnion(rows.coming)
+            rows.coming.removeAll()
+            return
+        }
         guard isPlaced || waited > 0.4, letters == nil, water.act?.gesture.situation != .sending, isWhole(since: rows.since) else { return }
         let going = rows.coming.filter { rows.places[$0] != nil }.prefix(6), count = going.count
         rows.seated.formUnion(rows.coming.filter { !going.contains($0) })

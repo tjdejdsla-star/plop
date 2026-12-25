@@ -30,13 +30,13 @@ public struct Field: View {
             HStack(spacing: Space.small) {
                 if let icon { Glyph(icon, pick(13, 16)).foregroundStyle(Tone.faint) }
                 input
-                if !text.isEmpty, icon == .search { clear }
+                if !text.isEmpty, isSearch { ClearButton($text) }
             }
             .padding(.horizontal, pick(10, 14))
-            .frame(minHeight: pick(32, 46))
-            .background(Tone.card, in: shape)
-            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)).opacity(typing ? 0 : 1) }
-            .focusRing(typing, shape)
+            .frame(minHeight: pick(32, isSearch ? 44 : 46))
+            .background(isSearch ? Tone.fill : Tone.card, in: shape)
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: 1).opacity((typing && isMac) || isSearch ? 0 : 1) }
+            .focusRing(typing && !isSearch, shape)
             .contentShape(shape)
             .onTapGesture { typing = true }
             if let problem { Hint(problem) }
@@ -64,14 +64,24 @@ public struct Field: View {
         .onSubmit(done)
     }
 
-    private var prompt: Text { Text(hint).foregroundStyle(Tone.trace) }
+    private var prompt: Text { Text(hint).foregroundStyle(Tone.hint) }
 
-    private var clear: some View {
+    /// 찾는 칸은 테두리 없이 회색 자리로 둔다.
+    private var isSearch: Bool { icon == .search }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: pick(10, 14), style: .continuous) }
+}
+
+/// 찾는 칸의 글을 한 번에 지운다.
+struct ClearButton: View {
+    @Binding private var text: String
+
+    init(_ text: Binding<String>) { _text = text }
+
+    var body: some View {
         Button { text = "" } label: {
-            Glyph(.close, pick(8, 9), .bold)
-                .foregroundStyle(Tone.muted)
-                .frame(width: pick(16, 20), height: pick(16, 20))
-                .background(Tone.chosen, in: Circle())
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: pick(14, 17), weight: pick(.medium, .regular)))
+                .foregroundStyle(pick(Tone.muted, Tone.trace))
                 // Mac 에서는 모양만 넓혀서는 눌리지 않는다. 자리를 넓혀 두고 바깥에서 되돌린다
                 .padding(10)
                 .contentShape(Rectangle())
@@ -80,16 +90,14 @@ public struct Field: View {
         .padding(-10)
         .accessibilityLabel(String(localized: "지우기", bundle: .module))
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: pick(10, 14), style: .continuous) }
 }
 
 public extension View {
-    /// 글을 쓰거나 글쇠로 고르는 자리의 테두리. 무채색이고 크기를 바꾸지 않는다.
+    /// 글을 쓰거나 글쇠로 고르는 자리의 테두리. 무채색이고 크기를 바꾸지 않는다. 글쇠로 옮겨 다니는 Mac 에만 보인다.
     func focusRing<S: InsettableShape>(_ on: Bool, _ shape: S) -> some View {
         overlay {
             shape.inset(by: -1.5).stroke(Tone.strong.opacity(0.5), lineWidth: 1.5)
-                .opacity(on ? 1 : 0)
+                .opacity(on && isMac ? 1 : 0)
                 .animation(Move.small, value: on)
                 .allowsHitTesting(false)
         }

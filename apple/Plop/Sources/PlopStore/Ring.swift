@@ -21,6 +21,8 @@ public nonisolated struct Ring: Readable {
     public var plain: String?
     /// 답을 기다리는 말.
     public var isWaiting: Bool
+    /// 어떤 말인가("alert", "report", "ask", …).
+    public var said: String?
     /// 이번만이 따로 없는 물음.
     public var isTwo: Bool
     /// 컴퓨터 앞에서 직접 해야 하는 일.
@@ -58,6 +60,7 @@ public nonisolated struct Ring: Readable {
         open = extra["open"].text
         plain = extra["say"].line
         isWaiting = extra["waiting"].on
+        self.said = kind == .news ? extra["kind"].text : nil
         isTwo = extra["two"].on
         isHere = extra["mac"].on
         needsLook = extra["kind"].text.map(Self.looked.contains) ?? false

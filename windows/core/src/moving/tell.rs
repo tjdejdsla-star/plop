@@ -74,7 +74,8 @@ impl Report {
         );
     }
 
-    pub fn left(&mut self, old: &Old, seen: &Seen, set: &Settings, book: &Ledger) {
+    /// phones 는 폰도 함께 옮겼는가.
+    pub fn left(&mut self, old: &Old, seen: &Seen, set: &Settings, book: &Ledger, phones: bool) {
         let list = &mut self.left;
         let known = |t: &String| names().any(|n| n == t) || ["kv", "held", "held_batch"].contains(&t.as_str());
         let lost: Vec<String> = old.tables().into_iter().filter(|t| !known(t)).collect();
@@ -83,10 +84,14 @@ impl Report {
             ("맡아 둔 말", waiting(old), "옛 plop 이 맡아 두었다가 보낼 말이에요. 두 번 보내지 않게 두고 왔어요. 옛 plop 을 끈다면 여기서 다시 보내 주세요."),
             (
                 "이어 둔 폰",
-                link::adopt::phones(&old.dir),
+                if phones { vec![] } else { link::adopt::phones(&old.dir) },
                 "폰은 아직 옛 plop 에 이어져 있어요. 옮기는 것은 따로 골라요. 옛 plop 을 끈 뒤에 하면 다시 짝짓지 않아도 돼요.",
             ),
-            ("옛 plop 의 목록에서 받은 확장", packs::left(old), "쓰던 것은 새 plop 의 확장에서 다시 받아 주세요. 옛것은 bundle 폴더에 그대로 있어요."),
+            (
+                "무엇인지 모르는 꾸러미",
+                packs::left(old),
+                "옛 plop 의 목록에 없는 것이에요. 쓰던 것이면 새 plop 의 확장에서 다시 받아 주세요. 옛것은 bundle 폴더에 그대로 있어요.",
+            ),
             ("새 plop 에 자리가 없는 기록", lost, "옛 기록에만 있는 표예요."),
             ("설정 칸", set.left.clone(), "새 plop 이 읽지 않는 칸이에요."),
             ("여기서 고친 파일", book.kept.clone(), "새 plop 에서 고친 것이라 옛것으로 덮지 않았어요."),

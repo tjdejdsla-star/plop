@@ -77,3 +77,18 @@ fn putting_it_off_leaves_a_button_and_does_not_ask_again_while_fixing() {
     assert!(card(&d, id).is_none(), "이어서 고치는 동안에는 카드를 띄우지 않는다");
     assert_eq!(button(&d, id).as_deref(), Some("서버에 반영"));
 }
+
+#[test]
+fn ending_without_shipping_leaves_no_button() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude", |_, _, _| done(LEFT));
+    let id = d.add("로그인 고치기");
+    d.start();
+    d.until(id, "done");
+    let a = d.app.store.wait_for(5.0, || card(&d, id)).unwrap();
+    let skip = || d.ask("POST", "/guard/skip", json!({"ref": format!("ask:{}", a.i("id"))})).0;
+    assert_eq!(skip(), 200);
+    assert!(card(&d, id).is_none() && button(&d, id).is_none());
+    assert_eq!((skip(), d.ask("POST", "/guard/skip", json!({"ref": "mine:m1"})).0), (409, 404));
+}

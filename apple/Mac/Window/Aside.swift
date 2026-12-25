@@ -10,8 +10,9 @@ import SwiftUI
     }
 
     struct Look: Equatable {
-        /// 내가 고른 갈래. nil 이면 볼 것이 있을 때만 스스로 열린다.
-        var part: Part?
+        var part = Part.preview
+        /// 붙잡아 둔 결과. nil 이면 늘 마지막 것이다.
+        var job: Int?
         /// 그 위에 연 것들.
         var stack: [Place] = []
         var terminal: String?
@@ -24,11 +25,13 @@ import SwiftUI
         let show: Show?
     }
 
-    /// 볼 것이 생기면 스스로 열리나. 닫으면 꺼지고 다시 열면 켜진다.
-    var isOn: Bool
-    /// 지금 보고 있는 스레드의 것. 결과가 새로 오면 바뀐다.
+    /// 스레드와 방의 옆에 펴 두나. 닫으면 다시 열 때까지 어느 스레드에서도 닫혀 있다.
+    private(set) var isOn: Bool
+    /// 지금 살펴보는 스레드의 것. 결과가 새로 오면 바뀐다.
     var latest: Latest?
     private var looks: [Int: Look] = [:]
+    /// 방에서 살펴보려고 고른 스레드.
+    private var picked: [String: Int] = [:]
     /// 스레드가 아닌 화면 옆에 연 것들.
     private var loose: [Place] = []
 
@@ -39,14 +42,16 @@ import SwiftUI
         return looks[thread] ?? Look()
     }
 
-    /// 그 스레드에서 지금 보일 갈래. 고른 것이 없으면 볼 것이 있을 때의 미리보기.
-    func part(_ thread: Int?, isWide: Bool) -> Part? {
-        guard let thread else { return nil }
-        if let part = look(thread).part { return part }
-        return isOn && isWide && latest?.thread == thread && latest?.show != nil ? .preview : nil
+    func unfold() { isOn = true }
+    func fold() { (isOn, loose) = (false, []) }
+
+    /// 방에서 살펴볼 스레드. 고른 것이 없거나 사라졌으면 결과가 있는 첫 줄.
+    func subject(in room: String, _ rows: [Bench]) -> Int? {
+        if let id = picked[room], rows.contains(where: { $0.id == id }) { return id }
+        return rows.first { $0.job != nil }?.id ?? rows.first?.id
     }
 
-    func isShown(_ thread: Int?, isWide: Bool) -> Bool { part(thread, isWide: isWide) != nil || !look(thread).stack.isEmpty }
+    func pick(_ thread: Int, in room: String) { (picked[room], loose) = (thread, []) }
 
     /// `isDeeper` 면 칸 안에서 더 들어간 것이라 뒤로 돌아올 수 있다. 바깥에서 부른 것은 앞의 것을 바꾼다.
     func open(_ place: Place, _ thread: Int?, isDeeper: Bool) {
@@ -69,21 +74,23 @@ import SwiftUI
 
     func pick(_ part: Part, _ thread: Int) {
         var look = look(thread)
-        (look.part, look.stack) = (part, [])
+        (look.part, look.stack, loose) = (part, [], [])
         looks[thread] = look
-        isOn = true
+    }
+
+    /// 마지막 것 말고 이 결과를 본다. nil 이면 다시 마지막 것을 따른다.
+    func hold(_ job: Int?, _ thread: Int) {
+        var look = look(thread)
+        (look.job, look.stack, loose) = (job, [], [])
+        looks[thread] = look
     }
 
     func back(_ thread: Int?) {
         if let thread { looks[thread]?.stack.removeLast() } else if !loose.isEmpty { loose.removeLast() }
     }
 
-    /// 닫아 두면 볼 것이 생겨도 스스로 열리지 않는다.
-    func close(_ thread: Int?) {
-        guard let thread else { return loose = [] }
-        looks[thread] = Look(terminal: look(thread).terminal)
-        isOn = false
-    }
+    /// 하던 일이 바뀌면 그 옆에 연 것도 치운다.
+    func clear() { loose = [] }
 
     /// 갈래에 이미 있는 것이면 위에 또 열지 않는다.
     private func part(for place: Place, _ thread: Int) -> Part? {

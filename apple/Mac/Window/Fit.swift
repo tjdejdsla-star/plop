@@ -1,45 +1,45 @@
 import PlopDesign
 import SwiftUI
 
-/// 창의 너비에 무엇을 나란히 놓을지. 모자라면 목록부터 숨기고, 그래도 모자라면 살펴보기가 하던 일을 덮는다.
+/// 창의 너비에 무엇을 나란히 놓고 저마다 얼마를 줄지. 모자라면 목록부터 숨기고, 더 모자라면 살펴보기는 창으로 띄운다.
 struct Fit: Equatable {
-    static let gap: CGFloat = 7
-    private static let main: CGFloat = 420, side: CGFloat = 320
-    /// 이보다 넓어야 살펴보기가 스스로 열린다.
-    static let wide: CGFloat = 1120
+    static let gap = DeskGrip.gap
+    /// 칸들의 오른쪽, 창의 끝까지.
+    static let edge: CGFloat = 9
+    /// 이보다 좁으면 목록과 살펴보기 가운데 하나만 편다.
+    static let narrow: CGFloat = 1120
+    /// 이보다 좁으면 살펴보기를 나란히 놓을 수 없다.
+    static let tight: CGFloat = 854
+    static let usualList: CGFloat = 280, usualShare = 0.5
+    /// 살펴보기가 없어도 이만큼은 있어야 목록을 함께 둔다.
+    private static let listLeast: CGFloat = 935
 
     let hasList: Bool
-    let hasMain: Bool
     let hasSide: Bool
-    /// 자리가 모자라 숨은 목록이 있다.
-    let isTight: Bool
-    /// 목록, 하던 일, 살펴보기가 나눠 쓸 너비.
+    let list: CGFloat
+    let main: CGFloat
+    let side: CGFloat
+    /// 목록을 뺀 자리. 살펴보기는 이것의 몫(share)으로 기억한다.
     let room: CGFloat
-    private let listMin: CGFloat
 
-    init(_ studio: Studio, side: Bool) {
-        let scene = studio.scene
-        room = max(320, studio.width - (studio.isSolo ? Self.gap : Extent.rail) - Self.gap)
-        listMin = scene.list == .turns ? 300 : 224
-        guard scene.main != nil else {
-            (hasList, hasMain, hasSide, isTight) = (true, false, false, false)
-            return
+    /// list 와 share 는 끌어서 정한 너비.
+    init(_ studio: Studio, list saved: CGFloat = Self.usualList, share: Double = Self.usualShare) {
+        let width = studio.width, isTight = width < Self.tight, scene = studio.scene, aside = studio.aside
+        let hasStack = !aside.look(studio.thread).stack.isEmpty
+        let isWanted = studio.isAtDesk ? aside.isOn : hasStack
+        hasSide = !isTight && (studio.thread != nil || studio.room != nil || hasStack) && !studio.isQuiet && !studio.isListFirst && isWanted
+        if scene.list == nil {
+            hasList = false
+        } else if studio.isAtDesk || hasSide {
+            hasList = !studio.isQuiet && (width < Self.narrow ? studio.isListFirst || width >= Self.listLeast && !hasSide && studio.isListOn : studio.isListOn)
+        } else {
+            hasList = true
         }
-        hasSide = side
-        hasMain = !side || room >= Self.main + Self.side
-        let taken = (hasMain ? Self.main : 0) + (side ? Self.side : 0)
-        let fits = room >= listMin + taken
-        hasList = scene.list != nil && studio.isListOn && fits
-        isTight = scene.list != nil && !fits
-    }
-
-    /// 끌어서 넓힐 수 있는 만큼. 하던 일의 자리는 늘 남긴다.
-    var list: ClosedRange<CGFloat> {
-        listMin...max(listMin, min(listMin + 190, room - (hasMain ? Self.main : 0) - (hasSide ? Self.side : 0)))
-    }
-
-    func side(beside list: CGFloat) -> ClosedRange<CGFloat> {
-        let used = hasList ? min(max(list, self.list.lowerBound), self.list.upperBound) : 0
-        return Self.side...max(Self.side, min(900, room - used - Self.main))
+        let rail = studio.isSolo ? Self.gap : Extent.rail
+        let most = width - rail - (hasSide ? 798 : 470)
+        list = min(410, max(224, min(saved, most)))
+        room = max(300, width - rail - (hasList ? list + Self.gap : 0) - Self.edge)
+        side = hasSide ? max(330, min(room * share, room - 445)) : 0
+        main = room - (hasSide ? side + Self.gap : 0)
     }
 }

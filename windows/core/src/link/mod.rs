@@ -33,7 +33,7 @@ use home::Home;
 use noise::Raw;
 use pair::Ticket;
 use parking_lot::Mutex;
-pub(crate) use request::{GIVE, TAKE};
+pub(crate) use request::{closed, GIVE, TAKE};
 use session::Line;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};

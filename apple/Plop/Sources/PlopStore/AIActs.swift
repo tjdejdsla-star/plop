@@ -4,18 +4,19 @@ import PlopData
 extension Plop {
     // MARK: 쓸 AI
 
-    /// 이 AI 를(계정이 여럿이면 함께) 쓰거나 쓰지 않는다. 켜면 일하는 차례의 맨 뒤에 선다.
+    /// 이 AI 를(계정이 여럿이면 함께) 쓰거나 쓰지 않는다. 켜면 모든 차례의 맨 뒤에 선다.
     public func set(engines ids: [String], on: Bool) {
         guard let first = ids.first, var roles = settings.engines.value?.roles else { return }
-        if on {
-            guard !roles[.work, default: []].contains(where: { ids.contains($0.engine) }) else { return }
-            roles[.work, default: []].append(Engines.Seat(engine: first))
-        } else {
-            for role in roles.keys { roles[role]?.removeAll { ids.contains($0.engine) } }
-            // 혼자 맡던 역할이 비지 않게 남은 AI 가 이어받는다. 남은 AI 가 없으면 본체가 까닭을 말한다
-            let left = [Engines.Role.work, .talk, .plan].lazy.compactMap { roles[$0]?.first?.engine }.first
-            for role in roles.keys where roles[role]?.isEmpty ?? true { roles[role] = left.map { [Engines.Seat(engine: $0)] } }
+        let was = roles
+        for role in Engines.Role.allCases {
+            if !on {
+                roles[role, default: []].removeAll { ids.contains($0.engine) }
+                if roles[role, default: []].isEmpty { return _ = tell(say("역할마다 AI 가 하나는 있어야 해요")) }
+            } else if !roles[role, default: []].contains(where: { ids.contains($0.engine) }) {
+                roles[role, default: []].append(Engines.Seat(engine: first))
+            }
         }
+        guard roles != was else { return }
         act(API.set(roles: roles), settings.engines.cover { $0.roles = roles })
     }
 
@@ -53,38 +54,48 @@ extension Plop {
 
     // MARK: 계정
 
-    /// 이 계정으로 바꾸거나, 로그인 창을 열거나, 목록에서 뺀다.
-    public func press(account: Account, _ act: API.AccountAct) async {
-        let cover = settings.accounts.cover { rows in
+    /// 이 계정으로 바꾸거나, 로그인 창을 열거나, 목록에서 뺀다. 되었든 안 되었든 할 말이 온다.
+    public func press(account: Account, _ act: API.AccountAct) async -> String {
+        let cover = settings.accounts.cover { book in
             switch act {
-            case .select: for i in rows.indices where rows[i].ai == account.ai { rows[i].isChosen = rows[i].id == account.id }
-            case .remove: rows.removeAll { $0.id == account.id }
+            case .select: for i in book.ai.indices where book.ai[i].ai == account.ai { book.ai[i].isChosen = book.ai[i].id == account.id }
+            case .remove: book.ai.removeAll { $0.id == account.id }
             case .login: break
             }
         }
-        settle(await get(API.account(account.id, act)), cover)
+        defer { settings.engines.touch() }
+        do throws(Fault) {
+            let said = try await wire.ask(API.account(account.id, act))
+            cover(true)
+            return said.isEmpty ? say("저장했어요.") : said
+        } catch {
+            cover(false)
+            return error.line
+        }
     }
 
-    /// 열쇠를 주면 로그인 대신 그것으로 쓴다. 더했으면 참.
-    public func add(account name: String, of ai: AI, key: String? = nil) async -> Bool {
-        let said = await get(API.add(account: name, of: ai, key: key))
-        settle(said, settings.accounts.cover { _ in })
-        return said != nil
-    }
-
-    private func settle(_ said: String?, _ cover: Cover) {
-        cover(said != nil)
-        settings.engines.touch()
-        if let said, !said.isEmpty { tell(said) }
+    /// 열쇠를 주면 로그인 대신 그것으로 쓴다. 안 되면 그 까닭.
+    public func add(account name: String, of ai: AI, key: String? = nil) async -> String? {
+        let cover = settings.accounts.cover { _ in }
+        do throws(Fault) {
+            let said = try await wire.ask(API.add(account: name, of: ai, key: key))
+            cover(true)
+            settings.engines.touch()
+            if !said.isEmpty { tell(said) }
+            return nil
+        } catch {
+            cover(false)
+            return error.line
+        }
     }
 
     /// Claude 의 계정들이 이어받는 차례.
     public func order(accounts ids: [String]) {
         act(
             API.order(accounts: ids),
-            settings.accounts.cover { rows in
+            settings.accounts.cover { book in
                 let place = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-                rows.sort { (place[$0.id] ?? 99) < (place[$1.id] ?? 99) }
+                book.ai.sort { (place[$0.id] ?? 99) < (place[$1.id] ?? 99) }
             }, settings.engines.cover { _ in })
     }
 
@@ -107,5 +118,6 @@ extension Plop {
     }
 
     /// 이 Mac 의 권한을 켜는 자리를 연다.
-    public func open(access door: Access.Door) { act(API.open(access: door), settings.access.cover { _ in }) }
+    @discardableResult
+    public func open(access door: Access.Door) -> Task<Bool, Never> { act(API.open(access: door), settings.access.cover { _ in }) }
 }

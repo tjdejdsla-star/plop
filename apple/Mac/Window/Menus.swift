@@ -18,12 +18,14 @@ struct Menus: Commands {
         CommandGroup(replacing: .newItem) { DeedButtons(group: .file, hands: hands, show: show) }
         CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .sidebar) { DeedButtons(group: .look, hands: hands, show: show) }
-        CommandMenu(DeedGroup.go.title) { DeedButtons(group: .go, hands: hands, show: show) }
         CommandMenu(DeedGroup.thread.title) {
             DeedButtons(group: .thread, hands: hands, show: show)
             if !studio.isSolo { TabButtons(studio: studio, faces: hands.shown) }
         }
-        CommandGroup(replacing: .help) { DeedButton(deed: .help, hands: Hands(main, computers.plop), show: show) }
+        CommandGroup(replacing: .help) {
+            DeedButton(deed: .help, hands: Hands(main, computers.plop), show: show)
+            DeedButton(deed: .keys, hands: Hands(main, computers.plop), show: show)
+        }
     }
 
     /// 창이 닫혀 있을 때 메뉴에서 고르면 먼저 창을 연다.
@@ -59,7 +61,7 @@ private struct DeedButton: View {
     }
 }
 
-/// 열어 둔 탭들. ⌘9 는 몇 개를 열어 두었든 마지막 탭이다.
+/// 열어 둔 탭들. ⌥⌘9 는 몇 개를 열어 두었든 마지막 탭이다.
 private struct TabButtons: View {
     let studio: Studio
     let faces: [TabFace]
@@ -68,7 +70,7 @@ private struct TabButtons: View {
         if !faces.isEmpty { Divider() }
         ForEach(faces.indices, id: \.self) { i in
             Button(faces[i].title) { studio.go(.thread(faces[i].id)) }
-                .keyboardShortcut(key(i).map { KeyboardShortcut($0) })
+                .keyboardShortcut(key(i).map { KeyboardShortcut($0, modifiers: [.option, .command]) })
         }
     }
 
@@ -89,6 +91,7 @@ extension Menus {
         bar.addItem(withTitle: "plop", action: nil, keyEquivalent: "").submenu = NSHostingMenu(rootView: Group {
             DeedButton(deed: .settings, hands: hands) {}
             DeedButton(deed: .help, hands: hands) {}
+            DeedButton(deed: .keys, hands: hands) {}
         })
         NSApp.mainMenu = bar
     }

@@ -19,7 +19,7 @@ fn known(name: &str) -> Result<Value, Bad> {
 }
 
 /// `--version` 의 첫 줄. 답하지 않으면 None.
-fn version(place: &str) -> Option<String> {
+pub(super) fn version(place: &str) -> Option<String> {
     let p = find::program(&find::Look { name: "", env: "", dirs: Vec::new, inside: Vec::new }, place)?;
     let out = proc::output(p.command().arg("--version").current_dir(conf::home()), None, Duration::from_secs(10)).ok()?;
     let said = if out.out.trim().is_empty() { &out.err } else { &out.out };

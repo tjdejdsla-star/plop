@@ -12,11 +12,14 @@ import SwiftUI
 ///     .onAppear { water.appear() }
 public struct WaterStage<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    private let water: WaterDirector, paper: Color?, content: Content
+    private let water: WaterDirector, paper: Color?, light: Double, isIn: Bool, isParting: Bool, content: Content
 
-    /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다.
-    public init(_ water: WaterDirector, paper: Color? = nil, @ViewBuilder content: () -> Content) {
-        (self.water, self.paper) = (water, paper)
+    /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다. light 를 낮추면 물만 흐려진다.
+    /// isIn 이 거짓이면 물이 바로 없어지고, 참이 되면 제자리에서 나타난다. isParting 은 떠나려고 누르고 있는 동안.
+    public init(
+        _ water: WaterDirector, paper: Color? = nil, light: Double = 1, isIn: Bool = true, isParting: Bool = false, @ViewBuilder content: () -> Content
+    ) {
+        (self.water, self.paper, self.light, self.isIn, self.isParting) = (water, paper, light, isIn, isParting)
         self.content = content()
     }
 
@@ -27,6 +30,11 @@ public struct WaterStage<Content: View>: View {
             .overlay {
                 FlyingLetters(water: water).allowsHitTesting(false).accessibilityHidden(true)
                 WaterCanvas(water: water, paper: paper)
+                    .opacity(light)
+                    .opacity(isParting ? 0.2 : 1)
+                    .animation(isCalm ? nil : .easeOut(duration: isParting ? 0.11 : 0.15), value: isParting)
+                    .opacity(isIn ? 1 : 0)
+                    .animation(isCalm || !isIn ? nil : .easeOut(duration: 0.2), value: isIn)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -59,6 +67,7 @@ public struct WaterHome: View {
                 let place = frame.frame(in: .named(Space.name))
                 return CGPoint(x: place.midX, y: place.midY)
             } action: { water.place(home: $0, radius: radius) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { water.frame = $0 }
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Space.name))
                     .updating($hand) { now, place, _ in place = now.location }
@@ -85,20 +94,30 @@ public struct WaterHome: View {
 /// 답이 놓이는 자리. 보일 답이 없으면 자리를 차지하지 않는다. 글은 물이 깔린 만큼만 보인다.
 public struct WaterAnswer<Content: View>: View {
     @Environment(WaterDirector.self) private var water
+    @State private var place: CGRect?
+    private let width: CGFloat?
     private let content: (Int) -> Content
 
-    /// 답의 번호로 그 안에 놓을 것을 만든다.
-    public init(@ViewBuilder content: @escaping (Int) -> Content) { self.content = content }
+    /// 답의 번호로 그 안에 놓을 것을 만든다. width 는 글이 정말로 차지한 폭: 안에서 구르는 글은 자리를 다 쓰므로, 짧은 답의 말풍선이 글만큼만 넓으려면 알려 주어야 한다.
+    public init(width: CGFloat? = nil, @ViewBuilder content: @escaping (Int) -> Content) { (self.width, self.content) = (width, content) }
 
     public var body: some View {
         if let id = water.answer {
             content(id)
                 .modifier(InBubble(water: water))
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(answer: $0) }
-                .contentShape(Rectangle())
-                .onTapGesture { water.takeBack() }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { place = $0 }
+                .onChange(of: Plot(place: place, width: width)) { if let frame = $1.frame { water.place(answer: frame) } }
                 .id(id)
         }
+    }
+}
+
+/// 말풍선이 놓일 네모.
+private struct Plot: Equatable {
+    let place: CGRect?, width: CGFloat?
+
+    var frame: CGRect? {
+        place.map { CGRect(origin: $0.origin, size: CGSize(width: min($0.width, width ?? $0.width), height: $0.height)) }
     }
 }
 
@@ -131,12 +150,13 @@ private struct InBubble: ViewModifier {
 /// 일하는 중인 줄에 앉은 작은 방울. 물방울에서 갈라져 나온 방울이 와서 앉고, 일이 끝나면 돌아간다.
 public struct WaterSeat: View {
     @Environment(WaterDirector.self) private var water
-    private let id: Int
+    private let id: Int, radius: Double?
 
-    public init(_ id: Int) { self.id = id }
+    /// radius 는 앉은 방울의 반지름. 주지 않으면 다른 줄과 같다(`WaterDirector.seatRadius`).
+    public init(_ id: Int, radius: Double? = nil) { (self.id, self.radius) = (id, radius) }
 
     public var body: some View {
-        WaterDrop(radius: water.rowRadius)
+        WaterDrop(radius: radius ?? water.rowRadius)
             .opacity(water.seated.contains(id) ? 1 : 0)
             .onGeometryChange(for: CGPoint.self) { frame in
                 let place = frame.frame(in: .named(Space.name))

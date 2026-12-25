@@ -1,19 +1,28 @@
 import AVFoundation
 import PlopDesign
-import Speech
+@preconcurrency import Speech
 import SwiftUI
 
-/// 말을 글로 받아 적는다. 소리는 이 기기 밖으로 나가지 않는다.
+/// 말을 글로 받아 적는다. 이 기기가 스스로 들을 수 있으면 소리는 밖으로 나가지 않는다.
 @Observable final class Ears {
-    enum Problem { case closed, missing, broken }
+    enum Problem {
+        /// 마이크나 음성 인식을 꺼 두었다.
+        case noMic, noSpeech
+        /// 지금은 듣지 못한다.
+        case away
+        case broken
+    }
+
+    /// 첫 말 뒤 이만큼 조용하면 스스로 멈춘다(초).
+    private static let quiet: TimeInterval = 3
+    /// 한 번에 듣는 가장 긴 시간(초). 시스템의 받아쓰기는 1분에 끊긴다.
+    private static let most: TimeInterval = 58
 
     private(set) var isOn = false
     /// 듣기 전에 있던 글에 들은 말을 이은 것.
     private(set) var words = ""
     /// 지금 목소리의 크기. 0 에서 1.
     private(set) var loudness = 0.0
-    /// 물결로 그릴 지난 크기들.
-    private(set) var wave: [Double] = []
     private(set) var problem: Problem?
     @ObservationIgnored private var mic: Mic?
     @ObservationIgnored private var run: Task<Void, Never>?
@@ -24,51 +33,81 @@ import SwiftUI
         words = text
         run = Task {
             await listen(after: text)
-            close()
+            // 그사이 그만두고 새로 듣기 시작했으면 그것은 새 것의 일이다
+            if !Task.isCancelled { close() }
         }
     }
 
-    /// 그만 듣는다. 적은 말은 남는다.
+    /// 그만 듣는다. 마지막 말이 다 적힐 때까지 잠깐 더 받는다.
     func stop() {
+        guard isOn else { return cut() }
+        quieten()
+        mic?.hush()
+        Task { [mic] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            mic?.stop()
+        }
+    }
+
+    /// 지금 바로 끊는다. 적은 말은 남고 더 적히지 않는다.
+    func cut() {
         run?.cancel()
         close()
     }
 
     func drop() {
-        stop()
+        cut()
         problem = nil
+    }
+
+    private func quieten() {
+        if isOn { isOn = false }
+        if loudness != 0 { loudness = 0 }
     }
 
     private func close() {
         mic?.stop()
         mic = nil
         run = nil
-        if isOn { isOn = false }
-        if loudness != 0 { loudness = 0 }
-        wave = []
+        quieten()
     }
 
     private func listen(after text: String) async {
-        guard await Self.isAllowed() else { return problem = .closed }
-        let locale = Locale(identifier: Locale.preferredLanguages.first ?? "ko-KR")
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else { return problem = .missing }
+        guard await AVAudioApplication.requestRecordPermission() else { return problem = .noMic }
+        guard await Self.isAllowed() else { return problem = .noSpeech }
+        guard let recognizer = Self.recognizer else { return problem = .away }
         let mic = Mic()
         guard !Task.isCancelled, let heard = try? mic.start(recognizer) else { return problem = .broken }
         self.mic = mic
         isOn = true
+        let watch = Task { await watch() }
+        defer { watch.cancel() }
         // 오래 쉬면 받아 적던 글이 처음부터 다시 온다. 앞의 것을 굳혀 두고 뒤에 잇는다
         var (kept, last) = (text, "")
         for await piece in heard {
             guard !Task.isCancelled else { return }
             switch piece {
-            case .loudness(let new):
-                loudness = new
-                wave = wave.suffix(47) + [new]
+            case .loudness(let new): if isOn { loudness += (new - loudness) * 0.35 }
             case .words(let new):
+                guard new != last else { continue }
                 if new.count < last.count / 2 { kept = Self.join(kept, last) }
                 last = new
                 words = Self.join(kept, new)
+                spoken = .now
             }
+        }
+    }
+
+    @ObservationIgnored private var spoken: Date?
+
+    /// 말이 멎었거나 너무 길어졌는지 본다.
+    private func watch() async {
+        let begun = Date.now
+        spoken = nil
+        while !Task.isCancelled, isOn {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            if -begun.timeIntervalSinceNow > Self.most || spoken.map({ -$0.timeIntervalSinceNow > Self.quiet }) ?? false { return stop() }
         }
     }
 
@@ -77,9 +116,39 @@ import SwiftUI
         return end.isWhitespace ? a + b : "\(a) \(b)"
     }
 
+    // MARK: 담아 둔 목소리
+
+    /// 녹음 파일을 글로. 듣지 못하거나 너무 오래 걸리면 nil.
+    static func read(_ url: URL) async -> String? {
+        guard await isAllowed(), let recognizer else { return nil }
+        let request = SFSpeechURLRecognitionRequest(url: url)
+        request.shouldReportPartialResults = false
+        request.addsPunctuation = true
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        let (answers, pipe) = AsyncStream<String>.makeStream()
+        let task = recognizer.recognitionTask(with: request) { @Sendable result, error in
+            if let result, result.isFinal { pipe.yield(result.bestTranscription.formattedString) }
+            if error != nil || result?.isFinal == true { pipe.finish() }
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(90))
+            pipe.finish()
+        }
+        defer {
+            limit.cancel()
+            task.cancel()
+        }
+        for await said in answers { return said.isEmpty ? nil : said }
+        return nil
+    }
+
+    private static var recognizer: SFSpeechRecognizer? {
+        let mine = SFSpeechRecognizer(locale: Locale(identifier: Locale.preferredLanguages.first ?? "ko-KR")) ?? SFSpeechRecognizer(locale: Locale(identifier: "ko-KR"))
+        return mine?.isAvailable == true ? mine : nil
+    }
+
     private static func isAllowed() async -> Bool {
-        guard await AVAudioApplication.requestRecordPermission() else { return false }
-        return await withCheckedContinuation { done in
+        await withCheckedContinuation { done in
             SFSpeechRecognizer.requestAuthorization { @Sendable in done.resume(returning: $0 == .authorized) }
         }
     }
@@ -93,6 +162,7 @@ private nonisolated final class Mic: @unchecked Sendable {
     private let request = SFSpeechAudioBufferRecognitionRequest()
     private var task: SFSpeechRecognitionTask?
     private var pipe: AsyncStream<Heard>.Continuation?
+    private var isHushed = false
 
     func start(_ recognizer: SFSpeechRecognizer) throws -> AsyncStream<Heard> {
         #if os(iOS)
@@ -102,11 +172,14 @@ private nonisolated final class Mic: @unchecked Sendable {
         #endif
         let (stream, pipe) = AsyncStream<Heard>.makeStream(bufferingPolicy: .bufferingNewest(64))
         self.pipe = pipe
-        request.requiresOnDeviceRecognition = true
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
         let input = engine.inputNode
-        input.installTap(onBus: 0, bufferSize: 2048, format: input.outputFormat(forBus: 0)) { @Sendable [request] buffer, _ in
+        let format = input.outputFormat(forBus: 0)
+        // 마이크가 없으면 0 이고, 그대로 받으려 하면 앱이 꺼진다
+        guard format.sampleRate > 0 else { throw CancellationError() }
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable [request] buffer, _ in
             request.append(buffer)
             pipe.yield(.loudness(Self.loudness(buffer)))
         }
@@ -119,15 +192,22 @@ private nonisolated final class Mic: @unchecked Sendable {
         return stream
     }
 
-    func stop() {
+    /// 마이크만 닫는다. 이미 들은 것은 마저 적힌다.
+    func hush() {
+        guard !isHushed else { return }
+        isHushed = true
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         request.endAudio()
-        task?.cancel()
-        pipe?.finish()
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
+    }
+
+    func stop() {
+        hush()
+        task?.cancel()
+        pipe?.finish()
     }
 
     /// 조용하면 0, 가까이서 말하면 1 쯤.
@@ -140,56 +220,52 @@ private nonisolated final class Mic: @unchecked Sendable {
     }
 }
 
-/// 듣는 동안의 물결.
-struct Wave: View {
-    let ears: Ears
-
-    var body: some View {
-        let wave = ears.wave
-        Canvas { space, size in
-            let step: CGFloat = 6
-            for (index, level) in wave.reversed().enumerated() {
-                let x = size.width - CGFloat(index) * step - 3
-                guard x > 0 else { break }
-                let tall = max(3, CGFloat(level) * size.height)
-                let bar = CGRect(x: x - 1.5, y: (size.height - tall) / 2, width: 3, height: tall)
-                space.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(Tone.strong))
-            }
-        }
-        .frame(height: 26)
-        .padding(.bottom, Space.small)
-        .accessibilityLabel(say("듣고 있어요"))
-    }
-}
-
-/// 듣지 못하는 까닭과 할 일.
+/// 듣지 못한 까닭을 창으로 알린다. 설정에서 고칠 수 있으면 그리로 데려간다.
 struct EarsProblem: View {
     let problem: Ears.Problem
+    /// 받아쓰기가 아니라 녹음인가.
+    var isTape = false
     let close: () -> Void
+    @State private var isShown = false
     @Environment(\.openURL) private var open
 
     var body: some View {
-        HStack(spacing: Space.small) {
-            Text(words).type(.sub).foregroundStyle(Tone.muted).frame(maxWidth: .infinity, alignment: .leading)
-            if problem != .broken, let url { GlassButton(say("설정 열기"), size: .small) { open(url) } }
-            DropButton(words: say("닫기"), action: close).keyboardShortcut(.cancelAction)
-        }
-        .padding(.bottom, Space.small)
+        Color.clear.frame(height: 0)
+            .onAppear { isShown = true }
+            .onChange(of: isShown) { if !isShown { close() } }
+            .alert(isTape ? say("녹음하지 못했어요") : say("받아쓰지 못했어요"), isPresented: $isShown) {
+                if let settings { Button(say("설정 열기")) { open(settings) } }
+                Button(say("확인"), role: .cancel) {}
+            } message: {
+                Text(words)
+            }
     }
 
     private var words: String {
         switch problem {
-        case .closed: say("마이크나 받아쓰기가 꺼져 있어요")
-        case .missing: say("이 기기에서 받아 적을 수 있게 받아쓰기를 켜 주세요")
-        case .broken: say("마이크를 열지 못했어요")
+        case .noMic: say("설정에서 plop 이 마이크를 쓸 수 있게 켜 주세요")
+        case .noSpeech: say("설정에서 plop 의 음성 인식을 켜 주세요")
+        case .away: say("지금은 받아쓰기를 할 수 없어요")
+        case .broken: say("마이크를 켜지 못했어요")
         }
     }
 
-    private var url: URL? {
+    private var settings: URL? {
+        guard problem == .noMic || problem == .noSpeech else { return nil }
         #if os(macOS)
-        URL(string: problem == .closed ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" : "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(problem == .noMic ? "Privacy_Microphone" : "Privacy_SpeechRecognition")")
         #else
-        URL(string: UIApplication.openSettingsURLString)
+        return URL(string: UIApplication.openSettingsURLString)
         #endif
+    }
+}
+
+/// 듣는 동안 으뜸 단추 둘레로 번지는 고리.
+struct HearRing: View {
+    var body: some View {
+        Circle().strokeBorder(Tone.strong, lineWidth: 2).padding(-2)
+            .phaseAnimator([0.85, 1.3]) { ring, size in ring.scaleEffect(size).opacity(size > 1 ? 0 : 0.7) } animation: { _ in .easeOut(duration: 1.1) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

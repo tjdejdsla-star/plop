@@ -31,6 +31,7 @@ public enum Item: Sendable, Equatable, Identifiable {
         /// 다른 스레드로 옮겨 간 말이면 그 스레드.
         public var movedTo: Int?
         public var movedTitle: String?
+        public var movedProject: String?
         /// 답이 아니라 알리는 말(되돌린 자리). 흐린 한 줄로 그린다.
         public var isNote: Bool
     }
@@ -45,6 +46,8 @@ public enum Item: Sendable, Equatable, Identifiable {
         public var worker: Worker?
         public var steps: [Step]
         public var now: String?
+        /// 맡겨 두었지만 아직 시작하지 않았다.
+        public var isQueued = false
     }
 
     /// 지금 도는 차례. 끝나면 같은 자리에서 결과로 바뀐다.
@@ -62,6 +65,8 @@ public enum Item: Sendable, Equatable, Identifiable {
         public var hasFailed: Bool
         /// 내 답을 기다리느라 멈춰 있다. 도는 고리 대신 내 차례 점을 찍는다.
         public var isWaiting: Bool
+        /// 아직 시작하지 않고 차례를 기다린다.
+        public var isQueued: Bool { state == .ahead && !isWaiting && !hasFailed }
     }
 
     /// 내가 답한 것.
@@ -105,12 +110,12 @@ extension Item {
         let at = json["at"].date
         switch json["kind"].text ?? json["k"].text {
         case "talk", "relay":
-            // 다른 스레드로 이어진 부탁은 말풍선이 아니라 간 곳을 여는 줄이다
-            if json["relay"].on || json["kind"].text == "relay", let to = json["relocated"]["thread"].ref {
-                self = .moved(to: to, title: json["relocated"]["title"].line, at: at)
-            } else {
-                guard let said = Said(json) else { return nil }
+            if let said = Said(json) {
                 self = .said(said)
+            } else {
+                // 본체에 따라 간 곳만 주고 말을 적지 않기도 한다
+                guard let to = json["relocated"]["thread"].ref else { return nil }
+                self = .moved(to: to, title: json["relocated"]["title"].line, at: at)
             }
         case "job":
             guard let work = Work(json) else { return nil }
@@ -147,12 +152,12 @@ extension Item.Said {
             id: id, job: json["from_job"].ref, isMine: isMine, text: text, quote: quote, at: json["at"].date, isDone: json["done"].bool ?? true,
             hasFailed: json["failed"].on, worker: Worker(json), media: json["media"].all(), memo: json["link_memo"].ref,
             movedTo: gone["thread"].ref ?? json["to_thread"].ref, movedTitle: gone["title"].line ?? json["to_thread"]["title"].line,
-            isNote: json["note"].on
+            movedProject: gone["project"].line ?? json["to_project"].line, isNote: json["note"].on
         )
     }
 
     /// 앞에 붙은 인용(`> …`)과 내가 쓴 말을 가른다.
-    private static func parts(_ text: String) -> (String?, String) {
+    public static func parts(_ text: String) -> (String?, String) {
         guard text.hasPrefix("> ") else { return (nil, text) }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let quote = lines.prefix { $0.hasPrefix("> ") }.map { $0.dropFirst(2) }.joined(separator: " ")
@@ -167,7 +172,7 @@ extension Item.Work {
         self.init(
             job: job, title: json["title"].line ?? say("맡긴 일"), asked: json["ask"].text, phase: Self.mark(json["status"].text),
             at: json["at"].date, worker: Worker(json), steps: Step.list(json["plan"].list.isEmpty ? json["steps"] : json["plan"]),
-            now: json["now"].line)
+            now: json["now"].line, isQueued: json["status"].text == "queued")
     }
 
     private static func mark(_ status: String?) -> Mark {

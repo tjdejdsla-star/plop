@@ -220,6 +220,7 @@ fn turn(g: &Group, reply: i64) -> Turn {
         forced: g.rows.len() == 1 && r.b("forced"),
         want: seat["want"].as_str().map(String::from),
         here: seat["here"].clone(),
+        ..Turn::default()
     }
 }
 

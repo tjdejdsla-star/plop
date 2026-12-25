@@ -17,7 +17,7 @@ struct ToolAdder: View {
             VStack(alignment: .leading, spacing: 0) {
                 AddLine(say("주소나 설정 글"), trying: { text in await add(text.hasPrefix("https://") ? .link(text) : .text(text)) })
                 if isBusy { waiting }
-                if let problem { Hint(problem, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
+                if let problem { Hint(problem, .info).padding(.horizontal, Space.row).padding(.bottom, Space.medium) }
             }
             #if os(macOS)
             Row(say("이 컴퓨터의 폴더나 파일에서"), .folder, action: { isPicking = true })
@@ -31,10 +31,10 @@ struct ToolAdder: View {
 
     private var waiting: some View {
         HStack(spacing: Space.small) {
-            PlopDesign.Mark.running
+            Wheel()
             Text(say("받고 있어요")).type(.sub).foregroundStyle(Tone.faint)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.bottom, Space.medium)
     }
 
@@ -70,7 +70,7 @@ struct ToolDraftCard: View {
                     Text(draft.name).type(.row, .semibold).foregroundStyle(Tone.strong)
                     if let kind = draft.kind { Text(kind).type(.sub).foregroundStyle(Tone.faint) }
                     Spacer(minLength: 0)
-                    if draft.isReading { PlopDesign.Mark.running }
+                    if draft.isReading { Wheel() }
                 }
                 if draft.isReading { Hint(say("무엇을 하는 도구인지 살펴보고 있어요")) }
                 VStack(alignment: .leading, spacing: Space.small) {

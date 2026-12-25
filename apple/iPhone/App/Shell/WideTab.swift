@@ -2,18 +2,17 @@ import PlopDesign
 import PlopScreens
 import SwiftUI
 
-/// 넓은 폭의 탭 하나: 왼쪽에 그 탭의 첫 화면, 오른쪽에 거기서 연 화면들. 물방울이 있는 홈은 연 것이 없으면 혼자 다 쓴다.
+/// 넓은 폭의 첫 화면 하나: 왼쪽에 그 화면, 오른쪽에 거기서 연 화면들. 물방울이 있는 홈은 연 것이 없으면 혼자 다 쓴다.
 struct WideTab: View {
-    let tab: Paths.Tab
+    let root: Place
     let paths: Paths
-    let noted: (Place) -> AnyView
 
-    private var stack: [Place] { paths[tab] }
+    private var stack: [Place] { paths[paths.tab] }
 
     var body: some View {
         GeometryReader { room in
             HStack(spacing: 0) {
-                NavigationStack { noted(tab.place).environment(\.here, stack.first) }
+                NavigationStack { PlaceView(root).environment(\.here, stack.first) }
                     .frame(width: isSplit ? min(400, max(300, room.size.width * 0.4)) : nil)
                 if isSplit {
                     Rectangle().fill(Tone.edge).frame(width: 1).ignoresSafeArea()
@@ -24,24 +23,23 @@ struct WideTab: View {
         .animation(Move.small, value: isSplit)
     }
 
-    private var isSplit: Bool { tab != .home || !stack.isEmpty }
+    private var isSplit: Bool { root != .home || !stack.isEmpty }
 
     @ViewBuilder private var main: some View {
         if let first = stack.first {
-            NavigationStack(path: Binding { Array(stack.dropFirst()) } set: { paths[tab] = [first] + $0 }) {
+            NavigationStack(path: Binding { Array(stack.dropFirst()) } set: { paths[paths.tab] = [first] + $0 }) {
                 PlaceView(first)
-                    .toolbar {
-                        if tab == .home {
-                            ToolbarItem(placement: .topBarLeading) { BarButton(.close, say("닫기")) { paths[tab] = [] } }
-                        }
-                    }
+                    .environment(\.openDrawer, nil)
+                    .environment(\.leave, root == .home ? Leave { paths[paths.tab] = [] } : nil)
                     .navigationDestination(for: Place.self) { place in
-                        PlaceView(place).environment(\.leave, Leave { paths.back() })
+                        PlaceView(place).environment(\.openDrawer, nil).environment(\.leave, Leave { paths.back() })
                     }
             }
             .id(first)
+        } else if root == .bench {
+            BenchAside()
         } else {
-            Blank(say("왼쪽에서 골라 주세요"), tab.icon).frame(maxHeight: .infinity).background(Tone.page)
+            Blank(say("왼쪽에서 골라 주세요"), paths.extra == nil ? paths.tab.icon : .grid).frame(maxHeight: .infinity).background(Tone.page)
         }
     }
 }

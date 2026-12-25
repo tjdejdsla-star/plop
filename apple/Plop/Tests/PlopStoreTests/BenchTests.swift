@@ -58,9 +58,9 @@ private let rows: JSON = [
 @Suite struct SearchTests {
     private let plopFinds: JSON = [
         "where": "plop",
-        "items": [["id": 7, "title": "숙소 견적", "text": "세 곳을 견줬어요", "thread": 4]],
+        "items": [["id": 7, "title": "숙소 견적", "summary": "세 곳을 견줬어요", "thread": 4, "project": "제주 사흘", "ai": "codex", "model": "GPT-5.6"]],
         "talk": [["id": 31, "text": "숙소는 역에서 가까운 데로", "thread": 4]],
-        "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때"]],
+        "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때", "memo": ["id": 9, "title": "숙소 고를 때", "kind": "youtube"]]],
     ]
 
     @Test func near_things_show_at_once_and_the_rest_follow() async throws {
@@ -73,7 +73,17 @@ private let rows: JSON = [
         try await until("찾아 온다") { !plop.search.isLooking }
         let talk = try #require(plop.search.results.first { $0.kind == .talk })
         #expect(talk.thread == 4 && talk.talk == 31)
-        #expect(plop.search.results.contains { $0.memo == 9 } && plop.search.results.contains { $0.job == 7 })
+        let work = try #require(plop.search.results.first { $0.job == 7 })
+        #expect(plop.search.results.contains { $0.memo == 9 && $0.note?.kind == .youtube } && work.project == "제주 사흘" && work.worker?.codex == "GPT-5.6")
+    }
+
+    @Test func a_feature_of_mine_is_found_by_its_name() async throws {
+        let mine: JSON = ["addons": [["id": "a1", "name": "장보기 정리", "about": "살 것을 모아요"], ["id": "a2", "name": "장보기 도우미", "builtin": true]]]
+        let (plop, _) = try await joined([:], answers: ["/addons": mine, "/find": ["items": []], "/chats": ["items": []]])
+        plop.auto.addons.refresh()
+        try await until("기능이 온다") { plop.auto.addons.value != nil }
+        plop.search.text = "장보기"
+        #expect(plop.search.near.addons.map(\.id) == ["a1"])
     }
 
     @Test func a_list_that_comes_late_is_searched_again() async throws {
@@ -100,7 +110,7 @@ private let rows: JSON = [
         let kept = try #require(UserDefaults(suiteName: "plop-search-tests"))
         kept.removePersistentDomain(forName: "plop-search-tests")
         let fake = FakeTransport(state: [:], answers: ["/find": ["items": []], "/chats": ["items": []]])
-        let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }), kept: kept)
+        let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }, addons: { [] }), kept: kept)
         for word in ["표지", "숙소", "표지", "ㄱ"] {
             search.text = word
             search.keep()
@@ -143,6 +153,57 @@ private let rows: JSON = [
         plop.undo()
         #expect(tree.rows.contains(file))
         #expect(fake.calls(.post).isEmpty)
+    }
+}
+
+@Suite struct FileWalkTests {
+    private let top: JSON = ["path": "", "items": [["name": "글", "dir": true], ["name": "표.csv", "size": 44]], "more": 3]
+
+    private func walk() async throws -> (Plop, FakeTransport, FileWalk) {
+        let (plop, fake) = try await joined([:], answers: ["/files": top])
+        let walk = plop.files.walk(in: "thread:12")
+        walk.start()
+        try await until("뿌리가 온다") { walk.place != nil && !walk.isLoading }
+        return (plop, fake, walk)
+    }
+
+    @Test func it_goes_in_and_comes_back_up_in_the_same_place() async throws {
+        let (plop, fake, walk) = try await walk()
+        let folder: Folder? = if case .folder(let folder) = walk.place { folder } else { nil }
+        #expect(folder?.entries.map(\.size) == [0, 44] && folder?.more == 3 && walk.path.isEmpty)
+        fake.answer("/files/read", ["path": "글/초안.md", "text": "하나\n둘", "kind": "text", "etag": "a"])
+        walk.open("글/초안.md", isFolder: false, line: 2)
+        try await until("파일이 열린다") { walk.page?.text == "하나\n둘" }
+        #expect(walk.path == "글/초안.md" && walk.line == 2 && plop.files.walk(in: "thread:12") === walk)
+        walk.up()
+        try await until("윗 폴더로 온다") { walk.path == "글" }
+        #expect(walk.page == nil)
+    }
+
+    @Test func leaving_the_search_returns_to_what_was_open() async throws {
+        let (_, fake, walk) = try await walk()
+        fake.answer("/files/search", ["hits": [["path": "글/초안.md", "line": 7, "text": " 합계 "]], "partial": true])
+        walk.search()
+        walk.word = "합계"
+        walk.look()
+        try await until("찾는다") { walk.found != nil }
+        #expect(walk.found?.lines.map(\.line) == [7] && walk.found?.isCut == true)
+        walk.search()
+        #expect(!walk.isSearching && walk.word.isEmpty && walk.found == nil)
+        try await until("보던 데로 온다") { !walk.isLoading }
+        #expect(walk.path.isEmpty && !walk.isLost)
+    }
+
+    @Test func a_place_that_cannot_be_read_says_so_and_keeps_the_way_back() async throws {
+        let (_, fake, walk) = try await walk()
+        fake.refuse("/files", 403, "폴더를 읽지 못했어요.")
+        walk.open("글")
+        try await until("못 읽었다") { walk.isLost }
+        #expect(walk.path.isEmpty)
+        fake.allow("/files")
+        walk.open()
+        try await until("다시 읽는다") { !walk.isLoading }
+        #expect(!walk.isLost && walk.place != nil)
     }
 }
 
@@ -203,7 +264,7 @@ private let rows: JSON = [
         #expect(sent.last?.path.hasSuffix("/folders") == true && body(sent.last)["add"].text == "/tmp/a")
     }
 
-    @Test func deleting_a_project_says_what_goes_with_it() async throws {
+    @Test func deleting_a_project_takes_its_threads_along() async throws {
         let rows: JSON = [
             "items": [
                 ["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2],
@@ -215,22 +276,20 @@ private let rows: JSON = [
         try await until("줄이 온다") { plop.threads.bench.value?.count == 2 }
         plop.delete(project: "여행")
         #expect(plop.threads.bench.value?.map(\.id) == [2])
-        #expect(plop.word?.kind == .undo && plop.word?.text.contains("1") == true)
+        #expect(plop.word?.kind == .undo && plop.word?.text == "프로젝트를 삭제했어요")
         plop.undo()
         #expect(plop.threads.bench.value?.count == 2 && fake.calls(.post).isEmpty)
         plop.delete(project: "여행")
         await plop.commit()
         let sent = fake.calls(.post).last
-        #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
+        #expect(sent?.path == "/projects/delete" && !body(sent)["force"].on)
     }
 
     @Test func deleting_a_project_first_learns_what_is_inside() async throws {
-        let rows: JSON = ["items": [["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2]]]
-        let (plop, fake) = try await joined([:], answers: ["/workbench": rows])
-        #expect(plop.threads.bench.value == nil)
-        plop.delete(project: "여행")
-        try await until("무엇이 함께 가는지 말한다") { plop.word?.kind == .undo }
-        #expect(plop.word?.text.contains("1") == true && plop.threads.bench.value?.isEmpty == true)
+        let (plop, fake) = try await joined([:], answers: ["/projects/delete-info": ["busy": 1, "waiting": 2, "threads": 3, "can_close": false]])
+        let busy = try #require(await plop.block(project: "여행"))
+        #expect(!busy.canClose && busy.working == 1 && busy.waiting == 2 && busy.threads == 3)
+        plop.delete(project: "여행", force: true)
         await plop.commit()
         let sent = fake.calls(.post).last
         #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)

@@ -16,7 +16,14 @@ import PlopStore
 ///     -quietly YES        알림을 묻지 않고 조용히 받는다. 시뮬레이터에서 허용 창 없이 알림을 볼 때
 ///     -cut YES            켜자마자 이어 둔 컴퓨터를 모두 끊는다(시뮬레이터의 열쇠고리를 비울 때)
 ///     -keep YES           앱처럼 마지막에 본 것을 남긴다. 본체를 끈 채 다시 켜 볼 때 쓴다. 없으면 늘 처음과 같다
-///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
+///     -more YES           서랍과 설정의 "더 보기"를 펼친 채로
+///     -pick auto|super    권한에서 그 단계를 고른 것처럼. 켤지 묻는 데까지만 간다
+///     -news YES           켠 뒤에 한 번 하는 말(새 판에서 달라진 것)을 하게
+///     -typing YES         첫 화면을 글을 쓰는 모습으로
+///     -drop tell|think|work   첫 화면의 물방울이 마지막 답을 바로 내쉰다 | 고민한다 | 일한다
+///     -far YES            폰의 Mac 화면을 잇지 않고, 이어진 모습으로(찍을 때)
+///     -opening play|1.4   앱을 켤 때의 장면을 보인다. 숫자면 그 초에 멈춘 채로
+///     -start hello|scan|fail|first|notice|tour|missing   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
     public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }
@@ -25,6 +32,15 @@ public nonisolated struct Trial: Sendable {
     public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
     public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
+    static var isTyping: Bool { UserDefaults.standard.bool(forKey: "typing") }
+    static var drop: String? { UserDefaults.standard.string(forKey: "drop") }
+    static var tellsNews: Bool { UserDefaults.standard.bool(forKey: "news") }
+    static var showsFar: Bool { UserDefaults.standard.bool(forKey: "far") }
+    /// Mac 허용 창 카드가 연습용 화면에 바로 들어갈 암호(`-macpass 1`).
+    static var macPassword: String? { UserDefaults.standard.string(forKey: "macpass") }
+    static var showsMore: Bool { UserDefaults.standard.bool(forKey: "more") }
+    static var asked: Level? { UserDefaults.standard.string(forKey: "pick").flatMap(Level.init) }
+    public static var opening: String? { UserDefaults.standard.string(forKey: "opening") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 
     private struct Laid: Kindred {

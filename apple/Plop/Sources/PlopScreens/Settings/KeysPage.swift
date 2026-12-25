@@ -5,129 +5,181 @@ import SwiftUI
 
 /// 맡겨 둔 키. 값은 컴퓨터의 열쇠고리에만 있고, 여기에는 이름과 마지막 네 글자만 온다.
 struct KeysPage: View {
+    @Environment(\.settingAt) private var at
+
+    var body: some View {
+        if let at, at.hasPrefix("/key/") { KeyPage(name: String(at.dropFirst(5))) } else { KeysHome() }
+    }
+}
+
+private struct KeysHome: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        SettingPage(say("키 보관소")) {
+        SettingPage(Place.Setting.keys.title, lead: say("plop 의 일이 쓰는 API 키를 Mac 키체인에 맡겨 두고, 쓸 때만 잠깐 빌려줘요.")) {
             GearLoaded(plop.gear.keys) { box in
-                if box.isLocked { Hint(say("컴퓨터의 열쇠고리가 잠겨 있어요. 컴퓨터의 잠금을 풀면 다시 쓸 수 있어요."), .info) }
+                let canWrite = box.canWrite
+                if box.isLocked { SettingHint(say("Mac 이 잠겨 키를 못 꺼내요. Mac 잠금을 풀면 다시 빌려줄 수 있어요.")) }
                 if box.keys.isEmpty {
-                    Blank(say("맡긴 키가 없어요"), .key, sub: say("날씨나 지도처럼 키가 필요한 서비스를 AI 가 쓰게 하려면 맡겨 두세요."))
+                    SettingGroup { Row(say("맡긴 키가 없어요"), sub: canWrite ? nil : say("키는 Mac 의 plop 화면에서 맡겨요")) }
                 } else {
-                    SettingGroup(say("맡긴 키"), hint: say("AI 에게는 키를 보여 주지 않아요. 정해 둔 곳으로 보낼 때만 plop 이 대신 붙여요.")) {
-                        ForEach(box.keys) { KeyLine(key: $0, canWrite: box.canWrite) }
+                    SettingGroup(
+                        say("맡긴 키"), hint: canWrite ? say("키는 AI 에게 보이지 않아요. plop 이 대신 붙여요.") : say("키는 Mac 의 plop 화면에서 맡겨요. 값은 아이폰을 거치지 않아요."),
+                        icons: true
+                    ) {
+                        ForEach(box.keys) { KeyRow(key: $0) }
                     }
                 }
-                if box.canWrite {
-                    NewKey(names: Set(box.keys.map { $0.name.lowercased() }))
-                } else {
-                    Hint(say("키를 맡기고 고치고 지우는 것은 컴퓨터의 plop 에서 해 주세요. 키가 폰을 지나가지 않게 하려는 거예요."))
-                }
+                if canWrite { SettingFold(holding: ["new"]) { NewKey(names: Set(box.keys.map { $0.name.lowercased() })) } }
             }
         }
     }
 }
 
-// MARK: - 키 하나
-
-private struct KeyLine: View {
+private struct KeyRow: View {
     let key: Keybox.Key
-    let canWrite: Bool
-    @State private var isOpen = false
-    @State private var isTesting = false
-    /// 적은 것이 주소가 아니다.
-    @State private var isOdd = false
-    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(spacing: 0) {
-            LongRow(title, line, action: { withAnimation(Move.small) { isOpen.toggle() } }) {
-                Glyph(.down, 11, .semibold).foregroundStyle(Tone.trace).rotationEffect(.degrees(isOpen ? 180 : 0))
+        Row(key.name, .key, sub: line, note: key.used > 0 ? say("\(key.used)번") : nil, opens: true, action: { go(.settings(.keys, at: "/key/\(key.name)")) })
+    }
+
+    private var line: String {
+        let hosts = key.hosts.first.map { key.hosts.count > 1 ? say("\($0) 외 \(key.hosts.count - 1)곳") : $0 }
+        // 쉬는 까닭이 먼저다. 어디에 쓰는지는 열면 있다
+        return ["••••\(key.tail ?? "")", key.restsUntil != nil ? say("잔액이 없어 쉬는 중") : hosts].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+/// 키 하나: 쓰는 곳, 물어보기, 이번 달 한도와 쓴 것, 최근 쓴 일. 쓰는 곳 고치기와 시험은 더 보기 안에 있다.
+private struct KeyPage: View {
+    let name: String
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+    @State private var isAsking = false
+    @State private var isTesting = false
+
+    var body: some View {
+        let box = plop.gear.keys.value
+        let key = box?.keys.first { $0.name == name }
+        SettingPage(name, lead: key.map { "••••\($0.tail ?? "")" }) {
+            if let key, let box {
+                if !key.hosts.isEmpty { SettingGroup(say("쓰는 곳")) { ForEach(key.hosts, id: \.self) { Row($0) } } }
+                if box.canWrite { rules(key) } else { SettingGroup { Row(say("물어보기"), note: key.ask.about) } }
+                SettingGroup(say("이번 달")) {
+                    Row(say("쓴 횟수"), note: key.limit > 0 ? say("\(key.used)번 / \(key.limit)번") : say("\(key.used)번"))
+                    if key.sent + key.got > 0 { Row(say("보낸 양 · 받은 양 (토큰)"), note: "\(key.sent.formatted()) · \(key.got.formatted())") }
+                }
+                if !key.loans.isEmpty { loans(key) }
+                if box.canWrite { removal(key) }
+                SettingFold(isNear: !box.canWrite) {
+                    if box.canWrite { HostGroup(key: key) }
+                    SettingGroup(hint: key.test) {
+                        Row(say("시험해 보기"), action: { test(key) }) { EmptyView() } tail: { if isTesting { Wheel() } }.disabled(isTesting)
+                    }
+                }
+            } else if box != nil {
+                SettingHint(say("이 키는 이제 없어요."))
             }
-            .accessibilityHint(isOpen ? say("접기") : say("자세히 보기"))
-            if isOpen {
-                facts
-                if canWrite { rules }
-                loans
-                acts
+        }
+        .task { await plop.gear.keys.watch() }
+    }
+
+    @ViewBuilder private func rules(_ key: Keybox.Key) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingHead(say("물어보기"))
+            Chooser(Binding { key.ask } set: { plop.set(key: key.name, .ask($0)) }, Keybox.Ask.allCases.map { Choice($0, $0.name) }, .track, wide: true)
+            Text(key.ask == .always ? say("묻지 않아요. 한도 안에서는 바로 빌려줘요.") : key.ask.about + ".")
+                .type(.sub).foregroundStyle(Tone.faint).padding(.top, 8)
+        }
+        SettingGroup(say("이번 달 한도"), hint: say("비워 두면 한도 없이 써요. 다 쓰면 알릴게요.")) {
+            LimitRow(limit: key.limit) { plop.set(key: key.name, .limit($0)) }
+        }
+    }
+
+    private func loans(_ key: Keybox.Key) -> some View {
+        SettingGroup(say("최근 쓴 일")) {
+            ForEach(key.loans.prefix(5)) { loan in
+                Row(loan.title, sub: loan.last.map { "\(Moment.date($0)) \(Moment.clock($0))" }, note: say("\(loan.count)번"), action: { go(.job(loan.id)) })
             }
         }
     }
+
+    private func removal(_ key: Keybox.Key) -> some View {
+        SettingGroup(icons: true) {
+            Row(say("이 키 지우기"), .trash, action: { isAsking = true })
+                .confirm($isAsking, say("이 키를 지울까요?"), about: say("Mac 키체인에서도 지워져요. 다시 쓰려면 Mac 에서 새로 맡겨야 해요."), yes: say("지우기")) {
+                    plop.remove(key: key.name)
+                    go(.settings(.keys))
+                }
+        }
+    }
+
+    private func test(_ key: Keybox.Key) {
+        isTesting = true
+        Task {
+            _ = await plop.test(key: key.name)
+            isTesting = false
+        }
+    }
+}
+
+/// 한 달에 쓸 수 있는 횟수를 적는 칸. 다 적고 나가면 보낸다.
+private struct LimitRow: View {
+    let limit: Int
+    let save: (Int) -> Void
+    @State private var text = ""
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        Row(say("쓸 수 있는 횟수")) { EmptyView() } tail: {
+            TextField(say("없음"), text: $text)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.trailing)
+                .type(.value)
+                .foregroundStyle(Tone.strong)
+                .frame(width: 90)
+                .focused($isTyping)
+                .onSubmit(send)
+                .accessibilityLabel(say("쓸 수 있는 횟수"))
+        }
+        .onChange(of: limit, initial: true) { if !isTyping { text = limit > 0 ? "\(limit)" : "" } }
+        .onChange(of: isTyping) { if !isTyping { send() } }
+    }
+
+    private func send() {
+        let new = Int(text.filter(\.isNumber)) ?? 0
+        text = new > 0 ? "\(new)" : ""
+        if new != limit { save(new) }
+    }
+}
+
+private struct HostGroup: View {
+    let key: Keybox.Key
+    /// 적은 것이 주소가 아니다.
+    @State private var isOdd = false
+    @Environment(Plop.self) private var plop
 
     fileprivate static var odd: String { say("쓰는 곳은 api.example.com 처럼 주소로 적어 주세요") }
 
-    private var title: String { key.tail.map { "\(key.name)  ···· \($0)" } ?? key.name }
-
-    private var line: String {
-        if let until = key.restsUntil { return say("잔액이 떨어져 \(Moment.next(until))까지 쉬어요") }
-        return key.line ?? say("아직 쓴 적 없어요")
-    }
-
-    private var facts: some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            FactLine(say("이번 달"), key.limit > 0 ? say("\(key.limit)번 가운데 \(key.used)번") : say("\(key.used)번"))
-            FactLine(say("토큰"), key.tokens > 0 ? key.tokens.formatted() : nil)
-            FactLine(say("맡긴 날"), key.added.map { Moment.day($0) })
-            FactLine(say("시험"), key.test)
-            if !canWrite {
-                FactLine(say("쓰는 곳"), key.hosts.isEmpty ? say("정하지 않았어요") : key.hosts.joined(separator: ", "))
-                FactLine(say("물어보기"), key.ask.name)
-            }
-        }
-        .padding(.horizontal, Space.card)
-        .padding(.vertical, Space.small)
-    }
-
-    @ViewBuilder private var rules: some View {
-        ValueRow(
-            say("물어보기"), Binding { key.ask } set: { plop.set(key: key.name, .ask($0)) }, Keybox.Ask.allCases.map { Choice($0, $0.name) },
-            sub: say("일이 이 키를 쓰려고 할 때"))
-        ValueRow(
-            say("한 달 한도"), Binding { key.limit } set: { plop.set(key: key.name, .limit($0)) },
-            limits.map { Choice($0, $0 == 0 ? say("끝없이") : say("\($0)번")) }, sub: say("넘으면 빌려주지 않아요"))
-        ForEach(key.hosts, id: \.self) { host in
-            Row(host, sub: say("쓰는 곳")) {} tail: {
-                GlassButton(.close, say("\(host) 빼기"), size: .small) { plop.set(key: key.name, .hosts(key.hosts.filter { $0 != host })) }
-            }
-        }
-        AddLine(key.hosts.isEmpty ? say("쓰는 곳 (api.example.com)") : say("쓰는 곳 더하기"), trying: { words in
-            guard let host = Keybox.host(words) else {
-                isOdd = true
-                return false
-            }
-            isOdd = false
-            if !key.hosts.contains(host) { plop.set(key: key.name, .hosts(key.hosts + [host])) }
-            return true
-        })
-        if isOdd { Hint(Self.odd, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
-    }
-
-    /// 고를 수 있는 한도. 다른 데서 정한 값도 그대로 보인다.
-    private var limits: [Int] { Set([0, 50, 100, 300, 1000, 3000, key.limit]).sorted() }
-
-    private var loans: some View {
-        ForEach(key.loans) { loan in
-            Row(loan.title, sub: loan.last.map { "\(Moment.ago($0)) · \(say("\(loan.count)번"))" }, opens: true, action: { go(.job(loan.id)) })
-        }
-    }
-
-    private var acts: some View {
-        HStack(spacing: Space.small) {
-            if isTesting { PlopDesign.Mark.running }
-            Spacer(minLength: 0)
-            GlassButton(say("시험해 보기"), size: .small) {
-                isTesting = true
-                Task {
-                    _ = await plop.test(key: key.name)
-                    isTesting = false
+    var body: some View {
+        SettingGroup(say("쓰는 곳 고치기"), hint: isOdd ? Self.odd : nil) {
+            ForEach(key.hosts, id: \.self) { host in
+                Row(host) { EmptyView() } tail: {
+                    GlassButton(.close, say("\(host) 빼기"), size: .small) { plop.set(key: key.name, .hosts(key.hosts.filter { $0 != host })) }
                 }
             }
-            .disabled(isTesting)
-            if canWrite { GlassButton(say("지우기"), .trash, size: .small) { plop.remove(key: key.name) } }
+            AddLine(key.hosts.isEmpty ? say("쓰는 곳 (api.example.com)") : say("쓰는 곳 더하기"), trying: { words in
+                let host = Keybox.host(words)
+                isOdd = host == nil
+                guard let host else { return false }
+                if !key.hosts.contains(host) { plop.set(key: key.name, .hosts(key.hosts + [host])) }
+                return true
+            })
         }
-        .padding(.horizontal, Space.card)
-        .padding(.vertical, Space.medium)
     }
 }
 
@@ -160,7 +212,7 @@ private struct NewKey: View {
         let words = host.split { $0 == "," || $0.isWhitespace }.map(String.init)
         let hosts = words.compactMap(Keybox.host)
         guard hosts.count == words.count else {
-            problem = KeyLine.odd
+            problem = HostGroup.odd
             return
         }
         problem = await plop.put(key: named, value: value.trimmingCharacters(in: .whitespacesAndNewlines), hosts: hosts)

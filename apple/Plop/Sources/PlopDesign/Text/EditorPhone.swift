@@ -29,6 +29,7 @@ struct EditorBox: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: EditorView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        if setup.fills, let height = proposal.height, height.isFinite { return CGSize(width: width, height: height) }
         let limit = setup.height(setup.lines.upperBound)
         return CGSize(width: width, height: setup.clamp(view.textHeight(width: width, limit: limit)))
     }
@@ -51,7 +52,11 @@ final class EditorDriver: NSObject, UITextViewDelegate {
     }
 
     func textViewDidBeginEditing(_ view: UITextView) { focusMoved(true) }
-    func textViewDidEndEditing(_ view: UITextView) { focusMoved(false) }
+    func textViewDidEndEditing(_ view: UITextView) {
+        // 칸이 한 줄로 접히면 첫 줄이 보이게
+        view.setContentOffset(.zero, animated: false)
+        focusMoved(false)
+    }
 
     /// 바깥에서 정한 초점으로 옮긴다. 화면을 그리는 도중이라 다음 차례로 미룬다.
     func settleFocus(_ view: EditorView) {
@@ -82,7 +87,7 @@ final class EditorView: UITextView {
 
     func dress(_ setup: EditorSetup) {
         accessibilityLabel = setup.hint
-        let size = setup.step.size * setup.factor
+        let size = setup.size
         guard dressed?.size != size || dressed?.enabled != setup.enabled else { return }
         dressed = (size, setup.enabled)
         backgroundColor = .clear

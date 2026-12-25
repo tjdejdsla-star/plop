@@ -17,12 +17,14 @@ nonisolated struct Setting: Equatable, Sendable {
         let scale = Self.scale(size), tight = min(scale, 1.5)
         self.look = look
         self.flat = flat
-        body = (look.body * scale * 2).rounded() / 2
+        body = Self.fit(look.body * scale)
         line = (body * look.leading).rounded()
-        table = max(13, ((look.body - 0.5) * tight * 2).rounded() / 2)
-        code = max(12.5, ((look.body - 2) * tight * 2).rounded() / 2)
-        small = max(11, ((look.body - 3) * tight * 2).rounded() / 2)
+        table = max(13, Self.fit((look.body - 1) * tight))
+        code = max(12.5, ((look.body - 2.5) * tight * 2).rounded() / 2)
+        small = max(11, Self.fit(12 * tight))
     }
+
+    private static func fit(_ size: CGFloat) -> CGFloat { (size * Native.grain).rounded() / Native.grain }
 
     private static func scale(_ size: DynamicTypeSize) -> CGFloat {
         switch size {
@@ -45,6 +47,24 @@ nonisolated struct Setting: Equatable, Sendable {
     /// 본문 글자 크기의 몇 배를 점으로.
     func em(_ n: Double) -> CGFloat { (body * n).rounded() }
 
+    /// 보통 글자 크기에서의 점. 글자를 키우면 함께 커진다.
+    func pt(_ n: CGFloat) -> CGFloat { n * body / look.body }
+
+    /// 목록 한 줄의 높이. 이어지는 글보다 조금 좁다.
+    var item: CGFloat { line - pt(1).rounded() }
+
+    var isTight: Bool { flat || look.isTight }
+
+    /// 한글이 섞인 한 줄의 제 높이. 영어 글씨의 위와 한글 글씨의 아래를 합친 만큼이다.
+    private static let tall: CGFloat = 1.267
+
+    /// 덩이 사이. 글줄은 줄 높이 안에 이미 위아래로 반 줄씩 비워 두었으므로 그만큼 뺀다.
+    func points(_ gap: Gap) -> CGFloat {
+        guard gap.times > 0 else { return 0 }
+        let (step, head, solid): (CGFloat, CGFloat, CGFloat) = isTight ? (10, 10, 2) : (12, 14, 4)
+        return max(0, pt(step * gap.times + head * gap.heads + solid * gap.solids) - (gap.lines * (line - body * Self.tall) - gap.items * (line - item)) / 2).rounded()
+    }
+
     // MARK: 글씨
 
     func face(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Face { Face(size: size, weight: weight, family: look.family) }
@@ -52,25 +72,24 @@ nonisolated struct Setting: Equatable, Sendable {
     var text: Face { face(body) }
     var label: Face { face(small, .medium) }
     var smallHead: Face { face(table - 1, .medium) }
+    /// 목록의 번호
+    var count: Face { Face(size: body - 0.5, weight: .medium, tabular: true, family: look.family) }
     var cell: Face { Face(size: table, tabular: true, family: look.family) }
     var mono: Face { Face(size: code, weight: .regular, mono: true, family: nil) }
 
     func heading(_ level: Int) -> Face {
         switch level {
-        case 1: face((body * 1.5).rounded(), .bold)
-        case 2: face((body * 1.26 * 2).rounded() / 2, .bold)
-        case 3: face((body * 1.1 * 2).rounded() / 2, .semibold)
-        default: face(body, .semibold)
+        case 1: look.title.map { face(pt($0.size), $0.weight) } ?? face(body + pt(3), .bold)
+        case 2: face(body + pt(1.5), .bold)
+        default: face(body + pt(0.5), .semibold)
         }
     }
 
-    /// 제목은 글자가 클수록 줄 사이가 좁아야 한 덩어리로 읽힌다.
-    func headingLine(_ level: Int) -> CGFloat {
-        (heading(level).size * [1.34, 1.38, 1.44, 1.5][min(max(level, 1), 4) - 1]).rounded()
-    }
+    func headingLine(_ level: Int) -> CGFloat { (heading(level).size * Self.tall).rounded() }
 
-    var codeLine: CGFloat { (code * 1.58).rounded() }
-    var tableLine: CGFloat { (table * 1.48).rounded() }
+    var codeLine: CGFloat { (code * 1.5).rounded() }
+    /// 표의 줄은 시스템 글씨의 제 줄 사이를 쓴다.
+    var tableLine: CGFloat { (table * 1.2).rounded() }
 
     func color(_ tone: Tone) -> Color {
         switch tone {
@@ -84,8 +103,9 @@ nonisolated struct Setting: Equatable, Sendable {
 
 extension View {
     /// 줄 높이를 정한다. 시스템은 남는 높이를 모두 글자 아래에 두므로, 글자가 줄 한가운데 오게 내린다.
+    /// 바깥 글씨의 줄 사이는 여기에 또 더해지므로 비운다.
     func line(_ height: CGFloat, _ face: Face) -> some View {
-        lineHeight(.exact(points: height)).offset(y: face.drop(in: height))
+        lineHeight(.exact(points: height)).lineSpacing(0).offset(y: face.drop(in: height))
     }
 }
 
@@ -102,7 +122,7 @@ nonisolated struct Face: Hashable, Sendable {
     var family: String?
 
     /// 글자 사이. 한글은 조금 좁혀야 낱말이 뭉쳐 보인다.
-    var tracking: CGFloat { mono ? 0 : size >= 20 ? -size * 0.018 : -size * 0.009 }
+    var tracking: CGFloat { mono ? 0 : size >= 16.5 && weight != .regular ? -size * 0.022 : -size * 0.009 }
 
     func drop(in line: CGFloat) -> CGFloat { line / 2 + size * 0.36 - (native.ascender * 2).rounded(.up) / 2 }
 
@@ -118,7 +138,6 @@ nonisolated struct Dress: Hashable, Sendable {
     var face: Face
     var tone: Tone
     var strike = false
-    var underline = false
     var marked = false
     /// 위첨자와 아래첨자
     var lift: CGFloat = 0
@@ -127,17 +146,16 @@ nonisolated struct Dress: Hashable, Sendable {
         face = base
         self.tone = tone
         if style.contains(.bold) {
-            face.weight = base.weight == .regular ? .semibold : .bold
-            if tone == .text { self.tone = .ink }
+            face.weight = .bold
         }
         if style.contains(.italic) { face.italic = true }
         if style.contains(.code) {
             // 한글은 고정 폭 글씨가 없어 어긋나 보인다. 본문 글씨로 또렷하게만 한다
-            if hangul() { face.weight = base.weight == .regular ? .medium : base.weight } else {
+            if hangul() { face.weight = base.weight == .regular ? .semibold : base.weight } else {
                 face.mono = true
-                face.size = (base.size * 0.92 * 2).rounded() / 2
+                face.size = max(12, (base.size * 0.89 * 2).rounded() / 2)
+                if tone == .text { self.tone = .soft }
             }
-            if tone == .text { self.tone = .ink }
         }
         if style.contains(.strike) {
             strike = true
@@ -148,7 +166,8 @@ nonisolated struct Dress: Hashable, Sendable {
             face.size = (base.size * 0.7).rounded()
         }
         marked = style.contains(.marked)
-        underline = link
+        // 링크는 밑줄 없이 글보다 짙게만
+        if link { self.tone = .ink }
     }
 }
 
@@ -164,7 +183,6 @@ extension Setting {
             part.foregroundColor = color(d.tone)
             part.tracking = d.face.tracking
             if d.strike { part.strikethroughStyle = Text.LineStyle(pattern: .solid, color: look.faint) }
-            if d.underline { part.underlineStyle = Text.LineStyle(pattern: .solid, color: look.faint) }
             if d.lift != 0 { part.baselineOffset = d.lift }
             if d.marked { part.backgroundColor = look.mark }
             if let url { part.link = url }

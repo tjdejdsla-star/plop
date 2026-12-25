@@ -18,53 +18,36 @@
         }
       }
     },
-    "plop 에 ${text} 맡기기": {
+    "plop 에 ${text} 보내기": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand over ${text} to plop"
+            "value": "Send ${text} to plop"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "plop 에 ${text} 맡기기"
+            "value": "plop 에 ${text} 보내기"
           }
         }
       }
     },
-    "plop 에 맡기기": {
+    "plop 에 보내기": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand over to plop"
+            "value": "Send to plop"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "plop 에 맡기기"
-          }
-        }
-      }
-    },
-    "plop 에 쓰기": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write to plop"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "plop 에 쓰기"
+            "value": "plop 에 보내기"
           }
         }
       }
@@ -120,6 +103,23 @@
         }
       }
     },
+    "내용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용"
+          }
+        }
+      }
+    },
     "담을 말": {
       "extractionState": "manual",
       "localizations": {
@@ -167,40 +167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "답하기"
-          }
-        }
-      }
-    },
-    "맡기기": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand over"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맡기기"
-          }
-        }
-      }
-    },
-    "맡길 말": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What to hand over"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맡길 말"
           }
         }
       }
@@ -256,36 +222,53 @@
         }
       }
     },
-    "무엇을 맡길까요?": {
+    "무엇을 보낼까요?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What should I hand over?"
+            "value": "What should I send?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "무엇을 맡길까요?"
+            "value": "무엇을 보낼까요?"
           }
         }
       }
     },
-    "바로 쓰기": {
+    "빠른 입력": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write"
+            "value": "Quick entry"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바로 쓰기"
+            "value": "빠른 입력"
+          }
+        }
+      }
+    },
+    "빠른 입력 열기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open quick entry"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠른 입력 열기"
           }
         }
       }
@@ -324,6 +307,23 @@
         }
       }
     },
+    "쓰거나 말한 내용을 plop 으로 보내요. 앱을 열지 않아도 돼요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends what you write or say to plop. No need to open the app."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰거나 말한 내용을 plop 으로 보내요. 앱을 열지 않아도 돼요."
+          }
+        }
+      }
+    },
     "어느 스레드를 열까요?": {
       "extractionState": "manual",
       "localizations": {
@@ -337,23 +337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "어느 스레드를 열까요?"
-          }
-        }
-      }
-    },
-    "한 줄을 보내면 plop 이 답하거나 일을 시작해요. 앱은 열리지 않아요.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send a line and plop answers or starts working. The app stays closed."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "한 줄을 보내면 plop 이 답하거나 일을 시작해요. 앱은 열리지 않아요."
           }
         }
       }

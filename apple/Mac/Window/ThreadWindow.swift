@@ -19,21 +19,25 @@ struct ThreadWindow: View {
 
     var body: some View {
         if let plop = computers.plop {
-            WindowFrame(studio: studio) { hasLights in
-                TitleBar(studio: studio, hasLights: hasLights)
+            WindowFrame(studio: studio) {
+                TitleBar(studio: studio)
                 Floor(studio: studio).padding(.bottom, Fit.gap)
             }
+            .disabled(studio.over != nil)
+            .environment(\.isBehind, studio.over != nil)
+            .overlay { if let over = studio.over { OverWindow(studio: studio, over: over).ignoresSafeArea(.container, edges: .top) } }
             .takesDrops(at: studio.scene.main)
             .furnished(by: plop)
             .environment(computers)
             .environment(\.go, Go { go($0) })
             .focusedSceneValue(studio)
+            .background { SeatWatch(thread: studio.thread) }
             .navigationTitle(plop.threads.open(studio.thread ?? 0).chat?.title ?? "plop")
         }
     }
 
     private func go(_ place: Place) {
-        if place.isBeside || place.thread == studio.thread {
+        if place.isBeside || place.isPen || place.thread == studio.thread {
             studio.go(place)
         } else {
             main.go(place)

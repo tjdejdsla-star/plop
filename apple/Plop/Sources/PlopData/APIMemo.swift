@@ -5,6 +5,12 @@ import Foundation
 extension API {
     /// 보관한 메모를 모두 지운다.
     public static let clearFolded = post("/memos/clear", ["state": "folded"])
+
+    /// 이름과 글을 한 번에 고친다. 바뀌지 않은 것은 빼고 보낸다.
+    public static func edit(memo: Int, name: String?, words: String?) -> Call {
+        post("/memos/\(memo)/edit", .object(["title": name, "text": words].compactMapValues { $0.map(JSON.string) }))
+    }
+
     /// 메모를 프로젝트에 잇는다. nil 이면 뗀다.
     public static func set(project: String?, memo: Int) -> Call { post("/memos/\(memo)", ["program": .string(project ?? "")]) }
 
@@ -29,16 +35,6 @@ public struct WatchAnswer: Readable {
     public init?(_ json: JSON) {
         line = json["say"].line
         isClear = json["did"].text != "ask"
-    }
-}
-
-extension Addon {
-    /// 내 기능의 때는 "매일 23:00" 으로 온다. 예약과 같은 말("매일 오후 11시")로 맞춘다.
-    static func spoken(_ when: String?) -> String? {
-        when?.replacing(/(\d{1,2}):(\d{2})/) { hit in
-            guard let hour = Int(hit.1), let minute = Int(hit.2), hour < 24 else { return String(hit.0) }
-            return API.clock(hour, minute)
-        }
     }
 }
 

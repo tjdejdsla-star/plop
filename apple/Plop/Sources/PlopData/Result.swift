@@ -133,6 +133,8 @@ public struct Next: Readable, Hashable, Identifiable {
     public var label: String
     public var act: Act
     public var isMain: Bool
+    /// 하기 전에 물을 말. 버리기와 되돌리기, 밖으로 내보내는 것에 있다.
+    public var asks: String?
     /// 카드 아래에 늘 보이는 것. 아니면 더 보기 안에.
     public var isUpFront: Bool
 
@@ -142,6 +144,7 @@ public struct Next: Readable, Hashable, Identifiable {
         self.act = act
         id = json["id"].text ?? label
         isMain = json["primary"].on
+        asks = json["ask"].line
         isUpFront = json["place"].text != "row"
     }
 
@@ -193,11 +196,11 @@ public extension Show.Kind {
         self =
             switch name.split(separator: ".").last?.lowercased() ?? "" {
             case "html", "htm": .page
-            case "png", "jpg", "jpeg", "gif", "webp", "heic", "svg": .image
+            case "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "avif", "svg": .image
             case "mp4", "mov", "m4v", "webm": .video
-            case "mp3", "m4a", "wav", "aac", "aiff", "flac": .audio
+            case "mp3", "m4a", "wav", "aac", "aiff", "aif", "caf", "flac", "ogg", "oga", "opus": .audio
             case "pdf": .pdf
-            case "md", "txt", "markdown", "csv": .doc
+            case "md", "txt", "markdown", "csv", "tsv", "json", "log", "py", "js", "ts", "css", "swift", "sh", "yml", "yaml", "xml": .doc
             default: .file
             }
     }
@@ -213,10 +216,22 @@ public struct Outcome: Readable, Identifiable {
             public var about: String?
             public var thumb: Media?
             public var media: Media?
+            /// 그 파일의 이름. 끝을 보고 무엇인지 안다.
+            public var file: String?
         }
         public var items: [Item]
         public var picked: String?
         public var isOpen: Bool
+        /// 몇 번째로 만든 것인지.
+        public var round = 1
+        /// 모두 새로 만드는 중.
+        public var isRemade = false
+    }
+
+    /// 고른 시안으로 마무리한 결과면 그 시안.
+    public struct Chosen: Sendable, Equatable {
+        public var id: String
+        public var name: String?
     }
 
     /// 코드가 얼마나 바뀌었나(전문가 화면).
@@ -238,6 +253,8 @@ public struct Outcome: Readable, Identifiable {
     public var job: Int?
     public var title: String
     public var project: String?
+    /// 본체가 나눈 갈래의 이름("작업실").
+    public var cat: String?
     public var at: Date?
     public var summary: String?
     public var explain: String?
@@ -251,6 +268,7 @@ public struct Outcome: Readable, Identifiable {
     public var isFresh: Bool
     public var isPlan: Bool
     public var drafts: Drafts?
+    public var chosen: Chosen?
     public var size: Size?
     public var closed: Closed?
     public var used: String?
@@ -263,6 +281,7 @@ public struct Outcome: Readable, Identifiable {
         job = json["id"].int
         title = json["title"].line ?? say("이름 없는 일")
         project = json["topic"].text
+        cat = json["cat"].line
         at = json["notif_stamp"].date ?? Date(day: json["day"].text, time: json["at"].text)
         summary = json["summary"].line
         explain = json["explain"].text
@@ -276,6 +295,7 @@ public struct Outcome: Readable, Identifiable {
         isFresh = json["fresh"].on
         isPlan = json["plan"].on
         drafts = Self.drafts(json["drafts"])
+        chosen = json["from_drafts"]["key"].text.map { Chosen(id: $0, name: json["from_drafts"]["name"].line) }
         size = Self.size(json["x"])
         closed = json["closed"]["text"].line.map { Closed(text: $0, isNewer: json["closed"]["why"].text == "newer") }
         used = json["used"]["text"].text ?? json["used"].text
@@ -290,10 +310,12 @@ public struct Outcome: Readable, Identifiable {
         let items = json["items"].list.compactMap { item -> Drafts.Item? in
             guard let key = item["key"].text else { return nil }
             return .init(
-                id: key, name: item["name"].line ?? key, about: item["desc"].line, thumb: Media(item["thumb"].text), media: Media(item["file"].text))
+                id: key, name: item["name"].line ?? key, about: item["desc"].line, thumb: Media(item["thumb"].text),
+                media: Media(item["file"]["url"].text), file: item["file"]["name"].text)
         }
         guard !items.isEmpty else { return nil }
-        return Drafts(items: items, picked: json["picked"].text, isOpen: json["state"].text == "open")
+        let state = json["state"].text
+        return Drafts(items: items, picked: json["picked"].text, isOpen: state == "open", round: json["round"].int ?? 1, isRemade: state == "again")
     }
 
     private static func size(_ json: JSON) -> Size? {

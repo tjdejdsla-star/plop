@@ -2,30 +2,39 @@ import SwiftUI
 
 /// 긴 글 한 편. 제 스크롤을 갖고, 보이는 조각만 앉힌다.
 ///
-///     Page(writing)
+///     Page(writing, title: job.title)   // 글이 같은 제목으로 시작하면 한 번만 보인다
 ///         .textLook(look)
 ///         .textActs(Acts(open: { openURL($0) }, picture: { await photos.load($0, fitting: $1) }))
-public struct Page: View {
+public struct Page<Tail: View>: View {
     private let writing: Writing
+    private let title: String?
     private let finder: Finder?
+    private let tail: Tail
     @Environment(\.textLook) private var look
     @State private var folding = Folding()
 
-    public init(_ writing: Writing, finder: Finder? = nil) {
+    /// `tail` 은 글이 끝난 자리에 함께 굴러가는 것.
+    public init(_ writing: Writing, title: String? = nil, finder: Finder? = nil, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+        self.tail = tail()
         self.writing = writing
+        self.title = title.flatMap { writing.isNamed($0) ? nil : $0 }
         self.finder = finder
     }
 
     public var body: some View {
         GeometryReader { space in
-            let side: CGFloat = space.size.width < 560 ? 20 : 32, room = max(80, min(space.size.width - side * 2, look.width))
+            let side = Native.side(space.size.width), room = max(80, min(space.size.width - side.across * 2, look.width))
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) { Blocks(writing, finder: finder, folding: folding) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let title { PageTitle(text: title) }
+                    Blocks(writing, finder: finder, folding: folding)
+                    tail
+                }
                     .scrollTargetLayout()
                     .frame(width: room)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, side * 0.8)
-                    .padding(.bottom, 64)
+                    .padding(.top, side.top)
+                    .padding(.bottom, 44)
             }
             .goes(to: goal?.id, turn: finder?.turn)
             .environment(\.room, room)
@@ -38,6 +47,25 @@ public struct Page: View {
     private var goal: Part? {
         guard let hit = finder?.current else { return nil }
         return writing.parts.last { $0.id <= hit.block }
+    }
+}
+
+private struct PageTitle: View {
+    let text: String
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        let face = setting.heading(1)
+        Text(text).font(face.font).tracking(face.tracking).foregroundStyle(setting.look.ink)
+            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 18).accessibilityAddTraits(.isHeader)
+    }
+}
+
+nonisolated extension Writing {
+    /// 글이 이 이름의 큰 제목으로 시작하는가.
+    fileprivate func isNamed(_ name: String) -> Bool {
+        guard case .heading(let h) = blocks.first?.body, h.level == 1 else { return false }
+        return h.text.plain.filter { !$0.isWhitespace } == name.filter { !$0.isWhitespace }
     }
 }
 

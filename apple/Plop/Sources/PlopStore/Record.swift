@@ -1,45 +1,40 @@
 import Foundation
 import PlopData
 
-/// 지난 대화의 한 묶음: 한자리에서 이어 나눈 말들.
-public struct RecordPile: Identifiable, Equatable, Sendable {
-    /// 첫 말의 번호. 뒤에 말이 더 와도 바뀌지 않는다.
-    public let id: Int
-    /// 이 묶음이 있는 날의 이름.
-    public let day: String
-    public fileprivate(set) var talks: [Talk]
+/// 지난 대화의 한 줄: 말 하나와, 이야기가 새로 이어지기 시작한 자리면 그 때.
+public struct RecordTurn: Identifiable, Equatable, Sendable {
+    public var talk: Talk
+    public var time: String?
 
-    public var at: Date? { talks.first?.at }
-    /// 내가 처음 꺼낸 말.
-    public var title: String { (talks.first { $0.kind == .me } ?? talks[0]).text }
-    /// 마지막에 들은 말.
-    public var last: String? {
-        guard talks.count > 1, let last = talks.last else { return nil }
-        return last.place.flatMap { $0.result ?? $0.now } ?? last.text
-    }
+    public var id: Int { talk.id }
 
-    /// 이만큼 쉬었다 말하면 다른 이야기로 본다.
+    /// 이만큼 쉬었다 말하면 때를 다시 적는다.
     static let rest: TimeInterval = 3600
 
-    /// 날이 바뀌거나, 한참 쉬었거나, 새로 시작한 자리에서 나눈다. cuts 는 새로 시작하기 바로 앞의 말.
-    public static func all(_ rows: [Home.Row], cuts: Set<Int> = []) -> [RecordPile] {
-        var out: [RecordPile] = [], day = "", last: Talk?
+    /// 첫 말, 날이 바뀐 말, 한참 쉰 뒤의 말 앞에 때를 적는다.
+    public static func all(_ rows: [Home.Row]) -> [RecordTurn] {
+        var out: [RecordTurn] = [], day: String?, last: Talk?
         for row in rows {
             switch row {
-            case .day(let name):
-                day = name
-                last = nil
+            case .day(let name): day = name
             case .talk(let talk):
-                let gap = last.flatMap { a in a.at.flatMap { b in talk.at?.timeIntervalSince(b) } } ?? 0
-                if let last, gap < rest, !cuts.contains(last.id) {
-                    out[out.count - 1].talks.append(talk)
+                let gap = last?.at.flatMap { talk.at?.timeIntervalSince($0) } ?? 0
+                let isApart = last == nil || day != nil || gap >= rest
+                let time = isApart ? talk.at.map { Moment.mark($0, isPadded: true) } ?? day : nil
+                // 같은 답이 잇달아 오면 뒤의 것만 남긴다
+                if let twin = out.last, repeats(twin.talk, talk) {
+                    out[out.count - 1] = RecordTurn(talk: talk, time: twin.time ?? time)
                 } else {
-                    out.append(RecordPile(id: talk.id, day: day, talks: [talk]))
+                    out.append(RecordTurn(talk: talk, time: time))
                 }
-                last = talk
+                (day, last) = (nil, talk)
             case .sending: break
             }
         }
         return out
+    }
+
+    private static func repeats(_ a: Talk, _ b: Talk) -> Bool {
+        a.kind != .me && b.kind != .me && a.isDone && b.isDone && !a.text.isEmpty && a.text == b.text
     }
 }

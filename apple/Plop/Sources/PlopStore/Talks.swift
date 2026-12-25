@@ -15,6 +15,8 @@ extension Plop {
                 if let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .done { rows[i].phase = .fresh }
             },
             work.inbox.cover { _ in })
+        // 목록 밖에서 누르면 달라지는 것이 보이지 않는다
+        remark(say("안 읽음으로 했어요"))
     }
 
     /// 이 말부터 다시 말하기. 그 뒤의 것은 보관한 스레드로 옮겨 두고, 쓰는 칸에 다시 넣을 말을 돌려준다.
@@ -60,6 +62,15 @@ extension Plop {
     public func folders(_ words: String, project: String?, thread: Int?) async -> [WorkFolder] {
         (try? await wire.ask(API.folders(words, project: project, thread: thread))) ?? []
     }
+    /// 폴더 찾기. 컴퓨터에 닿지 않으면 nil. 보내려는 말에 딱 맞는 것이 없으면 아는 폴더를 모두 보인다.
+    public func search(folder words: String, said: String, project: String?, thread: Int?, again: Bool) async -> FolderSearch? {
+        func ask(_ browses: Bool) async -> FolderSearch? {
+            try? await wire.ask(API.search(folder: words, said: said, project: project, thread: thread, browses: browses, again: again))
+        }
+        if words.isEmpty, !again, !said.isEmpty || project != nil || thread != nil, let found = await ask(false), !found.folders.isEmpty || found.isKept { return found }
+        return await ask(true)
+    }
+    public func remember(folder: WorkFolder?, as alias: String) async throws(Fault) { _ = try await wire.tell(API.remember(folder: folder, as: alias)) }
     public func starts() async -> [Start] { (try? await wire.ask(API.starts)) ?? [] }
 }
 

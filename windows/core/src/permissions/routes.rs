@@ -290,7 +290,11 @@ fn tool_ask(app: &A, rq: &Rq) -> Res {
     let Some(tool) = d["tool_name"].as_str().filter(|t| !t.is_empty()) else { return bad(400, "tool_name 이 필요해요.") };
     let input = if d["tool_input"].is_object() { d["tool_input"].clone() } else { json!({}) };
     let call = Call { job: d["job_id"].as_i64(), tool, input: &input };
-    let got = judge::decide(app, &call, d["cwd"].as_str());
+    let got = match &d["outside"] {
+        o if o.is_object() => elsewhere(app, &call, o),
+        _ => Some(judge::decide(app, &call, d["cwd"].as_str())),
+    };
+    let Some(got) = got else { return Ok(json!({"status": "pass"}).into()) };
     let mut out = match got.verdict {
         Verdict::Allow => json!({"id": got.id, "status": "allowed"}),
         Verdict::Deny(m) => json!({"id": got.id, "status": "denied", "message": m}),
@@ -300,6 +304,22 @@ fn tool_ask(app: &A, rq: &Rq) -> Res {
         out["super"] = json!(true);
     }
     Ok(out.into())
+}
+
+/// plop 밖에서 켠 Claude Code·Codex·Antigravity 세션의 물음(그 AI 의 설정에 걸어 둔 훅이 보낸다).
+fn elsewhere(app: &A, call: &Call<'_>, o: &Value) -> Option<judge::Decision> {
+    let cwd = o["cwd"].as_str().unwrap_or("");
+    let (name, engine) = match o["app"].as_str()? {
+        "claude" => ("Claude", "claude"),
+        "codex" => ("Codex", "codex"),
+        // 물음이 필요한지 정하기 전에 부르는 훅이라, 둘러보는 명령만 받는다
+        "agy" if ["pwd", "ls", "ls -a", "ls -l", "ls -la", "ls -al"].contains(&call.input["command"].as_str()?) => ("Antigravity", "gemini"),
+        _ => return None,
+    };
+    let folder = cwd.trim_end_matches('/').rsplit('/').next().filter(|f| !f.is_empty()).unwrap_or("?");
+    let c = conf::get();
+    let g = judge::ground(app, &c);
+    judge::elsewhere(app, call, head(&format!("{name} 세션 · {folder}"), 80), engine, cwd, c, g)
 }
 
 fn ask_state(app: &A, rq: &Rq) -> Res {

@@ -64,44 +64,77 @@ import SwiftUI
     }
 }
 
-/// 쓰는 칸 바로 위에 뜨는 목록.
+/// 쓰는 칸 바로 위에, 그 칸과 같은 너비로 뜨는 목록.
 struct PickList: View {
     let picks: Picks
+    /// 쓰는 칸의 가장 넓은 너비.
+    let most: CGFloat
     let choose: (Hit) -> Void
+    /// 글이 쓰는 칸의 글과 나란히 시작하는 자리.
+    private static let lead: CGFloat = 14
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if !picks.hits.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(picks.hits.enumerated()), id: \.element.id) { index, hit in
-                        Row(hit.title, sub: hit.line, chosen: index == picks.over) { choose(hit) } lead: {
-                            RowIcon(hit.icon, chosen: index == picks.over)
-                        } tail: { EmptyView() }
-                        .onHover { if $0 { picks.point(at: index) } }
-                    }
-                }
-                .denseRows()
-                .padding(6)
-                .frame(maxWidth: 420, alignment: .leading)
-                .glass(RoundedRectangle(cornerRadius: Round.large, style: .continuous))
-                .transition(.opacity)
-            }
+            if let first = picks.hits.first { list(first.isPhrase ? say("불러 쓰기") : say("가리키기")) }
         }
-        .frame(maxWidth: Extent.home, alignment: .leading)
+        .frame(maxWidth: most)
         .padding(.horizontal, Extent.barSide)
-        .animation(Move.small, value: picks.hits.isEmpty)
+        .animation(.easeOut(duration: picks.hits.isEmpty ? 0.12 : 0.15), value: picks.hits)
+    }
+
+    private func list(_ title: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).type(12).foregroundStyle(Tone.faint)
+                    .padding(EdgeInsets(top: 8, leading: Self.lead, bottom: 4, trailing: 10))
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(picks.hits.enumerated()), id: \.element.id) { index, hit in row(hit, isOver: index == picks.over).onHover { if $0 { picks.point(at: index) } } }
+            }
+            .padding(4)
+        }
+        // 작은 화면에서 자리가 모자랄 때만 구른다
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.never)
+        .background { shape.fill(Tone.card).shadow(color: .black.opacity(0.06), radius: 12, y: 4) }
+        .overlay { shape.strokeBorder(pick(Tone.rule, Tone.line), lineWidth: 1).allowsHitTesting(false) }
+        .transition(.opacity.combined(with: .offset(y: 6)))
+    }
+
+    private func row(_ hit: Hit, isOver: Bool) -> some View {
+        Button { choose(hit) } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hit.title).type(pick(14, 16)).foregroundStyle(Tone.text)
+                    if let line = hit.line { Text(line).type(12).foregroundStyle(Tone.faint) }
+                }
+                Spacer(minLength: 8)
+                Text(hit.tag).type(12).foregroundStyle(Tone.trace).fixedSize()
+            }
+            .lineLimit(1)
+            .padding(.leading, Self.lead)
+            .padding(.trailing, 10)
+            .frame(minHeight: hit.line == nil ? 40 : 56)
+            .background(isOver ? Tone.well : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOver ? .isSelected : [])
     }
 }
 
 private extension Hit {
-    var icon: Icon {
+    var isPhrase: Bool { kind == .snippet || kind == .start }
+
+    /// 오른쪽 끝에 적는, 무엇인지.
+    var tag: String {
         switch kind {
-        case .project: .project
-        case .thread: .work
-        case .memo: .memo
-        case .file: .file
-        case .snippet: .talk
-        case .start: .spark
+        case .project: sayOne("프로젝트")
+        case .thread: say("스레드")
+        case .memo: say("메모")
+        case .file: say("파일")
+        case .snippet: say("자주 쓰는 부탁")
+        case .start: say("기본 부탁")
         }
     }
 }

@@ -1,3 +1,4 @@
+import PlopDesign
 import SwiftUI
 
 extension EnvironmentValues {
@@ -36,7 +37,7 @@ struct PartRow: View {
 
     var body: some View {
         let block = part.blocks[0], hits = finder?.hits(in: part.blocks) ?? []
-        let indent = (part.isProse ? 0 : CGFloat(block.depth) * ProseText.step * setting.body) + CGFloat(block.quote) * setting.em(1.05)
+        let indent = (part.isProse ? 0 : CGFloat(block.depth) * setting.pt(ProseText.step)) + CGFloat(block.quote) * QuoteBars.step
         Group {
             if part.isProse {
                 ProseBox(part: part, setting: setting, hits: hits, current: finder?.current)
@@ -48,18 +49,19 @@ struct PartRow: View {
         .environment(\.finder, finder)
         .padding(.leading, indent)
         .background(alignment: .leading) { if block.quote > 0 { QuoteBars(count: block.quote) } }
-        .padding(.top, setting.em(part.above))
+        .padding(.top, setting.points(part.above))
     }
 }
 
 /// 인용의 세로줄.
 struct QuoteBars: View {
+    static let step: CGFloat = 14, width: CGFloat = 1.5
     let count: Int
     @Environment(\.setting) private var setting
 
     var body: some View {
-        HStack(spacing: setting.em(1.05) - 2) {
-            ForEach(0..<count, id: \.self) { _ in Capsule().fill(setting.look.line).frame(width: 2) }
+        HStack(spacing: Self.step - Self.width) {
+            ForEach(0..<count, id: \.self) { _ in setting.look.line.frame(width: Self.width) }
         }
         .accessibilityElement()
         .accessibilityLabel(Words.quote)
@@ -106,19 +108,19 @@ struct FoldHead: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: setting.em(0.45)) {
+            HStack(spacing: 6) {
+                Text(setting.attributed(text, face: setting.face(setting.body - 0.5, .semibold), tone: .soft, acts: acts, hits: hits, current: current))
                 Image(systemName: "chevron.right")
-                    .font(.system(size: setting.small, weight: .semibold))
+                    .font(.system(size: setting.small - 1, weight: .semibold))
                     .foregroundStyle(setting.look.faint)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .animation(.snappy(duration: 0.2), value: isOpen)
-                Text(setting.attributed(text, face: setting.face(setting.body, .semibold), tone: .soft, acts: acts, hits: hits, current: current))
             }
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .feel(isOpen)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(isOpen ? Words.opened : Words.folded)
     }
@@ -134,20 +136,26 @@ struct CalloutBlock: View {
     @Environment(\.errands) private var acts
 
     var body: some View {
-        VStack(alignment: .leading, spacing: setting.em(0.2)) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(callout.label ?? Words.label(callout.kind))
-                .font(setting.face(setting.small + 0.5, .semibold).font)
-                .foregroundStyle(callout.kind == .key || callout.kind == .warn ? setting.look.ink : setting.look.soft)
+                .font(setting.face(setting.small, .bold).font).tracking(0.6)
+                .foregroundStyle(callout.kind == .key || callout.kind == .tip ? setting.look.ink : setting.look.faint)
             if setting.flat {
-                Text(setting.attributed(callout.text, face: setting.text, acts: acts)).line(setting.line, setting.text)
+                Text(setting.attributed(callout.text, face: setting.text, tone: .soft, acts: acts)).line(setting.line, setting.text)
             } else {
-                ProseBox(part: Part(blocks: [Block(id: block.id, .paragraph(callout.text))], end: 0, above: 0), setting: setting, hits: hits, current: current)
+                ProseBox(part: Part(blocks: [Block(id: block.id, .paragraph(callout.text))], end: 0, above: .none), setting: setting, hits: hits, current: current)
             }
         }
-        .padding(.horizontal, setting.em(1.05))
-        .padding(.vertical, setting.em(0.85))
+        .padding(.leading, 15)
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
+        .overlay(alignment: .leading) { bar }
+    }
+
+    /// 상자 없이 왼쪽의 가는 줄만 둔다. 꼭 볼 것일수록 짙고 굵다.
+    private var bar: some View {
+        let tone = callout.kind == .key || callout.kind == .tip ? setting.look.ink : callout.kind == .warn ? setting.look.faint : setting.look.line
+        return tone.frame(width: callout.kind == .key || callout.kind == .warn ? 2 : 1.5)
     }
 }
 
@@ -177,7 +185,7 @@ struct MathBlock: View {
             .foregroundStyle(setting.look.ink)
             .line(setting.line, setting.text)
             .textSelection(.enabled)
-            .padding(.leading, setting.em(ProseText.step))
+            .padding(.leading, setting.pt(ProseText.step))
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

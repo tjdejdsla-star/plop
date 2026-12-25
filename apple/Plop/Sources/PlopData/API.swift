@@ -104,6 +104,7 @@ extension API {
     }
 
     public static func check(todo: Int, done: Bool) -> Call { post("/mine/m\(todo)", ["done": .bool(done)]) }
+    public static func rename(todo: Int, _ title: String) -> Call { post("/mine/m\(todo)", ["title": .string(title)]) }
     public static func drop(todo: Int) -> Call { post("/mine/m\(todo)/drop") }
 
     public static func reply(message: Int, _ text: String) -> Call { post("/msg/\(message)/reply", ["text": .string(text)]) }
@@ -159,32 +160,61 @@ public struct JobPage: Readable {
         public var at: Date?
         /// 몇째 단계를 하다 남긴 말인지(0부터).
         public var step: Int?
+        /// 물어보지 않고 허용한 것이다. 글은 그 까닭이다.
+        public var isAllowed = false
+    }
+
+    /// 이 일을 맡았던 AI. 끝났으면 `end` 가 있다(잘 끝났으면 true).
+    public struct Run: Sendable, Equatable {
+        public var ai: AI
+        public var end: Bool?
     }
 
     public var job: Job
     public var thread: Int?
+    /// AI 마다 마지막 것 하나씩.
+    public var runs: [Run]
     public var need: Need?
     /// 맡긴 말 전부.
     public var asked: String?
     /// 결과 글 그대로(마크다운).
     public var result: String?
     public var notes: [Note]
+    public var logs: [StepLog]
+    /// 쓴 양을 적은 줄들. 끝난 일에만 있다.
+    public var spent: [String]
     public var process: Process?
     public var shows: [Show]
     public var next: [Next]
     /// 끝난 일이면 결과 카드. 대화 속의 것과 같다.
     public var finish: Finish?
 
+    /// 지금 읽을 수 있는 글. 결과가 아직 없으면 멈춘 까닭이나 지금 하는 것.
+    public var words: String? {
+        if let result { return result }
+        return switch job.phase {
+        case .waiting(let why), .failed(let why): why
+        // 걸음의 이름뿐이면 읽을 글이 아니다
+        case .working(let now): job.steps.contains { $0.title == now } ? nil : now
+        case .sorting, .asking, .done, .canceled: nil
+        }
+    }
+
     public init?(_ json: JSON) {
         guard let job = Job(json) else { return nil }
         self.job = job
         thread = json["thread"].ref
+        runs = json["runs"].list.reduce(into: []) { all, run in
+            guard let ai = AI(engine: run["engine"].text, model: run["model"].text) else { return }
+            all.removeAll { $0.ai == ai }
+            all.append(Run(ai: ai, end: run["finished"].date == nil ? nil : run["ok"].on))
+        }
         need = json["need"].one()
         asked = json["body"].text ?? job.asked
         result = json["result_text"].text ?? job.report?.said
-        notes = json["notes"].list.enumerated().compactMap { i, n in
-            n["t"].line.map { Note(id: i, text: $0, at: n["at"].date, step: n["step"].int) }
-        }
+        notes = Note.list(json["notes"])
+        logs = json["step_details"].all()
+        spent = json["meter"]["lines"].list.compactMap(\.line)
         process = json["process"].one()
         shows = json["show"].all()
         next = json["next"].all()

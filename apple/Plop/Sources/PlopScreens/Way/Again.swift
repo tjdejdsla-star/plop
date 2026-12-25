@@ -37,7 +37,7 @@ private extension Plop {
         threads.forget()
         let board = threads.board
         board.showAll()
-        board.group = .none
+        board.group = Board.usual
         board.order = .urgent
         board.foldAll(false)
         search.text = ""

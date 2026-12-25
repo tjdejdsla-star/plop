@@ -71,7 +71,10 @@ static void shutPanels(void) {
          ^(id me, NSMenu *menu, id context, id event, id view, id font, BOOL async, id done) { press_menu(menu); });
     turn(object_getClass(NSClassFromString(@"NSContextMenuImpl")), NSSelectorFromString(@"presentPopup:fromView:withContext:animated:async:completionBlock:"), NO,
          ^(id me, id popup, id view, id context, BOOL animated, BOOL async, id done) {
-        // 여기까지 온 것은 위에서 미리 받지 못한 길이다. 띄우지는 않되 놓쳤다고 말한다
+        // 단추 모양을 입힌 메뉴는 위의 길을 거치지 않고 이리로 온다
+        NSMenu *menu = [popup respondsToSelector:@selector(menu)] ? [popup valueForKey:@"menu"] : nil;
+        if ([menu isKindOfClass:NSMenu.class]) { press_menu(menu); return; }
+        // 어느 메뉴인지 모르면 띄우지는 않되 놓쳤다고 말한다
         press_note([@"메뉴를 띄우려 함 " stringByAppendingString:[popup className] ?: @""]);
     });
     turn(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), NO, ^BOOL(NSMenu *me, NSMenuItem *item, NSPoint at, NSView *view) { return press_menu(me); });
@@ -139,6 +142,11 @@ static void shutSystem(void) {
     turn(NSClassFromString(@"SFSpeechRecognizer"), NSSelectorFromString(@"requestAuthorization:"), YES, ^(id me, void (^done)(NSInteger)) {
         press_note(@"말 받아쓰기 허용 묻기");
         if (done) done(1);
+    });
+    turn(NSClassFromString(@"LAContext"), NSSelectorFromString(@"evaluatePolicy:localizedReason:reply:"), NO, ^(id me, NSInteger policy, NSString *why, void (^done)(BOOL, NSError *)) {
+        // 그대로 두면 암호를 묻는 창이 쓰는 이의 화면 한가운데에 뜬다.
+        press_note(@"본인 확인");
+        if (done) done(YES, nil);
     });
     turn(NSClassFromString(@"NSConcreteTask"), NSSelectorFromString(@"launchAndReturnError:"), NO, ^BOOL(NSTask *me, NSError **why) {
         press_note([NSString stringWithFormat:@"프로그램 켜기 %@ %@", me.executableURL.lastPathComponent, [me.arguments componentsJoinedByString:@" "]]);

@@ -44,13 +44,13 @@ struct FormCard<Fields: View>: View {
             fields
             if let problem { Hint(problem, .info) }
             HStack(spacing: Space.small) {
-                if isBusy { PlopDesign.Mark.running }
+                if isBusy { Wheel() }
                 Spacer(minLength: 0)
                 if let cancel { GlassButton(say("그만두기"), size: .small, action: cancel) }
                 GlassButton(yes, nil, .main, size: .small, action: press).disabled(!isReady || isBusy)
             }
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
         .onSubmit { if isReady, !isBusy { press() } }
     }
@@ -81,31 +81,18 @@ struct StepLines: View {
     }
 }
 
-/// 되는지 안 되는지 한 줄.
-struct CheckLine: View {
-    enum State { case good, bad, unknown }
-    private let title: String
-    private let about: String?
-    private let state: State
-
-    init(_ title: String, _ about: String?, _ state: State) {
-        self.title = title
-        self.about = about
-        self.state = state
-    }
-
-    var body: some View {
-        LongRow(title, about) {
-            switch state {
-            case .good: Glyph(.check, 14, .semibold).foregroundStyle(Tone.strong).accessibilityLabel(say("잘 돼요"))
-            case .bad: Glyph(.info, 15).foregroundStyle(Tone.muted).accessibilityLabel(say("안 돼요"))
-            case .unknown: Text(say("아직 몰라요")).type(.sub).foregroundStyle(Tone.faint)
-            }
-        }
-    }
-}
-
 extension Int {
     /// "21.3GB". 하나도 없으면 말로.
     var asSize: String { self > 0 ? formatted(.byteCount(style: .file)) : say("없음") }
+
+    /// 디스크의 크기. "23.1GB", 큰 것은 "412GB".
+    var asDisk: String {
+        let giga = Double(self) / 1_000_000_000
+        return "\(giga.formatted(.number.grouping(.never).precision(.fractionLength(giga < 100 ? 1 : 0))))GB"
+    }
+}
+
+/// 잠깐 기다리는 시스템의 바퀴. 일이 돌고 있다는 표시(`Mark.running`)와 헷갈리지 않게 설정에서는 이것을 쓴다.
+struct Wheel: View {
+    var body: some View { ProgressView().controlSize(.small) }
 }

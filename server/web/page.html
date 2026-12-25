@@ -4879,7 +4879,7 @@ var ROUTES={}, ROUTE_EARLY={};
 function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null}; ROUTES[rid]=w; var e=ROUTE_EARLY[rid]; if(e){ delete ROUTE_EARLY[rid]; w.to=e.to==='task'?'task':'talk'; w.jobs=Array.isArray(e.jobs)?e.jobs:null; return w } setTimeout(function(){ if(!w.to&&phase==='ponder'&&$('#state')._t==='생각하는 중') setState('살펴보는 중') },6000); setTimeout(function(){ if(!w.to){ w.to='talk'; routeGo(w) } },45000); return w }   // a long look (files, the web) only adds a line; it never decides by itself before 45 s
 function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
-/* what the answering AI is doing right now, in the words the server chose (doing). Kept for the desktop home too */
+/* what the answering AI is doing right now, in the words the server chose (doing.rs). Kept for the desktop home too */
 function doingEvent(d){ D.doing=d; if(phase==='ponder'&&ROUTES[String(d.reply_id)]) setState(d.say,true) }
 function routeEvent(d){ if(!d) return; var w=ROUTES[String(d.reply_id)]; if(!w){ ROUTE_EARLY[String(d.reply_id)]=d; return } if(w.to) return; w.to=d.to==='task'?'task':'talk'; w.jobs=Array.isArray(d.jobs)?d.jobs:null; routeGo(w) }   // a second word about the same words is never used
 function routeOffer(kind,o){ if(!live) return; var say=kind==='task'?['일로 맡겼어요','대화로 바꾸기']:kind==='talk'?['맡아서 해 둘 수도 있어요','일로 맡기기']:['적어 뒀어요','되돌리기'];

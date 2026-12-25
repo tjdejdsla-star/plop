@@ -9,14 +9,15 @@ import Testing
     @Test func a_press_shows_at_once_and_is_sent_once() async throws {
         let (plop, fake) = try await joined(asks)
         fake.slow(.milliseconds(50))
-        let turn = try #require(plop.work.turns.first)
-        plop.press(try #require(turn.need.acts.first), on: turn)
+        let turn = try #require(plop.work.turns.first), act = try #require(turn.need.acts.first)
+        plop.press(act, on: turn)
         #expect(plop.work.count == 0)
         #expect(plop.work.jobs.first?.phase == .working(now: nil))
         try await until("보낸다") { fake.calls(.post).count == 1 }
         #expect(fake.calls(.post)[0].path == "/ask/7" && body(fake.calls(.post)[0]) == ["allow": true])
         try await Task.sleep(for: .milliseconds(100))
-        #expect(plop.work.count == 0 && plop.word == nil)
+        #expect(plop.work.count == 0)
+        #expect(plop.word?.kind != .fault && plop.word?.text.contains(act.label) == true)
     }
 
     @Test func a_refused_press_comes_back_with_the_reason() async throws {
@@ -28,6 +29,27 @@ import Testing
         try await until("되돌아온다") { plop.work.count == 1 }
         #expect(plop.word?.text == "이미 답했거나 없는 확인이에요." && plop.word?.kind == .fault)
         #expect(plop.work.jobs.first?.phase == .asking)
+    }
+
+    @Test func only_a_yes_that_went_through_is_cheered() async throws {
+        let (plop, fake) = try await joined(asks)
+        let turn = try #require(plop.work.turns.first)
+        plop.press(try #require(turn.need.acts.first), on: turn)
+        #expect(plop.cheers == 0)
+        try await until("받아들여진다") { plop.cheers == 1 }
+
+        let (other, deaf) = try await joined(asks)
+        deaf.refuse("/ask/7", 409, "이미 답했거나 없는 확인이에요.")
+        let same = try #require(other.work.turns.first)
+        other.press(try #require(same.need.acts.first), on: same)
+        try await until("되돌아온다") { other.work.count == 1 }
+        #expect(other.cheers == 0)
+
+        let (third, _) = try await joined(asks)
+        let no = try #require(third.work.turns.first)
+        third.press(try #require(no.need.acts.last), on: no)
+        await third.commit()
+        #expect(third.cheers == 0 && fake.calls(.post).count == 1)
     }
 
     @Test func quick_presses_on_one_thing_arrive_in_order_and_others_do_not_wait() async throws {
@@ -363,4 +385,11 @@ import Testing
         await computers.remove("b")
         #expect(computers.plop == nil && computers.all.isEmpty)
     }
+}
+
+@Test func a_file_that_did_not_open_says_why() {
+    #expect(Fault.refused(status: 404, say: "").fileLine == "파일이 없어요. 옮겨졌거나 지워졌어요")
+    #expect(Fault.refused(status: 403, say: "막음").fileLine == "이 파일을 열 권한이 없어요")
+    #expect(Fault.refused(status: 500, say: "디스크가 꽉 찼어요").fileLine == "디스크가 꽉 찼어요")
+    #expect(Fault.slow.fileLine != Fault.refused(status: 500, say: "").fileLine)
 }

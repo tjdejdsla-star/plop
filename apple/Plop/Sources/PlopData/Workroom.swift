@@ -230,11 +230,14 @@ public struct Sighting: Readable, Identifiable {
 public struct Sightings: Readable {
     public var names: [String]
     public var lines: [Sighting]
+    /// 다 찾지 못하고 멈췄나.
+    public var isCut: Bool
 
     public init?(_ json: JSON) {
         guard case .array = json["hits"] else { return nil }
         names = json["names"].texts
         lines = json["hits"].all()
+        isCut = json["partial"].on
     }
 }
 

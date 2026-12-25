@@ -40,6 +40,10 @@ pub struct Around {
     pub quiet: bool,
     /// 어느 프로젝트와 스레드의 일인가
     pub place: (Option<String>, Option<i64>),
+    /// 확인 카드를 같은 일로 묶는 열쇠(again.rs)
+    pub same: Option<String>,
+    /// 같은 일로 조금 앞에 울려서, 소리 없이 앞 알림만 바꿔 쓴다
+    pub hush: bool,
     pub prefs: Prefs,
 }
 
@@ -54,6 +58,8 @@ pub struct Memory {
     /// 곧 닫힌다고 알린 허용 카드
     pub warned: HashSet<i64>,
     pub was_quiet: bool,
+    /// 켜진 뒤 기다리는 카드를 살핀 적이 있나
+    pub looked: bool,
 }
 
 /// 보내기로 한 것.
@@ -113,7 +119,7 @@ pub fn plan(m: &mut Memory, ev: &Event, a: &Around) -> Result<Letter, Skip> {
         _ => may_ring(ev, a)?,
     }
     let (from, text) = if ev.kind == "msg" { (st(&ev.extra["agent"]), &ev.text) } else { (ev.kind.as_str(), &ev.title) };
-    let key = gate::key(a.place.1, from, text, a.now);
+    let key = a.same.clone().unwrap_or_else(|| gate::key(a.place.1, from, text, a.now));
     let skip = |why| Skip { why, key: Some(key.clone()) };
     let asked = gate::Ask { kind: &ev.kind, level, extra: &ev.extra, text: &ev.text, at: a.now, all_news: a.prefs.news == "always" };
     m.gate.check(&key, &asked).map_err(skip)?;
@@ -234,7 +240,7 @@ fn pile(ev: &Event) -> String {
 
 /// 같은 값이면 폰의 앞 알림을 바꾼다. Apple 로 가는 머리글에 들어가므로 영문과 숫자만, 64자까지.
 fn tag(key: &str, nid: &str) -> String {
-    let name = if key.starts_with("t:") { key } else { nid };
+    let name = if key.starts_with("t:") || key.starts_with("j:") { key } else { nid };
     if name.is_ascii() && name.len() <= 64 {
         name.into()
     } else {
@@ -274,11 +280,11 @@ fn write(ev: &Event, a: &Around, key: &str, batch: Option<(String, String)>) -> 
     if ev.kind == "ask" && buttons(ev).is_some() && ev.extra["two"] == true {
         put("category2", json!("HUB_ASK_TWO")); // 이번만이 따로 없는 카드. 이 이름을 모르는 앱은 위의 것을 쓴다
     }
-    put("sound", json!(sound(level, &a.prefs.sound)));
+    put("sound", json!(sound(level, &a.prefs.sound).filter(|_| !a.hush)));
     Note {
         title,
         body,
-        level: Some(if level == 5 { "passive" } else { "active" }),
+        level: Some(if level == 5 || a.hush { "passive" } else { "active" }),
         thread: Some(pile(ev)),
         collapse: Some(tag(if many { "" } else { key }, nid)),
         data: data.as_object().cloned().unwrap_or_default(),
@@ -307,13 +313,14 @@ mod tests {
             hide: false,
             sound: "all".into(),
             outside: true,
+            ask_once: true,
             news_view: "alerts".into(),
             fold: true,
             projects: vec![],
             threads: vec![],
             only_mine: vec![],
         };
-        Around { now, away: true, watching: false, quiet: false, place: (None, thread), prefs }
+        Around { now, away: true, watching: false, quiet: false, place: (None, thread), same: None, hush: false, prefs }
     }
 
     fn why(m: &mut Memory, ev: &Event, a: &Around) -> &'static str {
@@ -336,6 +343,13 @@ mod tests {
         let l = plan(&mut Memory::default(), &e, &out(0.0, None)).unwrap();
         assert_eq!((l.note.title.as_str(), l.note.body.as_str()), ("내 차례예요", "파일을 지워도 될까요\n임시 파일을 지워요"));
         assert_eq!((l.note.collapse.as_deref(), &l.note.data["askID"], &l.note.data["category"]), (Some("ask-5"), &json!(5), &json!("HUB_ASK")));
+        let again = Around { same: Some("j:9".into()), hush: true, ..out(0.0, None) };
+        let l = plan(&mut Memory::default(), &e, &again).unwrap();
+        assert_eq!(
+            (l.note.level, l.note.collapse.as_deref(), l.note.data.get("sound")),
+            (Some("passive"), Some("j:9"), None),
+            "같은 일이면 소리 없이 앞 알림을 바꾼다"
+        );
         let hide = Around { prefs: Prefs { hide: true, ..out(0.0, None).prefs }, ..out(0.0, None) };
         assert_eq!(plan(&mut Memory::default(), &e, &hide).unwrap().note.body, "plop 에서 확인해 주세요");
     }

@@ -3,6 +3,7 @@ use crate::engines::{self, Auth};
 use crate::store::{Row, Store};
 use crate::threads::rounds::{family_runs, spent_sec};
 use crate::threads::text::duration;
+use crate::usage::limits;
 use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -21,38 +22,50 @@ pub fn between(s: &Store, job: i64, since: f64, until: f64) -> Option<Value> {
             None => cost.push((name, r.f("cost"))),
         }
     }
-    Some(say(spent_sec(&runs), &cost))
+    Some(say(s, spent_sec(&runs), &cost))
 }
 
 /// 하는 중인 일이 이번에 시작한 뒤로 지금까지 쓴 것. 양은 끝나야 알 수 있어 시간만 말한다.
-pub fn so_far(j: &Row) -> Option<Value> {
+pub fn so_far(s: &Store, j: &Row) -> Option<Value> {
     let started = j.of("started").filter(|_| j.s("status") == "running")?;
-    let mut out = say(now() - started, &[(j.os("engine").unwrap_or("claude"), 0.0)]);
+    let mut out = say(s, now() - started, &[(j.os("engine").unwrap_or("claude"), 0.0)]);
     out["so_far"] = json!(true);
     out["text"] = json!(format!("지금까지 {}", st(&out["text"])));
     Some(out)
 }
 
 /// 구독 AI 의 cost 는 실제로 내는 돈이 아니라서, 종량제 열쇠로 낸 것만 돈으로 말한다.
-fn say(sec: f64, by: &[(&str, f64)]) -> Value {
+fn say(s: &Store, sec: f64, by: &[(&str, f64)]) -> Value {
     let time = duration(sec);
-    let (mut who, mut money) = (vec![], 0.0);
+    let (mut who, mut money, mut held) = (vec![], 0.0, 0.0);
     for (name, cost) in by {
         let e = engines::get(name);
         let label = e.as_ref().map_or(name.to_string(), |e| e.label());
         if !who.contains(&label) {
             who.push(label);
         }
-        if e.is_some_and(|e| e.auth() == Auth::Key) {
-            money += cost;
+        match e.map(|e| e.auth()) {
+            Some(Auth::Key) => money += cost,
+            Some(Auth::Subscription) if *name == "claude" => held += cost,
+            _ => {}
         }
     }
     let cost: f64 = by.iter().map(|b| b.1).sum();
-    let mut out = json!({"sec": sec as i64, "time": time, "cost": cents(cost), "who": who, "text": time});
+    let mut out = json!({"sec": sec as i64, "time": time, "cost": cents(cost), "who": who});
+    let mut text = vec![time];
+    for kind in ["five", "week"] {
+        if let Some(pct) = limits::share(s, kind, held) {
+            out[kind] = json!(pct);
+        }
+    }
+    if let Some(pct) = out["five"].as_f64() {
+        text.push(format!("5시간 한도 {}", if pct < 1.0 { "1% 안쪽".into() } else { format!("약 {}%", pct.round()) }));
+    }
     if money > 0.0 {
         out["money"] = json!(cents(money));
-        out["text"] = json!(format!("{time} · 종량제 {}", if money < 0.01 { "$0.01 안쪽".into() } else { format!("${money:.2}") }));
+        text.push(format!("종량제 {}", if money < 0.01 { "$0.01 안쪽".into() } else { format!("${money:.2}") }));
     }
+    out["text"] = json!(text.join(" · "));
     out
 }
 
@@ -104,10 +117,10 @@ mod tests {
 
     #[test]
     fn a_running_job_says_how_long_so_far() {
-        let mut j = Row::default();
+        let (s, mut j) = (memory_store(), Row::default());
         j.set("status", "running");
-        assert!(so_far(&j).is_none());
+        assert!(so_far(&s, &j).is_none());
         j.set("started", now() - 300.0);
-        assert_eq!(so_far(&j).unwrap()["text"], "지금까지 5분");
+        assert_eq!(so_far(&s, &j).unwrap()["text"], "지금까지 5분");
     }
 }

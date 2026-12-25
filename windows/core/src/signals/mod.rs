@@ -25,12 +25,13 @@ mod sources;
 mod tests;
 mod words;
 use crate::connectors;
+use crate::diag::{self, Problem};
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub use card::{ask_in, claim, give_back, needs, News, OUTSIDE, THREADS};
+pub use card::{ask_in, claim, drop_quietly, fire, give_back, needs, resolve, News, OUTSIDE, THREADS};
 pub use found::name_of;
 pub use sources::{short, IDS};
 pub use words::at_once;
@@ -111,9 +112,22 @@ fn look(app: &A, id: &'static str) {
         _ => mine::look(app, id, &c, &|kind, prompt| connectors::ask(app, kind, prompt)),
     };
     match got {
-        Ok(()) => live.errors.lock().remove(id),
-        Err(why) => live.errors.lock().insert(id, why),
-    };
+        Ok(()) => forgive(app, id),
+        Err(why) => {
+            // GitHub 로그인이 풀린 것은 gitpr 가 단추와 함께 알린다
+            if why != github::NO_LOGIN {
+                let say = format!("{}: {why}", sources::label(id));
+                diag::raise(app, Problem { id: format!("link:signal:{id}"), kind: "link", name: "지켜보기".into(), say, fix: None });
+            }
+            live.errors.lock().insert(id, why);
+        }
+    }
+}
+
+/// 다시 보였거나 껐다. 못 보던 까닭을 내린다.
+fn forgive(app: &A, id: &str) {
+    app.of::<Live>().errors.lock().remove(id);
+    diag::clear(app, &format!("link:signal:{id}"));
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {

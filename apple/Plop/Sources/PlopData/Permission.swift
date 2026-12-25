@@ -94,6 +94,11 @@ public struct Permission: Readable {
         remembered = json["remembered"].int ?? 0
     }
 
+    /// 따로 정하지 않은 말이 물려받는 단계. 좁은 데서 정한 것이 이긴다: 스레드, 프로젝트, AI, 전체의 차례.
+    public func level(thread: Int?, project: String?, engine: String?) -> Level {
+        thread.flatMap { threads[$0] } ?? project.flatMap { projects[$0] } ?? engine.flatMap { engines[$0] } ?? level
+    }
+
     private static func kind(_ json: JSON) -> Kind? {
         guard let id = json["id"].text, let name = json["label"].line else { return nil }
         let mode = json["mode"].text.flatMap(Mode.init) ?? .ask
@@ -109,6 +114,8 @@ public struct Grant: Readable, Identifiable {
     public var title: String
     public var what: String?
     public var count: Int
+    /// 허용한 날(2026-10-13).
+    public var day: String?
 
     public init?(_ json: JSON) {
         guard let id = json["sig"].text else { return nil }
@@ -116,12 +123,14 @@ public struct Grant: Readable, Identifiable {
         title = json["title"].line ?? id
         what = json["what"].text
         count = json["count"].int ?? 0
+        day = json["day"].line
     }
 }
 
 /// 지나간 허용 하나.
 public struct Passed: Readable, Identifiable {
-    public enum Way: String, Sendable { case auto, asked, denied, full = "super" }
+    /// `waiting` 은 아직 답을 기다리는 것, `missed` 는 답이 없어 하지 않고 넘어간 것.
+    public enum Way: String, Sendable { case auto, asked, denied, full = "super", waiting, missed }
     public let id: Int
     public var title: String
     /// 어느 일에서 나온 것인지.
@@ -135,9 +144,17 @@ public struct Passed: Readable, Identifiable {
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
-        let way = json["kind"].text.flatMap(Way.init) ?? .asked
+        var way = json["kind"].text.flatMap(Way.init) ?? .asked
         // 본체는 고르는 물음도 함께 준다. 권한을 물은 것이 아니다
-        if way == .asked, json["label"].line == nil { return nil }
+        if way == .asked {
+            guard json["label"].line != nil else { return nil }
+            // 허용하지 않은 것을 허용했다고 적지 않는다
+            switch json["status"].text {
+            case "pending": way = .waiting
+            case "expired": way = .missed
+            default: break
+            }
+        }
         self.id = id
         self.way = way
         from = json["from"].line

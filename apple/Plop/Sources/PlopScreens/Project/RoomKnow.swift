@@ -43,7 +43,9 @@ private struct RoomMemory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.small) {
+            #if os(macOS)
             SectionHead(say("기억")).padding(.horizontal, Space.card)
+            #endif
             Loaded(plop.settings.sheets) { sheets in
                 if let sheet = sheets.first(where: { !$0.isMe && $0.title == name }) {
                     SheetEditor(id: sheet.id)
@@ -99,7 +101,7 @@ private struct SheetPaper: View {
                     }
                 }
             }
-            if let hint = sheet.hint { Hint(hint).padding(.horizontal, Space.card) }
+            if let hint = sheet.hint { Hint(hint).padding(.horizontal, pick(Space.card, 0)) }
         }
     }
 

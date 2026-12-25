@@ -102,9 +102,7 @@ private struct FileRow: View {
                 .accessibilityValue(row.isFolder ? (row.isOpen ? say("펼침") : say("접힘")) : "")
                 .disabled(row.isLocked)
                 .heldMenu { menu }
-                .slides(.trailing) {
-                    Button { plop.trash(row, in: tree) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
-                }
+                .slides(row.name) { [SlideAct(say("삭제"), .trash, isDanger: true) { plop.trash(row, in: tree) }] }
         }
     }
 

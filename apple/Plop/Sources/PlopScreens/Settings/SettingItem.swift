@@ -49,22 +49,79 @@ nonisolated struct SettingItem: Identifiable, Hashable, Sendable {
 
 // MARK: 목록의 줄
 
+/// 설정 목록의 한 묶음. 여기에 없는 쪽은 어느 쪽 안에서 들어간다(`settingParent`).
+nonisolated struct SettingShelf: Hashable {
+    let name: String?
+    let places: [Place]
+
+    static var all: [SettingShelf] {
+        let help = SettingShelf(name: nil, places: [.help])
+        return pick(
+            [SettingShelf(name: nil, places: [.permission, .ai, .usage, .look, .notice, .mac].map { .settings($0) }), help],
+            [
+                SettingShelf(name: say("앱 설정"), places: [.settings(.notice), .settings(.look)]),
+                SettingShelf(name: say("AI 및 연결"), places: [.ai, .usage, .permission, .mac].map { .settings($0) }), help,
+            ])
+    }
+}
+
 nonisolated extension Place {
-    /// 설정의 목록에 놓이는 것들. 말과 차례는 iOS 설정을 따른다.
-    static let settingGroups: [[Place]] = [
-        [.settings(.notice), .settings(.look)],
-        [.settings(.ai), .settings(.permission), .settings(.usage)],
-        [.settings(.tools), .settings(.keys), .settings(.phones)],
-        [.settings(.mac), .settings(.storage), .trash],
-        [.settings(.update), .settings(.report), .help, .settings(.about)],
-    ]
+    /// 설정의 한 쪽 안에서 한 겹 더 들어간 화면. `at` 이 "/" 로 시작하면 그 이름이다.
+    var settingInner: String? {
+        if case .settings(_, let at?) = self, at.hasPrefix("/") { at } else { nil }
+    }
+
+    /// 이 쪽으로 들어온 쪽. 설정의 목록에 바로 놓인 것은 nil.
+    var settingParent: Place? {
+        switch self {
+        case .settings(.phones, "/check"): return .settings(.mac)
+        case .settings(.phones, "/mine"): return nil
+        case .settings(let page?, _):
+            // 정보의 안쪽 쪽들은 도움말의 줄에서 들어간다
+            if page == .about, settingInner != nil { return .help }
+            if let inner = settingInner {
+                let over = inner.split(separator: "/").dropLast().joined(separator: "/")
+                // 이것들은 묶는 이름일 뿐 제 쪽이 없다
+                return .settings(page, at: ["", "role", "kind", "sheet", "key", "service"].contains(over) ? nil : "/" + over)
+            }
+            return switch page {
+            case .phones, .keys, .tools, .storage, .update: .settings(.mac)
+            case .report, .about: .help
+            case .me: .auto(.addons)
+            default: nil
+            }
+        case .trash, .archive: return .settings(.mac)
+        default: return nil
+        }
+    }
+
+    /// 목록에서 고른 것으로 보일 줄.
+    var settingRoot: Place {
+        if let settingParent { return settingParent.settingRoot }
+        if case .settings(let page?, _) = self { return .settings(page) }
+        return self
+    }
 
     var settingTitle: String {
         switch self {
+        case .settings(.ai, "/engines"): say("모델과 점검")
+        case .settings(.phones, "/mine"): say("Mac 연결")
+        case .settings(.ai, "/add"): say("계정 추가")
         case .settings(let page, _): page?.title ?? say("설정")
+        case .auto: say("내 기능")
         case .trash: say("최근 삭제된 항목")
+        case .archive: say("보관한 스레드")
         case .help: say("도움말")
         default: ""
+        }
+    }
+
+    /// 이 쪽의 뒤로 단추에 적을 이름. 긴 이름은 줄여 적는다.
+    var settingBack: String? {
+        switch self {
+        case .settings(.look, "/packs"): pick(say("화면 및 소리"), say("화면·소리"))
+        case .settings(.look, "/easier"): pick(say("화면 및 소리"), say("화면"))
+        default: settingParent?.settingTitle
         }
     }
 
@@ -72,6 +129,7 @@ nonisolated extension Place {
         switch self {
         case .settings(let page, _): page?.icon ?? .settings
         case .trash: .trash
+        case .archive: .archive
         default: .help
         }
     }
@@ -80,16 +138,16 @@ nonisolated extension Place {
 nonisolated extension Place.Setting {
     var title: String {
         switch self {
-        case .ai: say("AI")
+        case .ai: pick(say("AI"), say("AI·계정"))
         case .permission: say("권한")
         case .notice: say("알림")
         case .look: say("화면 및 소리")
         case .usage: say("사용량")
-        case .me: say("나")
-        case .tools: say("도구와 연결")
+        case .me: say("나를 기억하기")
+        case .tools: say("서비스")
         case .keys: say("키 보관소")
         case .phones: say("기기")
-        case .mac: say("이 컴퓨터")
+        case .mac: "Mac"
         case .storage: say("저장 공간")
         case .report: say("문제 알리기")
         case .update: say("업데이트")

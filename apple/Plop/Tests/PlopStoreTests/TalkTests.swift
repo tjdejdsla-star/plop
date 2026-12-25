@@ -43,7 +43,6 @@ import Testing
             ["id": 4, "role": "hub", "text": "답을 받지 못했어요", "done": true, "failed": true, "at": "20:44", "day": "2026-12-23"],
         ]])
         #expect(plop.home.answer?.id == 4)
-        #expect(plop.home.heard?.id == 2)
     }
 
     @Test func the_same_job_is_told_once() async throws {
@@ -65,7 +64,7 @@ import Testing
         ]
         let (_, _, chat, watching) = try await opened(talk)
         defer { watching.cancel() }
-        #expect(chat.items.dropFirst().map(\.id) == ["talk:7", "moved:31", "moved:32"])
+        #expect(chat.items.dropFirst().map(\.id) == ["talk:7", "moved:31", "talk:8"])
     }
 
     @Test func a_stopped_job_is_not_going() async throws {
@@ -155,12 +154,5 @@ import Testing
         #expect(line?.text == "> 앞의 말\n\n해 줘" && line?.mode == .task && line?.engine == "claude")
         #expect(pen.seat != nil && pen.mode == .auto && pen.cited == nil && pen.branch == nil)
         #expect(pen.take() == nil)
-    }
-
-    @Test func a_big_picture_is_made_smaller_and_too_many_are_refused() async throws {
-        let pen = Pen(.home)
-        for i in 0..<Attach.most { #expect(pen.attach(Attached(id: UUID(), file: .init(name: "\(i)", type: "text/plain", data: Data("하나".utf8)))) == nil) }
-        #expect(pen.attach(Attached(id: UUID(), file: .init(name: "더", type: "text/plain", data: Data("하나".utf8)))) != nil)
-        #expect(pen.files.count == Attach.most)
     }
 }

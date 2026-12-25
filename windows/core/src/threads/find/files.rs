@@ -139,6 +139,8 @@ impl Got {
 
 struct Walk<'a> {
     roots: &'a [PathBuf],
+    /// 들여다보지 않을 폴더
+    but: Option<PathBuf>,
     ask: &'a Ask,
     words: Vec<String>,
     end: Instant,
@@ -150,7 +152,7 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
     fn new(roots: &'a [PathBuf], ask: &'a Ask, end: Instant) -> Self {
         let words = ask.words.iter().map(|w| plain(w)).collect();
-        Walk { roots, ask, words, end, seen: AtomicUsize::new(0), sure: AtomicBool::new(false) }
+        Walk { roots, but: None, ask, words, end, seen: AtomicUsize::new(0), sure: AtomicBool::new(false) }
     }
 
     fn run(&self) -> Pile {
@@ -199,7 +201,7 @@ impl<'a> Walk<'a> {
                 self.file(&e, &name, dir.named, got);
             } else if !PACK.iter().any(|p| name.ends_with(p)) {
                 let path = e.path();
-                if !self.roots.contains(&path) {
+                if !self.roots.contains(&path) && self.but.as_ref() != Some(&path) {
                     got.dirs.push(Dir { path, named: dir.named | self.named(&name) });
                 }
             }
@@ -276,6 +278,13 @@ fn item(h: &Hit, roots: &[PathBuf]) -> Option<Value> {
     Some(crate::result::hwp::tag(d))
 }
 
+fn owned(mut d: Value, project: Option<String>) -> Value {
+    if let Some(p) = project {
+        d["project"] = json!(p);
+    }
+    d
+}
+
 /// 찾을 곳을 짚은 말("다운로드 폴더에서")이면 그 폴더와 나머지 말.
 fn pointed(q: &str, all: &[PathBuf]) -> Option<(PathBuf, String)> {
     const PLACES: [(&[&str], &[&str]); 4] = [
@@ -314,7 +323,8 @@ fn shut(closed: &[PathBuf]) -> String {
     format!("{} 폴더는 아직 볼 수 없어요. 설정의 권한에서 허용하면 함께 찾아요.", names.join(", "))
 }
 
-pub fn find(q: &str, photo: bool, limit: usize) -> Value {
+/// whose 는 그 파일이 어느 프로젝트의 결과인지 말해 준다.
+pub fn find(q: &str, photo: bool, limit: usize, whose: impl Fn(&Path) -> Option<String>) -> Value {
     let (closed, all): (Vec<_>, Vec<_>) = roots().into_iter().partition(|r| os::asks_first(r));
     let there = pointed(q, &all);
     let mut ask = read(there.as_ref().map_or(q, |t| &t.1));
@@ -331,7 +341,7 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
     for roots in there.iter().map(|t| vec![t.0.clone()]).chain([all]) {
         let found = Walk::new(&roots, &ask, end).run();
         let near = found.top.first().is_some_and(|h| (h.score.0 as usize) < ask.words.len());
-        let items: Vec<Value> = found.top.iter().take(limit).filter_map(|h| item(h, &roots)).collect();
+        let items: Vec<Value> = found.top.iter().take(limit).filter_map(|h| Some(owned(item(h, &roots)?, whose(&h.path)))).collect();
         let done = !items.is_empty();
         let say = (!done && !closed.is_empty()).then(|| shut(&closed));
         out = json!({
@@ -344,6 +354,18 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
         }
     }
     out
+}
+
+/// 사람이 찍거나 받은 그림을 새것부터. AI 가 만든 것이 쌓이는 작업실은 뺀다 → (자리와 때, 어디를 보았는지).
+pub fn recent(mut ask: Ask, n: usize) -> (Vec<(PathBuf, f64)>, String) {
+    let (closed, open): (Vec<_>, Vec<_>) = roots().into_iter().partition(|r| os::asks_first(r));
+    ask.since = ask.since.or_else(|| Some(now() - DAYS as f64 * 86400.0));
+    let mut walk = Walk::new(&open, &ask, Instant::now() + TIME);
+    walk.but = conf::workshop_dir().canonicalize().ok();
+    let found = walk.run().top.into_iter().take(n).map(|h| (h.path, h.at)).collect();
+    let names: Vec<String> = open.iter().map(|r| root_name(r)).collect();
+    let looked = format!("찾아본 곳: {}.", names.join(", "));
+    (found, if closed.is_empty() { looked } else { format!("{looked} {}", shut(&closed)) })
 }
 
 #[cfg(test)]

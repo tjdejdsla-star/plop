@@ -15,38 +15,43 @@ import Testing
     private let wordy = "| 방법 | 좋은 점 | 아쉬운 점 |\n|---|---|---|\n| 늘리기 | 이미 해 본 일이라 준비가 쉽고 단골이 좋아해요 | 자리가 스무 개뿐이라 더 많이 올 수는 없어요 |"
     private let wide = "| 지점 | 1월 | 2월 | 3월 | 4월 | 5월 | 6월 | 7월 | 8월 | 9월 |\n|---|---|---|---|---|---|---|---|---|---|\n| 언덕길 책방 | 1,204 | 1,204 | 1,204 | 1,204 | 1,204 | 1,204 | 1,204 | 1,204 | 1,204 |"
 
-    @Test func numbers_line_up_on_the_right_without_being_told() throws {
-        #expect(try plan(small, 700).align == [.leading, .trailing, .trailing])
-        #expect(TablePlan.isNumeric(["12%", "-0.4", "240명", "₩3,000", "3.2 MB", "—"]))
-        #expect(!TablePlan.isNumeric(["2026-12-03", "1.2.3", "3월에"]) && !TablePlan.isNumeric([]))
+    @Test func columns_start_on_the_left_unless_told() throws {
+        #expect(try plan(small, 700).align == [.leading, .leading, .leading])
+        #expect(try plan("| 책 | 권수 |\n|---|---:|\n| 가 | 1 |", 700).align == [.leading, .trailing])
     }
 
     @Test func a_table_never_grows_past_its_room() throws {
         for room in [350.0, 420, 696, 760] {
             for text in [small, wordy] {
                 let p = try plan(text, room)
-                #expect(p.shape == .cards || p.total <= room, "\(room)")
+                #expect(p.shape == .fit && p.total <= room, "\(room)")
             }
         }
     }
 
     @Test func the_shape_follows_the_room() throws {
         #expect(try plan(small, 350).shape == .fit)
-        #expect(try plan(wordy, 350).shape == .cards)
+        #expect(try plan(wordy, 350).shape == .fit)
         #expect(try plan(wordy, 696).shape == .fit)
         #expect(try plan(wide, 350).shape == .wide)
-        #expect(try plan(wide, 350, flat: true).shape == .cards)
+        // 말풍선 안에서는 옆으로 밀 수 없어 폭에 맞춰 줄인다
+        let flat = try plan(wide, 350, flat: true)
+        #expect(flat.shape == .fit && flat.total <= 350)
+    }
+
+    @Test func spare_room_goes_to_the_wordy_columns() throws {
+        let p = try plan(wordy, 696), setting = Setting(.plain)
+        #expect(p.widths[0] < setting.table * 5 && p.widths[1] > setting.table * 12 && p.widths[2] > setting.table * 12)
     }
 
     /// 긴 표에서 뒤쪽 줄에만 긴 글이 있어도 그 폭을 안다.
     @Test func late_rows_count_toward_the_width() throws {
         let rows = (0..<400).map { "| 책 \($0 == 333 ? "일천이백서른넷" : String($0 % 10)) | 1 |" }.joined(separator: "\n")
         let p = try plan("| 책 | 권수 |\n|---|---|\n" + rows, 600), setting = Setting(.plain)
-        #expect(p.widths[0] >= setting.width("책 일천이백서른넷", face: setting.cell.with(.medium)))
+        #expect(p.widths[0] >= setting.width("책 일천이백서른넷", face: setting.cell.with(.semibold)))
     }
 
     @Test func the_pinned_column_leaves_room_for_the_rest() throws {
-        // 마흔 줄이 넘으면 좁은 화면에서도 카드로 바꾸지 않는다
         let row = "\n| 언덕길 아래 오래된 골목 책방과 그 옆 창고 |" + String(repeating: " 1,204 |", count: 9)
         let p = try plan(wide + String(repeating: row, count: 41), 350)
         #expect(p.shape == .wide && p.widths[0] <= 140)

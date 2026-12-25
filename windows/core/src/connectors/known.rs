@@ -139,12 +139,6 @@ fn id_of(tool: &str) -> Option<&'static str> {
     [("linear", "linear"), ("atlassian", "jira"), ("jira", "jira")].into_iter().find(|(word, _)| server.contains(word)).map(|(_, id)| id)
 }
 
-/// 이 도구가 보는 연결의 이름: 캘린더, 메일, 드라이브.
-pub fn label_of(tool: &str) -> Option<&'static str> {
-    let id = id_of(tool)?;
-    KINDS.iter().find(|k| k.id == id).map(|k| k.label)
-}
-
 fn save(s: &Store, change: impl FnOnce(&mut Value)) {
     let _one = s.lock();
     let before = load(s);

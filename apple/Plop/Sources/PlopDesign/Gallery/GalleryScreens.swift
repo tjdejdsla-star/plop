@@ -43,17 +43,16 @@ struct MenuPage: View {
             HStack {
                 Text("작은 전시회").type(.title).foregroundStyle(Tone.strong)
                 Spacer()
-                GlassButton(.dots, "더 보기") { open.toggle() }
-                    .popup($open) {
-                        MenuList([
-                            MenuItem("고정", .pin, keys: "⌘P") {},
-                            MenuItem("이름 바꾸기", .rename) {},
-                            MenuItem("알림 조용히", .mute, chosen: true) {},
-                        ], [
-                            MenuItem("보관", .archive, keys: "⌘E") {},
-                            MenuItem("모두 지우기", .trash, again: "되돌릴 수 없어요") {},
-                        ])
-                    }
+                Menu("더 보기") {
+                    MenuLines([[
+                        MenuItem("고정", .pin) {},
+                        MenuItem("이름 바꾸기", .rename) {},
+                        MenuItem("알림 조용히", .mute, chosen: true) {},
+                    ], [
+                        MenuItem("보관", .archive) {},
+                        MenuItem("모두 지우기", .trash, again: "되돌릴 수 없어요") {},
+                    ]])
+                }
             }
             .padding(Space.side)
             Spacer()
@@ -107,7 +106,7 @@ struct TalkPage: View {
         .onAppear { typing = UserDefaults.standard.bool(forKey: "focus") }
         .toasts(toasts)
         .topBar {
-            HeadBar("소개문 쓰기", kicker: "작은 전시회", back: isMac ? nil : {}) {
+            HeadBar("소개문 쓰기", kicker: "작은 전시회", lead: isMac ? nil : .back {}) {
                 GlassButton(.search, "찾기", keys: "⌘F") {}
                 GlassButton(.dots, "더 보기") {}
             }
@@ -125,7 +124,7 @@ struct TalkPage: View {
                     EngineDot(.claude)
                 }
                 Text("안쪽 벽의 너비를 재는 중").type(.sub).foregroundStyle(Tone.faint)
-                Steps(done: 2, of: 4, running: true)
+                Steps(done: 2, of: 4, now: .moving)
             }
         }
     }
@@ -184,7 +183,7 @@ struct LongPage: View {
             Hint(Words.longKorean, .help)
             Card { Text(Words.paragraph).type(.body) }
         }
-        .topBar { HeadBar(Words.longKorean, kicker: Words.longEnglish, back: {}) { GlassButton(.dots, "더 보기") {} } }
+        .topBar { HeadBar(Words.longKorean, kicker: Words.longEnglish, lead: .back {}) { GlassButton(.dots, "더 보기") {} } }
     }
 }
 

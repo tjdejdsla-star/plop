@@ -46,7 +46,7 @@ private struct ProblemGroup: View {
             }
         } tail: {
             if isBusy {
-                PlopDesign.Mark.running
+                Wheel()
             } else {
                 GlassButton(say("다시 살피기"), .retry, size: .small) {
                     isBusy = true
@@ -74,7 +74,7 @@ private struct LogText: View {
         }
         .frame(maxHeight: 220)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.vertical, Space.medium)
     }
 }
@@ -119,12 +119,12 @@ private struct DraftGroup: View {
                     HStack(spacing: 0) {
                         LongRow(part.title, nil, action: { withAnimation(Move.small) { opened = opened == part.id ? nil : part.id } }) { EmptyView() }
                             .accessibilityHint(say("누르면 내용을 보여요"))
-                        Knob(say("\(part.title) 넣기"), Binding { !left.contains(part.id) } set: { pick(part.id, $0) }).padding(.trailing, Space.card)
+                        Knob(say("\(part.title) 넣기"), Binding { !left.contains(part.id) } set: { pick(part.id, $0) }).padding(.trailing, Space.row)
                     }
                     if opened == part.id { LogText(part.text) }
                 }
                 HStack(spacing: Space.small) {
-                    if isBusy { PlopDesign.Mark.running }
+                    if isBusy { Wheel() }
                     Spacer(minLength: 0)
                     GlassButton(say("복사"), .copy, size: .small) {
                         Sender.copy(draft.parts.filter { !left.contains($0.id) }.map { "\($0.title)\n\($0.text)" }.joined(separator: "\n\n"))
@@ -133,11 +133,11 @@ private struct DraftGroup: View {
                     if let url = draft.url { GlassButton(say("GitHub 에 적기"), nil, .main, size: .small) { open(url) } }
                 }
                 .disabled(isBusy)
-                .padding(.horizontal, Space.card)
+                .padding(.horizontal, Space.row)
                 .padding(.vertical, Space.medium)
             } else {
                 LongRow(say("보낼 글 만들기"), say("판 번호와 요즘 난 문제를 모아요")) {
-                    if isBusy { PlopDesign.Mark.running } else { GlassButton(say("만들기"), size: .small) { Task { await make() } } }
+                    if isBusy { Wheel() } else { GlassButton(say("만들기"), size: .small) { Task { await make() } } }
                 }
             }
         }

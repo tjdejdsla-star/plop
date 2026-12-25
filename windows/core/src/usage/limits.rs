@@ -110,6 +110,45 @@ fn log(s: &Store, kind: &str, rec: &Value) {
     }
     s.x("INSERT INTO limit_log(at,kind,pct,reset) VALUES(?,?,?,?)", (t, kind, pct, reset));
     s.x("DELETE FROM limit_log WHERE at<?", [t - LOG_KEEP]);
+    s.set(&per_cost(kind), measured(s, kind));
+}
+
+fn per_cost(kind: &str) -> String {
+    format!("limit_per_cost:{kind}")
+}
+
+/// Claude 가 알려 준 셈 값(runs.cost)이 한도의 몇 % 였나. 잰 적이 없으면 None.
+pub fn share(s: &Store, kind: &str, cost: f64) -> Option<f64> {
+    s.get(&per_cost(kind)).as_f64().filter(|_| cost > 0.0).map(|k| (cost * k * 100.0).round() / 100.0)
+}
+
+/// 셈 값 1 이 한도의 몇 % 인지 잰다: 두 안내 사이에 오른 몫을 그 사이에 쓴 값으로 나눈다(server/estimate.py).
+/// 다른 곳에서도 Claude 를 쓴 사이는 값이 커지므로 작은 쪽을 믿는다.
+fn measured(s: &Store, kind: &str) -> Option<f64> {
+    let span = if kind == "five" { 5.0 * 3600.0 } else { 48.0 * 3600.0 };
+    let mut logs = s.q("SELECT at, pct, reset FROM limit_log WHERE kind=? ORDER BY id DESC LIMIT 300", [kind]);
+    logs.reverse();
+    let sql = "SELECT started, finished, cost FROM runs WHERE cost>0 AND finished>? AND IFNULL(engine,'claude')='claude' ORDER BY finished";
+    let runs = s.q(sql, [logs.first()?.f("at")]);
+    let mut found = vec![];
+    for (i, a) in logs.iter().enumerate() {
+        let from = a.f("at");
+        let (mut next, mut cost) = (runs.partition_point(|r| r.f("finished") < from), 0.0);
+        for b in logs[i + 1..].iter().take_while(|b| b.f("at") - from <= span) {
+            if (a.f("reset") - b.f("reset")).abs() > 120.0 || b.f("pct") < a.f("pct") {
+                continue;
+            }
+            while let Some(r) = runs.get(next).filter(|r| r.f("finished") <= b.f("at")) {
+                cost += if r.f("started") >= from - 60.0 { r.f("cost") } else { 0.0 };
+                next += 1;
+            }
+            if cost >= 0.3 {
+                found.push((b.f("pct") - a.f("pct") + 1.0) / cost); // 안내는 반올림한 정수라 하나를 더한다
+            }
+        }
+    }
+    found.sort_by(f64::total_cmp);
+    found.get(found.len() / 10).copied().filter(|_| found.len() >= 3)
 }
 
 /// 지금 화면에 보여도 되는 값인가: 비율을 알고, 그 창이 아직 끝나지 않았다.

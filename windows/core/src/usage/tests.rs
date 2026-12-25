@@ -33,6 +33,24 @@ fn changes_of_the_limit_are_written_down_once() {
 }
 
 #[test]
+fn what_a_job_took_from_the_limit_is_learned_from_the_notices() {
+    let app = crate::engines::test_app();
+    let (s, t) = (&app.store, now());
+    let later = t + 90_000.0;
+    for i in 0..4 {
+        s.x("INSERT INTO limit_log(at,kind,pct,reset) VALUES(?,'five',?,?)", (t - 4000.0 + 1000.0 * i as f64, 10 + 4 * i, later));
+        s.x(
+            "INSERT INTO runs(kind,engine,started,finished,cost) VALUES('work','claude',?,?,2.0)",
+            (t - 3900.0 + 1000.0 * i as f64, t - 3800.0 + 1000.0 * i as f64),
+        );
+    }
+    assert_eq!(limits::share(s, "five", 1.0), None);
+    limits::note(app, "five", "claude", &json!({"utilization": 0.26, "resetsAt": later}), false);
+    let share = limits::share(s, "five", 1.0).unwrap();
+    assert!((2.0..2.6).contains(&share), "2 를 쓸 때마다 4% 씩 올랐다: {share}");
+}
+
+#[test]
 fn a_month_is_added_up_by_day_model_and_project() {
     let p = crate::testing::Plop::new();
     let s = p.store();
@@ -55,4 +73,13 @@ fn a_month_is_added_up_by_day_model_and_project() {
     assert_eq!(v["by_project"][0], json!({"runs": 2, "tokens": 400, "cost": 1.0, "project": "여행", "jobs": 1}), "나눠 돈 일은 하나로 센다");
     assert_eq!(p.call("GET", "/usage/report", Value::Null).unwrap()["total"]["runs"], 2);
     assert_eq!(p.call("GET", "/usage/report?days=8", Value::Null), Err(400));
+}
+
+#[test]
+fn a_plan_says_until_when_its_ai_rests() {
+    let app = crate::engines::test_app();
+    let plan = |v: &Value| v["plans"].as_array().unwrap().iter().find(|p| p["ai"] == "claude").cloned().unwrap();
+    assert!(plan(&plans::build(app))["cool"].is_null());
+    crate::engines::rest(app, "claude", now() + 3600.0, "한도");
+    assert!(plan(&plans::build(app))["cool"].is_string());
 }

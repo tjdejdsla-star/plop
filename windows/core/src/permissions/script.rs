@@ -1,5 +1,8 @@
 //! 명령이 돌리는 스크립트 파일의 속을 본다. 파일로 써서 돌려도 지우기와 끄기가 지나가지 않게.
+use super::command::{classify, Desk};
+use super::kinds::Kind;
 use super::life;
+use super::look::Close;
 use super::place::{Ground, Spot};
 use super::shell::progs::{self, plain};
 use super::shell::{scan, Prog, Scan, Shell};
@@ -10,16 +13,6 @@ use regex::Regex;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Inside {
-    Keybox,
-    Lifeline,
-    /// 다른 프로그램을 끄거나 plop 자신, 시스템을 건드린다
-    System,
-    /// 방금 쓴 스크립트 안의 지우기
-    Delete,
-}
 
 /// 이 시간 안에 고친 스크립트는 AI 가 방금 쓴 것으로 보고 지우기까지 살핀다.
 const FRESH: Duration = Duration::from_secs(24 * 3600);
@@ -66,8 +59,41 @@ fn files(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
     out
 }
 
-pub fn inside(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Inside> {
-    files(g, res, cwd).iter().filter_map(|p| look(g, p, cwd, 0)).collect()
+/// 스크립트들이 하는 조심스러운 일: 보관소, 끄기, 지우기(방금 쓴 것만), 그리고 다른 프로그램을 끄거나 plop 자신과 시스템을 건드리는 것.
+pub fn inside(d: &Desk, res: &Scan) -> Vec<Kind> {
+    let files = files(d.g, res, d.cwd);
+    match &d.close {
+        Some(near) => files.iter().filter_map(|p| look_near(d, near, p)).collect(),
+        None => files.iter().filter_map(|p| look(d.g, p, d.cwd, 0)).collect(),
+    }
+}
+
+/// 속의 글. 글이 아닌 파일이면 None.
+fn body_of(path: &std::path::Path) -> Option<String> {
+    let raw = std::fs::read(path).ok()?;
+    (!raw.iter().take(4096).any(|b| *b == 0)).then(|| String::from_utf8_lossy(&raw).replace("\r\n", "\n"))
+}
+
+/// Super: 이 일이 쓴 셸 스크립트는 그 글을 바로 시킨 것과 똑같이 본다. 전부터 있던 것은 사람이 두고 쓰는 도구라,
+/// 바깥에서 닿는 길이나 AI 를 끄는 것만 본다(plop 앱을 새 판으로 바꾸는 스크립트는 앱을 끄고 켠다).
+fn look_near(d: &Desk, near: &Close, path: &std::path::Path) -> Option<Kind> {
+    let body = body_of(path)?;
+    let new = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    if new.is_none_or(|t| t.as_secs_f64() >= near.since()) && near.deep < 2 {
+        if let Some(sh) = shell_of(path, &body) {
+            let kind = classify(&Desk { close: Some(Close { deep: near.deep + 1, ..*near }), ..*d }, sh, &body).kind;
+            return (kind >= Kind::Send).then_some(kind);
+        }
+        if KEYBOX.is_match(&body) {
+            return Some(Kind::Keybox);
+        }
+    }
+    static OUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\blaunchctl\s+(?:bootout|unload|remove|disable|kill|stop)\b").unwrap());
+    let cuts = |l: &str| {
+        let other = l.to_lowercase().replace("plop-core", "claude").replace("plop", "");
+        (KILL_WORD.is_match(l) || CODE_KILL.is_match(l) || OUT.is_match(l)) && (LIFE.is_match(&other) || WIDE_KILL.is_match(l))
+    };
+    (d.g.guard && (QUIT_SCRIPT.is_match(&body) || body.lines().any(|l| !comment(l) && cuts(l)))).then_some(Kind::Lifeline)
 }
 
 fn shell_of(path: &std::path::Path, body: &str) -> Option<Shell> {
@@ -82,14 +108,10 @@ fn shell_of(path: &std::path::Path, body: &str) -> Option<Shell> {
 }
 
 /// 스크립트 하나의 속. 자기가 띄운 프로그램만 끄는 것은 따로 치지 않는다.
-fn look(g: &Ground, path: &std::path::Path, cwd: &Spot, depth: u8) -> Option<Inside> {
-    let raw = std::fs::read(path).ok()?;
-    if raw.iter().take(4096).any(|b| *b == 0) {
-        return None;
-    }
-    let body = String::from_utf8_lossy(&raw).replace("\r\n", "\n");
+fn look(g: &Ground, path: &std::path::Path, cwd: &Spot, depth: u8) -> Option<Kind> {
+    let body = body_of(path)?;
     if KEYBOX.is_match(&body) {
-        return Some(Inside::Keybox);
+        return Some(Kind::Keybox);
     }
     let fresh = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < FRESH);
     if let Some(sh) = shell_of(path, &body) {
@@ -98,35 +120,35 @@ fn look(g: &Ground, path: &std::path::Path, cwd: &Spot, depth: u8) -> Option<Ins
         }
         let lines: Vec<&str> = body.lines().filter(|l| KILL_WORD.is_match(l) && !comment(l)).collect();
         if g.guard && lines.iter().any(|l| LIFE.is_match(l) || WIDE_KILL.is_match(l)) {
-            return Some(Inside::Lifeline);
+            return Some(Kind::Lifeline);
         }
         if !lines.is_empty() || touches_plop(g, &body) || ADMIN_WORD.is_match(&body) {
-            return Some(Inside::System);
+            return Some(Kind::System);
         }
-        return (fresh && RM_WORD.is_match(&body)).then_some(Inside::Delete);
+        return (fresh && RM_WORD.is_match(&body)).then_some(Kind::Delete);
     }
     let kills: Vec<&str> = body.lines().filter(|l| CODE_KILL.is_match(l) && !comment(l) && !JUST_LOOK.is_match(l)).collect();
     if g.guard && (QUIT_SCRIPT.is_match(&body) || kills.iter().any(|l| LIFE.is_match(l) || WIDE_KILL.is_match(l))) {
-        return Some(Inside::Lifeline);
+        return Some(Kind::Lifeline);
     }
     if !kills.is_empty() || touches_plop(g, &body) {
-        return Some(Inside::System);
+        return Some(Kind::System);
     }
     (fresh && body.lines().any(|l| !comment(l) && (DEL_CODE.is_match(l) || Regex::new(r"(^|[\s;&|(`'\x22])(rm|del|rd)\s+[-/]").is_ok_and(|r| r.is_match(l)))))
-        .then_some(Inside::Delete)
+        .then_some(Kind::Delete)
 }
 
-fn look_shell(g: &Ground, res: &Scan, body: &str, fresh: bool, cwd: &Spot, depth: u8) -> Option<Inside> {
-    if life::cuts(g, res, body) {
-        return Some(Inside::Lifeline);
+fn look_shell(g: &Ground, res: &Scan, body: &str, fresh: bool, cwd: &Spot, depth: u8) -> Option<Kind> {
+    if life::cuts(g, res, body, false) {
+        return Some(Kind::Lifeline);
     }
     const OWN: &[&str] = &["kill", "chmod"];
     let hard = |p: &Prog| progs::has(progs::SYSTEM, &p.name) && !OWN.contains(&p.name.as_str()) && !progs::reads(p);
     if res.progs.iter().any(hard) || !g.guard && res.progs.iter().any(|p| p.name == "kill") || touches_plop(g, body) {
-        return Some(Inside::System);
+        return Some(Kind::System);
     }
     if fresh && res.progs.iter().any(|p| progs::has(progs::DELETE, &p.name)) {
-        return Some(Inside::Delete);
+        return Some(Kind::Delete);
     }
     // 스크립트가 부르는 스크립트까지 한 겹 더 본다
     if depth == 0 {

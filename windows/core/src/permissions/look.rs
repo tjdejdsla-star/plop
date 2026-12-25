@@ -1,0 +1,339 @@
+//! Super 에서 한 번 더 보는 눈. 글에 낱말이 보이기만 하는지, 정말 지우고 열어 보고 바꾸는지 가린다.
+//! 가려낼 수 없으면 늘 "그렇다" 쪽이다(묻는다).
+use super::classify::{path_of, shell_of, WRITES};
+use super::command::Desk;
+use super::place::{Ground, Spot};
+use super::shell::progs::{self, git_args, has, plain, Names};
+use super::shell::{scan, Prog, Scan, Shell};
+use super::touch::{touches, Walk};
+use super::words::{secret, DEL_CODE, KEYBOX, SECRET_FILE};
+use crate::store::Store;
+use crate::util::parse;
+use regex::Regex;
+use serde_json::Value;
+use std::path::Path;
+use std::sync::LazyLock;
+
+/// 가까이 볼 때 알아야 하는 것.
+#[derive(Clone, Copy)]
+pub struct Close<'a> {
+    pub store: &'a Store,
+    pub job: Option<i64>,
+    /// 스크립트 속의 스크립트로 몇 겹째인가
+    pub deep: u8,
+}
+
+fn re(s: &str) -> Regex {
+    Regex::new(s).unwrap()
+}
+
+/// 임시 자리 안의 이름. 그 폴더를 통째로(/tmp/*) 가리키면 아니다.
+static TEMP: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:/private)?/(?:tmp|var/tmp|var/folders/[^/]+/[^/]+/[A-Z])/[^/*?\[]"));
+/// 다시 만들어지는 찌꺼기
+static BUILT: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^(.*/(?:__pycache__|\.(?:pytest|mypy|ruff)_cache|\.(?:swiftpm|parcel)-cache|\.next|\.turbo|\.build|DerivedData|node_modules))(?:/|$)")
+});
+const WILD: [char; 4] = ['*', '?', '[', '{'];
+
+impl Close<'_> {
+    /// 이 일이 시작된 때(모르면 아무것도 새것으로 보지 않는다).
+    pub fn since(&self) -> f64 {
+        self.job.and_then(|j| self.store.job(j)).map(|j| j.f("started")).filter(|t| *t > 0.0).unwrap_or(f64::MAX)
+    }
+
+    /// 지워도 되는 자리인가: 지금 없는 것, 임시 자리, 이 일이 작업실에 새로 만든 것, 찌꺼기.
+    fn spare(&self, g: &Ground, s: &Spot) -> bool {
+        let wild = s.show.contains(WILD);
+        if g.disk && !wild && gone(&s.show) || temp(g, s) {
+            return true;
+        }
+        let rest = s.show.get(g.shop.show.len()..).filter(|r| g.in_shop(s) && r.len() > 1).unwrap_or("");
+        let mine = self.job.is_some_and(|j| rest.split(|c: char| !c.is_ascii_digit()).any(|n| n == j.to_string()));
+        if mine || !wild && rest.matches('/').count() > 1 && born(&s.show) >= self.since() {
+            return true;
+        }
+        built(s)
+    }
+
+    /// 다른 데서 옮겨 온 원본들의 지금 자리. 임시 자리로 옮긴 뒤 지우면 원본을 지우는 것이다.
+    fn moved(&self, d: &Desk, res: &Scan) -> Vec<Spot> {
+        let mut out: Vec<Spot> = moves(d, res).into_iter().filter(|(a, _)| !self.spare(d.g, a)).map(|(_, b)| b).collect();
+        let Some(job) = self.job else { return out };
+        let since = self.since();
+        for r in self.store.q("SELECT tool_input FROM asks WHERE job_id=? AND status='allowed' AND tool_input LIKE '%mv %' ORDER BY id DESC LIMIT 200", [job]) {
+            let cmd = parse(r.s("tool_input"))["command"].as_str().unwrap_or("").to_string();
+            let past = scan(Shell::Bash, &cmd).map(|res| moves(d, &res)).unwrap_or_default();
+            out.extend(past.into_iter().map(|(_, b)| b).filter(|b| !gone(&b.show) && born(&b.show) < since));
+        }
+        out
+    }
+
+    /// 지우는 것들이 모두 지워도 되는 자리만 지우는가.
+    pub fn clears(&self, d: &Desk, res: &Scan) -> bool {
+        let mut walk = Walk::new(d.g, res, d.cwd);
+        let mut all: Vec<Spot> = vec![];
+        for p in &res.progs {
+            walk.go(p);
+            let Some(words) = rubs(p, res) else { continue };
+            let spots: Option<Vec<Vec<Spot>>> = words.iter().map(|w| walk.spots(w, p.deep)).collect();
+            match spots.filter(|s| !s.is_empty()) {
+                Some(s) => all.extend(s.into_iter().flatten()),
+                None => return false,
+            }
+        }
+        if !all.iter().all(|s| self.spare(d.g, s)) {
+            return false;
+        }
+        let kept = self.moved(d, res);
+        !all.iter().any(|s| kept.iter().any(|k| d.g.inside(k, s) || d.g.inside(s, k)))
+    }
+
+    /// 코드 글 속의 지우기가 모두 지워도 되는 자리인가: 적힌 길이 그렇거나, 임시 폴더를 만들어 쓰는 줄.
+    pub fn code_clears(&self, d: &Desk, code: &str) -> bool {
+        static QUOTED: LazyLock<Regex> = LazyLock::new(|| re(r#"["']([~/][^"'\n]*)["']"#));
+        static MADE: LazyLock<Regex> = LazyLock::new(|| re(r"tempfile|mkdtemp|/tmp/"));
+        static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bte?mp\w*"));
+        code.lines().filter(|l| DEL_CODE.is_match(l)).all(|l| {
+            let paths: Vec<_> = QUOTED.captures_iter(l).map(|c| d.g.spot(None, &c[1])).collect();
+            if paths.is_empty() {
+                MADE.is_match(code) && NAMED.is_match(l)
+            } else {
+                paths.iter().all(|s| s.as_ref().is_some_and(|s| self.spare(d.g, s)))
+            }
+        })
+    }
+}
+
+fn gone(path: &str) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    std::fs::symlink_metadata(path).is_err_and(|e| matches!(e.kind(), NotFound | NotADirectory))
+}
+
+fn born(path: &str) -> f64 {
+    let at = std::fs::symlink_metadata(path).and_then(|m| m.created()).ok();
+    at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn built(s: &Spot) -> bool {
+    BUILT.captures(&s.show).is_some_and(|c| [".git", ".hg", ".svn"].iter().all(|m| gone(&format!("{}/{m}", &c[1]))))
+}
+
+fn temp(g: &Ground, s: &Spot) -> bool {
+    TEMP.is_match(&s.show) && !g.inside(s, &g.home) || in_temp(g, s)
+}
+
+/// 이 동작이 고치거나 지우는 것 가운데 지금 있는 것(임시 자리와 다시 만들어지는 것은 뺀다)과, 그 가운데 지우는 것이 있는가.
+pub fn at_stake(d: &Desk, tool: &str, input: &Value) -> (Vec<Spot>, bool) {
+    const RUBS: Names = Names(&["rm rmdir unlink shred srm del erase rd remove-item"]);
+    let real = |s: &Spot| !gone(&s.show) && !temp(d.g, s) && !built(s);
+    if WRITES.contains(&tool) {
+        return (d.g.spot(Some(d.cwd), path_of(input)).filter(real).into_iter().collect(), false);
+    }
+    let Some(res) = shell_of(tool, input).and_then(|sh| scan(sh, input["command"].as_str().unwrap_or(""))) else { return (vec![], false) };
+    let mut walk = Walk::new(d.g, &res, d.cwd);
+    let mut out = vec![];
+    for p in &res.progs {
+        walk.go(p);
+        let args = plain(&p.args).into_iter().filter(|_| has(RUBS, &p.name));
+        out.extend(args.filter_map(|a| walk.spots(a, p.deep)).flatten().filter(real));
+    }
+    let rubs = !out.is_empty();
+    out.extend(touches(d.g, &res, d.cwd).paths.into_iter().filter(real));
+    (out, rubs)
+}
+
+/// 이 컴퓨터가 정해 둔 임시 폴더 안인가(윈도우).
+fn in_temp(g: &Ground, s: &Spot) -> bool {
+    let root = g.env.get("TEMP").filter(|t| t.len() > 3).map(|t| g.make(t.replace('\\', "/")));
+    root.is_some_and(|r| r.key != s.key && g.inside(s, &r) && !s.show[r.show.len()..].starts_with("/*"))
+}
+
+/// mv 가 옮기는 것과 옮긴 뒤의 자리.
+fn moves(d: &Desk, res: &Scan) -> Vec<(Spot, Spot)> {
+    let mut walk = Walk::new(d.g, res, d.cwd);
+    let mut out = vec![];
+    for p in &res.progs {
+        walk.go(p);
+        let Some((to, from)) = (p.name == "mv").then(|| plain(&p.args)).as_ref().and_then(|a| a.split_last().map(|(t, f)| (t.to_string(), f.to_vec()))) else {
+            continue;
+        };
+        for a in from.iter().filter_map(|a| walk.spots(a, p.deep)).flatten() {
+            let name = a.show.rsplit('/').next().unwrap_or("");
+            for b in walk.spots(&to, p.deep).into_iter().flatten() {
+                let b = if Path::new(&b.show).is_dir() { d.g.make(format!("{}/{name}", b.show)) } else { b };
+                out.push((a.clone(), b));
+            }
+        }
+    }
+    out
+}
+
+/// find 가 찾기 시작하는 자리들.
+fn roots(p: &Prog) -> Vec<String> {
+    let at = p.args.iter().position(|a| a.starts_with(['-', '(', '!', '\\'])).unwrap_or(p.args.len());
+    if at == 0 {
+        vec![".".into()]
+    } else {
+        p.args[..at].to_vec()
+    }
+}
+
+/// 이 프로그램이 되돌릴 수 없게 지우는 것들. 지우지 않으면 None, 무엇인지 모르면 빈 목록.
+fn rubs(p: &Prog, res: &Scan) -> Option<Vec<String>> {
+    if !super::command::deletes(p) && !super::command::drops(p) {
+        return None;
+    }
+    let words: Vec<String> = plain(&p.args).into_iter().map(str::to_string).collect();
+    Some(match p.name.as_str() {
+        "rm" | "rmdir" | "unlink" | "shred" | "srm" if words.is_empty() || words.iter().any(|w| w.contains("{}")) => {
+            // xargs rm, find -exec rm {} 처럼 앞에서 찾은 것을 받는다
+            let known = |q: &Prog| matches!(q.name.as_str(), "find" | "xargs" | "sort" | "head" | "tail" | "rm" | "rmdir") || has(progs::QUIET, &q.name);
+            if !res.progs.iter().all(known) {
+                return Some(vec![]);
+            }
+            res.progs.iter().filter(|q| q.name == "find").flat_map(roots).collect()
+        }
+        "rm" | "rmdir" | "unlink" | "shred" | "srm" | "del" | "erase" | "rd" | "remove-item" => words,
+        "find" => roots(p),
+        "rsync" => {
+            let (to, from) = words.split_last()?;
+            let app = |w: &String| w.trim_end_matches('/').ends_with(".app");
+            if p.args.iter().any(|a| a == "--remove-source-files") {
+                from.iter().chain([to]).cloned().collect()
+            } else if app(to) && from.iter().all(app) {
+                return None; // 앱을 새 판으로 바꿔 넣는 것은 설치다
+            } else {
+                vec![to.clone()]
+            }
+        }
+        "git" => {
+            let at = p.args.iter().position(|a| a == "-C").and_then(|k| p.args.get(k + 1));
+            let sub = git_args(&p.args);
+            if sub.first().is_some_and(|s| s == "branch" || s == "stash" || s == "reflog") {
+                return Some(vec![]); // 가지와 접어 둔 것은 저장소 모두의 것이다
+            }
+            vec![at.cloned().unwrap_or(".".into())]
+        }
+        _ => vec![],
+    })
+}
+
+/// 이름만 보는 프로그램들
+const SEES: Names = Names(&["ls stat du df find mkdir wc md5 md5sum shasum sha256sum basename dirname realpath readlink tree file which type command"]);
+const GIT_SEES: &[&str] = &["status", "ls-files", "check-ignore", "branch", "remote", "worktree", "rev-parse", "describe", "tag"];
+/// 이름만으로 열쇠를 꺼내 주는 바깥 서비스의 프로그램들. 파일이 없어도 비밀로 본다
+const CLOUD: Names = Names(&["gcloud aws az gh vault op kubectl heroku vercel wrangler doctl fly flyctl supabase firebase docker stripe pass bw"]);
+/// 찾은 이름을 넘겨받아 열어 보는 글
+static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|\bread\b|\bfor\b"));
+/// 비밀 낱말이 보이지만 비밀이 아닌 것: 코드 속 환경값, 보기 파일, 표시, 누구나 보는 인증서
+static FINE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\b(?:process|import\.meta|Deno|Bun)\.env\b|\.env\.(?:example|sample|template|dist)\b|(?:^|\s)--?[A-Za-z][\w-]*|/etc/ssl/cert\.pem\b|\bcacert\.pem\b|\bca-(?:bundle|certificates)\.(?:pem|crt)\b|/\.gemini/(?:antigravity[^/]*/(?:brain|builtin|bin|scratch)|skills)(?:/|$)",
+    )
+});
+static SOURCE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?i)\.(?:sh|swift|py|js|mjs|cjs|jsx|ts|tsx|css|scss|html?|md|svg|png|jpe?g|webp|gif|c|cc|cpp|h|m|mm|kt|java|rs|go|rb|pl|php|xib|storyboard|xcstrings|vue|svelte)$",
+    )
+});
+static VAULT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\.ssh\b|\.aws\b|\.gnupg|\.cloudflared|\.gemini\b|keychain|/\.?secrets?(?:/|$)"));
+/// 코드의 변수 이름으로도 흔한 말
+static COMMON: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)secrets?|credentials?|tokens?|passw(?:or)?ds?|oauth"));
+
+/// 비밀이 든 파일을 가리키는 낱말인가. 이름에 비밀 낱말이 든 코드 파일이나, 파일이 아닌 그냥 낱말은 아니다.
+pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
+    let shown = || spots.into_iter().flatten().map(|s| s.show.as_str());
+    let one = |w: &str| {
+        let w = &*FINE.replace_all(w, " ");
+        let dir = w.rsplit_once('/').map_or("", |x| x.0);
+        secret(w) && !(SOURCE.is_match(w) && !VAULT.is_match(dir))
+    };
+    if !one(word) && !shown().any(one) {
+        return false;
+    }
+    // 흔한 말 하나 때문에 걸렸으면 정말 그 파일이 있을 때만
+    let soft = |w: &str| !w.split('/').any(|x| x.starts_with('.') && secret(x)) && !secret(&COMMON.replace_all(w, "x"));
+    let there = !g.disk || word.contains(WILD) || spots.is_none_or(|v| v.iter().any(|s| !gone(&s.show)));
+    let bare = !word.contains(['/', '.', '\\', '~', '$', '%']);
+    !(soft(word) && shown().all(soft)) || if bare { spots.is_some_and(|v| g.disk && v.iter().any(|s| !gone(&s.show))) } else { there }
+}
+
+/// 이 줄이 비밀 파일을 여는가. words 는 프로그램 하나가 다루는 낱말들을 준다.
+pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> Vec<String>) -> bool {
+    let feeds = FEEDS.is_match(text);
+    let mut walk = Walk::new(d.g, res, d.cwd);
+    let check = |walk: &Walk, w: &str, deep: bool| {
+        let w = FINE.replace_all(w, " ");
+        let w = w.trim();
+        if !w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
+            return !w.is_empty() && w.len() < 1000 && hides(d.g, w, walk.spots(w, deep).as_deref());
+        }
+        // 코드나 SQL 같은 덩어리는 그 속의 길들을 하나씩
+        SECRET_FILE.is_match(w)
+            && w.split(|c: char| c.is_whitespace() || "()[]{};,='\"`|&<>".contains(c))
+                .any(|t| !t.is_empty() && SECRET_FILE.is_match(t) && hides(d.g, t, walk.spots(t, deep).as_deref()))
+    };
+    for p in &res.progs {
+        walk.go(p);
+        let only = has(SEES, &p.name) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
+        if has(progs::QUIET, &p.name) || only && !feeds {
+            continue;
+        }
+        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || check(&walk, w, p.deep)) {
+            return true;
+        }
+    }
+    res.writes.iter().any(|w| check(&walk, &w.path, w.deep))
+}
+
+/// sqlite3 가 보기만 하는가.
+fn only_asks(p: &Prog) -> bool {
+    static SEE: LazyLock<Regex> = LazyLock::new(|| {
+        re(r"(?i)^\s*(?:select|explain|values|with|pragma\s+[\w.]+\s*(?:\(|$)|\.(?:headers?|mode|tables?|schema|indexes|width|separator|dump|databases)\b)")
+    });
+    static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
+        re(
+            r"(?i)\b(?:insert|update|delete|drop|alter|create|replace\s+into|attach|vacuum|reindex|load_extension|writefile)\b|\.(?:import|restore|output|once|backup|clone|shell|system|read|save|open)\b",
+        )
+    });
+    let said = plain(&p.args);
+    said.len() > 1 && said[1..].iter().all(|q| SEE.is_match(q) && !CHANGE.is_match(q))
+}
+
+/// 이 프로그램이 읽어 가기만 하는 인자들을 뺀 나머지: 베끼는 것은 마지막 자리만 바꾼다.
+pub fn changed_args(p: &Prog) -> Vec<&String> {
+    let named: Vec<&String> = p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300).collect();
+    match p.name.as_str() {
+        "cp" | "rsync" | "ditto" | "tar" | "zip" => named.last().copied().into_iter().collect(),
+        "sqlite3" if only_asks(p) => vec![],
+        _ => named,
+    }
+}
+
+/// 보기만 하거나 plop 이 맡긴 일의 자리라, 시스템을 바꾸는 것이 아닌 곳. arg 는 쓰는 자리가 아니라 프로그램에 준 이름일 때.
+pub fn calm(s: &Spot, arg: bool) -> bool {
+    static NOTES: LazyLock<Regex> =
+        LazyLock::new(|| re(r"/\.claude/(?:projects|worktrees)/|/\.gemini/(?:antigravity[^/]*/(?:brain|builtin|bin|scratch)|skills)(?:/|$)"));
+    static READ: LazyLock<Regex> =
+        LazyLock::new(|| re(r"/\.claude/(?:skills|plugins)/|^/(?:system|library|private/etc|etc)(?:/|$)|^/dev/(?:std(?:in|out|err)|fd/\d+|null)$"));
+    let k = s.key.to_lowercase();
+    NOTES.is_match(&k) || arg && (READ.is_match(&k) || Path::new(&s.show).is_dir() && s.show.rsplit('/').next().is_some_and(|n| n.starts_with('.')))
+}
+
+/// 키 보관소의 이름만 보는가: 목록, 서명 확인, 저장소 기록, 글 찾기. 돌리거나 다른 것에 넘기면 아니다.
+pub fn sees_box(res: &Scan, text: &str) -> bool {
+    const LOOKS: Names = Names(&["git codesign spctl"]);
+    let looks = |p: &Prog| {
+        has(SEES, &p.name) || has(progs::QUIET, &p.name) || has(progs::FINDERS, &p.name) || has(LOOKS, &p.name) && (p.name == "git" || progs::reads(p))
+    };
+    !res.fed
+        && !FEEDS.is_match(text)
+        && !res.writes.iter().any(|w| KEYBOX.is_match(&w.path))
+        && res.progs.iter().all(|p| !KEYBOX.is_match(&format!("{} {}", p.head, p.args.join(" "))) || looks(p) && !KEYBOX.is_match(&p.head))
+}
+
+/// 맡긴 일이 아닌 다른 것에게 시켜 plop 을 부르는가. plop 은 맡긴 일이 보낸 바꾸기는 스스로 거절하지만, 이렇게 온 것은 사람이 보낸 것으로 보인다.
+pub fn by_others(res: &Scan) -> bool {
+    const OTHERS: Names = Names(&["launchctl osascript at batch crontab shortcuts automator schtasks register-scheduledtask"]);
+    res.progs.iter().any(|p| has(OTHERS, &p.name))
+}

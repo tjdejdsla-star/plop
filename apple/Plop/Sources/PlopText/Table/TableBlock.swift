@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 표. 좁으면 카드로, 넓으면 첫 칸을 붙박고 옆으로 굴린다.
+/// 표. 들어가지 않으면 첫 칸을 붙박고 옆으로 굴린다.
 struct TableBlock: View {
     let table: Block.Table
     let hits: [Finder.Hit]
@@ -59,7 +59,7 @@ private struct SlabView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let pinned = slab.pinned {
-                Sideways(ground: setting.look.paper) { SlateView(slate: slab.main) }
+                Sideways { SlateView(slate: slab.main) }
                 SlateView(slate: pinned).background(setting.look.paper)
             } else {
                 SlateView(slate: slab.main)
@@ -139,22 +139,13 @@ extension View {
     }
 }
 
-/// 옆으로 굴리는 칸. 오른쪽에 더 있으면 끝을 옅게 지워 알린다.
+/// 옆으로 굴리는 칸.
 struct Sideways<Content: View>: View {
-    let ground: Color
     @ViewBuilder let content: Content
-    @State private var more = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 4 } action: { more = $1 }
-            .overlay(alignment: .trailing) {
-                LinearGradient(colors: [ground.opacity(0), ground], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: 28)
-                    .opacity(more ? 1 : 0)
-                    .allowsHitTesting(false)
-            }
     }
 }
 

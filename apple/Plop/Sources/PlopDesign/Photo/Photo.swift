@@ -49,6 +49,8 @@ public struct Photo: View {
         .frame(minWidth: width == nil ? 0 : nil, maxWidth: width == nil ? .infinity : nil, alignment: anchor)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { space = $0 }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // 잘라도 넘친 그림은 눌리고 읽힌다. 보이는 자리만 눌리게
+        .contentShape([.interaction, .accessibility], RoundedRectangle(cornerRadius: radius, style: .continuous))
         .task(id: Need(id: id, pixels: pixels)) { await fetch() }
         .accessibilityElement()
         .accessibilityLabel(words)

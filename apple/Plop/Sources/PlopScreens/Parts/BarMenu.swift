@@ -1,27 +1,38 @@
 import PlopDesign
 import SwiftUI
 
-/// 위 막대에서 메뉴를 여는 단추. 아이폰의 위 막대는 시스템이 그려서 작은 판을 띄울 수 없으므로 시스템의 메뉴를 쓴다.
+/// 위 막대에서 메뉴를 여는 단추. 시스템의 메뉴가 뜬다.
 ///
 ///     BarMenu(.dots, say("더 보기")) { [[MenuItem(say("이름 바꾸기"), .rename) { … }]] }
 public struct BarMenu: View {
     private let icon: Icon
     private let words: String
+    private let isBare: Bool
     private let groups: () -> [[MenuItem]]
-    @State private var open = false
 
-    public init(_ icon: Icon, _ words: String, _ groups: @escaping () -> [[MenuItem]]) {
+    /// `isBare` 는 아이폰에서 유리 없이 그림만 두는 것(메모 하나).
+    public init(_ icon: Icon, _ words: String, isBare: Bool = false, _ groups: @escaping () -> [[MenuItem]]) {
         self.icon = icon
         self.words = words
+        self.isBare = isBare
         self.groups = groups
     }
 
     public var body: some View {
+        Menu { MenuLines(groups()) } label: {
+            if isBare {
+                Glyph(icon, 17, .semibold).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).contentShape(Rectangle())
+            } else {
+                GlassMark(icon)
+            }
+        }
         #if os(macOS)
-        GlassButton(icon, words) { open.toggle() }
-            .popup($open) { MenuList(groups()) }
-        #else
-        Menu { MenuLines(groups()) } label: { Glyph(icon, 17, .medium) }.accessibilityLabel(words)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(words)
         #endif
+        .accessibilityLabel(words)
     }
 }

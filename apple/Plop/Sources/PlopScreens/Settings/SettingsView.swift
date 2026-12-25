@@ -11,7 +11,7 @@ public struct SettingsView: View {
         if width == .compact {
             SettingsHome()
         } else {
-            SettingView(.ai)
+            SettingView(.permission)
         }
     }
 }
@@ -28,7 +28,7 @@ public struct SettingView: View {
     }
 
     public var body: some View {
-        SettingsFrame(.settings(page)) { chosen.environment(\.settingAt, at).id(at) }
+        SettingsFrame(.settings(page, at: at)) { chosen.environment(\.settingAt, at).id(at) }
     }
 
     /// 쪽마다 파일 하나(`Settings/<이름>Page.swift`).
@@ -59,6 +59,9 @@ struct SettingsFrame<Page: View>: View {
     private let place: Place
     private let page: Page
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.leave) private var leave
+    @Environment(\.go) private var go
+    @Environment(\.isSettingTight) private var isTight
 
     init(_ place: Place, @ViewBuilder page: () -> Page) {
         self.place = place
@@ -66,14 +69,53 @@ struct SettingsFrame<Page: View>: View {
     }
 
     var body: some View {
-        if width == .compact {
-            page
-        } else {
-            HStack(spacing: 0) {
-                SettingsSide(chosen: place).frame(width: 236).background(Tone.side)
-                Rectangle().fill(Tone.line).frame(width: 1).ignoresSafeArea()
-                page.frame(maxWidth: .infinity)
+        let parent = place.settingParent
+        Group {
+            if width == .compact {
+                page
+            } else if isTight {
+                VStack(spacing: 0) {
+                    SettingsTop(close: leave)
+                    page.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } })
+                }
+                .background(Tone.page)
+            } else {
+                HStack(spacing: 0) {
+                    SettingsSide(chosen: place.settingRoot, close: leave).frame(width: 216)
+                    // 목록과 나란한 칸에는 쌓인 화면이 없다. 돌아갈 데를 이 쪽이 안다
+                    page.frame(maxWidth: .infinity).environment(\.leave, parent.map { parent in Leave { go(parent) } })
+                }
             }
         }
+        .environment(\.settingBack, place.settingBack ?? say("설정"))
+    }
+}
+
+public extension EnvironmentValues {
+    /// 설정 창이 좁아 왼쪽 목록을 나란히 둘 수 없다.
+    @Entry var isSettingTight = false
+}
+
+/// 좁은 설정 창의 머리: 왼쪽 목록 대신 메뉴로 쪽을 고른다.
+private struct SettingsTop: View {
+    let close: Leave?
+    @Environment(\.go) private var go
+
+    var body: some View {
+        HStack {
+            Menu {
+                ForEach(SettingShelf.all.flatMap(\.places), id: \.self) { place in Button(place.settingTitle) { go(place) } }
+            } label: {
+                Label(say("설정 항목"), systemImage: "list.bullet")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Spacer()
+            if let close { SheetTool(.close, 14, say("설정 닫기")) { close() } }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
     }
 }

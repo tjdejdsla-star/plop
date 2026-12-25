@@ -63,6 +63,8 @@ import PlopData
     /// 프로젝트 방. 화면이 들고 있는 동안만 새것으로 맞춘다.
     public func room(_ name: String) -> Shelf<RoomPage> { nudges.shared(wire, API.room(name), on: ["inbox", "jobs", "done", "asks", "talk"]) }
     func reload(_ name: String) async { await (nudges.known(API.room(name).call) as Shelf<RoomPage>?)?.reload() }
+    /// 방에서 골라 맡긴 요청 하나.
+    public func receipt(_ id: Int, in project: String) -> Shelf<Receipt> { nudges.shared(wire, API.receipt(id, in: project), on: ["jobs", "done"]) }
     /// 더 오래된 것.
     public func older(_ name: String, than date: Date) async -> RoomPage? { try? await wire.ask(API.room(name, before: date)) }
 }
@@ -72,8 +74,12 @@ import PlopData
     public private(set) var bookings: [Booking] = []
     /// 새로 온 신호의 수.
     public private(set) var fresh = 0
+    /// 방금 붙인 기능. 목록이 그 줄을 잠깐 밝히고 비운다.
+    public var arrived: String?
     public let addons: Shelf<[Addon]>
     public let signals: Shelf<SignalPage>
+    /// plop 의 AI 를 빌려 쓰는 다른 프로그램들.
+    public var brains: Shelf<[Brain]> { nudges.shared(wire, API.brains, on: ["addons"]) }
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -117,7 +123,7 @@ import PlopData
     public let phones: Shelf<Phones>
     public let update: Shelf<Update>
     public let sheets: Shelf<[Sheet]>
-    public let accounts: Shelf<[Account]>
+    public let accounts: Shelf<AccountBook>
     public let otherAIs: Shelf<[OtherAI]>
     public let me: Shelf<AboutMe>
     /// 이 Mac 에 열려 있는 권한. 폰에서는 받지 못한다.
@@ -167,6 +173,7 @@ import PlopData
     @ObservationIgnored let wire: Wire
     /// 고치다 만 파일들.
     @ObservationIgnored var papers: [String: Paper] = [:]
+    @ObservationIgnored var walks: [String: FileWalk] = [:]
     @ObservationIgnored let hands: Hands
     @ObservationIgnored private let nudges: Nudges
 

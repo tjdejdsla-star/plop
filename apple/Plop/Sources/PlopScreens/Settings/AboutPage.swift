@@ -3,8 +3,24 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 판, 라이선스, 개인정보, 소스, 함께 쓴 것들.
+/// 도움말에서 들어가는 쪽들.
 struct AboutPage: View {
+    @Environment(\.settingAt) private var at
+    @Environment(\.shortcuts) private var shortcuts
+
+    var body: some View {
+        switch at {
+        case "/can"?: CanPage()
+        case "/new"?: NewPage()
+        case "/keys"?: SettingPage(say("단축키")) { KeysPart(groups: shortcuts) }
+        case "/fix"?: SettingPage(say("안 될 때")) { FixPart() }
+        default: AboutHome()
+        }
+    }
+}
+
+/// 판, 라이선스, 개인정보, 소스, 함께 쓴 것들.
+private struct AboutHome: View {
     @State private var showsParts = false
     @Environment(Plop.self) private var plop
     @Environment(\.openURL) private var open
@@ -22,11 +38,11 @@ struct AboutPage: View {
                 }
             }
             SettingGroup(hint: say("plop 은 누구나 고쳐 쓸 수 있는 공개 소프트웨어예요. 맡긴 일과 기록은 이 컴퓨터에만 남아요.")) {
-                link(say("홈페이지"), "https://plop.sungdong.app")
-                link(say("개인정보"), "https://plop.sungdong.app/privacy")
-                link(say("도움과 문의"), "https://plop.sungdong.app/support")
-                link(say("소스"), "https://github.com/tjdejdsla-star/plop")
-                link(say("라이선스 (MIT)"), "https://github.com/tjdejdsla-star/plop/blob/main/LICENSE")
+                link(say("홈페이지"), Feedback.home)
+                link(say("개인정보"), Feedback.home?.appending(path: "privacy"))
+                link(say("도움과 문의"), Feedback.home?.appending(path: "support"))
+                link(say("소스"), Feedback.code)
+                link(say("라이선스 (MIT)"), Feedback.code?.appending(path: "blob/main/LICENSE"))
             }
             SettingGroup(say("함께 쓴 것들"), hint: say("모두 저마다의 라이선스를 따라요.")) {
                 Row(showsParts ? say("접기") : say("\(Borrowed.all.count)개 보기"), action: { withAnimation(Move.small) { showsParts.toggle() } })
@@ -43,8 +59,8 @@ struct AboutPage: View {
 
     private func value(_ text: String) -> some View { Text(text).type(.sub).foregroundStyle(Tone.faint).textSelection(.enabled) }
 
-    private func link(_ title: String, _ address: String) -> some View {
-        Row(title, action: { URL(string: address).map { open($0) } }) {} tail: { Glyph(.open, 13).foregroundStyle(Tone.trace) }
+    private func link(_ title: String, _ address: URL?) -> some View {
+        Row(title, action: { address.map { open($0) } }) {} tail: { Glyph(.open, 13).foregroundStyle(Tone.trace) }
     }
 }
 

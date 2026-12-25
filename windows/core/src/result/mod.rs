@@ -15,6 +15,7 @@ mod browse;
 mod changes;
 pub mod checks;
 pub mod done;
+pub mod dress;
 pub mod files;
 pub mod gate;
 pub mod hwp;
@@ -27,6 +28,7 @@ mod serve;
 mod shelf;
 pub mod shots;
 pub mod show;
+pub mod story;
 pub mod thumbs;
 pub mod used;
 mod whole;
@@ -36,7 +38,7 @@ pub use browse::resolve as folder_at;
 pub use changes::{finished as recount, of as diff};
 
 use crate::app::A;
-use crate::http::Router;
+use crate::http::{bad, Res, Router, Rq};
 use crate::pieces::Piece;
 use crate::store::{Finish, Row};
 use crate::util::*;
@@ -171,6 +173,17 @@ fn routes(r: &mut Router) {
     serve::routes(r);
     browse::routes(r);
     shelf::routes(r);
+    r.post("/internal/done", told);
+}
+
+/// 이 컴퓨터에서 저절로 도는 다른 프로그램(정기 점검 등)이 끝낸 일을 알린다: {title, cat?, path?, summary?}
+fn told(app: &A, rq: &Rq) -> Res {
+    let d = rq.json()?;
+    let word = |k: &str, most: usize| d[k].as_str().map(|v| head(v.trim(), most)).filter(|v| !v.is_empty());
+    let Some(title) = word("title", 80) else { return bad(400, "title 이 필요해요.") };
+    let f = Finish { summary: word("summary", 600), path: word("path", 1000), text: None };
+    app.store.add_done(&title, &word("cat", 20).unwrap_or_default(), &f);
+    Ok(json!({"ok": true}).into())
 }
 
 fn finished(app: &A, j: &Row, f: &Finish) {

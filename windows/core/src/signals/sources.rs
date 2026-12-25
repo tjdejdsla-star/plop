@@ -166,7 +166,7 @@ pub fn set(app: &A, id: &str, d: &Value) -> Result<(), Bad> {
         app.of::<Live>().last.lock().remove(id);
     }
     if on == Some(false) {
-        app.of::<Live>().errors.lock().remove(id);
+        super::forgive(app, id);
     }
     Ok(())
 }

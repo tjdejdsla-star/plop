@@ -7,10 +7,13 @@ import PlopData
 public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     public var id: String
     public var name: String
+    /// "book-pro", "mini" 처럼 어떤 컴퓨터인지.
+    public var family: String?
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String, family: String? = nil) {
         self.id = id
         self.name = name
+        self.family = family
     }
 
     /// 지금 이 컴퓨터(Mac 앱).
@@ -82,7 +85,7 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
         plop = make(computer)
         wanted = id
         keep()
-        if isShown { plop?.wake() }
+        if isShown { show() }
     }
 
     /// 새로 짝지은 컴퓨터. 바로 그것을 본다.
@@ -130,7 +133,12 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     /// 앱이 앞에 나왔다. 기다리지 않고 바로 잇는다.
     public func appear() {
         isShown = true
+        show()
+    }
+
+    private func show() {
         plop?.wake()
+        plop?.presence.start()
     }
 
     /// 앱이 뒤로 갔다(폰) 또는 닫힌다(Mac). 되돌리기를 기다리던 것을 보내고 줄을 놓는다.

@@ -5,11 +5,15 @@ extension Plop {
     // MARK: 스레드
 
     /// 고정, 이름, 프로젝트처럼 작업실과 프로젝트 카드와 열린 스레드가 함께 보이는 것을 바꾼다.
-    private func change(_ thread: Int, _ call: Call, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void) {
-        act(
-            call,
+    private func change(
+        _ thread: Int, _ call: Call, saying: String? = nil, undo: Call? = nil, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void
+    ) {
+        let covers = [
             threads.bench.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == thread }) { row(&rows[i]) }
+            },
+            threads.recent.cover { chats in
+                if let i = chats.firstIndex(where: { $0.id == thread }) { card(&chats[i]) }
             },
             projects.cards.cover { projects in
                 for p in projects.indices {
@@ -20,11 +24,16 @@ extension Plop {
                     if projects[p].threads[i].project != projects[p].name { projects[p].threads.remove(at: i) }
                 }
             },
-            threads.cover(thread, card))
+            threads.cover(thread, card),
+        ]
+        act(call, saying: saying, undo: undo, refresh: { [weak self] in self?.threads.refresh(thread) }) { echo in covers.forEach { $0(echo != nil) } }
     }
 
+    /// 목록이 보이지 않는 데서도 고정하므로 말로 알린다.
     public func pin(thread: Int, _ on: Bool) {
-        change(thread, API.pin(thread: thread, on), row: { $0.isPinned = on }, card: { $0.isPinned = on })
+        change(
+            thread, API.pin(thread: thread, on), saying: on ? say("맨 위에 고정했어요") : say("고정을 풀었어요"), row: { $0.isPinned = on },
+            card: { $0.isPinned = on })
     }
 
     public func rename(thread: Int, _ title: String) {
@@ -33,12 +42,26 @@ extension Plop {
         change(thread, API.rename(thread: thread, title), row: { $0.title = title }, card: { $0.title = title })
     }
 
-    public func move(thread: Int, to project: String?) {
-        change(thread, API.move(thread: thread, to: project), row: { $0.project = project }, card: { $0.project = project })
+    /// 옮긴 것은 보던 목록에서 사라진다. 어디로 갔는지 말하고, 하나면 되돌릴 수 있게 한다.
+    public func move(threads ids: [Int], to project: String?) {
+        let place = (project ?? say("그 밖의 일")).josa("으로", "로", rieul: "로")
+        guard ids.count == 1, let thread = ids.first else {
+            for id in ids { move(id, to: project) }
+            return remark(say("스레드 \(ids.count)개를 \(place) 옮겼어요"))
+        }
+        let row = threads.bench.value?.first { $0.id == thread }, chat = threads.open(thread).chat
+        let title = row?.title ?? chat?.title ?? "", short = title.count > 14 ? String(title.prefix(14)) + "…" : title
+        let words = say("‘\(short)’\(title.particle("을", "를")) \(place) 옮겼어요")
+        move(thread, to: project, saying: words, undo: API.move(thread: thread, to: row?.project ?? chat?.project))
+    }
+
+    private func move(_ thread: Int, to project: String?, saying: String? = nil, undo: Call? = nil) {
+        change(
+            thread, API.move(thread: thread, to: project), saying: saying, undo: undo, row: { $0.project = project }, card: { $0.project = project })
     }
 
     public func note(thread: Int, _ text: String) {
-        change(thread, API.note(thread: thread, text), row: { _ in }, card: { $0.note = text.isEmpty ? nil : text })
+        change(thread, API.note(thread: thread, text), row: { $0.note = text.isEmpty ? nil : text }, card: { $0.note = text.isEmpty ? nil : text })
     }
 
     /// 결과를 봤다. 열 때마다 불러도 볼 것이 없었으면 보내지 않는다.
@@ -66,15 +89,16 @@ extension Plop {
     }
 
     public func unarchive(threads ids: [Int]) {
-        act(
-            API.all(.unarchive, threads: ids), threads.archived.cover { rows in rows.removeAll { ids.contains($0.id) } },
-            threads.bench.cover { _ in })
+        let covers = [threads.archived.cover { rows in rows.removeAll { ids.contains($0.id) } }, threads.bench.cover { _ in }]
+        act(API.all(.unarchive, threads: ids), saying: say("꺼냈어요")) { echo in covers.forEach { $0(echo != nil) } }
     }
 
-    public func delete(threads ids: [Int]) {
+    /// 하던 일이 있는 스레드 하나는 `force` 로 멈추고 지운다.
+    public func delete(threads ids: [Int], force: Bool = false) {
         // 되돌리면 다음에 열 때 다시 남는다
         for id in ids { threads.keep.save(id, nil) }
-        hide(ids, ids.count == 1 ? say("스레드를 지웠어요") : say("스레드 \(ids.count)개를 지웠어요"), API.all(.delete, threads: ids))
+        let call = if force, ids.count == 1 { API.delete(thread: ids[0], force: true) } else { API.all(.delete, threads: ids) }
+        hide(ids, ids.count == 1 ? say("스레드를 삭제했어요") : say("스레드 \(ids.count)개를 삭제했어요"), call)
     }
 
     private func hide(_ ids: [Int], _ text: String, _ call: Call) {
@@ -116,14 +140,20 @@ extension Plop {
             case .addon: API.addon(row.key, .restore)
             }
         guard let call else { return }
+        let done =
+            switch row.kind {
+            case .project: say("프로젝트를 복구했어요")
+            case .thread: say("스레드를 복구했어요")
+            case .memo, .addon: say("되살렸어요")
+            }
         // 돌아온 것이 보일 목록들은 본체가 받은 뒤에 다시 묻는다
         act(
-            call, threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } }, threads.bench.cover { _ in },
+            call, done: done, threads.trash.cover { trash in trash.rows.removeAll { $0.id == row.id } }, threads.bench.cover { _ in },
             projects.cards.cover { _ in }, memos.page.cover { _ in }, auto.addons.cover { _ in })
     }
 
     /// 되돌릴 수 없다. 화면이 그 자리에서 한 번 더 물은 뒤에만 부른다.
-    public func emptyTrash() { act(API.emptyTrash, threads.trash.cover { $0.rows = [] }) }
+    public func emptyTrash() { act(API.emptyTrash, done: say("완전히 지웠어요"), threads.trash.cover { $0.rows = [] }) }
 
     // MARK: 프로젝트
 
@@ -148,43 +178,29 @@ extension Plop {
     }
 
     public func rename(project: String, to name: String) {
-        change(project: project, API.rename(project: project, to: name)) { $0.name = name }
+        let covers = [
+            projects.cards.cover { rows in
+                if let i = rows.firstIndex(where: { $0.name == project }) { rows[i].name = name }
+            },
+            threads.bench.cover { rows in
+                for i in rows.indices where rows[i].project == project { rows[i].project = name }
+            },
+        ]
+        act(API.rename(project: project, to: name), saying: say("이름을 \(name)(으)로 바꿨어요")) { echo in covers.forEach { $0(echo != nil) } }
     }
 
     public func pin(project: String, _ on: Bool) { change(project: project, API.pin(project: project, on)) { $0.isPinned = on } }
 
-    /// 프로젝트를 지우면 그 스레드도 함께 지워지고 하던 일은 멈춘다. 무엇이 함께 가는지 되돌릴 수 있을 때 말한다.
-    public func delete(project: String) {
-        // 작업실을 거치지 않고 왔으면 하던 일이 있는지 아직 모른다. 모르고 지우면 "지웠어요" 뒤에 본체가 거절한다
-        guard threads.bench.value == nil || threads.bench.isStale else { return drop(project: project) }
-        Task {
-            await threads.bench.settle()
-            drop(project: project)
-        }
-    }
+    /// 지우기 앞에 무엇이 함께 가는지. 닿지 못하면 nil.
+    public func block(project: String) async -> Busy? { try? await wire.ask(API.block(project: project)) }
+    public func block(thread: Int) async -> Busy? { try? await wire.ask(API.block(thread: thread)) }
 
-    private func drop(project: String) {
-        let inside = (threads.bench.value ?? []).filter { $0.project == project }
-        let working = inside.count { $0.phase == .working }
-        // 본체는 끝나지 않은 일이 있으면 되돌리기 시간이 다 지난 뒤에야 못 지운다고 한다. 여기서 이미 말했으니 멈추고 지운다
-        let isOpen = inside.contains { $0.phase != .done && $0.phase != .fresh }
-        let text =
-            if working > 0 {
-                say("\(project) 프로젝트와 스레드 \(inside.count)개를 지우고, 하던 일 \(working)개를 멈춰요")
-            } else if !inside.isEmpty {
-                say("\(project) 프로젝트와 스레드 \(inside.count)개를 지웠어요")
-            } else {
-                say("\(project) 프로젝트를 지웠어요")
-            }
+    /// 프로젝트를 지우면 그 스레드도 함께 지워진다. 하던 일이 있으면 `force` 로 멈추고 지운다.
+    public func delete(project: String, force: Bool = false) {
         later(
-            text, API.delete(project: project, force: isOpen),
+            say("프로젝트를 삭제했어요"), API.delete(project: project, force: force),
             projects.cards.cover { rows in rows.removeAll { $0.name == project } },
             threads.bench.cover { rows in rows.removeAll { $0.project == project } })
-    }
-
-    /// 여러 스레드에 한꺼번에 나눠 맡긴다.
-    public func assign(project: String, _ text: String, to targets: [API.Target], engine: String? = nil, level: Level? = nil) {
-        act(API.assign(project: project, text, to: targets, engine: engine, level: level))
     }
 
     // MARK: 메모
@@ -194,11 +210,12 @@ extension Plop {
         switch act {
         case .delete: delete(memos: [memo])
         case .fold: fold(memos: [memo])
-        case .unfold: change(memo, call) { $0.state = .kept }
-        case .unremind: change(memo, call) { $0.reminder = nil }
-        case .later: change(memo, call) { $0.state = .kept }
+        case .unfold: change(memo, call, Self.onMac(say("다시 담았어요"))) { $0.state = .kept }
+        case .unremind: change(memo, call, Self.onMac(say("알림을 취소했어요"))) { $0.reminder = nil }
+        case .later: change(memo, call, Self.onMac(say("나중에 다시 꺼낼게요"))) { $0.state = .kept }
         case .seen: change(memo, call) { $0.isFresh = false }
-        case .relook: change(memo, call) { $0.state = .reading }
+        case .relook: change(memo, call, say("다시 볼게요")) { $0.state = .reading }
+        case .unapply: change(memo, call, Self.onMac(say("되돌렸어요"))) { $0.state = .kept }
         default: change(memo, call) { _ in }
         }
     }
@@ -207,18 +224,25 @@ extension Plop {
     public func rename(memo: Int, _ title: String) { change(memo, API.rename(memo: memo, title)) { $0.title = title } }
     public func write(memo: Int, _ text: String) { change(memo, API.write(memo: memo, text)) { ($0.note, $0.said) = (text, text) } }
 
-    func change(_ memo: Int, _ call: Call, _ edit: @escaping (inout Memo) -> Void) {
-        act(
-            call,
-            memos.page.cover { page in
-                if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
-            },
-            memos.cover(memo, edit))
+    /// saying 이 있으면 본체의 말 대신 그것을 말한다.
+    func change(_ memo: Int, _ call: Call, _ saying: String? = nil, _ edit: @escaping (inout Memo) -> Void) {
+        let page = memos.page.cover { page in
+            if let i = page.items.firstIndex(where: { $0.id == memo }) { edit(&page.items[i]) }
+        }
+        let open = memos.cover(memo, edit)
+        act(call, saying: saying, isSeen: saying != nil) { echo in
+            page(echo != nil)
+            open(echo != nil)
+        }
     }
 
     /// 메모에 말을 걸거나, 메모로 일을 시작하거나, 다시 알려 달라고 한다. 답으로 온 메모를 그대로 보인다.
-    public func tell(memo query: Query<Memo>) {
-        Task { if let new = await get(query) { memos.arrive(new) } }
+    public func tell(memo query: Query<Memo>, saying: String? = nil) {
+        Task {
+            guard let new = await get(query) else { return }
+            memos.arrive(new)
+            if let saying { tell(saying) }
+        }
     }
 
     public func add(memo text: String, url: URL? = nil, files: [Line.Attachment] = []) async -> Memo? {

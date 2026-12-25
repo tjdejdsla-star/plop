@@ -22,7 +22,7 @@ fn size(at: &Path, until: Instant) -> u64 {
 fn parts() -> Value {
     let (data, until) = (conf::data(), Instant::now() + PATIENCE);
     let sum = |names: &[&str]| names.iter().map(|n| size(&data.join(n), until)).sum::<u64>();
-    let (record, spare, kept) = (sum(&RECORD), sum(&SPARE), sum(&["backups"]));
+    let (record, spare, kept) = (sum(&RECORD), sum(&SPARE), sum(&["backups", "super"]));
     let files = sum(&["files"]).saturating_sub(sum(&SPARE[2..]));
     let rest = size(&data, until).saturating_sub(record + spare + kept + files);
     json!([

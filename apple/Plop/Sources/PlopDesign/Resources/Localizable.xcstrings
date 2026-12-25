@@ -1,24 +1,206 @@
 {
-  "sourceLanguage" : "ko",
-  "strings" : {
-    "%lld단계 가운데 %lld단계 끝남" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "%2$lld of %1$lld steps done" } } } },
-    "기다림" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Waiting" } } } },
-    "내 차례" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Your turn" } } } },
-    "닫기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } } } },
-    "되돌리기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Undo" } } } },
-    "뒤로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } } } },
-    "새 말" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "New messages" } } } },
-    "맨 아래로" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Scroll to bottom" } } } },
-    "불러오는 중" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading" } } } },
-    "새 결과" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "New result" } } } },
-    "생각하는 중" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Thinking" } } } },
-    "알아서" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Automatic" } } } },
-    "이 컴퓨터의 AI" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "On-device AI" } } } },
-    "지우기" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Clear" } } } },
-    "진행" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Progress" } } } },
-    "취소" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } } } },
-    "칸 너비" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Column width" } } } },
-    "하는 중" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Working" } } } }
+  "sourceLanguage": "ko",
+  "strings": {
+    "%@ 조절 · 두 번 누르면 기본 너비": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to resize the %@. Double-click for the default width."
+          }
+        }
+      }
+    },
+    "%lld단계 가운데 %lld단계 끝남": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld of %1$lld steps done"
+          }
+        }
+      }
+    },
+    "기다림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting"
+          }
+        }
+      }
+    },
+    "내 차례": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn"
+          }
+        }
+      }
+    },
+    "닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "되돌리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "뒤로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "맨 아래로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll to bottom"
+          }
+        }
+      }
+    },
+    "메뉴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu"
+          }
+        }
+      }
+    },
+    "불러오는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        }
+      }
+    },
+    "새 결과": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New result"
+          }
+        }
+      }
+    },
+    "생각하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking"
+          }
+        }
+      }
+    },
+    "알아서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        }
+      }
+    },
+    "이 컴퓨터의 AI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device AI"
+          }
+        }
+      }
+    },
+    "지우기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "진행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress"
+          }
+        }
+      }
+    },
+    "최신 대화로 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to the latest"
+          }
+        }
+      }
+    },
+    "취소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "칸 너비": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column width"
+          }
+        }
+      }
+    },
+    "하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
+          }
+        }
+      }
+    }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

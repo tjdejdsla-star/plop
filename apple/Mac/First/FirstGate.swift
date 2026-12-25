@@ -7,28 +7,33 @@ import SwiftUI
 struct FirstGate: View {
     @Environment(Plop.self) private var plop
     @Environment(Keeper.self) private var keeper: Keeper?
-    /// "시작하기"를 눌렀으면 끝까지 간다. 옛 자료를 가져오면 본체는 안내가 끝난 것으로 치지만 권한은 아직이다.
+    /// 한 번 떴으면 끝까지 간다. 옛 자료를 가져오면 본체는 안내가 끝난 것으로 치지만 권한은 아직이다.
     @State private var isOn = false
+    /// AI 없이 둘러보는 중.
+    @State private var isLoose = false
     /// 로그인할 때 켜기와 알림 허용을 한 번 챙겼다.
     @AppStorage("first.settled") private var isSettled = false
     @Environment(\.appearsActive) private var isFront
 
     var body: some View {
         ZStack(alignment: .top) {
-            if keeper != nil, isOn || isNeeded {
-                FirstGuide(plop: plop, began: { isOn = true }, done: finish).transition(.opacity)
+            if isOn {
+                FirstSheet(plop: plop, skip: { (isOn, isLoose) = (false, true) }, done: finish)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 CoreLine().frame(maxWidth: 420).padding(.top, 60)
             }
         }
-        .animation(Move.small, value: isOn)
-        .animation(Move.small, value: isNeeded)
+        .animation(.easeOut(duration: 0.22), value: isOn)
+        .onChange(of: isNeeded, initial: true) { if isNeeded { isOn = true } }
         .task(id: isBack) { if isBack { await settle() } }
     }
 
-    /// 아직 한 번도 이어 본 적이 없으면(남겨 둔 것이 없으면) 본체가 켜지기를 물방울과 함께 기다린다.
-    /// 이미 쓰던 자료에 이어졌으면(앱만 다시 깔았을 때) 시작하기를 누르기 전에 안내가 걷힌다.
-    private var isNeeded: Bool { plop.id == Computer.hereID && (plop.home.firstRun?.isShown ?? true) }
+    /// 본체가 켜지기를 기다리는 동안은 첫 화면의 물방울이 말한다.
+    private var isNeeded: Bool {
+        guard keeper != nil, plop.id == Computer.hereID, plop.reach == .live, let first = plop.home.firstRun, first.isShown else { return false }
+        return !(isLoose && first.hasNoAI)
+    }
 
     /// 쓰던 자료에 이어져 안내를 보지 않은 사람. 창을 처음 앞에 두었을 때 안내가 하던 두 가지를 챙긴다.
     private var isBack: Bool { !isSettled && !isOn && isFront && keeper != nil && plop.id == Computer.hereID && plop.home.firstRun?.isShown == false }

@@ -119,6 +119,7 @@ fn shipping_names_the_place_and_can_be_put_off() {
         "acts": [
             {"id": "ship", "label": "서버에 반영", "call": yes(json!({"allow": true, "after": 5}))},
             {"id": "later", "label": "나중에", "call": yes(json!({"allow": false}))},
+            {"id": "skip", "label": "반영하지 않고 끝내기", "place": "more", "call": {"path": "/guard/skip", "body": {"ref": "ask:1"}}},
         ],
         "ref": "ask:1", "step": "올리기", "line": "책방 사이트에 반영", "close": yes(json!({"allow": false})),
     });

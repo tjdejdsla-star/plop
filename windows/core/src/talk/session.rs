@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 /// 이 시간 안에 이어 말하면 같은 대화다.
 pub(super) const KEEP: f64 = 30.0 * 60.0;
+/// 이 시간 안에 이어진 말은 방금 답한 AI 가 받는다. 찾아 둔 것과 말투가 이어진다.
+const STAY: f64 = 10.0 * 60.0;
 /// 처음보다 이만큼 불어나거나 이만큼 오갔으면 새 대화로 연다(길수록 느리고 한도를 많이 쓴다).
 const GROW: i64 = 24_000;
 const TURNS: i64 = 24;
@@ -81,6 +83,21 @@ impl Desk {
     /// 사람이 고른 AI. 고르지 않았거나 그 뒤로 오래 쉬었으면 None.
     pub fn chosen(&self) -> Option<&str> {
         self.chosen.as_deref().filter(|_| now() - self.now.at < KEEP)
+    }
+
+    /// 이 대화에서 방금 답한 AI. 없거나 그 뒤로 쉬었으면 빈 글.
+    pub fn lately(&self) -> &str {
+        let on = self.now.sid.is_some() && now() - self.now.at < STAY;
+        if on {
+            &self.now.engine
+        } else {
+            ""
+        }
+    }
+
+    /// 이 대화의 바로 앞 답. 오래됐으면 None.
+    pub fn last(&self) -> Option<i64> {
+        self.now.last.filter(|_| now() - self.now.at < KEEP)
     }
 
     /// 이 AI 와 이어 갈 판. 오래됐거나 다 찼으면 None(새 판).

@@ -6,36 +6,37 @@ import SwiftUI
 /// 쓰는 글 위에 놓이는 것: 답하려는 말, 붙인 것, 내가 정해 둔 것. 아무것도 없으면 자리도 없다.
 struct Tray: View {
     let pen: Pen
+    /// 하던 일에 바로 끼워 넣기로 했나.
+    var showsNow = false
+    /// 붙인 것의 줄을 옆으로 들이는 만큼. 없으면 놓지 않는다. Mac 의 쓰는 칸은 글과 한 판에 담는다.
+    var filesInset: CGFloat? = 0
+    /// 답하려는 말을 옆으로 들이는 만큼.
+    var citedInset: CGFloat = 6
 
     var body: some View {
-        if pen.cited != nil || !pen.files.isEmpty || !chips.isEmpty {
+        if pen.cited != nil || hasFiles || !chips.isEmpty {
             VStack(alignment: .leading, spacing: Space.small) {
-                if let cited = pen.cited { quote(cited) }
-                if !pen.files.isEmpty { files }
-                if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } } }
+                if hasFiles { FilesStrip(pen: pen).padding(.horizontal, filesInset) }
+                if !chips.isEmpty { Flow(spacing: 6) { ForEach(chips) { ChipView(chip: $0) } }.padding(.horizontal, 6) }
+                if let cited = pen.cited { quote(cited).padding(.horizontal, citedInset) }
             }
-            .padding(.bottom, Space.small)
         }
     }
+
+    private var hasFiles: Bool { filesInset != nil && pen.hasFiles }
 
     private func quote(_ words: String) -> some View {
         HStack(spacing: Space.small) {
-            Capsule().fill(Tone.trace).frame(width: 2.5)
-            Text(words).type(.sub).foregroundStyle(Tone.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            DropButton(words: say("인용 빼기")) { pen.cited = nil }
+            Glyph(.answer, 11.5, .semibold).foregroundStyle(Tone.faint)
+            Text(say("답장")).type(.tag, .semibold).foregroundStyle(Tone.muted)
+            Text(words).type(.sub).foregroundStyle(Tone.faint).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            DropButton(words: say("답장 그만두기")) { pen.cited = nil }
         }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var files: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.small) {
-                ForEach(pen.files) { file in AttachedView(file: file) { pen.detach(file.id) } }
-            }
-            .padding(.top, 6)
-        }
-        .scrollIndicators(.never)
-        .scrollClipDisabled()
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(minHeight: 34)
+        .background(Tone.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     // MARK: 정해 둔 것
@@ -49,16 +50,17 @@ struct Tray: View {
 
     private var chips: [Chip] {
         var out: [Chip] = []
+        if showsNow { out.append(Chip(id: "now", words: say("하던 일에 바로 반영"), icon: .move) { pen.isNow = false }) }
         if pen.branch != nil { out.append(Chip(id: "branch", words: say("새 스레드로 갈라서"), icon: .move) { pen.branch = nil }) }
         switch pen.mode {
         case .auto: break
         case .ask: out.append(Chip(id: "mode", words: say("묻기만"), icon: .talk) { pen.mode = .auto })
         case .task: out.append(Chip(id: "mode", words: say("일로 맡기기"), icon: .work) { pen.mode = .auto })
         }
-        if let project = pen.project { out.append(Chip(id: "project", words: project, icon: .project) { pen.project = nil }) }
+        // Mac 은 보낼 곳이 작성칸 안에 늘 적혀 있다
+        if !isMac, let project = pen.project { out.append(Chip(id: "project", words: project, icon: .project) { pen.project = nil }) }
         if let folder = pen.folder { out.append(Chip(id: "folder", words: folder.name, icon: .folder) { pen.folder = nil }) }
         if let mac = pen.macName { out.append(Chip(id: "mac", words: mac, icon: .mac) { pen.mac = nil }) }
-        if let level = pen.level { out.append(Chip(id: "level", words: level.name, icon: .shield) { pen.level = nil }) }
         if let start = pen.start { out.append(Chip(id: "start", words: start.name, icon: .move) { pen.start = nil }) }
         return out
     }
@@ -86,48 +88,13 @@ struct Tray: View {
     }
 }
 
-/// 붙인 것 하나. 그림은 작은 그림으로, 다른 것은 이름으로.
-private struct AttachedView: View {
-    let file: Attached
-    let drop: () -> Void
-
-    var body: some View {
-        content
-            .overlay(alignment: .topTrailing) {
-                Button(action: drop) {
-                    Glyph(.close, 8, .bold)
-                        .foregroundStyle(Tone.inverse)
-                        .frame(width: 18, height: 18)
-                        .background(Tone.strong, in: Circle())
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(say("\(file.file.name) 빼기"))
-                .offset(x: 11, y: -11)
-            }
-    }
-
-    @ViewBuilder private var content: some View {
-        if let picture {
-            Image(decorative: picture, scale: 2).resizable().scaledToFill()
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: Round.small, style: .continuous))
-        } else {
-            HStack(spacing: 6) {
-                Glyph(.file, 13).foregroundStyle(Tone.muted)
-                Text(file.file.name).type(.sub).foregroundStyle(Tone.text).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .background(Tone.chosen, in: RoundedRectangle(cornerRadius: Round.small, style: .continuous))
+extension Target {
+    /// 아이폰의 아래 탭 위에 늘 있는 칸인가. 그 위의 줄은 화면 끝까지 간다.
+    var isDocked: Bool {
+        switch self {
+        case .home, .new, .room: !isMac
+        default: false
         }
-    }
-
-    private var picture: CGImage? {
-        guard let thumb = file.thumb, let source = CGImageSourceCreateWithData(thumb as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }
 
@@ -171,17 +138,6 @@ struct Flow: Layout {
             if x > 0, x + size.width > width { (x, y, tall) = (0, y + tall + spacing, 0) }
             defer { (x, tall) = (x + size.width + spacing, max(tall, size.height)) }
             return CGRect(origin: CGPoint(x: x, y: y), size: size)
-        }
-    }
-}
-
-extension Start {
-    /// 고르는 자리에 적는 이름.
-    var name: String {
-        switch way {
-        case .fresh: say("새 가지에서")
-        case .direct: say("원본에서 바로")
-        case .reuse(_, let branch): title ?? branch ?? say("앞의 일에 이어서")
         }
     }
 }

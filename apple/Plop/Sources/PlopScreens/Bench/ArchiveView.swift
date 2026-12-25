@@ -12,26 +12,32 @@ public struct ArchiveView: View {
     public init() {}
 
     public var body: some View {
-        Leaf(say("보관한 스레드")) {
-            Loaded(plop.threads.archived) { all in
-                if all.isEmpty {
-                    Blank(say("보관한 스레드가 없어요"), .archive, sub: say("끝난 스레드를 보관하면 작업실이 가벼워져요"))
-                } else {
-                    list.onChange(of: all, initial: true) { sift(all) }.onChange(of: word) { sift(all) }
+        let isEmpty = plop.threads.archived.value?.isEmpty
+        SettingsFrame(.archive) {
+            SettingPage(say("보관한 스레드"), lead: isEmpty == true ? say("보관한 스레드가 없어요.") : nil) {
+                Loaded(plop.threads.archived, asLine: 0) { all in
+                    VStack(spacing: 0) {
+                        if !all.isEmpty {
+                            if Taste.isMac { Field($word, Self.find, .search).padding(.bottom, Space.medium) }
+                            SettingGroup { rows }
+                        }
+                    }
+                    .onChange(of: all, initial: true) { sift(all) }
+                    .onChange(of: word) { sift(all) }
+                } wait: {
+                    LinesWait()
                 }
-            } wait: {
-                LinesWait()
             }
         }
+        .bottomBar { if !Taste.isMac, isEmpty == false { FindBar($word, Self.find) } }
     }
 
-    private var list: some View {
-        Lines {
-            Field($word, say("보관한 스레드 찾기"), .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small)
-            ForEach(shown) { ArchiveRow(chat: $0) }
-            if shown.isEmpty { Blank(say("“\(word)”에 맞는 스레드가 없어요"), .search) }
-        }
+    @ViewBuilder private var rows: some View {
+        ForEach(shown) { ArchiveRow(chat: $0) }
+        if shown.isEmpty, !word.isEmpty { Blank(say("“\(word)”에 맞는 스레드가 없어요"), .search) }
     }
+
+    private static let find = say("보관한 스레드 찾기")
 
     private func sift(_ all: [Chat]) {
         let sift = Sift(word)
@@ -45,25 +51,26 @@ private struct ArchiveRow: View {
     @Environment(\.go) private var go
 
     var body: some View {
-        Row(chat.title, sub: chat.project, action: { go(.thread(chat.id)) }) {
-            RowIcon(.archive)
-        } tail: {
-            back.hidden().accessibilityHidden(true)
-        }
+        Row(chat.title, sub: sub, action: { go(.thread(chat.id)) }) {} tail: { back.hidden().accessibilityHidden(true) }
         // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
-        .overlay(alignment: .trailing) { back.padding(.trailing, Space.medium) }
-        .heldMenu {
-            [[
-                MenuItem(say("작업실로 꺼내기"), .undo) { plop.unarchive(threads: [chat.id]) },
-                MenuItem(say("지우기"), .trash) { plop.delete(threads: [chat.id]) },
-            ]]
-        }
-        .slides(.trailing) {
-            Button { plop.delete(threads: [chat.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+        .overlay(alignment: .trailing) { back.padding(.trailing, pick(Space.medium, 0)) }
+        // 길게 누르면 줄이 판으로 떠오른다. 글이 판의 끝에 닿지 않게 옆을 넓혀 두고 자리는 도로 당긴다
+        .padding(.horizontal, pick(0, 12))
+        .liftedRow()
+        .heldMenu { [[MenuItem(say("작업실로 꺼내기"), .undo) { takeOut() }, MenuItem(say("지우기"), .trash, isDanger: true) { delete() }]] }
+        .padding(.horizontal, pick(0, -12))
+        .slides(chat.title) {
+            [SlideAct(say("꺼내기"), .unarchive) { takeOut() }, SlideAct(say("삭제"), .trash, isDanger: true) { delete() }]
         }
     }
 
-    private var back: some View {
-        GlassButton(say("꺼내기"), size: .small) { plop.unarchive(threads: [chat.id]) }
+    private var sub: String? {
+        let words = [chat.project, chat.updated.map { say("\($0.formatted(.dateTime.month(.wide).day())) 보관") }].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
+
+    private var back: some View { GlassButton(say("꺼내기"), size: .small) { takeOut() } }
+
+    private func takeOut() { plop.unarchive(threads: [chat.id]) }
+    private func delete() { plop.delete(threads: [chat.id]) }
 }

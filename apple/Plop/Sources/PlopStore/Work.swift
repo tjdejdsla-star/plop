@@ -16,6 +16,8 @@ import PlopData
     private var isOlderLeft: Bool?
     /// 내가 답할 것들.
     public private(set) var turns: [Turn] = []
+    /// 하던 일이 멈춰 서서 묻는 것. 일의 번호로 찾는다.
+    public private(set) var held: [Int: Need] = [:]
     /// 내 차례의 수. 배지, 메뉴, 위젯이 모두 이 수를 쓴다.
     public private(set) var count = 0
     /// 안 본 결과의 수.
@@ -39,12 +41,21 @@ import PlopData
 
     @ObservationIgnored let wire: Wire
     @ObservationIgnored let nudges: Nudges
+    @ObservationIgnored private var desks: [Int: Drafting] = [:]
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
         inbox = nudges.shelf(wire, API.inbox, on: ["inbox", "msgs", "done"])
         afar = nudges.shelf(wire, API.peerRows, on: ["macs"])
+    }
+
+    /// 이 일의 시안을 고르는 자리.
+    public func drafting(_ job: Int) -> Drafting {
+        if let desk = desks[job] { return desk }
+        let desk = Drafting()
+        desks[job] = desk
+        return desk
     }
 
     func take(_ world: World) {
@@ -60,6 +71,8 @@ import PlopData
         }
         let mine = world.turns
         if turns != mine { turns = mine }
+        let asked = Dictionary(world.asks.compactMap { ask in ask.job.map { ($0, ask.need) } }) { first, _ in first }
+        if held != asked { held = asked }
         if count != mine.count { count = mine.count }
         if fresh != world.fresh { fresh = world.fresh }
         if todos != world.todos { todos = world.todos }
@@ -103,8 +116,19 @@ extension Plop {
             API.check(todo: todo.id, done: done),
             guess { world in
                 if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].isDone = done }
+            },
+            { [weak self] isDone in if isDone, done { self?.cheers += 1 } })
+    }
+
+    public func rename(_ todo: Todo, _ title: String) {
+        act(
+            API.rename(todo: todo.id, title),
+            guess { world in
+                if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].title = title }
             })
     }
+
+    public func drop(_ todo: Todo) { act(API.drop(todo: todo.id), guess { world in world.todos.removeAll { $0.id == todo.id } }) }
 
     public func reply(to news: News, option: Int) { act(API.reply(message: news.id, option: option), guess { $0.answered(news.id) }) }
     public func reply(to news: News, _ text: String) { act(API.reply(message: news.id, text), guess { $0.answered(news.id) }) }
@@ -133,7 +157,8 @@ extension Plop {
     public func retry(job: Int) {
         let phase = work.jobs.first { $0.id == job }?.phase ?? work.page(job: job).value?.job.phase
         if phase == .done || phase == nil && work.outcome(of: job) != nil { return afresh(job: job) }
-        act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } })
+        let guess = guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }
+        act(API.retry(job: job), saying: say("다시 차례에 넣었어요")) { guess($0 != nil) }
     }
     /// 처음부터 다시 맡긴다. 누가 할지는 본체가 다시 고른다: 한도에 닿은 AI 는 빠진다.
     public func afresh(job: Int) {
@@ -149,7 +174,7 @@ extension Plop {
             act(API.cancel(job: job), saying: say("멈췄어요. 앞의 결과로 돌아왔어요")) { guess($0 != nil) }
             return
         }
-        act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
+        act(API.cancel(job: job), saying: say("그만뒀어요"), undo: API.retry(job: job)) { guess($0 != nil) }
     }
     /// 견주는 일을 모두 멈춘다.
     public func cancel(race jobs: [Int]) {
@@ -173,32 +198,28 @@ extension Plop {
         act(API.seen(job: job), result(of: job) { $0.isFresh = false }, work.inbox.cover { $0.results.removeAll { $0.job == job } })
     }
 
-    /// 다른 AI 에게 맡긴다. `again` 이면 처음부터.
-    public func assign(job: Int, to seat: Engines.Seat, again: Bool = false) {
-        act(
-            API.assign(job: job, engine: seat.engine, model: seat.model, effort: seat.effort, again: again),
-            guess { world in
-                guard let i = world.jobs.firstIndex(where: { $0.id == job }), let ai = AI(engine: seat.engine, model: seat.model) else { return }
-                world.jobs[i].worker = Worker(ai: ai, model: seat.model, effort: seat.effort)
-            })
+    /// 누가 할지 바꾼다. nil 이면 본체가 다시 고르고, `again` 이면 처음부터 다시 한다. 본체가 받지 않았으면 그 까닭을 돌려준다.
+    public func configure(job: Int, to seat: Engines.Seat?, again: Bool = false) async -> String? {
+        let isWorking = if case .working = work.jobs.first(where: { $0.id == job })?.phase { true } else { false }
+        let call = API.assign(job: job, engine: seat?.engine ?? "", model: seat?.model, effort: seat?.effort, again: again)
+        do throws(Fault) { _ = try await wire.tell(call) } catch { return error.line }
+        work.refresh(job: job)
+        tell(again ? say("바꾼 설정으로 다시 시작해요") : isWorking ? say("바꾼 설정으로 이어서 해요") : say("AI 설정을 바꿨어요"))
+        return nil
     }
 
-    public func pick(draft: String, of job: Int, note: String? = nil) {
-        act(
-            API.pick(job: job, draft: draft, note: note),
-            result(of: job) {
-                $0.drafts?.picked = draft
-                $0.drafts?.isOpen = false
-            })
-    }
-
-    public func moreDrafts(of job: Int, note: String? = nil) { act(API.moreDrafts(job: job, note: note)) }
     public func hold(_ on: Bool) { act(API.hold(on), guess { $0.isPaused = on }) }
 
     /// 하던 일과 기다리던 일을 모두 그만둔다. 멈춘 일은 스레드에서 다시 시작할 수 있다.
-    public func stopAll() {
+    /// isSure 는 가운데 물음 창에서 이미 답한 것. 바로 멈춘다.
+    public func stopAll(isSure: Bool = false) {
         let count = work.going.count
         guard count > 0 else { return remark(say("멈출 일이 없어요")) }
+        guard !isSure else {
+            let cover = guess { $0.isPaused = true }
+            act(API.stopAll, saying: say("모든 일을 멈췄어요"), isSeen: true) { cover($0 != nil) }
+            return
+        }
         later(say("일 \(count)개를 모두 멈춰요"), API.stopAll, guess { $0.isPaused = true })
     }
     public func order(jobs: [Int]) { act(API.order(jobs: jobs)) }
@@ -211,7 +232,7 @@ extension Plop {
         case .afresh: afresh(job: job)
         case .cancel: cancel(job: job)
         case .follow(let text): send(Line(text, thread: thread, job: job))
-        case .call(let call): act(call)
+        case .call(let call): act(call, saying: say("\(next.label) · 알렸어요")) { _ in }
         case .reply(let message, let option): act(API.reply(message: message, option: option), guess { $0.answered(message) })
         case .check, .open, .web, .share, .write, .other: return next.act
         }

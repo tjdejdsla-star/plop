@@ -2,7 +2,7 @@
 //! 한도 비율은 그 AI 가 알려 준 것만 적고, 모르면 지어내지 않고 비워 둔다.
 mod ask;
 pub mod estimate;
-mod limits;
+pub mod limits;
 pub mod meter;
 mod pace;
 mod plans;

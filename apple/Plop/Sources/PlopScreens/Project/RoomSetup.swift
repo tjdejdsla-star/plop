@@ -6,16 +6,11 @@ import SwiftUI
 /// 프로젝트의 설정: 작업 폴더, 켜 보기, 권한과 도구의 바탕값, 이름과 지우기.
 struct RoomSetup: View {
     let name: String
-    let rename: (String) -> Void
+    /// 이름을 바꾸거나 지운 뒤에 갈 데.
+    let renamed: (String) -> Void
     let gone: () -> Void
     @Environment(Plop.self) private var plop
-    @State private var renaming = false
-
-    init(name: String, rename: @escaping (String) -> Void, gone: @escaping () -> Void) {
-        self.name = name
-        self.rename = rename
-        self.gone = gone
-    }
+    @Environment(\.sure) private var sure
 
     var body: some View {
         Column(gap: Space.group) {
@@ -23,22 +18,16 @@ struct RoomSetup: View {
             RoomRuns(name: name)
             RoomDefaults(name: name)
             SettingGroup(icons: true) {
-                if renaming {
-                    RenameField(name) { renaming = false } save: { rename($0) }.padding(.horizontal, Space.medium)
-                } else {
-                    Row(say("이름 바꾸기"), .rename, note: name, action: { renaming = true })
-                }
+                Row(say("이름 바꾸기"), .rename, note: name, action: { sure.rename(project: name, done: renamed) })
                 SwitchRow(say("고정"), Binding { isPinned } set: { plop.pin(project: name, $0) }, .pin)
-                Row(say("프로젝트 지우기"), .trash, sub: say("스레드도 함께 지워요. 최근 삭제된 항목에서 되살릴 수 있어요"), action: {
-                    plop.delete(project: name)
-                    gone()
-                })
+                Row(say("프로젝트 지우기"), .trash, sub: say("스레드도 함께 지워요. 최근 삭제된 항목에서 되살릴 수 있어요"), action: { sure.delete(project: name, done: gone) })
             }
         }
         // 아직 보일 것이 없는 구획은 스스로 자료를 부르지 못한다
         // 폴더가 없으면 켜 볼 것도 없다(본체는 404 로 답한다)
         .task(id: hasFolder) { if hasFolder { await plop.projects.scripts(name).watch() } }
         .task { await plop.projects.ports().watch() }
+        .task { await plop.projects.cards.watch() }
     }
 
     private var hasFolder: Bool { plop.projects.bounds(name).value?.items.isEmpty == false }
@@ -65,7 +54,7 @@ private struct RoomFolders: View {
                         }
                     }
                     Row(say("폴더 더하기"), .plus, action: { flip(.folder) })
-                    Row(say("GitHub 에서 가져오기"), .link, action: { flip(.gitHub) })
+                    Row(say("GitHub 에서 가져오기"), pick(.plus, .link), action: { flip(.gitHub) })
                 }
                 adder
             }

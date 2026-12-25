@@ -41,10 +41,29 @@ import Testing
         #expect(job.steps.map(\.state) == [.done, .now, .ahead])
         #expect(job.steps.map(\.worker?.ai) == [.gemini, .claude, .codex])
         #expect(job.steps[1].worker?.line == "Opus · 최대")
-        #expect(job.steps[1].isAdded)
+        #expect(job.steps.map(\.round) == [0, 1, 0])
         #expect(job.at == 1)
         #expect(Set(job.steps.map(\.id)).count == 3)
         #expect(job.project == "여행")
+    }
+
+    @Test func a_model_keeps_its_own_name_where_there_is_room() {
+        #expect(Worker(["engine": "codex", "model_label": "gpt-6-astra", "effort": "high"])?.label == "GPT-6-astra")
+        // 앞에 붙은 AI 이름은 색 점이 이미 말한다
+        #expect(Worker(["engine": "gemini", "model_label": "Gemini Carbon"])?.label == "Carbon")
+        #expect(Worker(["engine": "claude", "model": "claude"])?.label == nil)
+    }
+
+    @Test func work_that_has_not_started_is_not_running() throws {
+        let queued = try #require(Item.Work(["id": 3, "title": "지도", "status": "queued"]))
+        let running = try #require(Item.Work(["id": 4, "title": "지도", "status": "running"]))
+        #expect(queued.isQueued && queued.phase == .working)
+        #expect(!running.isQueued)
+        // 스레드의 줄은 걸음(step)으로 온다
+        let waiting = try #require(Item.Run(["job": 5, "t": "지도", "s": "w"]))
+        let going = try #require(Item.Run(["job": 6, "t": "지도", "s": "r"]))
+        let asking = try #require(Item.Run(["job": 7, "t": "지도", "s": "w", "waits": true]))
+        #expect(waiting.isQueued && !going.isQueued && !asking.isQueued)
     }
 
     @Test func a_person_is_never_taken_for_an_ai() {
@@ -118,10 +137,13 @@ import Testing
         #expect(turns.map(\.id) == ["ask:7", "ask:9"] && turns.map(\.thread) == [1, nil])
     }
 
-    @Test func every_question_of_a_thread_is_a_card_right_after_its_first() throws {
+    @Test func questions_come_first_then_threads_then_the_newest_message() throws {
         let threads = [try chat(1, need: ["kind": "check", "text": "봐 주세요", "ref": "mine:m3", "acts": []]), try chat(3, phase: "me")]
-        let turns = Turn.all(mine: threads, asks: [try ask(8, thread: 2), try ask(7, thread: 1)], news: [])
-        #expect(turns.map(\.id) == ["mine:m3", "ask:7", "thread:3", "ask:8"] && turns.map(\.thread) == [1, 1, 3, 2])
+        let news = try [(4, "2026-10-14"), (5, "2026-10-15")].map { id, day in
+            try #require(News(["id": .int(id), "text": "좋아요?", "status": "waiting", "day": .string(day), "at": "09:00"]))
+        }
+        let turns = Turn.all(mine: threads, asks: [try ask(8, thread: 2), try ask(7, thread: 1)], news: news)
+        #expect(turns.map(\.id) == ["ask:8", "ask:7", "mine:m3", "thread:3", "msg:5", "msg:4"] && turns.map(\.thread) == [2, 1, 1, 3, nil, nil])
     }
 
     @Test func only_messages_that_wait_are_my_turn() throws {

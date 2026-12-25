@@ -94,6 +94,10 @@ pub fn read(q: &str) -> Ask {
             words.push(w);
         }
     }
+    // 한 글자는 낱말로 치지 않지만, 그것만 쳤으면 그 글자로 찾는다. 아니면 모든 것이 맞은 것으로 나온다
+    if words.is_empty() && t.chars().count() == 1 {
+        words.push(t);
+    }
     words.truncate(6);
     Ask { words, kind, since, until, when }
 }
@@ -123,6 +127,13 @@ mod tests {
         assert_eq!(words("지난주에 만든 여행 일정을 찾아줘"), ["여행", "일정"]);
         assert_eq!(words("견적서 엑셀 파일 3개"), ["견적서"]);
         assert_eq!(read("견적서 엑셀").kind, Some("sheet"));
+    }
+
+    #[test]
+    fn a_single_letter_is_looked_for_as_it_is() {
+        assert_eq!(words("빵"), ["빵"]);
+        assert_eq!(words("빵 좀 찾아줘"), Vec::<String>::new());
+        assert_eq!(words(" "), Vec::<String>::new());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! 상태 넷: ready(바로 씀) | login(로그인만 하면 됨) | install(회사 앱은 있고 도구를 깔면 씀) | none(없음).
 //! 로그인은 그 회사 도구의 상태 명령으로만 확인한다. 로그인 정보 파일이나 열쇠 보관소는 열지 않는다.
 use super::find::{self, Look, Program};
-use super::{agy, claude, codex, local, set, Auth, Engine, Outcome};
+use super::{agy, claude, codex, local, set, signin, Auth, Engine, Outcome};
 use crate::app::{App, A};
 use crate::conf;
 use crate::os::proc::{self, Output};
@@ -89,6 +89,11 @@ impl Maker {
         find::program(&self.look, st(&set::conf_of(self.id)["bin"]))
     }
 
+    /// 회사 앱 안에 든 것인가.
+    pub fn bundled(&self, p: &Program) -> bool {
+        (self.look.inside)().contains(&p.place)
+    }
+
     /// 상태와 로그인 명령. 종량제 열쇠를 로그인으로 착각하지 않게 열쇠 환경은 지운다.
     pub fn command(&self, p: &Program, args: &[&str], conf: &Value) -> std::process::Command {
         let mut c = p.command();
@@ -118,15 +123,19 @@ pub fn check(m: &Maker) -> Value {
         let say = format!("{lead}설치를 누르면 plop 이 공식 도구를 깔고 로그인 창을 열어요.");
         return join(base, json!({"state": state, "via": "", "say": say, "action": {"do": "install", "label": "설치"}}));
     };
-    let inside = (m.look.inside)().contains(&p.place);
+    let inside = m.bundled(&p);
     let via = if inside { format!("{} 앱 안", m.app.0) } else { pc!("이 PC").into() };
     let answer = proc::output(&mut m.command(&p, m.status, &Value::Null), None, Duration::from_secs(20)).ok();
-    if answer.and_then(|o| (m.signed)(&o)) == Some(false) {
+    if answer.as_ref().and_then(|o| (m.signed)(o)) == Some(false) {
         let say = format!("로그인만 하면 돼요. 로그인을 누르면 {} 로그인하는 창이 열려요.", m.whose);
         return join(base, json!({"state": "login", "via": via, "say": say, "action": {"do": "login", "label": "로그인"}}));
     }
     let say = if inside { format!("{via}에 든 것으로 바로 써요.") } else { "바로 써요.".into() };
-    join(base, json!({"state": "ready", "via": via, "say": say}))
+    let ready = join(base, json!({"state": "ready", "via": via, "say": say}));
+    match answer.and_then(|o| signin::ends(&o.out)) {
+        Some(end) => join(ready, json!({"ends": end})),
+        None => ready,
+    }
 }
 
 fn check_local() -> Value {
@@ -143,6 +152,7 @@ pub fn scan(app: &A) -> Value {
     let checks: Vec<_> = MAKERS.iter().map(|m| m.id).map(|id| std::thread::spawn(move || maker(id).map(check))).collect();
     let mut tools: Vec<Value> = checks.into_iter().filter_map(|t| t.join().ok().flatten()).collect();
     tools.push(check_local());
+    signin::tell(app, &tools);
     let note = super::roles::add_new(app, &tools);
     let links = app.of::<Links>();
     {

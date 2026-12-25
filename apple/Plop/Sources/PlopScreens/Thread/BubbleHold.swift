@@ -1,9 +1,10 @@
 import PlopData
 import PlopDesign
 import PlopStore
+import PlopText
 import SwiftUI
 
-/// 말풍선을 잡는 손: 길게 누르기, 오른쪽 단추, Mac 에서 올려 두면 옆에 나오는 단추. 셋 다 같은 메뉴를 연다.
+/// 말풍선을 잡는 손. 아이폰은 길게 누르고, Mac 은 오른쪽 단추나 손을 올리면 옆에 나오는 단추로 같은 메뉴를 연다.
 struct BubbleHold<Content: View>: View {
     let said: Item.Said
     let id: String
@@ -11,47 +12,37 @@ struct BubbleHold<Content: View>: View {
     let plop: Plop
     /// 단추가 나오는 쪽.
     let side: HorizontalEdge
-    /// 참이면 글을 골라서 복사하는 중이다.
-    @ViewBuilder let content: (Bool) -> Content
-    @State private var isPicking = false
+    @ViewBuilder let content: Content
     @State private var isOver = false
-    @State private var isOpen = false
     @State private var isMoving = false
     @Environment(\.go) private var go
+    @Environment(\.thud) private var thud
 
     var body: some View {
         #if os(macOS)
         HStack(alignment: .top, spacing: 4) {
             if side == .leading { handle }
-            bubble
+            held
             if side == .trailing { handle }
         }
         .contentShape(Rectangle())
         .onHover { isOver = $0 }
         #else
-        bubble
+        held
         #endif
     }
 
-    @ViewBuilder private var bubble: some View {
-        if isPicking {
-            VStack(alignment: side == .leading ? .trailing : .leading, spacing: 4) {
-                content(true)
-                Button { isPicking = false } label: { TailNote(say("고르기 끝내기"), .close) }.buttonStyle(.plain)
-            }
-        } else {
-            content(false)
-                .heldShape()
-                .heldMenu(note: note) { groups }
-                .popup($isMoving) {
-                    ThreadPick(but: chat.id) { thread in
-                        if let talk = said.id { hand.move(talk, to: thread) } else { hand.send(said.text, to: thread) }
-                    } close: { isMoving = false }
-                }
-        }
+    private var held: some View {
+        content
+            .bubbleMenu(words, isMine: said.isMine, note: note) { groups }
+            .modifier(PickWindow(isOpen: $isMoving) { ThreadPick(but: chat.id) { move(to: $0) } close: { isMoving = false } })
     }
 
+    /// 베끼고 답장할 글. 답은 마크다운 기호를 뺀 글이다.
+    private var words: String { said.isMine ? said.text : Writing(said.text).plain }
     private var hand: BubbleHand { BubbleHand(plop: plop, chat: chat, go: go) }
+
+    private func move(to thread: Int) { if let talk = said.id { hand.move(talk, to: thread) } else { hand.send(said.text, to: thread) } }
 
     /// 정확한 시각과 답한 AI. 늘 보일 것은 아니라 메뉴에만 적는다.
     private var note: String? {
@@ -59,11 +50,7 @@ struct BubbleHold<Content: View>: View {
     }
 
     private var groups: [[MenuItem]] {
-        var words = [MenuItem(say("복사"), .copy) { BubbleHand.copy(said.text, plop) }]
-        words.append(MenuItem(say("골라서 복사"), .text) { isPicking = true })
-        words.append(MenuItem(say("인용해 답하기"), .reply) { hand.cite(said.text) })
-        words.append(MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) })
-        return [words, said.isMine ? mine : theirs]
+        [BubbleHand.words(words, plop, go, thud) { hand.cite(words) }, [MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) }] + (said.isMine ? mine : theirs)]
     }
 
     private var mine: [MenuItem] {
@@ -76,11 +63,11 @@ struct BubbleHold<Content: View>: View {
 
     /// 말을 옮기면 그 답과 거기서 나온 일도 함께 간다. 일에만 적힌 말은 옮길 수 없어서 글만 그 스레드의 쓰는 칸에 넣는다.
     private var away: [MenuItem] {
-        guard let talk = said.id else { return [MenuItem(say("다른 스레드로 보내기"), .move) { isMoving = true }] }
-        return [
-            MenuItem(say("다른 스레드로 옮기기"), .move) { isMoving = true },
-            MenuItem(say("새 스레드로 옮기기"), .write) { hand.move(talk, to: nil) },
-        ]
+        let near = (plop.threads.bench.value ?? []).filter { $0.id != chat.id }.prefix(8).map { row in MenuItem(row.title, sub: row.project) { move(to: row.id) } }
+        let find = [MenuItem(say("다른 스레드 찾기"), .search) { isMoving = true }]
+        guard let talk = said.id else { return [MenuItem(say("다른 스레드로 보내기"), .move, under: [near, find])] }
+        let new = [MenuItem(say("새 스레드로"), .write) { hand.move(talk, to: nil) }]
+        return [MenuItem(say("다른 스레드로 옮기기"), .move, under: [new, near, find])]
     }
 
     private var theirs: [MenuItem] {
@@ -96,15 +83,8 @@ struct BubbleHold<Content: View>: View {
     #if os(macOS)
     private var handle: some View {
         ZStack {
-            if isOver || isOpen {
-                GlassButton(.dots, say("이 말로 할 일"), size: .small) { isOpen.toggle() }
-                    .popup($isOpen) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let note { Text(note).type(.sub).foregroundStyle(Tone.faint).padding(.horizontal, 16).padding(.top, 10) }
-                            MenuList(groups)
-                        }
-                    }
-                    .transition(.opacity)
+            if isOver {
+                DeskMenu(.dots, say("이 말로 할 일"), size: 13, side: 26) { groups }.fixedSize().transition(.opacity)
             }
         }
         .frame(width: 28, height: 28)
@@ -115,15 +95,50 @@ struct BubbleHold<Content: View>: View {
 }
 
 extension View {
-    /// 길게 누를 때 떠오르는 모양.
-    @ViewBuilder func heldShape() -> some View {
+    /// 말풍선을 길게 누르거나 오른쪽으로 누르면 뜨는 메뉴. 아이폰에서는 긴 말도 열네 줄까지만 들어 올려 보인다.
+    /// Mac 에서는 글을 바로 끌어서 고른다.
+    @ViewBuilder func bubbleMenu(
+        _ text: @autoclosure @escaping () -> String, isMine: Bool, note: String?, isUp: @escaping (Bool) -> Void = { _ in }, _ groups: @escaping () -> [[MenuItem]]
+    ) -> some View {
         #if os(iOS)
-        contentShape(.contextMenuPreview, .bubble)
+        contentShape(.contextMenuPreview, .bubble).contextMenu {
+            if let note {
+                Text(note)
+                Divider()
+            }
+            MenuLines(groups())
+        } preview: {
+            BubblePeek(text: text, isMine: isMine).onAppear { isUp(true) }.onDisappear { isUp(false) }
+        }
         #else
-        self
+        textSelection(.enabled).heldMenu(note: note, groups)
         #endif
     }
 }
+
+#if os(iOS)
+/// 메뉴 위에 들어 올린 말풍선. 물은 떠 있는 그림으로 옮기지 못해 같은 꼴의 판으로 보인다.
+private struct BubblePeek: View {
+    /// 메뉴가 열릴 때 읽는다. 줄마다 미리 읽어 두면 굴릴 때 무겁다.
+    let text: () -> String
+    let isMine: Bool
+
+    var body: some View {
+        Text(text()).type(.body).foregroundStyle(Tone.strong).lineLimit(14).multilineTextAlignment(.leading)
+            // 너비를 먼저 정해야 높이가 맞게 잡힌다. 최대 너비만 주면 한 줄 길이로 재어 위가 잘린다
+            .frame(width: Self.width, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(isMine ? Tone.fill : Tone.page)
+    }
+
+    private static var width: CGFloat {
+        let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }.first ?? 393
+        return min(320, screen - 72)
+    }
+}
+#endif
 
 private extension String {
     var line: String? { isEmpty ? nil : self }
@@ -137,14 +152,20 @@ struct BubbleHand {
 
     private var pen: Pen { plop.pens[.thread(chat.id)] }
 
-    static func copy(_ text: String, _ plop: Plop) {
+    /// 어느 말풍선에나 있는 셋. Mac 은 글을 바로 끌어 고를 수 있어 앞의 것이 없다.
+    static func words(_ text: @autoclosure @escaping () -> String, _ plop: Plop, _ go: Go, _ thud: Thud, cite: @escaping () -> Void) -> [MenuItem] {
+        (isMac ? [] : [MenuItem(say("텍스트 선택"), .cursor) { go(.words(text())) }])
+            + [MenuItem(say("복사"), .copy) { thud(); copy(text(), plop) }, MenuItem(say("답장"), .answer) { thud(); cite() }]
+    }
+
+    static func copy(_ text: String, _ plop: Plop, saying words: String = say("복사했어요")) {
         #if os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #else
         UIPasteboard.general.string = text
         #endif
-        plop.remark(say("복사했어요"))
+        plop.remark(words)
     }
 
     func cite(_ text: String) {
@@ -200,6 +221,22 @@ struct BubbleHand {
     }
 }
 
+/// 찾아서 고르는 창. Mac 은 누른 자리에 붙고, 아이폰은 아래에서 올라온다.
+struct PickWindow<Inside: View>: ViewModifier {
+    @Binding var isOpen: Bool
+    @ViewBuilder let inside: () -> Inside
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.popover(isPresented: $isOpen, arrowEdge: .bottom) { inside().frame(width: 340, height: 380) }
+        #else
+        content.sheet(isPresented: $isOpen) {
+            inside().padding(.top, 12).presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Tone.page)
+        }
+        #endif
+    }
+}
+
 /// 어느 스레드로. 이름으로 찾는다.
 struct ThreadPick: View {
     let but: Int
@@ -209,34 +246,31 @@ struct ThreadPick: View {
     @State private var rows: [Bench] = []
     @Environment(Plop.self) private var plop
 
-    init(but: Int, pick: @escaping (Int) -> Void, close: @escaping () -> Void) {
-        self.but = but
-        self.pick = pick
-        self.close = close
-    }
-
     var body: some View {
-        Panel {
-            Field($words, say("스레드 찾기"), .search).padding(.horizontal, 4).padding(.bottom, 6)
-            ForEach(rows) { row in
-                PanelRow(row.title, sub: row.project) {
-                    close()
-                    pick(row.id)
+        VStack(spacing: 0) {
+            Field($words, say("스레드 찾기"), .search).padding(12)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        Row(row.title, sub: row.project) {
+                            close()
+                            pick(row.id)
+                        }
+                    }
+                    if rows.isEmpty { Hint(say("맞는 스레드가 없어요")).padding(.vertical, 10) }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
-            if rows.isEmpty { Hint(say("맞는 스레드가 없어요")).padding(10) }
         }
-        .frame(maxHeight: 380)
         .onChange(of: words, initial: true) { look() }
-        .task {
-            await plop.threads.bench.watch()
-        }
+        .task { await plop.threads.bench.watch() }
         .onChange(of: plop.threads.bench.value?.count) { look() }
     }
 
     private func look() {
         let all = (plop.threads.bench.value ?? []).filter { $0.id != but }
         let found = words.isEmpty ? all : all.filter { $0.title.localizedStandardContains(words) || ($0.project ?? "").localizedStandardContains(words) }
-        rows = Array(found.prefix(12))
+        rows = Array(found.prefix(40))
     }
 }

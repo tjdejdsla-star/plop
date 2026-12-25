@@ -264,7 +264,16 @@ impl Said<'_> {
         if open {
             route_line::open(self.app, reply); // 답이 먼저 와도 알릴 수 있게 차례에 세우기 전에
         }
-        let turn = Turn { me, reply, text: self.whole(text), src: self.line.src.clone(), forced, want: self.want.clone(), here: self.line.here.clone() };
+        let turn = Turn {
+            me,
+            reply,
+            text: self.whole(text),
+            src: self.line.src.clone(),
+            forced,
+            want: self.want.clone(),
+            here: self.line.here.clone(),
+            ..Turn::default()
+        };
         reply::ask(self.app, turn);
         json!({"id": me, "reply_id": reply})
     }

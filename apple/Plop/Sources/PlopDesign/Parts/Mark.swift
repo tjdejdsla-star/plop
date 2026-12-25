@@ -19,10 +19,10 @@ public enum Mark: View, Sendable {
     public var body: some View {
         ZStack {
             switch self {
-            case .turn: dot(Tone.turn).overlay { Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.5).padding(6) }
-            case .running: LoopMark(.ring(side: 10, width: 1.5, color: Shade.strong)).transition(.opacity)
-            case .fresh: dot(Tone.strong)
-            case .waiting: dot(Tone.trace)
+            case .turn: dot(Tone.turn).overlay { Circle().strokeBorder(Tone.turnRim, lineWidth: 0.5).frame(width: 8, height: 8) }
+            case .running: LoopMark(.ring(side: 10, width: 1.5, color: Shade.text)).transition(.opacity)
+            case .fresh: dot(Tone.text)
+            case .waiting: dot(Tone.faint)
             case .none: Color.clear
             }
         }

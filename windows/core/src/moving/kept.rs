@@ -8,7 +8,7 @@ const KEEP: &str = "me memo_groups memo_tune memo_out suggest suggest_conf snipp
     talk_about talk_new_at talkreply_rounds route_log route_fixes route_traces folders:choices:v1 dispatch_moves daily_last daily_made \
     watch_controls signals_conf addons_on folder:entry: folder:job: drafts: explain: execution: ship_done: sched_more: sched_runs: \
     addon_last: addon_prev: workbench:draft: roundlog: flow_sofar: \
-    presets models_custom thread_links job_links: room_sent usage_read server_offer_off selfupdate:prefs";
+    redo due_done brain_clients presets models_custom thread_links job_links: room_sent usage_read server_offer_off selfupdate:prefs";
 
 fn keep(k: &str) -> bool {
     let fits = |p: &str| if p.ends_with(':') { k.starts_with(p) } else { k == p };
@@ -23,9 +23,28 @@ fn calm(k: &str, v: &str) -> Option<Value> {
     Some(rec)
 }
 
+/// 지나온 과정의 설명. 다 적은 뒤에 더 한 일이면 맞지 않는 글이라 두고 온다.
+fn story(s: &Store, job: i64, v: &str) {
+    let (rec, done) = (parse(v), s.job(job).map_or(0.0, |j| j.f("finished")));
+    if truthy(&rec["steps"]) && done > 0.0 && num(&rec["at"]) >= done {
+        s.set(&crate::result::story::key(job), json!({"plan": rec["plan"], "steps": rec["steps"], "until": done as i64}));
+    }
+}
+
 pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
     let t = old.rows("kv", |r| {
         let (k, v) = (r.s("k"), r.s("v"));
+        if let Some(job) = k.strip_prefix("ship_quiet:").and_then(|n| n.parse().ok()) {
+            let left = parse(v);
+            if truthy(&left["what"]) {
+                crate::ship::leave(s, job, st(&left["what"]), st(&left["how"]));
+            }
+            return Ok(());
+        }
+        if let Some(job) = k.strip_prefix("phasestory:").and_then(|n| n.parse().ok()) {
+            story(s, job, v);
+            return Ok(());
+        }
         match calm(k, v) {
             Some(rec) => s.set(k, rec),
             None if keep(k) => drop(s.x("INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)", (k, v))),

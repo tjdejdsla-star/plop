@@ -16,11 +16,6 @@ nonisolated extension Setting {
         return max(widest, now).rounded(.up)
     }
 
-    /// 나눌 수 없는 가장 긴 낱말의 폭.
-    func longestWord(_ inline: Inline, face: Face) -> CGFloat {
-        inline.plain.split(whereSeparator: \.isWhitespace).max { $0.utf8.count < $1.utf8.count }.map { Self.width(String($0), face) } ?? 0
-    }
-
     static func width(_ text: String, _ face: Face) -> CGFloat {
         guard !text.isEmpty else { return 0 }
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: face.native, .kern: face.tracking]))

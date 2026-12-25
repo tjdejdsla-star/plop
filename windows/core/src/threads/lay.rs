@@ -1,13 +1,13 @@
 //! 대화를 한 줄로(cards=3): 내 말과 그 아래 결과 카드 하나. 화면은 온 차례대로 그리기만 한다.
 //!   talk 내 말(한 번만)과 plop 의 답      answer 내가 고른 것(허용·거절은 과정이라 뺀다)      step 지금 하는 것
 //!   result 결과 카드(finish)              moved 다른 스레드로 옮긴 것
-use super::edit::set_apart;
 use super::finish::{bare, early, Desk};
 use super::flow::now_of;
 use super::page::select;
+use super::rewind::set_apart;
 use super::rounds::History;
 use super::text::rx;
-use super::view::job_refs;
+use super::view::born_of;
 use crate::choice;
 use crate::permissions::START;
 use crate::ship::KIND as SHIP;
@@ -165,9 +165,7 @@ impl<'a> Lay<'a> {
         self.handed(&it);
         let Some(j) = self.desk.page.job(int(&it["job"])) else { return };
         if it["s"] == "d" {
-            if it["stopped"] == true {
-                self.out.push(it); // 결과 없이 멈춘 일: '다시 하기'가 붙은 한 줄
-            } else if it["failed"] == true && j.s("status") == "failed" {
+            if it["failed"] == true && j.s("status") == "failed" {
                 // 까닭과 '다시 하기'를 내 차례 카드가 말하는 동안에는 그것 하나만
                 if self.desk.need != format!("job:{}", j.i("id")) {
                     self.out.push(self.desk.failed(j, &it));
@@ -210,7 +208,7 @@ fn acks(desk: &Desk<'_>, items: &[Value]) -> HashMap<i64, Vec<i64>> {
     let short = |it: &&Value| is(it, &["talk"]) && !is_me(it) && ACK.is_match(st(&it["text"]).trim());
     let ids: Vec<i64> = items.iter().filter(short).map(|it| int(&it["id"])).collect();
     let rows = select(&desk.app.store, "SELECT id, extra FROM talk WHERE id IN ({ids})", &ids);
-    rows.iter().map(|r| (r.i("id"), job_refs(&r.json("extra")))).filter(|(_, jobs)| !jobs.is_empty()).collect()
+    rows.iter().map(|r| (r.i("id"), born_of(&r.json("extra")))).filter(|(_, jobs)| !jobs.is_empty()).collect()
 }
 
 /// 대화의 한 마디로 남는 고른 것: 고르기, 올리기, 시작 전, 시안.

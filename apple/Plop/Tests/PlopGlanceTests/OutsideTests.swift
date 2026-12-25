@@ -21,7 +21,9 @@ import UserNotifications
 
     @Test func each_button_knows_what_to_do() {
         #expect(NoticeReply(.did, info)?.call.path == "/mine/m3" && NoticeReply(.retry, info)?.call.path == "/jobs/7/retry" && NoticeReply(.close, info)?.call.path == "/msg/9/read")
-        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, info) == nil && NoticeReply(.allow, [:]) == nil)
+        #expect(NoticeReply(.later, info) == nil && NoticeReply(.view, ["jobID": 7]) == nil && NoticeReply(.allow, [:]) == nil)
+        // 열어 본 말은 읽었다고 알리되, 못 가도 말하지 않는다
+        #expect(NoticeReply(.view, info)?.call.path == "/msg/9/read" && NoticeReply(.view, info)?.isQuiet == true && NoticeReply(.say, info, text: "네")?.isQuiet == false)
     }
 
     @Test func allowing_asks_for_the_phone_to_be_unlocked() throws {
@@ -31,8 +33,8 @@ import UserNotifications
         for action in kinds.flatMap(\.actions) where guarded.contains(where: { $0.rawValue == action.identifier }) {
             #expect(action.options.contains(.authenticationRequired))
         }
-        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_ONCE", "HUB_DENY"])
-        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_ALLOW", "HUB_DENY"])
+        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE", "HUB_ALLOW"])
+        #expect(try #require(kinds.first { $0.identifier == "HUB_ASK_TWO" }).actions.map(\.identifier) == ["HUB_DENY", "HUB_ONCE"])
     }
 
     private func body(_ reply: NoticeReply?) -> JSON? { reply?.call.body.flatMap { JSON(reading: $0) } }
@@ -43,7 +45,7 @@ import UserNotifications
         let glance = Glance(world(running: [thread(17, job: 20, plan: ["d", "c", "w"])], jobs: [["id": 20, "title": "가", "status": "running"]], asks: [ask(11, "명령", ["allow", "deny"])]))
         let state = try #require(DoingState(glance))
         #expect(state.phase == .asking && state.title == "해도 될까요?" && state.ask == "ask:11" && state.acts.count == 2)
-        #expect(state.done == 1 && state.steps == 3 && state.tally != nil)
+        #expect(state.done == 1 && state.steps == 3 && state.tally == nil)
         #expect(DoingState(Glance()) == nil)
     }
 
@@ -60,13 +62,22 @@ import UserNotifications
         #expect(DoingState(glance) == nil)
     }
 
-    @Test func the_end_names_the_new_result_and_never_an_old_one() throws {
+    @Test func the_end_names_the_work_and_never_the_question() throws {
         var glance = Kept.sample.glance
-        glance.at = .now
+        let asked = try #require(DoingState(glance))
+        #expect(asked.phase == .asking && DoingState.over(after: asked).title == glance.asks[0].title)
+        glance.asks = []
         let last = try #require(DoingState(glance))
-        #expect(DoingState.over(glance, after: last).title == glance.makes[0].line)
-        for i in glance.makes.indices { glance.makes[i].at = .now - 3600 }
-        #expect(DoingState.over(glance, after: last).title == last.title && DoingState.over(glance, after: last).line == nil)
+        #expect(DoingState.over(after: last).title == last.title && DoingState.over(after: DoingState()).title == "일을 마쳤어요")
+    }
+
+    @Test func the_side_counts_only_what_the_title_leaves_out() throws {
+        var glance = Kept.sample.glance
+        for i in glance.asks.indices { glance.asks[i].isBlock = false }
+        #expect(try #require(DoingState(glance)).tally == "내 차례 3 · 하는 중 2")
+        (glance.asks, glance.works) = ([], [glance.works[0]])
+        let one = try #require(DoingState(glance))
+        #expect(one.tally == nil && one.share == 2.0 / 3)
     }
 
     @Test func what_is_sent_fits_in_a_push() throws {

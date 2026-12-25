@@ -20,8 +20,10 @@ pub(super) struct Home(pub PathBuf);
 impl Home {
     /// 작업 폴더 밖에 커밋 하나가 든 저장소를 만든다.
     pub fn new(files: &[(&str, &str)]) -> Home {
-        let home = Home(conf::data().join("projects").join("app"));
-        fs::create_dir_all(&home.0).unwrap();
+        let at = conf::data().join("projects").join("app");
+        fs::create_dir_all(&at).unwrap();
+        // Mac 의 임시 폴더는 이어진 이름이고 Git 은 진짜 이름을 말한다. 윈도우에서는 진짜 이름의 앞에 글자가 더 붙어 그대로 둔다
+        let home = Home(if cfg!(unix) { fs::canonicalize(&at).unwrap() } else { at });
         home.git(&["init", "-q", "-b", "main"]);
         home.git(&["config", "user.name", "kim"]);
         home.git(&["config", "user.email", "kim@example.com"]);
@@ -112,6 +114,27 @@ fn a_job_works_in_its_own_place_and_comes_back_when_undone() {
 
     let (code, out) = d.ask("POST", &format!("/site/{id}/undo"), json!({}));
     assert_eq!((code, &out["ok"], &out["status"]["can_undo"]), (200, &json!(true), &json!(false)));
+    assert_eq!(home.read("README.md"), README);
+}
+
+#[test]
+fn going_back_in_a_thread_takes_out_what_its_jobs_put_in() {
+    let d = open(json!({}));
+    let home = Home::new(&[("README.md", README)]);
+    d.fakes.add("claude", |req, _, _| {
+        edit(&req.cwd, "README.md", "끝\n", "한 줄 더\n끝\n");
+        done("고쳤어요.\n요약: 한 줄을 더했어요.\n파일: 없음")
+    });
+    let s = &d.app.store;
+    let t = crate::threads::open(s, None, "README 고치기");
+    let id = job_in(&d, "README 에 한 줄 더하기", &home.0);
+    crate::threads::attach(s, "job", id, t);
+    d.start();
+    d.until(id, "done");
+    assert!(home.read("README.md").contains("한 줄 더"));
+    let (code, v) = d.ask("POST", &format!("/threads/{t}/rewind"), json!({"ask": id}));
+    assert_eq!((code, &v["ok"], &v["undone"].as_array().map(Vec::len)), (200, &json!(true), &Some(1)), "{v}");
+    assert!(st(&v["say"]).ends_with("원본에 넣은 것 1곳을 되돌렸어요."), "{v}");
     assert_eq!(home.read("README.md"), README);
 }
 

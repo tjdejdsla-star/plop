@@ -15,7 +15,7 @@ public struct FolderView: View {
         self.root = root
     }
 
-    public var body: some View { Leaf(Root(root).name) { FileTree(root: root, open: path) } }
+    public var body: some View { Leaf(Root(root).name, .plain) { FileTree(root: root, open: path) } }
 }
 
 /// 파일 하나를 보고 고치는 자리.
@@ -33,7 +33,7 @@ public struct PageView: View {
     }
 
     public var body: some View {
-        Leaf(name, kicker: Root(root).name, width: .infinity) {
+        Leaf(name, .side, kicker: Root(root).name, width: .infinity) {
             if let paper { PaperView(paper: paper, finder: $finder) } else { waiting }
         } tail: {
             if let paper { PaperTail(paper: paper, finder: $finder) { plop.give(path, in: root, go) } }
@@ -91,7 +91,7 @@ private struct PaperView: View {
             Blank(fault.line, .file) { GlassButton(say("다시 해 보기"), .retry) { Task { await paper.load() } } }
         } else if paper.isEditing {
             CodeField(text: $paper.text)
-                .bottomBar { if paper.isBehind { behind } }
+                .bottomBar { if paper.isBehind { PaperBehind(paper: paper) } }
         } else if let page = paper.page {
             shown(page)
         } else {
@@ -121,9 +121,14 @@ private struct PaperView: View {
             GlassButton(say("크게 보기"), .widen) { go(.show(show)) }
         }
     }
+}
 
-    /// 덮을지 새로 읽을지는 사람이 고른다.
-    private var behind: some View {
+/// 고치는 사이 다른 데서 먼저 바뀌었을 때. 덮을지 새로 읽을지는 사람이 고른다.
+struct PaperBehind: View {
+    let paper: Paper
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
         Card {
             Confirm(say("고치는 사이 다른 데서 먼저 바뀌었어요"), yes: say("내 것으로 남기기")) {
                 Task { if let why = await paper.save(over: true) { plop.remark(why) } }

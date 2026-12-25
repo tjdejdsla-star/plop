@@ -3,12 +3,14 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 만든 것: plop 이 만든 웹 화면, 글, 그림, 영상, 파일을 한데 모아 본다.
+/// 만든 것: plop 이 만든 문서, 그림, 화면을 한데 모아 본다.
 public struct MadeView: View {
     private let project: String?
-    @AppStorage("made.look") private var look = MadeLook.grid
+    @AppStorage("made.look") private var look = MadeLook.wall
     @State private var part = MadePart.all
     @State private var word = ""
+    @State private var isFinding = false
+    @State private var isTyping = false
     @State private var all: [MadeItem] = []
     @State private var shown: [MadeItem] = []
     /// 앞의 것을 가져오는 중.
@@ -19,18 +21,23 @@ public struct MadeView: View {
     public init(in project: String? = nil) { self.project = project }
 
     public var body: some View {
-        Leaf(say("만든 것"), kicker: project) {
-            if plop.reach == .joining && plop.work.outcomes.isEmpty || isTurning && all.isEmpty {
-                LinesWait()
-            } else if all.isEmpty {
-                none
-            } else {
-                list.topBar { head }
+        Leaf(project.map { say("\($0) · 만든 것") } ?? say("만든 것")) {
+            Column {
+                if all.isEmpty {
+                    if plop.reach == .joining && plop.work.outcomes.isEmpty || isTurning { SkeletonRows() } else { none }
+                } else {
+                    if isFinding { find }
+                    if kinds > 1, all.count > 8 { Chooser($part, MadePart.front.map { Choice($0, $0.name) }) }
+                    list.id(part).transition(.opacity)
+                    older
+                }
             }
+            .rises(when: project != nil)
+            .slideRoom()
+            .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.32), value: part)
+            .bottomBar { AskBar(project: project) }
         } tail: {
-            if !all.isEmpty {
-                BarButton(look == .grid ? .steps : .grid, look == .grid ? say("줄로 보기") : say("격자로 보기")) { look = look == .grid ? .lines : .grid }
-            }
+            if !all.isEmpty { BarMenu(.dots, say("더 보기")) { acts } }
         }
         .onChange(of: plop.work.outcomes, initial: true) { fill() }
         .onChange(of: plop.work.older) { fill() }
@@ -40,48 +47,53 @@ public struct MadeView: View {
         .onChange(of: word) { sift() }
     }
 
-    /// 갈래가 하나뿐이면 고를 것이 없다.
-    @ViewBuilder private var head: some View {
-        let parts = MadePart.allCases.filter { part in part == .all || all.contains { part.holds($0.show.kind) } }
-        if parts.count > 2 {
-            Chooser($part, parts.map { Choice($0, $0.name) })
-                .frame(maxWidth: Extent.home, alignment: .leading)
-                .padding(.horizontal, Space.side)
-                .padding(.vertical, 6)
+    private var acts: [[MenuItem]] {
+        [[
+            MenuItem(say("찾기"), .search) { (isFinding, isTyping) = (true, true) },
+            look == .wall ? MenuItem(say("줄로 보기"), .steps) { look = .lines } : MenuItem(say("그림으로 보기"), .grid) { look = .wall },
+        ]] + rare
+    }
+
+    /// 드물게 만드는 종류. 위의 탭에는 없고 여기서 고른다.
+    private var rare: [[MenuItem]] {
+        let kinds = [(MadePart.film, Icon.play), (.file, .file)].filter { kind in all.contains { kind.0.holds($0) } }
+        return kinds.isEmpty ? [] : [kinds.map { kind, icon in
+            MenuItem(part == kind ? say("모두 보기") : say("\(kind.name)만 보기"), icon) { part = part == kind ? .all : kind }
+        }]
+    }
+
+    /// 만든 것에 든 종류의 수. 하나뿐이면 고를 일이 없다.
+    private var kinds: Int { MadePart.front.dropFirst().count { part in all.contains { part.holds($0) } } }
+
+    private var find: some View {
+        HStack(spacing: Space.small) {
+            Field($word, say("이름이나 프로젝트로 찾기"), .search, focus: $isTyping)
+            WordButton(say("닫기")) { (word, isFinding, isTyping) = ("", false, false) }
         }
+        .padding(.bottom, Space.medium)
     }
 
     @ViewBuilder private var list: some View {
-        let field = Field($word, say("이름이나 프로젝트로 찾기"), .search)
-        let nothing = Blank(say("“\(word)”에 맞는 것이 없어요"), .search)
-        if look == .grid {
-            Column(gap: Space.medium) {
-                field
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: pick(210, 160)), spacing: Space.medium, alignment: .top)], alignment: .leading, spacing: Space.large) {
-                    ForEach(shown) { MadeCell(item: $0, names: project == nil) }
-                }
-                if shown.isEmpty { nothing }
-                older
-            }
+        if shown.isEmpty {
+            Blank(word.isEmpty ? part.none : say("“\(word)”에 맞는 것이 없어요"), word.isEmpty ? part.icon : .search)
+        } else if look == .wall {
+            MadeWall(items: shown).padding(.top, 22)
         } else {
-            Lines {
-                field.padding(.horizontal, Space.tight).padding(.bottom, Space.small)
-                ForEach(shown) { MadeRow(item: $0, names: project == nil) }
-                if shown.isEmpty { nothing }
-                older.padding(.top, Space.small)
-            }
+            VStack(spacing: 0) { ForEach(shown) { MadeRow(item: $0) } }
+                .padding(.horizontal, pick(-10, -12)).padding(.top, 10)
         }
     }
 
     /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
     @ViewBuilder private var older: some View {
-        if plop.work.hasOlder {
-            GlassButton(isTurning ? say("가져오는 중") : say("더 오래된 것")) {
+        if Novel.older.isIn, plop.work.hasOlder {
+            WordButton(isTurning ? say("가져오는 중") : say("더 오래된 것")) {
                 let now = shown.count
                 Task { await turn(until: { shown.count > now }) }
             }
             .disabled(isTurning)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: Extent.touch)
+            .padding(.top, 20)
         }
     }
 
@@ -103,50 +115,74 @@ public struct MadeView: View {
 
     private func sift() {
         let sift = Sift(word)
-        shown = all.filter { item in part.holds(item.show.kind) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
+        shown = all.filter { item in part.holds(item) && (sift?.finds(Sift.Hay(item.name, item.outcome.title, item.outcome.project)) ?? true) }
     }
 
-    @Environment(\.go) private var go
-
     private var none: some View {
-        Blank(say("아직 만든 것이 없어요"), .made, sub: say("plop 이 만든 웹 화면, 글, 그림, 영상이 여기에 모여요")) {
-            GlassButton(say("만들어 달라고 하기"), .write, .main) { go(.newThread(project: project)) }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
+        Blank(say("아직 만든 것이 없어요"), .copies, sub: say("plop 이 만든 문서·그림·화면이 여기에 모여요")).padding(.top, pick(0, 18))
     }
 }
 
-enum MadeLook: String { case grid, lines }
+enum MadeLook: String { case wall, lines }
 
 enum MadePart: String, CaseIterable {
-    case all, web, text, picture, film, file
+    case all, text, picture, web, film, file
+
+    /// 위의 탭에 두는 것.
+    static let front: [MadePart] = [.all, .text, .picture, .web]
 
     var name: String {
         switch self {
         case .all: say("전체")
-        case .web: say("웹 화면")
-        case .text: say("글")
+        case .text: say("문서")
         case .picture: say("그림")
+        case .web: say("화면")
         case .film: say("영상")
         case .file: say("파일")
         }
     }
 
-    func holds(_ kind: Show.Kind) -> Bool {
+    /// 이 종류로 만든 것이 하나도 없을 때.
+    var none: String {
+        switch self {
+        case .all: say("아직 만든 것이 없어요")
+        case .text: say("문서는 아직 없어요")
+        case .picture: say("그림은 아직 없어요")
+        case .web: say("화면은 아직 없어요")
+        case .film: say("영상은 아직 없어요")
+        case .file: say("파일은 아직 없어요")
+        }
+    }
+
+    var icon: Icon {
+        switch self {
+        case .all: .made
+        case .text: Show.Kind.doc.icon
+        case .picture: Show.Kind.image.icon
+        case .web: Show.Kind.page.icon
+        case .film: Show.Kind.video.icon
+        case .file: Show.Kind.file.icon
+        }
+    }
+
+    func holds(_ item: MadeItem) -> Bool {
         switch self {
         case .all: true
-        case .web: kind == .page
-        case .text: kind == .doc || kind == .pdf
-        case .picture: kind == .image || kind == .pair
-        case .film: kind == .video || kind == .audio
-        case .file: kind == .file
+        case .web: item.kind == .page
+        case .text: item.kind == .doc || item.kind == .pdf || item.isTable
+        case .picture: item.kind == .image || item.kind == .pair
+        case .film: item.kind == .video || item.kind == .audio
+        case .file: item.kind == .file && !item.isTable
         }
     }
 }
 
 extension Outcome {
     /// 남은 것이 있는 결과인가. 말로만 끝난 일은 만든 것이 아니다.
-    var isMade: Bool { !shows.isEmpty || file?.media != nil }
+    var isMade: Bool { thumb != nil || file?.media != nil }
+
+    /// 가장 앞에 둘 것. 만든 파일이 있으면 그 파일이고, 없으면 첫 그림이다.
+    public var lead: Show? { file.flatMap(Show.init) ?? shows.first }
 }
 
 /// 만든 것 하나. 결과 하나에서 가장 앞에 둘 것으로 보인다.
@@ -154,7 +190,12 @@ struct MadeItem: Identifiable, Equatable {
     let outcome: Outcome
     let show: Show
     var id: Int { outcome.id }
-    var name: String { show.name ?? outcome.file?.name ?? outcome.title }
+    var name: String { outcome.file == nil ? outcome.title : show.name ?? outcome.file?.name ?? outcome.title }
+    /// 파일이 없는 결과와 글을 담은 파일은 글로 본다.
+    var kind: Show.Kind { outcome.file == nil || show.kind == .file && Self.papers.contains(ending) ? .doc : show.kind }
+    private var ending: String { ((outcome.file?.name ?? "") as NSString).pathExtension.lowercased() }
+    private static let papers: Set = ["", "md", "markdown", "txt", "doc", "docx", "rtf"]
+    var isTable: Bool { kind.icon(show.title) == .table }
 
     /// 새것부터. 같은 일을 여러 번 고쳤으면 마지막 것만 남긴다.
     static func all(_ outcomes: [Outcome], in project: String?) -> [MadeItem] {
@@ -162,70 +203,15 @@ struct MadeItem: Identifiable, Equatable {
         return outcomes.compactMap { outcome in
             guard project == nil || outcome.project == project, outcome.isMade else { return nil }
             if let job = outcome.job, !seen.insert(job).inserted { return nil }
-            guard var show = outcome.shows.first ?? outcome.file.flatMap(Show.init) else { return nil }
+            guard var show = outcome.lead else { return nil }
             if show.thumb == nil { show.thumb = outcome.thumb }
             return MadeItem(outcome: outcome, show: show)
         }
     }
 }
 
-/// 격자의 한 칸: 첫 모습, 이름, 프로젝트.
-private struct MadeCell: View {
-    let item: MadeItem
-    let names: Bool
-    @Environment(\.go) private var go
-    @State private var isLost = false
-
-    var body: some View {
-        Button { go(.show(item.show)) } label: {
-            VStack(alignment: .leading, spacing: Space.small) {
-                face
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name).type(.sub, .medium).foregroundStyle(Tone.strong).lineLimit(1).truncationMode(.middle)
-                    Text(under).type(.sub).foregroundStyle(Tone.faint).lineLimit(1)
-                }
-                .padding(.horizontal, 2)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel("\(item.name), \(under)")
-        .accessibilityHint(say("크게 봐요"))
-        .modifier(MadeMenu(item: item))
-    }
-
-    /// 볼 그림이 없는 파일은 같은 크기의 자리에 갈래의 그림을 둔다. 격자가 들쭉날쭉하지 않는다.
-    @ViewBuilder private var face: some View {
-        if item.show.isPicture, !isLost {
-            ShowFace(show: item.show, width: nil, height: pick(140, 120), isWide: false, isLost: $isLost)
-        } else {
-            Glyph(item.show.kind.icon, 30, .light).foregroundStyle(Tone.faint)
-                .frame(maxWidth: .infinity)
-                .frame(height: pick(140, 120))
-                .background(Tone.fill, in: RoundedRectangle(cornerRadius: Round.medium, style: .continuous))
-        }
-    }
-
-    private var under: String { names ? item.outcome.project ?? item.outcome.title : item.outcome.title }
-}
-
-private struct MadeRow: View {
-    let item: MadeItem
-    let names: Bool
-    @Environment(\.go) private var go
-
-    var body: some View {
-        Row(item.name, sub: names ? [item.outcome.project, item.outcome.title].compactMap(\.self).joined(separator: " · ") : item.outcome.title, action: { go(.show(item.show)) }) {
-            MemoFace(icon: item.show.kind.icon, picture: item.show.isPicture ? Poster.address(item.show, wide: false) : nil)
-        } tail: {
-            EmptyView()
-        }
-        .modifier(MadeMenu(item: item))
-    }
-}
-
 /// 만든 것에 하는 것. 격자와 줄이 같다.
-private struct MadeMenu: ViewModifier {
+struct MadeMenu: ViewModifier {
     let item: MadeItem
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -235,19 +221,19 @@ private struct MadeMenu: ViewModifier {
     }
 
     private var groups: [[MenuItem]] {
-        let job = item.outcome.job
+        // Mac 은 줄을 누르면 곁에 결과와 "이어서 부탁하기"가 있다
+        let job = isMac ? nil : item.outcome.job
         return [
-            [MenuItem(say("크게 보기"), .widen) { go(.show(item.show)) }]
-                + (job.map { job in
-                    [
-                        MenuItem(say("결과 보기"), .text) { go(.result(job)) },
-                        MenuItem(say("이어서 고치기"), .rename) {
-                            plop.pens[.job(job)].isTyping = true
-                            go(.result(job))
-                        },
-                    ]
-                } ?? []),
-            [
+            (job.map { job in [MenuItem(say("결과 보기"), .result) { go(.result(job)) }] } ?? [])
+                + [MenuItem(say("바로 열기"), .widen) { go(.show(item.show)) }],
+            (job.map { job in
+                [
+                    MenuItem(say("이어서 고치기"), .rename) {
+                        plop.pens[.job(job)].isTyping = true
+                        go(.result(job))
+                    },
+                ]
+            } ?? []) + [
                 MenuItem(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(item.show, plop) } },
                 MenuItem(say("저장"), .update) { Task { await Sender.save(item.show, plop) } },
             ],

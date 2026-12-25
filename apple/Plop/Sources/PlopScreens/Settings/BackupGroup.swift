@@ -22,7 +22,7 @@ struct BackupGroup: View {
                     ForEach(shelf.all.prefix(showsAll ? shelf.all.count : 3)) { BackupLine(backup: $0) }
                     if shelf.all.count > 3, !showsAll { Row(say("\(shelf.all.count - 3)개 더 보기"), action: { showsAll = true }) }
                 } tail: {
-                    if shelf.isBusy { PlopDesign.Mark.running } else { GlassButton(say("지금 백업하기"), size: .small) { plop.makeBackup() } }
+                    if shelf.isBusy { Wheel() } else { GlassButton(say("지금 백업하기"), size: .small) { plop.makeBackup() } }
                 }
                 .here("backup")
                 .task(id: shelf.isBusy) {
@@ -63,7 +63,7 @@ private struct BackupLine: View {
 
     var body: some View {
         LongRow(title, [backup.why, backup.bytes.asSize].compactMap(\.self).joined(separator: " · ")) {
-            if isBusy { PlopDesign.Mark.running }
+            if isBusy { Wheel() }
             #if os(macOS)
             RowMenu(say("\(title) 더 보기")) {
                 [[

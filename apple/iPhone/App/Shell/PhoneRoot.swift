@@ -10,6 +10,7 @@ struct PhoneRoot: View {
     /// 컴퓨터 없이 둘러보는 중이면 지어낸 자료의 가게.
     @State private var tour: Computers?
     @State private var knock: Knock?
+    @State private var isOpening = Opening.claim()
     @AppStorage("started") private var hasStarted = false
     @Environment(\.scenePhase) private var phase
 
@@ -23,6 +24,8 @@ struct PhoneRoot: View {
 
     var body: some View {
         inside
+            .dropsKeys()
+            .overlay { if isOpening { Opening { isOpening = false }.transition(.opacity) } }
             #if DEBUG
             .shotLook()
             #endif
@@ -41,9 +44,12 @@ struct PhoneRoot: View {
     }
 
     @ViewBuilder private var inside: some View {
-        if let plop = shown.plop, !isFirst {
-            PhoneTabs(plop: plop, links: links, isTour: tour != nil, knock: $knock).id(ObjectIdentifier(plop))
-        } else if let plop = shown.plop {
+        if let plop = shown.plop, !isFirst, !isHello {
+            PhoneShell(plop: plop, links: links, isTour: tour != nil, knock: $knock)
+                .environment(\.endTour, tour == nil ? nil : Leave { tour = nil })
+                .asksNoticeAgain(plop, isTour: tour != nil)
+                .id(ObjectIdentifier(plop))
+        } else if let plop = shown.plop, !isHello {
             FirstView { hasStarted = true }.furnished(by: plop)
         } else if links.isLocked {
             Tone.page.ignoresSafeArea()
@@ -59,6 +65,15 @@ struct PhoneRoot: View {
         if !Paired.isReal { return ["first", "notice"].contains(Trial.start) }
         #endif
         return !hasStarted && tour == nil
+    }
+
+    /// 찍을 때: 이어 둔 것이 있어도 첫 장면을 보인다.
+    private var isHello: Bool {
+        #if DEBUG
+        Trial.start == "hello" && tour == nil
+        #else
+        false
+        #endif
     }
 
     private func answer(_ new: Knock?) {

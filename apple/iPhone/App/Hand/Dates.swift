@@ -21,11 +21,12 @@ struct Dates {
                 "all_day": .bool(event.isAllDay), "calendar": .string(event.calendar?.title ?? ""), "location": .string(event.location ?? ""),
             ]
         }
-        return .init(events.isEmpty ? say("그때는 일정이 없어요") : say("일정 \(events.count)개를 알려 줬어요"), ["events": .array(events)])
+        return .init(events.isEmpty ? say("그때 일정이 없어요") : say("일정 \(events.count)개를 plop 에 알려 줬어요"), ["events": .array(events)])
     }
 
     func add(event wish: Wish) async throws -> Hand.Done {
-        guard let title = wish["title"], let start = wish.date("start") else { throw Hand.Cannot(say("일정의 이름이나 때가 적혀 있지 않아요")) }
+        guard let title = wish["title"] else { throw Hand.Cannot(say("일정 이름이 없어요")) }
+        guard let start = wish.date("start") else { throw Hand.Cannot(say("언제인지 알 수 없어요")) }
         try await allowEvents()
         let event = EKEvent(eventStore: store)
         event.title = title
@@ -36,7 +37,8 @@ struct Dates {
         event.notes = wish["notes"]
         event.calendar = named(wish["calendar"], for: .event) ?? store.defaultCalendarForNewEvents
         do { try store.save(event, span: .thisEvent, commit: true) } catch { throw Hand.Cannot(say("캘린더에 넣지 못했어요")) }
-        return .init(say("캘린더에 넣었어요"), ["id": .string(event.eventIdentifier ?? ""), "calendar": .string(event.calendar?.title ?? "")])
+        let named = event.isAllDay ? title : "\(start.formatted(.dateTime.month().day().hour().minute())) \(title)"
+        return .init(say("\(named), 캘린더에 넣었어요"), ["id": .string(event.eventIdentifier ?? ""), "calendar": .string(event.calendar?.title ?? "")])
     }
 
     // MARK: 미리 알림
@@ -51,7 +53,7 @@ struct Dates {
                 done.resume(returning: (found ?? []).filter { hasDone || !$0.isCompleted }.prefix(200).map(Self.json))
             }
         }
-        return .init(items.isEmpty ? say("미리 알림이 없어요") : say("미리 알림 \(items.count)개를 알려 줬어요"), ["items": .array(items)])
+        return .init(items.isEmpty ? say("미리 알림이 없어요") : say("미리 알림 \(items.count)개를 plop 에 알려 줬어요"), ["items": .array(items)])
     }
 
     private nonisolated static func json(_ item: EKReminder) -> JSON {
@@ -62,7 +64,7 @@ struct Dates {
     }
 
     func add(reminder wish: Wish) async throws -> Hand.Done {
-        guard let title = wish["title"] else { throw Hand.Cannot(say("미리 알림에 적을 말이 없어요")) }
+        guard let title = wish["title"] else { throw Hand.Cannot(say("미리 알림 내용이 없어요")) }
         try await allowReminders()
         let item = EKReminder(eventStore: store)
         item.title = title
@@ -74,15 +76,15 @@ struct Dates {
         }
         item.calendar = named(wish["list"], for: .reminder) ?? store.defaultCalendarForNewReminders()
         do { try store.save(item, commit: true) } catch { throw Hand.Cannot(say("미리 알림에 넣지 못했어요")) }
-        return .init(say("미리 알림에 넣었어요"), ["id": .string(item.calendarItemIdentifier)])
+        return .init(say("\(title), 미리 알림에 넣었어요"), ["id": .string(item.calendarItemIdentifier)])
     }
 
     func finish(reminder wish: Wish) async throws -> Hand.Done {
         try await allowReminders()
         guard let item = wish["id"].flatMap({ store.calendarItem(withIdentifier: $0) }) as? EKReminder else { throw Hand.Cannot(say("그 미리 알림을 찾지 못했어요")) }
         item.isCompleted = true
-        do { try store.save(item, commit: true) } catch { throw Hand.Cannot(say("끝낸 것으로 바꾸지 못했어요")) }
-        return .init(say("미리 알림을 끝냈어요"))
+        do { try store.save(item, commit: true) } catch { throw Hand.Cannot(say("끝냄으로 바꾸지 못했어요")) }
+        return .init(say("\(item.title ?? say("미리 알림")), 끝냈어요"))
     }
 
     // MARK: 허용과 목록

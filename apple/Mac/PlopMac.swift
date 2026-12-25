@@ -11,10 +11,14 @@ import SwiftUI
         if let shot = Shot.current {
             let computers = Trial.computers()
             if let posed = Posed(shot.name, computers) { return shot.run { Again(computers) { posed } } }
-            return shot.run {
+            return shot.run(framed: true) {
                 Again(computers) {
                     let studio = Studio(Place(shot.name) ?? .home)
-                    MacRoot(computers: computers, studio: studio).onAppear { Menus.stand(for: studio, computers) }
+                    MacRoot(computers: computers, studio: studio).onAppear {
+                        Menus.stand(for: studio, computers)
+                        // 모든 스레드의 화면은 메뉴로만 열려 주소가 없다
+                        if shot.name == "all" { studio.openAll() }
+                    }
                 }
             }
         }
@@ -33,20 +37,22 @@ struct PlopMac: App {
                 .environment(tend.outside?.keeper)
                 .environment(tend.outside?.updater)
                 .environment(\.macHand, MacHand(restart: tend.outside.map { outside in { await outside.keeper.restart() } }, switches: tend.outside == nil ? [] : [LoginItem.knob]))
-                .frame(minWidth: 720, minHeight: 520)
+                .frame(minWidth: 700, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1240, height: 820)
+        .defaultSize(width: 1440, height: 900)
         .commands { Menus(main: studio, computers: computers, doors: tend.doors) }
 
-        WindowGroup("plop", id: ThreadWindow.name, for: Int.self) { $thread in
+        WindowGroup(say("plop 대화"), id: ThreadWindow.name, for: Int.self) { $thread in
             if let thread {
                 ThreadWindow(thread, computers: computers, main: studio)
-                    .frame(minWidth: 460, minHeight: 420)
+                    .frame(minWidth: 400, minHeight: 400)
             }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 720, height: 780)
+        .defaultSize(width: 690, height: 740)
+        // 다시 띄우는 것은 스스로 한다(WindowSeats)
+        .restorationBehavior(.disabled)
         .commandsRemoved()
     }
 }

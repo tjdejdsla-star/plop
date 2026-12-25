@@ -19,6 +19,11 @@ public struct Engine: Readable, Identifiable {
         public var efforts: [Effort]
     }
 
+    public struct Tired: Sendable, Hashable, Identifiable {
+        public var id: String
+        public var until: Date?
+    }
+
     public let id: String
     public var ai: AI
     public var name: String
@@ -30,9 +35,15 @@ public struct Engine: Readable, Identifiable {
     public var fixLabel: String?
     public var isBusy: Bool
     public var isHidden: Bool
+    /// 이 AI 를 잇는 길이 따로 있다. 덧붙인 계정과 로컬 모델에는 없다.
+    public var hasWay: Bool
+    /// 본체가 일을 맡길 수 있다고 보는 것. 로그인이 남은 것도 든다.
+    public var isUsable: Bool
     /// 사용량이 다 되어 쉬는 때까지.
     public var restsUntil: Date?
     public var restLine: String?
+    /// 저만 한도에 닿은 모델과 풀리는 때.
+    public var tired: [Tired]
     public var whyOff: String?
     /// 다른 AI 보다 잘하는 일들.
     public var good: [String]
@@ -50,8 +61,11 @@ public struct Engine: Readable, Identifiable {
         fixLabel = way["action"]["label"].line
         isBusy = way["busy"].on || json["busy"].on
         isHidden = way["hide"].on
+        hasWay = way["state"].text != nil
+        isUsable = json["ok"].on
         restsUntil = json["rest_until"].date ?? json["cool"].date
         restLine = json["rest"].line
+        tired = json["models_cool"].fields.map { Tired(id: $0.key, until: $0.value.date) }.sorted { $0.id < $1.id }
         whyOff = json["off_why"].line
         good = json["good"].list.compactMap(\.line)
         models = json["choices"].list.compactMap { c in
@@ -71,6 +85,21 @@ public struct Engine: Readable, Identifiable {
     }
 
     public var canWork: Bool { link == .ready && restsUntil == nil && whyOff == nil }
+}
+
+extension Engine {
+    /// 그 모델이 받는 공들이는 정도. 모델을 고르지 않았으면 이 AI 의 것 모두.
+    public func efforts(of model: String?) -> [Effort] {
+        guard let model else { return Effort.allCases.filter { one in models.contains { $0.efforts.contains(one) } } }
+        return models.first { $0.id == model }?.efforts ?? []
+    }
+
+    /// 이 AI 가 맡은 일이면 그 자리. 이제 고를 수 없는 모델과 정도는 비워 둔다.
+    public func seat(of worker: Worker) -> Engines.Seat? {
+        guard ai == worker.ai else { return nil }
+        let model = worker.model.flatMap { name in models.first { Worker.short($0.id, ai: ai) == name || $0.name == name }?.id }
+        return Engines.Seat(engine: id, model: model, effort: worker.effort.flatMap { efforts(of: model).contains($0) ? $0 : nil })
+    }
 }
 
 extension Engine.Model {
@@ -109,9 +138,17 @@ public struct Engines: Readable {
     public var roles: [Role: [Seat]]
     public var choosing: Choosing
     public var saving: Saving
+    /// 맡기는 규칙을 적은 파일이 깨졌을 때의 한 줄.
+    public var fault: String?
 
     public init?(_ json: JSON) {
-        all = json["engines"].all()
+        // 없는 로컬 모델은 잇는 목록에서만 숨기라고 따로 적혀 온다
+        let hidden = Set(json["connect"]["tools"].list.filter { $0["hide"].on }.compactMap { $0["id"].text })
+        all = json["engines"].all().map { (engine: Engine) in
+            var engine = engine
+            if hidden.contains(engine.id) { engine.isHidden = true }
+            return engine
+        }
         guard !all.isEmpty else { return nil }
         roles = [:]
         for role in Role.allCases {
@@ -121,5 +158,6 @@ public struct Engines: Readable {
         }
         choosing = json["route"]["mode"].text.flatMap(Choosing.init) ?? .best
         saving = json["route"]["save"].text.flatMap(Saving.init) ?? .balance
+        fault = json["config_error"].line
     }
 }

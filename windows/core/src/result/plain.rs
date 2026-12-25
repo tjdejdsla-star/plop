@@ -183,7 +183,7 @@ rx!(HEADING, r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$");
 rx!(HEADING_BARE, r"^\s{0,3}#{1,6}\s*$");
 rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[[ xX]\]\s+)?(.*)$");
 rx!(QUOTE, r"^\s*(?:>\s?)+");
-rx!(CALLOUT, r"^\s*(?:>\s?)+\[!\s*([^\]\s]+)\s*\]\s*(.*)$");
+rx!(TIP, r"^\s*(?:>\s?)+\[!\s*([^\]\s]+)\s*\]\s*(.*)$");
 rx!(TAG, r"(?i)</?(?:br|b|strong|i|em|u|code|span|div|p|sup|sub|small|mark)\b[^>]*>");
 rx!(BR, r"(?i)<br\s*/?>");
 rx!(ANGLE_URL, r"<(https?://[^>\s]+)>");
@@ -317,7 +317,7 @@ pub fn md_plain(text: &str, places: bool) -> String {
             Ok(Some(c)) => grp(&c, 1).to_string(),
             _ => line.to_string(),
         };
-        ln = match CALLOUT.captures(ln.clone().as_str()) {
+        ln = match TIP.captures(ln.clone().as_str()) {
             Ok(Some(c)) => [grp(&c, 1), grp(&c, 2)].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(": "),
             _ => sub(&QUOTE, &ln, |_| String::new()),
         };

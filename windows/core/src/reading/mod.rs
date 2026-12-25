@@ -10,6 +10,7 @@ pub mod page;
 pub mod photos;
 mod pin;
 mod pin_page;
+pub mod real;
 #[cfg(test)]
 pub(crate) mod site;
 #[cfg(test)]

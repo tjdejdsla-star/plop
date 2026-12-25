@@ -1,4 +1,5 @@
 import Foundation
+import PlopDesign
 import PlopLink
 
 /// 밖에서 앱을 부른 것: 주소, 알림, 위젯, 아이콘을 길게 눌러 고른 것. 무엇을 할지는 앱의 틀이 정한다.
@@ -48,7 +49,11 @@ public nonisolated extension Knock {
         let rest = open.count > 1 ? open[1] : ""
         switch open.first ?? "" {
         case "plop": guard let url = URL(string: "plop:" + rest), let knock = Knock(url) else { return nil }; self = knock
-        case "ask", "mine", "card": self = .place(.turns)
+        // 아이폰은 묻고 있는 그 스레드로, Mac 은 모두 모인 데로 간다
+        case "ask", "card": self = .place(pick(.turns, thread.map { .thread($0) } ?? .turns))
+        case "mine":
+            let todo = Int(rest.drop { !$0.isNumber })
+            self = .place(pick(.turns, thread.map { .thread($0) } ?? todo.map { .todo($0) } ?? .turns))
         case "thread": guard let id = Int(rest) ?? thread else { return nil }; self = .place(.thread(id))
         case "job": guard let id = Int(rest) ?? job else { return nil }; self = .place(.job(id))
         // 끝난 일의 번호는 일의 번호와 다르다. 함께 온 것으로 찾아간다

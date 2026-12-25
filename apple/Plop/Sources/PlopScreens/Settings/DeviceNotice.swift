@@ -1,28 +1,91 @@
+import PlopData
 import PlopDesign
+import PlopStore
 import SwiftUI
 import UserNotifications
 
-/// 이 기기의 시스템이 plop 의 알림을 띄우게 해 두었는지.
+/// 이 기기가 알림을 받는지, 무엇을 받는지.
 struct DeviceNotice: View {
     @State private var state: Permit?
+    @State private var take: Notice.Take?
+    @State private var isAsked = false
+    @Environment(Plop.self) private var plop
+    @Environment(Links.self) private var links: Links?
     @Environment(\.openURL) private var open
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        SettingGroup {
-            Row(say("이 기기에서 알림 받기"), sub: state == .off ? say("시스템 설정에서 꺼져 있어요") : nil) {} tail: {
-                switch state {
-                case .on: Text(say("켜짐")).type(.sub).foregroundStyle(Tone.faint)
-                case .off: GlassButton(say("설정 열기"), size: .small) { Permit.settings.map { open($0) } }
-                case .unasked: GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } }
-                case nil: EmptyView()
+        SettingGroup(Self.here) {
+            #if os(macOS)
+            // Mac 은 앱이 스스로 알려서 고를 것이 없다
+            Row(say("시스템 알림"), sub: state == .off || state == .unasked ? say("이 Mac에서 알림이 꺼져 있어요") : nil) { EmptyView() } tail: {
+                if state == .unasked {
+                    GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } }
+                } else {
+                    GlassButton(say("시스템 설정 열기"), size: .small) { Permit.settings.map { open($0) } }
                 }
             }
+            #else
+            switch state {
+            case .on: taking
+            case .off: line(say("알림이 꺼져 있어요")) { GlassButton(say("설정 열기"), nil, .main, size: .small) { Permit.settings.map { open($0) } } }
+            case .unasked: line(say("알림이 꺼져 있어요")) { GlassButton(say("켜기"), nil, .main, size: .small) { Task { state = await Permit.ask() } } }
+            case nil: line(say("알림 권한 확인 중…")) { ProgressView() }
+            }
+            #endif
         }
         .here("device")
-        .task { state = await Permit.now() }
+        .animation(Move.small, value: state)
         // 시스템 설정에서 바꾸고 돌아오면 바로 맞춘다
-        .onChange(of: phase) { if phase == .active { Task { state = await Permit.now() } } }
+        .task(id: phase) { if phase != .background { await look() } }
+    }
+
+    private static var here: String {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? say("이 iPad") : say("이 iPhone")
+        #else
+        say("이 Mac")
+        #endif
+    }
+
+    #if os(iOS)
+    private func line(_ title: String, @ViewBuilder tail: () -> some View) -> some View { Row(title) { EmptyView() } tail: { tail() } }
+
+    /// 본체에 적힌 이 기기의 몫을 고친다.
+    @ViewBuilder private var taking: some View {
+        if let take {
+            ValueRow(say("받을 알림"), Binding { take } set: { set($0) }, Notice.Take.allCases.map { Choice($0, $0.name) })
+        } else if device == nil {
+            line(say("알림을 받을 기기 등록 대기 중")) { again(say("다시 확인")) }
+        } else if isAsked {
+            line(say("수신 범위를 확인할 수 없어요")) { again(say("다시 시도")) }
+        } else {
+            line(say("수신 범위 확인 중…")) { ProgressView() }
+        }
+    }
+
+    private func again(_ words: String) -> some View {
+        GlassButton(words, size: .small) {
+            isAsked = false
+            Task { await look() }
+        }
+    }
+
+    private func set(_ new: Notice.Take) {
+        guard let device else { return }
+        let old = take
+        take = new
+        Task { if await plop.set(take: new, of: device) == nil { take = old } }
+    }
+    #endif
+
+    private var device: String? { links?.pushName }
+
+    private func look() async {
+        state = await Permit.now()
+        guard state == .on, let device else { return }
+        take = await plop.take(of: device)
+        isAsked = true
     }
 }
 

@@ -77,5 +77,7 @@ import Testing
         #expect(Passed(ask) == nil)
         #expect(Passed(["id": 2, "kind": "asked", "label": "프로그램 설치", "from": "시간 고르기"])?.title == "프로그램 설치")
         #expect(Passed(["id": 3, "kind": "auto", "label": "", "from": "표 만들기"])?.title == "표 만들기")
+        let ways = ["allowed", "pending", "expired"].map { Passed(["id": 4, "kind": "asked", "status": .string($0), "label": "프로그램 설치"])?.way }
+        #expect(ways == [.asked, .waiting, .missed])
     }
 }

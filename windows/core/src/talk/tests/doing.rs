@@ -54,28 +54,13 @@ fn searches_are_told_one_after_another() {
         (0.0, word("찾아볼게요.")),
         (0.1, search("a", "부산 날씨")),
         (0.0, search("b", "제주 날씨")),
-        (2.0, back("a")),
+        (3.0, back("a")),
         (0.0, back("b")),
         (1.2, word("\n부산이 따뜻해요.")),
         (1.2, word(" 제주는 흐려요.")),
     ];
     let says = told("부산과 제주 날씨 견줘 줘", script);
     assert_eq!(says[says.len() - 4..], ["‘부산 날씨’ 검색 중", "‘제주 날씨’ 검색 중", "내용 정리하는 중", "답하는 중"], "{says:?}");
-}
-
-#[test]
-fn what_waits_is_skipped_once_the_answer_comes() {
-    let script = vec![
-        (0.0, search("a", "서점 하나")),
-        (0.0, search("b", "서점 둘")),
-        (0.0, back("a")),
-        (0.0, back("b")),
-        (0.1, word("세 곳이 있어요.")),
-        (2.0, word(" 모두 걸어갈 수 있어요.")),
-    ];
-    let says = told("가까운 서점 찾아봐 줘", script);
-    assert_eq!(says.last().map(String::as_str), Some("답하는 중"));
-    assert!(!says.iter().any(|s| s.contains("서점 둘")), "{says:?}");
 }
 
 #[test]

@@ -31,8 +31,7 @@ final class Slate {
     func set(_ text: NSAttributedString, x: CGFloat, y: CGFloat, width: CGFloat, align: Block.Table.Align = .leading, em: CGFloat, line height: CGFloat) -> CGFloat {
         let letters = text.string as NSString, setter = CTTypesetterCreateWithAttributedString(text)
         var start = 0, top = y
-        while start < letters.length {
-            let count = Self.fitting(letters, from: start, setter, width)
+        for count in Self.breaks(letters, setter, width) {
             let line = CTTypesetterCreateLine(setter, CFRange(location: start, length: count))
             let wide = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
             let left = align == .leading ? x : align == .center ? x + (width - wide) / 2 : x + width - wide
@@ -58,9 +57,25 @@ final class Slate {
     /// 이 폭에 앉히면 몇 줄이 되는가.
     static func lines(_ text: NSAttributedString, width: CGFloat) -> Int {
         let letters = text.string as NSString, setter = CTTypesetterCreateWithAttributedString(text)
-        var start = 0, n = 0
-        while start < letters.length { (start, n) = (start + fitting(letters, from: start, setter, width), n + 1) }
-        return max(1, n)
+        return max(1, breaks(letters, setter, width).count)
+    }
+
+    /// 줄마다의 글자 수. 끝줄에 낱말 하나만 남으면 앞줄의 끝 낱말을 함께 내린다. 시스템이 글을 앉히는 법과 같다.
+    private static func breaks(_ text: NSString, _ setter: CTTypesetter, _ width: CGFloat) -> [Int] {
+        var counts: [Int] = [], start = 0
+        while start < text.length {
+            let count = fitting(text, from: start, setter, width)
+            counts.append(count)
+            start += count
+        }
+        guard counts.count > 1, let last = counts.last else { return counts }
+        let line = counts[counts.count - 2], from = text.length - last - line
+        let above = text.substring(with: NSRange(location: from, length: line)), below = text.substring(from: from + line)
+        guard above.hasSuffix(" "), !below.contains(where: \.isWhitespace), let gap = above.dropLast().lastIndex(of: " ") else { return counts }
+        let kept = above[...gap].utf16.count
+        guard fitting(text, from: from + kept, setter, width) == line - kept + last else { return counts }
+        counts.replaceSubrange((counts.count - 2)..., with: [kept, line - kept + last])
+        return counts
     }
 
     /// 이 줄에 들어갈 글자 수. 한글은 낱말 한가운데서 끊지 않는다.

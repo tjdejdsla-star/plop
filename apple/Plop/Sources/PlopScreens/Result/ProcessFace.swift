@@ -5,86 +5,106 @@ import SwiftUI
 /// 어떻게 했는지: 지나온 단계, 누가 무엇을, 걸린 시간과 쓴 양, 근거, 처음부터 끝까지의 기록.
 struct ProcessFace: View {
     let process: PlopData.Process
+    /// 기록을 따로 남기지 않은 일이면 그 일의 화면이 기록을 대신한다. nil 이면 기록 줄을 두지 않는다.
+    var job: Int?
     @Environment(\.go) private var go
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.medium) {
-            if !process.phases.isEmpty {
-                VStack(alignment: .leading, spacing: Space.small) { ForEach(process.phases) { PhaseRow(phase: $0) } }
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            let isPlanned = process.phases.first?.isPlan == true
+            ForEach(process.phases) { PhaseRow(phase: $0, number: isPlanned ? $0.id : $0.id + 1) }
             if !process.changes.isEmpty { PairList(pairs: process.changes) }
             if !process.basis.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(say("무엇을 보고 확인했나")).type(.sub, .medium).foregroundStyle(Tone.muted)
-                    ForEach(process.basis.indices, id: \.self) { Text(process.basis[$0]).type(.sub).foregroundStyle(Tone.text) }
+                    ForEach(process.basis.indices, id: \.self) { Text(process.basis[$0]).type(.sub).foregroundStyle(Tone.muted) }
                 }
             }
-            if !process.who.isEmpty || process.seconds != nil || process.tokens != nil { numbers }
-            if let log = process.log { WordButton(say("작업 기록 전체 보기"), .next, step: .sub) { go(.show(log)) } }
+            if process.seconds != nil || process.tokens != nil { numbers }
+            if !process.who.isEmpty { FlowRow(gap: 6, line: 6) { ForEach(process.who.prefix(3)) { worker($0) } } }
+            if let door = process.log.map(Place.show) ?? job.map({ .job($0) }) {
+                Button { go(door) } label: {
+                    HStack(spacing: 4) {
+                        Text(say("작업 기록 전체 보기")).type(.sub, .medium)
+                        Glyph(.next, 10, .semibold)
+                    }
+                    .foregroundStyle(Tone.muted)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(DimStyle())
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .transition(.opacity)
     }
 
+    /// 걸린 시간과 쓴 양을 칸으로.
     private var numbers: some View {
-        FlowRow(gap: Space.large, line: Space.tight) {
-            ForEach(process.who) { who in
-                HStack(spacing: 6) {
-                    EngineDot(who.worker.ai.dot, side: 7)
-                    Text([who.role, who.worker.line].compactMap(\.self).joined(separator: " · "))
-                }
-            }
-            if let seconds = process.seconds { Text(Moment.span(seconds)) }
-            if let tokens = process.tokens { Text(say("토큰 \(tokens.formatted(.number.notation(.compactName)))")) }
+        HStack(spacing: Space.small) {
+            if let seconds = process.seconds { number(say("걸린 시간"), Moment.span(seconds)) }
+            if let tokens = process.tokens { number(say("토큰"), tokens.formatted(.number.notation(.compactName))) }
         }
-        .type(.sub)
-        .foregroundStyle(Tone.faint)
+    }
+
+    private func number(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).type(.tag, .regular).foregroundStyle(Tone.faint)
+            Text(value).type(17, .semibold).monospacedDigit().foregroundStyle(Tone.strong).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tone.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func worker(_ who: PlopData.Process.Who) -> some View {
+        HStack(spacing: 5) {
+            EngineDot(who.worker.ai.dot, side: 6)
+            Text([who.worker.line, who.role].compactMap(\.self).joined(separator: " · ")).type(.tag, .regular).foregroundStyle(Tone.muted).lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .frame(minHeight: 24)
+        .background(Tone.well, in: Capsule())
     }
 }
 
-/// 단계 하나. 남긴 말이 있으면 눌러서 펼친다.
+/// 단계 하나와 그동안 남긴 말.
 private struct PhaseRow: View {
     let phase: PlopData.Process.Phase
-    @State private var open = false
+    let number: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.tight) {
-            Button { withAnimation(Move.small) { open.toggle() } } label: { face }
-                .buttonStyle(DimStyle())
-                .disabled(phase.notes.isEmpty)
-            if open { notes }
-        }
-    }
-
-    private var face: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-            ZStack {
-                if phase.isNow { PlopDesign.Mark.running } else if phase.isDone { Glyph(.check, 10, .semibold).foregroundStyle(Tone.muted) } else {
-                    Circle().fill(Tone.trace).frame(width: 5, height: 5)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+                Group {
+                    // 계획은 일의 걸음이 아니라 번호가 없다
+                    if phase.isPlan {
+                        Circle().strokeBorder(Tone.faint, lineWidth: 1.2).frame(width: 6, height: 6)
+                    } else {
+                        Text("\(number)").type(.tag, .semibold).foregroundStyle(phase.isNow ? Tone.strong : Tone.faint).monospacedDigit()
+                    }
                 }
+                .frame(width: 14, alignment: .leading)
+                Text(phase.name).type(.value, .medium).foregroundStyle(Tone.strong).frame(maxWidth: .infinity, alignment: .leading)
+                Text([phase.steps > 0 ? say("\(phase.steps)걸음") : nil, phase.took].compactMap(\.self).joined(separator: " · "))
+                    .type(.tag, .regular).foregroundStyle(Tone.faint).monospacedDigit().fixedSize()
             }
-            .frame(width: 14, height: 12)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(phase.name).type(.sub, .medium).foregroundStyle(phase.isDone || phase.isNow ? Tone.text : Tone.faint)
-                if let about = phase.about { Text(about).type(.sub).foregroundStyle(Tone.faint) }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let took = phase.took { Text(took).type(.sub).foregroundStyle(Tone.faint) }
-        }
-        .contentShape(Rectangle())
-    }
-
-    private var notes: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(phase.notes) { note in
-                HStack(alignment: .firstTextBaseline, spacing: Space.small) {
-                    if let at = note.at { Text(at).type(.tag, .regular).foregroundStyle(Tone.faint).monospacedDigit() }
-                    Text(note.text).type(.sub).foregroundStyle(Tone.muted)
+            if let about = phase.about { Text(about).type(.sub).foregroundStyle(Tone.muted).padding(.leading, 22) }
+            if !phase.notes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(phase.notes) { note in
+                        HStack(alignment: .firstTextBaseline, spacing: Space.small) {
+                            Text(note.at ?? "").type(.tag, .regular).foregroundStyle(Tone.trace).monospacedDigit().frame(width: 38, alignment: .leading)
+                            Text(note.text).type(.sub).foregroundStyle(Tone.faint)
+                        }
+                    }
                 }
+                .padding(.leading, 22)
             }
         }
-        .padding(.leading, 14 + Space.small)
+        .accessibilityElement(children: .combine)
     }
 }
 

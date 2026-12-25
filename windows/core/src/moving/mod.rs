@@ -8,6 +8,7 @@
 //!   report    보고의 꼴      tell  가져온 것, 두고 온 것과 까닭
 //!
 //! 여러 번 해도 된다. 가져온 뒤에 여기서 바뀐 것이 있으면 멈추고 알린다. 폰과 연결 열쇠는 따로 고른다(link::adopt).
+//! 옛 plop 을 끄고 그 자리를 이어받을 때(instead)는 스스로 돌던 것을 켜 둔 채로, 폰까지 한 번에 가져온다.
 mod files;
 mod kept;
 mod old;
@@ -47,15 +48,24 @@ pub struct Ask {
     pub work: Option<String>,
     /// 새 plop 에 있던 기록을 따로 남겨 두고 바꾼다
     pub over: bool,
+    /// 꺼 둔 옛 plop 의 자리를 이어받는다. 예약과 지켜보기, 내 기능이 켜진 채로 오고 폰도 이쪽으로 이어진다
+    pub instead: bool,
     /// 켜져 있는 새 plop 의 포트. 명령 창에서 부르면 0. 옛 plop 이 켜져 있는지 볼 때 저를 옛 것으로 보지 않게
     pub port: u16,
 }
 
+const STILL_ON: &str = "옛 plop 이 아직 켜져 있어요. 끄고 다시 해 주세요. 두 plop 이 같은 열쇠로 켜져 있으면 폰이 나중에 붙은 쪽으로만 이어져요.";
+const FOLLOWS: &str = "폰에서는 할 일이 없어요. 다시 짝짓지 않아도 이 plop 으로 이어져요.";
+
 // ---------------------------------------------------------------- 기록
-/// 기록, 파일, 설정을 가져온다. 폰은 옮기지 않는다.
+/// 기록, 파일, 설정을 가져온다. 폰은 자리를 이어받을 때만 함께 옮긴다.
 pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let no = |e: String| Bad::new(400, e);
     let old = Old::open(old::find(&ask.from).map_err(no)?).map_err(no)?;
+    let awake = old::awake(&old.dir, ask.port);
+    if ask.instead && !ask.dry && awake {
+        return bad(409, STILL_ON);
+    }
     let was = s.get(pour::MARK);
     if ask.port > 0 && !ask.dry {
         pour::quiet(s)?;
@@ -67,27 +77,26 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let fresh = old.room().at("new.db");
     let new = Store::open(&fresh, Arc::default()).map_err(|e| no(format!("새 자료 폴더에 적지 못했어요: {e}")))?;
     tables::ready(&new);
-    let seen = tables::fill(&old, &new).map_err(no)?;
+    let seen = tables::fill(&old, &new, ask.instead).map_err(no)?;
     kept::places(&old, &new).map_err(no)?;
     let mut set = settings::read(&old.dir);
+    set.rules(packs::rules(&old));
     let work = set.work(&old, ask.work.as_deref()).map_err(no)?;
-    let off = quiet::all(&old, &new, &set, &seen);
+    let off = if ask.instead { quiet::bots(&set) } else { quiet::all(&old, &new, &set, &seen) };
     let shelf = (ask.over && !ask.dry).then(|| conf::data().join("backups").join(format!("plop-옮기기앞-{}-{}", fmt("%Y%m%d-%H%M%S", now()), token(4))));
     let aside = Aside::take(shelf.as_deref().filter(|_| was.is_null())).map_err(|e| Bad::new(507, e))?;
     let mut book = Ledger::new(&was["files"], ask.dry);
     let brought = files::bring(&old, &seen, &mut book).map_err(no)?;
-    let mut r = Report {
-        ok: true,
-        dry: ask.dry,
-        from: old.dir.to_string_lossy().into_owned(),
-        backup: old.backup,
-        awake: old::awake(&old.dir, ask.port),
-        off,
-        ..Report::default()
-    };
+    let mut r = Report { ok: true, dry: ask.dry, from: old.dir.to_string_lossy().into_owned(), backup: old.backup, awake, off, ..Report::default() };
     r.until = tables::until(&old);
     r.brought(&new, &seen, brought, &set, &work);
-    r.left(&old, &seen, &set, &book);
+    let phones = if ask.instead { link::adopt::phones(&old.dir) } else { vec![] };
+    let moves = !phones.is_empty();
+    if moves {
+        link::adopt::adopt(&old.dir, &conf::data(), true).map_err(|e| Bad::new(409, e))?;
+    }
+    add(&mut r.brought, Line::named("이어 둔 폰", phones, FOLLOWS));
+    r.left(&old, &seen, &set, &book, moves);
     r.again(&old, &set);
     r.hurt(&seen, &set, &book);
     if let Some(why) = blocked {
@@ -98,6 +107,9 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
         pour::into(&fresh, s, mark, shelf.as_deref(), ask.port > 0)?;
         aside.settle();
         r.changed_here(settings::save(set.patch, &was["conf"]));
+        if moves {
+            link::adopt::adopt(&old.dir, &conf::data(), false).map_err(|e| Bad::new(409, format!("기록은 모두 옮겼는데 폰은 이어받지 못했어요. {e}")))?;
+        }
         r.restart = ask.port > 0;
     }
     r.need_work = work.dir.is_none() && work.gone > 0;
@@ -110,7 +122,7 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
 pub fn phones(ask: &Ask) -> Result<Report, Bad> {
     let dir = old::find(&ask.from).map_err(|e| Bad::new(400, e))?;
     if !ask.dry && old::awake(&dir, ask.port) {
-        return bad(409, "옛 plop 이 아직 켜져 있어요. 끄고 다시 해 주세요. 두 plop 이 같은 열쇠로 켜져 있으면 폰이 나중에 붙은 쪽으로만 이어져요.");
+        return bad(409, STILL_ON);
     }
     let names = link::adopt::adopt(&dir, &conf::data(), ask.dry).map_err(|e| Bad::new(409, e))?;
     let mut r = Report {
@@ -121,7 +133,7 @@ pub fn phones(ask: &Ask) -> Result<Report, Bad> {
         restart: !ask.dry && ask.port > 0,
         ..Report::default()
     };
-    add(&mut r.brought, Line::named("이어 둔 폰", names, "폰에서는 할 일이 없어요. 다시 짝짓지 않아도 이 plop 으로 이어져요."));
+    add(&mut r.brought, Line::named("이어 둔 폰", names, FOLLOWS));
     if ask.dry && r.awake {
         r.next.push("옛 plop 을 끈 뒤에 넘겨받아 주세요.".into());
     }
@@ -150,7 +162,14 @@ fn call(app: &A, rq: &Rq, run: impl FnOnce(&Ask) -> Result<Report, Bad>) -> Res 
     let Some(_one) = busy.0.try_lock() else { return bad(409, "지금 옮기는 중이에요. 끝난 뒤에 다시 해 주세요.") };
     let d = rq.json()?;
     let on = |k: &str| d[k] == true;
-    let ask = Ask { from: st(&d["from"]).into(), dry: on("dry"), work: d["work"].as_str().map(String::from), over: on("over"), port: app.port() };
+    let ask = Ask {
+        from: st(&d["from"]).into(),
+        dry: on("dry"),
+        work: d["work"].as_str().map(String::from),
+        over: on("over"),
+        instead: on("instead"),
+        port: app.port(),
+    };
     let r = run(&ask)?;
     app.store.changed();
     let mut out = json!(r);
@@ -176,12 +195,13 @@ pub const PIECE: Piece = Piece {
 };
 
 // ---------------------------------------------------------------- 명령 창
-const HOW: &str = "plop-core import <옛 자료 폴더> [--dry-run] [--work <작업 폴더>] [--over]\n\
+const HOW: &str = "plop-core import <옛 자료 폴더> [--dry-run] [--work <작업 폴더>] [--over] [--instead]\n\
     plop-core import <옛 자료 폴더> --phones [--dry-run]\n\n\
     옛 plop 의 자료 폴더(plop.db 가 든 곳)를 읽기만 하고, 지금 자료 폴더(PLOP_DATA)를 채워요.\n\
     --dry-run  무엇을 가져올지 보기만 해요\n\
     --work     결과를 둔 작업 폴더. 옛 설정에 적혀 있지 않을 때만 필요해요\n\
     --over     지금 자료 폴더에 기록이 있어도 바꿔요. 있던 기록은 backups 에 따로 남겨요\n\
+    --instead  꺼 둔 옛 plop 의 자리를 이어받아요. 예약과 지켜보기, 내 기능이 켜진 채로 오고 이어 둔 폰도 함께 와요\n\
     --phones   이어 둔 폰과 연결 열쇠만 넘겨받아요. 옛 plop 을 끈 뒤에 하세요";
 
 fn read(args: &[String]) -> Option<(Ask, bool)> {
@@ -190,6 +210,7 @@ fn read(args: &[String]) -> Option<(Ask, bool)> {
         match a.as_str() {
             "--dry-run" => ask.dry = true,
             "--over" => ask.over = true,
+            "--instead" => ask.instead = true,
             "--phones" => phones = true,
             "--work" => ask.work = Some(rest.next()?.clone()),
             a if a.starts_with("--") || !ask.from.is_empty() => return None,

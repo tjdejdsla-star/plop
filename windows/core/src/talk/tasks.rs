@@ -34,7 +34,9 @@ pub(super) struct Added {
 pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     let s = &app.store;
     let sense = from.handed.then(|| pieces.join("\n"));
-    let entry = s.add_entry(&from.text, from.src, sense.as_deref());
+    let found = (!from.text.contains(ATT_MARK)).then(|| threads::find::recent::attach(&from.text)).flatten();
+    let (pictures, found) = found.unzip();
+    let entry = s.add_entry(&(from.text.clone() + pictures.as_deref().unwrap_or("")), from.src, sense.as_deref());
     if truthy(&from.here["capped"]) {
         s.set(&format!("reqcap:entry:{entry}"), true);
     }
@@ -55,6 +57,9 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
                 ..Default::default()
             });
             s.note_quiet(id, "요청 접수 · 바로 준비 중");
+            if let Some(say) = &found {
+                s.note_quiet(id, say);
+            }
             if let Some(t) = from.here["thread"].as_i64() {
                 threads::attach(s, "job", id, t);
             }

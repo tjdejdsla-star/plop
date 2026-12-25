@@ -19,9 +19,6 @@ struct LinkPart: View {
             .here("links")
         }
         GitHubCard()
-        #if os(macOS)
-        GoogleGroup()
-        #endif
         ChatGroup()
         SettingGroup {
             Row(say("다른 앱에서 보내는 신호"), sub: say("다른 앱이 부르면 일을 시작해요"), opens: true, action: { go(.auto(.signals)) })
@@ -75,7 +72,7 @@ private struct JoinLine: View {
         VStack(alignment: .leading, spacing: 0) {
             LongRow(name, joining?.isReady == true ? say("이어졌어요") : about) {
                 if isBusy {
-                    PlopDesign.Mark.running
+                    Wheel()
                 } else if joining == nil {
                     GlassButton(say("잇기"), size: .small, action: join).accessibilityLabel(say("\(name) 잇기"))
                 }
@@ -98,7 +95,7 @@ private struct JoinLine: View {
             }
             .disabled(isBusy)
         }
-        .padding(.horizontal, Space.card)
+        .padding(.horizontal, Space.row)
         .padding(.bottom, Space.medium)
     }
 
@@ -146,7 +143,7 @@ private struct ChatLine: View {
             LongRow(name, line) {
                 switch bot.state {
                 case .linked: Knob(say("\(name) 쓰기"), Binding { bot.isOn } set: { plop.set(messenger: kind, on: $0) })
-                case .waiting: PlopDesign.Mark.running
+                case .waiting: Wheel()
                 case .none: GlassButton(isOpen ? say("접기") : say("잇기"), size: .small) { isOpen.toggle() }.accessibilityLabel(say("\(name) 잇기"))
                 }
             }

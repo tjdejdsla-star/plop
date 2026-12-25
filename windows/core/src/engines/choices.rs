@@ -1,14 +1,12 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
 use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
-use crate::route::cards::finishes;
+use crate::route::{finishes, EFFORTS};
 use crate::util::{local_now, st};
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
-
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// (이름에 든 말, 이름, 제목, 한 줄 설명, 노력을 고를 수 있나)
 const CLAUDE: [(&str, &str, &str, &str, bool); 4] = [

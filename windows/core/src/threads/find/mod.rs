@@ -4,6 +4,7 @@
 mod files;
 mod past;
 mod query;
+pub mod recent;
 
 use crate::http::FileReply;
 use crate::prelude::*;
@@ -176,7 +177,7 @@ pub fn look(s: &Store, said: &str, place: &str, limit: usize) -> Value {
         "note" => past::notes(s, &ask, limit),
         // 바깥 서비스를 이어 찾는 길은 이 판에 없다
         "outside" => json!({"items": [], "say": ""}),
-        _ => files::find(&q, place == "photo", limit),
+        _ => files::find(&q, place == "photo", limit, |p| past::owner(s, p)),
     };
     out["where"] = json!(place);
     out["q"] = json!(q);
@@ -204,6 +205,7 @@ fn r_find(app: &A, rq: &Rq) -> Res {
 
 pub fn routes(r: &mut Router) {
     r.get("/find", r_find);
+    r.post("/wanted", recent::asked);
     r.get("/found/{s}/thumb", r_thumb);
     r.get("/found/{s}", r_found);
 }

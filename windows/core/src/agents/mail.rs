@@ -129,6 +129,20 @@ fn day(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "day": day, "kept": kept}).into())
 }
 
+/// 모인 하루 자료를 돌려준다. ?day= 가 없으면 오늘.
+fn whole_day(app: &A, rq: &Rq) -> Res {
+    Ok(app.store.today_get(rq.q("day").filter(|d| addons::is_day(d))).into())
+}
+
+/// 옛 plop 에서 끝냈다고 표시한 마감. 새로 표시하는 자리는 없지만, 물어 가는 에이전트가 고장으로 알지 않게 답한다.
+fn due_done(app: &A, rq: &Rq) -> Res {
+    let asked = json!(rq.q("agent"));
+    let agent = who(rq, &asked)?;
+    let all = app.store.get("due_done");
+    let items: Vec<&Value> = all.as_object().into_iter().flat_map(Map::values).filter(|d| d["agent"] == agent).collect();
+    Ok(json!({"items": items}).into())
+}
+
 pub fn routes(r: &mut Router) {
     r.post("/agent/send", send);
     r.post("/agent/settle", settle);
@@ -137,4 +151,6 @@ pub fn routes(r: &mut Router) {
     r.post("/agent/typing", typing);
     r.post("/agent/commands", commands);
     r.post("/agent/today", day);
+    r.get("/agent/due/done", due_done);
+    r.get("/today", whole_day);
 }

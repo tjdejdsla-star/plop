@@ -92,7 +92,7 @@ struct MarksPage: View {
                     ForEach([0, 0.3, 0.72, 1], id: \.self) { ProgressRing($0) }
                     ProgressRing(0.45, side: 34)
                 }
-                Steps(done: 2, of: 5, running: true)
+                Steps(done: 2, of: 5, now: .moving)
                 Steps(done: 5, of: 5)
             }
             Sample("생각하는 중") { ThinkingDots() }

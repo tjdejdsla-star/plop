@@ -12,6 +12,8 @@ public struct Shot {
     public let text: DynamicTypeSize
     /// `-size 1180x800`. Mac 창의 크기.
     public let size: CGSize
+    /// `-low YES`. 긴 화면을 맨 아래까지 내린 모습.
+    public let isLow: Bool
 
     /// 사진 찍기로 켜졌을 때만 있다.
     public static var current: Shot? {
@@ -23,7 +25,8 @@ public struct Shot {
             name: name,
             dark: given.string(forKey: "look") == "dark",
             text: DynamicTypeSize.allCases.first { String(describing: $0) == text } ?? .large,
-            size: sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : CGSize(width: 1180, height: 800)
+            size: sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : CGSize(width: 1180, height: 800),
+            isLow: given.bool(forKey: "low")
         )
     }
 }
@@ -32,7 +35,9 @@ public extension View {
     /// 찍을 모습으로 맞춘다. 사진 찍기가 아니면 아무것도 하지 않는다.
     @ViewBuilder func shotLook(_ shot: Shot? = .current) -> some View {
         if let shot {
-            environment(\.dynamicTypeSize, shot.text).preferredColorScheme(shot.dark ? .dark : .light)
+            environment(\.dynamicTypeSize, shot.text)
+                .preferredColorScheme(shot.dark ? .dark : .light)
+                .defaultScrollAnchor(shot.isLow ? .bottom : nil)
         } else {
             self
         }
@@ -43,26 +48,37 @@ public extension View {
 public extension Shot {
     /// 보이지 않는 자리에 창을 하나 띄우고 창 번호를 적은 뒤 기다린다. 초점을 가져가지 않고 독에도 나오지 않는다.
     /// `if let shot = Shot.current { shot.run { Root(sample) } } else { PlopMac.main() }`
-    func run<Content: View>(@ViewBuilder _ content: () -> Content) {
+    /// 큰 창은 framed 로 띄워 닫기·최소화·확대 단추까지 진짜 자리에 있는 모습으로 찍는다.
+    func run<Content: View>(framed: Bool = false, @ViewBuilder _ content: () -> Content) {
         let app = NSApplication.shared
         let lively = UserDefaults.standard.double(forKey: "lively")
         // 앞에 나설 수 없는 앱에는 화면이 그릴 종이를 돌려주지 않아 물방울이 세 장 만에 멎는다. 물이 도는 것을 볼 때만 푼다
         app.setActivationPolicy(lively > 0 ? .accessory : .prohibited)
         let window = ShotWindow(
-            contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false
+            contentRect: CGRect(origin: .zero, size: size),
+            styleMask: framed ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : .borderless,
+            backing: .buffered, defer: false
         )
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.backgroundColor = .clear
         window.isOpaque = false
         window.isReleasedWhenClosed = false
-        window.contentView = ShotHost(
-            rootView: content().shotLook(self).environment(\.appearsActive, window.front).frame(width: size.width, height: size.height)
+        let host = ShotHost(
+            rootView: content().shotLook(self).environment(\.appearsActive, window.front)
+                .frame(width: framed ? nil : size.width, height: framed ? nil : size.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         )
+        // 제목 막대가 있는 창은 진짜 창처럼 창의 크기를 따른다
+        if framed { host.sizingOptions = [] }
+        window.contentView = host
         // 배경 그림보다도 뒤에 깐다. 사람 눈에는 보이지 않지만 화면 서버는 그대로 그린다
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)) + 1)
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
         window.ignoresMouseEvents = true
-        window.setFrameOrigin(.zero)
+        // 제목 막대까지 넣은 창 전체가 적힌 크기다
+        window.setFrame(CGRect(origin: .zero, size: size), display: false)
         window.live(for: lively)
         window.orderFrontRegardless()
         print("window \(window.windowNumber)")

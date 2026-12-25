@@ -5,7 +5,7 @@ import SwiftUI
 
 /// 화면과 물 사이의 말. 화면은 무슨 일이 있었는지 알리고, 물이 하고 있는 일을 여기서 읽는다.
 @Observable
-public final class WaterDirector {
+public final class WaterDirector: Pool {
     /// 지금 글을 놓아야 할 답. `WaterAnswer` 가 읽는다.
     public private(set) var answer: Int?
     /// 말풍선에서 글이 보이는 만큼.
@@ -20,9 +20,13 @@ public final class WaterDirector {
     private(set) var flight: Int?
 
     @ObservationIgnored var mind: Mind
+    /// 쉬는 자리(창에서).
+    @ObservationIgnored var frame: CGRect?
+    /// 줄에 앉는 방울의 반지름(포인트). 정하지 않으면 큰 물방울의 크기를 따라간다.
+    @ObservationIgnored public var seatRadius: Double? { didSet { if seatRadius != oldValue { fitSeats() } } }
     /// 다시 그려야 할 때 부른다.
     @ObservationIgnored var onChange: () -> Void = {}
-    @ObservationIgnored let tilt = Tilt()
+    @ObservationIgnored private let tilt = Tilt()
     @ObservationIgnored private let sounds = Sounds()
     @ObservationIgnored private let haptics = Haptics()
     /// 큰 물방울의 쉬는 반지름(엔진 단위). 화면에서의 크기가 달라도 움직임은 같다.
@@ -33,6 +37,7 @@ public final class WaterDirector {
     /// 아직 움직이지 못한 시간과, 화면을 떠난 때.
     @ObservationIgnored private var late = 0.0
     @ObservationIgnored private var leftAt: ContinuousClock.Instant?
+    @ObservationIgnored private var sleptAt: ContinuousClock.Instant?
     /// 글 칸에 있던 글자 수와, 받은 답의 글.
     @ObservationIgnored private var length = 0
     @ObservationIgnored private var words: [Int: String] = [:]
@@ -52,11 +57,15 @@ public final class WaterDirector {
 
     // MARK: 화면이 알리는 것
 
-    /// 물방울이 있는 화면이 보인다.
-    public func appear() {
+    /// 물방울이 있는 화면이 보인다. atOnce 면 맺히는 몸짓 없이 처음부터 제자리에 있다.
+    public func appear(atOnce: Bool = false) {
         guard !mind.isWanted else { return }
-        mind.isBrief = leftAt.map { $0.duration(to: .now) < .seconds(30) } ?? false
+        let gone = leftAt.map { $0.duration(to: .now) }
+        mind.isBrief = gone.map { $0 < .seconds(30) } ?? false
+        if let gone { mind.passed(gone / .seconds(1)) }
+        mind.isSettled = atOnce || WaterOpening.isCovering
         mind.isWanted = true
+        WaterOpening.shown = self
         changed()
     }
     /// 다른 화면으로 넘어간다. 물방울은 제자리에서 스러진다.
@@ -65,6 +74,15 @@ public final class WaterDirector {
         leftAt = .now
         mind.isWanted = false
         changed()
+    }
+
+    /// 앱이 뒤로 갔거나 돌아왔다.
+    public func rest(_ isResting: Bool) {
+        if isResting { sleptAt = sleptAt ?? .now } else if let from = sleptAt {
+            sleptAt = nil
+            mind.passed(from.duration(to: .now) / .seconds(1))
+            changed()
+        }
     }
 
     /// 한 줄을 맡겼다. 글이 방울로 모여 물방울에 들어간다.
@@ -94,9 +112,11 @@ public final class WaterDirector {
     public var isThinking: Bool { get { mind.isThinking } set { mind.isThinking = newValue; changed() } }
     /// 내 답을 기다리는 일이 있는 동안.
     public var isAsking: Bool { get { mind.isAsking } set { mind.isAsking = newValue; changed() } }
-    /// 지금 하고 있는 일들. 새 줄에는 방울이 가서 앉고, 끝난 줄의 방울은 돌아온다.
-    public func working(_ rows: [Int]) {
-        mind.working(rows)
+    /// 지금 놓인 일의 줄들. 새 줄에는 방울이 가서 앉고, 끝난 줄의 방울은 돌아온다.
+    /// 줄이 드나드는 까닭이 여럿이면 new 와 done 으로 방울이 오갈 줄만 가린다. isRunning 은 그 가운데 도는 일이 있나.
+    public func working(_ rows: [Int], new: Set<Int>? = nil, done: Set<Int>? = nil, isRunning: Bool? = nil) {
+        mind.hasWork = isRunning
+        mind.working(rows, new: new, done: done)
         changed()
     }
 
@@ -133,7 +153,7 @@ public final class WaterDirector {
     /// 물소리. 물방울이 보일 때만 난다.
     public var sound: WaterSound { get { sounds.setting } set { sounds.setting = newValue } }
     /// 손끝의 톡. 설정에서 껐으면 거짓.
-    @ObservationIgnored public var touches = true
+    @ObservationIgnored public var touches = 1.0
 
     // MARK: 손
 
@@ -152,8 +172,27 @@ public final class WaterDirector {
         mind.tap(point(place))
         changed()
     }
-    /// 답을 만지는 동안은 거두지 않는다.
-    func readAgain() { mind.readAgain() }
+    /// 답을 만지거나 읽는 동안은 거두지 않는다. 놓으면 읽는 시간을 처음부터 다시 센다.
+    public var isRead: Bool { get { mind.isRead } set { mind.isRead = newValue } }
+    /// 답을 잡아끌기 시작했거나, 놓으면 들어갈 만큼(isPast) 밀었다.
+    public func tug(isPast: Bool = false) {
+        mind.tug(isPast: isPast)
+        changed()
+    }
+    /// 말을 보내지 못했다.
+    public func refuse() {
+        mind.refuse()
+        changed()
+    }
+    /// 글이 다 스미고, 답도 다 나왔고, 방울도 제 줄에 앉았다.
+    public var isSettled: Bool {
+        guard mind.letters == nil, mind.next == nil, mind.rows.isStill else { return false }
+        switch mind.saying {
+        case .nothing: return !mind.isBusy
+        case .shown: return mind.bubble?.isOpen != false
+        case .placing, .pouring, .closing, .taking: return false
+        }
+    }
     func text(of id: Int) -> String { words[id] ?? "" }
 
     // MARK: 자리
@@ -161,6 +200,7 @@ public final class WaterDirector {
     func place(home: CGPoint, radius: Double) {
         if unit != radius / Self.rest {
             unit = radius / Self.rest
+            fitSeats()
             place(stage: sheet)
             if field != .zero { place(field: field, writing) }
         }
@@ -194,6 +234,7 @@ public final class WaterDirector {
     }
     /// 줄에 앉은 방울의 반지름(포인트).
     var rowRadius: Double { mind.water.stage.rowRadius * unit }
+    private func fitSeats() { if let seatRadius, unit > 0 { mind.water.stage.rowRadius = seatRadius / unit } }
     private func point(_ place: CGPoint) -> Point { Point(place.x, place.y) / unit }
 
     // MARK: 한 장
@@ -210,7 +251,7 @@ public final class WaterDirector {
         publish()
     }
     private func publish() {
-        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.room.x * unit, height: $0.room.y * unit), ink: $0.ink) } ?? WaterBubble()
+        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.room.x * unit, height: $0.room.y * unit), ink: $0.ink, isLeaving: mind.isLeaving) } ?? WaterBubble()
         if bubble != now { bubble = now }
         if answer != mind.answer?.id { answer = mind.answer?.id }
         if seated != mind.rows.seated { seated = mind.rows.seated }
@@ -218,7 +259,7 @@ public final class WaterDirector {
         if isHolding != (mind.kept != nil) { isHolding = mind.kept != nil }
         if mind.letters != nil { flight = (flight ?? 0) + 1 } else if flight != nil { flight = nil }
         for item in mind.felt {
-            if touches { haptics.play(item) }
+            if touches > 0 { haptics.play(item, touches) }
             sounds.play(item, pan: pan(of: item))
         }
         mind.felt.removeAll(keepingCapacity: true)
@@ -239,6 +280,9 @@ public final class WaterDirector {
     var isStill: Bool { isCalm || (mind.presence == .gone && !mind.isWanted) }
     /// 가만히 숨만 쉰다.
     var isBreathing: Bool { mind.isHere && mind.water.isQuiet && mind.letters == nil && mind.bubble?.isOpen != false && mind.doing == nil }
+
+    var ripples: Ripples? { mind.water.ripples }
+    func watched(_ isWatched: Bool) { tilt.isOn = isWatched }
 
     func scene(size: CGSize, scale: Double, isDark: Bool, paper: SIMD3<Float>?) -> WaterScene {
         var scene = WaterScene(size: Point(size.width, size.height) / unit, pixels: scale * unit, isDark: isDark, paper: paper)
@@ -274,4 +318,6 @@ public struct WaterBubble: Equatable, Sendable {
     public var size = CGSize.zero
     /// 글의 진하기(0~1).
     public var ink = 0.0
+    /// 곧 거둔다.
+    public var isLeaving = false
 }

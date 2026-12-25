@@ -28,6 +28,9 @@ static RELEASE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// 시뮬레이터 하나를 콕 집어 끄고 지우는 것: 시험하는 기기이지 이 PC 나 원본이 아니다
+static ONE_SIM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^simctl (?:shutdown|erase|delete) [0-9A-Fa-f-]{36}$").unwrap());
+
 /// 글에 배포 말이 보이면, 그 말이 정말 도는 프로그램의 것인지 본다(커밋 글이나 찾는 말은 아니다).
 fn releases(sh: shell::Shell, cmd: &str) -> bool {
     if !RELEASE.is_match(cmd) {
@@ -39,6 +42,7 @@ fn releases(sh: shell::Shell, cmd: &str) -> bool {
     }
     res.progs.iter().any(|p| {
         if matches!(p.name.as_str(), "echo" | "printf" | "rg" | "grep" | "cat" | "less" | "write-output" | "select-string" | "findstr")
+            || ONE_SIM.is_match(&p.args.join(" ")) && p.name == "xcrun"
             || p.name == "git" && progs::git_args(&p.args).first().is_some_and(|a| a == "commit")
         {
             return false;

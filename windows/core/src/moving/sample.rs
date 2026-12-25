@@ -128,6 +128,12 @@ impl OldPlop {
             (job(4, "바닷가 숙소 찾기", "done"), json!({"parent": 3, "kind": "mission", "finished": DAY + 30.0})),
             (job(5, "값 견주기", "queued"), json!({"parent": 3, "kind": "mission", "after": "[4]"})),
             (job(6, "지운 줄의 일", "planning"), json!({})),
+            (
+                job(7, "주문 화면 고치기", "done"),
+                json!({"finished": DAY + 90.0, "result_text": "고쳤어요.\n올리기: 주문 화면을 사이트에 | 새 판을 넣고 첫 화면을 봐요"}),
+            ),
+            (job(8, "간판 사진 바꾸기", "done"), json!({"finished": DAY + 90.0, "result_text": "바꿨어요.\n올리기: 간판 사진 | 바로 올려요"})),
+            (job(9, "휴무일 넣기", "done"), json!({"finished": DAY + 90.0, "result_text": "넣었어요."})),
         ] {
             let mut row = row;
             row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -186,6 +192,10 @@ impl OldPlop {
             ("suggest_conf", json!({"on": true})),
             ("watch_controls", json!(["oven", "gone"])),
             ("execution:2", json!({"state": "retrying", "retry_at": now() + 60.0, "can_retry": true})),
+            ("ship_done:8", json!({"at": DAY + 90.0, "finished": DAY + 90.0, "outcome": "done"})),
+            ("phasestory:9", json!({"sig": "a", "plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "at": DAY + 95.0})),
+            ("phasestory:8", json!({"sig": "b", "plan": "", "steps": ["앞 차례의 말"], "at": DAY + 80.0})),
+            ("ship_quiet:9", json!({"what": "휴무일을 아이폰 앱에", "how": "", "at": DAY})),
             ("later:3", json!(["가까운 역도 적어 줘"])),
             ("usage:last", json!({"claude": 40})),
             ("dispatch_boot", json!(1)),
@@ -208,9 +218,11 @@ impl OldPlop {
                 "slack": {"type": "slack", "key": "slack-bot", "user": "U0000001", "off": true},
                 "bell": {"type": "command", "argv": ["bell"]},
             },
+            "access": {"mode": "enforce", "team": "bakery", "owners": ["baker@example.com"], "certs_file": ""},
             "job_kit": {"skip": ["maps"]}, "link": {"lan_port": 8791, "relay": "wss://relay.example"},
         });
         self.file("config.json", conf.to_string());
+        self.file("hosts.txt", "# 바깥에서 여는 이름\nplop.bakery.example\n");
         self.file("engines/local.json", r#"{"type": "openai", "base_url": "http://127.0.0.1:9/v1"}"#);
         self.file("keybox.json", r#"{"bread-ai": {"hosts": ["ai.example"]}}"#);
         self.file("secrets/push.p8", "-----BEGIN PRIVATE KEY-----");
@@ -232,13 +244,33 @@ impl OldPlop {
         self.packs();
     }
 
-    /// 붙인 것: 주소로 받은 꾸러미, 옛 plop 의 목록에서 받은 것, 내 스킬, 키가 든 MCP 서버, 살펴보다 만 것.
+    /// 붙인 것: 주소로 받은 꾸러미, 옛 plop 이 싣고 있던 것과 그 목록에서 받은 것, 무엇인지 모르는 것, 내 스킬, 키가 든 MCP 서버, 살펴보다 만 것.
     fn packs(&self) {
         self.file("bundle/maps/.claude-plugin/plugin.json", r#"{"name": "maps"}"#);
         self.file("bundle/maps/.plop-source.json", r#"{"received": true, "name": "maps", "about": "길 찾기"}"#);
         self.file("bundle/maps/skills/road/SKILL.md", "길을 찾는 법");
         self.file("bundle/browser/.claude-plugin/plugin.json", "{}");
         self.file("bundle/browser/.plop-source.json", r#"{"name": "browser"}"#);
+        self.file("bundle/odd/.claude-plugin/plugin.json", "{}");
+        self.file("bundle/odd-files/readme.txt", "플러그인이 아닌 폴더");
+        self.file("../bundle/plugins/docs/.claude-plugin/plugin.json", r#"{"name": "docs", "description": "문서 만드는 법"}"#);
+        self.file("../bundle/plugins/docs/hooks/hooks.json", "{}");
+        self.file("../bundle/hashes.json", r#"{"docs": {"sha256": "그때의 값"}}"#);
+        let item = |name: &str, more: Value| {
+            let mut it = json!({"name": name, "kind": "skills", "source": "https://git.example/a", "rule": name});
+            it.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            it
+        };
+        let list = json!([
+            item("docs", json!({"kind": "plugin"})),
+            item("browser", json!({"about": "화면 눌러 보기"})),
+            item("maps", json!({})),
+            item("not-here", json!({})),
+            item("speed", json!({"kind": "mcp", "server": {"command": "speed"}})),
+            item("clicker", json!({"kind": "mcp", "server": {"command": "x"}, "start_off": true})),
+            item("handing", json!({"user_only": true})),
+        ]);
+        self.file("../bundle/bundle.json", json!({"items": list}).to_string());
         self.file("bundle/mine/skills/반죽 재기/SKILL.md", "…");
         self.file("extend/mcp/notes.json", r#"{"received": true, "name": "notes", "server": {"command": "notes", "env": {"NOTES_KEY": "nk_0123456789"}}}"#);
         self.file("extend/staging/7/src/SKILL.md", "붙이기 전의 것");

@@ -23,7 +23,11 @@ final class Sounds {
     func play(_ item: Mind.Felt, pan: Double) {
         guard setting.volume > 0, let spots = spots[setting.pack.rawValue] else { return }
         let sound = voice.hear(item, at: CACurrentMediaTime()) { Double(spots[$0.rawValue]?.last ?? 6600) / Speaker.rate }
-        guard let sound, let places = spots[sound.name.rawValue] else { return }
+        if let sound { play(sound, pan: pan) }
+    }
+
+    func play(_ sound: Voice.Sound, pan: Double = 0) {
+        guard setting.volume > 0, let places = spots[setting.pack.rawValue]?[sound.name.rawValue] else { return }
         let step = steps[sound.name, default: 0] % (places.count / 2)
         steps[sound.name] = step + 1
         let part = places[2 * step]..<places[2 * step] + places[2 * step + 1], setting = setting
@@ -34,6 +38,34 @@ final class Sounds {
     private static func load() -> [String: [String: [Int]]] {
         guard let url = Bundle.module.url(forResource: "sounds", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: [String: [Int]]].self, from: data)) ?? [:]
+    }
+}
+
+/// 설정에서 소리를 골라 볼 때 들려주는 짧은 보기. 글이 떠나고 답이 퍼지는 두 소리다.
+public final class WaterSample {
+    private let sounds = Sounds()
+    private var next: Task<Void, Never>?
+
+    public init() {}
+
+    public func play(_ sound: WaterSound) {
+        sounds.setting = sound
+        sounds.play(.sent, pan: 0)
+        next?.cancel()
+        next = Task { [sounds] in
+            try? await Task.sleep(for: .milliseconds(420))
+            if !Task.isCancelled { sounds.play(.opened, pan: 0) }
+        }
+    }
+}
+
+/// 물방울 그림을 누를 때 나는 한 방울 소리.
+public enum WaterTap {
+    private static let sounds = Sounds()
+
+    public static func play(_ sound: WaterSound) {
+        sounds.setting = sound
+        sounds.play(Voice.Sound(name: .drip, cut: 0, decibels: 0))
     }
 }
 

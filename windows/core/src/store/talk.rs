@@ -1,5 +1,6 @@
 //! 대화 말풍선(talk 표).
 use super::*;
+use crate::result::dress::dress;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -94,6 +95,8 @@ impl Store {
     pub fn set_talk_quiet(&self, tid: i64, text: &str, done: bool, failed: bool, extra: Option<Value>) {
         let text = crate::voice::polish(text, done); // 말끝은 다 쓴 뒤에만 고친다
         let mut ev = json!({"id": tid, "text": text, "done": done, "failed": failed});
+        let asked = self.one("SELECT text FROM talk WHERE id<? AND role='me' ORDER BY id DESC LIMIT 1", [tid]);
+        dress(self, &mut ev, asked.as_ref().map_or("", |r| r.s("text")));
         match &extra {
             None => {
                 self.x("UPDATE talk SET text=?, done=?, failed=? WHERE id=?", (&text, done as i64, failed as i64, tid));
@@ -148,7 +151,23 @@ impl Store {
     pub fn talk_list(&self, n: i64) -> Vec<Value> {
         let mut rows = self.q("SELECT * FROM talk ORDER BY id DESC LIMIT ?", [n]);
         rows.reverse();
-        rows.iter().map(|r| self.talk_public(r)).collect()
+        self.talk_shown(&rows)
+    }
+
+    /// 이어진 말풍선들을 화면에 그릴 글로. plop 의 말은 바로 앞의 내 말에 맞춰 다듬는다.
+    fn talk_shown(&self, rows: &[Row]) -> Vec<Value> {
+        let mut asked = "";
+        let mut out = vec![];
+        for r in rows {
+            let mut d = self.talk_public(r);
+            if r.s("role") == "me" {
+                asked = r.s("text");
+            } else {
+                dress(self, &mut d, asked);
+            }
+            out.push(d);
+        }
+        out
     }
 
     /// 이 말보다 앞의 말 n 개와, 그 앞에 더 있나. 오래된 것부터 온다.
@@ -157,7 +176,7 @@ impl Store {
         let more = rows.len() as i64 > n;
         rows.truncate(n as usize);
         rows.reverse();
-        (rows.iter().map(|r| self.talk_public(r)).collect(), more)
+        (self.talk_shown(&rows), more)
     }
 
     pub fn talk_public(&self, r: &Row) -> Value {

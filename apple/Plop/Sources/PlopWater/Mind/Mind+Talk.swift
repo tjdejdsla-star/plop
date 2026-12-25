@@ -9,6 +9,8 @@ nonisolated extension Mind {
         var isPinned = false
         /// 아직 쓰이는 중이다. 다 쓰인 뒤부터 읽는 시간을 센다.
         var isGrowing = false
+        /// 다 읽을 만큼 보이는 시간.
+        var stay: Double { min(60, max(7, 2 + 0.15 * Double(letters))) }
     }
     enum Saying: Sendable, Equatable {
         case nothing
@@ -66,7 +68,7 @@ nonisolated extension Mind {
     }
 
     /// 하고 있는 일이 있고, 내 차례도 아니고, 글을 쓰고 있지도 않다.
-    private var isAtWork: Bool { !rows.wanted.isEmpty && !isAsking && water.ear.kind == nil && time - lastKey > 4 }
+    private var isAtWork: Bool { hasWork ?? !rows.wanted.isEmpty && !isAsking && water.ear.kind == nil && time - lastKey > 4 }
 
     /// 맡긴 말이 스민 뒤에도 답이 없으면 고리로, 일이 도는 동안은 꼬리물기로 돈다. 고민이 끝나고 일이 되면 돌던 그대로 이어진다.
     mutating func think() {
@@ -163,16 +165,25 @@ nonisolated extension Mind {
 
     private mutating func show(_ answer: Answer, _ read: Double) {
         bubble?.step()
+        guard !isRead else { return saying = .shown(answer, read: 0) }
         guard !answer.isPinned, !answer.isGrowing, bubble?.isOpen == true, time - lastKey > 1 else { return }
-        let long = min(60, max(7, 2 + 0.15 * Double(answer.letters))), now = read + Tuning.dt
+        let long = answer.stay, now = read + Tuning.dt
         saying = .shown(answer, read: now)
         // 거두기 조금 앞서 고개를 숙여 알린다.
-        if read < long - 0.35, now >= long - 0.35, !water.hasDropsOut { water.also(.nod(0.8, slow: 1)) }
+        if read < long - Self.warning, now >= long - Self.warning, !water.hasDropsOut { water.also(.nod(0.8, slow: 1)) }
         if now >= long { takeBack(isQuiet: true) }
     }
-    /// 만졌으면 읽는 시간을 처음부터 다시 센다.
-    mutating func readAgain() {
-        if case .shown(let answer, _) = saying { saying = .shown(answer, read: 0) }
+    /// 거두기 직전의 알림. 말풍선 아래의 한 줄이 먼저 옅어지고 가장자리가 일렁인다.
+    private static let warning = 0.35
+    var isLeaving: Bool {
+        guard case .shown(let answer, let read) = saying, !isRead, !answer.isPinned, !answer.isGrowing else { return false }
+        return read >= answer.stay - Self.warning
+    }
+    /// 보고 있지 않은 동안 흐른 시간. 거둘 때가 지난 말은 움직임 없이 거둔다: 돌아왔을 때 잠깐 보였다 사라지지 않게.
+    mutating func passed(_ seconds: Double) {
+        guard case .shown(let answer, let read) = saying, !isRead, !answer.isPinned, !answer.isGrowing else { return }
+        guard read + seconds >= answer.stay else { return saying = .shown(answer, read: read + seconds) }
+        (bubble, saying) = (nil, .nothing)
     }
 
     private mutating func receiveBubble(_ isQuiet: Bool) {

@@ -35,6 +35,9 @@ nonisolated extension Far {
         }
     }
 
+    /// 단추로 걸어 둔 다음 손짓.
+    enum Arm: Sendable { case right, double, drag }
+
     enum Mod: String, CaseIterable, Sendable {
         case command = "⌘", option = "⌥", control = "⌃", shift = "⇧"
 

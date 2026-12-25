@@ -25,6 +25,8 @@ public struct News: Readable, Identifiable {
     public var isUnread: Bool
     public var isMine: Bool
     public var isQuiet: Bool
+    /// 작을수록 급하다. 다섯은 적어 두기만 하는 것.
+    public var level: Int
     public var card: Card?
     /// 같은 소식을 접은 수와 그 앞의 것들.
     public var count: Int
@@ -44,6 +46,7 @@ public struct News: Readable, Identifiable {
         isUnread = json["unread"].on
         isMine = json["from"].text == "me"
         isQuiet = json["quiet"].on
+        level = json["level"].int ?? 4
         card = json["card"].one()
         count = json["n"].int ?? 1
         older = json["kids"].list.compactMap { kid in
@@ -153,6 +156,8 @@ public struct Todo: Readable, Identifiable {
     public var from: String?
     public var isDone: Bool
     public var isCheck: Bool
+    /// 시안 가운데 하나를 고르는 것. 내 차례의 카드에서 고른다.
+    public var isDraft: Bool
     public var at: Date?
     public var due: String?
     public var job: Int?
@@ -165,6 +170,7 @@ public struct Todo: Readable, Identifiable {
         from = json["from"].line
         isDone = json["done"].on
         isCheck = (json["kind"].text ?? "check") == "check"
+        isDraft = json["drafts"].on
         at = Date(day: json["day"].text, time: json["at"].text)
         due = json["due"].line
         job = json["job"].ref

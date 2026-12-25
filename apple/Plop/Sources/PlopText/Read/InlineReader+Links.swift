@@ -67,7 +67,7 @@ nonisolated extension InlineReader {
         }
         if inside.isEmpty || inside == target {
             nodes.removeLast(nodes.count - top.node - 1)
-            push(Address.short(target), sealed: true)
+            push(target, sealed: true)
         }
         nodes[nodes.count - 1].sealed = true
         links.append(Link(from: top.node, to: nodes.count, target: target))
@@ -118,7 +118,7 @@ nonisolated extension InlineReader {
         let text = b.text(i..<end)
         nodes.append(Node(range: out.count..<out.count, sealed: true))
         let from = nodes.count
-        push(Address.short(text), sealed: true)
+        push(text, sealed: true)
         links.append(Link(from: from, to: nodes.count, target: web == 4 ? "https://" + text : text))
         return end
     }
@@ -176,25 +176,5 @@ nonisolated extension InlineReader {
         push(text, sealed: true)
         links.append(Link(from: nodes.count - 1, to: nodes.count, target: "mailto:" + text))
         return end
-    }
-}
-
-/// 보이는 주소.
-nonisolated enum Address {
-    /// 앞의 https:// 와 끝의 / 를 떼고, 길면 사이트 이름과 끝만 남긴다.
-    static func short(_ whole: String) -> String {
-        var s = whole[...]
-        for head in ["https://", "http://", "mailto:", "www."] where s.hasPrefix(head) { s = s.dropFirst(head.count) }
-        if s.hasSuffix("/") { s = s.dropLast() }
-        guard !s.isEmpty else { return whole }
-        var text = String(s)
-        if text.contains("%"), let plain = text.removingPercentEncoding, !plain.contains(where: \.isNewline) { text = plain }
-        guard text.count > 48, let slash = text.firstIndex(of: "/") else { return text }
-        let site = text[..<slash]
-        let path = text[slash...].prefix { $0 != "?" && $0 != "#" }
-        let last = path.split(separator: "/").last.map(String.init) ?? ""
-        guard !last.isEmpty else { return site + "/…" }
-        let tail = last.count > 28 ? last.prefix(27) + "…" : last[...]
-        return path.count(where: { $0 == "/" }) > 1 ? "\(site)/…/\(tail)" : "\(site)/\(tail)"
     }
 }

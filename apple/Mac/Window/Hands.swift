@@ -27,16 +27,19 @@ struct Hands {
         case .reopen: studio.tabs.canReopen && !studio.isSolo
         case .nextTab, .lastTab: studio.tabs.all.count > 1
         case .nextTurn: plop.work.count > 0
+        // 작업실 목록에서는 같은 글쇠로 미리보기를 넘긴다
+        case .above, .below: studio.scene.main != .bench
         case .stop: canStop
-        case .changes, .terminal: studio.aside.latest?.thread == studio.thread && studio.thread != nil
+        case .changes, .terminal: subject != nil && studio.aside.latest?.thread == subject
         case .apart, .pin, .unread, .mute, .folder, .archive, .delete: studio.thread != nil
         default: true
         }
     }
 
-    var canFlipList: Bool { studio.scene.list != nil && !(studio.scene.main == nil && !studio.canGoBack) }
-    var canFlipAside: Bool { studio.thread != nil || !studio.aside.look(nil).stack.isEmpty }
-
+    var canFlipList: Bool { studio.scene.list != nil && studio.isAtDesk }
+    var canFlipAside: Bool { subject != nil || !studio.aside.look(nil).stack.isEmpty }
+    /// 살펴보기가 보여 주는 스레드.
+    private var subject: Int? { plop.flatMap(studio.subject) }
 
     private var row: Bench? { studio.thread.flatMap { id in plop?.threads.bench.value?.first { $0.id == id } } }
     private var isMuted: Bool { studio.thread.map { plop?.settings.notice?.mutedThreads.contains($0) ?? false } ?? false }
@@ -70,11 +73,18 @@ struct Hands {
         case .refresh: plop?.wake(isNewPath: true)
         case .back: studio.back()
         case .forward: studio.forward()
-        case .find: studio.isFinding = true
+        case .find: studio.over = .find
+        case .settings: studio.go(.settings(nil))
+        case .help: studio.go(.help)
+        case .keys: studio.go(.settings(.about, at: "/keys"))
+        case .projects: studio.go(.projects)
+        case .record: studio.openTalk()
+        case .bench: studio.openAll()
+        case .all, .findThread: findThread(deed == .all)
         case .nextTurn: nextTurn()
         case .nextTab: tab(1)
         case .lastTab: tab(-1)
-        default: if let menu = deed.menu { studio.pick(menu) } else if let plop { thread(deed, plop) }
+        default: if let menu = deed.menu { studio.pick(menu, room: plop.flatMap(studio.project)) } else if let plop { thread(deed, plop) }
         }
     }
 
@@ -111,36 +121,56 @@ struct Hands {
     var canStop: Bool { studio.thread.map { plop?.threads.open($0).canStop == true } ?? (isHome && plop?.home.answering != nil) }
     private var isHome: Bool { studio.scene.main == .home }
 
-    /// 프로젝트의 방을 보고 있으면 그 프로젝트의 새 스레드로.
+    /// 스레드와 방이면 그 프로젝트의 새 스레드, 메모면 새 메모, 그 밖에는 홈의 쓰는 칸.
     private func newThread() {
-        if case .room(let name) = studio.scene.main { studio.go(.newThread(project: name)) } else { studio.go(.newThread()) }
+        if studio.isAtDesk { return studio.start(in: plop.flatMap(studio.project)) }
+        studio.over = nil
+        if studio.scene.menu == .memos {
+            plop?.pens[.memo(0)].isTyping = true
+        } else {
+            studio.pick(.home)
+            plop?.pens[.home].isTyping = true
+        }
     }
 
+    /// 모든 스레드의 화면이면 그 찾는 칸에 커서를, 아니면 찾기 창을. isOpening 이면 그 화면부터 연다.
+    private func findThread(_ isOpening: Bool) {
+        if isOpening { studio.openAll() }
+        guard studio.scene.main == .bench, studio.over == nil else { return studio.over = .find }
+        plop?.threads.board.wantsFind = true
+    }
+
+    // MARK: esc
+
+    /// 펴 둔 것을 하나씩 거둔다: 좁은 창에서 편 목록, 대화에 집중, 살펴보기 위에 연 것. 거둘 것이 없으면 하던 일을 멈춘다.
+    func retreat() {
+        if studio.isListFirst {
+            studio.flipList()
+        } else if studio.isQuiet {
+            studio.flipQuiet()
+        } else if isDeep {
+            studio.aside.back(studio.thread ?? subject)
+        } else {
+            stop()
+        }
+    }
+
+    var canRetreat: Bool { studio.isListFirst || studio.isQuiet || isDeep || canStop }
+    private var isDeep: Bool { Fit(studio).hasSide && !studio.aside.look(studio.thread ?? subject).stack.isEmpty }
+
     private func look(_ part: Aside.Part) {
-        guard let id = studio.thread else { return }
+        guard let id = subject else { return }
         studio.aside.pick(part, id)
+        if !Fit(studio).hasSide { studio.flipAside() }
         studio.keep()
     }
 
     private func closeTab() {
-        if let id = studio.thread, !studio.isSolo { studio.close(tab: id) } else { NSApp.keyWindow?.performClose(nil) }
+        if let id = studio.thread, !studio.isSolo { studio.close(tab: id, room: plop.flatMap(studio.project)) } else { NSApp.keyWindow?.performClose(nil) }
     }
 
-    /// 목록을 접고 편다. 좁아서 숨은 것이면 목록과 하던 일을 오간다.
-    func list() { studio.flipList(isTight: Fit(studio, side: false).isTight) }
-
-    func aside() {
-        guard let id = studio.thread else { return studio.aside.close(nil) }
-        let aside = studio.aside
-        if aside.isShown(id, isWide: studio.width >= Fit.wide) {
-            aside.close(id)
-        } else {
-            // 아직 결과가 없는 스레드에서 볼 것은 파일이다
-            let isEmpty = aside.latest?.thread != id && plop?.threads.open(id).isLoading == false
-            aside.pick(isEmpty ? .files : .preview, id)
-        }
-        studio.keep()
-    }
+    func list() { studio.flipList() }
+    func aside() { studio.flipAside() }
 
     /// 답할 것이 있는 다음 스레드. 스레드가 없는 것만 남았으면 내 차례로 간다.
     private func nextTurn() {
@@ -151,7 +181,7 @@ struct Hands {
     }
 
     private func step(_ by: Int, _ plop: Plop) {
-        if let id = plop.threads.board.step(from: studio.thread, by: by) { studio.go(.thread(id)) }
+        if let id = studio.beside(by, plop) { studio.go(.thread(id)) }
     }
 
     private func tab(_ by: Int) {
@@ -162,5 +192,5 @@ struct Hands {
     }
 
     /// 탭 줄에 보이는 것들.
-    var shown: [TabFace] { plop.map { TabFace.all(studio.tabs.all, $0.threads.bench.value, now: studio.thread, $0) } ?? [] }
+    var shown: [TabFace] { plop.map { TabFace.all(studio, $0) } ?? [] }
 }

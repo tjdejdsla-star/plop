@@ -194,3 +194,23 @@ fn a_pass_is_used_once() {
     assert!(memory::pass_take(&b.app.store, "Bash", "{}"));
     assert!(!memory::pass_take(&b.app.store, "Bash", "{}"));
 }
+
+#[test]
+fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
+    let b = bench(json!({"perm_level": "auto", "perm_engines": {"codex": "basic"}}));
+    let ask = |engine: &str, tool: &str, input: Value| {
+        let call = Call { job: None, tool, input: &input };
+        judge::elsewhere(&b.app, &call, "Claude 세션 · 가게".into(), engine, "C:/work/shop", b.conf.clone(), windows()).map(|d| d.verdict)
+    };
+    let run = |engine: &str, cmd: &str| ask(engine, "PowerShell", json!({"command": cmd}));
+    assert_eq!(run("claude", "Get-ChildItem"), Some(Verdict::Allow));
+    assert!(matches!(run("claude", "Get-Content .env"), Some(Verdict::Deny(_))), "비밀 파일");
+    // 사람이 정할 것은 그 AI 의 창에 맡긴다
+    assert_eq!(run("codex", "npm install left-pad"), None, "AI 마다 정해 둔 단계");
+    assert_eq!(run("claude", "taskkill /IM claude.exe /F"), None);
+    assert_eq!(ask("claude", "AskUserQuestion", json!({"questions": []})), None);
+    let rows = b.app.store.q("SELECT status, frm, note FROM asks ORDER BY id", []);
+    let said: Vec<&str> = rows.iter().map(|a| a.s("status")).collect();
+    assert_eq!(said, ["allowed", "denied", "passed", "passed"]);
+    assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", "Mac 에서 직접 묻기: Claude·plop·바깥 연결 끄기"));
+}

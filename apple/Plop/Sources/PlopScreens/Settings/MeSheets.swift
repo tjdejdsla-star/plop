@@ -3,33 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 기억을 한 장의 글로 고치는 자리들: 나, 그리고 프로젝트마다.
-struct SheetPart: View {
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
-
-    var body: some View {
-        SettingLoaded(plop.settings.sheets) { sheets in
-            SettingGroup {
-                ForEach(sheets.filter(\.isMe)) { row($0, title: say("나에 대한 기억"), .person) }
-            }
-            let projects = sheets.filter { !$0.isMe }
-            if !projects.isEmpty {
-                SettingGroup(say("프로젝트마다"), hint: say("그 프로젝트의 일을 할 때만 AI 에게 알려요.")) {
-                    ForEach(projects) { row($0, title: $0.title, .folder) }
-                }
-            }
-        }
-    }
-
-    private func row(_ sheet: Sheet, title: String, _ icon: Icon) -> some View {
-        Row(
-            title, icon, sub: sheet.updated.map { say("\(Moment.ago($0)) 고침") }, note: sheet.count > 0 ? say("\(sheet.count)가지") : nil, opens: true,
-            action: { go(.settings(.me, at: "sheet.\(sheet.id)")) })
-    }
-}
-
-/// 기억 한 장. 글을 고치고 남긴다.
+/// 기억 한 장. 글을 고치고 남긴다. 남기지 않고 나가면 버린다.
 struct SheetPage: View {
     let id: String
     @Environment(Plop.self) private var plop
@@ -37,48 +11,85 @@ struct SheetPage: View {
     @State private var isSaving = false
     /// 고치기 시작한 판. 다른 데서 먼저 고쳤는지는 이것으로 안다.
     @State private var base: Sheet?
+    @State private var isOlder = false
+    @State private var skipped = 0
 
     var body: some View {
         let shelf = plop.settings.sheet(id)
-        Leaf(title(shelf.value)) {
-            Loaded(shelf) { sheet in editor(sheet) }
+        SettingPage(title(shelf.value), lead: shelf.value.map(lead)) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let hint = shelf.value?.hint { note(hint) }
+                if skipped > 0 { note(say("비밀처럼 보이는 줄 \(skipped)개는 빼고 저장했어요")).transition(.opacity) }
+                if isOlder { older.transition(.opacity) }
+                Loaded(shelf) { editor($0) }
+            }
+            .padding(.top, 12)
+            .animation(Move.small, value: isOlder)
+            .animation(Move.small, value: skipped)
         } tail: {
-            if isChanged(shelf.value) { BarButton(.check, say("저장"), action: save).disabled(isSaving) }
+            Button(action: save) {
+                Text(isSaving ? say("저장 중") : say("저장")).type(.row, isChanged(shelf.value) ? .semibold : .medium)
+                    .foregroundStyle(isChanged(shelf.value) ? Tone.strong : Tone.trace)
+                    .padding(.horizontal, 10).frame(minHeight: Extent.touch).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isChanged(shelf.value) || isSaving)
         }
     }
 
-    private func title(_ sheet: Sheet?) -> String { sheet.map { $0.isMe ? say("나에 대한 기억") : $0.title } ?? "" }
+    private func note(_ words: String) -> some View {
+        Text(words).lineSpacing(2).type(.sub).foregroundStyle(Tone.faint).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var older: some View {
+        HStack(spacing: Space.medium) {
+            Text(say("다른 곳에서 먼저 바뀌었어요")).type(.value, .medium).foregroundStyle(Tone.muted)
+            Spacer(minLength: 4)
+            Button {
+                (text, base, isOlder) = (nil, nil, false)
+                plop.settings.sheet(id).refresh()
+            } label: {
+                Text(say("다시 불러오기")).type(.value, .semibold).foregroundStyle(Tone.strong)
+                    .frame(minHeight: Extent.touch).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func title(_ sheet: Sheet?) -> String { sheet.map { $0.isMe ? say("나") : $0.title } ?? (id == "me" ? say("나") : say("기억")) }
+    private func lead(_ sheet: Sheet) -> String {
+        sheet.updated.map { say("\(Moment.date($0)) \(Moment.clock($0)) 고침") } ?? say("아직 고친 적 없어요")
+    }
     private func isChanged(_ sheet: Sheet?) -> Bool { text.map { $0 != (base ?? sheet)?.text } ?? false }
 
     private func editor(_ sheet: Sheet) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.medium) {
-                Hint(say("한 줄에 하나씩 적어요. ## 뒤의 말은 갈래의 이름이에요. 지운 줄은 잊어요.")).padding(.horizontal, Space.card)
-                Card {
-                    Editor(
-                        Binding { text ?? sheet.text ?? "" } set: {
-                            if base == nil { base = sheet }
-                            text = $0
-                        }, say("여기에 적어요"), lines: 12...200)
-                }
-            }
-            .frame(maxWidth: Extent.reading)
-            .padding(.horizontal, Space.side)
-            .padding(.vertical, Space.medium)
-            .frame(maxWidth: .infinity)
-        }
-        .livelyScroll()
+        TextField(
+            "", text: Binding { text ?? sheet.text ?? "" } set: {
+                if base == nil { base = sheet }
+                text = $0
+            }, axis: .vertical
+        )
+        .textFieldStyle(.plain)
+        .lineSpacing(7).type(.value).foregroundStyle(Tone.strong)
+        .lineLimit(14...)
+        .autocorrectionDisabled()
+        .padding(.horizontal, pick(14, 18)).padding(.vertical, 14)
+        .background(Tone.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Tone.line, lineWidth: 1) }
+        .accessibilityLabel(say("기억 글"))
     }
 
     private func save() {
         guard let text, let base = base ?? plop.settings.sheet(id).value else { return }
         isSaving = true
         Task {
-            if let new = await plop.write(sheet: base, text) {
-                plop.settings.sheet(id).refresh()
-                (self.text, self.base) = (nil, new)
+            defer { isSaving = false }
+            do throws(Fault) {
+                skipped = try await plop.revise(sheet: base, text).skipped
+                (self.text, self.base, isOlder) = (nil, nil, false)
+            } catch {
+                if case .refused(409, _) = error { isOlder = true } else { plop.tell(error == .away ? error.line : say("지금은 저장하지 못했어요"), .fault) }
             }
-            isSaving = false
         }
     }
 }

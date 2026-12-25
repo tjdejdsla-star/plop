@@ -113,8 +113,9 @@ public struct Memo: Readable, Identifiable {
         self.id = id
         kind = json["kind"].text.flatMap(Kind.init) ?? .web
         state = json["state"].text.flatMap(State.init) ?? .kept
-        title = json["title"].line ?? json["raw_notes"].line ?? json["url"].text ?? say("메모")
-        line = json["line"].line ?? json["gist"].line
+        let site = json["url"].text.flatMap(Web.init)?.url.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+        title = json["title"].line ?? site ?? json["say"].line.map { String($0.prefix(40)) } ?? json["raw_notes"].line ?? say("메모")
+        line = json["line"].line
         gist = json["gist"].line
         summary = json["summary"].text.flatMap(Plain.text)
         source = json["source"].line ?? json["kind_label"].line
