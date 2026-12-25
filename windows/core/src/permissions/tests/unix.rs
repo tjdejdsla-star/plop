@@ -66,6 +66,7 @@ fn changes_have_a_kind() {
             ("test -v 'a[$(rm -rf build)]'", Delete),
             ("eval \"$X\"", Unclear),
             ("bash -c \"$CMD\"", Unclear),
+            ("C='/Applications/A.app/Contents/MacOS/A /bin/rm -rf ~/x'; $C", Unclear),
             ("npm run build", Command),
             ("curl -s localhost:8787/status.txt", ReadOut),
             ("for f in *.md; do head -1 \"$f\"; done", ReadOut),

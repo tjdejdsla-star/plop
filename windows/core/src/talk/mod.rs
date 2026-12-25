@@ -7,6 +7,7 @@
 //!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
 //!   held        답할 AI 가 없을 때 온 말을 두었다가 풀리면 차례로 묻는다
 //!   heard       인터넷에 내보내도 되는 낱말(사람이 말했거나 방금 찾은 것)
+//!   draw        그려 달라는 그림을 그 자리에서 한 장 그린다
 //!   drop        설명 없이 던진 주소와 파일에 붙이는 안내
 //!   offer       답만 한 말에 맡아서 해 둘 일이 남았으면 '일로 맡기기'를 권한다
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
@@ -19,6 +20,7 @@ mod amend;
 pub mod attach;
 mod capture;
 mod doing;
+mod draw;
 mod drop;
 pub mod hand;
 mod heard;

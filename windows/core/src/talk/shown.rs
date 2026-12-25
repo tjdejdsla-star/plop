@@ -1,13 +1,14 @@
 //! 답 아래에 띄울 것(server/mediaout.py, server/worker.py 의 _fetch·_find_mac).
 //! 대화 AI 가 `[보여주기] …` 로 적은 파일과 사진을 이 PC 에서 찾아 답에 붙인다. 못 찾거나 못 하는 것은 그렇다고 말한다.
 use super::heard::Seen;
-use super::marks;
+use super::{draw, marks};
 use crate::prelude::*;
 use crate::reading::{net::Web, photos};
 use crate::result::files;
 use crate::rich;
 use crate::threads::find;
 use regex::Regex;
+use std::path::Path;
 use std::sync::LazyLock;
 
 /// 답 하나에 띄우는 파일 수
@@ -22,7 +23,7 @@ static WEB: LazyLock<Regex> =
 static NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:없음|없어요|없습니다|해당 없음|-)?\s*\.?$").expect("고정 정규식"));
 
 /// 사진을 보인다고 말하는 한 문장("네 곳의 사진이에요.")
-static SHOWS: LazyLock<Regex> =
+pub(super) static SHOWS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[^\n]{0,60}(?:이에요|예요|찾았어요|보여\s*드릴게요|준비했어요|띄웠어요)[.! ]*$").expect("고정 정규식"));
 
 /// 답 하나에 딸린 것.
@@ -41,7 +42,7 @@ pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, 
     let (mut names, mut unsaid, mut most): (Vec<String>, _, usize) = (vec![], None, 1);
     let rich = rich::enrich(web, &ans, &|name, found| if found { seen.found(name) } else { seen.subject(s, said, name) });
     let carded = rich::names(&ans);
-    for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l)) {
+    for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l) && draw::read(l).is_none()) {
         if let Some(c) = WEB.captures(&line) {
             if carded.iter().any(|n| *n == c[1]) {
                 continue; // 카드에 이미 나온 이름
@@ -94,8 +95,13 @@ pub(super) fn beneath(s: &Store, reply: i64) -> Option<String> {
     static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(https?://[^)]*\)").expect("고정 정규식"));
     let row = s.one("SELECT text, extra FROM talk WHERE id=?", [reply])?;
     let extra = row.json("extra");
-    let names = extra["media"].as_array()?.iter().map(|m| [&m["caption"], &m["name"]].into_iter().map(st).find(|n| !n.is_empty()).unwrap_or(""));
-    let names = names.collect::<Vec<_>>().join(", ");
+    let name = |m: &Value| {
+        let name = [&m["caption"], &m["name"]].into_iter().map(st).find(|n| !n.is_empty()).unwrap_or("");
+        // 어디 두었냐고 묻거나 다른 일에 쓰라고 하기도 한다
+        let drawn = truthy(&m["drawn"]).then_some(&m["url"]).and_then(|u| find::behind(st(u)));
+        drawn.map_or(name.into(), |p| format!("{name} (plop 이 그린 그림, 파일은 {})", p.display()))
+    };
+    let names = extra["media"].as_array()?.iter().map(name).collect::<Vec<_>>().join(", ");
     let end = tail(&one_line(&LINK.replace_all(row.s("text"), "")), 240);
     Some(format!("[바로 앞 답 아래에 plop 이 붙인 것]\n- {names}\n- 화면에 보인 글의 끝: {end}\n\n"))
 }
@@ -106,6 +112,9 @@ pub(super) fn carry_over(s: &Store) {
         let (mut extra, mut out) = (r.json("extra"), Shown::default());
         for f in extra["media_files"].as_array().into_iter().flatten() {
             out.file(&format!("{} | {}", st(&f["path"]), st(&f["caption"])));
+            if let Some(m) = out.media.last_mut().filter(|_| truthy(&f["drawn"])) {
+                m["drawn"] = f["drawn"].clone(); // 이어 말하면 이 그림을 고친다
+            }
         }
         if let Some(m) = extra.as_object_mut().filter(|_| !out.media.is_empty()) {
             m.shift_remove("media_files");
@@ -115,25 +124,31 @@ pub(super) fn carry_over(s: &Store) {
     }
 }
 
+/// 파일 하나를 답 아래에 띄우는 꼴로. 보여 주면 안 되는 파일이면 None.
+pub(super) fn item(path: &Path, caption: &str) -> Option<Value> {
+    let f = find::one(path)?;
+    // 글과 웹 문서는 눌러서 여는 파일로 놓는다
+    let kind = Some(st(&f["kind"])).filter(|k| !["text", "html"].contains(k)).unwrap_or("file");
+    let mut item = json!({"kind": kind, "url": f["url"], "name": f["name"]});
+    let thumb = if kind == "file" { Value::Null } else { f["thumb"].clone() };
+    for (key, v) in [("thumb", thumb), ("preview", f["preview"].clone()), ("play_url", f["play_url"].clone()), ("caption", json!(head(&one_line(caption), 60)))]
+    {
+        if truthy(&v) {
+            item[key] = v;
+        }
+    }
+    Some(item)
+}
+
 impl Shown {
     /// "자리 | 설명" 한 줄을 붙인다. 그 자리에 없거나 보여 주면 안 되는 파일이면 그 이름을 준다.
     fn file(&mut self, line: &str) -> Option<String> {
         let (place, caption) = line.split_once('|').unwrap_or((line, ""));
         let place = files::unwrap(place);
-        let Some(f) = files::find(&place).and_then(|p| find::one(&p)) else {
+        let Some(item) = files::find(&place).and_then(|p| item(&p, caption)) else {
             let name = place.rsplit(['/', '\\']).next().unwrap_or(&place);
             return Some(name.rsplit_once('.').map_or(name, |n| n.0).to_string());
         };
-        // 글과 웹 문서는 눌러서 여는 파일로 놓는다
-        let kind = Some(st(&f["kind"])).filter(|k| !["text", "html"].contains(k)).unwrap_or("file");
-        let mut item = json!({"kind": kind, "url": f["url"], "name": f["name"]});
-        let caption = head(&one_line(caption), 60);
-        let thumb = if kind == "file" { Value::Null } else { f["thumb"].clone() };
-        for (key, v) in [("thumb", thumb), ("preview", f["preview"].clone()), ("play_url", f["play_url"].clone()), ("caption", json!(caption))] {
-            if truthy(&v) {
-                item[key] = v;
-            }
-        }
         if self.media.len() < MOST && !self.media.iter().any(|m| m["url"] == item["url"]) {
             self.media.push(item);
         }

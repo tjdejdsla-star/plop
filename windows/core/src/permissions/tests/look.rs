@@ -82,6 +82,7 @@ fn words_that_are_only_seen_pass() {
         "grep -rn plop-keyhelper . ; git log --oneline -- plop-keyhelper",
         "curl -s -X POST http://127.0.0.1:60751$p -d a=1",
         "python3 -m http.server 8123 & sp=$!; sleep 1; curl -s 127.0.0.1:8123; kill $sp; cp a.txt b.txt",
+        "C=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\"\n\"$C\" --headless a.html & P=$!; (sleep 9; kill $P) & wait $P",
         "python3 - <<'E'\nimport os, subprocess\np = subprocess.Popen(['sleep', '9'])\nprint('claude')\nos.kill(p.pid, 15)\nE",
         "python3 -c \"import subprocess; subprocess.run(['pkill', '-f', 'myserver']); print('plop')\"",
     ]);

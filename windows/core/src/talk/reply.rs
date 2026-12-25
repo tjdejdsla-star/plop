@@ -1,5 +1,6 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::doing::{self, Doing};
+use super::draw;
 use super::heard::{self, Seen};
 use super::marks;
 use super::session::{self, Desk, Session};
@@ -116,7 +117,7 @@ pub(super) fn ready(app: &A) {
     let seat = |uses: &str| order_by(app, &Turn::default(), uses.into()).into_iter().find(|s| engines::resting(app, s.ai.name()).is_none());
     let looks = if engines::warm_seats() > 2 { seat("web") } else { None };
     for s in [seat(""), looks].into_iter().flatten() {
-        s.ai.ready(app, &blank(&s, ""));
+        s.ai.ready(app, &blank(app, &s, ""));
     }
 }
 
@@ -328,6 +329,9 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
         doing::tell(app, t.reply, what, say);
     }
     let (mut ans, mut extra) = shown::dress(s, &Web::default(), &app.of::<Seen>(), said, whole, ans);
+    if let Some(wish) = marks::shows(whole).iter().find_map(|l| draw::read(l)) {
+        ans = draw::run(app, t, &wish, ans, &mut extra);
+    }
     // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
     if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
         if ans.is_empty() {
@@ -343,7 +347,7 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
 }
 
 /// 누구에게나 같은 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다.
-fn blank(seat: &Seat, text: &str) -> Req {
+fn blank(app: &A, seat: &Seat, text: &str) -> Req {
     // 가벼운 모델에게는 답하기 전에 챙길 것을 더 일러 준다. 가운데 모델은 스스로 넉넉히 찾아서, 더 찾으라고 하면 답만 늦어진다
     let light = prompts::read("talk_light.md");
     let aid = match Ai::of(&seat.ai).help(&seat.model) {
@@ -352,7 +356,7 @@ fn blank(seat: &Seat, text: &str) -> Req {
         _ => &light,
     };
     Req {
-        system: (prompts::read("talk.md") + aid).replace("{status}", session::STATUS_AT),
+        system: (prompts::read("talk.md") + &draw::aid(app) + aid).replace("{status}", session::STATUS_AT),
         model: seat.model.clone(),
         effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         tools: Tools::Read,
@@ -396,7 +400,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));
     }
     let c = conf::get();
-    let all = blank(seat, &format!("{note}[받은 말]\n{}", t.text));
+    let all = blank(app, seat, &format!("{note}[받은 말]\n{}", t.text));
     Req {
         resume,
         allow: link.filter(|l| l.opens(seat.ai.name())).map(|l| l.tools.clone()).unwrap_or_default(),

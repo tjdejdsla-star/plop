@@ -105,6 +105,11 @@ fn resolve(ticket: &str) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8(raw).ok()?)).filter(|p| p.is_file() && allowed(p))
 }
 
+/// 화면에 준 주소(/found/표)가 가리키는 파일.
+pub fn behind(url: &str) -> Option<PathBuf> {
+    resolve(url.strip_prefix("/found/")?)
+}
+
 fn found(rq: &Rq) -> Result<Found, Bad> {
     let Some(path) = resolve(rq.s(0)) else { return bad(404, "그 파일은 이제 열 수 없어요.") };
     let (kind, ctype) = kind_of(&path).unwrap_or(match ext(&path).as_str() {

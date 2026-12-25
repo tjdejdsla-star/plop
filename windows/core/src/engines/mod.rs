@@ -52,7 +52,7 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use fault::limit_notice;
+pub use fault::{classify, limit_notice, reset_in};
 pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use menu::own;
 pub use resume::resume;
@@ -389,6 +389,14 @@ pub trait Engine: Send + Sync {
     }
     /// 곧 이런 물음이 온다: 켜지기를 기다리지 않게 미리 켜 둔다. 켜 둘 수 없는 AI 는 하지 않는다.
     fn ready(&self, _app: &A, _req: &Req) {}
+    /// 대화에서 그림 한 장을 그릴 수 있나(구독 안에서만).
+    fn draws(&self) -> bool {
+        false
+    }
+    /// 한 장을 그린다 → AI 가 만든 그림 파일, 못 그렸으면 그 AI 의 오류 글.
+    fn draw(&self, _look: &str, _model: &str, _limit: Duration, _stop: &Stop) -> Result<PathBuf, String> {
+        Err(String::new())
+    }
     /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;
 }

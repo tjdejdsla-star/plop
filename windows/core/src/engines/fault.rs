@@ -34,7 +34,7 @@ static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
 });
 /// Gemini 는 시작하지 못한 까닭도 답 자리에 적고 정상으로 끝낸다: "⚠ failed to construct executor: …"
 static NOT_BEGUN: LazyLock<Regex> = LazyLock::new(|| words(r"^⚠\s*(?:error|failed to|could not|cannot|unable to)\b"));
-static RESET: LazyLock<Regex> = LazyLock::new(|| words(r"(?:resets?|try again|retry|available)(?: again)? in ((?:\s*\d+\s*[a-z]+,?(?: and)?)+)"));
+static RESET: LazyLock<Regex> = LazyLock::new(|| words(r"(?:resets?|try again|retry|available)(?: again)? (?:in|after) ((?:\s*\d+\s*[a-z]+,?(?: and)?)+)"));
 static SPAN: LazyLock<Regex> = LazyLock::new(|| words(r"(\d+)\s*([a-z]+)"));
 static SUMMARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*요약\s*[:：]").unwrap());
 
@@ -181,6 +181,7 @@ mod tests {
     fn the_wait_is_read_from_the_notice() {
         assert_eq!(reset_in("Resets in 1h13m29s"), Some(4409.0));
         assert_eq!(reset_in("try again in 5 minutes and 10 seconds."), Some(310.0));
+        assert_eq!(reset_in("Your quota will reset after 87h32m6s."), Some(315126.0));
         assert_eq!(reset_in("available in 3 bananas"), None);
         assert_eq!(reset_in("resets 10:20am"), None);
     }
