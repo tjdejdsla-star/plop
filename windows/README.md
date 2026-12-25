@@ -136,6 +136,19 @@ swiftc -O -suppress-warnings places/main.swift -o target/release/plop-places   #
 in it. The names of the places go to Apple; the photos are looked at on the Mac. Without it the cards have photos and links
 that open the place in a map.
 
+## The progress shown on a locked iPhone
+
+Ordinary notifications go through the relay, sealed. The progress in the Dynamic Island (a Live Activity) cannot be sealed,
+and Apple takes it only from the publisher of the app. If you build and sign the iPhone app yourself, put your key at
+`secrets/AuthKey_<id>.p8` in the data folder and say `"apns": {"team_id": "…", "topic": "<bundle id>"}` in `config.json`;
+`core/src/push/live.rs` then sends straight to Apple. Without a key the app takes the progress down when it goes to the
+background.
+
+## Putting in a new build
+
+`POST /worker {"action":"restart"}` (macOS and Linux): nothing new begins, the running jobs and answers are finished, and
+then the program starts over in the same process.
+
 ## Test
 
 ```sh
