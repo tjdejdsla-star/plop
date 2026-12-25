@@ -23,22 +23,21 @@ export async function run(t) {
   await stopping(t);
 }
 
-/// 하는 중인 일의 카드를 펴서 그 일의 창을 연다.
+/// 하는 중인 일의 카드에서 그 일의 창을 연다. 누를 단추가 따로 있는 카드는 자세히 보기가 접혀 있다.
 async function openJob(t, id) {
   await openTalk(t, NAME, id);
-  if (await t.attr(FOLD, 'aria-expanded') !== 'true') await t.press(FOLD);
+  await t.sees(STEP);
+  if (await t.count(FOLD) && await t.attr(FOLD, 'aria-expanded') !== 'true') await t.press(FOLD);
   await t.press(JOB);
   await t.sees('#shB >> text=표 만들기');
 }
 
 async function running(t) {
-  await t.check('하는 중인 일의 카드: 누르면 단계가 펼쳐지고, 다시 누르면 접힘', async () => {
+  await t.check('하는 중인 일의 카드: 단계가 표로 다 보이고, 지금 하는 단계만 밝음', async () => {
     await openTalk(t, NAME);
-    await t.press(FOLD);
     for (const name of PLAN) await t.sees(`${STEP} li >> text=${name}`);
     await t.same(() => t.text(STEP + ' li[aria-current=step] b'), '표 만들기', '지금 하는 단계가 달라요');
-    await t.press(FOLD);
-    await t.gone(STEP + ' li');
+    await t.same(() => t.count(STEP + ' li.off'), 1, '아직 하지 않은 단계가 흐리지 않아요');
   });
   await t.check('하는 중인 일의 자세히 보기: 단계마다 어디까지 했는지 창에 나오고, 닫으면 대화로 돌아옴', async () => {
     await openJob(t);
