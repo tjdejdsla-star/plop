@@ -3,6 +3,8 @@
 **달라진 점**
 - Super 로 맡긴 일은 하는 동안 묻지 않고, 다 한 뒤 카드 한 장으로 한 번만 여쭤요. 거기서 허락한 것만 해요.
 - Super 로 맡긴 일은 로그인해 둔 Chrome 도 직접 다뤄요. Chrome 에 Claude 확장이 있고 Claude Code 가 2.1.295 이상이면 돼요. 결제, 주문, 제출, 보내기, 지우기는 누르지 않고 내가 할 일로 남겨요.
+- 터미널에서 직접 켠 Claude Code 와 Codex 의 권한 물음에도 plop 이 정해 둔 권한대로 대신 답해요. 설정 › 권한에서 켜요. 사람이 정할 것은 그 터미널에 그대로 남아요.
+- 설정을 자주 쓰는 차례로 다시 묶었어요. AI 가 맨 앞이고, 보관함과 최근 삭제가 바로 보여요.
 - 결과 카드에서 다음에 할 일이 맨 아래 단추 둘로 모여요. 하는 중인 일도 끝난 일과 같은 표로 어디까지 했는지 보여요.
 - 큰 일은 시작하기 전에 다른 AI 와 계획을 한 번 더 살펴요. AI 가 둘 이상 이어져 있을 때예요.
 - 인터넷을 쓰거나 사진을 볼 AI 가 없으면 지어내지 않고, 무엇이 모자라고 어디서 이을지 알려 줘요.
@@ -30,6 +32,8 @@
 **What's new**
 - A Super job no longer stops to ask along the way. It asks once, on one card, when it's done, and does only what you allow there.
 - A Super job can also use the Chrome you're signed in to. This needs the Claude extension in Chrome and Claude Code 2.1.295 or later. It never presses pay, order, submit, send, or delete. Those are left for you.
+- plop can answer permission prompts from Claude Code and Codex running in your own terminal, following the permissions you set. Turn it on in Settings > Permissions. Anything you should decide stays in that terminal.
+- Settings are regrouped in the order they get used. AI comes first, and the archive and recently deleted items are visible right away.
 - On a result card, what to do next sits in two buttons at the bottom. Running jobs show their steps in the same table as finished ones.
 - Big jobs have their plan checked by another AI before they start, when two or more are connected.
 - If no connected AI can use the internet or see pictures, plop says what is missing and where to connect it instead of guessing.

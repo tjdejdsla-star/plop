@@ -1178,5 +1178,13 @@
   "고친 것이 들어가지 않아 고치기 전 모습으로 돌고 있어요.": "The fix didn't go in, so plop is running as it was before.",
   "들어가지 않은 까닭 고치기": "Fixing why it didn't go in",
   "짓고 있던 것이 없어요.": "Nothing was being built.",
-  "이 컴퓨터에서만 정할 수 있어요.": "You can only set this on this computer."
+  "이 컴퓨터에서만 정할 수 있어요.": "You can only set this on this computer.",
+  "{1}\n명령을 실행해도 되는지 묻고 있어요": "{1}\nAsking whether it may run a command",
+  "{1}\n파일을 고쳐도 되는지 묻고 있어요": "{1}\nAsking whether it may change a file",
+  "{1}\n허용할지 묻고 있어요": "{1}\nAsking for your permission",
+  "터미널에서 켠 AI 의 권한 물음에도 plop 이 대신 답해요": "plop can answer permission prompts from AIs in your terminal",
+  "설정을 자주 쓰는 차례로 다시 묶었어요": "Settings are regrouped in the order they get used",
+  "PC 에서 직접 묻기: {1}": "Ask directly on the PC: {1}",
+  "Claude Code 를 새 판으로 바꾼 뒤 켜 주세요.": "Update Claude Code, then turn this on.",
+  "그 AI 의 설정 파일을 고치지 못했어요.": "Couldn’t change that AI’s settings file."
 }

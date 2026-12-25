@@ -157,7 +157,7 @@ pub fn elsewhere(app: &A, call: &Call<'_>, from: String, engine: &str, cwd: &str
         _ => None,
     };
     if let Some(why) = left {
-        case.record("passed", &format!("Mac 에서 직접 묻기: {why}"), None);
+        case.record("passed", &format!("{}: {why}", pc!("PC 에서 직접 묻기")), None);
         return None;
     }
     if denied.is_some() {
