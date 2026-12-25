@@ -40,9 +40,9 @@ impl Shop {
         std::fs::write(p, text).unwrap();
     }
 
-    /// 이 폴더로 옮겨 가서 하는 명령.
+    /// 이 폴더로 옮겨 가서 하는 명령. bash 는 따옴표 없는 \ 를 먹으므로 윈도우에서도 / 로 적는다.
     fn here(&self, cmd: &str) -> String {
-        format!("cd {} && {cmd}", self.dir.display())
+        format!("cd {} && {cmd}", self.dir.to_string_lossy().replace('\\', "/"))
     }
 
     fn bash(&self, n: i64, cmd: &str, title: &str) -> Item {
