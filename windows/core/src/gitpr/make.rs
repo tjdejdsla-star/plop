@@ -24,6 +24,8 @@ enum Out {
         url: String,
         number: i64,
         repo: String,
+        /// 전에 만든 PR 에 더 고친 것만 올렸다
+        again: bool,
     },
     /// 가지만 올리고, 마저 만드는 주소
     Open(String),
@@ -63,7 +65,7 @@ pub fn make(app: &A, rq: &Rq) -> Res {
 /// 만든 것을 자리에 적고 일의 기록에 남긴다.
 fn keep(app: &A, job: i64, s: &Site, o: &Out) {
     match o {
-        Out::Made { url, number, repo } => {
+        Out::Made { url, number, repo, again } => {
             super::write(app, job, s, |s| {
                 (s.pr, s.pr_number, s.pr_repo) = (Some(url.clone()), Some(*number), Some(repo.clone()));
                 s.pr_tip = tip(s);
@@ -71,7 +73,7 @@ fn keep(app: &A, job: i64, s: &Site, o: &Out) {
                     s.pr_last["checks"] = json!("running"); // 새로 올린 것은 검사도 새로 돈다
                 }
             });
-            app.store.note_quiet(job, &format!("PR 을 만들었어요: {url}"));
+            app.store.note_quiet(job, &if *again { format!("PR #{number} 에 고친 것을 올렸어요") } else { format!("PR 을 만들었어요: {url}") });
         }
         Out::Open(url) => app.store.note_quiet(job, &format!("PR 을 만들 주소를 열었어요: {url}")),
         Out::Failed { why, .. } => app.store.note_quiet(job, why),
@@ -82,8 +84,9 @@ fn keep(app: &A, job: i64, s: &Site, o: &Out) {
 
 fn row(s: &Site, o: &Out) -> Value {
     let mut v = match o {
-        Out::Made { url, number, repo } => {
-            json!({"ok": true, "made": true, "url": url, "number": number, "repo": repo, "say": format!("PR #{number} 을 만들었어요.")})
+        Out::Made { url, number, repo, again } => {
+            let say = if *again { "고친 것을 올렸어요".into() } else { format!("PR #{number} 을 만들었어요.") };
+            json!({"ok": true, "made": !again, "url": url, "number": number, "repo": repo, "say": say})
         }
         Out::Open(url) => json!({"ok": true, "made": false, "url": url, "say": "가지를 올렸어요. 열린 화면에서 마저 만들어 주세요."}),
         Out::Failed { why, said } => json!({"ok": false, "error": why, "said": said}),
@@ -156,6 +159,11 @@ fn one(app: &A, s: &Site, asked: &Asked) -> Out {
     if let Err(said) = push(app, s, &r) {
         return failed(NOT_SENT, scrub(&said, SUMMARY));
     }
+    if let (Some(url), Some(number), Some(repo)) = (&s.pr, s.pr_number, &s.pr_repo) {
+        if !["merged", "closed"].contains(&st(&s.pr_last["state"])) {
+            return Out::Made { url: url.clone(), number, repo: repo.clone(), again: true };
+        }
+    }
     if let Some(url) = r.request(base, &s.branch) {
         return Out::Open(url);
     }
@@ -170,7 +178,7 @@ fn one(app: &A, s: &Site, asked: &Asked) -> Out {
     let o = gh::run(app, &args, Some(&asked.body));
     // 이미 만든 PR 이 있으면 gh 는 실패하면서 그 주소를 말한다
     match MADE.captures(&format!("{}\n{}", o.out, o.err)) {
-        Some(m) => Out::Made { url: m[0].to_string(), number: m[1].parse().unwrap_or(0), repo },
+        Some(m) => Out::Made { url: m[0].to_string(), number: m[1].parse().unwrap_or(0), repo, again: false },
         None if gh::ready(app) => failed("PR 을 만들지 못했어요.", scrub(&gh::why(&o), SUMMARY)),
         None => Out::Open(compare),
     }

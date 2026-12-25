@@ -4,7 +4,6 @@ mod explain;
 pub use explain::told;
 
 use crate::prelude::*;
-use crate::store::scrub;
 use crate::work::handoff_note;
 use std::collections::BTreeSet;
 
@@ -14,7 +13,8 @@ const FILES: usize = 30;
 const CALLS: i64 = 200;
 const CMD_MAX: usize = 400;
 const OUT_MAX: usize = 600;
-const WHOLE_MAX: usize = 200_000;
+/// 오래된 기록을 치우는 간격(초)
+const DAY: u64 = 86400;
 /// 도구 이름 → 무엇을 한 것인가. AI 마다 이름이 다르다.
 const KINDS: [(&str, &[&str]); 6] = [
     ("run", &["bash", "powershell", "cmd", "run_command", "command_execution", "execute", "shell", "exec"]),
@@ -34,8 +34,8 @@ fn kind(tool: &str) -> &'static str {
 #[derive(Default)]
 struct Seen {
     cmds: Vec<Value>,
-    /// 명령마다의 온전한 출력
-    whole: Vec<String>,
+    /// 명령마다의 기록 번호와 적힌 출력
+    said: Vec<(i64, String)>,
     files: Vec<String>,
     reads: BTreeSet<String>,
     counts: Map<String, Value>,
@@ -49,7 +49,7 @@ impl Seen {
         }
         let old = out.cmds.len().saturating_sub(CMDS);
         out.cmds.drain(..old);
-        out.whole.drain(..old);
+        out.said.drain(..old);
         out
     }
 
@@ -77,7 +77,7 @@ impl Seen {
             row["more"] = json!(long);
         }
         self.cmds.push(row);
-        self.whole.push(said.into());
+        self.said.push((int(&call["id"]), said.into()));
     }
 
     /// 쉬운 한 줄: "파일 5개 살펴봄 · 명령 3번 돌림".
@@ -155,8 +155,9 @@ fn plan_step(i: usize, p: &Value) -> Value {
 fn output(app: &A, rq: &Rq) -> Res {
     let seen = Seen::of(&app.store, job(app, rq)?.i("id"));
     let i = rq.q("i").and_then(|i| i.parse::<usize>().ok()).unwrap_or(usize::MAX);
-    let Some(row) = seen.cmds.get(i) else { return bad(404, "그 명령은 없어요.") };
-    Ok(json!({"cmd": row["cmd"], "out": scrub(&seen.whole[i], WHOLE_MAX), "error": row["error"], "secs": row["secs"]}).into())
+    let (Some(row), Some((call, said))) = (seen.cmds.get(i), seen.said.get(i)) else { return bad(404, "그 명령은 없어요.") };
+    let whole = app.store.tool_out(*call).unwrap_or_else(|| said.clone());
+    Ok(json!({"cmd": row["cmd"], "out": whole, "error": row["error"], "secs": row["secs"]}).into())
 }
 
 /// 하는 중인 일의 가벼운 한 장.
@@ -175,8 +176,12 @@ fn routes(r: &mut Router) {
     r.post("/jobs/{n}/explain", explain::explain);
 }
 
+fn prune(app: &A) {
+    app.store.tool_prune();
+}
+
 /// 화면은 이 이름이 있어야 전문가 칸(과정, PR 만들기)을 연다.
-pub const PIECE: Piece = Piece { name: "expert", also: &[("diffx", 1)], routes, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "expert", also: &[("diffx", 1)], routes, start: prune, every: DAY, tick: prune, ..Piece::NONE };
 
 #[cfg(test)]
 mod tests {

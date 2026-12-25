@@ -9,6 +9,8 @@ rx!(REFUSED, r"(?i)사용자.{0,12}(?:거절|취소)|user.{0,12}(?:rejected|canc
 rx!(CONSENT, r"(?i)승인\s*창|approval.*(?:unavailable|not available)|elicitation|non.interactive");
 rx!(LOGIN, r"(?i)로그인|인증|invalid_grant|접근.*거부|권한.*(?:거절|막|없)|permission denied");
 rx!(CANCELED, r"(?i)거절|취소|rejected|cancelled|canceled");
+// plop 이 사람에게 적은 까닭
+rx!(TOLD, r"[가-힣].*요\.?$");
 rx!(OFFLINE, r"(?i)연결|network|connection|일시|응답.*없");
 
 /// 겹쳐 보낼 수 있는 일에는 두지 않는 단추
@@ -190,6 +192,7 @@ pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
     kids.iter().find(|k| k.s("status") == "failed").and_then(|k| of(s, k)).or_else(|| {
         let (found, why) = (classify(j.s("error")), cut(&one_line(j.s("error")), 120));
         Some(match found.state == "failed" && !why.is_empty() {
+            true if TOLD.is_match(&why) => Stopped::new("failed", &why),
             true => Stopped::new("failed", &format!("실행을 마치지 못했어요: {why}")),
             false => found,
         })
@@ -268,7 +271,9 @@ mod tests {
     fn a_plain_failure_tells_why_and_can_be_done_again() {
         let s = memory_store();
         let card = of(&s, &failed("창고 문이\n잠겨 있어요")).unwrap().card(&failed("")).unwrap();
-        assert_eq!((st(&card["note"]), st(&card["acts"][0]["label"])), ("실행을 마치지 못했어요: 창고 문이 잠겨 있어요", "다시 하기"));
+        assert_eq!((st(&card["note"]), st(&card["acts"][0]["label"])), ("창고 문이 잠겨 있어요", "다시 하기"), "사람에게 적은 말은 그대로");
+        let card = of(&s, &failed("exit code 3")).unwrap().card(&failed("")).unwrap();
+        assert!(st(&card["note"]).starts_with("실행을 마치지 못했어요"), "{card}");
     }
 
     #[test]

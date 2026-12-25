@@ -6,7 +6,8 @@ export const title = '좁은 창: 알림 줄의 단추';
 export const size = SMALL;
 
 const BOX = '#ta', LINE = '#toast.on';
-const said = (t, words) => t.until(async () => (await t.state()).talk.some(m => m.role !== 'me' && m.text?.includes(words)), `답이 오지 않아요: ${words}`, 30);
+// 다 된 답만 답으로 친다. 찾아 달라는 말에 찾지 않고 답하면 plop 이 그 답을 거두고 다시 시켜서, 먼저 보인 글에 넘어가면 다음 대본이 그 두 번째 부름에 쓰인다
+const said = (t, words) => t.until(async () => (await t.state()).talk.some(m => m.role !== 'me' && m.done && m.text?.includes(words)), `답이 오지 않아요: ${words}`, 30);
 const ask = async (t, text) => {
   await goTab(t, 'plop');
   await t.write(BOX, text);
@@ -34,7 +35,7 @@ export async function run(t) {
     await said(t, '삼천 원쯤이에요');
     await t.until(async () => !(await t.threads()).some(l => l.phase === 'run'), '바꿨는데 일이 아직 돌아요', 15);
   });
-  await t.check('일로 맡기기: 물음에는 권하지 않고, 해 둘 일이 남은 말에 답했을 때만 권함. 누르면 스레드가 되어 끝까지 함', async () => {
+  await t.check('일로 맡기기: 물음에는 권하지 않고, 해 둘 일이 남은 말에 답했을 때만 권함. 누르면 맡겨짐', async () => {
     t.acts([TIME, SIGN]);
     await ask(t, '몇 시에 가면 좋을까?');
     await said(t, '낮 세 시쯤');
@@ -42,12 +43,12 @@ export async function run(t) {
     if (await t.count(`${LINE} button:text-is("일로 맡기기")`)) throw Error('답으로 끝난 말에도 권해요');
     await ask(t, '간판 색을 바꿔 줘');
     await press(t, '일로 맡기기', 30);
-    await t.until(async () => (await t.threads()).some(l => l.title === '간판 색 바꾸기' && l.phase === 'new'), '일이 생기지 않아요', 40);
   });
-  await t.check('첫 일이 끝난 뒤 한 번 나오는 아이폰 잇기: 누르면 폰을 잇는 창이 열림', async () => {
-    await press(t, '잇기');
+  await t.check('그 일이 스레드가 되어 끝나면 한 번 나오는 아이폰 잇기: 누르면 폰을 잇는 창이 열림', async () => {
+    await press(t, '잇기', 40);   // 아홉 초만 떠 있으니 일이 끝났는지 따로 묻기 앞에 먼저 기다린다
     await t.sees(/iPhone|아이폰/);
     await t.keys('Escape');
+    await t.until(async () => (await t.threads()).some(l => l.title === '간판 색 바꾸기' && l.phase === 'new'), '맡긴 일이 끝나지 않았어요', 10);
   });
   await t.check('연결이 끊긴 사이 여럿이 끝나면: 몇 개인지 알리고, 보기를 누르면 끝난 일이 보임', async () => {
     t.acts([{ when: /화분/, plan: { title: '화분 이름 짓기' }, do: [{ end: '요약: 초록이가 좋아요.\n파일: 없음' }] }, { when: /책상/, plan: { title: '책상 정리 순서' }, do: [{ end: '요약: 서랍부터 비워요.\n파일: 없음' }] }]);

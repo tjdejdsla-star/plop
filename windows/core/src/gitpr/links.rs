@@ -8,6 +8,10 @@ use crate::{talk, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
+/// 고르기에 물어볼 저장소 수와 보일 것 수
+const PICK_REPOS: usize = 8;
+const PICKS: usize = 30;
+
 /// 스레드에 이은 주소가 든 kv {스레드: [주소]}
 const BY_THREAD: &str = "thread_links";
 const KEEP: usize = 20;
@@ -251,8 +255,25 @@ fn r_issues(app: &A, rq: &Rq) -> Res {
     Ok(json!({"items": items}).into())
 }
 
+/// GET /links/pick: 이 컴퓨터가 아는 저장소의 열린 이슈와 PR. 작성칸의 + 에서 고른다.
+fn r_pick(app: &A, _: &Rq) -> Res {
+    let repos: Vec<String> = gh::repos(app).iter().take(PICK_REPOS).map(|r| format!("repo:{}", st(&r["repo"]))).collect();
+    if repos.is_empty() || !gh::ready(app) {
+        return Ok(json!({"items": []}).into());
+    }
+    let path = format!("search/issues?q=is:open+{}&sort=updated&per_page={PICKS}", repos.join("+"));
+    let got = gh::ask(app, &["api", &path]).map_err(|e| Bad::new(502, format!("GitHub 에서 받지 못했어요: {}", head(&e, 160))))?;
+    let row = |it: &Value| {
+        let l = found(st(&it["html_url"])).pop()?;
+        let number: i64 = l.number.parse().ok()?;
+        Some(json!({"url": l.url, "title": head(st(&it["title"]), 160), "number": number, "repo": l.repo, "kind": if l.pr { "pr" } else { "issue" }}))
+    };
+    Ok(json!({"items": got["items"].as_array().into_iter().flatten().filter_map(row).collect::<Vec<_>>()}).into())
+}
+
 pub fn routes(r: &mut Router) {
     r.get("/issues", r_issues);
+    r.get("/links/pick", r_pick);
     r.get("/links", r_tied);
     r.post("/links/issue", r_issue);
     r.post("/threads/{n}/links", r_tie);

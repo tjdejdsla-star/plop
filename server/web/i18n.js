@@ -107,6 +107,10 @@
     var lead = /^\s*/.exec(s)[0], trail = /\s*$/.exec(s)[0], core = s.trim();
     var r = one(core, depth || 0);
     if (r == null) { r = split(core, depth || 0, 0); if (hanOut(r) > 0.15 * Math.max(1, hanOut(core))) r = core; }
+    else if (hanOut(r) && core.search(SENT) >= 0) {   // "받는 곳: {1}." 이 뒤 문장까지 삼켰을 수 있다: 문장마다 옮긴 쪽이 한글이 덜 남으면 그쪽
+      var each = split(core, depth || 0, 2);
+      if (hanOut(each) < hanOut(r)) r = each;
+    }
     r = lead + r + trail;
     if (st.cache.size > 20000) st.cache.clear();
     st.cache.set(s, r);

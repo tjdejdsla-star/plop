@@ -4,6 +4,7 @@
 use super::chats::{clean, Chat};
 use super::record::Record;
 use crate::prelude::*;
+use crate::project::rules;
 use crate::store::NewJob;
 use crate::{threads, work, workfolders};
 use std::path::Path;
@@ -51,7 +52,8 @@ pub fn bring(app: &A, chat: &Chat, title: &str) -> Brought {
     if let Some(f) = folder {
         s.set(&format!("folder:job:{job}"), json!({"path": f["path"], "stamp": f["stamp"], "refs": []}));
     }
-    let thread = threads::open(s, None, title);
+    let project = (!chat.folder.is_empty()).then(|| Path::new(&chat.folder)).and_then(|dir| rules::owner(s, dir));
+    let thread = threads::open(s, project.as_deref(), title);
     threads::attach(s, "job", job, thread);
     let how = if resume {
         "이어 시키면 같은 대화를 이어 가요."

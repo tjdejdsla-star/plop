@@ -211,7 +211,9 @@ pub fn ship(app: &A, j: &Row, text: &str, what: &str, how: &str) {
         return;
     }
     let title = if to == ship::KIND { what } else { to };
-    let all = cmds.iter().map(|c| defer(app, j, &Deed { title, line: what, out: true, blind: true, ..Deed::new(SHELL, c, &work) }).1).fold(true, |a, b| a && b);
+    // 하나가 안 적혀도 나머지는 적는다
+    let told: Vec<bool> = cmds.iter().map(|c| defer(app, j, &Deed { title, line: what, out: true, blind: true, ..Deed::new(SHELL, c, &work) }).1).collect();
+    let all = told.iter().all(|t| *t);
     let ask = {
         let _one = alone();
         let mut rec = Rec::load(s, root);

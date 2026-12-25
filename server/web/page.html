@@ -1192,9 +1192,6 @@ a.mc-row .chev{flex:none}
 .aq.sh dt{font-size:12.5px}
 .aq.bq dd{font-weight:500}
 .aq.bq dd.job{font-weight:400;color:var(--s-mute)}
-.bside{display:flex;gap:8px;align-items:baseline;margin:0 0 2px;font-size:13px;line-height:19px;color:var(--s-mute);word-break:keep-all}
-.bside b{flex:none;font-size:11.5px;font-weight:600;letter-spacing:.02em;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
-.bside.far,.bside.far b{color:var(--s-ink)}
 .ask .aq+.w.why{margin-top:0}
 /* 19판: the Mac window card says which job the window probably came from (a guess) */
 .mw-why{margin:-2px 0 2px;font-size:13px;line-height:19px;letter-spacing:-0.01em;color:var(--s-mute);word-break:keep-all;overflow-wrap:anywhere}
@@ -1774,7 +1771,7 @@ html.sb-on .set-use{display:flex}
 
 /* 오른쪽 클릭 메뉴(길게 누르기): 열기 · 다른 프로젝트로 · 이름 바꾸기 */
 .sb-menu{position:fixed;z-index:200;min-width:200px;max-width:280px;padding:6px;border-radius:14px;background:var(--sb-pop,#fff);color:#0b0b0b;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 12px 36px rgba(0,0,0,.16);
-  opacity:0;transform:scale(.96);transform-origin:var(--ox,0) var(--oy,0);transition:opacity .14s ease-out,transform .22s var(--sb-ease);font-family:var(--font)}
+  opacity:0;transform:scale(.96);transform-origin:var(--ox,0) var(--oy,0);transition:opacity .12s ease-out,transform .22s var(--sb-ease);font-family:var(--font)}
 html[data-pc="k"] .sb-menu{--sb-pop:#1f1f1f;color:#f2f2f2;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 36px rgba(0,0,0,.5)}
 .sb-menu.on{opacity:1;transform:none}
 .sb-menu button{display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 10px;border-radius:9px;font-size:14px;text-align:left;color:inherit}
@@ -3273,7 +3270,7 @@ li.gone{ opacity:.45; }
 .home-quick{display:none}
 .app.nrail .home.hA .rail{display:none}
 .app.nrail .home-quick{display:flex;align-items:center;min-height:44px;gap:7px;padding:0 12px;font-size:var(--t-row);font-weight:600;border-radius:22px;background:var(--pick)}
-.app.nar.nrail .stg-tools{align-items:center;top:6px}
+.app.nar.nrail .stg-tools{align-items:center;top:calc(9px + env(safe-area-inset-top,0px));right:12px}
 .app.nar.nrail .stg-tools .ib{width:44px;height:44px}
 @media (prefers-reduced-motion: reduce){ .app.nar .dr{transition:none} }
 .app.nar :is(.row,.wr,.go).cur{background:none}
@@ -4876,7 +4873,7 @@ function capture(text,src,opt){
 /* v1.14 말 나누기 (사용자 11-30: 알아서 나누고 바로 고치기, 꼬이지 않고 매끄럽게). The server tells once where words went (event: route);
    the drop keeps thinking until then, so nothing opens and shuts again. After it lands, one button for 4 s puts it the other way (POST /reroute). */
 var ROUTES={}, ROUTE_EARLY={};
-function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null}; ROUTES[rid]=w; var e=ROUTE_EARLY[rid]; if(e){ delete ROUTE_EARLY[rid]; w.to=e.to==='task'?'task':'talk'; w.jobs=Array.isArray(e.jobs)?e.jobs:null; return w } setTimeout(function(){ if(!w.to&&phase==='ponder'&&$('#state')._t==='생각하는 중') setState('살펴보는 중') },6000); setTimeout(function(){ if(!w.to){ w.to='talk'; routeGo(w) } },45000); return w }   // a long look (files, the web) only adds a line; it never decides by itself before 45 s
+function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null,offer:!!(tkFind(rid)||{}).offer}; ROUTES[rid]=w; var e=ROUTE_EARLY[rid]; if(e){ delete ROUTE_EARLY[rid]; w.to=e.to==='task'?'task':'talk'; w.jobs=Array.isArray(e.jobs)?e.jobs:null; return w } setTimeout(function(){ if(!w.to&&phase==='ponder'&&$('#state')._t==='생각하는 중') setState('살펴보는 중') },6000); setTimeout(function(){ if(!w.to){ w.to='talk'; routeGo(w) } },45000); return w }   // a long look (files, the web) only adds a line; it never decides by itself before 45 s
 function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
 /* what the answering AI is doing right now, in the words the server chose (doing.rs). Kept for the desktop home too */
@@ -5564,7 +5561,7 @@ function applyState(st){
     if(ibSig!==D.ibSig){ D.inbox=st.inbox; D.ibSig=ibSig; D.ibGen=(D.ibGen||0)+1; }
   }
   var openAsks=decisionReceipts.active(st.asks||[]), sig=JSON.stringify(openAsks);
-  if(sig!==askSig&&!askAnim){ var n0=D.asks.length; askSig=sig; D.asks=openAsks.map(function(a){ return {id:a.id,card:a.card||null,thread:+a.thread||0,kind:a.kind||'확인',title:String(a.title||''),what:String(a.what||''),why:String(a.why||''),from:String(a.from||''),mac:!!a.mac,remember:!!a.remember,cat:PM_ID.test(String(a.cat||''))?String(a.cat):'',left:a.left_min==null?null:Math.max(0,Math.round(+a.left_min||0)),always:a.can_always===true,job:aqJob(a.job),say:aqS(a.say,160),does:aqList(a.does),yes:aqS(a.if_yes,300),no:aqS(a.if_no,300),brief:aqBrief(a.brief),side:a.side&&typeof a.side==='object'?{near:!!a.side.near,text:aqS(a.side.text,80)}:null,yesL:aqS(a.yes_label,12),noL:aqS(a.no_label,12),fix_label:aqS(a.fix_label,30),detail:typeof a.detail==='string'?a.detail.slice(0,1500):''} }); renderAsks(); remLoad(); if(!first&&D.asks.length>n0){ pmLoad(); bump('ask'); haptic('warning','note',undefined,'alert') }   /* pmLoad: the settings may have been changed somewhere else since this page read them, and a card's "앞으로 묻지 않기" depends on them */ }
+  if(sig!==askSig&&!askAnim){ var n0=D.asks.length; askSig=sig; D.asks=openAsks.map(function(a){ return {id:a.id,card:a.card||null,thread:+a.thread||0,kind:a.kind||'확인',title:String(a.title||''),what:String(a.what||''),why:String(a.why||''),from:String(a.from||''),mac:!!a.mac,remember:!!a.remember,cat:PM_ID.test(String(a.cat||''))?String(a.cat):'',left:a.left_min==null?null:Math.max(0,Math.round(+a.left_min||0)),always:a.can_always===true,job:aqJob(a.job),say:aqS(a.say,160),does:aqList(a.does),yes:aqS(a.if_yes,300),no:aqS(a.if_no,300),brief:aqBrief(a.brief),yesL:aqS(a.yes_label,12),noL:aqS(a.no_label,12),fix_label:aqS(a.fix_label,30),detail:typeof a.detail==='string'?a.detail.slice(0,1500):''} }); renderAsks(); remLoad(); if(!first&&D.asks.length>n0){ pmLoad(); bump('ask'); haptic('warning','note',undefined,'alert') }   /* pmLoad: the settings may have been changed somewhere else since this page read them, and a card's "앞으로 묻지 않기" depends on them */ }
   var seenDone={}, hadDone=D.done.length; D.done.forEach(function(d){ if(d.id!=null) seenDone[d.id]=1 });
   D.done=(st.done||[]).map(function(d){ return {id:d.id!=null?d.id:null,title:String(d.title||''),at:d.at||'',day:d.day||'',cat:d.cat||'',path:d.path||'',summary:d.summary||'',file:normFile(d.file),thumb:normThumb(d.thumb),explain:normThumb(d.explain),diagram:normThumb(d.diagram),shots:shotsNorm(d.shots),pick:pickNorm(d.pick),topic:d.topic?String(d.topic).slice(0,16):'',report:rpNorm(d.report),next:nextNorm(d.next),plan:typeof d.plan==='boolean'?d.plan:null,fresh:!!d.fresh&&!doneLook[d.id]} });   if(st.report_level && st.report_level!==RP_LV){ ++reportVersion; rpLevelSet(st.report_level); }   // 1.15.1: done[].report {head, changes[{before,after}], missed, evidence_n}, state.report_level.  API v1.5: done[].file = {url,kind,name} when the result can be shown; v1.6: done[].thumb, a small picture of it
   if(!first&&hadDone){ var fresh=D.done.filter(function(d){ return d.id!=null&&!seenDone[d.id] }); if(fresh.length===1&&!shOpen) doneToast(fresh[0]); else if(fresh.length>1&&!shOpen) toast('끝난 일 '+fresh.length+'개가 있어요','보기',seeProjects,0,4) }   // what just came out is one tap away
@@ -5624,14 +5621,14 @@ function normMediaUrl(u){ u=String(u||''); return (/^\/[^\/\\]/.test(u)||/^data:
 function normShow(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; var k=String(s.kind||'');
   if(k==='pair') return {kind:'pair',name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)};
   var u=normMediaUrl(s.url); if(!u||!/^(image|audio|video|page|pdf|doc|file)$/.test(k)) return null;
-  return {kind:k,url:u,play_url:normMediaUrl(s.play_url),thumb:normMediaUrl(s.thumb),preview:normMediaUrl(s.preview),name:String(s.name||''),caption:String(s.caption||'').slice(0,80)}
+  return {kind:k,url:u,play_url:normMediaUrl(s.play_url),thumb:normMediaUrl(s.thumb),preview:normMediaUrl(s.preview),name:String(s.name||''),caption:String(s.caption||'').slice(0,80),title:String(s.title||''),save:String(s.save||''),ratio:+s.ratio||0}
 }).filter(function(s){ return s&&(s.kind==='pair'?!!s.after:!!s.url) }).slice(0,8) }
 function normMedia(a,extra){ var list=Array.isArray(a)?a:[];
   if(!list.length&&extra&&extra.find&&Array.isArray(extra.find.items)){
     list=extra.find.items.filter(function(it){ return it&&/^(image|audio|video)$/.test(String(it.kind||''))&&/^\/found\//.test(String(it.url||'')) })
       .map(function(it){ return {kind:it.kind,url:it.url,thumb:it.thumb||'',name:it.name||'',caption:[it.name,it.where].filter(Boolean).join(' · ')} }) }
   return list.map(function(m){ m=m||{}; var k=String(m.kind||''), u=normMediaUrl(m.url); if(!u||!(/^(image|audio|video)$/.test(k)||(/^(page|pdf|doc|file)$/.test(k)&&normThumb(u)))) return null;
-    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),in:m.in}
+    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),title:String(m.title||''),save:String(m.save||''),ratio:+m.ratio||0,in:m.in}
   }).filter(Boolean).slice(0,6) }
 /* plopfix-341: done[].shots [{name,before,after}], 고친 앱의 전후 실제 화면. shots 가 있으면 explain 은 전후를 한 장에 붙인 그림(옛 앱용)이고 설명 그림은 diagram 에 온다 */
 function shotsNorm(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; return {name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)} }).filter(function(s){ return s.after }).slice(0,4) }
@@ -5753,9 +5750,7 @@ function aqS(v,n){ return typeof v==='string'?v.replace(/\s+/g,' ').trim().slice
 function aqList(v){ return Array.isArray(v)?v.map(function(x){ return aqS(x,110) }).filter(Boolean).slice(0,4):[] }
 function aqJob(j){ if(!j||typeof j!=='object') return null; var t=aqS(j.title,80); return t?{id:j.id,title:t,asked:aqS(j.asked,120),step:aqS(j.step,80),part:aqS(j.part,80)}:null }
 function aqBrief(v){ return Array.isArray(v)?v.map(function(r){ return r&&typeof r==='object'?{k:aqS(r.k,12),v:aqS(r.v,110)}:null }).filter(function(r){ return r&&r.k&&r.v }).slice(0,5):[] }   /* brief-523: the five lines before a new build starts (goal, better way, what changes, time and limit, how to undo) */
-function aqSide(a){ return !!(a.brief&&a.brief.length&&a.side&&!a.side.near) }   /* brief-523: a side branch: keeping it as a memo is the main button */
 function askBrief(a,cls){ var sh=cls==='sh', out=[], dl=h('dl','aq bq'+(sh?' sh':''));
-  if(a.side&&a.side.text){ var m=a.side.text.match(/^(가까움|곁가지)\s*:\s*(.*)$/), s=h('p','bside'+(a.side.near?'':' far')); s.append(h('b',null,m?m[1]:(a.side.near?'가까움':'곁가지')),h('span',null,m?m[2]:a.side.text)); out.push(s) }
   var jt=askOrigin(a); if(jt) dl.append(h('dt',null,'이 일'),h('dd','job',jt));
   a.brief.forEach(function(r){ dl.append(h('dt',null,r.k),h('dd',null,r.v)) }); out.push(dl);
   if(a.why) out.push(h(sh?'p':'div',sh?'sh-what why':'w why',a.why)); return out }
@@ -5811,7 +5806,7 @@ function askStrip(fromLayout){ var e=$('#askStrip'); if(!e) return; var a=D.asks
 function sheetAsk(a){ if(!a) return;
   sheetOpen(function(k,t,b,f){ k.textContent=a.kind+(askOrigin(a)&&!aqHas(a)?' · '+askOrigin(a):''); t.textContent=a.title; askLines(a,'sh').forEach(function(e){ b.appendChild(e) });
     var more=needMe()-1; if(more>0) b.appendChild(h('p','sh-left','이것 말고 '+more+'건이 더 기다려요'));
-    var y=h('button','sh-btn inv',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','sh-btn',a.mac?'나중에':a.noL||'거절'), o=null; y.type=n.type='button'; if(aqSide(a)){ y.className='sh-btn'; n.className='sh-btn inv' }
+    var y=h('button','sh-btn inv',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','sh-btn',a.mac?'나중에':a.noL||'거절'), o=null; y.type=n.type='button';
     if(pmCanFree(a)){ var fr=h('button','ask-free',pmFreeLabel(a)); fr.type='button'; fr.onclick=function(){ if(y.disabled) return; go(true,false,y,true) }; b.appendChild(fr) }   // API v1.8: the kind this belongs to may be set to allow
     async function go(allow,once,btn,free){
       if(y.disabled) return;
@@ -5844,7 +5839,7 @@ function renderAsks(){
   D.asks.forEach(function(a){ var c=h('article','ask sq'); c.dataset.r=24;
     var k=h('div','k'+(a.mac?' mac':'')); k.append(h('span',null,a.kind),h('span',null,aqHas(a)?'':askOrigin(a))); c.appendChild(k);
     c.appendChild(h('h3',null,a.title)); askLines(a,'w').forEach(function(e){ c.appendChild(e) });
-    var bt=h('div','bt'), y=h('button','yes',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','no',a.mac?'나중에':a.noL||'거절'), o=null, ms=macScreenBtn(a,'yes'); y.type=n.type='button'; if(aqSide(a)){ y.className='no'; n.className='yes' } /* brief-523: a side branch puts 메모에 두기 first */ if(ms){ y.className='no'; bt.appendChild(ms) } bt.appendChild(y);
+    var bt=h('div','bt'), y=h('button','yes',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','no',a.mac?'나중에':a.noL||'거절'), o=null, ms=macScreenBtn(a,'yes'); y.type=n.type='button'; if(ms){ y.className='no'; bt.appendChild(ms) } bt.appendChild(y);
     if(a.remember&&!a.mac){ o=h('button','no once','이번만'); o.type='button'; o.setAttribute('aria-label','이번만 허용'); bt.appendChild(o) }   // API v1.3: this kind is remembered once allowed, unless it is allowed for this time only
     if(!(live&&a.mac)) bt.appendChild(n); c.appendChild(bt);
     var fr=null; if(pmCanFree(a)){ fr=h('button','ask-free',pmFreeLabel(a)); fr.type='button'; c.appendChild(fr) }   // API v1.8: the kind this belongs to may be set to allow
@@ -7315,6 +7310,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
   m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
+  if(d.extra&&d.extra.offer==='task') m.offer=true;   // the answer can be all there before the page knows these words' route: routeHold looks here
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
   if(!tkFind(id)) D.talk.push({id:id,role:'me',text:text,att:'',at:at,day:day,done:true,failed:false,local:true});
@@ -9779,6 +9775,7 @@ try{ S.pjOpen=JSON.parse(localStorage.getItem('plopPjOpen')||'{}')||{} }catch(e)
 try{ S.lw=+localStorage.getItem('plopWdLw')||0; S.drHide=localStorage.getItem('plopWdDr')==='0' }catch(e){}
 
 /* ---------- 진짜 자료 → 시안의 꼴 ---------- */
+// piece hand.js
 // piece live-projects.js
 // piece inbox-data.js
 // piece turncard.js
@@ -10075,12 +10072,12 @@ function sugOneHTML(id,m){ const x=S.sugs.find(s=>s.id===id); if(!x) return `<di
 
 /* ---------- 줄 · 결과 ---------- */
 const STW={d:'done',r:'run',w:'wait'};
-function stepsHTML(t){ const st=(t.raw&&t.raw.steps)||[]; if(!st.length) return ''; return `<p class="lab">진행</p><ul class="steps">${st.map(s=>{ let k=STW[s.s]||(s.s==='d'?'done':'wait'); const pz=s.job&&HP7.paused.has(+s.job)&&k==='run'; if(pz) k='wait'; const lj=s.job!=null?plopLiveJob(s.job):null; const meta=(lj&&plopModelMeta(lj.pick||{engine:lj.engine,effort:lj.effort},{engine:lj.engine,effort:lj.effort}))||plopModelMeta(s); const ap=(k==='run'||k==='wait')?plopActivePlan(s.plan,lj):null; const planHtml=ap?`<div class="sub-plan"><div class="sub-bar">${ap.steps.map(p=>`<i class="${esc(p.s||'w')}"></i>`).join('')}</div>${ap.steps.map((p,pi)=>{ const cur=p.s==='c'||(k==='run'&&pi===ap.curIdx&&!ap.steps.some(x=>x.s==='c')); return `<div class="sub-st${cur?' cur':''}">${p.s==='d'?ic('check','ck'):cur?'<i class="dotw"></i>':'<i class="m-dot"></i>'}<span>${pi+1}. ${esc(p.t||'단계')}</span></div>`; }).join('')}</div>`:''; return `<li class="${k==='run'?'now':k==='wait'?'wt':''}">${k==='run'?'<i class="dotw"></i>':k==='done'?ic('check','ck'):'<i class="m-dot"></i>'}<span>${esc(s.t||'단계')}${pz?' · 잠시 멈춤':''}${meta?`<small class="model">${meta.ai?aiDot(meta.ai):''}${esc(meta.label)}</small>`:''}${planHtml}</span></li>` }).join('')}</ul>`; }
+function stepsHTML(t){ const st=(t.raw&&t.raw.steps)||[]; if(!st.length) return ''; return `<p class="lab">진행</p><ul class="steps">${st.map(s=>{ let k=STW[s.s]||(s.s==='d'?'done':'wait'); const pz=s.job&&HP7.paused.has(+s.job)&&k!=='done'; if(pz) k='wait'; const lj=s.job!=null?plopLiveJob(s.job):null; const meta=(lj&&plopModelMeta(lj.pick||{engine:lj.engine,effort:lj.effort},{engine:lj.engine,effort:lj.effort}))||plopModelMeta(s); const ap=(k==='run'||k==='wait')?plopActivePlan(s.plan,lj):null; const planHtml=ap?`<div class="sub-plan"><div class="sub-bar">${ap.steps.map(p=>`<i class="${esc(p.s||'w')}"></i>`).join('')}</div>${ap.steps.map((p,pi)=>{ const cur=p.s==='c'||(k==='run'&&pi===ap.curIdx&&!ap.steps.some(x=>x.s==='c')); return `<div class="sub-st${cur?' cur':''}">${p.s==='d'?ic('check','ck'):cur?'<i class="dotw"></i>':'<i class="m-dot"></i>'}<span>${pi+1}. ${esc(p.t||'단계')}</span></div>`; }).join('')}</div>`:''; return `<li class="${k==='run'?'now':k==='wait'?'wt':''}">${k==='run'?'<i class="dotw"></i>':k==='done'?ic('check','ck'):'<i class="m-dot"></i>'}<span>${esc(s.t||'단계')}${pz?' · 멈춰 둠':''}${meta?`<small class="model">${meta.ai?aiDot(meta.ai):''}${esc(meta.label)}</small>`:''}${planHtml}</span></li>` }).join('')}</ul>`; }
 function threadHTML(id,m){ const [p,t]=findT(id); if(!t) return `<div class="pg">${DH('','',null,!m.deep)}<div class="bd">${empty('스레드를 찾지 못했어요')}</div></div>`;
   const msgs=`<div class="th"><div class="msgs"><slot name="th"></slot>
     ${turnCard.cards(turnCard.list().filter(x=>x.id===t.id),{here:true,keys:true})}</div></div>`;
   const end=t.raw&&t.raw.end;
-  const side=`${stepsHTML(t)}<p class="lab">이 스레드</p>${kv([['프로젝트',esc(PN(p.n))],['상태',esc(t.s==='run'&&jcPausedIn(t.raw).length?'잠시 멈춤':t.s==='run'?(t.now||'하는 중'):t.s==='mine'?'내 차례':t.s==='new'?'새 결과':(t.raw.state||'끝남'))],['맡은 AI',(t.raw.ai||[]).map(a=>AIN[aiK(a)]||a).join(' · ')]].concat([loMemoKV(t)].filter(Boolean)))}
+  const side=`${stepsHTML(t)}<p class="lab">이 스레드</p>${kv([['프로젝트',esc(PN(p.n))],['상태',esc(['run','wait'].includes(t.s)&&jcPausedIn(t.raw).length?'멈춰 둠':t.s==='run'?(t.now||'하는 중'):t.s==='mine'?'내 차례':t.s==='new'?'새 결과':(t.raw.state||'끝남'))],['맡은 AI',(t.raw.ai||[]).map(a=>AIN[aiK(a)]||a).join(' · ')]].concat([loMemoKV(t)].filter(Boolean)))}
     ${end&&end.job?`<p class="lab">${end.kind==='sofar'?'지금까지':'결과'}</p><button class="frow" data-act="done" data-id="${t.id}"><span class="fi">${ic('doc')}</span><span><b>${esc(end.kind==='sofar'?'지금까지 한 것':'결과 정리')}</b><small>${esc(String(end.head||'').slice(0,40))}${end.changes_n?` · 바뀐 것 ${end.changes_n}가지`:''}</small></span></button>`:''}`;
   return `<div class="pg th-pg">${DH(PN(p.n),t.t,'<button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+inspB(m)+moreB(t.id,'thread')+(m.controls||''),!m.deep).replace('</small>',lvTag(t.id)+'</small>')}<div class="bd th-bd">${body2(m,msgs,side,true)}</div>${foot(comp(`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
 /* room-1217 프로젝트 대화방: 여기에 말하면 plop 이 그 프로젝트 안에서 줄을 열거나 이어 맡기고, 끝남과 내 차례가 여기로 돌아온다.
@@ -10710,12 +10707,12 @@ const superBar=()=>PR.d&&(PR.d.level==='super')?`<div class="supbar"><span>${SUP
 /* ---------- 알림 글 ---------- */
 try{ const _toast=toast; toast=function(t){ if(S&&S.on&&typeof t==='string'){ try{ const L=D.limit; if(L&&L.short&&L.text&&t===String(L.text).slice(0,90)) t=String(L.short); }catch(_){} if(t==='적어도 하나는 있어야 해요') t='역할마다 AI 가 하나는 있어야 해요'; arguments[0]=s3Tx(t); } try{ if(S&&S.on){ const st=SR.getElementById('toast'); if(st) st.classList.remove('on'); } }catch(_){} return _toast.apply(this,arguments); }; }catch(e){}
 /* 알림 줄은 하나씩(앱 914 와 같게): 떠 있는 것이 빠진 뒤 다음 것. 손이 필요한 것(단추 있는 것)이 떠 있으면 단추 없는 새 알림은 그 뒤로, 기다리는 것 중엔 단추 있는 것 먼저 */
-let noteUp=()=>!!$('#toast.on');
+let noteUp=()=>!!($('#toast.on')||doc.querySelector('#toast.on'));   // 넓은 창과 좁은 창의 알림 줄이 따로 있다
 // 넌지시 알려 주는 것은 방금 누른 것의 대답에 자리를 내준다: 끝난 일은 새 결과에도 있고, 아이폰 잇기는 설정에도 있다
 let tT=0, tQ=[], tCur=null, tSw=0; const tHint=['결과 보기','잇기'], tFirst=(a,b)=>tRank(b)-tRank(a), tRank=o=>o.hint?0:o.act?2:1;
 function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms,hint:tHint.includes(act)};
   const on=el.classList.contains('on')&&tCur;
-  if(on&&(tCur.act&&!act&&!tCur.hint||tCur.act==='잇기'&&it.hint)){ tQ.push(it); return; }   // 잇기는 한 번뿐이라 끝난 일 알림에 덮이면 다시 나오지 않는다
+  if(on&&(tCur.act&&!tCur.hint&&/^$|보기$|^잇기$/.test(act||'')||tCur.act==='잇기'&&it.hint)){ tQ.push(it); return; }   // 끝난 일 같은 소식이 되돌리기를 덮으면 되돌릴 길이 없어지고, 잇기는 한 번뿐이라 다시 나오지 않는다
   if(on){ tQ.unshift(it); tQ.sort(tFirst); el.classList.remove('on'); clearTimeout(tT); clearTimeout(tSw); tSw=setTimeout(tNext,260); return; }
   if(tSw){ tQ.unshift(it); tQ.sort(tFirst); return; }
   tShow(it); }
@@ -10987,7 +10984,7 @@ function openThread(id,fromDrawer){
 function openDone(id){ const [p,t]=findT(id); if(t&&!(t.raw&&t.raw.end&&t.raw.end.job)){ push({t:'thread',id:t.id}); return; } if(t&&t.s==='new') nbPost('/threads/'+t.id+'/seen'); push({t:'done',id:+id}); }
 function freshFor(id){ S.fresh.add(id); setTimeout(()=>S.fresh.delete(id),700); }
 function act(path,body,ok,fail){ return post(path,body||{},15000).then(r=>{ if(ok) wToast(ok); return r },e=>{ wToast(fail||(decisionReceipts.isWrite(path)?(e?.status===409?'이미 답했거나 끝난 요청이에요':'응답을 확인하지 못했어요. 다시 시도해 주세요'):'하지 못했어요. 잠시 뒤에 다시 해 주세요')); throw e }); }
-function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'적용하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
+function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'지금 하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
 function memoAct(a,id,i){ const x=memoBy(id); if(!x) return;
   if(a==='open'&&x.applied&&x.applied.tid){ push({t:'thread',id:x.applied.tid}); return; }
   const path='/memos/'+id+'/'+(a==='other'||a==='remind'?'apply':a), body=a==='other'?{proposal_index:i}:a==='remind'?{to:'remind'}:a==='apply'?{to:'task'}:{};
@@ -11269,7 +11266,7 @@ const SVARS=['--s-bg','--s-ink','--s-body','--s-mute','--s-faint','--s-fill','--
 function varsCopy(){ const ph=doc.querySelector('.phone'); if(!ph||!host) return; const cs=getComputedStyle(ph); SVARS.forEach(v=>{ const x=cs.getPropertyValue(v); if(x) host.style.setProperty(v,x.trim()) }); const dk=(root.dataset.pc||'w')==='k'; const app=$('.app'); if(app){ app.classList.toggle('t-dark',dk); app.classList.toggle('t-light',!dk); } }
 function mount(){
   host=doc.createElement('div'); host.id='wd'; host.setAttribute('aria-label','plop');
-  SR=host.attachShadow({mode:'open'});
+  SR=host.attachShadow({mode:'open'}); byHand.listen(SR);
   const css=doc.getElementById('wide-1210-sh'); const st=doc.createElement('style'); st.textContent=(css?.textContent||'')+doc.getElementById('attachment-tray').textContent; SR.appendChild(st);
   const fr=doc.createElement('div'); fr.className='frame web'; fr.innerHTML=`<div class="app${S.drHide?' nodr':''}"><nav class="dr" aria-label="서랍"></nav><button class="drshow" data-act="drhide" aria-label="서랍 펴기" title="서랍 펴기 (\\)">${ic('panel')}</button><button type="button" tabindex="-1" aria-label="서랍 바깥 닫기" class="drscrim" data-act="drclose"></button><main class="mn" id="mn"></main><nav class="wtabs" aria-label="화면 바꾸기"></nav><div class="toast" id="toast" role="status" aria-live="polite"></div></div>`;
   SR.appendChild(fr);
@@ -11353,7 +11350,7 @@ MQ.addEventListener?MQ.addEventListener('change',modeSync):MQ.addListener(modeSy
 const _openJob=openJob; openJob=function(it){ if(!S.on) return _openJob.apply(this,arguments); const id=String(it.id); let dn=null; try{ dn=(D.done||[]).find(x=>String(x.id)===id) }catch(_){}
   if(it.status==='done'||dn){ const tid=SW.th&&SW.th.id; const t=tid&&findT(tid)[1]; if(t&&t.raw&&t.raw.end&&String(t.raw.end.job)===id){ push({t:'done',id:t.id}); return; } return _openJob.apply(this,arguments); }
   return _openJob.apply(this,arguments); };
-const _toast=toast; toast=function(t,a,fn,ms,lv){ if(S.on&&!root.classList.contains('wd-lift')&&(S.settingsOpen||!(S.page==='plop'&&!S.stack.length))) return wToast(t,a,fn,ms); return _toast.apply(this,arguments); };
+const _toast=toast; toast=function(t,a,fn,ms,lv){ if(S.on&&!root.classList.contains('wd-lift')&&(S.settingsOpen||tCur?.act&&!tCur.hint||!(S.page==='plop'&&!S.stack.length))) return wToast(t,a,fn,ms); return _toast.apply(this,arguments); };
 const _sheetDone=sheetDone; sheetDone=function(d){ const r=_sheetDone.apply(this,arguments); try{ const b=doc.getElementById('shB'); if(b&&shOpen) superLine(b,d) }catch(_){} return r; };
 
 /* ---------- 바뀐 것만 다시 그리기 ---------- */
@@ -11439,11 +11436,11 @@ function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.pu
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
 function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
   if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||noteUp()) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
-  localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000); }catch(_){} }
+  localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000,3); }catch(_){} }   // 한 번뿐이라 끝난 일 알림(4)에 덮이지 않게
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
 setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frField(); naDraw(); }catch(_){} },1500);
-try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
+try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; D.tools=st.tools||null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
 /*/fr-1211*/
 /*nt-1211*/
 /* ---------- 알림 고르기·조용히·기척·최근 삭제·내 자료·문제 한 줄 (완성도 앱-넘김-알림-지우기.md 1·3·4·6·8·9절, 12-11) ----------
@@ -11946,23 +11943,23 @@ function s3Help(){ updLoad(); const v=HP.v||'', ch=HP_CHG[v]; const act=(id,name
     HP4.upd&&HP4.upd.remove&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)?act('plopdel','plop 지우기'):''].filter(Boolean);
   const star=!hpLS('plopStarAsked')&&hpOkN()>=10; return s3box('',rows)+`<p class="s3foot">${esc(v?'plop '+v:'plop')} · <a href="${esc(HP_SITE)}" target="_blank" rel="noopener">누리집</a> · <a href="${esc(HP_GH)}" target="_blank" rel="noopener"${star?' data-s3="hpstar"':''}>${star?'GitHub 에 별 주기':'GitHub'}</a></p>`; }
 /* ---------- p37 넘김-웹 2차 29절·1차 758·738·51 (12-11) ----------
-   줄 메뉴 "잠시 멈추기·이어 하기"(POST /jobs/N/pause·resume, state.paused_jobs), 줄 안 내 말 "여기로 되돌리기"(POST /threads/N/rewind),
+   줄 메뉴 "멈추기·이어서 하기"(POST /jobs/N/pause·resume, state.paused_jobs), 줄 안 내 말 "여기로 되돌리기"(POST /threads/N/rewind),
    확인 > 끝난 일 "모두 읽음"(POST /threads/bulk {do:'seen'}), 화면이 깨지면 바깥 틀 한 줄과 "다시 열기", / 목록에 지금 프로젝트(project=) */
 var HP7={paused:new Set(),rw:null,rwEl:null,rwT:0,bad:0,badAt:0,frame:false,tFor:null};
 try{ const _ap7=applyState; applyState=function(st){ const r=_ap7.apply(this,arguments); try{ if(st&&Array.isArray(st.paused_jobs)){ const was=[...HP7.paused].join(','); HP7.paused=new Set(st.paused_jobs.map(Number)); if(was!==[...HP7.paused].join(',')){ try{ kick(); }catch(_){} } } }catch(_){} return r; }; }catch(e){}
 function jcOn(){ return !!(FEAT&&+FEAT.jobctl); }
 function jcRun(raw){ return ((raw&&raw.steps)||[]).filter(s=>s&&s.job&&s.s==='r').map(s=>+s.job); }
 function jcPausedIn(raw){ return ((raw&&raw.steps)||[]).filter(s=>s&&s.job&&HP7.paused.has(+s.job)).map(s=>+s.job); }
-/* 줄 메뉴 맨 위 한 묶음: 도는 단계가 있으면 "잠시 멈추기", 멈춘 단계가 있으면 "이어 하기" */
+/* 줄 메뉴 맨 위 한 묶음: 도는 단계가 있으면 "멈추기", 멈춘 단계가 있으면 "이어서 하기" */
 function addJobCtl(id,raw){ if(!jcOn()) return; const m=[...doc.querySelectorAll('.sb-menu')].pop(); if(!m||m.querySelector('.wd-jc')) return;
   const ps=jcPausedIn(raw), rn=jcRun(raw).filter(j=>!HP7.paused.has(j)); if(!ps.length&&!rn.length) return;
-  const b=doc.createElement('button'); b.type='button'; b.setAttribute('role','menuitem'); b.className='wd-jc'; b.textContent=ps.length?'이어 하기':'잠시 멈추기';
+  const b=doc.createElement('button'); b.type='button'; b.setAttribute('role','menuitem'); b.className='wd-jc'; b.textContent=ps.length?'이어서 하기':'멈추기';
   b.onclick=e=>{ e.stopPropagation(); m.remove(); jcDo(ps.length?'resume':'pause',ps.length?ps:rn); };
   m.insertBefore(b,m.firstElementChild); }
 function jcDo(how,jobs){ const go=how==='pause';
   jobs.forEach(j=>{ if(go) HP7.paused.add(j); else HP7.paused.delete(j); }); try{ kick(); }catch(_){}
-  Promise.all(jobs.map(j=>post('/jobs/'+j+'/'+how,{},15000))).then(()=>{ wToast(go?'잠시 멈췄어요 · 2시간 뒤 저절로 이어 해요':'다시 이어 해요'); loKick(); },e=>{
-    jobs.forEach(j=>{ if(go) HP7.paused.delete(j); else HP7.paused.add(j); }); try{ kick(); }catch(_){} wToast((e&&e.plop&&e.message)||(go?'멈추지 못했어요. 잠시 뒤 다시 해 주세요':'이어 하지 못했어요. 잠시 뒤 다시 해 주세요')); }); }
+  Promise.all(jobs.map(j=>post('/jobs/'+j+'/'+how,{},15000))).then(rs=>{ wToast(rs[0]?.say||'이어서 해요'); loKick(); },e=>{
+    jobs.forEach(j=>{ if(go) HP7.paused.delete(j); else HP7.paused.add(j); }); try{ kick(); }catch(_){} wToast((e&&e.plop&&e.message)||(go?'멈추지 못했어요. 잠시 뒤 다시 해 주세요':'이어서 하지 못했어요. 잠시 뒤 다시 해 주세요')); }); }
 /* 줄 안 내 말 되돌리기: 말 위에 손을 올리면 왼쪽에 … 단추, 오른쪽 단추(길게 누르기)도 같은 메뉴 */
 function rwThread(){ try{ const d=S.stack.filter(z=>z.t==='thread').pop(); return d?+d.id:null; }catch(_){ return null; } }
 function rwOk(){ return jcOn()&&S.on&&rwThread()!=null; }

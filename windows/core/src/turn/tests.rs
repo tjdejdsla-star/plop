@@ -306,11 +306,41 @@ fn every_word_on_a_card_has_english() {
         include_str!("../permissions/plain/progs.rs"),
         include_str!("../permissions/plain/git.rs"),
     ];
-    let names = ["플롭 본문 변경", "받는 사람  ", "5초 뒤에 보내기", "건너뛴 일 다시 하기", "보낸 것"]; // 견주거나 기록에만 쓰는 이름
+    let names =
+        ["플롭 본문 변경", "받는 사람  ", "5초 뒤에 보내기", "건너뛴 일 다시 하기", "보낸 것", "내일 아침 8시", "오늘 저녁 7시", "다음 주 월요일 아침 8시"]; // 견주거나 기록에만 쓰는 이름
     let said = sources
         .iter()
         .flat_map(|s| crate::testing::korean_in(s))
         .filter(|s| !names.contains(&s.as_str()) && !s.contains("도 될까요\\?") && s != "도 될까요")
         .map(|s| s.replace("3.3 ", "3. ").replace("뒤에 3", "뒤에 올려요"));
     assert_eq!(crate::testing::without_english(said), Vec::<String>::new());
+}
+
+#[test]
+fn a_card_can_be_put_off_and_brought_back() {
+    let p = Plop::new();
+    let (j, t) = job(&p, "failed");
+    p.store().update_job(j, json!({"error": "창고 문이 잠겨 있어요", "finished": now()}));
+    let me = || inbox::brief(p.store()).me;
+    let later = me()[0]["need"]["later"].clone();
+    let options = later["options"].as_array().unwrap();
+    assert_eq!((st(&later["path"]), st(&options[0]["label"])), (format!("/threads/{t}/later").as_str(), "내일 아침"));
+    let said = p.call("POST", st(&later["path"]), json!({"until": options[0]["until"]})).unwrap();
+    assert_eq!((st(&said["say"]), me().len()), ("내일 오전 8시에 다시 보여 드릴게요.", 0));
+    p.call("POST", st(&said["undo"]["path"]), said["undo"]["body"].clone()).unwrap();
+    assert_eq!(me().len(), 1);
+    assert_eq!(p.call("POST", st(&later["path"]), json!({"until": "글쎄"})), Err(400));
+}
+
+#[test]
+fn what_to_look_at_is_a_line_on_the_result() {
+    let p = Plop::new();
+    let (j, t) = job(&p, "done");
+    p.store().update_job(j, json!({"summary": "글을 썼어요", "finished": now()}));
+    let detail = json!({"text": "첫 문단을 봐 주세요", "show": [], "where": {"how": "이름이 맞는지 봐 주세요."}}).to_string();
+    p.store().x("INSERT INTO mine(title,status,kind,detail,created,job_id) VALUES('글 확인','open','check',?,?,?)", (detail, now() + 1.0, j));
+    assert!(p.call("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).unwrap()["need"].is_null());
+    let card = p.call("GET", &format!("/jobs/{j}?cards=3"), Value::Null).unwrap()["job"]["card"].clone();
+    let look = json!({"id": "look", "state": "doc", "text": "첫 문단을 봐 주세요", "line": "이름이 맞는지 봐 주세요.", "acts": []});
+    assert_eq!(card["lines"], json!([look]));
 }

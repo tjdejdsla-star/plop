@@ -36,18 +36,42 @@ function outerRow(i){
  const wait=outerLooking()?'<span class="s3q">확인 중</span>':'';
  return s3r(name,wait||`<button type="button" class="s3b" data-s3="linkgo" data-v="${i.kind}">연결</button>`,outer.went===i.kind?'Claude 화면에서 연결을 누르고 돌아오면 확인해요':outer.error)
 }
+/* GitHub: 저장소 이름까지 한 줄로. 로그인은 GitHub 화면에서 코드를 넣는다 */
+const hubGit={v:null,read:0,code:'',busy:false};
+async function gitLoad(){
+ hubGit.read=Date.now();
+ try{const v=await jget('/gh?repos=1');if(JSON.stringify(v)!==JSON.stringify(hubGit.v)){hubGit.v=v;if(v.state==='ready')hubGit.code='';redrawSettings()}}catch{}
+}
+async function gitPress(){
+ if(hubGit.busy)return;hubGit.busy=true;redrawSettings();
+ const login=hubGit.v?.state==='login';
+ try{
+  const d=await post1('/gh/setup',{action:login?'login':'install',confirm:true},60000);
+  if(login){hubGit.code=d.code||'';if(/^https:\/\/github\.com\//.test(d.url))window.open(d.url,'_blank','noopener,noreferrer')}
+  else message(d.say||'준비하고 있어요')
+ }catch(e){message(failure(e,'GitHub 을 연결하지 못했어요'))}
+ hubGit.busy=false;redrawSettings()
+}
+function gitRow(){
+ if(Date.now()-hubGit.read>15000)gitLoad();
+ const v=hubGit.v;if(!v)return '';
+ if(v.state==='ready')return s3r('GitHub',`<span class="s3q">${esc(v.user||'연결됨')}</span>`,asList(v.repos).map(r=>r.name).join(' · '));
+ return s3r('GitHub',hubGit.code?`<span class="s3q">${esc(hubGit.code)}</span>`:`<button type="button" class="s3b" data-s3="linkgit"${hubGit.busy?' disabled':''}>연결</button>`,hubGit.code?'GitHub 화면에 이 코드를 넣어 주세요':'')
+}
 function outerBox(){
  if(Date.now()-outer.read>15000)outerLoad();
- if(!outer.items?.length)return '';
+ const git=gitRow();
+ if(!outer.items?.length)return git&&s3box('바깥 연결',[git]);
  const look=s3r('연결 상태',`<button type="button" class="s3b" data-s3="linklook"${outerLooking()?' disabled':''}>다시 확인</button>`,'Claude 계정에 연결한 것을 써요');
- return s3box('바깥 연결',[...outer.items.map(outerRow),look])
+ return s3box('바깥 연결',[...outer.items.map(outerRow),look,git].filter(Boolean))
 }
 doc.addEventListener('click',e=>{
  const b=e.target.closest?.('#wdS [data-s3^=link]');if(!b)return;
  e.stopPropagation();
+ if(b.dataset.s3==='linkgit')gitPress();
  if(b.dataset.s3==='linklook')outerLook();
  if(b.dataset.s3==='linkuse')outerUse(b.dataset.v);
  if(b.dataset.s3==='linkgo'){outer.went=b.dataset.v;window.open(OUTER_AT,'_blank','noopener,noreferrer');redrawSettings()}
 },true);
-window.addEventListener('focus',()=>{if(outer.went&&S.settingsOpen)outerLook()});
+window.addEventListener('focus',()=>{if(hubGit.code&&S.settingsOpen)gitLoad();if(outer.went&&S.settingsOpen)outerLook()});
 

@@ -162,14 +162,14 @@ mod tests {
     }
 
     #[test]
-    fn something_to_check_becomes_my_turn() {
+    fn something_to_look_at_does_not_become_my_turn() {
         let s = memory_store();
         let t = open(&s, None, "여행 표");
         let id = job(&s, t, "done");
         let detail = json!({"text": "표가 맞는지 봐 주세요.", "show": [], "where": {"how": "첫 장을 봐 주세요"}}).to_string();
         s.x("INSERT INTO mine(title,status,kind,detail,created,job_id) VALUES('표','open','check',?,?,?)", (detail, now() + 1.0, id));
         let n = settle(&s, t, note("done", id)).unwrap();
-        assert_eq!((n.kind.as_str(), &n.extra["open"], &n.extra["nid"]), ("turn", &json!(format!("thread:{t}")), &json!(format!("turn-{t}"))));
+        assert_eq!((n.kind.as_str(), &n.extra["open"], &n.extra["nid"]), ("done", &json!(format!("done:{id}")), &json!(format!("done-{id}"))));
     }
 
     #[test]

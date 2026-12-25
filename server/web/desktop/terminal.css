@@ -4,7 +4,7 @@
 .term-tabs .text:is(:hover,.chosen){background:#262626;color:#ececec}
 .terminal{display:flex;flex-direction:column;min-height:0;flex:1;font:13px/1.63 var(--mono)}
 .terminal pre{font:inherit;white-space:pre-wrap;overflow:auto;flex:1;padding:10px 16px 18px;scrollbar-color:#555 transparent}
-#run{display:flex;align-items:center;gap:5px;margin:10px;padding:6px 8px;background:#242424;border-radius:11px}
+#run{display:flex;align-items:center;gap:5px;margin:10px;padding:6px 8px;background:#242424;border-radius:8px}
 #run button{color:#ccc}
 #run input{padding:0 7px}
 /* 껍데기의 화면. 줄의 높이 16px 은 terminal.js 의 LINE 과 같게. 줄 긋는 글자가 위아래로 이어지게 좁게 둔다 */
@@ -21,3 +21,7 @@
 .shell:focus-within .cursor{background:#d4d4d4;color:#151515;box-shadow:none}
 .shell .typing{position:absolute;left:0;top:0;width:calc(var(--cell)*2);height:16px;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:none;color:transparent;caret-color:transparent;font:inherit;white-space:pre;z-index:1}
 .shell .typing.composing{width:auto;min-width:calc(var(--cell)*2);background:#d4d4d4;color:#151515;field-sizing:content}
+.cmds{flex:1;overflow:auto;padding:4px 8px 18px}.cmds>p{padding:8px;color:#a0a0a0}
+.cmd button{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 8px;text-align:left;color:#ececec;border-radius:8px}.cmd button:hover{background:#242424;color:#fff}
+.cmd code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}.cmd small{flex:none;color:#8a8a8a}.cmd svg{flex:none;width:13px;height:13px;color:#8a8a8a}.cmd [aria-expanded=true] svg{transform:rotate(180deg)}
+.cmd>p{padding:0 8px 6px;color:#8a8a8a}.cmd.bad>p{color:#e39a93}.cmd pre{flex:none;padding:2px 8px 10px;color:#b8b8b8}

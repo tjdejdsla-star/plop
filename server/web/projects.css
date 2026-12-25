@@ -15,13 +15,18 @@
 .projs .mk{display:grid;place-items:center;width:20px;height:20px}
 .pjh .cv{width:14px;height:14px;stroke-width:2;color:var(--ink3);transition:rotate .26s var(--pjf)}
 .pjs.on .cv{rotate:180deg}
+/* 하는 중 고리와 기다림 네모. 작업실 줄(workbench.css)과 같은 모양 */
+.m-turn{box-sizing:border-box;width:11.5px;height:11.5px;border:1.5px solid var(--ink);border-right-color:transparent;border-radius:50%;animation:wb-turn 1s linear infinite}
+.m-rest{width:7px;height:7px;border-radius:1.5px;background:#9a9a9a}
+@media(prefers-reduced-motion:reduce){.m-turn{animation:none;rotate:-35deg}}
 .pjx{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s var(--pjf),visibility 0s .28s}
 .pjs.on>.pjx{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
 .pjx>div{min-height:0;overflow:hidden;opacity:0;transition:opacity .18s}
 .pjs.on>.pjx>div{opacity:1;transition-delay:.06s}
 .projs .row.pjl{align-items:center;gap:8px;min-height:46px;padding:6px 42px 6px var(--pjx);border-radius:0}
-.projs .row.pjl .tt{font-weight:500;line-height:1.38}
-.projs .row.pjl.end .tt{font-weight:400;color:var(--ink2)}
+.projs .row.pjl .tt{font-weight:440;line-height:1.38}
+.projs .row.pjl.is-mine .tt{font-weight:640}
+.projs .row.pjl.is-end .tt{color:var(--ink2)}
 .projs .row.pjl .lt{margin-top:0;-webkit-line-clamp:1}
 .projs .row.pjl.cur::before{inset:0 8px;border-radius:10px}
 /* room-1217 대화방 장: 줄 화면과 같은 모양(내 말 = 회색 말풍선, plop = 좁으면 물 말풍선·넓으면 맨 글), 둥글기는 말풍선 곡률 */
@@ -83,23 +88,18 @@
 @media(prefers-reduced-motion:reduce){.pjh,.pjb,.pjh .cv,.pjx,.pjx>div{transition:none}}
 #mn .pane.back .projs:has(.pjto) .ft .comp{display:block}
 .dr .li>.go>:is(.m-full,.m-ring){flex:none;margin:0 2px 0 auto}
-/* 12-18 한 눈금(앱과 같게): 이름 16 굵게·이름 줄 52, 일 줄 44(밑글 있으면 60), 결과 그림 52×36, 알약은 유리 32, 일 앞 AI 색점. 맡기기와 대화하기가 같은 일이라 대화하기 하나(그 밖의 일만 맡기기). */
-.projs .row.pjl .tx{position:relative}
-.pjai{position:absolute;left:-14px;top:8px}
-.pjai>i{display:block;width:6px;height:6px;border-radius:50%;background:var(--ink3)}
-.pjai[data-ai="claude"]>i{background:#D97757}
-.pjai[data-ai="gemini"]>i{background:linear-gradient(135deg,#4285F4,#9B72CB 55%,#D96570)}
-.pjai:is([data-ai="gpt"],[data-ai="codex"])>i{background:#10A37F}
+/* 12-18 한 눈금(앱과 같게): 이름 16 굵게·이름 줄 52, 일 줄 44(밑글 있으면 60), 결과 그림 52×36, 알약은 유리 32. 맡기기와 대화하기가 같은 일이라 대화하기 하나(그 밖의 일만 맡기기). */
 .pjf .pl{background:var(--glass,var(--pick));box-shadow:var(--rim,none),var(--glass-sh,none);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
 .app.nar .pjf .ib{position:relative;isolation:isolate}
 .app.nar .pjf .ib::before{content:"";position:absolute;inset:calc(50% - 16px);z-index:-1;border-radius:50%;background:var(--glass,var(--pick));box-shadow:var(--rim,none)}
-.app.nar .projs{--pjx:54px}
+.app.nar .projs{--pjx:20px}
+.app.nar .projs .row.pjl{padding-right:14px}.app.nar .pjh{padding-right:12px}
 .app.nar .pjn{padding-left:2px}
 .app.nar .pjh,.app.nar .pjs.on>.pjh{min-height:52px}
 .app.nar .pjh .pji{width:20px;height:20px;stroke-width:1.5}
 .app.nar .pjn b{font-size:16px;letter-spacing:-.02em}
 .app.nar .projs .row.pjl{min-height:44px;padding-block:8px}
-.app.nar .projs .row.pjl .tt{font-size:16px;font-weight:400;letter-spacing:-.01em}
+.app.nar .projs .row.pjl .tt{font-size:16px;letter-spacing:-.01em}
 .app.nar .pjr{min-height:42px;margin-bottom:4px}
 .app.nar .pjr button,.app.nar .pjr img{width:52px;height:36px;border-radius:8px}
 .app.nar .pjr::before{height:24px}
@@ -117,15 +117,12 @@
 .app.nar .pjf{padding-top:0;padding-bottom:12px}
 .app.nar .pjf .ib{height:32px}
 .app.nar .pjf .ib svg{width:18px;height:18px}
-/* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 AI 색점을 왼쪽에, 상태 점을 줄 오른쪽에 둔다. 결과 선은 제목 왼쪽 끝의 그림에 닿는다. */
-.app.nar .pjai{left:-19px}
-.app.nar .pjai.under{display:none}
 /* 12-18 사용자 "펼치면 프로젝트 옆에는 없어지고 아래 작업 중인 곳으로 내려가야지, 오른쪽으로": 펼친 이름 줄의 표시는 숨기고, 하는 중인 줄은 도는 고리를 오른쪽에 */
 .pjh .mk{transition:opacity .2s}
 .pjs.on>.pjh .mk{opacity:0}
-.app.nar .pjr{margin-left:calc(var(--pjx) - 16px);padding-left:16px}
-.app.nar .pjr::before{left:0;top:-13px;width:12px;height:31px}
-.app.nar .row.pjl:has(.lt)+.pjr::before{top:-32px;height:50px}
+/* 12-25 결과 선은 점 없이 이름 줄 바로 아래에서 나와 그림에 닿는다 */
+.app.nar .pjr{padding-left:22px}
+.app.nar .pjr::before{left:5px;top:-5px;width:13px}
 /* 12-18 앱과 같게: 꼬리는 말풍선에서 띄우고(겹치지 않게) 회색 하나, 아래 꼬리는 뒤집어 맡긴 줄을 가리킨다 */
 .rm-grp{align-self:flex-start;display:flex;flex-direction:column;gap:8px;max-width:88%}
 /* 12-18 사용자 상시 규칙: 대화 화면에서 말풍선(15px) 말고 다른 것은 늘 조금씩 작게 */

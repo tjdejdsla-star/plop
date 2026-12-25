@@ -1,4 +1,4 @@
-const PH={me:'mine',run:'run',new:'new',done:'end'};
+const PH={me:'mine',run:'run',paused:'run',new:'new',done:'end'};
 function tMap(t){ const ph=t.pending_app?'end':PH[t.phase]||(/^하는 중|기다림/.test(String(t.state||''))?'run':'end'); const need=t.need||null;
   return {id:+t.id,t:t.title||'이름 없는 일',s:ph,ai:aiK(t.now_ai||(t.ai||[])[0]),now:String(t.now||t.sub||'').trim(),when:String(t.state||'').replace(/^끝남\s*/,''),ask:need?String(need.text||''):'',need,raw:t,p:t.project||LOOSE}; }
 let PC=null, pcSig='', pcLists=[];

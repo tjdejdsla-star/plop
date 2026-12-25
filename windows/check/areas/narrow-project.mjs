@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { WIN } from '../hand.mjs';
 import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
+import { relay } from './review-share.mjs';
 
 export const title = '좁은 창: 프로젝트';
 export const size = SMALL;
@@ -13,7 +14,12 @@ const ROOM = `${PANE} .rm-pg`;
 const PLACES = ['제주', '부산', '강릉', '여수', '속초', '경주'];
 
 export async function run(t) {
-  await t.start();
+  const far = await relay();
+  try { await all(t, far); } finally { far.server.close(); }
+}
+
+async function all(t, far) {
+  await t.start({ config: { link: { relay: far.url } } });
   t.acts([
     { when: /\[이 방\]|몇 곳/, talk: '여섯 곳을 살펴보고 있어요.' },
     ...PLACES.map(p => ({ when: p, plan: { title: `${p} 숙소 찾기` }, do: [{ write: `${p}.md`, text: `# ${p} 숙소\n\n- 바다 앞 집\n` }, { end: `요약: ${p} 숙소를 찾았어요.\n파일: {file}` }] })),
@@ -23,7 +29,7 @@ export async function run(t) {
   for (const p of PLACES) await t.post('/capture', { text: `${p} 숙소 찾아 줘\n(프로젝트: ${NAME})`, from: 'windows' });
   await t.until(async () => (await t.threads()).filter(l => l.phase === 'new').length === PLACES.length, '여섯 일이 끝나지 않아요', 120);
   await folding(t);
-  await opening(t);
+  await opening(t, far);
   await room(t);
   await asking(t);
   await menu(t);
@@ -57,16 +63,28 @@ async function folding(t) {
   });
 }
 
-async function opening(t) {
+async function opening(t, far) {
   await t.check('프로젝트의 줄: 새 결과가 있으면 그 결과가 열리고, 뒤로 누르면 프로젝트로 돌아옴', async () => {
     await spread(t);
     await t.press(row('경주 숙소 찾기'));
     await t.sees(`${PANE} .dn`);
     await t.sees(/경주 숙소를 찾았어요/);
-    await t.press('[data-card^="page:"] [data-rc=more]');
-    await t.sees('#ctx button');   // 만드는 것은 넓은 창의 "링크로 보내기" 에서 본다
-    await t.keys('Escape');
-    await t.gone('#ctx.on');
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(row('경주 숙소 찾기'));
+  });
+  await t.check('프로젝트에서 연 결과의 메뉴: 링크로 보내기는 기간을, AI 바꿔 다시 하기는 고르는 칸을 엶', async () => {
+    await spread(t);
+    await t.press(row('경주 숙소 찾기'));
+    const pick = async name => { await t.press('[data-card^="page:"] [data-rc=more]'); await t.press(`#ctx button >> text=${name}`); };
+    for (const [name, days] of [['하루', 1], ['7일', 7]]) {
+      await pick('링크로 보내기');
+      await t.press(`#ctx button >> text=${name}`);
+      await t.until(() => far.heard.at(-1)?.body.days === days, `${name} 동안 열리는 링크가 만들어지지 않아요`);
+      await t.gone('#ctx.on');
+    }
+    await pick('AI 바꿔 다시 하기');
+    await t.sees('text=이 설정으로 다시 하기');
+    await t.press('#shF >> text=닫기');
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('경주 숙소 찾기'));
   });

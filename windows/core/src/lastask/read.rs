@@ -225,8 +225,7 @@ fn push(rest: &[String], cwd: &Path) -> Option<Push> {
     }
     // 받아 오는 곳과 올리는 곳이 다를 수 있고, 올리는 곳이 둘일 수도 있다
     let to = git(cwd).word(&["remote", "get-url", "--push", "--all", plain[0]]).filter(|u| u.lines().count() == 1)?;
-    let (site, repo) =
-        if Path::new(&to).is_absolute() { Some((pc!("이 PC").to_string(), short(&to))).filter(|_| !to.starts_with("/Volumes/"))? } else { slug(&to)? };
+    let (site, repo) = if Path::new(&to).is_absolute() { (!to.starts_with("/Volumes/")).then(|| (pc!("이 PC").to_string(), short(&to)))? } else { slug(&to)? };
     if remapped(plain[0], cwd) {
         return None;
     }

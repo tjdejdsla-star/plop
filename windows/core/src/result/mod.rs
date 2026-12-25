@@ -7,12 +7,13 @@
 //!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
 //!   checks  내가 확인할 것                        changes 일이 git 폴더에서 바꾼 파일
 //!   browse  일하는 폴더 둘러보기                  used    결과마다 쓴 시간과 양
+//!   pics    그림의 짧은 이름과 비율
 //!   shelf   그 폴더에 넣고 치우고 묶어 받기        serve   결과를 보여 주는 주소
 //!   hwp     한글 문서 미리 보기
 //!   rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
 mod browse;
-mod changes;
+pub mod changes;
 pub mod checks;
 pub mod done;
 pub mod dress;
@@ -23,6 +24,7 @@ pub mod light;
 pub mod lines;
 pub mod next;
 pub mod page;
+pub mod pics;
 pub mod plain;
 mod rewrite;
 mod serve;

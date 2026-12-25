@@ -75,6 +75,7 @@ async function missing(t) {
     await t.sees(/Gemini 설치를 먼저 마쳐 주세요/);
   }, { fine: /engines\/accounts\/gemini\/login/ });
   t.leave('AI 의 설치·로그인 단추', '누르면 그 회사의 설치 파일을 받아 이 PC 에 정말로 깔아요. 설치 순서는 windows/core 의 시험이 봐요', /› (install|ai) (claude|codex|gemini)$/);
+  t.leave('GitHub 의 연결 단추', '누르면 진짜 GitHub 에 로그인 코드를 받으러 가요. 코드를 알아듣는지는 windows/core 의 시험이 봐요', /› linkgit$/);
 }
 
 async function engines(t) {

@@ -1,7 +1,7 @@
 //! 끝난 일이 보여 줄 것: 결과 파일이 무엇이고 어떤 창으로 여는지(server/readable.py show_for, server.py _result_file).
 use super::text::rx;
 use crate::conf;
-use crate::result::viewable;
+use crate::result::{pics, viewable};
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -102,6 +102,7 @@ pub fn of(j: &Row, rep: &Value) -> Vec<Value> {
     for (n, f) in rep["show_files"].as_array().into_iter().flatten().enumerate() {
         let Some(got) = any_file(st(&f["path"])) else { continue };
         let mut it = item(got.kind, &format!("/done/{id}/show/{n}"), base_name(st(&f["path"])));
+        pics::measure(&mut it, &got.path);
         if truthy(&f["caption"]) {
             it["caption"] = f["caption"].clone();
         }
@@ -109,43 +110,20 @@ pub fn of(j: &Row, rep: &Value) -> Vec<Value> {
         out.push(it);
     }
     let main = j.s("path");
-    let Some(got) = any_file(main).filter(|g| !seen.contains(&g.path)) else { return out };
+    let Some(got) = any_file(main).filter(|g| !seen.contains(&g.path)) else {
+        pics::name(&mut out);
+        return out;
+    };
     match got.kind {
         // 결과물이 글 자체인 일만 글 창으로. 나머지 글은 작업 기록이라 과정에서 연다
         "text" if out.is_empty() && WRITING.is_match(j.s("title")) => out.push(json!({"kind": "doc", "url": format!("/done/{id}/doc")})),
         "text" => {}
-        kind => out.insert(0, item_main(kind, id, base_name(main))),
+        kind => {
+            out.insert(0, item_main(kind, id, base_name(main)));
+            pics::measure(&mut out[0], &got.path);
+        }
     }
-    out
-}
-
-/// 보고의 보여 줄 것에 파일을 붙이고(있으면 그대로) 카드에서 열 수 있는 꼴로. 열 수 없는 파일이면 None.
-pub fn add(job: i64, rep: &mut Value, path: &str, caption: &str) -> Option<Value> {
-    let got = any_file(path)?;
-    if !rep["show_files"].is_array() {
-        rep["show_files"] = json!([]);
-    }
-    let list = rep["show_files"].as_array_mut()?;
-    let n = list.iter().position(|f| f["path"] == path).unwrap_or_else(|| {
-        list.push(json!({"path": path, "caption": caption}));
-        list.len() - 1
-    });
-    let mut it = item(got.kind, &format!("/done/{job}/show/{n}"), base_name(path));
-    if !caption.is_empty() {
-        it["caption"] = json!(caption);
-    }
-    Some(it)
-}
-
-/// 확인 부탁에 담아 둔 볼 것을 지금 보고의 자리로 맞춘다. 같은 일을 다시 돌리면 자리 번호가 달라진다.
-pub fn fresh(job: i64, rep: &Value, kept: &Value) -> Value {
-    let path = st(&kept["path"]);
-    let known = rep["show_files"].as_array().is_some_and(|l| l.iter().any(|f| f["path"] == path));
-    let now = known.then(|| add(job, &mut rep.clone(), path, st(&kept["caption"]))).flatten();
-    let mut out = now.unwrap_or_else(|| kept.clone());
-    if let Some(o) = out.as_object_mut() {
-        o.shift_remove("path");
-    }
+    pics::name(&mut out);
     out
 }
 

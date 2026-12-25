@@ -10,7 +10,7 @@ use super::{finish, lay, results, who};
 use crate::models;
 use crate::permissions::START;
 use crate::prelude::*;
-use crate::result::dress::dress;
+use crate::result::{dress::dress, pics};
 use crate::rich;
 use crate::work::before;
 use std::collections::{HashMap, HashSet};
@@ -38,10 +38,11 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     }
     if three {
         let need = st(&d["need"]["ref"]).to_string();
-        items = lay::lay(&finish::Desk { app, page: &page, need: &need }, &history, items);
+        items = lay::lay(&finish::Desk { app, page: &page, need: &need }, id, &history, items);
         d["cards"] = json!(3);
     }
     crate::talk::race::tag(s, &mut items);
+    crate::gitpr::tag(app, [&mut d]);
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
     d["links"] = crate::gitpr::links::of(s, id);
@@ -314,12 +315,23 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
 /// 답 아래에 띄운 파일. 찾아 준 답이면 찾은 것 가운데 그림과 영상, 소리.
 fn media(extra: &Value) -> Vec<Value> {
     if let Some(m) = extra["media"].as_array() {
-        return m.clone();
+        let mut all = m.clone();
+        pics::for_talk(&mut all);
+        return all;
     }
     let found = extra["find"]["items"].as_array().into_iter().flatten();
     let seen = found.filter(|i| ["image", "video", "audio"].contains(&st(&i["kind"])) && st(&i["url"]).starts_with("/found/"));
-    let caption = |i: &Value| [st(&i["name"]), st(&i["where"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
-    seen.take(6).map(|i| json!({"kind": i["kind"], "url": i["url"], "thumb": i["thumb"], "name": i["name"], "caption": head(&caption(i), 60)})).collect()
+    seen.take(6)
+        .map(|i| {
+            let mut one = [json!({"kind": i["kind"], "url": i["url"], "thumb": i["thumb"], "name": i["name"]})];
+            pics::for_talk(&mut one);
+            let [mut one] = one;
+            let what = if one["kind"] == "image" { &one["title"] } else { &i["name"] };
+            let under = [st(what), st(&i["where"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+            one["caption"] = json!(head(&under, 60));
+            one
+        })
+        .collect()
 }
 
 fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {

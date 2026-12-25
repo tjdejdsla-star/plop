@@ -22,7 +22,7 @@ const X={
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set()
 };
-const phases={run:'하는 중',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
+const phases={run:'하는 중',paused:'멈춤',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
 const ids=()=>X.index?.items||[], item=n=>ids().find(r=>r.id===Number(n));
 /* AI 가 결과 끝에 plop 에게 적는 줄(서버의 끝맺는 줄과 같은 이름). 사람에게는 그 앞의 말만, 없으면 요약만 보인다 */
 const ENDING=/^[ \t]*(?:(?:[-*•>]|#{1,6}|\d{1,2}[.)])[ \t]+)*(?:\*\*|__)?[ \t]*(요약|바뀐\s*것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못\s*한\s*것|내가\s*할\s*일|다음|다시\s*켜기|판정|고칠\s*것|판단|확인할\s*것|고르기|일정\s*적기|로그인|예약|맡기기|묻기|시안|검토|올리기|제목|아이폰)[ \t]*(?:\*\*|__)?[ \t]*[:：][ \t]*(?:\*\*|__)?[ \t]*(.*)$/gm;
@@ -46,25 +46,31 @@ const hm=v=>{if(typeof v==='string'&&/^\d{1,2}:\d{2}$/.test(v))return v.padStart
 function age(v){const d=stamp(v);if(!d)return '';const mins=Math.max(0,Math.floor((Date.now()-d)/60000));
  return mins<1?'방금':mins<60?mins+'분 전':mins<1440?Math.floor(mins/60)+'시간 전':(d.getMonth()+1)+'월 '+d.getDate()+'일'}
 function statusOf(v){
- if(['run','me','new','apply','later','wait','done'].includes(v))return v;
+ if(['run','paused','me','new','apply','later','wait','done'].includes(v))return v;
  if(v==='c'||v==='doing')return 'run';
  if(v==='w'||v==='todo')return 'wait';
  if(/^(내 차례|확인|asked|ask|needs_input)/.test(v))return 'me';
  if(/^(하는 중|running|planning|작업 중)/.test(v))return 'run';
+ if(/^(paused|멈춤)/.test(v))return 'paused';
  if(/^(새 결과|새 소식|fresh)/.test(v))return 'new';
- return /^(대기|기다|나중|queued|paused|blocked|waiting|멈춤)/.test(v)?'wait':'done'
+ return /^(대기|기다|나중|queued|blocked|waiting)/.test(v)?'wait':'done'
 }
 // Geometry and timing match KStatusMark and KSpinRing on iOS.
 function mark(v,count){
  const k=statusOf(v), name=phases[k]+(count!=null?' '+count+'개':'');
- const kind=['apply','later'].includes(k)?'wait':k;
+ const kind=['apply','later','paused'].includes(k)?'wait':k;
  return `<span class="state" role="img" data-state="${kind}" aria-label="${name}" title="${name}">${kind==='run'?'<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="22.81 31.416"/></svg>':'<i></i>'}${count!=null?' <span>'+count+'</span>':''}</span>`
 }
+/* 목록의 줄에는 어느 AI 인지 적지 않는다. 오른쪽 표시는 노랑 내 차례, 고리 하는 중, 검정 안 본 결과, 회색 네모 기다림·멈춤이고 본 것은 없다. 굵은 이름은 내 차례만 */
+const sign=v=>statusOf(v)==='done'?'':mark(v);
+const tone=v=>' is-'+statusOf(v);
 function summary(rows,exclude=''){
  const counts={me:0,run:0,new:0,wait:0};
- for(const r of rows){const k=statusOf(r.phase);if(k!=='done')counts[['apply','later'].includes(k)?'wait':k]++}
+ for(const r of rows){const k=statusOf(r.phase);if(k!=='done')counts[['apply','later','paused'].includes(k)?'wait':k]++}
  return Object.entries(counts).filter(([k,v])=>k!==exclude&&v>0).map(([k,v])=>mark(k,v)).join('')
 }
+/* 스레드 줄의 PR: 열려 있는 것만. 검사가 실패하면 내 차례 점은 따로 붙는다 */
+const prSign=t=>t.pr?.state==='open'?`<i class="pr-sign" title="PR #${+t.pr.number}">${ic('pr')}</i>`:'';
 function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
@@ -209,8 +215,9 @@ Object.assign(ICON,{
   info:'M20.25 12a8.25 8.25 0 1 1-16.5 0 8.25 8.25 0 1 1 16.5 0z|M12 11.25v4.75|=M13 8.1a1 1 0 1 1-2 0 1 1 0 1 1 2 0z',
   stopc:'M20.25 12a8.25 8.25 0 1 1-16.5 0 8.25 8.25 0 1 1 16.5 0z|M12 7.75v5|=M13 16a1 1 0 1 1-2 0 1 1 0 1 1 2 0z',
   stop:'M20.25 12a8.25 8.25 0 1 1-16.5 0 8.25 8.25 0 1 1 16.5 0z|=M10 9.25h4a.75.75 0 0 1 .75.75v4a.75.75 0 0 1-.75.75h-4a.75.75 0 0 1-.75-.75v-4a.75.75 0 0 1 .75-.75z',
+  halt:'=M8.25 7h7.5c.69 0 1.25.56 1.25 1.25v7.5c0 .69-.56 1.25-1.25 1.25h-7.5C7.56 17 7 16.44 7 15.75v-7.5C7 7.56 7.56 7 8.25 7z',
+  go:'=M9 6.9v10.2c0 .75.82 1.2 1.45.8l7.9-5.1a.95.95 0 0 0 0-1.6l-7.9-5.1A.95.95 0 0 0 9 6.9z',
   waitc:'M20.25 12a8.25 8.25 0 1 1-16.5 0 8.25 8.25 0 1 1 16.5 0z',
-  eye:'M3.25 12c1.9-3.7 5-5.75 8.75-5.75s6.85 2.05 8.75 5.75c-1.9 3.7-5 5.75-8.75 5.75S5.15 15.7 3.25 12z|M14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 1 1 5.2 0z',
   tack:'M8.75 4h6.5|M9.75 4v5.25c0 .45-.2.85-.55 1.15L7.5 11.9c-.5.45-.75 1.05-.75 1.7v.65h10.5v-.65c0-.65-.25-1.25-.75-1.7l-1.7-1.5a1.5 1.5 0 0 1-.55-1.15V4|M12 14.5V20',
   gather:'M4.5 5.5h2.4c1 0 1.9.5 2.45 1.3l2.65 3.9a3 3 0 0 0 2.45 1.3H19.5|M4.5 18.5h2.4c1 0 1.9-.5 2.45-1.3l1.35-2|M16.25 8.75 19.5 12l-3.25 3.25',
   detail:'M9 6.5h11|M9 12h11|M9 17.5h11|=M6.15 6.5a1.15 1.15 0 1 1-2.3 0 1.15 1.15 0 1 1 2.3 0z|=M6.15 12a1.15 1.15 0 1 1-2.3 0 1.15 1.15 0 1 1 2.3 0z|=M6.15 17.5a1.15 1.15 0 1 1-2.3 0 1.15 1.15 0 1 1 2.3 0z',
@@ -222,6 +229,7 @@ Object.assign(ICON,{
   arrow:'M5 12h13.75|M12.75 6l6 6-6 6',
   trash:'M4.75 7h14.5|M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7|M6.25 7l.75 10.7A2.5 2.5 0 0 0 9.5 20h5a2.5 2.5 0 0 0 2.5-2.3L17.75 7|M9.9 10.5l.2 6|M12 10.5v6|M14.1 10.5l-.2 6',
   grid:'M6 4.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M6 13.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M15 4.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z|M15 13.25h3a1.75 1.75 0 0 1 1.75 1.75v3a1.75 1.75 0 0 1-1.75 1.75h-3a1.75 1.75 0 0 1-1.75-1.75v-3a1.75 1.75 0 0 1 1.75-1.75z',
+  pr:'M8.5 6.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M8.5 17.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M19.5 17.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M6.5 8.5v7|M12 6.5h3a2.5 2.5 0 0 1 2.5 2.5v6.5|M13.75 4.5l-2 2 2 2',
   branch:'M4.5 12h2.9a3 3 0 0 0 2.45-1.3l2.05-3a3 3 0 0 1 2.45-1.3H19|M4.5 12h2.9a3 3 0 0 1 2.45 1.3l2.05 3a3 3 0 0 0 2.45 1.3H19|M16.5 3.75 19.15 6.4 16.5 9.05|M16.5 14.95l2.65 2.65-2.65 2.65',
   ring:'M16.1 12a4.1 4.1 0 1 1-8.2 0 4.1 4.1 0 1 1 8.2 0z',
   wbF:'=M6.25 4.5h1.25a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6.25A3 3 0 0 1 3.25 16.5v-9a3 3 0 0 1 3-3z|=M11.25 4.5h6.5a3 3 0 0 1 3 3v2.75a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z|=M11.25 12.75h8.5a1 1 0 0 1 1 1v2.75a3 3 0 0 1-3 3h-6.5a1 1 0 0 1-1-1v-4.75a1 1 0 0 1 1-1z',

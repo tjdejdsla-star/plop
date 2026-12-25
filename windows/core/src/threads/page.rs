@@ -26,6 +26,11 @@ const LAST: &str = "SELECT t.id AS thread, i.kind, i.ref, a.text FROM threads t 
     SELECT rowid FROM thread_items WHERE thread=t.id ORDER BY at DESC, rowid LIMIT 1) \
     LEFT JOIN talk a ON i.kind!='job' AND a.id=i.ref WHERE t.id IN ({ids})";
 
+/// 일마다 남아 있는 확인 부탁.
+fn mine(s: &Store, jobs: &[i64]) -> HashMap<i64, Vec<Row>> {
+    grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", jobs), "job_id")
+}
+
 /// `{ids}` 자리에 번호들을 넣어 묻는다. 800개씩 나눈다.
 pub fn select<T: rusqlite::ToSql>(s: &Store, sql: &str, ids: &[T]) -> Vec<Row> {
     ids.chunks(800).flat_map(|part| s.q(&sql.replace("{ids}", &marks(part.len())), rusqlite::params_from_iter(part))).collect()
@@ -105,7 +110,7 @@ impl Page {
     pub fn of_job(s: &Store, job: i64) -> Page {
         let kids: Vec<i64> = s.children(job).iter().map(|k| k.i("id")).collect();
         let family: Vec<i64> = [job].into_iter().chain(kids.iter().copied()).collect();
-        Page { landed: landed(s, &[job]), missed: missed::read(s, &family), kids: HashMap::from([(job, kids)]), ..Page::default() }
+        Page { landed: landed(s, &[job]), missed: missed::read(s, &family), mine: mine(s, &[job]), kids: HashMap::from([(job, kids)]), ..Page::default() }
     }
 
     fn load(s: &Store, ids: &[i64], detail: bool) -> Page {
@@ -146,7 +151,7 @@ impl Page {
         self.missed = missed::read(s, &family);
         self.closed = Closed::read(s);
         self.phone = crate::phone::waiting(s);
-        self.mine = grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", &own), "job_id");
+        self.mine = mine(s, &own);
         let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
         self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();
         self.landed = landed(s, &own);

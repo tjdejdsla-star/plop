@@ -10,7 +10,7 @@ use crate::threads::text::rx;
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub use carry::{carry_on, question, said_in_thread};
+pub use carry::{carry_on, lead, question, said_in_thread};
 pub use routes::answer_card;
 
 pub const PIECE: Piece = Piece { name: "choice", routes: routes::add, finished: carry::finished, every: 60, tick: carry::tick, ..Piece::NONE };

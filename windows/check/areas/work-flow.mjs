@@ -1,5 +1,6 @@
 // 작업실에서 일이 흐르는 길: 이어서 말하기, 여럿이 함께 돌기, 실패했을 때, plop 을 껐다 켰을 때.
 import { does } from '../hand.mjs';
+import { open as panel } from '../panel.mjs';
 
 export const title = '작업실: 일의 흐름';
 
@@ -20,26 +21,30 @@ async function tell(t, text) {
   await t.same(() => t.page.inputValue('#entry'), '', '보냈는데 적은 글이 남아 있어요');
 }
 
+const WORK = [
+  { when: /책은 빼/, plan: { title: '짐 목록 만들기' }, do: [{ end: '요약: 책을 빼고 아홉 줄로 줄였어요.\n파일: 없음' }] },
+  { when: /짐 목록/, plan: { title: '짐 목록 만들기' }, do: [{ end: '요약: 짐을 열 줄로 적었어요.\n파일: 없음' }] },
+  { when: /전화번호도/, plan: { title: '이삿짐 회사 찾기' }, do: [{ end: '요약: 전화번호 셋을 붙였어요.\n파일: 없음' }] },
+  { when: /이삿짐 회사/, plan: { title: '이삿짐 회사 찾기' }, do: [{ say: '회사를 모으고 있어요.' }, { wait: 12 }, { end: '요약: 회사 셋을 찾았어요.\n파일: 없음' }] },
+  { when: /다시 재/, plan: { title: '방 크기 재기' }, do: [{ end: '요약: 방 셋을 다시 쟀어요.\n파일: 없음' }] },
+  { when: /방 크기/, plan: { title: '방 크기 재기' }, do: [{ fail: '도면 파일을 읽지 못했어요' }] },
+  { when: /치수 표/, plan: { title: '치수 표 만들기' }, do: [{ end: '| 방 | 너비 |\n|---|---|\n| 거실 | 4.2 |\n\n```sh\necho 거실 4.2\n```\n\n[치수 안내](https://example.com/chart)\n\n요약: 방의 치수를 표로 적었어요.\n파일: 없음' }] },
+  { when: /함께 하나/, plan: { title: '가구 배치 그리기' }, do: [{ wait: 10 }, { end: '요약: 가구를 놓아 봤어요.\n파일: 없음' }] },
+  { when: /함께 둘/, plan: { title: '버릴 것 고르기' }, do: [{ wait: 10 }, { end: '요약: 버릴 것 넷을 골랐어요.\n파일: 없음' }] },
+  { when: /페인트/, plan: { title: '페인트 색 고르기' }, do: [{ wait: 12 }, { end: '요약: 흰색이에요.\n파일: 없음' }] },
+  { when: /다시 켜져서 멈췄던 일/, do: [{ end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
+  { when: /밤새/, plan: { title: '주소 바꿀 곳 찾기' }, do: [{ say: '곳곳을 살피고 있어요.' }, { wait: 12 }, { end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
+];
+
 export async function run(t) {
   await t.start();
-  t.acts([
-    { when: /책은 빼/, plan: { title: '짐 목록 만들기' }, do: [{ end: '요약: 책을 빼고 아홉 줄로 줄였어요.\n파일: 없음' }] },
-    { when: /짐 목록/, plan: { title: '짐 목록 만들기' }, do: [{ end: '요약: 짐을 열 줄로 적었어요.\n파일: 없음' }] },
-    { when: /전화번호도/, plan: { title: '이삿짐 회사 찾기' }, do: [{ end: '요약: 전화번호 셋을 붙였어요.\n파일: 없음' }] },
-    { when: /이삿짐 회사/, plan: { title: '이삿짐 회사 찾기' }, do: [{ say: '회사를 모으고 있어요.' }, { wait: 12 }, { end: '요약: 회사 셋을 찾았어요.\n파일: 없음' }] },
-    { when: /다시 재/, plan: { title: '방 크기 재기' }, do: [{ end: '요약: 방 셋을 다시 쟀어요.\n파일: 없음' }] },
-    { when: /방 크기/, plan: { title: '방 크기 재기' }, do: [{ fail: '도면 파일을 읽지 못했어요' }] },
-    { when: /치수 표/, plan: { title: '치수 표 만들기' }, do: [{ end: '| 방 | 너비 |\n|---|---|\n| 거실 | 4.2 |\n\n```sh\necho 거실 4.2\n```\n\n[치수 안내](https://example.com/chart)\n\n요약: 방의 치수를 표로 적었어요.\n파일: 없음' }] },
-    { when: /함께 하나/, plan: { title: '가구 배치 그리기' }, do: [{ wait: 10 }, { end: '요약: 가구를 놓아 봤어요.\n파일: 없음' }] },
-    { when: /함께 둘/, plan: { title: '버릴 것 고르기' }, do: [{ wait: 10 }, { end: '요약: 버릴 것 넷을 골랐어요.\n파일: 없음' }] },
-    { when: /다시 켜져서 멈췄던 일/, do: [{ end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
-    { when: /밤새/, plan: { title: '주소 바꿀 곳 찾기' }, do: [{ say: '곳곳을 살피고 있어요.' }, { wait: 12 }, { end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
-  ]);
+  t.acts(WORK);
   await t.post('/projects', { name: ROOM, about: '봄 이사' });
   await following(t);
   await failing(t);
   await shapes(t);
   await together(t);
+  await stopped(t);
   await waking(t);
 }
 
@@ -69,7 +74,7 @@ async function following(t) {
 }
 
 async function failing(t) {
-  await t.check('실패하면: 내 차례로 올라오고 까닭을 보여 주며, 이어서 말하면 다시 함', async () => {
+  await t.check('실패하면: 내 차례로 올라오고 까닭을 보여 주며, 이어서 말하거나 결과 카드의 다시 하기를 누르면 다시 함', async () => {
     const { id } = await t.give('방 크기 재 줘', { want: 'me', room: ROOM });
     await open(t, '방 크기 재기');
     await t.sees('#decision >> text=끝내지 못했어요');
@@ -78,6 +83,9 @@ async function failing(t) {
     await t.sees(line('방 셋을 다시 쟀어요'), 40);
     await t.gone('#decision >> text=끝내지 못했어요');
     await t.until(async () => (await mine(t, id)).phase === 'done', '다시 했는데 내 차례에 남아 있어요');
+    t.acts([{ when: '방 크기', do: [{ end: '요약: 이번에는 도면도 읽었어요.\n파일: 없음' }] }, ...WORK]);
+    await t.press('#messages .rc [data-rc^="next:"]:has-text("다시 하기")');
+    await t.sees(line('이번에는 도면도 읽었어요'), 40);
   });
 }
 
@@ -103,6 +111,20 @@ async function together(t) {
     await t.until(async () => (names = await t.threads(), (await phases()).every(p => p === 'run')), '함께 돌지 않아요', 30);
     await t.until(async () => (names = await t.threads(), (await phases()).every(p => p === 'new')), '둘 다 끝나지 않아요', 40);
     for (const name of two) await t.sees(leaf(name) + ' .state[data-state=new]');
+  });
+}
+
+async function stopped(t) {
+  await t.check('그만둔 일의 미리보기 › 세부 내용: 맡긴 말이 창에 나오고, Esc 로 닫힘', async () => {
+    const words = '페인트 색 골라 줘', row = await t.give(words, { want: 'run', room: ROOM });
+    await panel(t, row, 'preview', true);
+    await t.sees('#output >> text=결과 대기 중');
+    await t.post(`/jobs/${row.steps[0].job}/cancel`, {});
+    await t.sees('#output >> text=취소됨');
+    await t.press('#output ' + does('details'));
+    await t.sees(`#dialog-body >> text=${words}`);
+    await t.keys('Escape');
+    await t.gone('#layer .sheet');
   });
 }
 

@@ -181,6 +181,11 @@ fn a_step_can_be_told_later_and_called_off() {
     assert_eq!((r["line"].clone(), r["day"].clone()), (json!("꽃집에 들러 보기"), json!(day(now() + 86400.0))));
     assert!(crate::schedule::waits(s, int(&r["sched"])));
     assert_eq!(acts::apply(app, id, &json!({"to": "remind"})).unwrap_err().code, 400, "두 번 눌러도 알림은 하나");
+    let moved = acts::apply(app, id, &json!({"to": "remind", "when": "다음 주 월요일 아침 8시"})).unwrap()["item"]["remind"].clone();
+    assert!(!crate::schedule::waits(s, int(&r["sched"])) && crate::schedule::waits(s, int(&moved["sched"])), "때를 다시 고르면 옮겨진다");
+    assert_eq!(acts::apply(app, id, &json!({"to": "remind", "when": "아무 때나"})).unwrap_err().code, 400);
+    let r = memo(s, id).json("remind");
+    assert!(r["sched"] == moved["sched"] && crate::schedule::waits(s, int(&r["sched"])), "못 옮기면 걸어 둔 것이 그대로 남는다");
     let off = remind::clear(app, id).unwrap();
     assert!(off["item"]["remind"].is_null() && !crate::schedule::waits(s, int(&r["sched"])));
     assert_eq!(remind::clear(app, id).unwrap_err().code, 400);

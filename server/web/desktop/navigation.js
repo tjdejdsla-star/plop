@@ -46,9 +46,9 @@ function buildFrame(){
      <div id="composer">
       <div id="attached"></div><textarea id="entry" rows="1" spellcheck="true" aria-label="요청 입력"></textarea>
       <div class="inputActions">
-       ${icon('attach','파일 첨부','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
-       <div id="request-mode"></div>${icon('review-request','보낼 내용 확인','eye')}${icon('expand-entry','크게 쓰기','widen')}
-       ${icon('send','보내기','up',{},'send','disabled')}
+       ${icon('attach','더하기','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
+       ${icon('expand-entry','크게 쓰기','widen',{},'widen','hidden')}<div id="request-mode"></div>
+       <div id="mic"></div>${icon('send','보내기','up',{},'send','disabled')}
       </div><input type="file" id="upload" multiple hidden>
      </div>
     </div>
@@ -72,12 +72,14 @@ function buildFrame(){
 /* 창은 늘 세 자리다: 메뉴, 목록, 하던 일. 메뉴를 고르면 목록만 바뀐다 */
 const paneOf=()=>X.aux?'aux':isHome()?'home':X.tool&&!X.thread&&!(X.tool==='made'&&X.job)?'blank':'work';
 const inWork=()=>paneOf()==='work';
-const seesPanel=()=>X.tool==='made'||X.inspect&&!X.subtle;
+/* 아직 보일 결과가 없는 스레드에서는 검토 창을 접어 두고, 결과가 오면 연다 */
+const nothingYet=()=>!!X.thread&&!X.tool&&X.tab==='preview'&&X.peek!==X.thread&&!X.loadError&&!timeline().some(r=>r.kind==='result');
+const seesPanel=()=>X.tool==='made'||X.inspect&&!X.subtle&&!X.quiet;
 const TALK=960;   // 만든 것 옆에 대화까지 펴는 데 드는 너비. 모자라면 대화로 옮겨 간다
 function layout(){
  if(!ui)return;
  const w=node.clientWidth||innerWidth,h=node.clientHeight||innerHeight;
- const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&(!X.tool||w>=1120));
+ const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&!X.quiet&&(!X.tool||w>=1120));
  const side=pane!=='home'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
  const west=clamp(224,X.side,Math.min(410,w-918)), avail=w-76-(side?west+6:0),simple=easy(),alone=made&&work&&(avail<TALK||!X.thread||!X.talk);
  X.avail=avail;
@@ -140,8 +142,8 @@ function names(){
  if(ids().some(t=>!t.project))names.push('');return names
 }
 function displayName(t){
- const duplicate=ids().some(v=>v.id!==t.id&&v.title===t.title&&v.project===t.project);
- return duplicate?`<span class="twin"><span>${esc(t.title)}</span><small>#${t.id}</small></span>`:esc(t.title)
+ const twins=ids().filter(v=>v.title===t.title&&v.project===t.project),when=v=>age(v.updated);
+ return twins.length>1?`<span class="twin"><span>${esc(t.title)}</span><small>${twins.some(v=>v.id!==t.id&&when(v)===when(t))?hm(t.updated):when(t)}</small></span>`:esc(t.title)
 }
 function renderTree(){
  const match=X.find.trim().toLowerCase(),dict=new Map();
@@ -155,15 +157,15 @@ function renderTree(){
    ${icon('fold',(p||'그 밖의 일')+(open?' 접기':' 펼치기'),'chev',{p,focus:'fold'+p},open?'':'shut','aria-expanded="'+open+'"')}
    ${btn('project',p||'그 밖의 일',ic('deskFolder')+`<b class="truncate">${esc(p||'그 밖의 일')}</b>${open?'':summary(children)}`,'pj',{p,focus:'p'+p})}
    </div>${open?`<div class="leaves">${children.map(t=>btn('thread',[t.title,AIN[aiK(t.engine)]||t.engine,phases[t.phase]||'완료',age(t.updated)].filter(Boolean).join(' · '),
-     `${agent(t.engine,true)}<span class="truncate grow">${displayName(t)}</span>${mark(t.phase)}`,
-     'leaf '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}</div>`:''}</div>`
+     `<span class="truncate grow">${displayName(t)}</span>${prSign(t)}${sign(t.phase)}`,
+     'leaf'+tone(t.phase)+' '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}</div>`:''}</div>`
  }).join('');
  setHtml('#tree',tree||empty(X.filter||match?'찾은 것이 없어요':'프로젝트가 없어요','',X.filter||match?textBtn('clear-filter','모두 보기'):textBtn('new-project','새 프로젝트')))
 }
 function renderTabs(){
  const list=(X.tool?[X.thread]:X.tabs).map(item).filter(t=>t&&t.project===X.project);
  const project=X.project?btn('project','프로젝트 대화',ic('room')+'프로젝트 대화','tab '+(!X.thread?'chosen':''),{p:X.project}):'';
- const tabs=list.map(t=>`<div class="thread-tab ${X.thread===t.id?'chosen':''}">${btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'tab',{id:t.id})}${X.tool?'':icon('close-tab',t.title+' 탭 닫기','x',{id:t.id})}</div>`);
+ const tabs=list.map(t=>`<div class="thread-tab ${X.thread===t.id?'chosen':''}">${btn('thread',t.title,`<span class="truncate">${displayName(t)}</span>`,'tab',{id:t.id})}${X.tool?'':icon('close-tab',t.title+' 탭 닫기','x',{id:t.id})}</div>`);
  if(setHtml('#tabs',project+tabs.join('')))q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});
  tabEdges()
 }

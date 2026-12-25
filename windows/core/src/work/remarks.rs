@@ -34,8 +34,11 @@ pub fn add(app: &A, rq: &Rq) -> Res {
         return bad(400, "say 가 비어 있어요.");
     }
     let plain = |v: &Value| v.is_string() || v.is_number();
-    let at: Map<String, Value> =
+    let mut at: Map<String, Value> =
         ["kind", "path", "line", "quote", "x", "y"].iter().filter(|k| plain(&d["at"][**k])).map(|k| (k.to_string(), d["at"][*k].clone())).collect();
+    if truthy(&d["at"]["old"]) {
+        at.insert("old".into(), json!(true)); // 고치기 전의 줄
+    }
     let _one = s.lock(); // 번호를 정하고 붙이기를 한 번에
     let mut all = list(s, id);
     if let Some(old) = d["id"].as_i64() {
@@ -96,7 +99,7 @@ fn line(n: &Value) -> String {
     let at = &n["at"];
     let word = |k: &str| at[k].as_str().map_or_else(|| at[k].to_string(), String::from).replace("null", "");
     let mut place = match st(&at["kind"]) {
-        "line" => format!("{} {}줄", word("path"), word("line")),
+        "line" => format!("{} {}{}줄", word("path"), if truthy(&at["old"]) { "고치기 전 " } else { "" }, word("line")),
         "shot" => format!("화면 ({}, {})", word("x"), word("y")),
         _ => String::new(),
     };

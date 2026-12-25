@@ -5,7 +5,7 @@ export const title = '단축키';
 const SHELL = '#shell', SHEET = '#layer .sheet', ENTRY = '#entry';
 /// 안내 창의 줄과 그것을 해 보는 점검. 새 줄이 생기면 여기 없다고 걸린다.
 const TRIED = {
-  '찾기와 명령': 'Ctrl K', '새 스레드': 'Alt N', '보내기': '↵', '줄 바꾸기': '⇧ ↵', '목록 옮기기': '↑ ↓', '뒤로, 앞으로': 'Ctrl [ ]',
+  '찾기와 명령': 'Ctrl K', '새 스레드': 'Alt N', '보내기': '↵', '줄 바꾸기': '⇧ ↵', '멈추기': 'Esc', '다음 내 차례': 'Alt I', '바뀐 것 보기': 'Alt D', '목록 옮기기': '↑ ↓', '뒤로, 앞으로': 'Ctrl [ ]',
   '대화 탭': 'Alt 1 – 9', '프로젝트 목록': 'Ctrl B', '검토 창': 'Ctrl \\', '활동과 터미널': 'Ctrl J', '설정': 'Ctrl ,', '닫기': 'Esc',
 };
 
@@ -61,7 +61,7 @@ async function table(t) {
     await view(t, 'simple');
     await t.press('#rail ' + does('keys'));
     await t.same(heading(t), '단축키와 상태 안내', '안내가 열리지 않아요');
-    if ((await rows()).some(([name]) => name === '활동과 터미널')) throw Error('간단히에서 쓸 수 없는 글쇠가 적혀 있어요');
+    if ((await rows()).some(([name]) => ['활동과 터미널', '바뀐 것 보기'].includes(name))) throw Error('간단히에서 쓸 수 없는 글쇠가 적혀 있어요');
     await t.page.mouse.click(600, 300);
     await t.gone(SHEET);
   });
@@ -146,6 +146,25 @@ async function work(t) {
       await t.keys(key);
       await t.same(open, n, key + ' 를 눌렀는데 다른 탭이에요');
     }
+  });
+  await t.check('Alt+D: 자세히에서 그 스레드의 바뀐 것이 열림', async () => {
+    await view(t, 'expert');
+    await open(t);
+    await t.press('#tree ' + does('thread'));
+    await t.keys('Alt+d');
+    await t.same(() => t.attr('#inspect-tabs ' + does('inspect-tab', { tab: 'changes' }), 'aria-pressed'), 'true', '변경 탭이 열리지 않아요');
+    await view(t, 'simple');
+  });
+  await t.check('Alt+I: 내 차례인 스레드가 열리고, 없으면 없다고 말함', async () => {
+    await t.keys('Alt+i');
+    await t.sees('#toast >> text=내 차례가 없어요');
+    t.acts([{ when: /도구/, plan: { title: '도구 깔기' }, do: [{ ask: 'winget install --id Test.Tool', why: '도구를 깔려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음', refused: '요약: 깔지 않았어요.\n파일: 없음' }] }]);
+    const line = await t.give('도구 깔아 줘', { want: 'me' });
+    await t.sees('#rail ' + does('inbox') + ' em');
+    await t.keys('Alt+i');
+    await t.same(() => t.text('#messages h1'), line.title, '내 차례인 스레드가 열리지 않아요');
+    await t.post('/ask/' + line.need.ref.split(':')[1], { allow: false });
+    await t.phase(line.id, 'new');
   });
 }
 

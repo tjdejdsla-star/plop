@@ -56,6 +56,8 @@ pub fn split(s: &str, level: usize) -> Vec<&str> {
 }
 
 pub const LEVELS: usize = 4;
+/// 문장 끝에서 나누는 차례
+pub const SENTENCES: usize = 2;
 
 /// 자리 하나가 " · " 나 줄바꿈을 넘으면 틀이 아니라 이어 붙인 글이다.
 pub fn across(s: &str) -> bool {

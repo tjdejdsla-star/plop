@@ -24,20 +24,29 @@ async function choosing(t) {
   t.acts([
     { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ choose: CHOICE, wait: 50 }, { end: '요약: {told}.\n파일: 없음' }] },
   ]);
-  await t.check('고르는 카드: 보기마다 하는 일과 추천이 보이고, 고르면 그것이 AI 에게 감', async () => {
+  await t.check('고르는 카드: 보기마다 하는 일이 보이고 추천은 검은 단추이며, 고르면 그것이 AI 에게 감', async () => {
     const { id } = await t.give('로그인 화면 만들어 줘', { want: 'me' });
     await home(t);
-    await t.sees(`${HOME} ${answer('오른쪽 위')} >> text=추천`);
+    await t.sees(`${HOME} .tc-main${answer('오른쪽 위')} >> text=늘 보여요`);
     await t.sees(`${HOME} ${answer('계정 화면')} >> text=한 번 더 눌러요`);
     await t.press(`${HOME} ${answer('계정 화면')}`);
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });
-  await t.check('보기 대신 직접 적은 답: 카드의 쓰는 줄에 적어 보내면, 적은 대로 이어서 함', async () => {
+  await t.check('보기 대신 직접 적은 답: 다르게 쓰기를 누르면 카드에 칸이 열리고, 적은 말이 무엇에 대한 답인지와 함께 그 일의 AI 에게 가며 새 일은 생기지 않음', async () => {
+    const words = '왼쪽 아래에 작게';
+    t.acts([
+      { when: words, do: [{ end: `요약: ${words} 두었어요.\n파일: 없음` }] },
+      { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ end: `요약: 화면을 만들었어요.\n파일: 없음\n고르기: ${JSON.stringify(CHOICE)}` }] },
+    ]);
     const { id } = await t.give('로그인 화면 다시 만들어 줘', { want: 'me' });
-    await t.write(HOME + ' .tc-write input', '왼쪽 아래에 작게');
-    await t.press(`${HOME} ${card('write')}`);
-    await ended(t, id, '고르신 대로 할게요: 왼쪽 아래에 작게');
+    const jobs = async () => (await t.get('/threads/' + id)).items.filter(i => i.kind === 'job').length, before = await jobs();
+    await t.press(`${HOME} ${card('write-there')}`);
+    await t.write(HOME + ' .tc-write input', words);
+    await t.keys('Enter');
+    await t.heard(CHOICE.q);
+    await ended(t, id, `${words} 두었어요`);
+    await t.same(jobs, before, '답한 말로 일이 더 생겼어요');
     await nothingLeft(t);
   });
 }
@@ -53,11 +62,15 @@ async function wanted(t) {
     await t.until(async () => (await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기' && s.thread === id), '그 스레드의 예약이 생기지 않아요');
     await nothingLeft(t);
   });
-  await t.check('AI 가 결과 끝에 청한 로그인: 어디로 가는지 보이고, 나중에를 누르면 열지 않고 걷힘', async () => {
+  await t.check('AI 가 결과 끝에 청한 로그인: 어디로 가는지와 그 결과가 보이고 결과의 링크가 브라우저에 열림. 나중에를 누르면 열지 않고 걷힘', async () => {
     t.acts([{ when: '깃허브 올리기', plan: { title: '깃허브 올리기' }, do: [{ end: '요약: 로그인만 남았어요.\n파일: 없음\n로그인: https://github.com/login | GitHub' }] }]);
     await t.give('깃허브 올리기 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=/github\\.com/');
     await t.sees(`${HOME} ${answer('로그인 열기')}`);
+    await t.press(`${HOME} ${card('job')}`);
+    await t.sees(/로그인만 남았어요/);
+    await t.outside(() => t.press('[data-rc^="next:"]:has-text("링크 열기")'), /^https:\/\/github\.com\/login$/);
+    await home(t);
     await t.press(`${HOME} ${answer('나중에')}`);
     await nothingLeft(t);
   });
@@ -69,7 +82,7 @@ async function stopped(t) {
     t.acts([{ when: '창고 정리', plan: { title: '창고 정리' }, do: [{ fail: '창고 문이 잠겨 있어요' }] }]);
     ({ id } = await t.give('창고 정리 해 줘', { want: 'me' }));
     await t.press(`${HOME} ${card('close')}`);
-    await t.gone(HOME);
+    await t.gone(HOME + ':not(.tc-held)');
     await t.press('#toast button >> text=되돌리기');
     await t.sees(HOME);
   });

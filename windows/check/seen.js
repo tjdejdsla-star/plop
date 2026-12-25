@@ -2,12 +2,13 @@
 // 이름은 "자리 › 하는 일" 이다. 줄마다 다른 번호는 # 으로 바꿔, 같은 단추가 줄 수만큼 늘어나지 않게 한다.
 (() => {
   if (top !== self || window.plopSeen) return;
-  const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"]:not(.rt-rail),'
+  const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"]:not(.rt-rail,.tc-more),'
     + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
   // 하는 일을 적어 두지 않은 줄. 글이 줄마다 달라서 종류의 이름으로 적는다
   const ROWS = {
     '.th-proc-hd': '과정 펼치기', '.th-proc-tg:not(.up)': '과정 보기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-job': '멈춘 일의 상자 열기', '.th-more': '결과 화면 열기', 'button.md-frow': '결과 파일 열기', '.th-ph>button': '과정의 걸음 펼치기', '.sh-st.tog, .sh-st.tog *': '일의 단계 펼치기',
+    '.sh-said>button': 'AI 가 남긴 말 펼치기',
     '.rt-vd': '답의 영상 틀기', '.rt-it': '답의 카드 크게 보기', '.rt-lk': '답의 링크 열기',
     '.picked .inspect': '첨부 확인', '.attachment-review [aria-label*="번째 첨부, "]': '첨부 고르기', '.picked .remove-picked, .attachment-review [aria-label$=" 빼기"], .at [aria-label$=" 빼기"]': '첨부 빼기', '[aria-label^="작업 폴더, "]': '작업 폴더 고르기', '[aria-label$=" · 답장"], [data-in^="inbox:"]': '답장 칸',
     '#pmBox .s3x .s3r': '권한 기록의 줄', '#pmBox [aria-label$=" 지우기"]': '허용한 것 지우기', '[data-instruction]': '스레드마다 적는 요청',
@@ -26,7 +27,20 @@
   const up = e => e.parentElement || (e.getRootNode().host ?? null);
   const plain = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\d+/g, '#').slice(0, 28);
   const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
+  // 내 차례와 결과 카드는 어디에 놓여도 같은 카드다. 글이 일마다 다른 것(고르는 말, 스레드 이름, 파일)은 종류로 적는다
+  const CARDS = { 'data-tc': '내 차례 카드', 'data-rc': '결과 카드' };
+  const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기' };
+  function onCard(e) {
+    const part = Object.keys(PARTS).find(c => e.matches(c));
+    if (part) return PARTS[part];
+    const at = Object.keys(CARDS).find(a => e.hasAttribute(a));
+    if (!at) return '';
+    const [kind] = e.getAttribute(at).split(':'), label = kind === 'act' || kind === 'next';
+    return (e.closest('.rc-step') ? '하는 일 카드' : CARDS[at]) + ' › ' + (e.closest('.tc-pick') ? '하나 고르기' : label ? said(e).replace(/ ?#$/, '') : kind);
+  }
   function name(e) {
+    const card = onCard(e);
+    if (card) return card;
     const does = DOES.find(a => e.getAttribute(a));
     const which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || '') && !/\d.*\d.*\d|[A-Z].*[A-Z].*[A-Z]|^(?=.*[A-Z\d])\w{10,}$/.test(v));   // 숫자나 큰 글자가 여럿이거나 길게 섞였으면 줄마다 다른 번호다
     const call = (e.getAttribute('onclick') || '').match(/[\w.]+(?=\()/g)?.find(f => !/^(event|if|this)/.test(f));

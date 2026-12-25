@@ -7,6 +7,9 @@ import { chosen, ground, open, place, view } from '../panel.mjs';
 
 export const title = '터미널';
 const SHELL = '.terminal pre.shell', TABS = '.term-tabs ', FOOT = '#inspect-footer ', STATUS = '#term-status';
+/// 명령 하나가 낸 긴 글. 한 줄로 줄여 보이다가 누르면 처음부터 끝까지 나온다
+const LONG = Array.from({ length: 600 }, (_, i) => `줄 ${i + 1}`).join('\n');
+const WORK = '.terminal .cmds', RAW = TABS + 'button >> text=나온 그대로';
 const SERVER = `require('http').createServer((q, r) => r.end('OPEN')).listen(+process.argv[2], '127.0.0.1', function () { console.log('켜짐 http://localhost:' + this.address().port); });`;
 const SLEEP = WIN ? 'ping -t 127.0.0.1' : 'sleep 300';
 /// 껍데기가 셈한 답이 나와야 정말 돈 것이다. 친 글이 그대로 보이는 것과 갈린다.
@@ -35,7 +38,7 @@ export async function run(t) {
   const [DEV, AI, OTHER, LAST] = [1, 2, 3, 4].map(n => t.plop.port + n);
   const folder = place(ground(t, '가게 서버'), { 'server.js': SERVER, 'package.json': JSON.stringify({ name: 'shop', scripts: { dev: `node server.js ${DEV}` } }) });
   t.acts([
-    { when: '서버 폴더 살펴보기', plan: { title: '서버 폴더 살펴보기' }, do: [{ say: '폴더를 살펴볼게요.' }, { end: '요약: 살펴봤어요.\n파일: 없음' }] },
+    { when: '서버 폴더 살펴보기', plan: { title: '서버 폴더 살펴보기' }, do: [{ say: '폴더를 살펴볼게요.' }, { use: 'Bash', with: { command: 'node --version' }, out: LONG }, { end: '요약: 살펴봤어요.\n파일: 없음' }] },
     { when: '미리 보기 서버 켜기', plan: { title: '미리 보기 서버 켜기' }, do: [{ run: ['node', join(folder, 'server.js'), String(AI)] }, { say: '서버를 켰어요.' }, { wait: 40 }, { end: '요약: 켰어요.\n파일: 없음' }] },
   ]);
   await view(t, 'expert');
@@ -52,12 +55,24 @@ export async function run(t) {
 }
 
 async function first(t, line) {
-  await t.check('터미널 갈래: 작업이 낸 글이 보이고, 읽기만 된다고 알림', async () => {
+  await t.check('작업 출력: 돌린 명령과 결과 한 줄이 보이고, 누르면 낸 글이 처음부터 끝까지 펼쳐지고 접힘', async () => {
     await open(t, line, 'terminal');
-    await t.sees('.terminal pre >> text=폴더를 살펴볼게요');
-    await t.same(async () => (await tabs(t)).join(), '작업 출력', '작업 출력이 골라져 있지 않아요');
-    await t.same(() => t.text(STATUS), '종료됨 · 0', '끝난 일이라고 알리지 않아요');
+    await t.same(async () => (await tabs(t)).join(), '작업 출력,나온 그대로', '탭이 달라요');
+    await t.sees(WORK + ' code >> text=node --version');
+    await t.until(async () => /^줄 \d+$/.test(await t.text(WORK + ' p')), '결과가 한 줄로 보이지 않아요');
+    await t.press(WORK + ' button');
+    await t.until(async () => { const all = await t.text(WORK + ' pre'); return all.startsWith('줄 1\n') && all.endsWith('줄 600'); }, '낸 글이 다 나오지 않아요');
+    await t.press(WORK + ' button');
+    await t.gone(WORK + ' pre');
   });
+  await t.check('나온 그대로: 작업이 낸 글이 그대로 보이고 끝난 일이라고 알림. 작업 출력으로 돌아옴', async () => {
+    await t.press(RAW);
+    await t.sees('.terminal pre >> text=폴더를 살펴볼게요');
+    await t.same(() => t.text(STATUS), '종료됨 · 0', '끝난 일이라고 알리지 않아요');
+    await t.press(TABS + 'button >> text=작업 출력');
+    await t.sees(WORK + ' code >> text=node --version');
+  });
+  t.leave('작업 출력의 글이 있는 칸', '누르는 단추가 아니라 글쇠로 훑어 내리게 초점이 가는 칸이에요', /^output › 작업 출력$/);
   await t.check('새 터미널: 맡긴 폴더에서 열리고, 친 명령의 답이 나옴', async () => {
     await fresh(t);
     await type(t, echo('자리=' + (WIN ? '$(Split-Path -Leaf $PWD)' : '$(basename "$PWD")')));
@@ -104,6 +119,7 @@ async function stopping(t) {
       if (WIN) await says(t, 'TTL=');
       await type(t, echo(name.length + '-아직'));   // 도는 동안에는 답이 없다
       await stop();
+      if (WIN) await t.until(async () => /PS [^>]*>\s*$/.test(await t.text(SHELL)), '멈춘 뒤 명령을 받을 줄이 나오지 않아요', 15);   // 멈추는 사이에 친 글자는 윈도우가 버린다
       await type(t, echo(name.length + '-멈춤-' + plus(4, 4)));
       await says(t, name.length + '-멈춤-8');
     });
@@ -116,19 +132,19 @@ async function many(t, line) {
     await type(t, echo('둘째-' + plus(5, 5)));
     await says(t, '둘째-10');
     const all = await tabs(t);
-    if (all.length !== 3 || new Set(all).size !== 3) throw Error('탭 이름으로 가릴 수 없어요: ' + all);
-    await t.press(TABS + 'button', { nth: 1 });
+    if (all.length !== 4 || new Set(all).size !== 4) throw Error('탭 이름으로 가릴 수 없어요: ' + all);
+    await t.press(TABS + 'button', { nth: 2 });
     await says(t, '붙인 글-5');
     if ((await t.text(SHELL)).includes('둘째-10')) throw Error('다른 터미널의 글이 섞여요');
     await t.press(TABS + 'button >> text=작업 출력');
-    await t.sees('.terminal pre >> text=폴더를 살펴볼게요');
-    await t.press(TABS + 'button', { nth: 2 });
+    await t.sees(WORK + ' code >> text=node --version');
+    await t.press(TABS + 'button', { nth: 3 });
     await says(t, '둘째-10');
   });
   await t.check('화면을 다시 연 뒤: 열어 둔 터미널이 그대로 이어짐', async () => {
     await t.reload();
     await open(t, line, 'terminal');
-    await t.press(TABS + 'button', { nth: 2 });
+    await t.press(TABS + 'button', { nth: 3 });
     await says(t, '둘째-10');
     await type(t, echo('이어서-' + plus(6, 6)));
     await says(t, '이어서-12');

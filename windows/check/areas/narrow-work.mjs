@@ -1,4 +1,5 @@
 // 좁은 창: 작업실의 목록과 그 단추들, 열어 본 대화와 결과, 이어 말하기.
+import { nap } from '../hand.mjs';
 import { act, goTab, out, PANE, SMALL, tab, TOAST } from '../narrow.mjs';
 import { answer } from './asks.mjs';
 
@@ -243,6 +244,9 @@ async function rewinding(t) {
     await t.sees('#wdS >> text=/메뉴판 만들기/');
     await openTalk(t, '메뉴판 만들기');
     await t.write(`${TALK} textarea`, '');
+    await t.press('.wd-th button.th-moved:has-text("되돌리기 전")');
+    await t.sees(said);
+    await openTalk(t, '메뉴판 만들기');
   });
 }
 
@@ -264,15 +268,15 @@ async function threadMenu(t) {
     await out(t);
     await t.sees(row('가게 메뉴판'));
   });
-  await t.check('돌아가는 일의 … › 잠시 멈추기와 이어서 하기: 몸통도 멈췄다 이어짐', async () => {
+  await t.check('돌아가는 일의 … › 멈추기와 이어서 하기: 몸통도 멈췄다 이어짐', async () => {
     await openTalk(t, '오래 걸리는 일');
     const id = (await t.threads()).find(l => l.title === '오래 걸리는 일').id;
-    const paused = async () => (await t.state()).jobs.some(j => j.now === '잠시 멈췄어요.' && j.title === '오래 걸리는 일');
+    const paused = async () => !!(await t.state()).paused_jobs?.length;
     await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=잠시 멈추기');
+    await t.press('.sb-menu button >> text=멈추기');
     await t.until(paused, '몸통이 멈추지 않았어요');
     await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=이어 하기');
+    await t.press('.sb-menu button >> text=이어서 하기');
     await t.until(async () => !(await paused()), '다시 이어지지 않아요');
     await t.phase(id, 'run');
   });
@@ -286,6 +290,12 @@ async function threadMenu(t) {
       await kept(true);
     };
     await put();
+    await t.sees(`${TOAST} button:text-is("실행 취소")`);
+    await t.page.evaluate(() => {   // 그사이 다른 일이 끝나도 실행 취소가 덮이지 않는다
+      window.plopWide.toast('끝났어요 · 다른 일', '결과 보기');
+      window.plopWide.toast('끝난 일 2개가 있어요', '보기');
+    });
+    await nap(700);
     await t.press(`${TOAST} button:text-is("실행 취소")`);
     await kept(false);
     await put();

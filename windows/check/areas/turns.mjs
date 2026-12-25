@@ -1,8 +1,9 @@
-// 자세한 화면의 대화 속 단추: 하는 중인 일의 카드와 창, 결과 카드의 과정, 일 그만두기.
-import { does } from '../hand.mjs';
-import { HERE, HOME, answer, card, ended, YES } from './asks.mjs';
+// 좁은 창의 대화 속 단추: 하는 중인 일의 카드와 창, 결과 카드의 과정과 작업 기록, 일 그만두기.
+import { openTalk, SMALL } from '../narrow.mjs';
+import { answer, ended, YES } from './asks.mjs';
 
-export const title = '작업실: 대화 속의 과정';
+export const title = '좁은 창: 대화 속의 과정';
+export const size = SMALL;
 const NAME = '표 정리하기', PLAN = ['자료 읽기', '표 만들기', '확인하기'];
 const WHY = '표를 가지런히 하는 프로그램 돌리기';
 const STEP = '.wd-th .rc-step', FOLD = STEP + ' [data-rc=fold]', JOB = STEP + ' [data-rc=job]';
@@ -14,27 +15,17 @@ export async function run(t) {
     do: [{ say: '[단계 1]\n자료를 읽고 있어요.' }, { ask: 'python 정리.py', why: WHY }, { say: '[단계 2]\n표를 만들고 있어요.' }, { wait: 40 }, { end: `요약: ${YES}.\n파일: 없음` }],
   }]);
   const row = await t.give('표 정리해 줘', { want: 'me' });
-  await t.press(`${HOME} ${card('open')}`);
-  await t.press(`${HERE} ${answer('허용')}`);
+  await openTalk(t, NAME);
+  await t.press('#mn ' + answer('허용'));
   await running(t);
   await ended(t, row.id, YES);
   await finished(t);
   await stopping(t);
 }
 
-/// 그 스레드의 … 메뉴에서 자세히 보기로 들어간다.
-async function detail(t, id) {
-  if (await t.count('#aux-bar ' + does('aux-close'))) await t.press('#aux-bar ' + does('aux-close'));
-  if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
-  await t.press(id ? '#tree ' + does('thread', { id }) : `#tree .leaf:has-text("${NAME}")`);
-  await t.press('#chat ' + does('options'));
-  await t.press(t.page.locator('.sb-menu.on [role=menuitem]').filter({ hasText: '자세히 보기' }));
-  await t.sees(`#aux-bar >> text=${NAME}`);
-}
-
 /// 하는 중인 일의 카드를 펴서 그 일의 창을 연다.
 async function openJob(t, id) {
-  await detail(t, id);
+  await openTalk(t, NAME, id);
   if (await t.attr(FOLD, 'aria-expanded') !== 'true') await t.press(FOLD);
   await t.press(JOB);
   await t.sees('#shB >> text=표 만들기');
@@ -42,7 +33,7 @@ async function openJob(t, id) {
 
 async function running(t) {
   await t.check('하는 중인 일의 카드: 누르면 단계가 펼쳐지고, 다시 누르면 접힘', async () => {
-    await detail(t);
+    await openTalk(t, NAME);
     await t.press(FOLD);
     for (const name of PLAN) await t.sees(`${STEP} li >> text=${name}`);
     await t.same(() => t.text(STEP + ' li[aria-current=step] b'), '표 만들기', '지금 하는 단계가 달라요');
@@ -64,12 +55,23 @@ async function running(t) {
 
 async function finished(t) {
   await t.check('결과 카드의 과정: 거친 단계가 펼쳐지고, 다시 누르면 접힘', async () => {
-    await detail(t);
+    await openTalk(t, NAME);
     const fold = '.wd-th .rc [data-rc=fold]';
     await t.press(fold);
     for (const name of ['자료 읽기', '표 만들기']) await t.sees(`.wd-th .rc-work li >> text=${name}`);
     await t.press(fold);
     await t.gone('.wd-th .rc-work');
+  });
+  await t.check('결과 카드의 과정 › 작업 기록: AI 가 적은 기록이 창에 열리고 닫힘', async () => {
+    await openTalk(t, NAME);
+    await t.press('.wd-th .rc [data-rc=fold]');
+    await t.press(t.page.getByRole('button', { name: '작업 기록', exact: true }));
+    const log = t.page.frameLocator('iframe').getByText(`요약: ${YES}`);
+    await t.until(async () => await log.count() > 0, '기록이 보이지 않아요');
+    await t.press(t.page.getByRole('button', { name: '데스크톱', exact: true }));
+    await t.until(async () => await log.count() > 0, '넓게 보니 기록이 보이지 않아요');
+    await t.press(t.page.getByRole('button', { name: '닫기', exact: true }));
+    await t.gone('iframe');
   });
 }
 
@@ -99,6 +101,5 @@ async function stopping(t) {
     await t.until(async () => (await t.text('.sh-c-plop')).trim().length > 2 && !await t.count('.sh-c-wait'), '답이 나오지 않아요', 20);
     await t.keys('Escape');
     await t.gone('#shF');
-    await t.press('#aux-bar ' + does('aux-close'));
   });
 }

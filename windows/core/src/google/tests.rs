@@ -272,10 +272,10 @@ fn an_unclear_answer_is_never_sent_again() {
     assert!(why.code == 409 && why.msg.contains("불확실해요"), "{}", why.msg);
     assert!(gmail_send(app, jid, &d).unwrap_err().msg.contains("중복 전송을 막았으니"));
     assert_eq!(said.lock().iter().filter(|(p, _, _)| p == "/mail").count(), 1);
-    // 갔는지 모르는 것이 있으면, 조금 다른 글이라도 이제는 묻는다
-    let who = person(app, jid, false);
+    // 갔는지 모르는 것이 있으면, 조금 다른 글이라도 그냥 보내지 않고 마지막 카드에 적어 둔다
     assert_eq!(gmail_send(app, jid, &json!({"to": "friend@example.com", "subject": "회의", "body": "네 시"})).unwrap_err().code, 403);
-    assert!(!who.join().unwrap().is_empty());
+    assert_eq!(said.lock().iter().filter(|(p, _, _)| p == "/mail").count(), 1);
+    assert_eq!(app.store.get(&format!("lastask:{jid}"))["items"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]

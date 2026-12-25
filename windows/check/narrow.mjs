@@ -37,3 +37,10 @@ export async function drawer(t, more = false) {
   if (more && await t.attr('.dr ' + act('drmore'), 'aria-expanded') !== 'true') await t.press('.dr ' + act('drmore'));
 }
 export const shut = t => t.gone('.app.drov');
+
+/// 작업실의 줄을 눌러 그 대화를 연다.
+export async function openTalk(t, name, id) {
+  await goTab(t, 'workbench');
+  await t.press(`${PANE} .work-desk ` + (id ? `.wb-open[data-id="${id}"]` : `.wb-row:has-text("${name}") .wb-open`));
+  await t.sees(`${PANE} .th-pg`);
+}

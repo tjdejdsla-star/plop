@@ -24,6 +24,7 @@ case "$1 $2" in
   "run list") echo '[{"databaseId": 5, "conclusion": "failure"}]' ;;
   "run view") printf 'test\tstep\texpected 14 prices, got 13\n' ;;
   "run rerun") exit 0 ;;
+  "api search"*) echo '{"items": [{"html_url": "https://github.com/kim/app/issues/3", "title": "문이 안 열려요"}, {"html_url": "https://github.com/kim/app/pull/5", "title": "문 고치기"}]}' ;;
   "api graphql") echo '{"data": {"revertPullRequest": {"revertPullRequest": {"number": 13, "url": "https://github.com/kim/app/pull/13"}}}}' ;;
   *) exit 1 ;;
 esac
@@ -77,9 +78,17 @@ pub fn finished(d: &Desk, home: &Home) -> i64 {
     id
 }
 
-fn labels(d: &Desk, id: i64) -> Vec<String> {
-    let v = d.ask("GET", &format!("/jobs/{id}"), Value::Null).1;
-    v["job"]["next"].as_array().into_iter().flatten().map(|n| st(&n["label"]).to_string()).collect()
+fn card(d: &Desk, id: i64) -> Value {
+    d.ask("GET", &format!("/jobs/{id}?cards=3"), Value::Null).1["job"]["card"].clone()
+}
+
+fn by_id(list: &Value, id: &str) -> Option<Value> {
+    list.as_array().into_iter().flatten().find(|x| x["id"] == id).cloned()
+}
+
+/// 결과 카드의 PR 한 줄.
+fn line(d: &Desk, id: i64) -> Value {
+    by_id(&card(d, id)["lines"], "pr").unwrap_or_default()
 }
 
 #[test]
@@ -88,7 +97,17 @@ fn a_finished_job_becomes_a_pull_request_and_is_merged_without_the_personal_mail
     let home = Home::new(&[("README.md", README)]);
     let hub = Hub::new(&d, &home);
     let id = finished(&d, &home);
-    assert!(labels(&d, id).contains(&"PR 만들기".to_string()));
+    let t = crate::threads::open(&d.app.store, None, "한 줄 더하기");
+    crate::threads::attach(&d.app.store, "job", id, t);
+    assert_eq!(d.ask("GET", "/gh", Value::Null).1["state"], "ready"); // 단추는 GitHub 에 로그인한 것을 본 뒤에 선다
+    crate::result::changes::finished(&d.app, &d.app.store.job(id).unwrap());
+    d.app.store.wait_for(10.0, || by_id(&card(&d, id)["more"], "x_pr").map(|_| ())).expect("PR 만들기 단추가 서지 않는다");
+    let before = card(&d, id);
+    assert!(
+        before["lines"].as_array().unwrap().iter().any(|l| l["open"] == "changes" && [&l["note"], &l["text"]].contains(&&json!("바뀐 파일 1개"))),
+        "{before}"
+    );
+    assert_eq!((by_id(&before["more"], "x_pr").unwrap()["label"].clone(), line(&d, id)), (json!("PR 만들기"), Value::Null));
     assert_eq!(hub.branches(&home), "", "누르기 앞에는 아무것도 올리지 않는다");
     let pr = format!("/site/{id}/pr");
     assert_eq!(d.ask("POST", &pr, json!({})).0, 400, "묻지 않고는 올리지 않는다");
@@ -102,7 +121,19 @@ fn a_finished_job_becomes_a_pull_request_and_is_merged_without_the_personal_mail
     let (code, v) = d.ask("GET", &pr, Value::Null);
     assert_eq!((code, &v["state"], &v["checks"], &v["mergeable"]), (200, &json!("open"), &json!("pass"), &json!(true)));
     assert!(st(&v["mail"]).contains("메일"), "합치기 앞에 메일 이야기를 한다");
-    assert_eq!(labels(&d, id).iter().filter(|l| l.contains("PR")).collect::<Vec<_>>(), ["PR 보기", "PR 합치기"]);
+    let l = line(&d, id);
+    assert_eq!((&l["text"], &l["note"], &l["open"], &l["acts"]), (&json!("GitHub에 PR을 올렸어요"), &json!("#12"), &json!("pr"), &json!([])), "{l}");
+    assert_eq!(by_id(&card(&d, id)["more"], "x_pr"), None, "만든 뒤에는 만들기 단추가 없다");
+    for page in ["/threads", "/desktop"] {
+        let v = d.ask("GET", page, Value::Null).1;
+        let rows = v["threads"].as_array().or(v["items"].as_array()).unwrap();
+        assert_eq!(rows.iter().find(|r| r["id"] == t).unwrap()["pr"], json!({"number": 12, "state": "open", "checks": "pass"}), "{page}");
+    }
+    let picks = d.ask("GET", "/links/pick", Value::Null).1;
+    let picks: Vec<_> = picks["items"].as_array().unwrap().iter().map(|x| (int(&x["number"]), st(&x["kind"]), st(&x["repo"]))).collect();
+    assert_eq!(picks, [(3, "issue", "kim/app"), (5, "pr", "kim/app")]);
+    let (code, v) = d.ask("POST", &pr, json!({"confirm": true}));
+    assert_eq!((code, &v["made"], hub.said().matches("pr create").count()), (200, &json!(false), 1), "두 번 만들지 않는다: {v}");
 
     // 가린 메일로 안 되면 그대로 합치지 않고 다시 묻는다
     fs::write(hub.at.join("no-hiding"), "").unwrap();
@@ -110,7 +141,7 @@ fn a_finished_job_becomes_a_pull_request_and_is_merged_without_the_personal_mail
     assert_eq!((code, &v["mail"]), (409, &json!(true)), "{v}");
     assert!(hub.said().contains("--author-email 77+kim@users.noreply.github.com"), "{}", hub.said());
     assert_eq!(d.ask("POST", &format!("{pr}/merge"), json!({"confirm": true, "mail": true})).0, 200);
-    assert!(labels(&d, id).iter().all(|l| !l.contains("PR 합치기")));
+    assert_eq!(line(&d, id)["text"], "GitHub에서 PR을 합쳤어요");
 }
 
 #[test]
@@ -177,6 +208,12 @@ fn a_failed_check_is_my_turn_until_the_fix_is_sent() {
     assert_eq!(d.ask("POST", st(&close["path"]), close["body"].clone()).0, 200);
     d.ask("GET", &pr, Value::Null);
     assert_eq!((need(), count()), (Value::Null, json!(0)));
+    let l = line(&d, id);
+    assert_eq!(
+        (&l["state"], &l["text"], &l["acts"][0]["id"]),
+        (&json!("held"), &json!("PR의 검사가 실패했어요"), &json!("fix")),
+        "닫아도 결과 카드에는 남는다: {l}"
+    );
     assert_eq!(d.ask("POST", st(&close["undo"]["path"]), close["undo"]["body"].clone()).0, 200);
 
     let sent = hub.branches(&home);

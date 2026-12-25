@@ -189,7 +189,7 @@ mod tests {
     /// 네모의 가장자리가 바탕과 같아야 창에 네모난 자국이 남지 않는다.
     #[test]
     fn the_square_around_it_never_shows() {
-        for back in ["rgb(244, 244, 244)", "rgb(14, 14, 14)"] {
+        for back in ["rgb(247, 247, 247)", "rgb(16, 16, 16)"] {
             let look = Look::read(&json!({ "back": back })).unwrap();
             let side = (SIZE * ROOM).ceil() as i32 * 2;
             let dots = dots(side, SIZE * 1.03, look);

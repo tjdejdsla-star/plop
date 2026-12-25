@@ -191,6 +191,8 @@ async function about(t, trip) {
     await t.press('#inspect-footer ' + does('details'));
     await t.press('.sheet ' + does('full-result'));
     await t.sees('#aux-bar ' + does('aux-close'));
+    await t.press('.dn-text .sh-said > button');
+    await t.sees('.dn-text .sh-said .fold-b');
     await t.press(t.page.locator('button', { hasText: /^과정/ }).filter({ hasText: '토큰' }).first());
     await t.press(t.page.locator('button[title="AI 바꿔 다시 하기"]'));
     await t.sees(/이 설정으로 다시 하기/);

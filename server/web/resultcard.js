@@ -1,14 +1,14 @@
 /* 결과 카드. 스레드와 결과 화면, 넓은 화면과 휴대폰 폭이 모두 이 한 장을 그린다: 결과 한두 문장, 결과물, 원본에 들어갔는지 같은 한 줄,
-   다음 할 일, 접어 둔 과정. 하는 중인 일은 같은 모양의 작은 카드다. 무엇을 적고 무엇을 누를 수 있는지는 서버(onecard.py)가 정한다.
+   다음 할 일, 완주의 기준, 접어 둔 과정. 하는 중인 일은 같은 모양의 작은 카드다. 무엇을 적고 무엇을 누를 수 있는지는 서버(onecard.py)가 정한다.
    다시 그리기, 알림, 여는 곳처럼 화면마다 다른 것은 내 차례 카드와 함께 쓴다(turnCard.view). */
 const resultCard=(()=>{
-  const at=new Map();      // 카드마다 이 화면에서 한 것: open 펼침, parts 펼친 단계, busy 누른 단추를 보내는 중, lost 못 받은 그림
+  const at=new Map();      // 카드마다 이 화면에서 한 것: open 펼침, fin 펼친 기준의 표, rows 증거를 펼친 기준, busy 누른 단추를 보내는 중, lost 못 받은 그림
   const drawn=new Map();   // 카드마다 마지막으로 그린 자료. 누르면 여기서 찾는다
   const see=k=>{ if(!at.has(k))at.set(k,{}); return at.get(k) };
   const keyOf=(it,page)=>[it.kind==='step'?'step':page?'page':'result',it.job,it.round||1].join(':');
   const view=()=>turnCard.view(), safe=turnCard.safe, list=v=>Array.isArray(v)?v:[];
   const maker=k=>(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-rc="${act}" data-focus="rc:${k}:${act}" ${more}>${body}</button>`;
-  const MARK={in:ic('check'),held:'<i class="rc-dot"></i>',run:'<i class="rc-ring"></i>',off:'<i class="rc-off"></i>'};
+  const MARK={in:ic('check'),held:'<i class="rc-dot"></i>',run:'<i class="rc-ring"></i>',off:'<i class="rc-off"></i>',doc:ic('doc')};
 
   /* ---- 결과물 ---- */
   /* 파일 이름의 끝 → 보기 창에서 여는 법과 그림. 여는 법이 비면 내려받는다 */
@@ -38,15 +38,15 @@ const resultCard=(()=>{
   function open(it,m,page){
     if(!page&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job))return;
     if(!m.url)return openJobResult(it.job);
-    const doc=m.kind==='doc', title=m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
-    viewOpen({kind:viewAs(m),title,name:m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
+    const doc=m.kind==='doc', title=m.title||m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
+    viewOpen({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
   }
 
   /* ---- 그리기 ---- */
   function html(it,{page=false}={}){
     const k=keyOf(it,page), s=see(k), b=maker(k), off=s.busy?' disabled':'', {pics,plays,files}=pieces(it,page), text=page?[]:list(it.preview).slice(0,3);
     drawn.set(k,it);
-    const name=m=>esc(m.caption||m.name||'그림');
+    const name=m=>esc(m.caption||m.title||(m.kind==='image'?m.word:m.name)||'그림');
     const shots=pics.map((m,i)=>b('pic:'+i,`<img alt="" src="${esc(m.src)}" loading="lazy">${m.word||pics.length>1&&m.caption?`<small>${m.word||esc(m.caption)}</small>`:''}`,'',`aria-label="${name(m)} 크게 보기"`)).join('');
     const player=m=>`<figure class="rc-play">${m.caption||m.name?`<figcaption>${name(m)}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
       `<video controls playsinline preload="metadata" src="${esc(m.src)}"${m.thumb?` poster="${esc(safe(String(m.thumb)))}"`:''}></video>`}</figure>`;
@@ -57,37 +57,61 @@ const resultCard=(()=>{
     return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
       ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
       ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
-      ${list(it.lines).map((l,i)=>line(l,i,b,off)).join('')}${list(it.next).length?`<div class="rc-next">${it.next.map((n,i)=>b('next:'+i,esc(n.label),'tc-soft',off)).join('')}</div>`:''}
-      ${foot(it,s,b)}</section>`;
+      ${lines(it,b,off)}${nexts(it,b,off)}
+      ${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}</section>`;
   }
-  /* 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
+  /* 다음 할 일. 다 못 했거나 끝내지 못했으면 맨 앞이 맡긴 일을 이어 가는 단추라 가장 눈에 띈다 */
+  function nexts(it,b,off){
+    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
+    if(!all.length)return '';
+    if(!it.missed&&!it.failed)return `<div class="rc-next">${all.map((n,i)=>act(n,i,'tc-soft')).join('')}</div>`;
+    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
+  }
+  const lines=(it,b,off)=>list(it.lines).map((l,i)=>line(l,i,b,off)).join('');
+  /* 멈춰 있는 까닭, 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
   function line(l,i,b,off){
+    /* 누르면 열리는 것(open: 바뀐 것, PR)이 있으면 줄 자체가 단추다 */
+    const said=`<span>${esc(l.text)}</span>${l.note?`<small>${esc(l.note)}</small>`:''}`, name=l.open?b(`${l.open}:${i}`,said+ic('fwd'),'rc-go'):said;
     const acts=list(l.acts).map((a,n)=>({...a,n})), one=acts.length===1, act=(a,cls)=>b(`act:${i}:${a.n}`,esc(a.label),cls,off), [main,...rest]=acts;
-    return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}<span>${esc(l.text)}</span>${one?act(main,'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
-      ${acts.length>1?`<div class="tc-acts">${rest.map(a=>act(a,'tc-text')).join('')}<i></i>${act(main,'tc-main')}</div>`:''}`;
+    return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}${name}${one?act(main,main.main?'tc-main':'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
+      ${acts.length>1?turnCard.pair(act(rest[0],'tc-no'),act(main,'tc-main'),rest.slice(1).map(a=>act(a,''))):''}`;
   }
+  /* 완주: 접힌 줄은 지금 하는 것과 몇 개나 됐는지. 펼치면 기준마다 되는지, 누르면 무엇을 해 봤는지와 그때의 화면 */
+  function finish(f,s,b,off){
+    const mark=f.state==='working'?MARK.run:f.state==='done'?MARK.in:f.state==='left'?MARK.held:MARK.off;
+    const same=list(f.rows).every(r=>r.note===f.rows[0].note);   // 줄마다 같은 말이면 되풀이하지 않는다
+    const rows=list(f.rows).map((r,i)=>{
+      const src=s.lost?.[r.shot]?'':safe(String(r.shot||'')), proof=r.how||src, on=proof&&s.rows?.[i], row=`${r.mark==='pass'?MARK.in:MARK.off}<b>${esc(r.text)}</b><small>${esc(same&&f.rows.length>1?'':r.note||'')}</small>`;
+      return `<li>${proof?b('row:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${r.how?`<p>${esc(r.how)}</p>`:''}${src?`<div class="rc-pics">${b('proof:'+i,`<img alt="" src="${esc(src)}" loading="lazy">`,'','aria-label="확인한 화면 크게 보기"')}</div>`:''}</div>`:''}</li>`;
+    }).join('');
+    return `<div class="rc-fin">${b('fin',`${mark}<span role="status">${esc(f.say)}</span>${f.sum?`<small>${esc(f.sum)}</small>`:''}`+ic('chev'),'',`aria-expanded="${!!s.fin}"`)}
+      ${s.fin?`<div class="rc-work"><ol>${rows}</ol>${quiet(f.acts,b,off)}</div>`:''}</div>`;
+  }
+  /* 펼쳤을 때만 보이는 단추: 멈추기, 지금 결과로 마치기 */
+  const quiet=(acts,b,off)=>list(acts).length?`<div class="tc-small">${acts.map((a,i)=>b('quiet:'+i,esc(a.label),'',off)).join('')}</div>`:'';
   function foot(it,s,b){
+    if(it.checking&&(it.fin||list(it.lines).some(l=>l.id==='hold')))return '';
     if(it.checking)return `<div class="rc-foot"><span role="status">${MARK.run}${esc(it.checking)}</span></div>`;
     if(!it.process)return it.foot?`<div class="rc-foot"><span>${esc(it.foot)}</span></div>`:'';
-    return `<div class="rc-foot">${b('fold',`<span>${esc(it.foot||'과정')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
+    return `<div class="rc-foot">${b('fold',`<b>${esc(stepsOf(it.process))}</b><span>${esc(s.open&&list(it.process.used?.who).length?String(it.foot||'').split(' · ')[0]:it.foot||'')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
   }
-  /* 접어 둔 과정: 단계, 바뀐 것, 확인한 것, 쓴 양 */
+  /* 접어 둔 과정: 지나온 단계와 한 일, 바뀐 것, 확인한 것. 맨 아래에 쓴 양과 작업 기록 */
   const num=n=>{
     const f=v=>(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'');
     for(const [size,unit] of plopI18n.lang()==='ko'?[[1e8,'억'],[1e4,'만']]:[[1e6,'M'],[1e3,'K']])if(n>=size)return f(n/size)+unit;
     return String(+n||0);
   };
   const share=v=>(v=+v)>0?(v<1?Math.max(.1,Math.round(v*10)/10):Math.round(v))+'%':'';
+  const stepsOf=p=>{ const n=list(p.phases).length;return n>1?`과정 ${n}단계`:'과정' };
   function work(p,s,b){
-    const u=p.used||{}, steps=list(p.phases).filter(x=>x.kind!=='plan').map((x,i)=>{
-      const notes=list(x.items), many=notes.length>1, on=many&&s.parts?.[i], row=`<b>${esc(x.name||'단계')}</b><small>${esc(x.time||'')}</small>`;
-      return `<li>${many?b('part:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${notes.map(n=>`<p><time>${esc(n.at||'')}</time>${esc(n.text)}</p>`).join('')}</div>`:''}</li>`;
-    }).join('');
+    const u=p.used||{}, ph=list(p.phases), sec=ph.map(x=>+x.sec||0), all=sec.reduce((a,v)=>a+v,0), top=ph.length>1&&Math.max(...sec)>=60?sec.indexOf(Math.max(...sec)):-1;   // 가장 오래 걸린 단계만 밝게
+    const bar=top<0?'':`<div class="rc-span" aria-hidden="true">${sec.map((v,i)=>`<i${i===top?' class="on"':''} style="flex-grow:${Math.max(v/all,.01).toFixed(3)}"></i>`).join('')}</div>`;
+    const steps=ph.map((x,i)=>`<li${i===top?' class="on"':''}><b>${esc(x.name||'단계')}</b><p>${esc(String(x.desc||'').replace(/^([^.]*)\.$/,'$1'))}</p><small>${esc(x.time||'')}</small></li>`).join('');
     const who=list(u.who).map(w=>[w.role==='일'?'':w.role,w.model||AIN[aiK(w.name)],w.effort].filter(Boolean).join(' '));
-    const used=[u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week),...who].filter(Boolean);
+    const used=[...who,!share(u.five)&&!share(u.week)&&u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week)].filter(Boolean);
     const part=(name,rows)=>rows.length?`<dt>${name}</dt><dd>${rows.map(r=>`<p>${r}</p>`).join('')}</dd>`:'';
-    return `<div class="rc-work">${steps?`<ol>${steps}</ol>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}${part('쓴 양',used.length?[esc(used.join(' · '))]:[])}</dl>
-      ${p.log?.url?b('log','작업 기록 전체 보기'+ic('fwd')):''}</div>`;
+    return `<div class="rc-work">${steps?`<div class="rc-table">${bar}<ol class="rc-steps">${steps}</ol></div>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}</dl>
+      ${used.length||p.log?.url?`<div class="rc-used"><small>${esc(used.join(' · '))}</small>${p.log?.url?b('log','작업 기록'+ic('fwd')):''}</div>`:''}</div>`;
   }
 
   /* 하는 중인 일. 누르면 단계가 그 자리에서 펼쳐진다 */
@@ -95,10 +119,11 @@ const resultCard=(()=>{
   function step(it){
     const k=keyOf(it), s=see(k), b=maker(k), live=plopLiveJob(it.job), plan=plopActivePlan(it.plan,live), run=it.s==='r'||live?.status==='running';
     drawn.set(k,it);
-    const go=it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
-    const rows=!many||!s.open?'':`<div class="rc-work"><ul>${list(plan?.steps).map(n=>`<li class="${state(n)}"${n.s==='c'?' aria-current="step"':''}>${MARK[state(n)]}<b>${esc(n.t||'단계')}</b>${XV()?`<small>${esc(stepMetaText(n,live?.pick)||'')}</small>`:''}</li>`).join('')}</ul>${b('job','자세히 보기'+ic('fwd'))}</div>`;
-    return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}">${b(many?'fold':'job',`<span class="rc-now">${MARK[run?go:it.s==='m'?'held':'off']}<span role="status">${esc(now)}</span>${many?`<small>${plan.curNum}/${plan.total}</small>`:''}</span>
-      ${many?`<span class="rc-bar" aria-hidden="true">${plan.steps.map(n=>`<i class="${esc(n.s||'w')}"></i>`).join('')}</span>`:''}<span class="rc-by">${esc(ai)}${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}</span>`,'',many?`aria-expanded="${!!s.open}"`:'')}${rows}</section>`;
+    const off=s.busy?' disabled':'', held=lines(it,b,off), acts=quiet(it.acts,b,off), fold=list(it.acts).length||plan?.total>1;
+    const rest=HP7.paused.has(+it.job), go=rest?'off':it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=held?it.t||'':rest?'멈췄어요':run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
+    const rows=!fold||!s.open?'':`<div class="rc-work"><ul>${list(plan?.steps).map(n=>`<li class="${state(n)}"${n.s==='c'?' aria-current="step"':''}>${MARK[state(n)]}<b>${esc(n.t||'단계')}</b>${XV()?`<small>${esc(stepMetaText(n,live?.pick)||'')}</small>`:''}</li>`).join('')}</ul>${acts}${b('job','자세히 보기'+ic('fwd'))}</div>`;
+    return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}">${b(fold?'fold':'job',`<span class="rc-now">${MARK[run?go:it.s==='m'?'held':'off']}<span role="status">${esc(now)}</span>${many?`<small>${plan.curNum}/${plan.total}</small>`:''}</span>
+      ${many?`<span class="rc-bar" aria-hidden="true">${plan.steps.map(n=>`<i class="${esc(n.s||'w')}"></i>`).join('')}</span>`:''}<span class="rc-by">${esc(ai)}${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}</span>`,'',fold?`aria-expanded="${!!s.open}"`:'')}${held}${rows}</section>`;
   }
 
   /* ---- 누르기 ---- */
@@ -114,7 +139,7 @@ const resultCard=(()=>{
       rerun:[job+'/config',{rerun:true}],retry:[job+'/retry'],post:[n.url,n.body]}[n.do]||[];
     if(!path)return;
     if(n.ask&&!el.dataset.sure)return view().menu(el,[[n.ask],[n.label,()=>{ el.dataset.sure='1';run(it,k,n,el);delete el.dataset.sure }]]);
-    send(k,{path,body});
+    send(k,{path,body,quiet:n.id==='x_pr'});
   }
   /* 잘 되면 카드가 바뀌므로 알림 글은 안 됐을 때만 */
   async function send(k,call){
@@ -123,7 +148,8 @@ const resultCard=(()=>{
     s.busy=true;view().log();
     try{
       const r=turnCard.refused(await post(call.path,call.body||{},30000));
-      if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
+      if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
+      else if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
     }catch(e){ view().tell(e?.plop&&e.message||(e?.status===409?'이미 한 일이에요':'됐는지 확인하지 못했어요. 다시 눌러 주세요')) }
     s.busy=false;view().log();view().reload();
   }
@@ -131,11 +157,16 @@ const resultCard=(()=>{
     const k=el.closest('[data-card]').dataset.card, it=drawn.get(k), s=see(k), page=k.startsWith('page:'), [what,i,n]=el.dataset.rc.split(':');
     if(!it)return;
     if(what==='fold'){ s.open=!s.open;view().log() }
-    if(what==='part'){ s.parts={...s.parts,[i]:!s.parts?.[i]};view().log() }
+    if(what==='fin'){ s.fin=!s.fin;view().log() }
+    if(what==='row'){ s.rows={...s.rows,[i]:!s.rows?.[i]};view().log() }
+    if(what==='proof')viewOpen({kind:'image',title:it.fin.rows[i].text,name:it.fin.rows[i].text+'.png',src:safe(it.fin.rows[i].shot)});
+    if(what==='quiet')send(k,(it.fin||it).acts[i].call);
     if(what==='pic')open(it,pieces(it,page).pics[i],page);
     if(what==='file')open(it,pieces(it,page).files[i],page);
     if(what==='log')viewOpen({kind:'html',title:it.process.log.title||'작업 기록',name:'작업 기록.html',src:safe(it.process.log.url)});
     if(what==='job')view().job(it);
+    if(what==='changes')view().changes(it.job);
+    if(what==='pr'){ const l=it.lines[i];if(view().pr)view().pr(l.job);else window.open(safe(String(l.url||'')),'_blank','noopener') }
     if(what==='more')view().menu(el,extras(it).map(n=>[n.do==='share'?'링크로 보내기':n.label,()=>run(it,k,n,el)]));
     if(what==='next')run(it,k,it.next[i],el);
     if(what==='act')send(k,it.lines[i].acts[n].call);

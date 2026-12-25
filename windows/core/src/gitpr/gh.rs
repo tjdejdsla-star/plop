@@ -201,7 +201,8 @@ pub fn show(app: &A, rq: &Rq) -> Res {
     Ok(v.into())
 }
 
-fn repos(app: &A) -> Vec<Value> {
+/// 이 컴퓨터가 아는 폴더 가운데 GitHub 저장소.
+pub fn repos(app: &A) -> Vec<Value> {
     let known = app.store.get("folders:choices:v1");
     let picked = known.as_object().into_iter().flatten().map(|(_, f)| PathBuf::from(st(&f["path"])));
     let worked = rec::jobs().into_iter().take(JOBS).flat_map(|j| rec::load(j).sites.into_iter().map(|s| s.origin));
@@ -300,5 +301,15 @@ mod tests {
         assert!(said(1, "github.com\n  X Failed to log in to github.com account lee (keyring)\n  - The token in keyring is invalid."));
         assert!(!said(1, "You are not logged into any GitHub hosts. To log in, run: gh auth login"));
         assert!(!said(0, "✓ Logged in to github.com account lee (keyring)"));
+    }
+
+    #[test]
+    fn the_code_is_found_in_what_gh_says() {
+        let (tell, code) = mpsc::channel();
+        read_code(
+            Some("\n! First copy your one-time code: 1A2B-3C4D\nOpen this URL to continue in your web browser: https://github.com/login/device\n".as_bytes()),
+            &tell,
+        );
+        assert_eq!(code.try_iter().collect::<Vec<_>>(), ["1A2B-3C4D"]);
     }
 }

@@ -13,6 +13,11 @@ static SECRET: LazyLock<Regex> = LazyLock::new(|| {
 static SECRET_KEY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:api[_-]?key|token|secret|password|passwd|authorization|cookie|private[_-]?key|credential|session[_-]?key)").unwrap());
 
+/// 도구 결과를 기록에 줄여 적는 길이와, 따로 두는 온전한 글의 가장 긴 길이
+const RESULT: usize = 1200;
+const WHOLE: usize = 200_000;
+const DAY: f64 = 86400.0;
+
 /// 열쇠·토큰·비밀번호를 가리고 길이를 자른다(limit 0 이면 자르지 않음).
 pub fn scrub(s: &str, limit: usize) -> String {
     let out = SECRET.replace_all(s, |c: &regex::Captures| {
@@ -102,7 +107,11 @@ impl Store {
             .flatten()
             .or_else(|| self.one("SELECT id, started FROM tool_calls WHERE job_id=? AND finished IS NULL ORDER BY id DESC LIMIT 1", [job]));
         let Some(r) = row else { return false };
-        self.end_row(&r, ok, &scrub(result.trim(), 1200));
+        let whole = scrub(result.trim(), WHOLE);
+        self.end_row(&r, ok, &cut(&whole, RESULT));
+        if whole.chars().count() > RESULT {
+            self.x("INSERT OR REPLACE INTO tool_outs(call,text) VALUES(?,?)", (r.i("id"), whole));
+        }
         true
     }
 
@@ -135,9 +144,15 @@ impl Store {
             .collect()
     }
 
-    /// 30일 지난 도구 기록을 지운다(하루 한 번).
+    /// 도구 하나가 낸 온전한 글. 짧았거나 며칠이 지났으면 기록에 적힌 것뿐이다.
+    pub fn tool_out(&self, call: i64) -> Option<String> {
+        self.one("SELECT text FROM tool_outs WHERE call=?", [call]).map(|r| r.s("text").to_string())
+    }
+
+    /// 도구 기록은 30일, 온전한 글은 사흘만 둔다.
     pub fn tool_prune(&self) {
-        self.x("DELETE FROM tool_calls WHERE started < ?", [now() - 30.0 * 86400.0]);
+        self.x("DELETE FROM tool_calls WHERE started < ?", [now() - 30.0 * DAY]);
+        self.x("DELETE FROM tool_outs WHERE call NOT IN (SELECT id FROM tool_calls WHERE started >= ?)", [now() - 3.0 * DAY]);
     }
 
     // ---- plop 자체에 대한 의견
@@ -270,5 +285,24 @@ mod tests {
         assert!(s.tool_end(Some(j), "c1", true, "내용"));
         let t = &s.tool_calls(j, 10)[0];
         assert_eq!((&t["tool"], &t["file_path"], &t["ok"], &t["step_title"]), (&json!("Read"), &json!("a.txt"), &json!(true), &json!("읽기")));
+    }
+
+    #[test]
+    fn a_long_result_is_kept_whole_for_three_days() {
+        let s = memory_store();
+        let j = s.add_job(NewJob { title: "일".into(), ..Default::default() });
+        let long = "가".repeat(5000);
+        for (id, said) in [("c1", long.as_str()), ("c2", "짧은 답")] {
+            s.tool_start(ToolStart { job: Some(j), engine: "claude", tool: "Bash", call_id: id, ..Default::default() }, &json!({"command": "ls"}));
+            s.tool_end(Some(j), id, true, said);
+        }
+        let calls = s.tool_calls(j, 10);
+        let whole = |i: usize| s.tool_out(int(&calls[i]["id"]));
+        assert_eq!((st(&calls[0]["result"]).chars().count(), whole(0), whole(1)), (RESULT, Some(long), None));
+        s.tool_prune();
+        assert!(whole(0).is_some());
+        s.x("UPDATE tool_calls SET started=?", [now() - 4.0 * DAY]);
+        s.tool_prune();
+        assert_eq!((whole(0), s.tool_calls(j, 10).len()), (None, 2));
     }
 }

@@ -1,4 +1,5 @@
 function toggle(k,v=!X[k]){
+ if(k==='inspect'&&v){X.peek=X.thread;X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
  X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
  layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel()
@@ -8,11 +9,12 @@ async function action(b,e){
  /* 창 안의 것을 누르면 다음 창도 처음 누른 단추 옆에 뜬다 */
  X.from=b.closest?.('#layer')&&X.anchor?.isConnected?X.anchor:b;
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
- const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done'];
+ const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done','chat-go','rules-save','rule-pr'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
  if(X.popup&&!keep.includes(a))dismiss(false);
  if(a.startsWith('au-'))return autoAct(a.slice(3),d);
  if(a.startsWith('me-'))return memoDo(a.slice(3),d);
+ if(a==='sure'||a==='line'||/^(pr|note|notes|file)-(?!search|edit|line)/.test(a))return changeDo(a,d);
  if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
   case 'home':goHome();break;
@@ -85,10 +87,10 @@ async function action(b,e){
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
-  case 'detail-thread':detailThread(id);break;
   case 'look':look(d);break;
-  case 'send':case 'confirm-send':await sendRequest();break;
-  case 'review-request':reviewDraft();break;
+  case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
+  case 'listen':listen();break;
+  case 'send':await sendRequest();break;
   case 'request-mode':permissionPicker();break;
   case 'mode-choose':choosePermission(d.level);break;
   case 'mode-yes':choosePermission('super',true);break;
@@ -105,8 +107,22 @@ async function action(b,e){
    if(key===currentKey()){renderControls();q('#entry').focus()}
    break
   }
-  case 'attach':q('#upload').click();break;
+  case 'attach':attachMenu();break;
+  case 'attach-file':q('#upload').click();break;
+  case 'pick-issue':await issuePicker();break;
   case 'remove-file':draft().files.splice(+d.i,1);keepFiles();renderControls();break;
+  case 'redo':redo(d.ask?{ask:+d.ask}:{talk:+d.talk});break;
+  case 'redo-off':redoOff();break;
+  case 'redo-where':{const r=draft().redo;r.k=r.k==='fork'?'edit':'fork';renderControls();q('#entry').focus();break}
+  case 'chat':chatOpen(d.e,d.id);break;
+  case 'chat-go':await chatGo();break;
+  case 'many':draft().many=!draft().many;renderControls();q('#entry').focus();break;
+  case 'site':await sitePicker();break;
+  case 'site-pick':draft().site=d.id?{id:d.id,name:d.name}:null;renderControls();q('#entry').focus();break;
+  case 'commits':await commitLog();break;
+  case 'rules':await rulesOpen();break;
+  case 'rules-save':await rulesSave();break;
+  case 'rule-pr':b.ariaChecked=String(b.ariaChecked!=='true');break;
   case 'expand-entry':popup('expand','요청 쓰기',`<textarea class="editor" aria-label="요청 쓰기" autofocus>${esc(draft().text)}</textarea>`,textBtn('expand-done','접기','primary'),true);break;
   case 'expand-done':dismiss();q('#entry').focus();break;
   case 'combine':combine(d.entry);break;
@@ -132,10 +148,9 @@ async function action(b,e){
   }
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
   case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
-  case 'change':X.file=d.i;showPanel('changes',false);break;
+  case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
   case 'checked':toggleCheck(+d.i);break;
-  case 'next-change':X.file=String((+X.file+1)%X.patch.files.length);renderInspector();break;
-  case 'line':case 'file-note':quoteChange(d);break;
+  case 'issue':addText(d.url);break;
   case 'read-file':await browse(d.path,true);break;
   case 'browse':await browse(d.path);break;
   case 'hit':showPanel('files',false);await browse(d.path,true,+d.line);break;
@@ -148,7 +163,7 @@ async function action(b,e){
    break;
   case 'save-file':await saveFile();break;
   case 'terminal':showPanel('terminal');break;
-  case 'term-select':X.term=d.tid||null;await loadTerms();break;
+  case 'term-select':X.term=d.tid||null;X.raw=!!d.raw;await loadTerms();break;
   case 'term-new':dismiss();await newTerm(d.shell,d.run);break;
   case 'term-shells':await termShells();break;
   case 'term-ports':await portList();break;
@@ -196,8 +211,10 @@ function setupEvents(){
   const el=e.target,s=X.popup;
   if(s?.when)whenInput(e);
   if(el.closest('#auto-sheet'))sheetDirty();
+  if(el.dataset.focus==='note'&&care.note)care.note.text=el.value;
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
+   if(el.id==='entry')hush();
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
    draft().text=el.value;keepText();if(el.id!=='entry')q('#entry').value=el.value;
    fitInput();renderControls()
@@ -264,13 +281,14 @@ studioKeys=function(e){
    const rows=qa('#dialog-body button:not(:disabled)'),i=rows.indexOf(el);hit();
    rows[key==='Home'?0:key==='End'?rows.length-1:(i+(key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus()
   }else if(X.popup.type==='search'&&['ArrowDown','ArrowUp'].includes(key)){
-   const list=qa('#matches button,#hits button'),i=list.findIndex(b=>b.matches('.at'));hit();
+   const list=qa('#matches button,#chats button,#hits button'),i=list.findIndex(b=>b.matches('.at'));hit();
    list[i]?.classList.remove('at');const to=list[(i+(key==='ArrowDown'?1:-1)+list.length)%list.length];to?.classList.add('at');to?.scrollIntoView({block:'nearest'})
-  }else if(key==='Enter'&&el?.id==='query'){hit();(q('#matches .at,#hits .at')||q('#matches button,#hits button'))?.click()}
+  }else if(key==='Enter'&&el?.id==='query'){hit();(q('#matches .at,#chats .at,#hits .at')||q('#matches button,#chats button,#hits button'))?.click()}
   else if(key==='Enter'&&el?.id==='project-name'){hit();q('[data-do=create]').click()}
   return true
  }
  if(INTAB&&e.altKey&&!mod&&!e.shiftKey&&/^(KeyN|Digit[1-9])$/.test(e.code)){hit();if(e.code==='KeyN'){X.from=null;scopePicker(true)}else qa('#tabs .tab')[+e.code.slice(5)-1]?.click();return true}
+ if((INTAB?e.altKey&&!mod:mod&&!e.altKey)&&!e.shiftKey&&/^Key[ID]$/.test(e.code)){hit();e.code==='KeyI'?nextTurn():lookChanges();return true}
  if(key==='?'&&!el?.matches('input,textarea,select')){hit();X.from=q('[data-do=keys]');menu('keys');return true}
  if(mod&&!e.altKey){
   const k=key.toLowerCase();
@@ -288,9 +306,9 @@ studioKeys=function(e){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
- if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
+ if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
-  if(el?.id==='entry'){hit();el.blur()}
+  if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
   else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}

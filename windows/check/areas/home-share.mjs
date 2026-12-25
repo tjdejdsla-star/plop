@@ -64,7 +64,7 @@ async function share(t) {
   await t.check('보낼 곳: 스레드 둘과 새 스레드를 골라 저마다 다른 일을 정하고, 한 번에 보내면 저마다 제 일을 받음', async () => {
     await room(t);
     const [book, photo] = [await line(t, '장부'), await line(t, '사진')];
-    await t.press(does('scope'));
+    await t.more('scope');
     await t.press(layer('target', { id: book.id }));
     await t.press(layer('target', { id: photo.id }));
     await t.press(layer('add-target'));
@@ -106,10 +106,10 @@ async function share(t) {
 
 /// 고르다 무르기.
 async function pick(t) {
-  const label = () => t.text(does('scope'));
+  const label = async () => await t.count(does('scope')) ? t.text(does('scope')) : '이 스레드';
   await t.check('보낼 곳: 고른 것을 다시 누르거나 X 를 누르면 빠지고, 프로젝트 전체로 되돌릴 수 있음', async () => {
     await room(t);
-    await t.press(does('scope'));
+    await t.more('scope');
     const chosen = () => t.count(`${SHEET} .per-thread`);
     for (const name of ['장부', '사진', '간판 고치기']) await t.press(layer('target', { id: (await line(t, name)).id }));
     await t.same(chosen, 3, '고른 셋이 보이지 않아요');
@@ -124,7 +124,7 @@ async function pick(t) {
   });
   await t.check('보낼 곳 › 취소: 고르던 것을 버림', async () => {
     const was = await label();
-    await t.press(does('scope'));
+    await t.more('scope');
     await t.press(layer('target', { id: (await line(t, '장부')).id }));
     await t.press(`${SHEET} #dialog-actions ${does('dismiss')}`);
     await t.gone(SHEET);
@@ -133,7 +133,7 @@ async function pick(t) {
   await t.check('보낼 곳: 스레드가 일곱이 넘으면 찾는 칸이 나오고, 쓴 이름만 남음', async () => {
     while ((await t.threads()).filter(l => l.project === PLACE).length < 7) await t.give('사진 더 골라 줘', { room: PLACE });
     await room(t);
-    await t.press(does('scope'));
+    await t.more('scope');
     await t.write('#scope-filter', '장부');
     await t.same(() => t.page.locator(`${SHEET} ${does('target')}:visible`).count(), 1, '쓴 이름만 남지 않아요');
     await t.keys('Escape');

@@ -212,7 +212,10 @@ mod tests {
         let row = |i: i64| app.store.one("SELECT * FROM mine WHERE id=?", [i]).unwrap();
         assert_eq!((row(old).s("status"), row(named).s("status")), ("dropped", "open"));
         assert_eq!(app.store.n("SELECT COUNT(*) FROM mine", []), 2);
-        assert_eq!(row(named).json("detail")["show"][0], json!({"kind": "image", "url": format!("/done/{id}/show/0"), "name": "a.png", "caption": "첫 화면"}));
+        assert_eq!(
+            row(named).json("detail")["show"][0],
+            json!({"kind": "image", "url": format!("/done/{id}/show/0"), "name": "a.png", "caption": "첫 화면", "ratio": 1.0})
+        );
         assert_eq!(app.store.job(id).unwrap().json("report")["show_files"][0]["path"], "작업실/drafts/a.png");
     }
 }

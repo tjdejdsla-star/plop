@@ -23,12 +23,13 @@ export async function view(t, how) {
   await t.gone('.sheet');
 }
 
-/// 왼쪽 목록에서 그 스레드를 연다. 검토 창에는 그 결과가 뜬다.
-export async function open(t, line, tab = 'preview') {
+/// 왼쪽 목록에서 그 스레드를 연다. 검토 창에는 그 결과가 뜬다. 아직 결과가 없으면(folded) 창이 접혀 있어 불러낸다.
+export async function open(t, line, tab = 'preview', folded = false) {
   if (await t.count('.sheet')) await t.keys('Escape');
   await t.press('#rail ' + does('main'));
   await t.press('#tree ' + does('thread', { id: line.id }));
   await t.sees('#messages h1');
+  if (folded) await t.press('#bar ' + does('inspector'));
   await t.press('#inspect-tabs ' + does('inspect-tab', { tab }));
   await t.same(() => t.attr('#inspect-tabs ' + does('inspect-tab', { tab }), 'aria-pressed'), 'true', '갈래가 골라지지 않아요');
 }

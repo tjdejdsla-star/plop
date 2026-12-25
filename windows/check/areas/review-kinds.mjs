@@ -160,9 +160,13 @@ async function words(t, lines) {
 
 async function media(t, lines) {
   const drawn = () => t.page.locator('#output img').evaluate(i => i.complete && i.naturalWidth);
-  await t.check('그림(png): 그림이 보임', async () => {
+  await t.check('그림(png): 그림이 보이고, 결과 카드의 그림을 눌러도 보임', async () => {
     await open(t, lines['표지 사진 만들기']);
     await t.same(drawn, 39, '그림이 그려지지 않아요');
+    await open(t, lines['표지 사진 만들기'], 'files');
+    await t.gone('#output img');
+    await t.press('#messages .rc [data-rc="pic:0"]');
+    await t.same(drawn, 39, '결과 카드의 그림을 눌러도 크게 보이지 않아요');
   });
   await t.check('그림(svg): 그림이 보임', async () => {
     await open(t, lines['간판 도안 그리기']);
@@ -193,9 +197,11 @@ async function files(t, lines) {
   await t.check('엑셀처럼 여기서 못 여는 파일: 요약과 내려받기가 나오고, 받은 것이 결과와 같음', async () => {
     await open(t, lines['정산 엑셀 만들기']);
     await reads(t, '/정산 엑셀 만들기 (결과예요|다 됐어요)/');
-    const got = await t.download(() => t.press('#output a[download]'));
-    if (!/정산\.xlsx$/.test(got)) throw Error('이름이 달라요: ' + got);
-    if (readFileSync(got).toString('base64') !== KINDS['정산 엑셀 만들기'].base64) throw Error('받은 파일이 달라요');
+    for (const link of ['#output a[download]', '#messages a.rc-file']) {
+      const got = await t.download(() => t.press(link));
+      if (!/정산\.xlsx$/.test(got)) throw Error('이름이 달라요: ' + got);
+      if (readFileSync(got).toString('base64') !== KINDS['정산 엑셀 만들기'].base64) throw Error('받은 파일이 달라요');
+    }
   });
   await t.check('코드 파일: 쓴 코드가 그대로 보임', async () => {
     await open(t, lines['정리 코드 짜기']);
@@ -241,14 +247,14 @@ async function shots(t, line) {
 async function unfinished(t) {
   await t.check('하는 중인 일: 기다린다고 보이고, 끝나면 결과가 저절로 나타남', async () => {
     const line = await t.give('오래 걸리는 일', { want: 'run' });
-    await open(t, line);
+    await open(t, line, 'preview', true);
     await reads(t, '/결과 대기 중/');
     await reads(t, '/드디어 끝난 글/', 30);
   });
   await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
     const line = await t.give('멈추는 일', { want: 'me' });
-    await open(t, line);
-    await reads(t, '/작업 중단|자리가 없어요/');
+    await open(t, line, 'preview', true);
+    await reads(t, '/마치지 못했어요/');
     await t.press(FOOT + does('details'));
     await t.sees('.sheet >> text=자리가 없어요');
     await t.keys('Escape');

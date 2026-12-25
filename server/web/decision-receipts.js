@@ -9,7 +9,7 @@ const decisionReceipts=(()=>{
       path==='/asks/selected' ? Array.isArray(j.decided)&&j.decided.every(validID) :
       (path==='/msg'||path.endsWith('/reply')) ? validID(j.id) : j.ok===true
     );
-    if(!ok) throw Object.assign(new Error('응답을 확인하지 못했어요. 다시 시도해 주세요'),{plop:true});
+    if(!ok) throw Object.assign(new Error(j?.ok===false&&typeof j.say==='string'&&j.say||'응답을 확인하지 못했어요. 다시 시도해 주세요'),{plop:true});
     return j;
   }
   // Late events can contain the previous inbox. Keep this small and local to the current page.

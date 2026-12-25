@@ -40,14 +40,14 @@ function renderHome(){
  const rows=flowRows(),work=rows.some(t=>t.phase==='run'),soon=sea.meet(rows)||new Set();
  setHtml('#home-flow',rows.map(t=>btn('thread',t.title+' 열기',
   `<i class="bead" data-drop="${t.id}" data-r="11" data-st="${t.phase}"></i><span class="what"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span>
-  <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(soon.has(t.id)?' soon':''),{id:t.id,focus:'flow'+t.id})).join(''));
+  <span class="where truncate">${esc(t.project||'')}</span>${prSign(t)}<span class="last">${sign(t.phase)}</span>`,'flow'+tone(t.phase)+(soon.has(t.id)?' soon':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
  const fresh=freshRows(),turn=turnBody();
  setHtml('#side-tabs',[['todo','내 차례',turnN()],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join('')+(homeSide==='todo'?'<span class="grow"></span>'+turnCard.allOnce(turnCard.list()):''));
  const talk=homeSide==='talk';
  if(setHtml('#side-body',talk?`<div class="past">${generalBody()||empty('지난 대화가 없어요')}</div>`:
   turn+
-  (fresh.length?`<h3>새 결과 ${fresh.length}</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
+  (fresh.length?`<h3>새 결과 ${fresh.length}</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
   (firstSteps()||empty('다 확인했어요')))&&talk){
   dressAnswers(q('#side-body'));
   q('#side-body').scrollTop=1e6
@@ -120,7 +120,7 @@ function splitAtHome(parts,seen){
 /* 큰 물방울과 줄의 방울. 물은 liveWater 가 굴리고 waterGL 이 그린다. 여기서는 자리와 "무슨 일이 있었는지"만 알린다.
    안 보이거나 다른 화면이면 멈추고, 동작 줄이기면 가만한 물방울만 둔다 */
 let sea={sync(){},poke(){},sway(){},meet(){},hear(){},send(){},breathe(show){show()},swallow(){}};
-const MOVING=['run','wait','apply','later'];
+const MOVING=['run','paused','wait','apply','later'];
 /* 지금 바탕: 내 차례가 있으면 부르기, 하는 일이 있으면 꼬리물기. 보내는 중이면 그보다 먼저 고민하는 고리 */
 const restMood=()=>turnCard.count()?'ask':ids().some(t=>t.phase==='run')?'work':'idle';
 const waterMood=()=>X.pending.has(currentKey())?'think':restMood();

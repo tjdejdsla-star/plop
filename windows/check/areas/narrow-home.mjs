@@ -8,17 +8,21 @@ export const title = '좁은 창: 첫 화면';
 export const size = SMALL;
 const BOX = '#ta', SEND = '#send', PLUS = '#attBtn', TALK = '#talk.on';
 const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const STORY = Array.from({ length: 30 }, (_, i) => `${i + 1}째 날에는 토끼가 언덕을 하나 더 넘었어요.`).join('\n\n');
 const end = said => ({ end: `요약: ${said}\n파일: 없음` });
 
 export async function run(t) {
   await t.start();
   t.acts([
     { when: /몇 시/, talk: '낮 세 시쯤이에요.' },
+    { when: /옛이야기/, talk: STORY },
     { when: /설치/, plan: { title: '사진 도구 설치하기' }, do: [{ ask: 'winget install --id ImageMagick.ImageMagick', why: '사진 크기를 줄이는 도구를 깔려고' }, end('도구를 깔았어요.')] },
     { when: /우유/, plan: { title: '우유 값 알아보기' }, do: [end('한 병에 3,000원이에요.')] },
     { when: /빵/, plan: { title: '빵집 찾아보기' }, do: [end('가까운 빵집은 둘이에요.')] },
     { when: /사진/, plan: { title: '사진 살펴보기' }, do: [end('사진을 살펴봤어요.')] },
   ]);
+  // 한 번만 뜨는 '아이폰에서도 이어 볼 수 있어요'가 떠 있는 9초 동안은 끝난 일 알림이 나오지 않는다
+  await t.page.evaluate(() => localStorage.setItem('plopFrPhoneSaid', '1'));
   await writing(t);
   await attaching(t);
   await choosing(t);
@@ -187,10 +191,26 @@ async function talking(t) {
     await t.press(`${PANE} ${act('talk')}`);
     await t.sees(`${TALK} >> text=낮 세 시쯤이에요.`);
   });
+  await t.check('긴 답의 이어 읽기: 누르면 아래가 이어지고, 끝까지 내리면 단추가 사라짐', async () => {
+    if (!(await t.count(TALK))) { await home(t); await t.press(`${PANE} ${act('talk')}`); }
+    await t.write(BOX, '옛이야기 하나 들려줘');
+    await t.keys('Enter');
+    const more = '#tkMore.on', top = () => t.page.locator('.tk-log').evaluate(e => e.scrollTop);
+    await t.sees(`${TALK} >> text=30째 날에는`, 20);
+    await t.page.locator('.tk-log').hover();
+    // 위로 올려 다시 읽는 때. 뒤늦게 온 소식이 맨 아래로 데려가면 다시 올린다
+    await t.until(async () => { await t.page.mouse.wheel(0, -900); await t.page.waitForTimeout(400); return t.count(more); }, '위로 올려도 이어 읽기가 나오지 않아요');
+    const was = await top();
+    await t.press(more);
+    await t.until(async () => await top() > was + 100, '눌러도 아래로 내려가지 않아요');
+    for (let i = 0; i < 20 && await t.count(more); i++) { await t.press(more); await t.page.waitForTimeout(600); }
+    await t.gone(more);
+  }, { seconds: 60 });
   await t.check('지난 대화의 새 대화: 앞의 말이 걷히고, 물방울을 누르면 판이 닫힘', async () => {
     if (!(await t.count(TALK))) { await home(t); await t.press(`${PANE} ${act('talk')}`); }
     await t.press('#tkNew');
     await t.gone(`${TALK} >> text=낮 세 시쯤이에요.`);
+    await t.gone(`${TALK} >> text=1째 날에는`);
     await t.press('#tkDrop');
     await t.gone(TALK);
   });

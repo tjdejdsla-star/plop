@@ -1,4 +1,4 @@
-.sb-menu[data-gi]{min-width:210px;border-radius:16px;font-weight:530;letter-spacing:-.017em}.sb-menu[data-gi] button{height:36px!important;gap:10px;font-size:13.5px}.sb-menu[data-gi] svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.sb-menu[data-gi] svg path{vector-effect:non-scaling-stroke}.sb-menu .nogi{width:16px}
+.sb-menu[data-gi]{min-width:210px;border-radius:14px;font-weight:500;letter-spacing:-.017em}.sb-menu[data-gi] button{height:36px!important;gap:10px;font-size:13px}.sb-menu[data-gi] svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.sb-menu[data-gi] svg path{vector-effect:non-scaling-stroke}.sb-menu .nogi{width:16px}
 #wdS .s3b{border-radius:14px;padding:0 13px}#wdS .account-row .s3dot{width:9px;height:9px;margin:0 3px 0 1px}
 .settings-rail svg{stroke-width:1.4px!important}.settings-rail svg path{vector-effect:non-scaling-stroke}
 html[data-studio] .th-mbadge:has(>.aidot:only-child){display:none}
@@ -10,11 +10,11 @@ html[data-studio-wait]::after{content:"";position:fixed;top:calc(50% - 9px);left
 .plop-spot[data-on]{opacity:1}.plop-spot[data-off]{opacity:0}
 .spot-hole{position:absolute;box-shadow:0 0 0 1.5px rgb(255 255 255/.85),0 0 0 200vmax rgb(10 10 12/.46)}
 .spot-tip{position:absolute;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(420px,calc(100vw - 24px));min-height:44px;box-sizing:border-box;padding:8px 16px;border-radius:14px;background:#fff;color:#111;font:560 14px/20px "Pretendard Variable",Pretendard,system-ui,sans-serif;letter-spacing:-.01em;pointer-events:auto;box-shadow:0 8px 30px rgb(0 0 0/.24);word-break:keep-all}
-.spot-tip button{height:28px;padding:0 12px;border:0;border-radius:14px;background:#f0f0f0;color:#111;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}.spot-tip button:hover{background:#e8e8e8}.spot-tip button.dk{background:#111;color:#fff}.spot-tip small{font-size:12px;font-weight:450;color:#8a8a8a;font-variant-numeric:tabular-nums}
+.spot-tip button{height:28px;padding:0 12px;border:0;border-radius:14px;background:#f0f0f0;color:#111;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}.spot-tip button:hover{background:#e8e8e8}.spot-tip button.dk{background:#111;color:#fff}.spot-tip small{font-size:12px;font-weight:400;color:#8a8a8a;font-variant-numeric:tabular-nums}
 html[data-pc=k] .spot-tip{background:#2a2a2d;color:#f2f2f2}html[data-pc=k] .spot-tip button{background:#3a3a3e;color:#f2f2f2}html[data-pc=k] .spot-tip button.dk{background:#f2f2f2;color:#111}html[data-pc=k] .spot-hole{box-shadow:0 0 0 1.5px rgb(255 255 255/.5),0 0 0 200vmax rgb(0 0 0/.6)}
 @media(prefers-reduced-motion:reduce){.plop-spot{transition:none}}
 /* 설정 */
-#wdS .s3x{border-radius:14px}#wdS .s3x .s3g{border-radius:9px}#wdS .s3x .s3g>button{border-radius:7px}
+#wdS .s3x{border-radius:14px}#wdS .s3x .s3g{border-radius:8px}#wdS .s3x .s3g>button{border-radius:8px}
 #wdS .account-panel{margin-block:24px 0}#wdS .account-panel .s3b{min-height:28px}#wdS .acct-sep{margin-left:2px;font-size:13px}
 #wdS .s3new .s3n b{gap:8px;color:var(--s-mute)}#wdS .s3new:hover .s3n b{color:var(--s-ink)}#wdS .s3new svg,#wdS .s3on svg,#wdS .s3tick svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #wdS .s3on{gap:5px}#wdS .s3tick{color:var(--s-ink);display:grid}
@@ -25,15 +25,15 @@ html[data-pc=k] .spot-tip{background:#2a2a2d;color:#f2f2f2}html[data-pc=k] .spot
 @media(max-width:620px){#wdS .s3u{grid-template-columns:52px 1fr 36px}#wdS .s3u small{display:none}}
 /* 처음 한 장 */
 #fr1 .frov{background:color-mix(in srgb,var(--f-bg) 78%,transparent);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px)}
-#fr1 .frsh.one{width:560px;padding:22px 28px 24px;border-radius:22px}
+#fr1 .frsh.one{width:560px;padding:22px 28px 24px;border-radius:20px}
 #fr1 .frdrop{width:84px;height:84px;margin:18px auto 0;border-radius:50%;background:radial-gradient(circle at 34% 24%,#fff 0 7%,transparent 15%),radial-gradient(circle at 60% 66%,#fdfdfd 12%,#e9e9e9 46%,#cfcfcf 74%,#a9a9a9 100%);box-shadow:0 18px 26px -10px rgb(0 0 0/.24),inset 0 -3px 8px rgb(255 255 255/.8)}
 #fr1.k .frdrop{background:radial-gradient(circle at 34% 24%,#eee 0 6%,transparent 14%),radial-gradient(circle at 60% 66%,#3c3c40 12%,#2b2b2f 46%,#1d1d20 74%,#5b5b60 100%);box-shadow:0 18px 26px -10px #000,inset 0 -3px 8px rgb(255 255 255/.12)}
 #fr1 .one h2{margin-top:22px;text-align:center;font-size:22px}
 #fr1 .one .frbd{margin-top:22px;display:block}#fr1 .one .frg{border-radius:14px}#fr1 .one .frg+.frg{margin-top:12px}
-#fr1 .one .frr{min-height:46px}#fr1 .frr.l{padding:8px 14px}#fr1 .frr.l:has(.frtx span){min-height:58px}#fr1 .one .frtx b{font-weight:530}#fr1 .one .frad{width:9px;height:9px}
+#fr1 .one .frr{min-height:46px}#fr1 .frr.l{padding:8px 14px}#fr1 .frr.l:has(.frtx span){min-height:58px}#fr1 .one .frtx b{font-weight:500}#fr1 .one .frad{width:9px;height:9px}
 #fr1 .frmore{border-top:1px solid var(--f-ln2)}#fr1 .frmore summary{border:0;list-style:none;cursor:pointer}#fr1 .frmore summary::-webkit-details-marker{display:none}#fr1 .frmore summary .dn{width:14px;height:14px;color:var(--f-mu)}#fr1 .frmore[open] summary .dn{rotate:180deg}
-#fr1 .one .frft{margin-top:20px;border:0;padding:0;justify-content:flex-end;display:flex;gap:8px}#fr1 .one .frft .frgo{margin-left:auto}#fr1 .frb{border-radius:15px!important}#fr1 .frb.go{background:var(--f-inv)!important;color:var(--f-oninv);border-color:var(--f-inv)!important}
-#fr1 .one .frq{height:36px;padding:0 16px;border-radius:18px;background:var(--f-fill);font-size:14px;font-weight:560;color:var(--f-ink)}
+#fr1 .one .frft{margin-top:20px;border:0;padding:0;justify-content:flex-end;display:flex;gap:8px}#fr1 .one .frft .frgo{margin-left:auto}#fr1 .frb{border-radius:14px!important}#fr1 .frb.go{background:var(--f-inv)!important;color:var(--f-oninv);border-color:var(--f-inv)!important}
+#fr1 .one .frq{height:36px;padding:0 16px;border-radius:20px;background:var(--f-fill);font-size:14px;font-weight:500;color:var(--f-ink)}
 #fr1 .one .frgo{height:40px;padding:0 22px;border-radius:20px;font-size:15px}
 #wdS .account-panel p.s3t{margin:0 0 8px;font:500 12px/16px var(--font)}#wdS .s3n b>.s3dot{margin:0 1px 0 0}#wdS[data-g=noti] .s3r.s3sub{padding-left:16px}
 #wdS .s3u{grid-template-columns:60px minmax(80px,1fr) 38px 134px}#wd>#wdS .s3hh{padding-right:0}#wdS .s3uhd .s3dot{margin:0 1px 0 0}

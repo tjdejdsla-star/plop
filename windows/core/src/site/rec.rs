@@ -255,7 +255,8 @@ impl Rec {
         let last = |k: &str, or: &str| if s.pr_last[k].is_null() { json!(or) } else { s.pr_last[k].clone() };
         let tip = git(&s.origin).word(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{}", s.branch)]);
         let behind = tip.is_some() && tip != s.pr_tip;
-        json!({"number": s.pr_number, "url": s.pr, "state": last("state", "open"), "checks": last("checks", "none"), "behind": behind, "count": s.pr_last["count"], "back": s.pr_own["back"]})
+        let why = Some(&s.pr_own["why"]).filter(|w| w["head"] == s.pr_last["head"]).map_or("", |w| st(&w["text"]));
+        json!({"number": s.pr_number, "url": s.pr, "state": last("state", "open"), "checks": last("checks", "none"), "behind": behind, "count": s.pr_last["count"], "back": s.pr_own["back"], "why": why})
     }
 
     /// 화면이 읽는 모양(GET /site/N).

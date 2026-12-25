@@ -26,6 +26,7 @@ fn shop() -> Shop {
     s
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 impl Shop {
     fn git(&self, args: &[&str]) {
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];

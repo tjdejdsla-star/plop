@@ -186,10 +186,12 @@ async function loadTerms(){
  X.shells=asList(got?.shells);X.terms=asList(got?.terms).filter(t=>t.where===where&&(t.alive||t.exit==='restart'||t.id===X.term)).sort((a,b)=>a.started-b.started);   // 스스로 끝낸 것은 보던 자리에만 남긴다
  if(X.term&&!X.terms.some(t=>t.id===X.term))X.term=null;
  const current=X.terms.find(t=>t.id===X.term);
- const tabs=`<div class="term-tabs">${X.job?textBtn('term-select','작업 출력',X.term?'':'chosen'):''}${X.terms.map(t=>textBtn('term-select',t.title||'쉘',t.id===X.term?'chosen':'',{tid:t.id})).join('')}</div>`;
- setHtml('#output',tabs+`<div class="terminal"><pre class="${current?'shell':''}" tabindex="0" data-i18n-keep aria-label="터미널 출력"></pre>
+ const tabs=`<div class="term-tabs">${X.job?textBtn('term-select','작업 출력',X.term||X.raw?'':'chosen')+textBtn('term-select','나온 그대로',!X.term&&X.raw?'chosen':'',{raw:1}):''}${X.terms.map(t=>textBtn('term-select',t.title||'쉘',t.id===X.term?'chosen':'',{tid:t.id})).join('')}</div>`;
+ const reads=!current&&X.job&&!X.raw;
+ setHtml('#output',tabs+`<div class="terminal">${reads?`<div class="cmds" tabindex="0" data-job="${X.job}" data-i18n-keep aria-label="작업 출력"></div>`:`<pre class="${current?'shell':''}" tabindex="0" data-i18n-keep aria-label="터미널 출력"></pre>`}
   ${current?.alive?`<form id="run"><input id="command" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="터미널 명령" placeholder="명령 입력">${icon('term-interrupt','실행 중단','stop')}${icon('term-write','입력 보내기','up')}</form>`:''}</div>`);
  renderFooter();
+ if(reads)return void readWork(q('.cmds'),seq);
  const log=q('.terminal pre');log.textContent='';
  if(current)shell=new Shell(log,current);else if(X.job)jobOutput(log,seq);else log.textContent=tl('열린 터미널이 없어요')
 }

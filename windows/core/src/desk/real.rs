@@ -82,8 +82,10 @@ fn a_phone_watches_and_types_on_a_real_windows() {
     keep(&p, "typed");
 
     // ⇧⌘↑ 로 모두 골라 ⌘C 로 베끼고, 폰의 글을 ⌘V 로 붙인다
+    let copies = stage::copies();
     press(&p, 0xff52, &[0xffe1, 0xffeb]);
     press(&p, 'c'.into(), &[0xffeb]);
+    until("베낀다", true, || stage::copies() != copies); // 먼저 읽으려 들면 그사이 클립보드가 잡혀 글칸이 베끼지 못한다
     until("베낀 글이 온다", Some("한글 plop 123 똠방각하 😀!\n".into()), crate::os::clipboard::read);
     assert!(crate::os::clipboard::write("폰에서\n온 글"));
     press(&p, 'v'.into(), &[0xffeb]);
