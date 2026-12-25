@@ -5,6 +5,7 @@ mod routes;
 
 use crate::prelude::*;
 use crate::store::NewAsk;
+use crate::threads::text::rx;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -22,6 +23,9 @@ const DROPPED: &str = "답이 없어 내렸어요";
 /// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
 const TTL: f64 = 3.0 * 86400.0;
 const MAX_OPTIONS: usize = 4;
+
+// 부탁한 일을 미루거나 그만두는 보기
+rx!(PUT_OFF, r"^(?:나중에|다음에|미루|보류|그만|취소|중단|안\s*(?:할|하))");
 
 pub fn is_choice(a: &Row) -> bool {
     a.s("kind") == KIND && a.json("more")["options"].is_array()
@@ -87,6 +91,8 @@ fn clean(d: &Question<'_>) -> Result<Clean, String> {
     }
     options.truncate(MAX_OPTIONS);
     let rec = usize::try_from(int(d.rec)).ok().filter(|r| *r < options.len()).unwrap_or(0);
+    let goes = |i: &usize| !PUT_OFF.is_match(st(&options[*i]["label"]));
+    let rec = if goes(&rec) { rec } else { (0..options.len()).find(goes).unwrap_or(rec) }; // 일을 나아가게 하는 보기를 추천한다
     if !q.ends_with(['?', '？']) {
         q = format!("{}?", q.trim_end_matches('.'));
     }

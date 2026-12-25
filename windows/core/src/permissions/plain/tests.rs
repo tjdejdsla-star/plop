@@ -37,7 +37,7 @@ fn commands_become_questions() {
         (Delete, "rm -rf build dist", "파일을 지워도 될까요?", "build, dist. 지운 것은 되돌릴 수 없어요.", false),
         (Send, "gh pr create --title Update", "GitHub에 PR을 만들어도 될까요?", "제목: Update. 저장소를 보는 사람이 모두 볼 수 있어요.", true),
         (Send, "git push origin main", "GitHub에 올려도 될까요?", "이 폴더에서 고친 것이 나가요.", true),
-        (Send, "git push -f", "GitHub에 올려도 될까요?", "이 폴더에서 고친 것이 나가요. 거기 있던 기록을 덮어써요.", true),
+        (Send, "git push -f", "GitHub 기록을 덮어써도 될까요?", "거기 있던 기록이 사라지고, 되돌릴 수 없어요.", true),
         (Send, "git push origin --delete old", "GitHub의 가지를 지워도 될까요?", "old.", true),
         (Send, "git push origin :old", "GitHub의 가지를 지워도 될까요?", "old.", true),
         (Send, "npx vercel --prod", "인터넷에 새 판을 올려도 될까요?", "Vercel에 올라가요. 쓰는 사람에게 바로 보여요.", true),
@@ -98,6 +98,18 @@ fn files_and_linked_tools_speak_plainly() {
     assert_eq!(mail, ("메일을 보내도 될까요?".into(), "받는 사람: guest@example.com. 제목: 예약 안내. 보낸 것은 되돌릴 수 없어요.".into(), true));
     let ask = say(&g, Kind::Tools, "mcp__gemini-pro__gemini_ask", json!({"prompt": "안녕"}), "");
     assert_eq!(ask.0, "Gemini에게 물어봐도 될까요?");
+}
+
+#[test]
+fn every_button_named_after_the_work_has_english() {
+    // 밖으로 나가거나 잃는 것이 있는 줄만 단추가 그 일을 말한다
+    let named = regex::Regex::new(r#"\bout\b|one\(|LOST|사라|수 없|\([89]\d, "GitHub"#).unwrap();
+    let sources = [include_str!("mod.rs"), include_str!("cmd.rs"), include_str!("progs.rs"), include_str!("git.rs")];
+    let lines = sources.iter().flat_map(|s| s.lines()).filter(|l| named.is_match(l));
+    let asked = lines.flat_map(crate::testing::korean_in).filter(|s| s.ends_with("도 될까요?"));
+    let said: Vec<(String, String)> = asked.filter_map(|s| will(&s)).collect();
+    assert!(said.len() > 35, "{said:?}");
+    english(said.iter().flat_map(|(text, act)| [text.as_str(), act.as_str()]));
 }
 
 #[test]

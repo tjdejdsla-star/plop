@@ -1159,5 +1159,16 @@
   "직접 돌려 본 검토({1}): 통과 (기준 {2}개 중 통과 {3})": "Hands-on review ({1}): passed ({3} of {2} checks passed)",
   "{1}\n화면 콘솔 오류 {2}개: {3}": "{1}\nConsole errors on the screens ({2}): {3}",
   "{1}\n화면 콘솔·네트워크 오류 {2}개: {3}": "{1}\nConsole and network errors on the screens ({2}): {3}",
-  "대화에 쓸 몫을 남겨 두려고 쉬고 있어요. {1}쯤 저절로 이어 해요. 이어서 하기를 누르면 지금 해요.": "Waiting so there's usage left for your chats. It'll continue on its own around {1}. Tap Continue to do it now."
+  "대화에 쓸 몫을 남겨 두려고 쉬고 있어요. {1}쯤 저절로 이어 해요. 이어서 하기를 누르면 지금 해요.": "Waiting so there's usage left for your chats. It'll continue on its own around {1}. Tap Continue to do it now.",
+  "늘 빌려주기": "Always lend",
+  "PC에서 한 번 돌아가요.": "It runs once on your PC.",
+  "PC의 모양이나 움직임이 바뀔 수 있어요.": "This may change how your PC looks or behaves.",
+  "{1} 기록을 덮어써도 될까요?": "Overwrite the history on {1}?",
+  "{1}~{2}분 걸려요.": "Takes {1}–{2} min.",
+  "약 {1}분 걸려요.": "Takes about {1} min.",
+  "{1}분 안쪽 걸려요.": "Takes under {1} min.",
+  "{1}시간 안쪽 걸려요.": "Takes under {1} hr.",
+  "{1}을 만들까요?": "Make {1}?",
+  "{1}를 만들까요?": "Make {1}?",
+  "남기기": "Post"
 }

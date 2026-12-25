@@ -1,7 +1,7 @@
 //! 대화에서 부탁한 그림을 그 자리에서 한 장 그려 답에 붙인다(server/drawing.py).
 //! 대화 AI 가 `[보여주기] 그리기: 제목 | 그릴 모습` 을 쓰면(prompts/talk_draw.md) 여기로 온다. 앞 그림을 고칠 때는 끝에 `| 앞 그림` 이 붙는다.
 //! 어느 AI 가 답하든 그림은 그릴 줄 아는 AI(Engine::draws)가 그린다. 끄기 `talk_draw: false`.
-use super::{doing, marks, session, shown, Talks, Turn};
+use super::{doing, marks, route_line, session, shown, Talks, Turn};
 use crate::engines::{self, Fail, Role, Stop, E};
 use crate::prelude::*;
 use crate::prompts;
@@ -92,8 +92,10 @@ pub(super) fn run(app: &A, t: &Turn, wish: &Wish, ans: String, extra: &mut Map<S
     let key = session::key(&t.here);
     let got = drawer(app).map_err(|until| until.map_or(NOBODY.into(), used_up)).and_then(|e| {
         let base = wish.redo.as_ref().map(|said| before(&app.store, t.reply, &key, said).ok_or(LOST)).transpose()?;
-        doing::tell(app, t.reply, "photo", if base.is_some() { "그림 고치는 중" } else { "그림 그리는 중" });
-        let made = paint(app, &e, t.reply, wish, base)?;
+        // 그리기 전에 알린다. 한참 걸리는 사이 폰에서 다른 앱을 보면 나중에 온 알림은 놓친다
+        route_line::tell(app, t.reply, "talk", &[]);
+        let say = if base.is_some() { "그림 고치는 중" } else { "그림 그리는 중" };
+        let made = doing::keep(app, t.reply, "photo", say, || paint(app, &e, t.reply, wish, base))?;
         let mut item = keep(&made, &wish.title).and_then(|p| shown::item(&p, &wish.title)).ok_or(FAILED)?;
         item["drawn"] = json!(key);
         Ok::<_, String>(item)

@@ -4,7 +4,7 @@
 //! - 그 밖의 언어는 사전(locales/<언어>.json)으로 옮긴다. 자료 폴더의 locales/ 에 같은 이름이 있으면 그 말이 먼저다.
 //! - 요청에는 앱이 보낸 X-Plop-Lang, 없으면 브라우저 언어. 요청 밖(알림, AI 에게 줄 말)은 설정의 lang, 마지막에 본 앱의 언어, 윈도우 언어 차례.
 mod book;
-mod shape;
+pub mod shape;
 
 use crate::prelude::*;
 use crate::{os, web};

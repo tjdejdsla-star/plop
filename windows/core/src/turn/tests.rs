@@ -41,22 +41,55 @@ fn tool(cmd: &str, sig: bool, plain: Value) -> NewAsk {
 }
 
 #[test]
-fn what_can_be_remembered_has_three_buttons() {
+fn what_loses_something_is_named_on_its_button() {
     let p = Plop::new();
     let plain = json!({"text": "프로그램을 꺼도 될까요?", "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.", "label": "명령", "out": false});
     let want = json!({
-        "kind": "ask", "text": "프로그램을 꺼도 될까요?", "note": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+        "kind": "ask", "text": "프로그램을 끌까요?", "note": "Preview. 저장하지 않은 것은 사라질 수 있어요.", "grave": true,
         "acts": [
-            {"id": "allow", "label": "허용", "call": yes(json!({"allow": true}))},
-            {"id": "deny", "label": "거절", "call": yes(json!({"allow": false}))},
-            {"id": "once", "label": "이번만", "call": yes(json!({"allow": true, "scope": "once"}))},
+            {"id": "allow", "label": "끄기", "call": yes(json!({"allow": true}))},
+            {"id": "deny", "label": "그만두기", "call": yes(json!({"allow": false}))},
+            {"id": "once", "label": "이번만", "place": "after", "call": yes(json!({"allow": true, "scope": "once"}))},
         ],
         "ref": "ask:1", "step": "확인하기", "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
         "detail": "killall Preview", "detail_label": "명령", "until": 1, "batch": true,
     });
     assert_eq!(shown(&p, tool("killall Preview", true, plain.clone())), want);
     let once = shown(&p, tool("killall Preview", false, plain));
-    assert_eq!((once["acts"].as_array().unwrap().len(), &once["acts"][0]["label"]), (2, &json!("이번만 허용")));
+    assert_eq!(once["acts"].as_array().unwrap().len(), 2, "기억하지 않는 것이면 이번만도 없다");
+}
+
+#[test]
+fn what_can_be_undone_is_allowed_or_not() {
+    let p = Plop::new();
+    let install = json!({"text": "프로그램을 설치해도 될까요?", "line": "imagemagick.", "label": "명령", "out": false});
+    let c = shown(&p, tool("brew install imagemagick", true, install));
+    assert_eq!((st(&c["text"]), st(&c["acts"][0]["label"]), st(&c["acts"][1]["label"])), ("프로그램을 설치해도 될까요?", "허용", "거절"));
+    assert!(c["grave"].is_null());
+    let mail = json!({"text": "메시지를 보내도 될까요?", "line": "보낸 것은 되돌릴 수 없어요.", "label": "내용", "out": true});
+    let c = shown(&p, tool("x", true, mail));
+    assert_eq!((st(&c["text"]), st(&c["acts"][0]["label"]), &c["grave"]), ("메시지를 보낼까요?", "보내기", &Value::Null), "5초 안에 취소할 수 있다");
+}
+
+#[test]
+fn a_yes_just_given_can_be_made_only_for_this_time() {
+    let p = Plop::new();
+    let (j, _) = job(&p, "running");
+    let call = Call { job: Some(j), tool: "Bash", input: &json!({"command": "echo hi > ~/notes/a.txt"}) };
+    let ask = || match judge(&p.app, &call) {
+        Verdict::Ask(id) => id,
+        v => panic!("물어야 한다: {v:?}"),
+    };
+    let id = ask();
+    let got = p.call("POST", &format!("/ask/{id}"), json!({"allow": true})).unwrap();
+    assert_eq!(got["once"], json!({"path": format!("/ask/{id}/once"), "body": {}}));
+    assert_eq!(judge(&p.app, &call), Verdict::Allow, "허용은 기억한다");
+    assert_eq!(p.call("POST", &format!("/ask/{id}/once"), json!({})).unwrap()["say"], "이번만 허용했어요");
+    let id = ask();
+    assert_eq!(p.call("POST", &format!("/ask/{id}/once"), json!({})), Err(409), "두 번은 안 된다");
+    let got = p.call("POST", &format!("/ask/{id}"), json!({"allow": true, "scope": "once"})).unwrap();
+    assert!(got["once"].is_null(), "이번만은 기억하지 않는다: {got}");
+    ask();
 }
 
 #[test]
@@ -67,6 +100,7 @@ fn what_goes_out_waits_and_is_not_bundled() {
     assert_eq!(c["acts"][0]["call"], yes(json!({"allow": true, "after": 5})));
     assert_eq!(c["acts"][1]["call"], yes(json!({"allow": false})));
     assert_eq!(c["acts"][2]["call"], yes(json!({"allow": true, "scope": "once", "after": 5})));
+    assert_eq!((st(&c["text"]), st(&c["acts"][0]["label"]), st(&c["acts"][1]["label"])), ("GitHub에 올릴까요?", "올리기", "그만두기"));
     assert!(c["batch"].is_null());
 }
 
@@ -82,31 +116,17 @@ fn a_key_is_lent_for_the_job_once_or_always() {
     let want = json!({
         "kind": "ask", "text": "WEATHER 키를 빌려줄까요?", "note": "키 값은 AI에게 보이지 않아요.",
         "acts": [
-            {"id": "allow", "label": "이 일 동안", "call": yes(json!({"allow": true}))},
+            {"id": "allow", "label": "빌려주기", "call": yes(json!({"allow": true}))},
             {"id": "deny", "label": "거절", "call": yes(json!({"allow": false}))},
-            {"id": "once", "label": "이번만", "call": yes(json!({"allow": true, "note": "once"}))},
-            {"id": "always", "label": "늘", "place": "more", "call": yes(json!({"allow": true, "note": "always"}))},
+            {"id": "once", "label": "이번만", "place": "after", "call": yes(json!({"allow": true, "note": "once"}))},
+            {"id": "always", "label": "늘 빌려주기", "place": "more", "call": yes(json!({"allow": true, "note": "always"}))},
         ],
         "ref": "ask:1", "step": "확인하기", "line": "키 값은 AI에게 보이지 않아요.",
         "detail": "GET api.example.com/v1/today", "detail_label": "주소", "until": 1,
     });
     assert_eq!(shown(&p, ask("이 일이 끝날 때까지")), want);
-    assert_eq!(shown(&p, ask("이번만"))["acts"].as_array().unwrap().len(), 2);
-}
-
-#[test]
-fn a_plan_can_be_changed_before_it_starts() {
-    let p = Plop::new();
-    let brief =
-        json!([{"k": "만들 것", "v": "날짜와 자리를 고르면 예약되는 화면"}, {"k": "안 하는 것", "v": "결제는 넣지 않아요"}, {"k": "걸릴 시간", "v": "40분쯤"}]);
-    let ask = |more: Value| NewAsk { kind: "시작 전".into(), title: "시작할까요?".into(), more, ..NewAsk::default() };
-    let c = shown(&p, ask(json!({"brief": brief, "yes_label": "시작", "no_label": "담아 두기"})));
-    assert_eq!((st(&c["text"]), st(&c["line"])), ("이대로 시작할까요?", "날짜와 자리를 고르면 예약되는 화면"));
-    assert_eq!(c["detail"], "안 하는 것: 결제는 넣지 않아요\n걸릴 시간: 40분쯤");
-    assert_eq!(c["write"], json!({"path": "/ask/1", "body": {"allow": true}, "key": "fix", "hint": "이렇게 고쳐서 시작"}));
-    assert_eq!(c["acts"][0]["label"], "시작");
-    let aside = shown(&p, ask(json!({"brief": brief, "side": {"why": "곁가지"}})));
-    assert_eq!(aside["acts"][0]["label"], "담아 두기", "곁가지면 담아 두기가 으뜸이다");
+    let each = shown(&p, ask("이번만"));
+    assert_eq!((each["acts"].as_array().unwrap().len(), &each["acts"][0]["call"]), (2, &yes(json!({"allow": true, "note": "once"}))));
 }
 
 #[test]
@@ -163,7 +183,8 @@ fn an_answer_that_goes_out_can_be_taken_back_in_time() {
     let state = |id: i64| p.store().ask(id).unwrap().s("status").to_string();
     let press = |body: Value| p.call("POST", &format!("/ask/{id}"), body);
     let held = press(json!({"allow": true, "after": 0.3})).unwrap()["hold"].clone();
-    assert_eq!((st(&held["text"]), st(&held["undo"]["path"])), ("허용했어요. {n}초 뒤 만들어요", format!("/ask/{id}/undo").as_str()));
+    assert_eq!((st(&held["text"]), st(&held["undo"]["path"])), ("{n}초 뒤에 만들어요", format!("/ask/{id}/undo").as_str()));
+    assert_eq!(held["once"]["path"], format!("/ask/{id}/once"), "기억할 것이면 이번만으로 바꾸는 길도 준다");
     assert_eq!(state(id), "pending");
     assert!(truthy(&inbox::brief(p.store()).me[0]["need"]["hold"]), "다른 기기에도 기다림이 보인다");
     assert_eq!(p.call("POST", &format!("/ask/{id}/undo"), json!({})).unwrap()["say"], "취소했어요");
@@ -234,7 +255,7 @@ fn every_card_of_a_thread_is_counted() {
     assert_eq!((int(&out["me_more"][0]["id"]), int(&out["me_more"][0]["thread"]), &out["me_more"][0]["card"]["ref"]), (b, t, &json!(format!("ask:{b}"))));
     let state = crate::state::full(&p.app);
     assert_eq!((int(&state["inbox"]["count"]), int(&state["asks"][1]["thread"])), (2, t));
-    assert_eq!(state["asks"][0]["card"]["text"], "GitHub에 PR을 만들어도 될까요?");
+    assert_eq!(state["asks"][0]["card"]["text"], "GitHub에 PR을 만들까요?");
 }
 
 #[test]
@@ -285,12 +306,13 @@ fn every_word_on_a_card_has_english() {
         include_str!("../permissions/plain/progs.rs"),
         include_str!("../permissions/plain/git.rs"),
     ];
-    let names = ["플롭 본문 변경", "받는 사람  ", "5초 뒤에 보내기", "건너뛴 일 다시 하기", "내일 아침 8시", "오늘 저녁 7시", "다음 주 월요일 아침 8시"]; // 견주거나 기록에만 쓰는 이름
+    let names =
+        ["플롭 본문 변경", "받는 사람  ", "5초 뒤에 보내기", "건너뛴 일 다시 하기", "보낸 것", "내일 아침 8시", "오늘 저녁 7시", "다음 주 월요일 아침 8시"]; // 견주거나 기록에만 쓰는 이름
     let said = sources
         .iter()
         .flat_map(|s| crate::testing::korean_in(s))
         .filter(|s| !names.contains(&s.as_str()) && !s.contains("도 될까요\\?") && s != "도 될까요")
-        .map(|s| s.replace("3.3 ", "3. "));
+        .map(|s| s.replace("3.3 ", "3. ").replace("뒤에 3", "뒤에 올려요"));
     assert_eq!(crate::testing::without_english(said), Vec::<String>::new());
 }
 

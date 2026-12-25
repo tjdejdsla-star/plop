@@ -251,6 +251,10 @@ fn another_piece_can_set_and_drop_a_reminder() {
     assert_eq!((b.kind.as_str(), b.title().as_str(), b.next.map(|t| fmt("%H:%M", t)).as_deref()), (REMIND, "새 글꼴 써 보기", Some("08:00")));
     assert!(waits(p.store(), id) && !waits(p.store(), 999));
     assert!(unremind(p.store(), id) && !waits(p.store(), id) && !unremind(p.store(), id) && !unremind(p.store(), 999));
+    let at = fmt("%Y-%m-%d %H:%M", now() + 600.0);
+    let soon = remind(p.store(), "물 끄기", &at).unwrap().id;
+    let rings = row::one(p.store(), soon).unwrap().next.map(|t| fmt("%Y-%m-%d %H:%M", t));
+    assert_eq!(rings, Some(at), "약속처럼 앞당기지 않고 말한 그 시각에 알린다");
     assert!(remind(p.store(), "새 글꼴 써 보기", "언젠가").is_err());
     assert!(remind(p.store(), "새 글꼴 써 보기", "2020-01-01").is_err());
 }

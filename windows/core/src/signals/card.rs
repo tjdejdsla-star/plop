@@ -227,13 +227,15 @@ fn need(r: &Row) -> Value {
     let id = r.i("id");
     let act = |to: &str, label: &str| json!({"id": to, "label": label, "call": {"path": format!("/signals/{id}/{to}"), "body": {}}});
     let mut out = json!({
-        "kind": "signal", "text": r.s("ask"), "sub": r.s("ask"), "acts": [act("go", "맡기기"), act("skip", "괜찮아요")],
+        "kind": "signal", "text": r.s("ask"), "sub": r.s("ask"), "acts": [act("go", "맡기기"), act("skip", "넘어가기")],
         "ref": format!("signal:{id}"), "step": "맡길지 고르기", "source": r.s("source"),
     });
     if !r.b("trusted") {
         out["note"] = json!("처음 보는 곳에서 온 신호라 묻기만 해요. '늘 맡기기'를 누르면 다음부터 이 곳은 믿어요.");
         if let Some(acts) = out["acts"].as_array_mut().filter(|_| r.b("who")) {
-            acts.push(act("trust", "늘 맡기기"));
+            let mut trust = act("trust", "늘 맡기기");
+            trust["place"] = json!("more");
+            acts.push(trust);
         }
     }
     out

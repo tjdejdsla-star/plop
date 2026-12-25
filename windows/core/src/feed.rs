@@ -7,6 +7,7 @@ use parking_lot::{Mutex, RwLock};
 use serde_json::{Map, Value};
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 /// 한 번 만든 전체 상태. 칸마다 글로 바꿔 두고 열린 화면들이 함께 쓴다.
@@ -67,6 +68,10 @@ pub struct Feed {
 }
 
 const MANY: usize = 200;
+const ROUTE: &str = "route";
+/// 다시 알리는 것은 이만큼까지
+const FEW: usize = 20;
+const LATELY: Duration = Duration::from_secs(60);
 
 impl Feed {
     fn put(&self, item: Item) {
@@ -122,6 +127,8 @@ impl Feed {
 #[derive(Default)]
 pub struct Bus {
     feeds: RwLock<Vec<Arc<Feed>>>,
+    /// 방금 알린 말의 갈 곳(route). 저장하지 않는 소식이라 끊겨 있던 화면은 이것으로 받는다
+    routed: Mutex<VecDeque<(Instant, Arc<str>)>>,
     /// 상태가 바뀌었다(broadcaster 가 기다린다)
     pub dirt: Notify,
 }
@@ -144,8 +151,22 @@ impl Bus {
 
     pub fn push(&self, event: &str, data: String) {
         let data: Arc<str> = data.into();
+        if event == ROUTE {
+            let mut near = self.routed.lock();
+            near.push_back((Instant::now(), data.clone()));
+            if near.len() > FEW {
+                near.pop_front();
+            }
+        }
         for f in self.feeds.read().iter() {
             f.put(Item::Event(event.into(), data.clone()));
+        }
+    }
+
+    /// 막 이어진 화면에 조금 전의 갈 곳을 다시 알린다. 폰은 다른 앱을 보는 동안 끊긴다. 이미 받은 화면은 넘긴다.
+    pub fn recall(&self, seat: &Seat) {
+        for (_, data) in self.routed.lock().iter().filter(|(at, _)| at.elapsed() < LATELY) {
+            seat.feed.put(Item::Event(ROUTE.into(), data.clone()));
         }
     }
 
@@ -189,5 +210,20 @@ mod tests {
         assert_eq!(seat.feed.next().await.0, "talk");
         drop(seat);
         assert_eq!(bus.watching(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_screen_that_comes_back_hears_where_its_words_went() {
+        let bus = Arc::new(Bus::default());
+        (0..30).for_each(|i| bus.push("route", i.to_string()));
+        bus.push("doing", "{}".into());
+        let seat = bus.join(false);
+        bus.state(state(1, json!({"a": 1})));
+        bus.recall(&seat);
+        assert_eq!(seat.feed.next().await.0, "state", "상태가 먼저 온다");
+        for i in 10..30 {
+            assert_eq!(seat.feed.next().await, ("route".into(), i.to_string()));
+        }
+        assert!(seat.feed.items.lock().is_empty());
     }
 }

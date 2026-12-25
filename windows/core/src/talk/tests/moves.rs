@@ -103,6 +103,39 @@ fn a_line_moves_to_another_thread_with_its_answer_and_job() {
 }
 
 #[test]
+fn an_answer_without_a_name_belongs_to_the_line_before_it() {
+    let s = &app().store;
+    let say = |role: &str, extra: Value| s.ins("INSERT INTO talk(role,text,done,at,extra) VALUES(?,'예전 말',1,?,?)", (role, now(), extra.to_string()));
+    let (me, old) = (say("me", json!({})), say("hub", json!({})));
+    let news = say("hub", json!({"note": true}));
+    let (next, answer) = (say("me", json!({})), say("hub", json!({"reply_to": 1})));
+    assert_eq!(call(&format!("/talk/{news}/move"), json!({"new": true})).0, 409, "있었던 일을 알리는 줄");
+    let new = call(&format!("/talk/{old}/move"), json!({"new": true})).1["thread"].as_i64();
+    assert_eq!([me, old, news, next, answer].map(|id| new.is_some() && threads::of(s, "talk", id) == new), [true, true, false, false, false]);
+}
+
+#[test]
+fn words_that_change_a_job_are_answered_once() {
+    let s = &app().store;
+    let thread = threads::open(s, None, "소개 글");
+    let job = |text: &str, status: &str| {
+        let id = s.add_job(crate::store::NewJob { raw: text.into(), title: text.into(), status: status.into(), ..Default::default() });
+        threads::attach(s, "job", id, thread);
+        id
+    };
+    let (old, new) = (job("소개 글 써 줘", "queued"), job("두 줄로 줄여 줘", "planning"));
+    let extra = json!({"then": {"jobs": [{"id": new, "title": "줄이기"}]}}).to_string();
+    let said = s.ins("INSERT INTO talk(role,text,done,at,extra) VALUES('hub','두 줄로 줄일게요.',1,?,?)", (now(), extra));
+    threads::attach(s, "talk", said, thread);
+    let lines = || s.n("SELECT COUNT(*) FROM talk", []);
+    let before = lines();
+    amend::apply(app(), &amend::Amend { old, new, text: "두 줄로 줄여 줘".into(), same: false, correct: false, redo: false });
+    let extra = line(said).json("extra");
+    assert_eq!((&extra["amends"], &extra["then"]["jobs"], lines()), (&json!(old), &json!([]), before), "이미 답했으니 덧붙여 말하지 않는다");
+    assert!(s.job(old).unwrap().s("body").contains("두 줄로 줄여 줘") && s.job(new).unwrap().s("status") == "canceled");
+}
+
+#[test]
 fn a_question_from_the_new_thread_screen_becomes_a_thread() {
     let s = &app().store;
     let (code, out) = call("/capture", json!({"text": "고래는 어디에서 자?", "mode": "ask", "new": true}));

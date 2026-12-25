@@ -6,7 +6,8 @@ use crate::permissions::{look_first, IMPORTANT};
 use crate::prelude::*;
 use crate::ship;
 use crate::site::{self, landed};
-use crate::threads::text::plain as clean;
+use crate::threads::text::{plain as clean, rx};
+use crate::work::before;
 
 /// 밖으로 보내는 허용이 기다리는 초
 pub const HOLD: f64 = 5.0;
@@ -18,6 +19,8 @@ const LABEL_MAX: usize = 12;
 /// 내 메일 계정에서 바로 보내거나 문서를 바꾸는 물음. 받는 사람이 든 여러 줄 글이 온다
 pub const MAIL: &str = "플롭 직접 전송";
 const BODY: &str = "플롭 본문 변경";
+// 누르면 잃는 것이 있다고 적힌 카드
+rx!(GONE, "덮어써|사라져|사라질|되돌릴 수 없");
 
 /// 카드 한 장을 채워 가는 것.
 #[derive(Default)]
@@ -28,9 +31,10 @@ struct Card {
     /// 접어 둔 것의 이름
     label: String,
     acts: Vec<Value>,
-    write: Option<Value>,
     /// 이 컴퓨터 밖으로 나가는 일인가
     out: bool,
+    /// 잃는 것이 있는 일인가. 화면이 한 줄을 또렷하게 보인다
+    grave: bool,
 }
 
 fn call(id: i64, body: Value) -> Value {
@@ -48,6 +52,13 @@ fn question(title: &str) -> String {
     } else {
         t.into()
     }
+}
+
+/// 허용한 뒤에 "이번만으로" 바꾸는 화면은 그리지 않고, 그것을 모르는 앱만 단추로 그린다.
+fn once(call: Value) -> Value {
+    let mut a = act("once", "이번만", call);
+    a["place"] = json!("after");
+    a
 }
 
 fn first<'a>(of: &[&'a str]) -> &'a str {
@@ -100,10 +111,10 @@ pub fn of(s: &Store, a: &Row) -> Value {
     if ship {
         out["sub"] = json!(format!("{} {}", c.text, c.line).trim()); // 목록의 한 줄에는 무엇을 올리는지까지
     }
-    if let Some(w) = c.write {
-        out["write"] = w;
+    if c.grave {
+        out["grave"] = json!(true);
     }
-    let line = clean(&c.line, Some(LINE_MAX));
+    let line = c.line.lines().map(|l| clean(l, Some(LINE_MAX))).collect::<Vec<_>>().join("\n");
     if !line.is_empty() {
         out["line"] = json!(line);
         out["note"] = json!(line);
@@ -168,36 +179,24 @@ fn ship_card(a: &Row, more: &Value) -> Card {
     }
 }
 
-/// 오래 걸릴 일을 시작하기 앞. 무엇을 만드는지가 한 줄이고 나머지는 접는다.
+/// 새로 만드는 일을 시작하기 앞. 바꿀 점은 카드가 아니라 그 스레드의 쓰는 칸에 적는다(before::go).
 fn before_start(a: &Row, more: &Value) -> Card {
-    let id = a.i("id");
-    let rows: Vec<&Value> = more["brief"].as_array().into_iter().flatten().filter(|r| truthy(&r["v"])).collect();
-    let mut acts = two(id, more, "시작", "담아 두기");
-    if more["side"].is_object() && !truthy(&more["side"]["near"]) {
-        acts.reverse(); // 하던 일의 곁가지면 담아 두기가 으뜸이다
-    }
-    Card {
-        text: "이대로 시작할까요?".into(),
-        line: rows.first().map_or(st(&more["say"]), |r| st(&r["v"])).into(),
-        detail: rows.iter().skip(1).map(|r| format!("{}: {}", st(&r["k"]), st(&r["v"]))).collect::<Vec<_>>().join("\n"),
-        label: "내용".into(),
-        acts,
-        write: Some(json!({"path": format!("/ask/{id}"), "body": {"allow": true}, "key": "fix", "hint": "이렇게 고쳐서 시작"})),
-        ..Card::default()
-    }
+    let (line, detail) = before::words(more);
+    let (text, yes) = before::asking(a.s("frm"));
+    Card { text, line, detail, label: "자세히".into(), acts: two(a.i("id"), more, &yes, "나중에"), ..Card::default() }
 }
 
 /// 보관한 키 빌려주기.
 fn key(a: &Row, more: &Value) -> Card {
     let id = a.i("id");
-    let yes = |note: Option<&str>| call(id, note.map_or(json!({"allow": true}), |n| json!({"allow": true, "note": n})));
+    let yes = |note: &str| call(id, json!({"allow": true, "note": note}));
     let deny = two(id, more, "허용", "거절").remove(1);
     let acts = if more["if_yes"] == "이번만" {
-        vec![act("allow", "이번만 허용", yes(Some("once"))), deny] // 쓸 때마다 묻기로 한 키
+        vec![act("allow", "빌려주기", yes("once")), deny] // 쓸 때마다 묻기로 한 키
     } else {
-        let mut always = act("always", "늘", yes(Some("always")));
+        let mut always = act("always", "늘 빌려주기", yes("always"));
         always["place"] = json!("more");
-        vec![act("allow", "이 일 동안", yes(None)), deny, act("once", "이번만", yes(Some("once"))), always]
+        vec![act("allow", "빌려주기", call(id, json!({"allow": true}))), deny, once(yes("once")), always]
     };
     Card {
         text: question(a.s("title")),
@@ -209,18 +208,28 @@ fn key(a: &Row, more: &Value) -> Card {
     }
 }
 
-/// 도구를 쓰려는 것. 기억할 수 있으면 단추가 셋이고, 아니면 이번만 허용한다.
+/// 보낸 것을 되돌릴 수 없다는 말은 치지 않는다. 보내는 것은 5초 안에 취소할 수 있다.
+fn loses(line: &str) -> bool {
+    GONE.is_match(line) && !line.contains("보낸 것")
+}
+
+/// 도구를 쓰려는 것. 밖으로 나가거나 잃는 것이 있는 일은 단추가 그 일을 말하고, 나머지는 허용과 거절이다.
 fn tool(a: &Row, more: &Value) -> Card {
     let id = a.i("id");
-    let said = plain::of(more).unwrap_or_else(|| Plain::told(&question(a.s("title")), first(&[st(&more["say"]), st(&more["if_yes"])])));
+    let own = plain::of(more);
+    let said = own.clone().unwrap_or_else(|| Plain::told(&question(a.s("title")), first(&[st(&more["say"]), st(&more["if_yes"])])));
     let mut acts = two(id, more, "허용", "거절");
     if a.b("sig") && a.s("kind") != IMPORTANT && !by_hand(a) {
-        acts.push(act("once", "이번만", call(id, json!({"allow": true, "scope": "once"}))));
-    } else {
-        acts[0]["label"] = json!("이번만 허용");
+        acts.push(once(call(id, json!({"allow": true, "scope": "once"}))));
+    }
+    let grave = loses(&said.line);
+    let mut text = said.text;
+    if let Some((asks, does)) = own.filter(|p| grave || p.out).and_then(|p| plain::will(&p.text)) {
+        text = asks;
+        (acts[0]["label"], acts[1]["label"]) = (json!(does), json!("그만두기"));
     }
     let hand = if by_hand(a) { pc!(" PC에 허용 창이 뜨면 PC에서 눌러야 해요.") } else { "" };
-    Card { text: said.text, line: format!("{}{hand}", said.line), detail: st(&more["detail"]).into(), label: said.label, acts, out: said.out, write: None }
+    Card { text, line: format!("{}{hand}", said.line), detail: st(&more["detail"]).into(), label: said.label, acts, out: said.out, grave }
 }
 
 /// 도구 없이 글로만 온 물음. 물음을 되풀이하지 않는 첫 말이 한 줄이고 나머지는 접는다.
@@ -244,7 +253,8 @@ fn told(a: &Row, more: &Value) -> Card {
         _ if by_hand(a) && !a.b("blocking") => ("했어요", "나중에"),
         _ => ("허용", "거절"),
     };
-    Card { text, line, detail: detail.into(), label: "내용".into(), acts: two(id, more, yes, no), out: kind == MAIL, write: None }
+    let grave = loses(&line);
+    Card { text, line, detail: detail.into(), label: "내용".into(), acts: two(id, more, yes, no), out: kind == MAIL, grave }
 }
 
 fn or(s: String, other: &str) -> String {

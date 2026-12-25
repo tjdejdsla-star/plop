@@ -48,7 +48,6 @@ pub fn start(app: &A) {
 /// 한 바퀴.
 fn turn(app: &A) {
     app.store.expire_asks();
-    before::lapse(app);
     watch(app);
     offline::tick(app);
     let waits = if paused(app) { all_wait(app) } else { dispatch(app) };

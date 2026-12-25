@@ -240,9 +240,11 @@ pub fn place(base: Vec<Value>, mut steps: Vec<Step>) -> Vec<Value> {
     steps.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut after: HashMap<usize, Vec<Value>> = HashMap::new();
     let mut tail = vec![];
+    let last: HashMap<i64, f64> = steps.iter().map(|st| (int(&st.item["job"]), st.start)).collect();
     for st in steps {
-        let own = (st.item["round"] == 1).then(|| after_card(&base, &st)).flatten();
-        match own.or_else(|| after_time(&base, st.start)) {
+        let told = (last.get(&int(&st.item["job"])) == Some(&st.start)).then(|| after_told(&base, &st)).flatten();
+        let own = || (st.item["round"] == 1).then(|| after_card(&base, &st)).flatten();
+        match told.or_else(own).or_else(|| after_time(&base, st.start)) {
             Some(i) => after.entry(i).or_default().push(st.item),
             None => tail.push(st.item),
         }
@@ -254,6 +256,11 @@ pub fn place(base: Vec<Value>, mut steps: Vec<Step>) -> Vec<Value> {
     }
     out.extend(tail);
     out
+}
+
+/// 하는 중에 바꾼 말이 이 차례의 것이면 그 말에 한 답의 자리.
+fn after_told(base: &[Value], st: &Step) -> Option<usize> {
+    base.iter().rposition(|it| it["amends"].is_i64() && it["amends"] == st.item["job"] && at_of(it).unwrap_or(0.0) >= st.start)
 }
 
 /// 일 카드의 자리. 그 일을 맡긴 내 말이 카드 뒤에 있으면 그 말과 답 뒤.
@@ -361,6 +368,22 @@ mod tests {
         ];
         let out = place(base, vec![Step { start: 10.0, item: json!({"kind": "step", "round": 1, "job": 1}) }]);
         assert_eq!(out[3]["kind"], "step");
+    }
+
+    #[test]
+    fn progress_goes_under_the_words_that_changed_it_on_the_way() {
+        let base = vec![
+            json!({"kind": "talk", "id": 5, "who": "me", "at": 10.0, "text": "표 만들어 줘"}),
+            json!({"kind": "talk", "id": 6, "who": "plop", "at": 10.1, "text": "만들게요"}),
+            json!({"kind": "talk", "id": 7, "who": "me", "at": 50.0, "text": "두 줄로 줄여 줘"}),
+            json!({"kind": "talk", "id": 8, "who": "plop", "at": 50.1, "text": "두 줄로 줄일게요", "amends": 1}),
+            json!({"kind": "talk", "id": 9, "who": "me", "at": 60.0, "text": "고마워"}),
+        ];
+        let step = |round: i64, start: f64| Step { start, item: json!({"kind": "step", "round": round, "job": 1}) };
+        let kinds = |steps| place(base.clone(), steps).iter().map(|it| it["round"].as_i64()).collect::<Vec<_>>();
+        assert_eq!(kinds(vec![step(1, 10.0)]), [None, None, None, None, Some(1), None]);
+        assert_eq!(kinds(vec![step(1, 10.0), step(2, 40.0)]), [None, None, Some(1), None, None, Some(2), None], "마지막 차례만 옮긴다");
+        assert_eq!(kinds(vec![step(1, 55.0)])[4], Some(1), "그 뒤에 시작한 차례도 그 말 다음이다");
     }
 
     #[test]

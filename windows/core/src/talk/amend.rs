@@ -58,6 +58,9 @@ pub(super) fn apply(app: &A, a: &Amend) {
                 s.mark_job(a.old, "redo", None);
             }
             fold(app, &old, &new, "뒤에 들어온 요청에 맞게 고쳐서 진행해요.", "앞 일에 반영했어요.");
+            if answered(s, a.old, a.new) {
+                return;
+            }
             super::tell(
                 app,
                 a.old,
@@ -66,6 +69,23 @@ pub(super) fn apply(app: &A, a: &Amend) {
             );
         }
     }
+}
+
+/// 그 스레드에서 이미 답한 말이면("두 줄로 줄일게요") 그 답이 앞 일을 가리키게 한다. 어떻게 처리했는지는 덧붙여 말하지 않고,
+/// 하던 일의 진행 줄이 그 답 아래로 온다(threads::rounds::place).
+fn answered(s: &Store, old: i64, new: i64) -> bool {
+    let Some(thread) = threads::of(s, "job", old) else { return false };
+    let near = s.q(
+        "SELECT t.id, t.extra FROM talk t JOIN thread_items i ON i.kind='talk' AND i.ref=t.id \
+         WHERE i.thread=? AND t.role!='me' AND t.extra LIKE '%\"then\"%' ORDER BY t.id DESC LIMIT 5",
+        [thread],
+    );
+    let mine = |r: &&Row| r.json("extra")["then"]["jobs"].as_array().into_iter().flatten().any(|j| *j == new || j["id"] == new);
+    let Some(r) = near.iter().find(mine) else { return false };
+    let mut extra = r.json("extra");
+    (extra["then"], extra["amends"]) = (json!({"jobs": []}), json!(old));
+    s.x("UPDATE talk SET extra=? WHERE id=?", (extra.to_string(), r.i("id")));
+    true
 }
 
 /// 뒤 일을 맡길 때 고른 것. 앞 일에 합쳐지면 앞 일이 이것을 따른다.

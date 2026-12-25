@@ -43,19 +43,39 @@ pub fn touch(store: &Store, sigs: &[String]) {
     store.set(KEY, Value::Object(d));
 }
 
-pub fn add(store: &Store, sigs: &[String], title: &str, what: &str, cat: &str) {
+/// 허용한 것을 기억한다. ask 는 그 물음의 번호(unlearn). 새로 기억했으면 true.
+pub fn add(store: &Store, sigs: &[String], title: &str, what: &str, cat: &str, ask: Option<i64>) -> bool {
     let _one = store.lock();
     let mut d = table(store, KEY);
+    let before = d.len();
     for s in sigs.iter().filter(|s| !s.is_empty()) {
         if !d.contains_key(s) {
             let mut x = json!({"title": title, "what": cut(what, 160), "at": now(), "count": 0});
             if !cat.is_empty() {
                 x["cat"] = json!(cat);
             }
+            if let Some(ask) = ask {
+                x["ask"] = json!(ask);
+            }
             d.insert(s.clone(), x);
         }
     }
+    let new = d.len() > before;
     store.set(KEY, Value::Object(d));
+    new
+}
+
+/// 그 물음에 허용하며 새로 기억한 것을 지운다. 기억한 것이 없으면 false.
+pub fn unlearn(store: &Store, ask: i64) -> bool {
+    let _one = store.lock();
+    let mut d = table(store, KEY);
+    let before = d.len();
+    d.retain(|_, v| v["ask"] != ask);
+    let gone = d.len() < before;
+    if gone {
+        store.set(KEY, Value::Object(d));
+    }
+    gone
 }
 
 /// 하나를 잊는다. None 이면 모두.

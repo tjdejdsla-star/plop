@@ -25,6 +25,9 @@ pub struct Event {
     pub day: String,
     /// HH:MM. 날만 적은 약속이면 없다
     pub time: Option<String>,
+    /// 약속이 아니라 그 시각에 알려 달라고 한 것
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

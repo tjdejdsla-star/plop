@@ -177,10 +177,13 @@ pub fn amend(app: &A, jid: i64, text: &str, once: &Once<'_>) -> Result<(), Strin
         return Ok(());
     }
     if j.s("status") == "running" {
-        return say(app, jid, text);
+        say(app, jid, text)?;
+        super::before::go(&app.store, jid);
+        return Ok(());
     }
     let said = put_words(app, &j, text.trim());
     app.store.note(jid, said);
+    super::before::go(&app.store, jid);
     Ok(())
 }
 

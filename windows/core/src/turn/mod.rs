@@ -9,6 +9,7 @@ pub mod close;
 pub mod hold;
 pub mod missed;
 
+use crate::permissions::memory;
 use crate::prelude::*;
 use crate::threads;
 
@@ -78,6 +79,18 @@ pub fn thread_of(s: &Store, job: i64) -> Option<i64> {
     threads::of(s, "job", job).or_else(|| s.job(job)?.oi("parent").and_then(|p| threads::of(s, "job", p)))
 }
 
+/// 방금 한 허용을 이번만으로 바꾸는 부름. 허용의 답이나 기다림(hold)에 실린다.
+pub fn once_call(ask: i64) -> Value {
+    json!({"path": format!("/ask/{ask}/once"), "body": {}})
+}
+
+fn once(app: &A, rq: &Rq) -> Res {
+    if !memory::unlearn(&app.store, rq.n(0)) {
+        return bad(409, "기억한 것이 없어요.");
+    }
+    Ok(json!({"ok": true, "say": "이번만 허용했어요"}).into())
+}
+
 fn undo(app: &A, rq: &Rq) -> Res {
     if !hold::drop(&app.store, rq.n(0)) {
         return bad(409, "벌써 보냈어요.");
@@ -96,6 +109,7 @@ pub const PIECE: Piece = Piece {
     name: "turncard",
     routes: |r| {
         r.post("/ask/{n}/undo", undo);
+        r.post("/ask/{n}/once", once);
         r.post("/ask/{n}/again", again);
         close::routes(r);
     },
