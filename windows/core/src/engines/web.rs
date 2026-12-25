@@ -222,6 +222,7 @@ pub const PIECE: Piece = Piece {
         super::warm::tidy(app);
         link::hourly(app);
         super::menu::tick(app);
+        super::newer::tick(app);
     },
     stop: super::warm::close,
     routes: |r| {

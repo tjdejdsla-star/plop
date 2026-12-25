@@ -89,6 +89,11 @@ impl Maker {
         find::program(&self.look, st(&set::conf_of(self.id)["bin"]))
     }
 
+    /// 회사 앱 안에 든 것인가.
+    pub fn bundled(&self, p: &Program) -> bool {
+        (self.look.inside)().contains(&p.place)
+    }
+
     /// 상태와 로그인 명령. 종량제 열쇠를 로그인으로 착각하지 않게 열쇠 환경은 지운다.
     pub fn command(&self, p: &Program, args: &[&str], conf: &Value) -> std::process::Command {
         let mut c = p.command();
@@ -118,7 +123,7 @@ pub fn check(m: &Maker) -> Value {
         let say = format!("{lead}설치를 누르면 plop 이 공식 도구를 깔고 로그인 창을 열어요.");
         return join(base, json!({"state": state, "via": "", "say": say, "action": {"do": "install", "label": "설치"}}));
     };
-    let inside = (m.look.inside)().contains(&p.place);
+    let inside = m.bundled(&p);
     let via = if inside { format!("{} 앱 안", m.app.0) } else { pc!("이 PC").into() };
     let answer = proc::output(&mut m.command(&p, m.status, &Value::Null), None, Duration::from_secs(20)).ok();
     if answer.and_then(|o| (m.signed)(&o)) == Some(false) {

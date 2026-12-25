@@ -32,6 +32,7 @@ mod link;
 mod local;
 mod menu;
 mod more;
+mod newer;
 mod reach;
 mod resume;
 mod roles;
