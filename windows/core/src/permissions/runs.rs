@@ -126,8 +126,9 @@ pub fn unread(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> bool {
 
 /// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh")
 fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
-    static CALLS: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|call|check_call|check_output)\s*\(|\$`").unwrap());
+    static CALLS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|call|check_call|check_output)\s*\(|\$`|%x\W|`\s*(?:\S*/)?(?:ba|z)?sh\s").unwrap()
+    });
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:\b(?:bash|sh|zsh|python3?|node|ruby|perl|osascript)["'\s,]+|["'(`]\s*)((?:\./|/|~/)?[\w./-]+\.(?:sh|zsh|bash|command|py|js|mjs|cjs|rb|pl|applescript|scpt))\b"#).unwrap()
     });

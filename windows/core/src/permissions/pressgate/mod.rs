@@ -180,7 +180,7 @@ impl Reader<'_> {
     fn command(&mut self, sh: Shell, text: &str, cwd: &Spot, args: &[String], deep: u8) {
         let Some(res) = scan_with(sh, text, args).filter(|_| deep < DEEP) else {
             // 읽어 내지 못한 글에 화면을 만지는 이름이 보이면 모르는 것이다
-            self.hits.extend(code::mentions(text).then_some(Hit::Unknown));
+            self.hits.extend((code::mentions(text) || feed::pulls(text)).then_some(Hit::Unknown));
             self.hits.extend(pc::read(text));
             let files = if deep < DEEP { feed::guess(self.g, cwd, text) } else { vec![] };
             return files.iter().for_each(|f| self.look(f, cwd, text.contains("osascript")));
@@ -356,6 +356,12 @@ impl Reader<'_> {
                 None if apple && s.body.contains('\u{fffd}') => self.unknown(),
                 None => self.code(&s.body, apple),
             }
+        }
+        // 방금 적어 osascript 로 돌리는 글: echo … | tee a.applescript
+        for (k, _) in res.progs.iter().enumerate().filter(|(_, p)| apple && p.name == "tee") {
+            let docs = res.docs.iter().filter(|d| d.0 == k).map(|d| d.1.clone());
+            let said: Vec<String> = feed::before(res, k).into_iter().filter_map(|j| feed::echoed(&res.progs[j])).chain(docs).collect();
+            said.iter().for_each(|t| self.code(t, true));
         }
         let fed = feed::feed(g, res, cwd, text);
         self.hits.extend(fed.dark.then_some(Hit::Unknown));

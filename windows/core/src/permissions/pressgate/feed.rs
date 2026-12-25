@@ -30,6 +30,9 @@ rx! {
     TURNS = r#"\beval\b|\bosascript\b|(?<![\w./-])(?:/[\w./-]*/)?(?:ba|z|da|k)?sh\b|(?:^|[;&|({\n]\s*)(?:source|\.)\s|\{\}|(?:^|[;&|({\n]\s*)[^\s;&|(){}=]*(?:[*?$`{]|\[(?!\s|\[))|\b(?:python3?|node|perl|ruby)\s+-\w*[ce]\s+["']?[$`]"#;
     // 껍질과 언어 프로그램이 켜지면서 읽는 파일과, 다른 프로그램이 불러 쓰는 것
     FIRST = r#"(?<![\w$])(?:BASH_ENV|ENV|ZDOTDIR|PYTHONSTARTUP|NODE_OPTIONS|PERL5OPT|RUBYOPT|(?:GIT_|MAN)?PAGER|(?:GIT_)?EDITOR|VISUAL|BROWSER|LESSOPEN|GIT_\w*(?:SSH|ASKPASS|DIFF)\w*)=["']?([^;&|"'\n]+)"#;
+    // 내려받은 글을 그대로 돌리는 것: sh -c "$(curl …)", eval "$X", source <(curl …)
+    PULLS = r#"(?:^|[^\w-])(?:(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c|eval|source|\.|(?:ba|z|da|k)?sh)\s+["']?(?:<\(|\$\(|`)\s*(?:curl|wget)\b"#;
+    LATER = r#"=["']?(?:\$\(|`)\s*(?:curl|wget)\b[\s\S]*(?:^|[^\w-])(?:(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c|eval)\s+["']?\$\{?\w+\}?["']?\s*(?:$|[;&|\n])"#;
     WHOLE = r"^\s*(?:\$\{?\w+\}?|\$\(\))\s*$";
 }
 
@@ -96,6 +99,11 @@ pub fn feed(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Feed {
     out.files.dedup();
     out.files.truncate(MANY);
     out
+}
+
+/// 방금 내려받아 무엇이 들었는지 볼 수 없는 글을 그대로 돌리는가.
+pub fn pulls(text: &str) -> bool {
+    has(&PULLS, text) || has(&LATER, text)
 }
 
 /// 읽어 내지 못한 명령이 돌릴지도 모르는 파일들.
@@ -322,7 +330,8 @@ impl<'a> At<'a> {
                     _ => vec![],
                 };
                 let loads = p.args.windows(2).filter(|w| matches!(w[0].as_str(), "-r" | "--require" | "--import" | "--loader")).flat_map(|w| self.files(&w[1]));
-                named.into_iter().chain(loads).collect()
+                let each = p.args.iter().skip_while(|a| !a.starts_with(":::")).skip(1); // parallel sh ::: a.sh b.sh
+                named.into_iter().chain(loads).chain(each.flat_map(|a| self.files(a))).collect()
             }
             n if MOVERS.has(n) || TENDS.has(n) || n == "git" || reads(p) => vec![],
             _ => all.filter(of(SCRIPTS)).flat_map(|a| self.files(a)).collect(),
