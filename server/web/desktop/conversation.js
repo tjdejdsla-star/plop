@@ -131,10 +131,11 @@ function renderConversation(fresh=false,keep=false){
  renderDecision();renderActivity();renderControls();followEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
+const atEnd=()=>{const el=q('#log');return belowEnd()<56||X.ended&&el.scrollTop===X.endTop&&el.clientHeight<X.endTall};   // 창이 막 낮아져 아직 따라 내리지 못했어도 끝을 보던 것이다
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
- return {bottom:belowEnd()<56,y:scroll.scrollTop,
+ return {bottom:atEnd(),y:scroll.scrollTop,
   len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
@@ -144,7 +145,7 @@ function restoreAnchor(pos){
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
 }
-function followEnd(){const left=belowEnd();X.ended=left<56;q('.jump').hidden=left<72}
+function followEnd(){const el=q('#log');X.ended=atEnd();X.endTop=el.scrollTop;X.endTall=el.clientHeight;q('.jump').hidden=belowEnd()<72}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.head||r.text||r.pick||r.now||r.t||r.to?.title||'',job:r.job||0})):
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
