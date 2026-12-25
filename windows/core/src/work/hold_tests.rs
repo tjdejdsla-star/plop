@@ -62,6 +62,25 @@ fn a_paused_job_waits_in_line_and_goes_on_in_the_same_talk() {
 }
 
 #[test]
+fn every_open_screen_hears_a_pause_and_a_resume() {
+    let d = open(json!({}));
+    let id = d.add("보고서");
+    let seat = d.app.bus.join(true);
+    for what in ["pause", "resume"] {
+        assert_eq!(post(&d, id, what, json!({})).0, 200);
+        let heard = d.app.rt.block_on(async {
+            loop {
+                let (name, _) = tokio::time::timeout(std::time::Duration::from_secs(3), seat.feed.next()).await.unwrap_or_default();
+                if name.is_empty() || name == "workbench" {
+                    return name;
+                }
+            }
+        });
+        assert_eq!(heard, "workbench", "{what}");
+    }
+}
+
+#[test]
 fn a_job_paused_before_it_starts_follows_new_words_at_once() {
     let d = open(json!({}));
     d.fakes.add("claude", |_, _, _| done("요약: 표로 했어요"));

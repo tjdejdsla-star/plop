@@ -72,6 +72,11 @@ function Click($h, $x, $y, [switch]$Right, [int]$Times = 1) {
         Start-Sleep 2
         $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
     }
+    if ($covered -match 'CoreWindow\] Start') {   # 첫 로그인 창이 늦게 걷히면 시작 메뉴가 펼쳐진 채로 남는다
+        Press-Keys 0x1B
+        Start-Sleep 2
+        $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
+    }
     Must (-not $covered) $covered
 }
 # 창 안의 것 하나의 한가운데
