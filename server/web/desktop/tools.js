@@ -217,7 +217,7 @@ function engineMenu(){
   return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}</div>`
 }
 /* 이름은 미는 쪽에서 밀려 들어온다. 완주는 노란 알약 */
-const GLIDE='cubic-bezier(.2,.85,.25,1)',slideIn=(el,way)=>el.animate([{transform:`translateY(${way*9}px)`,opacity:0,filter:'blur(1.5px)'},{}],{duration:260,delay:45,fill:'backwards',easing:GLIDE});
+const GLIDE='cubic-bezier(.2,.8,.2,1)',slideIn=(el,way)=>el.animate([{transform:`translateY(${way*6}px)`,opacity:0,filter:'blur(1.5px)'},{}],{duration:320,delay:40,fill:'backwards',easing:GLIDE});
 function slideName(el,text,way,top,auto){
  if(el.dataset.s===text)return;
  const old=el.lastElementChild,now=document.createElement('span');
@@ -226,7 +226,7 @@ function slideName(el,text,way,top,auto){
  if(!old)return;
  if(reduce.matches||!way)return old.remove();
  old.className='old';
- old.animate([{},{transform:`translateY(${-way*9}px)`,opacity:0,filter:'blur(1.5px)'}],{duration:110,easing:'ease-in',fill:'forwards'}).onfinish=()=>old.remove();
+ old.animate([{},{transform:`translateY(${-way*6}px)`,opacity:0,filter:'blur(1.5px)'}],{duration:120,easing:'ease-in',fill:'forwards'}).onfinish=()=>old.remove();
  slideIn(now,way)
 }
 /* 고른 것을 적고, 입력창의 단추가 새 너비로 미끄러져 가게 한다 */
@@ -242,12 +242,11 @@ function pickGliding(engine,more,way){
 }
 /* 메뉴가 떠 있는 동안 두 슬라이더를 움직인다. → 고른 것이 바뀌었을 때 다시 맞추는 함수(way: 이름이 밀려 오는 쪽, 0 이면 바로) */
 function engineSliders(){
- const box=q('#dialog-body .aiset'),sheet=q('#layer .sheet'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
- const thud=()=>sheet.animate([{},{transform:'translateX(3.5px) rotate(.25deg)',offset:.18},{transform:'translateX(-1.4px)',offset:.45},{transform:'translateX(.5px)',offset:.7},{}],{duration:380,easing:'ease-out'});
+ const box=q('#dialog-body .aiset'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
  const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
   const [v,name]=lists[k][i];
   pickGliding(draft().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
- },k==='effort'&&thud)]));
+ })]));
  const put=(k,list,value,way)=>{
   const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
   f.classList.toggle('none',off);el.tabIndex=off?-1:0;if(off)return;
