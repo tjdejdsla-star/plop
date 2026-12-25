@@ -1,5 +1,6 @@
 // 허용 묻기: 글이 알아들을 만한지, 답이 AI 에게 가는지, 기억한 것을 다시 묻지 않는지, 답한 카드가 모든 자리에서 사라지는지.
 import { does } from '../hand.mjs';
+import { open as settings } from '../settings.mjs';
 
 export const title = '허용 묻기';
 
@@ -94,7 +95,7 @@ async function memory(t) {
     await ended(t, (await t.give('깃허브에 올리기 한 번 더 해 줘')).id, YES);
   });
   await t.check('기억한 것이 설정의 권한에 적히고, 지우면 다시 물음', async () => {
-    await t.press('#rail ' + does('preferences'));
+    await settings(t, 'perm');
     await t.press(/^허용한 항목/);
     await t.press('button[aria-label="git push origin 보내기 지우기"]');
     await t.until(async () => !(await t.get('/remembered')).items.length, '기억이 지워지지 않아요');

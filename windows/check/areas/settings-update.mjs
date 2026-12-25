@@ -100,6 +100,12 @@ async function found(t, now) {
     await t.sees(s3('updgo'));
     await t.until(async () => (await t.text('#wdS')).includes(`plop 새 판 ${NEW}`), '판 번호가 보이지 않아요');
   }, { seconds: 60 });
+  await t.check('새 판: 설정의 첫 장에도 알림 줄이 있고, 업데이트를 누르면 거기서 바로 받기 시작함', async () => {
+    await open(t, 'eng');
+    await t.press(s3('pfix', { v: 'update:plop' }));
+    await t.until(async () => (await t.get('/update')).fail, '받으려 하지 않아요', 20);   // 흉내 릴리스의 파일은 진짜가 아니라 받은 뒤 물러난다
+    await t.sees(`${s3('pfix', { v: 'update:plop' })}:text-is("다시 하기")`);
+  }, { seconds: 60 });
 }
 
 /// 받다가 막히면 기다리라는 말이 남지 않고, 까닭과 다시 하는 단추가 나온다.
