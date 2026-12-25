@@ -120,7 +120,7 @@ function splitAtHome(parts,seen){
 /* 큰 물방울과 줄의 방울. 물은 liveWater 가 굴리고 waterGL 이 그린다. 여기서는 자리와 "무슨 일이 있었는지"만 알린다.
    안 보이거나 다른 화면이면 멈추고, 동작 줄이기면 가만한 물방울만 둔다 */
 let sea={sync(){},poke(){},sway(){},meet(){},hear(){},send(){},breathe(show){show()},swallow(){}};
-const MOVING=['run','wait','apply','later'];
+const MOVING=['run','paused','wait','apply','later'];
 /* 지금 바탕: 내 차례가 있으면 부르기, 하는 일이 있으면 꼬리물기. 보내는 중이면 그보다 먼저 고민하는 고리 */
 const restMood=()=>turnCard.count()?'ask':ids().some(t=>t.phase==='run')?'work':'idle';
 const waterMood=()=>X.pending.has(currentKey())?'think':restMood();

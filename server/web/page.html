@@ -1192,9 +1192,6 @@ a.mc-row .chev{flex:none}
 .aq.sh dt{font-size:12.5px}
 .aq.bq dd{font-weight:500}
 .aq.bq dd.job{font-weight:400;color:var(--s-mute)}
-.bside{display:flex;gap:8px;align-items:baseline;margin:0 0 2px;font-size:13px;line-height:19px;color:var(--s-mute);word-break:keep-all}
-.bside b{flex:none;font-size:11.5px;font-weight:600;letter-spacing:.02em;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
-.bside.far,.bside.far b{color:var(--s-ink)}
 .ask .aq+.w.why{margin-top:0}
 /* 19판: the Mac window card says which job the window probably came from (a guess) */
 .mw-why{margin:-2px 0 2px;font-size:13px;line-height:19px;letter-spacing:-0.01em;color:var(--s-mute);word-break:keep-all;overflow-wrap:anywhere}
@@ -5564,7 +5561,7 @@ function applyState(st){
     if(ibSig!==D.ibSig){ D.inbox=st.inbox; D.ibSig=ibSig; D.ibGen=(D.ibGen||0)+1; }
   }
   var openAsks=decisionReceipts.active(st.asks||[]), sig=JSON.stringify(openAsks);
-  if(sig!==askSig&&!askAnim){ var n0=D.asks.length; askSig=sig; D.asks=openAsks.map(function(a){ return {id:a.id,card:a.card||null,thread:+a.thread||0,kind:a.kind||'확인',title:String(a.title||''),what:String(a.what||''),why:String(a.why||''),from:String(a.from||''),mac:!!a.mac,remember:!!a.remember,cat:PM_ID.test(String(a.cat||''))?String(a.cat):'',left:a.left_min==null?null:Math.max(0,Math.round(+a.left_min||0)),always:a.can_always===true,job:aqJob(a.job),say:aqS(a.say,160),does:aqList(a.does),yes:aqS(a.if_yes,300),no:aqS(a.if_no,300),brief:aqBrief(a.brief),side:a.side&&typeof a.side==='object'?{near:!!a.side.near,text:aqS(a.side.text,80)}:null,yesL:aqS(a.yes_label,12),noL:aqS(a.no_label,12),fix_label:aqS(a.fix_label,30),detail:typeof a.detail==='string'?a.detail.slice(0,1500):''} }); renderAsks(); remLoad(); if(!first&&D.asks.length>n0){ pmLoad(); bump('ask'); haptic('warning','note',undefined,'alert') }   /* pmLoad: the settings may have been changed somewhere else since this page read them, and a card's "앞으로 묻지 않기" depends on them */ }
+  if(sig!==askSig&&!askAnim){ var n0=D.asks.length; askSig=sig; D.asks=openAsks.map(function(a){ return {id:a.id,card:a.card||null,thread:+a.thread||0,kind:a.kind||'확인',title:String(a.title||''),what:String(a.what||''),why:String(a.why||''),from:String(a.from||''),mac:!!a.mac,remember:!!a.remember,cat:PM_ID.test(String(a.cat||''))?String(a.cat):'',left:a.left_min==null?null:Math.max(0,Math.round(+a.left_min||0)),always:a.can_always===true,job:aqJob(a.job),say:aqS(a.say,160),does:aqList(a.does),yes:aqS(a.if_yes,300),no:aqS(a.if_no,300),brief:aqBrief(a.brief),yesL:aqS(a.yes_label,12),noL:aqS(a.no_label,12),fix_label:aqS(a.fix_label,30),detail:typeof a.detail==='string'?a.detail.slice(0,1500):''} }); renderAsks(); remLoad(); if(!first&&D.asks.length>n0){ pmLoad(); bump('ask'); haptic('warning','note',undefined,'alert') }   /* pmLoad: the settings may have been changed somewhere else since this page read them, and a card's "앞으로 묻지 않기" depends on them */ }
   var seenDone={}, hadDone=D.done.length; D.done.forEach(function(d){ if(d.id!=null) seenDone[d.id]=1 });
   D.done=(st.done||[]).map(function(d){ return {id:d.id!=null?d.id:null,title:String(d.title||''),at:d.at||'',day:d.day||'',cat:d.cat||'',path:d.path||'',summary:d.summary||'',file:normFile(d.file),thumb:normThumb(d.thumb),explain:normThumb(d.explain),diagram:normThumb(d.diagram),shots:shotsNorm(d.shots),pick:pickNorm(d.pick),topic:d.topic?String(d.topic).slice(0,16):'',report:rpNorm(d.report),next:nextNorm(d.next),plan:typeof d.plan==='boolean'?d.plan:null,fresh:!!d.fresh&&!doneLook[d.id]} });   if(st.report_level && st.report_level!==RP_LV){ ++reportVersion; rpLevelSet(st.report_level); }   // 1.15.1: done[].report {head, changes[{before,after}], missed, evidence_n}, state.report_level.  API v1.5: done[].file = {url,kind,name} when the result can be shown; v1.6: done[].thumb, a small picture of it
   if(!first&&hadDone){ var fresh=D.done.filter(function(d){ return d.id!=null&&!seenDone[d.id] }); if(fresh.length===1&&!shOpen) doneToast(fresh[0]); else if(fresh.length>1&&!shOpen) toast('끝난 일 '+fresh.length+'개가 있어요','보기',seeProjects,0,4) }   // what just came out is one tap away
@@ -5753,9 +5750,7 @@ function aqS(v,n){ return typeof v==='string'?v.replace(/\s+/g,' ').trim().slice
 function aqList(v){ return Array.isArray(v)?v.map(function(x){ return aqS(x,110) }).filter(Boolean).slice(0,4):[] }
 function aqJob(j){ if(!j||typeof j!=='object') return null; var t=aqS(j.title,80); return t?{id:j.id,title:t,asked:aqS(j.asked,120),step:aqS(j.step,80),part:aqS(j.part,80)}:null }
 function aqBrief(v){ return Array.isArray(v)?v.map(function(r){ return r&&typeof r==='object'?{k:aqS(r.k,12),v:aqS(r.v,110)}:null }).filter(function(r){ return r&&r.k&&r.v }).slice(0,5):[] }   /* brief-523: the five lines before a new build starts (goal, better way, what changes, time and limit, how to undo) */
-function aqSide(a){ return !!(a.brief&&a.brief.length&&a.side&&!a.side.near) }   /* brief-523: a side branch: keeping it as a memo is the main button */
 function askBrief(a,cls){ var sh=cls==='sh', out=[], dl=h('dl','aq bq'+(sh?' sh':''));
-  if(a.side&&a.side.text){ var m=a.side.text.match(/^(가까움|곁가지)\s*:\s*(.*)$/), s=h('p','bside'+(a.side.near?'':' far')); s.append(h('b',null,m?m[1]:(a.side.near?'가까움':'곁가지')),h('span',null,m?m[2]:a.side.text)); out.push(s) }
   var jt=askOrigin(a); if(jt) dl.append(h('dt',null,'이 일'),h('dd','job',jt));
   a.brief.forEach(function(r){ dl.append(h('dt',null,r.k),h('dd',null,r.v)) }); out.push(dl);
   if(a.why) out.push(h(sh?'p':'div',sh?'sh-what why':'w why',a.why)); return out }
@@ -5811,7 +5806,7 @@ function askStrip(fromLayout){ var e=$('#askStrip'); if(!e) return; var a=D.asks
 function sheetAsk(a){ if(!a) return;
   sheetOpen(function(k,t,b,f){ k.textContent=a.kind+(askOrigin(a)&&!aqHas(a)?' · '+askOrigin(a):''); t.textContent=a.title; askLines(a,'sh').forEach(function(e){ b.appendChild(e) });
     var more=needMe()-1; if(more>0) b.appendChild(h('p','sh-left','이것 말고 '+more+'건이 더 기다려요'));
-    var y=h('button','sh-btn inv',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','sh-btn',a.mac?'나중에':a.noL||'거절'), o=null; y.type=n.type='button'; if(aqSide(a)){ y.className='sh-btn'; n.className='sh-btn inv' }
+    var y=h('button','sh-btn inv',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','sh-btn',a.mac?'나중에':a.noL||'거절'), o=null; y.type=n.type='button';
     if(pmCanFree(a)){ var fr=h('button','ask-free',pmFreeLabel(a)); fr.type='button'; fr.onclick=function(){ if(y.disabled) return; go(true,false,y,true) }; b.appendChild(fr) }   // API v1.8: the kind this belongs to may be set to allow
     async function go(allow,once,btn,free){
       if(y.disabled) return;
@@ -5844,7 +5839,7 @@ function renderAsks(){
   D.asks.forEach(function(a){ var c=h('article','ask sq'); c.dataset.r=24;
     var k=h('div','k'+(a.mac?' mac':'')); k.append(h('span',null,a.kind),h('span',null,aqHas(a)?'':askOrigin(a))); c.appendChild(k);
     c.appendChild(h('h3',null,a.title)); askLines(a,'w').forEach(function(e){ c.appendChild(e) });
-    var bt=h('div','bt'), y=h('button','yes',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','no',a.mac?'나중에':a.noL||'거절'), o=null, ms=macScreenBtn(a,'yes'); y.type=n.type='button'; if(aqSide(a)){ y.className='no'; n.className='yes' } /* brief-523: a side branch puts 메모에 두기 first */ if(ms){ y.className='no'; bt.appendChild(ms) } bt.appendChild(y);
+    var bt=h('div','bt'), y=h('button','yes',a.mac?'Mac에서 눌렀어요':a.yesL||'허용'), n=h('button','no',a.mac?'나중에':a.noL||'거절'), o=null, ms=macScreenBtn(a,'yes'); y.type=n.type='button'; if(ms){ y.className='no'; bt.appendChild(ms) } bt.appendChild(y);
     if(a.remember&&!a.mac){ o=h('button','no once','이번만'); o.type='button'; o.setAttribute('aria-label','이번만 허용'); bt.appendChild(o) }   // API v1.3: this kind is remembered once allowed, unless it is allowed for this time only
     if(!(live&&a.mac)) bt.appendChild(n); c.appendChild(bt);
     var fr=null; if(pmCanFree(a)){ fr=h('button','ask-free',pmFreeLabel(a)); fr.type='button'; c.appendChild(fr) }   // API v1.8: the kind this belongs to may be set to allow
@@ -10988,7 +10983,7 @@ function openThread(id,fromDrawer){
 function openDone(id){ const [p,t]=findT(id); if(t&&!(t.raw&&t.raw.end&&t.raw.end.job)){ push({t:'thread',id:t.id}); return; } if(t&&t.s==='new') nbPost('/threads/'+t.id+'/seen'); push({t:'done',id:+id}); }
 function freshFor(id){ S.fresh.add(id); setTimeout(()=>S.fresh.delete(id),700); }
 function act(path,body,ok,fail){ return post(path,body||{},15000).then(r=>{ if(ok) wToast(ok); return r },e=>{ wToast(fail||(decisionReceipts.isWrite(path)?(e?.status===409?'이미 답했거나 끝난 요청이에요':'응답을 확인하지 못했어요. 다시 시도해 주세요'):'하지 못했어요. 잠시 뒤에 다시 해 주세요')); throw e }); }
-function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'적용하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
+function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'지금 하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
 function memoAct(a,id,i){ const x=memoBy(id); if(!x) return;
   if(a==='open'&&x.applied&&x.applied.tid){ push({t:'thread',id:x.applied.tid}); return; }
   const path='/memos/'+id+'/'+(a==='other'||a==='remind'?'apply':a), body=a==='other'?{proposal_index:i}:a==='remind'?{to:'remind'}:a==='apply'?{to:'task'}:{};

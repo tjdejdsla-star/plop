@@ -47,8 +47,8 @@ function buildFrame(){
       <div id="attached"></div><textarea id="entry" rows="1" spellcheck="true" aria-label="요청 입력"></textarea>
       <div class="inputActions">
        ${icon('attach','파일 첨부','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
-       <div id="request-mode"></div>${icon('review-request','보낼 내용 확인','eye')}${icon('expand-entry','크게 쓰기','widen')}
-       ${icon('send','보내기','up',{},'send','disabled')}
+       <div id="request-mode"></div>${icon('expand-entry','크게 쓰기','widen')}
+       <div id="mic"></div>${icon('send','보내기','up',{},'send','disabled')}
       </div><input type="file" id="upload" multiple hidden>
      </div>
     </div>

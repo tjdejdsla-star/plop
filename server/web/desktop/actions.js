@@ -87,8 +87,9 @@ async function action(b,e){
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':detailThread(id);break;
   case 'look':look(d);break;
-  case 'send':case 'confirm-send':await sendRequest();break;
-  case 'review-request':reviewDraft();break;
+  case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
+  case 'listen':listen();break;
+  case 'send':await sendRequest();break;
   case 'request-mode':permissionPicker();break;
   case 'mode-choose':choosePermission(d.level);break;
   case 'mode-yes':choosePermission('super',true);break;
@@ -198,6 +199,7 @@ function setupEvents(){
   if(el.closest('#auto-sheet'))sheetDirty();
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
+   if(el.id==='entry')hush();
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
    draft().text=el.value;keepText();if(el.id!=='entry')q('#entry').value=el.value;
    fitInput();renderControls()
@@ -288,9 +290,9 @@ studioKeys=function(e){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
- if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
+ if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
-  if(el?.id==='entry'){hit();el.blur()}
+  if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
   else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}

@@ -35,7 +35,6 @@
 .response>.answer+.state{margin-top:7px}
 /* 답에 딸린 사진과 파일(previews.css)이 이 화면의 색을 쓰게 한다 */
 .md-list,.rt{--s-ink:var(--ink);--s-mute:var(--mute);--s-line:var(--line);--s-fill:var(--hover);--s-fill2:var(--hover);--s-bg:var(--paper)}
-@container media (max-width:360px){.md-photos .md-download{flex-direction:column;align-items:flex-start;gap:2px}}
 .answer,.report,.editor,.block,.source,.diff,.terminal pre,[data-plain]{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 .md{font-size:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
 .md :is(p,ul,ol,blockquote,h1,h2,h3,h4){margin:0 0 .9em}
@@ -211,6 +210,7 @@
 .send:hover:not(:disabled){background:var(--ink);color:var(--desk)}
 .send svg{width:21px;height:21px}
 .send .state{color:inherit}
+.inputActions .hearing,.inputActions .hearing:hover{color:var(--desk);background:var(--ink)}
 #attached{display:flex;gap:6px;flex-wrap:wrap;overflow:auto;max-height:100px}
 #attached>span{display:flex;align-items:center;border-radius:8px;gap:6px;padding:1px 2px 1px 9px;background:var(--chosen);max-width:180px;margin-bottom:8px;font-size:12px}
 #attached .icon{min-height:23px;height:23px;width:23px}
@@ -277,4 +277,4 @@
  #activity{max-height:76px;overflow-y:auto}
 }
 @media(max-height:670px){#entry{min-height:30px}.inputActions{margin-top:4px}}
-@container pane (width < 420px){.inputActions :is([data-do=expand-entry],[data-do=review-request],#engine .truncate:not(:empty)+small){display:none}#scope{max-width:120px}}
+@container pane (width < 420px){.inputActions :is([data-do=expand-entry],#engine .truncate:not(:empty)+small){display:none}#scope{max-width:120px}}

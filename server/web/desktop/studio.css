@@ -157,7 +157,7 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 #composer.locked{background:var(--chosen);box-shadow:none}#composer.locked .inputActions{opacity:.45}
 .got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
 /* 간단히: 대화와 결과만. 도구는 자세히에서 */
-.is-easy :is([data-do=review-request],[data-do=expand-entry],#inspect-tabs [data-tab]:not([data-tab=preview]),#inspect-tabs [data-do=meta],#inspect-bar [data-do=pin],#inspect-bar .muted,.receipt .combine){display:none}
+.is-easy :is([data-do=expand-entry],#inspect-tabs [data-tab]:not([data-tab=preview]),#inspect-tabs [data-do=meta],#inspect-bar [data-do=pin],#inspect-bar .muted,.receipt .combine){display:none}
 /* 찾기 */
 #layer[data-find] #matches h3,#layer[data-find] #hits h3{margin:10px 10px 4px;font-size:12px;font-weight:560;color:var(--faint)}#layer[data-find] .at{background:var(--hover)}#layer[data-find] .option small{font-size:12px}#layer[data-find] .option .sym{fill:currentColor;stroke:none}
 .option kbd,.search kbd,.new-thread kbd{letter-spacing:.02em}.option kbd{margin-left:12px}

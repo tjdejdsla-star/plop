@@ -51,7 +51,7 @@
 .tc .rc-fin .rc-notes{margin-left:6px;padding:0 0 2px 14px}
 .tc .rc-notes .rc-pics button{width:100%;min-height:0;margin:0}
 .rc-notes .rc-pics{margin:8px 0 6px}
-.rc-work .tc-acts{margin-top:6px}
+.rc-work .tc-small{justify-content:start;margin:4px 0 0 -9px}
 
 /* 맨 아래 한 줄과 접어 둔 과정 */
 .rc-foot{display:flex;justify-content:end;margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}

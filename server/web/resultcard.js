@@ -38,15 +38,15 @@ const resultCard=(()=>{
   function open(it,m,page){
     if(!page&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job))return;
     if(!m.url)return openJobResult(it.job);
-    const doc=m.kind==='doc', title=m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
-    viewOpen({kind:viewAs(m),title,name:m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
+    const doc=m.kind==='doc', title=m.title||m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
+    viewOpen({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
   }
 
   /* ---- 그리기 ---- */
   function html(it,{page=false}={}){
     const k=keyOf(it,page), s=see(k), b=maker(k), off=s.busy?' disabled':'', {pics,plays,files}=pieces(it,page), text=page?[]:list(it.preview).slice(0,3);
     drawn.set(k,it);
-    const name=m=>esc(m.caption||m.name||'그림');
+    const name=m=>esc(m.caption||m.title||(m.kind==='image'?m.word:m.name)||'그림');
     const shots=pics.map((m,i)=>b('pic:'+i,`<img alt="" src="${esc(m.src)}" loading="lazy">${m.word||pics.length>1&&m.caption?`<small>${m.word||esc(m.caption)}</small>`:''}`,'',`aria-label="${name(m)} 크게 보기"`)).join('');
     const player=m=>`<figure class="rc-play">${m.caption||m.name?`<figcaption>${name(m)}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
       `<video controls playsinline preload="metadata" src="${esc(m.src)}"${m.thumb?` poster="${esc(safe(String(m.thumb)))}"`:''}></video>`}</figure>`;
@@ -57,15 +57,22 @@ const resultCard=(()=>{
     return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
       ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
       ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
-      ${lines(it,b,off)}${list(it.next).length?`<div class="rc-next">${it.next.map((n,i)=>b('next:'+i,esc(n.label),'tc-soft',off)).join('')}</div>`:''}
+      ${lines(it,b,off)}${nexts(it,b,off)}
       ${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}</section>`;
+  }
+  /* 다음 할 일. 다 못 했거나 끝내지 못했으면 맨 앞이 맡긴 일을 이어 가는 단추라 가장 눈에 띈다 */
+  function nexts(it,b,off){
+    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
+    if(!all.length)return '';
+    if(!it.missed&&!it.failed)return `<div class="rc-next">${all.map((n,i)=>act(n,i,'tc-soft')).join('')}</div>`;
+    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
   }
   const lines=(it,b,off)=>list(it.lines).map((l,i)=>line(l,i,b,off)).join('');
   /* 멈춰 있는 까닭, 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
   function line(l,i,b,off){
     const acts=list(l.acts).map((a,n)=>({...a,n})), one=acts.length===1, act=(a,cls)=>b(`act:${i}:${a.n}`,esc(a.label),cls,off), [main,...rest]=acts;
     return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}<span>${esc(l.text)}</span>${one?act(main,main.main?'tc-main':'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
-      ${acts.length>1?`<div class="tc-acts">${rest.map(a=>act(a,'tc-text')).join('')}<i></i>${act(main,'tc-main')}</div>`:''}`;
+      ${acts.length>1?turnCard.pair(act(rest[0],'tc-no'),act(main,'tc-main'),rest.slice(1).map(a=>act(a,''))):''}`;
   }
   /* 완주: 접힌 줄은 지금 하는 것과 몇 개나 됐는지. 펼치면 기준마다 되는지, 누르면 무엇을 해 봤는지와 그때의 화면 */
   function finish(f,s,b,off){
@@ -78,7 +85,7 @@ const resultCard=(()=>{
       ${s.fin?`<div class="rc-work"><ol>${rows}</ol>${quiet(f.acts,b,off)}</div>`:''}</div>`;
   }
   /* 펼쳤을 때만 보이는 단추: 멈추기, 지금 결과로 마치기 */
-  const quiet=(acts,b,off)=>list(acts).length?`<div class="tc-acts">${acts.map((a,i)=>b('quiet:'+i,esc(a.label),'tc-text',off)).join('')}</div>`:'';
+  const quiet=(acts,b,off)=>list(acts).length?`<div class="tc-small">${acts.map((a,i)=>b('quiet:'+i,esc(a.label),'',off)).join('')}</div>`:'';
   function foot(it,s,b){
     if(it.checking&&(it.fin||list(it.lines).some(l=>l.id==='hold')))return '';
     if(it.checking)return `<div class="rc-foot"><span role="status">${MARK.run}${esc(it.checking)}</span></div>`;
@@ -110,7 +117,7 @@ const resultCard=(()=>{
     const k=keyOf(it), s=see(k), b=maker(k), live=plopLiveJob(it.job), plan=plopActivePlan(it.plan,live), run=it.s==='r'||live?.status==='running';
     drawn.set(k,it);
     const off=s.busy?' disabled':'', held=lines(it,b,off), acts=quiet(it.acts,b,off), fold=list(it.acts).length||plan?.total>1;
-    const go=it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=held?it.t||'':run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
+    const rest=HP7.paused.has(+it.job), go=rest?'off':it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=held?it.t||'':rest?'멈췄어요':run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
     const rows=!fold||!s.open?'':`<div class="rc-work"><ul>${list(plan?.steps).map(n=>`<li class="${state(n)}"${n.s==='c'?' aria-current="step"':''}>${MARK[state(n)]}<b>${esc(n.t||'단계')}</b>${XV()?`<small>${esc(stepMetaText(n,live?.pick)||'')}</small>`:''}</li>`).join('')}</ul>${acts}${b('job','자세히 보기'+ic('fwd'))}</div>`;
     return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}">${b(fold?'fold':'job',`<span class="rc-now">${MARK[run?go:it.s==='m'?'held':'off']}<span role="status">${esc(now)}</span>${many?`<small>${plan.curNum}/${plan.total}</small>`:''}</span>
       ${many?`<span class="rc-bar" aria-hidden="true">${plan.steps.map(n=>`<i class="${esc(n.s||'w')}"></i>`).join('')}</span>`:''}<span class="rc-by">${esc(ai)}${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}</span>`,'',fold?`aria-expanded="${!!s.open}"`:'')}${held}${rows}</section>`;

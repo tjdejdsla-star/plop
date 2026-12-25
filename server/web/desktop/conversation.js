@@ -113,7 +113,7 @@ function renderConversation(fresh=false,keep=false){
   dressAnswers(inner);
   restoreAnchor(anchor||X.positions.get(k));
  }
- renderDecision();renderActivity();followEnd()
+ renderDecision();renderActivity();renderControls();followEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
 function saveAnchor(){
@@ -142,7 +142,7 @@ function renderDecision(){
  renderHome();
  const here=new Set(rowsHere().map(t=>t.id)),xs=isHome()||X.tool==='inbox'?[]:turnCard.list().filter(x=>here.has(x.id));
  setHtml('#decision',(!X.thread&&xs.length>1?`<div class="turn-head">${mark('me')}<b>내 차례 ${xs.length}</b><span class="grow"></span>${textBtn('inbox','모두 보기')}</div>`:'')+
-  turnCard.cards(X.thread?xs:xs.slice(0,1),{here:!!X.thread,keys:true}))
+  turnCard.cards(X.thread?xs:turnCard.next(xs),{here:!!X.thread,keys:true}))
 }
 /* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 보낼 곳은 남기지 않는다 */
 const keptTexts=()=>macHere()?read('drafts',{}):{};
@@ -175,6 +175,48 @@ function fitInput(){
  const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px'
 }
 function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':draft().effort==='finish'?'끝까지 해낼게요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
+/* 보고 있는 스레드에서 하는 중인 일. 빈 칸이면 보내기 자리가 멈추기(멈춰 두었으면 이어 하기)가 되고,
+   글을 쓰면 보내기가 된다.
+   보낸 말은 대화 AI 가 바로 읽는다(물음이면 답하고, 하는 일을 바꾸는 말이면 그 일에 바로 넣는다). 멈춰 둔 일에는 그 말대로 이어 하게 한다 */
+const isPaused=j=>HP7.paused.has(+j);
+function doing(){
+ const d=draft();if(!X.thread||d.whole||d.targets.length)return 0;
+ return timeline().filter(r=>r.job&&(r.checking||r.kind==='step'&&['r','m'].includes(r.s)||isPaused(r.job))).at(-1)?.job||0
+}
+async function pauseWork(j,on){
+ HP7.paused[on?'add':'delete'](j);renderControls();renderConversation(false,true);
+ try{await post('/jobs/'+j+(on?'/pause':'/resume'),{})}
+ catch(e){HP7.paused[on?'delete':'add'](j);renderControls();renderConversation(false,true);message(failure(e))}
+}
+async function goOn(j,d){
+ const key=currentKey(),text=d.text;
+ X.pending.add(key);renderControls();pond.send();
+ try{
+  await post('/jobs/'+j+'/change',{text:text.trim()},26000);HP7.paused.delete(j);
+  if(d.text===text){d.text='';keepText(key)}
+  if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
+  await refresh(true)
+ }catch(e){message(failure(e,'보내지 못했어요. 다시 눌러 주세요'))}
+ finally{X.pending.delete(key);renderControls()}
+}
+/* 말로 쓰기: 브라우저의 받아쓰기로 칸을 채운다. 3초 말이 없거나 다시 누르거나 글을 치면 멈추고, 보내기는 사람이 누른다 */
+const Ear=isSecureContext&&(window.SpeechRecognition||window.webkitSpeechRecognition);
+let ear=null,earTimer=0;
+function hush(){if(!ear)return;clearTimeout(earTimer);const r=ear;ear=null;r.onresult=r.onend=r.onerror=null;r.abort();renderControls()}
+function listen(){
+ if(ear){hush();return}
+ const d=draft(),key=currentKey(),base=d.text?d.text.replace(/\s*$/,' '):'',r=ear=new Ear();
+ const wait=()=>{clearTimeout(earTimer);earTimer=setTimeout(hush,3000)};
+ r.lang=/^en/.test(doc.documentElement.lang)?'en-US':'ko-KR';r.interimResults=r.continuous=true;
+ r.onresult=e=>{
+  if(key!==currentKey()){hush();return}
+  d.text=base+[...e.results].map(v=>v[0].transcript).join('').trim();keepText();
+  const el=q('#entry');el.value=d.text;fitInput();renderControls();wait()
+ };
+ r.onerror=e=>{hush();if(e.error!=='no-speech')message(e.error==='not-allowed'?'마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용해 주세요':'지금은 받아쓰기를 할 수 없어요')};
+ r.onend=hush;
+ try{r.start();renderControls();q('#entry').focus()}catch{hush()}
+}
 function renderControls(){
  const lock=noAI(),field=q('#entry');field.disabled=lock;field.placeholder=promptFor();q('#composer').classList.toggle('locked',lock);
  for(const b of qa('#composer .inputActions button'))b.disabled=lock;
@@ -194,10 +236,12 @@ function renderControls(){
   'tool'+(d.perm?' named chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
  setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?plopFolders.short(loc)+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동 찾기',ic('deskFolder'),'tool'+(loc?' chosen':'')):'');
  setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
- const send=q('.send');
- send.disabled=lock||busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
- send.title=send.ariaLabel=busy?'전송 중':n?n+'개 스레드에 보내기':'보내기';
- setHtml(send,busy?mark('run'):ic('up'));
+ const send=q('.send'),j=doing(),held=isPaused(j),idle=j&&!busy&&!d.text.trim()&&!d.files.length;
+ setHtml('#mic',Ear?icon('listen',ear?'받아쓰기 멈추기':'말로 쓰기','mic',{},ear?'hearing':''):'');
+ send.dataset.do=idle?held?'work-on':'work-stop':'send';
+ send.disabled=lock||busy||!(idle||d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
+ send.title=send.ariaLabel=idle?held?'이어 하기':'멈추기 (Esc)':busy?'전송 중':n?n+'개 스레드에 보내기':'보내기';
+ setHtml(send,busy?mark('run'):ic(idle?held?'go':'halt':'up'));
  if(lock)for(const b of qa('#composer .inputActions button'))b.disabled=true
 }
 function addText(s,top=false){
@@ -248,6 +292,9 @@ function submissionData(d,p,id){
 async function sendRequest(){
  const d=draft(),key=currentKey(),p=X.project,id=X.thread;
  if(X.pending.has(key))return;
+ hush();
+ const j=doing();
+ if(isPaused(j)&&d.text.trim()&&!d.files.length&&!d.perm&&!d.folder)return goOn(j,d);
  if(!d.text.trim()&&!d.files.length&&(!d.targets.length||!d.targets.every(t=>t.instruction.trim()))){q('#entry').focus();return}
  if(d.targets.some(t=>t.id&&item(t.id)?.project!==p)){
   message('보낼 스레드가 바뀌었어요. 보낼 곳을 봐 주세요');return

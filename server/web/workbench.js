@@ -1,7 +1,7 @@
 const WB={sort:'priority', direction:1, items:null, seq:0, failed:false, filter:'all', query:'', finding:false, pins:new Set()};
 const wbDate=new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'});
 const wbTime=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-const wbFilters={all:'전체',me:'내 차례',run:'하는 중',apply:'반영 대기',new:'새 결과',done:'지난 대화',pin:'고정',later:'나중에'};
+const wbFilters={all:'전체',me:'내 차례',run:'하는 중',paused:'멈춤',apply:'반영 대기',new:'새 결과',done:'지난 대화',pin:'고정',later:'나중에'};
 const wbMain=['all','me','run'];
 const wbMatch=(r,k)=>k==='all'||(k==='pin'?r.pinned:r.phase===k);
 const wbItem=id=>(WB.items||[]).find(t=>t.id===+id);

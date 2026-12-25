@@ -42,7 +42,7 @@ const memoActs=m=>{
  if(m.state==='applied')return m.applied?.tid?textBtn('thread','스레드 열기','primary',{id:m.applied.tid}):'';
  if(m.state==='reading'||!m.step)return '';
  const later=m.remind?'':textBtn('me-act','내일 알려 주기',m.who==='mine'?'primary':'soft',{k:'remind'});
- return later+(m.who==='mine'?'':textBtn('me-act',m.act||'적용하기','primary',{k:'apply'}))
+ return later+(m.who==='mine'?'':textBtn('me-act',m.act||'지금 하기','primary',{k:'apply'}))
 };
 function memoDoc(){
  const {key,id}=X.pick||{};if(!id)return blank('memo');

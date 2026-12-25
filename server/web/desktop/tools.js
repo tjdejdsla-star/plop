@@ -110,15 +110,6 @@ function commitScope(){
  draft().whole=!!X.thread&&!targets.length&&X.popup.whole;dismiss(false);
  draft().targets=targets.map(t=>t.id?t:{...t,title:t.title.trim()});renderControls();q('#entry').focus();if(go)return sendRequest()
 }
-function reviewDraft(){
- const d=draft(),f=d.files;
- const dest=d.targets.map(t=>`<div class="block"><h3>${esc(item(t.id)?.title||t.title)} ${t.engine||d.engine?agent(t.engine||d.engine):''}</h3>
-  <p>${esc(t.instruction||'같은 요청')}</p></div>`).join('');
- const where=d.whole||X.project&&!X.thread?X.project+' 전체':X.thread?currentTitle():d.room||'자동',ai=d.engine?agent(d.engine):'알아서';
- popup('review','보낼 내용',`<p class="said">${esc(d.text||(d.targets.length?'':'내용이 없어요'))}</p>${f.map(x=>`<p class="filed">${ic('doc')}${esc(x.file.name)}</p>`).join('')}
-  <dl class="facts">${d.targets.length?'':`<dt>보낼 곳</dt><dd>${esc(where)}</dd><dt>맡길 AI</dt><dd>${ai}</dd>`}${reviewOptions(d)}</dl>${dest}`,
- dialogActions('confirm-send',d.targets.length?d.targets.length+'개 스레드에 보내기':'보내기'),true)
-}
 const SMALL=['mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
 function anchorSheet(type,layer){
  let from=X.from;const sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
@@ -532,10 +523,4 @@ function folderMenu(){
    '<hr>'+option('find-folder','폴더 찾기','search'))
  };
  fill();if(!near.done)near.wait.then(()=>{fill();if(X.popup===s)q('#layer button')?.focus({preventScroll:true})})
-}
-function reviewOptions(d){
- if(!X.index.workfolders&&!X.index.permission)return '';
- const folder=d.folder||d.retry?.folder;
- return `<dt>작업 폴더</dt><dd>${esc(folder?.short||folder?.path||(folder?.none?'지정 안 함':'자동 찾기'))}${(folder?.refs||[]).map(x=>'<br>참고 · '+esc(x.short||x.path)).join('')}</dd>
-   <dt>권한</dt><dd>${requestLevel(d)==='super'?SUPI:''}${esc(modeName(requestLevel(d)))}${d.perm?' · 이번 요청만':''}</dd>`
 }
