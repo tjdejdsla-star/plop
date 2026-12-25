@@ -1,5 +1,6 @@
 // 작업실에서 일이 흐르는 길: 이어서 말하기, 여럿이 함께 돌기, 실패했을 때, plop 을 껐다 켰을 때.
 import { does } from '../hand.mjs';
+import { open as panel } from '../panel.mjs';
 
 export const title = '작업실: 일의 흐름';
 
@@ -30,6 +31,7 @@ const WORK = [
   { when: /치수 표/, plan: { title: '치수 표 만들기' }, do: [{ end: '| 방 | 너비 |\n|---|---|\n| 거실 | 4.2 |\n\n```sh\necho 거실 4.2\n```\n\n[치수 안내](https://example.com/chart)\n\n요약: 방의 치수를 표로 적었어요.\n파일: 없음' }] },
   { when: /함께 하나/, plan: { title: '가구 배치 그리기' }, do: [{ wait: 10 }, { end: '요약: 가구를 놓아 봤어요.\n파일: 없음' }] },
   { when: /함께 둘/, plan: { title: '버릴 것 고르기' }, do: [{ wait: 10 }, { end: '요약: 버릴 것 넷을 골랐어요.\n파일: 없음' }] },
+  { when: /페인트/, plan: { title: '페인트 색 고르기' }, do: [{ wait: 12 }, { end: '요약: 흰색이에요.\n파일: 없음' }] },
   { when: /다시 켜져서 멈췄던 일/, do: [{ end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
   { when: /밤새/, plan: { title: '주소 바꿀 곳 찾기' }, do: [{ say: '곳곳을 살피고 있어요.' }, { wait: 12 }, { end: '요약: 주소 바꿀 곳 여섯이에요.\n파일: 없음' }] },
 ];
@@ -42,6 +44,7 @@ export async function run(t) {
   await failing(t);
   await shapes(t);
   await together(t);
+  await stopped(t);
   await waking(t);
 }
 
@@ -108,6 +111,20 @@ async function together(t) {
     await t.until(async () => (names = await t.threads(), (await phases()).every(p => p === 'run')), '함께 돌지 않아요', 30);
     await t.until(async () => (names = await t.threads(), (await phases()).every(p => p === 'new')), '둘 다 끝나지 않아요', 40);
     for (const name of two) await t.sees(leaf(name) + ' .state[data-state=new]');
+  });
+}
+
+async function stopped(t) {
+  await t.check('그만둔 일의 미리보기 › 세부 내용: 맡긴 말이 창에 나오고, Esc 로 닫힘', async () => {
+    const words = '페인트 색 골라 줘', row = await t.give(words, { want: 'run', room: ROOM });
+    await panel(t, row, 'preview', true);
+    await t.sees('#output >> text=결과 대기 중');
+    await t.post(`/jobs/${row.steps[0].job}/cancel`, {});
+    await t.sees('#output >> text=취소됨');
+    await t.press('#output ' + does('details'));
+    await t.sees(`#dialog-body >> text=${words}`);
+    await t.keys('Escape');
+    await t.gone('#layer .sheet');
   });
 }
 
