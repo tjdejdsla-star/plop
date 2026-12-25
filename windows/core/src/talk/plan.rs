@@ -7,6 +7,7 @@ use crate::prelude::*;
 use crate::store::NewJob;
 use crate::work::before;
 use crate::work::missions::{self, Mission};
+use crate::work::trial;
 use crate::{rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -249,6 +250,7 @@ impl Plan<'_> {
         }
         if alone && old.is_none() {
             let (list, review) = if s.job(id).is_some_and(|j| j.b("want")) { (vec![], false) } else { self.missions(it) };
+            trial::plan(s, id, it);
             before::ask(self.app, id, it, &list, review);
             if !list.is_empty() || review {
                 missions::split(self.app, id, &list, review);

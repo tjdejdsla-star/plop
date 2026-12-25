@@ -103,10 +103,15 @@ fn grant(job: i64, what: &str) -> String {
     )
 }
 
+/// 카드에서 받은 올리기 허락으로 도는 차례인가.
+pub fn granted(said: &str) -> bool {
+    said.trim_start().starts_with(GRANT)
+}
+
 /// 차례가 시작됐다. 사람이 이어서 시킨 것이면 떠 있던 카드를 거두고 그 말을 먼저 한다.
 pub fn began(app: &A, j: &Row) {
     let (s, said) = (&app.store, j.s("followup").trim_start());
-    if said.is_empty() || said.starts_with(GRANT) {
+    if said.is_empty() || granted(said) {
         return;
     }
     for id in [Some(j.i("id")), j.oi("parent").filter(|p| *p > 0)].into_iter().flatten() {

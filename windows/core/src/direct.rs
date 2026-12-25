@@ -3,6 +3,8 @@
 #[cfg(target_os = "macos")]
 #[path = "direct_mac.rs"]
 mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::control_name;
 
 use crate::http::{Blob, Peer};
 use crate::prelude::*;

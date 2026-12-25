@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(4);
 const RECORD: [&str; 3] = ["plop.db", "plop.db-wal", "plop.db-shm"];
 /// 다시 만들면 되는 것: 줄인 그림, 미리 보기, 묶은 파일
-const SPARE: [&str; 4] = ["thumbs", crate::result::hwp::KEPT, "files/prev", "files/zip"];
+const SPARE: [&str; 4] = [crate::result::thumbs::KEPT, crate::result::hwp::KEPT, "files/prev", "files/zip"];
 
 fn size(at: &Path, until: Instant) -> u64 {
     let Ok(m) = fs::symlink_metadata(at) else { return 0 };

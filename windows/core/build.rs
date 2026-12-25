@@ -53,6 +53,20 @@ const JOINED: [(&str, &[&str]); 3] = [
     ("desktop-outside.css", &["outside"]),
 ];
 
+/// 일하는 AI 에게 빌려주는 Mac 의 도구(kit.rs). 리눅스에는 시험하려고 담는다. 윈도우에는 부르는 것(Xcode, 가상 아이폰, 창 찍기)이 없다
+const KIT: [&str; 9] = [
+    "appshot.mjs",
+    "simshot.sh",
+    "capture/clip.swift",
+    "newapp/README.md",
+    "newapp/gen_project.py",
+    "newapp/gen_web.py",
+    "newapp/newapp.sh",
+    "newapp/pics.swift",
+    "newapp/webcopy.py",
+];
+/// 새 앱 만들기를 AI 에게 알리는 글
+const NEWAPP: &str = "addons_builtin/newapp/addon.json";
 /// plop 쓰는 법. 대화 AI 가 물을 때만 읽는다(prompts.rs 의 guide)
 const GUIDE: &str = "docs/쓰는-법.md";
 
@@ -180,7 +194,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
     println!("cargo:rerun-if-env-changed=PLOP_VERSION");
-    for d in ["web", "prompts", "locales", "cards.json", GUIDE] {
+    for d in ["web", "prompts", "locales", "cards.json", "tools", NEWAPP, GUIDE] {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
@@ -220,6 +234,12 @@ fn main() {
         if !name.starts_with('_') {
             out.put(&format!("locales/{name}"), dictionary(&p, &here.join("build").join(&name)).to_string().as_bytes(), true);
         }
+    }
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os != "windows") {
+        for name in KIT {
+            out.put(&format!("tools/{name}"), read(&server.join("tools").join(name)).as_bytes(), true);
+        }
+        out.put("newapp.json", read(&server.join(NEWAPP)).as_bytes(), true);
     }
     fs::write(out.dir.join("assets.rs"), format!("pub static ASSETS: &[Asset] = &[\n{}];\n", out.table)).unwrap();
 }

@@ -1,7 +1,7 @@
 //! Super 라서 지나간 것(server/superpower.py): 고치거나 지우기 앞에 남기는 사본과, 일마다 몇 번 어디에 썼는지.
 use super::classify::{path_of, shell_of};
 use super::kinds::Kind;
-use super::levels::{self, Level};
+use super::levels;
 use super::place::Spot;
 use super::shell::progs::{has, Names};
 use super::shell::scan;
@@ -62,7 +62,7 @@ fn files(at: &Path, room: &mut u64) -> io::Result<Vec<PathBuf>> {
 
 /// Super 로 하는 일의 지시문에 붙일 말.
 pub fn job_note(s: &Store, j: &Row) -> &'static str {
-    if levels::effective(&conf::get(), s, &levels::facts(s, Some(j))).0 != Level::Super {
+    if !levels::is_super(s, j) {
         return "";
     }
     "\n\n[Super] 파일 고치기, 화면 확인, 빌드, 시험, 흔한 설치는 따로 묻지 않고 한다. 원본 지우기, 결제, 바깥으로 보내기, 비밀 파일, 운영 서버, 보안 설정은 plop 이 그때 사용자에게 묻는다. 묻는 것을 피해 갈 길을 찾지 않는다."

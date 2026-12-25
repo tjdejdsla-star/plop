@@ -2,7 +2,7 @@
 use super::{Rec, PICK_TITLE};
 use crate::prelude::*;
 use crate::result::files::{self, Found};
-use crate::result::thumbs;
+use crate::result::{thumbs, viewable};
 use std::collections::HashMap;
 
 pub fn state(app: &A, out: &mut Map<String, Value>) {
@@ -92,7 +92,7 @@ fn found(app: &A, rq: &Rq) -> Option<Found> {
 
 pub fn file(app: &A, rq: &Rq) -> Res {
     match found(app, rq) {
-        Some(f) => files::send(&f, rq.q_on("download")),
+        Some(f) => files::send(&viewable::of(rq, f), rq.q_on("download")),
         None => bad(404, "그 시안 파일을 찾지 못했어요."),
     }
 }

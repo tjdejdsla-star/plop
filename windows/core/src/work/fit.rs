@@ -1,6 +1,6 @@
 //! 일 지시문에서 본체나 이 컴퓨터에 없는 도구를 부르는 대목을 있는 것으로 바꿔 읽는다.
 //! 지시문은 지금 plop(파이썬)과 한 벌(server/prompts)이라 그 파일은 고치지 않는다. 낱말(Mac → PC)은 담을 때 이미 바뀌어 있다.
-use crate::conf;
+use crate::{conf, toolkit};
 
 /// (있던 말, 이 컴퓨터의 말). 원본이 Mac 의 말이라 Mac 에서는 바꿀 것이 없다
 #[cfg(target_os = "macos")]
@@ -22,26 +22,32 @@ const SWAPS: [(&str, &str); 3] = [
 const GONE: [&str; 2] = ["/addons.py", "/skillrefine.py"];
 #[cfg(not(target_os = "macos"))]
 const GONE: [&str; 4] = ["osascript 로 다룰 때는", "osascript 로 조작해야 할 때는", "/addons.py", "/skillrefine.py"];
-/// 화면 찍기는 본체에 없는 도구(appshot.mjs)에 기댄 안내라 덩이째 바꾼다
+/// 화면 찍기는 도구(appshot.mjs)에 기댄 안내라, 그 도구를 쓸 수 없는 컴퓨터에서는 덩이째 바꾼다
 #[cfg(target_os = "macos")]
 const SCREEN: &str = include_str!("screen_mac.md");
 #[cfg(not(target_os = "macos"))]
 const SCREEN: &str = include_str!("screen_pc.md");
 const SCREEN_HEAD: &str = "<!-- part:screen ";
 const PART_END: &str = "<!-- /part -->";
+/// 화면 찍기를 쓸 수 있는 Mac 에 더 알릴 것
+const SIM: &str = "- 앱을 가상 아이폰에 띄워 볼 때는 `bash {here}/tools/simshot.sh` 의 boot → install → launch → shot 을 쓴다(인자 없이 부르면 쓰는 법이 나온다. Simulator 창은 열지 않는다). 이것으로 켠 기기는 일이 끝나면 plop 이 끈다.\n";
 
 pub fn text(raw: &str) -> String {
     let swapped = SWAPS.iter().fold(raw.to_string(), |t, (from, to)| t.replace(from, to));
     let kept: String = swapped.split_inclusive('\n').filter(|line| !GONE.iter().any(|g| line.contains(g))).collect();
-    screen(&kept).unwrap_or(kept)
+    screen(&kept, toolkit::shoots).unwrap_or(kept)
 }
 
-/// 화면 찍기 덩이의 속을 바꾼 글. 그 덩이가 없으면 None.
-fn screen(text: &str) -> Option<String> {
+/// 화면 찍기 덩이를 이 컴퓨터에 맞춘 글. 그 덩이가 없으면 None.
+fn screen(text: &str, shoots: fn() -> bool) -> Option<String> {
     let head = text.find(SCREEN_HEAD)?;
     let from = head + text[head..].find('\n')? + 1;
     let to = from + text[from..].find(PART_END)?;
-    let body = SCREEN.replace("{drafts_dir}", &conf::drafts_dir().to_string_lossy());
+    let body = if shoots() {
+        text[from..to].to_string() + &SIM.replace("{here}", &toolkit::root().to_string_lossy())
+    } else {
+        SCREEN.replace("{drafts_dir}", &conf::drafts_dir().to_string_lossy())
+    };
     Some(format!("{}{body}{}", &text[..from], &text[to..]))
 }
 
@@ -55,13 +61,16 @@ mod tests {
     fn a_mac_is_told_only_of_tools_it_has() {
         for name in ["work.md", "quick.md"] {
             let t = text(&prompts::read(name));
-            for word in ["appshot", "addons.py", "skillrefine", "PowerShell", "tasklist", "Stop-Process", "윈도우", "msedge"] {
+            for word in ["addons.py", "skillrefine", "PowerShell", "tasklist", "Stop-Process", "윈도우", "msedge", "{here}"] {
                 assert!(!t.contains(word), "{name}: {word}");
             }
             assert!(t.contains("osascript") && t.contains("`kill 12345`"), "{name}");
         }
-        let work = text(&prompts::read("work.md"));
-        assert!(work.contains("--headless") && work.contains("일정 적기:") && work.contains("simctl"));
+        let work = prompts::read("work.md");
+        assert!(text(&work).contains("일정 적기:"));
+        let (with, without) = (screen(&work, || true).unwrap(), screen(&work, || false).unwrap());
+        assert!(with.contains("appshot.mjs") && with.contains("simshot.sh") && !with.contains("--headless"));
+        assert!(!without.contains("appshot") && without.contains("--headless") && without.contains("simctl"));
     }
 
     #[cfg(not(target_os = "macos"))]

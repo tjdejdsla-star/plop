@@ -57,7 +57,7 @@ pub struct Scan {
     pub input: bool,
     /// 값이 적힌 그대로인 변수
     pub known: BTreeSet<String>,
-    /// 그 값들(여러 번 넣었거나 for 로 도는 것은 여럿). 빈칸이 든 값은 어떻게 나뉠지 몰라 담지 않는다
+    /// 그 값들(여러 번 넣었거나 for 로 도는 것은 여럿). 빈칸이 든 값은 어떻게 나뉠지 몰라 앱의 자리 말고는 담지 않는다
     vals: BTreeMap<String, Vec<String>>,
     /// (변수, 그 값을 정할 때 믿은 변수). 이름 없는 것은 프로그램 이름을 풀 때 믿은 것이다
     leans: Vec<(String, String)>,
@@ -94,7 +94,7 @@ impl Scan {
     }
 
     fn set(&mut self, name: &str, vals: &[String]) {
-        if vals.iter().any(|v| v.contains(char::is_whitespace)) || vals.len() > MANY {
+        if vals.iter().any(|v| v.contains(char::is_whitespace) && !mac_app(v)) || vals.len() > MANY {
             self.vals.entry(name.into()).or_default().resize(MANY + 1, String::new());
         // 다시는 풀지 않는다
         } else {
@@ -177,6 +177,11 @@ pub fn base(word: &str) -> String {
 /// 값이 적힌 그대로인가(변수, 다른 명령의 결과, 파일 이름으로 펼쳐지는 글자가 없음).
 pub fn literal(s: &str) -> bool {
     !s.contains(['$', '*', '?', '[', '`', '%', '!']) && !s.contains("/dev/fd/") && !braces(s)
+}
+
+/// Mac 앱 속의 프로그램 하나인가. 이름에 빈칸이 있어도(Google Chrome) 나뉘어 다른 프로그램이 될 수 없다.
+fn mac_app(s: &str) -> bool {
+    s.starts_with("/Applications/") && s.contains(".app/Contents/MacOS/") && ![" -", " /"].iter().any(|cut| s.contains(cut))
 }
 
 /// {a,b} 처럼 셸이 여러 낱말로 펼치는 글인가.

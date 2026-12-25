@@ -66,6 +66,7 @@ fn changes_have_a_kind() {
             ("test -v 'a[$(rm -rf build)]'", Delete),
             ("eval \"$X\"", Unclear),
             ("bash -c \"$CMD\"", Unclear),
+            ("C='/Applications/A.app/Contents/MacOS/A /bin/rm -rf ~/x'; $C", Unclear),
             ("npm run build", Command),
             ("curl -s localhost:8787/status.txt", ReadOut),
             ("for f in *.md; do head -1 \"$f\"; done", ReadOut),
@@ -173,4 +174,38 @@ fn a_write_after_several_cds_is_judged_where_it_happens() {
             "PATH=/tmp/x:$PATH ls",
         ],
     );
+}
+
+/// 받은 꾸러미의 스크립트를 돌리는 것은 plop 을 고치는 것이 아니고, 꾸러미를 고치는 것은 그렇다.
+#[test]
+fn a_script_of_a_pack_runs_and_a_pack_is_not_changed() {
+    let g = unix();
+    let pack = "/Users/me/Work/_AI작업실/projects/plop/data/bundle/docs";
+    let to = |rows: &[&str], want: Kind| {
+        for cmd in rows {
+            assert_eq!(kind(&g, "Bash", &cmd.replace("PACK", pack)), want, "{cmd}");
+        }
+    };
+    to(&["python3 PACK/scripts/read.py a.pdf", "bash PACK/run.sh", "cd PACK && node scripts/a.mjs"], Kind::Command);
+    to(&["echo x > PACK/SKILL.md", "cp a.md PACK/SKILL.md", "sed -i s/a/b/ PACK/SKILL.md", "cd PACK && npm run build"], Kind::System);
+    to(
+        &["python3 -c \"open('PACK/a.md','w').write('x')\"", "python3 PACK/../../config.py", "node PACK/a.mjs _AI작업실/projects/plop/data/config.json"],
+        Kind::System,
+    );
+}
+
+#[test]
+fn what_everyone_will_see_is_asked() {
+    let g = unix();
+    let to = |rows: &[&str], want: Kind| {
+        for cmd in rows {
+            assert_eq!(kind(&g, "Bash", cmd), want, "{cmd}");
+        }
+    };
+    let tool = "bash /Users/me/Library/Caches/plop/tools/newapp/newapp.sh";
+    to(&[&format!("{tool} build ."), &format!("{tool} create 가계부 web"), &format!("{tool} shot . /tmp/a.png")], Kind::Command);
+    to(&[&format!("{tool} publish"), &format!("NEWAPP_YES=1 {tool} unpublish"), &format!("{tool} \"$DO\""), &format!("{tool} repo .")], Kind::Send);
+    to(&["cp -R dist web-apps/book", "echo hi > ~/Work/web-apps/a.html", "cd web-apps && python3 make.py", "rsync -a dist/ web-apps/book/"], Kind::Send);
+    to(&["ls web-apps", "cat web-apps/book/index.html"], Kind::ReadWork);
+    assert_eq!(found(&g, Level::Super, "Write", &json!({"file_path": "/Users/me/Work/web-apps/a.html"})).1.kind, Kind::Send);
 }

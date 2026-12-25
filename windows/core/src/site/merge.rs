@@ -25,7 +25,7 @@ pub enum Put {
 }
 
 /// 합치지 못한 까닭: 이름과 말
-type Why = (&'static str, String);
+pub type Why = (&'static str, String);
 
 fn held((code, why): Why) -> Put {
     Put::Held(code, why, vec![])
@@ -81,13 +81,13 @@ fn subject(title: &str, or: &str) -> String {
     }
 }
 
-/// 여러 AI 로 견주는 안: 가지에 담기만 하고 원본에는 넣지 않는다.
-pub fn keep(s: &Site, job: i64, title: &str) -> Put {
+/// 사람이 고를 때까지 가지에 담기만 하고 원본에는 넣지 않는다. why 는 그 까닭.
+pub fn keep(s: &Site, job: i64, title: &str, why: Why) -> Put {
     match commit(s, job, title) {
         Kept::Torn(files) => Put::Held("torn", "겹침 표시가 남아 있어요".into(), files),
         Kept::Failed(why) => held(("unkept", format!("고친 것을 가지에 담지 못했어요({why})"))),
         Kept::Done if git(&s.origin).ok(&["diff", "--quiet", &format!("HEAD...{}", s.branch)]) => Put::Empty,
-        Kept::Done => held(("race", "여러 AI 로 견주는 안이라 고른 것만 넣어요".into())),
+        Kept::Done => held(why),
     }
 }
 

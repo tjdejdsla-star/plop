@@ -9,6 +9,7 @@ use crate::result;
 use crate::site::Done;
 use crate::store::{NewAsk, Row};
 use crate::talk::hand;
+use crate::toolkit;
 use crate::util::*;
 use serde_json::json;
 
@@ -45,6 +46,7 @@ pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
         s.finish_job(jid, d.fin);
         return;
     }
+    result::shots::add_films(app, jid, &mut d.report);
     if truthy(&d.report) {
         s.update_job_quiet(jid, json!({"report": d.report}));
     }
@@ -58,7 +60,8 @@ pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
     if conf::get()["baton"] != false {
         handoff::write_baton(app, j, &summary, d.fin.path.as_deref(), text);
     }
-    d.fin.summary = Some(site.summary(summary));
+    let wrong = toolkit::told(jid).map(|line| format!("\n{line}")).unwrap_or_default();
+    d.fin.summary = Some(site.summary(summary + took.stamp) + &wrong);
     s.finish_job(jid, d.fin);
 }
 

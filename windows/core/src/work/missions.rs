@@ -3,7 +3,7 @@
 //! 모두 끝나면 다른 AI 가 review 로 한 번 보고, 고칠 것이 있으면 마지막 미션이 한 번만 고친 뒤 마무리한다.
 use super::choose::{Choice, NoAi};
 use super::desk::desk;
-use super::{early, followup, ga, handoff, review, steps};
+use super::{early, followup, ga, handoff, steps, trial};
 use crate::app::A;
 use crate::engines;
 use crate::route::Pick;
@@ -201,6 +201,11 @@ fn makers(app: &A, pid: i64) -> Vec<Row> {
     app.store.children(pid).into_iter().filter(|k| k.s("kind") != "review" && k.s("status") != "canceled").collect()
 }
 
+/// 사람에게 줄 결과를 내는 일인가: 나누지 않은 일이거나 앞의 것을 모으는 마지막 미션.
+pub fn brings_home(app: &A, j: &Row) -> bool {
+    !j.b("parent") || makers(app, j.i("parent")).last().is_some_and(|k| k.i("id") == j.i("id"))
+}
+
 /// 프로젝트의 다음 걸음: 미션이 멈췄으면 함께 멈추고, 다 끝났으면 검토를 읽고 마무리한다.
 pub fn step(app: &A, pid: i64) {
     let ready = {
@@ -267,7 +272,7 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
         return true;
     }
     if !truthy(&c["review"]["by"]) {
-        let (ok, notes) = review::verdict(r.s("result_text"));
+        let trial::Verdict { ok, notes, .. } = trial::judged(s, p, r.s("result_text"));
         c["review"] = json!({"by": who, "ok": ok, "notes": head(&notes, 1500)});
         if ok == Some(false) && !notes.is_empty() {
             c["review"]["fix"] = json!("w");

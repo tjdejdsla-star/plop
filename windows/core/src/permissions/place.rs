@@ -38,6 +38,10 @@ pub struct Ground {
     pub data: Vec<Spot>,
     /// plop 의 코드 폴더(고칠 때 따로 묻는다)
     pub code: Vec<Spot>,
+    /// 자료 안에서 일에 빌려주는 자리(받은 꾸러미). 거기 든 것을 돌리는 것은 plop 을 고치는 것이 아니다
+    pub lent: Vec<Spot>,
+    /// 두면 곧바로 누구나 보게 되는 자리(새 앱 만들기의 웹 앱 폴더)
+    pub open: Vec<Spot>,
     pub blocked: Vec<String>,
     /// plop 자신의 주소("127.0.0.1:8787")
     pub hosts: Vec<String>,
@@ -307,6 +311,14 @@ impl Ground {
         (self.data.iter().any(|d| self.inside(p, d)), self.code.iter().any(|d| self.inside(p, d)))
     }
 
+    pub fn lends(&self, p: &Spot) -> bool {
+        self.lent.iter().any(|d| self.inside(p, d))
+    }
+
+    pub fn opens(&self, p: &Spot) -> bool {
+        self.open.iter().any(|d| self.inside(p, d))
+    }
+
     /// 고치면 PC 나 AI 의 동작 규칙이 바뀌는 자리: 윈도우 폴더, 자동 실행, 셸이 켜질 때 읽는 파일, AI 설정, 레지스트리.
     /// strict 가 아니면 프로그램의 인자를 볼 때 쓴다(시스템 폴더의 것을 읽기만 하는 일이 흔해서 뺀다).
     pub fn system(&self, p: &Spot, strict: bool) -> bool {
@@ -373,6 +385,11 @@ impl Ground {
         let t = if self.windows() { text.replace("\\\\", "/").replace('\\', "/").to_lowercase() } else { self.key(text) };
         let seen = |d: &Spot| self.forms(d).iter().any(|f| f.len() > 2 && crate::permissions::words::has_path(&t, f));
         (self.data.iter().any(seen), self.code.iter().any(seen))
+    }
+
+    /// 빌려주는 자리의 이름을 뺀 글.
+    pub fn without_lent(&self, text: &str) -> String {
+        self.lent.iter().flat_map(|d| self.forms(d)).fold(self.key(text), |t, f| t.replace(&f, "/"))
     }
 
     fn forms(&self, d: &Spot) -> Vec<String> {

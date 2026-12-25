@@ -1,13 +1,14 @@
 //! 일을 맡은 AI 에게 줄 글을 짠다(server/worker.py 의 _run_one 앞부분·_asked·_talk_context·_others_text, carryon.py).
 //! 일마다 다른 것(번호, 단계)은 지시문이 아니라 일 글에 둔다. 지시문이 같아야 새 일이 앞 일의 캐시를 읽는다.
 use super::desk::desk;
-use super::{fit, folders, followup, handoff, lean, missions, review, steps};
+use super::{fit, folders, followup, handoff, lean, missions, review, steps, trial};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
 use crate::{addons, agents, conf, drafts, gitpr, memory, project, prompts, ship, site, talk, threads};
 use regex::Regex;
 use serde_json::Value;
+use std::path::Path;
 use std::sync::LazyLock;
 
 /// 이번 실행의 사정.
@@ -24,6 +25,8 @@ pub struct Setup<'a> {
     pub engine: &'a str,
     pub label: &'a str,
     pub model: &'a str,
+    /// 직접 돌려 보는 검토의 자리
+    pub trial: Option<&'a Path>,
 }
 
 pub struct Texts {
@@ -66,6 +69,9 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += &gitpr::links::note(app, j, s.resume);
         prompt += &threads::edit::job_note(&app.store, j.i("id"));
         prompt += &threads::ahead::job_note(&app.store, j);
+        if !s.resume {
+            prompt += &trial::job_note(&app.store, j);
+        }
         prompt += crate::talk::race::job_note(&app.store, j.i("id"));
         prompt += &project::note::job_note(app, j);
         prompt += &drafts::guide(&app.store, j, followup::renames(j));
@@ -79,7 +85,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
 
 fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let raw = match j.s("kind") {
-        "review" => prompts::read("review.md"),
+        "review" => s.trial.map_or_else(|| prompts::read("review.md"), trial::guide),
         "quick" => fit::text(&prompts::read("quick.md")),
         _ => lean::split(&fit::text(&prompts::read("work.md")), j) + KEEP_OTHERS + crate::ports::NOTE,
     };
@@ -340,7 +346,7 @@ mod tests {
     fn a_resumed_talk_gets_only_the_new_words() {
         let j = row(json!({"id": 7, "kind": null, "followup": "표를 넣어 줘"}));
         let active = [json!({"t": "표를 넣어 줘", "s": "c", "followup": 1})];
-        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, engine: "claude", label: "Claude", model: "" });
+        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, engine: "claude", label: "Claude", model: "", trial: None });
         assert!(t.starts_with("[이어서 시키는 말]\n표를 넣어 줘\n\n[이어하기 단계 짜기]"));
         assert!(t.ends_with("(이 일의 번호는 7 이다. 지시문의 `플롭-(일 번호)` 자리에는 `플롭-7` 를 쓴다.)"));
     }

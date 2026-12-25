@@ -73,6 +73,7 @@ const errText = e => String(e.stderr || e.message || e).trim().slice(0, 200);
 // shot-1211(549·552·548) 웹은 폰·넓은 화면 두 장, 콘솔 오류 모으기, 2초마다 마지막 화면, plop 전용 브라우저 자리
 const { lstatSync, renameSync } = await import('node:fs');
 const plopData = process.env.PLOP_DATA || join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const shots = process.env.PLOP_SHOTS || join(plopData, 'shots');
 const jobNo = (prefix.match(/플롭-(\d+)$/) || [])[1];
 const consoleErr = [], reqUrl = new Map();   // b6-1211(1008) 네트워크 실패 주소
 let nameTag = '';
@@ -158,10 +159,13 @@ else if (VIDEO) await video();
 else if (how === 'web' && opt.w === undefined && opt.h === undefined && !process.env.APPSHOT_ONE) {   // shot-1211(549) 폰·넓은 화면 두 장
   for (const [w, h, tag] of [[393, 852, ''], [1280, 800, ' 넓은 화면']]) { opt.w = w; opt.h = h; nameTag = tag; await photo(); }
 } else await photo();
-if (jobNo && consoleErr.length) {   // shot-1211(552) 콘솔 오류는 plop 이 결과 끝에 한 줄로
-  const errs = [...new Set(consoleErr.filter(Boolean))];
-  try { mkdirSync(join(plopData, 'shots', 'console'), { recursive: true }); writeFileSync(join(plopData, 'shots', 'console', jobNo + '.txt'), errs.slice(0, 50).join('\n') + '\n', { flag: 'a' }); } catch {}
-  console.log('알림: 화면 콘솔 오류 ' + errs.length + '개 — ' + String(errs[0] || '').slice(0, 160));
+if (jobNo && how === 'web') {   // 콘솔 오류는 plop 이 결과 끝에 한 줄로. 고친 뒤 다시 찍은 화면은 새로 본 것만 남긴다
+  const errs = [...new Set(consoleErr.filter(Boolean))], file = join(shots, 'console', jobNo + '.txt'), mark = ` (${name})`;
+  let rest = [];
+  try { rest = readFileSync(file, 'utf8').split('\n').filter(l => l && !l.endsWith(mark)); } catch {}
+  const lines = when === '전' ? rest : [...rest, ...errs.map(e => e + mark)];
+  try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, lines.slice(0, 50).map(l => l + '\n').join('')); } catch {}
+  if (errs.length) console.log('알림: 화면 콘솔 오류 ' + errs.length + '개 — ' + errs[0].slice(0, 160));
 }
 process.exit(0);
 
@@ -413,7 +417,8 @@ async function openWeb() {
   const prof = (!sample && !process.env.APPSHOT_FRESH && existsSync(plopProf) && !busy) ? plopProf : join(tmp, 'prof');
   try { rmSync(join(prof, 'DevToolsActivePort'), { force: true }); } catch {}
   const ch = spawn(chrome, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
-    '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4), 'about:blank'], { stdio: 'ignore' });
+    '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4),
+    ...(process.env.PLOP_CAGE ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   process.prependListener('exit', () => { try { ch.kill('SIGKILL'); } catch {} });
   setTimeout(() => say(3, '웹 화면 찍기가 너무 오래 걸려 멈췄어요.'), 150000 + num('wait', 1500) + num('secs', 6, 1, 20) * 1000).unref();
   const portFile = join(prof, 'DevToolsActivePort');   // shot-1211
@@ -460,8 +465,8 @@ async function openWeb() {
     await Promise.race([load, sleep(20000)]);
   };
   await nav(what);
-  if (jobNo) {   // shot-1211(552) 찍는 동안 2초마다 마지막 화면 → GET /jobs/<일>/live.jpg
-    const liveDir = join(plopData, 'shots', 'live'), liveF = join(liveDir, jobNo + '.jpg');
+  if (jobNo && !process.env.PLOP_SHOTS) {   // shot-1211(552) 찍는 동안 2초마다 마지막 화면 → GET /jobs/<일>/live.jpg
+    const liveDir = join(shots, 'live'), liveF = join(liveDir, jobNo + '.jpg');
     try { mkdirSync(liveDir, { recursive: true }); } catch {}
     const tick = async () => { try { const p = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 55 }); if (p.result && p.result.data) { writeFileSync(liveF + '.tmp', Buffer.from(p.result.data, 'base64')); renameSync(liveF + '.tmp', liveF); } } catch {} };
     tick(); setInterval(tick, 2000).unref();

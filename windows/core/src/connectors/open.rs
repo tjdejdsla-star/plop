@@ -146,19 +146,35 @@ fn of_job(j: &Row) -> Option<Hit> {
     detect(j.s("raw")).or_else(|| detect(j.s("title")))
 }
 
+fn direct(h: &Hit) -> Option<String> {
+    crate::google::job_note(h.kind.id, h.act == Act::Out, h.act == Act::Upload)
+}
+
+/// 제 계정에 앱을 이어 두는 AI(Codex)가 이 일에 쓸 연결. plop 이 직접 보낼 수 있는 것은 그 길로만 간다.
+pub fn own(j: &Row) -> Option<&'static str> {
+    of_job(j).filter(|h| direct(h).is_none() && !known::paused(h.kind.id)).map(|h| h.kind.id)
+}
+
 /// 맡은 AI 에게 줄 지시 한 단락.
 pub fn job_note(app: &A, j: &Row, engine: &str) -> String {
     let Some(hit) = of_job(j) else { return String::new() };
-    if let Some(note) = crate::google::job_note(hit.kind.id, hit.act == Act::Out, hit.act == Act::Upload) {
+    if let Some(note) = direct(&hit) {
         return format!("\n\n{note}");
     }
     if known::paused(hit.kind.id) {
         return format!("\n\n- 사용자가 {} 연결을 꺼 두었다. 이 연결을 쓰는 작업은 멈추고 설정에서 다시 켤 수 있다고 알린다.", hit.kind.label);
     }
-    if !known::holders(&app.store, hit.kind.id).iter().any(|e| e == engine) {
+    let has = known::holders(&app.store, hit.kind.id).iter().any(|e| e == engine);
+    if !has && !engines::confs().get(engine).is_some_and(|c| c["type"] == "codex") {
         return String::new();
     }
-    format!("\n\n{}", guide(hit.kind, hit.act))
+    // Codex 의 계정에 무엇을 이어 두었는지는 Codex 만 안다
+    let unsure = if has {
+        String::new()
+    } else {
+        format!("\n- 그 도구가 없으면 Codex 계정에 {} 연결이 없는 것이다. '못 한 것:'에 적는다.", hit.kind.label)
+    };
+    format!("\n\n{}{unsure}", guide(hit.kind, hit.act))
 }
 
 /// 그 연결을 가진 AI 를 맨 앞에 세운다. 사람이 AI 를 고른 일은 그대로 둔다.

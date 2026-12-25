@@ -1,17 +1,37 @@
 //! 다른 AI 의 검토: 무엇을 보고 어떻게 판정하는지(server/worker.py 의 _review_prompt·_verdict).
-use super::{handoff, missions, prompt};
+use super::{handoff, missions, prompt, trial};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::{engines, site, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// 검토를 맡은 AI 에게 줄 글.
+/// 큰 일의 검토를 맡은 AI 에게 줄 글.
 pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
     let p = app.store.job(j.i("parent")).unwrap_or_else(|| j.clone());
     let kids: Vec<Row> = app.store.children(p.i("id")).into_iter().filter(|k| k.s("kind") != "review" && k.s("status") == "done").collect();
     let last = kids.last().cloned().unwrap_or_default();
+    let mut got = String::new();
+    if kids.len() > 1 {
+        got += "\n\n[이 일은 미션으로 나눠 처리했다]\n";
+        got += &kids.iter().map(missions::result_line).collect::<Vec<_>>().join("\n");
+    }
+    got += &format!("\n\n[검토할 결과]\n요약: {}\n파일: {}", last.s("summary"), last.os("path").unwrap_or("없음"));
+    if last.b("path") {
+        got += "\n(결과 파일을 직접 읽고 본다.)";
+    } else if let Some(t) = last.os("result_text") {
+        got += &format!("\n\n[결과 글의 끝부분]\n{}", end_of(t, 4000));
+    }
     let who = engines::get(last.s("engine")).map(|e| e.label()).unwrap_or_else(|| "다른 AI".into());
+    let mut out = about(app, &p, &who, &got);
+    if let Some(b) = before {
+        out += &format!("\n\n(앞서 {b} 이(가) 검토하다가 멈췄다. 처음부터 다시 본다.)");
+    }
+    out
+}
+
+/// 무엇을 부탁받아 어떤 결과(got)가 나왔는지. p 는 부탁받은 일, who 는 한 AI.
+pub fn about(app: &A, p: &Row, who: &str, got: &str) -> String {
     let entry = p.oi("entry_id").and_then(|e| app.store.entry(e));
     let source = prompt::source(p.s("raw"), entry.as_ref());
     let details = p.os("body").unwrap_or(&source);
@@ -19,26 +39,17 @@ pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
         "[검토 맡은 일] {}\n다른 AI({who})가 아래 부탁을 처리했다. 그 결과를 검토한다.\n\n[사용자가 쓴 원문]\n{source}\n\n[자세한 지시]\n{details}",
         p.s("title")
     );
-    if kids.len() > 1 {
-        out += "\n\n[이 일은 미션으로 나눠 처리했다]\n";
-        out += &kids.iter().map(missions::result_line).collect::<Vec<_>>().join("\n");
-    }
-    out += &format!("\n\n[검토할 결과]\n요약: {}\n파일: {}", last.s("summary"), last.os("path").unwrap_or("없음"));
-    if last.b("path") {
-        out += "\n(결과 파일을 직접 읽고 본다.)";
-    } else if let Some(t) = last.os("result_text") {
-        let skip = t.chars().count().saturating_sub(4000);
-        out += &format!("\n\n[결과 글의 끝부분]\n{}", t.chars().skip(skip).collect::<String>());
-    }
+    out += &trial::criteria(&app.store, p);
+    out += got;
     if let Some(att) = entry.as_ref().and_then(|e| att_block(e.s("text"))) {
         out += &format!("\n\n[첨부]\n{att}");
     }
-    out += &site::review_note(j);
-    out += &threads::ahead::review_note(&app.store, j);
-    if let Some(b) = before {
-        out += &format!("\n\n(앞서 {b} 이(가) 검토하다가 멈췄다. 처음부터 다시 본다.)");
-    }
-    out
+    out + &site::review_note(p) + &threads::ahead::review_note(&app.store, p)
+}
+
+/// 글의 끝 n 자.
+pub fn end_of(text: &str, n: usize) -> String {
+    text.chars().skip(text.chars().count().saturating_sub(n)).collect()
 }
 
 /// 판정: (통과인가, 고칠 것). 판정 줄이 없으면 None.

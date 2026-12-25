@@ -7,6 +7,7 @@ use super::link::Maker;
 use super::rpc::{In, Rpc};
 use super::*;
 use crate::conf;
+use crate::hands::{self, Hand};
 use crate::permissions::{self, Call};
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -51,6 +52,8 @@ const VIA_KEY: &str = "PLOP_VIA_KEY";
 const BRIEF: Duration = Duration::from_secs(10);
 const PATIENT: Duration = Duration::from_secs(180);
 /// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 화면을 누르거나 창을 띄울 수 있다.
+/// ChatGPT 앱이 Codex 설정에 달아 둔 서버. 브라우저를 직접 다뤄 위의 것과 같은 까닭으로 끈다. 없는 사람의 설정이 깨지지 않게 돌릴 것도 적는다.
+const NO_REPL: &str = "mcp_servers.node_repl={command=\"false\",enabled=false}";
 const OFF: [&str; 6] = ["features.chronicle", "features.computer_use", "features.browser_use", "features.in_app_browser", "features.plugins", "features.apps"];
 
 /// 공식 설치 스크립트가 두는 자리.
@@ -99,15 +102,21 @@ impl Codex {
         find::program(&LOOK, st(&self.conf["bin"]))
     }
 
-    fn command(&self, p: &Program) -> std::process::Command {
+    /// Codex 의 설정과 꾸러미가 있는 폴더.
+    fn home(&self) -> PathBuf {
+        set::profile_dir(&self.conf).or(std::env::var_os("CODEX_HOME").map(PathBuf::from)).unwrap_or_else(|| conf::home().join(".codex"))
+    }
+
+    fn command(&self, p: &Program, hand: Option<Hand>) -> std::process::Command {
         let mut c = p.command();
         c.args(set::extra_args(&self.conf)).arg("app-server");
+        let hand = hands::codex(hand, &self.home()).unwrap_or_default();
         if self.conf["lean"] != false {
-            for key in OFF {
-                c.args(["-c", &format!("{key}=false")]);
-            }
-            c.args(["-c", "notify=[]"]);
+            let off = OFF.iter().filter(|k| !hand.iter().any(|h| h.starts_with(*k)));
+            c.args(off.flat_map(|k| ["-c".into(), format!("{k}=false")]));
+            c.args(["-c", "notify=[]", "-c", NO_REPL]);
         }
+        c.args(hand.iter().flat_map(|h| ["-c", h]));
         if !truthy(&self.conf["use_api_key"]) {
             c.env_remove("OPENAI_API_KEY");
         }
@@ -129,7 +138,7 @@ impl Codex {
 
     /// 하나만 묻고 닫는다.
     fn query(&self, asks: &[(&str, Value)]) -> Option<Vec<Value>> {
-        let mut rpc = self.open(self.command(&self.program()?).current_dir(conf::home()), &Stop::default()).ok()?;
+        let mut rpc = self.open(self.command(&self.program()?, None).current_dir(conf::home()), &Stop::default()).ok()?;
         let got = asks.iter().map(|(m, p)| rpc.call(m, p.clone(), Duration::from_secs(20)).unwrap_or_default()).collect();
         rpc.close();
         Some(got)
@@ -159,8 +168,7 @@ impl Codex {
         if let Some(m) = set {
             return Some(m.into());
         }
-        let home = set::profile_dir(&self.conf).or(std::env::var_os("CODEX_HOME").map(PathBuf::from)).unwrap_or_else(|| conf::home().join(".codex"));
-        let text = std::fs::read_to_string(home.join("config.toml")).ok()?;
+        let text = std::fs::read_to_string(self.home().join("config.toml")).ok()?;
         let line = text.lines().take_while(|l| !l.starts_with('[')).find_map(|l| l.trim().strip_prefix("model")?.trim_start().strip_prefix('='))?;
         let written = line.trim().trim_matches('"').to_string();
         let can = self.list();
@@ -171,7 +179,7 @@ impl Codex {
     fn thread(&self, req: &Req) -> (&'static str, Value) {
         let (sandbox, ask) = match req.tools {
             // Codex 의 울타리도 샌드박스라 일 샌드박스 안에서는 겹쳐 걸 수 없다. 쓸 자리는 바깥 상자가 막는다
-            Tools::All if cage::on() => ("danger-full-access", "untrusted"),
+            Tools::All if cage::on() || req.only.is_some() => ("danger-full-access", "untrusted"),
             // 안전한 읽기 말고는 하나씩 plop 에 묻는다: 작업 폴더 안의 지우기도 plop 의 규칙을 거치게
             Tools::All => ("workspace-write", "untrusted"),
             // 윈도우의 Codex 는 따로 세운 울타리가 없으면 읽는 명령까지 묻지도 않고 막는다. 묻게 하고 읽는 것만 들인다(permit)
@@ -379,10 +387,10 @@ impl Engine for Codex {
         let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Codex 를 찾지 못했어요.")) };
         let started = Instant::now();
         let _ = std::fs::create_dir_all(&req.cwd);
-        let mut cmd = self.command(&p);
+        let mut cmd = self.command(&p, req.hand);
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
         if req.tools == Tools::All {
-            cmd = cage::wrap(cmd, &req.cwd);
+            cmd = cage::wrap(cmd, req, &req.cwd);
         }
         let mut read = Reader::new(req);
         let end = match self.open(&mut cmd, stop) {

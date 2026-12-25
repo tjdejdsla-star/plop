@@ -102,12 +102,13 @@ pub fn odd_reader(p: &Prog) -> bool {
 
 /// 표준 입력으로 받은 글을 코드로 돌리는가: … | bash, python < a.txt. 돌릴 파일도 코드도 적지 않은 껍질이다.
 pub fn runs_input(p: &Prog, fed: bool) -> bool {
-    let shell = has(SHELLS, &p.name) || matches!(p.name.as_str(), "powershell" | "pwsh" | "cmd");
+    let slashed = matches!(p.name.as_str(), "powershell" | "pwsh" | "cmd"); // 스위치를 / 로도 적는다
+    let shell = has(SHELLS, &p.name) || slashed;
     let coder = has(CODERS, &p.name) && p.name != "osascript";
     if !(shell || coder && !fed) || reads(p) {
         return false; // 이어 적은 글(<<)을 받는 코드는 글이 보이므로 따로 가린다
     }
-    let bare = p.args.iter().all(|a| a.starts_with('-') || a.starts_with('/') && shell);
+    let bare = p.args.iter().all(|a| a.starts_with('-') || a.starts_with('/') && slashed);
     bare && !p.args.iter().any(|a| inline_flag(a) && a != "-" || a == "-m" || a.starts_with("--eval"))
 }
 

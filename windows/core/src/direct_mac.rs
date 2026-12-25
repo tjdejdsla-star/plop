@@ -13,6 +13,11 @@ fn control() -> (&'static str, bool) {
     }
 }
 
+/// 이 macOS 가 앱 제어 권한을 부르는 이름.
+pub fn control_name() -> &'static str {
+    control().0
+}
+
 /// 자동화는 앱마다 따로라 쓸 때 macOS 가 묻는다. 여기서는 모른다고 비워 둔다.
 pub fn status() -> Value {
     let (name, quick) = control();

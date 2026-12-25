@@ -2,9 +2,11 @@
 use super::choose::Choice;
 use super::desk::desk;
 use super::prompt::{self, Setup};
-use super::{folders, handoff, quick, steps};
+use super::{folders, handoff, quick, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
+use crate::hands::{self, Hand};
+use crate::permissions::caged;
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
@@ -40,6 +42,8 @@ pub struct Took {
     /// 소식이 없어 끊었으면 기다린 분
     pub silent: Option<i64>,
     pub limit: Duration,
+    /// 요약 끝에 붙일 말(직접 돌려 본 검토의 판정)
+    pub stamp: &'static str,
     /// 도는 동안 마지막에 한 말
     said: String,
 }
@@ -66,12 +70,20 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         json!({"status": "running", "step": 2, "plan": plan, "started": began, "error": null, "engine": c.pick.engine, "model": or_null(&c.pick.model)}),
     );
     // 자리부터 낸다: 지시문에 그 자리가 적힌다
-    let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
-    let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), engine: &c.pick.engine, label: &c.pick.label, model: &c.pick.model };
+    let seat = trial::seat(app, j, c);
+    let cwd = match &seat {
+        Some(at) => at.clone(),
+        None if j.s("kind") == "review" => conf::work_dir(),
+        None => site::enter(app, j, folders::home_of(app, j)),
+    };
+    let was = before.map(|b| b.label.as_str());
+    let setup = Setup { resume, fresh, active, before: was, engine: &c.pick.engine, label: &c.pick.label, model: &c.pick.model, trial: seat.as_deref() };
     let mut texts = prompt::build(app, j, &setup);
     let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
     texts.prompt += &told;
-    let call = Call { app, j, c, system: texts.system, cwd, gear, more, limit: time_limit(j), began };
+    let hand = seat.is_none().then(|| hands::of(app, j, c.engine.kind())).flatten();
+    texts.system += &hands::note(app, j, hand);
+    let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -84,6 +96,7 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         }
     }
     call.ask_to_finish(&mut took);
+    trial::pass(&call, &mut took);
     took
 }
 
@@ -107,20 +120,23 @@ fn time_limit(j: &Row) -> Duration {
     Duration::from_secs_f64(if sec > 0.0 { sec } else { 10800.0 })
 }
 
-struct Call<'a> {
-    app: &'a A,
-    j: &'a Row,
-    c: &'a Choice,
+pub struct Call<'a> {
+    pub app: &'a A,
+    pub j: &'a Row,
+    pub c: &'a Choice,
     system: String,
-    cwd: PathBuf,
+    pub cwd: PathBuf,
+    /// 직접 돌려 보는 검토가 쓸 수 있는 자리
+    only: Option<Vec<PathBuf>>,
     gear: extend::Gear,
+    hand: Option<Hand>,
     more: bool,
     limit: Duration,
     began: f64,
 }
 
 impl Call<'_> {
-    fn go(&self, prompt: String, session: Option<String>, kind: &str) -> Took {
+    pub fn go(&self, prompt: String, session: Option<String>, kind: &str) -> Took {
         let (app, j, c) = (self.app, self.j, self.c);
         let jid = j.i("id");
         let review = j.s("kind") == "review";
@@ -134,19 +150,23 @@ impl Call<'_> {
             // 이 일이 AI 를 부른 적이 없는데 이을 대화가 있으면 밖에서 가져온 것이다. 그 대화에는 아무것도 더하지 않는다
             fork: session.is_some() && app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [jid]) == 0,
             resume: session,
-            tools: if review { Tools::Read } else { Tools::All },
+            tools: if review && self.only.is_none() { Tools::Read } else { Tools::All },
+            only: self.only.clone(),
             limit: self.limit,
             job: Some(jid),
-            env: if review { vec![] } else { [crate::project::env(app, j), crate::keybox::env(app, jid), crate::ports::env(jid)].concat() },
+            env: self.env(),
             stream: review || quick,
             light: quick,
             gear: self.gear.clone(),
+            hand: self.hand,
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
         let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
         output::begin(app, jid, &c.pick.label);
+        let inside = self.only.as_ref().map(|_| caged::enter(app, jid));
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
+        drop(inside);
         output::end(app, jid, &out);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
         let silent = desk(app).at(jid, |s| s.silent).flatten();
@@ -156,7 +176,19 @@ impl Call<'_> {
         let out = out.check(c.engine.as_ref());
         let silent = silent.filter(|_| !out.is_cut());
         self.record(kind, started, &out, ear.gemini);
-        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, said: ear.said }
+        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, stamp: "", said: ear.said }
+    }
+
+    /// 검토에는 열쇠를 주지 않는다. 읽기만 하는 검토에는 아무것도 주지 않는다.
+    fn env(&self) -> Vec<(String, String)> {
+        let (app, j) = (self.app, self.j);
+        match (j.s("kind") == "review", &self.only) {
+            (false, _) => {
+                [crate::project::env(app, j), crate::keybox::env(app, j.i("id")), crate::ports::env(j.i("id")), crate::toolkit::env(j.i("id"))].concat()
+            }
+            (true, Some(_)) => trial::env(app, j),
+            (true, None) => vec![],
+        }
     }
 
     /// 소식 없이 기다려 줄 시간(초): 도구가 도는 동안과 아닌 동안.

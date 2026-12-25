@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+/// 그 도구들이 이 컴퓨터에 있는가.
+pub const HERE: bool = cfg!(target_os = "macos");
+
 fn run(program: &str, args: &[&OsStr], secs: u64) -> Option<String> {
     let mut cmd = Command::new(Path::new(program).is_file().then_some(program)?);
     let o = proc::output(cmd.args(args).env("LC_ALL", "en_US.UTF-8"), None, Duration::from_secs(secs)).ok()?;
@@ -19,16 +22,38 @@ fn made(at: &Path) -> bool {
 
 /// 사진(HEIC, TIFF, PSD, RAW …)을 긴 변이 side 안인 JPEG 로.
 pub fn jpeg(from: &Path, to: &Path, side: u32) -> bool {
-    let side = side.to_string();
+    const SIPS: &str = "/usr/bin/sips";
+    // 줄이라는 말(-Z)은 작은 사진을 키우기도 해서, 클 때만 한다
+    let long = run(SIPS, &["-g".as_ref(), "pixelWidth".as_ref(), "-g".as_ref(), "pixelHeight".as_ref(), from.as_ref()], 20);
+    let long = long.unwrap_or_default().lines().filter_map(|l| l.rsplit_once(": ")?.1.trim().parse::<u32>().ok()).max().unwrap_or(0);
+    let side = side.min(long.max(1)).to_string();
     let how = ["-s", "format", "jpeg", "-s", "formatOptions", "88", "-Z", &side].map(OsStr::new);
-    run("/usr/bin/sips", &[&how[..], &[from.as_ref(), "--out".as_ref(), to.as_ref()]].concat(), 60);
+    run(SIPS, &[&how[..], &[from.as_ref(), "--out".as_ref(), to.as_ref()]].concat(), 60);
+    made(to)
+}
+
+fn sound(how: [&str; 4], from: &Path, to: &Path) -> bool {
+    run("/usr/bin/afconvert", &[&how.map(OsStr::new)[..], &[from.as_ref(), to.as_ref()]].concat(), 120);
     made(to)
 }
 
 /// 소리(FLAC, AIFF, AMR …)를 어디서나 들을 수 있는 m4a 로.
 pub fn m4a(from: &Path, to: &Path) -> bool {
-    let how = ["-f", "m4af", "-d", "aac"].map(OsStr::new);
-    run("/usr/bin/afconvert", &[&how[..], &[from.as_ref(), to.as_ref()]].concat(), 120);
+    sound(["-f", "m4af", "-d", "aac"], from, to)
+}
+
+/// 짧은 소리를 그대로 담은 WAV 로. 어느 브라우저나 튼다.
+pub fn wav(from: &Path, to: &Path) -> bool {
+    sound(["-f", "WAVE", "-d", "LEI16"], from, to)
+}
+
+/// 영상을 작게 담은 MP4 로. goal 바이트 안에 들 때까지 크기를 한 단계씩 줄인다.
+pub fn light(from: &Path, to: &Path, goal: u64) -> bool {
+    ["Preset1280x720", "Preset960x540", "PresetMediumQuality"].iter().any(|size| {
+        let how = ["--replace", "--preset", size, "--source"].map(OsStr::new);
+        run("/usr/bin/avconvert", &[&how[..], &[from.as_ref(), "--output".as_ref(), to.as_ref()]].concat(), 600);
+        !made(to) || to.metadata().is_ok_and(|m| m.len() <= goal)
+    });
     made(to)
 }
 

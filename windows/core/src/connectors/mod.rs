@@ -18,7 +18,7 @@ use crate::prelude::*;
 
 pub use ask::{ask, list, seats, Ask, Miss, ALL_CALENDARS, ERROR_NOTE};
 pub use known::{holders, listed, met, others, paused, used};
-pub use open::{clock, first, for_talk, job_note, Link};
+pub use open::{clock, first, for_talk, job_note, own, Link};
 
 /// 이만큼 지난 앎은 오래됐다고 알린다
 const OLD: f64 = 7.0 * 86400.0;

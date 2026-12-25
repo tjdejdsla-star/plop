@@ -1,6 +1,10 @@
 //! Gemini(Antigravity CLI `agy`, Google 계정 로그인). server/engines/agy.py 의 자리.
 //! 대화와 나누기는 켜 둔 자리(warm.rs)나 `--print` 로 묻고, 맡긴 일과 명령줄에 실을 수 없는 글은 `agy acp` 로 돌린다(acp.rs).
+//! 대화에서 부탁한 그림도 그린다(draw).
 //! 지시문을 따로 주는 옵션이 없어 글 앞에 붙인다. 대화에 남으므로 이어 말할 때는 다시 붙이지 않는다.
+mod draw;
+
+use super::cage;
 use super::cli::{Ended, Next};
 use super::find::{self, Look, Program};
 use super::link::Maker;
@@ -49,6 +53,9 @@ const SUMS: [&str; 3] = ["input_tokens", "output_tokens", "cache_read"];
 /// 대화와 글로만 답하는 일은 짧은 우리 에이전트로 부른다. 도구 이름은 agy 가 아는 것이어야 한다. 모르는 이름이 하나라도 있으면 시작하지 못한다.
 const TEXT: (&str, &str) = ("plop-text", "");
 const READ: (&str, &str) = ("plop-read", "view_file, search_web");
+const DRAW: (&str, &str) = ("plop-draw", "generate_image");
+const ANSWER: &str = "너는 plop 이 부르는 AI 다. 글 앞에 [지시문]이 있으면 처음부터 끝까지 그대로 따른다.";
+const PAINT: &str = "받은 글대로 generate_image 를 한 번만 불러 그림을 한 장 만든다. 실패해도 다시 부르지 않는다. 끝나면 \"끝\" 한 글자만 쓴다.";
 /// 우리 에이전트를 모르는 agy 면 이만큼 보통의 길로만 간다.
 const NO_AGENT: Duration = Duration::from_secs(6 * 3600);
 /// 우리 에이전트를 몰랐던 때(AI 의 이름으로).
@@ -58,11 +65,10 @@ static AGENT_OFF: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mute
 fn agents() -> std::io::Result<PathBuf> {
     let root = conf::data().join("run").join("agy");
     let whole = if cfg!(windows) { "드라이브 이름부터 적은" } else { "/ 로 시작하는" };
-    for (name, tools) in [TEXT, READ] {
-        let more = if tools.is_empty() { String::new() } else { format!(" 파일을 읽을 때는 늘 {whole} 전체 경로를 쓴다.") };
+    let read = format!("{ANSWER} 파일을 읽을 때는 늘 {whole} 전체 경로를 쓴다.");
+    for ((name, tools), body) in [(TEXT, ANSWER), (READ, &read), (DRAW, PAINT)] {
         let text = format!(
-            "---\nname: {name}\ndescription: plop 이 묻는 글에 답하기\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: [{tools}]\n---\n\
-             너는 plop 이 부르는 AI 다. 글 앞에 [지시문]이 있으면 처음부터 끝까지 그대로 따른다.{more}\n"
+            "---\nname: {name}\ndescription: plop 이 묻는 글에 답하기\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: [{tools}]\n---\n{body}\n"
         );
         let path = root.join(".agents").join("agents").join(format!("{name}.md"));
         if std::fs::read_to_string(&path).is_ok_and(|was| was == text) {
@@ -129,11 +135,21 @@ impl Agy {
     /// 이 물음을 우리 에이전트로 부르는 옵션. 바깥 연결이나 명령 실행이 필요한 일이면 None.
     fn agent(&self, req: &Req) -> Option<[String; 4]> {
         let plain = req.role != Role::Work && req.tools != Tools::All && req.allow.is_empty();
-        if !plain || self.conf["agent"] == false || AGENT_OFF.lock().get(&self.name).is_some_and(|t| t.elapsed() < NO_AGENT) {
-            return None;
-        }
-        let dir = agents().ok()?.to_string_lossy().into_owned();
-        Some(["--agent".into(), if req.tools == Tools::Read { READ.0 } else { TEXT.0 }.into(), "--add-dir".into(), dir])
+        plain.then(|| self.seat_of(if req.tools == Tools::Read { READ } else { TEXT })).flatten()
+    }
+
+    fn seat_of(&self, (name, _): (&str, &str)) -> Option<[String; 4]> {
+        let dir = self.has_agent().then(agents)?.ok()?;
+        Some(["--agent".into(), name.into(), "--add-dir".into(), dir.to_string_lossy().into_owned()])
+    }
+
+    /// 우리 에이전트로 부를 수 있나.
+    fn has_agent(&self) -> bool {
+        self.conf["agent"] != false && AGENT_OFF.lock().get(&self.name).is_none_or(|t| t.elapsed() >= NO_AGENT)
+    }
+
+    fn agent_off(&self) {
+        AGENT_OFF.lock().insert(self.name.clone(), Instant::now());
     }
 
     /// 묻는 글과 그 길에 맞는 옵션들.
@@ -203,7 +219,10 @@ impl Agy {
 
     fn acp(&self, app: &A, p: &Program, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let mut cmd = self.command(p);
-        cmd.arg("acp");
+        cmd.arg("acp").current_dir(&req.cwd);
+        if req.only.is_some() {
+            cmd = cage::wrap(cmd, req, &req.cwd);
+        }
         acp::run(acp::Way { who: "Gemini".into(), cmd, model: self.chosen(req) }, app, req, on, stop)
     }
 }
@@ -378,8 +397,16 @@ impl Engine for Agy {
         if agent.is_none() || !unknown_agent(&out) {
             return out;
         }
-        AGENT_OFF.lock().insert(self.name.clone(), Instant::now());
+        self.agent_off();
         self.print(app, &p, req, None, on, stop)
+    }
+
+    fn draws(&self) -> bool {
+        self.may_draw()
+    }
+
+    fn draw(&self, look: &str, model: &str, limit: Duration, stop: &Stop) -> Result<PathBuf, String> {
+        self.paint(look, model, limit, stop)
     }
 
     fn ready(&self, app: &A, req: &Req) {

@@ -136,8 +136,9 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
     if near.is_none() && (coded_kills || any(res, drops)) {
         return Some(Found::bare(Kind::Delete));
     }
-    let (data, code) = g.plop_text(l.text);
-    let writes = near.is_none() || coded(res) && WRITE_CODE.is_match(l.text);
+    let written = coded(res) && WRITE_CODE.is_match(l.text);
+    let (data, code) = if written { g.plop_text(l.text) } else { g.plop_text(&g.without_lent(l.text)) };
+    let writes = near.is_none() || written;
     let (mut data, mut code) = (data && !l.ro && writes, code && !l.ro);
     for p in &l.touch.paths {
         let (a, b) = g.plop(p);
@@ -282,14 +283,25 @@ fn blocked_touch(g: &Ground, l: &Line) -> bool {
 
 /// plop 폴더 안으로 들어가서(cd) 무언가를 바꾸는 프로그램을 돌리거나, 인자로 그 자리를 주는가. (자료, 코드)
 fn inside_plop(d: &Desk, res: &Scan) -> (bool, bool) {
-    let mut walk = Walk::new(d.g, res, d.cwd);
     let (mut data, mut code) = (false, false);
-    let mut note = |s: &Spot| {
+    reach(d, res, |p, s| {
         let (a, b) = d.g.plop(s);
-        data |= a;
+        data |= a && !(runs(p) && d.g.lends(s));
         code |= b;
-    };
+    });
+    (data, code)
+}
+
+/// 파일을 받아 돌리는 프로그램인가(python, bash, osascript …).
+fn runs(p: &Prog) -> bool {
+    [progs::CODERS, progs::SHELLS, progs::HOSTS].iter().any(|list| has(*list, &p.name))
+}
+
+/// 무언가를 바꾸는 프로그램이 도는 폴더와, 인자로 받은 자리들.
+fn reach(d: &Desk, res: &Scan, mut each: impl FnMut(&Prog, &Spot)) {
+    let mut walk = Walk::new(d.g, res, d.cwd);
     for p in &res.progs {
+        let mut note = |s: &Spot| each(p, s);
         walk.go(p);
         if has(progs::QUIET, &p.name) || progs::reads(p) {
             continue;
@@ -304,7 +316,6 @@ fn inside_plop(d: &Desk, res: &Scan) -> (bool, bool) {
             args.iter().for_each(|a| walk.spots(&format!("{dir}/{a}"), p.deep).iter().flatten().for_each(&mut note));
         }
     }
-    (data, code)
 }
 
 /// 무언가를 바꾸는 프로그램의 인자에 시스템 자리가 보이는가(sed -i ~/.bashrc 같은 것).
@@ -408,9 +419,32 @@ fn inward(l: &Line) -> Option<Found> {
     (installs || PIPE_RUN.is_match(l.text)).then(|| Found::tagged(Kind::Install, super::memory::install_sigs(l.text).unwrap_or_default()))
 }
 
+/// 새 앱 만들기 도구로 바깥에 내놓는가. 주소로 올리면 누구나 보게 되고, 저장소와 TestFlight 는 이 사용자만 본다.
+fn puts_out(p: &Prog, near: bool) -> bool {
+    let words: Vec<&str> = [p.head.as_str()].into_iter().chain(plain(&p.args)).collect();
+    let verb = words.iter().position(|w| w.ends_with("newapp.sh")).and_then(|i| words.get(i + 1));
+    verb.is_some_and(|v| match *v {
+        "publish" | "unpublish" => true,
+        "repo" | "testflight" => !near,
+        v => v.starts_with(['$', '`']),
+    })
+}
+
+/// 두면 곧바로 누구나 보는 폴더를 바꾸는가.
+fn opens(d: &Desk, l: &Line) -> bool {
+    let mut hit = l.touch.paths.iter().any(|p| d.g.opens(p));
+    if !hit && !l.ro && !d.g.open.is_empty() {
+        reach(d, l.res, |_, s| hit |= d.g.opens(s));
+    }
+    hit
+}
+
 /// 바깥으로 나가는 것, 화면, 웹.
 fn outward(d: &Desk, l: &Line) -> Option<Found> {
     let res = l.res;
+    if opens(d, l) || any(res, |p| puts_out(p, d.close.is_some())) {
+        return Some(Found::bare(Kind::Send));
+    }
     let (hosts, sends) = (hosts(res), web_sends(res));
     let local = local(&hosts);
     // gh api 는 바꾸는 방법이나 보낼 칸을 적지 않으면 읽기다

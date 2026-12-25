@@ -6,6 +6,7 @@ use super::link::Maker;
 use super::spent::only_this_time;
 use super::warm::{self, Hear, Way};
 use super::*;
+use crate::hands::Hand;
 use crate::os::proc;
 use crate::{conf, connectors, permissions};
 use regex::Regex;
@@ -214,7 +215,9 @@ impl Claude {
                     add(&["--mcp-config", &cfg, "--permission-prompt-tool", &format!("mcp__{GATE}__approve")]);
                 }
                 req.gear.packs.iter().for_each(|d| add(&["--plugin-dir", &d.to_string_lossy()]));
-                if req.light || !needs_connectors(req) {
+                if req.hand == Some(Hand::Chrome) {
+                    add(&["--chrome"]); // 아래 옵션과 함께 주면 확장의 도구도 빠진다
+                } else if req.light || !needs_connectors(req) {
                     add(&["--strict-mcp-config"]);
                 }
             }
@@ -261,7 +264,7 @@ impl Claude {
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
         match req.tools {
-            Tools::All => cage::wrap(c, &req.cwd),
+            Tools::All => cage::wrap(c, req, &req.cwd),
             _ => c,
         }
     }
@@ -401,6 +404,15 @@ mod tests {
         assert!(!said.iter().any(|a| a == "--add-dir" || a.contains("WebFetch")));
         // 사람이 보고 있는 대화는 인터넷도 함께 볼 수 있다
         assert!(has(&args(&Req { tools: Tools::Read, allow, stream: true, ..Req::new(Role::Talk, "메일") }), "--tools", READ_TOOLS));
+    }
+
+    #[test]
+    fn the_signed_in_chrome_comes_only_with_its_hand() {
+        let job = |hand| args(&Req { tools: Tools::All, hand, ..Req::new(Role::Work, "크롬에서 신청해 줘") });
+        let (with, without) = (job(Some(Hand::Chrome)), job(None));
+        let has = |l: &[String], x: &str| l.iter().any(|a| a == x);
+        assert!(has(&with, "--chrome") && !has(&with, "--strict-mcp-config"));
+        assert!(!has(&without, "--chrome") && has(&without, "--strict-mcp-config"));
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// 통째로 옮기는 폴더와 화면의 말
 const FOLDERS: [(&str, &str); 5] =
     [("memory", "기억 파일"), ("addons", "내 기능의 파일"), ("daily", "하루 정리"), ("prompts", "내가 고친 지시문"), ("locales", "내가 더한 말")];
-const ALONE: [&str; 3] = ["i18n.json", "project_rules.json", "auto-allow.txt"];
+const ALONE: [&str; 4] = ["i18n.json", "project_rules.json", "auto-allow.txt", "newapp.env"];
 /// 새 plop 이 아는 자리의 상태(site/rec.rs). 다른 낱말이 하나라도 있으면 기록이 통째로 읽히지 않는다
 const PLACES: [&str; 7] = ["open", "held", "merged", "empty", "dropped", "undone", "left"];
 const DEEP: usize = 8;

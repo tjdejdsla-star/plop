@@ -1,6 +1,8 @@
 //! 받은 사진·소리·영상·문서를 작업실/첨부/날짜/ 에 두고 [첨부] 글로 만든다(server/server.py save_files). 다시 보여 주는 주소도 여기.
 use crate::http::FileReply;
 use crate::prelude::*;
+use crate::result::files::Found;
+use crate::result::light;
 use crate::taken::{self, clean, docs, ext_of, up};
 use base64::Engine;
 use regex::Regex;
@@ -66,7 +68,7 @@ fn kind_of(typ: &str, name: &str) -> (Kind, String) {
     let typ = typ.split(';').next().unwrap_or("").trim().to_lowercase();
     let ext = ext_of(name, "");
     let known = if LOOSE.contains(&typ.as_str()) {
-        TYPES.iter().find(|(_, k, e)| *k == Kind::Paper && *e == ext)
+        TYPES.iter().find(|(_, k, e)| matches!(k, Kind::Paper | Kind::Video) && *e == ext)
     } else {
         TYPES.iter().find(|(t, k, e)| *t == typ && (*k != Kind::Paper || ext.is_empty() || *e == ext))
     };
@@ -194,6 +196,8 @@ pub(super) fn show(_: &A, rq: &Rq) -> Res {
         ext => (format!("image/{ext}"), Some("private, max-age=86400")),
     };
     let headers = cache.map(|c| ("cache-control", c.to_string())).into_iter().collect();
+    let film = Found { path, kind: if ctype.starts_with("video") { "video" } else { "image" }, ctype: "video/mp4" };
+    let (path, ctype) = light::of(rq, &film).map_or((film.path, ctype), |l| (l.path, l.ctype.into()));
     Ok(Reply::File(FileReply { path, ctype, headers }))
 }
 

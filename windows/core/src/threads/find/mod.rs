@@ -6,8 +6,9 @@ mod past;
 mod query;
 pub mod recent;
 
-use crate::http::FileReply;
 use crate::prelude::*;
+use crate::result::files::{kind_of, send, Found};
+use crate::result::{hwp, thumbs, viewable};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, KeyInit, Mac};
@@ -104,61 +105,35 @@ fn resolve(ticket: &str) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8(raw).ok()?)).filter(|p| p.is_file() && allowed(p))
 }
 
-/// 그대로 보일 수 있는 것의 형식. 웹 문서와 svg 는 글로 보인다.
-fn inline(ext: &str) -> Option<&'static str> {
-    Some(match ext {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "avif" => "image/avif",
-        "pdf" => "application/pdf",
-        "mp4" | "m4v" => "video/mp4",
-        "mov" => "video/quicktime",
-        "webm" => "video/webm",
-        "mp3" => "audio/mpeg",
-        "m4a" => "audio/mp4",
-        "wav" => "audio/wav",
-        "aac" => "audio/aac",
-        "ogg" | "oga" => "audio/ogg",
-        "opus" => "audio/opus",
-        "flac" => "audio/flac",
-        "md" | "txt" | "csv" | "json" | "html" | "htm" | "svg" => "text/plain; charset=utf-8",
-        _ => return None,
-    })
+/// 화면에 준 주소(/found/표)가 가리키는 파일.
+pub fn behind(url: &str) -> Option<PathBuf> {
+    resolve(url.strip_prefix("/found/")?)
 }
 
-fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
-    let Some(p) = resolve(rq.s(0)) else { return bad(404, "그 파일은 이제 열 수 없어요.") };
-    let ext = ext(&p);
-    let most = if ["mp4", "mov", "m4v", "webm"].contains(&ext.as_str()) { 100 * MB } else { 50 * MB };
-    if p.metadata().map_or(0, |m| m.len()) > most {
+fn found(rq: &Rq) -> Result<Found, Bad> {
+    let Some(path) = resolve(rq.s(0)) else { return bad(404, "그 파일은 이제 열 수 없어요.") };
+    let (kind, ctype) = kind_of(&path).unwrap_or(match ext(&path).as_str() {
+        "heic" => ("image", "image/heic"),
+        "tif" | "tiff" => ("image", "image/tiff"),
+        _ => ("file", "application/octet-stream"),
+    });
+    let most = if kind == "video" { 100 * MB } else { 50 * MB };
+    if path.metadata().map_or(0, |m| m.len()) > most {
         return bad(413, pc!("파일이 커서 여기서는 열 수 없어요. PC 에서 열어 주세요."));
     }
-    Ok((p, ext))
+    Ok(Found { path, kind, ctype })
 }
 
 fn r_found(_: &A, rq: &Rq) -> Res {
-    let (path, ext) = found(rq)?;
-    if let Some(seen) = crate::result::hwp::asked(rq, &path) {
-        return seen;
-    }
-    let mut reply = FileReply { ctype: inline(&ext).unwrap_or("application/octet-stream").into(), ..Default::default() };
-    reply.headers.push(("x-content-type-options", "nosniff".into()));
-    if inline(&ext).is_none() {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        reply.headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", url_part(&name))));
-    }
-    reply.path = path;
-    Ok(Reply::File(reply))
+    let f = found(rq)?;
+    hwp::asked(rq, &f.path).unwrap_or_else(|| send(&viewable::of(rq, f), rq.q_on("download")))
 }
 
-/// 작은 그림. 그림 파일은 그대로 주고 나머지는 화면이 종류 아이콘을 보인다.
 fn r_thumb(_: &A, rq: &Rq) -> Res {
-    let (path, ext) = found(rq)?;
-    match inline(&ext).filter(|c| c.starts_with("image/")) {
-        Some(ctype) => Ok(Reply::File(FileReply { path, ctype: ctype.into(), ..Default::default() })),
+    let f = found(rq)?;
+    let key = format!("f{}", &sha256_hex(f.path.to_string_lossy().as_bytes())[..16]);
+    match thumbs::of(&key, &f) {
+        Some(path) => send(&Found { path, kind: "image", ctype: "image/jpeg" }, false),
         None => bad(404, "미리 볼 수 없는 파일이에요."),
     }
 }

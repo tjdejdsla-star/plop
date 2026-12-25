@@ -6,7 +6,7 @@
 //!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
 use super::files::{self, Found};
 use super::words::{Level, LEVELS};
-use super::{blocks, changes, hwp, page, shots, show, thumbs};
+use super::{blocks, changes, hwp, page, shots, show, thumbs, viewable};
 use crate::app::A;
 use crate::conf;
 use crate::http::*;
@@ -36,11 +36,11 @@ pub fn routes(r: &mut Router) {
     r.get("/done/{n}/shots", sheet);
     r.get("/done/{n}/shot/{s}", shot);
     r.get("/done/{n}/doc", |app, rq| Src::main(app, rq)?.doc(rq));
-    r.get("/done/{n}/doc/img/{n}", |app, rq| Src::main(app, rq)?.doc_image(rq.n(1)));
+    r.get("/done/{n}/doc/img/{n}", |app, rq| Src::main(app, rq)?.doc_image(rq, 1));
     r.get("/done/{n}/show/{n}", |app, rq| Src::extra(app, rq)?.open(rq));
     r.get("/done/{n}/show/{n}/thumb", |app, rq| Src::extra(app, rq)?.thumb());
     r.get("/done/{n}/show/{n}/doc", |app, rq| Src::extra(app, rq)?.doc(rq));
-    r.get("/done/{n}/show/{n}/img/{n}", |app, rq| Src::extra(app, rq)?.doc_image(rq.n(2)));
+    r.get("/done/{n}/show/{n}/img/{n}", |app, rq| Src::extra(app, rq)?.doc_image(rq, 2));
     r.get("/report/level", |_, _| Ok(level().into()));
     r.post("/report/level", set_level);
 }
@@ -51,7 +51,7 @@ fn job(app: &A, rq: &Rq) -> Result<Row, Bad> {
 
 fn file(app: &A, rq: &Rq) -> Res {
     match files::look(job(app, rq)?.s("path")) {
-        Some(f) => hwp::asked(rq, &f.path).unwrap_or_else(|| files::send(&f, rq.q_on("download"))),
+        Some(f) => hwp::asked(rq, &f.path).unwrap_or_else(|| files::send(&viewable::of(rq, f), rq.q_on("download"))),
         None => bad(404, "보여 줄 수 있는 결과 파일이 없어요."),
     }
 }
@@ -95,7 +95,7 @@ fn thumb(app: &A, rq: &Rq) -> Res {
 
 fn explain(app: &A, rq: &Rq) -> Res {
     match show::explain(job(app, rq)?.s("path")) {
-        Some(f) => files::send(&f, false),
+        Some(f) => files::send(&viewable::of(rq, f), false),
         None => bad(404, "설명 그림이 없어요."),
     }
 }
@@ -183,7 +183,7 @@ impl Src {
         if written && !rq.q_on("raw") && !rq.q_on("download") {
             return self.html();
         }
-        hwp::asked(rq, &self.found.path).unwrap_or_else(|| files::send(&self.found, rq.q_on("download")))
+        hwp::asked(rq, &self.found.path).unwrap_or_else(|| files::send(&viewable::of(rq, self.found.clone()), rq.q_on("download")))
     }
 
     fn doc(&self, rq: &Rq) -> Res {
@@ -219,9 +219,9 @@ impl Src {
         (list, images.into_inner())
     }
 
-    fn doc_image(&self, n: i64) -> Res {
-        match self.read().1.get(n as usize) {
-            Some(f) => files::send(f, false),
+    fn doc_image(&self, rq: &Rq, at: usize) -> Res {
+        match self.read().1.get(rq.n(at) as usize) {
+            Some(f) => files::send(&viewable::of(rq, f.clone()), false),
             None => bad(404, "그림이 없어요."),
         }
     }

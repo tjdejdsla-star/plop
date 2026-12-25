@@ -52,7 +52,7 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use fault::limit_notice;
+pub use fault::{classify, limit_notice, reset_in};
 pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use menu::own;
 pub use resume::resume;
@@ -117,6 +117,8 @@ pub struct Req {
     /// 그 대화는 두고 갈래를 내어 잇는다(밖에서 하던 대화)
     pub fork: bool,
     pub tools: Tools,
+    /// 이 자리와 임시 폴더, 캐시에만 쓸 수 있게 가둔다(cage). 남의 결과를 직접 돌려 보는 검토
+    pub only: Option<Vec<PathBuf>>,
     /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
     pub schema: Option<Value>,
     /// 읽기 도구에 더해 열어 줄 도구 이름
@@ -132,6 +134,8 @@ pub struct Req {
     pub env: Vec<(String, String)>,
     /// 일에 붙일 꾸러미와 MCP 서버
     pub gear: crate::extend::Gear,
+    /// 이 일에만 쥐여 준 손(로그인된 Chrome, 화면, 이어 둔 앱)
+    pub hand: Option<crate::hands::Hand>,
 }
 
 impl Req {
@@ -151,6 +155,7 @@ impl Req {
             resume: None,
             fork: false,
             tools: Tools::None,
+            only: None,
             schema: None,
             allow: vec![],
             limit: Duration::from_secs(180),
@@ -159,6 +164,7 @@ impl Req {
             light: false,
             env: vec![],
             gear: Default::default(),
+            hand: None,
         }
     }
 }
@@ -386,6 +392,14 @@ pub trait Engine: Send + Sync {
     }
     /// 곧 이런 물음이 온다: 켜지기를 기다리지 않게 미리 켜 둔다. 켜 둘 수 없는 AI 는 하지 않는다.
     fn ready(&self, _app: &A, _req: &Req) {}
+    /// 대화에서 그림 한 장을 그릴 수 있나(구독 안에서만).
+    fn draws(&self) -> bool {
+        false
+    }
+    /// 한 장을 그린다 → AI 가 만든 그림 파일, 못 그렸으면 그 AI 의 오류 글.
+    fn draw(&self, _look: &str, _model: &str, _limit: Duration, _stop: &Stop) -> Result<PathBuf, String> {
+        Err(String::new())
+    }
     /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;
 }
