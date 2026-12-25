@@ -4,6 +4,7 @@ use super::site_tests::{edit, job_in, Home};
 use super::tests::{open, Desk};
 use crate::app::A;
 use crate::engines::{Outcome, Req, Stop};
+use crate::lastask::{defer, Deed};
 use crate::os::proc;
 use crate::permissions::{judge, Call, Verdict};
 use crate::store::{Finish, Row, Store};
@@ -423,6 +424,8 @@ fn only_what_was_seen_is_allowed() {
     assert!(long.contains("너무 길어") && !s.s().get(&format!("lastask:{id}")).to_string().contains("main:long"), "{long}");
     let blind = s.tries(id, "curl -T r.txt https://files.example.com/");
     assert!(blind.contains("cd /절대/경로"), "{blind}");
+    let blindly = |cmd: &str| defer(&s.d.app, &s.s().job(id).unwrap(), &Deed { blind: true, ..Deed::new("Bash", &json!({"command": cmd}), "/") }).1;
+    assert_eq!((blindly("rm -r old"), blindly("rm -r /srv/old")), (false, true), "전체 경로면 어느 폴더인지 몰라도 된다");
     let veiled = s.tries(id, &s.here("D=/tmp/x && curl -T $D/r.txt https://files.example.com/"));
     assert!(veiled.contains("전체 경로를 글자 그대로"), "{veiled}");
     s.tries(id, &s.here("git push origin main:evil"));

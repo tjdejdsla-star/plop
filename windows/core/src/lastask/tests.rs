@@ -295,6 +295,14 @@ fn an_act_is_the_same_only_while_what_it_opens_is_the_same() {
 
 #[cfg(unix)]
 #[test]
+fn a_command_that_names_full_paths_is_the_same_from_any_folder() {
+    let same = |cmd: &str| Act::new("Bash", &json!({"command": cmd}), "/").anywhere();
+    assert!(["rm -r /a/b", "rm -rf '/a/b c' ~/d", "mv /a/b /c/"].iter().all(|c| same(c)));
+    let open = ["rm -r b", "rm", "rm -r /a/b ../c", "rm /a && rm b", "rm /a; ls", "rm $D/a", "rm /a\nrm b", "npm run ship", "python3 /a/b.py"];
+    assert_eq!(open.iter().filter(|c| same(c)).count(), 0);
+}
+
+#[test]
 fn a_push_is_the_same_only_while_the_same_commits_go_out() {
     let s = shop();
     s.git(&["commit", "-q", "--allow-empty", "-m", "하나"]);
