@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "plop",
+  "description": "plop 이 맡은 일을 내 Chrome 의 새 탭에서 하게 해요. 이 컴퓨터의 plop 하고만 이어져요.",
+  "version": "1",
+  "minimum_chrome_version": "121",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmkhnSGKSbY1AAw3BLAvgnCkGYEZB1miRBGwXv54Fzl/qe7JhGDoNLrjbTALYYnwPQSXTADhYBqKo6wbVxBheUVkbcA66sYhGfua5EEDvK1NnVXfEvsDjYmcAd85XPWtNquXyb4O1gh7IBbaIBBHdKNnC7AtFI3l/OPzDydl8T2gKzV3mUIpZnIKavg1eoG8QQlbyLgMuGcXvRlRt7fpP2i66U2ldd8S4ROTOYm3q2xrHZT22XZ2DxxVcLRu9TIgYPk0t4xV9Hlnh8det8KW5ksnEL7Zs1UCRo4/fBAOnRmGh5nnCwzErZJZ0colDs/6R7sX85KMDZZ7cTurZbbirowIDAQAB",
+  "permissions": ["scripting", "tabs", "tabGroups", "storage", "alarms", "webNavigation"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "plop" }
+}

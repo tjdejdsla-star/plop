@@ -67,6 +67,28 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     finder(&["-R".as_ref(), path.as_os_str()])
 }
 
+/// 관리자의 것으로 파일들을 둔다. 글은 명령 속에 담아 보낸다: 파일로 건네면 암호를 치는 사이 다른 프로그램이 바꿀 수 있다.
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    const ASK: &str = "on run a\ndo shell script (item 1 of a) with prompt (item 2 of a) with administrator privileges\nend run";
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let (at, top) = (quoted(&dir.to_string_lossy()), quoted(&dir.parent().ok_or("둘 곳이 없어요")?.to_string_lossy()));
+    let mut run = format!("umask 022; /bin/rm -rf {at} && /bin/mkdir -p {at}");
+    for (name, text) in files {
+        run += &format!(" && echo {} | /usr/bin/base64 -D > {at}/{}", STANDARD.encode(text), quoted(name));
+    }
+    run += &format!(" && /usr/sbin/chown -R root:wheel {top} && /bin/chmod -R -N {top} && /bin/chmod -R u=rwX,go=rX {top}");
+    let mut ask = Command::new("/usr/bin/osascript");
+    ask.args(["-e", ASK, &run, why]);
+    let o = proc::output(&mut ask, None, Duration::from_secs(300)).map_err(|e| e.to_string())?;
+    match o.err.trim() {
+        _ if o.ok() => Ok(()),
+        e if e.contains("-128") => Err("Mac 암호 창을 닫아서 두지 않았어요.".into()),
+        e => Err(e.lines().last().unwrap_or("파일을 두지 못했어요").into()),
+    }
+}
+
 /// Foundation 의 물건에게 시킬 일의 이름.
 fn told(name: &CStr) -> Raw {
     // SAFETY: 끝이 0 인 이름을 준다

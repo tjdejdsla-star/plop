@@ -85,6 +85,7 @@ export function mount(host){
   host.innerHTML=`
 <div class="s3hh"><h1 class="s3h">Mac 제어와 Google</h1><span class="s3hx"><button type="button" class="s3b" id="direct-refresh">다시 확인</button></span></div>
 <p class="s3e" id="direct-error" role="alert" hidden></p>
+<section id="direct-chrome"></section>
 <h2 class="s3t">Mac 접근 권한</h2>
 <p class="s3d">Mac에서 필요한 항목만 허용하세요.</p>
 <p class="s3e" id="direct-plain" hidden>이름이 같으면 실행 경로를 확인하세요.</p>
@@ -262,8 +263,11 @@ export function mount(host){
   el('close').onclick=shut;el('scrim').onclick=()=>{if(!wait)shut();};
   el('form').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut();}};
   el('label').onkeydown=e=>{if(e.key==='Enter'&&!el('connect').disabled)connect();};
+  // Only the servers that can talk to the plop extension serve this file.
+  let leaveChrome=()=>{};
+  import(root+'/chrome.js').then(m=>{if(!disposed)leaveChrome=m.mount(el('chrome'));}).catch(()=>{});
   const focus=()=>{if(!busy)refresh();};
   window.addEventListener('focus',focus);
   refresh();
-  return ()=>{disposed=true;++requestId;clearTimeout(poll);window.removeEventListener('focus',focus);};
+  return ()=>{disposed=true;leaveChrome();++requestId;clearTimeout(poll);window.removeEventListener('focus',focus);};
 }

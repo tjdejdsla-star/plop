@@ -29,7 +29,7 @@ const PAGE: &[Row] = &[
     ("(macHere()?macpRows():'')", "''", Pc),
     // Mac 의 앱을 누르는 권한과 Google 계정이 함께 있던 장. 윈도우에서는 Google 계정만 다룬다
     ("s3r('Mac 제어와 Google',", "s3r('Google 계정',", Pc),
-    ("'앱 조작 권한 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
+    ("'앱 조작 권한 · Chrome 연결 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
     // 따로 띄워 두던 옛 화면 서비스(asks.json)는 본체와 함께 오지 않는다. 있는지 묻지 않는다
     ("function mwWant(){ return live&&", "function mwWant(){ return false&&", All),
     // 설정 찾기에서도 Mac 의 줄을 뺀다. 눌러도 갈 줄이 없다

@@ -19,7 +19,7 @@ use crate::engines::{self, Auth, Role, E};
 use crate::permissions::levels;
 use crate::store::Row;
 use crate::util::*;
-use crate::{conf, models};
+use crate::{conf, hands, models};
 pub use can::{beyond, may, nobody, told_to_look, unable};
 pub use cards::{finishes, EFFORTS};
 use cards::{Ai, Rules, Seat};
@@ -54,6 +54,8 @@ pub struct Want {
     pub uses: String,
     /// Super 로 맡긴 일인가(하는 동안 묻지 않는다)
     pub unasked: bool,
+    /// 화면을 누르는 것이 웹이고, 그 웹을 plop 의 Chrome 확장으로 누를 수 있나. 그러면 누르기마다 문을 지나 Codex 도 맡는다
+    pub linked: bool,
     /// 기다리는 사람이 있는 가벼운 부탁
     pub quick: bool,
     /// 검토에서 모자랐던 결과를 다시 고치는 일
@@ -91,6 +93,7 @@ impl Want {
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
             unasked: levels::is_super(&app.store, j),
+            linked: hands::linked(app, j),
             quick: j.s("kind") == "quick",
             review: j.s("kind") == "review",
             ..Default::default()
@@ -175,13 +178,13 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
         let new = !seats.iter().any(|(e, _)| e.name() == name);
         seats.extend(engines::get(&name).filter(|e| new && e.available() && may(want, e.kind())).map(|e| (e, model)));
     }
-    let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
+    let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::here(app, e), m.clone())).collect();
     let rules = Rules::now();
     let known = learn::known(app, &ais.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>(), &rules);
     let need = Need { save: rules.save.clone(), past: known.past.clone(), ..need::read(want) };
     let facts = Facts { used: Default::default(), load: Default::default(), ..known.facts };
     let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
-    let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
+    let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::here(app, did.0), did.1))?;
     Some((seats.swap_remove(i).0, model))
 }
 
@@ -198,25 +201,6 @@ fn resting(app: &A, role: Role, named: Option<&str>, want: &Want, ready: &[(E, S
         }
     }
     out
-}
-
-impl Ai {
-    pub fn of(e: &E) -> Ai {
-        let conf = conf::get()["engines"][e.name()].clone();
-        let models = Some(e.models()).filter(|m| !m.is_empty());
-        let efforts = models.iter().flatten().filter_map(|m| Some((m.clone(), e.efforts(m)?))).collect();
-        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf }
-    }
-
-    /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
-    fn awake(app: &A, e: &E) -> Ai {
-        let tired = engines::resting_models(app, e.name());
-        let mut ai = Ai::of(e);
-        if let Some(models) = &mut ai.models {
-            models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
-        }
-        ai
-    }
 }
 
 /// 고르기 한 번. AI 를 부르지도 저장소를 보지도 않아, 같은 재료면 늘 같은 답이 나온다.

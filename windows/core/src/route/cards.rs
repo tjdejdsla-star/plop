@@ -2,8 +2,10 @@
 //! 처음 값은 cards.json 에 있고, 설정 engines.<이름> 의 card·good·by_kind … 가 그 앞에 선다.
 use super::alloc::{self, Pace, Plan};
 use super::need::Need;
-use crate::engines::Auth;
+use crate::app::A;
+use crate::engines::{self, Auth, E};
 use crate::util::*;
+use crate::{chrome, conf};
 use regex::{Regex, RegexBuilder};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -26,6 +28,8 @@ pub struct Ai {
     pub efforts: HashMap<String, Vec<String>>,
     /// 설정 engines.<이름>
     pub conf: Value,
+    /// plop 의 확장으로 사용자의 Chrome 을 다룰 수 있나. 이어져 있을 때만이라 카드에 적어 두지 않는다
+    pub linked: bool,
 }
 
 /// 카드. None 은 모름.
@@ -114,6 +118,33 @@ pub fn since(ai: &Ai) -> &str {
     ai.table().map(|t| st(&t["since"])).unwrap_or("")
 }
 
+/// plop 의 Chrome 확장으로 로그인된 웹을 누를 수 있는 AI(hands.rs 의 of)
+const LINKS: [&str; 3] = ["claude_code", "codex", "agy"];
+
+impl Ai {
+    pub fn of(e: &E) -> Ai {
+        let conf = conf::get()["engines"][e.name()].clone();
+        let models = Some(e.models()).filter(|m| !m.is_empty());
+        let efforts = models.iter().flatten().filter_map(|m| Some((m.clone(), e.efforts(m)?))).collect();
+        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf, linked: false }
+    }
+
+    /// 지금 이 컴퓨터에서 할 수 있는 것까지 본 것.
+    pub fn here(app: &A, e: &E) -> Ai {
+        Ai { linked: LINKS.contains(&e.kind()) && chrome::ready(app), ..Ai::of(e) }
+    }
+
+    /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
+    pub fn awake(app: &A, e: &E) -> Ai {
+        let tired = engines::resting_models(app, e.name());
+        let mut ai = Ai::here(app, e);
+        if let Some(models) = &mut ai.models {
+            models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
+        }
+        ai
+    }
+}
+
 impl Ai {
     /// 이 모델을 얼마나 거들까: 2 가벼운 모델(내 컴퓨터에서 도는 것은 모두), 1 가운데 모델, 0 센 모델(하는 법을 묶지 않는다). 낱말은 cards.json 의 help.
     pub fn help(&self, model: &str) -> u8 {
@@ -183,7 +214,7 @@ impl Ai {
             tools: v["tools"].as_bool(),
             see: v["see"].as_bool(),
             hear: v["hear"].as_bool(),
-            hands: v["hands"].as_bool(),
+            hands: if self.linked { Some(true) } else { v["hands"].as_bool() },
             context: v["context"].as_i64(),
             level: v["level"].as_i64().unwrap_or(3).clamp(1, 5),
         }

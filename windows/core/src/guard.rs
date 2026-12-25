@@ -12,7 +12,7 @@
 use crate::app::A;
 use crate::http::{bad, Bad, Peer, Rq};
 use crate::os::{self, Holder, Process};
-use crate::{front, link};
+use crate::{chrome, front, link};
 use parking_lot::RwLock;
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -47,7 +47,7 @@ pub fn enter(app: &A, rq: &mut Rq) -> Result<(), Bad> {
     if !owner && !["127.0.0.1", "localhost", "[::1]"].contains(&name) {
         return bad(403, "허용되지 않은 주소로 들어왔어요.");
     }
-    if from_elsewhere(rq, &host) {
+    if from_elsewhere(rq, &host) && !chrome::from_extension(rq) {
         return bad(403, "다른 사이트에서 보낸 요청은 받지 않아요.");
     }
     if !looks(rq) {
