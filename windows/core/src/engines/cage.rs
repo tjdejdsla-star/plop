@@ -18,9 +18,10 @@ pub fn holds(kind: &str) -> bool {
 }
 
 /// 켜져 있거나 가두라고 한 것이면 상자 안에서 도는 명령으로. cwd 는 일이 도는 폴더.
-pub fn wrap(cmd: Command, req: &Req, cwd: &Path) -> Command {
+/// 샌드박스는 겹쳐 쓰지 못한다. 화면 찍기(appshot.mjs)는 PLOP_CAGE 를 보고 크롬의 것을 끈다.
+pub fn wrap(mut cmd: Command, req: &Req, cwd: &Path) -> Command {
     if on() || req.only.is_some() {
-        around(&cmd, &places(req, cwd))
+        around(cmd.env("PLOP_CAGE", "1"), &places(req, cwd))
     } else {
         cmd
     }
@@ -33,7 +34,7 @@ pub fn note() -> String {
     }
     format!(
         "\n\n[샌드박스] 이 일의 프로그램은 macOS 샌드박스 안에서 돈다. 파일은 작업 폴더({})와 임시 폴더에만 쓸 수 있고, 그 밖은 운영체제가 막는다(읽기는 된다). \
-         막히면 다른 길로 돌아가 쓰려 하지 말고 작업 폴더 안에서 할 길을 찾는다. 가상 아이폰(xcrun simctl), xcodebuild, Chrome 은 이 안에서 돌지 않는다. \
+         막히면 다른 길로 돌아가 쓰려 하지 말고 작업 폴더 안에서 할 길을 찾는다. 가상 아이폰(xcrun simctl)과 xcodebuild 는 이 안에서 돌지 않고, Chrome 은 plop 의 화면 찍기 도구로만 열린다. \
          꼭 필요하면 요약의 '못 한 것'에 한 줄로 적는다.",
         conf::work_dir().display()
     )

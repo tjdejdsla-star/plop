@@ -8,6 +8,7 @@ use super::shell::progs::{self, plain};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::Walk;
 use super::words::*;
+use crate::toolkit;
 use crate::util::ext;
 use regex::Regex;
 use std::path::PathBuf;
@@ -28,7 +29,7 @@ static JUST_LOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"os\.kill\([^)]
 static WIDE_KILL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bkill\s+(-\S+\s+)*-1\b|\bpkill\s+-[uU]\b|\b(shutdown|reboot|halt)\b\s+[-/]|Stop-Computer|Restart-Computer").unwrap());
 
-/// 명령이 실행하는 파일들: python a.py · bash b.sh · ./c.sh · build.bat · & .\d.ps1
+/// 명령이 실행하는 파일들: python a.py · bash b.sh · ./c.sh · build.bat · & .\d.ps1. plop 이 빌려준 도구는 속을 알아 뺀다.
 fn files(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
     let mut walk = Walk::new(g, res, cwd);
     let mut out: Vec<PathBuf> = vec![];
@@ -49,7 +50,7 @@ fn files(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
             for s in walk.spots(c, p.deep).into_iter().flatten() {
                 let path = PathBuf::from(&s.show);
                 let ok = !s.show.starts_with("//") && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= BIG);
-                if ok && !out.contains(&path) {
+                if ok && !out.contains(&path) && !toolkit::ours(&path) {
                     out.push(path);
                 }
             }

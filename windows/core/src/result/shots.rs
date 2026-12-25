@@ -1,10 +1,12 @@
 //! 고친 앱의 전후 화면(server/server.py 의 _shots). 일하는 AI 가 결과를 두는 폴더에 "플롭-번호-전-화면이름.jpg", "…-후-…" 로 찍어 둔다.
+//! 움직임을 고친 일은 "플롭-번호-영상-화면이름.mp4" 도 둔다.
 use super::files::{look, relative, stamp, Found};
 use super::page::escape;
 use super::plain::{grp, rx};
 use crate::app::App;
 use crate::conf;
 use crate::store::Store;
+use crate::util::head;
 use base64::Engine;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -14,8 +16,13 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 const MAX: usize = 4;
+const FILMS: usize = 3;
+/// 보고에 붙는 볼 것의 수
+const SHOW_MAX: usize = 6;
 
 rx!(NAME, r"(?i)^플롭-(\d+)-(전|후)(?:-(.+))?\.(?:jpe?g|png|webp)$");
+
+rx!(FILM, r"(?i)^플롭-(\d+)-영상(?:-(.+))?\.(?:mp4|mov|m4v)$");
 
 /// 화면 하나의 앞과 뒤. 새로 만든 화면이면 앞이 없다.
 #[derive(Clone, Debug)]
@@ -94,6 +101,32 @@ fn owners(s: &Store, ids: &[i64]) -> Vec<(i64, i64)> {
     ids.iter().map(|i| (*i, *i)).chain(kids.iter().map(|k| (k.i("id"), k.i("parent")))).collect()
 }
 
+/// 찍어 둔 움직임을 보고가 보여 줄 것의 맨 앞에 세운다.
+pub fn add_films(app: &App, id: i64, report: &mut Value) {
+    let ids: Vec<i64> = owners(&app.store, &[id]).into_iter().map(|(source, _)| source).collect();
+    let film = |f: std::fs::DirEntry| {
+        let file = f.file_name().to_string_lossy().into_owned();
+        let c = FILM.captures(file.as_str()).ok()??;
+        let path = ids.contains(&grp(&c, 1).parse().ok()?).then(|| relative(&f.path()))?;
+        let found = look(&path)?;
+        let scene = if grp(&c, 2).is_empty() { "움직임" } else { grp(&c, 2) };
+        Some((stamp(&found.path), json!({"path": path, "caption": head(scene, 40)})))
+    };
+    let mut films: Vec<(u64, Value)> = std::fs::read_dir(conf::drafts_dir()).into_iter().flatten().flatten().filter_map(film).collect();
+    if films.is_empty() {
+        return;
+    }
+    films.sort_by_key(|f| f.0); // 찍은 차례
+    let mut show: Vec<Value> = films.into_iter().take(FILMS).map(|f| f.1).collect();
+    let had = report["show_files"].as_array().into_iter().flatten().filter(|x| !show.iter().any(|f| f["path"] == x["path"])).cloned();
+    show.extend(had.collect::<Vec<_>>());
+    show.truncate(SHOW_MAX);
+    if !report.is_object() {
+        *report = json!({});
+    }
+    report["show_files"] = json!(show);
+}
+
 /// 화면에 보낼 모양. 다시 찍으면 주소가 달라져 옛 그림이 남지 않는다.
 pub fn public(job: i64, pairs: &[Pair]) -> Vec<Value> {
     let url = |n: usize, f: &Found, side: &str| format!("/done/{job}/shot/{n}{side}?v={}", stamp(&f.path));
@@ -169,5 +202,26 @@ mod tests {
         assert!(seen.iter().any(|s| s["name"] == "설정" && s["before"].as_str().unwrap().contains("b?v=")));
         let svg = sheet(got).unwrap();
         assert!(svg.contains("새로 생긴 화면") && svg.contains("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn a_film_of_the_change_leads_what_is_shown() {
+        let work = room();
+        let app = work.app();
+        let id = app.store.ins("INSERT INTO jobs(title,status) VALUES('움직임 고치기','done')", []);
+        let kid = app.store.ins("INSERT INTO jobs(title,status,parent) VALUES('미션','done',?)", [id]);
+        let mut rep = Value::Null;
+        add_films(&app, id, &mut rep);
+        assert!(rep.is_null());
+        for name in [format!("플롭-{id}-영상-열기.mp4"), format!("플롭-{kid}-영상.mov"), "플롭-99999-영상-남의 것.mp4".into()] {
+            std::fs::write(work.join("작업실/drafts").join(name), "film").unwrap();
+        }
+        let film = format!("작업실/drafts/플롭-{id}-영상-열기.mp4");
+        rep = json!({"text": "고쳤어요.", "show_files": [{"path": "작업실/drafts/글.md", "caption": "글"}, {"path": film, "caption": "AI 가 적은 말"}]});
+        add_films(&app, id, &mut rep);
+        let show: Vec<&str> = rep["show_files"].as_array().unwrap().iter().map(|x| x["caption"].as_str().unwrap()).collect();
+        assert_eq!(show.len(), 3);
+        assert!(show[..2].contains(&"열기") && show[..2].contains(&"움직임") && show[2] == "글");
+        assert_eq!(rep["text"], "고쳤어요.");
     }
 }

@@ -117,6 +117,9 @@ fn writing(d: &Desk, raw: &str) -> Found {
     if code {
         return Found::bare(Kind::Hub);
     }
+    if d.g.opens(&at) {
+        return Found::bare(Kind::Send);
+    }
     if at.key.starts_with("//") {
         return Found::bare(Kind::WriteOut);
     }

@@ -42,6 +42,8 @@ pub fn ground(app: &A, c: &Value) -> Ground {
         shop: blank,
         data: vec![],
         code: vec![],
+        lent: vec![],
+        open: vec![],
         blocked: c["blocked_dirs"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_string).collect(),
         hosts: ["127.0.0.1", "localhost", "0.0.0.0"].iter().map(|h| format!("{h}:{}", app.port())).collect(),
         env,
@@ -64,6 +66,8 @@ pub fn ground(app: &A, c: &Value) -> Ground {
             g.data.push(dir);
         }
     }
+    g.lent = vec![at(&g, &crate::extend::bundle())];
+    g.open = crate::toolkit::web_dir().map(|d| at(&g, &d)).into_iter().collect();
     g.code = c["plop_src"].as_str().filter(|s| !s.trim().is_empty()).and_then(|s| g.spot(None, s)).into_iter().collect();
     g
 }

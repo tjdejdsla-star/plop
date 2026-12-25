@@ -1,6 +1,7 @@
 //! 켜 둔 도구를 일하는 AI 에게 알리기. plop 은 도구를 스스로 돌리지 않는다. 일하는 AI 가 제 권한 안에서 쓴다.
 use super::book::{self, Addon};
 use crate::prelude::*;
+use crate::{toolkit, web};
 use std::collections::HashSet;
 
 const MOST: usize = 8;
@@ -30,10 +31,21 @@ fn line(a: &Addon) -> String {
     parts.join(" · ")
 }
 
+/// plop 에 딸린 도구(새 앱 만들기). 고치거나 지울 것이 아니라 내 기능 목록에는 보이지 않는다.
+fn built_in() -> Option<Addon> {
+    let dir = toolkit::root();
+    let conf = parse(&web::text("newapp.json").filter(|_| toolkit::placed())?.replace("{plop}", &dir.to_string_lossy()));
+    Some(Addon { id: "newapp".into(), dir, name: st(&conf["name"]).into(), prompt: String::new(), error: None, conf })
+}
+
+fn on(s: &Store) -> impl Iterator<Item = Addon> + '_ {
+    book::load(s).into_iter().chain(built_in()).filter(|a| a.tool() && a.on(s))
+}
+
 /// 켜 둔 도구의 (이름, 언제 쓰는지).
 pub fn list(s: &Store) -> Vec<(String, String)> {
     let say = |a: &Addon| [&a.conf["use"]["when"], &a.conf["about"]].into_iter().map(st).find(|t| !t.is_empty()).map(|t| a.fill(t)).unwrap_or_default();
-    book::load(s).iter().filter(|a| a.tool() && a.on(s)).map(|a| (a.name.clone(), say(a))).collect()
+    on(s).map(|a| (a.name.clone(), say(&a))).collect()
 }
 
 /// 일 지시문에 더할 덩이. 켜 둔 도구가 없으면 빈 글. text 는 맡은 일의 글.
@@ -41,7 +53,7 @@ pub fn list(s: &Store) -> Vec<(String, String)> {
 pub fn note(s: &Store, text: &str, rules: &Value) -> String {
     let want = words(text);
     let picked = |k: &str, a: &Addon| rules[k].as_array().is_some_and(|l| l.iter().any(|n| *n == a.name));
-    let mut tools: Vec<Addon> = book::load(s).into_iter().filter(|a| a.tool() && a.on(s) && !picked("tools_off", a)).collect();
+    let mut tools: Vec<Addon> = on(s).filter(|a| !picked("tools_off", a)).collect();
     let near = |a: &Addon| words(&[&a.name, st(&a.conf["about"]), st(&a.conf["use"]["when"])].join(" ")).intersection(&want).count();
     tools.sort_by_cached_key(|a| std::cmp::Reverse((picked("tools", a), near(a))));
     if tools.is_empty() {

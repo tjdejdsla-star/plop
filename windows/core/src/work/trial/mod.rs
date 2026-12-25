@@ -11,12 +11,14 @@ use super::{early, ga, handoff, missions, review};
 use crate::engines::{self, cage, Event, Fail, Req, Role, Tools};
 use crate::permissions::caged;
 use crate::prelude::*;
-use crate::{conf, models, ports, project, route, ship, usage};
+use crate::{conf, models, ports, project, route, ship, toolkit, usage};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 pub use verdict::{read, Verdict};
 
 const GUIDE: &str = include_str!("guide.md");
+/// 화면 찍기를 쓸 수 있을 때 더 알릴 것
+const LOOK: &str = "- 웹 화면은 `node {here}/tools/appshot.mjs 보기 \"주소나 html 파일\" --png {box}/shot.png --steps \"click #버튼; wait 300\"` 이 가장 빠르다(누른 뒤의 화면을 남기고 콘솔·네트워크 오류를 알려 준다. 쓰는 법은 `-h`). 고치기 전후를 견주는 사진은 만든 AI 가 이미 찍어 두었으니 다시 찍지 않는다.\n";
 /// 통과 기준은 많아야 넷, 한 줄에 이만큼
 const MOST: usize = 4;
 const LINE: usize = 180;
@@ -146,7 +148,8 @@ fn place(jid: i64) -> PathBuf {
 }
 
 pub fn guide(at: &Path) -> String {
-    GUIDE.replace("{box}", &at.to_string_lossy())
+    let look = if toolkit::shoots() { LOOK } else { "" };
+    GUIDE.replace("{look}", look).replace("{here}", &toolkit::root().to_string_lossy()).replace("{box}", &at.to_string_lossy())
 }
 
 /// 큰 일의 검토를 직접 돌려 볼 자리. 돌려 볼 것이 없거나 가둘 수 없는 AI 면 None(읽기만 한다).

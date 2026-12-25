@@ -178,7 +178,9 @@ impl Call<'_> {
     fn env(&self) -> Vec<(String, String)> {
         let (app, j) = (self.app, self.j);
         match (j.s("kind") == "review", &self.only) {
-            (false, _) => [crate::project::env(app, j), crate::keybox::env(app, j.i("id")), crate::ports::env(j.i("id"))].concat(),
+            (false, _) => {
+                [crate::project::env(app, j), crate::keybox::env(app, j.i("id")), crate::ports::env(j.i("id")), crate::toolkit::env(j.i("id"))].concat()
+            }
             (true, Some(_)) => trial::env(app, j),
             (true, None) => vec![],
         }

@@ -64,6 +64,8 @@ fn fill(style: Style, env: HashMap<String, String>, [home, work, shop]: [&str; 3
         shop: blank,
         data: vec![],
         code: vec![],
+        lent: vec![],
+        open: vec![],
         blocked: vec![blocked.into()],
         hosts: vec!["127.0.0.1:8787".into(), "localhost:8787".into(), "0.0.0.0:8787".into()],
         env,
@@ -76,6 +78,8 @@ fn fill(style: Style, env: HashMap<String, String>, [home, work, shop]: [&str; 3
     g.work = at(&g, work);
     g.shop = at(&g, shop);
     g.data = data.iter().map(|d| at(&g, d)).collect();
+    g.lent = data.iter().map(|d| at(&g, &format!("{d}/bundle"))).collect();
+    g.open = vec![at(&g, &format!("{work}/web-apps"))];
     g
 }
 

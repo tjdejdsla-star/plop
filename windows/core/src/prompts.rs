@@ -47,7 +47,7 @@ fn fills() -> Vec<(&'static str, String)> {
         ("{report_rule}", crate::result::report_rule()),
         ("{work_dir}", work.clone()),
         ("{help}", guide().join(GUIDE).to_string_lossy().into_owned()),
-        ("{here}", String::new()),
+        ("{here}", crate::toolkit::root().to_string_lossy().into_owned()),
     ]
 }
 
