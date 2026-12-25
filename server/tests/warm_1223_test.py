@@ -160,9 +160,35 @@ wait(lambda: starts() == n + 1 and not any(w.alive() for L in pool.seats.values(
 check("켜자마자 꺼지는 모양은 되풀이해 켜지 않는다", pool.keep() == "ready" and starts() == n + 1, starts() - n)
 warm.close_all()
 
-print("6. 한 번 묻고 닫는 자리")
+print("6. 짧은 말을 맡는 AI 와 인터넷을 찾는 AI 가 다르면 둘 다 켜 둔다")
+from types import SimpleNamespace   # noqa: E402
+from unittest.mock import patch     # noqa: E402
+import engines, worker              # noqa: E402
 os.remove(tmp + "/old-agy")
 eng._agent_off = 0
+two = {"gemini": eng, "quick": Agy("quick", {"warm": True})}
+
+
+def keep_warm(first, web, room=3):
+    """worker 가 1분마다 하는 일을 한 번 하고, 켜 둘 모양이 생긴 AI 이름을 돌려준다."""
+    warm.close_all()
+    for name in two:
+        warm.pool(name).shapes.clear()
+    w = SimpleNamespace(cool={}, plop_url="", store=SimpleNamespace(get=lambda k: None), _choose_talk=lambda req: ([(two[web if req.get("web") else first], None)], None, None))
+    w._talk_req = lambda *a: worker.Worker._talk_req(w, *a)
+    with patch.object(engines, "confs", lambda: dict.fromkeys(two, {})), patch.object(engines, "get", two.get), patch.object(warm, "room", lambda free: room):
+        worker.Worker._keep_warm(w)
+    return sorted(name for name in two if warm.pool(name).shapes)
+
+
+check("둘이 다르면 둘 다", keep_warm("quick", "gemini") == ["gemini", "quick"])
+check("같으면 하나만", keep_warm("gemini", "gemini") == ["gemini"])
+check("램이 빠듯하면 짧은 말을 맡는 AI 만", keep_warm("quick", "gemini", room=2) == ["quick"])
+warm.close_all()
+for name in two:
+    warm.pool(name).shapes.clear()
+
+print("7. 한 번 묻고 닫는 자리")
 
 
 def onereq(q="나눠 줘", model=None):

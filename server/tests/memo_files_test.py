@@ -94,7 +94,7 @@ try:
     c, d2 = call("/memos", {"text": "", "files": [{"type": "image/png", "data": base64.b64encode(PNG).decode()}]})
     check("사진만 담김, 제목은 '사진 1장'", c == 200 and d2["item"]["title"] == "사진 1장" and len(d2["item"]["files"]) == 1, d2)
     check("글도 사진도 없으면 400", call("/memos", {"text": ""})[0] == 400)
-    check("받지 않는 형식은 415", call("/memos", {"text": "x 파일", "files": [{"type": "application/x-msdownload", "name": "a.exe", "data": "AAAA"}]})[0] == 415)
+    check("빈 파일은 400", call("/memos", {"text": "x 파일", "files": [{"type": "application/x-msdownload", "name": "a.exe", "data": ""}]})[0] == 400)
 
     print("3. 메모 하나에서 생각 덧붙이기에도 사진을 붙인다")
     c, r = call("/memos/%d/note" % mid, {"text": "", "files": [{"type": "image/png", "data": base64.b64encode(PNG).decode()}]})

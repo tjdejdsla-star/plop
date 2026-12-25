@@ -29,6 +29,7 @@ import config
 
 NEWS_VIEWS = ("alerts", "group", "brief", "off")
 REPEAT_SEC = 600            # 같은 열쇠의 푸시는 10분에 한 번
+ASK_KV = "push.ask"         # 확인 카드를 울린 기록(Gate.asks)
 OUTSIDE = ("claude-code", "codex")   # ai_hook 이 보내는 밖 AI 글
 KIDS = 30                   # 묶인 것 가운데 내려 보낼 수
 AFTERCARE = set()           # 뒤처리 일 종류. 그 일을 만드는 쪽이 aftercare(kind) 로 알린다
@@ -147,7 +148,7 @@ def msg_place(m, view=None):
         return "none"
     if m.get("waiting"):
         return "me"
-    if m.get("quiet") or m.get("level") == 5 or m.get("kind") == "ask" or m.get("status") == SETTLED:
+    if m.get("quiet") or m.get("level") == 5 or m.get("kind") == "ask" or m.get("status") in (SETTLED, "closed"):
         return "log"
     view = view or news_view()
     if view == "off":
@@ -296,6 +297,29 @@ class Gate:
             self.sent[k] = (now, tag)
             if len(self.sent) > 2000:   # 하루 지난 것 버림
                 self.sent = {a: b for a, b in self.sent.items() if now - b[0] < 86400}
+
+    # ---- 확인 카드: 같은 일은 10분에 한 번만 울린다. 서버를 다시 켜도 셈이 이어지게 store 에 적는다
+    def asks(self, store, now):
+        """{"rang": {열쇠: 마지막에 울린 시각}, "again": [다시 울림을 마친 카드 번호]}"""
+        d = store.get(ASK_KV)
+        if d is None:   # 이 규칙이 처음 켜졌다: 그 전부터 오래 기다린 카드는 예전 규칙으로 이미 울렸다
+            d = {"rang": {}, "again": [r["id"] for r in store.q("SELECT id FROM asks WHERE status='pending' AND created<=?", (now - REPEAT_SEC,))]}
+            store.set(ASK_KV, d)
+        return d
+
+    @oops.give(False)   # 읽지 못하면 놓치지 않게 울린다
+    def rang_lately(self, store, k, now):
+        return 0 <= now - self.asks(store, now)["rang"].get(k, 0) < REPEAT_SEC
+
+    def rang(self, store, k, now, again=()):
+        """열쇠 k 가 방금 울렸다(None 이면 again 만). again: 다시 울림을 마친 카드 번호들."""
+        with self.lock:
+            d = self.asks(store, now)
+            times = {a: t for a, t in d["rang"].items() if 0 <= now - t < REPEAT_SEC}
+            if k:
+                times[k] = now
+            live = {r["id"] for r in store.q("SELECT id FROM asks WHERE status='pending'")}
+            store.set(ASK_KV, {"rang": times, "again": sorted(live & {*d["again"], *again})})
 
 
 GATE = Gate()

@@ -30,8 +30,10 @@ post() { curl -fsS --max-time 60 -H 'Content-Type: application/json' -H "Origin:
 memo() { get /memos | grep "$1" >/dev/null; }
 env_of() { /usr/bin/plutil -extract "EnvironmentVariables.$1" raw "$PLIST"; }
 runs() { [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$PLIST")" = "$1" ]; }
-new_is_up() { runs "$RUN" && get /health; }   # 판 번호는 릴리스할 때 올리므로 여기서는 새 판과 앞 판의 번호가 같다. 서버를 돌리는 것으로 가린다
-old_is_up() { ! runs "$RUN" && get /health; }
+new_code() { cmp -s "$ROOT/app/server.py" "$NEW/app/server.py"; }   # 1.18.0 부터는 앞 판도 같은 자리의 plop.app 이 서버를 돌려서, 놓인 코드로 가린다
+serves() { get /health | grep "\"version\": *\"$(sed -n 's/^VERSION = "\([^"]*\)".*/\1/p' "$ROOT/app/server.py")\"" >/dev/null; }   # 코드만 바뀌고 아직 다시 켜지지 않은 때를 거른다
+new_is_up() { runs "$RUN" && new_code && serves; }
+old_is_up() { ! new_code && serves; }
 soon() { local end=$((SECONDS+90)); until "$@" >/dev/null 2>&1; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.5; done; }
 shot() { /usr/sbin/screencapture -x ${2:+"-R$2"} "$OUT/$1.png" || true; }
 mount() { mkdir -p "$2"; /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$2" "$1" >/dev/null; }
@@ -201,6 +203,7 @@ curl -fsSL -o "$OUT/old.dmg" "https://github.com/${GITHUB_REPOSITORY}/releases/d
 mount "$OUT/old.dmg" "$OUT/old"; rm -f "$OUT/old.dmg"
 installer "$OUT/old" | tee "$OUT/4-old.txt"
 must "앞 판이 켜졌다" old_is_up
+KEPT="$WAS.db"; MADE=plop.db; [ -s "$ROOT/data/$KEPT" ] || { KEPT=plop.db; MADE="$WAS.db"; }   # 앞 판이 쓰던 자료 파일과, 생기면 안 되는 다른 이름
 post /memos '{"text":"앞 판에서 적은 메모"}' >/dev/null
 post /keybox '{"action":"put","name":"sample","value":"sk-sample-0000-2222"}' >/dev/null || echo "  (앞 판에서 키를 맡기지 못함)"
 printf 's3cret' > "$ROOT/data/shortcut.key"
@@ -228,9 +231,9 @@ if [ "$MAJOR" -lt 26 ]; then   # 막 켠 Mac 에서처럼 서버보다 먼저 �
 fi
 want "앞 판의 메모가 그대로" memo "앞 판에서 적은 메모"
 memo "앞 판에서 적은 메모" || get /memos | head -c 600 || true
-want "쓰던 자료 파일을 그대로 쓴다" test -s "$ROOT/data/$WAS.db"
-deny "새 자료 파일을 따로 만들지 않는다" test -e "$ROOT/data/plop.db"
-want "올리기 전 백업에 자료 파일이 들었다" sh -c "ls \"$ROOT\"/data/backups/*.zip | tail -1 | xargs -I{} unzip -l {} | grep -q $WAS.db"
+want "쓰던 자료 파일을 그대로 쓴다" test -s "$ROOT/data/$KEPT"
+deny "새 자료 파일을 따로 만들지 않는다" test -e "$ROOT/data/$MADE"
+want "올리기 전 백업에 자료 파일이 들었다" sh -c "ls \"$ROOT\"/data/backups/*.zip | tail -1 | xargs -I{} unzip -l {} | grep -q $KEPT"
 want "단축어가 쓰던 열쇠 머리글이 통한다" sh -c "curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H '$WAS_KEY: s3cret' -d '{\"text\":\"\"}' '$(url)/capture' | grep -qv 401"
 want "틀린 열쇠는 거절한다" sh -c "curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H '$WAS_KEY: no' -d '{\"text\":\"\"}' '$(url)/capture' | grep -q 401"
 post /memos '{"text":"새 판에서 적은 메모"}' >/dev/null
@@ -251,7 +254,7 @@ want "새 판에서 적은 메모까지 보인다" soon memo "새 판에서 적�
 
 echo "== 7. 앞 판이 스스로 새 판을 받고, 지우기"
 # 시험용 디스크 이미지에는 없는 것(릴리스, 공증, 서명한 팀)만 있는 셈 치고 앞 판의 코드를 그대로 돌린다
-(cd "$ROOT/app" && env "${WAS_ENV}DATA=$ROOT/data" "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$PLIST")" - "$DMG" <<'EOF'
+(cd "$ROOT/app" && env "${WAS_ENV}DATA=$ROOT/data" "PLOP_DATA=$ROOT/data" "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$PLIST")" - "$DMG" <<'EOF'
 import shutil, sys, time, types
 import selfupdate as s
 was = s.current()

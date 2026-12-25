@@ -42,7 +42,12 @@ def test_secret_scrubbing():
     check("비밀키 token= 가림", "my_super_secret_token_99" not in cleaned, cleaned)
     check("비밀키 PRIVATE KEY 가림", "ABC123456" not in cleaned, cleaned)
 
-    inp_sum = store_mod._tool_input_summary("api_call", {"url": "https://example.com", "api_key": "topsecretvalue123", "password": "pw!"})
+    fake = "-".join(("plain", "word", "1" * 9))   # 지어낸 값
+    for head in ("curl -H 'Authorization: Bearer %s' x", '{"authorization": "Basic %s"}', "authorization: token %s", "AWS_SECRET_ACCESS_KEY=%s"):
+        got = store_mod.scrub_trace(head % fake)
+        check("머리글 뒤의 열쇠까지 가림: " + head[:24], fake not in got and "[가림]" in got, got)
+
+    inp_sum = store_mod.tool_brief("api_call", {"url": "https://example.com", "api_key": "topsecretvalue123", "password": "pw!"})
     check("dict 민감 키 가림", "topsecretvalue123" not in inp_sum and "pw!" not in inp_sum, inp_sum)
 
 

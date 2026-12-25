@@ -25,7 +25,7 @@
      더 실린 것: round(차례 번호), sum(끝난 차례의 결과 한 줄), now(하는 중이면 지금 하는 것).
      이어 시킨 차례의 이름은 대화 AI 가 풀어 쓴 맡길 내용(짧으면 그대로), 길거나 없으면 가벼운 모델이 짓는 짧은 이름(그것도 없으면 맡길 내용 앞부분).
 
-기록: kv talkreply_rounds {"<일>": [{"at", "text", "title"?}]} (store.update_job 이 끝난 일을 다시 queued 로 이어 시킬 때).
+기록: kv talkreply_rounds {"<일>": [{"at", "text", "title"?, "mine"?}]} (store.update_job 이 끝난 일을 다시 queued 로 이어 시킬 때).
      옛 이어 시키기는 일 기록의 "결과를 놓고 한 대화에서 이어서 시켰어요" 쪽지로도 찾는다.
 끄기: config talkreply {"off": true}. 부분만: {"fill": false}(뒤에서 답 한 줄 짓기), {"rounds": false}(차례별 진행 줄).
 남의 파일은 고치지 않고 install 에서 감싼다. server.py 맨 뒤(flow·guard·phone 뒤)에서 install 을 한 번 부른다.
@@ -162,6 +162,15 @@ def add_round(store, jid, text, at=None):
         return len(lst) - 1
 
 
+def by_me(store, jid):
+    """방금 적은 차례는 사용자가 단추나 결과 화면에서 이어 맡긴 말이다. 이 표시가 없는 차례의 글은 plop 이 쓴 지시문이라 대화에 보이지 않는다."""
+    with _rlock:
+        d = dict(store.get(ROUNDS) or {})
+        if d.get(str(jid)):
+            d[str(jid)][-1]["mine"] = True
+            store.set(ROUNDS, d)
+
+
 def set_round_title(store, jid, idx, title):
     with _rlock:
         d = dict(store.get(ROUNDS) or {})
@@ -190,7 +199,7 @@ def rounds(store, j, history=None):
     starts = [{"at": float(j.get("created") or 0), "text": "", "first": True}]
     recs = _recs(store, j["id"], history)
     for k, r in enumerate(recs):
-        starts.append({"at": float(r["at"]), "text": r.get("text") or "", "title": r.get("title"), "rec": k})
+        starts.append({"at": float(r["at"]), "text": r.get("text") or "", "title": r.get("title"), "rec": k, "mine": r.get("mine")})
     for x in _notes(j):   # 옛 이어 시키기(기록 전)
         t = str((x or {}).get("t") or "")
         if t.startswith(ROUND_NOTE):
@@ -210,7 +219,7 @@ def rounds(store, j, history=None):
                 continue   # 앞 차례가 끝나기 전에 덧붙인 말: 같은 차례
             prev["end"], prev["sum"] = e
         out.append({"i": len(out) + 1, "start": s["at"], "end": None, "text": s.get("text") or "",
-                    "title": s.get("title"), "rec": s.get("rec")})
+                    "title": s.get("title"), "rec": s.get("rec"), "mine": s.get("mine")})
     if out and j["status"] not in ("queued", "planning", "running", "waiting"):
         last = out[-1]
         e = next(((a, sm) for a, sm in ends if a >= last["start"]), None)
@@ -240,18 +249,19 @@ def round_steps(store, j, want_wait=False, history=None):
                 st["sum"] = _plain(r["sum"].split(" · ")[0], 90)
         elif not last:
             continue
-        elif s in ("running", "planning"):
-            st["s"], st["at"] = "r", float(j.get("started") or r["start"]) if r["i"] == 1 else r["start"]
+        elif s in ("running", "planning") or s == "queued" and want_wait:
+            st["s"], st["at"] = "w" if s == "queued" else "r", float(j.get("started") or r["start"]) if r["i"] == 1 and s != "queued" else r["start"]
             with oops.quiet():
-                proc = dispatch.job_process(j)
-                if proc:
-                    st["now"] = proc[-1]
+                now = dispatch.now_line(j) if s != "queued" or j.get("hold") else ""
+                if now:
+                    st["now"] = now
+                if dispatch.early_of(j):   # 결과가 먼저 나와 있다
+                    st["early"] = dispatch.early_of(j)
+                    st["sum"] = _plain(dispatch._report(j).get("head"), 90)
         elif s == "failed" or (s == "canceled" and (j.get("summary") or j.get("path"))):
             st["s"], st["at"] = "d", float(j.get("finished") or r["start"])
             if s == "failed":
                 st["failed"] = True
-        elif s == "queued" and want_wait:
-            st["s"], st["at"] = "w", r["start"]
         elif s == "waiting" and want_wait:
             st["s"], st["at"] = "m", r["start"]
         else:
@@ -298,9 +308,12 @@ def place_steps(items, steps):
     @oops.give(None, TypeError, ValueError)
     def at_of(it):
         return float(it.get("at")) if it.get("at") is not None else None
+    last = {st["job"]: st for _, st in sorted(steps, key=lambda x: x[0])}
     for start, st in sorted(steps, key=lambda x: x[0]):
-        idx = None
-        if st.get("round") == 1:
+        # 하는 중에 바꾼 말이 이 차례의 것이면 그 말에 한 답 바로 뒤
+        idx = next((k for k in range(len(base) - 1, -1, -1) if base[k].get("amends") == st["job"] and (at_of(base[k]) or 0) >= start), None) \
+            if last[st["job"]] is st else None
+        if idx is None and st.get("round") == 1:
             idx = next((k for k, it in enumerate(base) if it.get("kind") == "job" and it.get("id") == st["job"]), None)
             if idx is not None:
                 # 그 일을 맡긴 내 말(글이 같거나, 일이 생기기 3분 전부터 직후까지 한 말)이 카드 뒤에 있으면 그 말과 답 뒤로

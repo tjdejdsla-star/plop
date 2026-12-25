@@ -1,12 +1,15 @@
 /* 설정: 이름은 왼쪽, 값은 오른쪽 끝. 말은 고르는 데 꼭 필요한 줄에만 붙인다 */
 const LEVELS={read:'읽기만 하고 바꾸지 않아요',basic:'처음 한 번만 묻고 기억해요. 설치는 매번 물어봐요',manual:'종류마다 내가 정한 대로 해요',auto:'묻지 않고 해요. 설치와 외부 전송은 AI가 먼저 검토해요',super:'편집과 일반 설치는 바로 해요. 원본 삭제, 결제 같은 일은 물어봐요'};
 const easy=()=>{try{return localStorage.getItem('plopView')==='simple'}catch{return false}};
-const macHere=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const macHere=onThis;
+/* 지금 보고 있는 plop 이 있는 컴퓨터의 이름 */
+const placeName=()=>macHere()||!location.hostname?'이 Mac':HP.at||location.hostname;
 const choice=(act,name,list,now,off='')=>`<div class="s3g" role="group" aria-label="${name}">${list.map(([v,l])=>`<button type="button" data-s3="${act}" data-v="${v}" aria-pressed="${v===now}"${off}>${l}</button>`).join('')}</div>`;
 const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;return t.content};
 const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;
 const redrawSettings=()=>{const w=doc.getElementById('wdS');if(w)w._h='';s3Draw()};
 
+const REPORTS={easy:'쉬운 말로 결과를 요약해요',mid:'요약에 파일 이름을 포함해요',pro:'파일 위치와 실행한 명령, 출처까지 포함해요'};
 const OLDLOOK=['보고 수준','보기 방식','화면 바탕','소리','소리 종류','밤에는 작게','진동','소리 들어 보기'];
 s3Look=function(){
  const seen=[],sound=[];
@@ -15,11 +18,12 @@ s3Look=function(){
   if(!L.nm||SET_GONE.test(L.nm)||/^(보고 수준|보기 방식)$/.test(L.nm))continue;
   (/소리|밤에/.test(L.nm)?sound:seen).push(s3r(esc(L.nm==='화면 바탕'?'화면 스타일':L.nm),L.val,L.sub))
  }
- const wide=mq.matches,name=wide?'보기 방식':'결과 보기';   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
- seen.unshift(s3r(name,choice('view',name,[['simple','간단히'],['expert','자세히']],(wide?easy():!XV())?'simple':'expert')));
- const lang=hpLangRow();if(lang)seen.push(lang);
- seen.push(s3r('결과 보고',choice('report','결과 보고',[['easy','요약'],['mid','파일 이름까지'],['pro','모두']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage));
- return s3box('',seen)+s3box('소리',sound)
+ const wide=mq.matches,lang=hpLangRow(),end=[];
+ const view=(name,a,b)=>s3r(name,choice('view',name,[['simple',a],['expert',b]],(wide?easy():!XV())?'simple':'expert'));
+ if(wide)seen.push(view('보기 방식','간단히','자세히'));else end.push(view('작업 과정','접어 두기','펼쳐 두기'));   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
+ if(lang)seen.push(lang);
+ end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일 이름 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||REPORTS[RP_LV]||'','nt-choice'));
+ return s3box('화면',seen)+s3box('결과',end)+s3box('소리',sound)
 };
 
 const oldEng=s3Eng;
@@ -41,7 +45,7 @@ s3Eng=function(){
  const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
  return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
   `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
-  s3moreB()+more
+  outerBox()+s3moreB()+more
 };
 
 /* Mac 권한: 이 Mac 에서 열었을 때만. 켜졌는지와 이 macOS 가 부르는 이름은 서버가 알려 준다(direct_mac.py 의 status).
@@ -90,12 +94,10 @@ ntBoxHTML=function(){
   const busy=P.pending.has(field),attrs=`data-s3="notify" data-k="${key}" aria-disabled="${busy}"`;
   return s3r(label,values?`<div class="s3g" role="group" aria-label="${label}" aria-busy="${busy}">${values.map(([v,l])=>`<button type="button" ${attrs} data-v="${esc(v)}" aria-pressed="${n[field]===v}">${esc(l)}</button>`).join('')}</div>`:
    `<button class="s3sw" type="button" role="switch" ${attrs} aria-label="${label}" aria-checked="${!!n[field]}"></button>`,P.failed.has(field)?'저장을 확인하지 못했어요. 다시 골라 주세요':'',values?'nt-choice':'')};
- const ready=live&&n.push?.can_test,hooks=pieces(ntHookRows(n).join(''));hooks.querySelectorAll('small').forEach(s=>{if(!/확인 중/.test(s.textContent)){s.closest('.s3r').classList.remove('two');s.remove()}});
- const more=[row('outside','다른 앱에서 시작한 일'),...[...hooks.children].map(e=>e.outerHTML)].filter(Boolean);
- return s3box('',[row('done','끝난 일',when),row('news','새 소식',when),row('problem','멈춘 일',when)].filter(Boolean))+
-  s3box('',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기'),
-   s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')].filter(Boolean))+
-  (more.length?s3moreB()+(s3More?s3box('터미널에서 묻는 것도 plop 에서 답하기',more.slice(1))+s3box('',more.slice(0,1)):''):'')
+ const ready=live&&n.push?.can_test;
+ return s3box('알림 종류',[row('done','끝난 일',when),row('problem','멈춘 일',when),row('news','새 소식',when),row('outside','외부 AI 작업')].filter(Boolean))+
+  s3box('받는 방식',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기')].filter(Boolean))+
+  s3box('',[s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')])
 };
 
 /* 설정에서 누른 것 가운데 데스크탑이 받을 것 */
@@ -104,4 +106,6 @@ doc.addEventListener('click',e=>{
  if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
  if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
  if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}
+ if(a==='hpuse'&&X.on){e.stopPropagation();HP4.page=null;settingsClose(false);goHome(false);addText(tl(k.dataset.v))}
+ if(a==='hpkeys'&&X.on){e.stopPropagation();settingsClose(false);X.from=q('[data-do=keys]');menu('keys')}   // 설정 창이 위에 있어 닫고 연다. ? 를 누른 것과 같은 자리
 },true);

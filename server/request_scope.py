@@ -10,6 +10,7 @@ import permmode
 
 _scope = ContextVar("plop_request", default=(None, None, False))
 _placer = ContextVar("plop_place", default=None)
+_ai = ContextVar("plop_by_ai", default=False)
 
 
 @contextmanager
@@ -24,6 +25,25 @@ def using(folder, level=None, capped=False):
 
 def folder():
     return _scope.get()[0]
+
+
+def limits():
+    """(이 말에서 고른 권한 단계 또는 None, 바깥 프로그램이나 맡긴 일이 보낸 말인가)"""
+    return _scope.get()[1:]
+
+
+@contextmanager
+def by_ai(on):
+    """맡긴 일이나 바깥 프로그램이 한 말인가. 그런 말은 사람에게 물은 것의 답이 되지 못한다(choice)."""
+    token = _ai.set(bool(on))
+    try:
+        yield
+    finally:
+        _ai.reset(token)
+
+
+def from_ai():
+    return _ai.get() or _scope.get()[2]
 
 
 @contextmanager

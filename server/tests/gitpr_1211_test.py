@@ -102,6 +102,14 @@ def db(sql, args=()):
         c.close()
 
 
+def fix(wt, word):
+    """자리의 가지에 새 커밋 하나."""
+    open(wt + "/a.txt", "a").write(word + "\n")
+    sh("git", "add", "-A", cwd=wt)
+    sh("git", "commit", "-q", "-m", word, cwd=wt)
+    return sh("git", "-C", wt, "rev-parse", "HEAD")
+
+
 def job_done(text):
     c, d = call("/capture", {"text": text, "mode": "task"})
     jid = d["parts"][0]["id"]
@@ -235,28 +243,35 @@ try:
     c, ib = call("/inbox")
     me = next((t for t in ib.get("me") or [] if t.get("id") == tid), {})
     labels = [a["label"] for a in ((me.get("need") or {}).get("acts") or [])]
-    check("카드 단추 고치기·다시 돌려 보기", labels[:2] == ["고치기", "다시 돌려 보기"], me.get("need"))
+    check("카드 단추 고쳐서 올리기·다시 돌리기", labels[:2] == ["고쳐서 올리기", "다시 돌리기"], me.get("need"))
+    wt = rec(j1)["sites"][0]["dir"]
+    up = lambda h: h in sh("git", "--git-dir", bare, "rev-parse", "plop-%d" % j1)
+    asked = lambda: db("SELECT * FROM signals WHERE title='새로 고친 것이 있어요'")
     c, d = call("/signals/%d/go" % card[0]["id"], {})
-    check("고치기 → 같은 일에 이어 맡김", c == 200 and d.get("job") == j1, d)
+    h1 = fix(wt, "둘째")   # 일하는 AI 가 고친 것
+    check("고쳐서 올리기 → 같은 일에 이어 맡김", c == 200 and d.get("job") == j1, d)
     check("실패 로그가 지시에", "FAIL: test_add" in (db("SELECT followup FROM jobs WHERE id=?", (j1,))[0]["followup"] or ""))
     wait_for(lambda: call("/jobs/%d" % j1)[1]["job"]["status"] == "done", 90)
+    check("올리기까지 누른 것은 일이 끝나면 저절로 올라감", wait_for(lambda: up(h1), 20))
+    check("그것은 다시 묻지 않음", not asked(), asked())
     gh_state(checks=[{"conclusion": "FAILURE"}], head="ffff0001", reviews=["변수 이름을 바꿔 주세요"])
     rc = wait_for(lambda: db("SELECT * FROM signals WHERE title='리뷰가 달렸어요'"), 20)
     check("리뷰 카드", rc and "변수 이름을 바꿔 주세요" in rc[0]["text"], rc)
     # 줄의 내 차례는 그 일의 다른 확인(가짜 claude 의 '끝까지 못 감' 등)이 먼저일 수 있어 카드 꼴은 직접 본다
     nd = gitpr._need_of(lambda r: None, rc[0]) if rc else {}
-    check("리뷰 단추 반영하기", [a["label"] for a in (nd or {}).get("acts") or []][:1] == ["반영하기"], nd)
+    check("리뷰 단추 반영해서 올리기", [a["label"] for a in (nd or {}).get("acts") or []][:1] == ["반영해서 올리기"], nd)
     call("/signals/%d/skip" % rc[0]["id"], {})
     gh_state(checks=[{"conclusion": "SUCCESS"}], head="ffff0002", reviews=["변수 이름을 바꿔 주세요"])
     talk = lambda w: db("SELECT text FROM talk WHERE text LIKE ?", ("%" + w + "%",))
     check("통과 한 줄", wait_for(lambda: talk("검사를 통과했어요"), 20))
-    # 고친 일이 가지에 새 커밋을 남기면 올린다
-    wt = rec(j1)["sites"][0]["dir"]
-    open(wt + "/a.txt", "a").write("셋\n")
-    sh("git", "add", "-A", cwd=wt)
-    sh("git", "commit", "-q", "-m", "고침", cwd=wt)
-    head = sh("git", "-C", wt, "rev-parse", "HEAD")
-    check("새 커밋을 올림", wait_for(lambda: head in sh("git", "--git-dir", bare, "rev-parse", "plop-%d" % j1), 20))
+    # 올리라고 하지 않은 새 커밋은 먼저 묻는다
+    h2 = fix(wt, "셋")
+    pc = wait_for(asked, 20)
+    check("올리라고 한 적 없는 새 커밋은 먼저 물음", pc and not up(h2), pc)
+    nd = gitpr._need_of(lambda r: None, pc[0]) if pc else {}
+    check("올리기·나중에 단추", [a["label"] for a in (nd or {}).get("acts") or []] == ["올리기", "나중에"], nd)
+    c, d = call("/signals/%d/go" % pc[0]["id"], {})
+    check("올리기를 누르면 올라감", c == 200 and up(h2), d)
     gh_state(state="MERGED", checks=[{"conclusion": "SUCCESS"}], reviews=["변수 이름을 바꿔 주세요"])
     check("합쳐졌어요 한 줄", wait_for(lambda: talk("합쳐졌어요"), 20))
     check("작업 자리 치움", wait_for(lambda: not os.path.isdir(wt), 10), wt)

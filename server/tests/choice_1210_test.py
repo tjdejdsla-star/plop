@@ -25,7 +25,7 @@ os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
     f.write('{"notify": {"quiet": ""}, "engines": {"claude": {"roles": ["plan", "work", "talk", "review"]}}}')
 with open(tmp + "/claude", "w") as f:
-    f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
+    f.write('#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/prompts"\ntee -a "%s/prompts" | "%s" "%s/fake_claude.py" "$@"\n' % (tmp, tmp, sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
 
 
@@ -147,11 +147,26 @@ try:
     j7 = task("고르기줄시험 일곱째")
     t7 = wait_for(lambda: job(j7)["status"] == "done" and need_for(j7), 40)
     tid = t7["id"]
+    c, r = call("/capture", {"text": "고르기줄시험 하위 일 하나", "mode": "task", "thread": tid, "ai": True})
+    check("일이 맡긴 하위 일은 사용자의 답이 아님(카드 그대로)", c == 200 and need_for(j7), r)
     c, r = call("/capture", {"text": "둘 다 말고 이번 주말에 한꺼번에 넣어 줘", "mode": "task", "thread": tid})
     check("줄에 말을 쓰면 그 말이 답(카드 내려감)", c == 200 and wait_for(lambda: not need_for(j7), 10), r)
     lst = call("/choices?all=1")[1]["items"]
     w = [x for x in lst if x.get("job") == j7]
     check("말로 한 답이 남음", w and w[0].get("words", "").startswith("둘 다 말고"), w)
+
+    wait_for(lambda: all(p.get("id") and job(p["id"])["status"] == "done" for p in r["parts"]), 20)   # 앞 일과 한데 묶여 돌지 않게
+    j8 = task("고르기줄시험 여덟째")
+    card = lambda: next((x for x in call("/choices")[1]["items"] if x["job"] == j8), None)   # 앞 일의 스레드로 묶일 수 있어 카드로 찾는다
+    n8 = wait_for(lambda: job(j8)["status"] == "done" and card(), 20)
+    check("여덟째 카드", n8)
+    c, r = call("/capture", {"text": "둘 다 말고 다음 주에 넣어 줘", "mode": "task", "about": j8, "inline": True})
+    check("끝난 일에 이어 하는 말도 답", c == 200 and r["parts"][0].get("followup") and wait_for(lambda: not card(), 10), r)
+    check("단계 이름에는 붙인 말이 없음", "앞서 물었던" not in json.dumps(job(j8).get("plan"), ensure_ascii=False), job(j8).get("plan"))
+    def told():   # AI 가 실제로 받은 글: 무엇에 대한 답인지가 처음부터 함께 있어야 한다
+        with open(tmp + "/prompts", encoding="utf-8", errors="replace") as f:
+            return "앞서 물었던 '%s' 에 대한 답이에요) 둘 다 말고 다음 주에" % n8["need"]["text"] in f.read()
+    check("이어 하는 AI 가 물음과 답을 함께 받음", wait_for(told, 20))
 
     c, r = call("/internal/choice", {"job_id": j7, "q": "하나만?", "options": [{"label": "이것"}]})
     check("보기 하나면 400", c == 400, r)

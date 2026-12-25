@@ -156,7 +156,8 @@ check("값은 안 돌려줌", "secret" not in json.dumps(sorted(diffx.env_names(
 check("설명 말 알아듣기", all(diffx.ASK_DIFF.search(x) and diffx.ASK_SAY.search(x) for x in
                           ("무엇이 바뀌었는지 설명해 줘", "뭐가 바뀐 건지 알려 줘", "어디를 고쳤는지 설명해줘"))
       and not (diffx.ASK_DIFF.search("버튼 색 바꿔 줘") and diffx.ASK_SAY.search("버튼 색 바꿔 줘")))
-rt = diffx.redo_text({"dir": "/s/1", "base_branch": "main"}, ["a.txt"])
+import worksite  # noqa: E402
+rt = worksite.redo_text({"dir": "/s/1", "base_branch": "main"}, ["a.txt"])
 check("다시 맡기기 지시", "git merge main" in rt and "a.txt" in rt and "/s/1" in rt, rt)
 nt = diffx.notes_text([{"at": {"kind": "line", "path": "a.txt", "line": 2}, "say": "짧게"}, {"at": {"kind": "shot", "x": 1, "y": 2}, "say": "크다"}])
 check("메모 지시 줄", "1. [a.txt 2줄] 짧게" in nt and "2. [화면 (1, 2)] 크다" in nt, nt)
@@ -295,7 +296,7 @@ try:
     json.dump(r2, open(DATA + "/site/%d.json" % j2, "w"))
     c, d = call("/site/%d/revert-file" % j2, {"path": pf + "/a.txt", "confirm": True})
     check("plain 사본에서 되돌림", c == 200 and d["how"] == "plain" and open(pf + "/a.txt").read() == "옛", d)
-    kept = [os.path.join(dp, f) for dp, dn, fs in os.walk(T + "/home/Work/_정리대기") for f in fs]
+    kept = [os.path.join(dp, f) for dp, dn, fs in os.walk(T + "/Work/_정리대기") for f in fs]
     check("되돌리기 전 파일은 정리대기로", any(k.endswith("/a.txt") and open(k).read() == "새" for k in kept), kept)
     c, d = call("/site/%d/revert-file" % j2, {"path": pf + "/b.txt", "confirm": True})
     check("사본에 없던 파일은 옮기기만", c == 200 and not os.path.exists(pf + "/b.txt"), d)

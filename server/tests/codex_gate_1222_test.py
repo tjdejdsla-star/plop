@@ -56,7 +56,7 @@ aiusage._ask_codex = listed
 
 def hook(text, answer):
     asked.clear()
-    approve.decide = lambda name, ti: (asked.append((name, ti)), answer)[1]
+    approve.decide = lambda name, ti, call_id="": (asked.append((name, ti)), answer)[1]
     sys.stdin, out = io.StringIO(text), io.StringIO()
     with redirect_stdout(out):
         approve.hook()

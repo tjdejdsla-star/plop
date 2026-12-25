@@ -52,6 +52,9 @@ if fmt == "json" and "<<<REPORT" in prompt:  # 끝난 일 보고 고쳐 쓰기 (
         f.write("%s\n" % (a[a.index("--model") + 1] if "--model" in a else "-"))
     out({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps(got, ensure_ascii=False), "usage": U, "total_cost_usd": 0.001, "duration_ms": 200, "num_turns": 1})
     sys.exit(0)
+if fmt == "json" and "'일로 맡기기' 단추를" in prompt:  # 답한 뒤 맡길 일이 남았나 (offer.py)
+    out({"type": "result", "subtype": "success", "is_error": False, "result": "3. 판정: %s" % ("네" if "바꿔 줘\n>>>" in prompt else "아니요"), "usage": U, "total_cost_usd": 0.0001, "duration_ms": 90, "num_turns": 1})
+    sys.exit(0)
 if fmt == "json" and "<<<PLAN" in prompt:  # 다른 AI 가 세운 계획을 함께 보기 (v1.11)
     item = json.loads(prompt.split("<<<PLAN")[-1].split("PLAN>>>")[0])
     item["body"] = item.get("body", "") + " (Claude 가 계획을 봄)"

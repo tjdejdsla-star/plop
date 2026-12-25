@@ -130,8 +130,10 @@ function connectStream(){
       const next=JSON.stringify([
         ...[state.jobs,state.done].map(list=>Array.isArray(list)?
           list.map(x=>[x.id,x.status,x.fresh,x.updated,x.model,x.title]):[]),
+        // A card in my turn can change while its thread stays: another question, or an answer that is still being held.
         ...[state.inbox?.running,state.inbox?.pending].map(list=>Array.isArray(list)?
-          list.map(x=>x.id).sort((a,b)=>a-b):null)
+          list.map(x=>[x.id,x.need?.ref,x.need?.text,x.need?.hold?.until].join()).sort():null),
+        (state.asks||[]).map(x=>[x.id,x.card?.hold?.until])
       ]);
       if(workSignature!=null && workSignature!==next) invalidate();
       workSignature=next;
@@ -146,6 +148,7 @@ function connectStream(){
   });
   receive('talk',talkEvent);
   receive('route',routeEvent);
+  receive('doing',data=>{ if(data&&data.say) doingEvent(data) });
   receive('msg',data=>{ if(data.id!=null) msgApply(null,null,data); });
   es.addEventListener('controls',()=>{ if(streamSource===es){ heard();if(macOn && shOpen) macLoadCtl() } });
   es.addEventListener('workbench',()=>{ if(streamSource===es){ heard();invalidate() } });

@@ -80,7 +80,7 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Mac
 
-> [Mac용 plop 1.18.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
+> [Mac용 plop 1.21.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.21.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
 
 1. [Releases](../../../../releases) 에서 `plop-<판>.dmg` 를 받아요. Apple 의 서명과 공증을 받은 파일이에요.
 2. 열어서 **plop** 을 두 번 눌러요. 응용 프로그램 폴더에는 스스로 들어가요.

@@ -141,7 +141,7 @@ t = datetime.now()
 conf(notify={"quiet": "%02d:00-%02d:00" % (t.hour, (t.hour + 1) % 24)})
 assert notice.quiet_now() and notice.state()["quiet"]
 assert P.plan("failed", "일", "", {"level": 3}, now) is None and P.plan("done", "일", "", {"level": 4}, now) is None
-assert P.plan("ask", "t", "", {"level": 1, "id": 1}, now), "답 기다림은 밤에도"
+assert P.plan("ask", "t", "", {"level": 1, "id": 7}, now), "답 기다림은 밤에도"
 assert P.held == {"failed": 1, "done": 1}
 sent = []
 P.post_fn = lambda tok, env, note: (sent.append((tok, env, note)), (200, ""))[1]

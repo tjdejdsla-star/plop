@@ -47,9 +47,9 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     await open.click(); await panel.waitFor();
     assert(await main.isVisible());
     assert(await rail.isVisible());
-    assert.deepEqual(await rail.locator('.s3li span').allTextContents(),['권한','AI','사용량','화면 및 소리','알림','Mac','도움말']);
+    assert.deepEqual(await rail.locator('.s3li span').allTextContents(),['AI','사용량','권한','알림','화면 및 소리','Mac','도움말']);
     await page.keyboard.press('ArrowUp');
-    assert.equal(await area.getAttribute('data-g'),'use');
+    assert.equal(await area.getAttribute('data-g'),'noti');
     await page.keyboard.press('ArrowDown');
     assert.equal(await area.getAttribute('data-g'),'look');
     for(const width of [1440,1160,980,901,768,390,320]){

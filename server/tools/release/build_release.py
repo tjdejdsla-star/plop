@@ -147,7 +147,8 @@ def setup_info(ver):
 
 
 # 스위프트로 쓴 작은 도구들. 받는 Mac 에 개발자 도구가 없어도 되게 미리 만들어 app/bin 에 넣는다 (docview.py, devkit.swift)
-BIN = {"plop-hwpview": ("tools", "hwpview", "main.swift"), "plop-videoshot": ("videoshot.swift",), "plop-gifshot": ("gifshot.swift",)}
+BIN = {"plop-hwpview": ("tools", "hwpview", "main.swift"), "plop-videoshot": ("videoshot.swift",), "plop-gifshot": ("gifshot.swift",), "plop-listen": ("listen.swift",),
+       "plop-clip": ("tools", "capture", "clip.swift"), "plop-look": ("tools", "places", "look.swift")}
 
 
 def swiftc(out, *sources):

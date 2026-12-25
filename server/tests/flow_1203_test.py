@@ -62,7 +62,7 @@ aid = st.add_ask("올리기", "'카드 목록' 올릴까요", "운영 서버에 
 p = pub(tid)
 check("올릴까요: me·ship, 단추는 갈 곳(서버에 반영)·나중에", p["phase"] == "me" and p["need"]["kind"] == "ship"
       and [x["label"] for x in p["need"]["acts"]] == ["서버에 반영", "나중에"], p.get("need"))
-check("올리기 단추는 /ask/<번호> allow", p["need"]["acts"][0]["call"] == {"path": "/ask/%d" % aid, "body": {"allow": True}})
+check("올리기 단추는 /ask/<번호> allow, 밖으로 나가는 일이라 5초 뒤에", p["need"]["acts"][0]["call"] == {"path": "/ask/%d" % aid, "body": {"allow": True, "after": 5}})
 
 st.decide(aid, True)
 st.x("UPDATE jobs SET status='running' WHERE id=?", (a,))
@@ -73,7 +73,7 @@ check("올림: new, 밑글은 결과 한 줄", p["phase"] == "new" and "올렸�
 check("새 결과는 숫자에 안 듦·new 목록엔 있음", F.inbox(st)["count"] == 0 and len(F.inbox(st)["new"]) == 1)
 F.seen(st, tid)
 p = pub(tid)
-check("봄: done, 밑글 없음", p["phase"] == "done" and p["sub"] == "", p)
+check("봄: done, 밑글은 결과 한 줄 그대로", p["phase"] == "done" and p["sub"] == "운영 서버에 올렸어요.", p)
 check("열어 보면 끝낸 일 확인 표시도 내림", not st.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1", (a,)))
 
 # ---- 2. plop 이 넣은 확인 부탁(check)
@@ -83,7 +83,9 @@ D.attach(st, "job", b, tb)
 st.finish_job(b, "영상을 넣었어요.", None, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
 got = F.add_checks(st, b, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
 p = pub(tb)
-check("확인할 것 → me·check", p["phase"] == "me" and p["need"]["kind"] == "check" and p["need"]["text"] == "폰에서 새 판 켜 봐 주세요." and p["need"]["sub"] == "폰에서 새 판 켜 보기"
+check("확인할 것만 남은 끝난 일은 내 차례가 아니라 새 결과", p["phase"] == "new" and p["need"] is None and F.inbox(st)["count"] == 0, p)
+p["need"] = F.look(st, F._jobs(st, tb))
+check("확인할 것은 결과의 한 줄로", p["need"]["kind"] == "check" and p["need"]["text"] == "폰에서 새 판 켜 봐 주세요." and p["need"]["sub"] == "폰에서 새 판 켜 보기"
       and p["need"]["where"]["how"] == p["need"]["note"] == "TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.", p.get("need"))
 check("단추: 좋아요(할 일 끝냄) · 고칠 곳 말하기(작성칸)", [x["label"] for x in p["need"]["acts"]] == ["좋아요", "고칠 곳 말하기"] and p["need"]["acts"][0]["call"]["path"] == "/mine/m%d" % got[0]
       and p["need"]["acts"][1].get("open") == "compose")
@@ -134,9 +136,13 @@ st.x("UPDATE jobs SET error=? WHERE id=?", ("한도가 차서 멈췄어요", d))
 td = D.new_thread(st, "자료 모으기", None)
 D.attach(st, "job", d, td)
 p = pub(td)
-# execution.py: 실행 전 실패가 확인된 때만 다시 시도를 권한다. 중간에 멈춘 일은 두 번 실행될 수 있어 단추가 없다.
-check("실패하고 이어받을 일이 없으면 me·stuck, 두 번 실행될 수 있으면 다시 시도 단추 없음", p["phase"] == "me" and p["need"]["kind"] == "stuck"
-      and p["need"]["acts"] == [] and bool(p["need"].get("note")), p.get("need"))
+# execution.py: 그냥 멈춘 일은 까닭과 '다시 하기'(하던 데서 이어 함). 승인한 실행과 보내다 끊긴 것은 두 번 실행될 수 있어 단추가 없다.
+check("실패하고 이어받을 일이 없으면 me·stuck, 까닭과 다시 하기", p["phase"] == "me" and p["need"]["kind"] == "stuck"
+      and [(x["id"], x["call"]["path"]) for x in p["need"]["acts"]] == [("retry", "/jobs/%d/retry" % d)] and p["need"].get("note") == "한도가 차서 멈췄어요", p.get("need"))
+E_rec = {"state": "waiting", "reason": "연결되지 않아 실행을 마치지 못했어요.", "can_retry": False, "finished": st.job(d)["finished"]}
+st.set("execution:%d" % d, E_rec)
+check("보내다 연결이 끊긴 것은 단추 없음", not (pub(td).get("need") or {}).get("acts"), pub(td).get("need"))
+st.set("execution:%d" % d, None)
 
 # ---- 5. 확인 카드(ask)는 끝나지 않은 일의 것만
 e = job("서버 고치기", "running")
@@ -218,7 +224,7 @@ st.finish_job(m, "새 판을 올렸어요.", None, "요약")
 F.add_checks(st, m, "확인할 것: 폰에서 켜 보기 | 새 판을 켜 봐 주세요")
 time.sleep(0.4)
 tu = [s for s in sent if s[0] == "turn"]
-check("확인 부탁이 붙으면 내 차례 푸시(등급 1, 줄로 열기)", len(tu) == 1 and tu[0][3]["level"] == 1 and tu[0][3]["open"] == "thread:%d" % tm and tu[0][2] == "폰에서 켜 봐 주세요.", sent)
+check("확인 부탁만 남으면 내 차례 푸시 없이 끝남 푸시 하나", not tu and [s[0] for s in sent] == ["done"] and sent[0][3].get("thread") == tm, sent)
 
 # ---- 8. 가벼운 inbox(배지·state)는 전체와 같은 값, 할 일 가르기(가짜 AI)
 F.bump()
@@ -230,7 +236,7 @@ D.attach(st, "job", n, tn)
 m1 = st.add_mine("폰에서 켜 보기", job_id=n, note="새 판을 켜 봐요")
 st.x("UPDATE mine SET kind='check' WHERE id=?", (m1,))
 F.bump()
-check("확인 부탁이 남은 줄은 내 차례(check)", pub(tn)["phase"] == "me" and pub(tn)["need"]["text"] == "폰에서 켜 봐 주세요.")
+check("확인 부탁이 남아도 내 차례가 아님", pub(tn)["phase"] != "me" and pub(tn)["need"] is None and F.look(st, F._jobs(st, tn))["text"] == "폰에서 켜 봐 주세요.", pub(tn))
 F.bump()
 check("배지 숫자도 따라옴", F.inbox(st, full=False)["count"] == F.inbox(st)["count"])
 
@@ -282,8 +288,8 @@ txt = "확인할 것: 오프닝 끝에 종이가 찢어지는 모습과 소리�
 gv = F.add_checks(st, v, txt)
 F.bump()
 p = pub(tv)
-nd = p.get("need") or {}
-check("네 칸 → me·check, text 는 부탁 문장", p["phase"] == "me" and nd.get("text") == "오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요.", nd)
+nd = F.look(st, F._jobs(st, tv)) or {}
+check("네 칸 → 새 결과, 부탁 문장은 결과의 한 줄", p["phase"] == "new" and p["need"] is None and nd.get("text") == "오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요.", nd)
 check("show: 찍어 둔 영상(없는 파일은 뺌), 결과 창과 같은 길", [s["kind"] for s in nd.get("show") or []] == ["video"]
       and nd["show"][0]["url"] == "/done/%d/show/0" % v and nd["show"][0].get("caption") == "오프닝 끝", nd.get("show"))
 check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"].startswith("앱을 완전히") and nd["where"]["label"] == "가계북 열기" and "url" not in nd["where"]
@@ -291,9 +297,8 @@ check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"
 check("sub 는 짧은 이름", nd["sub"] and len(nd["sub"]) <= 24, nd.get("sub"))
 rep = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (v,))[0]["report"])
 check("보고 show_files 에 볼 것이 들어감", [x["path"] for x in rep.get("show_files") or []] == ["drafts/플롭-1-볼것.mp4"], rep.get("show_files"))
-check("줄 행 밑글은 need.sub", p["sub"] == nd["sub"])
 e = p.get("end") or {}
-check("내 차례 줄의 맺음 카드는 sofar, 볼 것이 카드에 있으면 그림 뺌", e.get("kind") == "sofar" and e.get("show") == [] and e.get("head") == "찢김을 더 부드럽게 했어요"
+check("맺음 카드는 result, 볼 것이 그 안에 있음", e.get("kind") == "result" and [x["kind"] for x in e.get("show") or []] == ["video"] and e.get("head") == "찢김을 더 부드럽게 했어요"
       and e.get("changes_n") == 1 and e.get("job") == v, e)
 
 # 주소가 있는 곳

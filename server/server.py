@@ -10,7 +10,7 @@ from contextlib import suppress
 import oldnames  # names-1222 먼저 깔린 plop 의 옛 이름을 가장 먼저 옮겨 읽는다
 import devkit  # runtime-1222 Apple 개발자 도구가 없는 Mac
 import oops  # c1-1210
-import base64, binascii, contextlib, copy, gzip, hashlib, hmac, html, json, os, re, socket, subprocess, sys, threading, time, unicodedata
+import base64, binascii, collections, contextlib, copy, gzip, hashlib, hmac, html, json, os, re, socket, subprocess, sys, threading, time, unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -38,7 +38,8 @@ import sendgate  # noqa: E402  sendgate-1217 Super 도 메일·메신저로 보�
 import plopdelivery  # noqa: E402,F401  notif-1217 뒤처리 일 표시(notifkey.AFTERCARE)를 켤 때 알림
 import permmode  # noqa: E402  perm-1210 권한 단계 하나 (Basic·Manual·Auto·Super, 입력창·줄·프로젝트·AI 마다)
 import html as html_mod, shutil, shutil as _sh, signal, tempfile, traceback as _tb
-import outgate, talkretry
+import chromegate, listen, outgate, talkretry
+import lastask  # noqa: E402  super-end-1225 Super 는 하는 동안 묻지 않고 끝에 한 번만
 
 
 def _perm_lookup(jid):
@@ -76,7 +77,7 @@ try:
 except ImportError:
     find = sessions = None
 
-VERSION = "1.18.0"  # 무엇이 바뀌었는지는 CHANGELOG.md
+VERSION = "1.21.0"  # 무엇이 바뀌었는지는 CHANGELOG.md
 AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 DATA = os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 FIX_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -112,7 +113,7 @@ class _BodyReader:
     def __getattr__(self, name):
         return getattr(self.f, name)
 MAX_UPLOAD = 100 * 1024 * 1024  # /capture 에 사진·음성·영상을 실어 보낼 때 (base64 라 원래보다 1.33배). 바깥 연결(cloudflared)이 한 요청 100MB 까지
-MAX_FILE = 20 * 1024 * 1024
+MAX_FILE = 70 * 1024 * 1024    # 한 번에 실어 보내는 파일 하나. 더 큰 것은 나눠 올린다(anyfile.py, POST /upload)
 MAX_VIDEO = 70 * 1024 * 1024   # 대화에서 재생할 영상 한 개
 VIDEO_TYPES = {"video/mp4": ("영상", ".mp4"), "video/quicktime": ("영상", ".mov"), "video/x-m4v": ("영상", ".m4v")}
 VIDEOSHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "videoshot.swift")
@@ -237,11 +238,19 @@ class SentOnce:
 SENT = SentOnce()
 
 
+def doc_of(f, name):
+    """아는 문서면 ("문서", 확장자). 종류와 이름이 어긋나면(text/plain 으로 온 .py) 이름을 믿고 anyfile 에 맡긴다."""
+    import anyfile
+    kind = dropin.doc_kind(f)
+    return kind if kind and anyfile.ext_of(name) in ("", kind[1]) else None
+
+
 def save_files(files, work_dir):
-    """첨부(사진·음성)를 _AI작업실/첨부/날짜/ 에 저장하고, AI 에게 줄 [첨부] 글 덩어리를 돌려준다.
+    """첨부(무엇이든)를 _AI작업실/첨부/날짜/ 에 저장하고, AI 에게 줄 [첨부] 글 덩어리를 돌려준다.
     파일 이름은 받은 이름을 쓰지 않고 서버가 정한다. 내용은 로그에 남기지 않는다."""
     if not isinstance(files, list) or not files:
         return ""
+    import anyfile
     if len(files) > MAX_FILES:
         raise Bad(400, "첨부는 한 번에 %d개까지예요." % MAX_FILES)
     got = []
@@ -249,26 +258,29 @@ def save_files(files, work_dir):
         if not isinstance(f, dict):
             raise Bad(400, "첨부 형식이 맞지 않아요.")
         typ = str(f.get("type") or "").split(";")[0].strip().lower()
-        kind = ATT_TYPES.get(typ) or VIDEO_TYPES.get(typ) or dropin.doc_kind(f)   # 문서: pdf·한글·워드·엑셀·파워포인트·글
-        if not kind:
-            raise Bad(415, "사진, 영상, 음성, 문서(pdf·한글·워드·엑셀·파워포인트·글) 파일만 첨부할 수 있어요.")
-        try:
-            raw = base64.b64decode(str(f.get("data") or ""), validate=True)
-        except (ValueError, binascii.Error):
-            raise Bad(400, "첨부 파일을 읽지 못했어요.")
-        if not raw:
-            raise Bad(400, "첨부 파일이 비어 있어요.")
-        if kind[0] == "영상":
-            if len(raw) > MAX_VIDEO:
-                raise Bad(413, "영상 하나는 70MB 까지예요. 짧게 잘라 보내 주세요.")
-        elif len(raw) > MAX_FILE:
-            raise Bad(413, "첨부 파일 하나는 20MB 까지예요.")
+        up = None
+        if f.get("up"):   # 나눠 올려 둔 큰 파일
+            up, name, typ0 = anyfile.claim(f, Bad)
+            f, typ = dict(f, name=name, type=typ0), typ0.split(";")[0].strip().lower()
+        name = anyfile.clean(f.get("name"))
+        # 사진·영상·음성·문서로 아는 것은 그대로, 나머지는 무엇이든 받아 anyfile 이 살핀다
+        kind = ATT_TYPES.get(typ) or VIDEO_TYPES.get(typ) or doc_of(f, name) or ("파일", anyfile.ext_of(name, typ))
+        raw = b""
+        if not up:
+            try:
+                raw = base64.b64decode(str(f.get("data") or ""), validate=True)
+            except (ValueError, binascii.Error):
+                raise Bad(400, "첨부 파일을 읽지 못했어요.")
+            if not raw:
+                raise Bad(400, "첨부 파일이 비어 있어요.")
+            if len(raw) > MAX_FILE:
+                raise Bad(413, "이 화면에서는 파일 하나를 70MB까지 보낼 수 있어요. 더 큰 파일은 plop 을 새로 고친 뒤 다시 붙여 주세요.")
         tr = f.get("transcript")
-        got.append((kind, raw, " ".join(tr.split()) if isinstance(tr, str) else ""))
+        got.append((kind, up or raw, " ".join(tr.split()) if isinstance(tr, str) else "", name))
     folder = os.path.join(work_dir, config.workshop(), "첨부", time.strftime("%Y-%m-%d"))
     os.makedirs(folder, exist_ok=True)
     stamp, lines = time.strftime("%H%M%S"), []
-    for n, (kind, raw, tr) in enumerate(got, 1):
+    for n, (kind, raw, tr, name) in enumerate(got, 1):
         p = os.path.join(folder, "%s-%d%s" % (stamp, n, kind[1]))
         k = 2
         # 예전 영상은 원본이 없어도 같은 번호의 기록과 장면이 남아 있다.
@@ -277,17 +289,26 @@ def save_files(files, work_dir):
                 for suffix in ("-영상기록.md", "-장면-1.jpg", ".mp4", ".mov", ".m4v"))):
             p = os.path.join(folder, "%s-%d-%d%s" % (stamp, n, k, kind[1]))
             k += 1
-        with open(p, "wb") as fh:
-            fh.write(raw)
-        if kind[0] == "영상":
-            lines.append(video_record(p, len(raw)))
-            continue
-        line = "- %s: %s" % (kind[0], p)
-        if kind[0] == "음성":
-            line += "\n  받아쓴 글: " + (tr or "없음 (화면에서 받아쓰지 못했다. 이 Mac 에는 음성 받아쓰기 도구가 없으니, 듣지 못했다고 솔직히 말한다)")
-        if kind[0] == "문서":
-            line += dropin.doc_line(p)   # 글만 뽑아 옆에 .txt 로 둔다
-        lines.append(line)
+        if isinstance(raw, str):
+            anyfile.place(raw, p)
+        else:
+            with open(p, "wb") as fh:
+                fh.write(raw)
+        kind, more = kind[0], ""
+        if kind == "영상":
+            try:
+                lines.append(video_record(p, os.path.getsize(p)))
+                continue
+            except Bad:   # 이 Mac 이 장면을 뽑지 못하는 영상도 파일로는 받는다
+                kind = "파일"
+        if kind == "파일":
+            kind, p, more = anyfile.settle(p, name, "")
+        elif kind == "음성":
+            tr = tr or listen.text(p, wait=60)   # 화면이 못 받아쓴 녹음은 이 Mac 이 받아쓴다
+            more = "\n  받아쓴 글: " + (tr or "없음 (화면에서 받아쓰지 못했다. 들을 수 있으면 그 파일을 직접 듣고, 들을 수 없으면 듣지 못했다고 솔직히 말한다)")
+        elif kind == "문서":
+            more = dropin.doc_line(p)   # 글만 뽑아 옆에 .txt 로 둔다
+        lines.append("- %s: %s%s" % (kind, p, more) + ("\n  보낸 이름: " + name if name and kind != "사진" else ""))
     return ATT_MARK + "\n".join(lines) + "\n(사진은 Read 도구로 그 파일을 열어 내용을 직접 보고 처리한다.)"
 
 
@@ -303,19 +324,19 @@ def video_record(p, size):
         info = {}
     shots = [s for s in info.get("shots") or [] if os.path.isfile(s)]
     if not shots:
-        os.remove(p)  # 유효하지 않은 업로드만 기존처럼 폐기
         raise Bad(415, "이 영상은 열지 못했어요. mp4·mov 영상인지 확인해 주세요.")
     rec = base + "-영상기록.md"
+    said = listen.text(p, wait=60) if info.get("sound") else ""
     sec = float(info.get("seconds") or 0)
     with open(rec, "w", encoding="utf-8") as fh:
         fh.write("# 받은 영상 기록\n\n"
                  "- 받은 때: %s\n- 재생 파일: %s (%.1fMB)\n- 길이: %d분 %d초\n- 화면: %s×%s\n- 찍은 때: %s\n- 소리: %s\n- 장면:\n%s\n\n"
                  "## 내용\n(비어 있으면 위 장면 그림을 Read 로 보고 판단한다)\n"
                  % (time.strftime("%Y-%m-%d %H:%M"), os.path.basename(p), size / 1048576, sec // 60, sec % 60,
-                    info.get("width"), info.get("height"), info.get("made") or "모름", "있음 (이 Mac 은 소리를 듣지 못함)" if info.get("sound") else "없음",
-                    "\n".join("  - " + s for s in shots)))
+                    info.get("width"), info.get("height"), info.get("made") or "모름", ("있음" if said else "있음 (말은 받아쓰지 못함)") if info.get("sound") else "없음",
+                    "\n".join("  - " + s for s in shots)) + ("\n## 말소리 (이 Mac 이 받아쓴 것. 낱말이 조금 틀릴 수 있다)\n" + said + "\n" if said else ""))
     return ("- 영상 기록 %s\n  장면 %d장: %s\n"
-            "  장면을 Read 로 보고 무슨 영상인지 판단해 답한다. 파일을 고칠 수 있는 일이면 기록 파일의 '## 내용' 아래에 두세 줄 적는다(못 고치면 그 말은 하지 않는다)."
+            "  장면을 Read 로 보고, 기록 파일에 받아쓴 말소리가 있으면 함께 읽어 무슨 영상인지 판단해 답한다. 파일을 고칠 수 있는 일이면 기록 파일의 '## 내용' 아래에 두세 줄 적는다(못 고치면 그 말은 하지 않는다)."
             ) % (rec, len(shots), ", ".join(shots))
 
 STORE = None
@@ -409,8 +430,13 @@ def broadcaster():
         time.sleep(min(0.3, max(0.05, took * 1.5)))   # 일이 몰릴 때 상태 만들기가 다른 일의 자리를 다 쓰지 않게. 답의 첫 글자도 이만큼 늦어지니 길지 않게
 
 
+ROUTED = collections.deque(maxlen=20)   # 방금 알린 말의 갈 곳 (때, 글). 저장하지 않는 소식이라 끊겨 있던 화면은 이것으로 받는다
+
+
 def push(event, data):
     with CLIENTS_LOCK:
+        if event == "route":
+            ROUTED.append((time.monotonic(), data))
         for q in list(CLIENTS):
             q.put(event, data)
 
@@ -462,6 +488,15 @@ def full_state():
     return out
 
 
+def _file_card(jid, f):
+    """결과 파일 한 칸. 한글 문서면 그 자리에서 보여 줄 쪽 그림의 주소(preview)도."""
+    card = {"url": "/jobs/%s/file" % jid, "kind": f[1], "name": os.path.basename(f[0])}
+    with oops.quiet():
+        import docview
+        docview.tag(card)
+    return card
+
+
 def _full_state_core():
     """화면에 보내는 state. GET /state 와 /events 흐름이 똑같이 씀 (v1.6.2).
     끝난 일에 보여 줄 수 있는 결과 파일이 있으면 file 과 thumb 을 붙인다."""
@@ -476,7 +511,7 @@ def _full_state_core():
         except Exception:
             f = None
         if f:
-            d["file"] = {"url": "/jobs/%s/file" % d["id"], "kind": f[1], "name": os.path.basename(f[0])}
+            d["file"] = _file_card(d["id"], f)
             if f[1] == "audio" and os.path.splitext(f[0])[1].lower() in (".caf", ".aiff", ".aif"):
                 d["file"]["play_url"] = "/jobs/%s/file?play=1" % d["id"]
             if f[1] != "audio":
@@ -682,6 +717,15 @@ def _glanced(what, look):
     return got
 
 
+def _goes_out(aid):
+    """turn-1223 이 Mac 밖으로 보내는 확인인가. 한꺼번에 허용하지 않고 하나씩 5초 동안 취소할 수 있게 한다."""
+    with oops.quiet():
+        import plainask
+        a = STORE.ask(aid) or {}
+        return bool((plainask.of_row(a, json.loads(a.get("more") or "{}")) or {}).get("out"))
+    return False
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     # 쉬는 keep-alive 연결이 스레드·파일 번호를 영영 붙잡지 않게(12-17 점검 높음 9). SSE 는 25초마다 쓰니 안 끊긴다.
@@ -693,6 +737,10 @@ class H(BaseHTTPRequestHandler):
             sys.stderr.write("[plop] %s %s\n" % (self.command, self.path.split("?")[0]))
 
     # ---- 공통
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "SAMEORIGIN")   # 다른 웹 페이지가 plop 화면을 제 안에 겹쳐 놓고 누르게 하지 못한다
+        super().end_headers()
+
     def send_json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         packed = len(body) > 4000 and self.via_tunnel() and "gzip" in (self.headers.get("Accept-Encoding") or "")
@@ -989,6 +1037,9 @@ class H(BaseHTTPRequestHandler):
             out["min_app"] = str((config.get().get("app") or {}).get("min_app") or "")   # 이보다 옛 앱이면 '업데이트해 주세요'
             if _testflight_build():   # tf-1211 TestFlight 에 마지막으로 올린 아이폰 빌드(없으면 칸 없음)
                 out["app_testflight"] = _testflight_build()
+        with oops.quiet():   # 다른 컴퓨터에서 이 화면을 열면 어느 plop 인지 보인다
+            import peers
+            out["computer"] = {"name": peers.my_name(), "os": "mac"}
         if config.error():
             out["config_error"] = config.error()
         with oops.quiet():
@@ -1170,6 +1221,9 @@ class H(BaseHTTPRequestHandler):
         self.close_connection = True
         with CLIENTS_LOCK:
             CLIENTS.add(q)
+            for at, data in ROUTED:   # 폰은 다른 앱을 보는 동안 끊긴다. 돌아왔을 때 기다리던 말의 갈 곳을 다시 알린다(이미 받은 화면은 넘긴다)
+                if time.monotonic() - at < 60:
+                    q.put("route", data)
         try:
             t = time.monotonic()
             item = q.state(feed.State(full_state(), at=t))
@@ -1214,8 +1268,9 @@ class H(BaseHTTPRequestHandler):
                 raise Bad(401, "단축어 키가 맞지 않아요.")
         if getattr(self, "scoped_key", False) and (d.get("mac") or d.get("site")):   # 넘겨받은 Mac 은 주인이 보낸 것으로 보므로 넘기기 전에 막는다
             raise Bad(403, "다른 Mac 과 작업 자리는 plop 화면에서 직접 선택해 주세요.")
-        if d.get("mac") and _from_job(self):   # 맡긴 일이 보낸 것도 같다: 단계와 폴더까지 그대로 넘어간다
-            raise Bad(403, "다른 Mac 은 plop 화면에서 직접 선택해 주세요.")
+        if any(d.get(k) not in (None, "", False) for k in ("mac", "thread", "about", "room", "to")) and _from_job(self):
+            # 맡긴 일은 새 부탁만 보낸다. 사람인 척 스레드에 말하면 제가 낸 물음의 답이나 올려도 된다는 말이 되고, 다른 Mac 에는 단계와 폴더까지 그대로 넘어간다
+            raise Bad(403, "맡긴 일은 새 부탁만 보낼 수 있어요. 다른 스레드에 물을 것은 plop 도구(plop_ask_thread)로 해 주세요.")
         if d.get("mac") and "peers" in plugins.LOADED:   # 709-1211 다른 Mac 에서 돌리기(이 Mac 이면 그대로)
             import peers
             try:
@@ -1236,7 +1291,7 @@ class H(BaseHTTPRequestHandler):
                 requested = None
             elif "folder" in d or src == "hub" and "room" in plugins.LOADED:
                 choice = workfolders.prepare(STORE, d, Bad)
-            with request_scope.using(choice, requested, agent):
+            with request_scope.using(choice, requested, agent), request_scope.by_ai(agent or d.get("ai") is True):
                 result = self._capture(d, text, src)
             if requested:
                 result["perm"] = {"level": requested, "label": permmode.BY_ID[requested]["label"]}
@@ -1262,10 +1317,13 @@ class H(BaseHTTPRequestHandler):
             import memo as _memo
             sent = d.get("files") if has_files else None
             files = _memo.files_from_att(save_files(sent, worker_mod.WORK_DIR), sent) if sent else None
-            return _memo.take_shared(STORE, text, d["memo"], files=files)
+            why = str(d["memo"].get("why") or "").strip()
+            if files or not _memo.asks(why):
+                return _memo.take_shared(STORE, text, d["memo"], files=files)
+            text, has_files = text + "\n" + why[:300], False   # 까닭 대신 물음을 적었으면 답한다. 링크는 답하면서 메모로 남는다(linkmemo)
         # 에이전트에게 하는 말: {"to": "이름"} 또는 글 맨 앞의 "@이름 "
         to = d.get("to") if isinstance(d.get("to"), str) else None
-        m = re.match(r"^@(\S{1,40})\s+(.+)$", text, re.S)
+        m = None if request_scope.from_ai() else re.match(r"^@(\S{1,40})\s+(.+)$", text, re.S)
         if not to and m:
             hit = [a["id"] for a in STORE.agent_list() if m.group(1) in (a["id"], a["label"])]
             if hit:
@@ -1287,7 +1345,11 @@ class H(BaseHTTPRequestHandler):
                     _compose.before_capture(STORE, WORKER, d)
                 else:
                     cmp_active = _compose._thread_active(STORE, th0)
-        want = d.get("engine") if isinstance(d.get("engine"), str) and engines.get(d["engine"]) else None
+        try:   # 고른 AI·모델·노력 (engine, model, effort). 없어진 AI 를 고른 옛 화면의 말은 알아서 맡긴다
+            known = isinstance(d.get("engine"), str) and engines.get(d["engine"])
+            want = WORKER.want_of(d if known else {"effort": d.get("effort")})
+        except ValueError as e:
+            raise Bad(400, "%s 다시 골라 주세요." % e)
         many = d.get("many") if (d.get("many") is True or d.get("many") in ("all", "again") or isinstance(d.get("many"), (list, dict))) else None   # auto3-1211(389) again·{group}
         # many 는 있을 때만 넘긴다 (capture 를 감싸는 다른 기능이 many 를 모르더라도 보통 글은 그대로 지나가게)
         out = WORKER.capture(text, src, mode, want, att=att, **({"many": many} if many else {}))
@@ -1357,13 +1419,14 @@ class H(BaseHTTPRequestHandler):
         fix = d.get("fix") if isinstance(d.get("fix"), str) and d.get("fix").strip() else None
         if fix and d["allow"] and a and a.get("job_id"):   # 대조 305 시작 전 카드 '이렇게 고쳐서': 고친 말을 지시에 붙이고 시작
             self._brief_fix(a, fix.strip()[:500])
+        out = {"ok": True}
         scope = d.get("scope") if d.get("scope") in ("once", "job", "always") else None   # perm-1210 키 카드와 같은 거절·이번만·이 일 동안·늘
         if d["allow"] and scope == "job" and a and a.get("kind") != super_check.IMPORTANT and a.get("job_id"):   # 이름표가 없는 카드(늘 묻는 종류)는 그 종류를 이 일 동안
             self._job_grant(a["job_id"], a["sig"].split("\n") if a.get("sig") else ["cat:%s" % (a.get("cat") or "")])
         elif d["allow"] and scope != "once" and d.get("remember") is not False and a and a.get("sig"):
-            remember.add(STORE, a["sig"], a["title"], a["what"], cat=a.get("cat"))
+            out["remembered"] = remember.add(STORE, a["sig"], a["title"], a["what"], cat=a.get("cat"), ask=a["id"])
         WORKER.wake.set()
-        return {"ok": True}
+        return out
 
     def _brief_fix(self, a, fix):
         """대조 305: 시작 전 카드에 사람이 적은 고칠 점을 그 일(과 아직 시작 전인 갈래)의 지시 끝에 붙인다."""
@@ -1440,9 +1503,11 @@ class H(BaseHTTPRequestHandler):
         decided = []
         for a in STORE.q("SELECT id, mac, kind FROM asks WHERE status='pending' "
                          "AND (blocking OR NOT expires OR expires IS NULL OR expires>?) ORDER BY id", (time.time(),)):
-            if a["id"] not in wanted or a["mac"] or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "고르기", "시작 전", "플롭 직접 전송", "플롭 본문 변경"):
+            if a["id"] not in wanted or a["mac"] or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "고르기", "시작 전", "플롭 직접 전송", "플롭 본문 변경", lastask.KIND):
                 continue
-            if STORE.decide(a["id"], allow, note="모두 허용" if allow else "모두 거절"):
+            if allow and _goes_out(a["id"]):
+                continue
+            if STORE.decide(a["id"], allow, note="모두 이번만 허용" if allow else "모두 거절"):
                 decided.append(a["id"])
         if decided:
             WORKER.wake.set()
@@ -1455,7 +1520,7 @@ class H(BaseHTTPRequestHandler):
         job = d.get("job") if isinstance(d.get("job"), int) else None
         done = []
         for a in STORE.q("SELECT id, job_id, mac, kind FROM asks WHERE status='pending' ORDER BY id"):
-            if a["mac"] or (job is not None and a["job_id"] != job) or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "플롭 직접 전송", "플롭 본문 변경"):
+            if a["mac"] or (job is not None and a["job_id"] != job) or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "플롭 직접 전송", "플롭 본문 변경") or _goes_out(a["id"]):
                 continue
             try:
                 if STORE.decide(int(a["id"]), True, note="모두 허용"):
@@ -1577,7 +1642,7 @@ class H(BaseHTTPRequestHandler):
             # The recent list is capped. Older threads still need the same preview affordance.
             f = self._result_file(j["path"]) or self._media_file(j["path"])
             if f:
-                d["file"] = {"url": "/jobs/%s/file" % j["id"], "kind": f[1], "name": os.path.basename(f[0])}
+                d["file"] = _file_card(j["id"], f)
         step_details, merged_notes = STORE.job_step_details(j, d.get("plan"))
         d.update(status=j["status"], body=j["body"], result_text=j["result_text"], error=j["error"], notes=merged_notes)
         if keylend:   # vault-1210 일 결과 맨 아래 "빌린 키 1개 · 4번"
@@ -1837,6 +1902,12 @@ class H(BaseHTTPRequestHandler):
 
     def _send_file_range(self, path, ctype, csp=None, cache="no-store", attachment_name=None):
         """HTTP Range(206 Partial Content)·HEAD·조각 전송으로 소리·영상·그림·문서를 안전하게 보낸다."""
+        if ctype.startswith("video/") and not attachment_name:
+            with oops.quiet():
+                import mediaout
+                light = mediaout.phone_video(self, path, os.path.join(DATA, "media_cache"))
+                if light:
+                    path, ctype = light, "video/mp4"
         try:
             total = os.path.getsize(path)
         except OSError:
@@ -2288,6 +2359,9 @@ class H(BaseHTTPRequestHandler):
             if not STORE.requeue_followup(j, text.strip()):
                 raise Bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.")
             with oops.quiet():
+                import talkreply
+                talkreply.by_me(STORE, j["id"])
+            with oops.quiet():
                 import dispatch as _disp
                 _disp.touch_job_thread(STORE, j["id"])
             STORE.changed()
@@ -2434,6 +2508,8 @@ class H(BaseHTTPRequestHandler):
                 config.save(patch)
         except ValueError as e:
             raise Bad(400, str(e))
+        except (TypeError, AttributeError):   # {"modes": 3} 처럼 꼴이 다른 값
+            raise Bad(400, "권한 설정 값의 꼴이 맞지 않아요.")
         if isinstance(d.get("entry_level"), dict):
             # A later explicit per-entry change replaces the original choice.
             STORE.x("DELETE FROM kv WHERE k=?", ("reqperm:entry:%s" % d["entry_level"].get("entry"),))
@@ -2871,7 +2947,17 @@ class H(BaseHTTPRequestHandler):
                               (job_id, d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
                                "denied" if stop else "allowed", stop or "모두 맡기기: 자동 허용", now, now))
                 return {"id": aid, "status": "denied", "message": stop} if stop else {"id": aid, "status": "allowed"}
-            timeout = d.get("timeout", permissions.ask_wait_min() * 60)
+            if lastask.on(STORE, job_id, j):   # super-end-1225 글로만 온 확인도 마지막 카드로
+                ti = {k: d[k] for k in ("kind", "title", "what")}
+                ok = lastask.take(STORE, job_id, "확인", ti, "/")
+                say = None if ok else lastask.defer(STORE, job_id, "확인", ti, "/", d["title"], "", d["what"], out=d["kind"] == "보내기", checking=WORKER.checking(job_id),
+                                                              redo="같은 제목과 내용으로 다시 확인을 구하고, 허락되면 한다")
+                now = time.time()
+                aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,note,blocking,created,decided) VALUES(?,?,?,?,?,0,?,?,0,?,?)",
+                              (job_id, d["kind"], d["title"][:120], d["what"][:400], j["title"][:80], "allowed" if ok else "denied",
+                               "마지막 확인에서 이번만 허락" if ok else lastask.NOTE, now, now))
+                return {"id": aid, "status": "allowed"} if ok else {"id": aid, "status": "denied", "message": say}
+            timeout = d.get("timeout", self._ask_wait(job_id) * 60)
             aid = STORE.add_ask(super_check.IMPORTANT if important else d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
                                 mac=bool(d.get("mac")) or d["kind"] == "Mac에서 직접", job_id=job_id,
                                 timeout=timeout if isinstance(timeout, (int, float)) and timeout > 0 else None,
@@ -2941,6 +3027,15 @@ class H(BaseHTTPRequestHandler):
             return {"id": aid, "status": "allowed"}
         return {"status": "pass"}   # 사람이 정할 물음은 카드로 올리지 않고 그 AI 의 창에 맡긴다 (12-23 사용자)
 
+    def _ask_wait(self, job_id):
+        """이 일의 카드를 몇 분 기다릴까. 바깥 신호로 시작한 일은 앞에 사람이 없을 때가 많아 짧게 기다리고 다른 길로 이어 간다."""
+        if job_id and WORKER and WORKER.checking(job_id):
+            return permissions.ask_wait_min(check=True)
+        if not job_id or permmode.LOOKUP(job_id).get("src") not in permmode.OUTSIDE_SRC:
+            return permissions.ask_wait_min()
+        missed = STORE.q("SELECT 1 FROM asks WHERE job_id=? AND status='expired' LIMIT 1", (job_id,))
+        return permissions.ask_wait_min(outside=True, missed=len(missed))
+
     def _tool_ask(self, d, job_id, j):
         """허락 설정(permissions)에 따라 통과시키거나, 카드로 묻거나, 거절한다. (v1.8)"""
         name = str(d["tool_name"])
@@ -2951,7 +3046,12 @@ class H(BaseHTTPRequestHandler):
         lvl = autoallow.level(DATA)
         auto_ok = name == "Bash" and not mac and autoallow.check(ti.get("command"), wd, lvl)
         try:
-            cat, sigs = permissions.classify(name, ti, wd, auto_ok=auto_ok)
+            here = d.get("cwd") if isinstance(d.get("cwd"), str) and os.path.isabs(d["cwd"]) else None
+            cat, sigs = permissions.classify(name, ti, wd, auto_ok=auto_ok, cwd=here, job=job_id)
+            if cat == "read_out" and j:   # 그 일이 맡은 폴더를 읽는 것은 일의 한 부분이다
+                own = workfolders.own_dirs(STORE, j)
+                if own:
+                    cat, sigs = permissions.classify(name, ti, wd, auto_ok=auto_ok, own=own, cwd=here, job=job_id)
         except Exception:  # 종류를 정하다 문제가 생기면 묻는 쪽으로
             cat, sigs = "unclear", None
         how = permissions.mode(cat)
@@ -2970,7 +3070,7 @@ class H(BaseHTTPRequestHandler):
         pub = permissions.public(cat)
 
         told = name == "Bash" and sendgate.sends(ti.get("command"), d.get("cwd") or wd, job_id)   # 앱을 시켜 남에게 보내기: 받는 사람을 카드로 보여 준다(Super 도)
-        dark_why = None
+        dark_why, posted = None, False
         if told and how != "block":
             how, sigs = "ask", None
             if told == "send" or sendgate.APPS.search(str(ti.get("command"))):   # 속을 못 읽은 것뿐이면 '보내기'라고 하지 않는다
@@ -2978,7 +3078,7 @@ class H(BaseHTTPRequestHandler):
             elif cat != "unclear":   # 보내는 것은 안 보였다: 그 명령의 종류 그대로 두고, 묻는 까닭만 바로 말한다
                 dark_why = "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요."
         elif how != "block" and sendgate.posts(name, ti, DATA, d.get("cwd") or wd, job_id):
-            told, how, sigs, kind, title, cat, pub = True, "ask", None, "보내기", "누구나 여는 주소로 올려도 될까요", "send", permissions.public("send")
+            told, posted, how, sigs, kind, title, cat, pub = True, True, "ask", None, "보내기", "누구나 여는 주소로 올려도 될까요", "send", permissions.public("send")
 
         def record(status, note, sig=None):
             now = time.time()
@@ -2991,6 +3091,18 @@ class H(BaseHTTPRequestHandler):
         stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.stop_on() else None
         strong = permmode.effective() == "super"
         decision, why = super_check.check(cat, name, ti, d.get("cwd") or wd) if strong else (None, None)
+        tell = super_check.TELL.get(why)
+        shut = chromegate.stop(job_id, name, ti, str(d.get("call") or "")) if strong and how != "block" else None
+        if shut:   # super-end-1225 사용자의 Chrome 에서 결제·제출·올리기·보내기·지우기는 누르지 않고 사용자 몫으로 남긴다
+            if shut[2] and job_id and lastask.on(STORE, job_id, j):
+                lastask.by_hand(STORE, job_id, shut[2])
+            return {"id": record("denied", shut[0]), "status": "denied", "message": shut[1]}
+        if (strong and how != "block" and not stop and why not in super_check.NEVER and decision != "block" and not d.get("sbx_escape")
+                and lastask.on(STORE, job_id, j) and lastask.take(STORE, job_id, name, ti, d.get("cwd") or wd)):   # super-end-1225 마지막 카드에서 허락한 바로 그 동작
+            return {"id": record("allowed", "마지막 확인에서 이번만 허락"), "status": "allowed"}
+        if job_id and tell and how != "block" and not told and (why in super_check.NEVER or not STORE.q(
+                "SELECT 1 FROM asks WHERE job_id=? AND note=? LIMIT 1", (job_id, tell[0]))):   # 처음엔 묻지 않고 될 길을 알려 준다
+            return {"id": record("denied", tell[0]), "status": "denied", "message": tell[1]}
         # Keep the explicit emergency stop even for a routine Super action.
         important = strong and (decision == "ask" or bool(told) or mac or lvl == "off")
         sup = bool(superpower and job_id and not important and superpower.on(job=job_id) and decision == "allow")
@@ -3021,7 +3133,9 @@ class H(BaseHTTPRequestHandler):
         if how == "allow":
             if esc:
                 return super_ok("sandbox")
-            if sup and permissions.beyond_super(cat, name, ti):   # perm-1210 Auto 였으면 막혔을 것: 사본·기록을 남기고 지나감
+            rubs = sup and superpower.rubs(name, ti, d.get("cwd") or wd)
+            if sup and (permissions.beyond_super(cat, name, ti) or rubs):   # perm-1210 Auto 였으면 막혔을 것: 사본·기록을 남기고 지나감
+                cat = "delete" if rubs else cat
                 return super_ok("ultra")
             if review and permmode.effective() == "auto" and review.wants(cat, name, ti) and self._pass_take(name, raw):   # 대조 304 사람이 '이번만 해도 돼요'
                 return {"id": record("allowed", "사람이 이번만 허용(검토 AI 가 막았던 동작)"), "status": "allowed"}
@@ -3055,15 +3169,33 @@ class H(BaseHTTPRequestHandler):
             return {"id": record("allowed", FIX_NOTE), "status": "allowed"}
         if sup:   # super-1210 카드로 물었을 것
             return super_ok("ask")
+        with oops.quiet():   # turn-1223 답이 없어 건너뛴 바로 그 동작을 사람이 '다시 하기'로 허락했다
+            import turncard
+            if turncard.take_again(STORE, job_id, name, ti):
+                return {"id": record("allowed", "사람이 '다시 하기'로 이번만 허용"), "status": "allowed"}
+        if important and lvl != "off" and job_id and WORKER.checking(job_id):   # 카드 한 장이 확인을 붙잡고, 답이 없으면 아무것도 못 본 채 끝난다
+            return {"id": record("denied", super_check.CHECK_TOLD), "status": "denied", "message": super_check.CHECK_SAY % dark_why}
         detail = permissions.explain(cat, name, ti, wd, mac=mac)
+        with oops.quiet():   # turn-1223 명령을 읽어 "무엇을 해도 될까요?"와 "생기는 일" 한 줄로. 카드·알림·기록이 모두 이 말을 쓴다
+            import plainask
+            plain = plainask.open_page() if posted else plainask.make(name, ti, cat, d.get("cwd") or wd, detail.get("say") or "", mac, plainask.visibility)
+            if plain:
+                title, detail["plain"] = plain["text"], plain
         if important:
             kind = super_check.IMPORTANT
             detail = dict(detail or {}, yes_label="이번만 허용", no_label="거절", once=True)
+        if strong and lastask.on(STORE, job_id, j):   # super-end-1225 하는 동안 묻지 않는다: 하지 않고 적어 두었다가 마지막 카드 한 장으로
+            pl = (detail or {}).get("plain") or {}
+            say = lastask.defer(STORE, job_id, name, ti, d.get("cwd") or wd, title, pl.get("line") or dark_why or "", (detail or {}).get("detail") or what,
+                                out=bool(told or pl.get("out")), checking=WORKER.checking(job_id), blind=(j.get("engine") or "claude") == "claude", grave=cat == "delete",
+                                dim=bool(told == "dark" and dark_why and decision == "allow" and cat not in ("delete", "secret", "servers", "hub", "system") and not mac and lvl != "off"))
+            return {"id": record("denied", lastask.NOTE if say.startswith(lastask.SAID) else "지금은 하지 않음"), "status": "denied", "message": say}
+        wait = self._ask_wait(job_id)
         aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=job_id, tool_name=name, tool_input=d.get("tool_input"),
-                            sig="\n".join(sigs) if sigs else None, timeout=permissions.ask_wait_min() * 60, cat=pub,
+                            sig="\n".join(sigs) if sigs else None, timeout=wait * 60, cat=pub,
                             why=dark_why or permissions.why(cat, how, sigs), more=detail)
         WORKER.wake.set()  # 확인을 기다리는 동안 다른 일이 빈 자리를 쓸 수 있게
-        return {"id": aid, "status": "pending", "wait_min": permissions.ask_wait_min()}
+        return {"id": aid, "status": "pending", "wait_min": wait}
 
     def _fix_granted(self, cat, name, ti, j):
         """플롭 고치기 일(1.11.5)에서 사용자가 플롭 코드 고치기를 한 번 허락했으면, 같은 일의 플롭 코드(화면·서버·지시문) 고치기는 다시 묻지 않는다.
@@ -3309,6 +3441,9 @@ def main():
     permissions.SELF.update("%s:%d" % (h, port) for h in ("127.0.0.1", "localhost", "0.0.0.0"))
     permissions.SELF.update(h for h in (re.sub(r"^https?://", "", str(v)).split("/")[0] for v in (config.get().get("links") or {}).values() if isinstance(v, str)) if "." in h)
     permissions.PLOP_DIRS.update({os.path.realpath(HERE), os.path.realpath(DATA)})
+    permissions.SINCE = lambda job: (STORE.job(job) or {}).get("created")
+    permissions.MOVES = lambda job: [r["tool_input"] for r in STORE.q(
+        "SELECT tool_input FROM asks WHERE job_id=? AND status='allowed' AND tool_name='Bash' AND (tool_input LIKE '%mv %' OR tool_input LIKE '%.move(%' OR tool_input LIKE '%.rename(%' OR tool_input LIKE '%.replace(%')", (job,))]
     STORE.engines_fn = WORKER.engines_state
     STORE.worker_fn = WORKER.status
     STORE.ram_fn = WORKER.ram_state
@@ -3337,6 +3472,9 @@ def main():
     threading.Thread(target=broadcaster, daemon=True).start()
     plugins.load(sys.modules[__name__], "late")   # 조각 40여 개를 차례대로 붙인다 (plugins.py LATE). 없거나 실패해도 plop 은 돈다
     status.Writer(STORE).start()
+    with oops.quiet():   # 답의 카드에 사진과 지도를 붙이는 도구를 미리 만들어 둔다
+        import richtalk
+        richtalk.ready()
     threading.Thread(target=session_watcher, daemon=True).start()
 
     def tick():  # 몇 분마다 사용량·만료를 다시 계산해 화면에 알림

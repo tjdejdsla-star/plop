@@ -137,7 +137,7 @@ for(const width of [390,768,1440,320,980,1920]){
    const missing=await bar.evaluate(e=>[...e.querySelectorAll('[data-v]')].filter(b=>!b.offsetWidth&&b.querySelector('span').textContent).map(b=>b.firstChild.textContent));
    // 반영 대기를 포함한 여덟 가지를 각각 한 번씩 확인한다.
    const keys=await bar.locator('button[data-v]').evaluateAll(bs=>bs.map(b=>b.dataset.v).sort());
-   assert.deepEqual(keys,['all','apply','done','later','me','new','pin','run']);
+   assert.deepEqual(keys,['all','apply','done','later','me','new','paused','pin','run']);
    {
      await button('wbMore').click();
      const choices=page.locator('#wd #ctx.wb-menu button:visible');
@@ -178,7 +178,7 @@ for(const width of [390,768,1440,320,980,1920]){
  assert.equal(await page.locator('#wd .draft-media .remove-picked:visible').count(),0);
  assert.equal(await composer.inputValue(),'');
  assert.equal(uploads[0].thread,7); assert.equal(uploads[0].files.length,1);
- assert.equal(uploads[0].files[0].type,'image/jpeg');
+ assert.equal(uploads[0].files[0].type,'image/png');
  assert.deepEqual(errors,[]);
  console.log(width,'OK');
  }catch(e){

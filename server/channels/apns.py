@@ -7,6 +7,7 @@ plop-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 
 
 무엇을 보내나(notif-1217 열쇠 거르기는 notifkey.Gate): 끝남은 같은 열쇠로 10분에 한 번, 같은 줄이 10분 안에 내 차례를 받았으면 안 보냄,
 할 일 없는 경고는 같은 열쇠가 그날 처음일 때만, 소식·보고 글은 notify.ring 에 맞는 것만, 뒤처리 일은 안 보냄.
+확인 카드는 같은 일(줄, 없으면 일 번호)로 10분 안에 울렸으면 소리 없이 앞 알림을 바꿔 쓰고, 10분 답이 없으면 한 번만 더 울린다(warn_closing).
 등급 1·2(답 기다림·때 됨)는 언제나. 3·4(문제·끝남)는 Mac 을 2분 넘게 안 만졌을 때만(맥 앞이면 맥이 울림).
 5(조용한 보고)는 보내지 않는다(같은 알림을 바꿔 쓰는 '다시 켜짐'만 소리 없이). 조용한 시간에는 3·4를 모았다가 끝날 때 한 장.
 넣는 것: 제목·부제·한 줄·갈 곳·번호. 확인 카드의 명령 원문은 넣지 않는다(쉬운 말 say 만).
@@ -15,7 +16,7 @@ plop-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 
 from __future__ import annotations
 import oops  # c1-1210
 import safefile  # a1-1210
-import base64, glob, json, os, re, subprocess, sys, threading, time
+import base64, glob, hashlib, json, os, re, subprocess, sys, threading, time
 
 import config
 import notice, notifkey
@@ -38,6 +39,7 @@ PICK = {3: "problem", 4: "done", 6: "news"}   # 828: 등급 → 알림 고르기
 AWAY_SEC = 120            # Mac 을 이만큼 안 만졌으면 자리에 없는 것으로 본다
 BATCH_SEC, BATCH_N = 120, 3   # 끝남이 2분 안에 3개째가 되면 한 장으로 합친다
 CLOSE_SEC = 300           # 확인 카드가 닫히기 이만큼 전에 한 번 더
+SAME = ("t:", "j:")       # 같은 일로 묶는 열쇠(줄·일 번호)의 머리. 이 열쇠의 알림은 폰에서 앞 알림을 갈아 끼운다
 
 
 def key_path():
@@ -87,14 +89,6 @@ def line(s, n):
     return s if len(s) <= n else s[:n - 1] + "…"
 
 
-def say_of(more):
-    try:
-        d = json.loads(more) if isinstance(more, str) else more
-    except ValueError:
-        return ""
-    return str(d.get("say") or "") if isinstance(d, dict) else ""
-
-
 _NO_LINK = [0.0]
 
 
@@ -134,6 +128,7 @@ class Push:
         self.recent_done = []              # (시각, 제목)
         self.held = {}                     # 조용한 시간에 모아 둔 것: 종류 → 수
         self.warned = set()                # '5분 뒤 닫혀요'를 보낸 카드 번호
+        self.fresh = True                  # 켜진 뒤 기다리는 카드를 아직 한 번도 살피지 않음
         self.last = {"ok": None, "why": "", "at": 0}
         self._tl = threading.local()       # notif-1217: plan 이 거른 까닭(push-log)
 
@@ -189,6 +184,9 @@ class Push:
             meta = getattr(self._tl, "meta", None)
             if meta and meta.get("key"):   # notif-1217: 실제로 보낼 때만 열쇠에 적는다(plan 은 미리 보기로도 불림)
                 notifkey.GATE.mark(meta["key"], kind, meta.get("level") or 0, now)
+                if kind in ("ask", "turn") and not meta.get("hush") and meta["key"].startswith(SAME):
+                    with oops.quiet():   # 적지 못해도 알림은 보낸다
+                        notifkey.GATE.rang(self.store, meta["key"], now)
             return self.deliver(note, meta)
         if kind != "clear":   # notif-1217: 거른 것도 한 줄
             _log(kind, extra, title, text, False, getattr(self._tl, "why", "") or "-")
@@ -206,6 +204,29 @@ class Push:
                 self._idle = (now, idle)
         return idle >= AWAY_SEC
 
+    @oops.give(False)   # b2-1210: 앱을 열어 보고 있나. 기척을 안 보내는 옛 앱이면 아니오
+    def watched(self, now):
+        import presence  # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
+        return presence.watching(now, mac_away=self.away(now))
+
+    @oops.give(None)
+    def ask_key(self, aid, thread=None):
+        """확인 카드의 열쇠: 딸린 줄, 없으면 일 번호. 둘 다 없으면(Mac 창 등) None — 늘 울린다."""
+        if not thread:
+            r = self.store.q("SELECT job_id FROM asks WHERE id=?", (int(aid),)) if self.store and aid is not None else None
+            if not r or not r[0]["job_id"]:
+                return None
+            import flow
+            thread = flow._thread_of_job(self.store, r[0]["job_id"])
+            if not thread:
+                return "j:%d" % r[0]["job_id"]
+        return notifkey.key(thread=thread)
+
+    @oops.give(False)
+    def answered(self, aid):
+        r = self.store.q("SELECT status FROM asks WHERE id=?", (int(aid),)) if self.store and aid is not None else None
+        return bool(r) and r[0]["status"] != "pending"
+
     @oops.give(None)   # notif-1217: 내 차례 숫자는 flow.me_count 한 곳(inbox.count)
     def badge(self):
         import flow
@@ -220,10 +241,10 @@ class Push:
         p = notice.prefs()   # notify1-1211: 알림 고르기
         if kind != "test" and level >= 3 and notice.muted(self.store, kind, extra, p):
             return self._no("음소거")
-        with oops.quiet():   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
-            import presence  # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
-            if kind != "test" and presence.watching(now, mac_away=self.away(now)):
-                return self._no("화면 보는 중")
+        if kind == "ask" and self.answered(extra.get("id")):   # 저절로 허용됐거나 보내기 전에 답한 카드
+            return self._no("이미 답한 카드")
+        if kind != "test" and self.watched(now):   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만)
+            return self._no("화면 보는 중")
         if extra.get("quick") or (level == 5 and not extra.get("rewrite")):
             return self._no("조용한 보고")
         if kind == "msg" and level >= 3 and not p.get("outside", True) and str(extra.get("agent") or "") in ("claude-code", "codex"):
@@ -233,6 +254,13 @@ class Push:
                                             news_always=p.get("news") == "always")
         if not ok:
             return self._no(why)
+        hush, said = False, ""   # 소리 없이 보낼까, push-log 에 남길 까닭
+        if kind == "ask" and p["ask_once"]:
+            same = self.ask_key(extra.get("id"), extra.get("thread") or tid)
+            if same:
+                gkey = same
+                hush = extra["hush"] if "hush" in extra else notifkey.GATE.rang_lately(self.store, same, now)
+                said = "같은 일이라 소리 없이" if hush else "10분 답 없어 다시 울림" if extra.get("again") else ""
         if level in PICK:
             pick = p[PICK[level]]
             if pick == "off":
@@ -255,13 +283,13 @@ class Push:
                 extra = dict(extra or {}, open="thread:%d" % tid if tid else "talk")
         if p["hide"]:   # notify1-1211: 잠금 화면엔 내용 가리기
             head, sub, body = self.hidden_words(kind, head)
-        aps = {"alert": {"title": head, "body": body}, "interruption-level": LOUD.get(level, "active"),
+        aps = {"alert": {"title": head, "body": body}, "interruption-level": "passive" if hush else LOUD.get(level, "active"),
                "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level == 1
                else "news" if kind == "msg" and level in (4, 6) else THREAD.get(level, "report")}   # notif-1217: 소식 글은 news 묶음
         if sub:
             aps["alert"]["subtitle"] = sub
         snd = p.get("sound", "all")   # alert1-1211(571) 모두 · 내 차례만 · 끔
-        if level in SOUND and (snd == "all" or (snd == "ask" and level <= 2)):
+        if not hush and level in SOUND and (snd == "all" or (snd == "ask" and level <= 2)):
             aps["sound"] = SOUND[level]
         n = self.badge()
         if n is not None:
@@ -278,14 +306,18 @@ class Push:
             pay["jobID"] = extra.get("id")
         if kind == "ask":
             pay["askID"] = extra.get("id")
+            if cat and extra.get("two"):   # turn-1223 기억하지 않는 허용: 새 앱은 단추 둘(이번만 허용·거절)로 바꿔 그린다. 옛 앱은 category 그대로
+                pay["category2"] = "PLOP_ASK_TWO"
         elif kind == "msg":
             pay["msgID"], pay["agent"] = extra.get("id"), extra.get("agent")
         elif kind == "failed":
             pay["jobID"] = extra.get("id")
         self._tl.meta = {"kind": kind, "level": level, "thread": extra.get("thread") or tid, "src": extra.get("agent") or kind,
-                         "title": text if kind == "msg" else title, "key": gkey}   # notif-1217 push-log 에만(알림에 안 실음)
+                         "title": text if kind == "msg" else title, "key": gkey, "hush": hush, "why": said}   # notif-1217 push-log 에만(알림에 안 실음)
         # notif-1217: 같은 줄의 내 차례·끝남은 줄 열쇠로 갈아 끼운다(폰의 앞 알림을 바꿈). 지우기는 payload 의 nid 로 그대로
-        collapse = gkey if gkey.startswith("t:") and nid != "done-batch" else nid
+        collapse = gkey if gkey.startswith(SAME) and nid != "done-batch" else nid
+        if not collapse.isascii() or len(collapse) > 64:   # 애플은 영문 64자까지만 받는다. 한글 이름이 든 것은 셈한 값으로
+            collapse = hashlib.sha256(collapse.encode()).hexdigest()
         return {"type": "alert", "priority": 10 if level <= 3 else 5, "collapse": collapse, "payload": pay}
 
     @staticmethod
@@ -322,7 +354,7 @@ class Push:
         if kind == "test":
             return None
         if kind == "ask":
-            return None if extra.get("mac") else "HUB_ASK"
+            return None if extra.get("mac") or extra.get("kind") == "마지막 확인" else "HUB_ASK"   # 마지막 확인은 적힌 것을 다 보고 답한다(lastask)
         if kind == "failed":
             return "HUB_FAILED"
         if kind == "done":
@@ -404,7 +436,7 @@ class Push:
         meta = meta or {"kind": note.get("type"), "level": (note.get("payload") or {}).get("level"),
                                    "title": (((note.get("payload") or {}).get("aps") or {}).get("alert") or {}).get("title")}
         _log(meta.get("kind"), {"level": meta.get("level"), "thread": meta.get("thread"), "agent": meta.get("src"), "key": meta.get("key")},
-             meta.get("title"), "", bool(sent), "" if sent else ("기기 없음" if not tried else "보내지 못함"), sent)
+             meta.get("title"), "", bool(sent), (meta.get("why") or "") if sent else ("기기 없음" if not tried else "보내지 못함"), sent)
         with self.lock:
             if changed:
                 self._save(keep)
@@ -416,19 +448,45 @@ class Push:
 
     # ---- 때맞춰 (notice.py 가 1분마다 부른다)
     def warn_closing(self, now):
+        """기다리는 카드를 한 번 더 울린다: 뜬 지 10분이 지났거나 5분 뒤 닫힐 때. 같은 일의 카드는 합쳐서 한 번.
+        그 뒤로는 울리지 않고, '5분 뒤 닫혀요'는 소리 없이 바꿔 쓴다. 줄도 일도 없는 카드는 예전처럼 닫히기 전에만."""
         if not (self.store and self.ready()):
             return
-        live = set()
-        for r in self.store.q("SELECT id, title, mac, more, expires FROM asks WHERE status='pending' AND expires IS NOT NULL"):
-            live.add(r["id"])
-            if r["id"] in self.warned or not (now < r["expires"] <= now + CLOSE_SEC):
+        rows = self.store.q("SELECT * FROM asks WHERE status='pending' ORDER BY id DESC")
+        self.warned &= {r["id"] for r in rows}
+        rows = [r for r in rows if '"src"' not in (r["more"] or "")]   # 플롭 밖 세션의 카드는 끝 시각이 늘 짧게 밀려 늘 '곧 닫힘'처럼 보인다
+        if rows and self.watched(now):   # 보고 있으면 다음 분에 다시 살핀다
+            return
+        fresh, self.fresh, rung = self.fresh, False, False
+        once, gate, groups = notice.prefs()["ask_once"], notifkey.GATE, {}
+        for r in rows:
+            groups.setdefault((once and self.ask_key(r["id"])) or r["id"], []).append(r)
+        for k, group in groups.items():
+            soon = [r for r in group if r["expires"] and now < r["expires"] <= now + CLOSE_SEC]
+            unsaid = next((r for r in soon if r["id"] not in self.warned), None)
+            closing = unsaid or (soon[0] if soon else None)
+            if not isinstance(k, str):   # 줄도 일도 없음(또는 끔)
+                if unsaid:
+                    self._remind(closing, True)
                 continue
-            if '"src"' in (r["more"] or ""):   # 플롭 밖 세션의 카드는 끝 시각이 늘 짧게 밀려 늘 '곧 닫힘'처럼 보인다
-                continue
+            again, ids = gate.asks(self.store, now)["again"], [r["id"] for r in group]
+            due = any(r["id"] not in again and (r in soon or now - r["created"] >= notifkey.REPEAT_SEC) for r in group)
+            if due and not gate.rang_lately(self.store, k, now):
+                if fresh and rung:   # 막 켜졌다: 그사이 밀린 카드가 한꺼번에 울리지 않게 하나만 울린다
+                    _log("ask", {"level": 1, "key": k}, group[0]["title"], "", False, "다시 켠 뒤 하나로 합침")
+                elif self._remind(closing or group[0], closing, hush=False, again=True):
+                    rung = True
+                else:
+                    continue
+                gate.rang(self.store, None, now, ids)
+            elif unsaid:
+                self._remind(closing, True, hush=True)
+
+    def _remind(self, r, closing, **how):
+        from store import ask_extra
+        if closing:
             self.warned.add(r["id"])
-            self.send("ask", r["title"], "", {"id": r["id"], "level": 1, "open": "ask:%d" % r["id"], "nid": "ask-%d" % r["id"],
-                                              "closing": True, "mac": bool(r["mac"]), "say": say_of(r["more"])})
-        self.warned &= live
+        return self.send("ask", r["title"], "", dict(ask_extra(r, r["more"]), closing=bool(closing), **how))
 
     def flush_digest(self, now):
         """조용한 시간이 끝났다: 모아 둔 것을 한 장으로."""

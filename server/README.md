@@ -39,7 +39,7 @@ PLOP_DATA=/tmp/plop-data PLOP_SERVER_PORT=8790 python3 server.py   # 시험용: 
 | 그 밖의 `*.py` | 조각(기능 하나 = 파일 하나). 무엇이 있는지는 `plugins.py` |
 | `web/` | 웹 화면 |
 | `tools/` | 설치판 만들기(`release/`, `install/`), 키 도우미(`keyhelper/`), 화면 찍기(`appshot.mjs`, `capture/`), 새 앱 틀(`newapp/`) |
-| `docs/` | 구조·설정·승인·내 기능·에이전트 붙이기 |
+| `docs/` | 구조·**디자인 언어**·설정·승인·내 기능·에이전트 붙이기 |
 | `clients/` | 에이전트가 plop 에 말을 보내는 작은 파일(`plopmsg.py`) |
 | `mine/` | (있을 때만) 내 plop 에만 붙는 조각. `mine/pieces.py` 에 목록 |
 | `data/` | 설정·기록·열쇠. 코드가 아님(꾸러미·저장소에 넣지 않음) |
@@ -59,6 +59,7 @@ PLOP_DATA=/tmp/plop-data PLOP_SERVER_PORT=8790 python3 server.py   # 시험용: 
 4. `plugins.py` 목록의 알맞은 자리(앞 조각의 결과가 필요하면 그 뒤)에 한 줄 넣습니다.
 5. 설정 칸은 `config.part("이름")`, 켜고 끄기는 `config.switch(c, "갈래")` 로 읽습니다(`{"off": true}` 면 꺼짐).
 6. `tests/이름_test.py` 를 만듭니다(아래 꼴).
+7. 화면이 있으면 만들기 전에 [`docs/디자인.md`](docs/디자인.md) 를 읽고, 끝내기 전에 그 10절 점검표를 봅니다. 여백·글·색·부품·말이 모두 거기 정해져 있습니다.
 
 ## 시험
 

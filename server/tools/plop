@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """plop 터미널 명령 (cli-1211). 파이썬 표준 라이브러리만 쓴다. 서버 주소를 감싼 얇은 명령.
 
-  plop "할 말" | plop capture "할 말" [--project 이름]   맡기기 → 일 번호
+  plop "할 말" | plop capture "할 말" [--project 이름] [--folder 경로]   맡기기 → 일 번호 ("이 폴더"나 "여기"라고 하면 지금 있는 폴더에서 일한다)
   plop followup N "말"                 그 일(끝났으면 같은 대화, 아니면 같은 줄)에 이어 말하기
   plop wait N [--timeout 초]           끝나면 0, 내 답이 필요하면 2, 실패·취소면 1, 시간이 다 되면 124
   plop ls [--all] · show N · logs N [-f] [--filter 글]
@@ -16,6 +16,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -138,12 +139,29 @@ def thread_of(jid, tries=1):
     return None
 
 
+HERE_SAY = re.compile(r"(이|지금|현재)\s*(폴더|디렉터리|디렉토리|저장소|경로)|여기(?!저기)|\b(this|current)\s+(folder|directory|dir|repo|repository)\b|\bhere\b", re.I)
+
+
 def cmd_capture(args):
     project = pop_flag(args, "--project", True)
+    folder = pop_flag(args, "--folder", True)
     text = " ".join(args).strip()
     if not text:
         raise Fail("맡길 말을 주세요. 예: plop \"안내문 초안 써 줘\"")
-    out = call("POST", "/capture", {"text": text, "mode": "task", "from": "hub"})
+    body = {"text": text, "mode": "task", "from": "hub"}
+    if folder or HERE_SAY.search(text):
+        try:
+            path = os.path.realpath(os.path.expanduser(folder or os.getcwd()))
+            s = os.stat(path)
+            body["folder"] = {"path": path, "stamp": "%x-%x" % (s.st_dev, s.st_ino)}
+        except OSError:
+            raise Fail("그런 폴더가 없어요: %s" % (folder or "지금 폴더"))
+    try:
+        out = call("POST", "/capture", body)
+    except Fail:
+        if folder or not body.pop("folder", None):
+            raise
+        out = call("POST", "/capture", body)   # 말에서 짐작한 폴더를 쓸 수 없으면(맡긴 일이 부름, 홈 폴더 밖) 말만 보낸다
     ids = job_ids(out)
     moved = []
     if project and ids:

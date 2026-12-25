@@ -47,7 +47,7 @@ def _save(v):
     os.replace(tmp, p)
 
 
-_HOME = re.compile(r"(/Users/[^/\s]+|/home/[^/\s]+|~)(/[^\s)\]]*)?")
+_HOME = re.compile(r"(?:/Users/[^/\s]+|/home/[^/\s]+|(?<![^\s(\[\"'`=:])~(?=/))(?:/[^\s)\]]*)?")   # "3~5일"의 물결표는 집 폴더가 아니다
 
 
 def blocks(text):

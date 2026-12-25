@@ -136,6 +136,19 @@ if os.environ.get("QUICK") != "1":
                "--js", "fetch('/desktop').then(r=>r.json()).then(d=>d.items.map(x=>x.phase))")
     check("별도 서버 없이 작업실 예시 자료", c == 0 and "https://plop.test/" in o
           and '["me","run","new","later","done"]' in o, o)
+    broken = os.path.join(T, "broken.html")
+    open(broken, "w").write("""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{margin:0;font:16px sans-serif}.wide{width:520px;background:#ddd}
+        .cut,.out{width:90px;height:24px;border:1px solid #000}.cut{overflow:hidden;white-space:nowrap}.l,.r{width:300px;height:50px;background:#ccc}.r{margin:-50px 0 0 calc(100% - 300px)}
+        .row{position:relative}.badge{position:absolute;left:0;top:0}.dots{width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style><div class=wide>표가 넓어요</div>
+        <div class=cut>아주 긴 단추 이름이에요</div><div class=out>칸보다 훨씬 긴 글이 두세 줄로 내려와요</div><p>사이</p><div class=row><div class=l>왼쪽</div><div class=r>오른쪽</div><span class=badge>새로 온 것</span></div>
+        <p class=dots>말줄임표로 줄인 것은 괜찮아요</p>""")
+    c, o = sh_("보기", broken)
+    check("폭마다 겹치고 넘치고 잘린 곳을 재 준다", c == 0 and "살펴볼 곳 4개" in o and "폭 320~500: 화면이 옆으로" in o and "폭 320~580: 「왼쪽」 div.l, 「오른쪽」 div.r" in o and "div.cut 글이 잘림" in o and "div.out 글이 칸 밖으로" in o, o)
+    c, o = sh_("보기", page)
+    c2, o2 = sh_("보기", broken, "--w", "400", "--h", "800")
+    check("멀쩡하면 한 줄, 폭을 정하면 재지 않는다", "어디서도 겹치거나" in o and "폭 320~1440" not in o2, o + o2)
+    r = subprocess.run([node, shot, "보기", page], capture_output=True, text=True, timeout=5, env={**{k: v for k, v in os.environ.items() if k != "PLOP_CAGE"}, "SANDBOX_RUNTIME": "1"})
+    check("샌드박스 안이면 기다리지 않고 까닭을 말한다", r.returncode == 3 and "따로 실행" in r.stdout + r.stderr, r.stdout + r.stderr)
     c, o = sh_(P, "전", "첫 화면", "web", page)
     c2, o2 = sh_(P, "후", "첫 화면", "web", page, "--js", "d.classList.add('go')", "--mask", "0,0,1,0.1")
     check("전후 사진(가리기 포함)", c == 0 and c2 == 0 and os.path.exists(P + "-후-첫 화면.jpg"), o + o2)

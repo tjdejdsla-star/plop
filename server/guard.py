@@ -218,6 +218,20 @@ def ai_cwds():
     return v
 
 
+def in_use(dirs, since):
+    """이 저장소들에(딸린 작업 폴더까지) since 뒤로 손댄 곳이 있는가: 안에서 도는 AI·빌드, 새 커밋, 고친 파일."""
+    cwds = ai_cwds()
+    for common, top in {r[1]: r[0] for r in map(root_of, dirs) if r}.items():
+        made = git(top, "for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(committerdate:unix)", "refs/heads") or ""
+        if float(made.strip() or 0) >= since:
+            return True
+        for w in worktrees(common, top):
+            rd = os.path.realpath(w["dir"])
+            if any(c == rd or c.startswith(rd + "/") for c in cwds) or _dirty(w["dir"], since):
+                return True
+    return False
+
+
 def _ai_of_branch(store, br, trailer=""):
     if re.search(r"claude", trailer or "", re.I) or br.startswith("claude/"):
         return "claude"

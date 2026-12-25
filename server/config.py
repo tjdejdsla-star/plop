@@ -65,14 +65,18 @@ def _defaults():
         "context_slim": env("PLOP_CONTEXT_SLIM", "1") != "0",  # 저장 메모 문맥 선별·1줄 목차 첨부 (False 면 예전 전체 첨부로 즉시 복귀)
         "ext_box": env("PLOP_EXT_BOX", "1") != "0",   # 플롭-480 2단계 긴 자료는 바깥 자료함에 두고 목차만 (False 면 예전처럼 다 싣는다, extbox.py)
         "baton": env("PLOP_BATON", "1") != "0",       # 플롭-480 3단계 끝난 차례마다 바통 카드를 적고, 다음 미션은 그 카드를 받는다 (handoff.write_baton)
-        "baton_split": env("PLOP_BATON_SPLIT", "1") != "0",   # 이어서 시키기가 길게 쌓인 일은 앞 대화를 잇지 않고 바통만 들고 새로 시작
+        "baton_split": env("PLOP_BATON_SPLIT", "1") != "0",   # 이어서 시키기가 길게 쌓인 일은 앞 대화를 잇지 않고 바통만 들고 새로 시작 (긴 대화를 스스로 간추리는 Claude 는 늘 잇는다)
         "baton_split_after": 3,           # 같은 대화로 이어 한 차례가 이만큼 쌓였으면 다음 이어서 시키기부터 새로 시작
         "permissions": {},                # 허락 설정: {"종류": "allow|remember|ask|block"}. 적지 않은 종류는 기본값 (docs/설정.md, permissions.py)
         "ask_wait_min": 60,               # 확인 카드의 답을 기다리는 시간(분). 지나면 그 동작만 건너뛰고 일을 이어 감
+        "result_first": True,             # 결과가 나오면 마지막 확인(직접 돌려 보기)이 끝나기 전에 먼저 보인다. False 면 확인까지 끝난 뒤에 보인다
+        "ask_wait_outside_min": 10,       # 바깥 신호(GitHub 실패·메일 등)로 시작한 일의 카드를 기다리는 시간(분). 한 번 답이 없었으면 다음 카드는 2분
         "status_file": "플롭-현황.md",     # 작업실에 적어 두는 현황 글 (비우면 적지 않음)
         "feedback_file": "플롭-피드백.md", # 플롭 자체에 대한 의견을 모으는 파일 (비우면 적지 않음)
         "feedback_mode": env("PLOP_FEEDBACK_MODE") or ("job" if os.path.exists(os.path.join(HERE, ".git")) else "note"),  # 플롭 자체를 고쳐 달라는 말: job(바로 '플롭 고치기' 일로, 원본 저장소에서 켠 plop 의 기본) | note(적어만 둠, 설치판의 기본)
         "talk_front": env("PLOP_TALK_FRONT", "1") != "0",   # 첫 화면의 말도 대화 AI 가 앞 대화까지 읽고 가른다(답·일·할 일). False 면 낱말 규칙(rules.py)이 가른다. 쓸 AI 가 없을 때도 규칙이 가른다
+        "talk_offer": True,               # 답했지만 맡아서 해 둘 일이 남은 말에만 '일로 맡기기'를 권한다 (offer.py)
+        "talk_draw": True,                # 그림을 그려 달라는 말에 대화에서 바로 한 장을 그린다. 로그인한 Gemini 가 있을 때만 (drawing.py)
         "talk_parallel": 3,               # 한꺼번에 답할 말의 수 (1~4)
         "self_restart": env("PLOP_SELF_RESTART", "1") != "0",  # 플롭 고치기 일이 서버 코드를 고쳤으면 다른 일이 없을 때 스스로 다시 켠다 (1.11.5)
         "launchd_label": "app.plop.server",   # 스스로 다시 켤 때 쓰는 launchd 이름 (설치판 기본. 예전 Mac 은 config 에 적어 둠)
@@ -149,13 +153,20 @@ def _aslist(v):
 
 
 def _ref(x):
-    """"claude:sonnet" 또는 {"engine": "claude", "model": "sonnet"} → {"engine", "model"}"""
+    """"claude:sonnet" 또는 {"engine": "claude", "model": "sonnet"} → {"engine", "model"}
+    사람이 노력까지 골랐으면 뒤에 @ 로 붙는다: "claude:opus@high" → {"engine", "model", "effort"}"""
     if isinstance(x, str):
+        x, _, effort = x.partition("@")
         name, _, model = x.partition(":")
-        return {"engine": name.strip(), "model": model.strip()}
+        return dict({"engine": name.strip(), "model": model.strip()}, **({"effort": effort} if effort else {}))
     if isinstance(x, dict) and isinstance(x.get("engine"), str):
         return {"engine": x["engine"], "model": str(x.get("model") or "")}
     raise ValueError("roles 의 항목은 \"엔진이름\" 또는 \"엔진이름:모델\" 이어야 해요")
+
+
+def who(want):
+    """고른 것 가운데 AI 부분만: "claude:opus@high" → "claude:opus". 노력만 골랐으면("@high") None (맡을 AI 는 알아서)."""
+    return (want or "").partition("@")[0] or None
 
 
 def get():

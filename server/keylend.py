@@ -82,6 +82,8 @@ def _init():
         CREATE INDEX IF NOT EXISTS uses_key_at ON uses(key, at);
         CREATE INDEX IF NOT EXISTS uses_job ON uses(job);
         """)
+        with suppress(sqlite3.OperationalError):   # 이미 있는 열
+            c.execute("ALTER TABLE grants ADD COLUMN turn INTEGER DEFAULT 0")
     with suppress(OSError):
         os.chmod(p, 0o600)
 
@@ -256,9 +258,15 @@ def month_uses(key):
     return {"n": int(r["n"] or 0), "tin": int(r["i"] or 0), "tout": int(r["o"] or 0)}
 
 
+def _turn(jid):
+    """사용자가 이어 시킨 차례 번호. 빌려준 허락은 그 차례가 끝날 때까지라, 끝난 일에 이어 시키면 다시 묻는다."""
+    import store
+    return store.Store.user_turn(STORE.job(jid))
+
+
 def _granted(jid, key):
     with _db() as c:
-        return bool(c.execute("SELECT 1 FROM grants WHERE job=? AND key=?", (jid, key)).fetchone())
+        return bool(c.execute("SELECT 1 FROM grants WHERE job=? AND key=? AND turn=?", (jid, key, _turn(jid))).fetchone())
 
 
 def _job_label(jid):
@@ -277,8 +285,36 @@ def _job_label(jid):
         return str(j.get("title") or "일")[:40]
 
 
-def _ask(jid, key, host, method, path, pol):
-    """폰 허락. 돌려주는 것: (허락했나, 까닭)."""
+def _passed(h):
+    """바깥으로 그대로 넘기는 머리말."""
+    return {k: v for k, v in h.headers.items() if not (k.lower() in HOP or k.lower() in AUTH_HEADERS or k.lower().startswith(("x-plop-", "cf-")) or k.lower() == "x-forwarded-for")}
+
+
+def _extra(h):
+    """허락할 요청에 함께 묶는 머리말: 늘 붙는 것만 빼고."""
+    return sorted("%s: %s" % (k.lower(), v) for k, v in _passed(h).items() if k.lower() not in ("user-agent", "accept", "accept-encoding", "content-length", "host"))
+
+
+def _plain(qs, body, extra=()):
+    """마지막 카드에 보일, 머리말과 주소 뒤 물음과 보내는 글. 글이 아니면 크기와 지문."""
+    out = list(extra) + ["%s=%s" % (k, v) for k, v in qs if not TOKEN_RE.fullmatch(v or "")]
+    if body:
+        try:
+            out.append(body.decode("utf-8"))
+        except UnicodeDecodeError:
+            out.append("글이 아닌 자료 %d바이트 (지문 %s)" % (len(body), hashlib.sha256(body).hexdigest()[:16]))
+    return "\n".join(out)
+
+
+def _ask(jid, key, host, method, path, pol, sent="", show=""):
+    """폰 허락. 돌려주는 것: (허락했나, 까닭). sent: 주소 뒤 물음과 보내는 글의 지문. show: 그것을 사람이 읽을 글로."""
+    import lastask
+    if lastask.on(STORE, jid):   # super-end-1225 하는 동안 묻지 않고 마지막 카드로. 그 요청 하나만 허락된다
+        ti = {"key": key, "host": host, "method": method, "path": path, "sent": sent}
+        if lastask.take(STORE, jid, "키", ti, "/"):
+            return True, ""
+        return False, lastask.defer(STORE, jid, "키", ti, "/", "%s 키를 빌려줄까요?" % key, "%s %s%s" % (method, host, path[:120]),
+                                    "%s https://%s%s\n%s" % (method, host, path, show), out=True, redo="앞서 막힌 바로 그 요청(%s https://%s%s, 보내는 글까지 같게)" % (method, host, path))
     label = _job_label(jid)
     what = "%s %s%s" % (method, host, path[:120])
     more = {"say": "'%s'이 %s 키로 %s 에 요청을 보내려 해요." % (label, key, host),
@@ -297,7 +333,7 @@ def _ask(jid, key, host, method, path, pol):
         keybox.set_policy(key, ask="always")
     elif pol.get("ask") != "once" and note != "once":
         with _db() as c:
-            c.execute("INSERT OR REPLACE INTO grants(job,key,at) VALUES(?,?,?)", (jid, key, time.time()))
+            c.execute("INSERT OR REPLACE INTO grants(job,key,at,turn) VALUES(?,?,?,?)", (jid, key, time.time(), _turn(jid)))
     return True, ""
 
 
@@ -373,9 +409,15 @@ def serve(h, method):
     if lim and month_uses(key)["n"] >= lim:
         _say_once("limit-" + key, "%s 키가 이번 달 한도에 닿았어요" % key, "한도 %d번. 키 보관소에서 한도를 바꿀 수 있어요." % lim, every=86400)
         return _fail(h, 429, "'%s' 키가 이번 달 한도(%d번)에 닿았어요." % (key, lim))
-    ask = pol.get("ask") or "job"
+    ask, body = pol.get("ask") or "job", None
     if ask == "once" or (ask == "job" and not _granted(jid, key)):
-        yes, why = _ask(jid, key, host, method, path, pol)
+        try:   # super-end-1225 무엇을 보내는지까지 견주려고 먼저 읽는다
+            body = _read_body(h)
+        except (ValueError, OSError):
+            return _fail(h, 413, "보내는 글이 너무 커요.")
+        extra = _extra(h)
+        sent = hashlib.sha256(json.dumps([sorted(x for x in qs if not TOKEN_RE.fullmatch(x[1] or "")), extra]).encode() + b"\0" + (body or b"")).hexdigest()
+        yes, why = _ask(jid, key, host, method, path, pol, sent, _plain(qs, body, extra))
         if not yes:
             _record(jid, key, host, path, method, 0, note=why)
             return _fail(h, 403, why)
@@ -386,7 +428,7 @@ def serve(h, method):
             return _fail(h, 503, "Mac 키체인이 잠겨 있어요. Mac 에 로그인하면 이어서 돼요.")
         return _fail(h, 503, "키 보관소에서 키를 꺼내지 못했어요.")
     try:
-        body = _read_body(h)
+        body = _read_body(h) if body is None else body
     except (ValueError, OSError):
         return _fail(h, 413, "보내는 글이 너무 커요.")
     return _forward(h, method, jid, key, host, path, qs, body, real, pol)
@@ -398,12 +440,7 @@ def _forward(h, method, jid, key, host, path, qs, body, real, pol):
     if auth == "query-key":
         qs2.append(("key", real))
     url = quote(path, safe="/:@-._~!$&'()*+,;=%") + ("?" + urlencode(qs2) if qs2 else "")
-    hdr = {}
-    for k, v in h.headers.items():
-        lk = k.lower()
-        if lk in HOP or lk in AUTH_HEADERS or lk.startswith("x-plop-") or lk.startswith("cf-") or lk == "x-forwarded-for":
-            continue
-        hdr[k] = v
+    hdr = _passed(h)
     hdr["Host"] = host
     hdr["Accept-Encoding"] = "identity"
     if auth == "bearer":

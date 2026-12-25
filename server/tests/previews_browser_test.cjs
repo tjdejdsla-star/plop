@@ -23,10 +23,10 @@ const answers={'/state':state,'/inbox':{me:[],new:threads.slice(0,1),count:0},'/
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-first-run','--disable-background-networking']});
 try{
-for(const width of [1440,390,980]){
+for(const width of (process.env.WIDTHS||"1440,390,980").split(",").map(Number)){
  const dark=width===980||width===768;
  const page=await browser.newPage({colorScheme:dark?'dark':'light',viewport:{width,height:880},serviceWorkers:'block'}); page.setDefaultTimeout(6000);
- const errors=[], hits=[], writes=[];
+ const errors=[], hits=[], writes=[];let gone=false;
  const rows=threads.map((t,i)=>({...t,engine:i?'local':'codex',model:i?'Qwen':'GPT-5.4',rev:0,draft:'',pinned:false,sub:''}));
  const load=async()=>page.locator('#wd [data-act="wbOpen"]:visible').first().waitFor();
  page.on('pageerror',e=>errors.push(e.message.slice(0,120)));
@@ -52,11 +52,11 @@ for(const width of [1440,390,980]){
    if(k==='/done/625/doc')return r.fulfill({json:{title:'밝기 비교',blocks:[
      {t:'h',text:'밝기 비교',level:1},{t:'p',text:'어두운 배경에서도 글자가 읽혀요.'}
    ]}});
-   if(k==='/jobs/625')return r.fulfill({json:{job:{id:625,title:'플롭 방울 디자인 개선하기',status:'running',topic:'모임',step:4,plan:[],notes:[],now:'하는 중'}}});
+   if(k==='/jobs/625')return r.fulfill({json:{job:{id:625,title:'플롭 방울 디자인 개선하기',status:gone?'canceled':'running',topic:'모임',step:4,plan:[],notes:[],now:'하는 중'}}});
    if(k==='/threads/7')return r.fulfill({json:{...threads[0],delivery:[{job:625,events:[
       {stage:'wait',text:'수정 요청을 저장했어요.',at:1764000000},
       {stage:'test',text:'기기별 동작을 확인하고 있어요.',at:1764000100}
-    ]}],items:[{kind:'job',id:625,title:'플롭 방울 디자인 개선하기',status:'running',summary:'하는 중',engine:'codex',model:'gpt-5.4'},{
+    ]}],cards:3,items:[{kind:'step',job:625,round:1,t:'플롭 방울 디자인 개선하기',s:'r',now:'하는 중',ai:'codex',model:'gpt-5.4',plan:[]},{
      kind:'talk',who:'hub',id:85,done:true,text:'전시 사진 두 장과 웹 시안, 소개글입니다.',at:Date.now()/1000,
      media:[{kind:'image',url:'/samples/1',caption:'해안선'},{kind:'image',url:'/samples/2',caption:'저녁빛'},
        {kind:'page',url:'/sample-site',thumb:'/samples/0',caption:'사진전 웹 시안'},
@@ -132,7 +132,7 @@ for(const width of [1440,390,980]){
  assert((await card.boundingBox()).width<=width);
  assert.equal(await page.locator('.md-excerpt script').count(),0);
  assert.equal(await page.locator('.wd-th .md-doc:visible').first().innerText().then(s=>s.includes('전시 순서')),true);
- const job=page.locator('.wd-th .th-job:visible').first();
+ const job=page.locator('.wd-th .rc-step [data-rc=job]:visible').first();
  const pane=page.locator('#wd #mn .pane:not([data-gone])').last();
  const boundsBefore=await pane.boundingBox();
  await job.focus();
@@ -163,12 +163,18 @@ for(const width of [1440,390,980]){
  assert.equal(await pane.evaluate(el=>el.inert),false);
  assert(await job.isVisible());
  assert(await job.evaluate(el=>el===document.activeElement));
+ gone=true;await job.click();
+ await page.locator('#sheet.on #shK').filter({hasText:/그만둠/}).waitFor();
+ assert.match(await page.locator('#shB').innerText(),/그만뒀어요/);
+ gone=false;await page.locator('#sheet .sh-x').first().click();
+ await page.locator('#sheet.on').waitFor({state:'hidden'});
  await job.click();
  await page.locator('#sheet.on').waitFor();
  const complete={...state,done:[{id:625,title:'플롭 방울 디자인 개선하기',summary:'시안을 정리했습니다.',file:{kind:'text',name:'결과',url:'/jobs/625/file'},
      next:[{do:'open',label:'문서 열기',place:'dock'}],at:'14:30',day:'2026-12-12'},...done]};
  await page.evaluate(st=>window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)})),complete);
  await page.locator('#sheet.on #shK').filter({hasText:/끝남/}).waitFor();
+ assert.equal(await page.locator('#shT').innerText(),'플롭 방울 디자인 개선하기','the title stays when the work is done');
  const body=page.locator('#sheet.on .inline-report');
  await body.getByText('어두운 배경에서도 글자가 읽혀요.').waitFor();
  assert.equal(await body.getByText('밝기 비교',{exact:true}).count(),1);

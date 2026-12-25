@@ -19,10 +19,13 @@ from pathlib import Path
 import config
 import direct_google as google
 import direct_mac as mac
+import lastask
 import permissions
 import permmode
 import preview
+import sitelogin
 import superpower
+import talkreply
 
 ASK = '플롭 직접 전송'
 MAX = 15 * 1024 * 1024
@@ -199,7 +202,18 @@ def _claim(key, jid):
     raise ValueError('진행 중이거나 결과를 확인할 수 없어요. 중복 전송을 막았으니 먼저 Google에서 확인하세요.')
 
 
-def _approve(store, jid, title, what, kind=ASK):
+class Later(PermissionError):
+    """super-end-1225 Super 로 맡긴 일: 지금 하지 않고 마지막 카드에 적어 두었다."""
+
+
+def _approve(store, jid, title, what, kind=ASK, exact=None, redo=''):
+    """exact: 첨부 내용의 지문까지 든, 같은 요청인지 견줄 것."""
+    if lastask.on(store, jid):
+        ti = {"title": title, "what": what, "exact": exact}
+        if lastask.take(store, jid, kind, ti, '/'):
+            return
+        head = next((r.split('  ', 1)[1].strip() for r in what.split('\n') if r.startswith(('받는 사람  ', '파일  '))), what.split('\n', 1)[0])
+        raise Later(lastask.defer(store, jid, kind, ti, '/', title, head, what, out=kind == ASK, redo=redo))
     timeout = 120 if kind == ASK else 45
     aid = store.add_ask(kind, title, what, 'plop', job_id=jid, blocking=True, timeout=timeout,
                         why='표시된 내용에 한 번만 적용돼요. 답하지 않으면 실행하지 않아요.',
@@ -215,7 +229,12 @@ def _told(store, jid, j, service, sender, d, who=None):
     if permmode.of_job(jid, j)[0] != 'super':
         return False
     row = store.q('SELECT text FROM entries WHERE id=?', (j.get('entry_id'),)) if j.get('entry_id') else []
-    words = ' '.join([str(row[0]['text'] or '') if row else '', str(j.get('followup') or '')]).lower()
+    last, said = (talkreply._recs(store, jid) or [{}])[-1], ''
+    fu = str(j.get('followup') or '')
+    if last.get('mine') and str(last.get('text') or '').strip() and str(last['text']).strip() in fu:   # 이어 시킨 글은 plop 이 지은 것도 많다. 화면에서 적어 보냈다고 표시된 글만 사용자의 말이다
+        said = str(last['text'])
+        said = said if len(said) < 600 else said.rsplit(None, 1)[0]   # 기록은 600자에서 잘려 마지막 낱말은 온전하지 않을 수 있다
+    words = ' '.join([str(row[0]['text'] or '') if row else '', said]).lower()
     if who and who.strip().lower() not in words:
         return False
     if service != 'mail':
@@ -247,9 +266,14 @@ def _send(store, jid, d, service):
             superpower.note(jid, 'plop_gmail_send' if service == 'mail' else 'plop_drive_upload', {}, cat, 'ask',
                             label='Gmail 보내기' if service == 'mail' else 'Drive 올리기')
         else:
-            _approve(store, jid, title, what)
+            _approve(store, jid, title, what, exact=identity,
+                     redo='%s %s' % ('plop_gmail_send' if service == 'mail' else 'plop_drive_upload', json.dumps(dict(d, **({'account': who} if who else {})), ensure_ascii=False)))
         if check().get('started') != j.get('started'):
             raise PermissionError('작업이 재시작되어 전송을 중단했어요.')
+    except Later:   # 아직 묻지 않았다: 허락받은 뒤 같은 요청을 다시 할 수 있게 표를 거둔다
+        with _ledger() as db:
+            db.execute("DELETE FROM receipts WHERE k=? AND phase='review'", (fp,))
+        raise
     except Exception:
         _mark(fp, 'declined')
         raise
@@ -285,7 +309,7 @@ def drive_upload(store, jid, d):
 
 def mac_control(store, jid, d):
     action = d.get('action')
-    cat = 'press' if action in ('press', 'set_text') else 'apps'
+    cat = 'press' if action in ('press', 'set_text', 'login') else 'apps'
     j = _check(store, jid, cat)
     if action != 'status':
         if not isinstance(d.get('app'), str) or d['app'] not in mac.APPS:
@@ -297,17 +321,18 @@ def mac_control(store, jid, d):
             text = d.get('text')
             if not isinstance(text, str) or not 0 < len(text) <= 8000:
                 raise ValueError('바꿀 본문을 확인하세요.')
-            _approve(store, jid, 'Mac 문서의 본문을 바꿀까요?', d['app'] + '\n' + text, '플롭 본문 변경')
+            _approve(store, jid, 'Mac 문서의 본문을 바꿀까요?', d['app'] + '\n' + text, '플롭 본문 변경',
+                     redo='plop_mac 으로 %s 의 본문을 위 글로 바꾸기(set_text)' % d['app'])
         current = _check(store, jid, cat)
         grant = preview._grants().get(str(jid))
         if (current.get('started') != j.get('started') or
                 not (grant == 'allow' or (grant == 'super' and preview._super(jid)))):
             raise PermissionError('Mac 조작 허용이나 작업 상태가 달라졌어요.')
-    if action not in ('press', 'set_text'):
+    if action not in ('press', 'set_text', 'login'):
         return mac.execute(jid, d)
     key = outward_begin(jid, 'mac')
     try:
-        result = mac.execute(jid, d)
+        result = sitelogin.run(store, jid, d) if action == 'login' else mac.execute(jid, d)
     except Exception:
         outward_fail(key)
         raise

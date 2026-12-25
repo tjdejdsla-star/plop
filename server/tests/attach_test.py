@@ -17,7 +17,7 @@ assert "받아쓴 글: 내일 회의 3시" in out, out
 saved = [p for p in out.split() if p.startswith(work)]
 assert len(saved) == 2 and all(os.path.isfile(p) for p in saved), saved
 
-for bad, code in (([{"type": "text/html", "data": png}], 415), ([{"type": "image/png", "data": "@@@"}], 400),
+for bad, code in (([{"type": "image/png", "data": "@@@"}], 400),
                   ([{"type": "image/png", "data": png}] * 11, 400)):
     try:
         server.save_files(bad, work)
@@ -39,6 +39,9 @@ assert row["text"] == "이거 봐" and row["pics"] == ["/att/" + pics[0]], row
 tid2 = st.add_talk("me", "글만")
 assert "pics" not in [t for t in st.talk_list() if t["id"] == tid2][0]
 assert server.ROUTES and [r for r in server.ROUTES if r[2] == server.H.r_att]
+# anyfile-1225: 형식을 가리지 않는다. 장면을 뽑지 못한 영상도 파일로 받는다 (자세한 시험은 anyfile_1225_test.py)
+odd = server.save_files([{"type": "video/mp4", "data": base64.b64encode(b"not a video").decode()}, {"type": "text/html", "data": base64.b64encode(b"<p>hi").decode()}], work)
+assert odd.count("\n- 문서: ") + odd.count("]\n- 문서: ") >= 2, odd
 # 플롭-190: 대화에 붙인 문서(웹·앱 "파일에서 고르기")도 저장 경로는 숨기고 "파일 첨부" 한 줄로
 doc = server.save_files([{"type": "application/octet-stream", "name": "안내.txt", "data": base64.b64encode("내일 3시".encode()).decode()}], work)
 assert "- 문서: " + work in doc, doc
@@ -54,7 +57,7 @@ restored = next(t for t in st.talk_list() if t["id"] == tid)
 assert restored["pics"] == row["pics"] and restored["text"] == "옛 대화"
 assert work not in str(restored)
 
-# 영상은 재생 파일과 장면을 함께 보관한다. 잘못된 영상은 기존처럼 거절한다.
+# 영상은 재생 파일과 장면을 함께 보관한다.
 import config, io, re
 config.work_dir = lambda: work
 server.worker_mod.WORK_DIR = work
@@ -96,12 +99,4 @@ if os.path.isfile(mov) and os.path.isfile("/usr/bin/swift"):
     assert legacy["url"] is None and legacy["frames"][0].endswith("/000000-43-2-frame-2.jpg")
 else:
     print("영상 시험 건너뜀 (sample.mov 또는 swift 없음)")
-before = sorted(os.listdir(os.path.dirname(rec))) if os.path.isfile(mov) else None
-try:
-    server.save_files([{"type": "video/mp4", "data": base64.b64encode(b"not a video").decode()}], work)
-    raise AssertionError("열 수 없는 영상은 막아야 함")
-except server.Bad as e:
-    assert e.code == 415, e.code
-if before is not None:
-    assert sorted(os.listdir(os.path.dirname(rec))) == before, "실패한 영상이 남음"
 print("첨부 시험 통과")

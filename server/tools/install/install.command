@@ -171,6 +171,7 @@ pl = {
     "RunAtLoad": True,
     "KeepAlive": True,
     "ThrottleInterval": 10,
+    "ProcessType": "Interactive",   # 12-24 적지 않으면 macOS 가 plop 과 plop 이 부른 AI 를 낮은 우선순위로 돌려, Mac 이 바쁘면 첫 화면이 9초 넘게 안 떴다(같은 때 보통 우선순위는 0.03초)
     "StandardOutPath": os.path.join(e["LOGS"], "server.log"),
     "StandardErrorPath": os.path.join(e["LOGS"], "server.log"),
 }

@@ -31,6 +31,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
      if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:(process.env.PLOP_WEB||__dirname+'/../web')+k});
      if(k==='/')return r.fulfill({contentType:'text/html',body:html});
      if(k==='/state')return r.fulfill({json:state});
+     if(k==='/permissions')return r.fulfill({json:{level:'basic',levels:['basic','manual','auto','super'].map(id=>({id,label:id})),
+       modes:[{id:'ask',label:'묻기'}],items:[{id:'files',label:'파일',modes:['ask'],mode:'ask'}]}});
      if(k==='/report/level'){
        if(r.request().method()==='POST'){
          const level=r.request().postDataJSON().report_level;
@@ -85,23 +87,17 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
      await report('pro').click();
      await check('[data-s3="report"][data-v="pro"][aria-pressed="true"]');
      await report('easy').click();
-     await check('.s3n small:has-text("결과 보고 설정")');
+     await check('.s3n small:has-text("설명 수준")');
      assert.equal(await report('pro').getAttribute('aria-pressed'),'true');
      assert.deepEqual(writes.splice(0),['report','report']);
      const category=page.locator('#wd .settings-picker select');
-     if(narrow) await page.locator('#wd .settings-back').click();
-     if(await category.isVisible()) await category.selectOption('noti');
-     else await page.locator('#wd .settings-rail [data-v="noti"]').click();
-     await check('[data-k="done"][data-v="always"]');await shot('notice');await check('[data-k="news"][data-v="off"]');   // 828: 소식은 끝남과 따로 고른다
-     const fits=await page.locator('#wdS').evaluate(w=>[...w.querySelectorAll('button,.s3r,.s3n b')].every(x=>{
-       const r=x.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&x.scrollWidth<=x.clientWidth+1;
-     }));
-     if(!fits) console.log(await page.locator('#wdS').evaluate(w=>[...w.querySelectorAll('button,.s3r,.s3n b')].filter(x=>{
-       const r=x.getBoundingClientRect();return r.left<0||r.right>innerWidth+1||x.scrollWidth>x.clientWidth+1;
-     }).map(x=>[x.outerHTML.slice(0,65),x.scrollWidth,x.clientWidth])));
-     assert(fits,'overflow');
+     const go=async key=>{
+       if(narrow) await page.locator('#wd .settings-back').click();
+       if(await category.isVisible()) await category.selectOption(key);
+       else await page.locator('#wd .settings-rail [data-v="'+key+'"]').click();
+     };
      const link=k=>'[data-s3=nthook][data-v="'+k+'"]';
-     await page.locator('#wdS .s3mo').first().click();await check('[data-s3=nthook]');   // 터미널에서 묻는 것은 '더 보기' 안에
+     await go('perm');await check('[data-s3=nthook]');await shot('perm');   // 터미널에서 묻는 것은 권한 장에
      assert.equal(await page.locator('#wdS [data-s3=nthook]').count(),3);
      await page.locator('#wdS '+link('codex')).evaluate(b=>{const root=b.getRootNode();b.click();root.querySelector('#wdS [data-s3=nthook][data-v=codex]').click()});
      await check(link('codex')+'[aria-disabled=true][aria-checked=false]');
@@ -110,6 +106,15 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
      await check(link('agy')+'[aria-disabled=true]');
      await check(link('agy')+'[aria-disabled=false][aria-checked=false]');
      assert.deepEqual(writes.splice(0),['codex','agy']);
+     await go('noti');
+     await check('[data-k="done"][data-v="always"]');await shot('notice');await check('[data-k="news"][data-v="off"]');   // 828: 소식은 끝남과 따로 고른다
+     const fits=await page.locator('#wdS').evaluate(w=>[...w.querySelectorAll('button,.s3r,.s3n b')].every(x=>{
+       const r=x.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&x.scrollWidth<=x.clientWidth+1;
+     }));
+     if(!fits) console.log(await page.locator('#wdS').evaluate(w=>[...w.querySelectorAll('button,.s3r,.s3n b')].filter(x=>{
+       const r=x.getBoundingClientRect();return r.left<0||r.right>innerWidth+1||x.scrollWidth>x.clientWidth+1;
+     }).map(x=>[x.outerHTML.slice(0,65),x.scrollWidth,x.clientWidth])));
+     assert(fits,'overflow');
      await pick('done','always').click();
      await check('[data-k="done"][aria-disabled="true"][data-v="always"]');
      await pick('done','always').click();

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Automatic routine actions, with a per-job log and best-effort backup.
-See super_check for important actions that still require an individual decision.
+See super_check for important actions, and lastask for asking about them once at the end.
 """
 from __future__ import annotations
 from contextlib import suppress
@@ -20,7 +20,7 @@ KEEPS = ["원본 삭제·인증 정보", "운영 서버·보안 설정 변경", 
 NOTE = "Super"
 WHY = {"sandbox": "샌드박스 밖에서 실행", "line": "안전선 넘기", "block": "금지로 둔 동작", "ask": "묻지 않고 바로", "ultra": "Auto 였으면 막혔을 것"}
 LABEL = "Super"
-DESC = "파일 편집, 화면 확인, 빌드와 테스트는 바로 진행해요. 원본 삭제나 외부 전송은 확인해요."
+DESC = "하는 동안 묻지 않고 끝까지 해요. 원본에 넣기, 원본 삭제, 외부 전송은 다 한 뒤 한 번에 여쭤봐요."
 WARN = "다른 폴더의 파일도 수정하고 프로그램을 실행할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요."
 MAX_LINES = 400   # 한 일에 남길 줄의 끝 (같은 곳은 한 줄로 묶어 보인다)
 
@@ -202,6 +202,15 @@ def _targets(tool_name, ti):
     return [os.path.expanduser(x) for x in out if x and x != "/dev/null"][:12]
 
 
+def rubs(tool_name, ti, cwd=None):
+    """지우는 명령이고, 임시 자리 밖에 지금 있는 것을 지우는가(그러면 묻지 않더라도 지우기 전 사본을 남긴다)"""
+    cmd = str((ti if isinstance(ti, dict) else {}).get("command") or "")
+    if tool_name != "Bash" or not re.search(r"\b(?:rm|rmdir|unlink|shred|srm)\b", cmd):
+        return False
+    here = [os.path.realpath(os.path.join(cwd or "/", p)) for p in _targets(tool_name, ti) if os.path.isabs(p) or cwd]
+    return any(os.path.exists(p) and not re.match(r"/private/(?:tmp|var/tmp|var/folders)/", p) for p in here)
+
+
 def _size(p):
     if os.path.isfile(p):
         return os.path.getsize(p)
@@ -249,5 +258,9 @@ def job_note(job=None):
     """고치기 일 지시문에 덧붙일 말 (켜져 있을 때만)."""
     if not on(job=job):
         return ""
-    return ("\n[Super] 파일 편집·화면 확인·빌드·테스트·일반 설치는 사용자에게 따로 묻지 않고 진행한다. 원본 삭제, 결제, 외부 전송, 인증 정보 접근, 운영 환경과 보안 설정 변경은 "
-            "plop에서 이번 동작의 허락을 먼저 받는다. 권한 요청을 우회하지 않는다. Mac 접근 권한은 사용자가 직접 허용한다.")
+    return ("\n[Super] 사용자에게 묻지 않고 끝까지 한다. 파일 편집·화면 확인·빌드·테스트·일반 설치는 바로 한다. "
+            "원본 삭제, 결제, 외부 전송, 인증 정보 접근, 운영 환경과 보안 설정 변경이 꼭 필요하면 그냥 한 번 시도한다. "
+            "plop 이 실행하지 않고 적어 두었다가, 일이 다 끝난 뒤 고친 것을 원본에 넣을지와 함께 사용자에게 한 번에 여쭌다. "
+            "막힌 동작은 돌아가지 말고 바로 앞까지 준비한 뒤 나머지를 끝까지 한다. 적어 둔 동작은 '못 한 것'이나 '내가 할 일'에 적지 않는다. "
+            "올리기(git push 등)도 그 명령을 한 번 시도해 둔다. 원본에 넣은 뒤 그대로 실행되니, 각자 자리가 아니라 원본 폴더로 cd 하는 명령으로 적는다. 올리는 방법이 다른 안내와 다르면 이 안내를 따른다. "
+            "그런 명령은 `cd /절대/경로 && ` 로 시작해 어느 폴더에서 하는지 보이게 한다. Mac 접근 권한은 사용자가 직접 켠다.")

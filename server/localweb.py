@@ -6,12 +6,17 @@ DNS 가 답하지 않는 Mac 에서는 35초를 기다린 뒤에야 켜져서 �
 """
 import http.server
 import socketserver
+import sys
 
 
 class Local(http.server.HTTPServer):
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):   # 창을 닫거나 폰이 자리를 옮겨 끊긴 것은 늘 있는 일이라 적지 않는다(진짜 오류가 묻힌다)
+            super().handle_error(request, client_address)
 
 
 class Threaded(socketserver.ThreadingMixIn, Local):

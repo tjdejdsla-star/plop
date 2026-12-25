@@ -14,7 +14,7 @@
 from __future__ import annotations
 from contextlib import suppress
 import oops  # c1-1210
-import os, re, subprocess, threading, time
+import glob, hashlib, itertools, os, re, subprocess, threading, time
 
 import config
 import devkit
@@ -67,7 +67,7 @@ PRESETS["none"] = {"label": "안 묻기",
                              "tweak": "remember", "system": "ask", "hub": "allow", "servers": "ask", "secret": "ask", "delete": "block"}}
 
 SECRET = re.compile(r"\.env\b|secret|credential|telegram\.json|\.key\b|\.pem\b|oauth|token|id_rsa|id_ed25519|\.ssh\b|keychain|password|passwd|\.netrc|\.aws\b|\.gnupg|\.cloudflared|\.gemini\b"
-                    r"|keys\.json\b|keybox\.db|" + oldnames.DB_RE + r"|\.git-credentials|\.npmrc\b|\.pypirc\b|/\.config/gh\b|\.git/config\b", re.I)
+                    r"|keys\.json\b|keybox\.db|\.codex/auth\.json|" + oldnames.DB_RE + r"|\.git-credentials|\.npmrc\b|\.pypirc\b|/\.config/gh\b|\.git/config\b", re.I)
 
 # vault-1210 키 보관소: 열쇠고리에서 키를 꺼내거나(security 의 꺼내기·내보내기·풀기·접근 목록 바꾸기), 보관소 도우미·항목을 직접 부르거나,
 # 프로그램에 남의 코드를 끼워 넣는(DYLD_INSERT_LIBRARIES) 동작. 어떤 허락 설정에서도 막는다(키는 plop 이 대신 붙여 주는 문으로만 씀).
@@ -77,6 +77,8 @@ KEYBOX = re.compile(r"plop-keyhelper|plop\.keybox|\bkeybox\.(?:get|_store_get|_h
                     r"|set-generic-password-partition-list|set-internet-password-partition-list|set-key-partition-list"
                     r"|add-generic-password|delete-generic-password|delete-keychain|import)\b", re.I)
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
+SINCE = lambda job: None   # 이 일이 시작한 때. server.py 가 켜질 때 채운다
+MOVES = lambda job: ()     # 이 일이 앞에서 무언가를 옮긴 명령들. 위와 같다
 SELF_WRITE = re.compile(r">|\btee\b|\bsed\b[^|;&\n]*\s-i|\bperl\b[^|;&\n]*\s-[a-z]*i|\b(?:cp|mv|ln|rsync|install|ditto|patch|touch|chmod)\b")
 
 
@@ -107,7 +109,10 @@ CODERS = {"python", "python3", "node", "perl", "ruby", "php", "osascript", "deno
 DEL_CODE = re.compile(r"rmtree|os\.remove|os\.unlink|\bunlink\b|os\.rmdir|removedirs|rmSync|unlinkSync|rmdirSync|fs\.rm\b|fs\.unlink|File\.delete|FileUtils\.rm|send2trash|empty (the )?trash|\bdelete\s+(every|file|folder|item|\()", re.I)
 RUN_CODE = re.compile(r"subprocess|os\.system|os\.popen|os\.exec|child_process|execSync|spawnSync|\bspawn\(|\bsystem\(|do shell script|pty\.spawn|Kernel\.exec|shell_exec", re.I)
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-WRAPPERS = {"xargs", "env", "nohup", "time", "command", "exec", "nice", "caffeinate", "timeout", "gtimeout", "sudo", "arch", "stdbuf", "builtin", "parallel"}
+WRAPPERS = {"xargs", "env", "nohup", "time", "command", "exec", "nice", "caffeinate", "timeout", "gtimeout", "sudo", "arch", "stdbuf", "builtin", "parallel",
+            "taskpolicy", "lockf", "flock", "sandbox-exec", "setsid", "doas", "unbuffer"}
+_TAKES = {"xargs": "-I -n -P -L -d -E -s -a -J -R -S --arg-file --delimiter --max-args --max-procs --replace", "env": "-u -C -P --unset --chdir", "timeout": "-s -k --signal --kill-after", "gtimeout": "-s -k --signal --kill-after",
+          "nice": "-n", "stdbuf": "-i -o -e", "taskpolicy": "-c -d -g -t -l -p", "lockf": "-t", "flock": "-w -E", "sandbox-exec": "-f -n -p -D", "sudo": "-u -g -h -p -C -T -U -r -t -D", "exec": "-a", "arch": "-arch -e -d", "caffeinate": "-t -w", "parallel": "-j -I -a -S --jobs"}   # 값을 따로 받는 깃발
 KEYWORDS = {"if", "then", "else", "elif", "fi", "while", "until", "do", "done", "!", "{", "}", "time"}
 QUIET = {"cd", "echo", "printf", "true", "false", ":", "test", "[", "[[", "sleep", "wait", "export", "set", "unset", "local", "pushd", "popd",
          "read", "shift", "return", "exit", "break", "continue", "pwd", "date"}
@@ -116,16 +121,22 @@ READERS = {"ls", "stat", "file", "du", "df", "basename", "dirname", "realpath", 
            "whoami", "uname", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "sort", "uniq", "cut", "tr", "diff", "cmp", "comm",
            "md5", "md5sum", "shasum", "sha256sum", "nl", "sw_vers", "id", "hostname", "ps", "pgrep", "lsof", "mdls", "mdfind", "xxd",
            "hexdump", "strings", "jq", "sed", "awk", "column", "fold", "rev", "tac", "less", "more", "env", "printenv", "uptime", "vm_stat",
-           "top", "system_profiler", "ioreg", "otool", "nm", "plutil", "sips", "seq", "expr", "bc", "locale", "groups", "netstat", "lsappinfo"}
+           "top", "system_profiler", "ioreg", "otool", "nm", "plutil", "sips", "seq", "expr", "bc", "locale", "groups", "netstat", "lsappinfo", "sysctl", "memory_pressure"}
+_GIT_SET = re.compile(r"(?i)(?:color|column|advice|log|status|i18n|user|safe|diff\.(?:renames|renamelimit|algorithm|context|noprefix|mnemonicprefix)|core\.(?:quotepath|abbrev|autocrlf|precomposeunicode|pager=(?:cat)?$))\b(?!.*=.*!)|core\.pager=$")   # git -c 로 줘도 보기인 설정
 GIT_READ = {"status", "log", "diff", "show", "branch", "remote", "rev-parse", "ls-files", "describe", "blame", "shortlog", "tag", "stash list",
-            "config --get", "config --list", "ls-tree", "cat-file", "reflog", "grep", "worktree list"}
+            "config --get", "config --list", "ls-tree", "cat-file", "reflog", "grep", "worktree list", "show-ref", "for-each-ref", "merge-base",
+            "rev-list", "name-rev", "count-objects", "cherry", "check-ignore", "check-attr", "diff-tree", "diff-index", "diff-files"}
 SUB_READ = {"launchctl": {"list", "print", "print-disabled", "print-cache", "blame"}, "defaults": {"read", "domains", "find", "read-type"}, "brew": {"list", "info", "--version", "--prefix", "outdated", "config", "doctor", "leaves", "deps", "search"},
             "pip": {"list", "show", "freeze", "--version"}, "pip3": {"list", "show", "freeze", "--version"}, "npm": {"ls", "list", "view", "--version", "outdated", "root", "prefix"},
             "diskutil": {"list", "info"}, "lms": {"ps", "ls", "status", "version"}, "docker": {"ps", "images", "version", "info", "logs", "inspect"},
-            "gh": {"auth status"}, "xcrun": {"--find", "--show-sdk-path", "simctl list"}, "tailscale": {"status", "ip"}, "pmset": {"-g"},
+            "xcrun": {"--find", "--show-sdk-path", "simctl list"}, "tailscale": {"status", "ip"}, "pmset": {"-g"},
             "networksetup": {"-listallhardwareports", "-getinfo"}, "scutil": {"--get", "--dns"}, "security": set(), "sqlite3": {"-readonly"}}
 SUBCMD = {"git", "npm", "npx", "pnpm", "yarn", "brew", "pip", "pip3", "uv", "gh", "docker", "cargo", "launchctl", "defaults",
           "xcrun", "xcodebuild", "swift", "lms", "tailscale"}
+# gh 로 보기만 하는 것. 브라우저를 여는 --web, 로그인 열쇠를 찍는 --show-token 은 읽기가 아니다(_gh_read)
+GH_READ = {"pr": {"view", "list", "ls", "diff", "checks", "status"}, "issue": {"view", "list", "ls", "status"}, "run": {"view", "list", "ls"},
+           "repo": {"view", "list", "ls"}, "release": {"view", "list", "ls"}, "workflow": {"view", "list", "ls"}, "label": {"list", "ls"},
+           "cache": {"list", "ls"}, "auth": {"status"}, "search": {"code", "commits", "issues", "prs", "repos"}}
 FIND_BAD = {"-delete", "-fls", "-fprint", "-fprint0", "-fprintf"}  # -exec 의 안쪽 프로그램은 scan 이 따로 꺼내 본다
 VERSION_ONLY = {"--version", "-v", "-V", "version", "--help", "-h"}
 
@@ -164,8 +175,15 @@ def _match(s, i, open_ch, close_ch):
     raise _No()
 
 
-def _tokens(s, subs):
-    """글자를 낱말과 연산자로 나눈다. 안에 든 $( ), ` ` 는 subs 에 따로 모은다. → [("w", 낱말) | ("op", 연산자)]"""
+_LIST = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$")
+_MARK = re.compile(r"\([NDnoOLmcwaxrR./@*%=^\d\[\],-]+(?::[htra])*\)")   # e 와 + 는 명령을 돌리니 뺀다
+
+
+_RUNS = re.compile(r"\\.|\$\(\(|(\$\()|`([^`]*)`", re.S)
+
+
+def _tokens(s, subs, keep=False):
+    """글자를 낱말과 연산자로 나눈다. 안에 든 $( ), ` ` 는 subs 에 따로 모으고 $() 만 남긴다(keep 이면 적힌 그대로). → [("w", 낱말) | ("op", 연산자)]"""
     out, cur, has, i, n = [], [], False, 0, len(s)
     pending = []  # 이어지는 줄에서 건너뛸 heredoc 끝 표시
 
@@ -201,14 +219,14 @@ def _tokens(s, subs):
                 elif s[i] == "$" and s[i + 1:i + 2] == "(" and s[i + 2:i + 3] != "(":
                     j = _match(s, i + 2, "(", ")")
                     subs.append(s[i + 2:j])
-                    cur.append("$()")
+                    cur.append(s[i:j + 1] if keep else "$()")
                     i = j + 1
                 elif s[i] == "`":
                     j = s.find("`", i + 1)
                     if j < 0:
                         raise _No()
                     subs.append(s[i + 1:j])
-                    cur.append("$()")
+                    cur.append(s[i:j + 1] if keep else "$()")
                     i = j + 1
                 else:
                     cur.append(s[i])
@@ -226,7 +244,7 @@ def _tokens(s, subs):
         elif c == "$" and s[i + 1:i + 2] == "(":
             j = _match(s, i + 2, "(", ")")
             subs.append(s[i + 2:j])
-            cur.append("$()")
+            cur.append(s[i:j + 1] if keep else "$()")
             has = True
             i = j + 1
         elif c == "$" and s[i + 1:i + 2] == "{":
@@ -239,7 +257,7 @@ def _tokens(s, subs):
             if j < 0:
                 raise _No()
             subs.append(s[i + 1:j])
-            cur.append("$()")
+            cur.append(s[i:j + 1] if keep else "$()")
             has = True
             i = j + 1
         elif c in "<>" and s[i + 1:i + 2] == "(":  # <( ) >( )
@@ -255,13 +273,17 @@ def _tokens(s, subs):
             flush()
             out.append(("op", ";"))
             i += 1
-            for end in pending:  # heredoc 몸통은 건너뛴다
+            for end, runs in pending:  # heredoc 몸통은 건너뛴다. 끝 표시에 따옴표가 없으면 속의 $( ) 는 돌리는 것이다
+                body = i
                 while i < n:
                     j = s.find("\n", i)
                     line = s[i:] if j < 0 else s[i:j]
                     i = n if j < 0 else j + 1
                     if line.strip() == end:
                         break
+                for m in _RUNS.finditer(s, body, i) if runs else ():
+                    if m[1] or m[2] is not None:
+                        subs.append(m[2] if m[2] is not None else s[m.end():_match(s, m.end(), "(", ")")])
             pending = []
         elif c in " \t":
             flush()
@@ -286,7 +308,7 @@ def _tokens(s, subs):
                 word = s[i:j].strip("'\"\\")
                 if not word:
                     raise _No()
-                pending.append(word)
+                pending.append((word, word == s[i:j]))
                 out.append(("op", "<<"))
                 i = j
             elif s.startswith(">>", i):
@@ -309,6 +331,12 @@ def _tokens(s, subs):
             flush()
             out.append(("op", ">>" if s[i + 2:i + 3] == ">" else ">"))
             i += 3 if s[i + 2:i + 3] == ">" else 2
+        elif c == "(" and has and _LIST.search("".join(cur)):   # X=(a b): 속은 돌리는 것이 아니라 값이다
+            j = _match(s, i + 1, "(", ")")
+            cur.append(" ".join(t for k, t in _tokens(s[i + 1:j], subs, keep) if k == "w"))
+            i = j + 1
+        elif c == "(" and has and re.search(r"[*?\[]|/$", "".join(cur)) and _MARK.match(s, i):   # *.jpg(N): 파일을 고르는 꼬리표
+            i = _MARK.match(s, i).end()
         elif c in ";|&()":
             flush()
             two = s[i:i + 2]
@@ -326,6 +354,7 @@ def _tokens(s, subs):
     return out
 
 
+_PICK_RUN = re.compile(r"[^\w\s]*\w*?e([^\w\s])(.+?)[^\w\s]?$", re.S)   # zsh 의 파일 고르기 *(e:'명령':) 는 파일마다 그 명령을 돌린다
 SETTERS = {"read", "mapfile", "readarray", "getopts", "export", "local", "declare", "typeset", "readonly", "printf", "let"}
 
 
@@ -334,15 +363,17 @@ def _literal(val):
     return not any(c in val for c in "$*?[`") and "/dev/fd/" not in val
 
 
-def scan(command, depth=0):
+def scan(command, depth=0, loose=False):
     """터미널 명령에서 실제로 실행되는 프로그램을 모두 찾는다 (이어 붙인 것, 반복문, $( ) 안까지).
-    → {"progs": [(이름, [인자])], "writes": [쓰는 파일], "words": [모든 낱말], "heredoc": bool}. 읽어 낼 수 없으면 None."""
-    if not isinstance(command, str) or not command.strip() or len(command) > 20000 or depth > 4:
+    → {"progs": [(이름, [인자])], "writes": [쓰는 파일], "words": [모든 낱말], "heredoc": bool}. 읽어 낼 수 없으면 None.
+    loose: 이름이 변수에 든 프로그램($X)도 적힌 그대로 둔다. 무엇인지는 두 번째 눈이 찾는다."""
+    if not isinstance(command, str) or not command.strip() or len(command) > 100000 or depth > 4:
         return None
     try:
         subs = []
-        toks = _tokens(command, subs)
-        res = {"progs": [], "writes": [], "words": [], "heredoc": False, "subs": len(subs), "vars": set(), "tainted": set(), "kids": set()}
+        toks = _tokens(command, subs, loose)
+        res = {"progs": [], "writes": [], "words": [], "heredoc": False, "subs": len(subs), "vars": set(), "tainted": set(), "kids": set(), "loose": loose,
+               "spots": [], "turns": []}   # writes 마다 그때까지 나온 프로그램 수 · 안쪽 글로 드나든 자리(프로그램 수, in | sub | out)
         i, n = 0, len(toks)
         start, words = True, []
         case_depth = 0
@@ -350,8 +381,8 @@ def scan(command, depth=0):
         def finish():
             nonlocal words
             ws, words = words, []
-            while ws and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\+?=", ws[0]):
-                name, _, val = ws[0].partition("=")
+            while ws and re.match(r"^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=", ws[0]):
+                name, _, val = re.sub(r"\[[^\]]*\]", "", ws[0], count=1).partition("=") if "[" in ws[0].split("=", 1)[0] else ws[0].partition("=")
                 if val == "$!":
                     res["kids"].add(name)  # 방금 뒤에서 돌린 내 프로그램의 번호
                 elif _literal(val):
@@ -390,12 +421,15 @@ def scan(command, depth=0):
                     if i + 1 >= n or toks[i + 1][0] != "w":
                         raise _No()
                     res["writes"].append(toks[i + 1][1])
+                    res["spots"].append(len(res["progs"]))
                     res["words"].append(toks[i + 1][1])
                     i += 2
                     continue
                 if t in ("<", "<<<"):
                     if i + 1 < n and toks[i + 1][0] == "w":
                         res["words"].append(toks[i + 1][1])
+                        if t == "<<<" and words and devkit.name(words[0]) in SHELLS | CODERS:
+                            words += ["-e" if devkit.name(words[0]) in ("node", "perl", "ruby", "osascript") else "-c", toks[i + 1][1]]
                         i += 2
                     else:
                         i += 1
@@ -404,7 +438,12 @@ def scan(command, depth=0):
                     res["heredoc"] = True
                     i += 1
                     continue
+                pick = _PICK_RUN.match(toks[i + 1][1]) if t == "(" and words and i + 1 < n and toks[i + 1][0] == "w" else None
+                if pick:
+                    subs.append(pick[2])
                 finish()
+                if t in "()":
+                    res["turns"].append((len(res["progs"]), "in" if t == "(" else "out"))
                 start = True
                 i += 1
                 if t == ";;" and case_depth > 0:
@@ -455,17 +494,12 @@ def scan(command, depth=0):
         if case_depth:
             raise _No()
         for sub in subs:
-            inner = scan(sub, depth + 1)
+            inner = scan(sub, depth + 1, loose)
             if inner is None:
                 raise _No()
-            for k in ("progs", "writes", "words"):
-                res[k] += inner[k]
-            res.setdefault("heads", []).extend(inner.get("heads") or [])
+            _join(res, inner, "sub")
             res["heredoc"] = res["heredoc"] or inner["heredoc"]
-            res["subs"] += inner.get("subs", 0)
-            res["vars"] |= inner.get("vars", set())
-            res["tainted"] |= inner.get("tainted", set())
-            res["kids"] |= inner.get("kids", set())
+            res["subs"] += inner["subs"]
         res["kids"] -= res["tainted"] | res["vars"]
         res["vars"] -= res["tainted"]  # 한 번이라도 다른 명령의 결과가 들어간 변수는 믿지 않는다
         return res
@@ -473,24 +507,42 @@ def scan(command, depth=0):
         return None
 
 
+def _join(res, inner, way):
+    """안쪽 글($( ) 는 sub, bash -c 는 in)에서 찾은 것을 보탠다."""
+    k = len(res["progs"])
+    for key in ("progs", "writes", "words"):
+        res[key] += inner[key]
+    for key in ("vars", "tainted", "kids"):
+        res[key] |= inner[key]
+    res.setdefault("heads", []).extend(inner.get("heads") or [])
+    res.setdefault("spots", []).extend(k + x for x in inner["spots"])
+    res.setdefault("turns", []).extend([(k, way), *((k + x, w) for x, w in inner["turns"]), (len(res["progs"]), "out")])
+
+
+_NEAR = re.compile(r"(?!/(?:usr/|opt/homebrew/)?(?:local/)?s?bin/)[^$`]*/[^/]*$")   # 앞 폴더는 적힌 그대로이고 이름만 변수: ./$t
+HANDS = re.compile(r"\b(?:exec[lv]?p?e?|execSync|execFile\w*|system|spawn\w*|posix_spawn\w*|popen\w*)\s*[@({*$]|\bsubprocess\b", re.I)   # 받은 낱말을 돌릴 수 있는 코드
+
+
 def _add(res, ws, depth):
+    if re.fullmatch(r"\{[^{}\s,]+(?:,[^{},]*)+\}", ws[0]):   # {rm,-rf,build} 는 rm -rf build
+        ws = ws[0][1:-1].split(",") + ws[1:]
     name, args = devkit.name(ws[0]), ws[1:]
-    if "$" in ws[0] or not name:
+    if "$" in ws[0] and not res.get("loose") and not _NEAR.match(ws[0]) or not name:
         raise _No()  # 무엇을 실행하는지 알 수 없다
     res["progs"].append((name, args))
     res.setdefault("heads", []).append(ws[0])
     if name in SHELLS and "-c" in args:
         k = args.index("-c")
-        inner = scan(args[k + 1], depth + 1) if k + 1 < len(args) else None
+        inner = scan(args[k + 1], depth + 1, res.get("loose", False)) if k + 1 < len(args) else None
         if inner is None:
             raise _No()
-        for key in ("progs", "writes", "words"):
-            res[key] += inner[key]
-        res.setdefault("heads", []).extend(inner.get("heads") or [])
-        res["vars"] |= inner.get("vars", set())
-        res["tainted"] |= inner.get("tainted", set())
-        res["kids"] |= inner.get("kids", set())
-        return
+        return _join(res, inner, "in")
+    k = next((i + 1 for i, a in enumerate(args[:-1]) if name in CODERS and re.fullmatch(r"-\w*[ce]|--eval", a)), None)
+    if k and "argv" in args[k].lower() and HANDS.search(args[k]):   # perl -e 'alarm 60; exec @ARGV' 명령 …: 뒤에 적은 것을 돌린다
+        while k + 1 < len(args) and re.fullmatch(r"--|[\d.]+", args[k + 1]):
+            k += 1
+        if k + 1 < len(args) and "$" not in args[k + 1]:
+            _add(res, args[k + 1:], depth)
     if name == "find":  # find … -exec 프로그램 … ; 의 안쪽 프로그램도 따로 본다
         k = 0
         while k < len(args):
@@ -506,10 +558,12 @@ def _add(res, ws, depth):
         rest = list(args)
         while rest and (rest[0].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", rest[0]) or re.match(r"^\d+[smhd]?$", rest[0])):
             flag = rest.pop(0)
-            if name == "xargs" and flag in ("-I", "-n", "-P", "-L", "-d", "-E", "-s") and rest:
+            if name == "env" and re.match(r"-\w*S|--split-string", flag):   # env -S 'rm -rf x': 한 낱말에 다 적은 것
+                rest = (re.sub(r"^(?:-\w*?S|--split-string)=?", "", flag) or (rest.pop(0) if rest else "")).split() + rest
+            elif flag in _TAKES.get(name, "").split() and rest:
                 rest.pop(0)
-            if name in ("arch",) and rest and not rest[0].startswith("-"):
-                pass
+        if name in ("lockf", "flock"):   # 자물쇠로 쓰는 파일
+            rest = rest[1:]
         if rest:
             _add(res, rest, depth)
 
@@ -571,6 +625,76 @@ def _sed_read(args):
     return all(s.strip() and all(_SED_CMD.fullmatch(c) for c in s.split(";") if c.strip()) for s in scripts)
 
 
+def _gh_read(args):
+    """gh 명령이 GitHub 에서 보기만 하는가. 모르는 하위 명령과 모르는 api 선택은 읽기로 보지 않는다."""
+    rest, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-R", "--repo"):
+            i += 2
+            continue
+        if not re.match(r"--repo=|-R.", a):
+            rest.append(a)
+        i += 1
+    if rest[:1] == ["api"]:
+        return _gh_api_read(rest[1:])
+    two = [a for a in rest if not a.startswith("-")][:2]
+    if len(two) < 2 or two[1] not in GH_READ.get(two[0], ()):
+        return False
+    flags = [a for a in rest if a.startswith("-")]
+    if any(a.startswith("--web") or (re.match(r"-[A-Za-z]*w", a) and two != ["run", "list"]) for a in flags):
+        return False
+    return two[0] != "auth" or not any(a.startswith("--show-token") or re.match(r"-[A-Za-z]*t", a) for a in flags)
+
+
+def _gh_api_read(args):
+    """gh api 가 GET 하나인가: 보내는 칸(-f·-F·--input)·다른 method·다른 주소·graphql 이면 아니다."""
+    path, i = None, 0
+    while i < len(args):
+        a, i = args[i], i + 1
+        if not a.startswith("-"):
+            if path is not None:
+                return False
+            path = a
+            continue
+        if a in ("-i", "--include", "--paginate", "--slurp", "--silent"):
+            continue
+        key, eq, val = a.partition("=") if a.startswith("--") else (a[:2], a[2:], a[2:])
+        if key not in ("-q", "--jq", "-t", "--template", "--cache", "-H", "--header", "-X", "--method"):
+            return False
+        if not eq:
+            val, i = (args[i] if i < len(args) else None), i + 1
+        if val is None or (key in ("-X", "--method") and val.upper() != "GET") or (
+                key in ("-H", "--header") and not re.match(r"(?i)(accept|x-github-api-version)\s*:", val)):
+            return False
+    return bool(path) and "://" not in path and path.strip("/").split("?")[0].lower() != "graphql"
+
+
+_AWK_SAID = re.compile(r'"(?:\\.|[^"\\])*"|#[^\n]*')
+_AWK_FIND = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n\[])+/")
+
+
+def _awk_reads(code):
+    """awk 글이 보기만 하는가. print 뒤의 > 와 홑 | 는 적거나 다른 명령을 부르는 것이고, 그 밖의 > 는 견주는 것이다."""
+    out, i = "", 0
+    while i < len(code):
+        m = _AWK_SAID.match(code, i) or (_AWK_FIND.match(code, i) if (out.rstrip(" \t") or "(")[-1] in "(,{}[;!~&|?:=\n" else None)
+        out, i = (out + " @ ", m.end()) if m else (out + code[i], i + 1)
+    if re.search(r"\bsystem\s*\(|(?<!\|)\|(?!\|)", out):
+        return False
+    for said in re.findall(r"\bprintf?\b([^;}\n]*)", out):
+        while re.search(r"\([^()]*\)", said):
+            said = re.sub(r"\([^()]*\)", " ", said)
+        if ">" in said:
+            return False
+    return True
+
+
+# 읽기 전용으로 연 sqlite3 에서도 밖을 바꾸는 것: 셸을 돌리거나 파일에 적는 점 명령, 다른 파일을 붙이거나 적는 SQL
+SQL_OUT = re.compile(r"(?m)^\s*\.(?![./]|(?:headers?|mode|tables?|schema|fullschema|indexes|indices|width|separator|nullvalue|timeout|timer|databases|dbinfo|show|dump|echo|bail|quit|exit|print|help|eqp|changes|parameter)\b)"
+                     r"|(?:^|;)\s*(?:attach|detach|vacuum)\b|\b(?:writefile|load_extension|edit)\s*\(", re.I)
+
+
 def _read_prog(name, args):
     """이 프로그램 실행이 아무것도 바꾸지 않는가."""
     if name in QUIET:
@@ -580,7 +704,11 @@ def _read_prog(name, args):
     if args and all(a in VERSION_ONLY for a in args) and name not in DELETE and name not in SYSTEM:
         return True
     if name == "git":
-        args = _git_args(args)
+        sub = _git_args(args)
+        if any(re.match(r"--(?:output|open-files-in-pager|upload-pack|exec-path)\b|-O", a) for a in args) or any(
+                a == "-c" and not _GIT_SET.match(b) for a, b in zip(args[:len(args) - len(sub)], args[1:])) or sub[:1] == ["reflog"] and {"expire", "delete"} & set(sub):
+            return False   # 파일에 적거나 다른 것을 돌리거나 기록을 지운다
+        args = sub
         rest = [a for a in args if not a.startswith("-")]
         two = " ".join(args[:2])
         if not rest:
@@ -589,10 +717,19 @@ def _read_prog(name, args):
             return rest[1:2] in (["list"], ["show"])
         if rest[0] in ("branch", "tag", "remote", "config", "worktree"):
             return two in GIT_READ or len(rest) == 1 or (rest[0] == "remote" and rest[1:2] in (["show"], ["get-url"]))
+        if rest[0] == "apply":
+            return bool({"--check", "--stat", "--numstat", "--summary"} & set(args)) and "--apply" not in args
         return rest[0] in GIT_READ
+    if name == "patch":
+        return bool({"--dry-run", "-C", "--check"} & set(args))
+    if name == "PlistBuddy":
+        said = [b for a, b in zip(args, args[1:]) if a == "-c"]
+        return bool(said) and all(re.match(r"\s*Print\b", s) for s in said)
+    if name == "gh":
+        return _gh_read(args)
     if name in SUB_READ:
         if name == "sqlite3":
-            return "-readonly" in args
+            return "-readonly" in args and not SQL_OUT.search("\n".join(args))
         rest = [a for a in args if not a.startswith("-")] or args
         return bool(rest) and (rest[0] in SUB_READ[name] or " ".join(rest[:2]) in SUB_READ[name] or (args[0] in SUB_READ[name]))
     if name not in READERS:
@@ -604,11 +741,13 @@ def _read_prog(name, args):
     if name == "sort":
         return not any(a in ("-o", "--output") or a.startswith("--output=") for a in args)
     if name == "awk":
-        return not any(("system(" in a or ">" in a or "|" in a) for a in args)
+        return all(map(_awk_reads, args)) and "inplace" not in args
     if name in ("env", "printenv"):
         return True
     if name == "tree":
         return "-o" not in args
+    if name == "sysctl":
+        return not any("=" in a or a == "-w" for a in args)
     if name == "top":
         return "-l" in args
     if name == "plutil":
@@ -624,7 +763,7 @@ SECRET_FILE = re.compile(r"[\w.~/-]*(?:secret|credential|token|passw(?:or)?d|oau
                          r"|\.env\b|telegram\.json|(?:/|~)[\w./-]*\.(?:key|pem|p8|p12)\b|id_rsa|id_ed25519|/\.ssh\b|\.netrc|/\.aws\b|\.gnupg|\.cloudflared"
                          r"|keychain|find-(?:generic|internet)-password"
                          # 이름에 비밀 낱말이 없어도 키·토큰이 든 것(12-17 점검 높음 12)
-                         r"|keys\.json\b|keybox\.db|" + oldnames.DB_RE + r"|HubSecrets|access-token\.txt|\.git-credentials|\.npmrc\b|\.pypirc\b"
+                         r"|keys\.json\b|keybox\.db|\.codex/auth\.json|" + oldnames.DB_RE + r"|HubSecrets|access-token\.txt|\.git-credentials|\.npmrc\b|\.pypirc\b"
                          r"|/\.config/gh\b|/gh/hosts\.ya?ml\b|\.git/config\b", re.I)
 
 
@@ -665,6 +804,9 @@ def _path_words(res):
     return out
 
 
+_BINS = re.compile(r"/(?:usr|bin|sbin|opt/homebrew|System|Library|Applications)/")   # 깔려 있는 프로그램의 자리
+
+
 def readonly(command, res=None):
     """아무것도 바꾸지 않는 명령인가 (반복문, $( ) 가 섞여 있어도 본다). 애매하면 False."""
     res = res or scan(command)
@@ -672,7 +814,117 @@ def readonly(command, res=None):
         return False
     if any(w != "/dev/null" for w in res["writes"]):
         return False
+    if any("/" in h and not _BINS.match(h) for h in res.get("heads") or []) or "PATH" in res["vars"] | res["tainted"] and not all(
+            re.fullmatch(r"\$\{?PATH\}?", d) or _BINS.match(d + "/") for v in re.findall(r"\bPATH=([^\s;&|]*)", command) for d in v.strip("\"'").split(":")):
+        return False
     return all(_read_prog(name, args) for name, args in res["progs"])
+
+
+# 이름을 준 파일만 읽는 것들. 컴퓨터 전체를 보는 것(ps·env·mdfind·lsof 등)은 넣지 않는다
+FILE_READ = {"ls", "stat", "file", "du", "basename", "dirname", "realpath", "readlink", "tree", "wc", "find", "cat", "head", "tail", "grep", "egrep",
+             "fgrep", "rg", "sort", "uniq", "cut", "tr", "diff", "cmp", "comm", "md5", "shasum", "nl", "jq", "sed", "awk", "column", "fold", "rev", "git"}
+_FIND_WORD = {"grep", "egrep", "fgrep", "rg", "sed", "awk", "jq"}   # 첫 낱말이 파일이 아니라 찾을 글·대본인 것
+# 다른 것을 실행하거나, 볼 파일을 다른 데서 받아 오거나, 숨은 파일까지 통째로 읽는 선택
+_READ_BAD = {"find": r"-(exec|ok|L)", "jq": r"--(from-file|rawfile|slurpfile)|-[a-zA-Z]*[fL]", "awk": r"-f|--file|-i|--include",
+             "rg": r"--(pre|hostname-bin|files-from|no-ignore|hidden|unrestricted|follow|file)|-[a-zA-Z.]*[uLf.]",
+             "sort": r"--(files0-from|compress-program)", "wc": r"--files0-from", "du": r"--files0-from",
+             "diff": r"-[a-zA-Z]*r|--(recursive|from-file|to-file)", "tree": r"-[a-zA-Z]*l",
+             "git": r"-c|-O|--(config-env|exec-path|ext-diff|textconv|output|open-files-in-pager|upload-pack|git-dir|work-tree|namespace)"}
+_READ_BAD.update(dict.fromkeys(("grep", "egrep", "fgrep"), r"-[a-zA-Z]*[rRf]|--(recursive|dereference-recursive|directories|file)"))
+# 프로그램이 읽는 자리나 돌리는 도구를 바꿀 수 있는 환경 값(글 넘기기를 끄는 흔한 꼴은 괜찮다)
+_ENV_OK = re.compile(r"\b(?:GH_PAGER|GIT_PAGER|PAGER)=(?:cat)?(?=[\s;]|$)|\b(?:GH_PROMPT_DISABLED|GH_NO_UPDATE_NOTIFIER|GIT_TERMINAL_PROMPT|GIT_OPTIONAL_LOCKS)=\w+")
+_ENV_RISK = re.compile(r"\b(?:(?:GH|GITHUB|GIT|XDG|DYLD|LD|PYTHON|NODE|RIPGREP)\w*|PATH|HOME|SHELL|BASH_ENV|ENV|PAGER|EDITOR|VISUAL|IFS|CDPATH)\+?=")
+
+
+def _reads_own(command, res, work_dir, own=(), cwd=None):
+    """읽기만 하는 명령이 일하는 폴더와 그 일이 맡은 프로젝트 폴더(own) 안만 보는가. gh 로 GitHub 를 보는 것은 섞여도 된다.
+    cwd: 명령이 도는 자리. 모르면 전체 경로로 적힌 것만 본다.
+    따라가지 못하는 꼴이 하나라도 있으면 False 이고, 그때는 예전처럼 처음 한 번 묻는다."""
+    try:
+        ops = {t for k, t in _tokens(command, []) if k == "op"}
+    except _No:
+        return False
+    if (res["subs"] or ops & {"(", ")", "<", "<<", "<<<", "&", "|&"} or re.search(r"\bcd\b[^;&|\n]*\|(?!\|)", command)
+            or _ENV_RISK.search(_ENV_OK.sub("", command))
+            or any(os.path.dirname(h) not in ("", "/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin") for h in res.get("heads") or [])):
+        return False   # 마지막 줄: 이름만 같은 다른 프로그램
+    roots = [os.path.realpath(os.path.expanduser(r)) for r in (work_dir, *own) if r]
+
+    def mine(a, inner=True):
+        """낱말이 가리키는 자리가 맡은 폴더 안이고, 비밀·운영 서버·plop 설정이 아닌가. inner: * 로 펼친 파일의 속도 읽는가."""
+        head = re.split(r"[*?\[{]", a, maxsplit=1)
+        if len(head) > 1 and (".." in a[len(head[0]):] or "{" in a):
+            return False
+        p = os.path.expanduser(a if len(head) == 1 else os.path.dirname(head[0]) or ".")
+        if not os.path.isabs(p):
+            if cwd is None:
+                return False
+            p = os.path.join(cwd, p)
+        p = os.path.normpath(p)
+        all_ = [p]
+        if len(head) > 1:
+            got = list(itertools.islice(glob.iglob(os.path.join(cwd or "/", os.path.expanduser(a))), 500))
+            if len(got) == 500:
+                return False
+            all_ += got if inner else []
+        for x in {a, *all_, *map(os.path.realpath, all_)}:
+            if SECRET.search(x) or SECRET_FILE.search(x) or _plop_secret(x) or _blocked(x):
+                return False
+        return all(any(x == r or x.startswith(r + os.sep) for r in roots) for x in map(os.path.realpath, all_))
+
+    cwd = os.path.realpath(cwd) if cwd else None
+    if cwd and not mine(cwd):
+        cwd = None
+    seen = False
+    for name, args in res["progs"]:
+        if any(_carries(a, res["vars"]) for a in args):
+            return False
+        if name == "gh":
+            if any(re.search(r"\benv\b|\$ENV\b", a) for a in args):
+                return False   # --jq 로 환경 값을 찍는 것
+            seen = True
+        elif name == "cd":
+            if len(args) != 1 or "$" in args[0] or not mine(args[0]):
+                return False
+            cwd = os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(args[0])))
+            if not os.path.isdir(cwd):
+                return False   # 들어가지 못하면 뒤의 명령이 다른 자리에서 돈다
+        elif name in ("echo", "printf"):
+            if any(re.search(r"[*?\[]", a) and re.search(r"[/~]", a) for a in args):
+                return False
+        elif name in FILE_READ:
+            if any("$" in a or re.match(_READ_BAD.get(name) or r"(?!)", a) for a in args) or (
+                    name in ("jq", "awk") and any(re.search(r"\benv\b|ENVIRON|getline|input_filename", a) for a in args)) or (
+                    name == "git" and _git_args(args)[:1] in (["config"], ["remote"])):   # 저장소 설정과 원격 주소에는 열쇠가 들 수 있다
+                return False
+            words, there, k = [], cwd is not None, 0   # there: 이름을 주지 않으면 보는 자리(지금 폴더)를 아는가
+            while k < len(args):
+                a, k = args[k], k + 1
+                if name == "git" and a == "-C" and not words:
+                    if k >= len(args) or not mine(args[k]):
+                        return False
+                    there, k = True, k + 1
+                elif a.startswith("-") and len(a) > 1:
+                    if ("/" in a or "~" in a) and ("=" not in a or not mine(a.split("=", 1)[1])):
+                        return False
+                    if name == "find" and words:   # 찾는 조건: 경로 꼴로 적힌 값만 따로 본다
+                        if any(re.search(r"[/~]|\.\.", x) and not mine(x) for x in args[k:]):
+                            return False
+                        break
+                elif not re.fullmatch(r"\d+[kKmMbB]?", a):
+                    words.append(a)
+            if name in _FIND_WORD and not any(a in ("-e", "--regexp", "--expression") for a in args):
+                words = words[1:]
+            if not words and not there and (name in ("ls", "find", "tree", "du", "git") or (name == "rg" and "|" not in ops)):
+                return False
+            if name == "git" and there and cwd is None:   # -C 로 준 저장소 안의 이름: 밖으로 나가는 꼴만 아니면 된다
+                words = [w for w in words if re.match(r"[/~]", w) or ".." in w.split("/")]
+            if not all(mine(a, name not in ("ls", "stat", "du", "basename", "dirname", "tree")) for a in words):
+                return False
+            seen = True
+        elif name not in ("true", "false", ":", "pwd", "date", "sleep", "exit"):
+            return False
+    return seen
 
 
 FILERS = {"mkdir", "touch", "cp", "mv", "tee", "ln", "install", "chmod"}
@@ -944,6 +1196,7 @@ LIFE = re.compile(r"claude|anthropic|cloudflared|tailscale|screensharing|ARDAgen
 
 
 def _life(s):
+    s = re.sub(r"/tmp/claude-\d+/", "/tmp/", s)   # Claude 가 일마다 쓰는 임시 자리의 이름일 뿐이다
     if LIFE.search(s):
         return True
     try:
@@ -951,7 +1204,7 @@ def _life(s):
     except Exception:
         lab = ""
     return bool(lab and lab in s)
-KILL_WORD = re.compile(r"(^|[\s;&|(`'\"])(kill|pkill|killall|shutdown|reboot|halt)(\s|$)")
+KILL_WORD = re.compile(r"(^|[\s;&|(`'\"])(kill(?!\s+-0\b)|pkill|killall|(?<!simctl\s)(?:shutdown|reboot|halt))(\s|$)")   # 살아 있는지 보기와 가상 아이폰 끄기는 아니다
 KILL_CODE = re.compile(r"os\.kill|os\.killpg|psutil|process\.kill\(|SIGKILL|SIGTERM|killall|pkill", re.I)
 QUIT_SCRIPT = re.compile(r"claude.{0,200}?\bquit\b|\bquit\b.{0,80}?claude|(system events|loginwindow|finder).{0,200}?\b(restart|shut ?down|log ?out|sleep)\b", re.I | re.S)
 _OWN = []
@@ -993,16 +1246,26 @@ def _pgrep(args):
     return [int(x) for x in out.split() if x.isdigit()]
 
 
-def lifeline(res, progs, text):
+def kin(args, kids):
+    """pkill -P: 이 명령($$)이나 이 명령이 띄운 것의 아래만 끄는가. 번호로 적었으면 그 아래에 끄면 안 되는 것이 없을 때만. (-P 가 없으면 None)"""
+    if "-P" not in args[:-1]:
+        return None
+    up = args[args.index("-P") + 1]
+    m = re.match(r"^\$\{?(\w+)\}?$", up)
+    return up in ("$$", "$!") or bool(m and m[1] in kids) or up.isdigit() and int(up) > 1 and not any(_life_proc(p) for p in _pgrep(["-P", up]))
+
+
+def lifeline(res, progs, text, see=None):
     """Claude 앱·세션, 플롭, 바깥 연결을 끊는 명령이거나, 무엇을 끄는지 미리 확인할 수 없는 끄기 명령인가.
-    이런 명령은 설정과 상관없이 막는다 (카드로 물어도 사람이 가려내기 어렵고, 한 번 허락하면 바깥에서 되돌릴 길이 끊긴다)."""
+    이런 명령은 설정과 상관없이 막는다 (카드로 물어도 사람이 가려내기 어렵고, 한 번 허락하면 바깥에서 되돌릴 길이 끊긴다).
+    see: 두 번째 눈(super_look). 번호가 적혀 있지 않으면(kill $(cat x.pid)) 지금 무엇을 가리키는지 찾아본다."""
     if config.get().get("lifeline_guard") is False:
         return False
     kids = res.get("kids") or set()
     for n, a in progs:
         if n == "kill":
-            if any(x in ("-l", "-L") for x in a):
-                continue  # 신호 이름 보기
+            if any(x in ("-l", "-L", "-0") for x in a):
+                continue  # 신호 이름 보기, 살아 있는지 보기
             ids, skip, plain_from = [], False, False
             for x in a:
                 if skip:
@@ -1015,20 +1278,18 @@ def lifeline(res, progs, text):
                     pass  # -9, -TERM 같은 신호
                 else:
                     ids.append(x)
-            if not ids:
-                return True  # kill -9 -1 처럼 모두 끄는 것
-            for x in ids:
-                m = re.match(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$", x)
-                if x == "$!" or x.startswith("%") or (m and m.group(1) in kids):
-                    continue  # 이 명령 안에서 방금 띄운 내 프로그램
-                if not x.isdigit():
-                    return True  # 번호가 적혀 있지 않아 무엇을 끄는지 미리 확인할 수 없다
-                if _life_proc(int(x)):
-                    return True
+            rest = [x for x in ids if x != "$!" and not x.startswith("%") and x.strip("${}") not in kids]   # 이 명령 안에서 방금 띄운 내 프로그램은 뺀다
+            if not ids or not all(x.isdigit() for x in rest):   # kill -9 -1 처럼 모두 끄거나, 번호가 적혀 있지 않다
+                rest = see.kills() if see else None
+            if rest is None or any(_life_proc(int(x)) for x in rest):
+                return True
         elif n in ("pkill", "killall"):
             if any(x in ("-l", "-d") for x in a) and n == "killall":
                 continue  # 끄지 않고 보기만
-            if any("$" in x for x in a):
+            if kin(a, kids):
+                continue
+            a = [v for x in a for v in see.fill(x)] if see else a
+            if any("$" in x or "\0" in x for x in a):
                 return True
             pats, skip, letters = [], False, ""
             for x in a:
@@ -1070,6 +1331,8 @@ def lifeline(res, progs, text):
             return True
         elif n == "osascript" and QUIT_SCRIPT.search(text):
             return True
+    if see:   # 글 어디에 보이는 낱말이 아니라, 정말 돌리는 코드와 셸 글에서 찾는다
+        return see.ends()
     names = {p[0] for p in progs}
     if names & CODERS and (res["heredoc"] or any(n in CODERS and any(x in ("-c", "-e", "--eval", "-") for x in a) for n, a in progs)) and KILL_CODE.search(text):
         return True  # 코드 안에서 다른 프로세스를 끄는 것
@@ -1117,11 +1380,51 @@ def _own_tool(path):
         p = os.path.realpath(path)
         if _inside(p, SELF_DIR) and not _inside(p, os.path.join(SELF_DIR, "data")):
             return True
-        m = re.search(r"/plop-고치기사본/\d+/%s/(.+)$" % oldnames.BOX_RE, p)
+        m = re.search(r"/(?:plop-고치기사본/\d+/%s|plop-일자리/\d+/[^/]+)/(.+)$" % oldnames.BOX_RE, p)
         if m and not m.group(1).startswith("data/"):
-            with open(os.path.join(SELF_DIR, m.group(1)), "rb") as a, open(p, "rb") as b:
-                return a.read() == b.read()
+            return kept(p, m.group(1))
     return False
+
+
+def _git_out(d, *args):
+    """훅·설정에 적힌 프로그램을 돌리지 않는 git 보기 하나의 답. 안 되면 None"""
+    with suppress(OSError, ValueError, subprocess.SubprocessError):
+        got = subprocess.run(["git", "--no-pager", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-C", d, *args], capture_output=True, timeout=5,
+                             env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="none"))   # 없는 것을 받아 오느라 바깥에 닿거나 딴 프로그램을 띄우지 않는다
+        return None if got.returncode else got.stdout
+    return None
+
+
+def kept(path, name):
+    """plop 의 name 과 글자까지 같은가. 원본이 그사이 앞서 갔으면(고치기 사본은 그 앞에서 갈라져 나왔다) 원본의 지난 판과 같은 것도 본다."""
+    with suppress(OSError):
+        with open(path, "rb") as f:
+            body = f.read()
+        with suppress(OSError):
+            with open(os.path.join(SELF_DIR, name), "rb") as f:
+                if f.read() == body:
+                    return True
+        blob = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
+        return bool(_git_out(SELF_DIR, "log", "-1", "--format=%h", "--find-object=" + blob, "HEAD", "--", name))
+    return False
+
+
+def was(path, job=None):
+    """이 일이 시작하기 전에 원본에 들어 있던 그 파일의 글. 없거나 plop 이 뜬 작업 자리가 아니면 None.
+    작업 자리를 새로 뜨면 파일의 고친 때가 모두 방금이 되어, AI 가 쓰지 않은 코드까지 방금 쓴 것으로 보였다.
+    커밋 날짜는 AI 가 지어낼 수 있어서, 자리를 뜰 때 plop 이 적어 둔 커밋(base)에서만 거슬러 본다."""
+    since, p = SINCE(job) if job else None, os.path.realpath(path)
+    if not since:
+        return None
+    import worksite
+    for s in worksite.load(job)["sites"]:
+        d = os.path.realpath(s.get("dir") or "/")
+        if s.get("base") and s.get("origin") and p.startswith(d + os.sep):
+            name = os.path.relpath(p, d)
+            rev = (_git_out(s["origin"], "rev-list", "-1", "--min-age=%d" % since, s["base"], "--", ":(top,literal)" + name) or b"").decode().strip()
+            text = _git_out(s["origin"], "cat-file", "blob", "%s:%s" % (rev, name)) if rev else None
+            return None if text is None else text.decode("utf-8", "replace")
+    return None
 
 
 def script_cat(path):
@@ -1185,29 +1488,85 @@ def _own_shot(command, work_dir):
     return routine("system", "Bash", {"command": command}, work_dir)
 
 
-def classify_bash(command, work_dir, auto_ok=False, kind="명령"):
-    """터미널 명령의 종류를 정한다. 플롭 코드 폴더 때문에만 system 이 된 것은 "hub"(플롭 자신 고치기)로 돌린다."""
-    cat, sigs = _classify_bash(command, work_dir, auto_ok, kind)
+_ARG = r"""(?:'[^']*'|"[^"$`\\]*"|[\w가-힣./~:=@%+,-]+)"""   # 속에서 다른 명령을 돌릴 수 없는 인자
+
+
+def _plain_tools(command):
+    """plop 이 AI 에게 쓰라고 준 자기 도구를 부르는 자리를 이름만 남긴 글: 찍기, 자기 자리 열기, 조사하기, plop 도구 부르기(한도와 권한은 서버가 지킨다).
+    도구를 고치거나 옮기는 자리의 경로는 그대로 남는다."""
+    forms = "|".join(sorted(map(re.escape, _plop_forms(SELF_DIR)), key=len, reverse=True))
+    end = r"(?=[\s;&|\"')]|$)"
+    tool = lambda rel: "(?:([\"'])(?:%s)/%s\\%%d|(?:%s)/%s%s)" % (forms, rel, forms, rel, end)
+    text = re.sub(r"(?<![\w./-])node\s+" + tool(r"tools/appshot\.mjs") % 1, "appshot", command or "")
+    text = re.sub(r"(?<![\w./-])python3?\s+" + tool(r"worksite\.py") % 1 + r"\s+(?:open|status)(?:[ \t]+" + _ARG + ")*", "true", text)
+    if mode("web") == "allow":   # 인터넷에서 찾고 읽기만 한다. 그림은 seek.py 가 제 폴더에만 둔다
+        alone = lambda m: "true" if re.search(r"(?:^|[\n;&|(])\s*$", m.string[:m.start()]) and not re.search(r"\bPYTHON\w*=", m.string) else m.group(0)   # 앞에 환경 변수가 붙으면 다른 코드를 부를 수 있다
+        text = re.sub(r"(?<![\w./-])python3?\s+" + tool(r"seek\.py") % 1 + r"\s+(?:find|read|pics)(?:[ \t]+" + _ARG + ")*(?=\\s*(?:$|[\\n;&|)<>]|\\d>))", alone, text)
+    return re.sub(r"(?:(?<![\w./-])(?:PLOP_URL|PLOP_JOB|PLOP_TOKEN)=" + _ARG + r"[ \t]+)*(?<![\w./-])python3?\s+" + tool(r"tools/plop_mcp\.py") % 1
+                  + r"\s+call\s+plop_(?:job|stop|later|delegate|ask_thread|notify)(?:[ \t]+" + _ARG + ")*", "true", text)
+
+
+def _closer():
+    """Super 면 한 번 더 자세히 볼 눈(super_look). 불러오지 못하면 첫 번째 눈대로 묻는다."""
+    try:
+        if _pm().effective() != "super":
+            return None
+        import super_look
+        return super_look
+    except Exception as e:
+        oops.note(e)
+        return None
+
+
+CLOSER = ("system", "secret", "servers", "delete", "send")   # Super 에서 한 번 더 자세히 볼 종류
+
+
+def classify_bash(command, work_dir, auto_ok=False, kind="명령", own=(), cwd=None, job=None):
+    """터미널 명령의 종류를 정한다. Super 에서 조심할 종류로 나오면 정말 그런 일을 하는지 한 번 더 본다."""
+    cat, sigs = _first_look(command, work_dir, auto_ok, kind, own, cwd)
+    look = _closer()
+    if not look:
+        return cat, sigs
+    try:
+        text = _plain_tools(command)
+        cat2, sigs2 = _classify_bash(look.read(text)[0], work_dir, auto_ok, kind, own, cwd, look, job)
+        return (cat2, sigs2) if cat in (*CLOSER, "keybox", "lifeline") or cat2 in (*CLOSER, "keybox", "lifeline") else (cat, sigs)   # 순하게 본 것은 올리기만 한다
+    except Exception as e:
+        oops.note(e)
+        return cat, sigs
+
+
+def _first_look(command, work_dir, auto_ok=False, kind="명령", own=(), cwd=None):
+    """플롭 코드 폴더 때문에만 system 이 된 것은 "hub"(플롭 자신 고치기)로 돌린다."""
+    cat, sigs = _classify_bash(command, work_dir, auto_ok, kind, own, cwd)
     # keybox 도 본다: --js 안의 ">"("=>", "a > b")를 plop 폴더에 쓰는 것으로 잘못 읽어 말없이 막던 것
-    if cat in ("system", "keybox") and PLOP_DIRS and _own_shot(command, work_dir):
-        return "read_work", None   # 만든 것을 열어 보고 사진만 남긴다: 작업 폴더 안 읽기와 같다
+    if cat in ("system", "keybox") and PLOP_DIRS:
+        if _own_shot(command, work_dir):
+            return "read_work", None   # 만든 것을 열어 보고 사진만 남긴다: 작업 폴더 안 읽기와 같다
+        plain = _plain_tools(command)   # 도구가 plop 폴더에 있을 뿐이다: 그 이름을 빼고 무엇을 하는 명령인지 본다(plop 주소나 다른 plop 파일이 보이면 그대로 묻는다)
+        if plain != command:
+            cat2, sigs2 = _classify_bash(plain, work_dir, auto_ok, kind, own, cwd)
+            if cat2 not in ("system", "keybox"):
+                return cat2, sigs2
     if cat != "system" or not PLOP_DIRS:
         return cat, sigs
     _CODE_ONLY.on = True  # 플롭 코드 폴더를 지킬 자리에서 빼고 다시 본다: 그래도 남는 위험(sudo, 끄기, data, 플롭 주소)이 있으면 system 그대로
     try:
-        cat2, _ = _classify_bash(command, work_dir, auto_ok, kind)
+        cat2, _ = _classify_bash(command, work_dir, auto_ok, kind, own, cwd)
     finally:
         _CODE_ONLY.on = False
     return ("hub", None) if cat2 in PLOP_EASY else (cat, sigs)
 
 
-def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
+def _classify_bash(command, work_dir, auto_ok=False, kind="명령", own=(), cwd=None, look=None, job=None):
     """터미널 명령의 종류를 정한다. → (종류, 기억용 이름표 목록 또는 None)
     이름표가 None 이면 "처음 한 번만 묻기"여도 기억하지 못해 매번 묻는다.
-    auto_ok: 예전 규칙(autoallow.check)으로 이미 통과되는 명령인가 (작업 폴더 안 읽기, 작업실 안 쓰기)."""
-    res = scan(command)
+    auto_ok: 예전 규칙(autoallow.check)으로 이미 통과되는 명령인가 (작업 폴더 안 읽기, 작업실 안 쓰기).
+    look: 두 번째 눈(super_look). 있으면 지우기·비밀·운영 서버·관리자·보내기를 이름이 아니라 정말 하는 일로 정한다."""
+    res = scan(command, loose=bool(look))
     text = command or ""
-    if KEYBOX.search(text):   # vault-1210
+    see = look.Look(text, res, work_dir, cwd, job) if look else None
+    if KEYBOX.search(text) and (not see or see.keys()):   # vault-1210
         return "keybox", None
     if _self_guard() and SELF_DIR in text and SELF_WRITE.search(text):   # vault-1210 2 설치판: plop 코드 고치기
         return "keybox", None
@@ -1216,60 +1575,62 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
             return "lifeline", None
         if re.search(r"(^|[\s;&|(])(rm|rmdir|unlink|shred)\s", text):
             return "delete", None
-        if SECRET.search(text):
+        if see.secret() if see else SECRET.search(text):
             return "secret", None
         if _blocked(text):
             return "servers", None
-        if re.search(r"(^|[\s;&|(])(sudo|chmod|chown|kill|pkill|killall)\s", text) or _self_hit(text) or _plop_text(text):
+        if see.system() if see else (
+                re.search(r"(^|[\s;&|(])(sudo|chmod|chown|kill|pkill|killall)\s", text) or _self_hit(text) or _plop_text(text)):
             return "system", None
         return "unclear", None
-    progs = [(n, _git_args(a) if n == "git" else a) for n, a in res["progs"]]
+    progs = [(n, _git_args(a) if n == "git" else a) for n, a, *_ in (see.steps if see else res["progs"])]
     names = {p[0] for p in progs}
     plain = lambda a: [x for x in a if not x.startswith("-")]
-    if lifeline(res, progs, text):
+    if lifeline(res, progs, text, see):
         return "lifeline", None
     inner = [script_cat(p) for p in _scripts(res, progs, work_dir)]  # 실행하는 스크립트 파일의 속도 본다 (파일로 써서 돌리는 길)
     if "keybox" in inner:
         return "keybox", None
     if "lifeline" in inner:
         return "lifeline", None
-    if names & DELETE or any(n == "find" and "-delete" in a for n, a in progs) or any(n == "git" and plain(a)[:1] == ["clean"] for n, a in progs):
+    if see.deletes() if see else (
+            names & DELETE or any(n == "find" and "-delete" in a for n, a in progs) or any(n == "git" and plain(a)[:1] == ["clean"] for n, a in progs)):
         return "delete", None
-    if any(_secret_word(w) for w in _path_words(res)) or _plop_secret(text):
+    if see.secret() if see else any(_secret_word(w) for w in _path_words(res)) or _plop_secret(text):
         return "secret", None
-    if _blocked(text) and _blocked_touch(res, progs, text):
+    if see.servers() if see else _blocked(text) and _blocked_touch(res, progs, text):
         return "servers", None
     ro = readonly(command, res)
-    if "delete" in inner:
+    if "delete" in inner and not see:
         return "delete", None  # 방금 쓴 스크립트 안에서 지운다: 지우기 설정을 따른다
-    if "system" in inner:
+    if see.system() if see else "system" in inner:
         return "system", None  # 스크립트 안에서 다른 프로그램을 끄거나 플롭 자신을 건드린다: 매번 묻는다
     web_send = any(n in WEB and any(x in ("-d", "--data", "--data-binary", "--data-raw", "--data-urlencode", "-F", "--form", "-T", "--upload-file", "--json")
                                     or re.match(r"^-X(POST|PUT|PATCH|DELETE)$", x) or (x in ("POST", "PUT", "PATCH", "DELETE") and "-X" in a) for x in a)
                    for n, a in progs)
     web_only = bool(names & WEB) and all(_read_prog(n, a) or n in WEB for n, a in progs) and all(w == "/dev/null" for w in res["writes"])
-    if _self_hit(text) and not (ro or (web_only and not web_send)):
+    if not see and _self_hit(text) and not (ro or (web_only and not web_send)):
         return "system", None  # 플롭 자신의 설정이나 허락을 바꿀 수 있는 명령은 매번 묻는다
-    if _plop_text(text) and not ro:
+    if not see and _plop_text(text) and not ro:
         return "system", None  # 플롭 자신의 코드와 설정 파일
     code = names & CODERS and (res["heredoc"] or any(n in CODERS and any(x in ("-c", "-e", "--eval", "-") for x in a) for n, a in progs))
-    if code and DEL_CODE.search(text):
+    if not see and code and DEL_CODE.search(text):
         return "delete", None  # 코드 안에서 지우는 것도 지우기다
-    if (any(n == "git" and plain(a)[:1] == ["reset"] and "--hard" in a for n, a in progs)
+    if not see and (any(n == "git" and plain(a)[:1] == ["reset"] and "--hard" in a for n, a in progs)
             or any(n == "git" and plain(a)[:1] in (["checkout"], ["restore"]) and ("." in a or "--" in a) for n, a in progs)
             or any(n == "rsync" and any(x.startswith("--delete") or x == "--remove-source-files" for x in a) for n, a in progs)):
         return "delete", None  # 고친 것을 되돌릴 수 없게 버리는 것
-    if (any(n == "git" and plain(a)[:2] in (["stash", "drop"], ["stash", "clear"]) for n, a in progs)
+    if not see and (any(n == "git" and plain(a)[:2] in (["stash", "drop"], ["stash", "clear"]) for n, a in progs)
             or any(n == "git" and plain(a)[:1] == ["branch"] and ("-D" in a or "--delete" in a or "-d" in a) for n, a in progs)):
         return "delete", None
     targets, pure = _file_targets(res, work_dir)
     simple_chmod = "chmod" in names and not any(n == "chmod" and not _chmod_ok(a) for n, a in progs)
-    if not ro and ((names & SYSTEM) - ({"chmod"} if simple_chmod else set()) or any(n in ("launchctl", "defaults") and not _read_prog(n, a) for n, a in progs)):
+    if not see and not ro and ((names & SYSTEM) - ({"chmod"} if simple_chmod else set()) or any(n in ("launchctl", "defaults") and not _read_prog(n, a) for n, a in progs)):
         sigs = _tweak(res, progs) if targets == [] and not _touches_protected(res, work_dir) else None
         return ("tweak", sigs) if sigs else ("system", None)
-    if targets and any(_plop_path(t) or _sys_path(t) for t in targets):
+    if not see and targets and any(_plop_path(t) or _sys_path(t) for t in targets):
         return "system", None  # Mac 을 켤 때 읽는 파일, 자동 실행 등록, AI 의 금지 규칙, 플롭 자신의 폴더에 쓰는 것
-    if not ro and _touches_protected(res, work_dir):
+    if not see and not ro and _touches_protected(res, work_dir):
         return "system", None
     if names & SHELLS and (res["heredoc"] or re.search(r"\|\s*(ba|z|da|k)?sh\b\s*(-s\b)?\s*($|[;&|])", text)):
         return "unclear", None  # 글로 적은 명령을 셸에 흘려 넣는다: 무엇을 하는지 미리 알 수 없다
@@ -1281,13 +1642,13 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
         return "install", _legacy(text, "설치")
     hosts = sorted(set(m.group(2) for n, a in progs if n in WEB for x in a
                        for m in [re.match(r"^(https?://)?((?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+|localhost)(:\d+)?(/|$|\?)", x)] if m))
-    local = bool(hosts) and all(h in ("127.0.0.1", "localhost", "0.0.0.0") for h in hosts)
+    local = see.local() if see else bool(hosts) and all(h in ("127.0.0.1", "localhost", "0.0.0.0") for h in hosts)
     if (names & SEND or any(n == "git" and plain(a)[:1] == ["push"] for n, a in progs)
             or any(n == "rsync" and any(re.search(r"^[\w.@-]+:", x) for x in a) for n, a in progs)
             or any(n == "gh" and " ".join(plain(a)[:2]) in ("pr create", "issue create", "release create", "pr merge", "pr comment", "issue comment") for n, a in progs)
             or (web_send and not local)):
         return "send", _send_sigs(res, progs, hosts)
-    if names & WEB and not local and any(_carries(x, res["vars"]) for n, a in progs if n in WEB for x in a):
+    if names & WEB and not local and (see.carries() if see else any(_carries(x, res["vars"]) for n, a in progs if n in WEB for x in a)):
         return "send", None  # 주소에 다른 명령의 결과나 알 수 없는 변수를 끼워 넣으면 내용이 바깥으로 나갈 수 있다
     if ("cliclick" in names or ("osascript" in names and PRESS_SCRIPT.search(text))
             or (names & CODERS and PRESS_CODE.search(text))):
@@ -1301,6 +1662,8 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
     if auto_ok:
         return ("read_work", None) if ro else ("write_shop", sorted(set(_file_sig(t, work_dir) for t in targets or [])) or None)
     if ro:
+        if _reads_own(text, res, work_dir, own, cwd):   # 맡은 폴더 안 읽기와 GitHub 보기는 묻지 않는다
+            return ("tools_read" if "gh" in names else "read_work"), None
         return "read_out", [READ_CMDS]
     if web_send and local and web_only:
         return "command", ["명령:내 Mac 안의 서버(%s)에 보내기" % ", ".join(hosts)]  # LM Studio 같은 내 컴퓨터의 서버
@@ -1308,7 +1671,7 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
         return "write_out", None  # 어디에 쓰는지 알아낼 수 없다: 기억하지 않고 묻는다
     ps = [x for x in parts(res) if x.split(" ")[0] not in FILERS and x not in ("curl", "wget")]
     if targets:
-        if any(SECRET.search(t) for t in targets):
+        if not see and any(SECRET.search(t) for t in targets):
             return "secret", None
         where = _where(targets, work_dir)
         sigs = sorted(set(_file_sig(t, work_dir) for t in targets))
@@ -1378,7 +1741,7 @@ def _tweak(res, progs):
 
 def _carries(arg, known):
     """이 인자가 다른 명령의 결과나, 값이 무엇인지 알 수 없는 변수를 싣고 있는가. (적힌 값을 도는 반복문 변수는 괜찮다)"""
-    if "$()" in arg or "/dev/fd/" in arg:
+    if "$(" in arg or "`" in arg or "/dev/fd/" in arg:
         return True
     for m in re.finditer(r"\$(\{)?([A-Za-z_][A-Za-z0-9_]*|.)", arg):
         if m.group(2) not in known:
@@ -1443,13 +1806,13 @@ def presses(tool_name, ti):
     return False
 
 
-def _mcp_shell(tool_name, ti, work_dir, auto_ok):
+def _mcp_shell(tool_name, ti, work_dir, auto_ok, own=()):
     """연결된 도구가 사실은 터미널 명령을 돌리거나, 파일을 쓰거나, 프로세스를 끄는 것이면 그 일의 종류로 본다
     (Desktop Commander 의 start_process, write_file, kill_process 같은 것). 해당 없으면 None."""
     act = tool_name.split("__")[-1].lower()
     cmd = ti.get("command")
     if isinstance(cmd, str) and cmd.strip() and re.search(r"process|exec|shell|run|terminal|bash|command|ssh|script", act):
-        cat, _ = classify_bash(cmd, work_dir, auto_ok)
+        cat, _ = classify_bash(cmd, work_dir, auto_ok, own=own)
         return cat, None  # 도구를 거친 명령은 이름표로 기억하지 않는다
     if re.search(r"kill|terminate|stop_process", act):
         pid = ti.get("pid")
@@ -1476,15 +1839,16 @@ def _mcp_shell(tool_name, ti, work_dir, auto_ok):
             sigs = None
         return cat, sigs
     if isinstance(path, str) and path and re.search(r"read|list|info|search|get_file", act):
-        return classify("Read", {"file_path": os.path.expanduser(path)}, work_dir, auto_ok)
+        return classify("Read", {"file_path": os.path.expanduser(path)}, work_dir, auto_ok, own=own)
     return None
 
 
-def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
-    """허락 요청의 종류. → (종류, 이름표 목록 또는 None)"""
+def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령", own=(), cwd=None, job=None):
+    """허락 요청의 종류. → (종류, 이름표 목록 또는 None)
+    own: 그 일이 맡은 프로젝트의 폴더들. 그 안을 읽는 것은 작업 폴더 안 읽기와 같다. cwd: 명령이 도는 자리(모르면 None). job: 묻는 일의 번호."""
     ti = tool_input if isinstance(tool_input, dict) else {}
     if tool_name == "Bash":
-        return classify_bash(str(ti.get("command") or ""), work_dir, auto_ok, kind)
+        return classify_bash(str(ti.get("command") or ""), work_dir, auto_ok, kind, own, cwd, job)
     path = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
     if tool_name in ("Read", "Glob", "Grep", "LS", "NotebookRead", "Edit", "MultiEdit", "NotebookEdit", "Write"):
         p = str(path or "")
@@ -1494,19 +1858,22 @@ def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
         if p and tool_name not in ("Read", "Glob", "Grep", "LS", "NotebookRead") and _self_guard() and _under_self(p):
             return "keybox", None   # vault-1210 2 설치판: 일 AI 가 plop 자신의 코드를 고치지 않음
         if p and (SECRET.search(p) or _plop_secret(p)):
-            return "secret", None
+            look = _closer()
+            if not look or look._hides(p) or _plop_secret(p) and not look._config_plain():
+                return "secret", None
         if p and _blocked(p):
             return "servers", None
         if tool_name in ("Read", "Glob", "Grep", "LS", "NotebookRead"):
-            if p and _inside(p, work_dir):
+            if p and any(_inside(p, d) for d in (work_dir, *own)):
                 return "read_work", None
             root = remember._read_root(p)
             return "read_out", (["읽기:" + root] if root else None)
         if not p:
             return "write_out", None
-        if _sys_path(p):
+        look = _closer() if _sys_path(p) or _plop_path(p) and not plop_code(p) else None
+        if _sys_path(p) and not (look and not look._sys(p)):
             return "system", None
-        if _plop_path(p):
+        if _plop_path(p) and not (look and not look._guard(p)):
             return ("hub" if plop_code(p) else "system"), None
         return _where([p], work_dir), [_file_sig(p, work_dir)]
     if tool_name == "WebFetch":
@@ -1516,7 +1883,7 @@ def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
         return "web", ["명령:웹 찾기"]
     if tool_name.startswith("mcp__"):
         low = tool_name.lower()
-        hit = _mcp_shell(tool_name, ti, work_dir, auto_ok)
+        hit = _mcp_shell(tool_name, ti, work_dir, auto_ok, own)
         if hit:
             return hit
         try:  # v1.13 바깥 연결: 캘린더·메일·드라이브는 보기 / 적기 / 다른 사람에게 보내기 / 지우기로 가른다
@@ -2183,9 +2550,16 @@ def overview():
 
 
 @oops.give(60, TypeError, ValueError)
-def ask_wait_min():
-    """확인 카드의 답을 기다리는 시간(분). 지나면 거절로 치고 일을 이어 간다."""
-    return max(5, min(170, int(config.get().get("ask_wait_min", 60))))
+def ask_wait_min(outside=False, missed=0, check=False):
+    """확인 카드의 답을 기다리는 시간(분). 지나면 거절로 치고 일을 이어 간다.
+    outside: 바깥 신호로 시작한 일. 앞에 사람이 없을 때가 많아 짧게 기다리고, 한 번 답이 없었으면(missed) 다음 카드는 더 짧게.
+    check: 결과를 직접 돌려 보는 검토. 카드 하나가 결과를 붙잡지 않게 조금만 기다리고, 그 확인은 '확인 못 함'으로 두고 넘어간다."""
+    if check:
+        return 2
+    n = max(5, min(170, int(config.get().get("ask_wait_min", 60))))
+    if outside:
+        n = min(n, 2 if missed else max(1, int(config.get().get("ask_wait_outside_min", 10))))
+    return n
 
 
 def patch(data):

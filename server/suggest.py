@@ -254,7 +254,7 @@ def _ask(worker, store, prompt, system=None, fake_env="PLOP_SUGGEST_FAKE"):
     import worker as W
     from engines.base import Req
     req = route.request("인터넷에서 새 자료를 찾아 추천", role="talk", need="research", uses=["web"])
-    order, _, _ = worker._choose("talk", req=req)
+    order, _, _ = worker._choose_talk(req)
     if not order:
         return None, "쓸 수 있는 AI 가 없어요"
     limit = int(conf().get("timeout") or 420)

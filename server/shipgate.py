@@ -37,6 +37,7 @@ SHIP_RUN = "ship_run:%d"     # 일 번호 → 허락받고 이어 하는 차례�
 OK_FOR = 24 * 3600           # 허락은 하루 안에 시작한 차례에만
 CARD_WAIT = 7 * 24 * 3600
 SHIP_QUIET = "ship_quiet:%d"   # 일 번호 → {"what","how","at"}: 사람이 이어서 고치는 중이라 카드 대신 결과 화면 '올리기' 단추로 둔다 (askship-1203)
+SHIP_HOLD = "ship_hold:%d"     # 일 번호 → 시각: 이어서 고치는 중. 이번 차례에 올릴 것이 나오면 카드 대신 단추로 둔다. 이것만으로는 단추를 붙이지 않는다
 SHIP_DONE = "ship_done:%d"     # 일 번호 → {"at", "finished"}: 허락받은 올리기 차례가 잘 끝남. 그 차례 결과에는 '올리기'를 다시 붙이지 않는다 (플롭-600)
 # 플롭-600 사용자 "올렸는데 자꾸 올리기 뜨는 문제": 다시 누른 차례가 "이미 올라가 있어 새로 올리지 않았어요"라고 하면 UNSHIPPED 가 걸려 카드가 또 떴다
 ALREADY = re.compile(r"이미[^.\n,]{0,20}?(올라가|올라와|올렸|반영돼|반영되어|반영했|반영됨|적용돼|적용되어|적용했|처리돼|처리되어|들어가\s*있|넣었|배포했|배포돼)")
@@ -120,12 +121,15 @@ _tl = threading.local()
 
 # 이어 시킨 말이 하는 일을 바꾸면 일 이름도 바꾼다 (2026-12-01 사용자: "보정 대비 시안 만들기 > 실전 적용하기 했는데 아직도 이름은 시안 만들기")
 RESUME = ("멈췄던 일이다", "서버가 다시 켜져서", "사용 한도 때문에", "방금 멈췄다")   # 하던 것을 잇기만 하는 말: 이름은 그대로
+# 사람이 아니라 plop 이 스스로 이어 시킨 말: 검토에서 나온 지적 고치기, 합칠 때 겹친 것 풀기, 사본 다시 확인하기.
+# 사람이 이어 말한 것으로 보면 부탁하지도 않은 '올리기'가 붙고 이름이 바뀐다.
+AUTO = re.compile(r"다른 AI\(.{0,40}?\)가 네 결과를 검토하고|고친 것을 plop 에 합치려는데|\[각자 자리\]|사본을 다시 확인하고 바뀐 결과를|\[마지막 확인\]")
 TITLE = re.compile(r"^\s*제목\s*[:：]\s*(.+)$", re.M)
 
 
 def user_followup(j):
     fu = str((j or {}).get("followup") or "").lstrip()
-    return bool(fu) and not fu.startswith(RESUME)
+    return bool(fu) and not fu.startswith(RESUME) and not AUTO.match(fu)
 
 
 def title_guide(j):
@@ -181,6 +185,7 @@ def _scratch(p, cwd=None):
     p = os.path.normpath(p)
     c = config.get()
     roots = [os.path.join(config.workshop_dir(), r) for r in SCRATCH] + [os.path.join(config.work_dir(), str(c.get("trash") or "_정리대기"))]
+    roots.append(os.path.join(config.DATA, "verify"))   # 검토하는 AI 가 확인하려고 쓰는 자리
     roots = [os.path.normpath(os.path.expanduser(r)) for r in roots + list(SCRATCH_OUT)]
     tmp = os.environ.get("TMPDIR")
     if tmp:
@@ -299,9 +304,23 @@ def _changed_in(tr):
 
 def nothing_to_ship(store, j):
     """올려 달라는 부탁도 아니고, 바꾼 기록도 없는 일(화면 찍기·조사). 이런 결과에는 '올리기' 단추·카드를 두지 않는다."""
-    if not j or intent(j.get("raw")):
-        return False
-    return changed_anything(store, j) is False
+    if not j or intent(j.get("raw")) or parse(final_section((j.get("result_text") or "")[-6000:])):
+        return False   # 올려 달라고 했거나, 결과에 올릴 것을 적어 둔 일
+    did = changed_anything(store, j)
+    return did is False or (did is None and only_made(store, j))
+
+
+MADE_NEEDS = ("think", "research", "write", "files", "media")   # 무엇을 고치는 일이 아니라 새로 만들거나 알아보는 일
+
+
+def only_made(store, j):
+    """바꾼 기록을 남기지 않는 AI 가 한 일: 새로 만든 결과(영상·그림·글)만 결과 자리에 있나.
+    예: 홍보 영상을 만들고 "외부에 올리지 않았어요"라고 적은 결과. 올릴 곳이 없는데 '올리기'가 붙었다."""
+    jobs = [j]
+    if j.get("kind") == "project":
+        jobs += [k for k in (dict(x) for x in store.children(j["id"])) if k.get("kind") != "review"]
+    base = config.work_dir()
+    return bool(j.get("path")) and all(k.get("need") in MADE_NEEDS and (not k.get("path") or _scratch(k["path"], base)) for k in jobs)
 
 
 def service_transfer(job):
@@ -459,7 +478,8 @@ def install(srv):
                 if not skip(j):
                     if str(j.get("followup") or "").startswith("[올리기 허락]") or service_transfer(j):
                         return base
-                    return base + guide(j, owner())
+                    import lastask
+                    return base + guide(j, owner()) + (lastask.SHIP_NOTE if lastask.on(store, j.get("id"), j) else "")
         except Exception as e:
             sys.stderr.write("[plop] shipgate 안내: %s\n" % type(e).__name__)
         return base
@@ -551,7 +571,10 @@ def install(srv):
         j = store.job(jid) or {}
         if last_outcome(store, jid, j):
             return
-        if store.get(SHIP_QUIET % jid) and not said:
+        import lastask
+        if lastask.ship(store, worker, jid, what, how):   # super-end-1225 Super 는 마지막 카드 한 장에 함께
+            return
+        if (store.get(SHIP_QUIET % jid) or store.get(SHIP_HOLD % jid)) and not said:
             # 2026-12-03 사용자: "피드백 주는데 왜 계속 허용하라고 뜨는거야". 이어서 고치는 동안은 확인 카드를 다시 띄우지 않고
             # 결과 화면에 '올리기' 단추로만 둔다. 사람이 그 단추를 누르거나 '올려'라고 하면 그때 올린다.
             store.set(SHIP_QUIET % jid, {"what": what, "how": how, "at": time.time()})
@@ -610,6 +633,15 @@ def install(srv):
             if (store.get(SHIP_CARD % jid) or {}).get("aid") == old["id"]:
                 store.set(SHIP_CARD % jid, None)
 
+    # 예전 판이 카드 없이 붙여 둔 '올리기'를 거둔다: 여쭤본 적도, 올릴 것이 남았다고 적은 적도 없는 큰 일
+    for r in store.q("SELECT k, v FROM kv WHERE k LIKE 'ship_quiet:%' AND v LIKE '%고친 것%'"):
+        with oops.quiet():
+            jid = int(r["k"].split(":")[1])
+            if (json.loads(r["v"]) or {}).get("what") != "고친 것" or store.q("SELECT 1 FROM asks WHERE job_id=? AND kind=? LIMIT 1", (jid, KIND)):
+                continue
+            store.set(SHIP_QUIET % jid, None)
+            store.set(SHIP_HOLD % jid, time.time())
+
     def decide(aid, allow, note=None, status=None):
         ok = raw_decide(aid, allow, note=note, status=status)
         if not ok:
@@ -651,7 +683,7 @@ def install(srv):
         out = raw_update(jid, quiet=quiet, **f)
         try:
             fu = str(f.get("followup") or "").lstrip()
-            if fu and not fu.startswith(RESUME) and not fu.startswith("[올리기 허락]"):
+            if user_followup({"followup": fu}) and not fu.startswith("[올리기 허락]"):
                 import execution
                 store.set(execution.KEY % int(jid), None)
                 j = store.job(int(jid)) or {}
@@ -660,9 +692,10 @@ def install(srv):
                     store.changed()
                 if SAID.search(NOT_SAID.sub(" ", " ".join(fu.split()))):
                     for i in ids:
+                        store.set(SHIP_HOLD % i, None)
                         store.set(SHIP_QUIET % i, None)   # '올려'라고 했으니 이번 차례 끝에 못 올린 것은 다시 묻는다
                 elif j.get("parent"):
-                    store.set(SHIP_QUIET % int(j["parent"]), store.get(SHIP_QUIET % int(j["parent"])) or {"what": "고친 것", "how": "", "at": time.time()})
+                    store.set(SHIP_HOLD % int(j["parent"]), time.time())
         except Exception as e:
             sys.stderr.write("[plop] shipgate 이어 말하기: %s\n" % type(e).__name__)
         return out
@@ -733,6 +766,7 @@ def install(srv):
             store.changed()
             return
         what = c.get("what") or "고친 것"
+        store.set(SHIP_HOLD % jid, None)
         store.set(SHIP_QUIET % jid, None)
         store.set(SHIP_OK % jid, {"at": time.time(), "aid": a.get("id"), "what": what})
         text = ship_text(owner(), what, time.strftime("%H:%M"))

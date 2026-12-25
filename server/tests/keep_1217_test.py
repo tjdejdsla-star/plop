@@ -72,6 +72,7 @@ check("없음·빈 글은 때가 아니다", keep.read("없음", now) is None an
 A = lambda d, t=None: keep.remind_at({"day": d, "time": t}, now)
 check("시각이 있으면 30분 전", A("2026-12-01", "15:00") == datetime(2026, 12, 1, 14, 30))
 check("30분이 안 남았으면 그 시각", A("2026-11-30", "10:20") == datetime(2026, 11, 30, 10, 20))
+check("그 시각에 알려 달라고 한 것은 앞당기지 않는다", keep.row_of("약", {"day": "2026-12-01", "time": "20:00", "exact": True}, now)[2] == datetime(2026, 12, 1, 20, 0))
 check("날짜만 있으면 그날 아침 8시", A("2026-12-01") == datetime(2026, 12, 1, 8, 0))
 check("오늘이고 아침이 지났으면 저녁 6시", A("2026-11-30") == datetime(2026, 11, 30, 18, 0))
 check("지난 때는 알리지 않는다", A("2026-11-29") is None and A("2026-11-30", "9:00") is None)

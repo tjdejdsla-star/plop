@@ -82,7 +82,7 @@ steps = [i for i in d["items"] if i["kind"] == "step"]
 check("끝난 첫 차례: 걸음 하나(끝남)", len(steps) == 1 and steps[0]["s"] == "d" and steps[0]["round"] == 1, steps)
 check("첫 차례 걸린 시간은 일한 때부터", steps[0].get("took") == 894, steps[0].get("took"))
 kinds = [i["kind"] for i in d["items"]]
-check("첫 차례 걸음은 그 일을 맡긴 내 말 뒤(카드가 앞에 있어도)", kinds == ["opened", "job", "talk", "step"], kinds)
+check("첫 차례: 내 말, 그 말로 생긴 일, 그 일의 걸음 차례(일이 먼저 붙었어도)", kinds == ["opened", "talk", "job", "step"], kinds)
 
 # 이어 말함: 사람 말 + 답 자리(대화 AI 가 넘김 표시만 냄 → 중계 말)
 t1 = time.time() - 30

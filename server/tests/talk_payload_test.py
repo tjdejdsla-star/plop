@@ -8,7 +8,7 @@ class Captured(Exception):
 
 
 class Capture:
-    name = "codex"
+    name, auth = "codex", "subscription"
     label = "Codex"
 
     def start(self, req):

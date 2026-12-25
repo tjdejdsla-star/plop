@@ -409,7 +409,7 @@ def handle(store, cmd):
     """command() 가 잡은 것을 처리하고 대화에 보일 답을 돌려준다. (op 가 mine 인 것은 부르는 쪽이 처리한다.)"""
     op = cmd["op"]
     if not settings()["on"] and op in ("add", "keep"):
-        return "기억하기가 꺼져 있어요. 설정에서 켜면 기억해 둘게요."
+        return OFF_SAY
     if op == "add":
         return _said(add(store, cmd["text"], src="said"), cmd["text"])
     if op == "keep":
@@ -547,6 +547,7 @@ def context(store, text="", role="talk", learn=None, project=None):
     return ("\n\n" + "\n\n".join(parts)) if parts else ""
 
 
+OFF_SAY = "기억하기가 꺼져 있어요. 설정에서 켜면 기억해 둘게요."
 _LINE = re.compile(r"^[ \t]*\[기억(?:\s*(\d{1,4}|프로젝트))?\][ \t]*(.*)$", re.M)
 
 
@@ -595,9 +596,12 @@ def learn(store, text, project=None, said=""):
     notes = []
     asked = bool(_ASKED.search(str(said)))
     if not s["on"]:
-        return shown, notes
-    for rid in [r for r, f in facts if r and _DROP.fullmatch(f)][:20]:
+        return shown, [OFF_SAY] if asked and not shown else notes
+    drops = [r for r, f in facts if r and _DROP.fullmatch(f)][:20]
+    for rid in drops:
         notes += ["잊었어요: %s" % i["text"] for i in forget(store, iid=rid)]
+    if drops and not notes:
+        notes.append("지울 기억이 없어요.")
     for rid, fact in [x for x in facts if not _DROP.fullmatch(x[1])][:2]:
         why = refuse(fact)
         if why:

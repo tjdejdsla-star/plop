@@ -211,7 +211,7 @@ usage.engines: { 이름: { runs, tokens } }   오늘 플롭이 엔진별로 쓴 
 
 ```
 POST /capture            {text, from, mode?, engine?, to?}
-                           engine: 이번 한 번만 맡길 엔진 이름.  to: 에이전트 이름(그 에이전트에게 하는 말).
+                           engine: 이번 한 번만 맡길 엔진 이름. 함께 model(engines[].choices[].id), effort(low·medium·high·xhigh·max)도. effort 는 engine 없이 혼자 보내도 되고(맡을 AI 는 알아서), 맡은 모델에 없는 노력이면 바로 아래 것으로. 없으면 알아서, 고를 수 없는 값이면 400.  to: 에이전트 이름(그 에이전트에게 하는 말).
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
 POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)
@@ -302,8 +302,10 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞과 같고, 첨부가 있으면 files: 저장한 개수
 ```
 
-- `type`: image/jpeg png webp gif, audio/webm mp4 x-m4a m4a aac mpeg wav x-wav ogg (`;codecs=` 같은 뒷부분은 무시). 그 밖이면 415.
-- `data`: 파일 내용 base64(data: 머리 없이). 하나 20MB, 한 번에 6개, 요청 전체 40MB 까지(넘으면 413).
+- `type`: 무엇이든 됩니다(anyfile-1225). 모르는 종류는 `application/octet-stream` 과 `name` 으로 보내면 형식을 스스로 알아봅니다. 415 는 이제 없습니다.
+- `data`: 파일 내용 base64(data: 머리 없이). 하나 70MB, 한 번에 10개, 요청 전체 100MB 까지(넘으면 413).
+- `up`: 큰 파일은 `data` 대신 먼저 나눠 올리고 그 번호를 적습니다. `POST /upload {id?, name, type, size, at, data}` → `{id, got, done}`. 첫 조각은 `id` 없이 보내고, 그다음은 답의 `got` 을 `at` 으로 적어 이어 보냅니다. 조각 하나는 8MB 까지, 파일 하나는 2GB 까지. 끊기면 `data` 없이 물어 `got` 부터 이어 갑니다. 하루가 지나면 지웁니다.
+- 이 기능이 있는지는 `/health` 의 `features` 에 `anyfile` 이 있는지로 압니다.
 - `transcript`: 음성일 때 화면이 받아쓴 글(선택). 이 Mac 에는 음성 받아쓰기 도구가 없어서, 없으면 AI 는 소리 내용을 모릅니다.
 - `files` 가 있으면 `text` 가 비어도 됨("첨부한 것을 보고 내용을 알려 줘" 로 채움).
 - 저장 자리: `~/Work/_AI작업실/첨부/YYYY-MM-DD/HHMMSS-n.확장자` (받은 파일 이름은 쓰지 않음). 내용은 로그에 남기지 않음.
@@ -395,7 +397,7 @@ POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞
 ## v1.9 (2026-11-27) 부탁마다 가장 잘할 AI 고르기
 
 예전에는 설정에 적힌 순서의 첫 AI 에게 맡기고 안 되면 다음으로 넘겼다. 이제 일(work)과 물음(talk)은 내용을 먼저 보고 가장 잘할 AI 를 고른다.
-순서는 비슷할 때 누구 먼저인지와 넘길 차례로만 쓴다. 분석은 낱말 규칙과, 어차피 한 번 도는 나누기가 함께 적어 주는 한 낱말로 하므로 AI 를 따로 부르지 않는다. 자세한 것은 `docs/구조.md`.
+순서는 그 일을 똑같이 잘할 때 누구 먼저인지와 넘길 차례로만 쓴다. 분석은 낱말 규칙과, 어차피 한 번 도는 나누기가 함께 적어 주는 한 낱말로 하므로 AI 를 따로 부르지 않는다. 자세한 것은 `docs/구조.md`.
 
 ### state 에 더해진 것
 
@@ -405,7 +407,7 @@ jobs[].pick   { engine, label, why, by, need? }   이 일을 맡은(맡을) AI �
                 why     화면에 그대로 보일 한 줄. 예: "찾아보고 조사하는 일이라 Gemini에게 맡겼어요."
                 by      어떻게 정했나: "rule"(낱말 규칙) "ai"(나누는 AI 의 판단) "order"(가릴 것이 없어 적힌 순서) "only"(맡길 AI 가 하나)
                         "user"(사람이 고름) "resume"(하던 대화 잇기) "local"(내 컴퓨터에서만 하는 분류) "save"(한도를 아끼려 양보)
-                        "cool"(가장 맞는 AI 가 쉬는 중) "handoff"(앞의 AI 가 못 해서 넘겨받음) "wait"(모두 쉬는 중)
+                        "fast"(대화를 바로 답할 AI) "cool"(가장 맞는 AI 가 쉬는 중) "handoff"(앞의 AI 가 못 해서 넘겨받음) "wait"(모두 쉬는 중)
                 need    일의 성격: research longread media code write files think simple big
 done[].pick   { engine, label, why }              끝난 일을 누가 왜 맡았는지
 talk[].why    그 답을 쓴 AI 를 고른 까닭 한 줄 (role:"hub" 인 것만, engine 과 함께)
@@ -424,7 +426,7 @@ POST /engines   { route: { mode?, save? } }        적은 것만 바뀜. roles �
 
 - `mode`: `best`(기본) 부탁마다 가장 잘할 AI 를 고른다. `order` 예전처럼 적힌 순서대로.
 - `save`: 한도 아끼기. `balance`(기본) 80% 넘게 쓴 AI 는 가벼운 일부터 양보. `quality` 양보하지 않음. `save` 50% 부터 양보.
-- 화면의 "누가 먼저 할지"는 이제 "맡길 수 있는 AI 와, 비슷할 때 누구 먼저"라는 뜻이다.
+- 화면의 "누가 먼저 할지"는 이제 "맡길 수 있는 AI 와, 똑같이 잘할 때 누구 먼저"라는 뜻이다.
 
 ### 그 밖에 달라진 것
 
@@ -634,7 +636,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
   - 확인 카드: 플롭 고치기 일에서 사용자가 플롭 코드 고치기(Edit·Write)를 한 번 허용하면, 같은 일의 플롭 코드(data/·점 파일 제외) 고치기는 다시 묻지 않는다(`note: 이 일에서 허락한 플롭 고치기`). 다른 일, data/ 는 그대로 묻는다.
   - 서버 코드를 고친 일은 끝맺는 말에 `다시 켜기: 필요` 를 쓴다. 플롭이 하던 일이 모두 끝나면 *.py 문법을 보고 `launchctl kickstart -k gui/<uid>/<launchd_label>` 로 스스로 다시 켠다(설정 `self_restart`, `launchd_label`). 문법 오류면 켜지 않고 대화에 알림.
   - 예전처럼 적어만 두려면 `feedback_mode: "note"`.
-- **Claude 모델 고르기**: Claude 에 모델을 적지 않은 일은 필요한 등급으로 고른다(`cards.json` 의 `claude_code.by_level`: 2 Sonnet, 3·4 Opus, 5 Fable). `pick.model` 에 보인다.
+- **Claude 모델 고르기**: Claude 에 모델을 적지 않은 일은 분배표로 고른다(아래 "plop 분배표"). `pick.model` 에 보인다.
 - **모델만의 한도**: Claude Code 가 `rate_limit_event`(`status: rejected`, `rateLimitType` 이 five_hour·seven_day 가 아닌 것) 나 "You've hit your Fable limit" 을 내면 Claude 전체가 아니라 그 모델만 풀릴 때까지 쉬게 하고 `ladder`(Fable → Opus → Sonnet) 의 다음 모델로 같은 일을 바로 이어 한다. 일 기록에 "Claude Fable 한도가 다 돼서 Opus 로 이어 합니다". 쉬는 모델은 `GET /engines` 의 `engines[].models_cool {모델: 풀리는 때}`, 다시 켜도 기억(kv `model_cool`).
 - 시험: `tests/v1115_test.py`(24). `v17_test.py` 는 `PLOP_FEEDBACK_MODE=note` 로 예전 방식을 시험.
 
@@ -757,7 +759,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `GET /route/week`: 위 값을 지금 셈 + `fixes` (바꾸기로 고친 말 최근 20개 `{text, to, was, at, ts}`; `at` 은 보이는 글 "11-30 01:58", `ts` 는 유닉스 초).
 - kv `route_log`: 받은 말마다 `{at, to, by, n, ids, final?, fixed?}` (15일, 3000개까지). kv `route_fixes` 에 `was`(처음 간 곳)가 붙는다.
 - 고친 말은 다음에 비슷한 말이 오면 처음부터 그쪽으로 가고(by: you), 대화 AI 에게도 보기로 가며, `tests/route_eval.py` 가 돌 때 `data/plop.db` 의 고친 말을 정답으로 더해 잰다.
-- 대화 답은 빠른 AI 로: 그냥 묻는 말(인터넷 찾기·사진·소리·긴 글이 아니고, 사람이 AI 를 고르지 않은 말)은 설정 `talk_fast`(기본 `"claude:sonnet"`, `false` 면 끔)의 AI 가 먼저 받는다. `pick.by="fast"`, `pick.why="바로 답하려고 빠른 Claude 가 받았어요."`. 그 AI 가 한도로 쉬면 원래 차례. Mac 에서 잰 첫 글자: Claude sonnet 1.2초, Gemini 21~28초. 규칙으로 정하지 못한 말(pending)도 이 AI 가 받아 빨리 정한다.
+- 대화 답은 차례표로(`cards.json` 의 `talk`, 설정 `talk_order`): 연결되어 있고 쉬지 않는 AI 가운데 그 갈래의 맨 앞이 답한다. 그냥 하는 말은 `pick.by="fast"`, `pick.why="바로 답하려고 빠른 Claude가 받았어요."`, 찾아보기·사진·영상·긴 글은 `by="rule"`. 한도를 거의 다 쓴 AI 대신 받으면 `save`, 그것을 할 AI 가 없으면 `none`. 규칙으로 정하지 못한 말(pending)도 이 AI 가 받아 정한다.
 
 ## 1.15.1 끝난 일 보고 문지기와 보고 수준 (2026-11-30, outgate.py)
 
@@ -798,10 +800,10 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 ## v1.16.2 물음 가르기·난이도에 맞춘 모델과 노력 (2026-11-30)
 
 - 말 나누기: 물음표가 든 말("승인은 언제나? 금요일에 결제했는데")은 시키는 말끝이 없으면 대화로 간다. 이미 한 일("예약했어", "저번주 금요일에 했는데")은 내 할 일이 아니고, "저번주 금요일"을 다가오는 금요일로 읽지 않는다. 주소 속 `?` 는 세지 않는다.
-- 대화 빠른 AI(talk_fast): 다른 AI 와 하던 대화를 잇는 물음(talk_session 이 살아 있는 동안)은 그 AI 가 잇는다.
-- 노력: `Req.effort`(low·medium·high·xhigh). Claude 는 일의 등급(route.request 의 level)에 따라 `--effort` 를 붙인다. cards.json `engines.claude_code.effort_by_level` = {"2": "low", "3": "medium", "4": "high", "5": "xhigh"}. 설정 `engines.<이름>.effort` 가 글이면 늘 그것, `false` 면 붙이지 않음, `effort_by_level` 로 바꿀 수 있음. haiku 에는 붙이지 않는다.
+- 하던 대화: AI 마다 따로 잇는다. kv `talk_session` 의 맨 앞이 마지막에 답한 AI 의 판이고 `rest` 는 그 앞에 답하던 AI 들의 판, `last` 는 그 판이 마지막으로 본 답의 번호(그 뒤에 나눈 말만 건넨다), `chosen` 은 사람이 고른 AI(30분 안에는 그 AI 가 계속 답한다).
+- 노력: `Req.effort`(low·medium·high·xhigh). Claude 는 일의 등급(route.request 의 level)에 따라 `--effort` 를 붙인다. 분배표를 쓰지 않는 일(사람이 모델을 고른 일)은 cards.json `engines.claude_code.effort_by_level`. 설정 `engines.<이름>.effort` 가 글이면 늘 그것, `false` 면 붙이지 않음, `effort_by_level` 로 바꿀 수 있음. haiku 에는 붙이지 않는다.
 - Gemini(agy) 는 노력이 모델 이름에 들어 있어 cards.json `engines.agy.by_level` = {"2": "gemini-4-hydrogen-low", "3": "gemini-4-neon-medium", "4": "gemini-4-neon-high", "5": "gemini-4-neon-xhigh"}. 조사·글·가벼운 일(by_kind)은 예전대로 앞선다.
-- 등급: 나누는 AI 가 적은 난이도(easy 2, normal 3, hard 4) + 큰 일이면 1. Claude 모델은 예전대로 by_level(2 sonnet, 3·4 opus, 5 fable).
+- 등급: 나누는 AI 가 적은 난이도(easy 2, normal 3, hard 4) + 큰 일이면 1.
 
 ## v1.16.3 일 카드에 모델과 노력 (2026-11-30)
 
@@ -848,7 +850,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `POST /push/test`: 시험 푸시 한 장. 열쇠가 없으면 409.
 - 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 plop-ios/Config/Local.xcconfig.
 - 푸시 규칙: 1·2 언제나, 3·4 는 Mac 을 2분 넘게 안 만졌을 때만(조용한 시간엔 모았다가 끝날 때 "밤사이 …" 한 장), 5 는 보내지 않음(바꿔 쓰기만 소리 없이). 끝남 2분 안 3개째부터 "끝난 일 N개" 한 장.
-  확인 카드는 닫히기 5분 전 한 번 더("5분 뒤 닫혀요"). 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.
+  확인 카드는 같은 줄(없으면 같은 일)로 10분 안에 울렸으면 소리 없이 앞 알림을 바꿔 쓰고, 10분 동안 답이 없으면 한 번만 더 울린다(같은 줄의 카드는 합쳐서). 닫히기 5분 전("5분 뒤 닫혀요")도 그 한 번에 들고, 이미 다시 울렸으면 소리 없이 바꾼다. 줄도 일도 없는 카드는 늘 울린다. 끄기는 `POST /notify/settings {"ask_once": false}`(기본 true). `push/log` 의 `why` 에 "같은 일이라 소리 없이"·"10분 답 없어 다시 울림". 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.
 - 바깥 통로(텔레그램 등)는 `events` 를 적지 않으면 등급 1~3 만 보낸다(전에는 다 보냄).
 - 시험: `tests/notice_test.py`(바깥으로 보내지 않음), 앱 `PlopUITests/PushUITests.swift`(시뮬레이터에 `simctl push`).
 
@@ -861,6 +863,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 ## 한 줄 나누기(줄) API - 1.16.11~
 자세한 약속은 공유 폴더 ai-system/plop-자동분배/API-줄.md. GET /threads?project=이름&limit=30, GET /threads/:id, GET /projects/cards, POST /threads/:id/move, POST /threads/:id/rename.
+- `POST /talk/:id/move {thread: 번호 | new: true}` 말 하나와 그 답, 거기서 나온 일을 다른 스레드나 새 스레드로 옮긴다 → `{ok, thread, from, moved, jobs}`. 번호는 내 말이나 그 답의 것. 답하는 중이거나 이미 그 스레드면 409.
 - 1.16.14(now-1203): 줄마다 now(하는 중이면 그 일의 jobs[].now, 답을 기다리면 "답을 기다려요", 차례면 "차례를 기다려요", 끝난 줄은 빈 글)와 now_ai(지금 단계 AI 갈래, 있을 때만).
 
 ## 답하지 않는 AI (플롭-363, 2026-12-03)
@@ -904,11 +907,14 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 plop 이 아는 다섯 가지로 일마다 한 단계(모델+노력)를 고른다. 기준 값은 코드가 아니라 `cards.json` 의 `engines.<종류>.alloc`.
 
 - 보는 것: 일의 모습(need·level·size, 새로 `feel` 손맛·`risk` 되돌리기 어려움) / 지난 결과(같은 종류·난이도·단계에서 다시 하게 된 비율) / 이 일을 다시 한 횟수 / 한도를 쓰는 빠르기 / 기다리는 사람이 있는가.
-- Claude 단계: 0 sonnet·medium, 1 sonnet·high, 2 opus·high, 3 opus·xhigh, 4 fable·high. 쉬움 0, 보통 2, 어려움 3 에서 출발. 길게 이어지는 코드·판단은 +1, 조사·글·파일은 2 까지만, Fable 은 어렵고 큰 설계·판단이나 어려운 손맛 일에만.
+- Claude 단계(2026-12-23, 새 모델에 맞춤): 0 sonnet·medium, 1 sonnet·high, 2 opus·medium, 3 opus·high, 4 opus·xhigh, 5 opus·max. 쉬움 0, 보통 3, 어려움 4 에서 출발. 길게 이어지는 코드·판단은 +1, 조사·글·파일은 3 까지만, 5 는 어려운 일을 다시 할 때만(`top.redo`). Fable 은 사람이 고를 때만.
+- 다른 AI 의 표도 같은 꼴이다. `quick` 은 바로 할 가벼운 부탁, `base_by_kind` 는 그 종류만 다른 출발 단계(`{"think": {"3": 2}}`). 어떤 AI 만 연결했든 제 표로 돈다(`tests/combo_1224_test.py`).
+- 표가 고른 모델이 그대로 일을 맡는다. 그 모델이 없거나 한도로 쉬면 가까운 아래 단계로 간다(model_harness 는 못 쓰는 모델을 거르기만 한다). 모델 자리에 가족 이름("astra")만 적으면 지금 내놓는 첫 모델이다.
 - 다시 하게 되면(`redo`·검토 `fix`·별로) 한 칸씩 위로. 먼저 노력, 그다음 모델.
-- 한도 빠르기 `ok|tight|crit|reserve`: tight 면 맨 위 노력과 Fable 을 쉬고 비슷한 일은 다른 AI 로, crit 면 보통 일은 한 단계 가볍게(같은 AI 안에서), reserve(92%~) 면 일은 다른 AI 로. 위험한 일·다시 하는 일은 낮추지 않는다. 대화·나누기는 97% 까지 그대로. `route.save=quality` 면 한도를 보지 않는다.
+- 한도 빠르기 `ok|tight|crit|reserve`: tight 면 맨 위 노력을 쉬고 비슷한 일은 다른 AI 로, crit 면 보통 일은 가벼운 모델로(같은 AI 안에서. 어렵거나, 크거나, 손맛이 걸린 일은 노력만 낮춘다), reserve(92%~) 면 일은 다른 AI 로. 위험한 일·다시 하는 일은 낮추지 않는다. 대화·나누기는 97% 까지 그대로. `route.save=quality` 면 한도를 보지 않는다.
 - 새 항목: `jobs[].pick.alloc = {"step","base","trace":[{"k","t","d"}]}`, `jobs[].pick.how`(왜 이 모델·노력인지 한 줄, `pick.why` 뒤에도 붙음). 나누는 AI 의 답에 `feel`(bool)·`risk`("low"|"high")·`redo`(bool) 가 더해졌고 `jobs.uses` 에 `feel`,`risk` 낱말로 함께 적힌다.
-- 기록: `marks.what` 에 `redo`(끝난 일을 다시 시킴)·`fix`(검토에서 고칠 것)·`pass`(검토 통과), `marks` 에 `model`·`step`·`lv`·`feel` 칸. 이 반영 뒤에 남은 기록만 배운다.
+- 사람이 글에서 AI 를 이름으로 정하면("분석은 Gemini로 하고 만들기는 Claude로") 나누는 AI 가 일과 미션마다 `who` 로 적고, 그것이 `jobs.want` 가 된다(걸음마다 정했으면 작은 일도 미션으로 나눈다). 받은 글에 그 이름이 없으면 믿지 않고, 화면에서 고른 AI 가 늘 이긴다. 시험 `tests/who_1223_test.py`.
+- 기록: `marks.what` 에 `redo`(끝난 일을 다시 시킴)·`fix`(검토에서 고칠 것)·`pass`(검토 통과), `marks` 에 `model`·`step`·`lv`·`feel` 칸. 표의 `since`(그 표를 쓰기 시작한 날) 뒤에 남은 기록만 배운다: 표가 바뀌면 단계 번호의 뜻이 달라진다. AI 끼리 견줄 때(`route.learn_adj`)는 횟수가 아니라 비율로 보고, `fix` 는 `pass` 와 지우고 남은 만큼만 센다.
 - 시험 `tests/alloc_1203_test.py`. 지난 일로 다시 돌려 보기 `/mnt/project-files/ai-system/plop-분배표/replay.py`.
 
 ## 1.16.16 결과 화면 단추를 결과에 맞게 (nextact.py, 2026-12-03)
@@ -934,7 +940,7 @@ plop 이 아는 다섯 가지로 일마다 한 단계(모델+노력)를 고른�
 - 일이 끝까지 못 가고 끊기면(한도·rate_limit 거절·Gemini quota 안내·빈 결과·끝 줄 없이 죽음·시간 초과·엔진 오류) `data/handoff/<일번호>.md` 에 넘김 파일을 차례 1, 2… 로 적는다(handoff.py, AI 안 부름). 원문·남은 단계·바뀐 파일(고치기 사본이면 사본 기준)·마지막 도구 호출·생각·글, 비밀값은 가림.
 - 다음 AI(다른 엔진이든 같은 Claude 의 다른 모델이든)는 새 세션으로 시작하고 prompt 맨 앞에 `[넘겨받은 일] …` + 넘김 파일을 받는다. 같은 엔진·같은 모델이 한도가 풀린 뒤 잇는 때만 `--resume`. 빈 결과로 끊긴 세션(dead_sid)은 이어 시키기가 와도 잇지 않는다.
 - 끝남 판정은 engines/base.settle 하나: 한도 안내뿐이면 fail=limit, 빈 결과면 fail=down·subtype=empty(다음 AI 로 넘김). 끝 줄 없이 죽은 실행(no_result)은 fail=down.
-- `state.jobs[].handoff`, `state.done[].handoff`, `GET /jobs/:id` 의 `job.handoff` = `{"n": 차례 수, "from": "Claude", "to": "Gemini …", "fail": "limit|empty|down|timeout|other", "file": "data/handoff/N.md"}`. 일 기록 줄: "Claude 한도로 끊겨 Gemini가 넘김 파일을 받아 이어받았어요."
+- `state.jobs[].handoff`, `state.done[].handoff`, `GET /jobs/:id` 의 `job.handoff` = `{"n": 차례 수, "from": "Claude", "to": "Gemini …", "fail": "limit|empty|down|timeout|other", "file": "data/handoff/N.md"}`. 일 기록 줄: "Claude 한도가 다 돼서 Gemini가 이어서 하고 있어요."
 - Claude 일(tools=full)은 켜 둔 플러그인 가운데 일에 맞는 것만 켜고(`--settings` enabledPlugins, kit.py RULES: 앱=swift-lsp·swiftui-pro, 웹=impeccable·modern-web-guidance, hwp=kordoc, 법=korean-law, 코드=security-guidance), 캘린더·메일·드라이브 일이 아니면 claude.ai 커넥터를 빼고(ENABLE_CLAUDEAI_MCP_SERVERS=false) 시작한다. 대화·나누기·검토는 talkfast-1203 lean_args.
 - Claude 일·검토는 `--json-schema` 로 끝맺는 칸을 받아(kit.WORK·REVIEW) 예전 `요약:/바뀐 것:/근거:/파일:/다음:/못 한 것:/내가 할 일:`(검토는 `판정:/고칠 것:/요약:/파일:`) 줄로 바꿔 글 끝에 붙인다. 읽는 곳(outgate·nextact·worker)은 그대로. 틀을 못 받으면 글의 줄로 읽는다.
 - 설정 `job_kit`: `{"off": false, "schema": true, "plugins": {"이름": "정규식"}, "always": [], "claudeai": "auto|on|off"}`. 시험 tests/handoff_1203_test.py (AI 안 부름).
@@ -985,19 +991,19 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 
 명세 ai-system/일흐름-정돈/명세.md 2~7절. 옛 칸(state·now·now_ai)은 그대로 두고 더한다.
 
-- `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|new|done), `need`, `steps`, `sub`, `title_by`(auto|user).
-  - `need = {"kind": "ask|pick|ship|check|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`.
+- `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|paused|new|done. paused 는 남은 일이 모두 사람이 멈춘 것, state.paused_jobs 와 같은 목록), `need`, `steps`, `sub`, `title_by`(auto|user).
+  - `need = {"kind": "ask|pick|ship|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`. 끝난 일을 봐 달라는 것(check)은 답이 없어도 되므로 need 가 아니다: phase 는 new 이고, 결과 카드의 `lines` 에 id `look` 한 줄로 온다(목록정돈-1225).
     단추는 `call` 이 있으면 그 path 로 POST(body 그대로), `open: "compose"` 면 줄 작성칸으로, pick 은 시안 고르기 창(`open: "drafts"`, ref "job:N").
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
-  - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
+  - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new·done: 결과 한 줄).
 - `POST /threads/:id/seen` 줄을 열면 부른다. seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
 - `POST /threads/:id/rename` 은 title_by=user(그 뒤 자동으로 바꾸지 않음).
-- `GET /inbox` → `{"count": 내 차례 줄 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
-- `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
+- `GET /inbox` → `{"count": 내 차례 카드 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
+- `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run·paused, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
 - `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 plop 에 접근할 수 있는 기기에 공유된다.
 - `POST /threads/:id/pin`과 기존 대화 상세·보내기 경로를 재사용한다. 초안은 보내기와 별개로 보관한다.
 - `state.inbox = {"count", "new", "pending"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
-- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
+- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 결과 카드에 한 줄로 보임, 내 차례가 아님).
 - GET /appfix 는 설치 전 요청의 job, file, at, thread, title, job_title, stage, status를 반환한다. 완료된 실행은 phase=done, pending_app=true이며 작업실에서만 반영 대기로 분류한다. 대화 상세의 delivery에는 각 작업의 단계, 실제 시각과 문구를 보낸다.
 - POST /appfix/:job 에 state=progress, at=요청 시각, stage=apply·build·test·install·blocked, 선택 사항 note를 보낸다. 요청서가 바뀌면 409를 반환한다.
 - 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 고친 줄이 설치된 맥 앱 원본에 있고 아이폰에도 직접 설치나 TestFlight 판으로 들어갔으면 서버가 스스로 완료로 바꾼다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.
@@ -1008,7 +1014,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 
 ## 직접 돌려 보는 검토 (verify-1203, 2026-12-03)
 
-코드 일과 시작 전 통과 기준이 정해진 일은 끝난 뒤 다른 Claude 가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 판정한다(코드는 못 고침).
+코드 일과 시작 전 통과 기준이 정해진 일은 끝난 뒤 다른 대화의 AI(Claude·Gemini·Codex)가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 판정한다(코드는 못 고침).
 안 됨이 있으면 결과를 만든 AI 의 같은 대화로 한 번 고치게 하고 다시 돌려 본다. API 모양은 그대로이고 아래 값만 더해진다.
 
 - 계획: 코드·큰 일·고위험·어려움·주관 판단이 큰 일은 나누기 AI 가 `checks`(통과 기준 1~4개)를 만든다. 다른 계획 검토가 붙으면 그 AI 가 시작 전에 기준을 확정하고, 작성 AI 와 마지막 평가 AI 에 같은 기준을 전달해 `data/verify/<일 번호>.json` {checks, by:"plan", at} 에 남긴다.
@@ -1202,7 +1208,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos/<n>/later` 나중에(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
 - `POST /memos/<n>/fold` 보관 · `/unfold` 다시 담기(예전 `/archive`·`/restore` 도 같다). 적용했던 메모를 다시 담으면 적용함으로 돌아간다
 - 메모 점검 1217(화면 낱말: 담아 둠 · 찾아 온 것 · 적용함 · 보관, 꺼낸 카드는 "plop 의 제안", 단추는 AI에게 맡기기 · 나중에 · 내일 알려 주기)
-  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기: 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
+  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기(`when` 에 때를 주면 그때. "금요일", "2027-01-05 09:00"): 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
   - `POST /memos/<n>/unremind` 걸어 둔 알림 취소 · `POST /memos/<n>/unapply` 적용 되돌리기(아직 시작 안 한 일은 그만두고 담아 둠으로, 적용한 메모가 아니면 400)
   - `POST /memos/<n>/edit {title?, text?}` 글 고치기(text 는 직접 적은 메모의 글·링크 메모면 함께 적은 말. 글이 바뀌면 plop 이 다시 본다)
   - `POST /memos/<n>/delete` 삭제(최근 삭제된 항목으로, 30일) · `POST /memos/<n>/undelete` 되살리기 · `POST /memos/clear {state: "folded"}` 보관한 메모 한꺼번에 삭제 → `{ok, n, say}`
@@ -1290,19 +1296,21 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 
 ## 시작 전 브리프 카드 (brief-523, brief.py)
 
-- 새로 만들기 일(나누는 AI 의 `make`, 없으면 낱말 짐작)만 시작 직전에 확인 카드 하나를 올리고 답을 기다려요. 조회·답하기·고치기·이어서 시키기·앞 일에 합친 말은 그대로 바로 가요.
-- 나누는 AI(prompts/plan.md) 항목에 `make`, `brief {goal, better, scope, undo}`, `side`, `side_why` 를 더했어요. kv `brief:<일>` 에 적어 둠.
-- `asks[]`: kind `"시작 전"`, `brief` [{k, v}] 다섯 줄(목표·더 나은 길·바뀔 범위·시간·한도·되돌리는 법), `side` {near, text}, `yes_label` "시작"|"그래도 지금", `no_label` "메모에 두기". 옛 칸 say·does·if_yes·if_no 도 함께.
-- 답: `POST /ask/:id {"allow": true}` 시작, `false` 일을 그만두고 맡긴 말을 메모에 담음. 답이 없으면(ask_wait_min) 가까운 일은 시작, 곁가지는 메모에.
+- 새로 만들기 일(나누는 AI 의 `make`, 없으면 낱말 짐작) 가운데 물을 만한 것만 시작 직전에 확인 카드 하나를 올려요. 금방 끝날 일은 묻지 않고, 코드 일이거나 크거나 한도를 넘을 수 있거나 더 좋은 방법이 있을 때 물어요(brief._worth). 그림 한 장, 글 한 편은 바로 시작해요.
+- 나누는 AI(prompts/plan.md) 항목에 `make`, `brief {goal, better, scope}` 를 더했어요. kv `brief:<일>` 에 적어 둠.
+- `asks[]`: kind `"시작 전"`, `brief` [{k, v}] 는 알려 줄 것이 있는 줄만(끝나면 생기는 것·더 좋은 방법·만들 것·걸리는 시간), `yes_label` 은 하는 일의 이름("만들기", 모르면 "시작하기"), `no_label` "나중에". 옛 칸 say·does·if_yes·if_no 도 함께.
+- 내 차례 카드(`need`)는 물음 하나("출석 앱을 만들까요?")와 짧은 `line` 이고, 만들 것은 `detail`("자세히")에 접어요. 바꿀 점은 카드에 쓰지 않고 그 스레드의 작성칸에 말해요(`/capture`). 그러면 바꿔서 바로 시작해요(brief.go).
+- 답: `POST /ask/:id {"allow": true}` 시작, `false` 일을 그만두고 맡긴 말을 메모에 담음. 답이 없으면(ask_wait_min) 맡긴 말대로 시작해요.
 - 줄의 `need.acts` label 도 yes_label·no_label 을 따름. 지난 답(items answer)도 같은 이름.
+- 단추(모든 `need`): 늘 둘이에요. `acts` 의 첫째가 부탁한 일을 나아가게 하는 것(오른쪽, 검정), 둘째가 거절·미루기(왼쪽, 회색)이고 크기는 같아요. `grave: true` 면 잃는 것이 있는 일이라 `line` 을 또렷하게 그려요.
 - 설정 `brief.on`(기본 true). 허락 설정의 모두 맡기기(allow_every)와 따로예요(권한이 아니라 시작 전 브레이크라서).
-- (brief-514) `asks[].what` 에 첫 줄과 다섯 줄을 줄바꿈으로 모두 실어요: `brief` 칸을 아직 모르는 앱은 what 만 보여 주기 때문이에요. 웹은 `brief` 가 있으면 what 을 쓰지 않아요.
+- (brief-514) `asks[].what` 에 줄을 줄바꿈으로 모두 실어요: `brief` 칸을 아직 모르는 앱은 what 만 보여 주기 때문이에요. 웹은 `brief` 가 있으면 what 을 쓰지 않아요.
 - (brief-514) 서버가 다시 켜져도 이 카드는 닫지 않아요(store._recover). 메모·제안·기능 붙이기 카드에서 사람이 이미 고른 일은 `brief.skip` 으로 카드를 다시 내지 않아요.
 - 시험: `tests/brief_523_test.py`, `tests/brief_514_test.py`.
 
 ## 깔린 AI 저절로 찾기 (detect-1210)
 
-plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구가 로그인해 둔 것을 찾아 그대로 불러요. 켤 때와 한 시간마다(설정 `detect.every_min`), 로그인이 풀렸다는 결과가 왔을 때, 연결 단추를 누른 뒤에 다시 찾아요. 새로 '바로 씀'이 된 AI 는 역할(roles)에 더해요. 한 번 더한 AI 는 사용자가 빼도 다시 넣지 않아요. `detect: {"roles": false}` 면 찾기만 해요.
+plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구가 로그인해 둔 것을 찾아 그대로 불러요. 켤 때와 한 시간마다(설정 `detect.every_min`), 로그인이 풀렸다는 결과가 왔을 때, 연결 단추를 누른 뒤에 다시 찾아요. 새로 '바로 씀'이 된 AI 는 세 역할(roles)에 모두 더해요. 예전 판이 일에만 넣어 둔 AI 는 대화와 나누기에도 한 번만 채워요. 한 번 더한 AI 는 사용자가 빼도 다시 넣지 않아요. `detect: {"roles": false}` 면 찾기만 해요.
 
 - `GET /engines` 에 `connect: {at, note?, tools: [{id, name, type, state, say, via?, action?, busy?, note?, hide?, checked}]}`, 그리고 `engines[].link` (그 엔진의 state·say·action·via·busy·note). state.engines 에도 link 가 실려요.
   - `state`: `ready` 바로 씀 | `login` 로그인만 하면 됨 | `install` 깔면 씀(회사 앱은 있음) | `none` 없음. `hide: true` 면 칸을 숨겨요(로컬이 없을 때).
@@ -1333,11 +1341,11 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 - `POST /site/:n/pr {confirm, title?, body?, draft?, to?: parent|fork, auto?}` → `{ok, url, made, number, prs: [{site, branch, ok, url, made, number?, error?, fix_job?, auto?}]}`
   포크면 409 `{ask: "원본 저장소로 낼까요?", fork, parent, choices}`. GitLab·Bitbucket 은 요청 만드는 주소만(made false). 올리기·만들기가 실패하면 그 출력을 붙여 같은 일에 '고쳐 줘'를 한 번만(fix_job). 규칙 pr never 면 409.
 - `GET /site/:n/pr` → `{number, url, state: open|merged|closed|draft, checks: pass|fail|running|none, review: approved|changes|commented|none, mergeable, prs}`
-- `POST /site/:n/pr/merge {method?, confirm}` · `/close {confirm}` · `/reopen {confirm}` · `/ready` · `/rerun` (gh run rerun --failed) · `/edit {title?, body?, reviewers?, labels?}` · `/comment {body, path?, line?, confirm}` → `{ok, results}` (실패 409)
+- `POST /site/:n/pr/merge {method?, confirm, number?}`(number 는 보고 있던 PR 번호, 지금 것과 다르면 409) · `/close {confirm}` · `/reopen {confirm}` · `/ready` · `/rerun` (gh run rerun --failed) · `/edit {title?, body?, reviewers?, labels?}` · `/comment {body, path?, line?, confirm}` → `{ok, results}` (실패 409)
 - `GET /site/:n/pr/comments` → `{comments: [{kind: comment|review|line, who, body, at, state?, path?, line?, site}]}`
 - `GET /signals/log` → `{items: [{at, source, what, why}]}` (최근 200, 지켜보기에서 넘긴 까닭 포함)
 - `state.tools.gh = {state, user}`, `state.done[].x.pr = {number, state, checks}`
-- 지켜보기 카드는 신호 표(signals)의 줄: `need.kind = "signal"`, 검사 실패 acts 고치기(go)·다시 돌려 보기(/site/:n/pr/rerun)·괜찮아요, 리뷰 acts 반영하기(go)·괜찮아요. go 는 같은 일에 이어 맡겨요.
+- 지켜보기 카드는 신호 표(signals)의 줄: `need.kind = "signal"`, 검사 실패 acts 고쳐서 올리기(go)·다시 돌리기(/site/:n/pr/rerun)·괜찮아요, 리뷰 acts 반영해서 올리기(go)·괜찮아요. go 는 같은 일에 이어 맡기고, 끝나면 새 커밋을 PR 에 올려요. 그렇게 누르지 않은 새 커밋은 "새로 고친 것을 PR #N 에 올릴까요?" 카드(acts 올리기(go)·나중에)로 물어요.
 
 <!-- diffx-1211 -->
 ## 바뀐 것 다루기 (diffx.py, diffx-1211)
@@ -1440,9 +1448,24 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 | `[보여주기] 경로 \| 설명` | 파일을 답 아래에(`talk[].media`) |
 | `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
 | `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
+| `[보여주기] 그리기: 제목 \| 그릴 모습` | 그 자리에서 한 장을 그려 답 아래에(`talk[].media`, 이름은 `caption`). 끝에 `\| 앞 그림` 을 더하면 이 대화에서 방금 그린 그림을 고친다. 로그인한 Gemini 가 있을 때만 쓰고 15초에서 40초 걸린다. 그동안 `event: doing` 의 `say` 는 "그림 그리는 중"(`drawing.py`, 끄기 `talk_draw: false`) |
+| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
+
+**답의 모양** (`richtalk.py`): `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 주소는 모두 서버 안의 길(`/talk/<번호>/media/<n>`)이거나 https 다.
+
+- `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소, `x`·`y` 는 지도 그림 안의 자리(0~1). 지도 그림은 2:1.
+- `{t: "table", rows, head, versus: [{name, photo?, ratio?, src?}]}`: 나란히 견주기. 첫 줄이 이름이다.
+- `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 차트. `hot` 은 짚어 보일 막대.
+- `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
+- `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
+- 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.
+- 그림의 이름: `talk[].media` 의 `image` 에는 `name`(저장된 파일의 이름)이 없다. `title` 은 무엇인지 알려 주는 짧은 이름(크게 본 화면의 제목과 읽어 주기에), `caption` 은 서로 다른 그림이 여럿일 때만 오는 사진 아래의 글, `save` 는 저장할 때의 이름, `ratio` 는 너비 나누기 높이다. 넷 다 없을 수 있다. 나란히 놓을 때는 칸의 비율을 `ratio` 들의 가운데 값(0.75~1.4)으로 맞추고 채우되, 절반 가까이 잘리는 것은 통째로 보인다. 결과의 `show[]` 에도 `title`·`save`·`ratio` 가 온다(`name` 은 파일 목록과 맞춰 보는 데만 쓰고 그림 아래에 그리지 않는다).
+- 사진과 자리는 답이 끝날 때 한 번 찾는다(1~2초, 늦어도 7초). 인터넷에는 사용자가 말했거나 방금 인터넷에서 찾은 이름만 보내고, 일정의 장소는 인터넷에서 찾은 것만 보낸다. 자리는 이 Mac 의 지도(MapKit)로 찾고 도구가 없으면 사진과 링크만 붙는다(`tools/places/look.swift`).
 
 - 대화 AI 를 거치지 않고 바로 답하는 말은 글 전체가 정해진 꼴일 때뿐이다("예약 목록", "메모: …", "알림 소리 바꿔 줘", "뭘 기억하고 있어?", 링크만 보낸 말). 이때는 `pending` 이 아니라 처음부터 `to: "talk"` 로 온다. 다른 낱말이 하나라도 섞이면 대화 AI 가 읽는다(`plain.py`).
-- `event: route {reply_id, to, jobs?}`: `pending` 이던 말이 갈 곳을 정했을 때. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- `event: doing {reply_id, do, say}`: 답을 기다리는 동안 AI 가 지금 하는 일. `say` 를 그대로 보인다("생각하는 중", "‘내일 서울 날씨’ 검색 중", "사진 보는 중"). `do` 는 갈래(think, web, page, file, photo, video, sound, find, link, run, sort, hand, write). 저장하지 않고 흘려보내니, 못 받은 화면은 "생각하는 중"을 보이면 된다. 글 하나가 적어도 0.9초는 보이게 서버가 늦춰 보낸다(doing.py).
+- `event: route {reply_id, to, jobs?, unsure?}`: `pending` 이던 말이 갈 곳을 정했을 때. `to: "talk"` 에 붙는 `unsure: false` 는 옛 앱을 위한 것이다. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다. 저장하지 않는 소식이라, 끊겼다 다시 이어진 `/events` 에는 1분 안에 알린 것을 첫 상태 다음에 한 번 더 보낸다. 같은 `reply_id` 로 두 번 오면 두 번째는 넘긴다. 그림처럼 오래 걸리는 답은 만들기 전에 알리고, 만드는 동안 `event: doing` 을 2.5초마다 되풀이한다.
+- '일로 맡기기' 권하기: 답이 끝난 뒤 맡아서 해 둘 일이 남았으면 대화 줄에 `extra.offer: "task"` 가 붙는다(`event: talk` 와 `state.talk`). 화면은 이것이 있을 때만 단추를 띄우고, 누르면 `POST /reroute {talk, to: "task"}`. 답이 끝나고 1~5초 뒤에 오며, 없으면 권하지 않는 것이다. 사용자가 그 사이 다음 말을 했으면 오지 않는다(`offer.py`).
 - 첫 화면에서 온 말이 일로만 가면 `to: "task"`, 말풍선 글은 "일로 맡겼어요 · 제목", AI 가 쓴 한 문장은 `extra.say`. 스레드 안에서는 `to: "talk"` 에 `extra.then.jobs`, 글은 그 한 문장이다.
 - `/capture` 에 실어 보낸 것(AI·모델, 여러 AI, 어디서, 붙일 도구, 파일)은 대화 AI 가 일로 넘길 때 그 일에 붙는다. 끝난 일에 "이건 제미나이로 다시 해 줘"처럼 AI 를 짚어 이어 말하면 그 일도 그 AI 가 잇는다.
 - `entries.text` 는 늘 사용자가 쓴 그대로다. AI 가 앞 맥락을 풀어 적은 것은 `entries.sense` 에 따로 두고, 나누는 AI 와 일하는 AI 에게 함께 준다. 허락 없이 보내도 되는지 같은 판단에는 `text` 만 쓴다.
@@ -1460,9 +1483,62 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 
 **모델 고르기**: `by_kind`·`by_role`·`by_level`·`alloc.lines` 의 모델 자리에 목록을 적으면 지금 고를 수 있는 첫 모델을 쓴다. 대화와 나누기는 `by_role` 이 먼저다(찾아야 답할 수 있는 말도 가벼운 모델이 바로 찾아 답한다).
 
-**긴 일**: Claude 는 문맥 20만, Codex 는 16만 토큰에서 앞부분을 요약해 접는다. 차례마다 다시 읽는 양이 그만큼 준다.
+**긴 일**: Claude 는 문맥 20만, Codex 는 16만 토큰에서 앞부분을 요약해 접는다. 차례마다 다시 읽는 양이 그만큼 준다. Claude 는 그래서 이어 하기에서 늘 앞 대화를 잇는다(이어 시킨 말이 쌓이거나 모델이 바뀌어도). 다른 AI 는 이어 하기가 `baton_split_after` 번 쌓이면 바통 한 장만 들고 새로 시작한다.
 
 **읽기 주소**: DB 를 읽은 답은 그 표가 바뀔 때까지 다시 묻지 않는다(`dbmemo.py`, 끄기 환경 `PLOP_DBMEMO=0`). `/state` 는 58ms 에서 11ms(같은 자료 사본, M 시리즈 Mac). 포트·프로세스는 macOS 에 직접 묻는다(`macproc.py`, lsof·ps 를 부르지 않는다).
 
+**맡긴 일이 부를 수 있는 주소** (`localpeer.py`): 맡긴 일(plop 이 시킨 AI)이 이 Mac 에서 보내는 바꾸기 요청은 제 확인 카드(`/internal/asks`), 고르는 카드(`/internal/choice`), plop 도구(`/internal/plop/*`), 빌린 키(`/keybox/use/*`), 새 부탁(`/capture`) 같은 정해진 곳만 받고 나머지는 403 이다. 폰 짝짓기와 계정(`/internal/link`, `/internal/account`)은 보기도 403.
+
+- 맡긴 일의 `/capture` 는 새 부탁만 된다. `thread`·`room`·`about`·`mac`·`to` 를 넣으면 403(다른 스레드에 물을 것은 plop 도구 `plop_ask_thread`).
+- `/capture` 의 `ai: true` 는 사용자가 한 말이 아니라는 표시. 고르는 카드가 열려 있어도 그 답으로 치지 않는다.
+- 검토하는 AI 가 올린 확인 카드는 2분만 기다린다. 답이 없으면 그 확인만 건너뛰고 결과에 "확인 못 함"으로 적는다. 기다린 시간은 검토 시간에 넣지 않는다.
+- 빌려준 키의 허락은 그 차례까지다. 끝난 일에 이어 시키면 다시 묻는다.
+
 없어진 것: `prompts/plan_fast.md`(나누기는 `plan.md` 한 벌), 답하면서 한꺼번에 나누던 길(`talk_onepass`).
 시험: `tests/{front,plain,talkctx,warm,feed,dbmemo,macproc,find,longjob,routefind}_1223_test.py`.
+
+## 내 차례 카드와 결과 카드 (turn-1223, 2026-12-23)
+
+화면은 카드 두 가지만 그린다: 답할 것은 `need`(turncard.py), 끝난 것은 `result`(onecard.py). 말과 단추는 서버가 정하고 화면은 온 차례대로 그린다. 새 칸은 모두 없을 수 있고, 옛 화면이 읽던 칸은 그대로다.
+
+**내 차례 카드** `need`. `state.asks[].card` 와 `inbox.me_more[]` 의 `card` 도 같은 모양이다. 한 스레드에 둘 이상이면 첫 장은 그 스레드의 `need`, 나머지는 `me_more[]`.
+- `text` 물음, `line` 누르면 생기는 일 한 줄, `detail`·`detail_label` 접어 둘 원래 명령. 명령을 쉬운 말로 바꾸는 곳은 `plainask.py`.
+- `acts[]` 단추는 둘: 첫째가 나아가는 것(오른쪽, 검정), 둘째가 거절·미루기(왼쪽). 하나뿐이면 왼쪽은 `close`("넘어가기"). `place: "more"` 와 셋째부터는 단추 아래 작은 글, `place: "after"` 는 그리지 않는다(옛 앱의 "이번만"). 밖으로 나가거나 잃는 일은 단추 이름이 그 일이다(올리기, 지우기, 덮어쓰기). 고르기는 `form: "choose"` 에 `sub`(설명)·`rec`(추천, 맨 위 검정).
+- 허용은 기억한다. 새로 기억했으면 답(또는 5초 기다리는 것은 `hold`)에 `once {path, body}` 가 오고, 화면은 그 자리에 "허용했어요. 다음부터 묻지 않아요"와 "이번만으로"를 8초쯤 보인다. `POST /ask/N/once` 는 방금 기억한 것만 지운다(없으면 409).
+- `write {path, body, key, hint}` 카드 안에서 한 줄로 답하기. `until` 답을 기다리는 마지막 때. `batch` 모두 허용에 드는 카드(기억하지 않음, `POST /asks/selected`, 밖으로 보내는 것은 빠짐).
+- `close {path, body, undo}` × 를 누르면 부를 것. `POST /threads/N/need/close {ref, undo?}`·`POST /msg/N/close {undo?}`. 닫은 뒤 같은 까닭이 새로 생기면 다시 뜬다.
+- 밖으로 보내는 허용은 `call.body.after`(5초)를 싣는다. 답에 `hold {left, until, text, undo}` 가 오고 그동안 `POST /ask/N/undo` 로 취소한다. `text` 의 `{n}` 은 남은 초.
+- `form: "last"` 다 끝난 뒤의 마지막 확인. `items[] {id, text, line, detail, needs[], skip}` 는 접어 둔 것을 펼치면 한 덩이씩(우리말 한 줄, 아래 명령). 둘 이상이면 `skip` 인 것을 하나씩 뺄 수 있고 `needs` 로 기대는 것도 함께 빠진다. 허용하는 단추는 뺀 id 를 `skip` 으로 늘 함께 보낸다(없으면 `[]`). `acts[].write` 인 단추는 부르지 않고 `write` 칸을 연다. `open: true` 면 펼친 채로 보인다. 담긴 것이 바뀌거나 409 가 오면 뺀 표시를 지운다. `self` 는 직접 하실 일, `chose` 는 알아서 정한 것.
+- `kind: "missed"` 답이 없어 건너뛴 일(하루 동안). `POST /ask/N/again` 이 바로 그 동작만 한 번 허락하고 일을 잇는다.
+- `kind: "merge"` 원본에 못 들어간 일(landed.py). 단추는 아래 `lines` 와 같다.
+- `later {path, options[{label, until}]}` 미룰 때 고르기. 고른 `until` 을 `path` 에 `{until}` 로 POST 하면 답에 `undo` 가 온다. 때가 지나면 스스로 지나가는 카드(`until`·`hold`)에는 없다.
+- 단추를 누른 답에 `say`(보일 한마디)와 `undo {path, body}` 가 올 수 있다. `ok: false` 면 카드를 그대로 둔다.
+
+**결과 카드** `GET /threads/N?steps=3&cards=3` 이면 답에 `cards: 3` 이 있고 `items` 는 talk·answer·step·result·moved 다섯뿐이다. 내 말은 한 번, 그 아래 결과 하나.
+- `result {job, round, latest, head, missed, show, files, preview, lines, next, more, foot, process, checking, failed}`. `next` 는 바로 누르는 단추(셋까지), `more` 는 … 안에 둘 것, `foot` 은 "4분 · Claude", `process` 는 펼쳐 보는 과정.
+- `lines[] {id: merge|skipped|pr, state: in|held|run|off, text, line?, acts}` 결과 아래 한 줄. 같은 까닭의 내 차례 카드가 떠 있는 동안에는 오지 않는다.
+- `step.waits` 답을 기다리는 중. 하는 중인 것만 온다. `GET /jobs/N?cards=3` 의 `job.card` 가 같은 카드다.
+- `GET /done/N/log` 그 일의 기록 한 장(`process.log.url`).
+
+**원본에 들어갔나** `POST /site/N/both`(둘 다 살려 합치기) · `/more`(검토에서 안 된 것 마저 고치기) · `/merge` · `/drop {undo?}` · `/undo` · `/redo`. 원본이 바뀌면 1분마다 다시 해 보고, 그사이 다른 길로 들어갔으면 저절로 정리한다.
+
+**되돌아가기** `POST /threads/N/rewind` 에 `ask: 일 번호`(일에만 적힌 내 말)가 더해졌다. 결과의 내 말에 `from_job` 이 있으면 이것으로 부른다. 뒤에 다른 일이 더 있는 결과에는 `more[]` 에 `{id: "rewind", do: "post", url, body: {job}, ask}` 가 온다(누르면 `ask` 로 한 번 묻는다). 고쳐서 다시 하기는 되돌린 뒤 고친 글을 `/capture`, 갈라 보기는 `POST /threads/N/fork {text, job}`.
+
+시험: `tests/{turncard,landed,onecard}_1223_test.py`(지어낸 책방 자료, `tests/_shop.py`).
+
+## 완주와 멈추기 (2026-12-25)
+
+**완주** 맡길 때 `effort: "finish"`(`/capture`, `/project/P/assign`, `/jobs/N/config`). 센 모델(`cards.json` 의 `finish`, `/engines?models=1` 의 `choices[].finish`)에만 되고, 보낸 말 하나에만 붙는다. 답 한 번으로 끝나는 말이면 높음으로 답한다. 이어 시키는 말에 노력을 적지 않으면 그 일의 완주가 그대로 간다.
+- `jobs[].finish`·`GET /jobs/N` 의 `job.finish` = `{ok, all, round, do, end}`. `do` 는 지금 하는 것(plan make look fix words polish merge), `end` 는 끝(finish left stuck enough).
+- `GET /jobs/N/finish` → `{state, say, sum, ok, all, round, ver, rows, acts, until}`. `state` 는 working(하는 중) paused(사용자가 멈춤) rest(풀리기를 기다림) you(할 일이 있음) done left(직접 볼 것만 남음) stuck(막힘) enough(지금 결과로 마침). `rows[]` `{n, text, mark: pass|fail|human|unknown, note, how, by[], shot}`. 글은 `text`·`note`·`how` 를 그대로 보인다.
+- `GET /jobs/N/finish/shot/K` 기준 K 를 확인한 화면(그림).
+- `POST /jobs/N/finish {act: "enough"}` 지금까지 가장 좋은 결과로 마친다 · `{act: "fine"}` 직접 볼 것을 봤고 좋다.
+- 결과 카드(`cards=3`)에는 `fin` 으로 온다: `{state, say, sum, ok, all, rows, acts}`. 하는 중인 작은 카드(`step`)에는 `acts`(멈추기, 결과가 나온 뒤면 지금 결과로 마치기도)가 온다.
+- 기록은 `finish_log(job_id, n, at, data)` 에 한 줄씩 쌓이고 고치지 않는다. 다음 할 일은 그 줄들로만 정한다(`loop.decide`). 다른 말로 옮길 때는 `tests/finish_cases.json` 의 84가지(줄마다 나와야 하는 답)로 맞춰 본다.
+
+**멈추기와 이어서 하기** `POST /jobs/N/pause`·`/resume`. 멈추면 AI 를 끄고 `status` 는 `queued` 가 된다(앞에서는 `running` 인 채). `jobs[].hold`·`job.hold` = `{why, say, yours}`. `say` 는 보일 한 줄이다. `why` 가 user·still·broken 이면 `yours: true` 이고 이어서 하기를 눌러야 움직인다. limit·share·eyes·net·login·disk 면 풀리는 대로 저절로 잇는다.
+- `state.paused_jobs` 눌러야 움직이는 일의 번호들(늘 옴). 카드에는 `lines[] {id: "hold", state: held|off, text, acts}` 로 온다. `acts[].main: true` 인 단추를 가장 눈에 띄게.
+- 자꾸 같은 데서 멈춰 plop 이 세워 둔 일은 내 차례 카드 `need.kind: "stuck"` 로 온다.
+- `POST /jobs/N/change {text}` 를 사용자가 멈춰 둔 일에 부르면 바뀐 말로 바로 이어 한다.
+
+시험: `tests/finish_loop_test.py`(다음 할 일, `--cases` 는 정답 파일 다시 만들기) · `tests/finish_run_test.py`(가짜 AI 로 끝까지) · `tests/finish_card_test.py`(카드) · `tests/jobctl_1211_test.py`.

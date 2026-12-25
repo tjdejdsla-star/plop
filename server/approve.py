@@ -15,6 +15,7 @@ import json, os, re, shlex, sys, time, urllib.request, urllib.error
 PLOP = os.environ.get("PLOP_URL", "http://127.0.0.1:8787").rstrip("/")
 JOB = os.environ.get("PLOP_JOB_ID")
 POLL = 25
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # 이 Mac 안의 plop 에 바로 묻는다. http_proxy 가 대신 답하지 못하게
 EXPIRED = ("기다리는 시간 안에 답이 없어 이번에는 하지 않기로 했습니다. 이 동작 없이 할 수 있는 데까지 끝내고, "
            "이 동작이 꼭 있어야 하는 부분만 요약에 \"확인이 필요해 하지 못한 것\"으로 한 줄 적으세요. 사용자가 할 일로 넘기지는 마세요.")
 
@@ -23,7 +24,7 @@ def call(path, body=None, timeout=40):
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(PLOP + path, data=data, method="POST" if data is not None else "GET",
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with DIRECT.open(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -68,7 +69,7 @@ def _super_on():
         return False
 
 
-def decide(tool_name, tool_input):
+def decide(tool_name, tool_input, call_id=""):
     """플롭에 묻고 (behavior, message) 를 돌려준다. 플롭에 닿지 못하면 거절."""
     if str(tool_name).startswith(("mcp__%s__" % oldnames.GATE, "mcp__plop__")):   # extend-1211 plop 도구(plop_mcp)도 서버가 한도를 지켜 묻지 않는다
         return "allow", ""   # choice-1210 plop 자신의 도구(고르는 카드 내기·답 보기)는 묻지 않는다
@@ -76,7 +77,7 @@ def decide(tool_name, tool_input):
     if sbx and not isinstance(sbx, dict):
         return "deny", sbx
     try:
-        body = {"job_id": int(JOB) if JOB else None, "tool_name": tool_name, "tool_input": tool_input, "cwd": os.getcwd()}
+        body = {"job_id": int(JOB) if JOB else None, "tool_name": tool_name, "tool_input": tool_input, "cwd": os.getcwd(), "call": str(call_id or "")}
         if isinstance(sbx, dict):   # super-1210 슈퍼권한: 샌드박스 밖 다시 돌리기를 plop 이 정한다 (꺼졌으면 plop 이 refuse 말로 거절)
             body.update(sbx_escape=sbx.get("why") or "샌드박스 밖", sbx_refuse=sbx.get("refuse") or "")
         end = time.time() + 120   # 12-03 plop 이 다시 켜지는 몇 초 동안은 닿지 않는다: 잠깐 기다렸다 다시 묻는다
@@ -124,9 +125,9 @@ def _patch_steps(text):
     return out
 
 
-def hook():
-    """Codex 의 훅. PreToolUse 에서 plop 에 묻는다. 허락되면 아무 말 없이 끝내고, 아니면 거절을 적는다.
-    Codex 는 훅이 실패하면 그냥 지나가므로 모르는 것은 거절한다."""
+def hook(out=None):
+    """Codex 의 훅이고, 사용자의 Chrome 을 붙인 Claude Code 의 훅이다(그 도구는 허락 도구를 안 거칠 수 있다). PreToolUse 에서 plop 에 묻는다. 허락되면 아무 말 없이 끝내고, 아니면 거절을 적는다.
+    훅이 실패하거나 답에 다른 글이 섞이면 그냥 지나가므로, 모르는 것은 거절하고 답(out) 말고는 표준 출력에 내보내지 않는다."""
     try:
         m = json.loads(sys.stdin.read())
         name, ti = m["tool_name"], m["tool_input"]
@@ -134,18 +135,18 @@ def hook():
             return
         if m["hook_event_name"] == "PermissionRequest":   # PreToolUse 에서 이미 물었다. Codex 자체 연결(codex_apps)은 그 훅을 안 거칠 수 있어 맡겨 둔다
             if name.startswith("mcp__") and not name.startswith("mcp__codex_apps"):
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}))
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}), file=out, flush=True)
             return
         os.chdir(m.get("cwd") or ".")
         for name, ti in _patch_steps(ti["command"]) if name == "apply_patch" else [(name, ti)]:
-            behavior, message = decide(name, ti)
+            behavior, message = decide(name, ti, m.get("tool_use_id"))
             if behavior != "allow":
                 break
     except Exception as e:
         behavior, message = "deny", "plop 이 명령을 확인하지 못해 거절로 처리했습니다 (%s)." % type(e).__name__
     if behavior != "allow":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                 "permissionDecisionReason": message or "plop 에서 거절했습니다."}}, ensure_ascii=False))
+                                                 "permissionDecisionReason": message or "plop 에서 거절했습니다."}}, ensure_ascii=False), file=out, flush=True)
 
 
 def reply(mid, result=None, error=None):
@@ -173,14 +174,14 @@ CHOICE = {
     "description": ("사용자에게 고르는 카드를 낸다. 답을 기다리지 않고 곧바로 돌아온다. "
                     "사용자의 목표가 갈리는 선택(어느 쪽이냐에 따라 결과물이 크게 달라짐)이나 되돌릴 수 없는 단계 앞에서만, 한 일에 한두 번만 쓴다. "
                     "내고 나면 멈추지 말고 추천안대로 할 수 있는 것을 계속한다. 되돌릴 수 없는 단계는 hold=true 로 내고 그 단계만 하지 않는다. "
-                    "끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다."),
+                    "끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다. 답이 곧바로 함께 오면(Super) 그대로 끝까지 한다."),
     "inputSchema": {"type": "object", "properties": {
         "q": {"type": "string", "description": "묻는 말 한 줄, 해요체, 40자 안팎. 예: 설정에 남은 '나를 기억하기'를 어디로 옮길까요?"},
         "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "properties": {
-            "label": {"type": "string", "description": "보기 이름, 20자 안팎"},
+            "label": {"type": "string", "description": "보기 이름, 20자 안팎. 누르면 무엇이 되는지 이것만 읽고도 알 수 있는 일상 말"},
             "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"}},
             "required": ["label", "does"]}},
-        "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것"},
+        "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것. 화면에서 가장 눈에 띄니 부탁한 일을 곧바로 나아가게 하는 보기로 한다. 미루기나 그만두기는 추천하지 않는다"},
         "why": {"type": "string", "description": "추천하는 까닭 한 줄(없어도 됨)"},
         "hold": {"type": "boolean", "description": "되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있으면 true"}},
         "required": ["q", "options", "rec"]},
@@ -234,7 +235,7 @@ def main():
                 reply(mid, {"content": [{"type": "text", "text": json.dumps(choice_call(p["name"], args), ensure_ascii=False)}]})
                 continue
             tool_input = args.get("input") or {}
-            behavior, message = decide(args.get("tool_name") or "?", tool_input)
+            behavior, message = decide(args.get("tool_name") or "?", tool_input, args.get("tool_use_id"))
             out = {"behavior": "allow", "updatedInput": tool_input} if behavior == "allow" else {"behavior": "deny", "message": message}
             reply(mid, {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}]})
         elif method == "ping":
@@ -244,4 +245,9 @@ def main():
 
 
 if __name__ == "__main__":
-    hook() if sys.argv[1:] == ["--hook"] else main()
+    if sys.argv[1:] == ["--hook"]:
+        answer = os.fdopen(os.dup(1), "w", encoding="utf-8", errors="replace")
+        os.dup2(2, 1)   # 다른 글은 오류 출력으로 보낸다
+        hook(answer)
+    else:
+        main()

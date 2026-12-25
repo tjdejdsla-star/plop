@@ -164,6 +164,9 @@ def _sync(store, every=0):
         store.x("UPDATE memos SET state='kept' WHERE archived=0 AND state='folded'")
 
 
+_REMINDED = re.compile(r"알려 드리기로 했어요\.$|^알림을 지우셨어요\.$")   # 켜고 끈 알림은 지금 걸린 것만 알림 칸에 보인다. 기록에는 늘어놓지 않는다
+
+
 def _log(store, mid, text, at=None, who=None, say=None):
     """기록 한 줄. who: me(덧붙인 말)·plop(그 말에 한 답) — 화면이 입력창 옆 주고받기로 따로 보인다(플롭-820)."""
     one = {"at": at or _now(), "text": _one(text, 200)}
@@ -309,7 +312,7 @@ def public(store, r, full=False):
     cost, step = th.get("cost") or "", th.get("step") or ""
     # 쓸 곳이 '구상'인 메모(지시문 규칙: 구상은 드는 품·해 본다면을 비운다)는 저장돼 있던 값도 내보내지 않는다
     dormant = "구상" in where
-    act = (th.get("act") or "") if step else ""   # 1217: 적용 단추 이름(지금 단계에 맞게). 비면 화면이 "적용하기"
+    act = (th.get("act") or "") if step else ""   # 1217: 적용 단추 이름(지금 단계에 맞게). 비면 화면이 "지금 하기"
     if dormant:
         cost, step, act = "", "", ""
     out.update({"state": st, "origin": d.get("origin") or ("note" if d.get("kind") == "note" else "link"), "say": d.get("body") or "",
@@ -317,7 +320,7 @@ def public(store, r, full=False):
                 "where": where, "cost": cost, "block": th.get("block") or "", "step": step, "act": act,
                 "group": d.get("grp") or None, "files": files_public(d), "reason": d.get("reason") or "",   # memowhy-1210 보낸 이유
                 "log": [dict({"day": _day(x.get("at")), "at": x.get("at"), "text": x.get("text") or ""}, **({"who": x["who"]} if x.get("who") else {}))
-                        for x in _json(d.get("log"), [])]})
+                        for x in _json(d.get("log"), []) if not _REMINDED.search(x.get("text") or "")]})
     # 플롭-820: 덧붙인 말과 답(입력창 옆에 보인다). wait: plop 이 다시 보는 중, stuck: 다시 보려다 못 해 곧 또 본다
     talk = _talk(_json(d.get("log"), []))
     waiting = bool(talk) and talk[-1]["re"] is None and bool(d.get("redo")) and st in LIVE
@@ -480,6 +483,15 @@ def capture(store, text, src="hub", talk_id=None, origin=None, files=None):
     return {"ok": True, "items": [public(store, row(store, m)) for m in made], "say": say, "again": again}
 
 
+_ASKS = re.compile(r"(?:[은는던]가|[한된간될]가|나|까|냐|니|궁금\S*)[\s.!~]*$")
+
+
+def asks(why):
+    """공유 창에 적은 말이 담는 까닭이 아니라 답을 바라는 물음이나 부탁인가."""
+    why = str(why or "").strip()
+    return bool(why) and (rules.kind(why) in ("ask", "task") or bool(_ASKS.search(why)))
+
+
 def take_shared(store, text, memo_d, files=None):
     """memowhy-1210 공유 창에서 온 것: 링크(+ 붙인 것)와 '왜 담는지' 한 줄. 말이 있어도 일로 나누지 않고 메모로 담는다.
     why 는 메모의 reason(보낸 이유)이자 말(body)이 된다. 같은 링크를 다시 담으면 덧붙인 말로 남긴다."""
@@ -640,7 +652,7 @@ def _ask_ai(worker, store, m, prompt, drop):
     from engines.base import Req
     q = m.get("url") or m.get("body") or m.get("title") or ""
     req = dropin.req(drop, q) if drop else route.request(q, role="talk")
-    cands, _, _ = worker._choose("talk", req=req)
+    cands, _, _ = worker._choose_talk(req)
     if drop:
         cands = [c for c in cands if worker._can_open(c, req)]
     if not cands:
@@ -1045,10 +1057,10 @@ def need_of(m):
     if who(m) == "mine":   # 822 몸으로 하는 걸음: AI 에게 맡길 수 없으니 알림으로
         acts = [{"id": "apply", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}}]
     else:                  # AI 도 할 수 있는 걸음: 누가 할지 고른다
-        acts = [{"id": "apply", "label": _one(th.get("act"), 16) or "적용하기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "task"}}}]
-    acts.append({"id": "later", "label": "나중에", "call": {"path": "/memos/%d/later" % n, "body": {}}})   # 단추를 둘만 그리는 화면에서도 미루기가 보이게 둘째에
+        acts = [{"id": "apply", "label": _one(th.get("act"), 16) or "지금 하기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "task"}}}]
+    acts.append({"id": "later", "label": "나중에", "call": {"path": "/memos/%d/later" % n, "body": {}}})
     if len(acts) == 2 and acts[0]["label"] != "내일 알려 주기":
-        acts.append({"id": "remind", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}})
+        acts.append({"id": "remind", "label": "내일 알려 주기", "place": "more", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}})
     ask = th.get("ask") or "담아 둔 메모를 지금 해 볼까요?"
     return {"kind": "memo", "text": ask, "sub": th.get("out_why") or th.get("why") or ask, "acts": acts, "ref": "memo:%d" % n,
             "step": "해 볼지 고르기", "memo": n, "note": _one("%s · %s" % (th.get("where") or "", th.get("cost") or ""), 120).strip(" ·")}
@@ -1087,7 +1099,7 @@ def who(m):
         return "ask"
 
 
-def apply(store, worker, mid, note=None, line=None, program=None, proposal_index=None, to=None):
+def apply(store, worker, mid, note=None, line=None, program=None, proposal_index=None, to=None, when=None):
     """적용하기: 메모의 '해 본다면' 한 걸음을 일로 맡긴다. 꺼낸 것이면 그 줄에, 아니면 plop 이 알맞은 줄에 둔다.
     822 to="remind": AI 에게 맡기지 않고 내일 아침 알림으로 적는다(몸으로 하는 걸음이면 to 가 없어도). 옛 앱은 "mine" 으로 보낸다."""
     ensure(store)
@@ -1101,7 +1113,7 @@ def apply(store, worker, mid, note=None, line=None, program=None, proposal_index
     th = _json(m.get("think"), {})
     was_out, tid = m.get("state") == "out", m.get("out_thread")
     if proposal_index is None and (to in ("remind", "mine") or (to is None and who(m) == "mine")):
-        return _to_remind(store, m, line or th.get("step") or m.get("apply_plan") or m.get("title") or "메모 해 보기", was_out, tid)
+        return _to_remind(store, m, line or th.get("step") or m.get("apply_plan") or m.get("title") or "메모 해 보기", was_out, tid, when)
     # 두 번 눌러도 한 번만: 처음 바꾼 쪽만 이어 간다(읽고 쓰기 사이에 두 요청이 같이 들어오던 것, 12-17 점검 중간)
     with store.lock:
         took = store.db.execute("UPDATE memos SET state='applied', archived=0 WHERE id=? AND state=?", (int(mid), m.get("state"))).rowcount
@@ -1143,16 +1155,21 @@ def apply(store, worker, mid, note=None, line=None, program=None, proposal_index
 _remind_lock = threading.Lock()
 
 
-def _to_remind(store, m, line, was_out, tid):
-    """822: 메모의 한 걸음을 내일 아침 알림으로 적는다. 두 번 눌러도 한 번만(먼저 applied 로 바꾼다)."""
+def _to_remind(store, m, line, was_out, tid, when=None):
+    """822: 메모의 한 걸음을 알림으로 적는다(when 이 없으면 내일 아침). 두 번 눌러도 한 번만(먼저 applied 로 바꾼다)."""
     mid = int(m["id"])
+    ev = keep.read(when or "내일")
+    if not ev or not keep.remind_at(ev, keep.datetime.now()):
+        return {"ok": False, "why": "언제 알릴지 알아듣지 못했어요. 앞으로 올 때로 적어 주세요."}
     with _remind_lock:      # 두 번 눌러도 알림은 하나
         cur = row(store, mid) or {}
         if cur.get("state") == "applied":
             return {"ok": False, "why": "이미 적용한 메모예요."}
         if _remind_of(store, cur):
-            return {"ok": False, "why": "이미 알림을 걸어 뒀어요."}
-        got = keep.put(store, _one(line, 80), src="memo", hint="내일")
+            if not when:
+                return {"ok": False, "why": "이미 알림을 걸어 뒀어요."}
+            _drop_remind(store, cur)        # 때를 다시 고르면 걸어 둔 알림을 그때로 옮긴다
+        got = keep.put(store, _one(line, 80), src="memo", hint=when or "내일")
         sid = (got.get("schedule") or {}).get("id")
         ev = (got.get("schedule") or {}).get("event") or {}
         sit = situation(store, cur)
@@ -1161,11 +1178,13 @@ def _to_remind(store, m, line, was_out, tid):
                 "out_thread=NULL, updated=? WHERE id=?",
                 (json.dumps({"line": got["title"], "sched": sid, "day": ev.get("day"), "at": _now()}, ensure_ascii=False), _now(),
                  json.dumps({"grp_n": sit["grp_n"], "date_hit": sit["date_hit"]}), _now(), mid))
-    _log(store, mid, "내일 알려 드리기로 했어요.")
+    day = keep.say_day(ev) if when else "내일"
+    day += "에" if when and not day.endswith(("오늘", "내일", "모레")) else ""
+    _log(store, mid, "%s 알려 드리기로 했어요." % day)
     if was_out and tid:
         _hide_thread(store, tid)
     _bump(store)
-    return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": "내일 아침에 알려 드릴게요. 메모는 담아 둔 채로 있어요."}
+    return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": ("%s 알려 드릴게요." % day if when else "내일 아침에 알려 드릴게요.") + " 메모는 담아 둔 채로 있어요."}
 
 
 @oops.give(None)
@@ -1704,7 +1723,8 @@ def install(srv):
                               line=d.get("line") if isinstance(d.get("line"), str) else None,
                               program=d.get("program") if isinstance(d.get("program"), str) else None,
                               proposal_index=d.get("proposal_index") if isinstance(d.get("proposal_index"), int) else None,
-                              to=d.get("to") if d.get("to") in ("task", "remind", "mine") else None))
+                              to=d.get("to") if d.get("to") in ("task", "remind", "mine") else None,
+                              when=d.get("when") if isinstance(d.get("when"), str) else None))
         if what == "later":
             return need(later(store, mid), 409, "꺼내 여쭤보는 중인 메모가 아니에요.")
         if what in ("fold", "archive"):

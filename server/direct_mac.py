@@ -545,8 +545,8 @@ def settings(pane):
                        stderr=subprocess.DEVNULL, timeout=8)
 
 
-def guide(jid):
-    """Super 일 지시문에 붙일 말: 이 Mac 을 직접 다루는 길과 지금 켜져 있는 권한."""
+def guide(jid, hands=False):
+    """Super 일 지시문에 붙일 말: 이 Mac 을 직접 다루는 길과 지금 켜져 있는 권한. hands: 화면을 직접 눌러야 하는 일이면 눈으로 보고 누르는 법까지."""
     if sys.platform != 'darwin' or not jid or not permmode.ultra(jid):
         return ''
     ax, rec, fda = trusted(), screen(), disk()
@@ -557,8 +557,15 @@ def guide(jid):
         out.append('- 명령으로 안 되는 앱은 화면으로: ' + ('`agent-desktop snapshot --app "앱" -i --compact` 로 버튼을 읽고 click·type·press 로 누른 뒤 다시 읽어 확인한다'
                    '(쓰는 법 `agent-desktop skills get desktop`). ' if shutil.which('agent-desktop') else '') +
                    'osascript 의 System Events(메뉴·버튼·글자 넣기)도 이 일에서는 써도 된다.')
+        out.append('- 로그인해야 이어 할 수 있으면 Safari 나 Chrome 에 그 사이트의 로그인 화면을 열고 plop_mac {"action":"login","app":"safari","site":"developer.apple.com"} 를 부른다. '
+                   '브라우저가 저장해 둔 계정을 채우고 로그인 단추까지 눌러 준다. 이 일에 필요한 사이트에서만 쓰고, 안 되면 다른 길로 로그인하지 말고 나머지를 끝까지 한다.')
     if rec:
         out.append('- 눈으로 볼 것은 `/usr/sbin/screencapture -x 파일.png` 로 찍어 Read 로 본다.')
+    if hands and ax and rec and shutil.which('agent-desktop'):
+        out.append('- 버튼이 읽히지 않는 앱(카카오톡·한글·게임처럼 제 그림으로 그린 화면)은 눈으로 보고 누른다: `agent-desktop screenshot --app "앱" 파일.png` 를 Read 로 보고, '
+                   '`agent-desktop list-windows` 의 창 자리에 그림 속 자리를 더해(그림의 가로가 창보다 크면 그 배수로 나눈 뒤) `agent-desktop --headed mouse-move --xy 가로,세로`, 0.5초 뒤 같은 자리를 `agent-desktop --headed mouse-click --xy 가로,세로` 로 누른다(옮기지 않고 바로 누르면 안 눌리는 앱이 있다). '
+                   '한글은 `pbcopy` 로 복사해 `agent-desktop --headed press cmd+v --app "앱"` 으로 넣는다. 한 번 누를 때마다 다시 찍어 맞게 됐는지 본다. '
+                   '이 길은 사용자의 마우스를 빼앗으니 앞의 길이 안 될 때만 쓰고, 누르기 바로 앞에 `ioreg -c IOHIDSystem | grep HIDIdleTime` 이 15초(15000000000)를 넘는지 보고 쉬는 틈에 이어서 누른다. 10분을 기다려도 틈이 없으면 그 부분만 남기고 "내가 할 일:" 에 Mac 에서 잠깐 손을 떼고 다시 시켜 달라고 적는다.')
     if off:
         out.append('- 지금 이 Mac 에서 꺼져 있는 권한: %s. 이것이 필요한 동작은 안 되니 돌아가려 애쓰지 말고, 꼭 필요했으면 결과에 '
                    '"내가 할 일: Mac 권한 켜기 | Mac 에서 plop 설정 → Mac → Mac 제어와 Google 에서 꺼진 권한을 켜 주세요 | 오늘" 한 줄을 적는다.' % '·'.join(off))

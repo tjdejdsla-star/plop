@@ -163,7 +163,7 @@ class Live:
     @oops.give(False)
     def _ready(self):
         from channels import apns
-        return bool(apns.PUSH.ready())
+        return bool(apns.key_path() and apns.team_id())   # 실시간 현황은 폰 연결(중계) 알림으로는 못 보낸다
 
     def _curl(self, token, env, payload, priority):
         from channels import apns

@@ -273,6 +273,9 @@ def _pick(v, n=None):
 _PARTICLE_TAIL = re.compile(r"^(.*[A-Za-z0-9)\]」』\"'])\s?(?:이|가|은|는|을|를|에게|에게서|에|에서|로|으로|와|과|의|랑|이랑|도|만|께|한테|이에요|예요|이야|야|이고|고)$", re.S)
 
 
+_KO_TAIL = re.compile(r"^(.*[가-힣])(?:에게|으로|로|이|가|은|는|을|를)$")   # "로컬 모델에게"
+
+
 _NAME = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Mac|Google|Claude|Gemini|Codex|Super|Settings|Studio)\b")   # 문장 가운데서도 크게 쓰는 이름
 _DAYS = re.compile(r"([월화수목금토일](?:·[월화수목금토일])+)(?:요일)?")   # "월·수·금"
 
@@ -295,6 +298,9 @@ def _fill(value, groups, code, depth):
         if m.start() > 0 and text[m.start() - 1] in "'\"‘“「『" :
             return g        # '{1}'·「{1}」 처럼 따옴표 안 자리는 제목·이름이라 그대로
         t = _tr(g, code, depth + 1)
+        if HAN.search(t):
+            m2 = _KO_TAIL.match(g)
+            t = _pick(((catalog(code) or {}).get("exact") or {}).get(m2[1], t)) if m2 else t
         # 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게("Tomorrow night" → "tomorrow night"), "Mac"·"Claude"·"Mon" 같은 이름은 그대로
         if (m.start() > 0 and re.search(r"[^\s.!?:]\s*$", text[:m.start()]) and re.match(r"[A-Z][a-z]", t)
                 and not re.match(r"[A-Za-z]", g) and not _NAME.match(t)):
@@ -363,6 +369,8 @@ def _tr(s, code, depth=0):
         res = _split(s, code, c, depth, 0)
         if _han_out(res) > 0.15 * max(1, _han_out(s)):
             res = s      # 반쯤만 옮긴 글은 섞어 보이지 않고 원문 그대로(못 옮긴 조각은 모음에 남음)
+    elif _han_out(res) and _SPLITS[2].search(s):   # "받는 곳: {1}." 이 뒤 문장까지 삼켰을 수 있다: 문장마다 옮긴 쪽이 한글이 덜 남으면 그쪽
+        res = min(res, _split(s, code, c, depth, 2), key=_han_out)
     if len(c["cache"]) > 20000:
         c["cache"].clear()
     c["cache"][s] = res

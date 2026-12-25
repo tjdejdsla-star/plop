@@ -54,7 +54,8 @@ import config, i18n
 VERSION = "1.0"
 DEFAULT_RELAY = os.environ.get("PLOP_LINK_RELAY") or "https://relay.sungdong.app"   # plop 공개 중계(잠긴 상자만 옮김). 직접 돌리려면 config link.relay
 LAN_PORT = 47821
-PAIR_SECONDS = 600
+PAIR_SECONDS = 600                # 앞에 두고 찍는 폰
+PAIR_FAR_SECONDS = 86400          # 다른 곳의 컴퓨터에 붙여 넣을 주소: 거기까지 가는 동안 살아 있어야 한다
 MAX_DEVICES = 20
 MAX_REQS = 32
 MAX_HS, MAX_HS_IP = 48, 8        # 같은 Wi-Fi 에서 아직 누구인지 모르는 접속을 한꺼번에 받는 수(모두, 주소 하나)
@@ -492,7 +493,6 @@ class _LanHandler(socketserver.BaseRequestHandler):
             return
         via = "tailscale" if ip.startswith("100.") and 64 <= int(ip.split(".")[1]) <= 127 else "lan"
         sess = Session(link, LanPipe(ws, via))
-        quiet = 0
         try:
             while sess.state in ("hs", "open") and not link.stop.is_set():
                 if sess.state == "open":
@@ -500,10 +500,8 @@ class _LanHandler(socketserver.BaseRequestHandler):
                     sock.settimeout(PING_EVERY)
                 try:
                     data = ws.recv()
-                    quiet = 0
                 except socket.timeout:
-                    quiet += PING_EVERY
-                    if quiet > DEAD_AFTER or sess.state == "hs":
+                    if sess.state == "hs" or time.monotonic() - ws.heard > DEAD_AFTER:
                         break
                     ws.send(b"", opcode=9)
                     continue
@@ -680,10 +678,10 @@ class Link:
         return self._hints[1]
 
     # ---- 짝짓기
-    def start_pairing(self):
+    def start_pairing(self, far=False):
         tok = lc.b64u(os.urandom(16))
         with self.lock:
-            self.pairing = {"token": tok, "until": time.time() + PAIR_SECONDS}
+            self.pairing = {"token": tok, "until": time.time() + (PAIR_FAR_SECONDS if far else PAIR_SECONDS), "far": far}
         return self.public_pairing()
 
     def qr_text(self, tok):
@@ -702,7 +700,8 @@ class Link:
             p = self.pairing
         if not p or time.time() > p["until"]:
             return None
-        return {"qr": self.qr_text(p["token"]), "expires_in": max(0, int(p["until"] - time.time()))}
+        return {"qr": self.qr_text(p["token"]), "expires_in": max(0, int(p["until"] - time.time())),
+                "for": "computer" if p.get("far") else "phone"}
 
     def cancel_pairing(self):
         with self.lock:
@@ -1050,8 +1049,7 @@ def install(routes, bad, data_dir, port_fn, version=""):
         return lk.status()
 
     def r_pair(h, qs):
-        h.body()
-        return {"ok": True, "pairing": lk.start_pairing()}
+        return {"ok": True, "pairing": lk.start_pairing(far=h.body().get("for") == "computer")}
 
     def r_cancel(h, qs):
         h.body()

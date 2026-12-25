@@ -105,7 +105,8 @@ detect.scan()
 r = config.reload()["roles"]
 work = [x["engine"] for x in r["work"]]
 ok(work == ["claude", "gemini", "codex"], "새로 찾은 Codex 를 일 처리 끝에 더함: %s" % work)
-ok([x["engine"] for x in r["plan"]] == ["claude", "gemini", "local"], "나누기 순서는 그대로")
+ok([x["engine"] for x in r["plan"]] == ["claude", "gemini", "codex", "local"], "나누기에도 더하고, 전부터 있던 AI 의 차례는 그대로: %s" % r["plan"])
+ok([x["engine"] for x in r["talk"]] == ["gemini", "claude", "codex", "local"], "대화에도 더함: %s" % r["talk"])
 ok([config._ref(x)["engine"] for x in r.get("work:light", [])] == ["gemini"], "work:light 같은 다른 줄도 그대로")
 ok("Codex" in (detect.state().get("note") or ""), "고친 것 한 줄: %s" % detect.state().get("note"))
 # 사용자가 Codex 를 빼면 다시 넣지 않음
@@ -113,6 +114,29 @@ config.save({"roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "wo
 detect.scan()
 r = config.reload()["roles"]
 ok([x["engine"] for x in r["work"]] == ["claude"], "사용자가 뺀 AI 는 다시 넣지 않음")
+
+
+def before(**roles):
+    """이 AI 들을 다 알고 있던 예전 판의 설정으로 되돌리고 다시 찾는다. → 역할마다 AI 이름"""
+    with open(os.path.join(DATA, "detect.json")) as f:
+        d = json.load(f)
+    d.pop("all_roles", None)
+    d["seen"] = ["claude", "codex", "gemini", "local"]
+    with open(os.path.join(DATA, "detect.json"), "w") as f:
+        json.dump(d, f)
+    config.save({"roles": roles})
+    detect.scan()
+    return {k: [config._ref(x)["engine"] for x in v] for k, v in config.reload()["roles"].items() if k in roles}
+
+
+r = before(plan=["claude:sonnet", "gemini"], talk=["gemini", "claude:sonnet", "local"], work=["claude", "gemini", "codex"])
+ok(r["plan"] == ["claude", "gemini", "codex"] and r["talk"] == ["gemini", "claude", "codex", "local"], "예전 판이 일에만 넣어 둔 AI 를 대화와 나누기에도 채움: %s" % r)
+config.save({"roles": {"talk": ["claude:sonnet"]}})
+detect.scan()
+ok([x["engine"] for x in config.reload()["roles"]["talk"]] == ["claude"], "채우는 것은 한 번만: 그 뒤에 뺀 것은 그대로")
+r = before(plan=["claude:sonnet", "codex"], talk=["claude:sonnet"], work=["claude", "codex"])
+ok(r["talk"] == ["claude"], "대화에서만 뺀 AI 는 채우지 않음: %s" % r)
+config.save({"roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "work": ["claude"]}})
 # 끄기
 with open(os.path.join(DATA, "detect.json")) as f:
     d = json.load(f)
@@ -128,7 +152,8 @@ ok([x["engine"] for x in config.reload()["roles"]["work"]] == ["claude"], "detec
 
 # 7. 처음 설정 규칙
 ok(detect.roles_for({"codex"}) == {"plan": ["codex"], "talk": ["codex"], "work": ["codex"]}, "Codex 만 있으면 Codex 가 다 맡음")
-ok(detect.roles_for({"claude", "codex"})["work"] == ["claude", "codex"], "Claude+Codex 일 처리 둘")
+ok(detect.roles_for({"claude", "codex"}) == {"plan": ["claude:sonnet", "codex"], "talk": ["claude:sonnet", "codex"], "work": ["claude", "codex"]}, "Claude+Codex 는 세 역할 모두 둘 다")
+ok(detect.roles_for({"local", "gemini"}) == {"plan": ["gemini", "local"], "talk": ["gemini", "local"], "work": ["gemini"]}, "내 컴퓨터의 AI 는 맨 뒤, 일은 다른 AI 가 없을 때만")
 ok(detect.roles_for({"local"})["work"] == ["local"], "로컬만 있어도 돎")
 
 # 8. 연결 단추 검사

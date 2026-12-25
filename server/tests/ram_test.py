@@ -75,6 +75,8 @@ ram(6)
 check("막 출발한 일은 곧 쓸 램을 미리 뺀다", ramgate.check(ttl=0)[0] == "ok" and (ramgate.note_start(), ramgate.note_start(), ramgate.check(ttl=0)[0])[2] == "warn"
       and ramgate.last()["avail_gb"] == 3.0)
 ramgate._starts.clear()
+check("작게 잡는다고 알린 것은 그만큼만 뺀다", (ramgate.note_start(.5), ramgate.check(ttl=0)[0])[1] == "ok" and ramgate.last()["avail_gb"] == 5.5)
+ramgate._starts.clear()
 ram(None)
 
 

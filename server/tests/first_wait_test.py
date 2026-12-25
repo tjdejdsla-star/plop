@@ -32,6 +32,7 @@ class SlowRun:
 class E:
     def __init__(self, name, talk):
         self.name, self.label, self.talk = name, name, talk
+        self.auth = "subscription"
         self.type, self.nudge = ("claude_code", False) if name == "claude" else ("agy", True)
         self.runs = []
 
@@ -58,4 +59,26 @@ reply2 = st.add_talk("hub", "", done=False)
 n = len(fast.runs)
 w._talk(reply2, "안녕", "test", False)
 check("바로 답하면 넘기지 않는다", len(fast.runs) == n)
+
+print("인터넷이 끊겼으면 더 기다리지 않고 그렇다고 말한다")
+_worker.OFFLINE_SEC = .5
+gone = E("gemini", False)
+gone.offline = lambda: True
+w._choose = lambda *a, **k: ([(gone, None)], [], {"engine": "gemini", "label": "gemini", "why": "x", "by": "card"})
+w._split_by_rules = lambda *a, **k: False
+reply3 = st.add_talk("hub", "", done=False)
+t0 = time.time()
+w._talk(reply3, "안녕", "test", False)
+said = next(t["text"] for t in st.talk_list(5) if t["id"] == reply3)
+check("혼자인 AI 도 바로 끝내고 까닭을 말한다: %s" % said, time.time() - t0 < 5 and said.startswith("인터넷에 연결되지 않아 gemini 에"))
+from engines import base  # noqa: E402
+for k in [k for k in os.environ if k.upper().endswith(("_PROXY", "_BASE_URL"))]:
+    del os.environ[k]
+base.urllib.request.getproxies = lambda: {}
+real = base.Engine("x", {})
+check("서버를 적지 않은 AI(내 컴퓨터)는 보지 않는다", real.offline() is False)
+real.host = "없는-서버.invalid"
+check("닿지 못하면 끊긴 것", real.offline() is True)
+real.conf = {"env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:9"}}
+check("다른 주소를 거치면 판단하지 않는다", real.offline() is False)
 print("모두 통과 (%d)" % check.n)

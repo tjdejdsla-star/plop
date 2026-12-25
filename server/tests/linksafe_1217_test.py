@@ -32,12 +32,25 @@ time.sleep(0.2)
 check("알릴 다른 기기가 없으면 조용함", not told, told)
 lk.set_push(aid, {"push_id": "A" * 22, "key": lc.b64u(os.urandom(32))})
 b, bid = pair(lk, "둘째 폰")
+phone = b
 for _ in range(50):
     if told:
         break
     time.sleep(0.05)
 check("새 기기를 먼저 이은 기기에만 알림", len(told) == 1 and told[0][1]["only"] == [aid] and "둘째 폰" in told[0][0][1], told)
 check("아는 기기는 다시 알리지 않음", lk.admit(a.pub, {}, "lan")[0] and len(told) == 1)
+
+lk.start_pairing()
+near = lk.public_pairing()
+check("폰은 10분", near["for"] == "phone" and near["expires_in"] <= 600, near["expires_in"])
+lk.start_pairing(far=True)
+far = lk.public_pairing()
+check("다른 컴퓨터에 붙여 넣을 주소는 하루", far["for"] == "computer" and 86000 < far["expires_in"] <= 86400, far["expires_in"])
+word = lk.pairing["token"]
+pc, why = lk.admit(lc.KeyPair.generate().pub, {"name": "학교 PC", "pair": word}, "relay")
+check("그 주소로 한 번 연결", pc and not why, why)
+check("두 번은 안 됨", lk.admit(lc.KeyPair.generate().pub, {"name": "남의 PC", "pair": word}, "relay") == (None, "pair-expired"))
+lk.forget(pc["id"])
 
 DAY = 86400
 lk.devices[aid]["seen"] = time.time() - 179 * DAY
@@ -108,6 +121,26 @@ try:
         seen, (a, b) = [], socket.socketpair()
         Out(a, (ip, 5), lk.lan_server)
         check("%s 은 %s" % (ip, "받음" if ok else "안 받음"), bool(seen) == ok and not lk.hs)
+
+    import peers  # noqa: E402
+    from wsock import WSClosed  # noqa: E402
+    link.PING_EVERY, link.DEAD_AFTER = 0.2, 0.6
+    tun = peers.Tunnel({"k": lc.b64u(lk.keys.pub), "lan": ["127.0.0.1:%d" % lk.lan_port]}, phone)
+    tun.ws.sock.settimeout(0.1)
+
+    def listens(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                tun.ws.recv()
+            except socket.timeout:
+                continue
+            except (WSClosed, OSError):
+                return False
+        return True
+    check("큰 영상을 받느라 폰이 아무 말이 없어도 살아 있으면 끊지 않음", listens(2.5))
+    time.sleep(1.5)
+    check("살아 있다는 답도 없으면 끊음", not listens(1))
 finally:
     lk.shutdown()
 print("모두 통과")

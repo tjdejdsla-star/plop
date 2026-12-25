@@ -53,19 +53,20 @@ def read(text, now=None):
 
 
 def remind_at(ev, now):
-    """일정 {"day","time"} 을 알릴 때. 이미 지난 일정이면 None."""
+    """일정 {"day","time"} 을 알릴 때. 이미 지난 일정이면 None. exact 는 일정이 아니라 그 시각에 알려 달라고 한 것."""
     day = datetime.strptime(ev["day"], "%Y-%m-%d")
     if ev.get("time"):
         hh, mm = (int(x) for x in ev["time"].split(":")[:2])
         at = day.replace(hour=hh, minute=mm)
-        return next((t for t in (at - AHEAD, at) if t > now), None)
+        return next((t for t in ((at,) if ev.get("exact") else (at - AHEAD, at)) if t > now), None)
     tries = [day.replace(hour=MORNING), day.replace(hour=EVENING)]
     if day.date() == now.date() and now.hour < 22:
         tries.append(now + timedelta(hours=1))
     return next((t for t in tries if t > now), None)
 
 
-def _say_day(ev, now):
+def say_day(ev, now=None):
+    now = now or datetime.now()
     d = datetime.strptime(ev["day"], "%Y-%m-%d")
     if ev.get("time"):
         hh, mm = (int(x) for x in ev["time"].split(":")[:2])
@@ -76,9 +77,9 @@ def _say_day(ev, now):
 
 def row_of(title, ev, now=None):
     """일정 한 줄의 예약 칸 (text, rule, 알릴 때, say)."""
-    say = _say_day(ev, now or datetime.now())
+    say = say_day(ev, now)
     return ("%s · %s" % (title, say) if ev.get("time") else title,
-            {"type": "once", "event": {"title": title, "day": ev["day"], "time": ev.get("time")}}, remind_at(ev, now), say)
+            {"type": "once", "event": {"title": title, "day": ev["day"], "time": ev.get("time"), **({"exact": True} if ev.get("exact") else {})}}, remind_at(ev, now), say)
 
 
 def put(store, raw, src="hub", hint="", note="", now=None):
@@ -100,6 +101,8 @@ def put(store, raw, src="hub", hint="", note="", now=None):
         if len((d.get("rest") or "").strip()) >= 2:
             title = d["rest"].strip()
     title = (rules.clean_title(title) or title)[:80]
+    if ev and src == "memo":
+        ev = dict(ev, exact=True)
     at = remind_at(ev, now) if ev else None
     if at:
         sch = schedule.SCH

@@ -69,7 +69,7 @@ check("두 번 잇달아 없으면 서버마다 신호(SHOP·책장)", len(sg) =
 s1 = sg[0]
 p = flow.phase(st, th(s1["thread"]))
 check("신호 줄은 내 차례, need.kind=signal", p["phase"] == "me" and p["need"]["kind"] == "signal", p)
-check("맡기기·괜찮아요 단추, 믿는 곳이라 '늘 맡기기' 없음", [a["id"] for a in p["need"]["acts"]] == ["go", "skip"], p["need"]["acts"])
+check("맡기기·넘어가기 단추, 믿는 곳이라 '늘 맡기기' 없음", [a["id"] for a in p["need"]["acts"]] == ["go", "skip"], p["need"]["acts"])
 check("묻는 말에 서버 이름과 시각", "SHOP 서버가" in p["need"]["text"] and "쯤부터" in p["need"]["text"], p["need"]["text"])
 check("줄 이름이 무엇인지 바로 보임", th(s1["thread"])["title"] == "SHOP 서버 꺼짐", th(s1["thread"]))
 check("줄에 plop 말 한 줄", any("서버 · " in i["text"] for i in items(s1["thread"])), items(s1["thread"]))
@@ -94,8 +94,17 @@ up["v"] = True
 signals.tick_server(st, c, ok=lambda u: up["v"])
 
 # ---------------------------------------------------------------- GitHub
-runs = {"me/app": [{"id": 1, "status": "completed", "conclusion": "failure", "name": "CI", "head_branch": "main"}],
-        "other/lib": []}
+ago = lambda m: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - m * 60))
+
+
+def ci(n, how, branch="main", m=90, name="CI", **kw):
+    """m 분 전에 끝난 실행 하나. how 가 없으면 도는 중."""
+    return dict({"id": n, "status": "completed" if how else "in_progress", "conclusion": how or None, "name": name, "head_branch": branch,
+                 "event": "push", "head_sha": "c%06d" % n, "updated_at": ago(m), "html_url": "https://github.com/x/actions/runs/%d" % n}, **kw)
+
+
+runs = {"me/app": [ci(1, "failure")], "other/lib": []}
+pushed = {}   # 저장소마다 마지막으로 무엇이 올라온 때(몇 분 전). 없으면 두 시간 전
 
 
 def gh(args):
@@ -103,14 +112,13 @@ def gh(args):
     if a == "user":
         return {"login": "me"}
     if a.startswith("user/repos"):
-        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        return [{"full_name": k, "pushed_at": now} for k in runs]
+        return [{"full_name": k, "default_branch": "main", "pushed_at": ago(pushed.get(k, 120))} for k in runs]
     if a.startswith("search/"):   # sig3-1211(492) 새 종류(이슈·배정·리뷰)는 이 시험에서 없음
         return {"items": []}
     if "/issues" in a or a.startswith("issues?"):
         return []
-    full = a.split("repos/")[1].split("/actions")[0]
-    return {"workflow_runs": runs[full]}
+    assert "runs?branch=main&" in a, a
+    return {"workflow_runs": runs[a.split("repos/")[1].split("/actions")[0]]}
 
 
 check("새로 깐 plop 은 GitHub 지켜보기가 꺼진 채", st.get("born") and signals.conf(st)[0]["github"]["on"] is False)
@@ -125,22 +133,23 @@ check("새로 깐 plop 도 켜면 켜짐", signals.conf(st)[0]["github"]["on"] i
 gc = signals.conf(st)[0]["github"]
 signals.tick_github(st, gc, gh=gh)
 check("처음 볼 때는 옛 실패로 울리지 않음(기준만)", not st.q("SELECT 1 FROM signals WHERE source='github'"))
-runs["me/app"].insert(0, {"id": 2, "status": "in_progress", "name": "CI", "head_branch": "main"})
+runs["me/app"].insert(0, ci(2, ""))
 signals.tick_github(st, gc, gh=gh)
 check("도는 중인 실행은 기다림", not st.q("SELECT 1 FROM signals WHERE source='github'"))
-runs["me/app"][0].update(status="completed", conclusion="failure", head_sha="abcdef123", html_url="https://github.com/me/app/actions/runs/2")
-runs["other/lib"].append({"id": 3, "status": "completed", "conclusion": "failure", "name": "Build", "head_branch": "dev"})
+runs["me/app"][0] = ci(2, "failure", head_sha="abcdef123", html_url="https://github.com/me/app/actions/runs/2")
+runs["other/lib"].append(ci(3, "failure", name="Build"))
 signals.tick_github(st, gc, gh=gh)
 g = {r["who"]: dict(r) for r in st.q("SELECT * FROM signals WHERE source='github'")}
 check("새 실패 둘이 신호로", set(g) == {"me/app", "other/lib"}, g)
+check("묻는 까닭도 함께", "app 저장소의 원본(main)에서 'CI' 실행이 실패했는데 1시간 넘게 아무도 손대지 않았어요" in g["me/app"]["ask"], g["me/app"]["ask"])
 check("내 저장소는 믿는 곳, 남의 저장소는 아님", g["me/app"]["trusted"] == 1 and g["other/lib"]["trusted"] == 0, g)
 n2 = signals.need_of(g["other/lib"])
 check("남의 저장소 카드엔 '늘 맡기기'와 설명", [a["id"] for a in n2["acts"]] == ["go", "skip", "trust"] and n2.get("note"), n2)
-check("맡길 일 글에 저장소·가지·커밋·주소", all(x in g["me/app"]["task"] for x in ("me/app", "main", "abcdef1", "runs/2")), g["me/app"]["task"])
+check("맡길 일 글에 저장소·가지·커밋·주소, 이미 고치는 곳이 있는지부터", all(x in g["me/app"]["task"] for x in ("me/app", "main", "abcdef1", "runs/2", "이미 고치고 있는지")), g["me/app"]["task"])
 signals.tick_github(st, gc, gh=gh)
 check("같은 실패로 또 울리지 않음", st.q("SELECT COUNT(*) c FROM signals WHERE source='github'")[0]["c"] == 2)
 
-# ---------------------------------------------------------------- 맡기기·괜찮아요·늘 맡기기
+# ---------------------------------------------------------------- 맡기기·넘어가기·늘 맡기기
 out = signals.go(st, g["me/app"]["id"])
 text, src, mode = w.got[-1]
 check("맡기기 = 그 줄에 일로(src signal, task)", out and out["job"] and src == "signal" and mode == "task", (out, src, mode))
@@ -151,9 +160,9 @@ check("맡긴 뒤엔 신호 카드가 아님", (flow.phase(st, th(tid)).get("nee
 check("두 번 눌러도 한 번만", signals.go(st, g["me/app"]["id"]) is None and len(w.got) == 1)
 sk = signals.fire(st, "hook", "hook:skip", "알림 하나", "알림이 왔어요.", "살펴보기", who="hook")
 out = signals.skip(st, sk)
-check("괜찮아요 = 카드 내림 + 한 줄", out and signals.row(st, sk)["state"] == "skip"
+check("넘어가기 = 카드 내림 + 한 줄", out and signals.row(st, sk)["state"] == "skip"
       and any("맡기지 않았어요" in i["text"] for i in items(signals.row(st, sk)["thread"])))
-check("이미 풀린 신호(서버 다시 켜짐)는 괜찮아요도 없음", signals.skip(st, s1["id"] + 1) is None)
+check("이미 풀린 신호(서버 다시 켜짐)는 넘어가기도 없음", signals.skip(st, s1["id"] + 1) is None)
 out = signals.trust(st, g["other/lib"]["id"])
 check("늘 맡기기 = 목록에 넣고 맡김", out and "other/lib" in signals.conf(st)[1]["github"] and signals.trusted(st, "github", "other/lib"), signals.conf(st)[1])
 
@@ -279,21 +288,90 @@ check("내가 직접 한 예약은 그대로 켜짐", r["status"] == "on")
 check("신호 글은 예약으로 읽지 않음", sch.handle("내일 아침 8시에 보고서 보내", src="signal") is None
       and sch.handle("내일 아침 8시에 보고서 정리해 줘", src="hub") is not None)
 
+# ---------------------------------------------------------------- 남이 하는 일에 끼어들지 않기
+import subprocess  # noqa: E402
+import guard, workfolders  # noqa: E402
+
+
+def look(repo, *new, last_push=120, do="ask"):
+    """새 실행을 얹고 한 번 본 뒤, 그 저장소의 카드 [(실행, 상태)]."""
+    runs.setdefault(repo, [])[:0] = new
+    pushed[repo] = last_push
+    signals.tick_github(st, dict(gc, do=do), gh=gh)
+    return [(json.loads(r["detail"])["run"], r["state"]) for r in st.q("SELECT * FROM signals WHERE who=? ORDER BY id", (repo,))]
+
+
+signals.set_source(st, "github", do="run")
+n_got = len(w.got)
+got = look("me/other", ci(41, "failure", "claude/window-app"), ci(42, "failure", "codex/fix"), ci(43, "failure", "feature"), do="run")
+check("다른 AI 나 사람의 가지가 실패해도 가만히", got == [] and len(w.got) == n_got, got)
+got = look("me/other", ci(44, "failure", event="pull_request"))
+check("남의 저장소의 main 에서 온 PR 은 원본이 아님", got == [], got)
+got = look("me/busy", ci(51, "failure"), last_push=10, do="run")
+check("원본이 깨져도 누가 조금 전에 올렸으면 기다림", got == [] and len(w.got) == n_got, got)
+got = look("me/busy", last_push=59, do="run")
+check("한 시간이 안 됐으면 아직", got == [], got)
+got = look("me/busy", last_push=61, do="run")
+check("한 시간 동안 아무도 손대지 않으면 그때(바로 맡기기면 맡김)", got == [("51", "go")] and len(w.got) == n_got + 1, got)
+check("맡긴 일이 하는 중이면 또 깨져도 가만히", look("me/busy", ci(52, "failure"), do="run") == [("51", "go")] and len(w.got) == n_got + 1)
+st.x("UPDATE jobs SET status='done' WHERE id=?", (st.q("SELECT job FROM signals WHERE who='me/busy'")[0]["job"],))
+got = look("me/busy", do="run")
+check("일이 끝났는데 새로 올라온 것도 깨졌으면 다시", got == [("51", "go"), ("52", "go")], got)
+st.x("UPDATE jobs SET status='done' WHERE id IN (SELECT job FROM signals WHERE who='me/busy')")
+got = look("me/busy", ci(53, "failure", event="schedule", head_sha="c%06d" % 52), do="run")
+check("올라온 것 없이 되풀이한 실행이 또 깨진 것은 새 일이 아님", got == [("51", "go"), ("52", "go")], got)
+signals.set_source(st, "github", do="ask")
+got = look("me/new", ci(61, "failure", m=20), last_push=30)
+check("깨진 지 얼마 안 됐으면 기다림", got == [], got)
+runs["me/new"][0]["updated_at"] = ago(80)
+check("그대로면 묻기", look("me/new", last_push=90) == [("61", "new")])
+check("같은 실행이 되풀이해 깨져도 카드는 하나", look("me/new", ci(62, "failure", m=5)) == [("61", "new")])
+
+folder = T + "/Work/mine"
+os.makedirs(folder)
+sh = lambda *a, **env: subprocess.run(["git", "-C", folder] + list(a), check=True, capture_output=True, env=dict(os.environ, **env))
+sh("init", "-q", "-b", "main")
+open(folder + "/a.txt", "w").write("1")
+sh("add", ".")
+sh("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "1", GIT_COMMITTER_DATE=ago(600), GIT_AUTHOR_DATE=ago(600))
+hour = lambda: time.time() - 3600
+keep = guard.ai_cwds, workfolders.clones
+guard.ai_cwds = lambda: []
+check("손댄 곳 없음", not guard.in_use([folder], hour()) and not guard.in_use([], hour()) and not guard.in_use([T], hour()))
+guard.ai_cwds = lambda: [os.path.realpath(folder)]
+check("그 폴더에서 AI 가 돌고 있음", guard.in_use([folder], hour()))
+guard.ai_cwds = lambda: []
+open(folder + "/a.txt", "w").write("2")
+check("조금 전에 고친 파일", guard.in_use([folder], hour()))
+workfolders.clones = lambda full: [folder] if full == "me/local" else []
+check("이 Mac 의 사본을 손보는 중이면 기다림", look("me/local", ci(71, "failure")) == [])
+sh("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "2")
+check("조금 전에 저장한 커밋", guard.in_use([folder], hour()))
+sh("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "-m", "2", GIT_COMMITTER_DATE=ago(500))
+check("조용해지면 묻기", look("me/local") == [("71", "new")])
+guard.ai_cwds, workfolders.clones = keep
+
+st.x("INSERT INTO signals(source,key,title,who,state,thread,at,updated,detail) VALUES('github','github:81','옛 카드','me/old','new',?,?,?,?)",
+     (tid, time.time(), time.time(), json.dumps({"url": "u", "run": "81", "of": "CI claude/x"})))
+check("모든 가지를 보던 예전 카드는 내림", look("me/old") == [("81", "gone")])
+
 # ---------------------------------------------------------------- 이미 풀린 빌드 실패
-def ci(n, how, branch="main"):
-    return {"id": n, "status": "completed", "conclusion": how, "name": "CI", "head_branch": branch}
-
-
-cards = lambda: [(json.loads(r["detail"])["run"], r["state"]) for r in st.q("SELECT * FROM signals WHERE who='me/ok' ORDER BY id")]
-runs["me/ok"] = [ci(23, "success"), ci(22, "failure"), ci(21, "failure", "dev")]
-signals.tick_github(st, gc, gh=gh)
-check("같은 가지에서 뒤에 성공한 실패는 울리지 않음", cards() == [("21", "new")], cards())
-runs["me/ok"][:0] = [ci(24, "success", "dev")]
-signals.tick_github(st, gc, gh=gh)
-check("답을 기다리던 카드도 뒤에 성공하면 내림", cards() == [("21", "gone")], cards())
-runs["me/ok"][:0] = [ci(25, "failure")]
-signals.tick_github(st, gc, gh=gh)
-check("성공한 뒤에 다시 실패하면 울림", cards() == [("21", "gone"), ("25", "new")], cards())
+got = look("me/ok", ci(23, "success"), ci(22, "failure"))
+check("뒤에 성공한 실패는 울리지 않음", got == [], got)
+got = look("me/ok", ci(25, "", m=0), ci(24, "failure"))
+check("새 실행이 도는 중이면 기다림", got == [], got)
+runs["me/ok"][0] = ci(25, "failure")
+check("그것도 깨지면 카드 하나", look("me/ok") == [("25", "new")])
+check("멈춘 실행은 나은 것이 아님", look("me/ok", ci(26, "cancelled")) == [("25", "new")])
+runs["me/ok"][1] = ci(25, "success")
+check("같은 실행을 다시 돌려 성공해도 카드를 내림", look("me/ok") == [("25", "gone")])
+got = look("me/ok", ci(27, "failure"))
+check("성공한 뒤에 다시 실패하면 울림", got == [("25", "gone"), ("27", "new")], got)
+signals.skip(st, st.q("SELECT id FROM signals WHERE who='me/ok' AND state='new'")[0]["id"])
+got = look("me/ok", ci(28, "failure"))
+check("괜찮다고 한 실패는 다시 성공할 때까지 묻지 않음", got == [("25", "gone"), ("27", "skip")], got)
+got = look("me/ok", ci(30, "failure"), ci(29, "success"))
+check("성공했다가 다시 깨지면 새 일", got[-1] == ("30", "new"), got)
 
 # ---------------------------------------------------------------- 메일을 읽을 AI 가 한도면 다음 AI
 import connectors, engines  # noqa: E402

@@ -28,7 +28,7 @@ def _text(value, maximum, bad):
     return value.strip()
 
 
-def _validate(body, bad):
+def _validate(body, bad, worker):
     common = _text(body.get("text", ""), MAX_INSTRUCTION, bad)
     if not common and body.get("files"):
         common = "붙인 파일을 확인해 주세요."
@@ -51,9 +51,14 @@ def _validate(body, bad):
         raw = "\n\n".join(p for p in (common, extra) if p)
         if not raw:
             raise bad(400, "선택한 스레드에 맡길 내용을 입력해 주세요.")
-        want = _text(item.get("engine") or body.get("engine", ""), 128, bad) or None
+        pick = item if item.get("engine") or item.get("effort") else body   # 스레드마다 고른 AI, 없으면 이 요청에 고른 AI·모델·노력
+        want = _text(pick.get("engine", ""), 128, bad) or None
         if want and not engines.get(want):
             raise bad(400, "선택한 AI를 찾지 못했어요. 다시 골라 주세요.")
+        try:
+            want = worker.want_of(pick)
+        except ValueError as e:
+            raise bad(400, "%s 다시 골라 주세요." % e)
         req = route.request(raw)
         result.append(dict(id=tid, title=title, raw=raw, extra=extra, engine=want,
                            plan=rules.default_plan(), cat=rules.cat(raw), need=req.get("kind")))
@@ -74,7 +79,7 @@ def _check_scope(store, name, targets, bad):
 
 def assign(srv, name, body):
     st, worker, bad = srv.STORE, srv.WORKER, srv.Bad
-    common, targets = _validate(body, bad)
+    common, targets = _validate(body, bad, worker)
     _check_scope(st, name, targets, bad)
     files = body.get("files")
     if files is not None and not isinstance(files, list):
@@ -186,6 +191,7 @@ def detail(j):
 def phases(store, items):
     """Attach the inbox state without reclassifying an old result from its text."""
     import flow
+    import jobctl
     lines = [ln for event in items for ln in event.get("lines", [])]
     ids = set(ln["id"] for ln in lines)
     if not ids:
@@ -199,7 +205,9 @@ def phases(store, items):
             mark = "apply" if current.get("pending_app") else current["phase"]
             if mark == "me" and (t.get("later_until") or 0) > time.time():
                 mark = "later"
-            if mark == "run" and not any(j["status"] in ("planning", "running") for j in page.jobs[tid]):
+            if mark == "run" and jobctl.resting(store, [j["id"] for j in page.jobs[tid] if j["status"] in flow.ACTIVE]):
+                mark = "paused"
+            elif mark == "run" and not any(j["status"] in ("planning", "running") for j in page.jobs[tid]):
                 mark = "wait"
             marks[tid] = mark
     for ln in lines:

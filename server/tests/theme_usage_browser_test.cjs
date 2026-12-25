@@ -72,10 +72,11 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
      assert.deepEqual(metrics.bad,[]);assert.ok(metrics.notice>170);
      const dark=saved==='k'||(saved==='a'&&system==='dark');
      const color=dark?'rgb(14, 14, 14)':'rgb(244, 244, 244)';
+     const desk=dark?'rgb(16, 16, 16)':'rgb(247, 247, 247)';   // 넓은 화면은 작업실이 그려질 때까지 작업실 바탕색으로 기다린다
      for(const [root,body,screen,app,theme] of metrics.frames){
        if(!theme&&!body)continue;
        assert.equal(theme,dark?'k':'w');
-       assert.equal(root,color);
+       assert.equal(root,width>900&&root===desk?desk:color);
        for(const surface of [body,screen,app])if(surface&&surface!=='rgba(0, 0, 0, 0)')assert.equal(surface,color);
      }
      if(saved==='a'){

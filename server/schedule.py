@@ -240,6 +240,18 @@ def _until_of(w, now):
     return None
 
 
+def read_until(v, now):
+    """언제까지 → 그날 끝의 epoch. 숫자, 2026-12-31, "12월 31일까지", "이번 달까지", "다음 주 금요일". 못 읽으면 None."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    w = re.sub(r"\s*전?까지만?\s*$", "", str(v or "").strip()[:100])
+    try:
+        d = datetime.strptime(w, "%Y-%m-%d")
+    except ValueError:
+        d = _until_of(w, now) or (when.read(w, now) or {}).get("next") if w else None
+    return d.replace(hour=23, minute=59, second=59, microsecond=0).timestamp() if d else None
+
+
 def _ieyo(w):   # fix3-1211 받침 따라 이에요/예요
     c = (w or " ")[-1]
     if "가" <= c <= "힣":
@@ -388,8 +400,8 @@ class Scheduler:
             d["last"] = {"at": _iso(r["last"])}
             if r["last_note"]:
                 d["last"]["note"] = r["last_note"]
-        if r["want"]:
-            d["engine"] = r["want"]
+        if config.who(r["want"]):
+            d["engine"] = config.who(r["want"])
         if self._th(r):   # auto2-1211(376) · merge1-1211 원본은 workmore kv
             d["thread"] = self._th(r)
         if self._u(r):
@@ -532,14 +544,10 @@ class Scheduler:
         at, bar, what = (x.strip() for x in line.partition("|"))
         hit = None
         if bar and what:
-            bare, ext = self._extras(_phrase(at))
-            got = when.read(bare, self.now())
-            if got and got["rule"].get("type") == "once":   # 한 번짜리에 '언제까지·몇 번'은 뜻이 없다
-                ext = {}
-            if got:
-                ext.update({k: v for k, v in self._extras(what)[1].items() if k in ("quiet", "checks", "project")})
+            hit = self.read_when(_phrase(at), what)
+            if hit:
                 tell = _B_TELL.match(what)
-                hit = dict(got, text=tell.group(1) if tell else what, kind="remind" if tell else "run", ext=ext)
+                hit.update(text=tell.group(1) if tell else what, kind="remind" if tell else "run")
         hit = hit or self.read_line("%s에 %s" % (at, what) if bar else line, lenient=True) or (self.read_line(said, lenient=True) if said else None)
         if not hit:
             return None
@@ -552,6 +560,21 @@ class Scheduler:
         if thread and hit["kind"] != "remind":   # 스레드에서 맡긴 것은 그 스레드에 이어 붙는다
             row = self.bind(row["id"], thread=thread)
         return self._made_text(row)
+
+    def read_when(self, at, what=""):
+        """때 칸("매일 아침 8시, 10번만")과 할 일 글 → {"rule", "next", "say", "ext"} 또는 None."""
+        bare, ext = self._extras(at)
+        got = when.read(bare, self.now())
+        if not got:
+            return None
+        if got["rule"].get("type") == "once":   # 한 번짜리에 '언제까지·몇 번'은 뜻이 없다
+            ext = {}
+        ext.update(self._stays(what))
+        return dict(got, ext=ext)
+
+    def _stays(self, what):
+        """할 일 글에 남겨 두는 말(조용히·바뀌면·프로젝트)이 뜻하는 칸."""
+        return {k: v for k, v in self._extras(what)[1].items() if k in ("quiet", "checks", "project")}
 
     def _one_cell(self, r, cell):
         """"3번 | …" 에 한 칸만 적혔다. "매일 오전 7시"면 때, "부산 날씨 알려 줘"면 할 일, "매일 오전 7시 부산 날씨 알려 줘"면 둘 다 → (때, 할 일)."""
@@ -569,27 +592,33 @@ class Scheduler:
 
     def change(self, r, at="", text="", kind=None):
         """예약의 때와 할 일을 바꾼다. 빈 칸은 그대로 둔다 → 바뀐 줄. 때를 알아듣지 못하면 ValueError."""
-        new, rule, nxt, say, ev = r["text"], r["rule"], r["next"], r["say"], _event(r)
+        new, rule, nxt, say, ev, ext = r["text"], r["rule"], r["next"], r["say"], _event(r), {}
         kind = kind if kind and r["kind"] in ("run", "remind") else r["kind"]
         if ev:   # 일정은 날·시각·이름이 함께 바뀐다
             day = keep.read(at, self.now()) if at else None
             if day:   # "오후 3시"면 날은 그대로, "28일"이면 시각은 그대로
-                day = {"day": day["day"] if _B_DAY.search(at) else ev["day"], "time": day["time"] or ev.get("time")}
+                day = {"day": day["day"] if _B_DAY.search(at) else ev["day"], "time": day["time"] or ev.get("time"), "exact": ev.get("exact")}
             if at and not (day and keep.remind_at(day, self.now())):
                 raise ValueError("언제인지(when) 알아듣지 못했거나 지난 때예요.")
             new, rule, soon, say = keep.row_of(text[:80] if len(text) >= 2 else ev["title"], day or ev, self.now())
             rule, nxt = json.dumps(rule, ensure_ascii=False), soon.timestamp() if day else nxt
         else:
+            at, ext = self._extras(at)   # "매일 아침 8시, 10번만", "이번 달까지만"
             if at:
                 got = when.read(at, self.now())
                 if not got:
                     raise ValueError("언제인지(when) 알아듣지 못했어요.")
                 rule, nxt, say = json.dumps(got["rule"], ensure_ascii=False), got["next"].timestamp(), got["say"]
+            if json.loads(rule or "{}").get("type") == "once":
+                ext = {}
+            elif ext.get("max_runs"):   # 지금까지 한 것 말고 앞으로 몇 번
+                ext["max_runs"] += r["runs"] or 0
             if len(text) >= 2 and r["kind"] != "daily":
                 new = " ".join(text.split())[:MAX_TEXT]
+                was, will = self._stays(r["text"]), self._stays(new)
+                ext.update({k: will.get(k) for k in set(was) | set(will) if was.get(k) != will.get(k)})
         self.store.x("UPDATE sched SET text=?, rule=?, next=?, say=?, kind=?, updated=? WHERE id=?", (new, rule, nxt, say, kind, time.time(), r["id"]))
-        self.store.changed()
-        return self.row(r["id"])
+        return self.extend(r["id"], **ext)
 
     def _line(self, r, tell=""):
         """예약이나 일정 한 줄: "3번. 매일 오전 8시: 날씨 알려 줘". 일정의 때는 적은 날이 아니라 지금에서 본 말로. tell: 알리기만 하는 예약 앞에 붙일 말."""
@@ -1322,11 +1351,11 @@ def install(store, worker, routes, bad, tick=None):
         if len(text) > MAX_TEXT:
             raise bad(413, "글이 너무 길어요. %d자까지 받아요." % MAX_TEXT)
         if isinstance(d.get("when"), str) and d["when"].strip():
-            got = when.read(d["when"].strip()[:200], sch.now())
+            got = sch.read_when(d["when"].strip()[:200], text)
             if not got:
                 raise bad(400, "언제인지(when) 알아듣지 못했어요. \"내일 아침 8시\", \"매주 월요일 8시\", \"2026-12-01T08:00\"처럼 적어 주세요.")
             remind = _remind_text(text)
-            return {"text": remind or text.strip(), "rule": got["rule"], "next": got["next"], "say": got["say"], "kind": "remind" if remind else "run"}
+            return dict(got, text=remind or text.strip(), kind="remind" if remind else "run")
         hit = sch.read_line(text.strip(), lenient=True)
         if not hit:
             raise bad(400, "글에서 때를 찾지 못했어요. when 을 따로 보내거나 \"내일 아침 8시에 …\"처럼 적어 주세요.")
@@ -1336,16 +1365,10 @@ def install(store, worker, routes, bad, tick=None):
         """auto2-1211(376) {thread: 줄 번호, until: \"다음 주 금요일\"|ISO|epoch} → (줄, epoch)"""
         th = d.get("thread")
         th = int(th) if isinstance(th, int) and not isinstance(th, bool) and th > 0 else None
-        u = d.get("until")
-        until = None
-        if isinstance(u, (int, float)) and not isinstance(u, bool) and u > time.time():
-            until = float(u)
-        elif isinstance(u, str) and u.strip():
-            got = when.read(u.strip()[:100], sch.now())
-            if not got:
-                raise bad(400, "언제까지(until)를 알아듣지 못했어요. \"다음 주 금요일\", \"12월 31일\"처럼 적어 주세요.")
-            until = got["next"].timestamp()
-        return th, until
+        until = read_until(d.get("until"), sch.now())
+        if until is None and isinstance(d.get("until"), str) and d["until"].strip():
+            raise bad(400, "언제까지(until)를 알아듣지 못했어요. \"다음 주 금요일\", \"12월 31일\"처럼 적어 주세요.")
+        return th, until if until and until > time.time() else None
 
     def r_list(h, qs):
         return {"schedule": sch.listing()}
@@ -1357,6 +1380,7 @@ def install(store, worker, routes, bad, tick=None):
         d = h.body()
         hit = body_when(d)
         th, until = _thread_until(d)
+        until = until or hit["ext"].get("until")
         t = hit["text"]
         ask = "하기 전에 물어봐요" if re.search(r"(물어|확인\s*받|허락)", t) else "묻지 않고 해요(되돌릴 수 없는 일만 물어요)"
         return {"when": hit["say"], "what": rules.tidy(t), "kind": hit["kind"],
@@ -1380,6 +1404,7 @@ def install(store, worker, routes, bad, tick=None):
             if d.get("apply") is True:
                 try:
                     r = sch.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], "import", None)
+                    sch.extend(r["id"], **hit["ext"])
                     r = sch.set_status(r["id"], "paused", "가져온 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요.") or r
                     it["id"] = r["id"]
                     made.append(r["id"])
@@ -1399,6 +1424,7 @@ def install(store, worker, routes, bad, tick=None):
             r = sch.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], "hub", want)
         except ValueError as e:
             raise bad(409, str(e))
+        r = sch.extend(r["id"], **hit["ext"])
         if th or until:
             r = sch.bind(r["id"], thread=th or None, until=until or None)
         r = _ext_body(r["id"], d) or r   # sched2-1211

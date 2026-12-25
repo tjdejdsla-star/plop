@@ -8,6 +8,8 @@ import json
 import app_receipts
 from thread_read import detail_for, grouped, select_ids
 
+NEAR = 3   # 말과 그 말로 생긴 일은 이만큼 안에서 앞서거니 뒤서거니 적힌다
+
 
 @oops.give(dict, TypeError, ValueError)
 def extra_fields(raw):
@@ -15,9 +17,9 @@ def extra_fields(raw):
     return value if isinstance(value, dict) else {}
 
 
-def job_refs(extra):
+def job_refs(extra, keys=("moved", "trace")):
     ids = {}
-    for key in ("moved", "trace"):
+    for key in keys:
         group = extra.get(key)
         if not isinstance(group, dict):
             continue
@@ -37,6 +39,10 @@ def destination(extra):
     return None
 
 
+def _bare(text):
+    return "".join(str(text or "").split("\n\n[")[0].split())
+
+
 class Timeline:
     """말풍선·작업의 실제 순서와 옮겨진 작업을 분리해, 먼저 나온 카드만 보인다."""
     def __init__(self, store, tid):
@@ -44,7 +50,7 @@ class Timeline:
             page = detail_for(store, tid)
             self.receipts = page.receipts if page else app_receipts.records(store)
             self.rows = store.q("""
-                SELECT i.kind, i.ref, t.id, t.role, t.text, t.at, t.engine, t.done, t.failed, t.extra
+                SELECT i.kind, i.ref, i.at AS put, t.id, t.role, t.text, t.at, t.engine, t.done, t.failed, t.extra
                 FROM thread_items i LEFT JOIN talk t ON i.kind='talk' AND t.id=i.ref
                 WHERE i.thread=? ORDER BY i.at,i.ref
             """, (int(tid),))
@@ -77,6 +83,47 @@ class Timeline:
             targets = set(self.where.values()) | {target for _, target in self.relocated.values()}
             self.threads = {r["id"]: dict(r) for r in select_ids(
                 store, "SELECT id,project,title FROM threads WHERE state!='hidden' AND id IN ({ids})", targets)}
+        self._in_order()
+
+    def _in_order(self):
+        """말하고 맡긴 때의 순서로 세운다. 줄에는 일이 맡기자마자, 말은 답이 끝난 뒤에 붙어서
+        붙은 때로 세우면 일이 그 일을 맡긴 말보다 먼저 온다.
+        그 말로 생긴 일은 그 답 바로 뒤에 둔다: 답이 그 일을 가리키거나(trace·moved·then), 가리킴이 없으면 거의 같은 때의 말."""
+        talks = {r["id"]: r for r in self.rows if r["id"] is not None}
+        asked = {}   # 답 → 그 답을 받은 내 말
+        for i, r in talks.items():
+            me = talks.get(self.extra.get(i, {}).get("reply_to") or i - 1) if r["role"] != "me" else None
+            if me is not None and me["role"] == "me":
+                asked[i] = me
+        answer = {me["id"]: i for i, me in asked.items()}
+        born = {}    # 일 → 그 일을 맡긴 말의 답
+        for i in sorted(asked):
+            said = _bare(asked[i]["text"])
+            for jid in job_refs(self.extra.get(i, {}), ("trace", "moved", "then")):
+                job = self.jobs.get(jid)
+                if job and jid not in born and (float(talks[i]["at"] or 0) - float(job["created"] or 0) <= NEAR
+                                                or said and said == _bare(job.get("raw"))):   # 뒤에 이어 시킨 말은 그 일을 만든 말이 아니다
+                    born[jid] = i
+        mine = sorted((float(r["at"]), i) for i, r in talks.items() if r["role"] == "me" and r["at"])
+        for r in self.rows:
+            job = self.jobs.get(r["ref"]) if r["kind"] == "job" else None
+            if job and job["created"] and r["ref"] not in born:
+                k = bisect_left(mine, (float(job["created"]), 0))
+                if k < len(mine) and mine[k][0] - float(job["created"]) <= NEAR:
+                    born[r["ref"]] = answer.get(mine[k][1], mine[k][1])
+        self.asked = asked
+        # 맡긴 말이 이 대화에 보이는 일: 카드에 그 말을 또 적지 않는다
+        self.said = {jid for jid, i in born.items() if i in asked or talks[i]["role"] == "me"}
+
+        def place(r):
+            if r["kind"] == "job":
+                if r["ref"] in born:
+                    i = born[r["ref"]]
+                    return float(talks[i]["at"] or 0), i, 1, r["ref"]
+                job = self.jobs.get(r["ref"])
+                return float(job and job["created"] or r["put"] or 0), float("inf"), 1, r["ref"]
+            return float(r["at"] or r["put"] or 0), r["ref"], 0, r["ref"]
+        self.rows = sorted(self.rows, key=place)
 
 
 def history_for(store, tid, jobs, rounds_key):

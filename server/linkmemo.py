@@ -120,9 +120,9 @@ def _one(s, n=None):
 
 
 def _trim_url(u):
-    u = str(u or "").strip().rstrip(".,;:!?)]}>。，、")
-    if u.count("(") < u.count(")"):
-        u = u.rstrip(")")
+    u = str(u or "").strip()
+    while u and u[-1] in ".,;:!?)]}>。，、" and not (u[-1] == ")" and u.count("(") >= u.count(")")):   # "…/대한민국_(동음이의)"의 괄호는 주소의 것
+        u = u[:-1]
     return u
 
 
@@ -263,6 +263,8 @@ def _drop_blocks(s):
             last[name] = low.rfind("</" + name)
         end = low.find("</" + name, m.end()) if last[name] >= m.end() else -1
         if end < 0:
+            if name in ("script", "style"):   # 앞쪽만 잘라 보느라 끝이 없는 코드. 나머지는 글이 아니다
+                return "".join(out)
             i = m.end()
             continue
         gt = s.find(">", end)
@@ -289,17 +291,32 @@ def _strip_html(raw, cap=2400):
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:cap]
 
 
+_META = re.compile(r"""<meta\b((?:[^<>"']|"[^"]*"|'[^']*')*)>""", re.I)
+_ATTR = re.compile(r"""(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
+
+
 def _meta(page, *names):
-    for name in names:
-        pat = (r'<meta\b[^>]+(?:property|name)\s*=\s*["\']%s["\'][^>]+content\s*=\s*["\']([^"\']{1,600})["\']'
-               r'|<meta\b[^>]+content\s*=\s*["\']([^"\']{1,600})["\'][^>]+(?:property|name)\s*=\s*["\']%s["\']'
-               % (re.escape(name), re.escape(name)))
-        m = re.search(pat, page, re.I | re.S)
-        if m:
-            v = _one(_html.unescape(m.group(1) or m.group(2) or ""))
-            if v:
-                return v
-    return ""
+    got = {}
+    for m in _META.finditer(page[:_HTML_SCAN]):
+        at = {k.lower(): a or b or c for k, a, b, c in _ATTR.findall(m.group(1))}
+        v = _one(_html.unescape(at.get("content", ""))[:600])
+        for k in ("property", "name"):
+            if v and at.get(k):
+                got.setdefault(at[k].lower(), v)
+    return next((got[n] for n in names if n in got), "")
+
+
+_CHARSET = re.compile(rb"""<meta\b[^>]*?charset\s*=\s*["']?\s*([\w-]+)""", re.I)
+
+
+def _decode(raw, ctype):
+    """머리말이나 글 앞쪽에 적힌 글자 꼴로 읽는다. 옛 한국 사이트의 euc-kr 은 브라우저처럼 cp949 로."""
+    m = re.search(r"charset=[\"']?([\w-]+)", ctype)
+    enc = m.group(1) if m else next((x.decode("ascii") for x in _CHARSET.findall(raw[:4096])[:1]), "utf-8")
+    try:
+        return raw.decode("cp949" if re.match(r"(euc-?kr|ks_?c)", enc, re.I) else enc, "replace")
+    except LookupError:
+        return raw.decode("utf-8", "replace")
 
 
 def _ascii_url(u):
@@ -316,7 +333,7 @@ def _ascii_url(u):
         return u
 
 
-def web_read(url, timeout=6):
+def web_read(url, timeout=6, cap=2200):
     """공개 웹 페이지의 제목·설명·본문 앞부분을 안전하게 읽는다.
     → {"ok": bool, "url", "title", "source", "description", "excerpt", "error"?}"""
     u = _trim_url(url)
@@ -331,7 +348,7 @@ def web_read(url, timeout=6):
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5",
         "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
     })
-    opener = urllib.request.build_opener(_SafeRedirect)
+    opener = urllib.request.build_opener(_SafeRedirect, urllib.request.HTTPCookieProcessor())   # 쿠키를 주고 다시 부르는 곳(브런치)이 있다. 이번 한 번만 들고 있다
     try:
         with opener.open(req, timeout=timeout) as r:
             final = r.geturl()
@@ -340,15 +357,7 @@ def web_read(url, timeout=6):
             ctype = str(r.headers.get("Content-Type") or "").lower()
             if ctype and not any(k in ctype for k in ("text/html", "text/plain", "application/xhtml", "application/json")):
                 return {"ok": False, "url": final, "error": "글 페이지가 아님 (%s)" % ctype.split(";")[0]}
-            raw = r.read(WEB_CAP + 1)[:WEB_CAP]
-            enc = "utf-8"
-            m = re.search(r"charset=([A-Za-z0-9_-]+)", ctype)
-            if m:
-                enc = m.group(1)
-            try:
-                page = raw.decode(enc, "replace")
-            except LookupError:
-                page = raw.decode("utf-8", "replace")
+            page = _decode(r.read(WEB_CAP + 1)[:WEB_CAP], ctype)
     except urllib.error.HTTPError as e:
         return {"ok": False, "url": u, "error": "열리지 않음 (%d)" % e.code}
     except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -362,7 +371,7 @@ def web_read(url, timeout=6):
     site = _meta(page, "og:site_name") or source_of(final)
     # 본문 우선: <article> 또는 <main>
     main_p = _main_part(page[:_HTML_SCAN])
-    excerpt = _strip_html(main_p if main_p is not None else page, cap=2200)
+    excerpt = _strip_html(main_p if main_p is not None else page, cap=cap)
     if not title and not desc and len(excerpt) < 30:
         return {"ok": False, "url": final, "error": "공개 본문이 비어 있음"}
     return {
@@ -801,6 +810,14 @@ def is_memo_link(text):
     return bool(_MEMO_SAVE_RE.search(rest))
 
 
+_KEEP_SAID = re.compile(r"메모|저장|보관|적어\s*(둬|두|놔|놓)|담아\s*(둬|두|놔|놓)|기억해|나중에\s*(볼|보게|읽)")
+
+
+def wants_keep(text):
+    """일을 시키면서 그 주소를 담아 두라고도 했나."""
+    return bool(_KEEP_SAID.search(_URL_RE.sub(" ", str(text or ""))))
+
+
 def only_keeps(text):
     """링크와 함께 온 말이 담아 두라는 것뿐인가. "바탕화면에 저장해 줘", "다운로드해서 저장해 줘"는 아니다."""
     rest = _URL_RE.sub(" ", str(text or "").split("\n\n[첨부]\n")[0])
@@ -1216,6 +1233,8 @@ def learn(store, user_text, reply_text, drop=None, talk_id=None, want_action=Non
     → (화면에 보일 답, 저장된 memo dict | None)"""
     ensure(store)
     shown, parsed = parse_marker(reply_text)
+    if (drop or {}).get("no_memo"):
+        return shown, None
     urls = []
     if drop and isinstance(drop.get("items"), list):
         urls = [it["url"] for it in drop["items"] if it.get("url")]

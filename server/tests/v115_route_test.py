@@ -5,6 +5,7 @@
 import json, os, sys, tempfile
 from _tools import check
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLOP = os.path.dirname(HERE)
@@ -94,62 +95,15 @@ check("같은 말은 다음부터 대화로 (by you)", o3["route"]["to"] in ("ta
 items = route_eval.fix_items(route_eval.tmp + "/data/plop.db")
 check("고친 말이 정답 세트로 읽힌다", any(i["text"] == "회의록 양식 만들어줘" and i["gold"]["to"] == "a" for i in items))
 
-print("5. 대화 답은 빠른 AI 로 (talk_fast)")
-import config as _cfg, store as _store, worker as _worker, talkroute as _tr  # noqa: E402
-
-
-class E:
-    def __init__(self, name, label, typ):
-        self.name, self.label, self.type = name, label, typ
-
-    def available(self):
-        return True
-
-
-gem, cla = E("gemini", "Gemini", "agy"), E("claude", "Claude", "claude_code")
-st5 = _store.Store(route_eval.tmp + "/data/fast.db")
-w5 = _worker.Worker(st5, "http://127.0.0.1:1")
-w5._choose = lambda role, req=None, size=None, want=None, cat=None, how="user", stick=None: (
-    [(gem, None), (cla, "sonnet")], [(gem, None), (cla, "sonnet")],
-    {"engine": "gemini", "label": "Gemini", "why": "잘해서", "by": "card"})
-_tr.install(st5, w5, [], route_eval.Bad)
-# 기본은 공통 배정 결과를 따르고, 설정한 빠른 대화 선호는 그대로 동작한다.
-check("선호 미설정 시 배정 순서를 지킨다", w5._choose("talk")[0][0][0] is gem)
-_cfg.get()["talk_fast"] = "claude:sonnet"
+print("5. 일 난이도에 맞춘 모델과 노력 (1.15.1)")
 import route as _route  # noqa: E402
-o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk"))
-check("그냥 묻는 말은 Claude sonnet 이 먼저", o[0][0].name == "claude" and o[0][1] == "sonnet" and pk["by"] == "fast")
-check("빠른 AI 까닭 한 줄", "빠른" in pk["why"] and o[1][0].name == "gemini")
-o, _, pk = w5._choose("talk", req=_route.request("넌 뭘 더 추천해? 앱 퀄리티 높이려면", role="talk"))
-check("생각·추천 이야기는 빠른 길로 가로채지 않는다 (1.16.7)", o[0][0].name == "gemini")
-o, _, pk = w5._choose("talk", req=_route.request("이 문장 다듬어 줘", role="talk"))
-check("글 다듬기 이야기도 카드대로 (1.16.7)", o[0][0].name == "gemini")
-o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk", need="research", uses=["web"]))
-check("인터넷 찾기는 그대로", o[0][0].name == "gemini")
-o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk"), want="gemini")
-check("사람이 고른 AI 는 그대로", o[0][0].name == "gemini")
-o, _, pk = w5._choose("work", req=_route.request("보고서 써 줘"))
-check("일은 그대로", o[0][0].name == "gemini")
-o, _, pk = w5._choose("talk", req=_route.request("그건 왜 그럴까", role="talk"), stick="gemini")
-check("Gemini 와 하던 대화를 잇는 물음은 Gemini 가", o[0][0].name == "gemini")
-w5.cool["claude"] = 9e12
-o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk"))
-check("Claude 가 한도로 쉬면 원래 차례", o[0][0].name == "gemini")
-w5.cool.clear()
-_c = _cfg.get()
-_c["talk_fast"] = False
-o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk"))
-check("talk_fast false 면 끔", o[0][0].name == "gemini")
-_c.pop("talk_fast", None)
-
-print("6. 일 난이도에 맞춘 모델과 노력 (1.15.1)")
 from engines.claude_code import ClaudeCode  # noqa: E402
 from engines.agy import Agy  # noqa: E402
 from engines.base import Req  # noqa: E402
 cc = ClaudeCode("claude", {"type": "claude_code"})
 ag = Agy("gemini", {"type": "agy"})
-check("Claude 노력(12-03 사용자 \"웬만한 일은 높음~아주 높음\"): 쉬움 high · 보통 high · 어려움 xhigh · 크고 어려움 xhigh",  # polish-1210 cards.json effort_by_level 을 따름
-      [_route.effort_for(cc, lv) for lv in (2, 3, 4, 5)] == ["high", "high", "xhigh", "xhigh"])
+check("사람이 모델을 고른 일의 Claude 노력: 쉬움 medium · 보통 high · 어려움 xhigh · 크고 어려움 xhigh",
+      [_route.effort_for(cc, lv) for lv in (2, 3, 4, 5)] == ["medium", "high", "xhigh", "xhigh"])
 check("Gemini 는 노력을 따로 주지 않는다(모델 이름에 들어 있음)", _route.effort_for(ag, 3) == "")
 ag.models = lambda: ["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-carbon-medium"]
 check("Gemini 모델: 쉬움 Hydrogen Low · 보통 Neon Medium · 어려움 Neon High",
@@ -174,15 +128,15 @@ except Exception:
 r = Req("work", "x", model="opus", effort="high", data_dir=route_eval.tmp + "/data", job_id=1, plop_url="http://x", here=PLOP)
 check("Req 에 effort", r.effort == "high")
 
-print("7. 화면에 보일 모델과 노력 (pick.model_label·effort_step, 1.16.3)")
+print("6. 화면에 보일 모델과 노력 (pick.model_label·effort_step, 1.16.3)")
 pk = _route.detail({"engine": "claude", "label": "Claude", "why": "x", "by": "card"}, cc, "opus", 3)
 check("Claude 보통 일: Opus · 높음 3/4 (1.16.6)", pk["model_label"] == "Opus" and pk["effort"] == "high" and pk["effort_label"] == "높음"
       and pk["effort_step"] == 3 and pk["effort_of"] == 4 and pk["why"] == "x")
 pk = _route.detail({"engine": "gemini"}, ag, "gemini-4-neon-high", 4)
-check("Gemini 는 모델 이름에서: Neon · 높음 3/4", pk["model_label"] == "Neon" and pk["effort_step"] == 3 and pk["effort_label"] == "높음")
-pk = _route.detail({"engine": "local"}, E("local", "로컬", "openai"), "", 3)
+check("Gemini 는 모델 이름에서: Neon 4 · 높음 3/4", pk["model_label"] == "Neon 4" and pk["effort_step"] == 3 and pk["effort_label"] == "높음")
+pk = _route.detail({"engine": "local"}, SimpleNamespace(name="local", label="로컬", type="openai", auth="local"), "", 3)
 check("노력을 고르지 않는 엔진은 키가 없다", "effort" not in pk and "model_label" not in pk)
 pk = _route.detail({"engine": "claude", "model": "opus", "effort": "high"}, cc, "sonnet", 2)
-check("넘겨받으면 새 값으로 바뀐다", pk["model_label"] == "Sonnet" and pk["effort"] == "high")  # polish-1210 쉬운 일도 high
+check("넘겨받으면 새 값으로 바뀐다", pk["model_label"] == "Sonnet" and pk["effort"] == "medium")
 
 print("\n모두 통과: %d" % check.n)

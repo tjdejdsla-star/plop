@@ -87,24 +87,7 @@ def sched_more(st, sid):
 
 
 def read_until(v, now=None):
-    """끝 때 → 그날 23:59:59 의 timestamp. 숫자·YYYY-MM-DD·자연어("12월 31일까지", "다음 주 금요일"). 못 읽으면 None."""
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return float(v)
-    s = re.sub(r"\s*(까지|전까지|까지만)\s*$", "", str(v or "").strip())[:80]
-    if not s:
-        return None
-    m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", s)
-    if m:
-        try:
-            d = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        except ValueError:
-            return None
-    else:
-        got = when.read(s, now or datetime.now())
-        if not got or not got.get("next"):
-            return None
-        d = got["next"]
-    return d.replace(hour=23, minute=59, second=59, microsecond=0).timestamp()
+    return schedule.read_until(v, now or datetime.now())
 
 
 def more_from(d, st=None):

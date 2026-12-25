@@ -273,10 +273,8 @@ def _plain(s, n=None):
 
 
 def _round_of(rs, at):
-    for r in rs or []:
-        if r.get("end") is not None and abs(float(r["end"]) - float(at)) < 2:
-            return r
-    return None
+    far = lambda r: abs(float(r["end"]) - float(at))
+    return min((r for r in rs or [] if r.get("end") is not None and far(r) < 2), key=far, default=None)
 
 
 def result_items(store, tid, H=None):
@@ -364,7 +362,7 @@ def _next_context(store, ids):
         return {"cards": {}, "mine": {}}
 
 
-def next_for(store, j, row, H=None, actions=None):
+def next_for(store, j, row, H=None, actions=None, most=3):
     """맨 마지막 결과 카드 단추: 결과 화면(GET /jobs/:id job.next)과 같은 길. 줄 화면은 작성칸이 늘 있어 write 는 뺀다."""
     try:
         import nextact
@@ -383,7 +381,7 @@ def next_for(store, j, row, H=None, actions=None):
         mine = actions["mine"]
         nx = nextact.for_done(one, rep, {"cards": actions["cards"], "talk_about": False, "result_text": rt,
                                          "mine": {jid: mine[jid]} if jid in mine else {}})
-        return [b for b in nx if b.get("do") not in ("write",)][:3]
+        return [b for b in nx if b.get("do") not in ("write",)][:most]
     except Exception as e:
         _err("next", e)
         return []
@@ -531,6 +529,7 @@ def install(srv):
                     if a and a.get("status") == "pending":   # 카드는 답한 것으로 거둔다(shipgate 의 '미뤘어요' 쪽지 없이)
                         store.x("UPDATE asks SET status='expired', decided=? WHERE id=? AND status='pending'", (_now(), int(c["aid"])))
                     store.set(shipgate.SHIP_CARD % int(jid), None)
+                store.set(shipgate.SHIP_HOLD % int(jid), None)
                 store.set(shipgate.SHIP_QUIET % int(jid), None)
                 store.set(shipgate.SHIP_OK % int(jid), {"at": _now(), "aid": None, "what": what, "by": "button"})
                 try:

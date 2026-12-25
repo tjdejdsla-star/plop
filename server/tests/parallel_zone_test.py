@@ -251,7 +251,7 @@ try:
     db_exec("UPDATE jobs SET status='queued', step=1, followup=? WHERE id=?", (store.RECOVER_AGAIN, drop))
     back = wait_for(lambda: job(drop)["status"] == "running" and job(drop), 8)
     check("하는 중인 일이 '기다림'으로 바뀌면 하는 중으로 되돌린다", bool(back), job(drop))
-    check("되돌릴 때 '이어서 해' 말도 지운다", db_one("SELECT followup FROM jobs WHERE id=?", (drop,)) is None)
+    check("되돌릴 때 '이어서 해' 말도 지운다", wait_for(lambda: db_one("SELECT followup FROM jobs WHERE id=?", (drop,)) is None, 8))
 
     # 2e. 다시 켜 달라는 바깥 부탁: 하던 일은 끝까지 하고, 그동안 새 일은 기다린다
     st, r = call("/worker", {"action": "restart"})

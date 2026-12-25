@@ -67,7 +67,8 @@ check("앱 설치 대기 중에는 좋아요(check)가 안 뜨고 pending_app", 
 
 flow.appfix_in(db, j1, build="20261214", notify=False)
 p1_in = flow.phase(db, dispatch.thread(db, tid1))
-check("앱 설치 완료 후에는 확인 부탁(좋아요)이 정상 노출", p1_in["phase"] == "me" and (p1_in.get("need") or {}).get("kind") == "check", p1_in)
+see = lambda jid: flow.look(db, [db.job(jid)])
+check("앱 설치 완료 후에는 새 결과로 뜨고 확인 부탁은 결과의 한 줄", p1_in["phase"] == "new" and p1_in.get("need") is None and (see(j1) or {}).get("kind") == "check", [p1_in, see(j1)])
 
 
 # 2. 올리기 미루기(ship_quiet) 또는 fixrelease 미완료(review/interrupted) 상태에서는 좋아요(check) 차단
@@ -76,16 +77,16 @@ db.finish_job(j2, "준비했어요.", None, "요약: 준비")
 flow.add_checks(db, j2, "확인할 것: 화면을 봐 주세요. | 없음 | 웹 | 첫 화면을 열어 보세요.")
 db.set(shipgate.SHIP_QUIET % j2, {"what": "웹 반영", "how": "", "at": time.time()})
 p2 = flow.phase(db, dispatch.thread(db, tid2))
-check("올리기 미룬(ship_quiet) 상태에서는 좋아요가 안 뜸", p2.get("need") is None, p2)
+check("올리기 미룬(ship_quiet) 상태에서는 좋아요가 안 뜸", p2.get("need") is None and see(j2) is None, p2)
 
 db.set(shipgate.SHIP_QUIET % j2, None)
 db.set(fixrelease.KEY % j2, {"phase": "review", "keys": [], "handoff": None, "at": time.time()})
 p2_rev = flow.phase(db, dispatch.thread(db, tid2))
-check("fixrelease review 상태에서는 좋아요가 안 뜸", p2_rev.get("need") is None, p2_rev)
+check("fixrelease review 상태에서는 좋아요가 안 뜸", p2_rev.get("need") is None and see(j2) is None, p2_rev)
 
 db.set(fixrelease.KEY % j2, {"phase": "interrupted", "keys": [], "handoff": None, "at": time.time()})
 p2_int = flow.phase(db, dispatch.thread(db, tid2))
-check("fixrelease interrupted 상태에서는 좋아요가 안 뜸", p2_int.get("need") is None, p2_int)
+check("fixrelease interrupted 상태에서는 좋아요가 안 뜸", p2_int.get("need") is None and see(j2) is None, p2_int)
 
 
 # 3. 같은 일이 다시 돌고 있거나(running) 새 차례가 끝났으면 이전 차례의 낡은 좋아요·올리기가 안 뜸
@@ -103,7 +104,7 @@ check("실행 중에는 이전 차례의 좋아요·비차단 올리기 카드�
 db.decide(aid3, False)
 db.finish_job(j3, "2차 수정 완료", None, "요약: 2차")
 p3_done = flow.phase(db, dispatch.thread(db, tid3))
-check("새 차례 완료 후 이전 차례의 낡은 좋아요는 안 뜸", p3_done.get("need") is None, p3_done)
+check("새 차례 완료 후 이전 차례의 낡은 좋아요는 안 뜸", p3_done.get("need") is None and see(j3) is None, p3_done)
 
 
 # 4. 같은 일에 add_checks를 다시 부르면 이전 open check는 dropped로 정리

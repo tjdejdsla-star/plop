@@ -48,22 +48,9 @@ def owner_name():
 
 
 def roles_for(found):
-    """있는 도구만으로 역할을 짠다. claude 가 있으면 나누기·대화는 sonnet, 일은 기본 모델."""
-    plan, talk, work = [], [], []
-    if "claude" in found:
-        plan.append("claude:sonnet")
-        talk.append("claude:sonnet")
-        work.append("claude")
-    if "gemini" in found:
-        plan.append("gemini")
-        talk.append("gemini")
-        work.append("gemini")
-    if "codex" in found:
-        work.append("codex")
-        if not plan:
-            plan.append("codex")
-            talk.append("codex")
-    return {"plan": plan, "talk": talk, "work": work}
+    """연결된 AI 를 세 역할에 모두 넣는다 (detect.roles_for 와 같은 규칙)."""
+    quick = ["claude:sonnet" if n == "claude" else n for n in found]
+    return {"plan": quick, "talk": quick, "work": found}
 
 
 try:   # detect-1210 찾기·역할 짜기는 plop 의 detect.py 하나로 (Claude 앱 안 Claude Code, ChatGPT 앱 안 Codex 도 찾음)

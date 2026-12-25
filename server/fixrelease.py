@@ -30,6 +30,17 @@ def pending(store, jid):
 
 
 def mode(store, j, text):
+    """super-end-1225 Super 로 맡긴 일은 저절로 반영하지 않고 마지막 카드의 답을 기다린다. 고르기는 추천대로 이미 정했다."""
+    got = _mode(store, j, text)
+    import lastask
+    if not lastask.on(store, j["id"], j):
+        return got
+    import drafts
+    from worker import WORK_DIR
+    return "pick" if len(drafts.parse(text, WORK_DIR)) >= 2 or (drafts.record(store, j["id"]) or {}).get("state") == "open" else "review"
+
+
+def _mode(store, j, text):
     import drafts, choice, shipgate
     from worker import WORK_DIR, Worker
     jid = j["id"]
@@ -213,7 +224,9 @@ def delivered(store, agent):
 
 
 def ask(store, jid, summary, text):
-    import shipgate
+    import lastask, shipgate
+    if lastask.on(store, jid):
+        return   # 마지막 카드 한 장에 함께(lastask.settle)
     with LOCK:
         rec = state(store, jid)
         if rec.get("phase") != "review" or rec.get("aid"):

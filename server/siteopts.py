@@ -279,6 +279,18 @@ def save_rules(project, d):
     return cur
 
 
+def rename_rules(old, new):
+    with _lock:
+        allr = all_rules()
+        if old not in allr:
+            return
+        was = allr.pop(old)
+        allr[new] = dict(was or {}, **(allr.get(new) or {}))
+        safefile.write_json(_p("project_rules.json"), allr, indent=1)
+    with oops.quiet():
+        workwhere._cache["roots"] = None
+
+
 def read_repo(origin):
     """저장소의 plop.json → (dict 또는 None, 까닭 또는 None). 옛 꼴 share 는 shared 로."""
     if not origin:

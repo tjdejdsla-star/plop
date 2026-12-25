@@ -72,8 +72,8 @@ def read(url, limit, timeout):
         return "".join('ndid64:1,url:%s,docurl:"https://example.org/%d",thumbnail:' %
                        (json.dumps(u), n) for n, u in enumerate([
                            "http://localhost/never", "https://search1.kakaocdn.net/argon/320x320/bad",
-                           *("https://search1.kakaocdn.net/argon/320x320/" + x for x in "aabc")])).encode()
-    assert url.startswith("https://search1.kakaocdn.net/argon/")
+                           *("https://search1.%scdn.net/argon/320x320/%s" % (("kakao", "daum")[x > "a"], x) for x in "aabc")])).encode()
+    assert url.startswith(("https://search1.kakaocdn.net/argon/", "https://search1.daumcdn.net/argon/"))
     if url.endswith("bad"):
         return b"<html>unavailable</html>"
     return b"\xff\xd8\xff" + url[-1:].encode() * 128 + b"\xff\xd9"

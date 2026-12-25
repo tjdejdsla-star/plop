@@ -2,12 +2,14 @@
 # -*- coding: utf-8 -*-
 """끝난 일로 대화 시작하기 시험(talkabout.py): /talk/new {job}, 맥락 붙이기, about 을 실은 말은 그 일에 이어서 시키기, state.talk_about.
 가짜 Claude 로 돈다. python3 tests/talkabout_test.py"""
-import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import json, os, sqlite3, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
 import _tools
 from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+import carryon   # noqa: E402
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopabout-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
@@ -174,6 +176,25 @@ try:
     st, r = call("/capture", {"text": "오늘 날씨 어때?", "mode": "ask"})
     talk_done(r["talk"]["reply_id"])
     check("새 대화에는 맥락이 없음", "[이 대화가 놓고 이야기하는 결과]" not in args_log())
+
+    print("10. 이어 시키는 말에서 권한이나 폴더를 다르게 고르면, 그 결과를 이어받는 새 일로")
+    call("/permissions", {"level": "basic"})
+    say = lambda **more: call("/capture", {"text": "제목만 굵게 해 줘", "about": jid, "mode": "task", **more})[1]["parts"][0]
+    p = say(perm="read")
+    check("다른 권한은 새 일로", p["id"] != jid and not p.get("followup"))
+    with sqlite3.connect(tmp + "/data/plop.db") as cx:
+        carried = json.loads(cx.execute("SELECT v FROM kv WHERE k=?", (carryon.CARRY % p["id"],)).fetchone()[0])
+    check("앞 결과를 이어받음", carried["job"] == jid)
+    wait_for(lambda: job_status(p["id"]) == "done", 60)
+    p = say(perm="basic")
+    check("같은 권한이면 그 일에 이어서", p["id"] == jid and p.get("followup"))
+    wait_for(lambda: job_status(jid) == "done", 60)
+    call("/permissions", {"project_level": {"project": "넓은 곳", "level": "super"}})
+    with sqlite3.connect(tmp + "/data/plop.db") as cx:
+        cx.execute("DELETE FROM thread_items WHERE kind='job' AND ref=?", (jid,))
+        cx.execute("UPDATE jobs SET topic='넓은 곳' WHERE id=?", (jid,))
+    p = say(capped=True)
+    check("바깥에서 온 말은 넓은 권한의 일에 올라타지 못함", p["id"] != jid)
 
     print("\n모두 통과: %d개" % check.n)
 finally:

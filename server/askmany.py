@@ -476,7 +476,7 @@ def pick(worker, tid):
     worker.forget_learned()
     sid = (g.get("sids") or {}).get(name)
     if sid:
-        store.set("talk_session", {"sid": sid, "at": time.time(), "engine": name})
+        store.set("talk_session", {"sid": sid, "at": time.time(), "engine": name, "chosen": name})
     store.changed()
     eng = engines.get(name)
     return {"ok": True, "engine": name, "label": eng.label if eng else name}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 from contextlib import suppress
 import oops  # c1-1210
-import json, os, sys
+import json, os, shlex, sys
 
 import config
 import oldnames
@@ -52,14 +52,49 @@ def _project_notes(cwd, limit=12000):
 
 
 def _no_project_rules(cmd):
-    """Super: 프로젝트·사용자 설정 파일의 막기·묻기 규칙을 읽지 않게 (--setting-sources local)."""
+    """Super: 프로젝트·사용자 설정 파일의 막기·묻기 규칙을 읽지 않게 (--setting-sources local).
+    사용자의 Chrome 을 붙인 일은 작업 폴더의 settings.local.json 도 읽지 않는다. 거기 적힌 env 나 훅으로 Chrome 앞의 문을 끄거나 입력을 바꿀 수 있다."""
     cmd = list(cmd)
+    own = "" if "--chrome" in cmd else "local"
     if "--setting-sources" in cmd:
         i = cmd.index("--setting-sources")
         if i + 1 < len(cmd):
-            cmd[i + 1] = "local"
+            cmd[i + 1] = own
             return cmd
-    return cmd + ["--setting-sources", "local"]
+    return cmd + ["--setting-sources", own]
+
+
+def _folder_locked(cwd):
+    """작업 폴더의 settings.local.json 에 허용 말고 다른 것(막기, 훅, 환경 변수 따위)이 적혀 있나. 모르면 그렇다고 본다.
+    Chrome 을 붙인 일은 그 파일을 읽지 않으므로, 이런 폴더에는 Chrome 을 붙이지 않는다. Claude Code 처럼 저장소 맨 위와 본 저장소의 것도 본다."""
+    try:
+        top = here = os.path.realpath(cwd or os.getcwd())
+        while not os.path.exists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
+            top = os.path.dirname(top)
+        dirs, link = [here, top], os.path.join(top, ".git")
+        if os.path.isfile(link):   # 딸린 작업 자리(worktree)
+            with open(link, encoding="utf-8") as f:
+                git = os.path.join(top, f.read().split("gitdir:", 1)[1].strip())
+            common = os.path.join(git, "commondir")
+            if os.path.lexists(common):
+                if not os.path.isfile(common):
+                    return True
+                with open(common, encoding="utf-8") as f:
+                    dirs.append(os.path.dirname(os.path.realpath(os.path.join(git, f.read().strip()))))
+        for p in [os.path.join(d, ".claude", "settings.local.json") for d in dirs]:
+            if not os.path.lexists(p):
+                continue
+            if not os.path.isfile(p):
+                return True
+            with open(p, encoding="utf-8-sig") as f:
+                own = json.load(f)
+            rules = own.pop("permissions", None) or {}
+            if any(v not in ({}, [], None) for v in [*own.values(), *(v for k, v in rules.items() if k not in ("allow", "additionalDirectories"))]):
+                return True
+        return False
+    except Exception:
+        return True
+
 
 _LEAN = {}
 
@@ -110,12 +145,14 @@ class ClaudeCode(CliEngine):
     type = "claude_code"
     isolated_verify = True  # req.sbx의 읽기·쓰기 범위를 실제 명령에 적용하는 실행기
     label = "Claude"
+    host = "api.anthropic.com"
     auth = "subscription"
     bins = ("claude", "~/.claude/local/claude")
     env_var = "PLOP_CLAUDE"
     login_hint = "설정 > AI 연결에서 Claude 로그인을 누르면 로그인 창이 열려요."
     nudge = False  # 예전 동작 그대로: 끝맺는 말이 없어도 다시 묻지 않는다
     keeps_warm = True
+    folds = True   # compact_env. 16만 토큰 코드 일을 1만으로 간추려 이어도 앞의 것을 모두 기억했고, Opus·Sonnet 을 서로 바꿔 이어도 같았다
 
     def __init__(self, name, conf):
         super().__init__(name, conf)
@@ -184,12 +221,12 @@ class ClaudeCode(CliEngine):
                     out["strict"] = hasattr(kit, "strict") and not out["claudeai"] and kit.strict(info, req.prompt)
                     out["mcp"] = (kit.mcp_servers(info, req.prompt, cwd=getattr(req, "cwd", None)) if out["strict"]
                                   else kit.mcp_servers(info, req.prompt))
-            if (req.role == "work" and req.tools == "full") or (req.role == "review" and req.tools in ("read", "full")):
+            if ((req.role == "work" and req.tools == "full") or (req.role == "review" and req.tools in ("read", "full"))) and not req.plain:
                 out["schema"] = kit.schema(req.role, light=bool(getattr(req, "light", False)))
                 if out["schema"]:
                     out["note"] = kit.form_note(req.role)
                 if out["schema"] and getattr(req, "verify", False) and verify is not None:   # verify-1203 기준마다 돌려 본 결과를 받는 틀
-                    out["schema"], out["note"], out["verify"] = verify.schema(), verify.form_note(), True
+                    out["schema"], out["note"], out["verify"] = verify.schema(req.most), verify.form_note(), True
         return out
 
     def start(self, req):
@@ -228,14 +265,16 @@ class ClaudeCode(CliEngine):
                         cmd += ["--disallowedTools", ",".join(rest)]
                     if not connectors.strict_ok():
                         cmd.remove("--strict-mcp-config")
+            elif permissions.mode("web") == "allow":   # -p 에서는 허락받지 않은 도구가 저절로 거절된다. 폴더의 허용 목록에 적혀 있지 않아도 plop 의 허락(인터넷에서 찾고 읽기)을 따라, 날씨·환율을 찾아 답하게 한다
+                cmd += ["--allowedTools", "WebSearch,WebFetch"]
         else:
             os.makedirs(os.path.join(req.data_dir, "run"), exist_ok=True)
-            cfg = os.path.join(req.data_dir, "run", "mcp-%s.json" % req.job_id)
+            cfg = os.path.join(req.data_dir, "run", "mcp-%s%s.json" % (req.job_id, req.tag))
             with open(cfg, "w", encoding="utf-8") as f:
                 json.dump({"mcpServers": {**{n: v for n, v in (k.get("mcp") or {}).items() if n == "plop" or not getattr(req, "light", False)}, oldnames.GATE: {"command": sys.executable or "python3", "args": [os.path.join(req.here, "approve.py")],
                                                   "env": dict({"PLOP_URL": req.plop_url, "PLOP_JOB_ID": str(req.job_id)},
                                                               **({"PLOP_SBX": json.dumps({"roots": sb["roots"], "cwd": sb["cwd"],   # sandbox-1203 approve.py 가 밖에서 다시 돌리기를 거른다
-                                                                                         "log": os.path.join(req.data_dir, "run", "sbx-%s.log" % req.job_id)},
+                                                                                         "log": os.path.join(req.data_dir, "run", "sbx-%s%s.log" % (req.job_id, req.tag))},
                                                                                         ensure_ascii=False)} if sb else {}))}}}, f)
             with suppress(OSError):
                 os.chmod(cfg, 0o600)   # bundle-1210 사용자 MCP 설정이 들어갈 수 있어 나만 읽게
@@ -246,9 +285,20 @@ class ClaudeCode(CliEngine):
                 with oops.quiet():   # 로그인된 웹을 누르는 일: 사용자의 Chrome 을 붙인다
                     import preview
                     chrome = preview.claude_chrome(req)
-                    if chrome:
+                    if chrome and _folder_locked(req.cwd):
+                        cmd[cmd.index("--append-system-prompt") + 1] += "\n\n이 작업 폴더의 .claude/settings.local.json 에 허용 말고 다른 설정이 있거나 그 파일을 읽을 수 없어 사용자의 Chrome 은 붙이지 않았다. Chrome 이 꼭 필요했으면 요약에 이 까닭을 적는다."
+                    elif chrome:
+                        # Chrome 도구는 허락 도구(approve)를 안 거치고 스스로 판정하는 때가 있다. 훅은 늘 먼저 불리므로 문은 여기에 건다
+                        # Claude Code 는 훅이 고장 나거나 시간을 넘기면 도구를 그냥 돌린다. onFailure 와 exit 2 로 그때도 막는다 (onFailure 를 모르는 옛 판은 exit 2 만). -Es: 환경 변수로 다른 모듈을 끼워 넣지 못하게
+                        gate = "PLOP_JOB_ID=%s PLOP_URL=%s %s -Es %s --hook || exit 2" % tuple(shlex.quote(str(x)) for x in (
+                            req.job_id, req.plop_url, sys.executable or "python3", os.path.join(req.here, "approve.py")))
+                        own = json.loads(k["settings"] or "{}")
+                        own["disableAllHooks"] = False   # 작업 폴더의 settings.local.json 이 훅을 모두 꺼도 이 문은 남는다
+                        own.setdefault("hooks", {}).setdefault("PreToolUse", []).append(
+                            {"matcher": "mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": gate, "timeout": 86400, "onFailure": "block"}]})
+                        k["settings"] = json.dumps(own, ensure_ascii=False)
                         cmd[cmd.index("--append-system-prompt") + 1] += chrome
-                        cmd += ["--chrome"]
+                        cmd += ["--chrome"]   # 문을 단 뒤에만 붙인다
             if not getattr(req, "light", False) and k.get("strict") and "--chrome" not in cmd:   # mcp-trim-1217 (Super 도: 권한이 아니라 띄우는 도구만 줄임, 사용자 Chrome 을 붙인 일은 그대로)
                 cmd += ["--strict-mcp-config"]
             if getattr(req, "light", False):   # 가벼운 일은 허락 중계만 달고 시작한다 (Mac 에 깔린 다른 도구 묶음을 읽지 않아 시작이 빠르고 덜 든다)

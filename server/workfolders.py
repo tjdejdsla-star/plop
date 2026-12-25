@@ -29,6 +29,7 @@ from request_scope import folder as current
 
 _lock = threading.RLock()
 _CACHE = {}
+_CLONES = {}   # {"owner/name": (time, [folders])}
 _RECENT = {}   # {(text, project, thread): (time, result)} for the send that follows a lookup
 PICKS = "folders:choices:v1"
 MAX_REFS = 4
@@ -894,6 +895,53 @@ def for_job(store, job):
     """The folder in which a job works: chosen or certain. Candidates are not a folder."""
     value = of_job(store, job) if isinstance(job, dict) else None
     return value if value and (value.get("path") or value.get("none")) else None
+
+
+def _cloned_from(path):
+    """"owner/name" of the GitHub repository from which a folder was cloned, from its .git/config."""
+    with suppress(OSError):
+        with open(os.path.join(path, ".git", "config"), encoding="utf-8", errors="replace") as f:
+            m = re.search(r'\[remote "origin"\][^\[]*?\burl\s*=\s*\S*?\bgithub\.com[:/]+([\w.-]+/[\w.-]+?)(?:\.git)?/?\s*?(?:\n|$)', f.read(65536))
+        return norm(m[1]) if m else ""
+    return ""
+
+
+def clones(repository):
+    """The folders on this Mac that are clones of a GitHub repository ("owner/name")."""
+    key = norm(repository)
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", key):
+        return []
+    with _lock:
+        at, rows = _CLONES.get(key) or (0, None)
+    if rows is None or time.monotonic() - at > 600:
+        name = _alias(key.split("/")[1])
+        found = [p for label, p, _ in _search([key.split("/")[1]])[0] if name in (_alias(label), _alias(os.path.basename(p)))]
+        found += [origin for _, origin, _, _ in workwhere.origins()]
+        rows = [p for p in dict.fromkeys(map(os.path.realpath, found)) if _safe(p) and _cloned_from(p) == key]
+        with _lock:
+            _CLONES[key] = (time.monotonic(), rows)
+    return list(rows)
+
+
+def own_dirs(store, job):
+    """The folders that this job was given: the chosen one, those of its project, and the clone of the
+    repository that a GitHub signal is about. To look around in them is a part of the job. Changing files
+    there still follows the permission rules."""
+    if not isinstance(job, dict) or not job.get("id"):
+        return []
+    out, ids = [], (job["id"], job.get("parent") or job["id"])
+    with suppress(Exception):
+        chosen = for_job(store, job) or {}
+        out += [r.get("path") for r in [chosen, *(chosen.get("refs") or [])]]
+    with suppress(Exception):
+        import projhome
+        rows = store.q("SELECT t.project FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref IN (?,?)", ids)
+        for project in dict.fromkeys(filter(None, [job.get("topic"), *(r["project"] for r in rows)])):
+            out += [*projhome.all_dirs(project), workwhere.project_dir(project)]
+    with suppress(Exception):
+        for r in store.q("SELECT DISTINCT who FROM signals WHERE source='github' AND job IN (?,?)", ids):
+            out += clones(r["who"])
+    return [p for p in dict.fromkeys(_path(p) for p in out if p) if p and _safe(p)]
 
 
 def still_here(value):

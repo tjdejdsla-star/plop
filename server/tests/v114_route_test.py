@@ -133,6 +133,16 @@ try:
     check("route 는 여전히 한 번만: %s" % rs, len(rs) == 1)
     check("다른 기기에도 reroute 알림", any(e[1] == "reroute" for e in EV))
 
+    print("6-1. 답을 기다리던 말을 거두거나 메모로 옮기면 생각하던 화면을 놓아 준다")
+    for text, to in (("요즘 동네 분위기 어떤 것 같아", "drop"), ("요즘 텃밭 분위기 어떤 것 같아", "keep")):
+        rid = call("/capture", {"text": text})[1]["talk"]["reply_id"]
+        st, o = call("/reroute", {"talk": rid, "to": to})
+        time.sleep(2)
+        t = talk(rid)
+        check("%s: 답 줄이 끝난 것으로" % to, st == 200 and t and t.get("done") and t["text"] and "바로 답합니다" not in t["text"])
+        rs = routes_of(rid)
+        check("%s: route 한 번: %s" % (to, rs), len(rs) == 1)
+
     print("7. 미리 보기")
     check("물음", call("/guess", {"text": "오늘 날씨 어때?"})[1]["to"] in ("talk",))
     check("일", call("/guess", {"text": "여행기 해설 써 줘"})[1]["to"] == "task")

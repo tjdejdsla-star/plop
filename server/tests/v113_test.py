@@ -65,7 +65,8 @@ if fmt == "json":
     out({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"items": items}, ensure_ascii=False), "usage": U, "total_cost_usd": 0.01, "duration_ms": 10, "num_turns": 1})
     sys.exit(0)
 last = prompt.split("[받은 말]")[-1]
-answer = ("내일은 10시에 회의 회의가 있어요." if "--allowedTools" in a else "[일로 넘김] 모레 캘린더 일정이 있는지 알려 주기\n확인해 볼게요." if "그 다음 날은" in last
+linked = "--allowedTools" in a and "mcp__" in a[a.index("--allowedTools") + 1]
+answer = ("내일은 10시에 회의 회의가 있어요." if linked else "[일로 넘김] 모레 캘린더 일정이 있는지 알려 주기\n확인해 볼게요." if "그 다음 날은" in last
           else "[일로 넘김] 치과 일정을 금요일로 옮기기\n옮겨 둘게요." if "금요일로 옮겨" in last else "보통 답")
 if "--include-partial-messages" in a:
     out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}}})
@@ -91,6 +92,10 @@ def call(path, body=None, headers=None):
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
+
+
+def linked(a):   # 바깥 연결의 도구를 열고 켰는가 (보통 대화는 인터넷 찾기만 열려 있다)
+    return "--allowedTools" in a and "mcp__" in a[a.index("--allowedTools") + 1]
 
 
 def argv_lines():
@@ -333,7 +338,7 @@ try:
     rid = r["talk"]["reply_id"]
     t = wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))
     check("캘린더 물음에 대화로 바로 답한다", t and "회의 회의" in t["text"] and not call("/state")[1]["jobs"])
-    used = next(a for a in argv_lines() if "--allowedTools" in a)
+    used = next(a for a in argv_lines() if linked(a))
     allowed = used[used.index("--allowedTools") + 1].split(",")
     check("읽기 도구만 열어 준다", g + "list_events" in allowed and g + "create_event" not in allowed and g + "delete_event" not in allowed
           and not any("Drive" in x or "blender" in x for x in allowed))
@@ -351,14 +356,14 @@ try:
     check("드라이브 찾기는 인터넷 찾기나 일 목록이 아니라 대화로", not r.get("find") and not r.get("parts") and r.get("talk"))
     rid = r["talk"]["reply_id"]
     wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))
-    used = next((a for a in argv_lines() if "--allowedTools" in a), None)
+    used = next((a for a in argv_lines() if linked(a)), None)
     check("드라이브 보기 도구만 열어 준다", used and all("Google_Drive" in x for x in used[used.index("--allowedTools") + 1].split(","))
           and "mcp__claude_ai_Google_Drive__share_file" not in used[used.index("--allowedTools") + 1])
     open(ARGS, "w").close()
     r = call("/capture", {"text": "오늘 날씨 어때?", "from": "hub"})[1]
     rid = r["talk"]["reply_id"]
     t = wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))
-    check("보통 물음에는 연결 도구를 열지 않는다", t and t["text"] == "보통 답" and not any("--allowedTools" in a for a in argv_lines()))
+    check("보통 물음에는 연결 도구를 열지 않는다", t and t["text"] == "보통 답" and not any(linked(a) for a in argv_lines()))
     open(ARGS, "w").close()
     open(ARGS + ".said", "w").close()
     r = call("/capture", {"text": "메일 초안 써 줘", "from": "hub"})[1]
@@ -404,13 +409,13 @@ try:
     aid, st1 = ask("mcp__claude_ai_Gmail__forward", {"to": ["kim@school.kr"], "subject": "회의 자료"})
     c = card(aid)
     check("맡기기에서도 메일 보내기는 묻는다", st1 == "pending" and c and c["cat"] == "send" and not c.get("remember") and not c.get("can_always"))
-    check("카드에 누구에게 무엇을 보내는지 보인다", c["title"] == "다른 사람에게 보내도 될까요" and "kim@school.kr" in c["what"] and "회의 자료" in c["what"])
+    check("카드에 누구에게 무엇을 보내는지 보인다", c["title"] == "메일을 보내도 될까요?" and "kim@school.kr" in c["what"] and "회의 자료" in c["what"])
     call("/ask/%d" % aid, {"allow": True, "remember": True})
     aid2, st2 = ask("mcp__claude_ai_Gmail__forward", {"to": ["kim@school.kr"], "subject": "회의 자료"})
     check("허락해도 기억하지 않고 다음에 또 묻는다", st2 == "pending")
     call("/ask/%d" % aid2, {"allow": False, "remember": False})
     aid, st1 = ask(g + "create_event", {"summary": "치과", "attendees": [{"email": "a@b.c"}]})
-    check("다른 사람을 초대하는 일정도 묻는다", st1 == "pending" and card(aid)["title"] == "다른 사람에게 보내도 될까요")
+    check("다른 사람을 초대하는 일정도 묻는다", st1 == "pending" and card(aid)["title"] == "초대를 보내도 될까요?")
     call("/ask/%d" % aid, {"allow": False, "remember": False})
     aid, st1 = ask(g + "delete_event", {"event_id": "x"})
     check("일정 지우기는 지우기 설정(금지)을 따른다", st1 == "denied")
@@ -428,7 +433,7 @@ try:
     rid = r["talk"]["reply_id"]
     t = wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))
     check("꺼 둔 연결은 열지 않고, 꺼 두었다고 알리게 한다", t and "꺼 두셨어요" in open(ARGS + ".said", encoding="utf-8").read()
-          and not any("--allowedTools" in a for a in argv_lines()))
+          and not any(linked(a) for a in argv_lines()))
     call("/connectors", {"off": []})
     check("클라우드 소식이 없으면 state 에 없다", "cloud" not in call("/state")[1])
     code, r = call("/agent/sessions", {"agent": "cloud", "every": 10800, "items": [

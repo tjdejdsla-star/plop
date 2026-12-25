@@ -224,7 +224,7 @@ assert not buttons(jid)
 for agent in ("Mozilla/5.0", "HubMac/755", "plop/755", "Hub/755"):
     public = client_state(agent)
     assert public["id"] == jid and public["execution"]["approved"]
-    assert public["report"]["execution"]["label"] == "실행 실패"
+    assert public["report"]["execution"]["label"] == "끝내지 못했어요"
     assert not any(a["id"] == "ship" for a in public["next"])
 with patch.object(server.config, "get", return_value=dict(server.config.get(), next_actions={"off": True})):
     public = client_state("Mozilla/5.0")

@@ -219,6 +219,37 @@ def _check_blocked(store, jid, jobs, af):
     return False
 
 
+def _ask_call(a, allow, **more):
+    return {"path": "/ask/%d" % a["id"], "body": dict(more, allow=allow)}
+
+
+def ask_need(a, m):
+    """허락 카드 하나(asks 한 줄) → 내 차례 카드."""
+    return {"kind": "ask", "text": plain(m.get("say") or a["title"], 80), "note": plain(a["why"], 120) or None,
+            "acts": [{"id": "allow", "label": str(m.get("yes_label") or "허용")[:12], "call": _ask_call(a, True)},
+                     {"id": "deny", "label": str(m.get("no_label") or "거절")[:12], "call": _ask_call(a, False)}],
+            "ref": "ask:%d" % a["id"], "step": "확인하기"}
+
+
+def ship_need(a, m):
+    """올리기 카드 하나 → 내 차례 카드."""
+    import shipgate
+    what = plain((m.get("does") or [""])[0] or a["what"], 60)
+    text = "올릴까요? " + what if what else "올릴까요?"
+    return {"kind": "ship", "text": text, "sub": text, "note": plain(a["why"], 120) or None,
+            "acts": [{"id": "ship", "label": shipgate.where(what, a["what"]), "call": _ask_call(a, True)},
+                     {"id": "later", "label": "나중에", "call": _ask_call(a, False)}],
+            "ref": "ask:%d" % a["id"], "step": "올리기"}
+
+
+CLOSED = "need_closed"   # X 로 닫은 카드: {ref: 닫은 때}. 그 뒤에 다시 생긴 일이면(since) 새 카드로 뜬다
+
+
+def closed(store, ref, since=0):
+    at = (store.get(CLOSED) or {}).get(ref)
+    return at is not None and float(at) >= float(since or 0)
+
+
 def _need(store, jobs, fam):
     if not jobs:
         return None
@@ -246,79 +277,50 @@ def _need(store, jobs, fam):
             continue   # choice-1210 고르는 카드는 choice.py 가 따로(일이 끝나도 남음)
         if status.get(a["job_id"], "running") in ("done", "canceled") and not a["blocking"]:
             continue
-        acts = [{"id": "allow", "label": str(m.get("yes_label") or "허용")[:12], "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
-                {"id": "deny", "label": str(m.get("no_label") or "거절")[:12], "call": {"path": "/ask/%d" % a["id"], "body": {"allow": False}}}]   # brief-523 시작 전 카드는 시작·그래도 지금 / 메모에 두기
-        if a["mac"]:
-            acts = []   # Mac 앞에서 직접 하는 일
-        return {"kind": "ask", "text": plain(m.get("say") or a["title"], 80), "note": plain(a["why"], 120) or None,
-                "acts": acts, "ref": "ask:%d" % a["id"], "step": "확인하기"}
+        return ask_need(a, m)
     with oops.quiet():
         import drafts
         for j in reversed(jobs):
             rec = page.drafts.get(j["id"]) if page else drafts.record(store, j["id"])
-            if rec and rec.get("state") == "open" and rec.get("items"):
+            if rec and rec.get("state") == "open" and rec.get("items") and not closed(store, "job:%d" % j["id"], rec.get("at")):
                 return {"kind": "pick", "text": "시안 %d개 가운데 하나를 골라 주세요" % len(rec["items"]), "acts": [],
                         "open": "drafts", "ref": "job:%d" % j["id"], "step": "시안 고르기"}
     if ship:
         a, m = ship
-        what = plain((m.get("does") or [""])[0] or a["what"], 60)
-        text = "올릴까요? " + what if what else "올릴까요?"
-        need = {"kind": "ship", "text": text, "sub": text, "note": plain(a["why"], 120) or None,
-                "acts": [{"id": "ship", "label": shipgate.where(what, a["what"]), "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
-                         {"id": "later", "label": "나중에", "call": {"path": "/ask/%d" % a["id"], "body": {"allow": False}}}],
-                "ref": "ask:%d" % a["id"], "step": "올리기"}
+        need = ship_need(a, m)
         pairs = [s for s in job_show(store, a["job_id"])[0] if m.get("fix") or s.get("kind") == "pair" or s.get("clip")]
         if pairs:
             need["show"] = pairs
         return need
-    if page:
-        tasks = page.tasks
-        jids = page.refs[tid]
-        af = page.receipts
-    else:   # 확인 카드 한 장만 직접 만드는 확장도 지원한다.
-        refs = store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=("
-                       "SELECT thread FROM thread_items WHERE kind='job' AND ref=?)", (jobs[0]["id"],))
-        jids = [r["ref"] for r in refs] or list(status)
-        tasks = thread_read.open_tasks(store, jids)
-        af = appfix_all(store)
-    newest_run = max([max(float(j.get("created") or 0), float(j.get("started") or 0)) for j in jobs] or [0])
-    newest_fin = max([float(j.get("finished") or 0) for j in jobs] or [0])
-    for r in thread_read.ordered(tasks, jids, reverse=True):   # 거둔 일이 남긴 확인 부탁도
-        if mine_kind(r) != "check":
-            continue
-        with oops.quiet():
-            import drafts
-            if r["title"] == drafts.PICK_TITLE:
-                continue   # 시안 고르기는 위에서(기록이 닫혔으면 남은 할 일일 뿐)
-        check_at = float(r["created"] or 0)
-        if newest_run > check_at + 1 or newest_fin > check_at + 2:
-            continue   # 이 부탁 뒤에 새 일을 맡겼거나 같은 일을 다시 돌렸다: 이전 확인 부탁은 지나간 것
-        if status.get(r["job_id"]) == "failed":
-            continue
-        if _check_blocked(store, r["job_id"], jobs, af):
-            continue
-        need = check_need(r)
-        if need:
-            return need
+    import jobctl
+    for j in reversed(jobs):
+        got = jobctl.need(j)
+        if got and not closed(store, got["ref"], jobctl.of(j)["at"]):
+            return got
     last = jobs[-1]
+    if any(j["status"] in ACTIVE for j in jobs):
+        return None
     import execution
-    outcome = execution.current(store, last)
-    if outcome and not any(j["status"] in ACTIVE for j in jobs):
+    outcome = None if closed(store, "job:%d" % last["id"], last.get("finished")) else execution.current(store, last)
+    if outcome:
         if outcome["state"] in ("waiting", "retrying") and not outcome.get("can_retry"):
             return None
         acts = []
-        if outcome.get("can_retry") and outcome["state"] != "retrying":
-            acts = [{"id": "retry", "label": "다시 시도", "call": {
+        if (outcome.get("can_retry") or outcome.get("again")) and outcome["state"] != "retrying":
+            acts = [{"id": "retry", "label": "다시 하기" if outcome.get("again") else "다시 시도", "call": {
                 "path": "/jobs/%d/%s" % (last["id"], "followup" if last["status"] == "done" else "retry"),
                 "body": {"text": execution.RETRY} if last["status"] == "done" else {}}}]
         if outcome["state"] == "retrying":
             return None
         return {"kind": "stuck", "text": execution.LABELS[outcome["state"]], "note": outcome["reason"],
                 "acts": acts, "ref": "job:%d" % last["id"], "step": execution.LABELS[outcome["state"]]}
-    if last["status"] == "failed" and not any(j["status"] in ACTIVE for j in jobs):
+    if last["status"] == "failed" and not closed(store, "job:%d" % last["id"], last.get("finished")):
         return {"kind": "stuck", "text": plain(last.get("error"), 80) or "멈췄어요. 다시 해 볼까요?",
                 "acts": [{"id": "retry", "label": "다시 하기", "call": {"path": "/jobs/%d/retry" % last["id"], "body": {}}}],
                 "ref": "job:%d" % last["id"], "step": "다시 하기"}
+    with oops.quiet():
+        import turncard
+        return turncard.leftover(store, jobs, fam)   # 원본에 못 들어간 일, 답이 없어 건너뛴 일
     return None
 
 
@@ -376,6 +378,45 @@ def make_where(place, how):
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
     return config.part("flow")
+
+
+def look(store, jobs):
+    """끝난 일이 남긴 "괜찮은지 봐 주세요" 한 장. 답이 없어도 일은 끝났으므로 내 차례(노란 점)로 올리지 않고 새 결과(검은 점)에 한 줄로 둔다."""
+    if not jobs:
+        return None
+    page = thread_read.current(store)
+    tid = page.owner.get(jobs[0]["id"]) if page else None
+    status = {j["id"]: j["status"] for j in jobs}
+    if tid is not None:
+        tasks = page.tasks
+        jids = page.refs[tid]
+        af = page.receipts
+    else:   # 확인 카드 한 장만 직접 만드는 확장도 지원한다.
+        refs = store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=("
+                       "SELECT thread FROM thread_items WHERE kind='job' AND ref=?)", (jobs[0]["id"],))
+        jids = [r["ref"] for r in refs] or list(status)
+        tasks = thread_read.open_tasks(store, jids)
+        af = appfix_all(store)
+    newest_run = max([max(float(j.get("created") or 0), float(j.get("started") or 0)) for j in jobs] or [0])
+    newest_fin = max([float(j.get("finished") or 0) for j in jobs] or [0])
+    for r in thread_read.ordered(tasks, jids, reverse=True):   # 거둔 일이 남긴 확인 부탁도
+        if mine_kind(r) != "check":
+            continue
+        with oops.quiet():
+            import drafts
+            if r["title"] == drafts.PICK_TITLE:
+                continue   # 시안 고르기는 위에서(기록이 닫혔으면 남은 할 일일 뿐)
+        check_at = float(r["created"] or 0)
+        if newest_run > check_at + 1 or newest_fin > check_at + 2:
+            continue   # 이 부탁 뒤에 새 일을 맡겼거나 같은 일을 다시 돌렸다: 이전 확인 부탁은 지나간 것
+        if status.get(r["job_id"]) == "failed":
+            continue
+        if _check_blocked(store, r["job_id"], jobs, af):
+            continue
+        need = check_need(r)
+        if need:
+            return need
+    return None
 
 
 def check_need(r):
@@ -560,12 +601,15 @@ def sofar_rewrite(store, tid, ask):
 
 
 def _result_line(store, j):
-    try:
+    said = j.get("summary") or ""
+    with oops.quiet():
+        import cardrole
         import dispatch
-        rep = dispatch._report(j)
-    except Exception:
-        rep = {}
-    return plain(rep.get("head") or j.get("summary") or "", 90)
+        said = cardrole.said(dispatch._report(j).get("head") or said)
+    if not said and j["status"] == "failed":
+        import onecard
+        said = onecard.stopped(store, j)
+    return plain(said, 90)
 
 
 def _steps(jobs, need, appfix_wait, store=None):
@@ -633,7 +677,12 @@ def _phase(store, t, page):
             nw, _ = dispatch.thread_now(store, tid)
         except Exception:
             nw = ""
-        return {"phase": "run", "now": plain(nw, 60), "need": None, "steps": steps}
+        out = {"phase": "run", "now": plain(nw, 60), "need": None, "steps": steps}
+        with oops.quiet():
+            first = next((j for j in reversed(jobs) if dispatch.early_of(j)), None)
+            if first:   # 결과가 먼저 나와 있고 마지막으로 확인하는 중
+                out["early"] = {"state": dispatch.early_of(first), "job": first["id"], "result": _result_line(store, first)}
+        return out
     # App integration is a hand-off after execution, not an active worker.
     if wait:
         record = af[str(wait[-1])]
@@ -664,22 +713,45 @@ def _phase(store, t, page):
     return {"phase": "done", "now": "", "need": None, "steps": steps, "result": res, "result_job": last["id"]}
 
 
+def turn(store, t):
+    """phase 의 카드에 새 칸(쉬운 말·접은 명령·이번만·남은 때·닫기)을 얹은 것. 화면으로 나가는 두 곳(decorate, 받은 편지함)이 쓴다."""
+    p = phase(store, t)
+    if p.get("need"):
+        with oops.quiet():
+            import turncard
+            p = dict(p, need=turncard.dress(store, p["need"], t["id"]))
+            p["now"] = p["need"]["text"]
+    return p
+
+
 def decorate(store, t, d):
     """dispatch.thread_public 끝에서 부른다. 옛 칸은 그대로 두고 더한다."""
     try:
-        p = phase(store, t)
+        p = turn(store, t)
     except Exception as e:
         sys.stderr.write("[plop] flow phase: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return d
     d["phase"] = p["phase"]
+    if p["phase"] == "run":
+        with oops.quiet():
+            import jobctl
+            if jobctl.resting(store, (s["job"] for s in p["steps"] if s.get("s") in ("r", "w"))):
+                d["phase"] = "paused"   # 사람이 멈춘 일뿐인 스레드. 안에서는 그대로 하는 중이라 알림과 정리는 달라지지 않는다
+    if p.get("early"):
+        d["early"] = p["early"]
     d["need"] = p["need"]
     d["steps"] = p["steps"]
-    d["sub"] = p["now"] if p["phase"] != "done" else ""    # 줄 행의 밑글 한 줄(me: need.sub · run: now · new: 결과 한 줄)
+    d["sub"] = p["now"] if p["phase"] != "done" else p.get("result") or ""    # 줄 행의 밑글 한 줄(me: need.sub · run: now · new·done: 결과 한 줄)
     if p.get("pending_app"):
         d["pending_app"] = True
         d["sub"] = p["now"]
     if p["phase"] == "me" and p["need"].get("sub"):
         d["sub"] = p["need"]["sub"]
+    with oops.quiet():
+        import prmore
+        pr = prmore.by_thread(store).get(t["id"])
+        if pr:
+            d["pr"] = pr
     d["title_by"] = (t.get("title_by") if isinstance(t, dict) else None) or "auto"
     try:   # 3판: 줄 맨 끝 맺음 카드
         page = thread_read.current(store)
@@ -742,6 +814,9 @@ def _candidates(store):
     for k, v in appfix_all(store).items():
         if (v or {}).get("state") == "in" and now - float(v.get("in_at") or 0) < NEW_DAYS * 86400:
             jobs.append(int(k))
+    with oops.quiet():
+        import turncard
+        jobs.extend(turncard.candidates(store))
     if jobs:
         ids.update(q("SELECT DISTINCT thread FROM thread_items WHERE kind='job' AND ref IN (%s)" % ",".join("?" * len(jobs)), tuple(jobs)))
     if not ids:
@@ -791,7 +866,7 @@ def _inbox_rows(store, rows, full):
             d = dispatch.thread_public(store, t)
             ph = d.get("phase")
         else:
-            p = phase(store, t)
+            p = turn(store, t)
             ph, d = p["phase"], {"id": t["id"], "title": plain(t.get("title"), 40), "project": t.get("project"), "phase": p["phase"],
                                   "sub": p["now"], "need": p["need"], "updated": t.get("updated")}
         if ph == "me" and t["id"] in snooze:
@@ -810,7 +885,7 @@ def _inbox_rows(store, rows, full):
     msgs = store.msg_list(n=400)   # 내 차례와 소식이 함께 본다(보기만 한다)
     with oops.quiet():   # notif-1217: 줄 밖의 내 차례(묻는 글·확인 카드)도 숫자에 든다
         loose = me_more(store, me, msgs)
-    out = {"count": me_count(me, loose), "me": me, "new": new}
+    out = {"count": me_count(me, loose), "new_count": len(new), "me": me, "new": new}
     if later:
         out["later"] = later
     if full:
@@ -1563,7 +1638,7 @@ def step_pos(steps):
 
 def _human_ask(a):
     note = str(a.get("note") or "")
-    if a["status"] not in ("allowed", "denied") or "자동" in note or "안전선" in note:
+    if a["status"] not in ("allowed", "denied") or "자동" in note or "안전선" in note or note == "바꿀 점을 말해서 시작":
         return False
     return float(a.get("decided") or 0) - float(a.get("created") or 0) >= 1.5
 
@@ -1619,7 +1694,8 @@ def flow_items(store, tid, items):
                 pick = shipgate.please(shipgate.where(q, a["what"])) if yes else "나중에 할게요"
                 txt = "%s · %s" % (q or "올리기", "올렸어요" if yes else "나중에")
             else:
-                q = plain(m.get("say") or a["title"], 28)
+                import brief
+                q = plain(brief.asking(a["frm"])[0] if a["kind"] == brief.KIND else m.get("say") or a["title"], 28)
                 pick = (m.get("yes_label") or "해도 돼요") if yes else (m.get("no_label") or "하지 마세요")
                 txt = "%s · %s" % (q, pick)
             add.append({"kind": "answer", "t": txt, "q": q, "pick": pick, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})

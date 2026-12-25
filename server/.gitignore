@@ -35,6 +35,7 @@ __pycache__/
 bundle/plugins/
 vendor/
 node_modules/
+tools/places/.bin/
 
 # 단축어 만들기가 쓰는 열쇠 든 파일 (tunnel/make-shortcut.py)
 docs/.unsigned.shortcut

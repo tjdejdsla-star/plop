@@ -27,6 +27,7 @@ import thread_read
 import timeline_read
 import once
 import oops  # c1-1210
+import route
 import codex_display
 import json, os, re, sys, threading, time
 import config, config as _cfg
@@ -465,6 +466,19 @@ def thread_context(store, tid, exclude_reply=None, exclude_me=None, limit=8, gui
     return "\n".join(lines)
 
 
+def amended(store, old, new):
+    """뒤 일(new)을 앞 일(old)에 합쳤을 때: 같은 스레드에서 한 말에 이미 답했으면 그 답이 앞 일을 가리키게 한다.
+    하던 일의 진행 줄이 그 말 아래로 온다(talkreply.place_steps). 그렇게 했으면 True."""
+    tid = mapped(store, "job", int(old))
+    for r in store.q("SELECT t.id, t.extra FROM talk t JOIN thread_items i ON i.kind='talk' AND i.ref=t.id "
+                     "WHERE i.thread=? AND t.role!='me' AND t.extra LIKE '%\"then\"%' ORDER BY t.id DESC LIMIT 5", (tid,)) if tid else ():
+        extra = timeline_read.extra_fields(r["extra"])
+        if int(new) in timeline_read.job_refs(extra, ("then",)):
+            store.x("UPDATE talk SET extra=? WHERE id=?", (json.dumps(dict(extra, then={"jobs": []}, amends=int(old)), ensure_ascii=False), r["id"]))
+            return True
+    return False
+
+
 def touch_job_thread(store, jid):
     """plopfix-312: 일이 다시 돌거나 이어질 때 소속 줄의 updated 를 즉시 끌어올려 서랍·목록과 어긋나지 않게 한다."""
     tid = mapped(store, "job", int(jid))
@@ -528,7 +542,8 @@ def thread_state(store, tid):
     if waiting:
         return STATE_ME
     s = j["status"]
-    if s == "running":   # latest는 진행 중인 일을 먼저 고른다
+    import jobctl
+    if s == "running" or (s == "queued" and jobctl.resting(store, [j["id"]])):   # latest는 진행 중인 일을 먼저 고른다. 사람이 멈춘 일은 대기로 적혀 있어도 이 글이다(옛 앱은 다른 글이면 내 차례로 묶는다). 멈춤은 phase 가 말한다
         return "하는 중"
     if s in ("planning", "queued"):
         return "기다림"
@@ -557,9 +572,9 @@ def _active_job(store, tid, statuses=("running", "planning", "queued")):
 
 def _job_now(store, j):
     """state.jobs[].now 와 같은 글(store.job_public 이 dispatch.job_process(j, n=1) 마지막 줄을 씀)."""
-    p = job_process(j, n=1)
+    p = now_line(j)
     if p:
-        return p[-1]
+        return p
     if j.get("kind") == "project":   # 미션을 거느린 일: 하는 중인 미션의 과정
         page = thread_read.current(store)
         if page and page.by_id.get(j["id"]) is j:
@@ -567,9 +582,9 @@ def _job_now(store, j):
         else:
             rows = store.q("SELECT * FROM jobs WHERE parent=? AND status='running' ORDER BY id DESC LIMIT 3", (j["id"],))
         for c in rows:
-            p = job_process(dict(c), n=1)
+            p = now_line(dict(c))
             if p:
-                return p[-1]
+                return p
     return ""
 
 
@@ -595,20 +610,19 @@ def thread_now(store, tid, state=None):
         return NOW_ANSWER, None
     if state == "하는 중":
         j = _active_job(store, tid, ("running",))
-        if not j:
-            return "", None
-        now, ai = _job_now(store, j), _step_ai(store, j)
-        if ai == "codex":
-            pick = codex_display.display_pick(j)
-            now = codex_display.progress(pick.get("model_label") or "모델 미확인", now)
-        return now, ai
-    if state == "기다림":
+        if j:
+            now, ai = _job_now(store, j), _step_ai(store, j)
+            if ai == "codex":
+                pick = codex_display.display_pick(j)
+                now = codex_display.progress(pick.get("model_label") or "모델 미확인", now)
+            return now, ai
+    if state in ("하는 중", "기다림"):   # 사람이 멈춘 일은 줄에 선 채 하는 중으로 적힌다
         j = _active_job(store, tid, ("planning", "queued"))
         if not j:
             return "", None
         if j["status"] == "planning":
             return (job_process(j, n=1) or [NOW_PLANNING])[-1], None
-        return NOW_QUEUED, None
+        return now_line(j), None
     return "", None
 
 
@@ -936,6 +950,40 @@ def move(store, tid, project):
     return {"ok": True, "id": t["id"], "project": to}
 
 
+def move_talk(store, ref, to=None):
+    """말 하나와 그 답, 거기서 나온 일을 다른 스레드로 옮긴다(to 가 없으면 새 스레드). 번호는 내 말이나 그 답의 것."""
+    rows, mine, last = [], {}, None
+    for r in store.q("SELECT id, at, role, text, done, extra FROM talk WHERE id>? AND id<? ORDER BY id", (int(ref) - 400, int(ref) + 400)):
+        r = dict(r, extra=timeline_read.extra_fields(r["extra"]))
+        last = r["id"] if r["role"] == "me" else last
+        mine[r["id"]] = r["id"] if r["role"] == "me" else r["extra"].get("reply_to") or last      # 일 접수 답에는 reply_to 가 없다
+        rows.append(r)
+    said = [r for r in rows if mine[r["id"]] == mine.get(int(ref))]
+    me = said[0] if said and said[0]["role"] == "me" else None
+    if not me:
+        raise KeyError(ref)
+    if not all(r["done"] for r in said):
+        raise ValueError("답이 끝나면 옮길 수 있어요.")
+    src = thread(store, mapped(store, "talk", me["id"]) or 0)
+    if to is None:
+        to = new_thread(store, _ask_text(me["text"]), src and src["project"])
+    elif (thread(store, to) or {}).get("state") in (None, "hidden"):
+        raise KeyError(to)
+    elif src and src["id"] == to:
+        raise ValueError("이미 그 스레드에 있어요.")
+    # 앞서 맡긴 일에 이어 시킨 말이면 그 일은 제 스레드에 둔다
+    jobs = [j for j in dict.fromkeys(j for r in said for j in timeline_read.job_refs(r["extra"], ("trace", "moved", "then")))
+            if (store.job(j) or {}).get("created", 0) >= me["at"] - 5]
+    for kind, refs in (("talk", [r["id"] for r in said]), ("job", jobs)):
+        for i in refs:
+            attach(store, kind, i, to)
+    if src:     # 다 옮겨 빈 스레드는 남기지 않는다(고정했거나 적어 둔 것이 있으면 둔다)
+        store.x("DELETE FROM threads WHERE id=? AND pinned IS NULL AND IFNULL(memo,'')='' "
+                "AND NOT EXISTS (SELECT 1 FROM thread_items WHERE thread=threads.id)", (src["id"],))
+    store.changed()
+    return {"ok": True, "thread": to, "from": src and src["id"], "moved": [r["id"] for r in said], "jobs": jobs}
+
+
 def rename_project(store, old, new):
     """projectname.rename 과 함께: 카드와 줄의 이름도 옮긴다(같은 이름이 있으면 합침)."""
     old, new = clean_name(old), clean_name(new)
@@ -979,19 +1027,9 @@ def model_label(engine, model=""):
     return {"claude": "Claude", "gemini": "Gemini", "codex": "Codex", "local": "내 Mac AI"}.get(f, "")
 
 
-EFFORT_LABELS = {"low": "낮음", "medium": "보통", "high": "높음", "xhigh": "아주 높음", "max": "최대"}
-
-
 def _effort_label(effort="", model=""):
-    e = str(effort or "").strip().lower()
-    if e in EFFORT_LABELS:
-        return EFFORT_LABELS[e]
-    m = str(model or "").strip().lower()
-    if "-" in m:
-        tail = m.rsplit("-", 1)[-1]
-        if tail in EFFORT_LABELS:
-            return EFFORT_LABELS[tail]
-    return ""
+    labels = route.EFFORT_LABEL
+    return labels.get(str(effort or "").strip().lower()) or labels.get(str(model or "").strip().lower().rpartition("-")[2], "")
 
 
 def job_model_meta(j):
@@ -1078,7 +1116,7 @@ def job_plan_steps(store, j, only_active_round=True):
 
 
 STEP = {"plan": "알아듣기", "work": "하기", "followup": "이어서 하기", "review": "검토", "gate": "보고 다듬기",
-        "watch": "영상 보기", "quick": "답하기", "talk": "답하기", "mission": "나눠 하기"}
+        "watch": "영상 보기", "quick": "답하기", "talk": "답하기", "mission": "나눠 하기", "verify": "직접 확인", "criteria": "끝의 기준 정하기"}
 
 
 def job_steps(store, j, rows=None):
@@ -1163,16 +1201,25 @@ def _thread_card(store, t, page):
     return d
 
 
+_BRIEF = re.compile(r"\n\n(?:아래 구분선 안은 바깥에서 들어온 글이에요|\[첨부\]|\[지금 대화 중인 줄|\[갈라 나온 줄의 맥락|\[터미널 (?:Claude|Codex) 에서 하던 대화)")
+
+
+def _own(raw):
+    """사람이 한 말만. 뒤에 붙인, 일하는 AI 에게만 주는 글은 뗀다."""
+    return _BRIEF.split(str(raw or ""), maxsplit=1)[0]
+
+
 def _ask_text(raw):
     """plopcheck-1201: 일을 맡긴 사람의 말. 첨부·붙임·참고 자료·프로젝트 표시는 뗀다.
     sig2-1210 바깥 신호 일은 일 AI 에게만 주는 감싼 지시문·바깥 글을 떼고 첫 줄(무슨 일인지)만."""
-    s = str(raw or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0].split("\n\n[붙임")[0]
+    s = _own(raw).split("\n\n[붙임")[0]
     s = re.sub(r"\s*\(참고 자료:.*$", "", s, flags=re.S)
     return _TAG.sub("", s.rstrip()).strip()[:400]
 
 
 # plopcheck-1201 2차: 일 기록(notes)에서 "과정" 뽑기. 허락 중계가 남긴 "자동 허용: <무엇을 하려고> · <명령>" 의 앞부분이 곧 단계.
-_NOTE_NOISE = re.compile(r"연결해 둔 도구|를 쓰려고 해요 \(|^서버가 다시 켜져서|^plop 이 다시 켜졌지만|^못 한 것|^결과를 놓고|^뒤에 들어온 일|^올리기를")
+_NOTE_NOISE = re.compile(r"연결해 둔 도구|를 쓰려고 해요 \(|^서버가 다시 켜져서|^plop 이 다시 켜졌지만|^못 한 것|^결과를 놓고|^뒤에 들어온 일|^올리기를"
+                         r"|넘김 파일을 (?:남겼|받아|보고)|다음 AI 로 넘겨서|하던 대화를 그대로 이어|바통 한 장만|^(?:고르기|고름|확인) '")   # 일 기록에는 남는다
 _NOTE_HEAD = re.compile(r"^(?:자동 허용|기억한 허락|모두 맡기기|허용함|허용|허락받음|허락)\s*:\s*(?:안전선\s*:\s*)?")
 _NOTE_ROUND = ("결과를 놓고 한 대화에서 이어서 시켰어요", "뒤에 들어온 일", "올리기를 허락받아", "서버가 다시 켜져서 이 일을 처음부터")
 _OUTER_PATH = re.compile(r"(?:file://\S+|(?:/Users/|/Volumes/|/tmp/|/var/|/etc/|/opt/|/Library/|/Applications/|/System/|~/|\.\./|\./)[^\s\"'`<>()]+)")
@@ -1205,15 +1252,19 @@ def _ryeogo(t):
     return t[:-2] + "기"
 
 
-def job_process(j, n=20):
-    notes = j.get("notes")
-    if not isinstance(notes, list):   # store.job 은 이미 풀어 준다
+def _rows(j, key):
+    """notes·plan 을 목록으로(store.job 은 이미 풀어 준다)."""
+    v = j.get(key)
+    if not isinstance(v, list):
         try:
-            notes = json.loads(notes or "[]")
+            v = json.loads(v or "[]")
         except (TypeError, ValueError):
-            notes = []
-    if not isinstance(notes, list):
-        return []
+            v = []
+    return v if isinstance(v, list) else []
+
+
+def job_process(j, n=20):
+    notes = _rows(j, "notes")
     start = 0
     for k, x in enumerate(notes):   # 이어서 시킨 일이면 그 뒤의 과정만 (앞 차례 과정은 앞 결과에 이미)
         if str((x or {}).get("t") or "").startswith(_NOTE_ROUND):
@@ -1245,6 +1296,35 @@ def _report(j):
     return r if isinstance(r, dict) else {}
 
 
+# 하는 중인데 결과가 먼저 나와 있는 일(worker._show_early): 결과는 보이고, 남은 것은 이 한 줄로 알린다
+EARLY_NOW = {"check": "다 했어요. 마지막으로 확인하고 있어요.", "fix": "확인하다 찾은 것을 고치고 있어요.", "wait": NOW_QUEUED}
+
+
+def early_of(j):
+    """"check"(결과가 나왔고 마지막으로 확인하는 중) · "fix"(확인하다 찾은 것을 고치는 중) · "wait"(결과는 나왔고 멈춰 있거나 차례를 기다림) · "" """
+    if j.get("status") not in ("running", "queued"):
+        return ""
+    v = _report(j).get("early")
+    return "" if not v else "wait" if j["status"] == "queued" else v if v in EARLY_NOW else ""
+
+
+def now_line(j):
+    """하는 중이거나 멈춰 있는 일의 지금 한 줄."""
+    import finish
+    import jobctl
+    e = early_of(j)
+    if j.get("status") == "queued":
+        return jobctl.why(j, 1) or NOW_QUEUED
+    if e:
+        return finish.now(j) or EARLY_NOW[e]
+    notes = _rows(j, "notes")
+    step = next((p for p in _rows(j, "plan") if isinstance(p, dict) and p.get("s") == "c"), None) if notes else None
+    if step and step.get("t") and float(step.get("started") or 0) > float((notes[-1] or {}).get("at") or 0):
+        return step["t"]   # 단계가 넘어간 뒤로 적힌 말이 없으면 지금 단계 이름이 가장 새 말이다
+    p = job_process(j, n=1)
+    return p[-1] if p else ""
+
+
 def job_item(store, j, receipts=None, runs=None):
     rep = _report(j)
     rec = app_receipts.current(receipts if receipts is not None else app_receipts.records(store), j)
@@ -1265,8 +1345,12 @@ def job_item(store, j, receipts=None, runs=None):
     proc = job_process(j)
     if proc:
         it["process"] = proc
-        if j["status"] in ("running", "planning"):
-            it["now"] = proc[-1]
+    if j["status"] in ("running", "planning"):
+        now = now_line(j)
+        if now:
+            it["now"] = now
+        if early_of(j):
+            it["early"] = early_of(j)
     ch = [{"before": str(c.get("before") or "")[:120], "after": str(c.get("after") or "")[:160]}
           for c in (rep.get("changes") or [])[:3] if isinstance(c, dict) and c.get("after")]
     if ch:
@@ -1285,7 +1369,7 @@ def _gone(j):
 
 
 def _talk_item(r, data):
-    txt = str(r["text"] or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0]   # sig2-1210 바깥 신호로 맡긴 말은 첫 줄만
+    txt = _own(r["text"])   # sig2-1210 바깥 신호로 맡긴 말은 첫 줄만
     txt = _TAG.sub("", txt.rstrip()).rstrip() or ("붙인 것을 보냈어요" if "\n\n[첨부]" in str(r["text"] or "") else txt)   # plopcheck-1201
     it = {"kind": "talk", "id": r["id"], "who": "me" if r["role"] == "me" else "plop", "text": txt, "at": r["at"], "done": bool(r["done"])}
     if r["role"] != "me" and r["failed"]:   # 일 799: 쓰다가 끊긴 답은 끝난 답과 다르게 보이게
@@ -1300,6 +1384,8 @@ def _talk_item(r, data):
         it["relocated"] = {"job": rel.get("job"), "thread": target,
                            "project": dest.get("project") or rel.get("project"), "title": dest.get("title")}
         it["to_thread"], it["to_project"] = target, it["relocated"]["project"]
+    if extra.get("amends"):
+        it["amends"] = extra["amends"]
     memo = extra.get("link_memo")
     if isinstance(memo, dict) and memo.get("id"):
         it["link_memo"] = memo
@@ -1307,6 +1393,7 @@ def _talk_item(r, data):
 
 
 def thread_items(store, tid):
+    import readable
     data = timeline_read.Timeline(store, tid)
     origin = int(tid)
     items, shown = [], set()
@@ -1331,7 +1418,7 @@ def thread_items(store, tid):
                     and (text := (previous["text"] or "").strip())
                     and any(text == ((data.jobs.get(job) or {}).get("raw") or "").strip() for job in foreign)):
                 items.pop()
-        before = len(items)
+        before, cards = len(items), []
         for jid in refs:
             if jid in foreign:
                 target = data.where[jid]
@@ -1345,7 +1432,13 @@ def thread_items(store, tid):
             if jid in shown or _gone(j):
                 continue
             shown.add(jid)
-            items.append(job_item(store, j, data.receipts, data.runs.get(jid, ())))
+            card = job_item(store, j, data.receipts, data.runs.get(jid, ()))
+            if jid in data.said:   # 맡긴 말이 바로 위에 있다
+                card["ask"] = ""
+            cards.append(card)
+        if talk and cards and row["id"] in data.asked and not readable.is_relay(row["text"]):
+            items.append(_talk_item(row, data))   # "~할게요" 한 줄은 그 일보다 먼저
+        items += cards
         if not talk:
             continue
         if "relocated" in data.extra.get(row["id"], {}):
@@ -1599,6 +1692,17 @@ def install(store, worker, routes, bad, loop=True):
         except KeyError:
             raise bad(404, "그런 줄이 없어요.")
 
+    def r_move_talk(h, qs, ref):
+        d = h.body() or {}
+        if not isinstance(d.get("thread"), int) and d.get("new") is not True:
+            raise bad(400, "옮길 스레드(thread)나 new 를 주세요.")
+        try:
+            return move_talk(store, int(ref), d.get("thread"))
+        except KeyError:
+            raise bad(404, "그 말이나 스레드를 찾지 못했어요.")
+        except ValueError as e:
+            raise bad(409, str(e))
+
     def r_rename(h, qs, tid):
         title = " ".join(str((h.body() or {}).get("title") or "").split())[:40]
         if not title or not thread(store, int(tid)):
@@ -1641,6 +1745,7 @@ def install(store, worker, routes, bad, loop=True):
     routes.append((r"/threads", "GET", r_list))
     routes.append((r"/threads/(\d+)", "GET", r_one))
     routes.append((r"/threads/(\d+)/move", "POST", r_move))
+    routes.append((r"/talk/(\d+)/move", "POST", r_move_talk))
     routes.append((r"/threads/(\d+)/rename", "POST", r_rename))
     routes.append((r"/projects", "POST", r_project_add))
     routes.append((r"/projects/cards", "GET", r_cards))

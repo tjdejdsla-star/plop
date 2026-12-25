@@ -1,4 +1,4 @@
-const PH={me:'mine',run:'run',new:'new',done:'end'};
+const PH={me:'mine',run:'run',paused:'run',new:'new',done:'end'};
 function tMap(t){ const ph=t.pending_app?'end':PH[t.phase]||(/^하는 중|기다림/.test(String(t.state||''))?'run':'end'); const need=t.need||null;
   return {id:+t.id,t:t.title||'이름 없는 일',s:ph,ai:aiK(t.now_ai||(t.ai||[])[0]),now:String(t.now||t.sub||'').trim(),when:String(t.state||'').replace(/^끝남\s*/,''),ask:need?String(need.text||''):'',need,raw:t,p:t.project||LOOSE}; }
 let PC=null, pcSig='', pcLists=[];
@@ -106,7 +106,7 @@ function pendingRows(){
   for(const r of src){
     if(!r||!(+r.id>0)||ids.has(+r.id)) continue;
     const ref=r.need?.ref, prior=byId.get(+r.id);
-    if(/^ask:[1-9]\d*$/.test(ref)){
+    if(/^ask:[1-9]\d*$/.test(ref)&&r.need.kind!=='missed'){   // 답 없이 지나간 물음(missed)은 열린 물음 목록에 없는 것이 맞다
       if(decisionReceipts.has(ref.slice(4))||refs.has(ref)||D.inbox?.pending&&!active.has(ref)) continue;
       refs.add(ref);
     }

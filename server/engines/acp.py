@@ -19,7 +19,7 @@ from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, shutil, signal, subprocess, threading, time
 
-from .base import Engine, Run, classify, empty_usage, settle
+from .base import Deadline, Engine, Run, classify, empty_usage, settle
 from .cli import find_bin, guard_orphans
 from .toolbox import Toolbox
 
@@ -87,6 +87,7 @@ class AcpRun(Run):
         self._next = 0
         self._nos = []          # 거절한 까닭들 (에이전트가 그 뒤로 말을 하면 비운다)
         self.box = Toolbox(req.cwd or os.getcwd(), "full" if req.tools == "full" else "read", req.plop_url, req.job_id)
+        self.box.here = None   # 명령은 에이전트가 고른 자리에서 돈다
 
     # ---- 보내기
     def _send(self, obj):
@@ -137,6 +138,10 @@ class AcpRun(Run):
             return self.box._read_ok(path)
         if self.req.tools != "full":
             return False, "읽기와 찾기만 할 수 있는 자리다."
+        if path and not cmd and getattr(self.req, "verify", False):   # 직접 돌려 보는 검토: 시험에 쓸 파일만 제 자리에
+            import jobsbox
+            ok = jobsbox._inside(path, self.req.sbx["roots"])
+            return ok, "" if ok else "검토하는 자리라 결과는 고치지 않는다. 시험에 쓸 파일은 %s 에 만든다." % self.req.sbx["cwd"]
         if kind in WRITE_KINDS:
             if not path:
                 v, why = self.box._ask("Write", {"file_path": title})
@@ -185,14 +190,7 @@ class AcpRun(Run):
         self.p = p
         err_tail = []
         threading.Thread(target=lambda: err_tail.extend(p.stderr.read().decode("utf-8", "replace")[-2000:].splitlines()), daemon=True).start()
-        timed = {"out": False}
-
-        def _timeout():
-            timed["out"] = True
-            self.kill()
-        killer = threading.Timer(req.timeout, _timeout)
-        killer.daemon = True
-        killer.start()
+        killer = Deadline(req, self.kill, started)
 
         text = req.prompt
         if req.system:
@@ -290,6 +288,9 @@ class AcpRun(Run):
                     step, wait_id = "new", new_session()
             elif step == "load":
                 quiet = False
+                if err and req.plain:           # 완주의 중간 차례는 지난 대화를 모르면 할 수 없다: 새로 시작하지 않고 알린다
+                    res = {"ok": False, "text": "session not found", "subtype": "session/load"}
+                    break
                 if err:                         # 지난 대화를 못 찾음: 새로 시작
                     step, wait_id = "new", new_session()
                 else:
@@ -354,7 +355,7 @@ class AcpRun(Run):
             res["fail"] = None
         else:
             res["ok"] = False
-            if timed["out"]:
+            if killer.out:
                 res["fail"] = "timeout"
             elif not res.get("fail"):
                 res["fail"] = classify(" ".join([res.get("text") or "", stderr]))

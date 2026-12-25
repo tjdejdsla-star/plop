@@ -6,7 +6,7 @@ const web=process.env.PLOP_WEB||__dirname+'/../web';
 const shots=fs.mkdtempSync(os.tmpdir()+'/plop-reconnect-');
 const threads=[7,42].map(id=>({id,project:'모임',title:id===7?'실험 기록':'자료 정리',phase:'done',updated:Date.now()/1000}));
 const items=threads.map(t=>({...t,rev:0,draft:'',model:'테스트',engine:'local',sub:'',pinned:false}));
-const job={id:9,kind:'job',status:'done',at:Date.now()/1000-300,ask:'기존 요청',title:'이전 결과',summary:'검토 완료'};
+const job={kind:'result',job:9,round:1,latest:true,at:Date.now()/1000-300,t:'이전 결과',head:'검토 완료',foot:'4분'};
 const state={webver:1,asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],inbox:{count:0,new:0,pending:[]}};
 const streams=new Set(), received=new Map(), posts=[], errors=[];
 let holdHome=null, memoPending=null, memoPosts=0;
@@ -34,7 +34,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/threads')return json({threads:threads.filter(t=>t.project===url.searchParams.get('project'))});
  if(path==='/threads/7'||path==='/threads/42'){
    const thread=threads.find(t=>path==='/threads/'+t.id);
-   const data={...thread,items:thread.id===7?[{...job,summary:reply}]:[]};
+   const data={...thread,cards:3,items:thread.id===7?[{...job,head:reply}]:[]};
    if(blockRead&&thread.id===7){blockRead=false;held=()=>json(data);return;}
    return json(data);
  }

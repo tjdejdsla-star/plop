@@ -31,6 +31,7 @@ import addons
 import plain
 import os
 import connectors
+import request_scope
 
 KEY = "addon_plans"
 KEEP_SEC = 14 * 86400
@@ -671,7 +672,7 @@ def wrap_capture(store, worker):
     inner = worker.capture
 
     def capture(text, src, mode="auto", want=None, att="", **kw):
-        if getattr(_T, "skip", False) or src in ("schedule", "signal") or att or kw.get("many") or mode == "task":
+        if getattr(_T, "skip", False) or src in ("schedule", "signal") or att or kw.get("many") or mode == "task" or request_scope.from_ai():
             return inner(text, src, mode, want, att=att, **kw)
         tid = getattr(_T, "thread", None)
         try:

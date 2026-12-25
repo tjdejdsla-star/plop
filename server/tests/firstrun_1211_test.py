@@ -188,7 +188,7 @@ import threading  # noqa: E402
 import types  # noqa: E402
 import worker  # noqa: E402
 jid = tdb.add_job(None, "소식 정리", "소식 정리", "작업실", [{"t": "하기"}], status="queued")
-fake = types.SimpleNamespace(store=tdb, lock=threading.Lock(), active={}, adopting={}, _choose_job=lambda j: ([], [], None))
+fake = types.SimpleNamespace(store=tdb, lock=threading.Lock(), active={}, adopting={}, _choose_job=lambda j: ([], [], None), _job_req=lambda j: {})
 for name in ("_no_ai", "_missing_text"):
     setattr(fake, name, types.MethodType(getattr(worker.Worker, name), fake))
 keep_get = worker.engines.get

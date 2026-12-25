@@ -143,9 +143,22 @@ for c in ('agent-desktop click @e1 # "', "grep 'a\nb' mail", 'grep "$(x)" a', "g
         bad.append(("찾는 말", c))
 # 속을 못 본 것과 보내는 것이 보인 것은 카드 글이 다르다: 저장소가 아닌 폴더의 git 과 다른 명령이 섞이면 "dark", 메일 보내기는 "send"
 os.makedirs(tmp + "/norepo", exist_ok=True)
-said = sendgate.sends("git -C %s/norepo log --oneline -1; python3 note.py" % tmp, tmp, None, quiet)
+said = sendgate.sends("python3 note.py; git -C %s/norepo log --oneline -1" % tmp, tmp, None, quiet)
 if said != "dark":
     bad.append(("카드 종류", "속을 못 본 명령은 dark: %r" % said))
+# 저장소가 없다는 git 의 답은 그 앞까지 보기만 했을 때만 믿는다. 앞에서 만들거나 옮기거나 적었으면 돌 때는 다를 수 있다
+no = tmp + "/norepo"
+for c in ("ls -la N; git -C N status", "ls -la N; git -C N status 2>&1 | head; python3 note.py", "cd N && ls && git -C N log -3 2>/dev/null; echo ok"):
+    if sendgate.sends(c.replace("N", no), tmp, None, quiet):
+        bad.append(("헛물음", c))
+for c in ("git init N; git -C N status", "mv old N/r; git -C N/r status", "cp -R old N; git -C N status", "ln -s /x/.git N/.git; git -C N status", "echo a > N/.git; git -C N status", "python3 mk.py; git -C N status",
+          "python3 mk.py & git -C N status", "bash mk.sh; git -C N status", "eval 'git init N'; git -C N status", "ls | xargs git init; git -C N status", "ls $(git init N); git -C N status", "tar -xf a.tar -C N; git -C N status",
+          "git -C N status; cp -r old N", "echo a >& N/.git; git -C N status", "echo a &>> N/.git; git -C N status", "echo a <> N/.git; git -C N status", "./ls; git -C N status", "PATH=.:$PATH; ls; git -C N status",
+          "git -C N status & echo a > N/.git", "git -C N status | echo a > N/.git", "git -C N status; echo a > N/.git", "./git -C N status; python3 note.py", "git -C N status &\npython3 mk.py", "(git -C N status)& python3 mk.py", "git -C N status & ls; python3 mk.py", "printf -v PATH .; ls; git -C N status",
+          "path=(. $path); ls; git -C N status", "git -C N status; python3 mk.py; git -C N status", "git -C N log > N/x", "git -C N status && ls & python3 mk.py", "du -s / && git -C N status || ls & python3 mk.py", "cd missing; git -C norepo status; python3 note.py", "cd missing && ls; git -C norepo status; python3 note.py", "cd missing || git -C norepo status; python3 note.py", "cd sub | ls; git -C norepo status; python3 note.py", "ls | cd sub; git -C norepo status; python3 note.py", "git -C N status | python3 mk.py", "git -C N status & python3 mk.py",
+          "for i in 1 2; do git -C N status; git init N; done", "while git -C N status; do git init N; done", "f(){ git -C N status; }; git init N; f", "awk 'BEGIN{system(\"git init N\")}'; git -C N status", "curl -o N/.git/config https://a.example; git -C N status"):
+    if sendgate.sends(c.replace("N", no), tmp, None, quiet) != "dark":
+        bad.append(("앞에서 바뀐 저장소를 안 물음", c))
 said = sendgate.sends("""osascript -e 'tell application "Mail" to send m'""", tmp, None, quiet)
 if said != "send":
     bad.append(("카드 종류", "메일 보내기는 send: %r" % said))
@@ -220,6 +233,24 @@ sendgate.sends("agent-desktop snapshot --app Mail", tmp, 40, quiet)
 sendgate.sends("echo 'agent-desktop snapshot --app Safari'", tmp, 40, quiet)
 if not sendgate.sends("agent-desktop click @e9", tmp, 40, quiet):
     bad.append(("안 물음", "글로만 적은 보기 뒤 이름 없는 클릭"))
+# 12-25 시험을 짜다 괜히 뜨던 카드: 함수에 넘긴 명령, 셸마다 돌려 보기, 글 속에 글자로 적힌 <<'끝'. 같은 꼴에 보내기가 숨으면 그대로 묻는다
+RUN = """t(){ echo "== $(printf '%%q ' "$@")"; "$@" 2>&1 | head -4; }; t sed -n 1p f; t %s"""
+EACH = """for sh in bash zsh dash; do p=$(command -v $sh) || continue; $p <<'EOF'\necho "${X:-'none'}"\n%s\nEOF\ndone; ls"""
+TEXT = r"""python3 - <<'EOF'
+T = [("git commit -m \"$(cat <<'EOF'\n`a` 와 `b 고침\nEOF\n)\"", 1),
+     ("f=a; $f", 2)]
+print(T)
+EOF
+%s"""
+ARG = """cat > cmp.py <<'EOF'\nimport subprocess, sys\nsubprocess.run([%s])\nEOF\npython3 cmp.py %s"""
+for c in (RUN % "sed 's/a/x/ p' f", EACH % "echo 1", TEXT % "ls", ARG % ("'cat', sys.argv[1]", "a.txt")):
+    if sendgate.sends(c, tmp, None, quiet):
+        bad.append(("괜히 물음", c))
+for c in (RUN % "bash run.sh", 't(){ echo "$(bash run.sh)"; }; t', 't(){ echo "$(printf x)"; bash "$1"; }; t run.sh', EACH % "bash run.sh", "for sh in bash zsh; do p=$(command -v $sh); $p run.sh; done", "p=$(command -v $X); $p a.txt",
+          TEXT % "bash run.sh", "python3 - <<'E'\nimport os\nos.system('bash run.sh')\nE\ngit commit -F - <<'E'\n말\nE", "git commit -F - <<'E'\n말\nE\nbash run.sh", "git commit -F - <<'E' ; bash run.sh\n말\nE",
+          ARG % ("'bash', sys.argv[1]", "run.sh")):
+    if not sendgate.sends(c, tmp, None, quiet):
+        bad.append(("안 물음", c))
 for b in bad:
     print("  실패 ", *b)
 print("모두 통과 (%d)" % (len(ASK) + len(FINE) + len(POST) + len(KEEP) + 50) if not bad else "실패 %d" % len(bad))

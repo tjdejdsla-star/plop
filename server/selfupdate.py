@@ -127,7 +127,7 @@ def check(store=None, force=False, fetch=None):
     if not repo or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         return status(store)
     last = (store.get("selfupdate:last") if store else None) or {}
-    if not force and time.time() - float(last.get("at") or 0) < DAY:
+    if not force and time.time() - float(last.get("at") or 0) < (3000 if last.get("error") else DAY):   # 못 봤으면 다음 시간에 다시
         return status(store)
     if fetch is None and os.environ.get("PLOP_UPDATE_NET") == "0":
         return status(store)

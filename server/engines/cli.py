@@ -5,7 +5,8 @@ from contextlib import suppress
 import oops  # c1-1210
 import json, os, shutil, signal, subprocess, threading, time
 
-from .base import Engine, Run, classify, empty_usage, settle, billing
+import config
+from .base import Deadline, Engine, Run, classify, empty_usage, settle, billing
 try:   # 12-03 plop 을 다시 켜도 돌던 AI 를 이어받기 (파일이 없으면 예전처럼 통로로만)
     import runlive
 except Exception:
@@ -139,14 +140,7 @@ class CliRun(Run):
         self.p = p
         err_tail = []
         threading.Thread(target=lambda: err_tail.extend(p.stderr.read().decode("utf-8", "replace")[-2000:].splitlines()), daemon=True).start()
-        timed = {"out": False}
-
-        def _timeout():
-            timed["out"] = True
-            self.kill()
-        killer = threading.Timer(self.req.timeout, _timeout)
-        killer.daemon = True
-        killer.start()
+        killer = Deadline(self.req, self.kill, started)
         with oops.quiet():
             p.stdin.write((self.stdin_text or "").encode("utf-8"))
             p.stdin.close()
@@ -175,7 +169,7 @@ class CliRun(Run):
         p.wait()
         killer.cancel()
         time.sleep(0.05)
-        for ev in self._finish(state, p.returncode, err_tail, started, timed["out"]):
+        for ev in self._finish(state, p.returncode, err_tail, started, killer.out):
             yield ev
 
     def _feed(self, line, state):
@@ -219,14 +213,7 @@ class CliRun(Run):
             yield {"t": "adopted", "pid": live.pid}
         self.live = live
         started = float(live.meta.get("started") or time.time())
-        timed = {"out": False}
-
-        def _timeout():
-            timed["out"] = True
-            self.kill()
-        killer = threading.Timer(max(1.0, self.req.timeout - (time.time() - started)), _timeout)
-        killer.daemon = True
-        killer.start()
+        killer = Deadline(self.req, self.kill, started)
         state = {"result": None, "text": "", "usage": empty_usage(), "plain": []}
         after = float(os.environ.get("PLOP_AFTER_RESULT") or 90)
         last = {"at": time.time()}
@@ -247,7 +234,7 @@ class CliRun(Run):
         live.sweep()
         err_tail = live.stderr_tail().splitlines()
         rc = live.returncode()
-        for ev in self._finish(state, rc if rc is not None else -9, err_tail, started, timed["out"]):
+        for ev in self._finish(state, rc if rc is not None else -9, err_tail, started, killer.out):
             yield ev
         live.consumed()
 
@@ -289,6 +276,18 @@ class CliRun(Run):
 class CliEngine(Engine):
     bins = ()
     env_var = None
+    home = ""   # 이 프로그램이 제 기록을 남기는 폴더. 적어 두면 통째로 가둘 수 있어(jobsbox.cage) 직접 돌려 보는 검토를 맡는다
+
+    @property
+    def isolated_verify(self):
+        import jobsbox
+        return bool(self.home) and jobsbox.can_cage()
+
+    def cage(self, req):
+        if not getattr(req, "sbx", None):
+            return []
+        import jobsbox
+        return jobsbox.cage(req.sbx["roots"], config.profile_dir(self.conf) or self.home)
 
     def __init__(self, name, conf):
         super().__init__(name, conf)

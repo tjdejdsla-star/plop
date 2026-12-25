@@ -85,9 +85,12 @@ CREATE TABLE IF NOT EXISTS tool_calls(
   ok INTEGER, result TEXT, started REAL, finished REAL, duration_ms INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS tool_calls_job ON tool_calls(job_id, id);
 CREATE INDEX IF NOT EXISTS tool_calls_started ON tool_calls(started);
+CREATE TABLE IF NOT EXISTS finish_log(job_id INTEGER, n INTEGER, at REAL, data TEXT, PRIMARY KEY(job_id, n));
 """
 
 _TRACE_SECRET_KEY = re.compile(r"(?i)(?:api[_-]?key|token|secret|password|passwd|authorization|cookie|private[_-]?key|credential|session[_-]?key)")
+_TRACE_NAMED = (r"(?i:[\"\']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|plop[_-]?token|hub[_-]?token|secret[_-]?access[_-]?key|token|secret|password|passwd"
+                r"|authorization|cookie|private[_-]?key)[\"\']?\s*[=:]\s*[\"\']?)")
 _TRACE_SECRET_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
     r"|sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{12,}"
@@ -96,8 +99,9 @@ _TRACE_SECRET_RE = re.compile(
     r"|xox[abpr]-[A-Za-z0-9\-]{10,}"
     r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"
     r"|(?i:(?:bearer|basic)\s+)[A-Za-z0-9._\-+/=]{12,}"
-    r"|(?i:[\"\']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|plop[_-]?token|hub[_-]?token|token|secret|password|passwd|authorization|cookie|private[_-]?key)[\"\']?\s*[=:]\s*[\"\']?)[^\s\"',;}{]{6,}"
+    r"|" + _TRACE_NAMED + r"(?i:(?:bearer|basic|digest|token)\s+)?[^\s\"',;}{]{6,}"   # Authorization: Bearer 열쇠 — 'Bearer' 가 아니라 그 뒤를 가린다
 )
+_TRACE_KEEP = re.compile(r"(?i:(?:bearer|basic)\s+)|" + _TRACE_NAMED)
 
 
 def scrub_trace(s, limit=0):
@@ -106,8 +110,7 @@ def scrub_trace(s, limit=0):
     if not text:
         return ""
     def _mask(m):
-        val = m.group(0)
-        eq = re.match(r"^(?i:(?:bearer|basic)\s+|[\"\']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|plop[_-]?token|hub[_-]?token|token|secret|password|passwd|authorization|cookie|private[_-]?key)[\"\']?\s*[=:]\s*[\"\']?)", val)
+        eq = _TRACE_KEEP.match(m.group(0))
         return (eq.group(0) + "[가림]") if eq else "[가림]"
     cleaned = _TRACE_SECRET_RE.sub(_mask, text)
     if limit and len(cleaned) > limit:
@@ -149,7 +152,7 @@ def _tool_file_path(tool_input):
     return ""
 
 
-def _tool_input_summary(tool_name, tool_input, limit=600):
+def tool_brief(tool_name, tool_input, limit=600):
     """도구 입력을 비밀값 가림 처리된 짧은 한 줄 요약으로 만든다."""
     if tool_input is None:
         return ""
@@ -202,6 +205,8 @@ ADDED = [("talk", "many", "TEXT"), ("jobs", "est", "TEXT"),  # 같이 묻기·�
          ("marks", "model", "TEXT"), ("marks", "step", "INTEGER"), ("marks", "lv", "INTEGER"), ("marks", "feel", "INTEGER"),
          # handoff-1203 넘김 파일: {n 차례 수, from, to, fail, file}
          ("jobs", "handoff", "TEXT"),
+         # 멈춰 둔 까닭 {why, at, until, …} (jobctl), 완주의 지금 모습 {ok, all, …} (finish). 완주의 기록은 finish_log 에 한 줄씩
+         ("jobs", "hold", "TEXT"), ("jobs", "finish", "TEXT"),
          # 대화 AI 가 넘긴 일: entries.text 는 사용자가 쓴 글 그대로, sense 는 그 글을 앞 대화까지 읽고 넘긴 줄들(한 줄에 일 하나)
          ("entries", "sense", "TEXT")]
 
@@ -325,7 +330,7 @@ def _report_full(s):
         return None
     if not isinstance(d, dict):
         return None
-    out = {k: once.fresh(d[k]) for k in ("head", "changes", "evidence", "missed", "said", "level") if d.get(k)}
+    out = {k: once.fresh(d[k]) for k in ("head", "changes", "evidence", "missed", "said", "level", "early") if d.get(k)}
     g = d.get("gate") or {}
     out["checked"] = {"by": g.get("by") or "rule", "ok": bool(g.get("ok", True)), "fixed": [x for x in g.get("fixed") or []]}
     return out if out.get("head") else None
@@ -452,6 +457,21 @@ def _lockwatch(store, hold=20, every=600):
                 faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
 
     threading.Thread(target=loop, name="lockwatch", daemon=True).start()
+
+
+def ask_extra(a, more):
+    """확인 카드(asks 한 줄) → 알림에 싣는 것. 처음 뜰 때와 다시 울릴 때(channels/apns.py)가 같은 말과 단추를 쓴다."""
+    if isinstance(more, str):
+        try:
+            more = json.loads(more)
+        except ValueError:
+            more = None
+    more = more if isinstance(more, dict) else {}
+    plain = more.get("plain") or {}   # turn-1223 plop 이 읽은 "생기는 일" 한 줄. 받는 사람·제목이 든 줄(shut)은 카드 안에만
+    # 플롭-246: 잠금화면·아이폰 푸시에는 명령 원문(what) 대신 쉬운 말(say)만 쓴다
+    say = ("" if plain.get("shut") else plain.get("line")) if plain else more.get("say")
+    return {"id": a["id"], "kind": a["kind"], "from": a["frm"], "level": 1, "mac": bool(a["mac"]), "open": "ask:%d" % a["id"], "nid": "ask-%d" % a["id"],
+            "say": say or "", "two": bool(a["tool_name"] and not (a["sig"] and a["kind"] != "중요한 작업" and not a["mac"]))}   # two: 기억하지 않는 허용이라 '이번만'이 따로 없다
 
 
 class Store:
@@ -693,6 +713,15 @@ class Store:
             return None
         return {"id": r[0]["id"], "title": r[0]["title"] or "", "project": r[0]["project"] or None}
 
+    @staticmethod
+    def early_again(report):
+        """결과가 나온 뒤 마지막 확인을 하던 일이면, 다시 할 때 확인부터 잇게 고친 보고(worker._run_one). 아니면 ""."""
+        with suppress(ValueError, TypeError, AttributeError):
+            rep = json.loads(report)
+            if rep.get("early") == "check":
+                return json.dumps(dict(rep, early="again"), ensure_ascii=False)
+        return ""
+
     def _recover(self):
         """서버가 꺼질 때 하던 일은 다시 줄에 세우고, 기다리던 확인 카드는 닫는다."""
         now = time.time()
@@ -705,10 +734,10 @@ class Store:
             if runlive.on():
                 runs = runlive.adoptable(self.data_dir)
                 for jid, meta in runs.items():
-                    r = self.q("SELECT status FROM jobs WHERE id=?", (jid,))
-                    if r and r[0]["status"] == "running":
+                    r = self.q("SELECT status, hold FROM jobs WHERE id=?", (jid,))
+                    if r and r[0]["status"] == "running" and not r[0]["hold"]:
                         adopt[jid] = meta
-                    elif not r or r[0]["status"] in ("canceled", "failed", "done"):
+                    elif not r or r[0]["hold"] or r[0]["status"] in ("canceled", "failed", "done"):
                         runlive.Live(runlive.dir_for(self.data_dir, jid), meta, None).kill()   # 그만둔 일의 AI 가 혼자 돌지 않게
                 runlive.sweep_old(self.data_dir)
         except Exception:
@@ -717,9 +746,14 @@ class Store:
         if adopt:
             mine += " AND id NOT IN (%s)" % ",".join(str(int(k)) for k in adopt)
         again = RECOVER_AGAIN
-        for r in self.q("SELECT id, session_id, followup FROM jobs WHERE " + mine):
+        for r in self.q("SELECT id, report FROM jobs WHERE report LIKE '%\"early\"%' AND " + mine):
+            rep = self.early_again(r["report"])
+            if rep:
+                self.x("UPDATE jobs SET report=? WHERE id=?", (rep, r["id"]))
+        for r in self.q("SELECT id, session_id, followup, hold FROM jobs WHERE " + mine):
             keep = bool(r["session_id"]) and not r["followup"]   # 하던 대화가 있으면 이어서 (같은 것을 두 번 보내거나 한도를 또 쓰지 않게)
-            self.note(r["id"], "서버가 다시 켜져서 이 일을 %s 합니다." % ("하던 데서 이어서" if keep or r["followup"] else "처음부터 다시"), quiet=True)
+            if not r["hold"]:   # 멈추고 있던 일은 멈춘 채로 둔다
+                self.note(r["id"], "서버가 다시 켜져서 이 일을 %s 합니다." % ("하던 데서 이어서" if keep or r["followup"] else "처음부터 다시"), quiet=True)
             if keep:
                 self.x("UPDATE jobs SET followup=? WHERE id=?", (again, r["id"]))
         self.x("UPDATE jobs SET status='queued', step=1 WHERE " + mine)
@@ -845,6 +879,7 @@ class Store:
     def add_job(self, entry_id, raw, title, cat, plan, status="planning", body=None, front=False, size=None, want=None, need=None, lvl=None, uses=None,
                 kind=None, parent=None, after=None):
         check_status(status)   # a3-1210
+        want, _, effort = (want or "").partition("@")   # 사람이 고른 AI 뒤에 노력이 붙어 온다 (config._ref)
         with self.lock:
             if front:
                 pos = (self.q("SELECT MIN(pos) m FROM jobs")[0]["m"] or 0) - 1
@@ -852,8 +887,8 @@ class Store:
                 pos = (self.q("SELECT MAX(pos) m FROM jobs")[0]["m"] or 0) + 1
             step = 0 if status == "planning" else 1
             return self.x(
-                "INSERT INTO jobs(entry_id,pos,raw,title,cat,body,step,status,plan,created,size,want,need,lvl,uses,kind,parent,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (entry_id, pos, raw, title, cat, body, step, status, json.dumps(plan, ensure_ascii=False), time.time(), size, want, need, lvl, uses,
+                "INSERT INTO jobs(entry_id,pos,raw,title,cat,body,step,status,plan,created,size,want,effort,need,lvl,uses,kind,parent,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (entry_id, pos, raw, title, cat, body, step, status, json.dumps(plan, ensure_ascii=False), time.time(), size, want or None, effort or None, need, lvl, uses,
                  kind, parent, ",".join(str(a) for a in after) if after else None))
 
     def topics(self, days=30, n=20):
@@ -1198,9 +1233,9 @@ class Store:
         return True
 
     def alloc_rows(self, since=0, days=60):
-        """분배표가 배울 기록: 단계가 적힌 표시를 (일, 단계)마다 모은다. → [{"engine", "need", "feel", "lv", "step", "marks": "done,redo"}]"""
+        """분배표가 배울 기록: 단계가 적힌 표시를 (일, 단계)마다 모은다. → [{"engine", "need", "feel", "lv", "step", "day", "marks": "done,redo"}]"""
         return [dict(r) for r in self.q(
-            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, GROUP_CONCAT(what) AS marks FROM marks "
+            "SELECT engine, kind AS need, MAX(IFNULL(feel,0)) AS feel, MAX(lv) AS lv, step, date(MIN(at),'unixepoch','localtime') AS day, GROUP_CONCAT(what) AS marks FROM marks "
             "WHERE at>? AND step IS NOT NULL AND job_id IS NOT NULL GROUP BY job_id, engine, step", (max(float(since or 0), time.time() - days * 86400),))]
 
     def rate_job(self, jid, rate, kind=None):
@@ -1218,14 +1253,17 @@ class Store:
         return rate
 
     def marks_sum(self, days=90):
-        """→ [{"engine", "kind", "done", "failed", "up", "down"}] 최근 days 일 동안의 기록."""
+        """→ [{"engine", "kind", "done", "failed", "up", "down"}] 최근 days 일 동안의 기록.
+        다시 하게 만든 결과(redo)는 끝까지 못 간 것과 같은 무게로 친다. 검토에서 나온 고칠 것(fix)은 검토 통과(pass)와 서로 지우고 남는 만큼만:
+        그대로 다 세면 검토를 자주 받는 AI 일수록 나빠 보인다."""
         out = {}
         for r in self.q("SELECT engine, kind, what, COUNT(*) n FROM marks WHERE at>? GROUP BY engine, kind, what", (time.time() - days * 86400,)):
-            d = out.setdefault((r["engine"], r["kind"]), {"engine": r["engine"], "kind": r["kind"], "done": 0, "failed": 0, "up": 0, "down": 0})
-            if r["what"] in ("redo", "fix"):   # 12-03 다시 하게 만든 결과는 끝까지 못 간 것과 같은 무게로 친다 (pass 는 말없이 끝난 것과 같다)
-                d["failed"] += r["n"]
-            elif r["what"] in d:
-                d[r["what"]] += r["n"]
+            d = out.setdefault((r["engine"], r["kind"]), {"engine": r["engine"], "kind": r["kind"], "done": 0, "failed": 0, "up": 0, "down": 0, "fix": 0, "pass": 0})
+            what = "failed" if r["what"] == "redo" else r["what"]
+            if what in d:
+                d[what] += r["n"]
+        for d in out.values():
+            d["failed"] += max(0, d.pop("fix") - d.pop("pass"))
         return list(out.values())
 
     def add_done(self, title, cat, path=None, summary=None, job_id=None, topic=None):
@@ -1252,7 +1290,8 @@ class Store:
 
     # ---- 확인 카드
     def add_ask(self, kind, title, what, frm, mac=False, job_id=None, tool_name=None, tool_input=None,
-                blocking=True, timeout=1800, sig=None, cat=None, why=None, more=None):
+                blocking=True, timeout=1800, sig=None, cat=None, why=None, more=None, tell=True):
+        """tell=False: 바로 저절로 허용할 카드(기록만 남김). 누를 것이 없어 알리지 않는다."""
         title, why = _voiced(title, polite=False), _voiced(why)   # voice-1203 (what 은 명령 원문이라 그대로)
         if isinstance(more, dict) and isinstance(more.get("say"), str):
             more = dict(more, say=_voiced(more["say"]))
@@ -1265,14 +1304,15 @@ class Store:
              json.dumps(more, ensure_ascii=False) if isinstance(more, dict) else None))
         self.changed()
         # 바깥 알림(텔레그램 등)에도 어느 일에서 무엇을 하려는지가 먼저 보이게 한다 (v1.11.3)
-        does = (more or {}).get("does") if isinstance(more, dict) else None
-        line = " · ".join(x for x in ["'%s' 일에서" % frm if frm and frm != "플롭" else "", (more or {}).get("say") if isinstance(more, dict) else "", does[0] if does else ""] if x)
-        # 플롭-246: 잠금화면·아이폰 푸시에는 명령 원문(what) 대신 쉬운 말(say)만 쓴다
-        say = (more or {}).get("say") if isinstance(more, dict) else None
+        more = more if isinstance(more, dict) else {}
+        does = None if more.get("plain") else more.get("does")
+        ex = ask_extra({"id": aid, "kind": kind, "frm": frm, "mac": mac, "tool_name": tool_name, "sig": sig}, more)
+        say = ex["say"]
+        line =" · ".join(x for x in ["'%s' 일에서" % frm if frm and frm != "플롭" else "", say, does[0] if does else ""] if x)
         # Keep recipients, mail bodies and draft text inside the plop review card.
         text = title if kind in ("플롭 직접 전송", "플롭 본문 변경", "중요한 작업") else ((line + "\n" + what) if line else what)
-        self.notify("ask", title, text, {"id": aid, "kind": kind, "from": frm, "level": 1, "mac": bool(mac),
-                                                                          "open": "ask:%d" % aid, "nid": "ask-%d" % aid, "say": say or ""})
+        if tell:
+            self.notify("ask", title, text, ex)
         return aid
 
     def keep_outside(self, aid, seconds):
@@ -1359,6 +1399,17 @@ class Store:
         self.decide(aid, False, status="expired")
         return self.ask(aid)
 
+    def asked_secs(self, job_id, since=0):
+        """그 일이 since 뒤로 확인 카드의 답을 기다린 초. 카드가 겹친 동안은 한 번만 센다."""
+        now, end, total = time.time(), float(since or 0), 0.0
+        for r in self.q("SELECT created, IFNULL(decided, ?) AS till FROM asks WHERE job_id=? AND blocking=1 AND IFNULL(decided, ?)>MAX(created, ?) ORDER BY created",
+                        (now, job_id, now, end)):
+            begin = max(r["created"], end)
+            if r["till"] > begin:
+                total += r["till"] - begin
+                end = r["till"]
+        return total
+
     def waiting_ids(self):
         """확인 카드의 답을 기다리느라 멈춰 있는 일들."""
         return set(r["job_id"] for r in self.q("SELECT DISTINCT job_id FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL"))
@@ -1398,7 +1449,7 @@ class Store:
                 step_idx = next((i for i, p in enumerate(plan) if isinstance(p, dict) and p.get("s") == "c"), None)
                 if step_idx is not None and not step_title:
                     step_title = str(plan[step_idx].get("t") or "")[:80]
-        inp_txt = _tool_input_summary(tool, tool_input, limit=600)
+        inp_txt = tool_brief(tool, tool_input, limit=600)
         fpath = _tool_file_path(tool_input)
         rid = self.x(
             "INSERT INTO tool_calls(job_id,step_idx,step_title,engine,model,call_id,tool,input,file_path,ok,result,started,finished,duration_ms) "
@@ -1577,13 +1628,16 @@ class Store:
         if j.get("status") in ("running", "planning"):   # plopcheck-1201 · plopfix-661: 작업·준비 단계의 지금 하는 것 한 줄
             with oops.quiet():
                 import dispatch
-                p = dispatch.job_process(j, n=1)
+                p = dispatch.now_line(j)
                 if p:
-                    d["now"] = p[-1]
+                    d["now"] = p
                 elif j.get("status") == "planning":
                     d["now"] = dispatch.NOW_PLANNING
         rep = _report_full(j.get("report"))
         if rep:
+            early = rep.pop("early", None)
+            if early in ("check", "fix") and j.get("status") == "running":
+                d["early"] = early   # 결과가 먼저 나와 있고, 마지막으로 확인하거나(check) 찾은 것을 고치는 중(fix)
             d["report"] = rep   # 1.15 열어 보기: 근거·AI 가 마지막에 한 말(한국어)까지
         if j.get("engine"):
             d["engine"] = j["engine"]
@@ -1591,6 +1645,11 @@ class Store:
             d["want"] = j["want"]
         if j.get("effort"):
             d["effort"] = j["effort"]
+        if j.get("finish"):   # 완주: 기준 가운데 몇 개가 통과했나. 자세한 것은 /jobs/N/finish
+            d["finish"] = json.loads(j["finish"])
+        if j.get("hold"):     # 멈춰 뒀거나 풀리기를 기다리는 까닭 한 줄
+            import jobctl
+            d["hold"] = {"why": jobctl.of(j).get("why"), "say": jobctl.why(j), "yours": jobctl.yours(j)}
         ho = _pick(j.get("handoff"))
         if ho:
             d["handoff"] = ho   # handoff-1203 끊겨서 다른 AI 가 넘김 파일로 이어받은 기록
@@ -1956,8 +2015,8 @@ class Store:
                     return {"status": "answered", "id": a[0]["id"], "text": a[0]["text"],
                             "option": json.loads(a[0]["options"]) if a[0]["options"] else None}
                 now = time.time()
-                if m["status"] == "expired" or (m["expires"] and now >= m["expires"]):
-                    if m["status"] != "expired":
+                if m["status"] in ("expired", "closed") or (m["expires"] and now >= m["expires"]):   # closed: 사용자가 답하지 않고 닫았다(turncard)
+                    if m["status"] not in ("expired", "closed"):
                         self.x("UPDATE msgs SET status='expired' WHERE id=?", (mid,))
                         self.changed()
                     return {"status": "expired"}

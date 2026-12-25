@@ -184,7 +184,7 @@ def done(worker, j, eng, model):
     """일이 끝났을 때 worker 가 부른다. 재작업 목록에 올렸으면 그 줄을, 아니면 None."""
     with worker.lock:
         ideal = (worker.active.get(j["id"]) or {}).get("ideal")
-    if not ideal or j.get("kind") in ("quick", "review"):
+    if not ideal or j.get("kind") in ("quick", "review") or j.get("effort") == route.FINISH:   # 완주는 다른 AI 들이 직접 해 보고 끝냈다
         return None
     ie, im = ideal
     if ie.name == eng.name and str(im or "").lower() == str(model or "").lower():

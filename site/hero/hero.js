@@ -548,7 +548,7 @@ function send(idea){
     water.V.from={x:(G.w1.x+Cm.l+Math.min(90*Cm.u,(Cm.r-Cm.l)/4))/unit,y:(G.w1.y+Cm.b-Cm.h+14*Cm.u-NAV)/unit};water.play("send",{then:mine(()=>think(idea))});
   }
 }
-function think(idea){water.mood("work");sfx("think",nIdea);then(stop?2200:3300,600,()=>share(idea))}
+function think(idea){water.mood("think");sfx("think",nIdea);then(stop?2200:3300,600,()=>{water.mood("work");share(idea)})} // a ring while it thinks, a chain once the tasks are out
 function deal(idea){ // its tasks, written where each screen shows them
   tasks=idea.p.map((p,i)=>({...p,i,s:i,in:idea.in,el:rows[i],r:{id:i,x:0,y:0,b:null}}));placeTk();
   for(const t of tasks){
@@ -608,7 +608,7 @@ function tell(t,when=TX.now){nTold++;
   tally();
 }
 /* the file is on its way: whatever was out goes home, and the drop thinks until the page says it is there (data-got, see index.html) */
-const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="work");
+const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="spin");
 function clear(){
   epoch++;timers=[];waits=[];for(const t of tasks)if(t.r)strays.push(t.r);if(water.now()==="split")water.V.tempo=2.4;tasks=[];ask=null;shut(true);paintAsk();flag("busy",false);
   tks.forEach(e=>e.classList.remove("on","done"));rows.forEach(e=>e.classList.remove("on","done"));ideaEl.className="plh-idea";cmp.classList.remove("has","out");cmpT.style.transform="";

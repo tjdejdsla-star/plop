@@ -1,13 +1,15 @@
 """프로젝트를 가로지르는 대화 색인. 초안은 명시적 저장만 허용하고 AI 문맥에 넣지 않는다."""
 import json
+import oops
 import time
 
 import codex_display
 import flow
+import jobctl
 
 PREFIX = "workbench:draft:"
 VISIBLE = "state!='hidden' AND archived_at IS NULL"
-ORDER = {"me": 0, "run": 1, "new": 2, "apply": 3, "done": 4, "later": 5, "wait": 3}
+ORDER = {"me": 0, "run": 1, "paused": 1, "new": 2, "apply": 3, "done": 4, "later": 5, "wait": 3}
 
 
 def snapshot(store, desktop=False):
@@ -42,6 +44,11 @@ def snapshot(store, desktop=False):
     visible = VISIBLE
     if "deleted_at" in {r[1] for r in store.q("PRAGMA table_info(threads)")}:
         visible += " AND deleted_at IS NULL"
+    prs = {}
+    if desktop:
+        with oops.quiet():
+            import prmore
+            prs = prmore.by_thread(store)
     for t in store.q("SELECT id,project,title,pinned,updated FROM threads WHERE " + visible):
         tid = t["id"]
         priority, j = jobs.get(tid, (0, None))
@@ -73,7 +80,9 @@ def snapshot(store, desktop=False):
                          phase=phase, sub=flow.plain(sub, 100), updated=updated,
                          pinned=bool(t["pinned"]), engine=engine, model=model,
                          draft=saved.get("text", ""), rev=saved.get("rev", 0)))
-        if phase == "run" and j["status"] == "queued":
+        if phase == "run" and jobctl.resting(store, [j["id"]]):
+            rows[-1].update(phase="paused", sub="")
+        elif phase == "run" and j["status"] == "queued":
             # Older workbench filters include queued requests in the run group.
             # Preserve that API while distinguishing work awaiting a worker.
             if desktop:
@@ -86,6 +95,8 @@ def snapshot(store, desktop=False):
             row.pop("draft")
             row.pop("rev")
             row.update(job=j["id"] if j else None, need=detail.get("need"))
+            if tid in prs:
+                row["pr"] = prs[tid]
     rows.sort(key=lambda t: (not t["pinned"], ORDER[t["phase"]], -t["updated"], -t["id"]))
     out = {"version": 1, "items": rows}
     if desktop:

@@ -159,6 +159,10 @@ def main():
     check("sk-real" not in body and "plop key" in body, "답에 섞인 진짜 키는 가림")
     code, body = call("/openai/v1/models", tok=tok)
     check(code == 200 and len(ST.asks) == 1, "같은 일 두 번째는 안 물음")
+    ST.jobs[7]["plan"] = json.dumps([{"do": "그림"}, {"do": "다른 그림도", "followup": 1}])
+    check(keylend._granted(7, "openai") is False, "끝난 일에 이어 시키면 빌려준 키도 다시 물음")
+    ST.jobs[7].pop("plan")
+    check(keylend._granted(7, "openai") is True, "그 차례 안에서는 그대로")
     time.sleep(0.5)   # 기록은 답을 다 흘려 준 뒤에 남는다
     s = keylend.job_summary(7)
     check(s and s["count"] == 2 and "빌린 키 1개(openai) · 2번" == s["line"], "일 결과 한 줄 %s" % s)

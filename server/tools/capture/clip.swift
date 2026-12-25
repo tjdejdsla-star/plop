@@ -3,6 +3,7 @@
 //   clip frames <목록.txt> <나갈.mp4> [--end 초]     목록 한 줄 = "<초> <그림 경로>" (웹 화면 녹화 장면들)
 //   clip image  <그림> <나갈.png> [--unit …] [--mask …]…
 //   clip sheet  <영상> <나갈.jpg> [--n 4]            AI 가 Read 로 볼 장면 띠(가로로 몇 장)
+//   clip light  <영상> <나갈.mp4> [--goal 25000000]   소리·길이·장면 수는 그대로 두고 크기만 줄인 판(mediaout.py)
 // 좌표: 0~1 이면 화면 비율(왼쪽 위 기준). 1 보다 크면 점 단위 — --unit auto 는 아이폰 가상 기기(가로 1000px 넘으면 3배, 아니면 2배),
 //       --unit 1 은 픽셀 그대로. 표준 출력에 JSON 한 줄({"seconds","width","height","bytes"} 또는 {"error"}).
 import Foundation
@@ -18,7 +19,7 @@ func emit(_ d: [String: Any], _ code: Int32 = 0) -> Never {
 func fail(_ m: String) -> Never { emit(["error": m], 1) }
 
 let argv = Array(CommandLine.arguments.dropFirst())
-guard argv.count >= 3 else { fail("쓰는 법: clip video|frames|image|sheet <들어올 것> <나갈 것> [옵션]") }
+guard argv.count >= 3 else { fail("쓰는 법: clip video|frames|image|sheet|light <들어올 것> <나갈 것> [옵션]") }
 let mode = argv[0], src = argv[1], dst = argv[2]
 var opt: [String: [String]] = [:]
 do {
@@ -304,7 +305,71 @@ func sheetMode() -> Never {
     emit(["width": W, "height": H, "frames": shots.count, "bytes": bytes(dst)])
 }
 
+// ---- 가벼운 판: 폰으로 보낼 때 쓴다. 장면은 하나도 버리지 않고 비트레이트와 크기만 낮춘다.
+func lightMode() -> Never {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: src))
+    let dur = CMTimeGetSeconds(asset.duration)
+    guard dur.isFinite, dur > 0, let vt = asset.tracks(withMediaType: .video).first else { fail("영상이 아니거나 비어 있어요") }
+    if vt.hasMediaCharacteristic(.containsHDRVideo) { fail("HDR 영상은 색이 달라져서 줄이지 않아요") }
+    guard let reader = try? AVAssetReader(asset: asset) else { fail("영상을 못 읽었어요") }
+    // 초당 3Mbps 까지, 긴 영상은 목표 크기에 맞춰 더 낮춘다. 1080p 로 볼 만하지 않은 비트면 화면도 줄인다.
+    let bps = Int(min(3_000_000, max(600_000, num("goal", 25_000_000) * 8 / dur - 128_000)))
+    let edge: CGFloat = bps >= 2_000_000 ? 1920 : bps >= 1_000_000 ? 1280 : 960
+    let nat = vt.naturalSize, s = min(1, edge / max(nat.width, nat.height))
+    let w = Int(even(nat.width * s)), h = Int(even(nat.height * s))
+    let vout = AVAssetReaderTrackOutput(track: vt, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+    vout.alwaysCopiesSampleData = false
+    reader.add(vout)
+    try? FileManager.default.removeItem(atPath: dst)
+    guard let wr = try? AVAssetWriter(outputURL: URL(fileURLWithPath: dst), fileType: .mp4) else { fail("영상 파일을 못 만들었어요") }
+    let vin = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bps, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                                          AVVideoMaxKeyFrameIntervalDurationKey: 2] as [String: Any]])
+    vin.expectsMediaDataInRealTime = false
+    vin.transform = vt.preferredTransform
+    wr.add(vin)
+    var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(vout, vin)]
+    if let at = asset.tracks(withMediaType: .audio).first {
+        let pcm: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2,
+                                  AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+        let aout = AVAssetReaderTrackOutput(track: at, outputSettings: pcm)
+        let ain = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                                                                          AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000])
+        ain.expectsMediaDataInRealTime = false
+        guard reader.canAdd(aout), wr.canAdd(ain) else { fail("소리를 옮기지 못해요") }   // 소리를 잃은 판은 만들지 않는다
+        reader.add(aout)
+        wr.add(ain)
+        pairs.append((aout, ain))
+    }
+    wr.shouldOptimizeForNetworkUse = true
+    guard reader.startReading(), wr.startWriting() else { fail("영상을 못 읽었어요") }
+    wr.startSession(atSourceTime: .zero)
+    let group = DispatchGroup()
+    for (i, p) in pairs.enumerated() {
+        group.enter()
+        var over = false
+        p.1.requestMediaDataWhenReady(on: DispatchQueue(label: "light.\(i)")) {
+            while !over && p.1.isReadyForMoreMediaData {
+                if let sb = p.0.copyNextSampleBuffer(), p.1.append(sb) { continue }
+                over = true
+                p.1.markAsFinished()
+                group.leave()
+            }
+        }
+    }
+    group.wait()
+    guard reader.status == .completed else { wr.cancelWriting(); fail("영상을 끝까지 못 읽었어요: \(reader.error?.localizedDescription ?? "?")") }
+    let sem = DispatchSemaphore(value: 0)
+    wr.finishWriting { sem.signal() }
+    sem.wait()
+    guard wr.status == .completed else { fail("영상 내보내기 실패: \(wr.error?.localizedDescription ?? "?")") }
+    let made = CMTimeGetSeconds(AVURLAsset(url: URL(fileURLWithPath: dst)).duration)
+    guard abs(made - dur) < max(0.5, dur * 0.02) else { fail("길이가 달라졌어요") }
+    emit(["seconds": (made * 10).rounded() / 10, "width": w, "height": h, "bytes": bytes(dst)])
+}
+
 switch mode {
+case "light": lightMode()
 case "video": videoMode()
 case "frames": framesMode()
 case "image": imageMode()

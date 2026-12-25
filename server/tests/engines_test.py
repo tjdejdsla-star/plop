@@ -292,7 +292,7 @@ try:
     roles(talk=["ghost", "claude:sonnet", "gemini"])
     c, d = call("/capture", {"text": "한도 얼마야?"})
     tk = talk_done(d["talk"]["reply_id"])
-    check("넘길 곳이 있으면 다음 AI 가 답한다: " + tk["text"], tk["text"].startswith("제미나이가 답해요") and tk.get("engine") == "gemini")
+    check("넘길 곳이 있으면 다음 AI 가 답한다: " + tk["text"], tk["text"].startswith(("제미나이가 답해요", "제미나이가 답합니다 (이어서)")) and tk.get("engine") == "gemini")   # AI 마다 앞 대화를 따로 이어 간다
     roles(talk=["ghost"], work=["ghost"])
     c, d = call("/capture", {"text": "거기 누구 있어?"})
     tk = talk_done(d["talk"]["reply_id"])

@@ -178,7 +178,9 @@ class OpenAIRun(Run):
                         args = {}
                     cid = c["id"] or "call_%d" % i
                     yield {"t": "tool", "id": cid, "name": c["name"], "input": args}
+                    before = box.waited
                     out = box.call(c["name"], args if isinstance(args, dict) else {})
+                    deadline += box.waited - before   # 확인 카드의 답을 기다린 시간은 빼고 센다
                     is_err = isinstance(out, str) and (out.startswith("오류:") or out.startswith("거절:") or out.startswith("Error:"))
                     yield {"t": "tool_result", "id": cid, "is_error": is_err, "text": out[:2000]}
                     messages.append({"role": "tool", "tool_call_id": cid, "content": out})

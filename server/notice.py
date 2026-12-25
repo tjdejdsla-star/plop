@@ -5,7 +5,8 @@
   828: 6 소식(아침 소식·안내처럼 등급 없이 온 말)은 끝남과 따로 울리고 따로 고른다(news). 고른 적 없으면 끝남 칸 값을 따른다.
 - 조용한 시간(기본 23:00~07:00, Mac 시각): 1·2만 울린다. 3·4는 앱이 소리 없이 쌓고, 아이폰 푸시는 끝날 때 한 장으로 모은다.
 - 일정(keep.py)과 예약한 알림은 schedule.py 가 때맞춰 보낸다(등급 2).
-- 확인 카드 닫히기 5분 전에 한 번 더: 아이폰 푸시(channels/apns.py). 맥·아이폰 앱은 알림을 띄울 때 미리 예약해 둔다.
+- 확인 카드(channels/apns.py): 같은 줄·같은 일은 10분에 한 번만 울리고, 그 안에 또 뜨면 소리 없이 바꿔 쓴다. 10분 답이 없으면 한 번만 더 울린다.
+  닫히기 5분 전 알림도 그 한 번에 든다(이미 다시 울렸으면 소리 없이). 맥·아이폰 앱은 알림을 띄울 때 미리 예약해 둔다. 끄기: ask_once false.
 주소: POST /push/register {token, env} · POST /push/test · POST /notify/settings {quiet: "23:00-07:00" | ""}
       GET /push/log?days=7 (notif-1217: 보낸·거른 푸시 기록, pushlog.py)
 state.notice = {quiet: 지금 조용한 시간인가, span: "23:00-07:00" | "", push: {on, say, devices}}
@@ -80,8 +81,17 @@ def prefs():
     return {"news_view": notifkey.news_view(n), "fold": notifkey.fold_on(n),"done": pick("done"), "problem": pick("problem"), "news": n["news"] if n.get("news") in PUSH_CHOICES else pick("done"),
             "hide": bool(n.get("hide")),
             "sound": n.get("sound") if n.get("sound") in SOUND_CHOICES else "all", "outside": n.get("outside") is not False,
+            "ask_once": n.get("ask_once") is not False,
             "mute": {"projects": projects, "threads": threads[:200]},
             "take": {str(k): v for k, v in take.items() if v in ("all", "me")}}
+
+
+def rename_project(old, new):
+    with _pref_lock:
+        m = prefs()["mute"]
+        if old in m["projects"]:
+            m["projects"] = [x for x in m["projects"] if x not in (old, new)] + [new]
+            config.save({"notify": dict(config.get().get("notify") or {}, mute=m)})
 
 
 def where(store, kind, extra):
@@ -129,7 +139,7 @@ def state():
         viewing = []
     return {"quiet": quiet_now(), "span": quiet_text(), "push": apns.PUSH.status(),
             "done": p["done"], "problem": p["problem"], "news": p["news"], "hide": p["hide"], "news_view": p["news_view"], "fold": p["fold"], "mute": p["mute"], "viewing": viewing,
-            "sound": p["sound"], "outside": p["outside"],
+            "sound": p["sound"], "outside": p["outside"], "ask_once": p["ask_once"],
             "ai_hook": {} if config.get().get("ai_hook_fixed") else ai_hook()}   # ai_hook_fixed: 이미 걸어 둔 대신 답하기를 늘 켜진 기능으로 두고 스위치를 숨긴다 (12-23 사용자)
 
 
@@ -198,8 +208,8 @@ def install(store, routes, bad):
         d = h.body() or {}
         with _pref_lock:
             cur = dict(config.get().get("notify") or {})
-            if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold")):
-                raise bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold 가운데 하나는 있어야 해요.")
+            if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold", "ask_once")):
+                raise bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold·ask_once 가운데 하나는 있어야 해요.")
             if "news_view" in d:   # notif-1217 소식 칸: 묶기 · 하루 한 장 · 끄기
                 if d["news_view"] not in notifkey.NEWS_VIEWS:
                     raise bad(400, "news_view 는 group·brief·off 가운데 하나여야 해요.")
@@ -208,6 +218,10 @@ def install(store, routes, bad):
                 if not isinstance(d["fold"], bool):
                     raise bad(400, "fold 는 true 나 false 여야 해요.")
                 cur["fold"] = d["fold"]
+            if "ask_once" in d:   # 확인 카드: 같은 일은 10분에 한 번만 울리기
+                if not isinstance(d["ask_once"], bool):
+                    raise bad(400, "ask_once 는 true 나 false 여야 해요.")
+                cur["ask_once"] = d["ask_once"]
             if "sound" in d:   # alert1-1211(571)
                 if d["sound"] not in SOUND_CHOICES:
                     raise bad(400, "sound 는 all·ask·off 가운데 하나여야 해요.")

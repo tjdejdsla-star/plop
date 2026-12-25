@@ -2,13 +2,15 @@
 """cfgnow-1203: "누가, 얼마나 공들여 할지" 창에 보일 쉬운 말.
 
 GET /engines?models=1 의 엔진마다 덧붙인다.
+- ladder:  밀어서 고르는 자리에 놓을 모델 [{id, name, efforts}] (계열마다 하나, 가벼운 것부터)
+            완주를 맡길 수 있는 센 모델에는 finish: true 가 붙는다(choices 에도)
 - choices: 고를 수 있는 모델 [{id, name, title, note, efforts}] (쉬운 말 제목·한 줄 설명, 고를 수 없는 것은 뺌)
 - rest:    사용량을 다 써서 쉬는 중이면 "사용량을 다 써서 쉬어요 · 12월 8일(화) 오후 3시 29분에 풀려요"
 - off_why: 쓸 수 없는 AI 면 그 까닭 한 줄
 순수 계산만 한다(엔진을 띄우지 않는다)."""
 import oops  # c1-1210
 import re, time
-import model_harness as harness
+import model_harness as harness, route
 
 WEEK = "월화수목금토일"
 
@@ -52,6 +54,16 @@ def _strip_eff(m):
     return m, None
 
 
+def numbered(name, model):
+    """화면 이름 뒤에 판 번호: "Opus 5.6", "Neon 4". 번호는 모델 이름에서, 별칭(opus)이면 Claude Code 가 알려 준 지금 판에서. 모르면 이름만."""
+    low = str(model or "").lower()
+    n = (re.search(r"gemini-(\d+(?:\.\d+)?)-", low) or re.search(r"claude-%s-(\d{1,2}(?:-\d{1,2})?)(?!\d)" % re.escape(name.lower()), low))
+    if n:
+        return "%s %s" % (name, n.group(1).replace("-", "."))
+    import detect
+    return ("%s %s" % (name, detect.claude_version(low))).strip()
+
+
 def choices(etype, models, *, local=True):
     """엔진 종류와 모델 목록 → 고를 것들. 모르는 종류면 이름 그대로."""
     models = harness.clean_ids(models)
@@ -60,7 +72,7 @@ def choices(etype, models, *, local=True):
         for m in models:
             for key, name, title, note, supports_effort in LABELS.get(etype, ()):
                 if key in m.lower():
-                    out.append({"id": m, "name": name, "title": title, "note": note,
+                    out.append({"id": m, "name": numbered(name, m), "title": title, "note": note,
                                 "efforts": list(EFF) if supports_effort else []})
                     break
             else:
@@ -79,7 +91,7 @@ def choices(etype, models, *, local=True):
         for key, name, title, note in LABELS.get(etype, ()):
             for base, effs in fams.items():
                 if key in base.lower():
-                    out.append({"id": base, "name": name, "title": title, "note": note,
+                    out.append({"id": base, "name": numbered(name, base), "title": title, "note": note,
                                 "efforts": [e for e in EFF if e in effs]})
         named = {item["id"] for item in out}
         for base, effs in fams.items():
@@ -108,6 +120,17 @@ def choices(etype, models, *, local=True):
         out.append({"id": m, "name": pretty.title() if pretty.islower() else pretty,
                     "title": pretty.title() if pretty.islower() else pretty, "note": "이 Mac 안에서, 사용량 없이" if local else "", "efforts": []})
     return out
+
+
+def ladder(items):
+    """밀어서 고르는 자리: 계열마다 가장 새 모델 하나씩, 가벼운 것 → 센 것 차례 (choices 는 센 것·새 것부터 온다)."""
+    best = {}
+    for it in items:
+        words = re.findall(r"[^\W\d_]+|\d[\d.]*", re.sub(r"(?i)^(gpt|gemini)[- ]", "", it["name"]))
+        family = " ".join(w for w in words if not w[0].isdigit())
+        best.setdefault(family.lower(), dict({k: it[k] for k in ("id", "efforts", "finish") if k in it},
+                                             name=" ".join([family] + [w for w in words if w[0].isdigit()]).strip()))
+    return list(reversed(best.values())) if len(best) > 1 else []
 
 
 def off_why(eng):
@@ -143,4 +166,7 @@ def decorate(items, worker, get_engine):
                 allowed = harness.profile(eng, item["id"]).get("efforts")
                 if isinstance(allowed, list):
                     item["efforts"] = [eff for eff in EFF if eff in allowed]
+                if route.finishes(item["id"]):
+                    item["finish"] = True
+            e["ladder"] = ladder(e["choices"])
     return items

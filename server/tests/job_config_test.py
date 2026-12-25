@@ -91,7 +91,7 @@ def main():
         assert c4 == 200, c4
         plan = detail["job"]["plan"]
         assert len(plan) == 3, plan
-        assert plan[0]["job_id"] == m1 and plan[0]["model_label"] == "Neon" and plan[0]["effort"] == "high" and plan[0]["editable"] is True, plan[0]
+        assert plan[0]["job_id"] == m1 and plan[0]["model_label"] == "Neon 4" and plan[0]["effort"] == "high" and plan[0]["editable"] is True, plan[0]
         assert plan[1]["job_id"] == m2 and plan[1]["model_label"] == "Opus" and plan[1]["effort"] == "medium" and plan[1]["editable"] is True, plan[1]
         assert plan[2]["job_id"] == rv and plan[2]["model_label"] == "Fable" and plan[2]["effort"] == "xhigh" and plan[2]["editable"] is True, plan[2]
 

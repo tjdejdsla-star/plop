@@ -348,8 +348,9 @@ try:
     c, d = call("/capture", {"files": [{"type": "application/octet-stream", "name": "공문.hwpx", "data": b64(HWPX)}, {"type": "image/png", "data": b64(b"\x89PNG\r\n\x1a\n" + b"0" * 64)}]})
     t = talk(d["talk"]["reply_id"])
     check("한글 파일과 사진을 함께 던진다", c == 200 and d.get("drop") == ["doc", "photo"] and "여러 개를 던졌으니" in logs("talk")[-1]["system"])
-    check("받지 않는 종류는 그대로 막는다", call("/capture", {"files": [{"type": "text/html", "data": b64(b"<html>")}]})[0] == 415
-          and call("/capture", {"files": [{"type": "application/octet-stream", "name": "a.exe", "data": b64(b"MZ")}]})[0] == 415)
+    c, d = call("/capture", {"files": [{"type": "application/octet-stream", "name": "a.exe", "data": b64(b"MZ")}]})
+    t = talk(d["talk"]["reply_id"])
+    check("모르는 종류도 받아 무엇인지 알려 준다", c == 200 and t and "보낸 이름: a.exe" in logs("talk")[-1]["system"] + logs("talk")[-1]["prompt"], logs("talk")[-1])
     c, d = call("/capture", {"text": "이 공문 보고 회신 초안 써 줘", "files": [{"type": "application/octet-stream", "name": "공문.hwpx", "data": b64(HWPX)}]})
     j = done(d["parts"][0]["id"])
     check("말이 붙은 문서는 일로 가고, 뽑은 글의 자리가 일에 붙는다", "drop" not in d and j["status"] == "done" and ".hwpx.txt" in logs("work")[-1]["prompt"])

@@ -11,6 +11,7 @@ prompt 앞에 preface() 글을 받는다.
 from __future__ import annotations
 import oops
 from contextlib import suppress
+import alloc
 import safefile  # a1-1210
 import json
 import os
@@ -22,7 +23,7 @@ SECRET = re.compile(r"(sk-[A-Za-z0-9_\-]{12,}|sk-ant-[A-Za-z0-9_\-]{8,}|gh[pousr
                     r"|(?i:bearer)\s+[A-Za-z0-9._\-]{16,}|(?i:(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*)\S{6,})")
 FAIL_WHY = {"limit": "사용량 한도에 닿았어요", "login": "로그인이 풀렸어요", "timeout": "너무 오래 걸렸어요", "down": "답 없이 멈췄어요",
             "empty": "빈 결과로 끝났어요", "orphan": "plop 이 다시 켜지는 사이 끊겼어요", "other": "오류로 멈췄어요",
-            "billing": "충전 잔액이 없었어요"}   # credit-1210 "오류로 멈춰 멈췄어요" 겹말 고침
+            "billing": "충전 잔액이 없었어요", "stuck": "고쳐도 나아지지 않았어요", "crash": "답을 마치지 못하고 멈췄어요"}   # credit-1210 "오류로 멈춰 멈췄어요" 겹말 고침
 
 
 def scrub(s):
@@ -282,13 +283,12 @@ def card(data_dir, jid):
             "file": "data/handoff/%d.md" % int(jid)}
 
 
-def say(fail, frm, to):
-    """일 기록 한 줄 (해요체)."""
-    why = {"limit": "한도로 끊겨", "empty": "빈 결과로 끝나", "timeout": "시간이 다 돼 끊겨", "down": "답 없이 멈춰",
-           "login": "로그인이 풀려", "orphan": "다시 켜지는 사이 끊겨", "billing": "충전 잔액이 없어"}.get(fail or "", "멈춰")
-    if frm and to and frm == to:   # credit-1210 같은 AI 가 다시 맡을 때 "A 멈춰 A가 이어받았어요" 대신
-        return "%s 넘김 파일을 보고 새로 이어서 해요." % _ga(to)
-    return "%s %s %s 넘김 파일을 받아 이어받았어요." % (frm or "앞 AI", why, _ga(to or "다음 AI"))
+def say(fail, same=False, model=False):
+    """화면에 보일 한 줄. same: 같은 AI, model: 모델만 바뀜. 누가 맡았는지는 색 점이 보여 주니 이름은 적지 않는다.
+    까닭은 사람이 풀 수 있거나 때가 되면 풀리는 것만 붙인다(나머지는 card 의 fail 과 넘김 파일에)."""
+    why = {"limit": "한도가 다 돼서", "billing": "충전 잔액이 없어서", "login": "로그인이 풀려서"}.get(fail or "")
+    who = "다른 AI 가" if not same else "다른 모델로" if model else ""
+    return " ".join(x for x in (why, who, "이어서 하고 있어요.") if x)
 
 
 # ------------------------------------------------------------ 플롭-480 3단계 바통
@@ -371,9 +371,4 @@ def baton_preface(data_dir, jid):
 
 def _ga(word):
     w = str(word or "")
-    if not w:
-        return w
-    ch = w[-1]
-    if "가" <= ch <= "힣":
-        return w + ("이" if (ord(ch) - 0xAC00) % 28 else "가")
-    return w + ("이" if w[-1].lower() in "lmnkpbt" else "가")   # credit-1210 Opus·Claude API→가, Sonnet→이 (읽는 소리 기준)
+    return w and w + ("이" if alloc.batchim(w) else "가")

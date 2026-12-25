@@ -16,7 +16,7 @@ sys.path.insert(0, str(here))
 with tempfile.TemporaryDirectory() as tmp:
     os.environ.update(PLOP_WORK_DIR=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp+'/config.json', PLOP_PROBE='0',
                       PLOP_SELF_RESTART='0', PLOP_SIGNALS='0', PLOP_KEYBOX_STORE=tmp + '/fake')
-    Path(tmp, 'config.json').write_text('{"perm_level":"super"}')
+    Path(tmp, 'config.json').write_text('{"perm_level":"auto"}')
     import server, direct, plopcall, keybox, direct_google
     srv = server.Server(('127.0.0.1', 0), server.H)
     srv_addr = 'http://127.0.0.1:%d' % srv.server_port

@@ -143,22 +143,13 @@ def candidates(store, now=None, ignore_gap=False):
 
 
 def _req_for(q):
-    """이 요청을 제대로 처리하는 데 필요한 능력(web·see·hear)."""
+    """이 요청을 제대로 처리하는 데 필요한 능력(web·see)."""
     try:
         base = route.request(q, role="talk")
         d = dropin.thrown(q)
         return dropin.req(d, q) if d else dropin.need(q, base)
     except Exception:
         return {"web": has_link(q)}
-
-
-@oops.give(True)
-def _can_handle(eng, model, req):
-    card = route.card(eng, model)
-    for u in ("web", "see", "hear"):
-        if req.get(u) and card.get(u) is False:
-            return False
-    return True
 
 
 @oops.give(True)
@@ -174,7 +165,7 @@ def _ready(worker, q):
     if not pool:
         return False
     req = _req_for(q)
-    return any(_can_handle(e, m, req) for e, m in pool)
+    return any(worker._can_open(pair, req) for pair in pool)
 
 
 def _retry_quick(worker, tid, jid):

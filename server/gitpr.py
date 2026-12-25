@@ -5,22 +5,23 @@ expert.py 의 POST /site/N/pr 를 이 조각의 것으로 바꾸고(같은 주�
 밖으로 나가는 일(PR 만들기·합치기·닫기·다시 열기·댓글·gh 설치·로그인)은 confirm 이 있어야 한다. 앱이 한 번 묻고 부른다.
 프로젝트 규칙(GET /project/<이름>/rules)의 pr 칸이 "never" 면 PR 을 내지 않고 PR 단추도 뺀다(규칙이 없으면 "ask").
 
-GET  /gh                                 → {state: ready|login|install, user, rate}   rate = 남은 한도 한 줄
+GET  /gh[?repos=1]                       → {state: ready|login|install, user, rate, repos?: [{repo, name}]}   rate = 남은 한도 한 줄
 POST /gh/setup {action: install|login, confirm} → install: {ok, started} (brew 로 뒤에서) · login: {ok, code, url}
 POST /site/N/pr {confirm, title?, body?, draft?, to?: parent|fork, auto?} → {ok, url, made, number, prs: [자리마다]}
        포크인데 to 가 없으면 409 {ask: "원본 저장소로 낼까요?", fork, parent}. GitHub 이 아니면 합쳐 달라는 요청 만드는 주소만(made false).
 GET  /site/N/pr                          → {number, url, state: open|merged|closed|draft, checks: pass|fail|running|none,
-                                            review: approved|changes|commented|none, mergeable, prs}
+                                            review: approved|changes|commented|none, mergeable, title, jobs: [{name, state}],
+                                            count: {pass, fail, running, talk}, say, behind, auto: {merge, fix}, back?, prs}
 POST /site/N/pr/merge {method?, confirm} · /close {confirm} · /reopen {confirm} · /ready · /rerun
 POST /site/N/pr/edit {title?, body?, reviewers?, labels?}
-GET  /site/N/pr/comments                 → {comments: [{kind: comment|review|line, who, body, at, state?, path?, line?}]}
+GET  /site/N/pr/comments                 → {comments: [{id, kind: comment|review|line, who, body, at, taken?, state?, path?, line?}]}
 POST /site/N/pr/comment {body, path?, line?, confirm}
 GET  /signals/log                        → {items: [{at, source, what, why}]} 받은 신호·지켜보기에서 넘긴 까닭 (최근 200)
 state.tools.gh = {state, user}, state.done[].x.pr = {number, state, checks}
 
 지켜보기: plop 이 만든 열린 PR 을 5분마다 gh 로 본다(처음 볼 땐 기준만). 바뀌면 그 일의 줄에 한 줄을 남기고,
-검사 실패·리뷰는 그 줄의 내 차례 카드(신호 표를 그대로 씀: 고치기·다시 돌려 보기 / 반영하기). 고치기·반영하기는 같은 일에 이어 맡기고,
-일이 가지에 새 커밋을 남기면 다음 차례에 올린다(PR 이 새 커밋으로 다시 검사됨). 합쳐지면 작업 자리를 치운다.
+검사 실패·리뷰는 그 줄의 내 차례 카드(신호 표를 그대로 씀: 고쳐서 올리기·다시 돌리기 / 반영해서 올리기). 누르면 같은 일에 이어 맡기고,
+끝나면 다음 차례에 새 커밋을 올린다(PR 이 새 커밋으로 다시 검사됨). 그렇게 누르지 않은 새 커밋은 올릴지 카드로 묻는다. 합쳐지면 작업 자리를 치운다.
 PR 올리기가 실패하면 그 출력을 붙여 같은 일에 '고쳐 줘'를 한 번만 맡긴다(되풀이 없음).
 끄기: config "gitpr": {"off": true}. 합치는 방식: "merge_method": squash|merge|rebase (기본 squash). 지켜보기 간격: "watch_min" (기본 5).
 """
@@ -249,6 +250,16 @@ def summary_of(store, jid, limit=3000):
     return text[:limit]
 
 
+def _outward(jid, text):
+    """바깥에 나갈 글: 이 Mac 의 폴더 이름(사용자 이름이 들었다)과 비밀값을 걷어 낸다."""
+    import handoff
+    for s in sites(jid):
+        for p in (s.get("dir"), s.get("origin")):
+            if p:
+                text = text.replace(p + "/", "").replace(p, s.get("name") or "")
+    return handoff.scrub(text.replace(os.path.expanduser("~"), "~"))
+
+
 def pr_body(store, jid):
     lines = [summary_of(store, jid) or "plop 이 일 #%d 에서 만든 바뀜이에요." % int(jid)]
     with oops.quiet():
@@ -257,12 +268,12 @@ def pr_body(store, jid):
         if fs:
             lines += ["", "바뀐 파일 %d개" % len(fs)] + ["- %s (+%d -%d)" % (f["path"], f["add"], f["del"]) for f in fs[:30]]
     lines += ["", "plop 일 #%d" % int(jid)]
-    return "\n".join(lines)
+    return _outward(jid, "\n".join(lines))
 
 
 @oops.give('')
 def commit_body(jid):
-    return summary_of(SRV.STORE, jid, 1500)
+    return _outward(jid, summary_of(SRV.STORE, jid, 1500))
 
 
 # ------------------------------------------------------------ 저장소 주소
@@ -382,6 +393,11 @@ def make_pr(jid, d):
         return 409, {"ok": False, "error": "이 일에는 올릴 작업 자리가 없어요."}
     if pr_rule(store, jid) == "never":
         return 409, {"ok": False, "error": "이 프로젝트는 PR 을 내지 않게 정해져 있어요."}
+    made = [s for s in pr_sites(jid) if (s.get("pr_last") or {}).get("state") not in ("merged", "closed")]
+    if made:   # 이미 만든 PR 에는 그 뒤에 고친 것만 올린다
+        if not all([_push(jid, s) for s in made if _fresh(s)]):
+            return 409, {"ok": False, "error": "PR 에 올리지 못했어요. 인터넷과 GitHub 로그인을 확인하고 다시 눌러 주세요."}
+        return 200, {"ok": True, "url": made[0]["pr"], "made": False, "number": made[0]["pr_number"], "prs": []}
     j = store.job(int(jid)) or {}
     title = str(d.get("title") or "").strip() or ("plop #%d %s" % (int(jid), j.get("title") or "")).strip()
     body = str(d.get("body") or "").strip() or pr_body(store, jid)
@@ -406,21 +422,24 @@ def make_pr(jid, d):
 
 
 # ------------------------------------------------------------ PR 보기·다루기
-def _checks(rollup):
-    if not rollup:
-        return "none"
-    st = []
-    for c in rollup:
+def _jobs(rollup):
+    out = []
+    for c in rollup or []:
         concl = str(c.get("conclusion") or c.get("state") or "").upper()
         status = str(c.get("status") or "").upper()
-        if concl in CHECK_FAIL or concl == "FAILURE":
-            return "fail"
-        st.append("ok" if concl in CHECK_OK else "run" if status != "COMPLETED" or not concl or concl in ("PENDING", "EXPECTED") else "ok")
-    return "running" if "run" in st else "pass"
+        st = ("fail" if concl in CHECK_FAIL else "pass" if concl in CHECK_OK
+              else "running" if status != "COMPLETED" or not concl or concl in ("PENDING", "EXPECTED") else "pass")
+        out.append({"name": str(c.get("name") or c.get("context") or ""), "state": st})
+    return out
+
+
+def _checks(rollup):
+    st = [j["state"] for j in _jobs(rollup)]
+    return next((k for k in ("fail", "running") if k in st), "pass" if st else "none")
 
 
 def view(s):
-    fields = "number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,latestReviews,headRefOid,headRefName"
+    fields = "number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,latestReviews,headRefOid,headRefName,title,comments,reviews"
     v = gh_json(["pr", "view", str(s["pr_number"]), "--repo", s["pr_repo"], "--json", fields], timeout=40) or {}
     state = str(v.get("state") or "").lower()
     if state == "open" and v.get("isDraft"):
@@ -428,8 +447,13 @@ def view(s):
     rd = str(v.get("reviewDecision") or "").upper()
     review = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes"}.get(rd) or ("commented" if v.get("latestReviews") else "none")
     mg = str(v.get("mergeable") or "").upper()
-    return {"number": v.get("number") or s["pr_number"], "url": v.get("url") or s.get("pr"), "state": state or "open",
-            "checks": _checks(v.get("statusCheckRollup") or []), "review": review,
+    jobs = _jobs(v.get("statusCheckRollup"))
+    count = {k: sum(j["state"] == k for j in jobs) for k in ("pass", "fail", "running")}
+    # 줄에 단 댓글은 따로 물어야 해서, 볼 때마다 세지 않고 댓글을 읽을 때(r_pr_comments) 함께 센다
+    talk = sum(bool(str(c.get("body") or "").strip()) for c in (v.get("comments") or []) + (v.get("reviews") or []))
+    count["talk"] = max(talk, ((s.get("pr_last") or {}).get("count") or {}).get("talk") or 0)
+    return {"title": v.get("title") or "", "jobs": jobs, "count": count, "number": v.get("number") or s["pr_number"], "url": v.get("url") or s.get("pr"), "state": state or "open",
+            "checks": _checks(v.get("statusCheckRollup")), "review": review,
             "mergeable": True if mg == "MERGEABLE" else False if mg == "CONFLICTING" else None,
             "reviews": len(v.get("latestReviews") or []), "head": v.get("headRefOid") or "", "site": s.get("name"),
             "repo": s["pr_repo"]}
@@ -441,6 +465,36 @@ def pr_sites(jid):
 
 def short(v):
     return {"number": v["number"], "state": v["state"], "checks": v["checks"]}
+
+
+def keep(jid, s, v):
+    """보고 온 것을 자리에 적어 둔다. 목록과 카드는 이것을 본다."""
+    save_site(jid, s["origin"], pr_last=dict(short(v), **{k: v[k] for k in ("review", "reviews", "head", "count")}))
+    if v["state"] != "open" or v["checks"] != "fail":
+        drop_cards(jid, "fix")
+
+
+def merge_at(number, repo, cwd, method=None):
+    """합치고, 못 했으면 까닭."""
+    meth = method if method in ("squash", "merge", "rebase") else conf().get("merge_method") or "squash"
+    rc, out, err = gh(["pr", "merge", str(number), "--repo", repo, "--" + meth], cwd=cwd, timeout=90)
+    return "" if rc == 0 else (err or out).strip()[-300:] or "합치지 못했어요."
+
+
+def other_number(d, sites):
+    """화면이 보고 있던 PR 번호를 보냈는데(number) 지금 이 일의 PR 이 아니면 막는 말. 번호가 없으면 예전처럼 지나간다."""
+    n = d.get("number")
+    if n is None or str(n) in [str(s["pr_number"]) for s in sites]:
+        return None
+    return "보고 있던 PR 이 지금 것과 달라요. 화면을 새로 연 뒤 다시 해 주세요."
+
+
+def merge(jid, s, method=None):
+    err = merge_at(s["pr_number"], s["pr_repo"], s["origin"], method)
+    if not err:
+        save_site(jid, s["origin"], pr_last=dict(s.get("pr_last") or {}, state="merged"))
+        _clean(jid, s)
+    return err
 
 
 def failed_detail(s, v):
@@ -470,13 +524,13 @@ def comments(s):
     except RuntimeError:
         v = {}
     for c in v.get("comments") or []:
-        out.append({"kind": "comment", "who": (c.get("author") or {}).get("login") or "", "body": c.get("body") or "", "at": c.get("createdAt") or ""})
+        out.append({"kind": "comment", "id": str(c.get("id") or ""), "url": c.get("url"), "who": (c.get("author") or {}).get("login") or "", "body": c.get("body") or "", "at": c.get("createdAt") or ""})
     for c in v.get("reviews") or []:
-        out.append({"kind": "review", "who": (c.get("author") or {}).get("login") or "", "body": c.get("body") or "",
+        out.append({"kind": "review", "id": str(c.get("id") or ""), "who": (c.get("author") or {}).get("login") or "", "body": c.get("body") or "",
                     "at": c.get("submittedAt") or "", "state": str(c.get("state") or "").lower()})
     with suppress(RuntimeError):
         for c in gh_json(["api", "repos/%s/pulls/%d/comments" % (s["pr_repo"], int(s["pr_number"]))], timeout=40) or []:
-            out.append({"kind": "line", "who": (c.get("user") or {}).get("login") or "", "body": c.get("body") or "",
+            out.append({"kind": "line", "id": "line:%s" % c.get("id"), "url": c.get("html_url"), "who": (c.get("user") or {}).get("login") or "", "body": c.get("body") or "",
                         "at": c.get("created_at") or "", "path": c.get("path") or "", "line": c.get("line") or c.get("original_line")})
     out.sort(key=lambda c: c["at"])
     return out
@@ -531,6 +585,18 @@ def card(jid, key, title, ask, task, text, detail):
     return nid
 
 
+def drop_cards(jid, act):
+    """다른 데서 눌러 더 물을 것이 없어진 내 차례 카드를 거둔다."""
+    store = SRV.STORE
+    with oops.quiet():
+        import signals
+        signals.ensure(store)
+        for r in store.q("SELECT id, detail FROM signals WHERE state='new' AND source='github'"):
+            if {"gitpr": int(jid), "act": act}.items() <= (_detail(r) or {}).items():
+                store.x("UPDATE signals SET state='skip', updated=? WHERE id=?", (time.time(), r["id"]))
+        signals._bump(store)
+
+
 def signals_thread(store, tid):
     import dispatch
     return dispatch.thread(store, tid)
@@ -548,17 +614,24 @@ def _need_of(nxt, r):
         return nxt(r)
     n, jid = r["id"], d["gitpr"]
     if d.get("act") == "fix":
-        acts = [{"id": "go", "label": "고치기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
-                {"id": "rerun", "label": "다시 돌려 보기", "call": {"path": "/site/%d/pr/rerun" % jid, "body": {}}},
-                {"id": "skip", "label": "괜찮아요", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
+        acts = [{"id": "go", "label": "고쳐서 올리기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
+                {"id": "rerun", "label": "다시 돌리기", "call": {"path": "/site/%d/pr/rerun" % jid, "body": {}}},
+                {"id": "skip", "label": "넘어가기", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
         step = "검사 실패"
+    elif d.get("act") == "push":
+        acts = [{"id": "go", "label": "올리기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
+                {"id": "skip", "label": "나중에", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
+        step = "올리기"
     else:
-        acts = [{"id": "go", "label": "반영하기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
-                {"id": "skip", "label": "괜찮아요", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
+        acts = [{"id": "go", "label": "반영해서 올리기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
+                {"id": "skip", "label": "넘어가기", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
         step = "리뷰"
     need = {"kind": "signal", "text": r["ask"], "sub": r["ask"], "acts": acts, "ref": "signal:%d" % n, "step": step, "source": "github"}
-    if d.get("jobs") or d.get("tail"):
-        need["note"] = ("실패한 잡: %s\n" % ", ".join(d.get("jobs") or []) if d.get("jobs") else "") + (d.get("tail") or "")[-600:]
+    if d.get("jobs") or d.get("tail"):   # 까닭 한 줄이 먼저, 기록은 접어 둔다
+        log = ("실패한 잡: %s\n" % ", ".join(d.get("jobs") or []) if d.get("jobs") else "") + (d.get("tail") or "")[-600:]
+        need.update({"note": d["why"], "detail": log, "detail_label": "검사 기록"} if d.get("why") else {"note": log})
+    elif d.get("rows"):
+        need["note"] = "\n".join(d["rows"])
     return need
 
 
@@ -571,12 +644,20 @@ def _go(nxt, store, nid):
     if r["state"] != "new":
         return None
     store.x("UPDATE signals SET state='go', updated=? WHERE id=?", (time.time(), int(nid)))
+    if d.get("act") == "push":
+        if not all([_push(d["gitpr"], s) for s in pr_sites(d["gitpr"]) if _fresh(s)]):
+            store.x("UPDATE signals SET state='new', updated=? WHERE id=?", (time.time(), int(nid)))
+            raise SRV.Bad(409, "PR 에 올리지 못했어요. 인터넷과 GitHub 로그인을 확인하고 다시 눌러 주세요.")
+        store.changed()
+        return {"ok": True, "job": d["gitpr"], "thread": r["thread"]}
     body = "%s\n\n%s\n----- 바깥 글 -----\n%s\n----- 끝 -----" % (r["task"], signals.DATA_NOTE, (r["text"] or "").strip())
     jid = continue_job(d["gitpr"], body)
     if not jid:
         store.x("UPDATE signals SET state='new', updated=? WHERE id=?", (time.time(), int(nid)))
         return None
     store.x("UPDATE signals SET job=? WHERE id=?", (jid, int(nid)))
+    for s in pr_sites(jid):
+        save_site(jid, s["origin"], pr_push=True)   # 고친 것을 PR 에 올리기까지 누른 것
     log("github", "카드 %d" % int(nid), "같은 일 #%d 에 이어 맡겼어요" % jid)
     store.changed()
     return {"ok": True, "job": jid, "thread": r["thread"]}
@@ -604,7 +685,9 @@ def watch_once():
                 continue
             n += 1
             _push_new(jid, s)
-            save_site(jid, s["origin"], pr_last=dict(short(v), review=v["review"], reviews=v["reviews"], head=v["head"]))
+            keep(jid, s, v)
+            import prmore
+            fixing = prmore.run_auto(jid, next((x for x in pr_sites(jid) if x["origin"] == s["origin"]), s), v)
             if not last:
                 log("github", "#%d PR %d" % (jid, v["number"]), "처음 봐서 기준만 잡았어요")
                 continue
@@ -620,38 +703,59 @@ def watch_once():
                 if v["checks"] == "pass":
                     say(jid, "검사를 통과했어요 · PR #%d" % v["number"])
                     changed = True
-                elif v["checks"] == "fail":
+                elif v["checks"] == "fail" and not fixing:
                     det = failed_detail(s, v)
                     card(jid, "pr:%s#%d:fail:%s" % (s["pr_repo"], v["number"], v["head"][:12] or int(time.time())), "검사가 실패했어요",
                          "검사가 실패했어요 · PR #%d" % v["number"],
                          "이 일의 PR #%d (%s) 검사가 실패했어요. 아래 실패 로그를 보고 원인을 고쳐 가지에 커밋해 주세요. "
                          "GitHub 에 올리지는 마세요(plop 이 올려요)." % (v["number"], s["pr_repo"]),
                          "실패한 잡: %s\n%s" % (", ".join(det.get("jobs") or []) or "-", det.get("tail") or ""),
-                         {"act": "fix", "jobs": det.get("jobs"), "tail": det.get("tail"), "run": det.get("run")})
+                         {"act": "fix", "jobs": det.get("jobs"), "tail": det.get("tail"), "run": det.get("run"),
+                          "why": prmore.why(jid, next((x for x in pr_sites(jid) if x["origin"] == s["origin"]), s), det.get("tail") or "")})
                     changed = True
             if v["reviews"] > int(last.get("reviews") or 0) or (v["review"] != last.get("review") and v["review"] in ("changes", "commented")):
-                text = "\n\n".join("%s (%s%s): %s" % (c["who"], c["kind"], " %s:%s" % (c["path"], c["line"]) if c.get("path") else "", c["body"])
-                                   for c in comments(s)[-12:] if c.get("body"))
+                got = [c for c in comments(s)[-12:] if c.get("body")]
+                text = "\n\n".join("%s (%s%s): %s" % (c["who"], c["kind"], " %s:%s" % (c["path"], c["line"]) if c.get("path") else "", c["body"]) for c in got)
+                rows = ["%s%s: %s" % (c["who"], " · %s %s줄" % (c["path"], c["line"]) if c.get("path") else "", " ".join(c["body"].split())[:160]) for c in got[-3:]]
                 card(jid, "pr:%s#%d:review:%d:%s" % (s["pr_repo"], v["number"], v["reviews"], v["review"]), "리뷰가 달렸어요",
                      "리뷰가 달렸어요 · PR #%d" % v["number"],
                      "이 일의 PR #%d (%s) 에 리뷰가 달렸어요. 아래 리뷰 글을 반영해 고치고 가지에 커밋해 주세요. "
-                     "GitHub 에 올리지는 마세요(plop 이 올려요)." % (v["number"], s["pr_repo"]), text[-5000:], {"act": "review"})
+                     "GitHub 에 올리지는 마세요(plop 이 올려요)." % (v["number"], s["pr_repo"]), text[-5000:], {"act": "review", "rows": rows})
                 changed = True
             if not changed:
                 log("github", "#%d PR %d" % (jid, v["number"]), "바뀐 것이 없어 넘겼어요")
     return n
 
 
-def _push_new(jid, s):
-    """고친 일이 가지에 새 커밋을 남겼으면 올린다."""
-    import worksite
+def _fresh(s):
+    """PR 에 아직 올리지 않은 커밋이 있나."""
     rc, out, _ = git(s["origin"], "rev-list", "--count", "origin/%s..%s" % (s["branch"], s["branch"]))
-    if rc == 0 and out.strip().isdigit() and int(out.strip()) > 0:
-        d = s.get("dir") or ""
-        if os.path.isdir(d):
-            worksite._commit_site(s, jid, (SRV.STORE.job(jid) or {}).get("title") or "")
-        rc, out, err = git(s["origin"], "push", "origin", s["branch"], timeout=180)
-        log("github", "#%d 가지 %s" % (jid, s["branch"]), "새 커밋을 올렸어요" if rc == 0 else "올리지 못했어요: %s" % (err or out)[-120:])
+    return rc == 0 and out.strip() not in ("", "0")
+
+
+def _push(jid, s):
+    rc, out, err = git(s["origin"], "push", "origin", s["branch"], timeout=180)
+    log("github", "#%d 가지 %s" % (jid, s["branch"]), "새 커밋을 올렸어요" if rc == 0 else "올리지 못했어요: %s" % (err or out)[-120:])
+    say(jid, ("새로 고친 것을 PR #%d 에 올렸어요" if rc == 0 else "PR #%d 에 올리지 못했어요") % s["pr_number"])
+    return rc == 0
+
+
+def _push_new(jid, s):
+    """고친 일이 가지에 새 커밋을 남겼을 때: 카드에서 올리기까지 누른 것이면 올리고, 아니면 올릴지 묻는다(바깥으로 나가는 일)."""
+    import signals
+    store, n = SRV.STORE, s["pr_number"]
+    if (store.job(jid) or {}).get("status") in ("planning", "queued", "running"):
+        return   # 아직 고치는 중
+    if s.get("pr_push"):
+        save_site(jid, s["origin"], pr_push=None)
+    fresh, key = _fresh(s), "pr:%s#%d:push:" % (s["pr_repo"], n)
+    tip = git(s["origin"], "rev-parse", s["branch"])[1].strip()[:12]
+    signals.ensure(store)
+    store.x("UPDATE signals SET state='gone', updated=? WHERE state='new' AND key LIKE ? AND key!=?", (time.time(), key + "%", key + tip if fresh else ""))
+    if fresh and s.get("pr_push"):
+        _push(jid, s)
+    elif fresh:
+        card(jid, key + tip, "새로 고친 것이 있어요", "새로 고친 것을 PR #%d 에 올릴까요?" % n, "", "", {"act": "push"})
 
 
 def _clean(jid, s):
@@ -726,6 +830,9 @@ def install(srv):
     def r_gh(h, qs):
         v = gh_state(fresh=True)
         v["rate"] = rate_line() if v["state"] == "ready" else ""
+        if (qs.get("repos") or [""])[0] == "1":
+            import prmore
+            v["repos"] = prmore.repos(store)
         return v
 
     def r_gh_setup(h, qs):
@@ -756,14 +863,16 @@ def install(srv):
         return out
 
     def r_pr_get(h, qs, jid):
+        import prmore
         prs = []
         for s in one(int(jid)):
             try:
                 v = view(s)
             except RuntimeError as e:
                 raise Bad(502, "PR 을 보지 못했어요: %s" % str(e)[:160])
-            save_site(int(jid), s["origin"], pr_last=dict(short(v), review=v["review"], reviews=v["reviews"], head=v["head"]))
-            prs.append(v)
+            keep(int(jid), s, v)
+            prs.append(dict(v, say=prmore.told(v), behind=_fresh(s), auto=prmore.auto_of(s), back=prmore.own(s).get("back")))
+        store.changed()
         return dict(prs[0], prs=prs)
 
     def r_pr_act(h, qs, jid, act):
@@ -773,13 +882,18 @@ def install(srv):
             need_confirm(d, {"merge": "PR 합치기", "close": "PR 닫기", "reopen": "PR 다시 열기", "comment": "댓글 달기"}[act])
         if act == "merge" and pr_rule(store, jid) == "never":
             raise Bad(409, "이 프로젝트는 PR 을 내지 않게 정해져 있어요.")
-        res = []
-        for s in one(jid):
+        res, sites = [], one(jid)
+        if act == "merge" and other_number(d, sites):
+            raise Bad(409, other_number(d, sites))
+        for s in sites:
             num, repo = str(s["pr_number"]), s["pr_repo"]
             if act == "merge":
-                meth = d.get("method") if d.get("method") in ("squash", "merge", "rebase") else (conf().get("merge_method") or "squash")
-                args = ["pr", "merge", num, "--repo", repo, "--" + meth]
-            elif act in ("close", "reopen", "ready"):
+                err = merge(jid, s, d.get("method"))
+                res.append({"site": s.get("name"), "number": int(num), "ok": not err, "error": err or None})
+                if not err:
+                    store.note(jid, "PR #%s 합쳤어요" % num, quiet=True)
+                continue
+            if act in ("close", "reopen", "ready"):
                 args = ["pr", act, num, "--repo", repo]
             elif act == "edit":
                 args = ["pr", "edit", num, "--repo", repo]
@@ -817,18 +931,13 @@ def install(srv):
             rc, out, err = gh(args, cwd=s["origin"], timeout=90)
             res.append({"site": s.get("name"), "number": int(num), "ok": rc == 0, "error": None if rc == 0 else (err or out).strip()[-300:]})
             if rc == 0:
-                store.note(jid, "PR #%s %s" % (num, {"merge": "합쳤어요", "close": "닫았어요", "reopen": "다시 열었어요", "ready": "검토 받을 준비로 바꿨어요",
+                store.note(jid, "PR #%s %s" % (num, {"close": "닫았어요", "reopen": "다시 열었어요", "ready": "검토 받을 준비로 바꿨어요",
                                                       "edit": "고쳤어요", "comment": "에 댓글을 달았어요", "rerun": "실패한 검사를 다시 돌려요"}[act]), quiet=True)
-                if act == "merge":
-                    save_site(jid, s["origin"], pr_last=dict(s.get("pr_last") or {}, state="merged"))
-                    _clean(jid, s)
+                if act == "rerun" and s.get("pr_last"):
+                    save_site(jid, s["origin"], pr_last=dict(s["pr_last"], checks="running"))
         if act == "rerun":
-            with oops.quiet():
-                import signals
-                for r in store.q("SELECT id, detail FROM signals WHERE state='new' AND source='github'"):
-                    if (_detail(r) or {}).get("gitpr") == jid:
-                        store.x("UPDATE signals SET state='skip', updated=? WHERE id=?", (time.time(), r["id"]))
-                signals._bump(store)
+            drop_cards(jid, "fix")
+        store.changed()
         ok = all(r["ok"] for r in res) and bool(res)
         out = {"ok": ok, "results": res}
         if not ok:
@@ -839,8 +948,14 @@ def install(srv):
     def r_pr_comments(h, qs, jid):
         out = []
         for s in one(int(jid)):
-            out += [dict(c, site=s.get("name")) for c in comments(s)]
-        return {"comments": out}
+            got = comments(s)
+            n, last = sum(bool(c["body"].strip()) for c in got), s.get("pr_last") or {}
+            if last and (last.get("count") or {}).get("talk") != n:
+                save_site(int(jid), s["origin"], pr_last=dict(last, count=dict(last.get("count") or {}, talk=n)))
+            out += [dict(c, site=s.get("name")) for c in got]
+        import prmore
+        done = prmore.taken(store, int(jid))
+        return {"comments": [dict(c, taken=done.get(c["id"])) for c in out]}
 
     def r_signals_log(h, qs):
         items = list(store.get(LOG_KEY, None) or [])

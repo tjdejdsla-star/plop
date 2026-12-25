@@ -20,7 +20,7 @@ import devkit
 import oops  # c1-1210
 import safefile  # a1-1210
 import glob, json, os, re, shutil, subprocess, threading, time, urllib.request
-import tempfile
+import calendar, tempfile
 import config
 
 HOME = os.path.expanduser("~")
@@ -151,10 +151,36 @@ def _run(cmd, timeout=20, *, env=None):
         return None, str(e)
 
 
+_claude = {}   # opus → "5.6": 별칭이 지금 가리키는 판. 새 판이 나오면 Claude Code 가 알려 주는 대로 저절로 바뀐다
+
+
+def claude_versions(b):
+    """Claude Code 에 고를 수 있는 모델을 물어 별칭마다 지금 판 번호를 적어 둔다. 모델을 부르지 않아 사용량은 0, 2초쯤."""
+    ask = b'{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n'
+    r = subprocess.run([b, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
+                        "--settings", '{"disableAllHooks":true}'], input=ask, capture_output=True, timeout=30, env=_env(), cwd=tempfile.gettempdir())
+    for line in r.stdout.splitlines():
+        if b"control_response" in line:
+            for m in ((json.loads(line).get("response") or {}).get("response") or {}).get("models") or []:
+                n = re.fullmatch(r"claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})?)(?:-\d{8})?", str(m.get("resolvedModel") or ""))
+                if n and m.get("value") == n.group(1):
+                    _claude[n.group(1)] = n.group(2).replace("-", ".")
+    return dict(_claude)
+
+
+def claude_version(alias):
+    return _claude.get(str(alias).lower(), "")
+
+
+_ends = {}   # AI → 로그인이 끝나는 때(초). 도구가 알려 주는 것만
+
+
 def _logged_in(id_, b):
     """공식 상태 명령으로 로그인 여부. True | False | None(알 수 없음: 막지 않는다)."""
     if id_ == "claude":
         rc, out = _run([b, "auth", "status"])
+        end = re.search(r'"loginExpiresAt"\s*:\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)', out or "")   # 세계 표준시
+        _ends[id_] = calendar.timegm(time.strptime(end[1], "%Y-%m-%dT%H:%M:%S")) if end else 0
         m = re.search(r'"loggedIn"\s*:\s*(true|false)', out or "")
         return (m.group(1) == "true") if m else None
     if id_ == "codex":
@@ -361,6 +387,7 @@ def _path():
 _lock = threading.RLock()
 _last = {"at": "", "tools": []}
 _wake = threading.Event()
+_store = None   # 서버에 붙으면 그 저장소 (install)
 _jobs = {}    # id → {"do", "started", "done", "ok", "note"}
 
 
@@ -378,27 +405,12 @@ def _save(d):
 
 
 def roles_for(found):
-    """있는 AI 만으로 역할을 처음 짠다(처음 설정과 같은 규칙). found: 엔진 이름들(claude, gemini, codex, local)."""
-    plan, talk, work = [], [], []
-    if "claude" in found:
-        plan.append("claude:sonnet")
-        talk.append("claude:sonnet")
-        work.append("claude")
-    if "gemini" in found:
-        plan.append("gemini")
-        talk.append("gemini")
-        work.append("gemini")
-    if "codex" in found:
-        work.append("codex")
-        if not plan:
-            plan.append("codex")
-            talk.append("codex")
-    if "local" in found:
-        plan.append("local")
-        talk.append("local")
-        if not work:
-            work.append("local")
-    return {k: v for k, v in {"plan": plan, "talk": talk, "work": work}.items() if v}
+    """연결된 AI 를 세 역할에 모두 넣는다. found: 엔진 이름들(claude, gemini, codex, local). 누가 먼저 맡을지는 그때그때 표가 정하고
+    (대화는 cards.json 의 talk, 일은 능력 카드), 여기 적는 차례는 '정한 순서'로 바꿨거나 어느 AI 든 비슷할 때만 쓰인다."""
+    names = [n for n in ("claude", "gemini", "codex", "local") if n in found]
+    quick = ["claude:sonnet" if n == "claude" else n for n in names]
+    work = [n for n in names if n != "local"] or names
+    return {k: list(v) for k, v in (("plan", quick), ("talk", quick), ("work", work)) if v}
 
 
 def _engine_name(id_):
@@ -417,7 +429,7 @@ def _engine_name(id_):
 
 
 def _merge_roles(cur, add):
-    """지금 역할(cur)에 새 AI(add: 엔진 이름들)를 규칙대로 뒤에 더한다. 바뀌었으면 새 roles, 아니면 None."""
+    """지금 역할(cur)에 AI(add: 엔진 이름들)를 빠진 자리마다 뒤에 더한다. 바뀌었으면 새 roles, 아니면 None."""
     new = {r: [config._ref(x) for x in (v or [])] for r, v in cur.items()}   # work:light 같은 다른 줄도 그대로 둔다
     have = {r: {x["engine"] for x in new[r]} for r in new}
     plan = roles_for(set(add) | {x for r in have.values() for x in r})
@@ -426,14 +438,18 @@ def _merge_roles(cur, add):
         for ref in refs:
             ref = config._ref(ref)
             if ref["engine"] in add and ref["engine"] not in have.get(r, set()):
-                new.setdefault(r, []).append(ref)
+                line = new.setdefault(r, [])
+                at = len(line)
+                while at and line[at - 1]["engine"] == "local":   # 내 컴퓨터의 AI 는 느려서 늘 맨 뒤
+                    at -= 1
+                line.insert(at, ref)
                 have.setdefault(r, set()).add(ref["engine"])
                 changed = True
     return new if changed else None
 
 
 def _sync_roles(tools):
-    """새로 '바로 씀'이 된 AI 를 역할에 더한다. 처음 보는 AI 만(seen). 고친 내용 한 줄 또는 ''."""
+    """새로 '바로 씀'이 된 AI 를 역할에 더한다. 처음 보는 AI 만(seen) 더하니 사용자가 뺀 것은 다시 넣지 않는다. → 고친 내용 한 줄 또는 ''"""
     sec = config.section("detect")
     if sec.get("on") is False or sec.get("roles") is False:
         return ""
@@ -446,6 +462,10 @@ def _sync_roles(tools):
         seen = sorted({config._ref(x)["engine"] for r in roles.values() for x in (r or [])})
     ready = [_engine_name(t["id"]) for t in tools if t.get("state") == "ready"]
     add = [n for n in ready if n not in seen]
+    if not st.get("all_roles"):   # 전에는 Codex 를 일에만 넣어, 앞의 AI 가 한도로 쉬면 대화와 나누기를 맡을 AI 가 없었다. 그렇게 짜인 설정을 한 번만 채운다
+        st["all_roles"] = True
+        work, quick = ({config._ref(x)["engine"] for r in rs for x in (roles.get(r) or [])} for rs in (("work",), ("talk", "plan")))
+        add += sorted(n for n in work - quick - set(add) if roles_for({n}))
     if add and _local_only(roles):   # polish2-1210: 일부러 내 컴퓨터 AI 만 쓰게 정해 둔 설정에는 구독 AI 를 저절로 더하지 않는다
         add = []
     note = ""
@@ -516,8 +536,15 @@ def scan(sync=True):
         if note:
             _last["note"] = note
     with oops.quiet():
+        for t in tools:
+            if t["id"] == "claude" and t["state"] == "ready":
+                claude_versions(t["bin"])
+    with oops.quiet():
+        _tell_logins(tools)
+    with oops.quiet():
         st = _load()
         st["at"], st["tools"] = _last["at"], [{k: v for k, v in t.items() if k != "bin"} for t in tools]
+        st["claude"] = dict(_claude)
         _save(st)
     return state()
 
@@ -648,6 +675,45 @@ def _reap(p, limit):
             p.terminate()
 
 
+SOON = 3 * 86400   # 로그인이 끝나기 이만큼 앞서 한 번 알린다
+
+
+def login_news(tools, told, ends, now):
+    """로그인이 풀렸거나 곧 풀릴 AI 의 소식 → ([(AI, 제목, 글)], 다음에 견줄 기록). 같은 일은 한 번만 알린다."""
+    news, keep = [], {}
+    for t in tools:
+        id_, name, was = t["id"], t["name"], told.get(t["id"])
+        if t.get("state") == "ready":
+            end = ends.get(id_) or 0
+            keep[id_] = "ready"
+            if 0 < end - now < SOON:
+                keep[id_] = "soon:%d" % (end // 86400)
+                if was != keep[id_]:
+                    news.append((id_, "%s 로그인이 %s 끝나요" % (name, time.strftime("%-m월 %-d일", time.localtime(end))),
+                                 "그 전에 Mac 의 설정 > AI 연결에서 다시 로그인해 두면 끊기지 않아요."))
+        elif t.get("state") == "login" and was:   # 쓰던 AI 만. 처음부터 로그인하지 않은 AI 는 알릴 것이 아니다
+            keep[id_] = "out"
+            if was != "out":
+                news.append((id_, "%s 로그인이 풀렸어요" % name, "Mac 의 설정 > AI 연결에서 로그인을 누르면 이어져요. 그때까지는 다른 AI 가 대신 답해요."))
+        elif was:
+            keep[id_] = was
+    return news, keep
+
+
+def _tell_logins(tools):
+    if not _store:
+        return
+    told = _store.get("ai_login_told") or {}
+    news, keep = login_news(tools, told, _ends, time.time())
+    if keep != told:
+        _store.set("ai_login_told", keep)
+    for id_, title, text in news:
+        _store.notify("alert", title, text, {"level": 3, "open": "ai", "nid": "login-" + id_})
+    back = ["login-" + id_ for id_, state in keep.items() if state == "ready" and told.get(id_) not in (None, "ready")]
+    if back:   # 다시 로그인했으면 알림을 지운다
+        _store.notify("clear", "", "", {"nids": back})
+
+
 def poke():
     """로그인이 풀렸다는 결과가 왔을 때: 곧 다시 찾는다."""
     _wake.set()
@@ -677,6 +743,9 @@ def install(srv):
     with oops.quiet():
         every = int(config.section("detect").get("every_min") or 60) * 60
     worker = srv.WORKER
+    global _store
+    _store = srv.STORE
+    _claude.update(_load().get("claude") or {})   # 켜자마자부터 번호가 보이게
 
     raw_state = worker.engines_state
 

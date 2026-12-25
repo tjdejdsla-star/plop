@@ -29,7 +29,7 @@ import json
 import os
 import re
 import unicodedata
-import html as H, shutil, sys, tempfile
+import html as H, shutil, sys, tempfile, time
 import config, store as store_mod
 
 V = 1
@@ -70,7 +70,28 @@ _LOC = once.Once(800)
 
 def talk_blocks(raw, keep_paths=False):
     """말풍선에 그릴 글 덩이(앞 80개). 기억해 둔 것의 사본이라 받은 쪽이 고쳐도 된다."""
-    return [dict(b) for b in _kept("blocks", lambda: doc_blocks(raw, keep_paths=keep_paths)[:80], raw, keep_paths)]
+    return [dict(b) for b in _kept("blocks", lambda: _links(doc_blocks(raw, keep_paths=keep_paths)[:80]), raw, keep_paths)]
+
+
+# richtalk-1225: 답의 ```곳·```카드·```차트 블록과 영상·링크. 조각이 고장 나도 글은 그대로 보이게 쓸 때 불러온다
+def _links(blocks):
+    with oops.quiet():
+        import richtalk
+        return richtalk.links(blocks)
+    return blocks
+
+
+def _flatten(s):
+    with oops.quiet():
+        import richtalk
+        return richtalk.flatten(s)
+    return s
+
+
+def _rich_block(lang, lines):
+    with oops.quiet():
+        import richtalk
+        return richtalk.block(lang, lines)
 
 
 def asks_location(text):
@@ -184,6 +205,7 @@ _TAG = re.compile(r"</?(?:br|b|strong|i|em|u|code|span|div|p|sup|sub|small|mark)
 
 _RICH_MD = re.compile(
     r"\*\*[^*\n]+?\*\*|`[^`\n]+?`|\[[^\]\n]+\]\(https?://|^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s+\S|^\s*\|.+\|\s*$|^\s*>\s*"
+    r"|https?://(?:www\.|m\.)?(?:youtu\.be/|youtube\.com/)\S"
     r"|^\s*(?:[-*+•]|\d{1,3}[.)])\s+\S",   # 플롭-512: 목록만 있는 답도(웹 TK_RICH 와 같게) 앱에 글 덩이로 보내 새 양식으로 그린다
     re.M,
 )
@@ -295,6 +317,7 @@ def md_rich(s, keep_paths=False):
 
 
 def _md_rich(s, keep_paths):
+    s = _flatten(s)
     out, code = [], False
     for ln in s.replace("\r\n", "\n").split("\n"):
         if re.match(r"^\s*(```|~~~)", ln):
@@ -426,6 +449,7 @@ def md_plain(s, keep_paths=False):
 
 
 def _md_plain(s, keep_paths):
+    s = _flatten(s)
     if not re.search(r"[#*_`|>\[\]~<]|^\s*[-+•]\s|/|\.\w{1,5}\b", s, re.M):
         return s
     out, code = [], False
@@ -445,6 +469,9 @@ def _md_plain(s, keep_paths):
             ln = m.group(1)
         ln = _QUOTE.sub("", ln)
         st = ln.strip()
+        mc = _CALLOUT.match(st)
+        if mc:   # "[!팁] 먼저 맡겨요" → "팁: 먼저 맡겨요"
+            st = ln = ": ".join(x for x in (_CALLOUT_MAP[mc.group(1).lower()][1], mc.group(2)) if x)
         if st.startswith("|") and st.count("|") >= 2:
             cells = [c.strip() for c in st.strip("|").split("|")]
             ln = " · ".join(c for c in cells if c)
@@ -494,7 +521,10 @@ def doc_blocks(md, keep_paths=False, img=None):
                 buf.append(lines[j].rstrip())
                 j += 1
             if buf:
-                if lang.lower() in _FLOW_LANGS:
+                made = _rich_block(st.lstrip("`~").strip(), buf)
+                if made:
+                    blocks.append(made)
+                elif lang.lower() in _FLOW_LANGS:
                     fl = _parse_flow(buf, keep_paths)
                     if fl:
                         blocks.append(fl)
@@ -850,6 +880,7 @@ def _resolve_file(H, p):
 
 def show_for(d, rep, H):
     """state.done[] 한 칸(서버가 file·thumb·shots·explain 을 붙인 뒤)과 그 일의 보고 → (show, log)."""
+    import mediaout
     jid = d.get("id")
     show, seen = [], set()
     files = (rep or {}).get("show_files") or []
@@ -875,6 +906,8 @@ def show_for(d, rep, H):
             show.append({"kind": "video", "url": base, "thumb": base + "/thumb", "name": name, "caption": cap})
         elif kind in ("image", "pdf", "file"):
             show.append({"kind": kind, "url": base, "name": name, "caption": cap})
+            if kind == "image" and mediaout.pic_ratio(got[0]):
+                show[-1]["ratio"] = mediaout.pic_ratio(got[0])
         elif kind == "text":
             show.append({"kind": "doc", "url": base + "/doc", "caption": cap})
     main_real = None
@@ -920,6 +953,11 @@ def show_for(d, rep, H):
     if dia:
         show.append({"kind": "image", "url": dia, "caption": "한눈에 보기"})
     import docview
+    pics = [s for s in show if s["kind"] == "image"]
+    for s, (title, _, save) in zip(pics, mediaout.pic_names(pics)):   # name 은 남겨 둔다: 결과 카드가 파일 목록과 맞춰 볼 때 쓴다
+        s["save"] = save
+        if title:
+            s["title"] = title
     for s in show:
         if not s.get("caption"):
             s.pop("caption", None)
@@ -1294,6 +1332,23 @@ def install(srv):
             return None
         return {"title": title or "", "blocks": blocks}
 
+    def log_of(h, qs, jid):
+        """작업 기록: 적힌 차례마다 때와 한 줄, 그 아래 AI 가 남긴 말 그대로."""
+        import i18n
+        j = store.job(int(jid))
+        if not j:
+            raise Bad(404, "그 일이 없어요.")
+        rows = [{"t": "li", "text": time.strftime("%H:%M ", time.localtime(float(n.get("at") or 0))) + i18n.out(str(n["t"]))} for n in j.get("notes") or [] if n.get("t")]
+        said = doc_blocks(j.get("result_text") or "")
+        if said:
+            rows += [{"t": "h", "level": 2, "text": i18n.out("AI가 남긴 말")}] + said
+        import cardrole
+        kept = H._result_file(j["path"]) if cardrole.is_log(j.get("path")) else None
+        if kept:
+            with open(kept[0], "rb") as fh:
+                rows += doc_blocks(fh.read(DOC_BYTES).decode("utf-8", "replace"))
+        _send(h, doc_html(j.get("title"), rows).encode("utf-8"), "text/html; charset=utf-8")
+
     def doc_img(h, qs, jid, k, n=None):
         got, title, src = _doc_src(jid, n)
         with open(got[0], "rb") as fh:
@@ -1362,6 +1417,7 @@ def install(srv):
     srv.ROUTES[0:0] = [
         (r"/done/(\d+)/doc", "GET", lambda h, qs, jid: doc_of(h, qs, jid)),
         (r"/done/(\d+)/doc/img/(\d+)", "GET", lambda h, qs, jid, k: doc_img(h, qs, jid, k)),
+        (r"/done/(\d+)/log", "GET", log_of),
         (r"/done/(\d+)/show/(\d)", "GET", show_file),
         (r"/done/(\d+)/show/(\d)/thumb", "GET", show_thumb),
         (r"/done/(\d+)/show/(\d)/doc", "GET", lambda h, qs, jid, n: doc_of(h, qs, jid, n)),

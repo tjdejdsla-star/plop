@@ -22,6 +22,7 @@ SENSITIVE = [(m, re.compile("^" + p + "$")) for m, p in (
     # 보안 검토: 설정·연결·일꾼·사용자 단추도 일 안에서는 못 누른다
     ("POST", r"/controls/.*"), ("POST", r"/connectors"), ("POST", r"/worker"), ("POST", r"/me/settings"),
     ("POST", r"/term/t[0-9a-f]{8}/input"), ("GET", r"/term/t[0-9a-f]{8}/ws"),
+    ("GET", r"/internal/(link|account|macview|keybox)(/.*)?"),   # 폰 짝짓기 글과 붙은 기기는 보는 것만으로 열쇠가 된다
 )]
 
 
@@ -35,8 +36,9 @@ def relay_denied(method, path):
 
 # 맡긴 일이 바꾸기(GET 아닌) 요청을 보내도 되는 곳: 자기 일 통로(토큰으로 따로 지킴)·메신저 봇·AI 대리·새 부탁뿐.
 # 보안 검토: 막을 주소를 늘려 가는 대신 나머지는 다 막는다(새 설정 주소가 생겨도 빈틈이 안 생기게)
+# 안쪽 통로는 일이 정말 쓰는 것만: 확인 카드, 고르는 카드, plop 도구, 터미널 표시, 주간 보고. 폰 짝짓기·계정·화면 보기는 사람이 plop 화면에서 한다
 # /workfolders 는 POST 지만 폴더를 찾아 보기만 한다(고른 것을 기억하는 /workfolders/remember 는 막음). plop 고치기 안내가 쓴다
-JOB_OK = re.compile(r"^/(internal/.*|plop/outside/.*|agent/.*|v1/.*|keybox/use/.*|capture|workfolders)$")
+JOB_OK = re.compile(r"^/(internal/(asks(/\d+/gone)?|choice|plop/\w+|term/\w+/ai|jobs|done)|plop/outside/.*|agent/.*|v1/.*|keybox/use/.*|capture|workfolders)$")
 
 
 def sensitive(method, path):

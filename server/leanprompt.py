@@ -5,6 +5,8 @@ work.md 안의 `<!-- part:이름 when=정규식 about=설명 -->` … `<!-- /par
 [필요할 때만 읽을 안내]에 한 줄(무엇일 때 · 읽을 파일)만 남긴다(스킬처럼 필요할 때 읽기).
 앞부분(몸통)은 모든 일이 같아서 새 일이 앞 일의 캐시를 그대로 읽는다.
 
+`<!-- answer -->` … `<!-- /answer -->` 는 답의 꼴이다. 완주는 다 끝난 뒤에 따로 물으므로(finish.py) 일하는 동안에는 뺀다.
+
 설정(data/config.json) "lean_prompt": {"off": false, "always": ["screen", ...]}
   off   : 예전처럼 모든 덩이를 제자리에 그대로 둔다(표시만 지움).
   always: 늘 붙일 덩이 이름.
@@ -17,6 +19,7 @@ import config
 
 PART = re.compile(r"<!-- part:(\w+) when=(.*?) about=(.*?) -->\n(.*?)<!-- /part -->\n?", re.S)
 MARK = re.compile(r"<!-- /?part[^>]*-->\n?")
+ANSWER = re.compile(r"<!-- answer -->\n(.*?)<!-- /answer -->\n", re.S)
 
 
 @oops.give(dict)
@@ -37,7 +40,14 @@ def full(text):
     return MARK.sub("", text)
 
 
-def split(text, j, data_dir, c=None):
+def answer(text):
+    """답의 꼴([답 쓰기]와 [끝맺는 줄])만."""
+    return "".join(ANSWER.findall(text or "")).strip()
+
+
+def split(text, j, data_dir, c=None, plain=False):
+    """plain 이면 답의 꼴을 뺀다."""
+    text = ANSWER.sub("" if plain else r"\1", text or "")
     c = conf() if c is None else c
     parts = PART.findall(text or "")
     if not parts:

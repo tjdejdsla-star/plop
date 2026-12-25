@@ -105,7 +105,7 @@ lim = limitwatch.state(w)
 ok(lim and lim["level"] == "warn" and "Gemini 는 " in lim["text"] and "쯤까지 쉬어요 · Claude 가 대신 해요" in lim["text"], lim)   # tests-1211-words3
 ok(lim["short"] == "Gemini 가 한도에 닿아 Claude 가 대신 해요" and lim["by"] == "claude" and lim["by_label"] == "Claude"
    and abs(lim["until"] - w.cool["gemini"]) < 2, lim)   # limit1-1210
-ok(limitwatch._ga_sp("로컬 모델") == "로컬 모델이" and limitwatch._ga_sp("Claude Sonnet") == "Claude Sonnet 가", "조사 띄우기")
+ok(limitwatch._ga_sp("로컬 모델") == "로컬 모델이" and limitwatch._ga_sp("Claude Sonnet") == "Claude Sonnet 이", "조사 띄우기")
 # 조사는 Gemini 특기라 Claude 가 대신 한 결과는 재작업 목록에 오른다 (원래 맡을 AI = 사람이 고른 Gemini)
 redo = limitwatch.listing(st)
 ok(len(redo) == 1 and redo[0]["id"] == a["id"] and redo[0]["want"].startswith("Gemini") and redo[0]["did"].startswith("Claude") and not redo[0]["ready"], redo)

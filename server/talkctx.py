@@ -53,18 +53,52 @@ def full(rec):
     return bool(rec.get("ctx0")) and int(rec.get("ctx") or 0) - int(rec["ctx0"]) >= _num("grow", GROW)
 
 
-def begin(rec, engine, keep, now=None):
-    """→ (이번 차례가 쓸 판의 기록, 이어 갈 대화 번호 또는 None). rec 는 지난번에 남긴 기록(없으면 빈 것)."""
+def _of(rec):
+    return rec.get("engine", "claude")
+
+
+def _live(rec, keep, now=None):
+    """한 대화의 기록에 든 AI 마다의 판 가운데 아직 이어 갈 수 있는 것. 맨 앞이 마지막에 답한 AI 의 판이고 rest 는 그 앞에 답하던 AI 들의 판이다."""
     now = time.time() if now is None else now
     rec = rec if isinstance(rec, dict) else {}
-    live = rec.get("sid") and now - (rec.get("at") or 0) < keep and rec.get("engine", "claude") == engine
-    if live and not full(rec):
-        return dict(rec, seen=list(rec.get("seen") or []), blocks=dict(rec.get("blocks") or {})), rec["sid"]
+    return [r for r in [{k: v for k, v in rec.items() if k not in ("rest", "chosen")}] + list(rec.get("rest") or ())
+            if r.get("sid") and _of(r) and now - (r.get("at") or 0) < keep]
+
+
+def begin(rec, engine, keep, now=None):
+    """→ (이번 차례가 쓸 판의 기록, 이어 갈 대화 번호 또는 None). rec 는 지난번에 남긴 기록(없으면 빈 것).
+    찾아볼 말처럼 다른 AI 가 한 번 답하고 돌아와도 이 AI 와 하던 판을 잇는다. 그 사이 나눈 말은 recent(after=판의 last) 로 건넨다."""
+    mine = next((r for r in _live(rec, keep, now) if _of(r) == engine), None)
+    if mine and not full(mine):
+        return dict(mine, seen=list(mine.get("seen") or []), blocks=dict(mine.get("blocks") or {})), mine["sid"]
     return fresh(engine), None
 
 
 def fresh(engine):
     return {"engine": engine, "seen": [], "turns": 0}
+
+
+def put(rec, mine, keep, picked=None):
+    """이 AI 의 판(mine)을 맨 앞에 둔 기록. 다른 AI 와 하던 판은 접어 둔다. picked 는 이 대화에서 사람이 고른 AI."""
+    return dict(mine, chosen=picked, rest=[r for r in _live(rec, keep) if _of(r) != mine["engine"]])
+
+
+def drop(rec, engine):
+    """이 AI 와 하던 판만 놓은 기록."""
+    left = [r for r in _live(rec, float("inf")) if _of(r) != engine]
+    return dict(left[0], rest=left[1:]) if left else {}
+
+
+def chosen(rec, keep, now=None):
+    """이 대화에서 사람이 고른 AI. 고르지 않았거나 그 뒤로 오래 쉬었으면 None."""
+    now = time.time() if now is None else now
+    return rec.get("chosen") if rec and now - (rec.get("at") or 0) < keep else None
+
+
+def lately(rec, keep, now=None):
+    """이 대화에서 방금 답한 AI. 그 뒤로 keep 초가 지났으면 None."""
+    now = time.time() if now is None else now
+    return _of(rec) if rec and rec.get("sid") and now - (rec.get("at") or 0) < keep else None
 
 
 _MEMORY = re.compile(r"^- \((\d+)\) ", re.M)
@@ -80,9 +114,9 @@ def must_forget(rec, alive):
     return bool(set(rec.get("me") or ()) - set(alive))
 
 
-def end(rec, sid, usage, calls=1, now=None):
-    """답이 온 뒤 판의 기록. usage 는 이 차례 몫."""
-    out = dict(rec, sid=sid, at=time.time() if now is None else now, turns=int(rec.get("turns") or 0) + 1)
+def end(rec, sid, usage, calls=1, now=None, last=None):
+    """답이 온 뒤 판의 기록. usage 는 이 차례 몫, last 는 이 판이 마지막으로 본 답의 번호."""
+    out = dict(rec, sid=sid, at=time.time() if now is None else now, turns=int(rec.get("turns") or 0) + 1, last=last)
     out["seen"] = list(rec.get("seen") or [])[-SEEN_MAX:]
     ctx = usage.get("ctx")
     if not ctx:   # 마지막 부름의 크기를 모르면 이 차례에 읽은 것을 부른 횟수로 나눈다
@@ -96,8 +130,9 @@ def end(rec, sid, usage, calls=1, now=None):
 def forget(store, engine):
     """그 AI 의 계정이 바뀌는 등 이어 갈 수 없게 된 대화를 모두 놓는다. 다음 말은 새 대화로 시작한다."""
     for r in store.q("SELECT k FROM kv WHERE k='talk_session' OR k LIKE 'talk_session:%'"):
-        if (store.get(r["k"]) or {}).get("engine", "claude") == engine:
-            store.set(r["k"], {})
+        rec = store.get(r["k"])
+        if any(_of(x) == engine for x in _live(rec, float("inf"))):
+            store.set(r["k"], drop(rec, engine))
 
 
 def tidy(store, keep):
@@ -210,6 +245,7 @@ def status(rec, text):
 
 # ------------------------------------------------------------ 앞서 나눈 말
 RECENT_HEAD = "[앞서 나눈 대화 - 오래된 것부터. 이번 말이 여기에 이어질 때만 쓴다]"
+MISSED_HEAD = "[그 사이 다른 자리에서 나눈 대화 - 오래된 것부터]"
 
 
 def _when(at, now):
@@ -228,8 +264,9 @@ def _cut(s, n):
     return s if len(s) <= n else s[:n * 2 // 3].rstrip() + " … " + s[-(n // 3):].lstrip()
 
 
-def recent(store, reply, n=10, total=3600, now=None, inside=()):
+def recent(store, reply, n=10, total=3600, now=None, inside=(), after=None):
     """이번 말 바로 앞까지 나눈 말. 가까운 말일수록 길게, 바로 앞 답은 거의 그대로 건넨다('그거', '1번'은 대개 이것을 가리킨다).
+    after 는 이어 하는 판이 마지막으로 본 답의 번호: 그 뒤에 오간 말만 건넨다(대개 없다).
     inside 는 스레드 안에서 한 말의 번호: 한 시간이 지났으면 빼고, 방금 한 말이면 어디서 한 말인지 적는다."""
     now = time.time() if now is None else now
     me = None
@@ -237,8 +274,8 @@ def recent(store, reply, n=10, total=3600, now=None, inside=()):
         r = store.q("SELECT extra FROM talk WHERE id=?", (reply,))
         me = json.loads((r[0]["extra"] if r else None) or "{}").get("reply_to")
     since = max(now - RECENT_AGE, float(store.get("talk_new_at") or 0))
-    rows = store.q("SELECT id, role, text, at, done, failed, att FROM talk WHERE id<? AND at>=? AND text!='' ORDER BY id DESC LIMIT ?",
-                   (me or reply, since, n * 3))
+    rows = store.q("SELECT id, role, text, at, done, failed, att FROM talk WHERE id<? AND id>? AND at>=? AND text!='' ORDER BY id DESC LIMIT ?",
+                   (me or reply, after or 0, since, n * 3))
     inside = set(inside)
     lines, left, first = [], total, True
     for r in rows:
@@ -259,7 +296,7 @@ def recent(store, reply, n=10, total=3600, now=None, inside=()):
         lines.append(line)
     if not lines:
         return ""
-    return RECENT_HEAD + "\n" + "\n".join(reversed(lines)) + "\n\n"
+    return (MISSED_HEAD if after else RECENT_HEAD) + "\n" + "\n".join(reversed(lines)) + "\n\n"
 
 
 # ------------------------------------------------------------ 이 차례 몫

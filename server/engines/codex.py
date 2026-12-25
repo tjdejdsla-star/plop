@@ -267,9 +267,11 @@ def compact_args(conf):
 class Codex(CliEngine):
     type = "codex"
     label = "Codex"
+    host = "chatgpt.com"
     auth = "subscription"
     bins = ("codex",)
     env_var = "PLOP_CODEX"
+    home = "~/.codex"
     login_hint = "ChatGPT 앱에서 다시 로그인하면 저절로 이어져요."
     system_sticks = True
 
@@ -309,7 +311,8 @@ class Codex(CliEngine):
         if req.resume:
             cmd += ["resume", req.resume]
         box = "workspace-write" if req.tools == "full" else "read-only"
-        if req.tools == "full" and _super(req):   # macallow-1211-super 샌드박스 없이: 폴더 밖 쓰기·인터넷(git push)
+        cage = self.cage(req)
+        if req.tools == "full" and (cage or _super(req)):   # macallow-1211-super 샌드박스 없이: 폴더 밖 쓰기·인터넷(git push). 검토는 plop 이 밖에서 가둔다
             box = "danger-full-access"
         cmd += ["--json", "--skip-git-repo-check"] + _gate_args(self, box == "danger-full-access")
         # macallow-1211: `exec resume` 은 -s 를 받지 않아 이어 쓰기가 늘 실패했다(codex 0.166). 같은 뜻의 설정 값으로 넘긴다.
@@ -324,6 +327,8 @@ class Codex(CliEngine):
             cmd += ["-c", 'model_reasoning_effort="%s"' % eff]
         if req.tools == "full":
             cmd += compact_args(self.conf)
+        if (req.tools == "full" or getattr(req, "web", False)) and permissions.mode("web") == "allow":   # exec 는 모아 둔 글에서만 찾는다(cached). 맡긴 일과 오늘 날씨·뉴스를 물은 대화는 지금의 인터넷에서
+            cmd += ["-c", 'web_search="live"']
         env = dict(self.env(req), PLOP_JOB_ID=str(req.job_id or ""), **({"PLOP_URL": req.plop_url} if req.plop_url else {}))   # approve.py --hook 이 읽는다
         hit = connectors.for_job(getattr(req, "job", None) or {})
         transfer = connectors.is_transfer(hit)
@@ -335,7 +340,7 @@ class Codex(CliEngine):
         screen = []
         try:
             import preview
-            if not transfer and preview.codex_keep_computer(req):
+            if not transfer and not cage and preview.codex_keep_computer(req):
                 screen = _screen_args(cmd[0], env, req.cwd)
         except Exception:
             screen = []
@@ -378,7 +383,7 @@ class Codex(CliEngine):
                         "-c", _disable_plugins(_SCREEN_PLUGINS)]
         cmd += ["-"]  # 글은 표준 입력으로
         run = _MailRun if req.mail_watch else CliRun
-        return run(self, req, cmd, stdin_text=text, env=env)
+        return run(self, req, cage + cmd, stdin_text=text, env=env)
 
     def parse(self, m, state, req):
         t = m.get("type") or ""

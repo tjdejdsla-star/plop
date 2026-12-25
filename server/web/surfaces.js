@@ -134,7 +134,7 @@ async function pickCompactFolder(trigger,key){
  composer.classList.add('tools-open');
  try{
   const folder=await plopFolders.pick(context,slot.folder,composer);
-  if(!composer.isConnected||folder===undefined||slot.sending||slot.resolving)return;
+  if(folder===undefined||slot.sending||slot.resolving)return;   // 고르는 사이 화면이 다시 그려졌어도 고른 것은 남긴다
   if(!home&&mediaDrafts.has(key)&&mediaDrafts.get(key)!==slot)return;
   slot.folder=folder;
   if(!home){
@@ -149,7 +149,9 @@ async function pickCompactFolder(trigger,key){
   updateCompactFolder(composer.querySelector('.quick-folder'),folder);
   drawMedia();
  }finally{
-  if(composer.isConnected&&S.on)field?.focus({preventScroll:true});
+  // 고르는 사이 다시 그려졌으면 새로 그린 칸에 돌려준다. 초점이 없으면 폴더와 권한 단추가 접힌다
+  const now=composer.isConnected?composer:$$('.comp .add-media').find(b=>b.dataset.v===key)?.closest('.comp');
+  if(S.on)now?.querySelector('textarea,input[data-in]')?.focus({preventScroll:true});
   composer.classList.remove('tools-open')
  }
 }
@@ -161,14 +163,14 @@ function mediaControl(inp){
   return '<div class="draft-media" aria-live="polite"></div><button type="button" class="add-media" data-act="attachment" data-v="'+esc(inp)+'" aria-label="사진 또는 파일 첨부" aria-haspopup="dialog">'+ic('plus')+'</button>';
 }
 function showMedia(trigger,key) {
-  if($('.media-menu') || (key==='home' && busy)) return;
+  if($('.media-menu')) return;
   const dlg=doc.createElement('dialog');
   dlg.className='media-menu';
   dlg.classList.toggle('pointer-open',!narKb);
   dlg.setAttribute('aria-label','첨부하기');
   const oldFocus=SR.activeElement || doc.activeElement;
   const close=()=>{ if(dlg.open) dlg.close(); dlg.remove(); trigger.setAttribute('aria-expanded','false'); };
-  const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택',attIn.accept]];
+  const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택','']];
   if(matchMedia('(pointer:coarse)').matches && 'capture' in doc.createElement('input')) choices.unshift(['camera','카메라','image/*']);
   const slot=key==='home'?homeSubmission:mediaDrafts.get(key)||{at:[],atBusy:0};
   if(FEAT?.workfolders&&/^(home$|th:|pj:|room:)/.test(key)){
@@ -233,7 +235,12 @@ function showMedia(trigger,key) {
     if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();}
   };
   function position(){
-    if(!trigger.isConnected) return close();
+    if(!trigger.isConnected){   // The pane was drawn again. Stay open beside the button that replaced this one.
+      const next=$('#mn .pane:not([data-gone]) .add-media[data-v="'+CSS.escape(key)+'"]');
+      if(!next) return close();
+      trigger=next; trigger.setAttribute('aria-expanded','true');
+      observer?.disconnect(); observer?.observe(trigger.closest('.comp'));
+    }
     const r=trigger.getBoundingClientRect(),v=window.visualViewport;
     const x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
     dlg.style.maxWidth=Math.max(1,w-24)+'px';
@@ -298,16 +305,12 @@ function drawMedia(){
       row.append(tag);
     }
     box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
-    if(box.atBusy||box.sending){const t=doc.createElement('small');t.textContent=box.sending?'보내는 중':'준비 중';row.appendChild(t);}
+    if(box.atBusy||box.sending){const t=doc.createElement('small');if(box.sending)t.textContent='보내는 중';else attWait(t);row[attUps.size&&!box.sending?'prepend':'append'](t);}
   }
 }
 async function sendMedia(key,field,text,box) {
   if(composerOffline() || box.atBusy || box.sending || (!box.at.length && !text)) return;
   const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:'),room=key.startsWith('room:');
-  const total=box.at.reduce((sum,item)=>sum+item.size,0);
-  if(total>(box.at.some(item=>item.kind==='vid')?ATT_VONE:ATT_ALL)){
-    wToast('첨부 용량 초과 · 나눠서 보내세요');return;
-  }
   const files=box.at.length?attBody(text,null,{files:box.at,filesOnly:true}).files:undefined;
   const path=!memo?'/capture':key==='memo'?'/memos':'/memos/'+Number(key.slice(5))+'/note';
   const body={text,files};
@@ -317,14 +320,12 @@ async function sendMedia(key,field,text,box) {
     const proj=thread?findT(+key.slice(3))[0]?.n:room?key.slice(5):key.slice(3);
     if(room) body.room=proj;   // room-1217 서버가 대화방에서 한 말로 적는다
     if(thread){
-      const id=+key.slice(3),target=SW.thD||SW.th;
+      const id=+key.slice(3);lgThread(id);   // 결과 화면에서 바로 이어 말하면 그 대화가 아직 열려 있지 않다
+      const target=SW.thD||SW.th;
       if(!target || +target.id!==id){wToast('대화가 변경됨 · 다시 확인하세요');return;}
       body.thread=id;
-      const items=target.items||[];
-      if(!items.some(t=>t.kind==='job'&&/^(running|planning|queued)$/.test(t.status||''))){
-        const done=items.slice().reverse().find(t=>t.kind==='job'&&t.status==='done');
-        if(done)body.about=done.id;
-      }
+      const about=thAbout(target);
+      if(about)body.about=about;
     }
     if(proj && proj!==LOOSE) body.text+=(text?'\n':'')+'(프로젝트: '+proj+')';
     body.from='hub';body.rid=rid();
@@ -427,9 +428,10 @@ function wireSurfaces(){
   });
 }
 
+// 좁은 창에서 목록으로 돌아왔으면(narBase 꺼짐) 고른 대화는 남아 있어도 열려 있지 않다. 열린 것으로 치면 아래 줄이 나오지 않는다.
 function drawerSelectedThread(){
-  const active=S.stack.length?S.stack.at(-1):null;
-  return active?.t==='thread'?active.id:!active&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
+  const active=S.stack.length?S.stack.at(-1):null, listed=narOn()&&!S.narBase;
+  return active?.t==='thread'?active.id:!active&&!listed&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
     +S.sel.projects.slice(5):null;
 }
 

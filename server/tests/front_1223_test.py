@@ -34,6 +34,7 @@ for d in ("/Work/_AI작업실/drafts", "/data", "/sessions", "/Projects/Harbor/.
 json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 2, "notify": {"quiet": ""}, "lang": "ko",
            "roles": {r: ["claude"] for r in ("plan", "talk", "review", "gate", "line")}}, open(tmp + "/data/config.json", "w"))
 ANSWERS = {
+    "간판 색을": "어느 색으로 바꿀까요?",
     "요즘 어때": "잘 지내요. 오늘은 조용한 편이에요.",
     "그 표지 말인데": "[일로 넘김] 여행 소책자 표지를 파란 바탕으로 다시 만들기\n표지를 파란 바탕으로 다시 만들게요.",
     "세탁소는 몇 시까지": "8시까지 해요.\n표지도 이어서 만들게요.\n[일로 넘김] 여행 소책자 표지 만들기",
@@ -120,6 +121,10 @@ def send(text, **more):
     return got or {}, t, [x["id"] for x in (t["extra"].get("then") or {}).get("jobs") or []] or (got or {}).get("jobs") or []
 
 
+def offered(rid):
+    return json.loads(rows("SELECT extra FROM talk WHERE id=?", rid)[0]["extra"] or "{}").get("offer") == "task"
+
+
 def seen(rid):
     """그 답 자리에 보였던 글들 (차례대로)."""
     return [v.get("text") or "" for n, v in EV if n == "talk" and v.get("id") == rid]
@@ -137,6 +142,12 @@ try:
     print("1. 답만 할 말")
     to, t, js = send("요즘 어때")
     check("대화로", to.get("to") == "talk" and t["text"] == ANSWERS["요즘 어때"] and not rows("SELECT id FROM jobs"), (to, t))
+    check("갈 곳을 알릴 때는 일로 맡기기를 권하지 않는다", to.get("unsure") is False, to)
+    chat = t["id"]
+    to, t, js = send("간판 색을 바꿔 줘")
+    check("고쳐 달라는 말에 답만 했으면 답이 끝난 뒤 권한다", to.get("to") == "talk" and wait_for(lambda: offered(t["id"])), t)
+    check("답하면 되는 말에는 권하지 않는다", not offered(chat), rows("SELECT * FROM talk WHERE id=?", chat))
+    check("권하는 표시는 화면에도 바로 간다", any(n == "talk" and v.get("id") == t["id"] and (v.get("extra") or {}).get("offer") == "task" for n, v in EV))
     check("쓰는 동안 갈 곳을 미리 정하지 않는다", call("/guess", {"text": "표지를 다시 만들어 줘"})[1] == {"to": "unsure", "why": "보내면 알아서 나눠요", "by": "ai"},
           call("/guess", {"text": "표지를 다시 만들어 줘"}))
 
@@ -157,7 +168,7 @@ try:
 
     print("3. 답하고 맡기는 말")
     to, t, js = send("세탁소는 몇 시까지 해? 그리고 표지도 만들어 줘")
-    check("대화로 열리고 답만 보인다", to.get("to") == "talk" and t["text"] == "8시까지 해요.\n표지도 이어서 만들게요.", (to, t))
+    check("대화로 열리고 답만 보인다", to.get("to") == "talk" and to["unsure"] is False and t["text"] == "8시까지 해요.\n표지도 이어서 만들게요.", (to, t))
     check("답에 이어진 일이 달린다", len(js) == 1 and finished(js[0]), t["extra"])
     check("넘김 줄은 보이지 않았다", not any("[일로" in s for s in seen(t["id"])), seen(t["id"]))
 

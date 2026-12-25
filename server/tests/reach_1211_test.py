@@ -106,7 +106,8 @@ try:
     check("일이 ssh -t 로 돌고 끝남", call("/jobs/%d" % j)[1]["job"]["status"] == "done" and "-t" in log and "mybox cd ~/code && claude" in log,
           (call("/jobs/%d" % j)[1]["job"].get("error"), log[-400:]))
     call("/remote/P", {"on": False})
-    n = log.count("mybox")
+    time.sleep(1)      # 끄기 전에 시작한 것까지 적힌 뒤에 센다
+    n = open(T + "/ssh.log").read().count("mybox")
     c, d = call("/capture", {"text": "다시 정리", "mode": "task", "thread": tid})
     j2 = (d.get("parts") or [{}])[0].get("id")
     wait_for(lambda: call("/jobs/%d" % j2)[1]["job"]["status"] in ("done", "failed"), 90)

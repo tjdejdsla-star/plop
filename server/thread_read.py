@@ -65,7 +65,7 @@ SOFAR_KEY = "flow_sofar:%d"
 JOBS = """
     SELECT i.thread, i.ref, j.id, j.status, j.kind, j.title, j.summary, j.path,
            j.created, j.started, j.finished, j.error, j.pick, j.engine, j.model,
-           j.effort, j.session_id, j.report,
+           j.effort, j.session_id, j.report, j.hold, j.finish,
            CASE WHEN j.status IN ('running','planning') THEN j.notes END AS notes,
            CASE WHEN j.status IN ('running','planning','queued') THEN j.plan END AS plan
     FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref

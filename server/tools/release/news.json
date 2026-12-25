@@ -1,4 +1,16 @@
 {
+ "1.21.0": {
+  "ko": [
+   "답을 사진 카드, 일정, 비교, 차트로 알맞게 보여 드려요",
+   "작성칸에서 모델과 노력을 밀어서 고르고, 완주에 두면 끝까지 해내요",
+   "어떤 파일이든 붙일 수 있어요. 하나에 2GB까지 돼요"
+  ],
+  "en": [
+   "Answers come as photo cards, schedules, comparisons, or charts, whichever fits",
+   "Slide to pick the model and effort, and choose Finish to see a job all the way through",
+   "Attach any kind of file, up to 2 GB each"
+  ]
+ },
  "1.18.0": {
   "ko": [
    "말을 더 잘 알아듣고, 화면이 훨씬 빨라졌어요",

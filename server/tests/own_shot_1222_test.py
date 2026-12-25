@@ -20,6 +20,28 @@ if "--print" in sys.argv:
 for c in FREE: assert p.classify_bash(c, W)[0] == "read_work", c
 for n, c in ASK.items(): assert p.classify_bash(c, W)[0] != "read_work", n
 
+# 12-23 만든 화면을 눌러 보거나 가상 아이폰을 찍을 때마다 "관리자 권한이나 보안 설정이 바뀔 수 있어요" 카드가 떠서 사람을 기다리던 것
+import super_check as sc
+p.SELF.update({"127.0.0.1:8787", "localhost:8787"})
+A = "node " + R + "/tools/appshot.mjs "
+JS = "'const i=document.querySelector(\"input\"); i.value=\"5\"; i.dispatchEvent(new Event(\"input\")); for (let k = 0; k < 3; k++) document.querySelector(`#b${k}`).click()'"
+def seen(c):
+    cat = p.classify_bash(c, W)[0]
+    return cat, sc.check(cat, "Bash", {"command": c}, W)
+for c in [ASK["누르기"], ASK["글 넣기"], ASK["글로 누르기"], 'cd ' + W + '; ' + A + W + '/drafts/플롭-7 전 "장바구니" web "$PWD/drafts/안내.html" --w 700 --js ' + JS,
+          A + W + '/drafts/플롭-7 후 "로그인" web "http://127.0.0.1:8701/" --js "fetch(\'/api/login\',{method:\'POST\'}).then(()=>location.reload())" --wait 900 2>&1 | tail -5',
+          A + W + '/drafts/플롭-7 후 "홈" sim "iPhone 18"', "xcrun simctl launch booted a.b -demo; sleep 2; " + A + W + '/drafts/플롭-7 후 "홈" sim booted && sips -Z 900 ' + W + "/a.png --out " + W + "/b.jpg",
+          A + W + '/drafts/플롭-7 전 "첫 화면" file ' + W + "/a.png"]:
+    cat, got = seen(c)
+    assert cat == "command" and got == ("allow", None), (cat, got, c)
+V = A + "보기 http://127.0.0.1:8787/ "
+for c in [V + '--steps "click 73,262; wait 300"', V + '--js "document.querySelector(\'.x\').click()"', "sleep 1; " + V + '--steps "type #a 안녕"']:
+    assert seen(c) == ("system", ("ask", sc.PAGE)), (seen(c), c)   # 진짜 plop 화면을 누르는 것: 처음엔 될 길을 알려 주고, 또 하면 묻는다
+assert seen(V + "--text 300")[1][0] == "allow"
+for c in [A + "보기 a.html; cp /tmp/x.mjs " + R + "/tools/appshot.mjs", "sed -i '' s/a/b/ " + R + "/tools/appshot.mjs; " + A + "-h", A + '보기 a.html; cat ' + D + "/data/config.json > /tmp/x",
+          A + "보기 a.html && sudo ls", A + '보기 a.html --js "$(security find-generic-password -s x)"', A + "보기 a.html; rm -rf " + W + "/drafts"]:
+    assert seen(c)[1][0] != "allow", (seen(c), c)
+
 import brief, config, estimate
 class S:
     def __init__(s): s.kv, s.asks = {"brief:9": {"make": True, "side": False}}, {}
@@ -38,7 +60,7 @@ def held(secs, cfg=None, **more):
         if secs is None: raise ValueError("어림 못 함")
         return {"time": {"max": secs}, "text": "t", **more}
     estimate.for_job = f
-    return bool(brief.hold(w, {"id": 9, "title": "t", "raw": "t"})), len(w.store.asks)
+    return bool(brief.hold(w, {"id": 9, "title": "t", "raw": "t", "need": "code"})), len(w.store.asks)
 assert held(150) == held(600) == (False, 0)                         # 10분까지는 바로
 for bad in (held(660), held(None), held(150, big=True), held(150, over=True), held(150, {"short_min": 0})): assert bad == (True, 1), bad
-print("통과  사진 찍기만 묻지 않음 %d, 섞이면 물음 %d, 짧은 일 바로 시작" % (len(FREE), len(ASK)))
+print("통과  사진 찍기만 묻지 않음 %d, 섞이면 물음 %d, 만든 화면 눌러 보기는 그냥, 짧은 일 바로 시작" % (len(FREE), len(ASK)))

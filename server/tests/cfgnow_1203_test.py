@@ -122,7 +122,7 @@ def main():
               'gemini-4-hydrogen-low', 'gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'gemini-pro-orchestrator-argon',
               'claude-opus-5-5-low', 'claude-opus-5-5-high', 'claude-sonnet-5-5-medium']
         ch = modelchoice.choices("agy", gm)
-        assert [c["name"] for c in ch] == ["Neon", "Carbon", "Hydrogen"], ch
+        assert [c["name"] for c in ch] == ["Neon 4", "Carbon 4", "Hydrogen 4"], ch
         assert ch[0]["title"] == "가장 똑똑하게" and ch[0]["efforts"] == ["low", "medium", "high", "xhigh"], ch[0]
         lm = modelchoice.choices("openai", ['phonon-40m-multilingual', 'text-embedding-nomic-embed-text-v1.5',
                                            'text-embedding-embeddinggemma-300m-qat', 'google/gemma-4-26b-a4b'])

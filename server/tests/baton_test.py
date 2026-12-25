@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """플롭-480 3단계: 단계별 바통 넘기기 (handoff.write_baton / baton_preface, worker 연결).  python3 tests/baton_test.py
 임시 폴더에만 쓴다."""
-import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import json, os, sqlite3, subprocess, sys, tempfile, time, types
 import _tools
 from _tools import check
 os.environ.setdefault("PLOP_RAM_GATE", "0")
@@ -58,7 +58,7 @@ check("바통 없는 일은 빈 글", handoff.baton(D, 99) == "" and handoff.bat
 pf = handoff.baton_preface(D, 5)
 check("바통 머리말: 새로 시작·결과물 아님·카드 내용", pf.startswith("[바통 받은 일]") and "새로 시작" in pf and "'파일:' 줄에 적지 않는다" in pf and "[바통] 일 5" in pf and pf.rstrip().endswith("[바통 끝]"))
 
-print("3. 실제 서버: 끝난 일마다 바통, 이어서 시키기가 쌓이면 바통만 들고 새로 시작")
+print("3. 실제 서버: 끝난 일마다 바통, 이어서 시키기가 쌓여도 Claude 는 앞 대화를 그대로 이음")
 import _kit  # a2-1210: 빈 포트
 PORT = str(_kit.free_port())
 LOG = tmp + "/prompts.jsonl"
@@ -126,17 +126,16 @@ try:
         check("이어서 시키기 %d 끝남" % n, bool(done(jid)))
         new = [r for r in logs()[before:] if "[바통 받은 일]" in r["prompt"] or "[이어서 시키는 말]" in r["prompt"]]
         kinds.append(("바통" if new and new[0]["prompt"].startswith("[바통 받은 일]") else ("이음" if new and new[0]["resume"] else "새로")) if new else "없음")
-    check("앞 세 번은 하던 대화를 잇고 네 번째는 바통으로 새로 (%s)" % " · ".join(kinds), kinds == ["이음", "이음", "이음", "바통"], kinds)
-    last = [r for r in logs() if r["prompt"].startswith("[바통 받은 일]")][-1]
-    check("새로 시작한 지시문에 바통 카드·원문·이어서 시킨 말", "[바통] 일 %d" % jid in last["prompt"] and "안내서 하나 만들어 줘" in last["prompt"]
-          and "표로 4번 고쳐줘" in last["prompt"] and not last["resume"], last["prompt"][:500])
-    j = call("/jobs/%d" % jid)[1]["job"]
-    check("일 기록에 바통으로 새로 시작했다는 줄", any("바통 한 장만 들고 새로 시작" in n["t"] for n in j.get("notes") or []))
+    check("네 번을 이어 시켜도 앞 대화를 이음 (%s)" % " · ".join(kinds), kinds == ["이음"] * 4, kinds)
+    c = sqlite3.connect(sd + "/data/plop.db", timeout=10)
+    c.execute("UPDATE jobs SET model='다른-모델' WHERE id=?", (jid,))
+    c.commit()
+    c.close()
     before = len(logs())
     call("/jobs/%d/followup" % jid, {"text": "제목만 바꿔줘"})
     done(jid)
     nx = [r for r in logs()[before:] if "[이어서 시키는 말]" in r["prompt"]]
-    check("새로 시작한 뒤 다음 이어서 시키기는 다시 그 대화를 이음", bool(nx) and nx[0]["resume"] and not nx[0]["prompt"].startswith("[바통 받은 일]"))
+    check("앞 차례와 모델이 달라도 앞 대화를 이음", bool(nx) and nx[0]["resume"] and nx[0]["prompt"].startswith("[이어서 시키는 말]"), nx[:1])
 finally:
     srv.terminate()
     try:
@@ -158,6 +157,9 @@ with open(cfgp, "w", encoding="utf-8") as f:
     json.dump({}, f)
 config.reload()
 check("기본은 켜짐", worker.Worker._baton_on() is True)
+handoff.write_baton(worker.DATA, 5, {"title": "보고서"}, "만들었어요", "a.md", "", None, W)
+split = lambda *kinds: worker.Worker._baton_split(types.SimpleNamespace(store=types.SimpleNamespace(q=lambda *a: [(k,) for k in kinds])), 5)
+check("스스로 간추리지 않는 AI 는 세 번 쌓이면 바통으로", split("followup", "followup", "followup", "work") and not split("followup", "followup", "work", "followup"))
 
 print("5. 다음 미션은 앞 미션의 한 줄 요약 대신 바통 카드를 받는다")
 

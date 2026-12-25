@@ -87,7 +87,8 @@ if os.path.exists(real):
     if bad: print("  예:", bad[:5])
     for ko, en in (("매주 일요일 오전 9시", "Every Sun 9 AM"), ("매주 월·수·일요일 오전 9시", "Every Mon, Wed, Sun 9 AM"), ("화요일", "Tuesday"),
                    ("‘보고서’를 학교로 옮겼어요", "Moved “보고서” to 학교"), ("오늘 Claude 한도", "Today Claude usage limit"), ("작성 중 1", "1 draft"),
-                   ("뉴스 요약을 다시 켰어요. 다음은 내일 오전 9시.", "Turned 뉴스 요약 back on. Next: Tomorrow 9 AM.")):
+                   ("뉴스 요약을 다시 켰어요. 다음은 내일 오전 9시.", "Turned 뉴스 요약 back on. Next: Tomorrow 9 AM."),
+                   ("받는 곳: api.example.com. 되돌리기 어려워요.", "To: api.example.com. It’s hard to undo.")):
         check("진짜 사전: " + ko, i18n.out(ko) == en)
         if i18n.out(ko) != en: print("  나온 글:", i18n.out(ko))
     # 사용자가 적은 글은 낱말 하나만 영어로 바뀌지 않는다(tests/english_browser_test.cjs 가 웹에서 같은 것을 본다)

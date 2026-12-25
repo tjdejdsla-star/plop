@@ -1,83 +1,31 @@
-"""Exercise real notification routes, Store and SSE with two independent web clients."""
-from datetime import datetime
-from http.server import ThreadingHTTPServer
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from threading import Thread
-from urllib.parse import urlsplit
-import os, subprocess, sys
+#!/usr/bin/env python3
+"""휴대폰 폭과 컴퓨터가 같은 서버를 볼 때(turn-1223): 한쪽에서 답하거나 X 를 누르면 다른 쪽 내 차례에서도 빠지고, 되돌리면 두 쪽 다 다시 나온다.
+python3 tests/inbox_sync_test.py   (AI 는 fake_shop.py, 화면은 inbox_sync_browser.cjs)"""
+import json
+import os
+import subprocess
+import sys
 
-root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, os.environ.get('PLOP_SERVER', str(root)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), HERE]
+from _shop import Shop  # noqa: E402
+from _tools import Check  # noqa: E402
 
-
-def run(tmp):
-    os.environ.update(HOME=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp+'/config.json', PLOP_WORK_DIR=tmp,
-                      PLOP_AWAKE='0', PLOP_SIGNALS='0', PLOP_PROBE='0', PLOP_LINK_OFFLINE='1')
-    import server, notifseen
-    from store import Store
-
-    s = server.STORE = Store(str(Path(tmp)/'test.db'))
-    notifseen.install(s, server.ROUTES, server.Bad)
-    messages = [dict(id=i, agent='plop', kind='report', text=f'자료 {i}\n세부 내용 {i}',
-                     at='08:25', day=datetime.now().strftime('%Y-%m-%d'), unread=True)
-                for i in range(1, 36)]
-    server.full_state = lambda: dict(asks=[], jobs=[], done=[], worker='idle', msgs=messages, agents=[],
-                                     inbox=dict(count=0, pending=[]), talk=[], mine=[], today=[],
-                                     notif_seen=notifseen.get(s))
-    s.listeners.append(server._dirty.set)
-    Thread(target=server.broadcaster, daemon=True).start()
-    web = Path(os.environ.get('PLOP_WEB', str(root/'web')))
-    page = (root/'web/index.html').read_text().replace('<head>', '<head><script>window.PLOP_API=""</script>', 1).encode()
-    writes = []
-
-    class OnlyInbox(server.H):
-        def _state_delivered(self):
-            pass
-
-        def do_GET(self):
-            path = urlsplit(self.path).path
-            if path in ('/events', '/state', '/notif/seen'):
-                return super().do_GET()
-            if path in ('/', '/i18n.js', '/fonts/pretendard-variable.woff2'):
-                data = page if path=='/' else (web/path[1:]).read_bytes()
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/html; charset=utf-8' if path=='/' else
-                                 'text/javascript; charset=utf-8' if path.endswith('.js') else 'font/woff2')
-                self.send_header('Content-Length', str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-                return
-            payload = {'/inbox':dict(me=[],new=[]), '/projects/cards':dict(projects=[]),
-                       '/threads':dict(threads=[]), '/health':dict(ok=True,worker='idle')}
-            self.send_json(payload.get(path, dict(ok=True)))
-
-        def do_POST(self):
-            if self.path in ('/notif/seen', '/notif/unseen'):
-                writes.append(self.path)
-                return super().do_POST()
-            self.close_connection = True
-            self.send_json(dict(error='시험 범위 밖 요청'), 404)
-
-        def log_message(self, *a):
-            pass
-
-    with ThreadingHTTPServer(('127.0.0.1', 0), OnlyInbox) as http:
-        Thread(target=http.serve_forever, daemon=True).start()
-        try:
-            subprocess.run(['node', str(root/'tests/inbox_sync_browser.cjs'),
-                            f'http://127.0.0.1:{http.server_port}'], check=True, timeout=90,
-                           env={**os.environ, 'HOME':home})
-            assert writes.count('/notif/seen')==3 and writes.count('/notif/unseen')==1, writes
-            seen = notifseen.get(s)
-            assert set(seen['opened'])=={'msg:16','msg:35','msg:34'}, seen
-            assert seen['unread']==['msg:16'] and not seen['at'] and not seen['asks'], seen
-            print('OK 2 sessions, real HTTP and SSE, 3 scoped reads, one unread, no bulk change')
-        finally:
-            http.shutdown()
-
-
-if __name__=='__main__':
-    home = os.environ['HOME']
-    with TemporaryDirectory() as tmp:
-        run(tmp)
+check = Check(stop=False)
+with Shop() as s:
+    s.call("/firstrun", {"done": True})   # 처음 안내를 마친 plop
+    looked, talked = s.put("배치"), s.put("소개")
+    s.finished(looked), s.running(talked)
+    see, read, push = s.turn(s.thread(looked)), s.ask(talked, "Bash", {"command": "open -a Preview"}), s.ask(talked, "Bash", {"command": "git push origin main"})
+    refs = {"see": see["ref"], "read": "ask:%d" % read["id"], "push": "ask:%d" % push["id"]}
+    r = subprocess.run(["node", HERE + "/inbox_sync_browser.cjs", "http://127.0.0.1:%d" % s.port, json.dumps(refs)], timeout=90, capture_output=True, text=True)
+    print(r.stdout + r.stderr[-1500:])
+    check("두 화면이 서로 맞음", r.returncode == 0)
+    check("이번만 허락이 서버에 닿음", s.asked(read["id"]) == "allowed")
+    check("이번만으로 바꾼 것은 기억하지 않음", s.ask(talked, "Bash", {"command": "open -a Preview"})["status"] == "pending")
+    s.call("/ask/%d" % (push["id"] + 1), {"allow": False})
+    check("취소한 올리기는 허락되지 않음", s.asked(push["id"]) == "pending")
+    left = [t["need"]["ref"] for t in s.inbox()["me"]]
+    check("서버의 내 차례에 남은 것은 그 하나", s.inbox()["count"] == 1 and left == [refs["push"]], left)
+print("통과 %d, 실패 %d %s" % (check.n, len(check.bad), check.bad or ""))
+sys.exit(1 if check.bad else 0)

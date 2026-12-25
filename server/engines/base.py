@@ -22,7 +22,11 @@
 새 엔진을 더하려면 Engine 을 이어받아 available() 과 start() 를 만들고 engines/__init__.py 의 TYPES 에 한 줄 더한다.
 """
 from __future__ import annotations
-import json, re, time, urllib.request, urllib.error
+import json, os, re, socket, threading, time, urllib.request, urllib.error
+from contextlib import suppress
+
+import config
+import oops
 
 LIMIT_PAT = re.compile(r"usage limit|rate limit|limit reached|hit your [\w\- ]*limit|5-hour limit|weekly limit|out of (extra )?usage|overloaded|quota|RESOURCE_EXHAUSTED|too many requests|\b429\b", re.I)
 # credit-1210 종량제 열쇠(Claude API)의 충전 잔액이 바닥난 경우. 12-07~10 일 5개가 "Credit balance is too low" 를 받고도
@@ -54,7 +58,7 @@ def classify(blob):
 # LIMIT_PAT 보다 좁다: 정상 답 속의 "quota", "429" 같은 낱말에 걸리지 않게 안내문 꼴만 본다.
 NOTICE_PAT = re.compile(r"quota (reached|exceeded|exhausted)|usage limit|rate limit (reached|exceeded)|limit reached|hit your [\w\- ]*limit"
                         r"|out of (extra )?usage|RESOURCE_EXHAUSTED|too many requests", re.I)
-_RESET_IN = re.compile(r"(?:resets?|try again|retry|available)(?: again)? in ((?:\s*\d+\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])(?![a-z]),?(?: and)?)+)", re.I)
+_RESET_IN = re.compile(r"(?:resets?|try again|retry|available)(?: again)? (?:in|after) ((?:\s*\d+\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])(?![a-z]),?(?: and)?)+)", re.I)
 _UNIT = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
 
@@ -87,6 +91,8 @@ def settle(res):
         res.update(ok=False, fail="limit", subtype="limit_notice")
     elif res.get("ok") and not str(res.get("text") or "").strip():   # handoff-1203 빈 결과는 끝남이 아니다 (다음 AI 로 넘긴다)
         res.update(ok=False, fail="down", subtype="empty", mute=True)
+    elif res.get("ok") and not re.search(r"[가-힣]", txt) and all(l.startswith("⚠ ") for l in txt.split("\n") if l.strip()):   # Gemini 는 시작하지 못한 까닭도 답으로 내고 정상 종료한다
+        res.update(ok=False, fail=classify(txt), subtype="notice")
     return res
 
 
@@ -105,6 +111,47 @@ class Req:
         self.role, self.prompt, self.system, self.model = role, prompt, system, model
         self.cwd, self.resume, self.tools, self.stream = cwd, resume, tools, stream
         self.timeout, self.job_id, self.plop_url, self.data_dir, self.here = timeout, job_id, plop_url, data_dir, here
+        self.waited = None   # 함수(시각) → 그 뒤로 확인 카드의 답을 기다린 초. 시간 한도에서 뺀다 (Deadline)
+        self.plain = False   # 끝맺는 칸(결과 틀)을 붙이지 않는다: 완주의 중간 차례
+        self.most, self.tag = 0, ""   # 검토할 기준의 수, 한 일에서 함께 도는 실행마다 따로인 이름(파일 이름 끝)
+
+
+class Deadline:
+    """실행의 시간 한도. 확인 카드의 답을 기다린 시간은 빼고 센다. 다 되면 kill() 을 부르고 out 이 참이 된다."""
+    WAIT_MOST = 12 * 3600   # 답을 기다린 시간을 빼 주는 끝
+
+    def __init__(self, req, kill, started=None):
+        self.req, self.kill, self.started = req, kill, started or time.time()
+        self.out = self.over = False
+        self._lock = threading.Lock()
+        self._arm(self.left())
+
+    def left(self):
+        waited = 0
+        with oops.quiet():
+            if self.req.waited:
+                waited = min(self.WAIT_MOST, float(self.req.waited(self.started)))
+        return self.started + self.req.timeout + waited - time.time()
+
+    def _arm(self, sec):
+        with self._lock:
+            if not self.over:
+                self.timer = threading.Timer(max(1.0, sec), self._ring)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def _ring(self):
+        left = self.left()
+        if left > 1:
+            self._arm(left)
+        elif not self.over:
+            self.out = True
+            self.kill()
+
+    def cancel(self):
+        with self._lock:
+            self.over = True
+            self.timer.cancel()
 
 
 class Run:
@@ -122,7 +169,10 @@ class Engine:
     login_hint = ""         # 로그인이 풀렸을 때 사용자에게 줄 말
     nudge = True            # 일을 끝맺는 말 없이 멈추면 한 번 더 물을지
     keeps_warm = False      # 켜 둔 채 한 차례씩 물을 수 있는가 (engines/warm.py)
+    folds = False           # 긴 대화를 스스로 간추리며 잇고 모델이 바뀌어도 잇는가. 그러면 이어 하기에서 앞 대화를 버리지 않는다
     system_sticks = False   # 지시문을 글 앞에 붙여 보내 대화에 남는가. 그러면 이어 말할 때 다시 붙이지 않는다 (fast5-1223)
+
+    host = ""              # 이 AI 가 닿아야 하는 서버. 비워 두면 인터넷이 끊겼는지 보지 않는다
 
     def __init__(self, name, conf):
         self.name = name
@@ -132,6 +182,18 @@ class Engine:
 
     def available(self):
         return False
+
+    def offline(self):
+        """인터넷이 끊겨 닿을 수 없는가. AI 프로그램들은 끊겨도 말없이 몇 분씩 다시 해 본다. 프록시나 다른 주소를 거치면 알 수 없으니 아니라고 본다."""
+        env = {**os.environ, **config.extra_env(self.conf)}
+        if not self.host or urllib.request.getproxies() or any(k.upper().endswith(("_BASE_URL", "_PROXY")) for k in env):
+            return False
+        for _ in range(2):   # 잠깐 막힌 것을 끊긴 것으로 보면 멀쩡히 찾아보던 답을 멈추게 되니 한 번 더 본다
+            with suppress(OSError):
+                socket.create_connection((self.host, 443), timeout=4).close()
+                return False
+            time.sleep(0.5)
+        return True
 
     def where(self):
         """실행 파일 위치나 주소 (상태 화면용)."""
@@ -148,8 +210,8 @@ class Engine:
                 "ok": bool(self.available()), "where": self.where()}
 
 
-def ask_plop(plop_url, job_id, tool_name, tool_input, poll=25):
-    """플롭에 허락을 구하고 ("allow"|"deny", 말) 을 돌려준다. approve.py 와 같은 길을 쓴다."""
+def ask_plop(plop_url, job_id, tool_name, tool_input, poll=25, cwd=None):
+    """플롭에 허락을 구하고 ("allow"|"deny", 말) 을 돌려준다. approve.py 와 같은 길을 쓴다. cwd: 명령이 도는 자리(알 때만)."""
     def call(path, body=None, timeout=40):
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = urllib.request.Request(plop_url.rstrip("/") + path, data=data, method="POST" if data is not None else "GET",
@@ -157,7 +219,7 @@ def ask_plop(plop_url, job_id, tool_name, tool_input, poll=25):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     try:
-        made = call("/internal/asks", {"job_id": job_id, "tool_name": tool_name, "tool_input": tool_input})
+        made = call("/internal/asks", {"job_id": job_id, "tool_name": tool_name, "tool_input": tool_input, **({"cwd": cwd} if cwd else {})})
         aid = made["id"]
         a = made if made.get("status") in ("allowed", "denied") else None  # 묻지 않고 바로 정해진 것
         while True:

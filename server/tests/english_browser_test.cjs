@@ -32,7 +32,7 @@ const cases={
   await page.waitForFunction(()=>plopI18n.t('설정')==='Settings');
   const own=['앞 판에서 적은 메모','지민이 상담 준비','오늘 회의 메모','택배 보내기','설문 결과 정리','약 먹었어요','치과 예약','일기','2층 화분 물 주기','금요일 회식','표를 그림으로 바꾸기','다음 주 월요일 회의'];
   assert.deepEqual(await t(own),own);
-  assert.deepEqual(await t(['끝났어요 · 지민이 상담 준비','제목: 오늘 회의 메모','오늘 오전 9시','Claude 연결']),['Done · 지민이 상담 준비','Title: 오늘 회의 메모','Today 9 AM','Claude connection']);
+  assert.deepEqual(await t(['끝났어요 · 지민이 상담 준비','제목: 오늘 회의 메모','오늘 오전 9시','Claude 연결','받는 곳: api.example.com. 되돌리기 어려워요.']),['Done · 지민이 상담 준비','Title: 오늘 회의 메모','Today 9 AM','Claude connection','To: api.example.com. It’s hard to undo.']);
  }
 };
 

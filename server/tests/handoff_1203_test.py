@@ -41,6 +41,10 @@ r = ebase.settle({"ok": True, "text": "   "})
 check("(c) 빈 결과는 끝남이 아니다(다음 AI 로 넘길 멈춤)", not r["ok"] and r["fail"] == "down" and r["subtype"] == "empty", r)
 r = ebase.settle({"ok": True, "text": "⚠ Individual quota reached. Resets in 1h13m29s."})
 check("(b) Gemini 한도 글뿐이면 끝남이 아니다", not r["ok"] and r["fail"] == "limit", r)
+r = ebase.settle({"ok": True, "text": "⚠ failed to construct executor: plan model not specified\n\n⚠ failed to construct executor: plan model not specified"})
+check("시작하지 못한 까닭만 온 답은 끝남이 아님", r["ok"] is False and r["fail"] == "other")
+r = ebase.settle({"ok": True, "text": "⚠ 버튼 색이 옅어요"})
+check("한국어 답은 그대로", r["ok"] is True)
 r = ebase.settle({"ok": True, "text": "한도를 설명했어요.\n요약: 한도 안내를 정리했어요"})
 check("요약이 있는 정상 답은 그대로 끝남", r["ok"])
 
@@ -157,7 +161,10 @@ check("(a) Claude 한도 → Gemini 가 이어서 끝냄", jj["status"] == "done
 check("(a) Gemini 는 새 세션(resume 없음) + 넘김 글을 받는다", B.calls[0]["resume"] is None and B.calls[0]["prompt"].startswith("[넘겨받은 일]"), B.calls)
 check("(a) 넘김 파일이 남고 받아 간 AI 가 적힌다", handoff.card(D, j1)["to"].startswith("Gemini") and handoff.card(D, j1)["from"] == "Claude", handoff.card(D, j1))
 notes = json.dumps(st.job(j1), ensure_ascii=False)
-check("일 기록에 '한도로 끊겨 … 이어받았어요' 한 줄", any("한도로 끊겨 Gemini가 넘김 파일을 받아 이어받았어요" in n["t"] for n in st.job(j1)["notes"]), st.job(j1)["notes"])
+check("일 기록에 누가 이어서 하는지 한 줄", any(n["t"] == "한도가 다 돼서 다른 AI 가 이어서 하고 있어요." for n in st.job(j1)["notes"]), st.job(j1)["notes"])
+import dispatch
+check("바깥 과정 줄에는 그 한 줄만(넘기는 뒷이야기는 일 기록에만)",
+      [x for x in dispatch.job_process(st.job(j1)) if "이어" in x or "넘" in x] == ["한도가 다 돼서 다른 AI 가 이어서 하고 있어요."], dispatch.job_process(st.job(j1)))
 check("일 카드에 handoff 가 실린다", json.loads(st.job(j1)["handoff"])["n"] == 1)
 
 A2 = FEng("fa", "Claude", ["done"])
@@ -196,6 +203,29 @@ run(j6, [(A6, "opus")])
 A6b = FEng("fa", "Claude", ["done"])
 run(j6, [(A6b, "sonnet")])
 check("한도 풀린 뒤 다른 모델이 맡으면 새 세션 + 넘김 글", A6b.calls[0]["resume"] is None and A6b.calls[0]["prompt"].startswith("[넘겨받은 일]"), A6b.calls)
+
+# 앞 AI 가 못 끝냈고 이어 할 AI 가 쉬는 중: 버리지 않고 풀릴 때 잇는다. 쉬는 AI 도 없으면 까닭을 말하고 멈춘다 (tenx-1223)
+for resting in (True, False):
+    A7, B7 = FEng("fa", "Claude", ["empty"]), FEng("fb", "Gemini", ["done"])
+    j7 = new_job("이어 할 AI 가 %s 일" % ("쉬는" if resting else "없는"))
+    w.cool.clear()
+    if resting:
+        w.cool["fb"] = time.time() + 3000
+    first = iter([[(A7, "opus"), (B7, "neon")]])
+    w._choose_job = lambda j, free=False: (next(first, []), [(A7, "opus"), (B7, "neon")], None)
+    with w.lock:
+        w.active[j7] = {"live": True}
+    w._run(j7)
+    with w.lock:
+        w.active.pop(j7, None)
+    jj = st.job(j7)
+    if resting:
+        check("이어 할 AI 가 쉬는 중이면 줄에 서서 기다림", jj["status"] == "queued" and any("자동으로 이어서" in n["t"] for n in jj["notes"]) and not B7.calls, jj)
+    else:
+        check("쉬는 AI 도 없으면 멈추고 까닭을 말함", jj["status"] == "failed" and jj["error"] == "Claude가 끝내지 못했고, 이어서 할 수 있는 다른 AI 가 없어요.", jj)
+w.cool.clear()
+w.paused_until = 0
+st.set("limit_wait", None)
 
 # ───────────────────────── 4. 일 AI 시작 환경·결과 틀 (harness-1203)
 print("4. Claude 일 AI 시작 환경과 결과 틀")

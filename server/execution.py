@@ -7,8 +7,8 @@ import time
 KEY = "execution:%d"
 RETRY = "기존 승인으로 남은 실행을 다시 시도해 줘."
 LOCK = threading.RLock()
-LABELS = {"failed": "실행 실패", "waiting": "연결 대기", "retrying": "자동 재시도",
-          "action": "사용자 조치 필요"}
+LABELS = {"failed": "끝내지 못했어요", "waiting": "연결을 기다리고 있어요", "retrying": "다시 해 보고 있어요",
+          "action": "직접 확인해 주세요"}
 
 
 def classify(text="", fail=None, safe=False):
@@ -23,6 +23,9 @@ def classify(text="", fail=None, safe=False):
         return "action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.", False
     if fail == "down" or re.search(r"연결|network|connection|일시|응답.*없", text, re.I):
         return "waiting", "연결되지 않아 실행을 마치지 못했어요.", safe
+    said = text.strip().split("\n")[0]
+    if re.search(r"[가-힣].*요\.?$", said) and len(said) <= 120:   # plop 이 사람에게 적은 까닭
+        return "failed", said, False
     return "failed", "실행을 마치지 못했어요. 앞선 처리 결과를 확인해야 해요.", False
 
 
@@ -38,7 +41,7 @@ def current(store, job, *, fresh=False):
     approved = bool(consent and consent.get("finished") == job.get("finished"))
     rec = get(KEY % jid) or {}
     if rec and rec.get("finished") == job.get("finished"):
-        return dict(rec, approved=bool(approved or rec.get("approved")))
+        return _again(job, dict(rec, approved=bool(approved or rec.get("approved"))))
     fr = get("fixrelease:%d" % jid) or {}
     if fr.get("approved") and fr.get("phase") in ("applying", "retrying", "interrupted"):
         stopped = fr["phase"] == "interrupted"
@@ -54,8 +57,16 @@ def current(store, job, *, fresh=False):
         return dict(state=state, reason=reason, can_retry=retry, approved=True)
     if job.get("status") == "failed":
         state, reason, retry = classify(job.get("error"))
-        return dict(state=state, reason=reason, can_retry=retry)
+        return _again(job, dict(state=state, reason=reason, can_retry=retry))
     return {}
+
+
+def _again(job, rec):
+    """승인한 실행도, 보내다 끊긴 것도 아닌 그냥 멈춘 일: 까닭은 일에 적힌 말 그대로, 사람이 '다시 하기'로 하던 데서 이어 할 수 있다."""
+    if job.get("status") == "failed" and not guarded(rec):
+        rec["again"] = True
+        rec["reason"] = str(job.get("error") or "").strip() or rec["reason"]
+    return rec
 
 
 def guarded(rec):
@@ -69,7 +80,8 @@ def record_failure(store, job, result, *, resumed=False):
     jid = job["id"]
     old = store.get(KEY % jid) or {}
     safe = (result.get("acted") is False and not resumed and result.get("fail") == "down")
-    state, reason, retry = classify(result.get("text"), result.get("fail"), safe)
+    text = str(result.get("text") or "")
+    state, reason, retry = classify(text if len(text) <= 300 else "", result.get("fail"), safe)
     attempts = int(old.get("attempts") or 0)
     auto = retry and attempts < 2
     rec = dict(state="retrying" if auto else state, reason=reason, can_retry=retry,
@@ -103,6 +115,8 @@ def _guidance(job, rec):
     done = next((str(p.get("t") or "").strip() for p in reversed(rows)
                  if p.get("s") == "d" and str(p.get("t") or "").strip()), "")
     done = re.sub(r"\s+", " ", done)[:80]
+    if rec.get("again"):
+        return " ".join(s for s in (rec.get("reason"), "「%s」 단계까지는 했어요." % done if done else "") if s), "다시 하기를 누르면 하던 데서 이어서 해요."
     completed = "‘%s’ 단계를 마쳤어요." % done if done else "어디까지 끝났는지 확인하지 못했어요."
     state = rec.get("state")
     if state == "retrying":
@@ -124,7 +138,7 @@ def public(store, job):
         return None
     completed, next_step = _guidance(job, rec)
     return {k: v for k, v in dict(state=rec["state"], label=LABELS[rec["state"]],
-                                reason=rec["reason"], can_retry=bool(rec.get("can_retry")),
+                                reason=rec["reason"], can_retry=bool(rec.get("can_retry") or rec.get("again")),
                                 approved=bool(rec.get("approved")), completed=completed,
                                 next_step=next_step).items()}
 

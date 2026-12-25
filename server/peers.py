@@ -302,6 +302,10 @@ def forward_capture(d, worker=None):
     if not name:
         return None
     body = {k: v for k, v in d.items() if k != "mac"}
+    if any(isinstance(f, dict) and f.get("up") for f in body.get("files") or []):
+        import anyfile
+        import server
+        body["files"] = anyfile.inline(body["files"], server.Bad)
     t = open_tunnel(name)
     try:
         out = t.json("POST", "/capture", body)

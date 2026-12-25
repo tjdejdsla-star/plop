@@ -3,7 +3,8 @@
 
 바깥에서 무슨 일이 생기면 plop 이 먼저 줄을 열고 '내 차례' 카드로 묻는다. 묻기 전에 일을 시작하지 않는다(do=run 이고 믿는 곳일 때만 바로).
   server    서버가 꺼짐(2번 잇달아 응답 없음). 다시 켜지면 카드는 저절로 내려가고 줄에 한 줄 남는다
-  github    내 저장소의 GitHub Actions 실행이 실패함(gh 로 10분마다, 처음 볼 때는 기준만 잡고 옛 실패로 울리지 않음)
+  github    내 저장소의 원본 가지가 깨진 채 quiet_min(60)분 넘게 아무도 손대지 않음(gh 로 10분마다, 처음 볼 때는 기준만 잡고 옛 실패로 울리지 않음).
+            다른 가지의 실패는 그 가지를 올린 AI 나 사람이 보고 있는 일이라 보지 않는다. plop 이 낸 PR 은 gitpr 이 그 일의 줄에서 잇는다
   calendar  곧 시작하는 일정(Claude 계정의 캘린더 연결을 가벼운 모델이 읽기 도구로만 봄)
   mail      답이나 처리가 필요한 새 메일(위와 같은 길, 메일은 읽기만, 보내지 않음)
   hook      POST /signal (단축어 열쇠 X-Plop-Key 가 맞을 때만)
@@ -45,7 +46,7 @@ LABEL = {"server": "서버가 멈추면", "github": "GitHub 에 일이 생기면
          "hook": "다른 앱이 알리면"}   # tidyauto-1217 화면 이름 "지켜보기": 줄 이름만 봐도 무엇을 지켜보는지 알게
 SHORT = {"server": "서버", "github": "GitHub", "calendar": "캘린더", "mail": "메일", "hook": "바깥 알림"}   # 카드·기록 속 짧은 이름
 ABOUT = {"server": "%s 응답이 없으면 스레드를 열고 %s.",
-         "github": "내 저장소에서 빌드가 실패하거나 남이 이슈·PR 을 맡기면 스레드를 열고 %s.",
+         "github": "내 저장소의 원본이 깨진 채 아무도 손대지 않거나 남이 이슈·PR 을 맡기면 스레드를 열고 %s. 다른 AI 나 사람이 고치고 있으면 끼어들지 않아요.",
          "calendar": "곧 시작하는 일정이 있으면 미리 스레드를 열고 %s.",
          "mail": "답이 필요한 메일이 오면 스레드를 열고 %s. 메일을 보내지는 않아요.",
          "hook": "단축어나 다른 앱이 plop 에 알리면 스레드를 열고 %s."}
@@ -60,11 +61,11 @@ def about_of(sid, do, servers=None):
         names = [str(x.get("label") or "") for x in (servers or []) if x.get("label")][:4]
         return ABOUT["server"] % (("%s 서버가 1분 넘게" % "·".join(names)) if names else "지켜보는 서버가 1분 넘게", then)
     if sid == "github" and do == "run":   # 남이 쓴 글은 run 이어도 묻기만 한다(_gh_events)
-        then = "빌드 실패와 내가 적은 이슈는 바로 맡겨요. 남이 쓴 글은 먼저 물어봐요"
+        then = "바로 맡겨요. 남이 쓴 글은 먼저 물어봐요"
     return ABOUT[sid] % then if sid in ABOUT else ""
 DEFAULT = {
     "server": {"on": True, "do": "ask", "every": 60, "targets": []},   # 지켜볼 서버는 config signals.server.targets [{id,label,url,project}]
-    "github": {"on": True, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "events": ["fail", "issue", "assigned", "review"]},   # sig3-1211
+    "github": {"on": True, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "quiet_min": 60, "events": ["fail", "issue", "assigned", "review"]},   # sig3-1211
     "calendar": {"on": False, "do": "ask", "every": 3600, "ahead": 120, "model": "haiku"},   # 한 일정을 두 번쯤 보게 되어 한 번 읽지 못해도 놓치지 않는다
     "mail": {"on": False, "do": "ask", "every": 1800, "model": "haiku"},
     "hook": {"on": True, "do": "ask", "per_min": 20},
@@ -319,9 +320,9 @@ def trust(store, nid):
 def need_of(r):
     n = r["id"]
     acts = [{"id": "go", "label": "맡기기", "call": {"path": "/signals/%d/go" % n, "body": {}}},
-            {"id": "skip", "label": "괜찮아요", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
+            {"id": "skip", "label": "넘어가기", "call": {"path": "/signals/%d/skip" % n, "body": {}}}]
     if not r["trusted"] and r["who"]:
-        acts.append({"id": "trust", "label": "늘 맡기기", "call": {"path": "/signals/%d/trust" % n, "body": {}}})
+        acts.append({"id": "trust", "label": "늘 맡기기", "place": "more", "call": {"path": "/signals/%d/trust" % n, "body": {}}})
     need = {"kind": "signal", "text": r["ask"], "sub": r["ask"], "acts": acts, "ref": "signal:%d" % n, "step": "맡길지 고르기",
             "source": r["source"]}
     if not r["trusted"]:
@@ -760,13 +761,13 @@ def tick_server(store, c, ok=_http_ok):
                      "%s 가 %s쯤부터 꺼져 있어요. 원인을 찾아 다시 켜 볼까요?" % (name, hm),
                      "이 Mac 의 %s 가 %s쯤부터 꺼져 있어요(plop 설정 > 서비스 항목 %s). 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, "
                      "다시 켤 수 있으면 다시 켜 주세요." % (name, hm, it["control"]),
-                     text="%s 꺼짐 %d번" % (name, d["miss"]), who=tid)
+                     text="%s 꺼짐 %d번" % (name, d["miss"]), who=tid, ask_only=it["do"] != "run")
                 continue
             fire(store, "server", d["key"], "%s 서버 꺼짐" % name,
                  "%s 서버가 %s쯤부터 응답이 없어요. 원인을 찾아 다시 켜 볼까요?" % (name, hm),
                  "%s 서버(%s)가 %s쯤부터 응답하지 않아요. 이 Mac 에서 그 서버의 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, 다시 켤 수 있으면 다시 켜 주세요. "
                  "집 인터넷이 끊긴 것인지도 먼저 확인해 주세요." % (name, url, hm),
-                 text="%s %s 응답 없음 %d번" % (name, url, d["miss"]), who=tid, project=it.get("project"))
+                 text="%s %s 응답 없음 %d번" % (name, url, d["miss"]), who=tid, project=it.get("project"), ask_only=it["do"] != "run")
 
 
 # ------------------------------------------------------------ GitHub
@@ -825,47 +826,85 @@ def find_outside(q, limit=12, gh=None):
     return out
 
 
+BROKEN = ("failure", "timed_out", "startup_failure")
+
+
+def _iso(ago):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now() - ago))
+
+
+def _asked(store, full, of, since, sha):
+    """이번에 깨진 뒤로 이미 물었는가. '괜찮아요'면 다시 성공할 때까지 묻지 않고, 맡긴 일이 끝났는데 새로 올라온 것도 깨졌으면 또 묻는다."""
+    for s in store.q("SELECT state, detail FROM signals WHERE source='github' AND who=? ORDER BY id DESC LIMIT 50", (full,)):
+        d = json.loads(s["detail"] or "{}")
+        if d.get("of") == of:
+            return int(d.get("run") or 0) >= since and (s["state"] != "go" or d.get("sha") == sha)
+    return False
+
+
+def _left_alone(store, repo, since, quiet):
+    """깨진 뒤로 저장소에 손대는 곳이 없은 지 quiet 초가 지났는가: 어느 가지든 올라온 것, plop 이 맡아 하는 일, 이 Mac 의 사본에서 바뀐 것과 도는 AI."""
+    full = repo["full_name"]
+    if max(str(repo.get("pushed_at") or ""), str(since or "")) > _iso(quiet) or store.q(
+            "SELECT 1 FROM signals s JOIN jobs j ON j.id=s.job WHERE s.source='github' AND s.who=? AND j.status IN ('planning','queued','running')", (full,)):
+        return False
+    with oops.quiet():
+        import guard, workfolders
+        return not guard.in_use(workfolders.clones(full), _now() - quiet)
+    return True
+
+
 def tick_github(store, c, gh=_gh):
     if not _S.get("gh_user"):
         _S["gh_user"] = (gh(["user"]) or {}).get("login")
-    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now() - float(c.get("days") or 14) * 86400))
-    repos = [r["full_name"] for r in (gh(["user/repos?sort=pushed&per_page=30"]) or [])
+    since = _iso(float(c.get("days") or 14) * 86400)
+    repos = [r for r in (gh(["user/repos?sort=pushed&per_page=30"]) or [])
              if str(r.get("pushed_at") or "") >= since and not r.get("archived")][:int(c.get("max_repos") or 10)]
     seen = store.get(SEEN_KEY % "github", None) or {}
     first = not seen
     ids = set(seen.get("ids") or [])
-    for full in repos:
-        runs = (gh(["repos/%s/actions/runs?per_page=5" % full]) or {}).get("workflow_runs") or []
-        passed = {}   # 실행 이름과 가지마다 마지막으로 성공한 실행. 그보다 앞선 실패는 이미 풀린 것이다
-        for r in runs:
-            if r.get("conclusion") == "success":
-                k = "%s %s" % (r.get("name"), r.get("head_branch"))
-                passed[k] = max(passed.get(k, 0), int(r["id"]))
+    wait = int(c.get("quiet_min", 60))
+    for repo in repos:
+        full, main = repo["full_name"], repo.get("default_branch") or "main"
+        runs = (gh(["repos/%s/actions/runs?branch=%s&per_page=20" % (full, urllib.parse.quote(main, safe=""))]) or {}).get("workflow_runs") or []
+        last, passed, broke = {}, {}, {}   # 실행 이름마다: 가장 새 실행, 마지막 성공, 그 뒤 처음 깨진 실행
+        for r in sorted(runs, key=lambda r: int(r["id"])):
+            how = r.get("conclusion") if r.get("status") == "completed" else ""
+            if r.get("head_branch") != main or str(r.get("event")).startswith("pull_request") or how not in BROKEN + ("success", ""):
+                continue   # 남의 저장소에서 온 PR 은 가지 이름이 같아도 원본이 아니고, 멈춘 실행은 깨진 것도 나은 것도 아니다
+            of = "%s %s" % (r.get("name"), main)
+            last[of] = r
+            if how == "success":
+                passed[of] = int(r["id"])
+                broke.pop(of, None)
+            elif how:
+                broke.setdefault(of, r)
         for s in store.q("SELECT key, detail FROM signals WHERE source='github' AND state='new' AND who=?", (full,)):
             d = json.loads(s["detail"] or "{}")
-            if passed.get(d.get("of"), 0) > int(d.get("run") or 0):
+            if d.get("run") and not str(d.get("of")).endswith(" " + main):   # 모든 가지를 보던 예전 판이 올린 카드
+                resolve(store, s["key"], "다른 곳에서 손보는 가지라 카드를 내렸어요.")
+            elif d.get("run") and passed.get(d["of"], 0) >= int(d["run"]):
                 resolve(store, s["key"], "그 뒤에 한 실행이 성공해서 카드를 내렸어요.")
-        for r in runs:
-            rid = str(r.get("id"))
+        for of, r in last.items():
+            rid, sha, bad = str(r["id"]), str(r.get("head_sha") or ""), broke.get(of)
             if rid in ids or r.get("status") != "completed":
                 continue   # 도는 중이면 끝난 뒤 다음 차례에 본다
+            if bad and not first and "fail" in (c.get("events") or GH_EVENTS) and not _asked(store, full, of, int(bad["id"]), sha):
+                if not _left_alone(store, repo, bad.get("updated_at"), wait * 60):
+                    continue   # 누가 손보는 중이다. 조용해진 뒤에도 깨진 채면 그때 묻는다
+                name, wf = full.split("/")[-1], r.get("name") or "빌드"
+                fire(store, "github", "github:%s" % rid, "%s 빌드 실패" % name,
+                     "%s 저장소의 원본(%s)에서 '%s' 실행이 실패했는데 %s 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?"
+                     % (name, main, wf, "%d분" % wait if wait % 60 or not wait else "%d시간" % (wait // 60)),
+                     "GitHub %s 저장소의 원본 가지 %s 에서 '%s' 실행이 실패했어요(커밋 %s, %s). 먼저 gh 로 그 뒤에 성공한 실행이 있는지, 다른 AI 나 사람이 "
+                     "이미 고치고 있는지(열린 PR, 새로 올라온 가지) 보고, 그렇다면 고치지 말고 그렇게 알려 주세요. 아니면 실패한 단계의 기록을 읽고 원인을 찾아 고쳐 주세요. "
+                     "저장소에 올리기 전에는 확인을 받아요." % (full, main, wf, sha[:7], r.get("html_url") or ""),
+                     text="%s · %s · %s · %s" % (full, wf, r.get("conclusion"), (r.get("display_title") or "")[:200]),
+                     who=full, project=name, detail={"url": r.get("html_url"), "run": rid, "of": of, "sha": sha})
             ids.add(rid)
-            if first or r.get("conclusion") not in ("failure", "timed_out", "startup_failure") or "fail" not in (c.get("events") or GH_EVENTS):
-                continue
-            of = "%s %s" % (r.get("name"), r.get("head_branch"))
-            if passed.get(of, 0) > int(rid):
-                continue
-            name = full.split("/")[-1]
-            wf = r.get("name") or "빌드"
-            br = r.get("head_branch") or ""
-            fire(store, "github", "github:%s" % rid, "%s 빌드 실패" % name,
-                 "%s 저장소의 %s 실행이 %s 가지에서 실패했어요. 원인을 찾아 고쳐 볼까요?" % (name, wf, br or "어느"),
-                 "GitHub %s 저장소의 %s 실행이 실패했어요(가지 %s, 커밋 %s, %s). gh 로 실패한 단계의 기록을 읽고 원인을 찾아 고쳐 주세요. "
-                 "저장소에 올리기 전에는 확인을 받아요." % (full, wf, br, str(r.get("head_sha") or "")[:7], r.get("html_url") or ""),
-                 text="%s · %s · %s · %s" % (full, wf, r.get("conclusion"), (r.get("display_title") or "")[:200]),
-                 who=full, project=name, detail={"url": r.get("html_url"), "run": rid, "of": of})
-    ev_done = _gh_events(store, c, gh, repos, since, seen, ids)   # sig3-1211(492)
-    store.set(SEEN_KEY % "github", {"at": _now(), "ids": sorted(ids)[-1500:], "ev": ev_done})
+    ev_done = _gh_events(store, c, gh, [r["full_name"] for r in repos], since, seen, ids)   # sig3-1211(492)
+    old = list(dict.fromkeys(seen.get("ids") or []))
+    store.set(SEEN_KEY % "github", {"at": _now(), "ids": (old + sorted(ids.difference(old)))[-1500:], "ev": ev_done})   # 넘치면 먼저 본 것부터 잊는다
     _gh_tidy(store, gh)
 
 
@@ -1124,7 +1163,8 @@ def _gh_fire(store, kind, full, it, ask_only):
         task = ("GitHub %s 저장소의 PR #%s(%s)에서 바뀐 곳을 gh 로 읽고 리뷰 의견 초안을 써 주세요. "
                 "댓글·승인은 올리지 말고 초안까지만 해요." % (full, num, url))
     else:
-        task = ("GitHub %s 저장소의 이슈 #%s(%s)를 gh 로 읽고 무엇을 해야 하는지 정리한 뒤, 고칠 수 있으면 고쳐 주세요. "
+        task = ("GitHub %s 저장소의 이슈 #%s(%s)를 gh 로 읽고 무엇을 해야 하는지 정리해 주세요. 이 이슈를 고치는 PR 이나 가지가 이미 있으면 "
+                "손대지 말고 그렇게 알려 주고, 없으면 고칠 수 있는 만큼 고쳐 주세요. "
                 "저장소에 올리거나 댓글을 달기 전에는 확인을 받아요." % (full, num, url))
     return fire(store, "github", "github:%s:%s" % (kind, it.get("id")), "%s #%s %s" % (name[:20], num, head), ask, task,
                 text="%s · #%s %s\n%s" % (full, num, title, str(it.get("body") or "")[:3000]), who=full, project=name,

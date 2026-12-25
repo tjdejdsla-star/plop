@@ -9,7 +9,7 @@ Claude Code 에서는 ~/Work/.claude/settings.json 이 하던 안전 규칙을 �
 """
 from __future__ import annotations
 import oops  # c1-1210
-import os, re, subprocess
+import os, re, subprocess, time
 
 import autoallow, config
 from .base import ask_plop
@@ -42,6 +42,8 @@ def specs(level):
 class Toolbox:
     def __init__(self, cwd, level, plop_url=None, job_id=None):
         self.cwd = os.path.abspath(cwd)
+        self.here = self.cwd   # 명령이 도는 자리. 명령을 에이전트가 따로 돌리면(acp) None
+        self.waited = 0.0      # 허락의 답을 기다린 초
         self.level = level
         self.plop_url, self.job_id = plop_url, job_id
 
@@ -55,7 +57,11 @@ class Toolbox:
     def _ask(self, tool_name, tool_input):
         if not self.plop_url:
             return "deny", "권한을 확인할 길이 없어 하지 않았습니다."
-        return ask_plop(self.plop_url, self.job_id, tool_name, tool_input)
+        began = time.time()
+        try:
+            return ask_plop(self.plop_url, self.job_id, tool_name, tool_input, cwd=self.here)
+        finally:
+            self.waited += time.time() - began
 
     def _blocked(self, text):
         return any(b and b in text for b in config.get().get("blocked_dirs") or [])

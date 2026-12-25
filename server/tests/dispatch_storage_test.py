@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Result storage may fail again after the task has ended. Never repeat its side effects.
     w._run = Mock(side_effect=OSError(errno.ENOSPC, "full"))
-    w.active, w.wait_reasons, w.amends, w.switches = {7:{}}, {}, {}, {}
+    w.active, w.wait_reasons, w.amends, w.switches, w.pauses = {7:{}}, {}, {}, {}, set()
     w.store.job.return_value = {"status":"failed"}
     w.store.update_job = Mock(side_effect=[sqlite3.OperationalError("database or disk is full"), None])
     with patch.object(worker.time, "sleep") as backoff, patch.object(worker.threading, "Timer"):

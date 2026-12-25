@@ -534,6 +534,10 @@ _CT_TAIL = re.compile(r"\s*(을|를|도)?\s+" + _TD + r"\s*(에|에다|에다가
 _CT_HEAD = re.compile(r"^\s*(\[\s*" + _TD + r"\s*\]|" + _TD + r"\s*[:：\-]|todo\s*[:：\-])\s*", re.I)
 
 
+# "독서 모임 일정 넣어 줘" → "독서 모임"
+_CT_BOOK = re.compile(r"\s*(일정|캘린더|달력|스케줄)\s*(에다가?|에|을|를|으로|로)?\s*(좀\s*)?(넣어|추가해|등록해|잡아|적어|올려)\s*(줘|주세요|줄래|주라|둬|놔)?[\s.!~]*$")
+
+
 def clean_title(title: str) -> str:
     """할 일 제목에서 부탁 말("할 일 등록", "할일에 추가해 줘", "할 일:")과 프로젝트 표시를 뗀다 (12-03).
     어디서 온 제목이든(규칙·AI) 내 할 일에 넣기 전에 한 번 거친다. 뗄 것이 없거나 다 떼면 비면 그대로 둔다."""
@@ -541,7 +545,7 @@ def clean_title(title: str) -> str:
     if not s:
         return str(title or "").strip()
     for _ in range(2):
-        a = _CT_HEAD.sub("", s, count=1).strip()
+        a = _CT_BOOK.sub("", _CT_HEAD.sub("", s, count=1)).strip() or s
         m = _CT_TAIL.search(a)
         if m and m.start() > 0:
             b = a[:m.start()].strip(" ,·:：-")
@@ -593,6 +597,20 @@ def picture_subject(subject):
     return (bool(re.fullmatch(r"[\w][\w ·'-]{0,59}", subject))
             and not (_PRIVATE_PICTURE.search(subject) or _FIND_FILE.search(subject)
                      or _FIND_NOT.search(subject) or _FIND_PLOP.search(subject)))
+
+
+_REPLY_END = re.compile(r"(검색|찾아|알아|보여|들려|알려|조사|확인|비교|요약|번역|설명|추천|계산|골라|써|적어|지어)\s*(해|봐)?\s*(봐|줘요?|봐줘요?|주세요|줄래요?|주라|봐요)?[\s.!?~]*$")
+
+
+def by_reply(text):
+    """답 하나로 다 되는 부탁인가: 맨 끝에 한 말이 찾기·보기·글쓰기다("전부 사진 보여줘", "사과 문자 써 줘"). 만들고 고치는 일은 아니다."""
+    return bool(_REPLY_END.search(strip_tag(text)[0].strip()))
+
+
+def just_talk(text):
+    """인사와 짧은 대꾸, 물음표로 끝난 말: 맡길 일이 들었을 리 없다."""
+    t = strip_tag(text)[0].strip()
+    return len(t) < 4 or bool(_CHAT.match(t)) or social_request(t) or t.endswith(("?", "？"))
 
 
 _FIND_STOP = re.compile(r"(좀|한번|빨리|다시)?\s*(검색|찾아봐|찾아|알아봐|보여)\s*(해|해서)?\s*(줘|주세요|줄래|줄\s*수\s*있어|봐)?[\s.!?~요]*$|어디\s*(있|에\s*있|갔|뒀|저장)\S*[\s.!?~]*$")

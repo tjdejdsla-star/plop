@@ -398,7 +398,7 @@ def race_pick(store, gid, jid):
     import worksite
     try:
         jj = store.job(int(jid)) or {}
-        res = worksite.finish(int(jid), jj.get("title") or "", 0, force=True)
+        res = worksite.finish_now(store, int(jid), jj)
         merged = [m[0] for m in res.get("merged") or []]
     except Exception as _oops_e:   # 합치지 못했으면 고르지 않은 것으로 되돌린다: '골랐어요'만 보이고 안 합쳐지던 것
         oops.note(_oops_e)

@@ -202,7 +202,8 @@ def carry(store, worker, engine, sid, text=None):
     body = ("%s\n\n[%s 에서 하던 대화를 plop 에서 이어 한다. 그 대화 기록 자체는 없으니 아래 흐름과 폴더를 보고 이어 간다]\n"
             "- 폴더: %s\n- 처음 부탁: %s\n- 마지막 흐름:\n%s" % (ask, who, d["cwd"] or "(모름)", d["first"], flow))
     import dispatch
-    tid = dispatch.new_thread(store, d["first"][:40] or "이어 하기", None)
+    import siteopts
+    tid = dispatch.new_thread(store, d["first"][:40] or "이어 하기", siteopts.project_of_dir(d["cwd"]) if d["cwd"] else None)
     out = worker.capture(body, "hub", "task", None)
     dispatch.bind_capture(store, tid, out)
     store.changed()

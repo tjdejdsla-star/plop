@@ -167,7 +167,7 @@ class ResultGuardTest(unittest.TestCase):
     def slot(self):
         w = object.__new__(worker.Worker)
         w.lock, w.store, w.wake = threading.RLock(), self.st, Mock()
-        w.active, w.wait_reasons, w.amends, w.switches, w.resting = {7: {"attempt": 123.5}}, {}, {}, {}, {}
+        w.active, w.wait_reasons, w.amends, w.switches, w.resting, w.councils, w.pauses = {7: {"attempt": 123.5}}, {}, {}, {}, {}, set(), set()
         w._run = Mock(side_effect=sqlite3.OperationalError(FULL))
         return w
 
@@ -220,7 +220,7 @@ class ResultGuardTest(unittest.TestCase):
     def test_build_gate(self):
         w = self.slot()
         w.active, w.passed_since, w._ram, w.ram_last, w.parallel = {}, {}, Mock(), 0, lambda: 2
-        self.st.update_job(7, status="queued", need="code")
+        self.st.update_job(7, status="queued", need="code", body="아이폰 앱 화면 고치기")
         with patch.object(resultguard.shutil, "disk_usage") as du:
             for free in (14, 24):
                 du.return_value.free = free * 10**9
@@ -234,6 +234,16 @@ class ResultGuardTest(unittest.TestCase):
                 self.guard.build_hold(self.st)
             self.assertTrue(self.guard.hold)
             self.assertFalse(self.guard.build_hold(self.st))
+
+    def test_small_code_job_does_not_wait_for_build_space(self):
+        w = self.slot()
+        w.active, w.passed_since, w._ram, w.ram_last, w.parallel = {}, {}, Mock(), 0, lambda: 0
+        self.st.update_job(7, status="queued", need="code", body="소개 페이지 글자 고치기")
+        with patch.object(resultguard.shutil, "disk_usage") as du:
+            for free, waits in ((14, False), (4, True), (7, True), (9, False)):
+                du.return_value.free = free * 10**9
+                w._dispatch()
+                self.assertEqual("저장 공간" in (w.wait_reasons.get(7) or ""), waits, free)
 
     def test_verified_finish_runs_hooks_once(self):
         pre, post = Mock(return_value=None), Mock(return_value=None)

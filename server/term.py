@@ -267,8 +267,8 @@ def _load_old():
             t.total = t.base + os.path.getsize(t.log)
         except OSError:
             t.total = t.base
-        if t.alive:   # 지난 plop 이 띄운 셸: pty 를 잃었으니 끝난 터미널
-            t.alive, t.exit = False, "restart"
+        if t.alive:   # 지난 plop 이 띄운 셸: pty 를 잃었으니 지금 끝난 터미널 (적힌 때는 연 때라 며칠 켜 둔 셸의 기록이 바로 치워졌다)
+            t.alive, t.exit, t.last = False, "restart", time.time()
             t.save()
         TERMS[tid] = t
 

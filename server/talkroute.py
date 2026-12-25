@@ -7,7 +7,7 @@
 
 - 갈 곳 알리기: POST /capture 의 답에 route {to, by, why?, reply_id?} 를 붙인다.
     to = talk | task | schedule | memo | mixed | pending | other
-    pending: 대화 AI 가 읽고 정하는 중. 정해지면 event: route {reply_id, to, jobs?} 가 온다.
+    pending: 대화 AI 가 읽고 정하는 중. 정해지면 event: route {reply_id, to, jobs?, unsure?} 가 온다.
     화면은 pending 이면 대화를 열지 말고 물방울만 생각하게 두었다가 route 를 받고 움직인다.
 - 미리 보기: POST /guess {text} → {to, why, ai?}. 쓰는 동안 갈 곳을 띄울 때 (모델을 부르지 않는다. 대화 AI 가 정할 말이면 unsure).
 - 옮기기: POST /reroute {job|talk: 번호, to: talk|task|keep|drop} (keep = 일정이나 메모로. 옛 앱의 mine 도 같은 뜻) → 올린 일을 거두고 다른 쪽으로 옮긴다.
@@ -24,7 +24,6 @@ import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
 import config, keep, rules
-import model_harness as harness, route, route as _r
 
 try:
     import when
@@ -294,6 +293,8 @@ def install(store, worker, routes, bad):
         ev = {"reply_id": reply, "to": to}
         if jobs:
             ev["jobs"] = list(jobs)
+        if to == "talk":
+            ev["unsure"] = False   # '일로 맡기기'는 답이 끝난 뒤 talk 의 extra.offer 로 권한다(offer.py). 아직 그것을 모르는 앱이 아무 말에나 띄우지 않게
         store.emit("route", ev)
         with oops.quiet():
             _log_mark(store, "t%s" % reply, final=to)
@@ -400,6 +401,7 @@ def install(store, worker, routes, bad):
                 cand = [e for e in (engines.get(n) for n in engines.confs()) if e]
                 named = route_mod.named(t, cand)
                 if named:
+                    named = named.partition(":")[0]
                     e = engines.get(named)
                     g["ai"] = {"engine": named, "label": getattr(e, "label", named)}
         return g
@@ -507,6 +509,10 @@ def install(store, worker, routes, bad):
             out["kept"] = keep.put(store, q)
             if reply:
                 raw_set_talk(reply, out["kept"]["say"], done=True, extra={"moved": {"to": out["kept"]["to"]}})
+        elif reply and not store.q("SELECT id FROM talk WHERE id=? AND done=1", (reply,)):   # 답을 기다리던 말을 거뒀다
+            raw_set_talk(reply, "거뒀어요.", done=True, extra={"moved": {"to": "drop"}})
+        if reply:
+            _emit(reply, to)   # 갈 곳을 기다리며 생각하던 화면을 놓아 준다
         if to == "task":
             remember(store, q, to, was="talk")
         store.changed()
@@ -544,64 +550,6 @@ def install(store, worker, routes, bad):
                 d["at"] = at
             out.append(d)
         return dict(_week(), fixes=out)
-
-    # 기본은 공통 배정 결과다. 사용자가 지정한 빠른 대화 계정만 허용 목록 안에서 앞세운다.
-    raw_choose = worker._choose
-
-    def choose(role, req=None, size=None, want=None, cat=None, how="user", stick=None, **kw):   # plopfix-336: worker._choose 에 더해진 인자(free)는 그대로 넘긴다
-        out = raw_choose(role, req=req, size=size, want=want, cat=cat, how=how, stick=stick, **kw)
-        try:
-            if stick and str(stick).partition(":")[0] != str(config.get().get("talk_fast") or "").partition(":")[0]:
-                return out   # 다른 AI 와 하던 대화를 잇는 물음은 그 AI 가 (앞 내용을 안다)
-            return _fast(role, req, want, cat, out)
-        except Exception:
-            return out
-
-    def _fast(role, req, want, cat, out):
-        order, ch, pick = out
-        conf = config.get().get("talk_fast")
-        if role != "talk" or want or not conf or not order:
-            return out
-        r = req or {}
-        if any(r.get(k) for k in ("web", "see", "hear", "long", "heavy")):
-            return out
-        # 1.16.7 조사·글 다듬기·생각·추천·영상·긴 글 이야기는 빠른 길로 가로채지 않는다: 능력 카드대로(대개 Gemini) 고른다
-        skip = config.get().get("talk_fast_skip")
-        if r.get("kind") in (skip if isinstance(skip, list) else ("research", "write", "think", "media", "longread")):
-            return out
-        if cat and cat in (config.get().get("local_only_cats") or []):
-            return out
-        name, _, model = str(conf).partition(":")
-        name, model = name.strip(), model.strip() or None
-        if worker.cool.get(name, 0) > time.time():
-            return out
-        hit = [c for c in order if c[0].name == name]
-        if not hit:
-            return out   # 대화 역할(roles.talk)에 없는 AI 는 끼워 넣지 않는다 (로컬만 쓰는 설정 등)
-        first = hit[0]
-        if model and model != first[1]:
-            valid, _ = harness.choose_models([(first[0], model)], dict(req or {}, role="talk"), route, worker)
-            if not valid or valid[0][1] != model:
-                return out
-            first = valid[0]
-        if order[0][0].name == name:   # 1.16.6 이미 그 AI 가 첫째면 고른 까닭은 두고 모델만 빠른 쪽으로
-            if not model or order[0][1] == first[1]:
-                return out
-            return [first] + list(order[1:]), ch, (dict(pick, model=first[1]) if isinstance(pick, dict) and first[1] else pick)
-        rest = [c for c in order if c[0].name != name]
-        why = "바로 답하려고 빠른 %s 받았어요." % route_ga(first[0].label)
-        fast = {"engine": first[0].name, "label": first[0].label, "why": why, "by": "fast"}
-        if first[1]:
-            fast["model"] = first[1]
-        return [first] + rest, ch, fast
-
-    def route_ga(label):
-        try:
-            return _r._ga(label)
-        except Exception:
-            return label + "가"
-
-    worker._choose = choose
 
     routes += [(r"/guess", "POST", r_guess), (r"/reroute", "POST", r_reroute_ev), (r"/route/week", "GET", r_week)]
     return worker

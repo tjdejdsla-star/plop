@@ -83,7 +83,7 @@ def _write(path, text):
 # ------------------------------------------------------------ 나: 읽기·쓰기 (aboutme 가 부른다)
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 _BULLET = re.compile(r"^\s*(?:[-*+•·]|\d{1,3}[.)])\s+")
-_PIN = re.compile(r"\s*[(（]\s*고정\s*[)）]\s*$")
+_PIN = re.compile(r"\s*[(（]\s*(?:고정|pinned)\s*[)）]\s*$", re.I)   # 영어 안내는 (pinned) 라고 적는다
 
 
 def parse_me(text):
@@ -304,6 +304,29 @@ def project_add(name, fact):
             return "프로젝트 기억이 가득 찼어요."
         _write(path, new)
     return "added"
+
+
+def rename_project(old, new):
+    """기억 한 장을 새 이름으로. 새 이름의 장이 이미 있으면 그 아래에 붙이고, 넘치면 옛 장을 그대로 둔다."""
+    with _lock:
+        a, b = proj_path(old), proj_path(new)
+        text = _read(a)
+        if text is None:
+            return
+        same = os.path.exists(b) and os.path.samefile(a, b)   # 대소문자만 바꾼 이름은 같은 파일이다
+        have = None if same else _read(b)
+        if have is None:
+            text = text.replace("# %s\n" % old, "# %s\n" % new, 1).replace("<!-- '%s' " % old, "<!-- '%s' " % new, 1)
+        else:
+            text = have.rstrip("\n") + "\n\n" + _body(text) + "\n"
+            if len(text) > SHEET_MAX:
+                return
+        if same:
+            _write(a, text)
+            os.rename(a, b)
+        else:
+            _write(b, text)
+            os.remove(a)
 
 
 # ------------------------------------------------------------ 목록·읽기·저장

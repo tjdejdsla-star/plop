@@ -81,7 +81,7 @@ check("일이 적으면(4개 미만) 몫을 말하지 않음", w._load() == {})
 calls = []
 
 
-def fake_choose(role, req=None, size=None, want=None, cat=None, how="user", stick=None, free=False):
+def fake_choose(role, req=None, size=None, want=None, cat=None, how="user", free=False):
     calls.append((want, how))
     return [], [], None
 

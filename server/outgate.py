@@ -200,6 +200,38 @@ def parse_change(s):
 END_KEYS = r"(?:요약|바뀐 것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못 한 것|내가 할 일|다음|다시\s*켜기|판정|고칠 것)"
 
 
+_NOT_LIST = ("요약", "파일")            # 하나만 적는 줄. 아래 목록에서 첫 줄만 쓴다
+_PLAIN_END = r"(?!고칠|판정)" + END_KEYS   # 고칠 것과 판정은 검토(verify.parse)가 목록째 읽는다
+_END_ROW = re.compile(r"^\s*(?:(?:[-*•>]|#+|\d+[.)])\s+)?(?:\*\*|__|`)?\s*(%s)\s*(?:\*\*|__|`)?\s*[:：]\s*(?:\*\*|__|`)?\s*(.*?)\s*$" % _PLAIN_END)
+_ITEM_ROW = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(.+?)\s*$")
+_PASS_ROW = re.compile(r"^\s*(?:$|```|-{3,}\s*$|\[[^\]]+\]|[가-힣][가-힣 ]{0,11}[:：])")
+
+
+def plain_ends(text):
+    """맨 끝에 모아 적는 줄(요약·파일·다음 …)을 굵게나 목록으로 적은 답도 약속한 꼴로 바꾼다. "**파일:** a.md" → "파일: a.md",
+    "다음:" 아래의 "- 올리기" → "다음: 올리기". 앞의 본문은 건드리지 않고, 제 꼴로 적은 줄이 있는 이름은 그대로 둔다."""
+    rows = str(text or "").split("\n")
+    have = {m[1] for m in (re.match(r"^\s*(%s)\s*[:：]\s*\S" % _PLAIN_END, r) for r in rows) if m}
+    i, items = len(rows), []
+    while i:
+        i -= 1
+        m, it = _END_ROW.match(rows[i]), _ITEM_ROW.match(rows[i])
+        if m:
+            if m[1] not in have:
+                if m[2]:
+                    rows[i] = "%s: %s" % (m[1], m[2])
+                elif items:
+                    for k in items[-1:] if m[1] in _NOT_LIST else items:
+                        rows[k] = "%s: %s" % (m[1], _ITEM_ROW.match(rows[k])[1])
+                    rows[i] = ""
+            items = []
+        elif it:
+            items.append(i)   # 아래에서 위로 보므로 첫 줄이 맨 뒤
+        elif not _PASS_ROW.match(rows[i]):
+            break
+    return "\n".join(rows)
+
+
 def last_words(text):
     """AI 가 마지막에 사람에게 한 말: 마지막 [단계]/[검토] 표시 뒤의 글에서 끝맺는 줄을 뺀 것."""
     t = str(text or "")

@@ -120,8 +120,10 @@ check("176 앞서 간 가지도 합침", res["merged"] and out(src, "merge-base"
 r5 = W.open_site(src, 5, "c", frm=dev0)
 check("176 커밋", r5.get("base_branch") is None and "커밋" in (r5.get("from") or ""), r5)
 commit(r5["dir"], "j.txt", "j\n", "x")
-res = W.finish(5, "c", 0, force=True)
+res = W.finish(5, "c", 0)
 check("176 커밋은 둠", res["held"] and "합칠 가지가 없어요" in res["held"][0][1], res)
+res = W.finish(5, "c", 0, force=True)
+check("176 넣으라고 하면 지금 가지에", res["merged"] and out(src, "show", "HEAD:j.txt") == "j", res)
 check("176 없는 가지", "없어요" in W.open_site(src, 6, "n", frm="nope-zz").get("error", ""))
 check("176 이상한 값", W.open_site(src, 7, "n", frm="--evil").get("error"))
 

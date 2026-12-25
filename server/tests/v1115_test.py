@@ -105,9 +105,9 @@ try:
     je = call("/capture", {"text": "간단히 메모 정리 level=easy", "mode": "task"})[1]["parts"][0]["id"]
     check("가벼운 일은 Sonnet", done(je) and any(l[0] == "sonnet" for l in log_lines()))
     open(LOG, "w").close()
-    # polish-1210 12-03 분배표: Fable 은 어렵고 큰 '판단(think)' 일에만 → 일의 성격 need=think 를 적어 줌
-    jh = call("/capture", {"text": "Fable한도 어려운 큰일 분석 level=hard need=think", "mode": "task"})[1]["parts"][0]["id"]
-    check("어렵고 큰 일은 먼저 Fable 로", wait_for(lambda: any(l[0] == "fable" for l in log_lines())))
+    # 12-23 분배표: 어렵고 큰 일도 Opus 아주 높음이 맡고, Fable 은 사람이 정했을 때만
+    jh = call("/capture", {"text": "Fable 로 해 줘. Fable한도 어려운 큰일 분석 level=hard need=think", "mode": "task"})[1]["parts"][0]["id"]
+    check("Fable 로 해 달라고 하면 먼저 Fable 로", wait_for(lambda: any(l[0] == "fable" for l in log_lines())))
     check("Fable 한도가 차면 Claude 를 쉬게 하지 않고 Opus 로 이어서 끝낸다", done(jh) and [l[0] for l in log_lines()][-1] == "opus")
     check("까닭이 일 기록에 남는다", "Fable 한도가 다 돼서 Opus" in (job(jh).get("notes") or "") if isinstance(job(jh).get("notes"), str)
           else any("Fable 한도가 다 돼서 Opus" in str(n) for n in (job(jh).get("notes") or [])))

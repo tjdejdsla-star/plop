@@ -28,7 +28,6 @@ API (worksite.install 이 붙인다)
 from __future__ import annotations
 from contextlib import suppress
 import devkit
-import once
 import oops  # c1-1210
 import safefile  # a1-1210
 
@@ -87,10 +86,19 @@ def load(jid, data=None):
         return {"job": int(jid), "sites": [], "hub": []}
 
 
+_saves = [0]
+
+
+def saves():
+    """이 프로그램이 자리 기록을 적은 횟수. 같으면 그사이 여기서는 바뀌지 않았다."""
+    return _saves[0]
+
+
 def save(rec, data=None):
     p = rec_path(rec["job"], data)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     safefile.write_json(p, rec, indent=1)
+    _saves[0] += 1
 
 
 class _flock:
@@ -122,10 +130,15 @@ class _flock:
             _lock.release()
 
 
+# plop 이 스스로 부르는 git 에서만 덮는 값. 훅은 저장소에 든 파일이기도 해서 AI 가 고친 훅이 묻지 않고 돌 수 있고, 서명 창이 뜨면 뒤에서 멈춘다.
+OURS = ["--literal-pathspecs"] + [x for v in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "merge.autoStash=false",
+                    "core.quotepath=false", "diff.noprefix=false", "diff.mnemonicPrefix=false") for x in ("-c", v)]
+
+
 def git(d, *args, timeout=60):
     """→ (돌려준 수, 나온 글, 오류 글)"""
     try:
-        p = subprocess.run(["git", "-C", d] + [str(a) for a in args], capture_output=True, text=True, timeout=timeout,
+        p = subprocess.run(["git", "-C", d] + OURS + [str(a) for a in args], capture_output=True, text=True, timeout=timeout,
                            env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true", GIT_MERGE_AUTOEDIT="no"))
         return p.returncode, p.stdout, p.stderr
     except Exception as e:
@@ -135,6 +148,27 @@ def git(d, *args, timeout=60):
 def _out(d, *args, timeout=60):
     rc, out, _ = git(d, *args, timeout=timeout)
     return out.strip() if rc == 0 else None
+
+
+def _names(d, *args):
+    return [x for x in (_out(d, *args) or "").splitlines() if x.strip()]
+
+
+def _last(*said):
+    """git 이 한 말의 마지막 줄."""
+    return ("\n".join(said).strip().splitlines() or ["?"])[-1][:120]
+
+
+def _mid(d):
+    """하다 만 합치기·되돌리기·옮기기가 있나. 원본에 있으면 사람이 하던 것이라 손대지 않는다."""
+    g = _out(d, "rev-parse", "--absolute-git-dir") or d
+    return next((x for x in ("rebase-merge", "rebase-apply", "sequencer", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+                 if os.path.exists(os.path.join(g, x))), "")
+
+
+def _trash():
+    import files
+    return files.trash_dir()
 
 
 def top_of(path):
@@ -241,11 +275,6 @@ def _resolve_from(top, frm):
     return None, None, "그런 가지·커밋이 없어요: %s" % frm[:60], False
 
 
-def _checked_out(origin, branch):
-    out = _out(origin, "worktree", "list", "--porcelain") or ""
-    return ("branch refs/heads/%s" % branch) in out.splitlines()
-
-
 def _teardown(s):
     """site2-1211(184): plop.json 의 teardown 을 자리를 치우기 전에 돌린다(입력 없이, 시간 제한)."""
     d = s.get("dir") or ""
@@ -284,7 +313,7 @@ def _prune_branch(s, force=False):
     if not tip:
         s["branch_gone"] = True
         return False
-    if _checked_out(o, br):
+    if _folder_of(o, br):
         return False
     base = s.get("base_branch")
     inside = bool(base) and git(o, "merge-base", "--is-ancestor", tip, "refs/heads/" + base)[0] == 0
@@ -567,7 +596,7 @@ def open_site(path, jid, title="", data=None, frm=None):
             name += "-2"
         site = os.path.join(root(), str(jid), name)
         if os.path.isdir(site) and not _out(site, "rev-parse", "--show-toplevel"):
-            shutil.rmtree(site, ignore_errors=True)   # 반쯤 만들다 만 자리
+            _aside(site)   # 반쯤 만들다 만 자리
         git(top, "worktree", "prune")
         prep = None   # b3-1210
         if not os.path.isdir(site):
@@ -585,7 +614,7 @@ def open_site(path, jid, title="", data=None, frm=None):
             else:
                 rc, _, err = git(top, "worktree", "add", "-b", br, site, head, timeout=300)
             if rc != 0:
-                return {"error": "자리를 열지 못했어요: %s" % (err.strip().splitlines() or ["?"])[-1][:200]}
+                return {"error": "자리를 열지 못했어요: %s" % _last(err)}
             _copy_ignored(top, site)
             try:
                 prep = _prepare(top, site, careful=from_pr)   # b3-1210 plop.json
@@ -610,7 +639,27 @@ def open_site(path, jid, title="", data=None, frm=None):
         else:
             rec["sites"].append(s)
         save(rec, data)
-        return dict(s, new=True, dirty=dirty)
+    with oops.quiet():
+        _stacked(s, rec)
+    return dict(s, new=True, dirty=dirty)
+
+
+def stack(jid, befores, data=None):
+    """super-end-1225 이 일이 여는 자리에 앞선 일들의 고친 것(원본에 넣기를 기다리는 것)을 먼저 담게 적어 둔다."""
+    with _flock():
+        rec = load(jid, data)
+        rec["after"] = [int(x) for x in befores]
+        save(rec, data)
+
+
+def _stacked(s, rec):
+    """앞선 일이 아직 원본에 안 넣은 가지를 새 자리에 합친다. 겹치면 그 가지는 두고 간다(넣을 때 푼다)."""
+    for b in rec.get("after") or []:
+        br = next((x["branch"] for x in load(b)["sites"] if x["origin"] == s["origin"] and x.get("state") == "held" and x.get("code") == "last"), None)
+        if br and _has_branch(s["origin"], br):
+            rc, _, _ = git(s["dir"], *(_ident(s["origin"]) + ["merge", "--no-edit", "-q", br]), timeout=300)
+            if rc != 0:
+                git(s["dir"], "merge", "--abort")
 
 
 def prep_line(p):
@@ -725,7 +774,7 @@ def _plain_undo(rec, jid, trash=None):
         if not os.path.isfile(tgz):
             failed.append("%s: 사본이 없어 못 되돌렸어요" % os.path.basename(p))
             continue
-        keep = os.path.join(trash or os.path.join(HOME, "Work", "_정리대기"), "plop-되돌림-%d" % jid, os.path.basename(p) + "-되돌리기전")
+        keep = os.path.join(trash or _trash(), "plop-되돌림-%d" % jid, os.path.basename(p) + "-되돌리기전")
         try:
             if os.path.isdir(p):
                 os.makedirs(os.path.dirname(keep), exist_ok=True)
@@ -747,12 +796,25 @@ def _plain_undo(rec, jid, trash=None):
 
 # ------------------------------------------------------------ 끝내기: 커밋 → (검토 통과면) 합치기
 def _commit_site(s, jid, title):
-    d = s["dir"]
+    """자리에 남은 것을 이 일의 가지에 담는다. → 담지 못한 까닭(다 담았으면 "")"""
+    d, br = s["dir"], s.get("branch")
     if not os.path.isdir(d):
-        return False
-    git(d, "add", "-A", timeout=120)
-    if git(d, "diff", "--cached", "--quiet")[0] == 0:
-        return False
+        return ""
+    torn = _names(d, "diff", "--name-only", "--diff-filter=U")
+    if torn:
+        return "겹침을 풀다 만 파일이 있어요(%s)" % ", ".join(torn[:4])
+    mid = _mid(d)
+    if mid.startswith(("rebase", "seq")):
+        return "하던 git 작업(rebase)이 끝나지 않았어요"
+    if br and not mid and _out(d, "symbolic-ref", "--short", "-q", "HEAD") != br:   # AI 가 제 가지를 따로 팠거나 옛 커밋을 보다 만 자리
+        ahead = git(d, "merge-base", "--is-ancestor", br, "HEAD")[0] == 0
+        if (not ahead and _out(d, "rev-list", "--count", br + "..HEAD") != "0") or git(d, "checkout", "-q", *(["-B"] if ahead else []), br)[0] != 0:
+            return "이 일의 가지(%s)가 아닌 곳에서 고쳤어요" % br
+    rc, out, err = git(d, "add", "-A", timeout=120)
+    if rc != 0:
+        return "고친 것을 가지에 담지 못했어요(%s)" % _last(out, err)
+    if not mid and git(d, "diff", "--cached", "--quiet")[0] == 0:
+        return ""
     first = None
     with oops.quiet():
         first = COMMIT_TITLE(jid, title) if COMMIT_TITLE else None   # proj2-1211(221)
@@ -762,7 +824,22 @@ def _commit_site(s, jid, title):
         args += ["-m", body]
     if not _out(d, "config", "user.email"):
         args = ["-c", "user.name=plop", "-c", "user.email=plop@localhost"] + args
-    return git(d, *args, timeout=120)[0] == 0
+    rc, out, err = git(d, *args, timeout=120)
+    return "" if rc == 0 else "고친 것을 가지에 담지 못했어요(%s)" % _last(out, err)
+
+
+def _unfit(s):
+    """가지에 담겼어도 그대로 합치면 안 되는 것. → (까닭 이름, 파일들) 또는 ("", [])"""
+    o, br = s["origin"], s["branch"]
+    span = "%s...%s" % (s.get("base_branch") or s.get("base") or "HEAD", br)
+    said = _names(o, "diff", "--name-only", "-G^(<<<<<<<|>>>>>>>) ", span)   # 겹침 표시가 들고 난 파일
+    torn = said and [x.split(":", 1)[-1] for x in _names(o, "grep", "-lI", "--all-match", "-e", "^<<<<<<< ", "-e", "^>>>>>>> ", br, "--", *said[:200])]
+    if torn:
+        return "torn", torn
+    mods = _out(o, "show", br + ":.gitmodules") or ""
+    inner = [x.split("\t")[-1] for x in _names(o, "diff", "--raw", "--diff-filter=A", span) if " 160000 " in x]
+    inner = [x for x in inner if not re.search(r"(?m)^\s*path\s*=\s*%s\s*$" % re.escape(x), mods)]
+    return ("inner", inner) if inner else ("", [])
 
 
 def _keep_work(s, jid):
@@ -773,14 +850,26 @@ def _keep_work(s, jid):
         _commit_site(s, int(jid), "치우기 전에 남긴 것")
 
 
+def _aside(d):
+    """지우는 대신 정리대기로 옮긴다."""
+    dst = os.path.join(_trash(), "plop-자리-%s" % os.path.basename(os.path.dirname(d)), "%s-%d" % (os.path.basename(d), time.time()))
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.move(d, dst)
+
+
 def _remove_worktree(s):
+    """자리를 치운다. 가지에 담지 못한 것이 남았거나 git 이 읽지 못하는 자리면 지우지 않고 정리대기로 옮긴다."""
     d = s.get("dir") or ""
     if os.path.isdir(d):
+        left = _out(d, "status", "--porcelain") != ""
         with oops.quiet():
             _teardown(s)   # site2-1211(184)
-        git(s["origin"], "worktree", "remove", "--force", d, timeout=120)
-        if os.path.isdir(d):
-            shutil.rmtree(d, ignore_errors=True)
+        if left:
+            _aside(d)
+        else:
+            git(s["origin"], "worktree", "remove", "--force", d, timeout=120)
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
     git(s["origin"], "worktree", "prune")
     with suppress(OSError):
         os.rmdir(os.path.dirname(d))
@@ -790,77 +879,274 @@ def _ident(origin):
     return [] if _out(origin, "config", "user.email") else ["-c", "user.name=plop", "-c", "user.email=plop@localhost"]
 
 
-def merge_one(s, jid, title, data_dir_=None):
-    """자리 하나를 원본 가지에 합친다. → ("merged"|"empty"|"conflict"|"held", 말, 바뀐 파일)"""
+# 원본에 못 합친 까닭. 이름은 단추를 고르는 데(landed.py), 글은 기록에 쓴다
+HELD = {
+    "review": "직접 돌려 본 검토에서 안 된 것이 남았어요",
+    "dirty": "원본 폴더에 저장 안 한 다른 바뀜이 같은 곳에 있어서 합치지 않았어요",
+    "busy": "원본 폴더에서 하던 합치기가 끝나지 않아서 합치지 않았어요",
+    "start": "%s 에서 시작한 자리라 합칠 가지가 없어요. 가지 %s 에 남겨 뒀어요",
+    "loose": "원본 폴더가 가지 없이 떠 있어서(detached) 합치지 않았어요",
+    "nobase": "합칠 가지 %s 가 없어졌어요",
+    "gone": "원본 폴더가 없어졌어요(%s)",
+    "lost": "가지 %s 를 찾지 못해서 합치지 않았어요",
+    "torn": "겹침 표시(<<<<<<<)가 남은 파일이 있어요",
+    "inner": "안에 따로 만든 git 저장소가 있어서 그 속은 담기지 않아요",
+    "other": "합치지 못했어요(%s)",
+    "last": "마지막 확인을 기다려요",
+}
+CLASH = "다른 작업이 같은 곳을 먼저 바꿨어요"
+UNFIT = ("torn", "inner")   # 가지에 담겼어도 그대로 합치면 안 되는 것. 사람이 알고도 넣으라고 하면 넣는다
+FILE_MODES = {"000000", "100644", "100755"}
+
+
+def _hold(s, code, *words, files=()):
+    s["code"] = code
+    return "held", HELD[code] % words if words else HELD[code], list(files)
+
+
+def _folder_of(origin, branch):
+    """가지를 펼쳐 둔 폴더(원본이나 다른 worktree). 어디에도 없으면 None."""
+    d = None
+    for line in (_out(origin, "worktree", "list", "--porcelain") or "").splitlines():
+        if line.startswith("worktree "):
+            d = line[9:]
+        elif line == "branch refs/heads/%s" % branch:
+            return d
+    return None
+
+
+def _has_branch(origin, name):
+    return bool(name) and git(origin, "rev-parse", "--verify", "--quiet", "refs/heads/" + name)[0] == 0
+
+
+def _joined(o, ours, theirs, base=None):
+    """폴더를 건드리지 않고 두 끝을 합쳐 본다. → (합친 나무 또는 None, 겹친 파일들)"""
+    rc, out, _ = git(o, "merge-tree", "--write-tree", "--name-only", "--no-messages", *(["--merge-base=" + base] if base else []), ours, theirs, timeout=120)
+    lines = [x.strip() for x in out.splitlines() if x.strip()]
+    return (lines[0], []) if rc == 0 and lines else (None, lines[1:] if rc == 1 else [])
+
+
+def _inside(o, tip, br):
+    """가지 br 의 고친 것이 tip 에 이미 있는가(커밋째 들어갔거나, 다른 길로 같은 내용이 들어갔거나)."""
+    n = _out(o, "rev-list", "--count", "%s..%s" % (tip, br))
+    if n in (None, "0"):
+        return n == "0"
+    tree = _joined(o, tip, br)[0]
+    return bool(tree) and tree == _out(o, "rev-parse", tip + "^{tree}")
+
+
+def _commit(o, tree, parents, msg):
+    return _out(o, *(_ident(o) + ["commit-tree", tree] + [x for p in parents for x in ("-p", p)] + ["-m", msg]))
+
+
+def _merge_msg(jid, title):
+    return "plop #%d 합치기: %s" % (jid, (title or "").strip()[:72])
+
+
+def _bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _zlist(o, *args):
+    return [x for x in (git(o, *args)[1]).split("\0") if x]
+
+
+def _blob(o, rev, path):
+    """커밋 속 파일을 작업 폴더에 놓일 모습 그대로(줄 끝·필터 적용)."""
+    p = subprocess.run(["git", "-C", o, *OURS, "cat-file", "--filters", "%s:%s" % (rev, path)], capture_output=True, timeout=60)
+    return p.stdout if p.returncode == 0 else None
+
+
+def _snapshot(here, paths):
+    """폴더에 저장 안 한 파일들의 지금 모습을 담은 커밋을 만든다(어느 가지에도 안 얹고, 폴더와 색인은 그대로). 못 만들면 None."""
+    tmp = os.path.join(_out(here, "rev-parse", "--absolute-git-dir") or "/x", "plop-snap-%d" % threading.get_ident())
+
+    def run(*args, **kw):
+        p = subprocess.run(["git", "-C", here, *OURS, *args], capture_output=True, timeout=60, env=dict(os.environ, GIT_INDEX_FILE=tmp), **kw)
+        return p.stdout.decode("utf-8", "replace").strip() if p.returncode == 0 else None
+    try:
+        run("read-tree", "HEAD")
+        for path in paths:
+            data = _bytes(os.path.join(here, path))
+            sha = None if data is None else run("hash-object", "-w", "--stdin", "--path=" + path, input=data)
+            mode = "100755" if os.access(os.path.join(here, path), os.X_OK) else "100644"
+            if run(*(["update-index", "--add", "--cacheinfo", "%s,%s,%s" % (mode, sha, path)] if sha else ["update-index", "--force-remove", "--", path])) is None:
+                return None
+        tree = run("write-tree")
+        return _commit(here, tree, (_out(here, "rev-parse", "HEAD"),), "원본에 저장하지 않은 바뀜") if tree else None
+    finally:
+        with suppress(OSError):
+            os.remove(tmp)
+
+
+def tree(d, want=None):
+    """자리의 지금 모습을 나무 하나로 담는다. want(나무나 커밋)를 주면 파일들을 그 모습으로 되돌린다. 가지·색인·커밋 기록은 그대로다. → 나무 이름, 못 하면 ""."""
+    own = _out(d, "rev-parse", "--absolute-git-dir") or "/x"
+    tmp = os.path.join(own, "plop-tree-%d" % threading.get_ident())
+
+    def run(*args):
+        p = subprocess.run(["git", "-C", d, *OURS, *args], capture_output=True, text=True, timeout=300, env=dict(os.environ, LC_ALL="C", GIT_INDEX_FILE=tmp))
+        return p.stdout.strip() if p.returncode == 0 else None
+    try:
+        with suppress(OSError):
+            shutil.copy2(os.path.join(own, "index"), tmp)   # 이미 아는 파일을 다시 읽지 않게
+        if run("add", "-A") is None or want and run("read-tree", "-u", "--reset", want) is None:
+            return ""
+        return run("write-tree") or ""
+    except subprocess.TimeoutExpired:
+        return ""
+    finally:
+        with suppress(OSError):
+            os.remove(tmp)
+
+
+def _advance(here, old, new, took=None):
+    """펼쳐 둔 가지를 커밋 old 에서 new 로 옮긴다. 저장 안 한 바뀜은 새 판 위에 세 갈래로 얹어 저장 안 한 채로 둔다.
+    얹을 수 없는 파일이 하나라도 있으면 아무것도 바꾸지 않는다. took: new 가 이미 품은 저장 안 한 모습(_snapshot 커밋). → (됐나, 얹을 수 없는 파일들)"""
+    if took and git(here, "merge-base", "--is-ancestor", took, new)[0] != 0:
+        took = None
+    git(here, "update-index", "-q", "--refresh")
+    dirty = set(_zlist(here, "diff-files", "-z", "--name-only")) | set(_zlist(here, "diff", "--cached", "-z", "--name-only"))
+    raw, plan, stuck = _zlist(here, "diff-tree", "-r", "-z", "--raw", "--no-renames", old, new), [], []
+    for head, path in zip(raw[::2], raw[1::2]):
+        was_mode, mode, _, sha = head.lstrip(":").split()[:4]
+        full = os.path.join(here, path)
+        if path not in dirty and not (was_mode == "000000" and os.path.lexists(full)):
+            continue
+        cur, was, now = _bytes(full), _blob(here, took or old, path), _blob(here, new, path)
+        if {was_mode, mode} - FILE_MODES or os.path.islink(full):
+            put = None if cur is None else False
+        elif cur == was or cur == now:
+            put = now
+        else:
+            put = False if None in (cur, was, now) else _merge3(cur, was, now)
+            put = False if put is None else put
+        if put is False:
+            stuck.append(path)
+        plan.append((path, mode, sha, cur, put))
+    if stuck:
+        return False, stuck
+    index = _out(here, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    keep = index + ".plop"
+    shutil.copy2(index, keep)
+    try:
+        rows = "".join("%s %s\t%s\0" % ("0" if mode == "000000" else mode, sha, path) for path, mode, sha, _, _ in plan)
+        ok = not rows or subprocess.run(["git", "-C", here, *OURS, "update-index", "-z", "--index-info"], input=rows.encode("utf-8", "surrogateescape"),
+                                        capture_output=True, timeout=60).returncode == 0
+        moved = ok and git(here, "read-tree", "-m", "-u", old, new, timeout=300)[0] == 0
+        if not moved or git(here, "update-ref", "-m", "plop", "HEAD", new, old)[0] != 0:
+            if moved:   # 그사이 누가 커밋했다: 파일을 제자리로
+                git(here, "read-tree", "-m", "-u", new, old, timeout=300)
+            os.replace(keep, index)
+            return False, []
+    finally:
+        with suppress(OSError):
+            os.remove(keep)
+    for path, mode, _, cur, put in plan:
+        full = os.path.join(here, path)
+        if _bytes(full) != cur:   # 눈 깜짝할 사이에 또 고쳤다: 지금 모습 위에 다시 얹고, 안 되면 그대로 둔다
+            cur = _bytes(full)
+            put = _merge3(cur, _blob(here, old, path), put) if cur is not None and put is not None else cur
+        if put is None and mode == "000000":
+            with suppress(OSError):
+                os.remove(full)
+        elif put is not None and put != cur:
+            tmp = full + ".plop-tmp"
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(tmp, "wb") as f:
+                f.write(put)
+            if os.path.exists(full):
+                shutil.copymode(full, tmp)
+            elif mode == "100755":
+                os.chmod(tmp, 0o755)
+            os.replace(tmp, full)
+    git(here, "update-index", "-q", "--refresh")
+    return True, []
+
+
+def _round(s, before, merge, files, branch, **more):
+    s.setdefault("rounds", []).append(dict({"at": time.time(), "before": before, "merge": merge, "files": files[:200], "branch": branch}, **more))
+    return "merged", "", files
+
+
+def _adopt(s, cur, force):
+    """합칠 가지가 정해지지 않은 자리의 가지: 사람이 넣으라고 했거나, 열 때 가지 없이 떠 있던 폴더가 이제 그 커밋을 담은 가지에 있으면 그 가지."""
+    o = s["origin"]
+    if cur and (force or not s.get("from") and git(o, "merge-base", "--is-ancestor", s.get("base") or "HEAD", "HEAD")[0] == 0):
+        return cur
+    return next((x for x in ("main", "master") if _has_branch(o, x)), None) if force else None
+
+
+def merge_one(s, jid, title, data_dir_=None, force=False):
+    """자리 하나를 원본 가지에 합친다. force: 사람이 넣으라고 했다(가지가 정해지지 않은 자리도 지금 가지에 넣는다).
+    → ("merged"|"empty"|"conflict"|"held", 말, 바뀐 파일). 못 합친 까닭의 이름은 s["code"]"""
     origin, br = s["origin"], s["branch"]
+    s.pop("code", None)
     if not os.path.isdir(origin):
-        return "held", "원본 폴더가 없어졌어요(%s)" % origin, []
-    cur = _out(origin, "symbolic-ref", "--quiet", "--short", "HEAD")
-    if not s.get("base_branch"):
-        if s.get("from"):
-            return "held", "%s 에서 시작한 자리라 합칠 가지가 없어요. 가지 %s 에 남겨 뒀어요" % (s["from"], br), []
-        return "held", "원본 폴더가 가지 없이 떠 있어서(detached) 합치지 않았어요", []
-    if cur != s["base_branch"] and s.get("from") and not _checked_out(origin, s["base_branch"]):
-        return _merge_off(s, jid, title, data_dir_)   # site2-1211(176)
-    if cur != s["base_branch"]:
-        return "held", "원본 폴더가 그사이 다른 가지(%s)로 바뀌어서 합치지 않았어요" % (cur or "가지 없음"), []
-    before = _out(origin, "rev-parse", "HEAD")
-    ahead = _out(origin, "rev-list", "--count", "%s..%s" % (before, br))
-    if ahead in (None, "0"):
+        return _hold(s, "gone", origin)
+    if not _has_branch(origin, br):
+        return _hold(s, "lost", br)
+    cur, base = _out(origin, "symbolic-ref", "--quiet", "--short", "HEAD"), s.get("base_branch")
+    if not base or cur != base and not _has_branch(origin, base):
+        if _inside(origin, "HEAD", br):
+            return "empty", "", []
+        to = _adopt(s, cur, force)
+        if not to:
+            return _hold(s, "nobase", base) if base else _hold(s, "start", s["from"], br) if s.get("from") else _hold(s, "loose")
+        s["base_branch"] = base = to
+    here = origin if cur == base else _folder_of(origin, base)
+    if not here:
+        return _merge_off(s, jid, title, data_dir_)
+    before = _out(here, "rev-parse", "HEAD")
+    if _inside(here, before, br):
         return "empty", "", []
-    files = [x for x in (_out(origin, "diff", "--name-only", "%s...%s" % (before, br)) or "").splitlines() if x.strip()]
+    if _mid(here):
+        return _hold(s, "busy")
+    files = _names(here, "diff", "--name-only", "%s...%s" % (before, br))
     with oops.quiet():
         import guard
-        guard.backup(origin, jid, "합치기 전", data_dir=data_dir_)
-    rc, out, err = git(origin, *(_ident(origin) + ["merge", "--no-ff", "--no-edit", "-m",
-                                                    "plop #%d 합치기: %s" % (jid, (title or "").strip()[:72]), br]), timeout=300)
-    if rc != 0:
-        if os.path.exists(os.path.join(_out(origin, "rev-parse", "--absolute-git-dir") or "/x", "MERGE_HEAD")):
-            git(origin, "merge", "--abort")
-        msg = (err + out)
-        if re.search(r"local changes|untracked working tree files would be overwritten", msg):
-            return "held", "원본 폴더에 저장 안 한 다른 바뀜이 같은 파일에 있어서 합치지 않았어요", files
-        if re.search(r"CONFLICT|Automatic merge failed", msg):
-            return "conflict", "다른 작업이 같은 곳을 먼저 바꿨어요", files
-        return "held", "합치지 못했어요(%s)" % ((msg.strip().splitlines() or ["?"])[-1][:120]), files
-    after = _out(origin, "rev-parse", "HEAD")
-    s.setdefault("rounds", []).append({"at": time.time(), "before": before, "merge": after, "files": files[:200],
-                                       "branch": s["base_branch"]})
-    return "merged", "", files
+        guard.backup(here, jid, "합치기 전", data_dir=data_dir_)
+    rc, out, err = git(here, *(_ident(here) + ["merge", "--no-ff", "--no-edit", "-m", _merge_msg(jid, title), br]), timeout=300)
+    if rc == 0:
+        return _round(s, before, _out(here, "rev-parse", "HEAD"), files, base)
+    if os.path.exists(os.path.join(_out(here, "rev-parse", "--absolute-git-dir") or "/x", "MERGE_HEAD")):
+        git(here, "merge", "--abort")
+    msg = err + out
+    tree, clash = _joined(here, before, br)
+    s["stuck"] = clash[:20]
+    if re.search(r"local changes|untracked working tree files would be overwritten", msg):   # 저장 안 한 바뀜이 있다: 폴더 밖에서 합치고, 그 바뀜은 살려 둔다
+        new = _commit(here, tree, (before, br), _merge_msg(jid, title)) if tree else None
+        ok, stuck = _advance(here, before, new, s.get("took")) if new else (False, [])
+        if ok:
+            return _round(s, before, new, files, base)
+        if not clash:
+            s["stuck"] = stuck[:20]
+            return _hold(s, "dirty", files=files)
+        msg = "CONFLICT"
+    if re.search(r"CONFLICT|Automatic merge failed", msg):
+        return "conflict", CLASH, files
+    return _hold(s, "other", _last(msg), files=files)
 
 
 def _merge_off(s, jid, title, data_dir_=None):
-    """site2-1211(176): 원본 폴더에 띄워 두지 않은 가지(--from develop 같은)에 합친다. 원본 폴더는 건드리지 않고
-    (그 가지가 앞서 갔으면 자리에서 먼저 받아) 두 부모 합치기 커밋을 만들어 가지 끝만 옮긴다."""
-    origin, br, base = s["origin"], s["branch"], s["base_branch"]
-    ref = "refs/heads/" + base
-    before = _out(origin, "rev-parse", ref)
-    if not before:
-        return "held", "합칠 가지 %s 가 없어졌어요" % base, []
-    ahead = _out(origin, "rev-list", "--count", "%s..%s" % (before, br))
-    if ahead in (None, "0"):
+    """site2-1211(176): 어느 폴더에도 펼쳐 두지 않은 가지에 합친다. 폴더는 건드리지 않고 두 부모 합치기 커밋을 만들어 가지 끝만 옮긴다."""
+    o, br, base = s["origin"], s["branch"], s["base_branch"]
+    before = _out(o, "rev-parse", "refs/heads/" + base)
+    if _inside(o, before, br):
         return "empty", "", []
-    if git(origin, "merge-base", "--is-ancestor", before, br)[0] != 0:
-        d = s.get("dir") or ""
-        if not os.path.isdir(d):
-            return "held", "가지 %s 가 그사이 앞서 갔어요" % base, []
-        rc, out, err = git(d, *(_ident(origin) + ["merge", "--no-edit", base]), timeout=300)
-        if rc != 0:
-            git(d, "merge", "--abort")
-            return "conflict", "다른 작업이 %s 의 같은 곳을 먼저 바꿨어요" % base, \
-                [x for x in (_out(origin, "diff", "--name-only", "%s...%s" % (before, br)) or "").splitlines() if x.strip()]
-    files = [x for x in (_out(origin, "diff", "--name-only", "%s..%s" % (before, br)) or "").splitlines() if x.strip()]
-    tree = _out(origin, "rev-parse", br + "^{tree}")
-    p = subprocess.run(["git", "-C", origin] + _ident(origin) + ["commit-tree", tree, "-p", before, "-p", _out(origin, "rev-parse", br),
-                       "-m", "plop #%d 합치기: %s" % (jid, (title or "").strip()[:72])], capture_output=True, text=True, timeout=60,
-                       env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0"))
-    m = p.stdout.strip()
-    if p.returncode != 0 or not m:
-        return "held", "합치지 못했어요(%s)" % ((p.stderr.strip().splitlines() or ["?"])[-1][:120]), files
-    if git(origin, "update-ref", ref, m, before)[0] != 0:
-        return "held", "가지 %s 가 그사이 바뀌어서 합치지 않았어요" % base, files
-    s.setdefault("rounds", []).append({"at": time.time(), "before": before, "merge": m, "files": files[:200], "branch": base, "off": True})
-    return "merged", "", files
+    files = _names(o, "diff", "--name-only", "%s...%s" % (before, br))
+    tree, clash = _joined(o, before, br)
+    if clash:
+        s["stuck"] = clash[:20]
+        return "conflict", "다른 작업이 %s 의 같은 곳을 먼저 바꿨어요" % base, files
+    new = _commit(o, tree, (before, br), _merge_msg(jid, title)) if tree else None
+    if not new or git(o, "update-ref", "refs/heads/" + base, new, before)[0] != 0:
+        return _hold(s, "other", "가지 %s" % base, files=files)
+    return _round(s, before, new, files, base, off=True)
 
 
 @oops.give(None)
@@ -873,53 +1159,128 @@ def verify_state(jid, since, data=None):
     return last.get("ok")
 
 
-def finish(jid, title, since, data=None, force=False):
+def _rescue(s, jid, text, path):
+    """결과라고 적은 파일이 git 이 무시하는 자리에 있으면(빌드 폴더 등) 원본으로 가지 않으니, 치우기 전에 결과물 폴더로 옮긴다. → [(있던 길, 옮긴 길)]"""
+    import config
+    import files
+    d, moved = s["dir"], []
+    hidden = lambda p: git(d, "--no-literal-pathspecs", "check-ignore", "-q", "--", p)[0] == 0
+    want = {path} if path else set()
+    for line in (text or "").splitlines():
+        for m in re.finditer(re.escape(d + os.sep), line):
+            i = m.start()
+            want.add(next((line[i:e] for e in range(len(line), m.end(), -1) if os.path.isfile(line[i:e])), None))
+    for p in sorted(x for x in want if x and x.startswith(d + os.sep) and os.path.exists(x)):
+        up = os.path.dirname(p)
+        src = up if p.endswith((".html", ".htm")) and hidden(up) else p   # 화면은 딸린 그림·글꼴까지
+        if os.path.exists(src) and hidden(src):
+            dst = files._free(os.path.join(config.work_dir(), config.drafts(), "플롭-%d" % jid, os.path.basename(src)))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(src, dst)
+            moved.append((src, dst))
+    return moved
+
+
+def at_home(text, moved):
+    """결과 글에 적힌 자리의 길을 새 길로. 자리는 합친 뒤 치워진다."""
+    import config
+    for a, b in moved:
+        for x in (re.escape(a), re.escape(a.replace(HOME, "~", 1)), r"(?<![\w/~.-])(?:\./)?" + re.escape(os.path.relpath(a, config.work_dir()))):
+            text = re.sub(x + r"(?![\w-])", lambda m: b, text)
+    return text
+
+
+def path_home(path, moved):
+    """작업 폴더에서 잰 결과 경로를 새 길로. 옮긴 뒤 없는 파일이면 None."""
+    import config
+    top = config.work_dir()
+    now = path and at_home(os.path.normpath(os.path.join(top, path)), moved)
+    return None if not now or not os.path.exists(now) else os.path.relpath(now, top) if now.startswith(top + os.sep) else now
+
+
+def _clear(s, jid, text, path):
+    """합친 자리를 치운다. → 결과에 적힌 길을 고쳐 적을 [(있던 길, 새 길)]"""
+    moved = []
+    with oops.quiet():
+        moved += _rescue(s, jid, text, path)
+    _remove_worktree(s)
+    return moved + [(s["dir"], s["origin"])]
+
+
+def rehome(store, jid, moved):
+    """끝난 일을 나중에 합쳤을 때: 이미 적어 둔 결과에서 자리의 길을 새 길로 고쳐 적는다."""
+    j = moved and store.job(int(jid))
+    if not j:
+        return
+    text, said, path = at_home(j.get("result_text") or "", moved), at_home(j.get("summary") or "", moved), path_home(j.get("path"), moved)
+    store.x("UPDATE jobs SET result_text=?, summary=?, path=? WHERE id=?", (text or None, said or None, path, int(jid)))
+    store.x("UPDATE done SET summary=?, path=? WHERE job_id=?", (said or None, path, int(jid)))
+    if j.get("parent"):   # 나눠 시킨 일의 결과는 큰 일에도 그대로 적혀 있다
+        rehome(store, j["parent"], moved)
+
+
+def finish_now(store, jid, j, only=None):
+    """끝난 일의 자리를 사람이 눌러서 원본에 합친다. only: 이 이름들만. → finish 와 같은 꼴"""
+    import config
+    path = j.get("path") and os.path.normpath(os.path.join(config.work_dir(), j["path"]))
+    out = finish(jid, j.get("title") or "", time.time(), force=True, text=j.get("result_text") or "", path=path, only=only)
+    rehome(store, jid, out["moved"])
+    return out
+
+
+def finish(jid, title, since, data=None, force=False, text="", path=None, only=None):
     """이 일의 열린 자리마다: 커밋 → 검토 '안 됨'이면 자리에 둠 → 아니면 원본에 합침.
-    → {"merged": [(이름, 파일 수)], "held": [(이름, 까닭)], "conflict": [(이름, 파일들, 자리)], "empty": [이름]}"""
+    → {"merged": [(이름, 파일 수)], "held": [(이름, 까닭)], "conflict": [(이름, 파일들, 자리)], "empty": [이름], "moved": [(있던 길, 새 길)]}"""
     jid = int(jid)
-    out = {"merged": [], "held": [], "conflict": [], "empty": []}
+    out = {"merged": [], "held": [], "conflict": [], "empty": [], "moved": []}
     with _flock():
         rec = load(jid, data)
-        todo = [s for s in rec["sites"] if s.get("state") in (("open", "held") if force else ("open",))]
+        todo = [s for s in rec["sites"] if s.get("state") in (("open", "held") if force else ("open",)) and (only is None or s["name"] in only)]
         if not todo:
             return out
         vok = None if force else verify_state(jid, since, data)
-        hw = None
+        hw, hcode = None, "race"
         if not force and HOLD is not None:
             try:
                 hw = HOLD(jid)
+                if isinstance(hw, tuple):   # super-end-1225 (까닭, 이름): 마지막 확인을 기다리는 일
+                    hw, hcode = hw
             except Exception:
                 hw = None
         for s in todo:
-            _commit_site(s, jid, title or s.get("title"))
-            if hw:   # auto3-1211(366) 경주처럼 고른 뒤에 합칠 일
-                s.update(state="held", why=hw, held_at=time.time())
+            was_held = s.get("state") == "held"
+            why, code, files = _commit_site(s, jid, title or s.get("title")), "unkept", []
+            if not why and not (force and s.get("code") in UNFIT):   # 까닭을 보고도 넣으라고 한 것은 다시 막지 않는다
+                code, files = _unfit(s)
+                why = HELD.get(code, "")
+            if why:   # 담지 못했으면 치우지도 합치지도 않는다
+                s.update(why=why, code=code, stuck=files[:20])
+                out["conflict"].append((s["name"], files, s["dir"]))
+                continue
+            if hw and not (hcode == "last" and _inside(s["origin"], s.get("base_branch") or "HEAD", s["branch"])):   # auto3-1211(366) 경주처럼 고른 뒤에 합칠 일
+                s.update(state="held", why=hw, code=hcode, held_at=time.time())
                 out["held"].append((s["name"], hw))
                 continue
-            if vok is False:
-                ahead = _out(s["origin"], "rev-list", "--count", "%s..%s" % (_out(s["origin"], "rev-parse", "HEAD"), s["branch"]))
-                if ahead in (None, "0"):
-                    s["state"] = "empty"
-                    _remove_worktree(s)
-                    out["empty"].append(s["name"])
-                    continue
-                s.update(state="held", why="직접 돌려 본 검토에서 안 된 것이 남았어요", held_at=time.time())
+            if vok is False and not _inside(s["origin"], "HEAD", s["branch"]):
+                s.update(state="held", why=HELD["review"], code="review", held_at=time.time())
                 out["held"].append((s["name"], s["why"]))
                 continue
-            st, why, files = merge_one(s, jid, title or s.get("title"), data)
+            st, why, files = merge_one(s, jid, title or s.get("title"), data, force)
             if st == "merged":
                 s.update(state="merged", merged_at=time.time(), why=None)
-                _remove_worktree(s)
+                for k in ("stuck", "took"):
+                    s.pop(k, None)
+                out["moved"] += _clear(s, jid, text, path)
                 out["merged"].append((s["name"], len(files)))
-            elif st == "empty":
-                s["state"] = "empty" if not s.get("rounds") else "merged"
-                _remove_worktree(s)
+            elif st == "empty":   # 못 들어가 있던 것이 비었으면 그사이 다른 길로 들어간 것이다
+                s.update(state="merged" if s.get("rounds") or was_held else "empty", why=None)
+                out["moved"] += _clear(s, jid, text, path)
                 out["empty"].append(s["name"])
             elif st == "conflict":
-                s.update(state="open", why=why)
+                s.update(why=why, code="clash")
                 out["conflict"].append((s["name"], files, s["dir"]))
             else:
-                s.update(state="held", why=why, held_at=time.time())
+                s.update(state="held", why=why, held_at=s.get("held_at") if was_held else time.time())
                 out["held"].append((s["name"], why))
         save(rec, data)
     return out
@@ -981,7 +1342,129 @@ def _merge3(cur, base, other):
     return fixws._merge3(cur, base, other)
 
 
+def plop_waiting(jid, data=None):
+    """합칠지 버릴지 아직 정하지 않은 plop 사본인가(fixws.sweep 이 치우지 않게)."""
+    return time.time() - float((load(jid, data).get("plop_held") or {}).get("at") or 0) < KEEP_HELD
+
+
 # ------------------------------------------------------------ 되돌리기
+FLIP = {"busy": "원본 폴더에서 하던 합치기가 끝나지 않아서", "clash": "뒤에 다른 작업이 같은 곳을 또 바꿔서",
+        "dirty": "원본 폴더에 저장 안 한 바뀜이 같은 곳에 있어서", "nobase": "합쳤던 가지가 없어져서", "other": "git 이 거절해서"}
+
+
+def _flip(s, branch, commit):
+    """commit 이 바꾼 것만 되돌리는 커밋을 가지 끝에 더한다(되돌린 커밋을 주면 다시 넣기가 된다). → (새 커밋 또는 None, 못 한 까닭 이름)"""
+    o = s["origin"]
+    here = _folder_of(o, branch)
+    if here and _mid(here):
+        return None, "busy"
+    if here:
+        two = len((_out(here, "rev-list", "--parents", "-n", "1", commit) or "").split()) > 2
+        rc, out, err = git(here, *(_ident(here) + ["revert"] + (["-m", "1"] if two else []) + ["--no-edit", commit]), timeout=300)
+        if rc == 0:
+            return _out(here, "rev-parse", "HEAD"), ""
+        git(here, "revert", "--abort")
+    tip = _out(o, "rev-parse", "--verify", "--quiet", "refs/heads/" + str(branch))
+    if not tip:
+        return None, "nobase"
+    # 저장 안 한 바뀜이 있거나 펼쳐 두지 않은 가지: 폴더 밖에서 되돌린 판을 만들어 얹는다
+    tree, clash = _joined(o, tip, commit + "^1", base=commit)
+    if not tree:
+        return None, "clash" if clash else "other"
+    new = _commit(o, tree, (tip,), "되돌리기: " + (_out(o, "log", "-1", "--format=%s", commit) or commit[:8]))
+    if not new:
+        return None, "other"
+    if here:
+        return (new, "") if _advance(here, tip, new)[0] else (None, "dirty")
+    return (new, "") if git(o, "update-ref", "refs/heads/" + branch, new, tip)[0] == 0 else (None, "other")
+
+
+def _take_out(s, r):
+    """합친 차례 하나를 되돌린다. → (되돌린 커밋·"gone"·None, 못 한 까닭)"""
+    o, branch = s["origin"], r.get("branch") or ""
+    ref = "refs/heads/" + branch
+    if r.get("off") and not r.get("again") and not _folder_of(o, branch) and _out(o, "rev-parse", ref) == r["merge"]:   # 그 뒤 아무것도 안 얹혔으면 가지 끝만 제자리로
+        return (r["before"], "") if git(o, "update-ref", ref, r["before"], r["merge"])[0] == 0 else (None, FLIP["other"])
+    if _has_branch(o, branch) and git(o, "merge-base", "--is-ancestor", r.get("again") or r["merge"], ref)[0] != 0:
+        return "gone", ""
+    back, code = _flip(s, branch, r.get("again") or r["merge"])
+    return back, FLIP.get(code, "")
+
+
+def redo(jid, data=None):
+    """되돌린 것을 원본에 다시 넣는다. → undo 와 같은 꼴"""
+    jid, res = int(jid), {"ok": True, "done": [], "failed": [], "py": False}
+    with _flock():
+        rec = load(jid, data)
+        for s in rec["sites"]:
+            if s.get("state") != "undone":
+                continue
+            for r in [r for r in s.get("rounds") or [] if r.get("reverted") not in (None, "gone")]:
+                o, ref = s["origin"], "refs/heads/" + str(r.get("branch"))
+                if r["reverted"] == r["before"]:   # 가지 끝만 옮겨 되돌렸던 것
+                    ok = _out(o, "rev-parse", ref) == r["before"] and not _folder_of(o, r["branch"]) and git(o, "update-ref", ref, r["merge"], r["before"])[0] == 0
+                    new, code = (r["merge"] if ok else None), "clash"
+                else:
+                    new, code = _flip(s, r.get("branch"), r["reverted"])
+                    if new:
+                        r["again"] = new
+                if not new:
+                    res["failed"].append("%s: %s 다시 못 넣었어요" % (s["name"], FLIP.get(code, "")))
+                    res["ok"] = False
+                    break
+                for k in ("reverted", "reverted_at"):
+                    r.pop(k, None)
+                res["done"].append("%s: 되돌린 것을 다시 넣었어요(파일 %d개)" % (s["name"], len(r.get("files") or [])))
+            if any(not r.get("reverted") for r in s.get("rounds") or []):
+                s["state"] = "merged"
+        for h in [h for h in rec.get("hub") or [] if h.get("state") == "undone"]:
+            bad = _plop_swap(h, "old", "new", res)
+            if bad:
+                res["failed"].append("plop: %s 를 그 뒤 다른 일이 또 바꿔서 다시 못 넣었어요" % ", ".join(bad[:4]))
+                res["ok"] = False
+                break
+            h["state"] = "merged"
+            res["done"].append("plop: 되돌린 파일 %d개를 다시 넣었어요" % len(h["files"]))
+        save(rec, data)
+    if not res["done"] and not res["failed"]:
+        res["ok"] = False
+        res["failed"].append("다시 넣을 것이 없어요")
+    return res
+
+
+def _plop_swap(h, now, to, res, trash=None):
+    """plop 코드에 넣은 파일들을 now(old·new) 모습에서 to 모습으로 돌린다. 그 뒤에 바뀐 줄은 살린다. → 못 돌린 파일들(있으면 아무것도 안 바꿈)"""
+    def snap(tag, it):
+        return None if tag == "old" and it.get("created") else _bytes(os.path.join(h["dir"], tag, it["rel"]))
+    plan, bad = [], []
+    for it in h["files"]:
+        live = os.path.join(h["here"], it["rel"])
+        cur, was, put = _bytes(live), snap(now, it), snap(to, it)
+        if cur != was:
+            put = None if None in (cur, was, put) else _merge3(cur, was, put)   # 새로 만든 파일을 그 뒤에 또 바꿨으면 되돌리지 못한다
+            if put is None:
+                bad.append(it["rel"])
+        plan.append((it["rel"], live, put))
+    if bad:
+        return bad
+    for rel, live, data_ in plan:
+        if data_ is None:   # 이 일이 새로 만든 파일: 지우지 않고 정리대기로
+            dst = os.path.join(trash or _trash(), "plop-되돌림-%s" % os.path.basename(os.path.dirname(h["dir"])), rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(live, dst)
+        else:
+            os.makedirs(os.path.dirname(live), exist_ok=True)
+            tmp = live + ".site-tmp"
+            with open(tmp, "wb") as f:
+                f.write(data_)
+            with suppress(OSError):
+                shutil.copymode(live, tmp)
+            os.replace(tmp, live)
+        if rel.endswith(".py") and not rel.startswith("tests" + os.sep):
+            res["py"] = True
+    return []
+
+
 def undo(jid, data=None, trash=None):
     """이 일이 원본에 넣은 것을 모두(나중 것부터) 되돌린다. 한 곳이라도 안 되면 그 곳은 그대로 두고 까닭을 알린다.
     → {"ok", "done": [말], "failed": [말], "py": plop 서버 코드를 되돌렸나}"""
@@ -995,88 +1478,28 @@ def undo(jid, data=None, trash=None):
                 _remove_worktree(s)
                 s["state"] = "dropped"
                 res["done"].append("%s: 합치기 전이던 자리를 치웠어요" % s["name"])
-            rounds = [r for r in s.get("rounds") or [] if not r.get("reverted")]
-            for r in reversed(rounds):
-                o = s["origin"]
-                if r.get("off") and not _checked_out(o, r.get("branch") or ""):   # site2-1211(176)
-                    tip = _out(o, "rev-parse", "refs/heads/" + str(r.get("branch")))
-                    if tip == r["merge"] and git(o, "update-ref", "refs/heads/" + r["branch"], r["before"], r["merge"])[0] == 0:
-                        r["reverted"], r["reverted_at"] = r["before"], time.time()
-                        res["done"].append("%s: %s 가지에 합친 것을 되돌렸어요(파일 %d개)" % (s["name"], r["branch"], len(r.get("files") or [])))
-                        continue
-                    res["failed"].append("%s: %s 가지에 그 뒤 다른 커밋이 있어서 못 되돌렸어요" % (s["name"], r.get("branch")))
-                    res["ok"] = False
-                    break
-                cur = _out(o, "symbolic-ref", "--quiet", "--short", "HEAD")
-                if cur != r.get("branch"):
-                    res["failed"].append("%s: 원본 폴더가 다른 가지(%s)에 있어서 못 되돌렸어요" % (s["name"], cur or "가지 없음"))
-                    res["ok"] = False
-                    break
-                if git(o, "merge-base", "--is-ancestor", r["merge"], "HEAD")[0] != 0:
-                    r["reverted"] = "gone"
+            for r in reversed([r for r in s.get("rounds") or [] if not r.get("reverted")]):
+                n, at = len(r.get("files") or []), " %s 가지에" % r["branch"] if r.get("off") else ""
+                back, why = _take_out(s, r)
+                if back:
+                    r["reverted"], r["reverted_at"] = back, time.time()
+                    if back != "gone":
+                        res["done"].append("%s:%s 합친 것을 되돌렸어요(파일 %d개)" % (s["name"], at, n))
                     continue
-                rc, out_, err = git(o, *(_ident(o) + ["revert", "-m", "1", "--no-edit", r["merge"]]), timeout=300)
-                if rc != 0:
-                    git(o, "revert", "--abort")
-                    why = "뒤에 다른 작업이 같은 곳을 또 바꿔서" if "conflict" in (err + out_).lower() else \
-                        ("원본 폴더에 저장 안 한 바뀜이 같은 파일에 있어서" if "local changes" in (err + out_) else "git 이 거절해서")
-                    res["failed"].append("%s: %s 못 되돌렸어요" % (s["name"], why))
-                    res["ok"] = False
-                    break
-                r["reverted"] = _out(o, "rev-parse", "HEAD")
-                r["reverted_at"] = time.time()
-                res["done"].append("%s: 합친 것을 되돌렸어요(파일 %d개)" % (s["name"], len(r.get("files") or [])))
+                res["failed"].append("%s: %s 못 되돌렸어요" % (s["name"], why))
+                res["ok"] = False
+                break
             if s.get("rounds") and all(r.get("reverted") for r in s["rounds"]):
                 s["state"] = "undone"
         for h in reversed([h for h in rec.get("hub") or [] if h.get("state") == "merged"]):
-            plan, bad = [], []
-            for it in h["files"]:
-                rel = it["rel"]
-                live = os.path.join(h["here"], rel)
-                try:
-                    with open(live, "rb") as f:
-                        cur = f.read()
-                except OSError:
-                    cur = None
-                with open(os.path.join(h["dir"], "new", rel), "rb") as f:
-                    new = f.read()
-                old = None
-                if not it.get("created"):
-                    with open(os.path.join(h["dir"], "old", rel), "rb") as f:
-                        old = f.read()
-                if cur == new:
-                    plan.append((rel, live, old))
-                elif cur is None:
-                    bad.append(rel)
-                elif old is None:
-                    bad.append(rel)       # 새로 만든 파일을 그 뒤에 또 바꿨다
-                else:
-                    got = _merge3(cur, new, old)
-                    if got is None:
-                        bad.append(rel)
-                    else:
-                        plan.append((rel, live, got))
+            bad = _plop_swap(h, "new", "old", res, trash)
             if bad:
                 res["failed"].append("plop: %s 를 그 뒤 다른 일이 또 바꿔서 못 되돌렸어요" % ", ".join(bad[:4]))
                 res["ok"] = False
                 break
-            for rel, live, data_ in plan:
-                if data_ is None:   # 이 일이 새로 만든 파일: 지우지 않고 정리대기로
-                    dst = os.path.join(trash or os.path.join(HOME, "Work", "_정리대기"), "plop-되돌림-%d" % jid, rel)
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.move(live, dst)
-                else:
-                    tmp = live + ".site-tmp"
-                    with open(tmp, "wb") as f:
-                        f.write(data_)
-                    with suppress(OSError):
-                        shutil.copymode(live, tmp)
-                    os.replace(tmp, live)
-                if rel.endswith(".py") and not rel.startswith("tests" + os.sep):
-                    res["py"] = True
             h["state"] = "undone"
             h["undone_at"] = time.time()
-            res["done"].append("plop: 파일 %d개를 고치기 전으로 되돌렸어요" % len(plan))
+            res["done"].append("plop: 파일 %d개를 고치기 전으로 되돌렸어요" % len(h["files"]))
         with oops.quiet():   # proj2-1211(198) git 아닌 폴더 사본
             pd, pf = _plain_undo(rec, jid, trash)
             res["done"] += pd
@@ -1105,6 +1528,18 @@ def drop(jid, data=None, branch=False):
                 _prune_branch(s, force=True)
         save(rec, data)
     return n
+
+
+def undrop(jid, data=None):
+    """버린 자리를 되살린다. 고친 것은 가지에 남아 있다. → 되살린 수"""
+    with _flock():
+        rec = load(jid, data)
+        back = [s for s in rec["sites"] if s.get("state") == "dropped" and not s.get("branch_gone") and _has_branch(s.get("origin") or "/x", s.get("branch"))]
+        for s in back:
+            s.update(state="held", held_at=time.time())
+        if back:
+            save(rec, data)
+    return len(back)
 
 
 def status(jid, data=None):
@@ -1181,45 +1616,51 @@ def summary_tail(out):
     return (" · " + ", ".join(bits)) if bits else ""
 
 
-def after_job(worker, jid, j, text, since=None):
-    """worker 가 일을 끝내기 직전에 부른다(검토 뒤). 겹쳐서 다시 세웠으면 None, 아니면 {"tail": ...}."""
+def redo_text(s, files):
+    """합치지 못한 자리를 이어서 풀게 하는 말."""
+    return ("[각자 자리] 고친 것을 원본에 합치려는데 막혔다: %s(파일: %s). 자리 %s 에서 이것부터 풀고, `git merge %s` 로 최신 원본을 받아 "
+            "겹치는 곳도 푼다(다른 작업이 바꾼 것도 살리고, <<<<<<< 같은 겹침 표시는 하나도 남기지 않는다). 관련 시험·빌드를 다시 돌린 뒤 커밋하고 "
+            "같은 형식(요약: / 파일:)으로 끝맺어라. 원본 폴더는 건드리지 않는다."
+            % (s.get("why") or "다른 작업이 같은 곳을 먼저 바꿨어요", ", ".join(files[:8]) or "-", s.get("dir") or s.get("name"), s.get("base_branch") or "원본 가지"))
+
+
+def after_job(worker, jid, j, text, since=None, path=None):
+    """worker 가 일을 끝내기 직전에 부른다(검토 뒤). 겹쳐서 다시 세웠으면 None, 아니면 {"tail": ..., "moved": 옮긴 길들}."""
     if not on():
         return {"tail": ""}
     st = worker.store
     if since is None:
         since = _run_start(st, jid)
-    out = finish(jid, j.get("title") or "", since)
+    out = finish(jid, j.get("title") or "", since, text=text, path=path)
     if out["conflict"]:
         n = int(st.get("site_retry:%d" % int(jid)) or 0)
+        stuck = {name: files for name, files, _ in out["conflict"]}
+        with _flock():
+            rec = load(jid)
+            ss = [s for s in rec["sites"] if s["name"] in stuck]
+            if n >= FIX_RETRY:
+                for s in ss:
+                    s.update(state="held", why="두 번 다시 풀어도 합치지 못했어요: %s" % s.get("why"), held_at=time.time())
+                    out["held"].append((s["name"], s["why"]))
+                save(rec)
         if n < FIX_RETRY:
             st.set("site_retry:%d" % int(jid), n + 1)
-            name, files, site = out["conflict"][0]
-            st.note(jid, "다른 작업이 %s 의 같은 곳을 먼저 바꿔서, 최신을 받아 겹침을 풀고 다시 하게 했어요 (%s)." % (name, ", ".join(files[:4])), quiet=True)
-            base = [s for s in load(jid)["sites"] if s["name"] == name]
-            bb = base[0].get("base_branch") if base else "원본 가지"
-            st.update_job(jid, status="queued", step=1, error=None, result_text=(text or "")[-4000:] or None,
-                          followup=("[각자 자리] 고친 것을 원본에 합치려는데 다른 작업이 같은 곳을 먼저 바꿨다(겹친 파일: %s). "
-                                    "자리 %s 에서 `git merge %s` 로 최신 원본을 받아 겹침을 풀고(다른 작업이 바꾼 것도 살린다), "
-                                    "관련 시험·빌드를 다시 돌린 뒤 커밋하고 같은 형식(요약: / 파일:)으로 끝맺어라. 원본 폴더는 건드리지 않는다.")
-                          % (", ".join(files[:8]), site, bb))
+            s, files = ss[0], stuck[ss[0]["name"]]
+            st.note(jid, "%s: %s. 그래서 풀고 다시 합치게 했어요 (%s)." % (s["name"], s["why"], ", ".join(files[:4]) or "-"), quiet=True)
+            st.update_job(jid, status="queued", step=1, error=None, result_text=(text or "")[-4000:] or None, followup=redo_text(s, files))
             worker.wake.set()
             return None
-        for name, files, site in out["conflict"]:
-            with _flock():
-                rec = load(jid)
-                for s in rec["sites"]:
-                    if s["name"] == name:
-                        s.update(state="held", why="겹침을 두 번 풀어도 또 겹쳤어요", held_at=time.time())
-                save(rec)
-            out["held"].append((name, "겹침을 두 번 풀어도 또 겹쳤어요"))
     st.set("site_retry:%d" % int(jid), 0)
+    if any(why == HELD["last"] for _, why in out["held"]):   # super-end-1225 결과에 '합치지 않음'이라 적지 않는다: 곧 한 번에 여쭌다
+        st.note(jid, "고친 것을 저장했어요. 마지막 카드에서 누르시면 원본에 넣어요.", quiet=True)
+        out["held"] = [h for h in out["held"] if h[1] != HELD["last"]]
     for name, n in out["merged"]:
         st.note(jid, "자리에서 고친 것을 검토 뒤 %s 원본에 합쳤어요(파일 %d개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요." % (name, n), quiet=True)
     for name, why in out["held"]:
         st.note(jid, "%s: %s. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')." % (name, why), quiet=True)
     for name in out["empty"]:
         st.note(jid, "%s 자리에서 바뀐 것이 없어 자리를 치웠어요." % name, quiet=True)
-    return {"tail": summary_tail(out)}
+    return {"tail": summary_tail(out), "moved": out["moved"]}
 
 
 _starts = {}   # 일 번호 → 이번 차례 시작 시각 (install 의 run_one 이 적는다)
@@ -1255,6 +1696,12 @@ def install(srv):
         prev = getattr(_tl, "job", None)
         _tl.job = j
         _starts[int(jid)] = time.time()
+        with oops.quiet():   # 버린 plop 사본은 그 일을 이어 할 때 비운다(버린 것이 함께 들어가지 않게)
+            rec = load(jid)
+            if rec.pop("plop_dropped", None):
+                import fixws
+                fixws.drop(worker_mod.HERE, jid)
+                save(rec)
         try:
             import permmode
             if j and permmode.of_job(jid, j)[0] != "read" and not is_fix(j) and j.get("kind") not in ("review", "quick") and j.get("need") == "code" and _site_mode(jid) != "direct":
@@ -1293,7 +1740,7 @@ def install(srv):
         since = _run_start(store, jid)
         if verify_state(jid, since) is False:
             rec = load(jid)
-            rec["plop_held"] = {"at": time.time(), "why": "직접 돌려 본 검토에서 안 된 것이 남았어요"}
+            rec["plop_held"] = {"at": time.time(), "why": HELD["review"]}
             save(rec)
             store.note(jid, "직접 돌려 본 검토에서 안 된 것이 남아 plop 원본에 합치지 않았어요. 고친 사본은 그대로 있어요('그래도 합치기' 또는 '버리기').", quiet=True)
             tails[int(jid)] = " · 원본에 합치지 않고 자리에 둠"
@@ -1359,13 +1806,11 @@ def install(srv):
         j = store.job(jid)
         if not j:
             raise srv.Bad(404, "없는 일이에요.")
+        if act in ("undo", "redo"):
+            import landed
+            ids = [i for i in landed.pieces(store, j) if (landed.look(i) or {}).get("acts") == (act,)] or [jid]
         if act == "undo":
-            try:
-                import config
-                trash = os.path.join(HOME, "Work", config.get().get("trash") or "_정리대기")
-            except Exception:
-                trash = None
-            res = undo(jid, trash=trash)
+            res = _each(undo, ids[::-1])
             for m in res["done"]:
                 store.note(jid, "되돌리기: " + m, quiet=True)
             for m in res["failed"]:
@@ -1374,9 +1819,18 @@ def install(srv):
                 worker.restart_wanted, worker.restart_since = jid, time.time()
                 worker.wake.set()
             store.changed()
-            return dict(res, status=status(jid))
+            return dict(res, status=status(jid), **_said(jid, res, "원본에서 되돌렸어요", "redo"))
+        if act == "redo":
+            res = _each(redo, ids)
+            for m in res["done"] + res["failed"]:
+                store.note(jid, "다시 넣기: " + m, quiet=True)
+            if res["py"]:
+                worker.restart_wanted, worker.restart_since = jid, time.time()
+                worker.wake.set()
+            store.changed()
+            return dict(res, status=status(jid), **_said(jid, res, "원본에 다시 넣었어요", "undo"))
         if act == "merge":
-            out = {"merged": [], "held": [], "conflict": [], "empty": []}
+            out = {"merged": [], "held": [], "conflict": [], "empty": [], "moved": []}
             rec = load(jid)
             if rec.get("plop_held"):
                 res = raw_fix_merge(jid, j, j.get("result_text") or "")
@@ -1387,29 +1841,35 @@ def install(srv):
                     out["merged"].append(("plop", len(res.get("files") or [])))
                 else:
                     out["held"].append(("plop", "합치지 못했어요"))
-            o2 = finish(jid, j.get("title") or "", time.time(), force=True)
+            o2 = finish_now(store, jid, j)
             for k_ in out:
                 out[k_] += o2[k_]
             for name, n in out["merged"]:
                 store.note(jid, "그래도 합치기: %s 원본에 합쳤어요(파일 %d개)." % (name, n), quiet=True)
             for name, why in out["held"]:
                 store.note(jid, "그래도 합치기: %s 는 %s." % (name, why), quiet=True)
+            whys = {s["name"]: s.get("why") for s in load(jid)["sites"]}
             for name, files, site in out["conflict"]:
-                store.note(jid, "그래도 합치기: %s 는 다른 작업과 겹쳐서 못 합쳤어요(%s). '이어서 말하기'로 겹침을 풀게 할 수 있어요." % (name, ", ".join(files[:4])), quiet=True)
+                store.note(jid, "그래도 합치기: %s 는 못 합쳤어요. %s(%s). '이어서 말하기'로 풀게 할 수 있어요." % (name, whys.get(name), ", ".join(files[:4]) or "-"), quiet=True)
             store.changed()
-            return {"ok": bool(out["merged"]) and not out["conflict"], "result": {k_: v for k_, v in out.items()}, "status": status(jid)}
+            ok = bool(out["merged"] or out["empty"]) and not out["conflict"] and not out["held"]
+            why = out["held"][0][1] if out["held"] else whys.get(out["conflict"][0][0]) if out["conflict"] else CLASH
+            return {"ok": ok, "result": {k_: v for k_, v in out.items()}, "status": status(jid), **_said(jid, {"ok": ok, "failed": [why]}, "원본에 합쳤어요", "undo")}
         if act == "drop":
-            n = drop(jid, branch=(h.body() or {}).get("branch") is True)
+            d = h.body() or {}
+            back = d.get("undo") is True
+            n = undrop(jid) if back else drop(jid, branch=d.get("branch") is True)
             rec = load(jid)
-            if rec.pop("plop_held", None):
+            gone, held = ("plop_held", "plop_dropped") if back else ("plop_dropped", "plop_held")
+            if rec.get(held):   # plop 자기 코드의 사본은 다음에 켤 때 치워지므로 그때까지 되살릴 수 있다
+                rec[gone] = rec.pop(held)
                 save(rec)
-                with oops.quiet():
-                    import fixws
-                    fixws.drop(worker_mod.HERE, jid)
-                    n += 1
-            store.note(jid, "자리에 둔 것을 합치지 않고 버렸어요." if n else "버릴 자리가 없어요.", quiet=True)
+                n += 1
+            say = "되살렸어요" if back else "합치지 않고 버렸어요"
+            store.note(jid, say + "." if n else "버릴 자리가 없어요.", quiet=True)
             store.changed()
-            return {"ok": bool(n), "status": status(jid)}
+            undo_ = {"path": "/site/%d/drop" % jid, "body": {} if back else {"undo": True}}
+            return {"ok": bool(n), "status": status(jid), **({"say": say, "undo": undo_} if n else {"say": "버릴 자리가 없어요."})}
         raise srv.Bad(400, "모르는 동작이에요.")
 
     def r_space(h, qs, *g):   # site2-1211(216)
@@ -1424,7 +1884,7 @@ def install(srv):
         return {"ok": True, "cleaned": n, "space": space(fresh=True)}
 
     srv.ROUTES += [(r"/site", "GET", r_list), (r"/site/space", "GET", r_space), (r"/site/clean", "POST", r_clean),
-                   (r"/site/(\d+)", "GET", r_get), (r"/site/(\d+)/(undo|merge|drop)", "POST", r_act)]
+                   (r"/site/(\d+)", "GET", r_get), (r"/site/(\d+)/(undo|redo|merge|drop)", "POST", r_act)]
 
     # 9. 뒤에서: 끝난 일의 자리 치우기
     def loop():
@@ -1439,34 +1899,39 @@ def install(srv):
     return True
 
 
-def _held_undo(jid):
-    """이 일 자리 기록에서 단추에 쓰는 두 가지만. 파일이 그대로면 다시 읽지 않는다 (fast5-1223)."""
-    p = rec_path(jid)
-    try:
-        st = os.stat(p)
-    except OSError:
-        return {"held": False, "can_undo": False}
-
-    def make():
-        s = status(jid)
-        return {"held": s["held"], "can_undo": s["can_undo"]}
-    return _SEEN((p, st.st_mtime_ns, st.st_size), make)
+def _each(fn, ids):
+    """나눠 시킨 일마다 되돌리거나 다시 넣는다. → undo 와 같은 꼴"""
+    out = {"ok": True, "done": [], "failed": [], "py": False}
+    for i in ids:
+        res = fn(i)
+        out = {"ok": out["ok"] and res["ok"], "done": out["done"] + res["done"], "failed": out["failed"] + res["failed"], "py": out["py"] or res["py"]}
+    return out
 
 
-_SEEN = once.Once(400)
+def _said(jid, res, say, back):
+    """누른 답에 화면이 보일 한마디와 되돌리는 길을 붙인다."""
+    if not res["ok"]:
+        return {"say": (res.get("failed") or ["지금은 할 수 없어요"])[0]}
+    return {"say": say, "undo": {"path": "/site/%d/%s" % (jid, back), "body": {}}}
+
+
+_BTN = {"undo": ("site_undo", "이 일이 원본에 넣은 것을 모두 원래대로 돌릴까요? 다른 작업이 그 뒤 같은 곳을 바꿨으면 그 곳은 그대로 둬요."),
+        "drop": ("site_drop", "자리에 둔 고친 것을 합치지 않고 버릴까요?"),
+        "force": ("site_merge", "%s. 그래도 원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."),
+        "both": ("site_both", None), "more": ("site_more", None), "put": ("site_merge", None), "again": ("site_merge", None)}
 
 
 def buttons(jid):
-    s = _held_undo(jid)
-    if s["held"]:
-        return [{"id": "site_merge", "label": "그래도 합치기", "do": "post", "url": "/site/%d/merge" % jid, "place": "row",
-                 "ask": "검토에서 안 된 것이 남았는데도 원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."},
-                {"id": "site_drop", "label": "버리기", "do": "post", "url": "/site/%d/drop" % jid, "place": "row",
-                 "ask": "자리에 둔 고친 것을 합치지 않고 버릴까요?"}]
-    if s["can_undo"]:
-        return [{"id": "site_undo", "label": "되돌리기", "do": "post", "url": "/site/%d/undo" % jid, "place": "row",
-                 "ask": "이 일이 원본에 넣은 것을 모두 원래대로 돌릴까요? 다른 작업이 그 뒤 같은 곳을 바꿨으면 그 곳은 그대로 둬요."}]
-    return []
+    """결과 줄을 모르는 옛 앱의 단추. 못 들어간 까닭마다 실제로 되는 것만 낸다(landed 가 고른다)."""
+    import landed
+    out, line = [], landed.line_of(jid) or {}
+    for a in line.get("acts") or []:
+        if a["id"] in _BTN:
+            bid, ask = _BTN[a["id"]]
+            if a["id"] == "force":
+                ask = ask % str(line.get("line") or line["text"]).rstrip(".")
+            out.append(dict({"id": bid, "label": a["label"], "do": "post", "url": a["call"]["path"], "place": "row"}, **({"ask": ask} if ask else {})))
+    return out
 
 
 def _thread_origins(store, j):

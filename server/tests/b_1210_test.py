@@ -99,9 +99,10 @@ try:
     f = h.get("features") or {}
     check("features 에 붙은 기능과 판", f.get("flow") == 3 and f.get("presence") == 1 and f.get("pace") == 1, f)
     check("min_app 은 설정 값", h.get("min_app") == "202612100000", h.get("min_app"))
+    check("어느 컴퓨터의 plop 인지", (h.get("computer") or {}).get("name") and h["computer"]["os"] == "mac", h.get("computer"))
     from selfupdate import current
     check("서버와 설치판의 기본 버전 일치", h.get("version") == current().split("-")[0], h.get("version"))
-    check("판은 1.18.0", h.get("version") == "1.18.0", h.get("version"))
+    check("판은 1.21.0", h.get("version") == "1.21.0", h.get("version"))
     c.request("POST", "/presence", body=json.dumps({"device": "t", "visible": True}).encode(), headers={"Content-Type": "application/json"})
     r = json.loads(c.getresponse().read())
     check("POST /presence", r.get("ok") and r.get("watching"), r)

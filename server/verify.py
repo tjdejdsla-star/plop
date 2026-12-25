@@ -5,18 +5,18 @@
 이제: 독립 검토가 필요한 일은
   1) 계획 때 통과 기준(checks)을 1~4개 정한다. 별도 계획 검토가 붙으면 그 AI 가 기준을 살펴 확정한다 (data/verify/<번호>.json)
   2) 일 AI 는 그 기준을 받아 끝내기 전에 스스로 확인하고 근거에 적는다
-  3) 일이 끝나면 새 Claude 가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 통과/안 됨/확인 못 함을 가른다
-     (코드는 고치지 못한다: Edit·Write 없음, Bash 는 자기 상자와 화면 사진 자리에만 쓸 수 있음)
+  3) 일이 끝나면 새 대화의 AI 가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 통과/안 됨/확인 못 함을 가른다
+     (코드는 고치지 못한다: 자기 상자와 화면 사진 자리에만 쓸 수 있음. Claude 는 제 샌드박스로, Gemini·Codex 는 jobsbox.cage 로 통째로 가둔다)
   4) 안 됨이 있으면 결과를 만든 AI 의 같은 대화로 한 번 돌려보내 고치게 하고, 다시 직접 돌려 본다
   5) 판정은 일 기록·결과 글('검토 확인:' 줄)·요약 끝(' · 직접 돌려 본 검토 통과')에 남는다
-  큰 일(프로젝트)의 '다른 AI 의 검토'도 Claude 가 맡으면 같은 방식으로 돈다(다른 AI 가 맡으면 예전처럼 읽기만).
+  큰 일(프로젝트)의 '다른 AI 의 검토'도 가둘 수 있는 AI 가 맡으면 같은 방식으로 돈다(가둘 수 없는 AI 면 읽기만).
   last-1217 가벼운 모델(Haiku·Flash·mini 등, 능력 카드 등급 3 이하)이 한 일은 쉬운 일·기준 없는 일·가벼운 부탁이어도
-  무언가 바꿨거나 코드 일이면 Opus 가 마지막에 원래 부탁대로 됐는지·다른 곳이 망가지지 않았는지 직접 확인한다.
+  무언가 바꿨거나 코드 일이면 센 모델(Claude 는 Opus)이 마지막에 원래 부탁대로 됐는지·다른 곳이 망가지지 않았는지 직접 확인한다.
 
 설정 data/config.json "verify": {
   "off": false,
   "who": "code",       # code: 바뀐 코드와 시작 전 기준이 있는 일 · all: 쉬운 코드도 포함 · off
-  "model": "",         # 비우면 어려운 일 opus, 나머지 sonnet
+  "model": "",         # Claude 가 검토할 때의 모델. 비우면 분배표대로
   "effort": "high",
   "rounds": 1,         # 고치게 하고 다시 돌려 보는 횟수
   "timeout": 900       # 한 번 돌려 보는 데 쓰는 시간(초)
@@ -155,7 +155,7 @@ def wants(j, text, store=None, data_dir=None, c=None, light=False):
 
 
 def project_mode(j, store, data_dir, eng, c=None):
-    """독립 검토를 직접 돌려 볼까 (Claude 가 맡고, 코드 일이거나 통과 기준이 있을 때)."""
+    """독립 검토를 직접 돌려 볼까 (가둘 수 있는 AI 가 맡고, 코드 일이거나 통과 기준이 있을 때)."""
     c = conf() if c is None else c
     if not on(c) or not getattr(eng, "isolated_verify", False) or not j or j.get("kind") != "review":
         return False
@@ -220,8 +220,9 @@ FIX = ("다른 AI(%s)가 네 결과를 직접 돌려 보고(시험·빌드·화�
 
 # ───────────────────────── 4. 검토 AI 에게
 
-def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work_dir=None, light=""):
-    """검토 AI 에게 줄 말. j 는 일(바로 검토) 또는 프로젝트(큰 일의 검토). light: 일을 한 가벼운 모델 이름."""
+def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work_dir=None, light="", block=""):
+    """검토 AI 에게 줄 말. j 는 일(바로 검토) 또는 프로젝트(큰 일의 검토). light: 일을 한 가벼운 모델 이름.
+    block 이 있으면(완주) 기준과 할 일은 그 글이 말하고, 일 AI 가 한 말은 보이지 않는다."""
     p = parent or j or {}
     out = "[검토 맡은 일] %s\n다른 AI(%s)가 아래 부탁을 처리했다. 고친 결과를 직접 돌려 보고 판정한다.\n\n[사용자가 쓴 원문]\n%s" % (
         p.get("title") or "", author or "다른 AI", p.get("raw") or "")
@@ -231,6 +232,11 @@ def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work
     body = (p.get("body") or "").strip()
     if body and " ".join(body.split()) != " ".join(str(p.get("raw") or "").split()):
         out += "\n\n[plop 이 정리한 지시 - 참고용]\n" + body[:3000]
+    if ws:
+        ws = ("\n\n[고친 자리] 이 일은 사본 %s 에서 고쳤고 아직 원본에 합치기 전이다. 시험·빌드는 이 사본에서 돌린다"
+              "(예: cd %s && PLOP_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 PLOP_DATA 를 임시 폴더로 준다." % (ws.replace(HOME, "~"), ws))
+    if block:
+        return out + (ws or "") + "\n\n" + block
     if checks:
         out += "\n\n[시작 전 통과 기준] (각 기준의 문구를 그대로 criterion에 옮기고, 빠짐없이 근거와 함께 판정한다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
     else:
@@ -244,23 +250,21 @@ def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work
         out += "\n\n[이 일은 미션으로 나눠 처리했다]"
         for k in kids:
             out += "\n- %s: %s (파일: %s)" % (k.get("title"), k.get("summary") or "끝남", k.get("path") or "없음")
-    if ws:
-        out += ("\n\n[고친 자리] 이 일은 사본 %s 에서 고쳤고 아직 원본에 합치기 전이다. 시험·빌드는 이 사본에서 돌린다"
-                "(예: cd %s && PLOP_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 PLOP_DATA 를 임시 폴더로 준다." % (ws.replace(HOME, "~"), ws))
+    out += ws or ""
     out += "\n\n[일 AI 가 남긴 결과의 끝부분]\n" + str(result_text or "")[-5000:]
     return out
 
 
-def shots_dir(work_dir, drafts, jid):
-    return os.path.join(work_dir, drafts, "플롭-%d-검토" % int(jid))
+def shots_dir(work_dir, drafts, jid, tag=""):
+    return os.path.join(work_dir, drafts, "플롭-%d-검토%s" % (int(jid), tag))
 
 
-def sandbox(jid, j, work_dir, drafts, trash, live, data_dir, c=None):
+def sandbox(jid, j, work_dir, drafts, trash, live, data_dir, c=None, tag=""):
     """검토 AI 를 돌릴 샌드박스 (jobsbox 와 같은 꼴). 쓸 수 있는 곳: 이 검토의 상자, 화면 사진 자리, 프로그램 캐시, (앱 일) 빌드 중간 파일.
-    결과를 만든 사본·원본은 쓰지 못한다(읽기만). Edit·Write·NotebookEdit 은 모든 곳에서 막는다."""
+    결과를 만든 사본·원본은 쓰지 못한다(읽기만). Edit·Write·NotebookEdit 은 모든 곳에서 막는다. tag: 함께 보는 AI 마다 따로인 이름."""
     import jobsbox
-    box = os.path.join(data_dir, "verify", "box-%d" % int(jid))
-    shots = shots_dir(work_dir, drafts, jid)
+    box = os.path.join(data_dir, "verify", "box-%d%s" % (int(jid), tag.replace("-", "/")))   # 허용 규칙(super_look)은 box-<번호> 안을 검토의 자리로 안다
+    shots = shots_dir(work_dir, drafts, jid, tag)
     for d in (box, shots):
         os.makedirs(d, exist_ok=True)
     info = {k: (j or {}).get(k) for k in ("title", "raw", "cat", "need")}
@@ -317,8 +321,14 @@ SCHEMA = {
 }
 
 
-def schema():
-    return json.dumps(SCHEMA, ensure_ascii=False)
+def schema(most=0):
+    """most: 기준이 이만큼까지인 검토(완주). 기준 밖에서 더 나아질 것도 따로 받는다."""
+    if not most:
+        return json.dumps(SCHEMA, ensure_ascii=False)
+    props = dict(SCHEMA["properties"], checks=dict(SCHEMA["properties"]["checks"], maxItems=most),
+                 better={"type": "array", "maxItems": 3, "items": {"type": "string"},
+                         "description": "기준은 통과했지만 고치면 누가 써도 분명히 나아질 것. 취향과 새 기능은 적지 않는다. 없으면 []"})
+    return json.dumps(dict(SCHEMA, properties=props), ensure_ascii=False)
 
 
 def form_note():
@@ -339,6 +349,7 @@ def lines(d):
     fixes = [_one(x) for x in (d.get("fixes") or []) if _one(x)]
     if bad and not fixes:
         fixes = ["기준을 넘지 못했어요: " + b for b in bad]
+    out += ["더 좋게: " + _one(x) for x in d.get("better") or [] if _one(x)]
     v = "고칠 것 있음" if (fixes or bad or d.get("verdict") == "고칠 것 있음") else (
         "통과" if checked["ok"] and d.get("verdict") == "통과" else "확인 못 함")
     out.append("판정: " + v)

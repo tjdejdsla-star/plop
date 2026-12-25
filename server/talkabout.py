@@ -24,7 +24,10 @@ import contextlib, json, re, sys, threading, time
 
 import rules
 import carryon
+import permmode
+import request_scope
 import workfolders
+import workwhere
 
 KEY = "talk_about"          # {"job", "title", "at"} 지금 놓고 이야기하는 결과
 APART = "[따로]"             # relocate-1203: 이 결과·줄과 대상이 다른 부탁 (`[일로 넘김] [따로] …`)
@@ -165,21 +168,38 @@ def install(store, worker, routes, bad, max_upload=None):
             a["seen"] = time.time()
             store.set(KEY, a)
 
+    def apart(j):
+        """이 말에서 고른 폴더나 권한이 그 일과 다른가. 이어 하는 일은 처음 부탁의 것을 그대로 쓰므로, 다르면 결과만 이어받는 새 일로 맡긴다."""
+        level, capped = request_scope.limits()
+        now = permmode.of_job(j["id"], j)[0]
+        if level and level != now or capped and permmode.ORDER.index(now) > permmode.ORDER.index(permmode.stored()):
+            return True
+        want = workfolders.picked(request_scope.folder())
+        if not want:
+            return False
+        at = (workfolders.for_job(store, j) or {}).get("path")
+        return want["path"] not in ([at] if at else workfolders.own_dirs(store, j) + [p for i, p, _, _ in workwhere.origins() if i == j["id"]])
+
     # ---- 결과에 이어서 시키기 (server 의 /jobs/:id/followup 과 같은 일)
     def followup(jid, text, src, want=None):
         j = store.job(int(jid))
-        if not j:
+        if not j or apart(j):
             return None
         text = str(text).strip()
-        other = {"want": want} if want else {}   # "이건 제미나이로 다시 해 줘"
+        want, _, effort = (want or "").partition("@")
+        other = {"want": want, "effort": effort or None} if want else {"effort": effort} if effort else {}   # "이건 제미나이로 다시 해 줘"
+        asked = ""
+        with oops.quiet():   # 고르기 조각이 고장 나도 이어 시키기는 된다
+            import choice
+            asked = choice.asked_before(store, j["id"])
         # 상태가 그대로일 때만 바꾼다: 두 곳에서 같이 이어 시키면 앞 지시가 사라지던 것(12-17 점검 중간)
         if j["status"] == "done" or (carryon.has_result(j) and not j.get("followup")):   # 1.16.4: 이어 하다 멈춘 끝낸 일도
-            if not store.requeue_followup(j, text, error=None, **other):
+            if not store.requeue_followup(j, asked + text, label=store.followup_label(text), error=None, **other):
                 return None
         elif j["status"] == "queued" and j.get("followup"):   # 아직 시작 전인 이어 시키기가 있으면 덧붙인다
             with store.lock:   # 그사이 일이 시작됐으면 덧붙이지 않는다(덧붙인 말이 읽히지 않던 것)
                 hit = store.db.execute("UPDATE jobs SET followup=? WHERE id=? AND status='queued' AND followup=?",
-                                       (j["followup"] + "\n" + text, j["id"], j["followup"])).rowcount
+                                       (j["followup"] + "\n" + asked + text, j["id"], j["followup"])).rowcount
             if not hit:
                 return None
             store.changed()
@@ -437,7 +457,7 @@ def install(store, worker, routes, bad, max_upload=None):
             return inner(text, src, mode, want, att=att, **kw)
         t = str(text).strip()
         t_clean = _strip_proj(t) or t
-        want = want or worker.named(t_clean)
+        want = worker.with_named(want, t_clean)
         by_rules = mode == "auto" and not worker.front(src, want, t_clean)   # 쓸 AI 가 있으면 할 일인지 피드백인지도 대화 AI 가 읽고 정한다
         if by_rules and rules.is_mine(t_clean):
             return inner(text, src, mode, want, att=att, **kw)
@@ -455,7 +475,12 @@ def install(store, worker, routes, bad, max_upload=None):
             part = followup(j["id"], t_clean + (att or ""), src, want)
             if part:
                 return {"parts": [part], "about": about}
-            return inner(text, src, mode, want, att=att, **kw)
+            out = inner(text, src, mode, want, att=att, **kw)
+            if apart(j) and isinstance(out, dict):
+                for p in out.get("parts") or []:
+                    if isinstance(p, dict) and isinstance(p.get("id"), int) and not p.get("followup") and not p.get("mine"):
+                        carryon.mark(store, p["id"], j["id"])
+            return out
         bind_tid = parsed_tid
         if bind_tid is None and inline:
             try:

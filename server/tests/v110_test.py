@@ -87,8 +87,8 @@ A = E("hermes", "acp", "Hermes")
 K = E("gpt", "openai", "GPT", "key", model="some-model")
 
 
-def pick(cands, text, used=None, learned=None, stick=None, **kw):
-    return route.rank(cands, route.request(text, **kw), used=used, learned=learned, stick=stick)[1]
+def pick(cands, text, used=None, learned=None, **kw):
+    return route.rank(cands, route.request(text, **kw), used=used, learned=learned)[1]
 
 
 print("1. 능력 카드")

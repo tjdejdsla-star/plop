@@ -120,10 +120,11 @@ try{
     }
     // 메시지는 답하는 화면으로
     await sec(LOOSE).locator('[data-act=pjmsg]').click(); await wait(500); await snap('turn');
-    assert.equal(await $('.inbox h1').innerText(),'내 차례');
-    assert.equal(await $('.inbox .ib-toggle[aria-expanded=true]').count(),1);
+    const turn=$('.inbox .tc[data-ref="msg:9"]');
+    assert.match(await $('.inbox h1').innerText(),/^내 차례/);
+    assert.equal(await turn.evaluate(n=>n.contains(n.getRootNode().activeElement)),true);
     assert.equal(await $('.inbox [role=tab]').count(),0);
-    await $('.inbox [data-option="앞"]').click(); await wait(200);
+    await turn.getByText('앞',{exact:true}).click(); await wait(200);
     assert.ok(posts.some(p=>/msgs?\/9/.test(p)),posts.join());
     // 부탁한 일정은 자동화의 예약에서 고친다
     if(narrow){ await page.locator('#wd [data-act=tabback]:visible').click(); await wait(300); }

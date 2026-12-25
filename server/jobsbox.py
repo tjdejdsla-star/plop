@@ -29,6 +29,7 @@ import oops
 import json
 import os
 import re
+import subprocess
 import shlex
 import config
 
@@ -174,6 +175,28 @@ def merge(settings_json, extra):
         else:
             base[k] = v
     return json.dumps(base, ensure_ascii=False)
+
+
+# ───────────────────────── 제 샌드박스가 없는 AI (Gemini·Codex)
+
+_CAGE = []
+
+
+def can_cage():
+    """이 plop 이 AI 를 가둘 수 있나 (한 번 해 보고 기억). plop 이 이미 샌드박스 안에서 돌면 겹쳐 가두지 못한다."""
+    if not _CAGE:
+        with oops.quiet():
+            _CAGE.append(subprocess.run(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"], capture_output=True, timeout=10).returncode == 0)
+    return bool(_CAGE and _CAGE[0])
+
+
+def cage(roots, home):
+    """직접 돌려 보는 검토를 맡은 AI 를 통째로 가둬 띄우는 앞머리.
+    읽기와 인터넷은 그대로 두고, 쓰기는 검토 자리(roots)·임시 폴더·그 AI 가 제 기록을 남기는 폴더(home)만 연다.
+    다른 앱을 열거나(open) 시켜서(osascript) 밖에 쓰는 길도 막는다."""
+    ok = " ".join("(subpath %s)" % json.dumps(_real(r), ensure_ascii=False) for r in [*roots, home, "/tmp", "/var/folders", "/dev"])
+    rule = "(version 1)(allow default)(deny file-write*)(allow file-write* %s)(deny appleevent-send)(deny lsopen)" % ok
+    return ["/usr/bin/sandbox-exec", "-p", rule, "/usr/bin/env", "PLOP_CAGE=1"]   # 화면 찍기(appshot)는 PLOP_CAGE 를 보고 Chrome 이 샌드박스를 겹쳐 만들지 않게 한다
 
 
 # ───────────────────────── 밖에서 다시 돌리기 거르기 (approve.py)

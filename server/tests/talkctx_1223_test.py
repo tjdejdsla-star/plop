@@ -50,10 +50,11 @@ def say(eng, q, place="", hint=None):
     return reqs[-1]
 
 
-base = wm.read_prompt("talk.md").replace("{status}", wm.WARM_STATUS)
+wm.drawing.aid = lambda *a: ""   # 이 Mac 에 Gemini 가 있느냐에 따라 달라지는 글은 뺀다
 for sticks in (True, False):
     print("지시문을 글 앞에 붙이는 AI" if sticks else "지시문을 따로 받는 AI")
     e = Fake("stick" if sticks else "apart", sticks)
+    base = wm.talk_prompt(e, "")
     st.set("talk_session", None)
     r1 = say(e, "화면 고치기 어디까지 했어?")
     check("첫 말: 지시문과 현황 전체와 기억", r1.system == base and r1.resume is None and "표 만들기" in r1.prompt and "짧은 답" in r1.prompt)

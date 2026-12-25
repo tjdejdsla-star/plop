@@ -25,7 +25,7 @@ async function test(){
    constructor(){super();queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
   }});
-  let delayed=true,drop=true;
+  let delayed=true,drop=true,later=false;
   await page.route('**/*',async r=>{
    const request=r.request(),url=new URL(request.url()),p=decodeURIComponent(url.pathname);
    if(url.origin!==origin)return r.abort();
@@ -43,6 +43,7 @@ async function test(){
    if(p==='/projects/cards')json={projects:[{name:project,state:'on',threads}]};
    if(p==='/threads')json={threads};
    if(p==='/inbox')json={me:[threads[0]],new:[threads[2]],count:1};
+   if(p==='/health')json={ok:true,features:{lineopt:1}};
    if(p==='/workbench')json={version:1,items:threads};
    if(p==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[{id:301,role:'me',at:'9:09',text:'테스트 질문',done:true},{id:302,role:'hub',at:'9:10',text:'작업실 답변',done:true}],agents:[],msgs:[],engines:[{name:'codex',ok:true}],inbox:{pending:[],count:0,new:0}};
    if(p==='/project/사진/room')json=room;
@@ -55,14 +56,17 @@ async function test(){
    if(/^\/threads\/\d+$/.test(p)){
     const id=+p.split('/').pop();
     if(id===1&&delayed){delayed=false;await new Promise(resolve=>setTimeout(resolve,480))}
-    json={...threads[id-1],items:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
+    json={...threads[id-1],items:[{kind:'talk',who:'plop',text:'**스레드** '+id+'의 대화',done:true,...(id===2?{media:[{kind:'image',url:'/talk/302/media/0',name:'소풍.png'}]}:{})},
+     ...(id===2&&later?[{kind:'talk',who:'plop',text:'이어진 답',done:true}]:[])]}
    }
    if(/^\/jobs\/\d+$/.test(p))json=job(+p.split('/').pop());
+   if(p.startsWith('/talk/'))return r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64')});
    if(p.endsWith('/diff'))json=diff;
    if(p.endsWith('/file'))return r.fulfill({contentType:'text/html',body:'<title>결과</title><input aria-label="입력">'});
    if(p==='/files')json={items:[{name:'보고서.md',dir:false,size:104}]};
    if(p==='/files/read')json={text:'문서 내용',path:'보고서.md',etag:'abc'};
    if(p==='/term')json={terms:[]};
+   if(/^\/jobs\/\d+\/trace$/.test(p))json={steps:[{n:1,cmds:[{cmd:'npm test',out:'1번 시험\n8 passed',error:false,secs:3}]}]};
    if(p.startsWith('/term/job/'))json={data:'출력 확인',next:11,alive:false,exit:0};
    return r.fulfill({json});
   });
@@ -70,6 +74,7 @@ async function test(){
   await page.goto(origin,{waitUntil:'domcontentloaded'});
   const l=s=>page.locator('#studio '+s),doIt=(name,scope='')=>l(scope+' [data-do="'+name+'"]').first().click();
   const wait=ms=>page.waitForTimeout(ms),thread=n=>l('.leaf[data-id="'+n+'"]').click();
+  const whom=async()=>{await doIt('attach');await l('#layer [data-do=scope]').click()};   // 보낼 곳은 더하기 안에 있다
   await l('#shell').waitFor();
   await l('#home-drop').waitFor();   // 켜면 홈: 큰 물방울과 맡기는 칸
   const seen=v=>page.evaluate(v=>v?localStorage.setItem('plop.desktop.1.answer',v):localStorage.getItem('plop.desktop.1.answer'),v);
@@ -83,7 +88,10 @@ async function test(){
   await doIt('main','#rail');
   await l('#messages .work-row').first().waitFor();
   assert.equal(await l('#messages img').count(),0);
-  assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait','done']);
+  assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait']);   // 12-25: 본 것에는 표시가 없다
+  assert.equal(await l('.leaf .aiName').count(),0);   // 줄마다 AI 를 적지 않는다
+  assert.deepEqual(await l('.leaf').evaluateAll(nodes=>nodes.map(n=>+getComputedStyle(n).fontWeight>=600)),[true,false,false,false,false]);   // 굵은 이름은 내 차례만
+  assert.equal(await l('.leaf .state[data-state=wait] i').evaluate(n=>getComputedStyle(n).borderRadius),'1.5px');   // 기다림은 네모
   assert.equal(await l('.leaf .state svg').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.equal(await l('#tabs .chosen').innerText(),'프로젝트 대화');
   await doIt('fold');assert.equal(await l('.leaf').count(),0);
@@ -114,10 +122,19 @@ async function test(){
   assert(await editor.evaluate(el=>el.getRootNode().activeElement===el));
   assert(!writes.some(([p])=>p==='/permissions'||p==='/capture'));
   console.log('PASS controls on focus, anchored menu, Escape returns to the input');
+  await l('#entry').focus();await page.keyboard.type('왜? 1/2');assert.equal(await l('#entry').inputValue(),'왜? 1/2');   // 한 글자 단축키(?, /)가 치던 글을 가로채지 않는다
   await l('#entry').fill('프로젝트 초안');
   await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
   assert.match(await l('#messages').innerText(),/스레드 2의 대화/);
   assert.doesNotMatch(await l('#messages').innerText(),/스레드 1의 대화/);
+  /* 답에 딸린 사진이 보이고, 새 말이 와도 앞의 답은 꾸민 그대로다 */
+  await l('#messages .with-answer img').first().waitFor();
+  await l('#messages .with-answer img').first().evaluate(n=>{n.kept=true});later=true;
+  await doIt('device');await l('.sheet [data-do=reload]').click();
+  await l('#messages').getByText('이어진 답').waitFor({timeout:9000});
+  assert.equal(await l('#messages .answer :is(b,strong)').count(),1);
+  assert.deepEqual(await l('#messages .with-answer img').evaluateAll(a=>a.map(n=>!!n.kept)),[true]);
+  console.log('PASS photos under an answer, kept as they are when more is said');
   await thread(1);assert.equal(await l('#entry').inputValue(),'첫 초안');
   await doIt('project','#tabs');assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
   await l('#entry').focus();await l('#entry').dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true});
@@ -157,12 +174,11 @@ async function test(){
   await picker.locator('[data-act=ok]').click();
   assert.match(await folderControl.getAttribute('aria-label'),/별빛 \+1/);
   console.log('PASS Super confirmation, permission isolation, cancel preserves draft and folder selection');
-  await doIt('scope');
+  await whom();
   await l('[data-do=target][data-id="1"]').click();await l('[data-instruction="0"]').fill('첫 작업');
   await l('[data-do=target][data-id="2"]').click();await l('[data-instruction="1"]').fill('다른 작업');
-  await doIt('set-scope');await doIt('review-request');
-  assert.match(await l('.sheet').innerText(),/다른 작업/);
-  await doIt('confirm-send');await wait(360);
+  await doIt('set-scope');
+  await doIt('send');await wait(360);
   assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
   await doIt('send');await wait(600);
   const parts=writes.filter(([p])=>p.endsWith('/assign')).map(([,b])=>b);
@@ -176,24 +192,35 @@ async function test(){
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
   console.log('PASS separate instructions, review, ambiguous response and retry token');
-  await l('[data-tab=changes][data-do]').click();await l('.code-line.add').waitFor();
+  await l('[data-tab=changes][data-do]').click();await l('.files .change').first().click();
   assert.match(await l('.code-line.add').innerText(),/부분 0/);
-  await doIt('checked');await doIt('next-change');await l('.code-line.add').click();
-  assert.match(await l('#entry').inputValue(),/two.html · 14행/);
+  await doIt('checked');await l('.files .change').nth(1).click();await l('.code-line.add').click();
+  await l('[data-focus=note]').fill('여기는 짧게');await doIt('note-keep');await wait(200);
+  assert.deepEqual(writes.filter(([p])=>p.endsWith('/notes')).map(([,b])=>[b.at.path,b.at.line,b.say]),[['two.html',14,'여기는 짧게']]);
   assert.match(await l('#inspect-footer').innerText(),/1 \/ 2/);
   await l('[data-do=inspect-tab][data-tab=files]').click();await doIt('read-file');await l('.source .code-line').first().click();
   assert.match(await l('#entry').inputValue(),/보고서.md · 1행/);
   await l('[data-do=inspect-tab][data-tab=terminal]').click();
+  await l('.cmds').getByText('8 passed').waitFor();assert(!/tool_use/.test(await l('.cmds').innerText()));
+  await l('.cmd [data-i="0"]').click();assert.match(await l('.cmd pre').innerText(),/1번 시험/);
+  await l('[data-do=term-select][data-raw]').click();
   await l('.terminal pre').getByText('출력 확인').or(l('.terminal pre').filter({hasText:'출력 확인'})).first().waitFor();
   assert(!writes.some(([p])=>p==='/term'||p.includes('/input')));
   await l('[data-do=inspect-tab][data-tab=preview]').click();
   await l('.device iframe').waitFor();
   assert.equal(await l('.device iframe').getAttribute('sandbox'),'allow-scripts');
   await doIt('locate');await doIt('point');assert.match(await l('#entry').inputValue(),/390×844/);
-  console.log('PASS review per file, line quotes, file view, read-only job log and preview coordinates');
+  console.log('PASS review per file, a note on a line, file view, read-only job log and preview coordinates');
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
+  const menu=async name=>{await l('.leaf[data-id="5"]').click({button:'right'});await page.locator('.sb-menu button').filter({hasText:name}).click()};
+  await menu('메모 남기기');await page.locator('#ctx-home input').fill('늘 짧게');await page.keyboard.press('Enter');
+  await l('#toast').getByText('메모를 남겼어요').waitFor();
+  await menu('보관');await l('#toast').getByText('보관했어요').waitFor();await l('#toast button').click();
+  await l('#toast').getByText('되돌렸어요').waitFor();
+  assert.deepEqual(writes.filter(([p])=>/^\/threads\/5\/(memo|archive)$/.test(p)).map(([,b])=>b),[{text:'늘 짧게'},{on:true},{on:false}]);
+  console.log('PASS a thread menu shows its box and its undo above the new screen');
   await doIt('preferences','#rail');
   await page.locator('#wd .settings-rail [data-v=look]').click();await page.locator('#wdS [data-s3=view]').first().waitFor();
   await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
@@ -215,13 +242,13 @@ async function test(){
   if(!(await l('.leaf[data-id="1"]').isVisible())){await doIt('workspace','#rail')}
   await thread(1);await l('#entry').fill('현재 스레드에서 공통 요청');
   await l('#upload').setInputFiles({name:'확인.txt',mimeType:'text/plain',buffer:Buffer.from('내용')});
-  await doIt('scope');await doIt('all-targets');await doIt('set-scope');
+  await whom();await doIt('all-targets');await doIt('set-scope');
   assert.equal(await l('#entry').inputValue(),'현재 스레드에서 공통 요청');
   assert.match(await l('#attached').innerText(),/확인.txt/);
   assert.match(await l('#scope').innerText(),/프로젝트 전체/);
-  await doIt('scope');await doIt('thread-only');await doIt('set-scope');
-  assert.match(await l('#scope').innerText(),/이 스레드/);
-  await doIt('scope');await doIt('all-targets');await doIt('set-scope');await doIt('send');
+  await whom();await doIt('thread-only');await doIt('set-scope');
+  assert(await l('#scope').isHidden());   // 보던 스레드로 보낼 때는 적지 않는다
+  await whom();await doIt('all-targets');await doIt('set-scope');await doIt('send');
   await wait(400);
   const request=writes.find(([p])=>p==='/capture')?.[1];
   assert(request&&request.room===project&&!request.thread&&request.files[0].name==='확인.txt');

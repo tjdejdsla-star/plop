@@ -31,7 +31,7 @@ SETTLE = 60        # 하나가 출발한 뒤 다음 출발까지 (새 일이 램
 START_GB = 1.5     # 막 출발한 Claude 세션 하나가 곧 잡을 램(본체+node+MCP 들, 2026-11-28 어림)
 LOCK = os.environ.get("RAMGATE_LOCK") or os.path.join(os.path.expanduser("~"), ".ramgate.lock")   # 사본이 여럿이어도 한 줄로
 _cache = {"t": 0, "v": None, "used": None}
-_starts = []       # 이 프로그램이 막 출발시킨 일의 시각 (note_start)
+_starts = []       # 이 프로그램이 막 출발시킨 일의 (시각, 곧 잡을 램) (note_start)
 
 
 def _sysctl(name):
@@ -108,10 +108,10 @@ def check(need=None, ttl=10, crit=None):
     now = time.time()
     if now - _cache["t"] > ttl or now < _cache["t"]:
         _cache.update(t=now, v=read(swap=False))
-    _starts[:] = [t for t in _starts if now - t < SETTLE]
+    _starts[:] = [x for x in _starts if now - x[0] < SETTLE]
     info = _cache["v"]
     if info and _starts:  # 막 출발한 일은 아직 램을 덜 잡았으니 곧 쓸 만큼 미리 빼고 본다
-        info = dict(info, avail_gb=info["avail_gb"] - START_GB * len(_starts))
+        info = dict(info, avail_gb=info["avail_gb"] - sum(gb for _, gb in _starts))
     _cache["used"] = info
     return judge(info, need, crit)
 
@@ -121,9 +121,17 @@ def last():
     return _cache.get("used")
 
 
-def note_start():
-    """플롭이 새 일을 출발시킬 때 부른다. 한꺼번에 여럿이 출발해 램을 넘기지 않게."""
-    _starts.append(time.time())
+def note_start(gb=START_GB):
+    """플롭이 새 일을 출발시킬 때 부른다. 한꺼번에 여럿이 출발해 램을 넘기지 않게. gb 는 그것이 곧 잡을 램. → note_end 에 넘길 표"""
+    t = (time.time(), gb)
+    _starts.append(t)
+    return t
+
+
+def note_end(t):
+    """그 일이 벌써 끝났다. 잡아 둔 몫을 돌려주어 기다리는 일이 SETTLE 을 다 채우지 않고 시작하게."""
+    with suppress(ValueError):
+        _starts.remove(t)
 
 
 # 이름으로 묶어 보기. shortcut: 이름 규칙이 고정, 새 프로그램이 늘면 여기에 한 줄 더하기
@@ -254,7 +262,7 @@ def test():
     assert check()[0] == "ok"
     note_start(); note_start()
     assert check()[0] == "warn"
-    _starts[0] -= SETTLE                         # 60초 지난 출발은 더 이상 빼지 않음
+    _starts[0] = (_starts[0][0] - SETTLE, START_GB)      # 60초 지난 출발은 더 이상 빼지 않음
     assert check()[0] == "ok"
     assert last()["avail_gb"] == 4.5               # 아직 60초 안 된 출발 하나만큼 뺀 값
     _starts.clear(); _cache.update(t=0, v=None, used=None)

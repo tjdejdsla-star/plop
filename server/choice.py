@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import oops  # c1-1210
 import hooks
+import request_scope
 import json, re, sys, threading, time
 
 KIND = "고르기"
@@ -64,6 +65,9 @@ def is_choice(a):
     return bool(a) and (a.get("kind") == KIND) and isinstance(_more(a).get("options"), list)
 
 
+PUT_OFF = re.compile(r"(나중에|다음에|미루|보류|그만|취소|중단|안\s*(할|하))")
+
+
 def clean(q, options, rec=0, why=None):
     """AI 가 낸 물음·보기를 다듬는다. 모양이 틀리면 (None, 까닭)."""
     q = _plain(q, Q_MAX)
@@ -88,6 +92,8 @@ def clean(q, options, rec=0, why=None):
         rec = 0
     if not 0 <= rec < len(opts):
         rec = 0
+    if PUT_OFF.match(opts[rec]["label"]):   # 부탁한 일을 나아가게 하는 보기가 있으면 미루기·그만두기를 추천하지 않는다
+        rec = next((i for i, o in enumerate(opts) if not PUT_OFF.match(o["label"])), rec)
     if not q.endswith(("?", "？")):
         q = q.rstrip(".") + "?"
     return {"q": q, "options": opts, "rec": rec, "why": _plain(why, WHY_MAX) or None}, None
@@ -98,6 +104,14 @@ def create(store, job_id, q, options, rec=0, why=None, hold=False, via="mcp"):
     c, err = clean(q, options, rec, why)
     if err:
         return None, err
+    import lastask
+    if job_id and lastask.on(store, job_id):   # super-end-1225 묻지 않고 추천대로. 되돌릴 수 없는 단계(hold)는 마지막 카드로
+        lastask.choose(store, job_id, c, hold)
+        more = {"say": c["q"], "options": c["options"], "rec": c["rec"], "hold": bool(hold), "via": via, "auto": True}
+        now = time.time()
+        return store.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,blocking,status,note,created,decided,more) VALUES(?,?,?,?,?,0,0,'expired',?,?,?,?)",
+                       (job_id, KIND, c["q"], c["options"][c["rec"]]["label"], (store.job(job_id) or {}).get("title") or "plop",
+                        "마지막에 여쭐 것" if hold else "추천대로 정했어요", now, now, json.dumps(more, ensure_ascii=False))), None
     with _lock:
         for r in store.q("SELECT * FROM asks WHERE kind=? AND status='pending' AND job_id IS ?", (KIND, job_id)):
             if _more(dict(r)).get("say") == c["q"]:
@@ -121,6 +135,13 @@ def state_of(store, aid, ack=False):
     m = _more(a)
     out = {"status": a["status"] if a["status"] in ("pending", "answered", "expired") else "expired", "rec": m.get("rec", 0),
            "q": m.get("say"), "options": m.get("options")}
+    if m.get("auto"):   # super-end-1225
+        rec = m.get("rec", 0)
+        out.update(status="held" if m.get("hold") else "answered", say="이 단계는 하지 말고 나머지를 끝까지 한다. 일이 끝난 뒤 사용자에게 여쭌다." if m.get("hold")
+                   else "묻지 않고 추천대로 정했다. 이대로 끝까지 한다.")
+        if not m.get("hold"):
+            out.update(pick=rec, label=m["options"][rec]["label"])
+        return out
     if a["status"] == "answered":
         if isinstance(m.get("picked"), int):
             out.update(pick=m["picked"], label=(m["options"][m["picked"]] or {}).get("label"))
@@ -185,6 +206,18 @@ def _expire(store, aid, why="답이 없어 추천대로 두었어요"):
 def needs_more(m):
     """답을 받은 뒤 일에 이어 하기가 필요한가: 말로 답함 · 추천과 다른 것 · 남겨 둔 것."""
     return bool(m.get("words")) or bool(m.get("hold")) or (isinstance(m.get("picked"), int) and m["picked"] != m.get("rec", 0))
+
+
+def asked_before(store, jid):
+    """이 일에 이어 하는 말이 그 스레드의 열린 물음에 대한 답이면 그 말 앞에 붙일 글, 아니면 빈 글.
+    일이 시작되기 전에 말과 함께 적혀야 한다(나중에 덧붙이면 물음을 모르고 시작한다)."""
+    if request_scope.from_ai():
+        return ""
+    import dispatch
+    tid = dispatch.thread_of(store, "job", int(jid))
+    jids = [r["ref"] for r in store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", (tid,))] if tid else []
+    a = max(pending_for(store, jids), key=lambda x: x["id"], default=None)   # 답을 받는 카드와 같은 것(bind_capture)
+    return "(앞서 물었던 '%s' 에 대한 답이에요) " % _more(a).get("say") if a and a["job_id"] == int(jid) else ""
 
 
 def followup_text(m):
@@ -477,6 +510,8 @@ def install(srv):
 
         def bind_capture(st, tid, out):
             res = raw_bind(st, tid, out)
+            if request_scope.from_ai():   # 일이 하위 일을 맡기거나 다른 스레드에 묻는 말은 사용자의 답이 아니다
+                return res
             with oops.quiet():
                 tid2 = int(res or tid)
                 jids = [r["ref"] for r in st.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", (tid2,))]
@@ -492,13 +527,7 @@ def install(srv):
                 # 열린 고르기가 여럿이어도 가장 최근 것 하나에만 답한다: 한 말이 모든 카드의 답이 되던 것(12-17 점검 중간)
                 pend = pending_for(st, [x for x in jids if x not in new]) if text else []
                 if pend:
-                    for a in [max(pend, key=lambda x: x["id"])]:
-                        if answer(st, a["id"], words=text, by="thread"):
-                            q0 = _more(a).get("say")
-                            for p in parts:   # 같은 일이 잇는다면 그 말이 무엇에 대한 답인지 붙여 준다
-                                if p.get("followup") and p["id"] == a["job_id"]:
-                                    st.x("UPDATE jobs SET followup='(앞서 물었던 ''' || ? || ''' 에 대한 답이에요) ' || IFNULL(followup,'') "
-                                         "WHERE id=? AND status IN ('queued','planning')", (q0, p["id"]))
+                    answer(st, max(pend, key=lambda x: x["id"])["id"], words=text, by="thread")
             return res
         dispatch.bind_capture = bind_capture
         hooks.post(dispatch, "thread_context", lambda out, st, tid, *a, **k: with_question(out, st, tid), by="choice")

@@ -1,0 +1,127 @@
+/* 결과 카드(resultcard.js). 색과 단추는 내 차례 카드(turncard.css)의 것을 그대로 쓴다 */
+.tc.rc{padding:16px 16px 12px;border-radius:20px}
+.rc b{letter-spacing:-.01em}
+.rc-head{display:flex;align-items:flex-start;gap:8px}
+.tc .rc-head p{flex:1;min-width:0;margin:0;color:var(--ink);font-size:15px;font-weight:640;line-height:24px}
+.tc .rc-more{flex:none;width:30px;min-height:30px;margin:-4px -8px -4px 0;padding:0;border-radius:50%;color:var(--tc-faint)}
+.tc .rc-sub{color:var(--tc-mute);font-size:13px;line-height:18px}
+
+/* 결과물: 그림, 소리와 영상, 글의 첫 줄, 파일 한 줄 */
+.rc-pics{display:grid;gap:8px;margin-top:12px}
+.rc-pics.two{grid-template-columns:1fr 1fr}
+.tc .rc-pics button{position:relative;padding:0;overflow:hidden;border-radius:12px;background:var(--tc-well)}
+.rc-pics button::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--line)}
+.rc-pics img{display:block;width:100%;max-height:340px;object-fit:cover;object-position:top}
+.rc-pics.two img{height:150px}
+.rc-pics small{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:2px 8px;overflow:hidden;border-radius:9px;background:var(--tc-on);color:var(--tc-text);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.rc-play{margin:12px 0 0}
+.rc-play figcaption{margin-bottom:6px;font-size:13px}
+.rc-play audio{display:block;width:100%;height:38px}
+.rc-play video{display:block;width:100%;max-height:360px;border-radius:12px;background:#000}
+.rc-text{margin-top:8px;font-size:13px}
+.tc .rc-text p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc .rc-file{display:flex;justify-content:start;gap:12px;width:100%;min-height:40px;padding:0;border-radius:8px;color:var(--ink);font-size:14px;font-weight:400}
+.tc .rc-file:hover{background:none}
+:is(.rc-head,.rc-sub,.rc-pics,.rc-text)+.rc-file{margin-top:8px}
+.rc-file+.rc-foot{margin-top:4px}
+.rc-file span{flex:1;min-width:0;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap}
+.rc-file svg{color:var(--tc-mute)}
+.rc-file svg:last-child{width:13px;height:13px;color:var(--tc-faint)}
+.rc-file .rc-down{rotate:180deg}
+
+/* 원본에 들어갔는지 같은 한 줄과 다음 할 일 */
+.rc-line{display:flex;align-items:center;gap:8px;min-height:var(--tc-tall);margin-top:10px}
+.rc-line+.rc-line,.tc-acts+.rc-line{margin-top:6px}
+.rc-line>span{flex:1;min-width:0}
+.tc .rc-line .tc-main{padding-inline:20px}
+.rc-line.held>span{color:var(--ink);font-weight:600}
+.rc-line+.rc-sub{margin-top:-4px}
+.tc .rc-line .rc-go{flex:1;justify-content:start;gap:5px;min-width:0;min-height:30px;margin:0 -6px;padding:0 6px;border-radius:8px;color:inherit;font-size:inherit;font-weight:inherit;text-align:left}
+.rc-line.held .rc-go{color:var(--ink);font-weight:600}
+.rc-go>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-go small{flex:none;margin-left:3px;color:var(--tc-mute);font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}
+.rc :is(.rc-dot,.rc-ring,.rc-off){flex:none;box-sizing:border-box;width:13px;height:13px;border-radius:50%}
+.rc .rc-dot{width:7px;height:7px;margin:0 3px;background:var(--gold,#f8c600)}
+.rc .rc-off{width:9px;height:9px;margin:0 2px;border:1.5px solid var(--tc-faint)}
+.rc .rc-ring{border:1.6px solid var(--tc-edge);border-top-color:var(--tc-text);animation:rc-turn 1.1s linear infinite}
+@keyframes rc-turn{to{rotate:1turn}}
+.rc-line svg{width:13px;height:13px;color:var(--tc-mute)}
+.rc:has(>:is(.rc-foot,.rc-work,.rc-file)+.tc-acts){padding-bottom:16px}
+:is(.rc-foot,.rc-file)+.tc-acts{margin-top:8px}
+
+/* 완주: 한 줄과, 펼치면 기준의 표 */
+.rc-fin{margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
+.tc .rc-fin>button{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tc-tall);padding:0;border-radius:8px;color:var(--ink);font-size:14px;font-weight:500;text-align:left}
+.rc-fin>button>span{flex:1;min-width:0}
+.rc-fin>button>small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-fin svg{width:13px;height:13px;color:var(--tc-mute)}
+.rc-fin+.rc-foot{margin-top:3px;padding-top:0;border-top:0}
+.rc-fin .rc-work{margin:2px 0 4px}
+.tc .rc-fin .rc-notes{margin-left:6px;padding:0 0 2px 14px}
+.tc .rc-notes .rc-pics button{width:100%;min-height:0;margin:0}
+.rc-notes .rc-pics{margin:8px 0 6px}
+.rc-work .tc-small{justify-content:start;margin:4px 0 0 -9px}
+
+/* 맨 아래 한 줄과 접어 둔 과정 */
+.rc-foot{display:flex;justify-content:end;margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
+.rc-foot>span{display:flex;align-items:center;gap:7px;min-height:26px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
+.tc .rc-foot button{display:flex;align-items:center;gap:6px;width:100%;min-height:26px;padding:0;color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.tc .rc-foot button:hover{background:none;color:var(--tc-text)}
+.rc-foot button b{flex:1;font-weight:500;text-align:left}
+.rc-foot svg,.rc-work svg{width:12px;height:12px;transition:rotate .18s}
+.rc [aria-expanded=true]>svg:last-child{rotate:180deg}
+.rc-work{margin-top:4px;color:var(--tc-mute);font-size:13px}
+.rc-work :is(ol,ul,dl,dd){margin:0;padding:0;list-style:none}
+.rc-work li>:is(div,button){display:flex;align-items:center;justify-content:start;gap:8px;width:100%;min-height:30px;padding:0}
+.tc .rc-work li button{border-radius:8px;font-size:13px}
+.rc-work ol b{flex:1;min-width:0;color:var(--tc-text);font-weight:400;text-align:left}
+.rc-work small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-table{container-type:inline-size;padding-top:4px}
+.rc-span{display:flex;gap:2px;height:4px;margin:0 0 12px}
+.rc-span i{flex:1 1 0;min-width:8px;border-radius:2px;background:var(--tc-edge)}
+.rc-span .on{background:var(--tc-text)}
+.rc-work ol.rc-steps{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr) auto;gap:12px 16px}
+.rc-steps li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline}
+.rc-work .rc-steps b{color:var(--tc-text);font-size:14px;line-height:20px}
+.rc-work .rc-steps .on b{color:var(--ink);font-weight:500}
+.tc .rc-steps p{margin:0;color:var(--tc-mute);font-size:13px;line-height:20px}
+.rc-work .rc-steps small{line-height:20px;text-align:right}
+.rc-used small{line-height:16px}
+@container (max-width:340px){
+  .rc-work ol.rc-steps{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+  .rc-steps p{grid-area:2/1/3/-1}
+  .rc-steps p:empty{display:none}
+}
+.tc .rc-work .rc-used{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.tc .rc-used button{min-height:26px;margin-right:-6px;padding:0 6px;color:var(--tc-mute);font-size:12px;font-weight:500}
+.rc-work li>.rc-notes{display:block;width:auto;min-height:0;margin:0 0 6px;padding:0 20px 0 12px;border-left:1px solid var(--line)}
+.rc-notes time{margin-right:8px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
+.rc-work dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin-top:8px}
+.rc-work dl:empty{display:none}
+.rc-work dt{color:var(--tc-faint)}
+.rc-work dd{color:var(--tc-text)}
+.tc .rc-work dd p,.tc .rc-notes p{margin:0}
+.rc-work s{color:var(--tc-mute);text-decoration:none}
+
+/* 하는 중: 끝난 과정과 같은 표. 시간 자리에 표시가 온다 */
+.rc-step>.rc-head+.rc-work{margin-top:8px}
+.rc-work .rc-steps .off b{color:var(--tc-faint)}
+.rc-step .rc-steps small{display:flex;align-items:center;justify-content:end;align-self:start;height:20px}
+.rc-step .rc-steps svg{width:13px;height:13px}
+.rc-foot button>span{display:flex}
+.rc-foot button>span>span:empty{display:none}
+.rc-foot button>span>span:not(:empty)~span::before{content:' · ';white-space:pre}
+
+@media(max-width:640px),(pointer:coarse){
+ .tc.rc{border-radius:24px}
+ .tc .rc-head p{font-size:16px}
+ .rc-work .rc-steps b{font-size:15px}
+ .tc .rc-more{width:44px;min-height:44px;margin:-11px -14px -11px 0}
+ .tc .rc-file{min-height:44px;font-size:15px}
+ .tc .rc-foot button,.rc-foot>span,.tc .rc-used button{min-height:32px}
+ .tc :is(.rc-foot,.rc-used) button{position:relative}
+ .tc :is(.rc-foot,.rc-used) button::after{content:'';position:absolute;inset:-6px 0}
+ .rc-work li>:is(div,button){min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){.rc .rc-ring{animation:none}.rc-foot button b{flex:1;font-weight:500;text-align:left}
+.rc-foot svg,.rc-work svg{transition:none}}

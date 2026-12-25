@@ -139,7 +139,7 @@ def delegate(store, jid, d):
     proj = re.sub(r"[()\n]", " ", str(d.get("project") or "")).strip()[:40]
     body = {"text": text + ("\n(맡긴 곳: plop 일 #%d)" % jid) + (" (프로젝트: %s)" % proj if proj else ""), "mode": "task"}
     if tid:
-        body["thread"] = tid   # 같은 줄이라 단계도 같다
+        body.update(thread=tid, ai=True)   # 같은 줄이라 단계도 같다. 사용자가 한 말은 아니다
     else:
         body["capped"] = True   # 이 일이 고른 프로젝트의 더 넓은 단계를 물려받지 않게
     out = _self("/capture", body)
@@ -196,7 +196,7 @@ def ask_thread(store, jid, d):
     if n >= MAX_ASKS:
         raise PermissionError("다른 줄에는 일 하나에 %d번까지 물을 수 있어요." % MAX_ASKS)
     store.set("plop_asks:%d" % jid, n + 1)
-    out = _self("/capture", {"text": "[plop 일 #%d 이 묻는 말] %s" % (jid, q), "thread": tid, "mode": "ask"})
+    out = _self("/capture", {"text": "[plop 일 #%d 이 묻는 말] %s" % (jid, q), "thread": tid, "mode": "ask", "capped": True})
     rid = ((out.get("talk") or {}).get("reply_id"))
     if not rid:
         return {"answer": None, "note": "그 줄에서 답을 받지 못했어요."}

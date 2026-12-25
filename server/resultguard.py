@@ -28,6 +28,7 @@ class ResultGuard:
         self.lock = threading.Lock()
         self.waiting = set()
         self.hold = hold
+        self.low = False   # 앱을 짓지 않는 코드 일도 못 할 만큼 모자란가
 
     @property
     def waiting_count(self):
@@ -49,6 +50,7 @@ class ResultGuard:
             free = shutil.disk_usage(self.root.parents[1]).free
         except OSError:
             return self.hold
+        self.low = free < (8 if self.low else 5) * 1_000_000_000
         hold = free < (25 if self.hold else 15) * 1_000_000_000 or bool(self.hold and self.waiting_count)
         if hold != self.hold:
             # Keep hysteresis across restarts. Only release after a successful DB write.

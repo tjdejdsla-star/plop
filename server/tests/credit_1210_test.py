@@ -125,7 +125,7 @@ check("Claude API 는 6시간 가까이 쉰다(다시 하기에도 안 뽑힘)",
 check("쉬는 시각을 저장해 다시 켠 뒤에도 기억", (st.get("engine_cool") or {}).get("claude_api", 0) > t0 + 5 * 3600, st.get("engine_cool"))
 notes = [n["t"] for n in jj["notes"]]
 check("일 기록: '충전 잔액이 없어요. 다음 AI 로 넘겨서'", any("Claude API: 충전 잔액이 없어요. 다음 AI 로" in n for n in notes), notes)
-check("일 기록: '충전 잔액이 없어 Claude가 넘김 파일을 받아'", any("충전 잔액이 없어 Claude가 넘김 파일을" in n for n in notes), notes)
+check("일 기록: 누가 이어서 하는지와 까닭", "충전 잔액이 없어서 다른 AI 가 이어서 하고 있어요." in notes, notes)
 body = open(D + "/handoff/%d.md" % j1).read()
 check("넘김 파일 까닭이 겹말 없이 '충전 잔액이 없었어요'", "끊긴 까닭: 충전 잔액이 없었어요" in body and "멈춰 멈췄어요" not in body, body[:800])
 check("다음 AI 는 새 세션 + 넘김 글", B.calls[0]["resume"] is None and B.calls[0]["prompt"].startswith("[넘겨받은 일]"), B.calls)
@@ -145,8 +145,8 @@ check("'(success)' 같은 내부 말은 숨김", worker._fail_tail({"subtype": "
 check("짧은 오류 글이 있으면 그 첫 줄", worker._fail_tail({"subtype": "success", "text": "Something broke\nmore"}, True) == " (Something broke)")
 check("조사: Claude API Opus가 / Sonnet이 / Gemini가", handoff._ga("Claude API Opus") == "Claude API Opus가" and handoff._ga("Sonnet") == "Sonnet이"
       and handoff._ga("Gemini") == "Gemini가" and handoff._ga("클로드") == "클로드가")
-check("같은 AI 가 다시 맡을 때 'A 멈춰 A가' 대신 한 줄", handoff.say("other", "Claude API Opus", "Claude API Opus") == "Claude API Opus가 넘김 파일을 보고 새로 이어서 해요.",
-      handoff.say("other", "Claude API Opus", "Claude API Opus"))
+check("이어받은 한 줄에는 AI 이름을 적지 않는다", [handoff.say("other", True), handoff.say("limit", True, True), handoff.say("login"), handoff.say("other")]
+      == ["이어서 하고 있어요.", "한도가 다 돼서 다른 모델로 이어서 하고 있어요.", "로그인이 풀려서 다른 AI 가 이어서 하고 있어요.", "다른 AI 가 이어서 하고 있어요."])
 st.set("limit_week", {"pct": 100, "seen": True, "reset": time.time() + 86400})
 check("종량제 열쇠 엔진엔 구독 이번 주 한도 주의를 붙이지 않는다", limitwatch.short(st, {"kind": None}, FEng("claude_api", "Claude API", [], auth="key")) == "")
 check("구독 Claude 엔 그대로 붙인다", "이번 주" in limitwatch.short(st, {"kind": None}, FEng("claude", "Claude", [])))

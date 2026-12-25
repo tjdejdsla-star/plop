@@ -546,7 +546,7 @@ def _pick():
     return p if isinstance(p, dict) else {}
 
 
-SCOPE_RE = re.compile(r"^(project|thread|engine|job):[^\s]{1,60}$")
+SCOPE_RE = re.compile(r"^(project:\S[^\n]{0,59}|(thread|engine|job):\S{1,60})$")   # 프로젝트 이름에는 빈칸이 있을 수 있다
 
 
 def set_pick(scope, name, use):
@@ -1770,7 +1770,7 @@ def notes_post(out, info, text="", engine=""):
         add.append(plopcall.cli_note(info, engine))
     with oops.quiet():
         import direct_mac
-        add.append(direct_mac.guide(jid))
+        add.append(direct_mac.guide(jid, "hands" in ((info or {}).get("uses") or [])))
     return (out or "") + "".join(a for a in add if a)
 
 

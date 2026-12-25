@@ -15,12 +15,11 @@
 .app.nar .wb-cap{padding:6px 0 0}
 .app.nar .wb-cap button{pointer-events:auto;min-height:44px;font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
 .app.nar .wb-cap button span{display:inline}
-.app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;rotate:90deg;transition:rotate .2s}
-.app.nar .wb-cap button[aria-expanded=false] svg{rotate:0deg}
-.app.nar .wb-open{position:relative;padding-left:30px}
-.app.nar .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
-.app.nar .wb-open small .ai{position:absolute;left:11px;top:16px;width:6px;height:6px;margin:0}
-.app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=run])){padding-right:34px}
+.app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;transition:rotate .2s}
+.app.nar .wb-cap button[aria-expanded=false] svg{rotate:-90deg}
+.app.nar .wb-open{position:relative}
+.app.nar .wb-open .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
+.app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused],[data-phase=run])){padding-right:34px}
 .app.nar .wb-go{display:none}
 .app.nar .pg.memo .rows .row>.mk{order:9}
 .app.nar .pg.memo .rows .row>.mk:has(>.m-dot:only-child){display:none}
@@ -68,7 +67,6 @@
 .wb-name b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all;font-size:var(--t-row);font-weight:600;line-height:20px;letter-spacing:-.012em}
 .app.nar .wb-name b{font-size:16px;font-weight:500;line-height:22px;letter-spacing:-.016em}
 .wb-name small{display:flex;align-items:center;margin-top:3px;font-size:var(--t-sub);line-height:18px;letter-spacing:-.004em;color:var(--ink3);white-space:nowrap}
-.wb-name small .ai{flex:none;width:5px;height:5px;margin:0 6px 0 1px;border-radius:50%}
 .wb-name small span{overflow:hidden;text-overflow:ellipsis}
 .wb-name small :is(.wb-project,.wb-tag){flex:none;max-width:60%}
 .wb-name small span+span::before{content:'·';margin:0 5px}
@@ -79,7 +77,10 @@
 .wb-status[data-phase=me] i{background:#f8c600;box-shadow:inset 0 0 0 .5px rgb(120 84 0/.28)}
 .app.t-dark .wb-status[data-phase=me] i,.t-dark .app .wb-status[data-phase=me] i,.app .t-dark .wb-status[data-phase=me] i{background:#ffd60a;box-shadow:none}
 .wb-status[data-phase=new] i{background:var(--ink)}
-.wb-status:is([data-phase=apply],[data-phase=later],[data-phase=wait]) i{background:var(--ink3)}
+.wb-status:is([data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused]) i{width:7px;height:7px;border-radius:1.5px;background:#9a9a9a}
+/* 굵은 이름은 내 차례만 */
+.wb-row .wb-name b,.app.nar .wb-name b{font-weight:440}.wb-row.is-me .wb-name b,.app.nar .wb-row.is-me .wb-name b{font-weight:640}.wb-row.is-done .wb-name b{color:var(--ink2)}
+.wb-row.is-done .wb-status{width:0}.app.nar .wb-open .wb-status{right:-6px}.app.nar .wb-row.is-done .wb-open{grid-template-columns:minmax(0,1fr) auto}.app.nar .wb-row.is-done .wb-name{padding-right:14px}
 .wb-status[data-phase=run] i{width:11.5px;height:11.5px;border:1.5px solid var(--ink);border-right-color:transparent;animation:wb-turn 1s linear infinite}
 @keyframes wb-turn{to{transform:rotate(1turn)}}
 .wb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -90,6 +91,7 @@
 .wb-actions:hover{color:var(--ink)}
 .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-actions,.wb-actions:focus-visible{opacity:1}
 .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-go{opacity:0}
+@media(hover:hover){.app.nar .wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-status{opacity:0}}
 @media(hover:none){
  .wb-row .wb-actions:not(:focus-visible){width:1px;height:1px;right:0;overflow:hidden;opacity:0}
  .wb-row:hover .wb-go{opacity:1}

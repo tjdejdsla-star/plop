@@ -161,26 +161,6 @@ ss = aiops.sessions()
 check("밖 세션 셋", sorted((s["engine"], s["id"]) for s in ss) == [("claude", "s-other"), ("claude", "s-same"), ("codex", "cx-1")], ss)
 check("세션 제목·폴더", any(s["title"] == "다른 폴더 대화" and s["folder"] == "/Users/x/other" for s in ss))
 
-# 맥락 80% 넘은 일: 넘김 파일·다음은 새 세션
-import types  # noqa: E402
-notes = []
-
-
-class FS:
-    def job(self, j):
-        return {"id": j, "session_id": "sess-9", "engine": "claude", "model": "opus", "raw": "큰 일", "plan": []}
-
-    def note(self, j, t, quiet=False):
-        notes.append(t)
-
-
-aiops.SRV = types.SimpleNamespace(STORE=FS())
-sys.modules["worker"] = types.SimpleNamespace(DATA=DATA, WORK_DIR=WD)
-aiops._finish(None, 77, "", "", "")
-import handoff  # noqa: E402
-check("80% 넘으면 넘김 파일", handoff.pending(DATA, 77) and handoff.dead_session(DATA, 77, "sess-9"), handoff.meta(DATA, 77))
-check("줄에 한 줄", notes and "새 세션으로 이어" in notes[0], notes)
-del sys.modules["worker"]
 
 def codex_catalog(slug):
     with open(T + "/home/models.json", "w") as f:

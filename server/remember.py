@@ -180,16 +180,32 @@ def _touch(store, sig):
         store.set("remembered", d)
 
 
-def add(store, sig, title, what, cat=None):
-    """허락한 이름표를 기억한다. 이미 기억한 것은 그대로 둔다."""
+def add(store, sig, title, what, cat=None, ask=None):
+    """허락한 이름표를 기억한다. 이미 기억한 것은 그대로 둔다. ask 는 그 확인의 번호(unlearn). → 새로 기억했나"""
+    new = False
     with _LOCK:
         d = store.get("remembered") or {}
         for x in split(sig) if isinstance(sig, str) else list(sig or []):
             if x not in d:
                 d[x] = {"title": title, "what": what[:160], "at": time.time(), "count": 0}
+                new = True
                 if cat:
                     d[x]["cat"] = cat
+                if ask:
+                    d[x]["ask"] = ask
         store.set("remembered", d)
+    return new
+
+
+def unlearn(store, ask):
+    """그 확인에 허용하며 새로 기억한 것을 지운다. → 지웠나"""
+    with _LOCK:
+        d = store.get("remembered") or {}
+        left = {k: v for k, v in d.items() if v.get("ask") != ask}
+        if len(left) == len(d):
+            return False
+        store.set("remembered", left)
+        return True
 
 
 def forget(store, sig=None):

@@ -92,6 +92,7 @@ class WS:
         self.send_lock = threading.Lock()
         self.buf = b""
         self.closed = False
+        self.heard = time.monotonic()   # 마지막으로 무엇이든 받은 때. 살아 있다는 답(pong)도 든다
 
     # ---- 손님으로 붙기
     @classmethod
@@ -155,6 +156,7 @@ class WS:
             if not got:
                 raise WSClosed("eof")
             self.buf += got
+            self.heard = time.monotonic()
         out, self.buf = self.buf[:n], self.buf[n:]
         return out
 
@@ -198,12 +200,15 @@ class WS:
     def recv(self):
         """글 한 통(str 또는 bytes). ping 은 알아서 pong, 닫힘은 WSClosed(code).
         글 사이에서 시간이 넘으면 socket.timeout(다시 불러도 됨), 글 가운데에서 넘으면 WSClosed."""
-        b = self._read(2)
-        try:
-            return self._recv(b)
-        except socket.timeout:
-            self._cut()
-            raise WSClosed("cut mid-frame")
+        while True:
+            b = self._read(2)
+            try:
+                got = self._recv(b)
+            except socket.timeout:
+                self._cut()
+                raise WSClosed("cut mid-frame")
+            if got is not None:   # None: ping·pong 만 지나감. 다시 글 사이에서 기다린다
+                return got
 
     def _recv(self, b):
         parts, first_op = [], None
@@ -230,8 +235,9 @@ class WS:
                 raise WSClosed("closed %d %s" % (code, data[2:].decode("utf-8", "replace")), code=code)
             if op == 9:
                 self.send(data, opcode=10)
-                continue
-            if op == 10:
+            if op in (9, 10):
+                if first_op is None:
+                    return None
                 continue
             if op in (1, 2):
                 first_op, parts = op, [data]

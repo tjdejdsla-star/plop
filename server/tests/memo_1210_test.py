@@ -173,8 +173,8 @@ check("기준을 넘은 하나를 꺼냄", got == m1, got)
 r = memo.row(st, m1)
 p = flow.phase(st, dispatch.thread(st, r["out_thread"]))
 check("꺼낸 줄은 내 차례, need.kind=memo", r["state"] == "out" and p["phase"] == "me" and p["need"]["kind"] == "memo" and p["need"]["memo"] == m1, p)
-check("단추는 적용하기(act 없을 때)·나중에·내일 알려 주기 (둘만 그리는 화면에서도 미루기가 보이게)", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
-      == [("apply", "적용하기", "/memos/%d/apply" % m1), ("later", "나중에", "/memos/%d/later" % m1), ("remind", "내일 알려 주기", "/memos/%d/apply" % m1)], p["need"]["acts"])
+check("단추는 지금 하기(act 없을 때)·나중에·내일 알려 주기 (둘만 그리는 화면에서도 미루기가 보이게)", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
+      == [("apply", "지금 하기", "/memos/%d/apply" % m1), ("later", "나중에", "/memos/%d/later" % m1), ("remind", "내일 알려 주기", "/memos/%d/apply" % m1)], p["need"]["acts"])
 check("묻는 말과 까닭", "도구 하나를 더해 볼까요" in p["need"]["text"] and p["need"]["sub"] == "어제 한도로 받아 둔 말이 쌓였어요.", p["need"])
 check("그 프로젝트에 줄이 열림", dispatch.thread(st, r["out_thread"])["project"] == "plop" and dispatch.thread(st, r["out_thread"])["title"].startswith("한도 끝난 날"))
 check("가벼운 inbox 후보에도", r["out_thread"] in [x["id"] for x in flow._candidates(st)])

@@ -72,6 +72,7 @@ class FW:
 r = sessions.carry(st, FW(), "claude", "aaaa1111-2222", "테스트도 붙여 줘")
 check("226 이어 맡기기", r["ok"] and caps[0].startswith("테스트도 붙여 줘") and "/Users/me/app" in caps[0] and "토큰 만료" in caps[0], caps[0][:300])
 check("226 새 줄", dispatch.thread_of(st, "job", r["parts"][0]["id"]) == r["thread"])
+check("화면에는 내가 한 말만", dispatch._ask_text(caps[0]) == "테스트도 붙여 줘", dispatch._ask_text(caps[0]))
 print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
 sys.exit(1 if len(check.bad) else 0)

@@ -139,7 +139,7 @@ check("Edit·Write 는 모든 곳에서 막는다", "Edit" in dn and "Write" in 
 check("샌드박스 켬 + 가짜 서버 화면 비교는 밖에서", sb["settings"]["sandbox"]["enabled"] and any("vischeck" in x for x in sb["settings"]["sandbox"]["excludedCommands"]))
 check("앱 일은 빌드 중간 파일 자리", any(r.endswith("Library/Developer") for r in roots))
 sysm = verify.system(open(os.path.join(PLOP, "prompts", "verify.md"), encoding="utf-8").read(), sb["cwd"], sb["shots"])
-check("지시문: 직접 돌려 보기·누르지 않기·고치지 않기", "기본은 의심" in sysm and "누르거나 끌거나" in sysm and "Edit·Write 도구는 없다" in sysm and "{box}" not in sysm)
+check("지시문: 직접 돌려 보기·누르지 않기·고치지 않기", "기본은 의심" in sysm and "누르거나 끌거나" in sysm and "고치는 도구(Edit·Write)는 쓰지 못한다" in sysm and "{box}" not in sysm)
 
 # ───────────────────────── 5. 엔진 명령
 print("5. Claude 명령")
@@ -329,7 +329,7 @@ check("확인 모델은 Opus (Fable 로 정해 뒀으면 그대로)", verify.str
 import engines  # noqa: E402
 ce = engines.get("claude")
 if ce:
-    check("Haiku 는 가벼운 모델, Sonnet·Opus 는 아님", w._light_run(ce, "haiku") == "Haiku" and w._light_run(ce, "claude-haiku-5-5") == "Haiku"
+    check("Haiku 는 가벼운 모델, Sonnet·Opus 는 아님", w._light_run(ce, "haiku").startswith("Haiku") and w._light_run(ce, "claude-haiku-5-5").startswith("Haiku")
           and not w._light_run(ce, "sonnet") and not w._light_run(ce, "opus"))
 old_light = w._light_run
 w._light_run = lambda e, m: "Haiku" if m == "haiku" else ""

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """jobctl-1211: 나눠 받기·되감기·잠시 멈추기·모두 멈추기·로그인 카드. 진짜 AI·바깥 없음. python3 tests/jobctl_1211_test.py"""
-import json, os, subprocess, sys, tempfile, threading, time
-from _tools import check
+import json, os, sys, tempfile, threading, time
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLOP = os.path.dirname(HERE)
@@ -26,7 +26,6 @@ class FakeWorker:
         self.canceled = []
 
     def cancel(self, jid):
-        jobctl.release(jid)
         self.canceled.append(jid)
         st.update_job(jid, status="canceled")
         return True
@@ -69,6 +68,9 @@ old = st.q("SELECT archived_at, title FROM threads WHERE id=?", (res["old_thread
 check("옮긴 줄은 보관함", old["archived_at"] and old["title"].startswith("되돌리기 전"), dict(old))   # words4-1211
 moved = [(r["kind"], r["ref"]) for r in st.q("SELECT kind, ref FROM thread_items WHERE thread=? ORDER BY at", (res["old_thread"],))]
 check("옮긴 차례", moved == [("talk", m2), ("job", j2), ("talk", m3)], moved)
+import onecard  # noqa: E402
+check("거둔 말은 결과 카드 사이에 다시 나오지 않음", onecard._taken_back(st, "색도 바꿔", time.time()) and not onecard._taken_back(st, "글꼴 크게 해 줘", time.time())
+      and not onecard._taken_back(st, "색도 바꿔", time.time() + 100))
 try:
     jobctl.rewind(st, W, tid, talk=99999)
     check("없는 말은 거절", False)
@@ -77,75 +79,107 @@ except ValueError:
 r2 = jobctl.rewind(st, W, tid, job=j1)
 check("뒤에 '되돌아옴' 한 줄만 있어도 옮김", r2["moved"] == 1, r2)
 
-print("3. 잠시 멈추기 (354)")
-p = subprocess.Popen(["sleep", "60"], start_new_session=True)
-j3 = st.add_job(None, "오래 걸리는 일", "오래", "work", [], status="running")
+print("3. 멈추기와 이어서 하기 (354)")
+os.environ.update(PLOP_WORK_DIR=T + "/Work", PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
+os.makedirs(T + "/Work/drafts")
+import engines, worker  # noqa: E402
 
 
 class Run:
-    pass
+    """불리면 멈출 때까지 도는 가짜 AI. 두 번째부터는 바로 끝낸다."""
+    detached = False
+
+    def __init__(self, req):
+        self.req, self.dead = req, threading.Event()
+        calls.append(self)
+
+    def kill(self):
+        self.dead.set()
+
+    def events(self):
+        yield {"t": "session", "id": "s1"}
+        if len(calls) == 1:
+            self.dead.wait(10)
+        yield {"t": "result", "ok": not self.dead.is_set(), "text": "했어요.\n요약: 했어요\n파일: 없음", "fail": "other" if self.dead.is_set() else None, "stderr": "", "usage": {"duration_ms": 1}}
 
 
-run = Run()
-run.p = p
-W.active[j3] = {"run": run}
+calls = []
+claude = engines.get("claude")
+claude.available, claude.start = (lambda: True), Run
 
 
-def stat(pid):
-    return subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+def boot(db):
+    """새 plop. 같은 db 면 껐다 켠 것과 같다."""
+    s = store.Store(T + "/data/%s.db" % db)
+    w = worker.Worker(s, "http://127.0.0.1:1")
+    w._verifier, w._load = (lambda j: (None, None)), (lambda *a, **k: None)
+    dispatch.ensure(s)
+    return s, w
 
 
-r = jobctl.pause(st, W, j3)
-time.sleep(0.3)
-check("멈춤 → 프로세스 T", r["paused"] and stat(p.pid).startswith("T"), stat(p.pid))
-s = {}
-jobctl.ST["store"] = st
-out = {}
-check("state 에 paused_jobs", j3 in jobctl.PAUSED)
-r = jobctl.resume(st, j3)
-time.sleep(0.3)
-check("이어 하기 → 프로세스 S", not r["paused"] and stat(p.pid).startswith("S"), stat(p.pid))
-jobctl.pause(st, W, j3)
-W.cancel(j3)
-time.sleep(0.2)
-check("멈춘 일 취소하면 먼저 깨움", j3 not in jobctl.PAUSED and stat(p.pid).startswith("S"), stat(p.pid))
-p.kill()
-j4 = st.add_job(None, "기다리는 일", "기다림", "work", [], status="queued")
+def start(w, jid):
+    w._dispatch()
+    wait_for(lambda: calls and jid in w.active or w.store.job(jid)["status"] == "done", 5)
+
+
+s2, w2 = boot("two")
+j3 = s2.add_job(None, "보고서 고쳐 줘", "보고서", "work", [{"t": "하기", "s": "w"}], status="queued")
+start(w2, j3)
+wait_for(lambda: calls, 5)
+r = jobctl.pause(s2, w2, j3)
+wait_for(lambda: j3 not in w2.active, 5)
+got = s2.job(j3)
+check("멈추면 AI 를 끄고, 하던 대화와 함께 줄에 세워 둔다", r["paused"] and calls[0].dead.is_set() and got["status"] == "queued" and got["session_id"] == "s1" and jobctl.yours(got), [got["status"], got["hold"], got["session_id"]])
+w2._dispatch()
+time.sleep(0.1)
+check("저절로 다시 시작하지 않는다", j3 not in w2.active and len(calls) == 1)
+s2, w2 = boot("two")
+w2._dispatch()
+time.sleep(0.1)
+check("plop 을 다시 켜도 멈춘 채다", j3 not in w2.active and jobctl.yours(s2.job(j3)) and len(calls) == 1)
+check("왜 서 있는지 보인다", "이어서 하기" in w2.wait_reasons_map().get(j3, ""), w2.wait_reasons_map())
+busy = s2.add_job(None, "다른 일", "다른 일", "work", [], status="running")
+check("남은 일이 모두 멈춘 것일 때만 멈춤", jobctl.resting(s2, [j3]) and not jobctl.resting(s2, [j3, busy]) and not jobctl.resting(s2, []))
+s2.update_job(busy, status="canceled")
+t3 = dispatch.new_thread(s2, "멈춘 스레드")
+t3 = t3["id"] if isinstance(t3, dict) else t3
+dispatch.attach(s2, "job", j3, t3)
+row = dispatch.thread_public(s2, dispatch.thread(s2, t3))
+check("멈춘 스레드: phase 는 paused, state 글은 옛 앱이 아는 하는 중", (row["phase"], row["state"]) == ("paused", "하는 중"), (row["phase"], row["state"]))
+r = jobctl.resume(s2, w2, j3)
+start(w2, j3)
+wait_for(lambda: s2.job(j3)["status"] == "done", 10)
+check("이어서 하기를 누르면 같은 대화로 이어 끝낸다", not r["paused"] and s2.job(j3)["status"] == "done" and calls[1].req.resume == "s1" and "멈췄던 일" in calls[1].req.prompt, [s2.job(j3)["status"], s2.job(j3)["error"], calls[1].req.prompt[:200]])
+
+calls.append(None)
+j4 = s2.add_job(None, "기다리는 일", "기다림", "work", [{"t": "하기", "s": "w"}], status="queued")
+jobctl.pause(s2, w2, j4)
+w2._dispatch()
+check("기다리는 일도 멈춰 둘 수 있다", j4 not in w2.active and jobctl.yours(s2.job(j4)))
+r = jobctl.change(s2, w2, j4, "표로 만들어 줘")
+start(w2, j4)
+wait_for(lambda: s2.job(j4)["status"] == "done", 10)
+told = [c.req.prompt for c in calls if c and c.req.job_id == j4]
+check("멈춘 일에 말을 보내면 그 말대로 바로 이어 한다", "이어서" in r["say"] and s2.job(j4)["status"] == "done" and any("표로 만들어 줘" in x for x in told), [r, s2.job(j4)["status"], [x[:300] for x in told]])
 try:
-    jobctl.pause(st, W, j4)
-    check("도는 일만 멈춤", False)
+    jobctl.pause(s2, w2, j4)
+    check("끝난 일은 멈출 수 없다", False)
 except ValueError:
-    check("도는 일만 멈춤", True)
-
-
-p2 = subprocess.Popen(["sleep", "60"], start_new_session=True)   # 12-18 보통 일은 파일로 띄운 실행(runlive): pid 는 run.live.pid 에만
-j6 = st.add_job(None, "파일로 띄운 일", "파일", "work", [], status="running")
-run2 = Run()
-run2.p, run2.live = None, Run()
-run2.live.pid = p2.pid
-W.active[j6] = {"run": run2}
-r = jobctl.pause(st, W, j6)
-time.sleep(0.3)
-check("파일로 띄운 실행도 멈춤 → T", r["paused"] and stat(p2.pid).startswith("T"), stat(p2.pid))
-jobctl.resume(st, j6)
-time.sleep(0.3)
-check("파일로 띄운 실행 이어 하기 → S", stat(p2.pid).startswith("S"), stat(p2.pid))
-p2.kill()
-
-
-class RunSelf:
-    pid = os.getpid()
-
-
-j5 = st.add_job(None, "자기", "자기", "work", [], status="running")
-W.active[j5] = {"run": RunSelf()}
-try:
-    jobctl.pause(st, W, j5)
-    check("plop 자신 무리엔 안 보냄", False)
-except ValueError:
-    check("plop 자신 무리엔 안 보냄", True)
+    check("끝난 일은 멈출 수 없다", True)
+j5 = s2.add_job(None, "그만둘 일", "그만", "work", [{"t": "하기", "s": "w"}], status="queued")
+jobctl.pause(s2, w2, j5)
+w2.cancel(j5)
+check("멈춘 일도 그만둘 수 있다", s2.job(j5)["status"] == "canceled" and not s2.job(j5)["hold"])
+big = s2.add_job(None, "큰 일", "큰 일", "work", [], status="running", kind="project")
+kids = [s2.add_job(None, "미션 %d" % i, "미션 %d" % i, "work", [{"t": "하기", "s": "w"}], status="queued", parent=big) for i in (1, 2)]
+jobctl.pause(s2, w2, big)
+check("큰 일을 멈추면 미션이 모두 멈춘다", all(jobctl.yours(s2.job(k)) for k in kids) and jobctl.resting(s2, [big]))
+jobctl.resume(s2, w2, big)
+check("이어서 하면 모두 다시 줄에 선다", not any(s2.job(k)["hold"] for k in kids))
 
 print("4. 모두 멈추기 (361)")
+st.add_job(None, "하는 일", "하는 일", "work", [], status="running")
+st.add_job(None, "기다리는 일", "기다림", "work", [], status="queued")
 info = jobctl.stopall_info(st)
 check("하는 중·기다리는 수", info["running"] >= 1 and info["queued"] >= 1 and "그만두고" in info["say"], info)
 W.canceled = []

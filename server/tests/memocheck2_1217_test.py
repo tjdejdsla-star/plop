@@ -171,8 +171,8 @@ try:
     out = wait_for(lambda: (memo(o) or {}).get("state") == "out" and memo(o), 25)
     if out:      # 꺼내는 기준은 줄 사정에 달려 있어, 꺼내졌을 때만 단추를 본다
         me = next((x for x in call("/inbox")[1]["me"] if (x.get("need") or {}).get("kind") == "memo"), None)
-        check("단추는 적용하기(act 없을 때)·나중에·내일 알려 주기", me and [(x["id"], x["label"]) for x in me["need"]["acts"]]
-              == [("apply", "적용하기"), ("later", "나중에"), ("remind", "내일 알려 주기")], me)
+        check("단추는 지금 하기(act 없을 때)·나중에·내일 알려 주기", me and [(x["id"], x["label"]) for x in me["need"]["acts"]]
+              == [("apply", "지금 하기"), ("later", "나중에"), ("remind", "내일 알려 주기")], me)
         c, r = call("/memos/%d/apply" % o, {"to": "remind"})
         check("제안에서 내일 알려 주기를 고르면 담아 둠으로 돌아가고 내 차례에서 내려감", r["item"]["state"] == "kept" and r["item"].get("remind")
               and not [x for x in call("/inbox")[1]["me"] if (x.get("need") or {}).get("kind") == "memo"], r["item"])

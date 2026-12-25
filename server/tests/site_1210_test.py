@@ -12,6 +12,7 @@ os.environ["PLOP_SITE_ROOT"] = os.path.join(T, "plop-일자리")
 os.environ["PLOP_DATA"] = os.path.join(T, "data")
 os.environ["PLOP_FIXWS_ROOT"] = os.path.join(T, "plop-고치기사본")
 os.environ["PLOP_SITE"] = "1"
+os.environ["PLOP_WORK_DIR"] = os.path.join(T, "Work")
 import worksite as W  # noqa: E402
 
 
@@ -99,7 +100,7 @@ out = W.finish(102, "둘째 일", time.time() - 60)
 check("검토 안 됨이면 자리에 둠", out["held"] and not out["merged"], out)
 check("원본은 그대로", "C\n" not in read(os.path.join(R, "app.txt")))
 check("자리 남음", os.path.isdir(r["dir"]))
-check("단추 그래도 합치기·버리기", [b["id"] for b in W.buttons(102)] == ["site_merge", "site_drop"])
+check("단추 마저 고치기·버리기·그래도 합치기", [b["id"] for b in W.buttons(102)] == ["site_more", "site_drop", "site_merge"], W.buttons(102))
 r3 = W.open_site(R, 102)
 check("이어 하면 자리에 둔 것을 그대로", "C\n" in read(os.path.join(r3["dir"], "app.txt")), r3)
 out = W.finish(102, "둘째 일", time.time(), force=True)
@@ -134,21 +135,37 @@ out = W.finish(104, "넷째", time.time() - 60)
 check("풀고 나면 합침", out["merged"], out)
 check("둘 다 살림", "E-원본+자리" in read(os.path.join(R, "app.txt")))
 
-# ---- 7. 원본에 같은 파일 저장 안 한 바뀜 → 자리에 둠
+# ---- 7. 원본에 저장 안 한 바뀜이 있어도 줄이 다르면 합치고, 그 바뀜은 저장 안 한 채로 살린다
 r = W.open_site(R, 105, "다섯째")
 write(os.path.join(r["dir"], "app.txt"), read(os.path.join(r["dir"], "app.txt")).replace("f\n", "F\n"))
-write(os.path.join(R, "app.txt"), read(os.path.join(R, "app.txt")) + "사람이 쓰는 중\n")
+write(os.path.join(r["dir"], "new.txt"), "새 파일\n")
+write(os.path.join(R, "app.txt"), "사람이 쓰는 중\n" + read(os.path.join(R, "app.txt")))
 out = W.finish(105, "다섯째", time.time() - 60)
-check("같은 파일에 저장 안 한 바뀜이면 자리에 둠", out["held"] and "저장 안 한" in out["held"][0][1], out)
-check("사람 바뀜 그대로", read(os.path.join(R, "app.txt")).endswith("사람이 쓰는 중\n"))
+now = read(os.path.join(R, "app.txt"))
+check("저장 안 한 바뀜이 있어도 줄이 다르면 합침", out["merged"] and "F\n" in now and os.path.exists(os.path.join(R, "new.txt")), out)
+check("사람 바뀜은 저장 안 한 채로 그대로", now.startswith("사람이 쓰는 중\n") and "사람이 쓰는 중" not in sh(R, "show", "HEAD:app.txt").stdout
+      and sh(R, "status", "--porcelain", "-uno").stdout.strip() == "M app.txt", sh(R, "status", "--porcelain").stdout)
+u = W.undo(105, trash=os.path.join(T, "trash"))
+check("그 상태에서 되돌려도 사람 바뀜은 그대로", u["ok"] and read(os.path.join(R, "app.txt")).startswith("사람이 쓰는 중\n") and "F\n" not in read(os.path.join(R, "app.txt")), u)
+check("되돌린 것을 다시 넣기", W.redo(105)["ok"] and "F\n" in read(os.path.join(R, "app.txt")) and W.load(105)["sites"][0]["state"] == "merged")
+check("다시 넣은 것도 되돌리기", W.undo(105)["ok"] and "F\n" not in read(os.path.join(R, "app.txt")))
 sh(R, "checkout", "--", "app.txt")
 
-# ---- 8. 원본 가지가 바뀌면 자리에 둠
+r = W.open_site(R, 115, "같은 줄")
+write(os.path.join(r["dir"], "app.txt"), read(os.path.join(r["dir"], "app.txt")).replace("f\n", "F-자리\n"))
+write(os.path.join(R, "app.txt"), read(os.path.join(R, "app.txt")).replace("f\n", "F-사람\n"))
+tip = sh(R, "rev-parse", "HEAD").stdout
+out = W.finish(115, "같은 줄", time.time() - 60)
+check("같은 줄이면 자리에 둠", out["held"] and "저장 안 한" in out["held"][0][1] and W.load(115)["sites"][0]["code"] == "dirty", out)
+check("아무것도 안 바뀜", "F-사람\n" in read(os.path.join(R, "app.txt")) and sh(R, "rev-parse", "HEAD").stdout == tip and sh(R, "diff", "--cached", "--quiet").returncode == 0)
+sh(R, "checkout", "--", "app.txt")
+
+# ---- 8. 원본 폴더가 다른 가지로 바뀌어도 원래 가지에 합치고 폴더는 건드리지 않는다
 r = W.open_site(R, 106, "여섯째")
 write(os.path.join(r["dir"], "x.txt"), "x\n")
 sh(R, "checkout", "-q", "-b", "other")
 out = W.finish(106, "여섯째", time.time() - 60)
-check("원본 가지 바뀌면 자리에 둠", out["held"] and "다른 가지" in out["held"][0][1], out)
+check("원래 가지에 합침", out["merged"] and sh(R, "show", "main:x.txt").stdout == "x\n" and not os.path.exists(os.path.join(R, "x.txt")), out)
 sh(R, "checkout", "-q", "main")
 
 # ---- 9. 바뀐 것 없음 → 자리만 치움, 되돌릴 것 없음

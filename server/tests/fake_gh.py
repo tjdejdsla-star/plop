@@ -45,24 +45,30 @@ if has("pr", "create"):
     sys.exit(0)
 if has("pr", "view"):
     if "comments,reviews" in a:
-        out({"comments": [{"author": {"login": "kim"}, "body": "좋아요", "createdAt": "2026-12-11T01:00:00Z"}],
-             "reviews": [{"author": {"login": "lee"}, "body": r, "state": "CHANGES_REQUESTED", "submittedAt": "2026-12-11T01:01:00Z"}
+        out({"comments": [{"id": "IC_1", "author": {"login": (S.get("talk") or [["kim"]])[0][0]}, "body": (S.get("talk") or [["", "", "", "좋아요"]])[0][3], "createdAt": "2026-12-11T01:00:00Z"}],
+             "reviews": [{"id": "PRR_%s" % r[:4], "author": {"login": "lee"}, "body": r, "state": "CHANGES_REQUESTED", "submittedAt": "2026-12-11T01:01:00Z"}
                          for r in S.get("reviews") or []]})
-    out({"number": 7, "url": "https://github.com/me/app/pull/7", "state": S.get("state", "OPEN"), "isDraft": bool(S.get("draft")),
+    out({"number": 7, "id": "PR_7", "title": "사진이 커졌어요", "url": "https://github.com/me/app/pull/7", "comments": [{"body": "좋아요"}], "reviews": [], "state": S.get("state", "OPEN"), "isDraft": bool(S.get("draft")),
          "mergeable": S.get("mergeable", "MERGEABLE"), "reviewDecision": S.get("decision", ""),
          "statusCheckRollup": S.get("checks", []), "latestReviews": [{"state": "CHANGES_REQUESTED"} for _ in S.get("reviews") or []],
          "headRefOid": S.get("head", "abc123def456"), "headRefName": "plop-1"})
 if has("api") and a[1].endswith("/comments"):
     if "-f" in a:
         out({"id": 1})
-    out([{"user": {"login": "lee"}, "body": "이 줄 고쳐 주세요", "created_at": "2026-12-11T01:02:00Z", "path": "a.txt", "line": 1}])
+    out([{"id": 31, "user": {"login": who}, "body": body, "created_at": "2026-12-11T01:02:00Z", "path": path, "line": line}
+         for who, path, line, body in (S.get("talk") or [["", "", "", ""], ["lee", "a.txt", 1, "이 줄 고쳐 주세요"]])[1:]])
 if has("issue", "view"):   # diffx-1211
     out({"title": "버튼이 안 눌려요", "body": "설정 화면의 저장 버튼이 안 눌려요.", "state": "OPEN",
          "comments": [{"author": {"login": "kim"}, "body": "저도 그래요"}]})
 if has("issue"):
     sys.exit(0)   # comment·close
 if has("api") and a[1].startswith("search/issues"):
-    out({"items": [{"html_url": u, "title": "이슈 " + u.rsplit("/", 1)[-1], "body": "본문"} for u in S.get("issues") or []]})
+    out({"items": [{"html_url": u, "title": (S.get("titles") or {}).get(u) or "이슈 " + u.rsplit("/", 1)[-1], "body": "본문"} for u in S.get("issues") or []]})
+if has("api", "graphql"):   # 되돌리는 PR
+    out({"data": {"revertPullRequest": {"revertPullRequest": {"number": 8, "url": "https://github.com/me/app/pull/8"}}}})
+if has("pr", "merge") and S.get("merge_fail"):
+    sys.stderr.write("Pull request is not mergeable\n")
+    sys.exit(1)
 if has("pr"):
     sys.exit(0)   # merge·close·reopen·ready·edit·comment
 if has("run", "list"):

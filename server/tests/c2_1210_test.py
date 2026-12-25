@@ -1,4 +1,5 @@
 """c2-1210: worker._run_one 끼울 자리(hooks.around) — 차례·인자 그대로·자리 없을 때 감싸기·다시 켤 때 이어받기(adopt)."""
+import types
 import os
 import _tools
 check = _tools.Check(stop=False)
@@ -59,6 +60,7 @@ src = open(worker.__file__, encoding="utf-8").read()
 check("일꾼이 _run_one 자리를 만든다", 'self.hooks = hooks.known("worker", hooks.table(("_run_one",' in src)
 check("_run_one 이 자리를 지난다", 'hooks.run_around(reg, "_run_one"' in src)
 w = object.__new__(worker.Worker)
+w.store = types.SimpleNamespace(job=lambda jid: None)   # 일꾼에는 늘 저장소가 있다(작업 폴더를 먼저 본다)
 w.hooks = hooks.table(("_run_one",))
 seen = []
 orig = worker.Worker._run_one

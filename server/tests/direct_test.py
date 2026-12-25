@@ -67,7 +67,7 @@ class Base(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.request = self.stack.enter_context(patch.object(g, '_request', side_effect=AssertionError('unexpected network')))
-        self.stack.enter_context(patch('config.get', return_value=dict(work_dir=str(root), workshop='_AI작업실', perm_level='super')))
+        self.stack.enter_context(patch('config.get', return_value=dict(work_dir=str(root), workshop='_AI작업실', perm_level='auto')))
         self.stack.enter_context(patch('direct_google.paused', return_value=False))
 
 
@@ -220,8 +220,19 @@ class Job(Base):
         self.store.add_ask.assert_not_called()
         self.request.assert_not_called()
 
+    def test_super_defers_instead_of_asking(self):
+        with patch('lastask.on', return_value=True), patch('lastask.take', return_value=False) as take, patch('lastask.defer', return_value='마지막에') as defer:
+            with self.assertRaises(d.Later):
+                self.send()
+            self.store.add_ask.assert_not_called()
+            self.request.assert_not_called()
+            defer.assert_called_once()
+            take.return_value = True   # 마지막 카드에서 허락받은 똑같은 것
+            self.assertEqual(self.send()['id'], 'receipt-1')
+            self.store.add_ask.assert_not_called()
+
     def test_super_sends_without_card_only_to_named_people(self):
-        store = SimpleNamespace(q=lambda *_: [{'text': 'kim@example.invalid 에게 자료 보내 줘'}])
+        store = SimpleNamespace(get=lambda *_: None, q=lambda *_: [{'text': 'kim@example.invalid 에게 자료 보내 줘'}])
         job = {'entry_id': 1, 'followup': ''}
         told = lambda lv, to, kind='mail': bool(patch_level(lv) and d._told(store, 7, job, kind, ACCOUNT, {'to': to}))
         def patch_level(lv):
@@ -321,7 +332,8 @@ class Job(Base):
     def test_mcp_and_cli_route(self):
         self.assertNotIn('plop_gmail_send', plopcall.OUT_TOOLS)
         self.assertIn('plop_gmail_send', plopcall.TOOLS)
-        self.assertNotIn('plop_mac', plopcall.cli_note({'id':7}, 'codex'))   # Super: direct_mac.guide 가 더 넓게 안내
+        with patch('permmode.ultra', return_value=True):
+            self.assertNotIn('plop_mac', plopcall.cli_note({'id':7}, 'codex'))   # Super: direct_mac.guide 가 더 넓게 안내
         with patch('permmode.ultra', return_value=False):
             note = plopcall.cli_note({'id':7}, 'codex')
         for name in ['plop_gmail_send','plop_drive_upload','plop_mac']:
@@ -619,7 +631,7 @@ class MultiAccount(Base):
             d.gmail_send(store, jid + 1, dict(PAYLOAD, account=['학교']))
 
     def test_super_named_account_needs_users_words(self):
-        store = SimpleNamespace(q=lambda *_: [{'text': '보고서 드라이브에 올려 줘'}])
+        store = SimpleNamespace(get=lambda *_: None, q=lambda *_: [{'text': '보고서 드라이브에 올려 줘'}])
         job = {'entry_id': 1, 'followup': ''}
         with patch('permmode.of_job', return_value=('super', 'base')):
             self.assertTrue(d._told(store, 7, job, 'drive', ACCOUNT, {}))

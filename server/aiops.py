@@ -10,7 +10,7 @@ POST /engines/<이름>/run {cmd?, args_extra?} → 실행 파일을 --version �
 POST /engines/<이름>/via {key, base_url?, on} → 키 보관소의 키 하나로 그 AI 를 돌린다(Claude Code·Codex: 호환 주소와 키).
        키 값은 실행할 때 그 프로그램의 환경 변수로만 건네고 설정·기록에는 이름만 남긴다
 GET  /jobs/N/trace 에 더해짐: sub [{id, name, did, started, finished, steps, result?}] (Task·Agent 하위 에이전트), ctx {used, limit, pct}
-state.jobs[] (하는 중) 에 ctx. 끝난 일의 맥락이 80% 를 넘으면 넘김 파일(handoff)을 써 두고, 다음에 이어 시키면 새 세션에서 이어 한다
+state.jobs[] (하는 중) 에 ctx
 GET  /usage/report?days=7|30|90    → {days, total, by_day, by_model, by_project} (runs 표 기준: 모든 AI)
 GET  /import/sessions              → {sessions: [{engine, id, title, at, folder}]} 이 Mac 의 최근 Claude Code·Codex 대화
 POST /import/session {engine, id}  → {job, thread, resume: true|false} 그 대화를 이어 가는 줄을 만든다(같은 폴더면 --resume, 아니면 넘김 파일)
@@ -37,7 +37,6 @@ SRV = None
 MKEY, CKEY = "models_cache", "models_custom"
 MODEL_ID = re.compile(r"^[A-Za-z0-9._:/\[\]-]{1,80}$")
 SUB_T = ("Task", "Agent")
-CTX_HANDOFF = 80
 SECRETISH = re.compile(r"(sk-[A-Za-z0-9]|(key|token|secret|password)\s*=)", re.I)
 VIA_VARS = {"claude_code": ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"), "codex": ("OPENAI_API_KEY", "OPENAI_BASE_URL")}
 _scan = {}
@@ -355,30 +354,6 @@ def _state(out):
     return None
 
 
-def _finish(_none, jid, *a):
-    """끝난 차례의 맥락이 거의 찼으면 넘김 파일을 써 두고, 다음 이어 하기는 새 세션으로(handoff.dead_session)."""
-    store = SRV.STORE
-    c = scan(int(jid))["ctx"]
-    if not c or c["pct"] < int(conf().get("ctx_handoff") or CTX_HANDOFF):
-        return None
-    j = store.job(int(jid)) or {}
-    if not j.get("session_id"):
-        return None
-    import worker as W
-    import handoff
-    handoff.write(W.DATA, int(jid), j, j.get("engine") or "AI", j.get("model") or "", "context", sid=j["session_id"], work_dir=W.WORK_DIR)
-    _say(int(jid), "맥락이 %d%% 차서, 다음에 이어 시키면 넘김 파일을 들고 새 세션으로 이어 해요." % c["pct"])
-    return None
-
-
-def _say(jid, text):
-    with oops.quiet():
-        import gitpr
-        if gitpr.SRV:
-            return gitpr.say(jid, text)
-    SRV.STORE.note(jid, text, quiet=True)
-
-
 # ------------------------------------------------------------ 사용량 분석 (404)
 def report(store, days):
     since = time.time() - days * 86400
@@ -684,7 +659,6 @@ def install(srv):
                    (r"/engines/([\w.-]+)/run", "POST", r_run_set), (r"/engines/([\w.-]+)/via", "POST", r_via),
                    (r"/usage/report", "GET", r_report), (r"/import/sessions", "GET", r_sessions), (r"/import/session", "POST", r_import)]
     hooks.post(store, "state", _state, by="aiops")
-    hooks.post(store, "finish_job", _finish, by="aiops")
     from engines import cli as ecli, claude_code, codex
     hooks.around(ecli.CliRun, "__init__", _cli_init, by="aiops")
     hooks.around(claude_code.ClaudeCode, "env", _env, by="aiops")

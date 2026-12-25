@@ -23,9 +23,10 @@ import permissions
 # fast5-1223 보통의 agy 는 코드를 고치는 도우미라, 한마디만 물어도 제 지시문과 도구 설명 1만 3천 토큰을 먼저 읽고
 # 대화에는 없어도 될 명령 실행과 파일 고치기까지 쥐고 있다. 대화와 글로만 답하는 일은 짧은 우리 에이전트로 부른다
 # (첫 차례 실측: 도구 없음 430, 읽기 2,800 토큰). 도구 이름은 agy 가 아는 것이어야 한다. 모르는 이름이 하나라도 있으면 시작하지 못한다.
-AGENTS = {"none": ("plop-text", ()), "read": ("plop-read", ("view_file", "search_web"))}
+AGENTS = {"none": ("plop-text", ()), "read": ("plop-read", ("view_file", "search_web")), "draw": ("plop-draw", ("generate_image",)), "seek": ("plop-seek", ("search_web",))}
 AGENT_BODY = "너는 plop 이 부르는 AI 다. 글 앞에 [지시문]이 있으면 처음부터 끝까지 그대로 따른다."
 AGENT_READ = " 파일을 읽을 때는 늘 / 로 시작하는 전체 경로를 쓴다."
+AGENT_DRAW = "받은 글대로 generate_image 를 한 번만 불러 그림을 한 장 만든다. 실패해도 다시 부르지 않는다. 끝나면 \"끝\" 한 글자만 쓴다."
 NO_AGENT = re.compile(r"unknown agent|failed to construct executor|unknown component|(?:unknown|undefined) (?:flag|option)|flag provided but not defined", re.I)
 
 
@@ -34,9 +35,10 @@ def agent_dir():
     root = os.path.join(config.DATA, "run", "agy")
     d = os.path.join(root, ".agents", "agents")
     os.makedirs(d, exist_ok=True)
-    for name, tools in AGENTS.values():
+    for kind, (name, tools) in AGENTS.items():
+        body = AGENT_DRAW if kind == "draw" else AGENT_BODY + (AGENT_READ if tools else "")
         text = ("---\nname: %s\ndescription: plop 이 묻는 글에 답하기\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\n"
-                "tools: [%s]\n---\n%s%s\n" % (name, ", ".join(tools), AGENT_BODY, AGENT_READ if tools else ""))
+                "tools: [%s]\n---\n%s\n" % (name, ", ".join(tools), body))
         p = os.path.join(d, name + ".md")
         with suppress(OSError):
             with open(p, encoding="utf-8") as f:
@@ -53,9 +55,11 @@ class Agy(CliEngine):
     type = "agy"
     provider_default = True  # 명시적 선호와 측정 근거가 없을 때 실행기의 자동 선택을 보존한다.
     label = "Gemini"
+    host = "www.googleapis.com"
     auth = "subscription"
     bins = ("agy",)
     env_var = "PLOP_AGY"
+    home = "~/.gemini"
     login_hint = "설정 > AI 연결에서 Gemini 로그인을 누르면 로그인 창이 열려요."
     keeps_warm = True
     system_sticks = True   # 지시문 옵션이 없어 첫 말 앞에 붙인다. 대화에 남으니 이어 말할 때는 다시 붙이지 않는다
@@ -136,10 +140,22 @@ class Agy(CliEngine):
         self._agent_off = time.time() + 6 * 3600
         return True
 
+    def draws(self):
+        """대화에서 그림을 그려도 되나 (drawing.py). API 열쇠로 부르면 그림마다 돈이 든다."""
+        env = self.env(None)
+        return not (self.conf.get("agent") is False or time.time() < getattr(self, "_agent_off", 0) or env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY"))
+
+    def brain(self, cid):
+        """그 대화에서 만든 그림이 놓이는 폴더."""
+        home = self.env(None).get("HOME") or os.path.expanduser("~")
+        return os.path.join(home, ".gemini", "antigravity-cli", "brain", os.path.basename(str(cid)))
+
     def start(self, req):
         if req.tools == "full" and self.conf.get("work_via", "acp") == "acp":
-            return AcpRun(self, req, [self.bin(), "acp"] + [str(a) for a in self.conf.get("acp_args") or []], env=self.env(req))
+            return AcpRun(self, req, self.cage(req) + [self.bin(), "acp"] + [str(a) for a in self.conf.get("acp_args") or []], env=self.env(req))
         agent = self._agent(req)
+        if req.tools == "draw":   # 우리 에이전트로만 그린다. 예전 길은 명령 실행까지 쥐고 있다
+            return self._start(req, agent) if agent else None
         plain = lambda: self._start(req, [])
         run = self._start(req, agent, plain)
         return AgentRun(self, run, plain) if agent and isinstance(run, CliRun) else run

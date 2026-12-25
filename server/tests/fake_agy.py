@@ -7,6 +7,11 @@ a = sys.argv[1:]
 QUOTA = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h13m29s."
 
 
+def verdict(prompt):
+    return ("[단계 1]\n결과를 읽음\n[검토]\n판정: 고칠 것 있음\n고칠 것:\n1. 둘째 문단의 숫자가 원문과 다름\n요약: 고칠 것 한 가지\n파일: 없음" if "검토지적" in prompt
+            else "[단계 1]\n결과를 읽음\n[검토]\n판정: 통과\n요약: 고칠 것이 없음\n파일: 없음")
+
+
 def acp():
     """`agy acp`: 표준 입출력 JSON-RPC (실측한 모양대로)."""
     state = {"sid": None, "loaded": False, "n": 0}
@@ -93,6 +98,10 @@ def acp():
                 say("요약: 다시 묻자 끝맺음\n파일: 없음")
                 send({"id": mid, "result": {"stopReason": "end_turn", "usage": U}})
                 continue
+            if "[plop 직접 돌려 보는 검토]" in prompt:   # 12-24 다른 AI 의 결과를 갇힌 채 직접 돌려 보는 검토
+                say(verdict(prompt) if os.environ.get("PLOP_CAGE") else "가두지 않고 띄웠다")
+                send({"id": mid, "result": {"stopReason": "end_turn", "usage": U}})
+                continue
             say("[단계 1]")
             mm = re.search(r"플롭-(\d+)-", prompt)
             fn = "_AI작업실/drafts/플롭-%s-제미나이.md" % (mm.group(1) if mm else "x")
@@ -161,8 +170,7 @@ if "한도글만" in prompt:   # plopfix-336: 글만 뱉는 길에서도 한도 
     sys.exit(0)
 if "[검토 맡은 일]" in prompt:  # 다른 AI 의 결과 검토 (v1.11): 읽기만 한다
     assert prompt.startswith("파일을 만들거나 고치지 말고"), "검토는 읽기만"
-    ans = ("[단계 1]\n결과를 읽음\n[검토]\n판정: 고칠 것 있음\n고칠 것:\n1. 둘째 문단의 숫자가 원문과 다름\n요약: 고칠 것 한 가지\n파일: 없음" if "검토지적" in prompt
-           else "[단계 1]\n결과를 읽음\n[검토]\n판정: 통과\n요약: 고칠 것이 없음\n파일: 없음")
+    ans = verdict(prompt)
     say(1, ans)
     out({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS", "response": ans + "\n", "duration_seconds": 0.3, "num_turns": 1, "usage": U}})
     sys.exit(0)

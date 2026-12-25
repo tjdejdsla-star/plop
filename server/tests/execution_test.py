@@ -104,7 +104,7 @@ class Execution(unittest.TestCase):
             self.failure(True)
             target={"report":{"head":"예시"},"next":[dict(id="retry",do="retry")]}
             E.decorate(self.db,self.job(),target)
-            self.assertEqual(target["report"]["execution"]["label"],"연결 대기")
+            self.assertEqual(target["report"]["execution"]["label"],"연결을 기다리고 있어요")
             self.assertEqual(target["next"],[])
 
     def test_plain_failure_keeps_normal_retry(self):
@@ -117,6 +117,18 @@ class Execution(unittest.TestCase):
         self.assertEqual(E.actions(self.db, self.job(), items), items)
         E.record_failure(self.db, self.job(), dict(fail="down", acted=True))
         self.assertTrue(E.guarded(E.current(self.db, self.job())))
+
+    def test_plain_failure_says_why_and_can_go_on(self):
+        # 그냥 멈춘 일: AI 가 쓴 긴 글의 낱말(로그인)로 넘겨짚지 않고, 일에 적힌 까닭과 할 수 있는 일을 보인다
+        why = "Claude가 1시간 30분 안에 끝내지 못해 멈췄어요."
+        self.db.update_job(self.n, error=why, plan=[{"t": "화면 고치기", "s": "d"}, {"t": "시험하기", "s": "c"}])
+        E.record_failure(self.db, self.job(), dict(fail="timeout", acted=True, text="로그인 화면을 고치고 있어요. " * 20))
+        p = E.public(self.db, self.job())
+        self.assertEqual((p["state"], p["reason"], p["can_retry"]), ("failed", why, True))
+        self.assertEqual(p["completed"], why + " 「화면 고치기」 단계까지는 했어요.")
+        self.assertIn("이어서", p["next_step"])
+        self.failure(True)   # 도구를 쓰다 연결이 끊긴 것은 겹쳐 보낼 수 있어 그대로 막는다
+        self.assertFalse(E.public(self.db, self.job())["can_retry"])
 
     def test_legacy_failed_approved_round(self):
         self.db.set(shipgate.SHIP_DONE % self.n,dict(finished=self.job()["finished"],outcome="blocked"))

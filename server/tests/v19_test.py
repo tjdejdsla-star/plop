@@ -112,8 +112,6 @@ check("유튜브 주소만 보내도 영상을 볼 수 있는 AI 에게", who("h
 check("한도가 넉넉하면 양보하지 않는다", who("로그인 버그 고쳐줘", used={"claude": 70})["engine"] == "claude")
 check("큰 일은 한도가 차도 잘하는 AI 에게", route.rank(both, route.request("x", need="code", size="heavy"), used={"claude": 99})[1]["engine"] == "claude")
 check("나누는 AI 의 판단이 낱말 규칙보다 앞선다", route.rank(both, route.request("버그 고쳐줘", need="research"))[1]["engine"] == "gemini")
-check("하던 대화는 가릴 것이 없으면 잇는다", route.rank([(G, ""), (C, "")], route.request("그건 왜?", role="talk"), stick="claude")[1]["by"] == "stick")
-check("하던 대화가 있어도 뚜렷이 더 맞는 AI 가 있으면 바꾼다", route.rank(both, route.request("요즘 환율 어때?", role="talk"), stick="claude")[1]["engine"] == "gemini")
 check("AI 를 짚어 말하면 알아듣는다", route.named("제미나이로 조사해줘", [C, G, L]) == "gemini" and route.named("클로드한테 맡겨줘", [C, G, L]) == "claude"
       and route.named("젬마 말고 Gemma로 해줘", [C, G, L]) == "local")
 check("AI 이름이 나와도 시키는 말이 아니면 넘어간다", route.named("제미나이가 뭐야", [C, G, L]) is None and route.named("클로드 요금 알아봐줘", [C, G, L]) is None)
