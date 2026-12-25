@@ -78,7 +78,7 @@ rx!(
 rx!(INNER, r"(?<![\d.])\d+\s*절(?![가-힣])|(?<![\d.,-])\d{3,}번(?!째|\s*(?:버스|출구|국도|넘|이상|반복|더|만에))");
 rx!(BRAND, r"\bF[Ll][Oo][Pp]s?\b|\bflop\b|플랍");
 rx!(EMPTY_PAREN, r"\(\s*[,·]?\s*\)");
-rx!(GAP, r"\s+([,.·)])");
+rx!(GAP, r"\s+([,.)])");
 rx!(SENTENCE_GAP, r"(?<=[.!?。])\s+");
 // 앞 이야기가 끝나고 다른 이야기로 넘어가는 자리: "…고쳤고, " "…있는데 "
 rx!(JOINT, r"([가-힣])(?:고|는데|지만|으며)[, ]");
@@ -224,6 +224,7 @@ mod tests {
         assert!(techy("Oven 을 고쳤어요", "") && !techy("Oven 을 고쳤어요", "oven 소리 고치기"), "맡긴 사람이 쓴 말은 안다");
         assert_eq!(soften("보고서(`drafts/a.md`)를 썼어요"), "보고서를 썼어요");
         assert_eq!(soften("`drafts/a.md` 를 썼어요"), "글을 썼어요");
+        assert_eq!(soften("사과 · 배 · 감을 샀어요"), "사과 · 배 · 감을 샀어요");
     }
 
     #[test]
