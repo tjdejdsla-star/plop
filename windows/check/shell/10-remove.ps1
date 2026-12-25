@@ -9,7 +9,6 @@ function Remover { Get-Process | Where-Object Path -like '*\~nsu*' | Select-Obje
 function Remove-Page {
     Start-Process (Get-ItemProperty $listed).UninstallString.Trim('"')
     Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } } '지우기 창이 뜨지 않아요' 20
-    Start-Sleep 1   # 떠오르는 중에는 눌리지 않는다
 }
 # 자료도 지울지 묻는 창(예 6, 아니요 7)
 function Data-Question { Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-Object { [Win]::GetDlgItem($_, 7) -ne 0 } | Select-Object -First 1 } } '자료도 지울지 묻지 않아요' 40 }
@@ -18,7 +17,6 @@ function Close-Remover {
     $p = Remover
     if ($p) {
         $null = Until { $end = Dialogs $p.Id | Select-Object -First 1; $end -and [Win]::GetDlgItem($end, 1) -ne 0 } '끝난 창이 없어요' 20
-        Start-Sleep 1
         Click-Item (Dialogs $p.Id | Select-Object -First 1) 1
         $null = Until { -not (Remover) } '닫아도 지우기 창이 남아요' 20
     }
