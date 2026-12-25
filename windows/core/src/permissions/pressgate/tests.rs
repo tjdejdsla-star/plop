@@ -642,7 +642,7 @@ fn a_press_kept_in_another_file_is_found_where_it_runs() {
             "swift - < p.swift",
             "swiftc p.swift -o p && ./p",
             "osascript -e 'do shell script c'",
-            "sh \"$F\"",
+            "F=$(grep -rl 'agent-desktop click' .); sh $F",
         ],
     );
 }
@@ -708,6 +708,9 @@ fn files_that_are_only_moved_or_read_do_not_count() {
             "git add pay.sh && git commit -m '더함'",
             "shellcheck pay.sh",
             "bash -n pay.sh && echo 문법",
+            "F=$(grep -l form *.mjs); node --test $F > pay.log",
+            "sh \"$F\"",
+            "node none.js > a.js; sed -n 1,5p a.py",
             "zsh -n ./pay.sh",
             "node --check a.js",
             "node -v; curl -s https://a.test/ -o x; cat pay.sh",

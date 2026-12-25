@@ -19,6 +19,8 @@ const DARK: Names = Names(&["base64 openssl xxd uudecode gunzip gzip zcat gzcat 
 /// 글로 적은 코드를 받아 돌리는 것
 const BUILDS: Names = Names(&["swift swiftc clang gcc cc go rustc"]);
 const SCRIPTS: &[&str] = &["sh", "bash", "zsh", "command", "tool", "applescript", "py", "rb", "pl", "js"];
+/// 무엇을 돌리는지 짐작할 때 보지 않는 글과 자료
+const PAPERS: &[&str] = &["md", "log", "json", "jsonl", "txt", "html", "css", "csv", "patch", "diff", "plist", "yml", "yaml", "toml", "lock", "xml", "svg"];
 /// 스크립트를 받아도 돌리지는 않는 것
 const TENDS: Names = Names(&["shellcheck shfmt code cursor subl vim nvim vi nano emacs mate xed zip gh prettier xattr codesign chmod touch"]);
 const SOURCES: &[&str] = &["swift", "m", "mm", "c", "cc", "cpp", "go", "rs"];
@@ -74,16 +76,19 @@ pub fn feed(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Feed {
         }
     }
     let names: Vec<String> = runs::aims(g, res, cwd).iter().map(|p| name(&p.to_string_lossy())).collect();
-    let (swapped, dark) = swapped(res, &names);
+    let (from, dark) = swapped(res, &names);
     out.dark |= dark;
-    // 돌릴 파일이 그 이름으로 없으면(sh $F, xargs -I% sh %) 이 명령의 다른 낱말이 그것일 수 있다
-    let turns = |p: &Prog| runner(p) && matches!(runs::aim(p), Aim::File(f, _) if at.files(f).is_empty());
-    if swapped || res.progs.iter().any(turns) || res.code.iter().any(|c| c.contains("$()") || has(&WHOLE, c)) {
+    out.files.extend(from.iter().flat_map(|w| at.files(w)));
+    // 무엇을 돌리는지 이름으로 적지 않았으면(sh $F, xargs -I% sh %) 이 명령의 다른 낱말이 그것일 수 있다
+    let marks = |f: &str| res.progs.iter().any(|p| p.name == "xargs" && p.args.iter().any(|a| a == f || a.strip_prefix("-I") == Some(f)));
+    let turns =
+        |p: &Prog| runner(p) && matches!(runs::aim(p), Aim::File(f, _) if (f.contains(['$', '`', '{', '*', '?']) || marks(f)) && at.files(f).is_empty());
+    let veiled = res.progs.iter().any(turns);
+    if veiled || res.code.iter().any(|c| c.contains("$()") || has(&WHOLE, c)) {
         let from = out.files.len();
-        out.files.extend(res.words.iter().flat_map(|w| at.files(w)));
-        // sh "$F" 인데 무엇일지 짐작 가는 파일도 없다
-        let lost = |p: &Prog| runner(p) && matches!(runs::aim(p), Aim::File(f, _) if has(&WHOLE, f));
-        out.dark |= out.files.len() == from && res.progs.iter().any(lost);
+        out.files.extend(res.words.iter().filter(|w| !res.writes.iter().any(|x| x.path == **w)).flat_map(|w| at.scripts(w)));
+        // 짐작 가는 파일도 없는데 화면을 만지는 말이 보인다: sh $(grep -rl 'agent-desktop click' .)
+        out.dark |= veiled && out.files.len() == from && super::code::mentions(text);
     }
     out.files.sort();
     out.files.dedup();
@@ -99,7 +104,7 @@ pub fn guess(g: &Ground, cwd: &Spot, text: &str) -> Vec<PathBuf> {
     let at = At { g, dirs: vec![cwd.clone()] };
     let words: Vec<String> = text.split_whitespace().map(|w| w.trim_matches(['"', '\'']).to_string()).collect();
     let find = words.iter().position(|w| w == "find").map_or(vec![], |k| at.found(&words[k + 1..]));
-    find.into_iter().chain(words.iter().flat_map(|w| at.files(w))).take(MANY).collect()
+    find.into_iter().chain(words.iter().flat_map(|w| at.scripts(w))).take(MANY).collect()
 }
 
 /// 이 프로그램에 | 로 글을 주는 것들의 번호. 묶음( )에서 나왔으면 앞의 것 모두다.
@@ -227,29 +232,32 @@ fn dark(p: &Prog) -> bool {
     WEB.has(&p.name) || DARK.has(&p.name) || CODERS.has(&p.name) || p.name == "git" && kept()
 }
 
-/// 돌릴 파일을 이 명령이 방금 바꾸는가. (베끼거나 읽은 글을 적었는가, 무엇을 적었는지 알 수 없는가)
-fn swapped(res: &Scan, names: &[String]) -> (bool, bool) {
+/// 돌릴 파일을 이 명령이 방금 바꾸는가. (그 속이 될 수 있는 낱말들, 무엇을 적었는지 알 수 없는가)
+fn swapped(res: &Scan, names: &[String]) -> (Vec<String>, bool) {
     let hit = |w: &str| {
         let w = name(w);
         !w.is_empty() && names.iter().any(|n| fits(n, &w) || fits(&w, n))
     };
-    let (mut moved, mut lost) = (false, false);
+    let (mut from, mut lost) = (vec![], false);
+    let mut reads = |ks: Vec<usize>| {
+        from.extend(ks.iter().flat_map(|k| res.progs[*k].args.clone()));
+        ks.into_iter().any(|k| dark(&res.progs[k]))
+    };
     for p in res.progs.iter().filter(|p| p.args.iter().any(|a| hit(a))) {
         let far = || p.args.iter().any(|a| a.contains(':') && !a.contains(":\\"));
-        moved |= MOVERS.has(&p.name);
         lost |= WEB.has(&p.name) || DARK.has(&p.name) || p.name == "git" || p.name == "rsync" && far();
     }
     for k in (0..res.progs.len()).filter(|k| res.progs[*k].name == "tee" && res.progs[*k].args.iter().any(|a| hit(a))) {
-        moved = true;
-        lost |= before(res, k).into_iter().any(|j| dark(&res.progs[j]));
+        lost |= reads(before(res, k));
     }
     for w in res.writes.iter().filter(|w| hit(&w.path)) {
-        moved = true;
-        let whole = if res.piles.contains(&w.at) { (0..w.at).collect() } else { before(res, w.at) };
-        let one = (!res.piles.contains(&w.at) && w.at < res.progs.len()).then_some(w.at);
-        lost |= whole.into_iter().chain(one).any(|j| dark(&res.progs[j]));
+        let pile = res.piles.contains(&w.at);
+        let mut whole = if pile { (0..w.at).collect() } else { before(res, w.at) };
+        whole.extend((!pile && w.at < res.progs.len()).then_some(w.at));
+        lost |= reads(whole);
     }
-    (moved, lost)
+    reads(res.progs.iter().enumerate().filter(|(_, p)| MOVERS.has(&p.name) && p.args.iter().any(|a| hit(a))).map(|(k, _)| k).collect());
+    (from, lost)
 }
 
 /// 이 명령이 지나는 폴더들.
@@ -287,6 +295,11 @@ impl<'a> At<'a> {
         names.iter().flat_map(|w| self.paths(w)).flat_map(open).filter(|p| there(p)).take(MANY).collect()
     }
 
+    /// files 가운데 돌릴 법한 것들.
+    fn scripts(&self, word: &str) -> Vec<PathBuf> {
+        self.files(word).into_iter().filter(|p| !PAPERS.contains(&&*ext(p))).collect()
+    }
+
     /// 이 프로그램이 열어 돌리거나 지어 돌리는 파일들.
     fn opens(&self, p: &Prog) -> Vec<PathBuf> {
         let all = plain(&p.args).into_iter();
@@ -298,7 +311,12 @@ impl<'a> At<'a> {
             _ if builds(p) => all.filter(of(SOURCES)).flat_map(|a| self.files(a)).collect(),
             // sh ${X:-a.sh}, node -r ./a.js b.js
             _ if runner(p) => {
-                all.filter(|a| a.contains(['$', '{']) || p.args.iter().any(|f| f == "-r" || f == "--require")).flat_map(|a| self.files(a)).collect()
+                let named = match runs::aim(p) {
+                    Aim::File(f, _) if f.contains(['$', '{']) => self.files(f),
+                    _ => vec![],
+                };
+                let loads = p.args.windows(2).filter(|w| matches!(w[0].as_str(), "-r" | "--require" | "--import" | "--loader")).flat_map(|w| self.files(&w[1]));
+                named.into_iter().chain(loads).collect()
             }
             n if MOVERS.has(n) || TENDS.has(n) || n == "git" || reads(p) => vec![],
             _ => all.filter(of(SCRIPTS)).flat_map(|a| self.files(a)).collect(),
