@@ -38,7 +38,7 @@ rx! {
         r#"\s+["']?[@$\d-]|"#,
         r"\bmouse-(?:click|down)\b[^\n]*--xy"
     );
-    SCRIPT = r#"\b(?i:osa(?:script|compile))["']?(?:[\s,)]|$)|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|\bappscript\b|\bApplication\s*\(|(?i:\btell\s+(?:app|process))"#;
+    SCRIPT = r#"\b(?i:osa(?:script|compile))["']?(?:[\s,)]|$)|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|\bappscript\b|(?<![\w.])Application\s*\(|\bcurrentApplication\s*\(|(?i:\btell\s+(?:app|process))"#;
     // 누를 것의 이름이 적힌 표를 고치는 것
     TABLE = r#"(?i)(?:^|[/\s"'])\.(?:agent-desktop\b|agent[-*?\[{]|a[a-z-]{0,12}[*?\[])|(?:~|\$HOME|\$\{HOME\})/\.[*?\[{]|\brefmap\.json"#;
     WRITES = r"(?i)>|\b(?:cp|mv|tee|sed|ln|dd|write|dump|open|rsync|install|python3?|node|perl|ruby|sh|bash|zsh)\b";
@@ -52,6 +52,11 @@ fn bare(text: &str) -> String {
 /// 화면을 만지는 것의 이름이 보이나.
 pub fn mentions(text: &str) -> bool {
     has(&ANY, text) || has(&ANY, &bare(text))
+}
+
+/// AppleScript 나 JXA 로 적은 글로 보이나.
+pub fn scripted(text: &str) -> bool {
+    has(&SCRIPT, text)
 }
 
 /// 누르는 프로그램에 줄 법한 인자들인가.

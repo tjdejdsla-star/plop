@@ -183,6 +183,10 @@ impl<'a> Lex<'a> {
     }
 
     fn redirect(&mut self) -> Read<()> {
+        // 줄을 나눠 적은 <<: 한 글자씩 읽으면 뜻이 달라진다
+        if self.at(1) == '\\' && self.at(2) == '\n' && matches!(self.at(3), '<' | '>' | '&' | '(' | '|') {
+            return Err(No);
+        }
         if self.has && !self.cur.is_empty() && self.cur.chars().all(|c| c.is_ascii_digit()) {
             self.cur.clear();
             self.has = false;

@@ -284,6 +284,9 @@ impl Reader<'_> {
         let (res, p) = (line.res, &line.res.progs[k]);
         let compiles = p.name == "osacompile";
         let (said, files) = tool::scripts(&p.args, compiles);
+        if files.first().is_some_and(|f| said.is_empty() && f.starts_with("/dev/fd/")) {
+            return self.poured(line, k);
+        }
         if !said.is_empty() {
             // 값을 모르는 변수가 들면 거기에 담은 글도 본다
             res.said.iter().filter(|_| said.iter().any(|t| tool::open(t))).for_each(|t| self.apple(t));
@@ -298,6 +301,16 @@ impl Reader<'_> {
             }
         } else if said.is_empty() && files.first().is_none_or(|f| *f == "-") {
             self.fed(line, k);
+        }
+    }
+
+    /// osascript <(printf …) 의 속.
+    fn poured(&mut self, line: &Line, k: usize) {
+        for p in line.res.progs.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, p)| p) {
+            match feed::echoed(p) {
+                Some(text) => self.apple(&text),
+                None => self.unknown(),
+            }
         }
     }
 
@@ -395,6 +408,14 @@ fn veiled(res: &Scan, text: &str) -> bool {
 
 /// 받은 낱말을 붙여 누르는 프로그램을 돌리는가: echo c:1,2 | xargs cliclick
 fn hands_over(args: &[String]) -> bool {
+    // xargs -n 1 grep -l cliclick. 표시의 값인지 프로그램인지 헷갈리지 않는 것만 본다
+    let values = |k: usize| k > 0 && matches!(args[k - 1].as_str(), "-n" | "-P" | "-L" | "-s");
+    let first = (0..args.len()).find(|k| !args[*k].starts_with('-') && !values(*k));
+    let finds =
+        |k: usize| matches!(args[k].as_str(), "grep" | "egrep" | "fgrep") && (k == 0 || !matches!(args[k - 1].as_str(), "-I" | "-J" | "-E" | "-d" | "-R"));
+    if first.is_some_and(finds) {
+        return false;
+    }
     let at = args.iter().position(|a| code::mentions(a));
     at.is_some_and(|k| !(super::shell::base(&args[k]) == "agent-desktop" && tool::looks(&args[k + 1..])))
 }

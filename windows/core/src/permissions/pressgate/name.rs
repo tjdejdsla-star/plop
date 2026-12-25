@@ -29,7 +29,7 @@ rx! {
     SELF = r"(?i)^\W*(?:plop|플롭|claude)(?![0-9A-Za-z_])";
     // 거기서도 고를 수 있는 막대 메뉴. 나머지 메뉴에는 단계 바꾸기와 허용이 있다
     BAR = concat!(
-        r"(?i)^\W*(?:파일|편집|보기|윈도우|창|도움말|file|edit|view|window|help|복사|copy|붙여넣기|paste|오려두기|잘라내기|cut|전체 선택|모두 선택|select all|실행 취소|undo|",
+        r"(?i)^\W*(?:파일|편집|보기|윈도우|창|도움말|file|edit|view|window|help|복사(?:하기)?|copy|(?:기타 )?가리기|hide(?: others)?|모두 보기|show all|붙여넣기|paste|오려두기|잘라내기|cut|전체 선택|모두 선택|select all|실행 취소|undo|",
         r"실행 복귀|다시 실행|redo|최소화|minimize|확대\/축소|확대|축소|실제 크기|zoom(?: in| out)?|actual size|(?:새로운|새) (?:윈도우|창|탭)|new (?:window|tab))\W*$"
     );
     SELF_WEB = r"(?i)(?<![0-9A-Za-z_])(?:plop|claude)(?![0-9A-Za-z_])|(?:127\.0\.0\.1|localhost):8787";

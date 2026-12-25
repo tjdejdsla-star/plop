@@ -75,8 +75,11 @@ rx! {
         r"(?i)^(?:(?:shift|ctrl|control|alt|option|cmd|command|fn)\+)*(?:tab|esc|escape|(?<=cmd\+)s|(?<=command\+)s|left|right|up|down|arrow-?(?:left|right|up|down)|home|end|page-?up|page-?down|f\d{1,2})$",
         r"|^(?:shift\+)?(?:delete|backspace|forward-?delete)$|^(?:cmd|command)\+(?:shift\+)?(?:[acvxzfglnwtomhq0,`+=-]|\[|\])$"
     );
-    // cliclick 의 누르기와 끌기, 파일에서 읽기, 빈 글이나 줄바꿈 넣기
-    CLICKS = r"(?i)^(?:(?:c|dc|tc|rc|dd|du|dm|kd|-f)(?::|$)|t:(?:\s*$|[\s\S]*[\n\r])|kp:(?!(?:arrow-\w+|tab|esc|delete|fwd-delete|home|end|page-up|page-down|f\d+)$))";
+    // cliclick 의 누르기가 아닌 것: 옮기기, 글 넣기, 옮기는 글쇠와 그 표시들. 파일에서 읽기(-f)는 들지 않는다
+    STILL = concat!(
+        r"(?i)^(?:(?:m|w|p|cp|ku):.*|p|cp|t:(?![\s\S]*[\n\r])\s*\S.*|kp:(?:arrow-\w+|tab|esc|delete|fwd-delete|home|end|page-up|page-down|f\d+)|",
+        r"-(?:[rnvoh]+|[mwe]\S*)|\d+|verbose|test|stdout|stderr|clipboard|help)$"
+    );
 }
 
 /// 껍질이 무엇으로 바꿀지 모르는 것이 든 낱말인가. 값을 적은 $5,000 은 아니다.
@@ -162,7 +165,7 @@ fn app(args: &[String]) -> Option<&str> {
 }
 
 pub fn cliclick(args: &[String]) -> Option<Hit> {
-    args.iter().any(|w| open(w) || has(&CLICKS, w)).then_some(Hit::Unknown)
+    args.iter().any(|w| open(w) || !has(&STILL, w)).then_some(Hit::Unknown)
 }
 
 /// 이 글쇠 묶음이 누르기가 되지 않는가: command+v

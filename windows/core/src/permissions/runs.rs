@@ -185,10 +185,15 @@ pub enum Aim<'a> {
 
 pub fn aim(p: &Prog) -> Aim<'_> {
     let shell = progs::has(progs::SHELLS, &p.name);
+    if tells(p) || shell && checks(&p.args) {
+        return Aim::Inline;
+    }
     let mut args = p.args.iter().map(String::as_str).enumerate();
     while let Some((k, a)) = args.next() {
         match a {
+            "-c" if p.name == "perl" => {} // 읽어 보기만 한다지만 BEGIN 은 돈다
             "-c" | "--eval" | "-m" => return Aim::Inline,
+            "--check" if p.name == "node" => return Aim::Inline,
             "-e" if !shell => return Aim::Inline, // 껍질의 -e 는 어긋나면 멈추라는 표시다
             "-s" if shell => return Aim::Fed,
             "-" if shell => {} // 여기까지가 표시라는 뜻이다
@@ -201,6 +206,24 @@ pub fn aim(p: &Prog) -> Aim<'_> {
         }
     }
     Aim::Fed
+}
+
+/// 판 번호나 도움말만 보는가: node -v
+fn tells(p: &Prog) -> bool {
+    let [one] = &p.args[..] else { return false };
+    match one.as_str() {
+        "--version" | "--help" => true,
+        "-v" => matches!(p.name.as_str(), "node" | "deno" | "bun" | "tsx" | "ruby" | "perl" | "php"),
+        "-V" => p.name == "python",
+        _ => false,
+    }
+}
+
+/// 껍질이 글을 읽어 보기만 하는가: bash -n a.sh. 켜 둔 채 쓰는 껍질(-i)은 -n 을 모르는 체한다.
+fn checks(args: &[String]) -> bool {
+    let flags: Vec<&str> = args.iter().map(String::as_str).take_while(|a| a.starts_with(['-', '+'])).collect();
+    let short = |f: &str| f.strip_prefix('-').is_some_and(|f| f.contains('n') && f.chars().all(|c| "nxveu".contains(c))); // -norc 는 다른 표시다
+    flags.iter().any(|f| short(f)) && !flags.iter().any(|f| f.starts_with('+') || f.contains('i'))
 }
 
 /// 뒤의 낱말을 값으로 받는 표시인가: osascript -l JavaScript a.js, python -W ignore a.py
