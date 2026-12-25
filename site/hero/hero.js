@@ -98,15 +98,22 @@ const CSS=`
 /* the one body: a window, later a phone */
 .plh-shade,.plh-shell{position:absolute;left:0;top:0;z-index:0;transform-origin:0 0;will-change:transform;pointer-events:none}
 .plh-shade{border:1px solid rgba(0,0,0,.02)} /* the picture covers it; were it transparent, Safari would not draw the picture either */
+.plh-shade2{border:0;background:0 0/100% 100% no-repeat}
 .plh-fade{position:absolute;left:0;right:0;top:calc(100vh - 64px);top:calc(100svh - 64px);bottom:0;z-index:0;pointer-events:none;background:linear-gradient(transparent,color-mix(in srgb,var(--bg,#fff) 62%,transparent) 30px,var(--bg,#fff) 60px)} /* the shadow ends before the page's edge does, or before the bar of a phone's browser */
 .plh-shell div{position:absolute;background:var(--w-frame)}
 .plh-win,.plh-in,.plh-phone{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;pointer-events:none;font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo",system-ui,sans-serif;color:var(--w-ink);font-size:13u;line-height:1.35;letter-spacing:-.012em;word-break:keep-all;white-space:nowrap}
 .plh-win svg,.plh-in svg,.plh-phone svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .plh-win *,.plh-in *,.plh-phone *{white-space:nowrap;font-style:normal}
 .plh-win{z-index:1}
+/* On the first screen the devices lie ready behind this sheet of page, at their own size: drawn there once, they are only moved and stretched later.
+   Shown for the first time at three times their size, a browser would draw them at that size, piece by piece, and flash where a piece is late */
+.plh-cover{position:absolute;inset:0;z-index:2;background:var(--bg,#fff);will-change:transform;pointer-events:none}
 .plh-win>div{position:absolute;will-change:transform}
+.plh-win .plh-warm,.plh-phone .plh-warm{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden}
+.plh-warm b{font-size:14u;font-weight:600;letter-spacing:-.022em}.plh-warm p{margin:0;font-size:13u;letter-spacing:-.012em}.plh-warm i{font-size:15u;letter-spacing:-.018em}.plh-phone .plh-warm b{font-size:16u;font-weight:500}.plh-phone .plh-warm i{font-size:16u}
 .plh .d,.plw-stat i{flex:none;width:6.6u;height:6.6u;background:radial-gradient(circle closest-side,var(--c,var(--w-ink)) calc(100% - .5px),transparent)}
 .plh-ring{animation:plh-turn 1s linear infinite;fill:none;stroke:var(--w-strong);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:22.81 31.416}
+.plh:not(.moved) .plh-ring{animation-play-state:paused}
 @keyframes plh-turn{to{transform:rotate(360deg)}}
 
 /* Mac: top bar, side bar, what to check, status */
@@ -127,7 +134,10 @@ const CSS=`
 .plw-rail .plh-sym{width:21u;height:21u}
 .plw-rail em{position:absolute;left:33u;top:2u;min-width:17.5u;height:17.5u;border-radius:9u;background:var(--turn);color:var(--turnink);font-size:11u;font-weight:700;line-height:17.5u;text-align:center;letter-spacing:0;opacity:0;scale:.4;transition:opacity .2s ease,scale .4s cubic-bezier(.3,1.6,.5,1)}
 .turn .plw-rail em{opacity:1;scale:1}
-.plw-side{width:342u;border-radius:12u;background:var(--w-card);box-shadow:0 0 0 .5px var(--w-line);overflow:hidden}
+.plw-rail .end{will-change:transform}
+.plw-pane,.plw-side{width:342u;border-radius:12u;transform-origin:0 0}
+.plw-pane{background:var(--w-card);box-shadow:0 0 0 .5px var(--w-line)}
+.plw-side{overflow:hidden}
 .plw-side .hd{height:44u;border-bottom:1px solid var(--w-line);display:flex;align-items:center;padding-left:7u;font-size:13.5u;color:var(--w-ink2);font-weight:500}
 .plw-side .hd b{display:flex;align-items:center;gap:7u;height:30u;padding:0 10u;border-radius:9u;background:var(--w-fill);color:var(--w-strong);font-weight:650;margin-right:14u}
 .plw-side .hd i{color:var(--w-mute);font-weight:500;font-variant-numeric:tabular-nums}
@@ -150,29 +160,33 @@ const CSS=`
 .plw-stat span{display:flex;align-items:center;gap:7u}
 .plw-stat i{width:5.5u;height:5.5u}
 
-/* what both screens share: the paper, the tasks, the message box */
+/* what both screens share: the paper, the tasks, the message box. Laying out words at a new size in every frame is slow work, so on the way from one screen
+   to the other they keep the size of the nearer one (--tu, and --tm 0 or 1; what is not seen half-way, --su or --xu and --xm) and are stretched to the size in between (--kt, --kp). What fades in its own time changes half-way too, or a new fade would begin in every frame */
 .plh-in{z-index:1}
 .plh-card,.plh-rows{position:absolute;left:0;top:0}
-.plh-row{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .3s ease;opacity:0}
+.plh-card{transform-origin:0 0;will-change:transform}
+.plh-card i{position:absolute;inset:0;border-radius:inherit;background:var(--bg,#fff);will-change:opacity}
+.plh-rows{will-change:opacity}
+.plh-row{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .3s ease;opacity:0;will-change:transform,opacity}
 .plh-row.on{opacity:1}
 .plh-row>*{position:absolute}
-.plh-row .t{left:26~25.3u;top:-17.6~-20.3u;transform:translateY(5u);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.plh-row .t{left:0;top:0;translate:26~25.3u -17.6~-20.3u;transform-origin:0 0;scale:var(--kt);will-change:transform;transform:translateY(5u);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .plh-row.on .t{transform:none}
-.plh-row b{display:block;font-size:14~16u;line-height:17.6~22u;font-weight:calc(600 - 100*var(--m));letter-spacing:-.022em;color:color-mix(in srgb,var(--w-strong),var(--i-ink) calc(var(--m)*100%));transition:color .4s ease}
-.plh-row p{margin:0;display:flex;align-items:center;font-size:13u;line-height:17.6~20u;color:var(--w-mute);letter-spacing:-.012em}
-.plh-row p .d{width:0~6.5u;height:6.5u;margin-right:0~6.5u;opacity:var(--m)}
-.plh-row p u{width:0~40u;height:3u;margin-left:0~11u;border-radius:2u;opacity:var(--m);background:linear-gradient(var(--w-ink),var(--w-ink)) 0/var(--f,20%) 100% no-repeat var(--i-line);transition:background-size 1.4s cubic-bezier(.3,.7,.2,1);text-decoration:none}
-.plh-row .in,.plh-row .ai{top:-10u;font-size:13u;line-height:20u;color:var(--w-ink2);display:flex;align-items:center;gap:8u;opacity:calc(1 - 5*var(--m))}
-.plh-row .in{left:var(--cin)}.plh-row .ai{left:var(--cai)}
+.plh-row b{display:block;font-size:calc(var(--tu)*(14 + 2*var(--tm)));line-height:calc(var(--tu)*(17.6 + 4.4*var(--tm)));font-weight:calc(600 - 100*var(--tm));letter-spacing:-.022em;color:color-mix(in srgb,var(--w-strong),var(--i-ink) calc(var(--tm)*100%));transition:color .4s ease}
+.plh-row p{margin:0;display:flex;align-items:center;transform-origin:0 0;translate:0 var(--py);scale:var(--kp);will-change:transform;font-size:calc(var(--tu)*13);line-height:calc(var(--tu)*(17.6 + 2.4*var(--tm)));color:var(--w-mute);letter-spacing:-.012em}
+.plh-row p .d{width:calc(var(--tu)*6.5*var(--m));height:calc(var(--tu)*6.5);margin-right:calc(var(--tu)*6.5*var(--m));opacity:var(--m)}
+.plh-row p u{width:calc(var(--tu)*40*var(--m));height:calc(var(--tu)*3);margin-left:calc(var(--tu)*11*var(--m));border-radius:calc(var(--tu)*2);opacity:var(--m);background:linear-gradient(var(--w-ink),var(--w-ink)) 0/var(--f,20%) 100% no-repeat var(--i-line);transition:background-size 1.4s cubic-bezier(.3,.7,.2,1);text-decoration:none}
+.plh-row .in,.plh-row .ai{top:-10u;font-size:calc(var(--su)*13);line-height:calc(var(--su)*20);color:var(--w-ink2);display:flex;align-items:center;gap:8u;opacity:calc(1 - 5*var(--m))}
+.plh-row .in{left:var(--cin)}.plh-row .ai{left:var(--cai);opacity:calc(1 - 10*var(--m))} /* gone before the ring passes over it */
 .plh-row .rg{left:calc(var(--crg)*1px);top:-6~-5u;margin-left:-6~-5.5u;width:12~11u;height:12~11u;transition:opacity .25s ease}
 .plh-row .plh-tick{left:-10u;top:-10u;width:20u;height:20u}
 .plh-row.done .rg{opacity:0}
 .plh-row.done b{color:var(--w-mute)}
 .plh-row.done p u{opacity:0}
-.plh-cmp{position:absolute;background:color-mix(in srgb,var(--w-card),var(--i-glass) calc(var(--m)*100%));border:1px solid var(--w-edge);border-color:color-mix(in srgb,var(--w-edge),var(--i-rim) calc(var(--m)*100%));transition:border-color .25s ease;color:var(--w-ink)}
-.plh-cmp.has{border-color:color-mix(in srgb,var(--w-focus),var(--i-rim) calc(var(--m)*100%))}
+.plh-cmp{position:absolute;will-change:transform,opacity;background:color-mix(in srgb,var(--w-card),var(--i-glass) calc(var(--m)*100%));border:1px solid var(--w-edge);border-color:color-mix(in srgb,var(--w-edge),var(--i-rim) calc(var(--tm)*100%));transition:border-color .25s ease;color:var(--w-ink)}
+.plh-cmp.has{border-color:color-mix(in srgb,var(--w-focus),var(--i-rim) calc(var(--tm)*100%))}
 .plh-cmp>*{position:absolute}
-.plh-cmp .tx{left:17~99u;right:17~58u;top:12~13u;height:22u;opacity:max(1 - 5*var(--m),4*var(--m) - 3);overflow:hidden;font-size:15~16u;line-height:22u;letter-spacing:-.018em;color:color-mix(in srgb,var(--w-mute),var(--i-faint) calc(var(--m)*100%))}
+.plh-cmp .tx{left:calc(var(--xu)*(17 + 82*var(--xm)));right:calc(var(--xu)*(17 + 41*var(--xm)));top:12~13u;height:calc(var(--xu)*22);opacity:max(1 - 5*var(--m),4*var(--m) - 3);overflow:hidden;font-size:calc(var(--xu)*(15 + var(--xm)));line-height:calc(var(--xu)*22);letter-spacing:-.018em;color:color-mix(in srgb,var(--w-mute),var(--i-faint) calc(var(--m)*100%))}
 .plh-cmp .tx span{display:inline-block;transition:opacity .16s ease}
 .plh-cmp.has .tx{color:var(--w-strong)}
 .plh-cmp.out .tx span{opacity:0}
@@ -182,13 +196,13 @@ const CSS=`
 .plh-cmp .c svg{position:relative;width:20u;height:20u;stroke-width:1.7}
 .plh-cmp .c+.c{left:62~71.6u}
 .plh-cmp .c+.c svg{width:20~13u;height:20~13u;stroke-width:calc(1.7 + 1.2*var(--m));color:color-mix(in srgb,var(--w-ink),var(--i-mute) calc(var(--m)*100%))}
-.plh-cmp .pj{left:87u;bottom:15u;height:20u;display:flex;align-items:center;gap:7u;font-size:13.5u;color:var(--w-ink2);opacity:calc(1 - 6*var(--m))}
+.plh-cmp .pj{left:87u;bottom:15u;height:20u;display:flex;align-items:center;gap:7u;font-size:calc(var(--su)*13.5);color:var(--w-ink2);opacity:calc(1 - 6*var(--m))}
 .plh-cmp .pj svg{width:14u;height:14u}
 .plh-cmp .go{right:12~8.5u;bottom:9~4.5u;width:32~38u;height:32~38u;border-radius:50%;background:var(--w-go);display:grid;place-items:center;overflow:hidden}
-.plh-cmp .go::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--w-strong),var(--i-ink) calc(var(--m)*100%));opacity:var(--m);transition:opacity .2s ease}
+.plh-cmp .go::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--w-strong),var(--i-ink) calc(var(--tm)*100%));opacity:var(--tm);transition:opacity .2s ease}
 .plh-cmp .go svg{grid-area:1/1;position:relative;width:18~22u;height:18~22u;stroke-width:2;color:var(--w-card);transition:opacity .2s ease}
-.plh-cmp .go .up{opacity:calc(1 - 2.4*var(--m))}
-.plh-cmp .go .mc{opacity:calc(2.4*var(--m) - 1.4);stroke-width:2.1}
+.plh-cmp .go .up{opacity:calc(1 - var(--tm))}
+.plh-cmp .go .mc{opacity:var(--tm);stroke-width:2.1}
 .plh-cmp.has .go::before,.plh-cmp.has .go .up{opacity:1}
 .plh-cmp.has .go .mc{opacity:0}
 
@@ -279,35 +293,37 @@ const SYM='<b class="plh-sym"></b>',say=k=>`<span data-x="${k}"></span>`;
 
 /* ---------- dom ---------- */
 const head=root.querySelector(".plh-head")||el("plh-head");
-const stick=el("plh-stick"),sea=el("plh-sea","<canvas></canvas>"),shade=el("plh-shade"),fade=el("plh-fade"),shell=el("plh-shell","<div></div>"),scr=shell.firstChild,capM=el("plh-cap"),capP=el("plh-cap");
+const stick=el("plh-stick"),sea=el("plh-sea","<canvas></canvas>"),shade=el("plh-shade"),shade2=el("plh-shade plh-shade2"),fade=el("plh-fade"),cover=el("plh-cover"),shell=el("plh-shell","<div></div>"),scr=shell.firstChild,capM=el("plh-cap"),capP=el("plh-cap");
 const heroL=el("plh-hero",`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${TICK}<b></b><small><i class="d"></i><span></span></small></div>`.repeat(3)}`);
 const win=el("plh-win",`<div class="plw-top"><div class="plw-tl"><i></i><i></i><i></i></div><b class="plw-logo"></b>${ic("back","bk")}${ic("fwd","fw")}<div class="plw-find">${ic("search")}${say("find")}<em>⌘ K</em></div>${ic("tune","tn")}</div>
 <div class="plw-rail">${["","wb","tray","note","box","loop","record"].map((k,i)=>`<div${i?"":' class="now"'} style="top:calc(var(--u)*${55+54*i})">${k?ic(k):SYM}<span data-r="${i}"></span>${i===2?"<em>1</em>":""}</div>`).join("")}<div class="end" style="bottom:calc(var(--u)*78)">${ic("keyb")}</div><div class="end" style="bottom:calc(var(--u)*30)">${ic("settings")}${say("set")}</div></div>
-<div class="plw-side"><div class="hd"><b>${say("check")}<i></i></b>${say("past")}</div>
+<div class="plw-pane"></div><div class="plw-side"><div class="hd"><b>${say("check")}<i></i></b>${say("past")}</div>
 <div class="plh-fold"><div><div class="plw-lb" data-x="turn"></div><div class="plw-ask"><p><i class="d"></i><span></span><em></em></p><strong></strong><span class="bt" data-x="see"></span></div></div></div>
 <div class="plw-lb" data-x="news"></div><div class="plw-news"></div></div>
-<div class="plw-stat"><span><i></i>${say("on")}</span>${say("use")}</div>`);
-const inn=el("plh-in",`<div class="plh-card"></div><div class="plh-rows">${`<div class="plh-row">${TICK}<div class="t"><b></b><p><i class="d"></i><span></span><u></u></p></div><span class="in"></span><span class="ai"><i class="d"></i><span></span></span>${RING}</div>`.repeat(3)}</div>
+<div class="plw-stat"><span><i></i>${say("on")}</span>${say("use")}</div><div class="plh-warm"><b></b><p></p><i></i></div>`);
+const inn=el("plh-in",`<div class="plh-card"><i></i></div><div class="plh-rows">${`<div class="plh-row">${TICK}<div class="t"><b></b><p><i class="d"></i><span></span><u></u></p></div><span class="in"></span><span class="ai"><i class="d"></i><span></span></span>${RING}</div>`.repeat(3)}</div>
 <div class="plh-cmp"><div class="tx"><span></span></div><i class="c">${ic("plus")}</i><i class="c"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/></svg></i><div class="pj">${say("pj")}${ic("chev")}</div><div class="go">${ic("up","up")}${ic("mic","mc")}</div></div>`);
 const phone=el("plh-phone",`<div class="plp-rd l"><svg viewBox="0 0 24 24"><path d="M4.5 8.5h15M4.5 15.5h10" stroke-width="2.1"/></svg></div>${RING}<div class="plp-rd r">${ic("talk")}</div>
 <div class="plp-pill">${say("turn")}<i>1</i>${ic("fwd")}</div><div class="plp-tabs"><i></i>${SYM}${ic("note")}${ic("wb")}${ic("folder")}</div>
 <div class="plp-turn"><div class="plp-rd l">${ic("back")}</div><h6 data-x="turn"></h6><p class="w"><i class="d"></i><span></span></p><strong></strong><p class="y"></p><div class="bs"><span class="bt"></span><span class="bt"></span></div><hr></div>
 <div class="plp-time">9:41</div><div class="plp-isle"></div>
 <svg class="plp-bar" viewBox="0 0 85 15.7"><path d="M1 10.4h1.2a1 1 0 0 1 1 1v2.6a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1v-2.6a1 1 0 0 1 1-1zM6.45 8.1h1.2a1 1 0 0 1 1 1v4.9a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1v-4.9a1 1 0 0 1 1-1zM11.9 5.4h1.2a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1v-7.6a1 1 0 0 1 1-1zM17.35 2.4h1.2a1 1 0 0 1 1 1v10.6a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1v-10.6a1 1 0 0 1 1-1zM38.1 14.8l-3.2-3.2a4.5 4.5 0 0 1 6.4 0zM83.2 5.7v4.2c.9-.35 1.5-1.2 1.5-2.1s-.6-1.75-1.5-2.1z"/><g fill="none" stroke="currentColor" stroke-linecap="butt"><path d="M29.7 6.3a11.9 11.9 0 0 1 16.8 0M32.6 9.25a7.8 7.8 0 0 1 11 0" stroke-width="2.4"/><rect x="56.4" y="1.3" width="25.4" height="13" rx="4.1" stroke-width="1.1" opacity=".4"/></g><rect x="58.4" y="3.3" width="21.4" height="9" rx="2.4"/></svg>
-<div class="plp-tap"></div>`);
+<div class="plp-tap"></div><div class="plh-warm"><b></b><p></p><i></i></div>`);
 const sndB=el("plh-snd",'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2l4.3 3.6V5.9L7.2 9.5z"/><path class="w" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="x" d="M15.5 9.8l4.4 4.4M19.9 9.8l-4.4 4.4"/></svg>',"button");sndB.type="button";
-for(const e of[heroL,win,inn,phone,shade,shell,sea])e.setAttribute("aria-hidden","true");
+for(const e of[heroL,win,inn,phone,shade,shade2,shell,sea])e.setAttribute("aria-hidden","true");
 /* the headline and the buttons stay in the page; the rest is laid out as if it lay beside them (display:contents), with the same state on its own top element */
 const set=el("plh-set"),stage=el("plh plh-stage"),flag=(k,v)=>{for(const e of[root,stage])e.classList.toggle(k,v)};
-stage.append(shade,fade,shell,win,inn,phone,heroL,capM,capP,sea);
+stage.append(shade,shade2,fade,shell,win,inn,phone,cover,heroL,capM,capP,sea);
 set.attachShadow({mode:"closed"}).append(Object.assign(document.createElement("style"),{textContent:CSS}),stage);
 const carryGot=()=>{if("got" in root.dataset)stage.dataset.got=root.dataset.got;else delete stage.dataset.got};carryGot();
 new MutationObserver(carryGot).observe(root,{attributes:true,attributeFilter:["data-got"]});
 root.replaceChildren(stick);stick.append(set,head,sndB);
 const $=(s,e=stage)=>e.querySelector(s),$$=(s,e=stage)=>[...e.querySelectorAll(s)];
 for(const[s,f]of[[".plw-logo","logo-black.svg"],[".plh-sym","symbol-black.svg"]])$$(s).forEach(e=>e.style.setProperty("--src",`url("${file("../assets/"+f)}")`));
-const ideaEl=$(".plh-idea"),ideaIn=ideaEl.firstChild,tks=$$(".plh-tk"),rows=$$(".plh-row"),rowsL=$(".plh-rows"),card=$(".plh-card"),cmp=$(".plh-cmp"),cmpB=$(".tx",cmp),cmpT=cmpB.firstChild;
-const wTop=$(".plw-top"),wRail=$(".plw-rail"),wSide=$(".plw-side"),wStat=$(".plw-stat"),fold=$(".plh-fold"),askB=$(".plw-ask .bt"),newsL=$(".plw-news"),count=$(".hd i"),pill=$(".plp-pill"),page=$(".plp-turn"),yesB=$(".bs .bt:last-child"),touch=$(".plp-tap");
+const ideaEl=$(".plh-idea"),ideaIn=ideaEl.firstChild,tks=$$(".plh-tk"),rows=$$(".plh-row"),rowsL=$(".plh-rows"),card=$(".plh-card"),tint=card.firstChild,cmp=$(".plh-cmp"),cmpB=$(".tx",cmp),cmpT=cmpB.firstChild;
+const wTop=$(".plw-top"),wRail=$(".plw-rail"),wEnd=$$(".plw-rail .end"),wPane=$(".plw-pane"),wSide=$(".plw-side"),wStat=$(".plw-stat"),fold=$(".plh-fold"),askB=$(".plw-ask .bt"),newsL=$(".plw-news"),count=$(".hd i"),pill=$(".plp-pill"),page=$(".plp-turn"),yesB=$(".bs .bt:last-child"),touch=$(".plp-tap");
+/* every word of the examples once, unseen, in the sizes to come: its fonts are fetched and ready before a scene needs them */
+function warm(){const all=o=>typeof o==="string"?o+" ":Object.values(o).map(all).join(""),t=all([TX.ideas,TX.old]);$$(".plh-warm>*").forEach(e=>{if(e.textContent!==t)e.textContent=t});if(!ask)write(TX.ideas[0].p.find(p=>p.ask))}
 function words(){
   LANG=lang();TX=T[LANG];
   $$("[data-x]").forEach(e=>{e.textContent=TX[e.dataset.x]});$$("[data-r]").forEach(e=>{e.textContent=TX.rail[e.dataset.r]});
@@ -328,6 +344,7 @@ const WIDE={W:1280,H:800,l:69,t:49,r:361,b:27,ax:494,ay:200,R:104.5,rx:140,ry:40
   SLIM={W:560,H:704,l:69,t:49,r:10,b:27,ax:309.5,ay:198,R:93,rx:113,ry:394,rp:57,bead:11.8,in:0,ai:304,rg:396,cl:92,cr:527,cb:656,ch:94},
   PH={W:422,H:894,b:10,R:62,x:201,y:252,r:61.5,rx:36.7,ry:486,rp:64,bead:8.7,rg:331,cl:11.6,cr:390.4,cb:794.6,ch:50.4};
 let WD=WIDE;
+const whole=v=>{const d=devicePixelRatio||1;return Math.round(v*d)/d}; // words are sharp where their layer lies on whole dots of the display, so that is where everything comes to rest
 // the height that stays free even while a phone's browser shows its bars: when they slide away nothing here changes size
 const SVH=window.CSS.supports("height","1svh"),span=()=>Math.max(520,Math.min(SVH?fade.offsetTop+64:innerHeight,stick.clientHeight));
 function layout(){
@@ -346,19 +363,22 @@ function layout(){
   const capTop=NAV+clamp(vh*.05,26,44);capM.style.top=capP.style.top=capTop+"px";
   const top0=capTop+Math.max(capM.offsetHeight,capP.offsetHeight)+clamp(vh*.03,12,30),room=vh-top0-clamp(vh*.036,12,40),D=WD;
   const s1=G.s1=Math.min(1.12,(vw-(narrow?20:64))/D.W,room/D.H),W=D.W*s1,H=D.H*s1;
-  G.w1={x:(vw-W)/2,y:top0+Math.max(0,room-H)*(narrow?.3:.4)};
-  win.style.width=inn.style.width=W+"px";win.style.height=inn.style.height=H+"px";win.style.setProperty("--u",s1+"px");
-  wSide.style.display=D===SLIM?"none":"";wStat.style.width=W+"px";wStat.style.top=(D.H-D.b)*s1+"px";
+  G.w1={x:whole((vw-W)/2),y:whole(top0+Math.max(0,room-H)*(narrow?.3:.4))};
+  win.style.width=inn.style.width=W+"px";win.style.height=inn.style.height=H+"px";win.style.setProperty("--u",s1.toFixed(4)+"px");
+  wSide.style.display=wPane.style.display=D===SLIM?"none":"";wStat.style.width=W+"px";wStat.style.top=(D.H-D.b)*s1+"px";
   const find=$(".plw-find");find.style.width=find.style.marginLeft="";if(D===SLIM){find.style.width=268*s1+"px";find.style.marginLeft=-58*s1+"px"}
   inn.style.setProperty("--cin",D.in*s1+"px");inn.style.setProperty("--cai",D.ai*s1+"px");$$(".in",inn).forEach(e=>{e.style.display=D.in?"":"none"});
   // at the start the window is so near that its paper fills the view; its top is held higher still, since the drop sits low on the first screen
   const m=40,dx=G.drop.x;G.k0=Math.max(1,(dx+m)/((D.ax-D.l)*s1),(vw-dx+m)/((D.W-D.r-D.ax)*s1),(vh-dy+m)/((D.H-D.b-D.ay)*s1));
   G.ex0=Math.max(0,D.t*s1+(dy-D.ay*s1*G.k0+m)/G.k0);
-  const sp=G.sp=Math.min(1,room/PH.H,(vw-36)/PH.W);phone.style.setProperty("--u",sp+"px");
-  G.p2={x:(vw-PH.W*sp)/2,y:top0+Math.max(0,room-PH.H*sp)*.4};
+  const sp=G.sp=Math.min(1,room/PH.H,(vw-36)/PH.W);phone.style.setProperty("--u",sp.toFixed(4)+"px");
+  const pb=PH.b*sp;G.p2={x:whole((vw-PH.W*sp)/2+pb)-pb,y:whole(top0+Math.max(0,room-PH.H*sp)*.4+pb)-pb};
+  const off=v=>whole(v)-v,row=D=>[0,1,2].map(n=>({x:off(D.rx),y:off(D.ry+D.rp*n)})),X=G.p2.x-G.w1.x+pb,Y=G.p2.y-G.w1.y+pb;
+  G.off={sx:off((D.W-D.r+9)*s1),sy:off(D.t*s1),cl:off(D.cl*s1),ct:off((D.cb-D.ch)*s1),pl:off(X+PH.cl*sp),pt:off(Y+(PH.cb-PH.ch)*sp),
+    w:row({rx:D.rx*s1,ry:D.ry*s1,rp:D.rp*s1}),p:row({rx:X+PH.rx*sp,ry:Y+PH.ry*sp,rp:PH.rp*sp})};
   paintShade();sizeGL();
 }
-/* the shadow is one picture of the phone's, cut in quarters that move apart for the window: a live blur this wide is slow to repaint at every new size, and shows its seams */
+/* the shadows are one picture, the phone's, cut in quarters that lie apart for the window: a live blur this wide is slow to paint. As one body becomes the other, the two are stretched along and fade into each other */
 const SHADE={x:84,t:30,b:142};
 function paintShade(){
   const s=G.sp,k=.5,c=document.createElement("canvas"),g=c.getContext("2d"),{x,t,b}=SHADE,w=c.width=Math.round((PH.W+2*x)*s*k),h=c.height=Math.round((PH.H+t+b)*s*k),i=(w>>1)-1,j=(h>>1)-1,far=4*w;
@@ -366,7 +386,8 @@ function paintShade(){
     g.shadowColor=`rgba(0,0,0,${a})`;g.shadowBlur=blur*s*k;g.shadowOffsetX=far;g.shadowOffsetY=y*s*k;
     g.beginPath();g.roundRect((x+less)*s*k-far,(t+less)*s*k,(PH.W-2*less)*s*k,(PH.H-2*less)*s*k,(PH.R+PH.b-less)*s*k);g.fill();
   }
-  shade.style.borderImage=`url(${c.toDataURL()}) ${j} ${i} / ${j/k}px ${i/k}px`;
+  const url=`url(${c.toDataURL()})`,size=(e,W,H)=>{e.style.width=W+2*x*s+"px";e.style.height=H+(t+b)*s+"px"};
+  shade.style.borderImage=`${url} ${j} ${i} / ${j/k}px ${i/k}px`;size(shade,WD.W*G.s1,WD.H*G.s1);shade2.style.backgroundImage=url;size(shade2,PH.W*s,PH.H*s);
 }
 function measure(){rootTop=root.getBoundingClientRect().top+scrollY}
 const seats=()=>G.hs[tasks.length]||G.hs[3];
@@ -385,14 +406,14 @@ function pose(){
   const ml=smoother(seg(q2,0,.62)),mr=smoother(seg(q2,.05,.68)),mh=smoother(seg(q2,.12,.76)),m=Cm.m=(ml+mr)/2,b=Sh.b=PH.b*sp*smoother(seg(q2,.28,.78));
   const xl=lerp(w.x,G.p2.x,ml),xr=lerp(w.x+W,G.p2.x+PH.W*sp,mr),yt=lerp(w.y,G.p2.y,mh),yb=lerp(w.y+H,G.p2.y+PH.H*sp,mh);
   Sh.r=lerp(13*s,(PH.R+PH.b)*sp,smoother(seg(q2,.06,.74)));Sh.m=m;
-  if(q2<=0)Object.assign(Sh,{x:Wt.x,y:Wt.y-ex*k,w:W,h:H+ex,k});else Object.assign(Sh,{x:xl,y:yt,w:xr-xl,h:yb-yt,k:1});
+  if(q2<=0)Object.assign(Sh,{x:Wt.x,y:Wt.y-ex*k,w:W,h:H,k,v:1+ex/H});else Object.assign(Sh,{x:xl,y:yt,w:xr-xl,h:yb-yt,k:1,v:1});
   // the paper, in the window's own space: its margins are where the side bar, the top bar and the right side live, and they shut
   const cl=smoother(seg(q2,0,.46)),cr=smoother(seg(q2,.02,.48)),ct=smoother(seg(q2,.02,.6)),l=xl-w.x+b,t=yt-w.y+b,r=xr-w.x-b,o=yb-w.y-b;
-  Cd.l=l+D.l*s*(1-cl);Cd.r=r-D.r*s*(1-cr);Cd.t=t+D.t*s*(1-ct)-ex;Cd.b=o-D.b*s*(1-ct);Cd.R=lerp(12*s,Math.max(0,Sh.r-b),ct);
+  Cd.l=l+D.l*s*(1-cl);Cd.r=r-D.r*s*(1-cr);Cd.t=t+D.t*s*(1-ct);Cd.b=o-D.b*s*(1-ct);Cd.R=lerp(12*s,Math.max(0,Sh.r-b),ct);
   const c=night?[17.5,36,0]:[255,255,244];grey=lerp(lerp(c[0],c[1],e1),c[2],ct);
   // the message box narrows with the walls and ends where the phone's sits
   const px=G.p2.x-w.x+PH.b*sp,py=G.p2.y-w.y+PH.b*sp;
-  Cm.u=lerp(s,sp,m);Cm.l=lerp(D.cl*s,px+PH.cl*sp,ml);Cm.r=lerp(D.cr*s,px+PH.cr*sp,mr);Cm.b=lerp(D.cb*s,py+PH.cb*sp,mh);Cm.h=lerp(D.ch*s,PH.ch*sp,m);
+  Cm.u=lerp(s,sp,m);Cm.l=lerp(D.cl*s+G.off.cl,px+PH.cl*sp+G.off.pl,ml);Cm.r=lerp(D.cr*s,px+PH.cr*sp,mr);Cm.b=lerp(D.cb*s+G.off.ct,py+PH.cb*sp+G.off.pt,mh);Cm.h=lerp(D.ch*s,PH.ch*sp,m);
 }
 function mainSeat(){
   const a=wpt(WD.ax,WD.ay),ra=Math.exp(lerp(Math.log(G.R0),Math.log(WD.R*G.s1*Wt.k),e1));if(de<=0)return{x:a.x,y:a.y,r:ra};
@@ -435,7 +456,7 @@ function sfx(name,i=0){
 
 /* ---------- the water: the app's own (water.js). Lengths in there are units of which the big drop's radius is 62 ---------- */
 const water=liveWater(),M=water.M,held={x:0,y:0},heard=new WeakSet();
-let paint=null,see=null,chime=0,strays=[];
+let paint=null,see=null,seen=null,chime=0,strays=[];
 /* The canvas begins under the page's bar: with an opaque bar over its top, Chrome cuts as much off its bottom (seen in 159). So the water's own y is NAV less than the stage's.
    The page scrolls under the drop: it is carried along, and a little of the way is left for the water to catch up by itself */
 function carry(){
@@ -477,9 +498,11 @@ function flat(){
     }
   };
 }
+const moved=()=>{if(see)see.forEach(s=>s.moved())};
 function draw(){
-  const calm=q1<=0||q1>=1&&q2<=0||q2>=1; // what is behind bends only while it stands still
-  paint(water,{unit,dpr:DPR,dark:night,paper:grey,see:calm?see:null});
+  const calm=q1<=0||q1>=1&&q2<=0||q2>=1,on=see&&see[q1>0?1:0]; // what is behind bends only while it stands still
+  if(on!==seen){seen=on;if(on)on.moved()}
+  paint(water,{unit,dpr:DPR,dark:night,paper:grey,see:calm?on:null});
 }
 
 /* ---------- the story: a line arrives, falls in, is thought over and shared out; tasks come home one by one, and one of them asks ---------- */
@@ -557,9 +580,12 @@ function tap(e){ // a fingertip, so it is clear that someone presses
   const a=e.getBoundingClientRect(),b=phone.getBoundingClientRect();touch.style.left=a.left+a.width*.62-b.left+"px";touch.style.top=a.top+a.height*.56-b.top+"px";
   touch.classList.remove("go");void touch.offsetWidth;touch.classList.add("go");at(210,()=>e.classList.add("hit"));at(520,()=>e.classList.remove("hit"));
 }
+function write(t){ // a question, on the Mac's card and on the phone's page
+  const a=t.ask;$(".plw-ask p span").textContent=t.n;$(".plw-ask p em").textContent=t.in||"";$(".plw-ask strong").textContent=a.q;fill($(".plw-ask .d"),t.ai);askB.classList.remove("hit");
+  $(".w span",page).textContent=t.n;$("strong",page).textContent=a.q;$(".y",page).textContent=a.d;fill($(".d",page),t.ai);const b=$$(".bt",page);b[0].textContent=a.no;b[1].textContent=a.yes;
+}
 function paintAsk(){
-  if(ask){const a=ask.ask;$(".plw-ask p span").textContent=ask.n;$(".plw-ask p em").textContent=ask.in;$(".plw-ask strong").textContent=a.q;fill($(".plw-ask .d"),ask.ai);askB.classList.remove("hit");
-    $(".w span",page).textContent=ask.n;$("strong",page).textContent=a.q;$(".y",page).textContent=a.d;fill($(".d",page),ask.ai);const b=$$(".bt",page);b[0].textContent=a.no;b[1].textContent=a.yes}
+  if(ask)write(ask);
   flag("turn",!!ask);fold.classList.toggle("on",!!ask);tally();
 }
 function tally(){count.textContent=news.length+(ask?1:0)}
@@ -581,7 +607,7 @@ function follow(){
   if(got==="wait"){clear();cmpT.textContent=TX.ph;water.unhear();water.mood("work");at(600,cycle)}else water.mood("idle");
 }
 function restart(){ // the language changed: begin again in it
-  clear();news.forEach(e=>e.remove());news=[];words();layout();tell(TX.old,TX.old.when);water.unhear();water.mood("idle");
+  clear();news.forEach(e=>e.remove());news=[];words();warm();layout();tell(TX.old,TX.old.when);water.unhear();water.mood("idle");
   if(!started){started=true;rise=null;flag("pre",false)}
   then(700,700,cycle);
 }
@@ -590,30 +616,36 @@ function restart(){ // the language changed: begin again in it
 const memo=new Map(),px=v=>v.toFixed(2)+"px";
 function css(e,k,v){let m=memo.get(e);if(!m)memo.set(e,m={});if(m[k]!==v){m[k]=v;if(k[0]==="-")e.style.setProperty(k,v);else e.style[k]=v}}
 function applyDOM(){
-  const s=G.s1,D=WD,b=Sh.b,w=G.w1,m=Sh.m,place=`translate3d(${px(Wt.x)},${px(Wt.y)},0) scale(${Wt.k.toFixed(4)})`;
-  css(shell,"display",q1>0?"":"none");css(shell,"transform",`translate3d(${px(Sh.x)},${px(Sh.y)},0) scale(${Sh.k.toFixed(4)})`);css(shell,"width",px(Sh.w));css(shell,"height",px(Sh.h));css(shell,"borderRadius",px(Sh.r));css(shell,"background",b>0?"var(--i-body)":"var(--w-frame)");
+  const s=G.s1,D=WD,b=Sh.b,w=G.w1,m=Sh.m,sp=G.sp;
+  // while the first screen covers them, the devices lie at their own size (see .plh-cover); on the way to the Mac nothing is laid out or drawn anew, only moved, stretched and faded
+  const hid=q1<=0,{x,y,k,ex}=hid?{x:w.x,y:w.y,k:1,ex:0}:Wt,place=`translate3d(${px(x)},${px(y)},0) scale(${k.toFixed(4)})`;
+  const lie=(e,x,y,k,v)=>css(e,"transform",`translate3d(${px(x)},${px(y)},0) scale(${k.toFixed(4)},${(k*v).toFixed(4)})`);
+  css(cover,"visibility",hid?"visible":"hidden");
+  const S=hid?{...Sh,x,y,k,v:1}:Sh;
+  lie(shell,S.x,S.y,S.k,S.v);css(shell,"width",px(S.w));css(shell,"height",px(S.h));css(shell,"borderRadius",px(S.r));css(shell,"background",b>0?"var(--i-body)":"var(--w-frame)");
   css(shell,"boxShadow",`0 0 0 ${b>0?"1px rgba(128,128,132,.5)":night?".5px rgba(255,255,255,.2)":".5px rgba(0,0,0,.2)"},inset 0 0 0 1px rgba(255,255,255,${(.14*m).toFixed(3)})`);
-  const sx=SHADE.x*G.sp,st=SHADE.t*G.sp;css(shade,"display",q1>0?"":"none");css(shade,"transform",`translate3d(${px(Sh.x-sx*Sh.k)},${px(Sh.y-st*Sh.k)},0) scale(${Sh.k.toFixed(4)})`);css(shade,"width",px(Sh.w+2*sx));css(shade,"height",px(Sh.h+st+SHADE.b*G.sp));css(shade,"opacity",lerp(.66,1,m).toFixed(3));
-  css(scr,"left",px(b));css(scr,"top",px(b));css(scr,"width",px(Sh.w-2*b));css(scr,"height",px(Sh.h-2*b));css(scr,"borderRadius",px(Math.max(0,Sh.r-b)));
+  for(const[e,W,H,o]of[[shade,D.W*s,D.H*s,.66*(1-m)],[shade2,PH.W*sp,PH.H*sp,hid?1:m]]){const kx=S.k*S.w/W,ky=S.k*S.v*S.h/H;lie(e,S.x-SHADE.x*sp*kx,S.y-SHADE.t*sp*ky,kx,ky/kx);css(e,"opacity",o.toFixed(3))}
+  css(scr,"left",px(b));css(scr,"top",px(b));css(scr,"width",px(S.w-2*b));css(scr,"height",px(S.h-2*b));css(scr,"borderRadius",px(Math.max(0,S.r-b)));
   // the window's own parts sit at the edges of the paper and slide out under the closing walls
-  const on=q1>0&&q2<.62;css(win,"display",on?"":"none");
-  if(on){
-    css(win,"transform",place);css(win,"clipPath",q2>0?`inset(${px(Sh.y+b-w.y)} ${px(w.x+D.W*s-Sh.x-Sh.w+b)} ${px(w.y+D.H*s-Sh.y-Sh.h+b)} ${px(Sh.x+b-w.x)} round ${px(Math.max(0,Sh.r-b))})`:"none");
-    css(wTop,"transform",`translate3d(0,${px(Cd.t-D.t*s)},0)`);css(wTop,"opacity",(1-seg(q2,.02,.24)).toFixed(3));css(wTop,"left",px(q2>0?Sh.x-w.x:0));css(wTop,"right",px(q2>0?w.x+D.W*s-Sh.x-Sh.w:0));
-    css(wRail,"transform",`translate3d(${px(Cd.l-D.l*s)},${px(-Wt.ex)},0)`);css(wRail,"opacity",(1-seg(q2,.06,.34)).toFixed(3));css(wRail,"bottom",px(-Wt.ex));
-    css(wSide,"transform",`translate3d(${px(Cd.r+9*s)},${px(Cd.t)},0)`);css(wSide,"height",px(Cd.b-Cd.t));css(wSide,"opacity",(1-seg(q2,.02,.3)).toFixed(3));css(wStat,"opacity",(1-seg(q2,0,.16)).toFixed(3));
-  }
-  const live=q1>0;css(inn,"display",live?"":"none");
-  if(live){
-    css(inn,"transform",place);css(inn,"--u",Cm.u.toFixed(4)+"px");css(inn,"--m",Cm.m.toFixed(4));css(inn,"--crg",lerp(D.rg*s,PH.rg*G.sp,Cm.m).toFixed(2));
-    css(card,"transform",`translate3d(${px(Cd.l)},${px(Cd.t)},0)`);css(card,"width",px(Cd.r-Cd.l));css(card,"height",px(Cd.b-Cd.t));css(card,"borderRadius",px(Cd.R));css(card,"boxShadow",q2<1?`0 0 0 .5px rgba(${night?"255,255,255":"0,0,0"},${(.07*(1-seg(q2,.3,.8))).toFixed(3)})`:"none");
-    css(cmp,"left",px(Cm.l));css(cmp,"width",px(Cm.r-Cm.l));css(cmp,"top",px(Cm.b-Cm.h));css(cmp,"height",px(Cm.h));css(cmp,"borderRadius",px(lerp(21*s,25.2*G.sp,Cm.m)));css(cmp,"opacity",seg(q1,.5,.86).toFixed(3));
-    css(rowsL,"opacity",seg(q1,.55,.9).toFixed(3));for(const t of tasks)css(t.el,"transform",`translate3d(${px((t.x-Wt.x)/Wt.k)},${px((t.y-Wt.y)/Wt.k)},0)`);
-  }
-  css(card,"background",`rgb(${[0,0,0].map(()=>Math.round(grey)).join()})`);
-  const pOn=q2>.5;css(phone,"display",pOn?"":"none");if(pOn){css(phone,"transform",`translate3d(${px(G.p2.x+PH.b*G.sp)},${px(G.p2.y+PH.b*G.sp)},0)`);css(phone,"opacity",seg(q2,.58,.86).toFixed(3))}
-  const ho=1-seg(q1,0,.24);css(head,"opacity",ho.toFixed(3));css(head,"transform",`translate3d(0,${(-seg(q1,0,.3)*46).toFixed(1)}px,0)`);css(head,"visibility",ho<=0?"hidden":"visible");
-  css(heroL,"opacity",((1-seg(q1,.02,.3))*sstep(introA)).toFixed(3));css(heroL,"display",q1<.3?"":"none");
+  css(win,"transform",place);
+  if(q2<.62){
+    const t=Cd.t-ex,h=Cd.b-Cd.t,so=(1-seg(q2,.02,.3)).toFixed(3);
+    css(win,"clipPath",q2>0?`inset(${px(Sh.y+b-w.y)} ${px(w.x+D.W*s-Sh.x-Sh.w+b)} ${px(w.y+D.H*s-Sh.y-Sh.h+b)} ${px(Sh.x+b-w.x)} round ${px(Math.max(0,Sh.r-b))})`:"none");
+    css(wTop,"transform",`translate3d(0,${px(t-D.t*s)},0)`);css(wTop,"opacity",(1-seg(q2,.02,.24)).toFixed(3));css(wTop,"left",px(q2>0?Sh.x-w.x:0));css(wTop,"right",px(q2>0?w.x+D.W*s-Sh.x-Sh.w:0));
+    css(wRail,"transform",`translate3d(${px(Cd.l-D.l*s)},${px(-ex)},0)`);css(wRail,"opacity",(1-seg(q2,.06,.34)).toFixed(3));for(const e of wEnd)css(e,"transform",`translate3d(0,${px(ex)},0)`);
+    const sx=Cd.r+9*s+G.off.sx,sy=t+G.off.sy;lie(wPane,sx,sy,1,1+ex/h);css(wPane,"height",px(h));css(wPane,"opacity",so);css(wSide,"transform",`translate3d(${px(sx)},${px(sy)},0)`);css(wSide,"height",px(h));css(wSide,"opacity",so);css(wStat,"opacity",(1-seg(q2,0,.16)).toFixed(3));
+  }else for(const e of[wTop,wRail,wPane,wSide,wStat])css(e,"opacity","0.000");
+  const mc=Cm.m,tm=mc<.5?0:1,tu=tm?sp:s,kt=(14+2*mc)*Cm.u/((14+2*tm)*tu); // words keep one size on either half of the way and are stretched to fit (see css)
+  css(inn,"transform",place);css(inn,"--u",Cm.u.toFixed(4)+"px");css(inn,"--m",mc.toFixed(4));css(inn,"--crg",lerp(D.rg*s,PH.rg*sp,mc).toFixed(2));
+  css(inn,"--tu",tu.toFixed(4)+"px");css(inn,"--tm",String(tm));css(inn,"--su",s.toFixed(4)+"px");css(inn,"--xu",(mc<.35?s:sp).toFixed(4)+"px");css(inn,"--xm",mc<.35?"0":"1");css(inn,"--kt",kt.toFixed(4));css(inn,"--kp",(Cm.u/tu/kt).toFixed(4));css(inn,"--py",px((17.6+4.4*mc)*Cm.u/kt-(17.6+4.4*tm)*tu));
+  const ch=Cd.b-Cd.t,paper=Math.round(q2>0?grey:night?36:255);
+  lie(card,Cd.l,Cd.t-ex,1,1+ex/ch);css(card,"width",px(Cd.r-Cd.l));css(card,"height",px(ch));css(card,"borderRadius",px(Cd.R));css(card,"boxShadow",q2<1?`0 0 0 .5px rgba(${night?"255,255,255":"0,0,0"},${(.07*(1-seg(q2,.3,.8))).toFixed(3)})`:"none");
+  css(card,"background",`rgb(${paper},${paper},${paper})`);css(tint,"opacity",hid?"0":(1-e1).toFixed(4)); // at first the paper has the page's own colour
+  css(cmp,"left",px(Cm.l));css(cmp,"width",px(Cm.r-Cm.l));css(cmp,"top",px(Cm.b-Cm.h));css(cmp,"height",px(Cm.h));css(cmp,"borderRadius",px(lerp(21*s,25.2*sp,Cm.m)));css(cmp,"opacity",hid?"1":seg(q1,.5,.86).toFixed(3));
+  css(rowsL,"opacity",hid?"1":seg(q1,.55,.9).toFixed(3));for(const t of tasks){const n=clamp(Math.floor(t.s),0,1),f=clamp(t.s-n,0,1),of=a=>lerp(lerp(G.off.w[n][a],G.off.w[n+1][a],f),lerp(G.off.p[n][a],G.off.p[n+1][a],f),m);css(t.el,"transform",`translate3d(${px((t.x-Wt.x)/Wt.k+of("x"))},${px((t.y-Wt.y)/Wt.k+of("y"))},0)`)}
+  css(phone,"transform",`translate3d(${px(G.p2.x+PH.b*sp)},${px(G.p2.y+PH.b*sp)},0)`);css(phone,"opacity",hid?"1":seg(q2,.58,.86).toFixed(3));
+  const ho=1-seg(q1,0,.24);css(head,"opacity",ho.toFixed(3));css(head,"transform",`translate3d(0,${(-seg(q1,0,.3)*46).toFixed(1)}px,0)`);if(head.inert!==(ho<=0))head.inert=ho<=0;
+  css(heroL,"opacity",((1-seg(q1,.02,.3))*sstep(introA)).toFixed(3));
   // the words come up out of the drop's swelling: same moment, the buttons a breath behind
   const hc=head.children;for(let i=0;i<hc.length;i++){const v=rise?(i?rise.b:rise.a):1;
     css(hc[i],"opacity",rise?sstep(seg(v,.05,.82)).toFixed(3):"");css(hc[i],"transform",rise?`translate3d(0,${((1-v)*(i?24:34)).toFixed(2)}px,0) scale(${(.95+.05*v).toFixed(4)})`:"")}
@@ -623,9 +655,9 @@ function applyDOM(){
 }
 
 /* ---------- one frame ---------- */
-let last=0,fr=0,vis=true,slow=0,manual=!!window.__plhManual;
+let last=0,late=-1e9,fr=0,vis=true,slow=0,manual=!!window.__plhManual;
 function frame(ts){
-  requestAnimationFrame(frame);if(manual||!vis||document.hidden){last=ts;return}
+  requestAnimationFrame(frame);if(last&&ts-last>90)late=ts;if(manual||!vis||document.hidden){last=ts;return}
   const real=Math.min(.05,(ts-last)/1000||0);last=ts;advance(real);
 }
 function due(){
@@ -650,7 +682,7 @@ function advance(real,show=true){
 
 /* ---------- start ---------- */
 const scheme=matchMedia("(prefers-color-scheme: dark)");
-function theme(){const t=document.documentElement.dataset.theme;night=t?t==="dark":scheme.matches;flag("night",night);if(see)see.moved()}
+function theme(){const t=document.documentElement.dataset.theme;night=t?t==="dark":scheme.matches;flag("night",night);moved()}
 /* fewer moving things: the same three places as still pictures. Scrolling changes one for the next in a single cut */
 let spot=-1;
 const near=()=>{const p=clamp((scrollY-rootTop)/Math.max(1,root.offsetHeight-stick.offsetHeight),0,1);return p<.25?0:p<.75?.5:1};
@@ -659,10 +691,10 @@ function renderStill(){
   flag("moved",P>0);flag("busy",tasks.length>0);news.forEach(e=>e.remove());news=[];tell(TX.old,TX.old.when);
   const s=mainSeat(),u=unit=s.r/62;water.still(s.x/u,(s.y-NAV)/u,62);
   tasks.forEach((t,i)=>{const q=rowSeat(i);t.x=q.x;t.y=q.y;water.V.bead=q.r/u;water.plant({id:i,x:q.x/u,y:(q.y-NAV)/u,b:null});tks[i].classList.add("on");t.el.classList.add("on");$("u",t.el).style.setProperty("--f",[62,38,84][i]+"%")});
-  water.fix();applyDOM();if(see)see.moved();draw();
+  water.fix();applyDOM();moved();draw();
 }
 function begin(){
-  theme();openGL();see=seeThrough(sea,[heroL,win,inn,phone]);
+  theme();openGL();see=[seeThrough(sea,[heroL]),seeThrough(sea,[win,inn,phone])];
   const change=new MutationObserver(m=>{theme();if(REDUCE)renderStill();else if(lang()!==LANG)restart()});change.observe(document.documentElement,{attributes:true,attributeFilter:["lang","data-theme"]});
   if(REDUCE){flag("still",true);renderStill();addEventListener("resize",renderStill);addEventListener("scroll",()=>{if(near()!==spot)renderStill()},{passive:true});scheme.addEventListener("change",()=>{theme();renderStill()});change.observe(root,{attributes:true,attributeFilter:["data-got"]});document.fonts.ready.then(renderStill);return}
   scheme.addEventListener("change",theme);words();layout();if(scrollY-rootTop>vh*.5)turn(2,true);pose();tell(TX.old,TX.old.when);
@@ -678,7 +710,7 @@ function begin(){
   sndB.addEventListener("click",()=>{const on=sndLive();sndWant=!on;try{localStorage.setItem("plop.hero.sound",sndWant?"1":"0")}catch(_){}
     if(sndWant){sndOpen();lastAct=clock;setTimeout(()=>sfx("poke"),abank?0:400)}else if(actx)actx.suspend();sndLabel()});
   new IntersectionObserver(e=>{vis=e[e.length-1].isIntersecting}).observe(root);
-  document.fonts.ready.then(()=>{layout();if(see)see.moved()});
+  document.fonts.ready.then(()=>{layout();moved();warm()});
   requestAnimationFrame(frame);
 }
 /* ---------- one screen at a time ----------
@@ -699,19 +731,21 @@ function steps(){
   for(const n of["wheel","touchmove","touchend"])addEventListener(n,()=>{used=performance.now()},{passive:true});
 
   /* wheel and trackpad: what one go is has to be read from the stream, since a trackpad rolls on for a second or two after the fingers have left */
-  const W={last:-1e9,dir:0,sum:0,at:-1e9,done:false,free:false,low:0,log:[]};
+  const W={last:-1e9,dir:0,sum:0,at:-1e9,done:false,free:false,low:0,odd:-1e9,lump:-1e9,log:[]};
   const speed=(t,a,b)=>{let s=0;for(const l of W.log)if(l.t>t-b&&l.t<=t-a)s+=l.d;return s/(b-a)};
   const again=t=>{ // a second push while the first still rolls: it speeds up again, or simply does not fade
     const w=t-W.at;if(w<300)return false;
-    const v=speed(t,0,70);if(v>W.low*1.7+.25)return true;W.low=Math.min(W.low,v);
-    const n=speed(t,0,200);return w>1100&&n>.4&&n>.8*speed(t,200,600);
+    if(t-W.odd>70){const v=speed(t,0,70);if(v>W.low*1.7+.25)return true;W.low=Math.min(W.low,v)} // just after a gap its speed cannot be told
+    const n=speed(t,0,200);return w>1100&&t-W.lump>600&&n>.4&&n>.8*speed(t,200,600);
   };
   const mark=t=>{W.at=t;W.low=1e9};
   const wheel=e=>{
     if(e.ctrlKey||zoomed())return;const y=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),d=Math.abs(y);if(!y||Math.abs(e.deltaX)>d)return;
     const t=e.timeStamp,dir=y>0?1:-1,stay=()=>{if(e.cancelable)e.preventDefault()};
-    const pause=t-W.last>160;if(!pause&&dir!==W.dir&&d<4){if(!W.free)stay();return} // fingers that lift may twitch back
-    const fresh=pause||dir!==W.dir;W.last=t;W.dir=dir;if(fresh)W.log=[];W.log.push({t,d});while(W.log[0].t<t-600)W.log.shift();
+    const now=performance.now(),busy=now-last>90||now-late<120,gap=t-W.last,pause=gap>160&&!(busy&&gap<1000); // a computer that is busy hands over a roll in lumps: a gap of its making is no new push
+    if(!pause&&dir!==W.dir&&d<4){if(!W.free)stay();return} // fingers that lift may twitch back
+    const fresh=pause||dir!==W.dir;W.last=t;W.dir=dir;if(fresh)W.log=[];else if(gap>45){W.odd=t;if(d>1.8*W.log[W.log.length-1].d)W.lump=t}else if(gap<4&&t-W.odd<20)W.lump=t;
+    W.log.push({t,d});while(W.log[0].t<t-600)W.log.shift();
     if(!top()){W.free=true;mark(t);return}
     if(fresh||(W.done||W.free)&&again(t)){W.sum=0;W.done=false;W.free=t-scrolled<200;if(W.free)mark(t)} // what has just scrolled the page to its top is spent there
     if(W.free)return;
