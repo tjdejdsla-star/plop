@@ -56,7 +56,7 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
     im.alt=what||'사진'; im.decoding='async'; im.loading='lazy';
     open.setAttribute('aria-label',im.alt+' 크게 보기');
     open.onclick=function(e){ e.stopPropagation(); viewOpen({kind:'image',title:opt.title||what||'사진',name:m.save||nm||'사진.jpg',src:src}) };
-    im.onload=function(){ var r=im.naturalWidth/im.naturalHeight; open.classList.toggle('whole',r<.6||r>2.4) };
+    if(m.ratio) w.dataset.ratio=m.ratio;
     retry.onclick=function(e){ e.stopPropagation(); retry.hidden=true;open.hidden=false;im.src=src };
     im.onerror=function(){
       if(im.getAttribute('src')!==src){im.src=src;return}
@@ -141,7 +141,10 @@ function groupPhotos(box){
   var run=[];
   function commit(){
     if(run.length>1){
-      var grid=h('div','md-photos');
+      // 나란히 놓인 칸은 사진들의 가운데 비율로 맞추고 채운다. 많이 잘리는 것(긴 화면 사진)만 통째로
+      var grid=h('div','md-photos'), rs=run.map(el=>+el.dataset.ratio||0).filter(Boolean).sort((a,b)=>a-b);
+      var tile=Math.max(.75,Math.min(1.4,rs[rs.length>>1]||1.22)); grid.style.setProperty('--tile',tile);
+      for(const el of run){ var r=+el.dataset.ratio||tile; el.querySelector('.md-photo').classList.toggle('whole',Math.min(r/tile,tile/r)<.6) }
       box.insertBefore(grid,run[0]); grid.append(...run);
     }
     run=[];

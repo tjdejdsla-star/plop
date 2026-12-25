@@ -9,7 +9,7 @@ use super::text::{ask_text, bubble, plain, process, report};
 use super::{finish, lay, results, who};
 use crate::models;
 use crate::prelude::*;
-use crate::result::dress::dress;
+use crate::result::{dress::dress, pics};
 use crate::rich;
 use std::collections::{HashMap, HashSet};
 
@@ -309,12 +309,23 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
 /// 답 아래에 띄운 파일. 찾아 준 답이면 찾은 것 가운데 그림과 영상, 소리.
 fn media(extra: &Value) -> Vec<Value> {
     if let Some(m) = extra["media"].as_array() {
-        return m.clone();
+        let mut all = m.clone();
+        pics::for_talk(&mut all);
+        return all;
     }
     let found = extra["find"]["items"].as_array().into_iter().flatten();
     let seen = found.filter(|i| ["image", "video", "audio"].contains(&st(&i["kind"])) && st(&i["url"]).starts_with("/found/"));
-    let caption = |i: &Value| [st(&i["name"]), st(&i["where"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
-    seen.take(6).map(|i| json!({"kind": i["kind"], "url": i["url"], "thumb": i["thumb"], "name": i["name"], "caption": head(&caption(i), 60)})).collect()
+    seen.take(6)
+        .map(|i| {
+            let mut one = [json!({"kind": i["kind"], "url": i["url"], "thumb": i["thumb"], "name": i["name"]})];
+            pics::for_talk(&mut one);
+            let [mut one] = one;
+            let what = if one["kind"] == "image" { &one["title"] } else { &i["name"] };
+            let under = [st(what), st(&i["where"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+            one["caption"] = json!(head(&under, 60));
+            one
+        })
+        .collect()
 }
 
 fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {

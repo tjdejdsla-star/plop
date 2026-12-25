@@ -9,7 +9,7 @@
 .md-img .md-retry{min-height:48px;align-self:flex-start;padding:0 16px;border-radius:12px;background:var(--s-fill)}
 .md-img .md-photo img{margin:0;max-height:min(62dvh,560px);border-radius:inherit;object-fit:contain}
 .md-img.sm .md-photo img{max-height:min(48dvh,390px)}
-.md-photos .md-photo,.md-photos .md-photo img{width:100%;aspect-ratio:1.22;object-fit:cover;background:var(--s-fill2)}
+.md-photos .md-photo,.md-photos .md-photo img{width:100%;aspect-ratio:var(--tile,1.22);object-fit:cover;background:var(--s-fill2)}
 .md-photos .md-photo.whole img{object-fit:contain}
 .tk-plop:has(.md-download){width:86%;box-sizing:border-box}
 .md-download{appearance:none;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-fill2);color:var(--s-ink);text-align:left;font:inherit;cursor:pointer}

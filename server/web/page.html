@@ -5621,14 +5621,14 @@ function normMediaUrl(u){ u=String(u||''); return (/^\/[^\/\\]/.test(u)||/^data:
 function normShow(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; var k=String(s.kind||'');
   if(k==='pair') return {kind:'pair',name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)};
   var u=normMediaUrl(s.url); if(!u||!/^(image|audio|video|page|pdf|doc|file)$/.test(k)) return null;
-  return {kind:k,url:u,play_url:normMediaUrl(s.play_url),thumb:normMediaUrl(s.thumb),preview:normMediaUrl(s.preview),name:String(s.name||''),caption:String(s.caption||'').slice(0,80)}
+  return {kind:k,url:u,play_url:normMediaUrl(s.play_url),thumb:normMediaUrl(s.thumb),preview:normMediaUrl(s.preview),name:String(s.name||''),caption:String(s.caption||'').slice(0,80),title:String(s.title||''),save:String(s.save||''),ratio:+s.ratio||0}
 }).filter(function(s){ return s&&(s.kind==='pair'?!!s.after:!!s.url) }).slice(0,8) }
 function normMedia(a,extra){ var list=Array.isArray(a)?a:[];
   if(!list.length&&extra&&extra.find&&Array.isArray(extra.find.items)){
     list=extra.find.items.filter(function(it){ return it&&/^(image|audio|video)$/.test(String(it.kind||''))&&/^\/found\//.test(String(it.url||'')) })
       .map(function(it){ return {kind:it.kind,url:it.url,thumb:it.thumb||'',name:it.name||'',caption:[it.name,it.where].filter(Boolean).join(' · ')} }) }
   return list.map(function(m){ m=m||{}; var k=String(m.kind||''), u=normMediaUrl(m.url); if(!u||!(/^(image|audio|video)$/.test(k)||(/^(page|pdf|doc|file)$/.test(k)&&normThumb(u)))) return null;
-    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),in:m.in}
+    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),title:String(m.title||''),save:String(m.save||''),ratio:+m.ratio||0,in:m.in}
   }).filter(Boolean).slice(0,6) }
 /* plopfix-341: done[].shots [{name,before,after}], 고친 앱의 전후 실제 화면. shots 가 있으면 explain 은 전후를 한 장에 붙인 그림(옛 앱용)이고 설명 그림은 diagram 에 온다 */
 function shotsNorm(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; return {name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)} }).filter(function(s){ return s.after }).slice(0,4) }

@@ -1,7 +1,7 @@
 //! 끝난 일이 보여 줄 것: 결과 파일이 무엇이고 어떤 창으로 여는지(server/readable.py show_for, server.py _result_file).
 use super::text::rx;
 use crate::conf;
-use crate::result::viewable;
+use crate::result::{pics, viewable};
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -102,6 +102,7 @@ pub fn of(j: &Row, rep: &Value) -> Vec<Value> {
     for (n, f) in rep["show_files"].as_array().into_iter().flatten().enumerate() {
         let Some(got) = any_file(st(&f["path"])) else { continue };
         let mut it = item(got.kind, &format!("/done/{id}/show/{n}"), base_name(st(&f["path"])));
+        pics::measure(&mut it, &got.path);
         if truthy(&f["caption"]) {
             it["caption"] = f["caption"].clone();
         }
@@ -109,13 +110,20 @@ pub fn of(j: &Row, rep: &Value) -> Vec<Value> {
         out.push(it);
     }
     let main = j.s("path");
-    let Some(got) = any_file(main).filter(|g| !seen.contains(&g.path)) else { return out };
+    let Some(got) = any_file(main).filter(|g| !seen.contains(&g.path)) else {
+        pics::name(&mut out);
+        return out;
+    };
     match got.kind {
         // 결과물이 글 자체인 일만 글 창으로. 나머지 글은 작업 기록이라 과정에서 연다
         "text" if out.is_empty() && WRITING.is_match(j.s("title")) => out.push(json!({"kind": "doc", "url": format!("/done/{id}/doc")})),
         "text" => {}
-        kind => out.insert(0, item_main(kind, id, base_name(main))),
+        kind => {
+            out.insert(0, item_main(kind, id, base_name(main)));
+            pics::measure(&mut out[0], &got.path);
+        }
     }
+    pics::name(&mut out);
     out
 }
 
@@ -131,6 +139,7 @@ pub fn add(job: i64, rep: &mut Value, path: &str, caption: &str) -> Option<Value
         list.len() - 1
     });
     let mut it = item(got.kind, &format!("/done/{job}/show/{n}"), base_name(path));
+    pics::measure(&mut it, &got.path);
     if !caption.is_empty() {
         it["caption"] = json!(caption);
     }

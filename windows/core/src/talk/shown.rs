@@ -4,7 +4,7 @@ use super::heard::Seen;
 use super::{draw, marks};
 use crate::prelude::*;
 use crate::reading::{net::Web, photos};
-use crate::result::files;
+use crate::result::{files, pics};
 use crate::rich;
 use crate::threads::find;
 use regex::Regex;
@@ -137,6 +137,7 @@ pub(super) fn item(path: &Path, caption: &str) -> Option<Value> {
             item[key] = v;
         }
     }
+    pics::measure(&mut item, path);
     Some(item)
 }
 

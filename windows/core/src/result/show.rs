@@ -3,7 +3,7 @@
 use super::files::{self, Found};
 use super::plain::{has, rx};
 use super::shots::{self, Pair};
-use super::{thumbs, viewable};
+use super::{pics, thumbs, viewable};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -76,6 +76,7 @@ pub fn item(f: &Found, url: &str, caption: &str) -> Value {
     if !caption.is_empty() {
         v["caption"] = json!(caption);
     }
+    pics::measure(&mut v, &f.path);
     v
 }
 
@@ -99,6 +100,7 @@ fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[
         s.show.push(json!({"kind": "image", "url": d, "caption": "한눈에 보기"}));
     }
     s.show.truncate(MAX);
+    pics::name(&mut s.show); // name 은 남겨 둔다: 결과 카드가 파일 목록과 맞춰 볼 때 쓴다
 }
 
 impl Shown {
@@ -137,7 +139,10 @@ mod tests {
         let s = of(3, "화면 만들기", "작업실/drafts/화면.html", &Value::Null, &[]);
         let page = viewable::tag(json!({"kind": "page", "url": "/jobs/3/file"}));
         assert_eq!(s.thumb.as_deref(), page["thumb"].as_str());
-        assert_eq!(s.show, vec![page, json!({"kind": "image", "url": "/done/3/explain", "caption": "한눈에 보기"})]);
+        assert_eq!(
+            s.show,
+            vec![page, json!({"kind": "image", "url": "/done/3/explain", "caption": "한눈에 보기", "save": "한눈에 보기.jpg", "title": "한눈에 보기"})]
+        );
         assert_eq!((s.kind, s.explain.as_deref()), (Some("html"), Some("/done/3/explain")));
         // 글을 쓰는 일이면 글이 결과다
         assert_eq!(of(4, "안내문 쓰기", "작업실/drafts/글.md", &Value::Null, &[]).show, vec![json!({"kind": "doc", "url": "/done/4/doc"})]);
