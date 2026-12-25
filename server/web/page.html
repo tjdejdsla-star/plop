@@ -998,7 +998,7 @@ a.mc-row .chev{flex:none}
 .att-x{position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;background:var(--s-inv);color:var(--s-on-inv);display:grid;place-items:center}
 .att-x::before{content:"";width:8px;height:8px;background:linear-gradient(currentColor,currentColor) center/100% 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 100% no-repeat;transform:rotate(45deg)}
 .att-x::after{content:"";position:absolute;inset:-10px}
-.att-n{flex:0 0 100%;margin:0;font-size:12px;line-height:17px;color:var(--s-mute)}
+.att-stop{margin-left:10px;padding:0;border:0;background:none;font:inherit;color:var(--s-ink)}
 .composer.drop{box-shadow:inset 0 0 0 1.5px var(--s-ink)}
 
 /* ===== 사용량, 한눈에 (16판): 한도 둘, AI마다 한 줄, 아낀 일 한 줄, 7일 ===== */
@@ -3562,7 +3562,7 @@ li.gone{ opacity:.45; }
 
       <div class="composer sq" data-r="26" id="composer">
         <div class="att-row" id="attRow" hidden></div>
-        <button class="att-plus" id="attBtn" type="button" aria-label="사진이나 파일 붙이기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><input type="file" id="attIn" accept="image/*,video/*,audio/*,.pdf,.hwp,.hwpx,.doc,.docx,.pptx,.xlsx,.txt,.md,.csv,.rtf" multiple hidden>
+        <button class="att-plus" id="attBtn" type="button" aria-label="사진이나 파일 붙이기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><input type="file" id="attIn" multiple hidden>
         <textarea id="ta" rows="1" placeholder="메시지 입력" aria-label="부탁 입력"></textarea>
         <button class="send" id="send" aria-label="보내기" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         <canvas id="lift" aria-hidden="true"></canvas><div id="tam" aria-hidden="true"></div>
@@ -6870,16 +6870,14 @@ function logoSpin(){ if(!logoEl||reduce||LG.on) return;
 
 /* att7.js — 사진과 음성 파일 붙이기, the page's own writing box (browsers and the Mac app). 플롭 피드백 1번.
    The iPhone app has its own "+" (photo, camera, voice, file) and tells the page with hubApp.sent; this is for where the page draws the box itself.
-   API (plop 1.6.3+): POST /capture {text, from, mode?, files:[{type, data(base64, no "data:" head), transcript?}]}   6 files, 20MB each, 40MB a request, text may be empty.
-   A photo is redrawn here as a JPEG, longest side 2048 (HEIC too, where the browser can read it). A sound file goes as it is.
-   Nothing is recorded here and nothing is sent anywhere to be written down: the Mac has no tool that listens yet, so the line under a sound says so. */
+   API (plop 1.6.3+): POST /capture {text, from, mode?, files:[{type, name?, data(base64, no "data:" head), transcript?} or {up: the number POST /upload gave}]}   6 files, any type, 2GB each, text may be empty.
+   A photo is redrawn here as a JPEG, longest side 2048 (HEIC too, where the browser can read it). Everything else goes as it is. */
 var drawPickedHome=null;
 var AT=[], attHeld=null, attBusy=0, attSeq=0, attRow=$('#attRow'), attBtn=$('#attBtn'), attIn=$('#attIn');
-var ATT_DOC=/^(pdf|hwp|hwpx|doc|docx|pptx|xlsx|txt|md|csv|rtf)$/i, ATT_MAX=6, ATT_ONE=20*1024*1024, ATT_ALL=28*1024*1024, ATT_SND=/^audio\/(webm|mp4|x-m4a|m4a|aac|mpeg|wav|x-wav|ogg)$/,
-    ATT_VID=/^video\/(mp4|quicktime|x-m4v)$/, ATT_VONE=70*1024*1024,   // 대화에서 재생할 영상 한 개 (server.MAX_VIDEO)
+var ATT_MAX=6, ATT_SND=/^audio\/(webm|mp4|x-m4a|m4a|aac|mpeg|wav|x-wav|ogg)$/, ATT_VID=/^video\/(mp4|quicktime|x-m4v)$/,   // 대화에서 바로 듣고 볼 수 있는 것. 나머지도 모두 받고, 무엇인지는 서버(anyfile)가 살핀다
+    ATT_PART=4*1024*1024, ATT_ONE=2*1024*1024*1024,   // 이보다 크면 이만큼씩 나눠 먼저 올린다 (POST /upload)
     ATT_EXT={mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif'};
 function sendFit(){ send.disabled=composerOffline()||!!attBusy||!(ta.value.trim()||(shell.composer&&AT.length)) }
-function attBytes(){ return AT.reduce(function(a,f){ return a+f.size },0) }
 function attSize(n){ return n>=1048576?(Math.round(n/104857.6)/10)+'MB':Math.max(1,Math.round(n/1024))+'KB' }
 function attRead(blob){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result)) }; r.onerror=rej; r.readAsDataURL(blob) }) }   // as a data: address (no blob: addresses, so it works wherever the page is shown)
 function attB64(u){ var i=u.indexOf(','); return i<0?'':u.slice(i+1) }
@@ -6891,21 +6889,38 @@ function attPhoto(u){ return new Promise(function(res,rej){ var im=new Image();
     try{ thumb=t.toDataURL('image/jpeg',.72) }catch(e){}
     c.toBlob(function(b){ if(b) res({blob:b,thumb:thumb,w:c.width,h:c.height}); else rej() },'image/jpeg',.86) };
   im.onerror=rej; im.src=u }) }
-function attPut(o,q){ if(AT.length>=ATT_MAX) return; if(attBytes()+o.size>(o.kind==='vid'||AT.some(function(f){ return f.kind==='vid' })?ATT_VONE:ATT_ALL)){ toast('한 번에 보내기엔 너무 커요. 나눠서 보내 주세요'); return } o.q=q; AT.push(o); AT.sort(function(a,b){ return (a.order||a.q)-(b.order||b.q) }); haptic('light') }   // kept in the order they were chosen, whichever is ready first
-function attAdd(list){ var files=[].slice.call(list||[]); if(!files.length||!shell.composer) return;
-  var room=ATT_MAX-AT.length-attBusy; if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
-  files.forEach(function(f){ var q=++attSeq, type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(String(f.name||''))||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
-    function end(){ attBusy=Math.max(0,attBusy-1); attDraw() }
-    if(/^image\//.test(type)){ if(f.size>60*1024*1024){ toast('사진이 너무 커요'); return } attBusy++;
-      attRead(f).then(attPhoto).then(function(o){ return attRead(o.blob).then(function(u){ attPut({localName:String(f.name||''),kind:'img',type:'image/jpeg',data:attB64(u),size:o.blob.size,thumb:o.thumb,w:o.w,h:o.h},q) }) }).catch(function(){ toast('이 사진은 열 수 없어요') }).then(end) }
-    else if(ATT_VID.test(type)){ if(f.size>ATT_VONE){ toast('영상 하나는 70MB까지 보낼 수 있어요. 짧게 잘라 주세요'); return } attBusy++;
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'vid',type:type,data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 영상은 읽지 못했어요') }).then(end) }
-    else if(ATT_SND.test(type)){ if(f.size>ATT_ONE){ toast('파일 하나는 20MB까지 붙일 수 있어요'); return } attBusy++;
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'snd',type:type,data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else if(ext&&ATT_DOC.test(ext)){ if(f.size>ATT_ONE){ toast('파일 하나는 20MB까지 붙일 수 있어요'); return } attBusy++;   // 문서는 서버가 이름의 확장자로 가린다(dropin.doc_kind)
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'doc',type:type||'application/octet-stream',name:String(f.name||''),data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else toast('사진, 영상, 음성, 문서(pdf·한글·워드 등)만 붙일 수 있어요') });
-  attDraw() }
+/* 큰 파일은 나눠 올리고 받은 번호만 보낸다. 끊기면 서버가 받은 데서 이어 간다 */
+var attUps=new Set(), attWaits=new Set();
+function attStop(){ return Object.assign(Error('올리기를 그만뒀어요'),{stop:true,plop:true}) }
+function attUp(f){ var up={n:0,size:f.size,stop:false}, id, bad=0; attUps.add(up);
+  function next(){ if(up.stop) throw attStop();
+    return attRead(f.slice(up.n,up.n+ATT_PART)).then(function(u){ return post1('/upload',id?{id:id,at:up.n,data:attB64(u)}:{name:f.name,type:f.type,size:f.size,at:0,data:attB64(u)},120000) }).then(function(r){
+      if(!(r.got>up.n)) throw Error('파일을 올리지 못했어요. 다시 붙여 주세요');
+      id=r.id; up.n=r.got; bad=0; attTell(); return r.done?id:next() },function(e){ if(up.stop) throw attStop();
+      if(e&&e.plop||++bad>5) throw e&&e.plop?e:Error('파일을 올리다가 연결이 끊겼어요. 다시 붙여 주세요');
+      return new Promise(function(ok){ setTimeout(ok,bad*1500) }).then(function(){ return id?post1('/upload',{id:id,at:-1},12000).then(function(r){ up.n=r.got; if(r.done) return id; return next() },function(e){ if(e&&e.plop) throw e; return next() }):next() }) }) }
+  return Promise.resolve().then(next).finally(function(){ attUps.delete(up); attTell() }) }
+function attTell(){ attWaits.forEach(function(el){ if(el.isConnected) attWait(el); else attWaits.delete(el) }) }
+function attWait(el){ var n=0, all=0; attUps.forEach(function(u){ n+=u.n; all+=u.size }); attWaits.add(el);
+  var t=all?'올리는 중 '+Math.floor(n/all*100)+'%':'여는 중', x=el.querySelector('button'); if(el.firstChild&&el.firstChild.nodeType===3) el.firstChild.nodeValue=t; else el.prepend(t);
+  if(all&&!x){ x=h('button','att-stop','그만'); x.type='button'; x.setAttribute('aria-label','올리기 그만두기'); x.onclick=function(){ haptic('select'); attUps.forEach(function(u){ u.stop=true }) }; el.appendChild(x) } else if(!all&&x) x.remove();
+  return el }
+/* 고른 파일 하나를 보낼 꼴로 연다. 화면에서 열리는 사진은 긴 쪽 2048 로 줄이고(작은 그림은 투명함과 움직임이 남게 그대로), 열리지 않는 사진과 나머지는 모두 원본 그대로 */
+function attOpen(f){ var name=String(f.name||''), type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(name)||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
+  function plain(){ var o={kind:ATT_VID.test(type)?'vid':ATT_SND.test(type)?'snd':'doc',localName:name,name:name,type:type||'application/octet-stream',size:f.size};
+    return (live&&f.size>ATT_PART?attUp(f).then(function(id){ o.up=id }):attRead(f).then(function(u){ o.data=attB64(u) })).then(function(){ return o }) }
+  if(!f.size) return Promise.reject(Error('빈 파일과 폴더는 붙일 수 없어요'));
+  if(f.size>ATT_ONE) return Promise.reject(Error('파일 하나는 2GB까지 붙일 수 있어요'));
+  if(!/^image\/(?!svg)/.test(type)||f.size>60*1024*1024) return plain();
+  return attRead(f).then(function(u){ return attPhoto(u).then(function(o){ var asis=/^image\/(png|gif|webp)$/.test(type)&&f.size<=ATT_PART;
+    return Promise.resolve(asis?u:attRead(o.blob)).then(function(d){ return {localName:name,kind:'img',type:asis?type:'image/jpeg',data:attB64(d),size:asis?f.size:o.blob.size,thumb:o.thumb,w:o.w,h:o.h} }) }) }).catch(plain) }
+/* 고른 것들을 at 에 고른 차례대로 담는다. busy(±1): 여는 중인 수, done: 다시 그리기. 대화창과 메모가 같이 쓴다 */
+function attTake(list,at,room,busy,done){ var files=[].slice.call(list||[]); if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
+  files.forEach(function(f){ var q=++attSeq; busy(1);
+    attOpen(f).then(function(o){ var a=at(); if(a.length>=ATT_MAX) return; o.q=q; a.push(o); a.sort(function(x,y){ return (x.order||x.q)-(y.order||y.q) }); haptic('light') },function(e){ if(!(e&&e.stop)) toast(e instanceof Error&&e.message||'이 파일은 읽지 못했어요') }).then(function(){ busy(-1); done() }) });
+  done() }
+function attWire(f){ return f.up?{up:f.up}:f.name?{type:f.type,data:f.data,name:f.name}:{type:f.type,data:f.data} }
+function attAdd(list){ if(list&&list.length&&shell.composer) attTake(list,function(){ return AT },ATT_MAX-AT.length-attBusy,function(n){ attBusy=Math.max(0,attBusy+n) },attDraw) }
 function attDraw(){ window.dispatchEvent(new Event('plop-composer')); if(!attRow) return; var on=shell.composer&&(AT.length||attBusy); attRow.textContent=''; attRow.hidden=!on; composer.classList.toggle('has-att',!!on);
   if(attBtn) attBtn.disabled=AT.length+attBusy>=ATT_MAX;
   if(on){ AT.forEach(function(f,i){
@@ -6916,8 +6931,7 @@ function attDraw(){ window.dispatchEvent(new Event('plop-composer')); if(!attRow
       else if(f.kind==='vid') c.appendChild(h('span',null,'영상 '+attSize(f.size)));
       else { c.appendChild(h('i')); c.appendChild(h('span',null,'음성 '+attSize(f.size))) }
       x.onclick=function(){ var i=AT.indexOf(f); if(i>-1) AT.splice(i,1); haptic('select'); attDraw() }; c.appendChild(x); attRow.appendChild(c) });
-    if(attBusy) attRow.appendChild(h('div','att-c wait','여는 중'));
-    if(AT.some(function(f){ return f.kind==='snd' })) attRow.appendChild(h('p','att-n','소리는 아직 듣지 못해요. 할 말은 글로도 적어 주세요.')) }
+    if(attBusy) attRow[attUps.size?'prepend':'append'](attWait(h('div','att-c wait'))) }
   screenEl.style.setProperty('--att',on?attRow.offsetHeight+'px':'0px');   // the note and the line that asks me something stand above the box: they move up with it
   sendFit(); fitTa(); if(flowOn) resize() }
 /* 플롭 고치기 391 (사용자 12-03: with a photo or a video the words gathered into the drop while the box and the strip still showed them): what was attached goes into the small drop with the words.
@@ -6940,7 +6954,7 @@ function attBody(text,mode,opt){ var b={text:opt&&opt.bare?'':text,from:'hub',ri
       b[submission]={fileIDs:homeSubmission.fileIDs,retry:opt.retry};
     }else b[submission]=homeSubmission;
   }
-  if(opt&&opt.files&&opt.files.length) b.files=opt.files.map(function(f){ return f.name?{type:f.type,data:f.data,name:f.name}:{type:f.type,data:f.data} }); return b }
+  if(opt&&opt.files&&opt.files.length) b.files=opt.files.map(attWire); return b }
 if(attBtn){ attBtn.onclick=function(){ if(busy) return; attIn.value=''; attIn.click() }; attIn.onchange=function(){ attAdd(attIn.files); attIn.value='' };
   ta.addEventListener('paste',function(e){ var cd=e.clipboardData, fs=cd&&cd.files; if(fs&&fs.length&&shell.composer&&!cd.getData('text/plain')){ e.preventDefault(); attAdd(fs) } });   // a picture copied from somewhere else
   var attScr=$('#screen');
@@ -8517,17 +8531,8 @@ function memoLoad(cb){ if(!live){ if(cb) cb(); return } var tok=++mm.tok;
     if(cb) cb();
   }).catch(function(){}) }
 function mmTyping(root){ return root&&[].some.call(root.querySelectorAll('input,textarea'),function(el){ return el===document.activeElement })||mm.atBusy>0 }
-/* 플롭-526 메모에 붙이기: 대화창 attAdd 와 같은 규칙(사진은 긴 쪽 2048 JPEG, 하나 20MB·영상 70MB, 한 번에 여섯), 담는 곳만 mm.at */
-function mmAttAdd(list,done,target){ var bag=target||mm; var files=[].slice.call(list||[]), room=ATT_MAX-bag.at.length-bag.atBusy; if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
-  files.forEach(function(f){ var q=++attSeq, type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(String(f.name||''))||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
-    function put(o){ if(bag.at.length<ATT_MAX){ o.q=q; bag.at.push(o); bag.at.sort(function(a,b){ return (a.order||a.q)-(b.order||b.q) }); haptic('light') } } function end(){ bag.atBusy=Math.max(0,bag.atBusy-1); done() }   // 먼저 열린 것이 아니라 고른 차례대로
-    if(/^image\//.test(type)){ if(f.size>60*1024*1024){ toast('사진이 너무 커요'); return } bag.atBusy++;
-      attRead(f).then(attPhoto).then(function(o){ return attRead(o.blob).then(function(u){ put({kind:'img',localName:String(f.name||''),type:'image/jpeg',data:attB64(u),size:o.blob.size,thumb:o.thumb}) }) }).catch(function(){ toast('이 사진은 열 수 없어요') }).then(end) }
-    else if(ATT_VID.test(type)||ATT_SND.test(type)||(ext&&ATT_DOC.test(ext))){ var vid=ATT_VID.test(type), snd=!vid&&ATT_SND.test(type);
-      if(f.size>(vid?ATT_VONE:ATT_ONE)){ toast(vid?'영상 하나는 70MB까지 붙일 수 있어요':'파일 하나는 20MB까지 붙일 수 있어요'); return } bag.atBusy++;
-      attRead(f).then(function(u){ put({kind:vid?'vid':snd?'snd':'doc',localName:String(f.name||''),type:(vid||snd)?type:(type||'application/octet-stream'),name:vid||snd?'':String(f.name||''),data:attB64(u),size:f.size}) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else toast('사진, 영상, 음성, 문서(pdf·한글·워드 등)만 붙일 수 있어요') });
-  done() }
+/* 플롭-526 메모에 붙이기: 대화창과 같은 규칙(attTake), 담는 곳만 mm.at */
+function mmAttAdd(list,done,target){ var bag=target||mm; attTake(list,function(){ return bag.at },ATT_MAX-bag.at.length-bag.atBusy,function(n){ bag.atBusy=Math.max(0,bag.atBusy+n) },done) }
 /* 메모에 붙은 것 줄: 사진은 작은 그림, 파일은 이름. 누르면 결과 보기 창(viewOpen)에서 크게 · 저장 */
 function mmFilesEl(it){ var row=h('div','mm-files');
   (it.files||[]).forEach(function(f){ var u=String(f.url||''), src=/^data:/.test(u)?u:(u?API+u:''), b=h('button','mm-file'+(f.view==='image'?' img':'')); b.type='button'; b.setAttribute('aria-label',(f.kind||'파일')+' 열기'+(f.name?': '+f.name:''));
@@ -8608,13 +8613,12 @@ function mmRenderInto(b,f,opts){ opts=opts||{}; var d=mm.data||{items:[],counts:
     var bSv=h('button','tk-lm-btn','바로 저장'); bSv.type='button';
     /* 플롭-526: 메모에도 대화창처럼 사진·파일을 붙인다(대화창과 같은 크기·형식 규칙 ATT_*, 저장은 서버의 같은 첨부 폴더) */
     var aPk=h('button','tk-lm-btn','사진·파일 붙이기'), aIn=h('input'), aRow=h('div','mm-files mm-att'); aPk.type='button'; aIn.type='file'; aIn.multiple=true; aIn.hidden=true;
-    aIn.accept='image/*,video/mp4,video/quicktime,audio/*,.pdf,.hwp,.hwpx,.doc,.docx,.pptx,.xlsx,.txt,.md,.csv,.rtf';
     var aDraw=function(){ aRow.textContent=''; aRow.hidden=!(mm.at.length||mm.atBusy); mm.at.forEach(function(f){ var c=h('span','mm-file'+(f.kind==='img'?' img':'')), x=h('button','mm-atx','×'); x.type='button'; x.setAttribute('aria-label',(f.kind==='img'?'사진':'파일')+' 빼기');
         if(f.kind==='img'&&/^data:image\/jpeg;base64,/.test(f.thumb||'')){ var im=h('img'); im.alt='붙인 사진'; im.src=f.thumb; c.appendChild(im) } else c.appendChild(h('span',null,f.name||(f.kind==='vid'?'영상':f.kind==='snd'?'음성':'파일')));
         x.onclick=function(){ var i=mm.at.indexOf(f); if(i>-1) mm.at.splice(i,1); haptic('select'); aDraw() }; c.appendChild(x); aRow.appendChild(c) });
-      if(mm.atBusy) aRow.appendChild(h('span','mm-file','여는 중')); aPk.disabled=mm.at.length+mm.atBusy>=ATT_MAX };
+      if(mm.atBusy) aRow.appendChild(attWait(h('span','mm-file'))); aPk.disabled=mm.at.length+mm.atBusy>=ATT_MAX };
     mm.atDraw=aDraw; aPk.onclick=function(){ aIn.click() }; aIn.onchange=function(){ mmAttAdd(aIn.files,function(){ if(mm.atDraw) mm.atDraw() }); aIn.value='' };
-    var aSend=function(){ return mm.at.map(function(f){ var o={type:f.type,data:f.data}; if(f.name) o.name=f.name; return o }) };
+    var aSend=function(){ return mm.at.map(attWire) };
     bAn.onclick=function(){ var v=au.value.trim(); if(!v){ toast('링크나 내용을 적어 주세요'); return } var txt=v+(ai.value.trim()?(' '+ai.value.trim()):'');
       if(!live){ mm.addOpen=false; toast('예시 화면에서는 바로 저장으로 확인해요'); rerender(); return }
       if(mm.atBusy){ toast('붙인 것을 여는 중이에요'); return }

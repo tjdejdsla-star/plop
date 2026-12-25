@@ -205,16 +205,19 @@ function addText(s,top=false){
  el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }
 function addFiles(list){
- const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
- if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
+ const d=draft(),files=[...list];
+ if(files.length+d.files.length>10){message('한 번에 10개까지 붙일 수 있어요');return}
  if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
- if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>f.size>ATT_ONE)){message('파일 하나는 2GB까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));d.shelved=true;keepFiles();renderControls()
 }
 async function serialized(f){
- const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);
-  reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f)});
- return {type:f.type,name:f.name,data}
+ if(f.size>ATT_PART){
+  const wait=q('#attached .sending')||attWait(Object.assign(document.createElement('span'),{className:'sending'}));
+  q('#attached').append(wait);
+  try{return {up:await attUp(f)}}finally{if(!attUps.size)wait.remove()}
+ }
+ return {type:f.type,name:f.name,data:attB64(await attRead(f))}
 }
 /* 맡길 AI 와 노력은 자리(홈, 프로젝트, 스레드)마다 바꿀 때까지 이어지고, AI 마다 마지막에 고른 모델을 기억해 둔다.
    완주는 다음에 보내는 말 하나에만 붙으므로 적어 두지 않고, 보내거나 완주가 없는 모델로 옮기면 그 앞에 고른 노력(d.hard)으로 돌아간다.
