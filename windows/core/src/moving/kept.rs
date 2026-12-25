@@ -62,6 +62,7 @@ pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
         s.del("born"); // 예전부터 쓰던 자료에는 이 표시가 없다. 그래야 기본값이 그때 것으로 남는다
     }
     connectors::brought(s, &file(old, "connectors.json"));
+    crate::evolve::brought(s, &file(old, "evolve.json"));
     Ok(t)
 }
 

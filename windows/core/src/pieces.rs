@@ -90,6 +90,7 @@ pub const PIECES: &[Piece] = &[
     crate::gitpr::PIECE,
     crate::ship::PIECE,
     crate::own::PIECE,
+    crate::evolve::PIECE,
     crate::expert::PIECE,
     crate::engines::PIECE,
     crate::usage::PIECE,
@@ -137,6 +138,7 @@ pub fn router() -> Router {
     let mut r = Router::default();
     crate::web::routes(&mut r);
     for p in PIECES {
+        r.owned(p.name);
         (p.routes)(&mut r);
     }
     r

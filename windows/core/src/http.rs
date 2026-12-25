@@ -19,11 +19,13 @@ use hyper_util::rt::TokioIo;
 pub use send::respond;
 use send::{build, json_response};
 use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 
 /// 안 되는 까닭. 화면에 그대로 보이는 말이라 해요체로 쓴다.
@@ -214,14 +216,36 @@ struct Route {
     pattern: &'static str,
     parts: Vec<Part>,
     run: Handler,
+    /// 붙인 조각의 이름과 불린 횟수
+    owner: &'static str,
+    calls: AtomicU32,
 }
 
 #[derive(Default)]
 pub struct Router {
     routes: Vec<Route>,
+    owner: &'static str,
 }
 
 impl Router {
+    /// 이다음에 붙는 주소의 임자.
+    pub fn owned(&mut self, name: &'static str) {
+        self.owner = name;
+    }
+
+    /// 조각마다 지난번에 물은 뒤로 불린 횟수.
+    pub fn calls(&self) -> BTreeMap<&'static str, u32> {
+        let mut out = BTreeMap::new();
+        for r in &self.routes {
+            *out.entry(r.owner).or_insert(0) += r.calls.swap(0, Ordering::Relaxed);
+        }
+        out
+    }
+
+    pub fn owners(&self) -> BTreeSet<&'static str> {
+        self.routes.iter().map(|r| r.owner).filter(|o| !o.is_empty()).collect()
+    }
+
     pub fn get(&mut self, pattern: &'static str, run: Handler) {
         self.add("GET", pattern, run)
     }
@@ -245,11 +269,14 @@ impl Router {
                 None => Part::Lit(p),
             })
             .collect();
-        self.routes.push(Route { method, pattern, parts, run });
+        self.routes.push(Route { method, pattern, parts, run, owner: self.owner, calls: AtomicU32::new(0) });
     }
 
     pub fn find(&self, method: &str, path: &str) -> Option<(Handler, Vec<String>)> {
-        self.place(method, path).map(|(i, args)| (self.routes[i].run, args))
+        self.place(method, path).map(|(i, args)| {
+            self.routes[i].calls.fetch_add(1, Ordering::Relaxed);
+            (self.routes[i].run, args)
+        })
     }
 
     /// 몇 번째로 적은 주소인가와 그 주소에 든 값들. 먼저 적은 것이 이긴다.

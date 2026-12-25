@@ -25,6 +25,7 @@ pub mod diag;
 pub mod direct;
 pub mod drafts;
 pub mod engines;
+pub mod evolve;
 pub mod expert;
 pub mod extend;
 pub mod feed;
