@@ -47,7 +47,7 @@ pub fn blocks(text: &str, places: bool, image: Option<ImageOf>) -> Vec<Value> {
         r.step();
     }
     r.flush();
-    r.out.retain(|b| truthy(&b["text"]) || ["table", "img", "flow"].contains(&st(&b["t"])));
+    r.out.retain(|b| truthy(&b["text"]) || ["table", "img", "flow", "cards"].contains(&st(&b["t"])));
     if places {
         r.out
     } else {
@@ -84,7 +84,7 @@ impl<'a> Reader<'a> {
         let line = self.lines[self.at];
         if let Ok(Some(c)) = FENCE_LANG.captures(line) {
             self.flush();
-            return self.code(grp(&c, 1));
+            return self.code(line, grp(&c, 1));
         }
         if line.trim().is_empty() || has(&RULE, line) || has(&HEADING_BARE, line) {
             self.flush();
@@ -120,13 +120,16 @@ impl<'a> Reader<'a> {
         self.at += 1;
     }
 
-    fn code(&mut self, lang: &str) {
+    fn code(&mut self, top: &str, lang: &str) {
         let from = self.at + 1;
         let len = self.lines[from..].iter().take_while(|l| !has(&FENCE, l)).count();
         let body: Vec<&str> = self.lines[from..from + len].iter().map(|l| l.trim_end()).collect();
         self.at = from + len + 1;
         if body.is_empty() {
             return;
+        }
+        if let Some(b) = crate::rich::block(top, &body.join("\n")) {
+            return self.out.push(b);
         }
         let flow = FLOW_LANGS.contains(&lang.to_lowercase().as_str());
         if let Some(f) = flow.then(|| flow_of(&body, self.places)).flatten() {

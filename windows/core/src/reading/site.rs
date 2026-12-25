@@ -58,7 +58,12 @@ pub fn go(to: &str) -> Vec<u8> {
 }
 
 pub fn png(side: u32) -> Vec<u8> {
+    picture(side, side, 0)
+}
+
+/// 한 가지 색(shade)으로 채운 그림
+pub fn picture(w: u32, h: u32, shade: u8) -> Vec<u8> {
     let mut out = std::io::Cursor::new(vec![]);
-    image::RgbImage::new(side, side).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    image::RgbImage::from_pixel(w, h, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
 }

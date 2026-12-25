@@ -74,7 +74,7 @@ pub fn page(title: &str, blocks: &[Value]) -> String {
 fn block(b: &Value) -> String {
     match st(&b["t"]) {
         "h" => format!("<h{0}>{1}</h{0}>", int(&b["level"]).clamp(1, 3), escape(st(&b["text"]))),
-        "p" => format!("<p>{}</p>", inline(&b["text"]).replace('\n', "<br>")),
+        "p" | "cards" => format!("<p>{}</p>", inline(&b["text"]).replace('\n', "<br>")),
         "li" => format!(r#"<li class="d{}">{}</li>"#, int(&b["depth"]), inline(&b["text"])),
         "quote" => format!("<blockquote>{}</blockquote>", inline(&b["text"])),
         "callout" => format!(

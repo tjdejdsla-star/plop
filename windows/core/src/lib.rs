@@ -64,6 +64,7 @@ pub mod proxy;
 pub mod push;
 pub mod reading;
 pub mod result;
+pub mod rich;
 pub mod route;
 pub mod rules;
 pub mod schedule;

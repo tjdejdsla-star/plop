@@ -163,6 +163,7 @@ impl Resolver for Names {
 }
 
 // ---------------------------------------------------------------- 받기
+#[derive(Clone)]
 pub struct Web {
     agent: ureq::Agent,
     /// 가짜 웹 서버는 https 를 하지 못한다
