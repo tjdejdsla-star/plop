@@ -175,7 +175,7 @@ const ASIDE: &str = "되돌리기 전 · ";
 /// 되돌리며 떼어 낸 말인가. 그 말로 이어 하던 일은 앞의 스레드에 남아 있다.
 pub fn set_apart(s: &Store, text: &str, at: f64) -> bool {
     let sql = "SELECT 1 FROM talk k JOIN thread_items i ON i.kind='talk' AND i.ref=k.id JOIN threads t ON t.id=i.thread \
-               WHERE k.who='me' AND k.text=? AND ABS(k.at-?)<60 AND t.archived_at IS NOT NULL AND t.title LIKE ?";
+               WHERE k.role='me' AND k.text=? AND ABS(k.at-?)<60 AND t.archived_at IS NOT NULL AND t.title LIKE ?";
     s.one(sql, (text, at, format!("{ASIDE}%"))).is_some()
 }
 
@@ -315,5 +315,17 @@ mod tests {
         unseen(&s, t);
         assert_eq!(s.n("SELECT fresh FROM done", []), 1);
         assert!(!must(&s, t).unwrap().b("seen_at"));
+    }
+
+    #[test]
+    fn words_taken_back_by_a_rewind_are_known() {
+        let s = memory_store();
+        let said = s.add_talk("me", "더 쉽게 고쳐 줘", true, json!({}));
+        let apart = crate::threads::open(&s, None, &format!("{ASIDE}메뉴판"));
+        crate::threads::attach(&s, "talk", said, apart);
+        assert!(!set_apart(&s, "더 쉽게 고쳐 줘", now()));
+        archive(&s, apart, true).unwrap();
+        assert!(set_apart(&s, "더 쉽게 고쳐 줘", now()));
+        assert!(!set_apart(&s, "더 쉽게 고쳐 줘", now() + 100.0) && !set_apart(&s, "다른 말", now()));
     }
 }

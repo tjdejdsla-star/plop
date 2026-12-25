@@ -29,6 +29,8 @@ for (let round = +o.round; round < +o.round + +o.rounds; round++) {
       ledger.row('끝까지 돌기', 0, String(e.stack || e) + '\n' + t.plop.log());
     }
     await t.stop().catch(e => ledger.row('끄기', 0, String(e)));
+    const bad = t.plop.wrongQueries();
+    if (bad.length) ledger.row('자료를 묻는 말', 0, bad.slice(0, 3).join('\n'));
     ledger.save();
     wrong += ledger.wrong;
     done += ledger.rows.length;

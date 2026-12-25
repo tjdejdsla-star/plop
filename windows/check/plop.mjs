@@ -218,4 +218,9 @@ export class Plop {
     const file = join(this.data, 'plop.log');
     return existsSync(file) ? readFileSync(file, 'utf8').trimEnd().split('\n').slice(-lines).join('\n') : '';
   }
+
+  /// 표에 없는 칸을 묻는 등 틀린 물음. 화면은 빈 목록처럼 보여서 눌러 보기만으로는 드러나지 않는다.
+  wrongQueries() {
+    return this.log(Infinity).split('\n').filter(l => /DB (물음이 틀렸어요|에 쓰지 못했어요)/.test(l));
+  }
 }
