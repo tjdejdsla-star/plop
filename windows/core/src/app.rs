@@ -197,10 +197,22 @@ async fn listen(want: u16) -> std::io::Result<tokio::net::TcpListener> {
     Err(last.unwrap_or_else(|| std::io::Error::other("빈 포트가 없어요")))
 }
 
-/// macOS 는 남이 모든 주소(*)로 연 포트에도 127.0.0.1 을 또 열어 주고, 그러면 그 앱으로 가던 것을 plop 이 가로챈다. 먼저 두드려 본다.
+/// macOS 와 윈도우는 남이 모든 주소(*)로 연 포트에도 127.0.0.1 을 또 열어 주고, 그러면 그 앱으로 가던 것을 plop 이 가로챈다.
+#[cfg(target_os = "macos")]
 async fn used(port: u16) -> bool {
     let knock = tokio::net::TcpStream::connect(("127.0.0.1", port));
-    cfg!(target_os = "macos") && tokio::time::timeout(Duration::from_millis(500), knock).await.is_ok_and(|r| r.is_ok())
+    tokio::time::timeout(Duration::from_millis(500), knock).await.is_ok_and(|r| r.is_ok())
+}
+
+/// 윈도우는 빈 포트를 두드리면 거절도 늦게 와서 켜기가 느려진다. 같은 넓은 자리를 잡아 보기만 한다(받지는 않아 방화벽이 묻지 않는다).
+#[cfg(windows)]
+async fn used(port: u16) -> bool {
+    tokio::net::TcpSocket::new_v4().and_then(|s| s.bind(([0, 0, 0, 0], port).into())).is_err()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+async fn used(_: u16) -> bool {
+    false
 }
 
 /// 같은 자료 폴더로 켜진 plop 이 있으면 그 포트. 자료 폴더의 lock 파일을 잡아 둘이 함께 켜지지 않게 한다.
