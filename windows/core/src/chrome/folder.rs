@@ -20,7 +20,7 @@ const HOME: &str = "home.js";
 
 /// 관리자만 고칠 수 있는 자리가 있는 컴퓨터인가. 윈도우는 아직 없다.
 pub const fn possible() -> bool {
-    cfg!(any(target_os = "macos", test))
+    cfg!(any(target_os = "macos", test, all(unix, feature = "practice")))
 }
 
 pub fn place() -> PathBuf {

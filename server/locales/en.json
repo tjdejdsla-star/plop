@@ -8746,6 +8746,8 @@
   "kind 는 파일, 명령, 설치, 보내기, Mac에서 직접 중 하나여야 해요.": "kind must be one of 파일, 명령, 설치, 보내기, or Mac에서 직접.",
   "읽기 전용으로 요청한 일이에요.": "This task was asked to be read-only.",
   "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요.": "plop could not read everything inside this command, so it asks before running it.",
+  "{1}. 결제나 제출처럼 되돌리기 어려운 일일 수 있어서 물어요.": "{1}. This may be hard to undo, like paying or submitting, so plop asks first.",
+  "{1} 에서 '{2}' 누르기": "Click '{2}' in {1}",
   "이 동작은 직접 확인해 주세요.": "Check this action yourself.",
   "그 세션 쪽에서 먼저 답함": "Answered first in that session",
   "{1}월 {2}일 plop 결과": "plop result {1}/{2}",

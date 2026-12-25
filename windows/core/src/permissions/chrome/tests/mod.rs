@@ -3,6 +3,7 @@ use super::{Gate, No, HOW, LEFT};
 use serde_json::{json, Value};
 use std::cell::Cell;
 
+mod own;
 mod pages;
 mod roads;
 mod talks;

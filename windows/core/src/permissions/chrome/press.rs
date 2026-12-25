@@ -33,7 +33,6 @@ rx! {
     );
     AGREE = r"약관|동의|(?:자동|정기) ?(?:결제|구독)|(?:계정|회원) ?(?:삭제|탈퇴)|(?i:(?<![0-9A-Za-z_])(?:agree|consent|terms|accept)(?![0-9A-Za-z_]))";
     LINKUP = r"(?i)oauth|authorize|consent";
-    HREF = r#"href="([^"]*)""#;
     HOLLOW = r"(?i)^\s*(?:#|javascript:|data:|$)";
     // 은행과 결제 사이트
     MONEY = concat!(
@@ -117,8 +116,7 @@ pub fn press(tab: &mut Tab, key: &str, said: &str) -> Option<No> {
 /// 이름과 화면으로 정한다. told 는 AI 의 설명이 마무리라고 했는가.
 fn by_name(tab: &Tab, got: &Found, told: bool, path: &str, query: &str) -> Option<No> {
     let last = got.tail.contains("type=\"submit\"") || has(&LAST, &format!("{path}?{query}"));
-    let href = HREF.captures(&got.tail).ok().flatten().and_then(|c| c.get(1)).map(|m| m.as_str());
-    let goes = got.role == "link" && !href.is_some_and(|h| has(&HOLLOW, h));
+    let goes = got.role == "link" && !got.href().is_some_and(|h| has(&HOLLOW, &h));
     let names = reads(&got.name);
     let odd = strange(&got.name);
     let mut way = false;

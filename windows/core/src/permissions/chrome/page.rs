@@ -21,6 +21,7 @@ rx! {
     FRAME = r"(?i)^\s*(?:[-•]\s*)?i?frame\b";
     REF = r"\bref_\d+";
     TAB = r#"(?m)^\s*•\s*tabId\s+(\d+):(?:.*[ \t]\("?([^\s"]+)"?\)(?=[ \t]*(?:$|<)))?"#;
+    HREF = r#"href="([^"]*)""#;
     KIND = r#"type="(submit|button|image|reset)""#;
 }
 
@@ -37,6 +38,10 @@ impl Found {
     /// 적거나 고르는 자리로 적혀 있나(카드 번호 칸을 찾을 때).
     pub fn input(&self) -> bool {
         FIELD.contains(&self.role.as_str()) || self.pick()
+    }
+
+    pub fn href(&self) -> Option<String> {
+        HREF.captures(&self.tail).ok().flatten()?.get(1).map(|m| m.as_str().to_string())
     }
 
     /// 다른 틀이나 다른 창(in "의견 보내기") 속의 것이 아닌가.

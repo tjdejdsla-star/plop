@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{accept_async_with_config, WebSocketStream};
 
-const PORT: u16 = 47821;
+pub const PORT: u16 = 47821;
 const INBOX: usize = 16;
 
 /// 문의 형편.

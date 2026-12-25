@@ -2,10 +2,15 @@
 use super::name::{clean, has, place, rx, secret, unquote};
 use super::press::press;
 use super::script::reads_only;
-use super::{ai, mine, steps, word, Job, No, Tab, BY_REF, FIELD_FIRST, NO_JS, ONE_LINE};
+use super::{ai, mine, steps, word, Job, No, Tab, BY_REF, FIELD_FIRST, NO_JS, NO_TAB, ONE_LINE};
+use crate::chrome::{Doors, Own};
 use serde_json::Value;
 
-const READ: &str = " find read_page get_page_text read_console_messages read_network_requests resize_window list_connected_browsers select_browser switch_browser tabs_context_mcp tabs_create_mcp tabs_close_mcp tabs_context tabs_create tabs_close ";
+/// 페이지 속을 읽는 것
+const PAGE: &str = " find read_page get_page_text read_console_messages read_network_requests ";
+/// 창과 탭을 다루는 것
+const ROOM: &str =
+    " resize_window list_connected_browsers select_browser switch_browser tabs_context_mcp tabs_create_mcp tabs_close_mcp tabs_context tabs_create tabs_close ";
 const LOOK: &str = " screenshot zoom wait scroll scroll_to hover mouse_move ";
 const CLICK: &str = " left_click right_click middle_click double_click triple_click ";
 
@@ -25,6 +30,10 @@ rx! {
 
 fn among(list: &str, s: &str) -> bool {
     !s.is_empty() && list.contains(&format!(" {s} "))
+}
+
+pub fn reads_page(tool: &str) -> bool {
+    among(PAGE, tool)
 }
 
 /// 묶음은 하나라도 걸리면 통째로 하지 않는다.
@@ -48,40 +57,65 @@ pub fn batch(j: &mut Job, input: &Value) -> Option<No> {
 }
 
 pub fn one(j: &mut Job, tool: &str, i: &Value) -> Option<No> {
-    if among(READ, tool) {
+    if among(ROOM, tool) {
         return None;
     }
+    // 숫자가 아니면 확장이 지금 보이는 탭을 쓴다
+    if !i["tabId"].is_u64() {
+        return Some(No::how(NO_TAB));
+    }
+    let doors = j.doors.clone();
     let tab = j.tab(i);
+    let whose = doors.own(&tab.url).filter(|_| tool != "navigate");
+    let act = word(&i["action"]).to_lowercase();
+    let looks = reads_page(tool) || tool == "javascript_tool" || tool == "computer" && among(LOOK, &act);
+    if let Some(w) = whose.filter(|w| *w == Own::Plop || !looks) {
+        return Some(No::own(w));
+    }
+    if reads_page(tool) {
+        return None;
+    }
     if tool != "navigate" && !tab.url.is_empty() && place(&tab.url).is_none() {
         return Some(No::how(BY_REF)); // 읽을 수 없는 주소
     }
     match tool {
-        "navigate" => go(tab, &word(&i["url"])),
+        "navigate" => go(tab, &word(&i["url"]), &doors),
         "gif_creator" if word(&i["coordinate"]).is_empty() && word(&i["ref"]).is_empty() => None,
         "javascript_tool" => (!reads_only(&word(&i["text"]))).then(|| No::how(NO_JS)),
         "file_upload" | "upload_image" | "gif_creator" => Some(mine(tab, "파일 올리기", "파일을 사이트에 올리는 것은 바깥으로 보내는 일이라 하지 않는다.")),
-        "form_input" => fill(tab, i),
-        "computer" => {
-            let act = word(&i["action"]).to_lowercase();
-            match act.as_str() {
-                a if among(LOOK, a) => None,
-                a if among(CLICK, a) => click(tab, i),
-                "type" => write(tab, &word(&i["text"])),
-                "key" => keys(tab, &word(&i["text"])),
-                _ => Some(No::how(BY_REF)), // 끌기와 모르는 동작
-            }
-        }
+        "form_input" => leads(tab, &word(&i["ref"]), &doors).or_else(|| fill(tab, i)),
+        "computer" => match act.as_str() {
+            a if among(LOOK, a) => None,
+            a if among(CLICK, a) => leads(tab, &word(&i["ref"]), &doors).or_else(|| click(tab, i)),
+            "type" => write(tab, &word(&i["text"])),
+            "key" => keys(tab, &word(&i["text"])),
+            _ => Some(No::how(BY_REF)), // 끌기와 모르는 동작
+        },
         _ => Some(No::how(BY_REF)),
     }
 }
 
-fn go(tab: &mut Tab, url: &str) -> Option<No> {
+/// plop 의 화면으로 가는 링크인가.
+fn leads(tab: &Tab, at: &str, doors: &Doors) -> Option<No> {
+    let to = tab.refs.get(at)?.href()?;
+    let to = url::Url::parse(&tab.url).ok()?.join(crate::reading::html::signs(&to).trim());
+    // 풀 수 없는 주소는 Chrome 이 달리 읽을 수 있다
+    to.map_or(true, |u| doors.own(u.as_str()) == Some(Own::Plop)).then(|| No::own(Own::Plop))
+}
+
+fn go(tab: &mut Tab, url: &str, doors: &Doors) -> Option<No> {
     // 브라우저가 읽는 꼴로
     let url: String = url.chars().filter(|c| *c > ' ').map(|c| if c == '\\' { '/' } else { c }).collect();
     if has(&CODE, &url) || url != "about:blank" && !WEB.is_match(&url).unwrap_or(false) {
         return Some(No::how(NO_JS));
     }
     let Some(to) = place(&url) else { return Some(No::how(BY_REF)) };
+    let low = url.to_lowercase();
+    let new = low.starts_with("http://") || low.starts_with("https://");
+    let whole = if new { url.clone() } else { format!("http://{url}") };
+    if url != "about:blank" && doors.own(&whole) == Some(Own::Plop) {
+        return Some(No::own(Own::Plop));
+    }
     let mut way = vec![to.rest()];
     while way.len() < 6 {
         let next = unquote(&way[way.len() - 1]);
@@ -97,8 +131,6 @@ fn go(tab: &mut Tab, url: &str) -> Option<No> {
     tab.forget(true);
     tab.went = None;
     // 뒤로 가기는 적던 말을 되살릴 수 있다
-    let low = url.to_lowercase();
-    let new = low.starts_with("http://") || low.starts_with("https://");
     (tab.clean, tab.empty, tab.first) = (new, new && tab.empty, false);
     tab.say = tab.empty.then(String::new);
     None
