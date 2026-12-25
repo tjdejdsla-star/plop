@@ -226,18 +226,19 @@ async function many(t) {
     await t.same(async () => (await shown('#side-body'))[0], last, '다시 읽으니 새것부터가 아니에요');
     await t.same(() => shown('#home-flow').then(l => l.length), 0, '끝난 일이 홈에 남아 있어요');
   }, { seconds: 90 });
-  await t.check('하는 일이 여섯을 넘으면: 새로 맡긴 것부터 여섯이 보이고, 다시 읽어도 그대로임', async () => {
+  await t.check('하는 일이 여섯을 넘으면: 방금 맡긴 것은 밀려나지 않고, 다시 읽으면 먼저 맡긴 것부터 여섯이 보임', async () => {
     t.acts([{ when: '오래', plan: { title: '오래 걸리는 일' }, do: [{ wait: 60 }, { end: '요약: 끝.\n파일: 없음' }] }]);
     const had = (await t.threads()).length;
-    for (let n = 1; n <= 6; n++) await t.post('/capture', { text: `오래 걸리는 일 ${n} 해 줘`, from: 'windows' });
-    await t.until(async () => (await t.threads()).length === had + 6, '스레드 여섯이 생기지 않아요', 30);
-    await t.write('#entry', '오래 걸리는 일 마지막으로 해 줘');
-    await t.keys('Enter');
-    await t.until(async () => (await t.threads()).length === had + 7, '스레드가 생기지 않아요', 20);
-    const want = JSON.stringify(await newest(6));
-    for (const when of ['맡긴 뒤', '다시 읽은 뒤']) {
-      await t.same(async () => JSON.stringify(await shown('#home-flow')), want, when + ': 새것부터 여섯이 아니에요');
-      if (when === '맡긴 뒤') await t.reload();
+    for (let n = 1; n <= 7; n++) {
+      await t.write('#entry', `오래 걸리는 일 ${n} 해 줘`);
+      await t.keys('Enter');
+      await t.until(async () => (await t.threads()).length === had + n, '스레드가 생기지 않아요', 20);
     }
+    const seven = (await newest(7)).reverse();
+    await t.same(async () => JSON.stringify(await shown('#home-flow')), JSON.stringify(seven.slice(1)), '방금 맡긴 여섯이 아니에요');
+    await t.reload();
+    const line = new Map((await t.threads()).map(l => [l.id, l.phase]));
+    const want = seven.sort((a, b) => (line.get(b) === 'run') - (line.get(a) === 'run') || a - b).slice(0, 6);
+    await t.same(async () => JSON.stringify(await shown('#home-flow')), JSON.stringify(want), '다시 읽은 뒤: 하는 중인 것, 먼저 맡긴 것 차례가 아니에요');
   }, { seconds: 90 });
 }

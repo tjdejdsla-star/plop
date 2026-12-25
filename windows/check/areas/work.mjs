@@ -8,6 +8,12 @@ const leaf = name => `#tree .leaf:has-text("${name}")`;
 const tab = name => `#tabs .thread-tab:has-text("${name}")`;
 const LONG = Array.from({ length: 8 }, (_, i) => `${i + 1}번째 씨앗을 살폈어요.`).join(' ');
 
+const FENCE = `요약: 울타리는 열두 자예요.
+핵심: 어디에 | 남쪽 담 아래가 가장 길어요.
+핵심: 조심할 것 | **모서리** 둘은 땅이 물러요.
+못 한 것: 뒷문 쪽은 잠겨 있어 재지 못했어요. 열어 주시면 이어서 재요.
+파일: 없음`;
+
 async function open(t, name) {
   if (await t.count('#layer .sheet')) await t.keys('Escape');
   if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
@@ -26,7 +32,7 @@ export async function run(t) {
   t.acts([
     { when: /하나하나/, do: [{ end: '요약: ' + LONG + '\n파일: 없음' }] },
     { when: /씨앗/, plan: { title: '씨앗 고르기', plan: ['씨앗 모으기', '철에 맞는 것 고르기'] }, do: [{ say: '[단계 1]\n씨앗을 모으고 있어요.' }, { say: '[단계 2]\n철에 맞는 것을 고르고 있어요.' }, { end: '요약: 씨앗 셋을 골랐어요.\n파일: 없음' }] },
-    { when: /울타리/, plan: { title: '울타리 재기' }, do: [{ end: '요약: 울타리는 열두 자예요.\n파일: 없음' }] },
+    { when: /울타리/, plan: { title: '울타리 재기' }, do: [{ end: FENCE }] },
   ]);
   await t.post('/projects', { name: ROOM });
   const seed = await t.give('씨앗 골라 줘', { room: ROOM });
@@ -65,6 +71,13 @@ async function reading(t, id) {
     await t.press(`#messages .worklist ${does('look', { id })}`);
     await t.sees('#inspect >> text=씨앗 셋을 골랐어요');
     await t.same(() => t.text('#messages h1'), ROOM, '대화가 바뀌었어요');
+  });
+  await t.check('결과 카드의 표: 알아야 할 것이 이름과 내용으로 보이고, 못 한 것은 맨 아랫줄에 한 번만', async () => {
+    await open(t, '울타리 재기');
+    await t.sees('#messages .rc-facts');
+    const row = '어디에/남쪽 담 아래가 가장 길어요./조심할 것/모서리 둘은 땅이 물러요./남은 것/뒷문 쪽은 잠겨 있어 재지 못했어요. 열어 주시면 이어서 재요.';
+    await t.same(async () => (await t.page.locator('#messages .rc-facts :is(dt, dd)').allInnerTexts()).join('/'), row, '표가 달라요');
+    await t.same(async () => (await t.text('#messages .rc')).split('뒷문').length, 2, '못 한 것이 두 번 보여요');
   });
   await t.check('결과 카드의 과정: 펴면 거친 단계가 차례로 보이고 다시 누르면 접힘', async () => {
     await open(t, '씨앗 고르기');
