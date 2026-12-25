@@ -205,8 +205,10 @@ function hardFor(d){
  const all=asList(X.models).filter(e=>e.ok!==false&&(!d.engine||e.name===d.engine)).flatMap(e=>asList(e.choices)),m=all.find(c=>c.id===d.model);
  return [...CFG_EFFORTS.map(e=>e[0]),'finish'].filter(v=>(m?[m]:all).some(c=>v==='finish'?c.finish:asList(c.efforts).includes(v)))
 }
-function engineMenu(){
- const at=draft().engine,ways=[{name:'',label:'알아서'},...asList(D.engines).filter(e=>e.ok!==false||e.name===at)];
+/* 이 창이 고치는 것: 다음에 보낼 말, 또는 이미 맡긴 일 하나(recast) */
+const picking=()=>X.popup?.recast||draft();
+function engineMenu(at=draft().engine){
+ const ways=[{name:'',label:'알아서'},...asList(D.engines).filter(e=>e.ok!==false||e.name===at)];
  const row=(k,title)=>`<div class="fold none" data-k="${k}"><div><div class="slideRow"><b>${title.slice(0,2)}</b><div class="slideName"></div><div class="slide" tabindex="-1" role="slider" aria-label="${title}" aria-valuemin="0"></div></div></div></div>`;
  return `<div class="aiset"><div class="ais" role="group" aria-label="맡길 AI"><i></i>${ways.map(e=>{const name=e.label||AIN[aiK(e.name)]||e.name;
   return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}</div>`
@@ -226,6 +228,7 @@ function slideName(el,text,way,top,auto){
 }
 /* 고른 것을 적고, 입력창의 단추가 새 너비로 미끄러져 가게 한다 */
 function pickGliding(engine,more,way){
+ if(X.popup?.recast)return pickAI(engine,more);
  const look=()=>{const b=q('#engine button'),name=q('.truncate',b),hard=q('small',b);return {b,name,hard,w:b.offsetWidth,text:name.textContent,at:hard?.offsetLeft}},was=look();
  pickAI(engine,more);
  const now=look(),to={duration:340,easing:GLIDE};
@@ -240,7 +243,7 @@ function engineSliders(){
  const box=q('#dialog-body .aiset'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
  const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
   const [v,name]=lists[k][i];
-  pickGliding(draft().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
+  X.popup.touched=true;pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
  })]));
  const put=(k,list,value,way)=>{
   const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
@@ -249,7 +252,8 @@ function engineSliders(){
   slideName(q('.slideName',f),list[at][1],way,value==='finish',!at)
  };
  function fit(way){
-  const d=draft(),e=asList(X.models).find(e=>e.name===d.engine),can=hardFor(d);
+  const d=picking(),e=asList(X.models).find(e=>e.name===d.engine),can=hardFor(d),go=q('[data-do=recast-go]');
+  const rest=q('p',box),cool=asList(D.engines).find(e=>e.name===d.engine)?.cool;rest.hidden=!cool;rest.className='';rest.textContent=cool||'';if(go)go.disabled=!!cool;
   const spot=q('.ais>i',box);
   for(const b of qa('.ais button',box)){   // 고른 자리는 가는 쪽 끝이 먼저 나가고 반대쪽 끝이 뒤따라온다
    const on=b.dataset.name===d.engine;b.setAttribute('aria-pressed',on);if(!on)continue;
@@ -257,11 +261,44 @@ function engineSliders(){
    if(left!==was)spot.className=!way||isNaN(was)?'':left>was?'go right':'go';
    spot.style.left=left+'px';spot.style.right=b.parentNode.clientWidth-left-b.offsetWidth+'px'
   }
-  const rest=q('p',box),cool=asList(D.engines).find(e=>e.name===d.engine)?.cool;rest.hidden=!cool;rest.textContent=cool||'';
   put('model',[['','알아서'],...asList(e?.ladder).map(m=>[m.id,m.name])],d.model,way);
   put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way)
  }
  fit(0);return fit
+}
+/* 끝난 일을 다시 하거나 맡긴 일의 AI 를 바꿀 때도 같은 창에 단추 하나만 더한다. 그 일을 했던 AI·모델·노력에서 시작한다.
+   넓은 화면은 누른 단추 옆에, 좁은 화면(X.on 아님)은 그 위 아래쪽에 이 창만 띄운다 */
+studioRecast=async function(job,from){
+ let spot=from;const lone=!X.on;
+ if(lone){if(!node)mountStudio();node.hidden=node.inert=false;node.className='lone';syncTheme()}
+ else if(shOpen){   // 누른 단추가 든 옛 창은 닫히므로 그 자리만 남긴다
+  const b=from.getBoundingClientRect(),o=node.getBoundingClientRect();spot=doc.createElement('i');
+  spot.style.cssText=`position:absolute;left:${b.left-o.left}px;top:${b.top-o.top}px;width:${b.width}px;height:${b.height}px;pointer-events:none`;ui.append(spot);sheetClose()
+ }
+ X.from=lone?null:spot;
+ const engine=job.engine&&asList(D.engines).find(e=>aiK(e.name)===aiK(job.engine))?.name||'';
+ const now=popup('engine','',engineMenu(engine),textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
+ q('#layer').dataset.at='engine';q('#layer .sheet').classList.add('recast');
+ now.release=()=>{free?.();if(spot!==from)spot.remove();if(lone){node.hidden=!X.on;node.className=''}};
+ now.recast={engine,model:'',modelName:'',effort:'',last:read('ai',{}),job};
+ X.focused=from;now.fit=engineSliders();
+ const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
+ if(list)X.models=asList(list.engines);
+ if(X.popup!==now)return;
+ const pick=job.model?job:made?.job?.pick||job,ran=String(pick.model||''),ladder=asList(asList(X.models).find(e=>e.name===engine)?.ladder);
+ const m=ladder.find(m=>m.id===ran)||ladder.find(m=>ran.startsWith(m.id+'-'));
+ if(engine)now.recast.last[engine]={model:m?.id||'',modelName:m?.name||''};
+ if(!now.touched)pickAI(engine,{effort:pick.effort||cfgExtractEff(ran)});
+ now.fit(0)
+};
+async function recastGo(b){
+ const now=X.popup,{job,engine,model,effort}=now.recast,say=q('.aiset>p');b.disabled=true;
+ try{await post('/jobs/'+encodeURIComponent(job.id)+'/config',{engine,model,effort,rerun:!!job.rerun})}
+ catch(e){if(X.popup===now){now.fit(0);say.hidden=false;say.className='no';say.textContent=failure(e)}return}
+ if(X.popup===now)dismiss();
+ const done=job.rerun?'다시 시작해요':'AI를 바꿨어요';
+ if(!X.on){sheetClose();toast(done);if(job.rerun)show('flow');return}
+ message(done);ibLoad(true);cardsLoad(true);refresh(true);if(X.aux)doneAgain()
 }
 function menu(kind){
  if(kind==='options'){const b=X.from?.getBoundingClientRect();if(b&&(X.thread||X.project)&&moreMenu(X.thread?'thread':'proj',X.thread||X.project,b.right-210,b.bottom+4))return}

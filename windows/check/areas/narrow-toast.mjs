@@ -1,5 +1,5 @@
 // 좁은 창의 알림 줄에 달린 단추: 대화로 바꾸기, 일로 맡기기, 아이폰 잇기, 결과 보기.
-import { nap } from '../hand.mjs';
+import { does, nap } from '../hand.mjs';
 import { goTab, SMALL } from '../narrow.mjs';
 
 export const title = '좁은 창: 알림 줄의 단추';
@@ -82,7 +82,8 @@ export async function run(t) {
     const fold = '#shB .sh-said > button';   // 볼 파일이 없는 결과는 AI 의 말을 처음부터 펼쳐 둔다
     for (const name of ['접기', 'AI 가 남긴 말 보기', '접기']) await t.press(`${fold} >> text=${name}`);
     await t.press('#shB >> text=AI 바꿔 다시 하기');
-    await t.sees('#shF >> text=이 설정으로 다시 하기');
-    await t.press('#shF >> text=닫기');
+    await t.press('#layer .recast ' + does('recast-go'));
+    await t.sees('text=다시 시작해요');
+    await t.gone('#layer .recast');
   }, { seconds: 90 });
 }

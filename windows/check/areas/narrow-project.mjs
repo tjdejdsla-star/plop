@@ -1,7 +1,7 @@
 // 좁은 창의 프로젝트: 펼치고 접기, 줄 열기, 더 보기, 결과 그림, 대화방, 맡기기, 만든 것, … 메뉴.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { WIN } from '../hand.mjs';
+import { does, WIN } from '../hand.mjs';
 import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
 import { relay } from './review-share.mjs';
 
@@ -83,8 +83,9 @@ async function opening(t, far) {
       await t.gone('#ctx.on');
     }
     await pick('AI 바꿔 다시 하기');
-    await t.sees('text=이 설정으로 다시 하기');
-    await t.press('#shF >> text=닫기');
+    await t.sees('#layer .recast ' + does('recast-go'));
+    await t.keys('Escape');
+    await t.gone('#layer .recast');
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('경주 숙소 찾기'));
   });

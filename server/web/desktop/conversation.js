@@ -283,16 +283,19 @@ async function serialized(f){
    완주는 다음에 보내는 말 하나에만 붙으므로 적어 두지 않고, 보내거나 완주가 없는 모델로 옮기면 그 앞에 고른 노력(d.hard)으로 돌아간다.
    고른 노력이 그 모델에 없으면 바로 아래 것 */
 function pickAI(engine='',more={}){
- const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),had=at[key]?.effort||'';
+ const job=X.popup?.recast;if(job)return void aimAI(job,engine,more,job.last);   // 그 일에만 쓰고 작성칸에는 남기지 않는다
+ const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),{now,fit}=aimAI(d,engine,more,last,at[key]?.effort);
+ const kept={...now,effort:fit(d.hard)};
+ if(engine||kept.effort)at[key]=kept;else delete at[key];
+ write('ai',last);write('aiAt',at);renderControls()
+}
+function aimAI(d,engine,more,last,had=''){
  const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName:asList(X.models).flatMap(e=>asList(e.ladder)).find(m=>m.id===model)?.name||modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
  const fit=v=>!v||!X.models||can.includes(v)?v:steps.slice(0,steps.indexOf(v)).filter(s=>can.includes(s)).pop()||'';
  d.hard=more.effort!=null&&more.effort!=='finish'?more.effort:d.hard??had;
  if(now.effort!=='finish'||X.models&&!can.includes('finish'))now.effort=fit(d.hard);
- Object.assign(d,now);
- const kept={...now,effort:fit(d.hard)};
  if(engine)last[engine]={model:now.model,modelName:now.modelName};
- if(engine||kept.effort)at[key]=kept;else delete at[key];
- write('ai',last);write('aiAt',at);renderControls()
+ Object.assign(d,now);return {now,fit}
 }
 function submissionData(d,p,id){
  const active=d.targets.length>0;

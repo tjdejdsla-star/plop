@@ -9,7 +9,7 @@ async function action(b,e){
  /* 창 안의 것을 누르면 다음 창도 처음 누른 단추 옆에 뜬다 */
  X.from=b.closest?.('#layer')&&X.anchor?.isConnected?X.anchor:b;
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
- const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done','chat-go','rules-save','rule-pr'];
+ const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','recast-go','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done','chat-go','rules-save','rule-pr'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
  if(X.popup&&!keep.includes(a))dismiss(false);
  if(a.startsWith('au-'))return autoAct(a.slice(3),d);
@@ -70,10 +70,11 @@ async function action(b,e){
   case 'target':case 'add-target':case 'remove-target':case 'all-targets':case 'thread-only':changeTarget(d,a);break;
   case 'set-scope':commitScope();break;
   case 'set-engine':{
-   const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(draft().engine));
-   if(way){pickGliding(d.name,{},way);X.popup.fit(way)}
+   const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(picking().engine));
+   if(way){X.popup.touched=true;pickGliding(d.name,{},way);X.popup.fit(way)}
    break
   }
+  case 'recast-go':await recastGo(b);break;
   case 'flip':{
    const it=(autos()[d.key]||[]).find(v=>String(v.id)===d.id);if(!it)break;
    const on=!it.on,raw=it.raw,put=v=>{if(d.key==='sched')raw.status=v?'on':'paused';else raw.on=v;renderTool()};
@@ -260,6 +261,7 @@ function walk(zone,by){
 studioKeys=function(e){
  if(e.key==='Escape'&&light.on()){e.preventDefault();e.stopImmediatePropagation();light.stop(false);return true}   // 적는 칸이 먼저 받으면 안내가 남는다
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
+ if(!X.on&&X.popup&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();dismiss();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
  const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
