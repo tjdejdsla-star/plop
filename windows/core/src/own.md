@@ -3,6 +3,7 @@
 - 먼저 `windows/규칙.md` 를 읽고 그대로 따른다. 본체는 `windows/core`(Rust), 화면은 `server/web`, AI 지시문은 `server/prompts`, 화면 말의 영어는 `server/locales/en.json`(본체에만 있는 말은 `windows/core/build/en.json`)이다.
 - 지금 켜져 있는 plop 은 끄거나 다시 켜지 않고, 그 자료 폴더의 파일도 고치지 않는다. 상태를 볼 때는 주소를 읽기만 한다.
 - 고친 본체를 켜 볼 때는 늘 `PLOP_DATA` 에 새 임시 폴더를, `PLOP_SERVER_PORT` 에 빈 포트를 준다. 둘 가운데 하나라도 빠지면 진짜 자료를 건드린다.
+- 화면에 보이는 것을 더하거나 고치기 전에 `server/docs/디자인.md` 를 읽고 그 표의 값(여백·글 크기·색·모서리·부품·말)으로만 만든다. 끝내기 전에 그 글의 점검표를 하나씩 보고, 지키지 못한 것이 있으면 요약에 적는다.
 - 화면을 고쳤으면 `python3 server/page.py` 로 `server/web/index.html` 을 짓고, 고치기 전과 뒤를 같은 크기로 찍어 견준다. 폰 너비와 넓은 창에서 모두 본다.
 - 고친 것마다 시험을 더하고, `windows` 에서 `cargo fmt -p plop-core`, `cargo clippy -q -p plop-core --all-targets`, `cargo test -p plop-core --lib -- 고친 조각의 이름` 이 통과한 것을 보고 끝낸다.
 - 있던 기능과 겹치면 새로 만들지 말고 합친다. 있던 기능을 없애지 않는다.
