@@ -1202,7 +1202,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos/<n>/later` 나중에(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
 - `POST /memos/<n>/fold` 보관 · `/unfold` 다시 담기(예전 `/archive`·`/restore` 도 같다). 적용했던 메모를 다시 담으면 적용함으로 돌아간다
 - 메모 점검 1217(화면 낱말: 담아 둠 · 찾아 온 것 · 적용함 · 보관, 꺼낸 카드는 "plop 의 제안", 단추는 AI에게 맡기기 · 나중에 · 내일 알려 주기)
-  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기: 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
+  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기(`when` 에 때를 주면 그때. "금요일", "2027-01-05 09:00". 못 알아듣거나 지난 때면 400): 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
   - `POST /memos/<n>/unremind` 걸어 둔 알림 취소 · `POST /memos/<n>/unapply` 적용 되돌리기(아직 시작 안 한 일은 그만두고 담아 둠으로, 적용한 메모가 아니면 400)
   - `POST /memos/<n>/edit {title?, text?}` 글 고치기(text 는 직접 적은 메모의 글·링크 메모면 함께 적은 말. 글이 바뀌면 plop 이 다시 본다)
   - `POST /memos/<n>/delete` 삭제(최근 삭제된 항목으로, 30일) · `POST /memos/<n>/undelete` 되살리기 · `POST /memos/clear {state: "folded"}` 보관한 메모 한꺼번에 삭제 → `{ok, n, say}`
@@ -1443,7 +1443,8 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 
 - 대화 AI 를 거치지 않고 바로 답하는 말은 글 전체가 정해진 꼴일 때뿐이다("예약 목록", "메모: …", "알림 소리 바꿔 줘", "뭘 기억하고 있어?", 링크만 보낸 말). 이때는 `pending` 이 아니라 처음부터 `to: "talk"` 로 온다. 다른 낱말이 하나라도 섞이면 대화 AI 가 읽는다(`plain.py`).
 - `event: doing {reply_id, do, say}`: 답을 기다리는 동안 AI 가 지금 하는 일. `say` 를 그대로 보인다("생각하는 중", "‘내일 서울 날씨’ 검색 중", "사진 보는 중"). `do` 는 갈래(think, web, page, file, photo, video, sound, find, link, run, sort, hand, write). 저장하지 않으니 못 받은 화면은 "생각하는 중"을 보이면 된다.
-- `event: route {reply_id, to, jobs?}`: `pending` 이던 말이 갈 곳을 정했을 때. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- `event: route {reply_id, to, jobs?, unsure?}`: `pending` 이던 말이 갈 곳을 정했을 때. `to: "talk"` 에 붙는 `unsure: false` 는 옛 앱을 위한 것이다. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- '일로 맡기기' 권하기: 답이 끝난 뒤 맡아서 해 둘 일이 남았으면 대화 줄에 `extra.offer: "task"` 가 붙는다(`event: talk` 와 `state.talk`). 화면은 이것이 있을 때만 단추를 띄우고, 누르면 `POST /reroute {talk, to: "task"}`. 답이 끝나고 1~5초 뒤에 오며, 없으면 권하지 않는 것이다. 사용자가 그 사이 다음 말을 했으면 오지 않는다(`offer.py`).
 - 첫 화면에서 온 말이 일로만 가면 `to: "task"`, 말풍선 글은 "일로 맡겼어요 · 제목", AI 가 쓴 한 문장은 `extra.say`. 스레드 안에서는 `to: "talk"` 에 `extra.then.jobs`, 글은 그 한 문장이다.
 - `/capture` 에 실어 보낸 것(AI·모델, 여러 AI, 어디서, 붙일 도구, 파일)은 대화 AI 가 일로 넘길 때 그 일에 붙는다. 끝난 일에 "이건 제미나이로 다시 해 줘"처럼 AI 를 짚어 이어 말하면 그 일도 그 AI 가 잇는다.
 - `entries.text` 는 늘 사용자가 쓴 그대로다. AI 가 앞 맥락을 풀어 적은 것은 `entries.sense` 에 따로 두고, 나누는 AI 와 일하는 AI 에게 함께 준다. 허락 없이 보내도 되는지 같은 판단에는 `text` 만 쓴다.

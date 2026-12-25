@@ -331,6 +331,7 @@ rx! {
         r"^(?:(?:나랑|잠깐|우리|나|오늘|좀|그냥|너무|정말|많이|한\s*마디만?|재밌는|재미있는|웃긴|따뜻한|짧은|심심해|심심한데|힘들어|힘들다|힘들었어|힘든데|지쳤어|피곤해|기분이\s*별로야)[, .!]*){0,8}",
         r"(?:수다|잡담|대화|얘기|이야기|농담|위로|응원|칭찬|말동무|놀아|괜찮다고)(?:나|를|을|도)?\s*(?:한\s*(?:마디|번)|하나|좀)?\s*(?:떨어|나눠|들려|해|해\s*보)?\s*(?:줘|주세요|줄래|하자|할까|자|해|떨자)[요.!?~ ]*$"
     );
+    REPLY_END = r"(검색|찾아|알아|보여|들려|알려|조사|확인|비교|요약|번역|설명|추천|계산|골라|써|적어|지어)\s*(해|봐)?\s*(봐|줘요?|봐줘요?|주세요|줄래요?|주라|봐요)?[\s.!?~]*$";
     URL = r"https?://\S+";
     SENTENCES = r"[.!\n]+";
 }
@@ -360,6 +361,18 @@ pub fn tells(text: &str) -> bool {
 pub fn report_ask(text: &str) -> bool {
     let t = strip_tag(text).0.trim();
     has(&TELL, t) && !t.contains(['?', '？']) && !has(&RECOMMEND, t) && !has(&ASK_WORD, t) && !has(&HOW_WORD, t) && has(&TOLD_AFTER, t)
+}
+
+/// 답 하나로 다 되는 부탁인가: 맨 끝에 한 말이 찾기·보기·글쓰기다("전부 사진 보여줘", "사과 문자 써 줘"). 만들고 고치는 일은 아니다.
+pub fn by_reply(text: &str) -> bool {
+    has(&REPLY_END, strip_tag(text).0.trim())
+}
+
+/// 인사와 짧은 대꾸, 물음표로 끝난 말: 맡길 일이 들었을 리 없다.
+pub fn just_talk(text: &str) -> bool {
+    let t = strip_tag(text).0.trim();
+    let n = t.chars().count();
+    n < 4 || has(&CHAT, t) || (n < 90 && has(&SOCIAL, t)) || t.ends_with(['?', '？'])
 }
 
 /// 물음인지 일인지 낱말로 어림한다.

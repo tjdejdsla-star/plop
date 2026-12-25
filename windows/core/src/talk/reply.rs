@@ -4,7 +4,7 @@ use super::heard::{self, Seen};
 use super::marks;
 use super::session::{self, Desk, Session};
 use super::watch::Watch;
-use super::{about, drop, held, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::{about, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
 use crate::engines::{self, Fail, Outcome, Req, Role, Tools, E};
 use crate::prelude::*;
@@ -45,6 +45,7 @@ pub(super) fn ask(app: &A, t: Turn) {
         let said = t.text.split(ATT_MARK).next().unwrap_or("");
         let link = if drop::look(&t.text).is_none() { connectors::for_talk(&a, said, t.forced) } else { None };
         answer(&a, &t, linked(list, link));
+        offer::after(&a, &t);
     });
 }
 
