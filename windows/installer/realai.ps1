@@ -81,12 +81,12 @@ $null = New-Item -ItemType Directory -Force $prefix
 & $npm install -g --prefix $prefix --no-fund --no-audit --loglevel=error '@anthropic-ai/claude-code' '@openai/codex'
 $npmed = '--home', $second, '--work', "$second\내 작업"
 Run 'npm 이 놓은 .cmd 로 끝까지' "$plain;$node" (@("$here\drive.py", '--plop', $Plop) + $npmed + '--out', "$Out\npm")
-Run '창까지 있는 진짜 plop.exe 로' $plain (@("$here\drive.py", '--plop', $App) + $npmed + '--out', "$Out\app", '--ai', 'claude', '--only', 'talk,write,allow,deny')
+Run '창까지 있는 진짜 plop.exe 로' $plain (@("$here\drive.py", '--plop', $App) + $npmed + '--out', "$Out\app", '--ai', 'claude', '--only', 'talk,write,allow,deny,chrome')
 
 Rename-Item "$env:ProgramFiles\Git" 'Git.away'
 try {
     $bare = $plain -replace ';[^;]*\\Git\\cmd'
-    Run 'Git Bash 가 없는 PC 에서' $bare (@("$here\drive.py", '--plop', $Plop) + $npmed + '--out', "$Out\nogit", '--ai', 'claude', '--only', 'write,shell,allow,deny,forbidden,stop_job')
+    Run 'Git Bash 가 없는 PC 에서' $bare (@("$here\drive.py", '--plop', $Plop) + $npmed + '--out', "$Out\nogit", '--ai', 'claude', '--only', 'write,shell,allow,deny,forbidden,stop_job,chrome')
 } finally {
     Rename-Item "$env:ProgramFiles\Git.away" 'Git'
 }

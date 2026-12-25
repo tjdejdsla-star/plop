@@ -305,11 +305,12 @@ impl Claude {
 }
 
 /// 사용자의 Chrome 앞의 문. 그 도구는 허락 도구를 거치지 않고 스스로 정하는 때가 있어, 늘 먼저 불리는 훅에 건다.
+/// args 를 주면 셸을 거치지 않아 Git Bash 가 없는 윈도우에서도 불리고, onFailure 가 없으면 문이 고장 났을 때 묻지 않고 지나간다.
 fn door(app: &A, jid: i64) -> Result<Value, String> {
     let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
-    let me = me.to_string_lossy().replace('\'', "'\\''");
-    let run = format!("PLOP_JOB_ID={jid} PLOP_URL='{}' '{me}' gate {}", app.url(), crate::gate::HOOK);
-    Ok(json!({"PreToolUse": [{"matcher": "mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": run, "timeout": 86400}]}]}))
+    let run =
+        json!({"type": "command", "command": me, "args": ["gate", crate::gate::HOOK, app.url(), jid.to_string()], "timeout": 86400, "onFailure": "block"});
+    Ok(json!({"PreToolUse": [{"matcher": "mcp__claude-in-chrome__.*", "hooks": [run]}]}))
 }
 
 /// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
@@ -430,7 +431,9 @@ mod tests {
         let (with, without) = (job(Some(Hand::Chrome)), job(None));
         let has = |l: &[String], x: &str| l.iter().any(|a| a == x);
         assert!(has(&with, "--chrome") && !has(&without, "--chrome"));
-        let door = |l: &[String]| l.iter().any(|a| a.contains("PreToolUse") && a.contains("mcp__claude-in-chrome__.*") && a.contains("gate --hook"));
+        let door = |l: &[String]| {
+            l.iter().any(|a| a.contains("PreToolUse") && a.contains("mcp__claude-in-chrome__.*") && a.contains("--hook") && a.contains("onFailure"))
+        };
         assert!(door(&with) && !door(&without), "사용자의 Chrome 은 문을 단 뒤에만 붙인다");
     }
 

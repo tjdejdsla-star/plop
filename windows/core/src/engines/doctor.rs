@@ -26,6 +26,18 @@ pub(super) fn version(place: &str) -> Option<String> {
     (out.code == 0).then(|| head(said.trim().lines().next().unwrap_or("").trim(), 80)).filter(|l| !l.is_empty())
 }
 
+/// 그 AI 의 프로그램이 이 판 이상인가. 알 수 없으면 아니다.
+pub fn at_least(e: &dyn Engine, least: [u32; 3]) -> bool {
+    e.place().as_deref().and_then(version).as_deref().and_then(numbers).is_some_and(|have| have >= least)
+}
+
+/// "2.1.355 (Claude Code)", "codex-cli 0.180.0" 에서 판의 세 수.
+pub(super) fn numbers(said: &str) -> Option<[u32; 3]> {
+    let word = said.split_whitespace().find(|w| w.starts_with(|c: char| c.is_ascii_digit()))?;
+    let mut n = word.split(['.', '-', '+']).map(|n| n.parse().ok());
+    Some([n.next()??, n.next()??, n.next()??])
+}
+
 // ---------------------------------------------------------------- 진단
 fn lines(app: &A, name: &str, c: &Value) -> Vec<String> {
     let (s, e) = (&app.store, get(name));

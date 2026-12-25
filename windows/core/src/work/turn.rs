@@ -112,7 +112,7 @@ pub fn ready<'a>(app: &'a A, j: &'a Row, c: &'a Choice, before: Option<&Before>,
     let mut texts = prompt::build(app, j, &setup);
     let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
     texts.prompt += &told;
-    let hand = seat.is_none().then(|| hands::of(app, j, c.engine.kind())).flatten();
+    let hand = seat.is_none().then(|| hands::of(app, j, c.engine.as_ref())).flatten();
     texts.system += &hands::note(app, j, hand);
     let limit = time_limit(j) * if full { FULL_TIMES } else { 1 };
     let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit, began, full };

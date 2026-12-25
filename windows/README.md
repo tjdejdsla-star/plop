@@ -239,6 +239,8 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
 
 - A real Claude or ChatGPT account. The real programs have been installed and used on Windows, but a stand-in
   answered for the model and the sign-ins were made up.
+- The Chrome someone is signed in to. The real Claude Code asks plop before every press, with Git Bash and without it,
+  but no press has gone through the real extension.
 - A real Google account. A stand-in for Google's servers took the mail, the uploads and the questions about the calendar.
 - A real iPhone and the real relay, also for the screen and for two computers. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
   The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.
@@ -248,6 +250,8 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
 - Keeping a task inside a sandbox. macOS has one that any program can use; here a task is held back by the permission
   cards alone.
 - Projects on another computer over SSH
+- Pressing buttons in other apps, writing down what a recording says, and opening iPhone photos (HEIC) and scenes of a video
+  for the AI. The Mac does these with programs that come with macOS.
 - The installer is not signed. SmartScreen asks before it opens. A PC with
   [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
   turned on is likely to refuse it, and that has no way around for one program

@@ -1116,6 +1116,7 @@
   "{1} 의 plop": "plop on {1}",
   "{1} 의 plop 에게 한 줄 보내기": "Send a line to plop on {1}",
   "{1}쪽": "Page {1}",
+  "로그인해 둔 Chrome 을 Super 로 맡긴 일이 직접 다뤄요": "A Super job can use the Chrome you’re signed in to",
   "Super 로 맡긴 일은 하는 동안 묻지 않고, 다 한 뒤 한 번만 여쭤요": "A Super job doesn’t stop to ask. It asks once, when it’s done",
   "결과 카드에서 다음에 할 일이 맨 아래 단추 둘로 모여요": "On a result card, what to do next sits in two buttons at the bottom",
   "하는 중인 일도 끝난 일과 같은 표로 어디까지 했는지 보여요": "Running jobs show their steps in the same table as finished ones",

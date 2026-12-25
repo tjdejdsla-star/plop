@@ -1,6 +1,6 @@
 //! AI 프로그램의 새 판(server/diag.py 의 check_updates): 하루 한 번 배포처의 판과 견주고, 새것이 있으면 문제 줄에 '업데이트'를 보인다.
 //! 회사 앱 안에 든 것은 그 앱이 스스로 바꾸므로 보지 않는다.
-use super::doctor::version;
+use super::doctor::{numbers, version};
 use super::link::{self, Maker};
 use super::{find, warm};
 use crate::app::App;
@@ -61,13 +61,6 @@ fn behind(m: &Maker, package: &str) -> bool {
     };
     let Some(have) = version(&p.place.to_string_lossy()).as_deref().and_then(numbers) else { return false };
     latest().is_some_and(|new| new > have)
-}
-
-/// "2.1.355 (Claude Code)", "codex-cli 0.180.0" 에서 판의 세 수.
-fn numbers(said: &str) -> Option<[u32; 3]> {
-    let word = said.split_whitespace().find(|w| w.starts_with(|c: char| c.is_ascii_digit()))?;
-    let mut n = word.split(['.', '-', '+']).map(|n| n.parse().ok());
-    Some([n.next()??, n.next()??, n.next()??])
 }
 
 /// 두 프로그램 모두 깐 방법에 맞춰 스스로 바꾼다. 하던 일은 앞의 판으로 끝까지 간다.

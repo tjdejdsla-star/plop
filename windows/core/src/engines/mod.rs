@@ -53,6 +53,7 @@ pub use claude::GATE;
 pub use claude_read::opens as claude_opens;
 pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
+pub use doctor::at_least;
 pub use fault::{classify, limit_notice, reset_in};
 pub use link::{back_since, claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use menu::own;
