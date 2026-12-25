@@ -42,10 +42,12 @@ if ($Cut) {
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
     do {
-        $line = (Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -match $Opened | Select-Object -First 1).CommandLine
-        if (-not $line) { Start-Sleep -Milliseconds 300 }
-    } until ($line -or [DateTime]::Now -gt $until)
-    if ($line) { [regex]::Match($line, '(https?|mailto):[^\s"]+').Value }
+        $at = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+            ForEach-Object { [regex]::Matches($_.CommandLine, '(https?|mailto):[^\s"]+').Value } |
+            Where-Object { $_ -match $Opened } | Select-Object -First 1   # 명령줄이 아니라 주소와 견준다
+        if (-not $at) { Start-Sleep -Milliseconds 300 }
+    } until ($at -or [DateTime]::Now -gt $until)
+    if ($at) { $at }
     elseif (Get-Process msedge -ErrorAction SilentlyContinue) { 'taken' }
 }
 # 이미 켜진 브라우저가 있으면 새 주소가 그리로 넘어가고, 주소를 받은 프로그램은 금방 끝나 볼 수 없다
