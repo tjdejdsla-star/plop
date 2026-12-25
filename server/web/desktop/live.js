@@ -122,9 +122,9 @@ function step(){
 const reachTo=(s,c,n)=>ext(M,c,n)+ext(s,-c,-n);
 const zone=s=>R0()*.62*cl(s.r/17,.66,1);   // 서로 당기기 시작하는 틈
 /* 틈이 g 일 때 다가오는 빠르기(초당 px). 여럿이면 가까운 것부터 차례로 닿게 뒤엣것을 조금씩 늦춘다 */
-/* up: 보낸 말. 기다리는 길이라 멀수록 훨씬 빨리 오르고, 몸 가까이에서는 다른 방울과 같은 흐름으로 들어간다 */
+/* up: 보낸 말. 기다리는 길이라 멀수록 훨씬 빨리 오르고, 몸 가까이에서는 다른 방울과 같은 흐름으로 들어간다. 몸이 아직 모이는 중이면 다 모일 무렵에 닿게 조금 늦춘다 */
 function pacing(s,g){let k=0;for(const o of sats)if(o!==s&&o.ret&&(o.cap||Math.hypot(o.x-M.x,o.y-M.y)-o.r<Math.hypot(s.x-M.x,s.y-M.y)-s.r))k++;
-  return Math.min(s.up?1300:470,R0()*(2.9+(s.up?7.5:3.1)*Math.max(0,g-zone(s))/R0()))*s.go1*(s.hy?1.35:1)/(1+.34*Math.min(k,3))}
+  return Math.min(s.up?1300:470,R0()*(2.9+(s.up?7.5:3.1)*Math.max(0,g-zone(s))/R0()))*s.go1*(s.hy?1.35:1)*(s.up?mix(.40,1,ss((M.r/V.R-.35)/.50)):1/(1+.34*Math.min(k,3)))}
 function homing(s,g,c,n){s.rt=(s.rt||0)+DT;const vx=s.vx-M.vx,vy=s.vy-M.vy,v=-(vx*c+vy*n),want=pacing(s,g),e=(want-v)*(v<want?(s.up?20*ss(s.rt/.12):9*ss(s.rt/.30)):13)*DT,f=1-Math.min(1,(3+5*ss(1-g/(R0()*1.6)))*DT);
   const lx=(vx+v*c)*f,ly=(vy+v*n)*f;s.vx=M.vx-c*(v+e)+lx;s.vy=M.vy-n*(v+e)+ly;s.x+=s.vx*DT;s.y+=s.vy*DT;s.vz+=(90*(M.z-s.z)-17*s.vz)*DT;s.z+=s.vz*DT}
 /* 바닥에 남은 방울이 당겨져 온다. 붙어 있던 자리에서 먼저 몸 쪽으로 기울고, 떨어지면 미끄러지며 빨라져 몸이 지금 있는 쪽으로 곧장 온다.
@@ -276,7 +276,7 @@ const sway=(s,w,d=.42)=>hooks.push(dur(d,u=>{if(s.ret&&!s.cap)s.vx+=w*Math.PI/2/
 let word=null;   // 몸으로 가고 있는 그 말
 const lift=function*(a=.10){const p=V.from,s=word=add(a,p.x,p.y,{a0:.004,ga:22,free:1,up:1,vx:0,vy:0});s.go(p.x,p.y-60,0,190,15);yield*dur(.13,u=>{s.st=.16*bell(u)});s.st=0;return s};
 const gone=function*(s,m=2.5){let t=0;while(sats.includes(s)&&t<m){t+=DT;yield}};
-const under=(s,g=0)=>C.y+M.r+s.r+g;
+const under=(s,g=0)=>C.y+Math.max(M.r,V.R*.92)+s.r+g;   // 몸이 아직 모이는 중이어도 다 모인 크기의 아래
 A.send=[
 /* 곧장 쏙 */ function*(){const s=yield*lift();s.home(1.25);s.jolt=1.15;yield*gone(s);yield*wait(.4)},
 /* 망설이다 쏙 */ function*(){const s=yield*lift();s.go(C.x+8,under(s,4),0,210,25);yield*wait(.27);yield*dur(.15,u=>{s.go(C.x+13,under(s,mix(4,20,ss(u))),0,260,26)});s.home(1.35);s.jolt=1.25;yield*gone(s);yield*wait(.4)},
@@ -304,7 +304,7 @@ A.split=[
 ];
 /* 7. 끝났을 때: 일 방울이 돌아와 안긴다 */
 const back=function*(jo=1.3,via){const r=V.done,s=add(ROWA(),r.x,r.y,{a0:ROWA(),free:1,vx:0,vy:0,jolt:jo});if(r.b){r.b.at=r.b.a=0;if(r.gone){r.b.dry=1;r.b=null}}s.at=.05;s.ga=5;s.kick(4);yield*dur(.20,u=>{s.st=-.22*bell(u)});s.st=0;if(via)yield*via(s);else s.home(.9);yield*gone(s)};
-const restore=()=>{const b=V.done.b;if(b)b.at=ROWA()};
+const restore=()=>{const b=V.done.b;if(b&&!b.dry)b.at=ROWA()};
 A.done=[
 /* 안기기 */ function*(){yield*back(2);yield*dur(1.5,u=>{const b=bell(Math.pow(u,.75));I.rs+=.06*b;I.y-=7*b;I.z-=10*b});restore();yield*wait(.4)},
 /* 안기고 꾸벅 */ function*(){yield*back(1.6);yield*wait(.34);yield*nod(1.05);restore();yield*wait(.4)},
@@ -405,15 +405,19 @@ function begin(m,make,o={}){
  settleRows();playing=m;reaction=null;V.tempo=o.tempo||1;working=m==='spin';if(o.rows)V.rows=o.rows;if(o.done)V.done=o.done;
  if(m!=='born')M.hide=false;
  act=(function*(){
-  if(own().length){hooks.push(dur(.4,()=>calm(.965)));yield*gather(1.8)}
-  if(m==='send')yield*sent(make());else yield*make();
+  // 보낸 말은 기다리지 않는다: 나와 있던 방울이 돌아오는 동안 함께 오른다
+  if(own().length){hooks.push(dur(.4,()=>calm(.965)));if(m==='send')regroup();else yield*gather(1.8)}
+  if(m==='send')yield*sent(make());else if((yield*made(make()))&&m==='done')restore();
   if(m==='split'){for(const r of V.rows){plant(r);r.b.seat=1}V.rows=[]}
   if(m!=='hear')yield*gather();
   playing='';V.tempo=1;nextAt=T+rnd(3.5,8);o.then&&o.then()
  })()
 }
 /* 보낸 말이 몸에 들어왔고 이어서 돌 참이면, 남은 뒤끝은 건너뛰고 그 출렁임 그대로 돌기 시작한다 */
-const sent=function*(it){word=null;while((!word||sats.includes(word)||!spins(base))&&!it.next().done)yield};
+const sent=function*(it){word=null;while((!word||sats.includes(word)||!spins(base)&&!hurry())&&!it.next().done)yield};
+/* 다음 말이 기다리면, 방울이 모두 제자리에 든 뒤의 여운은 건너뛴다 */
+const hurry=()=>queue[0]?.[0]==='send'&&!own().length;
+const made=function*(it){while(!it.next().done){yield;if(hurry())return true}};
 /* 한 번 나오고 바탕으로 돌아가는 몸짓. 앞의 것이 끝나야 다음 것이 나온다 */
 function play(m,o={}){queue.push([m,o]);if(queue.length>4){const[k,x]=queue.shift();if(k==='split')for(const r of x.rows){plant(r);onSeat&&onSeat(r)}x.then&&x.then()}}
 function next(){
