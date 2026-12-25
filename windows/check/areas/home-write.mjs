@@ -1,7 +1,8 @@
 // 작성 칸: 글쇠, 두 번 누르기, 긴 글, 첨부, 크게 쓰기, 보낼 내용 확인, 쓰던 글 남기기. AI 가 정말 그렇게 받았는지까지 본다.
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { does, nap } from '../hand.mjs';
+import { does, nap, WIN } from '../hand.mjs';
 
 export const title = '작성 칸';
 const ENTRY = '#entry', TOAST = '#toast', DIALOG = '#layer .sheet';
@@ -11,6 +12,7 @@ export async function run(t) {
   await t.start();
   await typing(t);
   await attaching(t);
+  await uploading(t);
   await wide(t);
   await review(t);
   await keeping(t);
@@ -144,26 +146,67 @@ async function attaching(t) {
     await t.sees(`${TOAST} >> text=한 번에 10개`);
     await t.same(() => files(t), 0, '넘친 파일이 붙었어요');
   });
-  await t.check('20MB 를 넘는 파일: 붙지 않고 얼마까지인지 알려 줌', async () => {
-    await choose(t, made('큰 파일.txt', Buffer.alloc(21 * MB, 'a')));
-    await t.sees(`${TOAST} >> text=파일은 20MB`);
-    await t.same(() => files(t), 0, '큰 파일이 붙었어요');
+  await t.check('2GB 를 넘는 파일: 붙지 않고 얼마까지인지 알려 줌', async () => {
+    const huge = made('아주 큰 파일.bin', '');
+    truncateSync(huge, 2 * 1024 * MB + 1);
+    await choose(t, huge);
+    await t.sees(`${TOAST} >> text=파일 하나는 2GB까지 붙일 수 있어요`);
+    await t.same(() => files(t), 0, '너무 큰 파일이 붙었어요');
+    unlinkSync(huge);
   });
   await t.check('빈 파일: 붙지 않고 까닭을 알려 줌', async () => {
     await choose(t, made('빈 파일.txt', ''));
     await t.sees(`${TOAST} >> text=빈 파일과 폴더는 붙일 수 없어요`);
     await t.same(() => files(t), 0, '빈 파일이 붙었어요');
   });
-  await t.check('받을 수 없는 종류: 보내면 까닭을 말하고, 글과 파일은 그대로 남음', async () => {
-    await choose(t, made('묶음.zip', 'PK'));
-    await t.write(ENTRY, '이걸 풀어 줘');
+  await t.check('처음 보는 종류의 파일도 보내지고, AI 가 그 이름을 받음', async () => {
+    await choose(t, made('설정.qxz', '밝기=3'));
+    await t.write(ENTRY, '이 파일이 뭔지 봐 줘');
+    const heard = await sent(t, () => t.press(does('send')));
+    if (!heard.includes('설정')) throw Error('파일이 전해지지 않았어요: ' + heard.slice(-500));
+  });
+  if (WIN) await t.check('묶음(tar)을 붙이면 윈도우의 도구로 풀어서, AI 가 속의 파일을 읽을 수 있음', async () => {
+    made('안의 일정.txt', '금요일에 회의');
+    const pack = join(t.plop.box, '묶음.tar');
+    execFileSync(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-cf', pack, '-C', t.plop.box, '안의 일정.txt']);
+    await choose(t, pack);
+    await t.write(ENTRY, '묶음에 든 것을 봐 줘');
+    const heard = await sent(t, () => t.press(does('send')));
+    const inside = join(kept(heard).replace(/\.tar$/, '-푼것'), '안의 일정.txt');
+    if (!heard.includes('안의 일정.txt') || !readFileSync(inside, 'utf8').includes('금요일에 회의')) throw Error('풀리지 않았어요: ' + heard.slice(0, 1500));
+  });
+}
+
+/// AI 가 받은 글에 적힌, 붙인 파일이 놓인 자리.
+const kept = heard => heard.match(/^- 문서: (.+)$/m)[1].trim();
+
+/// 4MB 가 넘는 파일은 나눠 먼저 올린다. 조각이 오가는 길(/upload)을 붙잡아 느린 인터넷과 끊긴 인터넷을 흉내 낸다.
+async function uploading(t) {
+  const file = join(t.plop.box, '큰 기록.txt'), END = '맨 끝 줄까지 왔어요', WAIT = '#attached .sending';
+  writeFileSync(file, '기록 한 줄이에요\n'.repeat(400000) + END);
+  const slowly = async (each, how) => {
+    await t.page.route(/\/upload$/, each);
+    try { await how(); } finally { await t.page.unroute(/\/upload$/); }
+  };
+  await t.check('큰 파일을 올리다가 그만: 몇 % 인지 보이고, 멈추면 글과 파일이 그대로 남음', () => slowly(async r => { await nap(700); await r.continue().catch(() => {}); }, async () => {
+    await choose(t, file);
+    await t.write(ENTRY, '이 기록을 요약해 줘');
     await t.press(does('send'));
-    await t.sees(`${TOAST} >> text=파일만 첨부할 수 있어요`);
-    await t.same(() => entry(t), '이걸 풀어 줘', '글이 사라졌어요');
+    await t.sees(`${WAIT} >> text=/올리는 중 [1-9]\\d?%/`);
+    await t.press(WAIT + ' button');
+    await t.sees(`${TOAST} >> text=올리기를 그만뒀어요`);
+    await t.gone(WAIT);
+    await t.same(() => entry(t), '이 기록을 요약해 줘', '글이 사라졌어요');
     await t.same(() => files(t), 1, '파일이 사라졌어요');
-    await none();
-    await clear(t);
-  }, { fine: /415 POST \/capture/ });
+  }));
+  await t.check('올리는 중에 인터넷이 끊겨도 받은 데서 이어 올리고, AI 가 끝까지 받음', async () => {
+    let n = 0, heard;
+    await slowly(r => ++n === 2 ? r.abort() : r.continue(), async () => { heard = await sent(t, () => t.press(does('send'))); });
+    if (n < 5) throw Error(`나눠 올리지 않았어요: ${n}번`);
+    if (!heard.includes('큰 기록')) throw Error('파일이 전해지지 않았어요: ' + heard.slice(-500));
+    await t.same(() => files(t), 0, '보낸 뒤에도 파일이 남아 있어요');
+    if (!readFileSync(kept(heard), 'utf8').endsWith(END)) throw Error('끝이 잘렸어요: ' + kept(heard));
+  }, { fine: /upload/ });
 }
 
 /// 크게 쓰기와 보낼 내용 확인은 자세히 보기에서만 나온다.

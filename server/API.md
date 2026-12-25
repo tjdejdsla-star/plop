@@ -1442,6 +1442,17 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 | `[보여주기] 경로 \| 설명` | 파일을 답 아래에(`talk[].media`) |
 | `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
 | `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
+| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
+
+**답의 모양**: `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 사진의 주소는 모두 서버 안의 길이다.
+
+- `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소. 지도 그림과 주소·전화는 Mac 의 지도를 쓰는 서버에서만 온다.
+- `{t: "table", rows, head, versus: [{name, photo?, ratio?, src?}]}`: 나란히 견주기. 첫 줄이 이름이다.
+- `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 차트. `hot` 은 짚어 보일 막대.
+- `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
+- `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
+- 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.
+- 사진은 답이 끝날 때 한 번 찾는다(늦어도 7초). 인터넷에는 사용자가 말했거나 방금 인터넷에서 찾은 이름만 보내고, 일정의 장소는 인터넷에서 찾은 것만 보낸다.
 
 - 대화 AI 를 거치지 않고 바로 답하는 말은 글 전체가 정해진 꼴일 때뿐이다("예약 목록", "메모: …", "알림 소리 바꿔 줘", "뭘 기억하고 있어?", 링크만 보낸 말). 이때는 `pending` 이 아니라 처음부터 `to: "talk"` 로 온다. 다른 낱말이 하나라도 섞이면 대화 AI 가 읽는다(`plain.py`).
 - `event: doing {reply_id, do, say}`: 답을 기다리는 동안 AI 가 지금 하는 일. `say` 를 그대로 보인다("생각하는 중", "‘내일 서울 날씨’ 검색 중", "사진 보는 중"). `do` 는 갈래(think, web, page, file, photo, video, sound, find, link, run, sort, hand, write). 저장하지 않으니 못 받은 화면은 "생각하는 중"을 보이면 된다.

@@ -707,7 +707,7 @@ html.plop-starting body{background:var(--plop-surface,var(--white))}
 .sh-box .composer{top:calc(100% - var(--shb,0px));bottom:auto;visibility:hidden;pointer-events:none;transform:none;transition:none}
 .sh-tabs .hint{bottom:calc(var(--sht) + 12px)}
 .sh-tabs .hint.up{bottom:calc(var(--sht) + 68px)}
-.sh-tabs .talk{bottom:calc(var(--sht) + 10px)}
+.sh-tabs .talk{bottom:max(calc(var(--sht) + 10px),calc(var(--shb,0px) + var(--dockhigh,0px) + 10px))}   /* 두 줄짜리 입력창에 마지막 말풍선이 가리지 않게 (dockRoom) */
 .sh-tabs .askstrip{bottom:calc(var(--sht) + 10px);transition:opacity .25s,transform .55s cubic-bezier(.2,1.5,.4,1),border-color .2s,bottom .28s cubic-bezier(.2,.9,.3,1)}
 .sh-tabs .toast{bottom:calc(var(--sht) + 12px)}
 .screen.sh-tabs:not(.typing):has(#v-flow.on #askStrip.on) .toast{bottom:calc(var(--sht) + 68px)}
@@ -998,7 +998,7 @@ a.mc-row .chev{flex:none}
 .att-x{position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;background:var(--s-inv);color:var(--s-on-inv);display:grid;place-items:center}
 .att-x::before{content:"";width:8px;height:8px;background:linear-gradient(currentColor,currentColor) center/100% 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 100% no-repeat;transform:rotate(45deg)}
 .att-x::after{content:"";position:absolute;inset:-10px}
-.att-n{flex:0 0 100%;margin:0;font-size:12px;line-height:17px;color:var(--s-mute)}
+.att-stop{margin-left:10px;padding:0;border:0;background:none;font:inherit;color:var(--s-ink)}
 .composer.drop{box-shadow:inset 0 0 0 1.5px var(--s-ink)}
 
 /* ===== 사용량, 한눈에 (16판): 한도 둘, AI마다 한 줄, 아낀 일 한 줄, 7일 ===== */
@@ -3562,7 +3562,7 @@ li.gone{ opacity:.45; }
 
       <div class="composer sq" data-r="26" id="composer">
         <div class="att-row" id="attRow" hidden></div>
-        <button class="att-plus" id="attBtn" type="button" aria-label="사진이나 파일 붙이기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><input type="file" id="attIn" accept="image/*,video/*,audio/*,.pdf,.hwp,.hwpx,.doc,.docx,.pptx,.xlsx,.txt,.md,.csv,.rtf" multiple hidden>
+        <button class="att-plus" id="attBtn" type="button" aria-label="사진이나 파일 붙이기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><input type="file" id="attIn" multiple hidden>
         <textarea id="ta" rows="1" placeholder="메시지 입력" aria-label="부탁 입력"></textarea>
         <button class="send" id="send" aria-label="보내기" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         <canvas id="lift" aria-hidden="true"></canvas><div id="tam" aria-hidden="true"></div>
@@ -5388,7 +5388,7 @@ function plopModelMeta(src,fallbackPick){
       if(/^gpt-/i.test(m)) cleanM='GPT-'+m.slice(4);
       else {
         var shortMap=[['fable','Fable'],['opus','Opus'],['sonnet','Sonnet'],['haiku','Haiku'],['neon','Neon'],['argon','Argon'],['carbon','Carbon'],['helium','Helium'],['hydrogen','Hydrogen'],['flash','Flash'],['gemma','Gemma'],['qwen','Qwen']];
-        for(var i=0;i<shortMap.length;i++){ if(m.toLowerCase().indexOf(shortMap[i][0])>-1){ cleanM=shortMap[i][1]; break } }
+        for(var i=0;i<shortMap.length;i++){ if(m.toLowerCase().indexOf(shortMap[i][0])>-1){ cleanM=/^[a-z]+ [\d.]+$/i.test(m)?m:shortMap[i][1]; break } }
         if(!cleanM) cleanM=m;
       }
     }
@@ -5631,7 +5631,7 @@ function normMedia(a,extra){ var list=Array.isArray(a)?a:[];
     list=extra.find.items.filter(function(it){ return it&&/^(image|audio|video)$/.test(String(it.kind||''))&&/^\/found\//.test(String(it.url||'')) })
       .map(function(it){ return {kind:it.kind,url:it.url,thumb:it.thumb||'',name:it.name||'',caption:[it.name,it.where].filter(Boolean).join(' · ')} }) }
   return list.map(function(m){ m=m||{}; var k=String(m.kind||''), u=normMediaUrl(m.url); if(!u||!(/^(image|audio|video)$/.test(k)||(/^(page|pdf|doc|file)$/.test(k)&&normThumb(u)))) return null;
-    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80)}
+    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),in:m.in}
   }).filter(Boolean).slice(0,6) }
 /* plopfix-341: done[].shots [{name,before,after}], 고친 앱의 전후 실제 화면. shots 가 있으면 explain 은 전후를 한 장에 붙인 그림(옛 앱용)이고 설명 그림은 diagram 에 온다 */
 function shotsNorm(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; return {name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)} }).filter(function(s){ return s.after }).slice(0,4) }
@@ -6662,7 +6662,7 @@ function vwFail(tok,msg){ if(tok!==VW.tok) return; vwBusy(false); var b=VW.body,
 function vwFree(){ VW.urls.forEach(function(u){ try{ URL.revokeObjectURL(u) }catch(e){} }); VW.urls=[]; VW.fit=null }
 function vwFill(o){ var tok=++VW.tok, b=VW.body, t=o.title||o.name||''; vwFree(); vwBusy(false); if(VW.o!==o) VW.blob=VW.got=VW.blobFor=null; VW.o=o;
   b.textContent=''; b.className='vw-b '+o.kind; VW.tools.textContent=''; vwEl.querySelector('.vw-t').textContent=t; vwEl.setAttribute('aria-label',t||'결과');
-  VK[o.kind](o,b,tok); if(vwCanSave(o)) vwTool('저장',vwSave) }
+  VK[o.kind](o,b,tok); var ab=vwEl.querySelector('.rt-ab'); if(ab) ab.remove(); if(o.about) vwEl.append(rtAbout(o.about)); if(vwCanSave(o)) vwTool('저장',vwSave) }
 function viewOpen(o){ if(!o) return false; o.kind=VK[o.kind]?o.kind:'text'; if(!vwSafe(o)) return false;
   if(!vwEl) vwBuild(); var was=vwOn; if(!was) vwBack=document.activeElement; vwOn=true; vwHost(); vwFill(o); vwEl.classList.add('on'); qPause(900);
   clearTimeout(VW.hideT); if(!VW.wide){ native('sheet',{open:true}); VW.hideT=setTimeout(function(){ VW.hide=vwCovers() },340) }   // once the cover is fully up, the drops under it rest
@@ -6717,9 +6717,9 @@ var VK={
     vwBusy(true); fr.onload=function(){ if(tok===VW.tok){ vwBusy(false); vwAhead(o,tok) } }; pgFitLoad(fr,o,'width'); b.appendChild(fr);
     function fit(){ if(!big){ fr.style.width=fr.style.height=fr.style.transform=''; if(fr._fit) pgFitApply(fr); return } var w=b.clientWidth||390, s=Math.min(1,w/1024); fr.style.width='1024px'; fr.style.height=Math.round((b.clientHeight||600)/s)+'px'; fr.style.transform='scale('+s+')' }
     if((b.clientWidth||390)<1024){ k=vwTool('데스크톱',function(){ big=!big; k.textContent=big?'화면 맞춤':'데스크톱'; k.setAttribute('aria-pressed',big); fit() }); k.setAttribute('aria-pressed','false'); VW.fit=fit } },   // a page made for a wide screen: drawn 1024 wide and made small to fit
-  frame:function(o,b,tok){ var fr=document.createElement('iframe'); fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'); fr.setAttribute('referrerpolicy','no-referrer'); fr.title=o.title||'';   // it keeps its own sign-in (its own origin), and cannot reach this page
+  frame:function(o,b,tok){ var fr=document.createElement('iframe'); fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'+(o.seen?' allow-popups allow-presentation':'')); fr.setAttribute('referrerpolicy',o.seen||'no-referrer'); if(o.seen) fr.allow='autoplay; fullscreen; picture-in-picture'; fr.title=o.title||'';   // it keeps its own sign-in (its own origin), and cannot reach this page
     vwBusy(true); fr.onload=function(){ if(tok===VW.tok) vwBusy(false) }; fr.src=o.src; b.appendChild(fr);
-    if(o.out) vwTool('인스타에서 열기',function(){ haptic('select'); if(!native('open',{url:o.out})) window.open(o.out,'_blank','noopener') }) },   // 플롭-73: a private post or a closed embed still has a way out
+    if(o.out) vwTool(o.seen?'유튜브에서 열기':'인스타에서 열기',function(){ haptic('select'); if(!native('open',{url:o.out})) window.open(o.out,'_blank','noopener') }) },   // 플롭-73: a private post or a closed embed still has a way out
   image:function(o,b,tok){ var z=h('div','vw-z'), im=document.createElement('img'); im.alt=o.title||''; im.draggable=false; vwBusy(true);
     if(o.fitPhoto) im.style.objectFit='contain';
     im.onload=function(){ if(tok!==VW.tok) return; vwBusy(false); vwZoom(z,im); vwAhead(o,tok) }; im.onerror=function(){ vwFail(tok,'그림을 불러오지 못했어요') }; im.src=o.src; z.appendChild(im); b.appendChild(z) },
@@ -6809,6 +6809,7 @@ function mediaExt(m){ var n=(m&&m.name)||(m&&m.url)||'', r=/\.([a-z0-9]{1,5})(?:
 function mediaStop(e){ e.stopPropagation() }
 function vidPoster(v,u){ if(!v||!u) return; var im=new Image(); im.onload=function(){ if(im.naturalWidth>0&&!v.poster) v.poster=u }; im.src=u }   // 플롭-475 검토: 미리 보기 그림이 실제로 열릴 때만 붙인다(없는 그림을 붙이면 영상 칸이 기본 크기·0 높이로 접힘)
 // piece previews.js
+// piece richtalk.js
 /* the example: two finished jobs carry writing of their own, so that a table and a piece of writing can be opened without a server (a real server's files are only ever read from its own paths) */
 if(!live) D.done.forEach(function(d){ var t=String(d.title||''); if(d.file) return;
   if(/질문 카드/.test(t)) d.file={kind:'text',name:'질문카드.md',text:'# 독서 모임 질문 카드\n\n책 한 권에 질문 세 개씩 만들었어요.\n\n## 어린 왕자\n\n- 가장 오래 남은 장면은 무엇인가요\n- 길들인다는 말은 어떤 뜻으로 읽혔나요\n- 내가 들른 별이 하나 더 있다면 어떤 별일까요\n\n## 노인과 바다\n\n- 노인은 왜 멀리까지 나갔을까요\n- 돌아온 뒤 노인에게 남은 것은 무엇일까요\n- 소년은 어떤 마음으로 기다렸을까요\n'};
@@ -6869,16 +6870,14 @@ function logoSpin(){ if(!logoEl||reduce||LG.on) return;
 
 /* att7.js — 사진과 음성 파일 붙이기, the page's own writing box (browsers and the Mac app). 플롭 피드백 1번.
    The iPhone app has its own "+" (photo, camera, voice, file) and tells the page with hubApp.sent; this is for where the page draws the box itself.
-   API (plop 1.6.3+): POST /capture {text, from, mode?, files:[{type, data(base64, no "data:" head), transcript?}]}   6 files, 20MB each, 40MB a request, text may be empty.
-   A photo is redrawn here as a JPEG, longest side 2048 (HEIC too, where the browser can read it). A sound file goes as it is.
-   Nothing is recorded here and nothing is sent anywhere to be written down: the Mac has no tool that listens yet, so the line under a sound says so. */
+   API (plop 1.6.3+): POST /capture {text, from, mode?, files:[{type, name?, data(base64, no "data:" head), transcript?} or {up: the number POST /upload gave}]}   6 files, any type, 2GB each, text may be empty.
+   A photo is redrawn here as a JPEG, longest side 2048 (HEIC too, where the browser can read it). Everything else goes as it is. */
 var drawPickedHome=null;
 var AT=[], attHeld=null, attBusy=0, attSeq=0, attRow=$('#attRow'), attBtn=$('#attBtn'), attIn=$('#attIn');
-var ATT_DOC=/^(pdf|hwp|hwpx|doc|docx|pptx|xlsx|txt|md|csv|rtf)$/i, ATT_MAX=6, ATT_ONE=20*1024*1024, ATT_ALL=28*1024*1024, ATT_SND=/^audio\/(webm|mp4|x-m4a|m4a|aac|mpeg|wav|x-wav|ogg)$/,
-    ATT_VID=/^video\/(mp4|quicktime|x-m4v)$/, ATT_VONE=70*1024*1024,   // 대화에서 재생할 영상 한 개 (server.MAX_VIDEO)
+var ATT_MAX=6, ATT_SND=/^audio\/(webm|mp4|x-m4a|m4a|aac|mpeg|wav|x-wav|ogg)$/, ATT_VID=/^video\/(mp4|quicktime|x-m4v)$/,   // 대화에서 바로 듣고 볼 수 있는 것. 나머지도 모두 받고, 무엇인지는 서버(anyfile)가 살핀다
+    ATT_PART=4*1024*1024, ATT_ONE=2*1024*1024*1024,   // 이보다 크면 이만큼씩 나눠 먼저 올린다 (POST /upload)
     ATT_EXT={mp4:'video/mp4',mov:'video/quicktime',m4v:'video/x-m4v',m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif'};
 function sendFit(){ send.disabled=composerOffline()||!!attBusy||!(ta.value.trim()||(shell.composer&&AT.length)) }
-function attBytes(){ return AT.reduce(function(a,f){ return a+f.size },0) }
 function attSize(n){ return n>=1048576?(Math.round(n/104857.6)/10)+'MB':Math.max(1,Math.round(n/1024))+'KB' }
 function attRead(blob){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result)) }; r.onerror=rej; r.readAsDataURL(blob) }) }   // as a data: address (no blob: addresses, so it works wherever the page is shown)
 function attB64(u){ var i=u.indexOf(','); return i<0?'':u.slice(i+1) }
@@ -6890,21 +6889,38 @@ function attPhoto(u){ return new Promise(function(res,rej){ var im=new Image();
     try{ thumb=t.toDataURL('image/jpeg',.72) }catch(e){}
     c.toBlob(function(b){ if(b) res({blob:b,thumb:thumb,w:c.width,h:c.height}); else rej() },'image/jpeg',.86) };
   im.onerror=rej; im.src=u }) }
-function attPut(o,q){ if(AT.length>=ATT_MAX) return; if(attBytes()+o.size>(o.kind==='vid'||AT.some(function(f){ return f.kind==='vid' })?ATT_VONE:ATT_ALL)){ toast('한 번에 보내기엔 너무 커요. 나눠서 보내 주세요'); return } o.q=q; AT.push(o); AT.sort(function(a,b){ return (a.order||a.q)-(b.order||b.q) }); haptic('light') }   // kept in the order they were chosen, whichever is ready first
-function attAdd(list){ var files=[].slice.call(list||[]); if(!files.length||!shell.composer) return;
-  var room=ATT_MAX-AT.length-attBusy; if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
-  files.forEach(function(f){ var q=++attSeq, type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(String(f.name||''))||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
-    function end(){ attBusy=Math.max(0,attBusy-1); attDraw() }
-    if(/^image\//.test(type)){ if(f.size>60*1024*1024){ toast('사진이 너무 커요'); return } attBusy++;
-      attRead(f).then(attPhoto).then(function(o){ return attRead(o.blob).then(function(u){ attPut({localName:String(f.name||''),kind:'img',type:'image/jpeg',data:attB64(u),size:o.blob.size,thumb:o.thumb,w:o.w,h:o.h},q) }) }).catch(function(){ toast('이 사진은 열 수 없어요') }).then(end) }
-    else if(ATT_VID.test(type)){ if(f.size>ATT_VONE){ toast('영상 하나는 70MB까지 보낼 수 있어요. 짧게 잘라 주세요'); return } attBusy++;
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'vid',type:type,data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 영상은 읽지 못했어요') }).then(end) }
-    else if(ATT_SND.test(type)){ if(f.size>ATT_ONE){ toast('파일 하나는 20MB까지 붙일 수 있어요'); return } attBusy++;
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'snd',type:type,data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else if(ext&&ATT_DOC.test(ext)){ if(f.size>ATT_ONE){ toast('파일 하나는 20MB까지 붙일 수 있어요'); return } attBusy++;   // 문서는 서버가 이름의 확장자로 가린다(dropin.doc_kind)
-      attRead(f).then(function(u){ attPut({localName:String(f.name||''),kind:'doc',type:type||'application/octet-stream',name:String(f.name||''),data:attB64(u),size:f.size},q) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else toast('사진, 영상, 음성, 문서(pdf·한글·워드 등)만 붙일 수 있어요') });
-  attDraw() }
+/* 큰 파일은 나눠 올리고 받은 번호만 보낸다. 끊기면 서버가 받은 데서 이어 간다 */
+var attUps=new Set(), attWaits=new Set();
+function attStop(){ return Object.assign(Error('올리기를 그만뒀어요'),{stop:true,plop:true}) }
+function attUp(f){ var up={n:0,size:f.size,stop:false}, id, bad=0; attUps.add(up);
+  function next(){ if(up.stop) throw attStop();
+    return attRead(f.slice(up.n,up.n+ATT_PART)).then(function(u){ return post1('/upload',id?{id:id,at:up.n,data:attB64(u)}:{name:f.name,type:f.type,size:f.size,at:0,data:attB64(u)},120000) }).then(function(r){
+      if(!(r.got>up.n)) throw Error('파일을 올리지 못했어요. 다시 붙여 주세요');
+      id=r.id; up.n=r.got; bad=0; attTell(); return r.done?id:next() },function(e){ if(up.stop) throw attStop();
+      if(e&&e.plop||++bad>5) throw e&&e.plop?e:Error('파일을 올리다가 연결이 끊겼어요. 다시 붙여 주세요');
+      return new Promise(function(ok){ setTimeout(ok,bad*1500) }).then(function(){ return id?post1('/upload',{id:id,at:-1},12000).then(function(r){ up.n=r.got; if(r.done) return id; return next() },function(e){ if(e&&e.plop) throw e; return next() }):next() }) }) }
+  return Promise.resolve().then(next).finally(function(){ attUps.delete(up); attTell() }) }
+function attTell(){ attWaits.forEach(function(el){ if(el.isConnected) attWait(el); else attWaits.delete(el) }) }
+function attWait(el){ var n=0, all=0; attUps.forEach(function(u){ n+=u.n; all+=u.size }); attWaits.add(el);
+  var t=all?'올리는 중 '+Math.floor(n/all*100)+'%':'여는 중', x=el.querySelector('button'); if(el.firstChild&&el.firstChild.nodeType===3) el.firstChild.nodeValue=t; else el.prepend(t);
+  if(all&&!x){ x=h('button','att-stop','그만'); x.type='button'; x.setAttribute('aria-label','올리기 그만두기'); x.onclick=function(){ haptic('select'); attUps.forEach(function(u){ u.stop=true }) }; el.appendChild(x) } else if(!all&&x) x.remove();
+  return el }
+/* 고른 파일 하나를 보낼 꼴로 연다. 화면에서 열리는 사진은 긴 쪽 2048 로 줄이고(작은 그림은 투명함과 움직임이 남게 그대로), 열리지 않는 사진과 나머지는 모두 원본 그대로 */
+function attOpen(f){ var name=String(f.name||''), type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(name)||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
+  function plain(){ var o={kind:ATT_VID.test(type)?'vid':ATT_SND.test(type)?'snd':'doc',localName:name,name:name,type:type||'application/octet-stream',size:f.size};
+    return (live&&f.size>ATT_PART?attUp(f).then(function(id){ o.up=id }):attRead(f).then(function(u){ o.data=attB64(u) })).then(function(){ return o }) }
+  if(!f.size) return Promise.reject(Error('빈 파일과 폴더는 붙일 수 없어요'));
+  if(f.size>ATT_ONE) return Promise.reject(Error('파일 하나는 2GB까지 붙일 수 있어요'));
+  if(!/^image\/(?!svg)/.test(type)||f.size>60*1024*1024) return plain();
+  return attRead(f).then(function(u){ return attPhoto(u).then(function(o){ var asis=/^image\/(png|gif|webp)$/.test(type)&&f.size<=ATT_PART;
+    return Promise.resolve(asis?u:attRead(o.blob)).then(function(d){ return {localName:name,kind:'img',type:asis?type:'image/jpeg',data:attB64(d),size:asis?f.size:o.blob.size,thumb:o.thumb,w:o.w,h:o.h} }) }) }).catch(plain) }
+/* 고른 것들을 at 에 고른 차례대로 담는다. busy(±1): 여는 중인 수, done: 다시 그리기. 대화창과 메모가 같이 쓴다 */
+function attTake(list,at,room,busy,done){ var files=[].slice.call(list||[]); if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
+  files.forEach(function(f){ var q=++attSeq; busy(1);
+    attOpen(f).then(function(o){ var a=at(); if(a.length>=ATT_MAX) return; o.q=q; a.push(o); a.sort(function(x,y){ return (x.order||x.q)-(y.order||y.q) }); haptic('light') },function(e){ if(!(e&&e.stop)) toast(e instanceof Error&&e.message||'이 파일은 읽지 못했어요') }).then(function(){ busy(-1); done() }) });
+  done() }
+function attWire(f){ return f.up?{up:f.up}:f.name?{type:f.type,data:f.data,name:f.name}:{type:f.type,data:f.data} }
+function attAdd(list){ if(list&&list.length&&shell.composer) attTake(list,function(){ return AT },ATT_MAX-AT.length-attBusy,function(n){ attBusy=Math.max(0,attBusy+n) },attDraw) }
 function attDraw(){ window.dispatchEvent(new Event('plop-composer')); if(!attRow) return; var on=shell.composer&&(AT.length||attBusy); attRow.textContent=''; attRow.hidden=!on; composer.classList.toggle('has-att',!!on);
   if(attBtn) attBtn.disabled=AT.length+attBusy>=ATT_MAX;
   if(on){ AT.forEach(function(f,i){
@@ -6915,8 +6931,7 @@ function attDraw(){ window.dispatchEvent(new Event('plop-composer')); if(!attRow
       else if(f.kind==='vid') c.appendChild(h('span',null,'영상 '+attSize(f.size)));
       else { c.appendChild(h('i')); c.appendChild(h('span',null,'음성 '+attSize(f.size))) }
       x.onclick=function(){ var i=AT.indexOf(f); if(i>-1) AT.splice(i,1); haptic('select'); attDraw() }; c.appendChild(x); attRow.appendChild(c) });
-    if(attBusy) attRow.appendChild(h('div','att-c wait','여는 중'));
-    if(AT.some(function(f){ return f.kind==='snd' })) attRow.appendChild(h('p','att-n','소리는 아직 듣지 못해요. 할 말은 글로도 적어 주세요.')) }
+    if(attBusy) attRow[attUps.size?'prepend':'append'](attWait(h('div','att-c wait'))) }
   screenEl.style.setProperty('--att',on?attRow.offsetHeight+'px':'0px');   // the note and the line that asks me something stand above the box: they move up with it
   sendFit(); fitTa(); if(flowOn) resize() }
 /* 플롭 고치기 391 (사용자 12-03: with a photo or a video the words gathered into the drop while the box and the strip still showed them): what was attached goes into the small drop with the words.
@@ -6939,7 +6954,7 @@ function attBody(text,mode,opt){ var b={text:opt&&opt.bare?'':text,from:'hub',ri
       b[submission]={fileIDs:homeSubmission.fileIDs,retry:opt.retry};
     }else b[submission]=homeSubmission;
   }
-  if(opt&&opt.files&&opt.files.length) b.files=opt.files.map(function(f){ return f.name?{type:f.type,data:f.data,name:f.name}:{type:f.type,data:f.data} }); return b }
+  if(opt&&opt.files&&opt.files.length) b.files=opt.files.map(attWire); return b }
 if(attBtn){ attBtn.onclick=function(){ if(busy) return; attIn.value=''; attIn.click() }; attIn.onchange=function(){ attAdd(attIn.files); attIn.value='' };
   ta.addEventListener('paste',function(e){ var cd=e.clipboardData, fs=cd&&cd.files; if(fs&&fs.length&&shell.composer&&!cd.getData('text/plain')){ e.preventDefault(); attAdd(fs) } });   // a picture copied from somewhere else
   var attScr=$('#screen');
@@ -7227,7 +7242,7 @@ function talkList(){ var L=D.talk, s=0, i;                                      
   return L.slice(s) }
 function talkBusy(){ var L=talkList(), m=L[L.length-1]; return !!(m&&m.role==='hub'&&!m.done) }
 function tkEmpty(){ var L=talkList().filter(function(x){ return !x.trace }), m=L[L.length-1]; return !!(m&&m.role==='hub'&&!m.done&&!m.text) }   // asked, and not a word of the answer yet
-function tkNorm(t){ return {id:String(t.id),role:t.role==='me'?'me':'hub',text:String(t.text||''),kind:t.kind||'',rich:t.role!=='me'&&typeof t.rich==='string'?t.rich:'',att:t.role==='me'&&typeof t.att==='string'?t.att.trim().slice(0,80):'',pics:t.role==='me'&&Array.isArray(t.pics)?t.pics.filter(function(p){ return typeof p==='string'&&/^\/att\/\d{4}-\d{2}-\d{2}\/\d{6}-\d+(-\d+)?\.(jpg|png|webp|gif)$/.test(p) }).slice(0,10):[],videos:t.role==='me'?tkVideos(t.videos):[],media:t.role!=='me'?normMedia(t.media,t.extra):[],at:t.at||'',day:t.day||'',done:t.done!==false,failed:!!t.failed,engine:String(t.engine||''),why:t.role!=='me'&&typeof t.why==='string'?t.why.trim().slice(0,200):'',trace:t.role!=='me'&&!!(t.extra&&(t.extra.trace||t.extra.moved)),tjobs:t.role!=='me'&&t.extra?tkJobs(t.extra):[],lm:t.role!=='me'&&t.extra&&t.extra.link_memo?t.extra.link_memo:null} }   // v1.14 말 나누기 + plop-459 링크 메모 카드 + plop-483 출력 UI + 플롭-475 미디어 출력
+function tkNorm(t){ return {id:String(t.id),role:t.role==='me'?'me':'hub',text:String(t.text||''),kind:t.kind||'',rich:t.role!=='me'&&typeof t.rich==='string'?t.rich:'',att:t.role==='me'&&typeof t.att==='string'?t.att.trim().slice(0,80):'',pics:t.role==='me'&&Array.isArray(t.pics)?t.pics.filter(function(p){ return typeof p==='string'&&/^\/att\/\d{4}-\d{2}-\d{2}\/\d{6}-\d+(-\d+)?\.(jpg|png|webp|gif)$/.test(p) }).slice(0,10):[],videos:t.role==='me'?tkVideos(t.videos):[],media:t.role!=='me'?normMedia(t.media,t.extra):[],blocks:t.role!=='me'?richBlocks(t):null,at:t.at||'',day:t.day||'',done:t.done!==false,failed:!!t.failed,engine:String(t.engine||''),why:t.role!=='me'&&typeof t.why==='string'?t.why.trim().slice(0,200):'',trace:t.role!=='me'&&!!(t.extra&&(t.extra.trace||t.extra.moved)),tjobs:t.role!=='me'&&t.extra?tkJobs(t.extra):[],lm:t.role!=='me'&&t.extra&&t.extra.link_memo?t.extra.link_memo:null} }   // v1.14 말 나누기 + plop-459 링크 메모 카드 + plop-483 출력 UI + 플롭-475 미디어 출력
 function tkJobs(x){ var c=x.trace||x.moved||{}; return (c.jobs||[]).map(function(j){ return typeof j==='object'&&j?{id:j.id,done:!!j.done}:{id:j,done:false} }).filter(function(j){ return j.id!=null }) }   // API v1.9: talk[].why, why this AI answered
 function tkWhy(L,i){ var m=L[i]; if(m.role!=='hub'||!m.done||m.failed||!m.why) return ''; for(var k=i-1;k>=0;k--) if(L[k].role==='hub'&&L[k].why) return L[k].engine===m.engine?'':m.why; return m.why }   // said once, and again only when another AI takes over: a line under every answer would be noise
 function tkMeSplit(s,att){ s=String(s||''); att=String(att||'').trim(); var m=s.match(/(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:사진|음성|문서): [\s\S]*)$/);
@@ -7291,7 +7306,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk.forEach(function(m){ byId[m.id]=m });
   list.forEach(function(t){ var n=tkNorm(t), m=byId[n.id];
     if(n.role==='me') seenMe[n.text.trim()]=1;
-    if(m){ if(!(m.live&&!n.done&&m.text.length>n.text.length)){ m.text=n.text; m.rich=n.rich||''; m.done=n.done; m.failed=n.failed } else if(n.rich&&n.rich.length>=(m.rich||'').length){ m.rich=n.rich } m.att=n.att; m.pics=n.pics; m.videos=n.videos; if(n.media.length) m.media=n.media; m.at=n.at||m.at; m.day=n.day||m.day; m.role=n.role; m.engine=n.engine; m.why=n.why; m.trace=n.trace; m.tjobs=n.tjobs; if(n.lm) m.lm=n.lm; m.sending=false; m.tmp=false; delete byId[n.id]; out.push(m) }
+    if(m){ if(!(m.live&&!n.done&&m.text.length>n.text.length)){ m.text=n.text; m.rich=n.rich||''; m.done=n.done; m.failed=n.failed } else if(n.rich&&n.rich.length>=(m.rich||'').length){ m.rich=n.rich } m.att=n.att; m.pics=n.pics; m.videos=n.videos; if(n.media.length) m.media=n.media; if(n.blocks||n.done) m.blocks=n.blocks; m.at=n.at||m.at; m.day=n.day||m.day; m.role=n.role; m.engine=n.engine; m.why=n.why; m.trace=n.trace; m.tjobs=n.tjobs; if(n.lm) m.lm=n.lm; m.sending=false; m.tmp=false; delete byId[n.id]; out.push(m) }
     else out.push(n) });
   D.talk.forEach(function(m){ if(!byId[m.id]||!m.local) return;
     if(m.tmp&&!m.failed&&!m.sending&&m.role==='me'&&seenMe[m.text.trim()]) return;
@@ -7299,7 +7314,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk=out.slice(-40); talkRender() }
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
-  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; talkRender(); if(m.done&&!busy) idleState();
+  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
   if(!tkFind(id)) D.talk.push({id:id,role:'me',text:text,att:'',at:at,day:day,done:true,failed:false,local:true});
@@ -7351,7 +7366,7 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
   for(i=0;i<L.length;i++){ m=L[i]; n=have[m.id];
     if(!n){ n=h('div',m.role==='me'?'tk-me':'tk-plop'); n.dataset.id=m.id; n._txt=''; n._shown=0;   // a bubble is a drop: its body and a small bead beside it are drawn in one soft layer (the goo filter), so the bead hangs on by a neck
       var gb=h('span','gb'); gb.setAttribute('aria-hidden','true'); gb.append(h('i'),h('i')); n._t=h('span','tx'); n.append(gb,n._t); n._d=performance.now(); if(tkReady){ if(talkOn) n.classList.add('pop'); else n._pop=1 }   // a bubble made while the conversation is shut forms when it opens
-      var body=m.rich||m.text||'';
+      n._m=m; var body=m.rich||m.text||'';
       if(m.role==='me') tkMePut(n,m); else if(m.done&&!m.live){ n._txt=body; n._shown=body.length; tkPut(n,body,true) } else { n.classList.add('in'); n._waitingHere=!!(m.tmp&&talkOn); n._fall=m.tmp?0:1 } }   // plopfix-312: 대화창이 열려 있으면 대기 물방울이 바로 그 자리에서 솟아올라 숨 쉰다
     delete have[m.id];
     if(tkLog.children[i]!==n) tkLog.insertBefore(n,tkLog.children[i]||null);
@@ -7365,13 +7380,14 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
     } else if(n._wn){ n._wn.remove(); n._wn=null }
     if(m.trace&&!n._tc){ n._tc=1; n.addEventListener('click',function(){ tkTraceOpen(n._m) }) }
     var wy=tkWhy(L,i); if((n._wy||'')!==wy){ n._wy=wy; if(!n._w&&wy){ n._w=h('small','tk-why'); n.appendChild(n._w) } if(n._w){ n._w.textContent=wy; n._w.hidden=!wy } }
-    var mds=(m.role==='hub'&&m.media&&m.media.length)?JSON.stringify(m.media):'';
-    if((n._mds||'')!==mds){ n._mds=mds; if(n._md){ n._md.remove(); n._md=null } if(mds){ n._md=mediaListEl(m.media,{compact:true}); if(n._md){ n.insertBefore(n._md,n._lm||n._w||null); mirSoon(300) } } }
+    var rest=m.role==='hub'?richRest(m.media,m.blocks):[], mds=rest.length?JSON.stringify(rest):'';
+    if((n._mds||'')!==mds){ n._mds=mds; if(n._md){ n._md.remove(); n._md=null } if(mds){ n._md=mediaListEl(rest,{compact:true}); if(n._md){ n.insertBefore(n._md,n._lm||n._w||null); mirSoon(300) } } }
     var lms=(m.role==='hub'&&m.done&&m.lm)?JSON.stringify(m.lm):'';
     if((n._lms||'')!==lms){ n._lms=lms; if(n._lm){ n._lm.remove(); n._lm=null } if(lms&&typeof tkMemoEl==='function'){ n._lm=tkMemoEl(m.lm); n.appendChild(n._lm) } }
     if(m.role==='me'&&(n._txt!==m.text||(n._at||'')!==(m.att||'')||(n._pk||'')!==tkPicKey(m))) tkMePut(n,m);
     var hbody=m.rich||m.text||'';
-    if(m.role==='hub'&&n._txt!==hbody){ if(hbody.indexOf(n._txt.slice(0,n._shown))!==0) n._shown=0; n._txt=hbody; tkGo() } }
+    if(m.role==='hub'&&n._txt!==hbody){ if(hbody.indexOf(n._txt.slice(0,n._shown))!==0) n._shown=0; n._txt=hbody; tkGo() }
+    if(m.role==='hub'&&m.blocks&&n._shown>=n._txt.length) tkPut(n,n._txt,true) }   // 같은 글에 사진과 지도가 뒤이어 왔다
   for(var k in have) have[k].remove();
   if(!L.length&&!em) tkLog.appendChild(h('div','tk-empty','여기서 바로 답해요'));
   var last=L.filter(function(x){ return x.role==='hub' }).pop();
@@ -7382,7 +7398,10 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
 /* An answer's writing. An address written as [name](https://...) shows as the name alone, underlined, and opens when pressed; a line that says only "Sources:" reads 출처
    (사용자 07:54, 실제 아이폰: three long addresses filled the bubble and ran past its edge). Nothing the server sends is ever put in as markup: the pieces are text and links made here, and only an https address is taken. */
 var TK_LINK=/\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)/g;
-function tkPut(n,s,done){ var el=n._t, t=done?s:s.replace(/\[[^\[\]\n]{0,80}$|\[[^\[\]\n]{1,80}\]\([^()\s]{0,600}$/,'');   // while it is still being written, a link that has not closed yet is held back
+function tkPut(n,s,done){ var el=n._t, bl=done&&n._m?n._m.blocks:null, bk=bl?JSON.stringify(bl):'';
+  if(bl){ if(el._bk===bk) return; el._bk=bk; el._raw=null; n.classList.add('rich'); richInto(el,bl); mirSoon(300); return }   // richtalk-1225
+  if(el._bk){ el._bk=''; el.classList.remove('rt') }
+  var t=done?s:s.replace(/\[[^\[\]\n]{0,80}$|\[[^\[\]\n]{1,80}\]\([^()\s]{0,600}$/,'');   // while it is still being written, a link that has not closed yet is held back
   if(el._raw===t) return; el._raw=t; t=igLink(t.replace(/^sources:[ \t]*$/im,'출처'));
   if(TK_RICH.test(t)){ n.classList.add('rich'); mdInto(el,t); return }                                 // plop-483: 표·코드 카드·흐름도·강조 카드를 대화 말풍선 안에도 바로 그린다
   n.classList.remove('rich'); el.classList.remove('md');
@@ -7712,7 +7731,7 @@ var screenEl=$('#screen');
    입력창이 실제로 차지한 높이(+ 숨 24)를 따른다. 여러 줄이 되거나 붙인 것 줄이 생겨도 끝 줄이 입력창 위에서 멈춘다.
    새 화면도 .view 면 저절로 받는다: 화면마다 아래 여백을 따로 맞추지 않는다. 앱(네이티브)은 PlopKit 의 kBottomDock 이 같은 일을 한다. */
 function dockRoom(){ if(!composer||!screenEl) return; var cs=getComputedStyle(composer), hh=composer.offsetHeight, on=hh>0&&cs.display!=='none'&&cs.visibility!=='hidden';
-  var v=on?Math.round(hh+(parseFloat(cs.bottom)||0)+24)+'px':'0px'; if(screenEl.style.getPropertyValue('--dockroom')!==v) screenEl.style.setProperty('--dockroom',v) }
+  var v=on?Math.round(hh+(parseFloat(cs.bottom)||0)+24)+'px':'0px'; if(screenEl.style.getPropertyValue('--dockroom')!==v) screenEl.style.setProperty('--dockroom',v); screenEl.style.setProperty('--dockhigh',on?hh+10+'px':'0px') }
 if(window.ResizeObserver&&composer) new ResizeObserver(function(){dockRoom();syncWritingArea()}).observe(composer); dockRoom();
 function native(type,data){ try{ var m=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.hub; if(!m) return false; var o=data||{}; o.type=type; m.postMessage(o); return true }catch(e){ return false } }
 var BUZZ={light:8,soft:12,select:5,success:[10,40,14],warning:[18,60,18]}, lastBuzz=0;
@@ -8512,17 +8531,8 @@ function memoLoad(cb){ if(!live){ if(cb) cb(); return } var tok=++mm.tok;
     if(cb) cb();
   }).catch(function(){}) }
 function mmTyping(root){ return root&&[].some.call(root.querySelectorAll('input,textarea'),function(el){ return el===document.activeElement })||mm.atBusy>0 }
-/* 플롭-526 메모에 붙이기: 대화창 attAdd 와 같은 규칙(사진은 긴 쪽 2048 JPEG, 하나 20MB·영상 70MB, 한 번에 여섯), 담는 곳만 mm.at */
-function mmAttAdd(list,done,target){ var bag=target||mm; var files=[].slice.call(list||[]), room=ATT_MAX-bag.at.length-bag.atBusy; if(files.length>room){ files=files.slice(0,Math.max(0,room)); toast('한 번에 여섯 개까지 붙일 수 있어요') }
-  files.forEach(function(f){ var q=++attSeq, type=String(f.type||'').split(';')[0].toLowerCase(), ext=(/\.([a-z0-9]{2,5})$/i.exec(String(f.name||''))||[])[1]; if(!type&&ext) type=ATT_EXT[ext.toLowerCase()]||'';
-    function put(o){ if(bag.at.length<ATT_MAX){ o.q=q; bag.at.push(o); bag.at.sort(function(a,b){ return (a.order||a.q)-(b.order||b.q) }); haptic('light') } } function end(){ bag.atBusy=Math.max(0,bag.atBusy-1); done() }   // 먼저 열린 것이 아니라 고른 차례대로
-    if(/^image\//.test(type)){ if(f.size>60*1024*1024){ toast('사진이 너무 커요'); return } bag.atBusy++;
-      attRead(f).then(attPhoto).then(function(o){ return attRead(o.blob).then(function(u){ put({kind:'img',localName:String(f.name||''),type:'image/jpeg',data:attB64(u),size:o.blob.size,thumb:o.thumb}) }) }).catch(function(){ toast('이 사진은 열 수 없어요') }).then(end) }
-    else if(ATT_VID.test(type)||ATT_SND.test(type)||(ext&&ATT_DOC.test(ext))){ var vid=ATT_VID.test(type), snd=!vid&&ATT_SND.test(type);
-      if(f.size>(vid?ATT_VONE:ATT_ONE)){ toast(vid?'영상 하나는 70MB까지 붙일 수 있어요':'파일 하나는 20MB까지 붙일 수 있어요'); return } bag.atBusy++;
-      attRead(f).then(function(u){ put({kind:vid?'vid':snd?'snd':'doc',localName:String(f.name||''),type:(vid||snd)?type:(type||'application/octet-stream'),name:vid||snd?'':String(f.name||''),data:attB64(u),size:f.size}) }).catch(function(){ toast('이 파일은 읽지 못했어요') }).then(end) }
-    else toast('사진, 영상, 음성, 문서(pdf·한글·워드 등)만 붙일 수 있어요') });
-  done() }
+/* 플롭-526 메모에 붙이기: 대화창과 같은 규칙(attTake), 담는 곳만 mm.at */
+function mmAttAdd(list,done,target){ var bag=target||mm; attTake(list,function(){ return bag.at },ATT_MAX-bag.at.length-bag.atBusy,function(n){ bag.atBusy=Math.max(0,bag.atBusy+n) },done) }
 /* 메모에 붙은 것 줄: 사진은 작은 그림, 파일은 이름. 누르면 결과 보기 창(viewOpen)에서 크게 · 저장 */
 function mmFilesEl(it){ var row=h('div','mm-files');
   (it.files||[]).forEach(function(f){ var u=String(f.url||''), src=/^data:/.test(u)?u:(u?API+u:''), b=h('button','mm-file'+(f.view==='image'?' img':'')); b.type='button'; b.setAttribute('aria-label',(f.kind||'파일')+' 열기'+(f.name?': '+f.name:''));
@@ -8603,13 +8613,12 @@ function mmRenderInto(b,f,opts){ opts=opts||{}; var d=mm.data||{items:[],counts:
     var bSv=h('button','tk-lm-btn','바로 저장'); bSv.type='button';
     /* 플롭-526: 메모에도 대화창처럼 사진·파일을 붙인다(대화창과 같은 크기·형식 규칙 ATT_*, 저장은 서버의 같은 첨부 폴더) */
     var aPk=h('button','tk-lm-btn','사진·파일 붙이기'), aIn=h('input'), aRow=h('div','mm-files mm-att'); aPk.type='button'; aIn.type='file'; aIn.multiple=true; aIn.hidden=true;
-    aIn.accept='image/*,video/mp4,video/quicktime,audio/*,.pdf,.hwp,.hwpx,.doc,.docx,.pptx,.xlsx,.txt,.md,.csv,.rtf';
     var aDraw=function(){ aRow.textContent=''; aRow.hidden=!(mm.at.length||mm.atBusy); mm.at.forEach(function(f){ var c=h('span','mm-file'+(f.kind==='img'?' img':'')), x=h('button','mm-atx','×'); x.type='button'; x.setAttribute('aria-label',(f.kind==='img'?'사진':'파일')+' 빼기');
         if(f.kind==='img'&&/^data:image\/jpeg;base64,/.test(f.thumb||'')){ var im=h('img'); im.alt='붙인 사진'; im.src=f.thumb; c.appendChild(im) } else c.appendChild(h('span',null,f.name||(f.kind==='vid'?'영상':f.kind==='snd'?'음성':'파일')));
         x.onclick=function(){ var i=mm.at.indexOf(f); if(i>-1) mm.at.splice(i,1); haptic('select'); aDraw() }; c.appendChild(x); aRow.appendChild(c) });
-      if(mm.atBusy) aRow.appendChild(h('span','mm-file','여는 중')); aPk.disabled=mm.at.length+mm.atBusy>=ATT_MAX };
+      if(mm.atBusy) aRow.appendChild(attWait(h('span','mm-file'))); aPk.disabled=mm.at.length+mm.atBusy>=ATT_MAX };
     mm.atDraw=aDraw; aPk.onclick=function(){ aIn.click() }; aIn.onchange=function(){ mmAttAdd(aIn.files,function(){ if(mm.atDraw) mm.atDraw() }); aIn.value='' };
-    var aSend=function(){ return mm.at.map(function(f){ var o={type:f.type,data:f.data}; if(f.name) o.name=f.name; return o }) };
+    var aSend=function(){ return mm.at.map(attWire) };
     bAn.onclick=function(){ var v=au.value.trim(); if(!v){ toast('링크나 내용을 적어 주세요'); return } var txt=v+(ai.value.trim()?(' '+ai.value.trim()):'');
       if(!live){ mm.addOpen=false; toast('예시 화면에서는 바로 저장으로 확인해요'); rerender(); return }
       if(mm.atBusy){ toast('붙인 것을 여는 중이에요'); return }
@@ -12237,6 +12246,7 @@ a.mm-title:hover{text-decoration:underline;text-underline-offset:3px}
 .md-page{display:flex;flex-direction:column;gap:5px}
 .vw-no svg{color:var(--s-mute)}
 /* piece previews.css */
+/* piece richtalk.css */
 </style><style id="cards-style">
 /* 스레드와 결과 화면의 카드는 문서 쪽에 놓여 그림자 속 화면에 꽂힌다 */
 /* piece turncard.css */

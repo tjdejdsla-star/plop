@@ -114,9 +114,12 @@ fn place(r: &Row) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::permissions::judge::{decide_on, ground};
-    use crate::permissions::{Call, Verdict};
-    use crate::testing::Plop;
+    #[cfg(unix)]
+    use crate::{
+        permissions::judge::{decide_on, ground},
+        permissions::{Call, Verdict},
+        testing::Plop,
+    };
 
     #[test]
     #[cfg(unix)]

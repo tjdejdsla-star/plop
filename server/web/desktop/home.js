@@ -61,20 +61,20 @@ function makeRoom(){
  if(flow.style.marginTop!==to){flow.style.marginTop=to;slide=performance.now()+500}
 }
 /* 말풍선. id 는 plop 의 답일 때 그 번호, tap 은 물방울을 눌러 꺼낼 때 */
-function sayAtHome(text,ms=5200,id=0,tap=false,media=[]){
+function sayAtHome(text,ms=5200,id=0,tap=false,media=[],blocks=null){
  const el=q('#home-say'),shown=!el.hidden,n=++sayTurn;clearTimeout(sayTimer);saying=!!text;sayId=id;
  if(!text){if(shown){sea.swallow();el.hidden=true}return}
  const show=()=>{
   if(n!==sayTurn)return false;
-  fillSay(text,media);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
+  fillSay(text,media,blocks);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
   return true
  };
  if(shown)show();else sea.breathe(show,tap)
 }
-function fillSay(text,media=[]){
- const el=q('#home-say'),now=text+JSON.stringify(media);if(now===sayText&&el.childNodes.length)return;
- sayText=now;try{mdInto(el,text)}catch{el.textContent=text}
- putMedia(el,media)
+function fillSay(text,media=[],blocks=null){
+ const el=q('#home-say'),now=text+JSON.stringify([media,blocks]);if(now===sayText&&el.childNodes.length)return;
+ sayText=now;el.classList.toggle('rt',!!blocks);el.classList.toggle('wide',!!blocks);try{blocks?dressRich(el,blocks):mdInto(el,text)}catch{el.textContent=text}
+ putMedia(el,richRest(media,blocks))
 }
 const mediaOf=a=>normMedia(a.media,a.extra);
 /* 마지막 답과 어디까지 봤는지. 아직 안 본 답이 있을 때만 물방울이 말풍선을 내쉰다 */
@@ -87,7 +87,7 @@ function noteAnswers(){
  const id=+a.id,seen=seenUpTo(),done=complete(a),here=saying&&sayId===id&&!q('#home-say').hidden;
  if(seen===null)saw(done?id:id-1);   // 처음 여는 기기: 이미 있던 답은 모두 본 것으로
  else if(id<seen)saw(id);
- if(here)fillSay(a.text,mediaOf(a));
+ if(here)fillSay(wordsOf(a),mediaOf(a),a.blocks);
  if(done&&!doc.hidden&&(here||homeSide==='talk'&&q('#home-side').offsetWidth)&&id>seenUpTo())saw(id)
 }
 /* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
@@ -96,7 +96,7 @@ function followAnswer(){
  showDoing();
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(a.text,mediaOf(a).length?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a));return}
+ if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(wordsOf(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */
@@ -105,7 +105,7 @@ function tapDrop(){
  noteAnswers();
  const a=lastAnswer();
  if(!a||+a.id<=(seenUpTo()??Infinity)){sea.poke();return}
- answerAfter=-1;sayAtHome(a.text,0,+a.id,true,mediaOf(a));followAnswer()
+ answerAfter=-1;sayAtHome(wordsOf(a),0,+a.id,true,mediaOf(a),a.blocks);followAnswer()
 }
 /* 말풍선이 나와 있을 때 다른 곳을 누르면 큰 물방울이 도로 삼킨다. 쓰는 칸에서는 답을 보며 이어 쓸 수 있게 그대로 둔다 */
 const sayOut=()=>isHome()&&saying&&!q('#home-say').hidden;

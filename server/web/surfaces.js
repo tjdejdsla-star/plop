@@ -170,7 +170,7 @@ function showMedia(trigger,key) {
   dlg.setAttribute('aria-label','첨부하기');
   const oldFocus=SR.activeElement || doc.activeElement;
   const close=()=>{ if(dlg.open) dlg.close(); dlg.remove(); trigger.setAttribute('aria-expanded','false'); };
-  const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택',attIn.accept]];
+  const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택','']];
   if(matchMedia('(pointer:coarse)').matches && 'capture' in doc.createElement('input')) choices.unshift(['camera','카메라','image/*']);
   const slot=key==='home'?homeSubmission:mediaDrafts.get(key)||{at:[],atBusy:0};
   if(FEAT?.workfolders&&/^(home$|th:|pj:|room:)/.test(key)){
@@ -305,16 +305,12 @@ function drawMedia(){
       row.append(tag);
     }
     box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
-    if(box.atBusy||box.sending){const t=doc.createElement('small');t.textContent=box.sending?'보내는 중':'준비 중';row.appendChild(t);}
+    if(box.atBusy||box.sending){const t=doc.createElement('small');if(box.sending)t.textContent='보내는 중';else attWait(t);row[attUps.size&&!box.sending?'prepend':'append'](t);}
   }
 }
 async function sendMedia(key,field,text,box) {
   if(composerOffline() || box.atBusy || box.sending || (!box.at.length && !text)) return;
   const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:'),room=key.startsWith('room:');
-  const total=box.at.reduce((sum,item)=>sum+item.size,0);
-  if(total>(box.at.some(item=>item.kind==='vid')?ATT_VONE:ATT_ALL)){
-    wToast('첨부 용량 초과 · 나눠서 보내세요');return;
-  }
   const files=box.at.length?attBody(text,null,{files:box.at,filesOnly:true}).files:undefined;
   const path=!memo?'/capture':key==='memo'?'/memos':'/memos/'+Number(key.slice(5))+'/note';
   const body={text,files};

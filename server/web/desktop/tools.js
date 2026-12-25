@@ -285,7 +285,7 @@ function menu(kind){
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
  if(kind==='engine'){
   const now=sheet('',engineMenu());now.fit=engineSliders();
-  jget('/engines?models=1').then(d=>{X.models=asList(d?.engines);if(X.popup===now)now.fit(0)}).catch(()=>{})
+  jget('/engines?models=1').then(d=>{X.models=asList(d?.engines);if(draft().engine)pickAI(draft().engine);if(X.popup===now)now.fit(0)}).catch(()=>{})
  }
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=[...new Map(timeline().filter(t=>t.kind==='result'&&!recent.some(r=>r.job===t.job)).map(t=>[t.job,t])).values()];

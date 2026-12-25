@@ -3,7 +3,7 @@
 //! 상태 넷: ready(바로 씀) | login(로그인만 하면 됨) | install(회사 앱은 있고 도구를 깔면 씀) | none(없음).
 //! 로그인은 그 회사 도구의 상태 명령으로만 확인한다. 로그인 정보 파일이나 열쇠 보관소는 열지 않는다.
 use super::find::{self, Look, Program};
-use super::{agy, claude, codex, local, set, signin, Auth, Engine, Outcome};
+use super::{agy, alias, claude, codex, local, set, signin, Auth, Engine, Outcome};
 use crate::app::{App, A};
 use crate::conf;
 use crate::os::proc::{self, Output};
@@ -152,6 +152,9 @@ pub fn scan(app: &A) -> Value {
     let checks: Vec<_> = MAKERS.iter().map(|m| m.id).map(|id| std::thread::spawn(move || maker(id).map(check))).collect();
     let mut tools: Vec<Value> = checks.into_iter().filter_map(|t| t.join().ok().flatten()).collect();
     tools.push(check_local());
+    if tools.iter().any(|t| t["id"] == claude::MAKER.id && t["state"] == "ready") {
+        alias::look(&claude::MAKER);
+    }
     signin::tell(app, &tools);
     let note = super::roles::add_new(app, &tools);
     let links = app.of::<Links>();

@@ -131,7 +131,7 @@ function reviewPicked(key,f){
     main.replaceChildren();
     if(item.kind==='img'){
       const img=doc.createElement('img');
-      img.src='data:image/jpeg;base64,'+item.data;
+      img.src='data:'+item.type+';base64,'+item.data;
       img.alt=name;img.draggable=false;
       const zoom=pickedButton('사진 확대','',()=>{
         const on=main.classList.toggle('zoom');

@@ -1,8 +1,10 @@
 //! AI 와 모델의 이름표. 고르는 일은 pick(분배표)이 하고, 여기는 이름을 사람 말로 바꾸기만 한다.
 use crate::store::Row;
 use crate::util::*;
+use parking_lot::RwLock;
 use regex::Regex;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// 어느 집안의 AI 인가: claude · gemini · codex · local · tool(모름)
@@ -68,8 +70,33 @@ pub fn label(engine: &str, model: &str) -> String {
     .into()
 }
 
-/// 고른 까닭과 이름표에 쓰는 짧은 이름: claude-opus-4 → Opus, gemini-4-hydrogen-low → Hydrogen. 모르는 모델이면 빈 글.
-pub fn short(model: &str) -> &'static str {
+/// 별칭(opus)마다 지금 가리키는 판(engines/alias.rs 가 적는다)
+static NOW: LazyLock<RwLock<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+/// 새로 안 것을 적는다. 이번에 듣지 못한 별칭은 알던 대로 둔다.
+pub fn learn(now: HashMap<String, String>) {
+    NOW.write().extend(now);
+}
+
+/// 이름 뒤에 판 번호: Opus 5.6, Neon 4. 모르면 이름만.
+pub fn numbered(name: &str, model: &str) -> String {
+    match version(model, &NOW.read()) {
+        Some(v) => format!("{name} {v}"),
+        None => name.into(),
+    }
+}
+
+/// 판 번호는 모델 이름에서, 별칭이면 지금 가리키는 판에서.
+fn version(model: &str, now: &HashMap<String, String>) -> Option<String> {
+    static IN_NAME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"gemini-(\d+(?:\.\d+)?)-|claude-[a-z]+-(\d{1,2}(?:-\d{1,2})?)(?:\D|$)").expect("고정 정규식"));
+    let model = model.to_lowercase();
+    let told = IN_NAME.captures(&model).and_then(|c| c.get(1).or(c.get(2)));
+    told.map(|v| v.as_str().replace('-', ".")).or_else(|| now.get(&model).cloned())
+}
+
+/// 고른 까닭과 이름표에 쓰는 짧은 이름: claude-opus-4 → Opus 4, gemini-4-hydrogen-low → Hydrogen 4. 모르는 모델이면 빈 글.
+pub fn short(model: &str) -> String {
     const NAMES: [(&str, &str); 12] = [
         ("flash", "Flash"),
         ("orchestrator", "Orchestrator"),
@@ -85,7 +112,7 @@ pub fn short(model: &str) -> &'static str {
         ("hydrogen", "Hydrogen"),
     ];
     let m = model.to_lowercase();
-    NAMES.iter().find(|(k, _)| m.contains(k)).map(|x| x.1).unwrap_or("")
+    NAMES.iter().find(|(k, _)| m.contains(k)).map(|x| numbered(x.1, model)).unwrap_or_default()
 }
 
 pub fn effort_label(effort: &str) -> &'static str {
@@ -139,5 +166,14 @@ mod tests {
         assert_eq!(label("local", ""), pc!("내 PC AI"));
         assert_eq!(family("agy", ""), "gemini");
         assert!(!valid_model("auto"));
+    }
+
+    #[test]
+    fn a_version_comes_from_the_name_or_the_alias() {
+        let now = HashMap::from([("opus".to_string(), "5.6".to_string())]);
+        let of = |m: &str| version(m, &now).unwrap_or_default();
+        assert_eq!(["opus", "claude-opus-5-5-low", "claude-sonnet-5-20250929", "gemini-4-neon-high"].map(of), ["5.6", "5.5", "5", "4"]);
+        assert_eq!(["sonnet", "google/gemma-4-12b", "gemini-helium-high", "gpt-6.3-astra"].map(of), [""; 4]);
+        assert_eq!((short("gemini-4-neon-high"), short("gpt-6.3-astra")), ("Neon 4".into(), String::new()));
     }
 }

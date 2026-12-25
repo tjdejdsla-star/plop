@@ -296,7 +296,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     if watch.tools.only_web() {
         let known = memory::for_talk(app, &t.text, about::project(s, &t.here, &t.text).as_deref()).text + &status::text(app);
-        app.of::<Seen>().add(&heard::names(&whole, &known));
+        app.of::<Seen>().add(&heard::names(s, &t.text, &whole, &known));
     }
     let (ans, cuts) = split::only_asked(t, watch.tools.count > 0, ans, cuts);
     if cuts.is_empty() && watch.tools.count == 0 && marks::shows(&whole).is_empty() && should_look(t, seat) {

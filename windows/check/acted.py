@@ -26,6 +26,7 @@ for stream in (sys.stdin, sys.stdout):
     stream.reconfigure(encoding="utf-8")
 args = sys.argv[1:]
 USE = {"input_tokens": 1200, "output_tokens": 900}
+NOW = {"fable": "5-2", "opus": "5-6", "sonnet": "5-6", "haiku": "5-5"}
 
 TRIP = """# 제주 2박 3일 가족 여행
 
@@ -64,7 +65,11 @@ def after(name, default=""):
 def heard():
     if after("--input-format") != "stream-json":
         return sys.stdin.read()
-    said = json.loads(sys.stdin.readline())["message"]["content"]
+    line = json.loads(sys.stdin.readline())
+    if line.get("type") == "control_request":   # 말이 아니라, 고를 수 있는 모델과 그 판을 묻는 것
+        tell(type="control_response", response={"response": {"models": [{"value": k, "resolvedModel": f"claude-{k}-{v}"} for k, v in NOW.items()]}})
+        sys.exit()
+    said = line["message"]["content"]
     return said if isinstance(said, str) else " ".join(x.get("text", "") for x in said)
 
 

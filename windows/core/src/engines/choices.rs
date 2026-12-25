@@ -1,6 +1,7 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
 use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
+use crate::models::numbered;
 use crate::route::{finishes, EFFORTS};
 use crate::util::{local_now, st};
 use chrono::{Datelike, Local, TimeZone, Timelike};
@@ -52,7 +53,7 @@ fn claude(models: &[String]) -> Vec<Value> {
     models
         .iter()
         .map(|m| match known(m) {
-            Some((_, name, title, note, effort)) => choice(m, name, title, note, if *effort { EFFORTS.to_vec() } else { vec![] }),
+            Some((_, name, title, note, effort)) => choice(m, &numbered(name, m), title, note, if *effort { EFFORTS.to_vec() } else { vec![] }),
             None => plain(m, vec![]),
         })
         .collect()
@@ -77,7 +78,7 @@ fn gemini(models: &[String]) -> Vec<Value> {
     families
         .iter()
         .map(|(b, had)| match GEMINI.get(order(b)) {
-            Some((_, name, title, note)) => choice(b, name, title, note, sorted(had)),
+            Some((_, name, title, note)) => choice(b, &numbered(name, b), title, note, sorted(had)),
             None => plain(b, sorted(had)),
         })
         .collect()
@@ -183,9 +184,9 @@ mod tests {
         let got = gemini(&list);
         assert_eq!(
             got[0],
-            json!({"id": "gemini-3-neon", "name": "Neon", "title": "가장 똑똑하게", "note": "생각이 많은 일·코드에", "efforts": ["low", "high"]})
+            json!({"id": "gemini-3-neon", "name": "Neon 3", "title": "가장 똑똑하게", "note": "생각이 많은 일·코드에", "efforts": ["low", "high"]})
         );
-        assert_eq!((got.len(), &got[1]["name"]), (2, &json!("Hydrogen")));
+        assert_eq!((got.len(), &got[1]["name"]), (2, &json!("Hydrogen 3")));
     }
 
     #[test]

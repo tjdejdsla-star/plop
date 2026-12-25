@@ -5,6 +5,7 @@ use super::marks;
 use crate::prelude::*;
 use crate::reading::{net::Web, photos};
 use crate::result::files;
+use crate::rich;
 use crate::threads::find;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -38,8 +39,13 @@ struct Shown {
 pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, ans: String) -> (String, Map<String, Value>) {
     let (mut out, mut lost) = (Shown::default(), None);
     let (mut names, mut unsaid, mut most): (Vec<String>, _, usize) = (vec![], None, 1);
+    let rich = rich::enrich(web, &ans, &|name, found| if found { seen.found(name) } else { seen.subject(s, said, name) });
+    let carded = rich::names(&ans);
     for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l)) {
         if let Some(c) = WEB.captures(&line) {
+            if carded.iter().any(|n| *n == c[1]) {
+                continue; // 카드에 이미 나온 이름
+            }
             most = c.get(2).and_then(|n| n.as_str().parse().ok()).unwrap_or(2).clamp(most, 4);
             match seen.subject(s, said, &c[1]) {
                 Some(what) if names.contains(&what) => {}
@@ -61,14 +67,23 @@ pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, 
     if let Some(name) = lost.filter(|_| out.media.is_empty() && out.say.is_empty()) {
         out.look(s, &name);
     }
-    out.finish(ans)
+    let (ans, mut extra) = out.finish(ans);
+    if let Some(got) = rich {
+        let media = extra.entry("media").or_insert_with(|| json!([]));
+        media.as_array_mut().into_iter().for_each(|m| m.extend(got.media.iter().cloned()));
+        if got.media.is_empty() && media == &json!([]) {
+            extra.shift_remove("media");
+        }
+        extra.insert("rich".into(), got.rich);
+    }
+    (ans, extra)
 }
 
 /// 답에 적힌 대로 찾는 데 시간이 걸리는 것이면 그동안 알릴 말(doing).
 pub(super) fn seeks(whole: &str) -> Option<(&'static str, &'static str)> {
     let lines = marks::shows(whole);
     match () {
-        _ if lines.iter().any(|l| WEB.is_match(l)) => Some(("photo", "사진 찾는 중")),
+        _ if lines.iter().any(|l| WEB.is_match(l)) || !rich::names(whole).is_empty() => Some(("photo", "사진 찾는 중")),
         _ if lines.iter().any(|l| LOOK.is_match(l)) => Some(("find", "파일 찾는 중")),
         _ => None,
     }

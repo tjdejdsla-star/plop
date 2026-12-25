@@ -35,8 +35,10 @@ fn maybe(text: &str) -> bool {
 /// 답만 한 자리의 글. 일·예약·메모로도 갔거나 사진을 보였거나 답하지 못했으면 None.
 fn plain(s: &Store, reply: i64) -> Option<String> {
     let row = s.one("SELECT text, extra, done, failed FROM talk WHERE id=?", [reply])?;
+    // 카드에 저절로 붙은 사진은 보여 달라고 한 것이 아니다
+    let carded = |v: &Value| v.as_array().is_some_and(|m| m.iter().all(|f| f["in"] == "cards"));
     let extra = row.json("extra");
-    let bare = extra.as_object().is_none_or(|x| x.keys().all(|k| k == "reply_to"));
+    let bare = extra.as_object().is_none_or(|x| x.iter().all(|(k, v)| k == "reply_to" || k == "rich" || (k == "media" && carded(v))));
     (bare && row.b("done") && !row.b("failed") && row.b("text")).then(|| row.s("text").to_string())
 }
 
@@ -57,7 +59,9 @@ fn yes(text: &str) -> bool {
 fn mark(s: &Store, reply: i64) {
     let next = s.one("SELECT 1 FROM talk WHERE id>? AND role='me' LIMIT 1", [reply]).is_some();
     let Some(text) = plain(s, reply).filter(|_| !next) else { return };
-    s.set_talk(reply, &text, true, false, Some(json!({"offer": "task"})));
+    let mut extra = s.talk_extra(reply).as_object().cloned().unwrap_or_default();
+    extra.insert("offer".into(), json!("task"));
+    s.set_talk(reply, &text, true, false, Some(Value::Object(extra)));
 }
 
 #[cfg(test)]

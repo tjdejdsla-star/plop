@@ -118,7 +118,7 @@ fn user_settings() -> Value {
 }
 
 /// 대화와 나누기는 사용자의 플러그인과 훅 없이 켠다: 켜지는 데 몇 초씩 더 걸리고, 답하는 데 쓰지 않는다.
-fn lean() -> Vec<String> {
+pub(super) fn lean() -> Vec<String> {
     let off: Map<String, Value> = user_settings()["enabledPlugins"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), json!(false))).collect();
     let mut set = json!({"disableAllHooks": true, "permissions": {"deny": NEVER_READ}});
     if !off.is_empty() {

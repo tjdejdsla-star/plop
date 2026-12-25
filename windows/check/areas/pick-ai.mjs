@@ -71,27 +71,27 @@ async function effortOnly(t) {
 }
 
 async function model(t) {
-  await t.check('AI 를 고르면 그 AI 의 모델이 가벼운 것부터 나오고, 고른 모델과 노력으로 맡겨짐', async () => {
+  await t.check('AI 를 고르면 그 AI 의 모델이 판 번호와 함께 가벼운 것부터 나오고, 고른 모델과 노력으로 맡겨짐', async () => {
     await open(t);
     await ai(t, 'claude');
     const got = [];
     await t.same(() => t.attr(MODEL, 'aria-valuemax'), '4', '모델이 나오지 않아요');
     for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']) { await keys(t, MODEL, key); got.push(await value(t, MODEL)); }
-    same(got, ['알아서', 'Haiku', 'Sonnet', 'Opus', 'Fable'], '모델의 차례가 달라요');
+    same(got, ['알아서', 'Haiku 5.5', 'Sonnet 5.6', 'Opus 5.6', 'Fable 5.2'], '모델의 차례가 달라요');
     await keys(t, MODEL, 'ArrowLeft');
     await keys(t, EFFORT, 'Home', 'ArrowRight', 'ArrowRight', 'ArrowRight');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 높음', '단추에 고른 것이 보이지 않아요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 높음', '단추에 고른 것이 보이지 않아요');
     await shut(t);
     same(await send(t, '여름 휴가 준비물 정리해 줘'), ['opus', 'high'], '고른 모델과 노력으로 하지 않아요');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 높음', '다음 말에도 쓰게 남아 있지 않아요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 높음', '다음 말에도 쓰게 남아 있지 않아요');
   });
   await t.check('노력이 없는 가벼운 모델: 노력 칸이 닫히고, 센 모델로 돌아오면 고른 노력이 되살아남', async () => {
     await open(t);
     await keys(t, MODEL, 'Home', 'ArrowRight');
-    await t.same(() => said(t), '맡길 AI · Claude · Haiku', '노력이 남아 있어요');
+    await t.same(() => said(t), '맡길 AI · Claude · Haiku 5.5', '노력이 남아 있어요');
     await t.same(() => t.attr(EFFORT, 'tabindex'), '-1', '노력 칸이 닫히지 않아요');
     await keys(t, MODEL, 'End', 'ArrowLeft');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 높음', '고른 노력이 되살아나지 않아요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 높음', '고른 노력이 되살아나지 않아요');
     await shut(t);
   });
 }
@@ -100,7 +100,7 @@ async function strongest(t) {
   await t.check('완주는 센 모델에만 있고, 보낸 말 하나에만 쓰임', async () => {
     await open(t);
     await keys(t, EFFORT, 'End');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 완주', '맨 끝이 완주가 아니에요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 완주', '맨 끝이 완주가 아니에요');
     await keys(t, MODEL, 'ArrowLeft');
     await keys(t, EFFORT, 'End');
     await t.same(() => value(t, EFFORT), '아주 높음', '가벼운 모델에도 완주가 있어요');
@@ -108,7 +108,7 @@ async function strongest(t) {
     await keys(t, EFFORT, 'End');
     await shut(t);
     same(await send(t, '가을 나들이 계획 정리해 줘'), ['opus', 'max'], '가장 높은 노력으로 하지 않아요');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 아주 높음', '보낸 뒤 앞의 노력으로 돌아오지 않아요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 아주 높음', '보낸 뒤 앞의 노력으로 돌아오지 않아요');
   });
   await t.check('물음도 고른 모델과 노력으로 답함', async () => {
     await open(t);
@@ -124,11 +124,11 @@ async function gemini(t) {
     await ai(t, 'gemini');
     await t.same(() => said(t), '맡길 AI · Gemini · 보통', '단추가 바뀌지 않아요');
     await keys(t, MODEL, 'End');
-    await t.same(() => said(t), '맡길 AI · Gemini · Neon · 낮음', '그 모델에 없는 노력이 바로 아래 것으로 내려가지 않아요');
+    await t.same(() => said(t), '맡길 AI · Gemini · Neon 4 · 낮음', '그 모델에 없는 노력이 바로 아래 것으로 내려가지 않아요');
     await keys(t, MODEL, 'ArrowLeft');
-    await t.same(() => said(t), '맡길 AI · Gemini · Carbon · 보통', '가진 모델로 오면 고른 노력이 되살아나지 않아요');
+    await t.same(() => said(t), '맡길 AI · Gemini · Carbon 4 · 보통', '가진 모델로 오면 고른 노력이 되살아나지 않아요');
     await ai(t, 'claude');
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 보통', '앞에 고른 모델을 잊었어요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 보통', '앞에 고른 모델을 잊었어요');
     await shut(t);
   });
 }
@@ -150,7 +150,7 @@ async function rooms(t) {
 async function back(t) {
   await t.check('다시 열어도 고른 것이 남아 있고, 알아서로 돌리면 plop 이 고름', async () => {
     await t.reload();
-    await t.same(() => said(t), '맡길 AI · Claude · Opus · 보통', '다시 여니 잊었어요');
+    await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 보통', '다시 여니 잊었어요');
     await open(t);
     await ai(t, '');
     await keys(t, EFFORT, 'Home');

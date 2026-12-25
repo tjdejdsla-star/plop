@@ -26,21 +26,26 @@ function myLine(text,at){
  if(!text)return '';
  return `<div class="message user"><div title="${hm(at)}">${esc(text)}</div></div>`
 }
-function plopLine(text,at,waiting=false,a='',model='',media=[]){
+/* text 는 기호를 걷어 낸 글이고, 굵은 글씨와 링크와 표는 rich 에 있다 */
+const wordsOf=m=>m.rich||m.text;
+function plopLine(text,at,waiting=false,a='',model='',media=[],blocks=null){
+ media=richRest(media,blocks);
  if(!text&&!waiting&&!media.length)return '';
  const detail=[a&&(AIN[aiK(a)]||a),model,hm(at)].filter(Boolean).join(' · ');
- const answer=(text?`<div class="answer">${esc(text)}</div>`:'')+(media.length?`<div class="with-answer" data-k="${esc(JSON.stringify(media))}"></div>`:'');
+ const answer=(text?`<div class="answer"${blocks?` data-rich="${esc(JSON.stringify(blocks))}"`:''}>${esc(text)}</div>`:'')+(media.length?`<div class="with-answer" data-k="${esc(JSON.stringify(media))}"></div>`:'');
  const state=waiting?mark(typeof waiting==='string'?waiting:'run'):'';
  return `<div class="message response"${detail?` title="${esc(detail)}"`:''}>${answer}${state}</div>`
 }
 /* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다. _said 는 꾸미기 전의 글: 그대로면 다시 만들지 않는다(core.js 의 morph) */
 function dressAnswers(root){
- for(const a of qa('.answer',root)){if(a._said!=null)continue;const v=a._said=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+ for(const a of qa('.answer',root)){const rich=a.dataset.rich||'';if(a._said!=null&&(a._rich||'')===rich)continue;const v=a._said??a.textContent;a._said=v;a._rich=rich;try{rich?dressRich(a,JSON.parse(rich)):mdInto(a,v)}catch{a.textContent=v}}
  for(const a of qa('.with-answer',root)){if(a._said!=null)continue;a._said='';putMedia(a,JSON.parse(a.dataset.k))}
 }
+const mediaLook=()=>{const look=q('#media-style');if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent};   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
+const dressRich=(el,blocks)=>{mediaLook();richInto(el,blocks)};
 const putMedia=(el,list)=>{
- const box=mediaListEl(list,{compact:true}),look=q('#media-style');if(!box)return;
- if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent;   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
+ const box=mediaListEl(list,{compact:true});if(!box)return;
+ mediaLook();
  el.append(box)
 };
 function workRows(lines,entry=0,results=[]){
@@ -73,7 +78,7 @@ function roomBody(){
 function generalBody(){
  return asList(D.talk).map(m=>{
   if(m.role==='me')return myLine(m.text||m.att,m.at);
-  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra))+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(wordsOf(m),m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra),m.blocks)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* 스레드에는 내 말과 그 아래 결과 카드 하나(onecard.py 가 다시 놓은 차례 그대로) */
@@ -85,7 +90,7 @@ function threadBody(){
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
   if(r.who==='me')return myLine(r.text,r.at);
-  return plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(wordsOf(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
@@ -202,23 +207,26 @@ function addText(s,top=false){
  el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }
 function addFiles(list){
- const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
- if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
+ const d=draft(),files=[...list];
+ if(files.length+d.files.length>10){message('한 번에 10개까지 붙일 수 있어요');return}
  if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
- if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>f.size>ATT_ONE)){message('파일 하나는 2GB까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));d.shelved=true;keepFiles();renderControls()
 }
 async function serialized(f){
- const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);
-  reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f)});
- return {type:f.type,name:f.name,data}
+ if(f.size>ATT_PART){
+  const wait=q('#attached .sending')||attWait(Object.assign(document.createElement('span'),{className:'sending'}));
+  q('#attached').append(wait);
+  try{return {up:await attUp(f)}}finally{if(!attUps.size)wait.remove()}
+ }
+ return {type:f.type,name:f.name,data:attB64(await attRead(f))}
 }
 /* 맡길 AI 와 노력은 자리(홈, 프로젝트, 스레드)마다 바꿀 때까지 이어지고, AI 마다 마지막에 고른 모델을 기억해 둔다.
    완주는 다음에 보내는 말 하나에만 붙으므로 적어 두지 않고, 보내거나 완주가 없는 모델로 옮기면 그 앞에 고른 노력(d.hard)으로 돌아간다.
    고른 노력이 그 모델에 없으면 바로 아래 것 */
 function pickAI(engine='',more={}){
  const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),had=at[key]?.effort||'';
- const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
+ const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName:asList(X.models).flatMap(e=>asList(e.ladder)).find(m=>m.id===model)?.name||modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
  const fit=v=>!v||!X.models||can.includes(v)?v:steps.slice(0,steps.indexOf(v)).filter(s=>can.includes(s)).pop()||'';
  d.hard=more.effort!=null&&more.effort!=='finish'?more.effort:d.hard??had;
  if(now.effort!=='finish'||X.models&&!can.includes('finish'))now.effort=fit(d.hard);
