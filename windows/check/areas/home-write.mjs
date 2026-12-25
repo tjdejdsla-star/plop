@@ -227,7 +227,7 @@ async function detailed(t) {
 }
 
 /// 칸의 가장 큰 높이를 넘는 글.
-const LONG = Array.from({ length: 30 }, (_, i) => `넓은 칸에서 ${i + 1}`).join('\n');
+const LONG = Array.from({ length: 90 }, (_, i) => `넓은 칸에서 ${i + 1}`).join(' ');
 
 async function wide(t) {
   await detailed(t);

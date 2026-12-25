@@ -62,7 +62,7 @@ async function letters(t) {
 
 async function events(t) {
   const name = '일정이 다가오면';
-  await t.check(`${name}: 캘린더를 연결하면 켜지고, 곧 있을 일정을 준비할지 한 번만 물음. 괜찮아요를 누르면 맡기지 않고 걷힘`, async () => {
+  await t.check(`${name}: 캘린더를 연결하면 켜지고, 곧 있을 일정을 준비할지 한 번만 물음. 넘어가기를 누르면 맡기지 않고 걷힘`, async () => {
     t.acts([LINKED, { when: EVENTS, talk: JSON.stringify([{ id: 'e1', title: '학부모 상담', start: '15:00', where: '상담실', organizer: 'me' }]) }]);
     await turnOn(t, 'calendar', name);
     await asked(t, '15:00 학부모 상담 일정이 곧 있어요');
@@ -70,7 +70,7 @@ async function events(t) {
     await t.until(async () => (await source(t, 'calendar')).last > first, '다시 보러 가지 않아요', 60);
     const times = (await t.threads()).filter(l => /학부모 상담/.test(l.sub)).length;
     if (times !== 1) throw Error(`같은 일정을 ${times}번 물었어요`);
-    await t.press(`${HOME} ${answer('괜찮아요')}`);
+    await t.press(`${HOME} ${answer('넘어가기')}`);
     await t.gone(HOME + ':not(.tc-held)');
     await open(t, name);
     await t.press(flip(t, name));

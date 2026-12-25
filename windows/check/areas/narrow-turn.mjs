@@ -84,7 +84,7 @@ const knock = (t, name) => t.post('/internal/asks', { tool_name: 'Bash', tool_in
 const status = async (t, ask) => (await t.get('/internal/asks/' + ask.id)).status;
 
 async function outside(t) {
-  for (const [name, want] of [['거절', 'denied'], ['이번만', 'allowed']]) {
+  for (const [name, want] of [['거절', 'denied'], ['허용', 'allowed']]) {
     await t.check(`스레드 밖에서 온 확인 › ${name}: 물은 쪽에 그 답이 가고 내 차례에서 빠짐`, async () => {
       const ask = await knock(t, 'Git');
       await inbox(t);

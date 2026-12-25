@@ -5,7 +5,7 @@ import { does } from '../hand.mjs';
 import { BLUE, chosen, ground, open, RED, repo, settled, view } from '../panel.mjs';
 
 export const title = '바뀐 것 보기';
-const OUT = '#output ', RESULT = '#messages .rc ', FOOT = '#inspect-footer ';
+const ROOM = '가게 일', OUT = '#output ', RESULT = '#messages .rc ', FOOT = '#inspect-footer ';
 const png = base64 => Buffer.from(base64, 'base64');
 /// 고치기 전의 가게 홈페이지
 const SHOP = {

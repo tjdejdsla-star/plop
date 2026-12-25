@@ -107,7 +107,9 @@ async function strongest(t) {
     await keys(t, MODEL, 'ArrowRight');
     await keys(t, EFFORT, 'End');
     await shut(t);
-    same(await send(t, '가을 나들이 계획 정리해 줘'), ['opus', 'max'], '가장 높은 노력으로 하지 않아요');
+    same(await send(t, '가을 나들이 계획 정리해 줘'), ['opus', 'high'], '깊이 생각하게 맡기지 않아요');
+    const line = (await t.threads()).sort((a, b) => b.id - a.id)[0], { job } = await t.get('/jobs/' + line.steps[0].job);
+    same(job.effort, 'finish', '완주로 맡겨지지 않았어요');
     await t.same(() => said(t), '맡길 AI · Claude · Opus 5.6 · 아주 높음', '보낸 뒤 앞의 노력으로 돌아오지 않아요');
   });
   await t.check('물음도 고른 모델과 노력으로 답함', async () => {
