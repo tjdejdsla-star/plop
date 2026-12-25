@@ -12,15 +12,10 @@ function Setup-Page($how) {
     $script:installer = if ($how) { Start-Process $Setup $how -PassThru } else { Start-Process $Setup -PassThru }
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } '설치 창이 뜨지 않아요' 30
 }
-# 누르면 설치가 끝나는 단추. 막 켜진 가상 기계에서는 한 번 누른 것이 사라질 때가 있어, 사람처럼 다시 눌러 보고 그 일을 기록에 남긴다
+# 누르면 설치가 끝나는 단추. 창이 닫힌 뒤에도 프로그램은 잠깐 더 남아 있을 수 있다
 function End-Setup($h, $id, $reason) {
-    foreach ($try in 1..3) {
-        Click-Item $h $id
-        if ($installer.WaitForExit(10000)) { return }
-        if (-not (Shown $h)) { break }
-        Write-Host "     $try 번 눌렀는데 설치 창이 그대로예요. 앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow()))"
-    }
-    Must ($installer.WaitForExit(20000)) $reason
+    Press-Until { Click-Item $h $id } { $installer.HasExited -or -not (Shown $h) } $reason
+    Must ($installer.WaitForExit(30000)) $reason
 }
 function Box($h, $name) { $box = [Win]::Inner($h, $name); Must (Shown $box) "고르는 칸이 없어요: $name"; $box }
 function Checked($h, $name) { [Win]::Ticked((Box $h $name)) }

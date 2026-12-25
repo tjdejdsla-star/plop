@@ -84,6 +84,15 @@ function Click-Item($h, $id) {
     Start-Sleep 1   # 창이 떠오르는 중에는 눌리지 않는다
     Click-Piece $h $button
 }
+# 누르고 그렇게 되기를 기다린다. 가상 기계에서는 드물게 누른 것이 사라져서, 사람처럼 세 번까지 다시 눌러 보고 그 일을 기록에 남긴다
+function Press-Until([scriptblock]$press, [scriptblock]$ask, $reason) {
+    foreach ($try in 1..3) {
+        $null = & $press
+        if ((Wait-For $ask 10) -ge 0) { return }
+        Write-Host "     눌러도 그대로예요($try 번째). 앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow()))"
+    }
+    throw $(if ($reason -is [scriptblock]) { & $reason } else { $reason })
+}
 function Click-Part($h, $part, [switch]$Right) {
     $r = $part.Current.BoundingRectangle
     Click $h ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) -Right:$Right
