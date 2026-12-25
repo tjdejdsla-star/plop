@@ -57,15 +57,14 @@ const resultCard=(()=>{
     return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
       ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
       ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
-      ${lines(it,b,off)}${nexts(it,b,off)}
-      ${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}</section>`;
+      ${lines(it,b,off)}${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}${nexts(it,b,off)}</section>`;
   }
-  /* 다음 할 일. 다 못 했거나 끝내지 못했으면 맨 앞이 맡긴 일을 이어 가는 단추라 가장 눈에 띈다 */
+  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 둘째가 왼쪽, 나머지는 작은 글. 위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
   function nexts(it,b,off){
     const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
     if(!all.length)return '';
-    if(!it.missed&&!it.failed)return `<div class="rc-next">${all.map((n,i)=>act(n,i,'tc-soft')).join('')}</div>`;
-    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
+    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main));
+    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,led?'tc-no':'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
   }
   const lines=(it,b,off)=>list(it.lines).map((l,i)=>line(l,i,b,off)).join('');
   /* 멈춰 있는 까닭, 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
