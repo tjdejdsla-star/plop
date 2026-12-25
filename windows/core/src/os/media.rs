@@ -22,9 +22,13 @@ fn made(at: &Path) -> bool {
 
 /// 사진(HEIC, TIFF, PSD, RAW …)을 긴 변이 side 안인 JPEG 로.
 pub fn jpeg(from: &Path, to: &Path, side: u32) -> bool {
-    let side = side.to_string();
+    const SIPS: &str = "/usr/bin/sips";
+    // 줄이라는 말(-Z)은 작은 사진을 키우기도 해서, 클 때만 한다
+    let long = run(SIPS, &["-g".as_ref(), "pixelWidth".as_ref(), "-g".as_ref(), "pixelHeight".as_ref(), from.as_ref()], 20);
+    let long = long.unwrap_or_default().lines().filter_map(|l| l.rsplit_once(": ")?.1.trim().parse::<u32>().ok()).max().unwrap_or(0);
+    let side = side.min(long.max(1)).to_string();
     let how = ["-s", "format", "jpeg", "-s", "formatOptions", "88", "-Z", &side].map(OsStr::new);
-    run("/usr/bin/sips", &[&how[..], &[from.as_ref(), "--out".as_ref(), to.as_ref()]].concat(), 60);
+    run(SIPS, &[&how[..], &[from.as_ref(), "--out".as_ref(), to.as_ref()]].concat(), 60);
     made(to)
 }
 

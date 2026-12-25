@@ -135,8 +135,10 @@ mod tests {
         std::fs::write(d.join("화면-설명.svg"), "<svg/>").unwrap();
         std::fs::write(d.join("글.md"), "# 글").unwrap();
         let s = of(3, "화면 만들기", "작업실/drafts/화면.html", &Value::Null, &[]);
-        assert_eq!(s.show, vec![json!({"kind": "page", "url": "/jobs/3/file"}), json!({"kind": "image", "url": "/done/3/explain", "caption": "한눈에 보기"})]);
-        assert_eq!((s.kind, s.thumb.as_deref(), s.explain.as_deref()), (Some("html"), None, Some("/done/3/explain")));
+        let page = viewable::tag(json!({"kind": "page", "url": "/jobs/3/file"}));
+        assert_eq!(s.thumb.as_deref(), page["thumb"].as_str());
+        assert_eq!(s.show, vec![page, json!({"kind": "image", "url": "/done/3/explain", "caption": "한눈에 보기"})]);
+        assert_eq!((s.kind, s.explain.as_deref()), (Some("html"), Some("/done/3/explain")));
         // 글을 쓰는 일이면 글이 결과다
         assert_eq!(of(4, "안내문 쓰기", "작업실/drafts/글.md", &Value::Null, &[]).show, vec![json!({"kind": "doc", "url": "/done/4/doc"})]);
         let s = of(5, "단추 고치기", "작업실/drafts/글.md", &Value::Null, &[]);
