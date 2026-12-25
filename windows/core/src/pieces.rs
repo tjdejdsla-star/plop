@@ -80,6 +80,7 @@ pub const PIECES: &[Piece] = &[
     crate::project::PIECE,
     crate::link::DEVICES,
     crate::notice::PIECE,
+    crate::terminal_ai::PIECE,
     crate::notice::presence::PIECE,
     crate::notice::seen::PIECE,
     crate::push::PIECE,

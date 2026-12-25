@@ -4,7 +4,7 @@
 //!   GET  /jobs/N/log?from=&filter=&wait=     일이 낸 글
 //!   GET  /jobs/N?wait=초&need=1              끝나거나 사람의 답이 필요할 때까지 붙잡기(work 의 주소가 hold 를 부른다)
 pub mod client;
-mod line;
+pub mod line;
 #[cfg(test)]
 mod tests;
 

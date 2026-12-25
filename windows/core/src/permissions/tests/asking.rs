@@ -271,5 +271,5 @@ fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     let rows = b.app.store.q("SELECT status, frm, note FROM asks ORDER BY id", []);
     let said: Vec<&str> = rows.iter().map(|a| a.s("status")).collect();
     assert_eq!(said, ["allowed", "denied", "passed", "passed"]);
-    assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", "Mac 에서 직접 묻기: Claude·plop·바깥 연결 끄기"));
+    assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", &*format!("{}: Claude·plop·바깥 연결 끄기", pc!("PC 에서 직접 묻기"))));
 }

@@ -8,7 +8,7 @@ function makeSettingsPane(){
   layer.innerHTML=`<section class="settings-pane" role="dialog" aria-label="설정" tabindex="-1">
     <nav class="settings-rail" aria-label="설정 항목">
       <h2>설정<button class="s3back" type="button" aria-label="설정 닫기" title="설정 닫기 (Esc)" data-act="setback"><span class="bk">${ic('back')}</span><span class="cx">${ic('x')}</span></button></h2>
-      <div class="s3nav"><p class="s3gl">앱 설정</p><p class="s3gl g2">AI 및 연결</p>${SG3.map(([key,label])=>`<button type="button" class="s3li" data-act="gs" data-v="${key}">
+      <div class="s3nav">${SG3.map(([key,label])=>`<button type="button" class="s3li" data-act="gs" data-v="${key}">
         <svg viewBox="0 0 24 24" aria-hidden="true">${SG3I[key].split('|').map(d=>(d[0]==='='?`<path d="${d.slice(1)}" fill="currentColor" stroke="none" fill-rule="evenodd"/>`:d[0]==='~'?`<path d="${d.slice(1)}" class="cut"/>`:`<path d="${d}"/>`)).join('')}</svg>
         <span>${esc(label)}</span>${ic('chev','chv')}</button>`).join('')}</div>
     </nav>

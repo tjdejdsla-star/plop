@@ -118,11 +118,11 @@ impl Prefs {
 }
 
 // ---------------------------------------------------------------- 화면
-fn now_state(app: &A) -> Value {
+pub fn now_state(app: &A) -> Value {
     let p = prefs();
     json!({"quiet": quiet_at(now()), "span": quiet_text(), "push": crate::push::status(app), "done": p.done, "problem": p.problem, "news": p.news,
         "hide": p.hide, "news_view": p.news_view, "fold": p.fold, "mute": {"projects": p.projects, "threads": p.threads},
-        "viewing": presence::viewing(app), "sound": p.sound, "outside": p.outside, "ask_once": p.ask_once, "ai_hook": {}})
+        "viewing": presence::viewing(app), "sound": p.sound, "outside": p.outside, "ask_once": p.ask_once, "ai_hook": crate::terminal_ai::state(app)})
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {

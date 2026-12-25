@@ -27,7 +27,8 @@ impl Program {
 
     pub fn command(&self) -> Command {
         let mut c = Command::new(&self.run);
-        c.args(&self.first);
+        // 사용자가 그 AI 에 건 plop 의 훅(terminal_ai)이 plop 의 일에는 나서지 않게 하는 표지
+        c.args(&self.first).env("PLOP_INSIDE", "1");
         c
     }
 

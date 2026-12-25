@@ -16,7 +16,8 @@ pub const GONE: &str = "지우면 되돌릴 수 없어요.";
 const FORCE: [&str; 3] = ["-f", "--force", "--force-with-lease"];
 const RUNNERS: [&str; 6] = ["sh", "bash", "zsh", "python3", "python", "node"];
 
-rx!(CD, r#"(?s)^\s*cd\s+(?:'([^'$`]*)'|"([^"$`\\]*)"|((?:~/)?[^\s;&|'"$`\\<>(){}*?\[\]#!~-][^\s;&|'"$`\\<>(){}*?\[\]#!~]*))\s*&&\s*(\S.*)$"#);
+// 큰따옴표 속의 \ 는 다음 글자가 \ 나 줄바꿈일 때만 달리 읽힌다. 아니면 적힌 그대로라 "C:\Users" 도 읽는다
+rx!(CD, r#"(?s)^\s*cd\s+(?:'([^'$`]*)'|"((?:[^"$`\\]|\\[^"$`\\\n])*)"|((?:~/)?[^\s;&|'"$`\\<>(){}*?\[\]#!~-][^\s;&|'"$`\\<>(){}*?\[\]#!~]*))\s*&&\s*(\S.*)$"#);
 rx!(CD_PC, r#"(?is)^\s*(?:cd(?:\s+/d)?|chdir|sl|set-location)\s+(?:'([^'$`]*)'|"([^"$`%]*)"|([a-z]:[^\s;&|'"$`<>(){}*?\[\]#!~%^]*))\s*(?:&&|;)\s*(\S.*)$"#);
 // 이 글자가 있으면 껍질이 다르게 읽을 수 있다: 풀어 쓰지 않는다
 rx!(ODD, r"[$`|;<>(){}*?\[\]\\\n#!~]");
@@ -94,6 +95,17 @@ pub fn counted(gone: &[PathBuf]) -> String {
     format!("{what} {}개", gone.len())
 }
 
+/// 명령에 적힌 길. 윈도우의 Git Bash 는 C:\ 를 /c/ 로도 적는다.
+pub fn spot(path: &str) -> PathBuf {
+    if cfg!(windows) { drive(path) } else { None }.unwrap_or_else(|| path.into())
+}
+
+fn drive(path: &str) -> Option<PathBuf> {
+    let (letter, rest) = path.strip_prefix('/')?.split_at_checked(1)?;
+    let is = letter.starts_with(|c: char| c.is_ascii_alphabetic()) && (rest.is_empty() || rest.starts_with('/'));
+    is.then(|| format!("{}:/{}", letter.to_uppercase(), rest.trim_start_matches('/')).into())
+}
+
 /// 이름들과, 다 적었는지.
 fn names(all: &[String], most: usize) -> (String, bool) {
     if all.len() <= most {
@@ -112,8 +124,8 @@ impl Item {
         let (cmd, cwd) = (st(&self.input["command"]).trim(), Path::new(&self.cwd));
         let form = if self.shell() == Some(Shell::Bash) { &CD } else { &CD_PC };
         let Some(m) = form.captures(cmd) else { return (cwd.into(), cmd.into()) };
-        let to = m.get(1).or(m.get(2)).map(|q| PathBuf::from(q.as_str())).unwrap_or_else(|| conf::expand(&m[3]));
-        (cwd.join(to), m[4].trim().into())
+        let to = m.get(1).or(m.get(2)).map(|q| q.as_str().into()).unwrap_or_else(|| conf::expand(&m[3]).to_string_lossy().into_owned());
+        (cwd.join(spot(&to)), m[4].trim().into())
     }
 
     /// 적어 둔 명령의 걸음들. 하나라도 모르면 None.
@@ -190,7 +202,7 @@ impl Item {
         if let Some(Step::Push(p)) = main.map(|m| &steps[m]) {
             (f.kind, f.text) = ("올리기".into(), format!("{}에 올리기", p.site));
         } else if main.is_some() {
-            (f.kind, f.text) = ("지우기".into(), format!("{} 지우기", counted(&f.gone.iter().map(|p| cwd.join(p)).collect::<Vec<_>>())));
+            (f.kind, f.text) = ("지우기".into(), format!("{} 지우기", counted(&f.gone.iter().map(|p| cwd.join(spot(p))).collect::<Vec<_>>())));
         }
         f.open = self.line.contains("공개 저장소라") && !self.line.contains("비공개");
         f
@@ -304,4 +316,24 @@ pub fn letter(input: &Value) -> String {
     let rest = input.as_object().into_iter().flatten().filter(|(k, _)| !PARTS.iter().any(|p| p.0 == *k)).map(|(k, v)| format!("{k}: {}", one(v)));
     let body = Some(&input["body"]).filter(|b| truthy(b)).map(|b| format!("본문:\n{}", one(b)));
     known.chain(rest).chain(body).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_written_the_windows_way_is_understood() {
+        let to = |cmd: &str| {
+            let it = Item { tool: "Bash".into(), input: json!({"command": cmd}), ..Item::default() };
+            let (cwd, left) = it.split();
+            (cwd.to_string_lossy().into_owned(), left)
+        };
+        assert_eq!(to(r#"cd "C:\Users\홍 길동" && rm -rf old"#), (r"C:\Users\홍 길동".into(), "rm -rf old".into()));
+        for odd in [r#"cd "C:\\Users" && rm -rf old"#, r#"cd C:\Users && rm -rf old"#, r#"cd "$HOME\old" && rm -rf old"#] {
+            assert_eq!(to(odd).1, odd, "껍질이 달리 읽는 것은 짐작하지 않는다");
+        }
+        assert_eq!(drive("/c/Users/홍 길동"), Some("C:/Users/홍 길동".into()));
+        assert_eq!((drive("/d"), drive("/tmp/x"), drive("old"), drive("/")), (Some("D:/".into()), None, None, None));
+    }
 }

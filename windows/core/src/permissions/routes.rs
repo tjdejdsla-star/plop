@@ -328,7 +328,7 @@ fn elsewhere(app: &A, call: &Call<'_>, o: &Value) -> Option<judge::Decision> {
         "agy" if ["pwd", "ls", "ls -a", "ls -l", "ls -la", "ls -al"].contains(&call.input["command"].as_str()?) => ("Antigravity", "gemini"),
         _ => return None,
     };
-    let folder = cwd.trim_end_matches('/').rsplit('/').next().filter(|f| !f.is_empty()).unwrap_or("?");
+    let folder = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().filter(|f| !f.is_empty()).unwrap_or("?");
     let c = conf::get();
     let g = judge::ground(app, &c);
     judge::elsewhere(app, call, head(&format!("{name} 세션 · {folder}"), 80), engine, cwd, c, g)

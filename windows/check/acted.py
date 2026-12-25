@@ -253,6 +253,8 @@ def keep(said):
 
 
 def main():
+    if args[:1] == ["--version"]:
+        return print("2.1.358 (Claude Code)")
     if args and not args[0].startswith("-"):   # 일이 아닌 부름. Codex 와 Gemini 의 도구 노릇도 할 때는 로그인되어 있다고만 답한다
         if args[:2] == ["mcp", "list"]:
             return linked()

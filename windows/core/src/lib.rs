@@ -90,6 +90,7 @@ pub mod talk;
 #[cfg(test)]
 pub mod temp;
 pub mod term;
+pub mod terminal_ai;
 #[cfg(test)]
 mod testing;
 pub mod threads;

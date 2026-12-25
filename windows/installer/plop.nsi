@@ -289,6 +289,8 @@ Section "Uninstall"
   RMDir /r "$LOCALAPPDATA\plop\data"
   keep:
 
+  ; 터미널의 AI 에 걸어 둔 것을 푼다. 남으면 그 AI 가 없는 plop 을 거듭 부른다
+  ExecWait '"$INSTDIR\plop.exe" hook off'
   Delete "$SMPROGRAMS\plop.lnk"
   nsExec::Exec '"$INSTDIR\bin\plop.exe" --unlink'
   Pop $0

@@ -20,17 +20,16 @@ function replaceSettings(w,html){
 }
 
 const ntConnecting=new Set();
+const ntHookDraw=()=>{ ntRe(); if(s3Cur()==='perm') pmFill(); };   // 터미널에서 묻는 것은 권한 장에 있다
 function ntHookRows(n){
   const rows=[];
   for(const key of ['claude','codex','agy']){
     const h=n.ai_hook?.[key];
     if(typeof h?.on!=='boolean') continue;
     const name=esc(h.name||key), busy=ntConnecting.has(key);
-    const hint=key==='agy'?'공유 설정에서 현재 위치와 폴더 목록 조회만 자동 처리해요.':
-      key==='codex'?'연결 후 Codex의 /hooks에서 확인해 주세요. 다음에 켤 때부터 권한 설정을 따라요.':
-      '다음에 켤 때부터 권한 설정대로 대신 답하고, 직접 정할 일은 Claude에서 물어요.';
+    const hint=key==='agy'?'현재 위치와 폴더 목록 조회만 저절로 허용해요':key==='codex'&&h.on?'Codex 의 /hooks 에서 한 번 확인해 주세요':'';
     const control=`<button type="button" class="s3sw" role="switch" data-s3="nthook" data-v="${key}" aria-disabled="${busy||!live}" aria-checked="${h.on}" aria-label="${name} 권한 요청"></button>`;
-    rows.push(s3r(name,control,busy?'설정 확인 중…':hint,'s3sub'));
+    rows.push(s3r(name,control,busy?'설정 확인 중…':hint));
   }
   return rows;
 }
@@ -39,7 +38,7 @@ async function ntConnect(key){
   if(!live || !['claude','codex','agy'].includes(key) || typeof h?.on!=='boolean' || ntConnecting.has(key)) return;
   ntConnecting.add(key);
   const on=!h.on;
-  ntRe();
+  ntHookDraw();
   try{
     const r=await post1('/notify/ai_hook',{app:key,on});
     if(r?.ai_hook?.[key]?.on!==on) throw Error();
@@ -50,6 +49,6 @@ async function ntConnect(key){
     wToast('연결 설정을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
   }finally{
     ntConnecting.delete(key);
-    ntRe();
+    ntHookDraw();
   }
 }

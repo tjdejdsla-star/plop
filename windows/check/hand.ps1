@@ -22,7 +22,10 @@ function Check([string]$what, [scriptblock]$how) {
         $at = ($_.ScriptStackTrace -split "`n" | Where-Object { $_ -match '\\shell\\' } | Select-Object -First 1) -replace '^.*\\shell\\', '' -replace ': line ', ':'
         $broke = "$_ [$("$at".Trim())]"
     }
-    if ($broke) { $broke += " (앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow())))" }
+    if ($broke) {
+        $broke += " (앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow())))"
+        $broke += (Log | Select-Object -Last 6 | ForEach-Object { "`n      plop 기록: $_" }) -join ''
+    }
     $row = [ordered]@{ what = $what; ok = -not $broke; ms = [int]$began.ElapsedMilliseconds }
     if ($broke) {
         $row.why = $broke
@@ -226,7 +229,11 @@ function Tray-Menu {
 }
 function Close-Menu { Press-Keys 0x1B; $null = Until { -not (Shown (Named '#32768')) } 'Esc 를 눌러도 메뉴가 남아요' }
 function Line-Of($menu, $name) { $line = [Win]::Menu($menu) | Where-Object { $_.Text -like "$name*" } | Select-Object -First 1; Must $line "메뉴에 없어요: $name"; $line }
-function Pick($name, $menu = (Tray-Menu)) { $at = (Line-Of $menu $name).At; Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2) }
+function Pick($name, $menu = (Tray-Menu)) {
+    $at = (Line-Of $menu $name).At
+    Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2)
+    $null = Until { -not (Shown $menu) } "메뉴에서 $name 을(를) 눌렀는데 메뉴가 그대로 있어요"
+}
 
 # ---- 한 줄 창
 function Edit-Box { [Win]::FindWindowEx((Named 'plop.line'), [IntPtr]::Zero, 'Edit', [NullString]::Value) }

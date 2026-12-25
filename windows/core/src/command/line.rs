@@ -49,7 +49,7 @@ impl Plop {
         self.call(path, Some(body), seconds)
     }
 
-    fn call(&self, path: &str, body: Option<&Value>, seconds: u64) -> Result<Value, Fail> {
+    pub fn call(&self, path: &str, body: Option<&Value>, seconds: u64) -> Result<Value, Fail> {
         let url = format!("{}{path}", self.url);
         let limit = Some(Duration::from_secs(seconds));
         let sent = match body {

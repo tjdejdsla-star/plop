@@ -9,6 +9,7 @@ const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;retur
 const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;
 const redrawSettings=()=>{const w=doc.getElementById('wdS');if(w)w._h='';s3Draw()};
 
+const REPORTS={easy:'쉬운 말로 결과를 요약해요',mid:'요약에 파일 이름을 포함해요',pro:'파일 위치와 실행한 명령, 출처까지 포함해요'};
 const OLDLOOK=['보고 수준','보기 방식','화면 바탕','소리','소리 종류','밤에는 작게','진동','소리 들어 보기'];
 s3Look=function(){
  const seen=[],sound=[];
@@ -17,11 +18,12 @@ s3Look=function(){
   if(!L.nm||SET_GONE.test(L.nm)||/^(보고 수준|보기 방식)$/.test(L.nm))continue;
   (/소리|밤에/.test(L.nm)?sound:seen).push(s3r(esc(L.nm==='화면 바탕'?'화면 스타일':L.nm),L.val,L.sub))
  }
- const wide=mq.matches,name=wide?'보기 방식':'결과 보기';   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
- seen.unshift(s3r(name,choice('view',name,[['simple','간단히'],['expert','자세히']],(wide?easy():!XV())?'simple':'expert')));
- const lang=hpLangRow();if(lang)seen.push(lang);
- seen.push(s3r('결과 보고',choice('report','결과 보고',[['easy','요약'],['mid','파일 이름까지'],['pro','모두']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage));
- return s3box('',seen)+s3box('소리',sound)
+ const wide=mq.matches,lang=hpLangRow(),end=[];
+ const view=(name,a,b)=>s3r(name,choice('view',name,[['simple',a],['expert',b]],(wide?easy():!XV())?'simple':'expert'));
+ if(wide)seen.push(view('보기 방식','간단히','자세히'));else end.push(view('작업 과정','접어 두기','펼쳐 두기'));   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
+ if(lang)seen.push(lang);
+ end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일 이름 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||REPORTS[RP_LV]||'','nt-choice'));
+ return s3box('화면',seen)+s3box('결과',end)+s3box('소리',sound)
 };
 
 const oldEng=s3Eng;
@@ -92,12 +94,10 @@ ntBoxHTML=function(){
   const busy=P.pending.has(field),attrs=`data-s3="notify" data-k="${key}" aria-disabled="${busy}"`;
   return s3r(label,values?`<div class="s3g" role="group" aria-label="${label}" aria-busy="${busy}">${values.map(([v,l])=>`<button type="button" ${attrs} data-v="${esc(v)}" aria-pressed="${n[field]===v}">${esc(l)}</button>`).join('')}</div>`:
    `<button class="s3sw" type="button" role="switch" ${attrs} aria-label="${label}" aria-checked="${!!n[field]}"></button>`,P.failed.has(field)?'저장을 확인하지 못했어요. 다시 골라 주세요':'',values?'nt-choice':'')};
- const ready=live&&n.push?.can_test,hooks=pieces(ntHookRows(n).join(''));hooks.querySelectorAll('small').forEach(s=>{if(!/확인 중/.test(s.textContent)){s.closest('.s3r').classList.remove('two');s.remove()}});
- const more=[row('outside','다른 앱에서 시작한 일'),...[...hooks.children].map(e=>e.outerHTML)].filter(Boolean);
- return s3box('',[row('done','끝난 일',when),row('news','새 소식',when),row('problem','멈춘 일',when)].filter(Boolean))+
-  s3box('',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기'),
-   s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')].filter(Boolean))+
-  (more.length?s3moreB()+(s3More?s3box('터미널에서 묻는 것도 plop 에서 답하기',more.slice(1))+s3box('',more.slice(0,1)):''):'')
+ const ready=live&&n.push?.can_test;
+ return s3box('알림 종류',[row('done','끝난 일',when),row('problem','멈춘 일',when),row('news','새 소식',when),row('outside','외부 AI 작업')].filter(Boolean))+
+  s3box('받는 방식',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기')].filter(Boolean))+
+  s3box('',[s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')])
 };
 
 /* 설정에서 누른 것 가운데 데스크탑이 받을 것 */

@@ -104,6 +104,7 @@ def claude_plan(body):
     word = word_of(text)
     log({"api": "messages", "model": body.get("model"), "effort": (body.get("output_config") or {}).get("effort"), "stream": body.get("stream"),
          "tools": list(tools), "word": word, "text": text[-6000:], "chars": len(text), "results": results, "pictures": pictures, "turns": len(body.get("messages", [])),
+         "chrome": "mcp__claude-in-chrome__computer" in json.dumps(body),
          "system": len(json.dumps(body.get("system", ""), ensure_ascii=False))})
     if "StructuredOutput" in tools and not results:
         return "", ("StructuredOutput", shaped(tools["StructuredOutput"]["input_schema"], text))
