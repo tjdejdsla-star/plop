@@ -18,13 +18,15 @@ pub struct Lex<'a> {
     pub subs: Vec<String>,
     /// 이어지는 줄에서 건너뛸 heredoc 의 끝 표시와, 그 글을 bash 가 펼치는지
     pending: Vec<(String, bool)>,
+    /// heredoc 의 글들(나온 차례대로)
+    pub docs: Vec<String>,
     /// heredoc 의 글에 다른 명령의 결과가 섞여 들어가는가
     pub mixed: bool,
 }
 
 impl<'a> Lex<'a> {
     pub fn new(s: &'a [char]) -> Self {
-        Lex { s, i: 0, out: vec![], cur: String::new(), has: false, subs: vec![], pending: vec![], mixed: false }
+        Lex { s, i: 0, out: vec![], cur: String::new(), has: false, subs: vec![], pending: vec![], docs: vec![], mixed: false }
     }
     fn at(&self, k: usize) -> char {
         self.s.get(self.i + k).copied().unwrap_or('\0')
@@ -157,6 +159,7 @@ impl<'a> Lex<'a> {
                 }
                 upto = self.i;
             }
+            self.docs.push(self.text(from, upto.max(from)));
             if live {
                 self.ran_in(from, upto.max(from))?;
             }

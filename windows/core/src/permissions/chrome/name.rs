@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 macro_rules! rx {
     ($($name:ident = $pat:expr;)*) => { $(pub static $name: std::sync::LazyLock<fancy_regex::Regex> = std::sync::LazyLock::new(|| fancy_regex::Regex::new($pat).unwrap());)* };
 }
-pub(super) use rx;
+pub(in crate::permissions) use rx;
 
 /// 뜻이 없는 글자: 폭 없는 것, 위에 얹는 것, 그림 글꼴의 글자(이름 앞뒤에 흔히 붙는다)
 static THIN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[\p{Cf}\p{Mn}\p{Me}\p{Co}]").unwrap());

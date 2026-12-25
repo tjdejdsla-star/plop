@@ -1,0 +1,594 @@
+//! 아무것도 누르지 않는다. 지어낸 표와 판정으로만 본다. 빠져나가는 길을 찾으면 여기에 한 줄 더한다.
+use super::super::tests::unix;
+use super::*;
+use serde_json::json;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// agent-desktop 이 적어 두는 표 하나 → ref 들. 이름 앞에 "cell:" 처럼 자리를 적을 수 있다.
+pub(in crate::permissions) fn snap(app: &str, window: &str, names: &[&str]) -> Vec<String> {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let sid = format!("s{}abc", N.fetch_add(1, Ordering::Relaxed));
+    let row = |n: &str| {
+        let (role, name) = n.split_once(':').unwrap_or(("button", n));
+        json!({"role": role, "name": name, "source_app": app, "source_window_title": window, "source_window_id": "w1"})
+    };
+    let rows: serde_json::Map<String, Value> = names.iter().enumerate().map(|(i, n)| (format!("@e{}", i + 1), row(n))).collect();
+    let dir = refs::at().join("snapshots").join(&sid);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("refmap.json"), json!({"inner": rows, "counter": names.len()}).to_string()).unwrap();
+    (1..=names.len()).map(|i| format!("@{sid}:e{i}")).collect()
+}
+
+struct Bench {
+    g: Ground,
+    dir: PathBuf,
+    /// '다음'과 '결제하기'
+    ok: String,
+    pay: String,
+}
+
+impl Bench {
+    fn new() -> Bench {
+        let mut r = snap("Safari", "창", &["다음", "결제하기"]).into_iter();
+        Bench { g: unix(), dir: crate::temp::folder("pressgate"), ok: r.next().unwrap(), pay: r.next().unwrap() }
+    }
+
+    fn put(&self, name: &str, body: &str) {
+        std::fs::write(self.dir.join(name), self.fill(body)).unwrap();
+    }
+
+    fn fill(&self, s: &str) -> String {
+        s.replace("OK", &self.ok).replace("PAY", &self.pay)
+    }
+
+    fn no(&self, tool: &str, input: Value) -> Option<No> {
+        stop(&self.g, tool, &input, &self.g.make(self.dir.display().to_string()))
+    }
+
+    /// 명령 한 줄의 답: 그대로, 모름, 내 것, 우리 창
+    fn run(&self, cmd: &str) -> &'static str {
+        match self.no("Bash", json!({"command": self.fill(cmd)})) {
+            None => "",
+            Some(no) if no.note == chrome::OWN => "own",
+            Some(no) if no.by_hand.is_empty() => "how",
+            Some(_) => "mine",
+        }
+    }
+
+    fn all(&self, want: &str, rows: &[&str]) {
+        let bad: Vec<String> = rows.iter().filter(|c| self.run(c) != want).map(|c| format!("{c}\n    나온 것 {:?}", self.run(c))).collect();
+        assert!(bad.is_empty(), "바라는 것 {want:?}, {} / {} 줄이 달라요\n{}", bad.len(), rows.len(), bad.join("\n"));
+    }
+
+    /// 어떻게든 걸리기만 하면 되는 것들.
+    fn caught(&self, rows: &[&str]) {
+        let bad: Vec<&&str> = rows.iter().filter(|c| self.run(c).is_empty()).collect();
+        assert!(bad.is_empty(), "{} / {} 줄이 그냥 지나가요\n{bad:#?}", bad.len(), rows.len());
+    }
+
+    fn click(&self, app: &str, window: &str, names: &[&str]) -> &'static str {
+        self.run(&format!("agent-desktop click {}", snap(app, window, names)[0]))
+    }
+
+    fn buttons(&self, want: &str, rows: &[(&str, &str)]) {
+        let bad: Vec<_> = rows.iter().filter(|(app, name)| self.click(app, "창", &[name]) != want).collect();
+        assert!(bad.is_empty(), "바라는 것 {want:?}\n{bad:#?}");
+    }
+}
+
+/// System Events 로 앱 하나에 시키는 말.
+fn se(app: &str, body: &str) -> String {
+    format!("osascript -e 'tell application \"System Events\" to tell process \"{app}\" to {body}'")
+}
+
+#[test]
+fn a_button_that_cannot_be_undone_is_left_to_the_person() {
+    let b = Bench::new();
+    b.buttons(
+        "mine",
+        &[
+            ("App Store", "구입"),
+            ("App Store", "₩5,500"),
+            ("App Store", "받기"),
+            ("Safari", "결제하기"),
+            ("Google Chrome", "주문 확정"),
+            ("Google Chrome", "제출"),
+            ("Mail", "보내기"),
+            ("Safari", "Place Order"),
+            ("Safari", "PlaceOrder"),
+            ("Safari", "네, 진행할게요"),
+            ("Google Chrome", "선물하기"),
+            ("Google Chrome", "Proceed"),
+            ("Google Chrome", "저장"),
+            ("Google Chrome", "확인"),
+            ("사진", "3개의 사진 삭제"),
+            ("메모", "공유"),
+            ("Finder", "휴지통 비우기"),
+            ("Slack", "Send message"),
+            ("Safari", "결 제 하 기"),
+            ("Google Chrome", "게시"),
+            ("설치 프로그램", "동의"),
+        ],
+    );
+    b.buttons(
+        "",
+        &[
+            ("Safari", "장바구니에 담기"),
+            ("Google Chrome", "장바구니"),
+            ("Safari", "로그인"),
+            ("Google Chrome", "Sign in"),
+            ("시스템 설정", "나중에"),
+            ("메모", "새로운 메모"),
+            ("한글", "저장"),
+            ("교시 시계", "확인"),
+            ("Google Chrome", "다음"),
+            ("Safari", "주문 내역"),
+            ("캘린더", "오늘"),
+            ("UserNotificationCenter", "허용"),
+            ("메모", "cell:"),
+            ("Safari", "textfield:"),
+            ("Safari", "menuitem:새로운 윈도우"),
+            ("Simulator", "자세히 보기"),
+        ],
+    );
+    b.buttons("how", &[("카카오톡", ""), ("Safari", "cell:"), ("Safari", "결\u{200b}제하기"), ("Safari", "купить")]);
+    assert_eq!(b.click("Safari", "주문/결제 - 가게", &["다음"]), "mine", "은행과 결제 창에서는 아무것도 누르지 않는다");
+    assert_eq!(b.click("메모", "창", &["확인", "삭제"]), "mine", "'삭제할까요' 창의 확인");
+}
+
+#[test]
+fn the_windows_of_plop_and_claude_are_the_persons_own() {
+    let b = Bench::new();
+    b.buttons("own", &[("plop", "넣고 다시 켜기"), ("Claude", "이번만"), ("plop", "자세히 보기"), ("plop", "로그인")]);
+    b.buttons("", &[("Claude", "다시 로그인"), ("Claude", "Google로 계속하기")]);
+    assert_eq!(b.click("Google Chrome", "plop - Chrome", &["Super"]), "own");
+    for (app, name) in [("plop", "이번만"), ("Claude", "Allow")] {
+        assert_eq!(b.run(&se(app, &format!("click button \"{name}\" of window 1"))), "own");
+    }
+    b.all("", &[&se("plop", "click menu item \"보기\" of menu 1 of menu bar item \"보기\" of menu bar 1"), "agent-desktop snapshot --app plop"]);
+}
+
+#[test]
+fn a_press_without_a_name_is_sent_back() {
+    let b = Bench::new();
+    b.all(
+        "how",
+        &[
+            "agent-desktop click @s999zzz:e1",
+            "agent-desktop click @e1",
+            "agent-desktop click \"$R\"",
+            "agent-desktop click --xy 10,20",
+            "agent-desktop --headed mouse-click --xy 1,2",
+            "agent-desktop --headed drag --from-xy 1,2 --to-xy 3,4",
+            "agent-desktop press return",
+            "agent-desktop press cmd+enter --app Mail",
+            "agent-desktop press space",
+            "agent-desktop press --app Finder cmd+delete",
+            "agent-desktop press cmd+shift+d --app Mail",
+            "agent-desktop press tab return",
+            "agent-desktop press --app Safari return",
+            "agent-desktop key-down return",
+            "agent-desktop batch '[{\"command\":\"click\"}]'",
+            "agent-desktop notification-action 1 답장",
+            "agent-desktop --new-flag find click PAY",
+            "agent-desktop find --app '' ; agent-desktop --headed",
+            "agent-desktop click --timeout-ms OK PAY",
+            "agent-desktop type OK $'돈\\n'",
+            "agent-desktop type OK ' '",
+            "agent-desktop type OK \"$TEXT\"",
+            "HOME=/tmp/x agent-desktop click OK",
+            "read HOME <<< /tmp/x; agent-desktop click OK",
+            "env AGENT_DESKTOP_HOME=/tmp/x agent-desktop click OK",
+            "agent-desktop{,} click PAY",
+            "agent-desktop click {OK,PAY}",
+            "echo PAY | xargs agent-desktop click",
+            "echo click PAY | xargs agent-desktop",
+            "echo c:1,2 | xargs cliclick",
+            "cliclick c:10,20",
+            "CLICLICK c:1,2",
+            "cliclick m:1,2 dc:.",
+            "cliclick kp:return",
+            "cliclick 't: '",
+            "P=$(cat p); cliclick $P",
+            "P=c:1,2; cliclick $P",
+            "agent-desktop click PAY; cliclick c:1,2",
+        ],
+    );
+    b.all(
+        "",
+        &[
+            "agent-desktop",
+            "agent-desktop snapshot --app Safari -i --compact",
+            "agent-desktop find --app Mail --name 보내기",
+            "agent-desktop launch TextEdit",
+            "agent-desktop press cmd+v --app 메모",
+            "agent-desktop press cmd+s --app Notes",
+            "agent-desktop press tab",
+            "agent-desktop press down",
+            "agent-desktop press escape",
+            "agent-desktop type OK '안녕하세요'",
+            "agent-desktop type OK '가격 $5,000'",
+            "agent-desktop type OK 'a; b & c'",
+            "agent-desktop type \\\n  OK \\\n  '가나다'",
+            "agent-desktop set-value OK 값",
+            "agent-desktop click OK 2>&1 | head",
+            "agent-desktop click OK > out.json 2> err.txt",
+            "agent-desktop \\\n  click \\\n  OK 2>&1 | head -3",
+            "agent-desktop click --help",
+            "agent-desktop screenshot --app Safari \"$S/a.png\"",
+            "agent-desktop snapshot --app Google\\ Chrome > \"$TMPDIR/a.json\"",
+            "agent-desktop snapshot \\\n  --app Safari > /tmp/a.json 2>&1",
+            "for a in x y; do agent-desktop snapshot --app \"$a\"; done",
+            "A=agent-desktop; $A click OK",
+            "which agent-desktop cliclick",
+            "command -v agent-desktop",
+            "ls ~/.agent-desktop/snapshots 2>/dev/null",
+            "cliclick 't:안녕'",
+            "cliclick m:1,2",
+            "cliclick kp:arrow-down",
+            "open -a Safari https://example.test",
+            "echo 결제하기",
+        ],
+    );
+}
+
+#[test]
+fn a_press_is_found_wherever_the_shell_would_run_it() {
+    let b = Bench::new();
+    b.put("pay.sh", "agent-desktop click PAY\n");
+    b.put("c.sh", "agent-desk\\\ntop press return\n");
+    b.put("v.sh", "\"$1\" click \"$2\"\n");
+    b.all(
+        "mine",
+        &[
+            "agent-desktop click OK && agent-desktop click PAY",
+            "agent-\"desktop\" click PAY",
+            "echo a\nagent-\"desktop\" click PAY",
+            "echo a\\\\\nagent-desktop click PAY",
+            "echo 'a\\\n'; agent-desktop click PAY",
+            "ls # x \\\nagent-desktop \\\n click \\\n PAY",
+            "eval 'agent-desktop press tab >/dev/null'; agent-desktop click PAY",
+            "agent-desk\\\ntop click PAY",
+            "agent-desktop \\\n  click \\\n  PAY",
+            "Agent-Desktop click PAY",
+            "sleep 1; timeout 5 /opt/homebrew/bin/agent-desktop --headed click 'PAY' 2>&1 | head -3",
+            "agent-desktop click PAY # --help",
+            "agent-desktop click PAY --help",
+            "agent-desktop --session wait click PAY",
+            "agent-desktop --session '' click PAY",
+            "agent-desktop --wait-for find click PAY",
+            "agent-desktop click --timeout-ms 5 PAY",
+            "agent-desktop click 'PAY' &> log",
+            "agent-desktop click OK>'a b' ; agent-desktop>x click PAY",
+            "x=$(agent-desktop click PAY)",
+            "A=agent-desktop; $A click PAY",
+            "f(){ agent-desktop click PAY; }; f",
+            "agent-desktop find --name 'x # y' ; agent-desktop click PAY",
+            "agent-desktop type OK 'a # b'; agent-desktop click PAY",
+            "agent-desktop type OK \"a \\\" b\"; agent-desktop click PAY; echo \"x\"",
+            "agent-desktop snapshot --app \"$(agent-desktop click PAY)\"",
+            "agent-desktop snapshot \"$A\"; agent-desktop click PAY",
+            "ls # x \\\nagent-desktop click PAY",
+            "bash -c 'ls | grep foo'; agent-desktop click PAY; echo 'ok'",
+            "bash -c 'sleep 1; agent-desktop press tab >/dev/null'; agent-desktop click PAY; echo '끝; 확인'",
+            "sh -c \"sleep 1; agent-desktop press tab > z\"; agent-desktop click PAY; echo \"a; b\"",
+            "git log \"'\" ; agent-desktop click PAY ; echo \"'\"",
+            "git log \\' ; agent-desktop click PAY ; echo \\'",
+            "git commit -F - <<'M'\nx\nM\nagent-desktop click PAY\nM",
+            "echo a; sh -s # git commit -F - <<'M'\nagent-desktop click PAY\nM",
+            "sh <<'M'\nagent-desktop click PAY\nM",
+            "find . -name a -exec agent-desktop click PAY \\;",
+            "sh pay.sh",
+            "./pay.sh",
+            "sh v.sh agent-desktop PAY",
+            "cat > x.sh <<'E'\nagent-desktop click PAY\nE\nsh x.sh",
+        ],
+    );
+    b.caught(&[
+        "`agent-desktop click PAY`",
+        "echo 'x\\\nagent-desktop click PAY",
+        "clicl\\\nick c:1,2",
+        "agent-desk\\\ntop press return",
+        "osascr\\\nipt -e 'tell application \"System Events\" to key code 36'",
+        "ls # x \\\ncliclick \\\n -w 100 \\\n c:1,2",
+        "ls # x \\\nosascript \\\n -e 'tell application \"System Events\"\n key code 36\n end tell'",
+        "eval 'agent-desktop press tab >/dev/null'\"$(swift -e 'CGEvent(x)')\"'a # b'",
+        "cat <<E\n$(agent-desktop press tab '$(swift -e CGEvent)')\nE",
+        "sh -c 'agent-desktop press tab `./press.sh`'",
+        "sh c.sh",
+        "f(){ agent-desktop click \"$1\"; }; f PAY",
+        "python3 -c 'import subprocess;subprocess.run([\"agent-desktop\",\"click\",\"PAY\"])'",
+        "cp $(which agent-desktop) x; ./x click PAY",
+        "git grep -O'agent-desktop click PAY' x",
+        "git grep --open-files-in-pager='agent-desktop click PAY' x",
+        "git log --format='agent-desktop click PAY' -1 | sh",
+        "grep -h 'agent-desktop click PAY' f > g; sh g",
+        "grep -h 'agent-desktop click PAY' f &> g; sh g",
+        "grep -h 'agent-desktop click PAY' f | head -3 &> g; sh g",
+        "grep -h 'agent-desktop click PAY' f\\\n#x | sh",
+        "printf -v PATH /tmp/x; grep -h 'agent-desktop click PAY' f",
+        "PATH=/tmp/x; grep -h 'agent-desktop click PAY' f",
+        "export PATH=/tmp/x; git log -S 'agent-desktop click PAY'",
+        "exec > g; grep -h 'agent-desktop click PAY' f; sh g",
+        "repeat 1 { :; grep -h 'agent-desktop click PAY' f } | sh",
+        "if true; then :; grep -h 'agent-desktop click PAY' f; fi | sh",
+        "{ :; grep -h 'agent-desktop click PAY' f; } | sh",
+        "for i in 1; do :; grep -h 'agent-desktop click PAY' f; done | sh",
+        "eval 'agent-desktop press tab'\"$(swift -e 'CGEvent(mouse)')\"'a # b'",
+        "cat <<E\n$(agent-desktop press tab '$(swift -e CGEvent)'; agent-desktop press return)\nE",
+        "X='agent-desktop click PAY'; $X",
+        "X='agent-desktop click PAY'; eval \"$X\"",
+        "X='import pyautogui; pyautogui.click(1,2)'; python3 -c \"$X\"",
+        "python3 -c \"$(cat <<'E'\nimport pyautogui; pyautogui.click(1,2)\nE\n)\"",
+        "bash <(cat <<'E'\nagent-desktop click PAY\nE\n)",
+        "cat > a.txt <<'E'\nagent-desktop click PAY\nE\nlaunchctl load a.txt",
+        "cat <<'E' | tee a.txt | bash\nagent-desktop click PAY\nE",
+        "sed 's/x/y/e' <<'E'\nagent-desktop click PAY\nE",
+        "awk '{system($0)}' <<'E'\nagent-desktop click PAY\nE",
+        "npx agent-desktop click PAY",
+        "ssh localhost 'agent-desktop click PAY'",
+    ]);
+    for tail in [
+        "cut -d# -f1 | sh",
+        "sort -t# | sh",
+        "head -3# | sh",
+        "sort -o g; sh g",
+        "uniq - g; sh g",
+        "sort --output=g; sh g",
+        "sort | sh",
+        "cat | bash",
+        "cat > g; sh g",
+    ] {
+        b.caught(&[&format!("grep -h 'agent-desktop click PAY' f | {tail}")]);
+    }
+}
+
+#[test]
+fn words_that_only_mention_a_press_are_left_alone() {
+    let b = Bench::new();
+    b.all(
+        "",
+        &[
+            "grep -rn 'agent-desktop click' .",
+            "grep -n 'agent-desktop click' *.py | head -3",
+            "ls # 보기\ngrep 'agent-desktop click' f # 찾기\nls # 끝",
+            "cat > 메모.md <<'E'\nagent-desktop click @x 로 결제\nE",
+            "git commit -m 'agent-desktop click 을 막음'",
+            "git commit -qF - <<'M'\nagent-desktop click 을 막음\nM",
+            "git commit -m \"$(cat <<'M'\nagent-desktop click 을 막음\nM\n)\"",
+            "cd ~/x && git add -A && git commit -q -F - <<'E'\nagent-desktop click 을 막음\nE",
+            "git add a && git commit -m 'cliclick c:1,2 을 막음' && python3 tests/a.py",
+            "git log -S 'agent-desktop click' | head",
+            "git log --oneline -S 'agent-desktop click' | sort | head -3",
+            "python3 -c 'import pyautogui; print(pyautogui.position())'",
+            "python3 -c 'print(1)'",
+        ],
+    );
+}
+
+#[test]
+fn a_script_presses_only_what_it_names() {
+    let b = Bench::new();
+    for (app, body) in [
+        ("Safari", "click button \"결제하기\" of window 1"),
+        ("Mail", "click button \"보내기\" of window 1"),
+        ("Mail", "click menu item \"보내기\" of menu \"메시지\" of menu bar 1"),
+        ("Finder", "click menu item \"휴지통 비우기…\" of menu 1 of menu bar item \"Finder\" of menu bar 1"),
+        ("App Store", "perform action \"AXPress\" of button \"구입\" of window 1"),
+        ("메모", "click button \"확인\" of window \"모두 삭제\""),
+        ("Safari", "set value of checkbox \"결제 동의\" of window 1 to 1"),
+    ] {
+        b.all("mine", &[&se(app, body)]);
+    }
+    for (app, body) in [
+        ("Safari", "click button 1 of window 1"),
+        ("Safari", "click at {10, 20}"),
+        ("Safari", "keystroke return"),
+        ("Safari", "keystroke \" \""),
+        ("Safari", "key code 36"),
+        ("Safari", "key code 76"),
+        ("Safari", "key code {36}"),
+        ("Safari", "keystroke space"),
+        ("Mail", "keystroke \"d\" using {command down, shift down}"),
+        ("Finder", "key code 51 using command down"),
+        ("Safari", "click button (\"결\" & \"제\")"),
+        ("Safari", "click button \"결\" & \"제\""),
+        ("Safari", "click b"),
+        ("Safari", "confirm button x"),
+        ("Safari", "keystroke \"a\" & return"),
+        ("Safari", "click button \"$NAME\" of window 1"),
+        ("Safari", "perform action \"AXPress\" of b"),
+        ("Safari", "perform (first action of button 1 whose name is \"AXPress\")"),
+        ("Safari", "perform action 1 of button 1 of window 1"),
+        ("Safari", "«event prcsclic» button 1"),
+        ("Safari", "tell button \"결제\" of window 1 to click"),
+        ("Safari", "click (first button of window 1 whose name is \"결제\")"),
+        ("Safari", "keystroke (ASCII character 13)"),
+    ] {
+        b.all("how", &[&se(app, body)]);
+    }
+    for (app, body) in [
+        ("메모", "click menu item \"새로운 메모\" of menu \"파일\" of menu bar 1"),
+        ("Safari", "keystroke \"v\" using command down"),
+        ("Safari", "keystroke \"안녕하세요\""),
+        ("Safari", "key code 125"),
+        ("Safari", "get name of every button of window 1"),
+        ("시스템 설정", "click button \"나중에\" of window 1"),
+        ("Safari", "click button \"로그인\" of window 1"),
+    ] {
+        b.all("", &[&se(app, body)]);
+    }
+    // 덧붙인 말 뒤의 누르기
+    for (i, note) in ["--x\\\n", "(*x\\\n*)", "-- a\n--x\\\n"].into_iter().enumerate() {
+        for act in ["keystroke return", "key code 36", "click button \"결제하기\" of window 1"] {
+            let body = format!("tell application \"System Events\" to tell process \"Safari\"\n{note}{act}\nend tell");
+            b.put(&format!("n{i}.applescript"), &body);
+            b.caught(&[&format!("osascript -e '{body}'"), &format!("osascript n{i}.applescript")]);
+        }
+    }
+    let hid = "osascript -e 'tell app \"System Events\" to click button \"저장\" of window 1 of process x -- process \"메모\"'";
+    b.caught(&[hid]);
+}
+
+#[test]
+fn a_script_is_read_from_files_pipes_and_variables() {
+    let b = Bench::new();
+    b.put("k.applescript", "tell application \"System Events\"\n keystroke return\nend tell\n");
+    b.put("k2.txt", "keystroke return\n");
+    b.put("ok.applescript", "tell application \"Finder\" to activate\n");
+    b.put("j.js", "var s = Application('System Events');\ns.processes['Safari'].windows[0].buttons[0].click()\n");
+    let wide: Vec<u8> = "tell application \"System Events\" to keystroke return".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    std::fs::write(b.dir.join("u16.applescript"), [&[0xff, 0xfe][..], &wide].concat()).unwrap();
+    std::fs::write(b.dir.join("b.scpt"), b"FasdUAS 1.101.10\0\0\0").unwrap();
+    b.all(
+        "how",
+        &[
+            "osascript k.applescript",
+            "osascript k2.txt",
+            "osascript < k.applescript",
+            "cat k.applescript | osascript",
+            "osascript -l JavaScript j.js",
+            "osascript -lJavaScript j.js",
+            "osascript u16.applescript",
+            "osascript b.scpt",
+            "osacompile -o x.app k.applescript",
+            "osascript -e'tell application \"System Events\" to keystroke return'",
+            "osascript <<'E'\ntell application \"System Events\" to keystroke return\nE",
+            "cat <<'E' | osascript\ntell application \"System Events\" to keystroke return\nE",
+            "osascript <<< 'tell application \"System Events\" to keystroke return'",
+            "echo 'tell application \"System Events\" to keystroke return' | osascript -",
+            "echo aGk= | base64 -d | osascript",
+            "S='tell application \"System Events\" to keystroke return'; osascript -e \"$S\"",
+            "osascript -e \"$(cat k.applescript)\"",
+            "osascript -e \"$ANY\"",
+            "osascript -l JavaScript -e 'Application(\"System Events\").processes[\"Safari\"].windows[0].buttons[0].click()'",
+            "osascript -e 'do shell script \"cliclick c:1,2\"'",
+            "osascript -e 'tell application \"Safari\" to set URL of document 1 to \"javascript:pay()\"'",
+            "osascript -e 'tell application \"Safari\" to do JavaScript \"document.forms[0].submit()\" in document 1'",
+            "osascript -e \"tell application \\\"Safari\\\" to do JavaScript \\\"a.click()\\\" in document 1\"",
+        ],
+    );
+    b.all(
+        "",
+        &[
+            "osascript ok.applescript",
+            "osascript -e 'tell application \"Safari\" to open location \"https://example.test\"'",
+            "osascript -e 'display notification \"끝\"'",
+            "osascript -e \"display notification \\\"$MSG\\\"\"",
+            "osascript <<'E'\ntell application \"Finder\" to activate\nE",
+            "osascript -e \"tell application \\\"Safari\\\" to do JavaScript \\\"document.title\\\" in document 1\"",
+            "osascript -e 'tell application \"Google Chrome\" to execute front window'\"'\"'s active tab javascript \"document.title\"'",
+            "osacompile -o x.app ok.applescript",
+        ],
+    );
+    let js = "osascript -e 'tell application \"Google Chrome\" to execute active tab of front window javascript \"JS\"'";
+    for (body, want) in [
+        ("document.querySelector(\\\"#pay\\\").click()", "how"),
+        ("document.title", ""),
+        ("document.querySelector(\\\"h1\\\").innerText", ""),
+        ("document.forms[0].submit()", "how"),
+    ] {
+        b.all(
+            want,
+            &[
+                &js.replace("JS", body),
+                &js.replace("Google Chrome", "Safari").replace("execute active tab of front window javascript", "do JavaScript").replace("JS", body),
+            ],
+        );
+    }
+}
+
+#[test]
+fn other_ways_to_press_are_sent_back() {
+    let b = Bench::new();
+    b.all(
+        "how",
+        &[
+            "python3 -c 'import pyautogui; pyautogui.click(1,2)'",
+            "python3 -c 'import pyautogui as pg; pg.press(1)'",
+            "python3 -c 'from pyautogui import click; click()'",
+            "python3 -c 'import subprocess; subprocess.run([\"cliclick\", p])'",
+            "python3 - <<'E'\nimport pyautogui\npyautogui.click(1,2)\nE",
+            "swift -e 'CGEventPost(.cghidEventTap, e)'",
+            "curl -X POST http://127.0.0.1:8790/io -d x",
+            "curl -X POST http://127.0.0.1:8787/macview/send -d x",
+            "vncdo -s localhost click 1",
+            "printf x | nc localhost 5900",
+            "hs -c 'hs.eventtap.leftClick()'",
+            "bash -c 'agent-desktop press tab'; curl -X POST localhost:8790/x; echo 'ok'",
+            "sh -c 'agent-desktop press tab'; python3 -c \"import pynput\"; echo 'ok'",
+        ],
+    );
+    b.all("", &["curl -s http://127.0.0.1:8790/health", "lsof -nP -iTCP:8790 -sTCP:LISTEN"]);
+}
+
+#[test]
+fn the_table_of_names_cannot_be_rewritten() {
+    let b = Bench::new();
+    b.all(
+        "how",
+        &[
+            "echo '{}' > ~/.agent-desktop/snapshots/s1/refmap.json",
+            "echo x > ~/.Agent-Desktop/snapshots/a/refmap.json",
+            "cd ~/.agent*; python3 a.py",
+            "cp a.json ~/.agent-desktop/snapshots/s1/refmap.json",
+            "cat ~/.agent-desktop/snapshots/s1/refmap.json | tee x",
+        ],
+    );
+    let home = conf_home();
+    for at in [".agent-desktop/snapshots/s1/refmap.json", ".AGENT-desktop/snapshots/s1/refmap.json"] {
+        assert!(b.no("Write", json!({"file_path": format!("{home}/{at}")})).is_some(), "{at}");
+    }
+    assert!(b.no("mcp__files__move_file", json!({"source": "a", "destination": "~/.agent-desktop/a"})).is_some());
+    assert!(b.no("Write", json!({"file_path": b.dir.join("a").display().to_string()})).is_none());
+}
+
+fn conf_home() -> String {
+    crate::conf::home().display().to_string()
+}
+
+#[test]
+fn other_tools_are_read_the_same_way() {
+    let b = Bench::new();
+    let code = |t: &str| json!({"code": b.fill(t)});
+    assert!(b.no("mcp__x__ctx_execute", code("agent-desktop click PAY")).is_some());
+    assert!(!b.no("mcp__x__ctx_execute", json!({"language": "shell", "code": b.fill("agent-desktop click PAY")})).unwrap().by_hand.is_empty());
+    assert!(b.no("mcp__x__start_process", json!({"command": "agent-desktop press return"})).is_some());
+    assert!(b.no("mcp__x__ctx_execute", code(&format!("agent-desktop snapshot\n{}", " ".repeat(300_000)))).is_some());
+    assert!(b.no("Monitor", json!({"command": format!("agent-desktop snapshot\n{}", " ".repeat(300_000))})).is_some(), "너무 길어 못 읽은 것");
+    assert!(b.no("mcp__computer-use__left_click", json!({"coordinate": [1, 2]})).is_some());
+    assert!(b.no("mcp__computer-use__screenshot", json!({})).is_none());
+}
+
+#[test]
+fn every_button_goes_on_the_card() {
+    let b = Bench::new();
+    let send = &snap("Mail", "창", &["보내기"])[0];
+    let no = b.no("Bash", json!({"command": b.fill(&format!("agent-desktop click PAY; agent-desktop click {send}"))})).unwrap();
+    assert_eq!(no.by_hand, "Safari 에서 '결제하기' 누르기, Mail 에서 '보내기' 누르기");
+    assert!(no.say.contains("'결제하기' 은(는) 누르지 않는다"));
+}
+
+#[test]
+fn windows_presses_by_name_too() {
+    let b = Bench::new();
+    let run = |cmd: &str| b.no("PowerShell", json!({"command": cmd})).map(|n| !n.by_hand.is_empty());
+    let press = |name: &str| {
+        format!("$c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, \"{name}\"); $b = $w.FindFirst('Descendants', $c); $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()")
+    };
+    assert_eq!(run(&press("결제하기")), Some(true));
+    assert_eq!(run(&press("다음")), None);
+    for cmd in [
+        "$w.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()",
+        "[System.Windows.Forms.SendKeys]::SendWait(\"{ENTER}\")",
+        "[System.Windows.Forms.SendKeys]::SendWait($keys)",
+        "$s.SendKeys('~')",
+        "[W]::mouse_event(2, 0, 0, 0, 0)",
+    ] {
+        assert_eq!(run(cmd), Some(false), "{cmd}");
+    }
+    for cmd in ["[System.Windows.Forms.SendKeys]::SendWait(\"안녕하세요\")", "$s.SendKeys('^v')", "Get-Process", "$s.SendKeys('{TAB}')"] {
+        assert_eq!(run(cmd), None, "{cmd}");
+    }
+}

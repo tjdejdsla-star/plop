@@ -92,7 +92,7 @@ impl Want {
             redo: if j.s("effort") == FINISH { 0 } else { app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0) },
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
-            unasked: levels::is_super(&app.store, j),
+            unasked: levels::unasked(&app.store, j),
             linked: hands::linked(app, j),
             quick: j.s("kind") == "quick",
             review: j.s("kind") == "review",

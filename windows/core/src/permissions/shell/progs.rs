@@ -202,6 +202,8 @@ pub fn reads(p: &Prog) -> bool {
     if !has(READERS, name) {
         return false;
     }
+    // 읽을 파일(- 는 표준 입력)과, 그 뒤에 적으면 거기에 쓰는 파일
+    let files = || args.iter().filter(|a| *a == "-" || !a.starts_with('-')).count();
     match name {
         "find" => !args.iter().any(|a| FIND_BAD.has(a)),
         "fd" => !any(&["-x", "--exec", "-X", "--exec-batch"]) && !args.iter().any(|a| a == "-X"),
@@ -215,8 +217,8 @@ pub fn reads(p: &Prog) -> bool {
         "top" => args.iter().any(|a| a == "-l" || a == "-b" || a == "-bn1"),
         "plutil" => any(&["-p", "-lint"]),
         "sips" => args.iter().any(|a| a == "-g") && !args.iter().any(|a| matches!(a.as_str(), "-s" | "-o" | "--out")),
-        "uniq" => plain(args).len() < 2,
-        "xxd" => !starts("-r") && plain(args).len() < 2,
+        "uniq" => files() < 2,
+        "xxd" => !starts("-r") && files() < 2,
         "ipconfig" => !["/release", "/renew", "/flushdns", "/registerdns", "/setclassid"].iter().any(|t| starts(t)),
         "certutil" => starts("-hashfile") || starts("/hashfile") || starts("-dump") || starts("/dump"),
         "attrib" => !args.iter().any(|a| a.starts_with(['+', '-'])),

@@ -45,7 +45,7 @@ rx! {
 }
 
 /// 띄어쓰기와 기호를 모두 뺀 영어 이름(Paynow, P-a-y now)에서 찾는 말. 다른 낱말 속에 우연히 들지 않게 긴 것만 둔다
-static GLUED: LazyLock<regex::Regex> = LazyLock::new(|| {
+pub static GLUED: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(concat!(
         r"^(?:paynow|pay(?:and|with|by|for|bill|order|total|securely)|payment|(?:place|submit|confirm|complete|finish|send|make)(?:my|your|the|an?)?(?:order|payment|purchase|application|form|request|booking|reservation|registration)|",
         r"buy(?:it)?now|(?:order|book|reserve|apply|donate|register|join|submit|send|post|publish|delete)now|purchase|checkout|(?:un)?subscribe|signup|logout|signout|(?:create|close|delete)(?:my|your)?account|send(?:money|message|email)|transferfunds|placebid)"
@@ -73,7 +73,7 @@ fn tick(tab: &Tab, name: &str) -> Option<No> {
 }
 
 /// 이 자리를 눌러도 되나. 막으면 그 까닭. said 는 AI 가 적은 설명.
-pub fn press(tab: &mut Tab, key: &str, said: &str) -> Option<No> {
+pub(super) fn press(tab: &mut Tab, key: &str, said: &str) -> Option<No> {
     // 어느 페이지인지 모르면 은행이나 마무리 화면인지도 모른다
     let at = place(&tab.url).filter(|_| !tab.url.is_empty());
     let (Some(got), Some(at)) = (tab.refs.get(key).cloned(), at) else { return Some(No::how(BY_REF)) };
