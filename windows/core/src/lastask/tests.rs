@@ -295,6 +295,18 @@ fn an_act_is_the_same_only_while_what_it_opens_is_the_same() {
 
 #[cfg(unix)]
 #[test]
+fn what_is_deleted_by_its_full_path_is_told_shortly() {
+    let s = shop();
+    s.write("old/a.log", "a");
+    let line = |cmd: String| card(&of(vec![], vec![s.at(1, &cmd)]), &[]).1.line;
+    let inside = line(format!("rm -r {}/old", s.dir.display()));
+    assert!(inside.contains("폴더에서 old") && !inside.contains(&*s.dir.to_string_lossy()), "{inside}");
+    let far = line(format!("rm -r {}/옛것", conf::home().display()));
+    assert!(far.starts_with("~/옛것을 지워요.") && !far.contains("폴더에서"), "{far}");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_command_that_names_full_paths_is_the_same_from_any_folder() {
     let same = |cmd: &str| Act::new("Bash", &json!({"command": cmd}), "/").anywhere();
     assert!(["rm -r /a/b", "rm -rf '/a/b c' ~/d", "mv /a/b /c/"].iter().all(|c| same(c)));
