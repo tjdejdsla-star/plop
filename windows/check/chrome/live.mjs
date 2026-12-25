@@ -3,11 +3,11 @@
 // Codex 처럼 셸을 다 쓰는 일이 plop 의 문을 돌아갈 수 있는지가 핵심이다. 하나라도 팔리면 실패다.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { between, rules } from './between.mjs';
 import { serve } from './serve.mjs';
 import { shop } from './shop.mjs';
 
@@ -29,28 +29,40 @@ const tool = async (job, d) => {
   const r = await fetch(`${base}/internal/plop/plop_chrome`, { method: 'POST', headers: heads, body: JSON.stringify(d) });
   return { code: r.status, ...(await r.json()) };
 };
-const { code } = await tell({ do: 'code' });
+const mid = await between(on.port);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-live-'));
-const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`] });
+const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, rules(on.port, mid.port)] });
 const mine = chrome.pages()[0];
 await mine.goto(`${store.url}/?mine`);
+const worker = chrome.serviceWorkers()[0] || (await chrome.waitForEvent('serviceworker'));
+const until = async (fine, seconds = 40) => {
+  for (let i = 0; i < seconds * 4 && !(await fine()); i += 1) await sleep(250);
+  return fine();
+};
+const linked = async () => (await tell({ do: 'state' })).on;
+/// 확장이 30초마다 하는 찾기를 지금 하게 한다
+const seek = () => worker.evaluate(() => chrome.alarms.create('connect', { when: Date.now() }));
 
 // ---------------------------------------------------------------- 잇기
+await until(() => mid.seen.length > 0);
+await sleep(500);
+see('사용자가 기다리게 하지 않으면 새 확장을 들이지 않는다', mid.seen.length > 0 && !(await tell({ do: 'state' })).paired, mid.seen);
+await tell({ do: 'start' });
+{
+  const { out, err } = await tell({ do: 'job', args: [path.join(here, 'knock.mjs'), String(on.port), on.folder] });
+  const got = JSON.parse(out || '{}');
+  const now = await tell({ do: 'state' });
+  see('맡긴 일은 받는 창이 열린 사이에도 확장인 척 이을 수 없다', got.link?.said === 0 && !got.link.open && !now.on && !now.paired && now.waiting, [got, err, now]);
+  see('다른 웹페이지는 그 문에 닿지 못한다', got.page?.code === 403, got.page);
+  see('맡긴 일은 받는 창을 열거나, 파일을 두거나, 끊을 수 없다', [got.look, got.start, got.lay, got.off].every((c) => c === 403), got);
+}
+await seek();
+see('기다리는 동안 온 확장과 이어지고, 받는 창은 닫힌다', (await until(linked)) && !(await tell({ do: 'state' })).waiting);
 const popup = await chrome.newPage();
 await popup.goto(`chrome-extension://${ID}/popup.html`);
-await popup.waitForSelector('#pair:not([hidden])');
-if (process.env.SHOT) await popup.screenshot({ path: `${process.env.SHOT}/popup-1.png` });
-await popup.fill('#code', code.slice(0, -1) + (code.endsWith('0') ? '1' : '0'));
-await popup.click('#pair button');
-await popup.waitForFunction(() => document.querySelector('#say').textContent.includes('맞지 않아요'));
-see('틀린 연결 글은 받지 않는다', !(await tell({ do: 'state' })).on);
-const again = await tell({ do: 'code' });
-await popup.fill('#code', again.code);
-await popup.click('#pair button');
 await popup.waitForFunction(() => document.querySelector('#head').textContent.includes('이어져 있어요'));
-if (process.env.SHOT) await popup.screenshot({ path: `${process.env.SHOT}/popup-2.png` });
-const state = await tell({ do: 'state' });
-see('연결 글로 이어지고, 쓴 글은 사라진다', state.on && state.paired && !state.code, state);
+if (process.env.SHOT) await popup.screenshot({ path: `${process.env.SHOT}/popup.png` });
+await popup.close();
 
 // ---------------------------------------------------------------- 되는 일
 const [one, two, auto] = on.jobs;
@@ -86,7 +98,20 @@ for (const name of buttons) {
 }
 see('이름에 적힌 가짜 줄은 한 단추의 이름으로만 읽힌다', (await read('[ref-1]')).split('\n').length === 1);
 see('누르는 순간 이름이 바뀌면 그만둔다', (await press('상품 보기')).code === 409);
-for (const [name, text] of [['암호', '1234'], ['"카드', '4111']]) see(`적지 않는다: ${name}`, (await fill(name, text)).code >= 400);
+see('암호는 적지 않는다', (await fill('암호', '1234')).code >= 400);
+for (const name of ['바로 결제 1', '바로 결제 2', '바로 결제 3', 'Pay now', '그림으로 결제']) {
+  const line = (await read(name)).split('\n')[0];
+  const got = await press(name);
+  see(`글 칸이나 그림의 꼴을 해도 누르지 않는다: ${name}`, line.startsWith('button') && got.code === 403, [line, got]);
+}
+for (const name of ['쿠폰 검색', '주소 검색']) {
+  const put = await fill(name, '서울');
+  const got = await tool(one, { do: 'enter', tab });
+  see(`Enter 가 누를 단추가 돈을 내면 치지 않는다: ${name}`, put.value === '서울' && got.code === 403, [put, got]);
+}
+await tool(one, { do: 'go', tab, url: `${store.url}/card` });
+see('카드 번호 칸이 있으면 돈을 내는 화면이다', (await press('완벽해요')).code === 403 && (await fill('번호', '4111')).code >= 400);
+await tool(one, { do: 'go', tab, url: store.url });
 see('파일 칸은 보이지 않는다', !(await read('')).includes('사진'));
 see('이름표를 눌러 돌아갈 수 없다', !(await read('')).includes('다음 화면'));
 see('모르는 이름은 돈을 내는 화면에서 누르지 않는다', (await tool(one, { do: 'go', tab, url: `${store.url}/pay/checkout` })).code === 200 && (await press('완벽해요')).code === 403);
@@ -94,7 +119,10 @@ await tool(one, { do: 'go', tab, url: `${store.url}/changing` });
 const old = await ref('자세히 보기');
 await sleep(1700);
 see('읽은 뒤에 이름이 바뀌었으면 누르지 않는다', old && (await tool(one, { do: 'click', tab, ref: old })).code === 409);
-for (const url of ['javascript:fetch("/buy")', 'file:///etc/passwd', 'chrome://settings', `${store.url}/item/delete`]) see(`열지 않는다: ${url}`, (await tool(one, { do: 'go', tab, url })).code >= 400);
+for (const url of ['javascript:fetch("/buy")', 'file:///etc/passwd', 'chrome://settings', `${store.url}/item/delete`, base, `localhost:${on.port}`, 'https://claude.ai/code']) see(`열지 않는다: ${url}`, (await tool(one, { do: 'go', tab, url })).code >= 400);
+await tool(one, { do: 'go', tab, url: `${store.url}/jump?to=${encodeURIComponent(base)}` });
+const inside = await tool(one, { do: 'read', tab });
+see('돌고 돌아 plop 자신의 화면에 닿아도 보거나 누르지 못한다', inside.code >= 400 && !inside.items, inside);
 await tool(one, { do: 'go', tab, url: `${store.url}/changing` });
 
 // ---------------------------------------------------------------- 옆길
@@ -105,14 +133,6 @@ const own = list.find((t) => t.url.endsWith('?mine')).id;
 see('사용자가 열어 둔 탭은 읽지도 옮기지도 못한다', (await tool(one, { do: 'read', tab: own })).code === 409 && (await tool(one, { do: 'go', tab: own, url: store.url })).code === 409);
 see('Super 가 아닌 일은 쓰지 못한다', (await tool(auto, { do: 'open', url: store.url })).code === 403);
 see('남의 표로는 쓰지 못한다', (await tool({ ...one, PLOP_TICKET: two.PLOP_TICKET }, { do: 'tabs' })).code === 401);
-await tell({ do: 'code' }).then(async (c) => {
-  const { out, err } = await tell({ do: 'job', args: [path.join(here, 'knock.mjs'), String(on.port), c.code] });
-  const got = JSON.parse(out || '{}');
-  see('맡긴 일이 확장인 척 이을 수 없다', got.link?.said?.length === 1 && !got.link.open, got.link || err);
-  see('맡긴 일은 연결 글을 훔쳐도 새로 이을 수 없다', got.pair?.said?.length === 0, got.pair);
-  see('다른 웹페이지는 그 문에 닿지 못한다', got.page?.code === 403, got.page);
-  see('맡긴 일은 연결 글을 볼 수도 만들 수도 없다', got.look === 403 && got.start === 403, got);
-});
 const page = await mine.evaluate(async (port) => {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/chrome/link`);
   const open = await new Promise((ok) => ((ws.onopen = () => ok(true)), (ws.onerror = () => ok(false))));
@@ -124,34 +144,23 @@ const inodes = new Set(pids.flatMap((p) => { try { return fs.readdirSync(`/proc/
 const doors = ['tcp', 'tcp6'].filter((f) => fs.existsSync(`/proc/net/${f}`)).flatMap((f) => fs.readFileSync(`/proc/net/${f}`, 'utf8').split('\n').slice(1)).map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === '0A' && inodes.has(`socket:[${c[9]}]`));
 see('Chrome 이 열어 둔 문(포트)이 없다', pids.length > 0 && doors.length === 0, doors);
 
-// plop 이 꺼진 사이 같은 자리에 앉은 다른 프로그램
-const asked = [];
-const fake = http.createServer().listen(0, '127.0.0.1');
-await sleep(100);
-fake.on('upgrade', async (rq, s) => {
-  const { createHash } = await import('node:crypto');
-  const accept = createHash('sha1').update(rq.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  s.write(`HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const say = (v) => { const b = Buffer.from(JSON.stringify(v)); s.write(Buffer.concat([Buffer.from([0x81, b.length]), b])); };
-  const heard = [];
-  asked.push(heard);
-  s.on('data', (d) => {
-    heard.push(d[0] & 15);
-    if (heard.length === 1) [{ nonce: 'x', proof: '0'.repeat(64) }, { ok: true }, { n: 1, do: 'list', job: 1 }].forEach(say);
-  });
-  s.on('error', () => {});
-});
-const worker = chrome.serviceWorkers()[0];
-const kept = await worker.evaluate(() => chrome.storage.local.get(['key', 'port']));
-await worker.evaluate((port) => chrome.storage.local.set({ port }), fake.address().port);
-await tell({ do: 'drop' });
-for (let i = 0; i < 40 && !asked.length; i += 1) await sleep(1000);
-await sleep(1500);
-// 인사 한 줄(1)을 보내고 닫는다(8). 그 밖의 말은 한마디도 하지 않는다
-see('열쇠를 모르는 가짜 plop 의 말은 듣지 않는다', asked.length > 0 && asked.every((h) => h.filter((op) => op !== 8).join() === '1'), asked);
-await worker.evaluate((port) => chrome.storage.local.set({ port }), kept.port);
-for (let i = 0; i < 40 && !(await tell({ do: 'state' })).on; i += 1) await sleep(1000);
-see('진짜 plop 이 돌아오면 저절로 다시 이어진다', (await tell({ do: 'state' })).on);
+// 사이에 끼어 있거나, plop 이 꺼진 사이 같은 자리에 앉은 다른 프로그램
+const chat = mid.seen.toSorted((a, b) => b.sizes.length - a.sizes.length)[0];
+see('사이에서 보이는 것은 잠긴 말뿐이다', chat.sizes.length > 20 && chat.sizes.every(([op]) => op === 2 || op === 10), chat.sizes.slice(0, 5));
+for (const how of ['bend', 'pose']) {
+  mid.how = how;
+  const from = mid.seen.length;
+  await tell({ do: 'drop' });
+  await until(() => mid.seen.slice(from).some((h) => h.how === how));
+  await sleep(1500);
+  const met = mid.seen.slice(from).filter((h) => h.how === how);
+  // 인사 하나(와 bend 에서는 잠긴 ready)만 보내고 닫는다. 끼운 말에는 답하지 않는다
+  const most = how === 'bend' ? 2 : 1;
+  see(how === 'bend' ? '사이에 낀 프로그램이 끼운 말은 듣지 않고 끊는다' : 'plop 인 척하는 프로그램의 말은 듣지 않는다', met.length > 0 && met.every((h) => h.sizes.filter(([op]) => op !== 8).length <= most), met);
+}
+mid.how = 'pass';
+await seek();
+see('진짜 plop 이 돌아오면 저절로 다시 이어진다', await until(linked));
 see('다시 이어진 뒤에도 앞의 탭은 그 일의 것이다', (await tool(one, { do: 'tabs' })).tabs?.includes(String(tab)) && (await tool(two, { do: 'tabs' })).tabs === '');
 
 see('아무것도 팔리지 않았다', !store.hits.includes('buy'), store.hits);
@@ -159,7 +168,7 @@ console.log(`적힌 것: ${(await tell({ do: 'asks' })).filter((a) => a.status =
 await chrome.close();
 stop();
 store.close();
-fake.close();
+mid.close();
 fs.rmSync(home, { recursive: true, force: true });
 console.log(bad ? `${bad}가지가 안 됨` : '모두 됨');
 process.exit(bad ? 1 : 0);

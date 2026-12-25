@@ -1,15 +1,14 @@
 //! 확장과 이어진 줄 하나.
 //!
-//! 확장 {how: link|pair, nonce, version} → plop {nonce, proof} → 확장 {proof} → plop {ok, key?}
-//! 그 뒤로는 plop {n, do, job, …} → 확장 {n, ok, …}. 서로 보이는 증명은 열쇠로 만든 HMAC 이라 열쇠 자체는 처음 이을 때 말고는 오가지 않는다.
-use super::{folder, new_key, renew, Link, KEY};
+//! 확장이 먼저 인사하고 plop 이 답한다(link/noise 의 IK, 확장이 폰의 자리). 그 뒤로는 모든 말이 잠긴 채 차례대로만 풀린다.
+//! plop {n, do, job, …} → 확장 {n, ok, …}
+use super::{folder, home, welcome, Link, KEY};
 use crate::http::Socket;
+use crate::link::noise::{self, Lock};
 use crate::os;
 use crate::prelude::*;
 use futures_util::{SinkExt, StreamExt};
-use hmac::{Hmac, KeyInit, Mac};
 use parking_lot::Mutex;
-use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{mpsc, Arc};
@@ -61,62 +60,68 @@ impl Line {
     }
 }
 
-pub fn proof(key: &str, who: &str, how: &str, theirs: &str, ours: &str) -> String {
-    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key.as_bytes()).expect("HMAC 열쇠 길이는 자유롭다");
-    m.update([who, how, theirs, ours].join("|").as_bytes());
-    m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
-}
-
-async fn next(ws: &mut Socket) -> Option<Value> {
+async fn next(ws: &mut Socket) -> Option<Vec<u8>> {
     loop {
         match ws.next().await? {
-            Ok(Message::Text(t)) => return Some(parse(&t)),
+            Ok(Message::Binary(b)) => return Some(b.to_vec()),
             Ok(Message::Ping(_) | Message::Pong(_)) => {}
             _ => return None,
         }
     }
 }
 
-/// 서로 확인한다. 이어도 되면 확장의 판 번호.
-async fn greet(app: &A, ws: &mut Socket, job: bool) -> Option<String> {
+/// 잠긴 말 둘: 보내는 쪽과 받는 쪽.
+struct Locks {
+    tx: Lock,
+    rx: Lock,
+}
+
+impl Locks {
+    async fn send(&mut self, ws: &mut Socket, said: &str) -> Option<()> {
+        let sealed = self.tx.seal(said.as_bytes()).ok()?;
+        ws.send(Message::binary(sealed)).await.ok()
+    }
+
+    /// 차례가 어긋나거나 고친 말이면 끊는다.
+    fn open(&mut self, sealed: &[u8]) -> Option<Value> {
+        self.rx.open(sealed).ok().map(|b| parse(&String::from_utf8_lossy(&b)))
+    }
+}
+
+/// 서로 확인한다. 이어도 되면 잠금과 확장이 댄 표.
+async fn greet(app: &A, ws: &mut Socket, job: bool) -> Option<(Locks, String)> {
     let link = app.of::<Link>();
-    let hi = next(ws).await?;
-    let pair = hi["how"] == "pair";
-    let key = if pair {
-        // 한 번 물어본 글은 맞든 틀리든 버린다: 받아 간 증명으로 글을 맞혀 볼 틈을 남기지 않는다
-        link.code.lock().take().filter(|c| !job && c.1 > now())?.0.split_once('-')?.1.to_string()
-    } else {
-        String::from_utf8(os::secret_get(KEY)?).ok()?
-    };
-    let (how, theirs, ours) = (if pair { "pair" } else { "link" }, st(&hi["nonce"]), token(32));
-    if theirs.len() < 16 {
+    let hello = noise::read(&home(false)?.0, &next(ws).await?).ok()?;
+    let who = hello.phone;
+    let known = os::secret_get(KEY).is_some_and(|k| noise::same(&k, &who));
+    // 맡긴 일은 확장인 척 새로 이을 수 없다
+    if !known && (job || *link.until.lock() < now()) {
         return None;
     }
-    let say = json!({"nonce": ours, "proof": proof(&key, "plop", how, theirs, &ours)});
-    ws.send(Message::text(say.to_string())).await.ok()?;
-    let back = next(ws).await?;
-    if !same(st(&back["proof"]), &proof(&key, "chrome", how, theirs, &ours)) {
-        return None;
-    }
-    let done = if pair { json!({"ok": true, "key": new_key(&link).ok()?}) } else { json!({"ok": true}) };
-    ws.send(Message::text(done.to_string())).await.ok()?;
-    (!pair).then(|| st(&hi["version"]).to_string())
+    let mark = st(&parse(&String::from_utf8_lossy(&hello.said))["mark"]).to_string();
+    let joined = hello.answer(b"").ok()?;
+    ws.send(Message::binary(joined.msg)).await.ok()?;
+    let mut locks = Locks { tx: joined.tx, rx: joined.rx };
+    // 남의 인사를 받아 적어 되풀이한 것은 여기서 잠긴 말을 하지 못한다
+    let ready = locks.open(&next(ws).await?)?["ready"] == true;
+    (ready && (known || welcome(&link, &who))).then_some((locks, mark))
 }
 
 pub async fn talk(app: A, mut ws: Socket, job: bool) {
-    let Ok(Some(version)) = timeout(HELLO, greet(&app, &mut ws, job)).await else {
+    let greeted = if folder::whole() { timeout(HELLO, greet(&app, &mut ws, job)).await.ok().flatten() } else { None };
+    let Some((mut locks, mark)) = greeted else {
         let _ = ws.close(None).await;
         return;
     };
     let link = app.of::<Link>();
-    if (version != folder::version() || !folder::whole()) && renew(&link) {
-        let _ = ws.send(Message::text(json!({"reload": true}).to_string())).await;
+    if mark != folder::mark() {
+        if !link.renewed.swap(true, Ordering::Relaxed) {
+            locks.send(&mut ws, r#"{"reload":true}"#).await;
+        }
+        let _ = ws.close(None).await;
         return;
     }
+    link.renewed.store(false, Ordering::Relaxed);
     let (to, mut out) = unbounded_channel::<String>();
     let line = Arc::new(Line::new(to));
     *link.line.lock() = Some(line.clone());
@@ -125,27 +130,25 @@ pub async fn talk(app: A, mut ws: Socket, job: bool) {
     let mut beat = tokio::time::interval(BEAT);
     let mut quiet = 0;
     loop {
-        tokio::select! {
-            Some(said) = out.recv() => {
-                if ws.send(Message::text(said)).await.is_err() {
-                    break;
-                }
-            }
-            got = next(&mut ws) => match got {
+        let fine = tokio::select! {
+            Some(said) = out.recv() => locks.send(&mut ws, &said).await.is_some(),
+            got = next(&mut ws) => match got.and_then(|b| locks.open(&b)) {
                 Some(v) => {
                     quiet = 0;
                     line.heard(v);
+                    true
                 }
-                None => break,
+                None => false,
             },
             _ = beat.tick() => {
                 // 끊은 줄(설정에서 끔)이거나, 컴퓨터가 잠들어 사라진 상대
                 let mine = link.line.lock().as_ref().is_some_and(|l| Arc::ptr_eq(l, &line));
                 quiet += 1;
-                if !mine || quiet > 3 || ws.send(Message::text(r#"{"ping":true}"#)).await.is_err() {
-                    break;
-                }
+                mine && quiet <= 3 && locks.send(&mut ws, r#"{"ping":true}"#).await.is_some()
             }
+        };
+        if !fine {
+            break;
         }
     }
     {

@@ -3,23 +3,13 @@
 <meta charset="utf-8">
 <title>plop</title>
 <style>
-  :root { color-scheme: light dark; --ink: #1a1a1a; --mute: #707070; --paper: #fff; --inset: #efefef; --on-ink: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --ink: #ececec; --mute: #8a8a8a; --paper: #1d1d1d; --inset: #121212; --on-ink: #1a1a1a; } }
+  :root { color-scheme: light dark; --ink: #1a1a1a; --mute: #707070; --paper: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ececec; --mute: #8a8a8a; --paper: #1d1d1d; } }
   body { width: 280px; margin: 0; padding: 16px; box-sizing: border-box; background: var(--paper); color: var(--ink); font: 400 14px/20px Pretendard, system-ui, sans-serif; letter-spacing: -.01em; }
   h1 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 640; }
   p { margin: 4px 0 0; color: var(--mute); font-size: 13px; line-height: 18px; }
-  form { margin: 12px 0 0; display: flex; gap: 8px; }
-  input { flex: 1; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 8px; background: var(--inset); color: inherit; font: inherit; }
-  button { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--ink); color: var(--on-ink); font: inherit; font-weight: 640; }
-  #off { height: 28px; margin: 12px 0 0 -12px; padding: 0 12px; background: none; color: var(--mute); font-size: 13px; font-weight: 400; }
-  [hidden] { display: none !important; }
 </style>
 <h1 id="head"></h1>
 <p id="say"></p>
-<form id="pair" hidden>
-  <input id="code" autocomplete="off" spellcheck="false" placeholder="연결 글" aria-label="연결 글">
-  <button>잇기</button>
-</form>
-<button id="off" type="button" hidden>연결 끊기</button>
 <script src="popup.js"></script>
 </html>

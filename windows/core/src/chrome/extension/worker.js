@@ -1,51 +1,43 @@
 // plop 과 이어져 있다가, plop 이 맡은 일을 plop 이 연 탭에서만 한다.
 // 이 컴퓨터의 plop 에 이쪽에서 먼저 잇는다. 기다리는 문을 열지 않으므로 다른 프로그램이 들어올 자리가 없다.
+// plop 의 공개 열쇠(home.js)는 이 폴더에 함께 있고 이 폴더는 관리자만 고칠 수 있다. 그래서 plop 인 척하는 프로그램의 말은 풀리지 않는다.
+import { HOME, MARK, PORT } from './home.js';
+import { Initiator, b64u, rawStatic, unb64u, x25519 } from './noise.js';
 import { page } from './page.js';
 
-const VERSION = chrome.runtime.getManifest().version;
 const text = new TextEncoder();
+const none = new Uint8Array(0);
 let line = null;
 let owned = null;
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const nonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))));
-
-async function proof(key, ...parts) {
-  const k = await crypto.subtle.importKey('raw', text.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const raw = await crypto.subtle.sign('HMAC', k, text.encode(parts.join('|')));
-  return [...new Uint8Array(raw)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function same(a, b) {
-  if (typeof a !== 'string' || a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i += 1) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-}
-
 // ---------------------------------------------------------------- 잇기
 function hear(ws) {
   return new Promise((ok, no) => {
     const late = setTimeout(() => no(new Error('late')), 10000);
-    ws.onmessage = (e) => (clearTimeout(late), ok(JSON.parse(e.data)));
+    ws.onmessage = (e) => (clearTimeout(late), ok(new Uint8Array(e.data)));
     ws.onclose = ws.onerror = () => (clearTimeout(late), no(new Error('closed')));
   });
 }
 
-// 서로 같은 열쇠를 아는지 보인다. plop 이 먼저 보여야 이쪽도 보인다: plop 이 꺼진 사이 그 자리에 앉은 다른 프로그램의 말을 듣지 않게
-async function greet(port, key, pair) {
+async function me() {
+  let { key } = await chrome.storage.local.get('key');
+  if (!key) await chrome.storage.local.set({ key: (key = b64u(x25519.utils.randomSecretKey())) });
+  return rawStatic(unb64u(key));
+}
+
+// 폰이 plop 에 잇는 것과 같은 악수(link/web/src/noise.js). 답이 풀리면 home.js 에 적힌 그 plop 이다
+async function greet(port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/chrome/link`);
+  ws.binaryType = 'arraybuffer';
   try {
     await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = ws.onclose = () => no(new Error('away')))));
-    const mine = nonce();
-    const how = pair ? 'pair' : 'link';
-    ws.send(JSON.stringify({ how, nonce: mine, version: VERSION }));
-    const a = await hear(ws);
-    if (!same(a.proof, await proof(key, 'plop', how, mine, a.nonce))) throw new Error('stranger');
-    ws.send(JSON.stringify({ proof: await proof(key, 'chrome', how, mine, a.nonce) }));
-    const b = await hear(ws);
-    if (!b.ok) throw new Error('refused');
-    return { ws, got: b };
+    const hello = new Initiator(await me(), unb64u(HOME));
+    ws.send(await hello.write1(text.encode(JSON.stringify({ mark: MARK }))));
+    const { tx, rx } = await hello.read2(await hear(ws));
+    const say = (v) => ws.readyState === 1 && ws.send(tx.encrypt(none, text.encode(JSON.stringify(v))));
+    keep(ws, say, (b) => JSON.parse(new TextDecoder().decode(rx.decrypt(none, new Uint8Array(b)))));
+    say({ ready: true });
   } catch (e) {
     ws.onclose = ws.onerror = null;
     ws.close();
@@ -53,12 +45,16 @@ async function greet(port, key, pair) {
   }
 }
 
-function keep(ws) {
-  if (line) line.close();
+function keep(ws, say, open) {
   line = ws;
   ws.onmessage = async (e) => {
-    const m = JSON.parse(e.data);
-    if (m.ping) return ws.send('{"pong":true}');
+    let m;
+    try {
+      m = open(e.data);
+    } catch {
+      return ws.close(); // 고쳤거나 차례가 어긋난 말
+    }
+    if (m.ping) return say({ pong: true });
     if (m.reload) return chrome.runtime.reload();
     let out;
     try {
@@ -66,7 +62,7 @@ function keep(ws) {
     } catch (err) {
       out = { ok: false, no: String(err?.message || err).slice(0, 200) };
     }
-    if (ws.readyState === 1) ws.send(JSON.stringify({ n: m.n, ...out }));
+    say({ n: m.n, ...out });
   };
   ws.onclose = ws.onerror = () => {
     if (line !== ws) return;
@@ -75,41 +71,23 @@ function keep(ws) {
   };
 }
 
+// plop 은 쓰던 포트가 막히면 그다음 자리로 간다
+const PORTS = [PORT, ...Array.from({ length: 20 }, (_, i) => 8787 + i).filter((p) => p !== PORT)];
 let trying = null;
 function connect() {
   if (line) return Promise.resolve(true);
   trying ||= (async () => {
-    const { key, port } = await chrome.storage.local.get(['key', 'port']);
-    if (!key) return false;
-    keep((await greet(port, key, false)).ws);
-    return true;
-  })()
-    .catch(() => false)
-    .finally(() => (trying = null));
+    for (const port of PORTS) {
+      if (await greet(port).then(() => true, () => false)) return true;
+    }
+    return false;
+  })().finally(() => (trying = null));
   return trying;
 }
 
-async function pair(code) {
-  const m = /^\s*(\d{2,5})-([A-Za-z0-9]{16,})\s*$/.exec(code);
-  if (!m) return 'code';
-  try {
-    const { ws, got } = await greet(+m[1], m[2], true);
-    ws.onclose = ws.onerror = null;
-    ws.close();
-    await chrome.storage.local.set({ key: got.key, port: +m[1] });
-  } catch (e) {
-    return e.message;
-  }
-  line?.close();
-  line = null;
-  return (await connect()) ? 'on' : 'away';
-}
-
 chrome.runtime.onMessage.addListener((m, from, reply) => {
-  if (from.origin !== self.location.origin) return false; // 페이지 안에서 온 말은 듣지 않는다
-  if (m.do === 'pair') pair(String(m.code)).then(reply);
-  else if (m.do === 'state') connect().then(async (on) => reply({ on, key: !!(await chrome.storage.local.get('key')).key }));
-  else if (m.do === 'forget') chrome.storage.local.remove(['key', 'port']).then(() => (line?.close(), (line = null), reply(true)));
+  if (from.origin !== self.location.origin || m.do !== 'state') return false; // 페이지 안에서 온 말은 듣지 않는다
+  connect().then(reply);
   return true;
 });
 
@@ -150,11 +128,18 @@ async function gather(id) {
 
 async function mine(m) {
   if ((await tabs())[m.tab] !== m.job) throw new Error('notmine');
-  try {
-    return await chrome.tabs.get(m.tab);
-  } catch {
+  return chrome.tabs.get(m.tab).catch(() => {
     throw new Error('closed');
-  }
+  });
+}
+
+// plop 자신의 화면. 여기서 누르면 사람이 누른 것으로 보인다(chrome/bar.rs 와 같은 셈)
+function barred(url, hosts) {
+  const u = URL.parse(url);
+  if (!u) return true;
+  const host = u.hostname.replace(/\.$/, '');
+  const inside = /^(127\..*|0\.0\.0\.0|localhost|.*\.localhost|\[::1?\]|\[::ffff:.*\])$/.test(host);
+  return inside || hosts.includes(host) || (host === 'claude.ai' && u.pathname.toLowerCase().startsWith('/code'));
 }
 
 async function settled(id, ms) {
@@ -183,6 +168,7 @@ async function open(m) {
 async function go(m) {
   await mine(m);
   if (!web(m.url)) throw new Error('page');
+  if (barred(m.url, m.bar)) throw new Error('own');
   const was = (await chrome.tabs.get(m.tab)).url;
   await chrome.tabs.update(m.tab, { url: m.url });
   for (let i = 0; i < 20 && (await chrome.tabs.get(m.tab)).status === 'complete' && (await chrome.tabs.get(m.tab)).url === was; i += 1) await sleep(50);
@@ -192,6 +178,7 @@ async function go(m) {
 async function inPage(m) {
   const t = await mine(m);
   if (!web(t.url)) throw new Error('page');
+  if (barred(t.url, m.bar)) throw new Error('own');
   const [got] = await chrome.scripting.executeScript({ target: { tabId: m.tab, frameIds: [0] }, func: page, args: [m] });
   if (!got?.result) throw new Error('unsure');
   if (got.result.no) throw new Error(got.result.no);
@@ -233,10 +220,5 @@ chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 chrome.alarms.create('connect', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);
-// 처음 깔렸을 때만 plop 이 폴더에 둔 연결 글로 저절로 잇는다. 그 뒤로는 사람이 붙여 넣은 글만 받는다
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason !== 'install' || (await chrome.storage.local.get('key')).key) return;
-  const left = await fetch(chrome.runtime.getURL('code.txt')).then((r) => r.text(), () => '');
-  if (left) await pair(left);
-});
+chrome.runtime.onInstalled.addListener(connect);
 connect();

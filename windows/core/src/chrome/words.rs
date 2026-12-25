@@ -30,9 +30,14 @@ fn url(s: &str) -> String {
 pub fn item(t: &Value) -> String {
     let role: String = st(&t["role"]).chars().filter(char::is_ascii_lowercase).collect();
     let mut name = flat(st(&t["name"]));
-    if t["type"] == "password" {
-        name = format!("비밀번호 {name}").trim().to_string();
-    }
+    let kind = if t["type"] == "password" {
+        "비밀번호"
+    } else if st(&t["auto"]).split_whitespace().any(|a| a.starts_with("cc-")) {
+        "카드 번호"
+    } else {
+        ""
+    };
+    name = format!("{kind} {name}").trim().to_string();
     let mut out = format!("{role} \"{name}\" [{}]", st(&t["ref"]));
     for (key, v) in [("href", url(st(&t["href"]))), ("type", flat(st(&t["type"])))] {
         if !v.is_empty() {

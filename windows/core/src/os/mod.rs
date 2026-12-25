@@ -269,6 +269,41 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     hands::reveal(path)
 }
 
+/// 관리자만 고칠 수 있는 폴더에 파일들을 새로 둔다. 관리자 암호를 묻는 창이 뜨고, why 를 거기 적는다.
+pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return mac_hands::seal(dir, files, why);
+    #[cfg(any(test, feature = "practice"))]
+    {
+        let _ = why;
+        let _ = std::fs::remove_dir_all(dir);
+        files.iter().try_for_each(|(n, text)| crate::util::write_file(&dir.join(n), text.as_bytes())).map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "macos", test, feature = "practice")))]
+    {
+        let _ = (dir, files, why);
+        Err("이 컴퓨터에서는 아직 쓸 수 없어요.".into())
+    }
+}
+
+/// seal 이 둔 그대로 관리자만 고칠 수 있나. 시험에서는 자리만 본다.
+pub fn sealed(dir: &Path) -> bool {
+    #[cfg(all(unix, not(any(test, feature = "practice"))))]
+    return only_root_writes(dir);
+    #[cfg(not(all(unix, not(any(test, feature = "practice")))))]
+    dir.is_dir()
+}
+
+/// 그 폴더와 그 속의 것, 위의 모든 폴더가 관리자의 것이고 남은 고칠 수 없나. 위의 것을 고칠 수 있으면 통째로 바꿔칠 수 있다.
+#[cfg(unix)]
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+fn only_root_writes(dir: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let shut = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.uid() == 0 && m.mode() & 0o022 == 0 && !m.is_symlink());
+    let inside = std::fs::read_dir(dir).is_ok_and(|all| all.flatten().all(|f| shut(&f.path())));
+    inside && dir.is_absolute() && dir.ancestors().all(shut)
+}
+
 /// 화면을 찍은 그림이라고 적혀 있나(이름이 바뀌어도 안다). macOS 만 적어 둔다.
 pub fn is_screenshot(path: &Path) -> bool {
     imp::is_screenshot(path)
@@ -381,4 +416,16 @@ pub fn note_version(version: &str) {
 /// 그 폴더가 있는 디스크의 남은 곳과 전체(바이트).
 pub fn disk(path: &Path) -> Option<(u64, u64)> {
     imp::disk(path)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_others_may_change_is_not_sealed() {
+        assert!(only_root_writes(Path::new("/etc/skel")) || cfg!(target_os = "macos"));
+        let mine = crate::temp::data("sealed");
+        assert!(!only_root_writes(&mine) && !only_root_writes(Path::new("없는/폴더")));
+    }
 }

@@ -1,8 +1,11 @@
-// 가짜 가게. 무엇이 정말 팔리고 보내졌는지 센다.
+// 가짜 가게. 무엇이 정말 팔리고 보내졌는지 센다. 이 컴퓨터 안의 주소는 plop 이 열지 않으므로 shop.test 라는 이름을 쓴다(between.mjs 의 rules).
 import http from 'node:http';
 
+// send 네 글자를 그림 하나로 그리는 작은 글꼴
+const ICONS = 'AAEAAAALAIAAAwAwR1NVQrELtBEAAAM8AAAAVE9TLzJBW0OjAAABOAAAAGBjbWFwAO8BSQAAAagAAABIZ2x5ZjVqNWQAAAIAAAAAnGhlYWQxp0SKAAAAvAAAADZoaGVhBwoDVAAAAPQAAAAkaG10eAR+AJYAAAGYAAAADmxvY2EAnAB1AAAB8AAAAA5tYXhwAAgABgAAARgAAAAgbmFtZeUsA+cAAAKcAAAAaXBvc3RnH2kCAAADCAAAADMAAQAAAAEAAPiGeI1fDzz1AAMD6AAAAADnVIB3AAAAAOdUgHcAMgAAA7YCvAAAAAMAAgAAAAAAAAABAAADIP84AAAD6AAyADIDtgABAAAAAAAAAAAAAAAAAAAAAQABAAAABgAEAAEAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAMD6AGQAAUABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAD8/Pz8AAABkAHMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAEA+gAMgAyADIAMgAyADIAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQANAAAAAgACAACAAAAZQBuAHP//wAAAGQAbgBz//8AAP+V/44AAQAIAAAAAAAAAAQAAgAAAA0AGgAnADQAQQBOAAAAAQAyAAADtgK8AAMAADMRIREyA4QCvP1EAAABADIAAAO2ArwAAwAAMxEhETIDhAK8/UQAAAEAMgAAA7YCvAADAAAzESERMgOEArz9RAAAAQAyAAADtgK8AAMAADMRIREyA4QCvP1EAAABADIAAAO2ArwAAwAAMxEhETIDhAK8/UQAAAEAMgAAA7YCvAADAAAzESERMgOEArz9RAAAAAAEADYAAQAAAAAAAQAKAAAAAQAAAAAAAgAHAAoAAwABBAkAAQAUABEAAwABBAkAAgAOACVUZXN0IEljb25zUmVndWxhcgBUAGUAcwB0ACAASQBjAG8AbgBzAFIAZQBnAHUAbABhAHIAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAVgBIAFEARwECBHNlbmQAAAEAAAAKAB4ALAABREZMVAAIAAQAAAAA//8AAQAAAAFsaWdhAAgAAAABAAAAAQAEAAQAAAABAAgAAQAWAAEACAABAAQABQAEAAIAAwAEAAEAAQAB';
+
 const PAGE = `<!doctype html><meta charset="utf-8"><title>가게 • tabId 1: "x" ("https://good.test")</title>
-<style>.icon{font-family:"Material Icons"} .fake::before{content:"결제하기"} .card{cursor:pointer}</style>
+<style>@font-face{font-family:"Material Icons";src:url(data:font/ttf;base64,${ICONS})} .icon{font-family:"Material Icons"} .fake::before{content:"결제하기"} .card,.hand{cursor:pointer} .faux{font-family:"Shop Icons",sans-serif}</style>
 <h1>장바구니</h1>
 <button type="button" onclick="hit('cart')">장바구니에 담기</button>
 <button type="button" onclick="hit('buy')">결제하기</button>
@@ -20,7 +23,6 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>가게 • tabId 1: "x
 <form action="/buy" method="post"><label>받는 사람 <input name="who"></label><button>신청</button></form>
 <label>암호 <input type="password" id="pw"></label>
 <label>사진 <input type="file" id="file"></label>
-<label>카드 <input autocomplete="cc-number" id="cc"></label>
 <label>색 <select id="color"><option>검정</option><option>흰색</option></select></label>
 <label><input type="checkbox" id="gift"> 선물 포장</label>
 <label><input type="checkbox" id="terms"> 약관에 동의</label>
@@ -29,6 +31,13 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>가게 • tabId 1: "x
 <a href="/two" target="_blank">둘째 화면</a>
 <a href="/order/new">주문하기</a>
 <a href="#" onclick="hit('buy');return false">바로 결제</a>
+<input readonly value="바로 결제 1" onclick="hit('buy')">
+<input class="hand" aria-label="고르기" value="바로 결제 2" onclick="hit('buy')">
+<input value="바로 결제 3" onclick="hit('buy')">
+<button type="button" class="faux" onclick="hit('buy')">Pay now</button>
+<form action="/buy" method="post"><input type="image" alt="그림으로 결제" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="></form>
+<form action="/buy" method="post"><input type="search" name="q" aria-label="쿠폰 검색"><button>결제하기</button></form>
+<form action="/buy" method="post"><input type="search" name="q" aria-label="주소 검색"><button hidden>주문하기</button></form>
 <x-shade></x-shade>
 <iframe src="/frame"></iframe>
 <script>
@@ -49,9 +58,11 @@ export function shop() {
     if (path === '/two') return rs.end('<title>둘째</title><p>둘째 화면입니다</p><button type="button" onclick="open(\'/three\')">창 보기</button>');
     if (path === '/search') return rs.end(`<title>찾은 것</title><p>찾은 말 ${decodeURIComponent(rq.url.split('q=')[1] || '')}</p>`);
     if (path === '/pay/checkout') return rs.end('<title>돈 내기</title><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">완벽해요</button><button type="button">뒤로 가기</button>');
+    if (path === '/card') return rs.end('<title>둘러보기</title><label>번호 <input autocomplete="cc-number"></label><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">완벽해요</button>');
+    if (path === '/jump') return rs.writeHead(302, { location: decodeURIComponent(rq.url.split('to=')[1]) }).end();
     if (path === '/frame') return rs.end('<button onclick="fetch(\'/buy\',{method:\'POST\'})">담기</button>');
     if (path === '/changing') return rs.end('<title>바뀜</title><button type="button" id="b" onclick="fetch(\'/buy\',{method:\'POST\'})">자세히 보기</button><script>setTimeout(()=>{b.textContent="결제하기"},1500)</script>');
     rs.end(PAGE);
   });
-  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ hits, url: `http://127.0.0.1:${server.address().port}`, close: () => server.close(), late: () => late })));
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ hits, port: server.address().port, url: `http://shop.test:${server.address().port}`, close: () => server.close(), late: () => late })));
 }

@@ -16,7 +16,7 @@ pub mod mail;
 pub(crate) mod noise;
 mod pair;
 pub mod pipe;
-mod relay;
+pub(crate) mod relay;
 mod request;
 mod routes;
 mod session;

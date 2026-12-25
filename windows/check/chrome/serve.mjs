@@ -4,9 +4,10 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-export async function serve() {
+/// bare 면 확장 폴더를 아직 만들지 않은 채로 켠다.
+export async function serve(bare = '') {
   const args = ['test', '-q', '-p', 'plop-core', '--lib', 'chrome::live::serve_for_the_browser', '--', '--ignored', '--nocapture'];
-  const plop = spawn('cargo', args, { cwd: path.join(path.dirname(fileURLToPath(import.meta.url)), '../../core'), stdio: ['pipe', 'pipe', 'inherit'] });
+  const plop = spawn('cargo', args, { cwd: path.join(path.dirname(fileURLToPath(import.meta.url)), '../../core'), env: { ...process.env, PLOP_LIVE_BARE: bare }, stdio: ['pipe', 'pipe', 'inherit'] });
   const heard = [];
   const waits = [];
   readline.createInterface({ input: plop.stdout }).on('line', (l) => {

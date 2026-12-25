@@ -24,6 +24,9 @@ fn serve_for_the_browser() {
             crate::agents::server(&app, id, true).unwrap()["env"].clone()
         })
         .collect();
+    if std::env::var("PLOP_LIVE_BARE").unwrap_or_default().is_empty() {
+        folder::lay(app.port()).unwrap();
+    }
     let say = |v: Value| {
         println!("\nLIVE {v}");
         std::io::stdout().flush().unwrap();
@@ -32,11 +35,9 @@ fn serve_for_the_browser() {
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let v = parse(&line);
         say(match st(&v["do"]) {
-            "code" => {
-                folder::lay().unwrap();
-                let code = format!("{}-{}", app.port(), token(24));
-                *app.of::<Link>().code.lock() = Some((code.clone(), now() + CODE));
-                json!({"code": code})
+            "start" => {
+                *app.of::<Link>().until.lock() = now() + OPEN;
+                look(&app)
             }
             // plop 이 띄운 프로그램, 곧 맡긴 일이 하는 짓
             "job" => {

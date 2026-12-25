@@ -1,7 +1,7 @@
 # Third-party licenses
 
-`dist/app.js` bundles the three libraries below (version 2.5.0 each), built by `build.sh`.
-Their license notices are also kept as comments inside the bundle.
+`dist/app.js` and the Chrome extension's `windows/core/src/chrome/extension/noise.js` bundle the three libraries below
+(version 2.5.0 each), built by `build.sh`. Their license notices are also kept as comments inside the bundles.
 
 ## @noble/curves
 

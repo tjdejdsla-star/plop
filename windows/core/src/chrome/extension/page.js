@@ -1,7 +1,7 @@
 // 페이지 안에서 도는 것. 통째로 넘겨지므로 이 함수 밖의 것을 쓰지 않는다.
 // 하는 일은 넷뿐이다: 보기(read, text), 누르기(click), 적기(fill, enter), 내리기(scroll). 받은 스크립트를 돌리는 길은 없다.
 export function page(ask) {
-  const own = (globalThis.plopSeen ||= { of: new Map(), ref: new WeakMap(), next: Math.floor(Math.random() * 9e5 + 1e5) * 1000 });
+  const own = (globalThis.plopSeen ||= { of: new Map(), ref: new WeakMap(), wrote: new WeakMap(), next: Math.floor(Math.random() * 9e5 + 1e5) * 1000 });
   const NATIVE = 'a[href],button,input,select,textarea,summary';
   const ROLES = 'button link menuitem menuitemcheckbox menuitemradio tab option switch checkbox radio treeitem combobox'.split(' ');
   const PLAIN = 'textbox text email tel url search number date time month week datetime-local color range'.split(' ');
@@ -16,15 +16,18 @@ export function page(ask) {
   const edits = (el) => el.isContentEditable && !(up(el) && up(el).isContentEditable);
   const inside = (el) => el.shadowRoot || (el instanceof HTMLElement && chrome.dom ? chrome.dom.openOrClosedShadowRoot(el) : null);
 
-  // 화면에 보이는 글. 그림 글꼴의 글자(send, menu 같은 것)는 그림으로 보이므로 뺀다
+  // 그림 글꼴이 낱말(send, menu 같은 것) 대신 그림 하나를 그리나. 글꼴 이름은 페이지가 아무렇게나 지으므로 글자 하나만 한 너비인지 재어 본다
+  function drawn(style, text) {
+    if (!/icon|symbol|awesome/i.test(style.fontFamily) || !/^[\w\s-]*$/.test(text)) return false;
+    const pen = (own.pen ||= document.createElement('canvas').getContext('2d'));
+    pen.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
+    return pen.measureText(text.trim()).width <= 130;
+  }
+
+  // 화면에 보이는 글. 그림으로 보이는 글자는 뺀다
   function seen(el) {
     let out = '';
-    const drawn = (style, text) => /icon|symbol|awesome/i.test(style.fontFamily.split(',')[0]) && /^[\w\s-]*$/.test(text);
-    const extra = (n, which) => {
-      const s = getComputedStyle(n, which);
-      const m = /^"(.*)"$/.exec(s.content);
-      return m && !drawn(s, m[1]) ? m[1] : '';
-    };
+    const extra = (n, which) => (/^"(.*)"$/.exec(getComputedStyle(n, which).content) || ['', ''])[1];
     const walk = (n) => {
       if (out.length > LONG) return;
       if (n.nodeType === 3) {
@@ -62,16 +65,24 @@ export function page(ask) {
 
   // 보이는 글과 숨은 이름이 다르면 둘 다 알린다
   function named(el) {
-    const shown = el.tagName === 'INPUT' ? el.value || el.alt || (el.type === 'submit' ? '제출' : '') : seen(el);
+    if (posing(el)) return [...new Set([el.value, field(el)])].filter(Boolean).join(' ');
+    const shown = el.tagName === 'INPUT' ? el.value || el.alt || (el.type === 'submit' ? '제출' : '') : seen(el) || (showing(el) ? '' : el.textContent.replace(/\s+/g, ' ').trim());
     const said = labelled(el);
     if (!shown || !said) return shown || said || (el.title || '').trim() || (el.querySelector('svg title') || {}).textContent || '';
     if (shown.includes(said)) return shown;
     return said.includes(shown) ? said : `${shown} (${said})`;
   }
 
+  // 글 칸의 꼴을 한 단추: 적을 수 없거나, 손가락 모양이 뜨거나, 이름표 없이 말이 적혀 있다(plop 이 적은 말은 빼고)
+  function posing(el) {
+    if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && [...PLAIN, 'password'].includes(el.type) && el.type !== 'range')) || !el.value) return false;
+    return el.readOnly || getComputedStyle(el).cursor === 'pointer' || (!field(el) && own.wrote.get(el) !== el.value);
+  }
+
   function role(el) {
     const tag = el.tagName.toLowerCase();
     const type = (el.type || '').toLowerCase();
+    if (posing(el)) return 'button';
     if (tag === 'input') {
       if (type === 'checkbox' || type === 'radio') return type;
       if (type === 'search') return 'searchbox';
@@ -99,7 +110,7 @@ export function page(ask) {
       name: name.slice(0, LONG),
       cut: name.length > LONG,
       href: el.tagName === 'A' && el.href ? String(el.href) : '',
-      type: ['INPUT', 'BUTTON'].includes(el.tagName) ? (el.tagName === 'BUTTON' && type === 'submit' && !el.form ? 'button' : type) : '',
+      type: !['INPUT', 'BUTTON'].includes(el.tagName) ? '' : el.tagName === 'BUTTON' && type === 'submit' && !el.form ? 'button' : type === 'image' ? 'submit' : type,
       auto: (el.autocomplete || '').toString().toLowerCase(),
       in: window ? labelled(window) || (window.querySelector('h1,h2,h3') || {}).textContent?.trim().slice(0, 80) || '창' : '',
     };
@@ -126,8 +137,22 @@ export function page(ask) {
     return !up(el) || getComputedStyle(up(el)).cursor !== 'pointer';
   }
 
+  // Enter 를 치면 브라우저가 대신 누르는 단추
+  const sender = (el) => (el.tagName === 'INPUT' && el.form && [...el.getRootNode().querySelectorAll('button,input')].find((b) => b.form === el.form && ['submit', 'image'].includes(b.type))) || null;
+
+  function refer(el) {
+    let ref = own.ref.get(el);
+    if (!ref) {
+      ref = `ref_${(own.next += 1)}`;
+      own.ref.set(el, ref);
+    }
+    own.of.set(ref, new WeakRef(el));
+    return ref;
+  }
+
   function read() {
     const items = [];
+    const sends = new Set();
     let more = 0;
     for (const el of every(document)) {
       if (!(el instanceof HTMLElement) || !usable(el) || !showing(el)) continue;
@@ -135,25 +160,24 @@ export function page(ask) {
         more += 1;
         continue;
       }
-      let ref = own.ref.get(el);
-      if (!ref) {
-        ref = `ref_${(own.next += 1)}`;
-        own.ref.set(el, ref);
-      }
-      own.of.set(ref, new WeakRef(el));
+      const ref = refer(el);
       const t = tell(el);
+      const send = ['textbox', 'searchbox'].includes(t.role) && sender(el);
+      if (send) sends.add(send);
       const value = secret(t) ? '' : el.tagName === 'SELECT' ? (el.selectedOptions[0] || {}).label : t.role === 'textbox' && !('value' in el) ? seen(el) : ['checkbox', 'radio'].includes(t.role) ? '' : t.type && t.role === 'button' ? '' : el.value;
       const on = el.checked === true || ['true', 'page'].includes(el.getAttribute('aria-checked') || el.getAttribute('aria-selected') || el.getAttribute('aria-current') || '');
       const list = el.tagName === 'SELECT' ? [...el.options].slice(0, 40).map((o) => o.label.trim().slice(0, 60)) : [];
-      items.push({ ref, ...t, value: String(value || '').slice(0, 200), on, off: shut(el), list });
+      items.push({ ref, ...t, value: String(value || '').slice(0, 200), on, off: shut(el), list, go: send ? refer(send) : '' });
     }
+    const told = new Set(items.map((t) => t.ref));
+    for (const el of sends) if (!told.has(refer(el))) items.push({ ref: refer(el), ...tell(el), unseen: true });
     return { items, more, frames: [...document.querySelectorAll('iframe')].filter(showing).length };
   }
 
   // 읽을 때 본 바로 그 요소이고, 그때와 이름과 하는 일이 같은가
-  function same(el) {
+  function same(el, saw = ask.saw) {
     const now = tell(el);
-    return ['role', 'name', 'href', 'type', 'in'].every((k) => now[k] === ask.saw[k]);
+    return ['role', 'name', 'href', 'type', 'in'].every((k) => now[k] === saw[k]);
   }
 
   function find() {
@@ -216,14 +240,21 @@ export function page(ask) {
     if (el.readOnly || (el.tagName === 'INPUT' && !PLAIN.includes(el.type))) return { no: 'field' };
     set(el, 'value', text);
     changed(el);
+    own.wrote.set(el, el.value);
     return { value: el.value };
   }
 
   function enter(el) {
+    // 물어본 바로 그 단추를 누른다
+    const send = sender(el);
+    if (send ? own.of.get(ask.sends?.ref)?.deref() !== send || !same(send, ask.sends) : ask.sends) return { no: 'changed' };
     const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
     el.focus({ preventScroll: true });
     const goes = el.dispatchEvent(new KeyboardEvent('keydown', key)) && el.dispatchEvent(new KeyboardEvent('keypress', key));
-    if (goes && el.tagName === 'INPUT' && el.form) el.form.requestSubmit([...el.form.elements].find((b) => b.type === 'submit' && !b.disabled));
+    if (goes && el.tagName === 'INPUT' && el.form && !send?.disabled) {
+      if (send && !same(send, ask.sends)) return { no: 'changed' };
+      el.form.requestSubmit(send);
+    }
     el.dispatchEvent(new KeyboardEvent('keyup', key));
     return {};
   }

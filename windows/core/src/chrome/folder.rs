@@ -1,48 +1,60 @@
-//! 확장의 파일. Chrome 은 이 폴더에서 바로 읽으므로, 누가 바꾸었으면 되돌려 놓고 그 줄은 쓰지 않는다.
-use crate::conf;
-use crate::util::write_file;
+//! 확장의 파일을 두는 자리. Chrome 은 이 폴더에서 바로 읽으므로, 관리자만 고칠 수 있는 곳에 둔다:
+//! 자료 폴더에 두면 셸을 쓰는 일이 확장의 글을 바꿔 문(permissions/chrome)을 통째로 건너뛸 수 있다.
+//! 여기에 plop 의 공개 열쇠(home.js)도 함께 두어, 확장이 가짜 plop 의 말을 듣지 않는다.
+use super::home;
+use crate::link::noise::b64;
+use crate::util::sha256_hex;
+use crate::{conf, os};
 use std::path::PathBuf;
 
-const FILES: [(&str, &str); 5] = [
+const FILES: [(&str, &str); 6] = [
     ("manifest.json", include_str!("extension/manifest.json")),
     ("worker.js", include_str!("extension/worker.js")),
     ("page.js", include_str!("extension/page.js")),
+    ("noise.js", include_str!("extension/noise.js")),
     ("popup.html", include_str!("extension/popup.html")),
     ("popup.js", include_str!("extension/popup.js")),
 ];
+const HOME: &str = "home.js";
 
-/// 처음 깔릴 때 확장이 읽어 저절로 잇는 연결 글. 이어지면 지운다
-const CODE: &str = "code.txt";
+/// 관리자만 고칠 수 있는 자리가 있는 컴퓨터인가. 윈도우는 아직 없다.
+pub const fn possible() -> bool {
+    cfg!(any(target_os = "macos", test))
+}
 
 pub fn place() -> PathBuf {
-    conf::data().join("chrome-plop")
+    if cfg!(any(test, feature = "practice")) {
+        return conf::data().join("chrome-plop");
+    }
+    "/Library/Application Support/plop/chrome-plop".into()
 }
 
-/// 이 판의 번호(manifest.json).
-pub fn version() -> &'static str {
-    FILES[0].1.split_once("\"version\": \"").and_then(|(_, r)| r.split_once('"')).map_or("", |(v, _)| v)
+/// 이 판의 글들에서 나온 표. 확장이 이어 올 때 제 것을 대므로, 옛 판이 도는지 안다.
+pub fn mark() -> String {
+    sha256_hex(FILES.map(|(_, text)| sha256_hex(text.as_bytes())).concat().as_bytes())[..16].into()
 }
 
-/// 편 뒤로 손대지 않았나. 모르는 파일이 하나라도 더 있어도 아니다.
+/// 확장이 읽을 plop 의 공개 열쇠. 포트는 달라질 수 있어 맨 끝에 두고 견주지 않는다.
+fn home_js(make: bool) -> Option<String> {
+    Some(format!("export const HOME = '{}';\nexport const MARK = '{}';\nexport const PORT = ", b64(home(make)?.1.as_bytes()), mark()))
+}
+
+/// 이 판의 글이 관리자만 고칠 수 있는 채로 있나. 모르는 파일이 하나라도 더 있어도 아니다.
 pub fn whole() -> bool {
-    let names = std::fs::read_dir(place()).map(|d| d.flatten().filter(|f| f.file_name() != CODE).count()).unwrap_or(0);
-    names == FILES.len() && FILES.iter().all(|(n, text)| std::fs::read(place().join(n)).is_ok_and(|b| b == text.as_bytes()))
+    let read = |n: &str| std::fs::read(place().join(n)).unwrap_or_default();
+    let names = std::fs::read_dir(place()).map(|d| d.flatten().count()).unwrap_or(0);
+    names == FILES.len() + 1
+        && os::sealed(&place())
+        && FILES.iter().all(|(n, text)| read(n) == text.as_bytes())
+        && home_js(false).is_some_and(|h| read(HOME).starts_with(h.as_bytes()))
 }
 
-pub fn lay() -> std::io::Result<()> {
+/// 파일을 편다. 관리자 암호를 한 번 묻는다.
+pub fn lay(port: u16) -> Result<(), String> {
     if whole() {
         return Ok(());
     }
-    for (name, text) in FILES {
-        write_file(&place().join(name), text.as_bytes())?;
-    }
-    Ok(())
-}
-
-pub fn leave(code: &str) -> std::io::Result<()> {
-    write_file(&place().join(CODE), code.as_bytes())
-}
-
-pub fn forget_code() {
-    let _ = std::fs::remove_file(place().join(CODE));
+    let home = home_js(true).ok_or("열쇠를 만들지 못했어요")? + &format!("{port};\n");
+    let files: Vec<(&str, &str)> = FILES.into_iter().chain([(HOME, home.as_str())]).collect();
+    os::seal(&place(), &files, "plop 이 Chrome 확장 프로그램을 다른 프로그램이 바꾸지 못하는 곳에 두려고 해요.")
 }
