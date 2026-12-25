@@ -128,13 +128,13 @@ const CSS=`
 .plw-find svg{width:17u;height:17u;stroke-width:1.7}
 .plw-find em{margin-left:auto;font-size:12u;letter-spacing:.06em}
 .plw-rail{left:0;top:0;width:69u;bottom:0}
-.plw-rail div{position:absolute;left:6u;width:56u;height:52u;border-radius:10u;display:flex;flex-direction:column;align-items:center;padding-top:7u;gap:3u;color:var(--w-ink2);font-size:10.8u;font-weight:500;letter-spacing:-.02em;line-height:14u}
+.plw-rail div{position:absolute;left:6u;top:calc(var(--u)*(55 + 54*var(--n)));width:56u;height:52u;border-radius:10u;display:flex;flex-direction:column;align-items:center;padding-top:7u;gap:3u;color:var(--w-ink2);font-size:10.8u;font-weight:500;letter-spacing:-.02em;line-height:14u}
 .plw-rail svg{width:21u;height:21u}
 .plw-rail .now{background:var(--w-tile);color:var(--w-strong);font-weight:700}
 .plw-rail .plh-sym{width:21u;height:21u}
 .plw-rail em{position:absolute;left:33u;top:2u;min-width:17.5u;height:17.5u;border-radius:9u;background:var(--turn);color:var(--turnink);font-size:11u;font-weight:700;line-height:17.5u;text-align:center;letter-spacing:0;opacity:0;scale:.4;transition:opacity .2s ease,scale .4s cubic-bezier(.3,1.6,.5,1)}
 .turn .plw-rail em{opacity:1;scale:1}
-.plw-rail .end{will-change:transform}
+.plw-rail .end{top:auto;bottom:30u;will-change:transform}.plw-rail .kb{bottom:78u}
 .plw-pane,.plw-side{width:342u;border-radius:12u;transform-origin:0 0}
 .plw-pane{background:var(--w-card);box-shadow:0 0 0 .5px var(--w-line)}
 .plw-side{overflow:hidden}
@@ -155,10 +155,19 @@ const CSS=`
 .plw-nw{padding:5u 14u 7u 21u;position:relative}
 .plw-nw b{flex:1;font-size:14u;line-height:19u;font-weight:600;letter-spacing:-.02em;color:var(--w-ink);overflow:hidden;text-overflow:ellipsis}
 .plw-nw p:first-child{color:var(--w-mute);font-size:12u}
-.plw-nw p+p{padding-left:13.5u;color:var(--w-mute)}
+.plw-nw p+p{display:block;overflow:hidden;text-overflow:ellipsis;padding-left:13.5u;color:var(--w-mute)}
 .plw-stat{left:0;height:27u;display:flex;align-items:center;justify-content:flex-end;gap:24u;padding-right:17u;font-size:12u;color:var(--w-ink2)}
 .plw-stat span{display:flex;align-items:center;gap:7u}
 .plw-stat i{width:5.5u;height:5.5u}
+/* the smaller window: the same places, closer together, and signs without their names */
+.mini .plw-find{width:250u;margin-left:-125u}
+.mini .plw-rail{width:56u}
+.mini .plw-rail div{left:8u;top:calc(var(--u)*(51 + 42*var(--n)));width:40u;height:38u;padding-top:8.5u}
+.mini .plw-rail .end{top:auto;bottom:12u}
+.mini .plw-rail span,.mini .plw-rail .kb,.mini .plw-stat{display:none}
+.mini .plw-rail em{left:23u;top:0}
+.mini .plw-pane,.mini .plw-side{width:226u}
+.mini .plh-cmp,.mini .plw-ask{border-width:.67px}
 
 /* what both screens share: the paper, the tasks, the message box. Laying out words at a new size in every frame is slow work, so on the way from one screen
    to the other they keep the size of the nearer one (--tu, and --tm 0 or 1; what is not seen half-way, --su or --xu and --xm) and are stretched to the size in between (--kt, --kp). What fades in its own time changes half-way too, or a new fade would begin in every frame */
@@ -296,7 +305,7 @@ const head=root.querySelector(".plh-head")||el("plh-head");
 const stick=el("plh-stick"),sea=el("plh-sea","<canvas></canvas>"),shade=el("plh-shade"),shade2=el("plh-shade plh-shade2"),fade=el("plh-fade"),cover=el("plh-cover"),shell=el("plh-shell","<div></div>"),scr=shell.firstChild,capM=el("plh-cap"),capP=el("plh-cap");
 const heroL=el("plh-hero",`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${TICK}<b></b><small><i class="d"></i><span></span></small></div>`.repeat(3)}`);
 const win=el("plh-win",`<div class="plw-top"><div class="plw-tl"><i></i><i></i><i></i></div><b class="plw-logo"></b>${ic("back","bk")}${ic("fwd","fw")}<div class="plw-find">${ic("search")}${say("find")}<em>⌘ K</em></div>${ic("tune","tn")}</div>
-<div class="plw-rail">${["","wb","tray","note","box","loop","record"].map((k,i)=>`<div${i?"":' class="now"'} style="top:calc(var(--u)*${55+54*i})">${k?ic(k):SYM}<span data-r="${i}"></span>${i===2?"<em>1</em>":""}</div>`).join("")}<div class="end" style="bottom:calc(var(--u)*78)">${ic("keyb")}</div><div class="end" style="bottom:calc(var(--u)*30)">${ic("settings")}${say("set")}</div></div>
+<div class="plw-rail">${["","wb","tray","note","box","loop","record"].map((k,i)=>`<div${i?"":' class="now"'} style="--n:${i}">${k?ic(k):SYM}<span data-r="${i}"></span>${i===2?"<em>1</em>":""}</div>`).join("")}<div class="end kb">${ic("keyb")}</div><div class="end">${ic("settings")}${say("set")}</div></div>
 <div class="plw-pane"></div><div class="plw-side"><div class="hd"><b>${say("check")}<i></i></b>${say("past")}</div>
 <div class="plh-fold"><div><div class="plw-lb" data-x="turn"></div><div class="plw-ask"><p><i class="d"></i><span></span><em></em></p><strong></strong><span class="bt" data-x="see"></span></div></div></div>
 <div class="plw-lb" data-x="news"></div><div class="plw-news"></div></div>
@@ -339,9 +348,9 @@ let mx=0,my=0,mIn=false,leanX=0,leanY=0,unit=1,grey=255,grab=null;
 const G={},Wt={x:0,y:0,k:1,ex:0},Sh={},Cd={},Cm={}; // geometry; where the window's insides are; the body; the paper; the message box
 const at=(ms,fn)=>timers.push({t:clock+ms/1000,fn,ep:epoch}),until=(ok,fn)=>waits.push({ok,fn,ep:epoch}),mine=fn=>{const e=epoch;return()=>{if(e===epoch)fn()}}; // what was planned before a restart does not happen after it
 
-/* ---------- geometry: points of the Mac app at 1280x800 (on a small screen a small window, without its right side) and of the iPhone app at 402x874 ---------- */
+/* ---------- geometry: points of the Mac app at 1280x800 (on a small screen a smaller window of the same shape, so that its words stay large enough) and of the iPhone app at 402x874 ---------- */
 const WIDE={W:1280,H:800,l:69,t:49,r:361,b:27,ax:494,ay:200,R:104.5,rx:140,ry:402,rp:56,bead:11.8,in:502,ai:621,rg:714,cl:119,cr:869,cb:751,ch:96},
-  SLIM={W:560,H:704,l:69,t:49,r:10,b:27,ax:309.5,ay:198,R:93,rx:113,ry:394,rp:57,bead:11.8,in:0,ai:304,rg:396,cl:92,cr:527,cb:656,ch:94},
+  MINI={W:760,H:475,l:56,t:46,r:245,b:12,ax:285,ay:122,R:58,rx:94,ry:235,rp:48,bead:11.8,in:0,ai:292,rg:384,cl:78,cr:493,cb:450,ch:80},
   PH={W:422,H:894,b:10,R:62,x:201,y:252,r:61.5,rx:36.7,ry:486,rp:64,bead:8.7,rg:331,cl:11.6,cr:390.4,cb:794.6,ch:50.4};
 let WD=WIDE;
 const whole=v=>{const d=devicePixelRatio||1;return Math.round(v*d)/d}; // words are sharp where their layer lies on whole dots of the display, so that is where everything comes to rest
@@ -349,7 +358,7 @@ const whole=v=>{const d=devicePixelRatio||1;return Math.round(v*d)/d}; // words 
 const SVH=window.CSS.supports("height","1svh"),span=()=>Math.max(520,Math.min(SVH?fade.offsetTop+64:innerHeight,stick.clientHeight));
 function layout(){
   vw=stick.clientWidth;vh=span();
-  narrow=vw<760;flag("nar",narrow);WD=vw<900?SLIM:WIDE;
+  narrow=vw<760;flag("nar",narrow);WD=vw<900?MINI:WIDE;flag("mini",WD===MINI);
   const nav=document.querySelector("nav");NAV=nav&&getComputedStyle(nav).position==="sticky"?nav.offsetHeight:0;
   root.style.marginTop="";const top=root.getBoundingClientRect().top+scrollY;root.style.marginTop=NAV&&Math.abs(top-NAV)<2?-NAV+"px":"";
   measure();
@@ -363,10 +372,9 @@ function layout(){
   const capTop=NAV+clamp(vh*.05,26,44);capM.style.top=capP.style.top=capTop+"px";
   const top0=capTop+Math.max(capM.offsetHeight,capP.offsetHeight)+clamp(vh*.03,12,30),room=vh-top0-clamp(vh*.036,12,40),D=WD;
   const s1=G.s1=Math.min(1.12,(vw-(narrow?20:64))/D.W,room/D.H),W=D.W*s1,H=D.H*s1;
-  G.w1={x:whole((vw-W)/2),y:whole(top0+Math.max(0,room-H)*(narrow?.3:.4))};
+  G.w1={x:whole((vw-W)/2),y:whole(top0+Math.max(0,room-H)*(narrow?.38:.4))};
   win.style.width=inn.style.width=W+"px";win.style.height=inn.style.height=H+"px";win.style.setProperty("--u",s1.toFixed(4)+"px");
-  wSide.style.display=wPane.style.display=D===SLIM?"none":"";wStat.style.width=W+"px";wStat.style.top=(D.H-D.b)*s1+"px";
-  const find=$(".plw-find");find.style.width=find.style.marginLeft="";if(D===SLIM){find.style.width=268*s1+"px";find.style.marginLeft=-58*s1+"px"}
+  wStat.style.width=W+"px";wStat.style.top=(D.H-D.b)*s1+"px";
   inn.style.setProperty("--cin",D.in*s1+"px");inn.style.setProperty("--cai",D.ai*s1+"px");$$(".in",inn).forEach(e=>{e.style.display=D.in?"":"none"});
   // at the start the window is so near that its paper fills the view; its top is held higher still, since the drop sits low on the first screen
   const m=40,dx=G.drop.x;G.k0=Math.max(1,(dx+m)/((D.ax-D.l)*s1),(vw-dx+m)/((D.W-D.r-D.ax)*s1),(vh-dy+m)/((D.H-D.b-D.ay)*s1));
@@ -381,13 +389,15 @@ function layout(){
 /* the shadows are one picture, the phone's, cut in quarters that lie apart for the window: a live blur this wide is slow to paint. As one body becomes the other, the two are stretched along and fade into each other */
 const SHADE={x:84,t:30,b:142};
 function paintShade(){
-  const s=G.sp,k=.5,c=document.createElement("canvas"),g=c.getContext("2d"),{x,t,b}=SHADE,w=c.width=Math.round((PH.W+2*x)*s*k),h=c.height=Math.round((PH.H+t+b)*s*k),i=(w>>1)-1,j=(h>>1)-1,far=4*w;
-  for(const[y,blur,less,a]of[[60,120,50,.5],[22,44,22,.24]]){
-    g.shadowColor=`rgba(0,0,0,${a})`;g.shadowBlur=blur*s*k;g.shadowOffsetX=far;g.shadowOffsetY=y*s*k;
-    g.beginPath();g.roundRect((x+less)*s*k-far,(t+less)*s*k,(PH.W-2*less)*s*k,(PH.H-2*less)*s*k,(PH.R+PH.b-less)*s*k);g.fill();
-  }
-  const url=`url(${c.toDataURL()})`,size=(e,W,H)=>{e.style.width=W+2*x*s+"px";e.style.height=H+(t+b)*s+"px"};
-  shade.style.borderImage=`${url} ${j} ${i} / ${j/k}px ${i/k}px`;size(shade,WD.W*G.s1,WD.H*G.s1);shade2.style.backgroundImage=url;size(shade2,PH.W*s,PH.H*s);
+  const s=G.sp,k=.5,far=2e4,{x,t,b}=SHADE;
+  const draw=(W,H,R,layers)=>{const c=document.createElement("canvas"),g=c.getContext("2d");c.width=Math.round((W+2*x*s)*k);c.height=Math.round((H+(t+b)*s)*k);
+    for(const[y,blur,less,a]of layers){g.shadowColor=`rgba(0,0,0,${a})`;g.shadowBlur=blur*s*k;g.shadowOffsetX=far;g.shadowOffsetY=y*s*k;g.beginPath();g.roundRect((x+less)*s*k-far,(t+less)*s*k,(W-2*less*s)*k,(H-2*less*s)*k,Math.max(0,R-less*s)*k);g.fill()}
+    return[`url(${c.toDataURL()})`,c]};
+  const size=(e,W,H)=>{e.style.width=W+2*x*s+"px";e.style.height=H+(t+b)*s+"px"},W=WD.W*G.s1,H=WD.H*G.s1,small=WD===MINI;
+  const[url,c]=draw(PH.W*s,PH.H*s,(PH.R+PH.b)*s,[[60,120,50,.5],[22,44,22,.24]]),i=(c.width>>1)-1,j=(c.height>>1)-1;
+  // the small window is lower than the quarters are, so it has a picture of its own
+  shade.style.borderImage=small?"none":`${url} ${j} ${i} / ${j/k}px ${i/k}px`;shade.style.borderColor=small?"transparent":"";shade.style.background=small?`${draw(W,H,13*G.s1,[[46,84,34,.5],[16,32,14,.26]])[0]} 0/100% 100% no-repeat`:"";
+  size(shade,W,H);shade2.style.backgroundImage=url;size(shade2,PH.W*s,PH.H*s);
 }
 function measure(){rootTop=root.getBoundingClientRect().top+scrollY}
 const seats=()=>G.hs[tasks.length]||G.hs[3];
@@ -422,7 +432,8 @@ function mainSeat(){
 }
 function rowSeat(i,n=i){ // under the drop, then the task's line (n) in the window, then its line on the phone
   const h=seats()[i]||seats()[1],D=WD,f=smoother(seg(q1,.12+i*.03,.86+i*.03)),m=wpt(D.rx,D.ry+D.rp*n);let x=lerp(h.x,m.x,f),y=lerp(h.y,m.y,f),r=lerp(G.hsR,D.bead*G.s1*Wt.k,f);
-  if(q2>0){const p=ppt(PH.rx,PH.ry+PH.rp*n),d=smoother(seg(q2,.04+i*.03,.68+i*.05));x=lerp(x,p.x,smoother(seg(q2,i*.004,.62+i*.004)));y=lerp(y,p.y,d);r=lerp(r,PH.bead*G.sp,d)}
+  if(q2>0){const p=ppt(PH.rx,PH.ry+PH.rp*n),j=p.y>m.y?2-n:n,d=smoother(seg(q2,.04+j*.03,.68+j*.05)); // the one in front sets off first, or they would run into each other
+    x=lerp(x,p.x,smoother(seg(q2,i*.004,.62+i*.004)));y=lerp(y,p.y,d);r=lerp(r,PH.bead*G.sp,d)}
   return{x,y,r};
 }
 
