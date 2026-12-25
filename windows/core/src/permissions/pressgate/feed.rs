@@ -75,7 +75,9 @@ pub fn feed(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Feed {
             out.files.extend(from.args.iter().flat_map(|a| at.files(a)));
         }
     }
-    let names: Vec<String> = runs::aims(g, res, cwd).iter().map(|p| name(&p.to_string_lossy())).collect();
+    // 본디 깔려 있는 프로그램(/usr/bin/log)은 이 명령이 바꾸지 못한다
+    let own = |p: &&PathBuf| !["/usr/bin", "/bin", "/usr/sbin", "/sbin"].iter().any(|d| p.starts_with(d));
+    let names: Vec<String> = runs::aims(g, res, cwd).iter().filter(own).map(|p| name(&p.to_string_lossy())).collect();
     let (from, dark) = swapped(res, &names);
     out.dark |= dark;
     out.files.extend(from.iter().flat_map(|w| at.files(w)));
@@ -226,10 +228,13 @@ fn name(path: &str) -> String {
     path.trim_end_matches('/').rsplit(['/', '=']).next().unwrap_or("").to_string()
 }
 
-/// 내놓는 글을 알 수 없는 것인가.
+/// 내놓는 글을 알 수 없는 것인가. 코드(python -c)는 그 글이 명령에 적혀 있어 따로 읽는다.
 fn dark(p: &Prog) -> bool {
-    let kept = || !git_args(&p.args).first().is_some_and(|s| matches!(s.as_str(), "commit" | "add" | "status" | "diff"));
-    WEB.has(&p.name) || DARK.has(&p.name) || CODERS.has(&p.name) || p.name == "git" && kept()
+    WEB.has(&p.name) || DARK.has(&p.name) || p.name == "git" && !git_does(p, &["commit", "add", "status", "diff"])
+}
+
+fn git_does(p: &Prog, subs: &[&str]) -> bool {
+    git_args(&p.args).first().is_some_and(|s| subs.contains(&s.as_str()))
 }
 
 /// 돌릴 파일을 이 명령이 방금 바꾸는가. (그 속이 될 수 있는 낱말들, 무엇을 적었는지 알 수 없는가)
@@ -245,7 +250,8 @@ fn swapped(res: &Scan, names: &[String]) -> (Vec<String>, bool) {
     };
     for p in res.progs.iter().filter(|p| p.args.iter().any(|a| hit(a))) {
         let far = || p.args.iter().any(|a| a.contains(':') && !a.contains(":\\"));
-        lost |= WEB.has(&p.name) || DARK.has(&p.name) || p.name == "git" || p.name == "rsync" && far();
+        let pulls = || p.name == "git" && git_does(p, &["checkout", "restore", "switch", "apply", "archive", "mv"]);
+        lost |= WEB.has(&p.name) || DARK.has(&p.name) || pulls() || p.name == "rsync" && far();
     }
     for k in (0..res.progs.len()).filter(|k| res.progs[*k].name == "tee" && res.progs[*k].args.iter().any(|a| hit(a))) {
         lost |= reads(before(res, k));
@@ -330,7 +336,8 @@ impl<'a> At<'a> {
         if dirs.is_empty() {
             dirs.push(".");
         }
-        let mut names: Vec<&str> = args.windows(2).filter(|w| matches!(w[0].as_str(), "-name" | "-iname")).map(|w| w[1].as_str()).collect();
+        let kinds = |w: &&[String]| matches!(w[0].as_str(), "-name" | "-iname" | "-path" | "-ipath" | "-wholename");
+        let mut names: Vec<&str> = args.windows(2).filter(kinds).map(|w| w[1].rsplit('/').next().unwrap_or(&w[1])).collect();
         if names.is_empty() {
             names.push("*");
         }

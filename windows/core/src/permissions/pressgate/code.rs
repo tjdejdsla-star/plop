@@ -40,7 +40,7 @@ rx! {
     );
     SCRIPT = r#"\b(?i:osa(?:script|compile))["']?(?:[\s,)]|$)|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|\bappscript\b|(?<![\w.])Application\s*\(|\bcurrentApplication\s*\(|(?i:\btell\s+(?:app|process))"#;
     // 누를 것의 이름이 적힌 표를 고치는 것
-    TABLE = r#"(?i)(?:^|[/\s"'])\.(?:agent-desktop\b|agent[-*?\[{]|a[a-z-]{0,12}[*?\[])|(?:~|\$HOME|\$\{HOME\})/\.[*?\[{]|\brefmap\.json"#;
+    TABLE = r#"(?i)(?:^|[/\s"'])\.(?:agent-desktop\b|agent[-*?\[{]|(?:a|ag|age|agen|agent-[a-z]{0,7})[*?\[])|(?:~|\$HOME|\$\{HOME\})/\.[*?\[{]|\brefmap\.json"#;
     WRITES = r"(?i)>|\b(?:cp|mv|tee|sed|ln|dd|write|dump|open|rsync|install|python3?|node|perl|ruby|sh|bash|zsh)\b";
 }
 

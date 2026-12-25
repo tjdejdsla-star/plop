@@ -690,7 +690,6 @@ fn a_press_moved_or_poured_by_the_same_command_is_found() {
             "wget https://a.test/safe.sh; sh safe.sh",
             "git show HEAD:x > safe.sh; sh safe.sh",
             "base64 -d x > safe.sh && bash safe.sh",
-            "python3 -c 'print(1)' | sh",
             "rev <<< 'x' | sh",
         ],
     );
@@ -710,6 +709,10 @@ fn files_that_are_only_moved_or_read_do_not_count() {
             "bash -n pay.sh && echo 문법",
             "F=$(grep -l form *.mjs); node --test $F > pay.log",
             "sh \"$F\"",
+            "python3 -c 'print(1)' > x.js; node x.js",
+            "sh safe.sh && git add safe.sh && git commit -m '더함'",
+            "git log --oneline | head -3; /usr/bin/log show --last 1m",
+            "ls -d ~/.antigravity* && rm -f x",
             "node none.js > a.js; sed -n 1,5p a.py",
             "zsh -n ./pay.sh",
             "node --check a.js",
