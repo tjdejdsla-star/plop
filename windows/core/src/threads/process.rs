@@ -198,6 +198,7 @@ fn phases(plan: &[Value], details: &[Value], head: &str, said: &str) -> (Vec<Val
         let sec = if truthy(&p["dur_ms"]) { num(&p["dur_ms"]) / 1000.0 } else { span };
         if sec > 0.0 {
             ph["time"] = json!(duration(sec));
+            ph["sec"] = json!(sec as i64);
         }
         if p["s"] == "c" {
             ph["now"] = json!(true);
@@ -289,7 +290,7 @@ fn workers(runs: &[Row], pick: &Value) -> Vec<Value> {
 
 /// 펼쳐 보는 과정에는 지나온 단계와 한 일만. 뺀 것은 작업 기록에 있고 전체 시간은 카드의 맨 아래 줄에 있다.
 pub fn tidy(p: &mut Value) {
-    const KEEP: [&str; 5] = ["name", "done", "now", "desc", "time"];
+    const KEEP: [&str; 6] = ["name", "done", "now", "desc", "time", "sec"];
     let short = duration(0.0);
     let Some(p) = p.as_object_mut() else { return };
     if let Some(phases) = p.get_mut("phases").and_then(Value::as_array_mut) {
@@ -369,13 +370,13 @@ mod tests {
     #[test]
     fn the_opened_process_shows_only_steps_and_what_was_done() {
         let mut p = json!({
-            "phases": [{"name": "기획", "kind": "plan"}, {"name": "읽기", "done": true, "time": "1분 안쪽", "items": [1]}, {"name": "쓰기", "time": "3분"}],
+            "phases": [{"name": "기획", "kind": "plan"}, {"name": "읽기", "done": true, "time": "1분 안쪽", "items": [1]}, {"name": "쓰기", "time": "3분", "sec": 180}],
             "step_now": 2,
             "used": {"time": "4분", "sec": 240, "tokens": 9, "who": [{"model": "A", "role": "일"}, {"model": "B", "role": "검토"}]},
         });
         tidy(&mut p);
         let want = json!({
-            "phases": [{"name": "읽기", "done": true}, {"name": "쓰기", "time": "3분"}],
+            "phases": [{"name": "읽기", "done": true}, {"name": "쓰기", "time": "3분", "sec": 180}],
             "used": {"tokens": 9, "who": [{"model": "A"}, {"model": "B", "role": "검토"}]},
         });
         assert_eq!(p, want);

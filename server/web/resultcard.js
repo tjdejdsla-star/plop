@@ -93,7 +93,7 @@ const resultCard=(()=>{
     if(it.checking&&(it.fin||list(it.lines).some(l=>l.id==='hold')))return '';
     if(it.checking)return `<div class="rc-foot"><span role="status">${MARK.run}${esc(it.checking)}</span></div>`;
     if(!it.process)return it.foot?`<div class="rc-foot"><span>${esc(it.foot)}</span></div>`:'';
-    return `<div class="rc-foot">${b('fold',`<span>${esc(it.foot||'과정')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
+    return `<div class="rc-foot">${b('fold',`<b>${esc(stepsOf(it.process))}</b><span>${esc(s.open&&list(it.process.used?.who).length?String(it.foot||'').split(' · ')[0]:it.foot||'')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
   }
   /* 접어 둔 과정: 지나온 단계와 한 일, 바뀐 것, 확인한 것. 맨 아래에 쓴 양과 작업 기록 */
   const num=n=>{
@@ -102,12 +102,15 @@ const resultCard=(()=>{
     return String(+n||0);
   };
   const share=v=>(v=+v)>0?(v<1?Math.max(.1,Math.round(v*10)/10):Math.round(v))+'%':'';
+  const stepsOf=p=>{ const n=list(p.phases).length;return n>1?`과정 ${n}단계`:'과정' };
   function work(p,s,b){
-    const u=p.used||{}, steps=list(p.phases).map(x=>`<li><div><b>${esc(x.name||'단계')}</b><small>${esc(x.time||'')}</small></div>${x.desc?`<p>${esc(x.desc)}</p>`:''}</li>`).join('');
+    const u=p.used||{}, ph=list(p.phases), sec=ph.map(x=>+x.sec||0), all=sec.reduce((a,v)=>a+v,0), top=ph.length>1&&Math.max(...sec)>=60?sec.indexOf(Math.max(...sec)):-1;   // 가장 오래 걸린 단계만 밝게
+    const bar=top<0?'':`<div class="rc-span" aria-hidden="true">${sec.map((v,i)=>`<i${i===top?' class="on"':''} style="flex-grow:${Math.max(v/all,.01).toFixed(3)}"></i>`).join('')}</div>`;
+    const steps=ph.map((x,i)=>`<li${i===top?' class="on"':''}><b>${esc(x.name||'단계')}</b><p>${esc(String(x.desc||'').replace(/^([^.]*)\.$/,'$1'))}</p><small>${esc(x.time||'')}</small></li>`).join('');
     const who=list(u.who).map(w=>[w.role==='일'?'':w.role,w.model||AIN[aiK(w.name)],w.effort].filter(Boolean).join(' '));
-    const used=[...who,u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week)].filter(Boolean);
+    const used=[...who,!share(u.five)&&!share(u.week)&&u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week)].filter(Boolean);
     const part=(name,rows)=>rows.length?`<dt>${name}</dt><dd>${rows.map(r=>`<p>${r}</p>`).join('')}</dd>`:'';
-    return `<div class="rc-work">${steps?`<ol class="rc-steps">${steps}</ol>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}</dl>
+    return `<div class="rc-work">${steps?`<div class="rc-table">${bar}<ol class="rc-steps">${steps}</ol></div>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}</dl>
       ${used.length||p.log?.url?`<div class="rc-used"><small>${esc(used.join(' · '))}</small>${p.log?.url?b('log','작업 기록'+ic('fwd')):''}</div>`:''}</div>`;
   }
 

@@ -1,9 +1,10 @@
 /* 결과 카드(resultcard.js). 색과 단추는 내 차례 카드(turncard.css)의 것을 그대로 쓴다 */
-.tc.rc{padding:15px 16px 13px;border-radius:18px}
+.tc.rc{padding:16px 16px 12px;border-radius:20px}
+.rc b{letter-spacing:-.01em}
 .rc-head{display:flex;align-items:flex-start;gap:8px}
-.tc .rc-head p{flex:1;min-width:0;margin:0;color:var(--ink);font-size:15px;font-weight:600;line-height:1.5}
+.tc .rc-head p{flex:1;min-width:0;margin:0;color:var(--ink);font-size:15px;font-weight:640;line-height:24px}
 .tc .rc-more{flex:none;width:30px;min-height:30px;margin:-4px -8px -4px 0;padding:0;border-radius:50%;color:var(--tc-faint)}
-.tc .rc-sub{color:var(--tc-mute);font-size:13px}
+.tc .rc-sub{color:var(--tc-mute);font-size:13px;line-height:18px}
 
 /* 결과물: 그림, 소리와 영상, 글의 첫 줄, 파일 한 줄 */
 .rc-pics{display:grid;gap:8px;margin-top:12px}
@@ -48,7 +49,7 @@
 .rc-fin{margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
 .tc .rc-fin>button{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tc-tall);padding:0;border-radius:8px;color:var(--ink);font-size:14px;font-weight:500;text-align:left}
 .rc-fin>button>span{flex:1;min-width:0}
-.rc-fin>button>small{color:var(--tc-faint);font-size:12.5px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-fin>button>small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
 .rc-fin svg{width:13px;height:13px;color:var(--tc-mute)}
 .rc-fin+.rc-foot{margin-top:3px;padding-top:0;border-top:0}
 .rc-fin .rc-work{margin:2px 0 4px}
@@ -59,8 +60,10 @@
 
 /* 맨 아래 한 줄과 접어 둔 과정 */
 .rc-foot{display:flex;justify-content:end;margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
-.rc-foot>span{display:flex;align-items:center;gap:7px;min-height:26px;color:var(--tc-faint);font-size:12.5px;font-variant-numeric:tabular-nums}
-.tc .rc-foot button{min-height:26px;margin-right:-6px;padding:0 6px;color:var(--tc-faint);font-size:12.5px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-foot>span{display:flex;align-items:center;gap:7px;min-height:26px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
+.tc .rc-foot button{display:flex;align-items:center;gap:6px;width:100%;min-height:26px;padding:0;color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.tc .rc-foot button:hover{background:none;color:var(--tc-text)}
+.rc-foot button b{flex:1;font-weight:500;text-align:left}
 .rc-foot svg,.rc-work svg{width:12px;height:12px;transition:rotate .18s}
 .rc [aria-expanded=true]>svg:last-child{rotate:180deg}
 .rc-work{margin-top:4px;color:var(--tc-mute);font-size:13px}
@@ -69,12 +72,24 @@
 .tc .rc-work li button{border-radius:8px;font-size:13px}
 .rc-work ol b,.rc-step li b{flex:1;min-width:0;color:var(--tc-text);font-weight:400;text-align:left}
 .rc-work small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
-.rc-work ol.rc-steps{display:grid;gap:12px;padding:6px 0 4px}
-.rc-work .rc-steps div{align-items:baseline;gap:12px;min-height:0}
-.rc-steps b{color:var(--ink);font-size:14px;font-weight:500;line-height:1.45}
-.tc .rc-steps p{max-width:640px;margin-top:2px;line-height:1.5}
-.tc .rc-work .rc-used{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin-top:8px}
-.tc .rc-used button{min-height:32px;margin-right:-6px;padding:0 6px;color:var(--tc-mute);font-size:13px;font-weight:500}
+.rc-table{container-type:inline-size;padding-top:4px}
+.rc-span{display:flex;gap:2px;height:4px;margin:0 0 12px}
+.rc-span i{flex:1 1 0;min-width:8px;border-radius:2px;background:var(--tc-edge)}
+.rc-span .on{background:var(--tc-text)}
+.rc-work ol.rc-steps{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr) auto;gap:12px 16px}
+.rc-steps li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline}
+.rc-work .rc-steps b{color:var(--tc-text);font-size:14px;line-height:20px}
+.rc-work .rc-steps .on b{color:var(--ink);font-weight:500}
+.tc .rc-steps p{margin:0;color:var(--tc-mute);font-size:13px;line-height:20px}
+.rc-work .rc-steps small{line-height:20px;text-align:right}
+.rc-used small{line-height:16px}
+@container (max-width:340px){
+  .rc-work ol.rc-steps{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+  .rc-steps p{grid-area:2/1/3/-1}
+  .rc-steps p:empty{display:none}
+}
+.tc .rc-work .rc-used{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.tc .rc-used button{min-height:26px;margin-right:-6px;padding:0 6px;color:var(--tc-mute);font-size:12px;font-weight:500}
 .rc-work li>.rc-notes{display:block;width:auto;min-height:0;margin:0 0 6px;padding:0 20px 0 12px;border-left:1px solid var(--line)}
 .rc-notes time{margin-right:8px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
 .rc-work dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin-top:8px}
@@ -86,16 +101,16 @@
 
 /* 하는 중 */
 .tc.rc-step{padding:0}
-.tc .rc-step>button,.tc.rc-step>button{display:block;width:100%;padding:14px 16px 12px;border-radius:17px;font-weight:400;text-align:left}
+.tc .rc-step>button,.tc.rc-step>button{display:block;width:100%;padding:14px 16px 12px;border-radius:19px;font-weight:400;text-align:left}
 .tc.rc-step>button:hover{background:none}
 .rc-now{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:15px;font-weight:560}
 .rc-now>span{flex:1;min-width:0}
-.rc-now small{color:var(--tc-faint);font-size:12.5px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-now small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
 .rc-bar{display:flex;gap:4px;margin-top:12px}
 .rc-bar i{flex:1;height:3px;border-radius:2px;background:var(--tc-edge)}
 .rc-bar .d{background:var(--tc-text)}
 .rc-bar .c{background:linear-gradient(90deg,var(--tc-text) 45%,var(--tc-edge) 45%)}
-.rc-by{display:flex;justify-content:end;gap:4px;margin-top:9px;color:var(--tc-faint);font-size:12.5px;font-variant-numeric:tabular-nums}
+.rc-by{display:flex;justify-content:end;gap:4px;margin-top:9px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
 .rc-by>span::before{content:'· '}
 .rc-by>span:empty{display:none}
 .rc-step .rc-work{margin:-4px 16px 10px}
@@ -104,15 +119,15 @@
 .rc-step li:is(.run,.held) b{color:var(--ink);font-weight:560}
 
 @media(max-width:640px),(pointer:coarse){
- .tc.rc{border-radius:20px}
+ .tc.rc{border-radius:24px}
  .tc .rc-head p,.rc-now{font-size:16px}
- .tc :is(.rc-sub,.rc-text){font-size:14px}
+ .rc-work .rc-steps b{font-size:15px}
  .tc .rc-more{width:44px;min-height:44px;margin:-11px -14px -11px 0}
  .tc .rc-file{min-height:44px}
- .tc .rc-foot button,.rc-foot>span{min-height:32px;font-size:13px}
- .tc .rc-foot button{position:relative}
- .tc .rc-foot button::after{content:'';position:absolute;inset:-6px 0}
- .rc-work,.tc .rc-work li button,.tc .rc-used button{font-size:14px}
+ .tc .rc-foot button,.rc-foot>span,.tc .rc-used button{min-height:32px}
+ .tc :is(.rc-foot,.rc-used) button{position:relative}
+ .tc :is(.rc-foot,.rc-used) button::after{content:'';position:absolute;inset:-6px 0}
  .rc-work li>:is(div,button),.rc-step li{min-height:36px}
 }
-@media(prefers-reduced-motion:reduce){.rc .rc-ring{animation:none}.rc-foot svg,.rc-work svg{transition:none}}
+@media(prefers-reduced-motion:reduce){.rc .rc-ring{animation:none}.rc-foot button b{flex:1;font-weight:500;text-align:left}
+.rc-foot svg,.rc-work svg{transition:none}}
