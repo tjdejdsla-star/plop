@@ -3,10 +3,12 @@
 //!   need   부탁에 필요한 것       cards  AI 마다의 능력과 모델       alloc  모델·노력의 단계(분배표)
 //!   rank   잘할 차례와 까닭 한 줄   talk   대화에 답할 차례(차례표)    learn  지난 결과와 한도
 //!   words  까닭에 쓰는 말           strong 완주를 맡길 센 모델
+//!   press  화면을 누르는 Super 일
 pub mod alloc;
 pub mod cards;
 pub mod learn;
 pub mod need;
+mod press;
 pub mod rank;
 mod strong;
 pub mod talk;
@@ -14,12 +16,14 @@ pub mod words;
 
 use crate::app::A;
 use crate::engines::{self, Auth, Role, E};
+use crate::permissions::levels;
 use crate::store::Row;
 use crate::util::*;
 use crate::{conf, models};
 pub use cards::{finishes, EFFORTS};
 use cards::{Ai, Rules, Seat};
 use need::Need;
+pub use press::{may, nobody};
 use rank::Facts;
 use regex::Regex;
 use serde_json::Value;
@@ -48,6 +52,8 @@ pub struct Want {
     pub level: String,
     /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,hands,feel,risk"
     pub uses: String,
+    /// Super 로 맡긴 일인가(하는 동안 묻지 않는다)
+    pub unasked: bool,
     /// 기다리는 사람이 있는 가벼운 부탁
     pub quick: bool,
     /// 검토에서 모자랐던 결과를 다시 고치는 일
@@ -84,6 +90,7 @@ impl Want {
             redo: if j.s("effort") == FINISH { 0 } else { app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0) },
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
+            unasked: levels::is_super(&app.store, j),
             quick: j.s("kind") == "quick",
             review: j.s("kind") == "review",
             ..Default::default()
@@ -186,7 +193,7 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let mut seats: Vec<(E, String)> = vec![];
     for (name, model) in engines::listed(Role::Work, named) {
         let new = !seats.iter().any(|(e, _)| e.name() == name);
-        seats.extend(engines::get(&name).filter(|e| new && e.available()).map(|e| (e, model)));
+        seats.extend(engines::get(&name).filter(|e| new && e.available() && may(want, e.kind())).map(|e| (e, model)));
     }
     let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
     let rules = Rules::now();
@@ -275,6 +282,9 @@ impl Chooser<'_> {
     pub fn line_up(&self, ready: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
         if self.role == Role::Talk {
             return self.answers(&ready, named);
+        }
+        if self.need.no_codex {
+            return self.without_codex(ready, named);
         }
         if self.want.effort.as_deref() == Some(FINISH) {
             if let Some([strong, away]) = self.strong_only(&ready) {

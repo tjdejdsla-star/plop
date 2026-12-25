@@ -25,8 +25,9 @@ pub enum NoAi {
 
 /// 이 일을 맡길 AI. tried 는 이번에 이미 안 된 AI.
 pub fn choose(app: &A, j: &Row, tried: &[String]) -> Result<Choice, NoAi> {
-    let first = |or: Option<f64>| soonest(app).map(|(_, until)| until).or(or);
-    match ask(app, j, &Want { skip: tried.to_vec(), ..want(app, j) }) {
+    let want = Want { skip: tried.to_vec(), ..want(app, j) };
+    let first = |or: Option<f64>| soonest(app, &want).map(|(_, until)| until).or(or);
+    match ask(app, j, &want) {
         // 모두 쉬면 route 는 쉬는 것 가운데서 골라 준다
         Ok(c) => match engines::resting(app, c.engine.name()) {
             Some(until) => Err(NoAi::Resting(first(Some(until)).unwrap_or(until))),
@@ -36,18 +37,18 @@ pub fn choose(app: &A, j: &Row, tried: &[String]) -> Result<Choice, NoAi> {
     }
 }
 
-/// 한도로 쉬는 AI 가운데 가장 먼저 풀리는 것의 이름과 때. 그사이 끄거나 지운 AI 는 기다리지 않는다.
-pub fn soonest(app: &A) -> Option<(String, f64)> {
-    engines::waits(app).into_iter().filter(|(name, _)| usable(app, name)).min_by(|a, b| a.1.total_cmp(&b.1))
+/// 한도로 쉬는 AI 가운데 가장 먼저 풀리는 것의 이름과 때. 그사이 끄거나 지운 AI 와 이 일을 못 맡는 AI 는 기다리지 않는다.
+pub fn soonest(app: &A, want: &Want) -> Option<(String, f64)> {
+    engines::waits(app).into_iter().filter(|(name, _)| usable(app, name, want)).min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 #[cfg(not(test))]
-fn usable(_: &A, name: &str) -> bool {
-    engines::get(name).is_some_and(|e| e.available())
+fn usable(_: &A, name: &str, want: &Want) -> bool {
+    engines::get(name).is_some_and(|e| e.available() && route::may(want, e.kind()))
 }
 
 #[cfg(test)]
-fn usable(app: &A, name: &str) -> bool {
+fn usable(app: &A, name: &str, _: &Want) -> bool {
     super::fake::has(app, name)
 }
 
@@ -111,7 +112,7 @@ fn ask(app: &A, j: &Row, want: &Want) -> Result<Choice, String> {
     if let Some(why) = route::beyond(want).filter(|_| want.engine.is_none()) {
         return Err(why);
     }
-    let pick = front(app, j, want).ok_or(route::NO_AI)?;
+    let pick = front(app, j, want).ok_or_else(|| route::nobody(want))?;
     match engines::get(&pick.engine) {
         Some(engine) => Ok(Choice { pick, engine }),
         None => Err("고른 AI 를 찾지 못했어요. 설정 > AI 에서 확인해 주세요.".into()),

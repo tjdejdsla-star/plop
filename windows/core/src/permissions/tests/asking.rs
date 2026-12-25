@@ -93,6 +93,18 @@ fn a_press_that_buys_is_left_to_the_person() {
     assert_eq!(press(2), Verdict::Allow);
 }
 
+/// Codex 의 화면 도구는 스크립트로 와서 무엇을 누르는지 알 수 없다.
+#[test]
+fn codex_never_presses_a_screen_in_a_super_job() {
+    let b = bench(json!({"perm_level": "super"}));
+    for tool in ["mcp__cua_repl__js", "mcp__node_repl__js", "mcp__cua-repl__js", "mcp__unified-computer-use__cua_repl__js"] {
+        let v = b.by(b.job, tool, json!({"code": "await tab.click('결제하기')"}));
+        assert!(denied(&v).contains("Claude 가 맡아야"), "{tool}: {v:?}");
+    }
+    let b = bench(json!({"perm_level": "read"}));
+    assert!(!matches!(b.by(b.job, "mcp__node_repl__js", json!({"code": "x"})), Verdict::Allow));
+}
+
 #[test]
 fn a_grant_for_one_job_stays_in_that_job() {
     let b = bench(json!({}));

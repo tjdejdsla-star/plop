@@ -5822,6 +5822,8 @@
   "화면과 앱": "Screen and apps",
   "화면과 앱 다루기": "Using the screen and apps",
   "화면을 고쳤는데 전후 사진이 없어서 찍게 했어요.": "The screen was changed but there were no before and after photos, so I had them taken.",
+  "화면을 직접 누르는 일이라 {1} 맡겼어요.": "This task clicks things on the screen, so {1} is doing it.",
+  "화면을 직접 누르는 일은 Claude 가 맡아야 해요. 설정 > AI 에서 Claude 를 연결한 뒤 다시 시켜 주세요.": "Clicking on the screen has to be done by Claude. Connect Claude in Settings > AI, then ask again.",
   "화면을 누르거나 글자를 넣어도 될까요": "Allow clicking or typing on the screen?",
   "화면을 누르거나 움직이려고 해요": "Trying to click or move things on the screen",
   "화면을 눌러 보려고 해요": "Wants to click on the screen",

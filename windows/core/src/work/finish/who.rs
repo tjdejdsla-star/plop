@@ -56,7 +56,8 @@ pub fn eyes(app: &A, j: &Row, maker: &str, saw: &[String], pushed: bool) -> Eyes
     rows.retain(|c| pushed || over(app, &c.engine).is_none());
     let times = |c: &Choice| saw.iter().filter(|w| w.split(':').next() == Some(&c.pick.engine)).count();
     rows.sort_by_key(|c| (c.engine.kind() == maker, times(c)));
-    let wake = || full.into_iter().min_by(f64::total_cmp).or_else(|| route::asleep(app, &route::Want::of_job(app, &ask))).or_else(|| soonest(app).map(|s| s.1));
+    let want = route::Want::of_job(app, &ask);
+    let wake = || full.into_iter().min_by(f64::total_cmp).or_else(|| route::asleep(app, &want)).or_else(|| soonest(app, &want).map(|s| s.1));
     let wake = if rows.is_empty() { wake() } else { None };
     let turns = if rows.len() == 1 { 3 } else { 2 };
     Eyes { order: std::iter::repeat_n(rows, turns).flatten().collect(), wake, why }
