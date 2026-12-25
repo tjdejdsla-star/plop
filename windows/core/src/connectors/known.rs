@@ -209,6 +209,22 @@ pub fn met(s: &Store, engine: &str, tools: &[String], shut: &[String]) {
     });
 }
 
+/// 옛 plop 이 알아 둔 것(connectors.json)을 이어받는다. 이것이 없으면 자리를 바꾼 뒤 처음 물은 일정에 아직 모른다고 답하게 된다.
+pub fn brought(s: &Store, old: &Value) {
+    let mut engines = json!({});
+    for (engine, kinds) in old["engines"].as_object().into_iter().flatten() {
+        for (kind, one) in kinds.as_object().into_iter().flatten().filter(|(k, _)| super::find(k).is_some()) {
+            let tools: Vec<&str> = one["tools"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|t| t.starts_with("mcp__")).collect();
+            if !tools.is_empty() {
+                engines[engine][kind] = json!({"tools": tools, "real": one["from"] == "tools"});
+            }
+        }
+    }
+    if num(&old["at"]) > 0.0 && engines != json!({}) {
+        s.set(KEY, json!({"at": old["at"], "error": null, "seen": old["seen"], "engines": engines}));
+    }
+}
+
 /// AI 가 부른 도구 하나. 켜질 때 아직 이어지는 중이던 연결의 진짜 이름은 이것으로 안다.
 pub fn used(s: &Store, engine: &str, tool: &str) {
     let Some(kind) = id_of(tool).filter(|_| tool.starts_with("mcp__")) else { return };

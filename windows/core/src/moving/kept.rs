@@ -1,5 +1,6 @@
 //! kv 표에서 새 plop 에서도 뜻이 있는 것만. 하던 일의 사정(한도, 쉬는 때, 준 허용)은 두고 온다: 새 plop 은 처음부터 다시 잰다.
 use super::old::{Old, Tally};
+use crate::connectors;
 use crate::prelude::*;
 use crate::site::mode;
 
@@ -31,6 +32,11 @@ fn story(s: &Store, job: i64, v: &str) {
     }
 }
 
+/// 표가 아니라 파일 하나에 적어 두던 것.
+fn file(old: &Old, name: &str) -> Value {
+    std::fs::read_to_string(old.dir.join(name)).map(|t| parse(&t)).unwrap_or_default()
+}
+
 pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
     let t = old.rows("kv", |r| {
         let (k, v) = (r.s("k"), r.s("v"));
@@ -55,13 +61,14 @@ pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
     if old.get("born").is_null() {
         s.del("born"); // 예전부터 쓰던 자료에는 이 표시가 없다. 그래야 기본값이 그때 것으로 남는다
     }
+    connectors::brought(s, &file(old, "connectors.json"));
     Ok(t)
 }
 
 /// 일마다 고른 작업 자리. 옛 plop 은 파일 하나(siteopts.json)에 일의 번호와 부탁(entry)의 번호로 적었다.
 /// 없으면 원본에서 바로 고치기로 고른 일을 다시 시킬 때 새 자리에서 하게 된다.
 pub fn places(old: &Old, s: &Store) -> Result<(), String> {
-    let all = std::fs::read_to_string(old.dir.join("siteopts.json")).map(|t| parse(&t)).unwrap_or_default();
+    let all = file(old, "siteopts.json");
     if !all.is_object() {
         return Ok(());
     }
