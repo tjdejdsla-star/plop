@@ -23,7 +23,8 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetAsyncKeyState, SendInput, SetFocus, INPUT, INPUT_MOUSE, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_RETURN,
+    EnableWindow, GetAsyncKeyState, GetLastInputInfo, SendInput, SetFocus, INPUT, INPUT_MOUSE, LASTINPUTINFO, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON, VK_LWIN,
+    VK_MENU, VK_RBUTTON, VK_RETURN, VK_RWIN, VK_SNAPSHOT,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -39,6 +40,12 @@ const HIDE: usize = 1;
 const BACK: usize = 2;
 /// 막 뜬 뒤 이만큼은, 누르지 않았는데 앞자리를 잃으면 되찾는다
 const FRESH: Duration = Duration::from_millis(400);
+/// 느린 PC 에서는 앞의 창이 이만큼까지 늦게 앞자리를 가져간다. 그때는 다른 곳에 아무 입력이 없었을 때만 되찾는다
+const LATE: Duration = Duration::from_millis(1500);
+/// 같은 글쇠라도 윈도우가 적은 때와 창이 받은 때는 조금 다르다(밀리초)
+const NEAR: i32 = 100;
+/// 다른 창으로 가려고 누르는 글쇠
+const AWAY: [VIRTUAL_KEY; 4] = [VK_LWIN, VK_RWIN, VK_MENU, VK_SNAPSHOT];
 
 pub struct Line {
     core: A,
@@ -52,6 +59,8 @@ pub struct Line {
     since: Cell<Instant>,
     /// 앞자리를 잃어 되찾기 시작한 때
     lost: Cell<Instant>,
+    /// 여기에 한 마지막 입력의 때(윈도우의 시계)
+    heard: Cell<u32>,
     /// 뜨기 앞서 쓰던 창. 닫히면 그리로 돌아간다
     from: Cell<HWND>,
     /// 글 아래에 알리는 말(보내지 못한 까닭)
@@ -71,6 +80,7 @@ impl Line {
             look: Cell::new(Look::system()),
             since: Cell::new(Instant::now()),
             lost: Cell::new(Instant::now()),
+            heard: Cell::default(),
             from: Cell::default(),
             say: RefCell::default(),
         });
@@ -118,6 +128,7 @@ impl Line {
         self.place();
         self.dress();
         self.since.set(Instant::now());
+        self.heard.set(last_input());
         win::front(hwnd);
         // SAFETY: 우리 창과 글 칸
         unsafe {
@@ -174,6 +185,9 @@ impl Line {
 
     /// 글자판 말을 먼저 본다. 여기서 끝난 것이면 true.
     pub fn key(&self, m: &MSG) -> bool {
+        if matches!(m.message, WM_KEYDOWN | WM_KEYUP) && m.hwnd == self.edit.get() && !AWAY.contains(&VIRTUAL_KEY(m.wParam.0 as u16)) {
+            self.heard.set(m.time);
+        }
         if m.message != WM_KEYDOWN || m.hwnd != self.edit.get() || !self.alive() {
             return false;
         }
@@ -203,9 +217,13 @@ impl Line {
     fn left(&self) {
         // SAFETY: 단추가 눌려 있는지 묻고, 우리 창에 시계를 건다
         unsafe {
-            let pressed = [VK_LBUTTON, VK_RBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
-            let stolen = self.since.get().elapsed() <= FRESH || win::hidden_icons(GetForegroundWindow());
+            let pressed = [VK_LBUTTON, VK_RBUTTON].iter().chain(&AWAY).any(|k| GetAsyncKeyState(k.0 as i32) < 0);
+            let (age, still) = (self.since.get().elapsed(), last_input().wrapping_sub(self.heard.get()) as i32 <= NEAR);
+            let stolen = age <= FRESH || age <= LATE && still || win::hidden_icons(GetForegroundWindow());
             if pressed || !stolen {
+                if !pressed && age <= LATE {
+                    plop_core::note!("한 줄 창이 뜬 지 {}ms 만에 앞자리를 내줌: {}", age.as_millis(), win::kind(GetForegroundWindow()));
+                }
                 self.hide();
             } else {
                 self.lost.set(Instant::now());
@@ -223,6 +241,7 @@ impl Line {
                 // 윈도우는 마지막 입력을 받은 프로그램에만 앞자리를 준다. 움직임이 없는 마우스 입력이면 된다
                 SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
                 let _ = SetForegroundWindow(hwnd);
+                self.heard.set(last_input());
             }
             let mine = GetForegroundWindow() == hwnd;
             if self.shown() && !mine && self.lost.get().elapsed() < FRESH * 2 {
@@ -231,7 +250,8 @@ impl Line {
             let _ = KillTimer(Some(hwnd), BACK);
             if mine {
                 let _ = SetFocus(Some(self.edit.get()));
-            } else {
+            } else if self.shown() {
+                plop_core::note!("한 줄 창이 앞자리를 되찾지 못함: {}", win::kind(GetForegroundWindow()));
                 self.hide();
             }
         }
@@ -348,6 +368,14 @@ unsafe fn copied(hwnd: HWND) -> Option<String> {
     });
     let _ = CloseClipboard();
     text
+}
+
+/// 이 PC 에 마지막으로 입력이 있던 때(윈도우의 시계).
+fn last_input() -> u32 {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적은 자리에 받는다
+    let _ = unsafe { GetLastInputInfo(&mut last) };
+    last.dwTime
 }
 
 pub unsafe fn drop_old(o: HGDIOBJ) {

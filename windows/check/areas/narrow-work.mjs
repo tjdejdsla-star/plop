@@ -276,8 +276,13 @@ async function threadMenu(t) {
     await t.press(`${PANE} ${act('more')}`);
     await t.press('.sb-menu button >> text=멈추기');
     await t.until(paused, '몸통이 멈추지 않았어요');
-    await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=이어서 하기');
+    const go = '.sb-menu button >> text=이어서 하기';
+    await t.until(async () => {   // 메뉴의 글은 펼칠 때 정해진다. 멈췄다는 소식이 오기 앞서 펼쳤으면 닫고 다시 펼친다
+      await t.press(`${PANE} ${act('more')}`);
+      if (await t.count(go)) return true;
+      await t.keys('Escape');
+    }, '멈췄는데 메뉴에 이어서 하기가 없어요');
+    await t.press(go);
     await t.until(async () => !(await paused()), '다시 이어지지 않아요');
     await t.phase(id, 'run');
   });

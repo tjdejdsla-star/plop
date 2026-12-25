@@ -8,6 +8,8 @@ import { SECOND, nap, until, WIN } from './plop.mjs';
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
 /// 요청을 도중에 그만둔 것. 화면을 옮기면 늘 생긴다
 const LEFT = 'net::ERR_ABORTED';
+/// 그 순간 윈도우가 이을 자리를 내주지 못한 것. plop 에 닿기 전이다
+const FULL = 'net::ERR_NO_BUFFER_SPACE';
 /// 코드를 고친 일이 아니면 PR 도 없다. 화면은 물어보고 나서야 안다
 const EMPTY = /^404 .*\/site\/\d+\/pr$/;
 /// 긴 까닭은 처음과 끝만. 누르지 못한 까닭(무엇에 덮였는지)은 끝에 있다
@@ -25,7 +27,7 @@ const crowd = () => {
 
 export class Hand {
   constructor(plop, ledger) {
-    Object.assign(this, { plop, ledger, errors: [], shots: 0 });
+    Object.assign(this, { plop, ledger, errors: [], short: [], shots: 0 });
   }
 
   get page() { return this.plop.page; }
@@ -53,7 +55,8 @@ export class Hand {
     p.on('response', r => { if (r.status() >= 400 && !EMPTY.test(`${r.status()} ${r.url()}`)) wrong(`안 된 요청: ${r.status()} ${r.request().method()} ${r.url().replace(this.plop.url, '')}`); });
     p.on('requestfailed', r => {
       const why = r.failure()?.errorText;
-      if (why !== LEFT) wrong(`닿지 않은 요청: ${why} ${r.url()}` + (WIN && /NO_BUFFER/.test(why) ? '\n' + crowd() : ''));
+      if (WIN && FULL === why && r.method() === 'GET') this.short.push({ url: r.url(), who: crowd() });
+      else if (why !== LEFT) wrong(`닿지 않은 요청: ${why} ${r.url()}`);
     });
   }
 
@@ -79,9 +82,18 @@ export class Hand {
     } catch (e) {
       why = brief(String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n'));
     }
+    await this.recover();
     why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
     if (why) await this.shot(what).catch(() => {});
     this.ledger.row(what, performance.now() - from, why);
+  }
+
+  /// 윈도우가 자리를 내주지 못한 읽기는 10초 안에 다시 되면 기록에만 남긴다. 그래도 안 되면 안 된 것이다.
+  async recover() {
+    for (const { url, who } of this.short.splice(0)) {
+      const again = () => this.page.evaluate(u => fetch(u).then(r => r.ok, () => false), url);
+      await until(again, `닿지 않은 요청: ${FULL} ${url}\n${who}`).then(() => console.log(`      윈도우가 이을 자리를 잠깐 못 줌: ${url} (${who})`), e => this.errors.push(e.message));
+    }
   }
 
   /// 여기서는 해 볼 수 없는 기능과 까닭.
