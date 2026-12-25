@@ -192,12 +192,12 @@ async function handing(t) {
     await t.press(does('me-act', { k: 'remind' }));
     await t.sees(rowOf(t, '커튼 빨기').getByText('내일 알림'));
     await t.until(async () => (await memoOf(t, '커튼')).remind?.sched, '알림이 걸리지 않았어요');
-    const sched = async () => (await memoOf(t, '커튼')).remind.sched;
+    const sched = async () => (await memoOf(t, '커튼')).remind?.sched;   // 옮기는 사이에 읽으면 잠깐 비어 있다
     const move = async (to, says) => {
       const was = await sched();
       await t.press(does('me-act', { k: 'when' }));
       await t.press(t.page.locator('#layer').getByText(to, { exact: true }));
-      await t.until(async () => await sched() !== was, '알림이 옮겨지지 않았어요');
+      await t.until(async () => ![was, undefined].includes(await sched()), '알림이 옮겨지지 않았어요');
       await t.sees(rowOf(t, '커튼 빨기').getByText(says));
     };
     await move('다음 주 월요일', /일 알림/);
