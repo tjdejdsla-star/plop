@@ -115,7 +115,7 @@ fn nobody(app: &A, j: &Row, why: NoAi) {
     }
 }
 
-/// 도는 중에 밖에서 멈춘 일. 바뀐 요청이나 바뀐 설정은 자리를 비운 뒤(queue::after) 다시 줄에 세운다.
+/// 도는 중에 밖에서 멈춘 일. 바뀐 요청이나 바뀐 설정, 멈춰 둔 것은 자리를 비운 뒤(queue::after) 다시 줄에 세운다.
 fn halted(app: &A, j: &Row, halt: Halt) {
     if halt != Halt::Cancel {
         return;
@@ -125,12 +125,12 @@ fn halted(app: &A, j: &Row, halt: Halt) {
         // 앞 결과는 그대로이므로 이어 시킨 것만 그만둔다
         let at = app.store.one("SELECT at FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", [jid]).map_or_else(now, |r| r.f("at"));
         let plan = app.store.drop_pending_followup_plan(j);
-        app.store.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
+        app.store.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "hold": null, "finished": at, "plan": plan}));
         app.store.note(jid, "이어서 시킨 일을 그만두고 앞 결과를 그대로 두었어요.");
         crate::drafts::undone(&app.store, jid);
         return;
     }
-    app.store.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));
+    app.store.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null, "hold": null}));
     quick::say(app, j, "그만뒀어요.", quick::End::Canceled);
 }
 

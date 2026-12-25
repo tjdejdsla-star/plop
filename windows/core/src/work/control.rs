@@ -5,7 +5,7 @@ use super::followup::{self, AMEND_HEAD};
 use super::queue;
 use super::routes::find;
 use crate::prelude::*;
-use crate::{engines, rules, term};
+use crate::{engines, rules, term, threads};
 
 const TEXT_MAX: usize = 20_000;
 
@@ -66,16 +66,30 @@ pub fn change(app: &A, rq: &Rq) -> Res {
     }
     let seated = desk(app).at(id, |_| ()).is_some();
     let (how, say) = match j.s("status") {
-        "planning" | "queued" => ("queued", "시작 전이라 지시에 바로 넣었어요."),
+        "planning" | "queued" => ("queued", followup::put_words(app, &j, &text)),
         "running" if j.s("kind") == "project" => ("running", "지금 하는 것을 끝낸 뒤 이어서 할게요."),
         "running" if !seated => return bad(400, "지금 막 끝나고 있어요. 끝난 뒤 이어 하기로 바꿔 주세요."),
         "running" => ("running", "하던 것을 멈추고, 멈춘 자리에서 바뀐 말대로 이어 해요."),
         "done" => ("done", "끝난 일이라 바뀐 말로 이어서 다시 해요."),
         _ => return bad(400, "멈춘 일은 다시 하기로 시작해 주세요."),
     };
-    followup::amend(app, id, &text, &followup::Once { by_job: crate::guard::sent_by_job(app, rq), ..Default::default() }).map_err(|why| Bad::new(409, why))?;
+    if how != "queued" {
+        followup::amend(app, id, &text, &followup::Once { by_job: crate::guard::sent_by_job(app, rq), ..Default::default() })
+            .map_err(|why| Bad::new(409, why))?;
+    }
     app.store.note(id, &format!("바꿔 달라는 말: {}", head(&text, 200)));
+    in_thread(&app.store, id, &text, say);
     Ok(json!({"ok": true, "how": how, "say": say}).into())
+}
+
+/// 한 말과 답을 그 일의 스레드에 남긴다. 하신 말이 사라지지 않게.
+fn in_thread(s: &Store, job: i64, text: &str, say: &str) {
+    let Some(t) = threads::of(s, "job", job) else { return };
+    let me = s.add_talk("me", text, true, Value::Null);
+    let reply = s.add_talk("hub", say, true, json!({"reply_to": me}));
+    for line in [me, reply] {
+        threads::attach(s, "talk", line, t);
+    }
 }
 
 /// 그 일의 AI 와 하던 대화를 그 일의 폴더에서 연 plop 터미널로 이어 연다.

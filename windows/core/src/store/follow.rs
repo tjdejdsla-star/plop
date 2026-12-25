@@ -4,16 +4,21 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 impl Store {
+    /// 기다리는 일들의 맨 앞자리.
+    pub fn top_pos(&self, j: &Row) -> f64 {
+        let top = self.one("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')", []).and_then(|r| r.of("m"));
+        top.unwrap_or(j.f("pos")) - 1.0
+    }
+
     /// 끝난(멈춘) 일에 이어 시킬 말을 붙여 맨 앞에 다시 세운다. 그사이 상태가 바뀌었으면 false.
     pub fn requeue_followup(&self, j: &Row, text: &str, label: Option<&str>, extra: Value) -> bool {
         let Some(cur) = self.job(j.i("id")) else { return false };
         if cur.s("status") != j.s("status") {
             return false;
         }
-        let top = self.one("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')", []).and_then(|r| r.of("m"));
         let mut f = json!({
             "status": "queued", "step": 1, "followup": text,
-            "pos": top.unwrap_or(cur.f("pos")) - 1.0,
+            "pos": self.top_pos(&cur),
             "plan": self.append_followup_plan(&cur, text, label, &[]),
         });
         for (k, v) in extra.as_object().into_iter().flatten() {

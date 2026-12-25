@@ -1,7 +1,7 @@
-//! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
+//! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 멈춰 두기).
 use super::desk::desk;
 use super::followup::{self, Once};
-use super::{control, folders, queue, remarks, waits};
+use super::{control, folders, hold, queue, remarks, waits};
 use crate::app::A;
 use crate::guard;
 use crate::http::*;
@@ -18,7 +18,7 @@ pub fn routes(r: &mut Router) {
     r.post("/jobs/{n}/config", config);
     r.post("/jobs/{n}/seen", seen);
     r.post("/jobs/{n}/rate", rate);
-    r.post("/jobs/{n}/{pause|resume}", freeze);
+    r.post("/jobs/{n}/{pause|resume}", hold::route);
     r.post("/jobs/{n}/edit", control::edit);
     r.post("/jobs/{n}/now", control::first);
     r.post("/jobs/{n}/change", control::change);
@@ -153,21 +153,6 @@ fn rate(app: &A, rq: &Rq) -> Res {
     app.store.rate_job(j.i("id"), rate);
     crate::route::learn::forget(app); // 다음 일을 고를 때 이 평가를 바로 본다
     Ok(json!({"ok": true, "rate": rate}).into())
-}
-
-/// 도는 일을 잠시 세우거나 다시 돌린다.
-fn freeze(app: &A, rq: &Rq) -> Res {
-    let jid = find(app, rq)?.i("id");
-    if rq.s(1) == "pause" {
-        if !followup::freeze(app, jid) {
-            return bad(400, "도는 일만 잠시 멈출 수 있어요.");
-        }
-        return Ok(json!({"ok": true, "paused": true, "until": (now() + followup::FREEZE_SEC) as i64}).into());
-    }
-    if followup::unfreeze(app, jid) {
-        app.store.note(jid, "다시 이어 해요.");
-    }
-    Ok(json!({"ok": true, "paused": false}).into())
 }
 
 fn order(app: &A, rq: &Rq) -> Res {

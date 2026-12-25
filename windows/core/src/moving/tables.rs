@@ -45,7 +45,7 @@ pub struct Seen {
 type Fix = fn(&mut Row, &mut Seen);
 
 /// 옮기는 표. 차례는 상관없다.
-const TABLES: [(&str, Fix); 23] = [
+const TABLES: [(&str, Fix); 24] = [
     ("projects", same),
     ("threads", same),
     ("thread_items", same),
@@ -69,6 +69,7 @@ const TABLES: [(&str, Fix); 23] = [
     ("feedback", same),
     ("limit_log", same),
     ("capture_receipts", same),
+    ("finish_log", same),
 ];
 
 /// 새 기록에 있어야 할 표를 모두 만든다.
@@ -94,7 +95,14 @@ fn job(r: &mut Row, seen: &mut Seen) {
     let mut notes = r.json("notes").as_array().cloned().unwrap_or_default();
     notes.push(json!({"at": seen.at, "t": MOVED}));
     seen.stopped.push((r.i("id"), r.s("followup").into()));
-    for (k, v) in [("status", json!("failed")), ("error", json!(WAS_DOING)), ("finished", json!(seen.at)), ("followup", Value::Null), ("notes", json!(notes))] {
+    for (k, v) in [
+        ("status", json!("failed")),
+        ("error", json!(WAS_DOING)),
+        ("finished", json!(seen.at)),
+        ("followup", Value::Null),
+        ("hold", Value::Null),
+        ("notes", json!(notes)),
+    ] {
         r.set(k, v);
     }
 }

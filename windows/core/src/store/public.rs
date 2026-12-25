@@ -105,6 +105,9 @@ fn outcome(j: &Row, d: &mut Value) {
     if j.b("rate") {
         d["rate"] = j.v("rate").clone();
     }
+    if let Some(h) = crate::work::hold::public(j) {
+        d["hold"] = h; // 멈춰 뒀거나 풀리기를 기다리는 까닭
+    }
     if let Value::Object(mut e) = j.json("est") {
         // 시작 전 어림: 걸릴 시간과 사용 한도
         e.retain(|k, v| k != "at" && !v.is_null());

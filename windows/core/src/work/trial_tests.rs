@@ -1,5 +1,5 @@
 //! 끝난 일을 직접 돌려 보는 검토: 통과, 고쳐서 통과, 끝내 안 됨, 하지 않는 일.
-use super::fake::done;
+use super::fake::{done, hold};
 use super::missions;
 use super::site_tests::{edit, job_in, Home, README};
 use super::tests::{open, Desk};
@@ -62,6 +62,29 @@ fn finished_code_work_is_tried_out_by_another_and_the_verdict_stays_with_the_res
     let kinds: Vec<String> = d.app.store.q("SELECT kind FROM runs WHERE job_id=? ORDER BY id", [id]).iter().map(|r| r.s("kind").to_string()).collect();
     assert_eq!(kinds, ["work", "verify"]);
     assert!(j.s("session_id").len() > 3 && !std::env::temp_dir().join(format!("plop-trial-{id}")).exists());
+}
+
+#[test]
+fn a_job_paused_while_being_tried_goes_on_from_the_trial() {
+    let d = open(json!({}));
+    let tried = AtomicUsize::new(0);
+    d.fakes.add("claude", move |req, _, stop| match judges(req) {
+        false => done(MADE),
+        true if tried.fetch_add(1, Ordering::SeqCst) == 0 => hold(stop, 10.0, "요약: 보다 말았어요"),
+        true => passes(),
+    });
+    let id = code_job(&d, &POINTS);
+    d.start();
+    d.app.store.wait_for(5.0, || (d.fakes.calls().len() == 2).then_some(()));
+    assert_eq!(d.ask("POST", &format!("/jobs/{id}/pause"), json!({})).0, 200);
+    let j = d.until(id, "queued");
+    assert!(j.json("report")["early"] == "again" && j.s("result_text") == MADE, "{}", j.s("report"));
+    assert_eq!(d.ask("POST", &format!("/jobs/{id}/resume"), json!({})).0, 200);
+    let j = d.until(id, "done");
+    assert_eq!(j.s("summary"), "단추를 만들었어요 · 직접 돌려 본 검토 통과");
+    assert!(d.notes(id).contains("마지막 확인부터 이어서") && j.json("report")["early"].is_null());
+    let kinds: Vec<String> = d.app.store.q("SELECT kind FROM runs WHERE job_id=? ORDER BY id", [id]).iter().map(|r| r.s("kind").to_string()).collect();
+    assert_eq!(kinds, ["work", "verify", "verify"]);
 }
 
 #[test]

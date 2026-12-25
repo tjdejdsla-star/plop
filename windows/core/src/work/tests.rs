@@ -518,7 +518,6 @@ fn the_screen_gets_answers_it_can_read() {
     let waits = d.app.store.wait_for(5.0, || Some(ask("GET", &format!("/jobs/{id}"), Value::Null).1).filter(|r| r["job"]["wait_why"].is_string()));
     let job = waits.unwrap()["job"].take();
     assert_eq!((&job["wait_why"], &job["requestContext"]), (&json!("멈춤이 풀리면 시작"), &json!({"permission": "auto"})));
-    assert_eq!(ask("POST", &format!("/jobs/{id}/pause"), json!({})).0, 400);
     ask("POST", "/worker", json!({"action": "resume"}));
     d.until(id, "done");
     let (_, r) = ask("GET", &format!("/jobs/{id}?desktop=1"), Value::Null);

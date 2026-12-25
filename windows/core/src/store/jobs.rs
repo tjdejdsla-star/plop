@@ -293,10 +293,15 @@ impl Store {
     pub fn recover(&self) {
         // 미션을 거느린 프로젝트는 스스로 돌지 않으므로(미션이 돈다) 그대로 둔다. 이어서 시킨 말을 하던 중이었으면 다시 줄에 세운다.
         const MINE: &str = "status='running' AND NOT (IFNULL(kind,'')='project' AND followup IS NULL)";
-        for r in self.q(&format!("SELECT id, session_id, followup FROM jobs WHERE {MINE}"), []) {
+        for r in self.q(&format!("SELECT id, session_id, followup, hold, report FROM jobs WHERE {MINE}"), []) {
             let keep = r.b("session_id") && !r.b("followup"); // 하던 대화가 있으면 이어서(같은 것을 두 번 보내지 않게)
             let how = if keep || r.b("followup") { "하던 데서 이어서" } else { "처음부터 다시" };
-            self.note_quiet(r.i("id"), &format!("서버가 다시 켜져서 이 일을 {how} 합니다."));
+            if !r.b("hold") {
+                self.note_quiet(r.i("id"), &format!("서버가 다시 켜져서 이 일을 {how} 합니다."));
+            }
+            if let Some(report) = crate::work::early::again(&r) {
+                self.x("UPDATE jobs SET report=? WHERE id=?", (report.to_string(), r.i("id")));
+            }
             if keep {
                 self.x("UPDATE jobs SET followup=? WHERE id=?", (RECOVER_AGAIN, r.i("id")));
             }

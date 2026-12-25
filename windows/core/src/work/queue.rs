@@ -2,7 +2,7 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{before, folders, followup, missions, offline, ram, rest, run, waits};
+use super::{before, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::talk::race;
@@ -51,23 +51,23 @@ fn turn(app: &A) {
     before::lapse(app);
     watch(app);
     offline::tick(app);
-    let waits = if paused(app) { app.store.queued_ids().into_iter().map(|id| (id, "멈춤이 풀리면 시작".to_string())).collect() } else { dispatch(app) };
+    let waits = if paused(app) { all_wait(app) } else { dispatch(app) };
     if waits::put(&app.store, waits) {
         app.store.changed();
     }
 }
 
-/// 소식이 끊긴 일을 끊고, 잠시 멈춰 둔 지 오래된 일을 다시 돌린다.
+/// 일꾼을 멈춘 동안 줄에 선 일들의 까닭. 따로 멈춰 둔 일은 그 까닭이 앞선다.
+fn all_wait(app: &A) -> HashMap<i64, String> {
+    let why = |id: i64| app.store.job(id).and_then(|j| hold::why(&j)).unwrap_or_else(|| "멈춤이 풀리면 시작".into());
+    app.store.queued_ids().into_iter().map(|id| (id, why(id))).collect()
+}
+
+/// 소식이 끊긴 일을 끊는다.
 fn watch(app: &A) {
     let d = desk(app);
     let t = now();
     for (jid, seat) in d.seats() {
-        if let Some(until) = seat.paused {
-            if t >= until && followup::unfreeze(app, jid) {
-                app.store.note(jid, "2시간 지나 저절로 이어 해요.");
-            }
-            continue;
-        }
         let wait = if seat.tools.is_empty() { seat.patience.1 } else { seat.patience.0 };
         if seat.silent.is_some() || wait <= 0.0 || t - seat.heard < wait {
             continue;
@@ -162,6 +162,12 @@ impl Round<'_> {
     fn ready(&mut self, j: &Row) -> Result<Go, String> {
         let seats = desk(self.app).seats();
         let quick = j.s("kind") == "quick";
+        if let Some(why) = hold::held(self.app, j) {
+            if !hold::yours(j) {
+                self.book(thread_of(self.app, j), j);
+            }
+            return Err(why);
+        }
         if [j.i("id"), j.i("parent")].iter().any(|id| self.unsaid.contains(id)) {
             return Err(before::WAIT.into());
         }
@@ -289,7 +295,12 @@ impl Round<'_> {
         if !d.sit(jid, seat) {
             return false;
         }
-        if !self.app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 1, "started": now(), "error": null})) {
+        let begun = {
+            let _g = self.app.store.lock(); // 시작하려는 사이에 멈추기를 누를 수 있다
+            !self.app.store.job(jid).is_some_and(|j| hold::yours(&j))
+                && self.app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 1, "started": now(), "error": null}))
+        };
+        if !begun {
             d.leave(jid);
             return false;
         }
@@ -338,6 +349,10 @@ fn slot(app: &A, jid: i64, first: Result<Choice, NoAi>) {
 fn after(app: &A, jid: i64, halt: Option<Halt>) {
     match halt {
         Some(Halt::Amend | Halt::Switch) => followup::again(app, jid, halt),
+        Some(Halt::Hold) => {
+            hold::parked(app, jid);
+            followup::hand_down(app, jid);
+        }
         _ => followup::hand_down(app, jid),
     }
     let Some(j) = app.store.job(jid) else { return };
@@ -346,7 +361,7 @@ fn after(app: &A, jid: i64, halt: Option<Halt>) {
     }
 }
 
-/// 화면에 보낼 상태에 얹는 것: 돌리는 중인지, 램, 기다리는 까닭, 잠시 멈춘 일.
+/// 화면에 보낼 상태에 얹는 것: 돌리는 중인지, 램, 기다리는 까닭, 멈춰 둔 일.
 pub fn state(app: &A, out: &mut serde_json::Map<String, Value>) {
     let d = desk(app);
     out.insert("worker".into(), json!(word(app)));
@@ -359,11 +374,7 @@ pub fn state(app: &A, out: &mut serde_json::Map<String, Value>) {
             j["wait_why"] = json!(why);
         }
     }
-    let mut frozen: Vec<i64> = d.seats().iter().filter(|(_, s)| s.paused.is_some()).map(|(id, _)| *id).collect();
-    if !frozen.is_empty() {
-        frozen.sort_unstable();
-        out.insert("paused_jobs".into(), json!(frozen));
-    }
+    out.insert("paused_jobs".into(), json!(hold::paused_jobs(&app.store)));
 }
 
 /// 돌리기의 상태 한 낱말.

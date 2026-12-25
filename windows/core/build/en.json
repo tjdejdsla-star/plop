@@ -1158,5 +1158,6 @@
   "직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - {1}": "A hands-on review found something that doesn’t work yet - {1}",
   "직접 돌려 본 검토({1}): 통과 (기준 {2}개 중 통과 {3})": "Hands-on review ({1}): passed ({3} of {2} checks passed)",
   "{1}\n화면 콘솔 오류 {2}개: {3}": "{1}\nConsole errors on the screens ({2}): {3}",
-  "{1}\n화면 콘솔·네트워크 오류 {2}개: {3}": "{1}\nConsole and network errors on the screens ({2}): {3}"
+  "{1}\n화면 콘솔·네트워크 오류 {2}개: {3}": "{1}\nConsole and network errors on the screens ({2}): {3}",
+  "대화에 쓸 몫을 남겨 두려고 쉬고 있어요. {1}쯤 저절로 이어 해요. 이어서 하기를 누르면 지금 해요.": "Waiting so there's usage left for your chats. It'll continue on its own around {1}. Tap Continue to do it now."
 }

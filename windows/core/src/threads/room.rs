@@ -272,8 +272,8 @@ fn mark_lines(s: &Store, items: &mut [Value]) {
         let busy = page.jobs(t.i("id")).iter().any(|j| ["planning", "running"].contains(&j.s("status")));
         match p.name {
             "me" if t.f("later_until") > now() => "later",
-            "run" if !busy => "wait",
-            name => name,
+            "run" if !busy && p.shown() == "run" => "wait",
+            _ => p.shown(),
         }
     };
     let rows = select(s, "SELECT * FROM threads WHERE id IN ({ids})", &ids);

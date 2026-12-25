@@ -19,7 +19,7 @@ const RUNS: &str =
 fn order(phase: &str) -> i64 {
     match phase {
         "me" => 0,
-        "run" => 1,
+        "run" | "paused" => 1,
         "new" => 2,
         "wait" => 3,
         "done" => 4,
@@ -109,6 +109,9 @@ fn row(b: &Brief, t: &Row, j: Option<&Row>, desktop: bool) -> Value {
         _ if ACTIVE.contains(&status) => ("run", Value::Null),
         _ => ("done", Value::Null),
     };
+    if phase == "run" && b.paused.contains(&id) {
+        phase = "paused";
+    }
     let now = || find(&b.running).map(|d| st(&d["now"]).to_string()).unwrap_or_default();
     let sub = match (phase, status) {
         // 왜 아직인지(한도, 같은 스레드의 앞 일 …) 알면 그것을 보인다

@@ -176,6 +176,8 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("msgs", "level", "INTEGER"),
     ("msgs", "nid", "TEXT"),
     ("jobs", "effort", "TEXT"),
+    ("jobs", "hold", "TEXT"),
+    ("jobs", "finish", "TEXT"),
     ("marks", "model", "TEXT"),
     ("marks", "step", "INTEGER"),
     ("marks", "lv", "INTEGER"),

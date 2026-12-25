@@ -52,11 +52,6 @@ impl Killer {
         self.0.holds(pid)
     }
 
-    /// 자식까지 그 자리에 세우거나(true) 다시 돌린다(false). 끝난 프로그램이면 false.
-    pub fn freeze(&self, on: bool) -> bool {
-        self.0.freeze(on)
-    }
-
     /// 터미널이 닫혔다고 알린다. 윈도우에는 그런 신호가 없어 false.
     pub fn hang_up(&self) -> bool {
         self.0.hang_up()
@@ -254,14 +249,10 @@ mod sys {
     use std::path::Path;
     use std::process::{Child, Command};
     use std::sync::Arc;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
-        THREAD_SUSPEND_RESUME,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
     /// 띄운 것들을 잡에 묶을 때의 조건. 여는 프로그램의 자식(브라우저)은 잡에 들지 않는다.
@@ -368,34 +359,6 @@ mod sys {
                 CloseHandle(p);
                 asked != 0 && inside != 0
             }
-        }
-
-        /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
-        pub fn freeze(&self, on: bool) -> bool {
-            let pids = self.pids();
-            let mut hit = false;
-            // SAFETY: 스냅숏과 스레드 손잡이는 여기서 열고 여기서 닫는다
-            unsafe {
-                let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-                if snap == INVALID_HANDLE_VALUE {
-                    return false;
-                }
-                let mut t: THREADENTRY32 = std::mem::zeroed();
-                t.dwSize = size_of::<THREADENTRY32>() as u32;
-                let mut more = Thread32First(snap, &mut t);
-                while more != 0 {
-                    if pids.contains(&t.th32OwnerProcessID) {
-                        let h = OpenThread(THREAD_SUSPEND_RESUME, 0, t.th32ThreadID);
-                        if !h.is_null() {
-                            hit |= if on { SuspendThread(h) } else { ResumeThread(h) } != u32::MAX;
-                            CloseHandle(h);
-                        }
-                    }
-                    more = Thread32Next(snap, &mut t);
-                }
-                CloseHandle(snap);
-            }
-            hit
         }
 
         pub fn pids(&self) -> Vec<u32> {

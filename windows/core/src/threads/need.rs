@@ -1,4 +1,4 @@
-//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 폰에서 할 것, 확인 부탁, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
+//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 폰에서 할 것, 확인 부탁, 세워 둔 일, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
 //! 허락과 고르기와 올리기의 카드 모양은 turn/card 가 만든다.
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
@@ -10,6 +10,7 @@ use crate::store::{outlives, Row, Store};
 use crate::turn::card::{is_ship, of as card};
 use crate::turn::missed;
 use crate::util::*;
+use crate::work::hold;
 use serde_json::{json, Value};
 
 rx!(ASKING, r"(주세요|주실래요|봐요|보세요|돼요|되나요|할까요|볼까요|드려요)[.!?]?\s*$");
@@ -31,6 +32,7 @@ pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
         .or_else(|| ship(&asks, jobs).map(|a| card(s, a)))
         .or_else(|| page.family(jobs).iter().find_map(|j| page.phone.get(j)?.first()).map(crate::phone::need))
         .or_else(|| (!live).then(|| check(s, page, jobs)).flatten())
+        .or_else(|| jobs.iter().rev().find_map(|j| hold::need(j).filter(|(need, at)| !page.closed.has(st(&need["ref"]), *at))).map(|(need, _)| need))
         .or_else(|| last().and_then(|j| stuck(s, page, j)))
         .or_else(|| jobs.iter().rev().filter(|_| !live).find_map(|j| landed::need(j.i("id"), page.landed.get(&j.i("id"))?, &page.closed)))
         .or_else(|| last().and_then(|j| missed::need(page, j)))

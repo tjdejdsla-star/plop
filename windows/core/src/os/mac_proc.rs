@@ -139,10 +139,6 @@ impl Tree {
     pub fn hang_up(&self) -> bool {
         self.all(libc::SIGHUP)
     }
-
-    pub fn freeze(&self, on: bool) -> bool {
-        self.all(if on { libc::SIGSTOP } else { libc::SIGCONT })
-    }
 }
 
 /// 갑자기 꺼진 지난번 plop 이 돌리던 것을 끝낸다. 두면 같은 일을 새로 켠 plop 과 둘이 하게 된다. 자료 폴더의 자물쇠를 쥔 뒤에 부른다.

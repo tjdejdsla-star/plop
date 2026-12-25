@@ -11,11 +11,12 @@ CREATE TABLE held(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, wrote REAL, src
   forced INTEGER DEFAULT 0, hint TEXT, grp INTEGER, state TEXT DEFAULT 'wait', tier INTEGER, pin INTEGER DEFAULT 0, batch INTEGER, sent INTEGER,
   tries INTEGER DEFAULT 0, note TEXT, updated REAL);
 CREATE TABLE held_batch(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, why TEXT, items TEXT, plan TEXT, state TEXT, talk INTEGER, updated REAL);
+CREATE TABLE finish_log(job_id INTEGER, n INTEGER, at REAL, data TEXT, PRIMARY KEY(job_id, n));
 CREATE TABLE jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER, pos REAL, raw TEXT, title TEXT, cat TEXT, body TEXT,
   step INTEGER DEFAULT 0, status TEXT DEFAULT 'planning', plan TEXT DEFAULT '[]', summary TEXT, path TEXT, result_text TEXT, session_id TEXT,
   followup TEXT, error TEXT, notes TEXT DEFAULT '[]', created REAL, started REAL, finished REAL, est TEXT, engine TEXT, model TEXT, size TEXT,
   want TEXT, need TEXT, pick TEXT, lvl TEXT, uses TEXT, rate INTEGER, kind TEXT, parent INTEGER, after TEXT, council TEXT, talk_id INTEGER,
-  topic TEXT, report TEXT, effort TEXT, handoff TEXT);
+  topic TEXT, report TEXT, effort TEXT, handoff TEXT, hold TEXT, finish TEXT);
 CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE limit_log(id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, kind TEXT, pct REAL, reset REAL);
 CREATE TABLE marks(id INTEGER PRIMARY KEY AUTOINCREMENT, engine TEXT, kind TEXT, what TEXT, job_id INTEGER, at REAL, model TEXT, step INTEGER,

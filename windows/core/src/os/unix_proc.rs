@@ -62,10 +62,6 @@ impl Tree {
         vec![]
     }
 
-    pub fn freeze(&self, on: bool) -> bool {
-        self.signal(if on { "-STOP" } else { "-CONT" })
-    }
-
     fn signal(&self, name: &str) -> bool {
         send(name, &[format!("-{}", self.0)])
     }
