@@ -1186,5 +1186,6 @@
   "설정을 자주 쓰는 차례로 다시 묶었어요": "Settings are regrouped in the order they get used",
   "PC 에서 직접 묻기: {1}": "Ask directly on the PC: {1}",
   "Claude Code 를 새 판으로 바꾼 뒤 켜 주세요.": "Update Claude Code, then turn this on.",
-  "그 AI 의 설정 파일을 고치지 못했어요.": "Couldn’t change that AI’s settings file."
+  "그 AI 의 설정 파일을 고치지 못했어요.": "Couldn’t change that AI’s settings file.",
+  "plop 을 짓던 명령만 알릴 수 있어요.": "Only the command that was building plop can report here."
 }

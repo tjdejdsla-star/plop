@@ -88,11 +88,12 @@ pub(crate) fn from_elsewhere(rq: &Rq, host: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- 맡긴 일
-/// 맡긴 일이 바꾸기 요청을 보내도 되는 곳: 제 통로, AI 대리, 새 부탁.
+/// 맡긴 일이 바꾸기 요청을 보내도 되는 곳: 제 통로, AI 대리, 새 부탁, 새 판을 지은 명령이 알려 오는 곳(열쇠를 본다).
 fn open_to_jobs(path: &str) -> bool {
     !for_people(path)
         && (path == "/capture"
             || path == "/workfolders"
+            || path == "/own/built"
             || ["/internal/", "/plop/outside/", "/agent/", "/v1/", "/keybox/use/"].iter().any(|p| path.starts_with(p)))
 }
 
@@ -268,7 +269,7 @@ mod tests {
         let open: Vec<String> = crate::pieces::router().list().into_iter().filter(|(m, p)| *m != "GET" && open_to_jobs(p)).map(|(_, p)| p).collect();
         let odd: Vec<&String> =
             open.iter().filter(|p| !["/internal/", "/plop/outside/", "/agent/", "/v1/", "/keybox/use/"].iter().any(|w| p.starts_with(w))).collect();
-        assert!(odd.iter().all(|p| ["/capture", "/workfolders"].contains(&p.as_str())), "{odd:?}");
+        assert!(odd.iter().all(|p| ["/capture", "/workfolders", "/own/built"].contains(&p.as_str())), "{odd:?}");
         assert!(open.iter().all(|p| !p.contains("/link") && !p.contains("/pair")), "{open:?}");
     }
 
