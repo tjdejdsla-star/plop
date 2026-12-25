@@ -236,7 +236,9 @@ impl Codex {
         let opened = rpc.call(method, params, START).map_err(lost)?;
         let id = st(&opened["thread"]["id"]).to_string();
         read.opened(&id, st(&opened["model"]), on);
-        let mut turn = json!({"threadId": id, "input": [{"type": "text", "text": Codex::prompt(req), "text_elements": []}]});
+        let text = json!({"type": "text", "text": Codex::prompt(req), "text_elements": []});
+        let input: Vec<Value> = std::iter::once(text).chain(req.pics.iter().map(|p| json!({"type": "localImage", "path": p}))).collect();
+        let mut turn = json!({"threadId": id, "input": input});
         if !req.effort.is_empty() {
             turn["effort"] = json!(req.effort);
         }

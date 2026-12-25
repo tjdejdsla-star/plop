@@ -320,7 +320,7 @@ class Codex(CliEngine):
             req.model = str(model)  # 재시작 뒤 이어받는 실행의 정보에도 저장한다.
             cmd += ["-m", str(model)]
         eff = str(getattr(req, "effort", "") or "")
-        if eff in ("low", "medium", "high", "xhigh", "max"):   # detect-1210 공들이는 정도 (모델 고르는 창·분배표)
+        if eff in ("low", "medium", "high", "xhigh", "max"):   # detect-1210 노력 (모델 고르는 창·분배표)
             cmd += ["-c", 'model_reasoning_effort="%s"' % eff]
         if req.tools == "full":
             cmd += compact_args(self.conf)

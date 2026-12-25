@@ -128,6 +128,8 @@ pub struct Req {
     pub only: Option<Vec<PathBuf>>,
     /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
     pub schema: Option<Value>,
+    /// 도구 없이 글과 함께 보여 줄 그림
+    pub pics: Vec<PathBuf>,
     /// 읽기 도구에 더해 열어 줄 도구 이름
     pub allow: Vec<String>,
     pub limit: Duration,
@@ -165,6 +167,7 @@ impl Req {
             tools: Tools::None,
             only: None,
             schema: None,
+            pics: vec![],
             allow: vec![],
             limit: Duration::from_secs(180),
             job: None,
@@ -433,7 +436,7 @@ pub fn once_for(app: &A, job: i64, prompt: &str, schema: Value, limit: Duration)
 
 fn errand(app: &A, job: Option<i64>, prompt: &str, system: &str, schema: Option<Value>, limit: Duration) -> Result<Outcome, String> {
     let mut why = "지금 쓸 수 있는 AI 가 없어요.".to_string();
-    for (e, model) in chain(app, Role::Plan, None) {
+    for (e, model) in crate::route::small(app, Role::Plan) {
         let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, job, ..Req::new(Role::Plan, prompt) };
         let out = quiet(app, e.as_ref(), &req);
         if out.ok() {

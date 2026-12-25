@@ -398,6 +398,7 @@ impl Engine for Agy {
         if req.tools == Tools::All {
             return self.acp(app, &p, req, on, stop);
         }
+        let req = &opened(req);
         let agent = self.agent(req);
         let out = self.print(app, &p, req, agent.as_ref(), on, stop);
         if agent.is_none() || !unknown_agent(&out) {
@@ -420,6 +421,16 @@ impl Engine for Agy {
             self.seated(&p, req, self.agent(req).as_ref(), |way, req| warm::ready(app, way, req));
         }
     }
+}
+
+/// 그림을 받는 옵션이 없어 파일을 열어 보게 한다.
+pub(super) fn opened(req: &Req) -> std::borrow::Cow<'_, Req> {
+    if req.pics.is_empty() {
+        return std::borrow::Cow::Borrowed(req);
+    }
+    let pics = req.pics.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
+    let prompt = format!("먼저 view_file 로 이 그림을 열어 본다. 다른 도구는 쓰지 않는다: {pics}\n\n{}", req.prompt);
+    std::borrow::Cow::Owned(Req { tools: Tools::Read, prompt, ..req.clone() })
 }
 
 /// `agy usage --json` 의 남은 비율을 쓴 비율로. 구독에 딸린 다른 회사 모델은 쓴 적이 있을 때만 보인다.

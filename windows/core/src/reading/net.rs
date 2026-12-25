@@ -22,6 +22,9 @@ const WAIT: Duration = Duration::from_secs(12);
 const WHO: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 #[cfg(target_os = "macos")]
 const WHO: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+/// 위키는 거꾸로 브라우저인 척하면 막는다
+const PLOP: &str = "plop/1.0 (photo lookup)";
+const WIKI: [&str; 2] = [".wikipedia.org", ".wikimedia.org"];
 /// 집과 회사 안에서만 쓰는 이름의 끝
 const INSIDE: [&str; 8] = [".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".home.arpa"];
 
@@ -240,7 +243,8 @@ impl Web {
 
     fn ask(&self, at: &Url, want: &Want, cookies: &Cookies, left: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
         let mut ask = self.agent.get(self.door(at)).config().timeout_global(Some(left)).build();
-        for (name, v) in [("cookie", cookies.of(at)), ("referer", self.from.clone().unwrap_or_default())] {
+        let who = if WIKI.iter().any(|end| at.host_str().is_some_and(|h| h.ends_with(end))) { PLOP } else { "" };
+        for (name, v) in [("cookie", cookies.of(at)), ("referer", self.from.clone().unwrap_or_default()), ("user-agent", who.into())] {
             if !v.is_empty() {
                 ask = ask.header(name, v);
             }

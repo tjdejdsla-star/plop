@@ -62,7 +62,7 @@ impl Chosen {
 fn effort(d: &Value) -> Result<String, &'static str> {
     let effort = st(&d["effort"]).trim().to_lowercase();
     if !effort.is_empty() && models::effort_label(&effort).is_empty() {
-        return Err("공들이는 정도가 올바르지 않아요.");
+        return Err("노력 정도가 올바르지 않아요.");
     }
     Ok(effort)
 }

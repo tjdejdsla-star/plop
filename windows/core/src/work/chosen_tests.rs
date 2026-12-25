@@ -30,7 +30,7 @@ fn what_was_picked_is_read_as_it_was() {
 fn what_cannot_be_picked_is_said_and_nothing_is_sent() {
     let p = Plop::new();
     let why = |d: Value| p.call_with("POST", "/capture", d, &[]).map_err(|(_, said)| st(&parse(&said)["error"]).to_string()).unwrap_err();
-    let says = ["공들이는 정도가 올바르지 않아요. 다시 골라 주세요.", "그 모델은 지금 고를 수 없어요. 다시 골라 주세요."];
+    let says = ["노력 정도가 올바르지 않아요. 다시 골라 주세요.", "그 모델은 지금 고를 수 없어요. 다시 골라 주세요."];
     assert_eq!(why(json!({"text": "표를 만들어 줘", "effort": "아주"})), says[0]);
     assert_eq!(why(json!({"text": "표를 만들어 줘", "engine": "claude", "model": "gpt-9"})), says[1]);
     assert_eq!(p.store().n("SELECT COUNT(*) FROM jobs", []), 0);
