@@ -291,7 +291,10 @@ async function threadMenu(t) {
     };
     await put();
     await t.sees(`${TOAST} button:text-is("실행 취소")`);
-    await t.page.evaluate(() => window.plopWide.toast('끝났어요 · 다른 일', '결과 보기'));   // 그사이 다른 일이 끝나도 실행 취소가 덮이지 않는다
+    await t.page.evaluate(() => {   // 그사이 다른 일이 끝나도 실행 취소가 덮이지 않는다
+      window.plopWide.toast('끝났어요 · 다른 일', '결과 보기');
+      window.plopWide.toast('끝난 일 2개가 있어요', '보기');
+    });
     await nap(700);
     await t.press(`${TOAST} button:text-is("실행 취소")`);
     await kept(false);
