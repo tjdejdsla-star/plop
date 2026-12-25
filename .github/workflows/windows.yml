@@ -292,7 +292,7 @@ jobs:
   # One table of the three rounds: what worked how many times, what cannot be seen on these machines, and what nobody pressed.
   table:
     needs: [press, shell]
-    if: always() && needs.press.result != 'skipped'
+    if: ${{ !cancelled() && needs.press.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
