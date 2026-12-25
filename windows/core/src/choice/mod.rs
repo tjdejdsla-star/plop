@@ -1,6 +1,7 @@
 //! 고르는 카드. 일하던 AI 가 갈림길에서 물음 한 줄과 보기 2~4개를 내면 확인 카드(asks, 종류 "고르기") 한 장이 된다.
 //! 일은 멈추지 않는다: 추천안대로 해 두고, 되돌릴 수 없는 것(hold)만 남긴 채 이어 간다. 답이 오면 그 일에 잇는다.
 mod carry;
+pub mod pics;
 mod routes;
 
 use crate::lastask;
@@ -84,6 +85,9 @@ fn clean(d: &Question<'_>) -> Result<Clean, String> {
         let mut one = json!({"label": label, "does": does});
         if d.race.is_some() {
             one["job"] = o["job"].clone();
+        }
+        if let Some(place) = pics::keep(&o["pic"]) {
+            one["pic"] = json!(place);
         }
         options.push(one);
     }
@@ -280,13 +284,38 @@ pub fn need_of(a: &Row) -> Value {
             if !o["job"].is_null() {
                 act["job"] = o["job"].clone(); // 고르기 앞에 그 결과를 열어 본다
             }
+            if let Some(pic) = pics::of(a.i("id"), i, o) {
+                act["pic"] = pic;
+            }
             act["call"] = json!({"path": format!("/ask/{}", a.i("id")), "body": {"pick": i}});
             act
         })
         .collect();
     let text = if truthy(&m["say"]) { m["say"].clone() } else { json!(a.s("title")) };
-    json!({"kind": "ask", "form": "choose", "text": text, "note": a.v("why"), "acts": acts,
-        "ref": format!("ask:{}", a.i("id")), "step": KIND, "job": a.v("job_id")})
+    let look = pics::look(&acts);
+    let mut need = json!({"kind": "ask", "form": "choose", "text": text, "note": a.v("why"), "acts": acts,
+        "ref": format!("ask:{}", a.i("id")), "step": KIND, "job": a.v("job_id")});
+    if let Some(look) = look {
+        need["look"] = json!(look);
+    }
+    need
+}
+
+/// 답한 물음에서 사람이 고른 이름이나 적은 말.
+pub fn picked(a: &Row) -> String {
+    let m = a.json("more");
+    let label = m["picked"].as_u64().and_then(|i| m["options"][i as usize]["label"].as_str()).map(String::from);
+    label.unwrap_or_else(|| plain(&m["words"], 200))
+}
+
+/// 물음의 보기를 번호 붙은 줄로. 대화 AI 가 "2번"이 무엇인지 안다.
+pub fn rows(a: &Row) -> Vec<String> {
+    let m = a.json("more");
+    let line = |(i, o): (usize, &Value)| {
+        let does = if truthy(&o["does"]) { format!(" - {}", st(&o["does"])) } else { String::new() };
+        format!("{}. {}{does}{}", i + 1, st(&o["label"]), if m["rec"].as_u64() == Some(i as u64) { " (추천)" } else { "" })
+    };
+    m["options"].as_array().into_iter().flatten().enumerate().map(line).collect()
 }
 
 /// 이 일들에 떠 있는 고르는 카드(오래된 것부터).

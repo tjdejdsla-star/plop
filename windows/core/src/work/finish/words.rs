@@ -10,7 +10,7 @@ rx!(SUMMARY, r"(?m)^[ \t]*요약\s*[:：]");
 // 끝맺는 줄 뒤에 올 수 있는 줄: 빈 줄, 울타리, [제목], "이름:", 목록
 rx!(END_ROW, r"^\s*(?:$|```|-{3,}\s*$|\[[^\]]+\]|[가-힣][가-힣 ]{0,11}[:：]|(?:[-*•]|\d+[.)])\s+\S)");
 // plop 에게만 하는 말
-rx!(SIGNS, r"(?m)^[ \t]*(?:\[(?:단계\s*\d+|검토)\]|\[이어 계획\].*|(?:틀린 기준|고친 것)\s*[:：].*)[ \t]*$\n?");
+rx!(SIGNS, r"(?m)^[ \t]*(?:\[(?:단계\s*\d+|검토|보고)\]|\[이어 계획\].*|(?:틀린 기준|고친 것)\s*[:：].*)[ \t]*$\n?");
 rx!(WRONG, r"(?m)^\s*틀린 기준\s*[:：]\s*(\d+)");
 rx!(NOTHING, r"(?m)^\s*고친 것\s*[:：]\s*없");
 
@@ -57,6 +57,11 @@ pub fn split(text: &str) -> (String, String) {
 /// plop 에게만 하는 말을 뺀 답.
 pub fn plain(text: &str) -> String {
     SIGNS.replace_all(text, "").trim().to_string()
+}
+
+/// 사람에게 전하는 글이면 그 표시를 앞에 단다. 결과 화면이 그 글을 그대로 보인다.
+pub fn marked(said: &str, told: bool) -> String {
+    format!("{}{said}", if told { "[보고]\n" } else { "" })
 }
 
 /// 고친 것이 없다고 했나.

@@ -108,7 +108,7 @@ pub(super) fn record(j: &Row) -> Vec<Value> {
     let mut rows: Vec<Value> = notes.as_array().into_iter().flatten().filter(|n| truthy(&n["t"])).map(line).collect();
     if let Some(text) = [st(&rep["said"]), j.s("result_text")].into_iter().find(|t| !t.trim().is_empty()) {
         rows.push(json!({"t": "h", "level": 2, "text": i18n::t("AI가 남긴 말")}));
-        rows.extend(blocks::blocks(text, false, None));
+        rows.extend(blocks::blocks(&lines::unmarked(text), false, None));
     }
     if let Some(f) = files::look(j.s("path")).filter(|_| files::is_log(j.s("path"))) {
         rows.extend(blocks::blocks(&files::text_of(&f.path, DOC_BYTES), false, None));

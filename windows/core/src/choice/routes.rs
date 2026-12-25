@@ -8,6 +8,8 @@ pub fn add(r: &mut Router) {
     r.post("/internal/choice", make);
     r.get("/internal/choice/{n}", look);
     r.get("/choices", list);
+    r.get("/ask/{n}/pic/{n}", pics::file_of);
+    r.get("/ask/{n}/pic/{n}/thumb", pics::thumb);
 }
 
 fn make(app: &A, rq: &Rq) -> Res {

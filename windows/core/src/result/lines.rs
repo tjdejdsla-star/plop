@@ -16,7 +16,9 @@ const KEYS: &str = r"(?:요약|핵심|바뀐\s*것|더\s*알아\s*둘\s*것|보�
 
 rx!(NONE, r"^\s*(없음|없어요|없습니다|해당\s*없음|-)\s*[.]?\s*(?:\*\*)?\s*$");
 rx!(END_LINE, format!("(?m){LEAD}{KEYS}{TAIL}.*$"));
-rx!(STAGE, r"(?m)^[ \t]*\[(?:단계[ \t]*\d+|검토)\][ \t]*$");
+rx!(STAGE, r"(?m)^[ \t]*\[(?:단계[ \t]*\d+|검토|보고)\][ \t]*$");
+// 이 줄 뒤가 사람에게 전하는 글이다(prompts/work.md)
+rx!(SAID, r"(?m)^[ \t]*\[보고\][ \t]*$");
 rx!(PLAN_LINE, r"(?m)^[ \t]*\[이어[ \t]*계획\].*$");
 rx!(ARROW, r"\s*(?:→|->|=>|⇒)\s*");
 rx!(EMPTY_LINES, r"\n{3,}");
@@ -80,7 +82,22 @@ pub fn columns<const N: usize>(s: &str) -> [String; N] {
     std::array::from_fn(|_| it.next().unwrap_or("").trim().to_string())
 }
 
-/// AI 가 마지막에 사람에게 한 말: 마지막 [단계]·[검토] 표시 뒤의 글에서 끝맺는 줄을 뺀 것.
+/// 사람에게 전하는 글이라고 표시한 것이 있나.
+pub fn is_said(text: &str) -> bool {
+    has(&SAID, text)
+}
+
+/// [보고] 표시가 있으면 그 뒤만.
+pub fn reported(text: &str) -> &str {
+    SAID.find_iter(text).flatten().last().map_or(text, |m| &text[m.end()..])
+}
+
+/// [보고] 표시 줄을 뺀 글.
+pub fn unmarked(text: &str) -> String {
+    sub(&SAID, text, |_| String::new())
+}
+
+/// AI 가 마지막에 사람에게 한 말: 마지막 [단계]·[검토]·[보고] 표시 뒤의 글에서 끝맺는 줄을 뺀 것.
 pub fn last_words(text: &str) -> String {
     let from = STAGE.find_iter(text).flatten().last().map(|m| m.end()).unwrap_or(0);
     let t = sub(&END_LINE, &text[from..], |_| String::new());

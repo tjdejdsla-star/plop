@@ -11,6 +11,7 @@ mod want;
 mod words;
 
 pub use pick::heard;
+pub use view::picks;
 pub use words::guide;
 
 use crate::pieces::Piece;
@@ -102,6 +103,11 @@ pub fn plan(s: &Store, job: i64, text: &str, planner: &Value) {
 /// 안을 골라 그것으로 이어 하는 일인가.
 pub fn is_picked(s: &Store, job: i64) -> bool {
     Rec::of(s, job).is_some_and(|r| r.state == "picked")
+}
+
+/// 고르라고 여쭙는 한 줄.
+pub fn ask_text(n: usize) -> String {
+    format!("시안 {n}개 가운데 하나를 골라 주세요")
 }
 
 /// 고른 안으로 마무리하던 것이나 다시 만들던 것을 그만뒀다. 앞 시안 가운데 다시 고르게 한다.

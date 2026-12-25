@@ -83,6 +83,23 @@ fn view(id: i64, rec: &Rec, status: &str) -> Option<Value> {
     Some(out)
 }
 
+/// 내 차례 카드의 보기. 시안마다 제 그림이 붙고 그 자리에서 고른다(고르는 카드의 acts 와 같은 꼴).
+pub fn picks(id: i64, rec: &Value) -> Vec<Value> {
+    let Some(rec) = Rec::from(rec.clone()) else { return vec![] };
+    let one = |i: &super::Item| {
+        let mut act = json!({"id": i.key, "label": i.name});
+        if !i.desc.is_empty() {
+            act["sub"] = json!(i.desc);
+        }
+        if let Some(f) = files::look(&i.path) {
+            act["pic"] = crate::choice::pics::one(&f, &format!("/jobs/{id}/draft/{}", i.key), &i.name);
+        }
+        act["call"] = json!({"path": format!("/jobs/{id}/pick"), "body": {"key": i.key}});
+        act
+    };
+    rec.items.iter().map(one).collect()
+}
+
 /// 앞 판의 시안도 볼 수 있다. 글자가 겹치면 새 판의 것.
 fn found(app: &A, rq: &Rq) -> Option<Found> {
     let rec = Rec::of(&app.store, rq.n(0))?;

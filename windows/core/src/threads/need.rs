@@ -10,7 +10,7 @@ use crate::turn::card::{is_ship, of as card};
 use crate::turn::missed;
 use crate::util::*;
 use crate::work::hold;
-use crate::{choice, lastask};
+use crate::{choice, drafts, lastask};
 use serde_json::{json, Value};
 
 rx!(ASKING, r"(주세요|주실래요|봐요|보세요|돼요|되나요|할까요|볼까요|드려요)[.!?]?\s*$");
@@ -74,7 +74,13 @@ fn draft(page: &Page, jobs: &[&Row]) -> Option<Value> {
             return None;
         }
         let n = rec["items"].as_array().map(Vec::len).filter(|n| *n > 0)?;
-        Some(json!({"kind": "pick", "text": format!("시안 {n}개 가운데 하나를 골라 주세요"), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": "시안 고르기"}))
+        let picks = drafts::picks(j.i("id"), rec);
+        let mut need = json!({"kind": "pick", "text": drafts::ask_text(n), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": PICK_TITLE});
+        if let Some(look) = choice::pics::look(&picks) {
+            need["look"] = json!(look);
+        }
+        need["picks"] = json!(picks);
+        Some(need)
     })
 }
 
