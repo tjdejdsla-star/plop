@@ -1285,7 +1285,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plop-app"
-version = "1.20.0"
+version = "1.21.0"
 dependencies = [
  "plop-core",
  "serde_json",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "plop-core"
-version = "1.20.0"
+version = "1.21.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
