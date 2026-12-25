@@ -1,8 +1,8 @@
 # Findings that were looked at and are not secrets. One fingerprint a line; everything else is still scanned.
 # A made-up token (the alphabet in order) in a test that checks tokens are masked:
-4148b8484c59e1597d474ff7db966188207b432b:windows/core/src/store/tools.rs:curl-auth-header:240
+8f4ab406cf618444be0a32040cdacb5c4be88a0d:windows/core/src/store/tools.rs:curl-auth-header:240
 # Made-up tokens (counting up, the alphabet in order) in tests on another branch, which the scan also reads:
-e7a71934a466afe5674aa50b28c965cfd33f42a5:windows/core/src/channels/tests.rs:generic-api-key:187
-10ba38db6d53b29ceb761d09be152c9ebb3009d6:windows/core/src/moving/sample.rs:generic-api-key:199
-5f30963362cc5573d9b041250d842e5aa9bff045:windows/core/src/moving/sample.rs:generic-api-key:243
-2fa2543cd4dd50483a382f52485b8a073047c990:windows/core/src/moving/sample.rs:generic-api-key:205
+f5044fbcf2db6086ab0b535276011d50083f6ec8:windows/core/src/channels/tests.rs:generic-api-key:187
+9ac08e9b61a3c46ba27aa3694f7a978458ddcaf1:windows/core/src/moving/sample.rs:generic-api-key:199
+f50aebf6b4a9d4eea950337f61b6eff4690675ad:windows/core/src/moving/sample.rs:generic-api-key:243
+24bc8275a634bea3b885bd3f7a1c0ff99175b0d5:windows/core/src/moving/sample.rs:generic-api-key:205
