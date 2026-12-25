@@ -33,6 +33,7 @@ fn home() -> Home {
     Home { g, store, job, _dir: dir }
 }
 
+#[cfg_attr(windows, allow(dead_code))] // 셸을 보는 시험은 유닉스에만 있다
 impl Home {
     fn kind(&self, tool: &str, input: &Value) -> Kind {
         let policy = Policy::new(&json!({}), Level::Super);
