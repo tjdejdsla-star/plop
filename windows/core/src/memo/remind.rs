@@ -12,7 +12,7 @@ pub fn of(s: &Store, m: &Row) -> Option<Value> {
 }
 
 /// 알림을 건다. 메모는 담아 둔 채로 두고, 사정이 바뀔 때까지 다시 묻지 않는다. line 이 비면 '해 본다면' 한 걸음을 적는다.
-/// at 은 사람이 고른 때("금요일", "2027-01-05 09:00"). 비면 내일 아침.
+/// at 은 사람이 고른 때("금요일", "2027-01-05 09:00"). 비면 내일 아침. 걸어 둔 것이 있으면 그때로 옮긴다.
 pub fn set(app: &A, m: &Row, line: &str, at: &str) -> Result<Value, Bad> {
     let (s, id) = (&app.store, m.i("id"));
     let step = m.json("think")["step"].as_str().unwrap_or("").to_string();
@@ -21,7 +21,8 @@ pub fn set(app: &A, m: &Row, line: &str, at: &str) -> Result<Value, Bad> {
     let chosen = !at.trim().is_empty();
     let alarm = {
         let _one = s.lock(); // 두 번 눌러도 알림은 하나
-        if table::row(s, id).is_some_and(|m| of(s, &m).is_some()) {
+        let old = table::row(s, id).and_then(|m| of(s, &m)).map(|r| int(&r["sched"]));
+        if old.is_some() && !chosen {
             return bad(400, "이미 알림을 걸어 뒀어요.");
         }
         let alarm = schedule::remind(s, &line, if chosen { at } else { "내일" })?;
@@ -30,6 +31,9 @@ pub fn set(app: &A, m: &Row, line: &str, at: &str) -> Result<Value, Bad> {
         let mut cols = json!({"state": state.name(), "archived": 0, "remind": remind.to_string(), "fresh": 0, "out_thread": null, "updated": now()});
         acts::put_off(s, m, &mut cols);
         table::set(s, id, cols);
+        if let Some(old) = old {
+            schedule::unremind(s, old); // 때를 다시 고르면 옮긴다. 새것을 적은 다음에 거둬야 못 걸어도 옛것이 남는다
+        }
         alarm
     };
     let on = if ["오늘", "내일", "모레"].contains(&alarm.said.as_str()) { alarm.said } else { format!("{}에", alarm.said) };
