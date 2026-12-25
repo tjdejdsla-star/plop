@@ -14,16 +14,20 @@ const MOST: usize = 20;
 
 /// 저장한 첨부 글(talk::save_files)과 보낸 것 → 메모에 둘 목록. 보낸 이름을 차례로 붙인다.
 pub fn from_att(att: &str, sent: &Value) -> Vec<Value> {
-    static LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^- (사진|음성|문서|영상): (\S.*?)\s*$").expect("고정 정규식"));
+    static LINE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^- (?:(사진|음성|문서|영상): (\S.*?)|영상 기록 (\S.*)-영상기록\.md)\s*$").expect("고정 정규식"));
+    // 장면을 뽑은 영상은 기록의 자리로 적힌다. 메모에는 그 옆의 영상을 둔다
+    let film = |stem: &str| ["mp4", "mov", "m4v"].iter().map(|e| format!("{stem}.{e}")).find(|p| Path::new(p).is_file()).unwrap_or_default();
     let att = att.strip_prefix(ATT_MARK).unwrap_or(att);
     let found = att.lines().filter_map(|l| LINE.captures(l));
     found
         .enumerate()
         .map(|(i, c)| {
-            let path = c[2].to_string();
+            let kind = c.get(1).map_or("영상", |k| k.as_str());
+            let path = c.get(3).map_or_else(|| c[2].to_string(), |stem| film(stem.as_str()));
             let given = st(&sent[i]["name"]).rsplit(['/', '\\']).next().unwrap_or("").trim();
             let name = if given.is_empty() { files::name(Path::new(&path)) } else { head(given, 120) };
-            json!({"kind": &c[1], "path": path, "name": name})
+            json!({"kind": kind, "path": path, "name": name})
         })
         .collect()
 }

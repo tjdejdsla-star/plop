@@ -4,6 +4,7 @@
 #[path = "windows_clipboard.rs"]
 pub mod clipboard;
 pub mod command;
+pub mod media;
 pub mod proc;
 pub mod pty;
 #[cfg(not(target_os = "macos"))]
@@ -32,6 +33,8 @@ pub mod mac_cage;
 mod mac_cf;
 #[cfg(target_os = "macos")]
 pub mod mac_displays;
+#[cfg(target_os = "macos")]
+mod mac_film;
 #[cfg(target_os = "macos")]
 mod mac_hands;
 #[cfg(target_os = "macos")]

@@ -77,6 +77,7 @@ pub mod state;
 pub mod storage;
 pub mod store;
 pub mod suggest;
+pub mod taken;
 pub mod talk;
 #[cfg(test)]
 pub mod temp;

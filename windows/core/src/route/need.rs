@@ -75,8 +75,8 @@ static RISK: LazyLock<Regex> = LazyLock::new(|| {
 });
 static WEB_LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)https?://").unwrap());
 static PHOTO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^- 사진: ").unwrap());
-/// 받아쓰지 못한 음성은 직접 들어야 한다
-static VOICE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^- 음성: .*\n\s*받아쓴 글: 없음").unwrap());
+/// 받아쓰지 못한 음성은 직접 들어야 하고, 장면을 뽑지 못한 영상(taken::look 이 적는 말)은 직접 보아야 한다
+static VOICE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^- 음성: .*\n\s*받아쓴 글: 없음|^  \(영상 파일인데").unwrap());
 
 /// 부탁에 필요한 것과, 고를 때 함께 볼 사정.
 #[derive(Clone, Debug, Default)]
