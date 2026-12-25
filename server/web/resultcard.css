@@ -69,16 +69,20 @@
 .tc .rc-work li button{border-radius:8px;font-size:13px}
 .rc-work ol b,.rc-step li b{flex:1;min-width:0;color:var(--tc-text);font-weight:400;text-align:left}
 .rc-work small{color:var(--tc-faint);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
-.rc-work ol li>div{padding-right:20px;box-sizing:border-box}
+.rc-work ol.rc-steps{display:grid;gap:12px;padding:6px 0 4px}
+.rc-work .rc-steps div{align-items:baseline;gap:12px;min-height:0}
+.rc-steps b{color:var(--ink);font-size:14px;font-weight:500;line-height:1.45}
+.tc .rc-steps p{max-width:640px;margin-top:2px;line-height:1.5}
+.tc .rc-work .rc-used{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin-top:8px}
+.tc .rc-used button{min-height:32px;margin-right:-6px;padding:0 6px;color:var(--tc-mute);font-size:13px;font-weight:500}
 .rc-work li>.rc-notes{display:block;width:auto;min-height:0;margin:0 0 6px;padding:0 20px 0 12px;border-left:1px solid var(--line)}
 .rc-notes time{margin-right:8px;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
 .rc-work dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin-top:8px}
 .rc-work dl:empty{display:none}
 .rc-work dt{color:var(--tc-faint)}
 .rc-work dd{color:var(--tc-text)}
-.tc .rc-work p{margin:0}
+.tc .rc-work dd p,.tc .rc-notes p{margin:0}
 .rc-work s{color:var(--tc-mute);text-decoration:none}
-.tc .rc-work>button{margin:8px 0 0 -8px;font-size:13px;font-weight:500}
 
 /* 하는 중 */
 .tc.rc-step{padding:0}
@@ -108,7 +112,7 @@
  .tc .rc-foot button,.rc-foot>span{min-height:32px;font-size:13px}
  .tc .rc-foot button{position:relative}
  .tc .rc-foot button::after{content:'';position:absolute;inset:-6px 0}
- .rc-work,.tc .rc-work li button,.tc .rc-work>button{font-size:14px}
+ .rc-work,.tc .rc-work li button,.tc .rc-used button{font-size:14px}
  .rc-work li>:is(div,button),.rc-step li{min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.rc .rc-ring{animation:none}.rc-foot svg,.rc-work svg{transition:none}}

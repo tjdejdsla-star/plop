@@ -240,6 +240,7 @@ impl Desk<'_> {
         if latest {
             log(&mut out, j.i("id"));
             self.full(&j, &mut out);
+            out.get_mut("process").into_iter().for_each(process::tidy);
         } else {
             ["next", "process", "missed", "preview"].iter().for_each(|k| drop(out.shift_remove(*k)));
         }
@@ -352,4 +353,7 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
     }
     card.insert("foot".into(), json!(foot(j, span(j), &d["process"], "")));
     d["card"] = Value::Object(card);
+    if three {
+        d.get_mut("process").into_iter().for_each(process::tidy);
+    }
 }

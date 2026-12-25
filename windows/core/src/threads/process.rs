@@ -287,6 +287,26 @@ fn workers(runs: &[Row], pick: &Value) -> Vec<Value> {
     out
 }
 
+/// 펼쳐 보는 과정에는 지나온 단계와 한 일만. 뺀 것은 작업 기록에 있고 전체 시간은 카드의 맨 아래 줄에 있다.
+pub fn tidy(p: &mut Value) {
+    const KEEP: [&str; 5] = ["name", "done", "now", "desc", "time"];
+    let short = duration(0.0);
+    let Some(p) = p.as_object_mut() else { return };
+    if let Some(phases) = p.get_mut("phases").and_then(Value::as_array_mut) {
+        phases.retain(|x| x["kind"] != "plan");
+        for x in phases.iter_mut().filter_map(Value::as_object_mut) {
+            x.retain(|k, v| KEEP.contains(&k.as_str()) && !(k == "time" && *v == short.as_str()));
+        }
+        p.shift_remove("step_now");
+    }
+    if let Some(used) = p.get_mut("used").and_then(Value::as_object_mut) {
+        used.retain(|k, _| !["time", "sec"].contains(&k.as_str()));
+        for w in used.get_mut("who").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+            w.retain(|k, v| !(k == "role" && *v == "일"));
+        }
+    }
+}
+
 /// 과정 한 벌: phases, step_now, used, changes, basis, log.
 pub fn process(s: &Store, j: &Row, rep: &Value, since: f64, until: f64) -> Value {
     let plan = s.job_public(j)["plan"].as_array().cloned().unwrap_or_default();
@@ -344,6 +364,21 @@ mod tests {
         let one = "가".repeat(130);
         assert_eq!(fit(&one, HEAD_MAX), one);
         assert_eq!(sentences("했어요. 또 했다. 끝"), ["했어요.", "또 했다.", "끝"]);
+    }
+
+    #[test]
+    fn the_opened_process_shows_only_steps_and_what_was_done() {
+        let mut p = json!({
+            "phases": [{"name": "기획", "kind": "plan"}, {"name": "읽기", "done": true, "time": "1분 안쪽", "items": [1]}, {"name": "쓰기", "time": "3분"}],
+            "step_now": 2,
+            "used": {"time": "4분", "sec": 240, "tokens": 9, "who": [{"model": "A", "role": "일"}, {"model": "B", "role": "검토"}]},
+        });
+        tidy(&mut p);
+        let want = json!({
+            "phases": [{"name": "읽기", "done": true}, {"name": "쓰기", "time": "3분"}],
+            "used": {"tokens": 9, "who": [{"model": "A"}, {"model": "B", "role": "검토"}]},
+        });
+        assert_eq!(p, want);
     }
 
     #[test]

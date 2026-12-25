@@ -2,7 +2,7 @@
    다음 할 일, 완주의 기준, 접어 둔 과정. 하는 중인 일은 같은 모양의 작은 카드다. 무엇을 적고 무엇을 누를 수 있는지는 서버(onecard.py)가 정한다.
    다시 그리기, 알림, 여는 곳처럼 화면마다 다른 것은 내 차례 카드와 함께 쓴다(turnCard.view). */
 const resultCard=(()=>{
-  const at=new Map();      // 카드마다 이 화면에서 한 것: open 펼침, parts 펼친 단계, fin 펼친 기준의 표, rows 증거를 펼친 기준, busy 누른 단추를 보내는 중, lost 못 받은 그림
+  const at=new Map();      // 카드마다 이 화면에서 한 것: open 펼침, fin 펼친 기준의 표, rows 증거를 펼친 기준, busy 누른 단추를 보내는 중, lost 못 받은 그림
   const drawn=new Map();   // 카드마다 마지막으로 그린 자료. 누르면 여기서 찾는다
   const see=k=>{ if(!at.has(k))at.set(k,{}); return at.get(k) };
   const keyOf=(it,page)=>[it.kind==='step'?'step':page?'page':'result',it.job,it.round||1].join(':');
@@ -95,7 +95,7 @@ const resultCard=(()=>{
     if(!it.process)return it.foot?`<div class="rc-foot"><span>${esc(it.foot)}</span></div>`:'';
     return `<div class="rc-foot">${b('fold',`<span>${esc(it.foot||'과정')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
   }
-  /* 접어 둔 과정: 단계, 바뀐 것, 확인한 것, 쓴 양 */
+  /* 접어 둔 과정: 지나온 단계와 한 일, 바뀐 것, 확인한 것. 맨 아래에 쓴 양과 작업 기록 */
   const num=n=>{
     const f=v=>(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'');
     for(const [size,unit] of plopI18n.lang()==='ko'?[[1e8,'억'],[1e4,'만']]:[[1e6,'M'],[1e3,'K']])if(n>=size)return f(n/size)+unit;
@@ -103,15 +103,12 @@ const resultCard=(()=>{
   };
   const share=v=>(v=+v)>0?(v<1?Math.max(.1,Math.round(v*10)/10):Math.round(v))+'%':'';
   function work(p,s,b){
-    const u=p.used||{}, steps=list(p.phases).filter(x=>x.kind!=='plan').map((x,i)=>{
-      const notes=list(x.items), many=notes.length>1, on=many&&s.parts?.[i], row=`<b>${esc(x.name||'단계')}</b><small>${esc(x.time||'')}</small>`;
-      return `<li>${many?b('part:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${notes.map(n=>`<p><time>${esc(n.at||'')}</time>${esc(n.text)}</p>`).join('')}</div>`:''}</li>`;
-    }).join('');
+    const u=p.used||{}, steps=list(p.phases).map(x=>`<li><div><b>${esc(x.name||'단계')}</b><small>${esc(x.time||'')}</small></div>${x.desc?`<p>${esc(x.desc)}</p>`:''}</li>`).join('');
     const who=list(u.who).map(w=>[w.role==='일'?'':w.role,w.model||AIN[aiK(w.name)],w.effort].filter(Boolean).join(' '));
-    const used=[u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week),...who].filter(Boolean);
+    const used=[...who,u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week)].filter(Boolean);
     const part=(name,rows)=>rows.length?`<dt>${name}</dt><dd>${rows.map(r=>`<p>${r}</p>`).join('')}</dd>`:'';
-    return `<div class="rc-work">${steps?`<ol>${steps}</ol>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}${part('쓴 양',used.length?[esc(used.join(' · '))]:[])}</dl>
-      ${p.log?.url?b('log','작업 기록 전체 보기'+ic('fwd')):''}</div>`;
+    return `<div class="rc-work">${steps?`<ol class="rc-steps">${steps}</ol>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}</dl>
+      ${used.length||p.log?.url?`<div class="rc-used"><small>${esc(used.join(' · '))}</small>${p.log?.url?b('log','작업 기록'+ic('fwd')):''}</div>`:''}</div>`;
   }
 
   /* 하는 중인 일. 누르면 단계가 그 자리에서 펼쳐진다 */
@@ -157,7 +154,6 @@ const resultCard=(()=>{
     const k=el.closest('[data-card]').dataset.card, it=drawn.get(k), s=see(k), page=k.startsWith('page:'), [what,i,n]=el.dataset.rc.split(':');
     if(!it)return;
     if(what==='fold'){ s.open=!s.open;view().log() }
-    if(what==='part'){ s.parts={...s.parts,[i]:!s.parts?.[i]};view().log() }
     if(what==='fin'){ s.fin=!s.fin;view().log() }
     if(what==='row'){ s.rows={...s.rows,[i]:!s.rows?.[i]};view().log() }
     if(what==='proof')viewOpen({kind:'image',title:it.fin.rows[i].text,name:it.fin.rows[i].text+'.png',src:safe(it.fin.rows[i].shot)});

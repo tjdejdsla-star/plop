@@ -62,10 +62,10 @@ async function finished(t) {
     await t.press(fold);
     await t.gone('.wd-th .rc-work');
   });
-  await t.check('결과 카드의 과정 › 작업 기록 전체 보기: AI 가 적은 기록이 창에 열리고 닫힘', async () => {
+  await t.check('결과 카드의 과정 › 작업 기록: AI 가 적은 기록이 창에 열리고 닫힘', async () => {
     await openTalk(t, NAME);
     await t.press('.wd-th .rc [data-rc=fold]');
-    await t.press(t.page.getByRole('button', { name: '작업 기록 전체 보기' }));
+    await t.press(t.page.getByRole('button', { name: '작업 기록', exact: true }));
     const log = t.page.frameLocator('iframe').getByText(`요약: ${YES}`);
     await t.until(async () => await log.count() > 0, '기록이 보이지 않아요');
     await t.press(t.page.getByRole('button', { name: '닫기', exact: true }));
