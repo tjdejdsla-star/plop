@@ -33,6 +33,8 @@ svg{stroke-width:1.5}
 .branch{margin-bottom:8px}.folder,.pj{height:34px}.folder{padding:0 3px 0 0}.folder .icon{order:1}.pj{padding:0 4px 0 12px}.pj b{font-weight:640;color:var(--ink)}.pj .state{color:var(--mute);gap:5px;font-size:12px}.pj .state svg{width:12px;height:12px}.pj .truncate{margin-right:auto}
 .leaf{min-height:32px;height:32px;padding:0 10px 0 12px;gap:9px;font-size:13px;font-weight:500}.leaf small{font-size:12px;font-weight:400}.small .leaf{min-height:30px;height:30px}
 .leaves{display:grid;gap:1px;padding-top:1px}.leaf{color:var(--mute)}.leaf:not(.is-done){color:var(--text)}.leaf.chosen{color:var(--ink)}.leaf .state{width:14px;margin-left:-2px}
+/* 열 줄 밑은 펼치기. 접힌 줄에 볼 것이 있으면 접힌 프로젝트처럼 수를 함께 적는다 */
+.leaf.more,.leaf.more:not(.is-done){color:var(--mute)}.leaf.more:hover{color:var(--text)}.leaf.more .state{width:auto;margin:0;gap:5px;font-size:12px}.leaf.more>svg{width:14px;height:14px;margin-right:-1px}.leaf.more[aria-expanded=true]>svg{transform:rotate(180deg)}
 /* 굵은 이름은 내 차례만 */
 .leaf.is-me,:is(.item,.work,.got,.flow).is-me b{font-weight:640;color:var(--ink)}:is(.item,.work,.got,.flow):not(.is-me) b{font-weight:500}:is(.item,.work,.got).is-done b{color:var(--text)}
 .new-thread{height:36px;margin:8px 2px 0 0;padding:0 12px;box-shadow:none;background:var(--hover)}.new-thread kbd{border:0}

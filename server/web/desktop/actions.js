@@ -49,6 +49,8 @@ async function action(b,e){
   case 'file-search':searchDialog(true);break;
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
+  case 'more-threads':X.wide.has(d.p)?X.wide.delete(d.p):X.wide.add(d.p);renderTree();
+   if(!X.wide.has(d.p))q(`[data-focus="${CSS.escape('more'+d.p)}"]`)?.scrollIntoView({block:'nearest'});break;
   case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;

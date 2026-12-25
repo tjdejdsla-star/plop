@@ -145,6 +145,14 @@ function displayName(t){
  const twins=ids().filter(v=>v.title===t.title&&v.project===t.project),when=v=>age(v.updated);
  return twins.length>1?`<span class="twin"><span>${esc(t.title)}</span><small>${twins.some(v=>v.id!==t.id&&when(v)===when(t))?hm(t.updated):when(t)}</small></span>`:esc(t.title)
 }
+/* 프로젝트마다 열 줄까지. 자리는 내 차례, 지금 연 것, 안 본 결과, 하는 중이 먼저 갖고 줄의 차례는 그대로 둔다 */
+const TREE_ROWS=10;
+function treeRows(p,rows,all){
+ if(all||X.wide.has(p)||rows.length<=TREE_ROWS)return rows;
+ const need=t=>t.phase==='me'?0:!X.tool&&t.id===X.thread?1:t.phase==='new'?2:t.phase==='run'?3:4;
+ const seats=new Set([...rows].sort((a,b)=>need(a)-need(b)).slice(0,TREE_ROWS));
+ return rows.filter(t=>seats.has(t))
+}
 function renderTree(){
  const match=X.find.trim().toLowerCase(),dict=new Map();
  for(const t of ids()){if(!dict.has(t.project))dict.set(t.project,[]);dict.get(t.project).push(t)}
@@ -153,12 +161,14 @@ function renderTree(){
    (!match||[t.title,t.project,t.engine].join(' ').toLowerCase().includes(match)));
   if(!children.length&&(X.filter||match&&!p.toLowerCase().includes(match)))return '';
   const open=!X.folded.has(p)||!!match,selected=!X.tool&&X.project===p;
+  const shown=treeRows(p,children,!!match||!!X.filter),rest=children.filter(t=>!shown.includes(t)),wide=X.wide.has(p)&&!match&&!X.filter&&children.length>TREE_ROWS;
+  const more=rest.length||wide?btn('more-threads',(p||'그 밖의 일')+' 스레드 '+(wide?'접기':rest.length+'개 더 보기'),`<span class="grow">${wide?'접기':rest.length+'개 더 보기'}</span>${summary(rest)}${ic('chev')}`,'leaf more',{p,focus:'more'+p},'aria-expanded="'+wide+'"'):'';
   return `<div class="branch"><div class="folder ${selected?X.thread?'here':'selected':''}">
    ${icon('fold',(p||'그 밖의 일')+(open?' 접기':' 펼치기'),'chev',{p,focus:'fold'+p},open?'':'shut','aria-expanded="'+open+'"')}
    ${btn('project',p||'그 밖의 일',ic('deskFolder')+`<b class="truncate">${esc(p||'그 밖의 일')}</b>${open?'':summary(children)}`,'pj',{p,focus:'p'+p})}
-   </div>${open?`<div class="leaves">${children.map(t=>btn('thread',[t.title,AIN[aiK(t.engine)]||t.engine,phases[t.phase]||'완료',age(t.updated)].filter(Boolean).join(' · '),
+   </div>${open?`<div class="leaves">${shown.map(t=>btn('thread',[t.title,AIN[aiK(t.engine)]||t.engine,phases[t.phase]||'완료',age(t.updated)].filter(Boolean).join(' · '),
      `<span class="truncate grow">${displayName(t)}</span>${prSign(t)}${sign(t.phase)}`,
-     'leaf'+tone(t.phase)+' '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}</div>`:''}</div>`
+     'leaf'+tone(t.phase)+' '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}${more}</div>`:''}</div>`
  }).join('');
  setHtml('#tree',tree||empty(X.filter||match?'찾은 것이 없어요':'프로젝트가 없어요','',X.filter||match?textBtn('clear-filter','모두 보기'):textBtn('new-project','새 프로젝트')))
 }
@@ -197,6 +207,7 @@ function projectRenamed({from,to}){
  for(const at of [...X.trail,X.last])if(at?.p===from)at.p=to;
  for(const kept of [X.drafts,X.positions])if(kept.has('p'+from)){kept.set('p'+to,kept.get('p'+from));kept.delete('p'+from)}
  if(X.folded.delete(from)){X.folded.add(to);write('folded',[...X.folded])}
+ if(X.wide.delete(from))X.wide.add(to);
  if(X.of===from)X.of=to;
  if(X.project!==from)return;
  X.project=to;if(!X.tool)write('route',{p:to,id:X.thread})
