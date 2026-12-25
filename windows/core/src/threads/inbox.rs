@@ -25,6 +25,8 @@ pub struct Brief {
     pub me: Vec<Value>,
     pub new: Vec<Value>,
     pub later: Vec<Value>,
+    /// 하는 중(running) 가운데 사용자가 멈춰 둔 스레드
+    pub paused: Vec<i64>,
     pub running: Vec<Value>,
     pub count: usize,
 }
@@ -78,6 +80,9 @@ pub fn brief(s: &Store) -> Brief {
                 d["title"] = json!(t.s("title"));
                 d["now"] = d["sub"].clone();
                 d["steps"] = p.steps.iter().filter(|x| truthy(&x["job"]) && (x["s"] == "r" || x["s"] == "w")).cloned().collect();
+                if p.shown() == "paused" {
+                    out.paused.push(t.i("id"));
+                }
                 out.running.push(d);
             }
             _ => {}

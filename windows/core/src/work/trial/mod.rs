@@ -5,7 +5,7 @@
 mod verdict;
 
 use super::choose::{choose, Choice};
-use super::desk::desk;
+use super::desk::{desk, Halt};
 use super::turn::{Call, Took};
 use super::{early, ga, handoff, missions, review};
 use crate::engines::{self, cage, Event, Fail, Req, Role, Tools};
@@ -199,6 +199,10 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
             break Some(v);
         }
     };
+    // 멈춰 둔 일은 무엇을 하다 멈췄는지 남겨, 이어 할 때 확인부터 잇는다
+    if matches!(desk(app).halted(jid), Some(Halt::Hold | Halt::Closing)) {
+        return;
+    }
     early::clear(s, jid);
     if desk(app).halted(jid).is_some() {
         return;

@@ -53,7 +53,7 @@ pub use claude::GATE;
 pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use fault::{classify, limit_notice, reset_in};
-pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
+pub use link::{back_since, claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use menu::own;
 pub use resume::resume;
 pub use set::{all, built_in, chain, confs, get, listed, name_of, overview};
@@ -293,11 +293,6 @@ impl Stop {
 
     pub fn is(&self) -> bool {
         self.0.on.load(Ordering::SeqCst)
-    }
-
-    /// 도는 프로그램을 그 자리에 세우거나(true) 다시 돌린다(false). 맡은 프로그램이 없으면 false.
-    pub fn freeze(&self, on: bool) -> bool {
-        self.0.kill.lock().as_ref().is_some_and(|k| k.freeze(on))
     }
 
     /// 맡은 프로그램이 띄운 것 가운데 하나인가.

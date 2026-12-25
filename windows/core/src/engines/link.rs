@@ -244,6 +244,12 @@ pub fn signed_out(app: &A, name: &str) -> bool {
     of_engine(&state(app), name).is_some_and(|l| l["state"] == "login")
 }
 
+/// 그때 뒤로 다시 찾아보니 이 AI 가 로그인되어 있나.
+pub fn back_since(app: &A, name: &str, at: f64) -> bool {
+    let state = state(app);
+    st(&state["at"]) > fmt("%Y-%m-%dT%H:%M:%S", at).as_str() && of_engine(&state, name).is_some_and(|l| l["state"] == "ready")
+}
+
 /// 맡을 일과 대화의 AI 가 하나도 바로 쓸 수 없을 때, 작성칸 위에 보일 한 줄과 단추.
 pub fn compose_block(app: &A) -> Option<Value> {
     let state = state(app);

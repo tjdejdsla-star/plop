@@ -41,7 +41,7 @@ pub fn card(s: &Store, page: &Page, t: &Row) -> Value {
         d["last"] = json!(last);
     }
     let p = flow::phase(s, page, t);
-    d["phase"] = json!(p.name);
+    d["phase"] = json!(p.shown());
     d["need"] = p.need.clone();
     d["steps"] = json!(p.steps);
     // 줄 밑의 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 끝났으면 결과

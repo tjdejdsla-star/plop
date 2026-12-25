@@ -5,6 +5,7 @@ use crate::site::landed::KEY as LANDED;
 use crate::store::{decode_job, Row, Store};
 use crate::turn::{close::Closed, missed};
 use crate::util::*;
+use crate::work::hold;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -15,7 +16,7 @@ pub const SOFAR: &str = "flow_sofar:";
 
 /// 긴 글과 첨부 원문은 상세에서만 읽는다.
 const JOBS: &str = "SELECT i.thread, i.ref, j.id, j.status, j.kind, j.title, j.summary, j.path, j.created, j.started, j.finished, j.error, \
-    j.pick, j.engine, j.model, j.effort, j.session_id, j.report, j.parent, \
+    j.pick, j.engine, j.model, j.effort, j.session_id, j.report, j.parent, j.hold, j.finish, \
     CASE WHEN j.status IN ('running','planning') THEN j.notes END AS notes, \
     CASE WHEN j.status IN ('running','planning','queued') THEN j.plan END AS plan \
     FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread IN ({ids}) ORDER BY i.thread, i.ref";
@@ -64,8 +65,8 @@ pub struct Page {
     jobs: HashMap<i64, Vec<Row>>,
     /// 일마다 거느린 미션·검토
     kids: HashMap<i64, Vec<i64>>,
-    /// 진행 중인 큰일의 하는 중인 미션(새것 먼저)
-    working: HashMap<i64, Vec<Row>>,
+    /// 진행 중인 큰일의 아직 안 끝난 미션(새것 먼저)
+    open: HashMap<i64, Vec<Row>>,
     pub asks: HashMap<i64, Vec<Row>>,
     pub mine: HashMap<i64, Vec<Row>>,
     pub drafts: HashMap<i64, Value>,
@@ -135,7 +136,7 @@ impl Page {
             self.kids.entry(r.i("parent")).or_default().push(r.i("id"));
         }
         let big: Vec<i64> = self.each().filter(|j| j.s("kind") == "project" && ACTIVE.contains(&j.s("status"))).map(|j| j.i("id")).collect();
-        self.working = grouped(select(s, "SELECT * FROM jobs WHERE parent IN ({ids}) AND status='running' ORDER BY id DESC", &big), "parent");
+        self.open = grouped(select(s, "SELECT * FROM jobs WHERE parent IN ({ids}) AND status IN ('running','queued') ORDER BY id DESC", &big), "parent");
     }
 
     fn read_status(&mut self, s: &Store) {
@@ -191,9 +192,23 @@ impl Page {
         self.kids.get(&job).map(Vec::as_slice).unwrap_or(&[])
     }
 
+    fn open(&self, job: i64) -> &[Row] {
+        self.open.get(&job).map(Vec::as_slice).unwrap_or(&[])
+    }
+
     /// 큰일이면 지금 하는 미션들.
-    pub fn working(&self, job: i64) -> &[Row] {
-        self.working.get(&job).map(Vec::as_slice).unwrap_or(&[])
+    pub fn working(&self, job: i64) -> impl Iterator<Item = &Row> {
+        self.open(job).iter().filter(|k| k.s("status") == "running")
+    }
+
+    /// 남은 일이 모두 사용자가 이어서 하기를 눌러야 움직이는 것인가. 큰일은 미션으로 본다.
+    pub fn rests(&self, thread: i64) -> bool {
+        let rests = |j: &Row| match self.open(j.i("id")) {
+            [] => hold::yours(j),
+            kids => kids.iter().all(hold::yours),
+        };
+        let mut left = self.raw(thread).iter().filter(|j| ACTIVE.contains(&j.s("status"))).peekable();
+        left.peek().is_some() && left.all(rests)
     }
 
     /// 일 번호와 그 일이 거느린 미션 번호. 미션의 확인 카드도 그 스레드의 것이다.

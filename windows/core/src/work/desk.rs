@@ -19,6 +19,8 @@ pub enum Halt {
     Amend,
     /// 맡을 AI·모델·노력을 바꿨다. 바꾼 것으로 이어서 한다
     Switch,
+    /// 멈춰 둔다. 이어서 하기를 누르면 하던 데서 잇는다
+    Hold,
     /// plop 을 끄는 중이다. 저장소는 그대로 두어 다시 켤 때 잇는다
     Closing,
 }
@@ -41,8 +43,6 @@ pub struct Seat {
     pub patience: (f64, f64),
     /// 소식이 없어 끊었으면 기다린 분
     pub silent: Option<i64>,
-    /// 잠시 멈춤이 저절로 풀리는 때
-    pub paused: Option<f64>,
 }
 
 #[derive(Default)]
@@ -115,13 +115,12 @@ impl Desk {
         stop
     }
 
-    /// 도는 일을 멈춘다. 그만두기는 다른 까닭보다 앞선다. 돌고 있지 않으면 false.
+    /// 도는 일을 멈춘다. 그만두기는 다른 까닭보다 앞서고, 멈추는 사이에 바뀐 말이 오면 그 말대로 잇는다. 돌고 있지 않으면 false.
     pub fn halt(&self, jid: i64, why: Halt) -> bool {
         let stop = self.at(jid, |s| {
-            if s.halt.is_none() || why == Halt::Cancel {
+            if s.halt.is_none() || why == Halt::Cancel || (why, s.halt) == (Halt::Amend, Some(Halt::Hold)) {
                 s.halt = Some(why);
             }
-            s.paused = None;
             s.stop.clone()
         });
         match stop {

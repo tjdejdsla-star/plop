@@ -13,6 +13,7 @@ use crate::store::{Row, Store};
 use crate::turn::missed;
 use crate::util::*;
 use crate::work::early::{CHECK, FIX};
+use crate::work::hold;
 use serde_json::{json, Map, Value};
 
 /// 카드에 늘어놓는 다음 할 일. 나머지는 … 안에 둔다
@@ -33,12 +34,18 @@ pub struct Desk<'a> {
     pub need: &'a str,
 }
 
-/// 결과가 먼저 나왔고 확인이 남았나: 무엇을 하는 중인지와 카드에 적을 글.
+/// 결과가 먼저 나왔고 확인이 남았나: 무엇을 하는 중인지(wait 는 멈춰 있거나 차례를 기다림)와 카드에 적을 글.
 pub fn early(j: &Row) -> Option<(&'static str, &'static str)> {
-    if j.s("status") != "running" {
-        return None;
+    let rep = report(j);
+    match (j.s("status"), st(&rep["early"])) {
+        ("queued", how) if !how.is_empty() => Some(("wait", "차례를 기다려요")),
+        ("running", how) => checking(how),
+        _ => None,
     }
-    match st(&report(j)["early"]) {
+}
+
+fn checking(how: &str) -> Option<(&'static str, &'static str)> {
+    match how {
         CHECK => Some((CHECK, "마지막 확인 중이에요")),
         FIX => Some((FIX, "확인하다 찾은 것을 고치고 있어요")),
         _ => None,
@@ -133,11 +140,33 @@ impl Desk<'_> {
         out
     }
 
+    /// 멈춰 있는 까닭 한 줄. 내 차례 카드가 이미 말하면 뺀다.
+    pub fn held(&self, j: &Row) -> Option<Value> {
+        hold::line(j, vec![]).filter(|_| !self.asks_of(j))
+    }
+
+    /// 지금 떠 있는 내 차례 카드가 이 일의 것인가.
+    fn asks_of(&self, j: &Row) -> bool {
+        let id = j.i("id");
+        let Some((kind, of)) = self.need.split_once(':') else { return false };
+        let table = match kind {
+            "job" => return self.need == format!("job:{id}"),
+            "ask" => "asks",
+            "mine" => "mine",
+            _ => return false,
+        };
+        let row = of.trim_start_matches('m').parse::<i64>().unwrap_or(0);
+        self.store().one(&format!("SELECT job_id FROM {table} WHERE id=?"), [row]).is_some_and(|r| r.i("job_id") == id)
+    }
+
     /// 마지막 차례의 결과: 지금 상태에 맞는 줄과 단추까지.
     fn full(&self, j: &Row, card: &mut Map<String, Value>) {
         let next = card.shift_remove("next").unwrap_or(Value::Null);
         if let Some((_, say)) = early(j) {
-            card.insert("checking".into(), json!(say));
+            card.insert("checking".into(), json!(hold::why(j).unwrap_or_else(|| say.into())));
+            if let Some(line) = self.held(j) {
+                card.insert("lines".into(), json!([line]));
+            }
             return;
         }
         let busy = ACTIVE.contains(&j.s("status"));

@@ -155,6 +155,7 @@ impl OldPlop {
         {
             self.put("talk", json!({"id": id, "role": role, "text": text, "at": DAY + id as f64, "done": done, "pics": if id == 1 { json!("[\"2026-10-14/오븐.png\"]") } else { Value::Null }}));
         }
+        self.put("finish_log", json!({"job_id": 1, "n": 1, "at": DAY, "data": "{\"t\": \"have\"}"}));
         self.put("limit_log", json!({"at": DAY, "kind": "5h", "pct": 40.0}));
     }
 

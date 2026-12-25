@@ -4,13 +4,15 @@
 //!   run       일 하나. 맡은 AI 가 안 되면 다음 AI 로
 //!   turn      AI 를 한 번 부르기. 오는 것을 저장소에 적는다
 //!   ending    끝맺기와 멈춘 까닭
-//!   followup  이어서 시키기, 다시 하기, 설정 바꾸기, 잠시 멈추기
+//!   followup  이어서 시키기, 다시 하기, 설정 바꾸기
+//!   hold      멈춰 두기와 이어서 하기. 한도·인터넷·로그인·저장 공간 때문에 선 일이 저절로 잇기
 //!   control   시작 전 글 고치기, 앞으로 옮기기, 하던 일 바꾸기, 모두 그만두기, 터미널로 열기
 //!   remarks   결과에 남긴 메모를 모아 다시 맡기기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
 //!   before    시작 전 카드의 답을 기다리기
 //!   early     확인이 남은 일의 결과를 먼저 보이기
 //!   trial     끝난 일을 다른 대화의 AI 가 직접 돌려 보고 판정하기
+//!   finish    완주: 만들고, 다른 AI 가 직접 해 보고, 고치기를 다 될 때까지
 //!   handoff   끊긴 일의 넘김 파일과 바통
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
@@ -33,13 +35,18 @@ mod draft_tests;
 pub mod early;
 mod ending;
 #[cfg(test)]
-mod fake;
+mod ending_tests;
 #[cfg(test)]
-mod finish_tests;
+mod fake;
+#[allow(dead_code)] // 완주를 돌리는 쪽이 이어서 들어온다
+pub mod finish;
 mod fit;
 mod folders;
 mod followup;
 mod handoff;
+pub mod hold;
+#[cfg(test)]
+mod hold_tests;
 #[cfg(test)]
 mod landed_tests;
 mod lean;
@@ -101,7 +108,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
     let Some(j) = s.job(jid).filter(|j| ["planning", "queued", "running", "failed"].contains(&j.s("status"))) else { return false };
     if j.s("kind") == "project" {
         // 하나씩 그만두면 그사이에 일꾼이 남은 미션을 집어 간다
-        s.x("UPDATE jobs SET status='canceled', finished=? WHERE parent=? AND status='queued' AND followup IS NULL", (now(), jid));
+        s.x("UPDATE jobs SET status='canceled', finished=?, hold=NULL WHERE parent=? AND status='queued' AND followup IS NULL", (now(), jid));
     }
     let running = desk(app).halt(jid, Halt::Cancel);
     if !running {
@@ -109,11 +116,11 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             // 아직 시작하지 않은 이어 하기를 그만두면 앞 결과로 되돌린다
             let at = s.one("SELECT at FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", [jid]).map_or_else(now, |r| r.f("at"));
             let plan = s.drop_pending_followup_plan(&j);
-            s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
+            s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "hold": null, "finished": at, "plan": plan}));
             crate::drafts::undone(s, jid);
             return true;
         }
-        s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));
+        s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null, "hold": null}));
         s.cancel_asks_of(jid); // 시작 전에 묻던 카드가 그만둔 일에 남지 않게
     }
     if j.s("kind") == "project" {

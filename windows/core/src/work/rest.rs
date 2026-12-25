@@ -27,6 +27,14 @@ pub fn say(until: f64) -> String {
     format!("한도가 풀리면 시작 · {}쯤", clock12(until))
 }
 
+/// 사람이 지금 하라고 한 일은 쉬지 않는다.
+pub fn forget(s: &Store, jid: i64) {
+    let Value::Object(mut all) = s.get(KEY) else { return };
+    if all.shift_remove(&jid.to_string()).is_some() {
+        s.set(KEY, all);
+    }
+}
+
 /// 이제 줄에 없는 일의 쉼을 지운다.
 pub fn sweep(s: &Store, queued: &[i64]) {
     let Value::Object(all) = s.get(KEY) else { return };

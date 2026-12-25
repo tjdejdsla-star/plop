@@ -9,7 +9,7 @@ use crate::link;
 use crate::prelude::*;
 
 /// 표마다의 이름. 읽지 못한 줄이 있으면 이 이름으로 알린다.
-const WHAT: [(&str, &str); 24] = [
+const WHAT: [(&str, &str); 25] = [
     ("projects", "프로젝트"),
     ("threads", "스레드"),
     ("jobs", "맡긴 일"),
@@ -33,6 +33,7 @@ const WHAT: [(&str, &str); 24] = [
     ("feedback", "의견"),
     ("limit_log", "한도 기록"),
     ("capture_receipts", "받은 표시"),
+    ("finish_log", "완주 기록"),
     ("kv", "기억해 둔 값"),
 ];
 /// 늘 세어 보이는 것은 앞의 이만큼

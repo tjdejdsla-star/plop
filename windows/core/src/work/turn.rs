@@ -2,7 +2,7 @@
 use super::choose::Choice;
 use super::desk::desk;
 use super::prompt::{self, Setup};
-use super::{folders, handoff, quick, steps, trial};
+use super::{early, folders, handoff, quick, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
 use crate::hands::{self, Hand};
@@ -59,7 +59,8 @@ impl Took {
 /// more 는 이 AI 가 안 될 때 넘길 AI 가 있나.
 pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -> Took {
     let resume = resumes(j, c, before);
-    let fresh = resume && j.s("kind") != "review" && handoff::should_split(app, j);
+    let kept = early::kept(j).filter(|_| resume);
+    let fresh = resume && kept.is_none() && j.s("kind") != "review" && handoff::should_split(app, j);
     let resume = resume && !fresh;
     let plan = steps::open(app, j, resume, &c.pick);
     let active = &plan[steps::base(&plan)..];
@@ -84,6 +85,13 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     let hand = seat.is_none().then(|| hands::of(app, j, c.engine.kind())).flatten();
     texts.system += &hands::note(app, j, hand);
     let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit: time_limit(j), began };
+    if let Some(text) = kept {
+        app.store.note_quiet(j.i("id"), "나와 있던 결과는 그대로 두고, 마지막 확인부터 이어서 해요.");
+        let mut took = call.kept(text, j.of("started").unwrap_or(began));
+        trial::pass(&call, &mut took);
+        return took;
+    }
+    early::clear(&app.store, j.i("id"));
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -177,6 +185,12 @@ impl Call<'_> {
         let silent = silent.filter(|_| !out.is_cut());
         self.record(kind, started, &out, ear.gemini);
         Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, stamp: "", said: ear.said }
+    }
+
+    /// 앞서 끝난 차례의 글을 그대로 들고 온다.
+    fn kept(&self, text: String, began: f64) -> Took {
+        let out = Outcome { text, ..Outcome::default() };
+        Took { out, began, resumed: true, acted: true, mute: false, silent: None, limit: self.limit, stamp: "", said: String::new() }
     }
 
     /// 검토에는 열쇠를 주지 않는다. 읽기만 하는 검토에는 아무것도 주지 않는다.

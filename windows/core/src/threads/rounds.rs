@@ -7,6 +7,7 @@ use crate::models;
 use crate::state::ROUNDS;
 use crate::store::{Row, Store};
 use crate::util::*;
+use crate::work::hold::Hold;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -188,7 +189,12 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
             ("d", j.of("finished").unwrap_or(r.start))
         }
         (None, "canceled") if j.b("summary") || j.b("path") => ("d", j.of("finished").unwrap_or(r.start)),
-        (None, "queued") => ("w", r.start),
+        (None, "queued") => {
+            if let Some(h) = Hold::of(j) {
+                out["now"] = json!(h.say(false));
+            }
+            ("w", r.start)
+        }
         (None, "waiting") => ("m", r.start),
         _ => return None,
     };

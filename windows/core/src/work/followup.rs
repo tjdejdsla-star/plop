@@ -1,8 +1,8 @@
-//! 이미 있는 일에 말을 보태거나 다시 시킨다: 이어서 시키기, 바뀐 요청, 다시 하기, AI·모델·노력 바꾸기, 잠시 멈추기
-//! (server/worker.py 의 _amend·configure_job·_requeue_*, server/jobctl.py).
+//! 이미 있는 일에 말을 보태거나 다시 시킨다: 이어서 시키기, 바뀐 요청, 다시 하기, AI·모델·노력 바꾸기
+//! (server/worker.py 의 _amend·configure_job·_requeue_*, server/jobctl.py 의 put_words).
 use super::chosen::Chosen;
 use super::desk::{desk, Halt};
-use super::{ga, has_result, missions, run};
+use super::{ga, has_result, hold, missions, run};
 use crate::app::A;
 use crate::permissions::{levels::Level, round};
 use crate::store::{Row, Store, RECOVER_AGAIN};
@@ -15,8 +15,6 @@ pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - �
 const AMEND_FOLLOW: &str = "뒤에 들어온 요청이 이 일을 바꿨다. 이미 한 것은 살리되, 아래에 맞게 결과를 고쳐서 끝까지 해 줘. 끝맺는 형식(요약: / 파일:)은 그대로 지키고, 요약에 무엇이 바뀌었는지 한마디 적는다.\n\n[바뀐 요청]\n";
 pub const AGAIN: &str = "멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
 const REDO: &str = "바뀐 모델과 노력으로 앞서 나온 결과를 다시 확인하고 더 완성도 있게 마무리해 줘.";
-/// 잠시 멈춘 일은 이만큼(초) 지나면 저절로 이어 한다
-pub const FREEZE_SEC: f64 = 2.0 * 3600.0;
 
 /// 일이 도는 동안 받은 말. 다시 켜도 남게 kv 에 둔다.
 fn later_key(jid: i64) -> String {
@@ -27,11 +25,15 @@ fn waiting_words(app: &A, jid: i64) -> Vec<String> {
     app.store.get(&later_key(jid)).as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|s| !s.is_empty()).collect()
 }
 
-/// 이어 시킨 말로 일의 이름이 바뀔 수 있나: 끊긴 것을 잇기만 하는 말이면 하는 일은 그대로다.
-pub fn renames(j: &Row) -> bool {
-    let only_resumes = [AGAIN, run::AFTER_LIMIT, RECOVER_AGAIN];
+/// 새로 시킨 말 없이 끊긴 것을 잇기만 하나.
+pub fn only_goes_on(j: &Row) -> bool {
     let said = j.s("followup").trim_start();
-    !said.is_empty() && !["review", "quick"].contains(&j.s("kind")) && !only_resumes.iter().any(|r| said.starts_with(r))
+    [AGAIN, run::AFTER_LIMIT, RECOVER_AGAIN].iter().any(|r| said.starts_with(r))
+}
+
+/// 이어 시킨 말로 일의 이름이 바뀔 수 있나.
+pub fn renames(j: &Row) -> bool {
+    j.b("followup") && !["review", "quick"].contains(&j.s("kind")) && !only_goes_on(j)
 }
 
 /// 말 하나에 딸려 온 것. 그 말로 하는 차례에만 쓴다.
@@ -156,10 +158,43 @@ pub fn amend(app: &A, jid: i64, text: &str, once: &Once<'_>) -> Result<(), Strin
         // 멈추는 사이에 또 바꾸면 두 말을 모두 전한다
         let before = Some(st(&app.store.get(&key)).to_string()).filter(|t| !t.is_empty()).map(|t| t + "\n\n").unwrap_or_default();
         app.store.set(&key, format!("{before}{}", text.trim()));
+        app.store.update_job_quiet(jid, json!({"hold": null})); // 막 멈춘 일이면 멈추지 말고 그 말대로 이어 한다
         desk(app).halt(jid, Halt::Amend);
         return Ok(());
     }
-    say(app, jid, text)
+    if j.s("status") == "running" {
+        return say(app, jid, text);
+    }
+    let said = put_words(app, &j, text.trim());
+    app.store.note(jid, said);
+    Ok(())
+}
+
+/// 시작 전이거나 멈춰 둔 일에 바뀐 말을 넣는다. 사용자가 멈춰 둔 일이면 그 말대로 바로 이어 한다. 돌려주는 것은 알릴 말.
+pub fn put_words(app: &A, j: &Row, text: &str) -> &'static str {
+    const MARK: &str = "[바뀐 요청]\n";
+    let fresh = j.s("status") == "planning" || !j.b("session_id");
+    if fresh {
+        add_words(app, j, text);
+    } else {
+        // 하던 대화가 있는 일은 처음 지시를 다시 읽지 않는다. 앞서 바뀐 말이 있으면 함께 전한다
+        let was = j.os("followup").filter(|f| *f != AGAIN).map(|f| f.split_once(MARK).map_or(f, |x| x.1));
+        let words = was.map(|w| format!("{w}\n\n{text}")).unwrap_or_else(|| text.into());
+        app.store.update_job_quiet(j.i("id"), json!({"followup": format!("{AMEND_FOLLOW}{words}")}));
+    }
+    match (hold::yours(j), fresh) {
+        (true, _) => {
+            hold::resume(app, j);
+            "말씀하신 대로 이어서 할게요."
+        }
+        (_, true) => "시작 전이라 지시에 바로 넣었어요.",
+        _ => "이어 할 때 바뀐 말대로 할게요.",
+    }
+}
+
+/// 다시 줄에 설 때 할 말: 하려던 말이 있으면 그것, 하던 대화가 있으면 하던 데서.
+pub fn next_words(j: &Row) -> Option<String> {
+    j.os("followup").map(String::from).or_else(|| j.b("session_id").then(|| AGAIN.to_string()))
 }
 
 /// 멈춰 세운 까닭대로 다시 줄에 세운다(자리를 비운 뒤 queue 가 부른다).
@@ -172,15 +207,14 @@ pub fn again(app: &A, jid: i64, halt: Option<Halt>) {
             app.store.del(&key);
             Some(format!("{AMEND_FOLLOW}{text}"))
         }
-        _ => j.os("followup").map(String::from).or_else(|| j.b("session_id").then(|| AGAIN.to_string())),
+        _ => next_words(&j),
     };
     back(app, &j, follow, None);
 }
 
 /// 줄 맨 앞에 다시 세운다. 미션이면 프로젝트도 다시 도는 것으로.
 fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
-    let top = app.store.one("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')", []).and_then(|r| r.of("m"));
-    let mut f = json!({"status": "queued", "step": 1, "error": null, "finished": null, "followup": follow, "pos": top.unwrap_or(j.f("pos")) - 1.0});
+    let mut f = json!({"status": "queued", "step": 1, "error": null, "finished": null, "followup": follow, "pos": app.store.top_pos(j)});
     if let Some(p) = plan {
         f["plan"] = p;
     }
@@ -242,35 +276,6 @@ pub fn retry(app: &A, jid: i64) -> Result<(), String> {
     }
     back(app, &j, follow, None);
     Ok(())
-}
-
-// ---------------------------------------------------------------- 잠시 멈추기
-/// 도는 일의 프로그램을 그 자리에 세운다. 도는 일이 아니면 false. 이미 세워 두었으면 시간만 늘린다.
-pub fn freeze(app: &A, jid: i64) -> bool {
-    let fresh = desk(app).at(jid, |s| {
-        let still = s.paused.is_some() || (s.halt.is_none() && s.stop.freeze(true));
-        still.then(|| s.paused.replace(now() + FREEZE_SEC).is_none())
-    });
-    if fresh == Some(Some(true)) {
-        app.store.note(jid, "잠시 멈췄어요.");
-    }
-    fresh.flatten().is_some()
-}
-
-/// 세워 둔 프로그램을 다시 돌린다. 세워 두지 않았으면 false.
-pub fn unfreeze(app: &A, jid: i64) -> bool {
-    let hit = desk(app).at(jid, |s| {
-        let was = s.paused.take().is_some();
-        if was {
-            s.stop.freeze(false);
-            s.heard = now();
-        }
-        was
-    });
-    if hit == Some(true) {
-        app.store.changed();
-    }
-    hit == Some(true)
 }
 
 // ---------------------------------------------------------------- AI·모델·노력 바꾸기
