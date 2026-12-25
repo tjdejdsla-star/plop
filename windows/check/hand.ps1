@@ -229,9 +229,12 @@ function Show-Line {
     if (-not (Line-Shown)) { Toggle-Line }
     $null = Until { Line-Shown } 'Ctrl+Shift+Space 를 눌러도 뜨지 않아요'
     Start-Sleep -Milliseconds 200
-    Press-Keys 0x11, 0x41
-    Press-Keys 0x2E
-    $null = Until { -not (Written) } { "지워지지 않아요: $(Written)" } 3
+    foreach ($try in 1..3) {   # 다른 창이 앞자리를 잠깐 가져갔다 돌려주는 사이에 친 글쇠는 그 창으로 간다
+        Press-Keys 0x11, 0x41
+        Press-Keys 0x2E
+        if ((Wait-For { -not (Written) } 1) -ge 0) { return }
+    }
+    throw "지워지지 않아요: $(Written)"
 }
 function Hide-Line { if (Line-Shown) { Press-Keys 0x1B }; $null = Until { -not (Line-Shown) } 'Esc 를 눌러도 숨지 않아요' }
 

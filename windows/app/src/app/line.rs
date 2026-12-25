@@ -363,6 +363,9 @@ impl Face for Line {
             WM_ERASEBKGND => return Some(LRESULT(1)),
             WM_NCCALCSIZE if w.0 != 0 => {}                          // 창 모두를 안쪽으로 쓴다
             WM_NCHITTEST => return Some(LRESULT(HTCLIENT as isize)), // 끌어서 크기를 바꾸지 않는다
+            // 앞자리를 잃거나 되찾을 때 윈도우가 옛날식 회색 테두리를 글 칸 둘레에 덧그린다. 그림자와 둥근 모서리는 이 말과 상관없이 남는다
+            WM_NCPAINT => {}
+            WM_NCACTIVATE => return Some(LRESULT(1)),
             WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
                 let look = self.look.get();
                 // SAFETY: 글 칸이 그릴 자리에 빛깔을 정한다

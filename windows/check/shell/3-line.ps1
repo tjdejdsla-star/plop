@@ -40,6 +40,21 @@ Check '숨기자마자 다시 부르기를 여섯 번: 뜰 때마다 사라지�
         Hide-Line
     }
 }
+Check '앞자리를 잃었다 되찾아도: 둘레에 윈도우의 옛날식 테두리가 덧그려지지 않음' {
+    Show-Line
+    $line = Named 'plop.line'
+    foreach ($on in 0, 1) { $null = [Win]::PostMessage($line, 0x86, [IntPtr]$on, [IntPtr]::Zero) }   # WM_NCACTIVATE
+    Start-Sleep -Milliseconds 400
+    Add-Type -AssemblyName System.Drawing
+    $r = [Win]::Rect($line)
+    $b = [System.Drawing.Bitmap]::new(12, 1)
+    $g = [System.Drawing.Graphics]::FromImage($b)
+    $g.CopyFromScreen($r.L, [int](($r.T + $r.B) / 2), 0, 0, $b.Size)
+    $edge, $paper = $b.GetPixel(4, 0), $b.GetPixel(11, 0)
+    $g.Dispose(); $b.Dispose()
+    Must ($edge -eq $paper) "테두리 자리의 빛깔 $edge, 바탕 $paper"
+    Hide-Line
+}
 Check 'Esc: 창이 숨고, 쓰던 창으로 돌아감' {
     Click-Desktop
     $was = Until { $front = [Win]::GetForegroundWindow(); if ([Win]::Kind($front) -in 'Progman', 'WorkerW') { $front } } '바탕 화면이 앞에 오지 않아요' 3
