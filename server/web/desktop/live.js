@@ -283,7 +283,12 @@ A.hear=[
 let word=null;   // 몸으로 가고 있는 그 말
 const GULP=.28,QT=Math.PI/2;
 /* 말이 오는 쪽으로 맞는다. dir: 겉면의 어디쯤에 닿을지, hand: 옆으로 돌아갈 때 몸을 가로지르지 않는 쪽 */
-const off=()=>(V.from.x-M.x)/V.R,dir=()=>QT-cl(off()*.17,-.6,.6),hand=()=>Math.abs(off())>.6?Math.sign(off()):sgn();
+const off=()=>(V.from.x-M.x)/V.R,dir=()=>QT-cl(off()*.17,-.6,.6),hand=()=>{const b=crowd(word);return b!=null&&Math.abs(b-QT)>.15?Math.sign(b-QT):Math.abs(off())>.6?Math.sign(off()):sgn()};
+/* 앞 말풍선의 방울처럼 먼저 들어가는 것이 있으면 그 옆으로 비켜 들어간다. 같은 자리로 들어가면 둘이 뭉쳐 울퉁불퉁한 덩어리가 된다. crowd: 그 방울이 있는 쪽, shy: 비켜서 닿을 쪽. 비키는 쪽은 한 번 정하면 바꾸지 않고, 둘로 나뉜 것은 그 양옆으로 갈라지거나 한쪽으로 함께 비켜 서로 벌어진 채로 들어간다 */
+const crowd=s=>{const o=sats.find(o=>o!==s&&o.free&&o.ret&&o.r>5&&!(s.kin&&o.kin===s.kin));return o?Math.atan2(o.y-M.y,o.x-M.x):null};
+const shy=(s,g)=>{const b=crowd(s),o=s.kin&&sats.find(o=>o!==s&&o.kin===s.kin);s.dg=s.dg||0;s.g0=g;if(b!=null&&(o||!s.kin)){const to=g=>Math.atan2(sin(g-b),cos(g-b)),d=to(g),mid=Math.abs(b-QT)<=.15;
+  s.sd=s.sd||(o&&o.sd?(mid?-o.sd:o.sd):(o||Math.abs(d)<.85)&&!mid?Math.sign(QT-b):Math.sign(d)||1);
+  s.dg+=(Math.max(0,.85-d*s.sd,o&&o.sd===s.sd?.50-to(o.g0)*s.sd:0)*s.sd-s.dg)*Math.min(1,DT/.05)}return g+s.dg};
 const lift=function*(a=.10){const p=V.from,s=word=add(a,p.x,p.y,{a0:.004,ga:26,free:1,up:1,nk:1,vx:0,vy:0});
   yield*dur(.14,u=>{const d=ss((u-.45)/.5);s.st=.12*bell(u*1.6)-.24*d;s.go(p.x,p.y-34+8*d,0,620,36)});return s};
 const gone=function*(s,m=2.5){let t=0;while(sats.includes(s)&&t<m){t+=DT;yield}};
@@ -292,18 +297,18 @@ const beside=(s,g,gap)=>{const d=Math.max(M.r,V.R*.92)+s.r+gap;return[M.x+cos(g)
 const bez=(a,b,c,d,e)=>{const f=1-e;return f*f*f*a+3*f*f*e*b+3*f*e*e*c+e*e*e*d};
 /* 슈웅: 처음에 확 치고 나가 몸의 g 쪽으로 휘어 온다. out: 떠날 때, near: 닿을 때 옆으로 부푸는 만큼(몸 반지름의 몫), wind: 나선으로 도는 바퀴, cut: 다 느려지기 전에 넘겨주는 때 */
 const fly=function*(s,g,gap,{out=0,side=0,wind=0,v=1,cut=.80}={}){
-  s.o=[s.x,s.y];   // 떠난 자리. 쉬는 자리가 옮겨지면(carry) 함께 옮긴다
+  const g0=g;s.o=[s.x,s.y];   // 떠난 자리. 쉬는 자리가 옮겨지면(carry) 함께 옮긴다
   const at=()=>{const[x0,y0]=s.o,[x,y]=beside(s,g,gap),h=(y0-y)*.42,lo=V.box.l+s.r+6,hi=V.box.r-s.r-6;return[x0,y0,cl(x0+out*V.R,lo,hi),y0-(y0-y)*.40,cl(x+cos(g)*h*.5+side*V.R,lo,hi),y+Math.max(sin(g),.10)*h,x,y]};
   // 휜 길에서도 빠르기가 고르게, 지나온 길이로 셈한다
   const P=at(),W=[0];let ox=s.x,oy=s.y;for(let i=1;i<=20;i++){const e=i/20,x=bez(P[0],P[2],P[4],P[6],e),y=bez(P[1],P[3],P[5],P[7],e);W.push(W[i-1]+Math.hypot(x-ox,y-oy));ox=x;oy=y}
   const L=W[20],d=cl(.17+L/1650,.24,.44)/v,on=e=>{const w=e*L;let i=1;while(i<20&&W[i]<w)i++;return(i-1+(w-W[i-1])/Math.max(1e-6,W[i]-W[i-1]))/20};
   let px=s.x,py=s.y;s.k=s.c=0;s.st=0;
   // 고리나 꼬리물기에서 몸이 아직 모이는 중이면, 다 모일 무렵에 닿게 조금 늦춘다
-  for(let t=0;t<d*cut;yield){t+=DT*V.tempo*mix(.45,1,ss((M.r/V.R-.35)/.45));const u=t/d,e=1-Math.pow(1-Math.pow(u,1.4),2.0),p=on(e);const q=at(),o=wind?wind*V.R*.30*bell(e):0,a=TAU*Math.abs(wind)*e;
+  for(let t=0;t<d*cut;yield){g=shy(s,g0);t+=DT*V.tempo*mix(.45,1,ss((M.r/V.R-.35)/.45));const u=t/d,e=1-Math.pow(1-Math.pow(u,1.4),2.0),p=on(e);const q=at(),o=wind?wind*V.R*.30*bell(e):0,a=TAU*Math.abs(wind)*e;
     const x=bez(q[0],q[2],q[4],q[6],p)+o*sin(a),y=bez(q[1],q[3],q[5],q[7],p)+Math.abs(o)*.5*(1-cos(a));
     s.vx=(x-px)/DT;s.vy=(y-py)/DT;s.x=s.tx=px=x;s.y=s.ty=py=y}s.o=null};
 /* 밀고 당기기: 날아온 기세 그대로 몸 앞에서 다가갔다 물러났다 한다. 몸도 그쪽으로 마중 나간다. want: 때마다의 [방향, 틈] */
-const near=function*(s,d,want,k=430,c=13,come=1){yield*dur(d,u=>{const[g,gap]=want(u),b=come*ss(u/.45);s.go(...beside(s,g,gap),0,k,c);s.tg=.45*b;s.tx0=cos(g);s.ty0=sin(g);
+const near=function*(s,d,want,k=430,c=13,come=1){yield*dur(d,u=>{const[g1,gap]=want(u),g=shy(s,g1),b=come*ss(u/.45);s.go(...beside(s,g,gap),0,k,c);s.tg=.45*b;s.tx0=cos(g);s.ty0=sin(g);
     lean(.045*b,g);I.x+=cos(g)*8*b;I.y+=sin(g)*8*b})};
 /* 숑. f 는 빠르기, j 는 몸이 받는 세기 */
 const slurp=(s,f,j)=>{s.nk=0;s.jolt=j;s.home(f)};
