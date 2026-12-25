@@ -131,7 +131,7 @@ fn order_by(app: &A, t: &Turn, uses: String) -> Vec<Seat> {
         text: t.text.clone(),
         how: if kept.is_some() { "resume".into() } else { String::new() },
         engine: t.want.clone().or(kept),
-        effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
+        effort: [&t.here["effort"], &conf::get()["talk_effort"]].into_iter().map(st).find(|e| !e.is_empty()).map(String::from),
         uses,
         ..Default::default()
     };

@@ -1,4 +1,4 @@
-// 작성 칸의 고르는 단추들: AI, 작업 폴더, 보낼 프로젝트, 권한. 고른 대로 AI 가 받았는지까지 본다.
+// 작성 칸의 고르는 단추들: 작업 폴더, 보낼 프로젝트, 권한. AI 는 pick-ai.mjs 가 본다. 고른 대로 AI 가 받았는지까지 본다.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { does, WIN } from '../hand.mjs';
@@ -14,7 +14,6 @@ export async function run(t) {
     mkdirSync(join(land(t), name), { recursive: true });
     writeFileSync(join(land(t), name, 'README.md'), name);
   }
-  await engine(t);
   await permission(t);
   await room(t);
   await folder(t);
@@ -35,23 +34,6 @@ async function send(t, text) {
   const { job } = await t.get('/jobs/' + line.steps[0].job);
   const last = t.told('work').at(-1);
   return { line, job, heard: last.told + last.text };   // 폴더는 지시문에, 부탁은 받은 말에 온다
-}
-
-async function engine(t) {
-  const pick = async name => { await t.press(does('engine')); await t.press(`${LAYER} ${does('set-engine', { name })}`); await t.gone(LAYER + ' .sheet'); };
-  await t.check('AI 고르기 › Claude: 단추에 고른 AI 가 보이고, 직접 고른 것으로 맡겨짐', async () => {
-    await pick('claude');
-    await t.same(() => t.attr(does('engine'), 'aria-label'), 'AI · Claude', '단추가 바뀌지 않아요');
-    const { job } = await send(t, '봄맞이 청소 순서 정리해 줘');
-    if (job.want !== 'claude' || job.pick.by !== 'user') throw Error('고른 AI 로 가지 않았어요: ' + JSON.stringify([job.want, job.pick.by]));
-    await t.same(() => t.attr(does('engine'), 'aria-label'), 'AI · Claude', '다음 말에도 그 AI 를 쓰게 남아 있지 않아요');
-  });
-  await t.check('AI 고르기 › 알아서: plop 이 고르게 돌아감', async () => {
-    await pick('');
-    await t.same(() => t.attr(does('engine'), 'aria-label'), 'AI · 알아서', '단추가 바뀌지 않아요');
-    const { job } = await send(t, '여름 휴가 준비물 정리해 줘');
-    if (job.want) throw Error('알아서로 바꿨는데 AI 를 정해 보냈어요: ' + job.want);
-  });
 }
 
 async function permission(t) {

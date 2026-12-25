@@ -1287,7 +1287,11 @@ class H(BaseHTTPRequestHandler):
                     _compose.before_capture(STORE, WORKER, d)
                 else:
                     cmp_active = _compose._thread_active(STORE, th0)
-        want = d.get("engine") if isinstance(d.get("engine"), str) and engines.get(d["engine"]) else None
+        try:   # 고른 AI·모델·노력 (engine, model, effort). 없어진 AI 를 고른 옛 화면의 말은 알아서 맡긴다
+            known = isinstance(d.get("engine"), str) and engines.get(d["engine"])
+            want = WORKER.want_of(d if known else {"effort": d.get("effort")})
+        except ValueError as e:
+            raise Bad(400, "%s 다시 골라 주세요." % e)
         many = d.get("many") if (d.get("many") is True or d.get("many") in ("all", "again") or isinstance(d.get("many"), (list, dict))) else None   # auto3-1211(389) again·{group}
         # many 는 있을 때만 넘긴다 (capture 를 감싸는 다른 기능이 many 를 모르더라도 보통 글은 그대로 지나가게)
         out = WORKER.capture(text, src, mode, want, att=att, **({"many": many} if many else {}))

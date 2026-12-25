@@ -8,7 +8,7 @@ async function action(b,e){
  /* 창 안의 것을 누르면 다음 창도 처음 누른 단추 옆에 뜬다 */
  X.from=b.closest?.('#layer')&&X.anchor?.isConnected?X.anchor:b;
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
- const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done'];
+ const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
  if(X.popup&&!keep.includes(a))dismiss(false);
  if(a.startsWith('au-'))return autoAct(a.slice(3),d);
@@ -64,7 +64,11 @@ async function action(b,e){
   case 'scope':scopePicker();break;
   case 'target':case 'add-target':case 'remove-target':case 'all-targets':case 'thread-only':changeTarget(d,a);break;
   case 'set-scope':commitScope();break;
-  case 'set-engine':draft().engine=d.name;renderControls();q('#entry').focus();break;
+  case 'set-engine':{
+   const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(draft().engine));
+   if(way){pickGliding(d.name,{},way);X.popup.fit(way)}
+   break
+  }
   case 'flip':{
    const it=(autos()[d.key]||[]).find(v=>String(v.id)===d.id);if(!it)break;
    const on=!it.on,raw=it.raw,put=v=>{if(d.key==='sched')raw.status=v?'on':'paused';else raw.on=v;renderTool()};
@@ -176,13 +180,13 @@ function setupEvents(){
   const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-do]');
   if(b&&!b.disabled&&pressKey(b)===was.k)b.click()
  },true);
+ let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
+ addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
+ addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
  ui.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-do]');if(e.target===q('#layer')){dismiss();return}
   if(!b||b.disabled||b.dataset.doing)return;
   e.stopPropagation();b.dataset.doing='true';
- let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
- addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
- addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
   try{await action(b,e)}catch(err){message(failure(err,'하지 못했어요. 다시 눌러 주세요'));if(!err.status)console.warn('plop',err)}
   finally{delete b.dataset.doing}
  });
@@ -295,7 +299,7 @@ studioKeys=function(e){
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}
+  else if(sayOut()){hit();sayAtHome('')}
  }
  return true
 }
-  else if(sayOut()){hit();sayAtHome('')}

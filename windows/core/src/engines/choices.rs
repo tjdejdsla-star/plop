@@ -1,9 +1,12 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
 use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
-use crate::util::local_now;
+use crate::route::cards::finishes;
+use crate::util::{local_now, st};
 use chrono::{Datelike, Local, TimeZone, Timelike};
+use regex::Regex;
 use serde_json::{json, Value};
+use std::sync::LazyLock;
 
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -108,6 +111,31 @@ fn local(models: &[String], here: bool) -> Vec<Value> {
         .collect()
 }
 
+/// 작성칸에서 밀어 고르는 모델: 집안마다 가장 새 것 하나, 가벼운 것부터(choices 는 센 것·새 것부터 온다). 집안이 하나뿐이면 고를 것이 없다.
+fn ladder(choices: &[Value]) -> Vec<Value> {
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\W\d_]+|\d[\d.]*").unwrap());
+    static MAKER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(gpt|gemini)[- ]").unwrap());
+    let mut best: Vec<(String, Value)> = vec![];
+    for c in choices {
+        let name = MAKER.replace(st(&c["name"]), "");
+        let (version, words): (Vec<&str>, Vec<&str>) = WORD.find_iter(&name).map(|w| w.as_str()).partition(|w| w.starts_with(|x: char| x.is_ascii_digit()));
+        let family = words.join(" ");
+        if best.iter().any(|(f, _)| *f == family.to_lowercase()) {
+            continue;
+        }
+        let short = [vec![family.as_str()], version].concat().join(" ");
+        let mut one = json!({"id": c["id"], "name": short.trim(), "efforts": c["efforts"]});
+        if c["finish"] == true {
+            one["finish"] = json!(true);
+        }
+        best.push((family.to_lowercase(), one));
+    }
+    if best.len() < 2 {
+        return vec![];
+    }
+    best.into_iter().rev().map(|(_, one)| one).collect()
+}
+
 /// 쓸 수 없는 AI 의 까닭 한 줄.
 fn off_why(e: &E) -> &'static str {
     match (e.auth(), e.place()) {
@@ -137,6 +165,12 @@ pub fn decorate(app: &A, e: &E, row: &mut Value) {
         "codex" => codex(&models),
         _ => local(&models, e.auth() == Auth::Local),
     });
+    for c in row["choices"].as_array_mut().into_iter().flatten() {
+        if finishes(st(&c["id"])) {
+            c["finish"] = json!(true);
+        }
+    }
+    row["ladder"] = json!(ladder(row["choices"].as_array().map_or(&[], Vec::as_slice)));
     row["models"] = json!(models);
 }
 
@@ -154,6 +188,20 @@ mod tests {
             json!({"id": "gemini-3-neon", "name": "Neon", "title": "가장 똑똑하게", "note": "생각이 많은 일·코드에", "efforts": ["low", "high"]})
         );
         assert_eq!((got.len(), &got[1]["name"]), (2, &json!("Hydrogen")));
+    }
+
+    #[test]
+    fn the_slider_goes_from_light_to_strong_one_model_a_family() {
+        let names = |list: &[&str]| -> Vec<String> {
+            let choices: Vec<Value> = list.iter().map(|n| choice(n, n, "", "", vec![])).collect();
+            ladder(&choices).iter().map(|c| st(&c["name"]).to_string()).collect()
+        };
+        assert_eq!(
+            names(&["GPT-6.3-Astra", "GPT-6.2-Astra", "GPT-6.2-Sol", "GPT-6.1 Terra", "GPT-6-Luna", "GPT-5.6-Luna"]),
+            ["Luna 6", "Terra 6.1", "Sol 6.2", "Astra 6.3"]
+        );
+        assert_eq!(names(&["Fable", "Opus", "Sonnet", "Haiku"]), ["Haiku", "Sonnet", "Opus", "Fable"]);
+        assert!(names(&["Gemma"]).is_empty());
     }
 
     #[test]

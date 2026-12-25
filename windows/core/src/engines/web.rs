@@ -28,7 +28,15 @@ fn view(app: &A) -> Value {
 /// 다른 AI 보다 잘하는 일 넷까지(많이 앞서는 것부터).
 fn good(e: &E) -> Vec<&'static str> {
     // 모델 목록은 프로그램에게 물어야 알아서, 상태를 만들 때는 비워 둔다
-    let ai = Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models: None, conf: set::conf_of(e.name()) };
+    let ai = Ai {
+        name: e.name().into(),
+        label: e.label(),
+        kind: e.kind().into(),
+        auth: e.auth(),
+        models: None,
+        efforts: Default::default(),
+        conf: set::conf_of(e.name()),
+    };
     let weight = ai.goods("");
     let mut list: Vec<(&str, f64)> = TRAITS.iter().filter_map(|t| Some((*t, *weight.get(*t).filter(|w| **w >= 0.5)?))).collect();
     list.sort_by(|a, b| b.1.total_cmp(&a.1));

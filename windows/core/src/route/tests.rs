@@ -23,7 +23,26 @@ fn ai(name: &str) -> Ai {
         _ => ("열쇠 AI", "openai", Auth::Key, &["big-large"]),
     };
     let models = Some(models.iter().map(|m| m.to_string()).collect());
-    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, conf: Value::Null }
+    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, efforts: HashMap::new(), conf: Value::Null }
+}
+
+#[test]
+fn an_effort_the_model_lacks_falls_to_the_next_lower_one() {
+    let g = ai("gemini");
+    let got = ["max", "high", "medium", "low"].map(|e| g.with_effort("gemini-4-neon-medium", e));
+    assert_eq!(got, ["gemini-4-neon-xhigh", "gemini-4-neon-high", "gemini-4-neon-medium", "gemini-4-neon-medium"]);
+    let mut c = ai("codex");
+    assert_eq!(c.fit_effort("gpt-6.2-sol", "max"), "max", "모르면 고른 대로");
+    c.efforts.insert("gpt-6.2-sol".into(), ["low", "high"].map(String::from).to_vec());
+    assert_eq!(["max", "medium", "low"].map(|e| c.fit_effort("gpt-6.2-sol", e)), ["high", "low", "low"]);
+}
+
+#[test]
+fn only_strong_models_can_finish() {
+    let list =
+        ["fable", "claude-opus-5-6", "sonnet", "haiku", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gemini-4-neon", "gemini-4-carbon", "gemma", ""];
+    let strong: Vec<&str> = list.into_iter().filter(|m| cards::finishes(m)).collect();
+    assert_eq!(strong, ["fable", "claude-opus-5-6", "gpt-6.3-astra", "gpt-6.2-sol", "gemini-4-neon"]);
 }
 
 fn numbers(v: &Value) -> HashMap<String, f64> {

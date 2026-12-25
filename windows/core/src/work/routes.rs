@@ -1,6 +1,6 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
-use super::followup::{self, Config, Once};
+use super::followup::{self, Once};
 use super::{control, folders, queue, remarks, waits};
 use crate::app::A;
 use crate::guard;
@@ -125,10 +125,7 @@ fn followup(app: &A, rq: &Rq) -> Res {
 
 fn config(app: &A, rq: &Rq) -> Res {
     let j = find(app, rq)?;
-    let d = rq.body()?;
-    let word = |k: &str| d.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let c = Config { engine: word("engine"), model: word("model"), effort: word("effort").to_lowercase(), rerun: d.get("rerun").is_some_and(truthy) };
-    followup::configure(app, j.i("id"), &c).map_err(|(code, why)| Bad::new(code, why))?;
+    followup::configure(app, j.i("id"), &Value::Object(rq.body()?)).map_err(|(code, why)| Bad::new(code, why))?;
     let now = app.store.job(j.i("id")).unwrap_or_default();
     Ok(json!({"ok": true, "job": app.store.job_public(&now)}).into())
 }

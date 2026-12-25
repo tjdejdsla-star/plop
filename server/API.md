@@ -211,7 +211,7 @@ usage.engines: { 이름: { runs, tokens } }   오늘 플롭이 엔진별로 쓴 
 
 ```
 POST /capture            {text, from, mode?, engine?, to?}
-                           engine: 이번 한 번만 맡길 엔진 이름.  to: 에이전트 이름(그 에이전트에게 하는 말).
+                           engine: 이번 한 번만 맡길 엔진 이름. 함께 model(engines[].choices[].id), effort(low·medium·high·xhigh·max)도. effort 는 engine 없이 혼자 보내도 되고(맡을 AI 는 알아서), 맡은 모델에 없는 노력이면 바로 아래 것으로. 없으면 알아서, 고를 수 없는 값이면 400.  to: 에이전트 이름(그 에이전트에게 하는 말).
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
 POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)

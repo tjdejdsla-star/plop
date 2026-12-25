@@ -1,5 +1,6 @@
 //! 이미 있는 일에 말을 보태거나 다시 시킨다: 이어서 시키기, 바뀐 요청, 다시 하기, AI·모델·노력 바꾸기, 잠시 멈추기
 //! (server/worker.py 의 _amend·configure_job·_requeue_*, server/jobctl.py).
+use super::chosen::Chosen;
 use super::desk::{desk, Halt};
 use super::{ga, has_result, missions, run};
 use crate::app::A;
@@ -37,8 +38,9 @@ pub fn renames(j: &Row) -> bool {
 /// 말 하나에 딸려 온 것. 그 말로 하는 차례에만 쓴다.
 #[derive(Default)]
 pub struct Once<'a> {
-    /// 고른 AI
+    /// 고른 AI("claude" 또는 "claude:opus")와 노력
     pub want: Option<&'a str>,
+    pub effort: Option<&'a str>,
     /// 고른 권한 단계
     pub level: Option<Level>,
     /// 사람이 아니라 맡긴 일이 시켰다
@@ -58,8 +60,15 @@ impl Once<'_> {
         if let Some(level) = self.level(s, j) {
             round::open(s, j.i("id"), Some(level));
         }
-        if let Some(who) = self.want {
-            s.update_job_quiet(j.i("id"), json!({"want": who}));
+        s.update_job_quiet(j.i("id"), self.picks());
+    }
+
+    /// 고른 AI 와 노력을 적을 칸. 노력만 골랐으면 맡던 AI 는 그대로 두고, AI 를 새로 골랐으면 앞 AI 에 맞춘 노력은 지운다.
+    fn picks(&self) -> Value {
+        match (self.want, self.effort) {
+            (Some(who), effort) => json!({"want": who, "effort": effort}),
+            (None, Some(effort)) => json!({"effort": effort}),
+            (None, None) => json!({}),
         }
     }
 }
@@ -67,10 +76,8 @@ impl Once<'_> {
 /// 끝난 일에 새로 한 말을 잇는다. 그사이 상태가 바뀌었으면 잇지 않고 false.
 pub fn follow(app: &A, j: &Row, text: &str, once: &Once<'_>) -> bool {
     let s = &app.store;
-    let mut f = json!({"error": null, "finished": null});
-    if let Some(who) = once.want {
-        f["want"] = json!(who);
-    }
+    let mut f = once.picks();
+    (f["error"], f["finished"]) = (Value::Null, Value::Null);
     let hit = {
         let _g = s.lock(); // 고른 단계가 적히기 전에 일이 시작되지 않게
         let level = once.level(s, j);
@@ -268,34 +275,24 @@ pub fn unfreeze(app: &A, jid: i64) -> bool {
 }
 
 // ---------------------------------------------------------------- AI·모델·노력 바꾸기
-/// 화면에서 고른 것. 빈 글은 "자동".
-#[derive(Default)]
-pub struct Config {
-    pub engine: String,
-    pub model: String,
-    pub effort: String,
-    /// 바꾸고 바로 다시 한다
-    pub rerun: bool,
-}
-
-/// 맡을 AI·모델·노력을 바꾼다. 도는 중이면 하던 단계를 멈추고 바뀐 것으로 잇는다. 안 되면 (코드, 까닭).
-pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
-    let s = &app.store;
+/// 맡을 AI·모델·노력을 바꾼다({engine, model, effort, rerun}). rerun 이면 바꾸고 바로 다시 한다. 도는 중이면 하던 단계를 멈추고 바뀐 것으로 잇는다. 안 되면 (코드, 까닭).
+pub fn configure(app: &A, jid: i64, asked: &Value) -> Result<(), (u16, String)> {
+    let (s, again) = (&app.store, truthy(&asked["rerun"]));
     let j = s.job(jid).ok_or((404, "그 일을 찾지 못했어요.".to_string()))?;
     let t = match missions::only_one(app, &j) {
         Some(t) => t,
         None => return Err((409, "미션으로 나뉜 일은 각 단계를 눌러 바꿔 주세요.".into())),
     };
-    if t.s("status") == "done" && !c.rerun {
+    if t.s("status") == "done" && !again {
         return Err((409, "끝난 일은 다시 하기로만 바꿀 수 있어요.".into()));
     }
-    let c = &Config { model: whole(app, c), engine: c.engine.clone(), effort: c.effort.clone(), rerun: c.rerun };
-    let want = wanted(app, c)?;
+    let c = &Chosen::read(app, asked).map_err(|why| (400, why.to_string()))?;
+    can_take(app, c)?;
     let id = t.i("id");
-    s.update_job_quiet(id, json!({"want": want, "effort": if c.effort.is_empty() { Value::Null } else { json!(c.effort) }}));
+    s.update_job_quiet(id, json!({"want": c.want(), "effort": c.effort()}));
     let running = t.s("status") == "running";
     let switch = running && differs(&t, c) && desk(app).halt(id, Halt::Switch);
-    if c.rerun && ["failed", "canceled", "done"].contains(&t.s("status")) {
+    if again && ["failed", "canceled", "done"].contains(&t.s("status")) {
         rerun(app, &t, c);
     }
     let who = if c.engine.is_empty() { "자동".to_string() } else { engines::get(&c.engine).map(|e| e.label()).unwrap_or_default() };
@@ -316,49 +313,27 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
     Ok(())
 }
 
-/// 화면은 "이름-노력" 이 모델 하나인 AI(Gemini)를 이름으로 묶어 보이고 노력을 따로 고르게 한다. 고른 것을 진짜 모델 이름으로 바꾼다.
-fn whole(app: &A, c: &Config) -> String {
-    let known = engines::get(&c.engine).map(|e| e.models()).unwrap_or_default();
-    if c.model.is_empty() || known.contains(&c.model) || engines::own(app, &c.engine).contains(&c.model) {
-        return c.model.clone();
-    }
-    // 노력을 고르지 않았으면 넉넉한 쪽부터
-    let efforts = if c.effort.is_empty() { vec!["high", "medium", "low"] } else { vec![c.effort.as_str()] };
-    let full = efforts.iter().map(|e| format!("{}-{e}", c.model)).find(|m| known.contains(m));
-    full.unwrap_or_else(|| c.model.clone())
-}
-
-/// 고른 것을 jobs.want 의 글로. 틀리면 까닭.
-fn wanted(app: &A, c: &Config) -> Result<Option<String>, (u16, String)> {
-    if !c.effort.is_empty() && models::effort_label(&c.effort).is_empty() {
-        return Err((400, "공들이는 정도가 올바르지 않아요.".into()));
-    }
-    if c.engine.is_empty() {
-        return if c.model.is_empty() { Ok(None) } else { Err((400, "모델을 고르려면 AI도 함께 골라 주세요.".into())) };
-    }
-    let e = engines::get(&c.engine).ok_or((400, "없는 AI예요.".to_string()))?;
+/// 고른 AI 가 지금 맡을 수 있나. 못 하면 까닭.
+fn can_take(app: &A, c: &Chosen) -> Result<(), (u16, String)> {
+    let Some(e) = engines::get(&c.engine) else { return Ok(()) };
     if !e.available() {
         return Err((409, "이 AI 는 지금 쓸 수 없어요. 설정 > AI 에서 확인해 주세요.".into()));
     }
-    let known = e.models();
-    if !c.model.is_empty() && !known.is_empty() && !known.contains(&c.model) && !engines::own(app, &c.engine).contains(&c.model) {
-        return Err((400, "그 모델은 지금 고를 수 없어요.".into()));
+    match rests(app, c) {
+        Some(until) => Err((409, format!("{} 사용량을 다 써서 {}까지 쉬어요. 그 전에는 다른 AI 가 맡아요.", ga(&e.label()), engines::when_ko(until)))),
+        None => Ok(()),
     }
-    if let Some(until) = rests(app, c) {
-        return Err((409, format!("{} 사용량을 다 써서 {}까지 쉬어요. 그 전에는 다른 AI 가 맡아요.", ga(&e.label()), engines::when_ko(until))));
-    }
-    Ok(Some(if c.model.is_empty() { c.engine.clone() } else { format!("{}:{}", c.engine, c.model) }))
 }
 
 /// 고른 AI 나 그 모델이 한도로 쉬는 중이면 풀리는 때.
-fn rests(app: &A, c: &Config) -> Option<f64> {
+fn rests(app: &A, c: &Chosen) -> Option<f64> {
     let model = c.model.to_lowercase();
     let models = engines::resting_models(app, &c.engine).into_iter().filter(|(m, _)| model.contains(&m.to_lowercase()));
     models.map(|(_, until)| until).chain(engines::resting(app, &c.engine)).reduce(f64::max)
 }
 
 /// 도는 일을 멈추고 다시 불러야 할 만큼 바뀌었나. 자동으로 돌리거나 지금과 같으면 그대로 둔다.
-fn differs(j: &Row, c: &Config) -> bool {
+fn differs(j: &Row, c: &Chosen) -> bool {
     let pick = j.v("pick");
     let engine = j.os("engine").unwrap_or(st(&pick["engine"]));
     let model = j.os("model").unwrap_or(st(&pick["model"]));
@@ -367,7 +342,7 @@ fn differs(j: &Row, c: &Config) -> bool {
         || (!c.effort.is_empty() && c.effort != st(&pick["effort"]))
 }
 
-fn rerun(app: &A, j: &Row, c: &Config) {
+fn rerun(app: &A, j: &Row, c: &Chosen) {
     if j.s("status") == "done" {
         app.store.mark_job(j.i("id"), "redo", None);
         let plan = app.store.append_followup_plan(j, REDO, Some("바뀐 설정으로 다시 마무리"), &[]);

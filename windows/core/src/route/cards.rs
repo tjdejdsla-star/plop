@@ -22,6 +22,8 @@ pub struct Ai {
     pub auth: Auth,
     /// 지금 내놓는 모델. 아직 모르면 None
     pub models: Option<Vec<String>>,
+    /// 모델마다 고를 수 있는 노력. 없는 모델은 모름
+    pub efforts: HashMap<String, Vec<String>>,
     /// 설정 engines.<이름>
     pub conf: Value,
 }
@@ -44,13 +46,15 @@ struct Data {
     models: Vec<(Regex, Value)>,
     /// 대화 차례표: 갈래마다 먼저 답할 AI 의 종류
     talk: Value,
+    /// 완주를 맡길 센 모델의 집안 이름
+    finish: Vec<String>,
 }
 
 static DATA: LazyLock<Data> = LazyLock::new(|| {
     let raw = parse(&crate::web::text("cards.json").unwrap_or_default());
     let rx = |m: &Value| RegexBuilder::new(st(&m["match"])).case_insensitive(true).build().ok();
     let models = raw["models"].as_array().into_iter().flatten().filter_map(|m| Some((rx(m)?, m.clone()))).collect();
-    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone() }
+    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone(), finish: names(&raw["finish"]) }
 });
 
 /// "26b", "7B" 처럼 이름에 적힌 모델 크기
@@ -266,7 +270,13 @@ impl Ai {
         st(&self.part("effort_by_level")[r.level.to_string()]).into()
     }
 
-    /// 노력이 모델 이름 끝에 붙는 AI(Gemini)에서, 고른 노력의 모델 이름으로 바꾼다.
+    /// 고른 노력. 그 모델에 없으면 바로 아래 것.
+    pub fn fit_effort(&self, model: &str, asked: &str) -> String {
+        let has = |e: &&&str| self.efforts.get(model).is_none_or(|had| had.iter().any(|h| h == **e));
+        upto(asked).find(has).map(|e| e.to_string()).unwrap_or_default()
+    }
+
+    /// 노력이 모델 이름 끝에 붙는 AI(Gemini)에서, 고른 노력의 모델 이름으로 바꾼다. 그 노력이 없는 모델이면 바로 아래 것.
     pub fn with_effort(&self, model: &str, effort: &str) -> String {
         if self.kind != "agy" || !EFFORTS.contains(&effort) {
             return model.into();
@@ -277,7 +287,7 @@ impl Ai {
             let end = format!("-{effort}");
             return self.models.iter().flatten().find(|m| m.ends_with(&end)).cloned().unwrap_or_default();
         }
-        Some(format!("{base}-{effort}")).filter(known).unwrap_or_else(|| model.into())
+        upto(effort).map(|e| format!("{base}-{e}")).find(known).unwrap_or_else(|| model.into())
     }
 
     /// 한도가 차면 넘어갈 다음 모델(큰 것부터). 없으면 None.
@@ -314,6 +324,18 @@ pub fn split_effort(model: &str) -> (&str, &str) {
         Some(e) => (&model[..model.len() - e.len() - 1], e),
         None => (model, ""),
     }
+}
+
+/// 고른 노력부터 아래로.
+fn upto(effort: &str) -> impl Iterator<Item = &'static &'static str> {
+    let n = EFFORTS.iter().position(|e| *e == effort).map_or(0, |i| i + 1);
+    EFFORTS[..n].iter().rev()
+}
+
+/// 끝까지 만들고 써 보고 고치는 일(완주)을 맡길 만큼 센 모델인가. 집안 이름은 cards.json 의 finish.
+pub fn finishes(model: &str) -> bool {
+    let low = model.to_lowercase();
+    low.split(|c: char| !c.is_ascii_alphabetic()).any(|w| DATA.finish.iter().any(|f| f == w))
 }
 
 /// 모델 한 칸: 이름 하나 또는 좋은 차례의 목록.

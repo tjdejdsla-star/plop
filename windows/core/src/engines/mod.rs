@@ -369,6 +369,10 @@ pub trait Engine: Send + Sync {
     fn models(&self) -> Vec<String> {
         vec![]
     }
+    /// 그 모델에서 고를 수 있는 노력. 모르면 None.
+    fn efforts(&self, _model: &str) -> Option<Vec<String>> {
+        None
+    }
     /// 남은 한도를 그 AI 의 프로그램에게 묻는다(모델은 부르지 않는다). 물을 길이 없으면 None.
     fn quota(&self) -> Option<Quota> {
         None

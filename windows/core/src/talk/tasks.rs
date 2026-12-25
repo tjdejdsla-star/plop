@@ -20,7 +20,7 @@ pub(super) struct From<'a> {
 impl From<'_> {
     /// 이 말에 고른 것.
     pub fn once(&self) -> work::Once<'_> {
-        work::Once { want: self.want, level: levels::picked(&self.here["perm"]), by_job: truthy(&self.here["capped"]) }
+        work::Once { want: self.want, effort: self.here["effort"].as_str(), level: levels::picked(&self.here["perm"]), by_job: truthy(&self.here["capped"]) }
     }
 }
 

@@ -2,7 +2,8 @@
 use super::{attach, once, preset, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{agents, engines, guard, memo, peers, rules, site, threads, workfolders};
+use crate::work::Chosen;
+use crate::{agents, guard, memo, peers, rules, site, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -47,6 +48,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     let perm = perm(&d["perm"])?;
     let site = site::mode::check(&d["site"])?;
+    let chosen = Chosen::sent(app, d)?;
     let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
     let to = agent(&app.store, d, &mut text);
     let (att, files) = attach::save(&d["files"])?;
@@ -69,14 +71,13 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
             ("race", json!(d["race"].as_array())),
             ("folder", folder),
             ("site", json!(site)),
-            ("effort", json!(d["effort"].as_str())),
+            ("effort", json!(chosen.effort())),
             ("shape", json!(shape)),
             ("refs", json!(refs)),
         ],
     );
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
-    let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
-    let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
+    let line = Line { text, src: src.into(), mode: mode.into(), want: chosen.want(), att, here: here.clone() };
     let mut out = super::take(app, line)?;
     let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));
     let shaped = here["shape"].is_object().then(|| out["parts"].as_array().into_iter().flatten().map(|p| p["id"].clone()).collect::<Vec<_>>());

@@ -262,7 +262,11 @@ function renderControls(){
  let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':d.room||'프로젝트';
  if(n)label=n===1?item(d.targets[0].id)?.title||d.targets[0].title||'스레드 1개':n+'개 스레드';
  setHtml('#scope',btn('scope',label+' · 보낼 곳',`<span class="truncate">${esc(label)}</span>`+ic('chev'),'tool named'+(n||d.room||X.thread&&d.whole?' chosen':'')));
- setHtml('#engine',btn('engine','AI · '+(d.engine?AIN[aiK(d.engine)]||d.engine:'알아서'),d.engine?agent(d.engine,true):'<i class="ring"></i>','tool'));
+ const mine=asList(D.engines),ai=mine.find(e=>e.name===d.engine);
+ if(d.engine&&mine.length&&!ai){pickAI();return}   // 고른 AI 의 연결이 끊겼다
+ const who=ai?.label||AIN[aiK(d.engine)]||d.engine,hard=hardName(d.effort);
+ setHtml('#engine',btn('engine','맡길 AI · '+[d.engine?who:'알아서',d.modelName,hard].filter(Boolean).join(' · '),
+  (d.engine?agent(d.engine,true):'<i class="ring"></i>')+`<span class="truncate">${esc(d.modelName||who||'알아서')}</span>`+(hard?`<small${d.effort==='finish'?' class="top"':''}>${esc(hard)}</small>`:''),'tool named'));
  const loc=d.folder;
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
  setHtml('#request-mode',X.index.permission?btn('request-mode','권한 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
@@ -292,12 +296,28 @@ async function serialized(f){
   reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f)});
  return {type:f.type,name:f.name,data}
 }
+/* 맡길 AI 와 노력은 자리(홈, 프로젝트, 스레드)마다 바꿀 때까지 이어지고, AI 마다 마지막에 고른 모델을 기억해 둔다.
+   완주는 다음에 보내는 말 하나에만 붙으므로 적어 두지 않고, 보내거나 완주가 없는 모델로 옮기면 그 앞에 고른 노력(d.hard)으로 돌아간다.
+   고른 노력이 그 모델에 없으면 바로 아래 것 */
+function pickAI(engine='',more={}){
+ const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),had=at[key]?.effort||'';
+ const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
+ const fit=v=>!v||!X.models||can.includes(v)?v:steps.slice(0,steps.indexOf(v)).filter(s=>can.includes(s)).pop()||'';
+ d.hard=more.effort!=null&&more.effort!=='finish'?more.effort:d.hard??had;
+ if(now.effort!=='finish'||X.models&&!can.includes('finish'))now.effort=fit(d.hard);
+ Object.assign(d,now);
+ const kept={...now,effort:fit(d.hard)};
+ if(engine)last[engine]={model:now.model,modelName:now.modelName};
+ if(engine||kept.effort)at[key]=kept;else delete at[key];
+ write('ai',last);write('aiAt',at);renderControls()
+}
 function submissionData(d,p,id){
  const active=d.targets.length>0;
  const payload={text:d.text.trim()||(d.files.length?'붙인 파일을 확인해 주세요.':'')};
- if(d.engine)payload.engine=d.engine;
+ const effort=d.effort==='finish'?hardFor(d).filter(v=>v!=='finish').pop():d.effort;   // 서버가 완주를 알 때까지는 그 모델의 가장 높은 노력으로
+ for(const [k,v] of Object.entries({engine:d.engine,model:d.model,effort}))if(v)payload[k]=v;
  if(d.perm)payload.perm=d.perm;
- if(active)payload.targets=d.targets.map(t=>({...t,engine:t.engine||d.engine||''}));
+ if(active)payload.targets=d.targets;
  else if(id&&!d.whole)payload.thread=id;
  else if(p||d.room)payload.room=p||d.room;
  return {path:active?roomPath(p)+'/assign':'/capture',payload}
@@ -345,6 +365,7 @@ async function sendRequest(){
   X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게
   if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;
+  if(d.effort==='finish')d.effort=read('aiAt',{})[key]?.effort||'';
   d.retry=null;
   const parts=asList(reply.parts);
   if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));

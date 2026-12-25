@@ -101,8 +101,8 @@ fn go(app: &A, id: i64) -> Result<(), Bad> {
         drop_one(app, id);
         return bad(404, "그 일을 찾지 못했어요.");
     };
-    let c = work::Config { engine: st(&e["engine"]).into(), model: st(&e["model"]).into(), effort: j.s("effort").into(), rerun: true };
-    work::configure(app, id, &c).map_err(|(code, why)| Bad::new(code, why))
+    work::configure(app, id, &json!({"engine": e["engine"], "model": e["model"], "effort": j.s("effort"), "rerun": true}))
+        .map_err(|(code, why)| Bad::new(code, why))
 }
 
 /// 한도가 풀린 것을 대화에 한 번 알린다.

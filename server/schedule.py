@@ -388,8 +388,8 @@ class Scheduler:
             d["last"] = {"at": _iso(r["last"])}
             if r["last_note"]:
                 d["last"]["note"] = r["last_note"]
-        if r["want"]:
-            d["engine"] = r["want"]
+        if config.who(r["want"]):
+            d["engine"] = config.who(r["want"])
         if self._th(r):   # auto2-1211(376) · merge1-1211 원본은 workmore kv
             d["thread"] = self._th(r)
         if self._u(r):

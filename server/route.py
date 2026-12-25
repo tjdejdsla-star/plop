@@ -79,6 +79,7 @@ def data():
                     with suppress(re.error):
                         v["models"].append(dict(m, rx=re.compile(m["match"], re.I)))
             v["talk"] = {k: line for k, line in ((raw.get("talk") or {}).get("order") or {}).items() if isinstance(line, list)}
+            v["finish"] = [str(m).lower() for m in raw.get("finish") or []]
             for k in ("updated", "status"):
                 if raw.get(k):
                     v[k] = str(raw[k])
@@ -489,8 +490,9 @@ def apply_effort_model(eng, model="", effort=""):
     avail = model_harness.inventory(eng)
     if not base:
         return next((x for x in (avail or ()) if x.endswith("-" + eff)), m)
-    cand = "%s-%s" % (base, eff)
-    return cand if avail is None or cand in avail else m
+    if avail is None:
+        return "%s-%s" % (base, eff)
+    return next((c for x in reversed(EFFORTS[:EFFORTS.index(eff) + 1]) for c in ("%s-%s" % (base, x),) if c in avail), m)   # 그 모델에 없는 노력이면 바로 아래 것
 
 
 def detail(pick, eng, model="", level=None, role="work", effort_override="", req=None):
@@ -528,6 +530,11 @@ def detail(pick, eng, model="", level=None, role="work", effort_override="", req
     if base:
         d["why"] = base
     return d
+
+
+def finishes(model):
+    """완주(끝까지 만들고 써 보고 고치기)를 맡길 만큼 센 모델인가. 계열 이름은 cards.json 의 finish."""
+    return bool(set(re.findall(r"[a-z]+", str(model).lower())) & set(data().get("finish") or ()))
 
 
 def ladder(eng):

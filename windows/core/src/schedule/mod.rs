@@ -38,7 +38,7 @@ fn by_itself(src: &str) -> bool {
 
 /// 대화 AI 가 `[예약]` 으로 맡긴 줄(talk/hand.rs) → 답할 글. 못 알아들었으면 None.
 pub fn book(app: &A, slip: &Slip) -> Option<String> {
-    let from = row::From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
+    let from = row::From { src: slip.src, want: slip.want, effort: slip.here["effort"].as_str(), att: slip.att, thread: slip.here["thread"].as_i64() };
     if by_itself(slip.src) {
         return None;
     }

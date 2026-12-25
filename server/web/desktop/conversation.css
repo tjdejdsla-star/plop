@@ -213,7 +213,8 @@
 #request-mode .tool.named{padding:0 8px 0 5px}
 .inputActions #scope{flex:0 1 auto;max-width:240px}
 .ring{display:block;flex:none;box-sizing:border-box;width:15px;height:15px;border-radius:50%;border:1.35px solid currentColor}
-#engine .aiName{margin:0;gap:0}#engine .aiName i{width:11px;height:11px}
+#engine .aiName{margin:0;gap:0}#engine .aiName i{width:9px;height:9px}#engine .ring{width:9px;height:9px}
+#engine{max-width:200px}#engine .tool{gap:7px;padding:0 10px;border-radius:14px;background:var(--hover);color:var(--ink)}#engine small{flex:none;font-size:12.5px;font-weight:450;color:var(--mute)}#engine .top{margin-right:-5px;padding:1px 8px;border-radius:11px;background:var(--turn);color:var(--turn-ink);font-weight:600}
 #working-folder .chosen svg{fill:currentColor}.tool.chosen{background:none}.tool.chosen:hover{background:var(--hover)}
 .tool.strong{color:var(--super)}
 .inputActions .send{width:34px;height:34px;margin-left:4px;border-radius:50%;background:var(--ink);color:var(--desk)}
@@ -294,4 +295,4 @@
  .small #decision:not(:empty){padding-block:5px}
 }
 @media(max-height:670px){#entry{min-height:30px}.inputActions{margin-top:4px}}
-@container pane (width < 420px){.inputActions :is([data-do=expand-entry],[data-do=review-request]){display:none}#scope{max-width:120px}}
+@container pane (width < 420px){.inputActions :is([data-do=expand-entry],[data-do=review-request],#engine small){display:none}#scope{max-width:120px}}
