@@ -124,10 +124,22 @@ pub fn appoint(s: &Store, line: &str, hint: &str, src: &str) -> Option<String> {
     }
 }
 
-/// 다른 조각이 거는 알림 하나 → 예약 번호. day 는 "내일", "2026-12-30" 같은 말이고, 시각이 없으면 그날 아침에 알린다.
-pub fn remind(s: &Store, title: &str, day: &str) -> Result<i64, String> {
+/// 다른 조각이 걸어 둔 알림 하나.
+pub struct Alarm {
+    pub id: i64,
+    pub day: String,
+    /// 울릴 때를 말로: "내일", "1월 5일", "1월 5일 화요일 오전 9시"
+    pub said: String,
+}
+
+/// 다른 조각이 알림 하나를 건다. at 은 "내일", "금요일", "2027-01-05 09:00" 같은 말이고, 시각이 없으면 그날 아침에 알린다.
+pub fn remind(s: &Store, title: &str, at: &str) -> Result<Alarm, Bad> {
     let now = now();
-    save(s, plan(title, day, now).ok_or("언제인지 알아듣지 못했어요.")?, "memo", now)
+    let event = read(at, now).and_then(|_| plan(title, at, now)).filter(|e| remind_at(e, now).is_some());
+    let Some(event) = event else { return bad(400, "언제 알릴지 알아듣지 못했어요. 앞으로 올 때로 적어 주세요.") };
+    let (day, said) = (event.day.clone(), say(&event, now));
+    let id = save(s, event, "memo", now).map_err(|why| Bad::new(409, why))?;
+    Ok(Alarm { id, day, said })
 }
 
 /// 걸어 둔 알림이 아직 울리지 않았나.

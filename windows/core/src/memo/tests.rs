@@ -172,7 +172,7 @@ fn the_chosen_number_is_the_one_on_the_screen() {
 }
 
 #[test]
-fn a_step_can_be_told_tomorrow_morning_and_called_off() {
+fn a_step_can_be_told_later_and_called_off() {
     let (app, s) = (app(), &app().store);
     let id = kept(s, "꽃집에 들러 보기");
     let done = acts::apply(app, id, &json!({"to": "remind"})).unwrap();
@@ -184,7 +184,14 @@ fn a_step_can_be_told_tomorrow_morning_and_called_off() {
     let off = remind::clear(app, id).unwrap();
     assert!(off["item"]["remind"].is_null() && !crate::schedule::waits(s, int(&r["sched"])));
     assert_eq!(remind::clear(app, id).unwrap_err().code, 400);
-    acts::apply(app, id, &json!({"to": "remind"})).unwrap();
+    for at in ["아무 때나", "2020-01-01"] {
+        let no = acts::apply(app, id, &json!({"to": "remind", "when": at})).unwrap_err();
+        assert!(no.code == 400 && no.msg.starts_with("언제 알릴지"), "{at}: {}", no.msg);
+    }
+    let later = day(now() + 5.0 * 86400.0);
+    let done = acts::apply(app, id, &json!({"to": "remind", "when": format!("{later} 09:00")})).unwrap();
+    assert_eq!(done["item"]["remind"]["day"], later.as_str());
+    assert!(st(&done["say"]).contains("오전 9시에 알려 드릴게요."), "{}", done["say"]);
     let sched = int(&memo(s, id).json("remind")["sched"]);
     bin::delete(app, id).unwrap();
     assert!(!crate::schedule::waits(s, sched), "메모를 지우면 알림도 거둔다");

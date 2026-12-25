@@ -246,7 +246,7 @@ fn appointments_live_beside_bookings() {
 #[test]
 fn another_piece_can_set_and_drop_a_reminder() {
     let p = plop();
-    let id = remind(p.store(), "새 글꼴 써 보기", "내일").unwrap();
+    let id = remind(p.store(), "새 글꼴 써 보기", "내일").unwrap().id;
     let b = row::one(p.store(), id).unwrap();
     assert_eq!((b.kind.as_str(), b.title().as_str(), b.next.map(|t| fmt("%H:%M", t)).as_deref()), (REMIND, "새 글꼴 써 보기", Some("08:00")));
     assert!(waits(p.store(), id) && !waits(p.store(), 999));
@@ -344,7 +344,7 @@ fn everything_said_about_a_booking_has_english() {
 fn old_rows_are_swept_but_a_day_summary_and_past_events_stay() {
     let p = plop();
     let s = p.store();
-    let (old, event) = (made(&p, "매일 9시에 표지 정리해 줘"), remind(s, "치과 가기", "내일").unwrap());
+    let (old, event) = (made(&p, "매일 9시에 표지 정리해 줘"), remind(s, "치과 가기", "내일").unwrap().id);
     let daily = row::add(s, &row::New::of("하루 정리", when::read("매일 21시", now()).unwrap(), DAILY), From::default()).unwrap();
     for id in [old.id, event] {
         row::finish(s, id, None);

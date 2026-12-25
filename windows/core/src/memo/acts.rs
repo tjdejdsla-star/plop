@@ -90,7 +90,7 @@ impl Aim {
 }
 
 /// 적용하기: 메모의 '해 본다면' 한 걸음을 일로 맡긴다. 꺼내 여쭤본 것이면 그 스레드에 잇는다.
-/// to 가 remind 면 AI 에게 맡기지 않고 내일 아침 알림으로 건다. 몸으로 하는 걸음이면 to 가 없어도 그렇다.
+/// to 가 remind 면 AI 에게 맡기지 않고 알림으로 건다(when 이 없으면 내일 아침). 몸으로 하는 걸음이면 to 가 없어도 그렇다.
 pub fn apply(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
     let s = &app.store;
     let m = need(s, id)?;
@@ -102,7 +102,7 @@ pub fn apply(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
     let to = st(&d["to"]);
     let alarm = ["remind", "mine"].contains(&to) || (to != "task" && ask::who(&m) == "mine");
     if alarm && d["proposal_index"].is_null() {
-        return remind::tomorrow(app, &m, st(&d["line"]));
+        return remind::set(app, &m, st(&d["line"]), st(&d["when"]));
     }
     if talk::nobody(app) {
         return bad(409, "일을 맡을 AI 가 아직 없어요. 설정의 AI 연결에서 이어 주세요.");
