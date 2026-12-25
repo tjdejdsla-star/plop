@@ -167,7 +167,8 @@ fn environment(pid: u32) -> Option<Vec<u8>> {
 }
 
 /// plop 이 책임지는 프로그램인가. macOS 는 처음 띄운 앱을 책임 프로그램으로 적어 두고, 떼어 내거나(nohup, setsid) 환경을 비워도 바뀌지 않는다.
-/// 개발할 때처럼 다른 앱(터미널)이 plop 을 띄웠으면 그 앱이 책임지므로 이것으로는 가리지 못한다.
+/// 책임이 plop 을 바로 띄운 것에 있을 때도(launchd 가 부른 문이 plop 을 아이로 켠다) 그 문을 뺀 나머지는 plop 의 것이다.
+/// 개발할 때처럼 다른 앱(터미널)의 셸이 plop 을 띄웠으면 그 앱이 책임지므로 이것으로는 가리지 못한다.
 pub fn answers_to_us(pid: u32) -> bool {
     type Ask = unsafe extern "C" fn(c_int) -> c_int;
     static ASK: OnceLock<Option<Ask>> = OnceLock::new();
@@ -176,9 +177,13 @@ pub fn answers_to_us(pid: u32) -> bool {
         let p = libc::dlsym(libc::RTLD_DEFAULT, c"responsibility_get_pid_responsible_for_pid".as_ptr());
         (!p.is_null()).then(|| std::mem::transmute::<*mut std::ffi::c_void, Ask>(p))
     });
-    let me = std::process::id() as c_int;
+    let (me, door) = (std::process::id() as c_int, std::os::unix::process::parent_id() as c_int);
+    let pid = pid as c_int;
     // SAFETY: 값만 주고받는다
-    ask.is_some_and(|ask| unsafe { ask(me) == me && ask(pid as c_int) == me })
+    ask.is_some_and(|ask| unsafe {
+        let holder = ask(me);
+        (holder == me || holder == door && door > 1 && pid != door) && ask(pid) == holder
+    })
 }
 
 pub fn decode(_: &[u8]) -> Option<String> {
