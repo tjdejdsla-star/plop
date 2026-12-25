@@ -97,10 +97,27 @@ pub fn clean_note(text: &str) -> String {
 /// "앱 위치를 읽으려고" → "앱 위치를 읽기"
 fn as_step(t: &str) -> String {
     let Some(stem) = t.strip_suffix("려고") else { return t.to_string() };
-    match stem.strip_suffix('으').filter(|s| !s.is_empty() && jong(s)) {
-        Some(s) => format!("{s}기"),
-        None => format!("{stem}기"),
-    }
+    format!("{}기", root_of(stem))
+}
+
+/// "-려고" 앞에서 바뀐 줄기를 되돌린다: 읽으 → 읽, 들으 → 듣, 지으 → 짓, 도우 → 돕
+fn root_of(stem: &str) -> String {
+    let with = |s: &str, turn: fn(u32) -> u32| {
+        let last = s.chars().next_back().and_then(|c| char::from_u32(turn(c as u32)));
+        last.map(|c| format!("{}{c}", &s[..s.len() - c.len_utf8()]))
+    };
+    let ends = |s: &str, list: &str| s.chars().next_back().is_some_and(|c| list.contains(c));
+    let back = if let Some(s) = stem.strip_suffix('으') {
+        match s.chars().next_back().map(|c| (c as u32).wrapping_sub(0xAC00) % 28) {
+            Some(8) => with(s, |c| c - 1), // 받침 ㄹ 뒤의 "으"는 ㄷ 이 바뀐 것뿐이다
+            Some(0) if ends(s, "지이나부그저") => with(s, |c| c + 19),
+            Some(1..) if jong(s) => Some(s.into()),
+            _ => None,
+        }
+    } else {
+        stem.strip_suffix('우').filter(|s| ends(s, "도구누주")).and_then(|s| with(s, |c| c + 17))
+    };
+    back.unwrap_or_else(|| stem.into())
 }
 
 /// 일의 진행 기록에서 뽑은 과정(뒤에서 n 줄).
@@ -190,6 +207,12 @@ mod tests {
         let mut r = Row::default();
         r.set("notes", json!(notes.iter().map(|t| json!({"t": t})).collect::<Vec<_>>()));
         r
+    }
+
+    #[test]
+    fn a_reason_becomes_the_name_of_a_step() {
+        let steps = ["읽으려고", "들으려고", "지으려고", "이으려고", "도우려고", "모으려고", "지우려고", "찾아보려고"].map(as_step);
+        assert_eq!(steps, ["읽기", "듣기", "짓기", "잇기", "돕기", "모으기", "지우기", "찾아보기"]);
     }
 
     #[test]
