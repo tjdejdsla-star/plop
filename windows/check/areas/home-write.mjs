@@ -93,6 +93,16 @@ const choose = async (t, files) => {
   const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press(does('attach'))]);
   await chooser.setFiles(files);
 };
+/// 붙어 있는 브라우저에는 점검 도구가 50MB 까지만 건네준다. 큰 파일은 자리만 알려 준다.
+const chooseHuge = async (t, file) => {
+  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press(does('attach'))]);
+  await chooser.element().evaluate(el => { el.dataset.pick = 'huge'; });
+  const line = await t.page.context().newCDPSession(t.page);
+  const { root } = await line.send('DOM.getDocument', { depth: -1, pierce: true });
+  const seek = n => n.attributes?.includes('data-pick') ? n : [...n.children ?? [], ...n.shadowRoots ?? []].map(seek).find(Boolean);
+  await line.send('DOM.setFileInputFiles', { files: [file], backendNodeId: seek(root).backendNodeId });
+  await line.detach();
+};
 const handed = (t, where, kind, name, text) => t.page.locator(where).evaluate((el, [kind, name, text]) => {
   const data = new DataTransfer();
   data.items.add(new File([text], name, { type: 'text/plain' }));
@@ -149,7 +159,7 @@ async function attaching(t) {
   await t.check('2GB 를 넘는 파일: 붙지 않고 얼마까지인지 알려 줌', async () => {
     const huge = made('아주 큰 파일.bin', '');
     truncateSync(huge, 2 * 1024 * MB + 1);
-    await choose(t, huge);
+    await chooseHuge(t, huge);
     await t.sees(`${TOAST} >> text=파일 하나는 2GB까지 붙일 수 있어요`);
     await t.same(() => files(t), 0, '너무 큰 파일이 붙었어요');
     unlinkSync(huge);
@@ -165,15 +175,14 @@ async function attaching(t) {
     const heard = await sent(t, () => t.press(does('send')));
     if (!heard.includes('설정')) throw Error('파일이 전해지지 않았어요: ' + heard.slice(-500));
   });
-  if (WIN) await t.check('묶음(tar)을 붙이면 윈도우의 도구로 풀어서, AI 가 속의 파일을 읽을 수 있음', async () => {
-    made('안의 일정.txt', '금요일에 회의');
-    const pack = join(t.plop.box, '묶음.tar');
-    execFileSync(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-cf', pack, '-C', t.plop.box, '안의 일정.txt']);
-    await choose(t, pack);
+  if (WIN) await t.check('7z 를 붙이면 윈도우의 도구로 풀어서, AI 가 속의 파일을 읽을 수 있음', async () => {
+    made('plan.txt', '금요일에 회의');
+    execFileSync(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-a', '-cf', 'pack.7z', 'plan.txt'], { cwd: t.plop.box });
+    await choose(t, join(t.plop.box, 'pack.7z'));
     await t.write(ENTRY, '묶음에 든 것을 봐 줘');
     const heard = await sent(t, () => t.press(does('send')));
-    const inside = join(kept(heard).replace(/\.tar$/, '-푼것'), '안의 일정.txt');
-    if (!heard.includes('안의 일정.txt') || !readFileSync(inside, 'utf8').includes('금요일에 회의')) throw Error('풀리지 않았어요: ' + heard.slice(0, 1500));
+    const inside = join(kept(heard).replace(/\.7z$/, '-푼것'), 'plan.txt');
+    if (!heard.includes('plan.txt') || !readFileSync(inside, 'utf8').includes('금요일에 회의')) throw Error('풀리지 않았어요: ' + heard.slice(0, 1500));
   });
 }
 

@@ -7,7 +7,7 @@ export const TOAST = '#toast.on';
 /// 점검을 여는 창 크기. 노트북에서 창을 작게 둔 사람의 것이다.
 export const SMALL = { width: 480, height: 800 };
 /// 뒤로 가는 단추. 설정은 대화를 덮고, 대화는 목록을 덮으므로 위의 것부터 찾는다.
-const BACKS = ['.settings-back', '.settings-rail ' + act('setback'), `${PANE} ${act('back')}`, '.drshow' + act('tabback')];
+const BACKS = ['.settings-back', '.settings-rail ' + act('setback'), `${PANE} ${act('back')}`, '.drshow' + act('tabback'), '#talk.on #tkDrop'];
 
 /// 아래 줄이 보일 때까지 뒤로 나온다: 열린 서랍, 대화, 결과, 설정에서.
 export async function out(t) {

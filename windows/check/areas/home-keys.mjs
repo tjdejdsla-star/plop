@@ -1,5 +1,5 @@
 // 단축키: 안내 창에 적힌 글쇠를 하나도 빼지 않고 눌러, 적힌 일을 하는지 본다.
-import { does } from '../hand.mjs';
+import { does, nap } from '../hand.mjs';
 
 export const title = '단축키';
 const SHELL = '#shell', SHEET = '#layer .sheet', ENTRY = '#entry';
@@ -154,6 +154,8 @@ async function lists(t) {
   const focus = () => t.find(SHELL).first().evaluate(el => { const a = el.getRootNode().activeElement; return a?.dataset.id || a?.dataset.do || ''; });
   await t.check('↑ ↓ 와 j k: 왼쪽 목록에서 줄을 옮기고 Enter 로 엶', async () => {
     await open(t);
+    const order = () => t.page.locator('#tree ' + does('thread')).evaluateAll(all => all.map(el => el.dataset.id).join());
+    await t.until(async () => { const was = await order(); await nap(1200); return was === await order(); }, '목록의 차례가 멎지 않아요');   // 본 스레드는 아래로 내려간다
     const first = t.page.locator('#tree ' + does('thread')).first();
     await first.focus();
     const from = await focus();
