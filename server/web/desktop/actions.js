@@ -61,6 +61,7 @@ async function action(b,e){
   case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
   case 'general':goHome();break;
   case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
+  case 'moved':item(id)?visit('',id):hpOpenArc();break;   // 되돌리기 전의 차례처럼 보관된 것은 목록에 없다
   case 'close-tab':X.tabs=X.tabs.filter(n=>n!==id);write('tabs',X.tabs);if(id===X.thread)visit(X.project);else renderTabs();break;
   case 'new':scopePicker(true);break;
   case 'scope':scopePicker();break;
