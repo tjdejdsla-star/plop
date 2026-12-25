@@ -1,22 +1,22 @@
-// 자세한 화면의 답장 칸: 이번 요청의 권한과 작업 폴더, 사진 붙였다 빼기, 글쇠로 보내기. 고른 것은 이번 한 번만이어야 한다.
+// 좁은 창의 대화에서 답장 칸: 이번 요청의 권한과 작업 폴더, 사진 붙였다 빼기, 글쇠로 보내기. 고른 것은 이번 한 번만이어야 한다.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { does, WIN } from '../hand.mjs';
+import { WIN } from '../hand.mjs';
 import { answer } from './asks.mjs';
+import { openTalk, SMALL } from '../narrow.mjs';
 import { BLUE } from '../panel.mjs';
 
-export const title = '작업실: 답장 칸';
+export const title = '좁은 창: 답장 칸';
+export const size = SMALL;
 
 const ROOM = '제주 여행', JOB = '제주 2박 3일 여행 일정 짜기';
 const LEVEL = '#mn [data-act^="lvpick"]', FOLDER = '#mn [aria-label^="작업 폴더"]', BOX = '#mn textarea';
 const label = (t, what) => t.attr(what, 'aria-label');
+const NOTE = { name: '준비물.txt', mimeType: 'text/plain', buffer: Buffer.from('수영복, 모자') };
 const PICTURE = { name: '바다.png', mimeType: 'image/png', buffer: Buffer.from(BLUE, 'base64') };
 
 async function open(t, name = JOB) {
-  await t.press('#rail ' + does('main'));
-  await t.press(`#tree .leaf:has-text("${name}")`);
-  await t.press('#chat ' + does('options'));
-  await t.press(t.page.locator('.sb-menu.on [role=menuitem]').filter({ hasText: '자세히 보기' }));
+  await openTalk(t, name);
   await t.press(BOX);
 }
 /// 보내고, 그 말을 받은 AI 의 명령줄까지 준다.
@@ -40,6 +40,7 @@ export async function run(t) {
   await level(t);
   await folder(t);
   await picture(t);
+  await paper(t);
   await typing(t);
 }
 
@@ -108,6 +109,26 @@ async function picture(t) {
     await add();
     const heard = await say(t, '사진도 넣어 줘');
     if (!heard.text.includes('[첨부]')) throw Error('AI 가 사진을 받지 못했어요');
+  });
+}
+
+async function paper(t) {
+  await t.check('답장에 파일 붙이기: 붙인 파일이 보이고, 빼면 사라지고, 다시 붙여 보내면 AI 가 말과 함께 받음', async () => {
+    const add = async () => {
+      await t.press('#mn [data-act="attachment"]');
+      const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press('.media-menu button >> text=파일')]);
+      await chooser.setFiles(NOTE);
+    };
+    await open(t);
+    await add();
+    await t.press('.picked .remove-picked');
+    await t.gone('.picked');
+    await add();
+    await t.press('.picked .inspect');
+    await t.press('.attachment-review .review-close');
+    await t.sees('.picked >> text=준비물');
+    const heard = await say(t, '이어서 준비물도 넣어 줘');
+    if (!heard.text.includes('[첨부]')) throw Error('AI 가 파일을 받지 못했어요');
   });
 }
 

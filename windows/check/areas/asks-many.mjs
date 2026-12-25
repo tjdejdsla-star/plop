@@ -30,10 +30,10 @@ async function several(t) {
   const left = n => t.until(async () => (await t.state()).asks.length === n, `물음이 ${n}개가 되지 않아요`);
   const forgot = async () => { if ((await t.get('/remembered')).items.length) throw Error('이번만이라고 했는데 기억했어요'); };
   let id;
-  await t.check('여럿을 한꺼번에 물으면: 물음마다 카드가 하나씩 나오고, 번호는 맨 앞 카드에만 있음', async () => {
+  await t.check('여럿을 한꺼번에 물으면: 물음마다 카드가 하나씩 나오고, Enter 로 누를 단추는 맨 앞 카드에만 있음', async () => {
     id = await ask('셋을 한꺼번에', INSTALL, PUSH, SCRIPT);
     for (const name of ['거절', '이번만', '허용']) await t.sees(`${SHIP} ${answer(name)}`);
-    await t.same(() => t.count(HOME + ':has([data-kn])'), 1, '번호가 여러 카드에 있어요');
+    await t.same(() => t.count(HOME + ':has([data-tc-top])'), 1, 'Enter 로 누를 단추가 여러 카드에 있어요');
   });
   await t.check('이번만: 허용하되 기억하지 않고, 남은 카드는 그대로임', async () => {
     await t.press(`${SHIP} ${answer('이번만')}`);

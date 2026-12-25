@@ -90,12 +90,12 @@ async function typing(t) {
 
 /// 화면에 파일을 주는 세 가지 길.
 const choose = async (t, files) => {
-  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press(does('attach'))]);
+  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.more('attach-file')]);
   await chooser.setFiles(files);
 };
 /// 붙어 있는 브라우저에는 점검 도구가 50MB 까지만 건네준다. 큰 파일은 자리만 알려 준다.
 const chooseHuge = async (t, file) => {
-  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press(does('attach'))]);
+  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.more('attach-file')]);
   await chooser.element().evaluate(el => { el.dataset.pick = 'huge'; });
   const line = await t.page.context().newCDPSession(t.page);
   const { root } = await line.send('DOM.getDocument', { depth: -1, pierce: true });

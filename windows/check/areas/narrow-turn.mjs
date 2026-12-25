@@ -41,19 +41,18 @@ async function opening(t) {
 }
 
 async function allowing(t) {
-  for (const [name, key, want] of [['허용', '2', '도구를 깔았어요'], ['거절', '1', '깔지 않았어요']]) {
-    for (const [how, press] of [['누르면', at => t.press(`${at} ${answer(name)}`)], [`숫자 글쇠 ${key} 를 누르면`, () => t.keys(key)]]) {
-      await t.check(`내 차례의 카드 › ${name} ${how}: AI 가 그 답을 받아 일을 마치고 내 차례에서 빠짐`, async () => {
-        const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
-        await inbox(t);
-        await t.sees(CARD);
-        await press(CARD);
-        await t.phase(line.id, 'new');
-        const got = await said(t, line.id);
-        if (!got.includes(want)) throw Error(`AI 가 다른 답을 받았어요: ${got}`);
-        await t.gone(CARD);
-      });
-    }
+  const pressed = name => () => t.press(`${CARD} ${answer(name)}`);
+  for (const [how, press, want] of [['허용', pressed('허용'), '도구를 깔았어요'], ['거절', pressed('거절'), '깔지 않았어요'], ['Enter 글쇠', () => t.keys('Enter'), '도구를 깔았어요']]) {
+    await t.check(`내 차례의 카드 › ${how}: AI 가 그 답을 받아 일을 마치고 내 차례에서 빠짐`, async () => {
+      const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
+      await inbox(t);
+      await t.sees(CARD);
+      await press();
+      await t.phase(line.id, 'new');
+      const got = await said(t, line.id);
+      if (!got.includes(want)) throw Error(`AI 가 다른 답을 받았어요: ${got}`);
+      await t.gone(CARD + ':not(.tc-held)');
+    });
   }
   await t.check('카드의 스레드 이름: 누르면 그 대화가 열리고 거기서도 답할 수 있음', async () => {
     const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
@@ -63,7 +62,7 @@ async function allowing(t) {
     await t.phase(line.id, 'new');
     await t.gone(TALK + ' .tc-acts');
     await t.press(`${PANE} ${act('back')}`);
-    await t.gone(CARD);
+    await t.gone(CARD + ':not(.tc-held)');
   });
 }
 
@@ -91,7 +90,7 @@ async function outside(t) {
       await inbox(t);
       await t.press(`${CARD} ${answer(name)}`);
       await t.until(async () => await status(t, ask) === want, '물은 쪽에 답이 가지 않았어요');
-      await t.gone(CARD);
+      await t.gone(CARD + ':not(.tc-held)');
     });
   }
   await t.check('보고 있는 확인에 다른 데서 먼저 답하면: 카드가 걷힘', async () => {
@@ -99,7 +98,7 @@ async function outside(t) {
     await inbox(t);
     await t.sees(CARD);
     await t.post('/ask/' + ask.id, { allow: false });
-    await t.gone(CARD);
+    await t.gone(CARD + ':not(.tc-held)');
   });
   await t.check('거절을 길게 누르면: 까닭 적는 칸이 나오고, 적어 보내면 까닭이 전해짐', async () => {
     const ask = await knock(t, 'Git'), why = CARD + ' .tc-write input';
@@ -120,7 +119,7 @@ async function outside(t) {
     await inbox(t);
     await t.press(`${INBOX} ${card('all')}`);
     for (const ask of asks) await t.until(async () => await status(t, ask) === 'allowed', '답이 가지 않은 것이 있어요');
-    await t.gone(CARD);
+    await t.gone(CARD + ':not(.tc-held)');
   });
   await out(t);
 }

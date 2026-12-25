@@ -30,7 +30,7 @@ export const home = t => t.press('#rail ' + does('home'));
 export const nothingLeft = async t => {
   await t.gone(HERE);
   await home(t);
-  await t.gone(HOME);
+  await t.gone(HOME + ':not(.tc-held)');   // 답했다는 한 줄은 몇 초 더 남는다
   await t.gone(BADGE);
 };
 
@@ -64,12 +64,11 @@ async function thread(t) {
     await ended(t, row.id, YES);
     await nothingLeft(t);
   });
-  await t.check('번호 키: 맨 앞 카드에 적힌 번호를 누르면 그 단추를 누른 것과 같음', async () => {
+  await t.check('Enter 키: 쓰는 칸 밖에서 누르면 맨 앞 카드의 검은 단추를 누른 것과 같음', async () => {
     row = await t.give('사진 줄이기 또 해 줘', { want: 'me' });
-    await t.same(() => t.text(`${HOME} [data-kn="1"] .tc-n`), '1', '번호가 적혀 있지 않아요');
-    await t.press('#side-tabs ' + does('home-side', { k: 'todo' }));   // 쓰는 칸에 있으면 번호는 글이다
-    await t.keys('1');
-    await ended(t, row.id, NO);
+    await t.press('#side-body', { position: { x: 8, y: 400 } });   // 쓰는 칸이나 단추에 있으면 Enter 는 그 자리의 것이다
+    await t.keys('Enter');
+    await ended(t, row.id, YES);
     await nothingLeft(t);
   });
 }

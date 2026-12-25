@@ -8,6 +8,8 @@ import { SECOND, nap, until, WIN } from './plop.mjs';
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
 /// 요청을 도중에 그만둔 것. 화면을 옮기면 늘 생긴다
 const LEFT = 'net::ERR_ABORTED';
+/// 코드를 고친 일이 아니면 PR 도 없다. 화면은 물어보고 나서야 안다
+const EMPTY = /^404 .*\/site\/\d+\/pr$/;
 /// 긴 까닭은 처음과 끝만. 누르지 못한 까닭(무엇에 덮였는지)은 끝에 있다
 const brief = lines => (lines.length > 12 ? [...lines.slice(0, 4), '…', ...lines.slice(-7)] : lines).join('\n');
 
@@ -48,7 +50,7 @@ export class Hand {
     const p = this.page, wrong = text => this.errors.push(text);
     p.on('pageerror', e => wrong('화면이 틀림: ' + (e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') || m.text().startsWith('plop')) wrong('화면의 기록: ' + m.text()); });
-    p.on('response', r => { if (r.status() >= 400) wrong(`안 된 요청: ${r.status()} ${r.request().method()} ${r.url().replace(this.plop.url, '')}`); });
+    p.on('response', r => { if (r.status() >= 400 && !EMPTY.test(`${r.status()} ${r.url()}`)) wrong(`안 된 요청: ${r.status()} ${r.request().method()} ${r.url().replace(this.plop.url, '')}`); });
     p.on('requestfailed', r => {
       const why = r.failure()?.errorText;
       if (why !== LEFT) wrong(`닿지 않은 요청: ${why} ${r.url()}` + (WIN && /NO_BUFFER/.test(why) ? '\n' + crowd() : ''));
@@ -115,6 +117,9 @@ export class Hand {
     await this.page.keyboard.press('Delete');
     await this.page.keyboard.type(text);
   }
+
+  /// 작성칸의 + 에서 하나를 고른다: more('attach-file'), more('scope')
+  async more(name) { await this.press(does('attach')); await this.press('#layer ' + does(name)); }
 
   async keys(...list) { for (const k of list) await this.page.keyboard.press(k); }
 

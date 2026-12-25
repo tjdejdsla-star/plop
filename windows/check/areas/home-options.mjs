@@ -78,21 +78,21 @@ async function permission(t) {
 }
 
 async function room(t) {
-  const label = () => t.text(does('scope'));
-  const pick = async p => { await t.press(does('scope')); await t.press(`${LAYER} ${does('set-room', { p })}`); };
+  const label = async () => await t.count(does('scope')) ? t.text(does('scope')) : '자동';   // 고르지 않았으면 단추가 없다
+  const pick = async p => { await t.more('scope'); await t.press(`${LAYER} ${does('set-room', { p })}`); };
   await t.check('보낼 곳 › 프로젝트: 고른 프로젝트에 일이 생기고, 보낸 뒤 자동으로 돌아옴', async () => {
     await pick('가게');
     await t.same(label, '가게', '단추가 바뀌지 않아요');
     await t.same(() => t.attr(ENTRY, 'placeholder'), '가게에 요청', '어디로 가는지 칸에 보이지 않아요');
     const { line } = await send(t, '오늘 매출 정리해 줘');
     if (line.project !== '가게') throw Error('다른 프로젝트에 생겼어요: ' + line.project);
-    await t.same(label, '프로젝트', '보낸 뒤에도 남아 있어요');
+    await t.same(label, '자동', '보낸 뒤에도 남아 있어요');
   });
   await t.check('보낼 곳 › 자동: 골라 둔 프로젝트를 되돌림', async () => {
     await pick('여행');
     await t.same(label, '여행', '단추가 바뀌지 않아요');
     await pick('');
-    await t.same(label, '프로젝트', '자동으로 돌아오지 않아요');
+    await t.same(label, '자동', '자동으로 돌아오지 않아요');
   });
 }
 
@@ -169,7 +169,7 @@ async function folder(t) {
     await t.same(label, '작업 폴더 · 자동 찾기', '고르지 않았는데 바뀌었어요');
   });
   await t.check('폴더 찾기 › 선택한 폴더 기억: 프로젝트에 기억해 두면 다음부터 그 폴더에서 하고, 지우면 잊음', async () => {
-    await t.press(does('scope'));
+    await t.more('scope');
     await t.press(`${LAYER} ${does('set-room', { p: '가게' })}`);
     await find();
     await search('가게 장부');
@@ -181,7 +181,7 @@ async function folder(t) {
     await t.press(`${LAYER} ${does('set-folder', { i: -1 })}`);
     const { heard } = await send(t, '이번 달 것만 정리해 줘');
     if (!heard.includes('가게 장부')) throw Error('기억한 폴더에서 하지 않아요');
-    await t.press(does('scope'));
+    await t.more('scope');
     await t.press(`${LAYER} ${does('set-room', { p: '가게' })}`);
     await find();
     await remember('기억한 폴더 지우기', '지웠어요');

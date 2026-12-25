@@ -131,8 +131,11 @@ class Work:
         time.sleep(0.4)
 
     def use(self, step):
-        """도구를 쓰는 것처럼 보이기. 화면의 '하는 중' 줄에 나온다."""
-        tell(type="assistant", message={"content": [{"type": "tool_use", "name": step["use"], "input": step.get("with", {})}]})
+        """도구를 쓰는 것처럼 보이기. 화면의 '하는 중' 줄에 나온다. out 이 있으면 그 도구가 낸 글로 작업 출력에 남는다."""
+        one = f"use{time.monotonic_ns()}"
+        tell(type="assistant", message={"content": [{"type": "tool_use", "id": one, "name": step["use"], "input": step.get("with", {})}]})
+        if "out" in step:
+            tell(type="user", message={"content": [{"type": "tool_result", "tool_use_id": one, "content": step["out"]}]})
 
     def wait(self, step):
         time.sleep(step["wait"])

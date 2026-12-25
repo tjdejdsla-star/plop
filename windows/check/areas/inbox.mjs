@@ -24,19 +24,20 @@ async function choosing(t) {
   t.acts([
     { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ choose: CHOICE, wait: 50 }, { end: '요약: {told}.\n파일: 없음' }] },
   ]);
-  await t.check('고르는 카드: 보기마다 하는 일과 추천이 보이고, 고르면 그것이 AI 에게 감', async () => {
+  await t.check('고르는 카드: 보기마다 하는 일이 보이고 추천은 검은 단추이며, 고르면 그것이 AI 에게 감', async () => {
     const { id } = await t.give('로그인 화면 만들어 줘', { want: 'me' });
     await home(t);
-    await t.sees(`${HOME} ${answer('오른쪽 위')} >> text=추천`);
+    await t.sees(`${HOME} .tc-main${answer('오른쪽 위')} >> text=늘 보여요`);
     await t.sees(`${HOME} ${answer('계정 화면')} >> text=한 번 더 눌러요`);
     await t.press(`${HOME} ${answer('계정 화면')}`);
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });
-  await t.check('보기 대신 직접 적은 답: 카드의 쓰는 줄에 적어 보내면, 적은 대로 이어서 함', async () => {
+  await t.check('보기 대신 직접 적은 답: 다르게 쓰기를 누르면 그 스레드가 열리고, 쓰는 칸에 적은 대로 이어서 함', async () => {
     const { id } = await t.give('로그인 화면 다시 만들어 줘', { want: 'me' });
-    await t.write(HOME + ' .tc-write input', '왼쪽 아래에 작게');
-    await t.press(`${HOME} ${card('write')}`);
+    await t.press(`${HOME} ${card('write-there')}`);
+    await t.write('#entry', '왼쪽 아래에 작게');
+    await t.keys('Enter');
     await ended(t, id, '고르신 대로 할게요: 왼쪽 아래에 작게');
     await nothingLeft(t);
   });
@@ -73,7 +74,7 @@ async function stopped(t) {
     t.acts([{ when: '창고 정리', plan: { title: '창고 정리' }, do: [{ fail: '창고 문이 잠겨 있어요' }] }]);
     ({ id } = await t.give('창고 정리 해 줘', { want: 'me' }));
     await t.press(`${HOME} ${card('close')}`);
-    await t.gone(HOME);
+    await t.gone(HOME + ':not(.tc-held)');
     await t.press('#toast button >> text=되돌리기');
     await t.sees(HOME);
   });

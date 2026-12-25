@@ -247,13 +247,13 @@ async function shots(t, line) {
 async function unfinished(t) {
   await t.check('하는 중인 일: 기다린다고 보이고, 끝나면 결과가 저절로 나타남', async () => {
     const line = await t.give('오래 걸리는 일', { want: 'run' });
-    await open(t, line);
+    await open(t, line, 'preview', true);
     await reads(t, '/결과 대기 중/');
     await reads(t, '/드디어 끝난 글/', 30);
   });
   await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
     const line = await t.give('멈추는 일', { want: 'me' });
-    await open(t, line);
+    await open(t, line, 'preview', true);
     await reads(t, '/작업 중단|자리가 없어요/');
     await t.press(FOOT + does('details'));
     await t.sees('.sheet >> text=자리가 없어요');

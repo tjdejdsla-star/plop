@@ -192,7 +192,8 @@ async function handing(t) {
     await t.press(does('me-act', { k: 'remind' }));
     await t.sees(rowOf(t, '커튼 빨기').getByText('내일 알림'));
     await t.until(async () => (await memoOf(t, '커튼')).remind?.sched, '알림이 걸리지 않았어요');
-    await t.press(does('me-act', { k: 'unremind' }));
+    await t.press(does('me-act', { k: 'when' }));
+    await t.press('#layer ' + does('me-act', { k: 'unremind' }));
     await t.gone(rowOf(t, '커튼 빨기').getByText('내일 알림'));
     await t.until(async () => !(await memoOf(t, '커튼')).remind, '알림이 거둬지지 않았어요');
     await t.sees(does('me-act', { k: 'remind' }));

@@ -59,14 +59,14 @@ async function ofThread(t, id, other) {
   await t.check('스레드 메뉴를 자판으로: 위아래 화살표로 옮기고 Enter 로 고름', async () => {
     await open(t, leaf('커튼 고르기'));
     const at = () => focused(t);
-    await t.same(at, '자세히 보기', '첫 줄에서 시작하지 않아요');
+    await t.same(at, '맨 위에 고정', '첫 줄에서 시작하지 않아요');
     await t.keys('ArrowDown');
-    await t.same(at, '맨 위에 고정', '아래 화살표로 옮겨 가지 않아요');
+    await t.until(async () => await at() !== '맨 위에 고정', '아래 화살표로 옮겨 가지 않아요');
     await t.keys('ArrowUp', 'ArrowUp');
     await t.same(at, '지우기', '위 화살표로 끝줄에 가지 않아요');
     await t.keys('Home', 'Enter');
-    await t.sees('#aux-bar >> text=커튼 고르기');
-    await t.press('#aux-bar ' + does('aux-close'));
+    await t.until(async () => (await t.threads()).find(l => l.id === id).pinned, '첫 줄이 골라지지 않아요');
+    await choose(t, leaf('커튼 고르기'), '고정 풀기');
   });
   await t.check('목록의 스레드에서 Shift+F10: 마우스 없이도 메뉴가 나오고, Esc 하면 그 줄로 돌아옴', async () => {
     await t.press(leaf('커튼 고르기'));
@@ -76,12 +76,6 @@ async function ofThread(t, id, other) {
     await t.keys('Escape');
     await t.gone('.sb-menu');
     await t.until(async () => (await focused(t)).includes('커튼 고르기'), '초점이 그 줄로 돌아오지 않아요');
-  });
-  await t.check('자세히 보기: 그 스레드의 자세한 화면이 열리고, 돌아가기로 돌아옴', async () => {
-    await choose(t, leaf('커튼 고르기'), '자세히 보기');
-    await t.sees('#aux-bar >> text=커튼 고르기');
-    await t.press('#aux-bar ' + does('aux-close'));
-    await t.gone('#aux-bar ' + does('aux-close'));
   });
   await t.check('맨 위에 고정, 고정 풀기: 목록 맨 앞으로 갔다가 제자리로', async () => {
     const two = async () => (await titles(t)).filter(n => /고르기/.test(n));

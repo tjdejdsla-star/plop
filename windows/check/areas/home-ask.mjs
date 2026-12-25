@@ -54,7 +54,7 @@ async function choose(t) {
       const line = await t.give('표지 하나 만들어 줘', { want: 'me' });
       await atHome(t);
       await t.press(`${CARD} ${answer(name)}`);
-      await t.sees('#toast >> text=답을 보냈어요');
+      await t.sees('#side-body .tc-held');
       await t.gone(CARD);
       await t.phase(line.id, 'new');
       const { items } = await t.get('/threads/' + line.id);
