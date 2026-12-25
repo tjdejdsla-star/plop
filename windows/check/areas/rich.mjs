@@ -79,7 +79,7 @@ async function shapes(t) {
     await t.until(async () => {   // 말풍선이 물방울에서 나오는 동안은 자리가 움직인다
       const at = await t.find(SAY + ' .rt-ch svg').first().boundingBox();
       await t.page.mouse.move(at.x + at.width - 4, at.y + at.height / 2);
-      return await t.text(SAY + ' .rt-cap b') === '18시 -2도';
+      return await t.page.locator(SAY + ' .rt-cap b').first().textContent() === '18시 -2도';
     }, '짚은 때의 값이 보이지 않아요');
     await t.page.mouse.move(2, 2);
     await t.gone(SAY + ' .rt-cap b.on');

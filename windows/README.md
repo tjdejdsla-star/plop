@@ -157,7 +157,7 @@ notices, the one-line window, the terminal command, updating and removing. Its f
 order they run. They leave the same kind of ledger, so `table.mjs` puts everything into one table.
 
 ```powershell
-check\shell.ps1 -Setup installer\plop-1.19.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
+check\shell.ps1 -Setup installer\plop-1.20.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
 ```
 
 ## Make the installer
@@ -167,10 +167,10 @@ You need [NSIS](https://nsis.sourceforge.io) (`choco install nsis`).
 ```powershell
 cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
 cargo build --release --manifest-path hwp\Cargo.toml
-makensis /V2 /DVERSION=1.19.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-1.19.0-setup.exe installer\plop.nsi
+makensis /V2 /DVERSION=1.20.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-1.20.0-setup.exe installer\plop.nsi
 ```
 
-The version is the one in `Cargo.toml`. The result is `installer\plop-1.19.0-setup.exe`. It installs for the
+The version is the one in `Cargo.toml`. The result is `installer\plop-1.20.0-setup.exe`. It installs for the
 current user without an administrator, and `/S` installs without asking anything. `installer\check.ps1` tries
 all of it, but it removes the plop that is installed, so run it only on a machine or account made for testing.
 

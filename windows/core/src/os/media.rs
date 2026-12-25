@@ -95,18 +95,24 @@ fn tar() -> Option<PathBuf> {
     at.is_file().then_some(at)
 }
 
-/// 묶음에 든 것의 이름. 폴더는 뺀다.
-pub fn listed(pack: &Path) -> Vec<String> {
-    let Some(tar) = tar() else { return vec![] };
-    let args: [&OsStr; 2] = ["-tf".as_ref(), pack.as_ref()];
-    let got = run(&tar.to_string_lossy(), &args, 40).unwrap_or_default();
-    got.lines().filter(|l| !l.is_empty() && !l.ends_with('/')).map(String::from).collect()
+/// 묶음을 at 폴더에서 다루는 명령. 윈도우의 tar 는 그 컴퓨터의 글자표에 없는 글자가 든 길을 열지 못해, 한글 폴더의 이름을 넘기지 않는다.
+fn tar_at(at: &Path, how: &str, pack: PathBuf) -> Option<Command> {
+    let mut cmd = Command::new(tar()?);
+    cmd.current_dir(at).arg(how).arg(pack).env("LC_ALL", "en_US.UTF-8");
+    Some(cmd)
 }
 
-/// 묶음을 폴더에 푸는 명령.
+/// 묶음에 든 것의 이름. 폴더는 뺀다.
+pub fn listed(pack: &Path) -> Vec<String> {
+    let cmd = pack.parent().zip(pack.file_name()).and_then(|(at, name)| tar_at(at, "-tf", name.into()));
+    let got = cmd.and_then(|mut c| proc::output(&mut c, None, Duration::from_secs(40)).ok()).filter(proc::Output::ok);
+    got.iter().flat_map(|o| o.out.lines()).filter(|l| !l.is_empty() && !l.ends_with('/')).map(String::from).collect()
+}
+
+/// 묶음을 바로 옆의 폴더 to 에 푸는 명령.
 pub fn unpack(pack: &Path, to: &Path) -> Option<Command> {
-    let mut cmd = Command::new(tar()?);
-    cmd.arg("-xf").arg(pack).arg("-C").arg(to).args(["--no-same-owner", "--no-same-permissions"]).env("LC_ALL", "en_US.UTF-8");
+    let mut cmd = tar_at(to, "-xf", Path::new("..").join(pack.file_name()?))?;
+    cmd.args(["--no-same-owner", "--no-same-permissions"]);
     Some(cmd)
 }
 

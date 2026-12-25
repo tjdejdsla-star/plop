@@ -142,10 +142,10 @@ pub fn at_stake(d: &Desk, tool: &str, input: &Value) -> (Vec<Spot>, bool) {
     (out, rubs)
 }
 
-/// 이 컴퓨터가 정해 둔 임시 폴더 안인가(윈도우).
+/// 이 컴퓨터가 정해 둔 임시 폴더 안인가(윈도우). 집을 통째로 품은 폴더를 가리키면 믿지 않는다.
 fn in_temp(g: &Ground, s: &Spot) -> bool {
     let root = g.env.get("TEMP").filter(|t| t.len() > 3).map(|t| g.make(t.replace('\\', "/")));
-    root.is_some_and(|r| r.key != s.key && g.inside(s, &r) && !s.show[r.show.len()..].starts_with("/*"))
+    root.is_some_and(|r| r.key != s.key && !g.inside(&g.home, &r) && g.inside(s, &r) && !s.show[r.show.len()..].starts_with("/*"))
 }
 
 /// mv 가 옮기는 것과 옮긴 뒤의 자리.

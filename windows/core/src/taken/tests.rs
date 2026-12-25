@@ -240,3 +240,27 @@ fn what_only_the_mac_can_open_is_opened_with_its_own_tools() {
     let shots = film.att.lines().find_map(|l| l.trim().strip_prefix("장면 ")?.split_once(": ")).unwrap_or_else(|| panic!("{}", film.att)).1;
     assert!(shots.split(", ").all(|p| image::image_dimensions(p).is_ok_and(|(w, h)| w > 0 && h > 0)), "{}", film.att);
 }
+
+/// 리눅스에서 묶은 것처럼 이름을 UTF-8 로 그냥 적은 tar.
+fn tarred(name: &str, raw: &[u8]) -> Vec<u8> {
+    let mut head = [0u8; 512];
+    head[..name.len()].copy_from_slice(name.as_bytes());
+    for (at, field) in [(100, "0000644\0"), (108, "0000000\0"), (116, "0000000\0"), (136, "00000000000\0"), (148, "        "), (156, "0"), (257, "ustar\x0000")]
+    {
+        head[at..at + field.len()].copy_from_slice(field.as_bytes());
+    }
+    head[124..136].copy_from_slice(format!("{:011o}\0", raw.len()).as_bytes());
+    let sum: u32 = head.iter().map(|b| u32::from(*b)).sum();
+    head[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let mut all = [&head, raw].concat();
+    all.resize(all.len().next_multiple_of(512) + 1024, 0);
+    all
+}
+
+#[test]
+fn a_tar_from_another_computer_keeps_its_korean_names() {
+    work();
+    let got = any("묶음.tar", &tarred("회의/안의 일정.txt", "금요일에 회의".as_bytes()));
+    assert!(got.att.contains("회의 / 안의 일정.txt"), "{}", got.att);
+    assert_eq!(fs::read_to_string(got.root.join("회의").join("안의 일정.txt")).unwrap(), "금요일에 회의");
+}
