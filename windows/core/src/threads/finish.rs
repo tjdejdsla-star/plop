@@ -266,7 +266,7 @@ impl Desk<'_> {
     pub fn first(&self, j: &Row, step: &Value) -> Value {
         let mut out = self.bare_card(j, step);
         let (rep, path) = (report(j), j.s("path"));
-        let shown = show::for_card(&show::of(j, &rep));
+        let shown = show::for_card(&crate::result::show::list(self.store(), j, &rep));
         out.extend([
             ("head".to_string(), json!(process::fit(&process::head_of(&rep, j.s("summary")), HEAD_MAX))),
             ("points".into(), json!(results::points(&rep, st(&rep["head"])))),
@@ -355,7 +355,7 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
     }
     if three {
         card.insert("next".into(), d["next"].clone());
-        card.insert("show".into(), json!(show::for_card(&show::of(j, &report(j)))));
+        card.insert("show".into(), json!(show::for_card(&crate::result::show::list(&app.store, j, &report(j)))));
         once(&mut card, j.s("title"));
         desk.full(j, &mut card);
         if truthy(&d["process"]["log"]) {

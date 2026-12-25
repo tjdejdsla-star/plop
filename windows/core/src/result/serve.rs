@@ -50,7 +50,7 @@ fn job(app: &A, rq: &Rq) -> Result<Row, Bad> {
 }
 
 fn file(app: &A, rq: &Rq) -> Res {
-    match files::look(job(app, rq)?.s("path")) {
+    match files::seen(job(app, rq)?.s("path")) {
         Some(f) => hwp::asked(rq, &f.path).unwrap_or_else(|| files::send(&viewable::of(rq, f), rq.q_on("download"))),
         None => bad(404, "보여 줄 수 있는 결과 파일이 없어요."),
     }
@@ -89,8 +89,8 @@ fn small(key: &str, f: Option<&Found>) -> Res {
 fn thumb(app: &A, rq: &Rq) -> Res {
     let j = job(app, rq)?;
     let id = j.i("id");
-    let shot = shots::of(app, &[id]).remove(&id).map(|p| p[0].after.clone());
-    small(&id.to_string(), shot.or_else(|| files::look(j.s("path"))).as_ref())
+    let shot = shots::of(&app.store, &[id]).remove(&id).map(|p| p[0].after.clone());
+    small(&id.to_string(), shot.or_else(|| files::seen(j.s("path"))).as_ref())
 }
 
 fn explain(app: &A, rq: &Rq) -> Res {
@@ -129,7 +129,7 @@ fn log(app: &A, rq: &Rq) -> Res {
 fn shot(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
     let which = rq.s(1).split_at_checked(rq.s(1).len().saturating_sub(1)).and_then(|(n, side)| Some((n.parse::<usize>().ok()?, side)));
-    let pairs = shots::of(app, &[id]).remove(&id).unwrap_or_default();
+    let pairs = shots::of(&app.store, &[id]).remove(&id).unwrap_or_default();
     let found = which.and_then(|(n, side)| match side {
         "a" => pairs.get(n).map(|p| p.after.clone()),
         "b" => pairs.get(n)?.before.clone(),
@@ -143,7 +143,7 @@ fn shot(app: &A, rq: &Rq) -> Res {
 
 fn sheet(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    let Some(pairs) = shots::of(app, &[id]).remove(&id) else { return bad(404, "전후 화면 사진이 없어요.") };
+    let Some(pairs) = shots::of(&app.store, &[id]).remove(&id) else { return bad(404, "전후 화면 사진이 없어요.") };
     match shots::sheet(&pairs) {
         Some(svg) => Ok(Reply::Bytes(Blob { ctype: "image/svg+xml".into(), body: svg.into(), headers: files::guarded(files::PICTURE_CSP) })),
         None => bad(404, "전후 화면 사진을 열지 못했어요."),
@@ -183,7 +183,7 @@ impl Src {
     }
 
     fn at(key: String, title: &str, place: &str, images: String) -> Result<Src, Bad> {
-        match files::look(place) {
+        match files::seen(place) {
             Some(found) => Ok(Src { key, title: title.into(), place: files::relative(&found.path), images, found }),
             None => bad(404, "보여 줄 수 있는 결과가 없어요."),
         }

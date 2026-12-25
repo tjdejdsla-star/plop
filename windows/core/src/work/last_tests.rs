@@ -170,7 +170,8 @@ impl Shop {
     }
 
     fn card(&self, id: i64) -> Row {
-        let mut all = self.cards(id);
+        // 바쁜 기계에서는 일이 끝났다고 적힌 뒤에 카드가 조금 늦게 온다
+        let mut all = self.s().wait_for(10.0, || Some(self.cards(id)).filter(|c| !c.is_empty())).unwrap_or_default();
         assert!(
             all.len() == 1 && all[0].s("kind") == LAST,
             "마지막 카드 한 장: {:?} {}",

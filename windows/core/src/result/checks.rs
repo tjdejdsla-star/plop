@@ -97,7 +97,7 @@ fn short_name(text: &str) -> String {
 fn files_in(cell: &str) -> Vec<(String, String)> {
     let one = |raw: &str| {
         let (place, note) = raw.split_once('(').unwrap_or((raw, ""));
-        let found = files::look(&files::unwrap(place))?;
+        let found = files::seen(&files::unwrap(place))?;
         Some((files::relative(&found.path), head(&one_line(note.trim_end_matches(')'), false), 40)))
     };
     COMMA.split(cell).flatten().filter_map(one).take(SHOW_MAX).collect()
@@ -163,7 +163,7 @@ fn attach(app: &A, id: i64, list: &[(String, String)]) -> Vec<Value> {
             have.push(json!({"path": place, "caption": note}));
             have.len() - 1
         });
-        if let Some(f) = files::look(place) {
+        if let Some(f) = files::seen(place) {
             out.push(show::item(&f, &format!("/done/{id}/show/{n}"), note));
         }
     }
