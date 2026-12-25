@@ -47,6 +47,7 @@ pub use file::taken;
 pub use guide::{guide, review_note};
 pub use later::tick as settle_held;
 pub use open::enter;
+pub use routes::take_back;
 pub use settle::{settle, Done, End};
 
 use crate::app::A;

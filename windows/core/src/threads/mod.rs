@@ -23,6 +23,7 @@ pub mod process;
 pub mod projects;
 mod quick;
 mod results;
+mod rewind;
 pub mod room;
 pub mod rounds;
 mod show;
@@ -154,6 +155,7 @@ fn routes(r: &mut Router) {
     room::routes(r);
     assign::routes(r);
     edit::routes(r);
+    rewind::routes(r);
     ahead::routes(r);
     trash::routes(r);
     menu::routes(r);

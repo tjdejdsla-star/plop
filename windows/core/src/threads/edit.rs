@@ -1,10 +1,8 @@
 //! 스레드 고치기(server/lineopt.py, jobctl.py, flow.py): 이름, 고정, 보관, 메모, 옮기기, 읽음, 미루기, 되돌리기, 여러 개 한꺼번에.
 use super::card::must;
-use super::page::{marks, select};
 use super::text::plain;
 use super::{place, touched, trash};
 use crate::prelude::*;
-use crate::work;
 
 const TITLE_MAX: usize = 40;
 const MEMO_MAX: usize = 500;
@@ -168,85 +166,6 @@ fn r_bulk(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": failed.is_empty(), "done": done, "failed": failed}).into())
 }
 
-// ---------------------------------------------------------------- 되돌리기
-/// 어디로 되돌리나.
-enum Point {
-    /// 이 말부터 뒤를 뗀다(고쳐서 다시 말하게)
-    Talk(i64),
-    /// 이 일까지는 남긴다
-    Job(i64),
-    At(f64),
-}
-
-/// 그 뒤의 차례를 보관한 새 스레드로 옮긴다. 하고 있던 일은 멈춘다.
-fn r_rewind(app: &A, rq: &Rq) -> Res {
-    let (s, d) = (&app.store, rq.json()?);
-    let t = must(s, rq.n(0))?;
-    let point = match (d["talk"].as_i64(), d["job"].as_i64(), d["at"].as_f64()) {
-        (Some(i), _, _) => Point::Talk(i),
-        (_, Some(i), _) => Point::Job(i),
-        (_, _, Some(at)) => Point::At(at),
-        _ => return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요."),
-    };
-    let rows = s.q("SELECT kind, ref, at FROM thread_items WHERE thread=? ORDER BY at, ref", [t.i("id")]);
-    let found = |kind: &str, id: i64| rows.iter().find(|r| r.s("kind") == kind && r.i("ref") == id).map(|r| r.f("at"));
-    let at = match point {
-        Point::Talk(i) => found("talk", i),
-        Point::Job(i) => found("job", i),
-        Point::At(at) => Some(at),
-    };
-    let Some(at) = at else { return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요.") };
-    let from_word = matches!(point, Point::Talk(_));
-    let tail: Vec<&Row> = rows.iter().filter(|r| if from_word { r.f("at") >= at - 1e-6 } else { r.f("at") > at + 1e-6 }).collect();
-    let empty: [i64; 0] = [];
-    if tail.is_empty() {
-        let say = "그 말 뒤로는 아무것도 없어요.";
-        return Ok(json!({"ok": true, "moved": 0, "undone": empty, "kept": empty, "stopped": empty, "old_thread": null, "say": say}).into());
-    }
-    let jobs: Vec<i64> = tail.iter().filter(|r| r.s("kind") == "job").map(|r| r.i("ref")).collect();
-    let busy = "SELECT id FROM jobs WHERE id IN ({ids}) AND status IN ('planning','queued','running')";
-    let stopped: Vec<i64> = select(s, busy, &jobs).iter().map(|r| r.i("id")).filter(|id| work::cancel(app, *id)).collect();
-    // 그 앞에 시작해 뒤에도 이어진 일
-    let before: Vec<i64> = rows.iter().filter(|r| r.s("kind") == "job" && r.f("at") <= at && !jobs.contains(&r.i("ref"))).map(|r| r.i("ref")).collect();
-    let kept: Vec<i64> =
-        select(s, "SELECT id, finished FROM jobs WHERE id IN ({ids})", &before).iter().filter(|j| j.f("finished") > at + 1.0).map(|j| j.i("id")).collect();
-    let old = set_aside(s, &t, &tail);
-    let note =
-        s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
-    super::attach(s, "talk", note, t.i("id"));
-    s.x("UPDATE thread_items SET at=? WHERE kind='talk' AND ref=?", (if from_word { at - 0.001 } else { at + 0.9 }, note));
-    touched(app);
-    let said = if let Point::Talk(i) = point { s.one("SELECT text FROM talk WHERE id=?", [i]).map(|r| r.s("text").to_string()) } else { None };
-    let mut say = vec![format!("그 말 뒤 차례 {}개를 보관한 스레드로 옮겼어요.", tail.len())];
-    if !stopped.is_empty() {
-        say.push(format!("도는 일 {}개는 멈췄어요.", stopped.len()));
-    }
-    if !kept.is_empty() {
-        let ids: Vec<String> = kept.iter().take(3).map(|i| format!("#{i}")).collect();
-        say.push(format!("그 앞에 시작한 일 {} 의 고친 것은 그대로예요(결과 화면에서 되돌릴 수 있어요).", ids.join(", ")));
-    }
-    Ok(json!({
-        "ok": true, "moved": tail.len(), "text": said.unwrap_or_default(), "undone": empty, "failed": empty, "kept": kept, "stopped": stopped,
-        "old_thread": old, "say": say.join(" "),
-    })
-    .into())
-}
-
-/// 뗀 차례를 보관한 새 스레드로 옮긴다.
-fn set_aside(s: &Store, t: &Row, tail: &[&Row]) -> i64 {
-    let _g = s.lock();
-    let old = super::open(s, t.os("project"), &format!("되돌리기 전 · {}", t.s("title")));
-    for kind in ["talk", "job"] {
-        let ids: Vec<i64> = tail.iter().filter(|r| r.s("kind") == kind).map(|r| r.i("ref")).collect();
-        for part in ids.chunks(500) {
-            s.x(&format!("UPDATE thread_items SET thread={old} WHERE kind='{kind}' AND ref IN ({})", marks(part.len())), rusqlite::params_from_iter(part));
-        }
-    }
-    s.x("UPDATE threads SET cand=?, archived_at=?, updated=? WHERE id=?", (t.os("cand"), now(), now(), old));
-    s.x("UPDATE threads SET updated=? WHERE id=?", (now(), t.i("id")));
-    old
-}
-
 /// 이 스레드에 사람이 적어 둔 메모. 일을 맡은 AI 의 지시문 끝에 붙인다.
 pub fn job_note(s: &Store, job: i64) -> String {
     let sql = "SELECT t.memo FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND IFNULL(t.memo,'')!='' \
@@ -264,7 +183,6 @@ pub fn routes(r: &mut Router) {
     r.post("/threads/{n}/move", r_move);
     r.post("/threads/{n}/seen", r_seen);
     r.post("/threads/{n}/later", r_later);
-    r.post("/threads/{n}/rewind", r_rewind);
 }
 
 #[cfg(test)]

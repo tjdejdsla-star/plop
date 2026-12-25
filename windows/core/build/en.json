@@ -797,6 +797,7 @@
   "고친 것이 다른 길로 이미 원본에 들어가 있어요": "The changes were already in the original",
   "원본에 다시 넣었어요": "Merged into the original again",
   "원본에서 되돌렸어요": "Undone in the original",
+  "일 #{1} 이 아직 멈추지 않아서 원본에 넣은 것을 되돌리지 못했어요": "Task #{1} hasn't stopped yet, so what it put in the original wasn't undone",
   "되살릴 것이 없어요.": "There is nothing to bring back.",
   "버린 것을 되살렸어요": "Brought back what was discarded",
   "다시 넣을 것이 없어요": "There is nothing to merge again",
