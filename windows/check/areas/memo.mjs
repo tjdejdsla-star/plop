@@ -201,7 +201,7 @@ async function handing(t) {
       await t.sees(rowOf(t, '커튼 빨기').getByText(says));
     };
     await move('다음 주 월요일', /일 알림/);
-    if (new Date().getHours() < 19) await move('오늘 저녁', '오늘 알림');   // 저녁이 지나면 나오지 않는다
+    if (await t.page.evaluate(() => new Date().getHours()) < 19) await move('오늘 저녁', '오늘 알림');   // 저녁이 지나면 나오지 않는다
     await move('내일 아침', '내일 알림');
     await t.press(does('me-act', { k: 'when' }));
     await t.press('#layer ' + does('me-act', { k: 'unremind' }));

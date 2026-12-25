@@ -69,7 +69,7 @@ async function choose(t) {
     const other = async to => { await t.press('#side-body button:has-text("바꾸기")'); await t.press(t.page.getByText(to, { exact: true })); };
     await other('다음 주 월요일');
     await t.sees('#side-body >> text=/월요일|다음 주/');
-    if (new Date().getHours() < 18) {   // 저녁이 지나면 나오지 않는다
+    if (await t.page.evaluate(() => new Date().getHours()) < 18) {   // 저녁이 지나면 나오지 않는다
       await other('오늘 저녁');
       await t.sees('#side-body >> text=/오늘 .*다시/');
     }

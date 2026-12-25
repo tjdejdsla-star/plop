@@ -76,17 +76,27 @@ async function works(t) {
     await set(t, { level: 'super', preset: 'normal', forget: true });
     await meetsAre(t, [[RUN, 'do'], [INSTALL, 'do']]);
   });
-  await t.check('Super 여도 원본을 지우는 일은 물어보고, 지울 것이 없으면 묻지 않음', async () => {
+  await t.check('Super 여도 원본을 지우는 일은 다 한 뒤 한 번 여쭙고, 실행하기를 누르면 이어서 함. 지울 것이 없으면 묻지 않음', async () => {
     await set(t, { level: 'super', forget: true });
-    const keep = join(WIN ? process.env.USERPROFILE : join(t.plop.box, 'home'), 'plop-check-keep');
+    const RUB = 'cd ~ && rm -rf plop-check-keep', keep = join(WIN ? process.env.USERPROFILE : join(t.plop.box, 'home'), 'plop-check-keep');
     mkdirSync(keep, { recursive: true });
     writeFileSync(join(keep, '원본.txt'), '하나뿐인 글');
     try {
-      await meetsAre(t, [['rm -rf ~/plop-check-keep', 'ask']], { answer: () => t.button('지우기') });
+      const word = '끝에 여쭐 정리';
+      t.acts([
+        { when: '[마지막 확인]', do: [{ ask: RUB }, { end: '요약: 했어요.\n파일: 없음', refused: '요약: 허락받고도 못 했어요.\n파일: 없음' }] },
+        { when: word, plan: { title: word }, do: [{ ask: RUB }, { end: '요약: 묻지도 않고 했어요.\n파일: 없음', refused: '요약: 지우기만 남겼어요.\n파일: 없음' }] },
+      ]);
+      await t.post('/capture', { text: `${word} 해 줘`, from: 'windows' });
+      const find = async phase => (await t.threads()).find(l => l.title.includes(word) && l.phase === phase);
+      await t.until(() => find('me'), '다 한 뒤에 여쭙지 않아요', 40);
+      await t.button('실행하기');
+      const { sub } = await t.until(() => find('new'), '허락한 뒤에 이어서 끝나지 않아요', 40);
+      if (!sub.startsWith('했어요')) throw Error(`허락한 것이 지나가지 않았어요: ${sub}`);
     } finally {
       rmSync(keep, { recursive: true });
     }
-    await meetsAre(t, [['rm -rf ~/plop-check-keep', 'do']]);
+    await meetsAre(t, [[RUB, 'do']]);
   });
   await t.check('AI 마다 정한 권한이 먹음: 전체는 Basic, Claude 만 Super 면 설치를 묻지 않음', async () => {
     await set(t, { level: 'basic', forget: true, engine_level: { engine: 'claude', level: 'super' } });
