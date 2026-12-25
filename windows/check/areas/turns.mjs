@@ -101,4 +101,15 @@ async function stopping(t) {
     await t.gone('#shF');
     await t.press('#aux-bar ' + does('aux-close'));
   });
+  await t.check('그만둔 일의 미리보기 › 세부 내용: 맡긴 말이 창에 나오고, Esc 로 닫힘', async () => {
+    const words = '표 정리 마지막으로 더 해 줘', row = await t.give(words, { want: 'run' });
+    await t.press('#tree ' + does('thread', { id: row.id }));
+    await t.sees('#output >> text=결과 대기 중');
+    await t.post(`/jobs/${row.steps[0].job}/cancel`, {});
+    await t.sees('#output >> text=취소됨');
+    await t.press('#output ' + does('details'));
+    await t.sees(`#dialog-body >> text=${words}`);
+    await t.keys('Escape');
+    await t.gone('#layer .sheet');
+  });
 }
