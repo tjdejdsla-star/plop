@@ -1,6 +1,6 @@
 //! 변경 창이 볼 것: 저장소마다 어느 폴더에서 무엇과 무엇을 견주면 이 일이 바꾼 것인가(server/expert.py 의 _ranges).
 use super::git::git;
-use super::rec::{self, owner, Site};
+use super::rec::{self, owner, Site, State};
 use crate::store::Row;
 use std::path::PathBuf;
 
@@ -29,6 +29,10 @@ pub(super) fn view(s: &Site) -> Option<View> {
         let base = git(&s.origin).word(&["merge-base", &main, &s.branch]).unwrap_or_else(|| s.base.clone());
         return Some(if s.standing() { of(s.dir.clone(), base, None) } else { of(s.origin.clone(), base, Some(s.branch.clone())) });
     }
-    let last = s.rounds.last()?;
+    let Some(last) = s.rounds.last() else {
+        // 원본에 넣지 않고 버렸거나 사람이 손으로 합친 자리. 고친 것은 남은 가지에 있다
+        let left = matches!(s.state, State::Dropped | State::Merged) && !s.branch_gone;
+        return left.then(|| of(s.origin.clone(), s.base.clone(), Some(s.branch.clone())));
+    };
     Some(of(s.origin.clone(), last.before.clone(), Some(last.merge.clone())))
 }

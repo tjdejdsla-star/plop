@@ -293,13 +293,18 @@ fn go(app: &A, job: i64, left: Left) {
 }
 
 /// 올릴 것이 남은 결과에는 맨 앞에 "올리기" 단추를 둔다.
-pub fn decorate(app: &A, job: i64, d: &mut Value) {
-    let Some(left) = Left::read(&app.store, job).filter(|l| matches!(l.phase, Phase::Asked | Phase::Quiet)) else { return };
-    let Some(next) = d["next"].as_array_mut() else { return };
+pub fn button(s: &Store, job: i64, next: &mut Vec<Value>) {
+    let Some(left) = Left::read(s, job).filter(|l| matches!(l.phase, Phase::Asked | Phase::Quiet)) else { return };
     next.iter_mut().for_each(|b| b["primary"] = json!(false));
     let text = format!("올려 줘. 이 일에서 준비해 둔 것({})을 올리고 잘 됐는지 확인까지 해 줘.", left.what);
     let label = words::label(&left.what).or_else(|| words::label(&left.how)).unwrap_or(KIND);
     next.insert(0, json!({"id": "ship", "label": label, "do": "follow", "place": "dock", "primary": true, "text": text}));
+}
+
+pub fn decorate(app: &A, job: i64, d: &mut Value) {
+    if let Some(next) = d["next"].as_array_mut() {
+        button(&app.store, job, next);
+    }
 }
 
 /// 카드의 "반영하지 않고 끝내기": 거두고, 결과 화면에도 단추를 두지 않는다.

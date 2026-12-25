@@ -104,4 +104,9 @@ fn work_that_was_changed_but_not_shipped_gets_a_button_without_a_question() {
     d.app.store.wait_for(5.0, || (d.app.store.get(&format!("ship:{id}"))["phase"] == "quiet").then_some(())).expect("단추로 둔다");
     assert!(card(&d, id).is_none(), "올려 달라고 하지 않았으니 묻지 않는다");
     assert_eq!(button(&d, id).as_deref(), Some("아이폰에 설치하기"));
+    let thread = crate::threads::open(&d.app.store, None, "글씨 크기");
+    crate::threads::attach(&d.app.store, "job", id, thread);
+    let seen = d.ask("GET", &format!("/threads/{thread}?steps=3&cards=3"), Value::Null).1;
+    let card = seen["items"].as_array().unwrap().iter().find(|x| x["kind"] == "result").expect("결과 카드");
+    assert_eq!((st(&card["next"][0]["id"]), &card["next"][0]["primary"]), ("ship", &json!(true)), "스레드의 결과 카드에도 있다");
 }

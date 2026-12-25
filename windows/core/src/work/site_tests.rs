@@ -190,6 +190,9 @@ fn the_same_line_edited_by_the_user_stays_theirs() {
     assert_eq!(d.ask("POST", &format!("/site/{id}/drop"), json!({})).1["ok"], true);
     assert_eq!(home.read("README.md"), mine);
     assert!(card(&d, id).is_none());
+    // 셈을 남기지 않던 옛 plop 의 일도, 남은 가지에서 무엇을 고쳤는지 보인다
+    let _ = fs::remove_file(conf::data().join(format!("changes/{id}.json")));
+    assert!(st(&d.ask("GET", &format!("/jobs/{id}/diff"), Value::Null).1["sites"][0]["patch"]).contains("+AI 가 고친 줄"));
 }
 
 #[test]

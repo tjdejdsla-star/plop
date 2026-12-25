@@ -116,6 +116,9 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
         snapshot(s, j); // 다음 차례가 끝나면 보고가 덮이므로 이 차례 것을 남겨 둔다
     } else {
         let mut next = next(page, j, row, &rep);
+        if j.s("status") == "done" {
+            crate::ship::button(s, j.i("id"), &mut next);
+        }
         next.truncate(if how.all { next.len() } else { BUTTONS });
         if !next.is_empty() {
             it["next"] = json!(next);
