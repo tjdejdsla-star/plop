@@ -302,8 +302,10 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞과 같고, 첨부가 있으면 files: 저장한 개수
 ```
 
-- `type`: image/jpeg png webp gif, audio/webm mp4 x-m4a m4a aac mpeg wav x-wav ogg (`;codecs=` 같은 뒷부분은 무시). 그 밖이면 415.
-- `data`: 파일 내용 base64(data: 머리 없이). 하나 20MB, 한 번에 6개, 요청 전체 40MB 까지(넘으면 413).
+- `type`: 무엇이든 됩니다. 모르는 종류는 `application/octet-stream` 과 `name` 으로 보내면 형식을 스스로 알아봅니다.
+- `data`: 파일 내용 base64(data: 머리 없이). 하나 70MB, 한 번에 10개, 요청 전체 100MB 까지(넘으면 413).
+- `up`: 큰 파일은 `data` 대신 먼저 나눠 올리고 그 번호를 적습니다. `POST /upload {id?, name, type, size, at, data}` → `{id, got, done}`. 첫 조각은 `id` 없이 보내고, 그다음은 답의 `got` 을 `at` 으로 적어 이어 보냅니다. 조각 하나는 8MB 까지, 파일 하나는 2GB 까지. 끊기면 `data` 없이 물어 `got` 부터 이어 갑니다. 하루가 지나면 지웁니다.
+- 이 기능이 있는지는 `/health` 의 `features` 에 `anyfile` 이 있는지로 압니다.
 - `transcript`: 음성일 때 화면이 받아쓴 글(선택). 이 Mac 에는 음성 받아쓰기 도구가 없어서, 없으면 AI 는 소리 내용을 모릅니다.
 - `files` 가 있으면 `text` 가 비어도 됨("첨부한 것을 보고 내용을 알려 줘" 로 채움).
 - 저장 자리: `~/Work/_AI작업실/첨부/YYYY-MM-DD/HHMMSS-n.확장자` (받은 파일 이름은 쓰지 않음). 내용은 로그에 남기지 않음.

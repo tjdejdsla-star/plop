@@ -121,9 +121,22 @@ fn flat(text: &str) -> String {
 /// 나누는 AI 는 첨부를 열어 보지 않지만, 무엇이 붙었는지는 알아야 "사진 내용"이 무엇인지 안다.
 fn attached(text: &str) -> String {
     let Some((_, att)) = text.split_once(ATT_MARK) else { return String::new() };
-    let count = |k: &str| att.lines().filter(|l| l.starts_with(&format!("- {k}:"))).count();
+    let count = |k: &str| att.lines().filter(|l| l.starts_with(&format!("- {k}"))).count();
     let got: Vec<String> = ["사진", "음성", "영상", "문서"].iter().map(|k| (k, count(k))).filter(|(_, n)| *n > 0).map(|(k, n)| format!("{k} {n}개")).collect();
-    format!("\n\n[붙은 것] {}", if got.is_empty() { "파일".into() } else { got.join(", ") })
+    let names: Vec<&str> = att.lines().filter_map(|l| l.strip_prefix("  보낸 이름: ")).take(10).collect();
+    let named = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
+    format!("\n\n[붙은 것] {}{named}{}", if got.is_empty() { "파일".into() } else { got.join(", ") }, captured(att))
+}
+
+/// 세로로 긴 휴대폰 화면 비율이면 화면을 찍은 것이다. 무엇을 말하려고 붙였는지 가늠하게 알려 준다.
+fn captured(att: &str) -> String {
+    let photos: Vec<&str> = att.lines().filter_map(|l| l.strip_prefix("- 사진: ")).collect();
+    let tall = |p: &&&str| image::image_dimensions(p.trim()).is_ok_and(|(w, h)| h * 10 > w * 19);
+    match photos.iter().filter(tall).count() {
+        0 => String::new(),
+        n if n < photos.len() => format!(" (그중 {n}개는 화면 캡처)"),
+        _ => " (화면 캡처)".into(),
+    }
 }
 
 #[cfg(test)]

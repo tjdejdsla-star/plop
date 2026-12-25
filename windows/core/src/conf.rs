@@ -85,7 +85,7 @@ fn path() -> PathBuf {
 fn defaults() -> Value {
     json!({
         "owner": {"name": "사용자", "about": ""},
-        "work_dir": std::env::var("PLOP_WORK_DIR").unwrap_or_else(|_| home().join("plop").to_string_lossy().into_owned()),
+        "work_dir": own_work(),
         "workshop": "작업실",
         "drafts": "",
         "trash": "_정리대기",
@@ -306,6 +306,15 @@ pub fn expand(s: &str) -> PathBuf {
         Some(rest) => home().join(rest.trim_start_matches(['/', '\\'])),
         None => PathBuf::from(s),
     }
+}
+
+/// 정해 주지 않았을 때의 작업 폴더. 시험은 사람의 폴더에 쓰지 않는다.
+fn own_work() -> String {
+    #[cfg(test)]
+    let home = crate::temp::late();
+    #[cfg(not(test))]
+    let home = home();
+    std::env::var("PLOP_WORK_DIR").unwrap_or_else(|_| home.join("plop").to_string_lossy().into_owned())
 }
 
 pub fn work_dir() -> PathBuf {

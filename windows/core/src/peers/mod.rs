@@ -263,6 +263,7 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
     for k in ["mac", "preset"] {
         body.as_object_mut().map(|b| b.shift_remove(k)); // 저장해 둔 말의 값은 이미 채워져 있다
     }
+    crate::taken::up::inline(&mut body["files"])?;
     let pipe = app.rt.block_on(road::to(app, &name)).map_err(|why| Bad::new(502, format!("{name}: {}. 맡기지 않았어요.", said(&why))))?;
     let got = app.rt.block_on(pipe.json("POST", "/capture", Some(&body)));
     let lost = |_| Bad::new(502, format!("{name}에서 답이 오지 않았어요. 맡겨졌는지 그 컴퓨터에서 확인해 주세요."));
