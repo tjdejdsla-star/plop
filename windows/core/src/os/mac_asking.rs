@@ -28,7 +28,9 @@ pub fn asking() -> bool {
 /// 답을 못 받은 창을 거둔다. 거둘 것이 있었나를 돌려준다.
 fn withdraw() -> bool {
     let left = shown();
-    left.iter().for_each(|p| drop(proc::signal(*p as i32, libc::SIGTERM)));
+    for pid in &left {
+        let _ = proc::signal(*pid as i32, libc::SIGTERM);
+    }
     let _ = (0..if left.is_empty() { 0 } else { 20 }).any(|_| !asking() || (std::thread::sleep(Duration::from_millis(100)), false).1);
     !left.is_empty()
 }
