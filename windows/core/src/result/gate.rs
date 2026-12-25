@@ -16,6 +16,9 @@ pub const POINTS: usize = 4;
 pub const NAME_MAX: usize = 8;
 pub const POINT_MAX: usize = 90;
 pub const MISSED_MAX: usize = 120;
+const EVIDENCE_MAX: usize = 140;
+/// 한 문장이 이보다 길면 두 이야기가 붙은 것이라 고쳐 쓴다
+const ONE_MAX: usize = 80;
 /// 한 말이 이보다 긴데 카드에 실을 것이 한 줄뿐이면 알아낸 것이 글에만 있다
 const LONG_SAID: usize = 200;
 const HEAD_SENTENCES: usize = 3;
@@ -80,6 +83,8 @@ fn broken_head(s: &str) -> &'static str {
 /// 보고 하나. jobs.report 에 `value()` 를 적는다.
 #[derive(Clone, Debug, Default)]
 pub struct Report {
+    /// 맡긴 일의 제목
+    pub title: String,
     pub head: String,
     /// 요약 다음으로 알아야 할 것(이름, 내용). 결과 카드의 표
     pub points: Vec<[String; 2]>,
@@ -109,13 +114,13 @@ pub struct Report {
 pub type Issue = (&'static str, &'static str);
 
 /// 마지막 답을 읽고 규칙으로 다듬는다. summary 는 이미 꺼낸 요약.
-pub fn gate(text: &str, summary: &str, level: Level) -> Report {
-    finish(read(text, summary, level), text, level)
+pub fn gate(title: &str, text: &str, summary: &str, level: Level) -> Report {
+    finish(read(title, text, summary), text, level)
 }
 
 /// 읽기만 한다. 걸린 것(found)이 있으면 finish 앞에 가벼운 AI 로 고쳐 쓸 수 있다.
-pub fn read(text: &str, summary: &str, level: Level) -> Report {
-    let mut r = Report { head: summary.into(), said: lines::last_words(text), ..Default::default() };
+pub fn read(title: &str, text: &str, summary: &str) -> Report {
+    let mut r = Report { title: title.into(), head: summary.into(), said: lines::last_words(text), ..Default::default() };
     if lines::last(text, "요약").is_none() && (is_broken(&r.head) || is_broken(&r.said)) {
         let head = broken_head(if r.head.is_empty() { &r.said } else { &r.head });
         return Report { head: head.into(), said: head.into(), next: Some(vec![]), broken: true, ..Default::default() };
@@ -135,7 +140,7 @@ pub fn read(text: &str, summary: &str, level: Level) -> Report {
     let mut steps = lines::raw(text, "다음");
     steps.sort_by_key(|s| !s.starts_with("마저 고치기"));
     r.next = (!steps.is_empty()).then(|| next::clean(steps.iter().map(|s| Value::from(brand(s)))));
-    r.found = r.issues(level);
+    r.found = r.issues();
     r
 }
 
@@ -161,37 +166,33 @@ fn mine_ok(title: &str) -> bool {
 }
 
 impl Report {
-    /// 이름을 맞추고, 수준에 안 맞는 것을 걷고, 길이를 맞춘다.
+    /// 이름을 맞추고, 카드에 보이면 안 되는 것을 걷고, 길이를 맞춘다. 펼쳐 보는 것에만 수준을 따른다.
     pub fn tidy(&mut self, level: Level) {
-        let places = level.places();
-        let hit = |s: &str| techy(s, level);
-        let soft = |s: &str| if hit(s) { soften(s, level) } else { s.to_string() };
-        let line = |s: &str, n: usize| plain::one_line(&fit(&brand(&plain::one_line(s, true)), n), places);
-        self.head = match say(&line(&or(soft(&self.head), &self.head), HEAD_MAX)) {
-            s if s.is_empty() => "끝났어요.".into(),
-            s => s,
-        };
+        let line = |s: &str, n: usize| plain::one_line(&fit(&brand(&plain::one_line(s, true)), n), false);
+        let soft = |s: &str, n: usize| line(&or(soften(s), s), n);
+        self.head = or(say(&soft(&self.head, HEAD_MAX)), "끝났어요.");
         for c in &mut self.changes {
-            c.before = line(&soft(&c.before), SIDE_MAX);
-            c.after = line(&or(soft(&c.after), &c.after), SIDE_MAX);
+            c.before = line(&soften(&c.before), SIDE_MAX);
+            c.after = soft(&c.after, SIDE_MAX);
         }
         for [name, text] in &mut self.points {
             *name = head(&line(name, NAME_MAX + 4), NAME_MAX + 4);
-            *text = say(&line(&or(soft(text), text), POINT_MAX + 30));
+            *text = say(&soft(text, POINT_MAX + 30));
         }
-        self.missed = say(&line(&soft(&self.missed), MISSED_MAX));
-        self.evidence = self.evidence.iter().map(|e| line(&soft(e), 100)).filter(|e| !e.is_empty()).collect();
+        self.missed = say(&line(&soften(&self.missed), MISSED_MAX));
+        self.evidence = self.evidence.iter().map(|e| line(&soften(e), EVIDENCE_MAX)).filter(|e| !e.is_empty()).collect();
         self.said = brand(&self.said);
         if self.said.chars().count() > SAID_MAX {
             self.said = format!("{}…", head(&self.said, SAID_MAX).trim_end());
         }
+        let own = |s: &str, n: usize| plain::one_line(&fit(&brand(&plain::one_line(s, true)), n), level.places());
         for m in &mut self.mine {
-            *m = [line(&m[0], 40), line(&m[1], 160), line(&m[2], 40)];
+            *m = [own(&m[0], 40), own(&m[1], 160), own(&m[2], 40)];
         }
     }
 
     /// 걸리는 것. 비면 좋은 보고다.
-    pub fn issues(&self, level: Level) -> Vec<Issue> {
+    pub fn issues(&self) -> Vec<Issue> {
         let changes: Vec<String> = self.changes.iter().map(|c| format!("{} {}", c.before, c.after)).collect();
         let points = self.told();
         let mut out = vec![];
@@ -202,15 +203,24 @@ impl Report {
             ("changes", changes.iter().collect()),
             ("evidence", self.evidence.iter().collect()),
         ];
-        out.extend(parts[..3].iter().filter(|p| numbered(p.1[0], level)).map(|p| ("inner", p.0)));
+        out.extend(parts[..3].iter().filter(|p| numbered(p.1[0])).map(|p| ("inner", p.0)));
         for (name, texts) in parts {
-            if texts.iter().any(|t| techy(t, level)) {
+            if texts.iter().any(|t| techy(t, &self.title)) {
                 out.push(("plain", name));
             }
+
             if texts.iter().any(|t| not_korean(t, true)) {
                 out.push(("lang", name));
             }
         }
+        let long = |t: &String| sentences(t).iter().any(|x| x.chars().count() > ONE_MAX);
+        let told: [(&str, bool); 4] = [
+            ("head", long(&self.head)),
+            ("points", self.points.iter().any(|p| long(&p[1]))),
+            ("missed", long(&self.missed)),
+            ("evidence", self.evidence.iter().any(long)),
+        ];
+        out.extend(told.into_iter().filter(|x| x.1).map(|x| ("long", x.0)));
         if not_korean(&self.said, false) {
             out.push(("lang", "said"));
         }
@@ -226,6 +236,8 @@ impl Report {
         if self.silent && self.changes.is_empty() {
             out.push(("nochange", "changes"));
         }
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|i| seen.insert(*i));
         out
     }
 
@@ -246,7 +258,7 @@ impl Report {
         let places = level.places();
         let names = |list: &[Issue]| list.iter().map(|(k, w)| format!("{k}:{w}")).collect::<Vec<_>>();
         // 바뀐 것도 더 알 것도 없는 일이 있다. 줄이 없던 것은 남은 흠으로 세지 않는다
-        let left: Vec<Issue> = self.issues(level).into_iter().filter(|i| !["nochange", "thin"].contains(&i.0)).collect();
+        let left: Vec<Issue> = self.issues().into_iter().filter(|i| !["nochange", "thin"].contains(&i.0)).collect();
         let mut v = json!({
             "v": 1, "level": level.id(), "head": self.head,
             "changes": self.changes.iter().map(|c| json!({"before": c.before, "after": c.after})).collect::<Vec<_>>(),

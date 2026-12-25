@@ -132,7 +132,10 @@ impl OldPlop {
                 job(7, "주문 화면 고치기", "done"),
                 json!({"finished": DAY + 90.0, "result_text": "고쳤어요.\n올리기: 주문 화면을 사이트에 | 새 판을 넣고 첫 화면을 봐요"}),
             ),
-            (job(8, "간판 사진 바꾸기", "done"), json!({"finished": DAY + 90.0, "result_text": "바꿨어요.\n올리기: 간판 사진 | 바로 올려요"})),
+            (
+                job(8, "간판 사진 바꾸기", "done"),
+                json!({"finished": DAY + 90.0, "result_text": "바꿨어요.\n올리기: 간판 사진 | 바로 올려요", "report": "{\"head\":\"바꿨어요.\",\"missed\":\"아이폰에는 아직 없어요.\"}"}),
+            ),
             (job(9, "휴무일 넣기", "done"), json!({"finished": DAY + 90.0, "result_text": "넣었어요."})),
         ] {
             let mut row = row;
@@ -193,6 +196,10 @@ impl OldPlop {
             ("suggest_conf", json!({"on": true})),
             ("watch_controls", json!(["oven", "gone"])),
             ("execution:2", json!({"state": "retrying", "retry_at": now() + 60.0, "can_retry": true})),
+            (
+                "appfix",
+                json!({"8": {"state": "in", "in_at": DAY + 95.0, "summary": "바꿨어요. 앱에 들어갔어요."}, "1": {"state": "in", "in_at": DAY, "summary": "앞 차례"}}),
+            ),
             ("ship_done:8", json!({"at": DAY + 90.0, "finished": DAY + 90.0, "outcome": "done"})),
             ("phasestory:9", json!({"sig": "a", "plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "at": DAY + 95.0})),
             ("phasestory:8", json!({"sig": "b", "plan": "", "steps": ["앞 차례의 말"], "at": DAY + 80.0})),

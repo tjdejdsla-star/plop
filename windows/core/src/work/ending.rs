@@ -46,7 +46,7 @@ pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
         s.finish_job(jid, d.fin);
         return;
     }
-    result::shots::add_films(app, jid, &mut d.report);
+    result::shots::add_films(&app.store, jid, &mut d.report);
     if truthy(&d.report) {
         s.update_job_quiet(jid, json!({"report": d.report}));
     }

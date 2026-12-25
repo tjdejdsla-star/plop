@@ -26,7 +26,7 @@ function Choose($h, $name, $on) {
 # 사람처럼 끝까지 눌러 깐다. 고르지 않은 칸은 나온 그대로 둔다. 두 칸이 처음에 어떻게 나왔는지를 준다
 function Install-By-Hand($open, $boot) {
     $h = Setup-Page '/LANG=1042'
-    Click-Item $h 1
+    Press-Until { Click-Item $h 1 } { (Words $h) -notmatch '한 줄로 맡기면' } '설치를 눌러도 첫 쪽 그대로예요'
     $null = Until { (Words $h) -match '다 깔았어요' } { "끝 쪽이 나오지 않아요: $(Words $h)" } 120
     $first = [pscustomobject]@{ open = Checked $h $openBox; boot = Checked $h $bootBox }
     if ($null -ne $open) { Choose $h $openBox $open }

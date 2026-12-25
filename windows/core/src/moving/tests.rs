@@ -64,7 +64,7 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
     let n = |what: &str| line(&r.brought, what).n;
     assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 9, 4, 5, 1, 3]);
     assert_eq!([n("기억 파일"), n("내 기능의 파일"), n("하루 정리"), n("한 번 허용해 기억한 것")], [2, 2, 1, 2]);
-    assert_eq!(s.job(1).unwrap().s("report"), r#"{"head":"됐어요"}"#);
+    assert_eq!([1, 8].map(|id| s.job(id).unwrap().s("report").to_string()), [r#"{"head":"됐어요"}"#, r#"{"head":"바꿨어요. 앱에 들어갔어요."}"#]);
     assert_eq!(s.get("me")["about"], "동네 빵집을 해요");
     assert_eq!(fs::read_to_string(conf::data().join("memory/projects/빵집.md")).unwrap(), "주문은 전날 밤까지 받아요.");
     assert_eq!((r.until, r.hurt.len()), (DAY + 500.0, 0));

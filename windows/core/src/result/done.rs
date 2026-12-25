@@ -36,7 +36,7 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
     let done = list(out, "done");
     let ids: Vec<i64> = done.iter().filter_map(|d| d["id"].as_i64()).collect();
     let jobs = jobs(&app.store, &ids);
-    let (pairs, checks, sums) = (shots::of(app, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
+    let (pairs, checks, sums) = (shots::of(&app.store, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
     let (ends, wide) = (used::ends(&app.store, &join(&ids)), crate::permissions::kept::counts(&app.store, &join(&ids)));
     let mut met: HashMap<i64, usize> = HashMap::new();
     for d in done {
@@ -116,7 +116,7 @@ fn outcome(app: &A, j: &Row, d: &mut Value) {
 
 fn result(app: &A, j: &Row, d: &mut Value) {
     let id = j.i("id");
-    let pairs = shots::of(app, &[id]).remove(&id).unwrap_or_default();
+    let pairs = shots::of(&app.store, &[id]).remove(&id).unwrap_or_default();
     let one = One { j, pairs: &pairs, check: open_checks(&app.store, &[id]).remove(&id) };
     one.put(d, j.s("title"), j.s("path"), j.s("summary"));
     if let Some(next) = d["next"].as_array_mut() {

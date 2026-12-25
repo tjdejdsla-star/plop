@@ -75,7 +75,7 @@ pub fn digest(job: &Row, text: &str) -> Digest {
         return Digest { fin: quick(text), plans, choices, ..Default::default() };
     }
     let level = Level::now();
-    let r = gate::gate(text, &summary_of(text), level);
+    let r = gate::gate(job.s("title"), text, &summary_of(text), level);
     let wrote = lines::raw(text, "파일").pop().map(|s| files::unwrap(&s)).filter(|s| !s.is_empty() && s != "없음");
     let found = wrote.as_deref().and_then(files::find).map(|p| files::relative(&p));
     let lost = wrote.filter(|_| found.is_none());
@@ -83,7 +83,7 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
     let path = found.or_else(kept);
     let report = report_of(&r, text, level);
-    let kind = path.as_deref().and_then(files::look).map(|f| f.kind);
+    let kind = path.as_deref().and_then(files::seen).map(|f| f.kind);
     let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
     Digest {
         fin: Finish { summary: Some(head(&r.head, 300)), path, text: Some(tail(text, 20000)) },
@@ -158,9 +158,9 @@ pub fn choice(v: &Value) -> Option<Value> {
     Some(json!({"q": q, "options": options, "rec": rec, "why": if why.is_empty() { Value::Null } else { json!(why) }, "hold": truthy(&v["hold"])}))
 }
 
-/// 지시문에 넣을 보고 수준 안내(설정 > 보고: easy, mid, pro).
+/// 일하는 AI 의 지시문에 넣을 보고 쓰는 법.
 pub fn report_rule() -> String {
-    format!("끝맺는 요약·핵심·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
+    format!("끝맺는 요약·핵심·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", words::RULE, gate::JUDGE_RULE)
 }
 
 pub const PIECE: Piece = Piece {
@@ -200,7 +200,7 @@ fn finished(app: &A, j: &Row, f: &Finish) {
     rewrite::finished(app, j, f);
     changes::finished(app, j);
     let shown = j.json("report")["show_files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str().map(String::from)).collect::<Vec<_>>();
-    f.path.iter().chain(&shown).filter_map(|p| files::look(p)).for_each(|f| light::ahead(&f));
+    f.path.iter().chain(&shown).filter_map(|p| files::seen(p)).for_each(|f| light::ahead(&f));
 }
 
 #[cfg(test)]

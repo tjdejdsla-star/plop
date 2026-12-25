@@ -14,9 +14,10 @@ function Remove-Page {
 function Data-Question { Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-Object { [Win]::GetDlgItem($_, 7) -ne 0 } | Select-Object -First 1 } } '자료도 지울지 묻지 않아요' 40 }
 # 지우기를 누르고 그 물음에 답한다. 물음 창은 답을 받으면 곧바로 닫힌다
 function Remove-Answering($id) {
-    Click-Item (Remove-Page) 1
-    $ask = Data-Question
-    Press-Until { Click-Item $ask $id } { -not (Shown $ask) } '답을 눌러도 물음 창이 남아요'
+    $page = Remove-Page
+    Press-Until { Click-Item $page 1 } { -not [Win]::IsWindowEnabled([Win]::GetDlgItem($page, 1)) } '지우기를 눌러도 첫 쪽 그대로예요'
+    $box = Data-Question
+    Press-Until { Click-Item $box $id } { -not (Shown $box) } '답을 눌러도 물음 창이 남아요'
 }
 function Close-Remover {
     $null = Until { -not (Test-Path $exe) } 'plop 이 남아 있어요' 40

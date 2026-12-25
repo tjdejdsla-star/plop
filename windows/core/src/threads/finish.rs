@@ -112,6 +112,9 @@ fn once(card: &mut Map<String, Value>, title: &str) {
     for p in card.get_mut("points").and_then(Value::as_array_mut).into_iter().flatten() {
         p["text"] = json!(said(st(&p["text"])));
     }
+    if card.get("points").is_some_and(truthy) {
+        card.shift_remove("preview"); // 알아야 할 것은 표에 쉬운 말로 있다. 문서의 첫 줄은 문서를 열면 보인다
+    }
     let stem = |f: &Value| st(&f["name"]).rsplit_once('.').map_or(st(&f["name"]), |x| x.0).to_string();
     let own = [title.to_string(), st_of(card, "t"), st_of(card, "head")];
     let told: Vec<String> = own.into_iter().chain(files.iter().map(stem)).map(|s| bare(&s)).collect();
@@ -263,7 +266,7 @@ impl Desk<'_> {
     pub fn first(&self, j: &Row, step: &Value) -> Value {
         let mut out = self.bare_card(j, step);
         let (rep, path) = (report(j), j.s("path"));
-        let shown = show::for_card(&show::of(j, &rep));
+        let shown = show::for_card(&crate::result::show::list(self.store(), j, &rep));
         out.extend([
             ("head".to_string(), json!(process::fit(&process::head_of(&rep, j.s("summary")), HEAD_MAX))),
             ("points".into(), json!(results::points(&rep, st(&rep["head"])))),
@@ -352,7 +355,7 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
     }
     if three {
         card.insert("next".into(), d["next"].clone());
-        card.insert("show".into(), json!(show::for_card(&show::of(j, &report(j)))));
+        card.insert("show".into(), json!(show::for_card(&crate::result::show::list(&app.store, j, &report(j)))));
         once(&mut card, j.s("title"));
         desk.full(j, &mut card);
         if truthy(&d["process"]["log"]) {

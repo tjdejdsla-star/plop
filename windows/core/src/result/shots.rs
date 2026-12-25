@@ -2,8 +2,7 @@
 //! 움직임을 고친 일은 "플롭-번호-영상-화면이름.mp4" 도 둔다.
 use super::files::{look, relative, stamp, Found};
 use super::page::escape;
-use super::plain::{grp, rx};
-use crate::app::App;
+use super::plain::{grp, has, rx};
 use crate::conf;
 use crate::store::Store;
 use crate::util::head;
@@ -12,7 +11,7 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 
 const MAX: usize = 4;
@@ -41,14 +40,12 @@ struct Shot {
 type Index = Arc<HashMap<i64, Vec<Shot>>>;
 
 /// 폴더에 파일이 생기거나 없어져야 바뀌는 것이라, 그대로면 앞에 모은 것을 쓴다.
-#[derive(Default)]
-struct Seen(Mutex<Option<(PathBuf, SystemTime, Index)>>);
+static SEEN: LazyLock<Mutex<Option<(PathBuf, SystemTime, Index)>>> = LazyLock::new(Mutex::default);
 
-fn index(app: &App) -> Index {
+fn index() -> Index {
     let dir = conf::drafts_dir();
     let Ok(at) = std::fs::metadata(&dir).and_then(|m| m.modified()) else { return Index::default() };
-    let seen = app.of::<Seen>();
-    let mut seen = seen.0.lock();
+    let mut seen = SEEN.lock();
     if let Some((d, t, i)) = seen.as_ref() {
         // 방금 바뀐 폴더는 같은 때 안에 또 바뀔 수 있어 다시 읽는다
         if *d == dir && *t == at && at.elapsed().is_ok_and(|e| e.as_secs() > 2) {
@@ -72,12 +69,12 @@ fn index(app: &App) -> Index {
 type Sets<'a> = BTreeMap<(i64, &'a str), (Option<Found>, Option<Found>)>;
 
 /// 일마다의 전후 화면. 나눠 한 일에는 딸린 미션이 찍은 것도 든다.
-pub fn of(app: &App, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
-    let index = index(app);
+pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
+    let index = index();
     if index.is_empty() || ids.is_empty() {
         return HashMap::new();
     }
-    let owner = owners(&app.store, ids);
+    let owner = owners(s, ids);
     let mut found: HashMap<i64, Sets> = HashMap::new();
     for (source, target) in &owner {
         for shot in index.get(source).into_iter().flatten() {
@@ -102,8 +99,8 @@ fn owners(s: &Store, ids: &[i64]) -> Vec<(i64, i64)> {
 }
 
 /// 찍어 둔 움직임을 보고가 보여 줄 것의 맨 앞에 세운다.
-pub fn add_films(app: &App, id: i64, report: &mut Value) {
-    let ids: Vec<i64> = owners(&app.store, &[id]).into_iter().map(|(source, _)| source).collect();
+pub fn add_films(s: &Store, id: i64, report: &mut Value) {
+    let ids: Vec<i64> = owners(s, &[id]).into_iter().map(|(source, _)| source).collect();
     let film = |f: std::fs::DirEntry| {
         let file = f.file_name().to_string_lossy().into_owned();
         let c = FILM.captures(file.as_str()).ok()??;
@@ -125,6 +122,11 @@ pub fn add_films(app: &App, id: i64, report: &mut Value) {
         *report = json!({});
     }
     report["show_files"] = json!(show);
+}
+
+/// 고친 움직임을 찍은 영상인가.
+pub fn is_film(name: &str) -> bool {
+    has(&FILM, name)
 }
 
 /// 화면에 보낼 모양. 다시 찍으면 주소가 달라져 옛 그림이 남지 않는다.
@@ -195,7 +197,7 @@ mod tests {
         save(format!("플롭-{id}-후-설정.png"), 40, 80);
         save(format!("플롭-{kid}-후-새 화면.png"), 80, 40);
         save(format!("플롭-{id}-전-짝없음.png"), 40, 80);
-        let got = &of(&app, &[id])[&id];
+        let got = &of(&app.store, &[id])[&id];
         assert_eq!(got.len(), 2);
         let seen = public(id, got);
         assert!(seen.iter().any(|s| s["name"] == "새 화면" && s["before"].is_null()));
@@ -211,14 +213,14 @@ mod tests {
         let id = app.store.ins("INSERT INTO jobs(title,status) VALUES('움직임 고치기','done')", []);
         let kid = app.store.ins("INSERT INTO jobs(title,status,parent) VALUES('미션','done',?)", [id]);
         let mut rep = Value::Null;
-        add_films(&app, id, &mut rep);
+        add_films(&app.store, id, &mut rep);
         assert!(rep.is_null());
         for name in [format!("플롭-{id}-영상-열기.mp4"), format!("플롭-{kid}-영상.mov"), "플롭-99999-영상-남의 것.mp4".into()] {
             std::fs::write(work.join("작업실/drafts").join(name), "film").unwrap();
         }
         let film = format!("작업실/drafts/플롭-{id}-영상-열기.mp4");
         rep = json!({"text": "고쳤어요.", "show_files": [{"path": "작업실/drafts/글.md", "caption": "글"}, {"path": film, "caption": "AI 가 적은 말"}]});
-        add_films(&app, id, &mut rep);
+        add_films(&app.store, id, &mut rep);
         let show: Vec<&str> = rep["show_files"].as_array().unwrap().iter().map(|x| x["caption"].as_str().unwrap()).collect();
         assert_eq!(show.len(), 3);
         assert!(show[..2].contains(&"열기") && show[..2].contains(&"움직임") && show[2] == "글");

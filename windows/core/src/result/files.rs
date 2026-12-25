@@ -160,9 +160,26 @@ pub fn look(place: &str) -> Option<Found> {
     let p = real(&full(place)?)?;
     let inner = p.strip_prefix(root(conf::work_dir())?).ok()?;
     let hidden = inner.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
-    if hidden || has(&SECRET, &inner.to_string_lossy()) || root(conf::data()).is_some_and(|d| p.starts_with(d)) {
+    if hidden || has(&SECRET, &inner.to_string_lossy()) || ours(&p) {
         return None;
     }
+    fits(p)
+}
+
+/// 일의 결과로 보일 수 있는 파일. 작업 폴더 밖이라도 찾아 주는 폴더(문서, 다운로드 …)에 있는 그림·영상·소리·문서면 보인다.
+pub fn seen(place: &str) -> Option<Found> {
+    look(place).or_else(|| {
+        let p = real(&full(place).filter(|_| !has(&SECRET, place))?)?;
+        let free = crate::threads::find::allowed(&p) && !ours(&p);
+        fits(p).filter(|f| free && !["text", "html"].contains(&f.kind))
+    })
+}
+
+fn ours(p: &Path) -> bool {
+    root(conf::data()).is_some_and(|d| p.starts_with(d))
+}
+
+fn fits(p: PathBuf) -> Option<Found> {
     let (kind, ctype) = kind_of(&p)?;
     let meta = std::fs::metadata(&p).ok().filter(|m| m.is_file())?;
     let limit = match kind {

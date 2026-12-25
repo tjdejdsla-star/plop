@@ -7,7 +7,7 @@ mod query;
 pub mod recent;
 
 use crate::prelude::*;
-use crate::result::files::{kind_of, send, Found};
+use crate::result::files::{kind_of, real, send, Found};
 use crate::result::{hwp, thumbs, viewable};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -105,9 +105,9 @@ fn resolve(ticket: &str) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8(raw).ok()?)).filter(|p| p.is_file() && allowed(p))
 }
 
-/// 화면에 준 주소(/found/표)가 가리키는 파일.
+/// 화면에 준 주소(/found/표)가 가리키는 파일의 진짜 자리(files::real). 표에는 윈도우의 `\\?\` 가 붙은 채 적혀 있다.
 pub fn behind(url: &str) -> Option<PathBuf> {
-    resolve(url.strip_prefix("/found/")?)
+    real(&resolve(url.strip_prefix("/found/")?)?)
 }
 
 fn found(rq: &Rq) -> Result<Found, Bad> {

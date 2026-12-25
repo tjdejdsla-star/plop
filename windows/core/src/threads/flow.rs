@@ -238,12 +238,12 @@ pub fn title(j: &Row) -> String {
 }
 
 /// 스레드 맨 끝 맺음 카드. 끝났으면 결과(result), 아직이면 지금까지(sofar). 첫 걸음이 끝나기 앞이면 None.
-pub fn end(page: &Page, t: &Row, p: &Phase) -> Option<Value> {
+pub fn end(s: &Store, page: &Page, t: &Row, p: &Phase) -> Option<Value> {
     let jobs = page.jobs(t.i("id"));
     let dones: Vec<&Row> = jobs.iter().filter(|j| ["done", "canceled"].contains(&j.s("status"))).copied().collect();
     let last = dones.iter().find(|j| Some(j.i("id")) == p.result_job).or(dones.last())?;
     let rep = report(last);
-    let files = show::of(last, &rep);
+    let files = crate::result::show::list(s, last, &rep);
     let whole = plain(j_head(last, &rep), Some(200));
     let (kind, head) = if ["new", "done"].contains(&p.name) && !live(&jobs) {
         ("result", whole)

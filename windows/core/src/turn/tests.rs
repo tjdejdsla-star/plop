@@ -147,6 +147,27 @@ fn shipping_names_the_place_and_can_be_put_off() {
 }
 
 #[test]
+fn shipping_a_fixed_app_shows_the_screen_before_and_after() {
+    let room = crate::result::files::tests::room();
+    let app = room.app();
+    let id = app.store.ins("INSERT INTO jobs(title,status,report) VALUES('단추 고치기','done','{}')", []);
+    for side in ["전", "후"] {
+        image::RgbImage::new(40, 80).save(room.join(format!("작업실/drafts/플롭-{id}-{side}-설정.png"))).unwrap();
+    }
+    let ask = NewAsk {
+        kind: "올리기".into(),
+        title: "올릴까요".into(),
+        job: Some(id),
+        blocking: false,
+        more: json!({"does": ["앱 올리기"], "ship": true}),
+        ..NewAsk::default()
+    };
+    let a = app.store.add_ask(ask);
+    let c = card::of(&app.store, &app.store.one("SELECT * FROM asks WHERE id=?", [a]).unwrap());
+    assert_eq!((c["show"][0]["kind"].clone(), c["show"][0]["name"].clone()), (json!("pair"), json!("설정")));
+}
+
+#[test]
 fn a_mail_shows_who_gets_it_without_opening() {
     let p = Plop::new();
     let what = "보내는 계정  shop@example.com\n받는 사람  guest@example.com\n제목  예약 안내\n\n토요일 3시 자리를 잡아 두었어요.";

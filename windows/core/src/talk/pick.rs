@@ -6,6 +6,7 @@ use crate::engines::{self, Req, Role};
 use crate::prelude::*;
 use crate::prompts;
 use crate::reading::photos::Group;
+use crate::result::files;
 use crate::route::{self, cards::Ai};
 use crate::talk::ATT_MARK;
 use crate::threads::find;
@@ -64,7 +65,7 @@ impl Pick<'_> {
             rows.push(format!("{mark}: {} ({}장까지)", g.name, g.most));
             for p in &g.rows {
                 n += 1;
-                let again = if seen.contains(&p.path) { " [앞에서 보여 준 사진]" } else { "" };
+                let again = if files::real(&p.path).is_some_and(|at| seen.contains(&at)) { " [앞에서 보여 준 사진]" } else { "" };
                 rows.push(format!("  {n}. {}{again}", if p.title.is_empty() { "제목 없음" } else { &p.title }));
             }
         }
@@ -77,7 +78,7 @@ impl Pick<'_> {
         )
     }
 
-    /// 이 대화에서 이미 보여 준 그림들과, 사용자가 한 말들(오래된 것부터).
+    /// 이 대화에서 이미 보여 준 그림들의 진짜 자리와, 사용자가 한 말들(오래된 것부터).
     fn before(&self) -> (HashSet<PathBuf>, Vec<String>) {
         let rows = self.app.store.q("SELECT role, text, extra FROM talk WHERE id<? AND at>? ORDER BY id DESC LIMIT 16", (self.reply, now() - KEEP));
         let shown = |r: &Row| r.json("extra")["media"].as_array().into_iter().flatten().filter_map(|m| find::behind(st(&m["url"]))).collect::<Vec<_>>();
@@ -126,7 +127,8 @@ mod tests {
     fn birds(room: &Path) -> [Group; 2] {
         let mut groups = [group("달새", 2), group("별새", 1)];
         for p in groups.iter_mut().flat_map(|g| &mut g.rows) {
-            p.path = room.join(p.path.file_name().unwrap());
+            // 같은 자리를 돌아서 적는다: 윈도우의 짧은 이름이나 이어 둔 폴더로 적힌 자리도 같은 그림이다
+            p.path = room.join("..").join(room.file_name().unwrap()).join(p.path.file_name().unwrap());
             image::RgbImage::from_pixel(300, 300, image::Rgb([9; 3])).save(&p.path).unwrap();
         }
         groups

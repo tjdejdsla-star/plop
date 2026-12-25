@@ -54,7 +54,7 @@ pub fn card(s: &Store, page: &Page, t: &Row) -> Value {
         d["early"] = e;
     }
     d["title_by"] = json!(t.os("title_by").unwrap_or("auto"));
-    if let Some(e) = flow::end(page, t, &p) {
+    if let Some(e) = flow::end(s, page, t, &p) {
         d["end"] = e;
     }
     let title = plain(t.s("title"), Some(40));

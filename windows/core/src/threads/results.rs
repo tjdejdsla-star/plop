@@ -108,7 +108,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
     let rep = report(j);
     let summary = row.s("summary");
     let head = plain(if truthy(&rep["head"]) { st(&rep["head"]) } else { summary.split(" · ").next().unwrap_or("") }, Some(200));
-    let shown = show::of(j, &rep);
+    let shown = crate::result::show::list(s, j, &rep);
     let card = show::for_card(&shown);
     it["points"] = json!(points(&rep, &head));
     it["changes"] = json!(own_changes(&rep, &head));
@@ -168,7 +168,7 @@ pub fn snapshot(s: &Store, j: &Row) {
     }
     let rep = report(j);
     let head = if truthy(&rep["head"]) { st(&rep["head"]) } else { row.s("summary").split(" · ").next().unwrap_or("") };
-    s.set(&key, json!({"at": now(), "job": id, "head": head, "points": points(&rep, head), "changes": own_changes(&rep, head), "show": show::for_card(&show::of(j, &rep))}));
+    s.set(&key, json!({"at": now(), "job": id, "head": head, "points": points(&rep, head), "changes": own_changes(&rep, head), "show": show::for_card(&crate::result::show::list(s, j, &rep))}));
 }
 
 /// 끝난 진행 줄(같은 일·같은 차례)을 결과 카드로 바꾼다. 짝이 없으면 때 자리에 끼운다.
@@ -202,7 +202,7 @@ pub fn place(items: Vec<Value>, results: Vec<Value>) -> Vec<Value> {
 /// 결과를 보고 바로 누를 단추들. 작성칸이 늘 있는 화면이라 "이어서 말하기"는 뺀다.
 fn next(page: &Page, j: &Row, row: &Row, rep: &Value) -> Vec<Value> {
     let id = j.i("id");
-    let file = show::result_file(row.s("path"));
+    let file = crate::result::files::seen(row.s("path"));
     let title = j.s("title").trim();
     let head = one_line(if truthy(&rep["head"]) { st(&rep["head"]) } else { row.s("summary") });
     let said = if truthy(&rep["said"]) { st(&rep["said"]) } else { j.s("result_text") };

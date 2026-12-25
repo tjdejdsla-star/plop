@@ -127,7 +127,11 @@ impl Plop {
             let body = json!({"job_id": self.job, "q": args["q"], "options": args["options"], "rec": args.get("rec").cloned().unwrap_or(json!(0)),
                 "why": args["why"], "hold": args["hold"] == true});
             self.call("/internal/choice", Some(&body), 40).map(|mut r| {
-                r["say"] = json!(format!("카드를 냈어요. 기다리지 말고 추천안대로 이어서 하세요. 끝맺기 전에 choice_answer(id={}) 로 답을 보세요.", r["id"]));
+                // 묻지 않고 바로 정해진 답(Super)에는 어떻게 할지가 함께 온다
+                if r["say"].is_null() {
+                    r["say"] =
+                        json!(format!("카드를 냈어요. 기다리지 말고 추천안대로 이어서 하세요. 끝맺기 전에 choice_answer(id={}) 로 답을 보세요.", r["id"]));
+                }
                 r
             })
         } else {
@@ -204,14 +208,14 @@ fn tools(with_job: bool) -> Vec<Value> {
         "inputSchema": {"type": "object", "properties": {"tool_name": {"type": "string"}, "input": {"type": "object"}, "tool_use_id": {"type": "string"}},
             "required": ["tool_name", "input"]}});
     let ask = json!({"name": "ask_choice",
-        "description": "사용자에게 고르는 카드를 낸다. 답을 기다리지 않고 곧바로 돌아온다. 사용자의 목표가 갈리는 선택(어느 쪽이냐에 따라 결과물이 크게 달라짐)이나 되돌릴 수 없는 단계 앞에서만, 한 일에 한두 번만 쓴다. 내고 나면 멈추지 말고 추천안대로 할 수 있는 것을 계속한다. 되돌릴 수 없는 단계는 hold=true 로 내고 그 단계만 하지 않는다. 끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다.",
+        "description": "사용자에게 고르는 카드를 낸다. 답을 기다리지 않고 곧바로 돌아온다. 사용자의 목표가 갈리는 선택(어느 쪽이냐에 따라 결과물이 크게 달라짐)이나 되돌릴 수 없는 단계 앞에서만, 한 일에 한두 번만 쓴다. 내고 나면 멈추지 말고 추천안대로 할 수 있는 것을 계속한다. 되돌릴 수 없는 단계는 hold=true 로 내고 그 단계만 하지 않는다. 끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다. 답이 곧바로 함께 오면(Super) 그대로 끝까지 한다.",
         "inputSchema": {"type": "object", "properties": {
             "q": {"type": "string", "description": "묻는 말 한 줄, 해요체, 40자 안팎. 예: 설정에 남은 '나를 기억하기'를 어디로 옮길까요?"},
             "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "properties": {
-                "label": {"type": "string", "description": "보기 이름, 20자 안팎"},
+                "label": {"type": "string", "description": "보기 이름, 20자 안팎. 누르면 무엇이 되는지 이것만 읽고도 알 수 있는 일상 말"},
                 "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"}},
                 "required": ["label", "does"]}},
-            "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것"},
+            "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것. 화면에서 가장 눈에 띄니 부탁한 일을 곧바로 나아가게 하는 보기로 한다. 미루기나 그만두기는 추천하지 않는다"},
             "why": {"type": "string", "description": "추천하는 까닭 한 줄(없어도 됨)"},
             "hold": {"type": "boolean", "description": "되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있으면 true"}},
             "required": ["q", "options", "rec"]}});

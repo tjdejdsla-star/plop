@@ -4,6 +4,7 @@ use super::files::{self, Found};
 use super::plain::{has, rx};
 use super::shots::{self, Pair};
 use super::{pics, thumbs, viewable};
+use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -31,7 +32,7 @@ pub struct Shown {
 /// 그 일이 낸 것. rep 은 jobs.report.
 pub fn of(id: i64, title: &str, path: &str, rep: &Value, pairs: &[Pair]) -> Shown {
     let mut s = Shown::default();
-    let main = files::look(path);
+    let main = files::seen(path);
     if let Some(f) = &main {
         s.kind = Some(f.kind);
         s.file = Some(viewable::tag(json!({"url": format!("/jobs/{id}/file"), "kind": f.kind, "name": files::name(&f.path)})));
@@ -48,6 +49,19 @@ pub fn of(id: i64, title: &str, path: &str, rep: &Value, pairs: &[Pair]) -> Show
     s
 }
 
+/// 일 하나가 보여 줄 것. 결과 화면과 스레드의 카드가 같다.
+pub fn list(s: &Store, j: &Row, rep: &Value) -> Vec<Value> {
+    let id = j.i("id");
+    let pairs = shots::of(s, &[id]).remove(&id).unwrap_or_default();
+    of(id, j.s("title"), j.s("path"), rep, &pairs).show
+}
+
+/// 올리기를 여쭐 때 볼 것: 앱을 고친 전후 화면과 움직임.
+pub fn screens(s: &Store, j: &Row) -> Vec<Value> {
+    let film = |v: &Value| v["kind"] == "video" && shots::is_film(st(&v["name"]));
+    list(s, j, &j.json("report")).into_iter().filter(|v| v["kind"] == "pair" || film(v)).collect()
+}
+
 /// 결과 옆에 "결과이름-설명.svg"(또는 png) 로 둔 설명 그림.
 pub fn explain(path: &str) -> Option<Found> {
     let stem = path.rsplit_once('.').map(|x| x.0).filter(|s| !s.is_empty() && !s.ends_with("-설명"))?;
@@ -58,7 +72,7 @@ pub fn explain(path: &str) -> Option<Found> {
 fn picked(id: i64, rep: &Value) -> Vec<(Found, Value)> {
     let list = rep["show_files"].as_array().into_iter().flatten().enumerate();
     list.filter_map(|(n, x)| {
-        let f = files::look(st(&x["path"]))?;
+        let f = files::seen(st(&x["path"]))?;
         let item = item(&f, &format!("/done/{id}/show/{n}"), st(&x["caption"]));
         Some((f, item))
     })
@@ -128,6 +142,7 @@ impl Shown {
 mod tests {
     use super::super::files::tests::room;
     use super::*;
+    use crate::conf;
 
     #[test]
     fn a_page_comes_first_and_its_note_becomes_the_log() {
@@ -165,5 +180,35 @@ mod tests {
         s.put(&mut d);
         assert_eq!(d["file"]["url"], "/jobs/6/file");
         assert!(d.get("shots").is_none() && d.get("log").is_none());
+    }
+
+    #[test]
+    fn a_picture_kept_with_the_users_own_papers_is_shown_but_writing_there_is_not() {
+        let work = room();
+        let papers = conf::home().join("Documents");
+        std::fs::create_dir_all(&papers).unwrap();
+        for (name, body) in [("표.pdf", "%PDF-"), ("일기.md", "글"), ("token.pdf", "%PDF-")] {
+            std::fs::write(papers.join(name), body).unwrap();
+        }
+        let rep = json!({"show_files": [{"path": papers.join("표.pdf")}, {"path": papers.join("일기.md")}, {"path": papers.join("token.pdf")}]});
+        assert_eq!(of(7, "문서", "", &rep, &[]).show, vec![json!({"kind": "pdf", "url": "/done/7/show/0", "name": "표.pdf"})]);
+        assert!(files::look(&papers.join("표.pdf").to_string_lossy()).is_none() && work.is_dir());
+    }
+
+    #[test]
+    fn a_fixed_screen_is_shown_before_and_after() {
+        let work = room();
+        let app = work.app();
+        let id = app.store.ins("INSERT INTO jobs(title,status,path) VALUES('단추 고치기','done','작업실/drafts/기록.md')", []);
+        let save = |name: String| image::RgbImage::new(40, 80).save(work.join("작업실/drafts").join(name)).unwrap();
+        std::fs::write(work.join("작업실/drafts/기록.md"), "# 기록").unwrap();
+        save(format!("플롭-{id}-전-설정.png"));
+        save(format!("플롭-{id}-후-설정.png"));
+        std::fs::write(work.join(format!("작업실/drafts/플롭-{id}-영상-열기.mp4")), "film").unwrap();
+        let mut rep = json!({});
+        shots::add_films(&app.store, id, &mut rep);
+        app.store.update_job_quiet(id, json!({"report": rep}));
+        let kinds: Vec<Value> = screens(&app.store, &app.store.job(id).unwrap()).iter().map(|s| s["kind"].clone()).collect();
+        assert_eq!(kinds, ["video", "pair"]);
     }
 }
