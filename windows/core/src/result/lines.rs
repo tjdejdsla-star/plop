@@ -12,7 +12,7 @@ const LEAD: &str = r"^[ \t]*(?:(?:[-*•>]|#{1,6}|\d{1,2}[.)])[ \t]+)*(?:\*\*|__
 const TAIL: &str = r"[ \t]*(?:\*\*|__)?[ \t]*[:：][ \t]*(?:\*\*|__)?[ \t]*";
 
 /// 사람에게 한 말에서 빼는 줄의 이름.
-const KEYS: &str = r"(?:요약|바뀐\s*것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못\s*한\s*것|내가\s*할\s*일|다음|다시\s*켜기|판정|고칠\s*것|판단|확인할\s*것|고르기|일정\s*적기|로그인|예약|맡기기|묻기|시안|검토(?:\s*확인)?|올리기|제목|아이폰)";
+const KEYS: &str = r"(?:요약|핵심|바뀐\s*것|더\s*알아\s*둘\s*것|보여\s*줄\s*것|근거|파일|못\s*한\s*것|남는\s*것|내가\s*할\s*일|다음|다시\s*켜기|판정|고칠\s*것|판단|확인할\s*것|고르기|일정\s*적기|로그인|예약|맡기기|묻기|시안|검토(?:\s*확인)?|올리기|제목|아이폰)";
 
 rx!(NONE, r"^\s*(없음|없어요|없습니다|해당\s*없음|-)\s*[.]?\s*(?:\*\*)?\s*$");
 rx!(END_LINE, format!("(?m){LEAD}{KEYS}{TAIL}.*$"));
@@ -65,6 +65,13 @@ pub fn change(s: &str) -> Option<Change> {
         return Some(Change { before: a.into(), after: b.into() });
     }
     (!s.is_empty()).then(|| Change { before: String::new(), after: s.into() })
+}
+
+/// '이름 | 내용' 한 줄. 막대가 없으면 내용만.
+pub fn point(s: &str) -> Option<[String; 2]> {
+    let (name, text) = s.split_once('|').unwrap_or(("", s));
+    let text = text.trim();
+    (!text.is_empty() && !has(&NONE, text)).then(|| [name.trim_matches([' ', '-', '·', '*']).into(), text.into()])
 }
 
 /// 칸을 | 로 나눈다. 모자라는 칸은 빈 글.

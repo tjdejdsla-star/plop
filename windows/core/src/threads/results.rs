@@ -5,6 +5,7 @@ use super::rounds::{self, History, Round};
 use super::show;
 use super::text::{overlap, plain, report, rx};
 use super::{flow, who};
+use crate::result::words::say;
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -13,6 +14,9 @@ use std::collections::HashMap;
 /// kv: 앞 차례의 보고(다음 차례가 jobs.report 를 덮기 전에 남긴 것)
 const SNAP: &str = "roundlog:";
 const CHANGES_MAX: usize = 4;
+const POINTS_MAX: usize = 4;
+/// 요약과 이만큼 겹치면 같은 말이다
+const SAME: f64 = 0.55;
 /// 옛 화면의 카드에 두는 단추 수
 const BUTTONS: usize = 3;
 const PLAN_BUILD: &str = "위에서 정리한 기획·설계 그대로 이제 실제로 만들어 줘. 다 만들면 무엇을 만들었는지 알려 줘.";
@@ -26,11 +30,30 @@ rx!(LOCAL, r"(?i)^https?://(localhost|127\.|0\.0\.0\.0|\[?::1)");
 
 /// 요약과 같은 말인 "바뀐 것"은 뺀다.
 fn card_changes(all: impl Iterator<Item = Value>, head: &str) -> Vec<Value> {
-    all.filter(|c| overlap(st(&c["after"]), head) < 0.55).take(CHANGES_MAX).collect()
+    all.filter(|c| overlap(st(&c["after"]), head) < SAME).take(CHANGES_MAX).collect()
 }
 
 fn own_changes(rep: &Value, head: &str) -> Vec<Value> {
     card_changes(changes(rep).map(|c| json!({"before": st(&c["before"]), "after": st(&c["after"])})), head)
+}
+
+/// 결과 카드의 표: 요약 다음으로 알아야 할 것(이름, 내용). 핵심 줄이 없던 옛 보고는 바뀐 것과 더 알아둘 것으로 채운다.
+pub fn points(rep: &Value, head: &str) -> Vec<Value> {
+    let list = |k: &str| rep[k].as_array().into_iter().flatten();
+    let mut got: Vec<(String, String)> =
+        list("points").map(|p| (st(&p["name"]).into(), st(&p["text"]).into())).filter(|p: &(String, String)| !p.1.is_empty()).collect();
+    if got.is_empty() {
+        got = changes(rep).take(CHANGES_MAX).map(|c| ("달라진 점".into(), say(st(&c["after"])))).collect();
+        got.extend(list("more").map(|m| ("참고".into(), st(m).into())));
+    }
+    got.retain(|p| overlap(&p.1, head) < SAME);
+    let mut last = String::new();
+    let shown = got.into_iter().take(POINTS_MAX).map(|(name, text)| {
+        let again = name == last; // 같은 이름이 이어지면 첫 줄에만
+        last.clone_from(&name);
+        json!({"name": if again { "" } else { &name }, "text": text})
+    });
+    shown.collect()
 }
 
 /// 카드에 더 싣는 것: 과정, 셋에서 자르지 않은 단추 모두.
@@ -87,6 +110,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
     let head = plain(if truthy(&rep["head"]) { st(&rep["head"]) } else { summary.split(" · ").next().unwrap_or("") }, Some(200));
     let shown = show::of(j, &rep);
     let card = show::for_card(&shown);
+    it["points"] = json!(points(&rep, &head));
     it["changes"] = json!(own_changes(&rep, &head));
     if ACTIVE.contains(&j.s("status")) {
         snapshot(s, j); // 다음 차례가 끝나면 보고가 덮이므로 이 차례 것을 남겨 둔다
@@ -119,6 +143,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
 fn past_card(row: &Row, snap: &Value, it: &mut Value) {
     let summary = row.s("summary");
     let head = plain(if truthy(&snap["head"]) { st(&snap["head"]) } else { summary.split(" · ").next().unwrap_or("") }, Some(200));
+    it["points"] = json!(points(snap, &head));
     let changes = card_changes(snap["changes"].as_array().into_iter().flatten().cloned(), &head);
     if !changes.is_empty() {
         it["changes"] = json!(changes);
@@ -143,7 +168,7 @@ pub fn snapshot(s: &Store, j: &Row) {
     }
     let rep = report(j);
     let head = if truthy(&rep["head"]) { st(&rep["head"]) } else { row.s("summary").split(" · ").next().unwrap_or("") };
-    s.set(&key, json!({"at": now(), "job": id, "head": head, "changes": own_changes(&rep, head), "show": show::for_card(&show::of(j, &rep))}));
+    s.set(&key, json!({"at": now(), "job": id, "head": head, "points": points(&rep, head), "changes": own_changes(&rep, head), "show": show::for_card(&show::of(j, &rep))}));
 }
 
 /// 끝난 진행 줄(같은 일·같은 차례)을 결과 카드로 바꾼다. 짝이 없으면 때 자리에 끼운다.
@@ -268,6 +293,13 @@ mod tests {
         let out = place(items, vec![json!({"kind": "result", "job": 1, "round": 1, "at": 1.0}), json!({"kind": "result", "job": 2, "round": 1, "at": 5.0})]);
         assert_eq!(out.iter().map(|i| st(&i["kind"])).collect::<Vec<_>>(), ["result", "result", "talk"]);
         assert_eq!(out[0]["took"], 5);
+    }
+
+    #[test]
+    fn an_old_report_still_fills_the_table() {
+        let old = json!({"changes": [{"before": "", "after": "표를 새로 그림"}, {"before": "", "after": "일정을 표로 모았어요"}], "more": ["다음 주에 한 번 더 바뀌어요."]});
+        let got = points(&old, "일정을 표로 모았어요.");
+        assert_eq!(got.iter().map(|p| st(&p["name"])).collect::<Vec<_>>(), ["달라진 점", "참고"], "{got:?}");
     }
 
     #[test]

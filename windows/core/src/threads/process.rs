@@ -6,6 +6,7 @@ use crate::models;
 use crate::result::{plain::md_plain, story};
 use crate::store::{Row, Store};
 use crate::util::*;
+use crate::work::trial::LEFT;
 use serde_json::{json, Map, Value};
 
 /// 결과 카드 머리 길이
@@ -115,12 +116,16 @@ pub fn head_of(rep: &Value, summary: &str) -> String {
     }
 }
 
+/// 옛 보고에는 검토한 AI 가 고치는 AI 에게 쓴 말이 붙어 있다. 그 말은 보이지 않는다
+const OLD_LEFT: &str = "직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - ";
+
 pub fn missed_of(rep: &Value, summary: &str) -> String {
-    let m = one_line(st(&rep["missed"]));
-    if !m.is_empty() && !NONE.is_match(&m) {
-        m
+    let own = one_line(st(&rep["missed"]));
+    let m = if own.is_empty() || NONE.is_match(&own) { split_missed(summary).1 } else { own };
+    if m.starts_with(OLD_LEFT) {
+        LEFT.into()
     } else {
-        split_missed(summary).1
+        m
     }
 }
 
@@ -387,6 +392,7 @@ mod tests {
         assert_eq!(split_missed("고쳤어요 · 못 한 것: 색 · 보고.md"), ("고쳤어요 · 보고.md".into(), "색".into()));
         assert_eq!(head_of(&json!({}), "완료"), "");
         assert_eq!(missed_of(&json!({"missed": "없어요."}), ""), "");
+        assert_eq!(missed_of(&json!({"missed": format!("{OLD_LEFT}4절 884번이 틀림")}), ""), LEFT);
     }
 
     #[test]

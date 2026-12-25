@@ -4,7 +4,7 @@
 use super::page::{Page, ACTIVE};
 use super::process::{self, HEAD_MAX};
 use super::text::{duration, plain, report, rx};
-use super::{show, stopped};
+use super::{results, show, stopped};
 use crate::app::A;
 use crate::models;
 use crate::result::next::for_failed;
@@ -108,6 +108,9 @@ fn once(card: &mut Map<String, Value>, title: &str) {
         if let Some(v) = card.get_mut(k) {
             *v = json!(said(st(v)));
         }
+    }
+    for p in card.get_mut("points").and_then(Value::as_array_mut).into_iter().flatten() {
+        p["text"] = json!(said(st(&p["text"])));
     }
     let stem = |f: &Value| st(&f["name"]).rsplit_once('.').map_or(st(&f["name"]), |x| x.0).to_string();
     let own = [title.to_string(), st_of(card, "t"), st_of(card, "head")];
@@ -221,9 +224,12 @@ impl Desk<'_> {
         if again && st_of(card, "missed").contains("답이 없") {
             card.shift_remove("missed"); // 그 줄이나 내 차례 카드에 '다시 하기'와 함께 있다
         }
-        let (now, mut more) = if busy { (vec![], vec![]) } else { split(&next) };
+        let (mut now, mut more) = if busy { (vec![], vec![]) } else { split(&next) };
         if !busy && self.count(j, &mut lines) {
             more.splice(0..0, crate::gitpr::button(self.app, j.i("id")));
+        }
+        if lines.iter().any(|l| l["acts"].as_array().into_iter().flatten().any(|a| a["id"] == "more")) {
+            now.retain(|b| b["label"] != "마저 고치기"); // 원본 줄에 같은 단추가 있다
         }
         for (k, v) in [("lines", lines), ("next", now), ("more", more)] {
             if !v.is_empty() {
@@ -234,8 +240,8 @@ impl Desk<'_> {
 
     /// 차례마다의 결과(results::items) 하나를 카드로.
     pub fn result(&self, it: &Value) -> Value {
-        const KEEP: [&str; 16] =
-            ["kind", "job", "round", "at", "latest", "t", "head", "missed", "show", "preview", "files", "next", "process", "ai", "model", "effort"];
+        const KEEP: [&str; 17] =
+            ["kind", "job", "round", "at", "latest", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai", "model", "effort"];
         let mut out: Map<String, Value> = KEEP.iter().filter(|k| !it[**k].is_null()).map(|k| (k.to_string(), it[*k].clone())).collect();
         let latest = it["latest"] == true;
         let j = self.store().job(int(&it["job"])).unwrap_or_default();
@@ -260,6 +266,7 @@ impl Desk<'_> {
         let shown = show::for_card(&show::of(j, &rep));
         out.extend([
             ("head".to_string(), json!(process::fit(&process::head_of(&rep, j.s("summary")), HEAD_MAX))),
+            ("points".into(), json!(results::points(&rep, st(&rep["head"])))),
             ("missed".into(), json!(process::missed_of(&rep, j.s("summary")))),
             ("files".into(), json!(process::files(j.i("id"), path, &shown))),
             ("preview".into(), json!(process::preview(path))),

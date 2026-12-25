@@ -160,7 +160,7 @@ pub fn choice(v: &Value) -> Option<Value> {
 
 /// 지시문에 넣을 보고 수준 안내(설정 > 보고: easy, mid, pro).
 pub fn report_rule() -> String {
-    format!("끝맺는 요약·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
+    format!("끝맺는 요약·핵심·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
 }
 
 pub const PIECE: Piece = Piece {

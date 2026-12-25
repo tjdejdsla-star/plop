@@ -1,7 +1,7 @@
 //! 가벼운 AI 의 손: 규칙만으로 다듬어지지 않는 보고를 한 번 고쳐 쓰고(끝나기 앞), 비어 있는 '다음'을 채운다(끝난 뒤)
 //! (server/outgate.py 의 REWRITE, server/worker.py 의 _report, server/nextact.py 의 Filler).
 //! AI 가 답하지 않으면 규칙으로 다듬은 것을 그대로 쓴다. 이 때문에 일이 멈추지는 않는다.
-use super::gate::{self, Report, HEAD_MAX, LINES, SAID_MAX, SIDE_MAX};
+use super::gate::{self, Report, HEAD_MAX, LINES, MISSED_MAX, NAME_MAX, POINTS, POINT_MAX, SAID_MAX, SIDE_MAX};
 use super::lines::{change, last_words, Change};
 use super::words::{hard, Level};
 use super::{next, report_of, story, summary_of};
@@ -40,7 +40,8 @@ pub fn finishing(app: &A, j: &Row, f: &mut Finish) {
     f.summary = Some(head(&r.head, 300));
 }
 
-const WORDS: [(&str, &str); 4] = [("lang", "한국어로"), ("long", "짧게"), ("nochange", "바뀐 것 정리"), ("plain", "쉬운 말로")];
+const WORDS: [(&str, &str); 6] =
+    [("lang", "한국어로"), ("long", "짧게"), ("nochange", "바뀐 것 정리"), ("plain", "쉬운 말로"), ("inner", "문서 안 번호를 풀어"), ("thin", "핵심을 채워")];
 
 /// 걸린 것이 없거나 AI 가 답하지 않으면 None.
 fn improve(title: &str, text: &str, level: Level, ask: impl Fn(&str, Value) -> Option<Value>) -> Option<Report> {
@@ -58,9 +59,12 @@ fn improve(title: &str, text: &str, level: Level, ask: impl Fn(&str, Value) -> O
 fn shape(with_said: bool) -> Value {
     let text = json!({"type": "string"});
     let mut s = json!({
-        "type": "object", "additionalProperties": false, "required": ["head", "changes", "evidence", "missed"],
+        "type": "object", "additionalProperties": false, "required": ["head", "points", "changes", "evidence", "missed"],
         "properties": {
             "head": text, "missed": text, "evidence": {"type": "array", "items": text},
+            "points": {"type": "array", "items": {
+                "type": "object", "additionalProperties": false, "required": ["name", "text"], "properties": {"name": text, "text": text},
+            }},
             "changes": {"type": "array", "items": {
                 "type": "object", "additionalProperties": false, "required": ["before", "after"], "properties": {"before": text, "after": text},
             }},
@@ -75,11 +79,12 @@ fn shape(with_said: bool) -> Value {
 
 fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
     let changes: Vec<Value> = r.changes.iter().map(|c| json!({"before": c.before, "after": c.after})).collect();
-    let report = json!({"head": r.head, "changes": changes, "evidence": r.evidence, "missed": r.missed});
+    let points: Vec<Value> = r.points.iter().map(|[name, text]| json!({"name": name, "text": text})).collect();
+    let report = json!({"head": r.head, "points": points, "changes": changes, "evidence": r.evidence, "missed": r.missed});
     let mut body = serde_json::to_string_pretty(&report).unwrap_or_default();
     let with_said = r.found.contains(&("lang", "said"));
     // 빈 칸은 AI 가 마지막에 한 말에서 찾아 채운다
-    let more = match (with_said, r.changes.is_empty()) {
+    let more = match (with_said, r.changes.is_empty() || r.points.is_empty()) {
         (true, _) => head(&r.said, 4000),
         (_, true) => tail(&last_words(text), 3000),
         _ => String::new(),
@@ -102,6 +107,10 @@ fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
         ("{head}", HEAD_MAX.to_string()),
         ("{side}", SIDE_MAX.to_string()),
         ("{lines}", LINES.to_string()),
+        ("{points}", POINTS.to_string()),
+        ("{name}", NAME_MAX.to_string()),
+        ("{point}", POINT_MAX.to_string()),
+        ("{missed}", MISSED_MAX.to_string()),
         ("{said_rule}", said_rule),
         ("{level_rule}", format!("{}{} (said 는 이 규칙과 상관없이 한국어로만 옮긴다)", level.rule(), hard_words(r, &more, level))),
         ("{said_key}", if with_said { r#", "said": """#.into() } else { String::new() }),
@@ -117,7 +126,7 @@ fn hard_words(r: &Report, more: &str, level: Level) -> String {
         return String::new();
     }
     let changes = r.changes.iter().map(|c| format!("{} {}", c.before, c.after));
-    let all: Vec<String> = [r.head.clone(), r.missed.clone(), more.to_string()].into_iter().chain(r.evidence.clone()).chain(changes).collect();
+    let all: Vec<String> = [r.head.clone(), r.told(), r.missed.clone(), more.to_string()].into_iter().chain(r.evidence.clone()).chain(changes).collect();
     match hard(&all.join(" ")) {
         w if w.is_empty() || w.len() > 12 => String::new(),
         w => format!(" 아래 보고에서 그대로 옮기지 말고 뜻으로 풀거나 뺄 말: {}.", w.join(", ")),
@@ -142,6 +151,10 @@ impl Report {
             };
             self.changes = list.iter().filter_map(read).filter(|c| !c.after.is_empty()).take(LINES).collect();
             self.silent = false;
+        }
+        if let Some(list) = got["points"].as_array() {
+            let read = |p: &Value| [st(&p["name"]).trim().to_string(), st(&p["text"]).trim().to_string()];
+            self.points = list.iter().map(read).filter(|p| !p[1].is_empty()).take(POINTS).collect();
         }
         if let Some(list) = got["evidence"].as_array() {
             self.evidence = list.iter().map(|e| st(e).trim().to_string()).filter(|e| !e.is_empty()).take(LINES).collect();
@@ -234,6 +247,24 @@ mod tests {
         assert!(improve("안내문", "Quota reached. Try again later.", Level::Easy, |_, _| panic!("묻지 않아야 해요")).is_none());
         // 답을 받지 못하면 규칙으로 다듬은 것이 남는다
         assert!(improve("로그인 단추", ENGLISH, Level::Easy, |_, _| None).is_none());
+    }
+
+    #[test]
+    fn what_was_found_reaches_the_card() {
+        let _work = room();
+        let easy = "살펴봤어요.\n요약: 카드 12건 가운데 10건이 어려웠어요.\n핵심: 왜 | 검토한 AI 의 말이 그대로 보여서예요.\n핵심: 괜찮은 곳 | 첫 화면은 읽기 쉬웠어요.\n바뀐 것: 없음\n다음: 짧게 줄이기 | 줄여 줘\n다음: 마저 고치기 | 마저 고쳐 줘";
+        let v = gate::finish(gate::read(easy, &summary_of(easy), Level::Easy), easy, Level::Easy).value(Level::Easy);
+        assert_eq!((&v["points"][1]["name"], v["gate"]["issues"].as_array().unwrap().len()), (&json!("괜찮은 곳"), 0), "{v}");
+        assert_eq!(v["next"][0]["label"], "마저 고치기");
+        let thin =
+            format!("{}\n요약: 점검한 것을 정리했어요.\n바뀐 것: 없음\n못 한 것: 점검표 4절 884번이 남았어요.", "여러 곳을 하나씩 살펴보았어요. ".repeat(20));
+        let r = improve("점검", &thin, Level::Easy, |p, shape| {
+            assert!(shape["properties"]["points"].is_object() && p.contains("하나씩 살펴보았어요"), "{p}");
+            Some(json!({"head": "세 곳이 어려웠어요.", "points": [{"name": "어디에", "text": "설정 화면이에요."}, {"name": "", "text": ""}], "changes": [], "evidence": [], "missed": "한 곳은 열리지 않았어요."}))
+        })
+        .unwrap();
+        assert_eq!(r.found, [("inner", "missed"), ("thin", "points")]);
+        assert_eq!((r.points.len(), r.told().as_str(), r.value(Level::Easy)["gate"]["ok"].as_bool()), (1, "어디에 설정 화면이에요.", Some(true)));
     }
 
     #[test]

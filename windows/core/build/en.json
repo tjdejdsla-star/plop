@@ -1243,5 +1243,9 @@
   "사본에서 고쳐 검토를 통과해야 넣고, 나빠지면 되돌려요.": "It is changed in a copy, added only after it passes review, and undone if things get worse.",
   "해 볼까요?": "Try it?",
   "해 볼게요. 결과는 견줘 본 뒤 알려 드려요.": "plop will try it and tell you how it compares.",
-  "뺐어요. 다음 일부터 붙지 않아요.": "Dropped. It won't be used from the next task on."
+  "뺐어요. 다음 일부터 붙지 않아요.": "Dropped. It won't be used from the next task on.",
+  "직접 돌려 본 검토({1})에서 고칠 것을 찾아 고치는 중이에요.": "The hands-on test review ({1}) found something to fix, so fixes are in progress.",
+  "직접 돌려 본 검토({1})에서 고칠 것을 찾아 고치는 중이에요 ({2}번째).": "The hands-on test review ({1}) found something to fix, so fixes are in progress (round {2}).",
+  "문서 안 번호를 풀어": "Explain internal numbers",
+  "핵심을 채워": "Add key points"
 }

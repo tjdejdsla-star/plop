@@ -91,7 +91,8 @@ fn a_job_paused_while_being_tried_goes_on_from_the_trial() {
 fn what_the_trial_says_is_also_said_in_english() {
     let said = [
         "Claude Opus 5.6 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면).",
-        "직접 돌려 본 검토(Claude)에서 고칠 것을 찾아, 한 번 고치는 중이에요.",
+        "직접 돌려 본 검토(Claude)에서 고칠 것을 찾아 고치는 중이에요.",
+        "직접 돌려 본 검토(Claude)에서 고칠 것을 찾아 고치는 중이에요 (2번째).",
         "고치던 AI 가 끝까지 가지 못해 고치기 전 결과로 마무리해요.",
         "직접 돌려 보는 검토가 끝까지 가지 못해 건너뛰었어요.",
         "직접 돌려 본 검토(Claude): 통과",
@@ -102,7 +103,8 @@ fn what_the_trial_says_is_also_said_in_english() {
         "Added a button · 직접 돌려 본 검토 통과",
         "Added a button · 직접 돌려 본 검토를 반영했어요",
         "검토가 기준 밖에서 짚은 것이 있어요 - The colour is pale",
-        "직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - Two were made",
+        "확인해 보니 아직 맞지 않는 곳이 있어요.",
+        "확인해 보니 아직 맞지 않는 곳이 있어요. 고쳐 봤지만 다 바로잡지 못했어요.",
         "직접 돌려 본 검토에서 안 된 것이 남았어요",
         "검토 중에는 하지 않음",
         "검토 중에는 하지 않음: git push origin main",
@@ -133,6 +135,24 @@ fn what_does_not_work_goes_back_once_and_is_tried_again() {
 }
 
 #[test]
+fn new_faults_are_sent_back_again_up_to_three_times() {
+    let d = open(json!({}));
+    let tries = AtomicUsize::new(0);
+    let faults = ["두 번 누르면 둘이 생겨요", "글자가 겹쳐 읽히지 않아요", "창을 줄이면 사라져요", "소리가 나지 않아요"];
+    d.fakes.add("claude", move |req, _, _| match judges(req) {
+        true => {
+            verdict("안 됨 | 두 번 눌러도 하나만 생긴다 | 안 돼요", &format!("판정: 고칠 것 있음\n고칠 것: {}", faults[tries.fetch_add(1, Ordering::SeqCst)]))
+        }
+        false => done(MADE),
+    });
+    let id = code_job(&d, &POINTS);
+    d.start();
+    d.until(id, "done");
+    assert_eq!(d.fakes.calls().len(), 8);
+    assert!(d.notes(id).contains("고치는 중이에요 (3번째)."));
+}
+
+#[test]
 fn what_never_works_is_said_plainly() {
     let d = open(json!({}));
     d.fakes.add("claude", |req, _, _| if judges(req) { fails() } else { done(MADE) });
@@ -141,7 +161,10 @@ fn what_never_works_is_said_plainly() {
     let j = d.until(id, "done");
     assert!(trial::failed(&d.app.store, id));
     assert_eq!(j.s("summary"), "단추를 만들었어요");
-    assert!(j.s("result_text").contains("못 한 것: 직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - 두 번 누르면 둘이 생겨요"), "{}", j.s("result_text"));
+    assert_eq!(d.fakes.calls().len(), 4, "같은 것을 또 짚으면 더 고치게 하지 않는다");
+    let rep = j.json("report");
+    assert_eq!(rep["missed"], "확인해 보니 아직 맞지 않는 곳이 있어요. 고쳐 봤지만 다 바로잡지 못했어요.");
+    assert_eq!(rep["next"][0]["label"], "마저 고치기");
     // 다시 시키면 앞 판정은 지운다
     conf::save(json!({"verify": {"off": true}})).unwrap();
     d.ask("POST", &format!("/jobs/{id}/followup"), json!({"text": "다시 고쳐 줘"}));

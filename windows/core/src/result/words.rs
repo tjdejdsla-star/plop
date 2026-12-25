@@ -77,6 +77,8 @@ rx!(
     JARGON,
     r"함수|변수|스크립트|커밋|브랜치|빌드|컴파일|파싱|정규식|엔드포인트|포트\s*\d|프로세스|토큰|백엔드|프론트엔드|프런트엔드|배포|패치|모듈|저장소|레포|디렉터리|디렉토리|경로|절대 경로|설정 파일|서버 코드|코드를|코드 |소스|로그 파일|터미널|명령어|명령을|환경 변수|의존성|라이브러리|패키지|시뮬레이터|\bAPI\b|\bJSON\b|\bHTML\b|\bCSS\b|\bSQL\b|\bCLI\b|\bMCP\b|\bURL\b"
 );
+// 문서나 기록 안의 번호(4절, 884번). 읽는 사람은 무엇인지 모른다
+rx!(INNER, r"(?<![\d.])\d+\s*절(?![가-힣])|(?<![\d.,-])\d{3,}번(?!째|\s*(?:버스|출구|국도|넘|이상|반복|더|만에))");
 rx!(BRAND, r"\bF[Ll][Oo][Pp]s?\b|\bflop\b|플랍");
 rx!(EMPTY_PAREN, r"\(\s*[,·]?\s*\)");
 rx!(GAP, r"\s+([,.·)])");
@@ -112,6 +114,11 @@ pub fn techy(s: &str, level: Level) -> bool {
         return false;
     }
     has(&CODE, s) || has(&WEB, s) || has(&PLACE, s) || (level == Level::Easy && !hard(s).is_empty())
+}
+
+/// 문서 안 번호로만 말한 데가 있나.
+pub fn numbered(s: &str, level: Level) -> bool {
+    level != Level::Pro && has(&INNER, s)
 }
 
 /// AI 없이 할 수 있는 만큼: 코드 표시, 주소, 위치를 걷는다.
@@ -192,6 +199,15 @@ mod tests {
         assert!(!techy("server.py 를 고쳤어요", Level::Pro));
         assert_eq!(soften("보고서(`drafts/a.md`)를 썼어요", Level::Easy), "보고서를 썼어요");
         assert_eq!(soften("`drafts/a.md` 를 썼어요", Level::Easy), "글을 썼어요");
+    }
+
+    #[test]
+    fn numbers_only_the_writer_knows_are_noticed() {
+        assert!(numbered("점검표 4절 884번 첫 줄이 사실과 달라요", Level::Easy));
+        assert!(!numbered("점검표 4절이 달라요", Level::Pro));
+        for fine in ["146번 버스를 타요", "100번째 글", "010-1234-567번", "제2절에서", "120번 넘게"] {
+            assert!(!numbered(fine, Level::Easy), "{fine}");
+        }
     }
 
     #[test]

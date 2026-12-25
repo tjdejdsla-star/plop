@@ -60,7 +60,7 @@ pub fn end_of(text: &str, n: usize) -> String {
 /// 판정: (통과인가, 고칠 것). 판정 줄이 없거나 "확인 못 함"이면 None(고칠 것을 찾은 것은 아니다).
 pub fn verdict(text: &str) -> (Option<bool>, String) {
     static BAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"고칠|불통과|아님|통과하지\s*못").unwrap());
-    static END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:요약|파일|판정|확인)\s*[:：]").unwrap());
+    static END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:요약|파일|판정|확인|남는\s*것)\s*[:：]").unwrap());
     let Some(said) = handoff::lines_of(text, "판정", 1).pop() else { return (None, String::new()) };
     let ok = if BAD.is_match(&said) { Some(false) } else { (said.contains("통과") && !said.contains('못')).then_some(true) };
     let mut notes: Vec<String> = vec![];

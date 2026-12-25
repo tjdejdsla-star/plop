@@ -2,7 +2,7 @@
 //! (server/outgate.py, judge.py). 여기서는 규칙으로만 다듬는다. 그래도 걸리는 보고는 rewrite.rs 가 가벼운 AI 로 한 번 고쳐 쓴다.
 use super::lines::{self, Change};
 use super::plain::{has, rx, sub};
-use super::words::{brand, fit, not_korean, say, sentences, soften, techy, Level};
+use super::words::{brand, fit, not_korean, numbered, say, sentences, soften, techy, Level};
 use super::{blocks, next, plain};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -11,6 +11,13 @@ use std::path::Path;
 pub const HEAD_MAX: usize = 120;
 pub const SIDE_MAX: usize = 60;
 pub const LINES: usize = 3;
+/// 핵심 줄: 몇 개, 이름과 내용의 길이
+pub const POINTS: usize = 4;
+pub const NAME_MAX: usize = 8;
+pub const POINT_MAX: usize = 90;
+pub const MISSED_MAX: usize = 120;
+/// 한 말이 이보다 긴데 카드에 실을 것이 한 줄뿐이면 알아낸 것이 글에만 있다
+const LONG_SAID: usize = 200;
 const HEAD_SENTENCES: usize = 3;
 pub const SAID_MAX: usize = 4500;
 const MORE_LEN: usize = 90;
@@ -74,6 +81,8 @@ fn broken_head(s: &str) -> &'static str {
 #[derive(Clone, Debug, Default)]
 pub struct Report {
     pub head: String,
+    /// 요약 다음으로 알아야 할 것(이름, 내용). 결과 카드의 표
+    pub points: Vec<[String; 2]>,
     pub changes: Vec<Change>,
     pub evidence: Vec<String>,
     pub missed: String,
@@ -96,7 +105,7 @@ pub struct Report {
     pub rewritten: bool,
 }
 
-/// 걸린 것 하나(종류, 어디). 종류: lang 우리말이 아님, plain 어려운 말, long 김, nochange 바뀐 것이 비었음.
+/// 걸린 것 하나(종류, 어디). 종류: lang 우리말이 아님, plain 어려운 말, long 김, nochange 바뀐 것이 비었음, inner 문서 안 번호, thin 카드에 실을 것이 없음.
 pub type Issue = (&'static str, &'static str);
 
 /// 마지막 답을 읽고 규칙으로 다듬는다. summary 는 이미 꺼낸 요약.
@@ -118,11 +127,13 @@ pub fn read(text: &str, summary: &str, level: Level) -> Report {
             r.dropped.push(title);
         }
     }
+    r.points = lines::all(text, "핵심").iter().filter_map(|s| lines::point(s)).take(POINTS).collect();
     r.silent = lines::raw(text, r"바뀐\s*것").is_empty();
     r.changes = lines::all(text, r"바뀐\s*것").iter().filter_map(|s| lines::change(s)).take(LINES).collect();
     r.evidence = lines::all(text, "근거").into_iter().take(LINES).collect();
     r.missed = lines::last(text, r"못\s*한\s*것").unwrap_or_default();
-    let steps = lines::raw(text, "다음");
+    let mut steps = lines::raw(text, "다음");
+    steps.sort_by_key(|s| !s.starts_with("마저 고치기"));
     r.next = (!steps.is_empty()).then(|| next::clean(steps.iter().map(|s| Value::from(brand(s)))));
     r.found = r.issues(level);
     r
@@ -164,7 +175,11 @@ impl Report {
             c.before = line(&soft(&c.before), SIDE_MAX);
             c.after = line(&or(soft(&c.after), &c.after), SIDE_MAX);
         }
-        self.missed = say(&line(&soft(&self.missed), 90));
+        for [name, text] in &mut self.points {
+            *name = head(&line(name, NAME_MAX + 4), NAME_MAX + 4);
+            *text = say(&line(&or(soft(text), text), POINT_MAX + 30));
+        }
+        self.missed = say(&line(&soft(&self.missed), MISSED_MAX));
         self.evidence = self.evidence.iter().map(|e| line(&soft(e), 100)).filter(|e| !e.is_empty()).collect();
         self.said = brand(&self.said);
         if self.said.chars().count() > SAID_MAX {
@@ -178,9 +193,16 @@ impl Report {
     /// 걸리는 것. 비면 좋은 보고다.
     pub fn issues(&self, level: Level) -> Vec<Issue> {
         let changes: Vec<String> = self.changes.iter().map(|c| format!("{} {}", c.before, c.after)).collect();
+        let points = self.told();
         let mut out = vec![];
-        let parts: [(&str, Vec<&String>); 4] =
-            [("head", vec![&self.head]), ("missed", vec![&self.missed]), ("changes", changes.iter().collect()), ("evidence", self.evidence.iter().collect())];
+        let parts: [(&str, Vec<&String>); 5] = [
+            ("head", vec![&self.head]),
+            ("points", vec![&points]),
+            ("missed", vec![&self.missed]),
+            ("changes", changes.iter().collect()),
+            ("evidence", self.evidence.iter().collect()),
+        ];
+        out.extend(parts[..3].iter().filter(|p| numbered(p.1[0], level)).map(|p| ("inner", p.0)));
         for (name, texts) in parts {
             if texts.iter().any(|t| techy(t, level)) {
                 out.push(("plain", name));
@@ -195,10 +217,21 @@ impl Report {
         if sentences(&self.head).len() > HEAD_SENTENCES || self.head.chars().count() > HEAD_MAX + 40 {
             out.push(("long", "head"));
         }
+        if self.points.iter().any(|[name, text]| name.chars().count() > NAME_MAX + 4 || text.chars().count() > POINT_MAX + 30) {
+            out.push(("long", "points"));
+        }
+        if self.points.is_empty() && self.changes.is_empty() && self.said.chars().count() > LONG_SAID {
+            out.push(("thin", "points"));
+        }
         if self.silent && self.changes.is_empty() {
             out.push(("nochange", "changes"));
         }
         out
+    }
+
+    /// 핵심 줄을 이어 붙인 글.
+    pub fn told(&self) -> String {
+        self.points.iter().map(|p| p.join(" ")).collect::<Vec<_>>().join(" ")
     }
 
     /// 고쳐 쓴 까닭의 종류. 규칙으로만 다듬었으면 비어 있다.
@@ -212,8 +245,8 @@ impl Report {
     pub fn value(&self, level: Level) -> Value {
         let places = level.places();
         let names = |list: &[Issue]| list.iter().map(|(k, w)| format!("{k}:{w}")).collect::<Vec<_>>();
-        // 바뀐 것이 없는 일도 있다. 줄이 없던 것은 남은 흠으로 세지 않는다
-        let left: Vec<Issue> = self.issues(level).into_iter().filter(|i| i.0 != "nochange").collect();
+        // 바뀐 것도 더 알 것도 없는 일이 있다. 줄이 없던 것은 남은 흠으로 세지 않는다
+        let left: Vec<Issue> = self.issues(level).into_iter().filter(|i| !["nochange", "thin"].contains(&i.0)).collect();
         let mut v = json!({
             "v": 1, "level": level.id(), "head": self.head,
             "changes": self.changes.iter().map(|c| json!({"before": c.before, "after": c.after})).collect::<Vec<_>>(),
@@ -222,6 +255,9 @@ impl Report {
             "dropped": self.dropped.iter().map(|t| json!({"title": t})).collect::<Vec<_>>(),
             "gate": {"issues": names(&self.found), "fixed": self.fixed(), "by": if self.rewritten { "model" } else { "rule" }, "ok": left.is_empty()},
         });
+        if !self.points.is_empty() {
+            v["points"] = self.points.iter().map(|[name, text]| json!({"name": name, "text": text})).collect();
+        }
         if !left.is_empty() {
             v["gate"]["left"] = json!(names(&left));
         }

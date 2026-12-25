@@ -16,8 +16,25 @@ static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:단계\s*(\d+)
 static STEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[단계\s*(\d+)\]").unwrap());
 static NEW_PLAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[이어\s*계획\]\s*([^\n]+)").unwrap());
 /// 결과 글의 줄머리. 진행 안내로 읽지 않는다
-const NOT_NEWS: [&str; 16] =
-    ["```", "#", "[", "-", "*", "요약:", "바뀐 것:", "근거:", "파일:", "못 한 것:", "내가 할 일:", "할 일 적기:", "일정 적기:", "시안:", "다시 켜기:", "판정:"];
+const NOT_NEWS: [&str; 17] = [
+    "```",
+    "#",
+    "[",
+    "-",
+    "*",
+    "요약:",
+    "핵심:",
+    "바뀐 것:",
+    "근거:",
+    "파일:",
+    "못 한 것:",
+    "내가 할 일:",
+    "할 일 적기:",
+    "일정 적기:",
+    "시안:",
+    "다시 켜기:",
+    "판정:",
+];
 
 /// 계획이 비어 있을 때 쓰는 단계.
 pub fn default_plan() -> Vec<Value> {

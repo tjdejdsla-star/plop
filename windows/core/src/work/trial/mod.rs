@@ -1,7 +1,7 @@
 //! 직접 돌려 보는 검토(server/verify.py): 끝난 일을 새 대화의 AI 가 시험·빌드·화면으로 직접 돌려 보고 판정한다.
-//! 안 되는 것이 있으면 하던 대화로 한 번 돌려보내 고치게 하고 다시 돌려 본다. 판정은 결과 글과 요약 끝에 남고, 끝내 안 된 것은 원본에 합치지 않는다.
+//! 안 되는 것이 있으면 하던 대화로 돌려보내 고치게 하고 다시 돌려 본다. 같은 것이 또 안 되면 그만한다. 판정은 결과 글과 요약 끝에 남고, 끝내 안 된 것은 원본에 합치지 않는다.
 //! 돌려 보는 AI 는 상자(engines::cage) 안에서만 돌아 코드와 결과를 고치지 못한다. 가둘 수 없는 컴퓨터에서는 하지 않는다.
-//! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 1(고치게 하는 횟수), "timeout": 900(초)}
+//! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 3(많아야 몇 번 고치게 하나), "timeout": 900(초)}
 mod sit;
 mod verdict;
 
@@ -11,10 +11,11 @@ use super::turn::{Call, Took};
 use super::{early, ga, handoff, missions, review};
 use crate::engines::{self, cage};
 use crate::prelude::*;
+use crate::threads::text::overlap;
 use crate::{conf, lastask, models, ports, project, route, ship, toolkit};
 pub use sit::{sit, Ask};
 use std::path::{Path, PathBuf};
-pub use verdict::{read, Check, Found, Verdict};
+pub use verdict::{read, Check, Found, Verdict, LEFT};
 
 const GUIDE: &str = include_str!("guide.md");
 /// 화면 찍기를 쓸 수 있을 때 더 알릴 것
@@ -26,7 +27,7 @@ const LINE: usize = 180;
 const PATIENCE: f64 = 900.0;
 /// 이 등급까지는 가벼운 모델이라 쉬운 일도 센 모델이 마지막에 확인한다
 const LIGHT: i64 = 3;
-const FIX: &str = "가 네 결과를 직접 돌려 보고(시험·빌드·화면) 아래를 찾았다. 하나씩 직접 확인해서 맞는 것은 고치고, 틀린 지적은 고치지 않고 까닭을 적는다. 고친 뒤 같은 것을 다시 돌려 통과를 확인한다. 끝맺는 형식(요약: / 바뀐 것: / 근거: / 파일:)은 그대로 지키고, 요약에는 최종 결과와 함께 무엇을 고쳤는지 한마디 적는다.\n\n[직접 돌려 본 검토에서 나온 것]\n";
+const FIX: &str = "가 네 결과를 직접 돌려 보고(시험·빌드·화면) 아래를 찾았다. 하나씩 직접 확인해서 맞는 것은 고치고, 틀린 지적은 고치지 않고 까닭을 적는다. 고친 뒤 같은 것을 다시 돌려 통과를 확인한다. 짚은 곳만 고치지 말고 같은 종류의 잘못이 다른 곳에도 있는지 끝까지 찾아 함께 고친다. 끝맺는 형식은 처음과 똑같이 모두 다시 쓴다. 사용자는 이 답만 본다: 요약과 핵심에는 처음 맡긴 일 전체의 결과를 적고, 이번에 무엇을 고쳤는지는 근거에만 적는다.\n\n[직접 돌려 본 검토에서 나온 것]\n";
 
 // ---------------------------------------------------------------- 통과 기준
 fn key(job: i64) -> String {
@@ -170,7 +171,7 @@ pub fn env(app: &A, j: &Row) -> Vec<(String, String)> {
 }
 
 // ---------------------------------------------------------------- 돌려 보기
-/// 방금 끝난 차례를 돌려 보고, 안 되는 것은 한 번 고치게 한다. 판정은 took 의 글과 도장에 남긴다.
+/// 방금 끝난 차례를 돌려 보고, 안 되는 것은 고치게 한다. 판정은 took 의 글과 도장에 남긴다.
 pub fn pass(call: &Call<'_>, took: &mut Took) {
     let (app, j, s) = (call.app, call.j, &call.app.store);
     let jid = j.i("id");
@@ -187,18 +188,20 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
     let who = name(&judge);
     s.update_job_quiet(jid, json!({"step": 3}));
     s.note_quiet(jid, &format!("{} 결과를 직접 돌려 보며 검토해요(시험·빌드·화면).", ga(&who)));
-    let most = set()["rounds"].as_i64().unwrap_or(1).clamp(0, 3);
-    let mut fixed = 0;
+    let most = set()["rounds"].as_i64().unwrap_or(3).clamp(0, 3);
+    let (mut fixed, mut before) = (0, String::new());
     let seen = loop {
         early::now(s, jid, &took.out.text, early::CHECK);
         let Some(v) = look(call, &judge, &took.out.text, light) else { break None };
-        if v.ok != Some(false) || fixed >= most {
+        if v.ok != Some(false) || fixed >= most || again(&before, &v.notes) {
             break Some(v);
         }
         fixed += 1;
+        before.clone_from(&v.notes);
         s.mark_job(jid, "fix", None);
         early::now(s, jid, &took.out.text, early::FIX);
-        s.note_quiet(jid, &format!("직접 돌려 본 검토({who})에서 고칠 것을 찾아, 한 번 고치는 중이에요."));
+        let nth = if fixed > 1 { format!(" ({fixed}번째)") } else { String::new() };
+        s.note_quiet(jid, &format!("직접 돌려 본 검토({who})에서 고칠 것을 찾아 고치는 중이에요{nth}."));
         if !mended(call, took, &format!("다른 AI({who}){FIX}{}", head(&v.notes, 3000))) {
             break Some(v);
         }
@@ -222,6 +225,11 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
         None => {}
     }
     took.out.text += &v.tail(&who, fixed > 0);
+}
+
+/// 고쳤는데 같은 것을 또 짚었나. 더 맡겨도 나아지지 않는다.
+fn again(before: &str, now: &str) -> bool {
+    overlap(before, now) >= 0.7 && overlap(now, before) >= 0.7
 }
 
 /// 하던 대화로 돌려보내 고친다. 끝까지 못 가면 고치기 앞의 결과를 그대로 둔다.

@@ -56,7 +56,7 @@ fn each_thing_i_said_ends_in_one_card() {
     d.fakes.add("claude", |req, _, _| {
         let name = if req.prompt.contains("글씨를 키워") { "크게.md" } else { "여행.md" };
         std::fs::write(req.cwd.join(name), "# 여행 일정\n\n첫날은 시장과 바다를 봐요.\n\n둘째 날은 섬에 가요.\n").unwrap();
-        done(&format!("일정을 정리했어요.\n\n요약: 이틀 일정을 짰어요 · 원본에 합침\n파일: {}", req.cwd.join(name).display()))
+        done(&format!("일정을 정리했어요.\n\n요약: 이틀 일정을 짰어요 · 원본에 합침\n핵심: 어디에 | 첫날은 시장, 둘째 날은 섬이에요.\n핵심: 어디에 | 밥은 숙소 가까이에서 먹어요.\n파일: {}", req.cwd.join(name).display()))
     });
     let (id, t) = asked(&d, "여행 일정 짜 줘");
     d.start();
@@ -68,6 +68,8 @@ fn each_thing_i_said_ends_in_one_card() {
     assert_eq!((&r["head"], &r["latest"], &r["round"]), (&json!("이틀 일정을 짰어요"), &json!(true), &json!(1)));
     assert!(r["foot"].as_str().unwrap().ends_with("Claude"), "{r}");
     assert_eq!(r["files"][0]["name"], "여행.md");
+    let told = json!([{"name": "어디에", "text": "첫날은 시장, 둘째 날은 섬이에요."}, {"name": "", "text": "밥은 숙소 가까이에서 먹어요."}]);
+    assert_eq!(r["points"], told, "같은 이름은 첫 줄에만");
     assert!(r["next"].as_array().is_none_or(|n| n.len() <= 3 && n.iter().all(|b| b["do"] != "open" && b["do"] != "write")), "{r}");
 
     assert_eq!(d.ask("POST", &format!("/jobs/{id}/followup"), json!({"text": "글씨를 키워 줘"})).0, 200);
@@ -76,6 +78,7 @@ fn each_thing_i_said_ends_in_one_card() {
     let two = items(&d, t);
     assert_eq!(kinds(&two), ["talk", "result", "talk", "result"], "{two:?}");
     assert_eq!((&two[2]["text"], &two[1]["latest"], &two[3]["latest"]), (&json!("글씨를 키워 줘"), &json!(false), &json!(true)));
+    assert_eq!(two[1]["points"], told);
     assert!(two[1]["next"].is_null() && two[1]["more"].is_null() && two[1]["process"].is_null(), "지난 결과에는 단추가 없다");
 
     let old = d.ask("GET", &format!("/threads/{t}?steps=3&cards=2"), Value::Null).1;
