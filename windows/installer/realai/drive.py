@@ -369,11 +369,15 @@ def t_chrome(p, m, ai):
     local = os.environ.get("LOCALAPPDATA")
     if ai != "claude" or not local:
         return "해당 없음"
-    for want in ("No such tool", "좌표 대신"):  # 확장을 깔기 전과 뒤
-        n = p.order(p.word("chrome", ai) + " 크롬에서 눌러 줘", ai, perm="super")
+    extension = Path(local) / "Google/Chrome/User Data/Default/Extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn"
+    if extension.exists():  # 같은 집에서 앞서 돌린 점검이 만든 빈 폴더. 속이 있으면 진짜 확장이라 지우지 못하고 멈춘다
+        extension.rmdir()
+    for want in ("No such tool", *["좌표 대신"] * 3):  # 확장을 깔기 전에 한 번, 깐 뒤에 세 번
+        word = p.word("chrome", ai)
+        n = p.order(word + " 크롬에서 눌러 줘", ai, perm="super")
         said = p.ends(n) and short(p.got(m, n))
-        assert want in said, f"{want} 가 아님: {said}"
-        (Path(local) / "Google/Chrome/User Data/Default/Extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn").mkdir(parents=True, exist_ok=True)
+        assert want in said, f"{want} 가 아님(도구 이름이 AI 에게 {'갔음' if m.last(word)['chrome'] else '안 갔음'}): {said}"
+        extension.mkdir(parents=True, exist_ok=True)
     return said[:160]
 
 
