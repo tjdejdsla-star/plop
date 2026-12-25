@@ -91,7 +91,13 @@ fn answered(s: &Store, old: i64, new: i64) -> bool {
 /// 뒤 일을 맡길 때 고른 것. 앞 일에 합쳐지면 앞 일이 이것을 따른다.
 fn once<'a>(s: &Store, new: &'a Row) -> work::Once<'a> {
     let level = levels::picked(&s.get(&format!("reqperm:job:{}", new.i("id"))));
-    work::Once { want: new.os("want"), effort: new.os("effort"), level, by_job: truthy(&s.get(&format!("reqcap:entry:{}", new.i("entry_id")))) }
+    work::Once {
+        want: new.os("want"),
+        effort: new.os("effort"),
+        level,
+        by_job: truthy(&s.get(&format!("reqcap:entry:{}", new.i("entry_id")))),
+        ..Default::default()
+    }
 }
 
 /// 뒤 일을 거두고 앞 일에 까닭을 남긴다. 뒤 일을 기다리던 대화 줄은 앞 일을 기다린다.

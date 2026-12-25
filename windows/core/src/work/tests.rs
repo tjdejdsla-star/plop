@@ -327,7 +327,7 @@ fn a_new_line_on_finished_work_brings_its_own_ai_and_level() {
         d.until(id, "done");
     };
     assert_eq!(shown(), "auto");
-    go(&Once { want: Some("codex"), effort: None, level: Some(Level::Read), by_job: false });
+    go(&Once { want: Some("codex"), effort: None, level: Some(Level::Read), by_job: false, lead: "" });
     let last = d.fakes.calls().pop().unwrap();
     assert_eq!((last.engine.as_str(), level(), shown()), ("codex", json!("read"), json!("read")));
     assert!(last.resume.is_none() && last.prompt.contains("[이어서 시키는 말]\n표도 넣어 줘"), "다른 AI 는 새 대화로 받는다");

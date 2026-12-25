@@ -68,18 +68,21 @@ fn waiting(s: &Store, thread: i64, except: &[i64]) -> Option<Row> {
 }
 
 /// 고르는 카드가 떠 있는 스레드에 쓴 말로 일(parts)이 생겼으면, 그 말이 보기 밖의 답이다.
-/// 답은 새로 생긴 일이 이어받는다. 물었던 일이 그대로 이어 하면 무엇에 대한 답인지 그 앞에 붙인다.
+/// 답은 새로 생긴 일이 이어받는다. 물었던 일이 그대로 이어 하면 무엇에 대한 답인지를 lead 가 붙여 둔다.
 /// 일 AI 가 보낸 말(capped)은 답이 아니다. 제가 띄운 카드에 스스로 답하는 길이 된다.
 pub fn said_in_thread(s: &Store, here: &Value, parts: &[Value]) {
     let Some(thread) = here["thread"].as_i64().filter(|_| !truthy(&here["capped"])) else { return };
     let new: Vec<i64> = parts.iter().filter(|p| p["followup"] != true).map(|p| int(&p["id"])).collect();
     let Some(words) = parts.iter().map(|p| st(&p["raw"])).find(|w| !w.is_empty()) else { return };
-    let Some(a) = waiting(s, thread, &new).filter(|a| answer(s, a.i("id"), &Reply::Words(words), "thread")) else { return };
-    let job = a.i("job_id");
-    if parts.iter().any(|p| p["followup"] == true && p["id"] == job) {
-        let about = format!("(앞서 물었던 '{}'에 대한 답이에요) ", st(&a.json("more")["say"]));
-        s.x("UPDATE jobs SET followup=? || IFNULL(followup,'') WHERE id=? AND status IN ('queued','planning')", (about, job));
+    if let Some(a) = waiting(s, thread, &new) {
+        answer(s, a.i("id"), &Reply::Words(words), "thread");
     }
+}
+
+/// 이 스레드에 쓴 말로 그 일을 이어 할 때, 그 말이 답하는 물음. 일이 곧바로 시작될 수 있어 이어 하기 전에 물어본다.
+pub fn lead(s: &Store, here: &Value, job: i64) -> String {
+    let asked = here["thread"].as_i64().filter(|_| !truthy(&here["capped"])).and_then(|t| waiting(s, t, &[]));
+    asked.filter(|a| a.i("job_id") == job).map(|a| format!("(앞서 물었던 '{}'에 대한 답이에요) ", st(&a.json("more")["say"]))).unwrap_or_default()
 }
 
 /// 대화 AI 에게 보일 그 물음. "2번"이 무엇을 고른 말인지 안다. 없으면 빈 글.

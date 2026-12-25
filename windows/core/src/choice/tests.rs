@@ -126,9 +126,10 @@ fn words_in_the_thread_answer_the_newest_card() {
     let part = [json!({"id": j, "raw": "초록으로 해 줘", "followup": true})];
     said_in_thread(&s, &json!({"thread": t, "capped": true}), &part);
     assert_eq!(s.ask(id).unwrap().s("status"), "pending", "일 AI 는 제가 띄운 카드에 스스로 답하지 못한다");
+    assert_eq!(lead(&s, &here, j), "(앞서 물었던 '색은요?'에 대한 답이에요) ");
+    assert_eq!((lead(&s, &here, j + 1), lead(&s, &json!({"thread": t, "capped": true}), j)), (String::new(), String::new()));
     said_in_thread(&s, &here, &part);
     assert_eq!(state(&s, id, false)["words"], "초록으로 해 줘");
-    assert_eq!(s.job(j).unwrap().s("followup"), "(앞서 물었던 '색은요?'에 대한 답이에요) 초록으로 해 줘");
     assert_eq!(s.ask(old).unwrap().s("status"), "pending");
 }
 

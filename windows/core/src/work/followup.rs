@@ -60,6 +60,8 @@ pub struct Once<'a> {
     pub level: Option<Level>,
     /// 사람이 아니라 맡긴 일이 시켰다
     pub by_job: bool,
+    /// 무엇에 대한 말인지. AI 에게 줄 글의 맨 앞에만 붙고, 화면에 보일 말에는 없다
+    pub lead: &'a str,
 }
 
 impl Once<'_> {
@@ -99,6 +101,9 @@ pub fn follow(app: &A, j: &Row, text: &str, once: &Once<'_>) -> bool {
         let hit = s.requeue_followup(j, text, None, f);
         if hit {
             round::open(s, j.i("id"), level);
+            if !once.lead.is_empty() {
+                s.update_job_quiet(j.i("id"), json!({"followup": format!("{}{text}", once.lead)}));
+            }
         }
         hit
     };

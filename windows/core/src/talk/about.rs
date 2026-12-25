@@ -98,7 +98,8 @@ pub(super) fn follow(app: &A, job: &Row, line: &str, from: &From) -> Option<Valu
     let same = said.is_empty() || line.split_whitespace().eq(said.split_whitespace());
     let words = if same { line.to_string() } else { format!("{line}\n(원문: {said})") };
     let id = job.i("id");
-    if !work::follow(app, job, &format!("{words}{files}"), &from.once()) {
+    let lead = choice::lead(s, &from.here, id);
+    if !work::follow(app, job, &format!("{words}{files}"), &work::Once { lead: &lead, ..from.once() }) {
         return None;
     }
     s.note_quiet(id, &format!("결과를 놓고 한 대화에서 이어서 시켰어요: {}", head(&one_line(line), 200)));
