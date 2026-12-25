@@ -75,7 +75,7 @@ pub fn digest(job: &Row, text: &str) -> Digest {
         return Digest { fin: quick(text), plans, choices, ..Default::default() };
     }
     let level = Level::now();
-    let r = gate::gate(text, &summary_of(text), level);
+    let r = gate::gate(job.s("title"), text, &summary_of(text), level);
     let wrote = lines::raw(text, "파일").pop().map(|s| files::unwrap(&s)).filter(|s| !s.is_empty() && s != "없음");
     let found = wrote.as_deref().and_then(files::find).map(|p| files::relative(&p));
     let lost = wrote.filter(|_| found.is_none());
@@ -158,9 +158,9 @@ pub fn choice(v: &Value) -> Option<Value> {
     Some(json!({"q": q, "options": options, "rec": rec, "why": if why.is_empty() { Value::Null } else { json!(why) }, "hold": truthy(&v["hold"])}))
 }
 
-/// 지시문에 넣을 보고 수준 안내(설정 > 보고: easy, mid, pro).
+/// 일하는 AI 의 지시문에 넣을 보고 쓰는 법.
 pub fn report_rule() -> String {
-    format!("끝맺는 요약·핵심·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
+    format!("끝맺는 요약·핵심·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", words::RULE, gate::JUDGE_RULE)
 }
 
 pub const PIECE: Piece = Piece {

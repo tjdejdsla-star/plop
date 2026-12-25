@@ -3,7 +3,7 @@
 //! AI 가 답하지 않으면 규칙으로 다듬은 것을 그대로 쓴다. 이 때문에 일이 멈추지는 않는다.
 use super::gate::{self, Report, HEAD_MAX, LINES, MISSED_MAX, NAME_MAX, POINTS, POINT_MAX, SAID_MAX, SIDE_MAX};
 use super::lines::{change, last_words, Change};
-use super::words::{hard, Level};
+use super::words::{hard, Level, RULE};
 use super::{next, report_of, story, summary_of};
 use crate::app::{App, A};
 use crate::conf;
@@ -45,12 +45,12 @@ const WORDS: [(&str, &str); 6] =
 
 /// 걸린 것이 없거나 AI 가 답하지 않으면 None.
 fn improve(title: &str, text: &str, level: Level, ask: impl Fn(&str, Value) -> Option<Value>) -> Option<Report> {
-    let mut r = gate::read(text, &summary_of(text), level);
+    let mut r = gate::read(title, text, &summary_of(text));
     if r.broken || r.found.is_empty() {
         return None;
     }
     let with_said = r.found.contains(&("lang", "said"));
-    let got = ask(&prompt(&r, title, text, level), shape(with_said))?;
+    let got = ask(&prompt(&r, text), shape(with_said))?;
     r.accept(&got, with_said);
     r.rewritten = true;
     Some(gate::finish(r, text, level))
@@ -77,7 +77,7 @@ fn shape(with_said: bool) -> Value {
     s
 }
 
-fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
+fn prompt(r: &Report, text: &str) -> String {
     let changes: Vec<Value> = r.changes.iter().map(|c| json!({"before": c.before, "after": c.after})).collect();
     let points: Vec<Value> = r.points.iter().map(|[name, text]| json!({"name": name, "text": text})).collect();
     let report = json!({"head": r.head, "points": points, "changes": changes, "evidence": r.evidence, "missed": r.missed});
@@ -92,18 +92,13 @@ fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
     if !more.is_empty() {
         body += &format!("\n\n[{}]\n{more}", if with_said { "AI 가 마지막에 한 말" } else { "결과 글의 끝부분" });
     }
-    let names = if level == Level::Easy {
-        pc!("고유한 이름(Claude, Gemini, Windows 등)")
-    } else {
-        pc!("코드, 명령, 파일 이름, 고유한 이름(Claude, Gemini, Windows 등)")
-    };
     let said_rule = if with_said {
         format!("- said: [AI 가 마지막에 한 말] 을 한국어로 옮겨 다듬은 글({SAID_MAX}자 안, 줄바꿈 유지). 문단 짜임은 그대로 둔다.")
     } else {
         String::new()
     };
     let fills = [
-        ("{names}", names.to_string()),
+        ("{names}", pc!("고유한 이름(Claude, Gemini, Windows 등)과 [맡긴 일]에 있는 말").into()),
         ("{head}", HEAD_MAX.to_string()),
         ("{side}", SIDE_MAX.to_string()),
         ("{lines}", LINES.to_string()),
@@ -112,24 +107,21 @@ fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
         ("{point}", POINT_MAX.to_string()),
         ("{missed}", MISSED_MAX.to_string()),
         ("{said_rule}", said_rule),
-        ("{level_rule}", format!("{}{} (said 는 이 규칙과 상관없이 한국어로만 옮긴다)", level.rule(), hard_words(r, &more, level))),
+        ("{level_rule}", format!("{RULE}{} (said 는 이 규칙과 상관없이 한국어로만 옮긴다)", hard_words(r, &more))),
         ("{said_key}", if with_said { r#", "said": """#.into() } else { String::new() }),
-        ("{title}", title.to_string()),
+        ("{title}", r.title.clone()),
         ("{body}", body),
     ];
     fills.iter().fold(include_str!("rewrite.txt").to_string(), |t, (k, v)| t.replace(k, v))
 }
 
 /// 풀어 써야 할 낱말을 짚어 준다. 아주 많으면 통째로 영어인 글이라 짚는 것이 뜻이 없다.
-fn hard_words(r: &Report, more: &str, level: Level) -> String {
-    if level != Level::Easy {
-        return String::new();
-    }
+fn hard_words(r: &Report, more: &str) -> String {
     let changes = r.changes.iter().map(|c| format!("{} {}", c.before, c.after));
     let all: Vec<String> = [r.head.clone(), r.told(), r.missed.clone(), more.to_string()].into_iter().chain(r.evidence.clone()).chain(changes).collect();
-    match hard(&all.join(" ")) {
+    match hard(&all.join(" "), &r.title) {
         w if w.is_empty() || w.len() > 12 => String::new(),
-        w => format!(" 아래 보고에서 그대로 옮기지 말고 뜻으로 풀거나 뺄 말: {}.", w.join(", ")),
+        w => format!("\n- 아래 보고에서 그대로 옮기지 말고 뜻으로 풀거나 뺄 말: {}.", w.join(", ")),
     }
 }
 
@@ -253,7 +245,7 @@ mod tests {
     fn what_was_found_reaches_the_card() {
         let _work = room();
         let easy = "살펴봤어요.\n요약: 카드 12건 가운데 10건이 어려웠어요.\n핵심: 왜 | 검토한 AI 의 말이 그대로 보여서예요.\n핵심: 괜찮은 곳 | 첫 화면은 읽기 쉬웠어요.\n바뀐 것: 없음\n다음: 짧게 줄이기 | 줄여 줘\n다음: 마저 고치기 | 마저 고쳐 줘";
-        let v = gate::finish(gate::read(easy, &summary_of(easy), Level::Easy), easy, Level::Easy).value(Level::Easy);
+        let v = gate::finish(gate::read("점검", easy, &summary_of(easy)), easy, Level::Easy).value(Level::Easy);
         assert_eq!((&v["points"][1]["name"], v["gate"]["issues"].as_array().unwrap().len()), (&json!("괜찮은 곳"), 0), "{v}");
         assert_eq!(v["next"][0]["label"], "마저 고치기");
         let thin =

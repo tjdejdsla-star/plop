@@ -14,6 +14,8 @@ pub const HEAD_MAX: usize = 120;
 /// 대화방 끝남 글 길이(문장이 딱 넘치면 조금 더 준다)
 pub const ROOM_MAX: usize = 60;
 const ITEMS_MAX: usize = 12;
+/// 글 파일의 미리 보기 한 줄. 이 안에 끝나는 문장이 없는 줄은 뺀다
+const PREVIEW_MAX: usize = 90;
 const MISSED_TAG: &str = " · 못 한 것: ";
 
 rx!(
@@ -156,7 +158,7 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
 pub fn preview(path: &str) -> Vec<String> {
     let Some(f) = show::result_file(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
     let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    md_plain(&head(&text, 4000), true).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
+    md_plain(&head(&text, 4000), true).lines().map(|l| whole(l, PREVIEW_MAX)).filter(|l| !l.is_empty()).take(3).collect()
 }
 
 /// 작업 정보의 결과 칸: 머리글, 못 한 것, 파일, 다음에 누를 단추 하나.

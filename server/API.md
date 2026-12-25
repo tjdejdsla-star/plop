@@ -772,8 +772,8 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 설정 `report_gate`: `{"off": false, "rewrite": true, "engine": "claude", "model": "haiku", "timeout": 90}`. `off: true` 면 예전 길. 환경 `PLOP_REPORT_GATE=0` 도 끔.
 - 시험: `tests/v115_report_test.py`(38, 가짜 Claude 의 `영어보고`·`보고시험`).
 - **보고 수준**(사용자 2026-11-30 02:19 "초급자·중급자·고급자로 설정에서, 나는 쉽게. 출처나 프로그래밍 말 없이 자연어로만"): 설정 `report_level` = `"easy"`(초급자, 기본) · `"mid"`(중급자) · `"pro"`(고급자).
-  - easy: 끝남 보고(head·changes·missed·evidence)에 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름 빼고)이 있으면 가벼운 모델이 일상어로 고쳐 쓴다. mid: 파일 이름은 두고 긴 위치·주소·코드만. pro: 거르지 않음(한국어·길이·이름만).
-  - 일하는 AI 의 지시문에도 수준 한 줄이 들어간다(`prompts/work.md` 의 `{report_rule}`). 결과 파일은 예전처럼 자세히.
+  - 카드의 문장(head·points·changes·missed·evidence)은 **수준과 상관없이 늘 쉬운 말**이다. 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름과 맡긴 말에 있던 낱말은 빼고)이나 80자 넘는 문장이 있으면 가벼운 모델이 고쳐 쓴다. 수준은 펼쳐 보는 `said`·`mine` 에 위치를 남길지와 아래 화면만 정한다.
+  - 일하는 AI 의 지시문에도 같은 규칙이 들어간다(`prompts/work.md` 의 `{report_rule}`). 결과 파일은 예전처럼 자세히.
   - `GET /report/level` → `{"report_level", "report_levels": [{"id", "label", "desc"}]}`, `POST /report/level {"report_level": id}` (답은 같은 모양 + ok). `state.report_level`.
   - 화면: easy 면 끝남 창의 위치 복사 줄·'AI가 남긴 말'·고른 AI 까닭을 숨김, mid 는 위치 줄만 보임, pro 는 모두.
 
@@ -1029,7 +1029,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 마크다운 기호(#, **, 표 |, 백틱, >, 코드 울타리)를 걷는다. 목록은 "· " 줄, 표는 "칸 · 칸" 줄.
 - 파일 이름·폴더 위치는 쉬운 말로(.md 글 · .html 화면 · 그림 · 영상 · 문서 · 표 · 코드 · 설정 · 폴더), 조사는 받침에 맞춘다. 인터넷 주소(https)는 그대로.
 - 거는 자리: state.talk[].text·event: talk, GET /threads/:id 의 plop 말, state.mine[].title·note, 메신저 글(plop·update·servers 는 위치까지, 바깥 에이전트 글은 기호만), 바깥 알림 제목·글, 끝난 일 보고(head·changes·evidence·missed·said·mine).
-- 바로 앞 사용자 말이 위치를 물으면("파일 어디 있어", "위치 알려 줘", "파일 이름 뭐야") 그 답은 위치를 그대로 둔다. 보고 수준이 고급자(pro)면 보고도 위치를 둔다.
+- 바로 앞 사용자 말이 위치를 물으면("파일 어디 있어", "위치 알려 줘", "파일 이름 뭐야") 그 답은 위치를 그대로 둔다. 보고 수준이 고급자(pro)면 펼쳐 보는 말에도 위치를 둔다.
 - 글 결과의 작은 미리 보기 그림(/done/:id/thumb)도 기호를 걷은 글로 찍는다.
 
 결과 창

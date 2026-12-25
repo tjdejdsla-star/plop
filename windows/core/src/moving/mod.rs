@@ -2,6 +2,7 @@
 //!
 //!   old       옛 폴더를 찾고, 파일째 베낀 기록을 깨진 자리까지 견디며 읽는다
 //!   tables    표마다 한 줄씩. 하던 일은 멈춘 채로, 예약은 꺼 둔 채로     kept  kv 표에서 남길 것
+//!   landed    앱에 이미 들어간 일의 보고
 //!   quiet     스스로 도는 것 끄기        settings  config.json 과 작업 폴더   files  기억·내 기능 같은 파일
 //!   packs     받아 붙인 꾸러미와 MCP 서버, 내 스킬
 //!   pour      다 채운 것을 진짜 기록에 한 번에 붓는다. 그 앞에서 멈추면 새 자료는 그대로다
@@ -11,6 +12,7 @@
 //! 옛 plop 을 끄고 그 자리를 이어받을 때(instead)는 스스로 돌던 것을 켜 둔 채로, 폰까지 한 번에 가져온다.
 mod files;
 mod kept;
+mod landed;
 mod old;
 mod packs;
 mod pour;

@@ -112,6 +112,9 @@ fn once(card: &mut Map<String, Value>, title: &str) {
     for p in card.get_mut("points").and_then(Value::as_array_mut).into_iter().flatten() {
         p["text"] = json!(said(st(&p["text"])));
     }
+    if card.get("points").is_some_and(truthy) {
+        card.shift_remove("preview"); // 알아야 할 것은 표에 쉬운 말로 있다. 문서의 첫 줄은 문서를 열면 보인다
+    }
     let stem = |f: &Value| st(&f["name"]).rsplit_once('.').map_or(st(&f["name"]), |x| x.0).to_string();
     let own = [title.to_string(), st_of(card, "t"), st_of(card, "head")];
     let told: Vec<String> = own.into_iter().chain(files.iter().map(stem)).map(|s| bare(&s)).collect();
