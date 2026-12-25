@@ -118,7 +118,7 @@ fn lead(list: &[Value]) -> Option<(String, Vec<Value>)> {
     if head.matches("**").count() % 2 == 1 && !more.is_empty() {
         more = format!("**{more}"); // 굵은 글씨가 문장을 넘어 이어진다
     }
-    let rest = Some(json!({"t": "p", "text": more})).filter(|_| !more.is_empty());
+    let rest = (!more.is_empty()).then(|| json!({"t": "p", "text": more}));
     Some((head.replace("**", "").replace('`', ""), rest.into_iter().chain(list[1..].iter().cloned()).collect()))
 }
 
@@ -141,7 +141,8 @@ pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value)
         said = rest;
     }
     let used = used.into_inner();
-    let left: Vec<Value> = card.get("show").and_then(Value::as_array).into_iter().flatten().filter(|s| !used.iter().any(|u| s["url"] == **u)).cloned().collect();
+    let left: Vec<Value> =
+        card.get("show").and_then(Value::as_array).into_iter().flatten().filter(|s| !used.iter().any(|u| s["url"] == **u)).cloned().collect();
     let seen = |s: &&Value| SEEN.contains(&st(&s["kind"])) && truthy(&s["url"]) && (s["kind"] == "image" || truthy(&s["thumb"]));
     let mut items: Vec<Value> = left.iter().filter(seen).map(|s| pic(s, "", "")).collect();
     if !wrote {
@@ -171,7 +172,10 @@ mod tests {
 
     #[test]
     fn the_first_sentence_is_the_conclusion_and_the_rest_follows() {
-        let card = told("이제 써 볼게요.\n\n[보고]\n**첫차는 6시예요. 막차는 11시**예요.\n\n| 역 | 시각 |\n|---|---|\n| 가 | 6:00 |\n\n요약: 시각을 찾았어요", json!({"head": "시각을 찾았어요"}));
+        let card = told(
+            "이제 써 볼게요.\n\n[보고]\n**첫차는 6시예요. 막차는 11시**예요.\n\n| 역 | 시각 |\n|---|---|\n| 가 | 6:00 |\n\n요약: 시각을 찾았어요",
+            json!({"head": "시각을 찾았어요"}),
+        );
         assert_eq!(card["head"], "첫차는 6시예요.");
         let kinds: Vec<&str> = card["blocks"].as_array().unwrap().iter().map(|b| st(&b["t"])).collect();
         assert_eq!((kinds, st(&card["blocks"][0]["text"])), (vec!["p", "table"], "**막차는 11시**예요."));
@@ -179,7 +183,10 @@ mod tests {
 
     #[test]
     fn talking_to_itself_is_not_passed_on() {
-        let card = told("파일을 읽어 볼게요.\n\n고쳤어요.\n\n요약: 고쳤어요", json!({"head": "고쳤어요", "points": [{"name": "속도", "text": "빨라요"}, {"name": "크기", "text": "작아요"}]}));
+        let card = told(
+            "파일을 읽어 볼게요.\n\n고쳤어요.\n\n요약: 고쳤어요",
+            json!({"head": "고쳤어요", "points": [{"name": "속도", "text": "빨라요"}, {"name": "크기", "text": "작아요"}]}),
+        );
         assert_eq!((st(&card["head"]), &card["blocks"][0]["rows"]), ("고쳤어요", &json!([["속도", "빨라요"], ["크기", "작아요"]])));
     }
 
@@ -208,7 +215,11 @@ mod tests {
             image::RgbImage::new(40, 20).save(room.join(format!("작업실/drafts/{n}.png"))).unwrap();
         }
         let at = |n: &str| format!("작업실/drafts/{n}.png");
-        let text = format!("[보고]\n두 곳이 좋아요.\n\n![가 언덕 | 바다가 보여요]({})\n![나 언덕]({})\n![없는 것](작업실/drafts/x.png)\n\n둘 다 가까워요.", at("ga"), at("na"));
+        let text = format!(
+            "[보고]\n두 곳이 좋아요.\n\n![가 언덕 | 바다가 보여요]({})\n![나 언덕]({})\n![없는 것](작업실/drafts/x.png)\n\n둘 다 가까워요.",
+            at("ga"),
+            at("na")
+        );
         let rep = json!({"show_files": [{"path": at("ga")}, {"path": at("na")}, {"path": at("da")}]});
         let id = app.store.ins("INSERT INTO jobs(title,status,result_text,report) VALUES('언덕','done',?,?)", (text, rep.to_string()));
         let j = app.store.job(id).unwrap();

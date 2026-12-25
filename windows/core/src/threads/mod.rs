@@ -31,6 +31,7 @@ pub use rounds::typed;
 mod show;
 pub mod stopped;
 pub mod text;
+mod told;
 mod trash;
 mod view;
 mod who;

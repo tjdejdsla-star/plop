@@ -31,7 +31,7 @@ pub struct Round {
     /// 사람이 한 말인가(아니면 plop 이 이어 하며 쓴 지시문)
     pub mine: bool,
     title: String,
-    sum: String,
+    pub(super) sum: String,
 }
 
 /// 여러 일의 끝난 때와 돌린 기록을 한 번에 읽은 것.
@@ -54,6 +54,11 @@ impl History {
             h.runs.entry(r.i("job_id")).or_default().push(r);
         }
         h
+    }
+
+    /// 끝난 뒤 이어 시킨 것이 적혀 있는 일인가.
+    pub fn kept(&self, job: i64) -> bool {
+        truthy(&self.records[job.to_string()])
     }
 
     /// 그 차례에 AI 가 실제로 돌기 시작한 때부터 잰 초.

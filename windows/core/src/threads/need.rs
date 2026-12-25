@@ -75,7 +75,8 @@ fn draft(page: &Page, jobs: &[&Row]) -> Option<Value> {
         }
         let n = rec["items"].as_array().map(Vec::len).filter(|n| *n > 0)?;
         let picks = drafts::picks(j.i("id"), rec);
-        let mut need = json!({"kind": "pick", "text": drafts::ask_text(n), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": PICK_TITLE});
+        let mut need =
+            json!({"kind": "pick", "text": drafts::ask_text(n), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": PICK_TITLE});
         if let Some(look) = choice::pics::look(&picks) {
             need["look"] = json!(look);
         }

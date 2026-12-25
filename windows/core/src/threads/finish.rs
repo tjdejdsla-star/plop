@@ -95,7 +95,7 @@ fn split(all: &Value) -> (Vec<Value>, Vec<Value>) {
 }
 
 /// 이름 없는 파일 칸과, 제목·결과 문장·파일 이름을 되풀이한 미리 보기 줄을 뺀다. 다른 결과물이 있으면 작업 기록 파일도 뺀다.
-fn once(card: &mut Map<String, Value>, title: &str) {
+pub(super) fn once(card: &mut Map<String, Value>, title: &str) {
     let list = |v: Option<Value>| v.and_then(|v| v.as_array().cloned()).unwrap_or_default();
     let mut files: Vec<Value> = list(card.shift_remove("files")).into_iter().filter(|f| truthy(&f["name"])).collect();
     let log = |f: &Value| files::is_log(st(&f["name"]));
