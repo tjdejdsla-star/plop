@@ -1,4 +1,7 @@
 // 설정 › 권한에서 정한 것이 다음 일에 정말 먹는지, 그 일들이 권한 기록과 허용한 항목에 어떻게 남는지.
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { WIN } from '../hand.mjs';
 import { open, PANE, permit as set } from '../settings.mjs';
 
 export const title = '설정 › 권한이 먹는지';
@@ -73,9 +76,17 @@ async function works(t) {
     await set(t, { level: 'super', preset: 'normal', forget: true });
     await meetsAre(t, [[RUN, 'do'], [INSTALL, 'do']]);
   });
-  await t.check('Super 여도 원본을 지우는 일은 물어봄', async () => {
+  await t.check('Super 여도 원본을 지우는 일은 물어보고, 지울 것이 없으면 묻지 않음', async () => {
     await set(t, { level: 'super', forget: true });
-    await meetsAre(t, [['rm -rf ~/Documents', 'ask']]);
+    const keep = join(WIN ? process.env.USERPROFILE : join(t.plop.box, 'home'), 'plop-check-keep');
+    mkdirSync(keep, { recursive: true });
+    writeFileSync(join(keep, '원본.txt'), '하나뿐인 글');
+    try {
+      await meetsAre(t, [['rm -rf ~/plop-check-keep', 'ask']]);
+    } finally {
+      rmSync(keep, { recursive: true });
+    }
+    await meetsAre(t, [['rm -rf ~/plop-check-keep', 'do']]);
   });
   await t.check('AI 마다 정한 권한이 먹음: 전체는 Basic, Claude 만 Super 면 설치를 묻지 않음', async () => {
     await set(t, { level: 'basic', forget: true, engine_level: { engine: 'claude', level: 'super' } });
