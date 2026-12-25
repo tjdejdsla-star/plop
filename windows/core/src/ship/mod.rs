@@ -148,7 +148,12 @@ fn finished(app: &A, j: &Row, fin: &Finish) {
     }
     let wish = words::wish(j.s("raw"));
     let wanted = left.filter(|l| l.phase == Phase::Want).map(|l| (l.what, l.how));
-    let Some((what, how)) = words::line(&text).or(wanted).or_else(|| words::left(wish, &text)) else { return };
+    let Some((what, how)) = words::line(&text).or(wanted).or_else(|| words::left(wish, &text)) else {
+        if let Some((what, to)) = waiting(j, &text).filter(|_| Left::read(s, id).is_none()) {
+            leave(s, id, &what, &to);
+        }
+        return;
+    };
     match j.oi("parent").filter(|p| *p > 0) {
         Some(whole) => Left { phase: Phase::Want, what, how }.save(s, whole),
         None if lastask::on(s, j) => {
@@ -226,7 +231,13 @@ pub fn leave(s: &Store, job: i64, what: &str, how: &str) {
 /// 끝난 일의 결과가 아직 올리지 않았다고 하는 것(무엇, 어떻게).
 pub fn told(j: &Row) -> Option<(String, String)> {
     let text = tail(j.s("result_text"));
-    words::line(&text).or_else(|| words::left(words::wish(j.s("raw")), &text))
+    words::line(&text).or_else(|| words::left(words::wish(j.s("raw")), &text)).or_else(|| waiting(j, &text))
+}
+
+/// 고치기만 하고 올리지는 않은 일인가. 미션은 큰 일이 끝날 때 보고, plop 을 고친 일은 스스로 들어간다.
+fn waiting(j: &Row, text: &str) -> Option<(String, String)> {
+    let whole = j.i("parent") <= 0 && !crate::own::marked(j);
+    whole.then(|| words::waiting(&format!("{} {}", j.s("title"), j.s("raw")), text)).flatten()
 }
 
 fn tail(text: &str) -> String {

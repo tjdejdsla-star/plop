@@ -92,3 +92,16 @@ fn ending_without_shipping_leaves_no_button() {
     assert!(card(&d, id).is_none() && button(&d, id).is_none());
     assert_eq!((skip(), d.ask("POST", "/guard/skip", json!({"ref": "mine:m1"})).0), (409, 404));
 }
+
+#[test]
+fn work_that_was_changed_but_not_shipped_gets_a_button_without_a_question() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude", |_, _, _| done("글씨를 키웠어요. 설치는 아직 안 했어요.\n요약: 글씨를 키웠어요.\n바뀐 것: 13 → 15\n파일: 없음"));
+    let id = d.add("아이폰 앱 글씨 크기 바꾸기");
+    d.start();
+    d.until(id, "done");
+    d.app.store.wait_for(5.0, || (d.app.store.get(&format!("ship:{id}"))["phase"] == "quiet").then_some(())).expect("단추로 둔다");
+    assert!(card(&d, id).is_none(), "올려 달라고 하지 않았으니 묻지 않는다");
+    assert_eq!(button(&d, id).as_deref(), Some("아이폰에 설치하기"));
+}

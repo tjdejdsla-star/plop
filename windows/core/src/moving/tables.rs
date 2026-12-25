@@ -262,7 +262,7 @@ impl Seen {
         }
         // 올리지 않은 것이 남았다고 하고 끝난 일: 물음은 옛 plop 에서 지나갔으니 결과의 단추로 둔다
         let done =
-            "SELECT id,raw,result_text,finished,notes FROM jobs WHERE status='done' AND IFNULL(parent,0)=0 AND IFNULL(kind,'') NOT IN ('quick','review')";
+            "SELECT id,title,raw,result_text,finished,notes FROM jobs WHERE status='done' AND IFNULL(parent,0)=0 AND IFNULL(kind,'') NOT IN ('quick','review')";
         for j in s.q(done, ()) {
             let id = j.i("id");
             let last = s.get(&format!("ship_done:{id}"));

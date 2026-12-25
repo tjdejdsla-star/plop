@@ -29,6 +29,12 @@ rx! {
     ALREADY = r"이미[^.\n,]{0,20}?(올라가|올라와|올렸|반영돼|반영되어|반영했|반영됨|적용돼|적용되어|적용했|처리돼|처리되어|들어가\s*있|넣었|배포했|배포돼)";
     BEFORE = r"(올리기|배포|반영|업로드|설치|바꾸기|넣기)\s*전[^.\n,]{0,24}?(백업|상태|판|자료|기록|사본|모습|화면)";
 
+    // 올릴 것이 없거나 이미 올렸다고 맺은 말. 그 뒤에 덜 했다는 말이 있으면 아니다
+    ENOUGH = r"않아도\s*(돼|되|괜찮)|필요\s*(가|는)?\s*없|(넣|올리)지\s*않(는|기로)";
+    UP = r"올렸|올리고|넣었|넣고\s*다시|(?:반영|배포)(?:했|됐|돼|되었)|깔렸|올라가\s*있|들어가\s*있";
+    CHANGED = r"(?m)^\s*(?:[-*•]\s+)?(?:\*\*)?바뀐\s*것(?:\*\*)?\s*[:：]";
+    SUMMED = r"(?m)^\s*(?:\*\*)?요약(?:\*\*)?\s*[:：]\s*(.+)$";
+
     PHONE = r"(?i)아이폰|iphone|\bios\b|테스트\s*플라이트|testflight";
     MAC = r"(?i)맥(?:[^락박주]|$)|\bmac\b";
 }
@@ -121,6 +127,21 @@ pub fn left(wish: Option<Wish>, text: &str) -> Option<(String, String)> {
     (wish.is_some() && unshipped(text)).then(|| ("고친 것을 실제로 쓰는 곳에".to_string(), String::new()))
 }
 
+/// 올려 달라고 하지는 않았지만 고친 것이 있고, 결과가 아직 올리기 전이라고 한다. 묻지는 않고 단추로만 둔다. (무엇, 어디로)
+pub fn waiting(asked: &str, text: &str) -> Option<(String, String)> {
+    let rest = without_done(text);
+    let late = LEFT.is_match(&rest) || NOT_YET.is_match(&rest) || denied(&rest);
+    if !late || !CHANGED.is_match(text) || SAME.is_match(text) {
+        return None;
+    }
+    let sum = SUMMED.captures_iter(text).last().map_or(String::new(), |m| m[1].to_string());
+    if ENOUGH.is_match(&sum) || UP.is_match(&sum) && !NOT_YET.is_match(&sum) && !denied(&sum) {
+        return None;
+    }
+    let to = [asked, conclusion(text)].into_iter().find_map(label).unwrap_or_default();
+    Some(("고친 것을 실제로 쓰는 곳에".into(), to.into()))
+}
+
 /// 올리기를 허락받은 차례가 못 올렸다고 하나(일부만 올린 것도).
 pub fn failed(text: &str) -> bool {
     let missed = MISSED.captures_iter(text).any(|m| !["없음", "없어요", "없습니다"].iter().any(|n| m[1].trim_end_matches(['.', ' ']) == *n));
@@ -188,6 +209,23 @@ mod tests {
         }
         assert!(failed("올렸는데 확인을 못 했어요\n못 한 것: 첫 화면 확인"));
         assert!(!failed("서버에 올리고 첫 화면을 확인했어요.\n못 한 것: 없음"));
+    }
+
+    #[test]
+    fn changed_but_not_shipped_waits_as_a_button() {
+        let to = |asked: &str, text: &str| waiting(asked, text).map(|w| w.1);
+        let left = "글씨를 키웠어요. 설치는 아직 안 했어요.\n요약: 글씨를 키웠어요\n바뀐 것: 13 → 15";
+        assert_eq!(to("아이폰 앱 글씨 키우기", left).as_deref(), Some("아이폰에 설치하기"));
+        assert_eq!(to("글씨 키우기", left).as_deref(), Some(""));
+        for text in [
+            "찾아봤어요. 아무것도 올리지 않았어요.\n요약: 찾아봤어요",
+            "글씨를 키웠어요.\n바뀐 것: 13 → 15",
+            "올리지 않았어요.\n요약: 지금 그대로라 올릴 필요가 없어요\n바뀐 것: 13 → 15",
+            "살펴봤고 올리지 않았어요.\n바뀐 것: 없음",
+            "사진은 넣지 않았어요.\n요약: 새 판을 서버에 올렸어요\n바뀐 것: 13 → 15",
+        ] {
+            assert_eq!(to("글씨 키우기", text), None, "{text}");
+        }
     }
 
     #[test]
