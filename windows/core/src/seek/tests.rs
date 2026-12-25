@@ -1,7 +1,7 @@
 //! 조사 도구. 바깥 인터넷 대신 곁의 가짜 웹 서버(site)에 묻는다.
-use super::find::{orders, Got};
+use super::find::orders;
 use super::rank::{group_of, merge, short, spread, Group, Hit};
-use super::{ais, find, hand::Hand, open, pics, places, sheet, *};
+use super::{ais, find, open, pics, places, sheet, *};
 use crate::engines::fake;
 use crate::reading::site::{answer, go, page, picture, png, Site};
 use crate::result::files::tests::room;
@@ -313,7 +313,7 @@ fn a_sheet_numbers_pictures_and_survives_a_broken_one() {
 #[test]
 fn a_hand_the_user_added_takes_its_own_sites() {
     let data = temp::data("seek-hand");
-    assert!(Hand::new().is_none());
+    assert!(hand::Hand::new().is_none());
     let echo = r#"
 import json, sys
 d = json.load(sys.stdin)
@@ -324,9 +324,9 @@ else: out = {u: {"title": "안쪽 그림", "pictures": ["https://cdn.example/1.p
 print(json.dumps(out))
 "#;
     write_file(&data.join("mine/seek.py"), echo.as_bytes()).unwrap();
-    let hand = Hand::new().unwrap();
+    let hand = hand::Hand::new().unwrap();
     assert!(hand.may("https://m.inside.example/3") && !hand.may(ONE));
-    let got: Got = hand.find("design", &strings(&["봄"]), None, Instant::now() + Duration::from_secs(20)).unwrap();
+    let got = hand.find("design", &strings(&["봄"]), None, Instant::now() + Duration::from_secs(20)).unwrap();
     assert_eq!((got.hits[0].1[0].note.as_str(), got.missed[0].1.as_str()), ("design", "쉬는 중이에요"));
     let site = Site::new(|host, path| match (host, path) {
         ("cdn.example", _) => answer("200 OK", "Content-Type: image/png", &noisy(3)),

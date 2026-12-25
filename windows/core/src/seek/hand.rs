@@ -16,6 +16,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+/// (제목, 글)이나 못 읽은 까닭
+type Page = Result<(String, String), String>;
+
 const SHORT: Duration = Duration::from_secs(20);
 
 pub struct Hand {
@@ -67,8 +70,7 @@ impl Hand {
         })
     }
 
-    /// 주소마다 (제목, 글)이나 못 읽은 까닭.
-    pub fn read(&self, urls: &[String], limit: Duration) -> Vec<(String, Result<(String, String), String>)> {
+    pub fn read(&self, urls: &[String], limit: Duration) -> Vec<(String, Page)> {
         let said = self.ask(json!({"do": "read", "urls": urls, "seconds": limit.as_secs()}), limit + Duration::from_secs(5)).unwrap_or_default();
         let of = |url: &String| match &said[url] {
             Value::String(why) => Err(why.clone()),

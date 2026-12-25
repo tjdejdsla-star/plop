@@ -131,12 +131,13 @@ pub fn find(app: &A, web: &Web, hand: Option<Hand>, kind: &str, queries: &[Strin
         let all: Vec<_> = jobs.into_iter().map(|j| (j.name, on.spawn(j.run))).collect();
         all.into_iter().map(|(name, h)| (name, h.join().unwrap_or_else(|_| Err("읽지 못했어요".into())))).collect()
     });
-    let (mut hits, mut missed, mut places): (Vec<(String, Vec<Hit>)>, Vec<(String, String)>, Vec<(String, usize)>) = Default::default();
+    let Got { mut hits, mut missed } = Got::default();
     for (name, got) in done {
         let got = got.unwrap_or_else(|why| Got { hits: vec![], missed: vec![(name, why)] });
         hits.extend(got.hits);
         missed.extend(got.missed);
     }
+    let mut places: Vec<(String, usize)> = vec![];
     for (place, list) in &hits {
         match places.iter_mut().find(|(p, _)| p == place) {
             Some((_, n)) => *n += list.len(),

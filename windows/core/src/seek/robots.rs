@@ -100,7 +100,7 @@ mod tests {
             assert_eq!(r.allow(path), open, "{path}");
         }
         let r = Rules::of("User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /a*b\nDisallow:\n");
-        assert!(r.allow("/") && r.allow("/ab.html/c") == false && r.allow("/ac"));
+        assert!(r.allow("/") && !r.allow("/ab.html/c") && r.allow("/ac"));
         assert!(Rules::default().allow("/x"));
         assert!(Rules::of("<html>없는 쪽</html>").allow("/x"));
     }
