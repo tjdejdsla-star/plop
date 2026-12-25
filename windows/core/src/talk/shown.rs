@@ -113,7 +113,8 @@ impl Shown {
         let kind = Some(st(&f["kind"])).filter(|k| !["text", "html"].contains(k)).unwrap_or("file");
         let mut item = json!({"kind": kind, "url": f["url"], "name": f["name"]});
         let caption = head(&one_line(caption), 60);
-        for (key, v) in [("thumb", f["thumb"].clone()), ("preview", f["preview"].clone()), ("caption", json!(caption))] {
+        let thumb = if kind == "file" { Value::Null } else { f["thumb"].clone() };
+        for (key, v) in [("thumb", thumb), ("preview", f["preview"].clone()), ("play_url", f["play_url"].clone()), ("caption", json!(caption))] {
             if truthy(&v) {
                 item[key] = v;
             }

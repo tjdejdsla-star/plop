@@ -31,6 +31,7 @@ pub mod show;
 pub mod story;
 pub mod thumbs;
 pub mod used;
+pub mod viewable;
 mod whole;
 pub mod words;
 

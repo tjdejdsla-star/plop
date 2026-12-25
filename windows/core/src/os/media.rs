@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+/// 그 도구들이 이 컴퓨터에 있는가.
+pub const HERE: bool = cfg!(target_os = "macos");
+
 fn run(program: &str, args: &[&OsStr], secs: u64) -> Option<String> {
     let mut cmd = Command::new(Path::new(program).is_file().then_some(program)?);
     let o = proc::output(cmd.args(args).env("LC_ALL", "en_US.UTF-8"), None, Duration::from_secs(secs)).ok()?;
@@ -25,11 +28,19 @@ pub fn jpeg(from: &Path, to: &Path, side: u32) -> bool {
     made(to)
 }
 
+fn sound(how: [&str; 4], from: &Path, to: &Path) -> bool {
+    run("/usr/bin/afconvert", &[&how.map(OsStr::new)[..], &[from.as_ref(), to.as_ref()]].concat(), 120);
+    made(to)
+}
+
 /// 소리(FLAC, AIFF, AMR …)를 어디서나 들을 수 있는 m4a 로.
 pub fn m4a(from: &Path, to: &Path) -> bool {
-    let how = ["-f", "m4af", "-d", "aac"].map(OsStr::new);
-    run("/usr/bin/afconvert", &[&how[..], &[from.as_ref(), to.as_ref()]].concat(), 120);
-    made(to)
+    sound(["-f", "m4af", "-d", "aac"], from, to)
+}
+
+/// 짧은 소리를 그대로 담은 WAV 로. 어느 브라우저나 튼다.
+pub fn wav(from: &Path, to: &Path) -> bool {
+    sound(["-f", "WAVE", "-d", "LEI16"], from, to)
 }
 
 /// 훑어보기(Quick Look)가 그린 첫 모습을 PNG 로.

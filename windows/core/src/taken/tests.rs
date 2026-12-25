@@ -208,3 +208,35 @@ fn names_and_sizes_are_plain() {
     assert_eq!(clean("C:\\a\\b\u{2028} c.txt", 120), "b c.txt");
     assert!(is_utf8("가".as_bytes()) && is_utf8(&"가나".as_bytes()[..5]) && !is_utf8(b"\xb0\xa1"));
 }
+
+/// macOS 에 원래 있는 도구로 만든 진짜 파일들.
+#[cfg(target_os = "macos")]
+#[test]
+fn what_only_the_mac_can_open_is_opened_with_its_own_tools() {
+    work();
+    let room = temp::folder("samples");
+    let make = |program: &str, args: &[&str], out: &str| {
+        let done = std::process::Command::new(program).args(args).current_dir(&room).output().unwrap();
+        fs::read(room.join(out)).unwrap_or_else(|_| panic!("{program}: {}", String::from_utf8_lossy(&done.stderr)))
+    };
+    image::RgbImage::from_pixel(40, 30, image::Rgb([20, 120, 200])).save(room.join("a.png")).unwrap();
+    fs::write(room.join("속.txt"), "빵집 주문 열두 개").unwrap();
+
+    let photo = any("소풍.HEIC", &make("/usr/bin/sips", &["-s", "format", "heic", "a.png", "--out", "a.heic"], "a.heic"));
+    let seen = after(&photo.att, "- 사진: ");
+    assert_eq!(image::image_dimensions(&seen).unwrap(), (40, 30), "{}", photo.att);
+
+    let pack = any("묶음.7z", &make("/usr/bin/bsdtar", &["--format", "7zip", "-cf", "a.7z", "속.txt"], "a.7z"));
+    assert!(fs::read_to_string(pack.root.join("속.txt")).unwrap().contains("열두 개"), "{}", pack.att);
+    let pack = any("묶음.tar.xz", &make("/usr/bin/bsdtar", &["-cJf", "a.tar.xz", "속.txt"], "a.tar.xz"));
+    assert!(fs::read_to_string(pack.root.join("속.txt")).unwrap().contains("열두 개"), "{}", pack.att);
+
+    let paper = any("안내.rtf", &make("/usr/bin/textutil", &["-convert", "rtf", "속.txt"], "속.rtf"));
+    assert!(paper.text.contains("열두 개"), "{}", paper.att);
+    let paper = any("안내.doc", &make("/usr/bin/textutil", &["-convert", "doc", "속.txt"], "속.doc"));
+    assert!(paper.text.contains("열두 개"), "{}", paper.att);
+
+    let film = any("소풍.mov", include_bytes!("../../../../server/tests/sample.mov"));
+    let shots = film.att.lines().find_map(|l| l.trim().strip_prefix("장면 ")?.split_once(": ")).unwrap_or_else(|| panic!("{}", film.att)).1;
+    assert!(shots.split(", ").all(|p| image::image_dimensions(p).is_ok_and(|(w, h)| w > 0 && h > 0)), "{}", film.att);
+}

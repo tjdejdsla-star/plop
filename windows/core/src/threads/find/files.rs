@@ -1,6 +1,7 @@
 //! 이 PC 의 파일 찾기: 찾는 폴더를 직접 훑어 이름이 맞는 것을 새것부터. 말한 그대로가 없으면 비슷한 것을 찾는다.
 use super::query::{read, Ask};
 use super::{day_text, root_name, roots, slashed, ticket, NEVER};
+use crate::result::{files::Found, thumbs, viewable};
 use crate::util::*;
 use crate::{conf, os};
 use serde_json::{json, Value};
@@ -31,7 +32,7 @@ fn exts(kind: &str) -> &'static [&'static str] {
         "sheet" => &["xlsx", "xls", "csv"],
         "slide" => &["pptx", "ppt"],
         "video" => &["mp4", "mov", "m4v", "webm"],
-        "audio" => &["m4a", "mp3", "wav", "aac", "ogg", "oga", "opus", "flac"],
+        "audio" => &["m4a", "mp3", "wav", "aac", "ogg", "oga", "opus", "flac", "aiff", "aif", "caf"],
         _ => &[],
     }
 }
@@ -272,10 +273,10 @@ fn item(h: &Hit, roots: &[PathBuf]) -> Option<Value> {
     let kind = kind_of(&h.path);
     let name = h.path.file_name()?.to_string_lossy().into_owned();
     let mut d = json!({"name": name, "where": place(&h.path, roots), "at": h.at as i64, "day": day_text(h.at), "kind": kind, "size": h.size, "url": url});
-    if kind == "image" {
+    if kind != "file" && thumbs::can(&Found { path: h.path.clone(), kind, ctype: "" }) {
         d["thumb"] = json!(format!("{url}/thumb"));
     }
-    Some(crate::result::hwp::tag(d))
+    Some(viewable::tag(d))
 }
 
 fn owned(mut d: Value, project: Option<String>) -> Value {

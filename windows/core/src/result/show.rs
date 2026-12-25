@@ -1,10 +1,9 @@
 //! 결과 하나에서 사람에게 보일 것 고르기(server/readable.py 의 show_for, server/server.py 의 done 다듬기).
 //! 결과 파일, 보고가 따로 보여 주자고 적은 파일, 앱을 고친 전후 화면, 설명 그림을 한 줄로 세운다.
 use super::files::{self, Found};
-use super::hwp;
 use super::plain::{has, rx};
 use super::shots::{self, Pair};
-use super::thumbs;
+use super::{thumbs, viewable};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -35,7 +34,7 @@ pub fn of(id: i64, title: &str, path: &str, rep: &Value, pairs: &[Pair]) -> Show
     let main = files::look(path);
     if let Some(f) = &main {
         s.kind = Some(f.kind);
-        s.file = Some(hwp::tag(json!({"url": format!("/jobs/{id}/file"), "kind": f.kind, "name": files::name(&f.path)})));
+        s.file = Some(viewable::tag(json!({"url": format!("/jobs/{id}/file"), "kind": f.kind, "name": files::name(&f.path)})));
         s.thumb = thumbs::can(f).then(|| format!("/done/{id}/thumb"));
         s.diagram = explain(path).map(|_| format!("/done/{id}/explain"));
         s.explain = s.diagram.clone();
@@ -70,9 +69,9 @@ fn picked(id: i64, rep: &Value) -> Vec<(Found, Value)> {
 pub fn item(f: &Found, url: &str, caption: &str) -> Value {
     let name = files::name(&f.path);
     let mut v = match f.kind {
-        "html" => json!({"kind": "page", "url": url}),
+        "html" => viewable::tag(json!({"kind": "page", "url": url})),
         "text" => json!({"kind": "doc", "url": format!("{url}/doc")}),
-        kind => hwp::tag(json!({"kind": kind, "url": url, "name": name})),
+        kind => viewable::tag(json!({"kind": kind, "url": url, "name": name})),
     };
     if !caption.is_empty() {
         v["caption"] = json!(caption);
