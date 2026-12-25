@@ -4267,7 +4267,7 @@ function mkThread(src){
   var words=[], wd=null;                                                                                               // the words travel whole: they stay readable on the way
   cs.forEach(function(c,i){ var p=cs[i-1]; if(!wd||c.L!==p.L||c.gi!==p.gi+p.ch.length){ wd={i:words.length,cs:[],sig:0,out:false,inn:false,D:0,T:0,P:new Float32Array(26),Q:new Float32Array(13)}; words.push(wd) } wd.cs.push(c); c.wd=wd });
   // 긴 글은 단어 사이의 출발 간격만 줄여 각 글자가 같은 속도로 모이게 한다.
-  if(IM==='bead') sp=Math.min(sp,IMS.bead.vb*.6/Math.max(1,words.length-1));
+  if(IM==='bead') sp=Math.min(sp,IMS.bead.vb*.2/Math.max(1,words.length-1));
   words.forEach(function(w){ w.sig=w.i*sp; var a=w.cs[0], b=w.cs[w.cs.length-1]; w.cx=(a.rx-a.w/2+b.rx+b.w/2)/2; w.cy=a.ry; w.cs.forEach(function(c){ c.ox=c.rx-w.cx }) });
   var y0=ys[0], y1=ys[ys.length-1];
   var th={cs:cs,words:words,lines:lines,L:0,L0:0,v:0,t:0,wait:.3,last:words[words.length-1].sig,tot:400,dur:1,Wtot:S_IN*(cs[cs.length-1].sig-cs[0].sig)+50,s0:cs[0].sig,s1:cs[cs.length-1].sig,
