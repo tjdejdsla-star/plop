@@ -2,6 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { does, WIN } from '../hand.mjs';
+import { answer } from './asks.mjs';
 import { BLUE } from '../panel.mjs';
 
 export const title = '작업실: 답장 칸';
@@ -67,7 +68,7 @@ async function level(t) {
     await t.write(BOX, '이제 지도 도구로 고쳐 줘');
     await t.press('#mn [data-act="send"]');
     await t.until(async () => (await t.state()).asks.length === 1, '다음 말까지 읽기 전용이라 묻지 않아요', 30);
-    await t.press(t.page.locator('#mn [data-act=need]', { hasText: '거절' }));
+    await t.press('#mn ' + answer('거절'));
     await t.until(async () => !(await t.threads()).some(l => ['run', 'me'].includes(l.phase)), '거절한 뒤 끝나지 않아요', 30);
   });
 }

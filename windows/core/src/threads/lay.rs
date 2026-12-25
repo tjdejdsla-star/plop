@@ -4,6 +4,7 @@
 use super::finish::{bare, early, Desk};
 use super::flow::now_of;
 use super::page::select;
+use super::rewind::set_apart;
 use super::rounds::History;
 use super::text::rx;
 use super::view::born_of;
@@ -155,7 +156,7 @@ impl<'a> Lay<'a> {
         let rounds = self.desk.page.job(int(&it["job"])).map(|j| self.history.rounds(j)).unwrap_or_default();
         let Some(r) = rounds.iter().find(|r| r.i as i64 == round && r.mine) else { return };
         let text = r.text.split("\n\n[").next().unwrap_or("").trim();
-        if !text.is_empty() {
+        if !text.is_empty() && !set_apart(&self.desk.app.store, text, r.start) {
             self.out.push(json!({"kind": "talk", "who": "me", "text": text, "at": r.start, "done": true}));
         }
     }

@@ -1,5 +1,6 @@
 // 좁은 창: 작업실의 목록과 그 단추들, 열어 본 대화와 결과, 이어 말하기.
 import { act, goTab, out, PANE, SMALL, tab, TOAST } from '../narrow.mjs';
+import { answer } from './asks.mjs';
 
 export const title = '좁은 창: 작업실과 대화';
 export const size = SMALL;
@@ -141,10 +142,10 @@ async function talking(t) {
   });
   await t.check('대화의 허용: 거절을 누르면 AI 가 멈추고 그렇게 끝냄', async () => {
     await openTalk(t, '사진 도구 설치하기');
-    await t.press(`${TALK} .mine button >> text=거절`);
+    await t.press(`${TALK} ${answer('거절')}`);
     const id = (await t.threads()).find(l => l.title === '사진 도구 설치하기').id;
     await t.until(async () => ['new', 'done'].includes((await t.threads()).find(l => l.id === id).phase), '거절한 뒤에도 끝나지 않아요', 30);
-    await t.gone(`${TALK} .mine`);
+    await t.gone(TALK + ' .tc-acts');
     await t.sees(/깔지 않았어요/);
   });
   await t.check('대화의 살펴보기 칸: 진행과 프로젝트가 나오고, 다시 누르면 들어감', async () => {

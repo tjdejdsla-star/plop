@@ -1,4 +1,5 @@
 // 좁은 창의 알림 줄에 달린 단추: 대화로 바꾸기, 일로 맡기기, 아이폰 잇기, 결과 보기.
+import { nap } from '../hand.mjs';
 import { goTab, SMALL } from '../narrow.mjs';
 
 export const title = '좁은 창: 알림 줄의 단추';
@@ -18,7 +19,9 @@ const press = async (t, name, seconds = 20) => {
 
 const MILK = { when: /우유/, plan: { title: '우유 값 알아보기' }, do: [{ wait: 20 }, { end: '요약: 우유는 삼천 원이에요.\n파일: 없음' }] };
 const BREAD = { when: /빵집/, plan: { title: '빵집 찾아보기' }, do: [{ wait: 12 }, { end: '요약: 가까운 빵집은 둘이에요.\n파일: 없음' }] };
-const TIME = { when: /몇 시/, talk: '낮 세 시쯤이에요.', plan: { title: '알맞은 때 알아보기' }, do: [{ wait: 2 }, { end: '요약: 세 시가 가장 한가해요.\n파일: 없음' }] };
+const TIME = { when: /몇 시/, talk: '낮 세 시쯤이에요.' };
+/// 답은 했지만 해 둘 일이 남은 말. words 는 남았는지 묻는 plop 에게 하는 답이다.
+const SIGN = { when: /간판/, talk: '밝은 색이 잘 보여요.', words: '3. 판정: 네', plan: { title: '간판 색 바꾸기' }, do: [{ wait: 2 }, { end: '요약: 노란색으로 바꿨어요.\n파일: 없음' }] };
 
 export async function run(t) {
   await t.start();
@@ -31,11 +34,15 @@ export async function run(t) {
     await said(t, '삼천 원쯤이에요');
     await t.until(async () => !(await t.threads()).some(l => l.phase === 'run'), '바꿨는데 일이 아직 돌아요', 15);
   });
-  await t.check('일로 맡기기: 답만 하던 말이 스레드가 되어 끝까지 함', async () => {
-    t.acts([TIME]);
+  await t.check('일로 맡기기: 물음에는 권하지 않고, 해 둘 일이 남은 말에 답했을 때만 권함. 누르면 스레드가 되어 끝까지 함', async () => {
+    t.acts([TIME, SIGN]);
     await ask(t, '몇 시에 가면 좋을까?');
-    await press(t, '일로 맡기기');
-    await t.until(async () => (await t.threads()).some(l => l.title === '알맞은 때 알아보기' && l.phase === 'new'), '일이 생기지 않아요', 40);
+    await said(t, '낮 세 시쯤');
+    await nap(3000);
+    if (await t.count(`${LINE} button:text-is("일로 맡기기")`)) throw Error('답으로 끝난 말에도 권해요');
+    await ask(t, '간판 색을 바꿔 줘');
+    await press(t, '일로 맡기기', 30);
+    await t.until(async () => (await t.threads()).some(l => l.title === '간판 색 바꾸기' && l.phase === 'new'), '일이 생기지 않아요', 40);
   });
   await t.check('첫 일이 끝난 뒤 한 번 나오는 아이폰 잇기: 누르면 폰을 잇는 창이 열림', async () => {
     await press(t, '잇기');

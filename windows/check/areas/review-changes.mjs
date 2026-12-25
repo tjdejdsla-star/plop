@@ -5,7 +5,7 @@ import { does } from '../hand.mjs';
 import { BLUE, chosen, ground, open, RED, repo, settled, view } from '../panel.mjs';
 
 export const title = '바뀐 것 보기';
-const OUT = '#output ', FOOT = '#inspect-footer ';
+const OUT = '#output ', RESULT = '#messages .rc ', FOOT = '#inspect-footer ';
 const png = base64 => Buffer.from(base64, 'base64');
 /// 고치기 전의 가게 홈페이지
 const SHOP = {
@@ -152,11 +152,10 @@ async function none(t, line) {
 }
 
 async function undo(t, line, shop) {
-  await t.check('되돌리기: 물어보고, 원본 폴더의 파일이 고치기 전으로 돌아감', async () => {
+  await t.check('되돌리기: 결과 카드에서 누르면 원본 폴더의 파일이 고치기 전으로 돌아감', async () => {
     await open(t, line, 'changes');
     if (existsSync(join(shop, '지울 글.txt'))) throw Error('고친 것이 원본에 들어가 있지 않아요');
-    await t.press(FOOT + does('step') + ' >> text=되돌리기');
-    await t.press('.sheet ' + does('step-go'));
+    await t.press(RESULT + '[data-rc^="act:"]:has-text("되돌리기")');
     await t.until(() => existsSync(join(shop, '지울 글.txt')) && readFileSync(join(shop, '안내.md'), 'utf8').includes('9시'), '원본이 돌아오지 않아요', 20);
     if (!readFileSync(join(shop, '로고.png')).equals(SHOP['로고.png'])) throw Error('그림이 돌아오지 않았어요');
   });

@@ -1,5 +1,4 @@
-// 스레드의 자세한 화면과 결과 화면: 과정, 작업 기록, 결과 파일, 이어서 말하기와 첨부, AI 바꿔 다시 하기.
-import { readFileSync } from 'node:fs';
+// 스레드의 자세한 화면과 결과 화면: 결과 카드의 과정과 작업 기록, 결과 파일, 이어서 말하기와 첨부, AI 바꿔 다시 하기.
 import { does } from '../hand.mjs';
 
 export const title = '작업실: 자세한 화면과 결과 화면';
@@ -25,10 +24,17 @@ async function folded(t) {
   await open(t, JOB);
   if (await t.count(named(t, '과정 접기'))) await t.press(named(t, '과정 접기'));
 }
+/// 검토 창의 세부 내용에서 결과 화면까지 들어간다.
 async function result(t) {
   await open(t, JOB);
-  await t.press(named(t, '결과 화면 열기'));
+  await back(t);
+  await t.press('#inspect-footer ' + does('details'));
+  await t.press('.sheet >> text=결과와 다음 작업 보기');
   await t.sees(text('아이와 걷기 좋은 곳만 골라'));
+}
+async function redo(t) {
+  await t.press('[data-card^="page:"] [data-rc=more]');
+  await t.press(named(t, 'AI 바꿔 다시 하기').or(t.page.getByRole('menuitem', { name: 'AI 바꿔 다시 하기' })));
 }
 
 export async function run(t) {
@@ -48,7 +54,7 @@ export async function run(t) {
 async function course(t) {
   await t.check('자세한 화면 › 과정 보기: 단계마다 한 일이 나오고, 걸음을 누르면 그때 한 말이 펼쳐지고, 접힘', async () => {
     await folded(t);
-    await t.press(named(t, /과정 보기/));
+    await t.press(named(t, '과정 보기'));
     await t.press(named(t, /^자료 읽기/));
     await t.sees(text('가족이 함께 가기 좋은 곳을 고르고 있어요'));
     await t.press(named(t, /^자료 읽기/));
@@ -56,40 +62,22 @@ async function course(t) {
     await t.press(named(t, '과정 접기'));
     await t.gone(named(t, /^자료 읽기/));
   });
-  await t.check('자세한 화면 › 일 이름을 눌러도 과정이 펼쳐지고 접힘', async () => {
-    await folded(t);
-    await t.press(named(t, JOB + ' 과정 펼치기'));
-    await t.sees(named(t, /^만들기/));
-    await t.press(named(t, JOB + ' 과정 펼치기'));
-    await t.gone(named(t, /^만들기/));
-  });
   await t.check('자세한 화면 › 작업 기록 전체 보기: 줄인 글이 아니라 끝까지 보임', async () => {
     await folded(t);
-    await t.press(named(t, /과정 보기/));
+    await t.press(named(t, '과정 보기'));
     await t.press(named(t, '작업 기록 전체 보기'));
-    await t.sees(text('섭지코지를 실내 전시로 바꿔요'));
+    const log = t.page.frameLocator('iframe').getByText('섭지코지를 실내 전시로 바꿔요');
+    await t.until(async () => await log.count() > 0, '끝까지 보이지 않아요');
+    await t.keys('Escape');
   });
 }
 
 async function files(t) {
-  await t.check('자세한 화면 › 결과 파일: 누르면 옆에 열리고, 저장하면 그 파일이 받아지고, 닫기와 Esc, 돌아가기로 닫힘', async () => {
+  await t.check('자세한 화면 › 결과 파일: 누르면 대화로 돌아와 옆의 검토 창에 그 파일이 열림', async () => {
     await open(t, JOB);
-    const file = named(t, /제주-여행-일정\.md/), shut = t.page.getByRole('button', { name: '닫기', exact: true });
-    await t.press(file);
-    await t.sees(shut);
-    const got = await t.download(() => t.press(t.page.getByRole('button', { name: '저장', exact: true })));
-    if (!readFileSync(got, 'utf8').includes('섭지코지')) throw Error('받은 파일이 결과와 달라요: ' + got);
-    await t.press(shut);
-    await t.gone(shut);
-    await t.press(file);
-    await t.sees(shut);
-    await t.keys('Escape');
-    await t.gone(shut);
-    await t.sees(`#aux-bar >> text=${JOB}`);
-    await t.press(file);
-    await t.sees(shut);
-    await back(t);
-    await t.gone(shut);
+    await t.press('.wd-th .rc [data-rc="file:0"]');
+    await t.gone('#aux-bar ' + does('aux-close'));
+    await t.sees('#output >> text=섭지코지');
   });
 }
 
@@ -127,7 +115,7 @@ async function telling(t) {
 async function again(t, job) {
   await t.check('AI 바꿔 다시 하기의 고르는 칸: AI, 모델, 노력을 하나씩 누르면 그것 하나만 켜짐', async () => {
     await result(t);
-    await t.press(named(t, /AI 바꿔 다시 하기/));
+    await redo(t);
     const line = head => t.page.locator('#shB .sh-cfg-hd').filter({ hasText: head }).locator('xpath=following-sibling::*[1]');
     const lit = async (head, name) => {
       await t.press(line(head).getByRole('button', { name, exact: true }));
@@ -140,12 +128,12 @@ async function again(t, job) {
     await t.gone('#shB');
   });
   await t.check('AI 바꿔 다시 하기: 닫기로 나오면 그대로, 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
-    const row = named(t, /AI 바꿔 다시 하기/), runs = () => t.told('work').length, had = runs();
+    const runs = () => t.told('work').length, had = runs();
     await result(t);
-    await t.press(row);
+    await redo(t);
     await t.press('#shF >> text=닫기');
     await t.gone('#shB');
-    await t.press(row);
+    await redo(t);
     await t.press('#shB >> text=아주 가볍게');
     await t.gone('#shB >> text=낮음');   // 그 모델에는 노력이 없다
     await t.press('#shB >> text=빠르고 넉넉하게');

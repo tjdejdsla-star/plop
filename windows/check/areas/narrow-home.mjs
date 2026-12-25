@@ -201,6 +201,6 @@ async function myTurn(t) {
     await t.give('사진 도구 설치해 줘', { want: 'me' });
     await home(t);
     await t.press('.home-turn');
-    await t.sees(`${PANE} ${act('pick')} >> text=사진 도구 설치하기`);
+    await t.sees(`${PANE} .tc >> text=사진 도구 설치하기`);
   });
 }

@@ -35,7 +35,7 @@
 .vw-zoom-bar .vw-k{background:transparent;color:white}
 .vw-zoom-bar .vw-k:hover{background:rgba(255,255,255,.13)}
 .vw-tx:not(.pre){max-width:746px;font-size:16px;line-height:1.72;letter-spacing:-.012em;overflow-wrap:anywhere}
-.wd-th .th-pl,.wd-dn .sh-tx{letter-spacing:-.012em;line-height:1.65!important;overflow-wrap:anywhere}
+.wd-th .th-pl{letter-spacing:-.012em;line-height:1.65!important;overflow-wrap:anywhere}
 @media(max-width:680px),(pointer:coarse){.vw-x,.vw-k{min-height:44px;padding:0 12px}.md-img.sm .md-photo img{max-height:320px}.vw-tx:not(.pre){font-size:17px;line-height:1.68;padding:22px 20px 54px}}
 html.wd-on.wd-preview #pane{display:block!important;border-radius:0;box-shadow:-1px 0 0 var(--s-line),-10px 0 36px #0001}
 html.wd-on.wd-preview:not(.wd-thru) .phone{z-index:1}
@@ -65,14 +65,11 @@ html.wd-on.wd-lift #sheet .sh-x{display:grid}
 .tk-log>.tk-me{line-height:1.55}
 .tk-log>.tk-me,.th-me{padding:15px 22px;border-radius:var(--plop-corner,19px)}
 #toast.toast{border-radius:var(--plop-corner,14.4px)!important}   /* 12-17 알림 띠도 말풍선과 같은 둥글기(짧은 변의 36%, 24px 까지) */
-.mine,.mc,.th-flow.live,.th-job,.th-res{border-radius:24px!important}   /* 12-17 내 차례·일·결과 카드도 말풍선과 같은 규칙(짧은 변의 36%, 24px 까지). shortcut: 67px 보다 낮은 카드는 조금 더 둥글다, 어긋나 보이면 sentCorners 로 재기 */
 .th-log,.sh-say,.sh-chat{gap:18px}
 @media(min-width:901px){
  .tk-log{--same:25px;--turn:34px;--trace:20px;padding:16px 30px 36px}
  .tk-log>.tk-plop:not(.tk-trace){letter-spacing:-.012em}
  .th-log,.sh-say,.sh-chat{gap:22px}
- .wd-th .th-job{border-radius:12px!important;padding:16px 18px 14px}
- .wd-th .th-job p:last-child{margin-bottom:0}
 }
 /* 작업을 연 칸의 폭·구분선을 유지한다. 목록과 서랍은 계속 사용할 수 있다. */
 html.wd-on #sheet.work-detail{
@@ -129,5 +126,8 @@ html.wd-on #sheet.work-detail .sh-x{display:grid;top:16px;right:16px;border-radi
  }
  html.wd-on #sheet.on:not(.work-detail){opacity:1;visibility:visible;transition-delay:0s}
  html.wd-on #sheet:not(.work-detail) #shGrab{padding-right:60px}
+ /* 작업실에서 여는 작은 창(AI 바꿔 다시 하기)은 가운데에 내용만큼만 */
+ html[data-studio].wd-lift .phone{left:0;right:0}
+ html[data-studio].wd-lift #sheet.on:not(.work-detail){inset:0;width:440px;height:max-content;max-height:calc(100% - 40px);margin:auto;border:1px solid var(--s-line);border-radius:16px;box-shadow:0 16px 54px -12px rgb(0 0 0/.22)}
 }
 @media(prefers-reduced-motion:reduce){html.wd-on #sheet:not(.work-detail){transition:none}}

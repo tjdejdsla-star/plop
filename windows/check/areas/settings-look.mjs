@@ -31,7 +31,7 @@ async function view(t) {
       await t.keys('Escape');
       await t.press('#rail ' + does('main'));
       await t.press('#tree ' + does('thread'));
-      await t.sees(/진행 기록/);
+      await t.sees('#messages .rc');
       if (!tabs.length) await t.gone(does('inspect-tab'));
       for (const tab of tabs) await t.sees(does('inspect-tab', { tab }));
     }

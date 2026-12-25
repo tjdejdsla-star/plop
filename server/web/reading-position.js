@@ -2,7 +2,7 @@
 function threadReading() {
   const marks = new Map();
   const storageKey = API === '' ? 'plop.reading.v1' : null;
-  const valid = s => typeof s === 'string' && /^(talk|job|ask|answer|step|result|moved|opened)-\d+$/.test(s);
+  const valid = s => typeof s === 'string' && /^(talk|ask|step|result|moved)-\d+(-\d+)?$/.test(s);
   let pending = 0, saveTimer, dirty = false, observer, scroller, restoreFrame, listeners;
   if (storageKey) {
     try {

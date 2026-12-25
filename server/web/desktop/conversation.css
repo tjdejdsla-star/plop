@@ -1,5 +1,5 @@
-.strip,#tabs,.thread-tab,.headline,.chathead,.work-row,.receipt,.job-steps,
-.question-title,.question,.answers,.inputActions,.mini-tabs,#inspect-bar,#inspect-footer{display:flex;align-items:center;min-width:0}
+.strip,#tabs,.thread-tab,.headline,.chathead,.work-row,.receipt,
+.turn-head,.inputActions,.mini-tabs,#inspect-bar,#inspect-footer{display:flex;align-items:center;min-width:0}
 .strip{height:var(--strip);flex:none;padding:0 11px;gap:4px;border-bottom:1px solid var(--line)}
 #tabs{overflow-x:auto;scrollbar-width:none;gap:1px;overscroll-behavior:contain}
 .thread-tab{border-radius:8px;padding-right:3px;flex:0 1 auto;min-width:68px;position:relative}
@@ -26,7 +26,8 @@
 .chathead .text{font-size:12px}
 #messages>h2{font-size:16px;margin-block:30px 14px}
 .message{font-size:15px;line-height:1.73;letter-spacing:-.016em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-.message+.message,.worklist+.message,.event-result+.message,.job-steps+.message{margin-top:25px}
+.message+.message,.worklist+.message,.event-result+.message,.rc+.message,.message+.rc,.rc+.rc,.asked{margin-top:25px}
+.asked{margin-bottom:6px;color:var(--faint);font-size:13px;text-align:right}
 .user{display:flex;justify-content:flex-end}
 .user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:19px 19px 5px 19px}
 .message.response{text-align:left}
@@ -183,21 +184,10 @@
 .event-result time{margin-left:6px}
 .event-result .state[data-state=done]{display:none}
 .relay,.earlier{margin:8px auto 15px;display:flex}
-.job-steps{gap:8px;margin-top:10px;font-size:13px;color:var(--mute);flex-wrap:wrap}
-.job-steps details{margin-right:auto}
-.job-steps details[open]{width:100%}
-.job-steps summary{cursor:pointer;padding:5px 0}
-.job-steps details p{margin:4px;display:flex;align-items:center;gap:7px}
 .jump{position:absolute;bottom:10px;left:50%;translate:-50% 0;border:1px solid var(--line);border-radius:50%;background:var(--field);box-shadow:var(--shade)}
 #dock{flex:none;padding-bottom:19px;max-height:62%;overflow:auto}
-#decision:not(:empty){border-top:1px solid var(--edge);padding:13px 0 17px}
-.question-title{font-size:12.5px;font-weight:600;gap:5px;margin-bottom:6px}
-.question-title .state{width:12px;justify-content:start}
-.question-title button{height:25px;min-height:25px;font-size:12.5px;padding:0 6px;max-width:65%}
-.question{gap:12px;justify-content:space-between;flex-wrap:wrap}
-.question b{font-size:15px;font-weight:560;flex:1 1 175px;overflow-wrap:anywhere;line-height:1.55}
-.answers{flex-wrap:wrap;gap:6px;max-width:100%}
-.answers button{font-size:13px;padding-inline:14px;min-height:35px;white-space:normal}
+#decision:not(:empty){max-height:46vh;overflow:auto;overscroll-behavior:contain;padding:4px 0 10px}
+.turn-head{gap:6px;min-height:28px;margin-bottom:6px;font-size:13px}.turn-head b{color:var(--ink);font-weight:600}.turn-head .text{min-height:28px;font-size:12.5px}
 #composer{border-radius:18px;border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
 #composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}
 #entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:24vh;min-height:43px;letter-spacing:-.013em}
@@ -240,7 +230,6 @@
 .small #activity{padding-block:2px 7px}
 .small .chathead{margin-bottom:17px}
 .small #messages{padding-top:20px}
-.small #decision:not(:empty){padding-block:9px 12px}
 @container pane (width < 535px){
  #messages,#dock{padding-inline:20px}
  .strip{padding:0 8px}
@@ -248,8 +237,6 @@
  .work{gap:6px}
  .user>div{max-width:92%}
  .thread-tab .tab{padding:0 7px}
- .answers .text{padding-inline:10px}
- .question{gap:8px}
  .chathead .text span{display:none}
  #activity{padding-inline:16px}
 }
@@ -259,12 +246,10 @@
  .chathead{margin-bottom:16px}
  .headsub{margin-top:5px}
  .headline h1{font-size:22px}
- .message+.message,.worklist+.message,.event-result+.message,.job-steps+.message{margin-top:18px}
+ .message+.message,.worklist+.message,.event-result+.message,.rc+.message,.message+.rc,.rc+.rc,.asked{margin-top:18px}
  .worklist{margin-top:13px}
  .work-row{padding-block:2px}
  .work{min-height:49px;padding:3px 4px}
- #decision:not(:empty){padding:10px 0 13px}
- .question-title{margin-bottom:3px}
  #dock{padding-bottom:15px}
  #activity{padding:1px 18px 7px}
  .activity-row{min-height:25px}
@@ -281,7 +266,6 @@
  .chathead{margin-bottom:12px}
  .chathead .headsub{margin-top:2px}
  .message{font-size:14.5px;line-height:1.62}
- .question b{font-size:14px}
  .user>div{padding:10px 16px}
  .work-row{padding-block:0}
  .small #messages{padding-block:15px 12px}
@@ -291,8 +275,6 @@
 @media(max-height:650px){
  #dock{max-height:54%}
  #activity{max-height:76px;overflow-y:auto}
- .question-title{margin:0}
- .small #decision:not(:empty){padding-block:5px}
 }
 @media(max-height:670px){#entry{min-height:30px}.inputActions{margin-top:4px}}
 @container pane (width < 420px){.inputActions :is([data-do=expand-entry],[data-do=review-request],#engine small){display:none}#scope{max-width:120px}}

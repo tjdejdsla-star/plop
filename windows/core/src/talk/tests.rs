@@ -8,6 +8,7 @@ use crate::threads;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+mod doing;
 mod moves;
 
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
@@ -162,6 +163,14 @@ fn a_line_that_is_only_a_job_gets_one_short_reply() {
     assert_eq!(r.s("text"), split::START);
     let id = jobs_of(&t)[0].i("id");
     assert_eq!(int(&r.json("extra")["moved"]["jobs"][0]["id"]).max(int(&r.json("extra")["moved"]["jobs"][0])), id);
+}
+
+#[test]
+fn a_job_that_leaves_the_thread_keeps_the_picked_effort() {
+    let mut t = asked("이 화면에서 한 말이지만 명함도 만들어 줘");
+    t.here["effort"] = json!("high");
+    reply::answer(app(), &t, vec![says("one", "[일로 넘김] [따로] 명함 만들기")]);
+    assert_eq!(jobs_of(&t)[0].s("effort"), "high");
 }
 
 #[test]

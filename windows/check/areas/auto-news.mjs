@@ -1,5 +1,6 @@
 // 새 메일과 곧 있을 일정을 지켜보다 묻기. Claude 에 연결한 Gmail 과 캘린더를 보는 것은 흉내 AI 가 답한다(acted.py).
 import { does } from '../hand.mjs';
+import { HOME } from './asks.mjs';
 import { flip, open, source } from './auto-watch.mjs';
 
 export const title = '새 메일과 다가오는 일정';
@@ -26,8 +27,8 @@ async function turnOn(t, id, name) {
 /// 그 물음이 내 차례에 뜬다.
 async function asked(t, words) {
   await t.until(async () => (await t.threads()).some(l => l.phase === 'me' && l.sub.includes(words)), `묻지 않아요: ${words}`, 60);
-  await t.press('#rail ' + does('inbox'));
-  await t.sees(t.page.locator('#tool-list button', { hasText: words }));
+  await t.press('#rail ' + does('home'));
+  await t.sees(t.page.locator(HOME, { hasText: words }));
 }
 
 async function letters(t) {

@@ -327,11 +327,8 @@ async function sendMedia(key,field,text,box) {
       const id=+key.slice(3),target=SW.thD||SW.th;
       if(!target || +target.id!==id){wToast('대화가 변경됨 · 다시 확인하세요');return;}
       body.thread=id;
-      const items=target.items||[];
-      if(!items.some(t=>t.kind==='job'&&/^(running|planning|queued)$/.test(t.status||''))){
-        const done=items.slice().reverse().find(t=>t.kind==='job'&&t.status==='done');
-        if(done)body.about=done.id;
-      }
+      const about=thAbout(target);
+      if(about)body.about=about;
     }
     if(proj && proj!==LOOSE) body.text+=(text?'\n':'')+'(프로젝트: '+proj+')';
     body.from='hub';body.rid=rid();

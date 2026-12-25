@@ -84,14 +84,9 @@ async function action(b,e){
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
-  case 'other':openOther(d.k,d.id);break;
-  case 'share':hpShare(X.job,b);break;
-  case 'step':askStep(d.nid);break;
-  case 'step-go':await sendStep(d.nid);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
-  case 'detail-thread':case 'decision-details':detailThread(id);break;
+  case 'detail-thread':detailThread(id);break;
   case 'look':look(d);break;
-  case 'decide':await decide(d);break;
   case 'send':case 'confirm-send':await sendRequest();break;
   case 'review-request':reviewDraft();break;
   case 'request-mode':permissionPicker();break;
@@ -256,6 +251,7 @@ studioKeys=function(e){
  if(X.aux&&!X.popup&&!mod&&!e.altKey&&/^[1-9]$/.test(key)&&!el?.matches('input,textarea,[contenteditable=true]'))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
+ if(!X.popup&&turnCard.key(e,ui)){hit();return true}
  if(X.popup){
   if(key==='Escape'){hit();dismiss()}
   else if(mod&&key.toLowerCase()==='s'&&X.popup.type==='edit'){hit();q('[data-do=save-file]')?.click()}

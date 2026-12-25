@@ -4,7 +4,14 @@ import { does } from '../hand.mjs';
 import { open, view } from '../panel.mjs';
 
 export const title = '링크로 보내기';
-const SHARE = '#inspect-footer ' + does('share'), MENU = '#ctx [role=menuitem]', SETTINGS = '#wdS ';
+const MENU = '.sb-menu.on [role=menuitem]', LINKS = '#ctx [role=menuitem]', SETTINGS = '#wdS ';
+/// 결과 카드의 … 에서 링크로 보내기를 눌러 기간을 고르는 데까지.
+async function share(t, line) {
+  await open(t, line);
+  await t.press('#messages .rc [data-rc=more]');
+  await t.press(t.page.locator(MENU, { hasText: '링크로 보내기' }));
+  await t.sees(t.page.locator(MENU, { hasText: '하루' }));
+}
 
 /// 중계인 척하는 것. 받은 것을 heard 에 적고, down 이면 받지 않는다.
 async function relay() {
@@ -42,8 +49,7 @@ async function make(t, line, far) {
   for (const [name, days] of [['하루', 1], ['7일', 7], ['30일', 30]]) {
     await t.check(`링크로 보내기 › ${name}: 그동안 열리는 주소가 만들어져 복사됨`, async () => {
       const had = puts(far).length;
-      await open(t, line);
-      await t.press(SHARE);
+      await share(t, line);
       await t.press(t.page.locator(MENU, { hasText: name }).first());
       await t.until(() => puts(far).length === had + 1, '중계에 올라가지 않아요', 20);
       if (puts(far).at(-1).body.days !== days) throw Error('기간이 달라요: ' + puts(far).at(-1).body.days);
@@ -55,9 +61,7 @@ async function make(t, line, far) {
   }
   await t.check('링크로 보내기 › Esc: 만들지 않고 닫힘', async () => {
     const had = puts(far).length;
-    await open(t, line);
-    await t.press(SHARE);
-    await t.sees(MENU);
+    await share(t, line);
     await t.keys('Escape');
     await t.gone(MENU);
     if (puts(far).length !== had) throw Error('닫았는데 만들어졌어요');
@@ -65,8 +69,7 @@ async function make(t, line, far) {
   await t.check('중계가 받지 않을 때: 복사했다고 하지 않고, 받지 않았다고 알림', async () => {
     far.down = true;
     try {
-      await open(t, line);
-      await t.press(SHARE);
+      await share(t, line);
       await t.press(t.page.locator(MENU, { hasText: '하루' }).first());
       await t.sees(/중계가 받지 않았어요/, 20);
     } finally { far.down = false; }
@@ -92,7 +95,7 @@ async function sent(t, far) {
   await t.check('설정 › 보낸 링크 › 닫기: 중계에서도 닫히고 목록에서 빠짐', async () => {
     for (let left = 2; left >= 0; left--) {
       await t.press(row + ' [data-s3=shmenu]');
-      await t.press(t.page.locator(MENU, { hasText: '닫기' }));
+      await t.press(t.page.locator(LINKS, { hasText: '닫기' }));
       if (left) await t.same(() => t.count(row), left, '목록에서 빠지지 않아요');
       await t.until(() => far.heard.filter(h => h.path === '/v1/share/stop').length === 3 - left, '중계에 닫으라고 하지 않아요');
     }

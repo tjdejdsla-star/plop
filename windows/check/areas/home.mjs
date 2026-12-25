@@ -12,6 +12,7 @@ export async function run(t) {
   await t.start({ tour: true });
   t.acts([
     { when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN }, { when: /하나 더/, talk: MORE },
+    { when: /서울 날씨/, look: [{ use: 'WebSearch', with: { query: '내일 서울 날씨' }, wait: 4 }], wait: 2, talk: '맑아요.' },
     { when: /강릉/, plan: { title: '강릉 숙소 고르기' }, do: [{ say: '숙소를 찾고 있어요.' }, { wait: 8 }, { end: '바다가 보이는 두 곳을 골랐어요.\n\n요약: 숙소 두 곳을 골랐어요.\n파일: 없음' }] },
   ]);
   await tour(t);
@@ -97,7 +98,7 @@ async function seesQr(t) {
   await t.sees('#home-drop');
 }
 
-/// 새 결과를 모두 열어 봐서, 오른쪽 칸에 확인할 것이 없게 한다.
+/// 새 결과를 모두 열어 봐서, 오른쪽 칸에 새 결과가 없게 한다.
 async function seeAll(t) {
   await t.until(async () => !(await t.threads()).some(l => l.phase === 'run'), '아직 도는 일이 있어요', 30);   // 읽는 사이에 끝난 것이 남지 않게
   for (const line of (await t.threads()).filter(l => l.phase === 'new')) await t.post(`/threads/${line.id}/seen`);
@@ -138,6 +139,16 @@ async function drop(t) {
     await talk('안녕', HELLO);
     await t.sees(SAY, 40);   // 물방울이 모였다가 내쉰다. 바쁜 기계에서는 이 움직임이 길다
     await t.same(() => t.text(SAY), HELLO, '다른 말이 나왔어요');
+    await t.press('#home-drop');
+    await t.gone(SAY);
+  });
+  await t.check('답을 기다리는 동안: 물방울 위에 AI 가 하는 일이 한 줄로 바뀌어 나오고, 답이 나오면 사라짐', async () => {
+    const DOING = '#home-doing.on';
+    await t.write('#entry', '내일 서울 날씨 알려 줘');
+    await t.keys('Enter');
+    for (const say of ['‘내일 서울 날씨’ 검색 중', '내용 정리하는 중']) await t.sees(`${DOING} >> text=${say}`, 20);
+    await t.sees(SAY, 40);
+    await t.gone(DOING);
     await t.press('#home-drop');
     await t.gone(SAY);
   });
@@ -182,7 +193,7 @@ async function drop(t) {
 /// 오른쪽 칸의 두 갈래.
 async function side(t) {
   const tab = k => '#side-tabs ' + does('home-side', { k });
-  const todo = async () => (await t.text(tab('todo'))).replace(/\s+/g, ' ');
+  const NEWS = '#side-body h3';
   await t.check('지난 대화: 물방울과 나눈 말이 차례대로 보임', async () => {
     await t.press(tab('talk'));
     await t.same(() => t.attr(tab('talk'), 'aria-pressed'), 'true', '지난 대화가 골라지지 않아요');
@@ -190,16 +201,16 @@ async function side(t) {
     const said = await t.text('#side-body');
     if (said.indexOf(HELLO) > said.indexOf(AGAIN) || !said.includes('안녕')) throw Error('차례가 다르거나 빠진 말이 있어요: ' + said.slice(0, 200));
   });
-  await t.check('확인할 것: 새로 끝난 일이 있으면 수가 붙고, 그 줄을 누르면 결과가 열리고 수가 줄어듦', async () => {
+  await t.check('새 결과: 새로 끝난 일이 있으면 수가 붙고, 그 줄을 누르면 결과가 열리고 빠짐', async () => {
     await t.press(tab('todo'));
     await seeAll(t);
     const line = await t.give('강릉 당일치기 일정 짜 줘');
-    await t.same(() => todo(), '확인할 것 1', '수가 맞지 않아요');
+    await t.same(() => t.text(NEWS), '새 결과 1', '수가 맞지 않아요');
     await t.press('#side-body ' + does('thread', { id: line.id }));
-    await t.sees('#messages .answer');
+    await t.sees('#messages .rc');
     await t.until(async () => (await t.threads()).find(l => l.id === line.id).phase === 'done', '봤는데도 새 결과로 남아 있어요');
     await goHome(t);
-    await t.same(() => todo(), '확인할 것', '본 뒤에도 수가 남아 있어요');
+    await t.gone(NEWS);
   });
 }
 

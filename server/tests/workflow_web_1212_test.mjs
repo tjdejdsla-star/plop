@@ -9,7 +9,8 @@ function slice(a,b){
 }
 const S={sel:{},ib:{me:[],new:[]},stack:[],page:'plop'};
 const D={asks:[{id:13},{id:13},{id:14}],done:[{id:7},{id:41}]};
-const req=(id,ref)=>({id,updated:100-id,need:{ref},phase:'me',project:'p'});
+const req=(id,ref)=>({id,updated:100-id,need:{ref,text:ref},phase:'me',project:'p'});
+const shown=[];
 const layers=new Set();
 const location=new URL('http://plop.test/');
 const history={state:null,
@@ -22,26 +23,27 @@ const state=vm.createContext({S,D,location,history,addEventListener(){},wdApp:()
   SW:{cardsSig:'x',lists:{},loose:[]},cardsAll:()=>[{name:'p',threads:[
     {id:7,end:{job:41},phase:'new'}, {id:42,end:{job:7},phase:'done'},
     {id:10,phase:'run'},req(11,'hold:11'),{id:60,phase:'done'}]}],
+  wToast(){},post(){},$:()=>({querySelectorAll:()=>[{dataset:{ref:'ask:14'},getClientRects:()=>[1],closest:()=>null,scrollIntoView(){shown.push('ask:14')},querySelector:()=>null}]}),localStorage:{getItem:()=>null},setInterval(){},
   LEGACY:[],render(){},lgFor(){},narClose(){},narOn:()=>false,settingsClose(){},ibLoad(){},inboxReset(){},pjEnter(){},pjShow(){},nbPost(){},ORD:{mine:0,run:1}});
 const a=vm.runInContext([
  slice('// start workbench-navigation.js','// end workbench-navigation.js'),
  slice('// start decision-receipts.js','// end decision-receipts.js'),
- slice('const PH={me:', 'const memoBy='),
+ slice('const PH={', 'const memoBy='),
  slice('function work(){\n  const pending=', 'function markOf('),
  slice('function doneOf(id){','function doneHTML('),
- slice('function inboxItems(){','function inboxHTML('),
+ readFileSync(new URL('../web/inbox-view.js',import.meta.url),'utf8'),
  slice('function defSel(pg)', 'function pageHTML(id,m)'),
  slice('const dkey=d=>','\n'),
  slice('function workDismiss(){','function syncWorkLayer(){'),
  slice('function go(page,only){','function freshFor('),
  slice('function openKey(key){','var OH0='),
  slice('function hpKey(){','\n'),
- '({defSel,pendingRows,resultRows,turnResults,work,inboxItems,mineN,doneOf,openJobResult,openKey,openDone,hpKey,go,wbRoute})'
+ '({defSel,pendingRows,resultRows,turnResults,work,looseAsks,mineN,doneOf,openJobResult,openKey,openDone,hpKey,go,wbRoute})'
 ].join('\n'),state);
 D.inbox={pending:[req(21,'ask:13'),req(22,'ask:13'),req(23,'ask:15'),req(24,'ship:13')]};
 S.ib.new=[{id:7,project:'p',phase:'new',end:{job:41}},{id:7},req(21,'ask:13')];
 assert.equal(a.mineN(),3);
-assert.equal(a.inboxItems().asks.map(x=>x.id).join(), '14');
+assert.equal(a.looseAsks().map(x=>x.id).join(), '14');
 assert.equal(a.resultRows().map(x=>x.id).join(),'7');
 assert.equal(a.work().map(x=>x.t.id).join(),'21,24,10');
 layers.add('wd-task');
@@ -54,7 +56,7 @@ assert.equal(a.doneOf('job:10').t,null);
 assert.equal(a.doneOf(60).jid,null);
 a.openDone(7);assert.equal(a.hpKey(),'done:41');
 a.openKey('done:999');assert.equal(S.stack.at(-1).id,'job:999');
-a.openKey('ask:14');assert.equal(S.page,'inbox');assert.equal(S.stack.at(-1).id,'14');
+a.openKey('ask:14');assert.equal(S.page,'inbox');assert.equal(shown.at(-1),'ask:14');   // 스레드가 없는 물음은 내 차례의 그 카드로
 // 없앤 화면의 옛 주소는 프로젝트로 간다.
 a.openKey('today');assert.equal(S.page,'projects');assert.equal(S.stack.length,0);
 a.openKey('notif');assert.equal(S.page,'projects');

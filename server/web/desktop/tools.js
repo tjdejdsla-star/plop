@@ -288,9 +288,9 @@ function menu(kind){
   jget('/engines?models=1').then(d=>{X.models=asList(d?.engines);if(X.popup===now)now.fit(0)}).catch(()=>{})
  }
  if(kind==='pick-job'){
-  const recent=rowsHere().filter(t=>t.job),past=timeline().filter(t=>t.kind==='job'&&!recent.some(r=>r.job===t.id));
+  const recent=rowsHere().filter(t=>t.job),past=[...new Map(timeline().filter(t=>t.kind==='result'&&!recent.some(r=>r.job===t.job)).map(t=>[t.job,t])).values()];
   sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
-   past.map(j=>option('look',j.title,'doc',{job:j.id,id:X.thread},'#'+j.id)).join('')+option('made','만든 것','box'))
+   past.map(t=>option('look',t.t||t.head,'doc',{job:t.job,id:X.thread},'#'+t.job)).join('')+option('made','만든 것','box'))
  }
 }
 function projectNote(){
@@ -389,7 +389,7 @@ async function addMemo(el){
  finally{el.disabled=false;el.focus()}
 }
 const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
-const blank=k=>k==='inbox'&&others().length?empty('볼 요청을 골라 주세요'):empty(...({
+const blank=k=>k==='inbox'&&turnN()?empty('왼쪽에서 바로 답할 수 있어요'):empty(...({
  main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
  inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
  memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
@@ -400,7 +400,7 @@ const historyRows=()=>[...ids()].sort((a,b)=>b.updated-a.updated);
 const inboxRows=()=>{const all=historyRows();return [...all.filter(t=>t.phase==='me'),...all.filter(t=>t.phase==='new'||X.keep?.has(t.id)&&t.phase==='done'),...all.filter(t=>['wait','apply','later'].includes(t.phase))]};
 /* 목록의 한 줄: 이름과 한 마디, 오른쪽 끝에 때와 상태 */
 const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`${lead}<span class="grow"><b class="truncate">${title}</b>${sub?`<span class="sub">${esc(sub)}</span>`:''}</span>${end?`<span class="end">${end}</span>`:''}`,'item '+(on?'chosen':''),{...data,focus:'i'+(data.key||'')+(data.id||data.job)},on?'aria-current="true"':'');
-const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item ',X.tool==='inbox'&&t.phase==='me'?'class="item asks ':'class="item ');
+const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id);
 const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
 const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
 /* 적다 만 글은 다른 화면에 다녀와도 남는다 */
@@ -412,11 +412,11 @@ function renderTool(){
  const lib=q('#library');lib.hidden=paneOf()!=='blank';
  if(!X.tool){delete q('#tool-head').dataset.of;setHtml('#tool-head','');setHtml('#tool-list','');return}
  const [title]=TOOLS[X.tool];
- let body='',extra='';
+ let body='',extra='',beside='';
  if(X.tool==='inbox'){
-  const extras=others().map(o=>itemRow('other',o.t,'<i class="hollow"></i>',esc(o.t),o.s,mark('me'),{k:o.k,id:o.id,key:o.k}).replace('class="item ','class="item asks ')).join('');
-  const rows=inboxRows(),mine=rows.filter(t=>t.phase==='me');
-  body=(mine.length||extras?'<h3>내 차례</h3>':'')+mine.map(threadItem).join('')+extras+grouped(rows.filter(t=>t.phase!=='me'),t=>['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)
+  const rows=inboxRows().filter(t=>t.phase!=='me'),fresh=freshRows().length,n=turnN();
+  body=turnBody()+grouped(rows,t=>['new','done'].includes(t.phase)?'새 결과'+(fresh?' '+fresh:''):'기다림',threadItem);
+  beside=(n?`<small>${n}</small>`:'')+'<span class="grow"></span>'+turnCard.allOnce(turnCard.list())
  }
  if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){
@@ -438,8 +438,8 @@ function renderTool(){
    const mem=key==='addon'?itemRow('manage-auto','나를 기억하기','','나를 기억하기','','',{key,id:'__mem'},on(key,'__mem')):'';
    return rows.length||mem?`<h3>${names[key]}</h3>`+mem+rows.map(t=>`<div class="item-row ${t.on?'':'off'}">${itemRow('manage-auto',t.t,'',esc(t.t),sub(key,t),'',{key,id:t.id},on(key,t.id))}<button type="button" class="flip" role="switch" data-do="flip" data-key="${key}" data-id="${esc(t.id)}" aria-checked="${!!t.on}" aria-label="${esc(t.t)} 켜기"><i></i></button></div>`).join(''):''}).join('')
  }
- if(q('#tool-head').dataset.of!==X.tool+X.of){q('#tool-head').dataset.of=X.tool+X.of;
-  setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1><div class="grow"></div>${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
+ if(q('#tool-head').dataset.of!==X.tool+X.of+beside){q('#tool-head').dataset.of=X.tool+X.of+beside;
+  setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1>${beside||'<div class="grow"></div>'}${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
  setHtml('#tool-list',body);
  const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
  lib.classList.toggle('sheeted',!!sheet);

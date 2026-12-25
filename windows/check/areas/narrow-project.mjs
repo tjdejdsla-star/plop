@@ -63,7 +63,7 @@ async function opening(t) {
     await t.press(row('경주 숙소 찾기'));
     await t.sees(`${PANE} .dn`);
     await t.sees(/경주 숙소를 찾았어요/);
-    await t.press(`${PANE} ${act('share')}`);
+    await t.press('[data-card^="page:"] [data-rc=more]');
     await t.sees('#ctx button');   // 만드는 것은 넓은 창의 "링크로 보내기" 에서 본다
     await t.keys('Escape');
     await t.gone('#ctx.on');

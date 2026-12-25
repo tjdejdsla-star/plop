@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Google } from '../google.mjs';
 import { does } from '../hand.mjs';
 import { open, row, s3 } from '../settings.mjs';
-import { ended, HOME, need, work, YES, NO } from './asks.mjs';
+import { answer, card, ended, HOME, work, YES, NO } from './asks.mjs';
 
 export const title = 'Google 과 바깥 연결';
 const PANEL = '#wdS .direct-panel', LOGIN = /accounts\.google\.com\/o\/oauth2/;
@@ -196,31 +196,26 @@ async function send(t, far) {
     t.acts([letter]);
     const { id } = await t.give('friend@example.com 에게 회의 시간을 메일로 보내 줘', { want: 'me' });
     await t.press('#rail ' + does('home'));
-    await t.press(HOME + ' ' + does('decision-details'));
-    for (const word of ['school@example.com', LETTER.to, LETTER.body]) await t.sees(`.mine >> text=${word}`);
-    await t.press(need('이번만 허용'));
+    await t.press(`${HOME} ${card('detail')}`);
+    for (const word of ['school@example.com', LETTER.to, LETTER.body]) await t.sees(`${HOME} >> text=${word}`);
+    await t.press(`${HOME} ${answer('이번만 허용')}`);
     await ended(t, id, YES);
     const [m] = far.mails;
     if (far.mails.length !== 1 || m.who !== 'school' || !m.text.includes(`To: ${LETTER.to}`) || !m.text.includes(Buffer.from(LETTER.body).toString('base64'))) throw Error(`간 메일이 달라요: ${JSON.stringify(far.mails)}`);
-    await t.press(does('aux-close'));
   });
   await t.check('메일 보내기를 거절하면 가지 않음', async () => {
     const { id } = await t.give('friend@example.com 에게 회의 시간을 메일로 다시 보내 줘', { want: 'me' });
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.press(need('거절'));
+    await t.press(`${HOME} ${answer('거절')}`);
     await ended(t, id, NO);
     if (far.mails.length !== 1) throw Error('거절했는데 갔어요');
-    await t.press(does('aux-close'));
   });
   await t.check('Drive 에 올리기: 만든 파일이 새 파일로 올라가고, 내용이 그대로인지 확인함', async () => {
     t.acts([work('안내문', { write: '안내문.txt', text: '소풍은 금요일이에요.' }, { call: 'plop_drive_upload', with: { file: '{file}' } })]);
     const { id } = await t.give('안내문을 만들어 내 구글 드라이브에 올려 줘', { want: 'me' });
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.press(need('이번만 허용'));
+    await t.press(`${HOME} ${answer('이번만 허용')}`);
     await ended(t, id, YES);
     const [f] = far.files;
     if (far.files.length !== 1 || f.text !== '소풍은 금요일이에요.' || !f.name.includes('안내문')) throw Error(`올라간 것이 달라요: ${JSON.stringify(far.files)}`);
-    await t.press(does('aux-close'));
   });
 }
 

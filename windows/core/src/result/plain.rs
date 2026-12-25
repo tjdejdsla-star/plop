@@ -183,6 +183,7 @@ rx!(HEADING, r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$");
 rx!(HEADING_BARE, r"^\s{0,3}#{1,6}\s*$");
 rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[[ xX]\]\s+)?(.*)$");
 rx!(QUOTE, r"^\s*(?:>\s?)+");
+rx!(TIP, r"^\s*(?:>\s?)+\[!\s*([^\]\s]+)\s*\]\s*(.*)$");
 rx!(TAG, r"(?i)</?(?:br|b|strong|i|em|u|code|span|div|p|sup|sub|small|mark)\b[^>]*>");
 rx!(BR, r"(?i)<br\s*/?>");
 rx!(ANGLE_URL, r"<(https?://[^>\s]+)>");
@@ -316,7 +317,10 @@ pub fn md_plain(text: &str, places: bool) -> String {
             Ok(Some(c)) => grp(&c, 1).to_string(),
             _ => line.to_string(),
         };
-        ln = sub(&QUOTE, &ln, |_| String::new());
+        ln = match TIP.captures(ln.clone().as_str()) {
+            Ok(Some(c)) => [grp(&c, 1), grp(&c, 2)].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(": "),
+            _ => sub(&QUOTE, &ln, |_| String::new()),
+        };
         if is_row(&ln) {
             ln = cells(&ln).into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" · ");
         }
@@ -386,6 +390,7 @@ mod tests {
     fn markdown_marks_go_away() {
         let t = "## 결과\n\n- **핵심**: `a.md` 를 봤어요\n  - 둘째\n| 이름 | 값 |\n|---|---|\n| 가 | 1 |\n```py\nx = 1\n```\n\n\n끝";
         assert_eq!(md_plain(t, false), "결과\n\n· 핵심: 글을 봤어요\n  · 둘째\n이름 · 값\n가 · 1\nx = 1\n\n끝");
+        assert_eq!(md_plain("> [!팁] 먼저 맡겨요\n> 나중에 찾아요", false), "팁: 먼저 맡겨요\n나중에 찾아요");
         assert_eq!(one_line("- 하나\n- 둘", false), "하나 둘");
         assert_eq!(inline("[보고서](https://a.com/x) 와 [글](drafts/a.md)", false), "보고서 와 글");
         assert_eq!(inline(r"`C:\내 문서\보고 서.md` 를 고침", false), "글을 고침");
