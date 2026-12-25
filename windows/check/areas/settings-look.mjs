@@ -83,14 +83,16 @@ async function english(t) {
 }
 
 async function report(t) {
-  const RULES = [['파일 이름 포함', 'mid', '파일 이름은 써도 되지만'], ['전체 정보', 'pro', '파일 이름, 위치, 명령을 그대로'], ['요약', 'easy', '읽는 사람은 처음 쓰는 사람']];
-  await t.check('설명 수준 셋: 고른 대로 저장되고, 다음 일의 AI 가 그 말투를 받음', async () => {
-    for (const [label, id, rule] of RULES) {
+  const PLACE = '작업실/여행/비용.csv';
+  t.acts([{ when: '정리해 줘', do: [{ end: `정리했어요.\n\n요약: 정리했어요.\n더 알아둘 것: 표는 ${PLACE} 에 있어요.\n파일: 없음` }] }]);
+  await t.check('설명 수준 셋: 고른 대로 저장되고, 전체 정보일 때만 더 알아둘 것에 파일 위치가 나옴', async () => {
+    for (const [label, id] of [['파일 이름 포함', 'mid'], ['전체 정보', 'pro'], ['요약', 'easy']]) {
       await show(t);
       await keeps(t, '설명 수준', label);
       await t.same(async () => (await t.get('/report/level')).report_level, id, '몸통의 값이 달라요');
       await t.give(`${label} 로 정리해 줘`);
-      if (!Object.values(t.told('work').at(-1)).join('\n').includes(rule)) throw Error(`AI 가 받은 말에 "${rule}" 이 없어요`);
+      const [note] = (await t.get('/state')).done[0].report.more;
+      if (note.includes(PLACE) !== (id === 'pro')) throw Error(`${label} 인데 이렇게 나와요: ${note}`);
     }
   });
 }

@@ -75,9 +75,12 @@ pub fn welcome(name: &str, s: String) -> String {
 }
 
 /// Mac 권한과 Google 계정을 다루던 장에서 권한 쪽을 가린다. 그 칸들을 고쳐 적는 코드가 있어 없애지는 않는다.
+/// Chrome 확장을 잇는 칸은 부르지 않는다: 윈도우에는 아직 그 확장을 둘 자리가 없다(core 의 chrome/folder.rs).
 fn google(s: String) -> String {
     const FROM: &str = "<h2 class=\"s3t\">Mac 접근 권한</h2>";
     const TO: &str = "<h2 class=\"s3th\"><span>Google 계정</span>";
+    const CHROME: &str = "import(root+'/chrome.js').then(m=>{if(!disposed)leaveChrome=m.mount(el('chrome'));}).catch(()=>{});";
+    let s = swap(s, CHROME, "");
     let s = swap(s, "<h1 class=\"s3h\">Mac 제어와 Google</h1>", "<h1 class=\"s3h\">Google 계정</h1>");
     let s = swap(s, FROM, &format!("<div hidden>\n{FROM}"));
     swap(s, TO, "</div>\n<h2 class=\"s3th\"><span>연결한 계정</span>")
