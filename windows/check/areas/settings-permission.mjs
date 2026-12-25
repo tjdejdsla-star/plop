@@ -22,10 +22,10 @@ const checked = (t, name) => t.same(() => t.page.locator(`${LEVELS}[aria-checked
 
 // ---------------------------------------------------------------- 창
 async function pane(t) {
-  await t.check('왼쪽 아래 설정: 누르면 설정이 권한부터 열림', async () => {
+  await t.check('왼쪽 아래 설정: 누르면 설정이 AI 부터 열림', async () => {
     await t.press('#rail ' + does('preferences'));
     await t.sees(PANE);
-    await t.sees('#wdS h1:text-is("권한")');
+    await t.sees('#wdS h1:text-is("AI")');
   });
   await t.check('설정의 왼쪽 줄 일곱: 누르면 그 장으로 바뀜', async () => {
     for (const [key, name] of Object.entries(PAGES)) {

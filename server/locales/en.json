@@ -4959,7 +4959,7 @@
   "절이다": "pickle",
   "절전 설정 바꾸기": "Change sleep settings",
   "접기": "Collapse",
-  "접어 두기": "Set aside",
+  "접어 두기": "Collapsed",
   "접어 둔 메모가 없어요": "No set-aside memos",
   "접어 뒀어요": "Set aside",
   "접음": "Set aside",
@@ -10660,6 +10660,22 @@
   "원본에만 넣을 것이 없어요. 카드를 다시 열어 주세요.": "There's nothing to put only into the original. Reopen the card.",
   "원본에 넣기 {1}개": "{1} to put into the original",
   "실행하기 {1}개": "{1} to run",
-  "정한 대로 하기 {1}개": "{1} as decided"
+  "정한 대로 하기 {1}개": "{1} as decided",
+  "켜면 터미널에서 연 AI 의 권한 요청에도 plop 에서 답해요": "When on, you can also answer permission requests from AIs running in Terminal in plop",
+  "Codex 의 /hooks 에서 한 번 확인해 주세요": "Confirm it once in /hooks in Codex",
+  "받는 방식": "Delivery",
+  "설명 수준": "Detail level",
+  "설명 수준을 저장하지 못했어요. 다시 골라 주세요": "Couldn’t save the detail level. Choose it again",
+  "쉬운 말로 결과를 요약해요": "Sums up results in plain words",
+  "알림 종류": "Notification types",
+  "외부 AI 작업": "Work from other AI apps",
+  "요약에 파일 이름을 포함해요": "Adds file names to the summary",
+  "작업 과정": "Work steps",
+  "펼쳐 두기": "Expanded",
+  "전체 정보": "Everything",
+  "터미널에서 묻는 것": "Requests from Terminal",
+  "파일 위치와 실행한 명령, 출처까지 포함해요": "Includes file locations, commands and sources",
+  "파일 이름 포함": "With file names",
+  "현재 위치와 폴더 목록 조회만 저절로 허용해요": "Automatically allows only the current location and folder listings"
  }
 }

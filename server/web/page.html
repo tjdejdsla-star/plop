@@ -2325,7 +2325,6 @@ html.wd-on .sb-menu button{height:32px}
 #wdS .s3out{width:14px;height:14px;fill:none;stroke:var(--s-mute);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 /* p22: 보낸 링크 펼침 */
 #wdS .s3c.dn{transform:rotate(90deg)}
-#wdS .s3sub .s3v{gap:6px}
 /* p23: 여러 Mac */
 #wdS .s3mcf{flex-wrap:wrap;gap:10px;padding-top:12px;padding-bottom:12px}
 #wdS .s3mcf textarea{flex:1 1 100%;min-height:52px;resize:none;border:1px solid var(--s3l);border-radius:10px;padding:8px 10px;background:transparent;color:var(--s-ink);font:400 13px/18px ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -2374,7 +2373,6 @@ html.wd-on #wdMac{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-s
 #wdsl small{font-size:12px;color:#8a8a8a}
 #wdsl em{font-style:normal;font-size:12px;color:#8a8a8a;flex:none}
 /* p30: 훅 줄은 한 칸 들임 */
-#wdS .s3r.s3sub .s3n{padding-left:16px}
 /* p31: + 줄, 꺼진 Mac 흐림, ? 키, 덧글 x 맞춤, 접기 아래 간격 */
 #wdS .s3plus .s3n b{display:inline-flex;align-items:center;gap:12px;font-weight:500}
 #wdS .s3pl{position:relative;width:11px;height:11px;flex:none}
@@ -3439,14 +3437,12 @@ li.gone{ opacity:.45; }
 .app.nar .settings-rail h2{position:relative;justify-content:center;min-height:44px;margin-bottom:14px;padding:0;font-size:17px}
 .app.nar .settings-rail h2 .s3back{position:absolute;left:-8px;top:0;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--glass);box-shadow:var(--rim);color:var(--ink)}
 .app.nar .settings-rail .s3nav{display:flex;flex-direction:column}
-.s3gl,.s3li .chv,.s3back .bk{display:none}
-.app.nar .s3gl{display:block;margin:18px 0 4px;font-size:13px;font-weight:550;color:var(--ink2)}
+.s3li .chv,.s3back .bk{display:none}
 .app.nar .s3back .bk{display:block}.app.nar .s3back .cx{display:none}
 .app.nar .settings-rail .s3li{min-height:52px;padding:0;border-radius:0;background:none;border-bottom:1px solid var(--hair);font-size:17px;font-weight:500;color:var(--ink);box-shadow:none}
 .app.nar .s3li .chv{display:block;margin-left:auto;width:15px;height:15px;rotate:-90deg;color:var(--ink3)}
-.app.nar .s3li[data-v=noti]{order:1}.app.nar .s3li[data-v=look]{order:2}.app.nar .s3gl.g2{order:3}.app.nar .s3li[data-v=eng]{order:4}
-.app.nar .s3li[data-v=use]{order:5}.app.nar .s3li[data-v=perm]{order:6}.app.nar .s3li[data-v=mac]{order:7}.app.nar .s3li[data-v=help]{order:8;margin-top:18px}
-.app.nar .s3li:is([data-v=look],[data-v=mac],[data-v=help]){border-bottom:0}
+.app.nar .s3li:is([data-v=noti],[data-v=mac]){margin-top:28px}
+.app.nar .s3li:is([data-v=perm],[data-v=look],[data-v=mac],[data-v=help]){border-bottom:0}
 /* 메모 점검 1217: 보관 머리줄·관심 없음으로 넘긴 것·글 고치기·걸어 둔 알림·오늘 일정 고치기 */
 .app.nar .memo .lpad{ padding-inline:20px; } .app.nar .memo .mfbar{ margin-inline:0; }
 .memo .mfbar{ display:flex; align-items:center; gap:12px; margin:12px 12px 8px; font-size:var(--t-sub); line-height:18px; color:var(--ink3); }
@@ -5680,7 +5676,7 @@ async function saveReport(v){
     if(revision===reportVersion) rpLevelSet(v);
   }catch(_){
     if(RP_LV!==v){
-      reportMessage='결과 보고 설정을 확인하지 못했어요.';
+      reportMessage='설명 수준을 저장하지 못했어요. 다시 골라 주세요';
       if(!document.querySelector("#wdS[data-g=look]:not([hidden])")) toast(reportMessage);
     }
   }finally{
@@ -9727,7 +9723,8 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
     const bx=h('div','s3x s3end'); bx.appendChild(s3go('권한 기록','',()=>{ logAll=true; logSeg='all'; pmFill(); try{ box.scrollIntoView({block:'start'}) }catch(_){} }));
     if(rem){ const n=(rem.textContent.match(/\d+\s*개/)||[''])[0]; bx.appendChild(s3go('허용한 항목',n,()=>{ remAll=true; remLoad(); pmFill() })); }
     if(cur==='manual'&&PM.items.some(i=>i.def&&i.mode!==i.def)) bx.appendChild(s3go('모두 plop 기본값으로','',()=>{ const m={}; PM.items.forEach(i=>{ if(i.def) m[i.id]=i.def }); pmSet({modes:m},P=>{ P.items.forEach(i=>{ if(m[i.id]) i.mode=m[i.id] }) }) }));
-    g.appendChild(bx); const mr=h('button','s3mo','AI 마다'); mr.type='button'; mr.appendChild(h('i','s3cv')); mr.setAttribute('aria-expanded',String(pwAdv)); mr.onclick=()=>{ pwAdv=!pwAdv; pmFill() }; g.appendChild(mr);
+    g.appendChild(bx); const hk=ntHookRows(noticePrefs.current||{}); if(hk.length) g.insertAdjacentHTML('beforeend',s3box('터미널에서 묻는 것',hk)+'<p class="s3nt">켜면 터미널에서 연 AI 의 권한 요청에도 plop 에서 답해요</p>');
+    const mr=h('button','s3mo','AI 마다'); mr.type='button'; mr.appendChild(h('i','s3cv')); mr.setAttribute('aria-expanded',String(pwAdv)); mr.onclick=()=>{ pwAdv=!pwAdv; pmFill() }; g.appendChild(mr);
     if(!pwAdv) return;
     if(!ENG){ ENG=[]; fetch(API+'/engines').then(r=>r.ok?r.json():null).then(r=>{ ENG=((r&&r.engines)||[]).map(e=>({id:e.name,label:String(e.label||ENGN[e.name]||e.name).replace(/\s*\([^)]*\)\s*$/,''),ok:!!e.ok})); if(ENG.length) pmFill() }).catch(()=>{}); }
     const E=PM.lvE||{}, ids=[...new Set([...(ENG||[]).filter(e=>e.ok).map(e=>e.id),...Object.keys(E)])]; if(!ids.length) return;
@@ -10763,10 +10760,10 @@ try{ if(typeof macEngFill==='function'){ const _mef=macEngFill; macEngFill=funct
   const t2=box.querySelector(':scope>.mc-t2'); if(t2){ const ts=t2.nextElementSibling&&t2.nextElementSibling.matches('.tog')?t2.nextElementSibling:null, d=ts&&ts.nextElementSibling&&ts.nextElementSibling.matches('.mc-d')?ts.nextElementSibling:null; const r=nv(koOf(t2),[ts,d]); t2.replaceWith(r); } }; } }catch(e){}
 /* 설정 항목과 본문은 주 탐색과 별도로 표시한다. */
 const SG3I={noti:'M18 9a6 6 0 1 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9|M10 20a2.5 2.5 0 0 0 4 0',perm:'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z',eng:'M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2z',use:'M4 17a8 8 0 1 1 16 0|M12 17l4-5|M7.5 9.5l1 1|M12 7.5v1.5|M16.5 9.5l-1 1',look:'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z|M12 2.5v2|M12 19.5v2|M2.5 12h2|M19.5 12h2|M5.3 5.3l1.4 1.4|M17.3 17.3l1.4 1.4|M5.3 18.7l1.4-1.4|M17.3 6.7l1.4-1.4',mac:'M3 5h18v11H3z|M9 20h6|M12 16v4',help:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z|M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.3|M12 16.8v.2'};
-const SG3=[['perm','권한'],['eng','AI'],['use','사용량'],['look','화면 및 소리'],['noti','알림'],['mac','Mac'],['help','도움말']];
+const SG3=[['eng','AI'],['use','사용량'],['perm','권한'],['noti','알림'],['look','화면 및 소리'],['mac','Mac'],['help','도움말']];
 const SET_GONE=/^(소리 들어 보기|진동)$/;
 let s3Obs=null, s3T=0, s3Px=[], s3More=false, s3Add=false, s3G='', pmSpot=null;
-const s3Cur=()=>{ let c=S.setSec; if(!c){ try{ c=localStorage.getItem('plopSetG') }catch(_){} } return SG3.some(g=>g[0]===c)?c:'perm'; };
+const s3Cur=()=>{ let c=S.setSec; if(!c){ try{ c=localStorage.getItem('plopSetG') }catch(_){} } return SG3.some(g=>g[0]===c)?c:'eng'; };
 const s3Name=t=>String(t||'').replace(/플롭에서/g,'plop 에서').replace(/플롭/g,'plop').replace(/\s*\([^)]*\)\s*$/,'').trim();
 const s3Tx=t=>String(t||'').replace(/열쇠/g,'키').replace(/([A-Za-z])(가|는|를|은|이|로|와|에) /g,'$1 $2 ').trim();
 function pmHome(){ const pm=doc.getElementById('pmBox'); if(pm&&pmSpot&&pm.parentNode!==pmSpot[0]){ try{ pmSpot[0].insertBefore(pm,pmSpot[1]&&pmSpot[1].parentNode===pmSpot[0]?pmSpot[1]:null) }catch(_){} } }
@@ -10855,7 +10852,7 @@ function s3Mac(){ const out=[]; const sub=doc.getElementById('macSub'), dot=doc.
   const sv=[...(doc.getElementById('svcBox')||{children:[]}).children].filter(e=>e.matches&&e.matches('.mc-row'));
   const more=[...adv];
   const svr=sv.filter(r=>{ const b=r.querySelector('.bd>b'); return !/^\s*(plop|플롭)\s*$/i.test(b?koOf(b):'') }).map(r=>{ const b=r.querySelector('.bd>b'); return s3r(esc(b?koOf(b):''),r.matches('a')?s3lnk(r):`<span class="s3q">Mac 에서만 열려요</span>`) });
-  const tail=[trRow(),arcRow(),...(HP.mine||[]).map(x=>hpA(x.label,API+x.path)),shRows()].filter(Boolean); const upr=upsRow(); if(upr) more.unshift(upr); if(true) out.push(`${s3moreB()}`+(s3More?s3box('',more)+s3box('내 서비스',svr)+s3box('터미널',aiHandRows())+bkBox()+s3box('',tail):''));   /* 더 보기 글 줄은 늘 끝, 처음 안내는 그 안 맨 아래 */
+  const tail=[...(HP.mine||[]).map(x=>hpA(x.label,API+x.path)),shRows()].filter(Boolean); const upr=upsRow(); if(upr) more.unshift(upr); out.push(s3box('보관',[arcRow(),trRow()].filter(Boolean))); out.push(`${s3moreB()}`+(s3More?s3box('',more)+s3box('내 서비스',svr)+s3box('터미널',aiHandRows())+bkBox()+s3box('',tail):''));   /* 더 보기 글 줄은 늘 끝, 처음 안내는 그 안 맨 아래 */
   return out.join(''); }
 let s3RedoAll=false, s3HX='';
 const s3Lim=()=>{ try{ const U=D.usage||{}, R=U.reach||{}, L=D.limit||{}; const ai=(String(L.key||'').match(/^cool:([a-z]+)/)||[])[1]||''; const t=String(L.text||''); if(!ai||!t) return null;

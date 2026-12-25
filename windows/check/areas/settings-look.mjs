@@ -1,4 +1,4 @@
-// 설정 › 화면 및 소리: 보기 방식, 화면 스타일, 언어, 결과 보고, 소리와 소리 종류.
+// 설정 › 화면 및 소리: 보기 방식, 화면 스타일, 언어, 설명 수준, 소리와 소리 종류.
 import { does } from '../hand.mjs';
 import { chosen, each, flips, open, pick, row, toggle } from '../settings.mjs';
 
@@ -83,11 +83,11 @@ async function english(t) {
 }
 
 async function report(t) {
-  const RULES = [['파일 이름까지', 'mid', '파일 이름은 써도 되지만'], ['모두', 'pro', '파일 이름, 위치, 명령을 그대로'], ['요약', 'easy', '읽는 사람은 처음 쓰는 사람']];
-  await t.check('결과 보고 셋: 고른 대로 저장되고, 다음 일의 AI 가 그 말투를 받음', async () => {
+  const RULES = [['파일 이름 포함', 'mid', '파일 이름은 써도 되지만'], ['전체 정보', 'pro', '파일 이름, 위치, 명령을 그대로'], ['요약', 'easy', '읽는 사람은 처음 쓰는 사람']];
+  await t.check('설명 수준 셋: 고른 대로 저장되고, 다음 일의 AI 가 그 말투를 받음', async () => {
     for (const [label, id, rule] of RULES) {
       await show(t);
-      await keeps(t, '결과 보고', label);
+      await keeps(t, '설명 수준', label);
       await t.same(async () => (await t.get('/report/level')).report_level, id, '몸통의 값이 달라요');
       await t.give(`${label} 로 정리해 줘`);
       if (!Object.values(t.told('work').at(-1)).join('\n').includes(rule)) throw Error(`AI 가 받은 말에 "${rule}" 이 없어요`);

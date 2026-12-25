@@ -13,7 +13,7 @@ export async function run(t) {
 }
 
 async function bin(t) {
-  await open(t, 'mac', true);
+  await open(t, 'mac');
   await t.press(s3('tropen'));
   await t.sees('#wdS .s3h:text-is("최근 삭제된 항목")');
 }

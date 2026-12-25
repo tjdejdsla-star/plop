@@ -164,7 +164,7 @@ async function archive(t) {
     const line = await t.give('보관할 일');
     await t.post(`/threads/${line.id}/archive`, { on: true });
     await t.reload();
-    await open(t, 'mac', true);
+    await open(t, 'mac');
     await t.press(s3('arcopen'));
     await t.press(s3('arcout', { v: line.id }));
     await said(t, /꺼냈어요/);
