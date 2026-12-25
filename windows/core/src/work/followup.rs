@@ -146,6 +146,10 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
 
 /// 끝났거나 멈춘 일이 하던 것을 단추 하나로 마저 한다. label 은 새 단계의 이름. 그사이 상태가 바뀌었으면 false.
 pub fn carry_on(app: &A, j: &Row, text: &str, label: &str) -> bool {
+    // 두 번 누른 것: 앞의 것이 아직 줄에 있으면 상태가 그대로라 같은 단계가 또 붙는다
+    if ["planning", "queued", "running"].contains(&j.s("status")) {
+        return false;
+    }
     lastask::heard(&app.store, j, text);
     let hit = app.store.requeue_followup(j, text, Some(label), json!({"error": null, "finished": null}));
     if hit {
