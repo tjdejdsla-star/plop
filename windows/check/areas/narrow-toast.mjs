@@ -7,7 +7,11 @@ export const size = SMALL;
 
 const BOX = '#ta', LINE = '#toast.on';
 // 다 된 답만 답으로 친다. 찾아 달라는 말에 찾지 않고 답하면 plop 이 그 답을 거두고 다시 시켜서, 먼저 보인 글에 넘어가면 다음 대본이 그 두 번째 부름에 쓰인다
-const said = (t, words) => t.until(async () => (await t.state()).talk.some(m => m.role !== 'me' && m.done && m.text?.includes(words)), `답이 오지 않아요: ${words}`, 30);
+// 답이 온 조금 뒤에 대화가 펼쳐지며 아래 줄을 덮으므로, 펼쳐진 것까지 보고 넘어간다
+const said = async (t, words) => {
+  await t.until(async () => (await t.state()).talk.some(m => m.role !== 'me' && m.done && m.text?.includes(words)), `답이 오지 않아요: ${words}`, 30);
+  await t.sees('#talk.on');
+};
 const ask = async (t, text) => {
   await goTab(t, 'plop');
   await t.write(BOX, text);
