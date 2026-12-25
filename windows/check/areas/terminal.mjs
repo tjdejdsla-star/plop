@@ -104,6 +104,7 @@ async function stopping(t) {
       if (WIN) await says(t, 'TTL=');
       await type(t, echo(name.length + '-아직'));   // 도는 동안에는 답이 없다
       await stop();
+      if (WIN) await t.until(async () => /PS [^>]*>\s*$/.test(await t.text(SHELL)), '멈춘 뒤 명령을 받을 줄이 나오지 않아요', 15);   // 멈추는 사이에 친 글자는 윈도우가 버린다
       await type(t, echo(name.length + '-멈춤-' + plus(4, 4)));
       await says(t, name.length + '-멈춤-8');
     });

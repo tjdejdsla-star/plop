@@ -81,6 +81,7 @@ function Click-Piece($h, $piece) {
 function Click-Item($h, $id) {
     $button = [Win]::GetDlgItem($h, $id)
     $null = Until { [Win]::IsWindowEnabled($button) } '단추가 흐린 채로 있어요' 40
+    Start-Sleep 1   # 창이 떠오르는 중에는 눌리지 않는다
     Click-Piece $h $button
 }
 function Click-Part($h, $part, [switch]$Right) {
