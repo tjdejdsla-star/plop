@@ -5,6 +5,9 @@
 .tc .rc-head p{flex:1;min-width:0;margin:0;color:var(--ink);font-size:15px;font-weight:640;line-height:24px}
 .tc .rc-more{flex:none;width:30px;min-height:30px;margin:-4px -8px -4px 0;padding:0;border-radius:50%;color:var(--tc-faint)}
 .tc .rc-sub{color:var(--tc-mute);font-size:13px;line-height:18px}
+.rc-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:12px 0 0}
+.rc-facts dt{max-width:8em;color:var(--tc-mute);font-size:13px;line-height:20px}
+.rc-facts dd{margin:0;color:var(--tc-text);font-size:14px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}
 
 /* 결과물: 그림, 소리와 영상, 글의 첫 줄, 파일 한 줄 */
 .rc-pics{display:grid;gap:8px;margin-top:12px}
@@ -22,7 +25,7 @@
 .tc .rc-text p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tc .rc-file{display:flex;justify-content:start;gap:12px;width:100%;min-height:40px;padding:0;border-radius:8px;color:var(--ink);font-size:14px;font-weight:400}
 .tc .rc-file:hover{background:none}
-:is(.rc-head,.rc-sub,.rc-pics,.rc-text)+.rc-file{margin-top:8px}
+:is(.rc-head,.rc-facts,.rc-sub,.rc-pics,.rc-text)+.rc-file{margin-top:8px}
 .rc-file+.rc-foot{margin-top:4px}
 .rc-file span{flex:1;min-width:0;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap}
 .rc-file svg{color:var(--tc-mute)}
@@ -115,6 +118,8 @@
 @media(max-width:640px),(pointer:coarse){
  .tc.rc{border-radius:24px}
  .tc .rc-head p{font-size:16px}
+ .rc-facts dt{line-height:22px}
+ .rc-facts dd{font-size:15px;line-height:22px}
  .rc-work .rc-steps b{font-size:15px}
  .tc .rc-more{width:44px;min-height:44px;margin:-11px -14px -11px 0}
  .tc .rc-file{min-height:44px;font-size:15px}

@@ -55,9 +55,14 @@ const resultCard=(()=>{
       return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(m.name)} 내려받기">${row}${ic('up','rc-down')}</a>`:b('file:'+i,row+ic('fwd'),'rc-file');
     };
     return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
-      ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
+      ${facts(it)}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
       ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
       ${lines(it,b,off)}${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}${nexts(it,b,off)}</section>`;
+  }
+  /* 카드만 읽어도 결과를 알 수 있게: 이름과 내용의 표. 끝내지 못한 것은 늘 맨 아랫줄에 */
+  function facts(it){
+    const rows=[...list(it.points),...it.missed?[{name:'남은 것',text:it.missed}]:[]];
+    return rows.length?`<dl class="rc-facts">${rows.map(p=>`<dt>${esc(p.name)}</dt><dd>${esc(p.text)}</dd>`).join('')}</dl>`:'';
   }
   /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 둘째가 왼쪽, 나머지는 작은 글. 위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
   function nexts(it,b,off){
