@@ -2,7 +2,7 @@
 //! 아이폰과 Mac 앱은 SVG 를 그림으로 열지 못하고, 브라우저는 AIFF 와 CAF 를 틀지 못한다. 바꿀 도구가 없는 곳에서는 파일 그대로 준다.
 use super::files::Found;
 use super::plain::{grp, rx, sub};
-use super::{hwp, thumbs};
+use super::{hwp, light, thumbs};
 use crate::conf;
 use crate::http::Rq;
 use crate::os::media;
@@ -33,26 +33,27 @@ pub fn tag(mut item: Value) -> Value {
     hwp::tag(item)
 }
 
-/// 화면에 내줄 꼴. raw=1 이나 download=1 이면 원본 그대로, 소리는 play=1 일 때만 바꾼다.
+/// 화면에 내줄 꼴. raw=1 이나 download=1 이면 원본 그대로, 소리는 play=1 일 때만, 영상은 집 밖에서 볼 때만 바꾼다.
 pub fn of(rq: &Rq, f: Found) -> Found {
     let kind = ext(&f.path);
     let easy = match f.kind {
         "image" if kind == "svg" && !rq.q_on("raw") && !rq.q_on("download") => picture(&f.path).map(|path| Found { path, kind: "image", ctype: "image/png" }),
         "audio" if RARE.contains(&kind.as_str()) && rq.q_on("play") => sound(&f.path),
+        "video" if media::HERE => light::of(rq, &f),
         _ => None,
     };
     easy.unwrap_or(f)
 }
 
 /// 바꾼 것을 두는 자리. 파일을 고치면 이름이 달라져 새로 만든다.
-fn kept(from: &Path, end: &str) -> Option<PathBuf> {
+pub(super) fn kept(from: &Path, end: &str) -> Option<PathBuf> {
     let m = from.metadata().ok()?;
     let key = sha256_hex(format!("{}|{:?}|{}", from.display(), m.modified().ok()?, m.len()).as_bytes());
     Some(conf::data().join(thumbs::KEPT).join(format!("{}.{end}", &key[..20])))
 }
 
 /// 없으면 만든다. 만들다 만 것이 남지 않게 다 만든 다음에 제 이름을 준다.
-fn make(at: PathBuf, how: impl FnOnce(&Path) -> bool) -> Option<PathBuf> {
+pub(super) fn make(at: PathBuf, how: impl FnOnce(&Path) -> bool) -> Option<PathBuf> {
     if at.is_file() {
         return Some(at);
     }

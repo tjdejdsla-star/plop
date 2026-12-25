@@ -19,6 +19,7 @@ pub mod dress;
 pub mod files;
 pub mod gate;
 pub mod hwp;
+pub mod light;
 pub mod lines;
 pub mod next;
 pub mod page;
@@ -196,6 +197,8 @@ fn finished(app: &A, j: &Row, f: &Finish) {
     checks::finished(app, j, f);
     rewrite::finished(app, j, f);
     changes::finished(app, j);
+    let shown = j.json("report")["show_files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str().map(String::from)).collect::<Vec<_>>();
+    f.path.iter().chain(&shown).filter_map(|p| files::look(p)).for_each(|f| light::ahead(&f));
 }
 
 #[cfg(test)]

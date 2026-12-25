@@ -47,6 +47,16 @@ pub fn wav(from: &Path, to: &Path) -> bool {
     sound(["-f", "WAVE", "-d", "LEI16"], from, to)
 }
 
+/// 영상을 작게 담은 MP4 로. goal 바이트 안에 들 때까지 크기를 한 단계씩 줄인다.
+pub fn light(from: &Path, to: &Path, goal: u64) -> bool {
+    ["Preset1280x720", "Preset960x540", "PresetMediumQuality"].iter().any(|size| {
+        let how = ["--replace", "--preset", size, "--source"].map(OsStr::new);
+        run("/usr/bin/avconvert", &[&how[..], &[from.as_ref(), "--output".as_ref(), to.as_ref()]].concat(), 600);
+        !made(to) || to.metadata().is_ok_and(|m| m.len() <= goal)
+    });
+    made(to)
+}
+
 /// 훑어보기(Quick Look)가 그린 첫 모습을 PNG 로.
 pub fn drawn(from: &Path, to: &Path, side: u32) -> bool {
     let (dir, side) = (to.with_extension("ql"), side.to_string());
