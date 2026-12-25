@@ -75,10 +75,13 @@ pub fn for_talk(items: &mut [Value]) {
     }
 }
 
+/// 그림 파일과 고친 때마다, 재어 둔 너비 나누기 높이.
+type Ratios = HashMap<(PathBuf, SystemTime), Option<f64>>;
+
 /// 너비 나누기 높이를 적어 둔다. 나란히 놓을 때 칸을 맞추는 데 쓴다. 모르면 그대로.
 pub fn measure(item: &mut Value, path: &Path) {
     /// 화면이 물을 때마다 그림을 다시 열지 않게
-    static SEEN: LazyLock<Mutex<HashMap<(PathBuf, SystemTime), Option<f64>>>> = LazyLock::new(Default::default);
+    static SEEN: LazyLock<Mutex<Ratios>> = LazyLock::new(Default::default);
     if item["kind"] != "image" {
         return;
     }

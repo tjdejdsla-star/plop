@@ -52,7 +52,7 @@ pub fn bring(app: &A, chat: &Chat, title: &str) -> Brought {
     if let Some(f) = folder {
         s.set(&format!("folder:job:{job}"), json!({"path": f["path"], "stamp": f["stamp"], "refs": []}));
     }
-    let project = Some(Path::new(&chat.folder)).filter(|_| !chat.folder.is_empty()).and_then(|dir| rules::owner(s, dir));
+    let project = (!chat.folder.is_empty()).then(|| Path::new(&chat.folder)).and_then(|dir| rules::owner(s, dir));
     let thread = threads::open(s, project.as_deref(), title);
     threads::attach(s, "job", job, thread);
     let how = if resume {

@@ -98,7 +98,7 @@ pub(super) fn follow(app: &A, job: &Row, line: &str, from: &From) -> Option<Valu
     let same = said.is_empty() || line.split_whitespace().eq(said.split_whitespace());
     let words = if same { line.to_string() } else { format!("{line}\n(원문: {said})") };
     let id = job.i("id");
-    let lead = choice::lead(s, &from.here, id);
+    let lead = choice::lead(s, from.here, id);
     if !work::follow(app, job, &format!("{words}{files}"), &work::Once { lead: &lead, ..from.once() }) {
         return None;
     }

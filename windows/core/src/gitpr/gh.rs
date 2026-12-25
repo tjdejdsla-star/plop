@@ -302,4 +302,14 @@ mod tests {
         assert!(!said(1, "You are not logged into any GitHub hosts. To log in, run: gh auth login"));
         assert!(!said(0, "✓ Logged in to github.com account lee (keyring)"));
     }
+
+    #[test]
+    fn the_code_is_found_in_what_gh_says() {
+        let (tell, code) = mpsc::channel();
+        read_code(
+            Some("\n! First copy your one-time code: 1A2B-3C4D\nOpen this URL to continue in your web browser: https://github.com/login/device\n".as_bytes()),
+            &tell,
+        );
+        assert_eq!(code.try_iter().collect::<Vec<_>>(), ["1A2B-3C4D"]);
+    }
 }
