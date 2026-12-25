@@ -159,4 +159,9 @@ async function undo(t, line, shop) {
     await t.until(() => existsSync(join(shop, '지울 글.txt')) && readFileSync(join(shop, '안내.md'), 'utf8').includes('9시'), '원본이 돌아오지 않아요', 20);
     if (!readFileSync(join(shop, '로고.png')).equals(SHOP['로고.png'])) throw Error('그림이 돌아오지 않았어요');
   });
+  await t.check('다시 합치기: 되돌린 것을 누르면 고친 것이 원본 폴더에 다시 들어감', async () => {
+    await t.press(RESULT + '[data-rc^="act:"]:has-text("다시 합치기")');
+    await t.until(() => !existsSync(join(shop, '지울 글.txt')) && readFileSync(join(shop, '안내.md'), 'utf8').includes('8시'), '다시 들어가지 않아요', 20);
+    await t.sees(RESULT + '[data-rc^="act:"]:has-text("되돌리기")');
+  });
 }

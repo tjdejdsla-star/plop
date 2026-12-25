@@ -58,7 +58,7 @@ async function pictures(t, web) {
     if (!asked?.endsWith('q=레서판다')) throw Error('검색에 다른 낱말이 나갔어요: ' + asked);
   });
   await t.check('답의 사진: 내려받으면 그 사진이고, 출처를 누르면 그 사진이 있던 곳이 브라우저에 열림', () => around(t, SAY));
-  await t.check('사진을 누르면 크게 보이고, 확대, 축소, 화면 맞춤이 눈에 보이게 됨', async () => {
+  await t.check('사진을 누르면 크게 보이고, 확대, 축소, 화면 맞춤, 저장, 닫기가 됨', async () => {
     const tool = name => t.press(`#pane .vw button:text-is("${name}")`), wide = async () => (await t.find('#pane .vw img').first().boundingBox()).width;
     await t.press(SAY + ' img');
     await t.until(() => t.page.locator('.vw img').evaluateAll(l => l.some(i => i.naturalWidth > 0)), '크게 보이지 않아요', 10);
@@ -70,7 +70,10 @@ async function pictures(t, web) {
     await t.until(async () => await wide() < big * 0.8, '작아지지 않아요');
     await tool('화면 맞춤');
     await t.until(async () => Math.abs(await wide() - first) < 1, '처음 크기로 돌아오지 않아요');
-    await t.keys('Escape');
+    const got = await t.download(() => tool('저장'));
+    if (!statSync(got).size) throw Error('저장한 것이 비어 있어요');
+    await tool('닫기');
+    await t.gone('.vw img');
     await t.press('#home-drop');
     await t.gone(SAY);
   });

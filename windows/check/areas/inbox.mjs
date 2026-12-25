@@ -53,11 +53,15 @@ async function wanted(t) {
     await t.until(async () => (await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기' && s.thread === id), '그 스레드의 예약이 생기지 않아요');
     await nothingLeft(t);
   });
-  await t.check('AI 가 결과 끝에 청한 로그인: 어디로 가는지 보이고, 나중에를 누르면 열지 않고 걷힘', async () => {
+  await t.check('AI 가 결과 끝에 청한 로그인: 어디로 가는지와 그 결과가 보이고 결과의 링크가 브라우저에 열림. 나중에를 누르면 열지 않고 걷힘', async () => {
     t.acts([{ when: '깃허브 올리기', plan: { title: '깃허브 올리기' }, do: [{ end: '요약: 로그인만 남았어요.\n파일: 없음\n로그인: https://github.com/login | GitHub' }] }]);
     await t.give('깃허브 올리기 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=/github\\.com/');
     await t.sees(`${HOME} ${answer('로그인 열기')}`);
+    await t.press(`${HOME} ${card('job')}`);
+    await t.sees(/로그인만 남았어요/);
+    await t.outside(() => t.press('[data-rc^="next:"]:has-text("링크 열기")'), /^https:\/\/github\.com\/login$/);
+    await home(t);
     await t.press(`${HOME} ${answer('나중에')}`);
     await nothingLeft(t);
   });

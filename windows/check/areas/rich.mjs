@@ -97,12 +97,13 @@ async function shapes(t) {
 async function play(t, where) {
   await t.press(where + ' .rt-vd');
   await t.sees(`${VIEW} iframe[src*="youtube-nocookie.com/embed/${TUBE}"]`);
+  await t.outside(() => t.press(VIEW + ' button:text-is("유튜브에서 열기")'), new RegExp(TUBE));
   await t.keys('Escape');
   await t.gone(VIEW + ' iframe');
 }
 
 async function film(t) {
-  await t.check('유튜브 주소는 첫 장면과 제목으로 보이고, 누르면 그 자리에서 틂', async () => {
+  await t.check('유튜브 주소는 첫 장면과 제목으로 보이고, 누르면 그 자리에서 틀고 유튜브에서도 열림', async () => {
     await talk(t, '산책 영상 하나 골라 줘', `이 영상이 좋아요.\n\n[느린 산책](https://youtu.be/${TUBE})`, '.rt-vd >> text=느린 산책');
     await loaded(t, SAY + ' .rt-vd', 1);
     await play(t, SAY);
