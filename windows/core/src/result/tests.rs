@@ -105,3 +105,13 @@ fn reports_match_the_mac_app() {
         }
     }
 }
+
+#[test]
+fn another_program_tells_what_it_finished() {
+    let p = crate::testing::Plop::new();
+    assert_eq!(p.call("POST", "/internal/done", json!({"title": " "})), Err(400));
+    let d = json!({"title": "월요일 점검", "cat": "작업실", "path": "reports/점검.html", "summary": "고칠 것 둘"});
+    p.call("POST", "/internal/done", d).unwrap();
+    let done = &p.call("GET", "/state", Value::Null).unwrap()["done"][0];
+    assert_eq!((&done["title"], &done["summary"]), (&json!("월요일 점검"), &json!("고칠 것 둘")));
+}

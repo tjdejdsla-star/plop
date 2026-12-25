@@ -248,8 +248,8 @@ impl Store {
     }
 
     /// 일이 아닌 끝난 것(예약이 바로 한 것 등)을 결과에 올린다.
-    pub fn add_done(&self, title: &str, cat: &str, f: &Finish, topic: Option<&str>) {
-        self.insert_done(title, cat, f, None, topic, now());
+    pub fn add_done(&self, title: &str, cat: &str, f: &Finish) {
+        self.insert_done(title, cat, f, None, None, now());
         self.changed();
         self.tell_done(title, cat, f, None);
     }
