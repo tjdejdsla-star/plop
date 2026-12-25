@@ -105,12 +105,13 @@ async function rules(t) {
     const enter = async () => { await t.press(`#tree ${does('project', { p: ROOM })}`, { button: 'right' }); await t.press(t.page.getByRole('menuitem', { name: '프로젝트 규칙' })); await t.sees('#rule-setup'); };
     await enter();
     await t.write('#rule-setup', 'npm ci');
+    await t.write('#rule-shared', 'node_modules');
     await t.write('#rule-prefix', 'plop/');
     await t.press(does('rule-pr'));
     await t.press(LAYER + does('rules-save'));
     await t.gone('#rule-setup');
     const { rules: now } = await t.get(`/project/${encodeURIComponent(ROOM)}/rules`);
-    if (now.setup[0] !== 'npm ci' || now.branch_prefix !== 'plop/' || now.pr !== 'never') throw Error('저장한 것이 달라요: ' + JSON.stringify(now));
+    if (now.setup[0] !== 'npm ci' || now.shared[0] !== 'node_modules' || now.branch_prefix !== 'plop/' || now.pr !== 'never') throw Error('저장한 것이 달라요: ' + JSON.stringify(now));
     await enter();
     await t.same(() => t.page.inputValue('#rule-prefix'), 'plop/', '저장한 것이 보이지 않아요');
     await t.keys('Escape');

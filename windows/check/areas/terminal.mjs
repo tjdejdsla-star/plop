@@ -72,6 +72,7 @@ async function first(t, line) {
     await t.press(TABS + 'button >> text=작업 출력');
     await t.sees(WORK + ' code >> text=node --version');
   });
+  t.leave('작업 출력의 글이 있는 칸', '누르는 단추가 아니라 글쇠로 훑어 내리게 초점이 가는 칸이에요', /^output › 작업 출력$/);
   await t.check('새 터미널: 맡긴 폴더에서 열리고, 친 명령의 답이 나옴', async () => {
     await fresh(t);
     await type(t, echo('자리=' + (WIN ? '$(Split-Path -Leaf $PWD)' : '$(basename "$PWD")')));

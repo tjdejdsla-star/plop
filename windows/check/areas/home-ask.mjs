@@ -66,8 +66,16 @@ async function choose(t) {
     await atHome(t);
     await t.press(`${CARD} ${card('later')}`);
     await t.gone(CARD + ':not(.tc-held)');
-    await t.press('#side-body button:has-text("바꾸기")');
-    await t.press(t.page.getByText('미루지 않기', { exact: true }));
+    const other = async to => { await t.press('#side-body button:has-text("바꾸기")'); await t.press(t.page.getByText(to, { exact: true })); };
+    await other('다음 주 월요일');
+    await t.sees('#side-body >> text=/월요일|다음 주/');
+    if (new Date().getHours() < 18) {   // 저녁이 지나면 나오지 않는다
+      await other('오늘 저녁');
+      await t.sees('#side-body >> text=/오늘 .*다시/');
+    }
+    await other('내일 아침');
+    await t.sees('#side-body >> text=/내일 .*다시/');
+    await other('미루지 않기');
     await t.sees(CARD + ':not(.tc-held)');
     await t.press(`${CARD} ${answer('파랑')}`);
     await t.phase(line.id, 'new');
