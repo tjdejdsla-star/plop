@@ -127,8 +127,11 @@ Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새�
     $had = @([Win]::Tops('Chrome_WidgetWin_1'))
     [Win]::Write('안녕')
     Click-Part (Window) (First-Box) -Right
-    $menu = Until { [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) } | Select-Object -First 1 } '메뉴가 나오지 않아요' 5
-    $names = Words $menu
+    # 창이 먼저 뜨고 그 안의 줄은 조금 뒤에 채워진다
+    $names = Until {
+        $new = [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) }
+        $new | ForEach-Object { Words $_ } | Where-Object { $_ } | Select-Object -First 1
+    } '메뉴가 나오지 않아요' 5
     Press-Keys 0x1B
     Write-Host "     메뉴: $names"
     Must ($names -match 'Paste|붙여넣기' -and $names -notmatch 'Reload|Print|Inspect|Save as|Back|새로 고침|인쇄|검사') "메뉴의 줄: $names"
