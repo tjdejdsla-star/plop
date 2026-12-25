@@ -94,13 +94,13 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Windows
 
-> [Windows용 plop 1.20.0](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.20.0) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
+> [Windows용 plop 1.21.0](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
 
-1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.20.0) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
+1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
 2. 아직 서명이 없어 파란 창이 떠요. **추가 정보** 를 누른 다음 **실행** 을 눌러요.
 
-판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.20.0` 의
-[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.20.0/windows) 에 있어요.
+판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.21.0` 의
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.21.0/windows) 에 있어요.
 
 ## 소스에서 바로 켜기
 
