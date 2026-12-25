@@ -186,7 +186,7 @@ function renderControls(){
  if(d.engine&&mine.length&&!ai){pickAI();return}   // 고른 AI 의 연결이 끊겼다
  const who=ai?.label||AIN[aiK(d.engine)]||d.engine,hard=hardName(d.effort);
  setHtml('#engine',btn('engine','맡길 AI · '+[d.engine?who:'알아서',d.modelName,hard].filter(Boolean).join(' · '),
-  (d.engine?agent(d.engine,true):'<i class="ring"></i>')+`<span class="truncate">${esc(d.modelName||who||'알아서')}</span>`+(hard?`<small${d.effort==='finish'?' class="top"':''}>${esc(hard)}</small>`:''),'tool named'));
+  (d.engine?agent(d.engine,true):'<i class="ring"></i>')+`<span class="truncate">${esc(d.modelName||who||'')}</span>`+(hard?`<small${d.effort==='finish'?' class="top"':''}>${esc(hard)}</small>`:''),'tool named'));
  const loc=d.folder;
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
  setHtml('#request-mode',X.index.permission?btn('request-mode','권한 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
