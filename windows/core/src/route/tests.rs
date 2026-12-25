@@ -138,6 +138,17 @@ fn picks_the_same_ai_as_the_mac_app() {
     compare(include_str!("gold.json"));
 }
 
+#[test]
+fn a_page_that_must_be_pressed_goes_to_an_ai_with_hands() {
+    let first = |uses: &str, ais: Value| {
+        let p = picks(&json!({"text": "장바구니에 담아 줘", "need": "files", "size": "light", "level": "easy", "uses": uses, "ais": ais})).remove(0);
+        (p.engine, p.why)
+    };
+    let (engine, why) = first("hands", json!(["gemini", "claude"]));
+    assert_eq!(engine, "claude", "{why}");
+    assert_eq!(first("hands", json!(["gemini"])).0, "gemini", "누를 줄 아는 AI 가 없으면 있는 AI 가 할 수 있는 데까지 한다");
+}
+
 /// 더 큰 표가 있으면 그것도 견준다: PLOP_GOLD=파일 cargo test
 #[test]
 fn picks_the_same_ai_in_a_larger_table() {

@@ -29,12 +29,14 @@ pub struct Ai {
 }
 
 /// 카드. None 은 모름.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub web: Option<bool>,
     pub tools: Option<bool>,
     pub see: Option<bool>,
     pub hear: Option<bool>,
+    /// 로그인된 웹이나 앱 화면을 직접 누를 수 있나
+    pub hands: Option<bool>,
     /// 한 번에 읽는 양(천 토큰)
     pub context: Option<i64>,
     /// 어려운 일을 어디까지 해내나(1~5)
@@ -158,7 +160,7 @@ impl Ai {
     pub fn card(&self, model: &str) -> Card {
         let model = if model.is_empty() { st(&self.conf["model"]) } else { model };
         let own = &self.conf["model_profiles"][model];
-        let mut v = json!({"web": null, "tools": true, "see": null, "hear": false, "context": null, "level": 3});
+        let mut v = json!({"web": null, "tools": true, "see": null, "hear": false, "hands": null, "context": null, "level": 3});
         let row = self.model_row(model);
         for part in [&self.row()["card"], &row["card"], &self.conf["card"], own] {
             for (k, x) in part.as_object().into_iter().flatten() {
@@ -181,6 +183,7 @@ impl Ai {
             tools: v["tools"].as_bool(),
             see: v["see"].as_bool(),
             hear: v["hear"].as_bool(),
+            hands: v["hands"].as_bool(),
             context: v["context"].as_i64(),
             level: v["level"].as_i64().unwrap_or(3).clamp(1, 5),
         }
@@ -409,7 +412,7 @@ pub fn public(ai: &Ai, model: &str) -> Value {
     let mut goods: Vec<(String, f64)> = ai.goods(model).into_iter().filter(|x| x.1 >= 0.5).collect();
     goods.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| TRAITS.iter().position(|t| *t == a.0).cmp(&TRAITS.iter().position(|t| *t == b.0))));
     json!({
-        "card": {"web": c.web, "tools": c.tools, "see": c.see, "hear": c.hear, "context": c.context, "level": c.level,
+        "card": {"web": c.web, "tools": c.tools, "see": c.see, "hear": c.hear, "hands": c.hands, "context": c.context, "level": c.level,
                  "local": ai.auth == Auth::Local, "cost": cost},
         "good": goods.iter().take(4).map(|g| super::words::trait_name(&g.0)).collect::<Vec<_>>(),
     })

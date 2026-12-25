@@ -17,6 +17,7 @@ either one.
 | `core/build/` | What is different on Windows when the shared pages are packed: "Mac" becomes "PC", and what only a Mac has is left out |
 | `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
 | `hwp/` | A small program of its own that draws Hangul documents (hwp, hwpx) with [rhwp](https://crates.io/crates/rhwp) |
+| `listen/` | A small Swift program that writes down what is said in a recording (macOS 26 or later). Windows has none. |
 | `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
 | `check/` | Presses every button and uses every function the way a person would, and keeps a record of what worked |
 | `규칙.md` | The rules every change here follows. Read it before you change anything. |
@@ -114,6 +115,15 @@ PLOP_HWP=$PWD/target/release/plop-hwp cargo run --manifest-path ../Cargo.toml -p
 `core/src/result/hwp.rs` starts it for one document at a time and gives it ninety seconds. Documents come from strangers;
 if one makes it crash or hang, plop goes on and offers the download. The installer puts it next to `plop.exe`. Without it
 everything else works, and no preview is offered.
+
+## Recordings
+
+```sh
+swiftc -O listen/main.swift -o target/release/plop-listen   # a Mac with macOS 26 or later
+```
+
+`core/src/listen.rs` runs it when it sits next to `plop-core` (or where `PLOP_LISTEN` points) and gives the words to the
+AI. The sound stays on the Mac. Without it a recording is handed over as it is.
 
 ## Test
 

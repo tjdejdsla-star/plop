@@ -61,6 +61,7 @@ fn fills() -> Vec<(&'static str, String)> {
         ("{work_dir}", work.clone()),
         ("{help}", guide().join(GUIDE).to_string_lossy().into_owned()),
         ("python3 {here}/seek.py", format!("{} seek", crate::seek::program())),
+        ("python3 {here}/listen.py", format!("{} listen", crate::seek::program())),
         ("{here}", crate::toolkit::root().to_string_lossy().into_owned()),
     ]
 }

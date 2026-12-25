@@ -21,6 +21,7 @@ rx! {
     SHARED = r"(?i)Take a look!?|Check (?:this|it) out!?|Look at this!?|이\s*(?:GIF|핀|아이디어)(?:를|을)?\s*(?:확인해\s*)?보세요\.*|[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]";
     // 담으라는 말에 딸려 오는 낱말. 이 밖의 낱말이 있으면("바탕화면에 저장해 줘") 다른 일이다
     ALONG = r"(?i)나중에|이따|참고하게|참고할|보게|볼게|볼|쓰게|링크|주소|영상|동영상|글|기사|자료|사이트|페이지|이거|이것|이건|요거";
+    KEEP = r"메모|저장|보관|적어\s*(둬|두|놔|놓)|담아\s*(둬|두|놔|놓)|기억해|나중에\s*(볼|보게|읽)";
     ASKING = r"줄\s*수\s*(?:있어|있니|있나|있을까)(?:요)?|고\s*싶(?:어|은데|네|다)(?:요)?";
     FILL = r"(?i)^(?:(?:plop|플롭)(?:아|야|이|은|에서)?|야|좀|지금|바로|당장|얼른|빨리|다시|한번|한|번|이제|그냥|은|는|이|가|을|를|도|의|에|에서|에다|로|으로|랑|이랑|와|과|하고|(?:해|하|돼|되)?(?:줘|줘라|주세요|줄래|주라|줄게|봐|봐줘|자|기|지|라|나|면\s*돼)?(?:요)?)$";
 }
@@ -53,6 +54,11 @@ pub fn asks_to_keep(text: &str, only: bool) -> bool {
     !only || left.split(|c: char| c.is_whitespace() || ".,!?~？！".contains(c)).filter(|w| !w.is_empty()).all(|w| has(&FILL, w))
 }
 
+/// 일을 시키면서 그 주소를 담아 두라고도 했나. 주소 속 글자는 말이 아니다.
+pub fn wants_keep(text: &str) -> bool {
+    has(&KEEP, &link::rest(text))
+}
+
 /// "메모: …" 라고 또렷이 짚은 글.
 pub fn marked(text: &str) -> Option<String> {
     let c = ADD.captures(text).ok()??;
@@ -69,6 +75,12 @@ pub fn noted(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_given_as_work_is_kept_only_when_told_so() {
+        assert!(wants_keep("요약하고 메모해 둬 https://a.com") && wants_keep("정리해 줘. 나중에 볼 거야 https://a.com"));
+        assert!(!wants_keep("이 설문 대신 채워 줘 https://forms.gle/abc") && !wants_keep("열어 줘 https://a.com/메모"));
+    }
 
     #[test]
     fn only_a_bare_link_is_kept_in_silence() {

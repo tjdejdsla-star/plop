@@ -6,7 +6,7 @@ use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::place::{Ground, Spot, Style};
-use super::{again, caged, kept, look, memory, outbox, overview, plain, review, strong, Call, Verdict};
+use super::{again, caged, chrome, kept, look, memory, outbox, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::conf;
 use crate::store::{NewAsk, Row};
@@ -216,6 +216,12 @@ fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> bool {
 }
 
 impl Case<'_> {
+    /// Super 일이 사용자의 Chrome 에서 되돌리기 어려운 것을 누르려 하나.
+    fn at_the_door(&self) -> Option<chrome::No> {
+        let job = self.call.job.filter(|_| self.policy.level == Level::Super && self.how != Mode::Block)?;
+        self.app.of::<chrome::Gate>().stop(job, self.call.tool, self.call.input, self.call.id)
+    }
+
     /// 안전선에 걸리면 AI 에게 줄 말.
     fn stop(&self) -> Option<String> {
         let reads = self.call.tool != "Bash" && super::classify::READS.contains(&self.call.tool);
@@ -224,6 +230,9 @@ impl Case<'_> {
 
     fn settle(mut self) -> Decision {
         let level = self.policy.level;
+        if let Some(no) = self.at_the_door() {
+            return self.record("denied", no.note, Some(no.say));
+        }
         if self.how == Mode::Allow {
             if let Some(m) = self.stop() {
                 return self.record("denied", STOPPED, Some(m));

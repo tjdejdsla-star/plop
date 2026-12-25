@@ -23,6 +23,8 @@ td! {
     TODO_ADD_BARE = r"\s*(을|를|도|은|는)?\s*{TD}\s*(좀\s*)?{PUT}[가-힣]{0,4}(\s*(좀|줘|주세요|줄래|주라|둬|둬요|놔|놔줘|부탁해|부탁해요|부탁|해|해줘|해요|해주세요|하기|요))*[\s.!~]*$";
     TITLE_TAIL = r"\s*(을|를|도)?\s+{TD}\s*(에|에다|에다가|로|으로)?(\s*(좀\s*)?{PUT}[가-힣]{0,4}(\s*(좀|줘|주세요|줄래|주라|둬|놔|부탁해|부탁|해|해줘|해요|해주세요|요))*)?[\s.!~]*$";
     TITLE_HEAD = r"(?i)^\s*(\[\s*{TD}\s*\]|{TD}\s*[:：\-]|todo\s*[:：\-])\s*";
+    // "독서 모임 일정 넣어 줘" → "독서 모임"
+    TITLE_BOOK = r"\s*(일정|캘린더|달력|스케줄)\s*(에다가?|에|을|를|으로|로)?\s*(좀\s*)?(넣어|추가해|등록해|잡아|적어|올려)\s*(줘|주세요|줄래|주라|둬|놔)?[\s.!~]*$";
 }
 
 rx! {
@@ -146,7 +148,7 @@ pub fn feedback_text(text: &str) -> &str {
 pub fn clean_title(title: &str) -> String {
     let mut s = one_line(strip_tag(title).0);
     for _ in 0..2 {
-        let mut a = sub(&TITLE_HEAD, &s, "").trim().to_string();
+        let mut a = Some(sub(&TITLE_BOOK, &sub(&TITLE_HEAD, &s, ""), "").trim().to_string()).filter(|a| !a.is_empty()).unwrap_or_else(|| s.clone());
         if let Some((at, _)) = span(&TITLE_TAIL, &a).filter(|(at, _)| *at > 0) {
             let b = a[..at].trim_matches([' ', ',', '·', ':', '：', '-']).to_string();
             if b.chars().count() >= 2 && !has(&JOSA_END, &b) {
@@ -200,6 +202,8 @@ mod tests {
         assert_eq!(mine_title("할 일에 우유 사기 추가해 줘"), "우유 사기");
         assert_eq!(mine_title("내일 책 반납해야 해"), "내일 책 반납하기");
         assert_eq!(clean_title("회의 준비 할 일 등록해 줘"), "회의 준비");
+        assert_eq!((clean_title("독서 모임 일정 넣어줘"), clean_title("일정 정리하기")), ("독서 모임".into(), "일정 정리하기".into()));
+        assert_eq!(clean_title("일정 넣어 줘"), "일정 넣어 줘", "다 떼면 비므로 그대로 둔다");
     }
 
     #[test]

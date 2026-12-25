@@ -6,6 +6,7 @@ pub mod again;
 mod aim;
 pub mod caged;
 mod card;
+pub mod chrome;
 mod classify;
 mod code;
 mod command;
@@ -119,6 +120,8 @@ pub struct Call<'a> {
     /// 도구 이름(Claude 의 이름으로 맞춘다: Bash, PowerShell, Cmd, Write, Edit, WebFetch, mcp__…)
     pub tool: &'a str,
     pub input: &'a Value,
+    /// AI 가 그 부르기에 붙인 이름표. 훅과 허락 도구가 같은 것을 두 번 물을 때 알아본다. 모르면 빈 글
+    pub id: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq)]

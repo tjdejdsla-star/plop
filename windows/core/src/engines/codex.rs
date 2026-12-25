@@ -289,7 +289,7 @@ fn steer(asked: &Value, why: &str) -> Value {
 /// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None. 거절이면 까닭을 why 에 담는다.
 fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut String) -> Option<Value> {
     let mut ask = |tool: &str, input: Value| {
-        let call = Call { job: req.job, tool, input: &input };
+        let call = Call { job: req.job, tool, input: &input, id: "" };
         let said = match req.tools {
             Tools::All => permissions::ask(app, &call),
             Tools::Read if permissions::only_reads(app, &call) => Ok(()),

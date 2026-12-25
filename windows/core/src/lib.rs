@@ -41,6 +41,7 @@ pub mod i18n;
 pub mod keybox;
 pub mod limitwatch;
 pub mod link;
+pub mod listen;
 pub mod logs;
 #[cfg(target_os = "macos")]
 pub mod macask;

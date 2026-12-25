@@ -188,11 +188,11 @@ fn card_into(mine: &mut Map<String, Value>, changes: &Map<String, Value>) -> Res
                 mine.insert("good".into(), v.clone());
                 continue;
             }
-            "web" | "tools" | "see" | "hear" => v.is_boolean(),
+            "web" | "tools" | "see" | "hear" | "hands" => v.is_boolean(),
             "level" => v.as_i64().is_some_and(|n| (1..=5).contains(&n)),
             "context" => v.as_f64().is_some_and(|n| n > 0.0 && n <= 100_000.0),
             "note" => v.is_string(),
-            _ => return bad(400, "카드에 적을 수 있는 것은 web, tools, see, hear, context, level, note, good 이에요."),
+            _ => return bad(400, "카드에 적을 수 있는 것은 web, tools, see, hear, hands, context, level, note, good 이에요."),
         };
         if v.is_null() {
             card.shift_remove(k);

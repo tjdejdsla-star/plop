@@ -117,7 +117,7 @@ impl<'a> Toolbox<'a> {
     }
 
     fn may(&self, tool: &str, input: Value) -> Result<(), String> {
-        permissions::ask(self.app, &Call { job: self.req.job, tool, input: &input })
+        permissions::ask(self.app, &Call { job: self.req.job, tool, input: &input, id: "" })
     }
 
     fn may_read(&self, path: &Path) -> Result<(), String> {

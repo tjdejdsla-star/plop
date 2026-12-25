@@ -215,15 +215,17 @@ impl Claude {
             }
             (Tools::All, _) => {
                 add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", "project,local"]);
-                add(&["--settings", &denied().to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
+                let mut own = denied();
+                if req.hand == Some(Hand::Chrome) {
+                    own["hooks"] = door(app, req.job.unwrap_or(0))?; // 문을 단 뒤에만 붙인다
+                    add(&["--chrome"]);
+                }
+                add(&["--settings", &own.to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
                 if let Some(jid) = req.job {
                     let cfg = papers.put(&format!("mcp-{jid}.json"), &gate(app, req, jid)?.to_string())?;
                     add(&["--mcp-config", &cfg, "--permission-prompt-tool", &format!("mcp__{GATE}__approve")]);
                 }
                 req.gear.packs.iter().for_each(|d| add(&["--plugin-dir", &d.to_string_lossy()]));
-                if req.hand == Some(Hand::Chrome) {
-                    add(&["--chrome"]);
-                }
                 if req.light || !needs_connectors(req) {
                     add(&["--strict-mcp-config"]);
                 }
@@ -300,6 +302,14 @@ impl Claude {
         };
         Some(then(&way, &req))
     }
+}
+
+/// 사용자의 Chrome 앞의 문. 그 도구는 허락 도구를 거치지 않고 스스로 정하는 때가 있어, 늘 먼저 불리는 훅에 건다.
+fn door(app: &A, jid: i64) -> Result<Value, String> {
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let me = me.to_string_lossy().replace('\'', "'\\''");
+    let run = format!("PLOP_JOB_ID={jid} PLOP_URL='{}' '{me}' gate {}", app.url(), crate::gate::HOOK);
+    Ok(json!({"PreToolUse": [{"matcher": "mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": run, "timeout": 86400}]}]}))
 }
 
 /// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
@@ -420,6 +430,8 @@ mod tests {
         let (with, without) = (job(Some(Hand::Chrome)), job(None));
         let has = |l: &[String], x: &str| l.iter().any(|a| a == x);
         assert!(has(&with, "--chrome") && !has(&without, "--chrome"));
+        let door = |l: &[String]| l.iter().any(|a| a.contains("PreToolUse") && a.contains("mcp__claude-in-chrome__.*") && a.contains("gate --hook"));
+        assert!(door(&with) && !door(&without), "사용자의 Chrome 은 문을 단 뒤에만 붙인다");
     }
 
     #[test]

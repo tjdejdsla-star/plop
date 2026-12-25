@@ -251,7 +251,7 @@ fn first(v: &Value, keys: &[&str]) -> Option<String> {
 fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
     let path = first(raw, &PATHS).or_else(|| call["locations"][0]["path"].as_str().map(String::from));
-    let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input });
+    let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input, id: "" });
     let command = first(raw, &COMMANDS);
     if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
         return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());

@@ -293,7 +293,7 @@ fn tool_ask(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let Some(tool) = d["tool_name"].as_str().filter(|t| !t.is_empty()) else { return bad(400, "tool_name 이 필요해요.") };
     let input = if d["tool_input"].is_object() { d["tool_input"].clone() } else { json!({}) };
-    let call = Call { job: d["job_id"].as_i64(), tool, input: &input };
+    let call = Call { job: d["job_id"].as_i64(), tool, input: &input, id: d["call"].as_str().unwrap_or("") };
     let got = match &d["outside"] {
         o if o.is_object() => elsewhere(app, &call, o),
         _ => Some(judge::decide(app, &call, d["cwd"].as_str())),

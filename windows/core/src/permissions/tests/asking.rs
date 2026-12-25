@@ -23,7 +23,7 @@ fn bench(conf: Value) -> Bench {
 
 impl Bench {
     fn by(&self, job: i64, tool: &str, input: Value) -> Verdict {
-        decide_on(&self.app, &Call { job: Some(job), tool, input: &input }, None, self.conf.clone(), windows()).verdict
+        decide_on(&self.app, &Call { job: Some(job), tool, input: &input, id: "" }, None, self.conf.clone(), windows()).verdict
     }
     fn run(&self, cmd: &str) -> Verdict {
         self.by(self.job, "PowerShell", json!({"command": cmd}))
@@ -75,6 +75,22 @@ fn a_remembered_command_is_not_asked_again() {
     // 같은 이름표에 다른 것을 붙이면 새 것만큼 다시 묻는다
     b.card("npm run build; node other.js");
     b.card("npm install left-pad");
+}
+
+/// 로그인된 Chrome 을 누르는 것은 Super 에서도 문(chrome)을 지난다.
+#[test]
+fn a_press_that_buys_is_left_to_the_person() {
+    let b = bench(json!({"perm_level": "super"}));
+    let (gate, tool) = (b.app.of::<super::super::chrome::Gate>(), |n: &str| format!("mcp__claude-in-chrome__{n}"));
+    let tabs = "Tab Context:\n- Executed on tabId: 7\n- Available tabs:\n  • tabId 7: \"가게\" (\"https://shop.example.test/cart\")";
+    gate.called(b.job, "f1", &tool("find"), &json!({"tabId": 7, "query": "단추"}));
+    gate.result(b.job, "f1", &format!("ref_1 button \"결제하기\"\nref_2 button \"장바구니에 담기\"\n\n{tabs}"), false);
+    let press = |n: i64| b.by(b.job, &tool("computer"), json!({"action": "left_click", "tabId": 7, "ref": format!("ref_{n}")}));
+    let v = press(1);
+    assert!(denied(&v).contains("내가 할 일"), "{v:?}");
+    let a = b.app.store.one("SELECT * FROM asks ORDER BY id DESC", []).unwrap();
+    assert_eq!(a.s("status"), "denied");
+    assert_eq!(press(2), Verdict::Allow);
 }
 
 #[test]
@@ -238,7 +254,7 @@ fn a_pass_is_used_once() {
 fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     let b = bench(json!({"perm_level": "auto", "perm_engines": {"codex": "basic"}}));
     let ask = |engine: &str, tool: &str, input: Value| {
-        let call = Call { job: None, tool, input: &input };
+        let call = Call { job: None, tool, input: &input, id: "" };
         judge::elsewhere(&b.app, &call, "Claude 세션 · 가게".into(), engine, "C:/work/shop", b.conf.clone(), windows()).map(|d| d.verdict)
     };
     let run = |engine: &str, cmd: &str| ask(engine, "PowerShell", json!({"command": cmd}));

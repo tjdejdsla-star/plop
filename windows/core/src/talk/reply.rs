@@ -354,9 +354,9 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
     if let Some(wish) = marks::shows(whole).iter().find_map(|l| draw::read(l)) {
         ans = draw::run(app, t, &wish, ans, &mut extra);
     }
-    // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
-    if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
-        if ans.is_empty() {
+    // 일로 넘긴 말의 링크는 그 일의 재료다. 담아 두라고도 했을 때만 메모에 남긴다
+    if let Some(card) = (!handing || memo::wants_keep(said)).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
+        if ans.is_empty() && !handing {
             ans = memo::noted(st(&card["title"])); // 담아 두기만 한 답
         }
         extra.insert("link_memo".into(), card);
@@ -405,7 +405,10 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     let thrown = drop::look(&t.text);
     let guide = match &thrown {
         Some(d) => Some(d.guide(|url| ahead(app, seat, url))),
-        None => Some(reading::beside(&Web::default(), t.text.split(ATT_MARK).next().unwrap_or(""))).filter(|b| !b.is_empty()),
+        None => {
+            let (web, said) = (Web::default(), t.text.split(ATT_MARK).next().unwrap_or(""));
+            Some(reading::beside(&web, said) + &film::asked(&web, said)).filter(|b| !b.is_empty())
+        }
     };
     let link = seat.link.as_deref();
     let means = t.means.as_ref().map(|m| MEANS.replace("{}", m));

@@ -7,7 +7,7 @@ use super::{early, folders, handoff, quick, shots, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
 use crate::hands::{self, Hand};
-use crate::permissions::caged;
+use crate::permissions::{caged, chrome};
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
@@ -15,7 +15,7 @@ use crate::{conf, extend, route, ship, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 /// 넘길 AI 가 있는 AI 는 도구도 안 쓰며 이만큼(초) 조용하면 끊고 넘긴다
@@ -218,7 +218,8 @@ impl Call<'_> {
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
-        let mut ear = Ear { app, j, c, live: &live, acted: false, gemini: 0, said: String::new(), circle: self.full.then(Circle::default), hit: None };
+        let mut ear =
+            Ear { app, j, c, live: &live, gate: app.of(), acted: false, gemini: 0, said: String::new(), circle: self.full.then(Circle::default), hit: None };
         output::begin(app, jid, &c.pick.label);
         let inside = self.only.as_ref().map(|_| caged::enter(app, jid));
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &live.stop);
@@ -297,6 +298,8 @@ struct Ear<'a> {
     j: &'a Row,
     c: &'a Choice,
     live: &'a Live,
+    /// 사용자의 Chrome 에서 본 것을 기억하는 문
+    gate: Arc<chrome::Gate>,
     /// 완주할 때만 본다
     circle: Option<Circle>,
     /// 되풀이하던 명령
@@ -331,10 +334,12 @@ impl Ear<'_> {
             Event::Gap => self.said.clear(),
             Event::Tool { id, name, input } => {
                 self.gemini += name.to_lowercase().contains("gemini") as i64;
+                self.gate.called(jid, &id, &name, &input);
                 s.tool_start(ToolStart { job: Some(jid), engine: &self.c.pick.engine, model: &self.c.pick.model, tool: &name, call_id: &id }, &input);
                 self.live.tool(id);
             }
             Event::ToolEnd { id, ok, text } => {
+                self.gate.result(jid, &id, &text, !ok);
                 s.tool_end(Some(jid), &id, ok, &text);
                 self.live.tool_end(&id);
             }

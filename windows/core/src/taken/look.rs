@@ -1,6 +1,7 @@
 //! 모르는 파일 하나를 살핀다. 깨진 파일이 와도 무엇인지까지는 알리고 원본의 자리를 준다.
 use super::ole::{Ole, MAGIC};
 use super::{base, clean, decode, docs, front, is_utf8, mail, old, pack, picture, program, side, size, PICS};
+use crate::listen;
 use crate::os::media;
 use crate::util::ext;
 use std::fs;
@@ -65,8 +66,15 @@ impl Asked<'_> {
 
     fn heard(&self) -> Option<Seen> {
         let to = PathBuf::from(format!("{}.m4a", self.path.display()));
-        let more = format!("\n  받아쓴 글: 없음 (들을 수 있으면 직접 듣는다. 원본: {})", self.path.display());
-        (self.is(&SOUNDS, "audio/") && media::m4a(self.path, &to)).then_some(Seen { kind: "음성", path: to, more })
+        if !self.is(&SOUNDS, "audio/") || !media::m4a(self.path, &to) {
+            return None;
+        }
+        let at = self.path.display();
+        let more = match listen::text(&to) {
+            Some(said) => format!("\n  받아쓴 글: {said} (원본: {at})"),
+            None => format!("\n  받아쓴 글: 없음 (들을 수 있으면 직접 듣는다. 원본: {at})"),
+        };
+        Some(Seen { kind: "음성", path: to, more })
     }
 
     fn paper(&self) -> Seen {

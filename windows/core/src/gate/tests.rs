@@ -34,6 +34,10 @@ fn server(answers: Vec<(u16, Value)>) -> (Plop, Arc<Mutex<Vec<String>>>) {
     (p, seen)
 }
 
+fn approve(p: &Plop, tool: &str) -> Result<(), String> {
+    p.approve(&Act { tool, input: &json!({}), id: "", cwd: None })
+}
+
 fn call(p: &Plop, name: &str, args: Value) -> Value {
     let m = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
     let r = p.reply(&m).unwrap();
@@ -78,10 +82,10 @@ fn it_refuses_when_plop_is_away_or_answers_nonsense() {
 #[test]
 fn its_own_tools_are_not_asked_but_a_lookalike_is() {
     let p = Plop { away: Duration::ZERO, ..Plop::new("http://127.0.0.1:1", None) };
-    assert!(p.approve("mcp__plopgate__ask_choice", &json!({})).is_ok());
-    assert!(p.approve("mcp__plop__capture", &json!({})).is_ok());
-    assert!(p.approve("mcp__plopgate2__x", &json!({})).is_err());
-    assert!(p.approve("mcp__plop-evil__x", &json!({})).is_err());
+    assert!(approve(&p, "mcp__plopgate__ask_choice").is_ok());
+    assert!(approve(&p, "mcp__plop__capture").is_ok());
+    assert!(approve(&p, "mcp__plopgate2__x").is_err());
+    assert!(approve(&p, "mcp__plop-evil__x").is_err());
 }
 
 #[test]
@@ -100,4 +104,27 @@ fn a_choice_that_plop_refuses_says_why() {
     let (p, _) = server(vec![(400, json!({"error": "보기(options)는 서로 다른 것으로 2개 이상이어야 해요."})), (200, json!({"id": 9, "status": "pending"}))]);
     assert_eq!(call(&p, "ask_choice", json!({"q": "?"}))["error"], "보기(options)는 서로 다른 것으로 2개 이상이어야 해요.");
     assert!(call(&p, "ask_choice", json!({"q": "?"}))["say"].as_str().unwrap().contains("choice_answer(id=9)"));
+}
+
+#[test]
+fn the_hook_is_silent_when_allowed_and_writes_a_refusal() {
+    let asked = json!({"hook_event_name": "PreToolUse", "tool_name": "mcp__claude-in-chrome__computer", "tool_input": {"action": "left_click"},
+        "tool_use_id": "toolu_1", "cwd": "/work"});
+    let (p, seen) = server(vec![(200, json!({"id": 1, "status": "allowed"}))]);
+    assert_eq!(p.hook(&asked), None);
+    let seen = seen.lock().unwrap();
+    assert!(seen[0].contains("\"call\":\"toolu_1\"") && seen[0].contains("\"cwd\":\"/work\""));
+    let (p, _) = server(vec![(200, json!({"id": 1, "status": "denied", "message": "누르지 않는다"}))]);
+    let no = p.hook(&asked).unwrap();
+    assert_eq!(
+        (&no["hookSpecificOutput"]["permissionDecision"], &no["hookSpecificOutput"]["permissionDecisionReason"]),
+        (&json!("deny"), &json!("누르지 않는다"))
+    );
+}
+
+#[test]
+fn a_hook_that_cannot_ask_refuses() {
+    let (p, _) = server(vec![]);
+    let deny = |m: Value| p.hook(&m).is_some_and(|n| n["hookSpecificOutput"]["permissionDecision"] == "deny");
+    assert!(deny(Value::Null) && deny(json!({"tool_name": "x"})) && deny(json!({"tool_name": "x", "tool_input": {}})));
 }

@@ -364,9 +364,9 @@ fn words(it: &Value) -> &str {
     Some(st(&it["raw"]).trim()).filter(|r| !r.is_empty()).unwrap_or(st(&it["title"]).trim())
 }
 
-/// 꼭 필요한 것(web·see·hear·long)에 손맛(feel)·위험(risk) 표시를 덧붙인다.
+/// 꼭 필요한 것(web·see·hear·long·hands)에 손맛(feel)·위험(risk) 표시를 덧붙인다.
 fn uses(it: &Value) -> Option<String> {
-    let asked = it["uses"].as_array().into_iter().flatten().map(st).filter(|u| ["web", "see", "hear", "long"].contains(u));
+    let asked = it["uses"].as_array().into_iter().flatten().map(st).filter(|u| ["web", "see", "hear", "long", "hands"].contains(u));
     let more = [("feel", it["feel"] == true), ("risk", it["risk"] == true || it["risk"] == "high")];
     let all: Vec<&str> = asked.chain(more.iter().filter(|(_, on)| *on).map(|(k, _)| *k)).collect();
     (!all.is_empty()).then(|| all.join(","))

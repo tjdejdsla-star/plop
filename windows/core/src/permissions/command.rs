@@ -56,7 +56,10 @@ pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
     let ro = !res.fed && !res.progs.is_empty() && !res.shifty && res.writes.iter().all(|w| super::place::sink(&w.path)) && res.progs.iter().all(progs::reads);
     let line = Line { text, touch: touches(d.g, &res, d.cwd), ro, res: &res };
     let inner = script::inside(d, &res, text);
-    let found = grave(d, &line, &inner).or_else(|| inward(&line)).or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line));
+    // 가까이 볼 때는 까는 것과 속을 모르는 것을 묻지 않는다. 그 명령이 함께 내보내는 것이 그 뒤에 숨지 않게 한다
+    let sends = || outward(d, &line).filter(|f| near && f.kind == Kind::Send);
+    let inner = grave(d, &line, &inner).or_else(|| inward(&line).map(|f| sends().unwrap_or(f)));
+    let found = inner.or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line));
     veiled(Some(&res), found)
 }
 

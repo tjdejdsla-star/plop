@@ -225,7 +225,7 @@ pub fn unclear(res: &Scan) -> bool {
             files.iter().any(|f| RUNS.is_match(f))
                 || app.is_some_and(|a| TERMINALS.has(&a.to_lowercase()) || a.eq_ignore_ascii_case("script editor")) && !files.is_empty()
         }
-        n if has(SHELLS, n) || has(CODERS, n) || has(HOSTS, n) => p.args.iter().any(|a| fresh(a)),
+        n if has(SHELLS, n) || has(CODERS, n) || has(HOSTS, n) => p.args.iter().any(|a| !a.contains("://") && fresh(a)),
         _ => p.head.contains('/') && fresh(&p.head),
     })
 }

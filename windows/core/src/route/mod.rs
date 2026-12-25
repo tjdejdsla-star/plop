@@ -46,7 +46,7 @@ pub struct Want {
     pub skip: Vec<String>,
     /// 계획이 적은 난이도(jobs.lvl): easy, normal, hard
     pub level: String,
-    /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,feel,risk"
+    /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,hands,feel,risk"
     pub uses: String,
     /// 기다리는 사람이 있는 가벼운 부탁
     pub quick: bool,
@@ -316,10 +316,10 @@ impl Chooser<'_> {
         list.iter().filter(fits).cloned().collect()
     }
 
-    /// 귀로 듣는 AI 가 하나도 없으면 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다.
+    /// 귀로 듣는 AI 가 하나도 없으면 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다. 화면을 누르는 것도 같다.
     fn heard(&self, list: &[(Ai, String)]) -> Need {
-        let hears = |(a, m): &(Ai, String)| a.card(m).hear == Some(true);
-        Need { hear: self.need.hear && list.iter().any(hears), ..self.need.clone() }
+        let some = |can: fn(&cards::Card) -> Option<bool>| list.iter().any(|(a, m)| can(&a.card(m)) == Some(true));
+        Need { hear: self.need.hear && some(|c| c.hear), hands: self.need.hands && some(|c| c.hands), ..self.need.clone() }
     }
 
     pub fn run(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {

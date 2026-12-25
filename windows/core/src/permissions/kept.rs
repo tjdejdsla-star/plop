@@ -136,7 +136,7 @@ mod tests {
             // 임시 폴더 안이라도 집이면 지킬 것이다
             g.home = g.make(work.to_string_lossy().into());
             g.env.clear();
-            decide_on(&p.app, &Call { job: Some(id), tool, input: &input }, work.to_str(), conf.clone(), g)
+            decide_on(&p.app, &Call { job: Some(id), tool, input: &input, id: "" }, work.to_str(), conf.clone(), g)
         };
         // Auto 였으면 금지라 막혔을 것
         let edit = json!({"file_path": work.join("note/a.md")});

@@ -75,7 +75,7 @@ fn what_can_be_undone_is_allowed_or_not() {
 fn a_yes_just_given_can_be_made_only_for_this_time() {
     let p = Plop::new();
     let (j, _) = job(&p, "running");
-    let call = Call { job: Some(j), tool: "Bash", input: &json!({"command": "echo hi > ~/notes/a.txt"}) };
+    let call = Call { job: Some(j), tool: "Bash", input: &json!({"command": "echo hi > ~/notes/a.txt"}), id: "" };
     let ask = || match judge(&p.app, &call) {
         Verdict::Ask(id) => id,
         v => panic!("물어야 한다: {v:?}"),
@@ -274,7 +274,7 @@ fn what_was_skipped_can_be_done_again() {
     let s = p.store();
     let (j, t) = job(&p, "running");
     let input = json!({"command": "gh pr create --title 새판"});
-    let call = Call { job: Some(j), tool: "Bash", input: &input };
+    let call = Call { job: Some(j), tool: "Bash", input: &input, id: "" };
     let Verdict::Ask(id) = judge(&p.app, &call) else { panic!("물어야 한다") };
     s.x("UPDATE asks SET expires=? WHERE id=?", (now() - 1.0, id));
     s.expire_asks();
