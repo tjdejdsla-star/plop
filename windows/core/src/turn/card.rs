@@ -117,6 +117,10 @@ pub fn of(s: &Store, a: &Row) -> Value {
     });
     if ship {
         out["sub"] = json!(format!("{} {}", c.text, c.line).trim()); // 목록의 한 줄에는 무엇을 올리는지까지
+        let seen = s.job(a.i("job_id")).map(|j| crate::result::show::screens(s, &j)).unwrap_or_default();
+        if !seen.is_empty() {
+            out["show"] = json!(seen); // 고친 화면을 보고 정하게
+        }
     }
     if c.grave {
         out["grave"] = json!(true);

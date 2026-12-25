@@ -1,9 +1,9 @@
 //! plop 이 한 일, 나눈 대화, 진행 기록과 메모에서 찾기(server/find.py plop, history_search.py).
 use super::day_text;
 use super::query::Ask;
+use crate::result::files;
 use crate::store::{Row, Store};
 use crate::threads::page::select;
-use crate::threads::show::result_file;
 use crate::threads::{job_topic, who};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -53,7 +53,7 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
         who::fill(&mut d, &who::meta(r));
         if r.b("path") {
             d["path"] = json!(r.s("path"));
-            if result_file(r.s("path")).is_some() {
+            if files::seen(r.s("path")).is_some() {
                 d["url"] = json!(format!("/jobs/{}/file", r.i("id")));
             }
         }
@@ -69,7 +69,7 @@ pub fn owner(s: &Store, file: &Path) -> Option<String> {
     let name = file.file_name()?.to_string_lossy();
     s.q("SELECT id,path,topic,cat FROM jobs WHERE path LIKE ? ORDER BY id DESC LIMIT 5", [format!("%{name}")])
         .iter()
-        .find(|j| result_file(j.s("path")).is_some_and(|f| f.path == file))
+        .find(|j| files::seen(j.s("path")).is_some_and(|f| f.path == file))
         .and_then(|j| project(s, j))
 }
 

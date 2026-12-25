@@ -83,7 +83,7 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
     let path = found.or_else(kept);
     let report = report_of(&r, text, level);
-    let kind = path.as_deref().and_then(files::look).map(|f| f.kind);
+    let kind = path.as_deref().and_then(files::seen).map(|f| f.kind);
     let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
     Digest {
         fin: Finish { summary: Some(head(&r.head, 300)), path, text: Some(tail(text, 20000)) },
@@ -200,7 +200,7 @@ fn finished(app: &A, j: &Row, f: &Finish) {
     rewrite::finished(app, j, f);
     changes::finished(app, j);
     let shown = j.json("report")["show_files"].as_array().into_iter().flatten().filter_map(|f| f["path"].as_str().map(String::from)).collect::<Vec<_>>();
-    f.path.iter().chain(&shown).filter_map(|p| files::look(p)).for_each(|f| light::ahead(&f));
+    f.path.iter().chain(&shown).filter_map(|p| files::seen(p)).for_each(|f| light::ahead(&f));
 }
 
 #[cfg(test)]

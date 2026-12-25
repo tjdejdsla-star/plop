@@ -1,9 +1,9 @@
 //! 결과 카드의 머리글·파일·과정(server/cardrole.py): 무엇을 하기로 했고, 단계마다 무엇을 했고, 얼마나 썼는지.
 use super::rounds::{family_runs, spent_sec};
-use super::show::{self, base_name, file_word};
+use super::show::{base_name, file_word};
 use super::text::{duration, overlap, rx};
 use crate::models;
-use crate::result::{plain::md_plain, story};
+use crate::result::{self, plain::md_plain, story};
 use crate::store::{Row, Store};
 use crate::util::*;
 use crate::work::trial::LEFT;
@@ -147,7 +147,7 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
         return out;
     }
     let mut it = json!({"name": name, "kind": file_word(name)});
-    if show::result_file(path).is_some() {
+    if result::files::seen(path).is_some() {
         it["url"] = json!(format!("/jobs/{job}/file"));
     }
     out.insert(0, it);
@@ -156,7 +156,7 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
 
 /// 결과가 글 파일이면 맨 앞 세 줄. 굵은 글씨와 표의 기호는 걷는다.
 pub fn preview(path: &str) -> Vec<String> {
-    let Some(f) = show::result_file(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
+    let Some(f) = result::files::seen(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
     let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     md_plain(&head(&text, 4000), true).lines().map(|l| whole(l, PREVIEW_MAX)).filter(|l| !l.is_empty()).take(3).collect()
 }
