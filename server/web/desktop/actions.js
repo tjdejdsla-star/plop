@@ -180,6 +180,9 @@ function setupEvents(){
   const b=e.target.closest('button[data-do]');if(e.target===q('#layer')){dismiss();return}
   if(!b||b.disabled||b.dataset.doing)return;
   e.stopPropagation();b.dataset.doing='true';
+ let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
+ addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
+ addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
   try{await action(b,e)}catch(err){message(failure(err,'하지 못했어요. 다시 눌러 주세요'));if(!err.status)console.warn('plop',err)}
   finally{delete b.dataset.doing}
  });
@@ -295,3 +298,4 @@ studioKeys=function(e){
  }
  return true
 }
+  else if(sayOut()){hit();sayAtHome('')}

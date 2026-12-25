@@ -5,12 +5,13 @@ export const title = '홈';
 const LINE = '제주 2박 3일 가족 여행 일정 짜 줘';
 const HELLO = '반가워요. 오늘은 무엇을 도와드릴까요?';
 const AGAIN = '네, 다시 말해도 잘 들려요.';
+const MORE = '그럼요, 하나 더 말해 주세요.';
 const SPOT = '.plop-spot', SAY = '#home-say';
 
 export async function run(t) {
   await t.start({ tour: true });
   t.acts([
-    { when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN },
+    { when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN }, { when: /하나 더/, talk: MORE },
     { when: /강릉/, plan: { title: '강릉 숙소 고르기' }, do: [{ say: '숙소를 찾고 있어요.' }, { wait: 8 }, { end: '바다가 보이는 두 곳을 골랐어요.\n\n요약: 숙소 두 곳을 골랐어요.\n파일: 없음' }] },
   ]);
   await tour(t);
@@ -155,6 +156,20 @@ async function drop(t) {
     if (!(await t.count(SAY))) await t.press('#home-drop');
     await t.same(() => t.text(SAY), AGAIN, '온 답이 나오지 않아요');
     await t.press('#home-drop');
+    await t.gone(SAY);
+  });
+  await t.check('답이 나와 있을 때 다른 곳을 누르거나 Esc: 말풍선이 물방울로 들어감. 말풍선 안을 누르면 그대로 있음', async () => {
+    await talk('하나 더', MORE);
+    await t.sees(SAY, 40);
+    await t.press(SAY);
+    await nap(600);
+    if (!(await t.count(SAY))) throw Error('말풍선 안을 눌렀는데 들어갔어요');
+    await t.press('#home-main', { position: { x: 20, y: 20 } });
+    await t.gone(SAY);
+    await talk('하나 더 말할게', MORE);
+    await t.sees(SAY, 40);
+    await t.keys('Escape');   // 처음은 쓰는 칸에서 나온다
+    await t.keys('Escape');
     await t.gone(SAY);
   });
   await t.check('물방울을 끌었다 놓기: 누른 것으로 치지 않음', async () => {
