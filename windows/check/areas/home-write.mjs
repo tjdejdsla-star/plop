@@ -33,6 +33,27 @@ async function sent(t, how) {
   return t.told('work').at(-1).text;
 }
 
+/// 조합이 끊겼는지 본다. plop 의 코드가 끊었으면 잘못이고, 윈도우가 끊었으면(앞 창이 바뀔 때) 그 줄이 비어 있다.
+async function broken(t) {
+  const by = await t.page.locator(ENTRY).evaluate(e => e.broken);
+  if (by.some(Boolean)) throw Error('쓰는 도중에 plop 이 조합을 끊었어요: ' + by.join(' / '));
+  return by.length > 0;
+}
+/// 글자를 조합하기 시작한다. 윈도우가 끊으면 지우고 다시 쓴다.
+async function composing(t, keyboard, text) {
+  for (let i = 0; i < 3; i++) {
+    await clear(t);
+    await t.page.locator(ENTRY).evaluate(e => {
+      if (!e.broken) e.addEventListener('compositionend', () => e.broken.push(new Error().stack.split('\n').slice(2).join(' ')));
+      e.broken = [];
+    });
+    await keyboard.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await nap(300);
+    if (!await broken(t)) return;
+  }
+  throw Error('조합이 세 번 이어 끊겼어요');
+}
+
 async function typing(t) {
   await t.check('빈 칸: 보내기 단추가 꺼져 있고, Enter 를 쳐도 아무것도 보내지 않음', async () => {
     await t.press(ENTRY);
@@ -60,11 +81,12 @@ async function typing(t) {
   await t.check('한글을 조합하는 중의 Enter 는 보내지 않고, 다 쓴 뒤의 Enter 는 보냄', async () => {
     const keyboard = await t.page.context().newCDPSession(t.page);
     await t.press(ENTRY);
-    await keyboard.send('Input.imeSetComposition', { text: '산책길 추천해 ㅈ', selectionStart: 9, selectionEnd: 9 });
+    await composing(t, keyboard, '산책길 추천해 ㅈ');
     const had = (await t.threads()).length;
     await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', code: 'Enter', windowsVirtualKeyCode: 229 });
     await nap(600);
     if ((await t.threads()).length !== had) throw Error('조합하는 중에 보내졌어요');
+    if (await broken(t)) await composing(t, keyboard, '산책길 추천해 ㅈ');
     await keyboard.send('Input.insertText', { text: '산책길 추천해 줘' });
     await keyboard.detach();
     await t.same(() => entry(t), '산책길 추천해 줘', '조합한 글이 달라요');
