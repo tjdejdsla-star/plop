@@ -17,6 +17,7 @@ mod amend;
 pub mod attach;
 mod capture;
 mod docs;
+mod doing;
 mod drop;
 pub mod hand;
 pub mod held;

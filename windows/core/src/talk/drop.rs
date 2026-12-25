@@ -137,6 +137,11 @@ pub(super) fn look(text: &str) -> Option<Thrown> {
     (!items.is_empty() && left.is_empty() && !ASKED.is_match(&say)).then_some(Thrown { items, say })
 }
 
+/// 영상을 보라는 말이 섞였나. 던진 것이 아니어도 된다.
+pub(super) fn has_video(text: &str) -> bool {
+    VIDEO.is_match(text) || text.lines().any(|l| FILE.captures(l).is_some_and(|c| &c[1] == "영상"))
+}
+
 impl Thrown {
     /// AI 를 고를 때 볼 필요한 것(route 의 uses).
     pub fn uses(&self) -> String {

@@ -5,6 +5,7 @@
   when  받은 말에 이 글(정규식)이 있으면 이 대본을 쓴다
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
+  look  대화에 답하기 전에 부르는 도구들 [{use, with, wait}]. wait 초 뒤에 돌아온다
   json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
   words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
   wait  talk, json, words 를 이 초만큼 뒤에 답한다
@@ -269,6 +270,10 @@ def main():
         # 사람이 한 말이 아니라 plop 이 스스로 묻는 것(파일이 붙은 메모)은 물을 것이 안내에 있다
         act = act_for(prompt.split("[받은 말]")[-1], "talk") or ({} if "[받은 말]" in prompt else act_for(told(), "talk"))
         answer = act.get("talk", "[일로 넘김]")
+        for n, step in enumerate(act.get("look", [])):
+            tell(type="assistant", message={"content": [{"type": "tool_use", "id": f"look{n}", "name": step["use"], "input": step.get("with", {})}]})
+            time.sleep(step.get("wait", 0))
+            tell(type="user", message={"content": [{"type": "tool_result", "tool_use_id": f"look{n}", "content": "됐어요"}]})
         time.sleep(act.get("wait", 0))
         tell(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}})
         end(answer)

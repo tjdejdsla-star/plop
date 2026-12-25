@@ -148,6 +148,7 @@ function connectStream(){
   });
   receive('talk',talkEvent);
   receive('route',routeEvent);
+  receive('doing',data=>{ if(data&&data.say) doingEvent(data) });
   receive('msg',data=>{ if(data.id!=null) msgApply(null,null,data); });
   es.addEventListener('controls',()=>{ if(streamSource===es){ heard();if(macOn && shOpen) macLoadCtl() } });
   es.addEventListener('workbench',()=>{ if(streamSource===es){ heard();invalidate() } });

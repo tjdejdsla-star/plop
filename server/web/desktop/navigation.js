@@ -35,6 +35,7 @@ function buildFrame(){
     <div id="aux-bar" class="strip"></div>
     <section id="home" aria-label="홈"><canvas id="sea" aria-hidden="true"></canvas>
      <div id="home-main"><div id="home-spot"><button type="button" id="home-drop" data-do="drop" data-drop="main" data-r="104" aria-label="plop 물방울"></button>
+      <div id="home-doing" role="status"></div>
       <div id="home-say" role="status" hidden></div></div><div id="home-flow"></div></div>
     </section>
     <div class="strip"><div id="tabs" aria-label="열린 대화"></div>${icon('new','새 스레드','plus')}<div class="grow"></div>${icon('options','대화 메뉴','more')}</div>

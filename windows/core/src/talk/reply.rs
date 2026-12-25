@@ -1,7 +1,7 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Desk, Session};
-use super::{about, drop, held, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::{about, doing, drop, held, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
@@ -371,6 +371,7 @@ struct Watch<'a> {
     t: &'a Turn,
     stop: Stop,
     wait: FirstWait,
+    doing: doing::Doing,
     text: String,
     sid: Option<String>,
     last: f64,
@@ -388,10 +389,12 @@ impl<'a> Watch<'a> {
     fn new(app: &'a A, t: &'a Turn, ai: &E, more: bool) -> Watch<'a> {
         let stop = Stop::default();
         let wait = FirstWait::new(&stop, ai.clone(), more);
-        Watch { app, t, stop, wait, text: String::new(), sid: None, last: 0.0, seen: false, opened: false, handing: false, used: 0 }
+        let doing = doing::Doing::new(app, t.reply, &t.text);
+        Watch { app, t, stop, wait, doing, text: String::new(), sid: None, last: 0.0, seen: false, opened: false, handing: false, used: 0 }
     }
 
     fn on(&mut self, ev: Event, engine: &str) {
+        self.doing.on(&ev);
         match ev {
             Event::Session(id) => self.sid = Some(id),
             Event::Limit(v) => usage::heard(self.app, engine, &v),
@@ -416,14 +419,19 @@ impl<'a> Watch<'a> {
 
     /// 넘김 줄과, 넘기고 나서 받아 말하는 한 문장까지는 말풍선을 열지 않는다. 일로만 가는 말이면 물방울이 바로 일로 간다.
     fn show(&mut self) {
-        self.handing |= marks::starts_with_mark(&self.text);
+        if !self.handing && marks::starts_with_mark(&self.text) {
+            self.handing = true;
+            self.doing.hand(&self.text);
+        }
         let shown = marks::hide(&self.text);
         if shown.is_empty() || marks::maybe_mark(&shown) || (self.handing && marks::acking(&shown)) {
             return;
         }
         if now() - self.last > PUSH {
             self.last = now();
-            self.opened = true;
+            if !std::mem::replace(&mut self.opened, true) {
+                self.doing.write();
+            }
             route_line::put(self.app, self.t.reply, &shown, false, false, None);
         }
     }

@@ -12,6 +12,7 @@ export async function run(t) {
   await t.start({ tour: true });
   t.acts([
     { when: /안녕/, talk: HELLO }, { when: /다시 들려/, talk: AGAIN }, { when: /하나 더/, talk: MORE },
+    { when: /서울 날씨/, look: [{ use: 'WebSearch', with: { query: '내일 서울 날씨' }, wait: 4 }], wait: 2, talk: '맑아요.' },
     { when: /강릉/, plan: { title: '강릉 숙소 고르기' }, do: [{ say: '숙소를 찾고 있어요.' }, { wait: 8 }, { end: '바다가 보이는 두 곳을 골랐어요.\n\n요약: 숙소 두 곳을 골랐어요.\n파일: 없음' }] },
   ]);
   await tour(t);
@@ -138,6 +139,16 @@ async function drop(t) {
     await talk('안녕', HELLO);
     await t.sees(SAY, 40);   // 물방울이 모였다가 내쉰다. 바쁜 기계에서는 이 움직임이 길다
     await t.same(() => t.text(SAY), HELLO, '다른 말이 나왔어요');
+    await t.press('#home-drop');
+    await t.gone(SAY);
+  });
+  await t.check('답을 기다리는 동안: 물방울 위에 AI 가 하는 일이 한 줄로 바뀌어 나오고, 답이 나오면 사라짐', async () => {
+    const DOING = '#home-doing.on';
+    await t.write('#entry', '내일 서울 날씨 알려 줘');
+    await t.keys('Enter');
+    for (const say of ['‘내일 서울 날씨’ 검색 중', '내용 정리하는 중']) await t.sees(`${DOING} >> text=${say}`, 20);
+    await t.sees(SAY, 40);
+    await t.gone(DOING);
     await t.press('#home-drop');
     await t.gone(SAY);
   });

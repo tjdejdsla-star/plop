@@ -8,6 +8,7 @@ use crate::threads;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+mod doing;
 mod moves;
 
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
