@@ -137,7 +137,12 @@ fn a_finished_job_becomes_a_pull_request_and_is_merged_without_the_personal_mail
 
     // 가린 메일로 안 되면 그대로 합치지 않고 다시 묻는다
     fs::write(hub.at.join("no-hiding"), "").unwrap();
-    let (code, v) = d.ask("POST", &format!("{pr}/merge"), json!({"confirm": true}));
+    for act in ["merge", "revert"] {
+        let (code, v) = d.ask("POST", &format!("{pr}/{act}"), json!({"confirm": true, "number": 11}));
+        assert!(code == 409 && v["error"].as_str().unwrap().contains("보고 있던 PR"), "화면이 보던 PR 이 아니다: {v}");
+    }
+    assert!(!hub.said().contains("pr merge"));
+    let (code, v) = d.ask("POST", &format!("{pr}/merge"), json!({"confirm": true, "number": 12}));
     assert_eq!((code, &v["mail"]), (409, &json!(true)), "{v}");
     assert!(hub.said().contains("--author-email 77+kim@users.noreply.github.com"), "{}", hub.said());
     assert_eq!(d.ask("POST", &format!("{pr}/merge"), json!({"confirm": true, "mail": true})).0, 200);

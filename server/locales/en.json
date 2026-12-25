@@ -10160,6 +10160,7 @@
   "{1}초 뒤에 돌려요": "Running in {1} sec",
   "{1}초 뒤에 실행해요": "Running in {1} sec",
   "{1}초 뒤에 진행해요": "Going ahead in {1} sec",
+  "보고 있던 PR 이 지금 것과 달라요. 화면을 새로 연 뒤 다시 해 주세요.": "This is not the PR you were looking at. Reopen the screen and try again.",
   "{1}초 뒤에 덮어써요": "Overwriting in {1} sec",
   "기억한 것이 없어요.": "Nothing was remembered.",
   "{1}, 시작할까요?": "Start {1}?",
