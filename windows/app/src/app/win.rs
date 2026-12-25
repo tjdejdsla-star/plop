@@ -148,12 +148,17 @@ pub fn front(hwnd: HWND) {
     }
 }
 
-/// 작업 표시줄의 숨은 아이콘 창인가. 앞의 창이 닫히면 누르지 않아도 저 혼자 되살아나 앞자리를 가져간다.
-pub fn hidden_icons(hwnd: HWND) -> bool {
+/// 창의 종류 이름.
+pub fn kind(hwnd: HWND) -> String {
     let mut name = [0u16; 64];
     // SAFETY: 받을 자리의 길이를 함께 준다
     let n = unsafe { GetClassNameW(hwnd, &mut name) };
-    String::from_utf16_lossy(&name[..n.max(0) as usize]) == "TopLevelWindowForOverflowXamlIsland"
+    String::from_utf16_lossy(&name[..n.max(0) as usize])
+}
+
+/// 작업 표시줄의 숨은 아이콘 창인가. 앞의 창이 닫히면 누르지 않아도 저 혼자 되살아나 앞자리를 가져간다.
+pub fn hidden_icons(hwnd: HWND) -> bool {
+    kind(hwnd) == "TopLevelWindowForOverflowXamlIsland"
 }
 
 pub fn inside(hwnd: HWND) -> RECT {
