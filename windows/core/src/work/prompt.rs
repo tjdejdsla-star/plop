@@ -99,6 +99,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     if j.s("kind") != "review" {
         text += &folders::note(app, j);
         text += &site::guide(j);
+        text += &crate::own::guide(&app.store, j);
         text += &ship::guide(&app.store, j);
         text += &crate::keybox::prompt(app);
         text += &crate::connectors::job_note(app, j, s.engine);

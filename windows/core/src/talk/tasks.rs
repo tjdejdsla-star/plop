@@ -4,7 +4,7 @@ use crate::engines::Role;
 use crate::permissions::levels;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{agents, engines, route, rules, threads, work};
+use crate::{agents, engines, own, route, rules, threads, work};
 
 /// 일이 나온 말.
 pub(super) struct From<'a> {
@@ -39,7 +39,7 @@ pub(super) struct Added {
 
 pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     let s = &app.store;
-    let sense = from.handed.then(|| pieces.join("\n"));
+    let sense = from.handed.then(|| pieces.join("\n").replace(own::TAG, ""));
     let found = (!from.text.contains(ATT_MARK)).then(|| threads::find::recent::attach(&from.text)).flatten();
     let (pictures, found) = found.unzip();
     let entry = s.add_entry(&(from.text.clone() + pictures.as_deref().unwrap_or("")), from.src, sense.as_deref());
@@ -53,9 +53,10 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     let parts = pieces
         .iter()
         .map(|raw| {
+            let (raw, fix) = raw.strip_prefix(own::TAG).map_or((raw.as_str(), false), |r| (r, true));
             let id = s.add_job(NewJob {
                 entry: Some(entry),
-                raw: raw.clone(),
+                raw: raw.into(),
                 title: rules::tidy(raw),
                 cat: rules::cat(raw),
                 plan: rules::default_plan(&who),
@@ -81,7 +82,10 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
             if let Some(site) = from.here["site"].as_str() {
                 crate::site::mode::choose(s, id, site);
             }
-            jobs.push((id, raw.as_str()));
+            if fix {
+                own::mark(s, id);
+            }
+            jobs.push((id, raw));
             let pick = prepick(app, id);
             let j = s.job(id).unwrap_or_default();
             let mut part = json!({"id": id, "raw": j.s("raw"), "title": j.s("title"), "cat": j.s("cat")});

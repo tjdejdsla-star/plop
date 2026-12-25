@@ -3,7 +3,7 @@ use super::{about, hand, held, many, moves, named, plain, plan, race, reply, rou
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{addons, choice, extend, memory, schedule, settings, signals, threads};
+use crate::{addons, choice, extend, memory, own, schedule, settings, signals, threads};
 
 /// 밖에서 온 자료와 때가 되어 온 말은 이미 맡기기로 정해진 글이다. AI 에게 다시 묻지 않는다.
 const SETTLED: [&str; 2] = ["signal", "schedule"];
@@ -307,12 +307,15 @@ impl Said<'_> {
             mine = pieces.clone(); // "할 일: 우유 사기, 서류 제출"은 늘어놓은 것 모두 사람 몫
         }
         pieces.retain(|p| !mine.contains(p));
-        let notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
+        let mut notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
         pieces.retain(|p| !notes.contains(p));
         let (mut tasks, mut asks) = sorted(self.bare, pieces.clone(), mode);
-        if !tasks.is_empty() && reply::nobody(self.app) {
+        let fixes = if own::on(&self.app.store) { std::mem::take(&mut notes) } else { vec![] };
+        if !(tasks.is_empty() && fixes.is_empty()) && reply::nobody(self.app) {
             // 맡을 AI 가 없으면 일로 세워도 바로 멈춘다. 말째로 받아 두었다가 AI 가 붙으면 그때 가른다
-            (tasks, asks) = (vec![], vec![pieces.join("\n")]);
+            (tasks, asks) = (vec![], vec![[pieces, fixes].concat().join("\n")]);
+        } else {
+            tasks.extend(fixes.iter().map(|p| format!("{}{}", own::TAG, rules::feedback_text(p))));
         }
         self.deliver(mode, mine, notes, tasks, asks)
     }
@@ -323,7 +326,7 @@ impl Said<'_> {
         let (mut out, mut entry) = (json!({"parts": []}), None);
         if !tasks.is_empty() {
             let alone = mine.is_empty() && notes.is_empty() && asks.is_empty();
-            let text = if alone { self.text.to_string() } else { format!("{}{tag}", tasks.join("\n")) };
+            let text = if alone { self.text.to_string() } else { format!("{}{tag}", tasks.join("\n").replace(own::TAG, "")) };
             let from = self.from(&text);
             let new = tasks::add(self.app, &from, &tasks);
             (out["parts"], entry) = (json!(new.parts), Some(new.entry));

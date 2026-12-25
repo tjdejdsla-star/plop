@@ -58,6 +58,8 @@ mod link_tests;
 pub mod missions;
 mod offline;
 #[cfg(all(test, unix))]
+mod own_tests;
+#[cfg(all(test, unix))]
 mod pr_tests;
 mod prompt;
 mod queue;

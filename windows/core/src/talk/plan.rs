@@ -8,7 +8,7 @@ use crate::store::NewJob;
 use crate::work::before;
 use crate::work::missions;
 use crate::work::trial;
-use crate::{rules, threads, work};
+use crate::{own, rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -207,7 +207,8 @@ impl Plan<'_> {
         let s = &self.app.store;
         let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
         named::mark(&mut items, said);
-        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true);
+        let own = own::on(s);
+        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true && !own);
         // 첨부가 붙은 글이면 사람이 할 일도 첨부를 읽어야 하므로 일로 둔다
         let files = self.entry.s("text").contains(ATT_MARK);
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);
@@ -217,9 +218,9 @@ impl Plan<'_> {
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();
-        let own = named::owners(&items, first.os("want"), named::named(rules::strip_tag(said).0).as_deref());
+        let picks = named::owners(&items, first.os("want"), named::named(rules::strip_tag(said).0).as_deref());
         let ids: Vec<i64> =
-            items.iter().zip(&own).enumerate().map(|(n, (it, who))| self.card(self.cards.get(n).copied(), it, who.as_deref(), &first)).collect();
+            items.iter().zip(&picks).enumerate().map(|(n, (it, who))| self.card(self.cards.get(n).copied(), it, who.as_deref(), &first)).collect();
         let why = match (notes.is_empty(), mine.is_empty()) {
             (false, _) => "plop 피드백으로 옮겼어요.",
             (_, false) => "확인할 것으로 옮겼어요.",
@@ -252,7 +253,8 @@ impl Plan<'_> {
             }
         }
         if alone && old.is_none() {
-            let own = s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j));
+            // plop 고치기는 나누면 같은 곳을 함께 고치게 된다. 한 AI 가 한 번에 한다
+            let own = s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j) || own::marked(&j));
             let split = !own && self.splits(it);
             if !own && council::wanted(self.app, it, self.said()) {
                 let talk = council::Talk { it: it.clone(), text: self.said().into(), split, planner: self.planner.clone() };
@@ -320,7 +322,11 @@ impl Plan<'_> {
         // 완주는 여러 안을 달라는 말이 없으면 하나를 끝까지 다듬는다
         let drafts = if s.job(id).is_some_and(|j| work::finish::on(&j)) { json!(0) } else { it["drafts"].clone() };
         crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &drafts);
+        let fix = own::on(s) && (it["feedback"] == true || s.job(id).is_some_and(|j| own::marked(&j)));
         s.update_job_quiet(id, f);
+        if fix {
+            own::mark(s, id);
+        }
         let place: Map<String, Value> =
             ["line", "line_title", "topic_about"].iter().filter(|k| truthy(&it[**k]) && it[**k] != "null").map(|k| (k.to_string(), it[*k].clone())).collect();
         if !place.is_empty() {

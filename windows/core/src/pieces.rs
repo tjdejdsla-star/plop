@@ -88,6 +88,7 @@ pub const PIECES: &[Piece] = &[
     crate::site::PIECE,
     crate::gitpr::PIECE,
     crate::ship::PIECE,
+    crate::own::PIECE,
     crate::expert::PIECE,
     crate::engines::PIECE,
     crate::usage::PIECE,

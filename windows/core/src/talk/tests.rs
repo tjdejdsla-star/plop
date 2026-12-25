@@ -13,6 +13,7 @@ mod doing;
 #[cfg(unix)] // 가짜 AI 는 윈도우에서 .cmd 로만 켜지고, .cmd 로는 그리지 않는다
 mod draw;
 mod moves;
+mod own;
 
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
 

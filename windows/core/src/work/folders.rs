@@ -9,6 +9,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn saved(app: &A, j: &Row) -> Value {
+    if let Some(dir) = crate::own::home(&app.store, j) {
+        return json!({"path": dir.to_string_lossy()});
+    }
     let jobs = [j.oi("id"), j.oi("parent")];
     let mut keys: Vec<String> = jobs.iter().flatten().filter(|n| **n > 0).map(|n| format!("folder:job:{n}")).collect();
     keys.extend(j.oi("entry_id").map(|n| format!("folder:entry:{n}")));

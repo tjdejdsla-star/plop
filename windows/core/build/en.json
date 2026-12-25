@@ -1171,5 +1171,11 @@
   "{1}시간 안쪽 걸려요.": "Takes under {1} hr.",
   "{1}을 만들까요?": "Make {1}?",
   "{1}를 만들까요?": "Make {1}?",
-  "남기기": "Post"
+  "남기기": "Post",
+  "고친 것을 넣고 plop 을 다시 켰어요.": "Your fix is in, and plop has restarted.",
+  "고친 것이 들어가지 않아 고치기 전 모습으로 돌고 있어요. 까닭을 보고 마저 고칠게요.": "The fix didn't go in, so plop is running as it was before. I'll look at why and finish it.",
+  "고친 것이 들어가지 않아 고치기 전 모습으로 돌고 있어요.": "The fix didn't go in, so plop is running as it was before.",
+  "들어가지 않은 까닭 고치기": "Fixing why it didn't go in",
+  "짓고 있던 것이 없어요.": "Nothing was being built.",
+  "이 컴퓨터에서만 정할 수 있어요.": "You can only set this on this computer."
 }

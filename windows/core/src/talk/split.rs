@@ -3,7 +3,7 @@
 use super::marks::{self, Cut};
 use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
-use crate::{choice, rules, schedule, workfolders};
+use crate::{choice, own, rules, schedule, workfolders};
 
 const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
 pub(super) const EMPTY: &str = "(빈 답)";
@@ -26,6 +26,7 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
         let slip = hand::Slip { line: &c.body, said: of_this, att: &files, src: &t.src, want: t.want.as_deref(), here: &t.here };
         match c.mark {
             marks::TASK => pieces.push(c.body),
+            marks::FEEDBACK if own::on(&app.store) => pieces.push(format!("{}{}", own::TAG, c.body)),
             marks::FEEDBACK => {
                 app.store.add_feedback(&c.body, &t.src);
                 notes = true;
@@ -84,15 +85,18 @@ pub(super) fn only_asked(t: &Turn, read: bool, ans: String, mut cuts: Vec<Cut>) 
 /// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다.
 fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, Vec<(i64, Value)>) {
     let (mut near, mut far): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    let target = about::nearby(&app.store, &t.here);
+    let (fixing, other) = target.as_ref().map_or((false, false), |j| (own::marked(j), !own::marked(j)));
     for p in pieces {
-        let (apart, line) = about::apart(p);
+        // plop 을 고쳐 달라는 말은 다른 것을 하던 일에 잇지 않는다
+        let own = p.starts_with(own::TAG);
+        let (apart, line) = about::apart(if fixing { p.strip_prefix(own::TAG).unwrap_or(p) } else { p });
         let line = if line.is_empty() { said } else { line };
-        if apart { &mut far } else { &mut near }.push(line.to_string());
+        if apart || own && other { &mut far } else { &mut near }.push(line.to_string());
     }
     let (mut parts, mut plans) = (vec![], vec![]);
     let from = |here, handed| tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed };
-    let target = if near.is_empty() { None } else { about::nearby(&app.store, &t.here) };
-    if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &from(&t.here, true))) {
+    if let Some(part) = target.filter(|_| !near.is_empty()).and_then(|j| about::follow(app, &j, &near.join("\n"), &from(&t.here, true))) {
         parts.push(part);
         near.clear();
     }
