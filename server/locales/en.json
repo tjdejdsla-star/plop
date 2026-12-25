@@ -10162,6 +10162,8 @@
   "{1}초 뒤에 진행해요": "Going ahead in {1} sec",
   "인터넷을 볼 수 있는 AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요.": "None of your AIs can use the internet, so this was not done. Connect Claude or Gemini in Settings > AI, then ask again.",
   "그림을 볼 수 있는 AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요.": "None of your AIs can see pictures, so this was not done. Connect Claude or Gemini in Settings > AI, then ask again.",
+  "이 Mac 에서 Gemini(agy)를 찾지 못했어요.": "Gemini (agy) was not found on this Mac.",
+  "이 Mac 에서 Codex 를 찾지 못했어요.": "Codex was not found on this Mac.",
   "보고 있던 PR 이 지금 것과 달라요. 화면을 새로 연 뒤 다시 해 주세요.": "This is not the PR you were looking at. Reopen the screen and try again.",
   "{1}초 뒤에 덮어써요": "Overwriting in {1} sec",
   "기억한 것이 없어요.": "Nothing was remembered.",
