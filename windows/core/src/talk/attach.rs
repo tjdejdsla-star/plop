@@ -66,7 +66,7 @@ fn kind_of(typ: &str, name: &str) -> (Kind, String) {
     let typ = typ.split(';').next().unwrap_or("").trim().to_lowercase();
     let ext = ext_of(name, "");
     let known = if LOOSE.contains(&typ.as_str()) {
-        TYPES.iter().find(|(_, k, e)| *k == Kind::Paper && *e == ext)
+        TYPES.iter().find(|(_, k, e)| matches!(k, Kind::Paper | Kind::Video) && *e == ext)
     } else {
         TYPES.iter().find(|(t, k, e)| *t == typ && (*k != Kind::Paper || ext.is_empty() || *e == ext))
     };
