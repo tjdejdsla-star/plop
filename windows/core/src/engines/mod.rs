@@ -117,6 +117,8 @@ pub struct Req {
     /// 그 대화는 두고 갈래를 내어 잇는다(밖에서 하던 대화)
     pub fork: bool,
     pub tools: Tools,
+    /// 이 자리와 임시 폴더, 캐시에만 쓸 수 있게 가둔다(cage). 남의 결과를 직접 돌려 보는 검토
+    pub only: Option<Vec<PathBuf>>,
     /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
     pub schema: Option<Value>,
     /// 읽기 도구에 더해 열어 줄 도구 이름
@@ -151,6 +153,7 @@ impl Req {
             resume: None,
             fork: false,
             tools: Tools::None,
+            only: None,
             schema: None,
             allow: vec![],
             limit: Duration::from_secs(180),

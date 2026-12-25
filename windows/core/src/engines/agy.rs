@@ -1,6 +1,7 @@
 //! Gemini(Antigravity CLI `agy`, Google 계정 로그인). server/engines/agy.py 의 자리.
 //! 대화와 나누기는 켜 둔 자리(warm.rs)나 `--print` 로 묻고, 맡긴 일과 명령줄에 실을 수 없는 글은 `agy acp` 로 돌린다(acp.rs).
 //! 지시문을 따로 주는 옵션이 없어 글 앞에 붙인다. 대화에 남으므로 이어 말할 때는 다시 붙이지 않는다.
+use super::cage;
 use super::cli::{Ended, Next};
 use super::find::{self, Look, Program};
 use super::link::Maker;
@@ -203,7 +204,10 @@ impl Agy {
 
     fn acp(&self, app: &A, p: &Program, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let mut cmd = self.command(p);
-        cmd.arg("acp");
+        cmd.arg("acp").current_dir(&req.cwd);
+        if req.only.is_some() {
+            cmd = cage::wrap(cmd, req, &req.cwd);
+        }
         acp::run(acp::Way { who: "Gemini".into(), cmd, model: self.chosen(req) }, app, req, on, stop)
     }
 }

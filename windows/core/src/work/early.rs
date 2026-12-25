@@ -8,6 +8,14 @@ pub const CHECK: &str = "check";
 /// 확인하다 찾은 것을 고치는 중
 pub const FIX: &str = "fix";
 
+/// 방금 끝난 차례의 글을 그 일에 미리 적는다.
+pub fn now(s: &Store, jid: i64, text: &str, how: &str) {
+    let Some(j) = s.job(jid) else { return };
+    let mut last = j.clone();
+    last.set("result_text", text);
+    show(s, &j, &last, how);
+}
+
 /// 마지막 미션의 결과를 프로젝트에 미리 적는다.
 pub fn show(s: &Store, p: &Row, last: &Row, how: &str) {
     if p.json("report")["early"] == how {
@@ -18,7 +26,8 @@ pub fn show(s: &Store, p: &Row, last: &Row, how: &str) {
     let mut report = if d.report.is_object() { d.report } else { json!({}) };
     report["early"] = json!(how);
     let summary = d.fin.summary.filter(|x| !x.is_empty()).or(last.os("summary").map(String::from));
-    s.update_job(p.i("id"), json!({"report": report, "summary": summary, "path": last.v("path"), "result_text": text}));
+    let path = d.fin.path.map_or_else(|| last.v("path").clone(), Value::from);
+    s.update_job(p.i("id"), json!({"report": report, "summary": summary, "path": path, "result_text": text}));
 }
 
 /// 다시 하느라 앞의 결과가 더는 맞지 않는다.

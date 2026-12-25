@@ -213,7 +213,7 @@ impl<'a> Toolbox<'a> {
         };
         let mut lines = vec![];
         cmd.current_dir(&self.root);
-        let ended = cli::run(&mut cage::wrap(cmd, &self.root), "", COMMAND, self.stop, &mut |l| {
+        let ended = cli::run(&mut cage::wrap(cmd, self.req, &self.root), "", COMMAND, self.stop, &mut |l| {
             lines.push(l.to_string());
             cli::Next::More
         })

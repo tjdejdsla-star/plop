@@ -1143,5 +1143,14 @@
   "예: 보고서는 한 장으로": "e.g. Keep reports to one page",
   "예: 짧게, 해요체로": "e.g. Short and friendly",
   "예: 사진은 바탕 화면의 사진 폴더": "e.g. Photos go in the Photos folder on the desktop",
-  "예: 부르는 이름, 하는 일": "e.g. What to call you, what you do"
+  "예: 부르는 이름, 하는 일": "e.g. What to call you, what you do",
+  "직접 돌려 보는 검토가 끝까지 가지 못해 건너뛰었어요.": "The hands-on review couldn’t finish, so it was skipped.",
+  "직접 돌려 본 검토({1}): 통과": "Hands-on review ({1}): passed",
+  "직접 돌려 본 검토({1}): 고칠 것이 남았어요": "Hands-on review ({1}): there’s still something to fix",
+  "직접 돌려 본 검토({1}): 모두 확인하지는 못했어요": "Hands-on review ({1}): couldn’t check everything",
+  "{1} · 직접 돌려 본 검토 통과": "{1} · Passed a hands-on review",
+  "{1} · 직접 돌려 본 검토를 반영했어요": "{1} · Fixed after a hands-on review",
+  "검토가 기준 밖에서 짚은 것이 있어요 - {1}": "The review noticed something beyond the agreed points - {1}",
+  "직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - {1}": "A hands-on review found something that doesn’t work yet - {1}",
+  "직접 돌려 본 검토({1}): 통과 (기준 {2}개 중 통과 {3})": "Hands-on review ({1}): passed ({3} of {2} checks passed)"
 }

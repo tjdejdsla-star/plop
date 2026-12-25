@@ -58,7 +58,7 @@ pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
     if conf::get()["baton"] != false {
         handoff::write_baton(app, j, &summary, d.fin.path.as_deref(), text);
     }
-    d.fin.summary = Some(site.summary(summary));
+    d.fin.summary = Some(site.summary(summary + took.stamp));
     s.finish_job(jid, d.fin);
 }
 

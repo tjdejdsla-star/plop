@@ -261,7 +261,7 @@ impl Claude {
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
         match req.tools {
-            Tools::All => cage::wrap(c, &req.cwd),
+            Tools::All => cage::wrap(c, req, &req.cwd),
             _ => c,
         }
     }

@@ -415,6 +415,11 @@ impl Chooser<'_> {
 }
 
 /// 돈을 내고 쓰는 열쇠나 구독이 아니라 내 컴퓨터에서 도는 AI 인가.
+/// 이 모델의 등급(1 가장 가벼움 ~ 5)
+pub fn level(e: &E, model: &str) -> i64 {
+    Ai::of(e).card(model).level
+}
+
 pub fn is_local(e: &E) -> bool {
     e.auth() == Auth::Local
 }
