@@ -10,6 +10,7 @@ use super::{finish, lay, results, who};
 use crate::models;
 use crate::prelude::*;
 use crate::result::dress::dress;
+use crate::rich;
 use std::collections::{HashMap, HashSet};
 
 fn r_one(app: &A, rq: &Rq) -> Res {
@@ -294,6 +295,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
     }
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
+    }
+    if !me && truthy(&extra["rich"]) {
+        it[rich::FOUND] = extra["rich"].clone();
     }
     let media = media(extra);
     if !media.is_empty() {

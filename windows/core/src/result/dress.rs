@@ -1,6 +1,7 @@
 //! 말풍선의 글을 화면에 맞춘다: 기호 없는 글(text), 꾸밈이 있으면 꾸민 글(rich)과 덩이(blocks).
 //! 저장한 글은 그대로다. 웹은 rich 를, 앱은 blocks 를 그린다(server/readable.py 의 md_rich·decorate_talk).
 use super::{blocks::*, plain::*};
+use crate::rich;
 use crate::store::Store;
 use crate::util::{cut, one_line};
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ const MOST: usize = 80;
 
 rx!(
     RICH,
-    r"(?m)\*\*[^*\n]+?\*\*|`[^`\n]+?`|\[[^\]\n]+\]\(https?://|^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s+\S|^\s*\|.+\|\s*$|^\s*>\s*|^\s*(?:[-*+•]|\d{1,3}[.)])\s+\S"
+    r"(?m)\*\*[^*\n]+?\*\*|`[^`\n]+?`|\[[^\]\n]+\]\(https?://|^\s*(?:```|~~~)|^\s{0,3}#{1,6}\s+\S|^\s*\|.+\|\s*$|^\s*>\s*|https?://(?:www\.|m\.)?(?:youtu\.be/|youtube\.com/)\S|^\s*(?:[-*+•]|\d{1,3}[.)])\s+\S"
 );
 
 // 색 값(#333 색)과 순서(3번째)는 일 번호가 아니다
@@ -50,19 +51,25 @@ pub fn title_all(s: &Store, v: &mut Value) {
 
 /// plop 의 말 한 줄에 화면이 그릴 글을 넣는다. asked 는 바로 앞에 사용자가 한 말(자리를 물었으면 파일 위치를 그대로 둔다).
 pub fn dress(s: &Store, row: &mut Value, asked: &str) {
+    let found = row.as_object_mut().and_then(|r| r.shift_remove(rich::FOUND));
     let Some(raw) = row["text"].as_str().map(|t| titled(s, t)) else { return };
     let places = asks_place(asked);
     row["text"] = json!(md_plain(&raw, places));
     if has(&RICH, &raw) {
-        row["rich"] = json!(rich(&raw, places));
-        row["blocks"] = json!(blocks(&raw, places, None).into_iter().take(MOST).collect::<Vec<_>>());
+        row["rich"] = json!(marked(&raw, places));
+        let mut list: Vec<Value> = blocks(&raw, places, None).into_iter().take(MOST).collect();
+        rich::links(&mut list);
+        if let Some(found) = found {
+            rich::fill(&mut list, &found);
+        }
+        row["blocks"] = json!(list);
     }
 }
 
 /// 제목·표·코드·목록·인용은 살리고 파일 위치와 태그만 다듬은 글.
-fn rich(text: &str, places: bool) -> String {
+fn marked(text: &str, places: bool) -> String {
     let (mut out, mut code) = (Vec::<String>::new(), false);
-    for line in text.replace("\r\n", "\n").split('\n') {
+    for line in rich::flatten(&text.replace("\r\n", "\n")).split('\n') {
         let fence = has(&FENCE, line);
         code ^= fence;
         out.push(if fence || code || (line.contains('|') && has(&TABLE_SEP, line)) { line.trim_end().into() } else { rich_line(line, places) });

@@ -1,5 +1,6 @@
 //! 글 다듬기: 마크다운 기호를 걷고, 파일 이름과 폴더 위치를 쉬운 말로 바꾼다(server/readable.py 의 앞쪽).
 //! 저장한 글은 그대로 두고 화면으로 나가는 글만 다듬는다. 다음 AI 는 원래 글을 읽어야 한다.
+use crate::rich;
 use fancy_regex::Regex;
 use std::sync::LazyLock;
 
@@ -300,7 +301,7 @@ pub fn md_plain(text: &str, places: bool) -> String {
         return text.to_string();
     }
     let (mut out, mut code) = (Vec::<String>::new(), false);
-    for line in text.replace("\r\n", "\n").split('\n') {
+    for line in rich::flatten(&text.replace("\r\n", "\n")).split('\n') {
         if has(&FENCE, line) {
             code = !code;
             continue;

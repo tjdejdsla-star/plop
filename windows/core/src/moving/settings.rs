@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 const KEEP: &str = "owner work_dir workshop drafts trash guide_file cats default_cat local_only_cats blocked_dirs deny_commands engines roles route \
     parallel parallel_save_at ram_gate ram_need_gb ram_check_sec ram_max_wait_min context_slim ext_box baton baton_split baton_split_after lean_prompt \
     quick permissions perm_level perm_threads perm_projects perm_engines perm_review perm_outside super_mode lifeline_guard ask_wait_min status_file \
-    feedback_file feedback_mode report_level next_actions talk_front talk_parallel talk_effort talk_first_wait talk_trace timeouts idle_min services \
+    feedback_file feedback_mode report_level next_actions talk_front talk_parallel talk_effort talk_first_wait talk_trace talk_offer richtalk timeouts idle_min services \
     live_services live_words controls notify presence prefs lang view awake daily backup gitpr sessions me memory suggest signals detect addonplan link \
     brain connectors extend agents find links flow access job_kit job_sandbox many projects proxy sian";
 /// 문 번호와 사본 표시는 옛 plop 의 것이다

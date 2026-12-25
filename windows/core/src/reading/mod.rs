@@ -99,8 +99,13 @@ fn fetch(web: &Web, url: &str, from: fn(&str) -> bool, folder: &Path, stem: &str
     Some(path)
 }
 
-/// 정말 그림이면 그 확장자. 이름표만 그림인 것과, 펼치면 메모리를 다 쓰는 것은 받지 않는다.
+/// 정말 그림이면 그 확장자.
 pub fn picture(raw: &[u8]) -> Option<&'static str> {
+    measured(raw).map(|(ext, _)| ext)
+}
+
+/// 정말 그림이면 확장자와 (너비, 높이). 이름표만 그림인 것과, 펼치면 메모리를 다 쓰는 것은 받지 않는다.
+fn measured(raw: &[u8]) -> Option<(&'static str, (u32, u32))> {
     let from = image::ImageReader::new(std::io::Cursor::new(raw)).with_guessed_format().ok()?;
     let ext = match from.format()? {
         image::ImageFormat::Png => "png",
@@ -110,7 +115,7 @@ pub fn picture(raw: &[u8]) -> Option<&'static str> {
         _ => return None,
     };
     let (w, h) = from.into_dimensions().ok()?;
-    (w >= 40 && h >= 40 && w as u64 * h as u64 <= PIXELS).then_some(ext)
+    (w >= 40 && h >= 40 && w as u64 * h as u64 <= PIXELS).then_some((ext, (w, h)))
 }
 
 /// 읽은 글을 AI 가 볼 덩이로. 줄마다 들여 써서 plop 의 말과 섞이지 않게 한다.

@@ -1,6 +1,7 @@
 //! 대화 말풍선(talk 표).
 use super::*;
 use crate::result::dress::dress;
+use crate::rich;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -56,10 +57,13 @@ pub fn split_talk_att(text: &str) -> (String, String) {
     }
 }
 
-/// 답 아래에 띄울 파일(talk/shown.rs)은 화면이 extra 밖의 media 에서 읽는다.
+/// 답 아래에 띄울 파일(talk/shown.rs)은 화면이 extra 밖의 media 에서 읽는다. 카드에 끼울 것(rich)은 result::dress 가 덩이에 끼우고 뗀다.
 fn lift_media(extra: &mut Map<String, Value>, row: &mut Value) {
     if let Some(v) = extra.shift_remove("media") {
         row["media"] = v;
+    }
+    if let Some(v) = extra.shift_remove("rich") {
+        row[rich::FOUND] = v;
     }
 }
 

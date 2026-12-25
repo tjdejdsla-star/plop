@@ -4,6 +4,7 @@ use super::session::KEEP;
 use crate::engines::Event;
 use crate::prelude::*;
 use crate::reading::photos;
+use crate::rich;
 use parking_lot::Mutex;
 use regex::Regex;
 use std::collections::{HashSet, VecDeque};
@@ -27,14 +28,28 @@ impl Seen {
         list.push_front((now(), head(text, LONG)));
     }
 
-    /// 이름 가운데 검색어로 내보낼 것. 사람이 요즘 한 말(said 와 지난 말 여덟)이나 방금 찾은 글에 있는 낱말만 남긴다.
+    /// 이름 가운데 검색어로 내보낼 것. 사람이 요즘 한 말이나 방금 찾은 글에 있는 낱말만 남긴다.
     pub fn subject(&self, s: &Store, said: &str, name: &str) -> Option<String> {
-        let before = s.q("SELECT text FROM talk WHERE role='me' ORDER BY id DESC LIMIT 8", []);
+        self.pick(&told(s, said), name)
+    }
+
+    /// 인터넷에서 찾은 글에 있는 낱말만 남긴다. 사람이 적어 준 제 일정의 장소는 내보내지 않는다.
+    pub fn found(&self, name: &str) -> Option<String> {
+        self.pick("", name)
+    }
+
+    fn pick(&self, told: &str, name: &str) -> Option<String> {
         let list = self.0.lock();
         let found = list.iter().filter(|(at, _)| now() - at < KEEP).map(|(_, text)| text.as_str());
-        let all = std::iter::once(said).chain(before.iter().map(|r| r.s("text"))).chain(found);
+        let all = std::iter::once(told).chain(found);
         photos::subject(name, &all.flat_map(str::split_whitespace).collect::<String>().to_lowercase())
     }
+}
+
+/// 사람이 이번에 한 말(said)과 지난 말 여덟.
+fn told(s: &Store, said: &str) -> String {
+    let before = s.q("SELECT text FROM talk WHERE role='me' ORDER BY id DESC LIMIT 8", []);
+    std::iter::once(said).chain(before.iter().map(|r| r.s("text"))).collect::<Vec<_>>().join("\n")
 }
 
 /// 답 하나가 쓴 도구.
@@ -69,13 +84,16 @@ impl Tools {
     }
 }
 
-/// 찾은 글을 돌려주지 않는 웹 도구도 있다(Gemini). 인터넷만 보고 쓴 답이 굵게 적거나 링크를 건 이름도 찾은 말로 친다.
-/// known(기억과 현황)에 있는 낱말은 뺀다.
-pub(super) fn names(answer: &str, known: &str) -> String {
+/// 찾은 글을 돌려주지 않는 웹 도구도 있다(Gemini). 인터넷만 보고 쓴 답이 굵게 적거나 링크를 걸거나 카드에 적은 이름도 찾은 말로 친다.
+/// known(기억과 현황)에 있는 낱말과 사람이 한 말은 뺀다. 사람이 적은 제 일정의 장소가 찾은 곳이 되지 않게.
+pub(super) fn names(s: &Store, said: &str, answer: &str, known: &str) -> String {
     static NAMES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\*\*([^*\n]{1,40})\*\*|\[([^\]\n]{1,40})\]\(https?:").unwrap());
-    let known = known.to_lowercase();
-    let all = NAMES.captures_iter(answer).filter_map(|c| c.get(1).or(c.get(2))).flat_map(|m| m.as_str().split_whitespace());
-    all.filter(|w| !known.contains(&w.to_lowercase())).collect::<Vec<_>>().join(" ")
+    let known = format!("{known}\n{}", told(s, said)).to_lowercase();
+    let known = format!("{}\n{known}", known.split_whitespace().collect::<String>()); // "별빛 병원"이라 말하고 답은 "별빛병원"이기도 하다
+    let bold = NAMES.captures_iter(answer).filter_map(|c| c.get(1).or(c.get(2))).map(|m| m.as_str().to_string());
+    let all: Vec<String> = bold.chain(rich::names(answer)).collect();
+    let words = all.iter().flat_map(|n| n.split_whitespace());
+    words.filter(|w| !known.contains(&w.to_lowercase())).collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -108,6 +126,15 @@ mod tests {
     #[test]
     fn names_already_known_here_are_not_taken_from_an_answer() {
         let answer = "**비밀장소**와 [바다집](https://a.kr), **몰래식당**이 좋아요. **멀리**";
-        assert_eq!(names(answer, "- 하는 중: 비밀장소 답사표\n- 단골 가게는 몰래식당"), "바다집 멀리");
+        let s = memory_store();
+        assert_eq!(names(&s, "", answer, "- 하는 중: 비밀장소 답사표\n- 단골 가게는 몰래식당"), "바다집 멀리");
+        // 같은 답에서 날씨를 찾아봤어도 사람이 적은 제 일정의 장소는 찾은 곳이 되지 않는다
+        let said = "내일 3시 별빛 병원, 5시 달마루학원인데 일정 짜 줘";
+        let plan = "```일정\n3시 | 별빛병원 | 비 와요 | 별빛병원\n5시 | 달마루학원 | | 달마루학원\n7시 | 구름온실 | 실내라 좋아요 | 구름온실\n```";
+        assert_eq!(names(&s, said, plan, ""), "구름온실 구름온실");
+        let seen = Seen::default();
+        seen.add("구름온실");
+        assert_eq!((seen.found("별빛병원"), seen.found("구름온실")), (None, Some("구름온실".into())));
+        assert_eq!(seen.subject(&s, said, "별빛병원"), Some("별빛병원".into()), "보여 달라고 한 이름은 그대로 찾는다");
     }
 }

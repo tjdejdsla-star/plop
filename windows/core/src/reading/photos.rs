@@ -11,6 +11,10 @@ use std::time::{Duration, Instant};
 const WAIT: Duration = Duration::from_secs(10);
 /// 받지 못하는 그림이 있어도 몇 장 더 해 본다
 const SPARE: usize = 4;
+/// 카드에 붙일 그림의 짧은 쪽은 이만큼은 된다
+const LEAST: u32 = 240;
+/// 검색 결과의 그림 주소에서 크기를 적는 자리와, 카드에 맞는 크기
+const BIG: &str = "/argon/656x0_80_wr/";
 /// 답 하나에 붙이는 그림
 pub const SHOWN: usize = 6;
 
@@ -21,6 +25,7 @@ macro_rules! rx {
 rx! {
     CARD = r"\bndid64\s*:";
     THUMB = r"^https://search[0-9]+\.(?:daum|kakao)cdn\.net/argon/[a-zA-Z0-9_]+/[a-zA-Z0-9_-]+$";
+    SIZED = r"/argon/[^/]+/";
     PICTURE_AT = r#"\burl\s*:\s*("(?:[^"\\]|\\.)*")"#;
     PAGE_AT = r#"\bdocurl\s*:\s*("(?:[^"\\]|\\.)*")"#;
     // 눌러 여는 글이 되므로 글의 표시를 깨뜨릴 글자가 든 주소는 쓰지 않는다
@@ -50,6 +55,39 @@ fn page_of(subject: &str) -> String {
     format!("https://search.daum.net/search?w=img&q={}", url_part(subject))
 }
 
+/// 받아 둔 그림 하나와 그 그림이 있는 글.
+pub struct Pic {
+    pub path: PathBuf,
+    pub source: String,
+    size: (u32, u32),
+}
+
+impl Pic {
+    /// 너비 나누기 높이
+    pub fn ratio(&self) -> f64 {
+        self.size.0 as f64 / self.size.1.max(1) as f64
+    }
+}
+
+/// 그림 하나를 받아 내용으로 이름 지어 둔다.
+pub fn fetch(web: &Web, url: &str, source: String) -> Option<Pic> {
+    let got = web.get(url, &PICTURE).ok()?;
+    let (ext, size) = super::measured(&got.body)?;
+    let path = conf::attach_dir().join("웹사진").join(format!("{}.{ext}", sha256_hex(&got.body)));
+    write_file(&path, &got.body).map_err(|e| note!("웹 사진을 저장하지 못했어요: {e}")).ok()?;
+    Some(Pic { path, source, size })
+}
+
+/// 카드에 크게 붙일 사진 후보, 찾은 차례대로.
+pub fn candidates(web: &Web, subject: &str, most: usize) -> Vec<Pic> {
+    let got = web.get(&page_of(subject), &TEXT).map(|g| results(&String::from_utf8_lossy(&g.body))).unwrap_or_default();
+    std::thread::scope(|on| {
+        let big = |(thumb, source): (String, String)| on.spawn(move || fetch(web, &SIZED.replace(&thumb, BIG), source));
+        let asked: Vec<_> = got.into_iter().take(most).map(big).collect();
+        asked.into_iter().filter_map(|a| a.join().ok()?).filter(|p| p.size.0.min(p.size.1) >= LEAST).collect()
+    })
+}
+
 /// 대상 하나의 그림들과 그 그림이 있는 글.
 fn pictures(web: &Web, subject: &str, most: usize) -> Vec<(PathBuf, String)> {
     let end = Instant::now() + WAIT;
@@ -59,17 +97,9 @@ fn pictures(web: &Web, subject: &str, most: usize) -> Vec<(PathBuf, String)> {
         if out.len() >= most || Instant::now() >= end {
             break;
         }
-        let Ok(got) = web.get(&thumb, &PICTURE) else { continue };
-        let Some(ext) = super::picture(&got.body) else { continue };
-        let path = conf::attach_dir().join("웹사진").join(format!("{}.{ext}", sha256_hex(&got.body)));
-        if out.iter().any(|(p, _)| *p == path) {
-            continue;
+        if let Some(pic) = fetch(web, &thumb, source).filter(|p| out.iter().all(|(path, _)| *path != p.path)) {
+            out.push((pic.path, pic.source));
         }
-        if let Err(e) = write_file(&path, &got.body) {
-            note!("웹 사진을 저장하지 못했어요: {e}");
-            break;
-        }
-        out.push((path, source));
     }
     out
 }
