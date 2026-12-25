@@ -95,7 +95,7 @@ Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창�
 }
 Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
-    Sees '확인할 것'
+    Sees '지난 대화'
 }
 # 창 안에서 이름이 그 꼴인 것을 찾아 누른다
 function Click-Like($pattern, $limit = 20) {
