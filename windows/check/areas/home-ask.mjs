@@ -26,7 +26,7 @@ async function atHome(t, what = CARD) {
 const summary = async (t, id) => (await t.threads()).find(l => l.id === id).sub;
 
 async function allow(t) {
-  for (const [name, said] of [['이번만 허용', DONE], ['거절', REFUSED]]) {
+  for (const [name, said] of [['허용', DONE], ['거절', REFUSED]]) {
     await t.check(`허용 카드 › ${name}: AI 가 그 답을 받아 일을 마치고, 카드가 홈에서 사라짐`, async () => {
       const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
       await atHome(t);

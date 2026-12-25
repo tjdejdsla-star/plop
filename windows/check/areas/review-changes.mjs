@@ -29,7 +29,8 @@ export async function run(t) {
   ]);
   await view(t, 'expert');
   const shop = repo(ground(t, '가게 홈페이지'), SHOP), folder = await chosen(t, shop);
-  const line = await t.give('가게 안내 고치기', { folder });
+  await t.post('/projects', { name: ROOM });
+  const line = await t.give('가게 안내 고치기', { room: ROOM, folder });
   await look(t, line);
   await mark(t, line);
   await ask(t, line);
@@ -38,7 +39,8 @@ export async function run(t) {
   await undo(t, line, shop);
 }
 
-const list = t => t.page.locator(OUT + does('change')).allInnerTexts();
+/// 파일마다의 줄에서 이름과, 몇 줄이 바뀌었는지. 그 사이에는 무엇을 고쳤는지 AI 가 쓴 한 줄이 올 수 있다
+const list = t => t.page.locator(OUT + does('change')).evaluateAll(l => l.map(b => [b.querySelector('b'), b.querySelector('small')].map(e => e?.textContent.replace(/\s+/g, ' ').trim()).join(' ')));
 const pick = (t, name) => t.press(t.page.locator(OUT + does('change'), { hasText: name }));
 const lines = (t, kind) => t.page.locator(OUT + `.diff .code-line${kind} code`).allInnerTexts();
 const shown = t => t.text(OUT + '.change.chosen b');
@@ -47,7 +49,7 @@ async function look(t, line) {
   await t.check('변경 갈래: 고친 파일이 모두 나오고, 몇 줄이 바뀌었는지 보임', async () => {
     await open(t, line, 'changes');
     await t.same(() => t.count(OUT + does('change')), 4, '고친 파일의 수가 달라요');
-    const rows = (await list(t)).map(s => s.replace(/\s+/g, ' ').trim());
+    const rows = await list(t);
     for (const want of ['안내.md +1 −1', '새 소식.md +3 −0', '지울 글.txt +0 −1', '로고.png']) if (!rows.some(r => r.startsWith(want))) throw Error(`${want} 이 없어요: ${rows.join(' | ')}`);
     await t.sees('#inspect-tabs ' + does('inspect-tab', { tab: 'changes' }) + ' >> text=4');
   });
@@ -177,9 +179,10 @@ async function undo(t, line, shop) {
     await t.until(() => existsSync(join(shop, '지울 글.txt')) && readFileSync(join(shop, '안내.md'), 'utf8').includes('9시'), '원본이 돌아오지 않아요', 20);
     if (!readFileSync(join(shop, '로고.png')).equals(SHOP['로고.png'])) throw Error('그림이 돌아오지 않았어요');
   });
-  await t.check('다시 합치기: 되돌린 것을 누르면 고친 것이 원본 폴더에 다시 들어감', async () => {
+  await t.check('다시 합치기: 누르면 고친 것이 원본 폴더에 다시 들어가고, 그 앞에 따로 되돌린 파일은 그대로임', async () => {
     await t.press(RESULT + '[data-rc^="act:"]:has-text("다시 합치기")');
-    await t.until(() => !existsSync(join(shop, '지울 글.txt')) && readFileSync(join(shop, '안내.md'), 'utf8').includes('8시'), '다시 들어가지 않아요', 20);
+    await t.until(() => !existsSync(join(shop, '지울 글.txt')), '다시 들어가지 않아요', 20);
+    if (!readFileSync(join(shop, '안내.md'), 'utf8').includes('9시')) throw Error('따로 되돌려 둔 파일까지 바뀌었어요');
     await t.sees(RESULT + '[data-rc^="act:"]:has-text("되돌리기")');
   });
 }

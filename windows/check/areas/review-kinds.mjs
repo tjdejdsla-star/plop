@@ -254,7 +254,7 @@ async function unfinished(t) {
   await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
     const line = await t.give('멈추는 일', { want: 'me' });
     await open(t, line, 'preview', true);
-    await reads(t, '/작업 중단|자리가 없어요/');
+    await reads(t, '/마치지 못했어요/');
     await t.press(FOOT + does('details'));
     await t.sees('.sheet >> text=자리가 없어요');
     await t.keys('Escape');

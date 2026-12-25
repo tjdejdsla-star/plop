@@ -218,7 +218,7 @@ async function uploading(t) {
   }, { fine: /upload/ });
 }
 
-/// 크게 쓰기는 자세히 보기에서만 나온다.
+/// 크게 쓰기는 자세히 보기에서, 칸에 다 보이지 않을 만큼 길게 썼을 때만 나온다.
 async function detailed(t) {
   await t.press(does('layout'));
   await t.press('#layer ' + does('view', { v: 'expert' }));
@@ -226,19 +226,24 @@ async function detailed(t) {
   await t.gone('#layer .sheet');
 }
 
+/// 칸의 가장 큰 높이를 넘는 글.
+const LONG = Array.from({ length: 30 }, (_, i) => `넓은 칸에서 ${i + 1}`).join('\n');
+
 async function wide(t) {
   await detailed(t);
   await t.check('크게 쓰기: 쓰던 글이 넓은 칸에 그대로 있고, 접으면 고친 글이 돌아옴', async () => {
-    await t.write(ENTRY, '넓은 칸에서');
+    await t.write(ENTRY, '짧은 글');
+    await t.gone(does('expand-entry'));
+    await t.write(ENTRY, LONG);
     await t.press(does('expand-entry'));
-    await t.same(() => t.page.inputValue('#layer .editor'), '넓은 칸에서', '쓰던 글이 없어요');
-    await t.keys('End');
+    await t.same(() => t.page.inputValue('#layer .editor'), LONG, '쓰던 글이 없어요');
+    await t.keys('Control+End');
     await t.page.keyboard.type(' 이어 써요');
     await t.keys('Enter');
     await t.page.keyboard.type('줄도 바꿔요');
     await t.press(does('expand-done'));
     await t.gone(DIALOG);
-    await t.same(() => entry(t), '넓은 칸에서 이어 써요\n줄도 바꿔요', '고친 글이 돌아오지 않아요');
+    await t.same(() => entry(t), LONG + ' 이어 써요\n줄도 바꿔요', '고친 글이 돌아오지 않아요');
   });
   await t.check('크게 쓰기를 닫기와 Esc 로 나와도 쓴 글이 남음', async () => {
     for (const [i, close] of [() => t.press('#layer ' + does('dismiss')), () => t.keys('Escape')].entries()) {
