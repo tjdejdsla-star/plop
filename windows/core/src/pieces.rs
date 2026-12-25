@@ -119,6 +119,7 @@ pub const PIECES: &[Piece] = &[
     crate::brain::PIECE,
     crate::channels::PIECE,
     crate::sessions::PIECE,
+    crate::status::PIECE,
     crate::bring::PIECE,
     crate::controls::PIECE,
     crate::share::PIECE,

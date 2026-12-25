@@ -136,6 +136,12 @@ swiftc -O -suppress-warnings places/main.swift -o target/release/plop-places   #
 in it. The names of the places go to Apple; the photos are looked at on the Mac. Without it the cards have photos and links
 that open the place in a map.
 
+## Reading the status elsewhere
+
+`GET /status.txt` tells in plain words what is running, waiting and done. The same text is kept in the work folder
+(`status_file`, by default `플롭-현황.md`), so another AI can read it without opening plop; `feedback_file` gathers what was
+said about plop itself. Empty either name to stop it. A copy started with `PLOP_DATA` writes neither.
+
 ## The progress shown on a locked iPhone
 
 Ordinary notifications go through the relay, sealed. The progress in the Dynamic Island (a Live Activity) cannot be sealed,

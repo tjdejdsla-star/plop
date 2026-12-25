@@ -44,7 +44,7 @@ mod session;
 mod shown;
 mod sort;
 mod split;
-mod status;
+pub mod status;
 mod tasks;
 #[cfg(test)]
 mod tests;

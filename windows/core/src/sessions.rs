@@ -89,19 +89,33 @@ fn text(all: &[Value], count: impl Fn(&str) -> usize) -> String {
     lines.join("\n")
 }
 
+fn count<'a>(all: &'a [Value]) -> impl Fn(&str) -> usize + 'a {
+    |s| all.iter().filter(|x| x["state"] == s).count()
+}
+
+fn hidden() -> bool {
+    conf::get()["sessions"]["show"] == false
+}
+
+/// 현황 글에 넣을 몇 줄. 보지 않기로 했으면 None.
+pub fn told() -> Option<String> {
+    let all = (!hidden()).then(|| items(&folder(), now()))?;
+    Some(text(&all, count(&all)))
+}
+
 fn list(_: &A, _: &Rq) -> Res {
-    if conf::get()["sessions"]["show"] == false {
+    if hidden() {
         return Ok(json!({"ok": true, "off": true, "total": 0, "items": []}).into());
     }
     let all = items(&folder(), now());
-    let count = |s: &str| all.iter().filter(|x| x["state"] == s).count();
+    let count = count(&all);
     let mut line = if all.is_empty() { "열려 있는 세션 없음".to_string() } else { format!("세션 {}개", all.len()) };
     for (state, word) in [("busy", "일하는 중"), ("wait", "내 차례")] {
         if count(state) > 0 {
             line += &format!(" · {word} {}개", count(state));
         }
     }
-    let said = text(&all, count);
+    let said = text(&all, &count);
     let (total, busy, wait, idle) = (all.len(), count("busy"), count("wait"), count("idle"));
     Ok(json!({"ok": true, "total": total, "busy": busy, "wait": wait, "idle": idle, "line": line, "text": said, "items": &all[..total.min(SHOWN)]}).into())
 }
