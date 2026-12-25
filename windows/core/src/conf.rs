@@ -64,6 +64,10 @@ pub fn usual_data() -> PathBuf {
 }
 
 pub fn home() -> PathBuf {
+    // 시험이 진짜 문서나 바탕 화면을 둘러보면 macOS 가 허용 창을 띄우고, 이 컴퓨터에 무엇이 있느냐에 따라 결과도 달라진다
+    #[cfg(test)]
+    return crate::temp::home();
+    #[cfg(not(test))]
     std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 

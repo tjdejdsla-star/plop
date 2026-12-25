@@ -1,6 +1,6 @@
 //! 같은 Wi-Fi 에서 바로 잇는 문(server/link.py 의 _start_lan, _LanHandler). 중계를 거치지 않아 빠르다.
 //! 방화벽이 막거나 포트가 차 있어도 중계로 이어지므로, 여기서 안 되는 것은 기록만 남긴다.
-use super::bonjour::Sign;
+use super::bonjour::{self, Sign};
 use super::session::{self, Out};
 use super::wire::{self, PING, QUEUE};
 use super::{Link, HELLO_SECONDS};
@@ -71,7 +71,7 @@ impl Door {
         let (Ok(at), Ok(l)) = (l.local_addr(), TcpListener::from_std(l)) else { return };
         self.port = Some(at.port());
         self.error = None;
-        self.sign = Sign::hang(at.port(), &link.home().room);
+        self.sign = bonjour::hang(at.port(), &link.home().room);
         self.task = Some(app.rt.spawn(stand(app.clone(), link.clone(), l)).abort_handle());
     }
 }

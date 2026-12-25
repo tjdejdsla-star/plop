@@ -300,7 +300,7 @@ fn pictures_go_only_to_a_folder_of_their_own() {
     let data = temp::data("seek-room");
     let site = Site::new(|_, _| page(""));
     let to = |folder: &std::path::Path| pics::take(&site.web(), None, &strings(&["https://a.example/"]), folder, 12, 1);
-    for bad in [conf::home().join("Desktop").join("x"), data.join("web"), std::env::temp_dir(), temp::folder("seek-out").join("..").join("x")] {
+    for bad in ["/usr/share/x".into(), data.join("web"), std::env::temp_dir(), temp::folder("seek-out").join("..").join("x")] {
         assert_eq!(to(&bad), Err("그림은 작업 폴더 안에만 둔다".into()), "{}", bad.display());
     }
     let used = temp::folder("seek-used");

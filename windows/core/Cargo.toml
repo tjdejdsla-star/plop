@@ -42,7 +42,6 @@ icu_normalizer = "2.4.0"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 # 폰이 화면 보기의 이름과 암호를 잠그는 옛 약속(RFB 방식 30)에만 쓴다. sha2 와 한 집 것이라 더 딸려 오지 않는다
 md-5 = "0.11.0"
-mdns-sd = "0.23.1"
 parking_lot = "0.13.0"
 portable-pty = "0.9.0"
 regex = "1.13.2"
@@ -63,6 +62,10 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 [build-dependencies]
 flate2 = "1.1.11"
 serde_json = "1.0.157"
+
+# 같은 Wi-Fi 에 이름표를 붙이는 것. Mac 은 제가 가진 dns-sd 를 쓴다(os/mac_nearby.rs)
+[target."cfg(not(target_os = \"macos\"))".dependencies]
+mdns-sd = "0.23.1"
 
 # 커널에 묻는 부름(sysctl, libproc, kill)의 모양만 적힌 것. 나무에 이미 있다
 [target."cfg(target_os = \"macos\")".dependencies]
