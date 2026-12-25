@@ -119,18 +119,18 @@ const CUA: &str = "\n\n[이 일에서 허용된 화면 조작]\nCodex Computer U
 struct Shut {
     control: Option<&'static str>,
     screen: bool,
-    files: bool,
+    disk: bool,
 }
 
 #[cfg(target_os = "macos")]
 fn shut() -> Shut {
     use crate::os::allow;
-    Shut { control: (!allow::control()).then(|| crate::direct::control_name()), screen: !allow::screen(), files: allow::folders() != Some(true) }
+    Shut { control: (!allow::control()).then(|| crate::direct::control_name()), screen: !allow::screen(), disk: allow::disk() == Some(false) }
 }
 
 #[cfg(not(target_os = "macos"))]
 fn shut() -> Shut {
-    Shut { control: None, screen: false, files: false }
+    Shut { control: None, screen: false, disk: false }
 }
 
 fn guide(off: &Shut, desktop: bool, presses: bool, login: bool) -> String {
@@ -154,7 +154,7 @@ fn guide(off: &Shut, desktop: bool, presses: bool, login: bool) -> String {
     if !off.screen {
         out += "\n- 눈으로 볼 것은 `/usr/sbin/screencapture -x 파일.png` 로 찍어 Read 로 본다.";
     }
-    let names: Vec<&str> = [off.control, off.screen.then_some("화면 기록"), off.files.then_some("전체 디스크 접근")].into_iter().flatten().collect();
+    let names: Vec<&str> = [off.control, off.screen.then_some("화면 기록"), off.disk.then_some("전체 디스크 접근")].into_iter().flatten().collect();
     if !names.is_empty() {
         out += &format!(
             "\n- 지금 이 Mac 에서 꺼져 있는 권한: {}. 이것이 필요한 동작은 안 되니 돌아가려 애쓰지 말고, 꼭 필요했으면 결과에 \
@@ -212,9 +212,9 @@ mod tests {
 
     #[test]
     fn the_guide_tells_only_of_what_is_allowed() {
-        let all = guide(&Shut { control: None, screen: false, files: false }, true, false, true);
+        let all = guide(&Shut { control: None, screen: false, disk: false }, true, false, true);
         assert!(all.contains("plop_login") && all.contains("agent-desktop") && all.contains("screencapture") && !all.contains("꺼져 있는 권한"));
-        let none = guide(&Shut { control: Some("손쉬운 사용"), screen: true, files: false }, true, true, false);
+        let none = guide(&Shut { control: Some("손쉬운 사용"), screen: true, disk: false }, true, true, false);
         assert!(
             !none.contains("plop_login")
                 && !none.contains("agent-desktop")

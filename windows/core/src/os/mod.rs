@@ -27,6 +27,8 @@ mod imp;
 mod keychain;
 #[cfg(target_os = "macos")]
 pub mod mac_allow;
+#[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+mod mac_asking;
 #[cfg(all(target_os = "macos", any(test, not(feature = "practice"))))]
 pub mod mac_browser;
 #[cfg(target_os = "macos")]
@@ -63,7 +65,12 @@ use fake::{self as hands, secret};
 #[cfg(not(target_os = "macos"))]
 use imp as hands;
 #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
-pub use mac_allow as allow;
+pub mod allow {
+    pub use super::{
+        mac_allow::*,
+        mac_asking::{asked, asking},
+    };
+}
 #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
 use {keychain as secret, mac_hands as hands};
 
