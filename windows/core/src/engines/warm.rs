@@ -187,7 +187,7 @@ pub fn most() -> usize {
 /// 켜 둔 자리에 물어도 되는 것: 흘려 받는 대화와, 정한 모양으로 답하는 나누기.
 pub fn fits(req: &Req) -> bool {
     // 연결을 여는 물음은 그 서버들까지 켜져, 켜 두면 메모리를 쥐고 있다
-    let plain = req.tools != Tools::All && req.allow.is_empty() && !req.fork;
+    let plain = req.tools != Tools::All && req.allow.is_empty() && req.pics.is_empty() && !req.fork;
     plain
         && match req.role {
             Role::Talk => req.stream && req.schema.is_none(),

@@ -5,7 +5,7 @@ use super::thought::{self, Thought};
 use super::{ask, desk, files, open, GROUPS};
 use crate::engines::{self, Req, Role, Tools};
 use crate::prelude::*;
-use crate::{memory, prompts, threads};
+use crate::{memory, prompts, route, threads};
 use std::time::Duration;
 
 const DAY: f64 = 86400.0;
@@ -166,7 +166,7 @@ fn consult(app: &A, m: &Row) -> Result<Thought, String> {
     let tools = if web || !pasted(m).is_empty() { Tools::Read } else { Tools::None };
     let (system, limit) = (prompt(app, m, web), Duration::from_secs(desk::conf().timeout.clamp(30, 900)));
     let mut why = "지금은 읽어 볼 수 있는 AI 가 없어요".to_string();
-    for (e, model) in engines::chain(app, Role::Plan, None).into_iter().take(3) {
+    for (e, model) in route::small(app, Role::Plan).into_iter().take(3) {
         let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, ..Req::new(Role::Plan, ORDER) };
         let started = now();
         let out = engines::quiet(app, e.as_ref(), &req);

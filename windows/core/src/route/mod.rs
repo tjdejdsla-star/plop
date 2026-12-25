@@ -482,14 +482,25 @@ impl Chooser<'_> {
     }
 }
 
-/// 돈을 내고 쓰는 열쇠나 구독이 아니라 내 컴퓨터에서 도는 AI 인가.
 /// 이 모델의 등급(1 가장 가벼움 ~ 5)
 pub fn level(e: &E, model: &str) -> i64 {
     Ai::of(e).card(model).level
 }
 
+/// 돈을 내고 쓰는 열쇠나 구독이 아니라 내 컴퓨터에서 도는 AI 인가.
 pub fn is_local(e: &E) -> bool {
     e.auth() == Auth::Local
+}
+
+/// 글 한 번으로 끝나는 작은 부탁을 맡길 차례. 모델을 정해 두지 않았으면 그 AI 의 가벼운 것.
+/// 내 컴퓨터의 AI 는 몇 분씩 걸려 다른 AI 가 없을 때만(설정 plan_local 이 true 면 적힌 차례 그대로).
+pub fn small(app: &A, role: Role) -> Vec<(E, String)> {
+    let mut out = engines::chain(app, role, None);
+    if conf::get()["plan_local"] != true && out.iter().any(|(e, _)| !is_local(e)) {
+        out.retain(|(e, _)| !is_local(e));
+    }
+    let light = |e: &E| Ai::awake(app, e).model_for(&Need::default(), Seat::Plan);
+    out.into_iter().map(|(e, model)| (e.clone(), if model.is_empty() { light(&e) } else { model })).collect()
 }
 
 #[cfg(test)]

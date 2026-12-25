@@ -1,5 +1,6 @@
 use super::*;
 use crate::reading::net::Web;
+use crate::reading::photos::Group;
 use crate::reading::site::{answer, page, picture, Site};
 use crate::result::blocks::blocks;
 use crate::result::dress::dress;
@@ -112,22 +113,29 @@ fn the_shape_follows_what_is_inside() {
     assert_eq!((pick(3, SAY, 1.4, "place", 3, "list"), &one("```곳 넘겨\n가 | 나다라마바사\n나 | 다라마바사아\n```")["look"]), ("list", &json!("flip")));
 }
 
+/// 첫 후보는 길쭉한 엉뚱한 사진이라 둘째를 고르는 눈.
+fn second(groups: &[Group]) -> Option<Vec<Vec<usize>>> {
+    Some(groups.iter().map(|_| vec![1]).collect())
+}
+
 /// 이미지 검색과 유튜브를 흉내 내고, 물은 말을 적어 둔다.
 fn web(asked: &Arc<Mutex<Vec<String>>>) -> Site {
     let asked = asked.clone();
     Site::new(move |host, path| match host {
         "search.daum.net" => {
             let q = from_url(path.rsplit("q=").next().unwrap());
-            let n = q.bytes().map(usize::from).sum::<usize>();
+            let n = q.bytes().fold(7, |n, b| (n * 31 + b as u32) % 10_007);
             asked.lock().push(q);
-            let card = |i: usize| format!(r#"{{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/{i}-{n}",docurl:"https://a.example/{i}",thumbnail:"x"}}"#);
+            let card = |i: usize| {
+                format!(r#"{{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/{i}-{n}",docurl:"https://a.example/{i}",org_title:"글 {i}",thumbnail:"x"}}"#)
+            };
             page(&(0..2).map(card).collect::<String>())
         }
-        // 첫 후보는 길쭉해서 곳의 사진으로는 뒤로 밀린다
-        "search1.daumcdn.net" if path.starts_with("/argon/656x0_80_wr/") => {
+        "search1.daumcdn.net" => {
             let (i, n) = path.rsplit('/').next().unwrap().split_once('-').unwrap();
-            let (w, h) = if i == "0" { (260, 900) } else { (640, 480) };
-            answer("200 OK", "Content-Type: image/png", &picture(w, h, n.parse::<usize>().unwrap() as u8))
+            let n = n.parse::<u32>().unwrap();
+            let (w, h) = if i == "0" { (260, 900) } else { (640 + n % 50 * 4, 480 + n % 50 * 3) }; // 이름마다 다른 그림
+            answer("200 OK", "Content-Type: image/png", &picture(w, h, n as u8))
         }
         "www.youtube.com" if path.contains("abcdefghijk") => {
             answer("200 OK", "Content-Type: application/json", r#"{"title":"진짜 제목","author_name":"느린 산책"}"#.as_bytes())
@@ -138,7 +146,7 @@ fn web(asked: &Arc<Mutex<Vec<String>>>) -> Site {
 }
 
 fn search(web: &Web, ans: &str, gate: seek::Gate) -> (Vec<Value>, Value) {
-    let got = enrich(web, ans, gate).unwrap();
+    let got = enrich(web, ans, gate, &second).unwrap();
     (got.media, dressed(ans, Some(got.rich)))
 }
 
@@ -160,7 +168,10 @@ fn pictures_are_found_for_the_cards() {
     assert!(st(&items[0]["map"]).ends_with(&url_part("별빛수목원")) && items[2]["photo"].is_null() && items[2]["map"].is_null());
     assert_eq!((media.len(), &media[0]["in"], &media[0]["caption"], &media[0]["name"]), (2, &json!("cards"), &json!("별빛온실"), &json!("별빛온실.png")));
     assert!(d[FOUND].is_null() && d["blocks"][1]["look"] == "big");
-    assert!(enrich(&site.web(), "그냥 말이에요.", &any).is_none());
+    let none = enrich(&site.web(), PLACES, &any, &|g| (g.len() == 3).then(|| vec![vec![]; 3])).unwrap();
+    assert!(none.media.is_empty() && none.rich["items"][0]["photo"].is_null(), "맞는 사진이 없는 카드는 글만");
+    assert!(enrich(&site.web(), PLACES, &any, &|_| None).unwrap().media.is_empty(), "볼 수 없으면 붙이지 않는다");
+    assert!(enrich(&site.web(), "그냥 말이에요.", &any, &second).is_none());
 }
 
 #[test]
@@ -192,7 +203,7 @@ fn a_video_shows_its_name_and_first_scene() {
     assert!(d["blocks"][1]["video"].is_null(), "없는 영상은 글로 둔다");
 }
 
-/// 곳과 사진을 보는 작은 프로그램을 흉내 낸다. 둘째 이름은 찾지 못하고, 첫 후보 사진은 사람만 보인다고 한다.
+/// 곳을 찾는 작은 프로그램을 흉내 낸다. 둘째 이름은 찾지 못한다.
 #[cfg(unix)]
 fn fake_places() -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -207,8 +218,6 @@ if "places" in ask:
         open(ask["map"] + "-" + side + ".png", "wb").write(b"map " + side.encode())
     pins = [{"i": i, "x": 0.25 * i, "y": 0.5} for i, p in enumerate(out["places"]) if p]
     out["map"] = {"light": ask["map"] + "-light.png", "dark": ask["map"] + "-dark.png", "pins": pins}
-if "pics" in ask:
-    out["seen"] = [[[0, 0, 0]] * (len(r) - 1) + [[1, 1, 1]] * min(1, len(r)) for r in ask["pics"]]
 print(json.dumps(out))
 "#;
     std::fs::write(&at, script).unwrap();
@@ -222,7 +231,7 @@ fn places_get_an_address_and_a_map_with_numbered_pins() {
     let _room = crate::result::files::tests::room();
     let site = web(&Default::default());
     let search = |ans: &str| {
-        let got = seek::enrich_with(&site.web(), ans, &any, Some(fake_places())).unwrap();
+        let got = seek::enrich_with(&site.web(), ans, &any, &second, Some(fake_places())).unwrap();
         (got.media, dressed(ans, Some(got.rich)))
     };
     let (media, d) = search(PLACES);
@@ -235,7 +244,6 @@ fn places_get_an_address_and_a_map_with_numbered_pins() {
         (&json!(2), &json!("구름다리"), &json!(0.5), &json!(2))
     );
     assert!(st(&map["light"]).starts_with("/found/") && map["light"] != map["dark"] && media.iter().all(|m| m["in"] == "cards"));
-    assert_eq!(cards[0]["ratio"], json!(0.289), "속이 나쁜 사진보다는 길쭉한 사진");
     let (_, d) = search("```곳\n별빛온실 | 비 와도 걸을 수 있어서 좋아요\n```");
     let block = &d["blocks"][0];
     assert!(block["items"][0]["no"].is_null() && block["map"]["pins"][0]["name"] == "별빛온실", "하나뿐이면 번호가 없다");

@@ -3,7 +3,8 @@
 use super::heard::Seen;
 use super::{draw, marks};
 use crate::prelude::*;
-use crate::reading::{net::Web, photos};
+use crate::reading::net::Web;
+use crate::reading::photos::{self, Choose};
 use crate::result::{files, pics};
 use crate::rich;
 use crate::threads::find;
@@ -36,12 +37,16 @@ struct Shown {
     none: bool,
 }
 
-/// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로. said 는 받은 말.
-pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, ans: String) -> (String, Map<String, Value>) {
+/// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로. said 는 받은 말, choose 는 찾은 사진을 보고 고르는 것.
+pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, choose: Choose, said: &str, whole: &str, mut ans: String) -> (String, Map<String, Value>) {
     let (mut out, mut lost) = (Shown::default(), None);
     let (mut names, mut unsaid, mut most): (Vec<String>, _, usize) = (vec![], None, 1);
-    let rich = rich::enrich(web, &ans, &|name, found| if found { seen.found(name) } else { seen.subject(s, said, name) });
+    let rich = rich::enrich(web, &ans, &|name, found| if found { seen.found(name) } else { seen.subject(s, said, name) }, choose);
     let carded = rich::names(&ans);
+    // 사진을 보자는 말이었는데 카드에 붙일 것이 없었다
+    if rich.as_ref().is_some_and(|r| r.media.is_empty()) && !carded.is_empty() && said.contains("사진") {
+        ans.push_str("\n\n맞는 사진을 찾지 못해서 사진 없이 적었어요.");
+    }
     for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l) && draw::read(l).is_none()) {
         if let Some(c) = WEB.captures(&line) {
             if carded.iter().any(|n| *n == c[1]) {
@@ -60,7 +65,7 @@ pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, 
         }
     }
     if !names.is_empty() {
-        out.web(photos::search(web, &names, most));
+        out.web(photos::gather(web, &names, most, choose));
     } else if let Some(name) = unsaid {
         out.look(s, &name);
     }
@@ -97,6 +102,9 @@ pub(super) fn beneath(s: &Store, reply: i64) -> Option<String> {
     let extra = row.json("extra");
     let name = |m: &Value| {
         let name = [&m["caption"], &m["name"]].into_iter().map(st).find(|n| !n.is_empty()).unwrap_or("");
+        if truthy(&m["about"]) {
+            return format!("{name} (인터넷 사진, 실린 글의 제목은 {})", st(&m["about"]));
+        }
         // 어디 두었냐고 묻거나 다른 일에 쓰라고 하기도 한다
         let drawn = truthy(&m["drawn"]).then_some(&m["url"]).and_then(|u| find::behind(st(u)));
         drawn.map_or(name.into(), |p| format!("{name} (plop 이 그린 그림, 파일은 {})", p.display()))
@@ -171,10 +179,10 @@ impl Shown {
     fn web(&mut self, got: photos::Found) {
         self.say.push(got.say);
         self.none = got.files.is_empty();
-        for (path, name) in got.files {
-            self.file(&format!("{} | {name}", path.display()));
+        for f in got.files {
+            self.file(&format!("{} | {}", f.path.display(), f.caption));
             if let Some(m) = self.media.last_mut() {
-                m["name"] = json!(format!("{name}.{}", ext(&path))); // 받아 둔 파일의 이름은 뜻 없는 글자다
+                (m["name"], m["about"]) = (json!(f.name), json!(f.about)); // 받아 둔 파일의 이름은 뜻 없는 글자다
             }
         }
     }
@@ -305,24 +313,34 @@ impl Got {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reading::photos::Group;
     use crate::reading::site::{answer, page, png, Site};
+
+    /// 후보를 모두 맞다고 하는 눈.
+    fn all(groups: &[Group]) -> Option<Vec<Vec<usize>>> {
+        Some(groups.iter().map(|g| (0..g.rows.len().min(g.most)).collect()).collect())
+    }
 
     #[test]
     fn a_picture_from_the_web_is_shown_with_where_it_is_from() {
         let room = crate::result::files::tests::room();
         let s = &room.app().store;
         let site = Site::new(|host, _| match host {
-            "search.daum.net" => page(r#"{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/b",docurl:"https://zoo.example/1",thumbnail:"x"}"#),
-            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60)),
+            "search.daum.net" => {
+                page(r#"{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/b",docurl:"https://zoo.example/1",org_title:"판다 보러 가기",thumbnail:"x"}"#)
+            }
+            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(260)),
             _ => answer("404 Not Found", "", b""),
         });
         let seen = Seen::default();
-        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, "판다 사진 보여 줘", whole, ans.into());
+        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, &all, "판다 사진 보여 줘", whole, ans.into());
         assert_eq!(dress("네.", "네."), ("네.".into(), Map::new()));
         assert_eq!(dress("네.\n[보여주기] 없음", "네.").0, "네.");
         let (said, extra) = dress("찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.");
         assert_eq!(said, "판다 사진 1장이에요. [출처 1](https://zoo.example/1)");
-        assert_eq!((&extra["media"][0]["kind"], &extra["media"][0]["caption"]), (&json!("image"), &json!("판다 1")));
+        assert_eq!((&extra["media"][0]["kind"], &extra["media"][0]["caption"]), (&json!("image"), &json!("판다")));
+        let told = beneath(s, s.add_talk("hub", &said, true, Value::Object(extra))).unwrap();
+        assert!(told.contains("- 판다 (인터넷 사진, 실린 글의 제목은 판다 보러 가기)\n"), "{told}");
         // 사람이 말하지 않은 이름은 인터넷에 보내지 않고 이 컴퓨터에서 찾는다
         let (said, extra) = dress("[보여주기] 웹 사진: 김민수", "");
         assert!(said.contains("찾지 못했어요") && extra["find"]["where"] == "photo", "{said}");
@@ -338,24 +356,34 @@ mod tests {
                 let n = path.len();
                 page(&format!(r#"{{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/{n}",docurl:"https://food.example/{n}",thumbnail:"x"}}"#))
             }
-            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60 + path.rsplit('/').next().unwrap().parse::<u32>().unwrap())),
+            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(260 + path.rsplit('/').next().unwrap().parse::<u32>().unwrap())),
             _ => answer("404 Not Found", "", b""),
         });
         let seen = Seen::default();
         seen.add("소금집 밀가루집 없는집");
-        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, "전부 사진 보여 줘", whole, ans.into());
-        let all = ["소금집", "밀가루집", "없는집", "소금집"].map(|n| format!("\n[보여주기] 웹 사진: {n} | 2")).concat();
-        let (said, extra) = dress(&all, "세 곳의 사진이에요.");
+        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, &all, "전부 사진 보여 줘", whole, ans.into());
+        let four = ["소금집", "밀가루집", "없는집", "소금집"].map(|n| format!("\n[보여주기] 웹 사진: {n} | 2")).concat();
+        let (said, extra) = dress(&four, "세 곳의 사진이에요.");
         let captions: Vec<&str> = extra["media"].as_array().unwrap().iter().map(|m| st(&m["caption"])).collect();
         assert_eq!(captions, ["소금집", "밀가루집"]);
         assert!(
-            said.starts_with("세 곳의 사진이에요.\n\n사진 출처: [소금집](https://food.example/") && said.contains("찾지 못한 것") && said.contains("[없는집]")
+            said.starts_with("세 곳의 사진이에요.\n\n사진 출처: [소금집](https://food.example/") && said.contains("찾지 못해서") && said.contains("[없는집]")
         );
         let reply = s.add_talk("hub", &said, true, Value::Object(extra));
         let told = beneath(s, reply).unwrap();
         assert!(told.contains("- 소금집, 밀가루집\n") && told.contains("[없는집]") && !told.contains("http"), "{told}");
         let (said, extra) = dress("[보여주기] 웹 사진: 없는집 | 2", "없는집 사진이에요.");
-        assert!(said.starts_with("지금은 사진을") && extra.is_empty(), "{said}");
+        assert!(said.starts_with("맞는 사진을 찾지 못해서") && extra.is_empty(), "{said}");
+    }
+
+    #[test]
+    fn cards_without_a_right_picture_say_so_only_when_pictures_were_asked_for() {
+        let room = crate::result::files::tests::room();
+        let site = Site::new(|_, _| page(""));
+        let answer = "두 새예요.\n\n```카드\n달새 | 노란 부리 | 달새\n```";
+        let dress = |said: &str| dress(&room.app().store, &site.web(), &Seen::default(), &all, said, answer, answer.into()).0;
+        assert!(dress("달새 사진 보여 줘").ends_with("\n\n맞는 사진을 찾지 못해서 사진 없이 적었어요."));
+        assert_eq!(dress("달새 알려 줘"), answer);
     }
 
     #[test]

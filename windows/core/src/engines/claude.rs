@@ -9,6 +9,8 @@ use super::*;
 use crate::hands::Hand;
 use crate::os::proc;
 use crate::{conf, connectors, permissions};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -185,6 +187,9 @@ impl Claude {
         let free = req.tools == Tools::All && claude_super::is(app, req.job);
         let mut add = |list: &[&str]| a.extend(list.iter().map(|s| s.to_string()));
         match (req.tools, req.stream) {
+            (Tools::None, _) if !req.pics.is_empty() => {
+                add(&["--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config"])
+            }
             (Tools::None, false) => add(&["--output-format", "json", "--tools", "", "--strict-mcp-config"]),
             (Tools::None, true) => add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config"]),
             (Tools::Seek, _) => {
@@ -308,6 +313,20 @@ impl Claude {
     }
 }
 
+/// 표준 입력으로 줄 말. 그림이 있으면 글과 한 번에 보낸다: 파일을 여는 도구를 거치면 한 번 더 오간다.
+fn shown(req: &Req) -> std::io::Result<std::borrow::Cow<'_, str>> {
+    if req.pics.is_empty() {
+        return Ok(req.prompt.as_str().into());
+    }
+    let mut parts = vec![];
+    for path in &req.pics {
+        let kind = if ext(path) == "png" { "image/png" } else { "image/jpeg" };
+        parts.push(json!({"type": "image", "source": {"type": "base64", "media_type": kind, "data": STANDARD.encode(std::fs::read(path)?)}}));
+    }
+    parts.push(json!({"type": "text", "text": req.prompt}));
+    Ok(format!("{}\n", json!({"type": "user", "message": {"role": "user", "content": parts}})).into())
+}
+
 /// 사용자의 Chrome 앞의 문. 그 도구는 허락 도구를 거치지 않고 스스로 정하는 때가 있어, 늘 먼저 불리는 훅에 건다.
 /// args 를 주면 셸을 거치지 않아 Git Bash 가 없는 윈도우에서도 불리고, onFailure 가 없으면 문이 고장 났을 때 묻지 않고 지나간다.
 fn door(app: &A, jid: i64) -> Result<Value, String> {
@@ -389,8 +408,12 @@ impl Engine for Claude {
             args.extend(["--resume".into(), id.clone()]);
             args.extend(req.fork.then(|| "--fork-session".into()));
         }
+        let said = match shown(req) {
+            Ok(s) => s,
+            Err(e) => return Outcome::failed(Fail::Other, format!("그림을 읽지 못했어요: {e}")),
+        };
         let mut read = Reader::new(req);
-        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, &|t| req.left(app, t).is_none(), stop, &mut |l| read.line(l, on));
+        let ran = cli::run(&mut self.command(&p, &args, req), &said, &|t| req.left(app, t).is_none(), stop, &mut |l| read.line(l, on));
         connectors::met(&app.store, &self.name, &read.tools, &read.shut);
         read.called.iter().for_each(|t| connectors::used(&app.store, &self.name, t));
         match ran {

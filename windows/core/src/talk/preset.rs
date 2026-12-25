@@ -1,4 +1,4 @@
-//! 맡기기 묶음(server/presets.py): AI, 모델, 공들이는 정도, 권한을 이름 하나로 저장해 두고 보낼 때 {"preset": 이름} 으로 고른다.
+//! 맡기기 묶음(server/presets.py): AI, 모델, 노력, 권한을 이름 하나로 저장해 두고 보낼 때 {"preset": 이름} 으로 고른다.
 use crate::prelude::*;
 use crate::{conf, engines, models, permissions::levels};
 

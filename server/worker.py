@@ -989,7 +989,7 @@ class Worker:
         name, model, effort = (str(x or "").strip() for x in (engine, model, effort))
         effort = effort.lower()
         if effort and effort not in route.EFFORTS:
-            raise ValueError("공들이는 정도가 올바르지 않아요.")
+            raise ValueError("노력 정도가 올바르지 않아요.")
         eng = engines.get(name) if name else None
         if not eng:
             raise ValueError("없는 AI예요." if name else "모델을 고르려면 AI도 함께 골라 주세요.")
@@ -1013,7 +1013,7 @@ class Worker:
         if not d.get("engine"):
             effort = str(d.get("effort") or "").strip().lower()
             if effort and effort not in route.EFFORTS:
-                raise ValueError("공들이는 정도가 올바르지 않아요.")
+                raise ValueError("노력 정도가 올바르지 않아요.")
             return "@" + effort if effort else None
         eng, model, effort = self.chosen(d["engine"], d.get("model"), d.get("effort"))
         return eng.name + (":" + model if model else "") + ("@" + effort if effort else "")
@@ -1091,7 +1091,7 @@ class Worker:
         who_txt = eng.label if eng else "자동"
         mod_txt = route.model_label(mod_name) or mod_name
         eff_txt = route.EFFORT_LABEL.get(eff_val, "")
-        label = " · ".join(x for x in (who_txt, mod_txt, ("공들이는 정도 " + eff_txt) if eff_txt else "") if x)
+        label = " · ".join(x for x in (who_txt, mod_txt, ("노력 " + eff_txt) if eff_txt else "") if x)
         st.note(target["id"], ("설정을 바꿨어요: %s. 하던 단계를 멈추고 바뀐 설정으로 이어서 해요." if switch else
                                "설정을 바꿨어요: %s. 지금 단계는 그대로 하고 다음에 시작할 때부터 써요." if running else
                                "설정을 바꿨어요: %s") % label, quiet=True)
