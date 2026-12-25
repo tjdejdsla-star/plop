@@ -153,10 +153,16 @@ fn a_press_in_an_app_goes_through_the_same_door() {
     }
     // plop 밖의 세션은 그 창에 맡긴다
     let b = bench(json!({"perm_level": "super"}));
-    for (input, passes) in [(click(&refs[0]), true), (json!({"command": "cliclick c:1,2"}), true), (click(&refs[1]), false)] {
-        let call = Call { job: None, tool: "Bash", input: &input, id: "" };
+    for (tool, input, passes) in [
+        ("Bash", click(&refs[0]), true),
+        ("Bash", json!({"command": "cliclick c:1,2"}), true),
+        ("Bash", click(&refs[1]), false),
+        ("mcp__cua_repl__js", json!({"code": "x"}), true),
+        ("mcp__computer-use__left_click", json!({"coordinate": [1, 2]}), true),
+    ] {
+        let call = Call { job: None, tool, input: &input, id: "" };
         let v = judge::elsewhere(&b.app, &call, "Claude 세션".into(), "claude", "C:/work/shop", b.conf.clone(), windows());
-        assert_eq!(v.is_none(), passes, "{input}");
+        assert_eq!(v.is_none(), passes, "{tool} {input}");
     }
 }
 
@@ -355,4 +361,16 @@ fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     let said: Vec<&str> = rows.iter().map(|a| a.s("status")).collect();
     assert_eq!(said, ["allowed", "denied", "passed", "passed"]);
     assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", &*format!("{}: Claude·plop·바깥 연결 끄기", pc!("PC 에서 직접 묻기"))));
+}
+
+#[test]
+fn a_session_outside_presses_a_page_only_when_its_own_window_says_so() {
+    let b = bench(json!({"perm_level": "super", "perm_outside": "super"}));
+    let ask = |input: Value| {
+        let call = Call { job: None, tool: "mcp__claude-in-chrome__computer", input: &input, id: "" };
+        judge::elsewhere(&b.app, &call, "x".into(), "claude", "/tmp", b.conf.clone(), super::unix()).map(|d| d.verdict)
+    };
+    assert_eq!(ask(json!({"action": "left_click", "tabId": 7, "coordinate": [1, 2]})), None);
+    assert_eq!(ask(json!({"action": "key", "tabId": 7, "text": "Return"})), None);
+    assert_eq!(ask(json!({"action": "screenshot", "tabId": 7})), Some(Verdict::Allow));
 }

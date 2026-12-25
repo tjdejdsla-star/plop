@@ -55,6 +55,23 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
     add(out, rest, depth + 1)
 }
 
+/// 껍질에 -c 로 준 글의 자리. -lc 나 -cx 처럼 묶어 적기도 하고, -c 와 글 사이에 다른 표시가 오기도 한다(bash -c -- '글').
+pub fn told(args: &[String]) -> Option<usize> {
+    let flag = |a: &str| a.len() > 1 && a.starts_with(['-', '+']);
+    let (mut k, mut c) = (0, false);
+    while let Some(a) = args.get(k).filter(|a| flag(a)) {
+        k += 1;
+        if a == "--" {
+            break;
+        }
+        let long = a.starts_with("--");
+        c |= !long && a.starts_with('-') && a.contains('c');
+        // 값을 받는 표시: -o pipefail, --rcfile 파일
+        k += usize::from(!long && a.contains(['o', 'O']) || matches!(a.as_str(), "--rcfile" | "--init-file"));
+    }
+    c.then_some(k)
+}
+
 /// uv run [표시 …] 명령 … · uv run a.py
 pub fn uv(out: &mut Scan, args: &[String], depth: u8) -> Read<()> {
     let mut k = 0;

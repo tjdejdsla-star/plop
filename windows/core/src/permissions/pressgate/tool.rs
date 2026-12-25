@@ -1,6 +1,6 @@
 //! 화면을 누르는 프로그램(agent-desktop, cliclick, osascript)에 준 인자를 읽는다. 껍질이 풀고 난 낱말들을 받는다.
 use super::super::chrome::name::{has, rx};
-use super::{refs, Hit};
+use super::{name, refs, Hit};
 
 /// 화면을 보거나 옮기기만 하는 것
 const LOOK: &[&str] = &[
@@ -127,6 +127,10 @@ pub fn agent(args: &[String]) -> Option<Hit> {
         Err(no) => return Some(no),
     };
     let Some((sub, more)) = t.spots.split_first() else { return (!args.is_empty() && !t.help).then_some(Hit::Unknown) };
+    // plop 과 Claude 를 끄거나, 그 창에 글쇠를 치는 것(⌘Q)
+    if *sub == "close-app" && args.iter().any(|a| name::ours(a)) || matches!(*sub, "press" | "key-down") && app(args).is_some_and(name::ours) {
+        return Some(Hit::Own);
+    }
     if LOOK.contains(sub) || more.is_empty() && t.help {
         return None;
     }
@@ -149,6 +153,12 @@ pub fn agent(args: &[String]) -> Option<Hit> {
         _ => false, // 좌표 누르기, 끌기, 키 누르고 있기, 묶음, 알림 단추, 모르는 명령
     };
     (!fine).then_some(Hit::Unknown)
+}
+
+/// --app 으로 적은 앱.
+fn app(args: &[String]) -> Option<&str> {
+    let glued = args.iter().find_map(|a| a.strip_prefix("--app="));
+    glued.or_else(|| args.iter().zip(args.iter().skip(1)).find(|(a, _)| *a == "--app").map(|(_, v)| v.as_str()))
 }
 
 pub fn cliclick(args: &[String]) -> Option<Hit> {

@@ -4,6 +4,7 @@
 //! 자료 폴더에 두지 않는 까닭: 이름에 빈칸이 있어 따옴표 없는 명령이 깨지고, 그 안을 건드리는 명령은 plop 을 고치는 것으로 보여 물음이 뜬다.
 use crate::os::proc;
 use crate::prelude::*;
+use crate::util::sha256_hex;
 use crate::web;
 use regex::Regex;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,8 @@ use std::time::Duration;
 
 /// 실행 파일에 담긴 이름의 앞머리
 const HEAD: &str = "tools/";
+/// 옛 plop 의 도구를 적어 두는 설정 칸
+pub const OLD: &str = "old_tools";
 /// 화면 찍기가 기대는 웹 소켓이 든 판
 const NODE: u32 = 22;
 const SHUT_LIMIT: Duration = Duration::from_secs(60);
@@ -70,7 +73,21 @@ fn lay(root: &Path) -> bool {
 pub fn ours(path: &Path) -> bool {
     let name = path.strip_prefix(root()).ok().map(|p| p.to_string_lossy().into_owned());
     let text = name.filter(|n| n.starts_with(HEAD)).and_then(|n| web::text(&n));
-    text.is_some_and(|t| std::fs::read_to_string(path).is_ok_and(|now| now == t))
+    text.is_some_and(|t| std::fs::read_to_string(path).is_ok_and(|now| now == t)) || was_ours(path)
+}
+
+/// 옛 plop 의 도구가 옮겨 올 때 그대로인가. 이어 하는 대화의 AI 는 옛 자리를 기억해 부른다.
+fn was_ours(path: &Path) -> bool {
+    let print = conf::get()[OLD][path.to_string_lossy().as_ref()].as_str().map(String::from);
+    print.is_some_and(|p| std::fs::read(path).is_ok_and(|now| sha256_hex(&now) == p))
+}
+
+/// 옛 plop 의 폴더에 있는 같은 이름의 도구들과 그 속의 지문. 옮겨 올 때 설정의 OLD 칸에 적는다.
+pub fn prints(old: &Path) -> Value {
+    all()
+        .filter_map(|n| Some((old.join(n).to_string_lossy().into_owned(), json!(sha256_hex(&std::fs::read(old.join(n)).ok()?)))))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 // ---------------------------------------------------------------- 일마다

@@ -47,7 +47,7 @@ pub fn files(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
 }
 
 /// 속을 볼 수 있는 파일이 있는가. 네트워크 자리는 건드리지 않는다.
-fn there(path: &Path) -> bool {
+pub fn there(path: &Path) -> bool {
     !path.to_string_lossy().starts_with("//") && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= BIG)
 }
 
@@ -168,8 +168,13 @@ fn laid(text: &str) -> Vec<(PathBuf, String)> {
     out
 }
 
+/// 돌리려는 파일들의 자리. 아직 없는 것과 별표로 적은 것도 든다.
+pub fn aims(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
+    runs(g, res, cwd).into_iter().map(|r| r.path).collect()
+}
+
 /// 껍질이나 언어 프로그램이 무엇을 돌리는가.
-enum Aim<'a> {
+pub enum Aim<'a> {
     /// 파일과 거기에 준 인자
     File(&'a str, &'a [String]),
     /// 표준 입력으로 받은 글
@@ -178,20 +183,36 @@ enum Aim<'a> {
     Inline,
 }
 
-fn aim(p: &Prog) -> Aim<'_> {
+pub fn aim(p: &Prog) -> Aim<'_> {
+    let shell = progs::has(progs::SHELLS, &p.name);
     let mut args = p.args.iter().map(String::as_str).enumerate();
     while let Some((k, a)) = args.next() {
         match a {
-            "-c" | "-e" | "--eval" | "-m" => return Aim::Inline,
+            "-c" | "--eval" | "-m" => return Aim::Inline,
+            "-e" if !shell => return Aim::Inline, // 껍질의 -e 는 어긋나면 멈추라는 표시다
+            "-s" if shell => return Aim::Fed,
+            "-" if shell => {} // 여기까지가 표시라는 뜻이다
             "-" => return Aim::Fed,
-            // osascript -l JavaScript a.js
-            "-l" | "-s" if p.name == "osascript" => _ = args.next(),
-            a if a.starts_with('-') => {}
-            a if a.starts_with("/dev/fd/") => return Aim::Fed, // bash <(cat a.sh)
+            a if takes(&p.name, a) => _ = args.next(),
+            a if a.starts_with('-') || shell && a.starts_with('+') => {}
+            "run" | "watch" if matches!(p.name.as_str(), "deno" | "bun" | "tsx") => {}
+            a if a.starts_with("/dev/fd/") || a == "/dev/stdin" => return Aim::Fed, // bash <(cat a.sh)
             a => return Aim::File(a, &p.args[k + 1..]),
         }
     }
     Aim::Fed
+}
+
+/// 뒤의 낱말을 값으로 받는 표시인가: osascript -l JavaScript a.js, python -W ignore a.py
+fn takes(name: &str, flag: &str) -> bool {
+    match name {
+        "osascript" => matches!(flag, "-l" | "-s"),
+        "python" => matches!(flag, "-W" | "-X"),
+        "node" | "tsx" | "bun" | "deno" => matches!(flag, "-r" | "--require" | "--import" | "--loader" | "-C" | "--conditions"),
+        "ruby" => matches!(flag, "-r" | "-I" | "-C"),
+        "sh" | "bash" | "zsh" | "dash" | "ksh" => matches!(flag, "-o" | "+o" | "-O" | "+O"),
+        _ => false,
+    }
 }
 
 /// osascript 가 돌릴 파일의 속을 볼 수 없는가: 묶어 둔 것, 아직 없는 것, 어느 것인지 모르는 것. 이 명령이 적어 넣는 것은 글이 명령에 있다.

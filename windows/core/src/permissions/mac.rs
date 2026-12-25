@@ -143,6 +143,7 @@ pub fn cuts(p: &Prog) -> bool {
         "brew" => {
             first == "services" && ["stop", "restart", "kill"].iter().any(|t| has_arg(t)) && (has_arg("--all") || low.iter().skip(1).any(|a| vital_name(a)))
         }
+        "agent-desktop" => has_arg("close-app") && low.iter().any(|a| vital_name(a)),
         "launchctl" => first == "reboot" || first == "bootout" && low.get(1).is_some_and(|t| whole_login(t)) && low.len() == 2,
         "systemsetup" => has_arg("-setremotelogin") && has_arg("off"),
         "kickstart" => has_arg("-deactivate") || has_arg("-stop"),

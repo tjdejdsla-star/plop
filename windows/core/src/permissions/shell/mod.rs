@@ -61,6 +61,10 @@ pub struct Scan {
     pub said: Vec<String>,
     /// 나온 글을 읽기만 하지 않는 것에 이어 넘기는가: … | sh
     pub pours: bool,
+    /// 앞의 글을 | 로 받는 프로그램의 번호와, 앞이 여러 명령의 묶음( )·{ } 인가
+    pub pipes: BTreeMap<usize, bool>,
+    /// 묶음에서 나온 글을 적는 > 의 번호(Write 의 at)
+    pub piles: BTreeSet<usize>,
     /// 표준 입력으로 파일이나 다른 글을 받는다(<, <<<)
     pub input: bool,
     /// 값이 적힌 그대로인 변수
@@ -168,7 +172,7 @@ impl Scan {
 /// 배열 인자(a, b, c)를 한 인자로 묶을 때 사이에 끼우는 글자.
 pub const JOIN: char = '\u{1f}';
 /// bash 의 X=(a b) 에 든 값들 사이에 끼우는 글자. 값이 하나여도 앞에 붙는다.
-const LIST: char = '\u{1e}';
+pub const LIST: char = '\u{1e}';
 
 /// 읽어 낼 수 없는 명령.
 #[derive(Debug)]
@@ -229,6 +233,9 @@ fn read(shell: Shell, text: &str, depth: u8, out: &mut Scan) -> Read<()> {
 /// 프로그램 이름: 폴더, 확장자, 판 번호를 떼고 소문자로.
 pub fn base(word: &str) -> String {
     let w = word.trim().trim_matches(|c| c == '"' || c == '\'');
+    if w == "." {
+        return w.into(); // . a.sh 는 source a.sh 다
+    }
     let last = w.rsplit(['/', '\\']).next().unwrap_or(w).to_lowercase();
     let last = last.trim_end_matches(['.', ' ']);
     let cut = [".exe", ".cmd", ".bat", ".com"].iter().find_map(|e| last.strip_suffix(e)).unwrap_or(last);
@@ -316,6 +323,9 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
         out.progs.remove(at); // 속의 명령이 모두 목록에 있으므로 껍질은 하는 일이 없다
         out.writes.iter_mut().filter(|w| w.at > at).for_each(|w| w.at -= 1);
         out.docs.iter_mut().filter(|d| d.0 > at).for_each(|d| d.0 -= 1);
+        let less = |k: usize| if k > at { k - 1 } else { k };
+        out.pipes = std::mem::take(&mut out.pipes).into_iter().map(|(k, all)| (less(k), all)).collect();
+        out.piles = std::mem::take(&mut out.piles).into_iter().map(less).collect();
     }
     Ok(())
 }
@@ -325,10 +335,8 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
     let after = |k: usize| args.get(k + 1).ok_or(No);
     match name {
         _ if progs::SHELLS.has(name) => {
-            // -c, -lc 처럼 묶어 적기도 한다
-            let hit = args.iter().position(|a| a.starts_with('-') && !a.starts_with("--") && a.ends_with('c'));
-            if let Some(k) = hit {
-                return read(Shell::Bash, after(k)?, depth + 1, out).map(|_| true);
+            if let Some(k) = wrap::told(args) {
+                return read(Shell::Bash, args.get(k).ok_or(No)?, depth + 1, out).map(|_| true);
             }
         }
         "powershell" | "pwsh" | "powershell_ise" => return power_args(out, name, args, depth),
