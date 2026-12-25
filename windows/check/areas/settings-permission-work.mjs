@@ -16,7 +16,7 @@ export async function run(t) {
 
 // ---------------------------------------------------------------- 정한 것이 다음 일에 먹는지
 /// 그 명령을 쓰는 일을 맡겼을 때 무엇이 되는지: 'ask' 물음, 'do' 묻지 않고 함, 'no' 묻지 않고 하지 않음.
-/// 물었으면 answer 로 답한다. review 는 Auto 의 검토 AI 가 할 말.
+/// 물었으면 answer 로 답한다(함수면 화면에서 누른다). review 는 Auto 의 검토 AI 가 할 말.
 async function meets(t, command, { answer = { allow: false }, review = 'ASK\n모르겠어요' } = {}) {
   const word = `${++meets.n}번 도구 점검`;
   t.acts([
@@ -27,7 +27,7 @@ async function meets(t, command, { answer = { allow: false }, review = 'ASK\n모
   await t.post('/capture', { text: `${word} 해 줘`, from: 'windows' });
   const line = await t.until(async () => (await t.threads()).find(l => !had.has(l.id) && ['me', 'new'].includes(l.phase)), '일이 끝나지도 묻지도 않아요', 40);
   if (line.phase === 'me') {
-    await t.post(line.need.acts[0].call.path, answer);
+    await (typeof answer === 'function' ? answer() : t.post(line.need.acts[0].call.path, answer));
     await t.phase(line.id, 'new');
     return 'ask';
   }
@@ -82,7 +82,7 @@ async function works(t) {
     mkdirSync(keep, { recursive: true });
     writeFileSync(join(keep, '원본.txt'), '하나뿐인 글');
     try {
-      await meetsAre(t, [['rm -rf ~/plop-check-keep', 'ask']]);
+      await meetsAre(t, [['rm -rf ~/plop-check-keep', 'ask']], { answer: () => t.button('지우기') });
     } finally {
       rmSync(keep, { recursive: true });
     }
