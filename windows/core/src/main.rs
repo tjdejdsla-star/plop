@@ -20,6 +20,11 @@ fn main() {
     if let Some(code) = plop_core::cli::run(std::env::args().skip(1)) {
         std::process::exit(code);
     }
+    // 잘못 적은 부속 이름으로 plop 이 하나 더 켜지지 않게 한다
+    if let Some(word) = std::env::args().nth(1).filter(|w| !w.starts_with('-')) {
+        eprintln!("모르는 명령이에요: {word}");
+        std::process::exit(2);
+    }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().thread_stack_size(1 << 20).build().expect("tokio");
     let port = std::env::var("PLOP_SERVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787);
     let app = match rt.block_on(app::start(port)) {

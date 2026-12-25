@@ -186,12 +186,21 @@ pub async fn start(want: u16) -> Result<A, Trouble> {
 async fn listen(want: u16) -> std::io::Result<tokio::net::TcpListener> {
     let mut last = None;
     for p in want..want.saturating_add(20) {
+        if used(p).await {
+            continue;
+        }
         match tokio::net::TcpListener::bind(("127.0.0.1", p)).await {
             Ok(l) => return Ok(l),
             Err(e) => last = Some(e),
         }
     }
     Err(last.unwrap_or_else(|| std::io::Error::other("빈 포트가 없어요")))
+}
+
+/// macOS 는 남이 모든 주소(*)로 연 포트에도 127.0.0.1 을 또 열어 주고, 그러면 그 앱으로 가던 것을 plop 이 가로챈다. 먼저 두드려 본다.
+async fn used(port: u16) -> bool {
+    let knock = tokio::net::TcpStream::connect(("127.0.0.1", port));
+    cfg!(target_os = "macos") && tokio::time::timeout(Duration::from_millis(500), knock).await.is_ok_and(|r| r.is_ok())
 }
 
 /// 같은 자료 폴더로 켜진 plop 이 있으면 그 포트. 자료 폴더의 lock 파일을 잡아 둘이 함께 켜지지 않게 한다.
@@ -209,5 +218,19 @@ pub(crate) fn already_on(data: &std::path::Path) -> Option<u16> {
             None
         }
         Err(_) => Some(std::fs::read_to_string(data.join("port")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_another_app_uses_is_passed_over() {
+        let other = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let ours = rt.block_on(listen(port)).unwrap();
+        assert_ne!(ours.local_addr().unwrap().port(), port);
     }
 }

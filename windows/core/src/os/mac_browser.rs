@@ -184,3 +184,16 @@ impl Browser for Front {
         std::thread::sleep(long);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_without_a_window_is_left_alone() {
+        let me = Front::by(std::process::id()).expect("AX 의 함수들");
+        assert!(matches!(me.front(), Err(Why::Stop(_))));
+        let all = me.whole();
+        assert_eq!((all.kids().len(), all.filled(), all.url(), all.same(&me.whole())), (0, 0, String::new(), true));
+    }
+}
