@@ -11,14 +11,14 @@ macro_rules! acts {
 
 rx! {
     // 화면을 만지는 것의 이름
-    ANY = r"(?i)agent-desktop|osascript|osacompile|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|appscript|cliclick|pyautogui|pynput|CGEvent|CGPost|AXUIElement|AXPress|vncdo|\bhs\s+-c\b|computer[-_]use|\b(?:8790|5900)\b|macview/|@s\w+:e\d|mouse-click|/\.agent[-*?\[]";
+    ANY = r"(?i)agent-desktop|osascript|osacompile|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|appscript|cliclick|pyautogui|pynput|CGEvent|CGPost|AXUIElement|AXPress|vncdo|\bhs\s+-c\b|computer[-_]use|\b(?:8790|5900)\b|macview/|@s\w+:e\d|mouse-click|/\.agent[-*?\[{]|\brefmap\.json|\b[dtr]?c:\d+,\d+\b|\bkp:(?:return|enter|space)\b";
     CODE = concat!(
         r#"import\s+pyautogui\s+as\b|from\s+pyautogui\s+import\b|\bhs\s+-c\b|["'](?:[\w./-]*/)?cliclick["']\s*,|pyautogui\s*\.\s*(?!position|size|screenshot|locate)\w+|\bpynput\b|"#,
         r"CGEventPost|CGPost(?:Mouse|Keyboard)|CGEventCreate(?:Mouse|Keyboard)|CGEvent\s*\(\s*(?:mouse|keyboard)|AXUIElementPerformAction|kAXPressAction|AXUIElementPostKeyboard|\bvncdo(?:tool)?\b"
     );
     // 화면 공유와 plop 의 화면 보기로 누르는 것
-    PORT = r#"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[?::1\]?)["'\s,:)]{1,4}(?:8790|5900)\b|\bmacview/(?:open|send|stream)\b"#;
-    WIRE = r#"(?i)ws://|-X\s*['"]?(?:POST|PUT)|--request|\s-d\b|--data|--json|\bsend|websocket|create_connection|\bconnect|\bPOST\b|(?:^|[\s;|&])(?:nc|ncat|socat|telnet)\s"#;
+    PORT = r#"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[?::1\]?)["'\s,:)/]{1,4}(?:8790|5900)\b|\bmacview/(?:open|send|stream)\b"#;
+    WIRE = r#"(?i)ws://|-X\s*['"]?(?:POST|PUT)|--request|\s-d\b|--data|--json|\bsend|websocket|create_connection|\bconnect|\bPOST\b|\bdata\s*=|/dev/tcp/|(?:^|[\s;|&])(?:nc|ncat|socat|telnet)\s"#;
     AGENT = concat!(r#"(?i)agent-desktop["'\s,\])]+[^\n]{0,80}?"#, acts!());
     CLI = r#"(?i)cliclick["'\s,]+[^\n]{0,60}?\b(?:c|dc|tc|rc|dd|du|kp):"#;
     // 이름을 변수에 담아 부르거나, 다른 이름으로 부르는 것
@@ -35,7 +35,7 @@ rx! {
     );
     SCRIPT = r#"\b(?i:osa(?:script|compile))["']?(?:[\s,)]|$)|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|\bappscript\b|\bApplication\s*\(|(?i:\btell\s+(?:app|process))"#;
     // 누를 것의 이름이 적힌 표를 고치는 것
-    TABLE = r#"(?i)(?:^|[/\s"'])\.agent(?:-desktop\b|[-*?\[])"#;
+    TABLE = r#"(?i)(?:^|[/\s"'])\.(?:agent-desktop\b|agent[-*?\[{]|a[a-z-]{0,12}[*?\[])|(?:~|\$HOME|\$\{HOME\})/\.[*?\[{]|\brefmap\.json"#;
     WRITES = r"(?i)>|\b(?:cp|mv|tee|sed|ln|dd|write|dump|open|rsync|install|python3?|node|perl|ruby|sh|bash|zsh)\b";
 }
 
@@ -47,6 +47,11 @@ fn bare(text: &str) -> String {
 /// 화면을 만지는 것의 이름이 보이나.
 pub fn mentions(text: &str) -> bool {
     has(&ANY, text) || has(&ANY, &bare(text))
+}
+
+/// 누르는 프로그램에 줄 법한 인자들인가.
+pub fn acts(args: &str) -> bool {
+    has(&ACTS, args) || has(&CLI_ACTS, args)
 }
 
 /// 표가 있는 폴더를 가리키나.
@@ -63,7 +68,7 @@ fn presses(text: &str) -> bool {
     table(text) && has(&WRITES, text)
         || split()
         || [&AGENT, &CLI, &ON_REF, &CODE].iter().any(|rx| has(rx, text))
-        || has(&NICK, text) && (has(&ACTS, text) || has(&CLI_ACTS, text))
+        || has(&NICK, text) && acts(text)
         || has(&PORT, text) && has(&WIRE, text)
 }
 

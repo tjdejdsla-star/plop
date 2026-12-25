@@ -154,7 +154,7 @@ pub fn elsewhere(app: &A, call: &Call<'_>, from: String, engine: &str, cwd: &str
         _ if THEIRS.contains(&call.tool) => Some("고르거나 답해야 하는 물음"),
         Kind::Lifeline => Some("Claude·plop·바깥 연결 끄기"),
         Kind::Hub => Some("plop 자신을 건드림"),
-        _ if pressgate::stop(&case.g, call.tool, call.input, &case.g.make(case.cwd.clone())).is_some() => Some("앱 화면 누르기"),
+        _ if pressgate::outside(app, &case.g, call, &case.cwd) => Some("앱 화면 누르기"),
         _ => None,
     };
     if let Some(why) = left {

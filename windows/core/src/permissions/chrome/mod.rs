@@ -13,7 +13,7 @@ pub(super) mod name;
 mod page;
 pub(super) mod press;
 mod script;
-pub use door::door;
+pub use door::{door, outside};
 pub use press::money;
 pub(super) use script::reads_only;
 
@@ -431,6 +431,17 @@ impl Gate {
             j.tabs = was;
             no
         })
+    }
+
+    /// 본 것이 없는 채로 물어도 막히는가. 바깥 세션이 무엇을 보고 누르는지는 plop 이 모른다.
+    pub fn alone(&self, tool: &str, input: &Value) -> Option<No> {
+        let t = tool_of(tool)?;
+        let mut j = Job { doors: self.doors.lock().clone(), ..Job::default() };
+        if t == "browser_batch" {
+            act::batch(&mut j, input)
+        } else {
+            act::one(&mut j, &t, input)
+        }
     }
 
     /// 사람이 카드로 허락하면 눌리므로 페이지가 바뀔 수 있다: 본 이름과 적힌 말을 버리고 다시 찾게 한다.

@@ -1,7 +1,7 @@
 //! AppleScript 와 JXA 의 글. 이름이 글자 그대로 적힌 누르기만 읽고, 나머지 누르기는 모르는 것으로 본다.
 use super::super::chrome::name::{has, rx};
 use super::super::chrome::reads_only;
-use super::name::Button;
+use super::name::{ours, Button};
 use super::{tool, Hit};
 use fancy_regex::{Captures, Regex};
 use std::collections::BTreeSet;
@@ -23,6 +23,7 @@ rx! {
         r#"\s+"([^"\n]*)"(?!\s*&)([^\n]*)"#
     );
     QUOTED = r#""([^"\n]*)""#;
+    LITERAL = r#""((?:[^"\\\n]|\\.)*)""#;
     PRESSING = r"(?i)AX(?:Press|Confirm|Pick)\b";
     KEYSTROKE = r"(?i)\bkeystroke\b";
     TAB = r"(?i)^\s+tab\b(?!\s*&)";
@@ -31,6 +32,10 @@ rx! {
     KEY_CODE = r"(?i)\bkey\s+(?:code|down)\b";
     NUMBER = r"^\s+(\d+)\b";
     WITH_COMMAND = r"(?i)^\s+\d+\s+using[^\n]*command";
+    // 터미널에 시키는 것도 든다: do script "sh a.sh", write text "sh a.sh"
+    SHELL = r"(?i)\b(?:do ?(?:shell ?)?script|write text)\b[\s(]*";
+    TOLD = r#"(?i)\btell\s+(?:app|application)\s+(?:id\s+)?"([^"\n]+)""#;
+    HELPER = r"(?i)^(?:system events|com\.apple\.systemevents)$";
     // 펼쳐져 다른 이름이 될 수 있는 글자
     FILLED = r"[$`%\\{]";
 }
@@ -104,13 +109,57 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// 어느 앱의 단추인지 단정하지 않고, 적힌 앱마다 보아 하나라도 걸리면 막는다. 이름으로 적지 않은 앱(맨 앞의 앱, 이름표로 찾은 앱)은 빈 말이다.
+fn apps(text: &str) -> BTreeSet<&str> {
+    let named = |rx| each(rx, text).map(|(c, _)| c.get(1).map_or("", |m| m.as_str())).map(|a| if tool::open(a) { "" } else { a });
+    let mut out: BTreeSet<&str> = named(&PROCESS).collect();
+    if out.is_empty() {
+        out.extend(named(&TOLD).filter(|a| !has(&HELPER, a)));
+    }
+    if out.is_empty() || has(&SOME_PROCESS, text) {
+        out.insert("");
+    }
+    out
+}
+
+/// do shell script 로 껍질에 시키는 글들과, 그 글을 볼 수 없는 것이 있는가. 변수가 섞이면 적힌 다른 글도 그 값일 수 있어 함께 준다.
+pub fn shells(text: &str) -> (Vec<String>, bool) {
+    let mut out: Vec<String> = each(&SHELL, text).map(|(_, rest)| told(rest)).collect();
+    if out.iter().any(|t| t.contains("$x")) {
+        out.extend(each(&LITERAL, text).map(|(c, _)| unescape(bit(&c, 1))).filter(|t| t.contains(' ')));
+    }
+    let lost = out.iter().any(|t| t.trim() == "$x") && out.iter().all(|t| t.trim() == "$x");
+    (out, lost)
+}
+
+/// 이어 붙인 글(&, +) 하나. 글자 그대로가 아닌 조각은 $x 로 적는다.
+fn told(mut rest: &str) -> String {
+    let mut out = String::new();
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', '\\']);
+        if let Some(q) = rest.chars().next().filter(|c| matches!(c, '"' | '\'' | '“' | '”')) {
+            let body = &rest[q.len_utf8()..];
+            let mut slashed = false;
+            let end = body.char_indices().find(|(_, c)| {
+                let here = !slashed && (*c == q || q == '“' && *c == '”');
+                slashed = *c == '\\' && !slashed;
+                here
+            });
+            let Some((k, shut)) = end else { return out + rest };
+            out += &unescape(&body[..k]);
+            rest = &body[k + shut.len_utf8()..];
+        } else {
+            out += "$x";
+            rest = rest.trim_start_matches(|c: char| !matches!(c, '&' | '+' | '\n' | ')'));
+        }
+        let Some(next) = rest.trim_start_matches([' ', '\t']).strip_prefix(['&', '+']) else { return out };
+        rest = next;
+    }
+}
+
 /// 이름을 적어 누르는 것들.
 fn clicks(text: &str) -> Vec<Hit> {
-    // 어느 앱의 단추인지 단정하지 않고, 적힌 앱마다 보아 하나라도 걸리면 막는다
-    let mut apps: BTreeSet<&str> = each(&PROCESS, text).map(|(c, _)| bit(&c, 1)).map(|a| if tool::open(a) { "" } else { a }).collect();
-    if apps.is_empty() || has(&SOME_PROCESS, text) {
-        apps.insert("");
-    }
+    let apps = apps(text);
     let (mut out, mut seen) = (vec![], 0);
     for (c, mut rest) in each(&CLICK, text) {
         if bit(&c, 1).eq_ignore_ascii_case("perform") {
@@ -135,8 +184,11 @@ fn clicks(text: &str) -> Vec<Hit> {
     out
 }
 
-/// 글쇠로 누르는 것들.
+/// 글쇠로 누르는 것들. plop 과 Claude 의 창에는 무엇도 치지 않는다(⌘Q 와 ⌘W 도 있다).
 fn keys(text: &str) -> Vec<Hit> {
+    if (has(&KEYSTROKE, text) || has(&KEY_CODE, text)) && [&PROCESS, &TOLD].iter().any(|rx| each(rx, text).any(|(c, _)| ours(bit(&c, 1)))) {
+        return vec![Hit::Own];
+    }
     let typed = each(&KEYSTROKE, text).filter(|(_, rest)| !types(rest)).map(|_| Hit::Unknown);
     let coded = each(&KEY_CODE, text).filter(|(_, rest)| !moves(rest)).map(|_| Hit::Unknown);
     typed.chain(coded).collect()

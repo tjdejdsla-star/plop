@@ -201,7 +201,7 @@ fn closes(words: &[String], w: &str) -> bool {
     ZSH && words.first().is_some_and(|f| w == "}" || f == "[[" && words.last().is_some_and(|l| l == "]]"))
 }
 
-/// 이어 적은 글(<<)을 그것을 받는 프로그램에 붙인다: 방금 읽은 명령의 가장 안쪽 것.
+/// 이어 적은 글(<<, <<<)을 그것을 받는 프로그램에 붙인다: 방금 읽은 명령의 가장 안쪽 것.
 fn give(held: &mut Vec<String>, out: &mut Scan) {
     let at = out.progs.len().saturating_sub(1);
     out.docs.extend(held.drain(..).map(|t| (at, t)));
@@ -223,6 +223,9 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
         match tok {
             Tok::Op(">" | ">>") => {
                 let Some(Tok::Word(w)) = toks.get(i + 1) else { return Err(No) };
+                if words.is_empty() {
+                    out.piles.insert(out.progs.len());
+                }
                 out.write(w, depth);
                 i += 2;
             }
@@ -234,6 +237,8 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                         scan_in(Shell::Bash, w, depth + 1, out)?;
                     } else if CODERS.has(&to) {
                         out.code.push(w.clone());
+                    } else if *t == "<<<" {
+                        held.push(w.clone());
                     }
                     out.words.push(w.clone());
                     i += 1;
@@ -246,7 +251,11 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                 i += 1;
             }
             Tok::Op(t) => {
+                let pile = words.is_empty();
                 finish(&mut words, out, depth)?;
+                if matches!(*t, "|" | "|&") {
+                    out.pipes.insert(out.progs.len(), pile);
+                }
                 give(&mut held, out);
                 out.forked |= matches!(*t, "(" | "&");
                 out.pours |= matches!(*t, "|" | "|&") && !toks.get(i + 1).is_some_and(looks);

@@ -26,6 +26,11 @@ fn shape(pattern: &str) -> Option<Regex> {
     Regex::new(&(re + "$")).ok()
 }
 
+/// 이 이름이 틀에 맞는가.
+pub fn fits(pattern: &str, name: &str) -> bool {
+    pattern == name || (wild(pattern) || pattern.contains('[')) && shape(pattern).is_some_and(|s| s.is_match(name))
+}
+
 fn names(dir: &Path) -> Vec<String> {
     let all = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
     let mut all: Vec<String> = all.filter(|n| !n.starts_with('.')).collect();

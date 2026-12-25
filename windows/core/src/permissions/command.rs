@@ -434,7 +434,7 @@ fn filing(d: &Desk, l: &Line) -> Found {
         parts(res).into_iter().filter(|x| !has(progs::FILERS, x.split(' ').next().unwrap_or("")) && !has(progs::WEB, x)).map(|x| format!("명령:{x}")).collect();
     if l.touch.paths.is_empty() {
         // 이름만 바꿔 다른 것을 돌릴 수 있는 환경이면 기억하지 않는다
-        return if res.shifty { Found::bare(Kind::Command) } else { Found::tagged(Kind::Command, runs) };
+        return if res.shifty || res.progs.iter().any(|p| p.name == ".") { Found::bare(Kind::Command) } else { Found::tagged(Kind::Command, runs) };
     }
     let place = if l.touch.paths.iter().all(|p| g.in_shop(p)) {
         Kind::WriteShop

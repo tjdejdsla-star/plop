@@ -362,3 +362,15 @@ fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     assert_eq!(said, ["allowed", "denied", "passed", "passed"]);
     assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", &*format!("{}: Claude·plop·바깥 연결 끄기", pc!("PC 에서 직접 묻기"))));
 }
+
+#[test]
+fn a_session_outside_presses_a_page_only_when_its_own_window_says_so() {
+    let b = bench(json!({"perm_level": "super", "perm_outside": "super"}));
+    let ask = |input: Value| {
+        let call = Call { job: None, tool: "mcp__claude-in-chrome__computer", input: &input, id: "" };
+        judge::elsewhere(&b.app, &call, "x".into(), "claude", "/tmp", b.conf.clone(), super::unix()).map(|d| d.verdict)
+    };
+    assert_eq!(ask(json!({"action": "left_click", "tabId": 7, "coordinate": [1, 2]})), None);
+    assert_eq!(ask(json!({"action": "key", "tabId": 7, "text": "Return"})), None);
+    assert_eq!(ask(json!({"action": "screenshot", "tabId": 7})), Some(Verdict::Allow));
+}
