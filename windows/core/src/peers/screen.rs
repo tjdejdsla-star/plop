@@ -72,6 +72,11 @@ pub fn home(app: &A, name: &str) -> Result<String, Bad> {
     Ok(format!("http://{}:{port}", host(&v)))
 }
 
+/// 그 화면들을 여는 문의 번호. 아직 열지 않았으면 없다.
+pub fn port(app: &A) -> Option<u16> {
+    *app.of::<Door>().port.lock()
+}
+
 /// 이 주소가 붙인 컴퓨터의 화면이면 그 이름. 창이 지금 무엇을 보이는지 이것으로 안다.
 pub fn at(app: &A, uri: &str) -> Option<String> {
     let port = (*app.of::<Door>().port.lock())?;

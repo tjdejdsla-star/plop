@@ -93,16 +93,51 @@ fn a_press_that_buys_is_left_to_the_person() {
     assert_eq!(press(2), Verdict::Allow);
 }
 
+/// Auto 는 마지막에 모아 여쭙지 않으니 그 자리에서 묻는다. 허락해도 다음 누르기는 다시 찾은 이름으로 본다.
+#[test]
+fn a_press_that_buys_is_asked_at_once_in_auto() {
+    let b = bench(json!({"perm_level": "auto", "perm_review": {"off": true}}));
+    let (gate, tool) = (b.app.of::<super::super::chrome::Gate>(), |n: &str| format!("mcp__claude-in-chrome__{n}"));
+    let see = |id: &str, url: &str| {
+        gate.called(b.job, id, &tool("find"), &json!({"tabId": 7, "query": "단추"}));
+        gate.result(b.job, id, &format!("ref_1 button \"결제하기\"\n\nTab Context:\n  • tabId 7: \"가게\" (\"{url}\")"), false);
+    };
+    see("f1", "https://shop.example.test/cart");
+    let click = json!({"action": "left_click", "tabId": 7, "ref": "ref_1"});
+    memory::grant(&b.app.store, b.job, &["cat:press".into(), "cat:apps".into()]);
+    let batch = json!({"actions": [{"name": "computer", "input": click}]});
+    assert!(denied(&b.by(b.job, &tool("browser_batch"), batch)).contains("따로 부르면"));
+    let v = b.by(b.job, &tool("computer"), click.clone());
+    let Verdict::Ask(id) = v else { panic!("{v:?}") };
+    let a = b.app.store.ask(id).unwrap();
+    assert!(a.s("why").contains("'결제하기' 누르기. 결제나 제출처럼") && a.s("kind") == super::super::IMPORTANT, "{a:?}");
+    assert!(denied(&b.by(b.job, &tool("computer"), click.clone())).contains("다시 찾는다"));
+    see("f2", "http://localhost/");
+    for level in ["manual", "auto", "super"] {
+        let c = Bench {
+            conf: Arc::new(json!({"perm_level": level})),
+            app: b.app.clone(),
+            job: b.job,
+            _rt: tokio::runtime::Builder::new_current_thread().build().unwrap(),
+        };
+        assert!(denied(&c.by(c.job, &tool("computer"), click.clone())).contains("plop 의 화면"), "{level}");
+    }
+}
+
 /// Codex 의 화면 도구는 스크립트로 와서 무엇을 누르는지 알 수 없다.
 #[test]
-fn codex_never_presses_a_screen_in_a_super_job() {
-    let b = bench(json!({"perm_level": "super"}));
-    for tool in ["mcp__cua_repl__js", "mcp__node_repl__js", "mcp__cua-repl__js", "mcp__unified-computer-use__cua_repl__js"] {
-        let v = b.by(b.job, tool, json!({"code": "await tab.click('결제하기')"}));
-        assert!(denied(&v).contains("Claude 가 맡아야"), "{tool}: {v:?}");
+fn codex_never_presses_a_screen_unasked() {
+    for level in ["auto", "super"] {
+        let b = bench(json!({"perm_level": level}));
+        for tool in ["mcp__cua_repl__js", "mcp__node_repl__js", "mcp__cua-repl__js", "mcp__unified-computer-use__cua_repl__js"] {
+            let v = b.by(b.job, tool, json!({"code": "await tab.click('결제하기')"}));
+            assert!(denied(&v).contains("Claude 가 맡아야"), "{level} {tool}: {v:?}");
+        }
     }
-    let b = bench(json!({"perm_level": "read"}));
-    assert!(!matches!(b.by(b.job, "mcp__node_repl__js", json!({"code": "x"})), Verdict::Allow));
+    let b = bench(json!({"perm_level": "manual"}));
+    memory::add(&b.app.store, &["도구:mcp__node_repl__js".into()], "x", "x", "tools", None);
+    let v = b.by(b.job, "mcp__node_repl__js", json!({"code": "x"}));
+    assert!(matches!(v, Verdict::Ask(_)), "기억해 둔 허락으로 지나가지 않는다: {v:?}");
 }
 
 #[test]

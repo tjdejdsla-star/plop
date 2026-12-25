@@ -312,6 +312,13 @@ pub fn computer() -> Option<String> {
     cf::text_of(name.raw())
 }
 
+pub fn host_name() -> Option<String> {
+    let mut buf = [0u8; 256];
+    // SAFETY: buf 의 길이를 함께 넘기고, 잘렸을 때를 위해 끝의 0 은 남긴다
+    let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len() - 1) } == 0;
+    ok.then(|| buf.split(|b| *b == 0).next().map(|n| String::from_utf8_lossy(n).into_owned())).flatten()
+}
+
 /// macOS 의 판: 27.3.1 → (27, 3)
 pub fn release() -> (u32, u32) {
     let v = words(c"kern.osproductversion").unwrap_or_default();

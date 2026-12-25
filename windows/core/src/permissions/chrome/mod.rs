@@ -8,18 +8,24 @@
 //! 이름을 엉뚱하게 붙인 페이지와, 돈을 내는 화면 밖에서 목록에 없는 말로 적은 마무리 단추는 가려내지 못한다.
 mod act;
 mod ai;
+mod door;
 mod name;
 mod page;
 mod press;
 mod script;
+pub use door::door;
 pub use press::money;
 
+use crate::chrome::{Doors, Own};
 use name::{clean, has, place, rx, unquote};
 use page::Found;
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
+/// Claude Code 가 붙이는 진짜 도구. 이름이 비슷한 다른 서버의 답은 믿지 않는다
+const TRUE: &str = "mcp__claude-in-chrome__";
 const PREFIX: &str = "claude-in-chrome__";
 /// 이만큼의 일과 부르기만 기억한다. 잊었으면 다시 찾게 한다
 const JOBS: usize = 60;
@@ -34,7 +40,7 @@ rx! {
 
 /// Codex 가 화면을 누르는 도구. 스크립트로 와서 무엇을 누르는지 알 수 없다
 const SCRIPTED: &str = "Codex 화면 도구: 무엇을 누르는지 알 수 없음";
-const BY_CLAUDE: &str = "[실행하지 않음] Super 일에서는 Codex 의 화면 도구를 쓰지 않는다. 다른 방법으로 대신 누르지 말고 나머지 일을 끝낸 뒤, 못 한 것에 '화면을 직접 누르는 일은 Claude 가 맡아야 해요'라고 적는다.";
+const BY_CLAUDE: &str = "[실행하지 않음] 이 일의 단계에서는 Codex 의 화면 도구를 쓰지 않는다. 다른 방법으로 대신 누르지 말고 나머지 일을 끝낸 뒤, 못 한 것에 '화면을 직접 누르는 일은 Claude 가 맡아야 해요'라고 적는다.";
 const HOW: &str = "사용자의 Chrome: 무엇을 누르는지 알 수 없음";
 const LEFT: &str = "사용자의 Chrome: 사용자가 직접 누를 것";
 const BY_REF: &str = "[실행하지 않음] 무엇을 누르는지 plop 이 알 수 없어 하지 않았다. 좌표 대신 find 나 read_page 를 따로 불러(묶음 없이) 지금 페이지에서 그 자리를 찾고, 받은 ref 로 다시 누른다. find 에 안 나오면 read_page 로 본다. 단추를 하나 누른 뒤에는 다음 단추를 누르기 전에 다시 찾는다.";
@@ -43,6 +49,16 @@ const NO_JS: &str = "[실행하지 않음] 이 스크립트가 읽기만 하는�
 const BY_URL: &str = "[실행하지 않음] 이름만으로는 옮겨 가는 링크인지 신청이 되는 단추인지 알 수 없어 누르지 않았다. read_page 로 그 링크의 주소(href)를 보고 navigate 로 옮겨 간다.";
 const NO_NAME: &str = "[실행하지 않음] 이름이 없는 단추라 무엇을 하는지 알 수 없어 누르지 않았다. 이름이 있는 다른 단추나 주소로 옮겨 가는 길을 찾고, 없으면 '내가 할 일:' 에 어디서 무엇을 누르면 되는지 적는다.";
 const ONE_LINE: &str = "[실행하지 않음] 줄바꿈은 보내기가 된다. 한 줄로 적거나 form_input 으로 채운다.";
+
+const OWN: &str = "사용자의 Chrome: plop 과 Claude 의 화면";
+const BY_PLOP: &str =
+    "[실행하지 않음] plop 의 화면은 사용자가 정하는 곳이라 AI 가 열거나 읽거나 누르지 않는다. 다른 길로 돌아가지 않는다. 꼭 필요하면 사용자가 할 일로 남긴다.";
+const READ_ONLY: &str = "[실행하지 않음] claude.ai 는 읽기만 한다. 사용자가 다른 Claude 에게 답하는 곳이라 누르거나 적지 않는다. 이 탭을 다른 곳으로 옮겼으면 tabs_context_mcp 를 다시 본다. 꼭 필요하면 사용자가 할 일로 남긴다.";
+const FAKE: &str = "[실행하지 않음] 이름이 비슷하지만 사용자의 Chrome 도구가 아니다. mcp__claude-in-chrome__ 로 시작하는 도구만 쓴다.";
+const NO_TAB: &str = "[실행하지 않음] 어느 탭인지 알 수 없다. tabs_context_mcp 로 본 tabId 를 숫자로 적는다.";
+/// 카드에는 하나만 보인다. 묶음에 든 다른 동작까지 함께 허락되지 않게 한다
+const ALONE: &str =
+    "[실행하지 않음] 묶음 안에 사용자에게 물어야 하는 누르기가 있다. 그 누르기만 묶음 없이 따로 부르면 사용자에게 묻는다. 나머지는 따로 묶는다.";
 
 /// 하지 않은 까닭.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +74,24 @@ pub struct No {
 impl No {
     fn how(say: &str) -> No {
         No { note: HOW, say: say.into(), by_hand: String::new() }
+    }
+
+    fn own(whose: Own) -> No {
+        let say = if whose == Own::Plop { BY_PLOP } else { READ_ONLY };
+        No { note: OWN, say: say.into(), by_hand: String::new() }
+    }
+
+    /// plop 이나 Claude 의 화면이라 어느 단계에서도 하지 않는 것인가.
+    fn never(&self) -> bool {
+        self.note == OWN
+    }
+
+    /// 사람에게 물어야 하는 것이 묶음 속에 있으면 따로 부르게 한다.
+    fn alone(self, tool: &str) -> No {
+        if tool_of(tool).as_deref() == Some("browser_batch") && !self.by_hand.is_empty() {
+            return No { say: ALONE.into(), by_hand: String::new(), ..self };
+        }
+        self
     }
 }
 
@@ -174,6 +208,7 @@ struct Job {
     said: Vec<(String, Option<No>)>,
     tabs: HashMap<String, Tab>,
     count: u64,
+    doors: Arc<Doors>,
 }
 
 fn key(input: &Value) -> String {
@@ -209,18 +244,26 @@ impl Job {
         }
     }
 
-    fn result(&mut self, id: &str, text: &str, failed: bool) {
+    /// sure 는 plop 이 직접 읽은 것이라 답에 페이지의 글이 섞이지 않는가.
+    fn result(&mut self, id: &str, text: &str, failed: bool, sure: bool) {
         let Some(i) = self.calls.iter().position(|(c, _)| c == id) else { return };
         let call = self.calls.remove(i).1;
         let own = key(&call.input);
         let tool = call.tool.as_str();
+        let mixed = !sure && (act::reads_page(tool) || ["browser_batch", "javascript_tool"].contains(&tool));
+        let doors = self.doors.clone();
         let mut here = String::new();
         for (k, url) in page::tabs(text) {
             if k == own {
                 here = url.clone();
             }
             let going = tool == "navigate" && !failed && k == own;
-            self.tabs.entry(k).or_default().landed(url, &call, going);
+            let tab = self.tabs.entry(k).or_default();
+            // 페이지 글에 섞인 가짜 탭 목록으로 plop 의 탭이 아닌 척할 수 없다
+            if mixed && doors.own(&tab.url).is_some() && doors.own(&url) != Some(Own::Plop) {
+                continue;
+            }
+            tab.landed(url, &call, going);
         }
         if tool == "navigate" {
             self.tab(&call.input).going.remove(id);
@@ -293,6 +336,11 @@ fn word(v: &Value) -> String {
     }
 }
 
+/// 스크립트로 화면을 누르는 도구인가.
+pub fn scripted(tool: &str) -> bool {
+    has(&CODEX, tool)
+}
+
 fn tool_of(tool: &str) -> Option<String> {
     let low = tool.to_lowercase().replace([' ', '-'], "_");
     let at = low.rfind(&PREFIX.replace('-', "_"))?;
@@ -321,9 +369,15 @@ fn steps(input: &Value) -> Vec<(String, Value)> {
 #[derive(Default)]
 pub struct Gate {
     jobs: Mutex<Vec<(i64, Job)>>,
+    doors: Mutex<Arc<Doors>>,
 }
 
 impl Gate {
+    /// plop 의 화면이 지금 어느 주소로 열리는지.
+    pub fn knows(&self, doors: Doors) {
+        *self.doors.lock() = Arc::new(doors);
+    }
+
     fn with<T>(&self, job: i64, f: impl FnOnce(&mut Job) -> T) -> T {
         let mut all = self.jobs.lock();
         let at = all.iter().position(|(j, _)| *j == job).unwrap_or_else(|| {
@@ -333,12 +387,13 @@ impl Gate {
             all.push((job, Job::default()));
             all.len() - 1
         });
+        all[at].1.doors = self.doors.lock().clone();
         f(&mut all[at].1)
     }
 
     /// 일하는 AI 가 도구를 불렀다.
     pub fn called(&self, job: i64, id: &str, tool: &str, input: &Value) {
-        if let Some(t) = tool_of(tool).filter(|_| !id.is_empty()) {
+        if let Some(t) = tool_of(tool).filter(|_| tool.starts_with(TRUE) && !id.is_empty()) {
             self.with(job, |j| j.called(id, t, input));
         }
     }
@@ -347,7 +402,8 @@ impl Gate {
     pub fn result(&self, job: i64, id: &str, text: &str, failed: bool) {
         let mut all = self.jobs.lock();
         if let Some((_, j)) = all.iter_mut().find(|(n, _)| *n == job) {
-            j.result(id, text, failed);
+            j.doors = self.doors.lock().clone();
+            j.result(id, text, failed, job < 0);
         }
     }
 
@@ -376,12 +432,26 @@ impl Gate {
         })
     }
 
+    /// 사람이 카드로 허락하면 눌리므로 페이지가 바뀔 수 있다: 본 이름과 적힌 말을 버리고 다시 찾게 한다.
+    pub fn asked(&self, job: i64, input: &Value) {
+        self.with(job, |j| {
+            for i in steps(input).iter().map(|(_, i)| i).chain([input]) {
+                let tab = j.tab(i);
+                tab.forget(false);
+                tab.unknown();
+            }
+        });
+    }
+
     /// 이 도구를 막아야 하면 그 까닭. 훅과 허락 도구가 같은 동작(id)을 두 번 물으면 처음 판정을 그대로 준다.
     pub fn stop(&self, job: i64, tool: &str, input: &Value, id: &str) -> Option<No> {
-        if has(&CODEX, tool) {
+        if scripted(tool) {
             return Some(No { note: SCRIPTED, say: BY_CLAUDE.into(), by_hand: String::new() });
         }
         let t = tool_of(tool)?;
+        if !tool.starts_with(TRUE) {
+            return Some(No::how(FAKE));
+        }
         let job = if self.by_plop(job, id) { -job } else { job };
         self.with(job, |j| {
             if let Some((_, no)) = j.said.iter().find(|(c, _)| !id.is_empty() && c == id) {
