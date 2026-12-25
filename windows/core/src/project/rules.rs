@@ -164,6 +164,12 @@ pub fn bound_to(dir: &Path) -> Option<String> {
     all().into_iter().find(|(_, r)| has(r)).map(|(name, _)| name)
 }
 
+/// 이 폴더에서 일해 온 프로젝트: 묶어 둔 것, 없으면 그 폴더를 첫 폴더로 쓰는 것.
+pub fn owner(s: &Store, at: &Path) -> Option<String> {
+    let names = || s.q("SELECT name FROM projects WHERE state='on' ORDER BY updated DESC", []);
+    bound_to(at).or_else(|| names().iter().map(|r| r.s("name").to_string()).find(|n| dir(s, n).is_some_and(|d| d == at)))
+}
+
 /// 화면이 읽는 모양: 정해 둔 것(plop), 저장소의 것(repo), 둘을 합친 것(rules).
 fn view(s: &Store, name: &str) -> Value {
     let (dir, mine) = (dir(s, name), own(name));

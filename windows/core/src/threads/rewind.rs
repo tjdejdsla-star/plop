@@ -33,6 +33,13 @@ impl Point {
         id("talk").map(Point::Talk).or(id("ask").map(Point::Ask)).or(id("job").map(Point::Job)).or(d["at"].as_f64().map(Point::At))
     }
 
+    /// 그 일을 만든 말이 스레드에 따로 있으면 그 말부터.
+    fn said_first(self, s: &Store, rows: &[Row]) -> Point {
+        let Point::Ask(job) = self else { return self };
+        let made = |r: &&Row| r.s("kind") == "talk" && made_by(s, r.i("ref"), rows, r.f("at")).contains(&job);
+        rows.iter().rev().find(made).map_or(self, |r| Point::Talk(r.i("ref")))
+    }
+
     fn mine(self) -> bool {
         matches!(self, Point::Talk(_) | Point::Ask(_))
     }
@@ -83,8 +90,11 @@ fn stop(app: &A, jobs: &[i64]) -> Vec<i64> {
 fn r_rewind(app: &A, rq: &Rq) -> Res {
     let (s, d) = (&app.store, rq.json()?);
     let t = must(s, rq.n(0))?;
-    let rows = s.q("SELECT kind, ref, at FROM thread_items WHERE thread=? ORDER BY at, ref", [t.i("id")]);
-    let Some((point, at)) = Point::from(&d).and_then(|p| Some((p, p.time(&rows)?))) else {
+    // 말은 늦게 붙기도 하므로 붙은 때가 아니라 한 때로 줄을 세운다
+    let sql = "SELECT i.kind, i.ref, MIN(i.at, IFNULL(k.at, i.at)) AS at FROM thread_items i LEFT JOIN talk k ON i.kind='talk' AND k.id=i.ref \
+               WHERE i.thread=? ORDER BY 3, 2";
+    let rows = s.q(sql, [t.i("id")]);
+    let Some((point, at)) = Point::from(&d).map(|p| p.said_first(s, &rows)).and_then(|p| Some((p, p.time(&rows)?))) else {
         return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요.");
     };
     let made = if let Point::Talk(i) = point { made_by(s, i, &rows, at) } else { vec![] };
