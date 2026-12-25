@@ -108,7 +108,7 @@ fn addresses_among_other_words_are_read_for_a_job() {
 fn the_real_sites_still_answer_in_the_shapes_we_read() {
     let _room = crate::result::files::tests::room();
     let web = Web::default();
-    let found = photos::search(&web, "레서판다", 3);
+    let found = photos::search(&web, &["레서판다".into()], 3);
     println!("[웹 사진] {}장: {}", found.files.len(), found.say);
     if found.files.is_empty() {
         let seen = web.get("https://search.daum.net/search?w=img&q=%ED%8C%90%EB%8B%A4", &net::TEXT);

@@ -137,6 +137,12 @@ pub(super) fn look(text: &str) -> Option<Thrown> {
     (!items.is_empty() && left.is_empty() && !ASKED.is_match(&say)).then_some(Thrown { items, say })
 }
 
+/// 말에 든 첫 주소와, 영상 주소가 들었는지.
+pub(super) fn link(text: &str) -> (Option<&str>, bool) {
+    let body = text.split(ATT_MARK).next().unwrap_or("");
+    (URL.find(body).map(|m| m.as_str()), VIDEO.is_match(body))
+}
+
 impl Thrown {
     /// AI 를 고를 때 볼 필요한 것(route 의 uses).
     pub fn uses(&self) -> String {

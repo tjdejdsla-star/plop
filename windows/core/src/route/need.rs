@@ -104,6 +104,8 @@ pub struct Need {
     /// 남이 한 것을 읽고 고칠 곳만 짚는 일
     pub review: bool,
     pub quick: bool,
+    /// 이 대화에서 방금 답한 AI
+    pub stay: String,
     pub redo: i64,
     /// 아끼는 정도: quality balance save
     pub save: String,
@@ -156,6 +158,7 @@ pub fn read(w: &Want) -> Need {
         stuck: w.stuck,
         review: w.review,
         quick: w.quick,
+        stay: w.stay.clone(),
         redo: w.redo,
         ..Default::default()
     }

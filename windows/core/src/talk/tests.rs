@@ -120,6 +120,31 @@ fn a_question_is_answered_and_the_talk_goes_on() {
 }
 
 #[test]
+fn what_i_asked_to_look_up_is_looked_up() {
+    let t = asked("오늘 여는 전시 찾아봐 줘");
+    let lazy = seat(Arc::new(Fake(
+        "claude",
+        Box::new(|req: &Req, _: &mut dyn FnMut(Event), _: &Stop| {
+            let again = req.prompt.contains("지금 인터넷에서 찾고");
+            Outcome { text: if again { "두 곳이 열어요." } else { "저는 몰라요." }.into(), ..Default::default() }
+        }),
+        false,
+    )));
+    reply::answer(app(), &t, vec![lazy]);
+    assert_eq!(line(t.reply).s("text"), "두 곳이 열어요.", "찾지 않은 답은 받지 않고 한 번 더 시킨다");
+}
+
+#[test]
+fn whoever_takes_over_says_why() {
+    let t = asked("고래는 몇 년을 살아?");
+    let out = |fail: Fail| seat(ai(if fail == Fail::Login { "two" } else { "one" }, move |_, _, _| Outcome::failed(fail, "")));
+    reply::answer(app(), &t, vec![out(Fail::Down), out(Fail::Login), says("three", "여든 해쯤이요.")]);
+    let r = line(t.reply);
+    assert_eq!((r.s("text"), r.s("engine")), ("여든 해쯤이요.", "three"));
+    assert!(r.s("why").starts_with("TWO 로그인이 풀려 ") && r.s("why").ends_with("이어받았어요."), "{}", r.s("why"));
+}
+
+#[test]
 fn a_mixed_line_is_answered_and_the_rest_becomes_a_job() {
     let t = asked("둘째 줄이 뭐야? 비교표도 만들어 줘");
     reply::answer(app(), &t, vec![says("one", "글씨체 자료예요.\n\n[일로 넘김] 글씨체 자료 비교표 만들기")]);

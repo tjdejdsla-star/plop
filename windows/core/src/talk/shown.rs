@@ -1,5 +1,6 @@
 //! 답 아래에 띄울 것(server/mediaout.py, server/worker.py 의 _fetch·_find_mac).
 //! 대화 AI 가 `[보여주기] …` 로 적은 파일과 사진을 이 PC 에서 찾아 답에 붙인다. 못 찾거나 못 하는 것은 그렇다고 말한다.
+use super::heard::Seen;
 use super::marks;
 use crate::prelude::*;
 use crate::reading::{net::Web, photos};
@@ -19,23 +20,31 @@ static WEB: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]\s*([^|]*[^|\s])\s*(?:\|\s*(\d+)?.*)?$").expect("고정 정규식"));
 static NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:없음|없어요|없습니다|해당 없음|-)?\s*\.?$").expect("고정 정규식"));
 
+/// 사진을 보인다고 말하는 한 문장("네 곳의 사진이에요.")
+static SHOWS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[^\n]{0,60}(?:이에요|예요|찾았어요|보여\s*드릴게요|준비했어요|띄웠어요)[.! ]*$").expect("고정 정규식"));
+
 /// 답 하나에 딸린 것.
 #[derive(Default)]
 struct Shown {
     media: Vec<Value>,
     find: Option<Value>,
     say: Vec<String>,
+    /// 인터넷에서 사진을 찾았는데 하나도 없었다
+    none: bool,
 }
 
 /// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로. said 는 받은 말.
-pub(super) fn dress(s: &Store, web: &Web, said: &str, whole: &str, ans: String) -> (String, Map<String, Value>) {
+pub(super) fn dress(s: &Store, web: &Web, seen: &Seen, said: &str, whole: &str, ans: String) -> (String, Map<String, Value>) {
     let (mut out, mut lost) = (Shown::default(), None);
+    let (mut names, mut unsaid, mut most): (Vec<String>, _, usize) = (vec![], None, 1);
     for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l)) {
         if let Some(c) = WEB.captures(&line) {
-            let most = c.get(2).and_then(|n| n.as_str().parse().ok()).unwrap_or(2);
-            match photos::subject(s, said, &c[1]) {
-                Some(what) => out.web(photos::search(web, &what, usize::clamp(most, 1, 4))),
-                None => out.look(s, &format!("{} 사진", &c[1])),
+            most = c.get(2).and_then(|n| n.as_str().parse().ok()).unwrap_or(2).clamp(most, 4);
+            match seen.subject(s, said, &c[1]) {
+                Some(what) if names.contains(&what) => {}
+                Some(what) => names.push(what),
+                None => unsaid = unsaid.or(Some(format!("{} 사진", &c[1]))),
             }
         } else if let Some(c) = LOOK.captures(&line) {
             out.look(s, &c[1]);
@@ -43,11 +52,37 @@ pub(super) fn dress(s: &Store, web: &Web, said: &str, whole: &str, ans: String) 
             lost.get_or_insert(name);
         }
     }
+    if !names.is_empty() {
+        out.web(photos::search(web, &names, most));
+    } else if let Some(name) = unsaid {
+        out.look(s, &name);
+    }
     // 적힌 자리에 없고 달리 보일 것도 없으면 그 이름으로 찾아본다
     if let Some(name) = lost.filter(|_| out.media.is_empty() && out.say.is_empty()) {
         out.look(s, &name);
     }
     out.finish(ans)
+}
+
+/// 답에 적힌 대로 찾는 데 시간이 걸리는 것이면 그동안 알릴 말(doing).
+pub(super) fn seeks(whole: &str) -> Option<(&'static str, &'static str)> {
+    let lines = marks::shows(whole);
+    match () {
+        _ if lines.iter().any(|l| WEB.is_match(l)) => Some(("photo", "사진 찾는 중")),
+        _ if lines.iter().any(|l| LOOK.is_match(l)) => Some(("find", "파일 찾는 중")),
+        _ => None,
+    }
+}
+
+/// 앞 답 아래에 plop 이 붙인 것. 답한 AI 는 `[보여주기]` 줄만 썼을 뿐 무엇이 보였는지 모른다.
+pub(super) fn beneath(s: &Store, reply: i64) -> Option<String> {
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(https?://[^)]*\)").expect("고정 정규식"));
+    let row = s.one("SELECT text, extra FROM talk WHERE id=?", [reply])?;
+    let extra = row.json("extra");
+    let names = extra["media"].as_array()?.iter().map(|m| [&m["caption"], &m["name"]].into_iter().map(st).find(|n| !n.is_empty()).unwrap_or(""));
+    let names = names.collect::<Vec<_>>().join(", ");
+    let end = tail(&one_line(&LINK.replace_all(row.s("text"), "")), 240);
+    Some(format!("[바로 앞 답 아래에 plop 이 붙인 것]\n- {names}\n- 화면에 보인 글의 끝: {end}\n\n"))
 }
 
 /// Mac 판은 그림의 자리만 적어 두고(extra.media_files) 볼 때마다 주소를 지었다. 옮겨 온 옛 대화의 그림도 보이게 지금의 꼴로 바꿔 적는다.
@@ -92,6 +127,7 @@ impl Shown {
     /// 인터넷에서 받아 온 사진.
     fn web(&mut self, got: photos::Found) {
         self.say.push(got.say);
+        self.none = got.files.is_empty();
         for (path, name) in got.files {
             self.file(&format!("{} | {name}", path.display()));
             if let Some(m) = self.media.last_mut() {
@@ -116,8 +152,9 @@ impl Shown {
     }
 
     fn finish(self, ans: String) -> (String, Map<String, Value>) {
-        // "찾아볼게요." 는 찾은 것이 곧바로 보이니 덜어 낸다
-        let ans = if !self.say.is_empty() && marks::is_ack(&ans) { String::new() } else { ans };
+        // "찾아볼게요." 는 찾은 것이 곧바로 보이니 덜어 낸다. 사진이라고 말했는데 하나도 찾지 못했을 때도
+        let idle = !self.say.is_empty() && marks::is_ack(&ans) || self.none && SHOWS.is_match(&ans);
+        let ans = if idle { String::new() } else { ans };
         let mut lines: Vec<String> = std::iter::once(ans).chain(self.say).filter(|l| !l.is_empty()).collect();
         let mut extra = Map::new();
         if !self.media.is_empty() {
@@ -236,7 +273,8 @@ mod tests {
             "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60)),
             _ => answer("404 Not Found", "", b""),
         });
-        let dress = |whole: &str, ans: &str| dress(s, &site.web(), "판다 사진 보여 줘", whole, ans.into());
+        let seen = Seen::default();
+        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, "판다 사진 보여 줘", whole, ans.into());
         assert_eq!(dress("네.", "네."), ("네.".into(), Map::new()));
         assert_eq!(dress("네.\n[보여주기] 없음", "네.").0, "네.");
         let (said, extra) = dress("찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.");
@@ -245,6 +283,36 @@ mod tests {
         // 사람이 말하지 않은 이름은 인터넷에 보내지 않고 이 컴퓨터에서 찾는다
         let (said, extra) = dress("[보여주기] 웹 사진: 김민수", "");
         assert!(said.contains("찾지 못했어요") && extra["find"]["where"] == "photo", "{said}");
+    }
+
+    #[test]
+    fn each_of_several_things_gets_its_own_picture() {
+        let room = crate::result::files::tests::room();
+        let s = &room.app().store;
+        let site = Site::new(|host, path| match host {
+            "search.daum.net" if path.contains(&url_part("없는집")) => page(""),
+            "search.daum.net" => {
+                let n = path.len();
+                page(&format!(r#"{{ndid64:"1",url:"https://search1.daumcdn.net/argon/a/{n}",docurl:"https://food.example/{n}",thumbnail:"x"}}"#))
+            }
+            "search1.daumcdn.net" => answer("200 OK", "Content-Type: image/png", &png(60 + path.rsplit('/').next().unwrap().parse::<u32>().unwrap())),
+            _ => answer("404 Not Found", "", b""),
+        });
+        let seen = Seen::default();
+        seen.add("소금집 밀가루집 없는집");
+        let dress = |whole: &str, ans: &str| dress(s, &site.web(), &seen, "전부 사진 보여 줘", whole, ans.into());
+        let all = ["소금집", "밀가루집", "없는집", "소금집"].map(|n| format!("\n[보여주기] 웹 사진: {n} | 2")).concat();
+        let (said, extra) = dress(&all, "세 곳의 사진이에요.");
+        let captions: Vec<&str> = extra["media"].as_array().unwrap().iter().map(|m| st(&m["caption"])).collect();
+        assert_eq!(captions, ["소금집", "밀가루집"]);
+        assert!(
+            said.starts_with("세 곳의 사진이에요.\n\n사진 출처: [소금집](https://food.example/") && said.contains("찾지 못한 것") && said.contains("[없는집]")
+        );
+        let reply = s.add_talk("hub", &said, true, Value::Object(extra));
+        let told = beneath(s, reply).unwrap();
+        assert!(told.contains("- 소금집, 밀가루집\n") && told.contains("[없는집]") && !told.contains("http"), "{told}");
+        let (said, extra) = dress("[보여주기] 웹 사진: 없는집 | 2", "없는집 사진이에요.");
+        assert!(said.starts_with("지금은 사진을") && extra.is_empty(), "{said}");
     }
 
     #[test]

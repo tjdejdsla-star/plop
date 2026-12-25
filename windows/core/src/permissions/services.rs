@@ -52,7 +52,8 @@ fn named(word: &str) -> Option<&'static str> {
     [("캘린더", &CALENDAR), ("메일", &MAIL), ("드라이브", &DRIVE)].into_iter().find(|(_, re)| re.is_match(word)).map(|(n, _)| n)
 }
 
-fn service(tool: &str) -> Option<&'static str> {
+/// 이 도구가 캘린더·메일·드라이브의 것이면 그 이름.
+pub fn service(tool: &str) -> Option<&'static str> {
     let (server, act) = split(tool);
     [server, act].iter().find_map(|w| named(w))
 }

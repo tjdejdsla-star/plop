@@ -39,6 +39,7 @@ mod roles;
 mod rpc;
 mod set;
 mod shape;
+mod signin;
 mod spent;
 #[cfg(test)]
 mod tests;

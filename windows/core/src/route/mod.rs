@@ -20,7 +20,9 @@ pub use cards::{finishes, EFFORTS};
 use cards::{Ai, Rules, Seat};
 use need::Need;
 use rank::Facts;
+use regex::Regex;
 use serde_json::Value;
+use std::sync::LazyLock;
 
 /// 무엇을 맡기려는가.
 #[derive(Clone, Debug, Default)]
@@ -49,6 +51,8 @@ pub struct Want {
     pub stuck: bool,
     /// 남이 한 것을 읽고 고칠 곳만 짚는 일
     pub review: bool,
+    /// 이 대화에서 방금 답한 AI. 이어지는 말은 그 AI 부터 받는다
+    pub stay: String,
     /// engine 을 정한 까닭: 빈 글(사용자가 고름), named, resume, handoff, short, review
     pub how: String,
     /// how 가 handoff·short 일 때 까닭의 앞부분("Codex가 한도에 닿아")
@@ -154,6 +158,13 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
     let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
     Some((seats.swap_remove(i).0, model))
+}
+
+/// 지금 인터넷에서 찾아 달라고 시키는 말인데, 이 AI 가 찾을 수 있나.
+pub fn told_to_look(e: &E, model: &str, text: &str) -> bool {
+    static LOOK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:찾아|검색|조사|알아)\s*(?:서\s*)?(?:좀\s*)?(?:봐|보[라고세]|볼래|해|줘|달라|주[세라])").unwrap());
+    LOOK.is_match(text) && need::read(&Want { text: text.into(), ..Default::default() }).web && Ai::of(e).card(model).web != Some(false)
 }
 
 /// 이 말에 답하려면 해야 하는데 이 AI 가 못 하는 것("인터넷에서 찾아보는 것 또는 사진을 보는 것"). 없으면 None.

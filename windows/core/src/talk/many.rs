@@ -163,7 +163,7 @@ pub(super) fn ask(app: &A, line: &Line, question: &str, seats: Vec<Seat>, left_o
     for (seat, reply) in seats.into_iter().zip(&replies) {
         let mut here = here.clone();
         here["many"] = json!(format!("{group}:{}", seat.ai.name()));
-        let turn = Turn { me, reply: *reply, text: text.clone(), src: line.src.clone(), forced: true, want: None, here };
+        let turn = Turn { me, reply: *reply, text: text.clone(), src: line.src.clone(), forced: true, here, ..Turn::default() };
         reply::ask_one(app, turn, seat, of);
     }
     json!({"id": me, "reply_id": group, "replies": replies})

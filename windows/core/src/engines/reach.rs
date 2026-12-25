@@ -11,6 +11,8 @@ use std::time::Duration;
 
 /// 주소 찾기와 잇기를 모두 합쳐 기다려 줄 시간. 끊긴 망에서는 주소를 묻는 데서 오래 멈추기도 한다.
 const WAIT: Duration = Duration::from_secs(5);
+/// 잠깐 막힌 것을 끊긴 것으로 보면 잘 찾아보던 답을 멈추게 되니, 이만큼 뒤에 한 번 더 본다.
+const AGAIN: Duration = Duration::from_millis(500);
 /// 살펴보고 적는 까닭. 글로 짐작한 것과 달리 끊긴 것이 확실하다.
 const WHY: &str = "network is unreachable: no internet connection";
 
@@ -18,7 +20,10 @@ const WHY: &str = "network is unreachable: no internet connection";
 pub fn cut(host: &'static str, conf: &Value) -> bool {
     let elsewhere = |name: String| ["_BASE_URL", "_PROXY"].iter().any(|end| name.to_uppercase().ends_with(end));
     let set = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).chain(extra_env(conf).into_iter().map(|(k, _)| k)).any(elsewhere);
-    !set && via(conf).is_none_or(|v| v.base.is_none()) && proxy::way().is_none() && !touches(host, 443)
+    !set && via(conf).is_none_or(|v| v.base.is_none()) && proxy::way().is_none() && !touches(host, 443) && {
+        std::thread::sleep(AGAIN);
+        !touches(host, 443)
+    }
 }
 
 fn touches(host: &'static str, port: u16) -> bool {

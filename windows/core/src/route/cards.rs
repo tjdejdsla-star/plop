@@ -48,13 +48,21 @@ struct Data {
     talk: Value,
     /// 완주를 맡길 센 모델의 집안 이름
     finish: Vec<String>,
+    /// 답하기 전에 챙길 것을 일러 줄 모델의 집안 이름: 많이, 조금
+    help: [Vec<String>; 2],
 }
 
 static DATA: LazyLock<Data> = LazyLock::new(|| {
     let raw = parse(&crate::web::text("cards.json").unwrap_or_default());
     let rx = |m: &Value| RegexBuilder::new(st(&m["match"])).case_insensitive(true).build().ok();
     let models = raw["models"].as_array().into_iter().flatten().filter_map(|m| Some((rx(m)?, m.clone()))).collect();
-    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone(), finish: names(&raw["finish"]) }
+    Data {
+        engines: raw["engines"].clone(),
+        models,
+        talk: raw["talk"]["order"].clone(),
+        finish: names(&raw["finish"]),
+        help: ["more", "some"].map(|k| names(&raw["help"][k])),
+    }
 });
 
 /// "26b", "7B" 처럼 이름에 적힌 모델 크기
@@ -105,6 +113,17 @@ pub fn since(ai: &Ai) -> &str {
 }
 
 impl Ai {
+    /// 이 모델을 얼마나 거들까: 2 가벼운 모델(내 컴퓨터에서 도는 것은 모두), 1 가운데 모델, 0 센 모델(하는 법을 묶지 않는다). 낱말은 cards.json 의 help.
+    pub fn help(&self, model: &str) -> u8 {
+        let model = if model.is_empty() { st(&self.conf["model"]) } else { model };
+        match &DATA.help {
+            _ if self.auth == Auth::Local => 2,
+            [more, _] if is_one_of(model, more) => 2,
+            [_, some] if is_one_of(model, some) => 1,
+            _ => 0,
+        }
+    }
+
     /// cards.json 의 이름: openai 는 내 컴퓨터와 열쇠를 가른다.
     pub fn family(&self) -> &str {
         match (self.kind.as_str(), self.auth) {
@@ -334,8 +353,13 @@ fn upto(effort: &str) -> impl Iterator<Item = &'static &'static str> {
 
 /// 끝까지 만들고 써 보고 고치는 일(완주)을 맡길 만큼 센 모델인가. 집안 이름은 cards.json 의 finish.
 pub fn finishes(model: &str) -> bool {
+    is_one_of(model, &DATA.finish)
+}
+
+/// 모델 이름에 이 낱말들 가운데 하나가 들었나.
+fn is_one_of(model: &str, words: &[String]) -> bool {
     let low = model.to_lowercase();
-    low.split(|c: char| !c.is_ascii_alphabetic()).any(|w| DATA.finish.iter().any(|f| f == w))
+    low.split(|c: char| !c.is_ascii_alphabetic()).any(|w| words.iter().any(|f| f == w))
 }
 
 /// 모델 한 칸: 이름 하나 또는 좋은 차례의 목록.

@@ -25,7 +25,9 @@ mod thought;
 mod words;
 use crate::prelude::*;
 use crate::store::Finish;
-use crate::talk;
+use crate::{rules, talk};
+use regex::Regex;
+use std::sync::LazyLock;
 
 pub use crate::reading::link::look as link_of;
 pub use ask::{need, threads_out};
@@ -43,6 +45,12 @@ const GONE: &str = "그런 메모는 없어요.";
 /// 보낸 파일을 대화와 같은 자리에 두고 메모에 둘 목록으로 만든다.
 fn saved(sent: &Value) -> Result<Vec<Value>, Bad> {
     Ok(files::from_att(&talk::save_files(sent)?.0, sent))
+}
+
+/// 공유 창에 적은 말이 담는 까닭이 아니라 답을 바라는 물음이나 부탁인가.
+pub fn asks(why: &str) -> bool {
+    static END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:[은는던]가|[한된간될]가|나|까|냐|니|궁금\S*)[\s.!~]*$").unwrap());
+    !why.is_empty() && (rules::kind(why) != rules::Kind::Unsure || END.is_match(why))
 }
 
 /// 공유 창이 보낸 것(POST /capture {"memo": {"why": …}}): 링크나 붙인 것과 '왜 담는지' 한 줄.

@@ -6,6 +6,7 @@
 //!   about       스레드와 끝난 일 안에서 이어 말하기
 //!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
 //!   held        답할 AI 가 없을 때 온 말을 두었다가 풀리면 차례로 묻는다
+//!   heard       인터넷에 내보내도 되는 낱말(사람이 말했거나 방금 찾은 것)
 //!   drop        설명 없이 던진 주소와 파일에 붙이는 안내
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
 //!   named       사람이 말로 정한 AI 를 찾는다
@@ -17,8 +18,10 @@ mod amend;
 pub mod attach;
 mod capture;
 mod docs;
+mod doing;
 mod drop;
 pub mod hand;
+mod heard;
 pub mod held;
 mod lane;
 mod many;
@@ -41,6 +44,7 @@ mod status;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod watch;
 use crate::engines::Stop;
 use crate::prelude::*;
 use parking_lot::Mutex;
@@ -128,6 +132,8 @@ struct Turn {
     src: String,
     /// '물어보기'로 정해 보냈다: 일로 넘기지 않고 답한다
     forced: bool,
+    /// 찾아 달라는 말에 찾지 않고 답해서 같은 AI 에게 다시 묻는다
+    look: bool,
     want: Option<String>,
     here: Value,
 }

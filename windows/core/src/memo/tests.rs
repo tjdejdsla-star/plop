@@ -269,3 +269,13 @@ fn asking_opens_a_thread_and_later_closes_it() {
     assert_eq!(s.one("SELECT state FROM threads WHERE id=?", [thread]).unwrap().s("state"), "hidden");
     assert!(turn(s).is_none() && need(s, thread).is_none());
 }
+
+#[test]
+fn a_question_written_on_the_share_sheet_wants_an_answer() {
+    for why in ["우리 가게에도 이거 가능한가", "이거 뭐가 좋은지 알려줘", "왜 유명한지 궁금", "우리도 쓸 수 있을까?"] {
+        assert!(asks(why), "{why}");
+    }
+    for why in ["나중에 읽기", "디자인 참고", "선물 후보", ""] {
+        assert!(!asks(why), "{why}");
+    }
+}

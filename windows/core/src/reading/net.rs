@@ -226,11 +226,26 @@ impl Web {
     }
 
     fn ask(&self, at: &Url, want: &Want, left: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        let ask = self.agent.get(self.door(at)).config().timeout_global(Some(left)).build();
+        ask.header("accept", want.accept).header("accept-language", "ko-KR,ko;q=0.9,en;q=0.8").call()
+    }
+
+    fn door(&self, at: &Url) -> String {
         let mut at = at.clone();
         at.set_fragment(None);
-        let at = if self.plain { at.as_str().replacen("https://", "http://", 1) } else { at.into() };
-        let ask = self.agent.get(&at).config().timeout_global(Some(left)).build();
-        ask.header("accept", want.accept).header("accept-language", "ko-KR,ko;q=0.9,en;q=0.8").call()
+        if self.plain {
+            at.as_str().replacen("https://", "http://", 1)
+        } else {
+            at.into()
+        }
+    }
+
+    /// 이 주소가 넘기는 곳. 따라가지는 않는다.
+    pub fn leads(&self, url: &str, wait: Duration) -> Option<String> {
+        let at = link::parse(url).filter(allowed)?;
+        let r = self.agent.head(self.door(&at)).config().timeout_global(Some(wait)).build().call().ok()?;
+        let to = r.headers().get("location").filter(|_| r.status().is_redirection())?;
+        std::str::from_utf8(to.as_bytes()).ok().map(String::from)
     }
 }
 

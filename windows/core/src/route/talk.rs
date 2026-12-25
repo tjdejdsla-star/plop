@@ -25,7 +25,7 @@ struct Row<'a> {
     model: &'a str,
     /// 꼭 필요한데 못 하는 것
     miss: Vec<&'static str>,
-    /// 표의 몇 번째인가
+    /// 표의 몇 번째인가. 하던 이야기를 잇는 AI 는 0
     at: usize,
     /// 한도를 거의 다 쓴 구독 AI
     full: bool,
@@ -39,7 +39,8 @@ pub fn rank(ais: &[(&Ai, String)], r: &Need, rules: &Rules) -> Ranked {
         let c = ai.card(model);
         let miss = [("web", r.web, c.web), ("see", r.see, c.see), ("hear", r.hear, c.hear)];
         let miss = miss.into_iter().filter(|(_, want, has)| *want && *has == Some(false)).map(|x| x.0).collect();
-        let at = line.iter().position(|who| *who == ai.name || who == ai.family()).unwrap_or(line.len());
+        let stays = ai.name == r.stay && ai.auth != Auth::Local;
+        let at = if stays { 0 } else { 1 + line.iter().position(|who| *who == ai.name || who == ai.family()).unwrap_or(line.len()) };
         let full = ai.auth == Auth::Subscription && r.pace.get(&ai.name).is_some_and(|p| alloc::pace_penalty(p, true, false) > 0.0);
         (i, miss, at, full)
     };
@@ -64,6 +65,9 @@ fn reason(win: &Row, best: usize, ais: &[(&Ai, String)], kind: &str, r: &Need) -
     if win.i != best {
         let used = r.pace.get(&first.name).map(alloc::pace_text).unwrap_or_default();
         return (format!("{} {used}, {to}", ga(&first.label)), "save");
+    }
+    if win.at == 0 {
+        return (format!("하던 이야기를 이어서 {to}"), "fast");
     }
     let said = match kind {
         "look" => Some(needed("web").0),
