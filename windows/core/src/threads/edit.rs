@@ -169,6 +169,16 @@ fn r_bulk(app: &A, rq: &Rq) -> Res {
 }
 
 // ---------------------------------------------------------------- 되돌리기
+/// 뗀 차례를 보관한 스레드의 이름 앞.
+const ASIDE: &str = "되돌리기 전 · ";
+
+/// 되돌리며 떼어 낸 말인가. 그 말로 이어 하던 일은 앞의 스레드에 남아 있다.
+pub fn set_apart(s: &Store, text: &str, at: f64) -> bool {
+    let sql = "SELECT 1 FROM talk k JOIN thread_items i ON i.kind='talk' AND i.ref=k.id JOIN threads t ON t.id=i.thread \
+               WHERE k.who='me' AND k.text=? AND ABS(k.at-?)<60 AND t.archived_at IS NOT NULL AND t.title LIKE ?";
+    s.one(sql, (text, at, format!("{ASIDE}%"))).is_some()
+}
+
 /// 어디로 되돌리나.
 enum Point {
     /// 이 말부터 뒤를 뗀다(고쳐서 다시 말하게)
@@ -235,7 +245,7 @@ fn r_rewind(app: &A, rq: &Rq) -> Res {
 /// 뗀 차례를 보관한 새 스레드로 옮긴다.
 fn set_aside(s: &Store, t: &Row, tail: &[&Row]) -> i64 {
     let _g = s.lock();
-    let old = super::open(s, t.os("project"), &format!("되돌리기 전 · {}", t.s("title")));
+    let old = super::open(s, t.os("project"), &format!("{ASIDE}{}", t.s("title")));
     for kind in ["talk", "job"] {
         let ids: Vec<i64> = tail.iter().filter(|r| r.s("kind") == kind).map(|r| r.i("ref")).collect();
         for part in ids.chunks(500) {

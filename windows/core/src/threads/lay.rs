@@ -1,6 +1,7 @@
 //! 대화를 한 줄로(cards=3): 내 말과 그 아래 결과 카드 하나. 화면은 온 차례대로 그리기만 한다.
 //!   talk 내 말(한 번만)과 plop 의 답      answer 내가 고른 것(허용·거절은 과정이라 뺀다)      step 지금 하는 것
 //!   result 결과 카드(finish)              moved 다른 스레드로 옮긴 것
+use super::edit::set_apart;
 use super::finish::{bare, early, Desk};
 use super::flow::now_of;
 use super::page::select;
@@ -155,7 +156,7 @@ impl<'a> Lay<'a> {
         let rounds = self.desk.page.job(int(&it["job"])).map(|j| self.history.rounds(j)).unwrap_or_default();
         let Some(r) = rounds.iter().find(|r| r.i as i64 == round && r.mine) else { return };
         let text = r.text.split("\n\n[").next().unwrap_or("").trim();
-        if !text.is_empty() {
+        if !text.is_empty() && !set_apart(&self.desk.app.store, text, r.start) {
             self.out.push(json!({"kind": "talk", "who": "me", "text": text, "at": r.start, "done": true}));
         }
     }

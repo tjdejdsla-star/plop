@@ -149,20 +149,19 @@ pub fn fresh(job: i64, rep: &Value, kept: &Value) -> Value {
     out
 }
 
+/// 작은 미리 보기(thumb)는 그림만 만들 수 있어서(thumbs::can) 화면과 영상에는 싣지 않는다.
 fn item(kind: &str, url: &str, name: &str) -> Value {
     match kind {
-        "html" => json!({"kind": "page", "url": url, "thumb": format!("{url}/thumb")}),
+        "html" => json!({"kind": "page", "url": url}),
         "text" => json!({"kind": "doc", "url": format!("{url}/doc")}),
-        "video" => json!({"kind": "video", "url": url, "thumb": format!("{url}/thumb"), "name": name}),
         kind => hwp::tag(json!({"kind": kind, "url": url, "name": name})),
     }
 }
 
 fn item_main(kind: &str, id: i64, name: &str) -> Value {
-    let (url, thumb) = (format!("/jobs/{id}/file"), format!("/done/{id}/thumb"));
+    let url = format!("/jobs/{id}/file");
     match kind {
-        "html" => json!({"kind": "page", "url": url, "thumb": thumb}),
-        "video" => json!({"kind": "video", "url": url, "name": name, "thumb": thumb}),
+        "html" => json!({"kind": "page", "url": url}),
         kind => hwp::tag(json!({"kind": kind, "url": url, "name": name})),
     }
 }
