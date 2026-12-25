@@ -51,10 +51,12 @@ const VIA_KEY: &str = "PLOP_VIA_KEY";
 /// 인터넷이 끊기면 Codex 는 이어질 때까지 끝없이 기다린다. 묻고 답하는 사람은 곧 알아야 하고, 하던 일은 잠깐 끊긴 것쯤 넘긴다.
 const BRIEF: Duration = Duration::from_secs(10);
 const PATIENT: Duration = Duration::from_secs(180);
-/// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 화면을 누르거나 창을 띄울 수 있다.
+/// 화면을 누르는 것. 무엇을 누르는지 plop 이 알 수 없어 어떤 일에도 켜지 않는다.
+const PRESS: [&str; 3] = ["features.computer_use", "features.browser_use", "features.in_app_browser"];
 /// ChatGPT 앱이 Codex 설정에 달아 둔 서버. 브라우저를 직접 다뤄 위의 것과 같은 까닭으로 끈다. 없는 사람의 설정이 깨지지 않게 돌릴 것도 적는다.
 const NO_REPL: &str = "mcp_servers.node_repl={command=\"false\",enabled=false}";
-const OFF: [&str; 6] = ["features.chronicle", "features.computer_use", "features.browser_use", "features.in_app_browser", "features.plugins", "features.apps"];
+/// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 창을 띄우거나 밖에 말을 보낼 수 있다.
+const OFF: [&str; 3] = ["features.chronicle", "features.plugins", "features.apps"];
 
 /// 공식 설치 스크립트가 두는 자리.
 fn installed() -> Vec<PathBuf> {
@@ -110,11 +112,14 @@ impl Codex {
     fn command(&self, p: &Program, hand: Option<Hand>) -> std::process::Command {
         let mut c = p.command();
         c.args(set::extra_args(&self.conf)).arg("app-server");
-        let hand = hands::codex(hand, &self.home()).unwrap_or_default();
+        let hand = hands::codex(hand).unwrap_or_default();
+        c.args(PRESS.iter().flat_map(|k| ["-c".into(), format!("{k}=false")])).args(["-c", NO_REPL]);
         if self.conf["lean"] != false {
             let off = OFF.iter().filter(|k| !hand.iter().any(|h| h.starts_with(*k)));
             c.args(off.flat_map(|k| ["-c".into(), format!("{k}=false")]));
-            c.args(["-c", "notify=[]", "-c", NO_REPL]);
+            c.args(["-c", "notify=[]"]);
+        } else if let Some(off) = hands::no_screen(&self.home()) {
+            c.args(["-c", &off]);
         }
         c.args(hand.iter().flat_map(|h| ["-c", h]));
         if !truthy(&self.conf["use_api_key"]) {

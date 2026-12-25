@@ -1,8 +1,9 @@
 function syncTheme(){
  if(!node)return;
  const mode=root.dataset.pc==='k'?'dark':'light';
- if(node.dataset.theme!==mode){node.dataset.theme=mode;host.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync()}
+ if(node.dataset.theme!==mode){node.dataset.theme=mode;host?.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync()}
  const settings=S.settingsOpen||root.classList.contains('wd-settings');
+ if(!X.on&&node.className)return;   // 좁은 화면 위에 AI 창만 떠 있다
  host.toggleAttribute('data-studio-settings',!!settings&&X.on);
  node.inert=!X.on||!!settings;
  q('.frame',SR).inert=X.on&&!X.aux&&!settings
@@ -41,10 +42,11 @@ function mountStudio(){
  :host([data-aux]) .ib-head{padding-inline:24px!important}
  #studio[hidden]{display:none!important}
  #studio{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:auto;z-index:1}
+ #studio.lone{position:fixed;background:none;z-index:2147483600}
  :host([data-aux]:not([data-studio-settings])) #studio{background:none;pointer-events:none}
  `;
  node=doc.createElement('div');node.id='studio';node.hidden=true;
- SR.append(style,node);ui=node.attachShadow({mode:'open'});buildFrame();setupEvents();turnCard.listen(ui);resultCard.listen(ui);byHand.listen(ui);
+ (SR||doc.body).append(style,node);ui=node.attachShadow({mode:'open'});buildFrame();setupEvents();turnCard.listen(ui);resultCard.listen(ui);byHand.listen(ui);
  turnCard.join({
   on:()=>X.on,threads:()=>ids().filter(t=>t.phase==='me'),thread:item,
   redraw(){renderDecision();renderTool();sidebar();if(X.aux)render(false)},

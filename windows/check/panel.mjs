@@ -27,7 +27,10 @@ export async function view(t, how) {
 export async function open(t, line, tab = 'preview', folded = false) {
   if (await t.count('.sheet')) await t.keys('Escape');
   await t.press('#rail ' + does('main'));
-  await t.press('#tree ' + does('thread', { id: line.id }));
+  await t.sees('#tree .leaf');
+  const leaf = '#tree ' + does('thread', { id: line.id }), more = '#tree ' + does('more-threads');
+  if (!await t.count(leaf) && await t.count(more)) await t.press(more);   // 열 줄 밑의 것
+  await t.press(leaf);
   await t.sees('#messages h1');
   if (folded) await t.press('#bar ' + does('inspector'));
   await t.press('#inspect-tabs ' + does('inspect-tab', { tab }));

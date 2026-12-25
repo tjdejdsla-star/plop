@@ -231,9 +231,43 @@ fn a_reviewer_starts_where_any_work_does() {
 fn work_no_ai_can_do_is_not_made_up() {
     let say = |uses: &str, ais: &[&str]| {
         let want = Want { uses: uses.into(), ..Default::default() };
-        beyond_all(&need::read(&want), &ais.iter().map(|n| (ai(n), String::new())).collect::<Vec<_>>())
+        can::beyond_all(&need::read(&want), &ais.iter().map(|n| (ai(n), String::new())).collect::<Vec<_>>())
     };
     assert!(say("web", &["local", "key"]).unwrap().starts_with("인터넷을 볼 수 있는 AI 가 없어서"));
     assert!(say("see", &["local"]).unwrap().starts_with("그림을 볼 수 있는 AI 가 없어서"));
     assert_eq!([say("web", &["local", "claude"]), say("see", &["codex"]), say("", &["local"]), say("web", &[])], [None, None, None, None]);
+}
+
+/// Codex 의 화면 도구 앞에는 결제·제출을 막는 문이 없다
+#[test]
+fn a_super_job_that_presses_a_screen_never_goes_to_codex() {
+    let line = |want: Want, awake: &[&str], asleep: &[&str]| {
+        let seats = |names: &[&str]| names.iter().map(|n| (ai(n), String::new())).collect::<Vec<_>>();
+        let named = want.engine.clone();
+        let chooser = Chooser {
+            role: Role::Work,
+            want: &want,
+            need: need::read(&want),
+            facts: Facts::default(),
+            rules: Rules::of(&Value::Null),
+            waiting: false,
+            away: seats(asleep),
+        };
+        chooser.line_up(seats(awake), named.as_deref())
+    };
+    let names = |line: &[Pick]| line.iter().map(|p| p.engine.clone()).collect::<Vec<_>>();
+    let press = || Want { uses: "hands".into(), unasked: true, ..Default::default() };
+    assert_eq!(names(&line(press(), &["codex", "claude"], &[])), ["claude"]);
+    let chosen = line(Want { engine: Some("codex".into()), ..press() }, &["codex", "claude"], &[]);
+    assert_eq!((names(&chosen), chosen[0].by.as_str()), (vec!["claude".to_string()], "hands"));
+    assert!(chosen[0].why.starts_with("화면을 직접 누르는 일이라 Claude에게 맡겼어요."), "{}", chosen[0].why);
+    assert_eq!(names(&line(Want { effort: Some(FINISH.into()), ..press() }, &["codex", "claude"], &[])), ["claude"], "완주도 같다");
+    assert_eq!(names(&line(press(), &["codex"], &["claude"])), ["claude"], "Claude 가 쉬면 넘기지 않고 기다린다");
+    let linked = || Want { linked: true, ..press() };
+    assert_eq!(names(&line(linked(), &["codex"], &[])), ["codex"], "plop 의 확장으로 누르면 Codex 도 맡는다");
+    assert_eq!(names(&line(Want { engine: Some("codex".into()), ..linked() }, &["codex", "claude"], &[]))[0], "codex");
+    assert!(line(press(), &["codex"], &[]).is_empty() && line(press(), &[], &["codex"]).is_empty());
+    for other in [Want { unasked: false, ..press() }, Want { review: true, ..press() }, Want { uses: "web".into(), ..press() }] {
+        assert!(names(&line(other, &["codex", "claude"], &[])).contains(&"codex".to_string()), "묻는 일, 검토, 누르지 않는 일은 그대로다");
+    }
 }

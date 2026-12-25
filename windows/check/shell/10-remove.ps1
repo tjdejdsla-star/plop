@@ -12,6 +12,12 @@ function Remove-Page {
 }
 # 자료도 지울지 묻는 창(예 6, 아니요 7)
 function Data-Question { Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-Object { [Win]::GetDlgItem($_, 7) -ne 0 } | Select-Object -First 1 } } '자료도 지울지 묻지 않아요' 40 }
+# 지우기를 누르고 그 물음에 답한다. 물음 창은 답을 받으면 곧바로 닫힌다
+function Remove-Answering($id) {
+    Click-Item (Remove-Page) 1
+    $ask = Data-Question
+    Press-Until { Click-Item $ask $id } { -not (Shown $ask) } '답을 눌러도 물음 창이 남아요'
+}
 function Close-Remover {
     $null = Until { -not (Test-Path $exe) } 'plop 이 남아 있어요' 40
     $p = Remover
@@ -36,9 +42,7 @@ Check '지우기 창에서 취소: 아무것도 지워지지 않고 plop 은 켜
 }
 Check '지우고, 자료도 지울까요에 아니요: 앱만 없어지고 맡긴 일은 남음. 다시 깔면 이어서 쓸 수 있음' {
     $had = @(Threads).Count
-    Click-Item (Remove-Page) 1
-    $ask = Data-Question
-    Click-Item $ask 7
+    Remove-Answering 7
     Close-Remover
     Must-Be-Gone
     Must (Test-Path "$data\plop.db") '아니요를 눌렀는데 자료가 없어졌어요'
@@ -61,9 +65,7 @@ Check '지우고, 자료도 지울까요에 예: 맡긴 일과 설정, 윈도우
     Install-Again
     $null = Tell-Plop '/keybox' @{ action = 'put'; name = 'check-key'; value = 'sk-check-0123456789abcdef0123456789'; hosts = @('api.example.com') }
     Must (Keys-Kept) '열쇠가 윈도우 자격 증명 관리자에 들어가지 않았어요'
-    Click-Item (Remove-Page) 1
-    $ask = Data-Question
-    Click-Item $ask 6
+    Remove-Answering 6
     Close-Remover
     Must-Be-Gone
     Must (-not (Test-Path $data)) '예를 눌렀는데 자료가 남았어요'

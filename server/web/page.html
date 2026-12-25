@@ -403,8 +403,6 @@ html.plop-starting body{background:var(--plop-surface,var(--white))}
 .sh-st-empty{font-size:12.5px;color:var(--s-mute)}
 .sh-pill{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--s-fill);color:var(--s-ink2);font-size:12px;font-weight:500;flex:none;white-space:nowrap;max-width:48%;overflow:hidden}
 .sh-pill>span:last-child{overflow:hidden;text-overflow:ellipsis}
-.sh-cfg-hd{font-size:12px;font-weight:600;color:var(--s-mute);margin:14px 0 7px}
-.sh-cfg-row{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:6px}
 .sh-chip{height:34px;padding:0 13px;border-radius:999px;background:var(--s-fill);color:var(--s-ink);font-size:13px;font-weight:500}
 .sh-chip.on{background:var(--s-ink);color:var(--s-on-inv)}
 .sh-chip:disabled{opacity:.45}
@@ -8034,7 +8032,7 @@ document.addEventListener('keydown',function(e){ if(e.defaultPrevented||e.isComp
   if(e.key==='/'&&!typing&&!e.metaKey&&!e.ctrlKey&&!shOpen&&!vwOn){ e.preventDefault(); if(curV!=='flow') show('flow'); focusBox(); return }
   if(e.key==='Escape'&&!shOpen&&!vwOn&&talkOn){ talkOpen(false); return }
   if(e.key==='Escape'&&typing&&t===ta&&!ta.value){ ta.blur() } });
-/* plopfix-317: 미션·검토 단계 또는 보통 일의 AI·모델·노력 설정 시트 */
+/* 미션·검토 단계 또는 보통 일의 AI·모델·노력 바꾸기: 작성칸의 AI 창 그대로 (web/desktop/tools.js recast) */
 var CFG_EFFORTS=[['low','낮음'],['medium','보통'],['high','높음'],['xhigh','아주 높음'],['max','최대']];
 var CFG_NAMES=[['fable','Fable'],['opus','Opus'],['sonnet','Sonnet'],['haiku','Haiku'],['neon','Neon'],['argon','Argon'],['carbon','Carbon'],['helium','Helium'],['hydrogen','Hydrogen'],['flash','Flash'],['gemma','Gemma']];
 function cfgShortModel(m){ var s=String(m||'').toLowerCase(); for(var i=0;i<CFG_NAMES.length;i++) if(s.indexOf(CFG_NAMES[i][0])>-1) return CFG_NAMES[i][1]; return String(m||'') }
@@ -8055,111 +8053,8 @@ function stepMetaText(p,pick){
   if(e) parts.push(e);
   return parts.join(' · ');
 }
-// 새 응답마다 한 번만 정리한다. 이전 서버는 원래 모델 목록을 그대로 보낸다.
-function cfgCatalog(engine){
-  var rows=new Map(), grouped=engine.type==='agy';
-  if(Array.isArray(engine.choices)){
-    engine.choices.forEach(function(c){
-      if(c&&typeof c.id==='string'&&c.id&&!rows.has(c.id)){
-        rows.set(c.id,{id:c.id,title:c.title||c.name||c.id,efforts:Array.isArray(c.efforts)?c.efforts:[]});
-      }
-    });
-  } else {
-    (engine.models||[]).forEach(function(m){
-      if(!m||typeof m!=='string') return;
-      var id=grouped?cfgStripEff(m):m, effort=grouped?cfgExtractEff(m):'';
-      if(!rows.has(id)) rows.set(id,{id:id,title:cfgShortModel(id),efforts:[]});
-      if(effort) rows.get(id).efforts.push(effort);
-    });
-  }
-  return rows;
-}
-function cfgAllowed(rows,model){
-  var allowed=new Set();
-  if(model){ var item=rows.get(model); if(item) item.efforts.forEach(function(x){ allowed.add(x) }) }
-  else rows.forEach(function(item){ item.efforts.forEach(function(x){ allowed.add(x) }) });
-  return CFG_EFFORTS.filter(function(x){ return allowed.has(x[0]) });
-}
-function sheetModelConfig(cfg){
-  if(!live){ toast('예시 화면이라 바꿀 수 없어요'); return }
-  sheetOpen(function(k,t,b,f,tok){
-    k.textContent=cfg.title||'일'; t.textContent='모델 · 노력 바꾸기';
-    var engs=[], selE=String(cfg.engine||''), rawM=String(cfg.model||''), selM='', selF=String(cfg.effort||'');
-    var loading=true;
-    selM=rawM;
-    var box=h('div'); b.appendChild(box);
-    var saveBtn=h('button','sh-btn inv',cfg.rerun?'이 설정으로 다시 하기':'적용하기'); saveBtn.type='button';
-    var backBtn=h('button','sh-btn','닫기'); backBtn.type='button'; backBtn.onclick=sheetClose;
-    f.append(backBtn,saveBtn);
-    function curEng(){ for(var i=0;i<engs.length;i++) if(engs[i].name===selE) return engs[i]; return null }
-    function blocked(e){ return e&&(e.ok===false||!!e.rest) }
-    function draw(){
-      box.textContent='';
-      box.appendChild(h('div','sh-cfg-hd','AI'));
-      var r1=h('div','sh-cfg-row');
-      var autoB=h('button','sh-chip'+(selE?'':' on'),'자동'); autoB.type='button';
-      autoB.onclick=function(){ selE=''; selM=''; selF=''; draw() }; r1.appendChild(autoB);
-      engs.forEach(function(e){
-        var bt=h('button','sh-chip'+(selE===e.name?' on':''),(e.label||e.name)+(e.ok===false?' (꺼짐)':''));
-        bt.type='button'; bt.disabled=!!blocked(e); if(e.rest) bt.title=e.rest;
-        bt.onclick=function(){ selE=e.name; selM=''; selF=''; draw() }; r1.appendChild(bt);
-      });
-      box.appendChild(r1);
-      var ce=curEng();
-      saveBtn.disabled=loading||!!blocked(ce);
-      if(ce){
-        var rows=ce.catalog, mods=Array.from(rows.values());
-        if(selM&&!rows.has(selM)) selM='';
-        var effs=cfgAllowed(rows,selM);
-        if(!effs.some(function(it){ return it[0]===selF })) selF='';
-        if(mods.length){
-          box.appendChild(h('div','sh-cfg-hd','모델'));
-          var r2=h('div','sh-cfg-row');
-          var defB=h('button','sh-chip'+(selM?'':' on'),'기본'); defB.type='button';
-          defB.onclick=function(){ selM=''; draw() }; r2.appendChild(defB);
-          mods.forEach(function(it){
-            var bt=h('button','sh-chip'+(selM===it.id?' on':''),it.title); bt.type='button';
-            bt.onclick=function(){ selM=it.id; draw() };
-            r2.appendChild(bt);
-          });
-          box.appendChild(r2);
-        }
-        if(effs.length){
-          box.appendChild(h('div','sh-cfg-hd','노력 정도'));
-          var r3=h('div','sh-cfg-row');
-          var ea=h('button','sh-chip'+(selF?'':' on'),'자동'); ea.type='button';
-          ea.onclick=function(){ selF=''; draw() }; r3.appendChild(ea);
-          effs.forEach(function(it){
-            var bt=h('button','sh-chip'+(selF===it[0]?' on':''),it[1]); bt.type='button';
-            bt.onclick=function(){ selF=it[0]; draw() }; r3.appendChild(bt);
-          });
-          box.appendChild(r3);
-        }
-      }
-    }
-    saveBtn.onclick=function(){
-      saveBtn.disabled=true;
-      var sendM=selM;
-      post('/jobs/'+encodeURIComponent(cfg.id)+'/config',{engine:selE,model:sendM,effort:selF,rerun:!!cfg.rerun}).then(function(){
-        sheetClose(); toast(cfg.rerun?'바꾼 설정으로 다시 시작해요':'AI 설정을 바꿨어요'); if(cfg.rerun) show('flow');
-      },function(e){ saveBtn.disabled=false; toast((e&&e.message)||'바꾸지 못했어요') });
-    };
-    draw();
-    fetch(API+'/engines?models=1').then(function(r){ return r.ok?r.json():null }).then(function(r){
-      if(tok!==shTok) return;
-      if(!r||!Array.isArray(r.engines)) throw Error();
-      var seen=new Set();
-      engs=r.engines.filter(function(e){
-        if(!e||!e.name||seen.has(e.name)) return false;
-        seen.add(e.name); e.catalog=cfgCatalog(e); return true;
-      });
-      var ce=curEng();
-      if(!ce){ selE=''; selM=''; selF='' }
-      else if(ce.type==='agy'&&!ce.catalog.has(selM)){ selF=selF||cfgExtractEff(selM); selM=cfgStripEff(selM) }
-      loading=false; draw();
-    }).catch(function(){ if(tok===shTok) toast('모델 목록을 불러오지 못했어요') });
-  });
-}
+var studioRecast;   // web/desktop/tools.js 가 채운다
+function sheetModelConfig(cfg,from){ if(live) studioRecast(cfg,from); else toast('예시 화면이라 바꿀 수 없어요') }
 var shOpenSteps={}, shDetailCache={}, shDetailSig='';
 function fmtNoteAt(v){ if(v==null||v==='') return ''; if(typeof v==='number'&&isFinite(v)){ var d=new Date(v*1000); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0') } return String(v) }
 function stepNotesFor(j,idx,curIdx){ var c=j&&j.id!=null?shDetailCache[j.id]:null; var notes=Array.isArray(c&&c.notes)?c.notes:(Array.isArray(j._notes)?j._notes:[]); if(!notes.length) return []; var fb=Math.max(0,Math.min(curIdx,(j.plan||[]).length-1)); return notes.filter(function(n){ if(n&&typeof n.step==='number') return n.step===idx; return idx===fb }) }
@@ -8208,7 +8103,7 @@ function fillJob(j,k,t,b,f){ if(!Array.isArray(j.plan)) j=Object.assign({},j,{pl
       var em=stepMetaText(p,null);
       var pill=h('span','sh-pill'); if(p.who) pill.appendChild(whoEl(p.who));
       pill.appendChild(h('span',null,(em||'바꾸기')+' ›'));
-      pill.onclick=function(ev){ ev.stopPropagation(); sheetModelConfig({id:p.job_id,title:p.t,engine:p.engine||'',model:p.model||'',effort:p.effort||'',rerun:p.s==='f'}) };
+      pill.onclick=function(ev){ ev.stopPropagation(); sheetModelConfig({id:p.job_id,title:p.t,engine:p.engine||'',model:p.model||'',effort:p.effort||'',rerun:p.s==='f'},pill) };
       r.appendChild(pill);
     } else {
       var earlier=cx&&fu<(j.plan[curIdx].followup||0);
@@ -8257,7 +8152,7 @@ function fillJob(j,k,t,b,f){ if(!Array.isArray(j.plan)) j=Object.assign({},j,{pl
       var w=String(j.want||''), ci=w.indexOf(':');
       var eng=ci>-1?w.slice(0,ci):(w||(j.pick&&j.pick.engine)||'');
       var mod=ci>-1?w.slice(ci+1):((j.pick&&j.pick.model)||'');
-      sheetModelConfig({id:j.id,title:j.full||j.title,engine:eng,model:mod,effort:j.effort||(j.pick&&j.pick.effort)||'',rerun:!!j.failed});
+      sheetModelConfig({id:j.id,title:j.full||j.title,engine:eng,model:mod,effort:j.effort||(j.pick&&j.pick.effort)||'',rerun:!!j.failed},eb);
     };
     b.appendChild(eb);
   }
@@ -8339,7 +8234,7 @@ function sheetDone(d){ doneSeen(d); sheetOpen(function(k,t,b,f,tok){
   if(live&&d.id!=null&&!d.execution&&!d.report?.execution&&!(d.next&&d.next.length)){   // 실행 보류는 별도의 재실행 단추로 우회하지 않는다.
     var rb=h('button','sh-redo-row'); rb.type='button';
     rb.append(h('span',null,'AI 바꿔 다시 하기'),h('span',null,'›'));
-    rb.onclick=function(){ sheetModelConfig({id:d.id,title:d.title,engine:(d.pick&&d.pick.engine)||'',model:(d.pick&&d.pick.model)||'',effort:(d.pick&&d.pick.effort)||'',rerun:true}) };
+    rb.onclick=function(){ sheetModelConfig({id:d.id,title:d.title,engine:(d.pick&&d.pick.engine)||'',model:(d.pick&&d.pick.model)||'',effort:(d.pick&&d.pick.effort)||'',rerun:true},rb) };
     b.appendChild(rb);
   }
   if(d.path&&lv!=='easy'){ var pr=h('div','sh-path sq'), cp=h('button',null,'위치 복사'); pr.dataset.r=14; cp.type='button'; cp.onclick=function(){ copyText(d.path) }; pr.append(h('span',null,d.path),cp); b.appendChild(pr); sq(pr) }
@@ -8412,9 +8307,9 @@ function nextDo(d,x,fx,bt){
   if(x.do==='write') return fx.focus();
   if(x.do==='follow'){ fx.mk(bt); return fx.follow(x.text||x.label,'이어서 맡겼어요') }
   if(x.do==='mine'){ var m=D.mine.filter(function(m){ return String(m.id)===x.mine })[0]; if(m) sheetMine(m); return }
-  if(x.do==='redo') return sheetModelConfig({id:d.id,title:d.title,engine:(d.pick&&d.pick.engine)||'',model:(d.pick&&d.pick.model)||'',effort:(d.pick&&d.pick.effort)||'',rerun:true});
+  if(x.do==='redo') return sheetModelConfig({id:d.id,title:d.title,engine:(d.pick&&d.pick.engine)||'',model:(d.pick&&d.pick.model)||'',effort:(d.pick&&d.pick.effort)||'',rerun:true},bt);
   bt.disabled=true;
-  if(x.do==='reply') return post('/msg/'+encodeURIComponent(x.msg)+'/reply',{option:x.option}).then(function(){ toast('새 판을 넣을게요'); bt.remove() },function(){ bt.disabled=false; toast('전하지 못했어요. 다시 시도하세요') });   // API: POST /msg/:id/reply {option}
+  if(x.do==='reply') return post('/msg/'+encodeURIComponent(x.msg)+'/reply',{option:x.option}).then(function(){ toast('앱을 설치할게요'); bt.remove() },function(){ bt.disabled=false; toast('전하지 못했어요. 다시 시도하세요') });   // API: POST /msg/:id/reply {option}
   if(x.do==='rerun') return post('/jobs/'+encodeURIComponent(d.id)+'/config',{rerun:true}).then(function(){ sheetClose(); show('flow'); toast('다시 시작해요') },function(){ bt.disabled=false; toast('다시 시작하지 못했어요') });   // API: POST /jobs/:id/config {rerun:true}
 }
 function nextUI(d,f,b,before,fx){
@@ -10491,10 +10386,10 @@ const fmtT=ms=>{ const s=Math.max(0,Math.round((+ms||0)/1000)); return s<60?s+'�
 const runMs=r=>r&&r.started&&r.finished&&r.finished>r.started?(r.finished-r.started)*1000:(+r.duration_ms||0);
 const XKIND={gate:'가르기',verify:'확인',judge:'판단',work:'일',followup:'이어서',review:'검토',fix:'고치기',plan:'나누기',check:'확인',retry:'다시',handoff:'이어받기'};
 function xFill(w,d,c){ const jid=+d.id, job=c.job||{};
-  /* 1. AI 칩: 고른 AI·모델·노력과 까닭. 누르면 옛 '모델·노력 바꿔 다시 하기' 창(같은 기능을 하나로) */
+  /* 1. AI 칩: 고른 AI·모델·노력과 까닭. 누르면 작성칸과 같은 AI 창 */
   const tp=c.trace&&c.trace.pick, pk=(job.pick&&aiK(job.pick.engine)==='codex'?job.pick:null)||(tp&&(tp.engine||tp.label)?tp:null)||job.pick||d.pick||{}; if((pk.engine||pk.label)&&!job.execution&&!d.execution&&!d.report?.execution){ const r=h('div','wx-ai'), chip=h('button','wx-chip'); chip.type='button'; chip.title='AI 바꿔 다시 하기';
     const k=aiK(pk.engine||pk.label); const dot=h('i','ai'); if(AIC[k]) dot.style.background=AIC[k]; chip.append(dot,h('b',null,[pk.label||AIN[k]||pk.engine,pk.model_label||pk.model,pk.effort_label].filter(Boolean).join(' · ')),h('span','wx-chev','바꿔 다시'));
-    chip.onclick=()=>{ try{ sheetModelConfig({id:jid,title:d.title||job.title||'',engine:pk.engine||'',model:pk.model||'',effort:pk.effort||'',rerun:true}) }catch(e){ wToast('지금은 바꿀 수 없어요') } };
+    chip.onclick=()=>{ try{ sheetModelConfig({id:jid,title:d.title||job.title||'',engine:pk.engine||'',model:pk.model||'',effort:pk.effort||'',rerun:true},chip) }catch(e){ wToast('지금은 바꿀 수 없어요') } };
     r.appendChild(chip); if(pk.why) r.appendChild(h('small',null,String(pk.why))); w.appendChild(r); }
   const fold=(label,val,list)=>{ const r=h('button','wx-row'); r.type='button'; r.setAttribute('aria-expanded','false'); const ch=h('span','wx-go wx-fold'); ch.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
     r.append(h('span','wx-k',label),h('span','wx-n',val),ch); list.hidden=true; r.onclick=()=>{ const on=list.hidden; list.hidden=!on; r.setAttribute('aria-expanded',String(on)); }; w.append(r,list); };
@@ -10979,7 +10874,8 @@ function openThread(id,fromDrawer){
   S.narBase=narOn(); S.sel.projects='chat:'+t.id;
   render(true); lgFor(); pjEl(p.n)?.scrollIntoView({block:'nearest'});
 }
-function openDone(id){ const [p,t]=findT(id); if(t&&!(t.raw&&t.raw.end&&t.raw.end.job)){ push({t:'thread',id:t.id}); return; } if(t&&t.s==='new') nbPost('/threads/'+t.id+'/seen'); push({t:'done',id:+id}); }
+/* 일이나 결과를 누르면 어디서든 그 일이 든 스레드. 스레드가 목록에 없는 옛 일만 결과 화면으로 */
+function threadOfJob(job){ const id=String(job), has=t=>[t.raw?.job,t.raw?.now?.job,t.raw?.end?.job,...(t.raw?.steps||[]).map(s=>s.job)].some(v=>v!=null&&String(v)===id); return allT().find(x=>has(x.t))?.t||null }
 function freshFor(id){ S.fresh.add(id); setTimeout(()=>S.fresh.delete(id),700); }
 function act(path,body,ok,fail){ return post(path,body||{},15000).then(r=>{ if(ok) wToast(ok); return r },e=>{ wToast(fail||(decisionReceipts.isWrite(path)?(e?.status===409?'이미 답했거나 끝난 요청이에요':'응답을 확인하지 못했어요. 다시 시도해 주세요'):'하지 못했어요. 잠시 뒤에 다시 해 주세요')); throw e }); }
 function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'지금 하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
@@ -11090,7 +10986,7 @@ function onClick(e){
     case 'pjmade': go('made',v); break;
     case 'pjmsg': inboxVisit(id); break;
     case 'pjmine': sheetMine((D.mine||[]).find(m=>String(m.id)===String(id))); break;
-    case 'retrydone': DN.sig=''; doneFill(DN.id); break; case 'done': openDone(id); break; case 'dopen': openJobResult(id); break;
+    case 'retrydone': DN.sig=''; doneFill(DN.id); break; case 'done': openThread(id); break; case 'dopen': { const t=threadOfJob(id); t?openThread(t.id):openJobResult(id); break }
     case 'back': back(); break;
     case 'xdf': { e.preventDefault(); const s_=$('#xd-'+v); if(s_) s_.scrollIntoView({behavior:'smooth',block:'start'}); break; }
     case 'spine': S.stack=S.stack.slice(0,isSplit(S.page)?+t.dataset.i:+t.dataset.i+1); render(true); lgFor(); break;
@@ -11595,7 +11491,7 @@ function kbTest(name){ if(NT.kt[name]) return; NT.kt[name]=1; ntRe();
 function openKey(key){ const m=String(key||'').match(/^([a-z_]+)(?::(.+))?$/); const k=m?m[1]:'', v=m&&m[2]!=null?m[2]:'';
   const home=()=>go('plop');
   try{
-    if((k==='done'||k==='job')&&/^\d+$/.test(v)){ const has=(D.done||[]).some(d=>String(d.id)===v); if(has||k==='done'){ home(); openJobResult(v); return; } const t=projects().flatMap(p=>p.threads).find(t=>t.raw&&(String(t.raw.job)===v||(t.raw.now&&String(t.raw.now.job)===v))); if(t){ openThread(t.id,true); return; } home(); return; }
+    if((k==='done'||k==='job')&&/^\d+$/.test(v)){ const t=threadOfJob(v); if(t){ openThread(t.id,true); return; } home(); if(k==='done'||(D.done||[]).some(d=>String(d.id)===v)) openJobResult(v); return; }
     if(k==='thread'&&/^\d+$/.test(v)){ if(findT(+v)[1]){ openThread(+v,true); return; } home(); return; }
     if(k==='ask'&&v){ const x=turnCard.find('ask:'+v); if(x?.id) openThread(x.id,true); else if(!turnVisit('ask:'+v)) go('inbox'); return; }
     if(k==='msg'&&/^[1-9]\d*$/.test(v)){ inboxVisit(v);return; }

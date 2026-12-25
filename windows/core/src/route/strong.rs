@@ -105,11 +105,12 @@ impl Chooser<'_> {
 /// 완주를 맡을 만한 AI 가 모두 쉬는 중이면 가장 먼저 깨는 때. 쉬는 동안 가벼운 모델에 대신 맡기지 않는다.
 pub fn asleep(app: &A, want: &Want) -> Option<f64> {
     let named = want.engine.as_deref().filter(|w| !w.is_empty());
-    let ready: Vec<(E, String)> = engines::chain(app, Role::Work, named).into_iter().filter(|(e, _)| !want.skip.iter().any(|s| s == e.name())).collect();
+    let ours = |e: &E| !want.skip.iter().any(|s| s == e.name()) && may(want, e.kind());
+    let ready: Vec<(E, String)> = engines::chain(app, Role::Work, named).into_iter().filter(|(e, _)| ours(e)).collect();
     if ready.iter().any(|(e, m)| Ai::awake(app, e).strong(m).is_some()) {
         return None;
     }
-    let cooled = resting(app, Role::Work, named, want, &ready).into_iter().filter(|(e, m)| Ai::of(e).strong(m).is_some());
+    let cooled = resting(app, Role::Work, named, want, &ready).into_iter().filter(|(e, m)| ours(e) && Ai::of(e).strong(m).is_some());
     let engines = cooled.filter_map(|(e, _)| engines::resting(app, e.name()));
     let models = ready.iter().flat_map(|(e, _)| engines::resting_models(app, e.name())).filter(|(m, _)| finishes(m)).map(|x| x.1);
     engines.chain(models).min_by(f64::total_cmp)

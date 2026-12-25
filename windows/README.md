@@ -252,6 +252,8 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
 - Projects on another computer over SSH
 - Pressing buttons in other apps, writing down what a recording says, and opening iPhone photos (HEIC) and scenes of a video
   for the AI. The Mac does these with programs that come with macOS.
+- plop's own Chrome extension, with which Codex and Gemini use the sites someone is signed in to. Its files must sit where
+  only an administrator can change them, and plop makes such a place only on a Mac.
 - The installer is not signed. SmartScreen asks before it opens. A PC with
   [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
   turned on is likely to refuse it, and that has no way around for one program

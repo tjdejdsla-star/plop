@@ -118,7 +118,7 @@ pub fn since(ai: &Ai) -> &str {
     ai.table().map(|t| st(&t["since"])).unwrap_or("")
 }
 
-/// plop 의 Chrome 확장으로 로그인된 웹을 누를 수 있는 AI(hands.rs 의 pick)
+/// plop 의 Chrome 확장으로 로그인된 웹을 누를 수 있는 AI(hands.rs 의 of)
 const LINKS: [&str; 3] = ["claude_code", "codex", "agy"];
 
 impl Ai {

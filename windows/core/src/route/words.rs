@@ -88,6 +88,7 @@ pub fn fixed(how: &str, label: &str, extra: &str) -> String {
         "wait" => format!("맡을 AI 가 모두 쉬는 중이라 {to} 다시 해 봅니다."),
         "cool" => format!("가장 맞는 {} 한도에 닿아 쉬는 중이라 {to} 맡겼어요.", ga(extra)),
         "chosen_rest" => format!("직접 고르신 {} 지금 쓸 수 없어서 {to} 대신 맡겼어요.", ga(extra)),
+        "hands" => format!("화면을 직접 누르는 일이라 {to} 맡겼어요."),
         "handoff" => format!("{extra} {} 이어받았어요.", ga(label)),
         "short" => format!("{extra} 남은 한도로는 끝까지 하기 어려워서 {to} 맡겼어요."),
         "finish" => format!("완주는 센 모델만 맡아서 {to} 맡겼어요."),

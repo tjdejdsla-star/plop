@@ -21,6 +21,7 @@ use crate::prelude::*;
 use crate::store::Finish;
 use crate::{guard, os};
 pub use act::call;
+pub use folder::possible;
 use line::Line;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -61,7 +62,7 @@ pub fn linked(app: &A) -> bool {
 /// Chrome 이 켜져 있는데 이어지지 않으면 확장을 뺀 것이다. plop 을 막 켰으면 확장이 다시 찾아올 틈을 준다.
 pub fn ready(app: &A) -> bool {
     let lately = || now() - num(&app.store.get(SEEN)) < LATELY;
-    folder::possible() && folder::whole() && (linked(app) || lately() && (now() - app.born < 60.0 || !running()))
+    possible() && folder::whole() && (linked(app) || lately() && (now() - app.born < 60.0 || !running()))
 }
 
 /// 확장과 이을 때 쓰는 plop 의 열쇠와 그 공개 쪽. make 면 없을 때 새로 만든다.
@@ -146,7 +147,7 @@ fn finished(app: &A, j: &Row, _: &Finish) {
 pub const PIECE: Piece = Piece {
     name: "chrome",
     routes: |r| {
-        if !folder::possible() {
+        if !possible() {
             return;
         }
         r.get(DOOR, door);
@@ -157,6 +158,15 @@ pub const PIECE: Piece = Piece {
     finished,
     ..Piece::NONE
 };
+
+/// 다른 묶음의 시험이 쓰는, 확장이 이어진 plop.
+#[cfg(test)]
+pub fn pretend(app: &A) {
+    folder::lay(0).unwrap();
+    let (to, out) = tokio::sync::mpsc::unbounded_channel();
+    std::mem::forget(out);
+    *app.of::<Link>().line.lock() = Some(Arc::new(Line::new(to)));
+}
 
 #[cfg(test)]
 mod live;

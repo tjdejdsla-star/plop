@@ -218,7 +218,7 @@ fn keep_text(app: &A, j: &Row, text: &str) {
 fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option<&Before>) {
     let jid = j.i("id");
     let limited = before.is_some_and(|b| b.fail == Fail::Limit);
-    if let Some((name, until)) = soonest(app).filter(|_| fail == Fail::Limit || limited) {
+    if let Some((name, until)) = soonest(app, &route::Want::of_job(app, j)).filter(|_| fail == Fail::Limit || limited) {
         app.store.note_quiet(jid, &rest_line(c, took, fail, &name, until, before));
         keep_text(app, j, took.words());
         if j.s("kind") != "review" {
