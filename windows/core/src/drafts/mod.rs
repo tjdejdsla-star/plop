@@ -99,6 +99,11 @@ pub fn plan(s: &Store, job: i64, text: &str, planner: &Value) {
     s.set(&format!("drafts:want:{job}"), want::count(text, planner.as_i64()));
 }
 
+/// 안을 골라 그것으로 이어 하는 일인가.
+pub fn is_picked(s: &Store, job: i64) -> bool {
+    Rec::of(s, job).is_some_and(|r| r.state == "picked")
+}
+
 /// 고른 안으로 마무리하던 것이나 다시 만들던 것을 그만뒀다. 앞 시안 가운데 다시 고르게 한다.
 pub fn undone(s: &Store, job: i64) {
     let Some(mut rec) = Rec::of(s, job).filter(|r| r.state != "open" && r.final_at.is_none()) else { return };

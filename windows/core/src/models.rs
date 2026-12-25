@@ -122,6 +122,7 @@ pub fn effort_label(effort: &str) -> &'static str {
         "high" => "높음",
         "xhigh" => "아주 높음",
         "max" => "최대",
+        "finish" => "완주",
         _ => "",
     }
 }

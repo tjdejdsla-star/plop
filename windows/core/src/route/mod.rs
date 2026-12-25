@@ -2,12 +2,13 @@
 //! 고르기만 한다. 돌리는 것은 work 와 talk.
 //!   need   부탁에 필요한 것       cards  AI 마다의 능력과 모델       alloc  모델·노력의 단계(분배표)
 //!   rank   잘할 차례와 까닭 한 줄   talk   대화에 답할 차례(차례표)    learn  지난 결과와 한도
-//!   words  까닭에 쓰는 말
+//!   words  까닭에 쓰는 말           strong 완주를 맡길 센 모델
 pub mod alloc;
 pub mod cards;
 pub mod learn;
 pub mod need;
 pub mod rank;
+mod strong;
 pub mod talk;
 pub mod words;
 
@@ -23,6 +24,8 @@ use rank::Facts;
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
+use strong::PICKS;
+pub use strong::{able, asleep, eased, harder, notes, stronger, with_effort, FINISH};
 
 /// 무엇을 맡기려는가.
 #[derive(Clone, Debug, Default)]
@@ -77,7 +80,8 @@ impl Want {
             engine: own("want"),
             effort: own("effort"),
             need: j.v("need").clone(),
-            redo: app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0),
+            // 완주는 고치기를 스스로 센다. 고친 횟수로 더 센 모델을 부르지 않는다
+            redo: if j.s("effort") == FINISH { 0 } else { app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0) },
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
             quick: j.s("kind") == "quick",
@@ -98,6 +102,9 @@ pub struct Pick {
     pub model_label: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub effort: String,
+    /// 완주일 때 AI 에게 실제로 줄 노력
+    #[serde(skip)]
+    pub real: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub effort_label: String,
     /// 왜 이 AI 인지 한 줄
@@ -119,6 +126,17 @@ pub struct Pick {
     /// 모델과 노력을 고른 까닭
     #[serde(skip_serializing_if = "String::is_empty")]
     pub how: String,
+}
+
+impl Pick {
+    /// AI 에게 줄 노력. 완주는 노력의 이름이 아니다.
+    pub fn sent(&self) -> &str {
+        if self.effort == FINISH {
+            &self.real
+        } else {
+            &self.effort
+        }
+    }
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -238,6 +256,22 @@ impl Chooser<'_> {
         if self.role == Role::Talk {
             return self.answers(&ready, named);
         }
+        if self.want.effort.as_deref() == Some(FINISH) {
+            if let Some([strong, away]) = self.strong_only(&ready) {
+                let mut out = Chooser { away, ..self.clone() }.settle(strong, named);
+                let usual = self.settle(ready, named);
+                if let (Some(p), Some(u)) = (out.first_mut(), usual.first()) {
+                    if p.engine != u.engine {
+                        (p.why, p.by) = (words::fixed(FINISH, &p.label, ""), FINISH.into());
+                    }
+                }
+                return out;
+            }
+        }
+        self.settle(ready, named)
+    }
+
+    fn settle(&self, ready: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
         let fits = |list: &[(Ai, String)]| !self.strictly(list).is_empty();
         if ready.is_empty() || !fits(&ready) && fits(&self.away) {
             return self.waiting().run(self.away.clone(), named);
@@ -391,15 +425,18 @@ impl Chooser<'_> {
         };
         let plan = (self.role == Role::Work).then(|| ai.plan(&self.need)).flatten().filter(|p| model.is_empty() || p.model == model);
         let label = models::short(&model);
-        let how = plan.as_ref().filter(|_| asked.is_empty()).map(|p| p.why(if label.is_empty() { &model } else { &label })).unwrap_or_default();
+        let full = self.role == Role::Work && self.want.effort.as_deref() == Some(FINISH) && finishes(&model);
+        let (effort, real) = if full { (FINISH.to_string(), if own.is_empty() { ai.deep(&effort, &model) } else { effort }) } else { (effort, String::new()) };
+        let how = plan.as_ref().filter(|_| asked.is_empty() && !full).map(|p| p.why(if label.is_empty() { &model } else { &label })).unwrap_or_default();
         Pick {
             engine: ai.name.clone(),
             label: ai.label.clone(),
             model_label: label,
             effort_label: models::effort_label(&effort).into(),
-            effort_step: EFFORTS.iter().position(|e| *e == effort).map(|i| i + 1).unwrap_or(0),
+            effort_step: if full { PICKS } else { EFFORTS.iter().position(|e| *e == effort).map(|i| i + 1).unwrap_or(0) },
             effort_of: match effort.as_str() {
                 "" => 0,
+                FINISH => PICKS,
                 "max" => 5,
                 _ => 4,
             },
@@ -410,6 +447,7 @@ impl Chooser<'_> {
             how,
             model,
             effort,
+            real,
         }
     }
 }

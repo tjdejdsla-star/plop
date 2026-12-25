@@ -8,6 +8,7 @@ use crate::store::{plan_of, Row};
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
+use std::cmp::Ordering;
 use std::sync::LazyLock;
 
 static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:단계\s*(\d+)|검토)\]").unwrap());
@@ -105,6 +106,28 @@ fn took(p: &mut Value, at: f64) {
     }
 }
 
+/// 그 자리의 단계를 지금 하는 것으로: 앞은 끝난 것으로, 뒤는 할 것으로.
+pub fn stand(plan: &mut [Value], at: usize) {
+    let t = now();
+    for (i, p) in plan.iter_mut().enumerate() {
+        match i.cmp(&at) {
+            Ordering::Less if p["s"] != "d" => {
+                p["finished"] = json!(null);
+                set(p, "d", t);
+            }
+            Ordering::Less => {}
+            Ordering::Equal => {
+                if let Some(m) = p.as_object_mut().filter(|m| m["s"] != "c") {
+                    m.shift_remove("finished");
+                    m.shift_remove("dur_ms");
+                }
+                set(p, "c", t);
+            }
+            Ordering::Greater => p["s"] = json!("w"),
+        }
+    }
+}
+
 /// AI 의 말 한 덩어리를 읽어 단계를 옮기고, 표시 뒤에 적은 짧은 안내를 기록에 남긴다.
 pub fn heard(app: &A, jid: i64, text: &str) {
     let marks: Vec<_> = MARK.captures_iter(text).collect();
@@ -116,6 +139,9 @@ pub fn heard(app: &A, jid: i64, text: &str) {
     let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "running") else { return };
     let mut plan: Vec<Value> = plan_of(&j).into_iter().filter(|p| p.is_object()).collect();
     let at = base(&plan);
+    if plan[at..].iter().any(|p| truthy(&p["fin"])) {
+        return; // 완주의 확인과 고치기는 plop 이 줄을 옮긴다
+    }
     if let Some(t) = news.filter(|_| needs_plan(&plan[at..])) {
         let rows = rewrite(&plan[at], &t);
         plan.truncate(at);

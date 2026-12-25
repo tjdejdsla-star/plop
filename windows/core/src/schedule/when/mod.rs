@@ -42,13 +42,14 @@ pub fn find(text: &str, now: f64) -> Option<Found> {
 
 /// 글 전체가 때일 때 읽는다. "2026-11-29T08:00"처럼 적은 것도 받는다.
 pub fn read(phrase: &str, now: f64) -> Option<When> {
-    if let Some(at) = stamp(phrase.trim()) {
+    if let Some(at) = at(phrase.trim()) {
         return (at > now).then(|| When { rule: Rule::once(), next: at });
     }
     ko::read(phrase, now).or_else(|| if en::fits(phrase) { en::read(phrase, now) } else { None })
 }
 
-fn stamp(t: &str) -> Option<f64> {
+/// 적힌 그대로의 때(2026-01-02 15:04, 그날, RFC 3339).
+pub fn at(t: &str) -> Option<f64> {
     if let Ok(at) = DateTime::parse_from_rfc3339(t) {
         return Some(at.timestamp() as f64);
     }

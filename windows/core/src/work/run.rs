@@ -1,13 +1,14 @@
 //! 일 하나를 끝까지 데려간다: 맡은 AI 가 안 되면 다음 AI 에게 넘기고, 모두 한도면 풀릴 때까지 쉬게 한다(server/worker.py 의 _run).
 use super::choose::{choose, soonest, Choice, NoAi};
 use super::desk::{desk, Halt};
+use super::finish::{self, Way};
 use super::turn::{self, Before, Took};
 use super::{ending, folders, ga, handoff, offline, quick, rest, steps};
 use crate::app::A;
 use crate::engines::{self, Fail};
-use crate::site;
 use crate::store::Row;
 use crate::util::*;
+use crate::{route, site};
 use serde_json::{json, Value};
 
 pub const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
@@ -28,15 +29,30 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
         };
         note_pick(app, &j, &c, before.as_ref());
         let more = choose(app, &j, &[tried.as_slice(), std::slice::from_ref(&c.pick.engine)].concat()).is_ok();
-        let took = turn::take(app, &j, &c, before.as_ref(), more);
+        let long = finishes(app, &j, &c);
+        let way = if long { finish::drive(app, &j, &c, before.as_ref(), more) } else { Way::Took(Box::new(turn::take(app, &j, &c, before.as_ref(), more))) };
         if app.closing() {
             return; // 저장소를 그대로 두어 다시 켤 때 잇는다
         }
-        // 도는 동안 바뀐 것(대화 번호, 단계)까지 다시 읽는다
-        let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "running") else { return };
+        // 도는 동안 바뀐 것(대화 번호, 단계)까지 다시 읽는다. 쉬려고 줄에 세운 사이에 그만둔 일도 있다
+        let out = matches!(way, Way::Out);
+        let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "running" || out && j.s("status") == "queued") else { return };
         if let Some(halt) = desk(app).halted(jid) {
             return halted(app, &j, halt);
         }
+        let took = match way {
+            Way::Took(took) => *took,
+            Way::Out => return,
+            Way::Same(other) => {
+                (next, before) = (Ok(*other), None);
+                continue;
+            }
+            Way::Other(b) => {
+                tried.push(c.pick.engine.clone());
+                (next, before) = (choose(app, &j, &tried), Some(b));
+                continue;
+            }
+        };
         if took.out.ok() {
             return match site::settle(app, &j, &took.out.text) {
                 site::End::Done(done) => ending::finish(app, &j, &took, &done),
@@ -64,9 +80,18 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
     }
 }
 
+/// 다 될 때까지 확인하고 고치며 할까. 맡을 만큼 센 AI 가 아니면 알리고 보통 일로 한다.
+fn finishes(app: &A, j: &Row, c: &Choice) -> bool {
+    let (on, strong) = (finish::on(j), route::finishes(&c.pick.model));
+    if on && !strong {
+        app.store.note_quiet(j.i("id"), "지금 완주를 맡을 만큼 센 AI 가 없어서 보통 일로 해요.");
+    }
+    on && strong
+}
+
 /// 고친 것이 다른 작업과 겹쳤다. 같은 AI 가 하던 대화에서 겹침을 풀게 다시 줄에 세운다.
 fn overlapped(app: &A, j: &Row, took: &Took, words: &str) {
-    keep_text(app, j.i("id"), took.words());
+    keep_text(app, j, took.words());
     app.store.update_job(j.i("id"), json!({"status": "queued", "step": 1, "error": null, "followup": words}));
 }
 
@@ -154,7 +179,7 @@ fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
         }
         leave(app, j, c, took, fail);
     }
-    keep_text(app, jid, took.words());
+    keep_text(app, j, took.words());
     Before { label: c.pick.label.clone(), fail, why: short }
 }
 
@@ -178,14 +203,14 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
     handoff::leave(app, j.i("id"), &broken);
 }
 
-/// 여기까지 한 말을 남긴다. 이번에 한 말이 없으면 앞서 남긴 것을 그대로 둔다.
-fn keep_text(app: &A, jid: i64, text: &str) {
-    if text.trim().is_empty() {
+/// 여기까지 한 말을 남긴다. 이번에 한 말이 없으면 앞서 남긴 것을 그대로 둔다. 완주는 나온 판을 기록에 담아 둔다.
+fn keep_text(app: &A, j: &Row, text: &str) {
+    if text.trim().is_empty() || finish::on(j) {
         return;
     }
     let skip = text.chars().count().saturating_sub(4000);
     let tail: String = text.chars().skip(skip).collect();
-    app.store.update_job_quiet(jid, json!({"result_text": tail}));
+    app.store.update_job_quiet(j.i("id"), json!({"result_text": tail}));
 }
 
 /// 넘길 AI 가 없다. 한도 때문이면 풀릴 때까지 쉬고, 아니면 까닭을 적고 멈춘다.
@@ -194,7 +219,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
     let limited = before.is_some_and(|b| b.fail == Fail::Limit);
     if let Some((name, until)) = soonest(app).filter(|_| fail == Fail::Limit || limited) {
         app.store.note_quiet(jid, &rest_line(c, took, fail, &name, until, before));
-        keep_text(app, jid, took.words());
+        keep_text(app, j, took.words());
         if j.s("kind") != "review" {
             leave(app, j, c, took, Fail::Limit);
         }

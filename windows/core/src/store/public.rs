@@ -105,6 +105,10 @@ fn outcome(j: &Row, d: &mut Value) {
     if j.b("rate") {
         d["rate"] = j.v("rate").clone();
     }
+    let finish = j.json("finish");
+    if finish.is_object() {
+        d["finish"] = finish; // 완주: 기준 가운데 몇 개가 통과했나. 자세한 것은 /jobs/N/finish
+    }
     if let Some(h) = crate::work::hold::public(j) {
         d["hold"] = h; // 멈춰 뒀거나 풀리기를 기다리는 까닭
     }

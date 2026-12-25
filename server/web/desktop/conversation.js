@@ -297,8 +297,7 @@ function pickAI(engine='',more={}){
 function submissionData(d,p,id){
  const active=d.targets.length>0;
  const payload={text:d.text.trim()||(d.files.length?'붙인 파일을 확인해 주세요.':'')};
- const effort=d.effort==='finish'?hardFor(d).filter(v=>v!=='finish').pop():d.effort;   // 서버가 완주를 알 때까지는 그 모델의 가장 높은 노력으로
- for(const [k,v] of Object.entries({engine:d.engine,model:d.model,effort}))if(v)payload[k]=v;
+ for(const k of ['engine','model','effort'])if(d[k])payload[k]=d[k];
  if(d.perm)payload.perm=d.perm;
  if(d.many)payload.many='all';
  if(d.site)payload.site=d.site.id;

@@ -2,23 +2,23 @@
 //! 안 되는 것이 있으면 하던 대화로 한 번 돌려보내 고치게 하고 다시 돌려 본다. 판정은 결과 글과 요약 끝에 남고, 끝내 안 된 것은 원본에 합치지 않는다.
 //! 돌려 보는 AI 는 상자(engines::cage) 안에서만 돌아 코드와 결과를 고치지 못한다. 가둘 수 없는 컴퓨터에서는 하지 않는다.
 //! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 1(고치게 하는 횟수), "timeout": 900(초)}
+mod sit;
 mod verdict;
 
 use super::choose::{choose, Choice};
 use super::desk::{desk, Halt};
 use super::turn::{Call, Took};
 use super::{early, ga, handoff, missions, review};
-use crate::engines::{self, cage, Event, Fail, Req, Role, Tools};
-use crate::permissions::caged;
+use crate::engines::{self, cage};
 use crate::prelude::*;
-use crate::{conf, models, ports, project, route, ship, toolkit, usage};
+use crate::{conf, models, ports, project, route, ship, toolkit};
+pub use sit::{sit, Ask};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-pub use verdict::{read, Verdict};
+pub use verdict::{read, Check, Found, Verdict};
 
 const GUIDE: &str = include_str!("guide.md");
 /// 화면 찍기를 쓸 수 있을 때 더 알릴 것
-const LOOK: &str = "- 웹 화면은 `node {here}/tools/appshot.mjs 보기 \"주소나 html 파일\" --png {box}/shot.png --steps \"click #버튼; wait 300\"` 이 가장 빠르다(누른 뒤의 화면을 남기고 콘솔·네트워크 오류를 알려 준다. 쓰는 법은 `-h`). 고치기 전후를 견주는 사진은 만든 AI 가 이미 찍어 두었으니 다시 찍지 않는다.\n";
+const LOOK: &str = "- 웹 화면은 `node {here}/tools/appshot.mjs 보기 \"주소나 html 파일\" --png {box}/shot.png --steps \"click #버튼; wait 300\"` 이 가장 빠르다(누른 뒤의 화면을 남기고, 콘솔·네트워크 오류와 창 너비 320~1440 에서 겹치거나 잘리는 곳을 한 번에 알려 준다. 너비마다 따로 열지 않고, 사진은 폰과 넓은 화면 한 장씩이면 된다. 쓰는 법은 `-h`). 고치기 전후를 견주는 사진은 만든 AI 가 이미 찍어 두었으니 다시 찍지 않는다.\n";
 /// 통과 기준은 많아야 넷, 한 줄에 이만큼
 const MOST: usize = 4;
 const LINE: usize = 180;
@@ -47,7 +47,7 @@ pub fn plan(s: &Store, job: i64, it: &Value) {
 }
 
 /// 이 일의 통과 기준. 미션이면 큰 일의 것.
-fn wanted(s: &Store, j: &Row) -> Vec<String> {
+pub fn wanted(s: &Store, j: &Row) -> Vec<String> {
     let of = |id: i64| s.get(&key(id))["checks"].as_array().into_iter().flatten().map(|c| st(c).to_string()).collect::<Vec<_>>();
     let own = of(j.i("id"));
     if own.is_empty() && j.b("parent") {
@@ -133,7 +133,8 @@ fn judge(app: &A, j: &Row, light: bool) -> Option<Choice> {
     None
 }
 
-fn name(c: &Choice) -> String {
+/// 화면에 보일 이름: AI 와 모델.
+pub fn name(c: &Choice) -> String {
     let (who, model) = (c.pick.label.clone(), &c.pick.model);
     if model.is_empty() {
         who
@@ -143,8 +144,10 @@ fn name(c: &Choice) -> String {
 }
 
 /// 돌려 보는 AI 의 폴더. 시험과 빌드가 만드는 것이 여기 쌓이고, 끝나면 치운다.
-fn place(jid: i64) -> PathBuf {
-    std::env::temp_dir().join(format!("plop-trial-{jid}"))
+/// 이름에 자료 폴더의 표시를 넣는다: 한 컴퓨터에서 plop 둘이 같은 번호의 일을 보아도 섞이지 않게.
+pub fn place(jid: i64) -> PathBuf {
+    let own = sha256_hex(conf::data().to_string_lossy().as_bytes());
+    std::env::temp_dir().join(format!("plop-trial-{}-{jid}", head(&own, 8)))
 }
 
 pub fn guide(at: &Path) -> String {
@@ -237,7 +240,7 @@ fn mended(call: &Call<'_>, took: &mut Took, words: &str) -> bool {
 /// 한 번 돌려 본다. 끝까지 못 갔으면 None.
 fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verdict> {
     let (app, j) = (call.app, call.j);
-    let (jid, at, pick) = (j.i("id"), place(j.i("id")), &judge.pick);
+    let (at, pick) = (place(j.i("id")), &judge.pick);
     std::fs::create_dir_all(&at).ok()?;
     let mut ask = review::about(
         app,
@@ -248,35 +251,8 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verd
     if light {
         ask += "\n\n[마지막 확인] 이 일은 가벼운 모델이 했다. 원문에서 바란 것이 실제로 그렇게 됐는지, 고치면서 다른 곳이 망가지거나 빠진 것이 없는지 직접 돌려 보고 판정한다. 됐다고 적은 말은 근거로 치지 않는다.";
     }
-    let limit = set()["timeout"].as_f64().unwrap_or(900.0).clamp(120.0, 3600.0);
-    let req = Req {
-        system: guide(&at),
-        model: pick.model.clone(),
-        effort: pick.effort.clone(),
-        cwd: at.clone(),
-        tools: Tools::All,
-        only: Some(vec![at.clone()]),
-        limit: Duration::from_secs_f64(limit),
-        job: Some(jid),
-        env: env(app, j),
-        ..Req::new(Role::Work, ask)
-    };
-    let (began, d) = (now(), desk(app));
-    let stop = d.begin(jid, &pick.engine, (PATIENCE, PATIENCE));
-    let mut hear = |ev: Event| {
-        d.at(jid, |seat| seat.heard = now());
-        if let Event::Limit(v) = ev {
-            usage::heard(app, &pick.engine, &v);
-        }
-    };
-    let inside = caged::enter(app, jid);
-    let out = judge.engine.run(app, &req, &mut hear, &stop).check(judge.engine.as_ref());
-    drop(inside);
-    app.store.add_run(Some(jid), "verify", began, &out.spent(began), Some(&pick.engine), Some(out.model.as_deref().unwrap_or(&pick.model)));
+    let (out, _) = sit(app, j, Ask { by: judge, model: &pick.model, effort: &pick.effort, at: &at, text: ask, times: 1.0 });
     let _ = std::fs::remove_dir_all(&at);
-    if out.fail == Some(Fail::Limit) {
-        engines::limited(app, judge.engine.as_ref(), &pick.model, &out);
-    }
     let mut v = out.ok().then(|| read(&out.text, &wanted(&app.store, j)))?;
     if v.checks.is_empty() && v.ok == Some(true) {
         v.ok = None; // 무엇을 돌려 봤는지 적지 않은 통과는 믿지 않는다
@@ -285,7 +261,7 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verd
 }
 
 // ---------------------------------------------------------------- 끝내 안 된 것
-fn mark(s: &Store, jid: i64) {
+pub fn mark(s: &Store, jid: i64) {
     let mut d = s.get(&key(jid));
     if !d.is_object() {
         d = json!({});
@@ -294,7 +270,7 @@ fn mark(s: &Store, jid: i64) {
     s.set(&key(jid), d);
 }
 
-fn unmark(s: &Store, jid: i64) {
+pub fn unmark(s: &Store, jid: i64) {
     let mut d = s.get(&key(jid));
     if d.as_object_mut().is_some_and(|d| d.shift_remove("bad").is_some()) {
         s.set(&key(jid), d);

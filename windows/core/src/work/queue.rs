@@ -2,12 +2,12 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{before, folders, followup, hold, missions, offline, ram, rest, run, waits};
+use super::{before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::talk::race;
 use crate::util::*;
-use crate::{conf, engines, os, pieces, site, threads, usage};
+use crate::{conf, engines, os, pieces, route, site, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -63,28 +63,20 @@ fn all_wait(app: &A) -> HashMap<i64, String> {
     app.store.queued_ids().into_iter().map(|id| (id, why(id))).collect()
 }
 
-/// 소식이 끊긴 일을 끊는다.
+/// 소식이 끊긴 일을 끊고, 말씀하신 때가 된 완주는 나온 결과로 마친다.
 fn watch(app: &A) {
-    let d = desk(app);
-    let t = now();
-    for (jid, seat) in d.seats() {
-        let wait = if seat.tools.is_empty() { seat.patience.1 } else { seat.patience.0 };
-        if seat.silent.is_some() || wait <= 0.0 || t - seat.heard < wait {
-            continue;
-        }
+    for jid in desk(app).ids() {
+        finish::late(app, jid);
+    }
+    for (jid, live) in desk(app).seats().into_iter().flat_map(|(jid, s)| s.lives.into_iter().map(move |l| (jid, l))) {
+        let Some(min) = live.lost() else { continue };
         // 사람의 답을 기다리는 시간은 멈춘 것이 아니다
         if app.store.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='pending' AND IFNULL(kind,'')!='고르기'", [jid]) > 0 {
-            d.at(jid, |s| s.heard = t);
+            live.heard();
             continue;
         }
-        let min = ((wait / 60.0) as i64).max(1);
         app.store.note(jid, &format!("{min}분 동안 소식이 없어 실행을 끊었어요."));
-        if let Some(stop) = d.at(jid, |s| {
-            s.silent = Some(min);
-            s.stop.clone()
-        }) {
-            stop.now();
-        }
+        live.cut(min);
     }
 }
 
@@ -162,6 +154,9 @@ impl Round<'_> {
     fn ready(&mut self, j: &Row) -> Result<Go, String> {
         let seats = desk(self.app).seats();
         let quick = j.s("kind") == "quick";
+        if finish::late(self.app, j.i("id")) {
+            return Err(rest::SOON.into()); // 이제 마지막 답만 쓴다. 다음 바퀴에 시작한다
+        }
         if let Some(why) = hold::held(self.app, j) {
             if !hold::yours(j) {
                 self.book(thread_of(self.app, j), j);
@@ -176,7 +171,7 @@ impl Round<'_> {
         }
         self.room(&seats, quick)?;
         let thread = thread_of(self.app, j);
-        if let Some(at) = rest::until(&self.app.store, j) {
+        if let Some(at) = rest::until(&self.app.store, j).or_else(|| self.asleep(j)) {
             self.book(thread, j);
             return Err(rest::say(at));
         }
@@ -206,6 +201,12 @@ impl Round<'_> {
             }
             Err(NoAi::None(_)) => Ok(Go::Run(Box::new(first))),
         }
+    }
+
+    /// 완주를 맡을 센 AI 가 모두 쉬면 풀리는 때. 마지막 답만 남았으면 쉬는 AI 로도 맺는다.
+    fn asleep(&self, j: &Row) -> Option<f64> {
+        let app = self.app;
+        (finish::on(j) && !finish::ending(app, j.i("id"))).then(|| route::asleep(app, &route::Want::of_job(app, j))).flatten()
     }
 
     /// 자리가 있나. 가벼운 부탁은 자리가 찼어도 하나까지 더 받는다.
@@ -288,7 +289,6 @@ impl Round<'_> {
             quick: j.s("kind") == "quick",
             thread: thread_of(self.app, j),
             code: lane(self.app, j),
-            heard: now(),
             ..Default::default()
         };
         let d = desk(self.app);

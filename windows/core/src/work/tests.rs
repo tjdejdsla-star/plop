@@ -27,6 +27,10 @@ pub(super) fn open(cfg: Value) -> Desk {
     }
     std::fs::write(dir.join("config.json"), c.to_string()).unwrap();
     crate::conf::use_data(&dir); // 앞 시험이 남긴 스레드가 그사이 읽어 둔 기본값을 버린다
+    on()
+}
+
+fn on() -> Desk {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let app = App::new(rt.handle().clone()).unwrap();
     let fakes = app.of::<Fakes>();
@@ -54,6 +58,17 @@ impl Desk {
 
     pub fn start(&self) {
         queue::start(&self.app);
+    }
+
+    /// 껐다가 같은 자료로 다시 켠다.
+    pub fn reopen(self) -> Desk {
+        self.app.stop();
+        let off = self.app.store.wait_for(10.0, || running(&self.app).is_empty().then_some(()));
+        assert!(off.is_some(), "꺼지지 않는다: {:?}", running(&self.app));
+        drop(self);
+        let d = on();
+        d.app.store.recover();
+        d
     }
 
     pub fn status(&self, id: i64) -> String {

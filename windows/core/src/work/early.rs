@@ -21,9 +21,29 @@ pub fn now(s: &Store, jid: i64, text: &str, how: &str) {
 
 /// 마지막 미션의 결과를 프로젝트에 미리 적는다.
 pub fn show(s: &Store, p: &Row, last: &Row, how: &str) {
-    if p.json("report")["early"] == how {
-        return;
+    if p.json("report")["early"] != how {
+        write(s, p, last, how);
     }
+}
+
+/// 새로 나온 결과. 앞서 보이던 것이 있어도 바꾼다.
+pub fn put(s: &Store, jid: i64, text: &str) {
+    let Some(j) = s.job(jid) else { return };
+    let mut last = j.clone();
+    last.set("result_text", text);
+    write(s, &j, &last, CHECK);
+}
+
+/// 보이던 결과는 그대로 두고 하는 것만 바꾼다.
+pub fn mark(s: &Store, jid: i64, how: &str) {
+    let mut report = s.job(jid).map(|j| j.json("report")).unwrap_or_default();
+    if truthy(&report["early"]) && report["early"] != how {
+        report["early"] = json!(how);
+        s.update_job(jid, json!({"report": report}));
+    }
+}
+
+fn write(s: &Store, p: &Row, last: &Row, how: &str) {
     let text = last.s("result_text");
     let d = result::digest(p, text);
     let mut report = if d.report.is_object() { d.report } else { json!({}) };

@@ -25,8 +25,12 @@ pub struct Setup<'a> {
     pub engine: &'a str,
     pub label: &'a str,
     pub model: &'a str,
+    /// 이 모델에게 덧붙일 말
+    pub notes: String,
     /// 직접 돌려 보는 검토의 자리
     pub trial: Option<&'a Path>,
+    /// 완주. 답의 꼴은 다 끝난 뒤에 따로 묻는다
+    pub full: bool,
 }
 
 pub struct Texts {
@@ -69,7 +73,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += &gitpr::links::note(app, j, s.resume);
         prompt += &threads::edit::job_note(&app.store, j.i("id"));
         prompt += &threads::ahead::job_note(&app.store, j);
-        if !s.resume {
+        if !s.resume && !s.full {
             prompt += &trial::job_note(&app.store, j);
         }
         prompt += crate::talk::race::job_note(&app.store, j.i("id"));
@@ -87,7 +91,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let raw = match j.s("kind") {
         "review" => s.trial.map_or_else(|| prompts::read("review.md"), trial::guide),
         "quick" => fit::text(&prompts::read("quick.md")),
-        _ => lean::split(&fit::text(&prompts::read("work.md")), j) + KEEP_OTHERS + crate::ports::NOTE,
+        _ => lean::split(&fit::text(&prompts::read("work.md")), j, s.full) + KEEP_OTHERS + crate::ports::NOTE,
     };
     let cat = j.os("cat").map(String::from).unwrap_or_else(|| st(&conf::get()["default_cat"]).to_string());
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
@@ -99,6 +103,9 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
         text += &crate::connectors::job_note(app, j, s.engine);
         text += &crate::engines::cage::note();
         text += crate::permissions::kept::job_note(&app.store, j);
+    }
+    if !["review", "quick"].contains(&j.s("kind")) && !s.notes.is_empty() {
+        text += &format!("\n\n[이 일을 할 때]\n{}", s.notes);
     }
     text
 }
@@ -346,7 +353,21 @@ mod tests {
     fn a_resumed_talk_gets_only_the_new_words() {
         let j = row(json!({"id": 7, "kind": null, "followup": "표를 넣어 줘"}));
         let active = [json!({"t": "표를 넣어 줘", "s": "c", "followup": 1})];
-        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, engine: "claude", label: "Claude", model: "", trial: None });
+        let t = resumed(
+            &j,
+            &Setup {
+                resume: true,
+                fresh: false,
+                active: &active,
+                before: None,
+                engine: "claude",
+                label: "Claude",
+                model: "",
+                trial: None,
+                notes: String::new(),
+                full: false,
+            },
+        );
         assert!(t.starts_with("[이어서 시키는 말]\n표를 넣어 줘\n\n[이어하기 단계 짜기]"));
         assert!(t.ends_with("(이 일의 번호는 7 이다. 지시문의 `플롭-(일 번호)` 자리에는 `플롭-7` 를 쓴다.)"));
     }

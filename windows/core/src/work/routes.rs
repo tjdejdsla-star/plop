@@ -1,7 +1,7 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 멈춰 두기).
 use super::desk::desk;
 use super::followup::{self, Once};
-use super::{control, folders, hold, queue, remarks, waits};
+use super::{control, finish, folders, hold, queue, remarks, waits};
 use crate::app::A;
 use crate::guard;
 use crate::http::*;
@@ -19,6 +19,9 @@ pub fn routes(r: &mut Router) {
     r.post("/jobs/{n}/seen", seen);
     r.post("/jobs/{n}/rate", rate);
     r.post("/jobs/{n}/{pause|resume}", hold::route);
+    r.get("/jobs/{n}/finish", finish::get);
+    r.post("/jobs/{n}/finish", finish::post);
+    r.get("/jobs/{n}/finish/shot/{n}", finish::shot);
     r.post("/jobs/{n}/edit", control::edit);
     r.post("/jobs/{n}/now", control::first);
     r.post("/jobs/{n}/change", control::change);

@@ -14,7 +14,7 @@ use crate::store::{Row, Store};
 use crate::turn::missed;
 use crate::util::*;
 use crate::work::early::{CHECK, FIX};
-use crate::work::hold;
+use crate::work::{self, hold};
 use serde_json::{json, Map, Value};
 
 /// 카드에 늘어놓는 다음 할 일. 나머지는 … 안에 둔다
@@ -159,9 +159,22 @@ impl Desk<'_> {
         true
     }
 
-    /// 멈춰 있는 까닭 한 줄. 내 차례 카드가 이미 말하면 뺀다.
-    pub fn held(&self, j: &Row) -> Option<Value> {
-        hold::line(j, vec![]).filter(|_| !self.asks_of(j))
+    /// (완주의 표, 멈춰 있는 까닭 한 줄). 한 단추는 한 곳에만 둔다. 내 차례 카드가 이미 말하는 까닭은 뺀다.
+    pub fn held(&self, j: &Row) -> (Option<Value>, Option<Value>) {
+        let mut fin = work::finish::card(self.app, j);
+        let acts = |v: &Value| v["acts"].as_array().cloned().unwrap_or_default();
+        let own = fin.as_ref().map(acts).unwrap_or_default();
+        let line = hold::line(j, own.iter().filter(|a| a["id"] == "enough").cloned().collect());
+        let mine = self.asks_of(j);
+        let there: Vec<Value> = match &line {
+            Some(l) => acts(l).iter().map(|a| a["id"].clone()).collect(),
+            None if mine => vec![json!("fine")], // 직접 볼 것이 남은 완주의 "좋아요"는 내 차례 카드에 있다
+            None => vec![],
+        };
+        if let Some(fin) = &mut fin {
+            fin["acts"] = own.into_iter().filter(|a| !there.contains(&a["id"])).collect();
+        }
+        (fin, line.filter(|_| !mine))
     }
 
     /// 지금 떠 있는 내 차례 카드가 이 일의 것인가.
@@ -181,11 +194,19 @@ impl Desk<'_> {
     /// 마지막 차례의 결과: 지금 상태에 맞는 줄과 단추까지.
     fn full(&self, j: &Row, card: &mut Map<String, Value>) {
         let next = card.shift_remove("next").unwrap_or(Value::Null);
-        if let Some((_, say)) = early(j) {
-            card.insert("checking".into(), json!(hold::why(j).unwrap_or_else(|| say.into())));
-            if let Some(line) = self.held(j) {
-                card.insert("lines".into(), json!([line]));
-            }
+        let early = early(j);
+        let (fin, line) = if early.is_some() || ["done", "canceled"].contains(&j.s("status")) { self.held(j) } else { (None, None) };
+        if let Some((_, say)) = early {
+            let told = |f: &Value| [&f["say"], &f["sum"]].into_iter().map(st).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+            card.insert("checking".into(), json!(hold::why(j).or_else(|| fin.as_ref().map(told)).unwrap_or_else(|| say.into())));
+            card.extend(line.map(|l| ("lines".to_string(), json!([l]))));
+        }
+        if let Some(fin) = fin {
+            card.insert("fin".into(), fin);
+            card.get_mut("process").and_then(Value::as_object_mut).map(|p| p.shift_remove("basis"));
+            // 확인한 것은 기준의 표에 있다
+        }
+        if early.is_some() {
             return;
         }
         let busy = ACTIVE.contains(&j.s("status"));

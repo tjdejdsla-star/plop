@@ -71,7 +71,7 @@ impl Table {
             "open" => self.end = None, // 끝난 것을 원본에 합치려다 막혔다: 표는 그대로 두고 다시 이어 간다
             "enough" if self.end.is_none() && !self.is_step(Do::Send) => {
                 if self.best.is_some() {
-                    self.to_best();
+                    self.return_to_best();
                 }
                 self.drop_step();
                 (self.hold, self.end) = (None, Some("enough".into()));
@@ -155,7 +155,7 @@ impl Table {
             (self.nets, self.dead) = (0, 0);
         }
         (self.best, self.passed, self.checked) = (None, None, None);
-        (self.stall, self.rounds, self.calls, self.idle, self.polished) = (0, 0, 0, 0, false);
+        (self.stall, self.rounds, self.calls, self.idle, self.notes, self.polished) = (0, 0, 0, 0, 0, false);
         self.says += 1;
     }
 
@@ -177,11 +177,15 @@ impl Table {
         self.calls += step.cost();
         self.step = Some(step);
         if matches!(job, Do::Fix | Do::Stuck) {
-            self.to_best();
+            self.return_to_best();
         }
         match job {
-            Do::Fix => self.rounds += 1,
+            Do::Fix => {
+                self.rounds += 1;
+                self.polished |= truthy(&e["notes"]); // 고치면서 더 나아질 것까지 함께 맡겼으면 따로 다듬지 않는다
+            }
             Do::Polish => (self.polished, self.passed) = (true, Some(self.snap())),
+            Do::Merge => self.passed = None, // 바탕이 달라졌다: 다시 둘이 본다
             Do::Send => drop(self.sends.entry(st(&e["key"]).into()).or_insert(false)),
             _ => {}
         }

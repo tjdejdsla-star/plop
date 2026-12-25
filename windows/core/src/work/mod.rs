@@ -38,7 +38,6 @@ mod ending;
 mod ending_tests;
 #[cfg(test)]
 mod fake;
-#[allow(dead_code)] // 완주를 돌리는 쪽이 이어서 들어온다
 pub mod finish;
 mod fit;
 mod folders;
@@ -73,6 +72,7 @@ mod rule_tests;
 mod run;
 #[cfg(test)]
 mod ship_tests;
+mod shots;
 #[cfg(test)]
 mod site_tests;
 mod steps;
@@ -167,6 +167,7 @@ fn ga(word: &str) -> String {
 
 /// 끌 때: 도는 AI 를 모두 끝낸다. 하던 일은 저장소에 그대로 남아 다시 켤 때 잇는다.
 fn stop(app: &A) {
+    finish::closing(app);
     for id in desk(app).ids() {
         desk(app).halt(id, Halt::Closing);
     }
@@ -178,7 +179,10 @@ pub const PIECE: Piece = Piece {
     routes: routes::routes,
     state: queue::state,
     finished: remarks::finished,
-    start: queue::start,
+    start: |app| {
+        finish::start(app);
+        queue::start(app);
+    },
     stop,
     ..Piece::NONE
 };

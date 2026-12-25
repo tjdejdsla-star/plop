@@ -95,6 +95,11 @@ pub fn job_topic(s: &Store, j: &Row) -> Option<String> {
 
 /// 지금 하는 것 한 줄. 큰일이면 하고 있는 미션의 것.
 pub fn job_now(j: &Row) -> Option<String> {
+    if finish::early(j).is_some() {
+        if let Some(line) = crate::work::finish::now_line(j) {
+            return Some(line.into());
+        }
+    }
     text::process(j, 1).pop()
 }
 

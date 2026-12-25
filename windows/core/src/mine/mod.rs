@@ -1,6 +1,7 @@
 //! 내가 확인할 것(server/server.py 의 /mine): 끝난 일이 남긴 확인 부탁을 확인했다고 하거나, 제목을 고치거나, 거둔다.
 use crate::prelude::*;
 use crate::turn;
+use crate::work::finish;
 
 /// "m12"나 "12"의 확인할 것. 다른 데로 옮긴 것은 찾지 못한 것으로 본다.
 fn found(s: &Store, name: &str) -> Result<i64, Bad> {
@@ -32,6 +33,7 @@ fn check(app: &A, rq: &Rq) -> Res {
     app.store.set_mine(id, done);
     if done {
         looked(app, id);
+        liked(app, id);
     }
     ok()
 }
@@ -47,6 +49,13 @@ fn let_go(app: &A, rq: &Rq) -> Res {
 
 fn looked(app: &A, id: i64) {
     turn::looked(&app.store, app.store.one("SELECT job_id FROM mine WHERE id=?", [id]).and_then(|r| r.oi("job_id")));
+}
+
+/// 완주가 봐 달라고 남긴 것을 보고 끝냈다고 하셨으면 그 기준도 통과다.
+fn liked(app: &A, id: i64) {
+    if let Some(job) = app.store.one("SELECT job_id FROM mine WHERE id=? AND kind='check'", [id]).and_then(|r| r.oi("job_id")) {
+        finish::fine(app, job);
+    }
 }
 
 pub const PIECE: Piece = Piece {

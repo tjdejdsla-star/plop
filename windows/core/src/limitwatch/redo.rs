@@ -60,8 +60,8 @@ pub fn listing(app: &A) -> Vec<Value> {
 /// 일이 끝났을 때: 한도만 아니면 더 잘할 AI 가 맡았을 일이면 목록에 올린다.
 pub fn finished(app: &A, j: &Row, _: &Finish) {
     let (engine, model) = (j.s("engine"), j.s("model"));
-    let own = !engine.is_empty() && !["quick", "review", "project"].contains(&j.s("kind"));
-    // 한도에 걸린 것이 하나도 없으면(거의 늘 그렇다) 더 볼 것이 없다
+    let own = !engine.is_empty() && !["quick", "review", "project"].contains(&j.s("kind")) && !work::finish::on(j); // 완주는 다른 AI 들이 직접 해 봤다
+                                                                                                                    // 한도에 걸린 것이 하나도 없으면(거의 늘 그렇다) 더 볼 것이 없다
     if !own || !engines::all().iter().any(|e| held(app, e, "").is_some() || !engines::resting_models(app, e.name()).is_empty()) {
         return;
     }

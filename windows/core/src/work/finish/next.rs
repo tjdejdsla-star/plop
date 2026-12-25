@@ -1,6 +1,7 @@
 //! 표만 보고 다음 할 일 하나를 고른다. 표가 같으면 늘 같다.
 use super::table::{keys, Claim, Crit, Do, Next, Table};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 /// 최고 기록이 이만큼 그대로면 같은 AI 가 노력을 올려 다른 길로, 다른 AI 가 이어받음, 막힘
 const OTHER_WAY: i64 = 1;
@@ -10,8 +11,8 @@ const GIVE_UP: i64 = 3;
 const ROUNDS: i64 = 8;
 /// 마지막 안전줄: 어떤 까닭으로든 AI 를 이만큼 불렀으면 멈춘다
 const CALLS: i64 = 60;
-/// 눈으로 보는 기준은 지금 판에서 만들지 않은 대화 이만큼이 통과라고 해야 한다
-pub const EYES: usize = 2;
+/// 눈으로 보는 기준은 지금 판에서 만들지 않은 대화 이만큼이 통과라고 해야 한다(다듬은 뒤에는 eyes)
+const EYES: usize = 2;
 
 impl Table {
     /// 다음 할 일. sends 는 끝맺기 전에 보낼 것.
@@ -47,19 +48,22 @@ impl Table {
             // AI 없이 plop 이 직접. 싸므로 늘 전부
             return (Do::Run, json!(keys(&self.crits, |c| c.kind == "cmd" && !c.is(Claim::Human))));
         }
+        let fail = self.crits.values().any(|c| c.is(Claim::Fail));
         let miss = keys(&self.crits, |c| c.claim.is_none());
+        let thin = self.thin();
         if !miss.is_empty() {
-            return (Do::Look, json!(miss));
+            // 고칠 것이 더 없으면 옛 증거뿐인 것까지 한 번에: 고친 것만 먼저 보고 나머지를 또 보면 두 배로 걸린다
+            let old = thin.iter().filter(|k| !fail && self.crits[**k].kind == "eye");
+            let all: BTreeSet<&str> = miss.iter().chain(old).copied().collect();
+            return (Do::Look, json!(all));
         }
-        if self.crits.values().any(|c| c.is(Claim::Fail)) {
+        if fail {
             return self.repair();
         }
-        let thin = |c: &Crit| !c.is(Claim::Human) && (c.ver != Some(self.ver) || (c.kind == "eye" && c.by.len() < EYES));
-        let cmd = keys(&self.crits, |c| c.kind == "cmd" && thin(c));
+        let cmd: Vec<&str> = thin.iter().filter(|k| self.crits[**k].kind == "cmd").copied().collect();
         if !cmd.is_empty() {
             return (Do::Run, json!(cmd)); // 통과했지만 옛 판의 증거뿐인 것
         }
-        let thin = keys(&self.crits, thin);
         if !thin.is_empty() {
             return (Do::Look, json!(thin)); // 옛 증거뿐이거나 한 명만 본 것. 아직 안 본 AI 가 본다
         }
@@ -72,6 +76,23 @@ impl Table {
         match keys(&self.crits, |c| c.is(Claim::Human)) {
             human if human.is_empty() => (Do::Finish, Value::Null),
             human => (Do::Left, json!(human)),
+        }
+    }
+
+    /// 판정은 있지만 지금 판의 증거가 모자란 기준.
+    fn thin(&self) -> Vec<&str> {
+        let short = |k: &str, c: &Crit| c.ver != Some(self.ver) || (c.kind == "eye" && c.by.len() < self.eyes(k));
+        let judged = self.crits.iter().filter(|(_, c)| c.claim.is_some() && !c.is(Claim::Human));
+        judged.filter(|(k, c)| short(k, c)).map(|(k, _)| k.as_str()).collect()
+    }
+
+    /// 이 기준을 지금 판에서 직접 해 봐야 할 AI 의 수. 그만큼이 통과시킨 판을 다듬기만 했으면 한 명이면 된다: 깨졌으면 그 판으로 돌아간다.
+    pub fn eyes(&self, key: &str) -> usize {
+        let was = self.passed.as_ref().filter(|p| p.ver != self.ver).and_then(|p| p.crits.get(key));
+        if was.is_some_and(|c| c.is(Claim::Pass) && c.by.len() >= EYES) {
+            1
+        } else {
+            EYES
         }
     }
 

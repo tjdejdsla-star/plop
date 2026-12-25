@@ -61,7 +61,7 @@ fn finished_code_work_is_tried_out_by_another_and_the_verdict_stays_with_the_res
     assert!(!trial::failed(&d.app.store, id) && j.json("report")["early"].is_null());
     let kinds: Vec<String> = d.app.store.q("SELECT kind FROM runs WHERE job_id=? ORDER BY id", [id]).iter().map(|r| r.s("kind").to_string()).collect();
     assert_eq!(kinds, ["work", "verify"]);
-    assert!(j.s("session_id").len() > 3 && !std::env::temp_dir().join(format!("plop-trial-{id}")).exists());
+    assert!(j.s("session_id").len() > 3 && !super::trial::place(id).exists());
 }
 
 #[test]
@@ -217,5 +217,5 @@ fn a_big_job_is_tried_out_once_by_its_reviewer() {
     assert_eq!(j.json("council")["review"]["ok"], true, "{}", j.v("council"));
     assert_eq!(d.fakes.calls().len(), 2);
     let review = d.app.store.children(id).into_iter().find(|k| k.s("kind") == "review").unwrap();
-    assert!(!std::env::temp_dir().join(format!("plop-trial-{}", review.i("id"))).exists());
+    assert!(!super::trial::place(review.i("id")).exists());
 }

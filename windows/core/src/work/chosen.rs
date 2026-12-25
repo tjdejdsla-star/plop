@@ -1,6 +1,6 @@
 //! 사람이 화면에서 고른 AI·모델·노력(server/worker.py 의 chosen·want_of). 보내면서 고른 것과 일의 설정 창에서 바꾼 것이 함께 쓴다.
 use crate::prelude::*;
-use crate::route::cards::Ai;
+use crate::route::{cards::Ai, finishes, FINISH};
 use crate::{engines, models};
 
 /// 빈 글은 "알아서".
@@ -27,6 +27,13 @@ impl Chosen {
         let model = whole(&Ai::of(&e), &known, model, &effort);
         if !model.is_empty() && !known.is_empty() && !known.contains(&model) {
             return Err("그 모델은 지금 고를 수 없어요.");
+        }
+        if effort == FINISH && !(if model.is_empty() { Ai::of(&e).strong("").is_some() } else { finishes(&model) }) {
+            return Err(if model.is_empty() {
+                "이 AI 에는 완주를 맡을 만큼 센 모델이 없어요."
+            } else {
+                "완주는 센 모델만 맡아요. 모델을 바꾸거나 노력을 낮춰 주세요."
+            });
         }
         Ok(Chosen { engine: name.into(), model, effort })
     }

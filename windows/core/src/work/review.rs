@@ -32,15 +32,20 @@ pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
 
 /// 무엇을 부탁받아 어떤 결과(got)가 나왔는지. p 는 부탁받은 일, who 는 한 AI.
 pub fn about(app: &A, p: &Row, who: &str, got: &str) -> String {
+    asked(app, p, who, &(trial::criteria(&app.store, p) + got))
+}
+
+/// 부탁받은 일과 거기에 이어 줄 글(rest).
+pub fn asked(app: &A, p: &Row, who: &str, rest: &str) -> String {
     let entry = p.oi("entry_id").and_then(|e| app.store.entry(e));
     let source = prompt::source(p.s("raw"), entry.as_ref());
     let details = p.os("body").unwrap_or(&source);
+    let who = if who.is_empty() { String::new() } else { format!("({who})") };
     let mut out = format!(
-        "[검토 맡은 일] {}\n다른 AI({who})가 아래 부탁을 처리했다. 그 결과를 검토한다.\n\n[사용자가 쓴 원문]\n{source}\n\n[자세한 지시]\n{details}",
+        "[검토 맡은 일] {}\n다른 AI{who}가 아래 부탁을 처리했다. 그 결과를 검토한다.\n\n[사용자가 쓴 원문]\n{source}\n\n[자세한 지시]\n{details}",
         p.s("title")
     );
-    out += &trial::criteria(&app.store, p);
-    out += got;
+    out += rest;
     if let Some(att) = entry.as_ref().and_then(|e| att_block(e.s("text"))) {
         out += &format!("\n\n[첨부]\n{att}");
     }

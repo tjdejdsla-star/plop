@@ -82,6 +82,15 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Verdict {
+    /// 기준마다의 판정을 모은 것.
+    pub fn of_checks(checks: Vec<Check>) -> Verdict {
+        let mut v = Verdict { checks, ..Verdict::default() };
+        v.notes = v.of(Found::Bad).map(|c| format!("{}: {}", c.what, c.how)).collect::<Vec<_>>().join("\n");
+        let all = v.checks.iter().all(|c| c.found == Found::Pass);
+        v.ok = if v.notes.is_empty() { all.then_some(true) } else { Some(false) };
+        v
+    }
+
     fn of(&self, found: Found) -> impl Iterator<Item = &Check> {
         self.checks.iter().filter(move |c| c.found == found)
     }
@@ -100,12 +109,18 @@ impl Verdict {
         format!("{word} (기준 {}개 중 통과 {}{}{})", self.checks.len(), self.of(Found::Pass).count(), of(Found::Bad), of(Found::Unsure))
     }
 
-    /// 결과 글 끝에 붙일 줄들.
-    pub fn tail(&self, who: &str, fixed: bool) -> String {
+    /// 기준마다의 판정을 적은 줄들.
+    pub fn rows(&self, who: &str, fixed: bool) -> String {
         let mut out = format!("\n검토: {who} 직접 돌려 봄 · {}{}", self.line(), if fixed { " · 고친 뒤 다시 돌려 봄" } else { "" });
         for c in &self.checks {
             out += &format!("\n검토 확인: {} · {} ({})", c.found.word(), c.what, c.how);
         }
+        out
+    }
+
+    /// 결과 글 끝에 붙일 줄들.
+    pub fn tail(&self, who: &str, fixed: bool) -> String {
+        let mut out = self.rows(who, fixed);
         let first = |s: &str| head(s.lines().next().unwrap_or("").trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | ' ')), 120);
         if !self.more.is_empty() {
             out += &format!("\n더 알아둘 것: 검토가 기준 밖에서 짚은 것이 있어요 - {}", first(&self.more));

@@ -135,7 +135,11 @@ fn order_by(app: &A, t: &Turn, uses: String) -> Vec<Seat> {
         text: t.text.clone(),
         how: if kept.is_some() { "resume".into() } else { String::new() },
         engine: t.want.clone().or(kept),
-        effort: [&t.here["effort"], &conf::get()["talk_effort"]].into_iter().map(st).find(|e| !e.is_empty()).map(String::from),
+        effort: [&t.here["effort"], &conf::get()["talk_effort"]]
+            .into_iter()
+            .map(st)
+            .find(|e| !e.is_empty())
+            .map(|e| if e == route::FINISH { "high" } else { e }.into()), // 답 한 번에는 완주할 것이 없다
         uses,
         stay: desk.lately().into(),
         ..Default::default()

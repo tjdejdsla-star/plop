@@ -166,6 +166,8 @@ fn step_word(kind: &str) -> &'static str {
         "followup" => "이어서 하기",
         "review" => "검토",
         "gate" => "보고 다듬기",
+        "verify" => "직접 확인",
+        "criteria" => "끝의 기준 정하기",
         "watch" => "영상 보기",
         "quick" | "talk" => "답하기",
         "mission" => "나눠 하기",

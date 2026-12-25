@@ -15,7 +15,7 @@ const ALONE: [&str; 4] = ["i18n.json", "project_rules.json", "auto-allow.txt", "
 const PLACES: [&str; 7] = ["open", "held", "merged", "empty", "dropped", "undone", "left"];
 const DEEP: usize = 8;
 /// 일의 번호로 이름 붙은 파일이 든 폴더
-const NUMBERED: [&str; 3] = ["site", "handoff", "changes"];
+const NUMBERED: [&str; 4] = ["site", "handoff", "changes", "finish"];
 
 /// 숨긴 것과 다시 만들어지는 것. 옮기지 않는다.
 fn passing(name: &str) -> bool {

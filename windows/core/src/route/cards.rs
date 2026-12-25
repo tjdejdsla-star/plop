@@ -309,9 +309,14 @@ impl Ai {
         upto(effort).map(|e| format!("{base}-{e}")).find(known).unwrap_or_else(|| model.into())
     }
 
+    /// 이 AI 의 모델들, 센 것부터.
+    pub fn ladder(&self) -> Vec<String> {
+        names(if self.conf["ladder"].is_array() { &self.conf["ladder"] } else { &self.row()["ladder"] })
+    }
+
     /// 한도가 차면 넘어갈 다음 모델(큰 것부터). 없으면 None.
     pub fn next_down(&self, model: &str) -> Option<String> {
-        let ladder = names(if self.conf["ladder"].is_array() { &self.conf["ladder"] } else { &self.row()["ladder"] });
+        let ladder = self.ladder();
         let m = model.to_lowercase();
         let i = ladder.iter().position(|x| x.to_lowercase() == m || (m.starts_with("claude-") && m.contains(&x.to_lowercase())))?;
         ladder.get(i + 1).cloned()

@@ -10,7 +10,7 @@ mod runs;
 #[cfg(test)]
 mod tests;
 
-pub use ask::look_again;
+pub use ask::{look_again, told};
 pub use limits::{full_until, heard, is_full, limit, model_limit};
 pub use plans::month_start;
 

@@ -216,8 +216,12 @@ impl<'a> Lay<'a> {
         } else if int(&it["round"]) > 1 && bare(now) == bare(st(&it["t"])) {
             it["now"] = json!(GOING_ON);
         }
-        if let Some(line) = self.desk.held(j) {
+        let (fin, line) = self.desk.held(j);
+        if let Some(line) = line {
             it["lines"] = json!([line]);
+        }
+        if let Some(acts) = fin.map(|f| f["acts"].clone()).filter(truthy) {
+            it["acts"] = acts;
         }
         if !truthy(&it["now"]) {
             it.as_object_mut().map(|x| x.shift_remove("now"));
@@ -315,8 +319,14 @@ mod tests {
 
     #[test]
     fn only_a_result_with_something_after_it_can_be_gone_back_to() {
-        let items = back(3, vec![json!({"kind": "result", "job": 1, "more": [{"id": "redo"}]}), json!({"kind": "result", "job": 2}), json!({"kind": "talk", "from_job": 2})]);
-        assert_eq!((&items[0]["more"][0]["id"], &items[0]["more"][1]["url"], &items[0]["more"][1]["body"]), (&json!("redo"), &json!("/threads/3/rewind"), &json!({"job": 1})));
+        let items = back(
+            3,
+            vec![json!({"kind": "result", "job": 1, "more": [{"id": "redo"}]}), json!({"kind": "result", "job": 2}), json!({"kind": "talk", "from_job": 2})],
+        );
+        assert_eq!(
+            (&items[0]["more"][0]["id"], &items[0]["more"][1]["url"], &items[0]["more"][1]["body"]),
+            (&json!("redo"), &json!("/threads/3/rewind"), &json!({"job": 1}))
+        );
         assert!(items[1]["more"].is_null() && items[2]["more"].is_null());
     }
 }
