@@ -21,6 +21,7 @@ use crate::prelude::*;
 use crate::store::Finish;
 use crate::{guard, os};
 pub use act::call;
+pub use bar::{Doors, Own};
 pub use folder::possible;
 use line::Line;
 use parking_lot::Mutex;

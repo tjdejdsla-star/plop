@@ -12,6 +12,7 @@ mod frames;
 mod home;
 mod journal;
 mod lan;
+pub use lan::PORT as NEAR;
 pub mod mail;
 pub(crate) mod noise;
 mod pair;

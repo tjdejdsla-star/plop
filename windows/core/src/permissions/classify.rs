@@ -1,6 +1,6 @@
 //! 도구 부르기 하나를 종류로 가른다. 이름은 Claude 의 것으로 맞춘다(Bash, Write, WebFetch, mcp__…).
 use super::command::{self, Desk};
-use super::kinds::{Found, Kind};
+use super::kinds::{Found, Kind, Mode};
 use super::life;
 use super::look;
 use super::place::{Ground, Spot};
@@ -263,6 +263,10 @@ fn linked(d: &Desk, tool: &str, input: &Value) -> Found {
         LazyLock::new(|| Regex::new(r"(?i)^(get|list|read|search|find|fetch|lookup|describe|view|whoami)(_|$)|_readonly$").unwrap());
     if READS.is_match(tool.rsplit("__").next().unwrap_or("")) && !secret(&input.to_string()) {
         return Found::bare(Kind::ToolsRead);
+    }
+    // Codex 의 화면 도구는 스크립트로 와서 무엇을 누르는지 보이지 않는다. 기억하지 않고 늘 묻는다
+    if super::chrome::scripted(tool) && (d.mode)(Kind::Tools) != Mode::Block {
+        return Found::bare(Kind::Press);
     }
     Found::tagged(Kind::Tools, vec![format!("도구:{tool}")])
 }

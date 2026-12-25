@@ -224,10 +224,17 @@ fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> Seen {
 }
 
 impl Case<'_> {
-    /// Super 일이 사용자의 Chrome 에서 되돌리기 어려운 것을 누르려 하나.
-    fn at_the_door(&self) -> Option<chrome::No> {
-        let job = self.call.job.filter(|_| self.policy.level == Level::Super && self.how != Mode::Block)?;
-        self.app.of::<chrome::Gate>().stop(job, self.call.tool, self.call.input, self.call.id)
+    /// Auto 는 사용자 몫으로 남기는 대신 바로 묻는다.
+    fn ask_at_the_door(mut self, by_hand: &str) -> Decision {
+        if let Some(m) = self.stop().filter(|_| self.how == Mode::Allow) {
+            return self.record("denied", STOPPED, Some(m));
+        }
+        (self.how, self.grave) = (Mode::Ask, Some(format!("{by_hand}. 결제나 제출처럼 되돌리기 어려운 일일 수 있어서 물어요.")));
+        self.sigs.clear();
+        if self.call.job.is_some_and(|j| caged::holds(self.app, j)) {
+            return self.in_the_cage();
+        }
+        self.put_card()
     }
 
     /// 안전선에 걸리면 AI 에게 줄 말.
@@ -238,7 +245,11 @@ impl Case<'_> {
 
     fn settle(mut self) -> Decision {
         let level = self.policy.level;
-        if let Some(no) = self.at_the_door() {
+        let no = if self.how == Mode::Block { None } else { chrome::door(self.app, self.call, level) };
+        if let Some(no) = no {
+            if level == Level::Auto && !no.by_hand.is_empty() {
+                return self.ask_at_the_door(&no.by_hand);
+            }
             if let Some(j) = self.once_at_the_end().filter(|_| !no.by_hand.is_empty()) {
                 lastask::by_hand(&self.app.store, j, &no.by_hand);
             }

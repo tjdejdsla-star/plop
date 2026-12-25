@@ -403,6 +403,17 @@ pub fn shell() -> Option<PathBuf> {
 #[cfg(target_os = "macos")]
 pub use imp::{computer, release};
 
+/// 같은 Wi-Fi 의 다른 기기가 이 컴퓨터를 부르는 이름(뒤의 .local 은 뺀 것).
+pub fn host_name() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    let name = imp::host_name();
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let name = std::fs::read_to_string("/etc/hostname").ok();
+    name.and_then(|n| n.trim().split('.').next().map(str::to_lowercase)).filter(|n| !n.is_empty())
+}
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()
