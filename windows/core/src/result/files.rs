@@ -58,6 +58,7 @@ const KINDS: &[(&str, &str, &str)] = &[
 rx!(SECRET, r"(?i)(^|[/\\])(\.env|secrets?|credentials?)([/\\]|$)|\.key$|token|oauth");
 rx!(LINKED, r"\]\(\s*<?([^)>]+?)>?\s*\)");
 rx!(WINDOWS_PLACE, r"^/?[A-Za-z]:[\\/]");
+rx!(LOG, r"작업[ _-]?기록[^/\\]*\.(md|txt)$");
 
 pub fn kind_of(p: &Path) -> Option<(&'static str, &'static str)> {
     let e = ext(p);
@@ -235,6 +236,11 @@ pub fn send(f: &Found, save: bool) -> Res {
 /// 결과를 내줄 때 늘 붙이는 머리말.
 pub fn guarded(rule: &str) -> Vec<(&'static str, String)> {
     vec![("cache-control", "no-store".into()), ("referrer-policy", "no-referrer".into()), ("content-security-policy", rule.into())]
+}
+
+/// AI 가 과정을 적어 둔 파일인가(…작업기록.md). 결과물이 아니라 과정의 작업 기록에서 읽는다.
+pub fn is_log(name: &str) -> bool {
+    has(&LOG, name)
 }
 
 /// 글 파일을 읽는다(앞의 limit 바이트).
