@@ -28,7 +28,7 @@ fn doing(w: &World, at: f64, project: crate::world::Both, by: Ai, title: &str, t
 
 fn ask(w: &World, at: f64, job: i64, tool: &str, input: Value) -> i64 {
     w.at(at);
-    match judge_in(&w.app, &Call { job: Some(job), tool, input: &input }, None) {
+    match judge_in(&w.app, &Call { job: Some(job), tool, input: &input, id: "" }, None) {
         Verdict::Ask(id) => id,
         v => panic!("물어야 하는 보기다: {input} {v:?}"),
     }

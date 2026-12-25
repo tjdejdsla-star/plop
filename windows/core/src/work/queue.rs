@@ -2,7 +2,7 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
+use super::{again, before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::site::rec::owner;
 use crate::store::Row;
@@ -51,15 +51,20 @@ fn turn(app: &A) {
     app.store.expire_asks();
     watch(app);
     offline::tick(app);
-    let waits = if paused(app) { all_wait(app) } else { dispatch(app) };
+    again::look(app);
+    let waits = match (paused(app), again::asked(app)) {
+        (true, _) => all_wait(app, "멈춤이 풀리면 시작"),
+        (_, true) => all_wait(app, "plop 이 다시 켜지면 시작"),
+        _ => dispatch(app),
+    };
     if waits::put(&app.store, waits) {
         app.store.changed();
     }
 }
 
-/// 일꾼을 멈춘 동안 줄에 선 일들의 까닭. 따로 멈춰 둔 일은 그 까닭이 앞선다.
-fn all_wait(app: &A) -> HashMap<i64, String> {
-    let why = |id: i64| app.store.job(id).and_then(|j| hold::why(&j)).unwrap_or_else(|| "멈춤이 풀리면 시작".into());
+/// 아무 일도 시작하지 않는 동안 줄에 선 일들의 까닭. 따로 멈춰 둔 일은 그 까닭이 앞선다.
+fn all_wait(app: &A, all: &str) -> HashMap<i64, String> {
+    let why = |id: i64| app.store.job(id).and_then(|j| hold::why(&j)).unwrap_or_else(|| all.into());
     app.store.queued_ids().into_iter().map(|id| (id, why(id))).collect()
 }
 

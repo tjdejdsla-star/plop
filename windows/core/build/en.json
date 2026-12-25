@@ -194,7 +194,8 @@
   "앞 시안에서 고를 수 있어요.": "You can still choose from the earlier drafts.",
   "고른 시안: {1}안 「{2}」.": "Chosen draft: {1} “{2}”.",
   "이 안으로 이어서 마무리해요.": "plop is finishing it that way.",
-  "action 은 pause, resume, stop_all 가운데 하나여야 해요.": "action must be pause, resume, or stop_all.",
+  "이 plop 은 앱에서 껐다가 켜 주세요.": "Quit this plop from the app and open it again.",
+  "plop 이 다시 켜지면 시작": "Starts when plop has restarted",
   "일 {1}개 · 요청 {2}번": {
     "one": "{1} job · {2} requests",
     "other": "{1} jobs · {2} requests"

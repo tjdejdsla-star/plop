@@ -7,6 +7,7 @@
 //!   followup  이어서 시키기, 다시 하기, 설정 바꾸기
 //!   hold      멈춰 두기와 이어서 하기. 한도·인터넷·로그인·저장 공간 때문에 선 일이 저절로 잇기
 //!   control   시작 전 글 고치기, 앞으로 옮기기, 하던 일 바꾸기, 모두 그만두기, 터미널로 열기
+//!   again     고친 본체를 넣은 뒤 하던 일이 끝나면 다시 켜기
 //!   remarks   결과에 남긴 메모를 모아 다시 맡기기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
 //!   before    시작 전 카드의 답을 기다리기
@@ -16,6 +17,7 @@
 //!   handoff   끊긴 일의 넘김 파일과 바통
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
+pub mod again;
 pub mod before;
 #[cfg(test)]
 mod before_tests;

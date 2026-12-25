@@ -141,6 +141,13 @@ pub fn leave(cmd: &mut Command) -> io::Result<Child> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
+/// 이 프로그램을 그 자리에서 새로 켠다. 번호(pid)가 그대로라 launchd 는 꺼진 것으로 보지 않는다. 돌아왔으면 못 켠 것이다.
+#[cfg(unix)]
+pub fn start_over(program: &Path) -> io::Error {
+    use std::os::unix::process::CommandExt;
+    Command::new(program).args(std::env::args_os().skip(1)).exec()
+}
+
 pub struct Output {
     pub code: i32,
     pub out: String,

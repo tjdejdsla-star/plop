@@ -50,7 +50,7 @@ fn pickup(w: &World) {
     );
     w.at(6.0);
     let input = json!({"command": "npm install date-fns", "description": w.t("시간 계산 도구 받기", "Get a small date library")});
-    judge_in(&w.app, &Call { job: Some(id), tool: "Bash", input: &input }, None);
+    judge_in(&w.app, &Call { job: Some(id), tool: "Bash", input: &input, id: "" }, None);
 }
 
 /// 올릴까요: 고친 것은 끝났고 실제 페이지에 올리는 것만 남았다.

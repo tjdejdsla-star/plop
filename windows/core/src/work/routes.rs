@@ -1,7 +1,7 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 멈춰 두기).
 use super::desk::desk;
 use super::followup::{self, Once};
-use super::{control, finish, folders, hold, queue, remarks, waits};
+use super::{again, control, finish, folders, hold, queue, remarks, waits};
 use crate::app::A;
 use crate::guard;
 use crate::http::*;
@@ -173,7 +173,8 @@ fn worker(app: &A, rq: &Rq) -> Res {
         Some("pause") => queue::pause(app, true),
         Some("resume") => queue::pause(app, false),
         Some("stop_all") => return Ok(control::stop_all(app).into()),
-        _ => return bad(400, "action 은 pause, resume, stop_all 가운데 하나여야 해요."),
+        Some("restart") => return again::ask(app).map(|()| json!({"worker": queue::word(app), "restart": "pending"}).into()),
+        _ => return bad(400, "action 은 pause, resume, restart, stop_all 가운데 하나여야 해요."),
     }
     Ok(json!({"worker": queue::word(app)}).into())
 }
