@@ -34,7 +34,7 @@ async function allow(t) {
       await t.phase(line.id, 'new');
       const got = await summary(t, line.id);
       if (!got.includes(said)) throw Error(`AI 가 다른 답을 받았어요: ${got}`);
-      await t.gone(CARD);
+      await t.gone(CARD + ':not(.tc-held)');
     });
   }
   await t.check('허용 카드의 스레드 이름: 그 스레드가 열리고 거기서도 물음이 보임', async () => {
@@ -44,7 +44,7 @@ async function allow(t) {
     await t.same(() => t.text('#messages h1'), line.title, '다른 스레드가 열렸어요');
     await t.sees(HERE);
     await t.post('/ask/' + line.need.ref.split(':')[1], { allow: false });
-    await t.gone(HERE);
+    await t.gone(HERE + ':not(.tc-held)');
   });
 }
 
@@ -55,7 +55,7 @@ async function choose(t) {
       await atHome(t);
       await t.press(`${CARD} ${answer(name)}`);
       await t.sees('#side-body .tc-held');
-      await t.gone(CARD);
+      await t.gone(CARD + ':not(.tc-held)');
       await t.phase(line.id, 'new');
       const { items } = await t.get('/threads/' + line.id);
       if (!JSON.stringify(items).includes(name)) throw Error('고른 것이 대화에 남지 않았어요');
@@ -83,7 +83,7 @@ async function outside(t) {
     await t.sees(CARD + ' >> text=/Git\\.Git/');
     await t.press(`${CARD} ${answer('허용')}`);
     await t.until(async () => (await t.get('/internal/asks/' + ask.id)).status === 'allowed', '허용했는데 아직 기다리고 있어요');
-    await t.gone(CARD);
+    await t.gone(CARD + ':not(.tc-held)');
     await t.gone(BADGE);
   });
 }

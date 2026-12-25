@@ -28,7 +28,7 @@ export const ended = async (t, id, want) => {
 };
 export const home = t => t.press('#rail ' + does('home'));
 export const nothingLeft = async t => {
-  await t.gone(HERE);
+  await t.gone(HERE + ':not(.tc-held)');
   await home(t);
   await t.gone(HOME + ':not(.tc-held)');   // 답했다는 한 줄은 몇 초 더 남는다
   await t.gone(BADGE);
@@ -75,7 +75,7 @@ async function thread(t) {
 
 async function memory(t) {
   const ask = async () => (await t.give('깃허브에 올리기 해 줘', { want: 'me' })).id;
-  const held = HOME + ' .tc-held';
+  const held = HOME + '.tc-held';
   await t.check('밖으로 보내는 것: 허용해도 몇 초 기다리고, 그 안에 취소하면 다시 묻고 기억하지 않음', async () => {
     t.acts([work('깃허브에 올리기', PUSH)]);
     await ask();

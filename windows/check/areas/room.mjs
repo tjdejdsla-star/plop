@@ -114,7 +114,7 @@ async function turn(t) {
     await t.same(() => t.text('#messages h1'), '표 만드는 도구 깔기', '그 스레드로 가지 않아요');
     await t.press(`${HERE} ${answer('허용')}`);
     await t.phase(asked.id, 'new');
-    await t.gone(HERE);
+    await t.gone(HERE + ':not(.tc-held)');
   });
 }
 

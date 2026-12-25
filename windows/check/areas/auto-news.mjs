@@ -50,7 +50,7 @@ async function letters(t) {
   }, { seconds: 150 });
   await t.check('늘 맡기기: 보낸 이를 믿는 곳에 넣고, 이번 것도 맡겨 끝까지 함. 새 메일을 끄면 더 묻지 않음', async () => {
     await t.press(`${HOME} ${answer('늘 맡기기')}`);
-    await t.gone(HOME);
+    await t.gone(HOME + ':not(.tc-held)');
     await t.heard('현장학습 날짜');
     await t.until(async () => (await t.threads()).some(l => l.sub.includes('답장 초안을 썼어요')), '맡긴 일이 끝나지 않아요', 30);
     if (!(await t.get('/signals')).allow.mail.includes('new@example.com')) throw Error('보낸 이가 믿는 곳에 없어요');
@@ -71,7 +71,7 @@ async function events(t) {
     const times = (await t.threads()).filter(l => /학부모 상담/.test(l.sub)).length;
     if (times !== 1) throw Error(`같은 일정을 ${times}번 물었어요`);
     await t.press(`${HOME} ${answer('괜찮아요')}`);
-    await t.gone(HOME);
+    await t.gone(HOME + ':not(.tc-held)');
     await open(t, name);
     await t.press(flip(t, name));
     await t.same(async () => (await source(t, 'calendar')).on, false, '꺼지지 않아요');
