@@ -1,5 +1,6 @@
 // 홈에서 답하기: 허용 카드, 고르는 카드, 스레드 밖에서 온 확인. AI 가 받은 답까지 본다.
 import { does } from '../hand.mjs';
+import { hour } from '../plop.mjs';
 import { BADGE, HERE, HOME as CARD, answer, card } from './asks.mjs';
 
 export const title = '홈에서 답하기';
@@ -69,7 +70,7 @@ async function choose(t) {
     const other = async to => { await t.press('#side-body button:has-text("바꾸기")'); await t.press(t.page.getByText(to, { exact: true })); };
     await other('다음 주 월요일');
     await t.sees('#side-body >> text=/월요일|다음 주/');
-    if (await t.page.evaluate(() => new Date().getHours()) < 18) {   // 저녁이 지나면 나오지 않는다
+    if (hour() < 18) {   // 저녁이 지나면 나오지 않는다
       await other('오늘 저녁');
       await t.sees('#side-body >> text=/오늘 .*다시/');
     }
