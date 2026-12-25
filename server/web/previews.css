@@ -127,7 +127,7 @@ html.wd-on #sheet.work-detail .sh-x{display:grid;top:16px;right:16px;border-radi
  }
  html.wd-on #sheet.on:not(.work-detail){opacity:1;visibility:visible;transition-delay:0s}
  html.wd-on #sheet:not(.work-detail) #shGrab{padding-right:60px}
- /* 작업실에서 여는 작은 창(AI 바꿔 다시 하기)은 가운데에 내용만큼만 */
+ /* 작업실에서 여는 옛 작은 창은 가운데에 내용만큼만 */
  html[data-studio].wd-lift .phone{left:0;right:0}
  html[data-studio].wd-lift #sheet.on:not(.work-detail){inset:0;width:440px;height:max-content;max-height:calc(100% - 40px);margin:auto;border:1px solid var(--s-line);border-radius:16px;box-shadow:0 16px 54px -12px rgb(0 0 0/.22)}
 }

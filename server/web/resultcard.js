@@ -141,7 +141,7 @@ const resultCard=(()=>{
     const job='/jobs/'+it.job;
     if(n.do==='link')return void window.open(safe(String(n.url||'')),'_blank','noopener');
     if(n.do==='share')return view().menu(el,[['얼마 동안 열어 둘까요'],...[[1,'하루'],[7,'7일'],[30,'30일']].map(([days,label])=>[label,()=>shMake(it.job,days)])]);
-    if(n.do==='redo')return sheetModelConfig({id:it.job,title:it.t||'',engine:it.ai||'',rerun:true});
+    if(n.do==='redo')return sheetModelConfig({id:it.job,title:it.t||'',engine:it.ai||'',rerun:true},el);
     if(n.do==='open')return view().changes(it.job);
     const [path,body={}]={follow:[job+'/followup',{text:n.text||n.label}],reply:['/msg/'+n.msg+'/reply',{option:n.option}],
       rerun:[job+'/config',{rerun:true}],retry:[job+'/retry'],post:[n.url,n.body]}[n.do]||[];

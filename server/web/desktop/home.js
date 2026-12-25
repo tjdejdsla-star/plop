@@ -2,6 +2,7 @@
    프로젝트와 스레드를 고르지 않은 plop 대화가 곧 홈이라, 보내는 길과 초안은 작업실과 같은 것을 쓴다. */
 const isHome=()=>!X.project&&!X.thread&&!X.tool;
 const FRESH=new Map();   // 이번에 홈에서 맡긴 스레드와 보낸 때. 한 번에 나눈 것끼리는 때가 같다
+let born=null;   // 어디로 갈지 나중에 정해지는 말을 보낸 때와 그때의 마지막 스레드. 그 뒤에 생긴 것이 그 말의 스레드다
 let homeSide='todo',sayTimer=0,sayTurn=0,saying=false,sayId=0,sayText='';
 const ANSWER_WAIT=6e5;   // 보낸 말의 답을 기다리는 가장 긴 시간
 let seenAnswer=null,answerAfter=-1,answerUntil=0,answerTimer=0;
@@ -25,10 +26,12 @@ function turnBody(){
  const xs=turnCard.list(),left=turnLeft();
  return turnCard.cards(xs,{keys:true})+(left?textBtn('reload','다른 요청 '+left+'개 불러오기'):'')
 }
-/* 하는 중이거나 기다리는 것만. 끝난 것으로 채우지 않는다. 방금 맡긴 것, 그다음은 새로 맡긴 것부터 */
+/* 하는 중인 일과 기다리는 일. 없으면 물방울과 작성칸만 남는다. 여섯을 넘으면 방금 맡긴 것, 하는 중인 것 차례로 남긴다 */
 function flowRows(){
- const sent=t=>FRESH.get(t.id)||0;
- return ids().filter(t=>FRESH.has(t.id)||MOVING.includes(t.phase)).sort((a,b)=>sent(b)-sent(a)||(sent(a)?a.id-b.id:(b.job||0)-(a.job||0)||b.id-a.id)).slice(0,6)
+ if(born&&Date.now()<born.until)for(const t of ids())if(t.id>born.last&&!FRESH.has(t.id))FRESH.set(t.id,born.at);
+ const sent=t=>FRESH.get(t.id)||0,run=t=>t.phase==='run',rows=ids().filter(t=>FRESH.has(t.id)||MOVING.includes(t.phase)),many=rows.length>6;
+ const kept=many?rows.sort((a,b)=>sent(b)-sent(a)||run(b)-run(a)||a.id-b.id).slice(0,6):rows;
+ return kept.sort((a,b)=>FRESH.has(b.id)-FRESH.has(a.id)||many&&run(b)-run(a)||a.id-b.id)
 }
 const STEPS={send:['한 줄 맡겨 보기','pencil'],phone:['아이폰 연결하기','phone'],schedule:['예약 하나 만들기','loop']};
 function firstSteps(){
@@ -115,7 +118,7 @@ function splitAtHome(parts,seen){
  const fresh=asList(parts).map(p=>p.thread).filter(id=>id&&item(id));
  if(!isHome())return;
  if(fresh.length){const where=item(fresh[0]).project;sayAtHome(where+(fresh.length>1?'에서 '+fresh.length+'개로 나눠 시작했어요':'에서 시작했어요'))}
- else{answerAfter=+seen||0;answerUntil=Date.now()+ANSWER_WAIT;followAnswer()}
+ else{answerAfter=+seen||0;answerUntil=Date.now()+ANSWER_WAIT;born={at:Date.now(),until:Date.now()+6e4,last:Math.max(0,...ids().map(t=>t.id))};followAnswer()}
 }
 /* 큰 물방울과 줄의 방울. 물은 liveWater 가 굴리고 waterGL 이 그린다. 여기서는 자리와 "무슨 일이 있었는지"만 알린다.
    안 보이거나 다른 화면이면 멈추고, 동작 줄이기면 가만한 물방울만 둔다 */

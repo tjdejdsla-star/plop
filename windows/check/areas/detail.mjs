@@ -46,32 +46,35 @@ async function telling(t) {
 }
 
 async function again(t, job) {
-  await t.check('AI 바꿔 다시 하기의 고르는 칸: AI, 모델, 노력을 하나씩 누르면 그것 하나만 켜짐', async () => {
+  const slide = name => `#layer [role=slider][aria-label="${name}"]`, value = what => t.attr(slide(what), 'aria-valuetext');
+  const to = async (what, name) => {   // 맨 왼쪽에서 한 칸씩, 그 이름이 나올 때까지
+    await t.find(slide(what)).focus();
+    await t.keys('Home');
+    for (let n = 0; n < 9 && !(await value(what)).startsWith(name); n++) await t.keys('ArrowRight');
+    await t.until(async () => (await value(what)).startsWith(name), `${what} 를 ${name} 로 옮기지 못했어요`);
+  };
+  const box = '#layer .recast';
+  await t.check('AI 바꿔 다시 하기: 작성 칸과 같은 창이 그 일을 했던 AI 로 열리고, 닫으면 그대로임', async () => {
+    const runs = t.told('work').length;
     await result(t);
     await redo(t);
-    const line = head => t.page.locator('#shB .sh-cfg-hd').filter({ hasText: head }).locator('xpath=following-sibling::*[1]');
-    const lit = async (head, name) => {
-      await t.press(line(head).getByRole('button', { name, exact: true }));
-      await t.same(async () => (await line(head).locator('.on').allInnerTexts()).join(), name, `${head} 에서 고른 것만 켜지지 않아요`);
-    };
-    for (const name of ['자동', 'Claude']) await lit('AI', name);
-    for (const name of ['가장 깊게', '꼼꼼하게', '기본']) await lit('모델', name);
-    for (const name of ['보통', '높음', '아주 높음', '최대', '자동']) await lit('노력 정도', name);
-    await t.press('#shF >> text=닫기');
-    await t.gone('#shB');
+    await t.same(() => t.attr(`${box} ${does('set-engine', { name: 'claude' })}`, 'aria-pressed'), 'true', '그 일을 한 AI 에서 시작하지 않아요');
+    await t.press(`${box} ${does('set-engine', { name: '' })}`);
+    await t.same(() => t.attr(slide('모델'), 'tabindex'), '-1', '알아서인데 모델을 고르게 해요');
+    await t.keys('Escape');
+    await t.gone(box);
+    if (t.told('work').length !== runs) throw Error('닫았는데 다시 했어요');
   });
-  await t.check('AI 바꿔 다시 하기: 닫기로 나오면 그대로, 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
+  await t.check('AI 바꿔 다시 하기: 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
     const runs = () => t.told('work').length, had = runs();
     await result(t);
     await redo(t);
-    await t.press('#shF >> text=닫기');
-    await t.gone('#shB');
-    await redo(t);
-    await t.press('#shB >> text=아주 가볍게');
-    await t.gone('#shB >> text=낮음');   // 그 모델에는 노력이 없다
-    await t.press('#shB >> text=빠르고 넉넉하게');
-    await t.press('#shB >> text=낮음');
-    await t.press('#shF >> text=이 설정으로 다시 하기');
+    await to('모델', 'Haiku');
+    await t.same(() => t.attr(slide('노력 정도'), 'tabindex'), '-1', '노력이 없는 모델인데 노력을 고르게 해요');
+    await to('모델', 'Sonnet');
+    await to('노력 정도', '낮음');
+    await t.press(`${box} ${does('recast-go')}`);
+    await t.gone(box);
     await t.until(() => runs() > had, '다시 하지 않아요', 30);
     const args = t.told('work').at(-1).args.join(' ');
     if (!/--model \S*sonnet/.test(args) || !/--effort low\b/.test(args)) throw Error('고른 것으로 하지 않아요: ' + args.slice(-200));

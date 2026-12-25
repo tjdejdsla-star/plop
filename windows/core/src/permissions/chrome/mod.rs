@@ -29,8 +29,12 @@ const CALLS: usize = 200;
 rx! {
     PAY = r"(?i)checkout|payment|billing|(?<![0-9A-Za-z_])pay(?![0-9A-Za-z_])|purchase|order(?!s(?![0-9A-Za-z_])|[-_/]?(?:history|list|detail|status))|주문|결제";
     PAYBOX = r"결제 ?(?:수단|방법)|신용 ?카드|체크 ?카드|카드 ?번호|무통장|계좌 ?이체|간편 ?결제|(?i:payment method|(?<![0-9A-Za-z_])(?:credit|debit) card|card ?number|(?<![0-9A-Za-z_])cvc|(?<![0-9A-Za-z_])cvv|paypal)";
+    CODEX = r"(?i)^mcp__.*(?:cua|node)[_-]repl";
 }
 
+/// Codex 가 화면을 누르는 도구. 스크립트로 와서 무엇을 누르는지 알 수 없다
+const SCRIPTED: &str = "Codex 화면 도구: 무엇을 누르는지 알 수 없음";
+const BY_CLAUDE: &str = "[실행하지 않음] Super 일에서는 Codex 의 화면 도구를 쓰지 않는다. 다른 방법으로 대신 누르지 말고 나머지 일을 끝낸 뒤, 못 한 것에 '화면을 직접 누르는 일은 Claude 가 맡아야 해요'라고 적는다.";
 const HOW: &str = "사용자의 Chrome: 무엇을 누르는지 알 수 없음";
 const LEFT: &str = "사용자의 Chrome: 사용자가 직접 누를 것";
 const BY_REF: &str = "[실행하지 않음] 무엇을 누르는지 plop 이 알 수 없어 하지 않았다. 좌표 대신 find 나 read_page 를 따로 불러(묶음 없이) 지금 페이지에서 그 자리를 찾고, 받은 ref 로 다시 누른다. find 에 안 나오면 read_page 로 본다. 단추를 하나 누른 뒤에는 다음 단추를 누르기 전에 다시 찾는다.";
@@ -349,6 +353,9 @@ impl Gate {
 
     /// 이 도구를 막아야 하면 그 까닭. 훅과 허락 도구가 같은 동작(id)을 두 번 물으면 처음 판정을 그대로 준다.
     pub fn stop(&self, job: i64, tool: &str, input: &Value, id: &str) -> Option<No> {
+        if has(&CODEX, tool) {
+            return Some(No { note: SCRIPTED, say: BY_CLAUDE.into(), by_hand: String::new() });
+        }
         let t = tool_of(tool)?;
         self.with(job, |j| {
             if let Some((_, no)) = j.said.iter().find(|(c, _)| !id.is_empty() && c == id) {

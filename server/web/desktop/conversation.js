@@ -131,10 +131,11 @@ function renderConversation(fresh=false,keep=false){
  renderDecision();renderActivity();renderControls();followEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
+const atEnd=()=>{const el=q('#log');return belowEnd()<56||X.ended&&el.scrollTop===X.endTop&&el.clientHeight<X.endTall};   // 창이 막 낮아져 아직 따라 내리지 못했어도 끝을 보던 것이다
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
- return {bottom:belowEnd()<56,y:scroll.scrollTop,
+ return {bottom:atEnd(),y:scroll.scrollTop,
   len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
@@ -144,7 +145,7 @@ function restoreAnchor(pos){
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
 }
-function followEnd(){const left=belowEnd();X.ended=left<56;q('.jump').hidden=left<72}
+function followEnd(){const el=q('#log');X.ended=atEnd();X.endTop=el.scrollTop;X.endTall=el.clientHeight;q('.jump').hidden=belowEnd()<72}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.head||r.text||r.pick||r.now||r.t||r.to?.title||'',job:r.job||0})):
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
@@ -283,16 +284,19 @@ async function serialized(f){
    완주는 다음에 보내는 말 하나에만 붙으므로 적어 두지 않고, 보내거나 완주가 없는 모델로 옮기면 그 앞에 고른 노력(d.hard)으로 돌아간다.
    고른 노력이 그 모델에 없으면 바로 아래 것 */
 function pickAI(engine='',more={}){
- const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),had=at[key]?.effort||'';
+ const job=X.popup?.recast;if(job)return void aimAI(job,engine,more,job.last);   // 그 일에만 쓰고 작성칸에는 남기지 않는다
+ const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),{now,fit}=aimAI(d,engine,more,last,at[key]?.effort);
+ const kept={...now,effort:fit(d.hard)};
+ if(engine||kept.effort)at[key]=kept;else delete at[key];
+ write('ai',last);write('aiAt',at);renderControls()
+}
+function aimAI(d,engine,more,last,had=''){
  const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName:asList(X.models).flatMap(e=>asList(e.ladder)).find(m=>m.id===model)?.name||modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
  const fit=v=>!v||!X.models||can.includes(v)?v:steps.slice(0,steps.indexOf(v)).filter(s=>can.includes(s)).pop()||'';
  d.hard=more.effort!=null&&more.effort!=='finish'?more.effort:d.hard??had;
  if(now.effort!=='finish'||X.models&&!can.includes('finish'))now.effort=fit(d.hard);
- Object.assign(d,now);
- const kept={...now,effort:fit(d.hard)};
  if(engine)last[engine]={model:now.model,modelName:now.modelName};
- if(engine||kept.effort)at[key]=kept;else delete at[key];
- write('ai',last);write('aiAt',at);renderControls()
+ Object.assign(d,now);return {now,fit}
 }
 function submissionData(d,p,id){
  const active=d.targets.length>0;

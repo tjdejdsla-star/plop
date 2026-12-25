@@ -132,8 +132,9 @@ async function rows(t) {
     await t.press(mark);
     await t.same(() => t.attr(mark, 'aria-expanded'), 'false', '접히지 않아요');
     await t.press(mark);
-    await t.press('.dr .dr-shots.open button');
-    await t.sees(`${PANE} .pg.dn`);
+    await t.press('.dr .dr-shots.open button');   // 그 결과가 든 스레드로 간다
+    await t.sees(/제주 2박 3일 가족 여행 일정 짜 줘/);
+    await t.sees('[data-rc=fold]');
   });
   await t.check('서랍의 대화 기록: 지난 대화 판이 열리고 닫기로 닫힘', async () => {
     await drawer(t);

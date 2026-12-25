@@ -90,6 +90,8 @@ pub struct Need {
     pub hear: bool,
     /// 로그인된 웹이나 앱 화면을 직접 눌러야 끝나나. 나누는 AI 가 적은 것만 본다
     pub hands: bool,
+    /// Codex 는 맡지 못하나: 그 화면 도구 앞에는 결제·제출을 막는 문이 없어, Super 일에서 화면을 누르는 것은 Claude 만 한다
+    pub no_codex: bool,
     pub long: bool,
     pub heavy: bool,
     pub light: bool,
@@ -152,6 +154,7 @@ pub fn read(w: &Want) -> Need {
         see: says("see") || PHOTO.is_match(files) || crate::reading::any(body),
         hear: says("hear") || VOICE.is_match(files),
         hands: says("hands"),
+        no_codex: says("hands") && w.unasked && !w.review && !w.quick, // 검토는 화면을 누르지 않는다
         feel: says("feel") || guess(FEEL.is_match(body)),
         risk: says("risk") || guess(RISK.is_match(body)),
         heavy,

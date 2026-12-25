@@ -3,7 +3,9 @@
 //!   need   부탁에 필요한 것       cards  AI 마다의 능력과 모델       alloc  모델·노력의 단계(분배표)
 //!   rank   잘할 차례와 까닭 한 줄   talk   대화에 답할 차례(차례표)    learn  지난 결과와 한도
 //!   words  까닭에 쓰는 말           strong 완주를 맡길 센 모델
+//!   can    맡을 수 있는 AI 인가
 pub mod alloc;
+mod can;
 pub mod cards;
 pub mod learn;
 pub mod need;
@@ -14,9 +16,11 @@ pub mod words;
 
 use crate::app::A;
 use crate::engines::{self, Auth, Role, E};
+use crate::permissions::levels;
 use crate::store::Row;
 use crate::util::*;
 use crate::{conf, models};
+pub use can::{beyond, may, nobody, told_to_look, unable};
 pub use cards::{finishes, EFFORTS};
 use cards::{Ai, Rules, Seat};
 use need::Need;
@@ -48,6 +52,8 @@ pub struct Want {
     pub level: String,
     /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,hands,feel,risk"
     pub uses: String,
+    /// Super 로 맡긴 일인가(하는 동안 묻지 않는다)
+    pub unasked: bool,
     /// 기다리는 사람이 있는 가벼운 부탁
     pub quick: bool,
     /// 검토에서 모자랐던 결과를 다시 고치는 일
@@ -84,6 +90,7 @@ impl Want {
             redo: if j.s("effort") == FINISH { 0 } else { app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0) },
             level: j.s("lvl").into(),
             uses: j.s("uses").into(),
+            unasked: levels::is_super(&app.store, j),
             quick: j.s("kind") == "quick",
             review: j.s("kind") == "review",
             ..Default::default()
@@ -160,33 +167,13 @@ pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
     chooser.line_up(seats(&ready), named.map(|w| w.split(':').next().unwrap_or(w)))
 }
 
-/// 찾아보거나 그림을 봐야 하는 일인데 그럴 수 있는 AI 를 하나도 잇지 않았으면 사용자에게 보일 말. 그대로 맡기면 지어낸 결과가 온다.
-pub fn beyond(want: &Want) -> Option<String> {
-    let seats = engines::listed(Role::Work, None).into_iter().filter_map(|(name, model)| Some((engines::get(&name).filter(|e| e.available())?, model)));
-    beyond_all(&need::read(want), &seats.map(|(e, m)| (Ai::of(&e), m)).collect::<Vec<_>>())
-}
-
-fn beyond_all(need: &Need, seats: &[(Ai, String)]) -> Option<String> {
-    let blind = |can: fn(&cards::Card) -> Option<bool>| {
-        let every = |(a, m): &(Ai, String)| a.models.iter().flatten().chain([m]).all(|m| can(&a.card(m)) == Some(false));
-        !seats.is_empty() && seats.iter().all(every)
-    };
-    let what = match need {
-        n if n.web && blind(|c| c.web) => "web",
-        n if n.see && blind(|c| c.see) => "see",
-        _ => return None,
-    };
-    let who = rank::needed(what).1;
-    Some(format!("{who} AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요."))
-}
-
 /// 한도를 빼고 골랐으면 이 일을 맡았을 (AI, 모델). 대신 맡은 did 보다 뚜렷이 잘할 때만.
 pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let named = want.engine.as_deref().filter(|w| !w.is_empty());
     let mut seats: Vec<(E, String)> = vec![];
     for (name, model) in engines::listed(Role::Work, named) {
         let new = !seats.iter().any(|(e, _)| e.name() == name);
-        seats.extend(engines::get(&name).filter(|e| new && e.available()).map(|e| (e, model)));
+        seats.extend(engines::get(&name).filter(|e| new && e.available() && may(want, e.kind())).map(|e| (e, model)));
     }
     let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
     let rules = Rules::now();
@@ -196,22 +183,6 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
     let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
     Some((seats.swap_remove(i).0, model))
-}
-
-/// 지금 인터넷에서 찾아 달라고 시키는 말인데, 이 AI 가 찾을 수 있나.
-pub fn told_to_look(e: &E, model: &str, text: &str) -> bool {
-    static LOOK: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?:찾아|검색|조사|알아)\s*(?:서\s*)?(?:좀\s*)?(?:봐|보[라고세]|볼래|해|줘|달라|주[세라])").unwrap());
-    LOOK.is_match(text) && need::read(&Want { text: text.into(), ..Default::default() }).web && Ai::of(e).card(model).web != Some(false)
-}
-
-/// 이 말에 답하려면 해야 하는데 이 AI 가 못 하는 것("인터넷에서 찾아보는 것 또는 사진을 보는 것"). 없으면 None.
-pub fn unable(e: &E, model: &str, text: &str) -> Option<String> {
-    let need = need::read(&Want { text: text.into(), ..Default::default() });
-    let card = Ai::of(e).card(model);
-    let list = [("인터넷에서 찾아보는 것", need.web, card.web), ("사진을 보는 것", need.see, card.see)];
-    let no: Vec<&str> = list.into_iter().filter(|(_, want, has)| *want && *has == Some(false)).map(|x| x.0).collect();
-    (!no.is_empty()).then(|| no.join(" 또는 "))
 }
 
 /// 깔려 있고 로그인도 됐지만 한도로 쉬는 AI.
@@ -275,6 +246,9 @@ impl Chooser<'_> {
     pub fn line_up(&self, ready: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
         if self.role == Role::Talk {
             return self.answers(&ready, named);
+        }
+        if self.need.no_codex {
+            return self.without_codex(ready, named);
         }
         if self.want.effort.as_deref() == Some(FINISH) {
             if let Some([strong, away]) = self.strong_only(&ready) {
