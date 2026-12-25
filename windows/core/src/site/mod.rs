@@ -13,6 +13,7 @@
 //!   spots   겹친 자리 보기                     branch  커밋 목록과 합칠 가지 바꾸기
 //!   landed  원본에 들어갔는지 카드에 적을 말   both    카드에서 풀기(둘 다 살려 합치기, 마저 고치기)
 //!   took    원본에 저장하지 않은 바뀜 받기     later   막던 것이 없어지면 저절로 합치기
+//!   tree    자리의 파일들을 담고 되돌리기
 mod both;
 mod branch;
 mod card;
@@ -37,6 +38,7 @@ mod spots;
 mod story;
 mod tidy;
 mod took;
+pub mod tree;
 mod undo;
 
 pub use card::KIND as ASK;

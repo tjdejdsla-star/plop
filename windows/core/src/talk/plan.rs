@@ -249,7 +249,7 @@ impl Plan<'_> {
             }
         }
         if alone && old.is_none() {
-            let (list, review) = if s.job(id).is_some_and(|j| j.b("want")) { (vec![], false) } else { self.missions(it) };
+            let (list, review) = if s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j)) { (vec![], false) } else { self.missions(it) };
             trial::plan(s, id, it);
             before::ask(self.app, id, it, &list, review);
             if !list.is_empty() || review {
@@ -319,7 +319,9 @@ impl Plan<'_> {
             }
             id
         });
-        crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &it["drafts"]);
+        // 완주는 여러 안을 달라는 말이 없으면 하나를 끝까지 다듬는다
+        let drafts = if s.job(id).is_some_and(|j| work::finish::on(&j)) { json!(0) } else { it["drafts"].clone() };
+        crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &drafts);
         s.update_job_quiet(id, f);
         let place: Map<String, Value> =
             ["line", "line_title", "topic_about"].iter().filter(|k| truthy(&it[**k]) && it[**k] != "null").map(|k| (k.to_string(), it[*k].clone())).collect();

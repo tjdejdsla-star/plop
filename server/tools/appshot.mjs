@@ -13,6 +13,7 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
   영상  node appshot.mjs <drafts>/플롭-<일번호> 영상  "<장면 이름>" <어디서> <대상> [옵션]
   보기  node appshot.mjs 보기 <주소 또는 html[#조각]> [옵션]   찍어 두지 않고 웹 화면을 열어 결과를 글로만
         (크롬 개발 도구 MCP 대신. 주소·제목·콘솔·네트워크 오류는 늘. --w 1280 --h 800 이 기본)
+        --w 를 적지 않으면 창 폭을 320~1440 으로 바꿔 가며 겹치고 넘치고 잘린 곳도 재 준다. 폭마다 따로 부르지 않아도 된다
         --js "식"        열고 나서 돌린 값(JSON). --steps 의 js 걸음도 값을 하나씩 보여 줌
         --fixture workbench  로컬 web/index.html을 예시 작업으로 열기. 임시 브라우저를 쓰며 실제 서버에는 연결하지 않음
         --text 1500      화면 글자(innerText) 앞부분
@@ -55,7 +56,8 @@ const LOOK = args[0] === '보기';   // cli-1217 찍어 두지 않고 웹을 열
 const opt = {};
 if (LOOK && args.includes('--perf')) { opt.perf = '1'; args.splice(args.indexOf('--perf'), 1); }   // 값 없이 쓰는 칸
 for (let i = args.length - 2; i >= (LOOK ? 2 : 4); i--) if (args[i].startsWith('--')) { opt[args[i].slice(2)] = args[i + 1]; args.splice(i, 2); }
-if (LOOK) { if (opt.w === undefined && opt.h === undefined) { opt.w = 1280; opt.h = 800; } opt.dpr ??= 1; }
+const EVERY = LOOK && opt.w === undefined && opt.h === undefined;   // 폭을 정하지 않고 보면 다른 폭에서도 재 본다
+if (LOOK) { if (EVERY) { opt.w = 1280; opt.h = 800; } opt.dpr ??= 1; }
 const [prefix0, when0, name0, how, what] = LOOK ? ['.', '보기', '보기', 'web', args[1]] : args, home = p => p.replace(/^~(?=\/)/, homedir());
 const prefix = resolve(home(String(prefix0 || ''))).normalize('NFC'), when = String(when0 || '').normalize('NFC');
 const name = String(name0 || '').normalize('NFC').replace(/[\/\\:*?"<>|.\x00-\x1f]+/g, ' ').trim().slice(0, 24);
@@ -338,10 +340,87 @@ async function look() {
     writeFileSync(f, await p.png());
     console.log('사진: ' + f);
   }
+  if (EVERY) await fit(p);
   let errs = [...new Set(consoleErr.filter(Boolean))];
   if (errs.some(e => e.startsWith('네트워크'))) errs = errs.filter(e => !e.startsWith('Failed to load resource'));   // 같은 실패를 크롬이 한 번 더 적은 줄
   console.log(errs.length ? '오류 ' + errs.length + '개:\n' + errs.slice(0, 15).map(e => '- ' + cut(e, 300)).join('\n') + (errs.length > 15 ? '\n- …' : '') : '오류 없음');
   p.close();
+}
+
+// =================================================================== 폭마다 재기 (12-25)
+// 어떤 폭에서만 깨지는 화면은 사진 몇 장으로 찾지 못하고, 폭마다 브라우저를 다시 열면 몇 분이 간다. 한 번 열어 창 폭만 바꿔 가며 잰다.
+async function fit(p) {
+  const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20), found = new Map();
+  await p.js(`document.head.insertAdjacentHTML('beforeend', '<style id="plop-fit">*,*::before,*::after{transition:none!important;animation:none!important}</style>')`);
+  for (const w of widths) {
+    await p.size(w);
+    for (const [key, text] of await p.js(`(${crowded})()`) || []) {
+      if (!found.has(key)) found.set(key, { text, at: [] });
+      found.get(key).at.push(w);
+    }
+  }
+  await p.js(`document.getElementById('plop-fit').remove()`);
+  await p.size(p.w);
+  const spans = at => at.filter(w => !at.includes(w - 20)).map(from => {
+    let to = from;
+    while (at.includes(to + 20)) to += 20;
+    return from === to ? from : from + '~' + to;
+  }).join(', ');
+  const rows = [...found.values()].sort((a, b) => b.at.length - a.at.length).map(f => `- ${f.at.length === widths.length ? '모든 폭' : '폭 ' + spans(f.at)}: ${f.text}`);
+  console.log(rows.length ? `폭 320~1440 에서 살펴볼 곳 ${rows.length}개. 일부러 그런 것인지 그 폭을 --w 로 열어 사진으로 보세요:\n${rows.slice(0, 8).join('\n')}`
+    : '폭 320~1440 어디서도 겹치거나 넘치거나 잘린 곳 없음');
+}
+
+// 화면 안에서 돈다. 지금 폭에서 겹치고 넘치고 잘린 곳을 [같은 것끼리 묶는 이름, 보일 말] 로 돌려준다. 3픽셀까지는 넘어간다.
+function crowded() {
+  const page = document.documentElement, W = page.clientWidth, all = [...document.body.querySelectorAll('*')], css = e => getComputedStyle(e);
+  const found = new Map(), boxes = [], rooms = new Map();
+  const kind = e => e.tagName.toLowerCase() + (e.classList[0] ? '.' + e.classList[0] : '');
+  const name = e => { const t = (e.innerText || '').trim().replace(/\s+/g, ' '); return (t ? `「${t.slice(0, 16)}」 ` : '') + kind(e); };
+  const note = (what, text, ...who) => { const key = [what, ...who.map(kind)].join(' '); if (!found.has(key)) found.set(key, text); };
+  const meet = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
+  const depth = r => Math.min(r.right - r.left, r.bottom - r.top);
+  const room = e => {      // 이 요소 안에 든 것이 보이는 칸, 흐린 정도, 옆으로 밀어 볼 수 있는지
+    if (!e) return { clip: { left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 }, clear: 1, slides: false };
+    if (!rooms.has(e)) {
+      const up = room(e.parentElement), c = css(e);
+      rooms.set(e, { clip: c.overflow === 'visible' ? up.clip : meet(up.clip, e.getBoundingClientRect()), clear: up.clear * c.opacity, slides: up.slides || /auto|scroll/.test(c.overflowX) });
+    }
+    return rooms.get(e);
+  };
+  const wider = page.scrollWidth - W, past = e => e.getBoundingClientRect().right > W + 3;
+  if (wider > 3) {
+    const who = all.find(e => past(e) && css(e).position !== 'fixed' && ![...e.children].some(past)) || document.body;
+    note('넘침', `화면이 옆으로 ${wider}px 넘침, ${name(who)}`, who);
+  }
+  for (const e of all) {
+    const c = css(e), box = e.getBoundingClientRect(), up = room(e.parentElement);
+    if (depth(box) < 3 || c.visibility !== 'visible' || c.display === 'inline' || up.clear * c.opacity < .1 || (e.closest('svg') || e) !== e) continue;
+    const words = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()), part = /^(IMG|INPUT|SELECT|TEXTAREA|BUTTON|CANVAS|VIDEO|svg)$/.test(e.tagName);
+    const drawn = parseFloat(c.borderTopWidth) > 0 || !/^transparent$|, 0\)$/.test(c.backgroundColor);
+    if (!words && !part && !drawn) continue;
+    let seen = box, right = box.right;
+    if (words) {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const text = range.getBoundingClientRect(), x = Math.max(text.right - box.right, box.left - text.left);
+      const y = Math.max(text.bottom - box.bottom, box.top - text.top) - parseFloat(c.fontSize) * .35;      // 글자의 네모는 줄 높이보다 조금 크다
+      const rule = x > 3 ? c.overflowX : y > 3 ? c.overflowY : '';
+      if (rule === 'visible' && drawn) note('나옴', `${name(e)} 글이 칸 밖으로 ${Math.round(Math.max(x, y))}px 나옴`, e);
+      if (/hidden|clip/.test(rule) && c.textOverflow !== 'ellipsis' && c.webkitLineClamp === 'none') note('잘림', `${name(e)} 글이 잘림`, e);
+      if (c.overflowX === 'visible') right = drawn ? Math.max(right, text.right) : text.right;
+      if (!drawn) seen = text;
+    }
+    if ((words || part) && wider <= 3 && !up.slides && right > W + 3 && box.left < W - 3) note('가림', `${name(e)} 오른쪽이 화면 밖으로 ${Math.round(right - W)}px 나가 안 보임`, e);
+    seen = meet(seen, up.clip);
+    if (depth(seen) > 3 && boxes.length < 500) boxes.push([e, seen]);
+  }
+  const lifted = (a, b) => { for (; !a.contains(b); a = a.parentElement) if (!/static|relative/.test(css(a).position)) return true; return false; };      // 일부러 띄운 것은 겹쳐도 된다
+  for (let i = 0; i < boxes.length; i++) for (let k = i + 1; k < boxes.length; k++) {
+    const [a, p] = boxes[i], [b, q] = boxes[k], over = depth(meet(p, q));
+    if (over > 3 && !a.contains(b) && !b.contains(a) && !lifted(a, b) && !lifted(b, a)) note('겹침', `${name(a)}, ${name(b)} ${Math.round(over)}px 겹침`, a, b);
+  }
+  return [...found];
 }
 
 // =================================================================== 크롬(웹)
@@ -399,6 +478,8 @@ async function openWeb() {
   const chrome = process.env.APPSHOT_CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'].find(existsSync);
   if (!chrome) say(3, '크롬 계열 브라우저가 없어 웹 화면을 찍지 못해요.');
+  if (process.env.SANDBOX_RUNTIME && !process.env.PLOP_CAGE)   // Claude Code 샌드박스 안: 기다려도 열리지 않는다
+    say(3, '샌드박스 안이라 브라우저를 열 수 없어요. 이 명령 하나만 따로 실행하면 밖에서 돌아요(반복문·파이프·&&·; 로 잇지 않기). 여러 폭은 반복하지 말고 `보기` 를 --w 없이 한 번 부르면 모두 재 드려요.');
   const toUrl = u => {
     if (/^https?:\/\//.test(u)) return u;
     const [f, ...hash] = home(u).split('#');
@@ -419,17 +500,19 @@ async function openWeb() {
   const ch = spawn(chrome, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4),
     ...(process.env.PLOP_CAGE ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+  let gone = false; ch.once('exit', () => { gone = true; });
   process.prependListener('exit', () => { try { ch.kill('SIGKILL'); } catch {} });
   setTimeout(() => say(3, '웹 화면 찍기가 너무 오래 걸려 멈췄어요.'), 150000 + num('wait', 1500) + num('secs', 6, 1, 20) * 1000).unref();
   const portFile = join(prof, 'DevToolsActivePort');   // shot-1211
   let t;
-  for (let i = 0; i < 80 && !t; i++) {
+  for (let i = 0; i < 80 && !t && !gone; i++) {
     await sleep(250);
     try { t = (await (await fetch('http://127.0.0.1:' + readFileSync(portFile, 'utf8').split('\n')[0] + '/json/list')).json()).find(x => x.type === 'page'); } catch {}
   }
   if (!t) say(3, '브라우저를 열지 못했어요.');
   const s = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(); let id = 0, loaded = () => {}, frameFn = null;
   await new Promise((ok, no) => { s.onopen = ok; s.onerror = no; });
+  s.onclose = () => say(3, '브라우저가 도중에 꺼졌어요. 샌드박스 안이면 이 명령 하나만 따로 실행하세요.');
   const cdp = (method, params = {}) => new Promise(ok => { wait.set(++id, ok); s.send(JSON.stringify({ id, method, params })); });
   let fixture;
   s.onmessage = e => {
@@ -450,7 +533,8 @@ async function openWeb() {
   await cdp('Page.enable');
   await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable');   // shot-1211(552)
   if (opt.perf) await cdp('Performance.enable');   // cli-1217 보기 --perf: 열기 전부터 세야 레이아웃·스크립트 시간이 잡힌다
-  await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: w < 600 });
+  const size = width => cdp('Emulation.setDeviceMetricsOverride', { width, height: h, deviceScaleFactor: dpr, mobile: width < 600 });
+  await size(w);
   if (opt.theme) await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: opt.theme === 'dark' ? 'dark' : 'light' }] });   // newapp-1217
   const js = async code => {
     const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
@@ -479,7 +563,7 @@ async function openWeb() {
   };
   const KEYS = { Enter: ['\r', 13], Tab: ['\t', 9], Escape: ['', 27], Backspace: ['', 8], ArrowDown: ['', 40], ArrowUp: ['', 38], ArrowLeft: ['', 37], ArrowRight: ['', 39] };
   return {
-    w, h, dpr, cdp, js, nav,
+    w, h, dpr, cdp, js, nav, size,
     settle: async () => { await sleep(num('wait', 1500)); if (opt.js) { await js(opt.js); await sleep(num('wait', 1500)); } },
     png: async () => { const p = await cdp('Page.captureScreenshot', { format: 'png' }); if (!p.result || !p.result.data) say(3, '화면을 찍지 못했어요.'); return Buffer.from(p.result.data, 'base64'); },
     onFrame: fn => { frameFn = fn; },
@@ -493,6 +577,6 @@ async function openWeb() {
       return pt;
     },
     key: async k => { const [text, code] = KEYS[k] || [k.length === 1 ? k : '', 0]; await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, text, windowsVirtualKeyCode: code }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: code }); },
-    close: () => { try { s.close(); } catch {} try { ch.kill('SIGKILL'); } catch {} },
+    close: () => { s.onclose = null; try { s.close(); } catch {} try { ch.kill('SIGKILL'); } catch {} },
   };
 }

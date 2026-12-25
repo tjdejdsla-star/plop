@@ -2,7 +2,11 @@
 //! 자료 폴더의 prompts/ 에 같은 이름이 있으면 그것을 먼저 쓴다(사람마다 다른 말투를 둘 자리).
 use crate::prelude::*;
 use crate::web;
+use regex::Regex;
 use std::path::PathBuf;
+use std::sync::LazyLock;
+
+static PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^<!-- (\w+) -->\n").unwrap());
 
 /// 지시문 하나: `prompts::read("talk.md")`. 없으면 빈 글.
 pub fn read(name: &str) -> String {
@@ -12,6 +16,15 @@ pub fn read(name: &str) -> String {
         text = text.replace(k, &v);
     }
     text
+}
+
+/// `<!-- 이름 -->` 줄로 나눠 적은 지시문의 덩이 하나. 없으면 빈 글.
+pub fn part(name: &str, part: &str) -> String {
+    let text = read(name);
+    let marks: Vec<_> = PART.captures_iter(&text).filter_map(|c| Some((c.get(0)?.range(), c.get(1)?.as_str()))).collect();
+    let at = marks.iter().position(|m| m.1 == part);
+    let end = |i: usize| marks.get(i + 1).map_or(text.len(), |m| m.0.start);
+    at.map_or(String::new(), |i| text[marks[i].0.end..end(i)].trim().to_string())
 }
 
 const GUIDE: &str = "plop-쓰는-법.md";
@@ -60,6 +73,14 @@ fn text_or(v: &Value, other: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prompt_in_parts_gives_one_part() {
+        assert!(super::part("finish.md", "make").starts_with("[완주] 이 일은"));
+        assert!(super::part("finish.md", "enough").ends_with("{rows}"));
+        assert!(super::part("models.md", "more").lines().count() <= 4);
+        assert_eq!(super::part("finish.md", "없는 덩이"), "");
+    }
+
     #[test]
     fn places_are_filled() {
         let t = super::read("talk.md");

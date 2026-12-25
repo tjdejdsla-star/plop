@@ -8,6 +8,7 @@ use crate::route::{self, words::ga, Pick, Want};
 use crate::store::Row;
 use crate::util::*;
 
+#[derive(Clone)]
 pub struct Choice {
     pub pick: Pick,
     pub engine: E,

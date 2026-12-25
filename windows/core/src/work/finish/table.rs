@@ -207,7 +207,7 @@ impl Table {
     }
 
     /// 가장 좋았던 판과 그 판의 증거로 돌아간다.
-    pub(super) fn to_best(&mut self) {
+    pub(super) fn return_to_best(&mut self) {
         let best = self.best.get_or_insert(Snap { ver: self.ver, crits: self.crits.clone() }).clone();
         self.return_to(&best);
     }

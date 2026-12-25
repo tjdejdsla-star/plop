@@ -5,6 +5,8 @@ use crate::util::*;
 use serde_json::{json, Map, Value};
 
 const KEY: &str = "limit_rest";
+/// 곧 시작할 일
+pub const SOON: &str = "차례를 기다려요";
 
 /// 이 일을 그때까지 쉬게 한다.
 pub fn put(s: &Store, jid: i64, until: f64) {

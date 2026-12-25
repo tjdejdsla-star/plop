@@ -12,9 +12,10 @@ use crate::{engines, models};
 use serde_json::{json, Value};
 
 pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
+const CHANGED: &str = "[바뀐 요청]\n";
 const AMEND_FOLLOW: &str = "뒤에 들어온 요청이 이 일을 바꿨다. 이미 한 것은 살리되, 아래에 맞게 결과를 고쳐서 끝까지 해 줘. 끝맺는 형식(요약: / 파일:)은 그대로 지키고, 요약에 무엇이 바뀌었는지 한마디 적는다.\n\n[바뀐 요청]\n";
 pub const AGAIN: &str = "멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
-const REDO: &str = "바뀐 모델과 노력으로 앞서 나온 결과를 다시 확인하고 더 완성도 있게 마무리해 줘.";
+pub const REDO: &str = "바뀐 모델과 노력으로 앞서 나온 결과를 다시 확인하고 더 완성도 있게 마무리해 줘.";
 
 /// 일이 도는 동안 받은 말. 다시 켜도 남게 kv 에 둔다.
 fn later_key(jid: i64) -> String {
@@ -29,6 +30,19 @@ fn waiting_words(app: &A, jid: i64) -> Vec<String> {
 pub fn only_goes_on(j: &Row) -> bool {
     let said = j.s("followup").trim_start();
     [AGAIN, run::AFTER_LIMIT, RECOVER_AGAIN].iter().any(|r| said.starts_with(r))
+}
+
+/// 다른 AI 의 지적이나 합치다 막힌 것처럼 plop 이 스스로 이어 시킨 말인가.
+pub fn is_auto(said: &str) -> bool {
+    missions::is_fix(said) || said.starts_with("[각자 자리]")
+}
+
+/// 이번 차례에 사용자가 보탠 말. plop 이 스스로 적은 말뿐이면 None.
+pub fn new_words(j: &Row) -> Option<String> {
+    let said = j.s("followup").trim();
+    let more = [AGAIN, run::AFTER_LIMIT, RECOVER_AGAIN].iter().find_map(|r| said.strip_prefix(r)).unwrap_or(said).trim();
+    let own = more.is_empty() || more.starts_with(REDO) || is_auto(more);
+    (!own).then(|| more.split_once(CHANGED).map_or(more, |x| x.1).trim().to_string())
 }
 
 /// 이어 시킨 말로 일의 이름이 바뀔 수 있나.
@@ -172,13 +186,12 @@ pub fn amend(app: &A, jid: i64, text: &str, once: &Once<'_>) -> Result<(), Strin
 
 /// 시작 전이거나 멈춰 둔 일에 바뀐 말을 넣는다. 사용자가 멈춰 둔 일이면 그 말대로 바로 이어 한다. 돌려주는 것은 알릴 말.
 pub fn put_words(app: &A, j: &Row, text: &str) -> &'static str {
-    const MARK: &str = "[바뀐 요청]\n";
     let fresh = j.s("status") == "planning" || !j.b("session_id");
     if fresh {
         add_words(app, j, text);
     } else {
         // 하던 대화가 있는 일은 처음 지시를 다시 읽지 않는다. 앞서 바뀐 말이 있으면 함께 전한다
-        let was = j.os("followup").filter(|f| *f != AGAIN).map(|f| f.split_once(MARK).map_or(f, |x| x.1));
+        let was = j.os("followup").filter(|f| *f != AGAIN).map(|f| f.split_once(CHANGED).map_or(f, |x| x.1));
         let words = was.map(|w| format!("{w}\n\n{text}")).unwrap_or_else(|| text.into());
         app.store.update_job_quiet(j.i("id"), json!({"followup": format!("{AMEND_FOLLOW}{words}")}));
     }

@@ -1,8 +1,9 @@
 //! AI 를 한 번 부른다: 단계를 켜고, 글을 짜고, 도는 동안 오는 것을 저장소에 적고, 끝을 돌려준다(server/worker.py 의 _run_one 가운데).
 use super::choose::Choice;
-use super::desk::desk;
+use super::desk::{desk, Live};
+use super::finish::Circle;
 use super::prompt::{self, Setup};
-use super::{early, folders, handoff, quick, steps, trial};
+use super::{early, folders, handoff, quick, shots, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
 use crate::hands::{self, Hand};
@@ -10,7 +11,7 @@ use crate::permissions::caged;
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
-use crate::{conf, extend, ship, site, usage};
+use crate::{conf, extend, route, ship, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -19,6 +20,8 @@ use std::time::Duration;
 
 /// 넘길 AI 가 있는 AI 는 도구도 안 쓰며 이만큼(초) 조용하면 끊고 넘긴다
 const MUTE_SEC: f64 = 300.0;
+/// 완주는 보통 일보다 이만큼 오래 기다려 준다
+const FULL_TIMES: u32 = 4;
 const FINISH_ASK: &str = "방금 멈췄다. 맡은 일이 아직 남았으면 끝까지 하고, 다 했으면 지시문에 적힌 끝맺는 형식(요약: / 파일:)으로 답을 마쳐라. 하지 못한 것이 있으면 무엇을 왜 못 했는지 요약에 적는다.";
 static SUMMARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*요약\s*[:：]").unwrap());
 
@@ -42,6 +45,8 @@ pub struct Took {
     /// 소식이 없어 끊었으면 기다린 분
     pub silent: Option<i64>,
     pub limit: Duration,
+    /// 같은 명령을 되풀이해서 끊었으면 그 명령
+    pub circle: Option<String>,
     /// 요약 끝에 붙일 말(직접 돌려 본 검토의 판정)
     pub stamp: &'static str,
     /// 도는 동안 마지막에 한 말
@@ -49,6 +54,11 @@ pub struct Took {
 }
 
 impl Took {
+    /// 도는 동안 마지막에 한 말.
+    pub fn last(&self) -> &str {
+        self.said.trim()
+    }
+
     /// 남겨 둘 글: 끝 글, 없으면 도는 동안 마지막에 한 말. "한도에 닿았다" 는 안내는 한 일이 아니므로 뺀다.
     pub fn words(&self) -> &str {
         let said = [self.out.text.as_str(), &self.said];
@@ -56,10 +66,20 @@ impl Took {
     }
 }
 
-/// more 는 이 AI 가 안 될 때 넘길 AI 가 있나.
-pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -> Took {
+/// 부를 준비가 된 차례.
+pub struct Ready<'a> {
+    pub call: Call<'a>,
+    pub prompt: String,
+    /// 이을 대화. 새로 시작하면 None
+    pub session: Option<String>,
+    /// 확인만 남은 일의 나와 있던 결과
+    kept: Option<String>,
+}
+
+/// 단계를 켜고 글을 짠다. more 는 이 AI 가 안 될 때 넘길 AI 가 있나, full 은 완주인가.
+pub fn ready<'a>(app: &'a A, j: &'a Row, c: &'a Choice, before: Option<&Before>, more: bool, full: bool) -> Ready<'a> {
     let resume = resumes(j, c, before);
-    let kept = early::kept(j).filter(|_| resume);
+    let kept = early::kept(j).filter(|_| resume && !full);
     let fresh = resume && kept.is_none() && j.s("kind") != "review" && handoff::should_split(app, j);
     let resume = resume && !fresh;
     let plan = steps::open(app, j, resume, &c.pick);
@@ -77,23 +97,40 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         None if j.s("kind") == "review" => conf::work_dir(),
         None => site::enter(app, j, folders::home_of(app, j)),
     };
-    let was = before.map(|b| b.label.as_str());
-    let setup = Setup { resume, fresh, active, before: was, engine: &c.pick.engine, label: &c.pick.label, model: &c.pick.model, trial: seat.as_deref() };
+    let setup = Setup {
+        resume,
+        fresh,
+        active,
+        before: before.map(|b| b.label.as_str()),
+        engine: &c.pick.engine,
+        label: &c.pick.label,
+        model: &c.pick.model,
+        notes: route::notes(&c.engine, &c.pick.model),
+        trial: seat.as_deref(),
+        full,
+    };
     let mut texts = prompt::build(app, j, &setup);
     let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
     texts.prompt += &told;
     let hand = seat.is_none().then(|| hands::of(app, j, c.engine.kind())).flatten();
     texts.system += &hands::note(app, j, hand);
-    let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit: time_limit(j), began };
+    let limit = time_limit(j) * if full { FULL_TIMES } else { 1 };
+    let call = Call { app, j, c, system: texts.system, cwd, only: seat.map(|at| vec![at]), gear, hand, more, limit, began, full };
+    Ready { call, prompt: texts.prompt, session: j.os("session_id").filter(|_| resume).map(String::from), kept }
+}
+
+/// 한 번 부르고, 끝맺는 말과 마지막 확인까지 받는다.
+pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -> Took {
+    let Ready { call, prompt, session, kept } = ready(app, j, c, before, more, false);
     if let Some(text) = kept {
         app.store.note_quiet(j.i("id"), "나와 있던 결과는 그대로 두고, 마지막 확인부터 이어서 해요.");
-        let mut took = call.kept(text, j.of("started").unwrap_or(began));
+        let mut took = call.kept(text, j.of("started").unwrap_or(call.began));
         trial::pass(&call, &mut took);
         return took;
     }
     early::clear(&app.store, j.i("id"));
-    let session = j.os("session_id").filter(|_| resume).map(String::from);
-    let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
+    let resume = session.is_some();
+    let mut took = call.go(prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
     if resume && !took.acted && took.out.fail == Some(Fail::Other) {
         // 하던 대화가 이 PC 에 남아 있지 않다(오래되면 AI 앱이 지운다)
@@ -104,6 +141,9 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         }
     }
     call.ask_to_finish(&mut took);
+    if took.out.ok() {
+        shots::fill(&call, &mut took.out.text);
+    }
     trial::pass(&call, &mut took);
     took
 }
@@ -138,25 +178,33 @@ pub struct Call<'a> {
     only: Option<Vec<PathBuf>>,
     gear: extend::Gear,
     hand: Option<Hand>,
-    more: bool,
+    pub more: bool,
     limit: Duration,
-    began: f64,
+    pub began: f64,
+    /// 완주. 이으려던 대화가 없으면 새로 시작하지 않고 알리고, 제자리를 돌면 끊는다
+    full: bool,
 }
 
 impl Call<'_> {
     pub fn go(&self, prompt: String, session: Option<String>, kind: &str) -> Took {
+        self.go_as(prompt, session, kind, (&self.c.pick.model, self.c.pick.sent()))
+    }
+
+    /// 모델과 노력을 정해서 부른다.
+    pub fn go_as(&self, prompt: String, session: Option<String>, kind: &str, (model, effort): (&str, &str)) -> Took {
         let (app, j, c) = (self.app, self.j, self.c);
         let jid = j.i("id");
         let review = j.s("kind") == "review";
         let quick = j.s("kind") == "quick";
-        let stop = desk(app).begin(jid, &c.pick.engine, self.patience());
+        let live = desk(app).begin(jid, &c.pick.engine, self.patience());
         let req = Req {
             system: self.system.clone(),
-            model: c.pick.model.clone(),
-            effort: c.pick.effort.clone(),
+            model: model.into(),
+            effort: effort.into(),
             cwd: self.cwd.clone(),
             // 이 일이 AI 를 부른 적이 없는데 이을 대화가 있으면 밖에서 가져온 것이다. 그 대화에는 아무것도 더하지 않는다
             fork: session.is_some() && app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [jid]) == 0,
+            strict: self.full && session.is_some(),
             resume: session,
             tools: if review && self.only.is_none() { Tools::Read } else { Tools::All },
             only: self.only.clone(),
@@ -170,27 +218,27 @@ impl Call<'_> {
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
-        let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
+        let mut ear = Ear { app, j, c, live: &live, acted: false, gemini: 0, said: String::new(), circle: self.full.then(Circle::default), hit: None };
         output::begin(app, jid, &c.pick.label);
         let inside = self.only.as_ref().map(|_| caged::enter(app, jid));
-        let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
+        let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &live.stop);
         drop(inside);
         output::end(app, jid, &out);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
-        let silent = desk(app).at(jid, |s| s.silent).flatten();
-        if silent.is_some() {
+        let silent = live.silent();
+        if silent.is_some() || ear.hit.is_some() {
             out.fail = Some(Fail::Down);
         }
         let out = out.check(c.engine.as_ref());
         let silent = silent.filter(|_| !out.is_cut());
         self.record(kind, started, &out, ear.gemini);
-        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, stamp: "", said: ear.said }
+        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, circle: ear.hit, stamp: "", said: ear.said }
     }
 
-    /// 앞서 끝난 차례의 글을 그대로 들고 온다.
-    fn kept(&self, text: String, began: f64) -> Took {
+    /// 앞서 나온 글을 이 차례의 끝으로 들고 온다.
+    pub fn kept(&self, text: String, began: f64) -> Took {
         let out = Outcome { text, ..Outcome::default() };
-        Took { out, began, resumed: true, acted: true, mute: false, silent: None, limit: self.limit, stamp: "", said: String::new() }
+        Took { out, began, resumed: true, acted: true, mute: false, silent: None, limit: self.limit, circle: None, stamp: "", said: String::new() }
     }
 
     /// 검토에는 열쇠를 주지 않는다. 읽기만 하는 검토에는 아무것도 주지 않는다.
@@ -248,6 +296,11 @@ struct Ear<'a> {
     app: &'a A,
     j: &'a Row,
     c: &'a Choice,
+    live: &'a Live,
+    /// 완주할 때만 본다
+    circle: Option<Circle>,
+    /// 되풀이하던 명령
+    hit: Option<String>,
     acted: bool,
     gemini: i64,
     /// 가벼운 부탁의 답이 늘어나는 글
@@ -257,9 +310,12 @@ struct Ear<'a> {
 impl Ear<'_> {
     fn hear(&mut self, ev: Event) {
         let (s, jid) = (&self.app.store, self.j.i("id"));
-        let d = desk(self.app);
-        d.at(jid, |seat| seat.heard = now());
+        self.live.heard();
         output::hear(self.app, jid, &ev);
+        if let Some(what) = self.circle.as_mut().and_then(|c| c.see(&ev)) {
+            self.hit = Some(what);
+            self.live.stop.now();
+        }
         self.acted |= matches!(ev, Event::Delta(_) | Event::Text(_) | Event::Tool { .. } | Event::ToolEnd { .. });
         match ev {
             Event::Session(id) => s.update_job_quiet(jid, json!({"session_id": id})),
@@ -276,11 +332,11 @@ impl Ear<'_> {
             Event::Tool { id, name, input } => {
                 self.gemini += name.to_lowercase().contains("gemini") as i64;
                 s.tool_start(ToolStart { job: Some(jid), engine: &self.c.pick.engine, model: &self.c.pick.model, tool: &name, call_id: &id }, &input);
-                d.at(jid, |seat| seat.tools.insert(id));
+                self.live.tool(id);
             }
             Event::ToolEnd { id, ok, text } => {
                 s.tool_end(Some(jid), &id, ok, &text);
-                d.at(jid, |seat| seat.tools.remove(&id));
+                self.live.tool_end(&id);
             }
             Event::Limit(v) => usage::heard(self.app, &self.c.pick.engine, &v),
             Event::Model(m) => self.model(&m),

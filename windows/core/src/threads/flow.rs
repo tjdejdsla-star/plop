@@ -8,6 +8,7 @@ use crate::store::{Row, Store};
 use crate::turn;
 use crate::util::*;
 use crate::work::early::CHECK;
+use crate::work::finish;
 use crate::work::hold::Hold;
 use serde_json::{json, Value};
 
@@ -165,6 +166,7 @@ fn waits(page: &Page, j: &Row) -> String {
 /// 일의 지금 과정. 미션으로 나눈 일이면 하는 중인 미션의 것.
 fn job_now(page: &Page, j: &Row) -> String {
     match super::finish::early(j) {
+        Some(_) if finish::now_line(j).is_some() => return finish::now_line(j).unwrap_or("").into(),
         Some((CHECK, _)) => return "다 했어요. 마지막으로 확인하고 있어요.".into(),
         Some(_) => return "다 했어요. 확인하다 찾은 것을 고치고 있어요.".into(),
         None => {}

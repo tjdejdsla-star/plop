@@ -114,6 +114,8 @@ pub struct Req {
     pub cwd: PathBuf,
     /// 이어 할 대화 번호
     pub resume: Option<String>,
+    /// 이으려던 대화가 없으면 새로 시작하지 않고 알린다
+    pub strict: bool,
     /// 그 대화는 두고 갈래를 내어 잇는다(밖에서 하던 대화)
     pub fork: bool,
     pub tools: Tools,
@@ -153,6 +155,7 @@ impl Req {
             effort: String::new(),
             cwd: crate::conf::work_dir(),
             resume: None,
+            strict: false,
             fork: false,
             tools: Tools::None,
             only: None,

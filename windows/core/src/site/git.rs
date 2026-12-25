@@ -28,17 +28,24 @@ const NO_HOOKS: &str = "core.hooksPath=/dev/null";
 pub struct Git<'a> {
     dir: &'a Path,
     hooks: bool,
+    index: Option<&'a Path>,
 }
 
 /// 그 폴더에서 git 을 부른다. 훅은 돌리지 않는다.
 pub fn git(dir: &Path) -> Git<'_> {
-    Git { dir, hooks: false }
+    Git { dir, hooks: false, index: None }
 }
 
-impl Git<'_> {
+impl<'a> Git<'a> {
     /// 훅까지 돌린다. 올리기는 큰 파일(LFS)을 훅이 올려서 필요하다.
     pub fn with_hooks(mut self) -> Self {
         self.hooks = true;
+        self
+    }
+
+    /// 그 저장소의 담은 것(index) 대신 이 파일에 담는다.
+    pub fn with_index(mut self, file: &'a Path) -> Self {
+        self.index = Some(file);
         self
     }
 
@@ -57,6 +64,9 @@ impl Git<'_> {
         // plop 이 git 훅 안에서 켜졌으면 엉뚱한 저장소를 가리킨다
         for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"] {
             c.env_remove(k);
+        }
+        if let Some(file) = self.index {
+            c.env("GIT_INDEX_FILE", file);
         }
         proc::output(&mut c, None, limit).unwrap_or_else(|e| Output { code: -1, out: String::new(), err: e.to_string() })
     }

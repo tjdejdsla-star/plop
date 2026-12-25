@@ -90,6 +90,7 @@ pub fn fixed(how: &str, label: &str, extra: &str) -> String {
         "chosen_rest" => format!("직접 고르신 {} 지금 쓸 수 없어서 {to} 대신 맡겼어요.", ga(extra)),
         "handoff" => format!("{extra} {} 이어받았어요.", ga(label)),
         "short" => format!("{extra} 남은 한도로는 끝까지 하기 어려워서 {to} 맡겼어요."),
+        "finish" => format!("완주는 센 모델만 맡아서 {to} 맡겼어요."),
         "review" => format!("만든 AI 와 다른 AI 가 보도록 {to} 검토를 맡겼어요."),
         _ => format!("직접 고르셔서 {to} 맡겼어요."),
     }

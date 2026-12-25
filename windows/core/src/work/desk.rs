@@ -28,21 +28,82 @@ pub enum Halt {
 /// 도는 일 하나의 자리.
 #[derive(Clone, Default)]
 pub struct Seat {
-    pub stop: Stop,
     pub halt: Option<Halt>,
     pub engine: String,
     pub quick: bool,
     pub thread: Option<i64>,
     /// 코드를 고치는 프로젝트 폴더. 같은 폴더는 한 번에 하나만 고친다
     pub code: Option<PathBuf>,
-    /// 마지막 소식이 온 때
-    pub heard: f64,
-    /// 지금 도는 도구의 호출 번호
-    pub tools: HashSet<String>,
+    /// 지금 부르고 있는 AI. 결과를 여럿이 함께 확인할 때는 둘 이상이다
+    pub lives: Vec<Arc<Live>>,
+}
+
+/// AI 를 한 번 부르는 동안: 멈추는 손잡이와 마지막 소식.
+pub struct Live {
+    pub stop: Stop,
     /// 소식 없이 기다려 주는 시간(초). 도구가 도는 동안과 아닌 동안
-    pub patience: (f64, f64),
-    /// 소식이 없어 끊었으면 기다린 분
-    pub silent: Option<i64>,
+    patience: (f64, f64),
+    news: Mutex<News>,
+}
+
+struct News {
+    heard: f64,
+    /// 지금 도는 도구의 호출 번호
+    tools: HashSet<String>,
+    silent: Option<i64>,
+}
+
+impl Live {
+    /// 소식이 왔다.
+    pub fn heard(&self) {
+        self.news.lock().heard = now();
+    }
+
+    pub fn tool(&self, id: String) {
+        self.news.lock().tools.insert(id);
+    }
+
+    pub fn tool_end(&self, id: &str) {
+        self.news.lock().tools.remove(id);
+    }
+
+    /// 소식이 없어 끊었으면 기다린 분.
+    pub fn silent(&self) -> Option<i64> {
+        self.news.lock().silent
+    }
+
+    /// 기다려 줄 만큼 기다렸는데 소식이 없으면 기다린 분.
+    pub fn lost(&self) -> Option<i64> {
+        let n = self.news.lock();
+        let wait = if n.tools.is_empty() { self.patience.1 } else { self.patience.0 };
+        (n.silent.is_none() && wait > 0.0 && now() - n.heard >= wait).then(|| ((wait / 60.0) as i64).max(1))
+    }
+
+    /// 소식이 끊긴 것을 끊는다.
+    pub fn cut(&self, min: i64) {
+        self.news.lock().silent = Some(min);
+        self.stop.now();
+    }
+}
+
+/// 부르는 동안 쥐고 있는 것. 놓으면 자리에서 빠진다.
+pub struct Held {
+    desk: Arc<Desk>,
+    jid: i64,
+    live: Arc<Live>,
+}
+
+impl std::ops::Deref for Held {
+    type Target = Live;
+    fn deref(&self) -> &Live {
+        &self.live
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.desk.at(self.jid, |s| s.lives.retain(|l| !Arc::ptr_eq(l, &self.live)));
+    }
 }
 
 #[derive(Default)]
@@ -62,7 +123,7 @@ pub fn desk(app: &A) -> Arc<Desk> {
 
 /// 그 프로그램을 띄운 일. 모르면 None.
 pub fn owner(app: &A, pid: u32) -> Option<i64> {
-    desk(app).seats().into_iter().find(|(_, s)| s.stop.holds(pid)).map(|(jid, _)| jid)
+    desk(app).seats().into_iter().find(|(_, s)| s.lives.iter().any(|l| l.stop.holds(pid))).map(|(jid, _)| jid)
 }
 
 impl Desk {
@@ -98,38 +159,36 @@ impl Desk {
     }
 
     /// AI 를 새로 부를 때마다 새 손잡이를 준다. 그사이 멈추라고 했으면 이미 눌린 손잡이다.
-    pub fn begin(&self, jid: i64, engine: &str, patience: (f64, f64)) -> Stop {
-        let stop = Stop::default();
+    pub fn begin(self: &Arc<Self>, jid: i64, engine: &str, patience: (f64, f64)) -> Held {
+        let news = News { heard: now(), tools: HashSet::new(), silent: None };
+        let live = Arc::new(Live { stop: Stop::default(), patience, news: Mutex::new(news) });
         let halted = self.at(jid, |s| {
-            s.stop = stop.clone();
             s.engine = engine.into();
-            s.patience = patience;
-            s.heard = now();
-            s.tools.clear();
-            s.silent = None;
+            s.lives.push(live.clone());
             s.halt.is_some()
         });
         if halted != Some(false) {
-            stop.now();
+            live.stop.now();
         }
-        stop
+        Held { desk: self.clone(), jid, live }
     }
 
     /// 도는 일을 멈춘다. 그만두기는 다른 까닭보다 앞서고, 멈추는 사이에 바뀐 말이 오면 그 말대로 잇는다. 돌고 있지 않으면 false.
     pub fn halt(&self, jid: i64, why: Halt) -> bool {
-        let stop = self.at(jid, |s| {
+        self.at(jid, |s| {
             if s.halt.is_none() || why == Halt::Cancel || (why, s.halt) == (Halt::Amend, Some(Halt::Hold)) {
                 s.halt = Some(why);
             }
-            s.stop.clone()
         });
-        match stop {
-            Some(s) => {
-                s.now(); // 자물쇠 밖에서: 프로그램이 끝나는 데 시간이 걸릴 수 있다
-                true
-            }
-            None => false,
-        }
+        self.cut(jid)
+    }
+
+    /// 부르고 있는 AI 만 끊는다. 일은 그 자리에서 다음 걸음을 정한다. 돌고 있지 않으면 false.
+    pub fn cut(&self, jid: i64) -> bool {
+        let lives = self.at(jid, |s| s.lives.clone());
+        // 자물쇠 밖에서: 프로그램이 끝나는 데 시간이 걸릴 수 있다
+        lives.iter().flatten().for_each(|l| l.stop.now());
+        lives.is_some()
     }
 
     pub fn halted(&self, jid: i64) -> Option<Halt> {

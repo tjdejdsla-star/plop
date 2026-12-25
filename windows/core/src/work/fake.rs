@@ -2,7 +2,7 @@
 use super::choose::Choice;
 use crate::app::A;
 use crate::engines::{self, Auth, Engine, Event, Fail, Outcome, Req, Stop};
-use crate::route::{Pick, Want};
+use crate::route::{Pick, Want, FINISH};
 use crate::util::*;
 use parking_lot::Mutex;
 use serde_json::json;
@@ -59,18 +59,19 @@ impl Engine for Fake {
         self.name
     }
     fn kind(&self) -> &str {
-        if self.name == "claude" {
-            "claude_code"
-        } else {
-            "codex"
+        match self.name {
+            "claude" => "claude_code",
+            "gemini" => "agy",
+            _ => "codex",
         }
     }
     fn label(&self) -> String {
-        if self.name == "claude" {
-            "Claude".into()
-        } else {
-            "Codex".into()
+        match self.name {
+            "claude" => "Claude",
+            "gemini" => "Gemini",
+            _ => "Codex",
         }
+        .into()
     }
     fn auth(&self) -> Auth {
         Auth::Subscription
@@ -115,7 +116,10 @@ pub fn choose(app: &A, want: &Want) -> Option<Result<Choice, String>> {
             let tired = engines::resting_models(app, f.name);
             let asked = want.engine.as_deref().and_then(|e| e.split_once(':')).filter(|(e, _)| *e == f.name).map(|(_, m)| m.to_string());
             let model = asked.into_iter().chain(f.models.iter().cloned()).find(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str()))).unwrap_or_default();
-            Ok(Choice { pick: Pick { engine: f.name.into(), label: f.label(), model, by: "card".into(), ..Default::default() }, engine: f.clone() })
+            let (effort, real) = if want.effort.as_deref() == Some(FINISH) { (FINISH, "high") } else { ("", "") };
+            let pick =
+                Pick { engine: f.name.into(), label: f.label(), model, effort: effort.into(), real: real.into(), by: "card".into(), ..Default::default() };
+            Ok(Choice { pick, engine: f.clone() })
         }
         None => Err("쓸 수 있는 AI 가 없어요.".into()),
     })

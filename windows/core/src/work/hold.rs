@@ -3,7 +3,7 @@
 //! 사용자가 멈춘 것은 이어서 하기를 눌러야 움직이고, 한도·인터넷·로그인·저장 공간 때문에 선 것은 풀리면 저절로 잇는다.
 use super::desk::{desk, Halt};
 use super::routes::find;
-use super::{followup, rest};
+use super::{finish, followup, rest};
 use crate::app::App;
 use crate::engines::{self, when_ko};
 use crate::prelude::*;
@@ -312,6 +312,7 @@ pub fn resume(app: &A, j: &Row) {
         return;
     }
     rest::forget(s, jid);
+    finish::pressed(app, jid);
     s.update_job_quiet(jid, json!({"hold": null, "pos": s.top_pos(j)}));
     s.note(jid, "이어서 해요.");
     desk(app).ring();

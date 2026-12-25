@@ -192,8 +192,12 @@ impl<'a> Lay<'a> {
         } else if int(&it["round"]) > 1 && bare(now) == bare(st(&it["t"])) {
             it["now"] = json!(GOING_ON);
         }
-        if let Some(line) = self.desk.held(j) {
+        let (fin, line) = self.desk.held(j);
+        if let Some(line) = line {
             it["lines"] = json!([line]);
+        }
+        if let Some(acts) = fin.map(|f| f["acts"].clone()).filter(truthy) {
+            it["acts"] = acts;
         }
         if !truthy(&it["now"]) {
             it.as_object_mut().map(|x| x.shift_remove("now"));

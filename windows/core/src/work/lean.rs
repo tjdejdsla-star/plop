@@ -10,16 +10,24 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 static PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!-- part:(\w+) when=(.*?) about=(.*?) -->\n(.*?)<!-- /part -->\n?").unwrap());
+/// 답의 꼴. 완주는 다 끝난 뒤에 따로 물으므로 일하는 동안에는 뺀다
+static ANSWER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!-- answer -->\n(.*?)<!-- /answer -->\n").unwrap());
 static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<!-- /?part[^>]*-->\n?").unwrap());
 
-/// 이 일의 지시문.
-pub fn split(text: &str, j: &Row) -> String {
+/// 답의 꼴([답 쓰기]와 [끝맺는 줄])만.
+pub fn answer(text: &str) -> String {
+    ANSWER.captures_iter(text).map(|c| c[1].to_string()).collect::<String>().trim().into()
+}
+
+/// 이 일의 지시문. plain 이면 답의 꼴을 뺀다.
+pub fn split(text: &str, j: &Row, plain: bool) -> String {
+    let text = ANSWER.replace_all(text, if plain { "" } else { "$1" });
     let cfg = conf::get()["lean_prompt"].clone();
     if truthy(&cfg["off"]) {
-        return MARK.replace_all(text, "").into_owned();
+        return MARK.replace_all(&text, "").into_owned();
     }
     let about = head(&["title", "raw", "body", "cat", "need", "followup", "uses"].map(|k| j.s(k)).join(" "), 6000);
-    fit(text, &about, &cfg["always"], &conf::data().join("run").join("work-parts"))
+    fit(&text, &about, &cfg["always"], &conf::data().join("run").join("work-parts"))
 }
 
 fn fit(text: &str, about: &str, always: &Value, dir: &Path) -> String {
@@ -57,6 +65,16 @@ fn keep(path: &Path, body: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shape_of_the_answer_is_left_out_while_the_work_goes_on() {
+        let text = crate::prompts::read("work.md");
+        let form = answer(&text);
+        assert!(form.starts_with("<!-- resultlog") && form.contains("[끝맺는 줄]") && !form.contains("[고르기] "), "{form}");
+        let (whole, plain) = (split(&text, &Row::default(), false), split(&text, &Row::default(), true));
+        assert!(whole.contains("[답 쓰기]") && !whole.contains("answer -->"));
+        assert!(!plain.contains("[답 쓰기]") && !plain.contains("answer -->") && plain.contains("[고르기] "));
+    }
 
     #[test]
     fn only_parts_that_fit_are_kept() {
