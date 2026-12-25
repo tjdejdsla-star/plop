@@ -452,7 +452,6 @@ fn a_script_is_read_from_files_pipes_and_variables() {
             "osascript -lJavaScript j.js",
             "osascript u16.applescript",
             "osascript b.scpt",
-            "osascript none.scpt",
             "osacompile -o x.app k.applescript",
             "osascript -e'tell application \"System Events\" to keystroke return'",
             "osascript <<'E'\ntell application \"System Events\" to keystroke return\nE",

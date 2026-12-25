@@ -196,12 +196,22 @@ fn aim(p: &Prog) -> Aim<'_> {
 
 /// osascript 가 돌릴 파일의 속을 볼 수 없는가: 묶어 둔 것, 아직 없는 것, 어느 것인지 모르는 것. 이 명령이 적어 넣는 것은 글이 명령에 있다.
 pub fn hidden(g: &Ground, res: &Scan, cwd: &Spot) -> bool {
+    osa(g, res, cwd, |spots| !spots.is_some_and(|s| s.iter().all(|s| body_of(Path::new(&s.show)).is_some())))
+}
+
+/// 그 가운데 자리에 있는데도 글이 아니라 읽을 수 없는 것(미리 지어 둔 .scpt)이 있는가.
+pub fn sealed(g: &Ground, res: &Scan, cwd: &Spot) -> bool {
+    let shut = |s: &Spot| Path::new(&s.show).is_file() && body_of(Path::new(&s.show)).is_none();
+    osa(g, res, cwd, |spots| spots.is_some_and(|s| s.iter().any(shut)))
+}
+
+fn osa(g: &Ground, res: &Scan, cwd: &Spot, odd: impl Fn(Option<Vec<Spot>>) -> bool) -> bool {
     let mut walk = Walk::new(g, res, cwd);
     res.progs.iter().any(|p| {
         walk.go(p);
         let Aim::File(f, _) = aim(p) else { return false };
         let written = || res.fed && res.writes.iter().any(|w| w.path == f);
-        p.name == "osascript" && !written() && !walk.spots(f, p.deep).is_some_and(|s| s.iter().all(|s| body_of(Path::new(&s.show)).is_some()))
+        p.name == "osascript" && !written() && odd(walk.spots(f, p.deep))
     })
 }
 

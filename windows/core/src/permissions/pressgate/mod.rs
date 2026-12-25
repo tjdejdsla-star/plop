@@ -9,7 +9,7 @@
 //!
 //! 무엇을 누르는지는 AI 가 적은 말이 아니라 그 표와 스크립트에 적힌 이름으로 본다. 이름을 확실히 알 때만 지나가고,
 //! 좌표, Enter, 읽을 수 없는 스크립트는 이름으로 찾아 누르라고 돌려준다. 사용자가 화면 보기로 직접 누르는 것은 이 길을 지나지 않는다.
-//! 미리 지어 둔 프로그램이 속에서 누르는 것과, 앱이 이름을 엉뚱하게 붙인 단추는 가려내지 못한다.
+//! 미리 지어 둔 프로그램이 속에서 누르는 것과, 앱이 이름을 엉뚱하게 붙인 단추는 가려내지 못한다. 돌릴 파일이 아직 없어 못 읽은 것은 outbox 가 묻는다.
 mod code;
 mod name;
 mod pc;
@@ -242,7 +242,7 @@ impl Reader<'_> {
     /// 명령이 돌리는 스크립트들의 속.
     fn files(&mut self, line: &Line, text: &str, deep: u8) {
         let (g, res, cwd) = (self.g, line.res, line.cwd);
-        if runs::hidden(g, res, cwd) || code::mentions(text) && runs::unread(g, res, cwd, text) {
+        if runs::sealed(g, res, cwd) || code::mentions(text) && runs::unread(g, res, cwd, text) {
             self.unknown();
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
