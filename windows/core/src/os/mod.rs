@@ -5,6 +5,8 @@
 pub mod clipboard;
 pub mod command;
 pub mod media;
+#[cfg_attr(target_os = "macos", path = "mac_nearby.rs")]
+pub mod nearby;
 pub mod proc;
 pub mod pty;
 #[cfg(not(target_os = "macos"))]
@@ -299,6 +301,9 @@ pub fn cp949(raw: &[u8]) -> Option<String> {
 
 /// 문서, 바탕 화면, 다운로드 폴더의 진짜 자리(OneDrive 로 옮겨 둔 것까지).
 pub fn known_folders() -> [Option<PathBuf>; 3] {
+    if cfg!(test) {
+        return ["Documents", "Desktop", "Downloads"].map(|n| Some(crate::conf::home().join(n)));
+    }
     imp::known_folders()
 }
 

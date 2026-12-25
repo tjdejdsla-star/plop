@@ -6,6 +6,7 @@ use crate::util::token;
 use parking_lot::{Condvar, Mutex};
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 /// 지금 자료 폴더를 쓰는 묶음.
 struct Turn {
@@ -55,6 +56,7 @@ impl Held {
             for d in t.gone.iter().chain([&late()]) {
                 let _ = std::fs::remove_dir_all(d);
             }
+            let _ = std::fs::remove_dir(home()); // 비었을 때만 지워진다
             EMPTY.notify_all();
         }
     }
@@ -72,6 +74,16 @@ impl Drop for Held {
 /// 시험 하나보다 오래 사는 것(나눠 쓰는 plop, 끝난 시험이 남긴 스레드)이 적는 자리. 묶음이 끝날 때마다 지운다.
 pub fn late() -> PathBuf {
     std::env::temp_dir().join(format!("plop-late-{}", std::process::id()))
+}
+
+/// 시험이 아는 사용자 폴더. 비어 있고, 프로그램 하나가 나눠 쓴다.
+pub fn home() -> PathBuf {
+    static AT: LazyLock<PathBuf> = LazyLock::new(|| {
+        let top = std::env::temp_dir();
+        crate::result::files::real(&top).unwrap_or(top).join(format!("plop-home-{}", std::process::id()))
+    });
+    std::fs::create_dir_all(&*AT).unwrap();
+    AT.clone()
 }
 
 fn make(name: &str) -> PathBuf {

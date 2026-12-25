@@ -116,7 +116,8 @@ impl Ground {
             docs: at(docs, "Documents"),
             desktop: at(desktop, "Desktop"),
             downloads: at(downloads, "Downloads"),
-            drives: os::drives(),
+            // 시험은 꽂아 둔 디스크를 둘러보지 않는다
+            drives: if cfg!(test) { vec![] } else { os::drives() },
             work: or(conf::work_dir()),
             shop: or(conf::workshop_dir()),
             home,
