@@ -6,7 +6,7 @@
 //!   moving  다른 AI 에게 적어 둔 지시와 이 PC 의 되풀이를 기억과 예약으로 옮기기
 //!   timers  작업 스케줄러, launchd, crontab 읽기
 mod carry;
-mod chats;
+pub mod chats;
 mod moving;
 mod record;
 #[cfg(test)]

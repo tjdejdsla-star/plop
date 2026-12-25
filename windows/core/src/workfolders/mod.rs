@@ -13,12 +13,13 @@ mod words;
 
 pub use known::{kept, renamed};
 pub use note::note;
+pub use place::Ground;
 
 use crate::os;
 use crate::prelude::*;
 use auto::{Look, Pick, Place};
 use parking_lot::Mutex;
-use place::{Folder, Ground};
+use place::Folder;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 

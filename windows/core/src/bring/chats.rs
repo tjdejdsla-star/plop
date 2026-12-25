@@ -6,7 +6,7 @@
 use super::record::Record;
 use crate::prelude::*;
 use crate::store::scrub;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -91,6 +91,18 @@ fn files() -> Vec<(f64, &'static str, PathBuf)> {
     let mut all: Vec<_> = all.filter_map(|(ai, p)| Some((at(&p)?, ai, p))).collect();
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
     all
+}
+
+/// since 뒤의 대화를 하던 폴더와 그 수. Claude Code 는 폴더마다 한곳에 모아 두므로 그 가운데 하나만 읽는다.
+pub fn folders(since: f64) -> Vec<(String, usize)> {
+    let end = Instant::now() + PATIENCE;
+    let mut groups: HashMap<PathBuf, (&str, PathBuf, usize)> = HashMap::new();
+    for (_, ai, p) in files().into_iter().take_while(|f| f.0 >= since) {
+        let key = if ai == "claude" { p.parent().unwrap_or(&p).to_path_buf() } else { p.clone() };
+        groups.entry(key).or_insert((ai, p, 0)).2 += 1;
+    }
+    let read = |(ai, p, n): (&str, PathBuf, usize)| (Record::front(ai, &p).folder, n);
+    groups.into_values().take_while(|_| Instant::now() < end).map(read).filter(|(f, _)| !f.is_empty()).collect()
 }
 
 /// plop 이 일하고 답하며 만든 대화의 번호들.
