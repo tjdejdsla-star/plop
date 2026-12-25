@@ -11,7 +11,12 @@ macro_rules! acts {
 
 rx! {
     // 화면을 만지는 것의 이름
-    ANY = r"(?i)agent-desktop|osascript|osacompile|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|appscript|cliclick|pyautogui|pynput|CGEvent|CGPost|AXUIElement|AXPress|vncdo|\bhs\s+-c\b|computer[-_]use|\b(?:8790|5900)\b|macview/|@s\w+:e\d|mouse-click|/\.agent[-*?\[{]|\brefmap\.json|\b[dtr]?c:\d+,\d+\b|\bkp:(?:return|enter|space)\b";
+    ANY = concat!(
+        r"(?i)agent-desktop|osascript|osacompile|NSAppleScript|OSAScript|OSAKit|ScriptingBridge|appscript|cliclick|pyautogui|pynput|CGEvent|CGPost|AXUIElement|",
+        r"AXPress|vncdo|computer[-_]use|macview/|@s[a-z0-9]+:e[0-9]|mouse-click|/\.agent[-*?\[{]|refmap\.json|",
+        // \b 를 쓰면 한글이 든 긴 글에서 몇 배 느리다
+        r"(?:^|[^a-z0-9_])(?:hs[ \t\n]+-c|[dtr]?c:[0-9]+,[0-9]|kp:(?:return|enter|space)|(?:8790|5900)(?:[^a-z0-9_]|$))"
+    );
     CODE = concat!(
         r#"import\s+pyautogui\s+as\b|from\s+pyautogui\s+import\b|\bhs\s+-c\b|["'](?:[\w./-]*/)?cliclick["']\s*,|pyautogui\s*\.\s*(?!position|size|screenshot|locate)\w+|\bpynput\b|"#,
         r"CGEventPost|CGPost(?:Mouse|Keyboard)|CGEventCreate(?:Mouse|Keyboard)|CGEvent\s*\(\s*(?:mouse|keyboard)|AXUIElementPerformAction|kAXPressAction|AXUIElementPostKeyboard|\bvncdo(?:tool)?\b"

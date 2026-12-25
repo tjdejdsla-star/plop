@@ -30,10 +30,13 @@ use super::shell::progs::{self, git_args, git_twisted, plain};
 use super::shell::{scan_with, Prog, Scan, Shell, LIST};
 use super::Call;
 use crate::prelude::*;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// 스크립트 속의 스크립트를 이만큼까지 따라간다
 const DEEP: u8 = 3;
+/// 한 명령에서 속을 볼 스크립트 수
+const MANY: usize = 60;
 const HOW: &str = pc!("PC 화면: 무엇을 누르는지 알 수 없음");
 const MINE: &str = pc!("PC 화면: 사용자가 직접 누를 것");
 const UNSURE: &str = "무엇을 누르는지 plop 이 이름으로 알 수 없어요";
@@ -73,7 +76,7 @@ pub fn outside(app: &A, g: &Ground, call: &Call<'_>, cwd: &str) -> bool {
 
 /// 이 도구 부르기에 걸리는 누르기가 있나. 여럿이면 모르는 것이 하나라도 있을 때는 모르는 것, 아니면 모두 적는다.
 pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
-    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![] }.all(tool, input);
+    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new() }.all(tool, input);
     let no = |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand });
     if hits.contains(&Hit::Own) {
         return no(chrome::OWN, BY_SELF, String::new());
@@ -104,6 +107,8 @@ struct Reader<'a> {
     at: Spot,
     deep: u8,
     hits: Vec<Hit>,
+    /// 속을 본 스크립트와 그때의 deep. 서로 부르는 스크립트를 되풀이해서 읽지 않는다.
+    seen: BTreeMap<(PathBuf, Vec<String>), u8>,
 }
 
 /// 명령 한 줄과 그것을 읽은 것.
@@ -256,8 +261,16 @@ impl Reader<'_> {
         }
     }
 
+    /// 아직 보지 않았거나, 더 깊은 데서만 본 스크립트인가.
+    fn fresh(&mut self, path: &Path, args: &[String]) -> bool {
+        self.seen.len() < MANY && self.seen.insert((path.to_path_buf(), args.to_vec()), self.deep).is_none_or(|d| d > self.deep)
+    }
+
     /// 돌아갈 파일 하나의 속.
     fn look(&mut self, path: &Path, cwd: &Spot, apple: bool) {
+        if !self.fresh(path, &[]) {
+            return;
+        }
         let Some(body) = runs::body_of(path) else { return };
         match runs::shell_of(path, &body) {
             Some(sh) => self.shell(sh, &body, cwd, &[], self.deep + 1),
@@ -321,6 +334,9 @@ impl Reader<'_> {
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
         for s in runs::opened(g, res, cwd, text) {
+            if !s.laid && !self.fresh(&s.path, &s.args) {
+                continue;
+            }
             match runs::shell_of(&s.path, &s.body) {
                 Some(sh) => self.shell(sh, &s.body, s.here.as_ref().unwrap_or(cwd), &s.args, deep + 1),
                 // 다른 글자 모음으로 적은 스크립트는 읽을 수 없다
