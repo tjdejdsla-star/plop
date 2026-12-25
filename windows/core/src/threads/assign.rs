@@ -2,7 +2,8 @@
 use super::page::ACTIVE;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{rules, talk, work, workfolders};
+use crate::work::{self, Chosen};
+use crate::{rules, talk, workfolders};
 use std::collections::HashSet;
 
 /// 한 번에 맡길 수 있는 스레드 수
@@ -24,8 +25,8 @@ struct Target {
     /// 이 스레드에만 하는 말
     extra: String,
     raw: String,
-    engine: Option<String>,
-    effort: Option<String>,
+    /// 이 스레드에 고른 AI·모델·노력. 없으면 이 요청에 고른 것
+    chosen: Chosen,
 }
 
 fn text(v: &Value, max: usize) -> Result<String, Bad> {
@@ -64,10 +65,9 @@ fn targets(app: &A, d: &Value) -> Result<(String, Vec<Target>), Bad> {
         if raw.is_empty() {
             return bad(400, "선택한 스레드에 맡길 내용을 입력해 주세요.");
         }
-        // 스레드마다 고른 AI, 없으면 이 요청에 고른 것
         let own = truthy(&it["engine"]) || truthy(&it["effort"]);
-        let (engine, effort) = work::picked(app, if own { it } else { d })?;
-        out.push(Target { id, title, extra, raw, engine, effort });
+        let chosen = Chosen::read(app, if own { it } else { d }).map_err(|why| Bad::new(400, format!("{why} 다시 골라 주세요.")))?;
+        out.push(Target { id, title, extra, raw, chosen });
     }
     Ok((common, out))
 }
@@ -133,16 +133,13 @@ fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, once: &Once) -> Valu
         plan: rules::default_plan("claude"),
         status: "queued".into(),
         body: Some(format!("{}{}", t.raw, once.refs)),
-        want: t.engine.clone(),
+        want: t.chosen.want(),
         after: after.clone(),
         ..Default::default()
     });
-    s.x("UPDATE jobs SET topic=? WHERE id=?", (name, id));
+    s.x("UPDATE jobs SET topic=?,effort=? WHERE id=?", (name, t.chosen.effort(), id));
     if let Some(level) = once.level {
         s.set(&format!("reqperm:job:{id}"), level);
-    }
-    if let Some(effort) = &t.effort {
-        s.update_job_quiet(id, json!({"effort": effort}));
     }
     super::attach(s, "job", id, thread);
     s.note_quiet(id, &format!("프로젝트 대화에서 맡김 · 요청 #{entry}"));
@@ -264,6 +261,7 @@ pub fn routes(r: &mut Router) {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+    use crate::testing::Plop;
 
     fn msg<T>(r: Result<T, Bad>) -> String {
         r.err().map(|b| b.msg).unwrap_or_default()
@@ -271,14 +269,19 @@ mod tests {
 
     #[test]
     fn what_was_chosen_must_make_sense() {
-        let app = crate::testing::Plop::new();
-        let targets = |d: &Value| targets(&app.app, d);
-        assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": []}))), "한 번에 1~12개 스레드를 선택해 주세요.");
-        assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": [{"id": 1}, {"id": 1}]}))), "스레드 선택이 겹치거나 번호가 올바르지 않아요.");
-        assert_eq!(msg(targets(&json!({"text": "해 줘", "targets": [{"title": ""}]}))), "새 스레드의 이름을 입력해 주세요.");
-        assert_eq!(msg(targets(&json!({"targets": [{"id": 1}]}))), "선택한 스레드에 맡길 내용을 입력해 주세요.");
-        let (_, got) = targets(&json!({"text": "함께", "targets": [{"title": "표지", "instruction": "파랗게"}]})).unwrap();
+        let p = Plop::new();
+        assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": []}))), "한 번에 1~12개 스레드를 선택해 주세요.");
+        assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": [{"id": 1}, {"id": 1}]}))), "스레드 선택이 겹치거나 번호가 올바르지 않아요.");
+        assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": [{"title": ""}]}))), "새 스레드의 이름을 입력해 주세요.");
+        assert_eq!(msg(targets(&p.app, &json!({"targets": [{"id": 1}]}))), "선택한 스레드에 맡길 내용을 입력해 주세요.");
+        let (_, got) = targets(&p.app, &json!({"text": "함께", "targets": [{"title": "표지", "instruction": "파랗게"}]})).unwrap();
         assert_eq!(got[0].raw, "함께\n\n파랗게");
+        // 스레드마다 고른 것이 요청 전체에 고른 것보다 앞선다
+        let list = json!([{"title": "표지"}, {"title": "목차", "engine": "gemini", "effort": "low"}, {"title": "본문", "effort": "max"}]);
+        let (_, got) = targets(&p.app, &json!({"text": "함께", "engine": "claude", "model": "opus", "effort": "high", "targets": list})).unwrap();
+        let picked: Vec<_> = got.iter().map(|t| (t.chosen.want(), t.chosen.effort.as_str())).collect();
+        assert_eq!(picked, [(Some("claude:opus".into()), "high"), (Some("gemini".into()), "low"), (None, "max")]);
+        assert_eq!(msg(targets(&p.app, &json!({"text": "함께", "engine": "nope", "targets": [{"title": "표지"}]}))), "없는 AI예요. 다시 골라 주세요.");
     }
 
     #[test]
@@ -291,8 +294,7 @@ mod tests {
             title: String::new(),
             extra: "파랗게 칠해 줘".into(),
             raw: "파랗게 칠해 줘".into(),
-            engine: None,
-            effort: Some("high".into()),
+            chosen: Chosen { effort: "high".into(), ..Default::default() },
         };
         assert!(check_scope(&s, "여행", std::slice::from_ref(&t)).is_ok());
         let e = s.add_entry("표지", "room", None);

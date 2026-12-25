@@ -1,0 +1,56 @@
+name: Windows release
+
+# Puts out the installer that the Windows workflow already built and pressed, without building it again.
+# Push a tag such as windows-v1.19.0. The words come from .github/release-notes/windows-1.19.0.md.
+on:
+  push:
+    tags: ['windows-v*']
+
+permissions: {}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The last commit that changed anything the Windows workflow watches. Its run must be green.
+      - name: Find the checked installer
+        run: |
+          built=$(git log -1 --format=%H -- .github/workflows/windows.yml windows server/web server/prompts server/locales server/cards.json ':(exclude,glob)windows/*.md')
+          run=$(gh api "repos/$GH_REPO/actions/workflows/windows.yml/runs?head_sha=$built&status=success" --jq '.workflow_runs[0].id // empty')
+          [ -n "$run" ] || { echo "::error::No green Windows run for $built"; exit 1; }
+          echo "Built and checked in $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run ($built)"
+          gh run download "$run" --name plop-windows --dir "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+          echo "SETUP=plop-${TAG#windows-v}-setup.exe" >> "$GITHUB_ENV"
+      - name: List the licenses of what is inside
+        run: node .github/scripts/windows-licenses.mjs "$RUNNER_TEMP/out/licenses.txt"
+      # "Latest" stays with the Mac release: installed Macs ask for the latest release to update themselves.
+      - name: Release
+        run: |
+          cd "$RUNNER_TEMP/out"
+          [ -f "$SETUP" ] || { echo "::error::The installer is not $SETUP"; exit 1; }
+          sha256sum "$SETUP" | tee SHA256SUMS.txt
+          gh release create "$TAG" "$SETUP" SHA256SUMS.txt licenses.txt --verify-tag --latest=false \
+            --title "plop ${TAG#windows-v} for Windows" --notes-file "$GITHUB_WORKSPACE/.github/release-notes/windows-${TAG#windows-v}.md"
+      # The way anyone gets it: no sign-in.
+      - name: Download it as a stranger
+        run: |
+          mkdir "$RUNNER_TEMP/got" && cd "$RUNNER_TEMP/got"
+          for f in "$SETUP" SHA256SUMS.txt; do
+            env -u GH_TOKEN curl --fail --silent --show-error --location --retry 5 --retry-all-errors --remote-name "$GITHUB_SERVER_URL/$GH_REPO/releases/download/$TAG/$f"
+          done
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/out/SHA256SUMS.txt"
+          sha256sum --check SHA256SUMS.txt

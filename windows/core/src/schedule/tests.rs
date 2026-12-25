@@ -378,3 +378,15 @@ fn a_job_the_talk_hands_over_later_belongs_to_that_run() {
     reply(json!({"then": {"jobs": [{"id": job}]}}));
     assert_eq!((again(&p, &b).jobs(), sent()), (vec![job], 1), "대답도 했으면 대답을 보낸다");
 }
+
+#[test]
+fn a_booking_keeps_what_was_picked() {
+    let p = plop();
+    let book = |d: Value| p.call("POST", "/capture", d).unwrap();
+    book(json!({"mode": "task", "text": "매일 오전 8시에 날씨 정리해 줘", "engine": "claude", "model": "opus", "effort": "high"}));
+    book(json!({"mode": "task", "text": "매일 오전 9시에 뉴스 정리해 줘", "effort": "low"}));
+    let kept: Vec<String> = p.store().q("SELECT want FROM sched ORDER BY id", []).iter().map(|r| r.s("want").to_string()).collect();
+    assert_eq!(kept, ["claude:opus@high", "@low"]);
+    let items = p.call("GET", "/schedule", Value::Null).unwrap();
+    assert!(items.to_string().contains("\"claude:opus\"") && !items.to_string().contains('@'), "화면에는 AI 만: {items}");
+}

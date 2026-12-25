@@ -46,7 +46,7 @@ function waveGrad(){for(let j=1;j<G-1;j++)for(let i=1;i<G-1;i++){const k=j*G+i,h
 class Sat{constructor(a,x=M.x,y=M.y,o={}){Object.assign(this,{x,y,z:0,vx:M.vx*.5,vy:M.vy*.5,vz:0,a:o.a0??0,at:a,r:0,tx:x,ty:y,tz:0,k:150,c:19,q:[0,0,0],v:[0,0,0],own:true,ret:false,hit:0,ga:9,jolt:1,go1:1},o);this.r=V.R*Math.sqrt(this.a)}
   go(x,y,z=0,k,c){this.tx=x;this.ty=y;this.tz=z;if(k){this.k=k;this.c=c??2*.82*Math.sqrt(k)}return this}
   at0(x,y,z=0){this.x=this.tx=x;this.y=this.ty=y;this.z=this.tz=z;return this}
-  home(f=1){this.ret=true;this.go1=f;return this}
+  home(f=1){this.ret=true;this.go1=f;this.pin=false;return this}
   kick(a,g=Math.PI/2){axis3(this.v,a,cos(g),sin(g),0);return this}}
 const axis3=(o,a,x,y,z)=>{const s=1.5*a;o[0]+=s*(x*x-y*y)/2;o[1]+=s*x*y;o[2]+=a*(z*z-(x*x+y*y)/2)};
 const add=(a,x,y,o)=>{if(sats.length>=17)return new Sat(a,x,y,o);const s=new Sat(a,x,y,o);sats.push(s);return s};
@@ -101,7 +101,7 @@ function step(){
   for(const s of sats.slice()){
     if(s.cap){sip(s);continue}
     s.a+=(s.at-s.a)*Math.min(1,DT*s.ga);if(s.dry&&s.a<4e-4){drop(s);continue}
-    if(s.ret){const X=s.x-M.x,Y=s.y-M.y,l=Math.hypot(X,Y)||1,c=X/l,n=Y/l,g=l-reachTo(s,c,n);if(catching(s,g,c,n)){sip(s);continue}homing(s,g,c,n)}
+    if(s.ret){const X=s.x-M.x,Y=s.y-M.y,l=Math.hypot(X,Y)||1,c=X/l,n=Y/l,g=l-reachTo(s,c,n);if(catching(s,g,c,n)){sip(s);continue}s.reel?reel(s,g,c,n):homing(s,g,c,n)}
     else{const mx=s.k*(s.tx-s.x)-s.c*s.vx,my=s.k*(s.ty-s.y)-s.c*s.vy,mz=s.k*(s.tz-s.z)-s.c*s.vz;s.vx+=mx*DT;s.vy+=my*DT;s.vz+=mz*DT;s.x+=s.vx*DT;s.y+=s.vy*DT;s.z+=s.vz*DT}
     s.r=V.R*Math.sqrt(Math.max(0,s.a))*(s.near?1-s.z/440:1);   // near: 앞으로 올수록 크게
     const v=Math.hypot(s.vx,s.vy),t=[0,0,0];if(v>4)axis3(t,Math.min(.30,v/1700),s.vx/v,s.vy/v,0);
@@ -110,7 +110,7 @@ function step(){
     for(let i=0;i<3;i++){s.v[i]+=(o*o*(t[i]-s.q[i])-2*.2*o*s.v[i])*DT;s.q[i]+=s.v[i]*DT}lim(s.q,0,3,.24,.33);
     if(s.ret){const dx=M.x-s.x,dy=M.y-s.y,d=Math.hypot(dx,dy,M.z-s.z);
       if(!s.hit&&M.r>10&&d<M.r*.98){s.hit=1;jolt(s.vx||dx,s.vy||dy,cl(Math.sqrt(s.a)*2.1,.12,1)*s.jolt)}
-      if(d+s.r*.9<M.r*.9||d<3){if(!s.own)M.vr+=30*s.a;if(s.own){M.r=Math.max(M.r,Math.min(V.R*I.rs,Math.hypot(M.r,s.r)));M.vr=Math.max(M.vr,0);CR=Math.max(CR,Math.min(1,M.r/V.R))}drop(s)}}
+      if((d+s.r*.9<M.r*.9||d<3)&&!(s.reel&&s.a>.0015)){if(!s.own)M.vr+=30*s.a;if(s.own){M.r=Math.max(M.r,Math.min(V.R*I.rs,Math.hypot(M.r,s.r)));M.vr=Math.max(M.vr,0);CR=Math.max(CR,Math.min(1,M.r/V.R))}drop(s)}}
   }
   gx+=(I.gx-gx)*DT*14;gy+=(I.gy-gy)*DT*14;
   necks();waveStep();
@@ -126,8 +126,13 @@ function pacing(s,g){let k=0;for(const o of sats)if(o!==s&&o.ret&&(o.cap||Math.h
   return Math.min(470,R0()*(2.9+3.1*Math.max(0,g-zone(s))/R0()))*s.go1*(s.hy?1.35:1)/(1+.34*Math.min(k,3))}
 function homing(s,g,c,n){s.rt=(s.rt||0)+DT;const vx=s.vx-M.vx,vy=s.vy-M.vy,v=-(vx*c+vy*n),want=pacing(s,g),e=(want-v)*(v<want?9*ss(s.rt/.30):13)*DT,f=1-Math.min(1,(3+5*ss(1-g/(R0()*1.6)))*DT);
   const lx=(vx+v*c)*f,ly=(vy+v*n)*f;s.vx=M.vx-c*(v+e)+lx;s.vy=M.vy-n*(v+e)+ly;s.x+=s.vx*DT;s.y+=s.vy*DT;s.vz+=(90*(M.z-s.z)-17*s.vz)*DT;s.z+=s.vz*DT}
+/* 바닥에 남은 방울이 당겨져 온다. 붙어 있던 자리에서 먼저 몸 쪽으로 기울고, 떨어지면 미끄러지며 빨라져 몸이 지금 있는 쪽으로 곧장 온다.
+   바닥에 있던 물이라 몸이 달린다고 함께 달리지 않는다. 거의 다 와서야 몸의 빠르기에 맞춘다. reel 은 저마다 조금씩 다른 빠르기. 이미 몸 밑에 깔린 것은 그 자리에서 몸에 천천히 섞인다 */
+function reel(s,g,c,n){s.rt=(s.rt||0)+DT;if(g<-s.r*.8){s.at=0;s.ga=22}const R=R0(),m=1-ss(g/(R*1.1)),w=Math.min(R*12.5,R*6.8+2.7*Math.max(0,g-zone(s)))*s.reel,f=Math.min(1,16*ss((s.rt-.02)/.17)*DT);
+  s.tg=.85*ss(s.rt/.05)*(1-ss((s.rt-.07)/.12));s.tx0=c;s.ty0=n;
+  s.vx+=(-c*w+M.vx*m-s.vx)*f;s.vy+=(-n*w+M.vy*m-s.vy)*f;s.x+=s.vx*DT;s.y+=s.vy*DT;s.z+=(M.z-s.z)*DT*6;s.vz=0}
 function catching(s,g,c,n){if(s.att||s.kk==null||s.nk===1||s.r<2.5||M.hide||M.r<s.r*1.15||g>zone(s)||g<-s.r*.8)return false;
-  const vx=s.vx-M.vx,vy=s.vy-M.vy,l=Math.hypot(s.x-M.x,s.y-M.y),v=Math.max(0,-(vx*c+vy*n)),b=R0()*s.go1*(s.hy?1.35:1),gL=Math.min(g*.62,.04*s.r+.8);
+  const vx=s.vx-M.vx,vy=s.vy-M.vy,l=Math.hypot(s.x+M.vx*DT-M.x,s.y+M.vy*DT-M.y),v=Math.max(0,-(vx*c+vy*n)),b=R0()*s.go1*(s.hy?1.35:1),gL=Math.min(g*.62,.04*s.r+.8);
   s.cap={t:0,D:l,v,b:cl(v,b*2.4,b*3.0),w:cl((-vx*n+vy*c)/l,-6,6),th:Math.atan2(n,c),k:0,r0:s.r,a0:s.a,g0:g,k0:s.kk,gL,gB:Math.min(g,gL+.26*s.r+1.5)};return true}   // gL: 이어지는 틈, gB: 겉면이 마중 나가기 시작하는 틈
 function sip(s){const p=s.cap,r0=p.r0,ar=cl(Math.sqrt(p.a0)*2.4),dt=DT*pace;p.t+=dt;p.th+=p.w*dt;p.w*=1-7*dt;
   const c=cos(p.th),n=sin(p.th),R=reachTo(s,c,n),near=ss((p.g0-(p.D-R))/Math.max(1,p.g0-p.gL));
@@ -157,25 +162,24 @@ const ext=(b,x,y,z=0)=>{const q=b.q,B=b===M;let d=q[0]*(x*x-y*y)+q[1]*2*x*y+q[2]
 function necks(){for(const s of sats){if(s.cap)continue;let g=1e9,n=null;for(const b of[M,...sats])if(b!==s&&b.r>2&&!(s.kin&&s.kin===b.kin)){const X=b.x-s.x,Y=b.y-s.y,Z=b.z-s.z,l=Math.hypot(X,Y,Z)||1,x=X/l,y=Y/l,z=Z/l,d=l-ext(b,-x,-y,-z)-ext(s,x,y,z);if(d<g){g=d;n=b}}
   const base=cl(s.r*.55,1.2,15);if(s.kk==null){s.kk=base;s.att=g<0;s.tt=0}
   if(!n){s.kk=base;continue}
-  const m=Math.min(s.r,n.r),gm=.62*m+4,tm=.17+.0045*m;const ga=Math.atan2(n.y-s.y,n.x-s.x),cx=cos(ga),cy=sin(ga),ar=Math.sqrt(cl(s.a/(n===M?1:n.a||1)));
+  const m=Math.min(s.r,n.r),gm=(.62*m+4)*(s.pin?1.1:1),tm=.17+.0045*m;const ga=Math.atan2(n.y-s.y,n.x-s.x),cx=cos(ga),cy=sin(ga),ar=Math.sqrt(cl(s.a/(n===M?1:n.a||1)));
   // 목이 이어진 동안 서로 당긴다. 가늘어질수록 힘이 풀리고, 그러다 툭 끊긴다
   if(s.own&&s.nk!==1){let f=0;
     if(s.att&&g>0)f=1-cl(g/gm);else if(!s.att&&s.ret&&g>0&&g<R0()*.42)f=.75*(1-g/(R0()*.42))**2;
-    if(f>0){const F=(s.ret?760:1150)*f*(s.calm??1);s.vx+=cx*F*DT;s.vy+=cy*F*DT;s.tg=f;s.tx0=cx;s.ty0=cy;if(n===M){TG.x-=cx*f*cl(ar*2.4);TG.y-=cy*f*cl(ar*2.4);M.vx-=cx*F*s.a*DT;M.vy-=cy*F*s.a*DT}else{n.vx-=cx*F*ar*.5*DT;n.vy-=cy*F*ar*.5*DT}}}
+    if(f>0){const F=(s.ret?760:s.pin?300:1150)*f*(s.calm??1);s.vx+=cx*F*DT;s.vy+=cy*F*DT;s.tg=f;s.tx0=cx;s.ty0=cy;if(n===M){TG.x-=cx*f*cl(ar*2.4);TG.y-=cy*f*cl(ar*2.4);M.vx-=cx*F*s.a*DT;M.vy-=cy*F*s.a*DT}else{n.vx-=cx*F*ar*.5*DT;n.vy-=cy*F*ar*.5*DT}}}
   if(s.nk===1){s.att=false;s.kk+=(.7-s.kk)*Math.min(1,DT*60);continue}   // 살갗끼리 맞닿은 채 아직 섞이지 않음
   if(g<0){if(!s.att&&s.own&&s.ld==null&&!s.ret)s.kick(1.2*(s.calm??1),ga);s.att=true;s.tt=0}
-  else if(s.att){s.tt+=DT*ss(g/(.35*gm));if(g>gm||s.tt>tm){s.att=false;if(s.own){const a=Math.atan2(n.y-s.y,n.x-s.x),f=cl(g/gm);s.kick(-3.4*f*(s.calm??1),a);if(n===M){kick(-3.2*f*ar,a);kick3(1.8*f*ar,a);push(cos(a)*60*f*ar,sin(a)*60*f*ar);drip(-cos(a)*.75,-sin(a)*.75,5*f,.16)}else n.kick(-1.6*f*ar*(s.calm??1),a)}}}
-  const w=!s.att?base*.5:g<0?base:2*g+.62*m*(1-cl(g/gm))*(1-.9*ss(s.tt/tm))+.6;s.kk+=(Math.min(44,w)-s.kk)*Math.min(1,DT*(s.att?(g<0?12:45):26))}}
+  else if(s.att){s.tt+=DT*ss(g/(.35*gm));if(g>gm||s.tt>tm){s.att=false;if(s.own){const a=Math.atan2(n.y-s.y,n.x-s.x),f=cl(g/gm);s.kick(-3.4*f*(s.calm??1),a);if(n===M){kick(-3.2*f*ar,a);kick3(1.8*f*ar,a);push(cos(a)*60*f*ar,sin(a)*60*f*ar);drip(-cos(a)*.75,-sin(a)*.75,5*f,.16);}
+   else n.kick(-1.6*f*ar*(s.calm??1),a)}}}
+  const w=!s.att?base*.5:g<0?base*(s.pin?1.9:1):2*g+.62*m*(1-cl(g/gm))*(1-.9*ss(s.tt/tm))+.6;s.kk+=(Math.min(44,w)-s.kk)*Math.min(1,DT*(s.att?s.pin?170:g<0?12:45:26))}}
 /* 고른 몸짓. 몸짓은 물에 주는 힘과 바라는 모양의 차례일 뿐, 늘어나고 끊기고 출렁이는 것은 engine.js 가 만든다.
    박자의 뼈대는 늘 같다: 모으기(조금 반대로) → 버티며 늘어나기 → 툭 놓기 → 크게 한 번, 작게 한두 번 → 잔떨림.
    */
 let working=false,onSeat=null;                                                                    // 일하는 중인지, 방울이 줄에 앉았을 때 부를 것
 const R=()=>V.R,sgn=()=>Math.random()<.5?-1:1;
-const loop=function*(s,fn){for(let t=0;working||t<s;t+=DT){fn(t);yield}};
 const cr=u=>{u=cl(u);return ss(u*2.2)*.28+(1-Math.pow(1-u,2.4))*.72};                               // 버티며 늘어나기: 처음엔 쑥, 갈수록 더디게
 const hold=(u,a=.25,b=.75)=>ss(u/a)*(1-ss((u-b)/(1-b)));                                       // 들어가서 머물다 돌아온다
 const lean=(a,g)=>{pear(a*.42,g);st(a*1.25,g)};                                                    // 그쪽으로 몸이 쏠린다
-const tilt=(x,y,tau,phi)=>{const y1=y*cos(tau),z=y*sin(tau);return[x*cos(phi)-y1*sin(phi),x*sin(phi)+y1*cos(phi),z]};
 /* 끄덕: 무겁게 숙였다가 툭 일어난다 */
 const nod=function*(d=1,s=1){yield*dur(.44*s,u=>{const b=ss(u)**1.25;st(-.10*b*d);I.y+=17*b*d;I.z-=14*b*d});push(0,-74*d);kick(2.2*d);yield*wait(.36*s)};
 const beat=function*(a=.07,d=.3){kickZ(-.7);yield*dur(d,u=>{const b=bell(Math.pow(u,.75));I.rs+=a*b;I.z-=18*b})};
@@ -187,25 +191,62 @@ const pour=function*(a,d,s,x,y,k=105,c=15){const g=Math.atan2(y-M.y,x-M.x);yield
   hooks.push((function*(){yield*dur(.34,u=>{const e=1-ss(u);st(.72*s*e,g);pear(.026*e,g);I.x-=cos(g)*6*e;I.y-=sin(g)*6*e})})());return q};
 
 /* 보는 각도: 정면, 비스듬히, 위에서, 바퀴처럼, 천천히 돌아가며. 바로 앞에 나온 각도는 다시 나오지 않는다 */
-let lastView=-1;const angle=()=>{const p=[0,1,2,3,4].filter(v=>v!==lastView);return lastView=p[Math.random()*p.length|0]};
 
 const A={};
 /* 1. 일하는 중 */
-A.work=[
-/* 꼬리물기 */ function*(){
-  // 느린 꼬리물기. 일하는 동안 나오는 단 하나의 몸짓이다. 여섯이 느리게 돌고, 앞에서부터 한 번에 한 쌍만 천천히 붙었다 떨어진다.
-  // 크기는 고리처럼 들쭉날쭉하되 꼬리로 갈수록 작아진다. 서로의 틈은 크기에 맞춰 고르게 둔다.
-  const rad=[.345,.27,.315,.215,.255,.165],lag=[0],a0=rnd(0,TAU),dir=sgn(),view=angle();for(let i=1;i<6;i++)lag[i]=lag[i-1]+(rad[i-1]+rad[i])/.88+.23;
-  const b=rad.map(r=>add(r*r,M.x,M.y,{ga:8,near:1,calm:.3}));let E=0,E1=0;
-  const put=(t,eu)=>{let tau=.12,phi=0;
-    if(view===1){tau=.50;phi=-.45}else if(view===2){tau=.68+.03*sin(t*.6);phi=-.14}else if(view===3){tau=.62;phi=1.7}else if(view===4){tau=.52+.10*sin(t*.4);phi=a0+.10*t*dir}
-    I.core=1-ss((eu-.10)/.70);const beat=(t/1.30)%6.4;let prev=0;
-    b.forEach((s,i)=>{const d=Math.abs(beat-i),pull=i<5?.19*(.5+.5*cos(Math.PI*Math.min(1,Math.min(d,6.4-d)/1.05))):0,open=ss((eu-.035*i)/.79),a=a0+dir*(.80*t-lag[i]+prev-pull+.03*sin(1.05*t+i*1.9)),rho=(.90+.03*sin(.8*t+i*1.3))*R()*open,q=tilt(cos(a),sin(a),tau,phi);prev=pull;
-      if(eu>=E1){s.at=(rad[i]*open)**2;E1=eu}   // 모일 때는 크기를 줄이지 않는다
-      s.go(C.x+q[0]*rho*(1-q[2]*rho/440),C.y+q[1]*rho*(1-q[2]*rho/440),q[2]*rho,110,18)})};
-  yield*loop(.6,t=>{E=t;put(t,Math.min(1,t/1.15))});const top=Math.min(1,E/1.15);yield*dur(.95*(.35+.65*top),(u,t)=>put(E+t,top*(1-.999*u)));
-  b.forEach((s,i)=>{s.hit=i>0;s.jolt=.35;s.home(1.15)});yield*gather();yield*wait(.9)},
-];
+/* 고리와 꼬리물기
+   고민하는 동안은 고리: 방울 일곱이 이어졌다 떨어졌다 하며 돈다. 크기·간격·빠르기·흔들림은 이전 아이폰 앱의 고리 값이다.
+   일하는 동안은 꼬리물기: 앞이 크고 뒤로 갈수록 작은 여섯이 앞에서부터 한 쌍씩 붙었다 떨어진다.
+   넘어갈 때는 모였다 다시 펴지 않는다. 돌던 그대로 앞머리가 고리의 끝 방울을 물어 삼키고, 벌어진 자리가 앞뒤가 된다. 거꾸로도 같은 길을 되짚는다. */
+const TAIL=[.345,.27,.315,.215,.255,.165],LAG=[0];for(let i=1;i<6;i++)LAG[i]=LAG[i-1]+(TAIL[i-1]+TAIL[i])/.88+.23;
+const RING=[.33,.25,.3,.21,.31,.23,.27],STEP=TAU*.84/6,GAP=TAU-STEP*6,AHEAD=-.62;   // GAP: 앞머리와 끝 방울 사이의 틈. AHEAD: 넘어가며 앞머리가 나아가는 만큼
+/* 보는 각도. 다섯 갈래를 한 바퀴 다 돌기 전에는 되풀이하지 않고, 고리와 꼬리물기가 한 주머니를 나눠 써서 고민과 그다음 일도 늘 다른 각도다.
+   각도는 고리가 놓인 면의 수직 방향 하나로 둔다. 그래야 도는 도중에 각도가 바뀌어도 방울이 헛돌지 않는다 */
+let bag=[],lastLook=-1;
+const pickLook=()=>{if(!bag.length){bag=[0,1,2,3,4];for(let i=4;i>0;i--){const j=Math.random()*(i+1)|0;[bag[i],bag[j]]=[bag[j],bag[i]]}if(bag[4]===lastLook)[bag[4],bag[0]]=[bag[0],bag[4]]}return lastLook=bag.pop()};
+const seen=[],far=(a,b)=>Math.acos(cl(a[0]*b[0]+a[1]*b[1]+a[2]*b[2],-1,1));   // 바로 앞의 두 각도
+const look=(ring,dir,now=0)=>{const v=pickLook();let best=null,most=-1;
+  // 같은 갈래라도 자리를 여러 번 뽑아, 앞의 두 각도와 가장 다른 것을 고른다
+  for(let k=0;k<10;k++){const o=aim(v,ring,dir),n=o.n(now),d=Math.min(1,...seen.map((q,i)=>far(n,q)/(i?.45:.75)));if(d>most){most=d;best=o}if(d>=1)break}
+  seen.unshift(best.n(now));seen.length=Math.min(2,seen.length);return best};
+const aim=(v,ring,dir)=>{const m=sgn(),up=Math.random()<.72?1:-1,j=rnd(-.32,.32),f=rnd(.92,1.06),p0=rnd(0,TAU),s=rnd(0,9);   // m: 왼쪽·오른쪽, up: 위에서·아래에서, j·f: 할 때마다 조금씩
+  const at=[
+    t=>[.35,p0],
+    t=>[ring?.66:.60,m*(-.40+j)],
+    t=>ring?[1.04+.07*sin(t*1.3),m*(-.16+j*.6+.15*sin(t*.9))]:[.92+.03*sin(t*.6+s),m*(-.14+j)],
+    t=>[ring?1.10:.94,m*(1.79+j*.8)],
+    t=>ring?[.78+.42*sin(t*.8),p0+dir*.5*t]:[.70+.12*sin(t*.4+s),p0+dir*.10*t]][v];
+  const sp=ring?[()=>.85,()=>.85,()=>1.55,()=>1.35,t=>1.15+.5*cos(at(t)[0])][v]:()=>.80;
+  return{v,sp,kr:ring?[1,1,1.12,1.06,1][v]:1,ks:ring?[1,1,.86,.86,.92][v]:1,n:t=>{const[a,p]=at(t),q=a*(v===2||v===3?1:f)*up;return[-sin(p)*sin(q),cos(p)*sin(q),cos(q)]}}};
+const slerp=(a,b,u)=>{const d=cl(a[0]*b[0]+a[1]*b[1]+a[2]*b[2],-1,1),w=Math.acos(d);if(w<1e-3)return b;const p=sin((1-u)*w)/sin(w),q=sin(u*w)/sin(w);return[0,1,2].map(i=>a[i]*p+b[i]*q)};
+/* want() 는 'ring' | 'tail' | 'end' 를 돌려준다. rush: 서둘러 모은다 */
+const turn=function*(want,rush=()=>false){
+  const first=want()==='tail',dir=sgn(),OPEN=first?1.15:.55;
+  let L=look(!first,dir),N=L.n,turned=1,held=0,stay=rnd(11,15),n=N(0),U=Math.abs(n[0])<.9?[1,0,0]:[0,1,0];
+  let psi=rnd(0,TAU),t=0,top=0,E1=0,tm=first?1.9:0,bt=first?0:-1.05,spd=L.sp(0),kr=L.kr,ks=L.ks,tail=first;
+  const b=(first?TAIL:RING).map(r=>add(r*r*.09,M.x,M.y,{ga:first?8:30,near:1,calm:.3}));
+  // 다른 각도로 sec 초에 걸쳐 천천히 돌아간다
+  const swing=sec=>{const A=N,B=(L=look(!tail,dir,t)).n,t0=t;turned=0;held=0;stay=rnd(11,15);N=q=>{const u=(q-t0)/sec;turned=Math.min(1,u);return u<1?slerp(A(q),B(q),ss(u)):B(q)}};
+  const put=eu=>{
+    const w=want();if(w==='tail'&&!tail&&t>.95){tail=true;swing(2.6)}else if(w==='ring'&&tail&&t>1.3){tail=false;swing(2.2)}
+    if(w!=='end'){tm=cl(tm+(tail?DT:-DT),0,1.9);if(tail&&tm>1.75)bt+=DT/1.30;if(!tail&&tm<=0)bt=-1.05;held+=DT;if(held>stay&&turned>=1)swing(5.5)}
+    spd+=(L.sp(t)-spd)*DT/.55;kr+=(L.kr-kr)*DT/.8;ks+=(L.ks-ks)*DT/.8;psi+=dir*spd*DT;
+    n=N(t);const d=U[0]*n[0]+U[1]*n[1]+U[2]*n[2];U=U.map((v,i)=>v-d*n[i]);const l=Math.hypot(...U);U=U.map(v=>v/l);const W=[n[1]*U[2]-n[2]*U[1],n[2]*U[0]-n[0]*U[2],n[0]*U[1]-n[1]*U[0]];
+    const join=ss(tm/1.55),k=ss((tm-.80)/.70),e=ss(eu);
+    if(k>=1&&b[6]){if(b[6].a<.0015){drop(b[6]);b.length=6}}else if(k<1&&!b[6])b.push(add(.0001,b[0].x,b[0].y,{ga:30,near:1,calm:.3,vx:b[0].vx,vy:b[0].vy,z:b[0].z}));
+    // 벌어지기 전에 가운데가 모두 방울로 나뉜다. 한가운데 작은 점이 남았다 제자리에서 사라지지 않게
+    I.core=first?1-ss((eu-.10)/.60):Math.max(0,1-1.05*e)*(1-ss((e-.22)/.38));if(eu>=E1&&top<1)M.r*=1-(first?40*ss((eu-.52)/.14):46*ss((e-.60)/.25))*DT;
+    const beat=bt>0?bt%6.4:bt,grow=eu>=E1;if(grow)E1=eu;let prev=0;
+    b.forEach((s,i)=>{const m=first&&tm>=1.9?1:i===6?join:ss((tm-.07*i)/1.7),g=1-m,q=Math.abs(beat-i),pull=i<5?m*.19*(.5+.5*cos(Math.PI*Math.min(1,Math.min(q,Math.abs(6.4-q))/1.05))):0;
+      const open=first?ss((eu-.035*Math.min(i,5))/.79):e,off=i===6?mix(-GAP,AHEAD,join):mix(i*STEP,AHEAD+LAG[i],m);
+      const a=psi+dir*(-off+prev-pull+m*.03*sin(1.05*t+i*1.9)+g*.14*sin(1.6*t+i*2.1)*e);prev=pull;
+      const rho=(m*(.90+.03*sin(.8*t+i*1.3))+g*kr*(.8+.07*sin(1.1*t+i*1.3)))*R()*open,c=cos(a)*rho,v=sin(a)*rho,z=c*U[2]+v*W[2],f=1-z/440;
+      const r0=(RING[i]*ks*(.3+.7*e))**2,sz=i===6?r0*(1-k):i?mix(r0,(TAIL[i]*(first?open:1))**2,m):mix(r0+k*(RING[6]*ks)**2,(TAIL[0]*(first?open:1))**2,ss((tm-1.1)/.8));
+      if(grow)s.at=sz;s.ga=first?8:mix(8,30,g);   // 모일 때는 크기를 줄이지 않는다
+      s.go(C.x+(c*U[0]+v*W[0])*f,C.y+(c*U[1]+v*W[1])*f,z,mix(110,170,g),mix(18,19,g))})};
+  while(t<.6||want()!=='end'){t+=DT;top=Math.min(1,t/OPEN);put(top);yield}
+  yield*dur((rush()?.55:.95)*(.35+.65*top),u=>{t+=DT;put(top*(1-.999*u))});
+  b.forEach((s,i)=>{s.hit=i>0;s.jolt=.35;if(sats.includes(s))s.home(1.15)});yield*gather();yield*wait(.35)};
 /* 2. 쉬는 중 */
 A.idle=[
 /* 꾸벅 */ function*(){for(const d of[.6,1]){yield*dur(1.75*d,u=>{const b=ss(u)**1.5;I.y+=24*b*d;I.z-=10*b*d;I.rs+=.03*b*d;I.gy+=.22*b*d});push(0,-96*d);kick(1.9*d);if(d===1)plip(0,-.45,5,.18);yield*wait(d<1?.55:.2)}yield*wait(1.5)},
@@ -231,7 +272,8 @@ A.hear=[
 /* 5. 맡길 때: 쓴 말이 한 방울로 맺혀 올라온다 */
 /* 돌아오는 길을 옆으로 부드럽게 휜다: 모두 더해 초당 w 만큼 민다 */
 const sway=(s,w,d=.42)=>hooks.push(dur(d,u=>{if(s.ret&&!s.cap)s.vx+=w*Math.PI/2/d*bell(u)*DT}));
-const lift=function*(a=.10){const p=V.from,s=add(a,p.x,p.y,{a0:.002,ga:11,free:1,vx:0,vy:0});s.go(p.x,p.y-34,0,150,15);yield*dur(.30,u=>{s.st=.16*bell(u)});s.st=0;return s};
+let word=null;   // 몸으로 가고 있는 그 말
+const lift=function*(a=.10){const p=V.from,s=word=add(a,p.x,p.y,{a0:.002,ga:11,free:1,vx:0,vy:0});s.go(p.x,p.y-34,0,150,15);yield*dur(.30,u=>{s.st=.16*bell(u)});s.st=0;return s};
 const gone=function*(s,m=2.5){let t=0;while(sats.includes(s)&&t<m){t+=DT;yield}};
 const under=(s,g=0)=>C.y+M.r+s.r+g;
 A.send=[
@@ -308,21 +350,29 @@ A.born=[
 ];
 /* 손: 끌기·누르기·지나간 자리. D 는 손이 데려간 만큼, dent 는 눌린 깊이 */
 const D={x:0,y:0,vx:0,vy:0,tx:0,ty:0,on:false};let dent=0,dentV=0,dentAt=[0,0],pressed=false,held=0;
-/* 지나간 자리: 빠르게 끌면 몸 뒤로 물이 조금 떨어져 남았다가, 잠시 뒤 뒤따라와 당겨 붙는다. 한 번에 많아야 둘이고, 제자리에서 사라지는 것은 없다.
-   d 는 끌고 온 길, need 는 다음 방울이 떨어질 길, out 은 나와 있는 것(t 는 떨어진 뒤, age 는 생긴 뒤 지난 시간) */
-const TR={on:false,d:0,need:0,big:false,last:-9,out:[]};
+/* 지나간 자리. 바닥에는 물이 걸리는 데가 드문드문 있어서, 몸이 지나가면 거기 걸린 물만 몇 방울 남는다. 그래서 줄지어 서지 않고
+   지나간 너비 안에 흩어지고, 크기도 사이도 제각각이다. 뒤끝이 뿔처럼 길게 끌리지 않게, 몸 밑에 있던 것이 뒤 가장자리에서 드러나며 바로 떨어진다. 한 번에 많아야 넷이다.
+   남은 것은 그 자리에 가만히 붙어 있다가 몸이 멈추면 당겨진다. 당기는 힘은 가까운 데부터 먼 데로 퍼지고, 저마다 몸이 있는 쪽으로 곧장 미끄러져 온다(reel). 지나온 길을 밟지 않는다.
+   d 는 미끄러진 길, need 는 다음 자리까지의 길, r 은 거기 남을 방울의 반지름, b 는 가운데에서 비켜난 만큼(반지름에 대한 몫), slow 는 몸이 느려진 뒤 지난 시간, last 는 앞엣것이 떠난 때.
+   out 은 나와 있는 것: t 는 떨어진 뒤, age 는 생긴 뒤 지난 시간, life 는 계속 끌고 다닐 때 남아 있을 시간, go 는 떠날 때 */
+const TR={on:false,d:0,need:0,r:0,b:0,slow:0,last:0,out:[]};
+const spot=f=>{const u=Math.random(),big=Math.random()<.38;TR.d=0;TR.r=big?rnd(8.4,12.4):2.8+4.2*u*u;TR.b=.36*(rnd(-1,1)+rnd(-1,1));TR.need=V.R*Math.min(2.6,.22-.92*Math.log(1-.95*Math.random()))*f};
+function shed(r,x,y){
+  if(TR.out.some(o=>Math.hypot(o.s.x-x,o.s.y-y)<V.R*Math.sqrt(o.s.at)+r+3))return false;   // 이미 남은 방울 위에는 겹쳐 남지 않는다
+  const a=(r/V.R)**2,s=add(a,x,y,{a0:a*.5,ga:30,vx:M.vx*.10,vy:M.vy*.10,k:0,c:24,jolt:1.1,pin:true,kin:-1});TR.out.push({s,t:0,age:0,life:rnd(.9,1.7),go:0});return true}
 function trailStep(){
-  const R=V.R,on=D.on,sp=Math.hypot(M.vx,M.vy);TR.out=TR.out.filter(o=>sats.includes(o.s));
-  if(on&&!TR.on){TR.d=0;TR.need=R*rnd(.7,.95)}
-  TR.on=on;
-  if(on&&!M.hide){TR.d+=sp*DT;
-    if(TR.d>TR.need&&sp>R*1.8&&TR.out.length<2&&own().length===TR.out.length){TR.big=!TR.big;
-      const a=TR.big?rnd(.020,.032):rnd(.009,.015),q=M.r*.62/sp,s=add(a,M.x-M.vx*q,M.y-M.vy*q,{a0:a*.5,ga:14,vx:M.vx*.35,vy:M.vy*.35,k:46,c:14,jolt:1.2});
-      s.go(s.x+s.vx*.16,s.y+s.vy*.16);TR.out.push({s,t:0,age:0,stay:rnd(.42,.70)});TR.d=0;TR.need=R*rnd(1.5,2.1);kick(-.5)}}
-  for(const o of TR.out){const s=o.s;if(s.ret)continue;o.age+=DT;if(!s.att)o.t+=DT;
-    const X=s.x-M.x,Y=s.y-M.y,l=Math.hypot(X,Y)||1,c=X/l,n=Y/l,e=26*ss(o.t/o.stay)*DT;s.go(s.tx-c*e,s.ty-n*e);   // 남아 있는 동안에도 조금씩 끌린다
-    const met=o.t>.15&&l-reachTo(s,c,n)<R*.5&&(M.vx-s.vx)*c+(M.vy-s.vy)*n>20;   // 몸이 다시 다가오면 기다리지 않고 붙는다
-    if((o.t>o.stay||o.age>o.stay+.8||met)&&T>TR.last+.16){TR.last=T;s.home(.9)}}}
+  const R=V.R,on=D.on,sp=Math.hypot(M.vx,M.vy);
+  if(TR.out.length)TR.out=TR.out.filter(o=>sats.includes(o.s));
+  if(on&&!TR.on)spot(.8);TR.on=on;
+  if(on&&!M.hide){const f=ss((sp/R-.7)/2.2);TR.d+=sp*f*DT/(1+sp/(R*16));   // 빨리 지날수록 얇게 스쳐 사이가 멀어진다
+    if(TR.d>TR.need&&sp>R*1.4&&TR.out.length<4&&own().length===TR.out.length){const h=Math.atan2(-M.vy,-M.vx)+Math.asin(TR.b),q=M.r-TR.r*1.5;if(shed(TR.r,M.x+cos(h)*q,M.y+sin(h)*q))spot(1);else TR.d-=R*.2}}
+  TR.slow=!on||sp<R*1.3?TR.slow+DT:0;
+  for(const o of TR.out){const s=o.s;if(s.ret)continue;
+    const X=s.x-M.x,Y=s.y-M.y,l=Math.hypot(X,Y)||1,c=X/l,n=Y/l,g=l-reachTo(s,c,n);o.age+=DT;if(!s.att)o.t+=DT;
+    if(o.t>.10&&g<s.r*.4+3&&(M.vx-s.vx)*c+(M.vy-s.vy)*n>15||s.att&&o.age>.30){s.home(1.9);s.reel=1;continue}   // 몸이 되돌아와 닿거나 끝내 떨어지지 못한 것은 그대로 먹힌다
+    if(!TR.slow&&o.t<o.life)o.go=0;
+    else if(!o.go&&o.t>.14&&(TR.slow>.05||T-TR.last>.16))o.go=T+(TR.slow?.07+Math.max(0,g)/(R*26)*rnd(.75,1.25):0);
+    if(o.go&&T>=o.go){s.home(2.25);s.reel=rnd(.90,1.14);TR.last=T}}}
 /* 방울이 여럿 나와 있을 때 만지면: 누른 자리에서 퍼져 나갔다가 제 길로 돌아온다 */
 const poke=(u,v)=>{const x=M.x+u*V.R,y=M.y+v*V.R;for(const s of own()){const dx=s.x-x,dy=s.y-y,d=Math.hypot(dx,dy)||1,f=210*Math.exp(-d/(V.R*2.2));s.vx+=dx/d*f;s.vy+=dy/d*f;s.kick(3.2*(Math.random()<.5?-1:1),Math.atan2(dy,dx))}kick(-1.6);drip(u,v,8)};
 function handStep(on){
@@ -351,16 +401,18 @@ const plant=r=>{if(!r.b||!sats.includes(r.b))r.b=add(ROWA(),r.x,r.y,{own:false,s
 /* 하던 나누기를 거둔다: 아직 못 앉은 줄에는 방울이 제자리에서 맺힌다 */
 const settleRows=()=>{for(const r of V.rows){for(const s of sats)if(s.row!=null&&s!==r.b)s.row=null;plant(r);onSeat&&onSeat(r)}V.rows=[]};
 function begin(m,make,o={}){
- settleRows();playing=m;reaction=null;V.tempo=o.tempo||1;working=m==='work';if(o.rows)V.rows=o.rows;if(o.done)V.done=o.done;
+ settleRows();playing=m;reaction=null;V.tempo=o.tempo||1;working=m==='spin';if(o.rows)V.rows=o.rows;if(o.done)V.done=o.done;
  if(m!=='born')M.hide=false;
  act=(function*(){
   if(own().length){hooks.push(dur(.4,()=>calm(.965)));yield*gather(1.8)}
-  yield*make();
+  if(m==='send')yield*sent(make());else yield*make();
   if(m==='split'){for(const r of V.rows){plant(r);r.b.seat=1}V.rows=[]}
   if(m!=='hear')yield*gather();
   playing='';V.tempo=1;nextAt=T+rnd(3.5,8);o.then&&o.then()
  })()
 }
+/* 보낸 말이 몸에 들어왔고 이어서 돌 참이면, 남은 뒤끝은 건너뛰고 그 출렁임 그대로 돌기 시작한다 */
+const sent=function*(it){word=null;while((!word||sats.includes(word)||!spins(base))&&!it.next().done)yield};
 /* 한 번 나오고 바탕으로 돌아가는 몸짓. 앞의 것이 끝나야 다음 것이 나온다 */
 function play(m,o={}){queue.push([m,o]);if(queue.length>4){const[k,x]=queue.shift();if(k==='split')for(const r of x.rows){plant(r);onSeat&&onSeat(r)}x.then&&x.then()}}
 function next(){
@@ -370,7 +422,8 @@ function next(){
  const i=o.only??pick(m,i=>m!=='split'||i===0||i===4||(i===3?n>1&&n<4:n>1&&n<5));
  begin(m,A[m][i],{tempo:m==='split'?1+.2*Math.max(0,n-3):1,...o})
 }
-function mood(m,quiet){hush=quiet;if(m===base)return;const was=base;base=m;if(was==='work')working=false;else if(m==='ask')nextAt=T+.3}
+const spins=m=>m==='think'||m==='work';   // think: 고민하는 고리, work: 일하는 꼬리물기. 둘 사이는 모이지 않고 이어진다
+function mood(m,quiet){hush=quiet;if(m===base)return;const was=base;base=m;if(spins(was)){if(!spins(m))working=false}else if(m==='ask')nextAt=T+.3}
 /* 가만히 숨만 쉬는 때인가. 참이면 초당 30번만 그려도 눈에 띄지 않는다 */
 const quiet=()=>!act&&!reaction&&!hooks.length&&!D.on&&!pressed&&dent<.01&&!own().length&&wE<1e-3&&Math.hypot(M.vx,M.vy)<6;
 /* 쓰는 동안 듣는다. 글자마다 답하고, 한동안 안 쓰면 거둔다 */
@@ -391,7 +444,7 @@ function advance(sec,most=.05){
   return
  }
  if(playing||ear||hush||reaction)return;
- if(base==='work'){if(!own().length)begin('work',A.work[0])}
+ if(spins(base)){if(!own().length)begin('spin',()=>turn(()=>!working?'end':base==='think'?'ring':'tail',()=>queue.length>0))}
  else if(T>nextAt&&quiet())begin(base,A[base][pick(base)])
 }
 /* 손 */
@@ -442,7 +495,7 @@ const dropRow=r=>{const s=r.b;if(s&&sats.includes(s)){s.own=false;s.at=0;s.ga=12
 function still(x,y,r){
  act=reaction=ear=null;hooks=[];sats.length=queue.length=0;V.rows=[];playing='';working=pressed=false;V.tempo=1;late=0;nextAt=T+4;
  V.home={x,y};C.x=M.x=x;C.y=M.y=y;Object.assign(M,{z:0,vx:0,vy:0,vz:0,r,vr:0,hide:!r});M.q.fill(0);M.v.fill(0);RX.fill(0);KB.fill(0);PB.fill(0);H0.fill(0);HV.fill(0);wE=JB=0;CR=1;
- Object.assign(D,{x:0,y:0,vx:0,vy:0,tx:0,ty:0,on:false});dent=dentV=held=0;Object.assign(TR,{on:false,d:0,need:0,out:[]})
+ Object.assign(D,{x:0,y:0,vx:0,vy:0,tx:0,ty:0,on:false});dent=dentV=held=0;Object.assign(TR,{on:false,d:0,need:0,slow:0,run:false,path:[],out:[]})
 }
 /* 동작 줄이기: 줄의 방울을 바로 제 크기로 */
 const fix=()=>{for(const s of sats){s.a=s.at;s.r=V.R*Math.sqrt(s.a)}};
@@ -520,26 +573,31 @@ float map(vec3 q){
  if(uTouch.w>0.)d=-smin(-d,length(q-uTouch.xyz)-uTouch.w,12.);
  return d;
 }
-float flat2(vec2 c,float r,vec4 q){float l=length(c);vec2 u=c/max(l,1e-3);return l-r*(1.+q.x*(u.x*u.x-u.y*u.y)+q.y*2.*u.x*u.y-.5*q.z);}
-// 종이에 지는 그림자. 이어진 물은 그림자도 하나
-vec4 shade(vec2 p){
- float U1=1e4,U2=1e4,d2=1e4,wS=0.,wR=0.,wA=0.,wB=0.,ca=0.,shT=0.,caT=0.;
+// 옆에서 본 겉면이 동그라미보다 얼마나 나왔는지. body 와 같은 식(n.z=0)이라 그림자가 물의 모양을 그대로 따른다
+float edge(int i,vec2 c){
+ vec2 u=c/max(length(c),1e-3),m=u*u;vec4 s=uS[i];
+ float d=1./sqrt(max(1.-1.6*(s.x*(m.x-m.y)+2.*s.y*u.x*u.y-.5*s.z),.2));
+ if(i==uMain)d+=uL3.x*u.x*(m.x-3.*m.y)+uL3.y*u.y*(3.*m.x-m.y)-uL3.z*u.y-uL3.w*u.x+uL4.x*(m.x*m.x-6.*m.x*m.y+m.y*m.y)+uL4.y*4.*u.x*u.y*(m.x-m.y)+uL4.z*2.*(dot(m,m)-.6);
+ return d;
+}
+// 종이에 지는 그림자. 방울마다 제 모양대로 지고, 겹치는 곳은 더 진한 쪽을 따라 매끈하게 이어진다(더하면 검게 맺히고, 섞어 나누면 이가 빠진다)
+vec4 shade(vec2 p,float swell){
+ float all=0.,ca=0.,d2=1e4;
  for(int i=0;i<uN;i++){
-  vec4 b=uB[i],q=uS[i];if(b.w<1.2)continue;
-  vec2 c0=p-b.xy;float h=max(-b.z,-b.w*.4),up=max(h,0.),op=1./(1.+.012*up),k=max(q.w,1.5);
-  vec2 f=vec2(.24,.46)*b.w+vec2(.22,.40)*h;
-  float s1=flat2(c0-f,b.w,q),ww=exp(-.15*clamp(s1,-40.,140.)),big=smoothstep(4.,30.,b.w)*op;
-  U1=smin(U1,s1,k);U2=smin(U2,flat2(c0-vec2(.06,.18)*b.w,b.w,q)+up*.35,k);d2=smin(d2,flat2(c0,b.w,q),k);
-  wS+=ww;wR+=ww*(b.w+up*.5);wA+=ww*(.35*op+.65*big)*.75;wB+=ww*big;ca=max(ca,fall(.55,0.,length(c0-f*1.5)/b.w)*big);
+  vec4 b=uB[i];if(b.w<1.2)continue;
+  vec2 c=p-b.xy;float r=b.w,h=max(-b.z,-r*.4),up=max(h,0.);vec4 e=abs(uS[i]);
+  float most=r*(1./sqrt(max(1.-1.6*(e.x+e.y+.5*e.z),.2))+(i==uMain?swell:0.))+max(.97*r+.69*up,8.+1.25*max(e.w,1.5));if(dot(c,c)>most*most)continue;   // 그림자가 닿지 않는 방울
+  float op=1./(1.+.012*up),Re=r+up*.5;
+  vec2 f=vec2(.24,.46)*r+vec2(.22,.40)*h,c1=c-f,c2=c-vec2(.06,.18)*r,c3=c-f*1.5;
+  float big=smoothstep(4.,30.,r)*op,s=fall(.45,-.75,(length(c1)-r*edge(i,c1))/Re)*(.35*op+.65*big)*.75+fall(.30,-.05,(length(c2)-r*edge(i,c2)+up*.35)/Re)*.588*big,g=fall(.55,0.,length(c3)/(r*edge(i,c3)))*big;
   if(i==uMain){
-   float rt=b.w*.68,bt=smoothstep(4.,30.,rt)*op;vec2 ot=f*.68;
-   shT=fall(1.45,.25,length(c0-ot)/rt)*(.35*op+.65*bt)*.75+fall(1.30,.95,length(c0-vec2(.06,.18)*rt)/rt)*.588*bt;
-   caT=fall(.55,0.,length(c0-ot*1.5)/rt)*bt;
+   float rt=r*.68,bt=smoothstep(4.,30.,rt)*op;vec2 k1=c-f*.68,k2=c-vec2(.06,.18)*rt,k3=c-f*1.02;
+   s+=fall(1.45,.25,length(k1)/(rt*edge(i,k1)))*(.35*op+.65*bt)*.75+fall(1.30,.95,length(k2)/(rt*edge(i,k2)))*.588*bt;
+   g+=fall(.55,0.,length(k3)/(rt*edge(i,k3)))*bt;
   }
+  s=min(s,1.);s*=s;s*=s;all+=s*s;ca=max(ca,g);d2=smin(d2,length(c)-r*edge(i,c),max(uS[i].w,1.5));
  }
- if(wS<=0.)return vec4(0.);
- float Re=wR/wS,sh=min(fall(.45*Re,-.75*Re,U1)*wA/wS+fall(.30*Re,-.05*Re,U2)*.588*wB/wS+shT,1.);ca=min(ca+caT,1.);
- float halo=uDark*fall(7.,0.,d2)*step(0.,d2)*.13*(1.-.45*CLEAR);
+ float sh=min(sqrt(sqrt(sqrt(all))),1.),halo=uDark*fall(7.,0.,d2)*.13*(1.-.45*CLEAR);ca=min(ca,1.);
  float a=mix(.17*sh*(1.-.22*CLEAR)-.16*ca*sh,.03*sh+.14*ca*(1.-.3*CLEAR)+halo,uDark);
  return vec4(vec3(uDark)*a,a);
 }
@@ -555,7 +613,7 @@ void main(){
   if(rr<reach*reach)near|=1u<<uint(i);
   if(rr<R*R){float dz=sqrt(R*R-rr);z0=min(z0,b.z-dz);z1=max(z1,b.z+dz);}
   float h=max(-b.z,-b.w*.4);
-  far=min(far,length(c-vec2(.20,.40)*b.w-vec2(.22,.40)*h)-b.w*(1.+st)-q.w*.6-1.);Rm=max(Rm,b.w+max(h,0.)*.5);
+  far=min(far,length(c-vec2(.20,.40)*b.w-vec2(.22,.40)*h)-b.w*(1.+st+(big?swell:0.))-q.w*.6-1.);Rm=max(Rm,b.w+max(h,0.)*.5);
  }
  vec4 col=vec4(0.),water=vec4(0.);float a=0.,dm=1e4;
  if(z1>z0){
@@ -597,7 +655,7 @@ void main(){
    water=uSee>0.?vec4(c,1.):vec4(max(c-uPaper*pass,0.),1.-pass);
   }
  }
- if(a<1.&&far<max(.62*Rm,14.))col=shade(p);
+ if(a<1.&&far<max(.62*Rm,14.))col=shade(p,swell);
  o=mix(col,water,a);
 }`;
 /* 말풍선의 물. 누워 있을 때는 가운데가 맑은 종이라 글이 또렷하고 테두리의 빛만 물이다. 서 있는 동안(fr)만 방울처럼 빛줄기로 찾는다 */

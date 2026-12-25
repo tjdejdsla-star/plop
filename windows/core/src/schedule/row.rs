@@ -135,7 +135,6 @@ impl New {
 pub struct From<'a> {
     pub src: &'a str,
     pub want: Option<&'a str>,
-    /// 고른 노력. 표에는 want 뒤에 붙여 적는다("claude:opus@high", "@high")
     pub effort: Option<&'a str>,
     pub att: &'a str,
     /// 말한 스레드. 거기서 맡긴 일은 그 스레드에 이어 붙는다
@@ -174,13 +173,14 @@ impl Booked {
     fn read(s: &Store, r: &Row) -> Booked {
         let id = r.i("id");
         let text = |k: &str| r.os(k).filter(|v| !v.is_empty()).map(String::from);
-        let picked = r.s("want").split_once('@').map_or((Some(r.s("want")), None), |(ai, effort)| (Some(ai), Some(effort)));
+        // 고른 AI 와 노력은 Mac 의 plop 과 같이 한 칸에 적는다: "claude:opus@high", 노력만 골랐으면 "@high"
+        let part = |n: usize| r.s("want").split('@').nth(n).filter(|v| !v.is_empty()).map(String::from);
         Booked {
             id,
             text: r.s("text").into(),
             att: r.s("att").into(),
-            want: picked.0.filter(|w| !w.is_empty()).map(String::from),
-            effort: picked.1.map(String::from),
+            want: part(0),
+            effort: part(1),
             kind: text("kind").unwrap_or(RUN.into()),
             rule: when::Rule::read(r.s("rule")),
             said: r.s("say").into(),
@@ -272,7 +272,7 @@ pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
         Some(e) => super::event::say(e, at),
         None => say::when(&new.when.rule, new.when.next, at),
     };
-    let want = from.effort.map(|e| format!("{}@{e}", from.want.unwrap_or(""))).or(from.want.map(String::from));
+    let want = [from.want.map(String::from), from.effort.map(|e| format!("@{e}"))].into_iter().flatten().reduce(|a, b| a + &b);
     let id = {
         let db = s.lock(); // 함께 온 여러 예약이 한도를 넘기지 않게 세고 적는 사이를 막는다
         let on: i64 = db.query_row("SELECT COUNT(*) FROM sched WHERE status IN ('on','paused')", [], |r| r.get(0)).unwrap_or(0);

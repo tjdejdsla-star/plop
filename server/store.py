@@ -845,6 +845,7 @@ class Store:
     def add_job(self, entry_id, raw, title, cat, plan, status="planning", body=None, front=False, size=None, want=None, need=None, lvl=None, uses=None,
                 kind=None, parent=None, after=None):
         check_status(status)   # a3-1210
+        want, _, effort = (want or "").partition("@")   # 사람이 고른 AI 뒤에 노력이 붙어 온다 (config._ref)
         with self.lock:
             if front:
                 pos = (self.q("SELECT MIN(pos) m FROM jobs")[0]["m"] or 0) - 1
@@ -852,8 +853,8 @@ class Store:
                 pos = (self.q("SELECT MAX(pos) m FROM jobs")[0]["m"] or 0) + 1
             step = 0 if status == "planning" else 1
             return self.x(
-                "INSERT INTO jobs(entry_id,pos,raw,title,cat,body,step,status,plan,created,size,want,need,lvl,uses,kind,parent,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (entry_id, pos, raw, title, cat, body, step, status, json.dumps(plan, ensure_ascii=False), time.time(), size, want, need, lvl, uses,
+                "INSERT INTO jobs(entry_id,pos,raw,title,cat,body,step,status,plan,created,size,want,effort,need,lvl,uses,kind,parent,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (entry_id, pos, raw, title, cat, body, step, status, json.dumps(plan, ensure_ascii=False), time.time(), size, want or None, effort or None, need, lvl, uses,
                  kind, parent, ",".join(str(a) for a in after) if after else None))
 
     def topics(self, days=30, n=20):

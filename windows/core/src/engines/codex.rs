@@ -359,6 +359,9 @@ impl Engine for Codex {
     fn place(&self) -> Option<String> {
         self.program().map(|p| p.place.to_string_lossy().into_owned())
     }
+    fn efforts(&self, model: &str) -> Option<Vec<String>> {
+        Some(label(model).1).filter(|e| !e.is_empty())
+    }
     fn models(&self) -> Vec<String> {
         set::models_of(&self.conf).unwrap_or_else(|| self.list().into_iter().map(|m| m.id).collect())
     }

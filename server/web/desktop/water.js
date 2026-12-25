@@ -21,7 +21,7 @@ function pourGlass(){
   if(load.early(now,last)){raf=requestAnimationFrame(draw);return}
   if(!open||reduce.matches){open=true;water.still(mid,mid-6,62);water.V.box={l:8,r:2*mid-8,t:8,b:2*mid-20}}
   const night=node.dataset.theme==='dark',ms=now-last,dt=last?Math.min(load.slow?.1:.05,ms/1000||.016):.016;if(last&&(!water.quiet()||ms>70)&&load.tick(ms))size();last=now;
-  if(!reduce.matches){look(now);water.mood(X.pending.has(currentKey())?'work':mood,false);water.advance(dt,.1)}
+  if(!reduce.matches){look(now);water.mood(X.pending.has(currentKey())?'think':mood,false);water.advance(dt,.1)}
   paint(water,{unit,dpr:load.d,dark:night,paper:night?16:247});base.classList.add('painted');
   if(reduce.matches)last=0;else if(water.quiet())rest=setTimeout(wakeGlass,IDLE);else raf=requestAnimationFrame(draw)
  }

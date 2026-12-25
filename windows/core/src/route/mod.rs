@@ -184,7 +184,8 @@ impl Ai {
     pub fn of(e: &E) -> Ai {
         let conf = conf::get()["engines"][e.name()].clone();
         let models = Some(e.models()).filter(|m| !m.is_empty());
-        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, conf }
+        let efforts = models.iter().flatten().filter_map(|m| Some((m.clone(), e.efforts(m)?))).collect();
+        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf }
     }
 
     /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
@@ -373,7 +374,7 @@ impl Chooser<'_> {
         let own = cards::split_effort(&model).1;
         let effort = match () {
             _ if !own.is_empty() => own.to_string(), // Gemini 는 노력이 모델 이름 끝에 있다
-            _ if !asked.is_empty() && !model.contains("haiku") => ai.nearest(&model, asked),
+            _ if !asked.is_empty() && !model.contains("haiku") => ai.fit_effort(&model, asked),
             _ if self.role == Role::Work => ai.effort_for(&self.need, &model),
             _ => String::new(),
         };

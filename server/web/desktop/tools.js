@@ -121,10 +121,12 @@ function reviewDraft(){
 }
 const SMALL=['mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
 function anchorSheet(type,layer){
- const from=X.from,sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
+ let from=X.from;const sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
  if(!SMALL.includes(type)||!from?.isConnected||!from.getClientRects().length||layer.contains(from))return null;
  layer.dataset.at=type;
+ const box=from.parentElement.id;
  const put=()=>{
+  if(!from.isConnected)from=box&&q('#'+box+' button')||from;   // 고른 것이 보이게 단추를 새로 그렸다
   if(!from.isConnected||!sheet.isConnected)return;
   const o=layer.getBoundingClientRect(),z=o.width/layer.offsetWidth||1,b=from.getBoundingClientRect(),c=from.closest('#composer')?.getBoundingClientRect();
   const W=layer.offsetWidth,H=layer.offsetHeight,x=(b.left-o.left)/z,w=b.width/z,top=((c||b).top-o.top)/z,end=((c||b).bottom-o.top)/z;
@@ -201,6 +203,72 @@ function moreMenu(kind,id,x,y){
   if(e.key==='Escape')(back?.isConnected?back:qa('[data-focus]').find(b=>b.dataset.focus===back?.dataset.focus))?.focus({preventScroll:true})
  });return true
 }
+/* 맡길 AI: 위에서 AI 를 고르고, 그 모델과 노력은 점을 밀어 고른다. AI 는 알아서로 두고 노력만 골라도 된다 */
+const HARD=[...CFG_EFFORTS.filter(([v])=>v!=='max'),['finish','완주']],hardName=v=>HARD.find(h=>h[0]===v)?.[1]||cfgEffortLabel(v);
+/* 고른 AI(와 모델)로 고를 수 있는 노력. 아직 고르지 않았으면 연결된 AI 들이 할 수 있는 것 모두. 완주는 센 모델에만 있다 */
+function hardFor(d){
+ const all=asList(X.models).filter(e=>e.ok!==false&&(!d.engine||e.name===d.engine)).flatMap(e=>asList(e.choices)),m=all.find(c=>c.id===d.model);
+ return [...CFG_EFFORTS.map(e=>e[0]),'finish'].filter(v=>(m?[m]:all).some(c=>v==='finish'?c.finish:asList(c.efforts).includes(v)))
+}
+function engineMenu(){
+ const at=draft().engine,ways=[{name:'',label:'알아서'},...asList(D.engines).filter(e=>e.ok!==false||e.name===at)];
+ const row=(k,title)=>`<div class="fold none" data-k="${k}"><div><div class="slideRow"><b>${title.slice(0,2)}</b><div class="slideName"></div><div class="slide" tabindex="-1" role="slider" aria-label="${title}" aria-valuemin="0"></div></div></div></div>`;
+ return `<div class="aiset"><div class="ais" role="group" aria-label="맡길 AI"><i></i>${ways.map(e=>{const name=e.label||AIN[aiK(e.name)]||e.name;
+  return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}</div>`
+}
+/* 이름은 미는 쪽에서 밀려 들어온다. 완주는 노란 알약 */
+const GLIDE='cubic-bezier(.2,.85,.25,1)',slideIn=(el,way)=>el.animate([{transform:`translateY(${way*9}px)`,opacity:0,filter:'blur(1.5px)'},{}],{duration:260,delay:45,fill:'backwards',easing:GLIDE});
+function slideName(el,text,way,top,auto){
+ if(el.dataset.s===text)return;
+ const old=el.lastElementChild,now=document.createElement('span');
+ for(const n of qa('.old',el))n.remove();
+ el.dataset.s=now.textContent=text;el.append(now);el.classList.toggle('top',top);el.classList.toggle('auto',auto);
+ if(!old)return;
+ if(reduce.matches||!way)return old.remove();
+ old.className='old';
+ old.animate([{},{transform:`translateY(${-way*9}px)`,opacity:0,filter:'blur(1.5px)'}],{duration:110,easing:'ease-in',fill:'forwards'}).onfinish=()=>old.remove();
+ slideIn(now,way)
+}
+/* 고른 것을 적고, 입력창의 단추가 새 너비로 미끄러져 가게 한다 */
+function pickGliding(engine,more,way){
+ const look=()=>{const b=q('#engine button'),name=q('.truncate',b),hard=q('small',b);return {b,name,hard,w:b.offsetWidth,text:name.textContent,at:hard?.offsetLeft}},was=look();
+ pickAI(engine,more);
+ const now=look(),to={duration:340,easing:GLIDE};
+ if(reduce.matches||now.b===was.b)return;
+ now.b.animate([{width:was.w+'px',overflow:'hidden'},{width:now.w+'px',overflow:'hidden'}],to);
+ now.name.animate([{flexShrink:0},{flexShrink:0}],to);   // 넓어지는 동안 이름이 …로 잘리지 않게
+ if(now.text!==was.text)slideIn(now.name,way);
+ if(now.hard&&was.at)now.hard.animate([{transform:`translateX(${was.at-now.at}px)`},{}],to)
+}
+/* 메뉴가 떠 있는 동안 두 슬라이더를 움직인다. → 고른 것이 바뀌었을 때 다시 맞추는 함수(way: 이름이 밀려 오는 쪽, 0 이면 바로) */
+function engineSliders(){
+ const box=q('#dialog-body .aiset'),sheet=q('#layer .sheet'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
+ const thud=()=>sheet.animate([{},{transform:'translateX(3.5px) rotate(.25deg)',offset:.18},{transform:'translateX(-1.4px)',offset:.45},{transform:'translateX(.5px)',offset:.7},{}],{duration:380,easing:'ease-out'});
+ const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
+  const [v,name]=lists[k][i];
+  pickGliding(draft().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
+ },k==='effort'&&thud)]));
+ const put=(k,list,value,way)=>{
+  const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
+  f.classList.toggle('none',off);el.tabIndex=off?-1:0;if(off)return;
+  lists[k]=list;if(!same||sliders[k].i!==at)sliders[k].set(list.map(o=>o[1]),at,!way,list.at(-1)[0]==='finish');
+  slideName(q('.slideName',f),list[at][1],way,value==='finish',!at)
+ };
+ function fit(way){
+  const d=draft(),e=asList(X.models).find(e=>e.name===d.engine),can=hardFor(d);
+  const spot=q('.ais>i',box);
+  for(const b of qa('.ais button',box)){   // 고른 자리는 가는 쪽 끝이 먼저 나가고 반대쪽 끝이 뒤따라온다
+   const on=b.dataset.name===d.engine;b.setAttribute('aria-pressed',on);if(!on)continue;
+   const left=b.offsetLeft,was=parseFloat(spot.style.left);
+   if(left!==was)spot.className=!way||isNaN(was)?'':left>was?'go right':'go';
+   spot.style.left=left+'px';spot.style.right=b.parentNode.clientWidth-left-b.offsetWidth+'px'
+  }
+  const rest=q('p',box),cool=asList(D.engines).find(e=>e.name===d.engine)?.cool;rest.hidden=!cool;rest.textContent=cool||'';
+  put('model',[['','알아서'],...asList(e?.ladder).map(m=>[m.id,m.name])],d.model,way);
+  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way)
+ }
+ fit(0);return fit
+}
 function menu(kind){
  if(kind==='options'){const b=X.from?.getBoundingClientRect();if(b&&(X.thread||X.project)&&moreMenu(X.thread?'thread':'proj',X.thread||X.project,b.right-210,b.bottom+4))return}
  const sheet=(title,contents)=>popup(kind,title,contents);
@@ -216,8 +284,10 @@ function menu(kind){
  if(kind==='device')sheet('연결',`<p class="said">${esc(placeName())} · ${X.offline?'연결 끊김':'연결됨'}</p>`+(mcOpens()?mcNames().map(n=>option('open-place',n+' 열기','monitor',{name:n})).join(''):'')+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
- if(kind==='engine')sheet('',option('set-engine','알아서','<i class="ring"></i>',{name:''},'',!draft().engine?ic('check'):'')+
-  asList(D.engines).filter(e=>e.ok!==false||e.name===draft().engine).map(e=>option('set-engine',e.label||AIN[aiK(e.name)]||e.name,agent(e.name,true),{name:e.name},'',(e.cool?'<small>'+esc(e.cool)+'</small>':'')+(draft().engine===e.name?ic('check'):''))).join(''));
+ if(kind==='engine'){
+  const now=sheet('',engineMenu());now.fit=engineSliders();
+  jget('/engines?models=1').then(d=>{X.models=asList(d?.engines);if(X.popup===now)now.fit(0)}).catch(()=>{})
+ }
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=timeline().filter(t=>t.kind==='job'&&!recent.some(r=>r.job===t.id));
   sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+

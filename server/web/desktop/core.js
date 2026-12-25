@@ -132,7 +132,7 @@ function empty(label,body='',action='',name=''){
  return `<div class="empty">${name?ic(name):''}<strong>${esc(label)}</strong>${body?'<p>'+esc(body)+'</p>':''}${action}</div>`
 }
 const noAI=()=>!!D.firstrun?.no_ai;
-const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:keptTexts()[key]||'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
+const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:keptTexts()[key]||'',files:[],engine:'',model:'',modelName:'',effort:'',targets:[],room:'',whole:false,retry:null,...read('aiAt',{})[key]});return X.drafts.get(key)};
 const rowsHere=()=>X.thread?ids().filter(t=>t.id===X.thread):X.project?group(X.project):ids();
 const scopedJob=()=>X.job?(ids().find(t=>t.job===X.job)||item(X.owner)):item(X.thread);
 const asList=v=>Array.isArray(v)?v:[];

@@ -837,8 +837,9 @@ class Worker:
             if not isinstance(allowed, list):
                 row = modelchoice.choices(eng.type, [model])
                 allowed = row[0].get("efforts", []) if row else []
-            if ov in allowed:
-                return ov
+            fits = [e for e in route.EFFORTS[:route.EFFORTS.index(ov) + 1] if e in allowed]   # 맡은 모델에 없는 노력이면 바로 아래 것
+            if fits:
+                return fits[-1]
         req = self._job_req(j)
         return route.effort_for(eng, req.get("level"), model, req=req)
 
@@ -851,6 +852,8 @@ class Worker:
         want, how = preference(j, config._ref, self._fell_back)
         out = self._choose("work", req=self._job_req(j), size=j.get("size"), want=want,
                            cat=j["cat"], how=how, free=free)
+        if j.get("effort"):   # Gemini 는 노력이 모델 이름에 들어 있다
+            out = ([(e, route.apply_effort_model(e, m, j["effort"]) if m else m) for e, m in out[0]],) + tuple(out[1:])
         return out if want else self._link_first(j, out)
 
     def _link_first(self, j, out):
@@ -981,6 +984,40 @@ class Worker:
         st.changed()
         self.wake.set()
 
+    def chosen(self, engine, model="", effort=""):
+        """사람이 고른 AI·모델·노력 → (엔진, 모델, 노력). 고를 수 없는 것이면 ValueError(까닭)."""
+        name, model, effort = (str(x or "").strip() for x in (engine, model, effort))
+        effort = effort.lower()
+        if effort and effort not in route.EFFORTS:
+            raise ValueError("공들이는 정도가 올바르지 않아요.")
+        eng = engines.get(name) if name else None
+        if not eng:
+            raise ValueError("없는 AI예요." if name else "모델을 고르려면 AI도 함께 골라 주세요.")
+        if eng.type == "agy" and effort:
+            model = route.apply_effort_model(eng, model, effort)
+        if model:
+            have = harness.combined(harness.inventory(eng), harness.custom(self).get(name))
+            if have is not None and model not in have and eng.type == "agy":
+                base = model
+                for x in route.EFFORTS:
+                    if base.lower().endswith("-" + x):
+                        base = base[:-(len(x) + 1)]
+                        break
+                model = next((base + "-" + x for x in ("medium", "high", "low", "xhigh", "max") if base + "-" + x in have), model)
+            if (have is not None and model not in have) or not harness.permits(harness.profile(eng, model), "work"):
+                raise ValueError("그 모델은 지금 고를 수 없어요.")
+        return eng, model, effort
+
+    def want_of(self, d):
+        """보낼 때 고른 {"engine", "model", "effort"} → want 글("claude:opus@high"). 노력만 골랐으면 "@high", 고르지 않았으면 None(알아서)."""
+        if not d.get("engine"):
+            effort = str(d.get("effort") or "").strip().lower()
+            if effort and effort not in route.EFFORTS:
+                raise ValueError("공들이는 정도가 올바르지 않아요.")
+            return "@" + effort if effort else None
+        eng, model, effort = self.chosen(d["engine"], d.get("model"), d.get("effort"))
+        return eng.name + (":" + model if model else "") + ("@" + effort if effort else "")
+
     def configure_job(self, jid, engine=None, model=None, effort=None, rerun=False):
         """plopfix-317: 미션·검토(단계) 또는 보통 일의 모델·노력 정도를 바꾼다.
         → (성공인가, HTTP 코드, 오류 글 또는 공개용 일 사전)"""
@@ -1005,39 +1042,18 @@ class Worker:
             if execution.guarded(execution.current(st, target, fresh=True)):
                 return False, 409, "실행 상태를 확인하고 있어요. 가능한 경우에만 다시 시도 단추가 나타나요."
 
-        eng_name = str(engine or "").strip()
-        mod_name = str(model or "").strip()
-        eff_val = str(effort or "").strip().lower()
-        if eff_val and eff_val not in route.EFFORTS:
-            return False, 400, "공들이는 정도가 올바르지 않아요."
-        eng = None
-        if eng_name:
-            eng = engines.get(eng_name)
-            if not eng:
-                return False, 400, "없는 AI예요."
-            busy = self._chosen_busy(eng, mod_name)   # cfgnow-1203
-            if busy:
-                return False, 409, busy
-            if eng.type == "agy" and eff_val:
-                mod_name = route.apply_effort_model(eng, mod_name, eff_val)
-            if mod_name:
-                have = harness.combined(harness.inventory(eng), harness.custom(self).get(eng_name))
-                if have is not None and mod_name not in have and eng.type == "agy":
-                    base = mod_name
-                    for x in route.EFFORTS:
-                        if base.lower().endswith("-" + x):
-                            base = base[:-(len(x) + 1)]
-                            break
-                    mod_name = next((base + "-" + x for x in ("medium", "high", "low", "xhigh", "max")
-                                     if base + "-" + x in have), mod_name)
-                if ((have is not None and mod_name not in have)
-                        or not harness.permits(harness.profile(eng, mod_name), "work")):
-                    return False, 400, "그 모델은 지금 고를 수 없어요."
+        eng, eng_name, mod_name, eff_val, want = None, "", "", str(effort or "").strip().lower(), None
+        if engine or model or eff_val not in ("",) + tuple(route.EFFORTS):
+            try:
+                busy = engines.get(str(engine or "").strip())
+                busy = busy and self._chosen_busy(busy, model)   # cfgnow-1203
+                if busy:
+                    return False, 409, busy
+                eng, mod_name, eff_val = self.chosen(engine, model, effort)
+            except ValueError as e:
+                return False, 400, str(e)
+            eng_name = eng.name
             want = "%s:%s" % (eng_name, mod_name) if mod_name else eng_name
-        else:
-            if mod_name:
-                return False, 400, "모델을 고르려면 AI도 함께 골라 주세요."
-            want = None
         save_effort = eff_val or None
 
         switch = running and self._needs_switch(target, eng_name, mod_name, eff_val)   # cfgnow-1203
@@ -1551,7 +1567,7 @@ class Worker:
     def capture(self, text, src, mode="auto", want=None, att="", many=None):
         """받은 말을 가른다. 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 답할지, 일로 맡길지, 적어 둘지를 정한다(_talk_split).
         없으면 낱말 규칙이 가른다(_capture_rules). 맡기기로 정해 보낸 글은 묻지 않고 그대로 일이 된다."""
-        if askmany and mode != "task" and not want:   # "둘 다한테 물어봐": 여러 AI 가 따로 답하고 나란히 보인다
+        if askmany and mode != "task" and not config.who(want):   # "둘 다한테 물어봐": 여러 AI 가 따로 답하고 나란히 보인다
             try:
                 out = askmany.capture(self, text, src, many, att)
             except Exception as e:
@@ -1563,7 +1579,7 @@ class Worker:
             out = heldbox.join(self, text, src, mode, want, att)
             if out is not None:
                 return out
-        want = want or self.named(text)
+        want = self.with_named(want, text)
         bare, tag = rules.strip_tag(text)   # 1.16.9 "(프로젝트: 여행)" 표시는 가를 때 떼고, 일·대화에는 다시 붙인다
         tag_line = ("\n" + tag) if tag else ""
         early = self._capture_me_drop(bare if tag else text, src, mode, want, att)   # 기억을 다루는 말, 설명 없이 던진 주소·파일은 나누지 않고 바로
@@ -1591,6 +1607,10 @@ class Worker:
             oops.note(_oops_e)
             return None
 
+    def with_named(self, want, text):
+        """화면에서 AI 를 고르지 않았으면 글에서 짚어 말한 AI. 따로 고른 노력은 그대로 붙는다."""
+        return want if config.who(want) else (self.named(text) or "") + (want or "") or None
+
     def front(self, src="", want=None, text=""):
         """받은 말을 AI 가 읽고 가를 수 있나. 한도로 모두 쉬거나 몇 분씩 걸리는 내 컴퓨터의 AI 뿐이면 규칙이 가른다."""
         if src in ("signal", "schedule") or config.get().get("talk_front") is False:   # 바깥 신호와 예약은 이미 맡기기로 정해진 글이다
@@ -1600,7 +1620,7 @@ class Worker:
 
     def reads(self, text, src="", mode="auto", want=None):
         """이 말을 대화 AI 가 읽고 가르나. 낱말을 보고 먼저 처리하는 길들이 비켜설지 묻는다(plain.read_by_ai)."""
-        return mode != "task" and self.front(src, want or self.named(text), text)
+        return mode != "task" and self.front(src, self.with_named(want, text), text)
 
     def _to_talk(self, q, src, forced=False, want=None, hint=None, drop=None):
         """말을 대화 기록에 적고 답할 자리를 만들어 대화 AI 의 차례에 세운다 → {"id": 내 말, "reply_id": 답할 자리}"""
@@ -2061,11 +2081,11 @@ class Worker:
             p.most = warm.room(free)
             p.keep(rest=TALK_KEEP)
 
-    def _talk_req(self, eng, model, prompt, system, folder=None, resume=None, limit=None, allow=None):
+    def _talk_req(self, eng, model, prompt, system, folder=None, resume=None, limit=None, allow=None, effort=""):
         """대화 한 차례의 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다."""
         return Req("talk", prompt, system=system, model=model, cwd=workfolders.start_folder(folder, WORK_DIR), resume=resume, tools="read",
                    stream=True, timeout=limit or timeout("talk"), plop_url=self.plop_url, data_dir=DATA, here=HERE,
-                   effort=str(config.get().get("talk_effort") or "medium"),   # 1.16.6 대화는 Opus 를 보통 노력으로: 빠르면서 덜 엉뚱하게
+                   effort=effort or str(config.get().get("talk_effort") or "medium"),   # 1.16.6 대화는 Opus 를 보통 노력으로: 빠르면서 덜 엉뚱하게
                    allow=allow)
 
     def _talk_loop(self):
@@ -2100,9 +2120,9 @@ class Worker:
         sess = st.get(self._sess_key(hint, reply)) or {}
         stick = sess.get("engine", "claude") if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP else None
         holder = (link or {}).get("engine")
-        front = want   # 이 말에 답할 AI. 사용자가 고른 것(want)은 넘긴 일에도 이어진다
+        front = want if config.who(want) else None   # 이 말에 답할 AI. 사용자가 고른 것(want)은 넘긴 일에도 이어진다
         if holder:   # 그 연결을 가진 AI 에게, 읽기 도구만 열어서
-            front, stick = want or holder, None
+            front, stick = front or holder, None
         req = route.request(q, role="talk")
         category = rules.cat(q.split(ATT_MARK)[0])
         cands, ch, pick = self._choose("talk", req=req, cat=category, want=front, stick=stick)
@@ -2249,6 +2269,10 @@ class Worker:
         # fast5-1223 지시문은 늘 같은 글이고, 현황·기억·안내는 받은 말 앞에 붙는다. 이어 하는 대화에는 아직 보내지 않은 것만 간다(talkctx).
         base = read_prompt("talk.md").replace("{status}", WARM_STATUS)
         key = self._sess_key(hint, reply)
+        ref = config._ref(want or "")
+        hard = ref.get("effort", "") if ref["engine"] in ("", eng.name) else ""
+        if hard and model:
+            model = route.apply_effort_model(eng, model, hard)
         sess, resume = talkctx.begin(st.get(key), eng.name, TALK_KEEP)
         if resume and talkctx.must_forget(sess, aboutme.alive(st)):
             sess, resume = talkctx.fresh(eng.name), None
@@ -2327,7 +2351,7 @@ class Worker:
         known = bool(resume) and getattr(eng, "system_sticks", False) and sess.get("base") == talkctx.mark(base)   # 이 대화를 열 때 같은 지시문을 이미 받았다
         sess["base"] = talkctx.mark(base)
         treq = self._talk_req(eng, model, note.lstrip() + "[받은 말]\n" + question, "" if known else base, folder, resume, limit,
-                              opened["tools"] if opened else None)
+                              opened["tools"] if opened else None, effort=hard)
         try:   # 1.16.8 인터넷이 필요한 대화인가 (Gemini 는 필요할 때만 도구를 쓴다)
             # plopfix-215: 링크·사진·파일이 든 말도 도구가 있어야 열어 본다 (없으면 "열어 볼 수 없어요")
             treq.web = question != q or bool(drop) or bool(dropin.look(q)) or bool(route.request(q, role="talk").get("web"))

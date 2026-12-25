@@ -16,7 +16,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-111?style=flat" alt="License: MIT">
-  <img src="https://img.shields.io/badge/server-macOS-111?style=flat" alt="Server: macOS">
+  <img src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%2011-111?style=flat" alt="Runs on macOS and Windows 11">
   <img src="https://img.shields.io/badge/apps-iPhone%20%7C%20Mac%20%7C%20Windows%20%7C%20Web-111?style=flat" alt="Apps: iPhone, Mac, Windows, Web">
 </p>
 
@@ -34,11 +34,11 @@ down, sort it, and choose a model for it.
 
 plop is a free, open-source control room for the AI tools you already use.
 You type one line from your phone, your Mac, a Windows PC or a browser. plop,
-running on your own Mac, turns that line into projects, threads and steps, picks
+running on your own Mac or PC, turns that line into projects, threads and steps, picks
 the right AI and effort for each step, runs them, and comes back with a short
 answer in plain language. You only step in when something needs you.
 
-> [Download plop for Mac](https://plop.sungdong.app/) · [iPhone and iPad on the App Store](https://apps.apple.com/app/id6840802721)
+> [Download plop for Mac or Windows](https://plop.sungdong.app/) · [iPhone and iPad on the App Store](https://apps.apple.com/app/id6840802721)
 
 ## What it does
 
@@ -95,12 +95,15 @@ phone and the other apps are windows into it. More in
 ## Requirements
 
 - A Mac with Apple silicon (M1 or later) running macOS 13 or later that stays on (the optional Mac app requires macOS 26 or later)
+- Or a PC with Windows 11
 - An account for at least one AI tool, for example
   [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
-  [Codex](https://github.com/openai/codex), or Antigravity (`agy`). If it isn't on the Mac yet, plop helps you install it and sign in
+  [Codex](https://github.com/openai/codex), or Antigravity (`agy`). If it isn't on the computer yet, plop helps you install it and sign in
 - Optional: an iPhone, a Windows PC or any browser for asking from elsewhere
 
 ## Install
+
+### Mac
 
 > [plop 1.18.0 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0) requires an Apple silicon Mac running macOS 13 or later.
 
@@ -114,6 +117,16 @@ plop then starts every time you log in. The window you set it up in is the app i
 To update, choose **Update** in Settings, or open the new disk image and double-click plop. Your work and settings stay.
 
 To remove plop, choose **Remove plop** in Settings > Help. It asks whether to keep your data.
+
+### Windows
+
+> [plop 1.19.0 for Windows](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.19.0) requires Windows 11. It is the first Windows version; that page lists what has not been tested yet.
+
+1. Download `plop-<version>-setup.exe` from [that page](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.19.0) and open it.
+2. It isn't code-signed yet, so Windows shows a blue warning. Choose **More info**, then **Run anyway**.
+
+It has its own version number and its own release page, so *Latest* on Releases is the Mac version. The source is in
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.19.0/windows) at the tag `windows-v1.19.0`.
 
 ## Run from source
 
@@ -137,9 +150,9 @@ device language (English and Korean).
 
 ## Privacy
 
-- plop runs on your Mac. There is no plop cloud that stores your work.
+- plop runs on your own computer. There is no plop cloud that stores your work.
 - No account and no sign-in. Devices pair with a QR code.
-- On the same Wi-Fi, devices talk to your Mac directly. Away from home, they
+- On the same Wi-Fi, devices talk to your computer directly. Away from home, they
   go through a relay that only ever sees encrypted data and cannot read it.
   You can run your own relay or use a VPN such as Tailscale.
 - No telemetry.
@@ -156,6 +169,8 @@ The work to make plop usable by anyone, tracked in the open:
 - [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
 - [x] Interface that follows the device language (English and Korean first)
 - [x] Signed and notarized Mac installer on Releases
+- [x] Windows version that runs by itself on a PC
+- [ ] Code-signed Windows installer
 - [x] [iPhone and iPad app on the App Store](https://apps.apple.com/app/id6840802721)
 
 ## Repository layout
@@ -164,7 +179,8 @@ The work to make plop usable by anyone, tracked in the open:
 site/        the website (static, no build step)
 docs/        guides and design notes
 server/      the plop server that runs on your Mac (Python)
-apps/        iPhone, Mac and Windows apps                 (coming)
+apps/        iPhone and Mac apps                          (coming)
+windows/     plop for Windows (Rust), at the tag windows-v1.19.0 for now
 link/        the encrypted relay, plop in a browser with no install, and the link protocol
 ```
 
