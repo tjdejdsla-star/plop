@@ -21,6 +21,8 @@ export async function run(t) {
     { when: /빵/, plan: { title: '빵집 찾아보기' }, do: [end('가까운 빵집은 둘이에요.')] },
     { when: /사진/, plan: { title: '사진 살펴보기' }, do: [end('사진을 살펴봤어요.')] },
   ]);
+  // 한 번만 뜨는 '아이폰에서도 이어 볼 수 있어요'가 떠 있는 9초 동안은 끝난 일 알림이 나오지 않는다
+  await t.page.evaluate(() => localStorage.setItem('plopFrPhoneSaid', '1'));
   await writing(t);
   await attaching(t);
   await choosing(t);
