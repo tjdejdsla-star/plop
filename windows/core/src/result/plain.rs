@@ -75,6 +75,7 @@ rx!(
 );
 rx!(REL, r"(?<![\w/\\.\-~])(?:\.{1,2}[\\/])?[\w.\-가-힣~]+(?:[\\/][\w.\-가-힣~]+)+[\\/]?(?::\d+(?::\d+)?)?");
 rx!(NAME, format!(r"(?i)(?<![\w/\\.\-])[\w\-가-힣.*]*[\w가-힣*]\.(?:{})\b(?::\d+(?::\d+)?)?", *EXTS));
+rx!(SPACED, r"`(?:[A-Za-z]:|~)[\\/][^`]*[\\/]([^`\\/]+)`");
 rx!(LINE_NO, r":\d+(?::\d+)?$");
 rx!(IS_REL, format!(r"(?i)\.(?:{})\b|[\\/]$|^_AI|^drafts|^projects|^Work[\\/]|^작업실", *EXTS));
 rx!(PAREN, format!(r"\s*[(（]\s*(?:{0})\x03(?:\s*[,·]\s*(?:{0})\x03)*\s*[)）]", *WORDS));
@@ -168,7 +169,9 @@ pub fn names_only(text: &str) -> String {
         s.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(s).to_string()
     };
     let bare = |t: &str| {
-        let t = sub(&ABS, &sub(&FILE_URL, t, last), last);
+        // 코드 표시 안의 위치에는 빈칸이 들기도 한다(`C:\내 문서\a.md`)
+        let t = sub(&SPACED, t, |m| format!("`{}`", grp(m, 1)));
+        let t = sub(&ABS, &sub(&FILE_URL, &t, last), last);
         sub(&REL, &t, |m| if has(&IS_REL, grp(m, 0)) { last(m) } else { grp(m, 0).to_string() })
     };
     let mut code = false;
@@ -419,6 +422,7 @@ mod tests {
     fn a_place_can_be_cut_down_to_its_name() {
         let t = "표는 작업실/여행/비용.csv 에 있어요. https://a.com/b/c.html 12/3, /tmp/여행/ 와 C:\\일\\보고.md:12";
         assert_eq!(names_only(t), "표는 비용.csv 에 있어요. https://a.com/b/c.html 12/3, 여행 와 보고.md:12");
+        assert_eq!(names_only(r"`C:\새 폴더\내 표.csv` 와 `~/내 글/a.md`"), "`내 표.csv` 와 `a.md`");
         assert_eq!(names_only("[글](drafts/a.md)\n```\ncat drafts/a.md\n```"), "[글](a.md)\n```\ncat drafts/a.md\n```");
     }
 

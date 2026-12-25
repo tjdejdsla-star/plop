@@ -85,14 +85,13 @@ async function english(t) {
 async function report(t) {
   const PLACE = '작업실/여행/비용.csv';
   t.acts([{ when: '정리해 줘', do: [{ end: `정리했어요.\n\n요약: 정리했어요.\n더 알아둘 것: 표는 ${PLACE} 에 있어요.\n파일: 없음` }] }]);
-  await t.check('설명 수준 셋: 고른 대로 저장되고, 전체 정보일 때만 더 알아둘 것에 파일 위치가 나옴', async () => {
-    for (const [label, id] of [['파일 이름 포함', 'mid'], ['전체 정보', 'pro'], ['요약', 'easy']]) {
+  await t.check('설명 수준 셋: 고른 대로 저장되고, 더 알아둘 것에 파일 이름만·위치까지·쉬운 말로 나옴', async () => {
+    for (const [label, id, want] of [['파일 이름 포함', 'mid', '비용.csv 에'], ['전체 정보', 'pro', `${PLACE} 에`], ['요약', 'easy', '표에']]) {
       await show(t);
       await keeps(t, '설명 수준', label);
       await t.same(async () => (await t.get('/report/level')).report_level, id, '몸통의 값이 달라요');
       await t.give(`${label} 로 정리해 줘`);
-      const [note] = (await t.get('/state')).done[0].report.more;
-      if (note.includes(PLACE) !== (id === 'pro')) throw Error(`${label} 인데 이렇게 나와요: ${note}`);
+      await t.same(async () => (await t.get('/state')).done[0].report.more[0], `표는 ${want} 있어요.`, `${label} 의 글이 달라요`);
     }
   });
 }
