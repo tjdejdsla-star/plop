@@ -138,6 +138,15 @@ async function work(t) {
     await flips('Control+j', 'no-activity');
     await view(t, 'simple');
   });
+  await t.check('Alt+1 – 9 와 Ctrl+1 – 9: 그 차례의 대화 탭이 열리고, 없는 차례는 그대로임', async () => {
+    const tabs = await t.page.locator('#tabs .tab').evaluateAll(list => list.map(b => b.dataset.id));
+    if (tabs.length < 3) throw Error('탭이 셋이 안 돼요: ' + tabs.length);
+    const open = () => t.page.locator('#tabs .tab').evaluateAll(list => list.findIndex(b => b.closest('.chosen')) + 1);
+    for (const [key, n] of [['Alt+2', 2], ['Alt+3', 3], ['Control+1', 1], ['Alt+9', 1]]) {
+      await t.keys(key);
+      await t.same(open, n, key + ' 를 눌렀는데 다른 탭이에요');
+    }
+  });
   await t.check('Alt+D: 자세히에서 그 스레드의 바뀐 것이 열림', async () => {
     await view(t, 'expert');
     await open(t);
@@ -156,15 +165,6 @@ async function work(t) {
     await t.same(() => t.text('#messages h1'), line.title, '내 차례인 스레드가 열리지 않아요');
     await t.post('/ask/' + line.need.ref.split(':')[1], { allow: false });
     await t.phase(line.id, 'new');
-  });
-  await t.check('Alt+1 – 9 와 Ctrl+1 – 9: 그 차례의 대화 탭이 열리고, 없는 차례는 그대로임', async () => {
-    const tabs = await t.page.locator('#tabs .tab').evaluateAll(list => list.map(b => b.dataset.id));
-    if (tabs.length < 3) throw Error('탭이 셋이 안 돼요: ' + tabs.length);
-    const open = () => t.page.locator('#tabs .tab').evaluateAll(list => list.findIndex(b => b.closest('.chosen')) + 1);
-    for (const [key, n] of [['Alt+2', 2], ['Alt+3', 3], ['Control+1', 1], ['Alt+9', 1]]) {
-      await t.keys(key);
-      await t.same(open, n, key + ' 를 눌렀는데 다른 탭이에요');
-    }
   });
 }
 

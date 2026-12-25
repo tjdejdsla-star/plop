@@ -40,6 +40,7 @@ export async function run(t) {
 async function onTime(t) {
   let once, daily, remind;
   await t.check('1분 뒤 한 번, 매일 그때, 1분 뒤 알림: 그때 저절로 시작해 스레드와 알림이 생김', async () => {
+    await t.until(() => new Date().getSeconds() < 50, '분이 바뀌지 않아요', 15);   // 적는 사이에 분이 넘어가면 '매일 그때'는 내일이 맞다
     once = await book(t, '1분 뒤에 제주 날씨 정리해 줘');
     const [h, m] = once.next.slice(11, 16).split(':').map(Number);
     daily = await book(t, `매일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시 ${m}분에 책상 정리 순서 써 줘`);
@@ -50,7 +51,7 @@ async function onTime(t) {
     await t.until(() => threadOf(t, '제주 날씨'), '한 번짜리가 시작되지 않아요', 85);
     await t.until(() => threadOf(t, '책상 정리'), '매일 예약이 시작되지 않아요', 20);
     await t.until(async () => (await t.get('/msgs')).msgs.some(m => /^알림: .*약/.test(m.text)), '알림이 오지 않아요', 20);
-  }, { seconds: 115 });
+  }, { seconds: 130 });
   await t.check('돈 뒤: 한 번짜리와 알림은 목록에서 빠지고, 매일은 내일로 넘어감', async () => {
     await t.until(async () => !(await one(t, once.id)) && !(await one(t, remind.id)), '끝난 예약이 남아 있어요');
     const s = await one(t, daily.id);
