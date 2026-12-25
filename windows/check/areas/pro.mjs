@@ -12,7 +12,7 @@ const TALK = '5f0c1a52-7d1e-4a53-9b0e-1c2d3e4f5a6b';
 export async function run(t) {
   await t.start();
   const said = (name, how = name) => ({ when: name, plan: { title: how }, do: [{ end: `요약: ${name} 다 했어요.\n파일: 없음` }] });
-  t.acts([said('노란 꽃으로'), said('빨간 꽃으로'), said('이어서 적어 줘'), said('꽃다발 그려', '꽃다발 그리기'), said('물 주는 때')]);
+  t.acts([said('잎을 덜어'), said('잎을 더해'), said('노란 꽃으로'), said('빨간 꽃으로'), said('이어서 적어 줘'), said('꽃다발 그려', '꽃다발 그리기'), said('물 주는 때')]);
   await view(t, 'expert');
   await redo(t);
   await elsewhere(t);
@@ -59,6 +59,22 @@ async function redo(t) {
     await answered(t, '노란 꽃으로');
     await open(t, line);
     await answered(t, '빨간 꽃으로');
+  });
+  await t.check('이어서 한 말을 고쳐서 다시 하면: 옮긴 차례가 한 줄로 남고, 누르면 보관한 스레드가 열림', async () => {
+    await open(t, line);
+    await t.write(ENTRY, '잎을 더해 줘');
+    await t.keys('Enter');
+    await answered(t, '잎을 더해');
+    await again(t, '잎을 더해 줘');
+    await t.write(ENTRY, '잎을 덜어 줘');
+    await t.keys('Enter');
+    await answered(t, '잎을 덜어');
+    await t.same(() => t.count('#messages ' + does('moved')), 1, '옮긴 차례가 한 줄이 아니에요');
+    await t.press('#messages ' + does('moved'));
+    await t.sees('#wdS >> text=보관한 스레드');
+    await t.sees('#wdS >> text=/되돌리기 전/');
+    await t.press('.settings-rail [data-act=setback]');
+    await t.gone('#wdS');
   });
 }
 

@@ -97,7 +97,7 @@ function threadBody(){
  return timeline().map((r,i,all)=>{
   if(asked&&r.text===asked&&r.who!=='me'&&i===all.length-1)return '';
   if(r.relocated?.thread)return textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
-  if(r.kind==='moved')return r.to?.id?textBtn('thread',(r.to.title||'이동한 스레드')+' 열기','relay',{id:r.to.id}):'';
+  if(r.kind==='moved')return r.to?.id?textBtn('moved',(r.to.title||'이동한 스레드')+' 열기','relay',{id:r.to.id}):'';
   if(r.kind==='step')return resultCard.step(r);
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';

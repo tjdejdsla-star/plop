@@ -57,15 +57,14 @@ const resultCard=(()=>{
     return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
       ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
       ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
-      ${lines(it,b,off)}${nexts(it,b,off)}
-      ${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}</section>`;
+      ${lines(it,b,off)}${it.fin?finish(it.fin,s,b,off):''}${foot(it,s,b)}${nexts(it,b,off)}</section>`;
   }
-  /* 다음 할 일. 다 못 했거나 끝내지 못했으면 맨 앞이 맡긴 일을 이어 가는 단추라 가장 눈에 띈다 */
+  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 둘째가 왼쪽, 나머지는 작은 글. 위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
   function nexts(it,b,off){
     const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
     if(!all.length)return '';
-    if(!it.missed&&!it.failed)return `<div class="rc-next">${all.map((n,i)=>act(n,i,'tc-soft')).join('')}</div>`;
-    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
+    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main));
+    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,led?'tc-no':'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
   }
   const lines=(it,b,off)=>list(it.lines).map((l,i)=>line(l,i,b,off)).join('');
   /* 멈춰 있는 까닭, 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
@@ -114,16 +113,20 @@ const resultCard=(()=>{
       ${used.length||p.log?.url?`<div class="rc-used"><small>${esc(used.join(' · '))}</small>${p.log?.url?b('log','작업 기록'+ic('fwd')):''}</div>`:''}</div>`;
   }
 
-  /* 하는 중인 일. 누르면 단계가 그 자리에서 펼쳐진다 */
+  const TICK='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  /* 하는 중인 일. 끝난 과정과 같은 표에 지금 단계만 밝게, 표시는 오른쪽 끝에 하나씩. 맨 아랫줄은 자세한 화면을, 단추가 있으면 그 단추를 연다 */
   const since=t=>{ const m=Math.floor((Date.now()/1000-t)/60);return t&&m>0&&m<600?m+'분째':'' };
   function step(it){
     const k=keyOf(it), s=see(k), b=maker(k), live=plopLiveJob(it.job), plan=plopActivePlan(it.plan,live), run=it.s==='r'||live?.status==='running';
     drawn.set(k,it);
-    const off=s.busy?' disabled':'', held=lines(it,b,off), acts=quiet(it.acts,b,off), fold=list(it.acts).length||plan?.total>1;
-    const rest=HP7.paused.has(+it.job), go=rest?'off':it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=held?it.t||'':rest?'멈췄어요':run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
-    const rows=!fold||!s.open?'':`<div class="rc-work"><ul>${list(plan?.steps).map(n=>`<li class="${state(n)}"${n.s==='c'?' aria-current="step"':''}>${MARK[state(n)]}<b>${esc(n.t||'단계')}</b>${XV()?`<small>${esc(stepMetaText(n,live?.pick)||'')}</small>`:''}</li>`).join('')}</ul>${acts}${b('job','자세히 보기'+ic('fwd'))}</div>`;
-    return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}">${b(fold?'fold':'job',`<span class="rc-now">${MARK[run?go:it.s==='m'?'held':'off']}<span role="status">${esc(now)}</span>${many?`<small>${plan.curNum}/${plan.total}</small>`:''}</span>
-      ${many?`<span class="rc-bar" aria-hidden="true">${plan.steps.map(n=>`<i class="${esc(n.s||'w')}"></i>`).join('')}</span>`:''}<span class="rc-by">${esc(ai)}${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}</span>`,'',fold?`aria-expanded="${!!s.open}"`:'')}${held}${rows}</section>`;
+    const off=s.busy?' disabled':'', held=lines(it,b,off), acts=list(it.acts).length, all=list(plan?.steps), title=it.t||'';
+    const rest=HP7.paused.has(+it.job), go=rest?'off':it.waits||it.s==='m'?'held':run?'run':'off', ai=AIN[aiK(live?.engine||it.ai)]||'';
+    const now=held?'':rest?'멈췄어요':run&&!it.waits&&live?.now!==title&&live?.now||it.now||'';
+    const row=(name,say,state,on)=>`<li${on?' class="on" aria-current="step"':state==='off'?' class="off"':''}><b>${esc(name)}</b><p>${esc(say===name?'':say)}</p><small>${state==='off'?'':state==='in'?TICK:MARK[state]}</small></li>`;
+    const rows=all.length?all.map(n=>{ const on=n.s==='c';return row(n.t||'단계',[on&&now,XV()&&stepMetaText(n,live?.pick)].filter(Boolean).join(' · '),n.s==='d'?'in':on?go:'off',on) }).join(''):held?'':row(now||(run?'하는 중':'기다리는 중'),'',go,true);
+    const foot=`<b>${all.length>1?`과정 ${all.length}단계`:'과정'}</b><span>${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}${ai?`<span>${esc(ai)}</span>`:''}</span>`;
+    return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p role="status">${esc(title||now)}</p></div>${held}${rows?`<div class="rc-work"><div class="rc-table"><ol class="rc-steps">${rows}</ol></div></div>`:''}
+      <div class="rc-foot">${acts?b('fold',foot+ic('chev'),'',`aria-expanded="${!!s.open}"`):b('job',foot+ic('fwd'),'','aria-label="자세히 보기"')}</div>${acts&&s.open?`<div class="rc-work">${quiet(it.acts,b,off)}${b('job','자세히 보기'+ic('fwd'))}</div>`:''}</section>`;
   }
 
   /* ---- 누르기 ---- */
