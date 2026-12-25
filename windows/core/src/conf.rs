@@ -31,6 +31,11 @@ fn default_data() -> PathBuf {
     std::env::var_os("PLOP_DATA").map_or_else(usual_data, PathBuf::from)
 }
 
+/// 자료 폴더를 따로 정해 켠 사본인가. 사본은 진짜 작업실에 글을 적지 않는다.
+pub fn is_copy() -> bool {
+    data() != usual_data()
+}
+
 /// 시험은 자리를 정하지 않고 불러도 이 컴퓨터의 진짜 자료 폴더에 닿지 않는다.
 #[cfg(test)]
 fn default_data() -> PathBuf {

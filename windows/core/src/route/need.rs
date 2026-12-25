@@ -88,6 +88,8 @@ pub struct Need {
     pub web: bool,
     pub see: bool,
     pub hear: bool,
+    /// 로그인된 웹이나 앱 화면을 직접 눌러야 끝나나. 나누는 AI 가 적은 것만 본다
+    pub hands: bool,
     pub long: bool,
     pub heavy: bool,
     pub light: bool,
@@ -149,6 +151,7 @@ pub fn read(w: &Want) -> Need {
         long: says("long") || kind == "longread" || guess(kinds.contains(&"longread")),
         see: says("see") || PHOTO.is_match(files) || crate::reading::any(body),
         hear: says("hear") || VOICE.is_match(files),
+        hands: says("hands"),
         feel: says("feel") || guess(FEEL.is_match(body)),
         risk: says("risk") || guess(RISK.is_match(body)),
         heavy,

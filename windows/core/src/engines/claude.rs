@@ -68,6 +68,8 @@ const NOT_OURS: [&str; 7] = [
 ];
 /// 명령줄에 바로 적을 지시문의 길이. 윈도우의 명령줄은 모두 합쳐 32,767 글자까지라, 넘으면 파일로 준다.
 const INLINE: usize = 16_000;
+/// 맡긴 일의 문맥이 이만큼(토큰) 차면 앞을 간추린다.
+const COMPACT_AT: i64 = 200_000;
 /// 사용량을 묻고 기다리는 시간.
 const QUOTA: Duration = Duration::from_secs(40);
 
@@ -213,15 +215,17 @@ impl Claude {
             }
             (Tools::All, _) => {
                 add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", "project,local"]);
-                add(&["--settings", &denied().to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
+                let mut own = denied();
+                if req.hand == Some(Hand::Chrome) {
+                    own["hooks"] = door(app, req.job.unwrap_or(0))?; // 문을 단 뒤에만 붙인다
+                    add(&["--chrome"]);
+                }
+                add(&["--settings", &own.to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
                 if let Some(jid) = req.job {
                     let cfg = papers.put(&format!("mcp-{jid}.json"), &gate(app, req, jid)?.to_string())?;
                     add(&["--mcp-config", &cfg, "--permission-prompt-tool", &format!("mcp__{GATE}__approve")]);
                 }
                 req.gear.packs.iter().for_each(|d| add(&["--plugin-dir", &d.to_string_lossy()]));
-                if req.hand == Some(Hand::Chrome) {
-                    add(&["--chrome"]);
-                }
                 if req.light || !needs_connectors(req) {
                     add(&["--strict-mcp-config"]);
                 }
@@ -263,9 +267,10 @@ impl Claude {
         if req.role != Role::Work {
             c.env("CLAUDE_CODE_MAX_RETRIES", "4");
         }
-        // 길어진 일은 20만 토큰쯤에서 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다
-        if req.tools == Tools::All && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
-            c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000");
+        // 길어진 일은 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다. 0 이면 Claude Code 에 맡긴다
+        let size = self.conf["compact_window"].as_i64().unwrap_or(COMPACT_AT);
+        if req.tools == Tools::All && size > 0 && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
+            c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", size.max(100_000).to_string());
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
         match req.tools {
@@ -297,6 +302,14 @@ impl Claude {
         };
         Some(then(&way, &req))
     }
+}
+
+/// 사용자의 Chrome 앞의 문. 그 도구는 허락 도구를 거치지 않고 스스로 정하는 때가 있어, 늘 먼저 불리는 훅에 건다.
+fn door(app: &A, jid: i64) -> Result<Value, String> {
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let me = me.to_string_lossy().replace('\'', "'\\''");
+    let run = format!("PLOP_JOB_ID={jid} PLOP_URL='{}' '{me}' gate {}", app.url(), crate::gate::HOOK);
+    Ok(json!({"PreToolUse": [{"matcher": "mcp__claude-in-chrome__.*", "hooks": [{"type": "command", "command": run, "timeout": 86400}]}]}))
 }
 
 /// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
@@ -372,8 +385,8 @@ impl Engine for Claude {
             args.extend(req.fork.then(|| "--fork-session".into()));
         }
         let mut read = Reader::new(req);
-        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on));
-        connectors::met(&app.store, &self.name, &read.tools);
+        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, &|t| req.left(app, t).is_none(), stop, &mut |l| read.line(l, on));
+        connectors::met(&app.store, &self.name, &read.tools, &read.shut);
         read.called.iter().for_each(|t| connectors::used(&app.store, &self.name, t));
         match ran {
             Ok(ended) => only_this_time(app, &SUMS, read.finish(req, &ended, stop.is(), started.elapsed())),
@@ -417,6 +430,8 @@ mod tests {
         let (with, without) = (job(Some(Hand::Chrome)), job(None));
         let has = |l: &[String], x: &str| l.iter().any(|a| a == x);
         assert!(has(&with, "--chrome") && !has(&without, "--chrome"));
+        let door = |l: &[String]| l.iter().any(|a| a.contains("PreToolUse") && a.contains("mcp__claude-in-chrome__.*") && a.contains("gate --hook"));
+        assert!(door(&with) && !door(&without), "사용자의 Chrome 은 문을 단 뒤에만 붙인다");
     }
 
     #[test]

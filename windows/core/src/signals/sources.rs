@@ -86,7 +86,7 @@ fn words(v: &Value) -> Vec<String> {
 fn basic(id: &str) -> Value {
     match id {
         "server" => json!({"on": true, "do": "ask", "every": 60, "targets": []}),
-        "github" => json!({"on": true, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "events": EVENTS}),
+        "github" => json!({"on": true, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "quiet_min": 60, "events": EVENTS}),
         // 한 일정을 두 번쯤 보게 되어, 한 번 읽지 못해도 놓치지 않는다
         "calendar" => json!({"on": false, "do": "ask", "every": 3600, "ahead": 120}),
         "mail" => json!({"on": false, "do": "ask", "every": 1800}),

@@ -4,6 +4,7 @@
 mod again;
 mod gate;
 mod journal;
+mod live;
 mod plan;
 
 use crate::link::{self, mail};
@@ -32,6 +33,7 @@ fn start(app: &A) {
     let (tx, queue) = unbounded_channel();
     if app.of::<Push>().line.set(tx).is_ok() {
         app.rt.spawn(work(app.clone(), queue));
+        live::start(app);
     }
 }
 
@@ -200,13 +202,12 @@ fn r_test(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "sent": send(app, &ev)}).into())
 }
 
-/// 잠금 화면에 떠 있는 진행 표시(Live Activity)의 번호. 이것은 Apple 열쇠로만 고칠 수 있고 중계도 받지 않는다.
-/// 되지 않는다고 답하면 앱이 스스로 고치고 닫는다.
-fn r_live(_: &A, rq: &Rq) -> Res {
-    if !hex(&rq.json()?["token"], 32, 400) {
+fn r_live(app: &A, rq: &Rq) -> Res {
+    let d = rq.json()?;
+    if !hex(&d["token"], 32, 400) {
         return bad(400, "Live Activity 토큰 모양이 맞지 않아요.");
     }
-    Ok(json!({"ok": false}).into())
+    Ok(json!({"ok": live::register(app, &d)}).into())
 }
 
 fn r_log(app: &A, rq: &Rq) -> Res {

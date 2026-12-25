@@ -152,7 +152,7 @@ fn what_was_skipped_is_a_line_under_the_result() {
     d.until(id, "done");
     let s = &d.app.store;
     let input = json!({"command": "gh pr create --title 새판"});
-    let Verdict::Ask(a) = judge(&d.app, &Call { job: Some(id), tool: "Bash", input: &input }) else { panic!("물어야 한다") };
+    let Verdict::Ask(a) = judge(&d.app, &Call { job: Some(id), tool: "Bash", input: &input, id: "" }) else { panic!("물어야 한다") };
     s.x("UPDATE asks SET status='expired', expires=?, decided=? WHERE id=?", (now() - 5.0, now() - 4.0, a));
     let v = thread(&d, t);
     assert_eq!(v["need"]["ref"], format!("ask:{a}"));

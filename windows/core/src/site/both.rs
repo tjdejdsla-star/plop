@@ -1,26 +1,33 @@
 //! 못 합친 것을 카드에서 풀기: 둘 다 살려 합치기(/both), 마저 고치기(/more). 한 번 더 합쳐 보고, 안 되면 같은 일의 AI 에게 이어서 시킨다.
 use super::rec::{self, Site, State};
-use super::settle::gather;
+use super::settle::{gather, Which};
 use super::{card, landed, routes, settle, took, Sites};
 use crate::prelude::*;
 use crate::work;
 
 const BUSY: &str = "이 일을 지금 하고 있어요. 끝난 뒤에 다시 눌러 주세요.";
 
-fn held(id: i64) -> Option<Site> {
-    rec::load(id).sites.into_iter().find(|s| s.state == State::Held)
+fn held(id: i64, which: Which<'_>) -> Option<Site> {
+    rec::load(id).sites.into_iter().find(|s| s.state == State::Held && which.has(s))
 }
 
 /// POST /site/N/both
 pub fn both(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    let j = job(app, id)?;
-    let (sum, _) = gather(app, id, j.s("title"), "", true);
+    Ok(if put(app, &job(app, id)?, None)? {
+        routes::said(app, id, json!({"ok": true}), "원본에 합쳤어요", "undo")
+    } else {
+        json!({"ok": true, "say": "둘 다 살려서 합치고 있어요"}).into()
+    })
+}
+
+/// 자리(이름을 주면 그것만)를 원본에 넣는다. 겹쳤으면 같은 일의 AI 에게 풀게 시키고 false.
+pub fn put(app: &A, j: &Row, only: Option<&[String]>) -> Result<bool, Bad> {
+    let (id, which) = (j.i("id"), Which::Hand(only));
+    let (sum, _) = gather(app, id, j.s("title"), "", which);
     routes::recount(app, id);
-    let Some(left) = held(id) else {
-        sum.merged.iter().for_each(|(name, n)| app.store.note_quiet(id, &format!("{name} 원본에 합쳤어요(파일 {n}개).")));
-        return Ok(routes::said(app, id, json!({"ok": true}), "원본에 합쳤어요", "undo"));
-    };
+    sum.merged.iter().for_each(|(name, n)| app.store.note_quiet(id, &format!("{name} 원본에 합쳤어요(파일 {n}개).")));
+    let Some(left) = held(id, which) else { return Ok(true) };
     let code = landed::code(&left);
     if !["clash", "dirty"].contains(&code) {
         return bad(409, landed::line(&left));
@@ -28,8 +35,8 @@ pub fn both(app: &A, rq: &Rq) -> Res {
     let took = if code == "dirty" { take(app, id, &left) } else { None };
     let from = took.clone().or(left.base_branch.clone());
     let text = settle::again(id, &left.name, &left.stuck, from.as_deref());
-    hand_over(app, &j, &left, took, &text, "둘 다 살려 합치기")?;
-    Ok(json!({"ok": true, "say": "둘 다 살려서 합치고 있어요"}).into())
+    hand_over(app, j, &left, took, &text, "둘 다 살려 합치기")?;
+    Ok(false)
 }
 
 /// 원본에서 고치던 것을 담는다. 자리를 치웠으면 AI 가 설 자리가 날 때까지 기다릴 수 없어 가지에서 다시 편다.
@@ -49,7 +56,7 @@ fn take(app: &A, id: i64, left: &Site) -> Option<String> {
 pub fn more(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
     let j = job(app, id)?;
-    let Some(left) = held(id) else { return bad(409, "마저 고칠 것이 없어요.") };
+    let Some(left) = held(id, Which::Hand(None)) else { return bad(409, "마저 고칠 것이 없어요.") };
     let (why, dir) = (left.why.clone().unwrap_or_default(), left.dir.display());
     let text = match landed::code(&left) {
         "review" => "[검토] 직접 돌려 본 검토에서 안 된 것이 있다. 무엇이 안 됐는지 다시 돌려 보고 마저 고친 뒤 같은 형식(요약: / 파일:)으로 끝맺어라.".to_string(),

@@ -31,15 +31,15 @@ pub struct Ended {
     pub late: bool,
 }
 
-/// 띄우고 끝날 때까지 줄마다 on_line 을 부른다.
-pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line: &mut dyn FnMut(&str) -> Next) -> io::Result<Ended> {
+/// 띄우고 끝날 때까지 줄마다 on_line 을 부른다. over 는 그때 시작한 것이 시간을 다 썼는지 답한다.
+pub fn run(cmd: &mut Command, input: &str, over: &dyn Fn(Instant) -> bool, stop: &Stop, on_line: &mut dyn FnMut(&str) -> Next) -> io::Result<Ended> {
     let mut p = proc::spawn(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let killer = p.killer();
     stop.watch(killer.clone());
     let err = tail(p.child.stderr.take());
     feed(p.child.stdin.take(), input.as_bytes().to_vec());
     let lines = pump(p.child.stdout.take());
-    let end = Instant::now() + limit;
+    let start = Instant::now();
     let (mut ended, mut done, mut gone) = (Ended::default(), None::<Instant>, None::<Instant>);
     let mut enough = false;
     loop {
@@ -58,7 +58,7 @@ pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line
                 }
             }
         }
-        ended.late = Instant::now() > end;
+        ended.late = over(start);
         let stuck = done.is_some_and(|t| t.elapsed() > AFTER_END) || gone.is_some_and(|t| t.elapsed() > ORPHAN);
         if enough || ended.late || stuck {
             killer.kill();

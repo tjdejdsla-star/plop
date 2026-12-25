@@ -106,8 +106,16 @@ pub fn look(app: &A) {
     if std::mem::replace(&mut live.servers.lock().busy, true) {
         return;
     }
-    let got = ask();
+    let (mut got, first) = std::thread::scope(|t| {
+        let first = t.spawn(|| if cfg!(test) { None } else { engines::claude_opens(ASK) });
+        (ask(), first.join().ok().flatten())
+    });
+    let (tools, shut) = first.unwrap_or_default();
+    for row in got.iter_mut().flatten().filter(|r| shut.contains(&r.0)) {
+        row.1 = "login";
+    }
     crate::connectors::listed(&app.store, got.as_deref().map_err(|e| *e));
+    crate::connectors::met(&app.store, "claude", &tools, &shut);
     {
         let mut s = live.servers.lock();
         s.busy = false;

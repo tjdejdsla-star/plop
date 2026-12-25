@@ -1,6 +1,7 @@
 //! 확인 카드(asks 표): AI 가 허용을 물으면 하나 생기고, 답하거나 시간이 지나면 닫힌다.
 use super::*;
-use crate::choice;
+use crate::{choice, lastask};
+use std::time::Duration;
 
 /// 새 확인 카드.
 #[derive(Clone, Debug)]
@@ -16,6 +17,8 @@ pub struct NewAsk {
     pub input: Value,
     /// 답할 때까지 그 일이 멈춰 있는가
     pub blocking: bool,
+    /// 알림은 낸 쪽이 제 말로 한다
+    pub quiet: bool,
     /// 몇 초 뒤에 답이 없는 것으로 치는가(None 이면 끝없이)
     pub timeout: Option<f64>,
     pub sig: Option<String>,
@@ -36,6 +39,7 @@ impl Default for NewAsk {
             tool: None,
             input: Value::Null,
             blocking: true,
+            quiet: false,
             timeout: Some(1800.0),
             sig: None,
             cat: None,
@@ -66,6 +70,9 @@ impl Store {
             (a.job, &a.kind, &title, &a.what, &a.from, &a.tool, input, a.blocking as i64, at, a.timeout.map(|t| at + t), &a.sig, &a.cat, why, more_text),
         );
         self.changed();
+        if a.quiet {
+            return id;
+        }
         // 바깥 알림에는 어느 일에서 무엇을 하려는지가 먼저 보이게 한다. 잠금 화면에는 명령 원문 대신 쉬운 말(say)만 쓴다.
         let say = st(&more["say"]).to_string();
         let from = if a.from.is_empty() || a.from == "플롭" { String::new() } else { format!("'{}' 일에서", a.from) };
@@ -103,8 +110,8 @@ impl Store {
     pub fn decide(&self, aid: i64, allow: bool, note: Option<&str>) -> bool {
         let late = {
             let _g = self.lock();
-            // 고르는 카드는 보기를 골라야만 닫힌다(choice)
-            let Some(a) = self.ask(aid).filter(|a| a.s("status") == "pending" && !choice::is_choice(a)) else { return false };
+            // 고르는 카드는 보기를 골라야만, 마지막 확인은 카드를 열어야만 닫힌다(choice, lastask)
+            let Some(a) = self.ask(aid).filter(|a| a.s("status") == "pending" && !choice::is_choice(a) && a.s("kind") != lastask::KIND) else { return false };
             let late = a.of("expires").is_some_and(|e| now() >= e);
             if !late {
                 self.close_ask(aid, if allow { "allowed" } else { "denied" }, note);
@@ -128,6 +135,15 @@ impl Store {
         hit
     }
 
+    /// 마지막 확인 카드를 닫는다. 이미 닫혔으면 false.
+    pub fn close_last(&self, aid: i64, status: &str, note: &str) -> bool {
+        let hit = self.close_ask(aid, status, Some(note));
+        if hit {
+            self.after_decide(aid);
+        }
+        hit
+    }
+
     fn close_ask(&self, aid: i64, status: &str, note: Option<&str>) -> bool {
         self.x("UPDATE asks SET status=?, note=?, decided=? WHERE id=? AND status='pending'", (status, note, now(), aid)) > 0
     }
@@ -137,6 +153,7 @@ impl Store {
         if let Some(jid) = a.oi("job_id") {
             let start = a.s("kind") == crate::permissions::START;
             let word = match a.s("status") {
+                _ if a.s("kind") == lastask::KIND => a.s("note"),
                 "allowed" if start => "시작",
                 "denied" if start => "담아 두기",
                 "expired" if start => "답이 없었어요",
@@ -162,6 +179,17 @@ impl Store {
             (a.s("status") != "pending").then_some(a)
         })
         .or_else(|| self.ask(aid))
+    }
+
+    /// 이 일이 since 뒤로 카드의 답을 기다린 시간. 겹친 카드는 한 번만 센다.
+    pub fn asked_for(&self, jid: i64, since: f64) -> Duration {
+        let (mut end, mut sum) = (since, 0.0);
+        for r in self.q("SELECT created, IFNULL(decided, ?1) AS till FROM asks WHERE job_id=?2 AND blocking=1 ORDER BY created", rusqlite::params![now(), jid])
+        {
+            sum += (r.f("till") - r.f("created").max(end)).max(0.0);
+            end = end.max(r.f("till"));
+        }
+        Duration::from_secs_f64(sum)
     }
 
     /// 확인 카드의 답을 기다리느라 멈춰 있는 일들.
@@ -310,5 +338,19 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         s.decide(id, false, Some("싫어요"));
         assert_eq!(h.join().unwrap(), "denied");
+    }
+
+    #[test]
+    fn time_spent_on_answers_is_counted_once() {
+        let s = memory_store();
+        let at = now();
+        for (from, till) in [(100.0, Some(80.0)), (90.0, Some(60.0)), (20.0, None)] {
+            let id = s.add_ask(NewAsk { title: "해도 될까요?".into(), job: Some(1), blocking: true, ..Default::default() });
+            s.x("UPDATE asks SET created=?, decided=? WHERE id=?", (at - from, till.map(|t| at - t), id));
+        }
+        let near = |since: f64, want: f64| (s.asked_for(1, at - since).as_secs_f64() - want).abs() < 2.0;
+        assert!(near(200.0, 60.0), "겹친 카드 40초와 아직 기다리는 20초");
+        assert!(near(70.0, 30.0), "일을 시작하기 전에 기다린 것은 빼고 센다");
+        assert_eq!(s.asked_for(2, 0.0), Duration::ZERO);
     }
 }

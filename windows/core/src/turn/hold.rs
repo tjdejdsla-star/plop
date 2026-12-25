@@ -2,8 +2,8 @@
 //! 기다리는 것은 kv 에 두어 카드마다 보인다. plop 이 그사이 꺼지면 보내지 않은 것이다.
 use crate::permissions::plain;
 use crate::prelude::*;
-use crate::ship;
 use crate::threads::text::rx;
+use crate::{lastask, ship};
 
 rx!(DOES, r"(\S+)도 될까요\?$");
 
@@ -39,6 +39,9 @@ pub fn asked(a: &Row, d: &Value) -> Option<f64> {
 
 /// '올려도 될까요?' → '{n}초 뒤에 올려요'
 fn words(a: &Row) -> String {
+    if a.s("kind") == lastask::KIND {
+        return format!("{{n}}초 뒤에 {}", lastask::does(st(&a.json("more")["yes_label"])).unwrap_or("진행해요"));
+    }
     let asked = plain::of_row(a).filter(|_| a.b("tool_name")).map_or(String::new(), |p| p.text);
     let does = match DOES.captures(&asked) {
         Some(m) => format!("{}요", &m[1]),

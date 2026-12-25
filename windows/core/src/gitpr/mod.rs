@@ -79,6 +79,15 @@ fn sites(app: &A, job: i64) -> Result<Vec<Site>, Bad> {
     Ok(all)
 }
 
+/// 화면이 보고 있던 PR(number)이 그사이 바뀌었으면 막는다. 번호를 보내지 않으면 그대로 지나간다.
+fn still(d: &Value, sites: &[Site]) -> Result<(), Bad> {
+    let now = |n: &Value| sites.iter().any(|s| s.pr_number.is_some_and(|p| n.to_string().trim_matches('"') == p.to_string()));
+    match &d["number"] {
+        n if n.is_null() || now(n) => Ok(()),
+        _ => bad(409, "보고 있던 PR 이 지금 것과 달라요. 화면을 새로 연 뒤 다시 해 주세요."),
+    }
+}
+
 /// 자리의 기록에 적는다.
 fn write(app: &A, job: i64, s: &Site, f: impl FnOnce(&mut Site)) {
     crate::site::amend(app, owner(app, job), &s.origin, f);

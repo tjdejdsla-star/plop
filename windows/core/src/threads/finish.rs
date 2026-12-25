@@ -7,8 +7,8 @@ use super::text::{duration, plain, report, rx};
 use super::{show, stopped};
 use crate::app::A;
 use crate::models;
-use crate::result::changes;
 use crate::result::next::for_failed;
+use crate::result::{changes, files};
 use crate::site::landed;
 use crate::store::{Row, Store};
 use crate::turn::missed;
@@ -94,10 +94,16 @@ fn split(all: &Value) -> (Vec<Value>, Vec<Value>) {
     (first, rest.into_iter().chain(more).collect())
 }
 
-/// 이름 없는 파일 칸과, 제목·결과 문장·파일 이름을 되풀이한 미리 보기 줄을 뺀다.
+/// 이름 없는 파일 칸과, 제목·결과 문장·파일 이름을 되풀이한 미리 보기 줄을 뺀다. 다른 결과물이 있으면 작업 기록 파일도 뺀다.
 fn once(card: &mut Map<String, Value>, title: &str) {
     let list = |v: Option<Value>| v.and_then(|v| v.as_array().cloned()).unwrap_or_default();
-    let files: Vec<Value> = list(card.shift_remove("files")).into_iter().filter(|f| truthy(&f["name"])).collect();
+    let mut files: Vec<Value> = list(card.shift_remove("files")).into_iter().filter(|f| truthy(&f["name"])).collect();
+    let log = |f: &Value| files::is_log(st(&f["name"]));
+    let seen = || card.get("show").and_then(Value::as_array).is_some_and(|l| l.iter().any(|s| truthy(&s["url"])));
+    if files.iter().any(log) && (!files.iter().all(log) || seen()) {
+        files.retain(|f| !log(f));
+        card.shift_remove("preview");
+    }
     for k in ["head", "missed"] {
         if let Some(v) = card.get_mut(k) {
             *v = json!(said(st(v)));
@@ -355,5 +361,24 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
     d["card"] = Value::Object(card);
     if three {
         d.get_mut("process").into_iter().for_each(process::tidy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_file_stays_out_of_the_card_when_there_is_something_else_to_see() {
+        let (log, page) = (json!({"name": "플롭-917-점검-작업기록.md", "url": "/n"}), json!({"name": "점검표.html", "url": "/p"}));
+        let lines = json!(["무엇을 했는지 적은 줄이에요."]);
+        let kept = |card: Value| {
+            let mut card = card.as_object().cloned().unwrap();
+            once(&mut card, "");
+            (card.get("files").cloned().unwrap_or_default(), card.contains_key("preview"))
+        };
+        assert_eq!(kept(json!({"files": [log, page], "preview": lines})), (json!([page]), false));
+        assert_eq!(kept(json!({"files": [log], "show": [{"kind": "doc", "url": "/done/1/show/0/doc"}]})), (Value::Null, false));
+        assert_eq!(kept(json!({"files": [log], "preview": lines})), (json!([log]), true), "그것뿐이면 둔다");
     }
 }

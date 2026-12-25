@@ -39,8 +39,10 @@ pub mod hitch;
 pub mod http;
 pub mod i18n;
 pub mod keybox;
+pub mod lastask;
 pub mod limitwatch;
 pub mod link;
+pub mod listen;
 pub mod logs;
 #[cfg(target_os = "macos")]
 pub mod macask;
@@ -78,6 +80,7 @@ pub mod ship;
 pub mod signals;
 pub mod site;
 pub mod state;
+pub mod status;
 pub mod storage;
 pub mod store;
 pub mod suggest;

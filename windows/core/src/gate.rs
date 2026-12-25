@@ -3,11 +3,13 @@
 //!
 //! 일마다 하나씩 따로 떠서 일이 끝날 때까지 남아 있으므로 가벼워야 한다: 비동기 실행기 없이 한 줄씩 읽고 답한다.
 //! 환경 변수: PLOP_URL(예: http://127.0.0.1:8787), PLOP_JOB_ID
+use crate::util::st;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::time::{Duration, Instant};
 
 const NAME: &str = "plopgate";
+pub(crate) const HOOK: &str = "--hook";
 /// 한 번에 이만큼씩 답을 기다린다.
 const POLL: u64 = 25;
 /// plop 이 다시 켜지는 동안에는 닿지 않는다. 이만큼은 다시 물어본다.
@@ -80,16 +82,17 @@ impl Plop {
     }
 
     /// 허용이면 Ok, 아니면 AI 에게 줄 말. 물어볼 수 없으면 거절이다.
-    fn approve(&self, tool: &str, input: &Value) -> Result<(), String> {
-        if ours(tool) {
+    fn approve(&self, act: &Act) -> Result<(), String> {
+        if ours(act.tool) {
             return Ok(());
         }
-        self.wait_answer(tool, input).unwrap_or_else(|f| Err(format!("plop 에 물어볼 수 없어 거절로 처리했습니다 ({}).", f.name())))
+        self.wait_answer(act).unwrap_or_else(|f| Err(format!("plop 에 물어볼 수 없어 거절로 처리했습니다 ({}).", f.name())))
     }
 
-    fn wait_answer(&self, tool: &str, input: &Value) -> Result<Result<(), String>, Fail> {
-        let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).ok();
-        let body = json!({"job_id": self.job, "tool_name": tool, "tool_input": input, "cwd": cwd});
+    fn wait_answer(&self, act: &Act) -> Result<Result<(), String>, Fail> {
+        let here = || std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).ok();
+        let cwd = act.cwd.map(String::from).or_else(here);
+        let body = json!({"job_id": self.job, "tool_name": act.tool, "tool_input": act.input, "cwd": cwd, "call": act.id});
         let mut a = self.patient(|| self.call("/internal/asks", Some(&body), 60))?;
         let id = a["id"].as_i64().ok_or_else(|| Fail::Away("확인 번호가 없음".into()))?;
         loop {
@@ -161,11 +164,32 @@ impl Plop {
 
     fn verdict(&self, args: &Value) -> Value {
         let input = if args["input"].is_object() { args["input"].clone() } else { json!({}) };
-        match self.approve(args["tool_name"].as_str().unwrap_or("?"), &input) {
+        let act = Act { tool: args["tool_name"].as_str().unwrap_or("?"), input: &input, id: st(&args["tool_use_id"]), cwd: None };
+        match self.approve(&act) {
             Ok(()) => json!({"behavior": "allow", "updatedInput": input}),
             Err(m) => json!({"behavior": "deny", "message": m}),
         }
     }
+
+    /// 도구를 쓰기 앞의 훅. 해도 되면 None, 아니면 거절하는 글. 알아볼 수 없는 것은 거절한다.
+    fn hook(&self, m: &Value) -> Option<Value> {
+        let act = Act { tool: st(&m["tool_name"]), input: &m["tool_input"], id: st(&m["tool_use_id"]), cwd: m["cwd"].as_str() };
+        let said = match act.input.is_object() && !act.tool.is_empty() {
+            true => self.approve(&act),
+            false => Err("plop 이 이 동작을 알아보지 못해 거절로 처리했습니다.".into()),
+        };
+        let why = said.err()?;
+        Some(json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+    }
+}
+
+/// 하려는 동작 하나.
+struct Act<'a> {
+    tool: &'a str,
+    input: &'a Value,
+    /// AI 가 그 부르기에 붙인 이름표
+    id: &'a str,
+    cwd: Option<&'a str>,
 }
 
 fn short(e: &ureq::Error) -> String {
@@ -202,8 +226,16 @@ fn tools(with_job: bool) -> Vec<Value> {
     }
 }
 
-pub fn main() -> i32 {
+/// `gate` 는 허용 도구, `gate --hook` 은 도구를 쓰기 앞마다 한 번씩 불리는 훅.
+pub fn main(args: &[String]) -> i32 {
     let plop = Plop::from_env();
+    if args.first().is_some_and(|a| a == HOOK) {
+        let asked = serde_json::from_reader(std::io::stdin().lock()).unwrap_or(Value::Null);
+        if let Some(no) = plop.hook(&asked) {
+            println!("{no}");
+        }
+        return 0;
+    }
     serve(|m| plop.reply(m))
 }
 

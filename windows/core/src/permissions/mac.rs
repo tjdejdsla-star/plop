@@ -3,8 +3,11 @@ use super::life::vital_name;
 use super::shell::progs::{self, has, plain, Names, CODERS, HOSTS, SHELLS, WEB};
 use super::shell::{base, literal, Prog, Scan};
 use super::words::has_word;
+use crate::os::proc;
 use regex::Regex;
+use std::process::Command;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 fn re(s: &str) -> Regex {
     Regex::new(s).unwrap()
@@ -59,6 +62,7 @@ pub fn reads(p: &Prog) -> Option<bool> {
     Some(match p.name.as_str() {
         n if QUIET.has(n) => true,
         "sysctl" => !any(&["-w", "-f", "-p"]) && !p.args.iter().any(|a| a.contains('=')),
+        "memory_pressure" => p.args.is_empty() || p.args.iter().all(|a| a == "-Q"),
         "ifconfig" => plain(&p.args).len() < 2,
         "xattr" => dashes().all(|a| a[1..].chars().all(|c| "lprsvxh".contains(c))),
         "route" => any(&["get"]) && !any(&["add", "delete", "change", "flush"]),
@@ -221,7 +225,7 @@ pub fn unclear(res: &Scan) -> bool {
             files.iter().any(|f| RUNS.is_match(f))
                 || app.is_some_and(|a| TERMINALS.has(&a.to_lowercase()) || a.eq_ignore_ascii_case("script editor")) && !files.is_empty()
         }
-        n if has(SHELLS, n) || has(CODERS, n) || has(HOSTS, n) => p.args.iter().any(|a| fresh(a)),
+        n if has(SHELLS, n) || has(CODERS, n) || has(HOSTS, n) => p.args.iter().any(|a| !a.contains("://") && fresh(a)),
         _ => p.head.contains('/') && fresh(&p.head),
     })
 }
@@ -367,4 +371,12 @@ pub fn compose(s: &str) -> String {
         out.push(joined.and_then(char::from_u32).unwrap_or(c));
     }
     out.into_iter().collect()
+}
+
+/// 맨 앞에 있는 앱의 이름표(권한이 필요 없는 길). 무엇인지 읽지 못하면 "?".
+pub fn front() -> String {
+    static ID: LazyLock<Regex> = LazyLock::new(|| re(r#"(?:bundleID|CFBundleIdentifier)"?\s*=\s*"([^"]+)""#));
+    let ask = |args: &[&str]| proc::output(Command::new("/usr/bin/lsappinfo").args(args), None, Duration::from_secs(3)).map(|o| o.out).unwrap_or_default();
+    let said = ask(&["info", "-only", "bundleid", ask(&["front"]).trim()]);
+    ID.captures(&said).map_or_else(|| if said.trim().is_empty() { String::new() } else { "?".into() }, |c| c[1].to_string())
 }

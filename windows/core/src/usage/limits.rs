@@ -12,6 +12,8 @@ use std::sync::LazyLock;
 
 /// 다시 읽은 옛 안내와 새 안내의 풀리는 때가 이만큼 안에 있으면 같은 창이다.
 const SAME: f64 = 300.0;
+/// 공식 글로 확인하지 못한 "꽉 참"을 믿는 동안. 정말 꽉 찼으면 다음에 쓸 때 다시 거절되며 새로 적힌다
+const FULL_KEEP: f64 = 3600.0;
 /// 비율이 바뀐 기록을 두는 동안
 const LOG_KEEP: f64 = 60.0 * 86400.0;
 
@@ -90,6 +92,9 @@ pub fn note(app: &A, kind: &str, engine: &str, w: &Value, sure: bool) {
         }
         rec["pct"] = json!(pct as i64);
         rec["seen"] = json!(t);
+    }
+    if rejected {
+        rec["seen"] = json!(t); // 비율 없이 오는 거절도 본 것이다
     }
     if let Some(r) = reset {
         rec["reset"] = json!(r);
@@ -176,6 +181,22 @@ fn named(base: &str, engine: &str) -> String {
     }
 }
 
+/// 창의 비율만 모르는 것으로 되돌린다. 거절 표시가 남으면 풀린 뒤에도 쉬게 되므로 함께 지운다.
+fn forget(app: &A, kind: &str, engine: &str) {
+    let mut rec = limit(app, kind, engine);
+    if !rec["pct"].is_null() || !rec["status"].is_null() {
+        rec["pct"] = Value::Null;
+        rec["status"] = Value::Null;
+        app.store.set(&key(kind, engine), rec);
+    }
+}
+
+/// 지금 꽉 찬 창들. five 와 week 는 AI 전체, week_<모델> 은 그 모델만의 한도.
+pub fn full_kinds(app: &A, engine: &str) -> Vec<String> {
+    let all = model_kinds(app, engine).into_iter().chain(["five", "week"].map(String::from));
+    all.filter(|k| is_full(&limit(app, k, engine))).collect()
+}
+
 /// 공식 사용량 화면에서 읽은 창들을 적는다. 거기 없는 창은 지금 그 한도가 없는 것이라 옛값을 지운다.
 pub fn official(app: &A, engine: &str, windows: &[Window]) {
     for w in windows {
@@ -183,17 +204,17 @@ pub fn official(app: &A, engine: &str, windows: &[Window]) {
         note(app, &w.kind, engine, &json!({"utilization": w.pct / 100.0, "resetsAt": w.reset}), true);
     }
     if !windows.iter().any(|w| w.kind == "week") {
-        return; // 글의 모양이 바뀌어 못 읽은 것일 수 있다: 옛값을 둔다
+        // 글의 모양이 바뀌어 못 읽은 것일 수 있다: 옛값을 두되, 오래된 "꽉 참"은 버린다. 한도가 일찍 풀려도 며칠씩 쉬게 된다
+        for kind in full_kinds(app, engine).iter().filter(|k| !windows.iter().any(|w| w.kind == **k)) {
+            if now() - num(&limit(app, kind, engine)["seen"]) > FULL_KEEP {
+                forget(app, kind, engine);
+            }
+        }
+        return;
     }
     let kinds: Vec<&String> = windows.iter().map(|w| &w.kind).filter(|k| k.starts_with("week_")).collect();
     for old in model_kinds(app, engine).into_iter().chain(["five".to_string()]).filter(|k| !windows.iter().any(|w| w.kind == *k)) {
-        let key = key(&old, engine);
-        let mut rec = app.store.get(&key);
-        if !rec["pct"].is_null() || !rec["status"].is_null() {
-            rec["pct"] = Value::Null;
-            rec["status"] = Value::Null; // 거절 표시가 남으면 풀린 뒤에도 쉬게 된다
-            app.store.set(&key, rec);
-        }
+        forget(app, &old, engine);
     }
     app.store.set(&named("usage_cmd_kinds", engine), json!(kinds));
     app.store.set(&named("usage_cmd_at", engine), json!(now()));

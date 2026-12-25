@@ -1,6 +1,8 @@
 //! 처음 켠 사람에게 보이는 안내(server/firstrun.py). 장면은 web/welcome 이 그리고, 여기는 고른 값과 끝난 때를 적는다.
 //!
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
+mod folders;
+
 use crate::prelude::*;
 use crate::{awake, engines, permissions, workfolders};
 
@@ -16,7 +18,7 @@ fn status(app: &A) -> Value {
     }
     let mut out = json!({
         "done_at": rec["done_at"], "ai": engines::connections(app), "perm": permissions::level(), "notify": notify,
-        "awake": awake::status(app)["on"], "view": view, "storage": home(),
+        "awake": awake::status(app)["on"], "view": view, "storage": home(), "folders": folders::used(app),
     });
     if engines::none_ready(app) {
         out["no_ai"] = json!(true);
@@ -38,7 +40,7 @@ fn finish(app: &A, rq: &Rq) -> Res {
         Value::Bool(b) => Ok(Some(*b)),
         _ => bad(400, format!("{k} 는 true 또는 false 여야 해요.")),
     };
-    let (stay, notify) = (flag("awake")?, flag("notify")?);
+    let (stay, notify, dirs) = (flag("awake")?, flag("notify")?, folders::chosen(&workfolders::Ground::now(), &d["folders"])?);
     let mut patch = Map::new();
     if !d["perm"].is_null() {
         patch.extend(permissions::level_patch(&d["perm"]).map_err(|why| Bad::new(400, why))?);
@@ -57,9 +59,15 @@ fn finish(app: &A, rq: &Rq) -> Res {
         rec["notify_asked"] = json!(true);
         rec["notify_allowed"] = json!(ok);
     }
+    if !dirs.is_empty() {
+        rec["folders"] = json!(dirs);
+    }
     app.store.set(KEY, rec);
+    let made = folders::link(app, &dirs)?;
     app.store.changed();
-    Ok(status(app).into())
+    let mut out = status(app);
+    out["projects"] = json!(made);
+    Ok(out.into())
 }
 
 fn record(app: &A) -> Value {

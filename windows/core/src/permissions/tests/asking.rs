@@ -1,6 +1,6 @@
 //! 정하기, 카드, 답 기다리기. 저장소만 진짜이고 AI 는 부르지 않는다.
 use super::super::judge::{self, decide_on};
-use super::super::{caged, memory, Call, Verdict};
+use super::super::{caged, memory, overview, Call, Verdict};
 use super::windows;
 use crate::app::{App, A};
 use crate::store::{memory_store, NewJob};
@@ -23,7 +23,7 @@ fn bench(conf: Value) -> Bench {
 
 impl Bench {
     fn by(&self, job: i64, tool: &str, input: Value) -> Verdict {
-        decide_on(&self.app, &Call { job: Some(job), tool, input: &input }, None, self.conf.clone(), windows()).verdict
+        decide_on(&self.app, &Call { job: Some(job), tool, input: &input, id: "" }, None, self.conf.clone(), windows()).verdict
     }
     fn run(&self, cmd: &str) -> Verdict {
         self.by(self.job, "PowerShell", json!({"command": cmd}))
@@ -77,6 +77,22 @@ fn a_remembered_command_is_not_asked_again() {
     b.card("npm install left-pad");
 }
 
+/// 로그인된 Chrome 을 누르는 것은 Super 에서도 문(chrome)을 지난다.
+#[test]
+fn a_press_that_buys_is_left_to_the_person() {
+    let b = bench(json!({"perm_level": "super"}));
+    let (gate, tool) = (b.app.of::<super::super::chrome::Gate>(), |n: &str| format!("mcp__claude-in-chrome__{n}"));
+    let tabs = "Tab Context:\n- Executed on tabId: 7\n- Available tabs:\n  • tabId 7: \"가게\" (\"https://shop.example.test/cart\")";
+    gate.called(b.job, "f1", &tool("find"), &json!({"tabId": 7, "query": "단추"}));
+    gate.result(b.job, "f1", &format!("ref_1 button \"결제하기\"\nref_2 button \"장바구니에 담기\"\n\n{tabs}"), false);
+    let press = |n: i64| b.by(b.job, &tool("computer"), json!({"action": "left_click", "tabId": 7, "ref": format!("ref_{n}")}));
+    let v = press(1);
+    assert!(denied(&v).contains("내가 할 일"), "{v:?}");
+    let a = b.app.store.one("SELECT * FROM asks ORDER BY id DESC", []).unwrap();
+    assert_eq!(a.s("status"), "denied");
+    assert_eq!(press(2), Verdict::Allow);
+}
+
 #[test]
 fn a_grant_for_one_job_stays_in_that_job() {
     let b = bench(json!({}));
@@ -121,6 +137,10 @@ fn super_asks_only_what_matters_and_only_once_each() {
     let b = bench(json!({"perm_level": "super"}));
     assert_eq!(b.run("npm run build"), Verdict::Allow);
     assert_eq!(b.run("'x' > $HOME\\a.txt"), Verdict::Allow);
+    // 맡긴 일은 하지 않고 적어 두었다가 끝에 여쭌다. 바로 답하는 일은 사람이 앞에 있어 그때 묻는다
+    assert!(denied(&b.run("cd C:\\shop && git push origin main")).contains("적어 두었고"));
+    assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
+    b.app.store.update_job_quiet(b.job, json!({"kind": "quick"}));
     for cmd in ["git push origin main", "Remove-Item build", "Get-Content .env", "npm run deploy", "Set-ExecutionPolicy Bypass"] {
         let id = b.card(cmd);
         let a = b.app.store.ask(id).unwrap();
@@ -181,6 +201,20 @@ fn a_refusal_and_a_late_answer_reach_the_ai() {
 }
 
 #[test]
+fn work_nobody_started_waits_only_briefly() {
+    let b = bench(json!({}));
+    let wait = |c: Value| overview::wait_for(&b.app, &c, b.app.store.job(b.job).as_ref());
+    assert_eq!(wait(json!({})), 60);
+    b.app.store.x("INSERT INTO entries(text, src, created) VALUES('빌드 실패', 'signal', 1)", []);
+    b.app.store.x("UPDATE jobs SET entry_id=(SELECT MAX(id) FROM entries) WHERE id=?", [b.job]);
+    assert_eq!((wait(json!({})), wait(json!({"ask_wait_outside_min": 25})), wait(json!({"ask_wait_min": 5}))), (10, 25, 5));
+    let id = b.card("git push");
+    b.app.store.x("UPDATE asks SET expires=1 WHERE id=?", [id]);
+    judge::wait(&b.app, id).unwrap_err();
+    assert_eq!(wait(json!({})), 2, "한 번 답이 없었으면 다음 카드는 더 짧게 기다린다");
+}
+
+#[test]
 fn a_card_goes_away_with_its_job() {
     let b = bench(json!({}));
     let id = b.card("git push");
@@ -224,7 +258,7 @@ fn a_pass_is_used_once() {
 fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     let b = bench(json!({"perm_level": "auto", "perm_engines": {"codex": "basic"}}));
     let ask = |engine: &str, tool: &str, input: Value| {
-        let call = Call { job: None, tool, input: &input };
+        let call = Call { job: None, tool, input: &input, id: "" };
         judge::elsewhere(&b.app, &call, "Claude 세션 · 가게".into(), engine, "C:/work/shop", b.conf.clone(), windows()).map(|d| d.verdict)
     };
     let run = |engine: &str, cmd: &str| ask(engine, "PowerShell", json!({"command": cmd}));

@@ -9,6 +9,7 @@
     "tools": "파일과 명령을 다룰 수 있는가",
     "see": "그림을 볼 수 있는가",
     "hear": "음성·영상 파일을 그대로 받을 수 있는가",
+    "hands": "사용자가 로그인해 둔 웹사이트를 직접 열어 누를 수 있는가(Claude 는 Chrome 확장으로)",
     "context": "한 번에 읽을 수 있는 양(천 토큰)",
     "level": "어려운 일을 어디까지 해내는가(1~5). AA Intelligence Index v5.1: 55 이상 5, 46 이상 4, 33 이상 3, 18 이상 2",
     "good": "다른 AI 보다 앞서는 일의 종류와 정도: 1 뚜렷이 앞섬, 0.5 조금 앞섬. research longread media code write files think simple big",
@@ -73,6 +74,7 @@
         "tools": true,
         "see": true,
         "hear": false,
+        "hands": true,
         "context": 1000,
         "level": 5
       },
@@ -225,6 +227,7 @@
         "tools": true,
         "see": true,
         "hear": true,
+        "hands": false,
         "context": 1000,
         "level": 5
       },
@@ -479,6 +482,7 @@
         "tools": true,
         "see": false,
         "hear": false,
+        "hands": false,
         "context": null,
         "level": 2
       },
@@ -497,6 +501,7 @@
         "tools": true,
         "see": false,
         "hear": false,
+        "hands": false,
         "context": null,
         "level": 3
       },

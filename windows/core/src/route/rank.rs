@@ -57,6 +57,7 @@ pub(super) fn needed(k: &str) -> (&'static str, &'static str) {
         "web" => ("인터넷에서 찾아봐야 하는 일이라", "인터넷을 볼 수 있는"),
         "see" => ("그림을 봐야 하는 일이라", "그림을 볼 수 있는"),
         "hear" => ("음성을 들어야 하는 일이라", "음성을 들을 수 있는"),
+        "hands" => ("로그인된 웹이나 앱 화면을 직접 눌러야 하는 일이라", "로그인된 웹을 직접 다룰 수 있는"),
         _ => ("파일을 다뤄야 하는 일이라", "파일을 다룰 수 있는"),
     }
 }
@@ -131,10 +132,14 @@ pub fn learn_adj(done: i64, failed: i64, up: i64, down: i64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
+/// 갖춰야 할 수 있는 것들: (이름, 이 일에 필요한가, 그 AI 가 할 수 있나)
+fn must(r: &Need, c: &Card, seat: Seat) -> [(&'static str, bool, Option<bool>); 5] {
+    [("web", r.web, c.web), ("see", r.see, c.see), ("hear", r.hear, c.hear), ("hands", r.hands, c.hands), ("tools", seat == Seat::Work, c.tools)]
+}
+
 /// 꼭 필요한 것을 못 하는 AI 인가.
 pub fn lacks(ai: &Ai, model: &str, r: &Need, seat: Seat) -> bool {
-    let c = ai.card(model);
-    [(r.web, c.web), (r.see, c.see), (r.hear, c.hear), (seat == Seat::Work, c.tools)].contains(&(true, Some(false)))
+    must(r, &ai.card(model), seat).iter().any(|(_, want, has)| *want && *has == Some(false))
 }
 
 /// 그 AI 가 내놓는 모델 가운데 이 일에 맞는 것. like(표가 고른 모델, 없으면 빈 글)가 늘 앞이고, 점수는 그 모델이 이 일을 못 할 때 나머지에서 고르는 데만 쓴다.
@@ -171,7 +176,7 @@ pub fn outdoes(a: (&Ai, &str), b: (&Ai, &str), r: &Need, seat: Seat, rules: &Rul
 fn score(ai: &Ai, model: &str, r: &Need, seat: Seat, f: &Facts, rules: &Rules) -> ([f64; 7], Vec<&'static str>, i64) {
     let c: Card = ai.card(model);
     let (mut p, mut miss) = ([0.0; 7], vec![]);
-    for (k, want, has) in [("web", r.web, c.web), ("see", r.see, c.see), ("hear", r.hear, c.hear), ("tools", seat == Seat::Work, c.tools)] {
+    for (k, want, has) in must(r, &c, seat) {
         match has {
             _ if !want => {}
             Some(true) => {}
@@ -334,7 +339,7 @@ fn reason(win: &Row, rest: &[Row], how: Won, r: &Need, f: &Facts, rules: &Rules)
     }
     match key {
         Part::Can => {
-            let unsure = [("web", r.web), ("see", r.see), ("hear", r.hear), ("tools", true)].into_iter().find(|x| x.1).map(|x| x.0);
+            let unsure = must(r, &Card::default(), Seat::Work).into_iter().find(|x| x.1).map(|x| x.0);
             let (look, can) = needed(run.miss.first().copied().or(unsure).unwrap_or("tools"));
             (format!("{look} {can} {to}"), "can")
         }

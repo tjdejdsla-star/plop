@@ -55,8 +55,10 @@ fn act(app: &A, rq: &Rq) -> Res {
     here(rq, true)?;
     let v = rq.json()?;
     #[cfg(target_os = "macos")]
-    if v["action"] == "settings" {
-        return mac::open(&v);
+    match st(&v["action"]) {
+        "settings" => return mac::open(&v),
+        "mac_all" => return mac::ask_all(),
+        _ => {}
     }
     google::told(app, &v)
 }

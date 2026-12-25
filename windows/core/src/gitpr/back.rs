@@ -5,10 +5,12 @@ use crate::site::rec::Site;
 
 const MAKE: &str = "query=mutation($id:ID!){revertPullRequest(input:{pullRequestId:$id}){revertPullRequest{number url}}}";
 
-/// POST /site/N/pr/revert {confirm}
+/// POST /site/N/pr/revert {confirm, number?}
 pub fn start(app: &A, job: i64, d: &Value) -> Res {
     super::confirmed(d, "PR 되돌리기")?;
-    let Some(s) = sites(app, job)?.into_iter().rev().find(|s| s.pr_last["state"] == "merged" && s.pr_own["back"]["merged"] != true) else {
+    let all = sites(app, job)?;
+    super::still(d, &all)?;
+    let Some(s) = all.into_iter().rev().find(|s| s.pr_last["state"] == "merged" && s.pr_own["back"]["merged"] != true) else {
         return bad(409, "되돌릴 PR 이 없어요.");
     };
     let new = match s.pr_own["back"]["number"].as_i64() {

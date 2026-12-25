@@ -33,8 +33,11 @@ pub fn act(app: &A, rq: &Rq) -> Res {
     if !asks.is_empty() {
         super::confirmed(&d, asks)?;
     }
-    let mut out = vec![];
-    for s in sites(app, job)? {
+    let (mut out, all) = (vec![], sites(app, job)?);
+    if *act == "merge" {
+        super::still(&d, &all)?;
+    }
+    for s in all {
         let number = s.pr_number.unwrap_or(0);
         let done = match *act {
             "merge" => merge(app, job, &s, &d)?,

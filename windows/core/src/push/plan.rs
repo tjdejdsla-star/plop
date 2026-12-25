@@ -206,7 +206,8 @@ pub fn hidden(kind: &str, title: String) -> (String, String) {
 /// 폰 앱이 미리 알려 둔 단추 묶음의 이름. 앱에 적힌 이름이라 바꾸지 않는다.
 fn buttons(ev: &Event) -> Option<&'static str> {
     match ev.kind.as_str() {
-        "ask" => (!truthy(&ev.extra["mac"])).then_some("HUB_ASK"),
+        // 마지막 확인은 적힌 것을 다 보고 답한다
+        "ask" => (!truthy(&ev.extra["mac"]) && ev.extra["kind"] != crate::lastask::KIND).then_some("HUB_ASK"),
         "failed" => Some("HUB_FAILED"),
         "done" => Some("HUB_DONE"),
         "msg" if truthy(&ev.extra["waiting"]) => Some("HUB_MSG_TEXT_ONLY"),

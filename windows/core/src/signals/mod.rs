@@ -114,6 +114,9 @@ fn look(app: &A, id: &'static str) {
     match got {
         Ok(()) => forgive(app, id),
         Err(why) => {
+            if ["calendar", "mail"].contains(&id) {
+                connectors::missed(app);
+            }
             // GitHub 로그인이 풀린 것은 gitpr 가 단추와 함께 알린다
             if why != github::NO_LOGIN {
                 let say = format!("{}: {why}", sources::label(id));

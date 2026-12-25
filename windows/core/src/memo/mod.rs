@@ -36,6 +36,7 @@ pub use desk::busy;
 pub use save::{adopt, put_back};
 pub use say::{learn, noted, put, take};
 pub use table::tables;
+pub use words::wants_keep;
 
 /// 같은 얘기끼리 묶은 이름(kv)
 const GROUPS: &str = "memo_groups";

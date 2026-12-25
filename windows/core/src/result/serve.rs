@@ -1,6 +1,6 @@
 //! 결과를 보여 주는 주소(server/server.py 의 r_job_file·r_thumb·r_explain·r_shot, server/readable.py 의 doc·show, outgate.py 의 보고 수준).
 //!   /jobs/N/file            결과 파일(?download=1 이면 내려받기)      /done/N/thumb    작은 미리 보기
-//!   /done/N/log             AI 가 끝맺으며 쓴 글 한 장
+//!   /done/N/log             작업 기록과 AI 가 끝맺으며 쓴 글 한 장
 //!   /done/N/doc             글 결과를 덩이로(?html=1 이면 한 장)      /done/N/explain  설명 그림
 //!   /done/N/show/M …        보고가 따로 보여 주자고 적은 M 번째 것    /done/N/shots    전후 화면
 //!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
@@ -8,10 +8,10 @@ use super::files::{self, Found};
 use super::words::{Level, LEVELS};
 use super::{blocks, changes, hwp, page, shots, show, thumbs, viewable};
 use crate::app::A;
-use crate::conf;
 use crate::http::*;
 use crate::store::Row;
 use crate::util::*;
+use crate::{conf, i18n};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
@@ -101,12 +101,28 @@ fn explain(app: &A, rq: &Rq) -> Res {
 }
 
 /// AI 가 끝맺으며 쓴 글을 한 장으로. 결과 파일이 없는 일도 무엇을 했는지 읽을 수 있다.
+/// 작업 기록: 적힌 차례마다 때와 한 줄, 그 아래 AI 가 남긴 말, 결과로 적어 둔 작업 기록 파일.
+pub(super) fn record(j: &Row) -> Vec<Value> {
+    let (notes, rep) = (j.json("notes"), j.json("report"));
+    let line = |n: &Value| json!({"t": "li", "text": format!("{} {}", hm(num(&n["at"])), i18n::t(st(&n["t"])))});
+    let mut rows: Vec<Value> = notes.as_array().into_iter().flatten().filter(|n| truthy(&n["t"])).map(line).collect();
+    if let Some(text) = [st(&rep["said"]), j.s("result_text")].into_iter().find(|t| !t.trim().is_empty()) {
+        rows.push(json!({"t": "h", "level": 2, "text": i18n::t("AI가 남긴 말")}));
+        rows.extend(blocks::blocks(text, false, None));
+    }
+    if let Some(f) = files::look(j.s("path")).filter(|_| files::is_log(j.s("path"))) {
+        rows.extend(blocks::blocks(&files::text_of(&f.path, DOC_BYTES), false, None));
+    }
+    rows
+}
+
 fn log(app: &A, rq: &Rq) -> Res {
     let j = job(app, rq)?;
-    let rep = j.json("report");
-    let text = [st(&rep["said"]), j.s("result_text")].into_iter().find(|t| !t.trim().is_empty());
-    let Some(text) = text else { return bad(404, "남은 기록이 없어요.") };
-    let body = page::page(j.s("title"), &blocks::blocks(text, false, None));
+    let rows = record(&j);
+    if rows.is_empty() {
+        return bad(404, "남은 기록이 없어요.");
+    }
+    let body = page::page(j.s("title"), &rows);
     Ok(Reply::Bytes(Blob { ctype: "text/html; charset=utf-8".into(), body: body.into(), headers: files::guarded(DOC_CSP) }))
 }
 

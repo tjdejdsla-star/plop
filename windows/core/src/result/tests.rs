@@ -115,3 +115,16 @@ fn another_program_tells_what_it_finished() {
     let done = &p.call("GET", "/state", Value::Null).unwrap()["done"][0];
     assert_eq!((&done["title"], &done["summary"]), (&json!("월요일 점검"), &json!("고칠 것 둘")));
 }
+
+#[test]
+fn the_record_tells_each_step_then_what_was_said_and_the_log_file() {
+    let work = room();
+    std::fs::write(work.join("작업실/drafts/점검-작업기록.md"), "버튼 셋을 눌러 봤어요.").unwrap();
+    let j = json!({"title": "점검", "notes": [{"at": 1_790_000_000, "t": "시작했어요"}, {"at": 0, "t": ""}], "result_text": "모두 됐어요.", "path": "작업실/drafts/점검-작업기록.md"});
+    let rows = serve::record(&job(j.clone()));
+    let text = rows.iter().map(|r| r["text"].to_string()).collect::<Vec<_>>().join("|");
+    assert!(rows.len() == 4 && text.contains("시작했어요") && text.contains("AI가 남긴 말") && text.contains("버튼 셋"), "{rows:?}");
+    // 결과물인 글은 결과 자리에서 읽는다
+    std::fs::write(work.join("작업실/drafts/점검.md"), "버튼 셋을 눌러 봤어요.").unwrap();
+    assert_eq!(serve::record(&job(json!({"path": "작업실/drafts/점검.md"}))), Vec::<Value>::new());
+}

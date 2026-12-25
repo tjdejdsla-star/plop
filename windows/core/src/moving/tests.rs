@@ -1,9 +1,9 @@
 //! 옮겨 오기의 약속: 옛 폴더는 한 글자도 바뀌지 않고, 잃은 것과 두고 온 것은 모두 말하고, 스스로 도는 것은 없고, 몇 번을 해도 같다.
 use super::sample::{print, OldPlop, DAY};
 use super::*;
-use crate::guard;
 use crate::temp;
 use crate::testing::{without_english, Plop};
+use crate::{connectors, guard};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -428,6 +428,7 @@ fn a_plop_that_takes_the_place_of_the_old_one_carries_on() {
     assert_eq!(s.get("sched_more:1"), json!({"thread": 1, "until": DAY * 2.0}));
     assert_eq!((s.get("addons_on"), s.get("watch_controls")), (old_kv(&old, "addons_on"), old_kv(&old, "watch_controls")));
     assert_eq!(s.get("signals_conf"), old_kv(&old, "signals_conf"));
+    assert_eq!(connectors::holders(&s, "calendar"), ["claude"], "일정을 물으면 처음부터 답한다");
     assert!(count(&s, "SELECT COUNT(*) AS n FROM memos WHERE state='reading' OR redo=1") > 0, "읽던 메모는 이어 읽는다");
     assert_eq!(r.off.iter().map(|l| l.what.as_str()).collect::<Vec<_>>(), ["메신저"], "봇 키는 다시 넣어야 한다");
     assert_eq!(line(&r.brought, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);

@@ -46,7 +46,7 @@ pub struct Want {
     pub skip: Vec<String>,
     /// 계획이 적은 난이도(jobs.lvl): easy, normal, hard
     pub level: String,
-    /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,feel,risk"
+    /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,hands,feel,risk"
     pub uses: String,
     /// 기다리는 사람이 있는 가벼운 부탁
     pub quick: bool,
@@ -158,6 +158,26 @@ pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
     let seats = |list: &[(E, String)]| list.iter().map(|(e, m)| (Ai::awake(app, e), m.clone())).collect::<Vec<_>>();
     let chooser = Chooser { role, want, need, facts, rules, waiting: false, away: seats(&resting) };
     chooser.line_up(seats(&ready), named.map(|w| w.split(':').next().unwrap_or(w)))
+}
+
+/// 찾아보거나 그림을 봐야 하는 일인데 그럴 수 있는 AI 를 하나도 잇지 않았으면 사용자에게 보일 말. 그대로 맡기면 지어낸 결과가 온다.
+pub fn beyond(want: &Want) -> Option<String> {
+    let seats = engines::listed(Role::Work, None).into_iter().filter_map(|(name, model)| Some((engines::get(&name).filter(|e| e.available())?, model)));
+    beyond_all(&need::read(want), &seats.map(|(e, m)| (Ai::of(&e), m)).collect::<Vec<_>>())
+}
+
+fn beyond_all(need: &Need, seats: &[(Ai, String)]) -> Option<String> {
+    let blind = |can: fn(&cards::Card) -> Option<bool>| {
+        let every = |(a, m): &(Ai, String)| a.models.iter().flatten().chain([m]).all(|m| can(&a.card(m)) == Some(false));
+        !seats.is_empty() && seats.iter().all(every)
+    };
+    let what = match need {
+        n if n.web && blind(|c| c.web) => "web",
+        n if n.see && blind(|c| c.see) => "see",
+        _ => return None,
+    };
+    let who = rank::needed(what).1;
+    Some(format!("{who} AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요."))
 }
 
 /// 한도를 빼고 골랐으면 이 일을 맡았을 (AI, 모델). 대신 맡은 did 보다 뚜렷이 잘할 때만.
@@ -316,10 +336,10 @@ impl Chooser<'_> {
         list.iter().filter(fits).cloned().collect()
     }
 
-    /// 귀로 듣는 AI 가 하나도 없으면 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다.
+    /// 귀로 듣는 AI 가 하나도 없으면 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다. 화면을 누르는 것도 같다.
     fn heard(&self, list: &[(Ai, String)]) -> Need {
-        let hears = |(a, m): &(Ai, String)| a.card(m).hear == Some(true);
-        Need { hear: self.need.hear && list.iter().any(hears), ..self.need.clone() }
+        let some = |can: fn(&cards::Card) -> Option<bool>| list.iter().any(|(a, m)| can(&a.card(m)) == Some(true));
+        Need { hear: self.need.hear && some(|c| c.hear), hands: self.need.hands && some(|c| c.hands), ..self.need.clone() }
     }
 
     pub fn run(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {

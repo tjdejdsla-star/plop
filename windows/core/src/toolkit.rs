@@ -28,6 +28,13 @@ pub fn root() -> PathBuf {
     }
 }
 
+/// 본체 옆에 함께 두는 작은 프로그램의 자리. var 는 plop 을 짓는 자리에서 쓰는 환경 변수.
+pub fn beside(name: &str, var: &str) -> Option<PathBuf> {
+    let given = std::env::var_os(var).map(PathBuf::from);
+    let here = || Some(std::env::current_exe().ok()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)));
+    given.or_else(here).filter(|p| p.is_file())
+}
+
 fn all() -> impl Iterator<Item = &'static str> {
     web::ASSETS.iter().map(|a| a.name).filter(|n| n.starts_with(HEAD))
 }

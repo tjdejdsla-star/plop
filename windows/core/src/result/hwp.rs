@@ -19,11 +19,9 @@ const MOST_PAGES: usize = 40;
 const LIMIT: Duration = Duration::from_secs(90);
 const SORRY: &str = "미리 보기를 만들지 못했어요. 내려받아서 한글로 열어 주세요.";
 
-/// 그려 주는 프로그램의 자리. PLOP_HWP 는 plop 을 짓는 자리에서 쓴다.
+/// 그려 주는 프로그램의 자리.
 fn drawer() -> Option<PathBuf> {
-    let given = std::env::var_os("PLOP_HWP").map(PathBuf::from);
-    let beside = || Some(std::env::current_exe().ok()?.with_file_name(format!("plop-hwp{}", std::env::consts::EXE_SUFFIX)));
-    given.or_else(beside).filter(|p| p.is_file())
+    crate::toolkit::beside("plop-hwp", "PLOP_HWP")
 }
 
 fn can(name: &str) -> bool {

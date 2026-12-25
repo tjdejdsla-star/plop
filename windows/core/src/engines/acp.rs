@@ -32,7 +32,7 @@ struct Line<'a> {
     stop: &'a Stop,
     rpc: &'a mut Rpc,
     on: &'a mut dyn FnMut(Event),
-    end: Instant,
+    start: Instant,
 }
 
 /// 일 하나를 도는 동안 모으는 것.
@@ -76,7 +76,7 @@ pub fn run(mut way: Way, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &S
     let mut turn = Turn { usage: empty_usage(), ..Default::default() };
     let end = match Rpc::open(&mut way.cmd, stop) {
         Ok(mut rpc) => {
-            let end = turn.play(&mut Line { app, req, who: &way.who, model: way.model.as_deref(), stop, rpc: &mut rpc, on, end: started + req.limit });
+            let end = turn.play(&mut Line { app, req, who: &way.who, model: way.model.as_deref(), stop, rpc: &mut rpc, on, start: started });
             rpc.close();
             end
         }
@@ -160,7 +160,7 @@ impl Turn {
             if l.stop.is() {
                 return Err((Fail::Stopped, String::new()));
             }
-            if Instant::now() > l.end {
+            if l.req.left(l.app, l.start).is_none() {
                 return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", l.req.limit.as_secs())));
             }
             match l.rpc.next(Duration::from_millis(500)) {
@@ -179,10 +179,8 @@ impl Turn {
                     return Ok(());
                 }
                 Some(In::Ask { id, method, params }) if method == "session/request_permission" => {
-                    let asked = Instant::now();
                     let answer = self.permit(l.app, l.req, &params);
                     l.rpc.answer(&id, answer);
-                    l.end += asked.elapsed(); // 사람의 답을 기다린 시간은 일한 시간이 아니다
                 }
                 Some(In::Ask { id, .. }) => l.rpc.refuse(&id),
                 Some(In::Tell { params, .. }) => self.update(&params["update"], l.on),
@@ -253,7 +251,7 @@ fn first(v: &Value, keys: &[&str]) -> Option<String> {
 fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
     let path = first(raw, &PATHS).or_else(|| call["locations"][0]["path"].as_str().map(String::from));
-    let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input });
+    let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input, id: "" });
     let command = first(raw, &COMMANDS);
     if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
         return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());

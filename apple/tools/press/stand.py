@@ -72,7 +72,10 @@ class Core:
         """뜬 것 그대로로 되돌린다."""
         self.ready.clear()
         self.stop()
-        shutil.rmtree(self.live, ignore_errors=True)
+        # 늦게 끝나는 아이가 지우는 자리에 다시 쓰면 폴더가 남고, 그 위에 베끼면 한 겹 안으로 들어간다
+        old = self.home / f"old-{time.time_ns()}"
+        self.live.rename(old)
+        shutil.rmtree(old, ignore_errors=True)
         subprocess.run(["cp", "-c", "-R", self.kept, self.live], check=True)
         for left in ("plop.db-wal", "plop.db-shm", "lock", "port"):
             (self.live / "data" / left).unlink(missing_ok=True)

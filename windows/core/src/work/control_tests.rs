@@ -117,7 +117,7 @@ fn what_people_see_has_english() {
         "하는 일이 없어요. 바로 꺼도 돼요.",
         "2개를 그만두고 일꾼을 멈췄어요.",
         "일꾼을 멈췄어요.",
-        "action 은 pause, resume, stop_all 가운데 하나여야 해요.",
+        "action 은 pause, resume, restart, stop_all 가운데 하나여야 해요.",
         "at.kind 는 line, text, shot 가운데 하나예요.",
         "say 가 비어 있어요.",
         "보낼 메모가 없어요.",

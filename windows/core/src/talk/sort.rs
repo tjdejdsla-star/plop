@@ -201,7 +201,11 @@ impl Said<'_> {
     }
 
     /// 내 기능에게 가는 말. 제안을 기다리는 스레드에서 한 말은 그 제안의 것이라, 기억이나 메모보다 먼저 본다.
+    /// 맡긴 일이 보낸 말은 사람의 답이 아니라 제안에 붙이지 않는다.
     fn to_addon(&self, asked: Mode) -> Option<Value> {
+        if truthy(&self.line.here["capped"]) {
+            return None;
+        }
         let front = self.front(asked);
         if let Some((say, id)) = addons::heard(self.app, self.text, self.line.here["thread"].as_i64(), front) {
             return Some(json!({"parts": [], "talk": self.tell(&say), "addon_plan": id}));

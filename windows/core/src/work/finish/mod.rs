@@ -24,13 +24,14 @@ pub use show::{beside, card, now_line};
 pub use trouble::Circle;
 
 use crate::route::FINISH;
-use crate::ship;
 use crate::store::Row;
+use crate::{lastask, ship};
 
 /// 끝난 일의 담아 둔 판을 남겨 두는 날
 const KEEP_DAYS: f64 = 14.0;
 
-/// 이 일을 완주로 할까. 검토, 미션 묶음, 가벼운 부탁, 올리기만 하는 차례는 보통대로 한다.
+/// 이 일을 완주로 할까. 검토, 미션 묶음, 가벼운 부탁, 허락받은 것만 하는 차례는 보통대로 한다.
 pub fn on(j: &Row) -> bool {
-    j.s("effort") == FINISH && !["review", "project", "quick"].contains(&j.s("kind")) && !ship::granted(j.s("followup"))
+    let granted = ship::granted(j.s("followup")) || lastask::granted(j.s("followup"));
+    j.s("effort") == FINISH && !["review", "project", "quick"].contains(&j.s("kind")) && !granted
 }

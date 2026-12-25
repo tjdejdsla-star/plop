@@ -6,7 +6,7 @@ use std::sync::Arc;
 const DESK: [Place; 2] = [Place { x: 0.0, y: 0.0, width: 2000.0, height: 1000.0 }, Place { x: -2000.0, y: 0.0, width: 2000.0, height: 1000.0 }];
 
 fn window(id: i64, owner: &str, x: f64, y: f64, width: f64, height: f64) -> Window {
-    Window { id, owner: owner.into(), place: Place { x, y, width, height } }
+    Window { id, owner: owner.into(), pid: 0, place: Place { x, y, width, height } }
 }
 
 #[test]

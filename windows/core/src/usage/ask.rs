@@ -131,30 +131,36 @@ fn keep(app: &A, e: &E, q: &Quota) {
     if e.kind() == "claude_code" {
         limits::official(app, e.name(), &q.windows);
     }
-    if was && !full(app, e) {
-        lift(app, e.name());
-    }
+    lift(app, e.name(), &was, &full(app, e));
 }
 
-/// 이 AI 전체의 한도가 지금 꽉 차 있나.
-fn full(app: &A, e: &E) -> bool {
+/// 지금 꽉 찬 한도 창들. 한 모델만의 한도는 (이름, true).
+fn full(app: &A, e: &E) -> Vec<(String, bool)> {
     if e.kind() == "claude_code" {
-        return limits::full_until(app, e.name()).is_some();
+        return limits::full_kinds(app, e.name()).into_iter().map(|k| (k.clone(), k.starts_with("week_"))).collect();
     }
     let told = told(app, e.name());
-    let is_full = |w: &Value| num(&w["pct"]) >= 100.0 && num(&w["reset"]) > now() && w["group"].is_null();
-    told["windows"].as_array().is_some_and(|l| l.iter().any(is_full))
+    let is_full = |w: &&Value| num(&w["pct"]) >= 100.0 && num(&w["reset"]) > now();
+    let one = |w: &Value| (format!("{} {}", st(&w["group"]), st(&w["name"])), !w["group"].is_null());
+    told["windows"].as_array().into_iter().flatten().filter(is_full).map(one).collect()
 }
 
-/// 한도가 예정보다 일찍 풀렸으면 쉬던 AI 를 바로 깨운다.
-fn lift(app: &A, name: &str) {
+/// 꽉 찼던 한도가 예정보다 일찍 풀렸으면 그 때문에 쉬던 AI 를 바로 깨운다. 얼마 전에 깨웠으면 적어 두었다가 다음에 깨운다.
+fn lift(app: &A, name: &str, before: &[(String, bool)], after: &[(String, bool)]) {
     let mut seen = app.store.get("limit_lift");
-    if !seen.is_object() {
-        seen = json!({});
-    }
-    if now() - num(&seen[name]["at"]) >= LIFT {
-        seen[name] = json!({"at": now()});
+    let was = seen[name].clone();
+    let shut = after.iter().any(|(_, model)| !model); // AI 전체의 한도가 아직 꽉 차 있다
+    let due = !shut && (was["due"] == true || before.iter().any(|w| !after.contains(w)));
+    let wake = due && now() - num(&was["at"]) >= LIFT;
+    let rec = json!({"at": if wake { now() } else { num(&was["at"]) }, "due": due && !wake});
+    if due || was["due"] == true {
+        if !seen.is_object() {
+            seen = json!({});
+        }
+        seen[name] = rec;
         app.store.set("limit_lift", seen);
+    }
+    if wake {
         engines::wake(app, Some(name));
     }
 }

@@ -4,6 +4,11 @@ use crate::prelude::*;
 const STEPS: [&str; 5] = ["받음", "정리", "작업", "검토", "끝"];
 
 pub(super) fn text(app: &A) -> String {
+    format!("{}\n- 지금 시각: {}", so_far(app, false), fmt("%Y-%m-%d %H:%M", now()))
+}
+
+/// 시각을 뺀 현황. 밖에서 읽는 글(status.rs)에는 결과 파일의 자리도 적는다.
+pub fn so_far(app: &A, files: bool) -> String {
     let all = Value::Object(crate::state::full(app));
     let list = |k: &str| all[k].as_array().cloned().unwrap_or_default();
     let jobs = list("jobs");
@@ -13,7 +18,7 @@ pub(super) fn text(app: &A) -> String {
     }
     out.extend(jobs.iter().take(12).map(job));
     out.extend(list("asks").iter().take(5).map(|a| format!("- 확인 기다리는 카드: {} / {}", st(&a["title"]), head(st(&a["what"]), 80))));
-    out.extend(list("done").iter().take(8).map(done));
+    out.extend(list("done").iter().take(8).map(|d| done(d, files)));
     let owner = conf::owner_name();
     out.extend(list("mine").iter().filter(|m| !truthy(&m["done"])).take(8).map(|m| format!("- {owner}이(가) 확인할 것: {}", st(&m["title"]))));
     out.extend(crate::schedule::brief(&app.store));
@@ -25,7 +30,6 @@ pub(super) fn text(app: &A) -> String {
     let used = |v: &Value| v.as_f64().map(|p| format!("{p:.0}%")).unwrap_or("모름".into());
     out.push(format!("- 사용량: 5시간 {}, 이번 주 {}", used(&all["usage"]["five"]), used(&all["usage"]["week"])));
     out.push(format!("- {}", crate::connectors::line(&app.store)));
-    out.push(format!("- 지금 시각: {}", fmt("%Y-%m-%d %H:%M", now())));
     out.join("\n")
 }
 
@@ -60,10 +64,11 @@ fn job(j: &Value) -> String {
     format!("- 하는 중: {title} [{step}]{doing}")
 }
 
-fn done(d: &Value) -> String {
+fn done(d: &Value, file: bool) -> String {
     let sum = head(st(&d["summary"]), 120);
     let sum = if sum.is_empty() { sum } else { format!(" → {sum}") };
-    format!("- 끝냄 {} {}: {}{}{sum}", st(&d["day"]), st(&d["at"]), st(&d["title"]), place(d))
+    let at = if file && truthy(&d["path"]) { format!(" (파일: {})", st(&d["path"])) } else { String::new() };
+    format!("- 끝냄 {} {}: {}{}{sum}{at}", st(&d["day"]), st(&d["at"]), st(&d["title"]), place(d))
 }
 
 #[cfg(test)]
@@ -76,5 +81,7 @@ mod tests {
         assert_eq!(job(&j), "- 하는 중: 표지 (프로젝트: 책) [작업, 2단계 가운데 2째: 그리기] 지금: 색 고르는 중");
         assert_eq!(job(&json!({"title": "표지", "step": 1, "failed": true})), "- 멈춤: 표지 [정리] (까닭: 모름)");
         assert_eq!(job(&json!({"title": "표지", "step": 1, "status": "queued"})), "- 차례를 기다림: 표지 [정리]");
+        let d = json!({"day": "2026-12-25", "at": "12:00", "title": "표지", "path": "책/표지.png"});
+        assert_eq!(done(&d, true), done(&d, false) + " (파일: 책/표지.png)");
     }
 }

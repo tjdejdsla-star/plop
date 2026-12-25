@@ -3,10 +3,14 @@
 //! 도구 부르기 → 종류(classify) → 지금 단계와 설정의 방식(levels) → 통과, 거절, 카드(judge).
 //! 모르는 것은 늘 묻는 쪽으로 기운다.
 pub mod again;
+mod aim;
 pub mod caged;
 mod card;
+pub mod chrome;
 mod classify;
+mod code;
 mod command;
+pub mod glob;
 mod judge;
 pub mod kept;
 pub mod kinds;
@@ -20,12 +24,15 @@ mod mac;
 #[path = "mac_off.rs"]
 mod mac;
 pub mod memory;
+mod outbox;
 mod overview;
 mod place;
 pub mod plain;
+mod reach;
 mod review;
 pub mod round;
 mod routes;
+mod runs;
 mod script;
 pub mod services;
 mod shell;
@@ -38,10 +45,13 @@ pub mod words;
 #[cfg(test)]
 mod tests;
 
+pub use classify::shell_of;
 pub use judge::{EXPIRED, REFUSED};
 pub use overview::wait_min;
+pub use place::real;
 pub use routes::look_first;
 pub use routes::START;
+pub use shell::Shell;
 pub use strong::IMPORTANT;
 
 use crate::app::A;
@@ -55,6 +65,11 @@ pub const PIECE: Piece = Piece { name: "permissions", also: &[("cardrole", 1)], 
 /// 지금 기본 단계: read, basic, manual, auto, super.
 pub fn level() -> &'static str {
     levels::stored(&crate::conf::get()).id()
+}
+
+/// 가둔 채 돌려 보는 검토 중인가.
+pub fn trying(app: &A, job: i64) -> bool {
+    caged::holds(app, job)
 }
 
 /// 묻지 않고 허용해 두었나.
@@ -114,6 +129,8 @@ pub struct Call<'a> {
     /// 도구 이름(Claude 의 이름으로 맞춘다: Bash, PowerShell, Cmd, Write, Edit, WebFetch, mcp__…)
     pub tool: &'a str,
     pub input: &'a Value,
+    /// AI 가 그 부르기에 붙인 이름표. 훅과 허락 도구가 같은 것을 두 번 물을 때 알아본다. 모르면 빈 글
+    pub id: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq)]

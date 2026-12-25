@@ -87,10 +87,29 @@ pub fn front(app: &A, j: &Row, want: &Want) -> Option<Pick> {
     connectors::first(app, j, order, want.engine.is_some() && !base)
 }
 
+/// 다른 AI 의 계획을 봐 줄 만한 모델의 등급.
+pub const BIG: i64 = 4;
+
+/// 이 일의 계획을 함께 볼 AI: 계획을 세운 planner 가 아닌, 쉬지 않는 센 것.
+pub fn second(app: &A, j: &Row, planner: &str, asked: bool) -> Option<Choice> {
+    let level = if asked { "hard" } else { "normal" }.into();
+    let want = Want { review: true, need: "think".into(), level, engine: None, effort: None, skip: vec![planner.into()], ..Want::of_job(app, j) };
+    #[cfg(test)]
+    if let Some(got) = super::fake::choose(app, &want) {
+        return got.ok();
+    }
+    let fit = |pick: &Pick, engine: &E| engines::resting(app, engine.name()).is_none() && route::level(engine, &pick.model) >= BIG;
+    let seat = |pick: Pick| engines::get(&pick.engine).filter(|engine| fit(&pick, engine)).map(|engine| Choice { pick, engine });
+    route::order(app, Role::Work, &want).into_iter().find_map(seat)
+}
+
 fn ask(app: &A, j: &Row, want: &Want) -> Result<Choice, String> {
     #[cfg(test)]
     if let Some(got) = super::fake::choose(app, want) {
         return got;
+    }
+    if let Some(why) = route::beyond(want).filter(|_| want.engine.is_none()) {
+        return Err(why);
     }
     let pick = front(app, j, want).ok_or(route::NO_AI)?;
     match engines::get(&pick.engine) {

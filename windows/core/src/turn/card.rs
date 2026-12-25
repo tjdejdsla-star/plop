@@ -1,6 +1,5 @@
 //! 확인 하나(asks 한 줄) → 카드 한 장: 물음(text), 누르면 생기는 일(line), 접어 둔 원문(detail), 단추(acts).
 use super::hold;
-use crate::choice;
 use crate::permissions::plain::{self, Plain};
 use crate::permissions::{look_first, IMPORTANT};
 use crate::prelude::*;
@@ -8,6 +7,7 @@ use crate::ship;
 use crate::site::{self, landed};
 use crate::threads::text::{plain as clean, rx};
 use crate::work::before;
+use crate::{choice, lastask};
 
 /// 밖으로 보내는 허용이 기다리는 초
 pub const HOLD: f64 = 5.0;
@@ -94,6 +94,13 @@ pub fn of(s: &Store, a: &Row) -> Value {
     }
     if let Some(c) = merge(s, a) {
         return c;
+    }
+    if a.s("kind") == lastask::KIND {
+        let mut out = lastask::need_of(a);
+        if let Some(h) = hold::of(s, a.i("id")) {
+            out["hold"] = h;
+        }
+        return out;
     }
     let (id, more) = (a.i("id"), a.json("more"));
     let c = match a.s("kind") {

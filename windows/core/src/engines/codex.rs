@@ -188,8 +188,11 @@ impl Codex {
         };
         let mut p = json!({
             "cwd": req.cwd, "sandbox": sandbox, "approvalPolicy": ask, "approvalsReviewer": "user", "model": self.model(req),
-            "config": {"model_auto_compact_token_limit": self.conf["compact_at"].as_i64().unwrap_or(COMPACT_AT)},
+            "config": {},
         });
+        if let size @ 1.. = self.conf["compact_at"].as_i64().unwrap_or(COMPACT_AT) {
+            p["config"]["model_auto_compact_token_limit"] = json!(size);
+        }
         if let Some(via) = set::via(&self.conf) {
             let base = via.base.unwrap_or_else(|| "https://api.openai.com/v1".into());
             p["config"]["model_provider"] = json!(VIA);
@@ -238,12 +241,12 @@ impl Codex {
             turn["effort"] = json!(req.effort);
         }
         let mine = rpc.ask("turn/start", turn);
-        let mut end = Instant::now() + req.limit;
+        let start = Instant::now();
         loop {
             if stop.is() {
                 return Err((Fail::Stopped, String::new()));
             }
-            if Instant::now() > end {
+            if req.left(app, start).is_none() {
                 return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", req.limit.as_secs())));
             }
             if let Some(end) = read.still_cut(if req.role == Role::Work { PATIENT } else { BRIEF }) {
@@ -252,7 +255,6 @@ impl Codex {
             match rpc.next(Duration::from_millis(500)) {
                 Some(In::Answer(id, Err(why))) if id == mine => return Err(lost(why)),
                 Some(In::Ask { id, method, params }) => {
-                    let asked = Instant::now();
                     let mut why = String::new();
                     let answer = permit(app, req, &method, &params, read, &mut why);
                     if !why.is_empty() {
@@ -263,7 +265,6 @@ impl Codex {
                         Some(a) => rpc.answer(&id, a),
                         None => rpc.refuse(&id),
                     }
-                    end += asked.elapsed(); // 사람의 답을 기다린 시간은 일한 시간이 아니다
                 }
                 Some(In::Tell { method, params }) => {
                     if read.told(&method, &params, on) {
@@ -288,7 +289,7 @@ fn steer(asked: &Value, why: &str) -> Value {
 /// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None. 거절이면 까닭을 why 에 담는다.
 fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut String) -> Option<Value> {
     let mut ask = |tool: &str, input: Value| {
-        let call = Call { job: req.job, tool, input: &input };
+        let call = Call { job: req.job, tool, input: &input, id: "" };
         let said = match req.tools {
             Tools::All => permissions::ask(app, &call),
             Tools::Read if permissions::only_reads(app, &call) => Ok(()),

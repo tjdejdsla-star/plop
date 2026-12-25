@@ -3,7 +3,7 @@ use super::card::must;
 use super::page::{marks, select};
 use super::{projects, touched};
 use crate::prelude::*;
-use crate::work;
+use crate::{lastask, work};
 use std::collections::HashSet;
 
 const KEEP_DAYS: i64 = 30;
@@ -93,6 +93,9 @@ pub fn delete(app: &A, id: i64, by: Option<&str>, at: f64) -> Result<Value, Bad>
         for j in &stopped {
             work::cancel(app, *j);
             s.cancel_asks_of(*j);
+        }
+        for j in s.q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread=?", [id]) {
+            lastask::forget(app, &j, "일을 지워서 내렸어요");
         }
         s.x("UPDATE threads SET deleted_was=?, deleted_at=?, deleted_by=?, purged=0, state='hidden' WHERE id=?", (t.os("state").unwrap_or("open"), at, by, id));
     }

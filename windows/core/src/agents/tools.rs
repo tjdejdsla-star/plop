@@ -19,6 +19,17 @@ const NEWS: i64 = 10;
 /// 다른 스레드의 답을 기다리는 시간(초)
 const ASK_WAIT: f64 = 120.0;
 
+/// 저장된 계정으로 로그인하는 도구를 줄 수 있는 일인가.
+pub fn signs_in(s: &Store, j: &Row) -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::os::allow::control() && crate::lastask::on(s, j);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (s, j);
+        false
+    }
+}
+
 /// 일마다 준 표.
 #[derive(Default)]
 struct Tickets(Mutex<HashMap<i64, String>>);
@@ -40,7 +51,8 @@ pub fn server(app: &A, jid: i64) -> Option<Value> {
     let me = std::env::current_exe().ok()?;
     let ticket = app.of::<Tickets>().0.lock().entry(jid).or_insert_with(|| token(48)).clone();
     // 이은 계정이 없으면 보내는 도구는 보이지 않게 한다: 도구가 적을수록 읽는 글이 준다
-    let sends = ["mail", "drive"].into_iter().filter(|k| google::ready(k)).collect::<Vec<_>>().join(",");
+    let login = app.store.job(jid).is_some_and(|j| signs_in(&app.store, &j)).then_some("login");
+    let sends = ["mail", "drive"].into_iter().filter(|k| google::ready(k)).chain(login).collect::<Vec<_>>().join(",");
     Some(json!({
         "command": me, "args": ["tools"],
         "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string(), "PLOP_TICKET": ticket, "PLOP_SENDS": sends},
@@ -71,6 +83,7 @@ fn call(app: &A, rq: &Rq) -> Res {
         "plop_later" => t.later(),
         "plop_ask_thread" => t.ask_thread(),
         "plop_notify" => t.notify(),
+        "plop_login" => t.sign_in(),
         "plop_gmail_send" => google::gmail_send(app, jid, &d),
         _ => google::drive_upload(app, jid, &d),
     }
@@ -98,7 +111,13 @@ impl Turn<'_> {
         threads::of(self.s(), "job", self.id())
     }
 
-    fn mark(&self, jid: i64, change: impl FnOnce(&mut Value)) {
+    /// 이 일이 남긴 자취 하나.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn trail(&self, what: &str) -> Value {
+        trail(self.s(), self.id())[what].take()
+    }
+
+    pub fn mark(&self, jid: i64, change: impl FnOnce(&mut Value)) {
         let _one = self.s().lock();
         let mut t = trail(self.s(), jid);
         change(&mut t);
@@ -237,6 +256,13 @@ impl Turn<'_> {
         })
     }
 
+    fn sign_in(&self) -> Got {
+        #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+        return super::signin::run(self, crate::os::mac_browser::Front::of);
+        #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+        bad(403, "이 컴퓨터에서는 할 수 없어요.")
+    }
+
     fn notify(&self) -> Got {
         let text = head(&one_line(st(&self.d["text"])), 600);
         if text.is_empty() {
@@ -256,5 +282,5 @@ impl Turn<'_> {
 }
 
 pub fn routes(r: &mut Router) {
-    r.post("/internal/plop/{plop_delegate|plop_job|plop_stop|plop_later|plop_ask_thread|plop_notify|plop_gmail_send|plop_drive_upload}", call);
+    r.post("/internal/plop/{plop_delegate|plop_job|plop_stop|plop_later|plop_ask_thread|plop_notify|plop_login|plop_gmail_send|plop_drive_upload}", call);
 }

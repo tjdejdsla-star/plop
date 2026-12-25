@@ -115,6 +115,7 @@ fn seen() -> Vec<Found> {
     let window = |v: &Value| Window {
         id: int(&v["id"]),
         owner: st(&v["owner"]).into(),
+        pid: 0,
         place: Place { x: number(&v["x"]), y: number(&v["y"]), width: number(&v["w"]), height: number(&v["h"]) },
     };
     find(&given.iter().map(window).collect::<Vec<_>>(), &[Place { x: 0.0, y: 0.0, width: 1920.0, height: 1200.0 }])

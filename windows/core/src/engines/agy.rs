@@ -217,7 +217,7 @@ impl Agy {
         cmd.args(req.resume.iter().flat_map(|id| ["--conversation", id]));
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
         let mut read = Reader::new(req);
-        match cli::run(&mut cmd, "", req.limit, stop, &mut |l| read.line(l, on)) {
+        match cli::run(&mut cmd, "", &|t| req.left(app, t).is_none(), stop, &mut |l| read.line(l, on)) {
             Ok(ended) => only_this_time(app, &SUMS, read.finish(req, &ended, stop.is(), started.elapsed())),
             Err(e) => Outcome::failed(Fail::Down, format!("Gemini 를 켜지 못했어요: {e}")),
         }

@@ -17,13 +17,15 @@ use crate::extend;
 use crate::prelude::*;
 
 pub use ask::{ask, list, seats, Ask, Miss, ALL_CALENDARS, ERROR_NOTE};
-pub use known::{holders, listed, met, others, paused, used};
-pub use open::{clock, first, for_talk, job_note, own, Link};
+pub use known::{brought, holders, listed, met, others, paused, used};
+pub use open::{clock, first, for_talk, job_note, on_second_look, own, Link};
 
 /// 이만큼 지난 앎은 오래됐다고 알린다
 const OLD: f64 = 7.0 * 86400.0;
 /// 한 번이라도 알아본 PC 에서는 하루에 한 번 다시 본다
 const DAILY: f64 = 86400.0;
+/// 읽지 못했을 때 이만큼 지난 앎이면 다시 알아본다
+const STALE: f64 = 6.0 * 3600.0;
 
 pub struct Kind {
     pub id: &'static str,
@@ -134,6 +136,13 @@ fn r_change(app: &A, rq: &Rq) -> Res {
 /// 아직 알아본 적이 없으면 알아보기 시작한다. "잠시 뒤 다시"라고 했으니 그때는 답이 있어야 한다.
 pub fn learn(app: &A) {
     if known::at(&app.store) == 0.0 {
+        extend::look_at_servers(app, true);
+    }
+}
+
+/// 연결을 읽지 못했다. 그사이 로그인이 풀렸거나 다른 AI 에 새로 이어졌을 수 있다.
+pub fn missed(app: &A) {
+    if now() - known::at(&app.store) > STALE {
         extend::look_at_servers(app, true);
     }
 }

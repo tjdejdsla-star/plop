@@ -3,11 +3,12 @@
 use super::book::{visible, Book};
 use super::net::{self, Trouble};
 use super::{access, Live};
+use crate::lastask;
 use crate::permissions::{kinds::Kind, kinds::Mode, levels, words};
 use crate::prelude::*;
 use crate::result::files;
 use crate::store::NewAsk;
-use crate::threads::text::rx;
+use crate::threads::{self, text::rx};
 use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
     Engine,
@@ -235,7 +236,7 @@ fn told(app: &A, j: &Row, service: &str, from: &str, d: &Value) -> bool {
         return false; // 앞서 갔는지 모르는 것이 있으면 사람이 본다
     }
     let entry = j.oi("entry_id").and_then(|e| s.entry(e)).map(|e| e.s("text").to_string()).unwrap_or_default();
-    let said = format!("{entry} {}", j.s("followup")).to_lowercase();
+    let said = format!("{entry} {}", threads::typed(s, j)).to_lowercase();
     let who = st(&d["account"]).trim().to_lowercase();
     if !who.is_empty() && !said.contains(&who) {
         return false;
@@ -245,6 +246,27 @@ fn told(app: &A, j: &Row, service: &str, from: &str, d: &Value) -> bool {
     named.sort_unstable();
     named.dedup();
     service == "drive" || to == from.to_lowercase() || named == [to.as_str()]
+}
+
+/// 묻지 못한 까닭.
+enum Unasked {
+    /// 사람이 허락하지 않았다
+    No(Bad),
+    /// 마지막 카드에 적어 두었다. 허락받은 뒤 같은 요청을 다시 할 수 있어야 한다
+    Later(String),
+}
+
+/// 하는 동안 묻지 않는 일이면 마지막 카드에 적어 둔다.
+fn later(app: &A, j: &Row, service: &str, d: &Value, (title, p): (&str, &Parcel)) -> Result<(), Unasked> {
+    let input = json!({"title": title, "what": p.what, "exact": p.same}); // 첨부 내용의 지문까지 같아야 같은 요청이다
+    if lastask::take(&app.store, j, ASK, &input, "/") {
+        return Ok(());
+    }
+    let row = |head: &str| p.what.lines().find_map(|l| l.strip_prefix(head)).map(str::trim);
+    let line = row("받는 사람  ").or_else(|| row("파일  ")).or_else(|| p.what.lines().next()).unwrap_or("");
+    let redo = format!("{} {d}", if service == "mail" { "plop_gmail_send" } else { "plop_drive_upload" });
+    let deed = lastask::Deed { title, line, detail: &p.what, out: true, redo: &redo, ..lastask::Deed::new(ASK, &input, "/") };
+    Err(Unasked::Later(lastask::defer(app, j, &deed).0))
 }
 
 fn approve(app: &A, j: &Row, title: &str, what: &str) -> Got<()> {
@@ -308,15 +330,26 @@ fn send(app: &A, jid: i64, d: &Value, service: &'static str) -> Got<Value> {
         return Ok(before);
     }
     let title = if service == "mail" { "Gmail로 이 메일을 보낼까요?" } else { "내 Drive에 파일을 올릴까요?" };
-    let fine = if told(app, &j, service, &account, d) { Ok(()) } else { approve(app, &j, title, &p.what) };
+    let fine = match () {
+        _ if told(app, &j, service, &account, d) => Ok(()),
+        _ if lastask::on(s, &j) => later(app, &j, service, d, (title, &p)),
+        _ => approve(app, &j, title, &p.what).map_err(Unasked::No),
+    };
     // 답을 기다리는 사이 일이 멈췄거나 다시 시작했으면 그 허락은 이 실행의 것이 아니다
     let again = || match allowed(app, jid, kind, service) {
         Ok(now) if now.f("started") == j.f("started") => Ok(()),
         _ => Err(no("작업이 멈추거나 다시 시작되어 전송을 중단했어요.")),
     };
-    if let Err(e) = fine.and_then(|()| again()) {
-        mark(s, &print, "declined", None);
-        return Err(e);
+    match fine.and_then(|()| again().map_err(Unasked::No)) {
+        Ok(()) => {}
+        Err(Unasked::No(e)) => {
+            mark(s, &print, "declined", None);
+            return Err(e);
+        }
+        Err(Unasked::Later(say)) => {
+            s.x("DELETE FROM google_sent WHERE k=? AND phase='review'", [&print]);
+            return Err(no(&say));
+        }
     }
     match hand_over(app, service, &grant, &p, &print) {
         Ok(id) => {

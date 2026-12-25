@@ -7,6 +7,7 @@
 //!   followup  이어서 시키기, 다시 하기, 설정 바꾸기
 //!   hold      멈춰 두기와 이어서 하기. 한도·인터넷·로그인·저장 공간 때문에 선 일이 저절로 잇기
 //!   control   시작 전 글 고치기, 앞으로 옮기기, 하던 일 바꾸기, 모두 그만두기, 터미널로 열기
+//!   again     고친 본체를 넣은 뒤 하던 일이 끝나면 다시 켜기
 //!   remarks   결과에 남긴 메모를 모아 다시 맡기기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
 //!   before    시작 전 카드의 답을 기다리기
@@ -16,6 +17,7 @@
 //!   handoff   끊긴 일의 넘김 파일과 바통
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
+pub mod again;
 pub mod before;
 #[cfg(test)]
 mod before_tests;
@@ -37,7 +39,7 @@ mod ending;
 #[cfg(test)]
 mod ending_tests;
 #[cfg(test)]
-mod fake;
+pub mod fake;
 pub mod finish;
 mod fit;
 mod folders;
@@ -48,6 +50,8 @@ pub mod hold;
 mod hold_tests;
 #[cfg(test)]
 mod landed_tests;
+#[cfg(all(test, unix))]
+mod last_tests;
 mod lean;
 #[cfg(all(test, unix))]
 mod link_tests;
@@ -84,14 +88,16 @@ mod trial_tests;
 mod turn;
 pub mod waits;
 
-pub use choose::{based, front};
+pub use choose::{based, front, second, BIG};
 pub use chosen::Chosen;
-pub use desk::owner;
+pub use desk::{checking, owner};
 pub use folders::{folder_of, home_of};
 pub use followup::{amend, carry_on, configure, follow, say, Once};
 
 use crate::app::A;
+use crate::lastask;
 use crate::pieces::Piece;
+use crate::site::rec;
 use crate::store::Row;
 use crate::util::*;
 use desk::{desk, Halt};
@@ -106,6 +112,10 @@ pub fn kick(app: &A) {
 pub fn cancel(app: &A, jid: i64) -> bool {
     let s = &app.store;
     let Some(j) = s.job(jid).filter(|j| ["planning", "queued", "running", "failed"].contains(&j.s("status"))) else { return false };
+    let root = rec::owner(&j);
+    if j.s("status") != "failed" {
+        lastask::unsay(s, root, true); // 앞서 받은 허락으로 더 하지 않는다
+    }
     if j.s("kind") == "project" {
         // 하나씩 그만두면 그사이에 일꾼이 남은 미션을 집어 간다
         s.x("UPDATE jobs SET status='canceled', finished=?, hold=NULL WHERE parent=? AND status='queued' AND followup IS NULL", (now(), jid));
@@ -118,10 +128,12 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             let plan = s.drop_pending_followup_plan(&j);
             s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "hold": null, "finished": at, "plan": plan}));
             crate::drafts::undone(s, jid);
+            lastask::settle(app, root); // 앞 결과의 확인은 아직 남아 있다
             return true;
         }
         s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null, "hold": null}));
         s.cancel_asks_of(jid); // 시작 전에 묻던 카드가 그만둔 일에 남지 않게
+        lastask::forget(app, &j, GAVE_UP);
     }
     if j.s("kind") == "project" {
         for k in s.children(jid) {
@@ -130,6 +142,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
         }
     } else if let Some(p) = j.oi("parent").filter(|p| *p > 0 && !running) {
         missions::step(app, p);
+        lastask::settle(app, p);
     }
     desk(app).ring();
     true
@@ -154,6 +167,9 @@ pub fn handoff_note(jid: i64) -> Option<std::path::PathBuf> {
 pub fn running(app: &A) -> Vec<i64> {
     desk(app).ids()
 }
+
+/// 그만둔 일의 카드를 내리며 남기는 말
+const GAVE_UP: &str = "일을 그만둬서 내렸어요";
 
 /// 끝낸 결과가 있는 일인가: 끝났거나, 끝낸 뒤 이어 하다 멈춘 일.
 fn has_result(j: &Row) -> bool {

@@ -175,8 +175,24 @@ fn films_are_searched_through_the_official_door() {
     let hits = (places::OPEN[0].ask)(&site.web(), "포스터", 0).unwrap();
     let h = &hits[0];
     assert_eq!((h.title.as_str(), h.date.as_str(), h.heat, h.note.as_str()), ("여름 & 포스터", "2026-06-01", 12000.0, "미술반 · 조회 1.2만 · 62:03"));
+    let said = texts(&site.web(), &["https://youtu.be/aaaaaaaaaaa"]);
+    assert!(said.contains("여름 & 포스터 · 미술반 · 62:03 · 올린 날 2026-06-01") && said.contains("[설명 글]\n수업"), "{said}");
     set_seek(json!({"youtube_key": "없는-키"}));
     assert!((places::OPEN[0].ask)(&site.web(), "포스터", 0).unwrap_err().contains("'없는-키'"));
+}
+
+#[test]
+fn a_film_without_a_key_gives_its_name_and_says_no_more() {
+    let _data = temp::data("seek-film");
+    let site = Site::new(|host, path| match (host, path) {
+        ("www.youtube.com", p) if p.starts_with("/oembed") && p.contains("aaaaaaaaaaa") => {
+            answer("200 OK", "Content-Type: application/json", json!({"title": "여름 & 포스터", "author_name": "미술반"}).to_string().as_bytes())
+        }
+        _ => answer("404 Not Found", "", b""),
+    });
+    let said = texts(&site.web(), &["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"]);
+    assert!(said.contains("여름 & 포스터 · 미술반\n(제목과 채널만 받았다.") && !said.contains("글이 거의 없는"), "{said}");
+    assert!(said.contains("[못 엶] 유튜브에서 이 영상을 찾지 못했어요"), "{said}");
 }
 
 // ---------------------------------------------------------------- 열기
@@ -196,16 +212,9 @@ fn places_closed_to_programs_are_not_touched() {
     });
     let said = texts(
         &site.web(),
-        &[
-            "https://blog.naver.com/a/1",
-            "https://m.cafe.daum.net/a/1",
-            "https://youtu.be/aaaaaaaaaaa",
-            "http://127.0.0.1:8787/state",
-            "file:///etc/hosts",
-            "http://192.168.0.1/",
-        ],
+        &["https://blog.naver.com/a/1", "https://m.cafe.daum.net/a/1", "http://127.0.0.1:8787/state", "file:///etc/hosts", "http://192.168.0.1/"],
     );
-    assert_eq!((said.matches("[못 엶]").count(), touched.load(Ordering::Relaxed)), (6, 0), "{said}");
+    assert_eq!((said.matches("[못 엶]").count(), touched.load(Ordering::Relaxed)), (5, 0), "{said}");
     assert!(!closed("https://naver.com.evil.kr/").is_some() && closed("https://blog.naver.com/a").is_some());
 }
 

@@ -5,6 +5,7 @@
 //!   tools    맡긴 일이 plop 에게 다시 부탁하는 도구
 //!   left     결과 끝에 적어 청하는 줄(로그인, 예약, 맡기기, 묻기)
 //!   outside  바깥 AI 가 일을 맡기고 결과를 받는 도구
+//!   signin   저장된 계정으로 로그인(Mac)
 //!   shape    맡긴 쪽이 바라는 답의 꼴
 //!   mcp      위의 도구를 AI 프로그램에 내는 작은 프로그램(표준 입출력)
 //!
@@ -15,13 +16,15 @@ mod mail;
 pub mod mcp;
 mod outside;
 pub mod shape;
+#[cfg(any(test, all(target_os = "macos", not(feature = "practice"))))]
+pub(crate) mod signin;
 #[cfg(test)]
 mod tests;
 mod tools;
 use crate::prelude::*;
 use crate::store::Finish;
 
-pub use tools::server;
+pub use tools::{server, signs_in};
 
 /// 설정 파일의 "extend": {"plop_tools": false} 로 끈다.
 fn off() -> bool {

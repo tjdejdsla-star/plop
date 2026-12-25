@@ -241,6 +241,11 @@ impl OldPlop {
         self.file("handoff/3.json", r#"{"n": 1}"#);
         self.file("handoff/1.json", r#"{"n": 1}"#);
         self.file("site/3.json", r#"{"sites": [{"state": "open", "opened": 1, "branch": "plop-3"}, {"state": "asking"}], "hub": [1]}"#);
+        self.file(
+            "connectors.json",
+            r#"{"at": 1790000000, "seen": ["claude.ai Google Calendar"], "engines": {"claude": {
+                "calendar": {"server": "claude_ai_Google_Calendar", "tools": ["mcp__claude_ai_Google_Calendar__list_events"], "from": "tools"}, "엉뚱한 것": {"tools": ["mcp__x__y"]}}}}"#,
+        );
         self.file("siteopts.json", r#"{"jobs": {"3": "direct", "4": "엉뚱한 말"}, "entries": {"1": "reuse:3"}}"#);
         self.packs();
     }

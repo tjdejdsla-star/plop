@@ -38,7 +38,7 @@ fn real_tool_names_replace_guessed_ones() {
     let s = memory_store();
     seen(&s, &[CALENDAR]);
     let real = ["mcp__claude_ai_Google_Calendar__find_events", "mcp__claude_ai_Google_Calendar__make_event", "mcp__school__get_calendar", "Read"];
-    met(&s, "claude", &real.map(String::from));
+    met(&s, "claude", &real.map(String::from), &[]);
     assert_eq!(known::readers(&s, "calendar", "claude"), ["mcp__claude_ai_Google_Calendar__find_events"], "이름만 비슷한 다른 연결은 넣지 않는다");
     seen(&s, &[CALENDAR]);
     assert_eq!(known::readers(&s, "calendar", "claude").len(), 1, "다시 알아봐도 진짜 이름을 지킨다");
@@ -124,4 +124,39 @@ fn a_job_goes_to_the_ai_that_has_the_connection() {
     assert_eq!(first(app, &j, vec![pick("codex"), pick("claude")], true).unwrap().engine, "codex", "사람이 고른 AI 는 그대로");
     assert_eq!(first(app, &j, vec![pick("codex")], false).unwrap().engine, "codex");
     assert!(first(app, &j, vec![], false).is_none());
+}
+
+#[test]
+fn a_connection_whose_sign_in_lapsed_is_not_counted() {
+    crate::temp::shared_data("connectors");
+    let s = memory_store();
+    seen(&s, &[CALENDAR, ("claude.ai Google Drive", "ready")]);
+    met(&s, "claude", &[], &["claude.ai Google Calendar".into()]);
+    assert!(holders(&s, "calendar").is_empty() && !holders(&s, "drive").is_empty());
+    met(&s, "claude", &["mcp__claude_ai_Google_Calendar__list_events".into()], &[]);
+    assert_eq!(holders(&s, "calendar"), ["claude"], "다시 로그인하면 돌아온다");
+}
+
+#[test]
+fn a_follow_up_about_a_connection_is_answered_in_place() {
+    let app = &own_app();
+    crate::temp::data("connectors-again");
+    seen(&app.store, &[CALENDAR]);
+    let again = |said: &str, handed: &str| on_second_look(app, said, handed).is_some();
+    assert!(again("그 다음 날은?", "내일 캘린더 일정이 몇 개인지 알려 주기"));
+    assert!(!again("3시로 옮겨 줘", "치과 일정 내일 3시로 옮기기") && !again("좋아 그걸로", "보고서 표지 다시 만들기"));
+}
+
+#[test]
+fn an_ai_at_its_limit_is_asked_last() {
+    let app = &own_app();
+    crate::temp::data("connectors-rest");
+    conf::patch("engines", json!({"claude-2": {"type": "claude_code"}})).unwrap();
+    let tool = ["mcp__claude_ai_Google_Calendar__list_events".to_string()];
+    seen(&app.store, &[CALENDAR]);
+    met(&app.store, "claude-2", &tool, &[]);
+    let who = || for_talk(app, "내일 일정 뭐 있어?", false).unwrap().engine.unwrap();
+    assert_eq!(who(), "claude-2", "도구의 진짜 이름을 들은 AI 가 먼저다");
+    crate::engines::rest(app, "claude-2", now() + 600.0, "");
+    assert_eq!(who(), "claude");
 }

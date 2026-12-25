@@ -23,7 +23,11 @@ pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
         (_, "shortcut") => "shortcut",
         _ => "hub",
     };
-    let job = agents::keys::narrow(app, rq, "capture")? || guard::sent_by_job(app, rq);
+    let ours = guard::sent_by_job(app, rq);
+    let job = agents::keys::narrow(app, rq, "capture")? || ours;
+    if ours && for_someone(&body) {
+        return bad(403, "맡긴 일은 새 부탁만 보낼 수 있어요. 다른 스레드에 물을 것은 plop 도구(plop_ask_thread)로 해 주세요.");
+    }
     Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src, job))?))
 }
 
@@ -54,7 +58,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let site = site::mode::check(&d["site"])?;
     let chosen = Chosen::sent(app, d)?;
     let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
-    let to = agent(&app.store, d, &mut text);
+    let to = if job { d["to"].as_str().filter(|t| !t.is_empty()).map(String::from) } else { agent(&app.store, d, &mut text) };
     let (att, files) = attach::save(&d["files"])?;
     if let Some(to) = to {
         return match app.store.msg_reply(&to, &format!("{text}{att}"), None, Value::Null) {
@@ -101,6 +105,11 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     sent_from(&app.store, &here, &out);
     app.store.changed();
     Ok(out)
+}
+
+/// 스레드나 일, 사람을 골라 한 말인가. 맡긴 일이 그러면 제가 낸 물음의 답이나 올려도 된다는 말이 된다.
+fn for_someone(d: &Map<String, Value>) -> bool {
+    ["mac", "thread", "about", "room", "to"].iter().any(|k| d.get(*k).is_some_and(truthy))
 }
 
 /// 맡긴 일이 보낸 말에서 스스로 권한을 넓히는 것을 뺀다.
@@ -208,4 +217,18 @@ fn sent_from(s: &Store, here: &Value, out: &Value) {
     all.push(row);
     let from = all.len().saturating_sub(600);
     s.set("room_sent", json!(all[from..]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_plop_handed_out_only_asks_for_something_new() {
+        let said = |v: Value| for_someone(v.as_object().unwrap());
+        for d in [json!({"thread": 3}), json!({"about": 3}), json!({"to": "book"}), json!({"room": "앱"}), json!({"mac": "auto"})] {
+            assert!(said(d.clone()), "{d}");
+        }
+        assert!(!said(json!({"text": "표 하나 만들어 줘", "thread": null, "to": "", "mode": "task"})));
+    }
 }

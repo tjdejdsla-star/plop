@@ -6,7 +6,6 @@ use super::life::proc_name;
 use super::place::Ground;
 use super::shell::progs::{self, git_args, has, params, plain};
 use super::shell::{scan, Prog, Shell, JOIN};
-use super::words;
 use crate::util::cut;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -154,11 +153,11 @@ fn killing(g: &Ground, p: &Prog) -> String {
 /// 프로그램 하나가 하는 일을 쉬운 말 한 줄로. 읽기만 하거나 말할 것이 없으면 None.
 pub fn line(g: &Ground, p: &Prog) -> Option<String> {
     let (n, args) = (p.name.as_str(), plain(&p.args));
-    if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && n != "sudo" || progs::reads(p) {
+    if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && !has(progs::ROOT, n) || progs::reads(p) {
         return None;
     }
     match n {
-        "sudo" | "gsudo" | "runas" => Some("관리자 권한으로 실행".into()),
+        "sudo" | "gsudo" | "doas" | "runas" => Some("관리자 권한으로 실행".into()),
         "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process" | "[kill]" => Some(killing(g, p)),
         "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Some(pc!("PC 끄거나 다시 켜기").into()),
         _ => on_files(g, p, &args).or_else(|| on_tools(g, p, &args)).or_else(|| on_code(g, p, &args)),
@@ -465,9 +464,4 @@ fn linked_face(tool: &str, input: &Value) -> Face {
     }
     let act = if act.is_empty() { String::new() } else { format!(" ({act})") };
     make("명령", "연결된 도구를 써도 될까요", format!("연결해 둔 도구 '{name}' 를 쓰려고 해요{act}"))
-}
-
-/// 카드에 실린 명령이 메일 프로그램으로 남에게 보내는 것인가.
-pub fn mails(input: &Value) -> bool {
-    words::MAIL_CODE.is_match(input["command"].as_str().unwrap_or(""))
 }

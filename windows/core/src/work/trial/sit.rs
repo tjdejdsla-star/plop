@@ -40,7 +40,7 @@ pub fn sit(app: &A, j: &Row, ask: Ask<'_>) -> (Outcome, Vec<String>) {
         ..Req::new(Role::Work, ask.text)
     };
     let began = now();
-    let live = desk(app).begin(jid, engine, (PATIENCE, PATIENCE));
+    let live = desk(app).check(jid, engine, (PATIENCE, PATIENCE));
     let mut did: Vec<(String, String)> = vec![];
     let mut hear = |ev: Event| {
         live.heard();

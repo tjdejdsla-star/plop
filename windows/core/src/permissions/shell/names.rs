@@ -23,7 +23,7 @@ pub const DELETE: Names =
     Names(&["rm rmdir unlink shred srm trash truncate del erase rd remove-item clear-item clear-recyclebin sdelete sdelete64 deltree rimraf"]);
 /// 관리자, 권한, 자동 실행, 전원, 네트워크, 디스크, 보안 설정
 pub const SYSTEM: Names = Names(&[
-    "sudo su gsudo runas chmod chown chgrp chflags kill pkill killall diskutil dd mkfs newfs shutdown reboot halt crontab csrutil spctl",
+    "sudo su gsudo doas runas chmod chown chgrp chflags kill pkill killall diskutil dd mkfs newfs shutdown reboot halt crontab csrutil spctl",
     "tccutil security pmset networksetup scutil systemsetup dscl nvram visudo launchctl defaults systemctl service",
     // 윈도우
     "reg regedit regini schtasks at sc net net1 netsh taskkill tskill bcdedit bcdboot bootrec vssadmin wbadmin diskpart diskshadow",
@@ -68,9 +68,11 @@ pub const CODERS: Names = Names(&["python node perl ruby php osascript deno bun 
 pub const SHELLS: Names = Names(&["sh bash zsh dash ksh git-bash"]);
 /// 글이나 파일로 받은 명령을 돌리는 껍질
 pub const HOSTS: Names = Names(&["powershell pwsh cmd wscript cscript source ."]);
+/// 감싼 명령을 관리자 권한으로 돌리는 것
+pub const ROOT: Names = Names(&["sudo gsudo doas"]);
 pub const WRAPPERS: Names = Names(&[
     "xargs env nohup time command exec nice caffeinate timeout gtimeout sudo gsudo arch stdbuf builtin parallel winpty busybox setsid",
-    "measure-command",
+    "doas unbuffer taskpolicy lockf flock sandbox-exec measure-command",
 ]);
 pub const QUIET: Names = Names(&[
     "cd echo printf true false : test [ [[ sleep wait export set unset local pushd popd read shift return exit break continue pwd date",

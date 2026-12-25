@@ -27,7 +27,7 @@ impl Agy {
         cmd.args(agent).args(if model.is_empty() { vec![] } else { vec!["--model", model] }).current_dir(conf::work_dir());
         let (began, mut read) = (SystemTime::now(), Reader::default());
         let (mut room, mut got, mut said) = (None, None, String::new());
-        let ended = cli::run(&mut cmd, "", limit, stop, &mut |line| {
+        let ended = cli::run(&mut cmd, "", &|t| t.elapsed() > limit, stop, &mut |line| {
             let next = read.line(line, &mut |ev| match ev {
                 Event::Session(id) => room = Some(self.brain(&id)),
                 Event::ToolEnd { ok: true, .. } => got = room.as_deref().and_then(|r| landed(r, began)),

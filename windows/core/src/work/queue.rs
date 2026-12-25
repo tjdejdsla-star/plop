@@ -2,12 +2,13 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
+use super::{again, before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
+use crate::site::rec::owner;
 use crate::store::Row;
-use crate::talk::race;
+use crate::talk::{council, race};
 use crate::util::*;
-use crate::{conf, engines, os, pieces, route, site, threads, usage};
+use crate::{conf, engines, lastask, os, pieces, route, site, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -50,15 +51,20 @@ fn turn(app: &A) {
     app.store.expire_asks();
     watch(app);
     offline::tick(app);
-    let waits = if paused(app) { all_wait(app) } else { dispatch(app) };
+    again::look(app);
+    let waits = match (paused(app), again::asked(app)) {
+        (true, _) => all_wait(app, "멈춤이 풀리면 시작"),
+        (_, true) => all_wait(app, "plop 이 다시 켜지면 시작"),
+        _ => dispatch(app),
+    };
     if waits::put(&app.store, waits) {
         app.store.changed();
     }
 }
 
-/// 일꾼을 멈춘 동안 줄에 선 일들의 까닭. 따로 멈춰 둔 일은 그 까닭이 앞선다.
-fn all_wait(app: &A) -> HashMap<i64, String> {
-    let why = |id: i64| app.store.job(id).and_then(|j| hold::why(&j)).unwrap_or_else(|| "멈춤이 풀리면 시작".into());
+/// 아무 일도 시작하지 않는 동안 줄에 선 일들의 까닭. 따로 멈춰 둔 일은 그 까닭이 앞선다.
+fn all_wait(app: &A, all: &str) -> HashMap<i64, String> {
+    let why = |id: i64| app.store.job(id).and_then(|j| hold::why(&j)).unwrap_or_else(|| all.into());
     app.store.queued_ids().into_iter().map(|id| (id, why(id))).collect()
 }
 
@@ -104,6 +110,7 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
             Ok(Go::Project) => {
                 app.store.update_job_quiet(jid, json!({"status": "running", "step": 2}));
                 missions::step(app, jid);
+                lastask::settle(app, jid);
             }
             Ok(Go::Settled) => {}
             Err(why) => {
@@ -139,6 +146,8 @@ struct Round<'a> {
     unsaid: HashSet<i64>,
     /// 먼저 기다린 일이 맡아 둔 스레드(스레드, 그 일)
     booked: Vec<(i64, i64)>,
+    /// 계획을 다른 AI 와 함께 보는 일이 있는 스레드와 그 일의 자리
+    planned: HashMap<i64, f64>,
 }
 
 impl Round<'_> {
@@ -146,7 +155,7 @@ impl Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
         desk(app).disk.lock().look(os::disk(&conf::work_dir()).map(|(free, _)| free));
-        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], cfg, ram }
+        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], planned: council::threads(app), cfg, ram }
     }
 
     /// 지금 시작해도 되나. 안 되면 까닭.
@@ -234,7 +243,8 @@ impl Round<'_> {
     /// 같은 스레드의 일은 하나씩, 같은 프로젝트의 코드도 한 번에 하나만 고친다.
     fn clash(&self, seats: &HashMap<i64, Seat>, j: &Row, thread: Option<i64>) -> Result<(), String> {
         let shares = |job: i64, at: Option<i64>| at.is_some() && at == thread && !race::side_by_side(&self.app.store, job, j.i("id"));
-        if self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
+        let planned = thread.and_then(|t| self.planned.get(&t)).is_some_and(|pos| *pos < j.f("pos"));
+        if planned || self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
             return Err("같은 스레드 앞 일이 끝나면 시작".into());
         }
         let lane = lane(self.app, j);
@@ -358,6 +368,7 @@ fn after(app: &A, jid: i64, halt: Option<Halt>) {
     if let Some(pid) = j.oi("parent").filter(|p| *p > 0) {
         missions::step(app, pid);
     }
+    lastask::settle(app, owner(&j)); // 다 끝났으면 여쭐 것을 카드 한 장으로
 }
 
 /// 화면에 보낼 상태에 얹는 것: 돌리는 중인지, 램, 기다리는 까닭, 멈춰 둔 일.

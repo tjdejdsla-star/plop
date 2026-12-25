@@ -9,7 +9,7 @@ mod find;
 mod hand;
 mod open;
 mod pics;
-mod places;
+pub mod places;
 mod rank;
 mod robots;
 mod sheet;

@@ -6,6 +6,7 @@ pub struct Window {
     pub id: i64,
     /// 창을 띄운 프로그램의 이름
     pub owner: String,
+    pub pid: u32,
     pub place: Place,
 }
 
@@ -29,6 +30,7 @@ pub fn all() -> Vec<Window> {
             return None;
         }
         let (id, owner) = (cf::int_of(cf::peek(one, "kCGWindowNumber"))?, cf::text_of(cf::peek(one, "kCGWindowOwnerName"))?);
-        Some(Window { id, owner, place })
+        let pid = u32::try_from(cf::int_of(cf::peek(one, "kCGWindowOwnerPID"))?).ok()?;
+        Some(Window { id, owner, pid, place })
     })
 }

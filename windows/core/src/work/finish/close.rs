@@ -142,7 +142,7 @@ impl Run<'_> {
                 }
             }
             Some(false) => {
-                trial::mark(s, jid);
+                trial::mark(s, jid, &v);
                 ""
             }
             None => "",

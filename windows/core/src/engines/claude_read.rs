@@ -1,5 +1,5 @@
 //! Claude Code 가 한 줄씩 내는 JSON(stream-json)을 읽어 사건과 끝 결과로 바꾼다.
-use super::cli::{Ended, Next};
+use super::cli::{self, Ended, Next};
 use super::warm::Hear;
 use super::{fault, shape, Event, Fail, Outcome, Req};
 use crate::util::*;
@@ -29,8 +29,34 @@ pub struct Reader {
     end: Option<Value>,
     /// 켜질 때 알려 준 도구 이름 모두
     pub tools: Vec<String>,
+    /// 켜질 때 로그인이 풀려 있던 서버의 이름
+    pub shut: Vec<String>,
     /// 부른 연결 도구
     pub called: Vec<String>,
+}
+
+/// 켜질 때의 첫 줄이 말하는 도구 이름 모두와, 로그인이 풀린 서버의 이름.
+fn opened(m: &Value) -> (Vec<String>, Vec<String>) {
+    let list = |k: &str| m[k].as_array().into_iter().flatten();
+    let shut = list("mcp_servers").filter(|s| s["status"] == "needs-auth").map(|s| st(&s["name"]).into()).collect();
+    (list("tools").filter_map(|t| t.as_str().map(String::from)).collect(), shut)
+}
+
+/// 첫 줄만 듣고 바로 끈다. 모델에게 말이 가기 전에 끝나 사용량이 들지 않는다. `claude mcp list` 는 로그인이 풀린 연결도 이어졌다고 해서 이 줄로 가린다.
+pub fn opens(limit: Duration) -> Option<(Vec<String>, Vec<String>)> {
+    let args = ["-p", "--output-format", "stream-json", "--verbose", "--max-turns", "1", "--model", "haiku", "--tools", ""];
+    let mut cmd = super::claude_command(&args)?;
+    let mut got = None;
+    let ran = cli::run(&mut cmd, "ok\n", &|t| t.elapsed() > limit, &Default::default(), &mut |l| {
+        let m = parse(l);
+        got = (m["type"] == "system" && m["subtype"] == "init").then(|| opened(&m));
+        if got.is_some() {
+            Next::Quit
+        } else {
+            Next::More
+        }
+    });
+    ran.ok().and(got)
 }
 
 impl Reader {
@@ -48,6 +74,7 @@ impl Reader {
             signed_out: false,
             end: None,
             tools: vec![],
+            shut: vec![],
             called: vec![],
         }
     }
@@ -84,7 +111,7 @@ impl Reader {
             self.model = Some(model.into());
             on(Event::Model(model.into()));
         }
-        self.tools = m["tools"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect();
+        (self.tools, self.shut) = opened(m);
     }
 
     /// 글자가 늘어나는 조각.

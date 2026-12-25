@@ -5,12 +5,14 @@ use super::shell::progs::{self, params, plain};
 use super::shell::{Prog, Scan, JOIN};
 use super::words::{KILL_CODE, KILL_WORD, LIFE, QUIT_SCRIPT, SHELL_FED};
 use crate::os::Process;
+use crate::util::st;
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// 이 이름이 끄면 안 되는 것인가.
+/// 이 이름이 끄면 안 되는 것인가. 옛 plop 에서 옮겨 온 설정의 launchd_label 은 그 이름으로 시작하는 바깥 통로까지 지킨다.
 pub fn vital_name(name: &str) -> bool {
-    LIFE.is_match(name.trim_matches(['"', '\'']))
+    let (name, conf) = (name.trim_matches(['"', '\'']), crate::conf::get());
+    LIFE.is_match(name) || Some(st(&conf["launchd_label"])).filter(|l| !l.is_empty()).is_some_and(|l| name.contains(l))
 }
 
 fn image(name: &str) -> String {
@@ -62,8 +64,9 @@ fn number_or_life(g: &Ground, s: &str) -> bool {
 
 /// kill 12345 · kill -9 $! 의 번호들을 본다.
 fn kill(g: &Ground, p: &Prog, res: &Scan) -> bool {
-    if p.args.iter().any(|a| a == "-l" || a == "-L") {
-        return false;
+    let first = p.args.first().map_or("", String::as_str);
+    if p.args.iter().any(|a| a == "-l" || a == "-L") || first == "-0" || matches!(first, "-s" | "-n") && p.args.get(1).is_some_and(|a| a == "0") {
+        return false; // 이름을 묻거나 살았는지만 본다
     }
     let (mut ids, mut skip, mut dashes) = (vec![], false, false);
     for a in &p.args {

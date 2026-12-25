@@ -1,12 +1,13 @@
 //! Super 에서 한 번 더 보는 눈. 글에 낱말이 보이기만 하는지, 정말 지우고 열어 보고 바꾸는지 가린다.
 //! 가려낼 수 없으면 늘 "그렇다" 쪽이다(묻는다).
 use super::classify::{path_of, shell_of, WRITES};
+use super::code;
 use super::command::Desk;
 use super::place::{Ground, Spot};
 use super::shell::progs::{self, git_args, has, plain, Names};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::{touches, Walk};
-use super::words::{secret, DEL_CODE, KEYBOX, SECRET_FILE};
+use super::words::{secret, KEYBOX, SECRET_FILE, VEIL};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
@@ -21,6 +22,8 @@ pub struct Close<'a> {
     pub job: Option<i64>,
     /// 스크립트 속의 스크립트로 몇 겹째인가
     pub deep: u8,
+    /// 그 스크립트가 받은 인자
+    pub args: &'a [String],
 }
 
 fn re(s: &str) -> Regex {
@@ -33,6 +36,7 @@ static TEMP: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:/private)?/(?:tmp|var/t
 static BUILT: LazyLock<Regex> = LazyLock::new(|| {
     re(r"^(.*/(?:__pycache__|\.(?:pytest|mypy|ruff)_cache|\.(?:swiftpm|parcel)-cache|\.next|\.turbo|\.build|DerivedData|node_modules))(?:/|$)")
 });
+const RUBS: Names = Names(&["rm rmdir unlink shred srm del erase rd remove-item"]);
 const WILD: [char; 4] = ['*', '?', '[', '{'];
 
 impl Close<'_> {
@@ -88,20 +92,17 @@ impl Close<'_> {
         !all.iter().any(|s| kept.iter().any(|k| d.g.inside(k, s) || d.g.inside(s, k)))
     }
 
-    /// 코드 글 속의 지우기가 모두 지워도 되는 자리인가: 적힌 길이 그렇거나, 임시 폴더를 만들어 쓰는 줄.
+    /// 코드 글 속의 지우기가 모두 지워도 되는 자리인가.
     pub fn code_clears(&self, d: &Desk, code: &str) -> bool {
-        static QUOTED: LazyLock<Regex> = LazyLock::new(|| re(r#"["']([~/][^"'\n]*)["']"#));
-        static MADE: LazyLock<Regex> = LazyLock::new(|| re(r"tempfile|mkdtemp|/tmp/"));
-        static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bte?mp\w*"));
-        code.lines().filter(|l| DEL_CODE.is_match(l)).all(|l| {
-            let paths: Vec<_> = QUOTED.captures_iter(l).map(|c| d.g.spot(None, &c[1])).collect();
-            if paths.is_empty() {
-                MADE.is_match(code) && NAMED.is_match(l)
-            } else {
-                paths.iter().all(|s| s.as_ref().is_some_and(|s| self.spare(d.g, s)))
-            }
-        })
+        let spot = |p: &str| d.g.spot(Some(d.cwd), p);
+        code::clears(code, |p| spot(p).is_some_and(|s| self.spare(d.g, &s)), |p| p.starts_with('/') && spot(p).is_some_and(|s| temp(d.g, &s)))
     }
+}
+
+/// 다 읽지 못한 글에, 읽어 낸 것보다 많은 지우기가 적혀 있는가. 다른 프로그램에 넘긴 글 속의 rm 이 여기에 걸린다.
+pub fn veiled(res: Option<&Scan>, text: &str) -> bool {
+    let seen = res.map_or(0, |r| r.progs.iter().filter(|p| has(RUBS, &p.name)).count());
+    text.lines().filter(|l| !l.trim_start().starts_with('#')).map(|l| VEIL.find_iter(l).count()).sum::<usize>() > seen
 }
 
 fn gone(path: &str) -> bool {
@@ -124,7 +125,6 @@ fn temp(g: &Ground, s: &Spot) -> bool {
 
 /// 이 동작이 고치거나 지우는 것 가운데 지금 있는 것(임시 자리와 다시 만들어지는 것은 뺀다)과, 그 가운데 지우는 것이 있는가.
 pub fn at_stake(d: &Desk, tool: &str, input: &Value) -> (Vec<Spot>, bool) {
-    const RUBS: Names = Names(&["rm rmdir unlink shred srm del erase rd remove-item"]);
     let real = |s: &Spot| !gone(&s.show) && !temp(d.g, s) && !built(s);
     if WRITES.contains(&tool) {
         return (d.g.spot(Some(d.cwd), path_of(input)).filter(real).into_iter().collect(), false);
@@ -196,6 +196,7 @@ fn rubs(p: &Prog, res: &Scan) -> Option<Vec<String>> {
         "rm" | "rmdir" | "unlink" | "shred" | "srm" | "del" | "erase" | "rd" | "remove-item" => words,
         "find" => roots(p),
         "rsync" => {
+            let words: Vec<String> = words.iter().flat_map(|w| res.means(w)).collect();
             let (to, from) = words.split_last()?;
             let app = |w: &String| w.trim_end_matches('/').ends_with(".app");
             if p.args.iter().any(|a| a == "--remove-source-files") {

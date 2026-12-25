@@ -1,6 +1,7 @@
 //! 원본에 들어갔나: 자리의 기록을 카드에 적을 말로 바꾼다. 못 들어갔으면 까닭과, 그 까닭에 실제로 되는 단추만 고른다.
 //! 볼 때마다 기록 파일을 읽지 않게, 기록을 적을 때 한 번 셈해 kv(landed:<일>)에 둔다.
 use super::rec::{Rec, Site, State};
+use super::settle::LEFT_OUT;
 use crate::store::Store;
 use crate::turn::close::Closed;
 use crate::util::*;
@@ -26,6 +27,8 @@ fn why(code: &str) -> Row {
         "start" => ("원본에 넣을까요?", "예전 판에서 시작한 일이라 저절로 넣지 않았어요.", &["put", "drop"]),
         "kept" => ("원본에 넣을까요?", "버렸다가 되살린 것이에요.", &["put", "drop"]),
         "race" => ("원본에 아직 안 넣었어요", "여러 AI 로 견주는 안이라 고른 것만 넣어요.", &["put", "drop"]),
+        "last" => ("원본에 아직 안 넣었어요", "아래 카드에서 누르시면 들어가요.", &[]),
+        "left" => ("원본에 아직 안 넣었어요", "마지막 확인에서 빼 두었어요.", &["put", "drop"]),
         "alone" => ("원본에 넣을까요?", "견줄 다른 AI 는 끝내지 못했어요.", &["put", "drop"]),
         "loose" => (NOT_YET, "원본 폴더가 어느 가지에도 있지 않아요.", &["put", "drop"]),
         "nobase" => (NOT_YET, "합칠 가지가 없어졌어요.", &["put", "drop"]),
@@ -171,9 +174,10 @@ pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
     if !["held", "run"].contains(&st(&seen["state"])) || old > KEEP || code == "race" || code == "busy" && old < BUSY_WAIT || closed.has(&own, at) {
         return None;
     }
+    // 빼고 원본에 넣지 않은 것은 결과 카드에만 남긴다
     let (title, _, acts) = why(code);
-    let acts: Vec<Value> = acts.iter().map(|a| act(job, a)).collect();
-    let step = acts[0]["label"].clone();
+    let acts: Vec<Value> = acts.iter().filter(|_| code != LEFT_OUT).map(|a| act(job, a)).collect();
+    let step = acts.first()?["label"].clone();
     Some(json!({
         "kind": "merge", "text": title, "sub": title, "note": seen["line"], "acts": acts, "ref": own, "step": step,
         "detail": seen["detail"], "detail_label": "자세히",

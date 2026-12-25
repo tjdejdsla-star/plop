@@ -103,6 +103,7 @@ fn without_blocks(s: &str) -> String {
         let close = if open_ended.contains(&name) { None } else { find_close(s, name, all.end) };
         at = match close {
             Some(i) => s[i..].find('>').map_or(s.len(), |n| i + n + 1),
+            None if ["script", "style"].contains(&name) => return out, // 앞쪽만 받아 끝이 잘린 코드. 나머지는 글이 아니다
             None => {
                 open_ended.push(name);
                 all.end
@@ -179,6 +180,7 @@ mod tests {
         let h = Html::new("<nav>메뉴</nav><main><h1>제목</h1><script>x<b></script><p>본문 <b>한</b> 줄<br>둘째 줄</main><footer>아래</footer>");
         assert_eq!(h.body(100), "제목\n본문 한 줄\n둘째 줄");
         assert_eq!(Html::new("<p>가나다<!-- 숨긴 말 --></p>").body(100), "가나다");
+        assert_eq!(Html::new("<p>글이에요</p><script>var a = 1;").body(100), "글이에요");
     }
 
     #[test]

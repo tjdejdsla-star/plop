@@ -1,12 +1,14 @@
 //! 터미널 명령 하나의 종류를 정한다. 차례가 곧 조심스러움이다: 위에서 걸리면 아래는 보지 않는다.
+use super::aim;
 use super::kinds::{Found, Kind, Mode, READ_CMDS};
 use super::life;
 use super::look::{self, Close};
 use super::mac;
 use super::place::{Ground, Spot};
+use super::reach::{blocked_touch, inside_plop, reach, secret_spots, touches_system};
 use super::script;
 use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
-use super::shell::{scan, Prog, Scan, Shell, JOIN};
+use super::shell::{scan, scan_with, Prog, Scan, Shell, JOIN};
 use super::touch::{self, touches, Touch, Walk};
 use super::web::{app_sig, carries, hosts, local, opens_page, own_urls, shares, web_only, web_sends, REMOTE};
 use super::words::*;
@@ -25,28 +27,40 @@ pub struct Desk<'a> {
 }
 
 /// 명령 하나를 이루는 것들(여러 번 보는 물음을 한 번만 셈한다).
-struct Line<'a> {
-    text: &'a str,
-    res: &'a Scan,
-    touch: Touch,
+pub struct Line<'a> {
+    pub text: &'a str,
+    pub res: &'a Scan,
+    pub touch: Touch,
     /// 아무것도 바꾸지 않는가
-    ro: bool,
+    pub ro: bool,
 }
 
 pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
     let near = d.close.is_some();
-    let res = scan(shell, text);
+    let res = d.close.map_or_else(|| scan(shell, text), |c| scan_with(shell, text, c.args));
     if KEYBOX.is_match(text) && !(near && res.as_ref().is_some_and(|r| look::sees_box(r, text))) {
         return Found::bare(Kind::Keybox);
     }
-    let Some(res) = res else { return blind(d, text) };
-    if life::cuts(d.g, &res, text, near) {
+    // 속을 다 읽지 못한 글에 지우거나 끄는 말이 숨어 있는가
+    let veiled = |res: Option<&Scan>, f: Found| match f.kind {
+        Kind::Unclear if near && look::veiled(res, text) => Found::bare(Kind::Delete),
+        Kind::Unclear if near && d.g.guard && text.lines().any(|l| KILL_WORD.is_match(l) && LIFE.is_match(l)) => Found::bare(Kind::Lifeline),
+        _ => f,
+    };
+    let Some(res) = res else { return veiled(None, blind(d, text)) };
+    // 끄는 것이 번호 파일이나 찾은 번호로 적혀 있으면, 그 번호를 넣은 글로 본다
+    let known = d.close.and_then(|c| aim::known(d.g, d.cwd, text).and_then(|t| Some((scan_with(shell, &t, c.args)?, t))));
+    if known.map_or_else(|| life::cuts(d.g, &res, text, near), |(r, t)| life::cuts(d.g, &r, &t, near)) {
         return Found::bare(Kind::Lifeline);
     }
     let ro = !res.fed && !res.progs.is_empty() && !res.shifty && res.writes.iter().all(|w| super::place::sink(&w.path)) && res.progs.iter().all(progs::reads);
     let line = Line { text, touch: touches(d.g, &res, d.cwd), ro, res: &res };
-    let inner = script::inside(d, &res);
-    grave(d, &line, &inner).or_else(|| inward(&line)).or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line))
+    let inner = script::inside(d, &res, text);
+    // 가까이 볼 때는 까는 것과 속을 모르는 것을 묻지 않는다. 그 명령이 함께 내보내는 것이 그 뒤에 숨지 않게 한다
+    let sends = || outward(d, &line).filter(|f| near && f.kind == Kind::Send);
+    let inner = grave(d, &line, &inner).or_else(|| inward(&line).map(|f| sends().unwrap_or(f)));
+    let found = inner.or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line));
+    veiled(Some(&res), found)
 }
 
 /// 읽어 낼 수 없는 명령: 글자만 보고 조심스러운 쪽으로.
@@ -80,7 +94,7 @@ fn blind(d: &Desk, text: &str) -> Found {
 
 /// gh api 가 읽기를 넘어 바꾸는 것
 static GH_PUTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:-X.*|--method.*|-f.*|-F.*|--field.*|--raw-field.*|--input.*|graphql)$").unwrap());
-static REGISTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bHK(LM|CU|CR|U|CC):|\bHKEY_|registry::").unwrap());
+pub static REGISTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bHK(LM|CU|CR|U|CC):|\bHKEY_|registry::").unwrap());
 
 fn any(res: &Scan, f: impl Fn(&Prog) -> bool) -> bool {
     res.progs.iter().any(f)
@@ -113,7 +127,10 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
     }
     let (kills, coded_kills) = (any(res, deletes), coded(res) && DEL_CODE.is_match(l.text));
     if match near {
-        Some(c) => (kills || any(res, drops)) && !c.clears(d, res) || coded_kills && !c.code_clears(d, l.text),
+        Some(c) => {
+            (kills || any(res, drops)) && !c.clears(d, res)
+                || coded_kills && !c.code_clears(d, &[res.code.join("\n").as_str(), if res.fed { l.text } else { "" }].join("\n"))
+        }
         None => kills,
     } {
         return Some(Found::bare(Kind::Delete));
@@ -239,101 +256,10 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
 }
 
 /// 이 프로그램이 다룰 낱말. .NET 부르기는 인자가 따로 적히지 않아 글에 나온 낱말을 모두 본다.
-fn args_of<'a>(p: &'a Prog, res: &'a Scan) -> impl Iterator<Item = &'a String> {
+pub fn args_of<'a>(p: &'a Prog, res: &'a Scan) -> impl Iterator<Item = &'a String> {
     let net = p.name == "[read]";
     let list = if net { &res.words } else { &p.args };
     list.iter().filter(move |a| !net || !a.contains(['(', '{', '[']) && !(a.starts_with('$') && !a.contains(['/', '\\'])))
-}
-
-/// 변수나 .. 로 돌려 적은 비밀 자리도 편 길로 다시 본다.
-fn secret_spots(d: &Desk, l: &Line) -> bool {
-    let mut walk = Walk::new(d.g, l.res, d.cwd);
-    l.res.progs.iter().any(|p| {
-        walk.go(p);
-        let folder = walk.here().is_some_and(|c| touch::is_cd(p) && secret(&c.show));
-        folder
-            || !matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host")
-                && args_of(p, l.res)
-                    .filter(|a| a.contains(['/', '\\', '~', '$', '%']))
-                    .any(|a| walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| secret(&s.show))))
-    })
-}
-
-/// 운영 서버 폴더를 고칠 수 있는 명령인가. 읽기만 하거나 코드 글에 길이 글자로만 나오는 것은 치지 않는다.
-fn blocked_touch(g: &Ground, l: &Line) -> bool {
-    if l.res.writes.iter().any(|w| g.blocked_in(&w.path)) || l.touch.paths.iter().any(|p| g.blocked_in(&p.show)) {
-        return true;
-    }
-    let mut there = false;
-    for p in &l.res.progs {
-        if touch::is_cd(p) {
-            there = p.args.iter().any(|a| g.blocked_in(a));
-        } else if progs::reads(p) {
-        } else if has(progs::CODERS, &p.name) && p.args.iter().any(|a| progs::inline_flag(a)) {
-            let code = p.args.join(" ");
-            if (g.blocked_in(&code) || there) && WRITE_CODE.is_match(&code) {
-                return true;
-            }
-        } else if there || p.args.iter().any(|a| g.blocked_in(a)) {
-            return true;
-        }
-    }
-    l.res.fed && WRITE_CODE.is_match(l.text)
-}
-
-/// plop 폴더 안으로 들어가서(cd) 무언가를 바꾸는 프로그램을 돌리거나, 인자로 그 자리를 주는가. (자료, 코드)
-fn inside_plop(d: &Desk, res: &Scan) -> (bool, bool) {
-    let (mut data, mut code) = (false, false);
-    reach(d, res, |p, s| {
-        let (a, b) = d.g.plop(s);
-        data |= a && !(runs(p) && d.g.lends(s));
-        code |= b;
-    });
-    (data, code)
-}
-
-/// 파일을 받아 돌리는 프로그램인가(python, bash, osascript …).
-fn runs(p: &Prog) -> bool {
-    [progs::CODERS, progs::SHELLS, progs::HOSTS].iter().any(|list| has(*list, &p.name))
-}
-
-/// 무언가를 바꾸는 프로그램이 도는 폴더와, 인자로 받은 자리들.
-fn reach(d: &Desk, res: &Scan, mut each: impl FnMut(&Prog, &Spot)) {
-    let mut walk = Walk::new(d.g, res, d.cwd);
-    for p in &res.progs {
-        let mut note = |s: &Spot| each(p, s);
-        walk.go(p);
-        if has(progs::QUIET, &p.name) || progs::reads(p) {
-            continue;
-        }
-        walk.here().into_iter().for_each(&mut note);
-        let args = if d.close.is_some() { look::changed_args(p) } else { p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300).collect() };
-        for a in &args {
-            walk.spots(a, p.deep).iter().flatten().for_each(&mut note);
-        }
-        // tar -C 폴더 이름 은 그 폴더 안의 이름이다
-        for (_, dir) in p.args.iter().zip(p.args.iter().skip(1)).filter(|(k, _)| matches!(k.as_str(), "-C" | "--directory")) {
-            args.iter().for_each(|a| walk.spots(&format!("{dir}/{a}"), p.deep).iter().flatten().for_each(&mut note));
-        }
-    }
-}
-
-/// 무언가를 바꾸는 프로그램의 인자에 시스템 자리가 보이는가(sed -i ~/.bashrc 같은 것).
-fn touches_system(d: &Desk, res: &Scan) -> bool {
-    let mut walk = Walk::new(d.g, res, d.cwd);
-    res.progs.iter().any(|p| {
-        walk.go(p);
-        if has(progs::QUIET, &p.name) || has(progs::FILERS, &p.name) || progs::reads(p) || has(progs::WEB, &p.name) {
-            return false;
-        }
-        p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300 && a.contains(['/', '\\', '~', ':'])).any(|a| {
-            let switch = a.starts_with('/') && !a[1..].contains(['/', '\\']) && d.g.style == super::place::Style::Windows;
-            !switch
-                && !a.contains("://")
-                && !REGISTRY.is_match(a)
-                && walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| d.g.system(s, false) && !(d.close.is_some() && look::calm(s, true))))
-        })
-    })
 }
 
 /// 관리자 권한, 서비스, 레지스트리, 전원처럼 PC 를 바꾸는 프로그램. 대상이 분명한 가벼운 것은 tweak 로 기억할 수 있다.
@@ -529,8 +455,12 @@ fn filing(d: &Desk, l: &Line) -> Found {
 
 /// 실제로 무언가를 하는 프로그램들의 이름(읽기만 하는 것과 cd 같은 것은 뺀다).
 pub fn parts(res: &Scan) -> Vec<String> {
-    let mut out: Vec<String> =
-        res.progs.iter().filter(|p| !has(progs::QUIET, &p.name) && !(has(progs::WRAPPERS, &p.name) && p.name != "sudo") && !progs::reads(p)).map(sub).collect();
+    let mut out: Vec<String> = res
+        .progs
+        .iter()
+        .filter(|p| !has(progs::QUIET, &p.name) && !(has(progs::WRAPPERS, &p.name) && !has(progs::ROOT, &p.name)) && !progs::reads(p))
+        .map(sub)
+        .collect();
     out.sort();
     out.dedup();
     out

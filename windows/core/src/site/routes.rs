@@ -1,6 +1,6 @@
 //! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
 use super::rec::{self, State};
-use super::settle::gather;
+use super::settle::{gather, Which};
 use super::{both, branch, card, clash, landed, spots, story, tidy, undo, Sites};
 use crate::prelude::*;
 use crate::talk::race;
@@ -59,7 +59,7 @@ pub fn said(app: &A, id: i64, mut out: Value, say: &str, back: &str) -> Reply {
 /// 자리에 둔 것까지 원본에 합친다.
 pub fn merge(app: &A, id: i64) -> Value {
     let title = app.store.job(id).map(|j| j.s("title").to_string()).unwrap_or_default();
-    let (sum, _) = gather(app, id, &title, "", true);
+    let (sum, _) = gather(app, id, &title, "", Which::Hand(None));
     let put = sum.merged.iter().map(|(name, n)| format!("{name} 원본에 합쳤어요(파일 {n}개)."));
     let held = sum.held.iter().map(|(name, why)| format!("{name} 는 {why}."));
     let clash = sum.clash.iter().map(|(name, files)| {

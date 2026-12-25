@@ -25,6 +25,7 @@ const FILES: &str = "(이번 말에는 붙인 파일이 있다. [첨부]에 적�
 const UNABLE: &str = "(지금 너는 {}은 할 수 없다. 그래야만 아는 것을 물었으면 짐작해 말하지 말고 지금은 할 수 없다고 한 문장으로 말한다. 그러지 않아도 되는 말이면 그대로 답한다.)";
 const LOOK_AGAIN: &str =
     "(찾아 달라는 말인데 방금은 찾지 않고 답했다. 사용자는 그 답을 보지 못했다. 앞 대화의 조건을 모두 담아 지금 인터넷에서 찾고, 찾은 것으로 처음부터 답한다.)";
+const MEANS: &str = "(앞 대화까지 읽으면 '{}'라는 말이다. 위에 적힌 대로 답할 수 있으면 넘기지 말고 바로 답한다.)";
 const BROKEN: &str = "답하다가 문제가 생겼어요. 다시 물어봐 주세요.";
 
 /// 답할 차례에 세운다.
@@ -308,6 +309,12 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         s.set_talk(t.reply, "", false, false, None);
         return one(app, &Turn { look: true, ..t.clone() }, seat, more, true);
     }
+    if let Some((means, link)) = in_place(app, t, seat, &ans, &cuts) {
+        s.set_talk(t.reply, "", false, false, None);
+        let t = Turn { means: Some(means), ..t.clone() };
+        answer(app, &t, linked(candidates(app, &t), Some(link)));
+        return Ok(());
+    }
     let (ans, extra) = learn(app, t, &whole, ans, !cuts.is_empty());
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
@@ -324,6 +331,17 @@ fn should_look(t: &Turn, seat: &Seat) -> bool {
     plain && route::told_to_look(&seat.ai, &seat.model, &t.text)
 }
 
+/// 일로 넘기려던 말이 연결을 보기만 하면 되는 것이면 (풀어 쓴 뜻, 그 연결).
+fn in_place(app: &A, t: &Turn, seat: &Seat, ans: &str, cuts: &[marks::Cut]) -> Option<(String, Link)> {
+    let plain = seat.link.is_none() && t.means.is_none() && !t.text.contains(ATT_MARK) && drop::look(&t.text).is_none();
+    let only = !cuts.is_empty() && cuts.iter().all(|c| c.mark == marks::TASK && !c.body.is_empty()) && (ans.is_empty() || marks::is_ack(ans));
+    if !plain || !only {
+        return None;
+    }
+    let means = cuts.iter().map(|c| c.body.as_str()).collect::<Vec<_>>().join(" ");
+    connectors::on_second_look(app, &t.text, &means).map(|link| (means, link))
+}
+
 /// 답에 적힌 표시를 읽어 링크는 메모에, 알게 된 것은 기억에 담는다 → 화면에 보일 글과 곁칸.
 /// handing: 일로 넘기는 말이 있다.
 fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String, Map<String, Value>) {
@@ -336,9 +354,9 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
     if let Some(wish) = marks::shows(whole).iter().find_map(|l| draw::read(l)) {
         ans = draw::run(app, t, &wish, ans, &mut extra);
     }
-    // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
-    if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
-        if ans.is_empty() {
+    // 일로 넘긴 말의 링크는 그 일의 재료다. 담아 두라고도 했을 때만 메모에 남긴다
+    if let Some(card) = (!handing || memo::wants_keep(said)).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
+        if ans.is_empty() && !handing {
             ans = memo::noted(st(&card["title"])); // 담아 두기만 한 답
         }
         extra.insert("link_memo".into(), card);
@@ -387,9 +405,13 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     let thrown = drop::look(&t.text);
     let guide = match &thrown {
         Some(d) => Some(d.guide(|url| ahead(app, seat, url))),
-        None => Some(reading::beside(&Web::default(), t.text.split(ATT_MARK).next().unwrap_or(""))).filter(|b| !b.is_empty()),
+        None => {
+            let (web, said) = (Web::default(), t.text.split(ATT_MARK).next().unwrap_or(""));
+            Some(reading::beside(&web, said) + &film::asked(&web, said)).filter(|b| !b.is_empty())
+        }
     };
     let link = seat.link.as_deref();
+    let means = t.means.as_ref().map(|m| MEANS.replace("{}", m));
     let unable = route::unable(&seat.ai, &seat.model, &t.text).map(|what| UNABLE.replace("{}", &what));
     let now = [
         t.forced.then_some(FORCED),
@@ -398,6 +420,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         guide.as_deref(),
         unable.as_deref(),
         link.map(|l| l.note(seat.ai.name())),
+        means.as_deref(),
     ];
     let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {

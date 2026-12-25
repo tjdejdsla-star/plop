@@ -191,3 +191,54 @@ fn a_video_shows_its_name_and_first_scene() {
     assert!(st(&v["thumb"]).starts_with("/found/") && media.is_empty());
     assert!(d["blocks"][1]["video"].is_null(), "없는 영상은 글로 둔다");
 }
+
+/// 곳과 사진을 보는 작은 프로그램을 흉내 낸다. 둘째 이름은 찾지 못하고, 첫 후보 사진은 사람만 보인다고 한다.
+#[cfg(unix)]
+fn fake_places() -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let at = crate::temp::folder("places").join("plop-places");
+    let script = r#"#!/usr/bin/env python3
+import json, sys
+ask, out = json.load(sys.stdin), {}
+if "places" in ask:
+    spot = lambda i, n: None if i == 1 else {"name": n + " 본관", "addr": "달빛시 별구 %d" % i, "tel": "02-000-0000", "lat": 37.5 + i, "lon": 127.0, "abroad": i == 2}
+    out["places"] = [spot(i, n) for i, n in enumerate(ask["places"])]
+    for side in ("light", "dark"):
+        open(ask["map"] + "-" + side + ".png", "wb").write(b"map " + side.encode())
+    pins = [{"i": i, "x": 0.25 * i, "y": 0.5} for i, p in enumerate(out["places"]) if p]
+    out["map"] = {"light": ask["map"] + "-light.png", "dark": ask["map"] + "-dark.png", "pins": pins}
+if "pics" in ask:
+    out["seen"] = [[[0, 0, 0]] * (len(r) - 1) + [[1, 1, 1]] * min(1, len(r)) for r in ask["pics"]]
+print(json.dumps(out))
+"#;
+    std::fs::write(&at, script).unwrap();
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
+    at
+}
+
+#[test]
+#[cfg(unix)]
+fn places_get_an_address_and_a_map_with_numbered_pins() {
+    let _room = crate::result::files::tests::room();
+    let site = web(&Default::default());
+    let search = |ans: &str| {
+        let got = seek::enrich_with(&site.web(), ans, &any, Some(fake_places())).unwrap();
+        (got.media, dressed(ans, Some(got.rich)))
+    };
+    let (media, d) = search(PLACES);
+    let (cards, map) = (&d["blocks"][1]["items"], &d["blocks"][1]["map"]);
+    assert_eq!((&cards[0]["addr"], &cards[0]["tel"], &cards[0]["no"]), (&json!("달빛시 별구 0"), &json!("02-000-0000"), &json!(1)));
+    assert!(st(&cards[0]["map"]).starts_with("https://map.kakao.com/link/map/") && st(&cards[2]["map"]).starts_with("https://maps.apple.com/?ll=39.500000,"));
+    assert!(st(&cards[1]["map"]).contains("/link/search/") && cards[1]["addr"].is_null() && cards[1]["no"].is_null(), "못 찾은 곳은 이름으로 찾는 화면");
+    assert_eq!(
+        (&map["pins"][1]["no"], &map["pins"][1]["name"], &map["pins"][1]["x"], &cards[2]["no"]),
+        (&json!(2), &json!("구름다리"), &json!(0.5), &json!(2))
+    );
+    assert!(st(&map["light"]).starts_with("/found/") && map["light"] != map["dark"] && media.iter().all(|m| m["in"] == "cards"));
+    assert_eq!(cards[0]["ratio"], json!(0.289), "속이 나쁜 사진보다는 길쭉한 사진");
+    let (_, d) = search("```곳\n별빛온실 | 비 와도 걸을 수 있어서 좋아요\n```");
+    let block = &d["blocks"][0];
+    assert!(block["items"][0]["no"].is_null() && block["map"]["pins"][0]["name"] == "별빛온실", "하나뿐이면 번호가 없다");
+    let (_, d) = search("```곳\n별빛온실 |\n구름다리 |\n달마루 |\n```");
+    assert!(d["blocks"][0]["look"] == "flip" && d["blocks"][0]["map"].is_null() && d["blocks"][0]["items"][0]["no"].is_null(), "사진만 보는 답");
+}

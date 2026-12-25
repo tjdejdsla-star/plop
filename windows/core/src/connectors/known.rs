@@ -80,13 +80,15 @@ fn tools_of(s: &Store, engine: &str, kind: &str) -> Vec<String> {
     names.as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect()
 }
 
-/// 이 연결을 가진 AI. 꺼 둔 연결도 센다.
+/// 이 연결을 가진 AI. 꺼 둔 연결도 센다. 도구의 진짜 이름을 모두 들은 AI 가 먼저다.
 pub fn having(s: &Store, kind: &str) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     for from in [&conf::get()["connectors"]["engines"], &load(s)["engines"]] {
         names.extend(from.as_object().into_iter().flatten().map(|(name, _)| name.clone()).filter(|n| !names.contains(n)).collect::<Vec<_>>());
     }
     names.retain(|n| !tools_of(s, n, kind).is_empty());
+    let seen = load(s);
+    names.sort_by_key(|n| seen["engines"][n][kind]["real"] == false);
     names
 }
 
@@ -177,18 +179,24 @@ pub fn listed(s: &Store, got: Result<&[(String, &'static str)], &'static str>) {
     });
 }
 
-/// AI 가 켜지며 알려 준 도구 이름 모두. 짐작해 둔 이름을 이것으로 바꾼다. 아직 이어지는 중인 연결은 없을 수 있어, 없다고 지우지는 않는다.
-pub fn met(s: &Store, engine: &str, tools: &[String]) {
+/// AI 가 켜지며 알려 준 도구 이름 모두와, 로그인이 풀린 서버(shut). 짐작해 둔 이름을 진짜 이름으로 바꾼다.
+/// 아직 이어지는 중인 연결은 없을 수 있어, 없다고 지우지는 않는다. 로그인이 풀렸다고 한 것만 지운다.
+pub fn met(s: &Store, engine: &str, tools: &[String], shut: &[String]) {
     let mut found: Map<String, Value> = Map::new();
     for t in tools {
         if let Some(kind) = id_of(t) {
             found.entry(kind).or_insert(json!([])).as_array_mut().expect("바로 위에서 만든 목록").push(json!(t));
         }
     }
-    if found.is_empty() {
+    if found.is_empty() && shut.is_empty() {
         return;
     }
+    let shut: Vec<String> = shut.iter().map(|n| format!("mcp__{}__", server_id(n))).collect();
     save(s, |all| {
+        if let Some(kinds) = all.get_mut("engines").and_then(|e| e.get_mut(engine)).and_then(Value::as_object_mut) {
+            kinds.values_mut().filter_map(|k| k["tools"].as_array_mut()).for_each(|l| l.retain(|t| !shut.iter().any(|n| st(t).starts_with(n))));
+            kinds.retain(|_, k| k["tools"].as_array().is_some_and(|l| !l.is_empty()));
+        }
         for (kind, names) in found {
             let server = |t: &Value| st(t).split("__").nth(1).unwrap_or("").to_string();
             let heard: Vec<String> = names.as_array().into_iter().flatten().map(server).collect();
@@ -199,6 +207,22 @@ pub fn met(s: &Store, engine: &str, tools: &[String]) {
             all["engines"][engine][&kind] = json!({"tools": list, "real": real});
         }
     });
+}
+
+/// 옛 plop 이 알아 둔 것(connectors.json)을 이어받는다. 이것이 없으면 자리를 바꾼 뒤 처음 물은 일정에 아직 모른다고 답하게 된다.
+pub fn brought(s: &Store, old: &Value) {
+    let mut engines = json!({});
+    for (engine, kinds) in old["engines"].as_object().into_iter().flatten() {
+        for (kind, one) in kinds.as_object().into_iter().flatten().filter(|(k, _)| super::find(k).is_some()) {
+            let tools: Vec<&str> = one["tools"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|t| t.starts_with("mcp__")).collect();
+            if !tools.is_empty() {
+                engines[engine][kind] = json!({"tools": tools, "real": one["from"] == "tools"});
+            }
+        }
+    }
+    if num(&old["at"]) > 0.0 && engines != json!({}) {
+        s.set(KEY, json!({"at": old["at"], "error": null, "seen": old["seen"], "engines": engines}));
+    }
 }
 
 /// AI 가 부른 도구 하나. 켜질 때 아직 이어지는 중이던 연결의 진짜 이름은 이것으로 안다.

@@ -11,7 +11,7 @@ use super::turn::{Call, Took};
 use super::{early, ga, handoff, missions, review};
 use crate::engines::{self, cage};
 use crate::prelude::*;
-use crate::{conf, models, ports, project, route, ship, toolkit};
+use crate::{conf, lastask, models, ports, project, route, ship, toolkit};
 pub use sit::{sit, Ask};
 use std::path::{Path, PathBuf};
 pub use verdict::{read, Check, Found, Verdict};
@@ -97,7 +97,8 @@ fn on(set: &Value) -> bool {
 fn wants(app: &A, j: &Row, text: &str, light: bool) -> bool {
     let (set, kind, code) = (set(), j.s("kind"), j.s("need") == "code");
     let (did, planned) = (!handoff::lines_of(text, "바뀐 것", 1).is_empty(), !wanted(&app.store, j).is_empty());
-    let never = ["review", "project"].contains(&kind) || kind == "quick" && !light || ship::granted(j.s("followup")) || tried_later(app, j);
+    let granted = ship::granted(j.s("followup")) || lastask::granted(j.s("followup"));
+    let never = ["review", "project"].contains(&kind) || kind == "quick" && !light || granted || tried_later(app, j);
     if !on(&set) || never || !(code || planned || light && did) || !missions::brings_home(app, j) {
         return false;
     }
@@ -217,7 +218,7 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
             s.mark_job(jid, "pass", None);
             took.stamp = if fixed > 0 { " · 직접 돌려 본 검토를 반영했어요" } else { " · 직접 돌려 본 검토 통과" };
         }
-        Some(false) => mark(s, jid),
+        Some(false) => mark(s, jid, &v),
         None => {}
     }
     took.out.text += &v.tail(&who, fixed > 0);
@@ -261,12 +262,13 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verd
 }
 
 // ---------------------------------------------------------------- 끝내 안 된 것
-pub fn mark(s: &Store, jid: i64) {
+pub fn mark(s: &Store, jid: i64, v: &Verdict) {
     let mut d = s.get(&key(jid));
     if !d.is_object() {
         d = json!({});
     }
     d["bad"] = json!(true);
+    d["miss"] = json!(v.checks.iter().find(|c| c.found == Found::Bad).map(|c| head(&one_line(&c.what), 80)));
     s.set(&key(jid), d);
 }
 
@@ -275,6 +277,12 @@ pub fn unmark(s: &Store, jid: i64) {
     if d.as_object_mut().is_some_and(|d| d.shift_remove("bad").is_some()) {
         s.set(&key(jid), d);
     }
+}
+
+/// 돌려 보니 안 된 첫째 기준.
+pub fn missed(s: &Store, jid: i64) -> Option<String> {
+    let d = s.get(&key(jid));
+    d["miss"].as_str().filter(|m| d["bad"] == true && !m.is_empty()).map(String::from)
 }
 
 /// 돌려 보니 안 된 것이 남았나(나눈 일이면 그 미션까지). 그러면 사람이 고를 때까지 원본에 합치지 않는다.

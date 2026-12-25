@@ -348,6 +348,11 @@ impl Store {
         self.bus.dirty();
     }
 
+    /// 지금까지 바뀐 횟수. 지난번과 같으면 그 사이 바뀐 것이 없다.
+    pub fn turns(&self) -> u64 {
+        *self.turn.lock()
+    }
+
     /// 화면으로 사건 하나를 바로 보낸다(talk, msg, workbench …).
     pub fn emit(&self, event: &str, data: Value) {
         self.bus.push(event, data.to_string());

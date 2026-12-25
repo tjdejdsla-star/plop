@@ -1,12 +1,12 @@
 //! 받은 글을 AI 가 일 단위로 나누면 그대로 고쳐 줄에 세운다(server/worker.py _plan, _plan_one).
 //! 카드는 규칙으로 나눠 이미 올렸다. AI 가 없거나 답이 이상하면 그 카드 그대로 줄에 선다.
 use super::amend::{self, Amend, Order};
-use super::{hand, named, plan_ask, route_line, tasks, Talks, ATT_MARK};
+use super::{council, hand, named, plan_ask, route_line, tasks, Talks, ATT_MARK};
 use crate::engines::{self, Req, Role, E};
 use crate::prelude::*;
 use crate::store::NewJob;
 use crate::work::before;
-use crate::work::missions::{self, Mission};
+use crate::work::missions;
 use crate::work::trial;
 use crate::{rules, threads, work};
 use regex::Regex;
@@ -60,7 +60,9 @@ pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
         let Some(j) = s.job(*id) else { continue };
         let thread = seat(s, &j, here);
         attach_talk(s, *id, thread);
-        stand(app, &j);
+        if !council::begin(app, *id) {
+            stand(app, &j);
+        }
     }
     s.changed();
     if !ids.is_empty() {
@@ -69,7 +71,7 @@ pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
 }
 
 /// 나누기를 마친 일을 줄에 세운다. 자리를 잡는 사이에 그만둔 일은 그만둔 채로 둔다.
-fn stand(app: &A, j: &Row) {
+pub(super) fn stand(app: &A, j: &Row) {
     let id = j.i("id");
     let body = j.os("body").unwrap_or(j.s("raw"));
     let next = if j.s("kind") == "project" {
@@ -152,7 +154,7 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
             return; // 나누는 사이에 사람이 거두거나 글을 고쳤다
         }
         if let Some((items, earlier)) = got {
-            return Plan { app, entry: &e, cards, earlier, who: eng.label() }.apply(items);
+            return Plan { app, entry: &e, cards, earlier, who: eng.label(), planner: (eng, model) }.apply(items);
         }
     }
 }
@@ -197,6 +199,7 @@ struct Plan<'a> {
     earlier: Vec<i64>,
     /// 나눈 AI 의 이름
     who: String,
+    planner: (E, String),
 }
 
 impl Plan<'_> {
@@ -249,32 +252,27 @@ impl Plan<'_> {
             }
         }
         if alone && old.is_none() {
-            let (list, review) = if s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j)) { (vec![], false) } else { self.missions(it) };
-            trial::plan(s, id, it);
-            before::ask(self.app, id, it, &list, review);
-            if !list.is_empty() || review {
-                missions::split(self.app, id, &list, review);
+            let own = s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j));
+            let split = !own && self.splits(it);
+            if !own && council::wanted(self.app, it, self.said()) {
+                let talk = council::Talk { it: it.clone(), text: self.said().into(), split, planner: self.planner.clone() };
+                return council::put(self.app, id, talk);
             }
+            shape(self.app, id, it, split, false);
         }
     }
 
-    /// 큰 일은 미션으로 나누고, 다른 AI 가 있으면 결과를 한 번 검토하게 한다(설정 route.missions·council).
-    fn missions(&self, it: &Value) -> (Vec<Mission>, bool) {
+    /// 사람이 쓴 글. 첨부의 목록은 뺀다.
+    fn said(&self) -> &str {
+        self.entry.s("text").split(ATT_MARK).next().unwrap_or("")
+    }
+
+    /// 미션으로 나눠도 되는 일인가(설정 route.missions).
+    fn splits(&self, it: &Value) -> bool {
         static SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"나눠서\s*(해|진행|처리|맡)|미션으로|여러\s*AI").unwrap());
-        static REVIEW: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"(같이|함께)\s*논의|서로\s*검토|교차\s*(검토|확인)|다른\s*AI\s*(도|가|한테|에게)?\s*(한\s*번\s*)?(더\s*)?(검토|확인)").unwrap()
-        });
         let c = conf::get();
-        let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
-        let wanted = |key: &str, asked: &Regex| {
-            let how = st(&c["route"][key]);
-            how != "off" && (it["size"] == "heavy" || how == "always" || asked.is_match(said))
-        };
-        let steps = wanted("missions", &SPLIT) || c["route"]["missions"] != "off" && named::by_step(it);
-        let list = if steps { missions::read(&it["missions"]) } else { vec![] };
-        let mut names: Vec<String> = engines::chain(self.app, Role::Work, None).iter().map(|(e, _)| e.name().to_string()).collect();
-        names.dedup();
-        (list, wanted("council", &REVIEW) && names.len() >= 2)
+        let how = st(&c["route"]["missions"]);
+        how != "off" && (it["size"] == "heavy" || how == "always" || SPLIT.is_match(self.said()) || named::by_step(it))
     }
 
     /// plop 을 고쳐 달라는 말은 AI 가 손대지 않고 모아 둔다.
@@ -297,7 +295,7 @@ impl Plan<'_> {
     /// 일 하나를 카드에 적는다. 카드가 모자라면 새로 만든다.
     fn card(&self, id: Option<i64>, it: &Value, who: Option<&str>, first: &Row) -> i64 {
         let s = &self.app.store;
-        let mut f = self.fields(it);
+        let mut f = fields(self.app, &self.who, it);
         f["want"] = json!(who);
         let id = id.unwrap_or_else(|| {
             let id = s.add_job(NewJob {
@@ -330,26 +328,32 @@ impl Plan<'_> {
         }
         id
     }
+}
 
-    /// 나누는 AI 가 적은 것을 jobs 의 칸으로.
-    fn fields(&self, it: &Value) -> Value {
-        let raw = words(it);
-        let one = |k: &str, of: &[&str]| Some(st(&it[k])).filter(|v| of.contains(v)).map(String::from);
-        let steps: Vec<String> = it["plan"].as_array().into_iter().flatten().map(|p| head(st(p).trim(), 30)).filter(|p| !p.is_empty()).take(4).collect();
-        let plan = if steps.len() >= 2 {
-            json!(steps.iter().map(|t| json!({"t": t, "who": self.who, "s": "w"})).collect::<Vec<_>>())
-        } else {
-            rules::default_plan(&self.who)
-        };
-        let cat = Some(st(&it["cat"])).filter(|c| rules::cat_names().iter().any(|n| n == c)).map(String::from).unwrap_or_else(|| rules::cat(raw));
-        let topic = topic(&self.app.store, st(&it["topic"]));
-        let body = Some(st(&it["body"]).trim()).filter(|b| !b.is_empty()).unwrap_or(raw);
-        json!({
-            "raw": raw, "title": head(st(&it["title"]).trim(), 40), "cat": cat, "body": body, "plan": plan,
-            "size": one("size", &["light", "heavy"]), "need": one("need", &NEEDS), "lvl": one("level", &["easy", "normal", "hard"]),
-            "uses": uses(it), "topic": topic,
-        })
+/// 통과 기준을 적고, 시작해도 되는지 물을 것은 묻고, 미션으로 나눈다.
+pub(super) fn shape(app: &A, id: i64, it: &Value, split: bool, review: bool) {
+    let list = if split { missions::read(&it["missions"]) } else { vec![] };
+    trial::plan(&app.store, id, it);
+    before::ask(app, id, it, &list, review);
+    if !list.is_empty() || review {
+        missions::split(app, id, &list, review);
     }
+}
+
+/// 나누는 AI 가 적은 것을 jobs 의 칸으로.
+pub(super) fn fields(app: &A, who: &str, it: &Value) -> Value {
+    let raw = words(it);
+    let one = |k: &str, of: &[&str]| Some(st(&it[k])).filter(|v| of.contains(v)).map(String::from);
+    let steps: Vec<String> = it["plan"].as_array().into_iter().flatten().map(|p| head(st(p).trim(), 30)).filter(|p| !p.is_empty()).take(4).collect();
+    let plan = if steps.len() >= 2 { json!(steps.iter().map(|t| json!({"t": t, "who": who, "s": "w"})).collect::<Vec<_>>()) } else { rules::default_plan(who) };
+    let cat = Some(st(&it["cat"])).filter(|c| rules::cat_names().iter().any(|n| n == c)).map(String::from).unwrap_or_else(|| rules::cat(raw));
+    let topic = topic(&app.store, st(&it["topic"]));
+    let body = Some(st(&it["body"]).trim()).filter(|b| !b.is_empty()).unwrap_or(raw);
+    json!({
+        "raw": raw, "title": head(st(&it["title"]).trim(), 40), "cat": cat, "body": body, "plan": plan,
+        "size": one("size", &["light", "heavy"]), "need": one("need", &NEEDS), "lvl": one("level", &["easy", "normal", "hard"]),
+        "uses": uses(it), "topic": topic,
+    })
 }
 
 /// 일의 종류(server/route.py NEEDS).
@@ -360,9 +364,9 @@ fn words(it: &Value) -> &str {
     Some(st(&it["raw"]).trim()).filter(|r| !r.is_empty()).unwrap_or(st(&it["title"]).trim())
 }
 
-/// 꼭 필요한 것(web·see·hear·long)에 손맛(feel)·위험(risk) 표시를 덧붙인다.
+/// 꼭 필요한 것(web·see·hear·long·hands)에 손맛(feel)·위험(risk) 표시를 덧붙인다.
 fn uses(it: &Value) -> Option<String> {
-    let asked = it["uses"].as_array().into_iter().flatten().map(st).filter(|u| ["web", "see", "hear", "long"].contains(u));
+    let asked = it["uses"].as_array().into_iter().flatten().map(st).filter(|u| ["web", "see", "hear", "long", "hands"].contains(u));
     let more = [("feel", it["feel"] == true), ("risk", it["risk"] == true || it["risk"] == "high")];
     let all: Vec<&str> = asked.chain(more.iter().filter(|(_, on)| *on).map(|(k, _)| *k)).collect();
     (!all.is_empty()).then(|| all.join(","))

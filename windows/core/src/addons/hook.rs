@@ -221,7 +221,7 @@ mod tests {
                 {"match": "(", "do": "deny"},
             ]}),
         );
-        let run = |tool: &str, input: Value| judge(&p.app, &Call { job: None, tool, input: &input });
+        let run = |tool: &str, input: Value| judge(&p.app, &Call { job: None, tool, input: &input, id: "" });
         for shell in SHELLS {
             let Verdict::Deny(why) = run(shell, json!({"command": "dir 운영서버"})) else { panic!("{shell} 이 지나갔다") };
             assert_eq!(why, "운영 서버는 건드리지 않아요 (내 기능 '지킴이'의 규칙)");

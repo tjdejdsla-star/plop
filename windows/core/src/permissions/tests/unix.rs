@@ -69,7 +69,7 @@ fn changes_have_a_kind() {
             ("C='/Applications/A.app/Contents/MacOS/A /bin/rm -rf ~/x'; $C", Unclear),
             ("npm run build", Command),
             ("curl -s localhost:8787/status.txt", ReadOut),
-            ("for f in *.md; do head -1 \"$f\"; done", ReadOut),
+            ("for f in *.md; do head -1 \"$f\"; done", ReadWork),
             ("printenv", ReadOut),
             ("git config core.hooksPath x", Unclear),
             ("git config alias.st '!rm -rf build'", Unclear),

@@ -1,7 +1,7 @@
 //! 시안 하나를 고르거나 다시 만들게 한다(server/drafts.py 의 pick·said_key). 같은 일을 그 말로 다시 줄 세운다.
 use super::{read::close, words, Item, Rec};
 use crate::prelude::*;
-use crate::{talk, work};
+use crate::{lastask, talk, work};
 use parking_lot::Mutex;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -60,6 +60,7 @@ fn take(app: &A, id: i64, choice: Choice, note: &str) -> Result<Value, Bad> {
             )
         }
     };
+    lastask::heard(s, &j, &said);
     if !s.requeue_followup(&j, &said, Some(&label), json!({"error": null, "finished": null})) {
         return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
     }

@@ -21,6 +21,19 @@ fn the_official_numbers_replace_what_was_heard() {
 }
 
 #[test]
+fn an_old_full_mark_is_dropped_when_the_page_cannot_be_read() {
+    let app = crate::engines::test_app();
+    heard(app, "claude-8", &json!({"rate_limit_info": {"rateLimitType": "seven_day", "status": "rejected", "resetsAt": now() + 7200.0}}));
+    limits::official(app, "claude-8", &[]);
+    assert!(is_full(&limit(app, "week", "claude-8")), "방금 거절된 것은 믿는다");
+    let mut old = limit(app, "week", "claude-8");
+    old["seen"] = json!(now() - 4000.0);
+    app.store.set("limit_week:claude-8", old);
+    limits::official(app, "claude-8", &[]);
+    assert!(!is_full(&limit(app, "week", "claude-8")));
+}
+
+#[test]
 fn changes_of_the_limit_are_written_down_once() {
     let app = crate::engines::test_app();
     let later = now() + 7200.0;

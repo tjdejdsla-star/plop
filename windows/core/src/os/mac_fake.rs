@@ -53,11 +53,17 @@ pub fn keep_awake(on: bool) {
 pub mod allow {
     use super::*;
 
+    pub const GUARDED: [&str; 3] = ["Desktop", "Documents", "Downloads"];
     static FOLDERS: AtomicBool = AtomicBool::new(false);
     static CONTROL: AtomicBool = AtomicBool::new(false);
     static SCREEN: AtomicBool = AtomicBool::new(false);
+    static APPS: AtomicBool = AtomicBool::new(false);
 
-    pub fn folders() -> Option<bool> {
+    pub fn disk() -> Option<bool> {
+        Some(false)
+    }
+
+    pub fn folder(_name: &str) -> Option<bool> {
         FOLDERS.load(Relaxed).then_some(true)
     }
 
@@ -79,5 +85,23 @@ pub mod allow {
 
     pub fn ask_screen() {
         SCREEN.store(true, Relaxed);
+    }
+
+    pub fn automate(_bundle: &str, ask: bool) -> Option<bool> {
+        APPS.fetch_or(ask, Relaxed);
+        APPS.load(Relaxed).then_some(true)
+    }
+
+    pub fn asked(request: fn()) -> bool {
+        request();
+        true
+    }
+
+    pub fn asking() -> bool {
+        false
+    }
+
+    pub fn who() -> (u32, PathBuf) {
+        (std::process::id(), std::env::current_exe().unwrap_or_default())
     }
 }

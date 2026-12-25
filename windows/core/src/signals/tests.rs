@@ -177,13 +177,22 @@ fn github_look(p: &Plop, site: &Site) {
 
 fn run(id: i64, how: &str, branch: &str) -> Value {
     json!({"id": id, "status": "completed", "conclusion": how, "name": "CI", "head_branch": branch, "head_sha": "abcdef123",
-           "html_url": format!("https://github.test/runs/{id}"), "event": "push", "head_repository": {"full_name": "me/app"}})
+           "html_url": format!("https://github.test/runs/{id}"), "event": "push", "updated_at": ago(2.0), "head_repository": {"full_name": "me/app"}})
+}
+
+/// GitHub 이 적는 꼴로, 몇 시간 전.
+fn ago(hours: f64) -> String {
+    let at = chrono::DateTime::from_timestamp((now() - hours * 3600.0) as i64, 0).unwrap();
+    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn pushed(hours: f64) -> Value {
+    json!([{"full_name": "me/app", "pushed_at": ago(hours), "default_branch": "main"}])
 }
 
 fn site() -> Site {
-    let at = fmt("%Y-%m-%dT%H:%M:%SZ", now() + 86400.0);
     RefCell::new(vec![
-        ("user/repos", json!([{"full_name": "me/app", "pushed_at": at, "default_branch": "main"}])),
+        ("user/repos", pushed(2.0)),
         ("user", json!({"login": "Me"})),
         ("repos/me/app/actions/runs?branch=main", json!({"workflow_runs": [run(1, "failure", "main")]})),
     ])
@@ -193,6 +202,10 @@ fn put(site: &Site, path: &'static str, v: Value) {
     let mut all = site.borrow_mut();
     all.retain(|(k, _)| *k != path);
     all.insert(0, (path, v));
+}
+
+fn runs(all: impl Into<Vec<Value>>) -> Value {
+    json!({"workflow_runs": all.into()})
 }
 
 const RUNS: &str = "repos/me/app/actions/runs?branch=main";
@@ -206,18 +219,61 @@ fn only_a_new_failure_on_the_default_branch_is_told() {
     fork["head_repository"]["full_name"] = json!("you/app");
     let mut pr = run(5, "failure", "main");
     pr["event"] = json!("pull_request");
-    let mut going = run(6, "failure", "main");
-    going["status"] = json!("in_progress");
-    put(&site, RUNS, json!({"workflow_runs": [going, pr, fork, run(3, "failure", "dev"), run(2, "failure", "main")]}));
+    put(&site, RUNS, runs([pr, fork, run(6, "cancelled", "main"), run(3, "failure", "dev"), run(2, "failure", "main")]));
     github_look(&p, &site);
     github_look(&p, &site);
     let rows = p.rows("");
-    assert_eq!(rows.iter().map(|r| r.s("key")).collect::<Vec<_>>(), ["github:2"], "다른 가지, 남의 갈래, PR, 도는 중인 것은 빼고 한 번만");
+    assert_eq!(rows.iter().map(|r| r.s("key")).collect::<Vec<_>>(), ["github:2"], "다른 가지, 남의 갈래, PR, 멈춘 것은 빼고 한 번만");
     assert!(rows[0].b("trusted") && ["me/app", "main", "abcdef1", "runs/2"].iter().all(|w| rows[0].s("task").contains(w)));
+    assert!(rows[0].s("ask").contains("1시간 넘게 아무도"), "{}", rows[0].s("ask"));
 
-    put(&site, RUNS, json!({"workflow_runs": [run(9, "success", "main"), run(8, "failure", "main")]}));
+    put(&site, RUNS, runs([run(9, "success", "main"), run(8, "failure", "main")]));
     github_look(&p, &site);
     assert_eq!(p.rows("").iter().map(|r| r.s("state")).collect::<Vec<_>>(), ["gone"], "뒤에 성공했으면 카드를 내리고 앞의 실패는 알리지 않는다");
+}
+
+#[test]
+fn a_repository_someone_is_fixing_is_left_to_them() {
+    let (p, site) = (Plop::new(), site());
+    put(&site, RUNS, runs([]));
+    github_look(&p, &site);
+    let mut going = run(3, "", "main");
+    going["status"] = json!("in_progress");
+    put(&site, RUNS, runs([run(2, "failure", "main"), going]));
+    github_look(&p, &site);
+    assert!(p.rows("").is_empty(), "새 실행이 도는 중이면 끝난 뒤에 본다");
+
+    put(&site, RUNS, runs([run(3, "failure", "main"), run(2, "failure", "main")]));
+    put(&site, "user/repos", pushed(0.2));
+    github_look(&p, &site);
+    assert!(p.rows("").is_empty(), "어느 가지로든 막 올라왔으면 누가 고치는 중이다");
+    put(&site, "user/repos", pushed(1.5));
+    github_look(&p, &site);
+    assert_eq!(p.rows("").len(), 1, "조용해진 뒤에도 깨진 채면 그때 묻는다");
+}
+
+#[test]
+fn one_breakage_is_asked_about_once() {
+    let (p, site) = (Plop::new(), site());
+    put(&site, RUNS, runs([]));
+    github_look(&p, &site);
+    let sees = |all: Vec<Value>| {
+        put(&site, RUNS, runs(all));
+        github_look(&p, &site);
+        p.rows("").len()
+    };
+    let bad = |id: i64, sha: &str| {
+        let mut r = run(id, "failure", "main");
+        r["head_sha"] = json!(sha);
+        r
+    };
+    assert_eq!(sees(vec![bad(1, "a")]), 1);
+    p.store().x("UPDATE signals SET state='skip'", []);
+    assert_eq!(sees(vec![bad(1, "a"), bad(2, "b")]), 1, "괜찮다고 했으면 다시 깨져도 묻지 않는다");
+    assert_eq!(sees(vec![bad(1, "a"), bad(2, "b"), run(3, "success", "main"), bad(4, "c")]), 2, "나았다가 또 깨지면 새 일이다");
+    p.store().x("UPDATE signals SET state='go' WHERE key='github:4'", []);
+    assert_eq!(sees(vec![run(3, "success", "main"), bad(4, "c"), bad(5, "c")]), 2, "맡긴 것과 같은 커밋이면 묻지 않는다");
+    assert_eq!(sees(vec![run(3, "success", "main"), bad(4, "c"), bad(5, "c"), bad(6, "d")]), 3, "맡긴 뒤에 올라온 것도 깨졌으면 또 묻는다");
 }
 
 #[test]
@@ -405,7 +461,9 @@ fn every_sentence_has_its_english() {
         "blog · 다시 켜졌어요 (꺼져 있던 시간 약 3분).",
         "서버 감시",
         "blog 빌드 실패",
-        "blog 저장소의 test 실행이 main 가지에서 실패했어요. 원인을 찾아 고쳐 볼까요?",
+        "blog 저장소의 원본(main)에서 'test' 실행이 실패했는데 1시간 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?",
+        "blog 저장소의 원본(main)에서 'test' 실행이 실패했는데 90분 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?",
+        "다른 곳에서 손보는 가지라 카드를 내렸어요.",
         "그 뒤에 한 실행이 성공해서 카드를 내렸어요.",
         github::NO_GH,
         github::NO_LOGIN,

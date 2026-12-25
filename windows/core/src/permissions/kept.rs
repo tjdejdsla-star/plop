@@ -5,9 +5,9 @@ use super::levels;
 use super::place::Spot;
 use super::shell::progs::{has, Names};
 use super::shell::scan;
-use crate::conf;
 use crate::store::{Row, Store};
 use crate::util::{fmt, head, now, parse};
+use crate::{conf, lastask};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -62,6 +62,9 @@ fn files(at: &Path, room: &mut u64) -> io::Result<Vec<PathBuf>> {
 
 /// Super 로 하는 일의 지시문에 붙일 말.
 pub fn job_note(s: &Store, j: &Row) -> &'static str {
+    if lastask::on(s, j) {
+        return pc!("\n\n[Super] 사용자에게 묻지 않고 끝까지 한다. 파일 편집·화면 확인·빌드·테스트·일반 설치는 바로 한다. 원본 삭제, 결제, 외부 전송, 인증 정보 접근, 운영 환경과 보안 설정 변경이 꼭 필요하면 그냥 한 번 시도한다. plop 이 실행하지 않고 적어 두었다가, 일이 다 끝난 뒤 고친 것을 원본에 넣을지와 함께 사용자에게 한 번에 여쭌다. 막힌 동작은 돌아가지 말고 바로 앞까지 준비한 뒤 나머지를 끝까지 한다. 적어 둔 동작은 '못 한 것'이나 '내가 할 일'에 적지 않는다. 올리기(git push 등)도 그 명령을 한 번 시도해 둔다. 원본에 넣은 뒤 그대로 실행되니, 각자 자리가 아니라 원본 폴더로 cd 하는 명령으로 적는다. 올리는 방법이 다른 안내와 다르면 이 안내를 따른다. 그런 명령은 `cd /절대/경로 && ` 로 시작해 어느 폴더에서 하는지 보이게 한다. PC 접근 권한은 사용자가 직접 켠다.");
+    }
     if !levels::is_super(s, j) {
         return "";
     }
@@ -136,7 +139,7 @@ mod tests {
             // 임시 폴더 안이라도 집이면 지킬 것이다
             g.home = g.make(work.to_string_lossy().into());
             g.env.clear();
-            decide_on(&p.app, &Call { job: Some(id), tool, input: &input }, work.to_str(), conf.clone(), g)
+            decide_on(&p.app, &Call { job: Some(id), tool, input: &input, id: "" }, work.to_str(), conf.clone(), g)
         };
         // Auto 였으면 금지라 막혔을 것
         let edit = json!({"file_path": work.join("note/a.md")});

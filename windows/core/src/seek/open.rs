@@ -1,9 +1,10 @@
 //! 고른 주소들을 열어 읽기 좋은 본문으로 준다. 막아 둔 곳은 열지 않는다.
 use super::hand::Hand;
+use super::places;
 use super::robots::Guide;
 use super::{all, closed};
 use crate::prelude::*;
-use crate::reading::link::{self, Kind};
+use crate::reading::link;
 use crate::reading::net::{Miss, Web, FILE};
 use crate::reading::page;
 use crate::{conf, taken};
@@ -43,7 +44,7 @@ impl Opened {
     }
 
     fn thin(&self) -> bool {
-        self.text.chars().count() < THIN
+        self.text.chars().count() < THIN && link::video(&self.url).is_none()
     }
 }
 
@@ -95,8 +96,8 @@ fn one(web: &Web, guide: &Guide, url: &str, chars: usize) -> Opened {
     if let Some(why) = closed(url) {
         return Opened::shut(url, format!("{why}. 주소만 전한다"));
     }
-    if Kind::of(url) == Kind::Youtube {
-        return Opened::shut(url, "유튜브는 프로그램이 쪽을 읽는 것을 막아 두었어요. 찾을 때 나온 설명과 주소만 전한다");
+    if let Some(id) = link::video(url) {
+        return film(web, url, &id);
     }
     if !guide.allows(web, url) {
         return Opened::shut(url, "사이트가 자동으로 읽는 것을 막아 두었어요. 주소만 전한다");
@@ -115,6 +116,20 @@ fn one(web: &Web, guide: &Guide, url: &str, chars: usize) -> Opened {
     let text = if body.chars().count() >= THIN { body } else { [p.about, body].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n") };
     let o = Opened::of(url, p.title, text);
     Opened { pass: o.thin(), ..o }
+}
+
+/// 유튜브는 쪽을 긁지 않고, 유튜브가 열어 둔 창구 둘로만 읽는다.
+fn film(web: &Web, url: &str, id: &str) -> Opened {
+    if let Some((title, text)) = places::described(web, id) {
+        return Opened::of(url, title, text);
+    }
+    match page::named(web, url) {
+        Ok(p) => {
+            let text = format!("{} · {}\n(제목과 채널만 받았다. 영상 내용은 짐작해 쓰지 않는다.)", p.title, p.from);
+            Opened::of(url, p.title, text)
+        }
+        Err(_) => Opened::shut(url, "유튜브에서 이 영상을 찾지 못했어요. 지웠거나 비공개일 수 있다"),
+    }
 }
 
 /// 문서 파일은 받아 두고 글을 뽑는다. PDF 처럼 뽑지 못하면 받은 자리를 알려 주어 AI 가 직접 읽게 한다.

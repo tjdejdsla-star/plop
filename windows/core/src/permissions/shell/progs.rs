@@ -180,7 +180,7 @@ pub fn reads(p: &Prog) -> bool {
     if has(QUIET, name) {
         return true;
     }
-    if has(WRAPPERS, name) && name != "sudo" && name != "gsudo" {
+    if has(WRAPPERS, name) && !has(ROOT, name) {
         return true; // 감싼 안쪽은 따로 목록에 있다
     }
     if !args.is_empty()

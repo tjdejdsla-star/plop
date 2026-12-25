@@ -1,5 +1,6 @@
 //! 받은 사진·소리·영상·문서를 작업실/첨부/날짜/ 에 두고 [첨부] 글로 만든다(server/server.py save_files). 다시 보여 주는 주소도 여기.
 use crate::http::FileReply;
+use crate::listen;
 use crate::prelude::*;
 use crate::result::files::Found;
 use crate::result::light;
@@ -164,7 +165,11 @@ fn line(f: &File, path: &Path) -> String {
     let at = path.display();
     let mut line = match f.kind {
         Kind::Picture => return format!("- 사진: {at}"),
-        Kind::Sound => format!("- 음성: {at}\n  받아쓴 글: {}", if f.said.is_empty() { NOT_HEARD } else { &f.said }),
+        Kind::Sound => {
+            // 화면이 받아쓰지 못한 녹음은 이 컴퓨터가 받아쓴다
+            let said = Some(f.said.clone()).filter(|s| !s.is_empty()).or_else(|| listen::text(path));
+            format!("- 음성: {at}\n  받아쓴 글: {}", said.as_deref().unwrap_or(NOT_HEARD))
+        }
         Kind::Paper => format!("- 문서: {at}{}", docs::line(path)),
         Kind::Video | Kind::Other => {
             let seen = taken::settle(path, &f.name);

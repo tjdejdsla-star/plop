@@ -3,12 +3,12 @@ use super::merge::{keep, put, Put, Why};
 use super::rec::{self, owner, Site, State};
 use super::{card, tidy, Sites};
 use crate::app::A;
-use crate::conf;
 use crate::result::{files, lines};
 use crate::store::Row;
 use crate::talk::race;
 use crate::util::*;
 use crate::work::trial;
+use crate::{conf, lastask};
 use std::path::{Path, PathBuf};
 
 /// 겹쳐서 다시 시키는 횟수
@@ -16,6 +16,10 @@ const AGAIN_MAX: i64 = 2;
 const MERGED: &str = "원본에 합침(되돌리기 가능)";
 const HELD: &str = "원본에 합치지 않고 자리에 둠";
 pub const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
+/// Super 로 맡긴 일의 고침: 이름과 까닭. 마지막 카드(lastask)에서 누를 때 원본에 넣는다
+pub const LAST: (&str, &str) = ("last", "마지막 확인을 기다려요");
+/// 마지막 카드에서 뺐거나, 카드를 내리고 남은 고침
+pub const LEFT_OUT: &str = "left";
 pub const FIRST: &str = "다른 작업이 같은 곳을 먼저 바꿨어요";
 
 /// 끝맺을 때 쓸 것.
@@ -95,7 +99,7 @@ pub fn settle(app: &A, j: &Row, text: &str) -> End {
         });
         return End::Done(Done::default());
     }
-    let (sum, moved) = gather(app, job, j.s("title"), text, false);
+    let (sum, moved) = gather(app, job, j.s("title"), text, Which::Open);
     let tries = tries(job);
     let n = int(&app.store.get(&tries));
     if let Some((name, files)) = sum.clash.first().filter(|_| n < AGAIN_MAX) {
@@ -156,19 +160,39 @@ pub fn again(job: i64, name: &str, files: &[String], from: Option<&str>) -> Stri
 fn wait(app: &A, job: i64) -> Option<Why> {
     if race::waits(&app.store, job) {
         Some(("race", "여러 AI 로 견주는 안이라 고른 것만 넣어요".into()))
+    } else if app.store.job(job).is_some_and(|j| lastask::on(&app.store, &j)) {
+        Some((LAST.0, LAST.1.into())) // 검토에서 안 된 것은 그 카드가 함께 말한다
     } else {
         trial::failed(&app.store, job).then_some(("review", "직접 돌려 본 검토에서 안 된 것이 남았어요".into()))
     }
 }
 
-/// 열린 자리를 모두 합쳐 본다. by_hand 면 사람이 누른 것이라 자리에 둔 것까지, 고치던 것 위에 얹어서라도 합친다.
-pub fn gather(app: &A, job: i64, title: &str, text: &str, by_hand: bool) -> (Sum, Vec<(PathBuf, PathBuf)>) {
-    let sites = app.of::<Sites>();
+/// 합칠 자리.
+#[derive(Clone, Copy)]
+pub enum Which<'a> {
+    /// 일이 끝나 저절로 합친다: 열린 자리만
+    Open,
+    /// 사람이 눌렀다: 자리에 둔 것까지, 고치던 것 위에 얹어서라도. 이름을 주면 그 자리만
+    Hand(Option<&'a [String]>),
+}
+
+impl Which<'_> {
+    pub fn has(self, s: &Site) -> bool {
+        match self {
+            Which::Open => s.state == State::Open,
+            Which::Hand(only) => s.state.waits() && only.is_none_or(|names| names.contains(&s.name)),
+        }
+    }
+}
+
+/// 자리들을 원본에 합쳐 본다.
+pub fn gather(app: &A, job: i64, title: &str, text: &str, which: Which<'_>) -> (Sum, Vec<(PathBuf, PathBuf)>) {
+    let (sites, by_hand) = (app.of::<Sites>(), matches!(which, Which::Hand(_)));
     let wait = if by_hand { None } else { wait(app, job) };
     let (sum, moved, held) = sites.on_job(job, || {
         let mut rec = rec::load(job);
         let (mut sum, mut moved, mut held) = (Sum::default(), vec![], None);
-        for s in rec.sites.iter_mut().filter(|s| if by_hand { s.state.waits() } else { s.state == State::Open }) {
+        for s in rec.sites.iter_mut().filter(|s| which.has(s)) {
             let title = if title.is_empty() { s.title.clone() } else { title.into() };
             let got = sites.on_repo(s.origin.clone(), || match wait.clone() {
                 Some(why) => keep(s, job, &title, why),
@@ -236,7 +260,10 @@ fn tell(app: &A, job: i64, sum: &Sum) {
     for (name, n) in &sum.merged {
         s.note_quiet(job, &format!("자리에서 고친 것을 {name} 원본에 합쳤어요(파일 {n}개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."));
     }
-    for (name, why) in &sum.held {
+    if sum.held.iter().any(|h| h.1 == LAST.1) {
+        s.note_quiet(job, "고친 것을 저장했어요. 마지막 카드에서 누르시면 원본에 넣어요.");
+    }
+    for (name, why) in sum.held.iter().filter(|h| h.1 != LAST.1) {
         s.note_quiet(job, &format!("{name}: {why}. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')."));
     }
     for name in &sum.empty {
@@ -245,7 +272,7 @@ fn tell(app: &A, job: i64, sum: &Sum) {
 }
 
 fn tail(sum: &Sum) -> String {
-    let bits: Vec<&str> = [(!sum.merged.is_empty()).then_some(MERGED), (!sum.held.is_empty()).then_some(HELD)].into_iter().flatten().collect();
+    let bits: Vec<&str> = [(!sum.merged.is_empty()).then_some(MERGED), sum.held.iter().any(|h| h.1 != LAST.1).then_some(HELD)].into_iter().flatten().collect();
     if bits.is_empty() {
         String::new()
     } else {
