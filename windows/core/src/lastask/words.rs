@@ -284,7 +284,7 @@ fn asked(rec: &Rec, facts: &[Fact]) -> (String, String) {
     let name = rec.sites.first().map(|s| place(&s.origin));
     let has = |k: &str| facts.iter().any(|f| f.kind == k) || k == "올리기" && rec.ship.is_some();
     let yes = ["지우기", "보내기", "올리기"].into_iter().find(|k| has(k));
-    let gone: Vec<PathBuf> = facts.iter().flat_map(|f| f.gone.iter().map(|p| f.cwd.join(p))).collect();
+    let gone: Vec<PathBuf> = facts.iter().flat_map(|f| f.gone.iter().map(|p| f.cwd.join(super::read::spot(p)))).collect();
     let to: Option<&Push> = facts.iter().find_map(|f| f.push.first());
     let (yes, ask) = match yes {
         Some("지우기") if !gone.is_empty() => ("지우기", format!("{}를 지울까요?", counted(&gone))),
