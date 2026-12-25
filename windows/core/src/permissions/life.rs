@@ -5,12 +5,14 @@ use super::shell::progs::{self, params, plain};
 use super::shell::{Prog, Scan, JOIN};
 use super::words::{KILL_CODE, KILL_WORD, LIFE, QUIT_SCRIPT, SHELL_FED};
 use crate::os::Process;
+use crate::util::st;
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// 이 이름이 끄면 안 되는 것인가.
+/// 이 이름이 끄면 안 되는 것인가. 옛 plop 에서 옮겨 온 설정의 launchd_label 은 그 이름으로 시작하는 바깥 통로까지 지킨다.
 pub fn vital_name(name: &str) -> bool {
-    LIFE.is_match(name.trim_matches(['"', '\'']))
+    let (name, conf) = (name.trim_matches(['"', '\'']), crate::conf::get());
+    LIFE.is_match(name) || Some(st(&conf["launchd_label"])).filter(|l| !l.is_empty()).is_some_and(|l| name.contains(l))
 }
 
 fn image(name: &str) -> String {

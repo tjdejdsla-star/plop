@@ -264,6 +264,15 @@ fn a_yes_is_kept_for_that_app_setting_or_service_only() {
 }
 
 #[test]
+fn the_way_in_that_carries_the_old_name_stays() {
+    let _data = crate::temp::data("old-name");
+    let stop = "launchctl bootout gui/501/me.old.plate.tunnel";
+    table(&mac(), "Bash", &[(stop, System)]);
+    crate::conf::save(json!({"launchd_label": "me.old.plate"})).unwrap();
+    table(&mac(), "Bash", &[(stop, Lifeline), ("launchctl bootout gui/501/me.old.shop", System)]);
+}
+
+#[test]
 fn names_that_the_disk_sees_as_one_are_one() {
     let g = mac();
     let open: String = "/Users/me/Work/".chars().chain("한글.txt".chars().flat_map(apart)).collect();
