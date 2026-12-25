@@ -108,6 +108,7 @@ function noteAnswers(){
 /* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
 function followAnswer(){
  clearTimeout(answerTimer);if(!isHome()||Date.now()>answerUntil)answerAfter=-1;
+ showDoing();
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
  if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(a.text,mediaOf(a).length?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a));return}
@@ -145,8 +146,17 @@ function ponders(){
  const came=asList(D.talk).filter(t=>t.role!=='me'&&+t.id>answerAfter);
  return came.length?came.some(t=>!complete(t)||t.text):Date.now()<answerUntil-ANSWER_WAIT+3000   // 다 온 답은 곧 말풍선이 되니 그때까지는 돌던 대로
 }
+/* 그동안 물방울 위에 지금 하는 일을 한 줄로 적는다. 서버가 알려 준 일(D.doing)이 있으면 그 말로. 답이나 말풍선이 나오면 사라진다 */
+let doingNow='',doingTimer=0;
+function showDoing(){
+ const el=q('#home-doing'),d=D.doing,told=answerAfter>=0&&+d?.reply_id>answerAfter,text=isHome()&&q('#home-say').hidden&&ponders()?told?d.say:'생각하는 중':'';
+ if(text===doingNow)return;
+ const swap=()=>{el.textContent=text;el.classList.toggle('on',!!text)},was=doingNow;
+ doingNow=text;clearTimeout(doingTimer);el.classList.remove('on');
+ if(was)doingTimer=setTimeout(swap,110);else swap()   // 앞 글이 다 사라진 뒤에 새 글이 뜬다
+}
 function openSea(){
- const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock')]),rows=new Map(),phase=new Map(),hid=new Set();
+ const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock'),q('#home-doing')]),rows=new Map(),phase=new Map(),hid=new Set();
  let W=0,H=0,unit=0,raf=-1,rest=0,last=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
  new ResizeObserver(()=>{makeRoom();sea.sync()}).observe(say);
  const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);raf=-1;reveal();q('#home').classList.remove('wet')});if(!paint)return;
@@ -209,6 +219,7 @@ function openSea(){
   last=now;
   if(still)water.fix();
   else{const shown=!say.hidden||pill.on||talk>now;water.mood(shown?'idle':ponders()?'think':mood,shown);water.advance(dt,.1)}
+  showDoing();
   const night=node.dataset.theme==='dark',ready=water.quiet()&&!pill.moving;
   if(paint(water,{unit,dpr:load.d,only:load.slow?{w:W,h:H}:null,dark:night,paper:night?29:255,say:bubble(still?0:dt,still?0:now/1000),warm:ready,see:behind})===false)q('#home').classList.add('flat');
   if(still)last=0;else if(ready)rest=setTimeout(wake,IDLE);else raf=requestAnimationFrame(frame)

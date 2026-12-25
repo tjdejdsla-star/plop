@@ -53,7 +53,8 @@ if (/HubApp/.test(navigator.userAgent) || window.hubAppShell || window.webkit?.m
   --serif:"Instrument Serif","Pretendard Variable",serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--paper:#060606;--white:#141414;--ink:#f4f4f4;--ink2:#cfcfcf;--mute:#8d8d8d;--fill:#222;color-scheme:dark}}
-:root[data-theme="dark"]{--paper:#060606;--white:#141414;--ink:#f4f4f4;--ink2:#cfcfcf;--mute:#8d8d8d;--fill:#222;color-scheme:dark}
+:root{--glint:#c8c8c8}
+:root[data-theme="dark"]{--glint:#fff;--paper:#060606;--white:#141414;--ink:#f4f4f4;--ink2:#cfcfcf;--mute:#8d8d8d;--fill:#222;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 html{touch-action:manipulation}   /* 102: no double-tap zoom in a plain browser either */
@@ -104,6 +105,9 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--mute);outlin
 .vh h2 em{font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:-0.01em}
 .vh .cap{font-size:12px;color:var(--s-mute);text-align:right;line-height:1.4}
 .stateline{font-size:13px;color:var(--s-mute);height:18px;overflow:hidden}
+.stateline span.lit{width:fit-content;max-width:100%;margin:0 auto;-webkit-text-fill-color:transparent;background:linear-gradient(90deg,var(--s-mute) calc(50% - 32px),var(--glint) 50%,var(--s-mute) calc(50% + 32px)) 100% 0/calc(200% + 64px) 100%;-webkit-background-clip:text;background-clip:text;animation:glint 2s linear infinite}   /* under way: a light runs over the words, left to right, then rests */
+@keyframes glint{76%,to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.stateline span.lit{animation:none}}
 .stateline span{display:block;transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .2s}
 #v-flow{--plop-safe-top:env(safe-area-inset-top,0px)}
 .vh.vf{justify-content:center;align-items:center;margin:4px 0 0;height:30px}
@@ -2012,6 +2016,9 @@ html.wd-on .phone .brand,html.wd-on .phone .macchip{opacity:0!important;pointer-
 html.wd-on:not(.wd-thru) #labels,html.wd-on:not(.wd-thru) #hint,html.wd-on.wd-lg #labels,html.wd-on.wd-lg #hint{opacity:0!important;pointer-events:none!important}
 html.wd-on.wd-thru:not(.wd-lg) .hint.wq-more{bottom:calc(var(--shb,0px) + 78px)}
 html.wd-on #v-flow .vh.vf{display:none}
+html.wd-nar.told #v-flow .vh.vf{display:flex;position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 16px);margin:0}   /* a narrow window: between the two buttons, in place of the dot, only while something is under way */
+html.wd-nar.told #v-flow .stateline{max-width:calc(100% - 128px);font-size:14px}
+html.wd-nar.told #wd{--home-dot:none}
 /* 옛 창(일 창·파일 보기)이 열리면 그 창만 위로 */
 html.wd-on.wd-lift .phone{z-index:60;background:transparent!important}
 html.wd-on.wd-lift .phone .screen{background:transparent!important}
@@ -3632,7 +3639,7 @@ li.gone{ opacity:.45; }
 .app:not(.nodr) .mn .lh [data-act=pal],.app:not(.nodr) .mn .stg-tools [data-act=pal],.app.nar .mn .lh [data-act=pal]{display:none}
 .app:not(.nar) .dr .foot button.ib.gear-label{width:auto;padding:0 10px 0 6px;flex:none;white-space:nowrap}
 .home-dot{display:none}
-.app.nar .home-dot{display:block;position:absolute;top:calc(27px + env(safe-area-inset-top,0px));left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ink3);z-index:3}
+.app.nar .home-dot{display:var(--home-dot,block);position:absolute;top:calc(27px + env(safe-area-inset-top,0px));left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ink3);z-index:3}
 :host([data-talking]) .home-dot{display:none!important}
 .app.nar .home-dot.on{background:var(--ink)}
 .app.nar .drshow{width:44px;height:44px;border-radius:50%;background:var(--glass);box-shadow:var(--rim),var(--float,0 2px 10px rgb(0 0 0/.06));color:var(--ink)}
@@ -5072,7 +5079,7 @@ function complete(j,how,opt){
   mirSoon(700); if(L&&flowOn&&!reduce&&!tuck) rowHold=performance.now()+400; layout();                      // the rows below close up once the finished line has faded, not through it
   refreshMeta(); badge();
 }
-function setState(t){ var s=$('#state'); if(s._t===t) return; s._t=t; s.style.transform='translateY(-100%)'; s.style.opacity=0; mirSoon(700); setTimeout(function(){ s.textContent=s._t; s.style.transition='none'; s.style.transform='translateY(100%)'; requestAnimationFrame(function(){ requestAnimationFrame(function(){ s.style.transition=''; s.style.transform=''; s.style.opacity=1; mirSoon(500) }) }) },180) }
+function setState(t,on){ var s=$('#state'); if(s._t===t) return; s._t=t; s._on=on||/중$/.test(t); s.style.transform='translateY(-100%)'; s.style.opacity=0; mirSoon(700); setTimeout(function(){ s.textContent=s._t; var on=s._on; s.classList.toggle('lit',on); document.documentElement.classList.toggle('told',on); s.style.transition='none'; s.style.transform='translateY(100%)'; requestAnimationFrame(function(){ requestAnimationFrame(function(){ s.style.transition=''; s.style.transform=''; s.style.opacity=1; mirSoon(500) }) }) },180) }
 var holdUntil=0;
 function idleState(){ if(busy||performance.now()<holdUntil) return; var n=aiOpen().length; setState(live&&!online?'연결하는 중':talkBusy()?'답하는 중':n&&paused?'잠깐 멈췄어요. 일 '+n+'개가 기다려요':n?('일 '+n+'개 하는 중'):'') }   // 플롭 고치기 99: nothing to say when idle
 function say(t,ms){ setState(t); holdUntil=performance.now()+ms-50; setTimeout(idleState,ms) }
@@ -7557,7 +7564,8 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk=out.slice(-40); talkRender() }
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
-  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; talkRender(); if(m.done&&!busy) idleState() }
+  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; talkRender(); if(m.done&&!busy) idleState();
+  var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
   if(!tkFind(id)) D.talk.push({id:id,role:'me',text:text,att:'',at:at,day:day,done:true,failed:false,local:true});
   if(!tkFind(rid)) D.talk.push({id:rid,role:'hub',text:'',at:at,day:day,done:false,failed:false,local:true,live:true,waitAt:performance.now()});
