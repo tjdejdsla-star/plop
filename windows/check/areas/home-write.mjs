@@ -1,4 +1,4 @@
-// 작성 칸: 글쇠, 두 번 누르기, 긴 글, 첨부, 크게 쓰기, 보낼 내용 확인, 쓰던 글 남기기. AI 가 정말 그렇게 받았는지까지 본다.
+// 작성 칸: 글쇠, 두 번 누르기, 긴 글, 첨부, 크게 쓰기, 멈추기와 이어 하기, 쓰던 글 남기기. AI 가 정말 그렇게 받았는지까지 본다.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ export async function run(t) {
   await attaching(t);
   await uploading(t);
   await wide(t);
-  await review(t);
+  await halting(t);
   await keeping(t);
 }
 
@@ -218,7 +218,7 @@ async function uploading(t) {
   }, { fine: /upload/ });
 }
 
-/// 크게 쓰기와 보낼 내용 확인은 자세히 보기에서만 나온다.
+/// 크게 쓰기는 자세히 보기에서만 나온다.
 async function detailed(t) {
   await t.press(does('layout'));
   await t.press('#layer ' + does('view', { v: 'expert' }));
@@ -254,27 +254,26 @@ async function wide(t) {
   });
 }
 
-async function review(t) {
-  await t.check('보낼 내용 확인: 글과 파일, 보낼 곳, AI, 폴더, 권한이 보이고, 취소하면 그대로 남음', async () => {
-    const file = join(t.plop.box, '참고.txt');
-    writeFileSync(file, '참고할 글');
-    await choose(t, file);
-    await t.write(ENTRY, '주말 계획 세워 줘');
-    await t.press(does('review-request'));
-    const said = await t.text(DIALOG);
-    for (const want of ['주말 계획 세워 줘', '참고.txt', '보낼 곳', '맡길 AI', '알아서', '작업 폴더', '자동 찾기', '권한', 'Basic']) if (!said.includes(want)) throw Error(`${want} 이 보이지 않아요: ${said}`);
-    await t.press('#dialog-actions ' + does('dismiss'));
-    await t.gone(DIALOG);
-    await t.same(() => entry(t), '주말 계획 세워 줘', '취소했는데 글이 사라졌어요');
-    await t.same(() => files(t), 1, '취소했는데 파일이 사라졌어요');
-  });
-  await t.check('보낼 내용 확인에서 보내기: 그대로 맡겨지고 창이 닫힘', async () => {
+/// 하는 중인 스레드에서 칸이 비어 있으면 보내기가 멈추기로, 멈춘 뒤에는 이어 하기로 바뀐다.
+async function halting(t) {
+  await t.check('보내기 자리의 멈추기와 이어 하기: 누르면 일이 멈췄다 이어지고, 빈 칸의 Esc 도 멈추고, 글을 쓰면 보내기로 돌아옴', async () => {
+    t.acts([{ when: '긴 셈', plan: { title: '긴 셈' }, do: [{ wait: 60 }, { end: '요약: 다 셌어요.\n파일: 없음' }] }]);
+    const row = await t.give('긴 셈 해 줘', { want: 'run' });
+    await t.press(does('thread', { id: row.id }));
+    const stopped = async want => t.until(async () => !!(await t.state()).paused_jobs?.length === want, want ? '멈추지 않아요' : '이어 하지 않아요');
+    await t.press(does('work-stop'));
+    await stopped(true);
+    await t.press(does('work-on'));
+    await stopped(false);
+    await t.sees(does('work-stop'));
     await t.press(ENTRY);
-    await t.press(does('review-request'));
-    const heard = await sent(t, () => t.press(does('confirm-send')));
-    if (!heard.includes('주말 계획 세워 줘')) throw Error('다른 글이 갔어요');
-    if (await t.count(DIALOG)) throw Error('창이 닫히지 않았어요');
-    await t.same(() => entry(t), '', '보낸 뒤에도 글이 남아 있어요');
+    await t.keys('Escape');
+    await stopped(true);
+    await t.write(ENTRY, '덧붙일 말');
+    await t.sees(does('send'));
+    await t.write(ENTRY, '');
+    await t.sees(does('work-on'));
+    await t.press('#rail ' + does('home'));
   });
 }
 

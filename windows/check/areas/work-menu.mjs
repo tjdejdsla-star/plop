@@ -212,12 +212,12 @@ async function deleting(t) {
 }
 
 async function running(t) {
-  await t.check('하는 중인 스레드 메뉴: 잠시 멈추기를 누르면 멈추고 이어 하기로 이어 감', async () => {
+  await t.check('하는 중인 스레드 메뉴: 멈추기를 누르면 멈추고 이어서 하기로 이어 감', async () => {
     const l = await t.give('오래 걸리는 값 견줘 줘', { want: 'run', room: HOME });
     const paused = async () => (await t.state()).paused_jobs?.length ?? 0;
-    await choose(t, leaf('값 견주기'), '잠시 멈추기');
+    await choose(t, leaf('값 견주기'), '멈추기');
     await t.until(paused, '멈추지 않아요');
-    await choose(t, leaf('값 견주기'), '이어 하기');
+    await choose(t, leaf('값 견주기'), '이어서 하기');
     await t.until(async () => !await paused(), '이어 가지 않아요');
     await t.phase(l.id, 'run');
   });

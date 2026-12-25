@@ -264,15 +264,15 @@ async function threadMenu(t) {
     await out(t);
     await t.sees(row('가게 메뉴판'));
   });
-  await t.check('돌아가는 일의 … › 잠시 멈추기와 이어서 하기: 몸통도 멈췄다 이어짐', async () => {
+  await t.check('돌아가는 일의 … › 멈추기와 이어서 하기: 몸통도 멈췄다 이어짐', async () => {
     await openTalk(t, '오래 걸리는 일');
     const id = (await t.threads()).find(l => l.title === '오래 걸리는 일').id;
-    const paused = async () => (await t.state()).jobs.some(j => j.now === '잠시 멈췄어요.' && j.title === '오래 걸리는 일');
+    const paused = async () => !!(await t.state()).paused_jobs?.length;
     await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=잠시 멈추기');
+    await t.press('.sb-menu button >> text=멈추기');
     await t.until(paused, '몸통이 멈추지 않았어요');
     await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=이어 하기');
+    await t.press('.sb-menu button >> text=이어서 하기');
     await t.until(async () => !(await paused()), '다시 이어지지 않아요');
     await t.phase(id, 'run');
   });
