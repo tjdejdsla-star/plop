@@ -131,9 +131,9 @@ pub fn failed(text: &str) -> bool {
 /// 무엇을 올리는지 적은 말에서 갈 곳을 찾아 단추 이름으로 쓴다.
 pub fn label(what: &str) -> Option<&'static str> {
     match (PHONE.is_match(what), MAC.is_match(what)) {
-        (true, true) => return Some("아이폰·Mac 에 넣기"),
-        (true, false) => return Some("아이폰에 넣기"),
-        (false, true) => return Some("Mac 에 넣기"),
+        (true, true) => return Some("아이폰·Mac 에 설치하기"),
+        (true, false) => return Some("아이폰에 설치하기"),
+        (false, true) => return Some("Mac 에 설치하기"),
         _ => {}
     }
     PLACES.iter().find(|(rx, _)| rx.is_match(what)).map(|(_, name)| *name)
@@ -185,9 +185,9 @@ mod tests {
     fn a_button_says_where_it_goes() {
         assert_eq!(label("새 판을 운영 서버에"), Some("서버에 반영"));
         assert_eq!(label("main 을 GitHub 에 push"), Some("GitHub 에 올리기"));
-        assert_eq!(label("새 앱을 아이폰에"), Some("아이폰에 넣기"));
-        assert_eq!(label("새 판을 폰과 맥에, 폰은 TestFlight 로"), Some("아이폰·Mac 에 넣기"));
-        assert_eq!(label("고친 앱을 Mac 에"), Some("Mac 에 넣기"));
+        assert_eq!(label("새 앱을 아이폰에"), Some("아이폰에 설치하기"));
+        assert_eq!(label("새 판을 폰과 맥에, 폰은 TestFlight 로"), Some("아이폰·Mac 에 설치하기"));
+        assert_eq!(label("고친 앱을 Mac 에"), Some("Mac 에 설치하기"));
         assert_eq!(label("맥락을 고친 것"), None);
         assert_eq!(label("고친 것"), None);
     }

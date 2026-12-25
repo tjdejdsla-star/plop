@@ -78,4 +78,5 @@ for line in sys.stdin:
             used("old", before)
     elif method == "turn/start":
         send({"id": m["id"], "result": {"turn": {"id": "now"}}})
-        turn(params["input"][0]["text"], before)
+        pics = ["그림 " + p["path"] for p in params["input"] if p["type"] == "localImage"]
+        turn(" ".join([params["input"][0]["text"]] + pics), before)

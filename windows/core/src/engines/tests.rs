@@ -238,6 +238,22 @@ fn codex_talks_and_counts_only_this_turn() {
 }
 
 #[test]
+fn a_picture_goes_with_the_words_in_the_way_each_ai_takes_it() {
+    let at = room("pics").join("후보.jpg");
+    std::fs::write(&at, b"\xff\xd8demo").unwrap();
+    let req = Req { pics: vec![at.clone()], ..ask(Role::Plan, Tools::None, "골라 줘") };
+    let echo = Claude::new("claude", json!({"bin": fake("claude_echo.py")}));
+    let heard = parse(st(&parse(&play(&echo, req.clone(), &Stop::default()).1.text)["prompt"]));
+    let parts = &heard["message"]["content"];
+    assert_eq!((&parts[0]["source"]["media_type"], &parts[0]["source"]["data"]), (&json!("image/jpeg"), &json!("/9hkZW1v")));
+    assert_eq!(parts[1]["text"], req.prompt);
+    let out = play(&codex(), req.clone(), &Stop::default()).1;
+    assert!(out.text.ends_with("후보.jpg"), "{}", out.text);
+    let opened = agy::opened(&req);
+    assert!(opened.tools == Tools::Read && opened.prompt.contains(&at.display().to_string()) && opened.prompt.ends_with("골라 줘"));
+}
+
+#[test]
 fn codex_may_not_run_a_command_while_it_only_talks() {
     let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "명령을 해 봐"), &Stop::default());
     assert!(out.text.starts_with("명령: decline · ") && out.text.contains("읽고 찾기만"), "{}", out.text);

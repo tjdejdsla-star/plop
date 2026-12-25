@@ -8,6 +8,7 @@
   look  대화에 답하기 전에 부르는 도구들 [{use, with, wait}]. wait 초 뒤에 돌아온다
   json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
   words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
+  pick  인터넷 사진의 후보를 보고 고른 답("가: 1, 3"). 없으면 후보를 모두 고른다
   wait  talk, json, words 를 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
   mcp   이 계정에 연결된 것의 이름들. `claude mcp list` 에 답한다
@@ -225,6 +226,14 @@ def planned(text):
     return {"items": [{**base, **more} for more in (act if isinstance(act, list) else [act])]}
 
 
+def picked(prompt):
+    """인터넷 사진의 후보를 보고 고른 답: 대상마다 한 줄. 가짜 인터넷은 어느 이름에나 같은 사진을 주므로 하나씩 밀어서 고른다."""
+    rows = re.split(r"^[가-힣]: ", prompt.split("대상과 후보:")[-1], flags=re.M)[1:]
+    found = [re.findall(r"^  (\d+)\. ", row, re.M) for row in rows]
+    every = "\n".join(f"{mark}: " + ", ".join(own[n % len(own):] + own[:n % len(own)]) for n, (mark, own) in enumerate(zip("가나다라마바", found)))
+    return act_for(prompt, "pick").get("pick", every)
+
+
 def linked():
     """`claude mcp list` 의 글. 진짜처럼 이름, 주소, 상태를 한 줄씩."""
     names = next((a["mcp"] for a in acts() if "mcp" in a), [])
@@ -268,6 +277,8 @@ def main():
         keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})
     if streams:
         tell(type="system", subtype="init", session_id="acted")
+    if "사진 후보를 번호를 달아 한 장에 모은 그림" in prompt:
+        end(picked(prompt))
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt

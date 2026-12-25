@@ -340,7 +340,7 @@ pub fn configure(app: &A, jid: i64, asked: &Value) -> Result<(), (u16, String)> 
     let who = if c.engine.is_empty() { "자동".to_string() } else { engines::get(&c.engine).map(|e| e.label()).unwrap_or_default() };
     let model = if c.model.is_empty() { String::new() } else { models::label(&c.engine, &c.model) };
     let effort = models::effort_label(&c.effort);
-    let effort = if effort.is_empty() { String::new() } else { format!("공들이는 정도 {effort}") };
+    let effort = if effort.is_empty() { String::new() } else { format!("노력 {effort}") };
     let label = [who, model, effort].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
     let tail = match (switch, running) {
         (true, _) => ". 하던 단계를 멈추고 바뀐 설정으로 이어서 해요.",

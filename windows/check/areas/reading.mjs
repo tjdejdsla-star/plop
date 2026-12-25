@@ -5,7 +5,7 @@ import { does } from '../hand.mjs';
 
 export const title = '인터넷의 사진과 주소 읽기';
 const SAY = '#home-say';
-const THUMB = 'search1.daumcdn.net/argon/320x320_85_c/', card = n => `{ndid64:"${n}",url:"https://${THUMB}Panda-${n}",docurl:"https://zoo.example/${n}",thumbnail:"x"}`;
+const PHOTO = 'search1.daumcdn.net/argon/656x0_80_wr/', card = n => `{ndid64:"${n}",url:"https://search1.daumcdn.net/argon/320x320_85_c/Panda-${n}",docurl:"https://zoo.example/${n}",org_title:"레서판다 ${n}",thumbnail:"https://${PHOTO}Panda-${n}"}`;
 const COVER = 'scontent.cdninstagram.com/', PIN = 'i.pinimg.com/';
 const post = { owner: { username: 'garden' }, display_url: `https://${COVER}1.jpg`, edge_media_to_caption: { edges: [{ node: { text: '봄 화분 고르기' } }] },
   edge_sidecar_to_children: { edges: [1, 2].map(n => ({ node: { display_url: `https://${COVER}${n}.jpg` } })) } };
@@ -23,7 +23,7 @@ const PAGES = {
 };
 
 export async function run(t) {
-  const web = new Web(t.plop.port + 9, PAGES, [THUMB, COVER, PIN]);
+  const web = new Web(t.plop.port + 9, PAGES, [[PHOTO, 656, 440], COVER, PIN]);
   await web.open();
   try {
     await t.start({ env: { PLOP_FAKE_WEB: String(web.port) } });

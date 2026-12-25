@@ -14,7 +14,7 @@ const CLAUDE: [(&str, &str, &str, &str, bool); 4] = [
     ("fable", "Fable", "가장 깊게", "어렵고 큰 일에, 사용량이 빨리 차요", true),
     ("opus", "Opus", "꼼꼼하게", "대부분의 일에 알맞아요", true),
     ("sonnet", "Sonnet", "빠르고 넉넉하게", "가벼운 일·대화에", true),
-    ("haiku", "Haiku", "아주 가볍게", "짧은 일만, 공들이는 정도는 못 골라요", false),
+    ("haiku", "Haiku", "아주 가볍게", "짧은 일만, 노력은 못 골라요", false),
 ];
 const GEMINI: [(&str, &str, &str, &str); 5] = [
     ("neon", "Neon", "가장 똑똑하게", "생각이 많은 일·코드에"),

@@ -1,5 +1,5 @@
-//! 곳의 주소·전화와 지도 그림을 찾고, 후보 사진의 속을 본다(server/tools/places).
-//! Mac 의 지도와 눈은 Swift 로만 부를 수 있어 본체 옆의 작은 프로그램(windows/places)이 한다. 그것이 없으면 사진과 지도 앱으로 여는 주소만 붙는다.
+//! 곳의 주소·전화와 지도 그림을 찾는다(server/tools/places).
+//! Mac 의 지도는 Swift 로만 부를 수 있어 본체 옆의 작은 프로그램(windows/places)이 한다. 그것이 없으면 사진과 지도 앱으로 여는 주소만 붙는다.
 use crate::os::proc;
 use crate::prelude::*;
 use crate::threads::find;
@@ -7,9 +7,6 @@ use crate::{conf, toolkit};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
-
-/// 사진 하나의 [글자가 덮은 넓이, 사진이 아닌 정도, 풍경보다 사람이 앞서는 정도]
-pub(super) type Look = [f64; 3];
 
 pub(super) fn tool() -> Option<PathBuf> {
     toolkit::beside("plop-places", "PLOP_PLACES")
@@ -30,11 +27,6 @@ pub(super) fn find(tool: &Path, names: &[String], wait: Duration) -> Spots {
     let url = |key: &str| Some(find::one(Path::new(got["map"][key].as_str()?))?["url"].clone());
     let map = url("light").zip(url("dark")).map(|(light, dark)| json!({"light": light, "dark": dark, "pins": got["map"]["pins"]}));
     Spots { places: got["places"].as_array().cloned().unwrap_or_default(), map }
-}
-
-/// 줄마다 사진마다의 속. 보지 못했으면 빈 목록.
-pub(super) fn look(tool: &Path, rows: &[Vec<PathBuf>], wait: Duration) -> Vec<Vec<Look>> {
-    serde_json::from_value(ask(tool, &json!({"pics": rows}), wait)["seen"].take()).unwrap_or_default()
 }
 
 fn ask(tool: &Path, what: &Value, wait: Duration) -> Value {

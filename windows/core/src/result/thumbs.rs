@@ -75,7 +75,7 @@ fn sheet_of(path: &Path) -> String {
 }
 
 /// 그림을 펼친다. 폰으로 찍은 사진은 돌려 저장된 것이 많아 방향을 맞춘다.
-fn open(path: &Path) -> Option<DynamicImage> {
+pub fn open(path: &Path) -> Option<DynamicImage> {
     let (w, h) = image::image_dimensions(path).ok()?;
     if w as u64 * h as u64 > PIXELS {
         return None;
@@ -106,7 +106,7 @@ fn small(img: DynamicImage) -> Option<Vec<u8>> {
 }
 
 /// 비치는 곳은 흰 바탕으로(JPEG 에는 비침이 없어 검게 나온다).
-fn on_white(img: &DynamicImage) -> RgbImage {
+pub fn on_white(img: &DynamicImage) -> RgbImage {
     let from = img.to_rgba8();
     RgbImage::from_fn(from.width(), from.height(), |x, y| {
         let [r, g, b, a] = from.get_pixel(x, y).0;

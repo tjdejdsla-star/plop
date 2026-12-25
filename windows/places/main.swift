@@ -1,14 +1,12 @@
-// plop-places: 답에 붙일 곳의 주소와 지도 그림을 이 Mac 의 지도에서 찾고, 후보 사진의 속을 본다. core/src/rich/spot.rs 가 부른다.
-//   표준 입력  {"places": ["찾을 이름"], "map": "지도를 둘 자리(확장자 없이)", "pics": [["그림의 자리"]]}
-//   표준 출력  {"places": [{name, addr, tel, lat, lon, abroad} | null], "map": {light, dark, pins: [{i, x, y}]}, "seen": [[[글자, 딴것, 사람]]]}
+// plop-places: 답에 붙일 곳의 주소와 지도 그림을 이 Mac 의 지도에서 찾는다. core/src/rich/spot.rs 가 부른다.
+//   표준 입력  {"places": ["찾을 이름"], "map": "지도를 둘 자리(확장자 없이)"}
+//   표준 출력  {"places": [{name, addr, tel, lat, lon, abroad} | null], "map": {light, dark, pins: [{i, x, y}]}}
 import AppKit
 import MapKit
-import Vision
 
 struct Ask: Decodable {
     var places: [String]?
     var map: String?
-    var pics: [[String]]?
 }
 
 // ---------------------------------------------------------------- 곳 찾기
@@ -159,29 +157,6 @@ enum Places {
     }
 }
 
-// ---------------------------------------------------------------- 사진 보기
-/// [글자가 덮은 넓이, 사진이 아닌 정도(화면 갈무리, 문서, 무엇인지 모를 그림), 풍경보다 사람이 앞서는 정도]. 0~1, 클수록 붙이기 나쁘다.
-func look(_ path: String) -> [Double] {
-    let words = VNDetectTextRectanglesRequest(), kinds = VNClassifyImageRequest() // 어느 나라 말이든 글자의 자리는 안다
-    guard (try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([words, kinds])) != nil else { return [1, 1, 0] }
-    let covered = (words.results ?? []).map { Double($0.boundingBox.width * $0.boundingBox.height) }.reduce(0, +)
-    let sure = Dictionary((kinds.results ?? []).map { ($0.identifier, Double($0.confidence)) }, uniquingKeysWith: max)
-    func most(_ names: String...) -> Double { names.compactMap { sure[$0] }.max() ?? 0 }
-    let unknown = 1 - min(1, (sure.values.max() ?? 0) * 2)
-    return [min(1, covered), max(most("document", "screenshot"), unknown), max(0, most("people") - most("outdoor", "structure", "interior_room", "plant"))]
-}
-
-func lookAll(_ rows: [[String]]) -> [[[Double]]] {
-    let flat = rows.flatMap { $0 }
-    let lock = NSLock()
-    var seen = [String: [Double]]()
-    DispatchQueue.concurrentPerform(iterations: flat.count) { i in
-        let one = look(flat[i])
-        lock.withLock { seen[flat[i]] = one }
-    }
-    return rows.map { $0.map { seen[$0] ?? [1, 1, 0] } }
-}
-
 // ----------------------------------------------------------------
 @MainActor func run() async {
     guard let ask = try? JSONDecoder().decode(Ask.self, from: FileHandle.standardInput.readDataToEndOfFile()) else { exit(2) }
@@ -192,7 +167,6 @@ func lookAll(_ rows: [[String]]) -> [[[Double]]] {
         let spots = found.enumerated().compactMap { i, item in item.map { (i: i, at: $0.placemark.coordinate) } }
         if let stem = ask.map, !spots.isEmpty, let map = await Drawing.both(spots, to: stem) { out["map"] = map }
     }
-    if let pics = ask.pics { out["seen"] = lookAll(pics) }
     guard let told = try? JSONSerialization.data(withJSONObject: out) else { exit(1) }
     FileHandle.standardOutput.write(told)
     exit(0)

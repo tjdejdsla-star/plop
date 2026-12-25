@@ -240,7 +240,7 @@ def check(id_):
 
 # ------------------------------------------------------------------ Codex 모델 (ChatGPT 앱이 고른 모델을 터미널판이 못 쓸 때)
 _cx = {}   # bin → (때, 고를 수 있는 모델들)
-_cx_label = {}   # slug → (화면 이름, 고를 수 있는 공들이는 정도)
+_cx_label = {}   # slug → (화면 이름, 고를 수 있는 노력)
 _cx_lock = threading.Lock()
 _cx_fetching = set()
 _cx_guard = threading.Lock()
@@ -335,7 +335,7 @@ def _codex_models(b, env=None):
 
 
 def codex_label(slug):
-    """모델 고르는 창에 보일 이름과 공들이는 정도 (codex_models 를 한 번 부른 뒤에 앎)."""
+    """모델 고르는 창에 보일 이름과 노력 (codex_models 를 한 번 부른 뒤에 앎)."""
     return _cx_label.get(slug) or (slug.replace("gpt-", "GPT-"), [])
 
 

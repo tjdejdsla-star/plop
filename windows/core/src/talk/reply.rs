@@ -3,6 +3,7 @@ use super::doing::{self, Doing};
 use super::draw;
 use super::heard::{self, Seen};
 use super::marks;
+use super::pick::Pick;
 use super::session::{self, Desk, Session};
 use super::watch::Watch;
 use super::{about, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
@@ -350,7 +351,8 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
     if let Some((what, say)) = shown::seeks(whole) {
         doing::tell(app, t.reply, what, say);
     }
-    let (mut ans, mut extra) = shown::dress(s, &Web::default(), &app.of::<Seen>(), said, whole, ans);
+    let pick = Pick { app, reply: t.reply, said: &t.text, answer: &ans.clone() };
+    let (mut ans, mut extra) = shown::dress(s, &Web::default(), &app.of::<Seen>(), &|g| pick.choose(g), said, whole, ans);
     if let Some(wish) = marks::shows(whole).iter().find_map(|l| draw::read(l)) {
         ans = draw::run(app, t, &wish, ans, &mut extra);
     }
