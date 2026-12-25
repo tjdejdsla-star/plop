@@ -122,7 +122,7 @@ pub fn words(app: &A, job: i64) -> (String, String) {
 
 /// GitHub 에 적을 일의 요약. 이 PC 의 폴더 이름(사용자 이름이 들었다)과 열쇠처럼 보이는 글은 걷어 낸다.
 pub(super) fn story(j: &Row) -> String {
-    let mut text = [j.s("summary"), j.s("result_text")].into_iter().find(|s| !s.trim().is_empty()).unwrap_or("").to_string();
+    let mut text = [j.s("summary"), j.s("result_text")].into_iter().find(|s| !s.trim().is_empty()).map(crate::result::lines::unmarked).unwrap_or_default();
     for s in crate::site::rec::load(crate::site::rec::owner(j)).sites {
         for at in [s.dir, s.origin].iter().filter(|p| !p.as_os_str().is_empty()) {
             let at = at.to_string_lossy();

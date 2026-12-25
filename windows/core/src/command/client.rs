@@ -304,9 +304,9 @@ impl Cli {
         if !st(&j["error"]).is_empty() {
             lines.push(format!("{} · {}", t("문제"), head(st(&j["error"]), 300)));
         }
-        let result = st(&j["result_text"]);
+        let result = crate::result::lines::unmarked(st(&j["result_text"]));
         if !result.is_empty() {
-            lines.push(format!("\n{}", head(result, 4000)));
+            lines.push(format!("\n{}", head(result.trim(), 4000)));
         }
         self.say(&j, &lines.join("\n"));
         Ok(0)
