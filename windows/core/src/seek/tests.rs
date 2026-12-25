@@ -159,6 +159,7 @@ fn without_any_ai_the_report_says_what_was_not_searched() {
 
 #[test]
 fn films_are_searched_through_the_official_door() {
+    let _data = temp::data("seek-films");
     let p = crate::testing::Plop::new();
     crate::keybox::put(p.store(), &json!({"name": "films", "value": "k-12345678"})).unwrap();
     set_seek(json!({"youtube_key": "films"}));
