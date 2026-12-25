@@ -12,7 +12,16 @@ function Setup-Page($how) {
     $script:installer = if ($how) { Start-Process $Setup $how -PassThru } else { Start-Process $Setup -PassThru }
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } '설치 창이 뜨지 않아요' 30
 }
-function End-Setup($reason) { Must ($installer.WaitForExit(30000)) $reason }
+# 누르면 설치가 끝나는 단추. 막 켜진 가상 기계에서는 한 번 누른 것이 사라질 때가 있어, 사람처럼 다시 눌러 보고 그 일을 기록에 남긴다
+function End-Setup($h, $id, $reason) {
+    foreach ($try in 1..3) {
+        Click-Item $h $id
+        if ($installer.WaitForExit(10000)) { return }
+        if (-not (Shown $h)) { break }
+        Write-Host "     $try 번 눌렀는데 설치 창이 그대로예요. 앞에 있는 창: $([Win]::Title([Win]::GetForegroundWindow()))"
+    }
+    Must ($installer.WaitForExit(20000)) $reason
+}
 function Box($h, $name) { $box = [Win]::Inner($h, $name); Must (Shown $box) "고르는 칸이 없어요: $name"; $box }
 function Checked($h, $name) { [Win]::Ticked((Box $h $name)) }
 function Choose($h, $name, $on) {
@@ -27,8 +36,7 @@ function Install-By-Hand($open, $boot) {
     $first = [pscustomobject]@{ open = Checked $h $openBox; boot = Checked $h $bootBox }
     if ($null -ne $open) { Choose $h $openBox $open }
     if ($null -ne $boot) { Choose $h $bootBox $boot }
-    Click-Item $h 1
-    End-Setup '마침을 눌러도 창이 닫히지 않아요'
+    End-Setup $h 1 '마침을 눌러도 창이 닫히지 않아요'
     $first
 }
 # 윈도우는 로그인한 뒤 한가해졌을 때 "함께 켜기" 에 적힌 것을 한 번 켠다. 막 켜진 가상 기계에서는 그때가 점검 가운데일 수 있어서,
@@ -53,22 +61,19 @@ Check '설치 창의 첫 쪽: 무엇을 하는 앱인지와 설치·취소 단�
     $h = Setup-Page '/LANG=1042'
     $said = Words $h
     $buttons = (1, 2 | ForEach-Object { [Win]::Text([Win]::GetDlgItem($h, $_)) }) -join ' '
-    Click-Item $h 2
-    End-Setup '취소를 눌러도 닫히지 않아요'
+    End-Setup $h 2 '취소를 눌러도 닫히지 않아요'
     Must ($said -match '한 줄로 맡기면' -and $said -match '관리자 권한 없이') "첫 쪽의 글이 달라요: $said"
     Must ($buttons -match '설치|다음' -and $buttons -match '취소') "단추의 글이 달라요: $buttons"
 }
 Check '첫 쪽에서 취소: 창이 닫히고 아무것도 깔리지 않음' {
     $h = Setup-Page '/LANG=1042'
-    Click-Item $h 2
-    End-Setup '취소를 눌러도 닫히지 않아요'
+    End-Setup $h 2 '취소를 눌러도 닫히지 않아요'
     Must (-not (Test-Path $exe) -and -not (Test-Path $listed) -and -not (Booting)) '취소했는데 무언가 깔렸어요'
 }
 Check '윈도우의 언어가 영어면: 설치 창도 영어로 나옴' {
     $h = Setup-Page
     $said = Words $h
-    Click-Item $h 2
-    End-Setup '취소를 눌러도 닫히지 않아요'
+    End-Setup $h 2 '취소를 눌러도 닫히지 않아요'
     Must ($said -match 'Say it in one line' -and $said -notmatch '[가-힣]') "영어가 아니에요: $said"
 }
 Check '처음 깔기: 둘 다 켜진 채로 나오고, 마치면 plop 창이 열리고 PC 를 켤 때도 함께 켜짐' {
@@ -117,8 +122,7 @@ function Older-Question {
 Check '예전 plop 이 있으면 바꿀지 묻고, 아니요를 누르면: 그대로 둠' {
     $h = Older-Question
     Must ((Words $h) -match '예전 plop 이 있어요|has the older plop') "묻는 글이 달라요: $(Words $h)"   # 이 물음은 /LANG 보다 먼저라 윈도우의 언어를 따른다
-    Click-Item $h 7
-    End-Setup '아니요를 눌러도 끝나지 않아요'
+    End-Setup $h 7 '아니요를 눌러도 끝나지 않아요'
     Must (-not $older.HasExited -and (Get-Item $exe).VersionInfo.FileVersion -like '0.2*') '아니요를 눌렀는데 바뀌었어요'
     $older.Kill()
 }
@@ -129,8 +133,7 @@ Check '예를 누르면: 예전 plop 을 끝내고 새 plop 으로 바꿈' {
     Click-Item $page 1
     $null = Until { (Words $page) -match '다 깔았어요' } '끝 쪽이 나오지 않아요' 120
     Choose $page $openBox $false
-    Click-Item $page 1
-    End-Setup '마침을 눌러도 창이 닫히지 않아요'
+    End-Setup $page 1 '마침을 눌러도 창이 닫히지 않아요'
     Must ($older.HasExited -and (Get-Item $exe).VersionInfo.FileVersion -notlike '0.2*') '새 plop 으로 바뀌지 않았어요'
     Must (-not (Get-ItemProperty $run).Hub) '예전 앱이 함께 켜지려고 적어 둔 것이 남았어요'
 }
