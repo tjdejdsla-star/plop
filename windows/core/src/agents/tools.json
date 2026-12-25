@@ -11,6 +11,8 @@
    "inputSchema": {"type": "object", "properties": {"thread": {"type": "integer"}, "question": {"type": "string"}}, "required": ["thread", "question"]}},
   {"name": "plop_notify", "description": "사용자에게 짧은 알림을 보낸다. 끝날 때가 아니라 중간에 꼭 알려야 할 때만.",
    "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+  {"name": "plop_login", "needs": "login", "description": "Safari 나 Chrome 의 앞 창에 열어 둔 로그인 화면에서, 브라우저가 저장해 둔 계정을 채우고 로그인 단추를 누른다. 이 일에 필요한 사이트에서만 쓴다. 안 된다고 하면 다른 길로 로그인하지 말고 나머지를 끝까지 한다.",
+   "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"app": {"type": "string", "enum": ["safari", "chrome"]}, "site": {"type": "string", "description": "사이트 이름만. 예: developer.apple.com"}}, "required": ["app", "site"]}},
   {"name": "plop_gmail_send", "needs": "mail", "description": "직접 연결한 Gmail 로 사용자가 명시한 메일을 한 사람에게 보낸다. 필요하면 plop 이 사용자에게 한 번 확인한다. 첨부는 작업실의 첨부/, drafts/, reports/ 에서. 결과 불명·거절·오류는 다른 수단으로 다시 하지 않는다.",
    "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
      "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}, "files": {"type": "array", "maxItems": 5, "items": {"type": "string"}},

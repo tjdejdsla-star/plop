@@ -14,6 +14,10 @@ extern "C" {
     static kCFTypeDictionaryKeyCallBacks: Calls;
     static kCFTypeDictionaryValueCallBacks: Calls;
     fn CFRelease(v: Raw);
+    fn CFRetain(v: Raw) -> Raw;
+    fn CFEqual(a: Raw, b: Raw) -> u8;
+    fn CFURLGetTypeID() -> usize;
+    fn CFURLGetString(u: Raw) -> Raw;
     fn CFGetTypeID(v: Raw) -> usize;
     fn CFStringGetTypeID() -> usize;
     fn CFDataGetTypeID() -> usize;
@@ -92,6 +96,40 @@ pub fn text_of(v: Raw) -> Option<String> {
         buf.truncate(buf.iter().position(|b| *b == 0).unwrap_or(buf.len()));
         String::from_utf8(buf).ok()
     }
+}
+
+/// 빌려 온 값을 따로 붙들어 둔다.
+pub fn kept(v: Raw) -> Option<Own> {
+    // SAFETY: 비어 있지 않은 값만 붙들고, 놓는 것은 Own 이 한 번 한다
+    (!v.is_null()).then(|| Own::new(unsafe { CFRetain(v) }))?
+}
+
+/// 값의 종류.
+pub fn kind(v: Raw) -> Option<usize> {
+    // SAFETY: 비어 있지 않은 값에만 묻는다
+    (!v.is_null()).then(|| unsafe { CFGetTypeID(v) })
+}
+
+pub fn same(a: Raw, b: Raw) -> bool {
+    // SAFETY: 비어 있지 않은 두 값을 견준다
+    !a.is_null() && !b.is_null() && unsafe { CFEqual(a, b) } != 0
+}
+
+/// 글이 몇 자인지만. 글이 아니면 0.
+pub fn length(v: Raw) -> usize {
+    // SAFETY: 비어 있지 않고 글인 것에만 묻는다
+    unsafe {
+        if kind(v) == Some(CFStringGetTypeID()) {
+            CFStringGetLength(v).max(0) as usize
+        } else {
+            0
+        }
+    }
+}
+
+pub fn url_of(v: Raw) -> Option<String> {
+    // SAFETY: 비어 있지 않고 주소인 것에만 묻는다. 받은 글은 그 주소가 붙들고 있다
+    unsafe { (kind(v) == Some(CFURLGetTypeID())).then(|| text_of(CFURLGetString(v)))? }
 }
 
 pub fn bytes_of(v: Raw) -> Option<Vec<u8>> {

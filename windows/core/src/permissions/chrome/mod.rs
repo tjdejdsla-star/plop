@@ -12,6 +12,7 @@ mod name;
 mod page;
 mod press;
 mod script;
+pub use press::money;
 
 use name::{clean, has, place, rx, unquote};
 use page::Found;

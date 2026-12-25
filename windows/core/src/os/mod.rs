@@ -27,6 +27,8 @@ mod imp;
 mod keychain;
 #[cfg(target_os = "macos")]
 pub mod mac_allow;
+#[cfg(all(target_os = "macos", any(test, not(feature = "practice"))))]
+pub mod mac_browser;
 #[cfg(target_os = "macos")]
 pub mod mac_cage;
 #[cfg(target_os = "macos")]

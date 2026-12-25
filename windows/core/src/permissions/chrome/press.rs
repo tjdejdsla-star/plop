@@ -54,6 +54,11 @@ static GLUED: LazyLock<regex::Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// 은행이나 결제하는 곳의 이름인가.
+pub fn money(name: &str) -> bool {
+    has(&MONEY, name)
+}
+
 fn left(tab: &Tab, name: &str, why: &str) -> Option<No> {
     Some(mine(tab, &format!("'{}' 누르기", clean(name, 40)), why))
 }
@@ -74,7 +79,7 @@ pub fn press(tab: &mut Tab, key: &str, said: &str) -> Option<No> {
     let at = place(&tab.url).filter(|_| !tab.url.is_empty());
     let (Some(got), Some(at)) = (tab.refs.get(key).cloned(), at) else { return Some(No::how(BY_REF)) };
     let named = if clean(&got.name, 40).is_empty() { "다음 단계" } else { &got.name };
-    if has(&MONEY, &at.host) {
+    if money(&at.host) {
         return left(tab, named, "은행과 결제 사이트에서는 누르지 않는다.");
     }
     if has(&LINKUP, &at.path) {
