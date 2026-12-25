@@ -112,6 +112,17 @@ async function typing(t) {
   });
 }
 
+/// 멈춘 명령 뒤에 빈 명령 줄이 나올 때까지. 도는 동안 친 글자는 윈도우가 버리는데, 앞쪽 몇 자가 새 줄에 남기도 해서 사람처럼 지운다.
+async function back(t) {
+  const left = async () => (await t.text(SHELL)).split('TTL=').at(-1).match(/^[^]*PS [^>]*>([^]*)$/)?.[1].trim();
+  await t.until(async () => await left() !== undefined, '멈춘 뒤 명령을 받을 줄이 나오지 않아요', 15);
+  if (await left()) {
+    await t.press(SHELL);
+    await t.keys('Control+c');
+  }
+  await t.until(async () => await left() === '', '명령 줄에 남은 글자가 지워지지 않아요');
+}
+
 async function stopping(t) {
   for (const [name, stop] of [['Ctrl+C', () => t.keys('Control+c')], ['실행 중단 단추', () => t.press('.terminal ' + does('term-interrupt'))]]) {
     await t.check(`${name}: 도는 명령이 멈추고, 다음 명령을 받음`, async () => {
@@ -119,7 +130,7 @@ async function stopping(t) {
       if (WIN) await says(t, 'TTL=');
       await type(t, echo(name.length + '-아직'));   // 도는 동안에는 답이 없다
       await stop();
-      if (WIN) await t.until(async () => /PS [^>]*>\s*$/.test(await t.text(SHELL)), '멈춘 뒤 명령을 받을 줄이 나오지 않아요', 15);   // 멈추는 사이에 친 글자는 윈도우가 버린다
+      if (WIN) await back(t);
       await type(t, echo(name.length + '-멈춤-' + plus(4, 4)));
       await says(t, name.length + '-멈춤-8');
     });
