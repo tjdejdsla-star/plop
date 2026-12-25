@@ -1,5 +1,7 @@
 /* 답을 내용에 맞는 모양으로 (richtalk-1225, 서버 richtalk.py 의 글 덩이). 서버가 고른 모양(look)대로 그린다. 받은 것은 모두 글로만 넣는다. */
 function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.chart||x.versus||x.stat||x.video||x.link))?b:null }
+/* 글로만 된 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
+function richText(t){ return t.rich||t.text||'' }
 /* 카드에 이미 나온 사진은 답 아래에 되풀이하지 않는다 */
 function richRest(media,blocks){ return blocks?(media||[]).filter(m=>m.in!=='cards'):media||[] }
 function richInto(box,blocks){

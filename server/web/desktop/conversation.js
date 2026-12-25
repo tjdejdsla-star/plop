@@ -26,8 +26,6 @@ function myLine(text,at){
  if(!text)return '';
  return `<div class="message user"><div title="${hm(at)}">${esc(text)}</div></div>`
 }
-/* text 는 기호를 걷어 낸 글이고, 굵은 글씨와 링크와 표는 rich 에 있다 */
-const wordsOf=m=>m.rich||m.text;
 function plopLine(text,at,waiting=false,a='',model='',media=[],blocks=null){
  media=richRest(media,blocks);
  if(!text&&!waiting&&!media.length)return '';
@@ -67,7 +65,7 @@ function roomBody(){
  for(const e of events){
   if(e.k==='me'||e.k==='reply')cards=new Set();
   if(e.k==='me')body+=myLine(e.text,e.at);
-  if(e.k==='reply')body+=plopLine(e.text,e.at,e.wait);
+  if(e.k==='reply')body+=plopLine(richText(e),e.at,e.wait);
   if(e.k==='sent'){body+=workRows(asList(e.lines),e.entry,asList(e.results));for(const l of asList(e.lines))cards.add(l.id)}
   if(e.k==='done'&&!inGroups.has(e.job)&&!(cards.has(e.line)&&item(e.line)?.job===e.job)){
    body+=btn('look',(e.title||'결과')+' 옆에서 보기',`${mark(e.ok?'done':'wait')}<span class="grow"><b>${esc(e.title)}</b> <time>${hm(e.at)}</time><span>${esc(e.text||(!e.ok?'작업 중단':'완료'))}</span></span>${ic('side')}`,'event-result',{job:e.job,id:e.line})
@@ -78,7 +76,7 @@ function roomBody(){
 function generalBody(){
  return asList(D.talk).map(m=>{
   if(m.role==='me')return myLine(m.text||m.att,m.at);
-  return plopLine(wordsOf(m),m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra),m.blocks)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(richText(m),m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra),m.blocks)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* 스레드에는 내 말과 그 아래 결과 카드 하나(onecard.py 가 다시 놓은 차례 그대로) */
@@ -90,7 +88,7 @@ function threadBody(){
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
   if(r.who==='me')return myLine(r.text,r.at);
-  return plopLine(wordsOf(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(richText(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
