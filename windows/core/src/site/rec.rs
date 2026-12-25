@@ -192,7 +192,7 @@ impl Site {
 pub struct Rec {
     pub job: i64,
     pub sites: Vec<Site>,
-    /// Mac 판이 제 코드를 고칠 때 쓰는 칸. 여기서는 늘 비었다
+    /// 옛 plop 이 제 코드를 고친 것. 옮겨 온 기록에만 있다
     pub hub: Vec<Value>,
 }
 

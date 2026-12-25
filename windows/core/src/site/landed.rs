@@ -108,7 +108,7 @@ fn look(rec: &Rec) -> Option<Value> {
         return Some(json!({"state": state, "code": code(s), "at": at.unwrap_or(0.0), "line": line(s), "detail": detail(s)}));
     }
     let has = |state: State| rec.sites.iter().any(|s| s.state == state);
-    if has(State::Merged) {
+    if has(State::Merged) || rec.hub.iter().any(|h| h["state"] == "merged") {
         return Some(json!({"state": "in", "text": "원본에 들어갔어요", "acts": if rec.can_undo() { json!(["undo"]) } else { json!([]) }}));
     }
     if has(State::Undone) {
@@ -192,6 +192,13 @@ pub const THREADS: &str = "SELECT i.thread FROM kv k JOIN thread_items i ON i.ki
 mod tests {
     use super::*;
     use crate::testing::without_english;
+
+    #[test]
+    fn a_fix_to_the_old_plop_still_says_it_went_in_but_cannot_be_undone() {
+        let rec = Rec { job: 3, hub: vec![json!({"state": "merged", "files": ["a.py"]})], ..Rec::default() };
+        assert_eq!(row(3, &whole(&rec), false), Some(json!({"id": "merge", "state": "in", "text": "원본에 들어갔어요", "acts": []})));
+        assert_eq!(whole(&Rec::default()), Value::Null);
+    }
 
     #[test]
     fn a_reason_names_the_files_in_both_languages() {

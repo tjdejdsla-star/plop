@@ -2,7 +2,7 @@
 //! 내주는 것은 AI 가 결과로 적은 것 가운데 작업 폴더 안에 정말 있는 파일뿐이다. plop 의 자료와 비밀로 보이는 이름은 내주지 않는다.
 use super::plain::{grp, has, rx};
 use crate::http::{bad, Blob, FileReply, Reply, Res};
-use crate::util::{ext, from_url, url_part};
+use crate::util::{ext, from_url, nfc, url_part};
 use crate::{conf, paths};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -210,8 +210,9 @@ fn is_picture(p: &Path) -> bool {
     }
 }
 
+/// 보여 줄 이름. Mac 은 한글을 자모로 풀어 적어 두기도 한다.
 pub fn name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    p.file_name().map(|n| nfc(&n.to_string_lossy()).into_owned()).unwrap_or_default()
 }
 
 /// 고친 때(초). 모르면 0.

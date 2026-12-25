@@ -141,8 +141,9 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
         "page" => "웹 문서",
         _ => file_word(st(&s["name"])),
     };
-    let mut out: Vec<Value> = shown.iter().filter(|s| s["kind"] != "pair").map(|s| json!({"name": st(&s["name"]), "kind": word(s)})).collect();
-    let name = base_name(path);
+    let named = shown.iter().filter(|s| s["kind"] != "pair" && truthy(&s["name"]));
+    let mut out: Vec<Value> = named.map(|s| json!({"name": s["name"], "kind": word(s)})).collect();
+    let name = &*nfc(base_name(path));
     if path.is_empty() || out.iter().any(|o| o["name"] == name) {
         return out;
     }
@@ -164,7 +165,8 @@ pub fn preview(path: &str) -> Vec<String> {
 /// 작업 정보의 결과 칸: 머리글, 못 한 것, 파일, 다음에 누를 단추 하나.
 pub fn card(j: &Row, rep: &Value, shown: &[Value], next: &[Value]) -> Value {
     let (summary, path) = (j.s("summary"), j.s("path"));
-    // 앞세운 것, 없으면 이어 맡기기, 없으면 맨 앞
+    let next: Vec<&Value> = next.iter().filter(|b| b["do"] != "write").collect(); // 이어서 말할 칸은 늘 있다
+                                                                                  // 앞세운 것, 없으면 이어 맡기기, 없으면 맨 앞
     let one = next.iter().find(|b| truthy(&b["primary"])).or(next.iter().find(|b| b["do"] == "follow")).or(next.first());
     let mut out = json!({
         "head": fit(&head_of(rep, summary), HEAD_MAX), "missed": missed_of(rep, summary),

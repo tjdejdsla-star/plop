@@ -1,7 +1,8 @@
 //! 보고에 쓰면 안 되는 말 가려내기: 영어 문장, 처음 쓰는 사람에게 낯선 말, 위치와 명령(server/outgate.py 의 검사).
-use super::plain::{has, rx, sub};
+use super::plain::{self, has, names_only, rx, sub};
 use crate::util::*;
 use crate::voice;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -36,9 +37,15 @@ impl Level {
         LEVELS.iter().find(|l| l.0 == self).map(|l| l.1).unwrap_or("easy")
     }
 
-    /// 파일 위치를 그대로 보이나
-    pub fn places(self) -> bool {
-        self == Level::Pro
+    /// 파일 위치를 보일 만큼만 남긴 글과, 남은 것을 그대로 둘지. 고급자는 위치까지, 중급자는 이름만, 초급자는 쉬운 말로 본다.
+    pub fn places(self, text: &str) -> (Cow<'_, str>, bool) {
+        (if self == Level::Mid { names_only(text).into() } else { text.into() }, self != Level::Easy)
+    }
+
+    /// 기호를 걷은 한 줄.
+    pub fn line(self, text: &str) -> String {
+        let (text, places) = self.places(text);
+        plain::one_line(&text, places)
     }
 }
 

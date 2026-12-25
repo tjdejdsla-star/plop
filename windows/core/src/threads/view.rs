@@ -426,7 +426,8 @@ fn answer(a: &Row) -> Value {
         let q = plain(&or(&more["does"][0], a.s("what")), Some(28));
         let done = if yes { "올렸어요" } else { "나중에" };
         let t = format!("{} · {done}", if q.is_empty() { "올리기" } else { &q });
-        (q, if yes { "올려 주세요".into() } else { "나중에 할게요".to_string() }, t)
+        let pick = if yes { crate::ship::please(&format!("{q} {}", a.s("what"))) } else { "나중에 할게요".into() };
+        (q, pick, t)
     } else {
         let asked = if a.s("kind") == START { before::asking(a.s("frm")).0 } else { or(&more["say"], a.s("title")) };
         let q = plain(&asked, Some(28));

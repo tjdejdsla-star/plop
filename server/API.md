@@ -775,7 +775,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
   - 카드의 문장(head·points·changes·missed·evidence)은 **수준과 상관없이 늘 쉬운 말**이다. 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름과 맡긴 말에 있던 낱말은 빼고)이나 80자 넘는 문장이 있으면 가벼운 모델이 고쳐 쓴다. 수준은 펼쳐 보는 `said`·`mine` 에 위치를 남길지와 아래 화면만 정한다.
   - 일하는 AI 의 지시문에도 같은 규칙이 들어간다(`prompts/work.md` 의 `{report_rule}`). 결과 파일은 예전처럼 자세히.
   - `GET /report/level` → `{"report_level", "report_levels": [{"id", "label", "desc"}]}`, `POST /report/level {"report_level": id}` (답은 같은 모양 + ok). `state.report_level`.
-  - 화면: easy 면 끝남 창의 위치 복사 줄·'AI가 남긴 말'·고른 AI 까닭을 숨김, mid 는 위치 줄만 보임, pro 는 모두.
+  - 화면: easy 면 끝남 창의 위치 복사 줄·'AI가 남긴 말'·고른 AI 까닭을 숨김, mid 는 위치 줄만 보임, pro 는 모두. 글(said·more) 속의 파일 자리는 easy 면 쉬운 말(표, 글), mid 면 파일 이름만, pro 면 위치 그대로다.
 
 ## 끝난 일로 대화 시작하기 (talkabout.py, 2026-11-30)
 - `GET /state`: `talk_about: true`, `talk_about_now: {job, title} | null`
