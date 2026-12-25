@@ -280,15 +280,17 @@ studioRecast=async function(job,from){
  const now=popup('engine','',engineMenu(engine),textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
  q('#layer').dataset.at='engine';q('#layer .sheet').classList.add('recast');
  now.release=()=>{free?.();if(spot!==from)spot.remove();if(lone){node.hidden=!X.on;node.className=''}};
- now.recast={engine,model:'',modelName:'',effort:'',last:read('ai',{}),job};
+ const last=read('ai',{});delete last[engine];   // 이 AI 의 모델은 작성칸이 아니라 그 일을 했던 것에서 시작한다
+ now.recast={engine,model:'',modelName:'',effort:'',last,job};
  X.focused=from;now.fit=engineSliders();
  const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
  if(list)X.models=asList(list.engines);
  if(X.popup!==now)return;
  const pick=job.model?job:made?.job?.pick||job,ran=String(pick.model||''),ladder=asList(asList(X.models).find(e=>e.name===engine)?.ladder);
  const m=ladder.find(m=>m.id===ran)||ladder.find(m=>ran.startsWith(m.id+'-'));
- if(engine)now.recast.last[engine]={model:m?.id||'',modelName:m?.name||''};
- if(!now.touched)pickAI(engine,{effort:pick.effort||cfgExtractEff(ran)});
+ const at=now.recast;   // 기다리는 동안 먼저 고른 것은 그대로 두고, 고르지 않은 것만 채운다
+ if(engine&&!last[engine]?.model)last[engine]={model:m?.id||'',modelName:m?.name||''};
+ if(at.engine===engine)pickAI(engine,{effort:now.touched&&at.effort||pick.effort||cfgExtractEff(ran)});
  now.fit(0)
 };
 async function recastGo(b){

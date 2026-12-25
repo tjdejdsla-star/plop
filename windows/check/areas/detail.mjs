@@ -65,6 +65,22 @@ async function again(t, job) {
     await t.gone(box);
     if (t.told('work').length !== runs) throw Error('닫았는데 다시 했어요');
   });
+  await t.check('AI 바꿔 다시 하기: 모델 목록이 늦게 와도 먼저 고른 모델이 그대로임', async () => {
+    let arrive;
+    const late = new Promise(done => { arrive = done; }), list = url => url.pathname.endsWith('/engines') && url.search.includes('models=1');
+    await t.page.route(list, async r => { await late; await r.continue(); });
+    await result(t);
+    await redo(t);
+    await to('모델', 'Sonnet');
+    const came = t.page.waitForResponse(r => list(new URL(r.url())));
+    arrive();
+    await came;
+    await t.page.unroute(list);
+    await to('노력 정도', '낮음');
+    await t.same(async () => (await value('모델')).startsWith('Sonnet'), true, '고른 모델이 앞의 것으로 돌아가요');
+    await t.keys('Escape');
+    await t.gone(box);
+  });
   await t.check('AI 바꿔 다시 하기: 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
     const runs = () => t.told('work').length, had = runs();
     await result(t);
