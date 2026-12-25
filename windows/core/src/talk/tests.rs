@@ -140,6 +140,14 @@ fn a_line_that_is_only_a_job_gets_one_short_reply() {
 }
 
 #[test]
+fn a_job_that_leaves_the_thread_keeps_the_picked_effort() {
+    let mut t = asked("이 화면에서 한 말이지만 명함도 만들어 줘");
+    t.here["effort"] = json!("high");
+    reply::answer(app(), &t, vec![says("one", "[일로 넘김] [따로] 명함 만들기")]);
+    assert_eq!(jobs_of(&t)[0].s("effort"), "high");
+}
+
+#[test]
 fn the_next_ai_takes_over_when_one_is_out_of_quota() {
     let t = asked("오늘 며칠이야?");
     let tired = seat(ai("tired", |_, _, _| Outcome::failed(Fail::Limit, "usage limit reached")));

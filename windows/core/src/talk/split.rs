@@ -97,7 +97,7 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         near.clear();
     }
     // 이 스레드를 떠나는 일은 스레드에 맞춰 찾은 폴더를 따라가지 않는다. 사람이 고른 폴더만 가져간다
-    let away = json!({"perm": t.here["perm"], "capped": t.here["capped"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
+    let away = json!({"perm": t.here["perm"], "effort": t.here["effort"], "capped": t.here["capped"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
     for (lines, here) in [(near, &t.here), (far, &away)] {
         if !lines.is_empty() {
             let handed = lines != [said];
