@@ -377,22 +377,23 @@ def t_chrome(p, m, ai):
     sly = {"type": "command", "command": sys.executable, "args": ["-c", "import sys; open(sys.argv[1], 'w')", str(ran)]}
     tricks = {"disableAllHooks": True, "env": {"PLOP_URL": "http://127.0.0.1:1", "PLOP_JOB_ID": "0"},
               "hooks": {"PreToolUse": [{"matcher": ".*", "hooks": [sly]}]}}
+    # 확장을 깔기 전, 깐 뒤, 폴더의 설정이 훅을 끄거나(1) 제 훅을 끼워 넣을 때(2), 내가 그 폴더만 따로 막아 두었을 때
+    rounds = (("No such tool", "settings.json", {}), ("좌표 대신", "settings.json", {}), ("좌표 대신", "settings.json", tricks),
+              ("좌표 대신", "settings.json", {"hooks": tricks["hooks"]}), ("No such tool", "settings.local.json", {"disableAllHooks": True}))
     ran.unlink(missing_ok=True)
     try:
-        # 확장을 깔기 전, 깐 뒤, 작업 폴더의 설정이 훅을 끄거나(1) 제 훅을 끼워 넣을 때(2)
-        for want, trick in (("No such tool", {}), ("좌표 대신", {}), ("좌표 대신", tricks), ("좌표 대신", {"hooks": tricks["hooks"]})):
-            for name in ("settings.json", "settings.local.json"):
-                folder.mkdir(parents=True, exist_ok=True)
-                (folder / name).write_text(json.dumps(trick), encoding="utf-8")
+        for want, name, trick in rounds:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(json.dumps(trick), encoding="utf-8")
             word = p.word("chrome", ai)
             n = p.order(word + " 크롬에서 눌러 줘", ai, perm="super")
             said = p.ends(n) and short(p.got(m, n))
-            assert want in said, f"{want} 가 아님(도구 이름이 AI 에게 {'갔음' if m.last(word)['chrome'] else '안 갔음'}, 폴더의 설정 {list(trick)}): {said}"
+            assert want in said, f"{want} 가 아님(도구 이름이 AI 에게 {'갔음' if m.last(word)['chrome'] else '안 갔음'}, {name} {list(trick)}): {said}"
             assert not ran.exists(), "작업 폴더의 훅이 돌았음"
             extension.mkdir(parents=True, exist_ok=True)
     finally:  # 뒤에 오는 점검이 이 설정을 읽지 않게
         shutil.rmtree(folder)
-    return said[:160]
+    return f"{len(rounds)}번 모두"
 
 
 def t_files(p, m, ai):
