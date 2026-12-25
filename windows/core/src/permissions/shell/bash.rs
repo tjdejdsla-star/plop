@@ -212,6 +212,19 @@ fn looks(t: &Tok) -> bool {
     matches!(t, Tok::Word(w) if matches!(base(w).as_str(), "head" | "tail" | "wc" | "sort" | "uniq" | "cut" | "cat" | "grep" | "egrep" | "rg" | "tr" | "nl" | "column"))
 }
 
+/// `<` 와 `<<<` 로 넣는 것. 셸이면 읽고, 코드를 돌리는 것이면 코드로 담고, 나머지 글은 받는 쪽에 건네게 돌려준다.
+fn into(w: &str, to: &str, text: bool, depth: u8, out: &mut Scan) -> Read<Option<String>> {
+    out.words.push(w.into());
+    if SHELLS.has(to) {
+        scan_in(Shell::Bash, w, depth + 1, out)?;
+    } else if CODERS.has(to) {
+        out.code.push(w.into());
+    } else if text {
+        return Ok(Some(w.into()));
+    }
+    Ok(None)
+}
+
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
     let chars: Vec<char> = text.chars().collect();
     let mut lex = Lex::new(&chars);
@@ -233,14 +246,7 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                 out.input = true;
                 if let Some(Tok::Word(w)) = toks.get(i + 1) {
                     let to = words.first().filter(|_| *t == "<<<").map(|w| base(w)).unwrap_or_default();
-                    if SHELLS.has(&to) {
-                        scan_in(Shell::Bash, w, depth + 1, out)?;
-                    } else if CODERS.has(&to) {
-                        out.code.push(w.clone());
-                    } else if *t == "<<<" {
-                        held.push(w.clone());
-                    }
-                    out.words.push(w.clone());
+                    held.extend(into(w, &to, *t == "<<<", depth, out)?);
                     i += 1;
                 }
                 i += 1;
