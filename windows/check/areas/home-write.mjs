@@ -278,6 +278,8 @@ async function halting(t) {
     await t.sees(does('send'));
     await t.write(ENTRY, '');
     await t.sees(does('work-on'));
+    await t.press('#messages .rc-step >> text=이어서 하기');
+    await stopped(false);
     await t.press('#rail ' + does('home'));
   });
 }

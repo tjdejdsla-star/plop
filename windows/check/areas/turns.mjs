@@ -68,6 +68,8 @@ async function finished(t) {
     await t.press(t.page.getByRole('button', { name: '작업 기록', exact: true }));
     const log = t.page.frameLocator('iframe').getByText(`요약: ${YES}`);
     await t.until(async () => await log.count() > 0, '기록이 보이지 않아요');
+    await t.press(t.page.getByRole('button', { name: '데스크톱', exact: true }));
+    await t.until(async () => await log.count() > 0, '넓게 보니 기록이 보이지 않아요');
     await t.press(t.page.getByRole('button', { name: '닫기', exact: true }));
     await t.gone('iframe');
   });

@@ -243,6 +243,9 @@ async function rewinding(t) {
     await t.sees('#wdS >> text=/메뉴판 만들기/');
     await openTalk(t, '메뉴판 만들기');
     await t.write(`${TALK} textarea`, '');
+    await t.press('.wd-th button.th-moved:has-text("되돌리기 전")');
+    await t.sees(said);
+    await openTalk(t, '메뉴판 만들기');
   });
 }
 

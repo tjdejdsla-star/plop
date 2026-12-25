@@ -61,6 +61,18 @@ async function choose(t) {
       if (!JSON.stringify(items).includes(name)) throw Error('고른 것이 대화에 남지 않았어요');
     });
   }
+  await t.check('고르는 카드 › 내일 아침에 다시 보기: 카드가 걷히고, 바꾸기 › 미루지 않기로 돌아옴', async () => {
+    const line = await t.give('표지 하나 더 만들어 줘', { want: 'me' });
+    await atHome(t);
+    await t.press(`${CARD} ${card('later')}`);
+    await t.gone(CARD + ':not(.tc-held)');
+    await t.press('#side-body button:has-text("바꾸기")');
+    await t.press(t.page.getByText('미루지 않기', { exact: true }));
+    await t.sees(CARD + ':not(.tc-held)');
+    await t.press(`${CARD} ${answer('파랑')}`);
+    await t.phase(line.id, 'new');
+    await t.gone(CARD + ':not(.tc-held)');
+  });
 }
 
 /// 이어 둔 다른 AI 처럼, 맡긴 일이 아닌 곳에서 온 확인.

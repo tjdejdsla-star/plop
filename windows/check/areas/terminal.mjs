@@ -65,10 +65,12 @@ async function first(t, line) {
     await t.press(WORK + ' button');
     await t.gone(WORK + ' pre');
   });
-  await t.check('나온 그대로: 작업이 낸 글이 그대로 보이고 끝난 일이라고 알림', async () => {
+  await t.check('나온 그대로: 작업이 낸 글이 그대로 보이고 끝난 일이라고 알림. 작업 출력으로 돌아옴', async () => {
     await t.press(RAW);
     await t.sees('.terminal pre >> text=폴더를 살펴볼게요');
     await t.same(() => t.text(STATUS), '종료됨 · 0', '끝난 일이라고 알리지 않아요');
+    await t.press(TABS + 'button >> text=작업 출력');
+    await t.sees(WORK + ' code >> text=node --version');
   });
   await t.check('새 터미널: 맡긴 폴더에서 열리고, 친 명령의 답이 나옴', async () => {
     await fresh(t);

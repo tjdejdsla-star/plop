@@ -91,7 +91,8 @@ async function room(t) {
   await t.check('보낼 곳 › 자동: 골라 둔 프로젝트를 되돌림', async () => {
     await pick('여행');
     await t.same(label, '여행', '단추가 바뀌지 않아요');
-    await pick('');
+    await t.press(does('scope'));   // 고른 뒤에는 칸에 붙은 이름을 눌러도 같은 창이 나온다
+    await t.press(`${LAYER} ${does('set-room', { p: '' })}`);
     await t.same(label, '자동', '자동으로 돌아오지 않아요');
   });
 }
