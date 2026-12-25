@@ -1,6 +1,7 @@
 # 한 줄 창: 어디서든 Ctrl+Shift+Space 로 떠서 한 줄을 보내는 작은 창
 Area 'line' '한 줄 창'
 Start-Resting
+if (Hidden-Open) { Click-Desktop }   # 앞의 점검이 펼친 숨은 그림들의 창이 남아 있으면 앞자리를 도로 가져가, 한 줄 창이 숨는다
 Acts @{ when = '우유'; plan = @{ title = '우유 사기' }; do = @(@{ end = "다 했어요.`n`n요약: 적어 두었어요.`n파일: 없음" }) }
 
 Check 'Ctrl+Shift+Space: 뜨자마자 바로 쓸 수 있고(한글도), 다시 누르면 숨음' {
