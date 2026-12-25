@@ -29,7 +29,8 @@ jobs:
       - name: Find the checked installer
         run: |
           built=$(git log -1 --format=%H -- .github/workflows/windows.yml windows server/web server/prompts server/locales server/cards.json ':(exclude,glob)windows/*.md')
-          run=$(gh api "repos/$GH_REPO/actions/workflows/windows.yml/runs?head_sha=$built&status=success" --jq '.workflow_runs[0].id // empty')
+          # 상태로 거른 목록(status=success)은 끝난 뒤에도 몇 분 비어 있을 때가 있어 받아서 고른다
+          run=$(gh api "repos/$GH_REPO/actions/workflows/windows.yml/runs?head_sha=$built" --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty')
           [ -n "$run" ] || { echo "::error::No green Windows run for $built"; exit 1; }
           echo "Built and checked in $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run ($built)"
           gh run download "$run" --name plop-windows --dir "$RUNNER_TEMP/out"
