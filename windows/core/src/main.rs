@@ -61,4 +61,6 @@ fn main() {
         eprintln!("다시 켜지 못했어요: {}", proc::start_over(&me));
         std::process::exit(1);
     }
+    #[cfg(not(unix))]
+    let _ = (over, me);
 }
