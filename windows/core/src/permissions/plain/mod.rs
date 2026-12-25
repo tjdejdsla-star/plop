@@ -13,6 +13,7 @@ use super::services::{self, Level};
 use crate::app::A;
 use crate::store::Row;
 use crate::util::*;
+pub use git::slug;
 use serde_json::{json, Value};
 pub use verb::{noun, shall, stem, will};
 

@@ -1,6 +1,7 @@
 //! 시작해도 되는지 묻는 카드(시작 전, server/brief.py). 새로 만드는 일 가운데 물을 만한 것만 시작하기 전에 무엇이 생기는지 보이고 한 번 묻는다.
 //! 답할 때까지 그 일을 세워 두고, 나중에 하기로 하면 그만두고 맡긴 말을 메모에 담는다. 답 없이 기한이 지나면 맡긴 말대로 시작한다.
 use super::missions::Mission;
+use crate::lastask;
 use crate::permissions::{plain, wait_min, START};
 use crate::prelude::*;
 use crate::store::NewAsk;
@@ -51,7 +52,7 @@ pub fn ask(app: &A, job: i64, it: &Value, missions: &[Mission], review: bool) {
     let Some(j) = s.job(job) else { return };
     let entry = j.oi("entry_id").and_then(|e| s.entry(e)).unwrap_or_default();
     let faced = FACED.contains(&entry.s("src")) && !truthy(&s.get(&format!("reqcap:entry:{}", entry.i("id"))));
-    if cfg["brief"]["on"] == false || it["make"] != true || !faced || !s.get(&key(job)).is_null() || NOW.is_match(j.s("raw")) {
+    if cfg["brief"]["on"] == false || it["make"] != true || !faced || lastask::on(s, &j) || !s.get(&key(job)).is_null() || NOW.is_match(j.s("raw")) {
         return;
     }
     let time = estimate::of(s, &parts(&j, missions, review));

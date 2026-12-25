@@ -1,6 +1,6 @@
 //! 빌려주는 문: /keybox/use/<키>/<경로> 로 온 요청에 진짜 키를 끼워 그 곳으로 보내고, 답을 오는 대로 흘려 준다.
 //! 일 AI 는 진짜 키 대신 제 표만 안다. 답에 진짜 키가 섞여 오면 가린다.
-use super::lend::{self, Use};
+use super::lend::{self, Use, Want};
 use super::shelf::{self, Key};
 use crate::http::{Flow, Peer};
 use crate::os::Holder;
@@ -93,12 +93,33 @@ fn check(app: &A, rq: &Rq) -> Result<Pass, Bad> {
     if rq.raw.len() > MOST_BODY {
         return bad(413, "보내는 글이 너무 커요.");
     }
-    let what = format!("{} {}{}", rq.method, used.host, head(&used.path, 120));
-    if let Err(b) = lend::allow(app, job, name, &key, &used.host, &what) {
+    let query: Vec<String> = query.into_iter().filter(|p| !p.strip_prefix("key=").is_some_and(lend::looks_like_ticket)).collect();
+    if let Err(b) = lend::allow(app, job, name, &key, &want(rq, &used, &query)) {
         return if b.code == 403 { refuse(403, &b.msg, b.msg.clone()) } else { Err(b) };
     }
-    let query = query.into_iter().filter(|p| !p.strip_prefix("key=").is_some_and(lend::looks_like_ticket)).collect();
     Ok(Pass { used, key, query })
+}
+
+/// 바깥으로 그대로 넘기는 머리말인가.
+fn passes(name: &str) -> bool {
+    !(HOP.contains(&name) || KEYS.contains(&name) || name.starts_with("x-plop-"))
+}
+
+/// 허락을 물을 요청. 늘 붙는 것을 뺀 머리말까지 같아야 같은 요청이다.
+fn want(rq: &Rq, used: &Use, query: &[String]) -> Want {
+    const ALWAYS: [&str; 5] = ["user-agent", "accept", "accept-encoding", "content-length", "host"];
+    let heads = rq.headers.iter().filter(|(k, _)| passes(k.as_str()) && !ALWAYS.contains(&k.as_str()));
+    let mut heads: Vec<String> = heads.map(|(k, v)| format!("{k}: {}", String::from_utf8_lossy(v.as_bytes()))).collect();
+    heads.sort();
+    let sum = sha256_hex(&rq.raw);
+    let body = match std::str::from_utf8(&rq.raw) {
+        Ok("") => None,
+        Ok(t) => Some(t.to_string()),
+        Err(_) => Some(format!("글이 아닌 자료 {}바이트 (지문 {})", rq.raw.len(), &sum[..16])),
+    };
+    let print = sha256_hex(json!([heads, query, sum]).to_string().as_bytes());
+    let text = heads.into_iter().chain(query.iter().cloned()).chain(body).collect::<Vec<_>>().join("\n");
+    Want { method: used.method.clone(), host: used.host.clone(), path: used.path.clone(), text, print }
 }
 
 /// 키를 넣는 자리 어디에든 있는 표.
@@ -133,7 +154,7 @@ fn send(app: &A, rq: &Rq, mut p: Pass) -> Res {
     let query = if p.query.is_empty() { String::new() } else { format!("?{}", p.query.join("&")) };
     let mut out = ureq::http::Request::builder().method(rq.method.as_str()).uri(format!("{}{}{query}", base(&p.used.host), p.used.path));
     for (k, v) in &rq.headers {
-        if !(HOP.contains(&k.as_str()) || KEYS.contains(&k.as_str()) || k.as_str().starts_with("x-plop-")) {
+        if passes(k.as_str()) {
             out = out.header(k.as_str(), v.as_bytes());
         }
     }

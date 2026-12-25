@@ -93,7 +93,7 @@ pub fn overview(c: &Value) -> Value {
         "level_entries": scope("perm_entries"),
         "supermode": {"on": level == Level::Super, "threads": supers("perm_threads"), "jobs": supers("perm_jobs"), "keeps": SUPER_KEEPS},
         "custom": !same(if wide { "none" } else { "normal" }),
-        "super": {"on": level == Level::Super, "label": "Super", "desc": "파일 편집, 화면 확인, 빌드와 테스트는 바로 진행해요. 원본 삭제나 외부 전송은 확인해요.",
+        "super": {"on": level == Level::Super, "label": "Super", "desc": "하는 동안 묻지 않고 끝까지 해요. 원본에 넣기, 원본 삭제, 외부 전송은 다 한 뒤 한 번에 여쭤봐요.",
             "warn": "다른 폴더의 파일도 수정하고 프로그램을 실행할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요.",
             "keeps": SUPER_KEEPS},
         "modes": [{"id": "allow", "label": "항상 허용"}, {"id": "remember", "label": "처음 한 번만 묻기"}, {"id": "ask", "label": "매번 묻기"}, {"id": "block", "label": "금지"}],

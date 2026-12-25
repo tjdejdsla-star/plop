@@ -4,10 +4,11 @@ use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
 use super::{before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
+use crate::site::rec::owner;
 use crate::store::Row;
 use crate::talk::{council, race};
 use crate::util::*;
-use crate::{conf, engines, os, pieces, route, site, threads, usage};
+use crate::{conf, engines, lastask, os, pieces, route, site, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -104,6 +105,7 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
             Ok(Go::Project) => {
                 app.store.update_job_quiet(jid, json!({"status": "running", "step": 2}));
                 missions::step(app, jid);
+                lastask::settle(app, jid);
             }
             Ok(Go::Settled) => {}
             Err(why) => {
@@ -361,6 +363,7 @@ fn after(app: &A, jid: i64, halt: Option<Halt>) {
     if let Some(pid) = j.oi("parent").filter(|p| *p > 0) {
         missions::step(app, pid);
     }
+    lastask::settle(app, owner(&j)); // 다 끝났으면 여쭐 것을 카드 한 장으로
 }
 
 /// 화면에 보낼 상태에 얹는 것: 돌리는 중인지, 램, 기다리는 까닭, 멈춰 둔 일.

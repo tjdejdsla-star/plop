@@ -41,6 +41,7 @@ mod took;
 pub mod tree;
 mod undo;
 
+pub use both::put;
 pub use card::KIND as ASK;
 #[cfg(test)]
 pub use clash::buttons as clash_buttons;
@@ -48,9 +49,10 @@ pub use diff::{views, View};
 pub use file::taken;
 pub use guide::{guide, review_note};
 pub use later::tick as settle_held;
+pub use merge::commit;
 pub use open::enter;
 pub use routes::take_back;
-pub use settle::{settle, Done, End};
+pub use settle::{settle, Done, End, LAST, LEFT_OUT};
 
 use crate::app::A;
 use crate::http::Bad;
@@ -185,6 +187,27 @@ pub fn amend(app: &A, job: i64, origin: &Path, f: impl FnOnce(&mut rec::Site)) {
         if let Some(s) = rec.sites.iter_mut().find(|s| git::same(&s.origin, origin)) {
             f(s);
             rec::save(app, &rec);
+        }
+    });
+}
+
+/// 일의 자리를 모두 고친다.
+pub fn each(app: &A, job: i64, f: impl FnMut(&mut rec::Site)) {
+    app.of::<Sites>().on_job(job, || {
+        let mut rec = rec::load(job);
+        let before = json!(rec);
+        rec.sites.iter_mut().for_each(f);
+        if json!(rec) != before {
+            rec::save(app, &rec);
+        }
+    });
+}
+
+/// 마지막 확인을 기다리던 자리 가운데 which 인 것의 까닭을 바꾼다.
+pub fn recode(app: &A, job: i64, code: &str, which: impl Fn(&rec::Site) -> bool) {
+    each(app, job, |s| {
+        if s.code.as_deref() == Some(LAST.0) && which(s) {
+            s.code = Some(code.into());
         }
     });
 }

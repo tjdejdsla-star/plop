@@ -5,16 +5,18 @@ use super::command::Desk;
 use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
+use super::outbox::Seen;
 use super::place::{Ground, Spot, Style};
 use super::{again, caged, chrome, kept, look, memory, outbox, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
-use crate::conf;
 use crate::store::{NewAsk, Row};
-use crate::util::{cut, now};
-use serde_json::{json, Value};
+use crate::util::{cut, now, st, truthy};
+use crate::{conf, lastask};
+use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 pub const BLOCKED: &str = "설정에서 금지";
+const DIM: &str = "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요.";
 const STOPPED: &str = "모두 맡기기: 안전선";
 const RULED: &str = "내 기능의 규칙";
 const TRYING: &str = "검토 중에는 하지 않음";
@@ -109,6 +111,8 @@ struct Case<'a> {
     cwd: String,
     /// 중요한 작업이라 Super 에서도 직접 확인하는 까닭
     grave: Option<String>,
+    /// 위험한 것이 보인 것은 아니고 속을 다 읽지 못했나
+    dim: bool,
 }
 
 pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
@@ -186,15 +190,19 @@ fn look_into<'a>(
     let mode = |k: Kind| policy.mode(k);
     let close = (level == Level::Super).then_some(Close { store: &app.store, job: call.job, deep: 0, args: &[] });
     let Found { mut kind, mut sigs } = classify(&Desk { g: &g, cwd: &cwd, mode: &mode, close }, call.tool, call.input);
-    let told = !matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret) && tells(app, call, &g, &cwd);
-    if told {
+    let told = if matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret) { Seen::Nothing } else { tells(app, call, &g, &cwd) };
+    if told == Seen::Sends {
         (kind, sigs) = (Kind::Outbox, vec![]);
     }
     let mut how = policy.mode(kind);
     if all_asked() && matches!(how, Mode::Allow | Mode::Remember) {
         (how, sigs) = (Mode::Ask, vec![]);
     }
-    let mut grave = ((level == Level::Super || told) && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    let mut grave = ((level == Level::Super || told == Seen::Sends) && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    let dim = told == Seen::Dark && how != Mode::Block && grave.is_none();
+    if dim {
+        grave = Some(DIM.into());
+    }
     let ruled = crate::addons::rule(&app.store, call.tool, call.input);
     if let Some(r) = ruled.as_ref().filter(|r| !r.deny && how != Mode::Block) {
         grave = Some(r.why.clone());
@@ -205,14 +213,14 @@ fn look_into<'a>(
     let face = card::face(&g, kind, call.tool, call.input);
     let raw = call.input.to_string();
     let from = job.as_ref().map_or("plop", |j| j.s("title")).to_string();
-    let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, from, cwd: cwd.show, grave };
+    let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, from, cwd: cwd.show, grave, dim };
     (case, ruled.filter(|r| r.deny).map(|r| r.why))
 }
 
 /// 메일이나 메신저 앱을 시켜 남에게 보내는 명령인가.
-fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> bool {
-    let (Some(sh), Some(cmd)) = (shell_of(call.tool, call.input), call.input["command"].as_str()) else { return false };
-    outbox::Look { g, cwd, job: call.job, touched: &app.of::<outbox::Touched>(), front: &super::mac::front }.sends(sh, cmd)
+fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> Seen {
+    let (Some(sh), Some(cmd)) = (shell_of(call.tool, call.input), call.input["command"].as_str()) else { return Seen::Nothing };
+    outbox::Look { g, cwd, job: call.job, touched: &app.of::<outbox::Touched>(), front: &super::mac::front }.read(sh, cmd)
 }
 
 impl Case<'_> {
@@ -231,6 +239,9 @@ impl Case<'_> {
     fn settle(mut self) -> Decision {
         let level = self.policy.level;
         if let Some(no) = self.at_the_door() {
+            if let Some(j) = self.once_at_the_end().filter(|_| !no.by_hand.is_empty()) {
+                lastask::by_hand(&self.app.store, j, &no.by_hand);
+            }
             return self.record("denied", no.note, Some(no.say));
         }
         if self.how == Mode::Allow {
@@ -257,6 +268,9 @@ impl Case<'_> {
             }
             self.how = Mode::Ask; // 검토 AI 의 판단이 안 서면 사람에게
         }
+        if self.once_at_the_end().is_some_and(|j| lastask::take(&self.app.store, j, self.call.tool, self.call.input, &self.cwd)) {
+            return self.record("allowed", "마지막 확인에서 이번만 허락", None);
+        }
         if let Some(d) = self.remembered() {
             return d;
         }
@@ -264,7 +278,34 @@ impl Case<'_> {
         if self.call.job.is_some_and(|j| again::take(&self.app.store, j, self.call.tool, self.call.input)) {
             return self.record("allowed", "사람이 '다시 하기'로 이번만 허용", None);
         }
-        self.put_card()
+        match self.once_at_the_end() {
+            Some(j) => self.for_the_end(j),
+            None => self.put_card(),
+        }
+    }
+
+    /// 하는 동안 묻지 않고 마지막 카드 한 장으로 여쭙는 일인가.
+    fn once_at_the_end(&self) -> Option<&Row> {
+        self.job.as_ref().filter(|j| lastask::fits(self.policy.level, j))
+    }
+
+    /// 묻는 대신 하지 않고 적어 둔다.
+    fn for_the_end(&self, j: &Row) -> Decision {
+        let (title, more) = self.words();
+        let more = Value::Object(more);
+        let text = |v: &Value, or: &str| if truthy(v) { st(v).to_string() } else { or.to_string() };
+        let d = lastask::Deed {
+            title: &title,
+            line: st(&more["plain"]["line"]),
+            detail: &text(&more["detail"], &self.face.what),
+            out: self.kind == Kind::Outbox || more["plain"]["out"] == true,
+            grave: self.kind == Kind::Delete,
+            dim: self.dim,
+            blind: lastask::blind(j),
+            ..lastask::Deed::new(self.call.tool, self.call.input, &self.cwd)
+        };
+        let (say, kept) = lastask::defer(self.app, j, &d);
+        self.record("denied", if kept { lastask::NOTE } else { "지금은 하지 않음" }, Some(say))
     }
 
     /// 가둔 채 돌려 보는 검토(caged)의 동작.
@@ -331,16 +372,19 @@ impl Case<'_> {
         (free && self.call.job.is_some_and(|j| memory::granted(store, j, &whole))).then(|| self.record("allowed", "이 일 동안 허용", None))
     }
 
-    fn put_card(self) -> Decision {
+    /// 이 동작을 풀어 쓴 (물음 한 문장, 카드에 실을 것).
+    fn words(&self) -> (String, Map<String, Value>) {
         let mut more = card::explain(&self.g, self.kind, self.call.tool, self.call.input);
-        let mut kind = self.face.kind.clone();
-        let mut title = self.face.title.clone();
         let say = more.get("say").and_then(Value::as_str).unwrap_or("").to_string();
         let at = plain::Scene { app: Some(self.app), g: &self.g, kind: self.kind, cwd: &self.cwd, say: &say };
-        if let Some(p) = plain::make(&at, self.call.tool, self.call.input) {
-            title = p.text.clone();
-            more.insert("plain".into(), p.json());
-        }
+        let Some(p) = plain::make(&at, self.call.tool, self.call.input) else { return (self.face.title.clone(), more) };
+        more.insert("plain".into(), p.json());
+        (p.text, more)
+    }
+
+    fn put_card(self) -> Decision {
+        let (title, mut more) = self.words();
+        let mut kind = self.face.kind.clone();
         if self.grave.is_some() {
             kind = strong::IMPORTANT.into();
             more.insert("yes_label".into(), json!("이번만 허용"));
@@ -381,7 +425,8 @@ impl Case<'_> {
             "INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
             rusqlite::params![self.call.job, self.face.kind, self.face.title, self.face.what, self.from, status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
         );
-        if let Some(j) = self.call.job {
+        // 마지막 카드에 적어 둔 것은 거기서 쉬운 말로 남겼다
+        if let Some(j) = self.call.job.filter(|_| note != lastask::NOTE) {
             self.app.store.note_quiet(j, &format!("{note}: {}", cut(&self.face.what, 120)));
         }
         let strong = self.policy.level == Level::Super && status == "allowed";

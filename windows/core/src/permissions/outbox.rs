@@ -29,8 +29,19 @@ struct Told {
     text: String,
     /// 다른 앱을 부리는가
     drives: bool,
-    /// 더 볼 것 없이 보내는 것이거나, 무엇을 시키는지 속을 볼 수 없다
+    /// 더 볼 것 없이 보내는 것이다
     sends: bool,
+    /// 무엇을 시키는지 속을 볼 수 없다
+    dark: bool,
+}
+
+/// 명령을 다 읽고 난 답.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seen {
+    Nothing,
+    /// 보내는 것은 안 보이지만 속을 다 못 봤다
+    Dark,
+    Sends,
 }
 
 const WHO: &str = "(?:Mail|Messages|Microsoft Outlook|Outlook|Spark|KakaoTalk|Telegram|Slack|Discord|WhatsApp|LINE|Signal|메일|메시지|카카오톡|텔레그램)";
@@ -92,13 +103,19 @@ fn loose(text: &str) -> bool {
 }
 
 impl Look<'_> {
-    pub fn sends(&self, sh: Shell, cmd: &str) -> bool {
+    pub fn read(&self, sh: Shell, cmd: &str) -> Seen {
         let mut told = Told::default();
         self.gather(sh, cmd, self.cwd, &[], 0, &mut told);
-        if told.sends || !told.drives {
-            return told.sends;
+        match told {
+            // 못 읽은 것이 메일이나 메신저 앞에 있으면 보내는 것으로 본다
+            _ if told.sends || told.drives && self.drives(&told.text, cmd) || told.dark && APP.is_match(cmd) => Seen::Sends,
+            _ if told.dark => Seen::Dark,
+            _ => Seen::Nothing,
         }
-        let t = &told.text;
+    }
+
+    /// 메일이나 메신저 앱을 부려 보내는가.
+    fn drives(&self, t: &str, cmd: &str) -> bool {
         let named = APP.is_match(t) || SOME_APP.is_match(t) && (QUOTED.is_match(t) || t.contains("argv") && BARE.is_match(cmd));
         let mut touched = self.touched.0.lock();
         if named {
@@ -129,7 +146,7 @@ impl Look<'_> {
         let said = |p: &Prog| !progs::reads(p) && p.name != "git" && p.args.iter().any(|a| MAIL_CODE.is_match(a));
         out.sends |= res.progs.iter().any(|p| posts(p) || said(p)) || (coded || !matches!(sh, Shell::Bash)) && MAIL_CODE.is_match(text);
         out.add(text, res.progs.iter().any(drives) || coded && DRIVE.is_match(text));
-        out.sends |= runs::hidden(self.g, &res, cwd);
+        out.dark |= runs::hidden(self.g, &res, cwd);
         for s in runs::opened(self.g, &res, cwd, text) {
             match runs::shell_of(&s.path, &s.body).filter(|_| deep < 2) {
                 Some(sh) => self.gather(sh, &s.body, s.here.as_ref().unwrap_or(cwd), &s.args, deep + 1, out),

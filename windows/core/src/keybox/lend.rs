@@ -2,6 +2,7 @@
 //!
 //! 표는 켜져 있는 동안 기억에만 둔다. plop 이 꺼지면 일도 함께 꺼지므로 다시 켰을 때 살아 있을 표가 없다.
 use super::shelf::{self, Key};
+use crate::lastask;
 use crate::prelude::*;
 use crate::store::NewAsk;
 use parking_lot::Mutex;
@@ -80,8 +81,42 @@ pub fn job_of(app: &A, ticket: &str) -> Option<i64> {
     app.store.job(jid).filter(|j| j.s("status") == "running").map(|_| jid)
 }
 
+/// 빌린 키로 보내려는 요청 하나.
+pub struct Want {
+    pub method: String,
+    pub host: String,
+    pub path: String,
+    /// 머리말과 주소 뒤 물음과 보내는 글을 사람이 읽을 글로
+    pub text: String,
+    /// 그것들의 지문
+    pub print: String,
+}
+
+impl Want {
+    fn line(&self) -> String {
+        format!("{} {}{}", self.method, self.host, head(&self.path, 120))
+    }
+
+    fn url(&self) -> String {
+        format!("{} https://{}{}", self.method, self.host, self.path)
+    }
+}
+
+/// 하는 동안 묻지 않는 일이면 이 요청 하나를 마지막 카드에 적어 둔다.
+fn later(app: &A, j: &Row, name: &str, w: &Want) -> Result<String, Bad> {
+    const KIND: &str = "키";
+    let input = json!({"key": name, "host": w.host, "method": w.method, "path": w.path, "sent": w.print});
+    if lastask::take(&app.store, j, KIND, &input, "/") {
+        return Ok("once".into());
+    }
+    let (title, line, detail) = (format!("{name} 키를 빌려줄까요?"), w.line(), format!("{}\n{}", w.url(), w.text));
+    let redo = format!("앞서 막힌 바로 그 요청({}, 보내는 글까지 같게)", w.url());
+    let deed = lastask::Deed { title: &title, line: &line, detail: &detail, out: true, redo: &redo, ..lastask::Deed::new(KIND, &input, "/") };
+    bad(403, lastask::defer(app, j, &deed).0)
+}
+
 /// 이번 요청에 빌려줘도 되는가. 처음이면 허락 카드를 띄우고 답을 기다린다.
-pub fn allow(app: &A, jid: i64, name: &str, k: &Key, host: &str, what: &str) -> Result<(), Bad> {
+pub fn allow(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<(), Bad> {
     if k.empty_at.is_some_and(|t| now() - t < REST) {
         return bad(402, format!("'{name}' 키는 잔액이 없다는 답을 받아 잠시 쉬고 있어요."));
     }
@@ -94,10 +129,10 @@ pub fn allow(app: &A, jid: i64, name: &str, k: &Key, host: &str, what: &str) -> 
     let had = lent.tickets.lock().get(&jid).is_some_and(|t| t.allowed.contains(name));
     match k.ask.as_str() {
         "always" => Ok(()),
-        "once" => ask(app, jid, name, k, host, what).map(|_| ()),
+        "once" => ask(app, jid, name, k, want).map(|_| ()),
         _ if had => Ok(()),
         _ => {
-            if ask(app, jid, name, k, host, what)? != "once" {
+            if ask(app, jid, name, k, want)? != "once" {
                 if let Some(t) = lent.tickets.lock().get_mut(&jid) {
                     t.allowed.insert(name.into());
                 }
@@ -108,8 +143,12 @@ pub fn allow(app: &A, jid: i64, name: &str, k: &Key, host: &str, what: &str) -> 
 }
 
 /// 허락 카드. 허락했으면 덧붙인 말(once, always)을 준다.
-fn ask(app: &A, jid: i64, name: &str, k: &Key, host: &str, what: &str) -> Result<String, Bad> {
+fn ask(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<String, Bad> {
     let (s, from, once) = (&app.store, label(&app.store, jid), k.ask == "once");
+    if let Some(j) = s.job(jid).filter(|j| lastask::on(s, j)) {
+        return later(app, &j, name, want);
+    }
+    let (host, what) = (&want.host, want.line());
     let more = json!({
         "say": format!("'{from}'{} {name} 키로 {host} 에 요청을 보내려 해요.", if jong(&from) { "이" } else { "가" }),
         "does": ["키 값은 AI 에게 보이지 않고 plop 이 대신 붙여 보내요.", format!("보내는 곳: {host}")],
@@ -120,7 +159,7 @@ fn ask(app: &A, jid: i64, name: &str, k: &Key, host: &str, what: &str) -> Result
     let id = s.add_ask(NewAsk {
         kind: "키".into(),
         title: format!("{name} 키를 빌려줄까요"),
-        what: what.into(),
+        what: what.clone(),
         from,
         job: Some(jid),
         timeout: Some(ASK_WAIT),

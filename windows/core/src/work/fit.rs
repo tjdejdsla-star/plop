@@ -6,7 +6,7 @@ use crate::{conf, listen, toolkit};
 #[cfg(target_os = "macos")]
 const SWAPS: [(&str, &str); 0] = [];
 #[cfg(not(target_os = "macos"))]
-const SWAPS: [(&str, &str); 3] = [
+const SWAPS: [(&str, &str); 4] = [
     (
         "다른 프로그램은 ps 로 확인한 뒤 `kill 12345` 처럼 번호를 하나씩 적어 끈다. pkill, killall, 끄는 스크립트는 쓰지 않는다.",
         "다른 프로그램은 `tasklist` 로 확인한 뒤 `Stop-Process -Id 12345` 처럼 번호를 하나씩 적어 끈다. 이름으로 한꺼번에 끄는 명령(`taskkill /IM`, `Stop-Process -Name`, pkill)과 끄는 스크립트는 쓰지 않는다.",
@@ -16,6 +16,7 @@ const SWAPS: [(&str, &str); 3] = [
         "먼저 `tasklist` 로 무엇인지 확인하고 `Stop-Process -Id 12345` 처럼 번호를 하나씩 적는다. 이름으로 한꺼번에 끄는 명령(`taskkill /IM`, `Stop-Process -Name`, pkill)과",
     ),
     ("rm 은 쓰지 않는다.", "rm, del, Remove-Item 은 쓰지 않는다."),
+    ("[Mac 직접 다루기]에 로그인하는 길이 있으면 먼저 써 보고, 안 되면 결과 끝에", "결과 끝에"),
 ];
 /// 없는 도구를 부르는 줄은 통째로 뺀다
 #[cfg(target_os = "macos")]

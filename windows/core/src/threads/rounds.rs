@@ -13,6 +13,8 @@ use std::collections::HashMap;
 
 const ROUND_NOTE: &str = "결과를 놓고 한 대화에서 이어서 시켰어요";
 const KEEP_JOBS: usize = 300;
+/// 차례의 말에서 남기는 글자 수
+const KEPT: usize = 600;
 const KEEP_ROUNDS: usize = 20;
 
 rx!(PLACE_TAG, r"\s*\(프로젝트:\s*[^)\n]{1,40}\)\s*$");
@@ -109,6 +111,17 @@ impl History {
 }
 
 /// 끝난 일에 이어 시킨 차례를 {일: [{at, text, title}]} 로 적는다. 이름은 그 말의 앞부분.
+/// 이번 차례에 사람이 화면에서 적어 보낸 말. plop 이 지은 지시문이면 빈 글. 기록은 잘려 있어 잘렸을 수 있는 마지막 낱말은 뺀다.
+pub fn typed(s: &Store, j: &Row) -> String {
+    let all = s.get(ROUNDS);
+    let Some(r) = all[j.i("id").to_string()].as_array().and_then(|l| l.last()).filter(|r| r["mine"] == true) else { return String::new() };
+    let text = st(&r["text"]);
+    if !j.s("followup").contains(text.trim()) {
+        return String::new();
+    }
+    if text.chars().count() < KEPT { text } else { text.rsplit_once(char::is_whitespace).map_or("", |x| x.0) }.into()
+}
+
 pub fn add_round(s: &Store, job: i64, text: &str, mine: bool) {
     let _g = s.lock();
     let mut all = match s.get(ROUNDS) {
@@ -117,7 +130,7 @@ pub fn add_round(s: &Store, job: i64, text: &str, mine: bool) {
     };
     let list = all.entry(job.to_string()).or_insert(json!([]));
     if let Some(list) = list.as_array_mut() {
-        list.push(json!({"at": now(), "text": head(text, 600), "title": short_title(text), "mine": mine}));
+        list.push(json!({"at": now(), "text": head(text, KEPT), "title": short_title(text), "mine": mine}));
         let from = list.len().saturating_sub(KEEP_ROUNDS);
         list.drain(..from);
     }

@@ -156,6 +156,7 @@ fn halted(app: &A, j: &Row, halt: Halt) {
         return;
     }
     app.store.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null, "hold": null}));
+    crate::lastask::forget(app, j, super::GAVE_UP);
     quick::say(app, j, "그만뒀어요.", quick::End::Canceled);
 }
 

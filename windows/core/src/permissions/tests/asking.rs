@@ -137,6 +137,10 @@ fn super_asks_only_what_matters_and_only_once_each() {
     let b = bench(json!({"perm_level": "super"}));
     assert_eq!(b.run("npm run build"), Verdict::Allow);
     assert_eq!(b.run("'x' > $HOME\\a.txt"), Verdict::Allow);
+    // 맡긴 일은 하지 않고 적어 두었다가 끝에 여쭌다. 바로 답하는 일은 사람이 앞에 있어 그때 묻는다
+    assert!(denied(&b.run("cd C:\\shop && git push origin main")).contains("적어 두었고"));
+    assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
+    b.app.store.update_job_quiet(b.job, json!({"kind": "quick"}));
     for cmd in ["git push origin main", "Remove-Item build", "Get-Content .env", "npm run deploy", "Set-ExecutionPolicy Bypass"] {
         let id = b.card(cmd);
         let a = b.app.store.ask(id).unwrap();

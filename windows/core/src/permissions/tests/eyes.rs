@@ -314,6 +314,7 @@ fn what_a_file_a_variable_or_a_number_leads_to_is_seen() {
 /// 작업 자리를 새로 뜨면 파일의 고친 때가 모두 방금이다. 전부터 저장소에 있던 지우기는 이 일이 쓴 것이 아니다.
 #[test]
 fn a_delete_that_was_already_in_the_repository_is_not_the_jobs() {
+    let _data = crate::temp::data("eyes");
     let t = bench();
     t.home.store.x("UPDATE jobs SET started=? WHERE id=?", [crate::util::now() - 5.0, t.home.job as f64]);
     let dir = std::path::Path::new(&t.here.show).join("repo");
@@ -327,6 +328,12 @@ fn a_delete_that_was_already_in_the_repository_is_not_the_jobs() {
         assert!(ok.unwrap().success());
     }
     let run = "cd repo && python3 clean.py /tmp/zz-1";
+    t.check(Level::Super, true, &[run]); // 커밋 날짜는 지어낼 수 있다: plop 이 뜬 자리가 아니면 믿지 않는다
+    let head = crate::site::git::git(&dir).word(&["rev-parse", "HEAD"]).unwrap();
+    let rec = json!({"job": t.home.job, "sites": [{"name": "repo", "origin": dir, "dir": dir, "base": head}]});
+    let at = crate::conf::data().join("site");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join(format!("{}.json", t.home.job)), rec.to_string()).unwrap();
     t.check(Level::Super, false, &[run]);
     put("print('끝')\n");
     t.check(Level::Super, false, &[run]);

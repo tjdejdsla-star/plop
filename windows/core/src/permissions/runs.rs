@@ -1,4 +1,5 @@
 //! 명령이 돌리는 스크립트 파일을 찾아 그 글을 꺼낸다.
+use super::glob;
 use super::place::{Ground, Spot};
 use super::shell::{progs, Prog, Scan, Shell};
 use super::touch::Walk;
@@ -92,8 +93,8 @@ pub fn opened(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Vec<Script> {
     }
     let mut out: Vec<Script> = vec![];
     while let Some(run) = todo.pop_front().filter(|_| out.len() < MANY) {
-        if run.path.to_string_lossy().contains(['*', '?']) {
-            let all = globbed(&run.path).into_iter().map(|path| Run { path, args: run.args.clone(), here: run.here.clone() });
+        if glob::wild(&run.path.to_string_lossy()) {
+            let all = glob::glob(&run.path, MANY).into_iter().map(|path| Run { path, args: run.args.clone(), here: run.here.clone() });
             all.rev().for_each(|r| todo.push_front(r));
             continue;
         }
@@ -121,39 +122,6 @@ pub fn unread(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> bool {
     let same = |a: &Path, b: &Path| a.file_name() == b.file_name();
     !res.writes.is_empty()
         && runs(g, res, cwd).iter().any(|r| res.writes.iter().any(|w| same(Path::new(&w.path), &r.path)) && !laid.iter().any(|(p, _)| same(p, &r.path)))
-}
-
-/// 별표로 적은 이름에 맞는 파일들. 별표는 마지막 두 자리까지만 푼다.
-fn globbed(path: &Path) -> Vec<PathBuf> {
-    let wild = |s: &str| s.contains(['*', '?']);
-    let fits = |pattern: &str, name: &str| {
-        let body: String = pattern
-            .chars()
-            .map(|c| match c {
-                '*' => ".*".into(),
-                '?' => ".".into(),
-                c => regex::escape(&c.to_string()),
-            })
-            .collect();
-        !name.starts_with('.') && Regex::new(&format!("^{body}$")).is_ok_and(|r| r.is_match(name))
-    };
-    let mut at = vec![PathBuf::new()];
-    for part in path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()) {
-        at = at
-            .into_iter()
-            .flat_map(|dir| {
-                if !wild(&part) {
-                    return vec![dir.join(&part)];
-                }
-                let names = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
-                let mut got: Vec<String> = names.filter(|n| fits(&part, n)).collect();
-                got.sort();
-                got.into_iter().map(|n| dir.join(n)).collect()
-            })
-            .take(MANY)
-            .collect();
-    }
-    at
 }
 
 /// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh")

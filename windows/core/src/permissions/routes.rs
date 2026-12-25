@@ -2,10 +2,10 @@
 use super::kinds::Kind;
 use super::strong::IMPORTANT;
 use super::{judge, levels, memory, overview, plain, round, Call, Verdict};
-use crate::choice;
 use crate::prelude::*;
 use crate::turn::{self, hold};
 use crate::work::before;
+use crate::{choice, lastask};
 
 pub fn add(r: &mut Router) {
     r.post("/ask/{n}", answer);
@@ -25,7 +25,7 @@ pub fn add(r: &mut Router) {
 }
 
 /// 한꺼번에 답하지 않고 하나씩 보고 정해야 하는 카드.
-const ONE_BY_ONE: &[&str] = &[IMPORTANT, "키", "올리기", choice::KIND, "플롭 직접 전송", "플롭 본문 변경"];
+const ONE_BY_ONE: &[&str] = &[IMPORTANT, "키", "올리기", choice::KIND, "플롭 직접 전송", "플롭 본문 변경", lastask::KIND];
 pub const START: &str = "시작 전";
 
 /// 받는 사람이나 내용을 열어 보고 정해야 하는 카드인가. 골라 한꺼번에 답할 때 빼고, 윈도우 알림에도 허용 단추를 두지 않는다.
@@ -40,6 +40,9 @@ fn answer(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
     let a = app.store.ask(id);
     if let Some((a, sec)) = a.as_ref().and_then(|a| Some((a, hold::asked(a, &d)?))) {
+        if let Some(no) = Some(a).filter(|a| a.s("kind") == lastask::KIND).and_then(|a| lastask::refusal(app, a, &d)) {
+            return no; // 보고 누른 것이 그사이 달라졌으면 기다리지 않고 바로 알린다
+        }
         let held = hold::put(app, a, sec, move |app| {
             if reply(app, id, &d).is_ok() {
                 turn::looked(&app.store, app.store.ask(id).and_then(|a| a.oi("job_id")));
@@ -56,6 +59,9 @@ fn answer(app: &A, rq: &Rq) -> Res {
 fn reply(app: &A, id: i64, d: &Value) -> Res {
     if let Some(a) = app.store.ask(id).filter(choice::is_choice) {
         return choice::answer_card(app, &a, d);
+    }
+    if let Some(a) = app.store.ask(id).filter(|a| a.s("kind") == lastask::KIND) {
+        return lastask::answer_card(app, &a, d);
     }
     let Some(allow) = d["allow"].as_bool() else { return bad(400, "allow 는 true 또는 false 여야 해요.") };
     let note = d["note"].as_str().filter(|n| !n.is_empty()).map(|n| head(n, 500));
@@ -126,7 +132,7 @@ fn deny_waiting(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let job = d["job"].as_i64();
     let note = d["note"].as_str().filter(|n| !n.trim().is_empty()).map_or("모두 거절".into(), |n| head(n, 500));
-    let done = settle(app, false, &note, |a| job.is_none_or(|j| a.oi("job_id") == Some(j)) && a.s("kind") != choice::KIND);
+    let done = settle(app, false, &note, |a| job.is_none_or(|j| a.oi("job_id") == Some(j)) && ![choice::KIND, lastask::KIND].contains(&a.s("kind")));
     Ok(json!({"denied": done}).into())
 }
 

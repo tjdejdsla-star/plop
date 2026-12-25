@@ -29,11 +29,13 @@ pub struct Git<'a> {
     dir: &'a Path,
     hooks: bool,
     index: Option<&'a Path>,
+    /// 여기 있는 것만 본다
+    home: bool,
 }
 
 /// 그 폴더에서 git 을 부른다. 훅은 돌리지 않는다.
 pub fn git(dir: &Path) -> Git<'_> {
-    Git { dir, hooks: false, index: None }
+    Git { dir, hooks: false, index: None, home: false }
 }
 
 impl<'a> Git<'a> {
@@ -46,6 +48,12 @@ impl<'a> Git<'a> {
     /// 그 저장소의 담은 것(index) 대신 이 파일에 담는다.
     pub fn with_index(mut self, file: &'a Path) -> Self {
         self.index = Some(file);
+        self
+    }
+
+    /// 여기 없는 것을 받아 오느라 바깥에 닿거나 딴 프로그램을 띄우지 않는다.
+    pub fn at_home(mut self) -> Self {
+        self.home = true;
         self
     }
 
@@ -67,6 +75,9 @@ impl<'a> Git<'a> {
         }
         if let Some(file) = self.index {
             c.env("GIT_INDEX_FILE", file);
+        }
+        if self.home {
+            c.env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "none");
         }
         proc::output(&mut c, None, limit).unwrap_or_else(|e| Output { code: -1, out: String::new(), err: e.to_string() })
     }

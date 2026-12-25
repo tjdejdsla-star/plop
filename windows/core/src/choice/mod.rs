@@ -3,6 +3,7 @@
 mod carry;
 mod routes;
 
+use crate::lastask;
 use crate::prelude::*;
 use crate::store::NewAsk;
 use crate::threads::text::rx;
@@ -102,6 +103,10 @@ fn clean(d: &Question<'_>) -> Result<Clean, String> {
 /// 카드 한 장을 낸다. 같은 일에 같은 물음이 떠 있으면 그 번호를 준다.
 pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
     let (q, options, rec, why) = clean(d)?;
+    let faced = d.race.is_some() || d.then.is_some(); // 사람만 정할 수 있는 것
+    if let Some(j) = s.job(job).filter(|j| !faced && lastask::on(s, j)) {
+        return Ok(settled(s, &j, d, (&q, &options, rec)));
+    }
     let _one = s.lock();
     let up = s.q("SELECT id, more FROM asks WHERE kind=? AND status='pending' AND job_id=?", (KIND, job));
     if let Some(a) = up.iter().find(|a| a.json("more")["say"] == q.as_str()) {
@@ -140,10 +145,37 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
     Ok(id)
 }
 
+/// Super 로 맡긴 일은 묻지 않고 추천대로 정한다. 되돌릴 수 없는 단계는 마지막 카드로 미룬다. 어느 쪽이든 카드 없이 한 줄만 남긴다.
+fn settled(s: &Store, j: &Row, d: &Question<'_>, (q, options, rec): (&str, &[Value], usize)) -> i64 {
+    let (id, pick, does) = (j.i("id"), st(&options[rec]["label"]), st(&options[rec]["does"]));
+    s.note_quiet(id, &lastask::choose(s, j, q, pick, does, d.hold));
+    let more = json!({"say": q, "options": options, "rec": rec, "hold": d.hold, "via": d.via, "auto": true});
+    let note = if d.hold { lastask::NOTE } else { "추천대로 정했어요" };
+    s.ins(
+        "INSERT INTO asks(job_id,kind,title,what,frm,mac,blocking,status,note,created,decided,more) VALUES(?,?,?,?,?,0,0,'expired',?,?,?,?)",
+        rusqlite::params![id, KIND, q, pick, j.s("title"), note, now(), now(), more.to_string()],
+    )
+}
+
+/// 묻지 않고 정한 물음에 AI 가 받는 답.
+fn auto(m: &Value) -> Value {
+    let mut out = json!({"rec": m["rec"], "q": m["say"], "options": m["options"]});
+    if truthy(&m["hold"]) {
+        (out["status"], out["say"]) = (json!("held"), json!("이 단계는 하지 말고 나머지를 끝까지 한다. 일이 끝난 뒤 사용자에게 여쭌다."));
+    } else {
+        (out["status"], out["say"]) = (json!("answered"), json!("묻지 않고 추천대로 정했다. 이대로 끝까지 한다."));
+        (out["pick"], out["label"]) = (m["rec"].clone(), m["options"][int(&m["rec"]) as usize]["label"].clone());
+    }
+    out
+}
+
 /// 카드의 지금 모습. AI 가 보는 것이면 `seen` 으로 "받아 갔다" 고 적는다.
 pub fn state(s: &Store, id: i64, seen: bool) -> Value {
     let Some(a) = s.ask(id).filter(is_choice) else { return json!({"status": "none"}) };
     let m = a.json("more");
+    if m["auto"] == true {
+        return auto(&m);
+    }
     let status = if ["pending", "answered", "expired"].contains(&a.s("status")) { a.s("status") } else { "expired" };
     let mut out = json!({"status": status, "rec": m["rec"], "q": m["say"], "options": m["options"]});
     if status == "answered" {
@@ -283,7 +315,7 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
         let at = a.of("decided").unwrap_or_else(|| a.f("created"));
         json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "at": at, "ref": format!("ask:{}", a.i("id"))})
     };
-    let shown = |a: &Row| is_choice(a) && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
+    let shown = |a: &Row| is_choice(a) && a.json("more")["auto"] != true && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
     jobs.iter().flat_map(closed).filter(shown).map(line).collect()
 }
 

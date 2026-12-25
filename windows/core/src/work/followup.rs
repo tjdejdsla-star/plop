@@ -8,7 +8,7 @@ use crate::permissions::{levels::Level, round};
 use crate::store::{Row, Store, RECOVER_AGAIN};
 use crate::threads::{self, stopped};
 use crate::util::*;
-use crate::{engines, models};
+use crate::{engines, lastask, models};
 use serde_json::{json, Value};
 
 pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
@@ -34,7 +34,7 @@ pub fn only_goes_on(j: &Row) -> bool {
 
 /// 다른 AI 의 지적이나 합치다 막힌 것처럼 plop 이 스스로 이어 시킨 말인가.
 pub fn is_auto(said: &str) -> bool {
-    missions::is_fix(said) || said.starts_with("[각자 자리]")
+    missions::is_fix(said) || said.starts_with("[각자 자리]") || lastask::granted(said)
 }
 
 /// 이번 차례에 사용자가 보탠 말. plop 이 스스로 적은 말뿐이면 None.
@@ -47,7 +47,7 @@ pub fn new_words(j: &Row) -> Option<String> {
 
 /// 이어 시킨 말로 일의 이름이 바뀔 수 있나.
 pub fn renames(j: &Row) -> bool {
-    j.b("followup") && !["review", "quick"].contains(&j.s("kind")) && !only_goes_on(j)
+    j.b("followup") && !["review", "quick"].contains(&j.s("kind")) && !only_goes_on(j) && !is_auto(j.s("followup"))
 }
 
 /// 말 하나에 딸려 온 것. 그 말로 하는 차례에만 쓴다.
@@ -91,6 +91,7 @@ impl Once<'_> {
 /// 끝난 일에 새로 한 말을 잇는다. 그사이 상태가 바뀌었으면 잇지 않고 false.
 pub fn follow(app: &A, j: &Row, text: &str, once: &Once<'_>) -> bool {
     let s = &app.store;
+    lastask::heard(s, j, text);
     let mut f = once.picks();
     (f["error"], f["finished"]) = (Value::Null, Value::Null);
     let hit = {
@@ -128,6 +129,7 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
         // "B안으로 해 줘" 는 새로 시키는 말이 아니라 시안을 고른 말이다
         _ if crate::drafts::heard(app, jid, text).is_some() => {}
         _ => {
+            lastask::heard(&app.store, &j, text);
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
                 return Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into());
             }
@@ -139,6 +141,7 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
 
 /// 끝났거나 멈춘 일이 하던 것을 단추 하나로 마저 한다. label 은 새 단계의 이름. 그사이 상태가 바뀌었으면 false.
 pub fn carry_on(app: &A, j: &Row, text: &str, label: &str) -> bool {
+    lastask::heard(&app.store, j, text);
     let hit = app.store.requeue_followup(j, text, Some(label), json!({"error": null, "finished": null}));
     if hit {
         desk(app).ring();
@@ -150,7 +153,9 @@ pub fn carry_on(app: &A, j: &Row, text: &str, label: &str) -> bool {
 fn add_words(app: &A, j: &Row, text: &str) {
     let jid = j.i("id");
     if let Some(f) = j.os("followup") {
-        app.store.update_job(jid, json!({"followup": format!("{f}\n\n{text}")}));
+        let words = format!("{f}\n\n{text}");
+        lastask::heard(&app.store, j, &words);
+        app.store.update_job(jid, json!({"followup": words}));
         return;
     }
     let body = j.os("body").unwrap_or(j.s("raw"));
@@ -196,7 +201,9 @@ pub fn put_words(app: &A, j: &Row, text: &str) -> &'static str {
         // 하던 대화가 있는 일은 처음 지시를 다시 읽지 않는다. 앞서 바뀐 말이 있으면 함께 전한다
         let was = j.os("followup").filter(|f| *f != AGAIN).map(|f| f.split_once(CHANGED).map_or(f, |x| x.1));
         let words = was.map(|w| format!("{w}\n\n{text}")).unwrap_or_else(|| text.into());
-        app.store.update_job_quiet(j.i("id"), json!({"followup": format!("{AMEND_FOLLOW}{words}")}));
+        let words = format!("{AMEND_FOLLOW}{words}");
+        lastask::heard(&app.store, j, &words);
+        app.store.update_job_quiet(j.i("id"), json!({"followup": words}));
     }
     match (hold::yours(j), fresh) {
         (true, _) => {
@@ -230,6 +237,7 @@ pub fn again(app: &A, jid: i64, halt: Option<Halt>) {
 
 /// 줄 맨 앞에 다시 세운다. 미션이면 프로젝트도 다시 도는 것으로.
 fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
+    lastask::heard(&app.store, j, follow.as_deref().unwrap_or(""));
     let mut f = json!({"status": "queued", "step": 1, "error": null, "finished": null, "followup": follow, "pos": app.store.top_pos(j)});
     if let Some(p) = plan {
         f["plan"] = p;
@@ -251,7 +259,9 @@ pub fn hand_down(app: &A, jid: i64) {
     match j.s("status") {
         "done" if !words.is_empty() => {
             app.store.del(&later_key(jid));
-            app.store.requeue_followup(&j, &words.join("\n\n"), None, Value::Null);
+            let words = words.join("\n\n");
+            lastask::heard(&app.store, &j, &words);
+            app.store.requeue_followup(&j, &words, None, Value::Null);
             return;
         }
         "canceled" => app.store.del(&later_key(jid)),

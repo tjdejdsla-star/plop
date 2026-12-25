@@ -3,6 +3,7 @@
 //! 이어서 시킨 일은 앞 단계 아래에 새 차례(followup=N)로 붙고, N 은 그 차례 안의 번호다.
 use crate::app::A;
 use crate::engines::Fail;
+use crate::lastask;
 use crate::route::Pick;
 use crate::store::{plan_of, Row};
 use crate::util::*;
@@ -130,18 +131,27 @@ pub fn stand(plan: &mut [Value], at: usize) {
 
 /// AI 의 말 한 덩어리를 읽어 단계를 옮기고, 표시 뒤에 적은 짧은 안내를 기록에 남긴다.
 pub fn heard(app: &A, jid: i64, text: &str) {
+    if let Some((j, done)) = moved(app, jid, text) {
+        lastask::save_point(app, &j, &done);
+    }
+}
+
+/// 옮긴 단계를 적는다. 그사이 끝낸 단계가 있으면 그 일과 단계의 이름.
+fn moved(app: &A, jid: i64, text: &str) -> Option<(Row, String)> {
     let marks: Vec<_> = MARK.captures_iter(text).collect();
     let news = NEW_PLAN.captures(text).map(|c| titles(&c[1])).filter(|t| t.len() >= 2);
     if marks.is_empty() && news.is_none() {
-        return;
+        return None;
     }
     let _g = app.store.lock(); // 읽고-고치고-쓰기를 한 번에
-    let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "running") else { return };
+    let j = app.store.job(jid).filter(|j| j.s("status") == "running")?;
     let mut plan: Vec<Value> = plan_of(&j).into_iter().filter(|p| p.is_object()).collect();
     let at = base(&plan);
     if plan[at..].iter().any(|p| truthy(&p["fin"])) {
-        return; // 완주의 확인과 고치기는 plop 이 줄을 옮긴다
+        return None; // 완주의 확인과 고치기는 plop 이 줄을 옮긴다
     }
+    let done = |plan: &[Value]| plan.iter().filter(|p| p["s"] == "d").count();
+    let was = done(&plan);
     if let Some(t) = news.filter(|_| needs_plan(&plan[at..])) {
         let rows = rewrite(&plan[at], &t);
         plan.truncate(at);
@@ -157,6 +167,7 @@ pub fn heard(app: &A, jid: i64, text: &str) {
             }
         }
     }
+    let ended = plan.iter().rfind(|p| p["s"] == "d").filter(|_| done(&plan) > was).map(|p| st(&p["t"]).to_string());
     app.store.update_job(jid, json!({"plan": plan, "step": step}));
     if let Some(m) = marks.last() {
         let line = news_line(text, m, &plan[at..]);
@@ -165,6 +176,7 @@ pub fn heard(app: &A, jid: i64, text: &str) {
             app.store.note_quiet(jid, &line);
         }
     }
+    ended.map(|t| (j, t))
 }
 
 /// n 번째 단계(1부터)를 시작한다.

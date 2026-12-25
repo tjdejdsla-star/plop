@@ -10,6 +10,7 @@ pub mod chrome;
 mod classify;
 mod code;
 mod command;
+pub mod glob;
 mod judge;
 pub mod kept;
 pub mod kinds;
@@ -44,10 +45,13 @@ pub mod words;
 #[cfg(test)]
 mod tests;
 
+pub use classify::shell_of;
 pub use judge::{EXPIRED, REFUSED};
 pub use overview::wait_min;
+pub use place::real;
 pub use routes::look_first;
 pub use routes::START;
+pub use shell::Shell;
 pub use strong::IMPORTANT;
 
 use crate::app::A;
@@ -61,6 +65,11 @@ pub const PIECE: Piece = Piece { name: "permissions", also: &[("cardrole", 1)], 
 /// 지금 기본 단계: read, basic, manual, auto, super.
 pub fn level() -> &'static str {
     levels::stored(&crate::conf::get()).id()
+}
+
+/// 가둔 채 돌려 보는 검토 중인가.
+pub fn trying(app: &A, job: i64) -> bool {
+    caged::holds(app, job)
 }
 
 /// 묻지 않고 허용해 두었나.

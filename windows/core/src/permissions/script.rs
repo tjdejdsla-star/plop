@@ -1,5 +1,4 @@
 //! 명령이 돌리는 스크립트 파일의 속을 본다. 파일로 써서 돌려도 지우기와 끄기가 지나가지 않게.
-use super::code;
 use super::command::{classify, Desk};
 use super::kinds::Kind;
 use super::life;
@@ -9,8 +8,11 @@ use super::runs::{self, body_of, files, shell_of, Script};
 use super::shell::progs;
 use super::shell::{scan, Prog, Scan};
 use super::words::*;
+use super::{code, real};
+use crate::site::git::git;
+use crate::site::rec;
 use regex::Regex;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -43,12 +45,18 @@ fn ours(s: &Script, near: &Close) -> bool {
     s.laid || at().is_none_or(|t| t.as_secs_f64() >= near.since())
 }
 
-/// 이 파일의 지우기가 since 전부터 저장소에 있던 것인가: 그때의 글과 같거나, 그 뒤에 더한 줄은 지우지 않는다.
-fn older(path: &Path, body: &str, since: f64) -> bool {
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else { return false };
-    let git = crate::site::git::git(dir);
-    let rev = git.word(&["rev-list", "-1", &format!("--min-age={}", since as i64), "HEAD", "--", name]);
-    let Some(old) = rev.and_then(|rev| git.text(&["cat-file", "blob", &format!("{rev}:./{name}")])) else { return false };
+/// 이 파일의 지우기가 일을 시작하기 전부터 원본에 있던 것인가: 그때의 글과 같거나, 그 뒤에 더한 줄은 지우지 않는다.
+/// 커밋 날짜는 AI 가 지어낼 수 있어, 자리를 뜰 때 plop 이 적어 둔 커밋(base)에서만 거슬러 본다.
+fn older(path: &Path, body: &str, near: &Close) -> bool {
+    let Some(j) = near.job.and_then(|j| near.store.job(j)) else { return false };
+    let path = PathBuf::from(real(&path.to_string_lossy()));
+    let old = rec::load(rec::owner(&j)).sites.iter().filter(|s| !s.base.is_empty()).find_map(|s| {
+        let name = path.strip_prefix(real(&s.dir.to_string_lossy())).ok()?.to_string_lossy().replace('\\', "/");
+        let git = git(&s.origin).at_home();
+        let rev = git.word(&["rev-list", "-1", &format!("--min-age={}", near.since() as i64), &s.base, "--", &format!(":(top,literal){name}")])?;
+        git.text(&["cat-file", "blob", &format!("{rev}:{name}")])
+    });
+    let Some(old) = old else { return false };
     let had: std::collections::HashSet<&str> = old.lines().map(str::trim).collect();
     body.lines().map(str::trim).filter(|l| !had.contains(l)).all(|l| !code::rubs(l) && !RM_WORD.is_match(l) && !VEIL.is_match(l))
 }
@@ -59,7 +67,7 @@ fn look_near(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
     let body = &s.body;
     if near.deep < 2 && ours(s, near) {
         let found = written(&Desk { cwd: s.here.as_ref().unwrap_or(d.cwd), ..*d }, near, s);
-        if found.is_some_and(|k| k != Kind::Delete || s.laid || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near.since()))) {
+        if found.is_some_and(|k| k != Kind::Delete || s.laid || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near))) {
             return found;
         }
         if shell_of(&s.path, body).is_some() {
@@ -94,9 +102,7 @@ fn look(g: &Ground, path: &Path, cwd: &Spot, depth: u8) -> Option<Kind> {
     if KEYBOX.is_match(&body) {
         return Some(Kind::Keybox);
     }
-    let recent = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < FRESH);
-    let rubs = DEL_CODE.is_match(&body) || RM_WORD.is_match(&body);
-    let fresh = recent && !(rubs && older(path, &body, crate::util::now() - FRESH.as_secs_f64()));
+    let fresh = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < FRESH);
     if let Some(sh) = shell_of(path, &body) {
         if let Some(res) = scan(sh, &body) {
             return look_shell(g, &res, &body, fresh, cwd, depth);

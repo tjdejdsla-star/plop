@@ -28,7 +28,7 @@ impl Bench {
     }
     fn at(&self, cmd: &str, job: Option<i64>, front: &str) -> bool {
         let cwd = self.g.make(self.dir.display().to_string());
-        Look { g: &self.g, cwd: &cwd, job, touched: &self.touched, front: &|| front.into() }.sends(Shell::Bash, cmd)
+        Look { g: &self.g, cwd: &cwd, job, touched: &self.touched, front: &|| front.into() }.read(Shell::Bash, cmd) != crate::permissions::outbox::Seen::Nothing
     }
     fn sends(&self, cmd: &str) -> bool {
         self.at(cmd, None, "com.apple.finder")

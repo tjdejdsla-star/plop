@@ -3,7 +3,6 @@
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
 use super::{show, stopped};
-use crate::choice;
 use crate::ship::KIND as SHIP;
 use crate::site::{self, landed};
 use crate::store::{outlives, Row, Store};
@@ -11,6 +10,7 @@ use crate::turn::card::{is_ship, of as card};
 use crate::turn::missed;
 use crate::util::*;
 use crate::work::hold;
+use crate::{choice, lastask};
 use serde_json::{json, Value};
 
 rx!(ASKING, r"(주세요|주실래요|봐요|보세요|돼요|되나요|할까요|볼까요|드려요)[.!?]?\s*$");
@@ -26,6 +26,7 @@ pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
     let asks = open_asks(page, jobs);
     let last = || jobs.last().filter(|_| !live);
     ask(&asks, jobs)
+        .or_else(|| asks.iter().find(|a| a.s("kind") == lastask::KIND))
         .or_else(|| asks.iter().find(|a| a.s("kind") == choice::KIND))
         .map(|a| card(s, a))
         .or_else(|| draft(page, jobs))
@@ -62,7 +63,7 @@ fn status_of<'a>(jobs: &[&'a Row], id: i64) -> &'a str {
 fn ask<'a, 'b>(asks: &'b [&'a Row], jobs: &[&Row]) -> Option<&'b &'a Row> {
     asks.iter().find(|a| {
         let over = ["done", "canceled"].contains(&status_of(jobs, a.i("job_id"))) && !a.b("blocking") && !outlives(a);
-        a.s("kind") != choice::KIND && !is_ship(a) && !over
+        ![choice::KIND, lastask::KIND].contains(&a.s("kind")) && !is_ship(a) && !over
     })
 }
 

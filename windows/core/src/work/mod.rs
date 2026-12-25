@@ -48,6 +48,8 @@ pub mod hold;
 mod hold_tests;
 #[cfg(test)]
 mod landed_tests;
+#[cfg(all(test, unix))]
+mod last_tests;
 mod lean;
 #[cfg(all(test, unix))]
 mod link_tests;
@@ -91,7 +93,9 @@ pub use folders::{folder_of, home_of};
 pub use followup::{amend, carry_on, configure, follow, say, Once};
 
 use crate::app::A;
+use crate::lastask;
 use crate::pieces::Piece;
+use crate::site::rec;
 use crate::store::Row;
 use crate::util::*;
 use desk::{desk, Halt};
@@ -106,6 +110,10 @@ pub fn kick(app: &A) {
 pub fn cancel(app: &A, jid: i64) -> bool {
     let s = &app.store;
     let Some(j) = s.job(jid).filter(|j| ["planning", "queued", "running", "failed"].contains(&j.s("status"))) else { return false };
+    let root = rec::owner(&j);
+    if j.s("status") != "failed" {
+        lastask::unsay(s, root, true); // 앞서 받은 허락으로 더 하지 않는다
+    }
     if j.s("kind") == "project" {
         // 하나씩 그만두면 그사이에 일꾼이 남은 미션을 집어 간다
         s.x("UPDATE jobs SET status='canceled', finished=?, hold=NULL WHERE parent=? AND status='queued' AND followup IS NULL", (now(), jid));
@@ -118,10 +126,12 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             let plan = s.drop_pending_followup_plan(&j);
             s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "hold": null, "finished": at, "plan": plan}));
             crate::drafts::undone(s, jid);
+            lastask::settle(app, root); // 앞 결과의 확인은 아직 남아 있다
             return true;
         }
         s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null, "hold": null}));
         s.cancel_asks_of(jid); // 시작 전에 묻던 카드가 그만둔 일에 남지 않게
+        lastask::forget(app, &j, GAVE_UP);
     }
     if j.s("kind") == "project" {
         for k in s.children(jid) {
@@ -130,6 +140,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
         }
     } else if let Some(p) = j.oi("parent").filter(|p| *p > 0 && !running) {
         missions::step(app, p);
+        lastask::settle(app, p);
     }
     desk(app).ring();
     true
@@ -154,6 +165,9 @@ pub fn handoff_note(jid: i64) -> Option<std::path::PathBuf> {
 pub fn running(app: &A) -> Vec<i64> {
     desk(app).ids()
 }
+
+/// 그만둔 일의 카드를 내리며 남기는 말
+const GAVE_UP: &str = "일을 그만둬서 내렸어요";
 
 /// 끝낸 결과가 있는 일인가: 끝났거나, 끝낸 뒤 이어 하다 멈춘 일.
 fn has_result(j: &Row) -> bool {

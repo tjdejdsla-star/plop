@@ -6,8 +6,10 @@ mod words;
 
 use crate::prelude::*;
 use crate::store::{Finish, NewAsk};
-use crate::{site, work};
+use crate::{lastask, site, work};
 use words::Wish;
+
+pub use words::live;
 
 pub const KIND: &str = "올리기";
 /// 허락받은 차례의 첫머리. 이것으로 사람이 이어 시킨 말과 가른다
@@ -60,8 +62,9 @@ impl Left {
 }
 
 /// 일을 시작할 때 지시문 끝에 붙이는 안내.
-pub fn guide(j: &Row) -> String {
+pub fn guide(s: &Store, j: &Row) -> String {
     let owner = conf::owner_name();
+    let last = if lastask::on(s, j) { lastask::SHIP_NOTE } else { "" };
     let wish = match words::wish(j.s("raw")) {
         Some(Wish::Said) => format!("- {owner}이(가) 이 부탁에서 올려 달라고 했다. 실제로 쓰는 곳에 들어가 확인까지 되는 것이 이 일의 끝이다.\n"),
         Some(Wish::Live) => format!(
@@ -76,7 +79,7 @@ pub fn guide(j: &Row) -> String {
          - 운영 중인 서버에 넣는 것은 이 차례에서 하지 않는다. 대신 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 읽고 바로 올릴 수 있게 모두 준비한다(올릴 커밋, 지금 운영 판이 그 조상인지, 차례).\n\
          - 아직 올리지 않은 것이 남으면 끝맺는 줄에 아래 한 줄을 꼭 넣는다. plop 이 이 줄을 보고 {owner}에게 '올릴까요' 카드를 띄우고, 허락하면 이 일에 이어서 너에게 올리기를 맡긴다. \"시키지 않아서 안 올렸다\"로만 끝내지 않고, 이 줄을 '내가 할 일'로 넘기지도 않는다.\n\
          올리기: (무엇을 어디에, 20자 안팎) | (어떻게 올리고 무엇으로 확인하는지, 되돌리는 법 한두 문장, 쉬운 말)\n\
-         - 다 올렸거나 올릴 것이 없는 일(조사, 답하기, 문서)이면 이 줄을 쓰지 않는다."
+         - 다 올렸거나 올릴 것이 없는 일(조사, 답하기, 문서)이면 이 줄을 쓰지 않는다.{last}"
     )
 }
 
@@ -111,7 +114,7 @@ pub fn granted(said: &str) -> bool {
 /// 차례가 시작됐다. 사람이 이어서 시킨 것이면 떠 있던 카드를 거두고 그 말을 먼저 한다.
 pub fn began(app: &A, j: &Row) {
     let (s, said) = (&app.store, j.s("followup").trim_start());
-    if said.is_empty() || granted(said) {
+    if said.is_empty() || granted(said) || lastask::granted(said) {
         return;
     }
     for id in [Some(j.i("id")), j.oi("parent").filter(|p| *p > 0)].into_iter().flatten() {
@@ -145,6 +148,10 @@ fn finished(app: &A, j: &Row, fin: &Finish) {
     let Some((what, how)) = words::line(&text).or(wanted).or_else(|| words::left(wish, &text)) else { return };
     match j.oi("parent").filter(|p| *p > 0) {
         Some(whole) => Left { phase: Phase::Want, what, how }.save(s, whole),
+        None if lastask::on(s, j) => {
+            s.set(&key(id), Value::Null);
+            lastask::ship(app, j, &text, &what, &how);
+        }
         None => ask(app, j, Left { phase: Phase::Asked, what, how }, wish == Some(Wish::Said)),
     }
 }
@@ -244,6 +251,12 @@ fn answered(app: &A, kind: &str, _: &str, _: &str, extra: &Value) {
         }
         s.changed();
     }
+}
+
+/// 마지막 카드(lastask)에서 허락받았다. 이어서 시킬 말을 준다.
+pub fn allow(s: &Store, job: i64, what: &str, how: &str) -> String {
+    Left { phase: Phase::Going, what: what.into(), how: how.into() }.save(s, job);
+    grant(job, what)
 }
 
 /// 허락받은 것을 같은 일에 이어서 올리게 한다.

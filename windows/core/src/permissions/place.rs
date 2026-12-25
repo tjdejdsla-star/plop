@@ -92,7 +92,7 @@ fn tidy(root: &str, rest: &str, windows: bool) -> String {
 }
 
 /// 있는 데까지 디스크에서 링크를 풀고 나머지를 잇는다.
-fn real(path: &str) -> String {
+pub fn real(path: &str) -> String {
     let p = std::path::Path::new(path);
     let mut rest = vec![];
     let mut at = p;

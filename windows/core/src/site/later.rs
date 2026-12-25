@@ -2,7 +2,7 @@
 //! 1분마다 보지만 git 은 원본이 그사이 바뀐 때만 부른다.
 use super::merge::{put, Put};
 use super::rec::{self, Site, State};
-use super::{card, landed, routes, tidy, Sites};
+use super::{card, landed, routes, settle, tidy, Sites};
 use crate::prelude::*;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -10,7 +10,7 @@ use std::time::SystemTime;
 /// 원본이 그대로여도 이만큼 지나면 한 번 더 본다
 const AGAIN: f64 = 1800.0;
 /// 사람이 정하기로 한 것. 다른 길로 이미 들어갔는지만 본다
-const DECIDE: [&str; 8] = ["race", "alone", "review", "start", "torn", "inner", "loose", "nobase"];
+const DECIDE: [&str; 9] = ["race", "alone", "left", "review", "start", "torn", "inner", "loose", "nobase"];
 
 /// 원본의 모습(고친 때들)
 pub type Sign = Vec<Option<SystemTime>>;
@@ -45,7 +45,7 @@ fn look(app: &A, id: i64) {
         let mut rec = rec::load(id);
         let before = json!(rec);
         let mut done = vec![];
-        for s in rec.sites.iter_mut().filter(|s| s.state == State::Held && landed::code(s) != "unkept") {
+        for s in rec.sites.iter_mut().filter(|s| s.state == State::Held && !["unkept", settle::LAST.0].contains(&landed::code(s))) {
             if let Some(said) = sites.on_repo(s.origin.clone(), || one(s, id, &title)) {
                 done.push(format!("{}: {said}.", s.name));
             }
