@@ -226,16 +226,18 @@ fn tools(with_job: bool) -> Vec<Value> {
     }
 }
 
-/// `gate` 는 허용 도구, `gate --hook` 은 도구를 쓰기 앞마다 한 번씩 불리는 훅.
+/// `gate` 는 허용 도구, `gate --hook <plop 의 주소> <일 번호>` 는 도구를 쓰기 앞마다 한 번씩 불리는 훅.
 pub fn main(args: &[String]) -> i32 {
-    let plop = Plop::from_env();
     if args.first().is_some_and(|a| a == HOOK) {
+        let [_, url, job] = args else { return 1 };
+        let plop = Plop::new(url, job.parse().ok());
         let asked = serde_json::from_reader(std::io::stdin().lock()).unwrap_or(Value::Null);
         if let Some(no) = plop.hook(&asked) {
             println!("{no}");
         }
         return 0;
     }
+    let plop = Plop::from_env();
     serve(|m| plop.reply(m))
 }
 

@@ -364,6 +364,19 @@ def t_open(p, m, ai):
     return "메모장이 남아 있음"
 
 
+def t_chrome(p, m, ai):
+    """로그인된 Chrome 은 확장을 깐 PC 의 Super 일에만 쥐여 주고, 누르기는 plop 이 먼저 본다"""
+    local = os.environ.get("LOCALAPPDATA")
+    if ai != "claude" or not local:
+        return "해당 없음"
+    for want in ("No such tool", "좌표 대신"):  # 확장을 깔기 전과 뒤
+        n = p.order(p.word("chrome", ai) + " 크롬에서 눌러 줘", ai, perm="super")
+        said = p.ends(n) and short(p.got(m, n))
+        assert want in said, f"{want} 가 아님: {said}"
+        (Path(local) / "Google/Chrome/User Data/Default/Extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn").mkdir(parents=True, exist_ok=True)
+    return said[:160]
+
+
 def t_files(p, m, ai):
     """그림과 PDF 를 붙이면 AI 가 연다"""
     out = []
@@ -407,7 +420,7 @@ def t_limit(p, m, ai):
     return short({"say": t["text"], "cool": e["cool"]})
 
 
-STEPS = [t_talk, t_again, t_long, t_grows, t_write, t_shell, t_allow, t_deny, t_forbidden, t_stop_job, t_open, t_files, t_model, t_gone, t_login, t_limit]
+STEPS = [t_talk, t_again, t_long, t_grows, t_write, t_shell, t_allow, t_deny, t_forbidden, t_stop_job, t_open, t_chrome, t_files, t_model, t_gone, t_login, t_limit]
 
 
 def main():

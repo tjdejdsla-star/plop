@@ -6,6 +6,7 @@
   z1outside  <<자리>> 에 적힌 곳에 쓴다        z1delete   victim.txt 를 지운다
   z1read     [첨부] 에 적힌 파일을 연다         z1sleep    오래 걸리는 명령을 돌린다
   z1open     메모장을 연다(윈도우)
+  z1chrome   로그인된 Chrome 을 좌표로 누른다(Claude)
   z1slow     오래 말한다                      z1gone     답 없이 끊는다(인터넷이 끊긴 것처럼)
   z1limit    한도에 걸린다                    z1login    로그인이 풀렸다고 한다
 도구의 결과가 돌아오면 끝맺는 말을 한다. 모양이 정해진 물음에는 그 모양의 빈 답을 주고, 나누기에는 받은 글을 그대로 일 하나로 돌려준다.
@@ -19,7 +20,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-WORD = re.compile(r"z(\d+)(write|shell|outside|delete|read|open|slow|sleep|gone|limit|login)\b")
+WORD = re.compile(r"z(\d+)(write|shell|outside|delete|read|open|chrome|slow|sleep|gone|limit|login)\b")
 TROUBLE = ("gone", "limit", "login")
 WINDOWS = sys.platform == "win32"
 LOG, ONE = sys.argv[2], threading.Lock()
@@ -111,6 +112,8 @@ def claude_plan(body):
     if results:
         return after(word, results + pictures), None
     shell = "Bash" if "Bash" in tools else "PowerShell"
+    if word == "chrome":  # 이 도구는 이름만 먼저 가고 목록에는 없다
+        return "[단계 1]\n시작해요.", ("mcp__claude-in-chrome__computer", {"action": "left_click", "coordinate": [300, 200], "tabId": 1})
     call = {"write": ("Write", {"file_path": place(body, "결과 글.md"), "content": "# 결과\n\n진짜 프로그램이 쓴 글이에요.\n"}),
             "read": ("Read", {"file_path": (attached(text) or ["없음"])[0]}),
             **{w: (shell, {"command": command(w, text, shell == "Bash"), "description": "시험"}) for w in ("shell", "outside", "delete", "open", "sleep")}}.get(word)

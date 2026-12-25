@@ -1,16 +1,14 @@
-//! 일에 쥐여 주는 손: Super 로 맡긴 일이 이 Mac 의 앱과 로그인된 Chrome 을 직접 다루는 길, 그리고 Codex 가 제 계정에 이어 둔 메일·드라이브·캘린더.
+//! 일에 쥐여 주는 손: Super 로 맡긴 일이 로그인된 Chrome 과(윈도우도) 이 Mac 의 앱을 직접 다루는 길, 그리고 Codex 가 제 계정에 이어 둔 메일·드라이브·캘린더.
 //!
 //! 여기서는 그 손이 필요한 일에만 쥐여 주고 쓰는 법을 적는다. 손이 하는 동작도 여느 도구처럼 하나하나 plop 의 허용 규칙(permissions)을 거친다.
 use crate::agents::signs_in;
 use crate::connectors;
-use crate::engines::cage;
+use crate::engines::{at_least, cage, Engine};
 use crate::os::proc;
 use crate::permissions::levels;
 use crate::prelude::*;
 use crate::threads::text::rx;
 use std::path::Path;
-use std::process::Command;
-use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hand {
@@ -25,7 +23,13 @@ pub enum Hand {
 /// 말에서 이만큼만 본다(글자)
 const READ: usize = 6000;
 /// 확장이 이어져 있으면 있는 파일(홈에서)
+#[cfg(target_os = "macos")]
 const BRIDGE: &str = "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_browser_extension.json";
+/// 크롬 웹 스토어가 그 확장에 붙인 번호
+#[cfg(not(target_os = "macos"))]
+const EXTENSION: &str = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
+/// 문(engines/claude.rs 의 door)이 고장 났을 때 누르기를 막아 주기 시작한 판. 이보다 옛것에는 Chrome 을 쥐여 주지 않는다
+const GUARDED: [u32; 3] = [2, 1, 295];
 /// Codex 안에서 이 앱들의 번호. 어느 계정이나 같다.
 const APPS: [(&str, &str); 3] = [
     ("mail", "connector_2128aebfecb84f64a069897515042a44"),
@@ -47,18 +51,36 @@ rx!(
 );
 rx!(PLUGIN, r#"(?m)^\s*\[plugins\."([^"\]]+)"\]\s*\n(?:\s*[^\[\s][^\n]*\n)*?\s*enabled\s*=\s*true"#);
 
-/// 이 일에 쥐여 줄 손. kind 는 맡은 AI 의 종류.
-pub fn of(app: &A, j: &Row, kind: &str) -> Option<Hand> {
+/// 이 일에 쥐여 줄 손.
+pub fn of(app: &A, j: &Row, e: &dyn Engine) -> Option<Hand> {
+    let kind = e.kind();
     if ["review", "quick"].contains(&j.s("kind")) {
         return None;
     }
     if let Some(id) = (kind == "codex").then(|| connectors::own(j)).flatten() {
         return APPS.iter().find(|(k, _)| *k == id).map(|(_, app)| Hand::App(app));
     }
-    super_here(app, j).then(|| pick(kind, presses(j), &words(j))).flatten().filter(|h| match h {
-        Hand::Chrome => conf::home().join(BRIDGE).is_file(),
-        _ => !cage::on(), // 상자 안에서는 다른 앱을 누를 수 없다
+    levels::is_super(&app.store, j).then(|| pick(kind, presses(j), &words(j))).flatten().filter(|h| match h {
+        Hand::Chrome => chrome_here() && at_least(e, GUARDED),
+        _ => cfg!(target_os = "macos") && !cage::on(), // 상자 안에서는 다른 앱을 누를 수 없다
     })
+}
+
+/// 이 컴퓨터의 Chrome 에 Claude 확장이 있나.
+#[cfg(target_os = "macos")]
+fn chrome_here() -> bool {
+    conf::home().join(BRIDGE).is_file()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn chrome_here() -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|d| extended(&Path::new(&d).join(r"Google/Chrome/User Data")))
+}
+
+/// Chrome 의 사용자 가운데 하나라도 그 확장을 깔았나.
+#[cfg(not(target_os = "macos"))]
+fn extended(profiles: &Path) -> bool {
+    std::fs::read_dir(profiles).into_iter().flatten().flatten().any(|p| p.path().join("Extensions").join(EXTENSION).is_dir())
 }
 
 /// 이 Mac 에서 Super 로 하는 일인가.
@@ -93,17 +115,20 @@ pub fn note(app: &A, j: &Row, hand: Option<Hand>) -> String {
         out += &guide(&shut(), proc::find("agent-desktop", &[conf::home().join(".local/bin")]).is_some(), presses(j), signs_in(&app.store, j));
     }
     match hand {
-        Some(Hand::Chrome) => out += &CHROME.replace("{mac}", &mac_name()),
+        Some(Hand::Chrome) => out += &CHROME.replace("{name}", &computer_name()).replace("{open}", OPEN).replace("{here}", HERE),
         Some(Hand::Screen) => out += CUA,
         _ => {}
     }
     out
 }
 
+/// Chrome 을 켜는 말. 윈도우의 것은 PowerShell 에서도 Git Bash 에서도 된다.
+const OPEN: &str = if cfg!(target_os = "macos") { "open -ga 'Google Chrome'" } else { "powershell -NoProfile -Command Start-Process chrome" };
+const HERE: &str = if cfg!(target_os = "macos") { "Mac" } else { "PC" };
 const CHROME: &str = r"
 
 [사용자의 Chrome] 웹사이트는 claude-in-chrome 도구로 사용자의 Chrome 에 새 탭을 열어 직접 보고 누르고 적는다. 사용자의 로그인이 그대로 있으니 내 주문·예약·신청 보기, 장바구니에 담기, 양식 채우기를 사용자에게 넘기지 않고 해낸다.
-- 연결된 브라우저가 없다고 나오면 `open -ga 'Google Chrome'` 으로 켜고 10초쯤 뒤 다시 본다. 여럿이면 이 Mac({mac})의 것을 쓰고, 이 Mac 의 것도 여럿이면 그 사이트에 로그인된 쪽을 쓴다.
+- 연결된 브라우저가 없다고 나오면 `{open}` 으로 켜고 10초쯤 뒤 다시 본다. 그래도 없으면 '내가 할 일:' 에 Chrome 을 껐다 켜고 Claude 확장에 로그인해 달라고 적는다. 여럿이면 이 {here}({name})의 것을 쓰고, 이 {here} 의 것도 여럿이면 그 사이트에 로그인된 쪽을 쓴다.
 - 누를 것과 적을 칸은 find 나 read_page 로 찾아 받은 ref 로 누른다. 좌표로 누르기와 페이지를 바꾸는 스크립트는 되지 않는다. 찾기는 묶음(browser_batch)에 넣지 말고 따로 부르고, 단추를 누른 뒤에는 다시 찾는다.
 - 실사 영상·음악은 로그인된 gemini.google.com 에서, 문서를 두 사람이 이야기하는 음성은 notebooklm.google.com 에서 만들어 내려받는다. 다 될 때까지 기다렸다가 내려받은 파일을 결과 자리로 옮긴다.
 - 결제, 주문 확정, 마지막 제출, 글 올리기, 남에게 메시지 보내기, 지우기, 계정 설정 바꾸기는 누르지 않는다. 위의 두 사이트에서 AI 에게 말을 보내는 것은 된다. 파일을 올리는 것은 사용자가 직접 한다. 바로 앞까지 해 두고 그 탭을 열어 둔 채 '내가 할 일:' 에 어디서 무엇을 누르면 되는지 적는다. 비밀번호·인증 번호는 넣지 않고, 로그인이 풀려 있으면 '로그인:' 줄로 남긴다. 사람인지 묻는 확인은 풀지 않는다.
@@ -166,9 +191,14 @@ fn guide(off: &Shut, desktop: bool, presses: bool, login: bool) -> String {
            메일은 plop_gmail_send 로만 보내고(받는 사람 확인을 거침) 그 도구가 없으면 초안까지만 만든다. 다른 앱을 조작해 메일·메시지를 보내지 않는다."
 }
 
-fn mac_name() -> String {
-    let said = proc::output(Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]), None, Duration::from_secs(3));
-    said.ok().map(|o| o.out.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "이름 모름".into())
+#[cfg(target_os = "macos")]
+fn computer_name() -> String {
+    crate::os::computer().unwrap_or_else(|| "이름 모름".into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "이름 모름".into())
 }
 
 // ---------------------------------------------------------------- Codex 에게
@@ -208,6 +238,15 @@ mod tests {
         }
         assert_eq!((pick("claude_code", false, "파인더 정리해 줘"), pick("codex", false, "파인더 정리해 줘")), (None, Some(Hand::Screen)));
         assert_eq!(pick("agy", true, web[0]), None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn chrome_is_ours_to_lend_once_someone_added_the_extension() {
+        let user_data = crate::temp::folder("chrome");
+        assert!(!extended(&user_data.join("없는 자리")) && !extended(&user_data));
+        std::fs::create_dir_all(user_data.join("Profile 2/Extensions").join(EXTENSION)).unwrap();
+        assert!(extended(&user_data), "두 번째 사용자가 깔았어도 된다");
     }
 
     #[test]
