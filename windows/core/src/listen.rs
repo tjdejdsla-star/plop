@@ -11,11 +11,9 @@ const SOON: Duration = Duration::from_secs(60);
 const LONG: Duration = Duration::from_secs(3600);
 const MOTHER: &str = "ko-KR";
 
-/// 옮겨 주는 프로그램의 자리. PLOP_LISTEN 은 plop 을 짓는 자리에서 쓴다.
+/// 옮겨 주는 프로그램의 자리.
 fn ear() -> Option<PathBuf> {
-    let given = std::env::var_os("PLOP_LISTEN").map(PathBuf::from);
-    let beside = || Some(std::env::current_exe().ok()?.with_file_name("plop-listen"));
-    given.or_else(beside).filter(|p| p.is_file())
+    crate::toolkit::beside("plop-listen", "PLOP_LISTEN")
 }
 
 pub fn can() -> bool {

@@ -1447,7 +1447,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 
 **답의 모양**: `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 사진의 주소는 모두 서버 안의 길이다.
 
-- `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소. 지도 그림과 주소·전화는 Mac 의 지도를 쓰는 서버에서만 온다.
+- `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소. 지도 그림과 주소·전화는 Mac 의 지도로 찾는다. 곁에 두는 작은 프로그램(windows/places)이 없으면 오지 않는다.
 - `{t: "table", rows, head, versus: [{name, photo?, ratio?, src?}]}`: 나란히 견주기. 첫 줄이 이름이다.
 - `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 차트. `hot` 은 짚어 보일 막대.
 - `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.

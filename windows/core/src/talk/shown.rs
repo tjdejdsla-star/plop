@@ -109,16 +109,27 @@ pub(super) fn beneath(s: &Store, reply: i64) -> Option<String> {
 /// Mac 판은 그림의 자리만 적어 두고(extra.media_files) 볼 때마다 주소를 지었다. 옮겨 온 옛 대화의 그림도 보이게 지금의 꼴로 바꿔 적는다.
 pub(super) fn carry_over(s: &Store) {
     for r in s.q("SELECT id, extra FROM talk WHERE extra LIKE '%\"media_files\"%'", []) {
-        let (mut extra, mut out) = (r.json("extra"), Shown::default());
+        let (mut extra, mut media, mut urls) = (r.json("extra"), vec![], vec![]);
         for f in extra["media_files"].as_array().into_iter().flatten() {
-            out.file(&format!("{} | {}", st(&f["path"]), st(&f["caption"])));
-            if let Some(m) = out.media.last_mut().filter(|_| truthy(&f["drawn"])) {
-                m["drawn"] = f["drawn"].clone(); // 이어 말하면 이 그림을 고친다
+            let made = files::find(st(&f["path"])).and_then(|p| item(&p, st(&f["caption"])));
+            urls.push(made.as_ref().map_or(Value::Null, |m| m["url"].clone()));
+            // 지도와 영상의 첫 장면은 카드 안에만 보인다
+            let Some(mut m) = made.filter(|_| !["map", "video"].contains(&st(&f["in"]))) else { continue };
+            for key in ["drawn", "in"] {
+                if truthy(&f[key]) {
+                    m[key] = f[key].clone(); // drawn: 이어 말하면 이 그림을 고친다
+                }
             }
+            media.push(m);
         }
-        if let Some(m) = extra.as_object_mut().filter(|_| !out.media.is_empty()) {
+        if let Some(m) = extra.as_object_mut().filter(|_| urls.iter().any(|u| !u.is_null())) {
             m.shift_remove("media_files");
-            m.insert("media".into(), json!(out.media));
+            if !media.is_empty() {
+                m.insert("media".into(), json!(media));
+            }
+            if let Some(rich) = m.get_mut("rich") {
+                rich::carried(rich, &urls);
+            }
             s.x("UPDATE talk SET extra=? WHERE id=?", (extra.to_string(), r.i("id")));
         }
     }
@@ -361,6 +372,32 @@ mod tests {
         assert_eq!((&extra["media"][0]["kind"], &extra["media"][0]["caption"], &extra["job"]), (&json!("image"), &json!("이번 달"), &json!(3)));
         assert!(st(&extra["media"][0]["url"]).starts_with('/') && extra["media_files"].is_null());
         assert!(s.talk_extra(gone)["media_files"].is_array(), "지금 안 보이는 것은 다음에 켤 때 다시 찾는다");
+    }
+
+    #[test]
+    fn cards_and_the_map_of_an_older_plop_keep_their_pictures() {
+        let room = crate::result::files::tests::room();
+        let s = &room.app().store;
+        let files: Vec<Value> = [("온실.png", "cards"), ("낮.png", "map"), ("밤.png", "map"), ("없는.png", "cards")]
+            .map(|(name, place)| {
+                if name != "없는.png" {
+                    std::fs::write(room.join(name), name).unwrap();
+                }
+                json!({"path": room.join(name), "kind": "image", "name": name, "caption": name, "in": place})
+            })
+            .to_vec();
+        let rich = json!({"items": [{"photo": 0, "addr": "달빛시 1"}, {"photo": 3}], "map": {"light": 1, "dark": 2, "pins": [{"card": 0, "x": 0.5, "y": 0.5}]}, "at": 0});
+        let id = s.add_talk("hub", "두 곳이에요.", true, json!({"media_files": files, "rich": rich}));
+        carry_over(s);
+        let extra = s.talk_extra(id);
+        let (media, rich) = (extra["media"].as_array().unwrap(), &extra["rich"]);
+        assert_eq!((media.len(), &media[0]["in"], &rich["items"][0]["photo"]), (1, &json!("cards"), &media[0]["url"]), "지도는 답 아래에 되풀이하지 않는다");
+        assert!(
+            st(&rich["map"]["light"]).starts_with('/')
+                && st(&rich["map"]["dark"]).starts_with('/')
+                && rich["items"][1]["photo"].is_null()
+                && rich["at"].is_null()
+        );
     }
 
     #[test]

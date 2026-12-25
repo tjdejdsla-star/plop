@@ -18,6 +18,7 @@ either one.
 | `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
 | `hwp/` | A small program of its own that draws Hangul documents (hwp, hwpx) with [rhwp](https://crates.io/crates/rhwp) |
 | `listen/` | A small Swift program that writes down what is said in a recording (macOS 26 or later). Windows has none. |
+| `places/` | A small Swift program that asks Apple's maps for the address of a place and a picture of the map, and looks for text and people in photos. Windows has none. |
 | `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
 | `check/` | Presses every button and uses every function the way a person would, and keeps a record of what worked |
 | `규칙.md` | The rules every change here follows. Read it before you change anything. |
@@ -124,6 +125,16 @@ swiftc -O listen/main.swift -o target/release/plop-listen   # a Mac with macOS 2
 
 `core/src/listen.rs` runs it when it sits next to `plop-core` (or where `PLOP_LISTEN` points) and gives the words to the
 AI. The sound stays on the Mac. Without it a recording is handed over as it is.
+
+## Places
+
+```sh
+swiftc -O -suppress-warnings places/main.swift -o target/release/plop-places   # a Mac
+```
+
+`core/src/rich/spot.rs` runs it when it sits next to `plop-core` (or where `PLOP_PLACES` points) for an answer with places
+in it. The names of the places go to Apple; the photos are looked at on the Mac. Without it the cards have photos and links
+that open the place in a map.
 
 ## Test
 

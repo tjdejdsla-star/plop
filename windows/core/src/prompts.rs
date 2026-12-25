@@ -62,8 +62,18 @@ fn fills() -> Vec<(&'static str, String)> {
         ("{help}", guide().join(GUIDE).to_string_lossy().into_owned()),
         ("python3 {here}/seek.py", format!("{} seek", crate::seek::program())),
         ("python3 {here}/listen.py", format!("{} listen", crate::seek::program())),
+        ("사진, 주소, 지도는 plop 이", finds().into()),
         ("{here}", crate::toolkit::root().to_string_lossy().into_owned()),
     ]
+}
+
+/// 주소와 지도 그림은 곁의 프로그램이 있을 때만 붙는다. 없는데 붙는다고 하면 AI 가 주소를 말하지 않는다.
+fn finds() -> &'static str {
+    if crate::rich::knows_places() {
+        "사진, 주소, 지도는 plop 이"
+    } else {
+        "사진과 지도로 가는 길은 plop 이"
+    }
 }
 
 fn text_or(v: &Value, other: &str) -> String {
@@ -90,5 +100,6 @@ mod tests {
         assert_eq!(super::read("없는 것.md"), "");
         let guide = std::fs::read_to_string(super::guide().join(super::GUIDE)).unwrap();
         assert!(guide.starts_with("# plop 쓰는 법") && t.contains(super::GUIDE));
+        assert!(t.contains("사진과 지도로 가는 길은 plop 이 찾아"), "주소를 찾을 수 없으면 찾는다고 하지 않는다");
     }
 }
