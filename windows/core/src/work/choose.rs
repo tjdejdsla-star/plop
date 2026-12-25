@@ -108,6 +108,9 @@ fn ask(app: &A, j: &Row, want: &Want) -> Result<Choice, String> {
     if let Some(got) = super::fake::choose(app, want) {
         return got;
     }
+    if let Some(why) = route::beyond(want).filter(|_| want.engine.is_none()) {
+        return Err(why);
+    }
     let pick = front(app, j, want).ok_or(route::NO_AI)?;
     match engines::get(&pick.engine) {
         Some(engine) => Ok(Choice { pick, engine }),

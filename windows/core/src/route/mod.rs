@@ -160,6 +160,26 @@ pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
     chooser.line_up(seats(&ready), named.map(|w| w.split(':').next().unwrap_or(w)))
 }
 
+/// 찾아보거나 그림을 봐야 하는 일인데 그럴 수 있는 AI 를 하나도 잇지 않았으면 사용자에게 보일 말. 그대로 맡기면 지어낸 결과가 온다.
+pub fn beyond(want: &Want) -> Option<String> {
+    let seats = engines::listed(Role::Work, None).into_iter().filter_map(|(name, model)| Some((engines::get(&name).filter(|e| e.available())?, model)));
+    beyond_all(&need::read(want), &seats.map(|(e, m)| (Ai::of(&e), m)).collect::<Vec<_>>())
+}
+
+fn beyond_all(need: &Need, seats: &[(Ai, String)]) -> Option<String> {
+    let blind = |can: fn(&cards::Card) -> Option<bool>| {
+        let every = |(a, m): &(Ai, String)| a.models.iter().flatten().chain([m]).all(|m| can(&a.card(m)) == Some(false));
+        !seats.is_empty() && seats.iter().all(every)
+    };
+    let what = match need {
+        n if n.web && blind(|c| c.web) => "web",
+        n if n.see && blind(|c| c.see) => "see",
+        _ => return None,
+    };
+    let who = rank::needed(what).1;
+    Some(format!("{who} AI 가 없어서 하지 못했어요. 설정 > AI 에서 Claude 나 Gemini 를 연결한 뒤 다시 시켜 주세요."))
+}
+
 /// 한도를 빼고 골랐으면 이 일을 맡았을 (AI, 모델). 대신 맡은 did 보다 뚜렷이 잘할 때만.
 pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
     let named = want.engine.as_deref().filter(|w| !w.is_empty());
