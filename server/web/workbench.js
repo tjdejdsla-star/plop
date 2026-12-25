@@ -93,7 +93,7 @@ function wbEmpty(){
   if(!WB.items) return '불러오는 중…';
   const q=WB.query.trim(), all=' <button data-act="wbReset">전체 보기</button>';
   if(q) return `“${esc(q)}” 검색 결과 없음`+all;
-  if(WB.filter==='me') return '확인할 일 없음'+all;
+  if(WB.filter==='me') return '내 차례 없음'+all;
   if(WB.filter==='run') return '진행 중인 작업 없음'+all;
   return WB.filter!=='all'||WB.project!=null?'일치하는 대화 없음'+all:'대화 없음';
 }

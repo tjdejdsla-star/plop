@@ -88,12 +88,6 @@ function findT(id){
 }
 const allT=()=>{ const out=[], seen={}; projects().forEach(p=>p.threads.forEach(t=>{ if(seen[t.id]) return; seen[t.id]=1; out.push({p,t}) })); return out; };
 const runN=()=>allT().filter(x=>x.t.s==='run').length;
-/* 허용 물음이 정확히 무엇을 하려는지(파일, 명령, 누구에게). 스레드의 카드에는 "저장해도 될까요"만 있어 함께 보인다 */
-function askDoes(need){
-  const a=(D.asks||[]).find(a=>'ask:'+a.id===need?.ref);
-  if(!a||a.kind==='고르기')return [];
-  return (a.does.length?a.does:[a.what]).filter(s=>s&&s!==need.text&&s!==need.note);
-}
 function looseAsks(threads=pendingRows()){
   const refs=new Set(threads.map(t=>t.need&&t.need.ref));
   const approved=new Set((D.done||[]).filter(d=>d.report?.execution?.approved).map(d=>+d.id));
@@ -112,7 +106,7 @@ function pendingRows(){
   for(const r of src){
     if(!r||!(+r.id>0)||ids.has(+r.id)) continue;
     const ref=r.need?.ref, prior=byId.get(+r.id);
-    if(/^ask:[1-9]\d*$/.test(ref)){
+    if(/^ask:[1-9]\d*$/.test(ref)&&r.need.kind!=='missed'){   // 답 없이 지나간 물음(missed)은 열린 물음 목록에 없는 것이 맞다
       if(decisionReceipts.has(ref.slice(4))||refs.has(ref)||D.inbox?.pending&&!active.has(ref)) continue;
       refs.add(ref);
     }

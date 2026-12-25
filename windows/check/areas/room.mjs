@@ -1,6 +1,7 @@
 // 프로젝트 대화: 빈 프로젝트에서 스레드 나눠 시작하기, 결과 모아 묻기, 최근 활동 칸, 쓰는 칸 위의 내 차례, 이전 내용 보기.
 import { does } from '../hand.mjs';
 import { view } from '../panel.mjs';
+import { HERE, answer, card } from './asks.mjs';
 
 export const title = '작업실: 프로젝트 대화';
 
@@ -106,27 +107,26 @@ async function activity(t) {
 }
 
 async function turn(t) {
-  await t.check('쓰는 칸 위의 내 차례: 이름을 누르면 그 스레드로 가고, 확인하기에서 허용하면 이어서 끝남', async () => {
+  await t.check('쓰는 칸 위의 내 차례: 이름을 누르면 그 스레드로 가고, 거기서 허용하면 이어서 끝남', async () => {
     const asked = await t.give('표 도구 깔아 줘', { room: ROOM, want: 'me' });
     await home(t);
-    await t.press('#decision ' + does('thread'));
-    await t.same(() => t.count('#decision ' + does('thread')), 0, '그 스레드로 가지 않아요');
-    await home(t);
-    await t.press('#decision ' + does('decision-details'));
-    await t.press(t.page.locator('#mn [data-act=need]', { hasText: '허용' }));
+    await t.press(`${HERE} ${card('open')}`);
+    await t.same(() => t.text('#messages h1'), '표 만드는 도구 깔기', '그 스레드로 가지 않아요');
+    await t.press(`${HERE} ${answer('허용')}`);
     await t.phase(asked.id, 'new');
-    await t.gone('#decision ' + does('decision-details'));
+    await t.gone(HERE);
   });
 }
 
 async function more(t) {
-  await t.check('물음이 둘이면 쓰는 칸 위에 하나와 "+1개": 누르면 둘 다 있는 내 차례로 감', async () => {
+  await t.check('물음이 둘이면 쓰는 칸 위에 하나와 "모두 보기": 누르면 둘 다 있는 내 차례로 감', async () => {
     for (const k of ['그림', '소리']) await t.give(`${k} 도구 깔아 줘`, { room: ROOM, want: 'me' });
     await home(t);
-    await t.same(() => t.text('#decision ' + does('inbox')), '+1개', '남은 물음의 수가 달라요');
+    await t.sees('#decision .turn-head >> text=내 차례 2');
+    await t.same(() => t.count(HERE), 1, '하나만 보여야 해요');
     await t.press('#decision ' + does('inbox'));
     await t.same(() => t.attr('#rail ' + does('inbox'), 'aria-current'), 'page', '내 차례 화면이 아니에요');
-    for (const k of ['그림', '소리']) await t.sees(`#mn >> text=${k} 도구 깔기`);
+    for (const k of ['그림', '소리']) await t.sees(`#tool-list .tc >> text=${k} 도구 깔기`);
   });
 }
 

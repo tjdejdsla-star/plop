@@ -130,8 +130,10 @@ function connectStream(){
       const next=JSON.stringify([
         ...[state.jobs,state.done].map(list=>Array.isArray(list)?
           list.map(x=>[x.id,x.status,x.fresh,x.updated,x.model,x.title]):[]),
-        ...[state.inbox?.running,state.inbox?.pending,state.asks].map(list=>Array.isArray(list)?   // a thread already waiting can ask for more
-          list.map(x=>x.id).sort((a,b)=>a-b):null)
+        // A card in my turn can change while its thread stays: another question, or an answer that is still being held.
+        ...[state.inbox?.running,state.inbox?.pending].map(list=>Array.isArray(list)?
+          list.map(x=>[x.id,x.need?.ref,x.need?.text,x.need?.hold?.until].join()).sort():null),
+        (state.asks||[]).map(x=>[x.id,x.card?.hold?.until])
       ]);
       if(workSignature!=null && workSignature!==next) invalidate();
       workSignature=next;

@@ -9,8 +9,11 @@ export const PUSH = { ask: 'git push origin main', why: '깃허브에 올리기'
 export const YES = '허락받아 했어요', NO = '막혀서 못 했어요';
 export const work = (name, ...steps) => ({ when: name, plan: { title: name }, do: [...steps, { end: `요약: ${YES}.\n파일: 없음`, refused: `요약: ${NO}: {told}\n파일: 없음` }] });
 
-export const HOME = '#side-body .ask', BADGE = '#rail [data-do=inbox] em';
-export const need = name => `button[data-act=need]:has-text("${name}")`;
+/// 내 차례 카드. 홈의 오른쪽, 스레드의 쓰는 칸 위, 내 차례 목록이 같은 카드를 보이고 그 자리에서 답한다.
+export const HOME = '#side-body .tc', HERE = '#decision .tc', BADGE = '#rail [data-do=inbox] em';
+export const answer = name => `[data-tc^="act:"]:has-text("${name}")`;
+/// 카드의 다른 단추: open 스레드 이름, detail 명령 보기, close 내 차례에서 빼기, undo 취소, write 보내기
+export const card = name => `[data-tc="${name}"]`;
 
 export async function run(t) {
   await t.start();
@@ -25,7 +28,7 @@ export const ended = async (t, id, want) => {
 };
 export const home = t => t.press('#rail ' + does('home'));
 export const nothingLeft = async t => {
-  await t.gone('#decision .question');
+  await t.gone(HERE);
   await home(t);
   await t.gone(HOME);
   await t.gone(BADGE);
@@ -33,57 +36,61 @@ export const nothingLeft = async t => {
 
 async function thread(t) {
   let row;
-  await t.check('AI 가 허용을 물으면: 홈에 무엇을 하려는지 나오고 왼쪽 메뉴에 1이 붙음', async () => {
+  await t.check('AI 가 허용을 물으면: 홈에 무엇을 하려는지 쉬운 말로 나오고 왼쪽 메뉴에 1이 붙음', async () => {
     t.acts([work('사진 줄이기', INSTALL)]);
     row = await t.give('사진 줄이기 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=프로그램을 설치해도 될까요?');
-    await t.sees(HOME + ' >> text=설치: ImageMagick.ImageMagick (winget)');
+    await t.sees(HOME + ' >> text=ImageMagick.ImageMagick. 나중에 지울 수 있어요');
+    for (const name of ['거절', '이번만 허용']) await t.sees(`${HOME} ${answer(name)}`);
     await t.same(() => t.text(BADGE), '1', '왼쪽 메뉴의 수가 달라요');
   });
-  await t.check('확인하기: 자세히 창에 하려는 일, 까닭, 두 단추가 나옴', async () => {
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.sees('.mine >> text=설치: ImageMagick.ImageMagick (winget)');
-    await t.sees('.mine >> text=나중에 지울 수 있어요');
-    await t.sees(need('거절'));
-    await t.sees(need('이번만 허용'));
+  await t.check('명령 보기: 정확한 명령이 펼쳐지고, 다시 누르면 접힘', async () => {
+    const detail = `${HOME} ${card('detail')}`;
+    await t.press(detail);
+    await t.sees(`${HOME} .tc-more >> text=${INSTALL.ask}`);
+    await t.press(detail);
+    await t.gone(HOME + ' .tc-more');
   });
   await t.check('거절: AI 가 거절을 듣고, 카드가 모든 자리에서 사라짐', async () => {
-    await t.press(need('거절'));
+    await t.press(`${HOME} ${answer('거절')}`);
     await ended(t, row.id, NO);
-    await t.gone('.mine');
-    await t.press(does('aux-close'));
     await nothingLeft(t);
   });
-  await t.check('작업실에서 허용: 쓰는 칸 위의 물음에서 허용하면 이어서 끝나고 물음이 걷힘', async () => {
+  await t.check('작업실에서 허용: 쓰는 칸 위의 카드에서 허용하면 이어서 끝나고 카드가 걷힘', async () => {
     row = await t.give('사진 줄이기 다시 해 줘', { want: 'me' });
-    await t.press(HOME + ' ' + does('thread', { id: row.id }));
-    await t.sees('#decision >> text=설치: ImageMagick.ImageMagick (winget)');
-    await t.press('#decision ' + does('decision-details'));
-    await t.press(need('허용'));
+    await t.press(`${HOME} ${card('open')}`);
+    await t.sees(HERE + ' >> text=프로그램을 설치해도 될까요?');
+    await t.press(`${HERE} ${answer('허용')}`);
     await ended(t, row.id, YES);
-    await t.press(does('aux-close'));
     await nothingLeft(t);
   });
-  await t.check('번호 키: 자세히 창에서 1 은 거절', async () => {
+  await t.check('번호 키: 맨 앞 카드에 적힌 번호를 누르면 그 단추를 누른 것과 같음', async () => {
     row = await t.give('사진 줄이기 또 해 줘', { want: 'me' });
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.sees(need('거절'));
+    await t.same(() => t.text(`${HOME} [data-kn="1"] .tc-n`), '1', '번호가 적혀 있지 않아요');
+    await t.press('#side-tabs ' + does('home-side', { k: 'todo' }));   // 쓰는 칸에 있으면 번호는 글이다
     await t.keys('1');
     await ended(t, row.id, NO);
-    await t.press(does('aux-close'));
     await nothingLeft(t);
   });
 }
 
 async function memory(t) {
   const ask = async () => (await t.give('깃허브에 올리기 해 줘', { want: 'me' })).id;
-  await t.check('한 번 허용한 종류: 다음부터는 묻지 않고 바로 함', async () => {
+  const held = HOME + ' .tc-held';
+  await t.check('밖으로 보내는 것: 허용해도 몇 초 기다리고, 그 안에 취소하면 다시 묻고 기억하지 않음', async () => {
     t.acts([work('깃허브에 올리기', PUSH)]);
-    const id = await ask();
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.press(need('허용'));
+    await ask();
+    await t.press(`${HOME} ${answer('허용')}`);
+    await t.sees(held + ' >> text=초 뒤');
+    await t.press(`${HOME} ${card('undo')}`);
+    await t.sees(`${HOME} ${answer('허용')}`);
+    if ((await t.get('/remembered')).items.length) throw Error('취소했는데 기억했어요');
+  });
+  await t.check('한 번 허용한 종류: 다음부터는 묻지 않고 바로 함', async () => {
+    const [{ id }] = (await t.threads()).filter(l => l.phase === 'me');
+    await t.press(`${HOME} ${answer('허용')}`);
     await ended(t, id, YES);
-    await t.press(does('aux-close'));
+    await nothingLeft(t);
     await ended(t, (await t.give('깃허브에 올리기 한 번 더 해 줘')).id, YES);
   });
   await t.check('기억한 것이 설정의 권한에 적히고, 지우면 다시 물음', async () => {
@@ -94,9 +101,7 @@ async function memory(t) {
     await t.sees(/허용한 항목이 없어요/);
     await t.keys('Escape', 'Escape');
     const id = await ask();
-    await t.press(HOME + ' ' + does('decision-details'));
-    await t.press(need('거절'));
+    await t.press(`${HOME} ${answer('거절')}`);
     await ended(t, id, NO);
-    await t.press(does('aux-close'));
   });
 }

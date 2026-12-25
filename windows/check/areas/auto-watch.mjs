@@ -1,6 +1,7 @@
 // 지켜보기: 서버를 더하고, 꺼지면 묻고, 다시 켜지면 거두고, 빼고 되돌리기. 신호마다 묻기와 맡기기, 켜고 끄기.
 import { createServer } from 'node:http';
 import { does } from '../hand.mjs';
+import { HERE, answer } from './asks.mjs';
 
 export const title = '지켜보기';
 
@@ -125,7 +126,7 @@ async function falling(t, blog) {
     const [line] = await t.until(async () => { const l = (await asks()).filter(l => l.phase === 'me'); return l.length && l; }, '다시 묻지 않아요', 75);
     await t.press('#rail ' + does('main'));
     await t.press('#tree ' + does('thread', { id: line.id }));
-    await t.press(t.page.locator('#decision ' + does('decide')).filter({ hasText: '맡기기' }));
+    await t.press(`${HERE} ${answer('맡기기')}`);
     await t.phase(line.id, 'new');
     await t.heard('꺼');
     await blog.up();

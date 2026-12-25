@@ -1,0 +1,164 @@
+/* 결과 카드. 스레드와 결과 화면, 넓은 화면과 휴대폰 폭이 모두 이 한 장을 그린다: 결과 한두 문장, 결과물, 원본에 들어갔는지 같은 한 줄,
+   다음 할 일, 접어 둔 과정. 하는 중인 일은 같은 모양의 작은 카드다. 무엇을 적고 무엇을 누를 수 있는지는 서버(onecard.py)가 정한다.
+   다시 그리기, 알림, 여는 곳처럼 화면마다 다른 것은 내 차례 카드와 함께 쓴다(turnCard.view). */
+const resultCard=(()=>{
+  const at=new Map();      // 카드마다 이 화면에서 한 것: open 펼침, parts 펼친 단계, busy 누른 단추를 보내는 중, lost 못 받은 그림
+  const drawn=new Map();   // 카드마다 마지막으로 그린 자료. 누르면 여기서 찾는다
+  const see=k=>{ if(!at.has(k))at.set(k,{}); return at.get(k) };
+  const keyOf=(it,page)=>[it.kind==='step'?'step':page?'page':'result',it.job,it.round||1].join(':');
+  const view=()=>turnCard.view(), safe=turnCard.safe, list=v=>Array.isArray(v)?v:[];
+  const maker=k=>(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-rc="${act}" data-focus="rc:${k}:${act}" ${more}>${body}</button>`;
+  const MARK={in:ic('check'),held:'<i class="rc-dot"></i>',run:'<i class="rc-ring"></i>',off:'<i class="rc-off"></i>'};
+
+  /* ---- 결과물 ---- */
+  /* 파일 이름의 끝 → 보기 창에서 여는 법과 그림. 여는 법이 비면 내려받는다 */
+  const TYPES=[[/^html?$/,'html','webwin'],[/^(png|jpe?g|webp|gif|svg|avif|bmp)$/,'image','photo'],[/^pdf$/,'pdf','doc'],[/^(mp3|wav|m4a|aac|ogg|flac)$/,'audio','wave'],
+    [/^(mp4|m4v|mov|webm)$/,'video','photo'],[/^(csv|tsv)$/,'text','grid'],[/^(xlsx?|numbers)$/,'','grid'],[/^(md|txt|log)$/,'text','doc'],
+    [/^(json|js|mjs|ts|tsx|jsx|css|py|swift|sh|java|kt|go|rs|c|h|cpp|rb|php|sql|toml|ya?ml|xml)$/,'text','shell']];
+  const SHOWN={page:'html',doc:'html',image:'image',pdf:'pdf',audio:'audio',video:'video'};
+  const typeOf=name=>TYPES.find(([re])=>re.test((/\.([a-z0-9]+)$/i.exec(name||'')?.[1]||'').toLowerCase()))||[0,'','doc'];
+  /* 눈에 보이는 것은 그림으로, 소리와 영상은 그 자리에서 틀게, 나머지와 못 받은 그림은 파일 한 줄로. 같은 것을 두 번 놓지 않는다 */
+  function pieces(it,page){
+    const lost=see(keyOf(it,page)).lost||{};
+    const shown=list(it.show).flatMap(m=>m.kind!=='pair'?[m]:[['before','전'],['after','후']].filter(([k])=>m[k]).map(([k,word])=>({kind:'image',url:m[k],name:[m.name,word].filter(Boolean).join(' '),word})));
+    const pics=[], plays=[], files=[], had=new Set(), took=m=>{ for(const v of [m.url,m.name])if(v)had.add(v) };
+    for(const m of shown){
+      const play=/^(audio|video)$/.test(m.kind), src=safe(String(play?m.play_url||m.url:m.thumb||(m.kind==='image'?m.url:'')||''));
+      if(src&&!lost[src]){ (play?plays:pics).push({...m,src});took(m) }
+    }
+    for(const f of [...list(it.files),...shown]){
+      if(had.has(f.url)||had.has(f.name)||f.kind==='doc'&&(page||files.length))continue;   // 결과 화면에는 글이 바로 아래 있다
+      const m=shown.find(m=>m.name&&m.name===f.name)||{};
+      files.push({...m,name:f.name||f.caption||{page:'화면',image:'그림'}[f.kind]||'전체 글',url:f.url||m.url,kind:m.kind||f.kind,preview:f.preview||m.preview});
+      took(f);
+    }
+    return {pics,plays,files};
+  }
+  const viewAs=m=>SHOWN[m.kind]||(m.preview?'html':typeOf(m.name)[1]);
+  function open(it,m,page){
+    if(!page&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job))return;
+    if(!m.url)return openJobResult(it.job);
+    const doc=m.kind==='doc', title=m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
+    viewOpen({kind:viewAs(m),title,name:m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
+  }
+
+  /* ---- 그리기 ---- */
+  function html(it,{page=false}={}){
+    const k=keyOf(it,page), s=see(k), b=maker(k), off=s.busy?' disabled':'', {pics,plays,files}=pieces(it,page), text=page?[]:list(it.preview).slice(0,3);
+    drawn.set(k,it);
+    const name=m=>esc(m.caption||m.name||'그림');
+    const shots=pics.map((m,i)=>b('pic:'+i,`<img alt="" src="${esc(m.src)}" loading="lazy">${m.word||pics.length>1&&m.caption?`<small>${m.word||esc(m.caption)}</small>`:''}`,'',`aria-label="${name(m)} 크게 보기"`)).join('');
+    const player=m=>`<figure class="rc-play">${m.caption||m.name?`<figcaption>${name(m)}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
+      `<video controls playsinline preload="metadata" src="${esc(m.src)}"${m.thumb?` poster="${esc(safe(String(m.thumb)))}"`:''}></video>`}</figure>`;
+    const file=(m,i)=>{
+      const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(m.name)}</span>`;
+      return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(m.name)} 내려받기">${row}${ic('up','rc-down')}</a>`:b('file:'+i,row+ic('fwd'),'rc-file');
+    };
+    return `<section class="tc rc" data-card="${k}" data-focus="rc:${k}"><div class="rc-head"><p>${esc(it.head||it.t||'')}</p>${extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):''}</div>
+      ${it.missed?`<p class="rc-sub">못 한 것 · ${esc(it.missed)}</p>`:''}${shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:''}${plays.map(player).join('')}
+      ${text.length?`<div class="rc-text">${text.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}${files.map(file).join('')}
+      ${list(it.lines).map((l,i)=>line(l,i,b,off)).join('')}${list(it.next).length?`<div class="rc-next">${it.next.map((n,i)=>b('next:'+i,esc(n.label),'tc-soft',off)).join('')}</div>`:''}
+      ${foot(it,s,b)}</section>`;
+  }
+  /* 원본에 들어갔는지, 답이 없어 건너뛰었는지. 단추가 하나면 같은 줄 오른쪽 끝, 둘이면 아랫줄 */
+  function line(l,i,b,off){
+    const acts=list(l.acts).map((a,n)=>({...a,n})), one=acts.length===1, act=(a,cls)=>b(`act:${i}:${a.n}`,esc(a.label),cls,off), [main,...rest]=acts;
+    return `<div class="rc-line ${esc(l.state)}">${MARK[l.state]||MARK.off}<span>${esc(l.text)}</span>${one?act(main,'tc-soft'):''}</div>${l.line?`<p class="rc-sub">${esc(l.line)}</p>`:''}
+      ${acts.length>1?`<div class="tc-acts">${rest.map(a=>act(a,'tc-text')).join('')}<i></i>${act(main,'tc-main')}</div>`:''}`;
+  }
+  function foot(it,s,b){
+    if(it.checking)return `<div class="rc-foot"><span role="status">${MARK.run}${esc(it.checking)}</span></div>`;
+    if(!it.process)return it.foot?`<div class="rc-foot"><span>${esc(it.foot)}</span></div>`:'';
+    return `<div class="rc-foot">${b('fold',`<span>${esc(it.foot||'과정')}</span>`+ic('chev'),'',`aria-expanded="${!!s.open}" aria-label="과정 ${s.open?'접기':'보기'}"`)}</div>${s.open?work(it.process,s,b):''}`;
+  }
+  /* 접어 둔 과정: 단계, 바뀐 것, 확인한 것, 쓴 양 */
+  const num=n=>{
+    const f=v=>(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'');
+    for(const [size,unit] of plopI18n.lang()==='ko'?[[1e8,'억'],[1e4,'만']]:[[1e6,'M'],[1e3,'K']])if(n>=size)return f(n/size)+unit;
+    return String(+n||0);
+  };
+  const share=v=>(v=+v)>0?(v<1?Math.max(.1,Math.round(v*10)/10):Math.round(v))+'%':'';
+  function work(p,s,b){
+    const u=p.used||{}, steps=list(p.phases).filter(x=>x.kind!=='plan').map((x,i)=>{
+      const notes=list(x.items), many=notes.length>1, on=many&&s.parts?.[i], row=`<b>${esc(x.name||'단계')}</b><small>${esc(x.time||'')}</small>`;
+      return `<li>${many?b('part:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${notes.map(n=>`<p><time>${esc(n.at||'')}</time>${esc(n.text)}</p>`).join('')}</div>`:''}</li>`;
+    }).join('');
+    const who=list(u.who).map(w=>[w.role==='일'?'':w.role,w.model||AIN[aiK(w.name)],w.effort].filter(Boolean).join(' '));
+    const used=[u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week),...who].filter(Boolean);
+    const part=(name,rows)=>rows.length?`<dt>${name}</dt><dd>${rows.map(r=>`<p>${r}</p>`).join('')}</dd>`:'';
+    return `<div class="rc-work">${steps?`<ol>${steps}</ol>`:''}<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}${part('쓴 양',used.length?[esc(used.join(' · '))]:[])}</dl>
+      ${p.log?.url?b('log','작업 기록 전체 보기'+ic('fwd')):''}</div>`;
+  }
+
+  /* 하는 중인 일. 누르면 단계가 그 자리에서 펼쳐진다 */
+  const since=t=>{ const m=Math.floor((Date.now()/1000-t)/60);return t&&m>0&&m<600?m+'분째':'' };
+  function step(it){
+    const k=keyOf(it), s=see(k), b=maker(k), live=plopLiveJob(it.job), plan=plopActivePlan(it.plan,live), run=it.s==='r'||live?.status==='running';
+    drawn.set(k,it);
+    const go=it.waits?'held':'run', state=n=>n.s==='d'?'in':n.s==='c'&&run?go:'off', many=plan?.total>1, ai=AIN[aiK(live?.engine||it.ai)]||'', now=run&&!it.waits&&live?.now!==it.t&&live?.now||it.now||it.t||'';
+    const rows=!many||!s.open?'':`<div class="rc-work"><ul>${list(plan?.steps).map(n=>`<li class="${state(n)}"${n.s==='c'?' aria-current="step"':''}>${MARK[state(n)]}<b>${esc(n.t||'단계')}</b>${XV()?`<small>${esc(stepMetaText(n,live?.pick)||'')}</small>`:''}</li>`).join('')}</ul>${b('job','자세히 보기'+ic('fwd'))}</div>`;
+    return `<section class="tc rc rc-step" data-card="${k}" data-focus="rc:${k}">${b(many?'fold':'job',`<span class="rc-now">${MARK[run?go:it.s==='m'?'held':'off']}<span role="status">${esc(now)}</span>${many?`<small>${plan.curNum}/${plan.total}</small>`:''}</span>
+      ${many?`<span class="rc-bar" aria-hidden="true">${plan.steps.map(n=>`<i class="${esc(n.s||'w')}"></i>`).join('')}</span>`:''}<span class="rc-by">${esc(ai)}${run?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:''}</span>`,'',many?`aria-expanded="${!!s.open}"`:'')}${rows}</section>`;
+  }
+
+  /* ---- 누르기 ---- */
+  /* 바로 하는 것은 카드 아래 단추로, 나머지는 … 안에. 링크로 보내기는 켜져 있을 때만 */
+  const extras=it=>list(it.more).filter(n=>n.do==='share'?shOn():n.level!=='expert'||XV());
+  function run(it,k,n,el){
+    const job='/jobs/'+it.job;
+    if(n.do==='link')return void window.open(safe(String(n.url||'')),'_blank','noopener');
+    if(n.do==='share')return view().menu(el,[['얼마 동안 열어 둘까요'],...[[1,'하루'],[7,'7일'],[30,'30일']].map(([days,label])=>[label,()=>shMake(it.job,days)])]);
+    if(n.do==='redo')return sheetModelConfig({id:it.job,title:it.t||'',engine:it.ai||'',rerun:true});
+    if(n.do==='open')return view().changes(it.job);
+    const [path,body={}]={follow:[job+'/followup',{text:n.text||n.label}],reply:['/msg/'+n.msg+'/reply',{option:n.option}],
+      rerun:[job+'/config',{rerun:true}],retry:[job+'/retry'],post:[n.url,n.body]}[n.do]||[];
+    if(!path)return;
+    if(n.ask&&!el.dataset.sure)return view().menu(el,[[n.ask],[n.label,()=>{ el.dataset.sure='1';run(it,k,n,el);delete el.dataset.sure }]]);
+    send(k,{path,body});
+  }
+  /* 잘 되면 카드가 바뀌므로 알림 글은 안 됐을 때만 */
+  async function send(k,call){
+    const s=see(k);
+    if(s.busy)return;
+    s.busy=true;view().log();
+    try{
+      const r=turnCard.refused(await post(call.path,call.body||{},30000));
+      if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
+    }catch(e){ view().tell(e?.plop&&e.message||(e?.status===409?'이미 한 일이에요':'됐는지 확인하지 못했어요. 다시 눌러 주세요')) }
+    s.busy=false;view().log();view().reload();
+  }
+  function press(el){
+    const k=el.closest('[data-card]').dataset.card, it=drawn.get(k), s=see(k), page=k.startsWith('page:'), [what,i,n]=el.dataset.rc.split(':');
+    if(!it)return;
+    if(what==='fold'){ s.open=!s.open;view().log() }
+    if(what==='part'){ s.parts={...s.parts,[i]:!s.parts?.[i]};view().log() }
+    if(what==='pic')open(it,pieces(it,page).pics[i],page);
+    if(what==='file')open(it,pieces(it,page).files[i],page);
+    if(what==='log')viewOpen({kind:'html',title:it.process.log.title||'작업 기록',name:'작업 기록.html',src:safe(it.process.log.url)});
+    if(what==='job')view().job(it);
+    if(what==='more')view().menu(el,extras(it).map(n=>[n.do==='share'?'링크로 보내기':n.label,()=>run(it,k,n,el)]));
+    if(what==='next')run(it,k,it.next[i],el);
+    if(what==='act')send(k,it.lines[i].acts[n].call);
+  }
+  let ticking=0;
+  const roots=new Set();
+  function listen(root){
+    roots.add(root);
+    ticking||=setInterval(()=>{ for(const r of roots)r.querySelectorAll('[data-rc-since]').forEach(el=>{ const t=since(+el.dataset.rcSince);if(el.textContent!==t)el.textContent=t }) },20000);
+    root.addEventListener('click',e=>{
+      const el=e.target.closest?.('[data-rc]');
+      if(!el)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!el.disabled)press(el);
+    },true);
+    root.addEventListener('play',e=>mediaPlays(e.target),true);
+    root.addEventListener('error',e=>{
+      if(!e.target.matches?.('.rc-pics img'))return;
+      const s=see(e.target.closest('[data-card]').dataset.card);
+      s.lost={...s.lost,[e.target.getAttribute('src')]:1};view().log();
+    },true);
+  }
+  /* 카드 모양을 바꾸는 이 화면의 것까지 담은 표. 같으면 다시 그리지 않는다 */
+  const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([it,at.get(keyOf(it,page))]):'';
+  return {html,step,sign,listen};
+})();

@@ -76,6 +76,7 @@ export class Plop {
   /// 이 plop 만의 자리와, AI 노릇을 할 것. 깔려 있는 다른 AI 와 GitHub 도구는 못 찾게 한다: 기계마다 결과가 달라지지 않게.
   own() {
     const actor = join(HERE, 'acted.py'), claude = WIN ? join(this.box, 'claude.cmd') : actor, none = join(this.box, 'none');
+    mkdirSync(this.box, { recursive: true });   // 켜기 전에 물어보는 점검도 있다
     if (WIN) writeFileSync(claude, `@python "${actor}" %*\r\n`);
     else chmodSync(actor, 0o755);
     return {

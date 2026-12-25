@@ -1,4 +1,4 @@
-// 작업실의 스레드 화면: 탭, 진행 기록과 세부 내용, 결과를 옆에 띄우기, 최신 대화로 가기, 활동 칸.
+// 작업실의 스레드 화면: 탭, 결과 카드의 과정과 세부 내용, 결과를 옆에 띄우기, 최신 대화로 가기, 활동 칸.
 import { does } from '../hand.mjs';
 
 export const title = '작업실: 스레드 화면';
@@ -66,22 +66,24 @@ async function reading(t, id) {
     await t.sees('#inspect >> text=씨앗 셋을 골랐어요');
     await t.same(() => t.text('#messages h1'), ROOM, '대화가 바뀌었어요');
   });
-  await t.check('진행 기록: 펴면 거친 단계가 차례로 보이고 다시 누르면 접힘', async () => {
+  await t.check('결과 카드의 과정: 펴면 거친 단계가 차례로 보이고 다시 누르면 접힘', async () => {
     await open(t, '씨앗 고르기');
-    await t.press('#messages summary');
-    await t.sees('#messages details[open] >> text=씨앗 모으기');
-    await t.sees('#messages details[open] >> text=철에 맞는 것 고르기');
-    await t.press('#messages summary');
-    await t.gone('#messages details[open]');
+    const fold = '#messages .rc [data-rc=fold]', step = '#messages .rc-work li';
+    await t.press(fold);
+    await t.sees(step + ' >> text=씨앗 모으기');
+    await t.sees(step + ' >> text=철에 맞는 것 고르기');
+    await t.press(fold);
+    await t.gone(step);
   });
   await t.check('세부 내용: 요청과 결과가 나오고, 검토 창에서 보기와 닫기가 됨', async () => {
     await open(t, '씨앗 고르기');
-    await t.press('#messages ' + does('details'));
+    const more = '#inspect-footer ' + does('details');
+    await t.press(more);
     await t.sees('#dialog-body >> text=씨앗 골라 줘');
     await t.sees('#dialog-body >> text=씨앗 셋을 골랐어요');
     await t.press('#layer ' + does('look'));
     await t.sees('#inspect >> text=씨앗 셋을 골랐어요');
-    await t.press('#messages ' + does('details'));
+    await t.press(more);
     await t.keys('Escape');
     await t.gone('#layer .sheet');
   });

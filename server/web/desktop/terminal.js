@@ -231,7 +231,7 @@ const portName=r=>(r.label||r.title||r.proc)+' · '+r.port,portOf=port=>X.ports.
 async function portList(){
  X.ports=asList((await jget('/ports')).ports);
  const from=r=>r.term?'터미널':r.job?'작업 #'+r.job:'';
- popup('ports','열린 포트',X.ports.map(r=>option('port',portName(r),'',{port:r.port},r.proc,`<small>${from(r)}</small>`)).join('')||'<p>지금 도는 서버가 없어요.</p>')
+ popup('ports','열린 포트',X.ports.map(r=>option('port',portName(r),'',{port:r.port},(r.label||r.title||r.proc)===r.proc?'':r.proc,`<small>${from(r)}</small>`)).join('')||'<p>지금 도는 서버가 없어요.</p>')
 }
 function portMenu(port){
  const r=portOf(port);if(!r)return;

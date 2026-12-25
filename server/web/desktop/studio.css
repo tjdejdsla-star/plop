@@ -3,7 +3,7 @@
 svg{stroke-width:1.5}
 .icon svg,#rail svg,.empty>svg{width:18px;height:18px}
 .text svg,.select svg,.search svg,.pj svg,.new-thread svg,.option svg,#inspect-bar .icon svg,#inspect-footer .icon svg,.mini-tabs svg,.work-row .icon svg,.tab svg,.file svg,.change svg,.related svg,.stage svg{width:16px;height:16px}
-.select svg:last-child,.crumb svg,.folder .icon svg,.question-title svg,.receipt svg:last-child{width:14px;height:14px}
+.select svg:last-child,.crumb svg,.folder .icon svg,.receipt svg:last-child{width:14px;height:14px}
 .combine svg{width:16px;height:16px}
 .icon{width:32px;height:32px}
 #bar{grid-template-columns:minmax(0,1fr) min(32%,440px) minmax(0,1fr);padding:0 10px 0 16px}
@@ -41,7 +41,6 @@ svg{stroke-width:1.5}
 .meter{display:flex;gap:3px;margin-left:4px}.meter i{width:18px;height:3px;border-radius:2px;background:var(--edge)}.meter .full{background:var(--text)}
 .work-row{padding:0 8px 0 0;border:0}.work-row+.work-row{border-top:1px solid var(--line)}.work{min-height:54px;padding:6px 6px 6px 16px;border-radius:0;gap:10px}.work:hover:not(:disabled){background:none}.work-row:hover{background:var(--hover)}
 .work .aiName{min-width:80px;font-size:13px;font-weight:500;color:var(--faint)}.work b{font-weight:560}.work .state{width:20px}
-.answers button{min-height:34px}
 
 .activity-row{min-height:30px;font-size:13px}#activity{padding:4px 20px 10px}
 #inspect-tabs .tab{font-size:13px;padding:0 10px}#inspect-tabs{padding:0 8px 0 10px}#inspect-bar,#inspect-footer{padding:0 10px 0 12px}
@@ -52,14 +51,13 @@ svg{stroke-width:1.5}
 .is-aux #chat{background:none;box-shadow:none}#aux-bar{background:var(--paper);border-radius:14px 14px 0 0;box-shadow:inset 0 0 0 .5px var(--line)}#aux-bar b{font-size:14px}
 .is-tool #projects{padding:0 2px 8px 6px}
 #tool-pane{display:flex;flex-direction:column;min-height:0;flex:1}
-#tool-head{flex:none;padding:6px 4px 6px 10px}#tool-head .row{min-height:36px;gap:0}#tool-head h1{font-size:18px;letter-spacing:-.03em}#tool-head .icon{color:var(--mute)}#tool-head h1.of{display:flex;gap:5px;min-width:0}#tool-head h1.of :not(.truncate){flex:none;font-style:normal}
+#tool-head{flex:none;padding:6px 4px 6px 10px}#tool-head .row{min-height:36px;gap:0}#tool-head h1{font-size:18px;letter-spacing:-.03em}#tool-head h1+small{margin-left:7px;font-size:13px}#tool-head .icon{color:var(--mute)}#tool-head h1.of{display:flex;gap:5px;min-width:0}#tool-head h1.of :not(.truncate){flex:none;font-style:normal}
 #tool-list{flex:1;overflow:auto;overscroll-behavior:contain;padding:0 4px 12px 0}
 #tool-list h3{margin:12px 10px 4px;font-size:12px;font-weight:560;color:var(--faint)}#tool-list h3:first-child{margin-top:4px}
 .item{width:100%;min-height:54px;padding:8px 10px;gap:10px;align-items:flex-start;justify-content:flex-start;border-radius:12px;font-weight:400}
 .item+.item,.item-row+.item-row{margin-top:2px}
 .item .aiName{height:20px}.item b{font-size:14px;font-weight:540;line-height:20px}.item .sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;white-space:normal;color:var(--mute);font-size:13px;line-height:18px;margin-top:1px}
 .item .end{display:flex;align-items:center;gap:2px;height:20px;flex:none;margin-right:-4px}.item .end small{font-size:12px}.item .state{width:18px}.item .state[data-state=done]{visibility:hidden}
-.item.asks .sub{-webkit-line-clamp:2}
 .item time{width:44px;flex:none;font-size:14px;line-height:20px;font-weight:500;color:var(--text)}.item:has(.tile){align-items:center}
 .item-row{display:flex;align-items:center;gap:6px;padding-right:10px;border-radius:12px}.item-row .item{flex:1;min-width:0}.item-row:hover{background:var(--hover)}.item-row:has(.chosen){background:var(--chosen)}.item-row .item,.item-row .item:hover:not(:disabled){background:none}
 .jot{display:flex;align-items:center;gap:8px;height:36px;margin:6px 4px 2px -4px;padding:0 10px;border-radius:10px;background:var(--hover);color:var(--mute)}.jot:focus-within{background:var(--paper);box-shadow:0 0 0 1px var(--edge)}.jot input{color:var(--ink);font-size:13px}.jot svg{width:15px;height:15px}
@@ -85,10 +83,6 @@ svg{stroke-width:1.5}
 #home-side{width:344px;flex:none;margin-left:7px}
 #side-tabs{gap:4px}#side-tabs small{color:var(--faint);font-weight:560;margin-left:-2px}#side-body{flex:1;overflow:auto;padding:8px 10px 20px}
 #side-body h3{margin:14px 10px 6px;font-size:12px;font-weight:560;color:var(--faint)}
-.ask{margin:0 0 8px;padding:12px 14px 14px;border-radius:14px;border:1px solid var(--edge)}.ask-from{display:flex;align-items:center;gap:6px;margin:-4px 0 4px -6px}.ask-from .text{padding:0 6px}.ask-from small{margin-left:auto}.ask p{font-size:15px;font-weight:560;line-height:1.5;margin-bottom:12px}
-.does{display:block;margin-top:3px;color:var(--mute);font-size:12.5px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
-.ask .does{margin:-6px 0 10px}
-.ask .answers{display:flex}
 .got{width:100%;min-height:54px;padding:6px 10px;gap:11px;justify-content:flex-start;border-radius:12px}.got b{font-weight:560}.got .muted{font-size:13px}.got small{align-self:flex-start;margin-top:3px}
 .past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px;border-radius:16px 16px 5px 16px}
 .compact #home-side{width:300px}.compact .flow .where{display:none}
@@ -155,7 +149,6 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .flip{width:34px;height:20px;min-height:20px;padding:2px;border-radius:10px;justify-content:flex-start;background:var(--edge)}.flip:hover:not(:disabled){background:var(--edge)}.flip i{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:translate .12s ease-out}.flip[aria-checked=true],.flip[aria-checked=true]:hover:not(:disabled){background:var(--text)}.flip[aria-checked=true] i{translate:14px 0;background:var(--paper)}
 .legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{flex-wrap:wrap;gap:6px 10px;font-size:11.5px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:10px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
 /* 으뜸 단추는 어디서나 오른쪽 끝 */
-.answers{display:flex;flex-direction:row-reverse;justify-content:flex-start}
 /* 처음 쓰는 화면 */
 #composer.locked{background:var(--chosen);box-shadow:none}#composer.locked .inputActions{opacity:.45}
 .got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
@@ -215,4 +208,4 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .one-tab #inspect-tabs{display:none}.one-tab #inspect-bar{height:var(--strip,46px)}
 #matches .got,#matches .option{gap:10px;padding-inline:12px}#matches .got>.aiName{width:16px;justify-content:center;flex:none}#matches .option>svg,#matches .option>.gi{width:16px;flex:none}
 /* 고른 것과 답할 질문만 가장 또렷하게 */
-.question b,.ask p,.folder.selected .pj b,.chosen b{color:var(--ink)}.folder.selected .pj b,.item.chosen b,.item-row .chosen b{font-weight:620}
+.folder.selected .pj b,.chosen b{color:var(--ink)}.folder.selected .pj b,.item.chosen b,.item-row .chosen b{font-weight:620}

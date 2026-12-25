@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { does, WIN } from '../hand.mjs';
+import { HOME, answer, card } from './asks.mjs';
 
 export const title = '제때 도는 예약';
 
@@ -104,16 +105,12 @@ async function late(t) {
     await t.until(asked, '묻지 않아요', 20);
     if (await threadOf(t, '자전거')) throw Error('묻지도 않고 시작했어요');
     await t.press('#rail ' + does('home'));
-    await t.press(t.page.locator('#side-body ' + does('other', { k: 'msg' }), { hasText: '자전거' }));
-    const fold = '#mn [data-act="ib:open"]', open = () => t.attr(fold, 'aria-expanded');
-    await t.same(open, 'true', '홈에서 누른 글이 펼쳐진 채로 열리지 않아요');
-    for (const [how, want] of [[fold, 'false'], [fold, 'true'], [fold, 'false'], ['#mn [data-act="ib:preview"]', 'true']]) {
-      await t.press(how);
-      await t.same(open, want, '받은 글이 접히거나 펼쳐지지 않아요');
-    }
-    await t.write('#mn [data-in^="inbox:"]', '조금 있다가');
-    await t.write('#mn [data-in^="inbox:"]', '');
-    await t.button('지금 하기', { nth: -1 });   // 왼쪽 목록에도 접힌 채로 같은 단추가 있다
+    const asks = HOME + ':has-text("자전거")', send = `${asks} ${card('write')}`;
+    await t.write(asks + ' .tc-write input', '조금 있다가');
+    await t.same(() => t.page.locator(send).isEnabled(), true, '적었는데 보낼 수 없어요');
+    await t.write(asks + ' .tc-write input', '');
+    await t.same(() => t.page.locator(send).isEnabled(), false, '비었는데 보낼 수 있어요');
+    await t.press(`${asks} ${answer('지금 하기')}`);
     await t.until(() => threadOf(t, '자전거'), '눌렀는데 시작되지 않아요', 30);
   }, { seconds: 80, fine: /404 GET \/screen\/asks\.json/ });   // Mac 의 허용 창이 떠 있는지 묻는 것. 없는 것이 맞다
 }

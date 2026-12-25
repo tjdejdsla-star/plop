@@ -38,7 +38,6 @@ const JOINED: [(&str, &[&str]); 3] = [
             "screen",
             "terminal",
             "slide",
-            "next",
             "tools",
             "auto",
             "memo",

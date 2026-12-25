@@ -54,7 +54,7 @@ function buildFrame(){
     <section id="activity"></section>
     <section id="library" hidden></section>
    </main>
-   <aside id="home-side" class="pane" aria-label="확인할 것과 지난 대화"><div id="side-tabs" class="strip"></div><div id="side-body"></div></aside>
+   <aside id="home-side" class="pane" aria-label="내 차례와 지난 대화"><div id="side-tabs" class="strip"></div><div id="side-body"></div></aside>
    <div id="east" class="grip" role="separator" tabindex="0" aria-label="검토 창 너비" aria-orientation="vertical"></div>
    <aside id="inspect" class="pane" aria-label="검토 창">
     <div id="inspect-tabs" class="strip"></div><div id="inspect-bar"></div>
@@ -115,7 +115,7 @@ function setupGrips(){
  }
 }
 function sidebar(){
- const rows=ids(),active=X.tool||(isHome()?'home':'main'),me=turns();
+ const rows=ids(),active=X.tool||(isHome()?'home':'main'),me=turnN();
  if(!X.tool&&(X.project||X.thread))X.last={p:X.project,id:X.thread};
  const sign=(k,on)=>k==='home'?symbol():ic(on&&ICON[k+'F']?k+'F':k);
  setHtml('#rail',navActions.map(([a,l,i])=>btn(a,l+(a==='inbox'&&me?' '+me+'개':''),sign(i,active===a)+`<span>${l}</span>`+(a==='inbox'&&me?`<em>${me}</em>`:''),'nav '+(active===a?'chosen':''),{},active===a?'aria-current="page"':'')).join('')+
@@ -124,7 +124,7 @@ function sidebar(){
  setHtml('#crumb',isHome()||X.tool&&!X.thread||X.tool==='made'?'':btn('project-menu','프로젝트 선택',`<span class="truncate">${esc(X.project||'그 밖의 일')}</span>`+ic('chev'),'crumb'));
  q('[data-do=back]').disabled=X.at<=0;q('[data-do=forward]').disabled=X.at>=X.trail.length-1;
  const conn=X.waiting?'불러오는 중':X.offline?'연결 끊김':placeName();
- setHtml('#statusbar',(rows.length&&!isHome()&&!X.tool?btn('inbox','내 차례와 새 결과',['me','run','new'].map(k=>[k,rows.filter(t=>t.phase===k).length]).filter(v=>v[1]).map(([k,v])=>`<span class="tally">${mark(k)}${phases[k]} ${v}</span>`).join(''),'path'):'')+
+ setHtml('#statusbar',(rows.length&&!isHome()&&!X.tool?btn('inbox','내 차례와 새 결과',['me','run','new'].map(k=>[k,k==='me'?me:rows.filter(t=>t.phase===k).length]).filter(v=>v[1]).map(([k,v])=>`<span class="tally">${mark(k)}${phases[k]} ${v}</span>`).join(''),'path'):'')+
   `<span class="grow"></span>${btn('device','연결 상태 보기',`<span class="pin ${X.offline?'off':''}"></span><span class="truncate">${esc(conn)}</span>`,'path')}${btn('usage','AI 사용량',useLine(),'text')}`);
  renderTree();renderTabs();layout();renderHome()
 }
@@ -218,6 +218,6 @@ deskOpen=function(kind,id){
  const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(doneOf('job:'+job).t?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
  if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
  if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
- goHome(false);if(kind==='ask'&&looseAsks().some(a=>String(a.id)===id))openOther('ask',id);
+ if(kind==='ask')showTool('inbox');else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
  return true
 };

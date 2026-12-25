@@ -1,9 +1,10 @@
 // 좁은 창: 내 차례. 허용과 고르는 카드, 스레드 밖에서 온 확인에 답하고 AI 가 받은 답까지 본다.
 import { act, goTab, out, PANE, SMALL } from '../narrow.mjs';
+import { answer, card } from './asks.mjs';
 
 export const title = '좁은 창: 내 차례';
 export const size = SMALL;
-const INBOX = `${PANE} .pg.inbox`, TALK = `${PANE} .th-pg`;
+const INBOX = `${PANE} .pg.inbox`, CARD = INBOX + ' .tc', TALK = `${PANE} .th-pg`;
 const end = said => `다 했어요.\n\n요약: ${said}.\n파일: 없음`;
 
 export async function run(t) {
@@ -41,31 +42,37 @@ async function opening(t) {
 
 async function allowing(t) {
   for (const [name, key, want] of [['허용', '2', '도구를 깔았어요'], ['거절', '1', '깔지 않았어요']]) {
-    for (const [how, press] of [['누르면', () => t.press(`${TALK} .mine button >> text=${name}`)], [`숫자 글쇠 ${key} 를 누르면`, () => t.keys(key)]]) {
-      await t.check(`내 차례의 줄 › ${name} ${how}: AI 가 그 답을 받아 일을 마치고 내 차례에서 빠짐`, async () => {
+    for (const [how, press] of [['누르면', at => t.press(`${at} ${answer(name)}`)], [`숫자 글쇠 ${key} 를 누르면`, () => t.keys(key)]]) {
+      await t.check(`내 차례의 카드 › ${name} ${how}: AI 가 그 답을 받아 일을 마치고 내 차례에서 빠짐`, async () => {
         const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
         await inbox(t);
-        await t.press(`${INBOX} ${act('pick', 'ib:' + line.id)}`);
-        await t.sees(`${TALK} .mine`);
-        await press();
+        await t.sees(CARD);
+        await press(CARD);
         await t.phase(line.id, 'new');
         const got = await said(t, line.id);
         if (!got.includes(want)) throw Error(`AI 가 다른 답을 받았어요: ${got}`);
-        await t.gone(`${TALK} .mine`);
-        await t.press(`${PANE} ${act('back')}`);
-        await t.gone(`${INBOX} ${act('pick', 'ib:' + line.id)}`);
+        await t.gone(CARD);
       });
     }
   }
+  await t.check('카드의 스레드 이름: 누르면 그 대화가 열리고 거기서도 답할 수 있음', async () => {
+    const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
+    await inbox(t);
+    await t.press(`${CARD} ${card('open')}`);
+    await t.press(`${TALK} ${answer('거절')}`);
+    await t.phase(line.id, 'new');
+    await t.gone(TALK + ' .tc-acts');
+    await t.press(`${PANE} ${act('back')}`);
+    await t.gone(CARD);
+  });
 }
 
 async function choosing(t) {
-  for (const [i, name] of ['파랑', '초록'].entries()) {
+  for (const name of ['파랑', '초록']) {
     await t.check(`고르는 카드 › ${name}: AI 가 그 답대로 이어 함`, async () => {
       const line = await t.give('표지 하나 만들어 줘', { want: 'me' });
       await inbox(t);
-      await t.press(`${INBOX} ${act('pick', 'ib:' + line.id)}`);
-      await t.press(`${TALK} .ch, ${TALK} .mine button`, { nth: i });
+      await t.press(`${CARD} ${answer(name)}`);
       await t.phase(line.id, 'new');
       const { items } = await t.get('/threads/' + line.id);
       if (!JSON.stringify(items).includes(name)) throw Error('고른 것이 대화에 남지 않았어요');
@@ -78,52 +85,42 @@ const knock = (t, name) => t.post('/internal/asks', { tool_name: 'Bash', tool_in
 const status = async (t, ask) => (await t.get('/internal/asks/' + ask.id)).status;
 
 async function outside(t) {
-  const open = async ask => { await inbox(t); await t.press(`${INBOX} ${act('pick', 'ask:' + ask.id)}`); await t.sees(`${PANE} .acts`); };
-  for (const [name, a, want] of [['거절', '0', 'denied'], ['이번만', 'once', 'allowed']]) {
+  for (const [name, want] of [['거절', 'denied'], ['이번만', 'allowed']]) {
     await t.check(`스레드 밖에서 온 확인 › ${name}: 물은 쪽에 그 답이 가고 내 차례에서 빠짐`, async () => {
       const ask = await knock(t, 'Git');
-      await open(ask);
-      await t.press(`${PANE} ${act('ask')}[data-a="${a}"]`);
+      await inbox(t);
+      await t.press(`${CARD} ${answer(name)}`);
       await t.until(async () => await status(t, ask) === want, '물은 쪽에 답이 가지 않았어요');
-      await t.gone(`${INBOX} ${act('pick', 'ask:' + ask.id)}`);
+      await t.gone(CARD);
     });
   }
-  await t.check('열어 둔 확인에 다른 데서 먼저 답하면: 이미 답했다고 나오고, 뒤로 누르면 내 차례로 돌아옴', async () => {
+  await t.check('보고 있는 확인에 다른 데서 먼저 답하면: 카드가 걷힘', async () => {
     const ask = await knock(t, 'Git');
-    await open(ask);
+    await inbox(t);
+    await t.sees(CARD);
     await t.post('/ask/' + ask.id, { allow: false });
-    await t.sees(`${PANE} >> text=이미 답한 확인이에요`);
-    await t.press(`${PANE} ${act('back')}`);
-    await t.sees(INBOX);
+    await t.gone(CARD);
   });
-  await t.check('거절을 길게 누르면: 까닭 적는 칸이 나오고, 그만두기로 닫고, 적어 보내면 까닭이 전해짐', async () => {
-    const ask = await knock(t, 'Git');
-    const hold = async () => {
-      await t.find(`${PANE} ${act('ask')}[data-a="0"]`).first().hover();
-      await t.page.mouse.down();
-      await t.sees(`${PANE} [data-in="deny:${ask.id}"]`);
-      await t.page.mouse.up();
-    };
-    await open(ask);
-    await hold();
-    await t.press(`${PANE} ${act('denyx')}`);
-    await t.gone(`${PANE} [data-in="deny:${ask.id}"]`);
-    if (await status(t, ask) !== 'pending') throw Error('그만두었는데 답이 갔어요');
-    await hold();
-    await t.write(`${PANE} [data-in="deny:${ask.id}"]`, '지금은 깔지 마');
+  await t.check('거절을 길게 누르면: 까닭 적는 칸이 나오고, 적어 보내면 까닭이 전해짐', async () => {
+    const ask = await knock(t, 'Git'), why = CARD + ' .tc-write input';
+    await inbox(t);
+    await t.find(`${CARD} ${answer('거절')}`).first().hover();
+    await t.page.mouse.down();
+    await t.sees(why);
+    await t.page.mouse.up();
+    if (await status(t, ask) !== 'pending') throw Error('까닭을 적기 전에 답이 갔어요');
+    await t.write(why, '지금은 깔지 마');
     await t.keys('Enter');
     await t.until(async () => await status(t, ask) === 'denied', '거절이 가지 않았어요');
     const got = JSON.stringify(await t.get('/internal/asks/' + ask.id));
     if (!got.includes('지금은 깔지 마')) throw Error(`까닭이 가지 않았어요: ${got}`);
   });
-  for (const [v, name, want] of [['deny', '거절', 'denied'], ['allow', '허용', 'allowed']]) {
-    await t.check(`확인이 둘일 때 › 2개 ${name}: 두 곳 모두에 답이 가고 내 차례에서 빠짐`, async () => {
-      const asks = [await knock(t, 'Git'), await knock(t, 'Node')];
-      await inbox(t);
-      await t.press(`${INBOX} ${act('askall', v)}`);
-      for (const ask of asks) await t.until(async () => await status(t, ask) === want, '답이 가지 않은 것이 있어요');
-      await t.gone(`${INBOX} ${act('askall', v)}`);
-    });
-  }
+  await t.check('확인이 둘일 때 › 모두 이번만: 두 곳 모두에 답이 가고 내 차례에서 빠짐', async () => {
+    const asks = [await knock(t, 'Git'), await knock(t, 'Node')];
+    await inbox(t);
+    await t.press(`${INBOX} ${card('all')}`);
+    for (const ask of asks) await t.until(async () => await status(t, ask) === 'allowed', '답이 가지 않은 것이 있어요');
+    await t.gone(CARD);
+  });
   await out(t);
 }

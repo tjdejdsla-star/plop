@@ -49,10 +49,6 @@
 .rm-tail svg{flex:none;width:16px;height:14px;margin-bottom:-6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;opacity:.7}
 .rm-tail span{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(hover:hover){.rm-tail:hover{color:var(--s-ink,var(--ink))}}
-.rm-ask{display:flex;flex-direction:column;gap:8px}
-.rm-ask small{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
-.rm-ask small .mk{display:grid;place-items:center;width:14px;height:14px}
-.rm-ask .acts{display:flex;flex-wrap:wrap;gap:6px}
 /* 결과 그림은 실선으로 그 줄에 잇는다 */
 .pjr{position:relative;display:flex;align-items:center;gap:6px;min-height:50px;margin:-1px 0 6px var(--pjx);padding-left:24px}
 .pjr::before{content:"";position:absolute;left:6px;top:-3px;width:18px;height:28px;border:solid #ADADAD;border-width:0 0 1px 1px;border-radius:0 0 0 9px}
