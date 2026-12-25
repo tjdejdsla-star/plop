@@ -28,6 +28,8 @@ const HELP: [(&str, &str); 13] = [
 const ACTIVE: [&str; 3] = ["planning", "queued", "running"];
 /// 서버가 한 번에 붙잡는 최대(120초)보다 조금 짧게.
 const HOLD: u64 = 110;
+/// 여러 곳을 찾거나 읽고 오는 데 드는 가장 긴 시간.
+const SEEK: u64 = 300;
 
 type Done = Result<i32, Fail>;
 
@@ -138,6 +140,7 @@ impl Cli {
             "open" => Some(Cli::open),
             "pair" => Some(|c, _| c.browse("/internal/link/page")),
             "status" => Some(|c, _| c.status()),
+            "seek" => Some(Cli::seek),
             _ => None,
         };
         match known {
@@ -156,6 +159,14 @@ impl Cli {
             true => print(&serde_json::to_string_pretty(v).unwrap_or_default()),
             false => print(text),
         }
+    }
+
+    /// 일하는 AI 의 조사(seek/). 그림을 둘 자리를 알게 지금 폴더도 보낸다.
+    fn seek(&self, args: Args) -> Done {
+        let here = std::env::current_dir().unwrap_or_default();
+        let said = self.plop.post_for("/internal/seek", &json!({"args": args.0, "cwd": here.to_string_lossy()}), SEEK)?;
+        print(st(&said["text"]));
+        Ok(int(&said["code"]) as i32)
     }
 
     // ---------------------------------------------------------------- 맡기기

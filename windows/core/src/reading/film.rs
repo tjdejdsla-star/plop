@@ -100,26 +100,14 @@ fn ask(program: &Path, args: &[&str], url: &str, limit: Duration) -> Option<Stri
 }
 
 /// 받은 것을 두었다가 끝나면 통째로 지우는 자리.
-struct Room(PathBuf);
-
-impl Room {
-    fn new(id: &str) -> Option<Room> {
-        let at = std::env::temp_dir().join(format!("plop-film-{id}-{}", token(4)));
-        std::fs::create_dir_all(&at).ok().map(|()| Room(at))
-    }
-
-    fn file(&self, stem: &str) -> Option<PathBuf> {
-        let all = std::fs::read_dir(&self.0).ok()?.flatten().map(|e| e.path());
-        all.into_iter().find(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().split('.').next() == Some(stem)))
-    }
+fn room(id: &str) -> Option<Room> {
+    Room::new(&format!("film-{id}")).ok()
 }
 
-impl Drop for Room {
-    fn drop(&mut self) {
-        if let Err(e) = std::fs::remove_dir_all(&self.0) {
-            note!("받은 영상을 지우지 못했어요: {e}");
-        }
-    }
+/// 받아 둔 자리에서 이름이 stem 인 파일.
+fn file(room: &Room, stem: &str) -> Option<PathBuf> {
+    let all = std::fs::read_dir(&room.0).ok()?.flatten().map(|e| e.path());
+    all.into_iter().find(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().split('.').next() == Some(stem)))
 }
 
 // ---------------------------------------------------------------- 보기
@@ -145,13 +133,13 @@ fn seen(app: &A, film: &Film) -> Option<String> {
     if long.trim().parse::<f64>().is_ok_and(|s| s > LONGEST) {
         return None;
     }
-    let room = Room::new(&film.id)?;
+    let room = room(&film.id)?;
     let got: Vec<(&str, PathBuf)> = PARTS
         .iter()
         .filter_map(|(stem, name, form)| {
             let to = room.0.join(format!("{stem}.%(ext)s"));
             ask(&program, &["--no-part", "--max-filesize", BIGGEST, "-f", form, "-o", &to.to_string_lossy()], &film.url, LOOK)?;
-            Some((*name, room.file(stem)?))
+            Some((*name, file(&room, stem)?))
         })
         .collect();
     if got.is_empty() {
@@ -198,11 +186,11 @@ fn told_by(program: &Path, film: &Film) -> Option<(String, bool)> {
     }
     let track = track(&info);
     let lines = track.as_ref().and_then(|(lang, made)| {
-        let room = Room::new(&film.id)?;
+        let room = room(&film.id)?;
         let to = room.0.join("sub.%(ext)s");
         let kind = if *made { "--write-subs" } else { "--write-auto-subs" };
         ask(program, &["--skip-download", kind, "--sub-langs", lang, "--sub-format", "vtt", "-o", &to.to_string_lossy()], &film.url, ASK)?;
-        std::fs::read_to_string(room.file("sub")?).ok().map(|raw| subtitles(&raw)).filter(|l| !l.is_empty())
+        std::fs::read_to_string(file(&room, "sub")?).ok().map(|raw| subtitles(&raw)).filter(|l| !l.is_empty())
     });
     let whole = track.is_none() || lines.is_some();
     let sub = match (track, lines) {

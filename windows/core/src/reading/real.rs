@@ -12,10 +12,15 @@ static VIA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https://vertexaisear
 static REAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^https?://[^\s<>()"'\[\]\\]+$"#).unwrap());
 
 pub fn fix(web: &Web, text: &str) -> String {
+    upto(web, text, MOST)
+}
+
+/// 주소를 most 개까지 바꾼다.
+pub fn upto(web: &Web, text: &str, most: usize) -> String {
     let mut urls: Vec<&str> = VIA.find_iter(text).map(|m| m.as_str()).collect();
     urls.sort_unstable();
     urls.dedup();
-    urls.truncate(MOST);
+    urls.truncate(most);
     let real: HashMap<&str, String> = std::thread::scope(|on| {
         let asked: Vec<_> = urls.iter().map(|url| (*url, on.spawn(|| web.leads(url, WAIT)))).collect();
         let safe = |to: &String| to.len() <= 600 && REAL.is_match(to);

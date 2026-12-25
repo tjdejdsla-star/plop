@@ -184,6 +184,10 @@ impl Claude {
         match (req.tools, req.stream) {
             (Tools::None, false) => add(&["--output-format", "json", "--tools", "", "--strict-mcp-config"]),
             (Tools::None, true) => add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config"]),
+            (Tools::Seek, _) => {
+                add(&["--output-format", "stream-json", "--verbose", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config"]);
+                add(&["--no-session-persistence"]);
+            }
             (Tools::Read, _) => {
                 // 지켜보는 사람 없이 메일·일정을 읽을 때는, 남이 쓴 글이 시켜도 인터넷이나 다른 파일에 닿지 않게 한다(Read 는 긴 결과를 이어 읽는 데 쓴다)
                 let alone = req.light && !req.allow.is_empty();

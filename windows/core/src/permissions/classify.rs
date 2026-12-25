@@ -6,6 +6,7 @@ use super::look;
 use super::place::{Ground, Spot};
 use super::shell::Shell;
 use super::words::{secret, KEYBOX};
+use crate::seek;
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -32,9 +33,20 @@ pub fn shell_of(tool: &str, input: &Value) -> Option<Shell> {
     }
 }
 
+/// 명령 하나. 우리 조사 도구를 부르면 그 말을 빼고 남는 것과 웹 찾기 가운데 더 조심스러운 쪽으로 본다.
+fn run(d: &Desk, sh: Shell, line: &str) -> Found {
+    // cmd 는 작은따옴표를 따옴표로 보지 않아 인자의 끝을 믿을 수 없다
+    let Some(rest) = (sh != Shell::Cmd).then_some(line).and_then(seek::without) else { return command::classify(d, sh, line) };
+    let found = command::classify(d, sh, &rest);
+    if found.kind == Kind::ReadWork || (d.mode)(Kind::Web) > (d.mode)(found.kind) {
+        return Found::tagged(Kind::Web, vec!["명령:조사".into()]);
+    }
+    found
+}
+
 pub fn classify(d: &Desk, tool: &str, input: &Value) -> Found {
     if let Some(sh) = shell_of(tool, input) {
-        return command::classify(d, sh, text(input, "command"));
+        return run(d, sh, text(input, "command"));
     }
     match tool {
         _ if READS.contains(&tool) => reading(d, input),

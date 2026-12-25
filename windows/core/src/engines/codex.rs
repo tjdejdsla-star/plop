@@ -292,7 +292,7 @@ fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut 
         let said = match req.tools {
             Tools::All => permissions::ask(app, &call),
             Tools::Read if permissions::only_reads(app, &call) => Ok(()),
-            Tools::Read => Err(LOOK_ONLY.into()),
+            Tools::Read | Tools::Seek => Err(LOOK_ONLY.into()),
             Tools::None => Err(String::new()),
         };
         said.map_err(|e| *why = e).is_ok()

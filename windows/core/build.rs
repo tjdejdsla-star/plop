@@ -194,7 +194,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
     println!("cargo:rerun-if-env-changed=PLOP_VERSION");
-    for d in ["web", "prompts", "locales", "cards.json", "tools", NEWAPP, GUIDE] {
+    for d in ["web", "prompts", "locales", "cards.json", "seek.json", "tools", NEWAPP, GUIDE] {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
@@ -229,6 +229,7 @@ fn main() {
     }
     out.put("guide.md", words::prompt(&read(&server.join(GUIDE))).as_bytes(), true);
     out.put("cards.json", words::json(parse(&server.join("cards.json")), words::text).to_string().as_bytes(), true);
+    out.put("seek.json", read(&server.join("seek.json")).as_bytes(), true);
     for p in files(&server.join("locales")) {
         let name = name_of(&p);
         if !name.starts_with('_') {

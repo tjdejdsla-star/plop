@@ -51,6 +51,7 @@ struct Turn {
 pub fn text(req: &Req) -> String {
     let lead = match req.tools {
         Tools::None => "도구를 쓰지 말고 글로만 답한다.\n\n",
+        Tools::Seek => "웹에서 찾는 도구만 쓴다.\n\n",
         Tools::Read => "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n",
         Tools::All => "",
     };

@@ -62,7 +62,7 @@ pub(super) fn readable(ext: &str) -> bool {
 }
 
 /// 글만 뽑는다. 못 뽑으면 빈 글.
-pub(super) fn extract(path: &Path) -> String {
+pub fn extract(path: &Path) -> String {
     let ext = ext(path);
     let text = match same(&ext) {
         "txt" | "md" | "csv" => front(path, PLAIN).map(|raw| decode(&raw, true).unwrap_or_else(|| String::from_utf8_lossy(&raw).into_owned())),

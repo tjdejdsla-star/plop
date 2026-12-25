@@ -106,7 +106,7 @@ pub fn clone(git: &str, branch: &str, paths: &[String], to: &Path) -> Result<Str
     }
     let at = to.with_extension("git");
     let _ = fs::remove_dir_all(&at);
-    let _gone = Scratch(at.clone());
+    let _gone = Room(at.clone());
     let mut args = vec!["clone", "--depth", "1", "--quiet", "--no-tags"];
     if !paths.is_empty() {
         args.extend(["--filter=blob:none", "--sparse"]);
@@ -136,15 +136,6 @@ pub fn clone(git: &str, branch: &str, paths: &[String], to: &Path) -> Result<Str
         gather(from, &dir)?;
     }
     Ok(commit)
-}
-
-/// 다 쓰면 지우는 폴더.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 /// 저장소가 시키는 것(훅, 바로 가기, 큰 파일 받기, 비밀번호 묻기)을 모두 끄고 git 을 부른다.
