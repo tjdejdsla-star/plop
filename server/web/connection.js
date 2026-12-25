@@ -133,7 +133,8 @@ function connectStream(){
         // A card in my turn can change while its thread stays: another question, or an answer that is still being held.
         ...[state.inbox?.running,state.inbox?.pending].map(list=>Array.isArray(list)?
           list.map(x=>[x.id,x.need?.ref,x.need?.text,x.need?.hold?.until].join()).sort():null),
-        (state.asks||[]).map(x=>[x.id,x.card?.hold?.until])
+        (state.asks||[]).map(x=>[x.id,x.card?.hold?.until]),
+        state.paused_jobs   // Held or let go while still in line: its status stays the same
       ]);
       if(workSignature!=null && workSignature!==next) invalidate();
       workSignature=next;
