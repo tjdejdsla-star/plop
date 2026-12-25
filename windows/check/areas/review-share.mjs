@@ -14,7 +14,7 @@ async function share(t, line) {
 }
 
 /// 중계인 척하는 것. 받은 것을 heard 에 적고, down 이면 받지 않는다.
-async function relay() {
+export async function relay() {
   const it = { heard: [], down: false };
   it.server = createServer(async (q, r) => {
     let body = '';
