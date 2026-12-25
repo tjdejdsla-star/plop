@@ -45,7 +45,7 @@ pub use strong::IMPORTANT;
 
 use crate::app::A;
 use crate::prelude::Piece;
-use crate::{conf, os};
+use crate::{conf, os, prompts};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
@@ -67,17 +67,16 @@ pub fn web_open() -> bool {
     open(kinds::Kind::Web)
 }
 
-/// 대화가 작업 폴더 밖에서도 열어 볼 수 있는 폴더들. 작업 폴더 밖 읽기를 묻지 않고 허용해 두었을 때만 있다.
+/// 대화가 작업 폴더 밖에서도 열어 볼 수 있는 폴더들. plop 쓰는 법은 늘, 그 밖은 작업 폴더 밖 읽기를 묻지 않고 허용해 두었을 때만.
 /// 처음에는 문서, 데스크탑, 다운로드이고 설정(talk_read_dirs)에서 바꾼다.
 pub fn open_dirs() -> Vec<PathBuf> {
-    if !open(kinds::Kind::ReadOut) {
-        return vec![];
-    }
-    let mut dirs: Vec<PathBuf> = match conf::get()["talk_read_dirs"].as_array() {
+    let mut dirs = match conf::get()["talk_read_dirs"].as_array() {
+        _ if !open(kinds::Kind::ReadOut) => vec![],
         Some(mine) => mine.iter().filter_map(Value::as_str).map(conf::expand).collect(),
-        None => os::known_folders().into_iter().flatten().collect(),
+        None => os::known_folders().into_iter().flatten().collect::<Vec<PathBuf>>(),
     };
     dirs.retain(|d| d.is_absolute() && *d != conf::home() && !os::asks_first(d) && d.is_dir());
+    dirs.push(prompts::guide());
     dirs
 }
 

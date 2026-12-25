@@ -133,7 +133,8 @@ fn a_talk_opens_other_folders_only_when_reading_outside_is_allowed() {
     let [mine, unasked] = ["open", "unasked"].map(crate::temp::folder);
     std::fs::write(unasked.join(crate::os::ASKS), "").unwrap();
     let dirs = json!([mine, unasked, mine.join("없는 폴더"), "~", "상대 길"]);
-    for (level, want) in [("basic", vec![]), ("auto", vec![mine])] {
+    let guide = crate::prompts::guide();
+    for (level, want) in [("basic", vec![guide.clone()]), ("auto", vec![mine, guide])] {
         crate::conf::save(json!({"perm_level": level, "talk_read_dirs": dirs})).unwrap();
         assert_eq!(super::open_dirs(), want, "{level}");
     }
