@@ -15,8 +15,8 @@ function Data-Question { Until { $p = Remover; if ($p) { Dialogs $p.Id | Where-O
 # 지우기를 누르고 그 물음에 답한다. 물음 창은 답을 받으면 곧바로 닫힌다
 function Remove-Answering($id) {
     Click-Item (Remove-Page) 1
-    $ask = Data-Question
-    Press-Until { Click-Item $ask $id } { -not (Shown $ask) } '답을 눌러도 물음 창이 남아요'
+    $box = Data-Question
+    Press-Until { Click-Item $box $id } { -not (Shown $box) } '답을 눌러도 물음 창이 남아요'
 }
 function Close-Remover {
     $null = Until { -not (Test-Path $exe) } 'plop 이 남아 있어요' 40

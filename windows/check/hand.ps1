@@ -87,6 +87,7 @@ function Click-Item($h, $id) {
     Start-Sleep 1   # 창이 떠오르는 중에는 눌리지 않는다
     Click-Piece $h $button
 }
+# 건네는 묶음 안에서는 press, ask, reason, try 를 제 변수로 쓰지 말 것: 여기의 것으로 바뀌어 읽힌다.
 # 누르고 그렇게 되기를 기다린다. 가상 기계에서는 드물게 누른 것이 사라져서, 사람처럼 세 번까지 다시 눌러 보고 그 일을 기록에 남긴다
 function Press-Until([scriptblock]$press, [scriptblock]$ask, $reason) {
     foreach ($try in 1..3) {
