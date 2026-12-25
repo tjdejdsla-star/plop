@@ -559,6 +559,7 @@ fn other_tools_are_read_the_same_way() {
     assert!(b.no("Monitor", json!({"command": format!("agent-desktop snapshot\n{}", " ".repeat(300_000))})).is_some(), "너무 길어 못 읽은 것");
     assert!(b.no("mcp__computer-use__left_click", json!({"coordinate": [1, 2]})).is_some());
     assert!(b.no("mcp__computer-use__screenshot", json!({})).is_none());
+    assert!(b.no("mcp__cua_repl__js", json!({"code": "await tab.click('다음')"})).is_some());
 }
 
 #[test]

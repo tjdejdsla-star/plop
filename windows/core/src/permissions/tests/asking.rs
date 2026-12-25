@@ -153,10 +153,16 @@ fn a_press_in_an_app_goes_through_the_same_door() {
     }
     // plop 밖의 세션은 그 창에 맡긴다
     let b = bench(json!({"perm_level": "super"}));
-    for (input, passes) in [(click(&refs[0]), true), (json!({"command": "cliclick c:1,2"}), true), (click(&refs[1]), false)] {
-        let call = Call { job: None, tool: "Bash", input: &input, id: "" };
+    for (tool, input, passes) in [
+        ("Bash", click(&refs[0]), true),
+        ("Bash", json!({"command": "cliclick c:1,2"}), true),
+        ("Bash", click(&refs[1]), false),
+        ("mcp__cua_repl__js", json!({"code": "x"}), true),
+        ("mcp__computer-use__left_click", json!({"coordinate": [1, 2]}), true),
+    ] {
+        let call = Call { job: None, tool, input: &input, id: "" };
         let v = judge::elsewhere(&b.app, &call, "Claude 세션".into(), "claude", "C:/work/shop", b.conf.clone(), windows());
-        assert_eq!(v.is_none(), passes, "{input}");
+        assert_eq!(v.is_none(), passes, "{tool} {input}");
     }
 }
 

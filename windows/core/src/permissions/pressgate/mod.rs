@@ -259,6 +259,9 @@ impl Reader<'_> {
 
 /// 좌표나 코드 한 덩이로만 누르는 화면 도구인가.
 fn blind(tool: &str) -> bool {
+    if chrome::scripted(tool) {
+        return true;
+    }
     let Some(act) = ["mcp__computer-use__", "mcp__computer_use__"].iter().find_map(|t| tool.strip_prefix(t)) else { return false };
     act == "app_menu" || ["click", "key", "type", "drag", "batch", "mouse_down", "mouse_up"].iter().any(|w| act.contains(w))
 }

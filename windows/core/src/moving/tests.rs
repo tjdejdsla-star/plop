@@ -347,8 +347,14 @@ fn secrets_stay_where_they_are_and_are_named() {
 #[test]
 fn only_settings_that_still_mean_something_come_over() {
     let (s, old) = (new_plop(), OldPlop::full());
+    let shot = old.dir.parent().unwrap().join("tools/appshot.mjs");
+    fs::create_dir_all(shot.parent().unwrap()).unwrap();
+    fs::write(&shot, "// 옛 판의 화면 찍기").unwrap();
     let r = moved(&old, &s);
     let c = parse(&fs::read_to_string(conf::data().join("config.json")).unwrap());
+    assert!(crate::toolkit::ours(&shot), "이어 하는 대화는 옛 도구를 그대로 부른다");
+    fs::write(&shot, "// 누가 고친 것").unwrap();
+    assert!(!crate::toolkit::ours(&shot));
     assert_eq!((&c["owner"]["name"], &c["parallel"], &c["lang"], &c["notify"]["push"]), (&json!("빵집 주인"), &json!(3), &json!("ko"), &json!(true)));
     assert_eq!(c["work_dir"], json!(old.work.to_string_lossy()), "적어 두지 않은 작업 폴더를 찾아 적는다");
     assert_eq!((&c["workshop"], &c["evolve"]["on"], &s.get("evolve")["trials"][0]["jobs"]["2"]), (&json!("_AI작업실"), &json!(true), &json!(1)));

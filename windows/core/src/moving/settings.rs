@@ -2,7 +2,7 @@
 use super::old::Old;
 use crate::permissions::kinds::Mode;
 use crate::prelude::*;
-use crate::{backup, paths};
+use crate::{backup, paths, toolkit};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -167,6 +167,8 @@ impl Settings {
         };
         let Some(dir) = dir else { return Ok(Work { gone: results.len(), ..Work::default() }) };
         self.patch.insert("work_dir".into(), json!(dir.to_string_lossy()));
+        let tools = old.dir.parent().map(toolkit::prints).filter(|t| t.as_object().is_some_and(|t| !t.is_empty()));
+        self.patch.extend(tools.map(|t| (toolkit::OLD.to_string(), t)));
         let there = there(&dir);
         Ok(Work { there, gone: results.len() - there, dir: Some(dir) })
     }
