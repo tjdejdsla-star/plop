@@ -1,7 +1,7 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Desk, Session};
-use super::{about, doing, drop, held, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::{about, doing, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
@@ -281,8 +281,11 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
     } else {
-        let extra = (!extra.is_empty()).then_some(Value::Object(extra));
-        route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, extra);
+        let bare = extra.is_empty() && !ans.is_empty();
+        route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, (!extra.is_empty()).then_some(Value::Object(extra)));
+        if bare {
+            offer::after(app, t, &ans);
+        }
     }
     Ok(())
 }

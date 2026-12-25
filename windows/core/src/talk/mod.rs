@@ -26,6 +26,7 @@ mod many;
 mod marks;
 mod moves;
 mod named;
+mod offer;
 pub mod once;
 mod plain;
 mod plan;
