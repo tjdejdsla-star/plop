@@ -114,6 +114,18 @@ fn names(all: &[String], most: usize) -> (String, bool) {
     (format!("{} 밖에 {}개", all[..most].join(", "), all.len() - most), false)
 }
 
+/// 지울 것들의 보일 이름과, 모두 도는 폴더 안의 것인지. 전체 경로는 안의 것이면 그 폴더부터, 밖의 것이면 집부터 적는다.
+fn seen(gone: &[String], cwd: &Path) -> (Vec<String>, bool) {
+    let mut here = true;
+    let names = gone.iter().map(|g| {
+        let p = Path::new(g);
+        let inside = p.strip_prefix(cwd).ok().filter(|r| !r.as_os_str().is_empty());
+        here &= inside.is_some() || p.is_relative();
+        inside.map_or_else(|| short(g), |r| r.to_string_lossy().into_owned())
+    });
+    (names.collect(), here)
+}
+
 impl Item {
     pub fn shell(&self) -> Option<Shell> {
         shell_of(&self.tool, &self.input).filter(|_| self.redo.is_empty())
@@ -177,9 +189,11 @@ impl Item {
                     f.push.push(p.clone());
                 }
                 Step::Remove(gone) => {
-                    let (names, all) = names(gone, 4);
-                    (f.full, f.grave) = (f.full && all && sure, true);
-                    f.says.push(format!("{at} 폴더에서 {} 지워요.", tie(&names, "을", "를")));
+                    let (seen, here) = seen(gone, &cwd);
+                    let (names, all) = names(&seen, 4);
+                    (f.full, f.grave) = (f.full && all && (sure || !here), true);
+                    let from = if here { format!("{at} 폴더에서 ") } else { String::new() };
+                    f.says.push(format!("{from}{} 지워요.", tie(&names, "을", "를")));
                     f.gone.extend(gone.iter().cloned());
                 }
                 Step::Run(name, args) => {
