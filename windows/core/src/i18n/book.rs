@@ -81,15 +81,14 @@ impl Book {
         if let Some(hit) = self.seen.lock().get(s) {
             return hit.clone();
         }
-        let out = self.whole(s, depth).unwrap_or_else(|| {
-            let cut = self.pieces(s, depth, 0);
+        let whole = self.whole(s, depth);
+        let out = match whole {
+            Some(v) if depth > 0 || left(&v) == 0 => v,
+            // 틀의 자리 하나가 다음 문장까지 삼켜 한글이 남았으면, 문장마다 나눈 쪽이 나을 때가 있다
+            Some(v) => Some(self.pieces(s, depth, 0)).filter(|cut| left(cut) < left(&v)).unwrap_or(v),
             // 반쯤만 옮긴 글은 섞어 보이지 않고 원문 그대로 둔다
-            if left(&cut) as f64 > 0.15 * left(s).max(1) as f64 {
-                s.to_string()
-            } else {
-                cut
-            }
-        });
+            None => Some(self.pieces(s, depth, 0)).filter(|cut| left(cut) as f64 <= 0.15 * left(s).max(1) as f64).unwrap_or_else(|| s.into()),
+        };
         let mut seen = self.seen.lock();
         if seen.len() > 4000 {
             seen.clear();
@@ -328,6 +327,13 @@ mod tests {
         let (k, v) = bare_half("허용하면 지워져요.", &json!("If you allow this, it will be deleted.")).unwrap();
         assert_eq!((k.as_str(), v), ("지워져요.", json!("It will be deleted.")));
         assert!(bare_half("지워져요.", &json!("Deleted.")).is_none());
+    }
+
+    #[test]
+    fn a_hole_does_not_swallow_the_next_sentence() {
+        let b = book(json!({"받는 곳: {1}.": "To: {1}.", "되돌리기 어려워요.": "It’s hard to undo.", "‘{1}’ 스레드를 지웠어요": "Deleted ‘{1}’"}));
+        assert_eq!(b.say("받는 곳: api.example.com. 되돌리기 어려워요."), "To: api.example.com. It’s hard to undo.");
+        assert_eq!(b.say("‘지민이, 상담 준비’ 스레드를 지웠어요"), "Deleted ‘지민이, 상담 준비’");
     }
 
     #[test]

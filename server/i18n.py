@@ -359,6 +359,10 @@ def _tr(s, code, depth=0):
     if hit is not None:
         return hit
     res = _tr_one(s, code, c, depth)
+    # 틀의 자리 하나가 다음 문장까지 삼켜 한글이 남았으면, 문장마다 나눈 쪽이 나을 때가 있다
+    if res is not None and not depth and _han_out(res):
+        cut = _split(s, code, c, depth, 0)
+        res = cut if _han_out(cut) < _han_out(res) else res
     if res is None:
         res = _split(s, code, c, depth, 0)
         if _han_out(res) > 0.15 * max(1, _han_out(s)):
