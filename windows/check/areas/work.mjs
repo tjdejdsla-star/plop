@@ -32,6 +32,7 @@ export async function run(t) {
   t.acts([
     { when: /하나하나/, do: [{ end: '요약: ' + LONG + '\n파일: 없음' }] },
     { when: /씨앗/, plan: { title: '씨앗 고르기', plan: ['씨앗 모으기', '철에 맞는 것 고르기'] }, do: [{ say: '[단계 1]\n씨앗을 모으고 있어요.' }, { say: '[단계 2]\n철에 맞는 것을 고르고 있어요.' }, { end: '요약: 씨앗 셋을 골랐어요.\n파일: 없음' }] },
+    { when: /물길/, plan: { title: '물길 내기' }, do: [{ say: '[단계 1]\n물길을 그리고 있어요.' }, { wait: 12 }, { end: '요약: 물길을 냈어요.\n파일: 없음' }] },
     { when: /울타리/, plan: { title: '울타리 재기' }, do: [{ end: FENCE }] },
   ]);
   await t.post('/projects', { name: ROOM });
@@ -40,6 +41,7 @@ export async function run(t) {
   await tabs(t);
   await reading(t, seed.id);
   await moves(t);
+  await links(t, seed.steps[0].job);
 }
 
 async function tabs(t) {
@@ -130,5 +132,21 @@ async function moves(t) {
     await atEnd('눌러도 맨 아래로 가지 않아요');
     await t.gone('.jump');
     await t.size(1180, 780);
+  });
+}
+
+/// 알림이나 주소로 열 때.
+async function links(t, seed) {
+  const go = async (where, name) => {
+    await t.press('#rail ' + does('home'));
+    await t.page.evaluate(where => { location.hash = 'open=' + where; }, where);
+    await t.same(() => t.text('#messages h1'), name, `${where} 이 그 스레드로 가지 않아요`);
+  };
+  await t.check('알림으로 일이나 결과를 열면: 끝난 것도 하는 중인 것도 그 스레드가 열림', async () => {
+    await go('job:' + seed, '씨앗 고르기');
+    await go('done:' + seed, '씨앗 고르기');
+    await t.post('/capture', { text: '물길 내 줘', room: ROOM, from: 'windows' });
+    const busy = await t.until(async () => (await t.threads()).find(l => l.title === '물길 내기' && l.phase === 'run'), '일이 시작되지 않아요', 20);
+    await go('job:' + (busy.now?.job ?? busy.steps.at(-1).job), '물길 내기');
   });
 }

@@ -18,7 +18,7 @@ function openHash(first){
     const ready=S.on && (kind==='msg'?(D.msgs||[]).some(x=>x.id===id):
       kind==='ask'?(D.asks||[]).some(x=>String(x.id)===id)||pendingRows().some(x=>x.need?.ref===key):
       kind==='thread'?!!findT(+id)[1]:
-      kind==='job'||kind==='done'?(D.done||[]).some(x=>String(x.id)===id)||!!doneOf('job:'+id).t:true);
+      kind==='job'||kind==='done'?(D.done||[]).some(x=>String(x.id)===id)||!!threadOfJob(id):true);
     const wide=ready&&deskOpen(kind,id);   // 넓은 화면이 열었으면 true, 목록이 아직이면 null, 좁은 화면의 일이면 false
     if((!ready||wide===null)&&++n<60){ setTimeout(tryIt,250);return }
     consume();

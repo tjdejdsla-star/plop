@@ -229,9 +229,9 @@ deskOpen=function(kind,id){
  if(['inbox','memo','made','auto'].includes(kind)){showTool(kind);return true}
  if(kind==='plop'||kind==='talk'){goHome(false);return true}
  if(!['thread','ask','job','done'].includes(kind))return false;
- const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(doneOf('job:'+job).t?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
+ const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
  if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
- if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
- if(kind==='ask')showTool('inbox');else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
+ if(X.waiting||(job?threadOfJob(job):kind==='thread'&&findT(+id)[1]))return null;   // 지난번 목록을 보이는 중이거나, 막 생긴 스레드가 이 목록에 아직 오지 않았다
+ if(kind==='ask')showTool('inbox');else if(job&&(D.done||[]).some(d=>+d.id===job))auxiliary('made',()=>openJobResult(job),{title:'결과',one:true});else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
  return true
 };

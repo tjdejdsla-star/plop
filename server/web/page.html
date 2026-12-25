@@ -8309,7 +8309,7 @@ function nextDo(d,x,fx,bt){
   if(x.do==='mine'){ var m=D.mine.filter(function(m){ return String(m.id)===x.mine })[0]; if(m) sheetMine(m); return }
   if(x.do==='redo') return sheetModelConfig({id:d.id,title:d.title,engine:(d.pick&&d.pick.engine)||'',model:(d.pick&&d.pick.model)||'',effort:(d.pick&&d.pick.effort)||'',rerun:true},bt);
   bt.disabled=true;
-  if(x.do==='reply') return post('/msg/'+encodeURIComponent(x.msg)+'/reply',{option:x.option}).then(function(){ toast('새 판을 넣을게요'); bt.remove() },function(){ bt.disabled=false; toast('전하지 못했어요. 다시 시도하세요') });   // API: POST /msg/:id/reply {option}
+  if(x.do==='reply') return post('/msg/'+encodeURIComponent(x.msg)+'/reply',{option:x.option}).then(function(){ toast('앱을 설치할게요'); bt.remove() },function(){ bt.disabled=false; toast('전하지 못했어요. 다시 시도하세요') });   // API: POST /msg/:id/reply {option}
   if(x.do==='rerun') return post('/jobs/'+encodeURIComponent(d.id)+'/config',{rerun:true}).then(function(){ sheetClose(); show('flow'); toast('다시 시작해요') },function(){ bt.disabled=false; toast('다시 시작하지 못했어요') });   // API: POST /jobs/:id/config {rerun:true}
 }
 function nextUI(d,f,b,before,fx){
@@ -10874,7 +10874,8 @@ function openThread(id,fromDrawer){
   S.narBase=narOn(); S.sel.projects='chat:'+t.id;
   render(true); lgFor(); pjEl(p.n)?.scrollIntoView({block:'nearest'});
 }
-function openDone(id){ const [p,t]=findT(id); if(t&&!(t.raw&&t.raw.end&&t.raw.end.job)){ push({t:'thread',id:t.id}); return; } if(t&&t.s==='new') nbPost('/threads/'+t.id+'/seen'); push({t:'done',id:+id}); }
+/* 일이나 결과를 누르면 어디서든 그 일이 든 스레드. 스레드가 목록에 없는 옛 일만 결과 화면으로 */
+function threadOfJob(job){ const id=String(job), has=t=>[t.raw?.job,t.raw?.now?.job,t.raw?.end?.job,...(t.raw?.steps||[]).map(s=>s.job)].some(v=>v!=null&&String(v)===id); return allT().find(x=>has(x.t))?.t||null }
 function freshFor(id){ S.fresh.add(id); setTimeout(()=>S.fresh.delete(id),700); }
 function act(path,body,ok,fail){ return post(path,body||{},15000).then(r=>{ if(ok) wToast(ok); return r },e=>{ wToast(fail||(decisionReceipts.isWrite(path)?(e?.status===409?'이미 답했거나 끝난 요청이에요':'응답을 확인하지 못했어요. 다시 시도해 주세요'):'하지 못했어요. 잠시 뒤에 다시 해 주세요')); throw e }); }
 function memoPick(x){ return x.who==='mine'?[['remind','k','내일 알려 주기']]:[['remind','w','내일 알려 주기'],['apply','k',x.act?esc(x.act):'지금 하기']]; }   // 1217 단추 이름은 메모 단계에 맞게(서버 act)
@@ -10985,7 +10986,7 @@ function onClick(e){
     case 'pjmade': go('made',v); break;
     case 'pjmsg': inboxVisit(id); break;
     case 'pjmine': sheetMine((D.mine||[]).find(m=>String(m.id)===String(id))); break;
-    case 'retrydone': DN.sig=''; doneFill(DN.id); break; case 'done': openDone(id); break; case 'dopen': openJobResult(id); break;
+    case 'retrydone': DN.sig=''; doneFill(DN.id); break; case 'done': openThread(id); break; case 'dopen': { const t=threadOfJob(id); t?openThread(t.id):openJobResult(id); break }
     case 'back': back(); break;
     case 'xdf': { e.preventDefault(); const s_=$('#xd-'+v); if(s_) s_.scrollIntoView({behavior:'smooth',block:'start'}); break; }
     case 'spine': S.stack=S.stack.slice(0,isSplit(S.page)?+t.dataset.i:+t.dataset.i+1); render(true); lgFor(); break;
@@ -11490,7 +11491,7 @@ function kbTest(name){ if(NT.kt[name]) return; NT.kt[name]=1; ntRe();
 function openKey(key){ const m=String(key||'').match(/^([a-z_]+)(?::(.+))?$/); const k=m?m[1]:'', v=m&&m[2]!=null?m[2]:'';
   const home=()=>go('plop');
   try{
-    if((k==='done'||k==='job')&&/^\d+$/.test(v)){ const has=(D.done||[]).some(d=>String(d.id)===v); if(has||k==='done'){ home(); openJobResult(v); return; } const t=projects().flatMap(p=>p.threads).find(t=>t.raw&&(String(t.raw.job)===v||(t.raw.now&&String(t.raw.now.job)===v))); if(t){ openThread(t.id,true); return; } home(); return; }
+    if((k==='done'||k==='job')&&/^\d+$/.test(v)){ const t=threadOfJob(v); if(t){ openThread(t.id,true); return; } home(); if(k==='done'||(D.done||[]).some(d=>String(d.id)===v)) openJobResult(v); return; }
     if(k==='thread'&&/^\d+$/.test(v)){ if(findT(+v)[1]){ openThread(+v,true); return; } home(); return; }
     if(k==='ask'&&v){ const x=turnCard.find('ask:'+v); if(x?.id) openThread(x.id,true); else if(!turnVisit('ask:'+v)) go('inbox'); return; }
     if(k==='msg'&&/^[1-9]\d*$/.test(v)){ inboxVisit(v);return; }

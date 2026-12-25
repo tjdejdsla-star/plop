@@ -89,11 +89,11 @@ async function opening(t, far) {
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('경주 숙소 찾기'));
   });
-  await t.check('프로젝트의 결과 그림: 누르면 그 결과가 열림', async () => {
+  await t.check('프로젝트의 결과 그림: 누르면 그 결과가 든 스레드가 열림', async () => {
     await spread(t);
     await t.press(`${part(NAME)} .pjr ${act('done')}`);
-    await t.sees(/바다 앞 집/, 12);
-    await t.keys('Escape');
+    await t.sees(/여수 숙소를 찾았어요/, 12);
+    await t.press(`${PANE} ${act('back')}`);
     await t.sees(part(NAME));
   });
 }
