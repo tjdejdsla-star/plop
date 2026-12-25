@@ -26,21 +26,24 @@ function myLine(text,at){
  if(!text)return '';
  return `<div class="message user"><div title="${hm(at)}">${esc(text)}</div></div>`
 }
-function plopLine(text,at,waiting=false,a='',model='',media=[]){
+function plopLine(text,at,waiting=false,a='',model='',media=[],blocks=null){
+ media=richRest(media,blocks);
  if(!text&&!waiting&&!media.length)return '';
  const detail=[a&&(AIN[aiK(a)]||a),model,hm(at)].filter(Boolean).join(' · ');
- const answer=(text?`<div class="answer">${esc(text)}</div>`:'')+(media.length?`<div class="with-answer" data-k="${esc(JSON.stringify(media))}"></div>`:'');
+ const answer=(text?`<div class="answer"${blocks?` data-rich="${esc(JSON.stringify(blocks))}"`:''}>${esc(text)}</div>`:'')+(media.length?`<div class="with-answer" data-k="${esc(JSON.stringify(media))}"></div>`:'');
  const state=waiting?mark(typeof waiting==='string'?waiting:'run'):'';
  return `<div class="message response"${detail?` title="${esc(detail)}"`:''}>${answer}${state}</div>`
 }
 /* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다. _said 는 꾸미기 전의 글: 그대로면 다시 만들지 않는다(core.js 의 morph) */
 function dressAnswers(root){
- for(const a of qa('.answer',root)){if(a._said!=null)continue;const v=a._said=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+ for(const a of qa('.answer',root)){const rich=a.dataset.rich||'';if(a._said!=null&&(a._rich||'')===rich)continue;const v=a._said??a.textContent;a._said=v;a._rich=rich;try{rich?dressRich(a,JSON.parse(rich)):mdInto(a,v)}catch{a.textContent=v}}
  for(const a of qa('.with-answer',root)){if(a._said!=null)continue;a._said='';putMedia(a,JSON.parse(a.dataset.k))}
 }
+const mediaLook=()=>{const look=q('#media-style');if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent};   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
+const dressRich=(el,blocks)=>{mediaLook();richInto(el,blocks)};
 const putMedia=(el,list)=>{
- const box=mediaListEl(list,{compact:true}),look=q('#media-style');if(!box)return;
- if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent;   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
+ const box=mediaListEl(list,{compact:true});if(!box)return;
+ mediaLook();
  el.append(box)
 };
 function workRows(lines,entry=0,results=[]){
@@ -73,7 +76,7 @@ function roomBody(){
 function generalBody(){
  return asList(D.talk).map(m=>{
   if(m.role==='me')return myLine(m.text||m.att,m.at);
-  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra))+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra),m.blocks)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* 스레드에는 내 말과 그 아래 결과 카드 하나(onecard.py 가 다시 놓은 차례 그대로) */
@@ -85,7 +88,7 @@ function threadBody(){
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
   if(r.who==='me')return myLine(r.text,r.at);
-  return plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
+  return plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */

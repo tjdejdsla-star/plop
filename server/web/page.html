@@ -5631,7 +5631,7 @@ function normMedia(a,extra){ var list=Array.isArray(a)?a:[];
     list=extra.find.items.filter(function(it){ return it&&/^(image|audio|video)$/.test(String(it.kind||''))&&/^\/found\//.test(String(it.url||'')) })
       .map(function(it){ return {kind:it.kind,url:it.url,thumb:it.thumb||'',name:it.name||'',caption:[it.name,it.where].filter(Boolean).join(' · ')} }) }
   return list.map(function(m){ m=m||{}; var k=String(m.kind||''), u=normMediaUrl(m.url); if(!u||!(/^(image|audio|video)$/.test(k)||(/^(page|pdf|doc|file)$/.test(k)&&normThumb(u)))) return null;
-    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80)}
+    return {kind:k,url:u,play_url:normMediaUrl(m.play_url),thumb:normMediaUrl(m.thumb),preview:normMediaUrl(m.preview),name:String(m.name||''),caption:String(m.caption||'').slice(0,80),in:m.in}
   }).filter(Boolean).slice(0,6) }
 /* plopfix-341: done[].shots [{name,before,after}], 고친 앱의 전후 실제 화면. shots 가 있으면 explain 은 전후를 한 장에 붙인 그림(옛 앱용)이고 설명 그림은 diagram 에 온다 */
 function shotsNorm(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; return {name:String(s.name||'').slice(0,40),before:normThumb(s.before),after:normThumb(s.after)} }).filter(function(s){ return s.after }).slice(0,4) }
@@ -6662,7 +6662,7 @@ function vwFail(tok,msg){ if(tok!==VW.tok) return; vwBusy(false); var b=VW.body,
 function vwFree(){ VW.urls.forEach(function(u){ try{ URL.revokeObjectURL(u) }catch(e){} }); VW.urls=[]; VW.fit=null }
 function vwFill(o){ var tok=++VW.tok, b=VW.body, t=o.title||o.name||''; vwFree(); vwBusy(false); if(VW.o!==o) VW.blob=VW.got=VW.blobFor=null; VW.o=o;
   b.textContent=''; b.className='vw-b '+o.kind; VW.tools.textContent=''; vwEl.querySelector('.vw-t').textContent=t; vwEl.setAttribute('aria-label',t||'결과');
-  VK[o.kind](o,b,tok); if(vwCanSave(o)) vwTool('저장',vwSave) }
+  VK[o.kind](o,b,tok); var ab=vwEl.querySelector('.rt-ab'); if(ab) ab.remove(); if(o.about) vwEl.append(rtAbout(o.about)); if(vwCanSave(o)) vwTool('저장',vwSave) }
 function viewOpen(o){ if(!o) return false; o.kind=VK[o.kind]?o.kind:'text'; if(!vwSafe(o)) return false;
   if(!vwEl) vwBuild(); var was=vwOn; if(!was) vwBack=document.activeElement; vwOn=true; vwHost(); vwFill(o); vwEl.classList.add('on'); qPause(900);
   clearTimeout(VW.hideT); if(!VW.wide){ native('sheet',{open:true}); VW.hideT=setTimeout(function(){ VW.hide=vwCovers() },340) }   // once the cover is fully up, the drops under it rest
@@ -6717,9 +6717,9 @@ var VK={
     vwBusy(true); fr.onload=function(){ if(tok===VW.tok){ vwBusy(false); vwAhead(o,tok) } }; pgFitLoad(fr,o,'width'); b.appendChild(fr);
     function fit(){ if(!big){ fr.style.width=fr.style.height=fr.style.transform=''; if(fr._fit) pgFitApply(fr); return } var w=b.clientWidth||390, s=Math.min(1,w/1024); fr.style.width='1024px'; fr.style.height=Math.round((b.clientHeight||600)/s)+'px'; fr.style.transform='scale('+s+')' }
     if((b.clientWidth||390)<1024){ k=vwTool('데스크톱',function(){ big=!big; k.textContent=big?'화면 맞춤':'데스크톱'; k.setAttribute('aria-pressed',big); fit() }); k.setAttribute('aria-pressed','false'); VW.fit=fit } },   // a page made for a wide screen: drawn 1024 wide and made small to fit
-  frame:function(o,b,tok){ var fr=document.createElement('iframe'); fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'); fr.setAttribute('referrerpolicy','no-referrer'); fr.title=o.title||'';   // it keeps its own sign-in (its own origin), and cannot reach this page
+  frame:function(o,b,tok){ var fr=document.createElement('iframe'); fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'+(o.seen?' allow-popups allow-presentation':'')); fr.setAttribute('referrerpolicy',o.seen||'no-referrer'); if(o.seen) fr.allow='autoplay; fullscreen; picture-in-picture'; fr.title=o.title||'';   // it keeps its own sign-in (its own origin), and cannot reach this page
     vwBusy(true); fr.onload=function(){ if(tok===VW.tok) vwBusy(false) }; fr.src=o.src; b.appendChild(fr);
-    if(o.out) vwTool('인스타에서 열기',function(){ haptic('select'); if(!native('open',{url:o.out})) window.open(o.out,'_blank','noopener') }) },   // 플롭-73: a private post or a closed embed still has a way out
+    if(o.out) vwTool(o.seen?'유튜브에서 열기':'인스타에서 열기',function(){ haptic('select'); if(!native('open',{url:o.out})) window.open(o.out,'_blank','noopener') }) },   // 플롭-73: a private post or a closed embed still has a way out
   image:function(o,b,tok){ var z=h('div','vw-z'), im=document.createElement('img'); im.alt=o.title||''; im.draggable=false; vwBusy(true);
     if(o.fitPhoto) im.style.objectFit='contain';
     im.onload=function(){ if(tok!==VW.tok) return; vwBusy(false); vwZoom(z,im); vwAhead(o,tok) }; im.onerror=function(){ vwFail(tok,'그림을 불러오지 못했어요') }; im.src=o.src; z.appendChild(im); b.appendChild(z) },
@@ -6809,6 +6809,7 @@ function mediaExt(m){ var n=(m&&m.name)||(m&&m.url)||'', r=/\.([a-z0-9]{1,5})(?:
 function mediaStop(e){ e.stopPropagation() }
 function vidPoster(v,u){ if(!v||!u) return; var im=new Image(); im.onload=function(){ if(im.naturalWidth>0&&!v.poster) v.poster=u }; im.src=u }   // 플롭-475 검토: 미리 보기 그림이 실제로 열릴 때만 붙인다(없는 그림을 붙이면 영상 칸이 기본 크기·0 높이로 접힘)
 // piece previews.js
+// piece richtalk.js
 /* the example: two finished jobs carry writing of their own, so that a table and a piece of writing can be opened without a server (a real server's files are only ever read from its own paths) */
 if(!live) D.done.forEach(function(d){ var t=String(d.title||''); if(d.file) return;
   if(/질문 카드/.test(t)) d.file={kind:'text',name:'질문카드.md',text:'# 독서 모임 질문 카드\n\n책 한 권에 질문 세 개씩 만들었어요.\n\n## 어린 왕자\n\n- 가장 오래 남은 장면은 무엇인가요\n- 길들인다는 말은 어떤 뜻으로 읽혔나요\n- 내가 들른 별이 하나 더 있다면 어떤 별일까요\n\n## 노인과 바다\n\n- 노인은 왜 멀리까지 나갔을까요\n- 돌아온 뒤 노인에게 남은 것은 무엇일까요\n- 소년은 어떤 마음으로 기다렸을까요\n'};
@@ -7227,7 +7228,7 @@ function talkList(){ var L=D.talk, s=0, i;                                      
   return L.slice(s) }
 function talkBusy(){ var L=talkList(), m=L[L.length-1]; return !!(m&&m.role==='hub'&&!m.done) }
 function tkEmpty(){ var L=talkList().filter(function(x){ return !x.trace }), m=L[L.length-1]; return !!(m&&m.role==='hub'&&!m.done&&!m.text) }   // asked, and not a word of the answer yet
-function tkNorm(t){ return {id:String(t.id),role:t.role==='me'?'me':'hub',text:String(t.text||''),kind:t.kind||'',rich:t.role!=='me'&&typeof t.rich==='string'?t.rich:'',att:t.role==='me'&&typeof t.att==='string'?t.att.trim().slice(0,80):'',pics:t.role==='me'&&Array.isArray(t.pics)?t.pics.filter(function(p){ return typeof p==='string'&&/^\/att\/\d{4}-\d{2}-\d{2}\/\d{6}-\d+(-\d+)?\.(jpg|png|webp|gif)$/.test(p) }).slice(0,10):[],videos:t.role==='me'?tkVideos(t.videos):[],media:t.role!=='me'?normMedia(t.media,t.extra):[],at:t.at||'',day:t.day||'',done:t.done!==false,failed:!!t.failed,engine:String(t.engine||''),why:t.role!=='me'&&typeof t.why==='string'?t.why.trim().slice(0,200):'',trace:t.role!=='me'&&!!(t.extra&&(t.extra.trace||t.extra.moved)),tjobs:t.role!=='me'&&t.extra?tkJobs(t.extra):[],lm:t.role!=='me'&&t.extra&&t.extra.link_memo?t.extra.link_memo:null} }   // v1.14 말 나누기 + plop-459 링크 메모 카드 + plop-483 출력 UI + 플롭-475 미디어 출력
+function tkNorm(t){ return {id:String(t.id),role:t.role==='me'?'me':'hub',text:String(t.text||''),kind:t.kind||'',rich:t.role!=='me'&&typeof t.rich==='string'?t.rich:'',att:t.role==='me'&&typeof t.att==='string'?t.att.trim().slice(0,80):'',pics:t.role==='me'&&Array.isArray(t.pics)?t.pics.filter(function(p){ return typeof p==='string'&&/^\/att\/\d{4}-\d{2}-\d{2}\/\d{6}-\d+(-\d+)?\.(jpg|png|webp|gif)$/.test(p) }).slice(0,10):[],videos:t.role==='me'?tkVideos(t.videos):[],media:t.role!=='me'?normMedia(t.media,t.extra):[],blocks:t.role!=='me'?richBlocks(t):null,at:t.at||'',day:t.day||'',done:t.done!==false,failed:!!t.failed,engine:String(t.engine||''),why:t.role!=='me'&&typeof t.why==='string'?t.why.trim().slice(0,200):'',trace:t.role!=='me'&&!!(t.extra&&(t.extra.trace||t.extra.moved)),tjobs:t.role!=='me'&&t.extra?tkJobs(t.extra):[],lm:t.role!=='me'&&t.extra&&t.extra.link_memo?t.extra.link_memo:null} }   // v1.14 말 나누기 + plop-459 링크 메모 카드 + plop-483 출력 UI + 플롭-475 미디어 출력
 function tkJobs(x){ var c=x.trace||x.moved||{}; return (c.jobs||[]).map(function(j){ return typeof j==='object'&&j?{id:j.id,done:!!j.done}:{id:j,done:false} }).filter(function(j){ return j.id!=null }) }   // API v1.9: talk[].why, why this AI answered
 function tkWhy(L,i){ var m=L[i]; if(m.role!=='hub'||!m.done||m.failed||!m.why) return ''; for(var k=i-1;k>=0;k--) if(L[k].role==='hub'&&L[k].why) return L[k].engine===m.engine?'':m.why; return m.why }   // said once, and again only when another AI takes over: a line under every answer would be noise
 function tkMeSplit(s,att){ s=String(s||''); att=String(att||'').trim(); var m=s.match(/(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:사진|음성|문서): [\s\S]*)$/);
@@ -7291,7 +7292,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk.forEach(function(m){ byId[m.id]=m });
   list.forEach(function(t){ var n=tkNorm(t), m=byId[n.id];
     if(n.role==='me') seenMe[n.text.trim()]=1;
-    if(m){ if(!(m.live&&!n.done&&m.text.length>n.text.length)){ m.text=n.text; m.rich=n.rich||''; m.done=n.done; m.failed=n.failed } else if(n.rich&&n.rich.length>=(m.rich||'').length){ m.rich=n.rich } m.att=n.att; m.pics=n.pics; m.videos=n.videos; if(n.media.length) m.media=n.media; m.at=n.at||m.at; m.day=n.day||m.day; m.role=n.role; m.engine=n.engine; m.why=n.why; m.trace=n.trace; m.tjobs=n.tjobs; if(n.lm) m.lm=n.lm; m.sending=false; m.tmp=false; delete byId[n.id]; out.push(m) }
+    if(m){ if(!(m.live&&!n.done&&m.text.length>n.text.length)){ m.text=n.text; m.rich=n.rich||''; m.done=n.done; m.failed=n.failed } else if(n.rich&&n.rich.length>=(m.rich||'').length){ m.rich=n.rich } m.att=n.att; m.pics=n.pics; m.videos=n.videos; if(n.media.length) m.media=n.media; if(n.blocks||n.done) m.blocks=n.blocks; m.at=n.at||m.at; m.day=n.day||m.day; m.role=n.role; m.engine=n.engine; m.why=n.why; m.trace=n.trace; m.tjobs=n.tjobs; if(n.lm) m.lm=n.lm; m.sending=false; m.tmp=false; delete byId[n.id]; out.push(m) }
     else out.push(n) });
   D.talk.forEach(function(m){ if(!byId[m.id]||!m.local) return;
     if(m.tmp&&!m.failed&&!m.sending&&m.role==='me'&&seenMe[m.text.trim()]) return;
@@ -7299,7 +7300,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk=out.slice(-40); talkRender() }
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
-  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; talkRender(); if(m.done&&!busy) idleState();
+  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
   if(!tkFind(id)) D.talk.push({id:id,role:'me',text:text,att:'',at:at,day:day,done:true,failed:false,local:true});
@@ -7351,7 +7352,7 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
   for(i=0;i<L.length;i++){ m=L[i]; n=have[m.id];
     if(!n){ n=h('div',m.role==='me'?'tk-me':'tk-plop'); n.dataset.id=m.id; n._txt=''; n._shown=0;   // a bubble is a drop: its body and a small bead beside it are drawn in one soft layer (the goo filter), so the bead hangs on by a neck
       var gb=h('span','gb'); gb.setAttribute('aria-hidden','true'); gb.append(h('i'),h('i')); n._t=h('span','tx'); n.append(gb,n._t); n._d=performance.now(); if(tkReady){ if(talkOn) n.classList.add('pop'); else n._pop=1 }   // a bubble made while the conversation is shut forms when it opens
-      var body=m.rich||m.text||'';
+      n._m=m; var body=m.rich||m.text||'';
       if(m.role==='me') tkMePut(n,m); else if(m.done&&!m.live){ n._txt=body; n._shown=body.length; tkPut(n,body,true) } else { n.classList.add('in'); n._waitingHere=!!(m.tmp&&talkOn); n._fall=m.tmp?0:1 } }   // plopfix-312: 대화창이 열려 있으면 대기 물방울이 바로 그 자리에서 솟아올라 숨 쉰다
     delete have[m.id];
     if(tkLog.children[i]!==n) tkLog.insertBefore(n,tkLog.children[i]||null);
@@ -7365,13 +7366,14 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
     } else if(n._wn){ n._wn.remove(); n._wn=null }
     if(m.trace&&!n._tc){ n._tc=1; n.addEventListener('click',function(){ tkTraceOpen(n._m) }) }
     var wy=tkWhy(L,i); if((n._wy||'')!==wy){ n._wy=wy; if(!n._w&&wy){ n._w=h('small','tk-why'); n.appendChild(n._w) } if(n._w){ n._w.textContent=wy; n._w.hidden=!wy } }
-    var mds=(m.role==='hub'&&m.media&&m.media.length)?JSON.stringify(m.media):'';
-    if((n._mds||'')!==mds){ n._mds=mds; if(n._md){ n._md.remove(); n._md=null } if(mds){ n._md=mediaListEl(m.media,{compact:true}); if(n._md){ n.insertBefore(n._md,n._lm||n._w||null); mirSoon(300) } } }
+    var rest=m.role==='hub'?richRest(m.media,m.blocks):[], mds=rest.length?JSON.stringify(rest):'';
+    if((n._mds||'')!==mds){ n._mds=mds; if(n._md){ n._md.remove(); n._md=null } if(mds){ n._md=mediaListEl(rest,{compact:true}); if(n._md){ n.insertBefore(n._md,n._lm||n._w||null); mirSoon(300) } } }
     var lms=(m.role==='hub'&&m.done&&m.lm)?JSON.stringify(m.lm):'';
     if((n._lms||'')!==lms){ n._lms=lms; if(n._lm){ n._lm.remove(); n._lm=null } if(lms&&typeof tkMemoEl==='function'){ n._lm=tkMemoEl(m.lm); n.appendChild(n._lm) } }
     if(m.role==='me'&&(n._txt!==m.text||(n._at||'')!==(m.att||'')||(n._pk||'')!==tkPicKey(m))) tkMePut(n,m);
     var hbody=m.rich||m.text||'';
-    if(m.role==='hub'&&n._txt!==hbody){ if(hbody.indexOf(n._txt.slice(0,n._shown))!==0) n._shown=0; n._txt=hbody; tkGo() } }
+    if(m.role==='hub'&&n._txt!==hbody){ if(hbody.indexOf(n._txt.slice(0,n._shown))!==0) n._shown=0; n._txt=hbody; tkGo() }
+    if(m.role==='hub'&&m.blocks&&n._shown>=n._txt.length) tkPut(n,n._txt,true) }   // 같은 글에 사진과 지도가 뒤이어 왔다
   for(var k in have) have[k].remove();
   if(!L.length&&!em) tkLog.appendChild(h('div','tk-empty','여기서 바로 답해요'));
   var last=L.filter(function(x){ return x.role==='hub' }).pop();
@@ -7382,7 +7384,10 @@ function talkRender(){ var L=talkList(), have={}, i, n, m;
 /* An answer's writing. An address written as [name](https://...) shows as the name alone, underlined, and opens when pressed; a line that says only "Sources:" reads 출처
    (사용자 07:54, 실제 아이폰: three long addresses filled the bubble and ran past its edge). Nothing the server sends is ever put in as markup: the pieces are text and links made here, and only an https address is taken. */
 var TK_LINK=/\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)/g;
-function tkPut(n,s,done){ var el=n._t, t=done?s:s.replace(/\[[^\[\]\n]{0,80}$|\[[^\[\]\n]{1,80}\]\([^()\s]{0,600}$/,'');   // while it is still being written, a link that has not closed yet is held back
+function tkPut(n,s,done){ var el=n._t, bl=done&&n._m?n._m.blocks:null, bk=bl?JSON.stringify(bl):'';
+  if(bl){ if(el._bk===bk) return; el._bk=bk; el._raw=null; n.classList.add('rich'); richInto(el,bl); mirSoon(300); return }   // richtalk-1225
+  if(el._bk){ el._bk=''; el.classList.remove('rt') }
+  var t=done?s:s.replace(/\[[^\[\]\n]{0,80}$|\[[^\[\]\n]{1,80}\]\([^()\s]{0,600}$/,'');   // while it is still being written, a link that has not closed yet is held back
   if(el._raw===t) return; el._raw=t; t=igLink(t.replace(/^sources:[ \t]*$/im,'출처'));
   if(TK_RICH.test(t)){ n.classList.add('rich'); mdInto(el,t); return }                                 // plop-483: 표·코드 카드·흐름도·강조 카드를 대화 말풍선 안에도 바로 그린다
   n.classList.remove('rich'); el.classList.remove('md');
@@ -12237,6 +12242,7 @@ a.mm-title:hover{text-decoration:underline;text-underline-offset:3px}
 .md-page{display:flex;flex-direction:column;gap:5px}
 .vw-no svg{color:var(--s-mute)}
 /* piece previews.css */
+/* piece richtalk.css */
 </style><style id="cards-style">
 /* 스레드와 결과 화면의 카드는 문서 쪽에 놓여 그림자 속 화면에 꽂힌다 */
 /* piece turncard.css */

@@ -9808,6 +9808,11 @@
   "캘린더 보는 중": "Checking the calendar",
   "컴퓨터에서 확인하는 중": "Checking on the computer",
   "파일 읽는 중": "Reading a file",
-  "파일 찾는 중": "Looking for files"
+  "파일 찾는 중": "Looking for files",
+  "지도": "Map",
+  "사진 출처": "Photo source",
+  "%s 지도에서 보기": "View %s on the map",
+  "%s 영상 보기": "Watch %s",
+  "옆으로 넘겨 보기": "Swipe to browse"
  }
 }
