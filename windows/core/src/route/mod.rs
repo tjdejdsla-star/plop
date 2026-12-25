@@ -391,11 +391,11 @@ impl Chooser<'_> {
         };
         let plan = (self.role == Role::Work).then(|| ai.plan(&self.need)).flatten().filter(|p| model.is_empty() || p.model == model);
         let label = models::short(&model);
-        let how = plan.as_ref().filter(|_| asked.is_empty()).map(|p| p.why(if label.is_empty() { &model } else { label })).unwrap_or_default();
+        let how = plan.as_ref().filter(|_| asked.is_empty()).map(|p| p.why(if label.is_empty() { &model } else { &label })).unwrap_or_default();
         Pick {
             engine: ai.name.clone(),
             label: ai.label.clone(),
-            model_label: label.into(),
+            model_label: label,
             effort_label: models::effort_label(&effort).into(),
             effort_step: EFFORTS.iter().position(|e| *e == effort).map(|i| i + 1).unwrap_or(0),
             effort_of: match effort.as_str() {

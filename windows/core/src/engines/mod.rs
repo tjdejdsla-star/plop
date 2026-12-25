@@ -11,6 +11,7 @@
 mod accounts;
 mod acp;
 mod agy;
+mod alias;
 #[cfg(target_os = "macos")]
 pub mod cage;
 #[cfg(not(target_os = "macos"))]

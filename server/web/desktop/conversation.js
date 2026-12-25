@@ -226,7 +226,7 @@ async function serialized(f){
    고른 노력이 그 모델에 없으면 바로 아래 것 */
 function pickAI(engine='',more={}){
  const d=draft(),key=currentKey(),at=read('aiAt',{}),last=read('ai',{}),had=at[key]?.effort||'';
- const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
+ const {model='',modelName=''}=last[engine]||{},now={engine,model,modelName:asList(X.models).flatMap(e=>asList(e.ladder)).find(m=>m.id===model)?.name||modelName,effort:d.effort,...more},can=hardFor(now),steps=HARD.map(h=>h[0]);
  const fit=v=>!v||!X.models||can.includes(v)?v:steps.slice(0,steps.indexOf(v)).filter(s=>can.includes(s)).pop()||'';
  d.hard=more.effort!=null&&more.effort!=='finish'?more.effort:d.hard??had;
  if(now.effort!=='finish'||X.models&&!can.includes('finish'))now.effort=fit(d.hard);

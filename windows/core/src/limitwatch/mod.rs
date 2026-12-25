@@ -84,7 +84,7 @@ fn stand_in(app: &A, r: &Rest, work: &[(E, String)]) -> Option<(String, String)>
     let ai = Ai::of(&r.e);
     let down = std::iter::successors(ai.next_down(&r.model), |m| ai.next_down(m)).find(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
     if let Some(m) = down.filter(|_| !r.model.is_empty()) {
-        let label = Some(models::short(&m).to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| r.e.label());
+        let label = Some(models::short(&m)).filter(|l| !l.is_empty()).unwrap_or_else(|| r.e.label());
         return Some((format!("{}:{m}", r.e.name()), label));
     }
     work.iter().find(|(e, _)| e.name() != r.e.name()).map(|(e, _)| (e.name().to_string(), e.label()))

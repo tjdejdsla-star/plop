@@ -707,7 +707,7 @@ html.plop-starting body{background:var(--plop-surface,var(--white))}
 .sh-box .composer{top:calc(100% - var(--shb,0px));bottom:auto;visibility:hidden;pointer-events:none;transform:none;transition:none}
 .sh-tabs .hint{bottom:calc(var(--sht) + 12px)}
 .sh-tabs .hint.up{bottom:calc(var(--sht) + 68px)}
-.sh-tabs .talk{bottom:calc(var(--sht) + 10px)}
+.sh-tabs .talk{bottom:max(calc(var(--sht) + 10px),calc(var(--shb,0px) + var(--dockhigh,0px) + 10px))}   /* 두 줄짜리 입력창에 마지막 말풍선이 가리지 않게 (dockRoom) */
 .sh-tabs .askstrip{bottom:calc(var(--sht) + 10px);transition:opacity .25s,transform .55s cubic-bezier(.2,1.5,.4,1),border-color .2s,bottom .28s cubic-bezier(.2,.9,.3,1)}
 .sh-tabs .toast{bottom:calc(var(--sht) + 12px)}
 .screen.sh-tabs:not(.typing):has(#v-flow.on #askStrip.on) .toast{bottom:calc(var(--sht) + 68px)}
@@ -5388,7 +5388,7 @@ function plopModelMeta(src,fallbackPick){
       if(/^gpt-/i.test(m)) cleanM='GPT-'+m.slice(4);
       else {
         var shortMap=[['fable','Fable'],['opus','Opus'],['sonnet','Sonnet'],['haiku','Haiku'],['neon','Neon'],['argon','Argon'],['carbon','Carbon'],['helium','Helium'],['hydrogen','Hydrogen'],['flash','Flash'],['gemma','Gemma'],['qwen','Qwen']];
-        for(var i=0;i<shortMap.length;i++){ if(m.toLowerCase().indexOf(shortMap[i][0])>-1){ cleanM=shortMap[i][1]; break } }
+        for(var i=0;i<shortMap.length;i++){ if(m.toLowerCase().indexOf(shortMap[i][0])>-1){ cleanM=/^[a-z]+ [\d.]+$/i.test(m)?m:shortMap[i][1]; break } }
         if(!cleanM) cleanM=m;
       }
     }
@@ -7731,7 +7731,7 @@ var screenEl=$('#screen');
    입력창이 실제로 차지한 높이(+ 숨 24)를 따른다. 여러 줄이 되거나 붙인 것 줄이 생겨도 끝 줄이 입력창 위에서 멈춘다.
    새 화면도 .view 면 저절로 받는다: 화면마다 아래 여백을 따로 맞추지 않는다. 앱(네이티브)은 PlopKit 의 kBottomDock 이 같은 일을 한다. */
 function dockRoom(){ if(!composer||!screenEl) return; var cs=getComputedStyle(composer), hh=composer.offsetHeight, on=hh>0&&cs.display!=='none'&&cs.visibility!=='hidden';
-  var v=on?Math.round(hh+(parseFloat(cs.bottom)||0)+24)+'px':'0px'; if(screenEl.style.getPropertyValue('--dockroom')!==v) screenEl.style.setProperty('--dockroom',v) }
+  var v=on?Math.round(hh+(parseFloat(cs.bottom)||0)+24)+'px':'0px'; if(screenEl.style.getPropertyValue('--dockroom')!==v) screenEl.style.setProperty('--dockroom',v); screenEl.style.setProperty('--dockhigh',on?hh+10+'px':'0px') }
 if(window.ResizeObserver&&composer) new ResizeObserver(function(){dockRoom();syncWritingArea()}).observe(composer); dockRoom();
 function native(type,data){ try{ var m=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.hub; if(!m) return false; var o=data||{}; o.type=type; m.postMessage(o); return true }catch(e){ return false } }
 var BUZZ={light:8,soft:12,select:5,success:[10,40,14],warning:[18,60,18]}, lastBuzz=0;
