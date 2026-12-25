@@ -241,6 +241,8 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
   answered for the model and the sign-ins were made up.
 - The Chrome someone is signed in to. The real Claude Code asks plop before every press, with Git Bash and without it,
   but no press has gone through the real extension.
+- plop's own Chrome extension with a real Codex or Gemini. It has worked in a real Chromium against a made-up shop
+  ([`check/chrome`](check/chrome)), where nothing could be bought, not even by a job that goes around plop.
 - A real Google account. A stand-in for Google's servers took the mail, the uploads and the questions about the calendar.
 - A real iPhone and the real relay, also for the screen and for two computers. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
   The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.

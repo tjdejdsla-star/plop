@@ -188,13 +188,13 @@ pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
         let new = !seats.iter().any(|(e, _)| e.name() == name);
         seats.extend(engines::get(&name).filter(|e| new && e.available()).map(|e| (e, model)));
     }
-    let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
+    let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::here(app, e), m.clone())).collect();
     let rules = Rules::now();
     let known = learn::known(app, &ais.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>(), &rules);
     let need = Need { save: rules.save.clone(), past: known.past.clone(), ..need::read(want) };
     let facts = Facts { used: Default::default(), load: Default::default(), ..known.facts };
     let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
-    let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
+    let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::here(app, did.0), did.1))?;
     Some((seats.swap_remove(i).0, model))
 }
 
@@ -229,18 +229,26 @@ fn resting(app: &A, role: Role, named: Option<&str>, want: &Want, ready: &[(E, S
     out
 }
 
+/// plop 의 Chrome 확장으로 로그인된 웹을 누를 수 있는 AI(hands.rs 의 pick)
+const LINKS: [&str; 3] = ["claude_code", "codex", "agy"];
+
 impl Ai {
     pub fn of(e: &E) -> Ai {
         let conf = conf::get()["engines"][e.name()].clone();
         let models = Some(e.models()).filter(|m| !m.is_empty());
         let efforts = models.iter().flatten().filter_map(|m| Some((m.clone(), e.efforts(m)?))).collect();
-        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf }
+        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf, linked: false }
+    }
+
+    /// 지금 이 컴퓨터에서 할 수 있는 것까지 본 것.
+    fn here(app: &A, e: &E) -> Ai {
+        Ai { linked: LINKS.contains(&e.kind()) && crate::chrome::ready(app), ..Ai::of(e) }
     }
 
     /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
     fn awake(app: &A, e: &E) -> Ai {
         let tired = engines::resting_models(app, e.name());
-        let mut ai = Ai::of(e);
+        let mut ai = Ai::here(app, e);
         if let Some(models) = &mut ai.models {
             models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
         }

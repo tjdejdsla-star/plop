@@ -13,6 +13,7 @@ pub mod brain;
 pub mod bring;
 pub mod channels;
 pub mod choice;
+pub mod chrome;
 pub mod cli;
 pub mod command;
 pub mod conf;

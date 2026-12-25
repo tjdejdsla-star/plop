@@ -59,7 +59,7 @@ impl Open {
 
     /// 일이 plop 의 도구를 부른다.
     fn tool(&self, jid: i64, name: &str, d: Value) -> Said {
-        let env = server(&self.app, jid).unwrap()["env"].clone();
+        let env = server(&self.app, jid, false).unwrap()["env"].clone();
         let heads = [("X-Plop-Job", st(&env["PLOP_JOB_ID"])), ("X-Plop-Token", st(&env["PLOP_TICKET"]))];
         self.ask("POST", &format!("/internal/plop/{name}"), d, &heads)
     }
@@ -175,7 +175,7 @@ fn a_line_with_a_narrow_key_cannot_choose_its_level_or_folder() {
 fn a_job_uses_the_tools_only_with_its_own_ticket_and_only_while_it_runs() {
     let p = Open::new("agents-ticket");
     let (a, b) = (p.job("보고서 쓰기", "app"), p.job("표 만들기", "app"));
-    let env = server(&p.app, a).unwrap()["env"].clone();
+    let env = server(&p.app, a, false).unwrap()["env"].clone();
     let wrong = [("X-Plop-Job", b.to_string()), ("X-Plop-Token", st(&env["PLOP_TICKET"]).to_string())];
     let wrong = wrong.each_ref().map(|(k, v)| (*k, v.as_str()));
     assert_eq!(code(p.ask("POST", "/internal/plop/plop_job", json!({"n": a}), &wrong)), 401);
@@ -185,9 +185,9 @@ fn a_job_uses_the_tools_only_with_its_own_ticket_and_only_while_it_runs() {
     p.s().update_job(a, json!({"status": "done"}));
     assert_eq!(code(p.tool(a, "plop_job", json!({"n": a}))), 409);
     tools::end(&p.app, a);
-    assert_ne!(server(&p.app, a).unwrap()["env"]["PLOP_TICKET"], env["PLOP_TICKET"]);
+    assert_ne!(server(&p.app, a, false).unwrap()["env"]["PLOP_TICKET"], env["PLOP_TICKET"]);
     conf::save(json!({"extend": {"plop_tools": false}})).unwrap();
-    assert!(server(&p.app, b).is_none());
+    assert!(server(&p.app, b, false).is_none());
 }
 
 #[test]

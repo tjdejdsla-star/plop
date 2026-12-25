@@ -26,6 +26,8 @@ pub struct Ai {
     pub efforts: HashMap<String, Vec<String>>,
     /// 설정 engines.<이름>
     pub conf: Value,
+    /// plop 의 확장으로 사용자의 Chrome 을 다룰 수 있나. 이어져 있을 때만이라 카드에 적어 두지 않는다
+    pub linked: bool,
 }
 
 /// 카드. None 은 모름.
@@ -183,7 +185,7 @@ impl Ai {
             tools: v["tools"].as_bool(),
             see: v["see"].as_bool(),
             hear: v["hear"].as_bool(),
-            hands: v["hands"].as_bool(),
+            hands: if self.linked { Some(true) } else { v["hands"].as_bool() },
             context: v["context"].as_i64(),
             level: v["level"].as_i64().unwrap_or(3).clamp(1, 5),
         }

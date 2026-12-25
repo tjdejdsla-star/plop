@@ -23,7 +23,7 @@ fn ai(name: &str) -> Ai {
         _ => ("열쇠 AI", "openai", Auth::Key, &["big-large"]),
     };
     let models = Some(models.iter().map(|m| m.to_string()).collect());
-    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, efforts: HashMap::new(), conf: Value::Null }
+    Ai { name: name.into(), label: label.into(), kind: kind.into(), auth, models, efforts: HashMap::new(), conf: Value::Null, linked: false }
 }
 
 #[test]
@@ -147,6 +147,13 @@ fn a_page_that_must_be_pressed_goes_to_an_ai_with_hands() {
     let (engine, why) = first("hands", json!(["gemini", "claude"]));
     assert_eq!(engine, "claude", "{why}");
     assert_eq!(first("hands", json!(["gemini"])).0, "gemini", "누를 줄 아는 AI 가 없으면 있는 AI 가 할 수 있는 데까지 한다");
+}
+
+#[test]
+fn an_ai_linked_to_chrome_may_press_too() {
+    for name in ["codex", "gemini"] {
+        assert!(ai(name).card("").hands != Some(true) && Ai { linked: true, ..ai(name) }.card("").hands == Some(true), "{name}");
+    }
 }
 
 /// 더 큰 표가 있으면 그것도 견준다: PLOP_GOLD=파일 cargo test

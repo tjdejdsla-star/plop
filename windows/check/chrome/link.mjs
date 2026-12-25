@@ -1,0 +1,50 @@
+// 설정에서 '연결하기'를 누르고 확장을 깔면 붙여 넣는 것 없이 이어지나. 화면 사진도 찍는다(SHOT=폴더).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { serve } from './serve.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+let bad = 0;
+const see = (name, fine) => (fine || (bad += 1), console.log(`${fine ? '됨  ' : '안 됨'} ${name}`));
+const { on, base, tell, stop } = await serve();
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 });
+const shot = async (name) => process.env.SHOT && page.screenshot({ path: path.join(process.env.SHOT, `${name}.png`) });
+page.on('pageerror', (e) => see(`화면 오류: ${e.message}`, false));
+await page.goto(`${base}/internal/direct`);
+const open = page.locator('[data-c=open]');
+await open.waitFor();
+await shot('link-1-before');
+await open.click();
+await page.locator('[data-c=form]').waitFor();
+await page.waitForTimeout(400);
+await shot('link-2-steps');
+await page.emulateMedia({ colorScheme: 'dark' });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(200);
+await shot('link-3-narrow');
+await page.setViewportSize({ width: 1100, height: 900 });
+see('연결 글을 폴더에 둔다', fs.existsSync(path.join(on.folder, 'code.txt')));
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-link-'));
+const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`] });
+await page.locator('[data-c=form]').waitFor({ state: 'hidden', timeout: 15000 });
+see('확장을 깔면 저절로 이어지고 창이 닫힌다', (await page.locator('[data-c=state]').textContent()) === '연결됨');
+see('쓴 연결 글은 폴더에서 사라진다', !fs.existsSync(path.join(on.folder, 'code.txt')) && !(await tell({ do: 'state' })).code);
+await shot('link-4-on');
+
+page.once('dialog', (d) => d.accept());
+await page.locator('[data-c=off]').click();
+await open.waitFor();
+see('해제하면 끊긴다', !(await tell({ do: 'state' })).on);
+fs.writeFileSync(path.join(on.folder, 'code.txt'), '1-0000000000000000000000');
+await chrome.serviceWorkers()[0].evaluate(() => chrome.alarms.create('connect', { when: Date.now() }));
+await page.waitForTimeout(1500);
+see('깔린 뒤에 누가 둔 연결 글은 읽지 않는다', fs.existsSync(path.join(on.folder, 'code.txt')));
+await chrome.close();
+await browser.close();
+stop();
+fs.rmSync(home, { recursive: true, force: true });
+process.exit(bad ? 1 : 0);

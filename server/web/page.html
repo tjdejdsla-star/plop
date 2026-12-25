@@ -10836,7 +10836,7 @@ function s3DirectOpen(w){
   });
 }
 function s3Mac(){ const out=[]; const sub=doc.getElementById('macSub'), dot=doc.getElementById('macDot'), sw=doc.getElementById('swPause');
-  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google','<button type="button" class="s3b" data-s3="directopen">설정 열기</button>','앱 조작 권한 · Gmail 발송 · Drive 업로드')]));
+  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google','<button type="button" class="s3b" data-s3="directopen">설정 열기</button>','앱 조작 권한 · Chrome 연결 · Gmail 발송 · Drive 업로드')]));
   const a=[updRow()].filter(Boolean); if(sub&&!(sw&&sw.getAttribute('aria-checked')==='true')){ const pz=false; a.push(s3r('내 Mac',pz?'':`<span class="s3q"><i class="s3st" data-s="${esc(dot&&dot.dataset.s||'')}"></i>${esc(koOf(sub).trim())}</span>`)); } a.push(devRow()); if(sw) a.push(s3r('잠깐 멈추기',s3sw(sw,sw.getAttribute('aria-checked')==='true','잠깐 멈추기'))); a.push(...awRows());
   const ml=doc.querySelector('#mcLink>a.mc-row'); if(ml) a.push(s3r('Mac 화면 보기',s3lnk(ml)));   // 앱과 같은 자리
   out.push(s3box('',a));
