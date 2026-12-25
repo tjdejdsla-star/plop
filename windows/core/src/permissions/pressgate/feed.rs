@@ -88,6 +88,7 @@ pub fn feed(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Feed {
     let marks = |f: &str| res.progs.iter().any(|p| p.name == "xargs" && p.args.iter().any(|a| a == f || a.strip_prefix("-I") == Some(f)));
     let turns =
         |p: &Prog| runner(p) && matches!(runs::aim(p), Aim::File(f, _) if (f.contains(['$', '`', '{', '*', '?']) || marks(f)) && at.files(f).is_empty());
+    out.dark |= res.code.iter().any(|c| c.trim() == "$()") && res.progs.iter().any(|p| WEB.has(&p.name)); // python3 -c "$(curl …)"
     let veiled = res.progs.iter().any(turns);
     if veiled || res.code.iter().any(|c| c.contains("$()") || has(&WHOLE, c)) {
         let from = out.files.len();
