@@ -71,7 +71,7 @@ async function action(b,e){
   case 'set-scope':commitScope();break;
   case 'set-engine':{
    const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(picking().engine));
-   if(way){X.popup.touched=true;pickGliding(d.name,{},way);X.popup.fit(way)}
+   if(way){pickGliding(d.name,{},way);X.popup.fit(way)}
    break
   }
   case 'recast-go':await recastGo(b);break;

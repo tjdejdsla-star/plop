@@ -65,26 +65,37 @@ async function again(t, job) {
     await t.gone(box);
     if (t.told('work').length !== runs) throw Error('닫았는데 다시 했어요');
   });
-  await t.check('AI 바꿔 다시 하기: 모델 목록이 늦게 와도 먼저 고른 모델이 그대로임', async () => {
+  /// 모델 목록이 오기 전에 before 를 하고, 온 뒤에 창이 무엇을 가리키는지 본다.
+  const early = async before => {
     let arrive;
     const late = new Promise(done => { arrive = done; }), list = url => url.pathname.endsWith('/engines') && url.search.includes('models=1');
     await t.page.route(list, async r => { await late; await r.continue(); });
     await result(t);
     await redo(t);
-    await to('모델', 'Sonnet');
+    await before();
     const came = t.page.waitForResponse(r => list(new URL(r.url())));
     arrive();
     await came;
     await t.page.unroute(list);
     await to('노력 정도', '낮음');
-    await t.same(async () => (await value('모델')).startsWith('Sonnet'), true, '고른 모델이 앞의 것으로 돌아가요');
+    const at = await value('모델');
     await t.keys('Escape');
     await t.gone(box);
+    return at;
+  };
+  await t.check('AI 바꿔 다시 하기: 모델 목록이 늦게 와도 먼저 고른 것은 그대로이고, 고르지 않은 것은 그 일을 했던 것으로 채움', async () => {
+    const was = await early(() => {});
+    for (const names of [['Sonnet'], ['Sonnet', '알아서']]) {
+      const at = await early(async () => { for (const n of names) await to('모델', n); });
+      if (!at.startsWith(names.at(-1))) throw Error(`${names.at(-1)} 를 골랐는데 ${at} 로 돌아가요`);
+    }
+    await t.same(() => early(() => to('노력 정도', '높음')), was, '노력만 골랐는데 모델이 달라져요');
   });
   await t.check('AI 바꿔 다시 하기: 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
     const runs = () => t.told('work').length, had = runs();
     await result(t);
     await redo(t);
+    await t.until(async () => !(await value('모델')).startsWith('알아서'), '그 일을 했던 모델에서 시작하지 않아요');
     await to('모델', 'Haiku');
     await t.same(() => t.attr(slide('노력 정도'), 'tabindex'), '-1', '노력이 없는 모델인데 노력을 고르게 해요');
     await to('모델', 'Sonnet');
