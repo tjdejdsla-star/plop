@@ -213,6 +213,11 @@ pub fn where_to(what: &str) -> &'static str {
     words::label(what).unwrap_or(KIND)
 }
 
+/// 올릴지 묻는 카드에서 올리기를 고른 뒤 말풍선에 남는 말.
+pub fn please(what: &str) -> String {
+    words::please(where_to(what))
+}
+
 /// 옛 plop 에서 끝난 일에 올릴 것이 남아 있었다. 다시 묻지 않고 단추로만 둔다.
 pub fn leave(s: &Store, job: i64, what: &str, how: &str) {
     Left { phase: Phase::Quiet, what: what.into(), how: how.into() }.save(s, job);

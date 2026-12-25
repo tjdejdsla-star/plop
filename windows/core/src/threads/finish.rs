@@ -257,7 +257,7 @@ impl Desk<'_> {
             self.full(&j, &mut out);
             out.get_mut("process").into_iter().for_each(process::tidy);
         } else {
-            ["next", "process", "missed", "preview"].iter().for_each(|k| drop(out.shift_remove(*k)));
+            ["next", "process", "preview"].iter().for_each(|k| drop(out.shift_remove(*k)));
         }
         Value::Object(out)
     }

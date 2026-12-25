@@ -161,6 +161,34 @@ pub fn hide_paths(text: &str) -> String {
     sub(&HELD, &t, |m| grp(m, 1).parse::<usize>().ok().and_then(|i| keep.get(i).cloned()).unwrap_or_default())
 }
 
+/// 위치에서 폴더를 떼고 이름만 남긴다. 인터넷 주소와 울타리 안의 코드는 그대로 둔다.
+pub fn names_only(text: &str) -> String {
+    let last = |m: &Captures| {
+        let s = grp(m, 0);
+        s.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(s).to_string()
+    };
+    let bare = |t: &str| {
+        let t = sub(&ABS, &sub(&FILE_URL, t, last), last);
+        sub(&REL, &t, |m| if has(&IS_REL, grp(m, 0)) { last(m) } else { grp(m, 0).to_string() })
+    };
+    let mut code = false;
+    let mut line = |l: &str| {
+        let fence = has(&FENCE, l);
+        code ^= fence;
+        if fence || code {
+            return l.to_string();
+        }
+        let (mut out, mut at) = (String::new(), 0);
+        for web in URL.find_iter(l).flatten() {
+            out += &bare(&l[at..web.start()]);
+            out += web.as_str();
+            at = web.end();
+        }
+        out + &bare(&l[at..])
+    };
+    text.split('\n').map(&mut line).collect::<Vec<_>>().join("\n")
+}
+
 /// 위치를 가리키는 글 하나인가(코드 표시 안에 든 것이 파일인지 볼 때).
 pub(super) fn looks_like_path(s: &str) -> bool {
     let s = s.trim();
@@ -385,6 +413,13 @@ mod tests {
         assert_eq!(hide_paths("12/3 회의, node.js 설명"), "12/3 회의, node.js 설명");
         assert_eq!(hide_paths("점검표(a.md)를 만들고 server.py:12 를 고침"), "점검표를 만들고 코드를 고침");
         assert_eq!(hide_paths(r"`\\nas\share\a.pdf` 에 있어요"), "`문서` 에 있어요");
+    }
+
+    #[test]
+    fn a_place_can_be_cut_down_to_its_name() {
+        let t = "표는 작업실/여행/비용.csv 에 있어요. https://a.com/b/c.html 12/3, /tmp/여행/ 와 C:\\일\\보고.md:12";
+        assert_eq!(names_only(t), "표는 비용.csv 에 있어요. https://a.com/b/c.html 12/3, 여행 와 보고.md:12");
+        assert_eq!(names_only("[글](drafts/a.md)\n```\ncat drafts/a.md\n```"), "[글](a.md)\n```\ncat drafts/a.md\n```");
     }
 
     #[test]

@@ -139,6 +139,15 @@ pub fn label(what: &str) -> Option<&'static str> {
     PLACES.iter().find(|(rx, _)| rx.is_match(what)).map(|(_, name)| *name)
 }
 
+/// 단추 이름을 부탁하는 말로: 아이폰에 설치하기 → 아이폰에 설치해 주세요.
+pub fn please(label: &str) -> String {
+    match (label.strip_suffix("올리기"), label.strip_suffix("하기")) {
+        (Some(to), _) => format!("{to}올려 주세요"),
+        (_, Some(to)) => format!("{to}해 주세요"),
+        _ => format!("{label}해 주세요"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +198,7 @@ mod tests {
         assert_eq!(label("새 판을 폰과 맥에, 폰은 TestFlight 로"), Some("아이폰·Mac 에 설치하기"));
         assert_eq!(label("고친 앱을 Mac 에"), Some("Mac 에 설치하기"));
         assert_eq!(label("맥락을 고친 것"), None);
+        assert_eq!(["올리기", "Mac 에 설치하기", "서버에 반영"].map(please), ["올려 주세요", "Mac 에 설치해 주세요", "서버에 반영해 주세요"]);
         assert_eq!(label("고친 것"), None);
     }
 }

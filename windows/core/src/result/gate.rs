@@ -185,7 +185,7 @@ impl Report {
         if self.said.chars().count() > SAID_MAX {
             self.said = format!("{}…", head(&self.said, SAID_MAX).trim_end());
         }
-        let own = |s: &str, n: usize| plain::one_line(&fit(&brand(&plain::one_line(s, true)), n), level.places());
+        let own = |s: &str, n: usize| level.line(&fit(&brand(&plain::one_line(s, true)), n));
         for m in &mut self.mine {
             *m = [own(&m[0], 40), own(&m[1], 160), own(&m[2], 40)];
         }
@@ -255,7 +255,6 @@ impl Report {
     }
 
     pub fn value(&self, level: Level) -> Value {
-        let places = level.places();
         let names = |list: &[Issue]| list.iter().map(|(k, w)| format!("{k}:{w}")).collect::<Vec<_>>();
         // 바뀐 것도 더 알 것도 없는 일이 있다. 줄이 없던 것은 남은 흠으로 세지 않는다
         let left: Vec<Issue> = self.issues().into_iter().filter(|i| !["nochange", "thin"].contains(&i.0)).collect();
@@ -278,6 +277,7 @@ impl Report {
         }
         if !self.said.is_empty() {
             let said = say(&self.said);
+            let (said, places) = level.places(&said);
             v["said_blocks"] = json!(blocks::blocks(&said, places, None).into_iter().take(120).collect::<Vec<_>>());
             v["said"] = json!(plain::md_plain(&said, places));
         }
@@ -310,7 +310,7 @@ fn or(s: String, other: &str) -> String {
 fn more(text: &str, level: Level, mine: &[[String; 3]]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for raw in lines::all(text, r"더\s*알아\s*둘\s*것") {
-        let s = cut(&one_line(&say(&plain::one_line(&raw, level.places()))), MORE_LEN);
+        let s = cut(&one_line(&say(&level.line(&raw))), MORE_LEN);
         if !s.is_empty() && !out.contains(&s) && out.len() < LINES {
             out.push(s);
         }
@@ -325,7 +325,7 @@ fn show(text: &str, level: Level) -> Vec<(String, String)> {
     for [place, note] in lines::all(text, r"보여\s*줄\s*것").iter().map(|s| lines::columns::<2>(s)) {
         let p = super::files::relative(Path::new(&super::files::unwrap(&place)));
         if !p.is_empty() && out.len() < SHOW_FILES && !out.iter().any(|(q, _)| *q == p) {
-            out.push((p, head(&plain::one_line(&note, level.places()), 40)));
+            out.push((p, head(&level.line(&note), 40)));
         }
     }
     out
@@ -345,7 +345,7 @@ fn judge(text: &str, level: Level, head_line: &str) -> Option<Value> {
             _ => (String::new(), raw.clone()),
         },
     };
-    let t = one_line(&say(&plain::one_line(body.trim_matches([' ', '-']), level.places())));
+    let t = one_line(&say(&level.line(body.trim_matches([' ', '-']))));
     if has(&JUDGE_ASKS, &t) || has(&JUDGE_EMPTY, &t) || t.chars().count() < 8 || not_korean(&t, true) {
         return None;
     }

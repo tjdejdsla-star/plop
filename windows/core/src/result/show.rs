@@ -53,7 +53,11 @@ pub fn of(id: i64, title: &str, path: &str, rep: &Value, pairs: &[Pair]) -> Show
 pub fn list(s: &Store, j: &Row, rep: &Value) -> Vec<Value> {
     let id = j.i("id");
     let pairs = shots::of(s, &[id]).remove(&id).unwrap_or_default();
-    of(id, j.s("title"), j.s("path"), rep, &pairs).show
+    let mut all = of(id, j.s("title"), j.s("path"), rep, &pairs).show;
+    if !pairs.is_empty() {
+        all.retain(|x| x["url"] != format!("/done/{id}/explain")); // 전후 화면이 설명 그림을 대신한다
+    }
+    all
 }
 
 /// 올리기를 여쭐 때 볼 것: 앱을 고친 전후 화면과 움직임.
@@ -210,5 +214,8 @@ mod tests {
         app.store.update_job_quiet(id, json!({"report": rep}));
         let kinds: Vec<Value> = screens(&app.store, &app.store.job(id).unwrap()).iter().map(|s| s["kind"].clone()).collect();
         assert_eq!(kinds, ["video", "pair"]);
+        std::fs::write(work.join("작업실/drafts/기록-설명.svg"), "<svg/>").unwrap();
+        let shown = |rep: &Value| list(&app.store, &app.store.job(id).unwrap(), rep).iter().map(|s| s["kind"].clone()).collect::<Vec<_>>();
+        assert_eq!(shown(&Value::Null), ["pair"], "전후 화면이 설명 그림을 대신한다");
     }
 }

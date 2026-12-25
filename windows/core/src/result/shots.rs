@@ -85,7 +85,7 @@ pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
     }
     let pairs = |sets: Sets| {
         let mut out: Vec<Pair> = sets.into_iter().filter_map(|((_, name), (before, after))| Some(Pair { name: name.into(), before, after: after? })).collect();
-        out.sort_by_key(|p| stamp(&p.before.as_ref().unwrap_or(&p.after).path)); // 찍은 차례
+        out.sort_by_key(|p| p.before.as_ref().unwrap_or(&p.after).path.metadata().and_then(|m| m.modified()).ok()); // 찍은 차례(1초 안에 여럿을 찍기도 한다)
         out.truncate(MAX);
         out
     };

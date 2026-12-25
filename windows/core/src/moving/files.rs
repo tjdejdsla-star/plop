@@ -166,6 +166,7 @@ fn place(text: &str, stopped: bool) -> Option<Value> {
             s["opened"] = json!(now());
         }
     }
-    rec["hub"] = json!([]); // 옛 plop 이 제 코드를 고친 기록이다
+    // 옛 plop 이 제 코드를 고친 기록. 되돌릴 코드는 이제 없고, 들어갔다는 것만 남긴다
+    rec["hub"] = rec["hub"].as_array().into_iter().flatten().filter(|h| h["state"] == "merged").cloned().collect();
     Some(rec)
 }

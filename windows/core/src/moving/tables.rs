@@ -2,7 +2,7 @@
 //!
 //! 하던 것은 멈춘 채로, 예약은 꺼 둔 채로 온다. 두 plop 이 같은 일을 두 번 하지 않게.
 use super::old::{Old, Tally};
-use super::{kept, landed};
+use super::{codex, kept, landed};
 use crate::prelude::*;
 use crate::store::sql_value;
 use crate::{addons, memo, schedule, signals, talk, threads};
@@ -277,6 +277,7 @@ impl Seen {
             }
         }
         landed::settle(old, s);
+        codex::names(s);
         if !truthy(&old.get("dispatch_boot")) {
             self.made = give_threads(s, self.at);
         }
