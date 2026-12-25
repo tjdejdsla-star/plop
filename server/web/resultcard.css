@@ -33,12 +33,25 @@
 .rc-line.held>span{color:var(--ink);font-weight:600}
 .rc-line+.rc-sub{margin-top:-4px}
 .rc :is(.rc-dot,.rc-ring,.rc-off){flex:none;box-sizing:border-box;width:13px;height:13px;border-radius:50%}
-.rc .rc-dot{width:7px;height:7px;background:var(--gold,#f8c600)}
-.rc .rc-off{width:9px;height:9px;border:1.5px solid var(--tc-faint)}
+.rc .rc-dot{width:7px;height:7px;margin:0 3px;background:var(--gold,#f8c600)}
+.rc .rc-off{width:9px;height:9px;margin:0 2px;border:1.5px solid var(--tc-faint)}
 .rc .rc-ring{border:1.6px solid var(--tc-edge);border-top-color:var(--tc-text);animation:rc-turn 1.1s linear infinite}
 @keyframes rc-turn{to{rotate:1turn}}
 .rc-line svg{width:13px;height:13px;color:var(--tc-mute)}
 .rc-next{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+
+/* 완주: 한 줄과, 펼치면 기준의 표 */
+.rc-fin{margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
+.tc .rc-fin>button{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tc-tall);padding:0;border-radius:8px;color:var(--ink);font-size:14px;font-weight:500;text-align:left}
+.rc-fin>button>span{flex:1;min-width:0}
+.rc-fin>button>small{color:var(--tc-faint);font-size:12.5px;font-weight:400;font-variant-numeric:tabular-nums}
+.rc-fin svg{width:13px;height:13px;color:var(--tc-mute)}
+.rc-fin+.rc-foot{margin-top:3px;padding-top:0;border-top:0}
+.rc-fin .rc-work{margin:2px 0 4px}
+.tc .rc-fin .rc-notes{margin-left:6px;padding:0 0 2px 14px}
+.tc .rc-notes .rc-pics button{width:100%;min-height:0;margin:0}
+.rc-notes .rc-pics{margin:8px 0 6px}
+.rc-work .tc-acts{margin-top:6px}
 
 /* 맨 아래 한 줄과 접어 둔 과정 */
 .rc-foot{display:flex;justify-content:end;margin-top:13px;padding-top:7px;border-top:1px solid var(--line)}
@@ -78,6 +91,7 @@
 .rc-by>span::before{content:'· '}
 .rc-by>span:empty{display:none}
 .rc-step .rc-work{margin:-4px 16px 10px}
+.rc-step .rc-line{margin:-2px 16px 12px}
 .rc-step li.off b{color:var(--tc-mute)}
 .rc-step li:is(.run,.held) b{color:var(--ink);font-weight:560}
 

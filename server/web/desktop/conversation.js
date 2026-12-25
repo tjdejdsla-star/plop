@@ -174,7 +174,7 @@ function loadDraft(){
 function fitInput(){
  const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px'
 }
-function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
+function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':draft().effort==='finish'?'끝까지 해낼게요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
 function renderControls(){
  const lock=noAI(),field=q('#entry');field.disabled=lock;field.placeholder=promptFor();q('#composer').classList.toggle('locked',lock);
  for(const b of qa('#composer .inputActions button'))b.disabled=lock;
