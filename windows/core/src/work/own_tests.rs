@@ -14,7 +14,7 @@ fn knows(d: &Desk) -> (Home, PathBuf) {
     let home = Home::new(&[("README.md", README)]);
     let place = crate::temp::folder("own-build");
     let (after, called) = (place.join("after.sh"), place.join("called"));
-    std::fs::write(&after, format!("#!/bin/sh\necho \"$1 $2\" >> '{}'\n", called.display())).unwrap();
+    std::fs::write(&after, format!("#!/bin/sh\necho \"$1 $2 $PLOP_OWN_KEY\" >> '{}'\n", called.display())).unwrap();
     std::fs::set_permissions(&after, std::fs::Permissions::from_mode(0o755)).unwrap();
     d.app.store.set("own:src", json!({"dir": home.0, "after": after}));
     own::watch(&d.app);
@@ -52,9 +52,16 @@ fn a_fix_to_plop_is_built_once_it_lands_and_mended_when_it_does_not_build() {
         let read = || std::fs::read_to_string(&called).ok().filter(|t| t.lines().count() == n && t.ends_with('\n'));
         d.app.store.wait_for(5.0, read).expect("짓는 명령을 부르지 않았다")
     };
-    assert_eq!(lines(1).trim(), format!("{first} {}", home.git(&["rev-parse", "HEAD"])));
+    let key = || d.app.store.get("own:key");
+    assert_eq!(lines(1).trim(), format!("{first} {} {}", home.git(&["rev-parse", "HEAD"]), key().as_str().unwrap()));
     own::watch(&d.app);
-    let built = |body: Value| d.ask("POST", "/own/built", body);
+    let built = |mut body: Value| {
+        body["key"] = key();
+        d.ask("POST", "/own/built", body)
+    };
+    assert_eq!(d.ask("POST", "/own/built", json!({"key": "", "ok": true})).0, 403, "열쇠가 없으면 듣지 않는다");
+    assert!(!d.ask("GET", "/own", Value::Null).1.to_string().contains(key().as_str().unwrap()), "열쇠는 보여 주지 않는다");
+    assert_eq!(built(json!({"restart": true})).0, 400, "스스로 다시 켤 수 없는 plop 이다");
     assert_eq!(built(json!({"ok": false, "why": "짓다가 멈춘 까닭"})).0, 200);
     let failed = talk(&d);
     d.app.store.wait_for(10.0, || home.read("README.md").contains("고친 둘째 줄").then_some(())).expect("까닭을 듣고 마저 고친다");

@@ -16,6 +16,8 @@ pub const TAG: &str = "[플롭 고치기] ";
 const SRC: &str = "own:src";
 /// {at: 넣은 커밋, when: 넣은 때, going: 짓기 시작한 때}
 const BUILT: &str = "own:built";
+/// 짓는 명령에 띄울 때마다 새로 주는 열쇠(PLOP_OWN_KEY)
+const KEY: &str = "own:key";
 /// 짓는 명령이 답 없이 사라졌다고 볼 때
 const LOST: f64 = 3.0 * 3600.0;
 /// 짓지 못했을 때 같은 일에 다시 시키는 횟수
@@ -76,8 +78,10 @@ pub fn watch(app: &A) {
     if at == head || after.is_empty() || now() - going < LOST {
         return;
     }
-    // 다시 켜져도 이어지게 plop 에서 떼어 띄운다. 끝나면 /own/built 로 알려 온다
-    match proc::leave(Command::new(&after).args([at, &head]).current_dir(&dir)) {
+    let key = token(32);
+    s.set(KEY, key.as_str());
+    // 다시 켜져도 이어지게 plop 에서 떼어 띄운다. 다 지었거나 못 지었으면 /own/built 로 알려 온다
+    match proc::leave(Command::new(&after).args([at, &head]).env("PLOP_OWN_KEY", &key).current_dir(&dir)) {
         Ok(_) => s.set(BUILT, json!({"at": head, "when": was["when"], "going": now()})),
         Err(e) => note!("plop 을 새로 짓지 못했어요: {e}"),
     }
@@ -91,12 +95,19 @@ fn fixes(s: &Store, since: f64) -> Vec<Row> {
     )
 }
 
-/// 새로 지은 끝: {ok, why}. 못 지었으면 고친 일에 까닭을 주고 마저 고치게 한다.
+/// 짓는 명령이 알려 오는 것. {restart} 는 새것을 넣었으니 다시 켜 달라, {ok, why} 는 끝. 못 지었으면 고친 일에 까닭을 주고 마저 고치게 한다.
+/// plop 이 띄운 것은 plop 을 바꾸는 다른 주소를 쓰지 못하므로(guard) 여기로 오고, 띄울 때 준 열쇠로 알아본다.
 fn built(app: &A, rq: &Rq) -> Res {
     let (s, body) = (&app.store, rq.body()?);
     let was = s.get(BUILT);
     if !truthy(&was["going"]) {
         return bad(409, "짓고 있던 것이 없어요.");
+    }
+    if body.get("key") != Some(&s.get(KEY)) {
+        return bad(403, "plop 을 짓던 명령만 알릴 수 있어요.");
+    }
+    if body.get("restart") == Some(&json!(true)) {
+        return work::again::ask(app).map(|()| json!({"ok": true}).into());
     }
     s.set(BUILT, json!({"at": was["at"], "when": now()}));
     let jobs = fixes(s, num(&was["when"]));

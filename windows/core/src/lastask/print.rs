@@ -134,6 +134,16 @@ impl<'a> Act<'a> {
         out
     }
 
+    /// 어느 폴더에서 돌려도 같은가. 지우거나 옮기는 명령 하나이고 가리키는 자리가 모두 전체 경로일 때만 그렇다고 본다.
+    pub fn anywhere(&self) -> bool {
+        const VERBS: [&str; 5] = ["rm", "rmdir", "unlink", "mv", "cp"];
+        let one = self.line().filter(|(sh, cmd)| *sh == Shell::Bash && !cmd.trim().contains('\n'));
+        let Some(words) = one.and_then(|(sh, cmd)| split::words(cmd, sh, ";|&()<>`$")) else { return false };
+        let full = |w: &String| w.starts_with("~/") || Path::new(w).is_absolute();
+        let mut names = words.iter().skip(1).filter(|w| !w.starts_with('-')).peekable();
+        words.first().is_some_and(|w| VERBS.contains(&w.as_str())) && names.peek().is_some() && names.all(full)
+    }
+
     /// 따옴표 안에 빈칸이나 기호가 든 이름. -T파일, --data=@파일, file=@파일;type=… 처럼 붙여 쓴 것도.
     fn quoted(&self) -> Vec<String> {
         let Some(words) = self.line().and_then(|(sh, cmd)| split::words(cmd, sh, "")) else { return vec![] };
