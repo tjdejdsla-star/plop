@@ -33,6 +33,9 @@ await shot('link-4-narrow');
 await page.setViewportSize({ width: 1100, height: 900 });
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-link-'));
+// 설치하는 사람처럼 개발자 모드를 켜 둔다. 꺼져 있으면 Chrome 은 다시 읽은 확장을 끈다
+fs.mkdirSync(path.join(home, 'Default'));
+fs.writeFileSync(path.join(home, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
 const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`] });
 await page.locator('[data-c=form]').waitFor({ state: 'hidden', timeout: 15000 });
 see('확장을 깔면 저절로 이어지고 창이 닫힌다', (await page.locator('[data-c=state]').textContent()) === '연결됨');

@@ -2,10 +2,11 @@
 //! 자료 폴더에 두면 셸을 쓰는 일이 확장의 글을 바꿔 문(permissions/chrome)을 통째로 건너뛸 수 있다.
 //! 여기에 plop 의 공개 열쇠(home.js)도 함께 두어, 확장이 가짜 plop 의 말을 듣지 않는다.
 use super::home;
-use crate::link::noise::b64;
+use crate::link::noise::{b64, random, Raw};
 use crate::util::sha256_hex;
 use crate::{conf, os};
 use std::path::PathBuf;
+use x25519_dalek::{PublicKey, StaticSecret};
 
 const FILES: [(&str, &str); 6] = [
     ("manifest.json", include_str!("extension/manifest.json")),
@@ -35,8 +36,8 @@ pub fn mark() -> String {
 }
 
 /// 확장이 읽을 plop 의 공개 열쇠. 포트는 달라질 수 있어 맨 끝에 두고 견주지 않는다.
-fn home_js(make: bool) -> Option<String> {
-    Some(format!("export const HOME = '{}';\nexport const MARK = '{}';\nexport const PORT = ", b64(home(make)?.1.as_bytes()), mark()))
+fn home_js(key: &StaticSecret) -> String {
+    format!("export const HOME = '{}';\nexport const MARK = '{}';\nexport const PORT = ", b64(PublicKey::from(key).as_bytes()), mark())
 }
 
 /// 이 판의 글이 관리자만 고칠 수 있는 채로 있나. 모르는 파일이 하나라도 더 있어도 아니다.
@@ -46,15 +47,17 @@ pub fn whole() -> bool {
     names == FILES.len() + 1
         && os::sealed(&place())
         && FILES.iter().all(|(n, text)| read(n) == text.as_bytes())
-        && home_js(false).is_some_and(|h| read(HOME).starts_with(h.as_bytes()))
+        && home().is_some_and(|key| read(HOME).starts_with(home_js(&key).as_bytes()))
 }
 
-/// 파일을 편다. 관리자 암호를 한 번 묻는다.
+/// 파일을 편다. 관리자 암호를 한 번 묻는다. 열쇠는 둘 때마다 새로 만든다: 누가 미리 넣어 둔 것을 쓰지 않게.
 pub fn lay(port: u16) -> Result<(), String> {
     if whole() {
         return Ok(());
     }
-    let home = home_js(true).ok_or("열쇠를 만들지 못했어요")? + &format!("{port};\n");
+    let raw: Raw = random();
+    let home = home_js(&StaticSecret::from(raw)) + &format!("{port};\n");
     let files: Vec<(&str, &str)> = FILES.into_iter().chain([(HOME, home.as_str())]).collect();
-    os::seal(&place(), &files, "plop 이 Chrome 확장 프로그램을 다른 프로그램이 바꾸지 못하는 곳에 두려고 해요.")
+    os::seal(&place(), &files, "plop 이 Chrome 확장 프로그램을 다른 프로그램이 바꾸지 못하는 곳에 두려고 해요.")?;
+    os::secret_fresh(super::HOME, &raw)
 }

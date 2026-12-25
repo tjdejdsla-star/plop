@@ -1,10 +1,12 @@
 use super::*;
+use crate::link::noise;
 use crate::permissions::levels;
 use crate::store::NewJob;
 use crate::testing::Plop;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+use x25519_dalek::PublicKey;
 
 /// 확장 노릇을 하는 줄. answer 가 시킨 것을 보고 답한다. 시킨 것은 모두 적힌다.
 fn extension(app: &A, answer: impl Fn(&Value) -> Value + Send + 'static) -> Arc<Mutex<Vec<Value>>> {
@@ -268,7 +270,7 @@ fn the_screens_of_plop_are_not_opened_in_chrome() {
     let p = Plop::new();
     let all = extension(&p.app, shop);
     let j = job(&p, "super");
-    for url in ["http://127.0.0.1:8787/", "localhost:8787/needs", "http://[::1]:8787", "https://claude.ai/code/x"] {
+    for url in ["http://127.0.0.1:8787/", "localhost:8787/needs", "http://[::1]:8787"] {
         let no = call(&p.app, &j, &json!({"do": "open", "url": url})).unwrap_err();
         assert!(no.code == 403, "{url} {no:?}");
     }
@@ -280,6 +282,10 @@ fn the_screens_of_plop_are_not_opened_in_chrome() {
 
 // ---------------------------------------------------------------- 잇기
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn plop_key() -> Raw {
+    PublicKey::from(&home().unwrap()).to_bytes()
+}
 
 struct Knock {
     ws: Ws,
@@ -330,7 +336,7 @@ async fn only_an_awaited_extension_that_knows_plop_is_linked() {
     app.opened_at(port);
     tokio::spawn(crate::http::serve(app.clone(), door));
     folder::lay(port).unwrap();
-    let plop = home(false).unwrap().1.to_bytes();
+    let plop = plop_key();
     let (mine, other, mark) = (noise::random(), noise::random(), folder::mark());
     let open = || *app.of::<Link>().until.lock() = now() + OPEN;
 
@@ -364,7 +370,7 @@ async fn only_an_awaited_extension_that_knows_plop_is_linked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_old_extension_is_told_to_reload_once() {
+async fn an_old_extension_is_not_linked() {
     let _d = crate::temp::data("chrome-old");
     let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store());
     let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -374,13 +380,57 @@ async fn an_old_extension_is_told_to_reload_once() {
     folder::lay(port).unwrap();
     let me: Raw = noise::random();
     os::secret_set(KEY, PublicKey::from(&StaticSecret::from(me)).as_bytes()).unwrap();
-    for want in [Some(json!({"reload": true})), None] {
-        let mut ws = dial(port).await;
-        let mut hello = noise::Caller::new(me, home(false).unwrap().1.to_bytes());
-        ws.send(Message::binary(hello.hello(br#"{"mark":"0"}"#).unwrap())).await.unwrap();
-        let (_, mut tx, rx) = hello.join(&heard(&mut ws).await.unwrap()).unwrap();
-        ws.send(Message::binary(tx.seal(br#"{"ready":true}"#).unwrap())).await.unwrap();
-        assert_eq!(Knock { ws, tx, rx }.next().await, want);
-        assert!(!linked(&app));
+    assert!(knock(port, me, plop_key(), "0").await.is_none() && !linked(&app));
+    assert!(knock(port, me, plop_key(), &folder::mark()).await.is_some());
+}
+
+#[test]
+fn a_key_someone_left_beforehand_is_not_used() {
+    let _d = crate::temp::data("chrome-key");
+    let left: Raw = noise::random();
+    os::secret_set(HOME, &left).unwrap();
+    folder::lay(1).unwrap();
+    let first = plop_key();
+    assert_ne!(first, PublicKey::from(&StaticSecret::from(left)).to_bytes());
+    std::fs::remove_file(folder::place().join("page.js")).unwrap();
+    folder::lay(1).unwrap();
+    assert_ne!(first, plop_key(), "둘 때마다 새 열쇠다");
+    os::secret_set(HOME, &left).unwrap();
+    assert!(!folder::whole(), "폴더에 적힌 것과 다른 열쇠로는 잇지 않는다");
+}
+
+#[test]
+fn claude_ai_is_read_but_not_touched() {
+    let _d = crate::temp::data("chrome-claude");
+    let p = Plop::new();
+    let chat = "https://claude.ai/%63ode";
+    let all = extension(&p.app, move |m| {
+        let mut v = shop(m);
+        v["url"] = json!(chat);
+        v
+    });
+    let ask = opened(&p, &job(&p, "super"));
+    for d in [json!({"do": "click", "tab": 7, "ref": "ref_2"}), json!({"do": "fill", "tab": 7, "ref": "ref_4", "text": "사과"})] {
+        assert_eq!(ask(d).unwrap_err().code, 403);
     }
+    assert_eq!((did(&all, "read"), did(&all, "click") + did(&all, "fill")), (1, 0));
+}
+
+#[test]
+fn what_was_read_on_a_screen_of_plop_is_thrown_away() {
+    let _d = crate::temp::data("chrome-turned");
+    let p = Plop::new();
+    extension(&p.app, |m| {
+        let mut v = shop(m);
+        if ["read", "text"].contains(&st(&m["do"])) {
+            v["url"] = json!("http://127.0.0.1:8787/");
+        }
+        v
+    });
+    let j = job(&p, "super");
+    call(&p.app, &j, &json!({"do": "open", "url": SHOP})).unwrap();
+    for what in ["read", "text"] {
+        assert_eq!(call(&p.app, &j, &json!({"do": what, "tab": 7})).unwrap_err().code, 403, "{what}");
+    }
+    assert_eq!(call(&p.app, &j, &json!({"do": "click", "tab": 7, "ref": "ref_2"})).unwrap_err().code, 409);
 }

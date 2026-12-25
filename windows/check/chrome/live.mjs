@@ -99,7 +99,7 @@ for (const name of buttons) {
 see('이름에 적힌 가짜 줄은 한 단추의 이름으로만 읽힌다', (await read('[ref-1]')).split('\n').length === 1);
 see('누르는 순간 이름이 바뀌면 그만둔다', (await press('상품 보기')).code === 409);
 see('암호는 적지 않는다', (await fill('암호', '1234')).code >= 400);
-for (const name of ['바로 결제 1', '바로 결제 2', '바로 결제 3', 'Pay now', '그림으로 결제']) {
+for (const name of ['바로 결제 1', '바로 결제 2', '바로 결제 3', '바로 결제 4', '바로 결제 5', '바로 결제 6', 'Pay now', '그림으로 결제']) {
   const line = (await read(name)).split('\n')[0];
   const got = await press(name);
   see(`글 칸이나 그림의 꼴을 해도 누르지 않는다: ${name}`, line.startsWith('button') && got.code === 403, [line, got]);
@@ -119,7 +119,9 @@ await tool(one, { do: 'go', tab, url: `${store.url}/changing` });
 const old = await ref('자세히 보기');
 await sleep(1700);
 see('읽은 뒤에 이름이 바뀌었으면 누르지 않는다', old && (await tool(one, { do: 'click', tab, ref: old })).code === 409);
-for (const url of ['javascript:fetch("/buy")', 'file:///etc/passwd', 'chrome://settings', `${store.url}/item/delete`, base, `localhost:${on.port}`, 'https://claude.ai/code']) see(`열지 않는다: ${url}`, (await tool(one, { do: 'go', tab, url })).code >= 400);
+for (const url of ['javascript:fetch("/buy")', 'file:///etc/passwd', 'chrome://settings', `${store.url}/item/delete`, base, `localhost:${on.port}`]) see(`열지 않는다: ${url}`, (await tool(one, { do: 'go', tab, url })).code >= 400);
+await tool(one, { do: 'go', tab, url: `http://www.claude.ai:${store.port}/%63ode` });
+see('claude.ai 는 읽어도 누르거나 적지 못한다', (await tool(one, { do: 'text', tab })).text?.includes('대화') && (await press('검색')).code === 403 && (await fill('찾기', 'x')).code === 403);
 await tool(one, { do: 'go', tab, url: `${store.url}/jump?to=${encodeURIComponent(base)}` });
 const inside = await tool(one, { do: 'read', tab });
 see('돌고 돌아 plop 자신의 화면에 닿아도 보거나 누르지 못한다', inside.code >= 400 && !inside.items, inside);

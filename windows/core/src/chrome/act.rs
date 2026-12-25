@@ -43,7 +43,7 @@ pub fn call(app: &A, job: &Row, d: &Value) -> Got {
     let Some(line) = line else { return bad(503, say("away")) };
     if !folder::whole() {
         // 새 판을 아직 두지 않았거나 누가 확장의 글을 바꾸었다. 사람이 다시 둘 때까지 쓰지 않는다
-        *link.line.lock() = None;
+        super::cut(&link);
         return bad(503, say("old"));
     }
     let id = job.i("id");
@@ -77,6 +77,7 @@ fn say(why: &str) -> String {
         "away" => "사용자의 Chrome 과 이어져 있지 않다. Chrome 이 꺼져 있으면 켜고 30초 뒤 다시 한다. 그래도 안 되면 '내가 할 일:' 에 Chrome 을 켜 달라고 적는다.",
         "old" => "plop 의 Chrome 확장 프로그램을 새 판으로 바꿔야 쓸 수 있다. '내가 할 일:' 에 plop 설정의 Chrome 에서 '업데이트'를 눌러 달라고 적는다.",
         "own" => "[실행하지 않음] plop 자신의 화면이나 이 컴퓨터 안의 주소, AI 를 돌리는 화면은 사용자의 Chrome 으로 다루지 않는다.",
+        "handsoff" => "[실행하지 않음] claude.ai 의 화면은 읽기만 한다. 누르거나 적을 것은 '내가 할 일:' 에 남긴다.",
         "late" => "Chrome 에서 답이 오지 않는다. 페이지가 확인 창을 띄우고 멈춰 있을 수 있다. tabs 로 보고, 그 탭이 그대로면 새 탭에서 다시 한다. 방금 시킨 것이 되었는지는 알 수 없으니 먼저 확인한다.",
         "notmine" => "이 일이 연 탭이 아니다. 사용자가 열어 둔 탭은 다루지 않는다. open 으로 새 탭을 연다.",
         "closed" => "그 탭은 닫혔다. open 으로 다시 연다.",
@@ -144,6 +145,14 @@ impl Turn<'_> {
         self.seen.focus.remove(&tab);
     }
 
+    /// 보는 사이에 plop 자신의 화면으로 넘어갔으면 본 것을 버린다.
+    fn ours(&self, v: &Value) -> Result<(), Bad> {
+        if bar::barred(st(&v["url"]), &bar::hosts()) {
+            return bad(403, say("own"));
+        }
+        Ok(())
+    }
+
     fn here(&self, v: &Value) -> Value {
         json!({"tab": self.tab, "url": v["url"], "title": words::flat(&head(st(&v["title"]), 120))})
     }
@@ -171,6 +180,7 @@ impl Turn<'_> {
         let v =
             self.step("read_page", json!({"tabId": tab}), json!({"do": "read", "tab": tab}), |v| format!("{}\n\n{}", lines(v).join("\n"), words::tab(v)))?;
         self.forget();
+        self.ours(&v)?;
         let mut all = vec![];
         for t in v["items"].as_array().into_iter().flatten() {
             let mut saw = t.clone();
@@ -205,6 +215,7 @@ impl Turn<'_> {
         let from = int(&self.d["from"]).max(0);
         let what = json!({"do": "text", "tab": self.tab, "from": from, "most": TEXT});
         let v = self.step("get_page_text", json!({"tabId": self.tab}), what, words::tab)?;
+        self.ours(&v)?;
         let mut out = self.here(&v);
         out["text"] = v["text"].clone();
         out["note"] = json!(NOTE);
@@ -222,6 +233,7 @@ impl Turn<'_> {
             Some(s) if s["cut"] == true && s["role"] != "link" => {
                 bad(403, "[실행하지 않음] 이름이 너무 길어 무엇을 누르는지 알 수 없다. 더 작은 단추를 찾는다.")
             }
+            Some(s) if bar::handsoff(st(&s["url"])) => bad(403, say("handsoff")),
             Some(s) => Ok(s),
             None => bad(409, say("gone")),
         }

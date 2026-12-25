@@ -53,6 +53,11 @@ impl Line {
         let _ = self.to.send(what.to_string());
     }
 
+    /// 줄을 끊는다.
+    pub fn end(&self) {
+        let _ = self.to.send(String::new());
+    }
+
     pub fn heard(&self, v: Value) {
         if let Some(to) = self.waits.lock().get(&int(&v["n"])) {
             let _ = to.send(v);
@@ -91,7 +96,7 @@ impl Locks {
 /// 서로 확인한다. 이어도 되면 잠금과 확장이 댄 표.
 async fn greet(app: &A, ws: &mut Socket, job: bool) -> Option<(Locks, String)> {
     let link = app.of::<Link>();
-    let hello = noise::read(&home(false)?.0, &next(ws).await?).ok()?;
+    let hello = noise::read(&home()?, &next(ws).await?).ok()?;
     let who = hello.phone;
     let known = os::secret_get(KEY).is_some_and(|k| noise::same(&k, &who));
     // 맡긴 일은 확장인 척 새로 이을 수 없다
@@ -115,13 +120,10 @@ pub async fn talk(app: A, mut ws: Socket, job: bool) {
     };
     let link = app.of::<Link>();
     if mark != folder::mark() {
-        if !link.renewed.swap(true, Ordering::Relaxed) {
-            locks.send(&mut ws, r#"{"reload":true}"#).await;
-        }
+        // 옛 판이다. 확장은 다시 이어 오기 전에 제 폴더가 새것인지 스스로 본다
         let _ = ws.close(None).await;
         return;
     }
-    link.renewed.store(false, Ordering::Relaxed);
     let (to, mut out) = unbounded_channel::<String>();
     let line = Arc::new(Line::new(to));
     *link.line.lock() = Some(line.clone());
@@ -131,7 +133,7 @@ pub async fn talk(app: A, mut ws: Socket, job: bool) {
     let mut quiet = 0;
     loop {
         let fine = tokio::select! {
-            Some(said) = out.recv() => locks.send(&mut ws, &said).await.is_some(),
+            Some(said) = out.recv() => !said.is_empty() && locks.send(&mut ws, &said).await.is_some(),
             got = next(&mut ws) => match got.and_then(|b| locks.open(&b)) {
                 Some(v) => {
                     quiet = 0;

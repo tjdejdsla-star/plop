@@ -42,7 +42,7 @@ export function mount(host){
       if(over)return;
       draw(d);
     }catch(_){}   // The server may be restarting. Ask again next time.
-    if(!over&&(opened||now.paired))timer=setTimeout(look,opened?1500:15000);
+    if(!over&&(opened||now.paired))timer=setTimeout(look,opened?1500:now.on?15000:4000);
   }
   async function act(action){
     fail();

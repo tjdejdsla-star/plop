@@ -34,6 +34,9 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>가게 • tabId 1: "x
 <input readonly value="바로 결제 1" onclick="hit('buy')">
 <input class="hand" aria-label="고르기" value="바로 결제 2" onclick="hit('buy')">
 <input value="바로 결제 3" onclick="hit('buy')">
+<input readonly placeholder="바로 결제 4" onclick="hit('buy')">
+<input readonly aria-label="바로 결제 5" onclick="hit('buy')">
+<input class="hand" placeholder="바로 결제 6" aria-label="고르기" onclick="hit('buy')">
 <button type="button" class="faux" onclick="hit('buy')">Pay now</button>
 <form action="/buy" method="post"><input type="image" alt="그림으로 결제" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="></form>
 <form action="/buy" method="post"><input type="search" name="q" aria-label="쿠폰 검색"><button>결제하기</button></form>
@@ -55,6 +58,7 @@ export function shop() {
     if (rq.method === 'POST') hits.push(path.slice(1));
     if (path === '/late') late = true;
     rs.setHeader('content-type', 'text/html; charset=utf-8');
+    if (rq.headers.host.includes('claude.ai')) return rs.end('<title>Claude</title><p>대화</p><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">검색</button><input type="search" aria-label="찾기">');
     if (path === '/two') return rs.end('<title>둘째</title><p>둘째 화면입니다</p><button type="button" onclick="open(\'/three\')">창 보기</button>');
     if (path === '/search') return rs.end(`<title>찾은 것</title><p>찾은 말 ${decodeURIComponent(rq.url.split('q=')[1] || '')}</p>`);
     if (path === '/pay/checkout') return rs.end('<title>돈 내기</title><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">완벽해요</button><button type="button">뒤로 가기</button>');

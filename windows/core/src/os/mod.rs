@@ -248,6 +248,16 @@ pub fn sleeps_after() -> Option<i64> {
 pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
     secret::set(name, value)
 }
+/// 있던 것을 고쳐 쓰지 않고 새로 만든다.
+pub fn secret_fresh(name: &str, value: &[u8]) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return secret::fresh(name, value);
+    #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+    {
+        secret::del(name);
+        secret::set(name, value)
+    }
+}
 pub fn secret_get(name: &str) -> Option<Vec<u8>> {
     secret::get(name)
 }

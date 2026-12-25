@@ -65,7 +65,7 @@ export function page(ask) {
 
   // 보이는 글과 숨은 이름이 다르면 둘 다 알린다
   function named(el) {
-    if (posing(el)) return [...new Set([el.value, field(el)])].filter(Boolean).join(' ');
+    if (posing(el)) return [...new Set([el.value || el.placeholder, field(el)])].filter(Boolean).join(' ');
     const shown = el.tagName === 'INPUT' ? el.value || el.alt || (el.type === 'submit' ? '제출' : '') : seen(el) || (showing(el) ? '' : el.textContent.replace(/\s+/g, ' ').trim());
     const said = labelled(el);
     if (!shown || !said) return shown || said || (el.title || '').trim() || (el.querySelector('svg title') || {}).textContent || '';
@@ -75,8 +75,8 @@ export function page(ask) {
 
   // 글 칸의 꼴을 한 단추: 적을 수 없거나, 손가락 모양이 뜨거나, 이름표 없이 말이 적혀 있다(plop 이 적은 말은 빼고)
   function posing(el) {
-    if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && [...PLAIN, 'password'].includes(el.type) && el.type !== 'range')) || !el.value) return false;
-    return el.readOnly || getComputedStyle(el).cursor === 'pointer' || (!field(el) && own.wrote.get(el) !== el.value);
+    if (!(el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && [...PLAIN, 'password'].includes(el.type) && el.type !== 'range')) ) return false;
+    return el.readOnly || getComputedStyle(el).cursor === 'pointer' || (el.value && !field(el) && own.wrote.get(el) !== el.value);
   }
 
   function role(el) {
@@ -279,6 +279,8 @@ export function page(ask) {
     return { text: all.slice(ask.from, ask.from + ask.most), all: all.length };
   }
 
+  // 확장이 주소를 본 뒤 다른 곳으로 넘어간 페이지
+  if (location.origin !== ask.at) return { no: 'moved' };
   const touch = { click, fill, enter }[ask.do];
   let out;
   if (touch) {

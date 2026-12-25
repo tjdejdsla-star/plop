@@ -55,7 +55,6 @@ function keep(ws, say, open) {
       return ws.close(); // 고쳤거나 차례가 어긋난 말
     }
     if (m.ping) return say({ pong: true });
-    if (m.reload) return chrome.runtime.reload();
     let out;
     try {
       out = { ok: true, ...(await act(m)) };
@@ -71,12 +70,19 @@ function keep(ws, say, open) {
   };
 }
 
+// plop 이 폴더에 새 판을 두었나. 열쇠도 그때마다 바뀌므로 새로 읽어야 다시 이어진다
+async function stale() {
+  const now = await fetch(chrome.runtime.getURL('home.js'), { cache: 'no-store' }).then((r) => r.text(), () => '');
+  return now.includes('PORT') && !(now.includes(`'${HOME}'`) && now.includes(`'${MARK}'`));
+}
+
 // plop 은 쓰던 포트가 막히면 그다음 자리로 간다
 const PORTS = [PORT, ...Array.from({ length: 20 }, (_, i) => 8787 + i).filter((p) => p !== PORT)];
 let trying = null;
 function connect() {
   if (line) return Promise.resolve(true);
   trying ||= (async () => {
+    if (await stale()) return chrome.runtime.reload();
     for (const port of PORTS) {
       if (await greet(port).then(() => true, () => false)) return true;
     }
@@ -135,11 +141,19 @@ async function mine(m) {
 
 // plop 자신의 화면. 여기서 누르면 사람이 누른 것으로 보인다(chrome/bar.rs 와 같은 셈)
 function barred(url, hosts) {
-  const u = URL.parse(url);
-  if (!u) return true;
-  const host = u.hostname.replace(/\.$/, '');
-  const inside = /^(127\..*|0\.0\.0\.0|localhost|.*\.localhost|\[::1?\]|\[::ffff:.*\])$/.test(host);
-  return inside || hosts.includes(host) || (host === 'claude.ai' && u.pathname.toLowerCase().startsWith('/code'));
+  const host = name(url);
+  return !host || /^(127\..*|0\.0\.0\.0|localhost|.*\.localhost|\[::1?\]|\[::ffff:.*\])$/.test(host) || hosts.includes(host);
+}
+
+// AI 를 돌리는 Claude 의 화면은 읽기만 한다
+const handsoff = (url) => `.${name(url)}`.endsWith('.claude.ai');
+
+function name(url) {
+  try {
+    return new URL(url).hostname.replace(/\.$/, '');
+  } catch {
+    return '';
+  }
 }
 
 async function settled(id, ms) {
@@ -179,7 +193,8 @@ async function inPage(m) {
   const t = await mine(m);
   if (!web(t.url)) throw new Error('page');
   if (barred(t.url, m.bar)) throw new Error('own');
-  const [got] = await chrome.scripting.executeScript({ target: { tabId: m.tab, frameIds: [0] }, func: page, args: [m] });
+  if (['click', 'fill', 'enter'].includes(m.do) && handsoff(t.url)) throw new Error('handsoff');
+  const [got] = await chrome.scripting.executeScript({ target: { tabId: m.tab, frameIds: [0] }, func: page, args: [{ ...m, at: new URL(t.url).origin }] });
   if (!got?.result) throw new Error('unsure');
   if (got.result.no) throw new Error(got.result.no);
   if (!['click', 'enter'].includes(m.do)) return { ...got.result, tab: m.tab };

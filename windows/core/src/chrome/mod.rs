@@ -16,7 +16,7 @@ mod line;
 mod words;
 
 use crate::direct::{here, sheet};
-use crate::link::noise::{self, Raw};
+use crate::link::noise::Raw;
 use crate::prelude::*;
 use crate::store::Finish;
 use crate::{guard, os};
@@ -25,9 +25,8 @@ pub use folder::possible;
 use line::Line;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use x25519_dalek::{PublicKey, StaticSecret};
+use x25519_dalek::StaticSecret;
 
 /// manifest.json 의 key 에서 나온 번호. 어느 컴퓨터에 깔아도 같다
 const ORIGIN: &str = "chrome-extension://kgknfcdbcbnhkoipdpbkcohfhhinbigi";
@@ -49,8 +48,6 @@ struct Link {
     /// 새 확장을 받는 것이 끝나는 때. 하나를 받으면 닫는다
     until: Mutex<f64>,
     jobs: Mutex<HashMap<i64, Arc<Mutex<act::Seen>>>>,
-    /// 옛 판이 이어 오면 새로 읽게 한다. 다른 자리에 깔린 것이면 되풀이해도 그대로라 한 번만
-    renewed: AtomicBool,
 }
 
 /// 확장이 이어져 있나.
@@ -65,20 +62,17 @@ pub fn ready(app: &A) -> bool {
     possible() && folder::whole() && (linked(app) || lately() && (now() - app.born < 60.0 || !running()))
 }
 
-/// 확장과 이을 때 쓰는 plop 의 열쇠와 그 공개 쪽. make 면 없을 때 새로 만든다.
-fn home(make: bool) -> Option<(StaticSecret, PublicKey)> {
-    let raw: Option<Raw> = os::secret_get(HOME).and_then(|b| b.try_into().ok());
-    let raw = match raw {
-        None if make => {
-            let new: Raw = noise::random();
-            os::secret_set(HOME, &new).ok()?;
-            new
-        }
-        raw => raw?,
-    };
-    let key = StaticSecret::from(raw);
-    let public = PublicKey::from(&key);
-    Some((key, public))
+/// 확장과 이을 때 쓰는 plop 의 열쇠.
+fn home() -> Option<StaticSecret> {
+    let raw: Raw = os::secret_get(HOME)?.try_into().ok()?;
+    Some(StaticSecret::from(raw))
+}
+
+/// 지금 줄을 끊는다.
+fn cut(link: &Link) {
+    if let Some(line) = link.line.lock().take() {
+        line.end();
+    }
 }
 
 fn running() -> bool {
@@ -111,13 +105,16 @@ fn set(app: &A, rq: &Rq) -> Res {
     let fail = |e: String| Bad::new(500, e);
     match st(&rq.json()?["action"]) {
         "start" => *link.until.lock() = now() + OPEN,
-        "lay" => folder::lay(app.port()).map_err(fail)?,
+        "lay" => {
+            folder::lay(app.port()).map_err(fail)?;
+            cut(&link); // 확장이 새 판을 읽고 다시 이어 온다
+        }
         "show" => os::reveal(&folder::place()).map_err(fail)?,
         "off" => {
             os::secret_del(KEY);
             app.store.set(SEEN, 0);
             *link.until.lock() = 0.0;
-            *link.line.lock() = None;
+            cut(&link);
         }
         _ => return bad(400, "모르는 부탁이에요."),
     }
@@ -127,7 +124,7 @@ fn set(app: &A, rq: &Rq) -> Res {
 /// 확장 노릇을 하는 새 상대를 받아도 되나. 받으면 그 열쇠를 적고 더 받지 않는다.
 fn welcome(link: &Link, who: &Raw) -> bool {
     let mut until = link.until.lock();
-    let yes = *until > now() && os::secret_set(KEY, who).is_ok();
+    let yes = *until > now() && os::secret_fresh(KEY, who).is_ok();
     if yes {
         *until = 0.0;
     }

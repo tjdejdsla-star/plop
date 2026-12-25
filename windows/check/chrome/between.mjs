@@ -42,4 +42,4 @@ export function between(plop) {
 }
 
 /// 확장이 거는 plop 의 포트를 이 프로그램으로, 가게의 이름을 이 컴퓨터로 돌린다.
-export const rules = (plop, me) => `--host-resolver-rules=MAP 127.0.0.1:${plop} 127.0.0.1:${me}, MAP *.test 127.0.0.1`;
+export const rules = (plop, me) => `--host-resolver-rules=MAP 127.0.0.1:${plop} 127.0.0.1:${me}, MAP *.test 127.0.0.1, MAP *.claude.ai 127.0.0.1`;
