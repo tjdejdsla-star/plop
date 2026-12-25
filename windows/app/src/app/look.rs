@@ -14,9 +14,11 @@ pub struct Look {
     pub back: (u8, u8, u8),
 }
 
-/// server/web/page.html 의 --plop-surface 와 같은 값
-const LIGHT: Look = Look { dark: false, back: (0xF4, 0xF4, 0xF4) };
-const DARK: Look = Look { dark: true, back: (0x0E, 0x0E, 0x0E) };
+type Shade = (u8, u8, u8);
+
+/// 디자인 언어(server/docs/디자인.md 4절)의 바탕. server/web/desktop/layout.css 의 --desk 와 같은 값
+const LIGHT: Look = Look { dark: false, back: (0xF7, 0xF7, 0xF7) };
+const DARK: Look = Look { dark: true, back: (0x10, 0x10, 0x10) };
 
 impl Look {
     /// 윈도우 설정의 앱 빛깔.
@@ -29,7 +31,7 @@ impl Look {
         }
     }
 
-    /// 화면이 알려 준 것: {"back": "rgb(14, 14, 14)"}. 어두운지는 그 빛깔의 밝기로 안다. 그래야 창 단추가 언제나 또렷하다.
+    /// 화면이 알려 준 것: {"back": "rgb(16, 16, 16)"}. 어두운지는 그 빛깔의 밝기로 안다. 그래야 창 단추가 언제나 또렷하다.
     pub fn read(v: &Value) -> Option<Look> {
         let inner = v["back"].as_str()?.strip_prefix("rgb(")?.strip_suffix(')')?;
         let mut n = inner.split(',').map(|x| x.trim().parse::<u8>().ok());
@@ -41,6 +43,57 @@ impl Look {
     pub fn keep(&self) -> Value {
         let (r, g, b) = self.back;
         json!({"back": format!("rgb({r}, {g}, {b})")})
+    }
+
+    /// 뜨는 창의 판(--paper).
+    pub fn paper(self) -> Look {
+        Look { back: if self.dark { (0x1D, 0x1D, 0x1D) } else { (0xFF, 0xFF, 0xFF) }, ..self }
+    }
+
+    /// 글의 진하기 1단계(--ink): 제목과 단추.
+    pub fn strong(self) -> Shade {
+        self.pick((0x1A, 0x1A, 0x1A), (0xEC, 0xEC, 0xEC))
+    }
+
+    /// 2단계(--text): 읽는 글.
+    pub fn text(self) -> Shade {
+        self.pick((0x3C, 0x3C, 0x3C), (0xC4, 0xC4, 0xC4))
+    }
+
+    /// 3단계(--mute): 알리는 작은 글.
+    pub fn quiet(self) -> Shade {
+        self.pick((0x5F, 0x5F, 0x5F), (0xA0, 0xA0, 0xA0))
+    }
+
+    /// 구획을 나누는 선(--line).
+    pub fn line(self) -> Shade {
+        self.veil(8, 7)
+    }
+
+    /// 뜨는 창과 단추의 테두리(--edge). 누르고 있는 단추의 면이기도 하다.
+    pub fn edge(self) -> Shade {
+        self.veil(14, 14)
+    }
+
+    /// 옅은 회색 단추의 면(--chosen).
+    pub fn face(self) -> Shade {
+        self.veil(7, 8)
+    }
+
+    fn pick(self, light: Shade, dark: Shade) -> Shade {
+        if self.dark {
+            dark
+        } else {
+            light
+        }
+    }
+
+    /// 바탕 위에 검정이나 흰색을 몇 퍼센트로 얹은 빛깔. 직접 그리는 창은 비치는 빛깔을 쓰지 못한다.
+    fn veil(self, light: u32, dark: u32) -> Shade {
+        let (over, part) = if self.dark { (255, dark) } else { (0, light) };
+        let mix = |c: u8| ((c as u32 * (100 - part) + over * part + 50) / 100) as u8;
+        let (r, g, b) = self.back;
+        (mix(r), mix(g), mix(b))
     }
 
     pub fn color(&self) -> COLORREF {
@@ -85,7 +138,13 @@ mod tests {
         for look in [LIGHT, DARK] {
             assert_eq!(Look::read(&look.keep()), Some(look));
         }
-        assert_eq!(Look::read(&json!({"back": "rgb(14, 14, 14)"})), Some(DARK));
+        assert_eq!(Look::read(&json!({"back": "rgb(16, 16, 16)"})), Some(DARK));
         assert_eq!(Look::read(&json!({"back": "rgba(0, 0, 0, 0)"})), None);
+    }
+
+    #[test]
+    fn shades_are_laid_over_the_ground_they_sit_on() {
+        assert_eq!((LIGHT.line(), DARK.line()), ((0xE3, 0xE3, 0xE3), (0x21, 0x21, 0x21)));
+        assert_eq!((LIGHT.paper().edge(), DARK.paper().edge()), ((0xDB, 0xDB, 0xDB), (0x3D, 0x3D, 0x3D)));
     }
 }

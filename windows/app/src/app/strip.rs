@@ -15,9 +15,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 배율 100% 일 때의 크기
 const TALL: i32 = 36;
-const EDGE: i32 = 14;
+const EDGE: i32 = 16;
 const LETTER: i32 = 13;
-const KEY_TALL: i32 = 26;
+const KEY_TALL: i32 = 28;
 
 pub struct Strip {
     window: HWND,
@@ -76,7 +76,7 @@ impl Strip {
         unsafe {
             let dpi = GetDpiForWindow(self.window);
             let (wide, tall) = (self.width(&words(self.key)) + scale(24, dpi), scale(KEY_TALL, dpi));
-            let x = room.right - wide - scale(EDGE - 6, dpi);
+            let x = room.right - wide - scale(TALL - KEY_TALL, dpi) / 2;
             let _ = SetWindowPos(self.key, None, x, (room.bottom - tall) / 2, wide, tall, SWP_NOZORDER | SWP_NOACTIVATE);
             let _ = InvalidateRect(Some(self.window), Some(&room), false);
             let _ = InvalidateRect(Some(self.key), None, false);
@@ -106,24 +106,24 @@ impl Strip {
             let edge = scale(EDGE, GetDpiForWindow(self.window));
             let mut key = RECT::default();
             let _ = GetWindowRect(self.key, &mut key);
-            let line = CreateSolidBrush(rgb(rim(look)));
+            let line = CreateSolidBrush(rgb(look.line()));
             FillRect(dc, &RECT { top: room.bottom - 1, ..room }, line);
             let _ = DeleteObject(line.into());
             let mut text: Vec<u16> = i18n::note(&format!("{} 의 plop", self.name)).encode_utf16().collect();
             let right = room.right - (key.right - key.left) - edge * 2;
-            self.write(dc, &mut text, RECT { left: edge, right, ..room }, look, DT_LEFT | DT_END_ELLIPSIS);
+            self.write(dc, &mut text, RECT { left: edge, right, ..room }, look.text(), DT_LEFT | DT_END_ELLIPSIS);
         }
     }
 
-    unsafe fn write(&self, dc: HDC, text: &mut [u16], mut r: RECT, look: Look, how: DRAW_TEXT_FORMAT) {
+    unsafe fn write(&self, dc: HDC, text: &mut [u16], mut r: RECT, ink: (u8, u8, u8), how: DRAW_TEXT_FORMAT) {
         let was = SelectObject(dc, self.font.get().into());
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, rgb(ink(look)));
+        SetTextColor(dc, rgb(ink));
         DrawTextW(dc, text, &mut r, how | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         SelectObject(dc, was);
     }
 
-    /// 단추를 그린다(WM_DRAWITEM). 누르고 있으면 짙어지고, 글자판으로 왔으면 테두리가 짙다.
+    /// 단추를 그린다(WM_DRAWITEM). 옅은 회색 알약이고, 누르고 있으면 짙어지고, 글자판으로 왔으면 테두리가 짙다.
     pub fn draw(&self, l: LPARAM, look: Look) {
         // SAFETY: 이 말에는 그릴 것이 적힌 구조체가 딸려 온다. 만든 붓은 바로 버린다
         unsafe {
@@ -134,18 +134,16 @@ impl Strip {
             let on = |s| d.itemState.0 & s != 0;
             look.fill(d.hDC, &d.rcItem);
             let lit = on(ODS_FOCUS.0) && !on(ODS_NOFOCUSRECT.0);
-            let (face, edge) = (
-                CreateSolidBrush(rgb(if on(ODS_SELECTED.0) { rim(look) } else { look.back })),
-                CreatePen(PS_SOLID, 1, rgb(if lit { ink(look) } else { rim(look) })),
-            );
+            let fill = if on(ODS_SELECTED.0) { look.edge() } else { look.face() };
+            let (face, edge) = (CreateSolidBrush(rgb(fill)), CreatePen(PS_SOLID, 1, rgb(if lit { look.strong() } else { fill })));
             let (brush, pen) = (SelectObject(d.hDC, face.into()), SelectObject(d.hDC, edge.into()));
-            let (r, round) = (d.rcItem, scale(12, GetDpiForWindow(self.window)));
+            let (r, round) = (d.rcItem, scale(KEY_TALL, GetDpiForWindow(self.window)));
             let _ = RoundRect(d.hDC, r.left, r.top, r.right, r.bottom, round, round);
             SelectObject(d.hDC, brush);
             SelectObject(d.hDC, pen);
             let _ = DeleteObject(face.into());
             let _ = DeleteObject(edge.into());
-            self.write(d.hDC, &mut words(self.key), r, look, DT_CENTER);
+            self.write(d.hDC, &mut words(self.key), r, look.strong(), DT_CENTER);
         }
     }
 }
@@ -165,20 +163,4 @@ unsafe fn words(key: HWND) -> Vec<u16> {
     let mut buf = [0u16; 128];
     let n = GetWindowTextW(key, &mut buf);
     buf[..n as usize].to_vec()
-}
-
-fn ink(look: Look) -> (u8, u8, u8) {
-    if look.dark {
-        (0xD6, 0xD6, 0xD6)
-    } else {
-        (0x3A, 0x3A, 0x3A)
-    }
-}
-
-fn rim(look: Look) -> (u8, u8, u8) {
-    if look.dark {
-        (0x33, 0x33, 0x33)
-    } else {
-        (0xDC, 0xDC, 0xDC)
-    }
 }

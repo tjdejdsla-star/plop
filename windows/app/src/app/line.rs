@@ -30,11 +30,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 배율 100% 일 때의 크기
 const WIDE: i32 = 600;
-const TALL: i32 = 60;
-const EDGE: i32 = 22;
-const LETTER: i32 = 18;
+const TALL: i32 = 56;
+const EDGE: i32 = 16;
+const LETTER: i32 = 15;
 /// 아래에 한 줄 더 알릴 때 늘어나는 높이
-const MORE: i32 = 30;
+const MORE: i32 = 28;
 const HIDE: usize = 1;
 const BACK: usize = 2;
 /// 막 뜬 뒤 이만큼은, 누르지 않았는데 앞자리를 잃으면 되찾는다
@@ -157,13 +157,13 @@ impl Line {
         let (hwnd, look) = (self.hwnd.get(), self.look.get());
         set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &(look.dark as i32));
         set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND);
-        set(hwnd, DWMWA_BORDER_COLOR, &rgb(rim(look)));
+        set(hwnd, DWMWA_BORDER_COLOR, &rgb(look.paper().edge()));
         // SAFETY: 새로 만든 것을 쓰고 앞의 것은 버린다
         unsafe {
             let dpi = GetDpiForWindow(hwnd);
             drop_old(self.font.replace(win::font(LETTER, dpi)).into());
             drop_old(self.small.replace(win::font(13, dpi)).into());
-            drop_old(self.brush.replace(CreateSolidBrush(rgb(paper(look)))).into());
+            drop_old(self.brush.replace(CreateSolidBrush(look.paper().color())).into());
             SendMessageW(self.edit.get(), WM_SETFONT, Some(WPARAM(self.font.get().0 as usize)), Some(LPARAM(1)));
             let (edge, tall, letter) = (scale(EDGE, dpi), scale(TALL, dpi), scale(LETTER + 8, dpi));
             let wide = win::inside(hwnd).right - edge * 2;
@@ -305,14 +305,14 @@ impl Line {
             let all = win::inside(hwnd);
             FillRect(dc, &all, self.brush.get());
             // 그림자를 꺼 둔 PC 에서도 흰 화면 위에서 테두리가 보이게
-            let edge = CreateSolidBrush(rgb(rim(look)));
+            let edge = CreateSolidBrush(rgb(look.paper().edge()));
             FrameRect(dc, &all, edge);
             let _ = DeleteObject(edge.into());
             let mut say: Vec<u16> = self.say.borrow().encode_utf16().collect();
             if !say.is_empty() {
                 SelectObject(dc, self.small.get().into());
                 SetBkMode(dc, TRANSPARENT);
-                SetTextColor(dc, rgb(if look.dark { (0xA0, 0xA0, 0xA0) } else { (0x5F, 0x5F, 0x5F) }));
+                SetTextColor(dc, rgb(look.quiet()));
                 let edge = scale(EDGE, dpi);
                 let mut r = RECT { left: edge, top: scale(TALL - 6, dpi), right: all.right - edge, bottom: all.bottom };
                 DrawTextW(dc, &mut say, &mut r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -350,24 +350,6 @@ unsafe fn copied(hwnd: HWND) -> Option<String> {
     text
 }
 
-/// 글 칸의 바탕(화면의 입력창과 같은 빛깔).
-pub fn paper(look: Look) -> (u8, u8, u8) {
-    if look.dark {
-        (0x1D, 0x1D, 0x1D)
-    } else {
-        (0xFF, 0xFF, 0xFF)
-    }
-}
-
-/// 테두리.
-pub fn rim(look: Look) -> (u8, u8, u8) {
-    if look.dark {
-        (0x3A, 0x3A, 0x3A)
-    } else {
-        (0xD8, 0xD8, 0xD8)
-    }
-}
-
 pub unsafe fn drop_old(o: HGDIOBJ) {
     if !o.is_invalid() {
         let _ = DeleteObject(o);
@@ -386,8 +368,8 @@ impl Face for Line {
                 // SAFETY: 글 칸이 그릴 자리에 빛깔을 정한다
                 unsafe {
                     let dc = HDC(w.0 as *mut _);
-                    SetTextColor(dc, rgb(if look.dark { (0xEC, 0xEC, 0xEC) } else { (0x1A, 0x1A, 0x1A) }));
-                    SetBkColor(dc, rgb(paper(look)));
+                    SetTextColor(dc, rgb(look.strong()));
+                    SetBkColor(dc, look.paper().color());
                 }
                 return Some(LRESULT(self.brush.get().0 as isize));
             }

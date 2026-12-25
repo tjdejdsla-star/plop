@@ -1,7 +1,7 @@
 //! 폰에서 이 PC 의 화면을 보는 동안 맨 위에 떠 있는 표시. plop 창이 닫혀 있어도 뜨고, 그 자리에서 끊는다.
 //! 폰에도 그대로 보인다. 가리면 폰에서 보이지 않는 단추를 누르게 된다.
 use super::door::{Door, Word};
-use super::line::{drop_old, paper, rim};
+use super::line::drop_old;
 use super::look::{rgb, set, Look};
 use super::say;
 use super::win::{self, Face, Place};
@@ -89,7 +89,7 @@ impl Mark {
         };
         *self.text.borrow_mut() = text;
         self.look.set(Look::system());
-        set(hwnd, DWMWA_BORDER_COLOR, &rgb(rim(self.look.get())));
+        set(hwnd, DWMWA_BORDER_COLOR, &rgb(self.look.get().paper().edge()));
         if !shown {
             // SAFETY: 먼저 그 화면으로 옮겨야 그 화면의 배율을 안다
             unsafe {
@@ -143,7 +143,7 @@ impl Mark {
             let _ = GetClientRect(self.cut.get(), &mut cut);
             let dc = BeginPaint(hwnd, &mut p);
             let (all, edge) = (win::inside(hwnd), scale(EDGE, GetDpiForWindow(hwnd)));
-            Look { back: paper(look), ..look }.fill(dc, &all);
+            look.paper().fill(dc, &all);
             let words = RECT { left: edge, right: all.right - cut.right - edge, ..all };
             self.write(dc, &self.text.borrow(), words, DT_LEFT);
             let _ = EndPaint(hwnd, &p);
@@ -154,22 +154,17 @@ impl Mark {
         let mut text: Vec<u16> = text.encode_utf16().collect();
         SelectObject(dc, self.font.get().into());
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, rgb(if self.look.get().dark { (0xEC, 0xEC, 0xEC) } else { (0x1A, 0x1A, 0x1A) }));
+        SetTextColor(dc, rgb(self.look.get().strong()));
         DrawTextW(dc, &mut text, &mut at, side | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
 
     /// 끊기 단추. 누르는 동안은 한 단계 짙다.
     unsafe fn button(&self, d: &DRAWITEMSTRUCT) {
-        let look = self.look.get();
+        let look = self.look.get().paper();
         let down = d.itemState.0 & ODS_SELECTED.0 != 0;
-        let back = match (look.dark, down) {
-            (true, false) => (0x33, 0x33, 0x33),
-            (true, true) => (0x48, 0x48, 0x48),
-            (false, false) => (0xEE, 0xEE, 0xEE),
-            (false, true) => (0xDC, 0xDC, 0xDC),
-        };
-        Look { back: paper(look), ..look }.fill(d.hDC, &d.rcItem);
-        let (brush, round) = (CreateSolidBrush(rgb(back)), scale(12, GetDpiForWindow(d.hwndItem)));
+        let back = if down { look.edge() } else { look.face() };
+        look.fill(d.hDC, &d.rcItem);
+        let (brush, round) = (CreateSolidBrush(rgb(back)), scale(BUTTON.1, GetDpiForWindow(d.hwndItem)));
         let was = (SelectObject(d.hDC, brush.into()), SelectObject(d.hDC, GetStockObject(NULL_PEN)));
         let r = d.rcItem;
         let _ = RoundRect(d.hDC, r.left, r.top, r.right + 1, r.bottom + 1, round, round);
