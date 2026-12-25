@@ -1,5 +1,5 @@
 // 설정 › 권한에서 정한 것이 다음 일에 정말 먹는지, 그 일들이 권한 기록과 허용한 항목에 어떻게 남는지.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WIN } from '../hand.mjs';
 import { open, PANE, permit as set } from '../settings.mjs';
@@ -15,7 +15,7 @@ export async function run(t) {
 }
 
 // ---------------------------------------------------------------- 정한 것이 다음 일에 먹는지
-/// 그 명령을 쓰는 일을 맡겼을 때 무엇이 되는지: 'ask' 물음, 'do' 묻지 않고 함, 'no' 묻지 않고 하지 않음.
+/// 그 명령을 쓰는 일을 맡겼을 때 무엇이 되는지: 'ask' 물음, 'do' 묻지 않고 함, 'no' 묻지 않고 하지 않음, 'last' 다 한 뒤에 물음(답하지 않고 둔다).
 /// 물었으면 answer 로 답한다(함수면 화면에서 누른다). review 는 Auto 의 검토 AI 가 할 말.
 async function meets(t, command, { answer = { allow: false }, review = 'ASK\n모르겠어요' } = {}) {
   const word = `${++meets.n}번 도구 점검`;
@@ -26,6 +26,7 @@ async function meets(t, command, { answer = { allow: false }, review = 'ASK\n모
   const had = new Set((await t.threads()).map(l => l.id));
   await t.post('/capture', { text: `${word} 해 줘`, from: 'windows' });
   const line = await t.until(async () => (await t.threads()).find(l => !had.has(l.id) && ['me', 'new'].includes(l.phase)), '일이 끝나지도 묻지도 않아요', 40);
+  if (line.need?.form === 'last') return 'last';
   if (line.phase === 'me') {
     await (typeof answer === 'function' ? answer() : t.post(line.need.acts[0].call.path, answer));
     await t.phase(line.id, 'new');
@@ -41,7 +42,7 @@ async function meetsAre(t, want, how) {
     if (got !== result) throw Error(`${command}: ${SAY[got]} (바라는 것: ${SAY[result]})`);
   }
 }
-const SAY = { ask: '물었어요', do: '묻지 않고 했어요', no: '묻지 않고 하지 않았어요' };
+const SAY = { ask: '물었어요', do: '묻지 않고 했어요', no: '묻지 않고 하지 않았어요', last: '다 한 뒤에 물었어요' };
 
 async function works(t) {
   await t.check('Basic 으로 맡긴 일: 설치도 처음 쓰는 명령도 물어봄', async () => {
@@ -76,17 +77,23 @@ async function works(t) {
     await set(t, { level: 'super', preset: 'normal', forget: true });
     await meetsAre(t, [[RUN, 'do'], [INSTALL, 'do']]);
   });
-  await t.check('Super 여도 원본을 지우는 일은 물어보고, 지울 것이 없으면 묻지 않음', async () => {
+  await t.check('Super 여도 원본을 지우는 일은 하지 않고 적어 두었다가 다 한 뒤 한 장으로 물어보고, 허락하면 그때 함', async () => {
     await set(t, { level: 'super', forget: true });
-    const keep = join(WIN ? process.env.USERPROFILE : join(t.plop.box, 'home'), 'plop-check-keep');
+    const home = WIN ? process.env.USERPROFILE : join(t.plop.box, 'home'), keep = join(home, 'plop-check-keep');
+    const command = `cd "${home}" && rm -rf plop-check-keep`;   // 어느 폴더에서 하는지 적힌 명령만 적어 둔다
     mkdirSync(keep, { recursive: true });
     writeFileSync(join(keep, '원본.txt'), '하나뿐인 글');
     try {
-      await meetsAre(t, [['rm -rf ~/plop-check-keep', 'ask']], { answer: () => t.button('지우기') });
+      await meetsAre(t, [[command, 'last']]);
+      if (!existsSync(keep)) throw Error('묻기 전에 지웠어요');
+      const { id } = (await t.threads()).find(l => l.need?.form === 'last');
+      t.acts([{ when: '마지막 확인', do: [{ ask: command }, { end: '요약: 지웠어요.\n파일: 없음', refused: '요약: 막혔어요.\n파일: 없음' }] }]);
+      await t.press('#side-body [data-tc^="act:"]:has-text("지우기")');
+      await t.until(async () => (await t.threads()).find(l => l.id === id && l.phase === 'new' && l.sub.startsWith('지웠어요')), '허락해도 하지 않아요', 40);
     } finally {
       rmSync(keep, { recursive: true });
     }
-    await meetsAre(t, [['rm -rf ~/plop-check-keep', 'do']]);
+    await meetsAre(t, [[command, 'do']]);
   });
   await t.check('AI 마다 정한 권한이 먹음: 전체는 Basic, Claude 만 Super 면 설치를 묻지 않음', async () => {
     await set(t, { level: 'basic', forget: true, engine_level: { engine: 'claude', level: 'super' } });

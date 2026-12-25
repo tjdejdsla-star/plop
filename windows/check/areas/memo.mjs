@@ -1,5 +1,6 @@
 // 메모: 적기, plop 의 생각, 덧붙이기, 고치기, 알림, 맡기기, 보관과 지우기, 되돌리기.
 import { does, WIN } from '../hand.mjs';
+import { hour } from '../plop.mjs';
 
 export const title = '메모';
 
@@ -201,7 +202,7 @@ async function handing(t) {
       await t.sees(rowOf(t, '커튼 빨기').getByText(says));
     };
     await move('다음 주 월요일', /일 알림/);
-    if (new Date().getHours() < 19) await move('오늘 저녁', '오늘 알림');   // 저녁이 지나면 나오지 않는다
+    if (hour() < 19) await move('오늘 저녁', '오늘 알림');   // 저녁이 지나면 나오지 않는다
     await move('내일 아침', '내일 알림');
     await t.press(does('me-act', { k: 'when' }));
     await t.press('#layer ' + does('me-act', { k: 'unremind' }));
