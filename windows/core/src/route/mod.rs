@@ -229,33 +229,6 @@ fn resting(app: &A, role: Role, named: Option<&str>, want: &Want, ready: &[(E, S
     out
 }
 
-/// plop 의 Chrome 확장으로 로그인된 웹을 누를 수 있는 AI(hands.rs 의 pick)
-const LINKS: [&str; 3] = ["claude_code", "codex", "agy"];
-
-impl Ai {
-    pub fn of(e: &E) -> Ai {
-        let conf = conf::get()["engines"][e.name()].clone();
-        let models = Some(e.models()).filter(|m| !m.is_empty());
-        let efforts = models.iter().flatten().filter_map(|m| Some((m.clone(), e.efforts(m)?))).collect();
-        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, efforts, conf, linked: false }
-    }
-
-    /// 지금 이 컴퓨터에서 할 수 있는 것까지 본 것.
-    fn here(app: &A, e: &E) -> Ai {
-        Ai { linked: LINKS.contains(&e.kind()) && crate::chrome::ready(app), ..Ai::of(e) }
-    }
-
-    /// 한도에 닿아 쉬는 모델을 뺀 것. 표에서 가까운 아래 단계의 모델이 대신 맡는다.
-    fn awake(app: &A, e: &E) -> Ai {
-        let tired = engines::resting_models(app, e.name());
-        let mut ai = Ai::here(app, e);
-        if let Some(models) = &mut ai.models {
-            models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
-        }
-        ai
-    }
-}
-
 /// 고르기 한 번. AI 를 부르지도 저장소를 보지도 않아, 같은 재료면 늘 같은 답이 나온다.
 #[derive(Clone)]
 pub struct Chooser<'a> {
