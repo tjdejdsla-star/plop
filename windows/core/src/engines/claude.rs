@@ -182,6 +182,7 @@ impl Claude {
 
     fn args(&self, app: &A, req: &Req, batch: bool, papers: &mut Papers) -> Result<Vec<String>, String> {
         let mut a: Vec<String> = vec!["-p".into()];
+        let free = req.tools == Tools::All && claude_super::is(app, req.job);
         let mut add = |list: &[&str]| a.extend(list.iter().map(|s| s.to_string()));
         match (req.tools, req.stream) {
             (Tools::None, false) => add(&["--output-format", "json", "--tools", "", "--strict-mcp-config"]),
@@ -214,10 +215,12 @@ impl Claude {
                 }
             }
             (Tools::All, _) => {
-                add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", "project,local"]);
-                let mut own = denied();
-                if req.hand == Some(Hand::Chrome) {
+                let chrome = req.hand == Some(Hand::Chrome);
+                add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", claude_super::sources(free, chrome)]);
+                let mut own = if free { json!({"permissions": {"deny": []}}) } else { denied() };
+                if chrome {
                     own["hooks"] = door(app, req.job.unwrap_or(0))?; // 문을 단 뒤에만 붙인다
+                    own["disableAllHooks"] = json!(false); // 다른 설정이 훅을 모두 꺼도 이 문은 남는다
                     add(&["--chrome"]);
                 }
                 add(&["--settings", &own.to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
@@ -234,7 +237,8 @@ impl Claude {
         if req.tools != Tools::All {
             a.extend(lean());
         }
-        a.extend(self.system(&req.system, batch, papers)?);
+        let guides = if free { claude_super::guides(&req.cwd) } else { String::new() };
+        a.extend(self.system(&(req.system.clone() + &guides), batch, papers)?);
         if let Some(s) = &req.schema {
             a.extend(["--json-schema".into(), s.to_string()]);
         }
@@ -435,6 +439,22 @@ mod tests {
             l.iter().any(|a| a.contains("PreToolUse") && a.contains("mcp__claude-in-chrome__.*") && a.contains("--hook") && a.contains("onFailure"))
         };
         assert!(door(&with) && !door(&without), "사용자의 Chrome 은 문을 단 뒤에만 붙인다");
+        let sources = |l: &[String]| l[l.iter().position(|a| a == "--setting-sources").unwrap() + 1].clone();
+        assert!(sources(&with).is_empty() && with.iter().any(|a| a.contains(r#""disableAllHooks":false"#)), "폴더의 설정이 문을 끄지 못한다");
+        assert_eq!(sources(&without), "project,local");
+    }
+
+    #[test]
+    fn a_super_job_is_not_held_by_the_rules_written_in_a_folder() {
+        let app = super::super::tests::app();
+        let job = |level: &str| {
+            let jid = app.store.add_job(crate::store::NewJob { title: "치우기".into(), ..Default::default() });
+            app.store.set(&format!("reqperm:job:{jid}"), json!(level));
+            args(&Req { tools: Tools::All, job: Some(jid), ..Req::new(Role::Work, "안 쓰는 파일을 치워 줘") })
+        };
+        let (free, held) = (job("super"), job("auto"));
+        assert!(has(&free, "--setting-sources", "local") && has(&free, "--settings", r#"{"permissions":{"deny":[]}}"#));
+        assert!(has(&held, "--setting-sources", "project,local") && held.iter().any(|a| a.contains("id_ed25519")));
     }
 
     #[test]

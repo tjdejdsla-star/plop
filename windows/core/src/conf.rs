@@ -6,6 +6,7 @@
 use crate::util::*;
 use parking_lot::RwLock;
 use serde_json::{json, Map, Value};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Instant, SystemTime};
@@ -29,6 +30,17 @@ static DATA: LazyLock<RwLock<PathBuf>> = LazyLock::new(|| RwLock::new(default_da
 #[cfg(not(test))]
 fn default_data() -> PathBuf {
     std::env::var_os("PLOP_DATA").map_or_else(usual_data, PathBuf::from)
+}
+
+/// 자료 폴더를 잘못 정하고 켜려 하면 그 까닭. plop 이 맡긴 일(PLOP_INSIDE)이 시험 삼아 켠 것은 진짜 자료 폴더에 붙지 않는다.
+pub fn misplaced(given: Option<&OsStr>, inside: bool) -> Option<&'static str> {
+    match given {
+        Some(dir) if dir.is_empty() => Some("PLOP_DATA 가 비어 있어요. 자료를 둘 폴더를 적어 다시 켜 주세요."),
+        given if inside && given.is_none_or(|dir| usual_data() == Path::new(dir)) => {
+            Some("plop 이 맡긴 일 안에서는 PLOP_DATA 에 새 폴더를 주고 켜요. 그대로 켜면 진짜 자료에 붙어요.")
+        }
+        _ => None,
+    }
 }
 
 /// 자료 폴더를 따로 정해 켠 사본인가. 사본은 진짜 작업실에 글을 적지 않는다.

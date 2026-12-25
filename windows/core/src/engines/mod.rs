@@ -20,6 +20,7 @@ pub mod cage;
 mod choices;
 mod claude;
 mod claude_read;
+mod claude_super;
 mod claude_usage;
 mod cli;
 mod codex;

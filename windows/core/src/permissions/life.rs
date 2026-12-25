@@ -7,6 +7,7 @@ use super::words::{KILL_CODE, KILL_WORD, LIFE, QUIT_SCRIPT, SHELL_FED};
 use crate::os::Process;
 use crate::util::st;
 use regex::Regex;
+use std::path::Path;
 use std::sync::LazyLock;
 
 /// 이 이름이 끄면 안 되는 것인가. 옛 plop 에서 옮겨 온 설정의 launchd_label 은 그 이름으로 시작하는 바깥 통로까지 지킨다.
@@ -42,7 +43,12 @@ pub fn vital_pid(g: &Ground, pid: u32) -> bool {
     let above = depth_under(&all, pid, me).is_some();
     let engine = depth_under(&all, me, pid).is_some_and(|d| d <= 1)
         || depth_under(&all, me, pid) == Some(2) && matches!(image(&p.name).as_str(), "node" | "bun" | "claude" | "codex");
-    above || engine || vital_name(&image(&p.name))
+    above || engine || vital_name(&image(&p.name)) && !crate::os::program(pid).is_some_and(|at| tried_out(&at))
+}
+
+/// plop 을 고치는 일이 켜 보려고 지은 것인가. 깔린 plop 은 cargo 가 시험판을 짓는 폴더에서 돌지 않는다.
+fn tried_out(at: &Path) -> bool {
+    at.file_stem().is_some_and(|n| n == "plop-core") && at.parent().and_then(Path::file_name).is_some_and(|d| d == "debug")
 }
 
 pub fn proc_name(g: &Ground, pid: u32) -> Option<String> {
@@ -225,4 +231,17 @@ pub fn cuts(g: &Ground, res: &Scan, text: &str, near: bool) -> bool {
         return text.split(['\n', ';']).any(|l| (coded && KILL_CODE.is_match(l) || fed && KILL_WORD.is_match(l)) && cut(l));
     }
     coded && KILL_CODE.is_match(text) || fed && KILL_WORD.is_match(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_plop_built_to_be_tried_out_may_be_ended() {
+        assert!(tried_out(Path::new("/x/target/debug/plop-core")));
+        assert!(!tried_out(Path::new("/x/Applications/plop-core/plop-core")));
+        assert!(!tried_out(Path::new("/x/target/release/plop-core")));
+        assert!(!tried_out(Path::new("/x/debug/claude")));
+    }
 }

@@ -86,6 +86,10 @@ pub fn processes() -> Vec<super::Process> {
         .collect()
 }
 
+pub fn program(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
 pub fn keep_awake(_on: bool) {}
 
 pub fn hear_ctrl_c() {}

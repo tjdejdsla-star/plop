@@ -171,15 +171,14 @@ impl Plop {
         }
     }
 
-    /// 도구를 쓰기 앞의 훅. 해도 되면 None, 아니면 거절하는 글. 알아볼 수 없는 것은 거절한다.
-    fn hook(&self, m: &Value) -> Option<Value> {
+    /// 도구를 쓰기 앞의 훅. 해도 되면 None, 아니면 거절하는 까닭. 알아볼 수 없는 것은 거절한다.
+    fn hook(&self, m: &Value) -> Option<String> {
         let act = Act { tool: st(&m["tool_name"]), input: &m["tool_input"], id: st(&m["tool_use_id"]), cwd: m["cwd"].as_str() };
         let said = match act.input.is_object() && !act.tool.is_empty() {
             true => self.approve(&act),
             false => Err("plop 이 이 동작을 알아보지 못해 거절로 처리했습니다.".into()),
         };
-        let why = said.err()?;
-        Some(json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+        said.err()
     }
 }
 
@@ -226,16 +225,23 @@ fn tools(with_job: bool) -> Vec<Value> {
     }
 }
 
+/// 훅이 이 번호로 끝나면 Claude Code 는 어느 판이든 그 동작을 막고 오류 출력의 글을 까닭으로 읽는다.
+/// 표준 출력에 거절을 적으면 다른 글이 한 줄만 섞여도 읽지 못하고 지나간다.
+const SHUT: i32 = 2;
+
 /// `gate` 는 허용 도구, `gate --hook <plop 의 주소> <일 번호>` 는 도구를 쓰기 앞마다 한 번씩 불리는 훅.
 pub fn main(args: &[String]) -> i32 {
     if args.first().is_some_and(|a| a == HOOK) {
-        let [_, url, job] = args else { return 1 };
-        let plop = Plop::new(url, job.parse().ok());
+        let job = args.get(2).and_then(|j| j.parse().ok());
+        let (Some(url), Some(job)) = (args.get(1), job) else { return SHUT };
         let asked = serde_json::from_reader(std::io::stdin().lock()).unwrap_or(Value::Null);
-        if let Some(no) = plop.hook(&asked) {
-            println!("{no}");
-        }
-        return 0;
+        return match Plop::new(url, Some(job)).hook(&asked) {
+            Some(why) => {
+                let _ = writeln!(std::io::stderr(), "{why}");
+                SHUT
+            }
+            None => 0,
+        };
     }
     let plop = Plop::from_env();
     serve(|m| plop.reply(m))

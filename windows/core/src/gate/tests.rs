@@ -107,7 +107,7 @@ fn a_choice_that_plop_refuses_says_why() {
 }
 
 #[test]
-fn the_hook_is_silent_when_allowed_and_writes_a_refusal() {
+fn the_hook_is_silent_when_allowed_and_says_why_it_refuses() {
     let asked = json!({"hook_event_name": "PreToolUse", "tool_name": "mcp__claude-in-chrome__computer", "tool_input": {"action": "left_click"},
         "tool_use_id": "toolu_1", "cwd": "/work"});
     let (p, seen) = server(vec![(200, json!({"id": 1, "status": "allowed"}))]);
@@ -115,16 +115,15 @@ fn the_hook_is_silent_when_allowed_and_writes_a_refusal() {
     let seen = seen.lock().unwrap();
     assert!(seen[0].contains("\"call\":\"toolu_1\"") && seen[0].contains("\"cwd\":\"/work\""));
     let (p, _) = server(vec![(200, json!({"id": 1, "status": "denied", "message": "누르지 않는다"}))]);
-    let no = p.hook(&asked).unwrap();
-    assert_eq!(
-        (&no["hookSpecificOutput"]["permissionDecision"], &no["hookSpecificOutput"]["permissionDecisionReason"]),
-        (&json!("deny"), &json!("누르지 않는다"))
-    );
+    assert_eq!(p.hook(&asked).as_deref(), Some("누르지 않는다"));
 }
 
 #[test]
 fn a_hook_that_cannot_ask_refuses() {
     let (p, _) = server(vec![]);
-    let deny = |m: Value| p.hook(&m).is_some_and(|n| n["hookSpecificOutput"]["permissionDecision"] == "deny");
+    let deny = |m: Value| p.hook(&m).is_some();
     assert!(deny(Value::Null) && deny(json!({"tool_name": "x"})) && deny(json!({"tool_name": "x", "tool_input": {}})));
+    for args in [&["--hook"][..], &["--hook", "http://127.0.0.1:9"], &["--hook", "http://127.0.0.1:9", "일곱"]] {
+        assert_eq!(main(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()), SHUT, "{args:?}");
+    }
 }

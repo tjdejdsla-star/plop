@@ -166,6 +166,17 @@ pub fn peer(port: u16, server: u16) -> Holder {
     ports::peer(port, server)
 }
 
+/// 그 프로그램의 실행 파일. 윈도우에서는 모른다.
+pub fn program(pid: u32) -> Option<PathBuf> {
+    #[cfg(unix)]
+    return imp::program(pid);
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 /// 그 프로그램이 도는 폴더. 볼 수 없는 프로그램이면 None.
 pub fn folder(pid: u32) -> Option<PathBuf> {
     ports::folder(pid)
