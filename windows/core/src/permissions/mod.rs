@@ -3,9 +3,11 @@
 //! 도구 부르기 → 종류(classify) → 지금 단계와 설정의 방식(levels) → 통과, 거절, 카드(judge).
 //! 모르는 것은 늘 묻는 쪽으로 기운다.
 pub mod again;
+mod aim;
 pub mod caged;
 mod card;
 mod classify;
+mod code;
 mod command;
 mod judge;
 pub mod kept;
@@ -20,12 +22,15 @@ mod mac;
 #[path = "mac_off.rs"]
 mod mac;
 pub mod memory;
+mod outbox;
 mod overview;
 mod place;
 pub mod plain;
+mod reach;
 mod review;
 pub mod round;
 mod routes;
+mod runs;
 mod script;
 pub mod services;
 mod shell;

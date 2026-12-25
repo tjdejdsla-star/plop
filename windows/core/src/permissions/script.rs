@@ -1,23 +1,21 @@
 //! 명령이 돌리는 스크립트 파일의 속을 본다. 파일로 써서 돌려도 지우기와 끄기가 지나가지 않게.
+use super::code;
 use super::command::{classify, Desk};
 use super::kinds::Kind;
 use super::life;
-use super::look::Close;
+use super::look::{self, Close};
 use super::place::{Ground, Spot};
-use super::shell::progs::{self, plain};
-use super::shell::{scan, Prog, Scan, Shell};
-use super::touch::Walk;
+use super::runs::{self, body_of, files, shell_of, Script};
+use super::shell::progs;
+use super::shell::{scan, Prog, Scan};
 use super::words::*;
-use crate::toolkit;
-use crate::util::ext;
 use regex::Regex;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 /// 이 시간 안에 고친 스크립트는 AI 가 방금 쓴 것으로 보고 지우기까지 살핀다.
 const FRESH: Duration = Duration::from_secs(24 * 3600);
-const BIG: u64 = 512 * 1024;
 
 static CODE_KILL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -29,64 +27,43 @@ static JUST_LOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"os\.kill\([^)]
 static WIDE_KILL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bkill\s+(-\S+\s+)*-1\b|\bpkill\s+-[uU]\b|\b(shutdown|reboot|halt)\b\s+[-/]|Stop-Computer|Restart-Computer").unwrap());
 
-/// 명령이 실행하는 파일들: python a.py · bash b.sh · ./c.sh · build.bat · & .\d.ps1. plop 이 빌려준 도구는 속을 알아 뺀다.
-fn files(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
-    let mut walk = Walk::new(g, res, cwd);
-    let mut out: Vec<PathBuf> = vec![];
-    for p in &res.progs {
-        walk.go(p);
-        let mut cands: Vec<String> = vec![];
-        let low = p.head.to_lowercase();
-        if p.head.contains(['/', '\\']) || [".ps1", ".bat", ".cmd", ".sh", ".py", ".js", ".vbs"].iter().any(|e| low.ends_with(e)) {
-            cands.push(p.head.clone());
-        }
-        if progs::has(progs::CODERS, &p.name) || progs::has(progs::SHELLS, &p.name) || progs::has(progs::HOSTS, &p.name) {
-            let inline = p.args.iter().any(|a| matches!(a.as_str(), "-c" | "-e" | "--eval" | "-m"));
-            if !inline {
-                cands.extend(plain(&p.args).first().map(|s| s.to_string()));
-            }
-        }
-        for c in cands.iter().filter(|c| c.len() < 400) {
-            for s in walk.spots(c, p.deep).into_iter().flatten() {
-                let path = PathBuf::from(&s.show);
-                let ok = !s.show.starts_with("//") && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= BIG);
-                if ok && !out.contains(&path) && !toolkit::ours(&path) {
-                    out.push(path);
-                }
-            }
-        }
+/// 스크립트들이 하는 조심스러운 일: 보관소, 끄기, 지우기(방금 쓴 것만), 그리고 다른 프로그램을 끄거나 plop 자신과 시스템을 건드리는 것.
+pub fn inside(d: &Desk, res: &Scan, text: &str) -> Vec<Kind> {
+    let Some(near) = &d.close else { return files(d.g, res, d.cwd).iter().filter_map(|p| look(d.g, p, d.cwd, 0)).collect() };
+    let mut out: Vec<Kind> = runs::opened(d.g, res, d.cwd, text).iter().filter_map(|s| look_near(d, near, s)).collect();
+    if look::veiled(Some(res), text) && runs::unread(d.g, res, d.cwd, text) {
+        out.push(Kind::Delete);
     }
-    out.truncate(8);
     out
 }
 
-/// 스크립트들이 하는 조심스러운 일: 보관소, 끄기, 지우기(방금 쓴 것만), 그리고 다른 프로그램을 끄거나 plop 자신과 시스템을 건드리는 것.
-pub fn inside(d: &Desk, res: &Scan) -> Vec<Kind> {
-    let files = files(d.g, res, d.cwd);
-    match &d.close {
-        Some(near) => files.iter().filter_map(|p| look_near(d, near, p)).collect(),
-        None => files.iter().filter_map(|p| look(d.g, p, d.cwd, 0)).collect(),
-    }
+/// 이 일이 쓴 글인가. 방금 뜬 작업 자리의 파일은 고친 때가 모두 방금이라 때만으로는 모른다(older).
+fn ours(s: &Script, near: &Close) -> bool {
+    let at = || std::fs::metadata(&s.path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    s.laid || at().is_none_or(|t| t.as_secs_f64() >= near.since())
 }
 
-/// 속의 글. 글이 아닌 파일이면 None.
-fn body_of(path: &std::path::Path) -> Option<String> {
-    let raw = std::fs::read(path).ok()?;
-    (!raw.iter().take(4096).any(|b| *b == 0)).then(|| String::from_utf8_lossy(&raw).replace("\r\n", "\n"))
+/// 이 파일의 지우기가 since 전부터 저장소에 있던 것인가: 그때의 글과 같거나, 그 뒤에 더한 줄은 지우지 않는다.
+fn older(path: &Path, body: &str, since: f64) -> bool {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else { return false };
+    let git = crate::site::git::git(dir);
+    let rev = git.word(&["rev-list", "-1", &format!("--min-age={}", since as i64), "HEAD", "--", name]);
+    let Some(old) = rev.and_then(|rev| git.text(&["cat-file", "blob", &format!("{rev}:./{name}")])) else { return false };
+    let had: std::collections::HashSet<&str> = old.lines().map(str::trim).collect();
+    body.lines().map(str::trim).filter(|l| !had.contains(l)).all(|l| !code::rubs(l) && !RM_WORD.is_match(l) && !VEIL.is_match(l))
 }
 
-/// Super: 이 일이 쓴 셸 스크립트는 그 글을 바로 시킨 것과 똑같이 본다. 전부터 있던 것은 사람이 두고 쓰는 도구라,
+/// Super: 이 일이 쓴 스크립트는 그 글을 바로 시킨 것과 똑같이 본다. 전부터 있던 것은 사람이 두고 쓰는 도구라,
 /// 바깥에서 닿는 길이나 AI 를 끄는 것만 본다(plop 앱을 새 판으로 바꾸는 스크립트는 앱을 끄고 켠다).
-fn look_near(d: &Desk, near: &Close, path: &std::path::Path) -> Option<Kind> {
-    let body = body_of(path)?;
-    let new = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-    if new.is_none_or(|t| t.as_secs_f64() >= near.since()) && near.deep < 2 {
-        if let Some(sh) = shell_of(path, &body) {
-            let kind = classify(&Desk { close: Some(Close { deep: near.deep + 1, ..*near }), ..*d }, sh, &body).kind;
-            return (kind >= Kind::Send).then_some(kind);
+fn look_near(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
+    let body = &s.body;
+    if near.deep < 2 && ours(s, near) {
+        let found = written(&Desk { cwd: s.here.as_ref().unwrap_or(d.cwd), ..*d }, near, s);
+        if found.is_some_and(|k| k != Kind::Delete || s.laid || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near.since()))) {
+            return found;
         }
-        if KEYBOX.is_match(&body) {
-            return Some(Kind::Keybox);
+        if shell_of(&s.path, body).is_some() {
+            return None;
         }
     }
     static OUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\blaunchctl\s+(?:bootout|unload|remove|disable|kill|stop)\b").unwrap());
@@ -94,27 +71,32 @@ fn look_near(d: &Desk, near: &Close, path: &std::path::Path) -> Option<Kind> {
         let other = l.to_lowercase().replace("plop-core", "claude").replace("plop", "");
         (KILL_WORD.is_match(l) || CODE_KILL.is_match(l) || OUT.is_match(l)) && (LIFE.is_match(&other) || WIDE_KILL.is_match(l))
     };
-    (d.g.guard && (QUIT_SCRIPT.is_match(&body) || body.lines().any(|l| !comment(l) && cuts(l)))).then_some(Kind::Lifeline)
+    (d.g.guard && (QUIT_SCRIPT.is_match(body) || body.lines().any(|l| !comment(l) && cuts(l)))).then_some(Kind::Lifeline)
 }
 
-fn shell_of(path: &std::path::Path, body: &str) -> Option<Shell> {
-    let ext = ext(path);
-    match ext.as_str() {
-        "sh" | "bash" | "zsh" | "command" => Some(Shell::Bash),
-        "ps1" | "psm1" => Some(Shell::Power),
-        "bat" | "cmd" => Some(Shell::Cmd),
-        _ if body.starts_with("#!") && body.lines().next().is_some_and(|l| l.contains("sh")) => Some(Shell::Bash),
-        _ => None,
+/// 이 일이 쓴 스크립트가 하는 일.
+fn written(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
+    if let Some(sh) = shell_of(&s.path, &s.body) {
+        let close = Close { deep: near.deep + 1, args: &s.args, ..*near };
+        let kind = classify(&Desk { close: Some(close), ..*d }, sh, &s.body).kind;
+        return (kind >= Kind::Send).then_some(kind);
     }
+    if KEYBOX.is_match(&s.body) {
+        return Some(Kind::Keybox);
+    }
+    let code: Vec<&str> = s.body.lines().filter(|l| !comment(l)).collect();
+    (!near.code_clears(d, &code.join("\n"))).then_some(Kind::Delete)
 }
 
 /// 스크립트 하나의 속. 자기가 띄운 프로그램만 끄는 것은 따로 치지 않는다.
-fn look(g: &Ground, path: &std::path::Path, cwd: &Spot, depth: u8) -> Option<Kind> {
+fn look(g: &Ground, path: &Path, cwd: &Spot, depth: u8) -> Option<Kind> {
     let body = body_of(path)?;
     if KEYBOX.is_match(&body) {
         return Some(Kind::Keybox);
     }
-    let fresh = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < FRESH);
+    let recent = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e < FRESH);
+    let rubs = DEL_CODE.is_match(&body) || RM_WORD.is_match(&body);
+    let fresh = recent && !(rubs && older(path, &body, crate::util::now() - FRESH.as_secs_f64()));
     if let Some(sh) = shell_of(path, &body) {
         if let Some(res) = scan(sh, &body) {
             return look_shell(g, &res, &body, fresh, cwd, depth);

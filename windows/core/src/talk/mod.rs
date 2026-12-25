@@ -19,6 +19,7 @@ mod about;
 mod amend;
 pub mod attach;
 mod capture;
+pub mod council;
 mod doing;
 mod draw;
 mod drop;
@@ -137,6 +138,8 @@ struct Turn {
     forced: bool,
     /// 찾아 달라는 말에 찾지 않고 답해서 같은 AI 에게 다시 묻는다
     look: bool,
+    /// 앞 대화까지 읽고 풀어 쓴 뜻. 그 연결을 열어 다시 묻는다
+    means: Option<String>,
     want: Option<String>,
     here: Value,
 }

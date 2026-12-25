@@ -1,5 +1,6 @@
 //! 멈춰 두기와 이어서 하기: AI 를 끄고 하던 데를 적어 두며, 풀리면 저절로 잇는다.
 use super::fake::{done, hold as busy};
+use super::followup::{follow, Once};
 use super::hold::{self, Hold, Why};
 use super::tests::{open, Desk};
 use super::{followup, queue};
@@ -202,4 +203,24 @@ fn every_reason_reads_in_english() {
     let more = ["멈출 일이 없어요.", "하고 있거나 기다리는 일만 멈출 수 있어요.", "지금 막 끝나고 있어요.", "멈춰 뒀어요.", "이어서 해요."];
     let put = ["말씀하신 대로 이어서 할게요.", "이어 할 때 바뀐 말대로 할게요.", "인터넷이 이어져서 하던 데서 이어 해요."];
     assert_eq!(without_english(said.chain(more.into_iter().chain(put).map(String::from))), Vec::<String>::new());
+}
+
+#[test]
+fn an_ai_that_sums_up_its_own_talk_never_starts_over() {
+    for (name, kept) in [("claude", true), ("codex", false)] {
+        let d = open(json!({}));
+        d.fakes.add_with(name, &["one"], |_, _, _| done("요약: 했어요"));
+        let (id, s) = (d.add("보고서"), &d.app.store);
+        d.start();
+        d.until(id, "done");
+        for n in 0..5 {
+            let other = format!("{name}:two");
+            let once = Once { want: (n == 4).then_some(other.as_str()), ..Default::default() };
+            assert!(follow(&d.app, &s.job(id).unwrap(), "하나 더", &once));
+            d.app.store.wait_for(5.0, || (d.fakes.calls().len() == n + 2).then_some(())).unwrap();
+            d.until(id, "done");
+        }
+        let went: Vec<bool> = d.fakes.calls().iter().skip(1).map(|c| c.resume.is_some()).collect();
+        assert_eq!(went, [true, true, true, kept, kept], "{name}");
+    }
 }

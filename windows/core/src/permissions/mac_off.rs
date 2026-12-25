@@ -34,3 +34,7 @@ pub fn app_sig(_: &Prog) -> Option<Option<String>> {
 pub fn secret(_: &str) -> bool {
     false
 }
+/// 맨 앞에 있는 앱의 이름표
+pub fn front() -> String {
+    String::new()
+}

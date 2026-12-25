@@ -56,10 +56,20 @@ pub fn for_talk(app: &A, text: &str, forced: bool) -> Option<Link> {
         // 안내를 보고 막 이은 뒤 다시 물은 것일 수 있다
         extend::wait_for_servers(app, WAIT);
     }
-    plan(&app.store, &said)
+    plan(&app.store, &said, &|e| engines::resting(app, e).is_some())
 }
 
-fn plan(s: &Store, said: &[(&'static Kind, bool)]) -> Option<Link> {
+/// 앞 대화까지 읽고 넘긴 말("그 다음 날은?" → "내일 일정 알려 주기")이 연결을 보기만 하면 되는 것이면 그 연결.
+/// 일로 만들면 몇 분이 걸려, 그 자리에서 다시 답하게 한다. 바꾸자고 한 말이면 일로 둔다.
+pub fn on_second_look(app: &A, said: &str, handed: &str) -> Option<Link> {
+    let change = |t: &str| detect(t).is_some_and(|h| h.act != Act::Read);
+    if change(said) || change(handed) {
+        return None;
+    }
+    for_talk(app, handed, true)
+}
+
+fn plan(s: &Store, said: &[(&'static Kind, bool)], resting: &dyn Fn(&str) -> bool) -> Option<Link> {
     let open: Vec<&Kind> = said.iter().filter(|(k, _)| k.shut(s).is_none()).map(|(k, _)| *k).collect();
     // 이름을 짚지 않은 말("내일 회의 뭐야")은 이어져 있을 때만 연결 이야기로 본다
     let shut: Vec<(&Kind, String)> = said.iter().filter(|(_, named)| *named).filter_map(|(k, _)| Some((*k, k.shut(s)?))).collect();
@@ -72,7 +82,8 @@ fn plan(s: &Store, said: &[(&'static Kind, bool)]) -> Option<Link> {
     // 보기 도구만 골라 열 수 있는 AI 는 Claude Code 뿐이다
     let can = |e: &String| engines::confs().get(e).is_some_and(|c| c["type"] == "claude_code") || e == "claude";
     let seats = |k: &Kind| known::holders(s, k.id).into_iter().filter(can).collect::<Vec<_>>();
-    let best = open.iter().flat_map(|k| seats(k)).max_by_key(|e| open.iter().filter(|k| seats(k).contains(e)).count());
+    // 쉬지 않는 AI, 그다음 함께 물은 것을 많이 볼 수 있는 AI 부터
+    let best = open.iter().flat_map(|k| seats(k)).min_by_key(|e| (resting(e), std::cmp::Reverse(open.iter().filter(|k| seats(k).contains(e)).count())));
     let Some(engine) = best else {
         return (!why.is_empty()).then(|| {
             let closed = format!("({inside} 이렇게 알린다: {why})");

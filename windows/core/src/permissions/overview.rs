@@ -1,7 +1,10 @@
 //! 설정 화면의 권한 칸: 지금 값을 한 번에 보여 주고(GET /permissions), 바꿀 값을 설정 조각으로 만든다(POST).
 use super::kinds::{Kind, Mode, CATS, EASY, PRESETS};
 use super::levels::{picked, stored, table, Level, LEVELS};
+use crate::app::A;
+use crate::store::Row;
 use crate::util::cut;
+use crate::work;
 use serde_json::{json, Map, Value};
 
 const KEEPS: &[&str] = &["지우기(정리대기로 옮겨요)", "비밀 파일", "운영 서버 고치기", "Claude·plop·바깥 연결 끄기"];
@@ -25,6 +28,23 @@ const ALLOW_LEVELS: &[(&str, &str, &str, &str)] = &[
 
 pub fn wait_min(c: &Value) -> i64 {
     c["ask_wait_min"].as_i64().or_else(|| c["ask_wait_min"].as_f64().map(|f| f as i64)).unwrap_or(60).clamp(5, 170)
+}
+
+/// 이 일의 카드를 몇 분 기다릴까. 바깥 신호로 시작한 일은 앞에 사람이 없을 때가 많아 짧게 기다리고 다른 길로 이어 간다.
+/// 결과를 확인하는 AI 의 카드는 확인할 시간을 다 쓰지 않게 더 짧다.
+pub fn wait_for(app: &A, c: &Value, job: Option<&Row>) -> i64 {
+    const SHORT: i64 = 2;
+    let Some(j) = job else { return wait_min(c) };
+    let id = j.i("id");
+    if work::checking(app, id) {
+        return wait_min(c).min(SHORT);
+    }
+    if !super::levels::facts(&app.store, Some(j)).outside {
+        return wait_min(c);
+    }
+    let missed = app.store.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='expired'", [id]) > 0;
+    let short = if missed { SHORT } else { c["ask_wait_outside_min"].as_f64().map_or(10, |f| f as i64).max(1) };
+    wait_min(c).min(short)
 }
 
 /// 고르는 것 하나. 조심할 말은 있을 때만 싣는다

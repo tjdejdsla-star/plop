@@ -9999,6 +9999,10 @@
   "써 두기": "Save draft",
   "만들어 보기": "Try building",
   "Mac에서 한 번 돌아가요.": "It runs once on your Mac.",
-  "Mac의 모양이나 움직임이 바뀔 수 있어요.": "This may change how your Mac looks or behaves."
+  "Mac의 모양이나 움직임이 바뀔 수 있어요.": "This may change how your Mac looks or behaves.",
+  "{1} 저장소의 원본({2})에서 '{3}' 실행이 실패했는데 {4}시간 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?": "The '{3}' run failed on {1}'s default branch ({2}), and nobody has touched it for over {4} hr. Should I find the cause and fix it?",
+  "{1} 저장소의 원본({2})에서 '{3}' 실행이 실패했는데 {4}분 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?": "The '{3}' run failed on {1}'s default branch ({2}), and nobody has touched it for over {4} min. Should I find the cause and fix it?",
+  "다른 곳에서 손보는 가지라 카드를 내렸어요.": "This branch is being worked on elsewhere, so the card was dismissed.",
+  "판정을 읽지 못했어요.": "The verdict could not be read."
  }
 }

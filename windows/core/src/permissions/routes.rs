@@ -302,7 +302,9 @@ fn tool_ask(app: &A, rq: &Rq) -> Res {
     let mut out = match got.verdict {
         Verdict::Allow => json!({"id": got.id, "status": "allowed"}),
         Verdict::Deny(m) => json!({"id": got.id, "status": "denied", "message": m}),
-        Verdict::Ask(id) => json!({"id": id, "status": "pending", "wait_min": overview::wait_min(&conf::get())}),
+        Verdict::Ask(id) => {
+            json!({"id": id, "status": "pending", "wait_min": overview::wait_for(app, &conf::get(), app.store.job(call.job.unwrap_or(0)).as_ref())})
+        }
     };
     if got.strong {
         out["super"] = json!(true);

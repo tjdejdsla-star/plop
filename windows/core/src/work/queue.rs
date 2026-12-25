@@ -5,7 +5,7 @@ use super::desk::{desk, Halt, Seat};
 use super::{before, finish, folders, followup, hold, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
-use crate::talk::race;
+use crate::talk::{council, race};
 use crate::util::*;
 use crate::{conf, engines, os, pieces, route, site, threads, usage};
 use serde_json::{json, Value};
@@ -139,6 +139,8 @@ struct Round<'a> {
     unsaid: HashSet<i64>,
     /// 먼저 기다린 일이 맡아 둔 스레드(스레드, 그 일)
     booked: Vec<(i64, i64)>,
+    /// 계획을 다른 AI 와 함께 보는 일이 있는 스레드와 그 일의 자리
+    planned: HashMap<i64, f64>,
 }
 
 impl Round<'_> {
@@ -146,7 +148,7 @@ impl Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
         desk(app).disk.lock().look(os::disk(&conf::work_dir()).map(|(free, _)| free));
-        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], cfg, ram }
+        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], planned: council::threads(app), cfg, ram }
     }
 
     /// 지금 시작해도 되나. 안 되면 까닭.
@@ -234,7 +236,8 @@ impl Round<'_> {
     /// 같은 스레드의 일은 하나씩, 같은 프로젝트의 코드도 한 번에 하나만 고친다.
     fn clash(&self, seats: &HashMap<i64, Seat>, j: &Row, thread: Option<i64>) -> Result<(), String> {
         let shares = |job: i64, at: Option<i64>| at.is_some() && at == thread && !race::side_by_side(&self.app.store, job, j.i("id"));
-        if self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
+        let planned = thread.and_then(|t| self.planned.get(&t)).is_some_and(|pos| *pos < j.f("pos"));
+        if planned || self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
             return Err("같은 스레드 앞 일이 끝나면 시작".into());
         }
         let lane = lane(self.app, j);

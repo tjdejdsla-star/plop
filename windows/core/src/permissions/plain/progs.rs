@@ -64,7 +64,7 @@ fn inside(p: &Prog) -> Option<Prog> {
 fn machine(at: &Scene<'_>, p: &Prog) -> Option<Plain> {
     let args = plain(&p.args);
     Some(match p.name.as_str() {
-        "sudo" | "gsudo" | "runas" => Plain::cmd(100, "관리자 권한으로 실행해도 될까요?", pc!("PC 전체에 영향을 줄 수 있어요.")),
+        "sudo" | "gsudo" | "doas" | "runas" => Plain::cmd(100, "관리자 권한으로 실행해도 될까요?", pc!("PC 전체에 영향을 줄 수 있어요.")),
         "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Plain::cmd(100, pc!("PC를 끄거나 다시 켜도 될까요?"), LOST),
         "diskutil" if args.first().is_some_and(|a| a.to_lowercase().starts_with("erase") || a.to_lowercase().starts_with("partition")) => disk(),
         "format" | "diskpart" | "clear-disk" | "format-volume" | "mkfs" | "newfs" => disk(),

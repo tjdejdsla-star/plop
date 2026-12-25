@@ -1,6 +1,6 @@
 //! 정하기, 카드, 답 기다리기. 저장소만 진짜이고 AI 는 부르지 않는다.
 use super::super::judge::{self, decide_on};
-use super::super::{caged, memory, Call, Verdict};
+use super::super::{caged, memory, overview, Call, Verdict};
 use super::windows;
 use crate::app::{App, A};
 use crate::store::{memory_store, NewJob};
@@ -178,6 +178,20 @@ fn a_refusal_and_a_late_answer_reach_the_ai() {
     let id = b.card("git push");
     b.app.store.x("UPDATE asks SET expires=1 WHERE id=?", [id]);
     assert_eq!(judge::wait(&b.app, id).unwrap_err(), super::super::EXPIRED);
+}
+
+#[test]
+fn work_nobody_started_waits_only_briefly() {
+    let b = bench(json!({}));
+    let wait = |c: Value| overview::wait_for(&b.app, &c, b.app.store.job(b.job).as_ref());
+    assert_eq!(wait(json!({})), 60);
+    b.app.store.x("INSERT INTO entries(text, src, created) VALUES('빌드 실패', 'signal', 1)", []);
+    b.app.store.x("UPDATE jobs SET entry_id=(SELECT MAX(id) FROM entries) WHERE id=?", [b.job]);
+    assert_eq!((wait(json!({})), wait(json!({"ask_wait_outside_min": 25})), wait(json!({"ask_wait_min": 5}))), (10, 25, 5));
+    let id = b.card("git push");
+    b.app.store.x("UPDATE asks SET expires=1 WHERE id=?", [id]);
+    judge::wait(&b.app, id).unwrap_err();
+    assert_eq!(wait(json!({})), 2, "한 번 답이 없었으면 다음 카드는 더 짧게 기다린다");
 }
 
 #[test]

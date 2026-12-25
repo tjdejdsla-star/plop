@@ -118,7 +118,7 @@ impl Seat {
         self.at.elapsed() > most
     }
 
-    fn turn(&mut self, line: &Value, req: &Req, read: &mut impl Hear, on: &mut dyn FnMut(Event), stop: &Stop) -> Heard {
+    fn turn(&mut self, app: &A, line: &Value, req: &Req, read: &mut impl Hear, on: &mut dyn FnMut(Event), stop: &Stop) -> Heard {
         let (start, mut heard) = (Instant::now(), Heard::default());
         if self.to.send(format!("{line}\n")).is_err() {
             return heard;
@@ -133,7 +133,7 @@ impl Seat {
                 Err(RecvTimeoutError::Timeout) if !heard.any && start.elapsed() > MUTE => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            heard.late = start.elapsed() > req.limit;
+            heard.late = req.left(app, start).is_none();
         }
         heard
     }
@@ -262,7 +262,7 @@ pub fn run(app: &A, way: &Way, req: &Req, mut read: impl Hear, on: &mut dyn FnMu
     let mut seat = take(app, way, req)?;
     stop.watch(seat.proc.killer());
     let started = Instant::now();
-    let heard = seat.turn(&(way.say)(&req.prompt), req, &mut read, on, stop);
+    let heard = seat.turn(app, &(way.say)(&req.prompt), req, &mut read, on, stop);
     stop.unwatch();
     if !heard.done && !heard.late && !stop.is() {
         seat.proc.killer().kill();

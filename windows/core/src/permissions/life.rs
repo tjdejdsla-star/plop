@@ -62,8 +62,9 @@ fn number_or_life(g: &Ground, s: &str) -> bool {
 
 /// kill 12345 · kill -9 $! 의 번호들을 본다.
 fn kill(g: &Ground, p: &Prog, res: &Scan) -> bool {
-    if p.args.iter().any(|a| a == "-l" || a == "-L") {
-        return false;
+    let first = p.args.first().map_or("", String::as_str);
+    if p.args.iter().any(|a| a == "-l" || a == "-L") || first == "-0" || matches!(first, "-s" | "-n") && p.args.get(1).is_some_and(|a| a == "0") {
+        return false; // 이름을 묻거나 살았는지만 본다
     }
     let (mut ids, mut skip, mut dashes) = (vec![], false, false);
     for a in &p.args {

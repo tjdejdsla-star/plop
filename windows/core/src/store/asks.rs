@@ -1,6 +1,7 @@
 //! 확인 카드(asks 표): AI 가 허용을 물으면 하나 생기고, 답하거나 시간이 지나면 닫힌다.
 use super::*;
 use crate::choice;
+use std::time::Duration;
 
 /// 새 확인 카드.
 #[derive(Clone, Debug)]
@@ -164,6 +165,17 @@ impl Store {
         .or_else(|| self.ask(aid))
     }
 
+    /// 이 일이 since 뒤로 카드의 답을 기다린 시간. 겹친 카드는 한 번만 센다.
+    pub fn asked_for(&self, jid: i64, since: f64) -> Duration {
+        let (mut end, mut sum) = (since, 0.0);
+        for r in self.q("SELECT created, IFNULL(decided, ?1) AS till FROM asks WHERE job_id=?2 AND blocking=1 ORDER BY created", rusqlite::params![now(), jid])
+        {
+            sum += (r.f("till") - r.f("created").max(end)).max(0.0);
+            end = end.max(r.f("till"));
+        }
+        Duration::from_secs_f64(sum)
+    }
+
     /// 확인 카드의 답을 기다리느라 멈춰 있는 일들.
     pub fn waiting_ids(&self) -> std::collections::HashSet<i64> {
         self.q("SELECT DISTINCT job_id FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL", []).iter().map(|r| r.i("job_id")).collect()
@@ -310,5 +322,19 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         s.decide(id, false, Some("싫어요"));
         assert_eq!(h.join().unwrap(), "denied");
+    }
+
+    #[test]
+    fn time_spent_on_answers_is_counted_once() {
+        let s = memory_store();
+        let at = now();
+        for (from, till) in [(100.0, Some(80.0)), (90.0, Some(60.0)), (20.0, None)] {
+            let id = s.add_ask(NewAsk { title: "해도 될까요?".into(), job: Some(1), blocking: true, ..Default::default() });
+            s.x("UPDATE asks SET created=?, decided=? WHERE id=?", (at - from, till.map(|t| at - t), id));
+        }
+        let near = |since: f64, want: f64| (s.asked_for(1, at - since).as_secs_f64() - want).abs() < 2.0;
+        assert!(near(200.0, 60.0), "겹친 카드 40초와 아직 기다리는 20초");
+        assert!(near(70.0, 30.0), "일을 시작하기 전에 기다린 것은 빼고 센다");
+        assert_eq!(s.asked_for(2, 0.0), Duration::ZERO);
     }
 }

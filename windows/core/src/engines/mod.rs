@@ -50,6 +50,7 @@ mod web;
 
 pub use choices::when_ko;
 pub use claude::GATE;
+pub use claude_read::opens as claude_opens;
 pub use codex::{label as codex_label, windows as codex_windows};
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use fault::{classify, limit_notice, reset_in};
@@ -70,7 +71,7 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Role {
@@ -171,6 +172,13 @@ impl Req {
             gear: Default::default(),
             hand: None,
         }
+    }
+
+    /// 남은 시간. 확인 카드의 답을 기다린 동안은 일한 시간이 아니라서 빼고 센다. 다 썼으면 None.
+    pub fn left(&self, app: &A, start: Instant) -> Option<Duration> {
+        let took = start.elapsed();
+        let rest = |most: Duration| most.checked_sub(took).filter(|d| !d.is_zero());
+        rest(self.limit).or_else(|| rest(self.limit + app.store.asked_for(self.job?, now() - took.as_secs_f64())))
     }
 }
 
@@ -389,6 +397,10 @@ pub trait Engine: Send + Sync {
     /// 인터넷이 끊겨 닿을 수 없나. 살피느라 몇 초 걸리기도 한다. 이 PC 에서 도는 AI 와 알 수 없는 것은 아니라고 한다.
     fn cut_off(&self) -> bool {
         false
+    }
+    /// 길어진 대화를 스스로 간추리며 잇나. 그러면 이어 시킨 말이 쌓이거나 모델이 바뀌어도 앞 대화를 버리지 않는다.
+    fn folds(&self) -> bool {
+        self.kind() == "claude_code"
     }
     /// 곧 이런 물음이 온다: 켜지기를 기다리지 않게 미리 켜 둔다. 켜 둘 수 없는 AI 는 하지 않는다.
     fn ready(&self, _app: &A, _req: &Req) {}

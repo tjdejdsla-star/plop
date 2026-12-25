@@ -4,6 +4,7 @@
 //!   auto    말만 보고 정하기, 고르는 창    note    AI 에게 하는 폴더 안내
 //! 정한 것은 kv `folder:entry:<글>` 과 `folder:job:<일>` 에 적고, 일을 돌릴 때 work/folders.rs 가 읽는다.
 mod auto;
+pub mod clones;
 mod known;
 mod look;
 mod note;

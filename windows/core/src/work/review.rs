@@ -57,12 +57,12 @@ pub fn end_of(text: &str, n: usize) -> String {
     text.chars().skip(text.chars().count().saturating_sub(n)).collect()
 }
 
-/// 판정: (통과인가, 고칠 것). 판정 줄이 없으면 None.
+/// 판정: (통과인가, 고칠 것). 판정 줄이 없거나 "확인 못 함"이면 None(고칠 것을 찾은 것은 아니다).
 pub fn verdict(text: &str) -> (Option<bool>, String) {
-    static BAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"고칠|불통과|아님|못").unwrap());
+    static BAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"고칠|불통과|아님|통과하지\s*못").unwrap());
     static END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:요약|파일|판정|확인)\s*[:：]").unwrap());
     let Some(said) = handoff::lines_of(text, "판정", 1).pop() else { return (None, String::new()) };
-    let ok = said.contains("통과") && !BAD.is_match(&said);
+    let ok = if BAD.is_match(&said) { Some(false) } else { (said.contains("통과") && !said.contains('못')).then_some(true) };
     let mut notes: Vec<String> = vec![];
     let mut inside = false;
     for l in text.lines() {
@@ -76,7 +76,7 @@ pub fn verdict(text: &str) -> (Option<bool>, String) {
         }
     }
     let notes = notes.join("\n").trim().to_string();
-    (Some(ok), if handoff::nothing(&notes) { String::new() } else { notes })
+    (ok, if handoff::nothing(&notes) { String::new() } else { notes })
 }
 
 /// 검토 일의 요약 한 줄. 판정을 못 읽으면 None.
@@ -84,7 +84,8 @@ pub fn verdict_line(text: &str) -> Option<String> {
     match verdict(text) {
         (Some(true), _) => handoff::lines_of(text, "요약", 1).pop(),
         (Some(false), _) => Some("검토에서 고칠 것을 찾았어요.".into()),
-        (None, _) => Some("판정을 읽지 못했어요.".into()),
+        (None, _) if handoff::lines_of(text, "판정", 1).is_empty() => Some("판정을 읽지 못했어요.".into()),
+        (None, _) => Some("확인하지 못한 기준이 남아 있어요.".into()),
     }
 }
 
@@ -98,5 +99,13 @@ mod tests {
         let (ok, notes) = verdict("판정: 고칠 것 있음\n고칠 것:\n1. 날짜가 틀림\n2. 표가 비어 있음\n요약: 두 곳");
         assert_eq!((ok, notes.as_str()), (Some(false), "1. 날짜가 틀림\n2. 표가 비어 있음"));
         assert_eq!(verdict("그냥 글"), (None, String::new()));
+        assert_eq!(verdict("판정: 통과하지 못했어요").0, Some(false));
+    }
+
+    #[test]
+    fn what_could_not_be_checked_is_neither_a_pass_nor_a_fault() {
+        let text = "요약: 앱을 켤 수 없었어요\n판정: 확인 못 함\n고칠 것: 없음";
+        assert_eq!(verdict(text), (None, String::new()));
+        assert_eq!(verdict_line(text).as_deref(), Some("확인하지 못한 기준이 남아 있어요."));
     }
 }

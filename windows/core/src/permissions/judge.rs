@@ -5,8 +5,8 @@ use super::command::Desk;
 use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
-use super::place::{Ground, Style};
-use super::{again, caged, kept, look, memory, overview, plain, review, strong, Call, Verdict};
+use super::place::{Ground, Spot, Style};
+use super::{again, caged, kept, look, memory, outbox, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::conf;
 use crate::store::{NewAsk, Row};
@@ -184,20 +184,17 @@ fn look_into<'a>(
     let policy = Policy::new(&c, level);
     let cwd = cwd.and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
     let mode = |k: Kind| policy.mode(k);
-    let close = (level == Level::Super).then_some(Close { store: &app.store, job: call.job, deep: 0 });
+    let close = (level == Level::Super).then_some(Close { store: &app.store, job: call.job, deep: 0, args: &[] });
     let Found { mut kind, mut sigs } = classify(&Desk { g: &g, cwd: &cwd, mode: &mode, close }, call.tool, call.input);
-    if kind != Kind::Outbox
-        && !matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret)
-        && shell_of(call.tool, call.input).is_some()
-        && card::mails(call.input)
-    {
+    let told = !matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret) && tells(app, call, &g, &cwd);
+    if told {
         (kind, sigs) = (Kind::Outbox, vec![]);
     }
     let mut how = policy.mode(kind);
     if all_asked() && matches!(how, Mode::Allow | Mode::Remember) {
         (how, sigs) = (Mode::Ask, vec![]);
     }
-    let mut grave = (level == Level::Super && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    let mut grave = ((level == Level::Super || told) && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
     let ruled = crate::addons::rule(&app.store, call.tool, call.input);
     if let Some(r) = ruled.as_ref().filter(|r| !r.deny && how != Mode::Block) {
         grave = Some(r.why.clone());
@@ -210,6 +207,12 @@ fn look_into<'a>(
     let from = job.as_ref().map_or("plop", |j| j.s("title")).to_string();
     let case = Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, from, cwd: cwd.show, grave };
     (case, ruled.filter(|r| r.deny).map(|r| r.why))
+}
+
+/// 메일이나 메신저 앱을 시켜 남에게 보내는 명령인가.
+fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> bool {
+    let (Some(sh), Some(cmd)) = (shell_of(call.tool, call.input), call.input["command"].as_str()) else { return false };
+    outbox::Look { g, cwd, job: call.job, touched: &app.of::<outbox::Touched>(), front: &super::mac::front }.sends(sh, cmd)
 }
 
 impl Case<'_> {
@@ -344,7 +347,7 @@ impl Case<'_> {
             job: self.call.job,
             tool: Some(self.call.tool.into()),
             input: self.call.input.clone(),
-            timeout: Some(overview::wait_min(&self.c) as f64 * 60.0),
+            timeout: Some(self.wait() as f64 * 60.0),
             sig: self.sig(),
             cat: Some(self.kind.public().id().into()),
             why: Some(why),
@@ -352,6 +355,10 @@ impl Case<'_> {
             ..NewAsk::default()
         });
         Decision { id, verdict: Verdict::Ask(id), strong: false }
+    }
+
+    fn wait(&self) -> i64 {
+        overview::wait_for(self.app, &self.c, self.job.as_ref())
     }
 
     fn sig(&self) -> Option<String> {

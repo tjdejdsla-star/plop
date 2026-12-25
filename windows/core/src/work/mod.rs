@@ -37,7 +37,7 @@ mod ending;
 #[cfg(test)]
 mod ending_tests;
 #[cfg(test)]
-mod fake;
+pub mod fake;
 pub mod finish;
 mod fit;
 mod folders;
@@ -84,9 +84,9 @@ mod trial_tests;
 mod turn;
 pub mod waits;
 
-pub use choose::{based, front};
+pub use choose::{based, front, second, BIG};
 pub use chosen::Chosen;
-pub use desk::owner;
+pub use desk::{checking, owner};
 pub use folders::{folder_of, home_of};
 pub use followup::{amend, carry_on, configure, follow, say, Once};
 

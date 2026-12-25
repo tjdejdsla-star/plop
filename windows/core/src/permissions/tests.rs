@@ -8,9 +8,13 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 mod asking;
+#[cfg(unix)]
+mod eyes;
 mod look;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(unix)]
+mod outbox;
 mod powershell;
 mod slips;
 mod unix;

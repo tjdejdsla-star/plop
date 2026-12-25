@@ -127,7 +127,7 @@ fn words_that_change_a_job_are_answered_once() {
     let extra = json!({"then": {"jobs": [{"id": new, "title": "줄이기"}]}}).to_string();
     let said = s.ins("INSERT INTO talk(role,text,done,at,extra) VALUES('hub','두 줄로 줄일게요.',1,?,?)", (now(), extra));
     threads::attach(s, "talk", said, thread);
-    let lines = || s.n("SELECT COUNT(*) FROM talk", []);
+    let lines = || s.n("SELECT COUNT(*) FROM thread_items WHERE kind='talk' AND thread=?", [thread]);
     let before = lines();
     amend::apply(app(), &amend::Amend { old, new, text: "두 줄로 줄여 줘".into(), same: false, correct: false, redo: false });
     let extra = line(said).json("extra");

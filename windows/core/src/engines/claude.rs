@@ -68,6 +68,8 @@ const NOT_OURS: [&str; 7] = [
 ];
 /// 명령줄에 바로 적을 지시문의 길이. 윈도우의 명령줄은 모두 합쳐 32,767 글자까지라, 넘으면 파일로 준다.
 const INLINE: usize = 16_000;
+/// 맡긴 일의 문맥이 이만큼(토큰) 차면 앞을 간추린다.
+const COMPACT_AT: i64 = 200_000;
 /// 사용량을 묻고 기다리는 시간.
 const QUOTA: Duration = Duration::from_secs(40);
 
@@ -263,9 +265,10 @@ impl Claude {
         if req.role != Role::Work {
             c.env("CLAUDE_CODE_MAX_RETRIES", "4");
         }
-        // 길어진 일은 20만 토큰쯤에서 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다
-        if req.tools == Tools::All && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
-            c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000");
+        // 길어진 일은 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다. 0 이면 Claude Code 에 맡긴다
+        let size = self.conf["compact_window"].as_i64().unwrap_or(COMPACT_AT);
+        if req.tools == Tools::All && size > 0 && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
+            c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", size.max(100_000).to_string());
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
         match req.tools {
@@ -372,8 +375,8 @@ impl Engine for Claude {
             args.extend(req.fork.then(|| "--fork-session".into()));
         }
         let mut read = Reader::new(req);
-        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on));
-        connectors::met(&app.store, &self.name, &read.tools);
+        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, &|t| req.left(app, t).is_none(), stop, &mut |l| read.line(l, on));
+        connectors::met(&app.store, &self.name, &read.tools, &read.shut);
         read.called.iter().for_each(|t| connectors::used(&app.store, &self.name, t));
         match ran {
             Ok(ended) => only_this_time(app, &SUMS, read.finish(req, &ended, stop.is(), started.elapsed())),

@@ -41,6 +41,8 @@ pub struct Seat {
 /// AI 를 한 번 부르는 동안: 멈추는 손잡이와 마지막 소식.
 pub struct Live {
     pub stop: Stop,
+    /// 결과를 확인하는 AI 다
+    checks: bool,
     /// 소식 없이 기다려 주는 시간(초). 도구가 도는 동안과 아닌 동안
     patience: (f64, f64),
     news: Mutex<News>,
@@ -126,6 +128,11 @@ pub fn owner(app: &A, pid: u32) -> Option<i64> {
     desk(app).seats().into_iter().find(|(_, s)| s.lives.iter().any(|l| l.stop.holds(pid))).map(|(jid, _)| jid)
 }
 
+/// 이 일의 결과를 다른 AI 가 확인하는 중인가.
+pub fn checking(app: &A, jid: i64) -> bool {
+    desk(app).at(jid, |s| !s.lives.is_empty() && s.lives.iter().all(|l| l.checks)) == Some(true)
+}
+
 impl Desk {
     /// 자리에 앉힌다. 이미 앉아 있으면 false.
     pub fn sit(&self, jid: i64, seat: Seat) -> bool {
@@ -160,8 +167,17 @@ impl Desk {
 
     /// AI 를 새로 부를 때마다 새 손잡이를 준다. 그사이 멈추라고 했으면 이미 눌린 손잡이다.
     pub fn begin(self: &Arc<Self>, jid: i64, engine: &str, patience: (f64, f64)) -> Held {
+        self.seat_ai(jid, engine, patience, false)
+    }
+
+    /// 결과를 확인할 AI 를 부른다.
+    pub fn check(self: &Arc<Self>, jid: i64, engine: &str, patience: (f64, f64)) -> Held {
+        self.seat_ai(jid, engine, patience, true)
+    }
+
+    fn seat_ai(self: &Arc<Self>, jid: i64, engine: &str, patience: (f64, f64), checks: bool) -> Held {
         let news = News { heard: now(), tools: HashSet::new(), silent: None };
-        let live = Arc::new(Live { stop: Stop::default(), patience, news: Mutex::new(news) });
+        let live = Arc::new(Live { stop: Stop::default(), checks, patience, news: Mutex::new(news) });
         let halted = self.at(jid, |s| {
             s.engine = engine.into();
             s.lives.push(live.clone());
@@ -209,5 +225,23 @@ impl Desk {
             self.rang.wait_for(&mut rung, limit);
         }
         *rung = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_is_being_checked_while_only_its_checkers_run() {
+        let app = &crate::engines::own_app();
+        let seat = Seat { halt: None, engine: String::new(), quick: false, thread: None, code: None, lives: vec![] };
+        assert!(desk(app).sit(1, seat) && !checking(app, 1) && !checking(app, 2));
+        let one = desk(app).check(1, "gemini", (1.0, 1.0));
+        assert!(checking(app, 1));
+        let maker = desk(app).begin(1, "claude", (1.0, 1.0));
+        assert!(!checking(app, 1), "만드는 AI 의 카드는 제대로 기다린다");
+        drop((one, maker));
+        assert!(!checking(app, 1));
     }
 }

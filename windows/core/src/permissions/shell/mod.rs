@@ -4,10 +4,12 @@ mod alias;
 mod bash;
 mod cmd;
 mod dotnet;
+mod lex;
 mod names;
 mod params;
 mod power;
 pub mod progs;
+mod wrap;
 
 use base64::Engine;
 use regex::Regex;
@@ -69,11 +71,17 @@ pub struct Scan {
     pub code: Vec<String>,
     /// 지금 쓰는 환경이 바뀌어 짐작을 믿을 수 없는가(별명, 함수, HOME 바꾸기 …)
     pub shifty: bool,
+    /// 이 글이 만든 함수들
+    funcs: BTreeSet<String>,
+    /// 이 글과 함수들이 받을 수 있는 인자("$@", $1 …). 무엇을 받는지 모르면 None
+    argv: Option<Vec<Vec<String>>>,
+    /// 함수를 부르며 준 인자들
+    calls: Vec<Vec<String>>,
     /// 갈라져 도는 토막(괄호, 뒤에서 돌리기)이 있어 cd 가 어디까지 남는지 모르는가
     pub forked: bool,
 }
 
-static VAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{(\w+)\}|\$(\w+)").unwrap());
+static VAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{(\w+)(?:\[[@*]\])?\}|\$(\d|\w+)").unwrap());
 /// 변수 하나를 풀어 볼 값의 끝
 const MANY: usize = 24;
 
@@ -111,10 +119,36 @@ impl Scan {
             self.tainted.insert(name.clone());
         }
         let each = |s: &Scan, words: &[String]| words.iter().flat_map(|w| if w.contains('$') { s.fill(w).0 } else { vec![w.clone()] }).collect::<Vec<_>>();
-        let args: Vec<_> = self.progs.iter().map(|p| each(self, &p.args)).collect();
-        self.progs.iter_mut().zip(args).for_each(|(p, a)| p.args = a);
+        let progs = std::mem::take(&mut self.progs);
+        let (mut out, mut at) = (vec![], vec![]);
+        for p in progs {
+            at.push(out.len());
+            let runs = [progs::SHELLS, progs::CODERS, progs::HOSTS].iter().any(|l| l.has(&p.name));
+            if !runs {
+                out.push(Prog { args: each(self, &p.args), ..p });
+                continue;
+            }
+            // 파일을 받아 돌리는 것은 값마다 따로 돈 것으로 적는다. 한 줄에 섞으면 어느 것을 돌리는지 모른다
+            let vals: Vec<Vec<String>> = p.args.iter().map(|a| each(self, std::slice::from_ref(a))).collect();
+            let times = vals.iter().map(Vec::len).max().unwrap_or(1).max(1);
+            out.extend((0..times).map(|n| Prog { args: vals.iter().filter_map(|v| v.get(n % v.len().max(1)).cloned()).collect(), ..p.clone() }));
+        }
+        self.writes.iter_mut().for_each(|w| w.at = at.get(w.at).copied().unwrap_or(out.len()));
+        self.progs = out;
         self.writes = self.writes.iter().flat_map(|w| self.fill(&w.path).0.into_iter().map(|path| Write { path, ..w.clone() })).collect();
         Ok(())
+    }
+
+    fn done(mut self) -> Option<Scan> {
+        self.settle().ok()?;
+        self.known.retain(|k| !self.tainted.contains(k));
+        self.kids.retain(|k| !self.tainted.contains(k) && !self.known.contains(k));
+        Some(self)
+    }
+
+    /// 이 낱말이 가리킬 수 있는 글들.
+    pub fn means(&self, word: &str) -> Vec<String> {
+        self.fill(word).0
     }
 
     fn write(&mut self, path: &str, depth: u8) {
@@ -125,6 +159,8 @@ impl Scan {
 
 /// 배열 인자(a, b, c)를 한 인자로 묶을 때 사이에 끼우는 글자.
 pub const JOIN: char = '\u{1f}';
+/// bash 의 X=(a b) 에 든 값들 사이에 끼우는 글자. 값이 하나여도 앞에 붙는다.
+const LIST: char = '\u{1e}';
 
 /// 읽어 낼 수 없는 명령.
 #[derive(Debug)]
@@ -139,12 +175,36 @@ pub fn scan(shell: Shell, text: &str) -> Option<Scan> {
     }
     let mut out = Scan::default();
     read(shell, text, 0, &mut out).ok()?;
-    out.settle().ok()?;
-    let tainted = out.tainted.clone();
-    out.known.retain(|k| !tainted.contains(k));
-    let known = out.known.clone();
-    out.kids.retain(|k| !tainted.contains(k) && !known.contains(k));
-    Some(out)
+    out.done()
+}
+
+/// args 를 받아 도는 글. 스크립트와 함수가 "$@" 나 $1 로 받은 것까지 풀어 읽는다.
+pub fn scan_with(shell: Shell, text: &str, args: &[String]) -> Option<Scan> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    let shifts = crate::permissions::words::has_word(text, "shift");
+    let mut lists = vec![args.to_vec()];
+    for _ in 0..4 {
+        let from = |l: &Vec<String>| if shifts { l.len().max(1) } else { 1 };
+        let argv: Vec<_> = lists.iter().flat_map(|l| (0..from(l)).map(|k| l[k..].to_vec())).collect();
+        let mut out = Scan::default();
+        for k in 0..argv.iter().map(Vec::len).max().unwrap_or(0) {
+            out.set(&(k + 1).to_string(), &argv.iter().filter_map(|l| l.get(k).cloned()).collect::<Vec<_>>());
+        }
+        out.argv = Some(argv);
+        read(shell, text, 0, &mut out).ok()?;
+        let seen = lists.len();
+        for c in std::mem::take(&mut out.calls) {
+            if !lists.contains(&c) {
+                lists.push(c);
+            }
+        }
+        if lists.len() == seen {
+            return out.done();
+        }
+    }
+    None
 }
 
 fn read(shell: Shell, text: &str, depth: u8, out: &mut Scan) -> Read<()> {
@@ -284,6 +344,11 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
             }
         }
         "wsl" => return wsl(out, args, depth),
+        "uv" if args.first().is_some_and(|a| a == "run") => return wrap::uv(out, &args[1..], depth).map(|_| false),
+        "npx" | "bunx" if args.iter().find(|a| !a.starts_with('-')).is_some_and(|a| progs::CODERS.has(a)) => {
+            let at = args.iter().position(|a| !a.starts_with('-')).unwrap_or(0);
+            add(out, &args[at..], depth + 1)?;
+        }
         // 끝날 때 돌 명령을 적어 두는 것과, 글을 명령으로 돌리는 것
         "trap" => return args.iter().find(|a| !a.starts_with('-')).map_or(Ok(true), |t| read(Shell::Bash, t, depth + 1, out).map(|_| true)),
         "eval" if args.iter().any(|a| a.contains(['$', '`'])) => return Err(No),
@@ -295,11 +360,19 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
                 }
             }
         }
-        _ if progs::WRAPPERS.has(name) => wrapped(out, name, args, depth)?,
+        _ if progs::WRAPPERS.has(name) => wrap::wrapped(out, name, args, depth)?,
         _ if progs::CODERS.has(name) => {
             for (k, a) in args.iter().enumerate() {
                 if progs::inline_flag(a) {
-                    out.code.push(args.get(k + 1).cloned().unwrap_or_default());
+                    let code = args.get(k + 1).cloned().unwrap_or_default();
+                    // perl -e 'alarm 60; exec @ARGV' 명령 …: 뒤에 적은 것을 돌린다
+                    if HANDS.is_match(&code) && code.to_lowercase().contains("argv") {
+                        let rest = args.get(k + 2..).unwrap_or(&[]);
+                        let at = rest.iter().position(|a| a != "--" && a.parse::<f64>().is_err()).unwrap_or(rest.len());
+                        add(out, &rest[at..], depth + 1)?;
+                    }
+                    out.code.push(code);
+                    break;
                 } else if name == "python" && a.len() > 2 && a.starts_with("-c") {
                     out.code.push(a[2..].to_string()); // -c"글" 처럼 붙인 것
                 }
@@ -310,45 +383,9 @@ fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
     Ok(false)
 }
 
-/// xargs, env, timeout, sudo … 뒤에 오는 진짜 명령.
-fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<()> {
-    let number = |s: &str| s.trim_end_matches(['s', 'm', 'h', 'd']).parse::<f64>().is_ok();
-    let value = |a: &str| match name {
-        "xargs" => matches!(a, "-I" | "-n" | "-P" | "-L" | "-d" | "-E" | "-s" | "-a" | "--arg-file" | "--max-args" | "--max-procs"),
-        "env" => matches!(a, "-u" | "--unset" | "-C" | "--chdir"),
-        "sudo" | "gsudo" => matches!(a, "-u" | "-g" | "-h" | "-p" | "--user" | "--group"),
-        "nice" => a == "-n",
-        "timeout" => matches!(a, "-k" | "-s" | "--signal" | "--kill-after"),
-        _ => false,
-    };
-    let mut k = 0;
-    while k < args.len() {
-        let a = args[k].as_str();
-        if name == "env" && (a.starts_with("-S") || a.starts_with("--split-string")) {
-            return Err(No); // 글 한 덩이를 명령으로 푼다
-        }
-        let assign = a.split_once('=').is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-        if value(a) {
-            k += 2;
-        } else if a.starts_with('-') || assign || number(a) {
-            k += 1;
-        } else {
-            break;
-        }
-    }
-    let rest = args.get(k..).unwrap_or(&[]);
-    // 짐작한 자리가 틀려도 위험한 이름은 놓치지 않게 뒤쪽 낱말도 본다
-    for (i, a) in rest.iter().enumerate().skip(1) {
-        let b = base(a);
-        if progs::DELETE.has(&b) && literal(a) {
-            out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true });
-        }
-    }
-    if rest.is_empty() {
-        return Ok(());
-    }
-    add(out, rest, depth + 1)
-}
+/// 받은 낱말을 돌릴 수 있는 코드
+static HANDS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:exec[lv]?p?e?|execSync|execFile\w*|system|spawn\w*|posix_spawn\w*|popen\w*)\s*[@({*$]|\bsubprocess\b").unwrap());
 
 /// powershell -Command … | -EncodedCommand … | -File … (매개변수는 앞 글자만 적어도 통한다)
 fn power_args(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {

@@ -250,7 +250,7 @@ struct Job<'a> {
     ai: &'a Local,
     req: &'a Req,
     stop: &'a Stop,
-    end: Instant,
+    start: Instant,
     usage: Value,
 }
 
@@ -260,7 +260,7 @@ impl Job<'_> {
             return Err((Fail::Stopped, String::new()));
         }
         let late = || (Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", self.req.limit.as_secs()));
-        self.end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()).ok_or_else(late)
+        self.req.left(self.app, self.start).ok_or_else(late)
     }
 
     /// 한 번 부른다. 서버가 모르는 옵션을 싫어하면 하나씩 빼고 다시 해 본다.
@@ -363,7 +363,7 @@ impl Engine for Local {
         let id = req.resume.clone().unwrap_or_else(|| token(32));
         on(Event::Session(id.clone()));
         let mut messages = self.messages(req, &id);
-        let mut job = Job { app, ai: self, req, stop, end: started + req.limit, usage: empty_usage() };
+        let mut job = Job { app, ai: self, req, stop, start: started, usage: empty_usage() };
         let end = job.talk(&mut messages, on);
         let from = messages.len().saturating_sub(200);
         if let Err(e) = write_file(&self.memory(&id), json!(messages[from..]).to_string().as_bytes()) {

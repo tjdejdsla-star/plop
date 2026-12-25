@@ -112,6 +112,8 @@ pub static ADMIN_WORD: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// 무엇을 지우라고 적은 글. 따옴표나 쉼표로 나뉘어 있어도 잡는다("rm", "-rf", …)
+pub static VEIL: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)(?:^|[^\w./~-])(?:rm|rmdir|unlink|shred|srm)[\s,'"]+-?[\w/~.${-]"#));
 /// 코드 안에서 지우는 흔적
 pub static DEL_CODE: LazyLock<Regex> = LazyLock::new(|| {
     re(

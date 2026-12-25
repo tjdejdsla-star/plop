@@ -80,7 +80,7 @@ pub struct Ready<'a> {
 pub fn ready<'a>(app: &'a A, j: &'a Row, c: &'a Choice, before: Option<&Before>, more: bool, full: bool) -> Ready<'a> {
     let resume = resumes(j, c, before);
     let kept = early::kept(j).filter(|_| resume && !full);
-    let fresh = resume && kept.is_none() && j.s("kind") != "review" && handoff::should_split(app, j);
+    let fresh = resume && kept.is_none() && j.s("kind") != "review" && !c.engine.folds() && handoff::should_split(app, j);
     let resume = resume && !fresh;
     let plan = steps::open(app, j, resume, &c.pick);
     let active = &plan[steps::base(&plan)..];
@@ -156,9 +156,9 @@ fn or_null(s: &str) -> Value {
     }
 }
 
-/// 하던 대화를 그대로 이을 수 있나: 같은 AI 의 같은 모델이고, 끊긴 대화가 아닐 때.
+/// 하던 대화를 그대로 이을 수 있나: 같은 AI 의 같은 모델이고(스스로 간추리는 AI 는 모델이 달라도), 끊긴 대화가 아닐 때.
 fn resumes(j: &Row, c: &Choice, before: Option<&Before>) -> bool {
-    let same_model = c.pick.model.is_empty() || j.os("model").is_none_or(|m| m.eq_ignore_ascii_case(&c.pick.model));
+    let same_model = c.engine.folds() || c.pick.model.is_empty() || j.os("model").is_none_or(|m| m.eq_ignore_ascii_case(&c.pick.model));
     j.b("followup") && j.b("session_id") && j.s("engine") == c.pick.engine && before.is_none() && same_model && !handoff::dead(j.i("id"), j.s("session_id"))
 }
 

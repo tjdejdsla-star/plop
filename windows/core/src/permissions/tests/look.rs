@@ -4,15 +4,15 @@ use super::*;
 use crate::store::{memory_store, NewJob, Store};
 use Kind::*;
 
-struct Home {
-    g: Ground,
-    store: Store,
-    job: i64,
+pub(super) struct Home {
+    pub(super) g: Ground,
+    pub(super) store: Store,
+    pub(super) job: i64,
     _dir: std::path::PathBuf,
 }
 
 /// 집 하나: Work/가게(원본이 든 저장소), Work/작업실, plop 의 자료 폴더, 운영 서버 폴더.
-fn home() -> Home {
+pub(super) fn home() -> Home {
     let dir = std::fs::canonicalize(crate::temp::folder("look")).unwrap();
     let at = |p: &str| dir.join(p).to_string_lossy().replace('\\', "/");
     for d in ["Work/shop/.git", "Work/shop/node_modules", "Work/bench/note", "plop/data", "Server", ".ssh"] {
@@ -39,7 +39,7 @@ impl Home {
         let policy = Policy::new(&json!({}), Level::Super);
         let mode = |k: Kind| policy.mode(k);
         let shop = self.g.make(format!("{}/shop", self.g.work.show));
-        let close = Some(Close { store: &self.store, job: Some(self.job), deep: 0 });
+        let close = Some(Close { store: &self.store, job: Some(self.job), deep: 0, args: &[] });
         classify(&Desk { g: &self.g, cwd: &shop, mode: &mode, close }, tool, input).kind
     }
     fn run(&self, cmd: &str) -> Kind {
