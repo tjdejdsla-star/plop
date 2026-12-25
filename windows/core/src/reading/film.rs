@@ -11,6 +11,7 @@ use crate::os::proc;
 use crate::prelude::*;
 use crate::prompts;
 use crate::route::cards::Ai;
+use crate::seek::places;
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -190,6 +191,9 @@ pub(super) fn words(web: &Web, film: &Film) -> Option<String> {
         if whole {
             save(&note, &text);
         }
+        return Some(text);
+    }
+    if let Some((_, text)) = places::described(web, &film.id) {
         return Some(text);
     }
     let p = page::page(web, &film.url).ok()?;

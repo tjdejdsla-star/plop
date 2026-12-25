@@ -75,31 +75,59 @@ fn day(days_ago: i64) -> String {
     fmt("%Y-%m-%d", now() - days_ago as f64 * 86400.0)
 }
 
-/// 유튜브의 공식 창구. 키 하나로 하루 100번까지 찾는다.
-fn youtube(web: &Web, q: &str, _: i64) -> Result<Vec<Hit>, String> {
-    static LENGTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$").unwrap());
+/// 유튜브의 공식 창구에 묻는다. 키 하나로 하루 100번까지 찾는다.
+fn tube(web: &Web, what: &str) -> Result<Vec<Value>, String> {
     let name = Some(st(&set()["youtube_key"]).to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "youtube".into());
     let key = keybox::value(&name).ok_or_else(|| format!("키 보관소에 YouTube Data API 키를 '{name}' 라는 이름으로 넣으면 여기서도 찾아요"))?;
-    let ask = |what: &str| json(web, &format!("https://www.googleapis.com/youtube/v3/{what}&key={}", url_part(&key)));
-    let found = ask(&format!("search?part=id&type=video&maxResults=8&q={}", url_part(q)))?;
-    let ids: Vec<&str> = list(&found["items"]).map(|x| st(&x["id"]["videoId"])).filter(|id| !id.is_empty()).collect();
+    let got = json(web, &format!("https://www.googleapis.com/youtube/v3/{what}&key={}", url_part(&key)))?;
+    Ok(list(&got["items"]).cloned().collect())
+}
+
+fn films(web: &Web, ids: &str) -> Result<Vec<Value>, String> {
+    tube(web, &format!("videos?part=snippet,statistics,contentDetails&id={ids}"))
+}
+
+/// 영상의 길이("62:03"). 모르면 빈 글.
+fn length(film: &Value) -> String {
+    static LENGTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$").unwrap());
+    let long: i64 = LENGTH.captures(st(&film["contentDetails"]["duration"])).map_or(0, |c| {
+        let part = |(i, long): (usize, i64)| c.get(i).and_then(|m| m.as_str().parse::<i64>().ok()).unwrap_or(0) * long;
+        [(1, 86400), (2, 3600), (3, 60), (4, 1)].map(part).iter().sum()
+    });
+    if long > 0 {
+        format!("{}:{:02}", long / 60, long % 60)
+    } else {
+        String::new()
+    }
+}
+
+fn youtube(web: &Web, q: &str, _: i64) -> Result<Vec<Hit>, String> {
+    let found = tube(web, &format!("search?part=id&type=video&maxResults=8&q={}", url_part(q)))?;
+    let ids: Vec<&str> = found.iter().map(|x| st(&x["id"]["videoId"])).filter(|id| !id.is_empty()).collect();
     if ids.is_empty() {
         return Ok(vec![]);
     }
     let of = |x: &Value| {
         let (about, seen) = (&x["snippet"], letters(&x["statistics"]["viewCount"]).parse().unwrap_or(0.0));
-        let part = |m: Option<regex::Match>, long: i64| m.and_then(|m| m.as_str().parse::<i64>().ok()).unwrap_or(0) * long;
-        let long = LENGTH
-            .captures(st(&x["contentDetails"]["duration"]))
-            .map_or(0, |c| part(c.get(1), 86400) + part(c.get(2), 3600) + part(c.get(3), 60) + part(c.get(4), 1));
         let views = if seen > 0.0 { format!("조회 {}", short(seen)) } else { String::new() };
-        let length = if long > 0 { format!("{}:{:02}", long / 60, long % 60) } else { String::new() };
-        let note = [st(&about["channelTitle"]), &views, &length].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let note = [st(&about["channelTitle"]), &views, &length(x)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
         let hit = Hit::new(st(&about["title"]), &format!("https://youtube.com/watch?v={}", st(&x["id"])));
         hit.say(st(&about["description"])).on(st(&about["publishedAt"])).hot(seen, note)
     };
-    let films = ask(&format!("videos?part=snippet,statistics,contentDetails&id={}", ids.join(",")))?;
-    Ok(list(&films["items"]).map(of).collect())
+    Ok(films(web, &ids.join(","))?.iter().map(of).collect())
+}
+
+/// 영상 하나의 (제목, 채널·길이·설명 글). 열쇠가 없거나 없는 영상이면 None.
+pub fn described(web: &Web, id: &str) -> Option<(String, String)> {
+    let got = films(web, id).ok()?;
+    let film = got.first()?;
+    let about = &film["snippet"];
+    let title = signs(st(&about["title"]));
+    let day = Some(head(st(&about["publishedAt"]), 10)).filter(|d| !d.is_empty()).map(|d| format!("올린 날 {d}")).unwrap_or_default();
+    let top = [&title, st(&about["channelTitle"]), &length(film), &day].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+    let say = Some(st(&about["description"]).trim()).filter(|s| !s.is_empty()).unwrap_or("없음");
+    let text = format!("{top}\n\n(영상의 화면과 소리, 자막은 보지 못했고 유튜브 공식 창구에서 받은 설명 글이다.)\n\n[설명 글]\n{}", head(say, 4000));
+    Some((title, text))
 }
 
 fn hackernews(web: &Web, q: &str, days: i64) -> Result<Vec<Hit>, String> {

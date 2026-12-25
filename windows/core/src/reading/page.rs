@@ -90,24 +90,36 @@ pub fn decoded(got: &Got) -> String {
     old.unwrap_or_else(|| String::from_utf8_lossy(got.body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&got.body)).into_owned())
 }
 
-/// 유튜브 영상: 누구나 물을 수 있는 자리(oEmbed)에서 제목과 만든 이를, 영상 쪽에서 설명 글을 읽는다. 자막은 열쇠 없이 받을 수 없다.
-fn film(web: &Web, url: &str) -> Result<Page, String> {
-    let watch = link::norm(url).replacen("https://youtube", "https://www.youtube", 1);
-    let ask = format!("https://www.youtube.com/oembed?format=json&url={}", url_part(&watch));
+/// 유튜브 영상의 제목, 만든 이, 그림. 누구나 물을 수 있는 자리(oEmbed)에서 읽는다.
+pub fn named(web: &Web, url: &str) -> Result<Page, String> {
+    let ask = format!("https://www.youtube.com/oembed?format=json&url={}", url_part(&watch(url)));
     let got = web.get(&ask, &TEXT).map_err(|m| m.to_string())?;
     let d = parse(&decoded(&got));
     let title = head(&one_line(st(&d["title"])), 140);
     if title.is_empty() {
         return Err("영상 정보가 비어 있음".into());
     }
-    let about = web.get(&watch, &TEXT).ok().map(|g| words_of_film(&decoded(&g))).unwrap_or_default();
     Ok(Page {
         title,
         from: Some(head(&one_line(st(&d["author_name"])), 60)).filter(|a| !a.is_empty()).unwrap_or("YouTube".into()),
+        picture: Some(st(&d["thumbnail_url"]).to_string()).filter(|p| !p.is_empty()),
+        ..Page::default()
+    })
+}
+
+fn watch(url: &str) -> String {
+    link::norm(url).replacen("https://youtube", "https://www.youtube", 1)
+}
+
+/// 영상 쪽의 설명 글까지. 자막은 열쇠 없이 받을 수 없다.
+fn film(web: &Web, url: &str) -> Result<Page, String> {
+    let p = named(web, url)?;
+    let about = web.get(&watch(url), &TEXT).ok().map(|g| words_of_film(&decoded(&g))).unwrap_or_default();
+    Ok(Page {
         lack: Some(if about.is_empty() { NO_FILM_NOR_WORDS } else { NO_FILM }),
         about: head(&one_line(&about), 400),
         body: head(about.trim(), BODY),
-        picture: Some(st(&d["thumbnail_url"]).to_string()).filter(|p| !p.is_empty()),
+        ..p
     })
 }
 
