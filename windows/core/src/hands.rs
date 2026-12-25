@@ -66,7 +66,7 @@ fn of(app: &A, j: &Row, e: &dyn Engine) -> Option<Hand> {
     chrome.then_some(Hand::Chrome)
 }
 
-/// Super 일의 화면 누르기인가. Codex 가 하고 있으면 그 부분은 남기게 한다(route/press.rs).
+/// Super 일의 화면 누르기인가. Codex 가 하고 있으면 그 부분은 남기게 한다(route/can.rs).
 fn for_claude(app: &A, j: &Row) -> bool {
     !["review", "quick"].contains(&j.s("kind")) && levels::is_super(&app.store, j) && (clicks(j) || MAC.is_match(&words(j)))
 }

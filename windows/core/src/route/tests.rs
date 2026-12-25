@@ -224,7 +224,7 @@ fn a_reviewer_starts_where_any_work_does() {
 fn work_no_ai_can_do_is_not_made_up() {
     let say = |uses: &str, ais: &[&str]| {
         let want = Want { uses: uses.into(), ..Default::default() };
-        beyond_all(&need::read(&want), &ais.iter().map(|n| (ai(n), String::new())).collect::<Vec<_>>())
+        can::beyond_all(&need::read(&want), &ais.iter().map(|n| (ai(n), String::new())).collect::<Vec<_>>())
     };
     assert!(say("web", &["local", "key"]).unwrap().starts_with("인터넷을 볼 수 있는 AI 가 없어서"));
     assert!(say("see", &["local"]).unwrap().starts_with("그림을 볼 수 있는 AI 가 없어서"));
