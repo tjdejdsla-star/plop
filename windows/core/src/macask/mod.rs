@@ -157,6 +157,10 @@ fn look(app: &A, away: bool) {
     }
 }
 
+fn is_away() -> bool {
+    os::idle().is_none_or(|s| s >= AWAY)
+}
+
 fn listed(app: &A) -> Vec<Value> {
     app.of::<Asks>().0.lock().now.iter().map(Found::out).collect()
 }
@@ -166,8 +170,15 @@ fn now_open(app: &A, _: &Rq) -> Res {
     Ok(json!({"ok": true, "on": on(), "asks": listed(app)}).into())
 }
 
+/// {"on": …} 켜고 끄기. {"event": "new"|"gone"} 는 창을 함께 살피는 Mac 화면 도우미가 알려 오는 것이다.
+/// 폰을 울리는 것은 살피기가 맡으므로 바로 한 번 살피기만 한다. 거절하면 도우미가 창이 닫힐 때까지 되풀이해 알린다.
 fn set(app: &A, rq: &Rq) -> Res {
-    let on = rq.json()?["on"].as_bool().ok_or_else(|| Bad::new(400, "on 은 true 또는 false 여야 해요."))?;
+    let d = rq.json()?;
+    if matches!(d["event"].as_str(), Some("new" | "gone")) {
+        look(app, is_away());
+        return Ok(json!({"ok": true, "sent": 0, "why": "plop 이 스스로 살펴요"}).into());
+    }
+    let on = d["on"].as_bool().ok_or_else(|| Bad::new(400, "on 은 true 또는 false 여야 해요."))?;
     conf::patch("macask", json!({"on": on})).map_err(|e| Bad::new(500, e))?;
     look(app, false);
     ok()
@@ -183,6 +194,6 @@ pub const PIECE: Piece = Piece {
         out.insert("macask".into(), json!(listed(app)));
     },
     every: 3,
-    tick: |app| look(app, os::idle().is_none_or(|s| s >= AWAY)),
+    tick: |app| look(app, is_away()),
     ..Piece::NONE
 };

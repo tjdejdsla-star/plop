@@ -59,3 +59,15 @@ fn the_phone_rings_once_when_nobody_is_there_and_is_cleared() {
     look(&d.app, true);
     assert_eq!(d.call("GET", "/internal/macask", Value::Null).unwrap()["asks"], json!([]), "꺼 두면 보지 않는다");
 }
+
+#[test]
+fn a_helper_that_reports_a_window_is_answered_and_not_turned_away() {
+    crate::temp::data("macask");
+    let d = Plop::new();
+    for event in ["new", "gone"] {
+        let said = d.call("POST", "/internal/macask", json!({"event": event, "n": 1, "direct": false})).unwrap();
+        assert_eq!((&said["ok"], &said["sent"]), (&json!(true), &json!(0)), "{event}");
+    }
+    assert_eq!(d.call("GET", "/internal/macask", Value::Null).unwrap()["on"], true, "켜고 끄기는 그대로");
+    assert!(d.call("POST", "/internal/macask", json!({"event": "later"})).is_err());
+}
