@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 use std::sync::{mpsc, Arc};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -99,6 +100,12 @@ impl Stage {
     pub fn turned(&self) -> (i32, i32) {
         (self.turned[0].load(Relaxed), self.turned[1].load(Relaxed))
     }
+}
+
+/// 클립보드가 바뀐 횟수. 열지 않고 묻는다.
+pub fn copies() -> u32 {
+    // SAFETY: 번호 하나를 묻는다
+    unsafe { GetClipboardSequenceNumber() }
 }
 
 /// 모니터들을 이은 그림에서 마우스가 있는 점.
