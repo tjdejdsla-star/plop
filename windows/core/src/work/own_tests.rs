@@ -85,3 +85,47 @@ fn only_this_computer_may_say_where_plop_comes_from() {
     assert!(own::home(&d.app.store, &j).is_none() && own::guide(&d.app.store, &j).is_empty(), "원본을 모르면 여느 일이다");
     assert_eq!((j.s("topic"), head(j.s("body"), 8)), ("플롭 고치기", "[플롭 고치기]".into()));
 }
+
+#[test]
+fn a_fix_plop_picked_for_itself_is_undone_when_work_gets_worse() {
+    let d = open(json!({"evolve": {"on": true}}));
+    let (home, _) = knows(&d);
+    let s = &d.app.store;
+    d.fakes.add("claude", |req, _, _| {
+        edit(&req.cwd, "README.md", "첫 줄", "고친 첫 줄");
+        done("요약: 한 번 더 부르게 했어요")
+    });
+    let id = d.add("빈 답 다시 부르기");
+    s.update_job_quiet(id, json!({"need": "code"}));
+    own::mark(s, id);
+    s.set(
+        "evolve",
+        json!({"seq": 1, "trials": [{"id": 1, "lever": "code", "need": "code", "goal": "unmet", "say": "빈 답 다시 부르기", "state": "making", "job": id}]}),
+    );
+    let look = || {
+        (0..60).for_each(|_| (crate::evolve::PIECE.tick)(&d.app));
+        s.get("evolve")["trials"][0].clone()
+    };
+    let old = |days: f64, said: &str| {
+        for _ in 0..14 {
+            let at = now() - days * 86400.0;
+            s.x(
+                "INSERT INTO jobs(title,need,status,engine,created,started,finished,result_text) VALUES('빵집 일','code','done','claude',?,?,?,?)",
+                (at, at, at, said),
+            );
+        }
+    };
+    old(9.0, "요약: 했어요");
+    assert_eq!(look()["state"], "making");
+    d.start();
+    d.until(id, "done");
+    let t = look();
+    assert_eq!((&t["state"], t["before"].as_array().unwrap().len()), (&json!("trial"), 14));
+    assert!(home.read("README.md").contains("고친 첫 줄"));
+    let mut book = s.get("evolve");
+    book["trials"][0]["started"] = json!(now() - 5.0 * 86400.0);
+    s.set("evolve", book);
+    old(3.0, "요약: 했어요\n못 한 것: 사진 찍기");
+    let t = look();
+    assert_eq!((&t["state"], home.read("README.md").contains("고친 첫 줄")), (&json!("out"), false), "{t}");
+}

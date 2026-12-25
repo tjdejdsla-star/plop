@@ -85,7 +85,7 @@ pub struct Mark {
     pub held: bool,
     /// 원본과 겹쳐서 못 합쳤다
     clash: bool,
-    can_undo: bool,
+    pub can_undo: bool,
     /// 가지를 올려 합쳐 달라고 할 수 있는 저장소인가
     pub hosted: bool,
     /// 만들어 둔 PR 의 마지막 모습

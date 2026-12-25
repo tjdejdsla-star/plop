@@ -210,7 +210,7 @@ impl OldPlop {
     /// AI 의 주소는 아무도 없는 문(9번)으로 둔다. 나란히 도는 다른 시험이 이 설정을 읽고 말을 걸 수 있다.
     fn settings(&self) {
         let conf = json!({
-            "owner": {"name": "빵집 주인"}, "lang": "ko", "parallel": 3, "port": 18787, "app_bundle": "app.example",
+            "owner": {"name": "빵집 주인"}, "lang": "ko", "parallel": 3, "evolve": {"on": true}, "port": 18787, "app_bundle": "app.example",
             "engines": {"claude": {"type": "claude_code"}, "mail": {"type": "openai", "base_url": "http://127.0.0.1:9/v1", "key": "bread-ai"}, "odd": {"type": "acp"}},
             "controls": [{"id": "oven", "label": "오븐 화면", "actions": {}}],
             "notify": {"push": true, "ntfy_token": "tk_0123456789abcdef"}, "permissions": {"secret": "ask", "web": "allow"},
@@ -238,6 +238,7 @@ impl OldPlop {
         self.file("addons/tide/prompt.md", "물때를 알려 줘");
         self.file("daily/2026-10-14.md", "빵을 많이 구웠어요.");
         self.file("project_rules.json", "{}");
+        self.file("evolve.json", r#"{"seq": 4, "trials": [{"id": 4, "lever": "note", "need": "code", "goal": "fail", "text": "먼저 읽기", "state": "trial", "born": 1.5, "jobs": {"2": 1}}]}"#);
         self.file("handoff/3.json", r#"{"n": 1}"#);
         self.file("handoff/1.json", r#"{"n": 1}"#);
         self.file("site/3.json", r#"{"sites": [{"state": "open", "opened": 1, "branch": "plop-3"}, {"state": "asking"}], "hub": [1]}"#);
