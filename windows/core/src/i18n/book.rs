@@ -83,9 +83,9 @@ impl Book {
         }
         let whole = self.whole(s, depth);
         let out = match whole {
-            Some(v) if depth > 0 || left(&v) == 0 => v,
+            Some(v) if left(&v) == 0 || split(s, SENTENCES).len() == 1 => v,
             // 틀의 자리 하나가 다음 문장까지 삼켜 한글이 남았으면, 문장마다 나눈 쪽이 나을 때가 있다
-            Some(v) => Some(self.pieces(s, depth, 0)).filter(|cut| left(cut) < left(&v)).unwrap_or(v),
+            Some(v) => Some(self.pieces(s, depth, SENTENCES)).filter(|cut| left(cut) < left(&v)).unwrap_or(v),
             // 반쯤만 옮긴 글은 섞어 보이지 않고 원문 그대로 둔다
             None => Some(self.pieces(s, depth, 0)).filter(|cut| left(cut) as f64 <= 0.15 * left(s).max(1) as f64).unwrap_or_else(|| s.into()),
         };

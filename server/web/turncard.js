@@ -291,7 +291,7 @@ const turnCard=(()=>{
     if(what==='later')put(x,c.later.options[0]);
     if(what==='undo')cancel(c);
     if(what==='write')write(ref);
-    if(what==='write-there')view().compose(x);
+    if(what==='write-there')return c.form==='choose'?speak(ref):view().compose(x);   // 고르기의 다른 답은 카드에서 바로. 작성칸으로 보내면 물은 일이 답을 받고도 새 일이 또 생긴다
     if(what==='job')view().look(x,c.job);
     if(what==='look'){ const job=c.job||Number(/^job:(\d+)$/.exec(ref)?.[1]);job?view().look(x,job,c.open==='drafts'):view().open(x) }
     if(what==='show'){

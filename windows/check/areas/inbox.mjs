@@ -33,18 +33,20 @@ async function choosing(t) {
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });
-  await t.check('보기 대신 직접 적은 답: 다르게 쓰기를 누르면 그 스레드가 열리고, 쓰는 칸에 적은 말이 무엇에 대한 답인지와 함께 AI 에게 감', async () => {
+  await t.check('보기 대신 직접 적은 답: 다르게 쓰기를 누르면 카드에 칸이 열리고, 적은 말이 무엇에 대한 답인지와 함께 그 일의 AI 에게 가며 새 일은 생기지 않음', async () => {
     const words = '왼쪽 아래에 작게';
     t.acts([
       { when: words, do: [{ end: `요약: ${words} 두었어요.\n파일: 없음` }] },
       { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ end: `요약: 화면을 만들었어요.\n파일: 없음\n고르기: ${JSON.stringify(CHOICE)}` }] },
     ]);
     const { id } = await t.give('로그인 화면 다시 만들어 줘', { want: 'me' });
+    const jobs = async () => (await t.get('/threads/' + id)).items.filter(i => i.kind === 'job').length, before = await jobs();
     await t.press(`${HOME} ${card('write-there')}`);
-    await t.write('#entry', words);
+    await t.write(HOME + ' .tc-write input', words);
     await t.keys('Enter');
     await t.heard(CHOICE.q);
     await ended(t, id, `${words} 두었어요`);
+    await t.same(jobs, before, '답한 말로 일이 더 생겼어요');
     await nothingLeft(t);
   });
 }

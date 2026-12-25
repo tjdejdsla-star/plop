@@ -81,11 +81,7 @@ function renderInspector(){
   else html=preview(job,jobFile());
   if(setHtml(output,html)){
    if(tab!=='changes')output.scrollTop=0;
-   if(q('#report')){
-    /* 표와 코드는 덩이(said_blocks)로만 온다. said 는 그것을 풀어 쓴 글이라 표가 줄글이 된다 */
-    const report=q('#report'),v=report.textContent,r=job?.report,parts=asList(r?.said_blocks);
-    try{if(parts.length)blocksInto(report,[...(r.head?[{t:'p',text:r.head}]:[]),...parts]);else mdInto(report,v)}catch{report.textContent=v}
-   }
+   if(q('#report')){const report=q('#report'),v=report.textContent,r=job?.report;try{written(report,v,r)}catch{report.textContent=v}}
    if(q('[data-plain]'))readTextFile(X.job);
    fitDevices()
   }
@@ -94,6 +90,11 @@ function renderInspector(){
  q('#meta').hidden=!showMeta;
  if(showMeta)setHtml('#meta',metadata());
  renderFooter()
+}
+/* 서버가 나눠 준 덩이가 있으면 그것으로 그린다. said 는 줄을 이은 글이라 표와 코드가 한 줄로 뭉개진다 */
+function written(box,text,r){
+ if(!asList(r?.said_blocks).length)return mdInto(box,text);
+ blocksInto(box,[...(r.head?[{t:'p',text:r.head}]:[]),...r.said_blocks])
 }
 function requestContext(info){
  if(!info?.path&&!info?.permission)return '';
