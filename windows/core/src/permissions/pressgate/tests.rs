@@ -43,7 +43,7 @@ impl Bench {
     }
 
     fn no(&self, tool: &str, input: Value) -> Option<No> {
-        stop(&self.g, tool, &input, &self.g.make(self.dir.display().to_string()))
+        stop(&self.g, tool, &input, &self.g.make(super::super::place::real(&self.dir.display().to_string())))
     }
 
     /// 명령 한 줄의 답: 그대로, 모름, 내 것, 우리 창
