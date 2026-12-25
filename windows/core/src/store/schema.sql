@@ -36,5 +36,7 @@ CREATE TABLE IF NOT EXISTS tool_calls(
   ok INTEGER, result TEXT, started REAL, finished REAL, duration_ms INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS tool_calls_job ON tool_calls(job_id, id);
 CREATE INDEX IF NOT EXISTS tool_calls_started ON tool_calls(started);
+-- 줄여 적은 도구 결과의 온전한 글. 며칠만 남긴다
+CREATE TABLE IF NOT EXISTS tool_outs(call INTEGER PRIMARY KEY, text TEXT);
 -- 완주의 기록: 한 줄씩 쌓고 고치지 않는다(work/finish)
 CREATE TABLE IF NOT EXISTS finish_log(job_id INTEGER, n INTEGER, at REAL, data TEXT, PRIMARY KEY(job_id, n));
