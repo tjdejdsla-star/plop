@@ -320,7 +320,9 @@ async function sendMedia(key,field,text,box) {
     const proj=thread?findT(+key.slice(3))[0]?.n:room?key.slice(5):key.slice(3);
     if(room) body.room=proj;   // room-1217 서버가 대화방에서 한 말로 적는다
     if(thread){
-      const id=+key.slice(3),target=SW.thD||SW.th;
+      const id=+key.slice(3);
+      lgThread(id);   // 넓은 화면의 결과 화면에서 바로 보내면 아직 그 대화가 열려 있지 않다
+      const target=SW.thD||SW.th;
       if(!target || +target.id!==id){wToast('대화가 변경됨 · 다시 확인하세요');return;}
       body.thread=id;
       const about=thAbout(target);
