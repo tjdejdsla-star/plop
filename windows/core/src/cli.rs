@@ -4,6 +4,11 @@
 /// `args` 는 프로그램 이름을 뺀 것.
 pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
     let args: Vec<String> = args.into_iter().collect();
+    let fills = args.first().is_none_or(|w| w.starts_with('-') || w == "import");
+    if let Some(why) = misplaced().filter(|_| fills) {
+        eprintln!("{why}");
+        return Some(2);
+    }
     match args.first().map(String::as_str) {
         Some("gate") => Some(crate::gate::main(&args[1..])),
         Some("tools") => Some(crate::agents::mcp::main(&args[1..])),
@@ -18,6 +23,12 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
     }
 }
 
+/// 시험은 늘 제 임시 폴더를 쓴다.
+fn misplaced() -> Option<&'static str> {
+    let (given, inside) = (std::env::var_os("PLOP_DATA"), std::env::var_os("PLOP_INSIDE").is_some());
+    crate::conf::misplaced(given.as_deref(), inside).filter(|_| !cfg!(test))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,5 +37,15 @@ mod tests {
     fn an_unknown_word_opens_plop_as_usual() {
         assert_eq!(run([]), None);
         assert_eq!(run(["--hidden".to_string()]), None);
+    }
+
+    #[test]
+    fn a_plop_tried_out_by_a_job_never_opens_the_real_data() {
+        use crate::conf::misplaced;
+        use std::ffi::OsStr;
+        assert_eq!(misplaced(None, false), None);
+        assert_eq!(misplaced(Some(OsStr::new("/tmp/a")), true), None);
+        assert!(misplaced(None, true).is_some());
+        assert!(misplaced(Some(OsStr::new("")), false).is_some());
     }
 }
