@@ -200,7 +200,7 @@ async function goOn(j,d){
  finally{X.pending.delete(key);renderControls()}
 }
 /* 말로 쓰기: 브라우저의 받아쓰기로 칸을 채운다. 3초 말이 없거나 다시 누르거나 글을 치면 멈추고, 보내기는 사람이 누른다 */
-const Ear=isSecureContext&&(window.SpeechRecognition||window.webkitSpeechRecognition);
+const Ear=isSecureContext&&!window.chrome?.webview&&(window.SpeechRecognition||window.webkitSpeechRecognition);   // 윈도우 앱의 창(WebView2)에서는 되는 것을 보지 못해 두지 않는다. 거기서는 윈도우의 받아쓰기(Win+H)를 쓴다
 let ear=null,earTimer=0;
 function hush(){if(!ear)return;clearTimeout(earTimer);const r=ear;ear=null;r.onresult=r.onend=r.onerror=null;r.abort();renderControls()}
 function listen(){
