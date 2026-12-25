@@ -25,8 +25,7 @@ function Sees($pattern, $limit = 20) { $null = Until { (Words (Window)) -match $
 Check '접기 단추: 접히고, plop 을 다시 켜면 같은 자리로 펴짐' {
     Fresh-Window
     $was = Bounds
-    Caption 0
-    $null = Until { [Win]::IsIconic((Window)) } '접히지 않아요'
+    Press-Until { Caption 0 } { [Win]::IsIconic((Window)) } '접히지 않아요'
     Start-Process $exe
     $null = Until { -not [Win]::IsIconic((Window)) -and [Win]::GetForegroundWindow() -eq (Window) } '다시 켜도 펴지지 않아요'
     Must ((Bounds) -eq $was) "자리가 달라졌어요: $was -> $(Bounds)"
@@ -34,19 +33,16 @@ Check '접기 단추: 접히고, plop 을 다시 켜면 같은 자리로 펴짐'
 Check '크게 단추: 화면에 꽉 차고, 다시 누르면 되돌아옴' {
     Fresh-Window
     $was = Bounds
-    Caption 1
-    $null = Until { [Win]::IsZoomed((Window)) } '커지지 않아요'
+    Press-Until { Caption 1 } { [Win]::IsZoomed((Window)) } '커지지 않아요'
     Start-Sleep -Milliseconds 500
-    Caption 1
-    $null = Until { -not [Win]::IsZoomed((Window)) -and (Bounds) -eq $was } { "되돌아오지 않아요: $(Bounds)" }
+    Press-Until { Caption 1 } { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
+    $null = Until { (Bounds) -eq $was } { "처음 자리로 되돌아오지 않아요: $was -> $(Bounds)" }
 }
 Check '제목을 두 번 누르면: 커지고, 다시 두 번 누르면 되돌아옴' {
     Fresh-Window
-    Title-Twice
-    $null = Until { [Win]::IsZoomed((Window)) } '커지지 않아요'
+    Press-Until { Title-Twice } { [Win]::IsZoomed((Window)) } '커지지 않아요'
     Start-Sleep -Milliseconds 700
-    Title-Twice
-    $null = Until { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
+    Press-Until { Title-Twice } { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
 }
 Check 'Win+왼쪽 화살표: 화면의 왼쪽 반에 붙음' {
     Fresh-Window

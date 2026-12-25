@@ -237,6 +237,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: press-${{ matrix.round }}-${{ strategy.job-index }}
+          overwrite: true # a job that is run again must not leave its first answers for the table to mix in
           path: |
             ${{ runner.temp }}/press/*.json
             ${{ runner.temp }}/press/shots
@@ -281,6 +282,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: press-shell-${{ matrix.part.name }}-${{ matrix.round }}
+          overwrite: true
           path: |
             ${{ runner.temp }}/press/*.json
             ${{ runner.temp }}/press/*.png

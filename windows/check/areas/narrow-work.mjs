@@ -241,11 +241,12 @@ async function rewinding(t) {
     await t.same(() => t.find(`${TALK} textarea`).first().inputValue(), words, '거둔 말이 쓰는 칸에 돌아오지 않아요');
     await t.press(`${TOAST} button:text-is("옮긴 차례 보기")`);
     await t.sees('#wdS >> text=보관한 스레드');
-    await t.sees('#wdS >> text=/메뉴판 만들기/');
+    await t.sees('#wdS >> text=/되돌리기 전 · 메뉴판 만들기/');
     await openTalk(t, '메뉴판 만들기');
     await t.write(`${TALK} textarea`, '');
     await t.press('.wd-th button.th-moved:has-text("되돌리기 전")');
-    await t.sees(said);
+    await t.sees('#wdS >> text=보관한 스레드');
+    await t.sees('#wdS >> text=/되돌리기 전 · 메뉴판 만들기/');
     await openTalk(t, '메뉴판 만들기');
   });
 }

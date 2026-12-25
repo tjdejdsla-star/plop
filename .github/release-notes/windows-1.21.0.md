@@ -6,8 +6,9 @@
 - 여러 곳을 한꺼번에 찾아 목록 하나로 보여 주고, 고른 것의 글과 사진을 가져와요.
 - 하던 일을 작성칸에서 멈췄다가 그 자리부터 이어 할 수 있어요.
 - 결과 카드의 과정에서 어디에 시간이 걸렸는지 한눈에 보여요.
+- 보낸 말이 큰 물방울로 1초 안에 들어가요. 전에는 길게는 2.5초쯤 걸렸어요.
 - 결과 화면에서 바로 이어 말하면 보내지지 않던 것과, 미리보기에서 표와 코드가 뭉개지던 것을 고쳤어요.
-- 보관한 뒤의 실행 취소가 다른 알림에 가려지던 것, 메모 알림의 날을 바꾸지 못하던 것, 한 줄 창 둘레에 가끔 회색 테두리가 보이던 것을 고쳤어요.
+- 보관한 뒤의 실행 취소가 다른 알림에 가려지던 것, 메모 알림의 날을 바꾸지 못하던 것, 한 줄 창 둘레에 가끔 회색 테두리가 보이던 것, 되돌린 뒤 옮긴 차례를 눌러도 열리지 않던 것을 고쳤어요.
 
 **설치**
 1. 아래 Assets 에서 `plop-1.21.0-setup.exe` 를 받아 여세요. 1.20.0 을 쓰고 있으면 설정에서 바로 바꿀 수도 있어요.
@@ -32,8 +33,9 @@
 - Search many places at once, see one list, and bring in the text and photos you pick.
 - Pause a job from the message box and pick it up where it stopped.
 - The steps on a result card show at a glance where the time went.
+- What you send now drops into the big water drop within a second. It used to take up to about 2.5.
 - Fixed: messages sent straight from a result screen didn’t go out, and tables and code ran together in previews.
-- Also fixed: another notice could cover Undo after archiving, a memo's reminder couldn't be moved to another day, and a gray frame sometimes showed around the one-line box.
+- Also fixed: another notice could cover Undo after archiving, a memo's reminder couldn't be moved to another day, a gray frame sometimes showed around the one-line box, and the link to turns moved by a rewind didn't open them.
 
 **Install**
 1. Download `plop-1.21.0-setup.exe` under Assets and open it. If you already use 1.20.0, you can also update from Settings.
