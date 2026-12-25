@@ -10712,7 +10712,7 @@ let noteUp=()=>!!($('#toast.on')||doc.querySelector('#toast.on'));   // 넓은 �
 let tT=0, tQ=[], tCur=null, tSw=0; const tHint=['결과 보기','잇기'], tFirst=(a,b)=>tRank(b)-tRank(a), tRank=o=>o.hint?0:o.act?2:1;
 function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms,hint:tHint.includes(act)};
   const on=el.classList.contains('on')&&tCur;
-  if(on&&(tCur.act&&!act&&!tCur.hint||tCur.act==='잇기'&&it.hint)){ tQ.push(it); return; }   // 잇기는 한 번뿐이라 끝난 일 알림에 덮이면 다시 나오지 않는다
+  if(on&&(tCur.act&&!tCur.hint&&(!act||it.hint)||tCur.act==='잇기'&&it.hint)){ tQ.push(it); return; }   // 끝난 일 알림이 실행 취소를 덮으면 되돌릴 길이 없어지고, 잇기는 한 번뿐이라 다시 나오지 않는다
   if(on){ tQ.unshift(it); tQ.sort(tFirst); el.classList.remove('on'); clearTimeout(tT); clearTimeout(tSw); tSw=setTimeout(tNext,260); return; }
   if(tSw){ tQ.unshift(it); tQ.sort(tFirst); return; }
   tShow(it); }

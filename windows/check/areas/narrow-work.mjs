@@ -1,4 +1,5 @@
 // 좁은 창: 작업실의 목록과 그 단추들, 열어 본 대화와 결과, 이어 말하기.
+import { nap } from '../hand.mjs';
 import { act, goTab, out, PANE, SMALL, tab, TOAST } from '../narrow.mjs';
 import { answer } from './asks.mjs';
 
@@ -289,6 +290,9 @@ async function threadMenu(t) {
       await kept(true);
     };
     await put();
+    await t.sees(`${TOAST} button:text-is("실행 취소")`);
+    await t.page.evaluate(() => window.plopWide.toast('끝났어요 · 다른 일', '결과 보기'));   // 그사이 다른 일이 끝나도 실행 취소가 덮이지 않는다
+    await nap(700);
     await t.press(`${TOAST} button:text-is("실행 취소")`);
     await kept(false);
     await put();
