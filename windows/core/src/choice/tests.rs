@@ -26,6 +26,18 @@ fn a_question_needs_two_different_choices() {
 }
 
 #[test]
+fn putting_the_work_off_is_never_the_choice_to_take() {
+    let (s, j) = store_with_job();
+    let rec = |list: Value| {
+        let id = asked(&s, j, json!({"q": format!("{list} 가운데 어느 것?"), "options": list, "rec": 0}));
+        s.ask(id).unwrap().json("more")["rec"].clone()
+    };
+    assert_eq!(rec(json!(["나중에 하기", "지금 고치기"])), 1);
+    assert_eq!(rec(json!(["그만두기", "안 할래요"])), 0, "모두 미루는 것이면 고른 대로 둔다");
+    assert_eq!(rec(json!(["취향대로 고르기", "그대로 두기"])), 0);
+}
+
+#[test]
 fn the_same_question_is_one_card() {
     let (s, j) = store_with_job();
     assert_eq!(asked(&s, j, json!({})), asked(&s, j, json!({})));

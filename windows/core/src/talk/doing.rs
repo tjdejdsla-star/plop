@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 /// 글 하나를 적어도 이만큼은 보인다
 const HOLD: Duration = Duration::from_millis(900);
+/// 한 가지를 오래 할 때 같은 글을 다시 알리는 사이
+const AGAIN: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 2500 });
 /// 찾는 말과 파일 이름의 너비(한글 한 자가 2)
 const LINE: usize = 28;
 /// 한꺼번에 여럿을 찾으면 이만큼까지 차례로 보인다
@@ -115,6 +117,22 @@ fn first(t: &Turn) -> VecDeque<(Duration, String)> {
 
 pub(super) fn tell(app: &A, reply: i64, what: &str, say: &str) {
     app.store.emit("doing", json!({"reply_id": reply, "do": what, "say": say}));
+}
+
+/// 오래 걸리는 일을 하는 동안 같은 글을 되풀이해 알린다. 말풍선이 열리거나 화면이 다시 이어지면 앞서 보낸 글이 지워져 있다.
+pub(super) fn keep<T>(app: &A, reply: i64, what: &str, say: &str, work: impl FnOnce() -> T) -> T {
+    std::thread::scope(|on| {
+        let (over, wait) = channel::<()>();
+        on.spawn(move || loop {
+            tell(app, reply, what, say);
+            if wait.recv_timeout(AGAIN) != Err(RecvTimeoutError::Timeout) {
+                return;
+            }
+        });
+        let out = work();
+        drop(over);
+        out
+    })
 }
 
 /// 답 하나를 만드는 동안의 하는 일. 버리면 알리기도 끝난다.

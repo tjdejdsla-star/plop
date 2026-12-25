@@ -291,7 +291,7 @@ fn a_big_new_thing_is_asked_about_before_its_missions_start() {
     let j = s.one("SELECT * FROM jobs WHERE entry_id=? AND parent IS NULL", [new.entry]).unwrap();
     let asked = s.one("SELECT * FROM asks WHERE job_id=?", [j.i("id")]).unwrap();
     assert_eq!((asked.s("kind"), asked.s("status"), s.children(j.i("id")).len()), (crate::permissions::START, "pending", 2));
-    assert!(asked.s("what").starts_with("만들 것: 사진을 날짜별로 보는 앱이 생겨요\n나눔: 자료 모으기 → 만들기\n걸릴 시간: "), "{}", asked.s("what"));
+    assert!(asked.s("what").starts_with("끝나면 생기는 것: 사진을 날짜별로 보는 앱이 생겨요\n걸리는 시간: "), "{}", asked.s("what"));
 }
 
 #[test]

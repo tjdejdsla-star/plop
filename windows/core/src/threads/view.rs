@@ -8,9 +8,11 @@ use super::rounds::{self, History};
 use super::text::{ask_text, bubble, plain, process, report};
 use super::{finish, lay, results, who};
 use crate::models;
+use crate::permissions::START;
 use crate::prelude::*;
 use crate::result::dress::dress;
 use crate::rich;
+use crate::work::before;
 use std::collections::{HashMap, HashSet};
 
 fn r_one(app: &A, rq: &Rq) -> Res {
@@ -290,6 +292,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["to_thread"] = json!(to);
         it["to_project"] = project;
     }
+    if truthy(&extra["amends"]) {
+        it["amends"] = extra["amends"].clone(); // 이 말로 바꾼 앞 일
+    }
     if extra["note"] == true {
         it["note"] = json!(true); // 답이 아니라 있었던 일을 알리는 흐린 줄
     }
@@ -379,7 +384,8 @@ fn events(s: &Store, page: &Page, t: &Row, items: Vec<Value>) -> Vec<Value> {
 /// 사람이 고르거나 허락한 물음. 저절로 허용된 것은 뺀다.
 fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
     let family = page.family(jobs);
-    let by_person = |a: &Row| !a.s("note").contains("자동") && !a.s("note").contains("안전선") && a.f("decided") - a.f("created") >= 1.5;
+    let by_person =
+        |a: &Row| a.s("note") != before::TOLD && !a.s("note").contains("자동") && !a.s("note").contains("안전선") && a.f("decided") - a.f("created") >= 1.5;
     let sql = format!("SELECT * FROM asks WHERE +status IN ('allowed','denied') AND job_id IN ({}) ORDER BY id", marks(family.len()));
     let asks = if family.is_empty() { vec![] } else { s.q(&sql, rusqlite::params_from_iter(&family)) };
     let mut out: Vec<Value> = asks.iter().filter(|a| by_person(a)).map(answer).collect();
@@ -410,7 +416,8 @@ fn answer(a: &Row) -> Value {
         let t = format!("{} · {done}", if q.is_empty() { "올리기" } else { &q });
         (q, if yes { "올려 주세요".into() } else { "나중에 할게요".to_string() }, t)
     } else {
-        let q = plain(&or(&more["say"], a.s("title")), Some(28));
+        let asked = if a.s("kind") == START { before::asking(a.s("frm")).0 } else { or(&more["say"], a.s("title")) };
+        let q = plain(&asked, Some(28));
         let pick = if yes { or(&more["yes_label"], "해도 돼요") } else { or(&more["no_label"], "하지 마세요") };
         let t = format!("{q} · {pick}");
         (q, pick, t)

@@ -39,7 +39,7 @@ impl Bench {
     }
     fn remember(&self, id: i64) {
         let a = self.app.store.ask(id).unwrap();
-        memory::add(&self.app.store, &memory::split(a.s("sig")), a.s("title"), a.s("what"), a.s("cat"));
+        memory::add(&self.app.store, &memory::split(a.s("sig")), a.s("title"), a.s("what"), a.s("cat"), Some(id));
     }
 }
 

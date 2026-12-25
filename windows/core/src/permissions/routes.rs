@@ -62,8 +62,11 @@ fn reply(app: &A, id: i64, d: &Value) -> Res {
     if !app.store.decide(id, allow, note.as_deref()) {
         return bad(409, "이미 답했거나 없는 확인이에요.");
     }
+    let mut out = json!({"ok": true});
     if let Some(a) = app.store.ask(id).filter(|_| allow) {
-        keep(app, &a, d);
+        if keep(app, &a, d) {
+            out["once"] = turn::once_call(id);
+        }
         if let (Some(job), Some(fix)) = (a.oi("job_id"), d["fix"].as_str().map(str::trim).filter(|f| !f.is_empty())) {
             fix_plan(app, job, &head(fix, 500));
         }
@@ -74,20 +77,21 @@ fn reply(app: &A, id: i64, d: &Value) -> Res {
         }
     }
     crate::work::kick(app);
-    ok()
+    Ok(out.into())
 }
 
-/// 허용한 것을 어디까지 이어 쓸지: 이번만, 이 일 동안, 늘.
-fn keep(app: &A, a: &Row, d: &Value) {
+/// 허용한 것을 어디까지 이어 쓸지: 이번만, 이 일 동안, 늘. 다음에도 묻지 않게 새로 기억했으면 true.
+fn keep(app: &A, a: &Row, d: &Value) -> bool {
     let scope = d["scope"].as_str().unwrap_or("");
     let sig = a.os("sig").unwrap_or("");
     if scope == "job" && a.s("kind") != IMPORTANT {
-        let Some(job) = a.oi("job_id") else { return };
+        let Some(job) = a.oi("job_id") else { return false };
         let sigs = if sig.is_empty() { vec![format!("cat:{}", a.s("cat"))] } else { memory::split(sig) };
         memory::grant(&app.store, job, &sigs);
-    } else if scope != "once" && scope != "job" && d["remember"] != false && !sig.is_empty() {
-        memory::add(&app.store, &memory::split(sig), a.s("title"), a.s("what"), a.s("cat"));
+        return false;
     }
+    let always = scope != "once" && scope != "job" && d["remember"] != false && !sig.is_empty();
+    always && memory::add(&app.store, &memory::split(sig), a.s("title"), a.s("what"), a.s("cat"), Some(a.i("id")))
 }
 
 /// 시작 전 카드에 적은 고칠 점을 그 일과 아직 시작하지 않은 갈래의 지시 끝에 붙인다.

@@ -187,8 +187,10 @@ pub fn need(s: &Store, thread: i64) -> Option<Value> {
     let acts = if who(&m) == "mine" {
         vec![act("apply", "내일 알려 주기", "remind"), later]
     } else {
-        let name = if text("act").is_empty() { "적용하기" } else { text("act") };
-        vec![act("apply", name, "task"), later, act("remind", "내일 알려 주기", "remind")]
+        let name = if text("act").is_empty() { "지금 하기" } else { text("act") };
+        let mut remind = act("remind", "내일 알려 주기", "remind");
+        remind["place"] = json!("more");
+        vec![act("apply", name, "task"), later, remind]
     };
     let ask = if text("ask").is_empty() { ASK } else { text("ask") };
     let why = [text("out_why"), text("why"), ask].into_iter().find(|t| !t.is_empty()).unwrap_or(ask);

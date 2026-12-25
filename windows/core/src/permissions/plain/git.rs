@@ -125,6 +125,9 @@ fn push(at: &Scene<'_>, rest: &[String], here: &str) -> Plain {
         let gone = if p.to.is_empty() { p.from } else { p.to };
         return Plain::cmd(94, format!("{place}의 가지를 지워도 될까요?"), dot(if gone == "HEAD" { "고른 가지" } else { gone })).out();
     }
+    if p.force {
+        return Plain::cmd(93, format!("{place} 기록을 덮어써도 될까요?"), "거기 있던 기록이 사라지고, 되돌릴 수 없어요.").out();
+    }
     let mut line = match repo.and_then(|d| p.files(d)) {
         Some(n) => format!("바뀐 파일 {n}개가 나가요."),
         None => "이 폴더에서 고친 것이 나가요.".to_string(),
@@ -133,9 +136,6 @@ fn push(at: &Scene<'_>, rest: &[String], here: &str) -> Plain {
         Some(true) => line += " 공개 저장소라 누구나 볼 수 있어요.",
         Some(false) => line += " 비공개 저장소예요.",
         None => {}
-    }
-    if p.force {
-        line += " 거기 있던 기록을 덮어써요.";
     }
     Plain::cmd(93, format!("{place}에 올려도 될까요?"), line).out()
 }
@@ -190,10 +190,10 @@ pub fn gh(p: &Prog) -> Option<Plain> {
         ("secret" | "variable", "set") => one(88, "GitHub에 비밀 값을 넣어도 될까요?", third),
         ("secret" | "variable", "delete") => one(88, "GitHub의 비밀 값을 지워도 될까요?", third),
         ("workflow", "run" | "enable" | "disable") | ("run", "rerun" | "cancel" | "delete") => one(85, "GitHub의 자동 실행을 돌려도 될까요?", third),
-        ("api", path) => {
+        ("api", _) => {
             let sends = p.args.iter().any(|x| ["-f", "-F", "--field", "--raw-field", "--input"].contains(&x.as_str()));
             let how = or(flag(&p.args, &["--method", "-X"]), if sends { "POST" } else { "GET" });
-            (!how.eq_ignore_ascii_case("GET")).then(|| Plain::cmd(88, "GitHub의 내용을 바꿔도 될까요?", join(&[dot(&head(path, 60)), BACK.into()])).out())
+            (!how.eq_ignore_ascii_case("GET")).then(|| Plain::cmd(88, "GitHub의 내용을 바꿔도 될까요?", BACK).out())
         }
         _ => None,
     }

@@ -1,6 +1,6 @@
 //! 프로그램 하나가 묻는 것. 말할 것이 없거나 읽기만 하면 None.
 use super::*;
-use crate::permissions::card::{line, victims};
+use crate::permissions::card::victims;
 use crate::permissions::shell::progs::{self as names, params, plain};
 use crate::permissions::shell::Prog;
 use regex::Regex;
@@ -46,7 +46,7 @@ pub fn ask(at: &Scene<'_>, p: &Prog, here: &str) -> Option<Plain> {
     match p.name.as_str() {
         "git" => git::ask(at, p, here),
         "gh" => git::gh(p),
-        _ => machine(at, p).or_else(|| away(p)).or_else(|| web(p)).or_else(|| settings(at, p)).or_else(|| files(at, p)).or_else(|| runs(p)),
+        _ => machine(at, p).or_else(|| away(p)).or_else(|| web(p)).or_else(|| settings(p)).or_else(|| files(at, p)).or_else(|| runs(p)),
     }
 }
 
@@ -64,10 +64,7 @@ fn inside(p: &Prog) -> Option<Prog> {
 fn machine(at: &Scene<'_>, p: &Prog) -> Option<Plain> {
     let args = plain(&p.args);
     Some(match p.name.as_str() {
-        "sudo" | "gsudo" | "runas" => {
-            let what = args.iter().filter(|a| !a.starts_with('/')).take(3).copied().collect::<Vec<_>>().join(" ");
-            Plain::cmd(100, "관리자 권한으로 실행해도 될까요?", join(&[dot(&head(&what, 60)), pc!("PC 전체에 영향을 줄 수 있어요.").into()]))
-        }
+        "sudo" | "gsudo" | "runas" => Plain::cmd(100, "관리자 권한으로 실행해도 될까요?", pc!("PC 전체에 영향을 줄 수 있어요.")),
         "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Plain::cmd(100, pc!("PC를 끄거나 다시 켜도 될까요?"), LOST),
         "diskutil" if args.first().is_some_and(|a| a.to_lowercase().starts_with("erase") || a.to_lowercase().starts_with("partition")) => disk(),
         "format" | "diskpart" | "clear-disk" | "format-volume" | "mkfs" | "newfs" => disk(),
@@ -114,10 +111,7 @@ fn away(p: &Prog) -> Option<Plain> {
         "docker" if args.iter().take(3).any(|a| *a == "push") => {
             out(90, "도커 이미지를 올려도 될까요?", join(&[dot(&head(args.last().copied().unwrap_or(""), 60)), BACK.into()]))
         }
-        "terraform" | "tofu" | "kubectl" | "aws" | "az" if any(&|a| CHANGE.is_match(a)) => {
-            let what = std::iter::once(n).chain(args.iter().take(2).copied()).collect::<Vec<_>>().join(" ");
-            out(92, "운영 중인 서비스를 바꿔도 될까요?", join(&[dot(&head(&what, 60)), BACK.into()]))
-        }
+        "terraform" | "tofu" | "kubectl" | "aws" | "az" if any(&|a| CHANGE.is_match(a)) => out(92, "운영 중인 서비스를 바꿔도 될까요?", BACK.into()),
         "scp" | "pscp" | "rsync" | "sftp" | "psftp" => {
             let to = args.iter().find(|a| AFAR.is_match(a) || a.contains('@'))?;
             out(88, "다른 컴퓨터로 보내도 될까요?", format!("받는 곳: {}.", host(to.split(':').next().unwrap_or(to))))
@@ -182,7 +176,7 @@ fn web(p: &Prog) -> Option<Plain> {
 }
 
 /// 저절로 켜지는 것, 설정 값, 비밀번호, 권한.
-fn settings(at: &Scene<'_>, p: &Prog) -> Option<Plain> {
+fn settings(p: &Prog) -> Option<Plain> {
     if names::reads(p) {
         return None;
     }
@@ -203,10 +197,17 @@ fn settings(at: &Scene<'_>, p: &Prog) -> Option<Plain> {
             Plain::cmd(70, "늘 켜 두는 프로그램을 꺼도 될까요?", dot(&head(last, 60)))
         }
         "schtasks" | "register-scheduledtask" | "new-service" | "crontab" => Plain::cmd(70, pc!("PC가 켜질 때나 정해진 때에 저절로 돌게 해도 될까요?"), ""),
-        "defaults" => Plain::cmd(70, pc!("PC 설정 값을 바꿔도 될까요?"), dot(&head(&args.iter().skip(1).take(2).copied().collect::<Vec<_>>().join(" "), 70))),
-        "reg" | "setx" | "powercfg" | "netsh" | "set-itemproperty" | "new-itemproperty" | "remove-itemproperty" | "networksetup" | "pmset" | "systemsetup" => {
-            Plain::cmd(70, pc!("PC 설정 값을 바꿔도 될까요?"), dot(&line(at.g, p).unwrap_or_default()))
-        }
+        "defaults"
+        | "networksetup"
+        | "pmset"
+        | "systemsetup"
+        | "reg"
+        | "setx"
+        | "powercfg"
+        | "netsh"
+        | "set-itemproperty"
+        | "new-itemproperty"
+        | "remove-itemproperty" => Plain::cmd(70, pc!("PC 설정 값을 바꿔도 될까요?"), pc!("PC의 모양이나 움직임이 바뀔 수 있어요.")),
         "security" | "cmdkey" | "vaultcmd" => {
             let writes = ["add", "delete", "set", "import", "/add", "/delete"].iter().any(|w| sub.starts_with(w));
             if writes {
@@ -310,7 +311,6 @@ fn runs(p: &Prog) -> Option<Plain> {
     } else if matches!(n, "xcodebuild" | "msbuild") || words.iter().any(|a| a.starts_with("build") || *a == "archive") {
         Plain::cmd(30, "앱을 만들어 봐도 될까요?", pc!("PC가 잠깐 바빠질 수 있어요."))
     } else {
-        let what = std::iter::once(n).chain(words.iter().copied()).collect::<Vec<_>>().join(" ");
-        Plain::cmd(28, "프로그램을 돌려도 될까요?", dot(&head(&what, 60)))
+        Plain::cmd(28, "프로그램을 돌려도 될까요?", pc!("PC에서 한 번 돌아가요."))
     })
 }

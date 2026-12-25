@@ -31,11 +31,16 @@ fn told(text: &str, script: Script) -> Vec<String> {
         Outcome { text: whole, ..Default::default() }
     });
     reply::answer(app(), &t, vec![super::seat(e)]);
+    heard(&seat, t.reply, 1100)
+}
+
+/// 그 답을 기다리는 화면에 온 글들. 이만큼(ms) 조용하면 끝난 것이다.
+fn heard(seat: &crate::feed::Seat, reply: i64, quiet: u64) -> Vec<String> {
     let mut says = vec![];
-    let next = || app().rt.block_on(async { tokio::time::timeout(Duration::from_millis(1100), seat.feed.next()).await.ok() });
+    let next = || app().rt.block_on(async { tokio::time::timeout(Duration::from_millis(quiet), seat.feed.next()).await.ok() });
     while let Some((event, data)) = next() {
         let v: Value = serde_json::from_str(&data).unwrap_or_default();
-        if event == "doing" && v["reply_id"] == t.reply {
+        if event == "doing" && v["reply_id"] == reply {
             says.push(st(&v["say"]).to_string());
         }
     }
@@ -61,6 +66,17 @@ fn searches_are_told_one_after_another() {
     ];
     let says = told("부산과 제주 날씨 견줘 줘", script);
     assert_eq!(says[says.len() - 4..], ["‘부산 날씨’ 검색 중", "‘제주 날씨’ 검색 중", "내용 정리하는 중", "답하는 중"], "{says:?}");
+}
+
+#[test]
+fn something_long_is_told_again_and_again() {
+    let seat = app().bus.join(true);
+    let out = super::super::doing::keep(app(), 77, "photo", "그림 그리는 중", || {
+        std::thread::sleep(Duration::from_millis(350));
+        5
+    });
+    let told = heard(&seat, 77, 300);
+    assert!(out == 5 && (3..=5).contains(&told.len()) && told.iter().all(|t| t == "그림 그리는 중"), "{told:?}");
 }
 
 #[test]

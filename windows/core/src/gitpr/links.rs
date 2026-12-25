@@ -166,7 +166,7 @@ pub fn need(r: &Row) -> Option<Value> {
         let body = json!({"url": url, "act": to, "job": d["gitpr"], "confirm": true, "signal": id});
         json!({"id": to, "label": label, "call": {"path": "/links/issue", "body": body}})
     };
-    let skip = json!({"id": "skip", "label": "괜찮아요", "call": {"path": format!("/signals/{id}/skip"), "body": {}}});
+    let skip = json!({"id": "skip", "label": "넘어가기", "call": {"path": format!("/signals/{id}/skip"), "body": {}}});
     Some(json!({
         "kind": "signal", "text": r.s("ask"), "sub": r.s("ask"), "acts": [act("comment", "결과 남기기"), act("close", "이슈 닫기"), skip],
         "ref": format!("signal:{id}"), "step": "이슈", "source": "github", "note": url,

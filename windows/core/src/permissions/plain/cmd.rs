@@ -19,7 +19,7 @@ pub fn make(at: &Scene<'_>, tool: &str, input: &Value) -> Option<Plain> {
         return Some(p);
     }
     let Some(top) = top else { return Some(unknown(at, res.is_none())) };
-    let mut line = if top.rank < LIGHT && !at.say.is_empty() { said(at.say) } else { top.line.clone() };
+    let mut line = if top.rank < LIGHT { or(said(at.say), &top.line) } else { top.line.clone() };
     if at.kind == Kind::Secret {
         let file = secret(res.as_ref(), cmd);
         line = join(&[line, if file.is_empty() { file } else { format!("비밀번호가 든 {file} 파일도 함께 다뤄요.") }]);

@@ -3,6 +3,7 @@
 mod cmd;
 mod git;
 mod progs;
+mod verb;
 
 use super::card::{host, short};
 use super::classify::{path_of, shell_of, READS, WRITES};
@@ -13,6 +14,7 @@ use crate::app::A;
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
+pub use verb::{noun, shall, stem, will};
 
 /// 카드에 쓸 말.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,9 +130,12 @@ fn dot(s: &str) -> String {
     }
 }
 
-/// AI 가 적은 설명을 한 줄로. 이름으로 끝나는 글에는 마침표를 붙이지 않는다.
+/// AI 가 적은 설명을 한 줄로. 이름으로 끝나는 글에는 마침표를 붙이지 않는다. 한국어 화면에 영어 설명은 싣지 않는다.
 fn said(say: &str) -> String {
     let s = head(&one_line(say), 120);
+    if crate::i18n::home() == "ko" && !crate::i18n::shape::has_hangul(&s) {
+        return String::new();
+    }
     let end = if s.ends_with(['요', '다']) { "." } else { "" };
     format!("{s}{end}")
 }
@@ -205,8 +210,7 @@ fn linked(at: &Scene<'_>, tool: &str, input: &Value) -> Plain {
     if services::speaks(tool) {
         return Plain::new("메시지를 보내도 될까요?", sent(""), "내용").out();
     }
-    let bits: Vec<&str> = tool.split("__").collect();
-    let (server, act) = (bits.get(1).copied().unwrap_or(tool), bits.get(2).copied().unwrap_or(""));
+    let server = tool.split("__").nth(1).unwrap_or(tool);
     let low = server.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
     if has(&["gemini"]) {
@@ -218,49 +222,7 @@ fn linked(at: &Scene<'_>, tool: &str, input: &Value) -> Plain {
     } else if at.kind == Kind::Outbox {
         Plain::new("다른 사람에게 보내도 될까요?", sent(&what), "내용").out()
     } else {
-        let act = if act.is_empty() { String::new() } else { format!(" · {}", act.replace('_', " ")) };
-        Plain::new("연결한 도구를 써도 될까요?", format!("{server}{act}"), "내용")
-    }
-}
-
-/// '파일을 지워도 될까요?' → '파일 지우기'. 건너뛴 일의 이름으로 쓴다.
-pub fn noun(question: &str) -> String {
-    const ENDS: &[(&str, &str)] = &[
-        ("되돌려", "되돌리"),
-        ("물어봐", "물어보"),
-        ("건드려", "건드리"),
-        ("다뤄", "다루"),
-        ("올려", "올리"),
-        ("보내", "보내"),
-        ("만들어", "만들"),
-        ("지워", "지우"),
-        ("돌려", "돌리"),
-        ("바꿔", "바꾸"),
-        ("합쳐", "합치"),
-        ("고쳐", "고치"),
-        ("읽어", "읽"),
-        ("열어", "열"),
-        ("넣어", "넣"),
-        ("남겨", "남기"),
-        ("옮겨", "옮기"),
-        ("맡겨", "맡기"),
-        ("적어", "적"),
-        ("꺼내", "꺼내"),
-        ("와", "오"),
-        ("해", "하"),
-        ("써", "쓰"),
-        ("꺼", "끄"),
-        ("켜", "켜"),
-        ("봐", "보"),
-        ("둬", "두"),
-    ];
-    let Some(s) = question.trim().trim_end_matches('?').strip_suffix("도 될까요") else { return question.trim().to_string() };
-    let Some((stem, end)) = ENDS.iter().find_map(|(a, b)| s.strip_suffix(a).map(|stem| (stem, b))) else { return s.to_string() };
-    // 마지막 토씨(을/를)를 떼어 이름꼴로 만든다
-    let whole = format!("{stem}{end}기");
-    match whole.rsplit_once(' ') {
-        Some((front, last)) => format!("{} {last}", front.strip_suffix(['을', '를']).filter(|f| !f.is_empty() && !f.ends_with(' ')).unwrap_or(front)),
-        None => whole,
+        Plain::new("연결한 도구를 써도 될까요?", dot(&server.replace('_', " ")), "내용")
     }
 }
 

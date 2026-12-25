@@ -22,6 +22,7 @@ fn state(app: &A, _: &Rq) -> Res {
 fn events(app: &A, rq: &Rq) -> Res {
     let seat = app.bus.join(rq.q_on("part"));
     app.bus.state(app.snapshot());
+    app.bus.recall(&seat);
     let tongue = rq.headers.contains_key("x-plop-lang").then(i18n::lang).filter(|_| !i18n::is_ko());
     Ok(Reply::Events(seat, rq.q_on("pulse"), tongue))
 }

@@ -1,5 +1,5 @@
 //! 일정: 사람이 몸으로 가는 약속(server/keep.py 의 일정 쪽). 예약과 같은 표에 두고, 달력에는 그날·그 시각으로 보인다.
-//! 시각이 있으면 30분 전에, 날만 있으면 그날 아침 8시에 한 번 알린다.
+//! 시각이 있으면 30분 전에(그 시각에 알려 달라고 한 것이면 그때), 날만 있으면 그날 아침 8시에 한 번 알린다.
 use super::row::{self, From, New, REMIND};
 use super::when::{self, say, Event, Rule, When, Zone};
 use crate::prelude::*;
@@ -47,6 +47,7 @@ pub fn remind_at(e: &Event, now: f64) -> Option<f64> {
     let (here, wall) = (Zone::Here, Zone::Here.wall(now));
     let (day, time) = at(e)?;
     let tries = match time {
+        Some(at) if e.exact => vec![at],
         Some(at) => vec![at - AHEAD, at],
         None => {
             let hour = |h| day.and_time(NaiveTime::from_hms_opt(h, 0, 0).unwrap_or_default());
@@ -101,7 +102,7 @@ fn plan(line: &str, hint: &str, now: f64) -> Option<Event> {
     let moment = read(hint, now).or_else(|| due.as_ref().map(|d| Moment { day: d.day.clone(), time: d.time.clone() }))?;
     let title = due.map(|d| d.rest).filter(|r| r.trim().chars().count() >= 2).unwrap_or(title);
     let title = head(Some(rules::clean_title(&title)).filter(|t| !t.is_empty()).as_deref().unwrap_or(&title), 80);
-    Some(Event { title, day: moment.day, time: moment.time })
+    Some(Event { title, day: moment.day, time: moment.time, exact: false })
 }
 
 fn save(s: &Store, event: Event, src: &str, now: f64) -> Result<i64, String> {
@@ -135,7 +136,7 @@ pub struct Alarm {
 /// 다른 조각이 알림 하나를 건다. at 은 "내일", "금요일", "2027-01-05 09:00" 같은 말이고, 시각이 없으면 그날 아침에 알린다.
 pub fn remind(s: &Store, title: &str, at: &str) -> Result<Alarm, Bad> {
     let now = now();
-    let event = read(at, now).and_then(|_| plan(title, at, now)).filter(|e| remind_at(e, now).is_some());
+    let event = read(at, now).and_then(|_| plan(title, at, now)).map(|e| Event { exact: true, ..e }).filter(|e| remind_at(e, now).is_some());
     let Some(event) = event else { return bad(400, "언제 알릴지 알아듣지 못했어요. 앞으로 올 때로 적어 주세요.") };
     let (day, said) = (event.day.clone(), say(&event, now));
     let id = save(s, event, "memo", now).map_err(|why| Bad::new(409, why))?;

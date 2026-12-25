@@ -1,10 +1,11 @@
 //! 밖으로 보내는 허용은 몇 초 뒤에 한다. 그 안에 취소하면 아무 일도 없던 것이 된다.
 //! 기다리는 것은 kv 에 두어 카드마다 보인다. plop 이 그사이 꺼지면 보내지 않은 것이다.
-use super::card;
+use crate::permissions::plain;
 use crate::prelude::*;
 use crate::ship;
-use regex::Regex;
-use std::sync::LazyLock;
+use crate::threads::text::rx;
+
+rx!(DOES, r"(\S+)도 될까요\?$");
 
 const KEY: &str = "ask_hold";
 /// 이보다 오래 기다리라는 말은 듣지 않는다
@@ -20,7 +21,11 @@ pub fn of(s: &Store, ask: i64) -> Option<Value> {
     let left = num(&got["until"]) - now();
     (got.is_object() && left > -1.0).then(|| {
         let left = (left.max(0.0) * 10.0).round() / 10.0;
-        json!({"left": left, "until": got["until"], "text": got["text"], "undo": {"path": format!("/ask/{ask}/undo"), "body": {}}})
+        let mut out = json!({"left": left, "until": got["until"], "text": got["text"], "undo": {"path": format!("/ask/{ask}/undo"), "body": {}}});
+        if got["learns"] == true {
+            out["once"] = super::once_call(ask);
+        }
+        out
     })
 }
 
@@ -32,30 +37,28 @@ pub fn asked(a: &Row, d: &Value) -> Option<f64> {
     (fits && a.of("expires").is_none_or(|e| e - now() > sec + 1.0)).then_some(sec)
 }
 
-/// '올려도 될까요?' → '허용했어요. {n}초 뒤 올려요'
-fn words(s: &Store, a: &Row) -> String {
-    static DOES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\S+)도 될까요\?$").unwrap());
-    let text = st(&card::of(s, a)["text"]).to_string();
-    let does = match DOES.captures(&text) {
+/// '올려도 될까요?' → '{n}초 뒤에 올려요'
+fn words(a: &Row) -> String {
+    let asked = plain::of_row(a).filter(|_| a.b("tool_name")).map_or(String::new(), |p| p.text);
+    let does = match DOES.captures(&asked) {
         Some(m) => format!("{}요", &m[1]),
         None if a.s("kind") == ship::KIND => "올려요".into(),
         None => "보내요".into(),
     };
-    format!("허용했어요. {{n}}초 뒤 {does}")
+    format!("{{n}}초 뒤에 {does}")
 }
 
 /// 기다렸다가 한다. 이미 기다리는 중이면 그것을 그대로 준다.
 pub fn put(app: &A, a: &Row, sec: f64, run: impl FnOnce(&A) + Send + 'static) -> Value {
     let (s, id) = (&app.store, a.i("id"));
-    let text = words(s, a);
-    let until = now() + sec;
+    let (until, text) = (now() + sec, words(a));
     {
         let _g = s.lock();
         if let Some(h) = of(s, id) {
             return h;
         }
         let mut list = all(s);
-        list.insert(id.to_string(), json!({"until": until, "text": text}));
+        list.insert(id.to_string(), json!({"until": until, "text": text, "learns": a.b("sig")}));
         s.set(KEY, Value::Object(list));
     }
     s.changed();

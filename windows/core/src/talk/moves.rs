@@ -14,17 +14,32 @@ struct Said {
     hub: Vec<Row>,
 }
 
+/// 어느 말의 답인지 적히지 않은 줄 가운데 바로 앞 말의 답으로 칠 것. 있었던 일을 알리는 줄은 아니다.
+fn own(r: &Row) -> bool {
+    let ex = r.json("extra");
+    ex["job"].is_null() && ex["note"].is_null()
+}
+
 impl Said {
     fn find(s: &Store, id: i64) -> Result<Said, Bad> {
         let row = |id: i64| s.one("SELECT id, role, text, done, extra FROM talk WHERE id=?", [id]);
         let hit = row(id).ok_or(Bad::new(404, "그 말을 찾지 못했어요."))?;
         let me = match hit.s("role") {
             "me" => Some(hit),
-            _ => hit.json("extra")["reply_to"].as_i64().and_then(row),
+            _ => match hit.json("extra")["reply_to"].as_i64() {
+                Some(me) => row(me),
+                None if own(&hit) => s.one("SELECT id, role, text, done, extra FROM talk WHERE id<? AND role='me' ORDER BY id DESC LIMIT 1", [id]),
+                None => None,
+            },
         };
         let me = me.ok_or(Bad::new(409, "내가 한 말에서 나온 것이 아니에요."))?;
-        let near = s.q("SELECT id, role, text, done, extra FROM talk WHERE id>? AND id<? AND role='hub' ORDER BY id", [me.i("id"), me.i("id") + NEAR]);
-        let hub = near.into_iter().filter(|r| r.json("extra")["reply_to"] == me.i("id")).collect();
+        let near = s.q("SELECT id, role, text, done, extra FROM talk WHERE id>? AND id<? ORDER BY id", [me.i("id"), me.i("id") + NEAR]);
+        let next = near.iter().find(|r| r.s("role") == "me").map_or(i64::MAX, |r| r.i("id"));
+        let of = |r: &Row| match r.json("extra")["reply_to"].as_i64() {
+            Some(to) => to == me.i("id"),
+            None => r.i("id") < next && own(r),
+        };
+        let hub = near.into_iter().filter(|r| r.s("role") != "me" && of(r)).collect();
         Ok(Said { me, hub })
     }
 
