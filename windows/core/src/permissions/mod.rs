@@ -3,6 +3,7 @@
 //! 도구 부르기 → 종류(classify) → 지금 단계와 설정의 방식(levels) → 통과, 거절, 카드(judge).
 //! 모르는 것은 늘 묻는 쪽으로 기운다.
 pub mod again;
+pub mod caged;
 mod card;
 mod classify;
 mod command;

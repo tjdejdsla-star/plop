@@ -6,7 +6,7 @@ use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::place::{Ground, Style};
-use super::{again, kept, look, memory, overview, plain, review, strong, Call, Verdict};
+use super::{again, caged, kept, look, memory, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::conf;
 use crate::store::{NewAsk, Row};
@@ -17,6 +17,7 @@ use std::collections::HashMap;
 pub const BLOCKED: &str = "설정에서 금지";
 const STOPPED: &str = "모두 맡기기: 안전선";
 const RULED: &str = "내 기능의 규칙";
+const TRYING: &str = "검토 중에는 하지 않음";
 /// 답을 기다리는 동안 이만큼마다 일이 멈췄는지 본다.
 const STEP: f64 = 25.0;
 
@@ -225,6 +226,9 @@ impl Case<'_> {
             let m = blocked(&self.g, &self.c, self.kind);
             return self.record("denied", BLOCKED, Some(m));
         }
+        if level >= Level::Auto && self.call.job.is_some_and(|j| caged::holds(self.app, j)) {
+            return self.in_the_cage();
+        }
         if self.how == Mode::Allow {
             if level == Level::Super && self.beyond() {
                 return self.record("allowed", kept::PASSED, None);
@@ -245,6 +249,15 @@ impl Case<'_> {
             return self.record("allowed", "사람이 '다시 하기'로 이번만 허용", None);
         }
         self.put_card()
+    }
+
+    /// 가둔 채 돌려 보는 검토(caged)의 동작.
+    fn in_the_cage(self) -> Decision {
+        let sure = self.how == Mode::Allow && (self.policy.level == Level::Super || !review::wants(&self.c, self.kind));
+        if self.grave.is_none() && (sure || caged::free(self.kind)) {
+            return self.record("allowed", "자동 허용", None);
+        }
+        self.record("denied", TRYING, Some(caged::NOT_NOW.into()))
     }
 
     /// Super 라서 지나가는 것인가: Auto 였으면 묻거나 막았거나, 지금 있는 것을 지운다. 그렇다면 고치거나 지울 것의 사본부터 남긴다.

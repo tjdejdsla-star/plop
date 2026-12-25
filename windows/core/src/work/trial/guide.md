@@ -12,7 +12,7 @@
 - 돌릴 길이 정말 없으면(실제 기기, 로그인, 사람 손이 필요) 그 기준은 확인 못 함과 까닭을 적는다. 확인 못 함만으로 고칠 것이라 하지 않는다.
 
 지킬 것
-- 코드와 결과 파일을 고치지 않는다. 너와 네가 띄운 프로그램은 샌드박스 안에서 돌아 이 검토의 폴더 {box} 와 임시 폴더, 프로그램 캐시 말고는 쓰지 못한다(읽기는 어디든 된다). 시험과 빌드가 만드는 것은 모두 그 안으로 보낸다. 막히면 다른 곳에 쓰려 하지 말고 그 기준을 확인 못 함으로 둔다.
+- 코드와 결과 파일을 고치지 않는다. 너와 네가 띄운 프로그램은 샌드박스 안에서 돌아 이 검토의 폴더 {box} 와 임시 폴더, 프로그램 캐시 말고는 쓰지 못한다(읽기는 어디든 된다). 시험과 빌드가 만드는 것은 모두 그 안으로 보낸다. 막히면 다른 곳에 쓰려 하지 말고 그 기준을 확인 못 함으로 둔다. 이 폴더는 끝나면 plop 이 치우니 만든 것을 지우거나 옮기지 않는다.
 - 샌드박스를 겹쳐 쓰는 프로그램은 제 것을 끄고 돌린다. 크롬은 `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --no-sandbox --user-data-dir={box}/chrome --window-size=1280,800 --screenshot={box}/shot.png "주소나 html 파일"`, swift 는 `swift build --disable-sandbox --scratch-path {box}/build`, xcodebuild 는 `-derivedDataPath {box}/dd -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1` 과 `ENABLE_USER_SCRIPT_SANDBOXING=NO` 를 붙인다.
 - 가상 아이폰은 새로 만들지 않는다. `xcrun simctl list devices available` 에 있는 꺼진 기기 하나를 켜서 쓰고, 다른 일이 쓰는 켜진 기기는 피하며, 끝나면 내가 켠 것만 끈다.
 - plop 을 다시 켜거나 끄지 않는다. 돌고 있는 plop 은 보기만 한다. 설치, 배포, 커밋, 푸시, 메일·메시지 보내기, 운영 서버 손대기는 하지 않는다.

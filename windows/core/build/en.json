@@ -1145,6 +1145,8 @@
   "예: 사진은 바탕 화면의 사진 폴더": "e.g. Photos go in the Photos folder on the desktop",
   "예: 부르는 이름, 하는 일": "e.g. What to call you, what you do",
   "직접 돌려 보는 검토가 끝까지 가지 못해 건너뛰었어요.": "The hands-on review couldn’t finish, so it was skipped.",
+  "검토 중에는 하지 않음": "Not done during a review",
+  "검토 중에는 하지 않음: {1}": "Not done during a review: {1}",
   "직접 돌려 본 검토({1}): 통과": "Hands-on review ({1}): passed",
   "직접 돌려 본 검토({1}): 고칠 것이 남았어요": "Hands-on review ({1}): there’s still something to fix",
   "직접 돌려 본 검토({1}): 모두 확인하지는 못했어요": "Hands-on review ({1}): couldn’t check everything",

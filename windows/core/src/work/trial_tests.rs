@@ -81,6 +81,8 @@ fn what_the_trial_says_is_also_said_in_english() {
         "검토가 기준 밖에서 짚은 것이 있어요 - The colour is pale",
         "직접 돌려 본 검토에서 아직 안 되는 것이 있어요 - Two were made",
         "직접 돌려 본 검토에서 안 된 것이 남았어요",
+        "검토 중에는 하지 않음",
+        "검토 중에는 하지 않음: git push origin main",
     ];
     assert_eq!(without_english(said), Vec::<String>::new());
 }

@@ -1,6 +1,6 @@
 //! 정하기, 카드, 답 기다리기. 저장소만 진짜이고 AI 는 부르지 않는다.
 use super::super::judge::{self, decide_on};
-use super::super::{memory, Call, Verdict};
+use super::super::{caged, memory, Call, Verdict};
 use super::windows;
 use crate::app::{App, A};
 use crate::store::{memory_store, NewJob};
@@ -135,6 +135,31 @@ fn auto_leaves_secrets_alone() {
     let b = bench(json!({"perm_level": "auto", "perm_review": {"off": true}}));
     assert!(denied(&b.run("Get-Content .env")).contains("비밀 파일"));
     assert_eq!(b.run("winget install ffmpeg"), Verdict::Allow);
+}
+
+#[test]
+fn one_who_only_tries_things_out_in_a_cage_never_calls_for_a_person() {
+    for level in ["auto", "super"] {
+        let b = bench(json!({"perm_level": level}));
+        // 읽어 내지 못할 만큼 긴 명령은 Auto 에서도 사람에게 묻는다
+        let long = format!("$T='C:\\t'; & $T\\go.exe; {}", "node --test; ".repeat(120));
+        let cage = caged::enter(&b.app, b.job);
+        for cmd in [long.as_str(), "npm run build", "npm install left-pad", "'x' > $HOME\\a.txt"] {
+            assert_eq!(b.run(cmd), Verdict::Allow, "{level}: {cmd}");
+        }
+        for cmd in ["git push origin main", "Get-Content .env", "Set-ExecutionPolicy Bypass"] {
+            denied(&b.run(cmd));
+        }
+        drop(cage);
+        assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0, "{level}");
+        if level == "auto" {
+            b.card(&long);
+        }
+    }
+    // 하나하나 확인하겠다고 한 단계에서는 여기서도 묻는다
+    let b = bench(json!({"perm_level": "manual"}));
+    let _cage = caged::enter(&b.app, b.job);
+    b.card("npm run build");
 }
 
 #[test]

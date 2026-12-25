@@ -9,6 +9,7 @@ use super::desk::desk;
 use super::turn::{Call, Took};
 use super::{early, ga, handoff, missions, review};
 use crate::engines::{self, cage, Event, Fail, Req, Role, Tools};
+use crate::permissions::caged;
 use crate::prelude::*;
 use crate::{conf, models, ports, project, route, ship, usage};
 use std::path::{Path, PathBuf};
@@ -261,7 +262,9 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verd
             usage::heard(app, &pick.engine, &v);
         }
     };
+    let inside = caged::enter(app, jid);
     let out = judge.engine.run(app, &req, &mut hear, &stop).check(judge.engine.as_ref());
+    drop(inside);
     app.store.add_run(Some(jid), "verify", began, &out.spent(began), Some(&pick.engine), Some(out.model.as_deref().unwrap_or(&pick.model)));
     let _ = std::fs::remove_dir_all(&at);
     if out.fail == Some(Fail::Limit) {

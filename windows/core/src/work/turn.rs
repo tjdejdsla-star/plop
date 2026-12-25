@@ -5,6 +5,7 @@ use super::prompt::{self, Setup};
 use super::{folders, handoff, quick, steps, trial};
 use crate::app::A;
 use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
+use crate::permissions::caged;
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
@@ -158,7 +159,9 @@ impl Call<'_> {
         let started = now();
         let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
         output::begin(app, jid, &c.pick.label);
+        let inside = self.only.as_ref().map(|_| caged::enter(app, jid));
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
+        drop(inside);
         output::end(app, jid, &out);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
         let silent = desk(app).at(jid, |s| s.silent).flatten();
