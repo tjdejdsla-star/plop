@@ -143,7 +143,7 @@ async function work(t) {
     await open(t);
     await t.press('#tree ' + does('thread'));
     await t.keys('Alt+d');
-    await t.same(() => t.attr('#inspector ' + does('tab', { k: 'changes' }), 'aria-selected'), 'true', '변경 탭이 열리지 않아요');
+    await t.same(() => t.attr('#inspect-tabs ' + does('inspect-tab', { tab: 'changes' }), 'aria-pressed'), 'true', '변경 탭이 열리지 않아요');
     await view(t, 'simple');
   });
   await t.check('Alt+I: 내 차례인 스레드가 열리고, 없으면 없다고 말함', async () => {
@@ -151,6 +151,7 @@ async function work(t) {
     await t.sees('#toast >> text=내 차례가 없어요');
     t.acts([{ when: /도구/, plan: { title: '도구 깔기' }, do: [{ ask: 'winget install --id Test.Tool', why: '도구를 깔려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음', refused: '요약: 깔지 않았어요.\n파일: 없음' }] }]);
     const line = await t.give('도구 깔아 줘', { want: 'me' });
+    await t.sees('#rail ' + does('inbox') + ' em');
     await t.keys('Alt+i');
     await t.same(() => t.text('#messages h1'), line.title, '내 차례인 스레드가 열리지 않아요');
     await t.post('/ask/' + line.need.ref.split(':')[1], { allow: false });
