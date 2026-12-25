@@ -51,8 +51,10 @@ fn drafts_are_shown_side_by_side_and_one_is_picked() {
     let out = seen(&app);
     let d = &out["done"][0]["drafts"];
     assert_eq!((&d["state"], &d["round"], d["items"].as_array().unwrap().len()), (&json!("open"), &json!(1), 2));
+    let mut first = d["items"][0].clone();
+    first.as_object_mut().unwrap().remove("thumb"); // 첫 모습은 그릴 수 있는 컴퓨터에만 있다
     assert_eq!(
-        d["items"][0],
+        first,
         json!({"key": "A", "name": "굵은 글씨", "desc": "멀리서도 읽혀요", "file": {"url": format!("/jobs/{id}/draft/A"), "kind": "html", "name": "플롭-1-시안A-굵은.html"}})
     );
     assert_eq!((&d["items"][1]["name"], &d["items"][1]["desc"]), (&json!("가는 선"), &Value::Null), "자리를 바꿔 적어도 읽는다");

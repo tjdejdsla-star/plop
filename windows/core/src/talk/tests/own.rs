@@ -24,6 +24,8 @@ fn passed(app: &A, here: Value) -> Turn {
     let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
     let t = Turn { me, reply, text: SAID.into(), src: "hub".into(), here, ..Default::default() };
     split::run(app, &t, "", vec![Cut { mark: marks::FEEDBACK, body: "대화 글씨를 키운다".into() }], false, Map::new());
+    // 나누는 줄이 따로 돌아 일을 줄에 세울 때까지
+    s.wait_for(10.0, || (s.n("SELECT COUNT(*) FROM jobs WHERE status='planning'", ()) == 0).then_some(())).expect("줄에 서지 않는다");
     t
 }
 
@@ -44,16 +46,22 @@ fn with_the_source_a_wish_about_plop_becomes_a_fix() {
     let s = &app.store;
     passed(app, json!({}));
     let j = last(app);
-    assert_eq!((j.s("raw"), j.s("body"), j.s("topic")), ("대화 글씨를 키운다", "[플롭 고치기] 대화 글씨를 키운다", "플롭 고치기"));
+    assert_eq!((j.s("raw"), j.s("body")), ("대화 글씨를 키운다", "[플롭 고치기] 대화 글씨를 키운다"));
     assert!(!s.entry(j.i("entry_id")).unwrap().v("sense").to_string().contains("[플롭 고치기]"));
     let items = json!([{"raw": SAID, "title": "글씨 키우기", "body": "대화 글씨를 한 단계 키운다", "size": "heavy", "need": "code", "feedback": true,
         "missions": [{"title": "하나"}, {"title": "둘"}]}]);
+    s.update_job_quiet(j.i("id"), json!({"status": "planning"}));
     let planner = ai("planner", move |_, _, _| Outcome { data: Some(json!({"items": items})), ..Default::default() });
     plan::run(app, j.i("entry_id"), vec![(planner, String::new())]);
+    plan::line_up(app, j.i("entry_id"), &json!({}));
     let j = last(app);
     assert_eq!((j.s("title"), j.s("body")), ("글씨 키우기", "[플롭 고치기] 대화 글씨를 한 단계 키운다"), "다듬은 뒤에도 표시가 남고 나누지 않는다");
     assert!(own::home(s, &j).is_some() && j.s("kind").is_empty());
     assert!(s.feedback_list(None, 1.0, 9).is_empty());
+    threads::project(s, "내 plop", true);
+    s.update_job_quiet(j.i("id"), json!({"topic": "내 plop"}));
+    passed(app, json!({}));
+    assert_eq!(last(app).s("topic"), "내 plop", "앞서 고치던 프로젝트에 모인다");
 }
 
 #[test]

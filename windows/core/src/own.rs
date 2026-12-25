@@ -45,7 +45,13 @@ pub fn home(s: &Store, j: &Row) -> Option<PathBuf> {
 pub fn mark(s: &Store, id: i64) {
     let Some(j) = s.job(id).filter(|j| !marked(j)) else { return };
     let said = ["body", "raw", "title"].iter().find_map(|k| j.os(k).filter(|v| !v.trim().is_empty())).unwrap_or("");
-    s.update_job_quiet(id, json!({"body": format!("{TAG}{said}"), "topic": j.os("topic").unwrap_or(FIX_TOPIC)}));
+    s.update_job_quiet(id, json!({"body": format!("{TAG}{said}"), "topic": j.os("topic").map_or_else(|| usual(s), String::from)}));
+}
+
+/// 고치기 일이 모이는 프로젝트. 앞서 하던 것이 있으면 그 이름을 잇는다.
+fn usual(s: &Store) -> String {
+    let last = s.one("SELECT topic FROM jobs WHERE body LIKE ? AND COALESCE(topic,'')!='' ORDER BY id DESC LIMIT 1", [format!("{TAG}%")]);
+    last.map_or_else(|| FIX_TOPIC.into(), |j| j.s("topic").into())
 }
 
 /// 일 AI 에게 붙이는 안내. 자료 폴더의 prompts/own.md 는 이 컴퓨터에서만 맞는 말을 보탠다.
