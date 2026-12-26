@@ -18,6 +18,7 @@ N=0; BAD=0
 ok() { N=$((N+1)); echo "  통과  $1"; }
 no() { BAD=$((BAD+1)); echo "::error::$1"; echo "  실패  $1"; }
 want() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else no "$name"; fi; }
+deny() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then no "$name"; else ok "$name"; fi; }
 must() { local was=$BAD; want "$@"; [ "$BAD" -eq "$was" ] || { tail -40 "$ROOT"/logs/*.log "$ROOT/data/updates/run.log" "$ROOT/updates/run.log" 2>/dev/null || true; exit 1; }; }
 data() { if [ -f "$ROOT/app/server.py" ]; then echo "$ROOT/data"; else echo "$ROOT"; fi; }   # 1.18.0 까지는 자료가 data 에 따로 있었다
 url() { echo "http://127.0.0.1:$(cat "$(data)/port")"; }
@@ -134,6 +135,10 @@ post /update/undo '{}'; echo
 must "되돌리기: 앞 판이 다시 켜졌다" soon 90 is_up "$OLD_V"
 [ "$MAJOR" -lt 26 ] || want "되돌리기: Mac 앱도 앞 판으로" soon 30 is_build "$OLD_B"
 want "되돌리기: 메모가 그대로" soon 20 memo "앞 판에서 적은 메모"
+want "되돌리기: 바꾸는 일이 끝났다" soon 60 calm
+want "되돌리기: 끝까지 했다고 적었다" sh -c "tail -n 1 '$ROOT/updates/run.log' | grep -E '되돌렸어요|is back' >/dev/null"
+tail -n 12 "$ROOT/updates/run.log" || true
+deny "되돌리기: 바꾸던 앱이 응용 프로그램 폴더에 남지 않는다" sh -c "ls -A '$(dirname "$APP")' | grep '^\.plop-'"
 
 echo "== 5. 되돌린 판은 밤에 다시 올라오지 않고, 되돌린 적 없는 Mac 은 아무도 누르지 않아도 새벽에"
 open_mac 5-before
