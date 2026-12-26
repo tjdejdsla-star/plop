@@ -207,14 +207,14 @@ fn postpone(s: &Store, m: &Row) {
     settle(s);
 }
 
-fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
+pub(super) fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
     let (id, first, old) = (m.i("id"), m.i("ponder_n") == 0, m.json("think"));
     t.settle_place(s);
     let changed = first || one_line(st(&old["line"])) != t.line || st(&old["where"]) != t.place;
     // 옛 메모장에서 넘어온 것을 처음 볼 때는 새 소식으로 치지 않는다(한꺼번에 수십 개가 켜지지 않게)
     let ring = changed && old["old"] != true;
     let group = group(s, id, &t);
-    let mut cols = json!({"title": title(m, &t), "program": t.project, "apply_plan": head(&t.step, 240), "think": t.json(now()).to_string(),
+    let mut cols = json!({"program": t.project, "apply_plan": head(&t.step, 240),
         "pondered_at": now(), "ponder_n": m.i("ponder_n") + 1, "tries": 0, "try_at": null});
     if !t.gist.is_empty() {
         cols["summary"] = json!(t.gist);
@@ -229,9 +229,17 @@ fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
         // 읽는 사이 덧붙인 말이 왔으면 한 번 더 본다
         let late = seen.as_ref().is_some_and(|n| n.b("redo") && n.f("updated") > from);
         cols["redo"] = json!(late as i64);
-        if seen.is_some_and(|n| n.s("state") == "reading") {
+        if seen.as_ref().is_some_and(|n| n.s("state") == "reading") {
             cols["state"] = json!("kept"); // 생각과 한 번에 적는다. 따로 적으면 그 틈에 물은 화면이 "읽는 중"으로 남는다
         }
+        // 사람이 고친 제목은 다시 읽어도 그대로 둔다. 읽는 사이에 고쳤거나, 전에 고쳐 생각의 제목에도 적혀 있다(edit)
+        let named = seen.as_ref().unwrap_or(m);
+        let own = named.s("title");
+        cols["title"] = json!(title(named, &t));
+        if !own.is_empty() && (own != m.s("title") || st(&named.json("think")["title"]) == own) {
+            t.title = own.into();
+        }
+        cols["think"] = json!(t.json(now()).to_string());
         table::set(s, id, cols);
     }
     let asked = !table::unanswered(m).is_empty();
