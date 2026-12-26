@@ -79,7 +79,7 @@ becomes useful.
 ## How it fits together
 
 ```
- iPhone · Mac app · Windows · Web            your Mac
+ iPhone · Mac · Windows · Web          your Mac or PC
  ┌───────────────────────────┐        ┌──────────────────────────────┐
  │  one line                 │ ─────▶ │  plop server                 │
  │  cards that need you      │ ◀───── │   split → route → run → check │
@@ -88,7 +88,7 @@ becomes useful.
                                       └──────────────────────────────┘
 ```
 
-Everything runs on your Mac. Your tasks, files and history stay there. The
+Everything runs on your Mac or PC. Your tasks, files and history stay there. The
 phone and the other apps are windows into it. More in
 [How it works](docs/how-it-works.md).
 
@@ -99,7 +99,7 @@ phone and the other apps are windows into it. More in
 - An account for at least one AI tool, for example
   [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
   [Codex](https://github.com/openai/codex), or Antigravity (`agy`). If it isn't on the computer yet, plop helps you install it and sign in
-- Optional: an iPhone, a Windows PC or any browser for asking from elsewhere
+- Optional: an iPhone, an iPad or any browser for asking from elsewhere
 
 ## Install
 
@@ -120,13 +120,13 @@ To remove plop, choose **Remove plop** in Settings > Help. It asks whether to ke
 
 ### Windows
 
-> [plop 1.21.0 for Windows](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) requires Windows 11. That page lists what is new and what has not been tested yet.
+> [plop 1.22.0 for Windows](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.0) requires Windows 11. That page lists what is new and what has not been tested yet.
 
-1. Download `plop-<version>-setup.exe` from [that page](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) and open it.
+1. Download `plop-<version>-setup.exe` from [that page](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.0) and open it.
 2. It isn't code-signed yet, so Windows shows a blue warning. Choose **More info**, then **Run anyway**.
 
 It has its own version number and its own release page, so *Latest* on Releases is the Mac version. The source is in
-[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.21.0/windows) at the tag `windows-v1.21.0`.
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.0/windows) at the tag `windows-v1.22.0`.
 
 ## Run from source
 
@@ -180,7 +180,7 @@ site/        the website (static, no build step)
 docs/        guides and design notes
 server/      the plop server that runs on your Mac (Python)
 apps/        iPhone and Mac apps                          (coming)
-windows/     plop for Windows (Rust), at the tag windows-v1.21.0 for now
+windows/     plop for Windows (Rust), at the tag windows-v1.22.0 for now
 link/        the encrypted relay, plop in a browser with no install, and the link protocol
 ```
 

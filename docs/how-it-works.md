@@ -10,9 +10,9 @@ job. This page follows that line from the moment it is sent.
 | plop server | your Mac or Windows PC | Understands requests, runs AI tools, keeps all data |
 | iPhone app | iPhone | Native app: write a line, answer cards, read results |
 | Mac app | the same Mac or another | The same screens in a desktop window |
-| plop for Windows | Windows 11 PC | Works by itself, or shows the plop running on your computer at home |
+| plop for Windows | Windows 11 PC | Works by itself, or shows the plop running on another Windows PC. Showing the one on a Mac needs a Mac version newer than 1.18.0 |
 | Web | any browser | The same screens, nothing to install |
-| Relay | anywhere *(coming)* | Passes encrypted messages when you are away from home |
+| Relay | anywhere | Passes encrypted messages when you are away from home |
 
 The server is the only part that does work. Every app is a window into it.
 
@@ -56,7 +56,7 @@ checked at run time, can read them, and only when the real plop server asks.
 A task receives a short-lived ticket, not the key. Keys never appear in
 results or logs.
 
-## Pairing and the relay *(coming)*
+## Pairing and the relay
 
 - The Mac shows a QR code. Scanning it pairs a device. There is no account.
 - On the same Wi-Fi, the device talks to the Mac directly.

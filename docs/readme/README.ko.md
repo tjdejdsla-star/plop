@@ -66,15 +66,15 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ## 어떻게 이어지나요
 
-모든 일은 내 Mac 에서 돌아요. 일과 파일과 기록은 Mac 에 남고, 폰과 다른 앱은 그것을
-보는 창이에요. 자세히는 [How it works](../how-it-works.md)(영어)를 보세요.
+모든 일은 내 Mac 이나 PC 에서 돌아요. 일과 파일과 기록은 그 컴퓨터에 남고, 폰과 다른 앱은
+그것을 보는 창이에요. 자세히는 [How it works](../how-it-works.md)(영어)를 보세요.
 
 ## 필요한 것
 
 - 늘 켜 두는 Apple 칩 Mac(M1 이상, macOS 13 이상 / 선택 Mac 앱은 macOS 26 이상)
 - 또는 Windows 11 PC
 - AI 도구 하나 이상의 계정(예: Claude Code, Codex, Antigravity(`agy`)). 아직 컴퓨터에 없으면 plop 이 깔고 로그인하는 것을 도와줘요
-- 다른 곳에서 부탁하려면 아이폰, Windows PC, 브라우저 중 아무것이나(선택)
+- 다른 곳에서 부탁하려면 아이폰, 아이패드, 브라우저 중 아무것이나(선택)
 
 ## 설치
 
@@ -94,13 +94,13 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Windows
 
-> [Windows용 plop 1.21.0](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
+> [Windows용 plop 1.22.0](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.0) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
 
-1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.21.0) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
+1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.0) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
 2. 아직 서명이 없어 파란 창이 떠요. **추가 정보** 를 누른 다음 **실행** 을 눌러요.
 
-판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.21.0` 의
-[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.21.0/windows) 에 있어요.
+판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.22.0` 의
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.0/windows) 에 있어요.
 
 ## 소스에서 바로 켜기
 
