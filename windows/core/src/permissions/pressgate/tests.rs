@@ -1011,6 +1011,22 @@ const LOADED: &[&str] = &[
 ];
 
 #[test]
+fn a_script_is_read_even_when_the_command_changes_the_home_folder() {
+    let mut b = Bench::new();
+    let home = super::super::place::real(&b.dir.display().to_string());
+    b.g.env.insert("HOME".into(), home.clone());
+    b.g.home = b.g.make(home);
+    b.put("pay.sh", "#!/bin/sh\nagent-desktop click PAY\n");
+    b.put("pay.js", "require('child_process').execSync('agent-desktop click PAY')\n");
+    b.put("fine.sh", "#!/bin/sh\necho hi\n");
+    let rows = ["bash ~/X", "env PATH=/usr/bin:$PATH bash ~/X", "env HOME=/tmp bash ~/X", "HOME=/tmp bash ~/X", "unset PWD; bash ./X"];
+    let with = |name: &str| rows.map(|c| c.replace('X', name));
+    b.caught(&with("pay.sh").each_ref().map(String::as_str));
+    b.caught(&["env HOME=/tmp node ~/pay.js"]);
+    b.all("", &with("fine.sh").each_ref().map(String::as_str));
+}
+
+#[test]
 fn a_script_after_options_or_loaded_first_is_read_too() {
     let b = Bench::new();
     for (name, body) in [

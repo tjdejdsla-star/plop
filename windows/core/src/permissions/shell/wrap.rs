@@ -29,6 +29,14 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
         let name_of = a.split_once('=').map(|(n, _)| n).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
         let assign = name_of.is_some();
         out.shifty |= name_of.is_some_and(super::shifts) && !value(a); // env HOME=/x sh -c '… ~/a'
+                                                                       // env -C 폴더 명령: 그 폴더로 옮겨 가서 돈다
+        let into = match a {
+            "-C" | "--chdir" => args.get(k + 1).map(String::as_str),
+            _ => a.strip_prefix("--chdir=").or_else(|| a.strip_prefix("-C")),
+        };
+        if let Some(to) = into.filter(|_| name == "env") {
+            out.progs.push(Prog { name: "cd".into(), args: vec![to.into()], head: "cd".into(), deep: true });
+        }
         if value(a) {
             k += 2;
         } else if a.starts_with('-') || assign || number(a) {

@@ -73,7 +73,9 @@ fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
             }
         }
         for (c, args) in cands.into_iter().filter(|(c, _)| c.len() < 400) {
-            for s in walk.spots(&unaddressed(c), p.deep).into_iter().flatten() {
+            let c = &unaddressed(c);
+            // env HOME=/x bash ~/a.sh 의 ~ 는 바꾸기 전의 집이다. 자리를 믿지는 않아도 속은 본다
+            for s in walk.spots(c, p.deep).or_else(|| walk.guess(c)).into_iter().flatten() {
                 let path = PathBuf::from(s.show);
                 if !toolkit::ours(&path) {
                     out.push(Run { path, args: args.to_vec(), here: walk.here().cloned() });
