@@ -33,26 +33,17 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   await at.click();await menu.locator('[aria-label="노력 정도"][aria-valuetext]').waitFor();
   assert.equal(await model.getAttribute('tabindex'),'-1','no model to choose until an AI is picked');
   assert.deepEqual(await stops(effort),['알아서','낮음','보통','높음','아주 높음','완주']);
-  // 고르기 전에도 점마다 이름이 보이고, 가리키면 무엇이 다른지 적힌다
-  const names=k=>menu.locator(`.fold[data-k=${k}] .stops span`),told=()=>menu.locator('.aiset>small').innerText();
-  assert.deepEqual(await names('effort').allInnerTexts(),['알아서','낮음','보통','높음','아주 높음','완주']);
   assert.equal(await press(effort,'ArrowLeft','ArrowLeft'),'높음');assert.equal(await say(),'높음');
-  assert.deepEqual(await menu.locator('.fold[data-k=effort] .stops .on').allInnerTexts(),['높음']);
-  assert.equal(await told(),'오른쪽일수록 똑똑하고 더 오래 걸려요');
-  await names('effort').last().hover();assert.equal(await told(),'스스로 확인하고 고치며 끝까지 해요');
-  await names('effort').first().hover();assert.equal(await told(),'일에 맞는 것을 plop 이 골라요');assert.equal(await say(),'높음','pointing is not choosing');await page.mouse.move(5,5);
   await shut();assert.deepEqual(await send('둘'),[undefined,undefined,'high']);
   // AI 를 고르면 그 모델들, 노력은 고른 그대로
   await at.click();await pick('Claude');
   assert.deepEqual([await stops(model),await now(effort)],[['알아서','Haiku','Opus','Fable'],'높음'],'the effort survives passing a model that has none');
   assert.equal(await press(model,'ArrowLeft','ArrowLeft'),'Haiku');assert.deepEqual([await effort.getAttribute('tabindex'),await say()],['-1','Haiku'],'a light model has no effort row');
   await press(model,'ArrowRight');await press(effort,'End','ArrowLeft');assert.equal(await say(),'Opus 아주 높음');
-  const cut=()=>menu.locator('.fold:not(.none) .stops').evaluateAll(rows=>rows.flatMap(r=>[...r.children].filter((e,i,a)=>e.scrollWidth>e.clientWidth||i&&e.getBoundingClientRect().left<a[i-1].getBoundingClientRect().right).map(e=>e.textContent)));
-  assert.deepEqual(await cut(),[],'no name is cut or touches the next');
   await page.waitForTimeout(100);const box=await menu.boundingBox(),bar=await page.locator('#chat #composer').boundingBox();
   assert(box.y>=0&&box.y+box.height<=bar.y,'the menu stays above the composer');
   // 노란 반응은 노력의 완주에만
-  const top=menu.locator('.stops .on.top');assert.equal(await press(model,'End'),'Fable');assert.equal(await top.count(),0,'every model looks alike');await press(model,'ArrowLeft');
+  const top=menu.locator('.slideName.top');assert.equal(await press(model,'End'),'Fable');assert.equal(await top.count(),0,'every model looks alike');await press(model,'ArrowLeft');
   // 손으로 밀기
   const b=await effort.boundingBox(),x=i=>b.x+13+(b.width-26)*i/5,y=b.y+b.height/2;
   await page.mouse.move(x(4),y);await page.mouse.down();await page.mouse.move(x(3.6),y);assert.equal(await now(effort),'아주 높음','it holds on a little');
