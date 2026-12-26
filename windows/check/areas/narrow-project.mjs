@@ -91,8 +91,9 @@ async function opening(t, far) {
   });
   await t.check('프로젝트의 결과 그림: 누르면 그 결과가 든 스레드가 열림', async () => {
     await spread(t);
-    await t.press(`${part(NAME)} .pjr ${act('done')}`);
-    await t.sees(/여수 숙소를 찾았어요/, 12);
+    const first = `${part(NAME)} .pjr ${act('done')}`, [town] = (await t.attr(first, 'aria-label')).split(' ');   // 느린 기계에서는 맨 앞의 일이 다를 수 있다
+    await t.press(first);
+    await t.sees(RegExp(`${town} 숙소를 찾았어요`), 12);
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(part(NAME));
   });
