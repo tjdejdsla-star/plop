@@ -213,6 +213,7 @@ break_it() {   # 옮기기까지는 하고, 켜지다 멈추는 판
   local bin="$OUT/broken/plop.app/Contents/MacOS"
   /usr/bin/ditto "$NEW" "$OUT/broken"; chmod -R u+w "$OUT/broken"; mv "$bin/plop" "$bin/real"
   printf '#!/bin/bash\ncase "${1:-}" in version|import) exec "$(dirname "$0")/real" "$@" ;; esac\nexit 1\n' > "$bin/plop"; chmod +x "$bin/plop"
+  /usr/bin/codesign --force --sign - "$bin/real"; /usr/bin/codesign --force --sign - "$OUT/broken/plop.app"   # 공증한 묶음을 이렇게 손대면 macOS 가 켜 주지 않는다
   if PLOP_PROGRESS=1 bash "$OUT/broken/install.command" > "$OUT/$1.txt" 2>&1; then no "실패라고 알린다"; else ok "실패라고 알린다"; fi
   cat "$OUT/$1.txt"; rm -rf "$OUT/broken"
   want "까닭을 한 낱말로 남긴다" grep -qx "@plop fail start" "$OUT/$1.txt"
