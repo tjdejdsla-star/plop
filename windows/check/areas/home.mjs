@@ -17,6 +17,7 @@ export async function run(t) {
   ]);
   await tour(t);
   await steps(t);
+  await opening(t);
   await sending(t);
   await drop(t);
   await side(t);
@@ -122,6 +123,31 @@ async function sending(t) {
     await t.sees('#messages .answer', 20);
     await goHome(t);
   });
+}
+
+/// 화면이 뜰 때의 물방울.
+async function opening(t) {
+  await t.check('화면을 열 때: 처음부터 다 자란 물방울 하나가 그 자리에 있고, 진짜 물이 이어받아도 그대로', async () => {
+    const wet = () => t.count('#home.wet'), home = t.find('#home-drop');
+    await t.reload();
+    const at = await home.boundingBox(), shots = [];
+    for (let after = 0; after < 14;) {   // 물이 이어받은 뒤에도 몇 장 더 본다
+      shots.push((await t.page.screenshot({ clip: at })).toString('base64'));
+      if (await wet()) after++;
+    }
+    const far = await t.page.evaluate(unlike, shots);
+    if (Math.max(...far) > .1) throw Error('물방울이 바뀌거나 비는 때가 있어요: ' + far.map(n => n.toFixed(2)).join(' '));
+  });
+}
+/// 마지막 장과 눈에 띄게(밝기 10 넘게) 다른 점이 저마다 얼마나 되나(0~1)
+async function unlike(shots) {
+  const dots = await Promise.all(shots.map(async s => {
+    const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+    c.drawImage(img, 0, 0);
+    return c.getImageData(0, 0, img.width, img.height).data;
+  }));
+  const last = dots.at(-1);
+  return dots.map(d => d.filter((v, i) => Math.abs(v - last[i]) > 10).length / d.length * 4 / 3);
 }
 
 /// 큰 물방울: 답을 말풍선으로 내쉬고, 누르면 삼킨다.

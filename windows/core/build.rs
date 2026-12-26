@@ -51,7 +51,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["layout", "conversation", "inspector", "terminal", "tools", "studio"]),
+    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio"]),
     ("desktop-outside.css", &["outside"]),
 ];
 

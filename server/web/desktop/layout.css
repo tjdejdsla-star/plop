@@ -81,7 +81,7 @@ kbd{font:500 11px/17px var(--sans);letter-spacing:.01em;color:var(--faint);white
 #projects{width:var(--west);min-width:0;flex:none;display:flex;flex-direction:column;overflow:hidden;padding:0 6px 10px 12px;container:tree / inline-size}
 .heart{display:flex;align-items:center;justify-content:center;gap:3%;height:clamp(115px,15.5vh,157px);flex:none;margin:0 6px 11px;border-bottom:1px solid var(--line);padding-bottom:9px}
 .water,.water:hover:not(:disabled){margin-left:-4%;position:relative;flex:none;background:transparent;width:min(52%,142px);max-height:100%;aspect-ratio:1;min-height:0;padding:0}
-.water:not(.painted)::before{position:absolute;content:"";inset:14%;border-radius:50%;background:radial-gradient(ellipse 15% 11% at 25% 20%,#fff 50%,transparent),radial-gradient(circle at 67% 64%,#fff9 0 1.2%,transparent 3%),radial-gradient(circle at 60% 63%,var(--bubble) 38%,var(--inset) 56%,var(--quiet));box-shadow:inset 1px 2px 8px #ffffff77,4px 6px 17px #0003,0 0 12px var(--edge)}
+.water:not(.painted)::before{position:absolute;content:"";inset:8.3% 10.4% 12.5%;background:var(--drop) 0/100% 100%}
 .water canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;pointer-events:none}
 .mine,.mine:hover:not(:disabled){min-height:36px;border-radius:999px;padding:0 12px 0 16px;background:var(--turn);color:var(--turn-ink);font-size:14px;font-weight:640;gap:8px}
 .mine b{border-radius:999px;background:var(--turn-ink);color:var(--turn);padding:0 6px;min-width:20px;line-height:20px;text-align:center;font-size:12px}

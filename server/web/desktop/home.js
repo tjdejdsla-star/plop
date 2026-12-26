@@ -145,7 +145,7 @@ function showDoing(){
 }
 function openSea(){
  const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock'),q('#home-doing')]),rows=new Map(),phase=new Map(),hid=new Set();
- let W=0,H=0,unit=0,raf=-1,rest=0,last=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
+ let W=0,H=0,unit=0,raf=-1,rest=0,last=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,wet=false,box0={x:0,y:0,w:0,h:0};
  new ResizeObserver(()=>{makeRoom();sea.sync()}).observe(say);
  const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);raf=-1;reveal();q('#home').classList.remove('wet')});if(!paint)return;
  if(paint.soft)load.soft();
@@ -173,7 +173,7 @@ function openSea(){
   const back=!known||away>=0;
   if(back){   // 처음 열었거나 다른 화면에서 돌아왔다: 그 사이 일은 이미 끝난 것으로 본다
    phase.clear();rows.clear();const p=spot(drop);water.still(p.x,p.y,0);
-   if(reduce.matches)water.still(p.x,p.y,62);else water.play('born',known&&performance.now()-away<30000?{tempo:4}:{});
+   if(!known||reduce.matches)water.still(p.x,p.y,62);else water.play('born',performance.now()-away<30000?{tempo:4}:{});   // 처음에는 그림이 지키던 자리를 그대로 이어받는다
    if(say.hidden)pill.off();else pill.lay()
   }
   if(old)phase.clear();old=!!(X.waiting||X.offline);   // 지난 목록을 먼저 보이다가 진짜 목록이 왔다: 그 사이 바뀐 것은 방금 일어난 일이 아니다
@@ -210,6 +210,7 @@ function openSea(){
   showDoing();
   const night=node.dataset.theme==='dark',ready=water.quiet()&&!pill.moving;
   if(paint(water,{unit,dpr:load.d,only:load.slow?{w:W,h:H}:null,dark:night,paper:night?29:255,say:bubble(still?0:dt,still?0:now/1000),warm:ready,see:behind})===false)q('#home').classList.add('flat');
+  if(!wet){wet=true;q('#home').classList.add('wet')}   // 진짜 물이 나온 바로 그때 그림을 걷는다
   if(still)last=0;else if(ready)rest=setTimeout(wake,IDLE);else raf=requestAnimationFrame(frame)
  }
  /* 말풍선의 물. 글 자리를 따라 눕고, 거두면 한 방울로 모여 큰 물방울이 이어받는다 */
@@ -244,7 +245,7 @@ function openSea(){
  reduce.addEventListener('change',()=>{unit=0;sync()});
  /* 물이 준비될 때까지는 그림으로 된 물방울이 자리를 지킨다 */
  paint.ready.then(()=>{
- raf=0;q('#home').classList.add('wet');
+ raf=0;
  sea={sync,
   poke(){if(live()){water[pill.on?'poke':'tap'](...at);at=[0,-.2];wake()}},
   sway(){if(live()){water.poke(...at);at=[0,-.2];wake()}},
