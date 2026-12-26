@@ -149,13 +149,20 @@ def _aslist(v):
 
 
 def _ref(x):
-    """"claude:sonnet" 또는 {"engine": "claude", "model": "sonnet"} → {"engine", "model"}"""
+    """"claude:sonnet" 또는 {"engine": "claude", "model": "sonnet"} → {"engine", "model"}
+    사람이 노력까지 골랐으면 뒤에 @ 로 붙는다: "claude:opus@high" → {"engine", "model", "effort"}"""
     if isinstance(x, str):
+        x, _, effort = x.partition("@")
         name, _, model = x.partition(":")
-        return {"engine": name.strip(), "model": model.strip()}
+        return dict({"engine": name.strip(), "model": model.strip()}, **({"effort": effort} if effort else {}))
     if isinstance(x, dict) and isinstance(x.get("engine"), str):
         return {"engine": x["engine"], "model": str(x.get("model") or "")}
     raise ValueError("roles 의 항목은 \"엔진이름\" 또는 \"엔진이름:모델\" 이어야 해요")
+
+
+def who(want):
+    """고른 것 가운데 AI 부분만: "claude:opus@high" → "claude:opus". 노력만 골랐으면("@high") None (맡을 AI 는 알아서)."""
+    return (want or "").partition("@")[0] or None
 
 
 def get():

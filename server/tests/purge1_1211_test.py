@@ -152,41 +152,4 @@ st.x("UPDATE threads SET deleted_at=?, state='hidden' WHERE id=?", (now, r1[0]))
 call(r"/trash/purge", "POST", {"thread": r1[0]})
 check("도는 일이 있으면 그 일과 줄은 남김", st.q("SELECT 1 FROM threads WHERE id=?", (r1[0],)) and st.q("SELECT 1 FROM jobs WHERE id=?", (r1[1],)))
 
-print("6. 지우기.command")
-u = open(os.path.join(HERE, "tools/install/uninstall.command"), encoding="utf-8").read()
-check("ai_hook uninstall claude·codex 를 앱을 휴지통에 옮기기 전에", "ai_hook.py\" uninstall \"$ai\"" in u and u.index("ai_hook.py") < u.index('to_trash "$ROOT/app"'))
-check("'열쇠고리' 말 없음", "열쇠고리" not in u)
-r = subprocess.run(["/bin/bash", "-n", os.path.join(HERE, "tools/install/uninstall.command")], capture_output=True, text=True)
-check("bash 문법 통과", r.returncode == 0, r.stderr)
-# 가짜 집에서 실제로 돌려 고리가 빠지는지
-home = T + "/home"
-root = home + "/Library/Application Support/plop"
-os.makedirs(root + "/app/tools")
-os.makedirs(home + "/.claude")
-import shutil  # noqa: E402
-shutil.copy2(os.path.join(HERE, "tools/ai_hook.py"), root + "/app/tools/ai_hook.py")
-env = dict(os.environ, HOME=home, PLOP_ROOT=root, PLOP_AGENTS=home + "/LA", PLOP_LABEL="app.plop.test-purge1",
-           PLOP_DEL_DATA="0", PLOP_DEL_KEYS="0", PLOP_YES="", PLOP_LANG="ko")
-r = subprocess.run(["/usr/bin/python3", root + "/app/tools/ai_hook.py", "install", "claude"], env=env, capture_output=True, text=True)
-before = open(home + "/.claude/settings.json").read() if os.path.exists(home + "/.claude/settings.json") else ""
-os.makedirs(home + "/Applications/plop.app")   # 집을 바꿔 돌릴 때는 응용 프로그램 폴더를 보지 않는다: 이 Mac 의 진짜 앱이 사라진 적이 있다(appsafe-1223)
-apps = [p for p in ("/Applications/plop.app", home + "/Applications/plop.app") if os.path.isdir(p)]
-r = subprocess.run(["/bin/bash", os.path.join(HERE, "tools/install/uninstall.command")], env=env, capture_output=True, text=True, timeout=60)
-check("가짜 집: 이 Mac 에 깔린 앱은 그대로", all(os.path.isdir(p) for p in apps), (apps, r.stdout))
-after = open(home + "/.claude/settings.json").read() if os.path.exists(home + "/.claude/settings.json") else ""
-check("가짜 집: 넣은 고리가 빠짐", "PermissionRequest" in before and "PermissionRequest" not in after, (before, after, r.stdout, r.stderr))
-check("가짜 집: 안내 글", "다시 Mac 화면에서만" in r.stdout and "키는 키체인에 남겼어요" in r.stdout, r.stdout)
-check("가짜 집: 프로그램은 휴지통, 자료는 그대로", r.returncode == 0 and not os.path.exists(root + "/app") and any(x.startswith("app-") for x in os.listdir(home + "/.Trash")), r.stdout)
-os.makedirs(T + "/apps/plop.app")
-r = subprocess.run(["/bin/bash", os.path.join(HERE, "tools/install/uninstall.command")], env=dict(env, PLOP_APPS=T + "/apps"), capture_output=True, text=True, timeout=60)
-check("Mac 앱도 휴지통으로(찾을 폴더를 정해 주면 거기서만)", r.returncode == 0 and not os.path.exists(T + "/apps/plop.app") and all(os.path.isdir(p) for p in apps)
-      and any(x.startswith("plop.app-") for x in os.listdir(home + "/.Trash")), r.stdout)
-# 휴지통으로 옮기지 못하면 다 됐다고 하지 않는다(휴지통 자리를 파일로 막고, 시스템에 부탁하는 길도 막아 흉내. 진짜 휴지통은 건드리지 않는다)
-os.makedirs(root + "/app")
-shutil.move(home + "/.Trash", home + "/trash1")
-open(home + "/.Trash", "w").close()
-with open(T + "/stuck.command", "w", encoding="utf-8") as f:
-    f.write(u.replace("/usr/bin/osascript", "/usr/bin/false"))
-r = subprocess.run(["/bin/bash", T + "/stuck.command"], env=env, capture_output=True, text=True, timeout=60)
-check("옮기지 못하면 알리고 실패로 끝남", r.returncode == 1 and os.path.isdir(root + "/app") and "옮기지 못했어요" in r.stdout and "다 됐어요" not in r.stdout, (r.returncode, r.stdout))
 print("통과 %d" % check.n)

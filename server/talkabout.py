@@ -171,7 +171,8 @@ def install(store, worker, routes, bad, max_upload=None):
         if not j:
             return None
         text = str(text).strip()
-        other = {"want": want} if want else {}   # "이건 제미나이로 다시 해 줘"
+        want, _, effort = (want or "").partition("@")
+        other = {"want": want, "effort": effort or None} if want else {"effort": effort} if effort else {}   # "이건 제미나이로 다시 해 줘"
         # 상태가 그대로일 때만 바꾼다: 두 곳에서 같이 이어 시키면 앞 지시가 사라지던 것(12-17 점검 중간)
         if j["status"] == "done" or (carryon.has_result(j) and not j.get("followup")):   # 1.16.4: 이어 하다 멈춘 끝낸 일도
             if not store.requeue_followup(j, text, error=None, **other):
@@ -437,7 +438,7 @@ def install(store, worker, routes, bad, max_upload=None):
             return inner(text, src, mode, want, att=att, **kw)
         t = str(text).strip()
         t_clean = _strip_proj(t) or t
-        want = want or worker.named(t_clean)
+        want = worker.with_named(want, t_clean)
         by_rules = mode == "auto" and not worker.front(src, want, t_clean)   # 쓸 AI 가 있으면 할 일인지 피드백인지도 대화 AI 가 읽고 정한다
         if by_rules and rules.is_mine(t_clean):
             return inner(text, src, mode, want, att=att, **kw)

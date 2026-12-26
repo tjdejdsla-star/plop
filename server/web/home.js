@@ -1,19 +1,14 @@
 function railW(w){ return Math.round(clamp(284,w*.28,354)); }
 function homeHTML(m){
-  const items=work(), mine=items.filter(({t})=>t.s==='mine'), run=items.filter(({t})=>t.s==='run');
-  const asks=looseAsks(mine.map(x=>x.t)), messages=inboxMessages().length;
-  const total=mine.length+asks.length+messages;
-  const messageLink=messages?'<button class="wr home-messages" data-act="page" data-v="inbox"><span>확인할 메시지 '+messages+'개</span>'+ic('chev')+'</button>':'';
+  const run=work().filter(({t})=>t.s==='run'), total=turnCard.count();
   const idle=!total&&!run.length?'<p class="home-idle">진행 중인 작업 없음</p>':'';
   const same=run.length>1&&new Set(run.map(x=>subOf(x.p,x.t))).size===1;
   const current=topId();
   const active=run.map(x=>workRow(x.p,x.t,x.t.id===current,same)).join('');
-  const label=total?sl('내 차례').replace('</p>',askAllB(asks)+'</p>'):'';
   const runLabel=run.length?sl('하는 중'):'';
   if(m.under){
-    const links=mine.map(x=>workRow(x.p,x.t,x.t.id===current,true)).join('')+
-      asks.map(a=>'<button class="wr" data-act="ask1" data-id="'+esc(a.id)+'"><span class="mk"><i class="m-full"></i></span><span class="tx"><b>'+esc(a.title||'확인')+'</b><small><span>'+esc(a.from&&a.title?.includes("'"+a.from+"'")?a.kind||'확인':a.from||a.agent||'확인')+'</span></small></span></button>').join('');
-    return '<div class="pg home hS"><div class="bd">'+LH('맡긴 일','',srchB())+'<div class="lpad">'+label+links+messageLink+runLabel+active+idle+'</div></div></div>';
+    const turnLink=total?'<button class="wr home-messages" data-act="page" data-v="inbox"><span>내 차례 '+total+'</span>'+ic('chev')+'</button>':'';
+    return '<div class="pg home hS"><div class="bd">'+LH('맡긴 일','',srchB())+'<div class="lpad">'+turnLink+runLabel+active+idle+'</div></div></div>';
   }
   const running=run.length?`<button class="home-quick home-running" data-act="running">진행 중 ${run.length}</button>`:'';
   /* 824: 새 결과 수는 종 한 곳에서만 센다. 좁은 창 머리는 아이폰처럼 상태 점과 대화 기록만. */
@@ -42,5 +37,4 @@ function homeHTML(m){
        <button data-act="aiSetup">AI 계정 연결${ic('chev')}</button>
      </section>`))+'</div></aside></div>';
 }
-function askCard(a){ const say=a.say||a.title||'확인해 주세요'; return `<div class="mc"><div class="mch"><span>${esc(a.from&&a.title?.includes("'"+a.from+"'")?a.kind||'확인':a.from||a.agent||'확인')}</span></div><b class="mct">${esc(a.title||'확인')}</b>${a.say&&a.say!==a.title?`<p>${esc(say)}</p>`:''}<div class="acts">${a.mac?'<p class="quiet sm">Mac에서 확인하세요</p>':askBtns(a).replace(/class="btn (\w)"/g,'class="btn $1 sm"')}</div>${denyFor===String(a.id)?denyBox(a):''}${fixFor===String(a.id)?fixBox(a):''}</div>`; }
 const topId=()=>{ const t=S.stack[S.stack.length-1]; return t?t.id:null; };

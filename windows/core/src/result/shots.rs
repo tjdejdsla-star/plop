@@ -1,0 +1,235 @@
+//! 고친 앱의 전후 화면(server/server.py 의 _shots). 일하는 AI 가 결과를 두는 폴더에 "플롭-번호-전-화면이름.jpg", "…-후-…" 로 찍어 둔다.
+//! 움직임을 고친 일은 "플롭-번호-영상-화면이름.mp4" 도 둔다.
+use super::files::{look, relative, stamp, Found};
+use super::page::escape;
+use super::plain::{grp, has, rx};
+use crate::conf;
+use crate::store::Store;
+use crate::util::head;
+use base64::Engine;
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+use std::time::SystemTime;
+
+const MAX: usize = 4;
+const FILMS: usize = 3;
+/// 보고에 붙는 볼 것의 수
+const SHOW_MAX: usize = 6;
+
+rx!(NAME, r"(?i)^플롭-(\d+)-(전|후)(?:-(.+))?\.(?:jpe?g|png|webp)$");
+
+rx!(FILM, r"(?i)^플롭-(\d+)-영상(?:-(.+))?\.(?:mp4|mov|m4v)$");
+
+/// 화면 하나의 앞과 뒤. 새로 만든 화면이면 앞이 없다.
+#[derive(Clone, Debug)]
+pub struct Pair {
+    pub name: String,
+    pub before: Option<Found>,
+    pub after: Found,
+}
+
+struct Shot {
+    name: String,
+    after: bool,
+    path: PathBuf,
+}
+
+type Index = Arc<HashMap<i64, Vec<Shot>>>;
+
+/// 폴더에 파일이 생기거나 없어져야 바뀌는 것이라, 그대로면 앞에 모은 것을 쓴다.
+static SEEN: LazyLock<Mutex<Option<(PathBuf, SystemTime, Index)>>> = LazyLock::new(Mutex::default);
+
+fn index() -> Index {
+    let dir = conf::drafts_dir();
+    let Ok(at) = std::fs::metadata(&dir).and_then(|m| m.modified()) else { return Index::default() };
+    let mut seen = SEEN.lock();
+    if let Some((d, t, i)) = seen.as_ref() {
+        // 방금 바뀐 폴더는 같은 때 안에 또 바뀔 수 있어 다시 읽는다
+        if *d == dir && *t == at && at.elapsed().is_ok_and(|e| e.as_secs() > 2) {
+            return i.clone();
+        }
+    }
+    let mut out: HashMap<i64, Vec<Shot>> = HashMap::new();
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let file = f.file_name().to_string_lossy().into_owned();
+        if let Ok(Some(c)) = NAME.captures(file.as_str()) {
+            let shot = Shot { name: grp(&c, 3).into(), after: grp(&c, 2) == "후", path: f.path() };
+            out.entry(grp(&c, 1).parse().unwrap_or(0)).or_default().push(shot);
+        }
+    }
+    let out = Arc::new(out);
+    *seen = Some((dir, at, out.clone()));
+    out
+}
+
+/// (찍은 일, 화면 이름)마다 앞과 뒤
+type Sets<'a> = BTreeMap<(i64, &'a str), (Option<Found>, Option<Found>)>;
+
+/// 일마다의 전후 화면. 나눠 한 일에는 딸린 미션이 찍은 것도 든다.
+pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
+    let index = index();
+    if index.is_empty() || ids.is_empty() {
+        return HashMap::new();
+    }
+    let owner = owners(s, ids);
+    let mut found: HashMap<i64, Sets> = HashMap::new();
+    for (source, target) in &owner {
+        for shot in index.get(source).into_iter().flatten() {
+            let Some(f) = look(&relative(&shot.path)) else { continue };
+            let pair = found.entry(*target).or_default().entry((*source, &shot.name)).or_default();
+            *(if shot.after { &mut pair.1 } else { &mut pair.0 }) = Some(f);
+        }
+    }
+    let pairs = |sets: Sets| {
+        let mut out: Vec<Pair> = sets.into_iter().filter_map(|((_, name), (before, after))| Some(Pair { name: name.into(), before, after: after? })).collect();
+        out.sort_by_key(|p| p.before.as_ref().unwrap_or(&p.after).path.metadata().and_then(|m| m.modified()).ok()); // 찍은 차례(1초 안에 여럿을 찍기도 한다)
+        out.truncate(MAX);
+        out
+    };
+    found.into_iter().map(|(id, sets)| (id, pairs(sets))).filter(|(_, p)| !p.is_empty()).collect()
+}
+
+fn owners(s: &Store, ids: &[i64]) -> Vec<(i64, i64)> {
+    let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let kids = s.q(&format!("SELECT id,parent FROM jobs WHERE parent IN ({list})"), []);
+    ids.iter().map(|i| (*i, *i)).chain(kids.iter().map(|k| (k.i("id"), k.i("parent")))).collect()
+}
+
+/// 찍어 둔 움직임을 보고가 보여 줄 것의 맨 앞에 세운다.
+pub fn add_films(s: &Store, id: i64, report: &mut Value) {
+    let ids: Vec<i64> = owners(s, &[id]).into_iter().map(|(source, _)| source).collect();
+    let film = |f: std::fs::DirEntry| {
+        let file = f.file_name().to_string_lossy().into_owned();
+        let c = FILM.captures(file.as_str()).ok()??;
+        let path = ids.contains(&grp(&c, 1).parse().ok()?).then(|| relative(&f.path()))?;
+        let found = look(&path)?;
+        let scene = if grp(&c, 2).is_empty() { "움직임" } else { grp(&c, 2) };
+        Some((stamp(&found.path), json!({"path": path, "caption": head(scene, 40)})))
+    };
+    let mut films: Vec<(u64, Value)> = std::fs::read_dir(conf::drafts_dir()).into_iter().flatten().flatten().filter_map(film).collect();
+    if films.is_empty() {
+        return;
+    }
+    films.sort_by_key(|f| f.0); // 찍은 차례
+    let mut show: Vec<Value> = films.into_iter().take(FILMS).map(|f| f.1).collect();
+    let had = report["show_files"].as_array().into_iter().flatten().filter(|x| !show.iter().any(|f| f["path"] == x["path"])).cloned();
+    show.extend(had.collect::<Vec<_>>());
+    show.truncate(SHOW_MAX);
+    if !report.is_object() {
+        *report = json!({});
+    }
+    report["show_files"] = json!(show);
+}
+
+/// 고친 움직임을 찍은 영상인가.
+pub fn is_film(name: &str) -> bool {
+    has(&FILM, name)
+}
+
+/// 화면에 보낼 모양. 다시 찍으면 주소가 달라져 옛 그림이 남지 않는다.
+pub fn public(job: i64, pairs: &[Pair]) -> Vec<Value> {
+    let url = |n: usize, f: &Found, side: &str| format!("/done/{job}/shot/{n}{side}?v={}", stamp(&f.path));
+    pairs
+        .iter()
+        .enumerate()
+        .map(|(n, p)| {
+            let wide = |f: &Found| super::pics::wide(&f.path);
+            json!({
+                "name": p.name, "before": p.before.as_ref().map(|b| url(n, b, "b")), "after": url(n, &p.after, "a"),
+                "ratios": {"before": p.before.as_ref().map(wide), "after": wide(&p.after)},
+            })
+        })
+        .collect()
+}
+
+/// 전후를 한 장에 붙인 그림. 세로 화면은 나란히, 가로 화면은 위아래로.
+pub fn sheet(pairs: &[Pair]) -> Option<String> {
+    let (mut parts, mut y) = (String::new(), 28);
+    for p in pairs {
+        if !p.name.is_empty() {
+            parts += &format!(r##"<text x="30" y="{}" font-size="26" font-weight="700" fill="#16181c">{}</text>"##, y + 22, escape(&p.name));
+            y += 44;
+        }
+        let sides: Vec<(&Found, &str)> = match &p.before {
+            Some(b) => vec![(b, "전"), (&p.after, "후")],
+            None => vec![(&p.after, "새로 생긴 화면")],
+        };
+        let sized: Vec<(&Found, &str, (u32, u32))> =
+            sides.into_iter().map(|(f, label)| Some((f, label, image::image_dimensions(&f.path).ok()?))).collect::<Option<_>>()?;
+        if sized.iter().all(|s| s.2 .1 > s.2 .0) {
+            let mut tallest = 0;
+            for (n, s) in sized.iter().enumerate() {
+                tallest = tallest.max(put(&mut parts, s, 30 + n as u32 * 380, y, 360)?);
+            }
+            y += tallest + 36;
+        } else {
+            for s in &sized {
+                y += put(&mut parts, s, 30, y, 740)? + 24;
+            }
+            y += 12;
+        }
+    }
+    Some(format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="{y}" viewBox="0 0 800 {y}" font-family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"><rect width="800" height="{y}" fill="#ffffff"/>{parts}</svg>"##
+    ))
+}
+
+/// 이름표와 그림 하나. 차지한 높이를 돌려준다.
+fn put(parts: &mut String, (f, label, (w, h)): &(&Found, &str, (u32, u32)), x: u32, y: u32, width: u32) -> Option<u32> {
+    let height = (width as f64 * *h as f64 / (*w).max(1) as f64).round() as u32;
+    let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(&f.path).ok()?);
+    *parts += &format!(r##"<text x="{x}" y="{}" font-size="22" font-weight="600" fill="#6b6f76">{label}</text>"##, y + 20);
+    *parts += &format!(r#"<image x="{x}" y="{}" width="{width}" height="{height}" href="data:{};base64,{data}"/>"#, y + 34, f.ctype);
+    *parts += &format!(r##"<rect x="{x}" y="{}" width="{width}" height="{height}" fill="none" stroke="#d9dbdf"/>"##, y + 34);
+    Some(34 + height)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::files::tests::room;
+    use super::*;
+
+    #[test]
+    fn before_and_after_are_paired() {
+        let work = room();
+        let app = work.app();
+        let id = app.store.ins("INSERT INTO jobs(title,status) VALUES('화면 고치기','done')", []);
+        let kid = app.store.ins("INSERT INTO jobs(title,status,parent) VALUES('미션','done',?)", [id]);
+        let save = |name: String, w: u32, h: u32| image::RgbImage::new(w, h).save(work.join("작업실/drafts").join(name)).unwrap();
+        save(format!("플롭-{id}-전-설정.png"), 40, 80);
+        save(format!("플롭-{id}-후-설정.png"), 40, 80);
+        save(format!("플롭-{kid}-후-새 화면.png"), 80, 40);
+        save(format!("플롭-{id}-전-짝없음.png"), 40, 80);
+        let got = &of(&app.store, &[id])[&id];
+        assert_eq!(got.len(), 2);
+        let seen = public(id, got);
+        assert!(seen.iter().any(|s| s["name"] == "새 화면" && s["before"].is_null()));
+        assert!(seen.iter().any(|s| s["name"] == "설정" && s["before"].as_str().unwrap().contains("b?v=")));
+        let svg = sheet(got).unwrap();
+        assert!(svg.contains("새로 생긴 화면") && svg.contains("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn a_film_of_the_change_leads_what_is_shown() {
+        let work = room();
+        let app = work.app();
+        let id = app.store.ins("INSERT INTO jobs(title,status) VALUES('움직임 고치기','done')", []);
+        let kid = app.store.ins("INSERT INTO jobs(title,status,parent) VALUES('미션','done',?)", [id]);
+        let mut rep = Value::Null;
+        add_films(&app.store, id, &mut rep);
+        assert!(rep.is_null());
+        for name in [format!("플롭-{id}-영상-열기.mp4"), format!("플롭-{kid}-영상.mov"), "플롭-99999-영상-남의 것.mp4".into()] {
+            std::fs::write(work.join("작업실/drafts").join(name), "film").unwrap();
+        }
+        let film = format!("작업실/drafts/플롭-{id}-영상-열기.mp4");
+        rep = json!({"text": "고쳤어요.", "show_files": [{"path": "작업실/drafts/글.md", "caption": "글"}, {"path": film, "caption": "AI 가 적은 말"}]});
+        add_films(&app.store, id, &mut rep);
+        let show: Vec<&str> = rep["show_files"].as_array().unwrap().iter().map(|x| x["caption"].as_str().unwrap()).collect();
+        assert_eq!(show.len(), 3);
+        assert!(show[..2].contains(&"열기") && show[..2].contains(&"움직임") && show[2] == "글");
+        assert_eq!(rep["text"], "고쳤어요.");
+    }
+}

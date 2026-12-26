@@ -1,0 +1,16 @@
+{
+ "repo": "tjdejdsla-star/plop",
+ "version": "1.21.0",
+ "news": {
+  "ko": [
+   "본체를 처음부터 새로 써서 훨씬 가볍고 빨라졌어요",
+   "맡긴 말이 물방울로 이어지는 새 화면이에요",
+   "설정과 기록은 그대로 옮겨 와요"
+  ],
+  "en": [
+   "Rebuilt from the ground up: far lighter and faster",
+   "A new look where every request flows like water",
+   "Your settings and history come along"
+  ]
+ }
+}

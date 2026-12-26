@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>plop</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1a1a1a; --text: #3c3c3c; --faint: #707070; --paper: #fff; --edge: rgb(0 0 0 / 14%); --off: #efefef; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ececec; --text: #c4c4c4; --faint: #8a8a8a; --paper: #1d1d1d; --edge: rgb(255 255 255 / 14%); --off: #2a2a2a; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { width: 340px; margin: 0; padding: 12px; background: var(--paper); color: var(--text); font: 400 15px/24px Pretendard, system-ui, sans-serif; letter-spacing: -.01em; }
+  h1, p { margin: 0; padding: 0 12px; }
+  h1 { color: var(--ink); font-size: 15px; line-height: 24px; font-weight: 640; }
+  #say, #page { color: var(--faint); font-size: 13px; line-height: 18px; }
+  #say { margin-top: 4px; }
+  #page { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  form { display: flex; align-items: flex-end; margin-top: 8px; padding: 7px; border: 1px solid var(--edge); border-radius: 20px; }
+  textarea { flex: 1; min-width: 0; height: 28px; max-height: 148px; margin: 0; padding: 2px 8px 2px 4px; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; }
+  textarea::placeholder { color: var(--faint); }
+  button { flex: none; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); }
+  button:disabled { background: var(--off); color: var(--faint); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #ring { width: 12px; height: 12px; margin: 16px 12px 8px; border: 1.5px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn 1s linear infinite; }
+  #told { max-height: 320px; margin-top: 12px; overflow: auto; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+</style>
+<h1 id="head" hidden></h1>
+<p id="say" hidden></p>
+<div id="desk" hidden>
+  <p id="page"></p>
+  <form id="form">
+    <textarea id="text" rows="1" maxlength="2000" autofocus></textarea>
+    <button id="send" aria-label="보내기" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button>
+  </form>
+  <div id="ring" role="status" aria-label="기다리는 중" hidden></div>
+  <p id="told" role="status" hidden></p>
+</div>
+<script src="popup.js"></script>
+</html>

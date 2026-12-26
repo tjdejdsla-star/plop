@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """깔린 AI 저절로 찾기 (detect-1210). plop 안에서 AI·도구 실행 파일을 찾는 일은 모두 여기 하나로 한다.
 
-- find_bin(names, env_var, extra): 실행 파일 하나 찾기. 엔진 공통(engines/cli.py)·처음 설정(tools/install/first_config.py)·
-  주간 보고(weekly.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
+- find_bin(names, env_var, extra): 실행 파일 하나 찾기. 엔진 공통(engines/cli.py)·주간 보고(weekly.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
   launchd 로 켜면 PATH 가 짧으므로 흔한 자리와, 회사 앱 안에 든 공식 도구 자리(Claude 앱 안 Claude Code,
   ChatGPT 앱 안 Codex)까지 본다. 터미널판이 있으면 그것이 먼저다.
 - scan(): AI 마다 상태 넷. ready(바로 씀) | login(로그인만 하면 됨) | install(깔면 씀) | none(없음).
@@ -240,7 +239,7 @@ def check(id_):
 
 # ------------------------------------------------------------------ Codex 모델 (ChatGPT 앱이 고른 모델을 터미널판이 못 쓸 때)
 _cx = {}   # bin → (때, 고를 수 있는 모델들)
-_cx_label = {}   # slug → (화면 이름, 고를 수 있는 공들이는 정도)
+_cx_label = {}   # slug → (화면 이름, 고를 수 있는 노력)
 _cx_lock = threading.Lock()
 _cx_fetching = set()
 _cx_guard = threading.Lock()
@@ -335,7 +334,7 @@ def _codex_models(b, env=None):
 
 
 def codex_label(slug):
-    """모델 고르는 창에 보일 이름과 공들이는 정도 (codex_models 를 한 번 부른 뒤에 앎)."""
+    """모델 고르는 창에 보일 이름과 노력 (codex_models 를 한 번 부른 뒤에 앎)."""
     return _cx_label.get(slug) or (slug.replace("gpt-", "GPT-"), [])
 
 

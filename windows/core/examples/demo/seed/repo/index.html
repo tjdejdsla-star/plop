@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>골목 빵집 주문</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>골목 빵집</h1>
+    <p class="hours">화요일부터 일요일까지, 오전 9시에 열어요</p>
+  </header>
+  <main>
+    <ul id="menu" class="menu"></ul>
+    <form id="order">
+      <label for="name">이름</label>
+      <input id="name" name="name" autocomplete="name" required>
+      <label for="when">찾아갈 시간</label>
+      <input id="when" name="when" placeholder="오후 3시">
+      <button type="submit">주문하기</button>
+    </form>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

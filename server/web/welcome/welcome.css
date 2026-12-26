@@ -89,3 +89,10 @@ button.row:focus-visible{outline-offset:-3px;border-radius:12px}
 #menu button:hover,#menu button:focus-visible{background:color-mix(in srgb,var(--t1) 6%,transparent);outline:0}
 @media(max-height:520px){.words{padding-top:12px}.words h2{font-size:23px}.body{padding-top:14px}.row{min-height:51px;padding-block:5px}.foot{padding:8px 14px 12px}}
 @media(prefers-reduced-motion:reduce){.sp,#flat{animation-duration:.01s}.in{transition:none}}
+.alt{text-align:center;margin-top:6px}
+.addr{width:100%;box-sizing:border-box;resize:none;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--t1);font:inherit;font-size:14px;line-height:1.5;padding:12px 14px;word-break:break-all}
+ol.card{margin:0;padding:0;list-style:none}ol.card .row{min-height:0}
+[data-step=join] .body{padding-top:16px}
+.num{flex:none;align-self:flex-start;width:14px;font-style:normal;font-weight:600;line-height:1.35;color:var(--t4);font-variant-numeric:tabular-nums}
+.card+.addr{margin-top:12px}
+.addr:focus{outline:2px solid var(--t1);outline-offset:1px}

@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+default-members = ["core"]
+
+[workspace.package]
+version = "1.22.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tjdejdsla-star/plop"
+authors = ["plop contributors"]
+
+# What is shipped: small and quick. `panic = "unwind"` on purpose: one request that goes wrong must not take plop down with it.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# What we build all day long: no debug info for the libraries, so that a build is quick and small.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

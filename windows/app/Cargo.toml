@@ -1,0 +1,52 @@
+[package]
+name = "plop-app"
+description = "plop for Windows: the window, the tray and the notices around plop-core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "plop"
+path = "src/main.rs"
+
+[dependencies]
+plop-core = { path = "../core" }
+
+# The window talks to Windows directly: no tao, wry or tray crates. They bring their own event loop and threads, and
+# the part that stays on has to fit in 30 MB. webview2-com carries only the WebView2 interfaces and a static loader.
+[target."cfg(windows)".dependencies]
+image = { version = "0.25.10", default-features = false, features = ["webp"] }
+serde_json = "1.0.157"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
+webview2-com = "0.39.1"
+windows-core = "0.62"
+
+[target."cfg(windows)".dependencies.windows]
+version = "0.62"
+features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Rpc",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Notifications",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+base64 = "0.23.1"
+winresource = "0.1.34"

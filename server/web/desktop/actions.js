@@ -1,18 +1,20 @@
 function toggle(k,v=!X[k]){
+ if(k==='inspect'&&v){X.peek=here();X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
  X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
- layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel()
+ layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel();else renderInspector()
 }
 function toggleSidebar(){toggle('hidden',!q('#shell').classList.contains('no-tree'))}
 async function action(b,e){
  /* 창 안의 것을 누르면 다음 창도 처음 누른 단추 옆에 뜬다 */
  X.from=b.closest?.('#layer')&&X.anchor?.isConnected?X.anchor:b;
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
- const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done'];
+ const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','recast-go','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done','chat-go','rules-save','rule-pr'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
  if(X.popup&&!keep.includes(a))dismiss(false);
  if(a.startsWith('au-'))return autoAct(a.slice(3),d);
  if(a.startsWith('me-'))return memoDo(a.slice(3),d);
+ if(a==='sure'||a==='line'||/^(pr|note|notes|file)-(?!search|edit|line)/.test(a))return changeDo(a,d);
  if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
   case 'home':goHome();break;
@@ -26,7 +28,7 @@ async function action(b,e){
   case 'inspector':toggle('inspect',q('#shell').classList.contains('no-inspector'));break;
   case 'focus':toggle('subtle');break;
   case 'spread':X.subtle=false;X.hidden=false;write('hidden',false);toggle('inspect',true);break;
-  case 'reset':X.side=280;X.split=.5;write('width',280);write('split',.5);layout();break;
+  case 'reset':X.side=baseWidth();X.split=.5;saveWidths();layout();break;
   case 'theme':theme(d.value);syncTheme();for(const el of qa('.seg button'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'pop':window.open(location.href,'_blank','noopener');break;
   case 'back':move(-1);break;
@@ -47,8 +49,9 @@ async function action(b,e){
   case 'file-search':searchDialog(true);break;
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
+  case 'more-threads':X.wide.has(d.p)?X.wide.delete(d.p):X.wide.add(d.p);renderTree();
+   if(!X.wide.has(d.p))q(`[data-focus="${CSS.escape('more'+d.p)}"]`)?.scrollIntoView({block:'nearest'});break;
   case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
-  case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;
   case 'project-menu':projectMenu();break;
@@ -60,12 +63,18 @@ async function action(b,e){
   case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
   case 'general':goHome();break;
   case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
+  case 'moved':item(id)?visit('',id):hpOpenArc();break;   // 되돌리기 전의 차례처럼 보관된 것은 목록에 없다
   case 'close-tab':X.tabs=X.tabs.filter(n=>n!==id);write('tabs',X.tabs);if(id===X.thread)visit(X.project);else renderTabs();break;
   case 'new':scopePicker(true);break;
   case 'scope':scopePicker();break;
   case 'target':case 'add-target':case 'remove-target':case 'all-targets':case 'thread-only':changeTarget(d,a);break;
   case 'set-scope':commitScope();break;
-  case 'set-engine':draft().engine=d.name;renderControls();q('#entry').focus();break;
+  case 'set-engine':{
+   const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(picking().engine));
+   if(way){pickGliding(d.name,{},way);X.popup.fit(way)}
+   break
+  }
+  case 'recast-go':await recastGo(b);break;
   case 'flip':{
    const it=(autos()[d.key]||[]).find(v=>String(v.id)===d.id);if(!it)break;
    const on=!it.on,raw=it.raw,put=v=>{if(d.key==='sched')raw.status=v?'on':'paused';else raw.on=v;renderTool()};
@@ -74,20 +83,18 @@ async function action(b,e){
    catch(e){put(!on);message(failure(e,'바꾸지 못했어요'))}
    break
   }
-  case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
+  case 'main':case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
-  case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
+  case 'made-talk':if(X.avail<TALK&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
-  case 'other':openOther(d.k,d.id);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
-  case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;
-  case 'decide':await decide(d);break;
-  case 'send':case 'confirm-send':await sendRequest();break;
-  case 'review-request':reviewDraft();break;
+  case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
+  case 'listen':listen();break;
+  case 'send':await sendRequest();break;
   case 'request-mode':permissionPicker();break;
   case 'mode-choose':choosePermission(d.level);break;
   case 'mode-yes':choosePermission('super',true);break;
@@ -104,13 +111,31 @@ async function action(b,e){
    if(key===currentKey()){renderControls();q('#entry').focus()}
    break
   }
-  case 'attach':q('#upload').click();break;
-  case 'remove-file':draft().files.splice(+d.i,1);renderControls();break;
+  case 'attach':attachMenu();break;
+  case 'attach-file':q('#upload').click();break;
+  case 'pick-issue':await issuePicker();break;
+  case 'remove-file':draft().files.splice(+d.i,1);keepFiles();renderControls();break;
+  case 'redo':redo(d.ask?{ask:+d.ask}:{talk:+d.talk});break;
+  case 'redo-off':redoOff();break;
+  case 'answer-to':answerTo(id);break;
+  case 'answer-off':draft().reply=null;renderControls();q('#entry').focus();break;
+  case 'to-turn':X.going={key:currentKey(),till:Date.now()+2500};towardTurn();break;
+  case 'redo-where':{const r=draft().redo;r.k=r.k==='fork'?'edit':'fork';renderControls();q('#entry').focus();break}
+  case 'chat':chatOpen(d.e,d.id);break;
+  case 'chat-go':await chatGo();break;
+  case 'many':draft().many=!draft().many;renderControls();q('#entry').focus();break;
+  case 'site':await sitePicker();break;
+  case 'site-pick':draft().site=d.id?{id:d.id,name:d.name}:null;renderControls();q('#entry').focus();break;
+  case 'commits':await commitLog();break;
+  case 'rules':await rulesOpen();break;
+  case 'rules-save':await rulesSave();break;
+  case 'rule-pr':b.ariaChecked=String(b.ariaChecked!=='true');break;
   case 'expand-entry':popup('expand','요청 쓰기',`<textarea class="editor" aria-label="요청 쓰기" autofocus>${esc(draft().text)}</textarea>`,textBtn('expand-done','접기','primary'),true);break;
   case 'expand-done':dismiss();q('#entry').focus();break;
   case 'combine':combine(d.entry);break;
   case 'receipt':await receipt(d.entry);break;
   case 'reload':await refresh(true);break;
+  case 'open-place':mcOpen(d.name);break;
   case 'earlier':X.limit=Math.min(200,X.limit+60);await readConversation();break;
   case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:'instant'});break;
   case 'details':await details(job);break;
@@ -120,7 +145,7 @@ async function action(b,e){
    else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
    break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
-  case 'reload-panel':await loadPanel();break;
+  case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
   case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
   case 'point':{
@@ -130,10 +155,9 @@ async function action(b,e){
   }
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
   case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
-  case 'change':X.file=d.i;showPanel('changes',false);break;
+  case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
   case 'checked':toggleCheck(+d.i);break;
-  case 'next-change':X.file=String((+X.file+1)%X.patch.files.length);renderInspector();break;
-  case 'line':case 'file-note':quoteChange(d);break;
+  case 'issue':addText(d.url);break;
   case 'read-file':await browse(d.path,true);break;
   case 'browse':await browse(d.path);break;
   case 'hit':showPanel('files',false);await browse(d.path,true,+d.line);break;
@@ -146,15 +170,15 @@ async function action(b,e){
    break;
   case 'save-file':await saveFile();break;
   case 'terminal':showPanel('terminal');break;
-  case 'term-select':X.term=d.tid||null;await loadTerms();break;
-  case 'term-new':{
-   const where=outputPlace();if(!where){message('프로젝트나 스레드를 골라 주세요');break}
-   const result=await post('/term',{where,cols:80,rows:24});
-   if(!result.id||outputPlace()!==where)break;
-   X.term=result.id;await loadTerms();q('#command')?.focus();break
-  }
-  case 'term-write':await terminalWrite();break;
-  case 'term-interrupt':await terminalWrite('\x03');break;
+  case 'term-select':X.term=d.tid||null;X.raw=!!d.raw;await loadTerms();break;
+  case 'term-new':dismiss();await newTerm(d.shell,d.run);break;
+  case 'term-shells':await termShells();break;
+  case 'term-ports':await portList();break;
+  case 'port':portMenu(d.port);break;
+  case 'end-port':portEnd(d.port);break;
+  case 'stop-port':await portStop(d.port);break;
+  case 'term-write':terminalWrite();break;
+  case 'term-interrupt':shell?.type('\x03');break;
   case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>돌고 있는 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;
   case 'stop-term':if(X.term)await post('/term/'+encodeURIComponent(X.term)+'/close',{});X.term=null;await loadTerms();break;
   case 'dismiss':dismiss();break
@@ -165,14 +189,9 @@ function setupEvents(){
  ui.addEventListener('focusin',e=>{
   if(composer.contains(e.target)&&X.index?.workfolders)nearFolders()
  });
- let press=null;const pressKey=b=>[b.dataset.do,b.dataset.focus,b.dataset.id,b.dataset.p,b.dataset.k,b.getAttribute('aria-label')||b.textContent].join('|');
- addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.('button[data-do]');press=b&&ui.contains(b)?{b,k:pressKey(b)}:null},true);
- addEventListener('pointercancel',()=>{press=null},true);
- addEventListener('pointerup',e=>{
-  const was=press;press=null;if(!was||was.b.isConnected)return;
-  const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-do]');
-  if(b&&!b.disabled&&pressKey(b)===was.k)b.click()
- },true);
+ let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
+ addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
+ addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
  ui.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-do]');if(e.target===q('#layer')){dismiss();return}
   if(!b||b.disabled||b.dataset.doing)return;
@@ -190,11 +209,13 @@ function setupEvents(){
  ui.addEventListener('input',e=>{
   const el=e.target,s=X.popup;
   if(s?.when)whenInput(e);
-  if(el.id==='auto-sheet')sheetDirty();
+  if(el.closest('#auto-sheet'))sheetDirty();
+  if(el.dataset.focus==='note'&&care.note)care.note.text=el.value;
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
+   if(el.id==='entry')hush();
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
-   draft().text=el.value;if(el.id!=='entry')q('#entry').value=el.value;
+   draft().text=el.value;keepText();if(el.id!=='entry')q('#entry').value=el.value;
    fitInput();renderControls()
   }
   if(el.id==='query'&&!e.isComposing)search(el.value);
@@ -207,14 +228,22 @@ function setupEvents(){
   }
  });
  ui.addEventListener('compositionend',e=>{if(e.target.id==='query')search(e.target.value)});
- ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask'){if(X.tool==='memo')memoSay();else askAuto()}if(e.target.dataset.form==='new')makeAuto()});
+ ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask')sendAsk();if(e.target.dataset.form==='new')makeAuto()});
  q('#upload').onchange=e=>{addFiles(e.target.files);e.target.value=''};
- q('#entry').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
+ /* 붙여 넣은 그림과 파일은 작성칸이 받는다. 빈 곳을 눌러 초점이 없어도. 엑셀처럼 글과 그림을 함께 담아 두는 것은 글로 붙는다 */
+ doc.addEventListener('paste',e=>{
+  const kept=e.clipboardData,el=ui.activeElement,elsewhere=el&&el.id!=='entry'&&(el.matches('input,textarea')||shell?.pre.contains(el));
+  if(!X.on||X.tool||X.popup||X.aux||S.settingsOpen||elsewhere||!kept?.files.length||kept.getData('text/plain'))return;
+  e.preventDefault();addFiles(kept.files)
+ });
  const box=q('#chat');
  box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('hovering')}};
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
  box.ondrop=e=>{box.classList.remove('hovering');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
- q('#log').addEventListener('scroll',followEnd,{passive:true});
+ const log=q('#log');log.addEventListener('scroll',()=>{if(log.clientHeight===X.tall)followEnd()},{passive:true});   // 창의 높이가 막 바뀌었으면 아래에서 본다
+ for(const own of ['wheel','pointerdown','keydown'])log.addEventListener(own,()=>{X.going=null},{passive:true});
+ log.addEventListener('scrollend',towardTurn);   // 굴리던 힘이 남아 가던 길이 끊겼으면 이어서 간다
+ new ResizeObserver(()=>{if(X.ended)log.scrollTop=log.scrollHeight;followEnd()}).observe(log);   // 끝을 보고 있었으면 창이 낮아지거나 작성칸이 커져도 끝을 본다
  q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
  setupGrips();openSea()
@@ -227,12 +256,21 @@ function walk(zone,by){
  return true
 }
 studioKeys=function(e){
+ if(e.key==='Escape'&&light.on()){e.preventDefault();e.stopImmediatePropagation();light.stop(false);return true}   // 적는 칸이 먼저 받으면 안내가 남는다
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
+ if(!X.on&&X.popup&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();dismiss();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
+ const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
+ if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
+ if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
+ /* 얹어 둔 옛 화면의 카드에 적힌 번호 키. 그 안을 누르지 않았어도 적는 중만 아니면 듣는다 */
+ if(X.aux&&!X.popup&&!mod&&!e.altKey&&/^[1-9]$/.test(key)&&!el?.matches('input,textarea,[contenteditable=true]'))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
+ if(!X.popup&&turnCard.key(e,ui)){hit();return true}
  if(X.popup){
   if(key==='Escape'){hit();dismiss()}
   else if(mod&&key.toLowerCase()==='s'&&X.popup.type==='edit'){hit();q('[data-do=save-file]')?.click()}
@@ -245,13 +283,14 @@ studioKeys=function(e){
    const rows=qa('#dialog-body button:not(:disabled)'),i=rows.indexOf(el);hit();
    rows[key==='Home'?0:key==='End'?rows.length-1:(i+(key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus()
   }else if(X.popup.type==='search'&&['ArrowDown','ArrowUp'].includes(key)){
-   const list=qa('#matches button,#hits button'),i=list.findIndex(b=>b.matches('.at'));hit();
+   const list=qa('#matches button,#chats button,#hits button'),i=list.findIndex(b=>b.matches('.at'));hit();
    list[i]?.classList.remove('at');const to=list[(i+(key==='ArrowDown'?1:-1)+list.length)%list.length];to?.classList.add('at');to?.scrollIntoView({block:'nearest'})
-  }else if(key==='Enter'&&el?.id==='query'){hit();(q('#matches .at,#hits .at')||q('#matches button,#hits button'))?.click()}
+  }else if(key==='Enter'&&el?.id==='query'){hit();(q('#matches .at,#chats .at,#hits .at')||q('#matches button,#chats button,#hits button'))?.click()}
   else if(key==='Enter'&&el?.id==='project-name'){hit();q('[data-do=create]').click()}
   return true
  }
  if(INTAB&&e.altKey&&!mod&&!e.shiftKey&&/^(KeyN|Digit[1-9])$/.test(e.code)){hit();if(e.code==='KeyN'){X.from=null;scopePicker(true)}else qa('#tabs .tab')[+e.code.slice(5)-1]?.click();return true}
+ if((INTAB?e.altKey&&!mod:mod&&!e.altKey)&&!e.shiftKey&&/^Key[ID]$/.test(e.code)){hit();e.code==='KeyI'?nextTurn():lookChanges();return true}
  if(key==='?'&&!el?.matches('input,textarea,select')){hit();X.from=q('[data-do=keys]');menu('keys');return true}
  if(mod&&!e.altKey){
   const k=key.toLowerCase();
@@ -269,13 +308,14 @@ studioKeys=function(e){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
- if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
+ if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
-  if(el?.id==='entry'){hit();el.blur()}
+  if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
   else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}
+  else if(sayOut()){hit();sayAtHome('')}
  }
  return true
 }

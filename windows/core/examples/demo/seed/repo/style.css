@@ -1,0 +1,38 @@
+body {
+  margin: 0;
+  font: 16px/1.6 system-ui, sans-serif;
+  color: #2b2118;
+  background: #fffaf3;
+}
+
+header {
+  padding: 24px 16px;
+  background: #c75b45;
+  color: #fff;
+}
+
+.menu {
+  list-style: none;
+  margin: 0;
+  padding: 16px;
+}
+
+.menu li {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eadfce;
+}
+
+.menu img {
+  width: 64px;
+  height: 64px;
+}
+
+button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #c75b45;
+  color: #fff;
+}

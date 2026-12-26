@@ -211,7 +211,7 @@ usage.engines: { 이름: { runs, tokens } }   오늘 플롭이 엔진별로 쓴 
 
 ```
 POST /capture            {text, from, mode?, engine?, to?}
-                           engine: 이번 한 번만 맡길 엔진 이름.  to: 에이전트 이름(그 에이전트에게 하는 말).
+                           engine: 이번 한 번만 맡길 엔진 이름. 함께 model(engines[].choices[].id), effort(low·medium·high·xhigh·max)도. effort 는 engine 없이 혼자 보내도 되고(맡을 AI 는 알아서), 맡은 모델에 없는 노력이면 바로 아래 것으로. 없으면 알아서, 고를 수 없는 값이면 400.  to: 에이전트 이름(그 에이전트에게 하는 말).
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
 POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)
@@ -302,8 +302,10 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞과 같고, 첨부가 있으면 files: 저장한 개수
 ```
 
-- `type`: image/jpeg png webp gif, audio/webm mp4 x-m4a m4a aac mpeg wav x-wav ogg (`;codecs=` 같은 뒷부분은 무시). 그 밖이면 415.
-- `data`: 파일 내용 base64(data: 머리 없이). 하나 20MB, 한 번에 6개, 요청 전체 40MB 까지(넘으면 413).
+- `type`: 무엇이든 됩니다. 모르는 종류는 `application/octet-stream` 과 `name` 으로 보내면 형식을 스스로 알아봅니다.
+- `data`: 파일 내용 base64(data: 머리 없이). 하나 70MB, 한 번에 10개, 요청 전체 100MB 까지(넘으면 413).
+- `up`: 큰 파일은 `data` 대신 먼저 나눠 올리고 그 번호를 적습니다. `POST /upload {id?, name, type, size, at, data}` → `{id, got, done}`. 첫 조각은 `id` 없이 보내고, 그다음은 답의 `got` 을 `at` 으로 적어 이어 보냅니다. 조각 하나는 8MB 까지, 파일 하나는 2GB 까지. 끊기면 `data` 없이 물어 `got` 부터 이어 갑니다. 하루가 지나면 지웁니다.
+- 이 기능이 있는지는 `/health` 의 `features` 에 `anyfile` 이 있는지로 압니다.
 - `transcript`: 음성일 때 화면이 받아쓴 글(선택). 이 Mac 에는 음성 받아쓰기 도구가 없어서, 없으면 AI 는 소리 내용을 모릅니다.
 - `files` 가 있으면 `text` 가 비어도 됨("첨부한 것을 보고 내용을 알려 줘" 로 채움).
 - 저장 자리: `~/Work/_AI작업실/첨부/YYYY-MM-DD/HHMMSS-n.확장자` (받은 파일 이름은 쓰지 않음). 내용은 로그에 남기지 않음.
@@ -770,10 +772,10 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 설정 `report_gate`: `{"off": false, "rewrite": true, "engine": "claude", "model": "haiku", "timeout": 90}`. `off: true` 면 예전 길. 환경 `PLOP_REPORT_GATE=0` 도 끔.
 - 시험: `tests/v115_report_test.py`(38, 가짜 Claude 의 `영어보고`·`보고시험`).
 - **보고 수준**(사용자 2026-11-30 02:19 "초급자·중급자·고급자로 설정에서, 나는 쉽게. 출처나 프로그래밍 말 없이 자연어로만"): 설정 `report_level` = `"easy"`(초급자, 기본) · `"mid"`(중급자) · `"pro"`(고급자).
-  - easy: 끝남 보고(head·changes·missed·evidence)에 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름 빼고)이 있으면 가벼운 모델이 일상어로 고쳐 쓴다. mid: 파일 이름은 두고 긴 위치·주소·코드만. pro: 거르지 않음(한국어·길이·이름만).
-  - 일하는 AI 의 지시문에도 수준 한 줄이 들어간다(`prompts/work.md` 의 `{report_rule}`). 결과 파일은 예전처럼 자세히.
+  - 카드의 문장(head·points·changes·missed·evidence)은 **수준과 상관없이 늘 쉬운 말**이다. 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름과 맡긴 말에 있던 낱말은 빼고)이나 80자 넘는 문장이 있으면 가벼운 모델이 고쳐 쓴다. 수준은 펼쳐 보는 `said`·`mine` 에 위치를 남길지와 아래 화면만 정한다.
+  - 일하는 AI 의 지시문에도 같은 규칙이 들어간다(`prompts/work.md` 의 `{report_rule}`). 결과 파일은 예전처럼 자세히.
   - `GET /report/level` → `{"report_level", "report_levels": [{"id", "label", "desc"}]}`, `POST /report/level {"report_level": id}` (답은 같은 모양 + ok). `state.report_level`.
-  - 화면: easy 면 끝남 창의 위치 복사 줄·'AI가 남긴 말'·고른 AI 까닭을 숨김, mid 는 위치 줄만 보임, pro 는 모두.
+  - 화면: easy 면 끝남 창의 위치 복사 줄·'AI가 남긴 말'·고른 AI 까닭을 숨김, mid 는 위치 줄만 보임, pro 는 모두. 글(said·more) 속의 파일 자리는 easy 면 쉬운 말(표, 글), mid 면 파일 이름만, pro 면 위치 그대로다.
 
 ## 끝난 일로 대화 시작하기 (talkabout.py, 2026-11-30)
 - `GET /state`: `talk_about: true`, `talk_about_now: {job, title} | null`
@@ -986,7 +988,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 명세 ai-system/일흐름-정돈/명세.md 2~7절. 옛 칸(state·now·now_ai)은 그대로 두고 더한다.
 
 - `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|new|done), `need`, `steps`, `sub`, `title_by`(auto|user).
-  - `need = {"kind": "ask|pick|ship|check|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`.
+  - `need = {"kind": "ask|pick|ship|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`. 끝난 일을 봐 달라는 것(check)은 답이 없어도 되므로 need 가 아니다: phase 는 new 이고, 결과 카드의 `lines` 에 id `look` 한 줄로 온다(목록정돈-1225).
     단추는 `call` 이 있으면 그 path 로 POST(body 그대로), `open: "compose"` 면 줄 작성칸으로, pick 은 시안 고르기 창(`open: "drafts"`, ref "job:N").
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
   - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
@@ -997,7 +999,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 plop 에 접근할 수 있는 기기에 공유된다.
 - `POST /threads/:id/pin`과 기존 대화 상세·보내기 경로를 재사용한다. 초안은 보내기와 별개로 보관한다.
 - `state.inbox = {"count", "new", "pending"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
-- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
+- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 결과 카드에 한 줄로 보임, 내 차례가 아님).
 - GET /appfix 는 설치 전 요청의 job, file, at, thread, title, job_title, stage, status를 반환한다. 완료된 실행은 phase=done, pending_app=true이며 작업실에서만 반영 대기로 분류한다. 대화 상세의 delivery에는 각 작업의 단계, 실제 시각과 문구를 보낸다.
 - POST /appfix/:job 에 state=progress, at=요청 시각, stage=apply·build·test·install·blocked, 선택 사항 note를 보낸다. 요청서가 바뀌면 409를 반환한다.
 - 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 고친 줄이 설치된 맥 앱 원본에 있고 아이폰에도 직접 설치나 TestFlight 판으로 들어갔으면 서버가 스스로 완료로 바꾼다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.
@@ -1027,7 +1029,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 마크다운 기호(#, **, 표 |, 백틱, >, 코드 울타리)를 걷는다. 목록은 "· " 줄, 표는 "칸 · 칸" 줄.
 - 파일 이름·폴더 위치는 쉬운 말로(.md 글 · .html 화면 · 그림 · 영상 · 문서 · 표 · 코드 · 설정 · 폴더), 조사는 받침에 맞춘다. 인터넷 주소(https)는 그대로.
 - 거는 자리: state.talk[].text·event: talk, GET /threads/:id 의 plop 말, state.mine[].title·note, 메신저 글(plop·update·servers 는 위치까지, 바깥 에이전트 글은 기호만), 바깥 알림 제목·글, 끝난 일 보고(head·changes·evidence·missed·said·mine).
-- 바로 앞 사용자 말이 위치를 물으면("파일 어디 있어", "위치 알려 줘", "파일 이름 뭐야") 그 답은 위치를 그대로 둔다. 보고 수준이 고급자(pro)면 보고도 위치를 둔다.
+- 바로 앞 사용자 말이 위치를 물으면("파일 어디 있어", "위치 알려 줘", "파일 이름 뭐야") 그 답은 위치를 그대로 둔다. 보고 수준이 고급자(pro)면 펼쳐 보는 말에도 위치를 둔다.
 - 글 결과의 작은 미리 보기 그림(/done/:id/thumb)도 기호를 걷은 글로 찍는다.
 
 결과 창
@@ -1202,7 +1204,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos/<n>/later` 나중에(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
 - `POST /memos/<n>/fold` 보관 · `/unfold` 다시 담기(예전 `/archive`·`/restore` 도 같다). 적용했던 메모를 다시 담으면 적용함으로 돌아간다
 - 메모 점검 1217(화면 낱말: 담아 둠 · 찾아 온 것 · 적용함 · 보관, 꺼낸 카드는 "plop 의 제안", 단추는 AI에게 맡기기 · 나중에 · 내일 알려 주기)
-  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기: 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
+  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기(`when` 에 때를 주면 그때. "금요일", "2027-01-05 09:00". 못 알아듣거나 지난 때면 400): 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
   - `POST /memos/<n>/unremind` 걸어 둔 알림 취소 · `POST /memos/<n>/unapply` 적용 되돌리기(아직 시작 안 한 일은 그만두고 담아 둠으로, 적용한 메모가 아니면 400)
   - `POST /memos/<n>/edit {title?, text?}` 글 고치기(text 는 직접 적은 메모의 글·링크 메모면 함께 적은 말. 글이 바뀌면 plop 이 다시 본다)
   - `POST /memos/<n>/delete` 삭제(최근 삭제된 항목으로, 30일) · `POST /memos/<n>/undelete` 되살리기 · `POST /memos/clear {state: "folded"}` 보관한 메모 한꺼번에 삭제 → `{ok, n, say}`
@@ -1268,15 +1270,10 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 막는 것(permissions 종류 keybox, 설정과 상관없이 막음): security 의 꺼내기·내보내기·풀기·접근 목록 바꾸기·넣기·지우기, 도우미 직접 부르기·바꾸기, 열쇠고리 파일 읽기, DYLD 끼워 넣기, 파일로 써서 돌리기도. 설치판(`protect_self`)은 일 AI 가 plop 코드 폴더를 고치는 것도 막음.
 - 시험: `tests/keybox_test.py`(21), `tests/keylend_1210_test.py`(57), 진짜 열쇠고리 `bash tests/keyhelper_e2e.sh`(11).
 
-## 남이 설치하는 길 (vault-1210, tools/install·tools/release)
+## 남이 설치하는 길
 
-- 꾸러미 만들기: `python3 tools/release/build_release.py [--out 폴더] [--zip]` → `plop-<판>/설치하기.command · 지우기.command · 읽어보기.txt · app/`. 개인 자료·기록·백업·시험·터널·이 Mac 전용 파일은 빼고, "사용자"은 "사용자"로. 집 경로·계정·키 모양이 남으면 멈춤.
-- 받는 디스크 이미지: `build_release.py --app` → `plop-<판>.dmg`(tools/setup/dmg.py). 보이는 것은 plop.app 하나이고, 두 번 누르면 스스로 응용 프로그램 폴더에 들어감. plop.app(tools/setup, macOS 13 이상)이 창 하나에서 깔고·올리고·지우며, 설치 스크립트·서버·Mac 앱은 그 안 `Contents/Resources` 에 있음. 처음 설정이 끝나면 macOS 26 이상에서는 Mac 앱이 그 자리를 이어받고, 그 아래에서는 그 창이 그대로 plop 화면이 됨. 숨은 이름 "plop 설치.app" 은 1.17.1 까지의 plop 이 새 판을 받을 때 찾는 것이라 남겨 둠.
-- 설치하기: 새 파일을 `~/Library/Application Support/plop/.new` 에 모두 갖춘 뒤에야 쓰던 plop 을 끄고 `{app,plop.app}` 을 바꿔 끼움 → 처음 설정(`first_config.py`, 깔린 claude·gemini·codex 로 역할, 작업 폴더 `~/plop/작업실`, self_restart 끔, protect_self 켬) → 키 보관소 도우미 → `~/Library/LaunchAgents/app.plop.server.plist`(PLOP_DATA·PLOP_SERVER_PORT) → 켜질 때까지 확인 → 화면 열기. 어디서 멈추든 쓰던 판과 등록 파일로 저절로 돌아감. 다시 열면 새 판으로 바꾸고 설정·기록은 그대로.
-- 서버를 돌리는 묶음(`plop.app`, tools/runtime): 제 이름과 서명을 가진 실행기와 파이썬. 그래서 시스템 설정의 권한·로그인 항목 목록에 "plop" 으로 보이고, Apple 명령어 도구가 없어도 됨(코드 일을 맡길 때만 필요. 없는 Mac 에서 AI 가 git·python3 을 불러도 받기 창이 뜨지 않게 `tools/standin` 이 대신 받음, devkit.py). 새 판에서도 내용이 같으면 바꾸지 않음. 묶음이 없거나 안 도는 Mac(인텔)은 전처럼 명령어 도구의 파이썬을 씀.
-- 창이 읽을 줄: `PLOP_PROGRESS=1` 이면 `@plop step files|backup|start|app`, `@plop fail tools|agents|space|copy|config|register|start`, `@plop done <포트>`.
-- 시험: `tests/install_1222_test.py`(34, 흉내 낸 Mac), `tests/devkit_1222_test.py`(26), 진짜 설치 파일로는 `.github/scripts/mac-install.sh`(GitHub 의 깨끗한 Mac).
-- 지우기: 끄고, 따로 돌던 AI 일도 멈추고, 휴지통으로. 설정·기록·열쇠고리의 키는 물어보고. 옮기지 못한 것이 있으면 알리고 실패로 끝남.
+- 꾸러미를 묶고, 깔고, 다음 판으로 바꾸고, 되돌리고, 지우는 것은 저장소의 `mac/` 이 맡음(`mac/README.md`).
+- 지우기
   - `POST /remove {keep}` 이 Mac 의 화면에서만(다른 기기·중계·AI 일은 403). 답을 준 뒤 지우기 스크립트가 따로 돌아 서버까지 끔. `keep` 이 참이면 자료는 그대로. 설치판이 아니면 409, 그때 `GET /update` 의 `remove` 도 false.
 
 ### 처음 만나는 화면 (welcome-1222, web/welcome)
@@ -1315,7 +1312,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
   - 15초마다 다시 보고 15분 안에 바로 씀이 되면 끝나요.
 - `POST /engines/scan` → 지금 다시 찾기(connect 와 같은 꼴).
 - 찾는 곳: 터미널판(흔한 자리 8곳·nvm)이 먼저, 없으면 Claude 앱 안 Claude Code(가장 새 판), ChatGPT 앱 안 Codex. 로그인 확인은 공식 상태 명령(`claude auth status`, `codex login status`, `agy login --status`)만 써요. 로그인 정보 파일·열쇠고리는 열지 않아요.
-- 다른 모듈도 `detect.find_bin(names, env_var)` 하나로 찾아요(engines/cli.py, tools/install/first_config.py, weekly.py, autotune.py, engines/agy.py).
+- 다른 모듈도 `detect.find_bin(names, env_var)` 하나로 찾아요(engines/cli.py, weekly.py, autotune.py, engines/agy.py).
 
 <!-- cli-1211 -->
 ## 터미널 명령의 서버 몫 (cli.py, cli-1211)
@@ -1333,7 +1330,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 - `POST /site/:n/pr {confirm, title?, body?, draft?, to?: parent|fork, auto?}` → `{ok, url, made, number, prs: [{site, branch, ok, url, made, number?, error?, fix_job?, auto?}]}`
   포크면 409 `{ask: "원본 저장소로 낼까요?", fork, parent, choices}`. GitLab·Bitbucket 은 요청 만드는 주소만(made false). 올리기·만들기가 실패하면 그 출력을 붙여 같은 일에 '고쳐 줘'를 한 번만(fix_job). 규칙 pr never 면 409.
 - `GET /site/:n/pr` → `{number, url, state: open|merged|closed|draft, checks: pass|fail|running|none, review: approved|changes|commented|none, mergeable, prs}`
-- `POST /site/:n/pr/merge {method?, confirm}` · `/close {confirm}` · `/reopen {confirm}` · `/ready` · `/rerun` (gh run rerun --failed) · `/edit {title?, body?, reviewers?, labels?}` · `/comment {body, path?, line?, confirm}` → `{ok, results}` (실패 409)
+- `POST /site/:n/pr/merge {method?, confirm, number?}`(number 는 보고 있던 PR 번호, 지금 것과 다르면 409) · `/close {confirm}` · `/reopen {confirm}` · `/ready` · `/rerun` (gh run rerun --failed) · `/edit {title?, body?, reviewers?, labels?}` · `/comment {body, path?, line?, confirm}` → `{ok, results}` (실패 409)
 - `GET /site/:n/pr/comments` → `{comments: [{kind: comment|review|line, who, body, at, state?, path?, line?, site}]}`
 - `GET /signals/log` → `{items: [{at, source, what, why}]}` (최근 200, 지켜보기에서 넘긴 까닭 포함)
 - `state.tools.gh = {state, user}`, `state.done[].x.pr = {number, state, checks}`
@@ -1440,9 +1437,31 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 | `[보여주기] 경로 \| 설명` | 파일을 답 아래에(`talk[].media`) |
 | `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
 | `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
+| `[보여주기] 그리기: 제목 \| 그릴 모습` | 그 자리에서 한 장을 그려 답 아래에(`talk[].media`, 이름은 `caption`). 끝에 `\| 앞 그림` 을 더하면 이 대화에서 방금 그린 그림을 고친다. 로그인한 Gemini 가 있을 때만 쓰고 15초에서 40초 걸린다. 그동안 `event: doing` 의 `say` 는 "그림 그리는 중"(끄기 `talk_draw: false`) |
+| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
+
+**답의 모양**: `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 사진의 주소는 모두 서버 안의 길이다.
+
+- `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소. 지도 그림과 주소·전화는 Mac 의 지도로 찾는다. 곁에 두는 작은 프로그램(windows/places)이 없으면 오지 않는다.
+- `{t: "table", rows, head, versus: [{name, photo?, ratio?, src?}]}`: 나란히 견주기. 첫 줄이 이름이다.
+- `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 선과 막대만 아는 앱을 위한 것으로, `graph` 와 같은 것을 말할 때만 함께 온다. `hot` 은 짚어 보일 막대.
+- `{t: "table", rows, head, graph}`: 도표. 화면은 받은 자리에 놓기만 한다. 자리는 모두 0~1, `tone` 은 0(가장 진함)~5. 모르는 `kind` 면 `rows` 를 표로 그린다.
+  - 공통: `{kind, form, title, unit?, legend?: [{name, tone}], note?, table?, alt}`. `table` 이면 표로 보기를 둔다. `alt` 는 그림을 볼 수 없을 때 읽을 한 줄.
+  - `rows`: `rows: [{name, sub?, lanes: [{bars: [[a, b, tone]], dots?: [[x, tone]], text}]}], zero?, limit?: {p, text}, marks?: [{p, text}], fold?`
+  - `columns`: `cols: [{name, bars, text}], ticks: [{p, text}], zero?, limit?, joined?, end?, say`
+  - `line`: `x: [이름], xs?: [자리], lines: [{name, tone, pts: [자리|null]}], notes: [{i, line, text, up}], ticks, zero?, limit?, say`
+  - `scatter`: `pts: [[x, y, 이름, tone]], show: [이름을 보일 차례], xticks, ticks, xname, yname, say`
+  - `grid`: `cols: [이름], rows: [{name, cells: [[진하기|null, 글]]}], words?, say`
+  - `share`: `parts: [{name, f, text, tone}]`      `multi`: `charts: [line …]`
+- `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
+- `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
+- 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.
+- 사진은 답이 끝날 때 한 번 찾는다(늦어도 7초). 찾은 사진은 그림을 볼 수 있는 가벼운 AI 가 한 장에 모아 직접 보고 맞는 것만 고른다(5~10초, `event: doing` 의 "사진 고르는 중"). 맞는 것이 없거나 볼 수 있는 AI 가 없으면 사진 없이 오고, 사진을 달라는 말이었으면 답의 글에 그렇게 적힌다. 인터넷에는 사용자가 말했거나 방금 인터넷에서 찾은 이름만 보내고, 일정의 장소는 인터넷에서 찾은 것만 보낸다.
 
 - 대화 AI 를 거치지 않고 바로 답하는 말은 글 전체가 정해진 꼴일 때뿐이다("예약 목록", "메모: …", "알림 소리 바꿔 줘", "뭘 기억하고 있어?", 링크만 보낸 말). 이때는 `pending` 이 아니라 처음부터 `to: "talk"` 로 온다. 다른 낱말이 하나라도 섞이면 대화 AI 가 읽는다(`plain.py`).
-- `event: route {reply_id, to, jobs?}`: `pending` 이던 말이 갈 곳을 정했을 때. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- `event: doing {reply_id, do, say}`: 답을 기다리는 동안 AI 가 지금 하는 일. `say` 를 그대로 보인다("생각하는 중", "‘내일 서울 날씨’ 검색 중", "사진 보는 중"). `do` 는 갈래(think, web, page, file, photo, video, sound, find, link, run, sort, hand, write). 저장하지 않으니 못 받은 화면은 "생각하는 중"을 보이면 된다.
+- `event: route {reply_id, to, jobs?, unsure?}`: `pending` 이던 말이 갈 곳을 정했을 때. `to: "talk"` 에 붙는 `unsure: false` 는 옛 앱을 위한 것이다. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- '일로 맡기기' 권하기: 답이 끝난 뒤 맡아서 해 둘 일이 남았으면 대화 줄에 `extra.offer: "task"` 가 붙는다(`event: talk` 와 `state.talk`). 화면은 이것이 있을 때만 단추를 띄우고, 누르면 `POST /reroute {talk, to: "task"}`. 답이 끝나고 1~5초 뒤에 오며, 없으면 권하지 않는 것이다. 사용자가 그 사이 다음 말을 했으면 오지 않는다(`offer.py`).
 - 첫 화면에서 온 말이 일로만 가면 `to: "task"`, 말풍선 글은 "일로 맡겼어요 · 제목", AI 가 쓴 한 문장은 `extra.say`. 스레드 안에서는 `to: "talk"` 에 `extra.then.jobs`, 글은 그 한 문장이다.
 - `/capture` 에 실어 보낸 것(AI·모델, 여러 AI, 어디서, 붙일 도구, 파일)은 대화 AI 가 일로 넘길 때 그 일에 붙는다. 끝난 일에 "이건 제미나이로 다시 해 줘"처럼 AI 를 짚어 이어 말하면 그 일도 그 AI 가 잇는다.
 - `entries.text` 는 늘 사용자가 쓴 그대로다. AI 가 앞 맥락을 풀어 적은 것은 `entries.sense` 에 따로 두고, 나누는 AI 와 일하는 AI 에게 함께 준다. 허락 없이 보내도 되는지 같은 판단에는 `text` 만 쓴다.

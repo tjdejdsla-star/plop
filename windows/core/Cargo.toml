@@ -1,0 +1,81 @@
+[package]
+name = "plop-core"
+description = "The part of plop that stays on: it takes a line, hands it to the AI programs on this PC and keeps the results."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "plop_core"
+
+[[bin]]
+name = "plop-core"
+path = "src/main.rs"
+
+[[example]]
+name = "demo"
+required-features = ["practice"]
+
+[features]
+# 보기 plop(examples/demo)을 지을 때만 켠다. 열쇠고리, 휴지통, 권한 묻기를 흉내로 바꾸고 이 컴퓨터에서 정말 도는 것을 보이지 않는다
+practice = []
+
+[dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.23.1"
+bytes = "1.12.2"
+chacha20poly1305 = "0.11.0"
+chrono = "0.4.46"
+fancy-regex = "0.22.0"
+flate2 = "1.1.11"
+futures-util = "0.3.34"
+getrandom = "0.4.4"
+hmac = "0.13.0"
+http-body-util = "0.1.5"
+hyper = "1.13.1"
+hyper-util = { version = "0.1", features = ["tokio"] }
+# 한글 이름을 모아 쓰는 데(util::nfc). url 이 이미 데려온 것
+icu_normalizer = "2.4.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# 폰이 화면 보기의 이름과 암호를 잠그는 옛 약속(RFB 방식 30)에만 쓴다. sha2 와 한 집 것이라 더 딸려 오지 않는다
+md-5 = "0.11.0"
+parking_lot = "0.13.0"
+portable-pty = "0.9.0"
+regex = "1.13.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+# float_roundtrip: 때(초)를 적었다 읽어도 끝자리까지 같아야 "그때의 그 일"인지 견줄 수 있다
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.11.3"
+tar = { version = "0.4", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util", "signal"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
+tower-service = "0.3.3"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier", "gzip", "json"] }
+url = "2.5.9"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+
+[build-dependencies]
+flate2 = "1.1.11"
+serde_json = "1.0.157"
+
+# 같은 Wi-Fi 에 이름표를 붙이는 것. Mac 은 제가 가진 dns-sd 를 쓴다(os/mac_nearby.rs)
+[target."cfg(not(target_os = \"macos\"))".dependencies]
+mdns-sd = "0.23.1"
+
+# 커널에 묻는 부름(sysctl, libproc, kill)의 모양만 적힌 것. 나무에 이미 있다
+[target."cfg(target_os = \"macos\")".dependencies]
+libc = "0.2.192"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Power", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell", "Win32_Globalization", "Win32_System_Console", "Win32_System_Time", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+
+# 화면을 바뀐 자리만 잡는 길(DXGI)은 COM 이라 windows-sys 로는 부를 수 없다. 창(windows/app)이 이미 쓰는 것이다
+[target."cfg(windows)".dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"]
+

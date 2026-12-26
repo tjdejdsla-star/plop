@@ -43,13 +43,12 @@ const light=(()=>{
   if(!box)return;const old=box,cb=after;cancelAnimationFrame(raf);box=null;after=null;list=[];
   delete old.dataset.on;old.dataset.off='1';setTimeout(()=>old.remove(),220);cb?.(finished)
  }
- /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다 */
+ /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다. Esc 는 studioKeys 가 받는다 */
  addEventListener('pointerdown',e=>{
   if(!box||box.contains(e.target))return;const r=hole.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stop(false)
  },true);
  for(const k of ['wheel','touchmove'])addEventListener(k,()=>{held=true},{passive:true,capture:true});
- addEventListener('keydown',e=>{if(box&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop(false)}},true);
  return {show,stop,on:()=>!!box}
 })();
 const scroller=e=>{for(e=e.parentElement;e&&e!==doc.body;e=e.parentElement)if(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;return null};
@@ -62,18 +61,19 @@ sfFlash=function(name){
  (function go(){const r=setRow(name);if(!r){if(++n<10){if(n===3&&!s3More){s3More=true;redrawSettings()}setTimeout(go,120)}return}
   r.scrollIntoView({block:'center',behavior:'instant'});light.show([{at:()=>setRow(name),say:'',pad:2,round:12,life:2200}])})()
 };
-/* 설정을 열고, 바꿀 줄을 밝힌다 */
-/* 처음 한 번: 적기, 보내기, 나뉜 줄 보기 */
+/* 처음 한 번: 적기, 보내기. 보내는 순간 걷어서 물방울의 답이나 폴더 고르기를 가리지 않고, 일이 되어 제 줄이 생기면 그때 그 줄을 밝힌다 */
+const lastSaid=()=>+asList(D.talk).filter(t=>t.role==='me').at(-1)?.id||0;
 function firstTour(){
  if(!isHome())goHome(false);
- const before=new Set(ids().map(t=>t.id)),fresh=()=>ids().find(t=>!before.has(t.id)),entry=q('#entry');
+ const before=new Set(ids().map(t=>t.id)),was=lastSaid(),fresh=()=>ids().find(t=>!before.has(t.id)),sent=()=>X.pending.size>0||lastSaid()!==was||!!fresh(),entry=q('#entry');
  const example=tl('이번 주 소식 찾아서 정리해 줘');
+ const watch=(n=0)=>{const t=fresh();if(!t){if(n<200)setTimeout(watch,300,n+1);return}
+  if(isHome())light.show([{at:()=>q(`#home-flow [data-focus="flow${t.id}"]`),say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}])};
  light.show([
-  {at:()=>q('#composer'),say:'시킬 일을 적어요',pad:4,round:22,start:()=>entry.focus({preventScroll:true}),done:()=>entry.value.trim().length>3||!!fresh(),
+  {at:()=>q('#composer'),say:'시킬 일을 적어요',pad:4,round:22,start:()=>entry.focus({preventScroll:true}),done:()=>entry.value.trim().length>3||sent(),
    give:['예시로 해 보기',()=>{entry.value=example;entry.dispatchEvent(new Event('input',{bubbles:true,composed:true}));entry.focus()}]},
-  {at:()=>q('#composer .send'),say:'보내요',round:99,done:()=>!!fresh()},
-  {at:()=>{const t=fresh();return t?q(`#home-flow [data-focus="flow${t.id}"]`):q('#home-drop')},say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}
- ])
+  {at:()=>q('#composer .send'),say:'보내요',round:99,done:sent}
+ ],done=>{if(done)watch()})
 }
 /* 첫 설정(web/welcome)을 마치고 아직 아무것도 안 맡긴 사람: 간단히 보기로 시작하고, 위의 안내를 한 번만 저절로 보여 준다 */
 let greeted=false;
@@ -81,5 +81,6 @@ function greet(){
  const F=D.firstrun;if(greeted||!F||F.show||!X.on||X.waiting)return;
  greeted=true;if(ids().length||!asList(F.todo).some(t=>t.id==='send'&&!t.done))return;
  try{if(!localStorage.getItem('plopView'))setView('simple')}catch{}
- if(!F.no_ai&&!read('tour',0)){write('tour',1);setTimeout(firstTour,900)}
+ /* 그새 다른 것을 열었으면 끌고 오거나 덮지 않고, 다음에 켤 때 보여 준다 */
+ if(!F.no_ai&&!read('tour',0))setTimeout(()=>{if(lastSaid()||!isHome()||X.popup||S.settingsOpen)return;write('tour',1);firstTour()},900)
 }

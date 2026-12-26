@@ -1,0 +1,13 @@
+[
+  {"name": "plop_capture", "description": "사용자의 PC 에서 도는 개인 일꾼 plop 에 일을 맡긴다. 오래 걸리거나 그 PC 의 파일·앱이 필요한 일에 쓴다. 돌려준 일 번호로 plop_status·plop_result 를 부른다. 비밀 값(키·비밀번호)은 넣지 않는다.",
+   "inputSchema": {"type": "object", "properties": {
+     "text": {"type": "string", "description": "맡길 일. plop 이 혼자 읽어도 알게 무엇을·어디서·끝나면 무엇이 있어야 하는지 두세 문장"},
+     "project": {"type": "string", "description": "plop 프로젝트 이름(선택)"},
+     "schema": {"type": "object", "description": "결과를 이 JSON Schema 꼴로 받고 싶을 때(선택). plop_result 의 answer 에 담겨 온다"}}, "required": ["text"]}},
+  {"name": "plop_status", "description": "맡긴 일의 지금 상태(하는 중·끝남·내 차례 확인 수·나뉜 갈래)를 본다. 이 키로 맡긴 일만.",
+   "inputSchema": {"type": "object", "properties": {"n": {"type": "integer", "description": "일 번호"}}, "required": ["n"]}},
+  {"name": "plop_result", "description": "끝난 일의 결과(요약·결과 파일·글·answer)를 받는다. 아직이면 done=false.",
+   "inputSchema": {"type": "object", "properties": {"n": {"type": "integer", "description": "일 번호"}}, "required": ["n"]}},
+  {"name": "plop_ask", "description": "plop 이 사용자에게 묻고 기다리는 것(내 차례)을 보고 답한다. 인자 없이 부르면 목록, {id, allow, note} 는 확인 카드에 이번 한 번 답하기, {n, text} 는 끝난 일에 이어 말하기. 사용자가 답을 정해 줬을 때만 답한다.",
+   "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "allow": {"type": "boolean"}, "note": {"type": "string"}, "n": {"type": "integer"}, "text": {"type": "string"}}}}
+]

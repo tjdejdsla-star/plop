@@ -9,8 +9,8 @@
 
 ## 설치
 
-남에게 줄 판은 `tools/release/build_release.py --app` 이 만드는 `plop-<판>.dmg` 입니다. 그 안의 plop.app(`tools/setup/`)이 창 하나에서 설치와 처음 설정을 끝내고, 그 화면은 `web/welcome/` 입니다.
-설치 자리 `~/Library/Application Support/plop/{app,data,logs}`, 작업 구역 `~/plop/작업실`, 늘 켜 두기 launchd `app.plop.server`.
+남에게 주는 판은 이제 Rust 로 쓴 본체(`../windows/core`)로 냅니다. 묶고 설치하는 것은 `../mac` 에 있고, 처음 만나는 화면은 여기 `web/welcome/` 입니다.
+이 파이썬 서버는 1.18.0 까지의 판이 쓰던 것입니다.
 
 개발할 때는 이 폴더에서 바로 켭니다.
 

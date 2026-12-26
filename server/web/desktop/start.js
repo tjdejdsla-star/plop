@@ -1,8 +1,9 @@
 function syncTheme(){
  if(!node)return;
  const mode=root.dataset.pc==='k'?'dark':'light';
- if(node.dataset.theme!==mode){node.dataset.theme=mode;host.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync()}
+ if(node.dataset.theme!==mode){node.dataset.theme=mode;host?.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync()}
  const settings=S.settingsOpen||root.classList.contains('wd-settings');
+ if(!X.on&&node.className)return;   // 좁은 화면 위에 AI 창만 떠 있다
  host.toggleAttribute('data-studio-settings',!!settings&&X.on);
  node.inert=!X.on||!!settings;
  q('.frame',SR).inert=X.on&&!X.aux&&!settings
@@ -10,12 +11,12 @@ function syncTheme(){
 function mountStudio(){
  const style=doc.createElement('style');
  style.textContent=`
- :host([data-studio]) .frame.web{position:absolute;inset:0;visibility:hidden;pointer-events:none;overflow:hidden}
- :host([data-studio]) .frame.web *{pointer-events:none!important}
+ :host([data-studio]) .frame.web{position:absolute;inset:0;visibility:hidden;overflow:hidden}
+ /* 자리를 내준 동안(data-aux)은 누를 수 있는 것을 원래 규칙에 맡긴다. 모두 켜면 안 보이는 알림이 답장 칸 가운데를 덮는다 */
+ :host([data-studio]:not([data-aux])) .frame.web,:host([data-studio]:not([data-aux])) .frame.web *{pointer-events:none!important}
  :host([data-studio][data-aux]) .frame.web{inset:auto!important;left:var(--ax)!important;top:var(--ay)!important;width:var(--aw)!important;height:var(--ah)!important;border-radius:14px;z-index:0;visibility:visible;background:var(--bg);box-shadow:0 0 0 .5px #8884,0 0 0 100vmax var(--back-desk,#f7f7f7)}
  :host([data-studio][data-aux=page]) .frame.web{border-radius:0 0 14px 14px}
  :host([data-studio-dark]){--back-desk:#101010}
- :host([data-studio][data-aux]) .frame.web,:host([data-studio][data-aux]) .frame.web *{pointer-events:revert!important}
  :host([data-studio][data-aux]) .dr,:host([data-studio][data-aux]) .drshow{display:none!important}
  :host([data-studio][data-aux]) .frame.web>.app{height:100%!important}
  :host([data-studio][data-aux]) #mn{width:100%;flex:1;min-width:0}
@@ -23,6 +24,9 @@ function mountStudio(){
  :host([data-studio-settings]) .settings-layer{inset:0!important}
  :host([data-studio-settings]) .frame.web .settings-layer:not([hidden]),:host([data-studio-settings]) .frame.web .settings-layer:not([hidden]) *{visibility:visible;pointer-events:auto!important}
  :host([data-studio-settings]) .frame.web .settings-layer:not([hidden]) [hidden]{display:none!important}
+ /* 설정에서 누른 것의 알림(찾았어요, 저장하지 못했어요 …). 덮인 화면과 함께 가려지지 않게 설정 위에 띄운다 */
+ :host([data-studio-settings]) .frame.web .toast.on,:host([data-studio-settings]) .frame.web .toast.on *{visibility:visible;pointer-events:auto!important}
+ :host([data-studio-settings]) .frame.web .toast{z-index:200}
  :host([data-aux=page]) .dw.one .dm{width:100%;max-width:760px;margin-inline:auto}:host([data-aux=page]) .dw:not(.one),:host([data-aux=page]) .bd:has(.dw:not(.one))~.ft{width:100%;max-width:1180px;margin-inline:auto;box-sizing:border-box}
  :host([data-aux=page]) .bd:has(.dw.one)~.ft .comp{max-width:792px;margin-inline:auto!important}:host([data-aux=page]) .bd:has(.dw.one)~.ft{padding-inline:16px!important}
  :host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.edge{display:none!important}:host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.back{width:100%!important;background:var(--paper)!important}:host([data-aux=page]) .ib-head{display:none}:host([data-aux=page]) .t-dark #mn:has(>.pane.edge>.pg-none)>.pane.back{background:#161616!important}
@@ -35,13 +39,39 @@ function mountStudio(){
  :host([data-aux-one]) #mn>.pane.back{display:none!important}:host([data-aux-one]) #mn>.pane.edge{left:0!important;width:100%!important}
  :host([data-aux=side]) :is(.desk-zoom-btn,.crumb2){display:none!important}:host([data-aux=side]) .ph .mid{visibility:hidden}:host([data-aux=side]) .ph{border-color:transparent!important}:host([data-aux=side]) .dw .dm{width:100%;max-width:640px;margin-inline:auto}:host([data-aux=side]) #mn .ft .comp{max-width:688px;margin-inline:auto!important}:host([data-aux=side]) #mn .ft{padding-inline:16px!important}
  :host([data-aux=page][data-aux-one]) .pane.edge .ph{display:none!important}
- :host([data-aux]) .app:not(.nar) .pjst{display:none!important}:host([data-aux]) .ib-head{padding-inline:24px!important}
+ :host([data-aux]) .ib-head{padding-inline:24px!important}
  #studio[hidden]{display:none!important}
  #studio{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:auto;z-index:1}
+ #studio.lone{position:fixed;background:none;z-index:2147483600}
  :host([data-aux]:not([data-studio-settings])) #studio{background:none;pointer-events:none}
  `;
  node=doc.createElement('div');node.id='studio';node.hidden=true;
- SR.append(style,node);ui=node.attachShadow({mode:'open'});buildFrame();setupEvents();
+ (SR||doc.body).append(style,node);ui=node.attachShadow({mode:'open'});buildFrame();setupEvents();turnCard.listen(ui);resultCard.listen(ui);byHand.listen(ui);
+ turnCard.join({
+  on:()=>X.on,threads:()=>ids().filter(t=>t.phase==='me'),thread:item,
+  redraw(){X.thread||X.project?renderConversation(false,true):renderDecision();renderTool();sidebar();if(X.aux)render(false)},
+  tell:message,after(){if(X.project&&!X.thread&&belowEnd()<240)q('#log').scrollTop=q('#log').scrollHeight;ibLoad(true);cardsLoad(true);refresh()},
+  open:x=>visit(x.project||'',x.id),
+  look:(x,job,all)=>all?auxiliary('made',()=>openJobResult(job),{title:x.title,one:true}):look({id:x.id,job}),
+  compose(x){if(X.project&&!X.thread&&x.id)return answerTo(x.id);visit(x.project||'',x.id);q('#entry').focus()},
+  log(){renderConversation(false,true);if(X.aux){thRender(false,true);if(DN.id!=null)doneFill(DN.id)}},
+  reload(){ibLoad(true);cardsLoad(true);refresh(true);if(X.aux)doneAgain()},
+  own(job,line){look({id:X.thread||line,job});return true},
+  job:it=>X.aux?turnCard.narrow.job(it):look({id:X.thread,job:it.job}),   // 자세한 화면에서는 그 일의 창이 열린다(그만두기가 거기 있다)
+  changes(id){chooseJob(id,false,X.thread,false);showPanel('changes')},
+  pr(id){chooseJob(id,false,X.thread,false);careLoad(id,true);X.file='';showPanel('changes')},
+  menu(el,rows){
+   const r=el.getBoundingClientRect();
+   popAt(r.right-210,r.bottom+4,m=>{
+    m.dataset.gi='1';
+    for(const [label,go] of rows){
+     const b=doc.createElement(go?'button':'div');b.textContent=label;m.append(b);
+     if(!go){b.className='cap';continue}
+     b.type='button';b.setAttribute('role','menuitem');b.onclick=()=>{popClose();go()}
+    }
+   })
+  }
+ });
  new MutationObserver(syncTheme).observe(root,{attributes:true,attributeFilter:['class','data-pc']});
  new ResizeObserver(()=>{if(X.on){layout();fitInput()}}).observe(node);
  new ResizeObserver(()=>fitDevices()).observe(q('#output'));
@@ -69,7 +99,10 @@ function begin(){
  X.tabs=asList(read('tabs',[])).filter(item);
  X.last={p:t?.project||first,id:t?.id||0};
  const back=X.back;X.back=null;   // 창을 줄였다 넓히면 보던 자리로
- if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('')
+ if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('');
+ const at=sessionStorage.getItem('plopSettingsAt');sessionStorage.removeItem('plopSettingsAt');   // 언어를 바꾸면 화면을 새로 연다. 보던 설정으로 돌아간다
+ if(at)preferences(at);
+ else if(matchMedia('(pointer:fine)').matches)q('#entry').focus({preventScroll:true})   // 열자마자 쓴다
 }
 function beginKept(){
  const kept=X.index?null:read('index',null);
@@ -90,10 +123,10 @@ async function refresh(force=false){
    const changed=force||JSON.stringify(data)!==JSON.stringify(prior);
    if(X.thread&&!item(X.thread)||X.project&&!projectExists(X.project)||X.thread&&item(X.thread)?.project!==X.project){
     if(X.tool){if(!X.pending.size&&!X.popup){X.thread=0;X.job=0;showTool(X.tool,null,'pop',X.of)}return}
-    if(!X.pending.size&&!X.popup){visit(item(X.thread)?.project||(projectExists(X.project)?X.project:names()[0]||''),item(X.thread)?.id||0);message('목록이 바뀌었어요')}
+    if(!X.pending.size&&!X.popup){visit(item(X.thread)?.project||(projectExists(X.project)?X.project:names()[0]||''),item(X.thread)?.id||0);if(!undoing)message('목록이 바뀌었어요')}   // 방금 내가 지웠으면 되돌리기를 덮지 않는다
     return
    }
-   sidebar();renderTool();renderControls();
+   sidebar();renderTool();wakeTool();renderControls();
    const latest=item(X.thread)?.job;
    if(X.thread&&latest&&latest!==X.job&&!X.pin&&latest!==prior?.items.find(t=>t.id===X.thread)?.job)chooseJob(latest);
    if((changed||back||!X.loading)&&!X.aux)await readConversation();
@@ -127,14 +160,17 @@ function activate(){
  liveFeedTimer=setInterval(()=>{
   if(doc.hidden)return;
   if(!X.on||X.offline||X.aux==='page')return schedule(500);
-  noteAnswers();
+  isHome()?renderHome():noteAnswers();greet();   // 말은 목록과 따로 온다. 지난 대화가 새 답을 기다리지 않게
+  if(X.tool==='auto')autoLoad();
   const writing=!X.project&&!X.thread&&asList(D.talk).some(t=>t.done===false&&!t.failed)||roomEvents().some(t=>t.wait)||timeline().some(t=>t.kind==='talk'&&t.done===false);
   if(!X.syncing&&(writing||Date.now()-(X.lastPoll||0)>14000)){X.lastPoll=Date.now();refresh()}
-  renderTool();if(X.tool&&!X.thread&&!X.pick&&!X.job&&paneOf()==='blank')wakeTool()
+  renderTool();wakeTool()
  },2400)
 }
+window.addEventListener('plop-connection',()=>{if(X.on&&composerOffline()){X.offline=true;sidebar()}});   // 끊긴 것은 다음 물음을 기다리지 않고 바로 안다
 window.addEventListener('plop-reconnected',()=>schedule(1));
 window.addEventListener('plop-work-changed',()=>schedule());
+window.addEventListener('plop-project-renamed',e=>{projectRenamed(e.detail);schedule(1)});
 window.addEventListener('focus',()=>schedule(200));
 doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){schedule(1);wakeGlass();sea.sync()}});
 mq.addEventListener('change',()=>queueMicrotask(activate));

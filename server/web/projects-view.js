@@ -22,7 +22,9 @@ function pjList(){
 const pjSorted=p=>[...p.threads].sort((a,b)=>ORD[a.s]-ORD[b.s]);
 // 새 결과는 사람이 눌러야 본 것이 되므로 저절로 고르지 않는다.
 const pjFirst=p=>p&&pjSorted(p).find(t=>t.s!=='new');
-const pjMark=s=>s==='end'||!s?'':markOf({s});
+// 목록의 표시: 노란 점 내 차례, 고리 하는 중, 검은 점 안 본 결과, 회색 네모 기다림·멈춤. 본 것은 없다.
+const pjRest=t=>['wait','paused','later'].includes(t.raw?.phase);
+const pjMark=(s,rest)=>s==='end'||!s?'':rest?'<i class="m-rest"></i>':s==='run'?'<i class="m-turn"></i>':markOf({s});
 const pjState=p=>p.loose&&pjLoose().length?'mine':pjSorted(p)[0]?.s;
 const PJS={mine:'내 차례',run:'하는 중',new:'새 결과'};
 const pjCur=()=>{ const d=!narOn()&&selOf('projects'), p=d&&findT(d.id)[0]; return p?p.n:LOOSE; };
@@ -37,17 +39,14 @@ function pjShots(t,max=2){
   if(!L.length)return '';
   return `<div class="pjr">${L.slice(0,max).map((u,i)=>`<button data-act="done" data-id="${t.id}" aria-label="${esc(t.t)} 결과 ${i+1}">${ic('doc')}${u?`<img data-src="${esc(u.charAt(0)==='/'?API+u:u)}" alt="">`:''}</button>`).join('')}${L.length>max?`<small>+${L.length-max}</small>`:''}</div>`;
 }
-// 12-18 일 앞에 그 일을 한 AI 색점(앱과 같게). 글 왼쪽 끝이 밑글·결과 선과 맞게 점은 바깥에 건다.
-// 12-18 Claude 스레드 목록 결(좁은 화면): 줄 앞 점 자리에 상태를 먼저, 없으면 AI 색점. 넓은 화면은 상태를 오른쪽에 그대로 둔다.
-function pjAi(t){ const k=aiKey((t.raw?.ai||[])[0]), m=pjMark(t.s); return (m?`<span class="mk pjst" aria-hidden="true">${m}</span>`:'')+(k?`<span class="ai dot pjai${m?' under':''}" data-ai="${k}" aria-hidden="true"><i></i></span>`:'') }
 function pjRow(t,cur){
   const when=t.s==='end'?tookOf(t):'';   // 12-17 사용자 "프로젝트의 일에도 날짜는 없애고": 때는 빼고 첫 일의 걸린 시간만(앱과 같게)
   const sub=t.raw?.pending_app?'반영 대기':t.s==='mine'?t.ask||PJS.mine:t.s==='run'?workMeta(t).desc||PJS.run:when;
-  return `<button class="row pjl${t.s==='end'?' end':''}${cur?' cur':''}" data-act="pick" data-v="th:${t.id}" data-tid="${t.id}"${cur?' aria-current="true"':''}><span class="tx">${pjAi(t)}<span class="tt">${esc(t.t)}${pinMark(t)}${isMutedT(t.id)?MUTEI:''}</span>${sub?`<span class="lt">${esc(sub)}</span>`:''}</span><span class="mk"${PJS[t.s]?` role="img" aria-label="${PJS[t.s]}"`:''}>${pjMark(t.s)}</span></button>${pjShots(t)}`;
+  return `<button class="row pjl is-${t.s}${cur?' cur':''}" data-act="pick" data-v="th:${t.id}" data-tid="${t.id}"${cur?' aria-current="true"':''}><span class="tx"><span class="tt">${esc(t.t)}${pinMark(t)}${isMutedT(t.id)?MUTEI:''}</span>${sub?`<span class="lt">${esc(sub)}</span>`:''}</span><span class="mk"${PJS[t.s]?` role="img" aria-label="${pjRest(t)?'멈춤':PJS[t.s]}"`:''}>${pjMark(t.s,pjRest(t))}</span></button>${pjShots(t)}`;
 }
 function pjSection(p,sel,made){
   const extra=p.loose?pjLoose():[], rows=pjSorted(p), state=pjState(p), mine=extra.length+rows.filter(t=>t.s==='mine').length;
-  const all=extra.map(x=>()=>`<button class="row pjl" data-act="${x.act}" data-id="${esc(x.id)}"><span class="tx"><span class="tt">${esc(x.t)}</span><span class="lt">${esc(x.s)}</span></span><span class="mk" role="img" aria-label="${PJS.mine}">${pjMark('mine')}</span></button>`)
+  const all=extra.map(x=>()=>`<button class="row pjl is-mine" data-act="${x.act}" data-id="${esc(x.id)}"><span class="tx"><span class="tt">${esc(x.t)}</span><span class="lt">${esc(x.s)}</span></span><span class="mk" role="img" aria-label="${PJS.mine}">${pjMark('mine')}</span></button>`)
     .concat(rows.map(t=>()=>pjRow(t,sel?.id===t.id)));
   const cut=S.pjMore.has(p.n)?all.length:PJN, left=all.length-cut, name=esc(PN(p.n)), rcur=sel?.t==='room'&&sel.id===p.n;
   return `<section class="pjs" data-pjn="${esc(p.n)}"><div class="pjh" data-v="${esc(p.n)}"${p.loose?'':` data-pj="${esc(p.n)}"`}><button class="pjgo${rcur?' cur':''}" data-act="${p.loose?'pjfold':'pjroom'}" data-v="${esc(p.n)}"${rcur?' aria-current="true"':''}>${ic('deskFolder','pji')}<span class="pjn"><b>${name}${isMutedP(p.n)?MUTEI:''}</b></span><span class="num">${mine>1?mine:''}</span><span class="mk"${PJS[state]?` role="img" aria-label="${PJS[state]}"`:''}>${pjMark(state)}</span></button><button class="pjcv" data-act="pjfold" data-v="${esc(p.n)}" aria-expanded="false" aria-label="${name} 펼치기">${ic('chev','cv')}</button></div>

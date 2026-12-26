@@ -5,7 +5,7 @@ const WEEK='월화수목금토일';
 const settle=(busy,then,n=0)=>busy()&&n<200?setTimeout(()=>settle(busy,then,n+1),60):then();
 /* 받자마자 그린다. 다음 차례의 새로 그리기(2초마다)를 기다리면 방금 한 일이 늦게 보인다 */
 const reload=(busy,load)=>settle(busy,()=>{load(true);settle(busy,()=>{if(X.tool)renderTool()})});
-const autoAgain=()=>reload(()=>auBusy,autoLoad);
+const autoAgain=()=>reload(autoRead.busy,autoLoad);
 const dropSched=id=>{const l=schedList(),i=l.findIndex(s=>s.id===id);if(i>=0)l.splice(i,1)};
 const putSched=row=>{const l=schedList();if(!l.some(s=>s.id===row.id)){l.push(row);l.sort((a,b)=>a.id-b.id)}};
 const clock=at=>{const [h,m]=at.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'')};
@@ -28,12 +28,13 @@ function autoDoc(){
  const {key,id}=X.pick||{key:'new'};
  if(key==='new')return newAuto();
  if(id==='__mem')return memoryDoc();
- const it=chosenAuto();if(!it)return empty('지운 자동화예요');
+ const it=chosenAuto();if(!it)return empty('끝났거나 지운 자동화예요');
  const r=it.raw||{},open=AU.text&&AU.text.of===key+id;
  const more=key==='signal'?'':icon('au-more','더 보기','more');
  const run=key==='signal'||!it.on||r.kind==='tool'||r.event?'':btn('au-run','지금 하기',r.busy?'하는 중':'지금 하기','text soft',{},r.busy||AU.busy===key+id?'disabled':'');
  const facts=[],says=String(it.s||''),cut=says.replace(/\s*(미리 )?(?:줄을|스레드를) 열고.*$/,''),what=key==='signal'?cut===says?says:cut+' 스레드를 열어요':r.prompt||(key==='sched'?r.text||'':it.s);
  if(key==='sched'){
+  loadRuns(r);
   facts.push(line('언제',esc(r.say||it.rp),'au-when'));
   facts.push(line('다음',it.on?esc(r.next_say||whenDay(r.next)):'꺼 둠'));
   if(r.project)facts.push(line('프로젝트',esc(r.project)));
@@ -41,13 +42,13 @@ function autoDoc(){
  }
  if(key==='addon'){if(it.w)facts.push(line('언제',esc(softTime(it.w))));if(!it.on)facts.push(line('상태','꺼 둠'));if(r.error)facts.push(line('문제',esc(r.error)))}
  if(key==='signal'){
-  facts.push(`<div class="line"><b>생기면</b><span class="grow"></span><span class="picks" role="group" aria-label="생기면">${[['ask','먼저 묻기'],['run','바로 맡기기']].map(([k,l])=>btn('au-do',l,l,r.do===k?'chosen':'',{k},`aria-pressed="${r.do===k}"`)).join('')}</span></div>`);
+  if(id!=='page')facts.push(`<div class="line"><b>생기면</b><span class="grow"></span><span class="picks" role="group" aria-label="생기면">${[['ask','먼저 묻기'],['run','바로 맡기기']].map(([k,l])=>btn('au-do',l,l,r.do===k?'chosen':'',{k},`aria-pressed="${r.do===k}"`)).join('')}</span></div>`);
   if(r.error)facts.push(line('문제',esc(r.error)))
  }
  const can=key==='sched'||r.editable&&r.prompt;
  const past=key==='sched'?AU.runs.get(id)||(r.last?[{at:r.last.at||r.last,note:r.last.note||r.last.text}]:[]):key==='addon'?(r.last?.at?[{at:r.last.at,note:r.last.note,failed:r.last.ok===false}]:[]):asList(S.sigX?.recent).filter(v=>v.source===id);
  return `<div class="doc">${docHead(it.t,run+more)}${facts.length?card(facts):''}
-  ${id==='server'?watchDoc():what?`<h3>하는 일</h3>`+(open?`<div class="card"><textarea id="auto-text" data-id="${key+id}" rows="3" maxlength="2000" aria-label="하는 일">${esc(AU.text.was)}</textarea><div class="acts">${textBtn('au-text-no','취소','soft')}${textBtn('au-text-yes','저장','primary')}</div></div>`
+  ${id==='server'?watchDoc():id==='page'?pagesDoc():what?`<h3>하는 일</h3>`+(open?`<div class="card"><textarea id="auto-text" data-id="${key+id}" rows="3" maxlength="2000" aria-label="하는 일">${esc(AU.text.was)}</textarea><div class="acts">${textBtn('au-text-no','취소','soft')}${textBtn('au-text-yes','저장','primary')}</div></div>`
    :card([can?btn('au-text','하는 일 고치기',`<span class="grow">${esc(what)}</span>${ic('pencil')}`,'line long'):`<div class="line long"><span class="grow">${esc(what)}</span></div>`])):''}
   ${past.length?`<h3>지난 기록</h3>`+card(past.slice(0,8).map(pastRow)):''}</div>
   ${key==='sched'?askBar('7시 반으로 바꿔 줘','말로 고치기'):key==='addon'?askBar('평일 아침 8시로 바꿔 줘','말로 고치기'):id==='server'?askBar('블로그 멈추면 알려 줘','지켜볼 서버 더하기'):''}`
@@ -58,6 +59,10 @@ function watchDoc(){
  const now=asList(x.servers),found=asList(x.found);
  return (now.length?`<h3>지켜보는 서버</h3>`+card(now.map(w=>row(w.label,w.down?'꺼짐 '+(w.since||''):w.url?host(w.url):'',textBtn('au-unwatch','빼기','soft',{id:w.id})))):'')+
   (found.length?`<h3>이 Mac 에서 켜져 있는 것</h3>`+card(found.map(f=>row(f.label,host(f.url),textBtn('au-watch','지켜보기','soft',{port:f.port})))):'')
+}
+function pagesDoc(){
+ const all=asList(S.sigX?.pages),part=(name,list,sub)=>list.length?`<h3>${name}</h3>`+card(list.map(p=>`<div class="line"><b class="truncate">${esc(p.label)}</b><small class="truncate">${esc(sub(p))}</small><span class="grow"></span>${textBtn('au-unpage','빼기','soft',{id:p.id})}</div>`)):'';
+ return part('지켜보는 페이지',all.filter(p=>p.on),p=>p.lost?'읽지 못하고 있어요. 로그인이 풀렸는지 봐 주세요':p.want)+part('알려 드린 페이지',all.filter(p=>!p.on),p=>p.said||p.want)
 }
 /* 새 자동화: 한 줄로 말하거나, 예시를 눌러 고쳐 쓴다 */
 const IDEAS=[
@@ -77,32 +82,53 @@ function memoryDoc(){
  return `<div class="doc">${docHead('나를 기억하기')}
   ${list.length>1?`<div class="tabsrow">${list.map(v=>btn('au-sheet',name(v),esc(name(v)),'tab '+(AU.open===v.id?'chosen':''),{k:v.id},`aria-pressed="${AU.open===v.id}"`)).join('')}</div>`:''}
   ${s?.error?empty('불러오지 못했어요','',textBtn('au-sheet','다시 불러오기','',{k:AU.open})):!s?loadable():
-   `<div class="card write"><textarea id="auto-sheet" data-id="${esc(AU.open+(s.ver||0))}" rows="8" spellcheck="false" aria-label="기억" placeholder="${esc(s.hint||'부르는 이름, 좋아하는 말투처럼 늘 알아 두면 좋은 것')}">${esc(s.text)}</textarea>
-    <div class="acts"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div></div>`}</div>`
+   `<p class="note muted">한 줄에 하나씩 적으면 다음 대화부터 써요. 줄 끝에 (고정)을 붙이면 늘 함께 써요.</p>
+   <div id="auto-sheet" class="sheets">${sheetParts(s.text).parts.map((p,i)=>`${p.name?`<h3>${esc(p.name)}</h3>`:''}<textarea data-id="${esc(AU.open+s.turn+'-'+i)}" rows="${Math.max(1,p.text.split('\n').length)}" spellcheck="false" aria-label="${esc(p.name||'기억')}" placeholder="${esc(SHEET_HINT[p.name]||'')}">${esc(p.text)}</textarea>`).join('')}</div>
+   <div class="sheet-end"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div>`}</div>`
+}
+const SHEET_HINT={'기준':'예: 보고서는 한 장으로','답하는 방식':'예: 짧게, 해요체로','자리':'예: 사진은 바탕 화면의 사진 폴더','나에 대해':'예: 부르는 이름, 하는 일'};
+/* <! 를 그대로 적으면 브라우저가 화면 글의 주석으로 읽는다. 파일은 마크다운 한 장이다. 제목과 안내는 감춰 두고 칸마다 줄만 보였다가, 저장할 때 도로 붙인다 */
+function sheetParts(text){
+ const head=/^\s*(?:# .*\n+)?(?:<[!]--[\s\S]*?-->\s*)?/.exec(text)[0],parts=[{name:'',mark:'',lines:[]}];
+ for(const l of text.slice(head.length).split('\n')){
+  const m=/^#{2,6}\s*(.+?)\s*#*$/.exec(l);
+  if(m)parts.push({name:m[1],mark:l,lines:[]});else parts.at(-1).lines.push(l.replace(/^- /,''))
+ }
+ if(parts.length>1&&!parts[0].lines.join('').trim())parts.shift();
+ return {head,parts:parts.map(p=>({name:p.name,mark:p.mark,text:p.lines.join('\n').trim()}))}
+}
+/* 칸에 적힌 것으로 다시 한 장을 짓는다 */
+function sheetText(){
+ const {head,parts}=sheetParts(AU.sheet.text),boxes=qa('#auto-sheet textarea');
+ const lines=v=>v.split('\n').filter(l=>l.trim()).map(l=>/^(\s*[-*+•]\s|\s*\d{1,3}[.)]\s|#)/.test(l)?l:'- '+l).join('\n');
+ return head+parts.map((p,i)=>[p.mark,lines(boxes[i]?.value??p.text)].filter(Boolean).join('\n')).join('\n\n')+'\n'
 }
 async function loadSheets(){
  try{const r=await jget('/memory');AU.sheets=asList(r.sheets).length?r.sheets:[{id:'me',kind:'me'}]}catch{AU.sheets=[{id:'me',kind:'me'}]}
  if(!AU.sheets.some(v=>v.id===AU.open))AU.open=AU.sheets[0].id;
  loadSheet(AU.open)
 }
+/* 새로 받은 글은 적던 칸을 덮는다. 뺀 줄만 있었으면 판이 그대로라, 판으로는 새로 받은 줄 모른다 */
+const page=s=>({...s,turn:AU.turn=(AU.turn||0)+1});
 async function loadSheet(id){
  AU.open=id;AU.sheet=null;renderTool();
- try{const r=await jget('/memory/'+encodeURIComponent(id));if(AU.open===id)AU.sheet={text:String(r.text||''),ver:r.ver,hint:r.hint}}catch{if(AU.open===id)AU.sheet={error:true}}
+ try{const r=await jget('/memory/'+encodeURIComponent(id));if(AU.open===id)AU.sheet=page({text:String(r.text||''),ver:r.ver,hint:r.hint})}catch{if(AU.open===id)AU.sheet={error:true}}
  renderTool()
 }
 async function saveSheet(){
  const s=AU.sheet,box=q('#auto-sheet');if(!s||!box||s.saving)return;
- const text=box.value;s.saving=true;q('[data-do=au-sheet-save]').disabled=true;
- try{const r=await post('/memory/'+encodeURIComponent(AU.open),{text,ver:s.ver});if(AU.sheet!==s)return;AU.sheet={text:r.text??text,ver:r.ver,hint:s.hint,skip:asList(r.skipped).length};message('저장했어요')}
+ const text=sheetText();s.saving=true;q('[data-do=au-sheet-save]').disabled=true;
+ try{const r=await post('/memory/'+encodeURIComponent(AU.open),{text,ver:s.ver});if(AU.sheet!==s)return;AU.sheet=page({text:r.text??text,ver:r.ver,hint:s.hint,skip:asList(r.skipped).length});message('저장했어요')}
  catch(e){s.saving=false;if(e.status===409)s.clash=true;else{message(failure(e,'저장하지 못했어요'));sheetDirty()}}
  renderTool()
 }
-function sheetDirty(){const b=q('[data-do=au-sheet-save]'),t=q('#auto-sheet');if(b&&t)b.disabled=t.value===AU.sheet?.text}
-async function loadRuns(id,force){
- if(!force&&AU.runs.has(id))return;
- try{const r=await jget('/schedule/'+id+'/runs');AU.runs.set(id,asList(r.runs||r.items));renderTool()}catch{}
+function sheetDirty(){const b=q('[data-do=au-sheet-save]'),t=qa('#auto-sheet textarea');if(b&&t.length)b.disabled=t.every(el=>el.value===el.defaultValue)}
+/* 지난 기록은 한 번 더 돌거나 그 일이 끝났을 때만 다시 받는다 */
+async function loadRuns(r){
+ const mark=[r.id,r.runs,r.health,r.last?.at,r.last?.note].join();if(AU.ran===mark)return;AU.ran=mark;
+ try{const got=await jget('/schedule/'+r.id+'/runs');AU.runs.set(String(r.id),asList(got.runs||got.items));renderTool()}catch{if(AU.ran===mark)AU.ran=''}
 }
-/* 언제: 되풀이를 고르고 시각을 적는다. 서버에는 읽는 말 그대로 보낸다 */
+/* 언제: 되풀이를 고르고 시각을 적는다. 서버에는 읽는 말 그대로 보낸다. 날짜는 해까지 보내야 지난 날을 내년으로 읽지 않는다 */
 const REPEAT=()=>[['day','매일'],['week','평일'],['days',ko()?'요일':'Days'],['month','매달'],['every','간격'],['once','한 번']];
 const unit=(n,u)=>ko()?n+u:n;   // 다른 언어에서는 고르는 칸에 숫자만
 /* 고르기로 다 나타낼 수 없는 되풀이(격주, 30분마다, 다른 나라 시간)는 k 를 비워 둔다. 짐작해서 채우면 저장할 때 바뀌어 버린다 */
@@ -117,7 +143,7 @@ function readWhen(it){
  return w
 }
 const sayWhen=w=>({day:'매일 '+clock(w.at),week:'평일 '+clock(w.at),days:'매주 '+[...w.days].sort().map(n=>WEEK[n]).join('·')+'요일 '+clock(w.at),
- month:'매월 '+w.day+'일 '+clock(w.at),every:w.gap+'시간마다',once:(+w.date.slice(5,7))+'월 '+(+w.date.slice(8,10))+'일 '+clock(w.at)})[w.k];
+ month:'매월 '+w.day+'일 '+clock(w.at),every:w.gap+'시간마다',once:w.date.split('-').map((n,i)=>+n+'년월일'[i]).join(' ')+' '+clock(w.at)})[w.k];
 const timeRow=at=>{
  const [h,m]=at.split(':').map(Number),opt=(v,l,on)=>`<option value="${v}" ${on?'selected':''}>${l}</option>`;
  return `<div class="line"><b>시각</b><span class="grow"></span><span class="picks" role="group" aria-label="오전 오후">${[['am','오전'],['pm','오후']].map(([k,l])=>btn('au-w',l,l,(h<12)===(k==='am')?'chosen':'',{k,f:'half'},`aria-pressed="${(h<12)===(k==='am')}"`)).join('')}</span>
@@ -180,7 +206,7 @@ async function autoAct(a,d){
  }
  if(a==='run'){
   AU.busy=key+id;renderTool();
-  try{await post(key==='sched'?'/schedule/'+it.id+'/run':'/addons/'+encodeURIComponent(it.id)+'/run',{});message('지금 할게요');refresh();if(key==='sched')loadRuns(id,true);else autoAgain()}
+  try{await post(key==='sched'?'/schedule/'+it.id+'/run':'/addons/'+encodeURIComponent(it.id)+'/run',{});message('지금 할게요');refresh();if(key!=='sched')autoAgain()}
   catch(e){message(failure(e,'시작하지 못했어요'))}
   setTimeout(()=>{AU.busy='';renderTool()},900)
  }
@@ -208,13 +234,18 @@ async function autoAct(a,d){
   try{const g=(await signal(encodeURIComponent(d.id)+'/remove',{}))?.removed;message('뺐어요',g?.url?()=>signal('add',{label:g.label,url:g.url}):null)}
   catch(e){message(failure(e,'빼지 못했어요. 잠시 뒤에 다시 해 주세요'))}
  }
+ if(a==='unpage'){
+  const send=async(path,body)=>{const r=await post('/signals/page'+path,body,15000);sigUse(r);renderTool();return r};
+  try{const g=(await send('/'+d.id+'/remove',{}))?.removed;message('뺐어요',g?.on?()=>send('',{url:g.url,title:g.title,want:g.want,every:g.every}):null)}
+  catch(e){message(failure(e,'빼지 못했어요. 잠시 뒤에 다시 해 주세요'))}
+ }
  if(a==='open'){
   const t=+d.id?item(+d.id):madeOwner(d.job);
   if(t)visit(t.project,t.id);else if(+d.job)auxiliary('made',()=>openJobResult(+d.job),{title:'결과',one:true});else message('이 기록의 스레드는 지워졌어요')
  }
  if(a==='idea'){const t=q('#auto-new');t.value=d.t;t.focus();t.setSelectionRange(t.value.length,t.value.length)}
  if(a==='make')makeAuto();
- if(a==='ask')askAuto();
+ if(a==='ask')sendAsk();
  if(a==='sheet')loadSheet(d.k);
  if(a==='sheet-save')saveSheet()
 }
@@ -231,6 +262,8 @@ async function makeAuto(){
   else message(failure(e,'만들지 못했어요'))
  }finally{box.disabled=false}
 }
+/* 아래 적는 칸은 메모와 자동화가 함께 쓴다. 단추로 보내든 Enter 로 보내든 같은 곳으로 간다 */
+const sendAsk=()=>X.tool==='memo'?memoSay():askAuto();
 async function askAuto(){
  const box=q('#auto-ask'),text=box?.value.trim(),it=chosenAuto(),{key,id}=X.pick||{};if(!text||!it||box.disabled)return;
  box.disabled=true;

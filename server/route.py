@@ -11,7 +11,7 @@
   3. 그동안의 결과 (learned): 이 사람의 플롭에서 그 AI 가 그런 일을 해낸 기록(실패, 좋아요·별로)으로 점수를 고친다.
 
 필요한 것을 못 하는 AI 는 뒤로 빼고, 남은 것 가운데 난이도에 맞는 AI 를 고른다.
-설정에 적힌 순서(roles)는 "누가 맡을 수 있는가", "비슷할 때 누구 먼저", "안 될 때 넘길 차례"로만 쓴다.
+설정에 적힌 순서(roles)는 "누가 맡을 수 있는가", "그 일을 똑같이 잘할 때 누구 먼저", "안 될 때 넘길 차례"로만 쓴다.
 알려진 AI 의 특기(PRIOR)는 처음 시작값일 뿐이고, 설정의 good 과 그동안의 결과가 그 위에 얹힌다.
 고른 까닭은 한 줄(pick.why)로 남겨 화면에 보인다.
 """
@@ -61,13 +61,14 @@ _data_cache = {"at": None, "v": None}
 
 @model_harness.once
 def data():
-    """cards.json 을 읽는다(바뀌면 다시 읽는다). → {"engines": {종류: {"card", "good", "evidence"}}, "models": [{"match", "engine"?, "card", "good"?, "evidence"?}]}"""
+    """cards.json 을 읽는다(바뀌면 다시 읽는다). → {"engines": {종류: {"card", "good", "evidence"}}, "models": [{"match", "engine"?, "card", "good"?, "evidence"?}],
+    "talk": {갈래: [AI 종류]}}"""
     try:
         at = os.path.getmtime(CARDS)
     except OSError:
         at = 0
     if _data_cache["v"] is None or _data_cache["at"] != at:
-        v = {"engines": {}, "models": []}
+        v = {"engines": {}, "models": [], "talk": {}}
         with suppress(OSError, ValueError):
             with open(CARDS, encoding="utf-8") as f:
                 raw = json.load(f)
@@ -77,6 +78,8 @@ def data():
                 if isinstance(m, dict) and isinstance(m.get("match"), str):
                     with suppress(re.error):
                         v["models"].append(dict(m, rx=re.compile(m["match"], re.I)))
+            v["talk"] = {k: line for k, line in ((raw.get("talk") or {}).get("order") or {}).items() if isinstance(line, list)}
+            v["finish"] = [str(m).lower() for m in raw.get("finish") or []]
             for k in ("updated", "status"):
                 if raw.get(k):
                     v[k] = str(raw[k])
@@ -115,9 +118,8 @@ P_MISS = 5.0      # 꼭 필요한 것을 못 하면 깎는 점수 (사실상 맨
 P_UNKNOWN = 0.3   # 할 수 있는지 모르면
 P_SHORT = 1.2     # 등급이 한 단계 모자랄 때마다
 P_EXTRA = 0.25    # 등급이 남을 때 (쉬운 일은 가벼운 AI 쪽으로, 어려운 일은 센 AI 쪽으로)
-TIE = 0.2         # 점수 차이가 이보다 작으면 비슷한 것으로 보고 적힌 순서를 따른다
+TIE = 0.2         # 점수 차이가 이보다 작으면 비슷한 것으로 보고, 그 일을 더 잘하는 쪽, 그것도 같으면 적힌 순서
 SPREAD_GAP = 0.15 # (12-03) 비슷할 때 맡은 몫이 이만큼 덜한 구독 AI 가 있으면 그쪽으로 (어려운 일은 그대로 적힌 순서)
-STICK = 0.25      # 하던 대화를 가진 AI 에게 주는 덤 (바로 답하기). 비슷할 때만 이기고, 뚜렷이 더 맞는 AI 가 있으면 진다
 
 # ---- 낱말 규칙: 글에서 일의 종류를 가른다
 # 낱말 사이는 \s+ 로 꼭 띄어 쓴다. (\S+\s*){n} 처럼 빈칸을 비워 둘 수 있게 쓰면 빈칸 없는 긴 덩어리(주소·코드)에서
@@ -176,34 +178,47 @@ def request(text, role="work", need=None, size=None, level=None, uses=None):
     return r
 
 
-# ---- "제미나이로 해 줘"처럼 사람이 AI 를 짚어 말한 것
-_ALIAS = {"claude_code": ["클로드", "claude"], "agy": ["제미나이", "재미나이", "gemini"], "codex": ["코덱스", "codex"],
-          "openai:local": ["로컬", "local", "내 컴퓨터"]}
+# ---- "제미나이로 해 줘"처럼 사람이 AI 를 짚어 말한 것. 부르는 말 → 모델(그 AI 면 아무 모델이나 좋으면 "")
+_ALIAS = {"claude_code": {"클로드": "", "claude": "", "오푸스": "opus", "opus": "opus", "소네트": "sonnet", "소넷": "sonnet", "sonnet": "sonnet",
+                          "페이블": "fable", "fable": "fable", "하이쿠": "haiku", "haiku": "haiku"},
+          "agy": {"제미나이": "", "재미나이": "", "gemini": ""}, "codex": {"코덱스": "", "codex": "", "챗지피티": "", "gpt": ""},
+          "openai:local": {"로컬": "", "local": "", "내 컴퓨터": "", "젬마": "", "gemma": ""}}
 _TO = r"\s*(?:로|으로|한테|에게|보고)\S*?(?:\s+\S+?){0,4}?\s*(?:해|시켜|맡겨|물어|부탁|처리|답|돌려|써|만들|찾|조사|정리)"
 
 
-def named(text, engs):
-    """글에서 사람이 AI 를 짚어 말했으면 그 엔진 이름. engs 는 쓸 수 있는 엔진 목록."""
-    body = str(text or "").partition(_ATT)[0]
+def _said(text, engs, tail=""):
+    """글에 이름이 나온 AI 들 {"claude", "claude:opus", "gemini"}. tail 은 이름 바로 뒤에 와야 하는 말. 같은 AI 의 계정이 여럿이면 앞의 것 하나로 본다."""
+    out, kinds = set(), set()
+    text = str(text or "").partition(_ATT)[0]
     for e in engs:
-        words = set(_ALIAS.get(_kind(e), []))
-        words.add(e.name)
-        if e.label and e.label not in ("AI", "로컬 모델"):
-            words.add(e.label)
-        for w in words:
-            if re.search(re.escape(w) + _TO, body, re.I):
-                return e.name
-    return None
+        words = {} if _kind(e) in kinds else dict(_ALIAS.get(_kind(e), {}))
+        kinds.add(_kind(e))
+        words.update({w: "" for w in (e.name, e.label) if w and w not in ("AI", "로컬 모델")})
+        out |= {e.name + (m and ":" + m) for w, m in words.items() if re.search(re.escape(w) + tail, text, re.I)}
+    return out
+
+
+def _one(refs):
+    """짚은 것이 AI 하나면 그것(모델까지 하나로 짚었으면 "claude:opus"), 없거나 여럿이면 None."""
+    names, models = {x.partition(":")[0] for x in refs}, [x for x in refs if ":" in x]
+    return None if len(names) != 1 else (models[0] if len(models) == 1 else names.pop())
+
+
+def named(text, engs):
+    """글에서 사람이 AI 하나를 짚어 시켰으면 그 AI. 둘 넘게 짚었으면 어느 걸음이 누구 몫인지 낱말로는 알 수 없어 None (나누는 AI 가 읽고 적는다: who)."""
+    return _one(_said(text, engs, _TO))
+
+
+def who(name, text, engs):
+    """나누는 AI 가 "사람이 이 일을 맡으라고 정한 AI"로 적은 이름 → 맡길 AI. 받은 글에 그 이름이 정말 나올 때만 믿는다(나누는 AI 가 스스로 고른 것이 아니게)."""
+    ref, there = _one(_said(name, engs)), _said(text, engs)
+    if not ref or ref in there:
+        return ref
+    return next((x.partition(":")[0] for x in there if x.partition(":")[0] == ref.partition(":")[0]), None)
 
 
 # ---- 한국어 조사
-def _batchim(word):
-    """마지막 글자에 받침이 있는가 (한글이 아니면 없는 것으로 본다). ㄹ 받침은 2."""
-    ch = (word or " ").rstrip()[-1:]
-    if not ("가" <= ch <= "힣"):
-        return 0
-    j = (ord(ch) - 0xAC00) % 28
-    return 0 if j == 0 else (2 if j == 8 else 1)
+_batchim = alloc.batchim
 
 
 def _eul(label):
@@ -368,7 +383,7 @@ def alloc_for(eng, req):
     r["_pace"] = (req.get("pace") or {}).get(getattr(eng, "name", ""))
     r["save"] = settings()["save"]
     try:
-        models = model_harness.inventory(eng)
+        models = model_harness.awake(eng, req)   # 한도에 닿아 쉬는 모델이면 표에서 가까운 아래 단계로
     except Exception:
         models = None
     try:
@@ -397,13 +412,13 @@ def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
     def table(key):
         return next((t[key] for t in (conf, row) if isinstance(t.get(key), dict)), {})
     try:
-        avail = model_harness.inventory(eng)
+        avail = model_harness.awake(eng, req)
         a = alloc_for(eng, req) if (req is not None and role not in ("talk", "plan")) else None
         if a and a.get("model"):   # 12-03 분배표: 일의 모습·지난 결과·한도 빠르기로 고른 단계
             return a["model"] if a["model"] in (avail or ()) else ""
         mine = _names(table("by_role").get(role)) if role else []
-        if avail is None and mine:   # 켜자마자처럼 목록을 아직 모를 때. 기본 모델은 무거워서 첫 답이 30초씩 걸린다
-            return mine[0]
+        if avail is None and mine:   # 켜자마자처럼 목록을 아직 모를 때. 기본 모델은 무거워서 첫 답이 30초씩 걸린다 (Codex 는 표에 가족 이름만 있어 목록 없이는 부를 수 없다)
+            return "" if _kind(eng) == "codex" else mine[0]
         want, lv = list(mine), int(level or 0)
         if role != "plan":
             if role != "talk" or kind in ("research", "media", "longread"):
@@ -415,7 +430,7 @@ def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
             want += _names(table("by_level").get(str(lv)) or table("by_level").get(lv))
         if role != "talk":
             want += _names(conf["default"] if isinstance(conf.get("default"), (str, list)) else row.get("default"))
-        return next((m for m in want if m in (avail or ())), "")
+        return next(filter(None, (alloc.named(m, avail or ()) for m in want)), "")
     except Exception as e:
         oops.note(e)
         return ""
@@ -475,8 +490,9 @@ def apply_effort_model(eng, model="", effort=""):
     avail = model_harness.inventory(eng)
     if not base:
         return next((x for x in (avail or ()) if x.endswith("-" + eff)), m)
-    cand = "%s-%s" % (base, eff)
-    return cand if avail is None or cand in avail else m
+    if avail is None:
+        return "%s-%s" % (base, eff)
+    return next((c for x in reversed(EFFORTS[:EFFORTS.index(eff) + 1]) for c in ("%s-%s" % (base, x),) if c in avail), m)   # 그 모델에 없는 노력이면 바로 아래 것
 
 
 def detail(pick, eng, model="", level=None, role="work", effort_override="", req=None):
@@ -492,14 +508,13 @@ def detail(pick, eng, model="", level=None, role="work", effort_override="", req
             d["model_label"] = model_label(m)
     e = ""
     ov = str(effort_override or "").strip().lower()
-    if getattr(eng, "type", "") == "claude_code":
-        if ov in EFFORTS and "haiku" not in m.lower():
-            e = ov
-        else:
-            e = effort_for(eng, level, m, req=req) if role == "work" else ""
+    tail = m.lower().rsplit("-", 1)[-1] if "-" in m else ""
+    if tail in EFFORTS:   # Gemini 는 노력이 모델 이름 끝에 있다
+        e = tail
+    elif ov in EFFORTS and "haiku" not in m.lower():
+        e = ov
     else:
-        tail = m.lower().rsplit("-", 1)[-1] if "-" in m else ""
-        e = tail if tail in EFFORTS else (ov if ov in EFFORTS else "")
+        e = effort_for(eng, level, m, req=req) if role == "work" else ""
     if e:
         d["effort"], d["effort_label"] = e, EFFORT_LABEL[e]
         d["effort_step"], d["effort_of"] = EFFORTS.index(e) + 1, (5 if e == "max" else 4)
@@ -515,6 +530,11 @@ def detail(pick, eng, model="", level=None, role="work", effort_override="", req
     if base:
         d["why"] = base
     return d
+
+
+def finishes(model):
+    """완주(끝까지 만들고 써 보고 고치기)를 맡길 만큼 센 모델인가. 계열 이름은 cards.json 의 finish."""
+    return bool(set(re.findall(r"[a-z]+", str(model).lower())) & set(data().get("finish") or ()))
 
 
 def ladder(eng):
@@ -568,10 +588,13 @@ def council_wanted(mode, item, big=False, requested=False):
 # ---- 그동안의 결과로 배우기
 def learn_adj(done=0, failed=0, up=0, down=0):
     """기록에서 점수 보정값(-1.5 ~ +1.5)을 낸다. 실패와 "별로"는 크게, 말없이 끝난 일은 조금만 친다.
-    (많이 맡았다는 것만으로 점수가 오르지 않게, 말없이 끝난 일은 모두 합쳐 좋아요 한 번만큼까지만 친다.)"""
+    많이 맡았다는 것만으로 점수가 오르거나 내리지 않게: 말없이 끝난 일은 모두 합쳐 좋아요 한 번만큼까지만 치고, 열두 번 넘게 맡은 AI 는
+    횟수가 아니라 비율로 본다 (12-23: 246번에 25번 다시 한 Claude 가 99번에 15번 다시 한 Gemini 보다 나빠 보였다)."""
+    n = done + failed
+    w = min(1.0, 12.0 / n) if n else 1.0
     quiet = max(0, done - up - down)
-    good = min(1.0, 0.1 * quiet) + 1.0 * up
-    bad = 1.0 * failed + 2.0 * down
+    good = min(1.0, 0.1 * quiet) + w * up
+    bad = w * (failed + 2.0 * down)
     return round(1.5 * (good - bad) / (good + bad + 6.0), 3)   # 한 번의 결과로 뒤집히지 않게 6 을 깔아 둔다
 
 
@@ -604,12 +627,12 @@ CAN = {  # 꼭 필요한 것 → (일의 모습, 그 능력)
 }
 
 
-def parts(eng, model, req, used=None, stick=None, learned=None, st=None, capability=None):
+def parts(eng, model, req, used=None, learned=None, st=None, capability=None):
     """엔진 하나가 이 부탁에 얼마나 맞는지를 조각별 점수로 낸다. → ({조각: 점수}, 못 하는 것들)"""
     st = st or settings()
     c = capability or card(eng, model)
     req = req or {}
-    out = {"can": 0.0, "level": 0.0, "long": 0.0, "cost": 0.0, "good": 0.0, "learn": 0.0, "stick": 0.0}
+    out = {"can": 0.0, "level": 0.0, "long": 0.0, "cost": 0.0, "good": 0.0, "learn": 0.0}
     miss = []
     needs = [k for k in ("web", "see", "hear") if req.get(k)] + (["tools"] if req.get("role") == "work" else [])
     for k in needs:
@@ -645,8 +668,6 @@ def parts(eng, model, req, used=None, stick=None, learned=None, st=None, capabil
         out["good"] += P_GOOD * 0.5 * good.get("big", 0.0)
     if st["learn"]:
         out["learn"] = _learned(learned, eng.name, kind)
-    if stick and eng.name == stick:
-        out["stick"] = STICK
     return out, miss
 
 
@@ -654,13 +675,12 @@ def score(eng, model, req, **kw):
     return round(sum(parts(eng, model, req, **kw)[0].values()), 3)
 
 
-def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None, adjustments=None):
+def rank(cands, req, used=None, alone=None, learned=None, load=None, adjustments=None):
     """맡길 수 있는 (엔진, 모델) 목록을 이 부탁을 잘할 차례로 다시 세운다.
 
     cands   적힌 순서대로의 (엔진, 모델). 지금 쓸 수 있는 것만.
     req     request() 가 낸 "부탁에 필요한 것"
     used    {엔진 이름: 한도를 쓴 비율(%)}. 모르는 엔진은 빼 둔다.
-    stick   하던 대화를 가진 엔진 이름 (바로 답하기)
     alone   맡길 수 있는 AI 가 정말 하나뿐인가 (다른 AI 가 잠깐 쉬는 중이라 하나만 남은 것과 가른다)
     learned {(엔진 이름, 일의 종류|None): 보정값}  그동안의 결과
     load    {엔진 이름: 요즘(하루) 맡은 일의 몫 0~1}. 주면 비슷한 일을 덜 맡은 구독 AI 에게 돌린다 (12-03)
@@ -683,23 +703,30 @@ def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None,
             bare = {k: v for k, v in req.items() if k != "pace"}
             full = {id(e): (m or model_for(e, kind, req.get("level"), role=req.get("role") if req.get("role") == "talk" else None,
                                            stuck=bool(req.get("stuck")), req=bare)) for e, m in given}
+    elif st["mode"] != "order" and isinstance(req.get("pace"), dict):   # 이미 고른 모델이 분배표가 한도 때문에 낮춘 것이면, 견주는 것은 낮추기 전 모델로
+        bare = {k: v for k, v in req.items() if k != "pace"}
+        for e, m in cands:
+            if (alloc_for(e, req) or {}).get("model") == m:
+                full[id(e)] = (alloc_for(e, bare) or {}).get("model") or m
     first = cands[0][0]
     if (len(cands) == 1) if alone is None else alone:
         return cands, _pick(first, "맡길 수 있는 AI 가 %s 하나라 %s 맡겼어요." % (first.label, _eul(first.label)), "only", kind, cands[0][1])
     if st["mode"] == "order":
         return cands, _pick(first, "정해 둔 순서대로 %s 맡겼어요." % _eul(first.label), "order", kind)
+    if req.get("role") == "talk":
+        return _talk_rank(cands, req)
     rows = []
     for i, (eng, model) in enumerate(cands):
         sm = full.get(id(eng), model)
         capability = card(eng, sm)
-        p, miss = parts(eng, sm, req, used=used, stick=stick, learned=learned, st=st, capability=capability)
+        p, miss = parts(eng, sm, req, used=used, learned=learned, st=st, capability=capability)
         if adjustments:
             p["run"] = adjustments.get((eng.name, model), 0)
         gap = (capability.get("level") or 3) - (req.get("level") or LEVELS["normal"])
         rows.append({"i": i, "eng": eng, "model": model, "p": p, "miss": miss, "val": sum(p.values()), "gap": gap})
     top = max(r["val"] for r in rows)
     tied = [r for r in rows if top - r["val"] < TIE]
-    win = min(tied, key=lambda r: r["i"])   # 비슷하면 적힌 순서가 앞선 것
+    win = min(tied, key=lambda r: (-_fit(r), r["i"]))   # 12-24: 연결한 차례만 달라도 같은 일이 다른 AI 로 가던 것
     alt = _alike_first(win, tied, req, st)   # cardinfo-1210 가볍고 비슷한 일은 '비슷하면 먼저' 표시가 있는 AI(Gemini)에게
     if alt is not None:
         win = alt
@@ -710,6 +737,59 @@ def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None,
     order = [(win["eng"], win["model"])] + [(r["eng"], r["model"]) for r in rest]
     why, by = _why(win, rest, req, used or {}, st)
     return order, _pick(win["eng"], why, by, kind, win["model"])
+
+
+def _fit(r):
+    """비슷한 AI 끼리 가릴 점수: 잘하는 정도와 한도 사정만. 지난 결과·잇던 대화처럼 흔들리는 덤은 뺀다."""
+    return round(sum(r["p"][k] for k in ("can", "level", "long", "cost", "good")), 3)
+
+
+# ---- 대화는 점수가 아니라 차례표로 (cards.json 의 talk)
+_TALK_WHY = {"look": CAN["web"][0], "see": CAN["see"][0], "hear": CAN["hear"][0], "long": WHY["longread"]}
+
+
+def talk_kind(req):
+    """이 말이 차례표의 어느 갈래인가. 꼭 필요한 것(소리·긴 글·그림·찾아보기)이 글의 종류보다 앞선다."""
+    for need, kind in (("hear", "hear"), ("long", "long"), ("see", "see"), ("web", "look")):
+        if req.get(need):
+            return kind
+    return req.get("kind") or "plain"
+
+
+def talk_line(kind):
+    """이 갈래를 먼저 받을 차례(AI 이름이나 종류). 표에 줄이 없는 갈래는 plain 줄을 쓴다. 설정 talk_order 에 적은 AI 가 표보다 앞선다."""
+    table, mine = data()["talk"], config.get().get("talk_order")
+    mine = mine if isinstance(mine, dict) else {}
+    own = kind if kind in mine or kind in table else "plain"
+    return _names(mine.get(own)) + _names(table.get(own) or table.get("plain"))
+
+
+def _talk_rank(cands, req):
+    """차례표에서 연결되어 있고 지금 쓸 수 있는 AI 만 남기면 그대로 차례가 된다. 그래서 어떤 AI 를 이었든, 한 AI 가 한도로 쉬든 따로 정할 것이 없다.
+    꼭 필요한 것을 못 하는 AI 는 뒤로 물리고, 한도를 거의 다 쓴 구독 AI 는 다른 구독 AI 가 있으면 그 뒤에 세운다."""
+    kind = talk_kind(req)
+    line, pace = talk_line(kind), req.get("pace") if isinstance(req.get("pace"), dict) else {}
+    rows = []
+    for i, (eng, model) in enumerate(cands):
+        can = card(eng, model)
+        rows.append({"eng": eng, "model": model, "i": i, "miss": [k for k in ("web", "see", "hear") if req.get(k) and can.get(k) is False],
+                     "at": next((n for n, who in enumerate(line) if who in (eng.name, _kind(eng))), len(line)),
+                     "full": eng.auth == "subscription" and alloc.pace_penalty(pace.get(eng.name), "talk") > 0})
+    best = min(rows, key=lambda r: (len(r["miss"]), r["at"], r["i"]))
+    spare = [r["at"] for r in rows if r["eng"].auth == "subscription" and not r["full"]]
+    rows.sort(key=lambda r: (len(r["miss"]), max(spare + [r["at"]]) + 0.5 if r["full"] else r["at"], r["i"]))
+    win = rows[0]
+    label, by = win["eng"].label, "rule"
+    to = "%s 맡겼어요." % _eul(label)
+    if win["miss"]:
+        why, by = "%s AI 가 없어서, 그 가운데 가장 맞는 %s" % (CAN[win["miss"][0]][1], to), "none"
+    elif win is not best:
+        why, by = "%s %s, %s" % (_ga(best["eng"].label), alloc.pace_text(pace[best["eng"].name]), to), "save"
+    elif kind in _TALK_WHY:
+        why = "%s %s" % (_TALK_WHY[kind], to)
+    else:
+        why, by = "바로 답하려고 빠른 %s 받았어요." % _ga(label), "fast"
+    return [(r["eng"], r["model"]) for r in rows], _pick(win["eng"], why, by, req.get("kind"), win["model"])
 
 
 def _share(r, used, load):
@@ -790,6 +870,8 @@ def _why(win, rest, req, used, st):
     if win["val"] - run["val"] < TIE or diff[key] < TIE:   # 견줄 만한 차이가 없어 적힌 순서로 정해졌다
         if kind and win["p"]["good"] > run["p"]["good"]:   # 특기라서 한도 양보를 하고도 남았다
             return WHY[kind] + " " + to, req.get("by") or "rule"
+        if _fit(win) > _fit(run):
+            return "%s 조금 더 알맞은 %s" % (WHY[kind] if kind else "특별히 가릴 것이 없는 일이라", to), "rule"
         if kind:
             return "%s 어느 AI 든 비슷해서, 정해 둔 순서대로 %s" % (WHY[kind], to), "order"
         return "특별히 가릴 것이 없는 일이라 정해 둔 순서대로 %s" % to, "order"
@@ -821,8 +903,6 @@ def _why(win, rest, req, used, st):
         return "%s 비용이 덜 드는 %s" % (WHY[kind] if kind else "어느 AI 든 비슷한 일이라", to), "save"
     if key == "learn":
         return "%s 그동안 결과가 더 좋았던 %s" % ("이런 일은" if kind else "이 plop 에서", to), "learn"
-    if key == "stick":
-        return "하던 대화를 이어서 %s 답해요." % _ga(label), "stick"
     return (WHY[kind] + " " + to) if kind else to, req.get("by") or "rule"   # 특기(good)
 
 

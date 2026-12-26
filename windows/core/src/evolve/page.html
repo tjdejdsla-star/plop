@@ -1,0 +1,36 @@
+<!doctype html><html lang=ko><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=color-scheme content="light dark"><title>{title}</title><style>
+:root{--bg:#F4F4F4;--card:#FFF;--ink:#0B0B0B;--mute:#6B6B6B;--fill:#EBEBEB}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#141414;--ink:#F2F2F2;--mute:#9C9C9C;--fill:#1F1F1F}}
+*{box-sizing:border-box;margin:0}html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.01em;padding:0 16px 80px;max-width:760px;margin:0 auto;word-break:keep-all;overflow-wrap:anywhere}
+h1{font-size:22px;font-weight:650;letter-spacing:-.02em;padding:22px 0 4px}#about,.meta,summary{color:var(--mute);font-size:13px}#about{margin-bottom:18px}
+.run{background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:10px}
+.run h2{font-size:16px;font-weight:620;display:flex;gap:8px;align-items:baseline;margin-bottom:2px}
+.run h2 span{margin-left:auto;flex:none;font-size:12px;color:var(--mute);font-weight:500}
+details{margin-top:8px}summary{cursor:pointer}details .meta{margin-top:4px}
+button{font:inherit;font-weight:550;font-size:14px;color:inherit;border:0;cursor:pointer;height:40px;padding:0 16px;border-radius:20px;background:var(--fill);margin-top:12px;transition:transform .18s cubic-bezier(.32,.72,0,1)}
+button:active{transform:scale(.96)}button[disabled]{opacity:.35}
+</style></head><body><h1>{title}</h1><p id=about></p><p class=meta id=say role=status></p><div id=ways></div><script>
+const at=id=>document.getElementById(id);let first=true;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+async function call(path,body){const r=await fetch(path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});return r.json()}
+function card(w){
+  const d=el('div','run'),h=el('h2',null,w.say),more=el('details');
+  d.id='e'+w.id;h.append(el('span',null,w.label));
+  more.append(el('summary',null,w.about),el('div','meta',w.text));
+  d.append(h,...[w.line,w.why,w.end].filter(Boolean).map(t=>el('div','meta',t)),more);
+  if(w.can_drop||w.can_try){
+    const b=el('button',null,w.button);
+    b.onclick=async()=>{b.disabled=true;const x=await call('/evolve/'+w.id+(w.can_try?'/try':'/drop'),true);at('say').textContent=x.say||x.error;load()};
+    d.append(b);
+  }
+  return d}
+async function load(){
+  const got=await call('/evolve');
+  at('about').textContent=got.about;
+  at('ways').replaceChildren(...got.items.length?got.items.map(card):[el('div','meta',got.none)]);
+  if(first&&/^#e\d+$/.test(location.hash))document.querySelector(location.hash)?.scrollIntoView();
+  first=false}
+load();
+</script></body></html>

@@ -100,7 +100,7 @@ import config as _cfg, store as _store, worker as _worker, talkroute as _tr  # n
 
 class E:
     def __init__(self, name, label, typ):
-        self.name, self.label, self.type = name, label, typ
+        self.name, self.label, self.type, self.auth = name, label, typ, "subscription"
 
     def available(self):
         return True
@@ -148,8 +148,8 @@ from engines.agy import Agy  # noqa: E402
 from engines.base import Req  # noqa: E402
 cc = ClaudeCode("claude", {"type": "claude_code"})
 ag = Agy("gemini", {"type": "agy"})
-check("Claude 노력(12-03 사용자 \"웬만한 일은 높음~아주 높음\"): 쉬움 high · 보통 high · 어려움 xhigh · 크고 어려움 xhigh",  # polish-1210 cards.json effort_by_level 을 따름
-      [_route.effort_for(cc, lv) for lv in (2, 3, 4, 5)] == ["high", "high", "xhigh", "xhigh"])
+check("사람이 모델을 고른 일의 Claude 노력: 쉬움 medium · 보통 high · 어려움 xhigh · 크고 어려움 xhigh",
+      [_route.effort_for(cc, lv) for lv in (2, 3, 4, 5)] == ["medium", "high", "xhigh", "xhigh"])
 check("Gemini 는 노력을 따로 주지 않는다(모델 이름에 들어 있음)", _route.effort_for(ag, 3) == "")
 ag.models = lambda: ["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-carbon-medium"]
 check("Gemini 모델: 쉬움 Hydrogen Low · 보통 Neon Medium · 어려움 Neon High",
@@ -183,6 +183,6 @@ check("Gemini 는 모델 이름에서: Neon · 높음 3/4", pk["model_label"] ==
 pk = _route.detail({"engine": "local"}, E("local", "로컬", "openai"), "", 3)
 check("노력을 고르지 않는 엔진은 키가 없다", "effort" not in pk and "model_label" not in pk)
 pk = _route.detail({"engine": "claude", "model": "opus", "effort": "high"}, cc, "sonnet", 2)
-check("넘겨받으면 새 값으로 바뀐다", pk["model_label"] == "Sonnet" and pk["effort"] == "high")  # polish-1210 쉬운 일도 high
+check("넘겨받으면 새 값으로 바뀐다", pk["model_label"] == "Sonnet" and pk["effort"] == "medium")
 
 print("\n모두 통과: %d" % check.n)

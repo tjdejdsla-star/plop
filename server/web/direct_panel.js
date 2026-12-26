@@ -8,6 +8,9 @@ async function api(payload,path='/state'){
 }
 // Call inside the click itself, or the browser blocks the popup.
 export function loginTab(){const tab=window.open('about:blank','_blank');if(tab)tab.opener=null;return tab;}
+// The window of the Windows app makes no blank tab. It hands the address over to the browser.
+const inApp=()=>!!window.chrome?.webview;
+function toLogin(tab,url){if(tab)tab.location.replace(url);else if(inApp())window.open(url,'_blank','noopener,noreferrer');}
 // The waiting view of a Google sign-in. web/settings-pane.js mounts this same one in its own dialog.
 // done(message, google status) after success, close(promise of the cancel request) after cancel. Stops by itself once host leaves the page.
 export function googleWait(host,{tab,label,services,done,close}){
@@ -33,12 +36,12 @@ export function googleWait(host,{tab,label,services,done,close}){
   async function start(t){
     show('Google 로그인 창을 열고 있어요.',true);el('go').disabled=true;
     try{
-      if(!t)throw new Error('이 화면에서 팝업을 허용하고 다시 시도해 주세요.');
+      if(!t&&!inApp())throw new Error('이 화면에서 팝업을 허용하고 다시 시도해 주세요.');
       const r=await api({action:'connect',services,label});
       if(new URL(r.url).origin!=='https://accounts.google.com')throw new Error('인증 주소를 확인할 수 없어요.');
-      if(over){t.close();api({action:'cancel'}).catch(()=>{});return;}
+      if(over){t?.close();api({action:'cancel'}).catch(()=>{});return;}
       ({url,id}=r);until=Date.now()+330000;
-      t.location.replace(url);
+      toLogin(t,url);
       show('브라우저에서 Google 로그인을 마쳐 주세요.',true);
       timer=setTimeout(check,3000);
     }catch(e){t?.close();if(!over)fail(e.message);}
@@ -69,7 +72,7 @@ export function googleWait(host,{tab,label,services,done,close}){
   el('go').onclick=()=>{
     const t=loginTab();
     if(!waiting)start(t);
-    else if(t)t.location.replace(url);
+    else toLogin(t,url);
   };
   window.addEventListener('focus',check);
   start(tab);
@@ -82,6 +85,7 @@ export function mount(host){
   host.innerHTML=`
 <div class="s3hh"><h1 class="s3h">Mac 제어와 Google</h1><span class="s3hx"><button type="button" class="s3b" id="direct-refresh">다시 확인</button></span></div>
 <p class="s3e" id="direct-error" role="alert" hidden></p>
+<section id="direct-chrome"></section>
 <h2 class="s3t">Mac 접근 권한</h2>
 <p class="s3d">Mac에서 필요한 항목만 허용하세요.</p>
 <p class="s3e" id="direct-plain" hidden>이름이 같으면 실행 경로를 확인하세요.</p>
@@ -140,7 +144,7 @@ export function mount(host){
   function draw(){
     el('list').innerHTML=accounts.length?accounts.map(a=>`<div class="s3r two" data-uid="${esc(a.uid)}"><span class="direct-mk" aria-hidden="true">${esc((a.label||a.email)[0].toUpperCase())}</span><div class="s3n"><b>${esc(a.label||a.email)}${a.default&&accounts.length>1?'<span class="s3q">기본</span>':''}</b><small>${a.stale?'다시 연결 필요 · ':''}${a.label?esc(a.email)+' · ':''}${kinds(a.services)}</small></div>
       <div class="s3v">${a.stale?'<button class="s3b" data-g="relink">다시 연결</button>':''}${a.default?'':'<button class="s3b q" data-g="default">기본으로</button>'}<button class="s3b q" data-g="rename">별칭</button><button class="s3b q" data-g="disconnect">해제</button></div></div>`).join('')
-      :`<div class="s3r two"><div class="s3n"><b>${initialized?'연결된 계정이 없어요':'연결 확인 필요'}</b><small>${registered||!initialized?'계정 추가를 눌러 Gmail 보내기와 Drive 올리기에 쓸 계정을 이어요.':'아래에서 Google Cloud 앱을 먼저 한 번 등록해요.'}</small></div></div>`;
+      :`<div class="s3r two"><div class="s3n"><b>${initialized?'연결된 계정이 없어요':'연결 확인 필요'}</b>${registered||!initialized?'':'<small>아래에서 Google Cloud 앱을 먼저 한 번 등록해요.</small>'}</div></div>`;
     for(const b of el('list').querySelectorAll('[data-g]'))b.onclick=()=>{
       const uid=b.closest('[data-uid]').dataset.uid;
       if(b.dataset.g==='relink')connect(accounts.find(a=>a.uid===uid));else act(b.dataset.g,null,uid);
@@ -152,7 +156,7 @@ export function mount(host){
   }
   function controls(){
     const chosen=['mail','drive'].filter(id=>el(id).getAttribute('aria-checked')==='true');
-    el('scope').textContent=chosen.length?'브라우저에서 Google 로그인 창이 열려요.':'쓸 기능을 하나 이상 고르세요.';
+    el('scope').textContent=chosen.length?'':'쓸 기능을 하나 이상 고르세요.';
     el('connect').disabled=busy||!initialized||(!linked&&!registered)||!chosen.length;
     el('fields').hidden=!!wait;el('wait').hidden=!wait;
     el('form').hidden=el('scrim').hidden=!(adding||wait);
@@ -259,8 +263,11 @@ export function mount(host){
   el('close').onclick=shut;el('scrim').onclick=()=>{if(!wait)shut();};
   el('form').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut();}};
   el('label').onkeydown=e=>{if(e.key==='Enter'&&!el('connect').disabled)connect();};
+  // Only the servers that can talk to the plop extension serve this file.
+  let leaveChrome=()=>{};
+  import(root+'/chrome.js').then(m=>{if(!disposed)leaveChrome=m.mount(el('chrome'));}).catch(()=>{});
   const focus=()=>{if(!busy)refresh();};
   window.addEventListener('focus',focus);
   refresh();
-  return ()=>{disposed=true;++requestId;clearTimeout(poll);window.removeEventListener('focus',focus);};
+  return ()=>{disposed=true;leaveChrome();++requestId;clearTimeout(poll);window.removeEventListener('focus',focus);};
 }

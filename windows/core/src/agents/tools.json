@@ -1,0 +1,29 @@
+[
+  {"name": "plop_delegate", "description": "plop 에 하위 일 하나를 맡긴다(이 스레드에 묶임). 꼭 따로 해야 하는 큰 일만. 돌려준 일 번호를 plop_job 으로 본다.",
+   "inputSchema": {"type": "object", "properties": {"text": {"type": "string", "description": "맡길 일, 한두 문장"}, "project": {"type": "string", "description": "프로젝트 이름(없으면 이 스레드의 프로젝트)"}}, "required": ["text"]}},
+  {"name": "plop_job", "description": "일 하나의 상태(하는 중·끝남·요약)를 본다. 이 일·같은 스레드·내가 맡긴 일만. waits_for 가 있으면 아직 시작하지 않은 것이니 기다리지 말고 하던 일을 끝맺는다.",
+   "inputSchema": {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}},
+  {"name": "plop_stop", "description": "내가 맡긴 하위 일을 멈춘다.",
+   "inputSchema": {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}},
+  {"name": "plop_later", "description": "나중에 할 일을 예약한다. when 예: \"내일 아침 8시\", \"매주 월요일 8시\".",
+   "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "when": {"type": "string"}}, "required": ["text", "when"]}},
+  {"name": "plop_ask_thread", "description": "다른 스레드의 AI 에게 한 줄 묻고 답을 받는다(2분까지 기다림).",
+   "inputSchema": {"type": "object", "properties": {"thread": {"type": "integer"}, "question": {"type": "string"}}, "required": ["thread", "question"]}},
+  {"name": "plop_notify", "description": "사용자에게 짧은 알림을 보낸다. 끝날 때가 아니라 중간에 꼭 알려야 할 때만.",
+   "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+  {"name": "plop_login", "needs": "login", "description": "Safari 나 Chrome 의 앞 창에 열어 둔 로그인 화면에서, 브라우저가 저장해 둔 계정을 채우고 로그인 단추를 누른다. 이 일에 필요한 사이트에서만 쓴다. 안 된다고 하면 다른 길로 로그인하지 말고 나머지를 끝까지 한다.",
+   "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"app": {"type": "string", "enum": ["safari", "chrome"]}, "site": {"type": "string", "description": "사이트 이름만. 예: developer.apple.com"}}, "required": ["app", "site"]}},
+  {"name": "plop_chrome", "needs": "chrome", "description": "사용자가 로그인해 둔 Chrome 에 새 탭을 열어 보고 누르고 적는다. do 로 고른다: open(url, 새 탭) go(tab, url) read(tab, 누를 것과 적을 칸을 ref 와 함께, find 로 좁힘) text(tab, 페이지의 글) click(tab, ref) fill(tab, ref, text: 칸을 채우거나 목록에서 고름, 표시는 true/false) enter(tab, 방금 채운 찾기 칸에서) scroll(tab) tabs wait(seconds) close(tab). ref 는 read 가 준 것만 쓰고, 누른 뒤에는 다시 read 한다.",
+   "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+     "do": {"type": "string", "enum": ["open", "go", "read", "text", "click", "fill", "enter", "scroll", "tabs", "wait", "close"]},
+     "tab": {"type": "integer", "description": "open 이나 tabs 가 준 번호"}, "url": {"type": "string"}, "ref": {"type": "string"}, "text": {"type": "string"},
+     "find": {"type": "string", "description": "read 에서 찾을 말. 여럿이면 띄어 적는다"}, "why": {"type": "string", "description": "click 으로 무엇을 하려는지 한 줄"},
+     "from": {"type": "integer"}, "up": {"type": "boolean"}, "seconds": {"type": "integer"}}, "required": ["do"]}},
+  {"name": "plop_gmail_send", "needs": "mail", "description": "직접 연결한 Gmail 로 사용자가 명시한 메일을 한 사람에게 보낸다. 필요하면 plop 이 사용자에게 한 번 확인한다. 첨부는 작업실의 첨부/, drafts/, reports/ 에서. 결과 불명·거절·오류는 다른 수단으로 다시 하지 않는다.",
+   "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+     "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}, "files": {"type": "array", "maxItems": 5, "items": {"type": "string"}},
+     "account": {"type": "string", "description": "보낼 Google 계정의 별칭이나 주소. 사용자가 말하지 않았으면 빼서 기본 계정을 쓴다."}}, "required": ["to", "subject", "body"]}},
+  {"name": "plop_drive_upload", "needs": "drive", "description": "직접 연결한 내 Drive 최상위에 작업실의 첨부/, drafts/, reports/ 파일을 새로 저장한다. 5MB 까지. 기존 파일과 공유 설정은 그대로 둔다. 결과 불명·거절·오류는 다시 하지 않는다.",
+   "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+     "file": {"type": "string"}, "account": {"type": "string", "description": "올릴 Google 계정의 별칭이나 주소. 사용자가 말하지 않았으면 빼서 기본 계정을 쓴다."}}, "required": ["file"]}}
+]

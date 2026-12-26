@@ -1,0 +1,513 @@
+find	2026-12-23 09:20	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-24 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	매주 월요일마다 회의록 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "회의록 정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 09:20	30분 뒤에 알려 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-12-23 09:21", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 21분"}
+find	2026-12-23 09:20	한 시간 뒤에 물 마시라고 알려 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "물 마시라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 10시 20분"}
+find	2026-12-23 09:20	두 시간 뒤에 서버 상태 확인해 줘	{"lenient": false, "next": "2026-12-23 11:20", "rest": "서버 상태 확인해 줘", "rule": {"type": "once"}, "say": "오늘 오전 11시 20분"}
+find	2026-12-23 09:20	1시간 30분 뒤에 빵 꺼내라고 알려 줘	{"lenient": false, "next": "2026-12-23 10:50", "rest": "빵 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 10시 50분"}
+find	2026-12-23 09:20	10분 있다가 전화하라고 알려 줘	{"lenient": false, "next": "2026-12-23 09:30", "rest": "전화하라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 30분"}
+find	2026-12-23 09:20	30분 뒤 회의	null
+find	2026-12-23 09:20	3일 뒤에 결과 확인해 줘	{"lenient": false, "next": "2026-12-26 09:20", "rest": "결과 확인해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오전 9시 20분"}
+find	2026-12-23 09:20	사흘 뒤 아침 9시에 확인해 줘	null
+find	2026-12-23 09:20	3일 뒤 아침 9시에 확인해 줘	{"lenient": false, "next": "2026-12-26 09:00", "rest": "확인해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오전 9시"}
+find	2026-12-23 09:20	이틀 뒤에 알려 줘	null
+find	2026-12-23 09:20	2주 뒤에 결과 확인해 줘	{"lenient": false, "next": "2027-01-06 09:20", "rest": "결과 확인해 줘", "rule": {"type": "once"}, "say": "2027년 1월 6일 수요일 오전 9시 20분"}
+find	2026-12-23 09:20	2주 뒤 오전 10시에 결과 확인해 줘	{"lenient": false, "next": "2027-01-06 10:00", "rest": "결과 확인해 줘", "rule": {"type": "once"}, "say": "2027년 1월 6일 수요일 오전 10시"}
+find	2026-12-23 09:20	오늘 3시에 보고서 써 줘	{"lenient": false, "next": "2026-12-23 15:00", "rest": "보고서 써 줘", "rule": {"type": "once"}, "say": "오늘 오후 3시"}
+find	2026-12-23 09:20	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	오늘 밤 11시에 백업해 줘	{"lenient": false, "next": "2026-12-23 23:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "오늘 오후 11시"}
+find	2026-12-23 09:20	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	밤 9시에 하루 요약해 줘	{"lenient": false, "next": "2026-12-23 21:00", "rest": "하루 요약해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-12-23 09:20	자정에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	정오에 점심 메뉴 추천해 줘	null
+find	2026-12-23 09:20	내일 정오에 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 12:00", "rest": "날씨 알려 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 낮 12시"}
+find	2026-12-23 09:20	오늘 자정에 백업해 줘	null
+find	2026-12-23 09:20	0시에 백업해 줘	{"lenient": false, "next": "2026-12-23 12:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "오늘 낮 12시"}
+find	2026-12-23 09:20	24시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	25시에 백업해 줘	null
+find	2026-12-23 09:20	내일 24:00에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	12시에 점심 먹으라고 알려 줘	null
+find	2026-12-23 09:20	12시 30분에 약 먹으라고 알려 줘	{"lenient": false, "next": "2026-12-23 12:30", "rest": "약 먹으라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오후 12시 30분"}
+find	2026-12-23 09:20	낮 12시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 12:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 낮 12시"}
+find	2026-12-23 09:20	낮 2시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 14:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 2시"}
+find	2026-12-23 09:20	새벽 3시에 서버 점검해 줘	{"lenient": false, "next": "2026-12-24 03:00", "rest": "서버 점검해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 3시"}
+find	2026-12-23 09:20	새벽 12시에 서버 점검해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "서버 점검해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	아침 12시에 점검해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "점검해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	오전 12시에 점검해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "점검해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	오후 12시에 점검해 줘	{"lenient": false, "next": "2026-12-23 12:00", "rest": "점검해 줘", "rule": {"type": "once"}, "say": "오늘 낮 12시"}
+find	2026-12-23 09:20	오후 12시 30분에 점검해 줘	{"lenient": false, "next": "2026-12-23 12:30", "rest": "점검해 줘", "rule": {"type": "once"}, "say": "오늘 오후 12시 30분"}
+find	2026-12-23 09:20	저녁 6시에 저녁 메뉴 정해 줘	null
+find	2026-12-23 09:20	저녁 12시에 정리해 줘	{"lenient": false, "next": "2026-12-23 12:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 낮 12시"}
+find	2026-12-23 09:20	7시에 깨워 줘	{"lenient": false, "next": "2026-12-23 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2026-12-23 09:20	7시 반에 깨워 줘	{"lenient": false, "next": "2026-12-23 19:30", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시 30분"}
+find	2026-12-23 09:20	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 21:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-12-23 09:20	11시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 11:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 11시"}
+find	2026-12-23 09:20	1시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 13:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 1시"}
+find	2026-12-23 09:20	6시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-23 18:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 6시"}
+find	2026-12-23 09:20	15:00에 회의 준비해 줘	{"lenient": false, "next": "2026-12-23 15:00", "rest": "회의 준비해 줘", "rule": {"type": "once"}, "say": "오늘 오후 3시"}
+find	2026-12-23 09:20	9:05에 회의 준비해 줘	{"lenient": false, "next": "2026-12-24 09:05", "rest": "회의 준비해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시 5분"}
+find	2026-12-23 09:20	09:20에 회의 준비해 줘	{"lenient": false, "next": "2026-12-24 09:20", "rest": "회의 준비해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시 20분"}
+find	2026-12-23 09:20	23:59에 정리해 줘	{"lenient": false, "next": "2026-12-23 23:59", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 11시 59분"}
+find	2026-12-23 09:20	3:75에 정리해 줘	null
+find	2026-12-23 09:20	내일 보고서 써 줘	null
+find	2026-12-23 09:20	내일 보고서 써 달라고 예약해 줘	{"lenient": true, "next": "2026-12-24 08:00", "rest": "보고서 써 달라고", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	내일 아침에 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 08:00", "rest": "날씨 알려 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	내일은 아침에 8시에 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 08:00", "rest": "날씨 알려 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	내일 아침에 먹을 것 추천해 줘	null
+find	2026-12-23 09:20	내일 9시 회의 자료 만들어 줘	null
+find	2026-12-23 09:20	내일 9시에 있는 회의 자료 만들어 줘	null
+find	2026-12-23 09:20	3시에 있는 회의 준비해 줘	null
+find	2026-12-23 09:20	8시까지 보고서 써 줘	null
+find	2026-12-23 09:20	내일 8시까지 보고서 써 줘	null
+find	2026-12-23 09:20	3시부터 5시까지 회의 정리해 줘	null
+find	2026-12-23 09:20	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-12-25 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 09:20	내일모레 오전 10시에 확인해 줘	{"lenient": false, "next": "2026-12-25 10:00", "rest": "확인해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오전 10시"}
+find	2026-12-23 09:20	글피 아침에 확인해 줘	{"lenient": false, "next": "2026-12-26 08:00", "rest": "확인해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오전 8시"}
+find	2026-12-23 09:20	글피 9시에 확인해 줘	{"lenient": false, "next": "2026-12-26 09:00", "rest": "확인해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오전 9시"}
+find	2026-12-23 09:20	월요일에 회의록 정리해 줘	null
+find	2026-12-23 09:20	월요일 9시에 회의록 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "회의록 정리해 줘", "rule": {"type": "once"}, "say": "12월 28일 월요일 오전 9시"}
+find	2026-12-23 09:20	수요일 9시에 회의록 정리해 줘	{"lenient": false, "next": "2026-12-23 21:00", "rest": "회의록 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-12-23 09:20	수요일 오전 9시에 회의록 정리해 줘	{"lenient": false, "next": "2026-12-30 09:00", "rest": "회의록 정리해 줘", "rule": {"type": "once"}, "say": "12월 30일 수요일 오전 9시"}
+find	2026-12-23 09:20	금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-12-25 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 09:20	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-12-27 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "12월 27일 일요일 오후 8시"}
+find	2026-12-23 09:20	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-12-25 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 09:20	이번 주 월요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-12-28 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "12월 28일 월요일 오후 3시"}
+find	2026-12-23 09:20	이번주 일요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-27 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 27일 일요일 오전 9시"}
+find	2026-12-23 09:20	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 28일 월요일 오전 9시"}
+find	2026-12-23 09:20	다음주 수요일 아침에 정리해 줘	{"lenient": false, "next": "2026-12-30 08:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 30일 수요일 오전 8시"}
+find	2026-12-23 09:20	다음 주 일요일 밤 10시에 정리해 줘	{"lenient": false, "next": "2027-01-03 22:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 3일 일요일 오후 10시"}
+find	2026-12-23 09:20	담주 화요일 오후 2시에 정리해 줘	{"lenient": false, "next": "2026-12-29 14:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 29일 화요일 오후 2시"}
+find	2026-12-23 09:20	다음 주에 정리해 줘	null
+find	2026-12-23 09:20	다음 달 1일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 오전 9시"}
+find	2026-12-23 09:20	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 31일 일요일 오전 9시"}
+find	2026-12-23 09:20	다음 달 30일 오전 9시에 정리해 줘	{"lenient": false, "next": "2027-01-30 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 30일 토요일 오전 9시"}
+find	2026-12-23 09:20	12월 31일 오후 11시에 정리해 줘	{"lenient": false, "next": "2026-12-31 23:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 31일 목요일 오후 11시"}
+find	2026-12-23 09:20	12월 23일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-23 21:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-12-23 09:20	12월 23일 10시에 정리해 줘	{"lenient": false, "next": "2026-12-23 10:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 10시"}
+find	2026-12-23 09:20	12월 1일 오전 9시에 정리해 줘	{"lenient": false, "next": "2027-12-01 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 12월 1일 수요일 오전 9시"}
+find	2026-12-23 09:20	1월 1일 0시에 새해 인사해 줘	{"lenient": false, "next": "2027-01-01 12:00", "rest": "새해 인사해 줘", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 낮 12시"}
+find	2026-12-23 09:20	2월 29일 9시에 정리해 줘	null
+find	2026-12-23 09:20	2월 30일 9시에 정리해 줘	null
+find	2026-12-23 09:20	2028년 2월 29일 9시에 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2028년 2월 29일 화요일 오전 9시"}
+find	2026-12-23 09:20	2027년 2월 29일 9시에 정리해 줘	null
+find	2026-12-23 09:20	2025년 12월 26일 3시에 정리해 줘	null
+find	2026-12-23 09:20	2027년 1월 5일 오전 9시에 정리해 줘	{"lenient": false, "next": "2027-01-05 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 5일 화요일 오전 9시"}
+find	2026-12-23 09:20	2026-12-26 15:00에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	2026. 12. 26. 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	2026/12/26 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	12월 26일(토) 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	12월 26일 토요일 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	12월 26일 토 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-26 15:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오후 3시"}
+find	2026-12-23 09:20	12월 26일에 정리해 줘	null
+find	2026-12-23 09:20	26일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-26 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 26일 토요일 오전 9시"}
+find	2026-12-23 09:20	26일에 정리해 줘	null
+find	2026-12-23 09:20	1일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 오전 9시"}
+find	2026-12-23 09:20	31일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 31일 목요일 오전 9시"}
+find	2026-12-23 09:20	5일 치과 예약 확인해 줘	null
+find	2026-12-23 09:20	5일치 자료 정리해 줘	null
+find	2026-12-23 09:20	5일간 자료 정리해 줘	null
+find	2026-12-23 09:20	매일 아침 8시에 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 08:00", "rest": "날씨 알려 줘", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+find	2026-12-23 09:20	매일 날씨 알려 줘	null
+find	2026-12-23 09:20	매일 일기 쓰는 법 알려 줘	null
+find	2026-12-23 09:20	매일 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"at": "00:00", "type": "daily"}, "say": "매일 밤 12시"}
+find	2026-12-23 09:20	매일 자정에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"at": "00:00", "type": "daily"}, "say": "매일 밤 12시"}
+find	2026-12-23 09:20	매일 7시 반에 깨워 줘	{"lenient": false, "next": "2026-12-24 07:30", "rest": "깨워 줘", "rule": {"at": "07:30", "type": "daily"}, "say": "매일 오전 7시 30분"}
+find	2026-12-23 09:20	매일 11시에 점심 메뉴 추천해 줘	{"lenient": false, "next": "2026-12-23 11:00", "rest": "점심 메뉴 추천해 줘", "rule": {"at": "11:00", "type": "daily"}, "say": "매일 오전 11시"}
+find	2026-12-23 09:20	매일매일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-24 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "type": "daily"}, "say": "매일 오전 9시"}
+find	2026-12-23 09:20	날마다 저녁에 정리해 줘	{"lenient": false, "next": "2026-12-23 18:00", "rest": "정리해 줘", "rule": {"at": "18:00", "type": "daily"}, "say": "매일 오후 6시"}
+find	2026-12-23 09:20	아침마다 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 08:00", "rest": "날씨 알려 줘", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+find	2026-12-23 09:20	아침 8시마다 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 08:00", "rest": "날씨 알려 줘", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+find	2026-12-23 09:20	저녁마다 하루 정리해 줘	{"lenient": false, "next": "2026-12-23 18:00", "rest": "하루 정리해 줘", "rule": {"at": "18:00", "type": "daily"}, "say": "매일 오후 6시"}
+find	2026-12-23 09:20	평일 아침 7시에 날씨 알려 줘	{"lenient": false, "next": "2026-12-24 07:00", "rest": "날씨 알려 줘", "rule": {"at": "07:00", "days": [0, 1, 2, 3, 4], "type": "weekly"}, "say": "평일 오전 7시"}
+find	2026-12-23 09:20	평일마다 9시에 정리해 줘	{"lenient": false, "next": "2026-12-24 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "days": [0, 1, 2, 3, 4], "type": "weekly"}, "say": "평일 오전 9시"}
+find	2026-12-23 09:20	평일에 정리해 줘	null
+find	2026-12-23 09:20	주말 아침 10시에 청소하라고 알려 줘	{"lenient": false, "next": "2026-12-26 10:00", "rest": "청소하라고 알려 줘", "rule": {"at": "10:00", "days": [5, 6], "type": "weekly"}, "say": "주말 오전 10시"}
+find	2026-12-23 09:20	주말마다 청소하라고 알려 줘	{"lenient": false, "next": "2026-12-26 08:00", "rest": "청소하라고 알려 줘", "rule": {"at": "08:00", "days": [5, 6], "type": "weekly"}, "say": "주말 오전 8시"}
+find	2026-12-23 09:20	주중 오후 6시에 정리해 줘	{"lenient": false, "next": "2026-12-23 18:00", "rest": "정리해 줘", "rule": {"at": "18:00", "days": [0, 1, 2, 3, 4], "type": "weekly"}, "say": "평일 오후 6시"}
+find	2026-12-23 09:20	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 09:20	매주 월요일에 정리해 줘	null
+find	2026-12-23 09:20	매주 월수금 저녁 7시에 운동하라고 알려 줘	{"lenient": false, "next": "2026-12-23 19:00", "rest": "운동하라고 알려 줘", "rule": {"at": "19:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오후 7시"}
+find	2026-12-23 09:20	매주 월수금요일 저녁 7시에 운동하라고 알려 줘	{"lenient": false, "next": "2026-12-23 19:00", "rest": "운동하라고 알려 줘", "rule": {"at": "19:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오후 7시"}
+find	2026-12-23 09:20	매주 월·수요일 저녁 7시에 운동하라고 알려 줘	{"lenient": false, "next": "2026-12-23 19:00", "rest": "운동하라고 알려 줘", "rule": {"at": "19:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오후 7시"}
+find	2026-12-23 09:20	매주 화요일이랑 목요일 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-24 15:00", "rest": "정리해 줘", "rule": {"at": "15:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 3시"}
+find	2026-12-23 09:20	매주 화요일, 목요일 오후 3시에 정리해 줘	{"lenient": false, "next": "2026-12-24 15:00", "rest": "정리해 줘", "rule": {"at": "15:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 3시"}
+find	2026-12-23 09:20	화요일이랑 목요일마다 3시에 정리해 줘	{"lenient": false, "next": "2026-12-24 15:00", "rest": "정리해 줘", "rule": {"at": "15:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 3시"}
+find	2026-12-23 09:20	월요일마다 8시에 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 09:20	월요일마다 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 09:20	월요일마다 8시까지 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "까지 정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 09:20	월요일, 수요일 9시에 정리해 줘	null
+find	2026-12-23 09:20	매주 정리해 줘	null
+find	2026-12-23 09:20	매주 9시에 정리해 줘	{"lenient": false, "next": "2026-12-30 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "days": [2], "type": "weekly"}, "say": "매주 수요일 오전 9시"}
+find	2026-12-23 09:20	주마다 9시에 정리해 줘	{"lenient": false, "next": "2026-12-30 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "days": [2], "type": "weekly"}, "say": "매주 수요일 오전 9시"}
+find	2026-12-23 09:20	격주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "정리해 줘", "rule": {"anchor": "2026-12-28", "at": "09:00", "days": [0], "every": 2, "type": "weekly"}, "say": "격주 월요일 오전 9시"}
+find	2026-12-23 09:20	격주로 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-25 17:00", "rest": "정리해 줘", "rule": {"anchor": "2026-12-25", "at": "17:00", "days": [4], "every": 2, "type": "weekly"}, "say": "격주 금요일 오후 5시"}
+find	2026-12-23 09:20	2주마다 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "정리해 줘", "rule": {"anchor": "2026-12-28", "at": "09:00", "days": [0], "every": 2, "type": "weekly"}, "say": "격주 월요일 오전 9시"}
+find	2026-12-23 09:20	세 주마다 화요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-29 09:00", "rest": "정리해 줘", "rule": {"anchor": "2026-12-29", "at": "09:00", "days": [1], "every": 3, "type": "weekly"}, "say": "3주마다 화요일 오전 9시"}
+find	2026-12-23 09:20	9주마다 화요일 9시에 정리해 줘	null
+find	2026-12-23 09:20	2주에 한 번씩 수요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-30 09:00", "rest": "정리해 줘", "rule": {"anchor": "2026-12-30", "at": "09:00", "days": [2], "every": 2, "type": "weekly"}, "say": "격주 수요일 오전 9시"}
+find	2026-12-23 09:20	매달 1일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 1, "type": "monthly"}, "say": "매달 1일 오전 9시"}
+find	2026-12-23 09:20	매월 1일 아침 9시에 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 1, "type": "monthly"}, "say": "매달 1일 오전 9시"}
+find	2026-12-23 09:20	매월 15일에 정리해 줘	null
+find	2026-12-23 09:20	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-23 09:20	매달 마지막 날 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-23 09:20	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-12-23 09:20	매달 30일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-30 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 30, "type": "monthly"}, "say": "매달 30일 오전 9시"}
+find	2026-12-23 09:20	매달 29일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-29 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 29, "type": "monthly"}, "say": "매달 29일 오전 9시"}
+find	2026-12-23 09:20	매달 32일 오전 9시에 정리해 줘	null
+find	2026-12-23 09:20	매달 정리해 줘	null
+find	2026-12-23 09:20	매달 9시에 정리해 줘	{"lenient": false, "next": "2027-01-23 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 23, "type": "monthly"}, "say": "매달 23일 오전 9시"}
+find	2026-12-23 09:20	달마다 1일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 1, "type": "monthly"}, "say": "매달 1일 오전 9시"}
+find	2026-12-23 09:20	매달 첫째 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-04 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "nth": 1, "type": "monthly", "wd": 0}, "say": "매달 첫째 주 월요일 오전 9시"}
+find	2026-12-23 09:20	매달 둘째 주 수요일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-13 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "nth": 2, "type": "monthly", "wd": 2}, "say": "매달 둘째 주 수요일 오전 9시"}
+find	2026-12-23 09:20	매월 셋째 주 금요일 오후 6시에 정리해 줘	{"lenient": false, "next": "2027-01-15 18:00", "rest": "정리해 줘", "rule": {"at": "18:00", "nth": 3, "type": "monthly", "wd": 4}, "say": "매달 셋째 주 금요일 오후 6시"}
+find	2026-12-23 09:20	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-25 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-12-23 09:20	매달 다섯째 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-03-29 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "nth": 5, "type": "monthly", "wd": 0}, "say": "매달 다섯째 주 월요일 오전 9시"}
+find	2026-12-23 09:20	첫 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-04 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "nth": 1, "type": "monthly", "wd": 0}, "say": "매달 첫째 주 월요일 오전 9시"}
+find	2026-12-23 09:20	30분마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "서버 확인해 줘", "rule": {"min": 30, "type": "every"}, "say": "30분마다"}
+find	2026-12-23 09:20	10분마다 서버 확인해 줘	null
+find	2026-12-23 09:20	1시간마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "서버 확인해 줘", "rule": {"min": 60, "type": "every"}, "say": "1시간마다"}
+find	2026-12-23 09:20	두 시간마다 물 마시라고 알려 줘	{"lenient": false, "next": "2026-12-23 11:20", "rest": "물 마시라고 알려 줘", "rule": {"min": 120, "type": "every"}, "say": "2시간마다"}
+find	2026-12-23 09:20	매시간 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "서버 확인해 줘", "rule": {"min": 60, "type": "every"}, "say": "1시간마다"}
+find	2026-12-23 09:20	매 시간마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "서버 확인해 줘", "rule": {"min": 60, "type": "every"}, "say": "1시간마다"}
+find	2026-12-23 09:20	90분마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:50", "rest": "서버 확인해 줘", "rule": {"min": 90, "type": "every"}, "say": "90분마다"}
+find	2026-12-23 09:20	24시간마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-24 09:20", "rest": "서버 확인해 줘", "rule": {"min": 1440, "type": "every"}, "say": "24시간마다"}
+find	2026-12-23 09:20	25시간마다 서버 확인해 줘	null
+find	2026-12-23 09:20	평일 9시부터 18시까지 30분마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "서버 확인해 줘", "rule": {"days": [0, 1, 2, 3, 4], "min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "평일 오전 9시~오후 6시 30분마다"}
+find	2026-12-23 09:20	9시부터 6시까지 1시간마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "서버 확인해 줘", "rule": {"min": 60, "type": "every", "win": ["09:00", "18:00"]}, "say": "오전 9시~오후 6시 1시간마다"}
+find	2026-12-23 09:20	오전 9시부터 오후 6시까지 매시간 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "서버 확인해 줘", "rule": {"min": 60, "type": "every", "win": ["09:00", "18:00"]}, "say": "오전 9시~오후 6시 1시간마다"}
+find	2026-12-23 09:20	평일 30분마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "서버 확인해 줘", "rule": {"days": [0, 1, 2, 3, 4], "min": 30, "type": "every"}, "say": "평일 30분마다"}
+find	2026-12-23 09:20	주말에는 2시간마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-26 00:00", "rest": "서버 확인해 줘", "rule": {"days": [5, 6], "min": 120, "type": "every"}, "say": "주말 2시간마다"}
+find	2026-12-23 09:20	22시부터 2시까지 30분마다 서버 확인해 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "22시부터 2시까지 서버 확인해 줘", "rule": {"min": 30, "type": "every"}, "say": "30분마다"}
+find	2026-12-23 09:20	오늘 3시에 뭐 했어?	null
+find	2026-12-23 09:20	어제 3시에 뭐 했지	null
+find	2026-12-23 09:20	내일 9시에 회의 있어	{"lenient": false, "next": "2026-12-24 09:00", "rest": "회의 있어", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	서울 날씨 알려 줘	null
+find	2026-12-23 09:20	예약: 내일 9시 회의 자료 만들기	{"lenient": true, "next": "2026-12-24 09:00", "rest": "회의 자료 만들기", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	내일 9시 회의 자료 만들기 예약해 줘	{"lenient": true, "next": "2026-12-24 09:00", "rest": "회의 자료 만들기", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	매일 일기 쓰기 예약해 줘	{"lenient": true, "next": "2026-12-24 08:00", "rest": "일기 쓰기", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+find	2026-12-23 09:20	내일 청소하기로 예약해 줘	{"lenient": true, "next": "2026-12-24 08:00", "rest": "청소하기", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	내일	null
+find	2026-12-23 09:20	9시에	null
+find	2026-12-23 09:20	보고서 정리해 줘 내일 9시에	{"lenient": false, "next": "2026-12-24 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	보고서 정리해 줘 내일 아침에	{"lenient": false, "next": "2026-12-24 08:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	보고서 정리해 줘 30분 뒤에	{"lenient": false, "next": "2026-12-23 09:50", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	보고서 정리해 줘 30분 뒤	{"lenient": false, "next": "2026-12-23 09:50", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	보고서 정리해 줘, 매일 9시에	{"lenient": false, "next": "2026-12-24 09:00", "rest": "보고서 정리해 줘", "rule": {"at": "09:00", "type": "daily"}, "say": "매일 오전 9시"}
+find	2026-12-23 09:20	이 글을 매일 읽고 정리해 줘	null
+find	2026-12-23 09:20	내일 3시쯤 전화하라고 알려 줘	null
+find	2026-12-23 09:20	내일 3시쯤에 전화하라고 알려 줘	{"lenient": false, "next": "2026-12-24 15:00", "rest": "전화하라고 알려 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오후 3시"}
+find	2026-12-23 09:20	오늘 오전 8시에 정리해 줘	null
+find	2026-12-23 09:20	오늘 오후 1시에 정리해 줘	{"lenient": false, "next": "2026-12-23 13:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 1시"}
+find	2026-12-23 09:20	오늘 아침에 정리해 줘	null
+find	2026-12-23 09:20	오늘 저녁에 정리해 줘	{"lenient": false, "next": "2026-12-23 18:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 6시"}
+find	2026-12-23 09:20	이따가 정리해 줘	null
+find	2026-12-23 09:20	remind me tomorrow at 8am to call mom	{"lenient": true, "next": "2026-12-24 08:00", "rest": "remind me to call mom", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	remind me in 30 minutes to stretch	{"lenient": true, "next": "2026-12-23 09:50", "rest": "remind me to stretch", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	in 30 minutes, check the server	{"lenient": false, "next": "2026-12-23 09:50", "rest": "check the server", "rule": {"type": "once"}, "say": "오늘 오전 9시 50분"}
+find	2026-12-23 09:20	every Monday at 9 write the weekly summary	{"lenient": false, "next": "2026-12-28 09:00", "rest": "write the weekly summary", "rule": {"at": "09:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 9시"}
+find	2026-12-23 09:20	every day at 7:30 pm summarize the news	{"lenient": false, "next": "2026-12-23 19:30", "rest": "summarize the news", "rule": {"at": "19:30", "type": "daily"}, "say": "매일 오후 7시 30분"}
+find	2026-12-23 09:20	every weekday at 9am check the build	{"lenient": false, "next": "2026-12-24 09:00", "rest": "check the build", "rule": {"at": "09:00", "days": [0, 1, 2, 3, 4], "type": "weekly"}, "say": "평일 오전 9시"}
+find	2026-12-23 09:20	on weekends at 10am clean up	{"lenient": false, "next": "2026-12-26 10:00", "rest": "clean up", "rule": {"at": "10:00", "days": [5, 6], "type": "weekly"}, "say": "주말 오전 10시"}
+find	2026-12-23 09:20	every hour check the server	{"lenient": false, "next": "2026-12-23 10:20", "rest": "check the server", "rule": {"min": 60, "type": "every"}, "say": "1시간마다"}
+find	2026-12-23 09:20	every half hour check the server	null
+find	2026-12-23 09:20	every 10 minutes check the server	null
+find	2026-12-23 09:20	every 2 hours check the server	{"lenient": false, "next": "2026-12-23 11:20", "rest": "check the server", "rule": {"min": 120, "type": "every"}, "say": "2시간마다"}
+find	2026-12-23 09:20	every month on the 1st at 9am write the bill summary	{"lenient": false, "next": "2027-01-01 09:00", "rest": "write the bill summary", "rule": {"at": "09:00", "day": 1, "type": "monthly"}, "say": "매달 1일 오전 9시"}
+find	2026-12-23 09:20	on the last day of every month at 5pm summarize	{"lenient": false, "next": "2026-12-31 17:00", "rest": "summarize", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-23 09:20	remind me tonight to lock the door	{"lenient": true, "next": "2026-12-23 21:00", "rest": "remind me ck the door", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-12-23 09:20	remind me this evening to call	{"lenient": true, "next": "2026-12-23 18:00", "rest": "remind me ll", "rule": {"type": "once"}, "say": "오늘 오후 6시"}
+find	2026-12-23 09:20	tomorrow, write the report	{"lenient": false, "next": "2026-12-24 08:00", "rest": "write the report", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+find	2026-12-23 09:20	remind me next friday at 3pm to submit	{"lenient": true, "next": "2026-12-25 15:00", "rest": "remind me to submit", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 09:20	remind me on wednesday at 9am to submit	{"lenient": true, "next": "2026-12-30 09:00", "rest": "remind me to submit", "rule": {"type": "once"}, "say": "12월 30일 수요일 오전 9시"}
+find	2026-12-23 09:20	remind me on wednesday at 10am to submit	{"lenient": true, "next": "2026-12-23 10:00", "rest": "remind me to submit", "rule": {"type": "once"}, "say": "오늘 오전 10시"}
+find	2026-12-23 09:20	people read news every day and forget it soon after that moment	null
+find	2026-12-23 09:20	write a report every tuesday and thursday at 3pm	{"lenient": false, "next": "2026-12-24 15:00", "rest": "write a report", "rule": {"at": "15:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 3시"}
+find	2026-12-23 09:20	remind me day after tomorrow at noon to eat	{"lenient": true, "next": "2026-12-25 12:00", "rest": "remind me to eat", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 낮 12시"}
+find	2026-12-23 09:20	remind me at midnight to sleep	{"lenient": true, "next": "2026-12-24 00:00", "rest": "remind me to sleep", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 09:20	remind me at 5 to leave	{"lenient": true, "next": "2026-12-23 17:00", "rest": "remind me to leave", "rule": {"type": "once"}, "say": "오늘 오후 5시"}
+find	2026-12-23 09:20	remind me at 9 to leave	{"lenient": true, "next": "2026-12-24 09:00", "rest": "remind me to leave", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	what did we do yesterday at 3pm	null
+find	2026-12-23 09:20	schedule: tomorrow at 9am send the report	{"lenient": true, "next": "2026-12-24 09:00", "rest": "send the report", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 09:20	daily standup notes at 9:15am	{"lenient": false, "next": "2026-12-24 09:15", "rest": "standup notes", "rule": {"at": "09:15", "type": "daily"}, "say": "매일 오전 9시 15분"}
+read	2026-12-23 09:20	내일 아침 8시	{"next": "2026-12-24 08:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+read	2026-12-23 09:20	매일 오전 8시	{"next": "2026-12-24 08:00", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+read	2026-12-23 09:20	평일 오전 7시 30분	{"next": "2026-12-24 07:30", "rule": {"at": "07:30", "days": [0, 1, 2, 3, 4], "type": "weekly"}, "say": "평일 오전 7시 30분"}
+read	2026-12-23 09:20	매주 월수요일 오전 8시	{"next": "2026-12-28 08:00", "rule": {"at": "08:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 8시"}
+read	2026-12-23 09:20	매월 3일 오전 9시	{"next": "2027-01-03 09:00", "rule": {"at": "09:00", "day": 3, "type": "monthly"}, "say": "매달 3일 오전 9시"}
+read	2026-12-23 09:20	매월 말일 오후 5시	{"next": "2026-12-31 17:00", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+read	2026-12-23 09:20	3시간마다	{"next": "2026-12-23 12:20", "rule": {"min": 180, "type": "every"}, "say": "3시간마다"}
+read	2026-12-23 09:20	30분마다	{"next": "2026-12-23 09:50", "rule": {"min": 30, "type": "every"}, "say": "30분마다"}
+read	2026-12-23 09:20	12월 24일 오전 9시	{"next": "2026-12-24 09:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+read	2026-12-23 09:20	12월 24일	{"next": "2026-12-24 08:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+read	2026-12-23 09:20	오전 9시	{"next": "2026-12-24 09:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+read	2026-12-23 09:20	9시	{"next": "2026-12-23 21:00", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+read	2026-12-23 09:20	오늘	null
+read	2026-12-23 09:20	내일	{"next": "2026-12-24 08:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 8시"}
+read	2026-12-23 09:20	다음 주 금요일	{"next": "2027-01-01 08:00", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 오전 8시"}
+read	2026-12-23 09:20	12월 31일	{"next": "2026-12-31 08:00", "rule": {"type": "once"}, "say": "12월 31일 목요일 오전 8시"}
+read	2026-12-23 09:20	2026-12-31	{"next": "2026-12-31 00:00", "rule": {"type": "once"}, "say": "12월 31일 목요일 밤 12시"}
+read	2026-12-23 09:20	2026-12-31T08:00	{"next": "2026-12-31 08:00", "rule": {"type": "once"}, "say": "12월 31일 목요일 오전 8시"}
+read	2026-12-23 09:20	2026-12-31 08:00	{"next": "2026-12-31 08:00", "rule": {"type": "once"}, "say": "12월 31일 목요일 오전 8시"}
+read	2026-12-23 09:20	2020-01-01T08:00	null
+read	2026-12-23 09:20	저녁	{"next": "2026-12-23 18:00", "rule": {"type": "once"}, "say": "오늘 오후 6시"}
+read	2026-12-23 09:20	매일	{"next": "2026-12-24 08:00", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+read	2026-12-23 09:20	매주 월요일	{"next": "2026-12-28 08:00", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+read	2026-12-23 09:20	매주	{"next": "2026-12-30 08:00", "rule": {"at": "08:00", "days": [2], "type": "weekly"}, "say": "매주 수요일 오전 8시"}
+read	2026-12-23 09:20	내일 8시까지	null
+read	2026-12-23 09:20	내일 아침 8시에 정리	null
+read	2026-12-23 09:20	격주 월요일 오전 8시	{"next": "2026-12-28 08:00", "rule": {"anchor": "2026-12-28", "at": "08:00", "days": [0], "every": 2, "type": "weekly"}, "say": "격주 월요일 오전 8시"}
+read	2026-12-23 09:20	매달 셋째 주 금요일 오전 8시	{"next": "2027-01-15 08:00", "rule": {"at": "08:00", "nth": 3, "type": "monthly", "wd": 4}, "say": "매달 셋째 주 금요일 오전 8시"}
+read	2026-12-23 09:20	평일 9시~18시 30분마다	{"next": "2026-12-23 09:50", "rule": {"days": [0, 1, 2, 3, 4], "min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "평일 오전 9시~오후 6시 30분마다"}
+read	2026-12-23 09:20	every day at 8am	{"next": "2026-12-24 08:00", "rule": {"at": "08:00", "type": "daily"}, "say": "매일 오전 8시"}
+read	2026-12-23 09:20	every monday	{"next": "2026-12-28 08:00", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+read	2026-12-23 09:20	tomorrow at 9am	{"next": "2026-12-24 09:00", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+read	2026-12-23 09:20	in 2 hours	{"next": "2026-12-23 11:20", "rule": {"type": "once"}, "say": "오늘 오전 11시 20분"}
+read	2026-12-23 09:20	tomorrow at 9am send it	null
+due	2026-12-23 09:20	3시에 책 반납	{"day": "2026-12-23", "phrase": "3시에", "rest": "책 반납", "time": "15:00"}
+due	2026-12-23 09:20	금요일까지 서류 제출	{"day": "2026-12-25", "phrase": "금요일까지", "rest": "서류 제출", "time": null}
+due	2026-12-23 09:20	내일 3시에 병원 가기	{"day": "2026-12-24", "phrase": "내일 3시에", "rest": "병원 가기", "time": "15:00"}
+due	2026-12-23 09:20	12/24 치과	{"day": "2026-12-24", "phrase": "12월 24일", "rest": "치과", "time": null}
+due	2026-12-23 09:20	12/24(목) 치과	{"day": "2026-12-24", "phrase": "12월 24일", "rest": "치과", "time": null}
+due	2026-12-23 09:20	12.24. 치과	{"day": "2026-12-24", "phrase": "12월 24일", "rest": "치과", "time": null}
+due	2026-12-23 09:20	1/2 컵 넣기	null
+due	2026-12-23 09:20	1/2에 치과	{"day": "2027-01-02", "phrase": "1월 2일에", "rest": "치과", "time": null}
+due	2026-12-23 09:20	3/4 정도 하기	null
+due	2026-12-23 09:20	2.0.1 버전 받기	null
+due	2026-12-23 09:20	1.5배로 늘리기	{"day": "2027-01-05", "phrase": "1월 5일", "rest": "배로 늘리기", "time": null}
+due	2026-12-23 09:20	12월 5일 15시 회의	{"day": "2027-12-05", "phrase": "12월 5일 15시", "rest": "회의", "time": "15:00"}
+due	2026-12-23 09:20	12월 23일 생일	{"day": "2026-12-23", "phrase": "12월 23일", "rest": "생일", "time": null}
+due	2026-12-23 09:20	12월 23일까지 제출	{"day": "2026-12-23", "phrase": "12월 23일까지", "rest": "제출", "time": null}
+due	2026-12-23 09:20	오늘까지 제출	null
+due	2026-12-23 09:20	내일까지 제출	{"day": "2026-12-24", "phrase": "내일까지", "rest": "제출", "time": null}
+due	2026-12-23 09:20	모레 제출	{"day": "2026-12-25", "phrase": "모레", "rest": "제출", "time": null}
+due	2026-12-23 09:20	다음 주 월요일 제출	{"day": "2026-12-28", "phrase": "다음 주 월요일", "rest": "제출", "time": null}
+due	2026-12-23 09:20	저번주 금요일 회의	null
+due	2026-12-23 09:20	매일 8시 약	null
+due	2026-12-23 09:20	30분 뒤 전화	null
+due	2026-12-23 09:20	30분 있다가 전화	{"day": "2026-12-23", "phrase": "30분 있다가", "rest": "전화", "time": "09:50"}
+due	2026-12-23 09:20	26일 치과	{"day": "2026-12-26", "phrase": "26일", "rest": "치과", "time": null}
+due	2026-12-23 09:20	26일까지 제출	null
+due	2026-12-23 09:20	2026. 12. 26. 오후 3시 결혼식	{"day": "2026-12-26", "phrase": "2026. 12. 26. 오후 3시", "rest": "결혼식", "time": "15:00"}
+due	2026-12-23 09:20	2025년 12월 26일 결혼식	null
+due	2026-12-23 09:20	수요일 치과	{"day": "2026-12-23", "phrase": "수요일", "rest": "치과", "time": null}
+due	2026-12-23 09:20	수요일까지 제출	{"day": "2026-12-23", "phrase": "수요일까지", "rest": "제출", "time": null}
+due	2026-12-23 09:20	31일 마감	{"day": "2026-12-31", "phrase": "31일", "rest": "마감", "time": null}
+due	2026-12-23 09:20	submit by friday	{"day": "2026-12-25", "phrase": "by friday", "rest": "submit", "time": null}
+due	2026-12-23 09:20	pay rent by tomorrow	{"day": "2026-12-24", "phrase": "by tomorrow", "rest": "pay rent", "time": null}
+due	2026-12-23 09:20	call mom tomorrow at 3pm	{"day": "2026-12-24", "phrase": "tomorrow at 3pm", "rest": "call mom", "time": "15:00"}
+due	2026-12-23 09:20	every day call mom	null
+due	2026-12-23 09:20	report due end of the week	{"day": "2026-12-25", "phrase": "due end of the week", "rest": "report", "time": null}
+due	2026-12-23 09:20	report due end of day	{"day": "2026-12-23", "phrase": "due end of day", "rest": "report", "time": null}
+due	2026-12-23 09:20	call in 2 hours	{"day": "2026-12-23", "phrase": "in 2 hours", "rest": "call", "time": "11:20"}
+find	2026-12-23 23:58	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-24 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 23:58	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-12-24 00:28", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 12시 28분"}
+find	2026-12-23 23:58	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-12-23 23:59", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 11시 59분"}
+find	2026-12-23 23:58	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 23:58	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 23:58	자정에 백업해 줘	{"lenient": false, "next": "2026-12-24 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 밤 12시"}
+find	2026-12-23 23:58	7시에 깨워 줘	{"lenient": false, "next": "2026-12-24 07:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 7시"}
+find	2026-12-23 23:58	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-24 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 24일 목요일) 오전 9시"}
+find	2026-12-23 23:58	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-12-25 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 23:58	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-12-27 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "12월 27일 일요일 오후 8시"}
+find	2026-12-23 23:58	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-12-25 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "모레(12월 25일 금요일) 오후 3시"}
+find	2026-12-23 23:58	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "12월 28일 월요일 오전 9시"}
+find	2026-12-23 23:58	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 31일 일요일 오전 9시"}
+find	2026-12-23 23:58	2월 29일 9시에 정리해 줘	null
+find	2026-12-23 23:58	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-23 23:58	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-23 23:58	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-12-23 23:58	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-25 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-12-31 23:59	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 오전 9시"}
+find	2026-12-31 23:59	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2027-01-01 00:29", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 오전 12시 29분"}
+find	2026-12-31 23:59	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2027-01-01 00:00", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 밤 12시"}
+find	2026-12-31 23:59	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2027-01-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 밤 12시"}
+find	2026-12-31 23:59	밤 12시에 백업해 줘	{"lenient": false, "next": "2027-01-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 밤 12시"}
+find	2026-12-31 23:59	자정에 백업해 줘	{"lenient": false, "next": "2027-01-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 밤 12시"}
+find	2026-12-31 23:59	7시에 깨워 줘	{"lenient": false, "next": "2027-01-01 07:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 오전 7시"}
+find	2026-12-31 23:59	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2027-01-01 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 오전 9시"}
+find	2026-12-31 23:59	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2027-01-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(2027년 1월 2일 토요일) 오후 3시"}
+find	2026-12-31 23:59	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2027-01-03 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "2027년 1월 3일 일요일 오후 8시"}
+find	2026-12-31 23:59	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2027-01-01 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "내일(2027년 1월 1일 금요일) 오후 3시"}
+find	2026-12-31 23:59	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-04 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 4일 월요일 오전 9시"}
+find	2026-12-31 23:59	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 31일 일요일 오전 9시"}
+find	2026-12-31 23:59	2월 29일 9시에 정리해 줘	null
+find	2026-12-31 23:59	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2027-01-04 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-31 23:59	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-01-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-31 23:59	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-12-31 23:59	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-01-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2027-02-28 14:30	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2027-03-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 월요일) 오전 9시"}
+find	2027-02-28 14:30	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2027-02-28 15:00", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오후 3시"}
+find	2027-02-28 14:30	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2027-02-28 14:31", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 2시 31분"}
+find	2027-02-28 14:30	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2027-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 월요일) 밤 12시"}
+find	2027-02-28 14:30	밤 12시에 백업해 줘	{"lenient": false, "next": "2027-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 월요일) 밤 12시"}
+find	2027-02-28 14:30	자정에 백업해 줘	{"lenient": false, "next": "2027-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 월요일) 밤 12시"}
+find	2027-02-28 14:30	7시에 깨워 줘	{"lenient": false, "next": "2027-02-28 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2027-02-28 14:30	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2027-02-28 21:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2027-02-28 14:30	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2027-03-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(3월 2일 화요일) 오후 3시"}
+find	2027-02-28 14:30	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2027-02-28 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "오늘 오후 8시"}
+find	2027-02-28 14:30	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2027-03-05 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "3월 5일 금요일 오후 3시"}
+find	2027-02-28 14:30	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-03-01 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 월요일) 오전 9시"}
+find	2027-02-28 14:30	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-03-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "3월 31일 수요일 오전 9시"}
+find	2027-02-28 14:30	2월 29일 9시에 정리해 줘	null
+find	2027-02-28 14:30	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2027-03-01 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2027-02-28 14:30	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-02-28 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2027-02-28 14:30	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2027-03-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2027-02-28 14:30	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-03-26 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2028-02-28 10:00	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(2월 29일 화요일) 오전 9시"}
+find	2028-02-28 10:00	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2028-02-28 10:30", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 10시 30분"}
+find	2028-02-28 10:00	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2028-02-28 10:01", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 10시 1분"}
+find	2028-02-28 10:00	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2028-02-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 29일 화요일) 밤 12시"}
+find	2028-02-28 10:00	밤 12시에 백업해 줘	{"lenient": false, "next": "2028-02-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 29일 화요일) 밤 12시"}
+find	2028-02-28 10:00	자정에 백업해 줘	{"lenient": false, "next": "2028-02-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 29일 화요일) 밤 12시"}
+find	2028-02-28 10:00	7시에 깨워 줘	{"lenient": false, "next": "2028-02-28 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2028-02-28 10:00	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2028-02-28 21:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2028-02-28 10:00	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2028-03-01 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(3월 1일 수요일) 오후 3시"}
+find	2028-02-28 10:00	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2028-03-05 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "3월 5일 일요일 오후 8시"}
+find	2028-02-28 10:00	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2028-03-03 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "3월 3일 금요일 오후 3시"}
+find	2028-02-28 10:00	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2028-03-06 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "3월 6일 월요일 오전 9시"}
+find	2028-02-28 10:00	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2028-03-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "3월 31일 금요일 오전 9시"}
+find	2028-02-28 10:00	2월 29일 9시에 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "내일(2월 29일 화요일) 오전 9시"}
+find	2028-02-28 10:00	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2028-03-06 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2028-02-28 10:00	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2028-02-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2028-02-28 10:00	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2028-02-28 10:00	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2028-03-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2028-02-29 08:00	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2028-03-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 수요일) 오전 9시"}
+find	2028-02-29 08:00	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2028-02-29 08:30", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 8시 30분"}
+find	2028-02-29 08:00	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2028-02-29 08:01", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 8시 1분"}
+find	2028-02-29 08:00	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2028-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 수요일) 밤 12시"}
+find	2028-02-29 08:00	밤 12시에 백업해 줘	{"lenient": false, "next": "2028-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 수요일) 밤 12시"}
+find	2028-02-29 08:00	자정에 백업해 줘	{"lenient": false, "next": "2028-03-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(3월 1일 수요일) 밤 12시"}
+find	2028-02-29 08:00	7시에 깨워 줘	{"lenient": false, "next": "2028-02-29 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2028-02-29 08:00	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시"}
+find	2028-02-29 08:00	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2028-03-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(3월 2일 목요일) 오후 3시"}
+find	2028-02-29 08:00	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2028-03-05 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "3월 5일 일요일 오후 8시"}
+find	2028-02-29 08:00	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2028-03-03 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "3월 3일 금요일 오후 3시"}
+find	2028-02-29 08:00	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2028-03-06 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "3월 6일 월요일 오전 9시"}
+find	2028-02-29 08:00	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2028-03-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "3월 31일 금요일 오전 9시"}
+find	2028-02-29 08:00	2월 29일 9시에 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시"}
+find	2028-02-29 08:00	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2028-03-06 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2028-02-29 08:00	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2028-02-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2028-02-29 08:00	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2028-02-29 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2028-02-29 08:00	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2028-03-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-12-27 00:00	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 28일 월요일) 오전 9시"}
+find	2026-12-27 00:00	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-12-27 00:30", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 12시 30분"}
+find	2026-12-27 00:00	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-12-27 00:01", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 12시 1분"}
+find	2026-12-27 00:00	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-28 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 28일 월요일) 밤 12시"}
+find	2026-12-27 00:00	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-28 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 28일 월요일) 밤 12시"}
+find	2026-12-27 00:00	자정에 백업해 줘	{"lenient": false, "next": "2026-12-28 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 28일 월요일) 밤 12시"}
+find	2026-12-27 00:00	7시에 깨워 줘	{"lenient": false, "next": "2026-12-27 07:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오전 7시"}
+find	2026-12-27 00:00	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-27 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시"}
+find	2026-12-27 00:00	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-12-29 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(12월 29일 화요일) 오후 3시"}
+find	2026-12-27 00:00	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-12-27 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "오늘 오후 8시"}
+find	2026-12-27 00:00	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2027-01-01 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 오후 3시"}
+find	2026-12-27 00:00	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 28일 월요일) 오전 9시"}
+find	2026-12-27 00:00	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 31일 일요일 오전 9시"}
+find	2026-12-27 00:00	2월 29일 9시에 정리해 줘	null
+find	2026-12-27 00:00	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-27 00:00	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-27 00:00	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-12-27 00:00	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-01-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-12-28 07:59	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-29 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(12월 29일 화요일) 오전 9시"}
+find	2026-12-28 07:59	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-12-28 08:29", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 8시 29분"}
+find	2026-12-28 07:59	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 8시"}
+find	2026-12-28 07:59	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 29일 화요일) 밤 12시"}
+find	2026-12-28 07:59	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-12-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 29일 화요일) 밤 12시"}
+find	2026-12-28 07:59	자정에 백업해 줘	{"lenient": false, "next": "2026-12-29 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(12월 29일 화요일) 밤 12시"}
+find	2026-12-28 07:59	7시에 깨워 줘	{"lenient": false, "next": "2026-12-28 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2026-12-28 07:59	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시"}
+find	2026-12-28 07:59	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-12-30 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(12월 30일 수요일) 오후 3시"}
+find	2026-12-28 07:59	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2027-01-03 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "2027년 1월 3일 일요일 오후 8시"}
+find	2026-12-28 07:59	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2027-01-01 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "2027년 1월 1일 금요일 오후 3시"}
+find	2026-12-28 07:59	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-04 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 4일 월요일 오전 9시"}
+find	2026-12-28 07:59	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2027-01-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "2027년 1월 31일 일요일 오전 9시"}
+find	2026-12-28 07:59	2월 29일 9시에 정리해 줘	null
+find	2026-12-28 07:59	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-12-28 07:59	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-12-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-12-28 07:59	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-12-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-12-28 07:59	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2027-01-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-08-31 18:01	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-09-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(9월 1일 화요일) 오전 9시"}
+find	2026-08-31 18:01	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-08-31 18:31", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오후 6시 31분"}
+find	2026-08-31 18:01	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-08-31 18:02", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 6시 2분"}
+find	2026-08-31 18:01	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-09-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(9월 1일 화요일) 밤 12시"}
+find	2026-08-31 18:01	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-09-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(9월 1일 화요일) 밤 12시"}
+find	2026-08-31 18:01	자정에 백업해 줘	{"lenient": false, "next": "2026-09-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(9월 1일 화요일) 밤 12시"}
+find	2026-08-31 18:01	7시에 깨워 줘	{"lenient": false, "next": "2026-08-31 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2026-08-31 18:01	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-08-31 21:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-08-31 18:01	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-09-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(9월 2일 수요일) 오후 3시"}
+find	2026-08-31 18:01	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-09-06 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "9월 6일 일요일 오후 8시"}
+find	2026-08-31 18:01	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-09-04 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "9월 4일 금요일 오후 3시"}
+find	2026-08-31 18:01	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-09-07 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "9월 7일 월요일 오전 9시"}
+find	2026-08-31 18:01	다음 달 31일 9시에 정리해 줘	null
+find	2026-08-31 18:01	2월 29일 9시에 정리해 줘	null
+find	2026-08-31 18:01	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-09-07 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-08-31 18:01	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-09-30 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-08-31 18:01	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-09-30 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-08-31 18:01	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-09-25 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-04-30 12:00	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-05-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(5월 1일 금요일) 오전 9시"}
+find	2026-04-30 12:00	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-04-30 12:30", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오후 12시 30분"}
+find	2026-04-30 12:00	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-04-30 12:01", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 12시 1분"}
+find	2026-04-30 12:00	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-05-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(5월 1일 금요일) 밤 12시"}
+find	2026-04-30 12:00	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-05-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(5월 1일 금요일) 밤 12시"}
+find	2026-04-30 12:00	자정에 백업해 줘	{"lenient": false, "next": "2026-05-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(5월 1일 금요일) 밤 12시"}
+find	2026-04-30 12:00	7시에 깨워 줘	{"lenient": false, "next": "2026-04-30 19:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오후 7시"}
+find	2026-04-30 12:00	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-04-30 21:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오후 9시"}
+find	2026-04-30 12:00	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-05-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(5월 2일 토요일) 오후 3시"}
+find	2026-04-30 12:00	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-05-03 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "5월 3일 일요일 오후 8시"}
+find	2026-04-30 12:00	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-05-01 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "내일(5월 1일 금요일) 오후 3시"}
+find	2026-04-30 12:00	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-05-04 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "5월 4일 월요일 오전 9시"}
+find	2026-04-30 12:00	다음 달 31일 9시에 정리해 줘	{"lenient": false, "next": "2026-05-31 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "5월 31일 일요일 오전 9시"}
+find	2026-04-30 12:00	2월 29일 9시에 정리해 줘	null
+find	2026-04-30 12:00	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-05-04 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-04-30 12:00	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-04-30 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-04-30 12:00	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-05-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-04-30 12:00	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-05-29 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+find	2026-01-31 06:00	내일 아침 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-02-01 09:00", "rest": "보고서 정리해 줘", "rule": {"type": "once"}, "say": "내일(2월 1일 일요일) 오전 9시"}
+find	2026-01-31 06:00	30분 뒤에 빨래 꺼내라고 알려 줘	{"lenient": false, "next": "2026-01-31 06:30", "rest": "빨래 꺼내라고 알려 줘", "rule": {"type": "once"}, "say": "오늘 오전 6시 30분"}
+find	2026-01-31 06:00	1분 뒤에 README 정리해 줘	{"lenient": false, "next": "2026-01-31 06:01", "rest": "README 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 6시 1분"}
+find	2026-01-31 06:00	오늘 밤 12시에 백업해 줘	{"lenient": false, "next": "2026-02-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 1일 일요일) 밤 12시"}
+find	2026-01-31 06:00	밤 12시에 백업해 줘	{"lenient": false, "next": "2026-02-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 1일 일요일) 밤 12시"}
+find	2026-01-31 06:00	자정에 백업해 줘	{"lenient": false, "next": "2026-02-01 00:00", "rest": "백업해 줘", "rule": {"type": "once"}, "say": "내일(2월 1일 일요일) 밤 12시"}
+find	2026-01-31 06:00	7시에 깨워 줘	{"lenient": false, "next": "2026-01-31 07:00", "rest": "깨워 줘", "rule": {"type": "once"}, "say": "오늘 오전 7시"}
+find	2026-01-31 06:00	9시에 뉴스 정리해 줘	{"lenient": false, "next": "2026-01-31 09:00", "rest": "뉴스 정리해 줘", "rule": {"type": "once"}, "say": "오늘 오전 9시"}
+find	2026-01-31 06:00	모레 오후 3시에 치과 예약 확인해 줘	{"lenient": false, "next": "2026-02-02 15:00", "rest": "치과 예약 확인해 줘", "rule": {"type": "once"}, "say": "모레(2월 2일 월요일) 오후 3시"}
+find	2026-01-31 06:00	일요일 저녁 8시에 돌아보기 해 줘	{"lenient": false, "next": "2026-02-01 20:00", "rest": "돌아보기 해 줘", "rule": {"type": "once"}, "say": "내일(2월 1일 일요일) 오후 8시"}
+find	2026-01-31 06:00	이번 주 금요일 오후 3시에 보고해 줘	{"lenient": false, "next": "2026-02-06 15:00", "rest": "보고해 줘", "rule": {"type": "once"}, "say": "2월 6일 금요일 오후 3시"}
+find	2026-01-31 06:00	다음 주 월요일 9시에 정리해 줘	{"lenient": false, "next": "2026-02-02 09:00", "rest": "정리해 줘", "rule": {"type": "once"}, "say": "모레(2월 2일 월요일) 오전 9시"}
+find	2026-01-31 06:00	다음 달 31일 9시에 정리해 줘	null
+find	2026-01-31 06:00	2월 29일 9시에 정리해 줘	null
+find	2026-01-31 06:00	매주 월요일 8시에 정리해 줘	{"lenient": false, "next": "2026-02-02 08:00", "rest": "정리해 줘", "rule": {"at": "08:00", "days": [0], "type": "weekly"}, "say": "매주 월요일 오전 8시"}
+find	2026-01-31 06:00	매달 말일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-01-31 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "day": -1, "type": "monthly"}, "say": "매달 말일 오후 5시"}
+find	2026-01-31 06:00	매달 31일 오전 9시에 정리해 줘	{"lenient": false, "next": "2026-01-31 09:00", "rest": "정리해 줘", "rule": {"at": "09:00", "day": 31, "type": "monthly"}, "say": "매달 31일 오전 9시"}
+find	2026-01-31 06:00	매달 마지막 주 금요일 오후 5시에 정리해 줘	{"lenient": false, "next": "2026-02-27 17:00", "rest": "정리해 줘", "rule": {"at": "17:00", "nth": -1, "type": "monthly", "wd": 4}, "say": "매달 마지막 주 금요일 오후 5시"}
+read	2026-12-23 09:20	매주 월·수요일 8시	{"next": "2026-12-28 08:00", "rule": {"at": "08:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 8시"}
+find	2026-12-23 09:20	매주 월·수요일 8시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "보고서 정리해 줘", "rule": {"at": "08:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 8시"}
+read	2026-12-23 09:20	매주 월, 수, 금 오전 9시	{"next": "2026-12-25 09:00", "rule": {"at": "09:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 9시"}
+find	2026-12-23 09:20	매주 월, 수, 금 오전 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-25 09:00", "rest": "보고서 정리해 줘", "rule": {"at": "09:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 9시"}
+read	2026-12-23 09:20	월·수·금요일마다 9시	{"next": "2026-12-25 09:00", "rule": {"at": "09:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 9시"}
+find	2026-12-23 09:20	월·수·금요일마다 9시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-25 09:00", "rest": "보고서 정리해 줘", "rule": {"at": "09:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 9시"}
+read	2026-12-23 09:20	매주 화/목 저녁 7시	{"next": "2026-12-24 19:00", "rule": {"at": "19:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 7시"}
+find	2026-12-23 09:20	매주 화/목 저녁 7시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-24 19:00", "rest": "보고서 정리해 줘", "rule": {"at": "19:00", "days": [1, 3], "type": "weekly"}, "say": "매주 화·목요일 오후 7시"}
+read	2026-12-23 09:20	매주 월ㆍ수요일 오후 3시	{"next": "2026-12-23 15:00", "rule": {"at": "15:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오후 3시"}
+find	2026-12-23 09:20	매주 월ㆍ수요일 오후 3시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-23 15:00", "rest": "보고서 정리해 줘", "rule": {"at": "15:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오후 3시"}
+read	2026-12-23 09:20	매주 월수금 8시	{"next": "2026-12-25 08:00", "rule": {"at": "08:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 8시"}
+find	2026-12-23 09:20	매주 월수금 8시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-25 08:00", "rest": "보고서 정리해 줘", "rule": {"at": "08:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 8시"}
+read	2026-12-23 09:20	매주 월요일, 수요일 8시	{"next": "2026-12-28 08:00", "rule": {"at": "08:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 8시"}
+find	2026-12-23 09:20	매주 월요일, 수요일 8시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-28 08:00", "rest": "보고서 정리해 줘", "rule": {"at": "08:00", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 8시"}
+read	2026-12-23 09:20	매주 월·수요일과 금요일 8시	{"next": "2026-12-25 08:00", "rule": {"at": "08:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 8시"}
+find	2026-12-23 09:20	매주 월·수요일과 금요일 8시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-25 08:00", "rest": "보고서 정리해 줘", "rule": {"at": "08:00", "days": [0, 2, 4], "type": "weekly"}, "say": "매주 월·수·금요일 오전 8시"}
+read	2026-12-23 09:20	매주 월요일 9시부터 18시까지 30분마다	{"next": "2026-12-28 09:00", "rule": {"days": [0], "min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "매주 월요일 오전 9시~오후 6시 30분마다"}
+find	2026-12-23 09:20	매주 월요일 9시부터 18시까지 30분마다 보고서 정리해 줘	{"lenient": false, "next": "2026-12-28 09:00", "rest": "보고서 정리해 줘", "rule": {"days": [0], "min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "매주 월요일 오전 9시~오후 6시 30분마다"}
+read	2026-12-23 09:20	매주 월·수요일 9시부터 6시까지 1시간마다	{"next": "2026-12-23 10:20", "rule": {"days": [0, 2], "min": 60, "type": "every", "win": ["09:00", "18:00"]}, "say": "매주 월·수요일 오전 9시~오후 6시 1시간마다"}
+find	2026-12-23 09:20	매주 월·수요일 9시부터 6시까지 1시간마다 보고서 정리해 줘	{"lenient": false, "next": "2026-12-23 10:20", "rest": "보고서 정리해 줘", "rule": {"days": [0, 2], "min": 60, "type": "every", "win": ["09:00", "18:00"]}, "say": "매주 월·수요일 오전 9시~오후 6시 1시간마다"}
+read	2026-12-23 09:20	9시부터 6시 30분마다	{"next": "2026-12-23 09:50", "rule": {"min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "오전 9시~오후 6시 30분마다"}
+find	2026-12-23 09:20	9시부터 6시 30분마다 보고서 정리해 줘	{"lenient": false, "next": "2026-12-23 09:50", "rest": "보고서 정리해 줘", "rule": {"min": 30, "type": "every", "win": ["09:00", "18:00"]}, "say": "오전 9시~오후 6시 30분마다"}
+read	2026-12-23 09:20	평일 9시부터 18시까지 2시간마다	{"next": "2026-12-23 11:20", "rule": {"days": [0, 1, 2, 3, 4], "min": 120, "type": "every", "win": ["09:00", "18:00"]}, "say": "평일 오전 9시~오후 6시 2시간마다"}
+find	2026-12-23 09:20	평일 9시부터 18시까지 2시간마다 보고서 정리해 줘	{"lenient": false, "next": "2026-12-23 11:20", "rest": "보고서 정리해 줘", "rule": {"days": [0, 1, 2, 3, 4], "min": 120, "type": "every", "win": ["09:00", "18:00"]}, "say": "평일 오전 9시~오후 6시 2시간마다"}
+read	2026-12-23 09:20	월, 수요일마다 7시 반	{"next": "2026-12-28 07:30", "rule": {"at": "07:30", "days": [0, 2], "type": "weekly"}, "say": "매주 월·수요일 오전 7시 30분"}
+find	2026-12-23 09:20	월, 수요일마다 7시 반에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-30 07:30", "rest": "월, 보고서 정리해 줘", "rule": {"at": "07:30", "days": [2], "type": "weekly"}, "say": "매주 수요일 오전 7시 30분"}
+read	2026-12-23 09:20	주말마다 10시	{"next": "2026-12-26 10:00", "rule": {"at": "10:00", "days": [5, 6], "type": "weekly"}, "say": "주말 오전 10시"}
+find	2026-12-23 09:20	주말마다 10시에 보고서 정리해 줘	{"lenient": false, "next": "2026-12-26 10:00", "rest": "보고서 정리해 줘", "rule": {"at": "10:00", "days": [5, 6], "type": "weekly"}, "say": "주말 오전 10시"}
+find	2026-12-23 09:20	토요일 일요일 자료 정리해 줘	null
+find	2026-12-23 09:20	월·수요일 자료 좀 찾아 줘	null
+find	2026-12-23 09:20	이번 주 월, 화 매출 비교해 줘	null

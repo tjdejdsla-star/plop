@@ -11,12 +11,16 @@ on:
       from:
         description: Published release people have now
         required: true
+      next:
+        description: Draft release that holds a signed test build with a higher number (never published), to go up to from the new one
+        required: false
 
 permissions: {}
 
 env:
   TAG: ${{ inputs.tag }}
   FROM: ${{ inputs.from }}
+  NEXT: ${{ inputs.next }}
 
 jobs:
   check:
@@ -26,23 +30,29 @@ jobs:
         os: [macos-26, macos-15, xcode-27]   # xcode-27 runs macOS 27
         part: [install, update]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write   # drafts are visible only with write access
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       - name: Get the disk image from the draft
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'plop-*.dmg' --dir "$RUNNER_TEMP/dmg"
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'plop-*.dmg' --dir "$RUNNER_TEMP/dmg"
+          mkdir -p "$RUNNER_TEMP/next"
+          [ -z "$NEXT" ] || gh release download "$NEXT" --repo "$GITHUB_REPOSITORY" --pattern 'plop-*.dmg' --dir "$RUNNER_TEMP/next"
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Install, update, undo, break, remove
         if: matrix.part == 'install'
-        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM"
+        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM" $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
       - name: Let the published version update itself
         if: matrix.part == 'update'
-        run: bash .github/scripts/mac-update.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM"
+        run: bash .github/scripts/mac-update.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM" $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
       - name: Keep the logs and screenshots
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -1,0 +1,14 @@
+CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, finished);
+CREATE INDEX IF NOT EXISTS jobs_parent ON jobs(parent) WHERE parent IS NOT NULL;
+CREATE INDEX IF NOT EXISTS jobs_entry ON jobs(entry_id);
+CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created);
+CREATE INDEX IF NOT EXISTS done_at ON done(at);
+CREATE INDEX IF NOT EXISTS done_job ON done(job_id);
+CREATE INDEX IF NOT EXISTS runs_started ON runs(started);
+CREATE INDEX IF NOT EXISTS runs_job ON runs(job_id);
+CREATE INDEX IF NOT EXISTS asks_job ON asks(job_id, kind);
+CREATE INDEX IF NOT EXISTS marks_job ON marks(job_id);
+CREATE INDEX IF NOT EXISTS msgs_reply ON msgs(reply_to) WHERE reply_to IS NOT NULL;
+CREATE INDEX IF NOT EXISTS talk_at ON talk(at);
+CREATE INDEX IF NOT EXISTS asks_state ON asks(status, decided);
+CREATE INDEX IF NOT EXISTS asks_super ON asks(job_id) WHERE note>='Super: ' AND note<'Super:!';

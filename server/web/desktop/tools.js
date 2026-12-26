@@ -2,7 +2,7 @@
 // its parent, and a late response cannot replace a newer dialog.
 function popup(type,title,content,footer='',wide=false){
  if(light.on())light.stop(false);
- const layer=q('#layer'),quick=['mode','super','engine','folder','room'].includes(type);
+ const layer=q('#layer'),quick=['mode','super','engine','folder','room','attach','issues','site'].includes(type);
  if(layer.hidden)X.focused=quick?q('#entry'):ui.activeElement;
  X.popup?.release?.();
  X.popup={type,key:currentKey()};
@@ -77,7 +77,7 @@ function drawScope(){
  else setHtml('#choices',`<div class="choice-list">
   ${X.thread?btn('thread-only','이 스레드만',ic('room')+'이 스레드만<span class="grow"></span>'+(here?ic('check'):''),'option '+(here?'chosen':''),{},'aria-pressed="'+here+'"'):''}
   ${btn('all-targets','프로젝트 전체',ic('deskFolder')+'프로젝트 전체<span class="grow"></span>'+(whole?ic('check'):''),'option '+(whole?'chosen':''),{},'aria-pressed="'+whole+'"')}
-  ${rows.map(t=>btn('target',t.title,`<span class="check">${has(t.id)?ic('check'):''}</span><span class="truncate grow">${displayName(t)}</span>${agent(t.engine)}${mark(t.phase)}`,'option '+(has(t.id)?'chosen':''),{id:t.id,focus:'target'+t.id},'aria-pressed="'+has(t.id)+'"')).join('')}
+  ${rows.map(t=>btn('target',t.title,`<span class="check">${has(t.id)?ic('check'):''}</span><span class="truncate grow">${displayName(t)}</span>${sign(t.phase)}`,'option '+(has(t.id)?'chosen':''),{id:t.id,focus:'target'+t.id},'aria-pressed="'+has(t.id)+'"')).join('')}
   ${option('add-target','새 스레드','plus')}</div>`);
  filterChoices();if(q('.choice-list'))q('.choice-list').scrollTop=oldScroll;
  setHtml('#instructions',targets.map((t,i)=>`<div class="per-thread"><div class="row">
@@ -110,21 +110,14 @@ function commitScope(){
  draft().whole=!!X.thread&&!targets.length&&X.popup.whole;dismiss(false);
  draft().targets=targets.map(t=>t.id?t:{...t,title:t.title.trim()});renderControls();q('#entry').focus();if(go)return sendRequest()
 }
-function reviewDraft(){
- const d=draft(),f=d.files;
- const dest=d.targets.map(t=>`<div class="block"><h3>${esc(item(t.id)?.title||t.title)} ${t.engine||d.engine?agent(t.engine||d.engine):''}</h3>
-  <p>${esc(t.instruction||'같은 요청')}</p></div>`).join('');
- const where=d.whole||X.project&&!X.thread?X.project+' 전체':X.thread?currentTitle():d.room||'자동',ai=d.engine?agent(d.engine):'알아서';
- popup('review','보낼 내용',`<p class="said">${esc(d.text||(d.targets.length?'':'내용이 없어요'))}</p>${f.map(x=>`<p class="filed">${ic('doc')}${esc(x.file.name)}</p>`).join('')}
-  <dl class="facts">${d.targets.length?'':`<dt>보낼 곳</dt><dd>${esc(where)}</dd><dt>맡길 AI</dt><dd>${ai}</dd>`}${reviewOptions(d)}</dl>${dest}`,
- dialogActions('confirm-send',d.targets.length?d.targets.length+'개 스레드에 보내기':'보내기'),true)
-}
-const SMALL=['mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
+const SMALL=['attach','issues','site','mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
 function anchorSheet(type,layer){
- const from=X.from,sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
+ let from=X.from;const sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
  if(!SMALL.includes(type)||!from?.isConnected||!from.getClientRects().length||layer.contains(from))return null;
  layer.dataset.at=type;
+ const box=from.parentElement.id;
  const put=()=>{
+  if(!from.isConnected)from=box&&q('#'+box+' button')||from;   // 고른 것이 보이게 단추를 새로 그렸다
   if(!from.isConnected||!sheet.isConnected)return;
   const o=layer.getBoundingClientRect(),z=o.width/layer.offsetWidth||1,b=from.getBoundingClientRect(),c=from.closest('#composer')?.getBoundingClientRect();
   const W=layer.offsetWidth,H=layer.offsetHeight,x=(b.left-o.left)/z,w=b.width/z,top=((c||b).top-o.top)/z,end=((c||b).bottom-o.top)/z;
@@ -153,7 +146,7 @@ async function receipt(entry){
 function searchDialog(files=false){
  const s=popup('search',files?'파일 내용 검색':'찾기',
   `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'이름이나 할 일로 찾기'}" autocomplete="off" autofocus></label>
-  <div id="matches"></div><div id="hits"></div>`,'',true);
+  <div id="matches"></div><div id="chats"></div><div id="hits"></div>`,'',true);
  s.onlyFiles=files;q('#layer').dataset.find='1';search('')
 }
 function search(value){
@@ -170,6 +163,11 @@ function search(value){
  const part=(name,html)=>html?`<h3>${name}</h3>`+html:'';
  setHtml('#matches',s.onlyFiles?'':(only?'':word?part('프로젝트와 스레드',common)+part('만든 것',files)+part('메모와 자동화',notes):part('최근',common))+part('명령',show.map(cmdRow).join(''))+part('설정',sets.map(setRowHit).join(''))||'<p class="muted">찾은 것이 없어요</p>');
  q('#matches button,#hits button')?.classList.add('at');setHtml('#hits','');
+ clearTimeout(s.chatTimer);setHtml('#chats','');
+ if(word.length>1&&!only&&!s.onlyFiles)s.chatTimer=setTimeout(()=>jget('/chats?'+new URLSearchParams({q:word}),s.controller.signal).then(v=>{
+  const rows=asList(v?.items).slice(0,5);if(X.popup!==s||!rows.length)return;
+  setHtml('#chats','<h3>다른 앱에서 하던 대화</h3>'+rows.map(chatRow).join(''));if(!q('#matches button'))setHtml('#matches','')
+ }).catch(()=>{}),260);
  if(!outputPlace()||!word||only||!s.onlyFiles&&(easy()||!inWork()))return;
  const query=new URLSearchParams({where:outputPlace(),path:s.onlyFiles?X.folder:'',q:value.trim(),max:'30'});
  s.searchTimer=setTimeout(async()=>{
@@ -190,13 +188,119 @@ function dress(m,x,y){
 }
 const menuRow=(m,n,label,run)=>{const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic(n)+label;b.onclick=()=>{m.remove();X.from=q('.strip [data-do=options]');run()};return b};
 function moreMenu(kind,id,x,y){
- const old=doc.querySelectorAll('.sb-menu');ctxFor(kind,id,x,y);
+ const old=doc.querySelectorAll('.sb-menu'),back=ui.activeElement;ctxFor(kind,id,x,y);
  const m=[...doc.querySelectorAll('.sb-menu')].filter(e=>![...old].includes(e)).pop();if(!m)return false;
- if(kind==='thread'){const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic('detail')+'자세히 보기';b.onclick=()=>{m.remove();detailThread(id)};m.prepend(b);
-  if(id===X.thread)b.after(menuRow(m,'note','프로젝트 메모',projectNote))}
- if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote));
+ if(kind==='thread'&&id===X.thread)m.prepend(menuRow(m,'note','프로젝트 메모',projectNote));
+ if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote),...(easy()?[]:[menuRow(m,'tune','프로젝트 규칙',rulesOpen)]));
  if(kind==='proj'){const n=madeIn(id).length;if(id&&n)(m.children[id===X.project?1:0]||m.firstChild).after(menuRow(m,'box','만든 것 '+n,()=>showTool('made',null,'push',id)))}
- dress(m,x,y);return true
+ dress(m,x,y);m.querySelector('button').focus({preventScroll:true});
+ m.addEventListener('keydown',e=>{   // 메뉴가 떠 있는 동안 목록이 다시 그려지면 같은 줄의 새 단추로
+  if(e.key==='Escape')(back?.isConnected?back:qa('[data-focus]').find(b=>b.dataset.focus===back?.dataset.focus))?.focus({preventScroll:true})
+ });return true
+}
+/* 맡길 AI: 위에서 AI 를 고르고, 그 모델과 노력은 점을 밀어 고른다. AI 는 알아서로 두고 노력만 골라도 된다 */
+const TONES={'':0,low:1,medium:2,high:3,xhigh:4};   // 노력마다의 소리 번호. 모델은 막대를 고르게 나눈 자리로 고른다
+const HARD=[...CFG_EFFORTS.filter(([v])=>v!=='max'),['finish','완주']],hardName=v=>HARD.find(h=>h[0]===v)?.[1]||cfgEffortLabel(v);
+/* 고른 AI(와 모델)로 고를 수 있는 노력. 아직 고르지 않았으면 연결된 AI 들이 할 수 있는 것 모두. 완주는 센 모델에만 있다 */
+function hardFor(d){
+ const all=asList(X.models).filter(e=>e.ok!==false&&(!d.engine||e.name===d.engine)).flatMap(e=>asList(e.choices)),m=all.find(c=>c.id===d.model);
+ return [...CFG_EFFORTS.map(e=>e[0]),'finish'].filter(v=>(m?[m]:all).some(c=>v==='finish'?c.finish:asList(c.efforts).includes(v)))
+}
+/* 이 창이 고치는 것: 다음에 보낼 말, 또는 이미 맡긴 일 하나(recast) */
+const picking=()=>X.popup?.recast||draft();
+function engineMenu(at=draft().engine){
+ const ways=[{name:'',label:'알아서'},...asList(D.engines).filter(e=>e.ok!==false||e.name===at)];
+ const row=(k,title)=>`<div class="fold none" data-k="${k}"><div><div class="slideRow"><b>${title.slice(0,2)}</b><div class="slideName"></div><div class="slide" tabindex="-1" role="slider" aria-label="${title}" aria-valuemin="0"></div></div></div></div>`;
+ return `<div class="aiset"><div class="ais" role="group" aria-label="맡길 AI"><i></i>${ways.map(e=>{const name=e.label||AIN[aiK(e.name)]||e.name;
+  return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}</div>`
+}
+/* 이름은 미는 쪽에서 밀려 들어온다. 완주는 노란 알약 */
+const GLIDE='cubic-bezier(.2,.8,.2,1)',slideIn=(el,way)=>el.animate([{transform:`translateY(${way*6}px)`,opacity:0,filter:'blur(1.5px)'},{}],{duration:320,delay:40,fill:'backwards',easing:GLIDE});
+function slideName(el,text,way,top,auto){
+ if(el.dataset.s===text)return;
+ const old=el.lastElementChild,now=document.createElement('span');
+ for(const n of qa('.old',el))n.remove();
+ el.dataset.s=now.textContent=text;el.append(now);el.classList.toggle('top',top);el.classList.toggle('auto',auto);
+ if(!old)return;
+ if(reduce.matches||!way)return old.remove();
+ old.className='old';
+ old.animate([{},{transform:`translateY(${-way*6}px)`,opacity:0,filter:'blur(1.5px)'}],{duration:120,easing:'ease-in',fill:'forwards'}).onfinish=()=>old.remove();
+ slideIn(now,way)
+}
+/* 고른 것을 적고, 입력창의 단추가 새 너비로 미끄러져 가게 한다 */
+function pickGliding(engine,more,way){
+ if(X.popup?.recast)return pickAI(engine,more);
+ const look=()=>{const b=q('#engine button'),name=q('.truncate',b),hard=q('small',b);return {b,name,hard,w:b.offsetWidth,text:name.textContent,at:hard?.offsetLeft}},was=look();
+ pickAI(engine,more);
+ const now=look(),to={duration:340,easing:GLIDE};
+ if(reduce.matches||now.b===was.b)return;
+ now.b.animate([{width:was.w+'px',overflow:'hidden'},{width:now.w+'px',overflow:'hidden'}],to);
+ now.name.animate([{flexShrink:0},{flexShrink:0}],to);   // 넓어지는 동안 이름이 …로 잘리지 않게
+ if(now.text!==was.text)slideIn(now.name,way);
+ if(now.hard&&was.at)now.hard.animate([{transform:`translateX(${was.at-now.at}px)`},{}],to)
+}
+/* 메뉴가 떠 있는 동안 두 슬라이더를 움직인다. → 고른 것이 바뀌었을 때 다시 맞추는 함수(way: 이름이 밀려 오는 쪽, 0 이면 바로) */
+function engineSliders(){
+ const box=q('#dialog-body .aiset'),fold=k=>q(`.fold[data-k=${k}]`,box),lists={model:[],effort:[]};
+ const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
+  const [v,name]=lists[k][i];
+  X.popup.touched=true;X.popup.recast?.picked.add(k==='model'?picking().engine:k);pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
+ },slideFx)]));
+ const put=(k,list,value,way)=>{
+  const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
+  f.classList.toggle('none',off);el.tabIndex=off?-1:0;if(off)return;
+  lists[k]=list;if(!same||sliders[k].i!==at)sliders[k].set(list.map(o=>o[1]),at,!way,list.at(-1)[0]==='finish',list.map(([v],i)=>k==='effort'?TONES[v]:Math.round(4*i/(list.length-1))));
+  slideName(q('.slideName',f),list[at][1],way,value==='finish',!at)
+ };
+ function fit(way){
+  const d=picking(),e=asList(X.models).find(e=>e.name===d.engine),can=hardFor(d),go=q('[data-do=recast-go]');
+  const rest=q('p',box),cool=asList(D.engines).find(e=>e.name===d.engine)?.cool;rest.hidden=!cool;rest.className='';rest.textContent=cool||'';if(go)go.disabled=!!cool;
+  const spot=q('.ais>i',box);
+  for(const b of qa('.ais button',box)){   // 고른 자리는 가는 쪽 끝이 먼저 나가고 반대쪽 끝이 뒤따라온다
+   const on=b.dataset.name===d.engine;b.setAttribute('aria-pressed',on);if(!on)continue;
+   const left=b.offsetLeft,was=parseFloat(spot.style.left);
+   if(left!==was)spot.className=!way||isNaN(was)?'':left>was?'go right':'go';
+   spot.style.left=left+'px';spot.style.right=b.parentNode.clientWidth-left-b.offsetWidth+'px'
+  }
+  put('model',[['','알아서'],...asList(e?.ladder).map(m=>[m.id,m.name])],d.model,way);
+  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way)
+ }
+ fit(0);return fit
+}
+/* 끝난 일을 다시 하거나 맡긴 일의 AI 를 바꿀 때도 같은 창에 단추 하나만 더한다. 그 일을 했던 AI·모델·노력에서 시작한다.
+   넓은 화면은 누른 단추 옆에, 좁은 화면(X.on 아님)은 그 위 아래쪽에 이 창만 띄운다 */
+studioRecast=async function(job,from){
+ let spot=from;const lone=!X.on;
+ if(lone){if(!node)mountStudio();node.hidden=node.inert=false;node.className='lone';syncTheme()}
+ else if(shOpen){   // 누른 단추가 든 옛 창은 닫히므로 그 자리만 남긴다
+  const b=from.getBoundingClientRect(),o=node.getBoundingClientRect();spot=doc.createElement('i');
+  spot.style.cssText=`position:absolute;left:${b.left-o.left}px;top:${b.top-o.top}px;width:${b.width}px;height:${b.height}px;pointer-events:none`;ui.append(spot);sheetClose()
+ }
+ X.from=lone?null:spot;
+ const engine=job.engine&&asList(D.engines).find(e=>aiK(e.name)===aiK(job.engine))?.name||'';
+ const now=popup('engine','',engineMenu(engine),textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
+ q('#layer').dataset.at='engine';q('#layer .sheet').classList.add('recast');
+ now.release=()=>{free?.();if(spot!==from)spot.remove();if(lone){node.hidden=!X.on;node.className=''}};
+ now.recast={engine,model:'',modelName:'',effort:'',last:{...read('ai',{}),[engine]:null},picked:new Set(),job};   // picked: 손수 고른 것(모델은 그 AI 의 이름, 노력은 effort)
+ X.focused=from;now.fit=engineSliders();
+ const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
+ if(list)X.models=asList(list.engines);
+ if(X.popup!==now)return;
+ const pick=job.model?job:made?.job?.pick||job,ran=String(pick.model||''),ladder=asList(asList(X.models).find(e=>e.name===engine)?.ladder);
+ const m=ladder.find(m=>m.id===ran)||ladder.find(m=>ran.startsWith(m.id+'-'));
+ const to=now.recast,had=pick.effort||cfgExtractEff(ran);   // 목록을 기다리는 동안 손수 고른 것은 그대로 두고 나머지만 채운다
+ if(engine&&!to.picked.has(engine))to.last[engine]={model:m?.id||'',modelName:m?.name||''};
+ if(!now.touched||to.engine===engine)pickAI(engine,{effort:to.picked.has('effort')?to.effort:had});
+ now.fit(0)
+};
+async function recastGo(b){
+ const now=X.popup,{job,engine,model,effort}=now.recast,say=q('.aiset>p');b.disabled=true;
+ try{await post('/jobs/'+encodeURIComponent(job.id)+'/config',{engine,model,effort,rerun:!!job.rerun})}
+ catch(e){if(X.popup===now){now.fit(0);say.hidden=false;say.className='no';say.textContent=failure(e)}return}
+ if(X.popup===now)dismiss();
+ const done=job.rerun?'다시 시작해요':'AI를 바꿨어요';
+ if(!X.on){sheetClose();toast(done);if(job.rerun)show('flow');return}
+ message(done);ibLoad(true);cardsLoad(true);refresh(true);if(X.aux)doneAgain()
 }
 function menu(kind){
  if(kind==='options'){const b=X.from?.getBoundingClientRect();if(b&&(X.thread||X.project)&&moreMenu(X.thread?'thread':'proj',X.thread||X.project,b.right-210,b.bottom+4))return}
@@ -205,20 +309,21 @@ function menu(kind){
   option('spread','나란히 보기','columns')+option('reset','기본 너비로 되돌리기','split')+
   `<div class="setting"><span>화면 스타일</span><div class="seg" role="group" aria-label="화면 스타일">${[['a','자동'],['w','라이트'],['k','다크']].map(([v,l])=>btn('theme',l,l,themeMode===v?'chosen':'',{value:v},'aria-pressed="'+(themeMode===v)+'"')).join('')}</div></div>`+viewSeg());
  if(kind==='filter')sheet('상태별 보기',['','me','run','new','wait','done'].map(k=>option('by-state',phases[k]||'모두','',{k},'',(k?mark(k):'')+(X.filter===k?ic('check'):''))).join('')+(names().length>1?'<hr>'+(X.folded.size<names().length?option('fold-all','프로젝트 모두 접기'):option('fold-all','프로젝트 모두 펼치기')):''));
- if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
+ if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['Esc','멈추기'],[NEWK+'I','다음 내 차례'],...(easy()?[]:[[NEWK+'D','바뀐 것 보기']]),['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
   `<div class="legend">${['me','run','new','wait'].map(k=>`<span>${mark(k)}${phases[k]}</span>`).join('')}</div>`);
  if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
-  (X.project?option('project-note','프로젝트 메모','note'):'')+
-  (X.thread?option('detail-thread','자세히 보기','detail',{id:X.thread}):''));
- if(kind==='device')sheet('연결',`<p class="said">${esc(/^(127\.|localhost$|\[?::1)/.test(location.hostname)||!location.hostname?'이 Mac':location.hostname)} · ${X.offline?'연결 끊김':'연결됨'}</p>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
+  (X.project?option('project-note','프로젝트 메모','note'):''));
+ if(kind==='device')sheet('연결',`<p class="said">${esc(placeName())} · ${X.offline?'연결 끊김':'연결됨'}</p>`+(mcOpens()?mcNames().map(n=>option('open-place',n+' 열기','monitor',{name:n})).join(''):'')+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
- if(kind==='engine')sheet('',option('set-engine','알아서','<i class="ring"></i>',{name:''},'',!draft().engine?ic('check'):'')+
-  asList(D.engines).filter(e=>e.ok!==false||e.name===draft().engine).map(e=>option('set-engine',e.label||AIN[aiK(e.name)]||e.name,agent(e.name,true),{name:e.name},'',(e.cool?'<small>'+esc(e.cool)+'</small>':'')+(draft().engine===e.name?ic('check'):''))).join(''));
+ if(kind==='engine'){
+  const now=sheet('',engineMenu());now.fit=engineSliders();
+  jget('/engines?models=1').then(d=>{X.models=asList(d?.engines);if(draft().engine)pickAI(draft().engine);if(X.popup===now)now.fit(0)}).catch(()=>{})
+ }
  if(kind==='pick-job'){
-  const recent=rowsHere().filter(t=>t.job),past=timeline().filter(t=>t.kind==='job'&&!recent.some(r=>r.job===t.id));
-  sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
-   past.map(j=>option('look',j.title,'doc',{job:j.id,id:X.thread},'#'+j.id)).join('')+option('made','만든 것','box'))
+  const recent=rowsHere().filter(t=>t.job),past=[...new Map(timeline().filter(t=>t.kind==='result'&&!recent.some(r=>r.job===t.job)).map(t=>[t.job,t])).values()];
+  sheet('검토할 결과',recent.map(t=>option('look',t.title,'',{job:t.job,id:t.id},t.sub,sign(t.phase))).join('')+
+   past.map(t=>option('look',t.t||t.head,'doc',{job:t.job,id:X.thread},'#'+t.job)).join('')+option('made','만든 것','box'))
  }
 }
 function projectNote(){
@@ -231,7 +336,7 @@ async function details(job){
  const sheet=popup('details','세부 내용',loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
  try{
   const info=(await jget('/jobs/'+job)).job;if(sheet!==X.popup)return;
-  const sections=[['요청',info.body||info.raw],['결과',info.result_text||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
+  const sections=[['요청',info.body||info.raw],['결과',lastWords(info.result_text)||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
@@ -275,6 +380,7 @@ const madeOwner=job=>ids().find(t=>t.job===+job);
 const madeIn=p=>made().filter(f=>!p||f.p===p||madeOwner(f.id)?.project===p);
 /* 메뉴를 열면 첫 줄이 골라져 있다. 오른쪽은 그 스레드이거나(내 차례·만든 것·기록) 그 메모·자동화의 내용 */
 function showTool(name,pick,mode='push',of=''){
+ if(name==='main'&&names().length){goWork(mode);return}
  if(name!=='made'||!madeIn(of).length)of='';
  const again=X.tool===name&&X.of===of;if(X.of!==of)X.kind='';X.of=of;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
  if(name==='memo'){memoLoad(true);sugLoad(true)}
@@ -292,14 +398,14 @@ function showTool(name,pick,mode='push',of=''){
   X.pick=pick&&{key:'memo',...pick,id:String(pick.id)}||rows[0]||(name==='auto'?{key:'new',id:'new',idle:true}:null)
  }
  if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick,of});
- sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name&&paneOf()==='blank')wakeTool()},500)
+ sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name)wakeTool()},500)
 }
 /* 비어 있던 목록에 첫 줄이 생기면 바로 연다 */
-function wakeTool(){if(({inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
+function wakeTool(){if(!X.pick&&paneOf()==='blank'&&({main:names,inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
 function showPick(){
  const {key,id}=X.pick;
  AU.text=null;if(X.tool==='memo')seeMemo();
- layout();renderTool();q('#library').scrollTop=0;if(key==='sched')loadRuns(id)
+ layout();renderTool();q('#library').scrollTop=0
 }
 function pickMade(job,mode='push'){
  if(!madeIn(X.of).some(f=>+f.id===+job))X.of='';
@@ -311,34 +417,39 @@ function pickMade(job,mode='push'){
 async function addMemo(el){
  const text=el.value.trim();if(!text||el.disabled)return;
  el.disabled=true;
- try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(renderTool,400)}
+ try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(()=>X.pick?renderTool():wakeTool(),400)}
  catch(e){message(failure(e,'저장하지 못했어요'))}
  finally{el.disabled=false;el.focus()}
 }
-const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
-const blank=k=>k==='inbox'&&others().length?empty('볼 요청을 골라 주세요'):empty(...({
- main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
- inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
- memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
- made:['아직 만든 것이 없어요','일을 맡기면 완성된 글과 그림, 파일이 여기에 모여요.',textBtn('home','맡기러 가기')],
- auto:['아직 자동화가 없어요','아침 일정 정리처럼 되풀이되는 일을 정한 때에 알아서 해요.',textBtn('new-auto','새 자동화')],
- history:['아직 기록이 없어요','맡긴 일이 시간 순서로 여기에 남아요.']}[k]));
+const threadOption=t=>btn('thread',t.title+' 열기',`<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${sign(t.phase)}`,'got'+tone(t.phase),{id:t.id});
+const blank=k=>k==='inbox'&&turnN()?empty('왼쪽에서 바로 답할 수 있어요'):empty(...({
+ main:['아직 프로젝트가 없어요','',textBtn('home','맡기러 가기')],
+ inbox:['다 확인했어요'],
+ memo:['아직 메모가 없어요','',textBtn('manage-memo','메모 쓰기')],
+ made:['아직 만든 것이 없어요','',textBtn('home','맡기러 가기')],
+ auto:['아직 자동화가 없어요','',textBtn('new-auto','새 자동화')],
+ history:['아직 기록이 없어요']}[k]));
 const historyRows=()=>[...ids()].sort((a,b)=>b.updated-a.updated);
 const inboxRows=()=>{const all=historyRows();return [...all.filter(t=>t.phase==='me'),...all.filter(t=>t.phase==='new'||X.keep?.has(t.id)&&t.phase==='done'),...all.filter(t=>['wait','apply','later'].includes(t.phase))]};
 /* 목록의 한 줄: 이름과 한 마디, 오른쪽 끝에 때와 상태 */
 const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`${lead}<span class="grow"><b class="truncate">${title}</b>${sub?`<span class="sub">${esc(sub)}</span>`:''}</span>${end?`<span class="end">${end}</span>`:''}`,'item '+(on?'chosen':''),{...data,focus:'i'+(data.key||'')+(data.id||data.job)},on?'aria-current="true"':'');
-const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item ',X.tool==='inbox'&&t.phase==='me'?'class="item asks ':'class="item ');
+const threadItem=t=>itemRow('thread',t.title,'',displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item','class="item'+tone(t.phase));
 const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
 const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
+/* 적다 만 글은 다른 화면에 다녀와도 남는다 */
+const JOTS='#memo-new,#auto-new,#auto-ask',jotKey=el=>el.id+(el.dataset.id||'');
+const keepJots=()=>{for(const el of qa(JOTS))X.typed.set(jotKey(el),el.value)};
+const putJots=()=>{for(const el of qa(JOTS))el.value||=X.typed.get(jotKey(el))||''};
 function renderTool(){
+ keepJots();
  const lib=q('#library');lib.hidden=paneOf()!=='blank';
  if(!X.tool){delete q('#tool-head').dataset.of;setHtml('#tool-head','');setHtml('#tool-list','');return}
  const [title]=TOOLS[X.tool];
- let body='',extra='';
+ let body='',extra='',beside='';
  if(X.tool==='inbox'){
-  const extras=others().map(o=>itemRow('other',o.t,'<i class="hollow"></i>',esc(o.t),o.s,mark('me'),{k:o.k,id:o.id,key:o.k}).replace('class="item ','class="item asks ')).join('');
-  const rows=inboxRows(),mine=rows.filter(t=>t.phase==='me');
-  body=(mine.length||extras?'<h3>내 차례</h3>':'')+mine.map(threadItem).join('')+extras+grouped(rows.filter(t=>t.phase!=='me'),t=>['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)
+  const rows=inboxRows().filter(t=>t.phase!=='me'),fresh=freshRows().length,n=turnN();
+  body=turnBody()+grouped(rows,t=>['new','done'].includes(t.phase)?'새 결과'+(fresh?' '+fresh:''):'기다림',threadItem);
+  beside=(n?`<small>${n}</small>`:'')+'<span class="grow"></span>'+turnCard.allOnce(turnCard.list())
  }
  if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){
@@ -360,12 +471,13 @@ function renderTool(){
    const mem=key==='addon'?itemRow('manage-auto','나를 기억하기','','나를 기억하기','','',{key,id:'__mem'},on(key,'__mem')):'';
    return rows.length||mem?`<h3>${names[key]}</h3>`+mem+rows.map(t=>`<div class="item-row ${t.on?'':'off'}">${itemRow('manage-auto',t.t,'',esc(t.t),sub(key,t),'',{key,id:t.id},on(key,t.id))}<button type="button" class="flip" role="switch" data-do="flip" data-key="${key}" data-id="${esc(t.id)}" aria-checked="${!!t.on}" aria-label="${esc(t.t)} 켜기"><i></i></button></div>`).join(''):''}).join('')
  }
- if(q('#tool-head').dataset.of!==X.tool+X.of){q('#tool-head').dataset.of=X.tool+X.of;
-  setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1><div class="grow"></div>${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
+ if(q('#tool-head').dataset.of!==X.tool+X.of+beside){q('#tool-head').dataset.of=X.tool+X.of+beside;
+  setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1>${beside||'<div class="grow"></div>'}${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
  setHtml('#tool-list',body);
  const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
  lib.classList.toggle('sheeted',!!sheet);
- if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool))
+ if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool));
+ putJots()
 }
 // Specialist forms retain the existing permission, notification and attachment
 // workflows. Open them above the workspace, with a single return point.
@@ -376,6 +488,7 @@ function auxiliary(page,prepare,{kind='page',title='',one=kind==='side'}={}){
  try{go(page);prepare?.();X.auxDepth=S.stack.length}catch(e){console.warn('plop aux',e);endAux();message('열지 못했어요')}
 }
 function leaveAux(){
+ viewClose();   // 거기서 연 파일도 함께 닫는다
  X.aux='';delete host.dataset.aux;host.removeAttribute('data-aux-one');syncTheme()
 }
 /* 안에서 더 들어갔으면 한 겹만 돌아온다 */
@@ -390,10 +503,6 @@ function placeAux(){
  const p=q('#panes'),c=q('#chat'),bar=X.aux==='page'?q('#aux-bar').offsetHeight:0,set=(k,v)=>host.style.setProperty(k,Math.round(v)+'px');
  set('--ax',c.offsetLeft+(c.offsetParent===p?p.offsetLeft:0));set('--ay',p.offsetTop+c.offsetTop*(c.offsetParent===p)+bar);
  set('--aw',c.offsetWidth);set('--ah',c.offsetHeight-bar)
-}
-function detailThread(id){
- if(!findT(id)?.[1]){auxiliary('inbox',null,{title:'알림 모두 보기'});return}
- auxiliary('workbench',()=>openThread(id,true),{title:item(id)?.title||'자세히 보기',one:true})
 }
 function preferences(page){
  dismiss();settingsOpen(page);
@@ -449,13 +558,7 @@ function folderMenu(){
   setHtml('#dialog-body',option('set-folder','자동 찾기','',{i:-1},'',!d.folder?ic('check'):'')+
    mine.map(f=>option('find-folder',plopFolders.short(f),'',{},f.short||f.path,ic('check'))).join('')+
    (near.done?rows.map((f,i)=>option('set-folder',f.name||f.path.split('/').pop(),'',{i},f.short||f.path,f.path===d.folder?.path?ic('check'):'')).join(''):loadable())+
-   '<hr>'+option('find-folder','폴더 찾기','search'))
+   '<hr>'+option('find-folder','폴더 찾기','search')+(easy()?'':option('site','고칠 자리','branch',{},d.site?.name||'')))
  };
  fill();if(!near.done)near.wait.then(()=>{fill();if(X.popup===s)q('#layer button')?.focus({preventScroll:true})})
-}
-function reviewOptions(d){
- if(!X.index.workfolders&&!X.index.permission)return '';
- const folder=d.folder||d.retry?.folder;
- return `<dt>작업 폴더</dt><dd>${esc(folder?.short||folder?.path||(folder?.none?'지정 안 함':'자동 찾기'))}${(folder?.refs||[]).map(x=>'<br>참고 · '+esc(x.short||x.path)).join('')}</dd>
-   <dt>권한</dt><dd>${requestLevel(d)==='super'?SUPI:''}${esc(modeName(requestLevel(d)))}${d.perm?' · 이번 요청만':''}</dd>`
 }

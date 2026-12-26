@@ -1,6 +1,6 @@
 /* plop 을 처음 만나는 창 (welcome-1222): 인사 → 준비 → AI 연결 → Mac 권한 → 얼마나 알아서 → iPhone → 홈. 새 판으로 바꾸기와 지우기도 여기서 한다.
    장마다 그림 하나, 말 한 줄, 단추 하나. 물방울은 기다리는 장에만 나온다. 같은 화면을 둘이 연다.
-   - plop 앱(tools/setup): 서버가 없을 때부터. 설치, 시스템 설정 옆 안내, 홈 열기는 앱이 맡고, 서버에 묻는 말도 앱이 대신 전한다.
+   - plop 앱(mac/setup): 서버가 없을 때부터. 설치, 시스템 설정 옆 안내, 홈 열기는 앱이 맡고, 서버에 묻는 말도 앱이 대신 전한다.
    - plop 서버(/welcome/): 브라우저로 열었을 때와 "처음 안내 다시 보기". 설치는 끝났으니 AI 연결부터.
      /welcome/#ai 는 AI 연결만, /welcome/#remove 는 지우기. */
 (()=>{
@@ -16,7 +16,8 @@ const native=(act,more)=>MAC?MAC.postMessage({act,...more}):Promise.resolve(null
 async function api(path,body){
  if(MAC){const r=await native('api',{path,body:body===undefined?null:JSON.stringify(body)});if(!r||!r.status||r.status>=400)throw Error(path+' '+(r&&r.status));return JSON.parse(r.text||'null')}
  const r=await fetch(path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(body)});
- if(!r.ok)throw Error(path+' '+r.status);return r.json()
+ if(!r.ok){const e=Error(path+' '+r.status);e.say=(await r.json().catch(()=>null))?.error;throw e}   // say: 서버가 사람에게 하는 말
+ return r.json()
 }
 async function env(){
  if(MAC)return native('env');
@@ -50,24 +51,24 @@ function flow(fn){const me=++run,ok=async p=>{const v=await(typeof p==='number'?
 /* ---------- 물방울: 기다리는 장에만. 홈에서 일할 때처럼 천천히 꼬리를 문다 (../desktop/live.js) ---------- */
 const sea=(()=>{
  const cv=$('#sea'),w=liveWater(),on=document.body.classList;
- let paint=null,flat=null,W=0,H=0,D=Math.min(2,devicePixelRatio||1),u=1,zone=null,x=0,y=0,raf=0,last=0,avg=16,heavy=0,out=0;
+ let paint=null,flat=null,W=0,H=0,load=waterLoad(),u=1,zone=null,x=0,y=0,raf=0,last=0,out=0;
  try{paint=waterGL(cv,()=>{paint=null;fall()})}catch{paint=null}
- if(!paint)fall();
+ if(paint?.soft)load.soft();if(paint)paint.ready.then(wake);else fall();
  function fall(){if(flat)return;cv.hidden=true;flat=document.createElement('div');flat.id='flat';cv.after(flat);wake()}   // 물을 그리지 못하는 Mac: 점 여섯이 대신 돈다
  const still=()=>REDUCE.matches||!paint;
  const aim=()=>{const z=zone.getBoundingClientRect();return{x:z.left+z.width/2,y:z.top+z.height/2,r:Math.max(24,Math.min(60,z.height*.36,z.width*.4))}};
- function size(){const a=innerWidth,b=innerHeight;if(a!==W||b!==H||cv.width!==Math.round(a*D)){W=a;H=b;cv.width=Math.round(a*D);cv.height=Math.round(b*D)}}
+ function size(){const a=innerWidth,b=innerHeight;W=a;H=b;const x=Math.round(a*load.d),y=Math.round(b*load.d);if(!load.slow&&(cv.width!==x||cv.height!==y)){cv.width=x;cv.height=y}}
  function wake(){if(zone&&!raf)raf=requestAnimationFrame(frame)}
  function frame(now){
   raf=0;if(document.hidden||!zone){last=0;return}
-  const dt=last?Math.min(.05,(now-last)/1000||.016):.016;
-  if(last&&!still()){avg+=(dt*1000-avg)*.04;if(avg>26&&D>1.1&&++heavy>80){D=D>1.6?1.5:1;heavy=0;avg=16}}   // 버거운 Mac 에서는 조금 거칠게
+  if(load.early(now,last)){raf=requestAnimationFrame(frame);return}
+  const ms=now-last,dt=last?Math.min(load.slow?.1:.05,ms/1000||.016):.016;if(last&&!still())load.tick(ms);
   last=now;size();
   const z=aim(),e=still()?1:1-Math.exp(-dt*9),was=u;x+=(z.x-x)*e;y+=(z.y-y)*e;u+=(z.r/62-u)*e;
   if(u!==was)w.carry(w.V.home.x*was/u,w.V.home.y*was/u);   // 크기가 바뀌어도 제자리에서 커진다
   w.V.home.x=x/u;w.V.home.y=y/u;w.V.bead=10/u;Object.assign(w.V.box,{l:0,r:W/u,t:30/u,b:(H-20)/u});
-  if(still())w.still(x/u,y/u,62);else w.advance(dt);
-  if(paint)paint(w,{unit:u,dpr:D,dark:NIGHT.matches,paper:NIGHT.matches?29:255,say:null,warm:false});
+  if(still())w.still(x/u,y/u,62);else w.advance(dt,.1);
+  if(paint)paint(w,{unit:u,dpr:load.d,only:load.slow?{w:W,h:H}:null,dark:NIGHT.matches,paper:NIGHT.matches?29:255,say:null,warm:false});
   else Object.assign(flat.style,{left:x-z.r+'px',top:y-z.r+'px',width:z.r*2+'px',height:z.r*2+'px'});
   if(still())last=0;else raf=requestAnimationFrame(frame)
  }
@@ -94,13 +95,16 @@ function su(step,v,quick){
   el.dataset.step=step;
   $('.top',el).innerHTML=`<div class="l">${k>0?btn('go',ic('back',20,1.8),'ib',prev(step),`aria-label="${t('뒤로','Back')}"`):''}</div>${k>=0?`<div class="mk" role="img" aria-label="${t(`${k+1}단계, 모두 ${marks().length}단계`,`Step ${k+1} of ${marks().length}`)}">${marks().map((m,i)=>`<i class="${i<k?'d':i===k?'c':''}"></i>`).join('')}</div>`:''}<div class="r">${step==='hello'?btn('langs',`${S.en?'English':'한국어'}${ic('chev',15,2)}`,'lang','','aria-haspopup="menu"'):S.seen&&k>=0?btn('leave',ic('x',20,1.8),'ib','',`aria-label="${t('닫기','Close')}"`):''}</div>`;
   inn.innerHTML=`<div class="words">${v.face?`<svg class="face" width="${v.face}" height="${v.face}" aria-hidden="true"><use href="#ap"/></svg>`:''}<h2 tabindex="-1">${v.h}</h2>${v.bar?'<div class="bar4"><i></i></div>':''}${v.p!=null?`<p role="status">${v.p}</p>`:''}</div>${v.body!=null?`<div class="body">${v.body}</div>`:''}${v.foot!=null?`<div class="foot">${v.foot}</div>`:''}`;
+  if(v.body!=null)drawn.set($('.body',inn),v.body);if(v.foot!=null)drawn.set($('.foot',inn),v.foot);
   inn.classList.remove('out');if(waits)sea.think($('.zone',el))
  };
  if(quick||REDUCE.matches){put();return Promise.resolve()}
  inn.classList.add('out');return new Promise(r=>{suT=setTimeout(()=>{put();r()},110)})
 }
 const words=(h,p)=>{const a=$('.words h2'),b=$('.words p');if(a&&h!=null)a.textContent=h;if(b&&p!=null)b.textContent=p};
-const foot=html=>{const f=$('.foot');if(f&&f.innerHTML!==html)f.innerHTML=html};
+/* 달라졌을 때만 다시 그린다. innerHTML 로 견주면 브라우저가 고쳐 적은 글과 늘 달라, 지켜볼 때마다 다시 그려져 그 사이 누른 단추가 버려진다 */
+const drawn=new WeakMap(),draw=(el,html)=>{if(el&&drawn.get(el)!==html){drawn.set(el,html);el.innerHTML=html}};
+const foot=html=>draw($('.foot'),html);
 /* 홈으로 간다. 앱을 제자리에 놓고 여는 데 시간이 걸리면 그동안 기다리는 장을 보인다 */
 const leave=()=>{MAC?native('home'):location.replace('/');flow(async ok=>{await ok(500);await ok(su('wait',{h:t('plop 을 열고 있어요','Opening plop')}))})};
 
@@ -125,7 +129,8 @@ const WHY={
  space:[['저장 공간이 모자라요','Not enough space'],['1GB 를 비우고 다시 눌러 주세요','Free up 1 GB, then try again']],
  agents:[['Mac 암호가 필요해요','Your Mac password is needed'],['로그인할 때 plop 이 켜지게 등록해요','It lets plop start when you log in']],
  register:[['로그인 항목에서 plop 을 켜 주세요','Turn on plop in Login Items'],['시스템 설정 > 일반에 있어요','It’s in System Settings > General']],
- tools:[['Apple 명령어 도구가 필요해요','Apple’s Command Line Tools are needed'],['받기가 끝나면 다시 눌러 주세요','Try again when the download finishes']],
+ mac:[['이 Mac 에서는 plop 이 돌지 않아요','plop doesn’t run on this Mac'],['macOS 13 이상이 필요해요','It needs macOS 13 or later']],
+ import:[['쓰던 기록을 옮기지 못했어요','Couldn’t move your history'],['쓰던 plop 은 그대로예요. 다시 눌러 주세요','Your plop is unchanged. Please try again']],
  start:[['plop 이 켜지지 않았어요','plop didn’t start'],['다시 눌러 주세요','Please try again']],
  copy:[['파일을 넣지 못했어요','Couldn’t copy the files'],['다시 눌러 주세요','Please try again']],
  remove:[['plop 을 지우지 못했어요','Couldn’t remove plop'],['다시 눌러 주세요','Please try again']]
@@ -143,10 +148,23 @@ const aiSay=a=>{const x=aiOf(a.id),b=doing(a.id);
 const aiEnd=(a,first)=>{const x=aiOf(a.id),d=x.action?.do;
  return x.state==='ready'?yes('연결됨','Connected'):doing(a.id)?`<span class="st">${spin}</span>`:btn('ai',d==='login'?t('로그인','Sign in'):d==='install'?t('설치','Install'):t('받기','Get'),first?'sm dk1':'sm',a.id)};
 const aiList=()=>{const none=!on().length,list=AIS.filter(a=>a.id!=='local'||aiOf('local').state==='ready'||none);
- return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`};
+ return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`+(S.join?`<div class="alt">${btn('go',t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),'tx','join')}</div>`:'')};
 const aiWords=()=>on().length?[S.first?t('이제 맡길 수 있어요','You’re ready'):t('AI를 연결해 주세요','Connect your AIs'),t('하나만 있어도 돼요','One is enough')]:[t('AI 하나만 연결해 주세요','Connect one AI'),t('쓰고 있는 것을 고르세요','Pick one you already use')];
 const aiFoot=()=>{const say=only()?t('완료','Done'):t('계속','Continue');return on().length?btn('go',say,'go',next('ai')):btn('go',t('나중에','Later'),'tx',next('ai'))+btn('go',say,'go',next('ai'),'disabled')};
-function aiDraw(){if(S.step!=='ai')return;const b=$('.body'),h=aiList();if(b.innerHTML!==h)b.innerHTML=h;words(...aiWords());foot(aiFoot())}
+function aiDraw(){if(S.step!=='ai')return;draw($('.body'),aiList());words(...aiWords());foot(aiFoot())}
+
+/* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */
+/* 집에 있는 plop 의 화면을 이 컴퓨터에서 연다. 일은 그 컴퓨터가 하므로 여기에는 AI 가 없어도 된다 */
+const joinWords=()=>[t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),t('일은 그 컴퓨터가 하고, 여기서는 그 화면을 열어 써요','That computer does the work. You use its screen here')];
+/* 단추의 자리와 이름을 화면에 있는 그대로 적는다. 이 화면만 보고 다른 컴퓨터에서 찾아가야 한다 */
+const JOIN=[
+ [['일을 맡아 할 컴퓨터에서 plop 을 열어요','On the computer that will do the work, open plop'],['집에 늘 켜 두는 Mac 이나 PC 예요. 꺼져 있으면 쓸 수 없어요','A Mac or PC you leave on at home. It has to stay on']],
+ [['설정 > Mac(또는 PC) > 기기로 가요','Go to Settings > Mac (or PC) > Devices']],
+ [['‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 눌러요','Click “Use this Mac (PC) from another computer”']],
+ [['복사된 주소를 옮겨 와 아래에 붙여 넣어요','Bring the copied address here and paste it below']]
+];
+const joinSteps=()=>`<ol class="card">${JOIN.map(([say,how],i)=>`<li class="row"><i class="num">${i+1}</i><div><b>${t(...say)}</b>${how?`<small>${t(...how)}</small>`:''}</div></li>`).join('')}</ol>`;
+const joinFoot=busy=>btn('go',t('뒤로','Back'),'tx','ai',busy?'disabled':'')+btn('join',busy?t('연결하는 중','Connecting'):t('연결','Connect'),'go','',busy||!$('#addr')?.value.trim()?'disabled':'');
 
 /* ---------- 이 Mac 의 권한 ---------- */
 const PERMS=[{id:'files',n:['파일 및 폴더','Files & Folders'],s:['데스크탑, 문서, 다운로드를 읽어요','Reads Desktop, Documents and Downloads']},{id:'accessibility',n:['손쉬운 사용','Accessibility'],s:['앱을 대신 누르고 글자를 넣어요','Clicks and types in apps for you']},{id:'screen',n:['화면 기록','Screen Recording'],s:['화면을 보고 확인해요','Looks at the screen to check its work']}];
@@ -156,7 +174,7 @@ const perms=()=>PERMS.filter(p=>S.mac.quick||p.id!=='accessibility'),left=()=>pe
 const macList=now=>`<div class="card">${perms().map(p=>`<div class="row" data-perm="${p.id}"><div><b>${t(...p.n)}</b><small>${p.id===now&&(p.id!=='files'||S.mac.asked)?t('시스템 설정에서 plop 을 켜 주세요','Turn on plop in System Settings'):t(...p.s)}</small></div><span class="end">${S.mac[p.id]?yes('켜짐','On'):p.id===now?`<span class="st">${spin}</span>`:`<span class="st" style="color:color-mix(in srgb,var(--t1) 26%,transparent)">${ic('ring',20,1.5)}</span>`}</span></div>`).join('')}</div>`;
 const macFoot=now=>now?btn('skip',t('건너뛰기','Skip'),'tx')+btn('grant',t('켜기','Turn on'),'go','','disabled'):!left().length?btn('go',t('계속','Continue'),'go',next('mac')):S.skip?btn('grant',t('켜기','Turn on'),'tx')+btn('go',t('계속','Continue'),'go',next('mac')):btn('go',t('나중에','Later'),'tx',next('mac'))+btn('grant',t('켜기','Turn on'),'go');
 const macWords=()=>!left().length?[t('권한을 모두 켰어요','Permissions are on'),t('이제 밖에서 맡겨도 멈추지 않아요','Work keeps going while you’re away')]:S.skip?[t('나머지는 나중에 켜도 돼요','You can do the rest later'),t('설정 > Mac 에 있어요','It’s in Settings > Mac')]:[t('Mac 권한을 켜 주세요','Turn on Mac permissions'),t('켜 두면 밖에서 맡겨도 멈추지 않아요','So work keeps going while you’re away')];
-const macDraw=now=>{if(S.step!=='mac')return;const b=$('.body'),h=macList(now);if(b.innerHTML!==h)b.innerHTML=h;foot(macFoot(now));if(!now)words(...macWords())};
+const macDraw=now=>{if(S.step!=='mac')return;draw($('.body'),macList(now));foot(macFoot(now));if(!now)words(...macWords())};
 
 /* ---------- 얼마나 알아서 ---------- */
 const LEVELS=[['basic','Basic',['처음 한 번만 묻고 기억해요','Asks once, then remembers']],['manual','Manual',['종류마다 내가 정한 대로 해요','Follows the rules you set']],['auto','Auto',['묻지 않고 해요. 설치는 AI가 먼저 검토해요','Doesn’t ask. AI reviews installs first']],['super','Super',['설치까지 바로 해요. 삭제와 결제는 물어봐요','Installs too. Asks before deleting or paying']]];
@@ -205,6 +223,9 @@ const GO={
    if(S.ask&&!was.includes(S.ask)&&aiOf(S.ask).state==='ready'){S.ask='';native('front')}
   }
  })},
+ join(){flow(async ok=>{
+  const[h,p]=joinWords();await ok(su('join',{h,p,body:joinSteps()+`<textarea id="addr" class="addr" rows="2" spellcheck="false" placeholder="${t('복사한 연결 주소','The address you copied')}" aria-label="${t('연결 주소','Connection address')}"></textarea>`,foot:joinFoot()}));$('#addr').focus()
+ })},
  mac(){flow(async ok=>{
   S.skip=0;try{await ok(loadMac())}catch(e){if(e===STOP)throw e;S.here=false;GO[next('ai')]();return}
   await ok(su('mac',{h:macWords()[0],p:macWords()[1],body:macList(),foot:macFoot()}));
@@ -246,6 +267,7 @@ const GO={
    if(e===STOP)throw e;
    keys.forEach(b=>{b.disabled=false});words(null,t('저장하지 못했어요. 다시 눌러 주세요','That wasn’t saved. Please try again'));return
   }
+  if(S.to){location.replace(S.to);return}
   leave()
  })},
  update(){flow(async ok=>{
@@ -284,6 +306,12 @@ const ACT={
   S.wait[id]=Date.now();S.ask=id;aiDraw();   // ask: 마지막으로 누른 것. 로그인이 끝나면 이 창이 브라우저 앞으로 온다
   try{await api('/engines/connect',{id,do:x.action?.do||'install'});S.wake?.()}catch{delete S.wait[id];aiDraw();words(null,t('열지 못했어요. 다시 눌러 주세요','That didn’t open. Please try again'))}
  },
+ async join(){
+  const a=$('#addr'),qr=a.value.trim();if(!qr)return;
+  a.disabled=true;foot(joinFoot(true));words(...joinWords());
+  try{const r=await api('/peers',{qr});S.to=(await api('/peers/'+encodeURIComponent(r.peer.name)+'/open',{})).url;GO.home()}
+  catch(e){a.disabled=false;words(null,e.say||t('연결하지 못했어요. 주소를 다시 확인해 주세요','That didn’t connect. Check the address and try again'));foot(joinFoot());a.focus()}
+ },
  pick(v){S.level=v;const f=document.activeElement?.dataset?.a==='pick';$('.body').innerHTML=lvList();if(f)$(`[data-v=${v}]`).focus()},
  keep(v,b){S.keep=!S.keep;b.setAttribute('aria-checked',S.keep)},
  log(){const l=$('#log');if(l.firstChild){l.innerHTML='';return}l.innerHTML='<pre class="log"></pre>';l.firstChild.textContent=S.log}
@@ -295,6 +323,7 @@ document.addEventListener('keydown',e=>{
  if(f?.dataset?.a==='pick'&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const i=LEVELS.findIndex(l=>l[0]===S.level)+(e.key==='ArrowDown'?1:-1);if(LEVELS[i])ACT.pick(LEVELS[i][0]);return}
  if(e.key==='Enter'&&(!f||f===document.body||f.tagName==='H2'||f.dataset?.a==='pick')){const g=$('.go:not(:disabled)');if(g){e.preventDefault();g.click()}}   // Return 은 늘 검은 단추
 });
+document.addEventListener('input',e=>{if(e.target.id==='addr')foot(joinFoot())});
 addEventListener('focus',()=>{if(S.step==='ai')S.again=true;S.wake?.()});
 if(MAC){   // 빈 곳을 잡으면 창이 움직인다
  document.addEventListener('mousedown',e=>{if(!e.button&&!e.target.closest('button,.card,.qr,.log'))native('drag')});
@@ -307,6 +336,7 @@ async function start(){
  S.env=await env().catch(()=>null)||{};
  if(S.env.bar?.h){const r=document.documentElement.style;r.setProperty('--bar-h',S.env.bar.h+'px');r.setProperty('--bar-x',S.env.bar.x+'px')}S.en=!/^ko/i.test(S.env.lang||'');document.documentElement.lang=S.en?'en':'ko';
  if(!MAC||S.env.mode==='resume'){const f=await api('/firstrun').catch(()=>null);S.seen=!!f?.done_at;if(f&&LEVELS.some(l=>l[0]===f.perm))S.was=S.level=f.perm}
+ if(!MAC){const h=await api('/health').catch(()=>null);S.join=!!h?.features?.peers_open&&S.env.mode!=='ai'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)}
  if(!MAC&&!await api('/internal/direct/access').then(()=>1,()=>0))S.here=false;
  GO[{first:'hello',wait:'wait',update:'update',remove:'remove',repair:'install'}[S.env.mode]||'ai']()
 }

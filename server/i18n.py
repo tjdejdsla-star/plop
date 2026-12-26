@@ -363,6 +363,8 @@ def _tr(s, code, depth=0):
         res = _split(s, code, c, depth, 0)
         if _han_out(res) > 0.15 * max(1, _han_out(s)):
             res = s      # 반쯤만 옮긴 글은 섞어 보이지 않고 원문 그대로(못 옮긴 조각은 모음에 남음)
+    elif _han_out(res) and _SPLITS[2].search(s):   # "받는 곳: {1}." 이 뒤 문장까지 삼켰을 수 있다: 문장마다 옮긴 쪽이 한글이 덜 남으면 그쪽
+        res = min(res, _split(s, code, c, depth, 2), key=_han_out)
     if len(c["cache"]) > 20000:
         c["cache"].clear()
     c["cache"][s] = res

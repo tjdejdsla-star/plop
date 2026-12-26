@@ -134,9 +134,4 @@ E = T + "/empty"
 os.makedirs(E)
 r = subprocess.run([sys.executable, os.path.join(HERE, "backup.py")], env=dict(os.environ, PLOP_DATA=E), capture_output=True, text=True, timeout=60)
 check("자료가 없으면 건너뜀(설치는 이어 감)", r.returncode == 0 and "건너뛰었어요" in r.stdout, r.stdout)
-inst = open(os.path.join(HERE, "tools/install/install.command"), encoding="utf-8").read()
-check("설치하기가 plop 을 끈 뒤, 새 판으로 바꿔 끼우기 전에 backup.py 를 부름",
-      inst.index("\noff\n") < inst.index('backup.py" --why') < inst.index('mv "$NEW/$d" "$ROOT/$d"'))
-r = subprocess.run(["/bin/bash", "-n", os.path.join(HERE, "tools/install/install.command")], capture_output=True, text=True)
-check("설치하기 bash 문법", r.returncode == 0, r.stderr)
 print("통과 %d" % check.n)

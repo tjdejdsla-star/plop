@@ -43,6 +43,7 @@ async function test(){
    if(p==='/projects/cards')json={projects:[{name:project,state:'on',threads}]};
    if(p==='/threads')json={threads};
    if(p==='/inbox')json={me:[threads[0]],new:[threads[2]],count:1};
+   if(p==='/health')json={ok:true,features:{lineopt:1}};
    if(p==='/workbench')json={version:1,items:threads};
    if(p==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[{id:301,role:'me',at:'9:09',text:'테스트 질문',done:true},{id:302,role:'hub',at:'9:10',text:'작업실 답변',done:true}],agents:[],msgs:[],engines:[{name:'codex',ok:true}],inbox:{pending:[],count:0,new:0}};
    if(p==='/project/사진/room')json=room;
@@ -55,7 +56,11 @@ async function test(){
    if(/^\/threads\/\d+$/.test(p)){
     const id=+p.split('/').pop();
     if(id===1&&delayed){delayed=false;await new Promise(resolve=>setTimeout(resolve,480))}
-    json={...threads[id-1],items:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
+    json={...threads[id-1],items:id===4?[
+     {kind:'job',id:104,ask:'표로 정리해 줘',status:'done',summary:'표 하나로 모았어요',at:ts},
+     {kind:'talk',who:'me',text:'표로 정리해 줘',at:ts-1},{kind:'talk',who:'plop',text:'바로 시작할게요.',at:ts-1,done:true},
+     {kind:'talk',who:'plop',text:'끝났어요 · 표',at:ts,done:true,relay:true}
+    ]:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
    }
    if(/^\/jobs\/\d+$/.test(p))json=job(+p.split('/').pop());
    if(p.endsWith('/diff'))json=diff;
@@ -114,10 +119,14 @@ async function test(){
   assert(await editor.evaluate(el=>el.getRootNode().activeElement===el));
   assert(!writes.some(([p])=>p==='/permissions'||p==='/capture'));
   console.log('PASS controls on focus, anchored menu, Escape returns to the input');
+  await l('#entry').focus();await page.keyboard.type('왜? 1/2');assert.equal(await l('#entry').inputValue(),'왜? 1/2');   // 한 글자 단축키(?, /)가 치던 글을 가로채지 않는다
   await l('#entry').fill('프로젝트 초안');
   await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
   assert.match(await l('#messages').innerText(),/스레드 2의 대화/);
   assert.doesNotMatch(await l('#messages').innerText(),/스레드 1의 대화/);
+  await thread(4);await l('#messages').getByText('표 하나로 모았어요').waitFor();
+  assert.deepEqual(await l('#messages .message').allInnerTexts(),['표로 정리해 줘','바로 시작할게요.','표 하나로 모았어요']);
+  console.log('PASS a line that became work is shown once, above its work');
   await thread(1);assert.equal(await l('#entry').inputValue(),'첫 초안');
   await doIt('project','#tabs');assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
   await l('#entry').focus();await l('#entry').dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true});
@@ -194,6 +203,13 @@ async function test(){
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
+  const menu=async name=>{await l('.leaf[data-id="5"]').click({button:'right'});await page.locator('.sb-menu button').filter({hasText:name}).click()};
+  await menu('메모 남기기');await page.locator('#ctx-home input').fill('늘 짧게');await page.keyboard.press('Enter');
+  await l('#toast').getByText('메모를 남겼어요').waitFor();
+  await menu('보관');await l('#toast').getByText('보관했어요').waitFor();await l('#toast button').click();
+  await l('#toast').getByText('되돌렸어요').waitFor();
+  assert.deepEqual(writes.filter(([p])=>/^\/threads\/5\/(memo|archive)$/.test(p)).map(([,b])=>b),[{text:'늘 짧게'},{on:true},{on:false}]);
+  console.log('PASS a thread menu shows its box and its undo above the new screen');
   await doIt('preferences','#rail');
   await page.locator('#wd .settings-rail [data-v=look]').click();await page.locator('#wdS [data-s3=view]').first().waitFor();
   await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
