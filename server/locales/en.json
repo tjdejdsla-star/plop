@@ -10710,6 +10710,12 @@
   "그 컴퓨터의 plop 에서 설정 › Mac(또는 PC) › 기기 › ‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 누르면 주소가 복사돼요": "In plop on that computer, Settings › Mac (or PC) › Devices › “Use this Mac (PC) from another computer” copies an address",
   "{1}시간 안에 한 번 쓸 수 있어요. 남에게 보이지 마세요": "Works once within {1} hours. Keep it private",
   "{1}분 안에 한 번 쓸 수 있어요. 남에게 보이지 마세요": "Works once within {1} min. Keep it private",
-  "받은편지함은 읽지 않아요.": "It never reads your inbox."
+  "받은편지함은 읽지 않아요.": "It never reads your inbox.",
+  "겹쳐 보기": "Overlay",
+  "나란히": "Side by side",
+  "앞의 것": "Previous",
+  "다음 것": "Next",
+  "전후 보는 법": "How to compare before and after",
+  "전후 손잡이": "Before and after handle"
  }
 }

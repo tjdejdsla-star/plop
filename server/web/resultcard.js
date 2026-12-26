@@ -37,11 +37,13 @@ const resultCard=(()=>{
   }
   const viewAs=m=>SHOWN[m.kind]||(m.preview?'html':typeOf(m.name)[1]);
   function open(it,m,page){
-    if(!page&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job,it.line))return;
+    if(!page&&m.kind!=='image'&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job,it.line))return;
     if(!m.url)return openJobResult(it.job);
     const doc=m.kind==='doc', title=m.title||m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
-    viewOpen({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,thumb:safe(String(m.thumb||''))});
+    viewOpen({...big(m,title),src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,set:pieces(it,page).pics.filter(p=>p.url&&p.kind!=='doc').map(p=>big(p))});
   }
+  /* 크게 보기에 넘길 것 */
+  const big=(m,title=m.title||m.caption||m.name||'결과')=>({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:safe(String(m.url)),thumb:safe(String(m.thumb||'')),word:m.word||''});
 
   /* ---- 그리기 ---- */
   const player=m=>{ const name=esc(m.caption||m.title||m.name||'그림');return `<figure class="rc-play">${m.caption||m.name?`<figcaption>${name}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
@@ -87,7 +89,7 @@ const resultCard=(()=>{
     let sum=0, cut=all.findIndex(x=>(sum+=size(x))>LONG)+1;
     if(!cut||cut>=all.length-1||s.all)cut=all.length;
     const shown=all.slice(0,cut);
-    return `${shown.length?`<div class="answer rc-body" data-focus="rb:${k}" data-rich="${esc(JSON.stringify(shown))}">${esc(shown.map(x=>x.text||'').filter(Boolean).join('\n\n'))}</div>`:''}${cut<all.length?b('all','이어서 보기'+ic('chev'),'rc-all'):''}
+    return `${shown.length?`<div class="answer rc-body" data-focus="rb:${k}" data-rich="${esc(JSON.stringify(shown))}"${cut<all.length?` data-rest="${esc(JSON.stringify(all.slice(cut).filter(x=>/^(pics|cards)$/.test(x.t))))}"`:''}>${esc(shown.map(x=>x.text||'').filter(Boolean).join('\n\n'))}</div>`:''}${cut<all.length?b('all','이어서 보기'+ic('chev'),'rc-all'):''}
       ${plays.map(player).join('')}${files.map((m,i)=>file(m,i,b,'beside')).join('')}`;
   }
   /* 프로젝트 대화에서 plop 이 말로 전하는 결과. 상자와 단추 없이 글로 적고, 다시 해야 하는 일만 단추 하나가 붙는다 */
@@ -234,7 +236,7 @@ const resultCard=(()=>{
     if(what==='all'){ s.all=true;view().log() }
     if(what==='fin'){ s.fin=!s.fin;view().log() }
     if(what==='row'){ s.rows={...s.rows,[i]:!s.rows?.[i]};view().log() }
-    if(what==='proof')viewOpen({kind:'image',title:it.fin.rows[i].text,name:it.fin.rows[i].text+'.png',src:safe(it.fin.rows[i].shot)});
+    if(what==='proof'){ const one=r=>({kind:'image',title:r.text,name:r.text+'.png',src:safe(r.shot)});viewOpen({...one(it.fin.rows[i]),set:it.fin.rows.filter(r=>r.shot).map(one)}) }
     if(what==='quiet')send(k,(it.fin||it).acts[i].call);
     if(what==='pic')open(it,pieces(it,page).pics[i],page);
     if(what==='file')open(it,pieces(it,page).files[i],page);
