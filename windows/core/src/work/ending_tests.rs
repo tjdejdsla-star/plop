@@ -181,6 +181,22 @@ fn a_job_stopped_without_a_result_leaves_the_thread() {
 }
 
 #[test]
+fn a_thread_i_gave_up_says_so_and_can_start_again() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("요약: 표를 만들었어요\n파일: 없음"));
+    let (id, t) = asked(&d, "표 만들어 줘");
+    threads::attach(&d.app.store, "talk", d.app.store.add_talk("me", "표 만들어 줘", true, json!({})), t);
+    assert!(crate::work::cancel(&d.app, id));
+    let seen = items(&d, t);
+    assert_eq!(kinds(&seen), ["talk", "result"], "{seen:?}");
+    assert_eq!((&seen[1]["head"], &seen[1]["next"][0]["do"], &seen[1]["failed"]), (&json!("그만뒀어요."), &json!("retry"), &json!(true)));
+    assert_eq!(d.ask("POST", &format!("/jobs/{id}/retry"), json!({})).0, 200);
+    d.start();
+    d.until(id, "done");
+    assert_eq!(items(&d, t).last().unwrap()["head"], "표를 만들었어요");
+}
+
+#[test]
 fn every_word_of_the_cards_has_english() {
     let own = [
         "마지막 확인 중이에요",

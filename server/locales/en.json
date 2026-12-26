@@ -10713,6 +10713,21 @@
   "터미널에서 묻는 것": "Requests from Terminal",
   "파일 위치와 실행한 명령, 출처까지 포함해요": "Includes file locations, commands and sources",
   "파일 이름 포함": "With file names",
-  "현재 위치와 폴더 목록 조회만 저절로 허용해요": "Automatically allows only the current location and folder listings"
+  "현재 위치와 폴더 목록 조회만 저절로 허용해요": "Automatically allows only the current location and folder listings",
+  "표로 보기": "View as table",
+  "도표로 보기": "View as chart",
+  "도표": "Chart",
+  "이어서 보기": "Keep reading",
+  "차례가 되면 시작해요": "Starts when its turn comes",
+  "막아 둔 일은 건너뛰고 이어서 해요": "Skipping what you blocked and moving on",
+  "{1}번으로 하기": "Go with {1}",
+  "{1}번을 추천해요.": "I recommend {1}.",
+  "답할 것으로 가기": "Go to what needs you",
+  "{1}개는 멈췄어요": "{1} stopped",
+  "스레드 {1}개가 끝났어요": "{1} threads finished",
+  "스레드 {1}개가 멈췄어요": "{1} threads stopped",
+  "{1}에 답장": "Reply to {1}",
+  "다르게 말하기": "Say it differently",
+  "표에는 앞의 {1}줄만 있어요": "The table shows the first {1} rows"
  }
 }

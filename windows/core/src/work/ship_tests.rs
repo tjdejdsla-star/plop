@@ -110,3 +110,16 @@ fn work_that_was_changed_but_not_shipped_gets_a_button_without_a_question() {
     let card = seen["items"].as_array().unwrap().iter().find(|x| x["kind"] == "result").expect("결과 카드");
     assert_eq!((st(&card["next"][0]["id"]), &card["next"][0]["primary"]), ("ship", &json!(true)), "스레드의 결과 카드에도 있다");
 }
+
+#[test]
+fn a_button_that_already_ships_is_not_doubled() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude", |_, _, _| done("글씨를 키웠어요. 설치는 아직 안 했어요.\n요약: 글씨를 키웠어요.\n바뀐 것: 13 → 15\n다음: 테스트플라이트에 올리기 | 고친 앱을 테스트플라이트에 올려 줘\n파일: 없음"));
+    let id = d.add("아이폰 앱 글씨 크기 바꾸기");
+    d.start();
+    d.until(id, "done");
+    d.app.store.wait_for(5.0, || (d.app.store.get(&format!("ship:{id}"))["phase"] == "quiet").then_some(())).expect("올릴 것이 남았다");
+    let next = d.ask("GET", &format!("/jobs/{id}"), Value::Null).1["job"]["next"].clone();
+    assert!(button(&d, id).is_none() && next.as_array().unwrap().iter().any(|n| st(&n["label"]).contains("올리기")), "{next}");
+}

@@ -35,6 +35,9 @@ rx! {
     CHANGED = r"(?m)^\s*(?:[-*•]\s+)?(?:\*\*)?바뀐\s*것(?:\*\*)?\s*[:：]";
     SUMMED = r"(?m)^\s*(?:\*\*)?요약(?:\*\*)?\s*[:：]\s*(.+)$";
 
+    // 일한 AI 가 이미 낸, 올리는 단추의 이름
+    UPLOADS = r"(?i)올리기|배포|게시|공개|publish|deploy|upload";
+
     PHONE = r"(?i)아이폰|iphone|\bios\b|테스트\s*플라이트|testflight";
     MAC = r"(?i)맥(?:[^락박주]|$)|\bmac\b";
 }
@@ -166,6 +169,10 @@ pub fn label(what: &str) -> Option<&'static str> {
         _ => {}
     }
     PLACES.iter().find(|(rx, _)| rx.is_match(what)).map(|(_, name)| *name)
+}
+
+pub fn uploads(label: &str) -> bool {
+    UPLOADS.is_match(label)
 }
 
 /// 단추 이름을 부탁하는 말로: 아이폰에 설치하기 → 아이폰에 설치해 주세요.

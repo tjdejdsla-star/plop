@@ -166,7 +166,7 @@ impl<'a> Reader<'a> {
         }
         let first = body.first().cloned().unwrap_or_default();
         let Ok(Some(c)) = CALLOUT.captures(first.as_str()) else {
-            return self.out.push(json!({"t": "quote", "text": self.rich(&body.join(" "))}));
+            return self.out.push(json!({"t": "quote", "text": self.rich(&body.join("\n"))}));
         };
         let (kind, label) = match grp(&c, 1).to_lowercase().as_str() {
             "핵심" | "요약" | "important" => ("key", "핵심"),

@@ -89,6 +89,14 @@ pub fn blocked(k: Kind, trash: &str) -> String {
     }
 }
 
+/// 묻지 않고 정한 것을 일의 기록에 남길 말.
+pub fn noted(note: &str, what: &str) -> String {
+    if note == super::judge::BLOCKED {
+        return "막아 둔 일은 건너뛰고 이어서 해요".into();
+    }
+    format!("{note}: {}", cut(what, 120))
+}
+
 /// AI 가 적은 설명이 화면 말로 된 글이면 그대로. 우리말 화면에 영어로 적었으면 빈 글(plop 이 읽은 것을 보여 준다).
 pub fn plain_say(text: &str) -> String {
     let t = text.split_whitespace().collect::<Vec<_>>().join(" ");

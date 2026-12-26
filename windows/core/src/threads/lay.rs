@@ -55,7 +55,20 @@ pub fn lay(desk: &Desk<'_>, thread: i64, history: &History, items: Vec<Value>) -
     for it in items {
         l.add(it);
     }
-    back(thread, below(last_only(l.out), &l.picked))
+    back(thread, quit(desk, thread, below(last_only(l.out), &l.picked)))
+}
+
+/// 그만둔 일만 남은 스레드가 내 말에서 끊겨 보이지 않게: 그만뒀다는 한 줄과 '다시 하기'. 다른 일에 합쳐진 것(error 에 적힘)은 뺀다.
+fn quit(desk: &Desk<'_>, thread: i64, mut items: Vec<Value>) -> Vec<Value> {
+    let last = desk.page.raw(thread).iter().max_by_key(|j| j.i("id"));
+    let Some(j) = last.filter(|j| j.s("status") == "canceled" && !j.b("error") && !j.b("parent")) else { return items };
+    if items.last().is_some_and(|it| is_me(it) && num(&it["at"]) <= j.f("finished")) {
+        items.push(json!({
+            "kind": "result", "job": j.i("id"), "round": 1, "at": j.f("finished"), "latest": true, "failed": true, "t": j.s("title"), "head": "그만뒀어요.",
+            "next": [{"id": "retry", "label": "다시 하기", "do": "retry"}],
+        }));
+    }
+    items
 }
 
 /// 뒤에 다른 차례가 더 있는 결과의 … 안에 '여기로 되돌리기'.
