@@ -55,10 +55,50 @@ fn pic(s: &Value, name: &str, say: &str) -> Value {
     out
 }
 
-/// 고치기 전과 후.
+/// 전후 화면 한 벌 → 그림 칸. 고치기 전 화면이 없으면 '후'라 부르지 않고 그 화면의 이름으로 부른다.
 fn pair(s: &Value) -> Vec<Value> {
+    let both = truthy(&s["before"]) && truthy(&s["after"]);
+    let name = if both { st(&s["name"]).to_string() } else { st(&s["name"]).replace(['-', '_'], " ") };
     let sides = [("before", "전"), ("after", "후")].into_iter().filter(|(k, _)| truthy(&s[*k]));
-    sides.map(|(k, word)| json!({"kind": "image", "url": s[k], "name": st(&s["name"]), "word": word})).collect()
+    sides
+        .map(|(k, word)| {
+            let mut one = json!({"kind": "image", "url": s[k], "ratio": s["ratios"][k], "name": name, "word": if both { word } else { "" }});
+            one.as_object_mut().into_iter().for_each(|o| o.retain(|_, v| truthy(v)));
+            one
+        })
+        .collect()
+}
+
+/// 이름과 전후만 남긴 글자. 결과로 따로 고른 그림이 전후 화면의 한쪽인지 가린다.
+fn side(name: &str, word: &str) -> String {
+    bare(&format!("{word}{name}"))
+}
+
+/// 여럿을 한꺼번에 놓는다. 넓은 것과 긴 것이 섞여 한 줄에 들지 않으면 넓은 것끼리, 긴 것끼리.
+fn lay(items: Vec<Value>) -> Vec<Value> {
+    let tall = |i: &Value| i["ratio"].as_f64().is_some_and(|r| r < 0.8);
+    let (long, wide): (Vec<Value>, Vec<Value>) = items.iter().cloned().partition(tall);
+    let sets = if items.len() > 4 && !long.is_empty() && !wide.is_empty() { vec![wide, long] } else { vec![items] };
+    sets.into_iter().filter(|s| !s.is_empty()).map(pics).collect()
+}
+
+/// 전후 화면이 여러 벌이면 무엇의 전후인지 벌마다 이름을 적는다.
+fn pairs(sets: &[&Value]) -> Vec<Value> {
+    let name = |s: &Value| (sets.len() > 1 && truthy(&s["name"])).then(|| json!({"t": "h", "level": 3, "text": s["name"]}));
+    sets.iter().flat_map(|s| name(s).into_iter().chain([pics(pair(s))])).collect()
+}
+
+/// 만들어 달라고 한 것 자체가 볼 것인가(그림, 영상, 웹 문서). 그러면 그것이 글보다 먼저다.
+fn made<'a>(j: &Row, rep: &Value, left: &'a [Value]) -> Option<&'a Value> {
+    let own = files::seen(j.s("path")).filter(|f| ["image", "video", "html"].contains(&f.kind))?;
+    let listed = rep["show_files"].as_array().into_iter().flatten().position(|f| files::seen(st(&f["path"])).is_some_and(|f| f.path == own.path));
+    let end = listed.map_or("/file".into(), |n| format!("/show/{n}"));
+    left.iter().find(|s| seen(s) && st(&s["url"]).ends_with(&end))
+}
+
+/// 눈으로 볼 수 있게 놓을 수 있는 것.
+fn seen(s: &Value) -> bool {
+    SEEN.contains(&st(&s["kind"])) && truthy(&s["url"]) && (s["kind"] == "image" || truthy(&s["thumb"]))
 }
 
 /// 글 속의 ![이름 | 한마디](경로) 가 가리키는 것. 보여 줄 것에 없는 파일은 그리지 않는다.
@@ -143,18 +183,38 @@ pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value)
     let used = used.into_inner();
     let left: Vec<Value> =
         card.get("show").and_then(Value::as_array).into_iter().flatten().filter(|s| !used.iter().any(|u| s["url"] == **u)).cloned().collect();
-    let seen = |s: &&Value| SEEN.contains(&st(&s["kind"])) && truthy(&s["url"]) && (s["kind"] == "image" || truthy(&s["thumb"]));
-    let mut items: Vec<Value> = left.iter().filter(seen).map(|s| pic(s, "", "")).collect();
+    let (sets, lone): (Vec<&Value>, Vec<&Value>) = left.iter().filter(|s| s["kind"] == "pair").partition(|s| truthy(&s["before"]) && truthy(&s["after"]));
+    let sides: Vec<String> = sets.iter().flat_map(|s| ["전", "후"].map(|w| side(st(&s["name"]), w))).collect();
+    let own = made(j, rep, &left);
+    let mut items: Vec<Value> = left.iter().filter(|s| seen(s) && !own.is_some_and(|o| o == *s)).map(|s| pic(s, "", "")).collect();
+    items.retain(|i| !sides.contains(&side(st(&i["name"]), ""))); // 전후 화면에 이미 있는 그림
+    let mut first: Vec<Value> = own.map(|s| pic(s, "", "")).into_iter().collect();
     if !wrote {
-        said = plain(card.get("points").unwrap_or(&Value::Null), &mut items);
+        let mut all: Vec<Value> = first.drain(..).chain(items).collect();
+        said = plain(card.get("points").unwrap_or(&Value::Null), &mut all);
+        items = all.split_off(usize::from(own.is_some()));
+        first = all;
     }
-    said.extend(Some(items).filter(|i| !i.is_empty()).map(pics));
-    said.extend(left.iter().filter(|s| s["kind"] == "pair").map(pair).filter(|p| !p.is_empty()).map(pics));
+    items.extend(lone.into_iter().flat_map(pair));
+    if let Some(own) = own {
+        said.insert(0, pics(first));
+        drop_file(card, j.s("path"), own);
+    }
+    said.extend(lay(items));
+    said.extend(pairs(&sets));
     let missed = card.get("missed").map(st).unwrap_or("");
     if !missed.is_empty() && !bare(&text).contains(&bare(missed)) {
         said.push(json!({"t": "p", "text": missed}));
     }
     card.insert("blocks".into(), json!(said));
+}
+
+/// 위에 크게 보인 것은 파일 줄로 되풀이하지 않는다. 누르면 그 그림이 같은 파일을 연다.
+fn drop_file(card: &mut Map<String, Value>, path: &str, own: &Value) {
+    let name = nfc(super::show::base_name(path));
+    if let Some(files) = card.get_mut("files").and_then(Value::as_array_mut) {
+        files.retain(|f| f["name"] != *name && f["url"] != own["url"]);
+    }
 }
 
 #[cfg(test)]
@@ -205,6 +265,50 @@ mod tests {
         let card = told("", json!({"head": "고쳤어요", "show": show, "missed": "하나는 못 했어요"}));
         let got: Vec<&str> = card["blocks"].as_array().unwrap().iter().map(|b| if b["t"] == "pics" { st(&b["look"]) } else { st(&b["text"]) }).collect();
         assert_eq!(got, ["one", "pair", "하나는 못 했어요"]);
+    }
+
+    #[test]
+    fn pictures_side_by_side_instead_of_one_below_another() {
+        let shot = |n: &str, r: f64| json!({"kind": "pair", "name": n, "before": null, "after": format!("/{n}"), "ratios": {"after": r}});
+        let look = |shots: Vec<Value>| {
+            let card = told("", json!({"head": "그렸어요", "show": shots}));
+            card["blocks"].as_array().unwrap().iter().map(|b| (st(&b["look"]).to_string(), b["items"].as_array().unwrap().len())).collect::<Vec<_>>()
+        };
+        let mut shots = vec![shot("넓은화면-구조도", 1.5), shot("폰-홈", 0.46), shot("폰-서랍", 0.46)];
+        let card = told("", json!({"head": "그렸어요", "show": shots}));
+        let phone = &card["blocks"][0]["items"][1];
+        assert_eq!((st(&phone["name"]), &phone["word"]), ("폰 홈", &Value::Null), "앞이 없으면 '후'라 부르지 않는다");
+        assert_eq!(look(shots.clone()), [("row".to_string(), 3)]);
+        shots.extend([shot("폰-설정", 0.46), shot("폰-찾기", 0.46)]);
+        assert_eq!(look(shots), [("one".to_string(), 1), ("row".to_string(), 4)], "한 줄에 들지 않으면 넓은 것끼리, 긴 것끼리");
+    }
+
+    #[test]
+    fn before_and_after_say_what_they_are_and_are_not_shown_twice() {
+        let set = |n: &str| json!({"kind": "pair", "name": n, "before": "/a", "after": "/b"});
+        let pic = |n: &str| json!({"kind": "image", "url": "/c", "title": n});
+        let card = told("", json!({"head": "고쳤어요", "show": [pic("전 설정"), pic("후 설정"), set("설정"), set("홈")]}));
+        let got: Vec<&str> = card["blocks"].as_array().unwrap().iter().map(|b| if b["t"] == "h" { st(&b["text"]) } else { st(&b["look"]) }).collect();
+        assert_eq!(got, ["설정", "pair", "홈", "pair"]);
+    }
+
+    #[test]
+    fn what_was_asked_for_comes_before_the_words_about_it() {
+        let room = files::tests::room();
+        let app = room.app();
+        image::RgbImage::new(40, 20).save(room.join("작업실/drafts/ga.png")).unwrap();
+        let path = "작업실/drafts/ga.png";
+        let rep = json!({"show_files": [{"path": path}]});
+        let id = app.store.ins(
+            "INSERT INTO jobs(title,status,path,result_text,report) VALUES('그림','done',?,?,?)",
+            (path, "[보고]\n그렸어요.\n\n- 색은 셋이에요.\n- 배경은 없어요.", rep.to_string()),
+        );
+        let j = app.store.job(id).unwrap();
+        let show = crate::result::show::list(&app.store, &j, &rep);
+        let mut card = Map::from_iter([("files".to_string(), json!([{"name": "ga.png"}])), ("show".to_string(), json!(show))]);
+        tell(&j, &mut card, &show, &rep);
+        let kinds: Vec<&str> = card["blocks"].as_array().unwrap().iter().map(|b| st(&b["t"])).collect();
+        assert_eq!((kinds, &card["files"]), (vec!["pics", "li", "li"], &json!([])), "{card:?}");
     }
 
     #[test]

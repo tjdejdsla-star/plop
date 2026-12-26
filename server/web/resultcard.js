@@ -46,8 +46,10 @@ const resultCard=(()=>{
   /* ---- 그리기 ---- */
   const player=m=>{ const name=esc(m.caption||m.title||m.name||'그림');return `<figure class="rc-play">${m.caption||m.name?`<figcaption>${name}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
     `<video controls playsinline preload="metadata" src="${esc(m.src)}"${m.thumb?` poster="${esc(safe(String(m.thumb)))}"`:''}></video>`}</figure>` };
+  /* plop 이 붙인 이름("플롭-917-결과카드점검.md")에서는 사람이 읽을 것만. 받은 파일의 이름은 그대로 */
+  const called=n=>{ const own=/^플롭-\d+-(.+?)(\.\w+)?$/.exec(n||'');return own?own[1].replace(/[-_]+/g,' '):n };
   const file=(m,i,b,what='file')=>{
-    const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(m.name)}</span>`;
+    const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(called(m.name))}</span>`;
     return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(m.name)} 내려받기">${row}${ic('up','rc-down')}</a>`:b(what+':'+i,row+ic('fwd'),'rc-file');
   };
   function html(it,{page=false}={}){
@@ -136,15 +138,16 @@ const resultCard=(()=>{
   /* 펼쳤을 때만 보이는 단추: 멈추기, 지금 결과로 마치기 */
   const quiet=(acts,b,off)=>list(acts).length?`<div class="tc-small">${acts.map((a,i)=>b('quiet:'+i,esc(a.label),'',off)).join('')}</div>`:'';
   /* ---- 과정 한 줄 ---- */
-  /* 짧은 막대와 단계 수, 걸린 시간. 누르면 그 줄은 제자리에 있고 바로 아래에 단계가 열린다. 단계를 누르면 그 막대만 밝다.
-     steps [{name, desc, w 길이, at 앞서 지난 길이, cls 막대의 모양, end 오른쪽 끝, now 지금 단계}], text 막대 옆의 글, rest 단계 아래에 둘 것 */
+  /* 짧은 막대와 단계 수, 걸린 시간. 누르면 그 줄은 제자리에 있고 바로 아래에 단계가 열린다. 단계를 누르면 위 막대의 그 칸만 밝다.
+     steps [{name, desc, w 길이, cls 막대의 모양, end 오른쪽 끝, now 지금 단계}], text 막대 옆의 글, rest 단계 아래에 둘 것 */
   function way(s,b,{steps=[],lead='',text,rest='',more=''}){
-    const all=steps.reduce((n,x)=>n+x.w,0)||1, pct=v=>(v/all*100).toFixed(2)+'%', on=i=>s.sel===i?' on':'';
+    const on=i=>s.sel===i?' on':'';
     const bar=steps.length>1?`<span class="rc-bar" aria-hidden="true">${steps.map((x,i)=>`<i class="${x.cls||''}${on(i)}" style="flex-grow:${x.w}"></i>`).join('')}</span>`:lead;
-    const rows=steps.map((x,i)=>`<li${x.now?' aria-current="step"':''}>${b('pick:'+i,`<b>${esc(x.name)}</b>${x.at==null?'':`<span class="rc-track" aria-hidden="true"><i style="left:${pct(x.at)};width:${pct(x.w)}"></i></span>`}<small>${x.end||''}</small>${x.desc?`<span class="rc-did">${esc(x.desc)}</span>`:''}`,(x.cls==='no'?'no':'')+on(i),`aria-pressed="${s.sel===i}"`)}</li>`).join('');
+    const rows=steps.map((x,i)=>`<li${x.now?' aria-current="step"':''}>${b('pick:'+i,`<b>${esc(x.name)}</b><small>${x.end||''}</small>${x.desc?`<span class="rc-did">${esc(x.desc)}</span>`:''}`,(x.cls==='no'?'no':'')+on(i),`aria-pressed="${s.sel===i}"`)}</li>`).join('');
     const line=rows||rest?b('fold',bar+text+ic('chev'),'',`aria-expanded="${!!s.open}"`):`<span class="rc-still">${bar}${text}</span>`;
-    return `<div class="rc-way${s.open?' open':''}${s.sel==null?'':' lit'}"><div class="rc-top">${line}${more}</div>${rows||rest?`<div class="rc-fold"><div>${rows?`<ol${steps[0].at==null?'':' class="timed"'}>${rows}</ol>`:''}${rest}</div></div>`:''}</div>`;
+    return `<div class="rc-way${s.open?' open':''}${s.sel==null?'':' lit'}"><div class="rc-top">${line}${more}</div>${rows||rest?`<div class="rc-fold"><div>${rows?`<ol>${rows}</ol>`:''}${rest}</div></div>`:''}</div>`;
   }
+  const undot=t=>/[.!?]\s/.test(t)?t:String(t||'').replace(/([^.])\.$/,'$1');   // 한 문장이면 마침표 없이
   const parts=(...xs)=>xs.filter(Boolean).map(t=>`<span>${t}</span>`).join('');
   const deep=it=>list(it.process?.phases).length>1||list(it.process?.changes).length>0||list(it.process?.basis).length>0;   // 펼쳐 볼 것이 있는지
   /* 끝난 일: 지나온 단계와 한 일, 바뀐 것, 확인한 것, 맨 아래에 쓴 양과 작업 기록 */
@@ -153,8 +156,7 @@ const resultCard=(()=>{
     const many=ph.length>1, rich=deep(it);
     if(!busy&&!many&&!rich)return '';   // 한 단계로 끝나 펼칠 것이 없는 답에는 과정 줄을 두지 않는다
     const sec=ph.map(x=>+x.sec||0), all=sec.reduce((a,v)=>a+v,0), least=(all||ph.length)*.05;   // 아주 짧은 단계도 막대에서 보이게
-    let gone=0;
-    const steps=many?ph.map((x,i)=>{ const w=all?Math.max(sec[i],least):1,at=gone;gone+=w;return {name:x.name||'단계',desc:String(x.desc||'').replace(/^([^.]*)\.$/,'$1'),w,at,end:esc(x.time||'')} }):[];
+    const steps=many?ph.map((x,i)=>({name:x.name||'단계',desc:undot(x.desc),w:all?Math.max(sec[i],least):1,end:esc(x.time||'')})):[];
     return way(s,b,{steps,more,lead:busy?MARK.run:'',text:busy?`<span role="status">${esc(busy)}</span>`:parts(many?ph.length+'단계':rich?'과정':'',esc(time)),rest:rich?under(p,s,b):''});
   }
   const num=n=>{
@@ -167,7 +169,7 @@ const resultCard=(()=>{
     const u=p.used||{}, who=list(u.who).map(w=>[w.role==='일'?'':w.role,w.model||AIN[aiK(w.name)],w.effort].filter(Boolean).join(' '));
     const used=[...who,!share(u.five)&&!share(u.week)&&u.tokens&&'토큰 '+num(u.tokens),share(u.five)&&'5시간 한도 '+share(u.five),share(u.week)&&'이번 주 한도 '+share(u.week)].filter(Boolean);
     const part=(name,rows)=>rows.length?`<dt>${name}</dt><dd>${rows.map(r=>`<p>${r}</p>`).join('')}</dd>`:'';
-    return `<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(c.after)))}${part('확인한 것',list(p.basis).map(esc))}</dl>
+    return `<dl>${part('바뀐 것',list(p.changes).map(c=>(c.before?`<s>${esc(c.before)}</s> → `:'')+esc(undot(c.after))))}${part('확인한 것',list(p.basis).map(t=>esc(undot(t))))}</dl>
       ${used.length||p.log?.url?`<div class="rc-used"><small>${esc(used.join(' · '))}</small>${p.log?.url?b('log','작업 기록'+ic('fwd')):''}</div>`:''}`;
   }
 

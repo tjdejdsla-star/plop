@@ -101,11 +101,11 @@ function rtVersus(b){
 /* 만든 그림과 화면. 놓는 모양(look)은 서버가 수와 설명을 보고 정하고(saying.py), 크기는 그림의 비율대로 여기서 맞춘다 */
 function rtPics(b){
   const all=b.items||[], n=all.length, most=b.look==='wall'&&n>8?8:n, named=n>1&&new Set(all.map(x=>x.word||x.name)).size===n;
-  const box=h('div','rt-pics as-'+b.look+(all.reduce((s,x)=>s+(x.ratio||1),0)/n>1.55?' wide':'')+(named&&all.some(x=>x.say)?' told':''));
+  const box=h('div','rt-pics as-'+b.look+(all.reduce((s,x)=>s+(x.ratio||1),0)/n>(b.look==='wall'?1.55:1.2)?' wide':'')+(named&&all.some(x=>x.say)?' told':'')+(all.some(x=>x.ratio<.8)&&all.some(x=>x.ratio>1.2)?' mix':''));
   box.style.setProperty('--n',most);
   const fit=(el,r)=>{ el.style.setProperty('--r',Math.max(.46,Math.min(3,r))) };   // 아주 긴 화면은 윗부분만
   all.slice(0,most).forEach((x,i)=>{
-    const it=h('button','rt-it'), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
+    const it=h('button','rt-it'+(x.ratio>1.2?' broad':'')), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
     fit(it,x.ratio||1);im.addEventListener('load',()=>{ if(im.naturalHeight)fit(it,im.naturalWidth/im.naturalHeight) });
     it.type='button';it.setAttribute('aria-label',name+(x.kind==='video'?' 틀기':' 크게 보기'));it.addEventListener('pointerdown',mediaStop);
     it.onclick=e=>{ e.stopPropagation();viewOpen({kind:{page:'html',video:'video'}[x.kind]||'image',title:x.name||name,name:(x.name||name)+(x.kind==='page'?'.html':''),src:mediaSrc(x.url),thumb:x.thumb?mediaSrc(x.thumb):''}) };

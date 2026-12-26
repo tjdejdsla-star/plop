@@ -34,6 +34,13 @@ async function choosing(t) {
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });
+  await t.check('다르게 쓰기를 눌렀다가 마음을 바꿈: 칸 옆에 남은 보기를 누르면 그것으로 답함', async () => {
+    const { id } = await t.give('로그인 화면 또 만들어 줘', { want: 'me' });
+    await t.press(`${HOME} ${card('write-there')}`);
+    await t.press(`${HOME} .tc-pick button:has-text("계정 화면")`);
+    await ended(t, id, '고르신 대로 할게요: 계정 화면');
+    await nothingLeft(t);
+  });
   await t.check('보기 대신 직접 적은 답: 다르게 쓰기를 누르면 카드에 칸이 열리고, 적은 말이 무엇에 대한 답인지와 함께 그 일의 AI 에게 가며 새 일은 생기지 않음', async () => {
     const words = '왼쪽 아래에 작게';
     t.acts([

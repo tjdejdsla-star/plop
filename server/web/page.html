@@ -845,8 +845,7 @@ a.mc-row .chev{flex:none}
 .md>*+*{margin-top:10px}
 .md-p{white-space:pre-wrap}
 .md b{font-weight:650;color:var(--s-ink)}
-.md-c{display:inline;font:450 .89em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#4e4e4e;background:none;padding:0 1px;letter-spacing:-0.01em}
-.phone[data-c="k"] .md-c{color:#b8b8b8;background:none}
+.md-c{display:inline;font:450 .89em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--s-body,var(--s-ink));background:none;padding:0 1px;letter-spacing:-0.01em}
 .md-h{font-size:16px;font-weight:650;letter-spacing:-0.025em;color:var(--s-ink);line-height:1.42;text-wrap:balance}
 .md-h.big{font-size:18.5px;font-weight:700;letter-spacing:-0.03em;line-height:1.36}
 .md>*+.md-h{margin-top:26px}
@@ -875,8 +874,7 @@ a.mc-row .chev{flex:none}
 .md-tbl{border-collapse:collapse;table-layout:auto;width:100%;font-size:calc(var(--t-body,15px) - .5px);line-height:1.55;font-variant-numeric:tabular-nums}
 .md-tbl th,.md-tbl td{box-sizing:content-box;min-width:4.5em;padding:14px 16px 14px 0;text-align:left;vertical-align:top;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
 .md-tbl th{padding-top:2px;padding-bottom:12px;color:var(--s-mute);font-size:.9em;font-weight:500;border-bottom:1px solid var(--s-line)}
-.md-tbl td{color:var(--s-body,var(--s-ink));border-bottom:1px solid rgba(0,0,0,.06)}
-.phone[data-c="k"] .md-tbl td{border-bottom-color:rgba(255,255,255,.075)}
+.md-tbl td{color:var(--s-body,var(--s-ink));border-bottom:1px solid var(--s-line)}
 .md-tbl tr:last-child td{border-bottom:0}
 .md-tbl td:first-child{color:var(--s-ink);font-weight:600}
 .md-tbl.k td:first-child,.md-tbl.k th:first-child{min-width:3em}
@@ -6375,7 +6373,7 @@ function mdInline(el,s){ var last=0, m; s=igLink(s); MD_IN.lastIndex=0;
   while((m=MD_IN.exec(s))){ if(m.index>last) el.appendChild(document.createTextNode(mdClean(s.slice(last,m.index))));
     if(m[3]!=null){ var a=document.createElement('a'); a.className='tk-a'; a.textContent=m[3]; a.href=m[4]; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=tkLinkGo; el.appendChild(a) }
     else if(m[2]!=null) el.appendChild(h('span','md-c',m[2]));
-    else if(m[1]!=null) el.appendChild(h('b',null,m[1]));
+    else if(m[1]!=null){ var b=h('b'),at=MD_IN.lastIndex; mdInline(b,m[1]); MD_IN.lastIndex=at; el.appendChild(b) }   // 굵은 글씨 안의 링크와 코드도 그대로
     else el.appendChild(document.createElement('br'));
     last=m.index+m[0].length }
   if(last<s.length) el.appendChild(document.createTextNode(mdClean(s.slice(last)))); return el }
