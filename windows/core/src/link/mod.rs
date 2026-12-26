@@ -388,6 +388,11 @@ impl Link {
         self.log.note(text, name);
     }
 
+    /// 지난번 알림이 한 대에도 가지 않은 까닭.
+    pub fn unsent(&self) -> Option<&'static str> {
+        *self.unsent.lock()
+    }
+
     /// 알림을 받겠다고 한 폰의 번호.
     pub fn listening(&self) -> Vec<(String, Push)> {
         self.kept.get().map(|k| k.devices.lock().listening()).unwrap_or_default()

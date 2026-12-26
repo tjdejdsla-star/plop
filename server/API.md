@@ -847,7 +847,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `state.notice = {quiet, span, push: {on, say, devices, can_test}}`: 지금 조용한 시간인가, 조용한 시간("23:00-07:00" | ""), 아이폰 푸시 상태.
 - `POST /notify/settings {quiet}`: `""`, `"22:00-07:00"`, `"23:00-07:00"`(기본), `"00:00-08:00"` 가운데 하나. 설정의 `notify.quiet` 에 적힌다.
 - `POST /push/register {token, env}`: 아이폰 앱이 Apple 푸시 기기 번호를 알린다. env = `sandbox`(Xcode 판) | `production`(TestFlight·App Store). data 폴더의 push-devices 파일(최근 5대).
-- `POST /push/test`: 시험 푸시 한 장. 열쇠가 없으면 409.
+- `POST /push/test`: 시험 푸시 한 장 → `{sent, why}`. 한 대에도 가지 않았으면 `why` 가 까닭과 다음에 할 일이다. 받을 폰이 없으면 409.
 - 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 plop-ios/Config/Local.xcconfig.
 - 푸시 규칙: 1·2 언제나, 3·4 는 Mac 을 2분 넘게 안 만졌을 때만(조용한 시간엔 모았다가 끝날 때 "밤사이 …" 한 장), 5 는 보내지 않음(바꿔 쓰기만 소리 없이). 끝남 2분 안 3개째부터 "끝난 일 N개" 한 장.
   확인 카드는 닫히기 5분 전 한 번 더("5분 뒤 닫혀요"). 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.

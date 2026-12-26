@@ -40,6 +40,12 @@ export async function run(t) {
       await t.sees('#library >> text=' + f.apply);
     }
   });
+  await t.check('찾기: 찾아 온 것도 나오고, 누르면 그것이 열림', async () => {
+    await t.press(does('search'));
+    await t.write('#query', '텐트');
+    await t.press(t.page.locator('#matches ' + does('memo-one', { key: 'sug' }), { hasText: FOUND[0].title }));
+    await shown(t, FOUND[0].title);
+  });
   await t.check('원본 열기: 쓰던 브라우저로 그 자료가 열림', async () => {
     await toMemos(t);
     await pick(t, FOUND[0].title);
