@@ -200,6 +200,7 @@ mod tests {
 
     #[test]
     fn a_line_is_added_when_a_job_starts() {
+        crate::temp::data("addon-hook"); // 함께 도는 시험이 자료 폴더를 바꾸면 작업 자리도 옮겨 간다
         let p = Plop::new();
         put(&p, "tone", json!({"job.start": {"text": "말은 짧게 한다.", "when": "안내문|편지"}}));
         assert_eq!(start_note(p.store(), "겨울 안내문 써 줘"), "\n\n[내 기능: 지킴이] 말은 짧게 한다.");
@@ -210,6 +211,7 @@ mod tests {
 
     #[test]
     fn a_rule_can_only_stop_or_ask() {
+        crate::temp::data("addon-hook");
         let p = Plop::new();
         put(
             &p,
@@ -233,6 +235,7 @@ mod tests {
 
     #[test]
     fn it_runs_when_something_new_shows_up_but_not_without_end() {
+        crate::temp::data("addon-hook");
         let p = Plop::new();
         put(&p, "echo", json!({"turn.before": {"when": "회의"}}));
         p.store().add_talk("me", "회의 앞의 말", true, Value::Null);
@@ -252,6 +255,7 @@ mod tests {
 
     #[test]
     fn a_command_beside_a_work_site_makes_it_a_running_addon() {
+        crate::temp::data("addon-hook");
         let p = Plop::new();
         put(
             &p,

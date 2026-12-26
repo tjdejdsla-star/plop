@@ -20,6 +20,9 @@ fn settled(text: &str) -> String {
 }
 
 fn over(mut rep: Value, said: &str) -> Value {
+    if !rep.is_object() {
+        rep = json!({}); // 결과를 틀에 맞춰 적기 앞의 일
+    }
     rep["head"] = json!(said);
     if let Some(points) = rep.get_mut("points").and_then(Value::as_array_mut) {
         points.iter_mut().for_each(|p| p["text"] = json!(settled(st(&p["text"]))));
@@ -39,8 +42,8 @@ pub fn settle(old: &Old, s: &Store) {
         let (said, at) = (st(&rec["summary"]), num(&rec["in_at"]));
         let Some(j) = id.parse().ok().and_then(|id| s.job(id)).filter(|_| rec["state"] == "in" && !said.is_empty()) else { continue };
         let rep = j.json("report");
-        if j.s("status") == "done" && j.f("finished") > 0.0 && j.f("finished") <= at && rep.is_object() {
-            s.x("UPDATE jobs SET report=? WHERE id=?", (over(rep, said).to_string(), j.i("id")));
+        if j.s("status") == "done" && j.f("finished") > 0.0 && j.f("finished") <= at {
+            s.x("UPDATE jobs SET report=?, summary=? WHERE id=?", (over(rep, said).to_string(), said, j.i("id")));
         }
     }
 }
@@ -62,5 +65,6 @@ mod tests {
         }
         let rep = json!({"head": "고쳤어요.", "missed": "앱에는 아직 없어요.", "points": [{"name": "어디에", "text": "첫 화면이에요."}, {"name": "앱", "text": "아이폰에는 아직 없어요."}]});
         assert_eq!(over(rep, "들어갔어요."), json!({"head": "들어갔어요.", "points": [{"name": "어디에", "text": "첫 화면이에요."}]}));
+        assert_eq!(over(Value::Null, "들어갔어요."), json!({"head": "들어갔어요."}));
     }
 }

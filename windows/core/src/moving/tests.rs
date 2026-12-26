@@ -65,10 +65,25 @@ fn everything_the_new_plop_can_show_comes_over_as_it_was() {
     assert_eq!([n("프로젝트"), n("스레드"), n("맡긴 일"), n("대화"), n("메모"), n("내가 할 일"), n("예약")], [2, 4, 9, 4, 5, 1, 3]);
     assert_eq!([n("기억 파일"), n("내 기능의 파일"), n("하루 정리"), n("한 번 허용해 기억한 것")], [2, 2, 1, 2]);
     assert_eq!([1, 8].map(|id| s.job(id).unwrap().s("report").to_string()), [r#"{"head":"됐어요"}"#, r#"{"head":"바꿨어요. 앱에 들어갔어요."}"#]);
+    assert_eq!(s.job(8).unwrap().s("summary"), "바꿨어요. 앱에 들어갔어요.", "목록의 한 줄도 같은 말을 한다");
     assert_eq!(s.get("me")["about"], "동네 빵집을 해요");
     assert_eq!(fs::read_to_string(conf::data().join("memory/projects/빵집.md")).unwrap(), "주문은 전날 밤까지 받아요.");
     assert_eq!((r.until, r.hurt.len()), (DAY + 500.0, 0));
     assert!(!r.restart && r.next == ["새 plop 을 켜 주세요."], "{:?}", r.next);
+}
+
+#[test]
+fn a_place_only_a_part_of_the_work_used_moves_to_the_whole_work() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    old.put("jobs", json!({"id": 40, "title": "달력 넣기", "status": "done", "created": DAY, "kind": "project"}));
+    for (id, state) in [(41, "dropped"), (42, "merged")] {
+        old.put("jobs", json!({"id": id, "title": "화면", "status": "done", "created": DAY, "kind": "mission", "parent": 40}));
+        old.file(&format!("site/{id}.json"), format!(r#"{{"job": {id}, "sites": [{{"state": "{state}", "branch": "plop-{id}"}}], "hub": []}}"#));
+    }
+    moved(&old, &s);
+    let place = |id: i64| fs::read_to_string(conf::data().join(format!("site/{id}.json"))).map(|s| parse(&s)).unwrap_or_default();
+    assert_eq!((&place(40)["job"], &place(40)["sites"][0]["branch"]), (&json!(40), &json!("plop-41")));
+    assert_eq!((&place(41), &place(42)["sites"][0]["branch"]), (&Value::Null, &json!("plop-42")), "둘째부터는 제자리에 둔다");
 }
 
 #[test]
@@ -430,6 +445,7 @@ fn a_plop_that_takes_the_place_of_the_old_one_carries_on() {
     let take = Ask { instead: true, ..ask(&old) };
     assert_eq!(records(&s, &take).map(|_| ()).unwrap_err().code, 409, "옛 plop 을 먼저 끈다");
     drop(on);
+    old.file("port", "1"); // 놓은 문은 함께 도는 다른 시험이 바로 가져갈 수 있다
     let r = records(&s, &take).unwrap_or_else(|e| panic!("{}", e.msg));
     assert_eq!(s.one("SELECT status FROM sched WHERE id=1", []).unwrap().s("status"), "on");
     assert_eq!(s.get("sched_more:1"), json!({"thread": 1, "until": DAY * 2.0}));

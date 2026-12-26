@@ -4,6 +4,7 @@ use super::tests::{open, Desk};
 use super::*;
 use crate::conf;
 use crate::os::proc;
+use crate::store::NewJob;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,9 +56,16 @@ impl Home {
 
 /// 이 폴더에서 하는 일 하나.
 pub(super) fn job_in(d: &Desk, title: &str, folder: &Path) -> i64 {
-    let id = d.add(title);
-    d.app.store.update_job_quiet(id, json!({"need": "code"}));
-    d.app.store.set(&format!("folder:job:{id}"), json!({"path": folder}));
+    let s = &d.app.store;
+    // 일꾼이 켜져 있으면 넣자마자 시작한다. 폴더를 먼저 적고, 할 것까지 한 번에 넣는다
+    let id = s.n("SELECT IFNULL(MAX(id),0)+1 FROM jobs", []);
+    s.set(&format!("folder:job:{id}"), json!({"path": folder}));
+    let plan = json!([{"t": "읽기", "s": "w"}, {"t": "쓰기", "s": "w"}]);
+    let job =
+        NewJob {
+            raw: title.into(), title: title.into(), cat: "작업실".into(), status: "queued".into(), need: Some("code".into()), plan, ..Default::default()
+        };
+    assert_eq!(s.add_job(job), id);
     id
 }
 
