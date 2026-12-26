@@ -87,7 +87,7 @@ svg{stroke-width:1.5}
 .bead{width:32px;height:32px;flex:none}.flow>:not(.bead){transition:opacity .18s}.flow.soon>:not(.bead){opacity:0}
 .flow .what{flex:1;min-width:0}.flow b{font-size:14px;font-weight:500;line-height:20px}.flow .muted{font-size:13px;line-height:19px}
 .flow .where{width:104px;flex:none;text-align:right;color:var(--faint);font-size:13px}.flow .last{width:20px;flex:none;display:flex;justify-content:flex-end}
-.is-home #dock{padding-bottom:22px;position:relative;z-index:2}.is-home #dock,.is-home #composer{max-width:808px}.is-home #composer{margin:0 auto}
+.is-home #dock{padding-bottom:22px;position:relative;z-index:2}.is-home #dock,.is-home #composer{max-width:808px}.is-home #composer{width:100%;margin:0 auto}
 .is-home #entry{min-height:30px}
 #home-side{width:344px;flex:none;margin-left:7px}
 #side-tabs{gap:4px;padding-inline:8px}#side-tabs .tab{padding-inline:12px}#side-tabs small{color:var(--faint);font-weight:500;margin-left:-2px}#side-body{flex:1;overflow:auto;padding:8px 8px 20px}#side-body .tc{padding:8px 11px 11px}

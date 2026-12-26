@@ -23,8 +23,15 @@ export async function view(t, how) {
   await t.gone('.sheet');
 }
 
-/// 왼쪽 목록에서 그 스레드를 연다. 검토 창에는 그 결과가 뜬다. 아직 결과가 없으면(folded) 창이 접혀 있어 불러낸다.
-export async function open(t, line, tab = 'preview', folded = false) {
+/// 검토 창을 편다. 결과가 와도 저절로 열리지 않고, 다른 스레드로 옮기면 접힌다.
+export async function beside(t) {
+  await t.gone('#messages .empty.busy');
+  if (await t.count('#shell.no-inspector')) await t.press('.panels ' + does('inspector'));
+  await t.sees('#inspect');
+}
+
+/// 왼쪽 목록에서 그 스레드를 열고, 그 결과를 검토 창에 띄운다.
+export async function open(t, line, tab = 'preview') {
   if (await t.count('.sheet')) await t.keys('Escape');
   await t.press('#rail ' + does('main'));
   await t.sees('#tree .leaf');
@@ -32,7 +39,7 @@ export async function open(t, line, tab = 'preview', folded = false) {
   for (const more = '#tree ' + does('more-threads') + '[aria-expanded=false]'; await t.count(more);) await t.press(more);
   await t.press('#tree ' + does('thread', { id: line.id }));
   await t.sees('#messages h1');
-  if (folded) await t.press('#bar ' + does('inspector'));
+  await beside(t);
   await t.press('#inspect-tabs ' + does('inspect-tab', { tab }));
   await t.same(() => t.attr('#inspect-tabs ' + does('inspect-tab', { tab }), 'aria-pressed'), 'true', '갈래가 골라지지 않아요');
 }

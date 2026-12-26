@@ -26,7 +26,7 @@ const turnCard=(()=>{
       setTimeout(()=>$(`#mn [data-in="th:${x.id}"]`)?.focus(),420);
     },
     /* 결과 카드: 대화를 다시 그리기, 다시 읽기, 그 일을 옆 창에서 보기(넓은 화면만), 하는 중인 일, 바뀐 코드, … 메뉴 */
-    log(){ thRender(false,true);if(DN.id!=null)doneFill(DN.id) },
+    log(){ thRender(false,true);if(DN.id!=null)doneFill(DN.id);renderMain() },
     reload(){ thLoad(true);doneAgain();narrow.after() },
     own:()=>false,
     job:it=>openJob({id:it.job,title:it.t,status:'running'}),
@@ -36,7 +36,7 @@ const turnCard=(()=>{
   const view=()=>wide?.on()?wide:narrow;
 
   /* ---- 카드 모으기 ---- */
-  const forThread=t=>({id:+t.id,title:t.title,project:t.project,engine:t.engine||t.now_ai||t.ai?.[0],
+  const forThread=t=>({id:+t.id,job:+t.job||0,title:t.title,project:t.project,engine:t.engine||t.now_ai||t.ai?.[0],
     card:t.need||{kind:'see',ref:'thread:'+t.id,text:t.sub||'확인이 필요해요',acts:[]}});
   function forAsk(a,threads){
     const t=a.thread&&(threads.find(t=>+t.id===a.thread)||view().thread(a.thread)), call=allow=>({path:'/ask/'+a.id,body:{allow}});
@@ -77,6 +77,7 @@ const turnCard=(()=>{
   /* 좁은 자리에 한 장만 보일 때. 답한 뒤의 한 줄이 다음 카드를 가리지 않게 함께 보인다 */
   const next=xs=>xs.slice(0,xs.findIndex(waits)+1||xs.length);
   const count=()=>list().filter(waits).length;
+  const asks=job=>list().some(x=>[x.job,+x.card.job].includes(+job))||(D.asks||[]).some(a=>+a.job?.id===+job&&a.card);   // 이 일의 물음이 떠 있는지
   const find=ref=>every().find(x=>x.card.ref===ref);
 
   /* ---- 그리기 ---- */
@@ -100,10 +101,10 @@ const turnCard=(()=>{
   function html(x,{here=false,keys=false}={}){
     const c=x.card, s=see(c.ref), hold=holding(c), ref=esc(c.ref), off=s.busy?' disabled':'';
     const b=(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-tc="${act}" data-focus="tc:${ref}:${act}" ${more}>${body}</button>`;
-    const line1=(text,btn,more='')=>`<section class="tc tc-held" data-ref="${ref}" data-focus="tc:${ref}">${ic('check')}<span role="status"${more}>${esc(text)}</span>${btn}</section>`;
+    const line1=(text,btn,more='')=>`<section class="tc${here?' flat':''} tc-held" data-ref="${ref}" data-focus="tc:${ref}">${ic('check')}<span role="status"${more}>${esc(text)}</span>${btn}</section>`;
     if(hold)return line1(heldText(hold),b('undo','취소'),` data-tc-left="${ref}"`);
     if(s.said)return line1(s.said.text,s.said.back?b('back',s.said.label,'',off):'');
-    const who=here?'<span class="tc-who"><i class="tc-turn"></i><span>내 차례</span></span>':!x.id?`<span class="tc-who"><span>${esc(x.title)}</span></span>`:
+    const who=here?'':!x.id?`<span class="tc-who"><span>${esc(x.title)}</span></span>`:
       b('open',`<span>${esc(x.title)}</span>`,'tc-who',`aria-label="${esc(x.title)} 열기" title="${esc([x.project,x.title].filter(Boolean).join(' · '))}"`);
     const now=c.form==='last'?JSON.stringify(c.items):'';
     if(s.items!==now)Object.assign(s,{items:now,skip:null});   // 담긴 것이 바뀌면 처음부터 다시 고른다
@@ -114,18 +115,47 @@ const turnCard=(()=>{
     /* 할 것이 하나뿐이면 왼쪽은 내 차례에서 빼기다. 휴대폰 앱만 할 수 있는 것은 단추 대신 그렇게 적는다 */
     const left=no?act(no,'tc-no'):c.close?b('close','넘어가기','tc-no',off):'';
     const go=!main?b('look',c.open==='drafts'?'시안 보기':'열기','tc-main',keys?'data-tc-top':''):main.on?act(main,'tc-main'):'<small>아이폰에서 할 수 있어요</small>';
-    const picks=choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
+    const pics=!s.why&&(drawn(c)||choose&&plain(c)), picks=pics?chooser(c,s,b,off,c.picks?b('look','시안 보기','tc-no'):'',keys):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
     const last=c.form==='last', text=c.line||c.note, detail=last?listed(c,s,b,off):c.html||esc(c.detail||''), url=c.where?.url&&safe(String(c.where.url)), apart=!last&&x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
     const links=(detail?b('detail',(c.detail_label||'명령')+(opened(c,s)?' 접기':' 보기')+ic('chev'),'',`aria-expanded="${opened(c,s)}"`):'')+
-      (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&!here&&main?b('job','결과 보기'):'');
+      (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&c.kind!=='ask'&&!here&&main?b('job','결과 보기'):'');
     const shots=(c.show||[]).slice(0,3).map((m,i)=>picture(m)?b('show:'+i,`<img alt="" src="${esc(picture(m))}" loading="lazy">`,'',`aria-label="${esc([m.caption||m.title||m.name,'크게 보기'].filter(Boolean).join(' '))}"`):'').join('');
     if(apart&&!here)more.push(b('write-there',esc(c.write.hint||'쓰기')));
-    return `<section class="tc" data-ref="${ref}" data-focus="tc:${ref}"><div class="tc-head">${who}${c.until?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:''}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}</div>
-      <h4>${esc(c.text)}</h4>${text&&text!==c.text?`<p${c.grave?' class="tc-grave"':''}>${esc(text)}</p>`:''}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
+    const tools=`${c.until?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:''}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}`;
+    /* 스레드 안에서는 상자와 이름 줄 없이 물음부터. 어느 스레드인지와 내 차례 표시는 화면 머리에 있다 */
+    const ask=`<h4${String(c.text).length>64?' class="long"':''}>${esc(c.text)}</h4>`, head=here?`<div class="tc-q">${ask}${tools}</div>`:`<div class="tc-head">${who}${tools}</div>
+      ${ask}`;
+    return `<section class="tc${here?' flat':''}" data-ref="${ref}" data-focus="tc:${ref}">${head}${text&&text!==c.text?`<p${c.grave?' class="tc-grave"':''}>${esc(text)}</p>`:''}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
       ${last&&c.self?.length?`<p class="tc-self"><b>직접 해 주세요</b>${c.self.map(t=>`<span>${esc(t)}</span>`).join('')}</p>`:''}
       ${shots?`<div class="tc-shots">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
       ${detail&&opened(c,s)?`<div class="tc-more${c.html||last?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
-      ${picks}${apart||last&&!s.why?'':writing(c,s,b,off)}${choose||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
+      ${picks}${apart||last&&!s.why?'':writing(c,s,b,off)}${choose||pics||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
+  }
+  /* 고르기. 줄을 누르면 골라지고 밝은 단추 하나로 정한다. 처음에는 추천한 것이 골라져 있다. 보기마다 그림이 있으면 이름과 설명과 그 그림이 한 덩이다.
+     놓는 모양은 서버가 그림의 비율과 설명 길이로 정한다(choice.look_of): side 나란히, rows 줄마다, stage 크게 하나 */
+  const options=c=>c.acts?.length?c.acts:c.picks||[];   // 시안 고르기의 보기는 picks 로 온다
+  const drawn=c=>options(c).filter(a=>a.call).length>1&&options(c).every(a=>!a.call||a.pic&&picture(a.pic));
+  const plain=c=>options(c).filter(a=>a.call&&a.place!=='more'&&a.place!=='after'&&a.id!=='skip').length>1;   // 글로만 된 보기도 그림이 있는 보기와 똑같이 고르고 정한다
+  function chooser(c,s,b,off,no,keys=true){
+    const acts=options(c).map((a,i)=>({...a,i})).filter(a=>a.call&&a.place!=='more'&&a.place!=='after'&&a.id!=='skip'), on=acts[s.pick]?s.pick:Math.max(0,acts.findIndex(a=>a.rec));
+    if(!acts.length)return '';
+    const look=drawn(c)?c.look||'side':'plain', each=look==='side'||look==='rows', img=a=>`<img alt="" src="${esc(picture(a.pic))}" loading="lazy">`;
+    const big=a=>b('pic:'+a.i,ic('expand'),'tc-zoom',`aria-label="${esc(a.label)} 크게 보기" title="크게 보기"`);
+    const words=(a,n)=>`<span><b><i>${n+1}</i>${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}</span>`;
+    return `<div class="tc-opts as-${look}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
+      b('pick:'+n,(each?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${off}`)}${each?big(a):''}</div>`).join('')}</div>${
+      look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${pair(no,b('act:'+acts[on].i,`${on+1}번으로 하기`,'tc-main',(keys?'data-tc-top':'')+off))}`;
+  }
+  /* 고르기를 말로 적은 것(프로젝트 대화). 물음, 추천 한 줄, 선택 */
+  function told(x){
+    const c=x.card, s=see(c.ref), ref=esc(c.ref), off=s.busy?' disabled':'';
+    if(!options(c).length||c.form!=='choose'&&!c.picks||holding(c)||s.said)return html(x,{keys:true});
+    const b=(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-tc="${act}" data-focus="tc:${ref}:${act}" ${more}>${body}</button>`;
+    const best=options(c).findIndex(a=>a.rec), all=(c.show||[]).slice(0,3).map((m,i)=>({m,i,src:picture(m)})).filter(p=>p.src);
+    return `<section class="tc tc-told" data-ref="${ref}" data-focus="tc:${ref}"><p class="tc-ask">${esc(c.text)}</p>
+      ${best>=0?`<p>${best+1}번을 추천해요.${c.note?' '+esc(c.note):''}</p>`:c.note?`<p>${esc(c.note)}</p>`:''}
+      ${all.length?`<div class="rc-tiles">${all.map(p=>b('show:'+p.i,`<img alt="" src="${esc(p.src)}" loading="lazy"><span>${esc(p.m.caption||p.m.title||p.m.name||'그림')}</span>`)).join('')}</div>`:''}
+      ${chooser(c,s,b,off,b('say','다르게 말하기','tc-no',off))}</section>`;
   }
   /* 마지막 확인: 할 일마다 우리말 한 줄과 그 아래 명령. 여럿이면 하나씩 뺄 수 있고, 뺀 것에 기대는 일도 함께 빠진다 */
   const carries=a=>a.call?.body?.allow===true;
@@ -287,6 +317,14 @@ const turnCard=(()=>{
     if(what==='open')view().open(x);
     if(what==='detail'){ s.open=!opened(c,s);view().redraw() }
     if(what==='cut'){ toggle(c,s,+i);view().redraw() }
+    if(what==='say')return view().compose(x);   // 글로 답하면 서버가 이 물음의 답으로 받는다(choice.py 의 bind_capture)
+    if(what==='pick'){
+      /* 옆으로 넘기는 자리에서는 고른 것이 온전히 보이게 따라간다 */
+      const host=el.getRootNode(), rail=()=>host.querySelector(`[data-ref="${CSS.escape(ref)}"] [role=radiogroup]`), at=rail()?.scrollLeft||0;
+      s.pick=+i;view().redraw();
+      const box=rail(), on=box?.querySelector('[aria-checked=true]')?.closest('.tc-opt');
+      if(on&&box.scrollWidth>box.clientWidth+1){ box.scrollLeft=at;box.scrollTo({left:on.offsetLeft-box.offsetLeft-(box.clientWidth-on.offsetWidth)/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}) }
+    }
     if(what==='close')send(x,c.close,'내 차례에서 뺐어요');
     if(what==='later')put(x,c.later.options[0]);
     if(what==='undo')cancel(c);
@@ -299,8 +337,12 @@ const turnCard=(()=>{
       if(m.kind==='image')viewOpen({kind:'image',title:m.title||m.caption||x.title,name:m.save||m.name||'그림.png',src:safe(String(m.url))});
       else if(c.job)view().look(x,c.job);
     }
+    if(what==='pic'){
+      const a=options(c)[i], m=a.pic, src=safe(String(m.url));
+      viewOpen({kind:m.kind==='page'?'html':m.kind,title:a.label,name:m.save||a.label+({page:'.html',pdf:'.pdf'}[m.kind]||'.png'),src});
+    }
     if(what==='act'){
-      const a=c.acts[i];
+      const a=options(c)[i];
       if(a?.open==='compose')return view().compose(x);
       if(a?.write)return speak(ref);
       if(!a?.call)return view().open(x);
@@ -381,5 +423,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,list,count,every,next,pair,cards,allOnce,write,key,show,find,listen,view,safe,refused,join:v=>{ wide=v }};
+  return {narrow,list,count,every,next,pair,cards,told,allOnce,write,key,show,find,asks,listen,view,safe,refused,join:v=>{ wide=v }};
 })();

@@ -1,5 +1,6 @@
 // 설정 › 화면 및 소리: 보기 방식, 화면 스타일, 언어, 설명 수준, 소리와 소리 종류.
 import { does } from '../hand.mjs';
+import { beside } from '../panel.mjs';
 import { chosen, each, flips, open, pick, row, toggle } from '../settings.mjs';
 
 export const title = '설정 › 화면 및 소리';
@@ -32,6 +33,7 @@ async function view(t) {
       await t.press('#rail ' + does('main'));
       await t.press('#tree ' + does('thread'));
       await t.sees('#messages .rc');
+      await beside(t);
       if (!tabs.length) await t.gone(does('inspect-tab'));
       for (const tab of tabs) await t.sees(does('inspect-tab', { tab }));
     }

@@ -10,11 +10,19 @@ export const PUSH = { ask: 'git push origin main', why: '깃허브에 올리기'
 export const YES = '허락받아 했어요', NO = '막혀서 못 했어요';
 export const work = (name, ...steps) => ({ when: name, plan: { title: name }, do: [...steps, { end: `요약: ${YES}.\n파일: 없음`, refused: `요약: ${NO}: {told}\n파일: 없음` }] });
 
-/// 내 차례 카드. 홈의 오른쪽, 스레드의 쓰는 칸 위, 내 차례 목록이 같은 카드를 보이고 그 자리에서 답한다.
-export const HOME = '#side-body .tc', HERE = '#decision .tc', BADGE = '#rail [data-do=inbox] em';
+/// 내 차례 카드. 홈의 오른쪽, 대화의 물은 자리, 내 차례 목록이 같은 카드를 보이고 그 자리에서 답한다.
+export const HOME = '#side-body .tc', HERE = '#messages .tc[data-ref]', BADGE = '#rail [data-do=inbox] em';
 export const answer = name => `[data-tc^="act:"]:has-text("${name}")`;
 /// 카드의 다른 단추: open 스레드 이름, detail 명령 보기, close 내 차례에서 빼기, undo 취소, write 보내기
 export const card = name => `[data-tc="${name}"]`;
+
+/// 고르는 카드: 보기를 고르고, 밝은 단추로 정한다.
+export async function choose(t, where, name) {
+  const one = `${where} [data-tc^="pick:"]:has-text("${name}")`;
+  await t.press(one);
+  await t.same(() => t.attr(one, 'aria-checked'), 'true', '누른 보기가 골라지지 않아요');
+  await t.press(`${where} .tc-main`);
+}
 
 export async function run(t) {
   await t.start();
@@ -57,7 +65,7 @@ async function thread(t) {
     await ended(t, row.id, NO);
     await nothingLeft(t);
   });
-  await t.check('작업실에서 허용: 쓰는 칸 위의 카드에서 허용하면 이어서 끝나고 카드가 걷힘', async () => {
+  await t.check('작업실에서 허용: 대화 끝의 카드에서 허용하면 이어서 끝나고 카드가 걷힘', async () => {
     row = await t.give('사진 줄이기 다시 해 줘', { want: 'me' });
     await t.press(`${HOME} ${card('open')}`);
     await t.sees(HERE + ' >> text=프로그램을 설치해도 될까요?');

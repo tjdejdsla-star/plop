@@ -1,8 +1,8 @@
 function toggle(k,v=!X[k]){
- if(k==='inspect'&&v){X.peek=X.thread;X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
+ if(k==='inspect'&&v){X.peek=here();X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
  X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
- layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel()
+ layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel();else renderInspector()
 }
 function toggleSidebar(){toggle('hidden',!q('#shell').classList.contains('no-tree'))}
 async function action(b,e){
@@ -117,6 +117,9 @@ async function action(b,e){
   case 'remove-file':draft().files.splice(+d.i,1);keepFiles();renderControls();break;
   case 'redo':redo(d.ask?{ask:+d.ask}:{talk:+d.talk});break;
   case 'redo-off':redoOff();break;
+  case 'answer-to':answerTo(id);break;
+  case 'answer-off':draft().reply=null;renderControls();q('#entry').focus();break;
+  case 'to-turn':q('#messages [data-turn]')?.scrollIntoView({block:'center',behavior:reduce.matches?'auto':'smooth'});break;
   case 'redo-where':{const r=draft().redo;r.k=r.k==='fork'?'edit':'fork';renderControls();q('#entry').focus();break}
   case 'chat':chatOpen(d.e,d.id);break;
   case 'chat-go':await chatGo();break;

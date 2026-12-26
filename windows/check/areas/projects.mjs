@@ -1,5 +1,6 @@
 // 작업실의 왼쪽: 프로젝트와 스레드 목록, 찾기, 거르기, 접기, 새 프로젝트, 칸 너비.
 import { does } from '../hand.mjs';
+import { beside } from '../panel.mjs';
 
 export const title = '작업실: 프로젝트 목록';
 
@@ -81,6 +82,7 @@ async function making(t) {
   });
   await check(t, '볼 결과가 없는 프로젝트의 만든 것 보기: 누르면 만든 것 화면으로 감', async () => {
     await t.press(project('여행'));
+    await beside(t);
     await t.press('#output ' + does('made'));
     await t.same(() => t.attr('#rail ' + does('made'), 'aria-current'), 'page', '만든 것 화면이 아니에요');
     await t.press('#rail ' + does('main'));
@@ -231,7 +233,7 @@ async function opening(t) {
   await check(t, '스레드를 누르면: 그 스레드의 대화가 열리고 목록에 골라져 보임', async () => {
     await t.press('#tree .leaf >> text=문고리 바꾸기');
     await t.same(() => t.text('#messages h1'), '문고리 바꾸기', '다른 것이 열렸어요');
-    await t.sees('#messages >> text=문고리를 골랐어요.');
+    await t.sees('#messages >> text=문고리를 골랐어요');
     await t.same(() => t.page.locator('#tree .leaf[aria-current=page] .grow').textContent(), '문고리 바꾸기', '골라져 보이지 않아요');
   });
   await check(t, '목록에서 위아래 화살표와 Enter 로: 다른 스레드로 옮겨 감', async () => {
@@ -264,7 +266,7 @@ async function widths(t) {
   const wide = id => t.page.locator(id).evaluate(e => Math.round(e.getBoundingClientRect().width));
   const near = (id, want, why) => t.until(async () => Math.abs(await wide(id) - want) < 3, why, 6);
   for (const [grip, pane, name, less, more] of [['#west', '#projects', '목록', 'ArrowLeft', 'ArrowRight'], ['#east', '#inspect', '검토 창', 'ArrowRight', 'ArrowLeft']]) {
-    const go = async () => { await t.press('#tree .leaf >> text=문고리 바꾸기'); await t.sees(grip); };
+    const go = async () => { await t.press('#tree .leaf >> text=문고리 바꾸기'); if (pane === '#inspect') await beside(t); await t.sees(grip); };
     await check(t, `${name} 너비 손잡이: 끌면 끈 만큼 바뀌고, 다시 읽어도 그대로`, async () => {
       await go();
       const from = await wide(pane);

@@ -1,6 +1,6 @@
 // 좁은 창: 내 차례. 허용과 고르는 카드, 스레드 밖에서 온 확인에 답하고 AI 가 받은 답까지 본다.
 import { act, goTab, out, PANE, SMALL } from '../narrow.mjs';
-import { answer, card } from './asks.mjs';
+import { answer, card, choose } from './asks.mjs';
 
 export const title = '좁은 창: 내 차례';
 export const size = SMALL;
@@ -71,7 +71,7 @@ async function choosing(t) {
     await t.check(`고르는 카드 › ${name}: AI 가 그 답대로 이어 함`, async () => {
       const line = await t.give('표지 하나 만들어 줘', { want: 'me' });
       await inbox(t);
-      await t.press(`${CARD} ${answer(name)}`);
+      await choose(t, CARD, name);
       await t.phase(line.id, 'new');
       const { items } = await t.get('/threads/' + line.id);
       if (!JSON.stringify(items).includes(name)) throw Error('고른 것이 대화에 남지 않았어요');

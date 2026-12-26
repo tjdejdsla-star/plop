@@ -1,0 +1,72 @@
+/* 도표 (graph.js). 진하기 여섯(t0 가장 진함)으로만 나누고, 그림은 얇게, 글은 화면의 글 색으로 */
+.gr{--g0:var(--s-ink);--g1:color-mix(in srgb,var(--s-ink) 58%,transparent);--g2:color-mix(in srgb,var(--s-ink) 36%,transparent);--g3:color-mix(in srgb,var(--s-ink) 23%,transparent);--g4:color-mix(in srgb,var(--s-ink) 14%,transparent);--g5:color-mix(in srgb,var(--s-ink) 8%,transparent);--gl:color-mix(in srgb,var(--s-ink) 9%,transparent);container-type:inline-size;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.gr .t0{--t:var(--g0)}.gr .t1{--t:var(--g1)}.gr .t2{--t:var(--g2)}.gr .t3{--t:var(--g3)}.gr .t4{--t:var(--g4)}.gr .t5{--t:var(--g5)}
+.gr [hidden]{display:none}.gr i,.gr u{font-style:normal;text-decoration:none}
+.gr .rt-cap{margin-bottom:12px;color:var(--s-ink);font-weight:640}.gr .rt-cap b{font-weight:400}
+/* 눈금 있는 자리 */
+.gr-f{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;padding-top:16px}
+.gr-y{position:relative;color:var(--rt-sub);font-size:12px;text-align:right}
+.gr-y span{position:absolute;right:0;transform:translateY(50%);white-space:nowrap}.gr-y u{display:block;height:0;visibility:hidden;overflow:hidden;white-space:nowrap}
+.gr-p{position:relative;height:168px;touch-action:pan-y;cursor:default}
+.gr-g{position:absolute;left:0;right:0;height:1px;background:var(--gl);transform:translateY(50%)}.gr-g.zero{background:var(--g3)}.gr-g.limit{background:var(--g1)}
+.gr-g.up{right:auto;top:0;bottom:0;width:1px;height:auto;transform:none}
+.gr-x{position:relative;grid-column:2;height:18px;margin-top:8px;color:var(--rt-sub);font-size:12px}.gr-x span{position:absolute;top:0;white-space:nowrap}
+.gr-v{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:17px;font-weight:640;color:var(--s-ink);pointer-events:none;text-shadow:0 0 3px var(--gr-bg,var(--s-bg)),0 0 3px var(--gr-bg,var(--s-bg)),0 0 2px var(--gr-bg,var(--s-bg))}.gr-v.name{font-weight:400;font-size:12px;color:var(--rt-sub)}
+.gr-say{position:absolute;left:0;top:-24px;max-width:100%;box-sizing:border-box;padding:4px 12px;border-radius:8px;background:var(--s-ink);color:var(--s-bg);font-size:13px;line-height:18px;font-weight:640;overflow-wrap:anywhere;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-6px);z-index:2;transition:opacity .12s}
+.gr-say.on{opacity:1;visibility:visible}
+/* 세로 막대 */
+.gr-cs{position:absolute;inset:0;display:flex}.gr-c{position:relative;flex:1 1 0;min-width:0;transition:opacity .15s}
+.gr-c i{position:absolute;left:50%;width:min(34px,64%);transform:translateX(-50%);min-height:1.5px;background:var(--t);box-sizing:border-box}
+.gr-c i.end{border-radius:4px 4px 0 0}.gr-c i:not(:first-child){border-bottom:1.5px solid var(--gr-bg,var(--s-bg));background-clip:padding-box}
+.gr-hist .gr-c i{width:calc(100% - 2px)}.gr-cs.pick .gr-c:not(.on){opacity:.38}
+/* 선 */
+.gr .gr-p>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.gr-p path{fill:none;stroke:var(--t);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;transition:opacity .15s}
+.gr-d{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--t);transform:translate(-50%,50%);box-shadow:0 0 0 2px var(--gr-bg,var(--s-bg))}.gr-d.t1,.gr-d.t2,.gr-d.t3,.gr-d.t4{background:linear-gradient(var(--t),var(--t)),var(--gr-bg,var(--s-bg))}
+.gr-d.lone{width:5px;height:5px;box-shadow:none}
+.gr-at{position:absolute;top:0;bottom:0;width:1px;background:var(--g2);opacity:0}.gr-at.on{opacity:1}
+.gr-one [data-line]:not(.on){opacity:.16}.gr-one path.on{stroke:var(--g0);stroke-width:2.5}
+.gr-small .gr-p{height:104px}
+/* 흩어진 점 */
+.gr-pts .gr-p{height:220px}.gr-pts .gr-d{box-shadow:none;background:var(--t);opacity:.78}.gr-lots .gr-d{width:5px;height:5px;opacity:.5}.gr-pts .gr-d.on{opacity:1;box-shadow:0 0 0 3px var(--g3)}
+.gr-yn,.gr-xn{font-size:12px;color:var(--rt-sub)}.gr-xn{text-align:right;margin-top:2px}
+/* 가로 막대 */
+.gr-r{display:grid;row-gap:16px}
+.gr-row{position:relative;display:grid;row-gap:4px;min-width:0}
+.gr-n{min-width:0;color:var(--s-ink);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}.gr-n small{display:block;font-size:12px;color:var(--rt-sub)}
+.gr-l{display:grid;grid-template-columns:minmax(0,1fr) fit-content(52%);column-gap:12px;align-items:center;min-width:0}
+.gr-w{color:var(--s-ink);font-weight:640;text-align:right;overflow-wrap:anywhere}
+.gr-r:not(.gr-two) .gr-row{grid-template-columns:minmax(0,1fr) fit-content(56%);column-gap:12px}.gr-r:not(.gr-two) .gr-l{display:contents}.gr-r:not(.gr-two) .gr-t{grid-area:2/1/3/-1}.gr-r:not(.gr-two) .gr-w{grid-area:1/2}
+.gr-t{position:relative;display:block;height:8px;min-width:0}
+.gr-bar{position:absolute;top:0;bottom:0;min-width:2px;background:var(--t);border-radius:2px}.gr-bar.end{border-radius:2px 4px 4px 2px}
+.gr-bar+.gr-bar:not(.t5){box-shadow:-1.5px 0 0 var(--gr-bg,var(--s-bg))}.gr-bar.t5+.gr-bar{box-shadow:none}
+.gr-t .gr-d{top:50%;transform:translate(-50%,-50%);width:10px;height:10px}
+.gr-z{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--g3)}.gr-z.limit{background:var(--g1);width:1.5px}
+.gr-ax .gr-x{margin:0}
+.gr-more,.gr-sw{color:var(--rt-sub)!important;font-size:13px!important}.gr-more{justify-self:start;padding:8px 0!important}.gr-sw{display:block;margin-top:4px!important;padding:8px 0!important;margin-bottom:-8px!important}
+@media(hover:hover){.gr-more:hover,.gr-sw:hover{color:var(--s-ink)!important}}
+.gr-note{margin:8px 0 0;font-size:12px;color:var(--rt-sub)}
+/* 비율 */
+.gr-sb{display:flex;gap:2px;height:14px}.gr-sb i{flex:1 1 0;min-width:2px;background:var(--t);transition:opacity .15s}.gr-sb i:first-child{border-radius:4px 0 0 4px}.gr-sb i:last-child{border-radius:0 4px 4px 0}.gr-sb i:only-child{border-radius:4px}.gr-sb.pick i:not(.on){opacity:.35}
+.gr-sl{margin-top:8px}.gr-si{display:flex;align-items:baseline;gap:8px;padding:8px 0}.gr-si+.gr-si{border-top:1px solid var(--gl)}
+.gr-si::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--t);transform:translateY(1px)}.gr-si span{flex:1;min-width:0;overflow-wrap:anywhere}.md .gr-si b{font-weight:640;text-align:right;color:var(--s-ink)}
+/* 격자 */
+.gr-gs{overflow-x:auto;grid-column:1/-1;scrollbar-width:none}.gr-gs::-webkit-scrollbar{display:none}
+.gr-gd{display:grid;gap:2px;align-items:center}.gr-gd .gr-n{padding-right:8px;font-size:12px;width:max-content;max-width:min(34cqw,140px);-webkit-line-clamp:2}.gr-gd .gr-x{grid-column:2/-1;margin-top:4px}
+.gr-q{height:24px;border-radius:4px;background:color-mix(in srgb,var(--s-ink) var(--v,0%),transparent)}.gr-q.none{box-shadow:inset 0 0 0 1px var(--gl)}.gr-q.on{outline:2px solid var(--s-ink);outline-offset:1px}
+.gr-words .gr-q{height:34px;display:grid;place-items:center;font-size:13px;color:var(--s-ink)}.gr-words .gr-q.deep{color:var(--s-bg)}
+/* 견줄 이름 */
+.gr-lg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:12px;color:var(--rt-sub)}
+.gr-lg>*{display:inline-flex!important;align-items:center;gap:8px;font-size:12px!important;color:var(--rt-sub)!important;overflow-wrap:anywhere}.gr-lg>*::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--t)}.gr-lg>.ln::before{width:14px;height:2.5px;border-radius:2px}
+.gr-lg>.lm::before{width:14px;height:1.5px;border-radius:0;background:var(--g1)}
+.gr-lg>.ln{padding:4px 0!important}.gr-lg [aria-pressed=true]{color:var(--s-ink)!important;font-weight:640!important}
+.gr-m{display:grid;gap:20px 24px}.gr-mt{color:var(--rt-sub);font-size:12px}.gr-m .gr-f{padding-top:20px}
+@container (width >= 480px){
+  .gr-p{height:200px}.gr-pts .gr-p{height:260px}
+  .gr-r{grid-template-columns:fit-content(32%) minmax(0,1fr) fit-content(36%);column-gap:16px;row-gap:12px}
+  .gr-r .gr-row{display:contents}.gr-r .gr-row .gr-l,.gr-r:not(.gr-two) .gr-row .gr-l{display:contents}
+  .gr-r .gr-n{grid-column:1;align-self:center}.gr-r .gr-t,.gr-r:not(.gr-two) .gr-t{grid-area:auto/2;align-self:center}.gr-r .gr-w,.gr-r:not(.gr-two) .gr-w{grid-area:auto/3;align-self:center}
+  .gr-r.gr-two{row-gap:4px}.gr-two .gr-row:not(:first-child)>.gr-n,.gr-two .gr-row:not(:first-child)>.gr-n+.gr-l>*{margin-top:12px}
+  .gr-ax{grid-column:2}.gr-more{grid-column:1/-1}
+  .gr-m{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.gr *{transition:none!important}}

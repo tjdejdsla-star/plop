@@ -1,5 +1,6 @@
 // 작업실의 결과 화면: 검토 창의 세부 내용에서 들어가, 이어서 말하기와 AI 바꿔 다시 하기.
 import { does } from '../hand.mjs';
+import { beside } from '../panel.mjs';
 
 export const title = '작업실: 결과 화면';
 
@@ -16,6 +17,7 @@ async function open(t, name) {
 /// 검토 창의 세부 내용에서 결과 화면까지 들어간다.
 async function result(t) {
   await open(t, JOB);
+  await beside(t);
   await t.press('#inspect-footer ' + does('details'));
   await t.press('.sheet >> text=결과와 다음 작업 보기');
   await t.sees(text('아이와 걷기 좋은 곳만 골라'));

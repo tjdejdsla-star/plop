@@ -21,6 +21,7 @@ export async function run(t) {
     await places(t, web);
     await viewer(t);
     await shapes(t);
+    await charts(t);
     await film(t);
     await later(t);
   } finally {
@@ -74,22 +75,47 @@ async function shapes(t) {
     await t.sees(SAY + ' .rt-vs >> text=26시간');
     await t.sees(SAY + ' .rt-st b:text-is("21도")');
   });
-  await t.check('차트를 짚으면 그때의 값이 보이고, 떠나면 사라짐', async () => {
-    await talk(t, '내일 기온 어때?', fence('차트', '내일 기온 | 도 | 선', '6시 | -9', '10시 | -3', '14시 | 1', '18시 | -2'), '.rt-ch svg');
-    await t.until(async () => {   // 말풍선이 물방울에서 나오는 동안은 자리가 움직인다
-      const at = await t.find(SAY + ' .rt-ch svg').first().boundingBox();
-      await t.page.mouse.move(at.x + at.width - 4, at.y + at.height / 2);
-      return await t.page.locator(SAY + ' .rt-cap b').first().textContent() === '18시 -2도';
-    }, '짚은 때의 값이 보이지 않아요');
-    await t.page.mouse.move(2, 2);
-    await t.gone(SAY + ' .rt-cap b.on');
-  });
   await t.check('까닭 없이 이름만 있는 사진들은 옆으로 넘겨 봄', async () => {
     const names = ['치즈 고양이', '턱시도 고양이', '삼색 고양이'];
     await talk(t, names.join(', ') + ' 보여 줘', fence('카드 넘겨', ...names.map(n => `${n} |  | ${n}`)), '.rt-flip .rt-rail');
     await t.until(() => t.page.locator(SAY + ' .rt-dots i').count().then(n => n === 3), '점이 셋이 아니에요');
     await t.find(SAY + ' .rt-rail').first().evaluate(el => { el.scrollLeft = el.scrollWidth; });
     await t.sees(SAY + ' .rt-dots i:last-child.on');
+  });
+}
+
+async function charts(t) {
+  const CH = SAY + ' .rt-ch', said = CH + ' .gr-say.on';
+  /// 도표의 그 자리를 짚는다. 말풍선이 물방울에서 나오는 동안은 자리가 움직인다
+  const point = (on, x, want) => t.until(async () => {
+    const at = await t.find(`${CH} ${on}`).first().boundingBox();
+    await t.page.mouse.move(at.x + at.width * x, at.y + at.height / 2);
+    return await t.count(said) && want.test(await t.text(said));
+  }, '짚은 때의 값이 보이지 않아요: ' + want);
+  await t.check('선 도표를 짚으면 그때의 값이 보이고, 떠나면 사라짐', async () => {
+    await talk(t, '내일 기온 어때?', fence('차트', '내일 기온 | 도 | 선', '6시 | -9', '10시 | -3', '14시 | 1', '18시 | -2'), '.rt-ch svg');
+    await point('.gr-p', .99, /18시.*[-−]2도/);
+    await t.page.mouse.move(2, 2);
+    await t.gone(said);
+  });
+  await t.check('선이 둘인 도표: 이름을 누르면 그 선만 또렷해지고, 표로 보기와 도표로 보기로 바뀜', async () => {
+    const name = CH + ' .gr-lg button:has-text("온실")';
+    await talk(t, '온실이랑 마당 온도 견줘 줘', fence('차트', '한 주 온도 | 도 | 선 | 온실 | 마당', '월 | 18 | 4', '화 | 19 | 6', '수 | 17 | 2', '목 | 20 | 5', '금 | 21 | 7'), '.rt-ch .gr-lg');
+    await t.press(name);
+    await t.same(() => t.attr(name, 'aria-pressed'), 'true', '선이 골라지지 않아요');
+    await t.press(name);
+    await t.press(CH + ' .gr-sw:text-is("표로 보기")');
+    await t.sees(CH + ' .gr-tb td >> text=21');
+    await t.gone(CH + ' .gr-b svg');
+    await t.press(CH + ' .gr-sw:text-is("도표로 보기")');
+    await t.sees(CH + ' .gr-b svg');
+  });
+  await t.check('줄이 많은 막대: 열만 보이다가 더 보기를 누르면 모두 보임', async () => {
+    const rows = Array.from({ length: 14 }, (_, i) => `${i + 1}번 가게 | ${140 - i * 7}`);
+    await talk(t, '가게마다 손님이 얼마나 와?', fence('차트', '손님 | 명 | 막대', ...rows), '.rt-ch .gr-more');
+    await t.same(() => t.count(CH + ' .gr-row'), 10, '처음에 보이는 줄이 달라요');
+    await t.press(CH + ' .gr-more');
+    await t.same(() => t.count(CH + ' .gr-row'), 14, '모두 보이지 않아요');
   });
 }
 

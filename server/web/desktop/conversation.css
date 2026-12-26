@@ -16,6 +16,8 @@
 #messages,#dock{width:100%;max-width:910px;margin-inline:auto;padding-inline:var(--gutter)}
 #messages{padding-top:clamp(20px,3.2vh,32px);padding-bottom:22px}
 .chathead{align-items:flex-start;gap:15px;margin-bottom:25px}
+/* 스레드 이름은 바로 위 탭에 있다. 읽어 주는 기기에만 남긴다 */
+.chathead.told{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .chathead .text{margin-right:-6px}
 .headline{gap:13px}
 .headline h1{user-select:text;-webkit-user-select:text}
@@ -182,10 +184,29 @@
 .event-result .grow>span{display:block;color:var(--mute);font-size:13px;margin-top:5px}
 .event-result time{margin-left:6px}
 .event-result .state[data-state=done]{display:none}
+/* 스레드의 소식: 가는 선과 스레드 이름 한 줄, 그 아래 plop 의 말. 상자를 두르지 않는다 */
+.heard{margin-top:24px}
+.heard article+article{margin-top:24px}
+.heard-lead{margin:0 0 16px;color:var(--mute);font-size:14px;line-height:20px}
+.heard-from{display:flex;align-items:center;gap:4px;min-width:0;height:28px;margin-bottom:4px}
+.heard-from>button:not(.icon){flex:0 1 auto;gap:8px;min-width:0;min-height:28px;margin-left:-8px;padding:0 8px;border-radius:8px;color:var(--mute);font-size:13px;font-weight:500}
+.heard-from>button:not(.icon):hover{color:var(--ink);background:var(--hover)}
+.heard-from>button svg{width:15px;height:15px}
+.heard-from time{flex:none;color:var(--faint);font-size:12px}
+.heard-from .icon{flex:none;width:28px;height:28px;min-height:28px;padding:0;border-radius:8px;color:var(--faint);opacity:0;transition:opacity .12s}
+.heard-from .icon svg{width:16px;height:16px}
+.heard:is(:hover,:focus-within) .heard-from .icon,.heard-from .icon.chosen{opacity:1}
+@media(hover:none){.heard-from .icon{opacity:1}}
+.turn-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.turn-bar b{color:var(--ink);font-weight:640}.turn-bar>svg{width:14px;height:14px;color:var(--faint)}
+.heard+.message,.heard+.asked{margin-top:32px}
+#messages .worklist>.receipt:last-child{border-bottom:0}
 .relay,.earlier{margin:8px auto 15px;display:flex}
 .jump{position:absolute;bottom:10px;left:50%;translate:-50% 0;border:1px solid var(--line);border-radius:50%;background:var(--field);box-shadow:var(--shade)}
-#dock{flex:none;padding-bottom:19px;max-height:62%;overflow:auto}
-#decision:not(:empty){max-height:46vh;overflow:auto;overscroll-behavior:contain;padding:4px 0 10px}
+/* 내 차례가 길면 그 안에서만 넘기고, 작성칸은 늘 온전히 보인다 */
+#dock{flex:none;display:flex;flex-direction:column;padding-bottom:19px;max-height:62%}
+#dock>:not(#decision){flex:none}
+#decision:not(:empty){min-height:0;max-height:46vh;overflow:auto;overscroll-behavior:contain;padding:4px 0 10px}
 .turn-head{gap:6px;min-height:28px;margin-bottom:6px;font-size:13px}.turn-head b{color:var(--ink);font-weight:640}.turn-head .text{min-height:28px;font-size:13px}
 #composer{border-radius:20px;border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
 #composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}

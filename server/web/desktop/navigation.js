@@ -72,8 +72,9 @@ function buildFrame(){
 /* 창은 늘 세 자리다: 메뉴, 목록, 하던 일. 메뉴를 고르면 목록만 바뀐다 */
 const paneOf=()=>X.aux?'aux':isHome()?'home':X.tool&&!X.thread&&!(X.tool==='made'&&X.job)?'blank':'work';
 const inWork=()=>paneOf()==='work';
-/* 아직 보일 결과가 없는 스레드에서는 검토 창을 접어 두고, 결과가 오면 연다 */
-const nothingYet=()=>!!X.thread&&!X.tool&&X.tab==='preview'&&X.peek!==X.thread&&!X.loadError&&!timeline().some(r=>r.kind==='result');
+/* 결과는 대화 안에서 다 보인다. 옆의 검토 창은 무엇을 열어 볼 때만 편다 */
+const here=()=>X.thread||X.project;
+const nothingYet=()=>(!X.tool||X.tool==='inbox')&&!X.pin&&X.tab==='preview'&&X.peek!==here()&&!X.loadError;
 const seesPanel=()=>X.tool==='made'||X.inspect&&!X.subtle&&!X.quiet;
 const TALK=960;   // 만든 것 옆에 대화까지 펴는 데 드는 너비. 모자라면 대화로 옮겨 간다
 function layout(){
@@ -222,7 +223,9 @@ function move(delta){
   i+=delta
  }
 }
-/* 바깥에서 부른 자리(알림, 트레이, 이어 주는 주소)를 넓은 화면에서 연다. 여기서 열 것이 아니면 false, 목록이 아직 안 왔으면 null */
+/* 바깥에서 부른 자리(알림, 트레이, 이어 주는 주소)를 넓은 화면에서 연다. 여기서 열 것이 아니면 false, 목록이 아직 안 왔으면 null.
+   막 시작한 일은 목록에 아직 없을 수 있어, 없으면 새 목록을 한 번 받아 보고 정한다 */
+let sought='';
 deskOpen=function(kind,id){
  if(root.hasAttribute('data-studio-wait'))return null;
  if(!X.on)return false;
@@ -231,7 +234,10 @@ deskOpen=function(kind,id){
  if(!['thread','ask','job','done'].includes(kind))return false;
  const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
  if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
- if(X.waiting||(job?threadOfJob(job):kind==='thread'&&findT(+id)[1]))return null;   // 지난번 목록을 보이는 중이거나, 막 생긴 스레드가 이 목록에 아직 오지 않았다
+ if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
+ if(sought!==kind+id){sought=kind+id;refresh(true)}
+ if(X.syncing)return null;
+ sought='';
  if(kind==='ask')showTool('inbox');else if(job&&(D.done||[]).some(d=>+d.id===job))auxiliary('made',()=>openJobResult(job),{title:'결과',one:true});else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
  return true
 };

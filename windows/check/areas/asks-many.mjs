@@ -77,7 +77,7 @@ async function several(t) {
   });
   await t.check('작업실의 모두 이번만: 밖으로 보내는 것은 남겨 두고 나머지를 한 번에 허용하며, 기억하지 않음', async () => {
     await t.press(`${TOOL} ${card('open')}`);
-    await t.press('#decision ' + card('all'));
+    await t.press('#messages ' + card('all'));
     await t.sees('#toast >> text=2개를 이번만 허용했어요');
     await left(1);
     await forgot();

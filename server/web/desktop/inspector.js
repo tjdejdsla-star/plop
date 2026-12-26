@@ -45,7 +45,7 @@ async function loadPanel(quiet=false,again=false){
 function showPanel(tab,force=true){
  if(!inspectorItems.some(([k])=>k===tab))return;
  if(X.tab==='terminal'&&tab!=='terminal')cancelTerm();
- X.tab=tab;write('inspector',tab);X.subtle=false;X.inspect=true;X.peek=X.thread;X.quiet=false;
+ X.tab=tab;write('inspector',tab);X.subtle=false;X.inspect=true;X.peek=here();X.quiet=false;
  write('inspect',true);layout();
  if(force)loadPanel();else renderInspector()
 }

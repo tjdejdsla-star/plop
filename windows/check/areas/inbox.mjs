@@ -1,6 +1,6 @@
 // 내 차례: 비었을 때, 고르는 카드에 답하기(보기, 직접 적기), 멈춘 일 다시 하기, 내 차례에서 빼기.
 import { does } from '../hand.mjs';
-import { HOME, answer, card, ended, home, nothingLeft } from './asks.mjs';
+import { HOME, answer, card, choose, ended, home, nothingLeft } from './asks.mjs';
 
 export const title = '내 차례와 고르는 카드';
 
@@ -24,12 +24,12 @@ async function choosing(t) {
   t.acts([
     { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ choose: CHOICE, wait: 50 }, { end: '요약: {told}.\n파일: 없음' }] },
   ]);
-  await t.check('고르는 카드: 보기마다 하는 일이 보이고 추천은 검은 단추이며, 고르면 그것이 AI 에게 감', async () => {
+  await t.check('고르는 카드: 보기마다 하는 일이 보이고 추천한 것이 골라져 있으며, 다른 것을 골라 정하면 그것이 AI 에게 감', async () => {
     const { id } = await t.give('로그인 화면 만들어 줘', { want: 'me' });
     await home(t);
-    await t.sees(`${HOME} .tc-main${answer('오른쪽 위')} >> text=늘 보여요`);
-    await t.sees(`${HOME} ${answer('계정 화면')} >> text=한 번 더 눌러요`);
-    await t.press(`${HOME} ${answer('계정 화면')}`);
+    await t.sees(`${HOME} [aria-checked=true]:has-text("오른쪽 위") >> text=늘 보여요`);
+    await t.sees(`${HOME} [aria-checked=false]:has-text("계정 화면") >> text=한 번 더 눌러요`);
+    await choose(t, HOME, '계정 화면');
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });

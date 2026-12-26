@@ -1,7 +1,7 @@
 // 홈에서 답하기: 허용 카드, 고르는 카드, 스레드 밖에서 온 확인. AI 가 받은 답까지 본다.
 import { does } from '../hand.mjs';
 import { hour } from '../plop.mjs';
-import { BADGE, HERE, HOME as CARD, answer, card } from './asks.mjs';
+import { BADGE, HERE, HOME as CARD, answer, card, choose } from './asks.mjs';
 
 export const title = '홈에서 답하기';
 const DONE = '도구를 깔았어요', REFUSED = '허락이 없어 깔지 않았어요';
@@ -14,7 +14,7 @@ export async function run(t) {
     { when: /표지/, plan: { title: '표지 만들기' }, do: [{ choose: { q: '표지를 어떤 색으로 할까요?', options: [{ label: '파랑' }, { label: '초록' }], rec: 0 } }, { end: end('표지를 만들었어요') }] },
   ]);
   await allow(t);
-  await choose(t);
+  await choosing(t);
   await outside(t);
 }
 
@@ -49,12 +49,12 @@ async function allow(t) {
   });
 }
 
-async function choose(t) {
+async function choosing(t) {
   for (const name of ['파랑', '초록']) {
     await t.check(`고르는 카드 › ${name}: 홈에서 바로 고르면 AI 가 그 답대로 이어 하고, 카드가 사라짐`, async () => {
       const line = await t.give('표지 하나 만들어 줘', { want: 'me' });
       await atHome(t);
-      await t.press(`${CARD} ${answer(name)}`);
+      await choose(t, CARD, name);
       await t.sees('#side-body .tc-held');
       await t.gone(CARD + ':not(.tc-held)');
       await t.phase(line.id, 'new');
@@ -78,7 +78,7 @@ async function choose(t) {
     await t.sees('#side-body >> text=/내일 .*다시/');
     await other('미루지 않기');
     await t.sees(CARD + ':not(.tc-held)');
-    await t.press(`${CARD} ${answer('파랑')}`);
+    await choose(t, CARD, '파랑');
     await t.phase(line.id, 'new');
     await t.gone(CARD + ':not(.tc-held)');
   });

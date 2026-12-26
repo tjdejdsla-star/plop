@@ -37,6 +37,10 @@
 .rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:11.5px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .rm-pl p{margin:0;white-space:pre-wrap}
+/* plop 이 전하는 결과와 물음: 말풍선 없이 폭을 다 쓴다 */
+.rm-say{align-self:stretch;min-width:0;margin-top:8px}.rm-say+:is(.rm-me,.rm-q){margin-top:16px}
+.rm-from{display:flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:0;color:var(--s-mute,var(--ink3));font-size:13px;font-weight:500;text-align:left}
+.rm-from svg{flex:none;width:15px;height:15px}.rm-from span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rm-from time{flex:none;font-size:12px;font-weight:400;opacity:.8}
 .rm-ans{align-self:stretch;margin:0;font-size:11.5px;line-height:18px;color:var(--s-mute,var(--ink3))}
 @media(max-width:900px){
 .rm-pl{box-sizing:border-box;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
@@ -138,7 +142,6 @@
 @keyframes rmSpin{to{transform:rotate(360deg)}}
 .rm-card .rt{display:grid;place-items:center;width:14px;height:14px;color:var(--s-ink,var(--ink2))}
 .rm-card .rt svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;animation:rmSpin 1s linear infinite}
-.rm-meta{font-size:12px;line-height:1.4;color:var(--s-mute,var(--ink3));font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.rm-card .rt svg{animation:none}}
 @media(prefers-reduced-motion:reduce){.rm-card .mk .spin{animation:none}}
 @media(hover:hover){.rm-card:hover{background:#E1E1E3}.t-dark .rm-card:hover{background:#242426}}

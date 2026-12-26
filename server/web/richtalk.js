@@ -1,5 +1,5 @@
 /* 답을 내용에 맞는 모양으로 (richtalk-1225, 서버 richtalk.py 의 글 덩이). 서버가 고른 모양(look)대로 그린다. 받은 것은 모두 글로만 넣는다. */
-function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.chart||x.versus||x.stat||x.video||x.link))?b:null }
+function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.graph||x.versus||x.stat||x.video||x.link))?b:null }
 /* 글로만 된 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
 function richText(t){ return t.rich||t.text||'' }
 /* 카드에 이미 나온 사진은 답 아래에 되풀이하지 않는다 */
@@ -8,12 +8,14 @@ function richInto(box,blocks){
   box.textContent=''; box.classList.add('md','rt');
   for(const b of blocks){
     if(b.t==='cards') box.append(...rtCards(b));
-    else if(b.chart) box.append(rtChart(b.chart));
+    else if(b.graph) box.append(grChart(b.graph,b.rows));
     else if(b.versus) box.append(rtVersus(b));
     else if(b.stat) box.append(rtStat(b.stat));
+    else if(b.t==='pics') box.append(rtPics(b));
+    else if(rtWords(b)) box.append(rtPaper(b));
     else{
       const solo=b.link||b.video&&b.video.solo;
-      if(!solo){ const one=h('div'); blocksInto(one,[b]); box.append(...one.children) }
+      if(!solo){ const one=h('div'); blocksInto(one,[b]); one.querySelectorAll('.md-tw').forEach(rtSwipe); box.append(...one.children) }
       if(b.link) box.append(rtLink(b.link));
       if(b.video) box.append(rtVideo(b.video));
     }
@@ -96,6 +98,53 @@ function rtVersus(b){
   for(const r of b.rows.slice(1)){ box.append(h('div','rt-vk',r[0])); const row=h('div','rt-vr'); r.slice(1,k+1).forEach(v=>row.append(h('span',null,v||'-'))); box.append(row) }
   return box;
 }
+/* 만든 그림과 화면. 놓는 모양(look)은 서버가 수와 설명을 보고 정하고(saying.py), 크기는 그림의 비율대로 여기서 맞춘다 */
+function rtPics(b){
+  const all=b.items||[], n=all.length, most=b.look==='wall'&&n>8?8:n, named=n>1&&new Set(all.map(x=>x.word||x.name)).size===n;
+  const box=h('div','rt-pics as-'+b.look+(all.reduce((s,x)=>s+(x.ratio||1),0)/n>1.55?' wide':'')+(named&&all.some(x=>x.say)?' told':''));
+  box.style.setProperty('--n',most);
+  const fit=(el,r)=>{ el.style.setProperty('--r',Math.max(.46,Math.min(3,r))) };   // 아주 긴 화면은 윗부분만
+  all.slice(0,most).forEach((x,i)=>{
+    const it=h('button','rt-it'), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
+    fit(it,x.ratio||1);im.addEventListener('load',()=>{ if(im.naturalHeight)fit(it,im.naturalWidth/im.naturalHeight) });
+    it.type='button';it.setAttribute('aria-label',name+(x.kind==='video'?' 틀기':' 크게 보기'));it.addEventListener('pointerdown',mediaStop);
+    it.onclick=e=>{ e.stopPropagation();viewOpen({kind:{page:'html',video:'video'}[x.kind]||'image',title:x.name||name,name:(x.name||name)+(x.kind==='page'?'.html':''),src:mediaSrc(x.url),thumb:x.thumb?mediaSrc(x.thumb):''}) };
+    if(x.kind==='video')f.append(rtPlay());
+    if(i===most-1&&n>most)f.append(h('span','rt-more','+'+(n-most)));
+    it.append(f);
+    if(named){ const tx=h('span','rt-tx');tx.append(h('span','rt-nm',name));if(x.say)tx.append(h('span','rt-sy',x.say));it.append(tx) }
+    box.append(it);
+  });
+  return box;
+}
+/* 첫 장면 그림을 못 받았으면 영상은 그 영상으로, 화면은 이름 한 줄로 남긴다. 결과가 통째로 사라지지 않게 */
+function rtLost(it,f,x){
+  if(!x.thumb) return it.remove();
+  if(x.kind==='video'){
+    const v=h('video'); v.muted=true; v.playsInline=true; v.preload='metadata'; v.src=mediaSrc(x.url)+'#t=0.1';
+    v.onloadedmetadata=()=>{ if(v.videoHeight) it.style.setProperty('--r',Math.max(.46,Math.min(3,v.videoWidth/v.videoHeight))) };
+    f.querySelector('img')?.remove(); f.prepend(v); f.classList.add('on'); it.prepend(f); return;
+  }
+  const s=h('span'); s.append(h('span','rt-nm',x.name||'화면 열기')); it.className='rt-lk'; it.replaceChildren(s,rtIcon('M6 3.5 10.5 8 6 12.5',16));
+}
+/* 답장, 번역, 안내 문구처럼 그대로 가져다 쓸 글(글 코드 상자나 여러 줄 인용). 읽는 글씨로 보이고 한 번에 복사한다 */
+const rtWords=b=>b.t==='quote'&&/\n/.test((b.text||'').trim())||b.t==='code'&&/^(text|txt|plain|plaintext|글)?$/i.test(b.lang||'')&&/[가-힣]|[a-z]{2,}[,.!?]?\s+[a-z]{2,}/i.test(b.text||'')&&!/[{};=<>$]|^\s{2,}\S/m.test(b.text||'');
+function rtPaper(b){
+  const box=h('div','rt-paper'), p=h('p'), cp=h('button','rt-copy','복사');
+  cp.type='button'; cp.addEventListener('pointerdown',mediaStop);
+  cp.onclick=e=>{ e.stopPropagation(); copyText(p.textContent,'복사했어요'); cp.textContent='복사됨'; setTimeout(()=>{ cp.textContent='복사' },1500) };
+  if(b.t==='quote') mdInline(p,b.text); else p.textContent=b.text;
+  box.append(p,cp); return box;
+}
+/* 옆으로 넘기는 표는 넘길 것이 남은 쪽을 흐리게 */
+function rtSwipe(wrap){
+  const see=()=>wrap.classList.toggle('swipe',wrap.scrollLeft+wrap.clientWidth<wrap.scrollWidth-4);
+  wrap.addEventListener('scroll',see,{passive:true}); new ResizeObserver(see).observe(wrap);
+}
+function rtPlay(){
+  const pl=h('span','rt-pl'), s=rtSvg('svg',{width:18,height:18,viewBox:'0 0 18 18','aria-hidden':'true'});
+  s.append(rtSvg('path',{d:'M5 2.6v12.8L15.4 9z',fill:'currentColor'})); pl.append(s); return pl;
+}
 function rtStat(rows){
   const box=h('div','rt-st'+(rows.length===1?' one':''));
   for(const x of rows){ const it=h('div'); it.append(h('span','rt-sy',x.name),h('b',null,x.value)); if(x.say) it.append(h('span','rt-sy',x.say)); box.append(it) }
@@ -106,45 +155,10 @@ function rtLink(x){
   a.append(s,rtIcon('M6 3.5 10.5 8 6 12.5',16)); return a;
 }
 function rtVideo(v){
-  const it=h('button','rt-it rt-vd'), f=v.thumb?rtPic(v.thumb,v.title):h('span','rt-ph'), pl=h('span','rt-pl'), s=rtSvg('svg',{width:18,height:18,viewBox:'0 0 18 18','aria-hidden':'true'});
-  s.append(rtSvg('path',{d:'M5 2.6v12.8L15.4 9z',fill:'currentColor'})); pl.append(s); f.append(pl);
+  const it=h('button','rt-it rt-vd'), f=v.thumb?rtPic(v.thumb,v.title):h('span','rt-ph');
+  f.append(rtPlay());
   it.type='button'; it.setAttribute('aria-label',v.title+' 영상 보기'); it.append(f,h('span','rt-nm',v.title),h('span','rt-sy',[v.by,'YouTube'].filter(Boolean).join(' · ')));
   it.addEventListener('pointerdown',mediaStop);
   it.onclick=e=>{ e.stopPropagation(); if(!(vwApp()&&native('open',{url:v.url}))) viewOpen({kind:'frame',title:v.title,src:'https://www.youtube-nocookie.com/embed/'+v.id+'?autoplay=1&playsinline=1&rel=0',out:v.url,seen:'origin'}) };
   return it;
-}
-/* 차트: 바뀌는 값은 선, 견주는 값은 막대. 짚으면 그 값이 위에 보인다 */
-function rtChart(c){
-  const box=h('div','rt-ch'), cap=h('div','rt-cap'), now=h('b'), W=320, H=156, foot=22, n=c.labels.length, all=c.series.flatMap(s=>s.values);
-  const dec=Math.max(...all.map(v=>(String(Math.round(v*100)/100).split('.')[1]||'').length));
-  const show=v=>v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,','), unit=c.unit||'';
-  const say=i=>c.labels[i]+' '+c.series.map(s=>(s.name?s.name+' ':'')+show(s.values[i])+unit).join(', ');
-  const s=rtSvg('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':(c.title?c.title+': ':'')+c.labels.map((_,i)=>say(i)).join(', ')});
-  const hi=Math.max(...all), lo=Math.min(...all), step=Math.ceil(n/6), put=(x,y,t,cls,end)=>s.append(rtSvg('text',{x,y,class:cls||'','text-anchor':end||'middle'},t));
-  cap.append(h('span',null,c.title||''),now);
-  let pick;
-  if(c.style==='line'){
-    const X=i=>8+i*(W-16)/(n-1), Y=v=>28+(hi-v)/(hi-lo||1)*(H-foot-56), edge=i=>i===0?'start':i===n-1?'end':'middle', off=i=>i===0?0:i===n-1?W:X(i);
-    if(lo<0&&hi>0){ s.append(rtSvg('line',{x1:0,x2:W,y1:Y(0),y2:Y(0),class:'zero'})) }
-    c.series.forEach((r,k)=>s.append(rtSvg('path',{d:r.values.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(''),class:'ln'+(k?' two':'')})));
-    const mark=(k,i,up)=>{ const v=c.series[k].values[i]; s.append(rtSvg('circle',{cx:X(i),cy:Y(v),r:4,class:'pt'+(k?' two':'')})); put(off(i),Y(v)+(up?-10:20),show(v)+unit,'v',edge(i)) };
-    if(c.series.length===1){ const v=c.series[0].values; mark(0,v.indexOf(hi),true); if(lo!==hi) mark(0,v.indexOf(lo),false) }
-    else c.series.forEach((r,k)=>mark(k,r.values.indexOf(k?Math.min(...r.values):Math.max(...r.values)),!k));
-    c.labels.forEach((l,i)=>{ if(i%step===0) put(off(i),H-4,l,'',edge(i)) });
-    const ln=rtSvg('line',{y1:16,y2:H-foot-4,class:'at'}); ln.style.opacity=0; s.append(ln);
-    pick=i=>{ ln.style.opacity=i<0?0:1; if(i>=0){ ln.setAttribute('x1',X(i)); ln.setAttribute('x2',X(i)) } };
-  } else {
-    const v=c.series[0].values, w=W/n, top=Math.max(hi,0), low=Math.min(lo,0), Y=x=>22+(top-x)/(top-low||1)*(H-foot-(low<0?42:26)), bw=Math.min(34,w*.62), wide=n>8;
-    const bars=v.map((x,i)=>{ const y=Y(Math.max(x,0)), r=rtSvg('rect',{x:i*w+w/2-bw/2,y,width:bw,height:Math.max(1.5,Math.abs(Y(x)-Y(0))),rx:Math.min(5,bw/4),class:'bar'+(c.hot===i||c.hot==null?' hot':'')}); s.append(r);
-      if(!wide||i===c.hot) put(i*w+w/2,x<0?Y(x)+14:y-6,show(x),c.hot===i||c.hot==null?'v':'');
-      if(i%Math.ceil(n/8)===0) put(i*w+w/2,H-4,c.labels[i].length>Math.max(3,w/11)?c.labels[i].slice(0,Math.max(3,Math.floor(w/11)))+'…':c.labels[i]); return r });
-    pick=i=>bars.forEach((r,k)=>r.classList.toggle('hot',i<0?c.hot===k||c.hot==null:k===i));
-  }
-  const rest=c.series.length>1?'':unit&&c.style!=='line'?unit:'';
-  const go=i=>{ now.textContent=i<0?rest:say(i); now.classList.toggle('on',i>=0); pick(i); mirSoon(200) }; go(-1);
-  const at=e=>{ const r=s.getBoundingClientRect(), t=(e.clientX-r.left)/r.width; go(Math.max(0,Math.min(n-1,c.style==='line'?Math.round(t*(n-1)):Math.floor(t*n)))) };
-  s.addEventListener('pointermove',at); s.addEventListener('pointerdown',e=>{ e.stopPropagation(); at(e) }); s.addEventListener('pointerleave',()=>go(-1));
-  box.append(cap,s);
-  if(c.series.length>1){ const lg=h('div','rt-lg'); c.series.forEach((r,k)=>{ const x=h('span',k?'two':'',r.name); lg.append(x) }); box.append(lg) }
-  return box;
 }

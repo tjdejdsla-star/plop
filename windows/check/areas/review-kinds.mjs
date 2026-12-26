@@ -160,13 +160,14 @@ async function words(t, lines) {
 
 async function media(t, lines) {
   const drawn = () => t.page.locator('#output img').evaluate(i => i.complete && i.naturalWidth);
-  await t.check('그림(png): 그림이 보이고, 결과 카드의 그림을 눌러도 보임', async () => {
+  await t.check('그림(png): 그림이 보이고, 결과의 그림을 눌러도 크게 보임', async () => {
+    const big = '#pane .vw img';
     await open(t, lines['표지 사진 만들기']);
     await t.same(drawn, 39, '그림이 그려지지 않아요');
-    await open(t, lines['표지 사진 만들기'], 'files');
-    await t.gone('#output img');
-    await t.press('#messages .rc [data-rc="pic:0"]');
-    await t.same(drawn, 39, '결과 카드의 그림을 눌러도 크게 보이지 않아요');
+    await t.press('#messages .rc .rt-pics .rt-it');
+    await t.until(() => t.page.locator(big).evaluateAll(l => l.some(i => i.naturalWidth === 39)), '결과의 그림을 눌러도 크게 보이지 않아요');
+    await t.keys('Escape');
+    await t.gone(big);
   });
   await t.check('그림(svg): 그림이 보임', async () => {
     await open(t, lines['간판 도안 그리기']);
@@ -247,13 +248,13 @@ async function shots(t, line) {
 async function unfinished(t) {
   await t.check('하는 중인 일: 기다린다고 보이고, 끝나면 결과가 저절로 나타남', async () => {
     const line = await t.give('오래 걸리는 일', { want: 'run' });
-    await open(t, line, 'preview', true);
+    await open(t, line);
     await reads(t, '/결과 대기 중/');
     await reads(t, '/드디어 끝난 글/', 30);
   });
   await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
     const line = await t.give('멈추는 일', { want: 'me' });
-    await open(t, line, 'preview', true);
+    await open(t, line);
     await reads(t, '/마치지 못했어요/');
     await t.press(FOOT + does('details'));
     await t.sees('.sheet >> text=자리가 없어요');

@@ -1,9 +1,9 @@
 /* 내 차례 카드(turncard.js). 넓은 화면과 휴대폰 폭이 같은 모양을 쓴다. 두 화면은 색 이름이 달라 여기서 한 번만 맞춘다. 결과 카드(.tc.rc)도 이 색과 단추를 쓴다 */
-.tc,.tc-all{--tc-text:var(--text,var(--ink2));--tc-mute:var(--mute,var(--ink3));--tc-faint:var(--faint,var(--ink3));--tc-edge:var(--edge,var(--line));--tc-soft:var(--hover,var(--pick));--tc-well:var(--inset,var(--well));--tc-on:var(--desk,var(--bg));--tc-tall:34px;--tc-type:14px;--tc-big:40px;--tc-say:14px}
+.tc,.tc-all{--tc-text:var(--text,var(--ink2));--tc-mute:var(--mute,var(--ink3));--tc-faint:var(--faint,var(--ink3));--tc-edge:var(--edge,var(--line));--tc-soft:var(--hover,var(--pick));--tc-well:var(--inset,var(--well));--tc-on:var(--desk,var(--bg));--tc-tall:32px;--tc-type:14px;--tc-big:40px;--tc-say:14px}
 .tc{display:block;padding:11px 15px 15px;border:1px solid var(--tc-edge);border-radius:20px;color:var(--tc-text);font-size:var(--tc-type);line-height:1.5;text-align:left;overflow-wrap:anywhere;word-break:keep-all}
 .tc+.tc{margin-top:8px}
 .tc :is(h4,p){margin:0}
-.tc :is(button,a),.tc-all{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:var(--tc-tall);padding:0 8px;border-radius:17px;color:var(--tc-mute);font-size:var(--tc-type);font-weight:500;line-height:1.35;text-align:center;text-decoration:none;white-space:normal;cursor:pointer}
+.tc :is(button,a),.tc-all{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:var(--tc-tall);padding:0 8px;border-radius:16px;color:var(--tc-mute);font-size:var(--tc-type);font-weight:500;line-height:1.35;text-align:center;text-decoration:none;white-space:normal;cursor:pointer}
 .tc :is(button,a):focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .tc button:disabled{opacity:.42;cursor:default}
 .tc svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.tc path{vector-effect:non-scaling-stroke}
@@ -11,10 +11,9 @@
 
 /* 머리: 어느 스레드인지, 남은 시간, X */
 .tc-head{display:flex;align-items:center;gap:8px;min-height:24px;margin-bottom:4px}
-.tc .tc-who{display:flex;align-items:center;justify-content:start;gap:7px;min-width:0;min-height:24px;margin:-2px auto -2px -6px;padding:0 6px;border-radius:8px;color:var(--tc-mute);font-size:13px;font-weight:500}
+.tc .tc-who{display:flex;align-items:center;justify-content:start;gap:8px;min-width:0;min-height:24px;margin:-2px auto -2px -8px;padding:0 8px;border-radius:8px;color:var(--tc-mute);font-size:13px;font-weight:500}
 .tc-who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tc-who i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ai)}
-.tc-who .tc-turn{background:var(--gold,#f8c600)}
 .tc-head small{flex:none;color:var(--tc-faint);font-size:12px;font-variant-numeric:tabular-nums}
 .tc .tc-x{flex:none;width:28px;min-height:28px;margin:-3px -7px -3px -4px;padding:0;border-radius:50%;color:var(--tc-faint)}
 /* 미루기는 카드를 짚거나 고를 때만 보인다. 손가락으로 쓰는 화면에서는 늘 흐리게 */
@@ -24,25 +23,25 @@
 .tc h4{color:var(--ink);font-size:15px;font-weight:640;line-height:1.4;letter-spacing:-.015em}
 .tc p{margin-top:3px;white-space:pre-line}
 .tc .tc-grave{color:var(--ink);font-weight:640}
-.tc-clash small{display:block;color:var(--tc-mute);font-size:12.5px}
+.tc-clash small{display:block;color:var(--tc-mute);font-size:12px}
 .tc-links{display:flex;flex-wrap:wrap;gap:0 4px;margin:3px 0 -4px -8px}
 .tc .tc-links :is(button,a){min-height:30px;font-size:13px;font-weight:500}
 .tc-links svg{width:12px;height:12px;transition:rotate .18s}
 .tc-links [aria-expanded=true] svg{rotate:180deg}
-.tc-more{max-height:168px;margin-top:7px;padding:9px 11px;overflow:auto;overscroll-behavior:contain;border-radius:9px;background:var(--tc-well);font-size:13px;line-height:1.6}
-.tc-more>*+*{margin-top:6px}
+.tc-more{max-height:168px;margin-top:8px;padding:8px 12px;overflow:auto;overscroll-behavior:contain;border-radius:8px;background:var(--tc-well);font-size:13px;line-height:1.6}
+.tc-more>*+*{margin-top:8px}
 .tc-more strong{display:block;color:var(--ink);font-weight:640}
 .tc-code{font:12px/1.6 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
-.tc-shots{display:flex;gap:6px;margin-top:8px}
-.tc .tc-shots button{flex:1 1 0;max-width:160px;height:84px;padding:0;overflow:hidden;border-radius:10px;background:var(--tc-well)}
+.tc-shots{display:flex;gap:8px;margin-top:8px}
+.tc .tc-shots button{flex:1 1 0;max-width:160px;height:84px;padding:0;overflow:hidden;border-radius:8px;background:var(--tc-well)}
 .tc-shots img{width:100%;height:100%;object-fit:cover}
 
 /* 마지막 확인: 할 일마다 한 덩이. 오른쪽 동그라미로 뺀다 */
-.tc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:center}
-.tc-more>.tc-item+.tc-item{margin-top:11px}
+.tc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+.tc-more>.tc-item+.tc-item{margin-top:12px}
 .tc-item :is(b,span){display:block}
 .tc-item b{color:var(--ink);font-weight:640}
-.tc-item code{grid-column:1/-1;padding:7px 9px;border-radius:7px;background:var(--tc-on);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
+.tc-item code{grid-column:1/-1;padding:8px;border-radius:8px;background:var(--tc-on);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
 .tc .tc-item button{width:22px;min-height:22px;padding:0;border-radius:50%;background:var(--ink);color:var(--tc-on)}
 .tc-item button svg{width:13px;height:13px;stroke-width:2px}
 .tc .tc-item[data-out] button{background:none;box-shadow:inset 0 0 0 1.5px var(--tc-faint);color:transparent}
@@ -50,21 +49,21 @@
 .tc-more:has(.tc-item){max-height:min(440px,50vh)}
 .tc-self b,.tc-self span{display:block}
 .tc-self b{color:var(--ink);font-weight:640}
-.tc .tc-self{margin-top:9px}
+.tc .tc-self{margin-top:8px}
 
 /* 답하기: 단추 둘은 늘 같은 크기로 한 줄. 나아가는 것이 오른쪽 */
-.tc-acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:14px}
+.tc-acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:12px}
 .tc-acts small{align-self:center;color:var(--tc-mute);font-size:13px;text-align:center}
-.tc :is(.tc-main,.tc-no){min-height:var(--tc-big);padding:6px 10px;border-radius:24px;font-size:var(--tc-say);font-weight:640}
+.tc :is(.tc-main,.tc-no){min-height:var(--tc-big);padding:4px 12px;border-radius:24px;font-size:var(--tc-say);font-weight:640}
 .tc :is(.tc-main,.tc-main:hover:not(:disabled)){background:var(--ink);color:var(--tc-on)}
 .tc .tc-no{background:var(--tc-soft);color:var(--ink)}
-.tc .tc-soft{padding:6px 15px;background:var(--tc-soft);color:var(--tc-text)}
+.tc .tc-soft{padding:4px 16px;background:var(--tc-soft);color:var(--tc-text)}
 .tc-small{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;margin:6px 0 -8px}
 .tc .tc-small button{min-height:32px;font-size:13px;font-weight:500}
-.tc-pick{display:grid;gap:7px;margin-top:14px}
+.tc-pick{display:grid;gap:8px;margin-top:12px}
 .tc .tc-pick button{flex-direction:column;gap:0;padding-inline:16px}
 .tc-pick b{font-weight:640}
-.tc-pick span{font-size:12.5px;font-weight:400;opacity:.72}
+.tc-pick span{font-size:12px;font-weight:400;opacity:.72}
 .tc-write{display:flex;align-items:center;height:36px;margin-top:9px;padding:0 4px 0 0;border:1px solid var(--line);border-radius:12px}
 .tc-write:focus-within{border-color:var(--tc-faint)}
 .tc .tc-write input{flex:1;min-width:0;width:0;height:100%;padding:0 11px;border:0;outline:0;background:none;color:var(--ink);font:inherit}
@@ -72,17 +71,31 @@
 .tc .tc-write button{flex:none;width:28px;min-height:28px;padding:0;border-radius:50%;background-color:var(--ink);color:var(--tc-on)}
 .tc .tc-write button:disabled{background-color:var(--tc-soft);color:var(--tc-faint);opacity:1}
 
+/* 스레드 안의 한 벌: 물음도 하는 일도 결과도 상자 없이 읽는 단에 바로 놓인다. 가장 크게 읽히는 한 문장, 본문, 속, 단추 둘의 차례.
+   단추는 단의 오른쪽 끝에 글 길이만큼, 좁은 화면에서는 폭을 나눠 가진다 */
+.tc.flat{padding:0;border:0;border-radius:0;font-size:15px;line-height:24px}
+.tc.flat+.tc.flat{margin-top:24px}
+:is(.rc-head,.tc-q){display:flex;align-items:flex-start;gap:8px}
+.tc.flat :is(.rc-lead,.tc-q h4){flex:0 1 640px;min-width:0;margin:0 auto 0 0;color:var(--ink);font-size:22px;font-weight:640;line-height:30px;letter-spacing:-.02em;text-wrap:pretty}
+.tc.flat :is(.rc-lead,.tc-q h4).long{font-size:15px;line-height:24px;letter-spacing:-.01em}
+.tc-q small{flex:none;color:var(--tc-faint);font-size:12px;line-height:30px;font-variant-numeric:tabular-nums}
+.tc .tc-q .tc-x{margin-block:0}
+.tc.flat>p{max-width:640px;margin-top:8px;color:var(--tc-text)}
+.tc.flat .tc-acts{margin-top:20px;grid-auto-columns:minmax(112px,auto);justify-content:end}
+.tc.flat :is(.tc-main,.tc-no){padding-inline:20px}
+.tc.flat .tc-small{justify-content:end;margin:4px -8px 0 0}
+
 /* 답한 뒤의 한 줄 */
-.tc.tc-held{display:flex;align-items:center;gap:7px;min-height:calc(var(--tc-tall) + 12px);padding-block:6px;color:var(--ink);font-size:14px}
+.tc.tc-held{display:flex;align-items:center;gap:8px;min-height:calc(var(--tc-tall) + 12px);padding-block:8px;color:var(--ink);font-size:14px}
 .tc-held button{flex:none;margin-right:-6px;color:var(--ink);font-weight:640}
 .tc-held span{flex:1;min-width:0;font-variant-numeric:tabular-nums}
-.tc-all{flex:none;min-height:28px;margin-inline-start:auto;font-size:12.5px;border:0;background:none}
+.tc-all{flex:none;min-height:28px;margin-inline-start:auto;font-size:12px;border:0;background:none}
 .tc-here .tc-all{display:flex;margin-bottom:4px}
 
 @media(max-width:640px),(pointer:coarse){   /* 손가락이 닿는 곳은 44px. 작게 보여야 하는 것은 보이는 크기는 두고 닿는 자리만 넓힌다 */
- .tc{--tc-tall:44px;--tc-type:14.5px;--tc-big:48px;--tc-say:16px;padding:16px;border-radius:24px}
- .tc+.tc{margin-top:10px}
- .tc h4{font-size:18px}
+ .tc{--tc-tall:44px;--tc-type:15px;--tc-big:48px;--tc-say:16px;padding:16px;border-radius:24px}
+ .tc+.tc{margin-top:8px}
+ .tc h4{font-size:16px}
  .tc p,.tc.tc-held{font-size:15px}
  .tc :is(button,a){border-radius:24px}
  .tc .tc-x{width:44px;min-height:44px;margin:-12px -14px -12px -8px}
@@ -94,7 +107,40 @@
  .tc-write{height:46px;padding:0;border-radius:14px}
  .tc .tc-write input{font-size:16px}
  .tc .tc-write button{width:44px;min-height:44px;padding:5px;background-clip:content-box}
- .tc-pick span{font-size:13.5px}
+ .tc-pick span{font-size:13px}
  .tc-all{min-height:44px;font-size:14px}
 }
+@media(max-width:640px),(pointer:coarse){
+ .tc.flat{padding:0;border-radius:0;font-size:16px;line-height:24px}
+ .tc.flat+.tc.flat{margin-top:28px}
+ .tc-opt b{font-size:16px}.tc-opt b+span{font-size:15px}
+ .tc.flat>p,.tc.flat :is(.rc-lead,.tc-q h4).long{font-size:16px}
+ .tc .tc-q .tc-x{margin-block:-8px}
+ .tc.flat .tc-acts{grid-auto-columns:minmax(0,1fr);justify-content:stretch}
+ .tc.flat .tc-small{justify-content:center;margin-right:0}
+}
 @media(prefers-reduced-motion:reduce){.tc-links svg{transition:none}}
+/* 고르기 */
+.tc-opts{margin-top:16px;container:picks/inline-size}.tc-opts [role=radiogroup]{display:grid;gap:12px}.tc-opt{position:relative;min-width:0}
+.tc .tc-opt>[role=radio]{display:flex;justify-content:start;align-items:stretch;width:100%;height:100%;padding:0;overflow:hidden;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);color:var(--tc-text);font-weight:400;text-align:left;white-space:normal}
+.tc .tc-opt>[role=radio]:hover:not(:disabled){background:var(--tc-soft)}
+.tc .tc-opt>[aria-checked=true],.tc .tc-opt>[aria-checked=true]:hover:not(:disabled){background:none;box-shadow:inset 0 0 0 2px var(--ink)}
+.tc-opt [role=radio]>span:last-child{flex:1;min-width:0;padding:12px 16px}
+.tc-opt b{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;font-weight:640;line-height:24px}
+.tc-opt b+span{display:block;margin-top:4px;color:var(--tc-text);font-size:14px;line-height:20px}
+.tc-opt i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--tc-soft);color:var(--tc-text);font-size:12px;font-style:normal;font-variant-numeric:tabular-nums}
+[aria-checked=true] i{background:var(--ink)!important;color:var(--tc-on)!important}
+.tc-opt em{flex:none;margin-left:auto;color:var(--tc-mute);font-size:12px;font-style:normal;font-weight:500}
+.tc-pic{flex:none;display:block;background:var(--tc-well)}.tc-pic img,.tc-stage img{display:block;width:100%;height:100%;object-fit:contain}
+.tc .tc-zoom{position:absolute;width:32px;min-height:32px;padding:0;border-radius:50%;background:var(--tc-on);color:var(--tc-text)}.tc-zoom svg{width:16px;height:16px}
+@media(hover:hover){.tc .tc-zoom{opacity:0;transition:opacity .12s}:is(.tc-opt,.tc-stage):is(:hover,:focus-within) .tc-zoom:not(:focus-visible){opacity:1}.tc .tc-zoom:focus-visible{opacity:1}}
+.as-side [role=radiogroup]{grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.tc .as-side .tc-opt>[role=radio]{flex-direction:column}.as-side .tc-pic{height:240px;padding:16px;margin:2px 2px 0;border-radius:12px 12px 0 0;box-sizing:border-box}.as-side .tc-zoom{right:12px;top:12px}
+.as-rows .tc-pic{width:168px;height:136px;padding:12px;margin:2px 0 2px 2px;border-radius:12px 0 0 12px;box-sizing:border-box}.tc .as-rows .tc-opt>[role=radio]{align-items:center}.as-rows .tc-zoom{left:132px;top:6px}
+.tc-opts.as-stage{display:flex;flex-direction:column;gap:12px}.as-stage [role=radiogroup]{grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
+.tc-stage{order:-1;position:relative;overflow:hidden;border-radius:14px;background:var(--tc-well);box-shadow:inset 0 0 0 1px var(--line)}.tc-stage img{height:auto;max-height:480px}.tc-stage .tc-zoom{right:12px;top:12px}
+@container picks (width < 440px){
+  .as-side [role=radiogroup]{display:flex;margin-right:-20px;padding:2px 20px 2px 2px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding:2px;scrollbar-width:none}.as-side .tc-opt{flex:0 0 66%;scroll-snap-align:start}.as-side .tc-pic{height:280px}
+  .as-rows .tc-pic{width:112px;height:128px;padding:8px;margin:2px 0 2px 2px;border-radius:12px 0 0 12px}.as-rows .tc-zoom{left:80px;top:6px}
+  .as-stage [role=radiogroup]{grid-template-columns:minmax(0,1fr)}
+}

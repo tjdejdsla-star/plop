@@ -5,7 +5,7 @@ async function readConversation(fresh=false){
  contentRequest?.abort();contentRequest=new AbortController();
  try{
   const data=X.thread?await jget('/threads/'+X.thread+'?steps=3&cards=3',contentRequest.signal):
-   X.project?await jget(roomPath(X.project)+'/room?desktop=1&limit='+X.limit,contentRequest.signal):null;
+   X.project?await jget(roomPath(X.project)+'/room?desktop=1&cards=1&limit='+X.limit,contentRequest.signal):null;
   if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
   if(data&&!Array.isArray(data.items))throw Error('room');
   if(X.thread){
@@ -58,7 +58,7 @@ const putMedia=(el,list)=>{
  mediaLook();
  el.append(box)
 };
-function workRows(lines,entry=0,results=[]){
+function workRows(lines,entry=0,results=[],total=lines.length){
  const mapped=lines.map((l,i)=>{
   const r=results.find(r=>r.line===l.id)||{}, t=item(l.id),title=t?.title||l.title;
   const phase=t&&(!r.job||r.job===t.job)?t.phase:statusOf(r.status||l.state);
@@ -67,22 +67,50 @@ function workRows(lines,entry=0,results=[]){
     ${icon('look',title+' 옆에서 보기','side',{id:l.id,job:r.job||t?.job||0},X.job&&(r.job||t?.job)===X.job?'chosen':'')}</div>`
  }).join('');
  const back=results.filter(r=>r.text).length;
- const head=entry&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`<b>${lines.length>1?lines.length+'개 스레드로 나눔':'스레드 1개'}</b>${lines.length>1?`<span class="meter" aria-hidden="true">${lines.map((l,i)=>`<i class="${i<back?'full':''}"></i>`).join('')}</span><span>${back} / ${lines.length}</span>`:''}${ic('fwd')}`,'text',{entry})}
+ const head=entry&&total>1&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`<b>${total}개 스레드로 나눔</b><span class="meter" aria-hidden="true">${Array.from({length:total},(_,i)=>`<i class="${i<back?'full':''}"></i>`).join('')}</span><span>${back} / ${total}</span>${ic('fwd')}`,'text',{entry})}
   <div class="grow"></div>${back>1?btn('combine','결과 모아 묻기',ic('gather')+'결과 모아 묻기','text',{entry}):''}</div>`:'';
- return mapped?`<div class="worklist">${head}${mapped}</div>`:''
+ return mapped||head?`<div class="worklist">${head}${mapped}</div>`:''
 }
+/* 프로젝트 대화. 스레드가 끝나거나 막히거나 물으면 plop 이 여기서 말로 전한다. 맡긴 줄에는 아직 전하지 않은 스레드만 남는다 */
+const BUNCH=600;   // 이만큼(초) 사이에 끝난 것은 한 번에 전한다
+const reportHead=(e,reply=true,state='')=>`<div class="heard-from">${btn('thread',(e.title||'스레드')+' 열기',ic('room')+`<span class="truncate">${esc(e.title)}</span>`,'',{id:e.line})}${state||`<time>${hm(e.at)}</time>`}<span class="grow"></span>${reply?icon('answer-to',(e.title||'스레드')+'에 답장','answer',{id:e.line}):''}${icon('look',(e.title||'스레드')+' 옆에서 보기','side',{id:e.line,job:e.job},X.job===e.job?'chosen':'')}</div>`;
+const doneCard=e=>({kind:'result',...e.card,round:e.round||1,job:e.job,line:e.line,failed:!e.ok,head:e.card?.head||e.text||(e.ok?'끝났어요':'멈췄어요')});
+function reported(list){
+ const many=list.length>1,bad=list.filter(e=>!e.ok).length;
+ const lead=many?`<p class="heard-lead">${bad===list.length?`스레드 ${bad}개가 멈췄어요`:`스레드 ${list.length-bad}개가 끝났어요`}${bad&&bad<list.length?`. ${bad}개는 멈췄어요`:''}</p>`:'';
+ return `<section class="heard" data-focus="report:${list[0].job}:${list[0].round||1}">${lead}${list.map(e=>`<article>${reportHead(e)}${resultCard.report(doneCard(e))}</article>`).join('')}</section>`
+}
+const askedIn=(x,e)=>`<section class="heard" id="turn-${esc(x.card.ref)}" data-turn data-focus="report:${esc(x.card.ref)}"><article>${x.id?reportHead(e,false):''}${turnCard.told(x)}</article></section>`;
+/* 이 프로젝트에서 답을 기다리는 카드. 물은 자리에 놓이고, 대화에 없는 것은 맨 아래에 */
+const roomTurns=()=>{const here=new Set(rowsHere().map(t=>t.id));return X.project&&!X.thread&&X.tool!=='inbox'?turnCard.list().filter(x=>here.has(x.id)):[]};
 function roomBody(){
- const events=roomEvents(),inGroups=new Set(events.filter(v=>v.k==='sent').flatMap(v=>asList(v.results).map(r=>r.job)));
- let body='',cards=new Set();   // 바로 위의 스레드 줄에 이미 보이는 결과는 되풀이하지 않는다
+ const events=roomEvents(),turns=roomTurns(),told=(id,at)=>events.some(e=>e.k==='done'&&e.line===id&&e.at>=at),asking=new Set(turns.map(x=>x.id)),put=new Set();
+ /* 답하거나 답장한 스레드가 하는 중이면 그 아래에 이름과 고리만 */
+ const doing=(id,title,at)=>statusOf(item(id)?.phase||'')==='run'&&!told(id,at)?`<div class="heard">${reportHead({line:id,title,job:item(id).job},false,mark('run'))}</div>`:'';
+ let body='',bunch=[];
+ const flush=()=>{if(bunch.length)body+=reported(bunch);bunch=[]};
  for(const e of events){
-  if(e.k==='me'||e.k==='reply')cards=new Set();
-  if(e.k==='me')body+=myLine(e.text,e.at);
-  if(e.k==='reply')body+=plopLine(richText(e),e.at,e.wait);
-  if(e.k==='sent'){body+=workRows(asList(e.lines),e.entry,asList(e.results));for(const l of asList(e.lines))cards.add(l.id)}
-  if(e.k==='done'&&!inGroups.has(e.job)&&!(cards.has(e.line)&&item(e.line)?.job===e.job)){
-   body+=btn('look',(e.title||'결과')+' 옆에서 보기',`${mark(e.ok?'done':'wait')}<span class="grow"><b>${esc(e.title)}</b> <time>${hm(e.at)}</time><span>${esc(e.text||(!e.ok?'작업 중단':'완료'))}</span></span>${ic('side')}`,'event-result',{job:e.job,id:e.line})
+  if(e.k==='done'){
+   if(bunch.length&&(e.at-bunch.at(-1).at>BUNCH||bunch.some(b=>b.line===e.line)))flush();
+   /* 그 시안을 바로 아래에서 고르는 중이면 그림을 두 번 보이지 않는다 */
+   bunch.push(turns.some(x=>x.card.picks&&x.card.ref==='job:'+e.job)?{...e,card:{...e.card,show:[],files:[]}}:e);continue
+  }
+  if(e.k==='start'||e.k==='step')continue;
+  flush();
+  if(e.k==='me')body+=(e.to?.title?`<p class="asked">${esc(e.to.title)}에 답장</p>`:'')+myLine(e.text,e.at)+(e.to?doing(e.to.id,e.to.title,e.at):'');
+  if(e.k==='reply'){const line=plopLine(richText(e),e.at,e.wait);body+=e.to&&line?`<section class="heard">${reportHead({line:e.to.id,title:e.to.title,at:e.at})}${line}</section>`:line}
+  if(e.k==='sent'){
+   const all=asList(e.results),wait=asList(e.lines).filter(l=>!asking.has(l.id)&&!told(l.id,e.at));
+   body+=workRows(wait,e.entry,all,asList(e.lines).length)
+  }
+  if(e.k==='ask'){
+   const x=turns.find(x=>x.card.ref==='ask:'+e.id);
+   if(x){put.add(x.card.ref);body+=askedIn(x,e)}
+   else if(e.state==='answered'&&e.pick)body+=`<p class="asked">${esc(e.what)}</p>`+myLine(e.pick,e.at)+doing(e.line,e.title,e.at)
   }
  }
+ flush();
+ for(const x of turns)if(!put.has(x.card.ref))body+=askedIn(x,{line:x.id,title:x.title,job:x.card.job||0,at:item(x.id)?.updated});
  return (X.room?.more&&X.limit<200?textBtn('earlier','이전 내용 보기','earlier'):'')+body
 }
 function generalBody(){
@@ -110,7 +138,7 @@ function renderConversation(fresh=false,keep=false){
  const container=q('#log'),inner=q('#messages'),k=currentKey(),r=rowsHere(),t=item(X.thread);
  const anchor=!fresh&&saveAnchor();
  if(keep&&anchor)anchor.bottom=false;
- const head=`<div class="chathead"><div class="grow">
+ const head=`<div class="chathead${t?' told':''}"><div class="grow">
    <div class="headline"><h1>${esc(currentTitle())}</h1></div>
    ${t?'':`<div class="headsub">${summary(r)}</div>`}</div>
    ${X.project&&!t?btn('project-note','프로젝트 메모',ic('note')+'<span>프로젝트 메모</span>','text'):''}</div>`;
@@ -123,6 +151,7 @@ function renderConversation(fresh=false,keep=false){
  }else if(!body){
   body=!t&&r.length?workRows(r.slice(0,12)):t?'':textBtn('new','새 스레드','primary')
  }
+ if(t&&!X.loading)body+=turnCard.cards(turnsHere(),{here:true,keys:true});
  if(setHtml(inner,head+body)){
   dressAnswers(inner);
   restoreAnchor(anchor||X.positions.get(k));
@@ -131,21 +160,30 @@ function renderConversation(fresh=false,keep=false){
  renderDecision();renderActivity();renderControls();followEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
-const atEnd=()=>{const el=q('#log');return belowEnd()<56||X.ended&&el.scrollTop===X.endTop&&el.clientHeight<X.endTall};   // 창이 막 낮아져 아직 따라 내리지 못했어도 끝을 보던 것이다
+/* 창이 막 낮아졌으면 끝에서 멀어 보여도, 낮아지기 전에 끝을 보고 있었으면 끝이다 */
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
- return {bottom:atEnd(),y:scroll.scrollTop,
+ return {bottom:belowEnd()<56||X.ended&&scroll.clientHeight!==X.tall,y:scroll.scrollTop,
   len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
+/* 막 연 스레드, 막 도착한 결과와 물음은 끝이 아니라 그 처음부터 보인다. 화면보다 길면 결론이 위로 지나가 버린다.
+   이미 본 것에서는 끝에 붙어 있던 대로 둔다 */
+function landing(scroll,inner,opened){
+ const card=X.thread?resultCard.last(inner):null,key=card?currentKey()+card.key:'',fresh=opened||key!==X.landed;
+ X.landed=key;
+ return resultCard.landing(scroll,fresh&&card?.el)
+}
 function restoreAnchor(pos){
  const scroll=q('#log'),nodes=q('#messages').children;
- if(!pos||pos.bottom)scroll.scrollTop=scroll.scrollHeight;
+ if(!pos||pos.bottom)scroll.scrollTop=landing(scroll,q('#messages'),!pos);
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
 }
-function followEnd(){const el=q('#log');X.ended=atEnd();X.endTop=el.scrollTop;X.endTall=el.clientHeight;q('.jump').hidden=belowEnd()<72}
+/* 작성칸의 말을 이 스레드에 보내게 한다. 프로젝트 대화를 떠나지 않는다 */
+function answerTo(id){const t=item(id);if(!t)return;draft().reply={id,title:t.title};renderControls();q('#entry').focus()}
+function followEnd(){const left=belowEnd();X.ended=left<56;X.tall=q('#log').clientHeight;q('.jump').hidden=left<72;if(X.project&&!X.thread)turnBar()}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.head||r.text||r.pick||r.now||r.t||r.to?.title||'',job:r.job||0})):
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
@@ -153,12 +191,23 @@ function renderActivity(){
  setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
   `<time>${hm(e.at)}</time>`+(X.thread?`<span class="truncate grow">${esc(e.text)}</span>`:`<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`),'activity-row'+(X.thread?' own':''),{id:e.id,job:e.job||0})).join('')||'<p class="muted">아직 활동이 없어요</p>'}`)
 }
-/* 이 스레드나 프로젝트의 내 차례. 내 차례 목록이 열려 있으면 거기서 답하므로 되풀이하지 않는다 */
+/* 이 스레드나 프로젝트의 내 차례. 스레드에서는 대화의 맨 끝, 하는 중과 결과가 놓이는 그 자리에. 프로젝트에서는 작성칸 위에.
+   내 차례 목록이 열려 있으면 거기서 답하므로 되풀이하지 않는다 */
+function turnsHere(){
+ if(isHome()||X.tool==='inbox')return[];
+ const here=new Set(rowsHere().map(t=>t.id));return turnCard.list().filter(x=>here.has(x.id))
+}
 function renderDecision(){
  renderHome();
- const here=new Set(rowsHere().map(t=>t.id)),xs=isHome()||X.tool==='inbox'?[]:turnCard.list().filter(x=>here.has(x.id));
- setHtml('#decision',(!X.thread&&xs.length>1?`<div class="turn-head">${mark('me')}<b>내 차례 ${xs.length}</b><span class="grow"></span>${textBtn('inbox','모두 보기')}</div>`:'')+
-  turnCard.cards(X.thread?xs:turnCard.next(xs),{here:!!X.thread,keys:true}))
+ if(X.project&&!X.thread){turnBar();return}   // 물음은 대화 안에 있다
+ const xs=X.thread?[]:turnsHere();
+ setHtml('#decision',(xs.length>1?`<div class="turn-head">${mark('me')}<b>내 차례 ${xs.length}</b><span class="grow"></span>${textBtn('inbox','모두 보기')}</div>`:'')+
+  turnCard.cards(turnCard.next(xs),{here:false,keys:true}))
+}
+/* 답할 것이 대화의 다른 데 있어 보이지 않을 때만, 작성칸 위에 그리로 가는 한 줄 */
+function turnBar(){
+ const all=qa('#messages [data-turn]'),box=q('#log').getBoundingClientRect(),off=all.filter(el=>{const r=el.getBoundingClientRect();return r.bottom<box.top+48||r.top>box.bottom-48});
+ setHtml('#decision',off.length&&off.length===all.length?btn('to-turn','답할 것으로 가기',mark('me')+`<b>내 차례 ${all.length}</b><span class="grow"></span>`+ic(off[0].getBoundingClientRect().top<box.top?'up':'down'),'turn-bar'):'')
 }
 /* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 보낼 곳은 남기지 않는다 */
 const keptTexts=()=>macHere()?read('drafts',{}):{};
@@ -191,7 +240,7 @@ function fitInput(){
  const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px';
  q('#composer .widen').hidden=el.scrollHeight<=el.clientHeight+2   // 칸에 다 보이지 않을 만큼 길 때만 크게 쓰기를 준다
 }
-function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':draft().effort==='finish'?'끝까지 해낼게요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
+function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':draft().effort==='finish'?'끝까지 해낼게요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':draft().reply?'답장':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
 /* 보고 있는 스레드에서 하는 중인 일. 빈 칸이면 보내기 자리가 멈추기(멈춰 두었으면 이어 하기)가 되고,
    글을 쓰면 보내기가 된다.
    보낸 말은 대화 AI 가 바로 읽는다(물음이면 답하고, 하는 일을 바꾸는 말이면 그 일에 바로 넣는다). 멈춰 둔 일에는 그 말대로 이어 하게 한다 */
@@ -252,8 +301,8 @@ function renderControls(){
   ic('shield')+(d.perm?'<span>'+esc(modeName(mode))+'</span>':''),
   'tool'+(d.perm?' named chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
  setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?plopFolders.short(loc)+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동 찾기',ic('deskFolder'),'tool'+(loc?' chosen':'')):'');
- setHtml('#attached',(d.redo?`<span class="redo">${ic(d.redo.k==='fork'?'branch':'pen')}<span class="truncate">${redoSay(d.redo)}</span>${textBtn('redo-where',d.redo.k==='fork'?'여기서':'새 스레드에서')}${icon('redo-off','그만두기','x')}</span>`:'')+proChips(d)+d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
- const send=q('.send'),j=d.redo?0:doing(),held=isPaused(j),idle=j&&!busy&&!d.text.trim()&&!d.files.length;
+ setHtml('#attached',(d.reply?`<span class="redo">${ic('room')}<span class="truncate">${esc(d.reply.title)}에 답장</span>${icon('answer-off','그만두기','x')}</span>`:'')+(d.redo?`<span class="redo">${ic(d.redo.k==='fork'?'branch':'pen')}<span class="truncate">${redoSay(d.redo)}</span>${textBtn('redo-where',d.redo.k==='fork'?'여기서':'새 스레드에서')}${icon('redo-off','그만두기','x')}</span>`:'')+proChips(d)+d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
+ const send=q('.send'),j=d.redo?0:doing(),held=isPaused(j),idle=j&&!busy&&(held||!turnCard.asks(j))&&!d.text.trim()&&!d.files.length;
  setHtml('#mic',Ear?icon('listen',ear?'받아쓰기 멈추기':'말로 쓰기','mic',{},ear?'hearing':''):'');
  send.dataset.do=idle?held?'work-on':'work-stop':'send';
  send.disabled=lock||busy||!(idle||d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
@@ -306,6 +355,7 @@ function submissionData(d,p,id){
  if(d.many)payload.many='all';
  if(d.site)payload.site=d.site.id;
  if(active)payload.targets=d.targets;
+ else if(d.reply&&p){payload.thread=d.reply.id;payload.room=p}
  else if(id&&!d.whole)payload.thread=id;
  else if(p||d.room)payload.room=p||d.room;
  return {path:active?roomPath(p)+'/assign':'/capture',payload}
@@ -367,6 +417,7 @@ async function sendRequest(){
   d.files=d.files.filter(f=>!files.includes(f));keepFiles(key);
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
+  d.reply=null;
   X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게
   if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;

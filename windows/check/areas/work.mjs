@@ -1,12 +1,13 @@
 // 작업실의 스레드 화면: 탭, 결과 카드의 과정과 세부 내용, 결과를 옆에 띄우기, 최신 대화로 가기, 활동 칸.
 import { does } from '../hand.mjs';
+import { beside } from '../panel.mjs';
 
 export const title = '작업실: 스레드 화면';
 
 const ROOM = '정원 가꾸기';
 const leaf = name => `#tree .leaf:has-text("${name}")`;
 const tab = name => `#tabs .thread-tab:has-text("${name}")`;
-const LONG = Array.from({ length: 8 }, (_, i) => `${i + 1}번째 씨앗을 살폈어요.`).join(' ');
+const LONG = Array.from({ length: 20 }, (_, i) => `${i + 1}번째 씨앗을 살폈어요.`).join('\n\n');
 
 const FENCE = `요약: 울타리는 열두 자예요.
 핵심: 어디에 | 남쪽 담 아래가 가장 길어요.
@@ -30,7 +31,7 @@ async function shut(t, name) {
 export async function run(t) {
   await t.start();
   t.acts([
-    { when: /하나하나/, do: [{ end: '요약: ' + LONG + '\n파일: 없음' }] },
+    { when: /하나하나/, do: [{ end: `[보고]\n${LONG}\n\n요약: 하나하나 적었어요.\n파일: 없음` }] },
     { when: /씨앗/, plan: { title: '씨앗 고르기', plan: ['씨앗 모으기', '철에 맞는 것 고르기'] }, do: [{ say: '[단계 1]\n씨앗을 모으고 있어요.' }, { say: '[단계 2]\n철에 맞는 것을 고르고 있어요.' }, { end: '요약: 씨앗 셋을 골랐어요.\n파일: 없음' }] },
     { when: /물길/, plan: { title: '물길 내기' }, do: [{ say: '[단계 1]\n물길을 그리고 있어요.' }, { wait: 12 }, { end: '요약: 물길을 냈어요.\n파일: 없음' }] },
     { when: /울타리/, plan: { title: '울타리 재기' }, do: [{ end: FENCE }] },
@@ -70,20 +71,20 @@ async function tabs(t) {
 async function reading(t, id) {
   await t.check('프로젝트 대화의 옆에서 보기: 그 결과가 검토 창에 뜨고 대화는 그대로임', async () => {
     await t.press('#tree ' + does('project', { p: ROOM }));
-    await t.press(`#messages .worklist ${does('look', { id })}`);
+    await t.press(`#messages .heard-from ${does('look', { id })}`);
     await t.sees('#inspect >> text=씨앗 셋을 골랐어요');
     await t.same(() => t.text('#messages h1'), ROOM, '대화가 바뀌었어요');
   });
-  await t.check('결과 카드의 표: 알아야 할 것이 이름과 내용으로 보이고, 못 한 것은 맨 아랫줄에 한 번만', async () => {
+  await t.check('짧은 결과: 알아야 할 것이 이름과 내용의 표로 보이고, 못 한 것은 그 아래에 한 번만', async () => {
     await open(t, '울타리 재기');
-    await t.sees('#messages .rc-facts');
-    const row = '어디에/남쪽 담 아래가 가장 길어요./조심할 것/모서리 둘은 땅이 물러요./남은 것/뒷문 쪽은 잠겨 있어 재지 못했어요. 열어 주시면 이어서 재요.';
-    await t.same(async () => (await t.page.locator('#messages .rc-facts :is(dt, dd)').allInnerTexts()).join('/'), row, '표가 달라요');
-    await t.same(async () => (await t.text('#messages .rc')).split('뒷문').length, 2, '못 한 것이 두 번 보여요');
+    await t.sees('#messages .rc table');
+    const row = '어디에/남쪽 담 아래가 가장 길어요./조심할 것/모서리 둘은 땅이 물러요.';
+    await t.same(async () => (await t.page.locator('#messages .rc :is(th, td)').allInnerTexts()).join('/'), row, '표가 달라요');
+    await t.same(async () => (await t.text('#messages .rc')).split('뒷문 쪽은 잠겨 있어').length, 2, '못 한 것이 한 번 보이지 않아요');
   });
   await t.check('결과 카드의 과정: 펴면 거친 단계가 차례로 보이고 다시 누르면 접힘', async () => {
     await open(t, '씨앗 고르기');
-    const fold = '#messages .rc [data-rc=fold]', step = '#messages .rc-work li';
+    const fold = '#messages .rc [data-rc=fold]', step = '#messages .rc-fold li';
     await t.press(fold);
     await t.sees(step + ' >> text=씨앗 모으기');
     await t.sees(step + ' >> text=철에 맞는 것 고르기');
@@ -93,6 +94,7 @@ async function reading(t, id) {
   await t.check('세부 내용: 요청과 결과가 나오고, 검토 창에서 보기와 닫기가 됨', async () => {
     await open(t, '씨앗 고르기');
     const more = '#inspect-footer ' + does('details');
+    await beside(t);
     await t.press(more);
     await t.sees('#dialog-body >> text=씨앗 골라 줘');
     await t.sees('#dialog-body >> text=씨앗 셋을 골랐어요');
@@ -119,11 +121,14 @@ async function moves(t) {
     await t.sees('#activity');
     await t.press('#activity ' + does('activity'));
   });
-  await t.check('긴 대화: 창이 낮아져도 보던 끝이 보이고, 위로 올리면 최신 대화로 이동이 나와 누르면 맨 아래로 감', async () => {
+  await t.check('긴 대화: 막 온 긴 결과는 처음부터 보이고, 최신 대화로 이동을 누르면 맨 아래로 가며, 창이 낮아져도 보던 끝이 보임', async () => {
     await open(t, '씨앗 고르기');
     await t.write('#entry', '이어서 하나하나 적어 줘');
     await t.press(does('send'));
-    await t.sees('#messages >> text=8번째 씨앗', 40);
+    await t.sees('#messages >> text=20번째 씨앗', 40);
+    await t.until(() => t.page.locator('#messages .rc-lead').last().evaluate(el => el.getBoundingClientRect().top >= el.closest('#log').getBoundingClientRect().top), '결론이 위로 지나가 버렸어요');
+    await t.press('.jump');
+    await atEnd('눌러도 맨 아래로 가지 않아요');
     await t.size(1180, 480);
     await atEnd('창이 낮아지니 끝이 가려졌어요');
     await t.page.locator('#log').hover();
