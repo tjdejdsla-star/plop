@@ -291,14 +291,14 @@ pub fn reveal(path: &Path) -> Result<(), String> {
 }
 
 /// 관리자만 고칠 수 있는 폴더에 파일들을 새로 둔다. 관리자 암호를 묻는 창이 뜨고, why 를 거기 적는다.
-pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+pub fn seal(dir: &Path, files: &[(&str, &[u8])], why: &str) -> Result<(), String> {
     #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
     return mac_hands::seal(dir, files, why);
     #[cfg(any(test, feature = "practice"))]
     {
         let _ = why;
         let _ = std::fs::remove_dir_all(dir);
-        files.iter().try_for_each(|(n, text)| crate::util::write_file(&dir.join(n), text.as_bytes())).map_err(|e| e.to_string())
+        files.iter().try_for_each(|(n, text)| crate::util::write_file(&dir.join(n), text)).map_err(|e| e.to_string())
     }
     #[cfg(not(any(target_os = "macos", test, feature = "practice")))]
     {

@@ -96,5 +96,6 @@ ol.card{margin:0;padding:0;list-style:none}ol.card .row{min-height:0}
 .num{flex:none;align-self:flex-start;width:14px;font-style:normal;font-weight:600;line-height:1.35;color:var(--t4);font-variant-numeric:tabular-nums}
 [aria-current] .num{color:var(--t1)}.yet b,.yet small{color:var(--t4);font-weight:400}   /* 지금 할 걸음은 진하게, 다음 것은 흐리게 */
 [data-step=chrome] .alt{margin-top:12px}
+.pin{padding:24px 16px;text-align:center}.pin b{display:block;font-size:34px;line-height:41px;letter-spacing:.02em;font-variant-numeric:tabular-nums}.pin small{margin-top:4px}
 .card+.addr{margin-top:12px}
 .addr:focus{outline:2px solid var(--t1);outline-offset:1px}

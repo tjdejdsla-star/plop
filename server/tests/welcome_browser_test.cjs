@@ -31,6 +31,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
     if(o.far||o.noweb)return null;
     if(body&&P.refuse){P.refuse=false;return null}
     if(body?.action==='lay')P.web.laid=true;if(body?.action==='start')P.web.waiting=true;if(body?.action==='off')P.web.on=P.web.paired=false;
+    if(['store','meet'].includes(body?.action))P.web.waiting=true;if(body?.action==='same')P.web.sure=body.code===P.web.code;
     return P.web
    }
    if(url==='/internal/link')return{devices:P.devices,pairing:P.pairing,web:'https://link.example'};
@@ -294,6 +295,24 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.tap('나중에');
    await t.left();
    return t;
+  },
+  async 'from the store, Chrome is linked by comparing one number'(){
+   const t=await open({hash:'#chrome',web:{have:true,laid:true,store:true}}),acts=()=>t.saved('/internal/direct/chrome');
+   await t.tap('Chrome 에 추가');
+   await t.see('다시 열기');
+   assert.deepEqual(await t.page.locator('.foot button').allTextContents(),['나중에'],'the next press is in Chrome');
+   t.P.web.code='012 345';
+   await t.see('012 345');
+   await t.tap('숫자가 같아요');
+   await t.see('동의하고 연결');
+   assert.deepEqual(acts(),[{action:'store'},{action:'same',code:'012 345'}]);
+   Object.assign(t.P.web,{on:true,paired:true,waiting:false,code:null,sure:false});
+   await t.see('Chrome 을 연결했어요');
+   await t.close();
+   const u=await open({hash:'#chrome',web:{have:true,store:true,here:true}});   // the extension is already there: no need to open the store
+   await u.tap('연결하기');
+   assert.deepEqual(u.saved('/internal/direct/chrome'),[{action:'meet'}]);
+   return u;
   },
   async 'once linked, closing Chrome does not let another extension in'(){
    const t=await open({hash:'#chrome',web:{have:true,laid:true}});

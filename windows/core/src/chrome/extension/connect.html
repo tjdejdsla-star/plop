@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>plop</title>
+<link rel="icon" href="icon-32.png">
+<style>
+  :root { color-scheme: light dark; --ink: #1a1a1a; --text: #3c3c3c; --mute: #5f5f5f; --faint: #707070; --paper: #fff; --desk: #f7f7f7; --edge: rgb(0 0 0 / 14%); --line: rgb(0 0 0 / 8%); --off: #efefef; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ececec; --text: #c4c4c4; --mute: #a0a0a0; --faint: #8a8a8a; --paper: #1d1d1d; --desk: #101010; --edge: rgb(255 255 255 / 14%); --line: rgb(255 255 255 / 7%); --off: #2a2a2a; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { display: grid; place-items: center; margin: 0; padding: 24px; background: var(--desk); color: var(--text); font: 400 15px/24px Pretendard, system-ui, sans-serif; letter-spacing: -.01em; word-break: keep-all; }
+  main { width: 100%; max-width: 440px; padding: 32px 24px 24px; border: 1px solid var(--edge); border-radius: 20px; background: var(--paper); }
+  h1, p, ul { margin: 0; padding: 0; }
+  img { display: block; width: 48px; height: 48px; margin: 0 auto 16px; }
+  h1 { color: var(--ink); font-size: 22px; line-height: 28px; font-weight: 640; letter-spacing: -.02em; text-align: center; }
+  #lead { margin-top: 8px; color: var(--mute); text-align: center; text-wrap: balance; }
+  ul { margin-top: 24px; border: 1px solid var(--edge); border-radius: 14px; list-style: none; }
+  li { padding: 12px 16px; }
+  li + li { border-top: 1px solid var(--line); }
+  li b { display: block; color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
+  li span { display: block; margin-top: 2px; color: var(--mute); font-size: 13px; line-height: 18px; }
+  #same { margin-top: 24px; min-height: 76px; text-align: center; }
+  #code { color: var(--ink); font-size: 34px; line-height: 41px; font-weight: 640; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  #how { color: var(--mute); font-size: 13px; line-height: 18px; text-wrap: balance; }
+  #code:not([hidden]) + #how { margin-top: 4px; }
+  #ring { width: 12px; height: 12px; margin: 8px auto 12px; border: 1.5px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn 1s linear infinite; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { #ring { animation-duration: 4s; } }
+  footer { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; font-size: 13px; line-height: 18px; }
+  a { color: var(--mute); text-underline-offset: 2px; }
+  button { height: 40px; margin-left: auto; padding: 0 20px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: inherit; font-size: 14px; font-weight: 640; letter-spacing: inherit; }
+  button:disabled { background: var(--off); color: var(--faint); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+<main>
+  <img src="icon-128.png" alt="">
+  <h1 id="title"></h1>
+  <p id="lead"></p>
+  <ul id="what"><li><b id="sent"></b><span id="sentmore"></span></li><li><b id="never"></b><span id="nevermore"></span></li></ul>
+  <div id="same" role="status" hidden><div id="ring"></div><p id="code" hidden></p><p id="how"></p></div>
+  <footer><a id="more" href="https://plop.sungdong.app/privacy#chrome" target="_blank" rel="noopener"></a><button id="go" disabled></button></footer>
+</main>
+<script type="module" src="connect.js"></script>
+</html>

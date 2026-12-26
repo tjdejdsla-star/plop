@@ -38,7 +38,7 @@ fn serve_for_the_browser() {
         let v = parse(&line);
         say(match st(&v["do"]) {
             "start" => {
-                *app.of::<Link>().until.lock() = now() + OPEN;
+                *app.of::<Link>().gate.lock() = Gate::open(OPEN, false);
                 look(&app)
             }
             // plop 이 띄운 프로그램, 곧 맡긴 일이 하는 짓
