@@ -49,6 +49,15 @@ async function pages(t) {
       await t.sees('#wdS .s3h:text-is("도움말")');
     }
   });
+  await t.check('설정의 줄을 누르는 사이 화면이 새로 그려져도: 헛눌리지 않음', async () => {
+    await open(t, 'help');
+    await t.find(s3('hpcan')).first().hover();
+    await t.page.mouse.down();
+    await t.find(s3('hpcan')).first().evaluate(e => e.replaceWith(e.cloneNode(true)));
+    await t.page.mouse.up();
+    await t.sees('#wdS .s3h:text-is("할 수 있는 것")');
+    await t.press(s3('hpback'));
+  });
   await t.check('이번에 달라진 것: 지금 판의 것이 보이고, 자세한 기록은 바깥 브라우저로 열림', async () => {
     await open(t, 'help');
     await t.press(s3('hpchg'));
