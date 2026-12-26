@@ -58,6 +58,16 @@ async function viewer(t) {
     await t.sees(VIEW + ' .rt-ab >> text=해 질 때 좋아요');
     await t.until(() => t.page.locator(VIEW + ' img').evaluateAll(l => l.some(i => i.naturalWidth > 600)), '크게 보이지 않아요', 10);
   });
+  await t.check('같은 답의 사진은 옆으로 넘겨 봄: 단추로 가고 화살표 키로 돌아옴', async () => {
+    const at = say => t.until(async () => (await t.text(VIEW + ' .vw-ct')) === say, '넘어가지 않아요: ' + say);
+    await at('2 / 2');
+    await t.press(VIEW + ' [aria-label="앞의 것"]');
+    await at('1 / 2');
+    await t.sees(VIEW + ' .rt-ab >> text=실내라 비가 와도 괜찮아요');
+    await t.keys('ArrowRight');
+    await at('2 / 2');
+    await t.sees(VIEW + ' .rt-ab >> text=해 질 때 좋아요');
+  });
   await t.check('지도, 자세히, 사진 출처는 브라우저에 열림', async () => {
     await t.outside(() => t.press(link('지도')), /map\.kakao\.com\/link\/search\//);
     await t.outside(() => t.press(link('자세히')), /moon\.example\/a/);
