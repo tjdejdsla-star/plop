@@ -1,12 +1,13 @@
 //! 다른 컴퓨터의 plop 을 쓰는 동안 제목 막대에 두는 것: 어느 컴퓨터인지와, 이 PC 로 돌아오는 단추.
 //! 그 화면은 그 컴퓨터가 보낸 것이라, 돌아오는 길은 화면 밖에 두어야 닿지 않을 때도 남는다.
-//! 제목 막대까지 창 안으로 넓혀(WM_NCCALCSIZE) 그 자리에 그린다. 접기·키우기·닫기 단추는 그대로 윈도우가 그리고 듣는다.
+//! 제목 막대까지 창 안으로 넓혀(WM_NCCALCSIZE) 그 자리에 그린다. 접기·키우기·닫기 단추는 그대로 윈도우가 그린다.
 use super::look::{rgb, Look};
 use super::say;
 use super::win;
 use super::window::scale;
 use plop_core::i18n;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmDefWindowProc, DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DWMWA_CAPTION_BUTTON_BOUNDS};
@@ -93,7 +94,7 @@ impl Strip {
     unsafe fn name_room(&self, key: i32, dpi: u32) -> RECT {
         let room = self.room();
         let left = scale(EDGE, dpi);
-        let most = buttons(self.window) - key - scale(GAP, dpi) * 2;
+        let most = buttons(self.window).0 - key - scale(GAP, dpi) * 2;
         RECT { left, right: (left + self.width(&self.title())).min(most).max(left), ..room }
     }
 
@@ -120,7 +121,7 @@ impl Strip {
         let room = self.room();
         // SAFETY: 받은 자리에 글을 그린다. 창 단추가 놓일 자리는 검게 비워 두어야 윈도우가 그린 것이 비친다
         unsafe {
-            let ours = RECT { right: buttons(self.window), ..room };
+            let ours = RECT { right: buttons(self.window).0, ..room };
             FillRect(dc, &RECT { left: ours.right, ..room }, HBRUSH(GetStockObject(BLACK_BRUSH).0));
             let mut key = RECT::default();
             let _ = GetClientRect(self.key, &mut key);
@@ -204,6 +205,9 @@ pub fn frame(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         if DwmDefWindowProc(window, msg, w, l, &mut answer).as_bool() {
             return Some(answer); // 창 단추 위
         }
+        if matches!(msg, WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCLBUTTONUP) {
+            return press(window, msg, w.0 as u32);
+        }
         if msg != WM_NCHITTEST {
             return None;
         }
@@ -213,11 +217,39 @@ pub fn frame(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         let part = match at.y {
             _ if was.0 != HTCLIENT as isize => return Some(was),
             y if y < border(window) && !IsZoomed(window).as_bool() => HTTOP,
-            y if y < bar(window) => HTCAPTION, // 끌어 옮기기, 두 번 눌러 키우기
+            y if y < bar(window) => button(window, at.x).unwrap_or(HTCAPTION), // 끌어 옮기기, 두 번 눌러 키우기
             _ => HTCLIENT,
         };
         Some(LRESULT(part as isize))
     }
+}
+
+/// 창 단추를 눌렀다 떼면 그 일을 한다. 단추 자리가 이제 창 안이라, 윈도우에 맡기면 가득 채운 창에서 눌러도 그대로다.
+fn press(window: HWND, msg: u32, part: u32) -> Option<LRESULT> {
+    static HELD: AtomicU32 = AtomicU32::new(0);
+    if msg != WM_NCLBUTTONUP {
+        HELD.store(part, Relaxed);
+    }
+    // SAFETY: 우리 창에 묻고, 우리 창에 말을 하나 남긴다
+    let order = match part {
+        HTMINBUTTON => SC_MINIMIZE,
+        HTMAXBUTTON if unsafe { IsZoomed(window).as_bool() } => SC_RESTORE,
+        HTMAXBUTTON => SC_MAXIMIZE,
+        HTCLOSE => SC_CLOSE,
+        _ => return None,
+    };
+    if msg == WM_NCLBUTTONUP && HELD.swap(0, Relaxed) == part {
+        // SAFETY: 위와 같다
+        let _ = unsafe { PostMessageW(Some(window), WM_SYSCOMMAND, WPARAM(order as usize), LPARAM(0)) };
+    }
+    Some(LRESULT(0))
+}
+
+/// 제목 막대의 그 자리(창 안에서 잰 x)에 있는 창 단추.
+unsafe fn button(window: HWND, x: i32) -> Option<u32> {
+    let (left, right) = buttons(window);
+    let nth = (x >= left && x < right).then(|| (x - left) * 3 / (right - left))?;
+    [HTMINBUTTON, HTMAXBUTTON, HTCLOSE].get(nth as usize).copied()
 }
 
 /// 제목 막대의 높이.
@@ -235,15 +267,15 @@ fn border(window: HWND) -> i32 {
     }
 }
 
-/// 창 단추가 시작하는 자리.
-unsafe fn buttons(window: HWND) -> i32 {
+/// 창 단추 셋이 시작하고 끝나는 자리(창 안에서 잰 x).
+unsafe fn buttons(window: HWND) -> (i32, i32) {
     let (mut r, mut all, mut zero) = (RECT::default(), RECT::default(), POINT::default());
     let got = DwmGetWindowAttribute(window, DWMWA_CAPTION_BUTTON_BOUNDS, std::ptr::from_mut(&mut r).cast(), size_of::<RECT>() as u32);
     let _ = GetWindowRect(window, &mut all);
     let _ = ClientToScreen(window, &mut zero);
     match got {
-        Ok(()) if r.right > r.left => r.left - (zero.x - all.left),
-        _ => win::inside(window).right - scale(BUTTONS, GetDpiForWindow(window)),
+        Ok(()) if r.right > r.left => (r.left - (zero.x - all.left), r.right - (zero.x - all.left)),
+        _ => (win::inside(window).right - scale(BUTTONS, GetDpiForWindow(window)), win::inside(window).right),
     }
 }
 
