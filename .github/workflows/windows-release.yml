@@ -37,7 +37,7 @@ jobs:
           ls -l "$RUNNER_TEMP/out"
           echo "SETUP=plop-${TAG#windows-v}-setup.exe" >> "$GITHUB_ENV"
       - name: List the licenses of what is inside
-        run: node .github/scripts/windows-licenses.mjs "$RUNNER_TEMP/out/licenses.txt"
+        run: node .github/scripts/licenses.mjs windows "$RUNNER_TEMP/out/licenses.txt"
       # "Latest" stays with the Mac release: installed Macs ask for the latest release to update themselves.
       - name: Release
         run: |

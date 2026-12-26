@@ -1,11 +1,11 @@
-// plop 앱 (setup-1222). 받은 디스크 이미지 속의 plop.app 이 이것이다.
+// plop 앱. 받은 디스크 이미지 속의 plop.app 이 이것이다.
 //
 // 처음 깔기, 새 판으로 바꾸기, 지우기를 창 하나에서 한다. 화면은 plop 안의 web/welcome 이 맡고, 이 앱은 그 화면이 못 하는 일만 한다.
 //   Page.swift    화면 파일 건네기, 이 Mac 의 plop 서버에 대신 묻기
 //   Scripts.swift install.command·uninstall.command 돌리기
 //   Guide.swift   시스템 설정 옆에 붙는 한 줄 안내
 //   Home.swift    다 끝난 뒤. macOS 26 이상에서는 제자리에 plop 의 Mac 앱을 놓고 물러나고, 그보다 낮으면 이 창이 그대로 plop 화면이 된다
-// 만들기: tools/release/build_release.py --app
+// 만들기: mac/build.py
 import AppKit
 import WebKit
 
@@ -148,7 +148,7 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             return ["mode": mode, "lang": ko ? "ko" : "en", "version": Installed.mine, "news": Installed.news(ko), "bar": bar()]
         case "lang":
             ko = ask["lang"] as? String == "ko"
-            UserDefaults.standard.set([ko ? "ko" : "en"], forKey: "AppleLanguages")   // 다음에 열 때도, 새 판이 앱을 고를 때도(mac_app.py) 고른 말로
+            UserDefaults.standard.set([ko ? "ko" : "en"], forKey: "AppleLanguages")   // 다음에 열 때도, 새 판이 앱을 고를 때도(install.command) 고른 말로
             menu()
         case "api":
             let got = await Server.call(ask["path"] as? String ?? "/", ask["body"] as? String)

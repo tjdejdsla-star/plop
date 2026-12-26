@@ -2,10 +2,10 @@
 # 깨끗한 Mac(GitHub 의 macOS)에서 진짜 디스크 이미지로 plop 을 처음 깔아 보고, 앞 판에서 올려 보고, 되돌리고, 지워 본다.
 # 처음 깔기·올리기·지우기는 사람이 하는 대로 창의 단추를 눌러서(mac-window.py), 나머지는 스크립트로 한다.
 # 자료 폴더와 등록 파일을 만들고 지우고 Apple 개발자 도구까지 치워 보므로 사람이 쓰는 Mac 에서는 돌지 않는다.
-#   bash .github/scripts/mac-install.sh <plop-*.dmg> <앞 판 태그, 예: v1.17.1>
+#   bash .github/scripts/mac-install.sh <plop-*.dmg> <앞 판 태그, 예: v1.18.0> [<다음 판 plop-*.dmg>]
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = "true" ] || { echo "GitHub 의 시험용 Mac 에서만 돌려요."; exit 1; }
-DMG="$1"; OLD_TAG="$2"
+DMG="$1"; OLD_TAG="$2"; NEXT="${3:-}"
 ROOT="$HOME/Library/Application Support/plop"
 PLIST="$HOME/Library/LaunchAgents/app.plop.server.plist"
 JOB="gui/$(id -u)/app.plop.server"
@@ -15,8 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${RUNNER_TEMP:-/tmp}/mac-install"
 mkdir -p "$OUT"
 export PLOP_NO_OPEN=1 PLOP_LANG=ko
-# 1.17.1 까지 쓰던 이름. 이름을 한꺼번에 바꾸는 도구가 건드리지 않게 나눠 적는다(server/oldnames.py 와 같은 까닭)
-WAS="hu""b"; WAS_ENV="HU""B_"; WAS_KEY="X-Hu""b-Key"
+WAS="hu""b"; WAS_ENV="HU""B_"   # 1.17.1 까지 쓰던 이름(server/oldnames.py)
 
 N=0; BAD=0
 ok() { N=$((N+1)); echo "  통과  $1"; }
@@ -24,14 +23,16 @@ no() { BAD=$((BAD+1)); echo "::error::$1"; echo "  실패  $1"; }
 want() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else no "$name"; fi; }
 deny() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then no "$name"; else ok "$name"; fi; }
 must() { local was=$BAD; want "$@"; [ "$BAD" -eq "$was" ] || { tail -40 "$ROOT/logs/server.log" 2>/dev/null || true; exit 1; }; }   # 이것이 안 되면 뒤는 볼 것도 없다
-url() { echo "http://127.0.0.1:$(cat "$ROOT/data/port")"; }
+url() { local d="$ROOT"; [ ! -f "$ROOT/app/server.py" ] || d="$ROOT/data"; echo "http://127.0.0.1:$(cat "$d/port")"; }   # 1.18.0 까지는 자료가 data 에 따로 있었다
 get() { curl -fsS --max-time 30 "$(url)$1"; }
 post() { curl -fsS --max-time 60 -H 'Content-Type: application/json' -H "Origin: $(url)" -H 'X-Plop-Settings: direct' -d "$2" "$(url)$1"; }
 memo() { get /memos | grep "$1" >/dev/null; }
 env_of() { /usr/bin/plutil -extract "EnvironmentVariables.$1" raw "$PLIST"; }
 runs() { [ "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$PLIST")" = "$1" ]; }
-new_is_up() { runs "$RUN" && get /health; }   # 판 번호는 릴리스할 때 올리므로 여기서는 새 판과 앞 판의 번호가 같다. 서버를 돌리는 것으로 가린다
-old_is_up() { ! runs "$RUN" && get /health; }
+is_new() { [ ! -e "$ROOT/app/server.py" ] && [ "$("$RUN" version)" = "$1" ]; }
+new_is_up() { is_new "$VERSION" && runs "$RUN" && get /health; }
+old_is_up() { [ -e "$ROOT/app/server.py" ] && get /health; }
+hooks() { cat "$HOME/.codex/hooks.json" 2>/dev/null; }
 soon() { local end=$((SECONDS+90)); until "$@" >/dev/null 2>&1; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.5; done; }
 shot() { /usr/sbin/screencapture -x ${2:+"-R$2"} "$OUT/$1.png" || true; }
 mount() { mkdir -p "$2"; /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$2" "$1" >/dev/null; }
@@ -77,7 +78,9 @@ answer() {   # 묻는 창이 뜨면 사람이 하는 대로 "시스템 설정 �
 
 mount "$DMG" "$OUT/new"
 NEW="$OUT/new/plop.app/Contents/Resources"
-PY="$NEW/plop.app/Contents/MacOS/plop"   # 창을 누르는 도구를 돌릴 파이썬
+PY="$(python3 -c 'import os, sys; print(os.path.realpath(sys.executable))')"   # 창을 누르는 도구를 돌릴 파이썬. 개발자 도구를 치워도 남는 것이어야 한다
+case "$PY" in *Xcode*|*CommandLineTools*|/usr/*|/opt/*) echo "따로 깐 파이썬이 있어야 해요: $PY"; exit 1 ;; esac
+VERSION="$(/usr/bin/plutil -extract version raw -o - "$NEW/app/release.json")"
 MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
 QUICK="$(sw_vers -productVersion | awk -F. '{print ($1 + $2 / 100 < 27.03)}')"   # 앱을 다루는 권한을 켜기 한 번으로 켤 수 있는 macOS (server/direct_mac.py 의 control)
 echo "== 이 Mac"
@@ -90,14 +93,15 @@ want "plop.app 의 서명이 온전하다" /usr/bin/codesign --verify --strict -
 want "서버를 돌리는 묶음의 서명이 온전하다" /usr/bin/codesign --verify --strict --deep "$NEW/plop.app"
 want "앞 판이 찾는 이름이 plop.app 을 가리킨다" test "$(readlink "$OUT/new/plop 설치.app")" = plop.app
 want "디스크 창에는 plop 하나만 보인다" test "$(ls "$OUT/new")" = "$(printf 'plop 설치.app\nplop.app')"   # 앞의 것은 숨긴 이름
-for f in plop-keyhelper plop-hwpview plop-videoshot plop-gifshot; do want "미리 만든 도구: $f" test -x "$NEW/app/bin/$f"; done
+want "본체가 제 번호를 안다" test "$("$NEW/plop.app/Contents/MacOS/plop" version)" = "$VERSION"
+for f in plop plop-hwp plop-listen plop-places bin/plop; do want "두 칩에서 모두 돈다: $f" /usr/bin/lipo "$NEW/plop.app/Contents/MacOS/$f" -verify_arch arm64 x86_64; done
 open_disk; shot 0-dmg
 /usr/bin/osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true; sleep 3; shot 0-dmg-dark
 /usr/bin/osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
 
 echo "== 1. Apple 개발자 도구가 없는 Mac 에 처음 깔기"
 DEV="$(xcode-select -p)"; HIDDEN=()
-save_log() { cp "$ROOT/logs/server.log" "$OUT/server.log" 2>/dev/null || true; }
+save_log() { cp "$ROOT/logs/server.log" "$ROOT/logs/import.log" "$ROOT/updates/run.log" "$HOME/Library/Logs/plop/plop.log" "$OUT/" 2>/dev/null || true; }
 hide() { for p in "$@"; do if [ -e "$p" ] || [ -L "$p" ]; then sudo mv "$p" "$p.off"; HIDDEN+=("$p"); fi; done; }
 bring_back() { for p in ${HIDDEN[@]+"${HIDDEN[@]}"}; do sudo mv "$p.off" "$p"; done; HIDDEN=(); sudo xcode-select -s "$DEV"; hash -r; }
 trap 'save_log; bring_back' EXIT
@@ -125,12 +129,10 @@ quit_app
 SEAT="$DISK/plop.app"; WIN="$FIRST"; /usr/bin/open "$SEAT"; sleep 1   # 먼저 열어 둔 창을 다시 앞으로
 /bin/launchctl print "$JOB" > "$OUT/1-launchd.txt"
 want "프로그램 이름도 plop" sh -c "ps -axo comm= | grep -qxF '$RUN'"
-want "자료 파일은 plop.db" test -s "$ROOT/data/plop.db"
+want "자료 파일은 plop.db" test -s "$ROOT/plop.db"
 want "등록 파일: PLOP_DATA" env_of PLOP_DATA
 deny "등록 파일에 옛 이름이 없다" grep -q "$WAS_ENV" "$PLIST"
-deny "자료 폴더에 옛 이름의 파일이 없다" sh -c "find \"$ROOT/data\" -iname '*$WAS*' | grep ."
-want "키 보관소 도우미가 이 서버를 알아본다" post /keybox '{"action":"put","name":"sample","value":"sk-sample-0000-1111"}'
-deny "다른 프로그램에게는 키를 내주지 않는다" "$ROOT/app/bin/plop-keyhelper" get sample
+want "키 보관소에 넣는다" post /keybox '{"action":"put","name":"sample","value":"sk-sample-0000-1111"}'
 want "켠 뒤에도 plop.app 의 서명이 온전하다" /usr/bin/codesign --verify --strict --deep "$ROOT/plop.app"
 post /memos '{"text":"처음 깐 plop 에 적은 메모"}' >/dev/null
 
@@ -151,7 +153,6 @@ pic 2-done 1
 { sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true
   sudo /usr/bin/sqlite3 -cmd ".timeout 5000" "/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, client_type, auth_value from access where client like '%plop%' or client like '%ython%'" || true; } | tee "$OUT/2-tcc.txt"
 want "시스템이 권한을 plop 앞으로 적는다" grep -q "|app.plop.server|0|" "$OUT/2-tcc.txt"
-deny "Python 앞으로 적은 것이 없다" grep -qi "ython" "$OUT/2-tcc.txt"
 { sudo /usr/bin/sfltool dumpbtm || true; } > "$OUT/2-login-items.txt" 2>&1
 want "로그인할 때 켜지는 목록에도 plop" grep -q "app.plop.server" "$OUT/2-login-items.txt"
 grep -B8 -A12 "Identifier:.*app.plop.server" "$OUT/2-login-items.txt" | head -40 || true
@@ -179,10 +180,9 @@ want "제자리에 놓인 앱의 서명이 온전하다" /usr/bin/codesign --ver
 quit_app
 
 echo "== 3. 다시 깔기, 지우기"
-WAS_FILE="$(stat -f %i "$RUN")"
-installer "$OUT/new" > "$OUT/3-again.txt"
+installer "$OUT/new" | tee "$OUT/3-again.txt"
 want "다시 깔아도 메모가 그대로" memo "처음 깐 plop 에 적은 메모"
-want "같은 plop.app 은 바꾸지 않는다" test "$(stat -f %i "$RUN")" = "$WAS_FILE"
+want "키도 그대로" sh -c "curl -fsS '$(url)/keybox' | grep -q sample"
 deny "여기까지 개발자 도구를 받으라는 창이 한 번도 뜨지 않았다" tools_window
 PLOP_YES=1 bash "$NEW/uninstall.command" | tee "$OUT/3-uninstall.txt"
 deny "늘 켜 두기 등록이 없다" test -e "$PLIST"
@@ -196,17 +196,32 @@ bring_back
 trap save_log EXIT
 
 echo "== 4. 앞 판($OLD_TAG)을 깔고 새 판으로 올리기"
-OLD_V=1.0.0   # 새 판의 번호는 릴리스할 때 올린다. 여기서는 앞 판의 번호를 낮춰 적어 새 판으로 보이게 한다
 curl -fsSL -o "$OUT/old.dmg" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$OLD_TAG/plop-${OLD_TAG#v}.dmg"
 mount "$OUT/old.dmg" "$OUT/old"; rm -f "$OUT/old.dmg"
 installer "$OUT/old" | tee "$OUT/4-old.txt"
 must "앞 판이 켜졌다" old_is_up
 post /memos '{"text":"앞 판에서 적은 메모"}' >/dev/null
-post /keybox '{"action":"put","name":"sample","value":"sk-sample-0000-2222"}' >/dev/null || echo "  (앞 판에서 키를 맡기지 못함)"
-printf 's3cret' > "$ROOT/data/shortcut.key"
+OLD_PY="$(/usr/bin/plutil -extract ProgramArguments.0 raw "$PLIST")"
+mkdir -p "$HOME/.codex"; "$OLD_PY" "$ROOT/app/tools/ai_hook.py" install codex || true
+want "앞 판이 터미널의 Codex 에 고리를 걸었다" sh -c "grep -q ai_hook.py '$HOME/.codex/hooks.json'"
 cp "$PLIST" "$OUT/4-old.plist"
-printf '{"version": "%s"}' "$OLD_V" > "$ROOT/app/release.json"
-mkdir -p "$ROOT/data/updates"; tar czf "$ROOT/data/updates/app-$OLD_V.tgz" --exclude data --exclude __pycache__ -C "$ROOT" app   # plop 안에서 새 판을 받을 때 남기는 것
+OLD_DB="$ROOT/data/plop.db"; [ -s "$OLD_DB" ] || OLD_DB="$ROOT/data/$WAS.db"
+
+echo "== 4-1. 새 판이 켜지지 않으면 쓰던 앞 판으로"
+break_it() {   # 옮기기까지는 하고, 켜지다 멈추는 판
+  local bin="$OUT/broken/plop.app/Contents/MacOS"
+  /usr/bin/ditto "$NEW" "$OUT/broken"; chmod -R u+w "$OUT/broken"; mv "$bin/plop" "$bin/real"
+  printf '#!/bin/bash\ncase "${1:-}" in version|import) exec "$(dirname "$0")/real" "$@" ;; esac\nexit 1\n' > "$bin/plop"; chmod +x "$bin/plop"
+  if PLOP_PROGRESS=1 bash "$OUT/broken/install.command" > "$OUT/$1.txt" 2>&1; then no "실패라고 알린다"; else ok "실패라고 알린다"; fi
+  cat "$OUT/$1.txt"; rm -rf "$OUT/broken"
+  want "까닭을 한 낱말로 남긴다" grep -qx "@plop fail start" "$OUT/$1.txt"
+}
+break_it 4-broken
+must "앞 판이 다시 켜졌다" soon old_is_up
+want "등록 파일도 앞 판의 것" cmp "$PLIST" "$OUT/4-old.plist"
+want "앞 판의 메모가 그대로" soon memo "앞 판에서 적은 메모"
+
+echo "== 4-2. 창에서 올리기"
 open_disk; SEAT="$DISK/plop.app"
 open_app
 want "새 판이 나왔다고 알린다" see "이 나왔어요" 30
@@ -227,27 +242,27 @@ if [ "$MAJOR" -lt 26 ]; then   # 막 켠 Mac 에서처럼 서버보다 먼저 �
   quit_app
 fi
 want "앞 판의 메모가 그대로" memo "앞 판에서 적은 메모"
-memo "앞 판에서 적은 메모" || get /memos | head -c 600 || true
-want "쓰던 자료 파일을 그대로 쓴다" test -s "$ROOT/data/$WAS.db"
-deny "새 자료 파일을 따로 만들지 않는다" test -e "$ROOT/data/plop.db"
-want "올리기 전 백업에 자료 파일이 들었다" sh -c "ls \"$ROOT\"/data/backups/*.zip | tail -1 | xargs -I{} unzip -l {} | grep -q $WAS.db"
-want "단축어가 쓰던 열쇠 머리글이 통한다" sh -c "curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H '$WAS_KEY: s3cret' -d '{\"text\":\"\"}' '$(url)/capture' | grep -qv 401"
-want "틀린 열쇠는 거절한다" sh -c "curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H '$WAS_KEY: no' -d '{\"text\":\"\"}' '$(url)/capture' | grep -q 401"
+memo "앞 판에서 적은 메모" || { get /memos | head -c 600 || true; cat "$ROOT/logs/import.log"; }
+want "기록은 새 자리에" test -s "$ROOT/plop.db"
+want "앞 판의 자료는 그대로 남는다" test -s "$OLD_DB"
+want "터미널의 Codex 에 건 고리가 새 본체를 부른다" sh -c "grep -q ' hook codex ask' '$HOME/.codex/hooks.json' && ! grep -q ai_hook.py '$HOME/.codex/hooks.json'"
+want "앞 판으로 되돌릴 수 있다고 한다" sh -c "curl -fsS '$(url)/update' | tee '$OUT/4-update.json' | grep -q '\"undo\":\"${OLD_TAG#v}\"'"
+cat "$OUT/4-update.json"; echo; cat "$ROOT/logs/import.log"
 post /memos '{"text":"새 판에서 적은 메모"}' >/dev/null
 
 echo "== 5. 새 판이 켜지지 않으면 쓰던 판으로"
-cp -R "$NEW" "$OUT/broken"; chmod -R u+w "$OUT/broken"
-echo 'raise SystemExit("켜지다 멈추는 판")' > "$OUT/broken/app/server.py"
-if PLOP_PROGRESS=1 bash "$OUT/broken/install.command" > "$OUT/5-broken.txt" 2>&1; then no "실패라고 알린다"; else ok "실패라고 알린다"; fi
-cat "$OUT/5-broken.txt"; rm -rf "$OUT/broken"
-want "까닭을 한 낱말로 남긴다" grep -qx "@plop fail start" "$OUT/5-broken.txt"
+break_it 5-broken
 must "쓰던 판이 다시 켜졌다" soon memo "새 판에서 적은 메모"
+want "그것이 새 판이다" new_is_up
 
 echo "== 6. plop 안에서 앞 판으로 되돌리기"
 post /update/undo '{}' >/dev/null
 want "앞 판이 다시 켜졌다" soon old_is_up
 want "등록 파일도 앞 판의 것" cmp "$PLIST" "$OUT/4-old.plist"
-want "새 판에서 적은 메모까지 보인다" soon memo "새 판에서 적은 메모"
+want "앞 판의 메모가 그대로" soon memo "앞 판에서 적은 메모"
+want "Codex 에 건 고리도 앞 판의 것" soon sh -c "grep -q ai_hook.py '$HOME/.codex/hooks.json'"
+want "되돌린 판이 밤에 저절로 올라오지 않게 적었다" sh -c "/usr/bin/sqlite3 '$OLD_DB' \"select v from kv where k = 'selfupdate:auto_tried'\" | grep -qF '\"$VERSION\"'"
+post /memos '{"text":"되돌아간 동안 적은 메모"}' >/dev/null
 
 echo "== 7. 앞 판이 스스로 새 판을 받고, 지우기"
 # 시험용 디스크 이미지에는 없는 것(릴리스, 공증, 서명한 팀)만 있는 셈 치고 앞 판의 코드를 그대로 돌린다
@@ -268,7 +283,22 @@ EOF
 ) || true
 want "새 판이 켜졌다" soon new_is_up
 tail -n 6 "$ROOT/data/updates/run.log" || true
-want "메모가 모두 그대로" memo "앞 판에서 적은 메모"
+want "되돌아간 동안 적은 것까지 옮겨 왔다" memo "되돌아간 동안 적은 메모"
+want "앞서 새 판에 있던 기록은 따로 남겼다" sh -c "ls -d \"$ROOT\"/backups/plop-옮기기앞-*"
+if [ -n "$NEXT" ]; then
+  echo "== 7-1. 다음 판으로 올리고 되돌리기"
+  mount "$NEXT" "$OUT/next"
+  NEXT_V="$(/usr/bin/plutil -extract version raw -o - "$OUT/next/plop.app/Contents/Resources/app/release.json")"
+  post /memos '{"text":"올리기 앞에 적은 메모"}' >/dev/null
+  PLOP_PROGRESS=1 installer "$OUT/next" | tee "$OUT/7-next.txt"
+  must "다음 판이 켜졌다" is_new "$NEXT_V"
+  want "올리기 전에 백업했다" sh -c "ls \"$ROOT\"/backups/*.zip"
+  want "메모가 그대로" memo "올리기 앞에 적은 메모"
+  post /update/undo '{}' >/dev/null
+  want "앞 판이 다시 켜졌다" soon new_is_up
+  want "메모가 그대로" soon memo "올리기 앞에 적은 메모"
+  /usr/bin/hdiutil detach "$OUT/next" >/dev/null || true
+fi
 save_log
 rm -rf "$APP"; /usr/bin/ditto "$OUT/new/plop.app" "$APP"
 open_app --remove

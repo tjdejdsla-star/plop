@@ -1,6 +1,6 @@
 import Foundation
 
-/// 앱에 든 스크립트를 돌리며 "@plop …" 줄을 읽는다(줄의 뜻은 tools/install/install.command 머리말).
+/// 앱에 든 스크립트를 돌리며 "@plop …" 줄을 읽는다(줄의 뜻은 ../install.command 머리말).
 @MainActor
 final class Scripts {
     struct Outcome {

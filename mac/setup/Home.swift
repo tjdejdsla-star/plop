@@ -46,7 +46,7 @@ enum Place {
     /// 열어야 할 앱의 자리. 이 창이 그대로 plop 화면이 되면 될 때는 없음
     static func app(_ lang: String) -> URL? {
         if runs(inside) {
-            if let mac = there({ isMac($0) }) { return mac }   // 새 판으로 바꾸는 일은 설치 스크립트가 했다(tools/install/mac_app.py)
+            if let mac = there({ isMac($0) }) { return mac }   // 새 판으로 바꾸는 일은 설치 스크립트가 했다(install.command 의 update_app)
             if speaks(inside, lang) { return put(inside) }
         }
         if settled(me) { return nil }

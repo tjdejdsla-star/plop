@@ -1,6 +1,6 @@
 /* plop 을 처음 만나는 창 (welcome-1222): 인사 → 준비 → AI 연결 → Mac 권한 → 얼마나 알아서 → iPhone → 홈. 새 판으로 바꾸기와 지우기도 여기서 한다.
    장마다 그림 하나, 말 한 줄, 단추 하나. 물방울은 기다리는 장에만 나온다. 같은 화면을 둘이 연다.
-   - plop 앱(tools/setup): 서버가 없을 때부터. 설치, 시스템 설정 옆 안내, 홈 열기는 앱이 맡고, 서버에 묻는 말도 앱이 대신 전한다.
+   - plop 앱(mac/setup): 서버가 없을 때부터. 설치, 시스템 설정 옆 안내, 홈 열기는 앱이 맡고, 서버에 묻는 말도 앱이 대신 전한다.
    - plop 서버(/welcome/): 브라우저로 열었을 때와 "처음 안내 다시 보기". 설치는 끝났으니 AI 연결부터.
      /welcome/#ai 는 AI 연결만, /welcome/#remove 는 지우기. */
 (()=>{
@@ -126,7 +126,8 @@ const WHY={
  space:[['저장 공간이 모자라요','Not enough space'],['1GB 를 비우고 다시 눌러 주세요','Free up 1 GB, then try again']],
  agents:[['Mac 암호가 필요해요','Your Mac password is needed'],['로그인할 때 plop 이 켜지게 등록해요','It lets plop start when you log in']],
  register:[['로그인 항목에서 plop 을 켜 주세요','Turn on plop in Login Items'],['시스템 설정 > 일반에 있어요','It’s in System Settings > General']],
- tools:[['Apple 명령어 도구가 필요해요','Apple’s Command Line Tools are needed'],['받기가 끝나면 다시 눌러 주세요','Try again when the download finishes']],
+ mac:[['이 Mac 에서는 plop 이 돌지 않아요','plop doesn’t run on this Mac'],['macOS 13 이상이 필요해요','It needs macOS 13 or later']],
+ import:[['쓰던 기록을 옮기지 못했어요','Couldn’t move your history'],['쓰던 plop 은 그대로예요. 다시 눌러 주세요','Your plop is unchanged. Please try again']],
  start:[['plop 이 켜지지 않았어요','plop didn’t start'],['다시 눌러 주세요','Please try again']],
  copy:[['파일을 넣지 못했어요','Couldn’t copy the files'],['다시 눌러 주세요','Please try again']],
  remove:[['plop 을 지우지 못했어요','Couldn’t remove plop'],['다시 눌러 주세요','Please try again']]
