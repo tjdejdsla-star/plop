@@ -11303,6 +11303,7 @@ function aiScan(){ if(AISCAN) return; AISCAN=1; aiScanDraw();
 function aiScanDraw(){ naDraw(); const w=doc.getElementById('wdS'); if(w){ w._h=''; try{ s3Draw() }catch(_){} } }
 function naDraw(){ let el=doc.getElementById('noaip'); const F=frState(), show=!!(S.on&&!frApp()&&!OFF.on&&F&&F.no_ai&&!F.show);
   doc.documentElement.classList.toggle('wd-noai',show);
+  if(show!==!!el) window.dispatchEvent(new Event('plop-work-changed'));   // 적는 칸도 띠와 함께 잠기고 풀린다
   if(!show){ el?.remove(); return; }
   if(!el){ el=doc.createElement('aside'); el.id='noaip'; el.setAttribute('aria-label','AI 연결');
     el.addEventListener('click',e=>{ const b=e.target.closest('[data-na]'); if(!b) return; if(b.dataset.na==='open') frGo('#ai'); else aiScan(); });
