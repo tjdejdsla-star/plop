@@ -6,3 +6,5 @@ f5044fbcf2db6086ab0b535276011d50083f6ec8:windows/core/src/channels/tests.rs:gene
 9ac08e9b61a3c46ba27aa3694f7a978458ddcaf1:windows/core/src/moving/sample.rs:generic-api-key:199
 f50aebf6b4a9d4eea950337f61b6eff4690675ad:windows/core/src/moving/sample.rs:generic-api-key:243
 24bc8275a634bea3b885bd3f7a1c0ff99175b0d5:windows/core/src/moving/sample.rs:generic-api-key:205
+# The public half of the key that fixes the Chrome extension's id, on another branch. The private half is not in the repository:
+f859d6c3283020bada9e20d34b6d43971c2e6c3d:windows/core/src/chrome/extension/manifest.json:generic-api-key:7
