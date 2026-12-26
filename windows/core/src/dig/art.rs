@@ -15,6 +15,10 @@ const CONF: &str = "dig";
 const FAILED: &str = "dig_art_fail";
 const HOUR_MOST: i64 = 12;
 const DAY_MOST: i64 = 60;
+/// 하루에 그린 것이 이보다 적을 때만 예전 메모의 그림을 하나씩 그린다
+const OLD_MOST: i64 = 12;
+/// 그림 지시문이 크게 바뀌면 올린다. 이름이 달라져 모두 새로 그려진다
+const EDITION: &str = "2";
 const SIZE: usize = 560;
 const RAYS: u32 = 100;
 const STILLS: [&str; 7] = ["read", "film", "tool", "news", "data", "memo", "end"];
@@ -52,9 +56,9 @@ pub fn choose(s: &Store, art: &str) -> Result<(), Bad> {
     Ok(())
 }
 
-/// 주소나 메모 번호에서 그림의 이름. 찾아 온 것이 메모가 되어도 그림은 그대로다.
+/// 주소나 메모 번호에서 그림의 이름. 찾아온 것이 메모가 되어도 그림은 그대로다.
 pub fn id(key: &str) -> String {
-    head(&sha256_hex(key.as_bytes()), 16)
+    head(&sha256_hex(format!("{EDITION} {key}").as_bytes()), 16)
 }
 
 /// 종류마다 담아 둔 그림.
@@ -111,7 +115,7 @@ pub fn send(_: &A, rq: &Rq) -> Res {
     } else {
         ("image/webp", web::find(&format!("dig/{id}-{light}.webp")).ok_or_else(none)?.data.to_vec())
     };
-    // 한 번 그린 그림은 바뀌지 않는다. 담아 둔 것은 판이 바뀌면 달라질 수 있다
+    // 한 번 그린 그림은 바뀌지 않는다. 저장한 것은 판이 바뀌면 달라질 수 있다
     let keep = if own { "private, max-age=31536000, immutable" } else { "private, max-age=86400" };
     Ok(Reply::Bytes(crate::http::Blob { ctype: ctype.into(), body: body.into(), headers: vec![("cache-control", keep.into())] }))
 }
@@ -151,11 +155,15 @@ pub fn poke(app: &A) {
 
 /// 이번에 더 물어도 되는 수.
 fn within_budget(s: &Store) -> i64 {
-    let used = |sec: f64| s.n("SELECT COUNT(*) FROM runs WHERE kind='dig' AND started>?", [now() - sec]);
-    (HOUR_MOST - used(3600.0)).min(DAY_MOST - used(86400.0)).max(0)
+    (HOUR_MOST - asked(s, 3600.0)).min(DAY_MOST - asked(s, 86400.0)).max(0)
 }
 
-/// 다음에 그릴 자료: 방금 연 것, 새로 찾은 것, 그림체를 고른 뒤에 담은 것. 예전 것은 열어 볼 때 그린다.
+/// 지난 몇 초 동안 물은 수.
+fn asked(s: &Store, sec: f64) -> i64 {
+    s.n("SELECT COUNT(*) FROM runs WHERE kind='dig' AND started>?", [now() - sec])
+}
+
+/// 다음에 그릴 자료: 방금 연 것, 새로 찾은 것, 그림체를 고른 뒤에 저장한 것. 예전 것은 그날 여유가 있을 때 조금씩.
 fn next(app: &A) -> Option<Value> {
     let (s, page, wish) = (&app.store, list::page(app), app.of::<Now>().wish.lock().clone());
     let since = num(&s.get(CONF)["since"]);
@@ -172,7 +180,8 @@ fn next(app: &A) -> Option<Value> {
     let all: Vec<&Value> = of("found").chain(of("kept")).chain(of("installed")).chain(past("kept")).chain(past("installed")).filter(left).collect();
     let opened = wish.iter().rev().find_map(|k| all.iter().find(|d| d["key"] == k.as_str()));
     let new = |d: &&&Value| st(&d["key"]).starts_with('s') || (since > 0.0 && num(&d["at"]) > since);
-    opened.or_else(|| all.iter().find(new)).map(|d| (*d).clone())
+    let old = || all.first().filter(|_| asked(s, 86400.0) < OLD_MOST);
+    opened.or_else(|| all.iter().find(new)).or_else(old).map(|d| (*d).clone())
 }
 
 fn what(d: &Value) -> String {
