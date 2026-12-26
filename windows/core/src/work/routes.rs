@@ -56,11 +56,12 @@ fn job(app: &A, rq: &Rq) -> Res {
         d["thread"] = json!(crate::threads::of(s, "job", jid));
     }
     let plan = d["plan"].as_array().cloned().unwrap_or_default();
-    let (details, notes) = s.job_step_details(&j, &plan);
+    let (mut details, notes) = s.job_step_details(&j, &plan);
     for k in ["status", "body", "result_text", "error"] {
         d[k] = j.v(k).clone();
     }
     d["notes"] = json!(notes);
+    std::iter::once(&mut d["notes"]).chain(details.iter_mut().map(|x| &mut x["notes"])).for_each(crate::threads::text::tidy_notes);
     if !details.is_empty() {
         d["step_details"] = json!(details);
     }
