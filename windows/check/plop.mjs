@@ -207,7 +207,15 @@ export class Plop {
 
   // ---- 화면을 거치지 않고 묻기. 눌러서 바뀐 것이 정말 몸통에 닿았는지 본다
   async ask(path, how = {}) {
-    const r = await fetch(this.url + path, { ...how, headers: { 'Content-Type': 'application/json', 'X-Plop-Settings': 'direct' } });
+    const send = () => fetch(this.url + path, { ...how, headers: { 'Content-Type': 'application/json', 'X-Plop-Settings': 'direct' } });
+    let r;
+    for (const end = Date.now() + 10 * SECOND; !r;) r = await send().catch(async e => {
+      const { code, syscall } = e.cause || {};
+      // 윈도우가 이을 자리를 잠깐 못 주면 plop 에 닿기 전이라 다시 물어도 두 번 되지 않는다
+      if (code !== 'ENOBUFS' || syscall !== 'connect' || Date.now() > end) throw Error(`${how.method || 'GET'} ${path} 가 닿지 않았어요: ${syscall || ''} ${code || e.cause || e}`);
+      console.log(`      윈도우가 이을 자리를 잠깐 못 줌: ${path}`);
+      await nap(300);
+    });
     const text = await r.text();
     if (!r.ok) throw Error(`${how.method || 'GET'} ${path} → ${r.status} ${text.slice(0, 200)}`);
     try { return JSON.parse(text); } catch { return text; }
