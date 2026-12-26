@@ -1152,3 +1152,65 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
     let recent = |days: f64| super::super::runs::recent(&b.dir.join("pay.py"), now() + days * 86400.0);
     assert!(recent(0.9) && !recent(1.1));
 }
+
+#[test]
+fn code_found_through_a_folder_that_was_added_is_read_too() {
+    let b = Bench::new();
+    std::fs::create_dir_all(b.dir.join("sub/deep")).unwrap();
+    for (name, py, js) in [
+        ("pay", "import pyautogui\ndef go():\n    pyautogui.click(1, 2)\ngo()\n", "require('child_process').execSync('agent-desktop click PAY')\n"),
+        ("fine", "def go():\n    print(1)\ngo()\n", "console.log(1)\n"),
+    ] {
+        b.put(&format!("sub/{name}.py"), py);
+        b.put(&format!("sub/{name}.js"), &b.fill(js));
+        b.put(&format!("sub/{name}.rb"), if name == "pay" { "system('cliclick c:1,2')\n" } else { "puts 1\n" });
+        for (k, add) in [
+            "sys.path.insert(0, 'sub')",
+            "sys.path.append(os.path.join(os.path.dirname(__file__), 'sub'))",
+            "sys.path.insert(0, str(Path(__file__).parent / 'sub'))",
+            "sys.path[:0] = ['sub']",
+            "HERE = os.path.dirname(os.path.abspath(__file__))\nSUB = os.path.join(HERE, 'sub')\nsys.path.insert(0, SUB)",
+            "for d in ('other', 'sub'):\n    sys.path.append(f'{HERE}/{d}')",
+            "sys.path.extend([\n    'sub',\n])",
+        ]
+        .iter()
+        .enumerate()
+        {
+            b.put(&format!("add{k}_{name}.py"), &format!("import os, sys\nfrom pathlib import Path\n{add}\nimport {name}\n"));
+        }
+        b.put(
+            &format!("sub/deep/up_{name}.py"),
+            &format!("import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parent.parent))\nimport {name}\n"),
+        );
+        b.put(&format!("ran_{name}.py"), &format!("src = open('sub/{name}.py').read()\nexec(src)\n"));
+        b.put(&format!("rel_{name}.rb"), &format!("require_relative 'sub/{name}'\n"));
+    }
+    let adds: Vec<String> = (0..7).map(|k| format!("python3 add{k}_X.py")).collect();
+    let rows = [
+        "python3 sub/deep/up_X.py",
+        "python3 -c 'import sys; sys.path.insert(0, \"sub\"); import X'",
+        "python3 - <<'P'\nimport sys\nsys.path.append('sub')\nimport X\nP",
+        "PYTHONPATH=sub:tools python3 -c 'import X'",
+        "PYTHONPATH=$PWD/sub python3 -c 'import X'",
+        "PYTHONPATH=\"$(pwd)/sub\" python3 -m X",
+        "export PYTHONPATH=$PWD/sub; python3 -c 'import X'",
+        "env PYTHONPATH=sub python3 -m X",
+        "D=sub; PYTHONPATH=$D python3 -m X",
+        "NODE_PATH=sub node -e 'require(\"X\")'",
+        "python3 -c 'exec(open(\"sub/X.py\").read())'",
+        "python3 -c 'exec(compile(open(\"sub/X.py\").read(), \"X\", \"exec\"))'",
+        "python3 -c 'from pathlib import Path; exec(Path(\"sub/X.py\").read_text())'",
+        "python3 -c 'import runpy; runpy.run_path(\"sub/X.py\")'",
+        "cd sub && python3 -c 'exec(open(\"X.py\").read())'",
+        "python3 ran_X.py",
+        "python3 -c 'import sys, importlib; sys.path.insert(0, \"sub\"); importlib.import_module(\"X\")'",
+        "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"m\", \"sub/X.py\"); s.loader.exec_module(u.module_from_spec(s))'",
+        "ruby rel_X.rb",
+    ];
+    let with = |name: &str| -> Vec<String> { adds.iter().map(String::as_str).chain(rows).map(|c| c.replace('X', name)).collect() };
+    let (pay, fine) = (with("pay"), with("fine"));
+    b.caught(&pay.iter().map(String::as_str).collect::<Vec<_>>());
+    b.all("", &fine.iter().map(String::as_str).collect::<Vec<_>>());
+    // 읽기만 하는 것과, 폴더만 더하고 해 없는 것을 부르는 것
+    b.all("", &["python3 -c 'print(open(\"sub/pay.py\").read())'", "python3 add0_fine.py && cat sub/pay.py", "PYTHONPATH=sub python3 -c 'import json'"]);
+}

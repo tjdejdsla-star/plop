@@ -44,7 +44,12 @@ pub fn book(app: &A, text: &str, said: &str, from: From) -> Option<String> {
     if let Some(c) = find(&EDIT, &text) {
         let b = row::one(s, number(&c)).filter(Booked::live)?;
         return match change_line(s, &b, &c[2], now) {
-            Ok(b) => Some(format!("예약을 바꿨어요. {}", words::line(&b, ""))),
+            Ok(now) => {
+                if from.capped && (&now.text, &now.kind) != (&b.text, &b.kind) {
+                    row::cap(s, b.id); // 할 일이 상한 붙은 말로 바뀌었다
+                }
+                Some(format!("예약을 바꿨어요. {}", words::line(&now, "")))
+            }
             Err(_) => None,
         };
     }

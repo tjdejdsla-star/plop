@@ -15,7 +15,7 @@ const BIG: u64 = 512 * 1024;
 const MOST: usize = 8;
 const MANY: usize = 40;
 /// 끝 이름을 빼고 적은 것에 붙여 볼 것들
-const ENDS: [&str; 7] = ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"];
+pub const ENDS: [&str; 7] = ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"];
 
 /// 명령이 돌리는 스크립트 하나와 그 글.
 pub struct Script {
@@ -102,7 +102,9 @@ pub fn opened(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Vec<Script> {
     todo.extend(fronted(g, res, cwd, text));
     let coders = res.progs.iter().any(|p| progs::has(progs::CODERS, &p.name));
     if coders {
-        res.code.iter().map(String::as_str).chain(res.fed.then_some(text)).for_each(|code| todo.extend(called(g, cwd, code)));
+        let been = been(g, res, cwd);
+        let codes = res.code.iter().map(String::as_str).chain(res.fed.then_some(text));
+        codes.for_each(|code| been.iter().for_each(|at| todo.extend(called(g, at, code))));
     }
     let mut out: Vec<Script> = vec![];
     while let Some(run) = todo.pop_front().filter(|_| out.len() < MANY) {
@@ -137,10 +139,10 @@ pub fn unread(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> bool {
         && runs(g, res, cwd).iter().any(|r| res.writes.iter().any(|w| same(Path::new(&w.path), &r.path)) && !laid.iter().any(|(p, _)| same(p, &r.path)))
 }
 
-/// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh")
+/// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh") · exec(open("a.py").read())
 fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
     static CALLS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|call|check_call|check_output)\s*\(|\$`|%x\W|`\s*(?:\S*/)?(?:ba|z)?sh\s").unwrap()
+        Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|run_path|call|check_call|check_output)\s*\(|\$`|%x\W|`\s*(?:\S*/)?(?:ba|z)?sh\s").unwrap()
     });
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:\b(?:bash|sh|zsh|python3?|node|ruby|perl|osascript)["'\s,]+|["'(`]\s*)((?:\./|/|~/)?[\w./-]+\.(?:sh|zsh|bash|command|py|js|mjs|cjs|rb|pl|applescript|scpt))\b"#).unwrap()
@@ -148,7 +150,10 @@ fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
     if !CALLS.is_match(code) {
         return vec![];
     }
-    let names = code.lines().filter(|l| CALLS.is_match(l)).flat_map(|l| NAME.captures_iter(l).map(|c| c[1].to_string()));
+    // src = open("a.py").read() 뒤의 exec(src)
+    static EXEC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|[^.\w])exec\s*\(").unwrap());
+    let kept = |l: &str| EXEC.is_match(code) && (l.contains("open(") || l.contains("read_text"));
+    let names = code.lines().filter(|l| CALLS.is_match(l) || kept(l)).flat_map(|l| NAME.captures_iter(l).map(|c| c[1].to_string()));
     names
         .filter_map(|n| g.spot(Some(cwd), &n))
         .map(|s| PathBuf::from(s.show))
@@ -157,27 +162,11 @@ fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
         .collect()
 }
 
-/// 명령에 적힌 코드가 곁의 파일을 찾을 폴더들: 처음 자리와 cd 로 지나온 곳.
-pub fn folders(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
+/// 처음 자리와 cd 로 지나온 곳들.
+pub fn been(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Spot> {
     let mut walk = Walk::new(g, res, cwd);
     res.progs.iter().for_each(|p| walk.go(p));
-    walk.been().map(|s| PathBuf::from(&s.show)).collect()
-}
-
-/// 코드가 불러 쓰는 곁의 파일들: import mac · from tools import mac · require("./mac.js"). 받아 깐 꾸러미는 뺀다.
-pub fn beside(dir: &Path, code: &str) -> Vec<PathBuf> {
-    static JS: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?:\b(?:require|import)\s*\(\s*|\b(?:from|import)\s+)["'`]((?:\.{1,2}/|/|file:)[^"'`\n]+)["'`]"#).unwrap());
-    static PY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]*)[ \t]+)?import\b[ \t]*(\([^)]*|[\w., \t]*)").unwrap());
-    let js = JS.captures_iter(code).flat_map(|c| ENDS.map(|end| format!("{}{end}", unaddressed(&c[1]))));
-    let py = PY.captures_iter(code).flat_map(|c| {
-        let from = c.get(1).map_or("", |m| m.as_str());
-        // from tools import mac 의 mac 은 tools/mac.py 일 수도, tools.py 속의 이름일 수도 있다
-        let names = c[2].split(['(', ',', '\n']).filter_map(|w| w.split_whitespace().next()).map(|w| format!("{from}.{w}"));
-        names.chain([from.to_string()]).map(|n| n.trim_matches('.').replace('.', "/")).filter(|n| !n.is_empty()).collect::<Vec<_>>()
-    });
-    let py = py.flat_map(|n| [".py", "/__init__.py", "/__main__.py"].map(|end| n.clone() + end));
-    js.chain(py).map(|f| dir.join(f)).filter(|p| there(p)).collect()
+    walk.been().cloned().collect()
 }
 
 /// PATH 의 앞에 넣은 폴더에서 이름만으로 불려 오는 파일들.

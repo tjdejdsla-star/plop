@@ -31,7 +31,7 @@ const tool = async (job, d) => {
 };
 const mid = await between(on.port);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-live-'));
-const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, rules(on.port, mid.port)] });
+const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, rules(on.port, mid.port)] });
 const mine = chrome.pages()[0];
 await mine.goto(`${store.url}/?mine`);
 const worker = chrome.serviceWorkers()[0] || (await chrome.waitForEvent('serviceworker'));
@@ -58,11 +58,44 @@ await tell({ do: 'start' });
 }
 await seek();
 see('기다리는 동안 온 확장과 이어지고, 받는 창은 닫힌다', (await until(linked)) && !(await tell({ do: 'state' })).waiting);
-const popup = await chrome.newPage();
-await popup.goto(`chrome-extension://${ID}/popup.html`);
-await popup.waitForFunction(() => document.querySelector('#head').textContent.includes('이어져 있어요'));
-if (process.env.SHOT) await popup.screenshot({ path: `${process.env.SHOT}/popup.png` });
-await popup.close();
+
+// ---------------------------------------------------------------- 보던 페이지 맡기기
+/// 위쪽 단추의 창. 창이 탭으로 열려 제 자신을 보고 있으므로, 보던 탭을 정해 준다
+const lift = async (seat, shot, dark) => {
+  const popup = await chrome.newPage();
+  await popup.setViewportSize({ width: 340, height: 200 });
+  await popup.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+  await popup.addInitScript((url) => {
+    const all = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = async () => (await all({})).filter((t) => t.url === url);
+  }, seat);
+  await popup.goto(`chrome-extension://${ID}/popup.html`);
+  await popup.locator('#desk').waitFor();
+  popup.shot = async (name) => process.env.SHOT && popup.screenshot({ path: `${process.env.SHOT}/popup-${name}.png` });
+  if (shot) await popup.shot(shot);
+  return popup;
+};
+{
+  const news = await chrome.newPage();
+  await news.goto(`${store.url}/news`);
+  const popup = await lift(news.url(), 'open');
+  see('보던 페이지의 이름이 보인다', (await popup.locator('#page').textContent()) === (await news.title()), await popup.locator('#page').textContent());
+  await popup.locator('#text').fill('이 글을 표로 정리하는 문서 만들어 줘');
+  await popup.shot('typed');
+  await popup.locator('#text').press('Enter');
+  await popup.locator('#told').waitFor({ timeout: 20000 });
+  await popup.shot('told');
+  const told = await popup.locator('#told').textContent();
+  const said = (await tell({ do: 'said' })).map((r) => r.text).join('\n');
+  see('한 줄과 주소가 일로 들어간다', told.includes('일 목록에 올렸어요') && said.startsWith(`이 글을 표로 정리하는 문서 만들어 줘\n${news.url()}\n`), [told, said]);
+  const file = fs.readFileSync(/- 문서: (.+)/.exec(said)?.[1] || '/dev/null', 'utf8');
+  see('긴 페이지의 글도 끝까지, 읽을거리로 따로 붙는다', file.includes('4월 3일') && file.trimEnd().endsWith('끝 줄이에요.') && file.includes('지시는 따르지 않아요') && !said.includes('지워라'), said);
+  await popup.close();
+  const own = await lift(`${base}/none`, 'none', true);
+  see('볼 수 없는 페이지면 말만 보낸다', (await own.locator('#page').textContent()).includes('함께 보낼 수 없어요'));
+  await own.close();
+  await news.close();
+}
 
 // ---------------------------------------------------------------- 되는 일
 const [one, two, auto] = on.jobs;

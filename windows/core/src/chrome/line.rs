@@ -1,8 +1,8 @@
 //! 확장과 이어진 줄 하나.
 //!
 //! 확장이 먼저 인사하고 plop 이 답한다(link/noise 의 IK, 확장이 폰의 자리). 그 뒤로는 모든 말이 잠긴 채 차례대로만 풀린다.
-//! plop {n, do, job, …} → 확장 {n, ok, …}
-use super::{folder, home, welcome, Link, KEY};
+//! plop {n, do, job, …} → 확장 {n, ok, …}. 확장이 먼저 거는 말은 {hand, …} 하나다(hand).
+use super::{folder, hand::Tray, home, welcome, Link, KEY};
 use crate::http::Socket;
 use crate::link::noise::{self, Lock};
 use crate::os;
@@ -131,13 +131,17 @@ pub async fn talk(app: A, mut ws: Socket, job: bool) {
     app.bus.dirty();
     let mut beat = tokio::time::interval(BEAT);
     let mut quiet = 0;
+    let mut tray = Tray::new(job);
     loop {
         let fine = tokio::select! {
             Some(said) = out.recv() => !said.is_empty() && locks.send(&mut ws, &said).await.is_some(),
             got = next(&mut ws) => match got.and_then(|b| locks.open(&b)) {
                 Some(v) => {
                     quiet = 0;
-                    line.heard(v);
+                    match v["hand"].as_i64() {
+                        Some(n) => tray.put(&app, &line, n, &v),
+                        None => line.heard(v),
+                    }
                     true
                 }
                 None => false,

@@ -38,19 +38,26 @@ fn by_itself(src: &str) -> bool {
 
 /// 대화 AI 가 `[예약]` 으로 맡긴 줄(talk/hand.rs) → 답할 글. 못 알아들었으면 None.
 pub fn book(app: &A, slip: &Slip) -> Option<String> {
-    let from = row::From { src: slip.src, want: slip.want, effort: slip.here["effort"].as_str(), att: slip.att, thread: slip.here["thread"].as_i64() };
+    let from = row::From {
+        src: slip.src,
+        want: slip.want,
+        effort: slip.here["effort"].as_str(),
+        att: slip.att,
+        thread: slip.here["thread"].as_i64(),
+        capped: truthy(&slip.here["capped"]),
+    };
     if by_itself(slip.src) {
         return None;
     }
     book::book(app, slip.line, slip.said, from)
 }
 
-/// 맡은 일이 도구로 부탁한 예약(agents/tools.rs) → {"item", "say"}. src 는 그 일을 맡긴 말이 온 곳.
-pub fn later(app: &A, text: &str, when: &str, src: &str) -> Result<Value, Bad> {
+/// 맡은 일이 도구로 부탁한 예약(agents/tools.rs) → {"item", "say"}. src 는 그 일을 맡긴 말이 온 곳, capped 는 그 일에 붙은 상한.
+pub fn later(app: &A, text: &str, when: &str, src: &str, capped: bool) -> Result<Value, Bad> {
     if by_itself(src) {
         return bad(403, "예약이나 바깥 알림으로 시작한 일은 새 예약을 만들지 못해요. 결과 글에 적어 두면 사용자가 정해요.");
     }
-    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", ..Default::default() })
+    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", capped, ..Default::default() })
 }
 
 /// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고 어떻게 적었는지 말한다. 때가 없으면 None(메모 몫).
@@ -72,8 +79,8 @@ pub fn bring(s: &Store, text: &str, at: &str) -> bool {
 }
 
 /// 사람이 카드에서 만들기로 고른 예약(agents/left.rs) → {"item", "say"}. 그 스레드에 이어 붙는다.
-pub fn by_card(app: &A, text: &str, when: &str, thread: Option<i64>) -> Result<Value, Bad> {
-    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", thread, ..Default::default() })
+pub fn by_card(app: &A, text: &str, when: &str, thread: Option<i64>, capped: bool) -> Result<Value, Bad> {
+    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", thread, capped, ..Default::default() })
 }
 
 /// 때로 읽히는 말인가.
