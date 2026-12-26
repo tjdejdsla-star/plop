@@ -6,6 +6,11 @@ const logo=(x,y,z)=>`<use href="#ap" x="${x}" y="${y}" width="${z}" height="${z}
 const hand=c=>`<path class="hand ${c}" d="M0 0V15L3.900 11.500 6.400 17.200 8.900 16.100 6.400 10.600H11.600z"/>`;
 const pill=(x,y,w,say,c)=>`<g class="${c}"><rect class="ink" x="${x}" y="${y}" width="${w}" height="26" rx="13"/><text class="on" x="${x+w/2}" y="${y+17.5}" text-anchor="middle">${say}</text></g>`;
 const tick=(x,y,c)=>`<path class="tick ${c}" d="m${x} ${y} 4.500 4.500 9-9.500"/>`;
+const seal=(x,y,c)=>`<g class="${c}"><circle class="ink" cx="${x}" cy="${y}" r="9"/><path class="arrow" d="m${x-4} ${y+.5} 3 3 5.500-6"/></g>`;
+/* plop 이 맡은 일 한 장: 제목, 하는 중이면 도는 고리에서 끝난 표시로, 세 걸음. says 는 걸음마다의 이름, dots 는 그 걸음을 맡은 AI 의 색 */
+const job=(x,y,w,title,says=[],dots=[])=>{const one=(w-12)/3,at=i=>x+i*(one+6);
+ return`<text class="bold" x="${x}" y="${y+13}">${title}</text><circle class="ring" cx="${x+w-9}" cy="${y+8}" r="7"/>${seal(x+w-9,y+8,'done')}
+ ${[0,1,2].map(i=>`${bar(at(i),y+28,one,4)}${bar(at(i),y+28,one,4,`strong g${i+3}`)}${says[i]?`${dots[i]?`<circle cx="${at(i)+4}" cy="${y+48}" r="4" fill="${dots[i]}"/>`:''}<text class="dim small" x="${at(i)+(dots[i]?14:0)}" y="${y+52}">${says[i]}</text>`:''}`).join('')}`};
 const edge=H=>`<rect class="edge" x=".5" y=".5" width="399" height="${H-1}" rx="13.500"/>`;
 const svg=(H,inside)=>`<svg class="scene" viewBox="0 0 400 ${H}" aria-hidden="true">${inside}</svg>`;
 /* 바닥 위에 놓은 그림. 아래의 고르는 줄과 섞여 보이지 않는다 */
@@ -27,7 +32,7 @@ function chrome(kind,t,low){
   <g class="folder"><path class="dark" d="M186 97q0-4 4-4h7l4 4h13q4 0 4 4v13q0 4-4 4h-24q-4 0-4-4z"/>${hand('grab')}</g>${hand('h3')}`);
  // 보던 페이지를 맡긴다: 위쪽 단추를 누르고 한 줄 적는다
  const give=`<g class="s1">${tab(62,1)}${tools(1)}${bar(24,84,120,10)}${[0,1,2,3,4].map(i=>`<path class="rule" d="M24 ${112.5+i*28}H376"/>${bar(24,123+i*28,64)}${bar(150,123+i*28,90)}${bar(290,123+i*28,46)}`).join('')}
-  <g class="pop"><rect class="paper edge" x="196.500" y="70.500" width="188" height="44" rx="14"/><text x="210" y="97">${t('이 표 정리해 줘','Tidy this table')}</text><rect class="paper cover" x="208" y="82" width="124" height="22"/><circle class="ink" cx="362" cy="92.500" r="12"/><path class="arrow" d="M362 98v-11m-4.500 4.500 4.500-4.500 4.500 4.500"/></g>${hand('h1')}</g>`;
+  <g class="pop"><rect class="paper edge" x="196.500" y="70.500" width="188" height="44" rx="22"/><text x="210" y="97">${t('이 표 정리해 줘','Tidy this table')}</text><rect class="paper cover" x="208" y="82" width="124" height="22"/><circle class="ink" cx="362" cy="92.500" r="12"/><path class="arrow" d="M362 98v-11m-4.500 4.500 4.500-4.500 4.500 4.500"/></g>${hand('h1')}</g>`;
  // 새 탭에서 대신 찾고 적는다
  const work=`<g class="s2">${tab(62)}${tab(172,1,1)}${tools(1)}${[0,1,2].map(i=>`${bar(24,94+i*gap,44)}<rect class="edge" x="92.500" y="${82.5+i*gap}" width="250" height="30" rx="8"/><rect class="dark f${i}" x="106" y="${94+i*gap}" width="${[128,184,96][i]}" height="7" rx="3.500"/><path class="tick k${i}" d="m356 ${98+i*gap} 4.500 4.500 9-9.500"/>`).join('')}</g>`;
  // 지켜보다가 바뀌면 알린다
@@ -38,18 +43,13 @@ function chrome(kind,t,low){
  return`${frame(give+work+watch)}<div class="says">${says.map((s,i)=>`<p class="c${i+1}">${s}</p>`).join('')}</div>`
 }
 
-/* 맡긴 한 줄이 여러 걸음으로 나뉘어 끝난다 */
-function hello(t){
- const steps=[t('항공권 찾기','Find flights'),t('숙소 비교하기','Compare stays'),t('일정 짜기','Plan the days')];
- return desk(212,`<rect class="paper edge" x="12.500" y="12.500" width="375" height="44" rx="22"/><text x="32" y="39.500" class="say">${t('제주 2박 3일 계획 짜 줘','Plan 3 days in Jeju')}</text><rect class="paper cover2" x="30" y="24" width="180" height="22"/><circle class="ink press" cx="365" cy="34.500" r="13"/><path class="arrow" d="M365 40.500v-12m-5 5 5-5 5 5"/>
- ${steps.map((s,i)=>{const y=88+i*42;return`<path class="rule b${i+2}" d="M32 ${i?y-42:57}v${i?42:y-57}"/><g class="b${i+2}"><circle class="paper edge" cx="32" cy="${y}" r="5.500"/><text x="52" y="${y+4.500}">${s}</text>${bar(216,y-3.500,128,7,'fill')}</g>${bar(216,y-3.500,128,7,`dark g${i+3}`)}${tick(356,y,`b${i+4}`)}`}).join('')}`)
-}
+/* 한 줄 적어 보내면 plop 이 걸음을 나눠 끝낸다 */
+const hello=t=>desk(158,`<rect class="paper edge" x="14.500" y="14.500" width="371" height="42" rx="21"/><path class="plus" d="M30 35.500h11m-5.500-5.500v11"/><text class="dim ph" x="54" y="40">${t('메시지 입력','Message')}</text><g class="said"><text x="54" y="40">${t('제주 2박 3일 계획 짜 줘','Plan 3 days in Jeju')}</text><rect class="paper cover2" x="52" y="24" width="180" height="22"/></g>
+ <g class="press"><circle class="ink" cx="364.500" cy="35.500" r="13"/><path class="arrow" d="M364.500 41.500v-12m-5 5 5-5 5 5"/></g>
+ <g class="b2"><rect class="paper edge" x="14.500" y="66.500" width="371" height="77" rx="16"/>${job(32,79,336,t('제주 여행 계획','Jeju trip'),[t('항공권','Flights'),t('숙소','Stays'),t('일정','Schedule')])}</g>`);
 
-/* 이은 AI 마다 일을 나눠 준다. ais 는 색 */
-function ai(t,ais,low){
- const H=low?76:132,mid=H/2,gap=low?23:38,y=i=>mid+(i-(ais.length-1)/2)*gap;
- return desk(H,`${logo(28,mid-18,36)}${ais.map((c,i)=>`<path class="rule b1" d="M72 ${mid}C106 ${mid} 104 ${y(i)} 138 ${y(i)}"/><g class="b2"><circle cx="150" cy="${y(i)}" r="4.500" fill="${c}"/>${bar(168,y(i)-3.500,176,7,'fill')}</g>${bar(168,y(i)-3.500,176,7,`dark g${3+i}`)}${tick(356,y(i),`b${4+i}`)}`).join('')}`)
-}
+/* 이은 AI 가 걸음을 나눠 맡는다. 하나뿐이면 그 AI 가 다 한다. ais 는 색 */
+const ai=(t,ais)=>desk(76,job(14,12,372,t('발표 자료 만들기','Make a slide deck'),[t('찾기','Research'),t('쓰기','Write'),t('검토','Review')],[0,1,2].map(i=>ais[i%ais.length])));
 
 /* Mac 의 권한 셋으로 하는 일: 폴더의 문서를 읽고, 앱을 누르고, 화면을 본다 */
 function mac(t){
@@ -76,15 +76,13 @@ function level(t,which){
   auto:[[t('파일 고치기','Edit files')],[t('앱 설치하기','Install an app'),0,t('AI가 검토','AI review')]],
   super:[[t('앱 설치하기','Install an app')],[t('파일 지우기','Delete files'),ask]]}[which];
  return desk(76,`<path class="rule" d="M0 38H400"/>${rows.map(([say,ask,then],i)=>{const y=19+i*38,b=i?4:1;
-  return`<g class="b${b}">${logo(16,y-9,18)}<text x="46" y="${y+4.500}">${say}</text></g>${ask?`<g class="v${i} b${b}"><rect class="ink" x="316" y="${y-13}" width="68" height="26" rx="13"/><text class="on" x="350" y="${y+4.500}" text-anchor="middle">${t('허용','Allow')}</text></g>${hand(`w${i}`)}`:then?`<text class="dim v${i} b${b}" x="384" y="${y+4.500}" text-anchor="end">${then}</text>`:''}${tick(366,y,ask||then?`b${b+2} late`:`b${b+1}`)}`}).join('')}`)
+  return`<text class="b${b}" x="14" y="${y+4.500}">${say}</text>${ask?`<g class="v${i} b${b}"><rect class="ink" x="320" y="${y-13}" width="66" height="26" rx="13"/><text class="on" x="353" y="${y+4.500}" text-anchor="middle">${t('허용','Allow')}</text></g>${hand(`w${i}`)}`:then?`<text class="dim v${i} b${b}" x="386" y="${y+4.500}" text-anchor="end">${then}</text>`:''}${seal(377,y,ask||then?`b${b+2}`:`b${b+1}`)}`}).join('')}`)
 }
 
-/* 폰에서 맡기면 집의 컴퓨터가 하고, 끝나면 폰에 알린다 */
-const phone=t=>desk(236,`<rect class="paper edge" x="34.500" y="10.500" width="112" height="215" rx="22"/>${bar(74,20,34,9,'dark')}
- <g class="b1"><rect class="fill" x="46" y="150" width="90" height="42" rx="13"/><text x="56" y="167.500">${t('회의록','Tidy my')}</text><text x="56" y="183.500">${t('정리해 줘','notes')}</text></g>
- <path class="rule b2" d="M160 118H196"/><path class="rule b2" d="m190 112 6 6-6 6"/>
- <g><rect class="paper edge" x="210.500" y="46.500" width="162" height="116" rx="11"/>${logo(222,57,16)}<path class="rule" d="M211 82H372M268 163v18M314 163v18M246 181.500H336"/></g>${[0,1,2].map(i=>`${bar(226,97+i*21,104,7,'fill')}${bar(226,97+i*21,[104,84,96][i],7,`dark g${i+3}`)}${tick(344,100.500+i*21,`b${i+4}`)}`).join('')}
- <g class="b7"><rect class="paper edge" x="42.500" y="42.500" width="96" height="34" rx="11"/>${logo(50,51,17)}<text x="73" y="64">${t('다 했어요','All done')}</text></g>`);
+/* 폰에서 맡기고 폰에서 끝난 것을 본다. 지금 쓰는 스레드 화면의 말풍선과 일 한 장 */
+const phone=t=>desk(184,`<path class="case" d="M106 184V42q0-30 30-30H264q30 0 30 30V184"/>${bar(176,23,48,12,'dark')}
+ <g class="b1"><rect class="fill" x="${t(158,174)}" y="54" width="${t(122,106)}" height="32" rx="14"/><text x="${t(219,227)}" y="74.500" text-anchor="middle">${t('회의록 정리해 줘','Tidy my notes')}</text></g>
+ <g class="b2"><rect class="paper edge" x="120.500" y="98.500" width="159" height="60" rx="14"/>${job(134,113,132,t('회의록 정리','Meeting notes'))}</g>`);
 
 const KIND={hello,ai,mac,set,allow,level,phone};
 return(kind,t,...more)=>KIND[kind]?KIND[kind](t,...more):chrome(kind,t,...more)

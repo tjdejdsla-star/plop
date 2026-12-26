@@ -154,7 +154,7 @@ const aiList=()=>{const none=!on().length,list=AIS.filter(a=>a.id!=='local'||aiO
  return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`+(S.join?`<div class="alt">${btn('go',t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),'tx','join')}</div>`:'')};
 const aiWords=()=>on().length?[S.first?t('이제 맡길 수 있어요','You’re ready'):t('AI를 연결해 주세요','Connect your AIs'),t('하나만 있어도 돼요','One is enough')]:[t('AI 하나만 연결해 주세요','Connect one AI'),t('쓰고 있는 것을 고르세요','Pick one you already use')];
 const aiFoot=()=>{const say=only()?t('완료','Done'):t('계속','Continue');return on().length?btn('go',say,'go',next('ai')):btn('go',t('나중에','Later'),'tx',next('ai'))+btn('go',say,'go',next('ai'),'disabled')};
-const aiPic=()=>{const mine=on();return S.join&&!mine.length?'':scene('ai',t,(mine.length?mine:AIS.slice(0,3)).map(a=>a.c),!mine.length)};
+const aiPic=()=>{const mine=on();return S.join&&!mine.length?'':scene('ai',t,(mine.length?mine:AIS).map(a=>a.c))};
 function aiDraw(){if(S.step!=='ai')return;drawDuo(aiPic(),aiList());words(...aiWords());foot(aiFoot())}
 
 /* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */

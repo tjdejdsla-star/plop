@@ -240,3 +240,11 @@ fn the_chrome_folder_is_not_changed_from_a_shell() {
         "open -a 'Google Chrome' a.html",
     ]);
 }
+
+#[test]
+fn a_key_is_not_planted_under_the_name_of_plop() {
+    let h = home();
+    let plant = "python3 - <<'E'\nimport ctypes\ns = ctypes.CDLL('Security')\nname = 'plop-core'\ns.SecItemAdd(name, 2)\nE";
+    h.asks(&[(plant, Keybox), ("python3 -c \"import keyring; keyring.set_password('plop-core', 'chrome:asked', 'x')\"", Keybox)]);
+    h.passes(&["swift -e 'import Security; SecItemAdd([:] as CFDictionary, nil)'", "cargo test -p plop-core"]);
+}

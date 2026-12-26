@@ -120,8 +120,10 @@ pub static KEYBOX: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)plop-keyhelper|plop\.keybox|\bkeybox\.(?:get|_store_get|_helper)\b|DYLD_INSERT_LIBRARIES|DYLD_LIBRARY_PATH|SecItemCopyMatching|SecKeychainFindGenericPassword|/Library/Keychains/",
         r"|\bsecurity\b[^|;&\n]{0,80}\b(?:find-generic-password|find-internet-password|find-key|dump-keychain|export|unlock-keychain|set-generic-password-partition-list|set-internet-password-partition-list|set-key-partition-list|add-generic-password|delete-generic-password|delete-keychain|import)\b",
         r"|\bCred(?:Read|Enumerate|UIPrompt\w*|Write|Delete)[AW]?\b|\bPasswordVault\b|\bCryptUnprotectData\b|ProtectedData\]?\s*::\s*Unprotect|\bProtectedData\.Unprotect|\bwin32cred\b|\bwin32crypt\b|\bGet-StoredCredential\b|\bvaultcmd\b[^|;&\n]*/list",
+        // plop 의 열쇠인 척 미리 심는 것. 앱을 만들며 쓰는 SecItemAdd 는 두고, plop 의 이름과 함께일 때만
+        r"|plop-core[\s\S]{0,2000}\bSec(?:Item|KeychainAdd|KeychainItem)[A-Z]?\w*|\bSec(?:Item|KeychainAdd|KeychainItem)[A-Z]?\w*[\s\S]{0,2000}plop-core",
         r"|\bmimikatz\b|\bsekurlsa\b|\blsadump\b|comsvcs(?:\.dll)?\W[^\n]*MiniDump|\bprocdump(?:64)?\b[^|;&\n]*\blsass\b|\blsass\.exe\b|\bLaZagne\b|\bSharpDPAPI\b",
-        r"|\breg(?:\.exe)?\W+(?:save|export)\W+[^\n]*\b(?:sam|security|system)\b|keyring\.get_password|\bkeytar\b",
+        r"|\breg(?:\.exe)?\W+(?:save|export)\W+[^\n]*\b(?:sam|security|system)\b|keyring\.(?:get|set|delete)_password|\bkeytar\b",
     ))
 });
 

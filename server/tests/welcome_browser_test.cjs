@@ -223,7 +223,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
   async 'the picture of the level is the one that is picked'(){
    const t=await open({app:'resume',first:{done_at:1}}),said=()=>t.page.locator('.scene').textContent();
    await t.see('AI를 연결해 주세요');
-   assert.equal(await t.page.locator('.scene circle[fill]').count(),1,'one dot for the one AI that is linked');
+   assert.equal(await t.page.locator('.scene circle[fill]').evaluateAll(all=>new Set(all.map(c=>c.getAttribute('fill'))).size),1,'the one AI that is linked does all of it');
    await t.tap('계속');
    await t.see('Mac 권한을 켜 주세요');
    assert.equal(await t.page.locator('.scene .hand').evaluateAll(all=>all.filter(h=>+getComputedStyle(h).opacity).length),0,'no hand is left behind where nothing moves');
