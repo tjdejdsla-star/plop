@@ -109,6 +109,7 @@ swap() {   # $1 에 갖춘 것을 제자리에, 쓰던 것은 $OLD 에
 # ---------------------------------------------------------------- plop 의 앱(응용 프로그램 폴더)
 MINE="app.sungdong.hub.mac app.plop.mac"   # plop 의 Mac 앱이 쓰는 묶음 이름들
 SETUP=app.plop.setup                       # 받은 디스크 이미지 속의 plop.app. Mac 앱이 돌지 않는 Mac 에서는 이것이 그대로 앱이다
+TEAM=""                                    # 새 앱을 서명했어야 할 팀. 되돌릴 때는 비워 둔다: 이 Mac 에서 쓰던 앱을 제자리에 놓을 뿐이다
 RELEASED=100000000000                      # 공개한 앱의 판 번호는 지은 때(202612211436)다. 이보다 작으면 직접 지은 앱
 id_of() { fact "$1/Contents/Info.plist" CFBundleIdentifier; }
 build_of() { fact "$1/Contents/Info.plist" CFBundleVersion; }
