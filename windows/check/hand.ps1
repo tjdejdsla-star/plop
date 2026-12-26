@@ -156,10 +156,14 @@ function Start-Resting {
 # 맡긴 일이 하나도 없으면 하나 만든다
 function Have-Work { if (-not @(Threads).Count) { $null = Give '가족 여행 일정 짜 줘' } }
 # 제목 막대의 단추: 접기 0, 크게 1, 닫기 2
-function Caption($nth) {
+function Caption-Spot($nth) {
     $all, $r = [Win]::Rect((Window)), [Win+R]::new()
     $null = [Win]::DwmGetWindowAttribute((Window), 5, [ref]$r, 16)
-    Click (Window) ($all.L + $r.L + ($r.Rt - $r.L) * ($nth + 0.5) / 3) ($all.T + ($r.T + $r.B) / 2)
+    [int]($all.L + $r.L + ($r.Rt - $r.L) * ($nth + 0.5) / 3), [int]($all.T + ($r.T + $r.B) / 2)
+}
+function Caption($nth) {
+    $x, $y = Caption-Spot $nth
+    Click (Window) $x $y
 }
 function Title-Twice { $r = [Win]::Rect((Window)); Click (Window) (($r.L + $r.Rt) / 2) ($r.T + 16) -Times 2 }
 # 창을 앞에 둔다. 이 점검은 뒤에서 돌아, 윈도우가 여기서 켠 것을 앞으로 내주지 않을 때가 있다. 그때는 사람처럼 제목 막대를 누른다

@@ -95,7 +95,7 @@ Check '창을 열 때: 처음 맺힌 물방울이 홈의 물방울과 같은 자
             $script:film = @(Film ([int](($r.L + $r.Rt) / 2) - 226) ($r.T + 80) 200 $before)
         }
         Film-Strip $film 200 'window-열기'
-        $last, $grown = $film[-1], $film[0].at + 700   # 맺혀서 다 자라기까지
+        $last, $grown = $film[-1], ($film[0].at + 700)   # 맺혀서 다 자라기까지
         $far = @($film | Where-Object at -gt $grown | ForEach-Object { [math]::Round([Win]::Apart($_.dots, $last.dots, 24), 3) })
         Write-Host "     $($film.Count)장, 마지막과 다른 몫: $far"
         Must (($far | Measure-Object -Maximum).Maximum -lt 0.06) "물방울이 바뀌거나 비는 때가 있어요: $far"

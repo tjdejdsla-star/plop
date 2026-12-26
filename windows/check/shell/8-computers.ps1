@@ -60,7 +60,7 @@ Check '집 PC 를 볼 때도 위는 한 줄: 이름과 단추가 제목 막대 �
     Start-Sleep 1
     Shot 'computers-집-가득'
     Must (Shown (Back-Button)) '가득 채우니 돌아가는 단추가 없어요'
-    Press-Until { Caption 1 } { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
+    Press-Until { Caption 1 } { -not [Win]::IsZoomed((Window)) } { "되돌아오지 않아요. 단추 자리 $(Caption-Spot 1)" }
     Press-Until { Caption 0 } { [Win]::IsIconic((Window)) } '접히지 않아요'
     $null = [Win]::ShowWindow((Window), 9)
     $null = Until { At-Home } '펴니 집 컴퓨터의 화면이 아니에요'
