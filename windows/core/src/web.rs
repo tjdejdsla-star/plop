@@ -135,7 +135,11 @@ mod tests {
             (["이 Mac", "키체인"], "키는 Windows 자격 증명 관리자에 잠가 두고")
         };
         for part in [&html, &app] {
-            assert!(!part.contains("/* piece ") && wrong.iter().all(|w| !part.contains(w)));
+            let part = part.replace("이 Mac(PC)", ""); // 다른 컴퓨터의 단추 이름은 그쪽이 무엇이든 맞게 둘 다 적는다
+            for word in wrong.iter().chain([&"/* piece "]) {
+                let near = part.find(word).map(|at| part[at..].chars().take(60).collect::<String>());
+                assert_eq!(near, None, "{word}");
+            }
         }
         assert!(app.contains("/Mac/.test") && app.contains(locked));
         // 지시문의 when= 은 받은 말에서 찾을 낱말이라 그대로여야 한다
