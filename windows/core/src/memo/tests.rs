@@ -112,6 +112,25 @@ fn the_same_link_is_kept_once() {
 }
 
 #[test]
+fn a_title_someone_wrote_stays_when_the_memo_is_read_again() {
+    let (app, link) = (crate::engines::test_app(), "https://a.example/title");
+    let (s, said) = (&app.store, r#"{"title": "봄에 걷는 길", "line": "주말에 좋아요"}"#);
+    table::tables(s);
+    let read = || thought::read(&crate::engines::Outcome { text: said.into(), ..Default::default() }).unwrap();
+    let shown = |id| (memo(s, id).s("title").to_string(), memo(s, id).json("think")["title"].clone());
+    let id = keep(s, link).ids[0];
+    table::set(s, id, json!({"title": "Spring walks", "state": "kept"}));
+    think::write(s, &memo(s, id), read(), now());
+    assert_eq!(shown(id), ("Spring walks".into(), json!("봄에 걷는 길")), "쉬운 제목은 plop 이 붙인다");
+    let before = memo(s, id);
+    acts::edit(&app, id, &json!({"title": "토요일에 걷기"})).unwrap();
+    for seen in [before, memo(s, id)] {
+        think::write(s, &seen, read(), now());
+        assert_eq!(shown(id), ("토요일에 걷기".into(), json!("토요일에 걷기")), "읽는 사이에 고쳤어도, 그 뒤에 다시 읽어도");
+    }
+}
+
+#[test]
 fn a_secret_is_not_kept() {
     let s = store();
     let secret = format!("비밀번호는 {}", "abcd1234");
