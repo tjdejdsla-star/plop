@@ -1,17 +1,17 @@
-/* 메모: 찾아 온 것, 담아 둔 것, 설치한 것. 자료는 GET /dig 한 벌이고, 누르면 화면을 먼저 바꾼 뒤 보낸다.
-   X.pick 이 보고 있는 자리다: tab 은 칸, sub 는 지난 것(past)이나 휴지통(bin), id 는 자료("s12" 찾아 온 것, "m34" 메모, "end" 끝) */
-const ME={tab:'found',at:'',edit:null,shown:'',lit:''};
+/* 메모: 찾아온 것, 저장한 것, 적용한 것. 자료는 GET /dig 한 벌이고, 누르면 화면을 먼저 바꾼 뒤 보낸다.
+   X.pick 이 보고 있는 자리다: tab 은 칸, sub 는 지난 것(past)이나 휴지통(bin), id 는 자료("s12" 찾아온 것, "m34" 메모, "end" 끝) */
+const ME={tab:'found',at:'',edit:null,shown:'',lit:'',deep:''};
 const homeTab=()=>digTabs().some(([k])=>k===ME.tab)?ME.tab:digTabs()[0][0];
 const nook=(tab,id='',sub='')=>({key:'memo',tab,sub,id});
 const DIG={draw:()=>renderTool(),say:(text,undo)=>message(text,undo),why:(e,text)=>failure(e,text),again:()=>reload(digRead.busy,digLoad)};
-/* 다른 화면에서 온 번호(메모 12, 찾아 온 것 3)와 적어 둔 자리를 지금 있는 자리로 */
+/* 다른 화면에서 온 번호(메모 12, 찾아온 것 3)와 적어 둔 자리를 지금 있는 자리로 */
 function memoPick(p){
  if(!p)return nook(homeTab());
  if(p.tab)return nook(p.tab,p.id,p.sub);
  const id=/^\d+$/.test(p.id)?(p.key==='memo'?'m':'s')+p.id:String(p.id||''),at=digAt(id);
  return at?nook(at.tab,at.sub==='bin'?'':id,at.sub):nook(S.dig?homeTab():'',id)
 }
-/* 찾아 온 것은 늘 하나가 앞에 나와 있다. 보던 것, 없으면 안 본 첫 것 */
+/* 찾아온 것은 늘 하나가 앞에 나와 있다. 보던 것, 없으면 안 본 첫 것 */
 function memoSpot(){
  let p=X.pick;if(!p.tab)p=X.pick=memoPick({key:p.id[0]==='s'?'sug':'memo',id:p.id});
  if(!digTabs().some(([k])=>k===p.tab))p=X.pick=nook(homeTab());
@@ -19,7 +19,12 @@ function memoSpot(){
   const rows=S.dig.found,has=id=>id==='end'&&rows.length||rows.some(d=>d.key===id);
   if(!has(p.id))X.pick=p=nook('found',has(ME.at)?ME.at:(rows.find(d=>d.new)||rows[0])?.key||'');
   ME.at=p.id
- }else if(p.id&&!digAt(p.id))X.pick=p=nook(p.tab,'',p.sub);
+ }else if(p.id){
+  // 맡기거나 되돌려 자리가 옮겨진 것은 연 채로 따라간다
+  const at=digAt(p.id);
+  if(!at)X.pick=p=nook(p.tab,'',p.sub);
+  else if(at.tab!==p.tab||at.sub!==p.sub)X.pick=p=nook(at.tab,at.sub==='bin'?'':p.id,at.sub)
+ }
  ME.tab=p.tab;return p
 }
 function memoGo(id){X.pick=nook('found',id);renderTool()}
@@ -27,12 +32,12 @@ const memoShow=(p,mode='push')=>showTool('memo',p,mode);
 const nextNew=id=>{const l=S.dig.found,i=l.findIndex(d=>d.key===id);return ([...l.slice(i+1),...l.slice(0,i)].find(d=>!d.kept)||{key:'end'}).key};
 function memoKeep(d){
  const id=d.key;
- digChange(DIG,id,'keep',()=>{d.kept=true;d.new=false},'담아 뒀어요',()=>memoUnkeep(d,true));
+ digChange(DIG,id,'keep',()=>{d.kept=true;d.new=false},'저장했어요',()=>memoUnkeep(d,true));
  setTimeout(()=>{if(X.tool==='memo'&&X.pick.id===id&&digOf(id)?.kept)memoGo(nextNew(id))},reduce.matches?0:280)
 }
 function memoUnkeep(d,back){
  const now=digOf(d.key)||d;
- digChange(DIG,d.key,'unkeep',()=>{now.kept=false;now.state='';if(back&&X.tool==='memo')X.pick=nook('found',d.key);else if(d.key[0]==='m'){digTake(d.key);X.pick=nook(X.pick.tab,'',X.pick.sub)}},back?'':'담기를 취소했어요')
+ digChange(DIG,d.key,'unkeep',()=>{now.kept=false;now.state='';if(back&&X.tool==='memo')X.pick=nook('found',d.key);else if(d.key[0]==='m'){digTake(d.key);X.pick=nook(X.pick.tab,'',X.pick.sub)}},back?'':'저장을 취소했어요')
 }
 function memoDrop(d){
  const at=digAt(d.key);if(!at)return;
@@ -55,15 +60,8 @@ function memoBack(d){
  const row=foldRow(d.key);
  digChange(DIG,d.key,'back',()=>{S.dig.bin=S.dig.bin.filter(v=>v!==d)},r=>r?.say||'복구했어요');row?.()
 }
-/* 맡기면 스레드가 생긴다. 도구를 붙이는 일이었으면 '설치한 것'으로 따라간다 */
-async function memoAsk(d){
- const id=d.key;
- await digChange(DIG,id,'do',()=>{d.kept=true;d.new=false;d.state='run';d.is='하는 중';d.turn=false},'맡겼어요',null,{to:'task'});
- if(digOf(id)?.state!=='run')return;
- digPut(await jget('/dig').catch(()=>null));
- const n=digOf(id)?.memo||+id.slice(1),it=S.dig.installed.find(v=>v.memo===n);
- if(it&&X.tool==='memo'&&X.pick.id===id)memoShow(nook('installed'))
-}
+/* 맡기면 스레드가 생기고, 메모는 '적용한 것'으로 옮겨진다 */
+const memoAsk=d=>digChange(DIG,d.key,'do',()=>{d.kept=true;d.new=false;d.state='run';d.is='하는 중';d.turn=false},'맡겼어요',null,{to:'task'});
 const memoWhen=d=>popup('auto-more','알림',digWhens().map(([label,i])=>option('me-act',label,'',{k:'move',i,id:d.key})).join('')+(d.remind?'<hr>'+option('me-act','알리지 않기','',{k:'unremind',id:d.key}):''));
 function memoAct(d,k,i){
  if(k==='keep')memoKeep(d);
@@ -72,8 +70,8 @@ function memoAct(d,k,i){
  if(k==='back')memoBack(d);
  if(k==='do')memoAsk(d);
  if(k==='when')memoWhen(d);
- if(k==='front')digChange(DIG,d.key,'front',null,'다시 꺼내 뒀어요');
- if(k==='fold')digChange(DIG,d.key,'fold',()=>{digTake(d.key);S.dig.past[X.pick.tab==='installed'?'installed':'kept'].unshift(d);if(X.pick.id===d.key)X.pick=nook(X.pick.tab)},'지난 것으로 넘겼어요',()=>digChange(DIG,d.key,'front',null,''));
+ if(k==='front')digChange(DIG,d.key,'front',null,'다시 꺼냈어요');
+ if(k==='fold')digChange(DIG,d.key,'fold',()=>{digTake(d.key);S.dig.past[X.pick.tab==='installed'?'installed':'kept'].unshift(d);if(X.pick.id===d.key)X.pick=nook(X.pick.tab)},'지난 자료로 옮겼어요',()=>digChange(DIG,d.key,'front',null,''));
  if(['later','remind','unremind','move','unapply','other'].includes(k))digSend(DIG,d,k,i)
 }
 async function memoSave(){
@@ -101,6 +99,7 @@ async function memoDo(a,d){
  if(a==='act'&&it)memoAct(it,d.k,d.i);
  if(a==='ask'&&it)digMore(DIG,it,+d.i);
  if(a==='more'&&it)memoMore(it);
+ if(a==='deep'&&it){ME.deep=ME.deep===it.key?'':it.key;renderTool();digReveal(q('.dig-text'),q('.dig-deep'),reduce.matches)}
  if(a==='url')window.open(d.url,'_blank','noopener');
  if(a==='find')digSeek(DIG);
  if(a==='edit'&&it){ME.edit={id:it.key,title:it.title||'',text:it.say||''};if(X.pick.id!==it.key)memoShow({key:'memo',id:it.key});renderTool();const t=q('#memo-title');t?.focus();t?.setSelectionRange(t.value.length,t.value.length)}

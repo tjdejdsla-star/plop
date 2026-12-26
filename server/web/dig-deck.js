@@ -1,4 +1,4 @@
-/* 카드 더미 한 벌(좁은 화면의 찾아 온 것). 위아래로 넘기고, 오른쪽으로 밀면 담고, 왼쪽으로 밀면 버린다.
+/* 카드 더미 한 벌(좁은 화면의 찾아온 것). 위아래로 넘기고, 오른쪽으로 밀면 담고, 왼쪽으로 밀면 버린다.
    카드는 손가락이 간 만큼만, 민 쪽으로만 간다. 손을 떼면 그 빠르기로 이어지고 튕기지 않고 선다. 가는 중에도 다시 잡을 수 있다 */
 
 /* 튕기지 않고 서는 용수철. w 는 빠르기이고, 어떤 화면 주사율에서도 같은 길을 간다. 답은 [자리, 빠르기] */
@@ -22,7 +22,7 @@ class PlopDeck{
   get T(){ return this.H+28; }
   make(id){
     const d=this.o.card(id), lift=doc.createElement('div'); lift.className='dg-lift';
-    d.insertAdjacentHTML('beforeend','<span class="dg-sign yes" aria-hidden="true">담기</span><span class="dg-sign no" aria-hidden="true">버리기</span>');
+    d.insertAdjacentHTML('beforeend','<span class="dg-sign yes" aria-hidden="true">저장</span><span class="dg-sign no" aria-hidden="true">버리기</span>');
     this.box.append(lift,d);
     return {id,d,lift,yes:d.querySelector('.yes'),no:d.querySelector('.no'),x:0,vx:0,gap:0,vg:0,side:1,far:null};
   }
