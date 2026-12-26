@@ -10,6 +10,10 @@ set -u
 X="${PLOP_XCRUN:-/usr/bin/xcrun}"
 LOG="${PLOP_SIM_LOG:-}"
 say() { echo "$*" >&2; }
+# 가상 아이폰에 닿지 못한다. 까닭을 찾아 헤매지 않게 다시 부르는 법을 말한다
+if [ -n "${1:-}" ] && [ -n "${CODEX_SANDBOX:-}" ]; then
+  say "Codex 의 샌드박스 안에서는 가상 아이폰을 쓸 수 없어요. 같은 명령을 sandbox_permissions \"require_escalated\" 로 다시 부르세요. 이 도구를 또 부를 때도 처음부터 그렇게 부르면 돼요."; exit 3
+fi
 case "${1:-}" in
   boot)
     want="${2:-}"
