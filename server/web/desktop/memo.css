@@ -13,7 +13,7 @@
 .dig-hl{position:absolute;left:8px;right:8px;top:0;border-radius:14px;background:var(--chosen);pointer-events:none;transition:transform .24s var(--dig),height .24s var(--dig)}
 #library.is-memo{--dig:cubic-bezier(.2,.8,.2,1)}
 .dig-row{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:14px;white-space:normal;overflow:hidden;text-align:left}.dig-row[aria-current]:hover{background:none}.dig-row[aria-current]{outline:none}
-.dig-row .dig-pic{width:48px}.dig-row b{font-size:15px;line-height:21px;font-weight:500;letter-spacing:inherit;color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere}
+.dig-row .dig-pic{width:48px}.dig-row b{font-size:14px;line-height:20px;font-weight:500;letter-spacing:inherit;color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere}
 .dig-row .state{width:8px;margin-right:2px}.dig-check{flex:none;color:var(--mute);margin-right:-4px}.dig-check svg{width:16px;height:16px;stroke-width:2.2}
 .is-leaving{min-height:0!important;pointer-events:none;overflow:hidden}
 .dig-foot{flex:none;padding:6px 8px;border-top:1px solid var(--line)}.dig-foot-row{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;height:32px;min-height:32px;padding:0 12px;font-size:13px;color:var(--mute)}.dig-foot-row svg{width:16px;height:16px}.dig-foot-row .state{width:16px}
@@ -24,18 +24,18 @@
 .dig-tale{flex:0 1 auto;min-height:0;width:min(100%,var(--t));display:flex;flex-direction:column}
 .dig-text{flex:0 1 auto;min-height:0;margin:0 -12px;padding:4px 12px 20px;overflow-y:auto;overscroll-behavior:contain;-webkit-mask:linear-gradient(#000 calc(100% - 20px),#0000);mask:linear-gradient(#000 calc(100% - 20px),#0000);user-select:text;-webkit-user-select:text}
 .dig-text:has(+.is-up):not(:has(.is-talk)){-webkit-mask:linear-gradient(#0000,#000 20px calc(100% - 20px),#0000);mask:linear-gradient(#0000,#000 20px calc(100% - 20px),#0000)}
-.dig-text h1{font-size:28px;line-height:36px;font-weight:640;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:anywhere}
-.dig-lead{margin-top:8px;font-size:17px;line-height:27px;letter-spacing:-.02em;color:var(--text);text-wrap:balance;white-space:pre-line;overflow-wrap:anywhere}
-.dig-facts{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:14px}.dig-facts li{display:grid;grid-template-columns:148px 1fr;gap:16px;align-items:baseline}.dig-facts b{font-size:17px;line-height:26px;font-weight:620;letter-spacing:-.03em;color:var(--ink);text-wrap:balance}.dig-facts span{font-size:15px;line-height:24px;color:var(--mute);text-wrap:pretty}
+.dig-text h1{font-size:22px;line-height:30px;font-weight:640;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+.dig-lead{margin-top:8px;font-size:15px;line-height:24px;color:var(--text);text-wrap:balance;white-space:pre-line;overflow-wrap:anywhere}
+.dig-facts{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:14px}.dig-facts li{display:grid;grid-template-columns:148px 1fr;gap:16px;align-items:baseline}.dig-facts b{font-size:15px;line-height:24px;font-weight:640;letter-spacing:inherit;color:var(--ink);text-wrap:balance}.dig-facts span{font-size:15px;line-height:24px;color:var(--mute);text-wrap:pretty}
 .dig-done{margin-top:20px}
 .dig-links{display:flex;gap:4px;margin:18px 0 0 -10px}.dig-links button{height:32px;min-height:32px;padding:0 10px;border-radius:10px;font-size:14px;color:var(--mute)}.dig-links [aria-expanded=true]{color:var(--ink);font-weight:560}.dig-links small{margin-left:5px;color:var(--faint);font-weight:400}.dig-links .state{display:inline-grid;width:12px;margin-left:6px;vertical-align:-1px}
 .dig-deep{display:none}.is-deep .dig-deep{display:block;margin-top:10px}
-.dig-say{font-size:15px;line-height:25px;color:var(--text);text-wrap:pretty;white-space:pre-line;overflow-wrap:anywhere}.dig-say+.dig-say{margin-top:10px}
+.dig-say{font-size:15px;line-height:24px;color:var(--text);text-wrap:pretty;white-space:pre-line;overflow-wrap:anywhere}.dig-say+.dig-say{margin-top:10px}
 .dig-deep .dig-facts,.dig-more .dig-facts{margin-top:14px;gap:8px}:is(.dig-deep,.dig-more) .dig-facts li{grid-template-columns:104px 1fr}:is(.dig-deep,.dig-more) .dig-facts :is(b,span){font-size:15px;line-height:24px;font-weight:400;letter-spacing:inherit}:is(.dig-deep,.dig-more) .dig-facts b{font-weight:500}
 .dig-deep>.dig-next:first-of-type{margin-top:12px}.dig-deep .dig-next{min-height:44px}
 .dig-text h3{margin:28px 0 6px;font-size:14px;line-height:20px;font-weight:500;color:var(--mute);letter-spacing:inherit}
 .dig-acts{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding-top:8px}.dig-acts :is(.primary,.soft){height:40px;padding:0 18px;font-size:14px;flex:none}.dig-acts .icon:first-child{margin-left:-8px}
-.dig-acts .icon+.icon{margin-left:-4px}.dig-acts .icon svg{width:18px;height:18px}.dig-note{font-size:14px;line-height:20px;color:var(--mute);text-wrap:balance;overflow-wrap:anywhere}.dig-note .state{display:inline-grid;width:14px;margin-right:6px;vertical-align:-2px}
+.dig-acts .icon+.icon{margin-left:-4px}.dig-acts .icon svg{width:18px;height:18px}.dig-note{font-size:13px;line-height:18px;color:var(--mute);text-wrap:balance;overflow-wrap:anywhere}.dig-note .state{display:inline-grid;width:14px;margin-right:6px;vertical-align:-2px}
 .dig-mine{display:table;max-width:86%;margin:16px 0 0 auto;padding:8px 16px;border-radius:20px 20px 5px 20px;background:var(--bubble);color:var(--ink);font-size:15px;line-height:24px;white-space:pre-line;overflow-wrap:anywhere}
 .dig-bell{margin-top:20px}.dig-line{display:flex;align-items:center;gap:12px;min-height:32px;line-height:20px}.dig-line+.dig-line{margin-top:8px}.dig-line b{display:block;font-weight:500;letter-spacing:inherit;color:var(--ink)}.dig-line .soft,.dig-tool .soft{height:32px;min-height:32px;font-size:14px;color:var(--text)}
 .dig-next{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:calc(100% + 16px);min-height:56px;margin:0 -8px;padding:8px 12px 8px 8px;border-radius:14px;white-space:normal;text-align:left}.dig-next .dig-pic{width:52px}.dig-next small{display:block;line-height:16px}.dig-next b{display:block;font-weight:500;line-height:20px;letter-spacing:inherit;color:var(--ink);text-wrap:balance}.dig-next>svg:first-child{width:18px;height:18px;margin:0 3px;color:var(--mute)}.dig-next>.state{width:18px;margin:0 3px}.dig-next>svg:last-child{width:14px;height:14px;color:var(--quiet)}
@@ -65,12 +65,11 @@
 @container memo (max-width:1079px){.dig-side{width:280px}.dig-hero{transition:width .32s cubic-bezier(.32,.72,0,1)}.dig-stage:has(.is-deep,.is-talk){--p:min(112px,18cqh)}.dig-stage{padding-inline:48px}}
 @container memo (max-width:900px){.dig-side{width:240px}.dig-stage{padding-inline:24px 48px}.dig-facts li{grid-template-columns:120px 1fr;gap:12px}}
 @container memo (min-width:1080px){.dig-stage{--p:min(38cqw,460px,70cqh);--t:460px;flex-direction:row;gap:clamp(24px,4cqw,72px)}.dig-now .dig-stage{--p:min(34cqw,460px,70cqh);padding-right:56px}.dig-tale{max-height:100%}
-.dig-text h1{font-size:32px;line-height:42px}.dig-lead{font-size:18px;line-height:29px}
 .dig-fold{display:flex;flex-direction:column}.dig-fold:not(.has-talk) .dig-links{order:1}.dig-fold:not(.has-talk) [data-k=deep]{display:none}.dig-fold:not(.is-talk) .dig-deep{display:block;margin-top:28px}.has-talk:not(.is-talk) .dig-deep{margin-top:14px}.has-talk:not(.is-talk) [data-k=deep]{color:var(--ink);font-weight:560}}
 @container memo (min-width:1560px){.dig-side{width:340px}:is(.dig-stage,.dig-now .dig-stage){--p:min(600px,76cqh);--t:680px;gap:64px}
-.dig-text h1{font-size:40px;line-height:52px;letter-spacing:-.04em}.dig-lead{margin-top:12px;font-size:21px;line-height:34px}
-.dig-text>.dig-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:40px}.dig-text>.dig-facts li{display:block}.dig-text>.dig-facts :is(b,span){display:block}.dig-text>.dig-facts b{font-size:21px;line-height:30px}.dig-text>.dig-facts span{margin-top:4px;font-size:16px;line-height:25px}
-.dig-fold .dig-deep{margin-top:36px}.dig-say,.dig-me,.dig-re{font-size:16px;line-height:27px}.dig-links button,.dig-note{font-size:15px}.dig-acts{padding-top:12px}.dig-acts :is(.primary,.soft){height:44px;padding:0 22px;font-size:15px}
+.dig-text h1{font-size:28px;line-height:36px;letter-spacing:-.03em}.dig-lead{margin-top:12px}
+.dig-text>.dig-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:40px}.dig-text>.dig-facts li{display:block}.dig-text>.dig-facts :is(b,span){display:block}.dig-text>.dig-facts span{margin-top:4px}
+.dig-fold .dig-deep{margin-top:36px}.dig-acts{padding-top:12px}
 .dig-cards{width:min(100% - 40px,1720px);grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}.dig-page>.dig-foot,.dig-head{width:min(100% - 48px,1720px)}}
 @container memo (max-height:620px){.dig-stage{padding-block:8px 12px}.dig-one .dig-stage{padding-top:44px}.dig-text>.dig-facts{margin-top:18px;gap:8px}}
 @media(prefers-reduced-motion:reduce){.dig-hl{transition:none}.dig-gave{animation:none}.dig-ends button{transition:none}}
