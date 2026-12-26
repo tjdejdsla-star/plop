@@ -117,6 +117,9 @@ async function page(t, line) {
     const spot = /위치 \(\d+, \d+\)/.exec(said)[0];
     await t.heard(spot, '제목을 더 크게 해 줘');
     await settled(t, line);
+    await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
+    await t.press('#messages .rc [data-rc^="file:"]');
+    await t.sees('#output iframe');
   });
   await t.check('위치 표시: Esc 로 그만둠', async () => {
     await open(t, line);

@@ -21,11 +21,11 @@ function screenSwitch(act,on,label){
 function screenBox(){
   const s=WATCH.now;
   if(!s) return '';
-  const rows=[s3r('폰에서 이 Mac 화면 보기',screenSwitch('swon',s.on,'폰에서 이 Mac 화면 보기'),s.on?'':'켜면 연결한 폰에서 이 Mac 을 보고 다룰 수 있어요')];
+  const rows=[s3r('폰에서 이 Mac 화면 보기',screenSwitch('swon',s.on,'폰에서 이 Mac 화면 보기'))];
   if(s.on&&s.password){
     const spaced=s.password.replace(/(\d{4})(\d{4})/,'$1 $2');
     rows.push(s3r('화면 보기 암호',`<span class="s3q swpw">${esc(spaced)}</span><button type="button" class="s3b" data-s3="swnew"${WATCH.busy?' disabled':''}>바꾸기</button>`,'폰에서 화면을 처음 열 때 적어요'));
-    rows.push(s3r('집 밖에서도 화면 보기',screenSwitch('swfar',s.relay,'집 밖에서도 화면 보기'),s.relay?'':'지금은 같은 Wi-Fi 에서만 보여요'));
+    rows.push(s3r('집 밖에서도 화면 보기',screenSwitch('swfar',s.relay,'집 밖에서도 화면 보기')));
     // 한 대뿐이면 맨 위의 스위치와 같은 말이다
     const devices=HP4.lk&&HP4.lk.devices.length>1?HP4.lk.devices:[];
     devices.forEach(d=>{ const name=d.name||'이름 없는 기기';

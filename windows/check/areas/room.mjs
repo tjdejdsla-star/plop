@@ -139,6 +139,8 @@ async function turn(t) {
     const asked = await t.give('표 도구 깔아 줘', { room: ROOM, want: 'me' });
     await home(t);
     await t.sees(HERE);
+    await t.press(`${heard('표 만드는 도구 깔기')} .heard-from ${does('look')}`);
+    await t.sees('#inspect');
     await t.press(`${heard('표 만드는 도구 깔기')} .heard-from ${does('thread')}`);
     await t.same(() => t.text('#messages h1'), '표 만드는 도구 깔기', '그 스레드로 가지 않아요');
     await t.press(`${HERE} ${answer('허용')}`);

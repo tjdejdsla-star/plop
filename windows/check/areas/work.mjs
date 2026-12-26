@@ -88,6 +88,9 @@ async function reading(t, id) {
     await t.press(fold);
     await t.sees(step + ' >> text=씨앗 모으기');
     await t.sees(step + ' >> text=철에 맞는 것 고르기');
+    const one = step + ' button:has-text("씨앗 모으기")';
+    await t.press(one);
+    await t.same(() => t.attr(one, 'aria-pressed'), 'true', '누른 단계의 막대가 밝아지지 않아요');
     await t.press(fold);
     await t.gone(step);
   });

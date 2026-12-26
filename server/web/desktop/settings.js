@@ -9,7 +9,6 @@ const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;retur
 const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;
 const redrawSettings=()=>{const w=doc.getElementById('wdS');if(w)w._h='';s3Draw()};
 
-const REPORTS={easy:'쉬운 말로 결과를 요약해요',mid:'요약에 파일 이름을 포함해요',pro:'파일 위치와 실행한 명령, 출처까지 포함해요'};
 const OLDLOOK=['보고 수준','보기 방식','화면 바탕','소리','소리 종류','밤에는 작게','진동','소리 들어 보기'];
 s3Look=function(){
  const seen=[],sound=[];
@@ -22,27 +21,28 @@ s3Look=function(){
  const view=(name,a,b)=>s3r(name,choice('view',name,[['simple',a],['expert',b]],(wide?easy():!XV())?'simple':'expert'));
  if(wide)seen.push(view('보기 방식','간단히','자세히'));else end.push(view('작업 과정','접어 두기','펼쳐 두기'));   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
  if(lang)seen.push(lang);
- end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일 이름 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||REPORTS[RP_LV]||'','nt-choice'));
+ end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일 이름 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||'','nt-choice'));
  return s3box('화면',seen)+s3box('결과',end)+s3box('소리',sound)
 };
 
 const oldEng=s3Eng;
 s3Eng=function(){
  accountLoad();
- const u=accountUI,g=u.google||{},off=u.loading||u.saving?' disabled':'',all=(u.items||[]).slice(),parts=pieces(oldEng());
+ /* 깔지 않은 AI(unknown)는 '쓸 AI' 에 설치 단추가 있으니 계정에 또 적지 않는다 */
+ const u=accountUI,g=u.google||{},off=u.loading||u.saving?' disabled':'',all=(u.items||[]).filter(x=>!(x.main&&x.auth!=='api_key'&&x.state==='unknown')),parts=pieces(oldEng());
  const act=(a,label,id='',cls='')=>`<button type="button" class="s3b ${cls}" data-account="${a}" data-id="${esc(id)}"${off}>${label}</button>`;
  const boxes=[...parts.querySelectorAll('.s3x')],use=boxes.find(b=>b.previousElementSibling?.textContent==='쓸 AI'),tools=boxes.find(b=>b!==use);
  const many=k=>all.filter(x=>x.provider===k).length>1;
  const rows=all.filter(x=>many(x.provider)||x.auth==='api_key'||x.state!=='ready'||u.confirm===x.name).map(x=>{
   const name=accountTitles[x.provider]||x.provider,ask=u.confirm===x.name,key=x.auth==='api_key';
   return s3r(`<i class="s3dot" style="background:var(--ai-${x.provider},var(--s-mute))"></i>${esc(name)}${x.label&&x.label!==name?`<span class="acct-sep">${esc(x.label)}</span>`:''}`,
-   ask?act('cancel','취소')+act('remove','빼기',x.name,'dk'):x.state!=='ready'?(key?act('ask','빼기',x.name,'q'):act('login','로그인',x.name,'dk')):(x.preferred?'<span class="s3q">쓰는 중</span>':act('select','이걸로 쓰기',x.name))+(x.main?'':act('ask','빼기',x.name,'q')),
+   ask?act('cancel','취소')+act('remove','빼기',x.name,'dk'):x.state!=='ready'?(key?act('ask','빼기',x.name,'q'):act('login','로그인',x.name)):(x.preferred?'<span class="s3q">쓰는 중</span>':act('select','이걸로 쓰기',x.name))+(x.main?'':act('ask','빼기',x.name,'q')),
    ask?(key?'키는 키 보관소에 남아요':'Mac 의 로그인은 그대로 남아요'):key?(x.state==='ready'?'API 키 저장됨':'키 보관소 확인 필요'):'','account-row')});
  const ga=(g.accounts||[]).map((a,i)=>s3r(`${esc(a.label||a.email||'Google 계정 '+(i+1))}`,a.uid?(a.stale?act('glink','다시 연결',a.uid,'dk'):'')+(a.default||(g.accounts||[]).length<2?'':act('gdefault','기본으로',a.uid,'q'))+act('grename','별칭',a.uid,'q')+act('gremove','해제',a.uid,'q'):'',[a.stale&&'다시 연결 필요',a.label&&a.email].filter(Boolean).join(' · '),'account-row'));
  if(!ga.length)ga.push(s3r('Google','<button type="button" class="s3b" data-s3="google"'+off+'>연결</button>',g.error?'연결 상태를 확인하지 못했어요':''));
  if(tools){for(const r of tools.querySelectorAll('.s3r'))if(/다시 찾기/.test(r.textContent))r.querySelector('small')?.remove(),r.classList.remove('two')}
  const single=s3More?all.filter(x=>!x.main&&x.auth!=='api_key'&&!many(x.provider)&&x.state==='ready'&&u.confirm!==x.name).map(x=>s3r(esc((accountTitles[x.provider]||x.provider)+' 계정'),act('ask','빼기',x.name,'q'))):[];
- const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
+ const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),outerAgain(),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
  return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
   `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
   outerBox()+s3moreB()+more
@@ -79,10 +79,10 @@ async function macpOpen(k){
 const oldMac=s3Mac;
 s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
- if(own){own.querySelector('small')?.remove();own.remove()}
+ if(own){own.querySelector('small')?.remove();own.querySelector('.two')?.classList.remove('two');own.remove()}
  const box=doc.createElement('div');box.append(parts);
  const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
- return (macHere()?macpRows():'')+(more&&own&&(s3More||accountUI.google?.registered===false)?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
+ return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
 
 ntBoxHTML=function(){

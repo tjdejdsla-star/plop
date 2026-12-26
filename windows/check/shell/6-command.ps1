@@ -7,7 +7,7 @@ $null = New-Item -ItemType Directory -Force $place
 Acts @(
     @{ when = '설치'; plan = @{ title = '도구 설치하기' }; do = @(@{ ask = 'winget install --id Some.Tool'; why = '도구를 깔려고' }, @{ end = "다 했어요.`n`n요약: 깔았어요.`n파일: 없음"; refused = "다 했어요.`n`n요약: 깔지 않았어요.`n파일: 없음" }) },
     @{ when = '오래'; plan = @{ title = '오래 걸리는 일' }; do = @(@{ say = "[단계 1]`n천천히 하고 있어요." }, @{ wait = 60 }, @{ end = "다 했어요.`n`n요약: 끝.`n파일: 없음" }) },
-    @{ when = '안내문'; plan = @{ title = '안내문 쓰기' }; do = @(@{ say = "[단계 1]`n초안을 쓰고 있어요." }, @{ say = "[단계 2]`n다듬고 있어요." }, @{ end = "모임은 토요일이에요.`n`n요약: 안내문을 썼어요.`n파일: 없음" }) })
+    @{ when = '안내문'; plan = @{ title = '안내문 쓰기' }; do = @(@{ say = "[단계 1]`n초안을 쓰고 있어요." }, @{ say = "[단계 2]`n다듬고 있어요." }, @{ end = "[보고]`n모임은 토요일이에요.`n`n요약: 안내문을 썼어요.`n파일: 없음" }) })
 
 # 셸 하나에서 사람이 치듯 부르고, 끝 번호와 나온 글을 준다
 function In-Shell($program, $words, $from) {

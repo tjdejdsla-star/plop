@@ -144,7 +144,7 @@ export function mount(host){
   function draw(){
     el('list').innerHTML=accounts.length?accounts.map(a=>`<div class="s3r two" data-uid="${esc(a.uid)}"><span class="direct-mk" aria-hidden="true">${esc((a.label||a.email)[0].toUpperCase())}</span><div class="s3n"><b>${esc(a.label||a.email)}${a.default&&accounts.length>1?'<span class="s3q">기본</span>':''}</b><small>${a.stale?'다시 연결 필요 · ':''}${a.label?esc(a.email)+' · ':''}${kinds(a.services)}</small></div>
       <div class="s3v">${a.stale?'<button class="s3b" data-g="relink">다시 연결</button>':''}${a.default?'':'<button class="s3b q" data-g="default">기본으로</button>'}<button class="s3b q" data-g="rename">별칭</button><button class="s3b q" data-g="disconnect">해제</button></div></div>`).join('')
-      :`<div class="s3r two"><div class="s3n"><b>${initialized?'연결된 계정이 없어요':'연결 확인 필요'}</b><small>${registered||!initialized?'계정 추가를 눌러 Gmail 보내기와 Drive 올리기에 쓸 계정을 이어요.':'아래에서 Google Cloud 앱을 먼저 한 번 등록해요.'}</small></div></div>`;
+      :`<div class="s3r two"><div class="s3n"><b>${initialized?'연결된 계정이 없어요':'연결 확인 필요'}</b>${registered||!initialized?'':'<small>아래에서 Google Cloud 앱을 먼저 한 번 등록해요.</small>'}</div></div>`;
     for(const b of el('list').querySelectorAll('[data-g]'))b.onclick=()=>{
       const uid=b.closest('[data-uid]').dataset.uid;
       if(b.dataset.g==='relink')connect(accounts.find(a=>a.uid===uid));else act(b.dataset.g,null,uid);
@@ -156,7 +156,7 @@ export function mount(host){
   }
   function controls(){
     const chosen=['mail','drive'].filter(id=>el(id).getAttribute('aria-checked')==='true');
-    el('scope').textContent=chosen.length?'브라우저에서 Google 로그인 창이 열려요.':'쓸 기능을 하나 이상 고르세요.';
+    el('scope').textContent=chosen.length?'':'쓸 기능을 하나 이상 고르세요.';
     el('connect').disabled=busy||!initialized||(!linked&&!registered)||!chosen.length;
     el('fields').hidden=!!wait;el('wait').hidden=!wait;
     el('form').hidden=el('scrim').hidden=!(adding||wait);

@@ -83,7 +83,7 @@ fn book(s: &Store, job: i64, line: &str) {
         return;
     }
     let options = json!([
-        {"label": "예약 만들기", "does": format!("{when}, 이 스레드에서 이어서 해요. 자동화 화면에서 끄거나 지울 수 있어요.")},
+        {"label": "예약 만들기", "does": format!("{when}, 이 스레드에서 이어서 해요.")},
         {"label": "만들지 않기", "does": "카드를 내려요."},
     ]);
     ask(s, job, &format!("'{}' 예약을 만들까요?", head(&what, 50)), &options, "sched", json!({"when": when, "text": what}));

@@ -1129,7 +1129,7 @@
   "로그인을 마쳤으면 멈춘 데서 이어서 해요.": "If you’ve signed in, the task picks up where it stopped.",
   "로그인 화면을 열지 못했어요.": "The sign-in page could not be opened.",
   "'{1}' 예약을 만들까요?": "Create the schedule “{1}”?",
-  "{1}, 이 스레드에서 이어서 해요. 자동화 화면에서 끄거나 지울 수 있어요.": "{1}, continuing in this thread. You can turn it off or delete it in Automations.",
+  "{1}, 이 스레드에서 이어서 해요.": "{1}, continuing in this thread.",
   "예약을 청했지만 언제 무엇을 할지 알아듣지 못했어요: {1}": "A schedule was requested, but when or what to do wasn’t clear: {1}",
   "더 나눠 맡기지 않았어요: {1}": "Not handed out further: {1}",
   "'{1}'에서 하위 일을 맡겼어요: {2}": "“{1}” handed off a subtask: {2}",

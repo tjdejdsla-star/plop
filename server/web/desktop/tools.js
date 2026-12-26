@@ -422,12 +422,12 @@ async function addMemo(el){
 }
 const threadOption=t=>btn('thread',t.title+' 열기',`<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${sign(t.phase)}`,'got'+tone(t.phase),{id:t.id});
 const blank=k=>k==='inbox'&&turnN()?empty('왼쪽에서 바로 답할 수 있어요'):empty(...({
- main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
- inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
- memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
- made:['아직 만든 것이 없어요','일을 맡기면 완성된 글과 그림, 파일이 여기에 모여요.',textBtn('home','맡기러 가기')],
- auto:['아직 자동화가 없어요','아침 일정 정리처럼 되풀이되는 일을 정한 때에 알아서 해요.',textBtn('new-auto','새 자동화')],
- history:['아직 기록이 없어요','맡긴 일이 시간 순서로 여기에 남아요.']}[k]));
+ main:['아직 프로젝트가 없어요','',textBtn('home','맡기러 가기')],
+ inbox:['다 확인했어요'],
+ memo:['아직 메모가 없어요','',textBtn('manage-memo','메모 쓰기')],
+ made:['아직 만든 것이 없어요','',textBtn('home','맡기러 가기')],
+ auto:['아직 자동화가 없어요','',textBtn('new-auto','새 자동화')],
+ history:['아직 기록이 없어요']}[k]));
 const historyRows=()=>[...ids()].sort((a,b)=>b.updated-a.updated);
 const inboxRows=()=>{const all=historyRows();return [...all.filter(t=>t.phase==='me'),...all.filter(t=>t.phase==='new'||X.keep?.has(t.id)&&t.phase==='done'),...all.filter(t=>['wait','apply','later'].includes(t.phase))]};
 /* 목록의 한 줄: 이름과 한 마디, 오른쪽 끝에 때와 상태 */

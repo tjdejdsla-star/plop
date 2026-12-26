@@ -74,7 +74,7 @@ function renderInspector(){
  output.dataset.tab=tab;
  if(!files&&!terminal){
   let html='';
-  if(!X.job)html=ids().some(t=>t.job)?empty('볼 결과를 골라 주세요','',textBtn('made','만든 것 보기'),'side'):empty('아직 결과가 없어요','일을 맡기면 결과를 여기서 바로 볼 수 있어요.','','side');
+  if(!X.job)html=ids().some(t=>t.job)?empty('볼 결과를 골라 주세요','',textBtn('made','만든 것 보기'),'side'):empty('아직 결과가 없어요','','','side');
   else if(tab==='changes')html=showChanges();
   else if(X.panelBusy&&!job)html=loadable();
   else if(X.panelError&&!job)html=empty('결과를 불러오지 못했어요','',textBtn('reload-panel','다시 불러오기'));
