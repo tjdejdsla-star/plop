@@ -1,7 +1,7 @@
 ﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
 ; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
-;   makensis /DVERSION=1.22.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-setup.exe plop.nsi
+;   makensis /DVERSION=1.22.1 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DHWP=..\hwp\target\release\plop-hwp.exe /DOUT=plop-setup.exe plop.nsi
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
