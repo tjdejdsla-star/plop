@@ -58,7 +58,8 @@ fn older(path: &Path, body: &str, near: &Close) -> bool {
     });
     let Some(old) = old else { return false };
     let had: std::collections::HashSet<&str> = old.lines().map(str::trim).collect();
-    body.lines().map(str::trim).filter(|l| !had.contains(l)).all(|l| !code::rubs(l) && !RM_WORD.is_match(l) && !VEIL.is_match(l))
+    let new: Vec<&str> = body.lines().map(str::trim).filter(|l| !had.contains(l)).collect();
+    new.iter().all(|l| !code::rubs(l) && !RM_WORD.is_match(l) && !VEIL.is_match(l)) && !vault(&new.join("\n"))
 }
 
 /// Super: 이 일이 쓴 스크립트는 그 글을 바로 시킨 것과 똑같이 본다. 전부터 있던 것은 사람이 두고 쓰는 도구라,
@@ -67,7 +68,11 @@ fn look_near(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
     let body = &s.body;
     if near.deep < 2 && ours(s, near) {
         let found = written(&Desk { cwd: s.here.as_ref().unwrap_or(d.cwd), ..*d }, near, s);
-        if found.is_some_and(|k| k != Kind::Delete || s.laid || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near))) {
+        if found.is_some_and(|k| {
+            k != Kind::Delete && (k != Kind::Secret || shell_of(&s.path, body).is_some())
+                || s.laid
+                || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near))
+        }) {
             return found;
         }
         if shell_of(&s.path, body).is_some() {
@@ -92,8 +97,11 @@ fn written(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
     if KEYBOX.is_match(&s.body) {
         return Some(Kind::Keybox);
     }
-    let code: Vec<&str> = s.body.lines().filter(|l| !comment(l)).collect();
-    (!near.code_clears(d, &code.join("\n"))).then_some(Kind::Delete)
+    let code = s.body.lines().filter(|l| !comment(l)).collect::<Vec<_>>().join("\n");
+    if vault(&code) {
+        return Some(Kind::Secret);
+    }
+    (!near.code_clears(d, &code)).then_some(Kind::Delete)
 }
 
 /// 스크립트 하나의 속. 자기가 띄운 프로그램만 끄는 것은 따로 치지 않는다.
