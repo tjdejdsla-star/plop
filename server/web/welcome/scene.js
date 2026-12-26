@@ -7,18 +7,18 @@ const hand=c=>`<path class="hand ${c}" d="M0 0V15L3.900 11.500 6.400 17.200 8.90
 const pill=(x,y,w,say,c)=>`<g class="${c}"><rect class="ink" x="${x}" y="${y}" width="${w}" height="26" rx="13"/><text class="on" x="${x+w/2}" y="${y+17.5}" text-anchor="middle">${say}</text></g>`;
 const tick=(x,y,c)=>`<path class="tick ${c}" d="m${x} ${y} 4.500 4.500 9-9.500"/>`;
 const seal=(x,y,c)=>`<g class="${c}"><circle class="ink" cx="${x}" cy="${y}" r="9"/><path class="arrow" d="m${x-4} ${y+.5} 3 3 5.500-6"/></g>`;
-/* plop 이 맡은 일 한 장: 제목, 하는 중이면 도는 고리에서 끝난 표시로, 세 걸음. says 는 걸음마다의 이름, dots 는 그 걸음을 맡은 AI 의 색 */
-const job=(x,y,w,title,says=[],dots=[])=>{const one=(w-12)/3,at=i=>x+i*(one+6);
+/* plop 이 맡은 일 한 장: 제목, 하는 중이면 도는 고리에서 끝난 표시로, 세 걸음. says 는 걸음마다의 이름 */
+const job=(x,y,w,title,says)=>{const one=(w-12)/3,at=i=>x+i*(one+6);
  return`<text class="bold" x="${x}" y="${y+13}">${title}</text><circle class="ring" cx="${x+w-9}" cy="${y+8}" r="7"/>${seal(x+w-9,y+8,'done')}
- ${[0,1,2].map(i=>`${bar(at(i),y+28,one,4)}${bar(at(i),y+28,one,4,`strong g${i+3}`)}${says[i]?`${dots[i]?`<circle cx="${at(i)+4}" cy="${y+48}" r="4" fill="${dots[i]}"/>`:''}<text class="dim small" x="${at(i)+(dots[i]?14:0)}" y="${y+52}">${says[i]}</text>`:''}`).join('')}`};
+ ${[0,1,2].map(i=>`${bar(at(i),y+28,one,4)}${bar(at(i),y+28,one,4,`strong g${i+3}`)}<text class="dim small" x="${at(i)}" y="${y+52}">${says[i]}</text>`).join('')}`};
 const edge=H=>`<rect class="edge" x=".5" y=".5" width="399" height="${H-1}" rx="13.500"/>`;
 const svg=(H,inside)=>`<svg class="scene" viewBox="0 0 400 ${H}" aria-hidden="true">${inside}</svg>`;
 /* 바닥 위에 놓은 그림. 아래의 고르는 줄과 섞여 보이지 않는다 */
 const desk=(H,inside)=>svg(H,`<rect class="floor" width="400" height="${H}" rx="14"/>${inside}${edge(H)}`);
 
-/* Chrome. do 하는 일 셋(low 면 아래에 줄이 하나 더 있어 조금 낮게), add 스토어에서 누를 것 둘, drop 폴더로 까는 걸음 */
-function chrome(kind,t,low){
- const H=kind==='drop'?150:kind==='do'&&!low?250:226,gap=low?44:51;
+/* Chrome. do 하는 일 셋, add 스토어에서 누를 것 둘, drop 폴더로 까는 걸음 */
+function chrome(kind,t){
+ const H=kind==='drop'?150:kind==='do'?250:226,gap=51;
  const tab=(x,on,mine)=>`${on?`<path class="paper" d="M${x-6} 32q6 0 6-6v-9q0-8 8-8h88q8 0 8 8v9q0 6 6 6z"/>`:''}${mine?logo(x+10,14,12):`<circle class="l" cx="${x+16}" cy="20" r="5"/>`}${bar(x+28,17,48,6)}`;
  const tools=mine=>`${bar(16,39,mine?336:368,18,'fill')}${mine?logo(364,39,18):''}<path class="rule" d="M0 64.500H400"/>`;
  const frame=inside=>svg(H,`<defs><clipPath id="win"><rect x="1" y="1" width="398" height="${H-2}" rx="13"/></clipPath></defs><g clip-path="url(#win)"><rect class="paper" width="400" height="${H}"/><rect class="floor" width="400" height="32"/>${[16,28,40].map(x=>`<circle class="l" cx="${x}" cy="16" r="3.500"/>`).join('')}${inside}</g>${edge(H)}`);
@@ -48,8 +48,12 @@ const hello=t=>desk(158,`<rect class="paper edge" x="14.500" y="14.500" width="3
  <g class="press"><circle class="ink" cx="364.500" cy="35.500" r="13"/><path class="arrow" d="M364.500 41.500v-12m-5 5 5-5 5 5"/></g>
  <g class="b2"><rect class="paper edge" x="14.500" y="66.500" width="371" height="77" rx="16"/>${job(32,79,336,t('제주 여행 계획','Jeju trip'),[t('항공권','Flights'),t('숙소','Stays'),t('일정','Schedule')])}</g>`);
 
-/* 이은 AI 가 걸음을 나눠 맡는다. 하나뿐이면 그 AI 가 다 한다. ais 는 색 */
-const ai=(t,ais)=>desk(76,job(14,12,372,t('발표 자료 만들기','Make a slide deck'),[t('찾기','Research'),t('쓰기','Write'),t('검토','Review')],[0,1,2].map(i=>ais[i%ais.length])));
+/* 두 쪽이 이어진다. 줄이 가운데(m)로 모이면 끝난 표시가 앉고, on 이 아니면 줄이 떨어져 있다. from 은 줄이 떠나는 [x, y] 들, to 는 닿는 x */
+const link=(H,from,m,to,on,inside)=>{const y=H/2,gap=on?0:20,wire=d=>`<path class="wire" pathLength="1" d="${d}"/>`;
+ return desk(H,`${from.map(([x,at])=>wire(`M${x} ${at}C${x+40} ${at} ${m-40} ${y} ${m-gap} ${y}`)).join('')}${wire(`M${to} ${y}H${m+gap}`)}${on?seal(m,y,'met'):''}${inside}`)};
+const ai=(t,ais,on)=>{const at=i=>38+(i-(ais.length-1)/2)*16;return link(76,ais.map((_,i)=>[119,at(i)]),187,255,on,`${ais.map((c,i)=>`<circle cx="107" cy="${at(i)}" r="5" fill="${c}"/>`).join('')}${logo(263,20,36)}`)};
+const phone=()=>link(132,[[130,66]],181,232,1,`<rect class="case" x="80" y="24" width="42" height="84" rx="11"/>${bar(94,30,14,4,'dark')}${logo(91,56,20)}<path class="case" d="M280 94v13m-15 0h30"/><rect class="case" x="240" y="28" width="80" height="66" rx="9"/>${logo(268,49,24)}`);
+const web=(t,on)=>link(132,[[175,66]],221,267,on,`<rect class="case" x="79" y="33" width="88" height="66" rx="9"/><path class="case thin" d="M79 51H167"/>${[88,95,102].map(x=>`<circle class="dark" cx="${x}" cy="42" r="2"/>`).join('')}${bar(91,63,48,5)}${bar(91,75,64,5)}${bar(91,87,36,5)}${logo(275,43,46)}`);
 
 /* Mac 의 권한 셋으로 하는 일: 폴더의 문서를 읽고, 앱을 누르고, 화면을 본다 */
 function mac(t){
@@ -79,11 +83,6 @@ function level(t,which){
   return`<text class="b${b}" x="14" y="${y+4.500}">${say}</text>${ask?`<g class="v${i} b${b}"><rect class="ink" x="320" y="${y-13}" width="66" height="26" rx="13"/><text class="on" x="353" y="${y+4.500}" text-anchor="middle">${t('허용','Allow')}</text></g>${hand(`w${i}`)}`:then?`<text class="dim v${i} b${b}" x="386" y="${y+4.500}" text-anchor="end">${then}</text>`:''}${seal(377,y,ask||then?`b${b+2}`:`b${b+1}`)}`}).join('')}`)
 }
 
-/* 폰에서 맡기고 폰에서 끝난 것을 본다. 지금 쓰는 스레드 화면의 말풍선과 일 한 장 */
-const phone=t=>desk(184,`<path class="case" d="M106 184V42q0-30 30-30H264q30 0 30 30V184"/>${bar(176,23,48,12,'dark')}
- <g class="b1"><rect class="fill" x="${t(158,174)}" y="54" width="${t(122,106)}" height="32" rx="14"/><text x="${t(219,227)}" y="74.500" text-anchor="middle">${t('회의록 정리해 줘','Tidy my notes')}</text></g>
- <g class="b2"><rect class="paper edge" x="120.500" y="98.500" width="159" height="60" rx="14"/>${job(134,113,132,t('회의록 정리','Meeting notes'))}</g>`);
-
-const KIND={hello,ai,mac,set,allow,level,phone};
+const KIND={hello,ai,web,mac,set,allow,level,phone};
 return(kind,t,...more)=>KIND[kind]?KIND[kind](t,...more):chrome(kind,t,...more)
 })();
