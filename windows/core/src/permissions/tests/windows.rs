@@ -66,6 +66,9 @@ fn git_bash_on_windows_knows_windows_paths() {
         "Bash",
         &[
             ("rm -rf /d/Work/build", Delete),
+            ("cat ~-/a.txt", ReadOut),
+            ("echo hi > ~-/a.txt", WriteOut),
+            ("echo hi > ~+/a.txt", WriteOut),
             ("cmd.exe /c del a.txt", Delete),
             ("cmd //c 'del /q a.txt'", Delete),
             ("powershell -NoProfile -Command \"Remove-Item a.txt\"", Delete),

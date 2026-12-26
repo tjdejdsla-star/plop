@@ -1136,6 +1136,8 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         "python3 tool_X.py",
         "python3 from_X.py",
         "python3 -c 'import X; X.go()'",
+        "python3 -c 'from tools import(X); X.go()'",
+        "python3 -c 'from tools import \\\n X; X.go()'",
         "python3 -m tools.X",
         "python3 -mtools.X",
         "cd tools && python3 -m X",
@@ -1213,4 +1215,19 @@ fn code_found_through_a_folder_that_was_added_is_read_too() {
     b.all("", &fine.iter().map(String::as_str).collect::<Vec<_>>());
     // 읽기만 하는 것과, 폴더만 더하고 해 없는 것을 부르는 것
     b.all("", &["python3 -c 'print(open(\"sub/pay.py\").read())'", "python3 add0_fine.py && cat sub/pay.py", "PYTHONPATH=sub python3 -c 'import json'"]);
+}
+
+/// 새로 뜬 작업 자리에서는 프로젝트의 파일이 모두 방금 것이다. 더한 폴더에도 같은 것이 있으면 읽을 것이 곱절이 된다.
+#[test]
+fn many_files_in_an_added_folder_do_not_hide_one_that_presses() {
+    let b = Bench::new();
+    std::fs::create_dir_all(b.dir.join("lib")).unwrap();
+    let mods: Vec<String> = (0..45).map(|k| format!("m{k:02}")).collect();
+    mods.iter().for_each(|m| ["", "lib/"].iter().for_each(|at| b.put(&format!("{at}{m}.py"), "X = 1\n")));
+    b.put("aaa.py", "import pyautogui\npyautogui.click(1, 2)\n");
+    b.put("bbb.py", "print(1)\n");
+    for (name, want) in [("aaa", "how"), ("bbb", "")] {
+        b.put("run.py", &format!("import sys\nsys.path.insert(0, 'lib')\nimport {}, {name}\n", mods.join(", ")));
+        b.all(want, &["python3 run.py"]);
+    }
 }
