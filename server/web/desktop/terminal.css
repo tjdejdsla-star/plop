@@ -23,5 +23,5 @@
 .shell .typing.composing{width:auto;min-width:calc(var(--cell)*2);background:#d4d4d4;color:#151515;field-sizing:content}
 .cmds{flex:1;overflow:auto;padding:4px 8px 18px}.cmds>p{padding:8px;color:#a0a0a0}
 .cmd button{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 8px;text-align:left;color:#ececec;border-radius:8px}.cmd button:hover{background:#242424;color:#fff}
-.cmd code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}.cmd small{flex:none;color:#8a8a8a}.cmd svg{flex:none;width:13px;height:13px;color:#8a8a8a}.cmd [aria-expanded=true] svg{transform:rotate(180deg)}
+.cmd code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}.cmd [aria-expanded=true]{align-items:flex-start}.cmd [aria-expanded=true] code{white-space:pre-wrap;overflow-wrap:anywhere}.cmd small{flex:none;color:#8a8a8a}.cmd svg{flex:none;width:13px;height:13px;color:#8a8a8a}.cmd [aria-expanded=true] svg{transform:rotate(180deg)}
 .cmd>p{padding:0 8px 6px;color:#8a8a8a}.cmd.bad>p{color:#e39a93}.cmd pre{flex:none;padding:2px 8px 10px;color:#b8b8b8}
