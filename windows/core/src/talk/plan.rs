@@ -8,7 +8,7 @@ use crate::store::NewJob;
 use crate::work::before;
 use crate::work::missions;
 use crate::work::trial;
-use crate::{own, rules, threads, work};
+use crate::{own, route, rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -24,7 +24,7 @@ pub(super) fn queue(app: &A, entry: i64, here: Value) {
         // 나누다 잘못되어도 올린 일은 줄에 선다
         let _end = LineUp { app: &a, entry, here: &here };
         // 시험에서는 진짜 AI 를 부르지 않는다
-        let list = if cfg!(test) { vec![] } else { engines::chain(&a, Role::Plan, None) };
+        let list = if cfg!(test) { vec![] } else { route::small(&a, Role::Plan) };
         run(&a, entry, list);
     });
 }
@@ -161,7 +161,7 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
 
 /// 받은 글을 대화가 읽는 동안, 나눌 AI 를 미리 켜 둔다. 넘길 일이 나오면 켜지기를 기다리지 않는다.
 pub(super) fn ready(app: &A) {
-    if let Some((e, model)) = engines::chain(app, Role::Plan, None).first() {
+    if let Some((e, model)) = route::small(app, Role::Plan).first() {
         e.ready(app, &order(model, ""));
     }
 }

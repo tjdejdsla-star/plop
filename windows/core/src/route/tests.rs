@@ -214,6 +214,21 @@ fn a_nearly_spent_ai_answers_after_the_others() {
     assert_eq!(line(95, json!({"plain": ["codex", "agy"]}), &all).0, "codex gemini claude local");
 }
 
+/// 받은 글을 일로 나누는 자리. 이것이 끝나야 일이 시작하니 느린 AI 를 먼저 기다리지 않는다
+#[test]
+fn a_short_ask_goes_to_the_quick_model_of_each_ai_and_last_to_this_computer() {
+    let app = &engines::own_app();
+    crate::temp::data("small");
+    let ((base, _), bin) = (engines::model_server(vec![]), engines::fake("claude_echo.py"));
+    let order = ["local", "claude", "gemini"].map(|e| json!({"engine": e, "model": ""}));
+    let on = json!({"local": {"base_url": base}, "claude": {"bin": bin}, "gemini": {"bin": bin}});
+    conf::save(json!({"engines": on, "roles": {"plan": order}})).unwrap();
+    let line = || small(app, Role::Plan).iter().map(|(e, model)| format!("{} {model}", e.name())).collect::<Vec<_>>();
+    assert_eq!(line(), ["claude sonnet", "gemini gemini-4-hydrogen-low"]);
+    conf::patch("engines", json!({"claude": {"off": true}, "gemini": {"off": true}})).unwrap();
+    assert_eq!(line().len(), 1, "다른 AI 가 없으면 내 컴퓨터의 AI 라도 맡는다");
+}
+
 /// 남의 결과를 읽고 짚기만 하는 자리는 생각하는 일이라도 보통 출발점에서 고른다
 #[test]
 fn a_reviewer_starts_where_any_work_does() {
