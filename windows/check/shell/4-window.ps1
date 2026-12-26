@@ -56,6 +56,51 @@ Check 'Alt+F4: 창만 닫히고 plop 은 트레이에 남음' {
     $null = Until { (Window) -eq [IntPtr]::Zero } '닫히지 않아요'
     Must (Healthy) '닫았더니 plop 까지 꺼졌어요'
 }
+# 창의 한 네모를 화면이 뜬 뒤(뜬 적이 n 번을 넘은 뒤) 1초까지 잇달아 찍는다. 점은 견줄 것, picture 는 볼 것
+function Film($x, $y, $side, $n) {
+    $clock, $end = [Diagnostics.Stopwatch]::StartNew(), 60000
+    while ($clock.ElapsedMilliseconds -lt $end) {
+        if ($end -eq 60000 -and (Drawn).Count -gt $n) { $end = $clock.ElapsedMilliseconds + 1000 }
+        $b = [System.Drawing.Bitmap]::new($side, $side)
+        $g = [System.Drawing.Graphics]::FromImage($b)
+        $g.CopyFromScreen($x, $y, 0, 0, $b.Size)
+        $g.Dispose()
+        $bits = $b.LockBits([System.Drawing.Rectangle]::new(0, 0, $side, $side), 'ReadOnly', 'Format32bppArgb')
+        $dots = [byte[]]::new($side * $side * 4)
+        [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $dots, 0, $dots.Length)
+        $b.UnlockBits($bits)
+        [pscustomobject]@{ at = $clock.ElapsedMilliseconds; dots = $dots; picture = $b }
+        Start-Sleep -Milliseconds 40
+    }
+}
+# 찍은 것에서 고르게 열둘을 뽑아 한 장으로 남긴다
+function Film-Strip($film, $side, $name) {
+    $sheet = [System.Drawing.Bitmap]::new($side * 6, $side * 2)
+    $g = [System.Drawing.Graphics]::FromImage($sheet)
+    foreach ($i in 0..11) { $g.DrawImage($film[[int]($i * ($film.Count - 1) / 11)].picture, ($i % 6) * $side, [math]::Floor($i / 6) * $side, $side, $side) }
+    $sheet.Save("$Out\$name.png")
+    $g.Dispose(); $sheet.Dispose()
+}
+Check '창을 열 때: 처음 맺힌 물방울이 홈의 물방울과 같은 자리, 같은 모양이고 끊기지 않고 이어짐' {
+    Set-Dark $true
+    try {
+        Fresh-Window
+        $null = Until { [Win]::IsWindowVisible((Window)) } '창이 없어요'
+        Start-Sleep 2
+        Close-Window
+        $before = (Drawn).Count
+        $null = Open-Plop -Meanwhile {
+            $r = [Win+R]::new()
+            $null = [Win]::DwmGetWindowAttribute((Window), 9, [ref]$r, 16)
+            $script:film = @(Film ([int](($r.L + $r.Rt) / 2) - 226) ($r.T + 80) 200 $before)
+        }
+        Film-Strip $film 200 'window-열기'
+        $last, $grown = $film[-1], $film[0].at + 700   # 맺혀서 다 자라기까지
+        $far = @($film | Where-Object at -gt $grown | ForEach-Object { [math]::Round([Win]::Apart($_.dots, $last.dots, 24), 3) })
+        Write-Host "     $($film.Count)장, 마지막과 다른 몫: $far"
+        Must (($far | Measure-Object -Maximum).Maximum -lt 0.06) "물방울이 바뀌거나 비는 때가 있어요: $far"
+    } finally { Set-Dark $false }
+}
 Check '크게 해 둔 채 닫으면: 다음에도 크게 열림' {
     Fresh-Window
     Caption 1

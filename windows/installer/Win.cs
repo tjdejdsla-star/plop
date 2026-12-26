@@ -212,4 +212,11 @@ public static class Win {
     ear.Activate("plop.app", args, IntPtr.Zero, 0);
     Marshal.ReleaseComObject(ear);
   }
+
+  // ---- 두 그림에서 밝기가 by 보다 더 다른 점의 몫(0~1). 점마다 네 바이트
+  public static double Apart(byte[] a, byte[] b, int by) {
+    int n = 0;
+    for (int i = 0; i + 3 < a.Length; i += 4) if (Math.Abs(a[i + 1] - b[i + 1]) > by) n++;
+    return n * 4.0 / a.Length;
+  }
 }

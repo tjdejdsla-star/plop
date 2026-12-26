@@ -1,6 +1,7 @@
 //! 큰 창. 웹 화면 하나를 가장자리까지 채운다. 화면이 뜨기 앞에는 물방울이 맺혀 있다. 닫으면 화면은 메모리에서 내려가고 몸통만 남는다.
 use super::bead::Bead;
 use super::door::{Door, Word};
+use super::drop::Seat;
 use super::look::Look;
 use super::spot::{self, At, Spot};
 use super::strip::{self, Strip};
@@ -23,6 +24,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const PLACE: &str = "window_place";
 const LOOK: &str = "window_look";
 const ZOOM: &str = "window_zoom";
+/// 홈의 물방울이 있던 자리
+const DROP: &str = "window_drop";
 /// 처음 여는 크기와 가장 작은 크기(배율 100% 일 때)
 const FIRST: (i32, i32) = (1180, 780);
 const LEAST: (i32, i32) = (400, 480);
@@ -158,7 +161,19 @@ impl Window {
     }
 
     fn wait(&self) {
-        *self.bead.borrow_mut() = Some(Bead::hang(self.hwnd.get()));
+        *self.bead.borrow_mut() = Some(Bead::hang(self.hwnd.get(), self.core.store.get(DROP)));
+    }
+
+    /// 화면이 첫 그림을 그렸다. 홈이면 물방울을 화면의 것과 같은 자리에 맞춘 뒤 넘겨준다.
+    fn drawn(&self, seat: Option<Seat>) {
+        let Some(seat) = seat else { return self.reveal() };
+        let room = self.room();
+        // SAFETY: 묻기만 한다
+        let scale = unsafe { GetDpiForWindow(self.hwnd.get()) } as f32 / 96.0;
+        self.keep(DROP, seat.keep(((room.right - room.left) as f32, (room.bottom - room.top) as f32), scale));
+        if self.bead.borrow().as_ref().is_none_or(|b| b.land(seat, room)) {
+            self.reveal();
+        }
     }
 
     /// 물방울을 걷고 화면을 드러낸다.
@@ -214,7 +229,7 @@ impl Window {
         let hwnd = self.hwnd.get();
         match s {
             Said::Loaded => self.with_bead(Bead::hurry),
-            Said::Drawn => self.reveal(),
+            Said::Drawn(seat) => self.drawn(seat),
             Said::At(name) => self.moved_to(name),
             Said::Look(look) if look != self.look.get() => {
                 self.look.set(look);
@@ -240,7 +255,7 @@ impl Window {
         // SAFETY: 받은 자리에 그리고 돌려준다
         unsafe {
             if self.bead.borrow().is_some() {
-                self.with_bead(|b| b.paint(look)); // 물방울은 그릴 자리를 스스로 받는다
+                self.with_bead(|b| b.paint(look, self.room())); // 물방울은 그릴 자리를 스스로 받는다
                 if let Some(s) = strip.as_ref() {
                     let dc = GetDC(Some(hwnd));
                     s.paint(dc, look);
@@ -377,7 +392,7 @@ impl Face for Window {
                 }
             }
             WM_TIMER => {
-                let late = self.bead.borrow().as_ref().is_some_and(Bead::beat);
+                let late = self.bead.borrow().as_ref().is_some_and(|b| b.beat(self.room()));
                 if late {
                     self.reveal();
                 }

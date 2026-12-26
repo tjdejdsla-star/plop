@@ -1,21 +1,23 @@
-//! 화면이 뜨기 앞에 창 한가운데에 맺혀 있는 물방울. 브라우저가 첫 그림을 그리기까지 느린 PC 에서는 몇 초가 걸려, 그동안 빈 창을 보이지 않는다.
-//! 그림 파일 없이 점마다 셈한다. 그래서 어떤 배율과 바탕 빛깔에서도 또렷하다.
+//! 화면이 뜨기 앞에 맺혀 있는 물방울. 브라우저가 첫 그림을 그리기까지 느린 PC 에서는 몇 초가 걸려, 그동안 빈 창을 보이지 않는다.
+//! 지난번 홈의 물방울이 있던 자리에 맺히고, 화면이 제 물방울 자리를 알려 주면 거기에 맞춘 뒤 넘겨준다.
+use super::drop::{shape, Picture, Seat, Shape, REACH, ROUND};
 use super::look::Look;
-use super::win;
-use std::cell::Cell;
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer, SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
 
-/// 반지름(배율 100% 일 때)
-const SIZE: f32 = 40.0;
-/// 그림자까지 담는 네모의 반. 반지름의 몇 배인가
-const ROOM: f32 = 1.9;
-const BEAT: u32 = 33;
+const BEAT: u32 = 15;
 /// 화면 글을 다 읽고도 그렸다는 말이 없으면 이만큼만 더 기다린다
 const PATIENCE: Duration = Duration::from_millis(1500);
+/// 자리가 다르거나 출렁이는 중이면 이만큼 걸려 맞춘다(초)
+const SETTLE: f32 = 0.14;
+
+/// 넘겨줄 자리로 옮기는 중: 언제, 어디서, 어떤 모양에서, 어디로
+type Landing = (Instant, Seat, Shape, Seat);
 
 /// 놓으면 걷힌다.
 pub struct Bead {
@@ -23,18 +25,25 @@ pub struct Bead {
     born: Instant,
     /// 윈도우에서 움직임을 꺼 두었다
     still: bool,
+    /// 지난번 자리
+    last: Value,
     until: Cell<Option<Instant>>,
+    landing: Cell<Option<Landing>>,
+    /// 지금 창에 그려져 있는 것
+    shown: Cell<Option<(Seat, Shape)>>,
+    picture: RefCell<Option<(bool, f32, Picture)>>,
 }
 
 impl Bead {
-    pub fn hang(hwnd: HWND) -> Bead {
+    pub fn hang(hwnd: HWND, last: Value) -> Bead {
         let mut moves = windows::core::BOOL(1);
         // SAFETY: 우리 창에 박자를 걸고, 값 하나를 받을 자리를 준다
         unsafe {
             let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(std::ptr::from_mut(&mut moves).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
             SetTimer(Some(hwnd), 1, BEAT, None);
         }
-        Bead { hwnd, born: Instant::now(), still: !moves.as_bool(), until: Cell::default() }
+        let still = !moves.as_bool();
+        Bead { hwnd, born: Instant::now(), still, last, until: Cell::default(), landing: Cell::default(), shown: Cell::default(), picture: RefCell::default() }
     }
 
     pub fn age(&self) -> Duration {
@@ -46,57 +55,99 @@ impl Bead {
         self.until.set(Some(Instant::now() + PATIENCE));
     }
 
-    /// 박자마다 조금씩 움직인다. 더 기다릴 까닭이 없으면 true.
-    pub fn beat(&self) -> bool {
-        if !self.still {
-            self.stir(&self.room().0, false);
+    /// 화면의 물방울 자리로 간다. 이미 거기 가만히 있으면 true.
+    pub fn land(&self, to: Seat, room: RECT) -> bool {
+        let (at, (x, y)) = self.now(room);
+        if self.still || at.far(to) < 0.75 && (x - 1.0).abs().max((y - 1.0).abs()) < 0.004 {
+            return true;
         }
-        self.until.get().is_some_and(|t| t <= Instant::now())
+        self.landing.set(Some((Instant::now(), at, (x, y), to)));
+        false
+    }
+
+    /// 박자마다 조금씩 움직인다. 더 기다릴 까닭이 없으면 true.
+    pub fn beat(&self, room: RECT) -> bool {
+        let next = self.now(room);
+        if self.shown.get() != Some(next) {
+            let area = self.area(next, room);
+            // SAFETY: 우리 창의 그 자리를 다시 그리라고 적어 둔다
+            let _ = unsafe { InvalidateRect(Some(self.hwnd), Some(&area), false) };
+        }
+        let landed = self.landing.get().is_some_and(|(since, ..)| since.elapsed().as_secs_f32() >= SETTLE);
+        landed || self.until.get().is_some_and(|t| t <= Instant::now())
     }
 
     /// 창의 크기나 빛깔이 바뀌었다.
     pub fn again(&self) {
-        self.stir(&win::inside(self.hwnd), true);
+        self.shown.take();
+        // SAFETY: 우리 창을 통째로 다시 그리라고 적어 둔다
+        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, true) };
     }
 
-    fn stir(&self, r: &RECT, wipe: bool) {
-        // SAFETY: 우리 창의 그 자리를 다시 그리라고 적어 둔다
-        let _ = unsafe { InvalidateRect(Some(self.hwnd), Some(r), wipe) };
-    }
-
-    /// 물방울이 놓일 네모와 지금의 반지름.
-    fn room(&self) -> (RECT, f32) {
+    /// 지금의 자리와 모양.
+    fn now(&self, room: RECT) -> (Seat, Shape) {
+        if let Some((since, from, (x, y), to)) = self.landing.get() {
+            let t = (since.elapsed().as_secs_f32() / SETTLE).min(1.0);
+            let k = t * t * (3.0 - 2.0 * t);
+            return (from.toward(to, k), (x + (1.0 - x) * k, y + (1.0 - y) * k));
+        }
         // SAFETY: 묻기만 한다
-        let full = SIZE * unsafe { GetDpiForWindow(self.hwnd) } as f32 / 96.0;
-        let (all, half) = (win::inside(self.hwnd), (full * ROOM).ceil() as i32);
-        let (x, y) = (all.right / 2, all.bottom * 47 / 100);
-        let room = RECT { left: x - half, top: y - half, right: x + half, bottom: y + half };
-        (room, if self.still { full } else { full * swell(self.age().as_secs_f32()) })
+        let scale = unsafe { GetDpiForWindow(self.hwnd) } as f32 / 96.0;
+        let at = Seat::kept(&self.last, ((room.right - room.left) as f32, (room.bottom - room.top) as f32), scale);
+        (at, if self.still { ROUND } else { shape(self.age().as_secs_f32()) })
+    }
+
+    /// 다시 그릴 네모: 앞에 그려 둔 것과 이제 그릴 것을 모두 덮는다.
+    fn area(&self, next: (Seat, Shape), room: RECT) -> RECT {
+        let around = |(at, (x, y)): (Seat, Shape)| {
+            let (w, h, x, y) = (at.r * REACH * x, at.r * REACH * y, at.x + room.left as f32, at.y + room.top as f32);
+            RECT { left: (x - w).floor() as i32, top: (y - h).floor() as i32, right: (x + w).ceil() as i32, bottom: (y + h).ceil() as i32 }
+        };
+        let (a, b) = (around(next), around(self.shown.get().unwrap_or(next)));
+        RECT {
+            left: a.left.min(b.left).max(room.left),
+            top: a.top.min(b.top).max(room.top),
+            right: a.right.max(b.right).min(room.right),
+            bottom: a.bottom.max(b.bottom).min(room.bottom),
+        }
     }
 
     /// WM_PAINT 의 답. 네모 하나를 통째로 옮기므로 깜박이지 않는다.
-    pub fn paint(&self, look: Look) {
-        let (at, r) = self.room();
-        let side = at.right - at.left;
-        let dots = dots(side, r, look);
+    pub fn paint(&self, look: Look, room: RECT) {
+        let next = self.now(room);
+        let area = self.area(next, room);
+        self.shown.set(Some(next));
+        let (w, h) = ((area.right - area.left).max(0), (area.bottom - area.top).max(0));
+        let dots = self.dots(next, (area.left - room.left, area.top - room.top, w as usize, h as usize), look);
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: side,
-                biHeight: -side, // 위에서 아래로
+                biWidth: w,
+                biHeight: -h, // 위에서 아래로
                 biPlanes: 1,
                 biBitCount: 32,
                 ..Default::default()
             },
             ..Default::default()
         };
-        // SAFETY: 점은 side*side 개이고 부르는 동안 살아 있다
+        // SAFETY: 점은 w*h 개이고 부르는 동안 살아 있다
         unsafe {
             let mut p = PAINTSTRUCT::default();
             let dc = BeginPaint(self.hwnd, &mut p);
-            SetDIBitsToDevice(dc, at.left, at.top, side as u32, side as u32, 0, 0, 0, side as u32, dots.as_ptr().cast(), &info, DIB_RGB_COLORS);
+            if !dots.is_empty() {
+                SetDIBitsToDevice(dc, area.left, area.top, w as u32, h as u32, 0, 0, 0, h as u32, dots.as_ptr().cast(), &info, DIB_RGB_COLORS);
+            }
             let _ = EndPaint(self.hwnd, &p);
         }
+    }
+
+    /// 그림은 빛깔이나 크기가 바뀔 때만 다시 연다.
+    fn dots(&self, (at, shape): (Seat, Shape), area: (i32, i32, usize, usize), look: Look) -> Vec<u32> {
+        let mut kept = self.picture.borrow_mut();
+        if kept.as_ref().is_none_or(|(dark, r, _)| *dark != look.dark || (*r - at.r).abs() > 20.0) {
+            *kept = Picture::open(look.dark, at.r).map(|p| (look.dark, at.r, p));
+        }
+        kept.as_ref().map(|(.., p)| p.draw(area, at, shape, look.back)).unwrap_or_default()
     }
 }
 
@@ -105,107 +156,5 @@ impl Drop for Bead {
         // SAFETY: 우리가 건 박자를 멈춘다. 창이 이미 없으면 거절될 뿐이다
         let _ = unsafe { KillTimer(Some(self.hwnd), 1) };
         self.again();
-    }
-}
-
-/// 맺히며 커지고, 그 뒤로는 숨 쉬듯 조금씩 부푼다. t 는 맺힌 지 몇 초.
-fn swell(t: f32) -> f32 {
-    let grown = 1.0 - (1.0 - (t / 0.35).min(1.0)).powi(3);
-    grown * (1.0 + 0.022 * (t * 2.4).sin())
-}
-
-fn dots(side: i32, r: f32, look: Look) -> Vec<u32> {
-    let (red, green, blue) = look.back;
-    let at = |i: i32| (i as f32 + 0.5 - side as f32 / 2.0) / r.max(1.0);
-    let spots = (0..side).flat_map(|j| (0..side).map(move |i| (i, j)));
-    spots
-        .map(|(i, j)| {
-            let film = film(at(i), at(j), 1.0 / r.max(1.0), look.dark);
-            let [r, g, b] = [red, green, blue].map(|c| (film.over(c as f32) + 0.5) as u32);
-            r << 16 | g << 8 | b
-        })
-        .collect()
-}
-
-/// 바탕 위에 덧칠한 것. 바탕은 keep 만큼 비치고 흰빛이 light 만큼 더해진다.
-#[derive(Clone, Copy)]
-struct Film {
-    keep: f32,
-    light: f32,
-}
-
-impl Film {
-    const CLEAR: Film = Film { keep: 1.0, light: 0.0 };
-
-    fn shade(self, k: f32) -> Film {
-        Film { keep: self.keep * (1.0 - k), light: self.light * (1.0 - k) }
-    }
-
-    fn glow(self, k: f32) -> Film {
-        Film { keep: self.keep * (1.0 - k), light: self.light * (1.0 - k) + k }
-    }
-
-    fn mix(self, to: Film, k: f32) -> Film {
-        Film { keep: self.keep + (to.keep - self.keep) * k, light: self.light + (to.light - self.light) * k }
-    }
-
-    fn over(self, back: f32) -> f32 {
-        back * self.keep + 255.0 * self.light
-    }
-}
-
-/// 가운데가 (0, 0) 이고 반지름이 1 인 물방울의 한 점. dot 은 점 하나의 크기로, 가장자리를 그만큼 부드럽게 한다.
-/// 빛은 왼쪽 위에서 온다: 가장자리의 테, 위쪽의 반짝임, 오른쪽 아래로 지는 그림자.
-fn film(x: f32, y: f32, dot: f32, dark: bool) -> Film {
-    let far = x.hypot(y);
-    let shadow = 1.0 - ease(0.62, 1.5, (x - 0.2).hypot(y - 0.3));
-    let out = Film::CLEAR.shade(shadow * if dark { 0.5 } else { 0.17 });
-    if far > 1.0 + dot {
-        return out;
-    }
-    let rim = ease(0.74, 1.0, far);
-    let lit = (0.5 - (x + 1.2 * y) * 0.42).clamp(0.0, 1.0);
-    let deep = (1.0 - lit) * ease(0.25, 1.0, far);
-    let body = if dark {
-        Film::CLEAR.glow(0.03 + 0.10 * deep + rim * (0.18 + 0.34 * lit))
-    } else {
-        Film::CLEAR.glow(0.62).shade(rim * (0.05 + 0.24 * lit) + 0.035 * deep)
-    };
-    let (u, v) = (x * 0.86 - y * 0.5 + 0.13, x * 0.5 + y * 0.86 + 0.64);
-    let shine = 1.0 - ease(0.72, 1.1, (u / 0.2).hypot(v / 0.13));
-    out.mix(body.glow(shine), ((1.0 - far) / dot + 0.5).clamp(0.0, 1.0))
-}
-
-fn ease(from: f32, to: f32, v: f32) -> f32 {
-    let t = ((v - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// 네모의 가장자리가 바탕과 같아야 창에 네모난 자국이 남지 않는다.
-    #[test]
-    fn the_square_around_it_never_shows() {
-        for back in ["rgb(247, 247, 247)", "rgb(16, 16, 16)"] {
-            let look = Look::read(&json!({ "back": back })).unwrap();
-            let side = (SIZE * ROOM).ceil() as i32 * 2;
-            let dots = dots(side, SIZE * 1.03, look);
-            let (n, flat) = (side as usize, look.back.0 as u32 * 0x10101);
-            for i in 0..n {
-                for edge in [i, n * (n - 1) + i, n * i, n * i + n - 1] {
-                    assert_eq!(dots[edge], flat, "{back} {i}");
-                }
-            }
-            assert_ne!(dots[n * n / 2 + n / 2], flat);
-        }
-    }
-
-    #[test]
-    fn it_grows_and_then_only_breathes() {
-        assert_eq!(swell(0.0), 0.0);
-        assert!((1..100).map(|t| swell(0.35 + t as f32 / 10.0)).all(|s| (0.97..1.03).contains(&s)));
     }
 }

@@ -17,6 +17,7 @@ plop-core = { path = "../core" }
 # The window talks to Windows directly: no tao, wry or tray crates. They bring their own event loop and threads, and
 # the part that stays on has to fit in 30 MB. webview2-com carries only the WebView2 interfaces and a static loader.
 [target."cfg(windows)".dependencies]
+image = { version = "0.25.10", default-features = false, features = ["webp"] }
 serde_json = "1.0.157"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 webview2-com = "0.39.1"
@@ -47,4 +48,5 @@ features = [
 ]
 
 [build-dependencies]
+base64 = "0.23.1"
 winresource = "0.1.34"

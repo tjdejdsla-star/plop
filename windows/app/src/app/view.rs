@@ -1,5 +1,6 @@
 //! 화면(WebView2). 창 안에 plop 의 웹 화면을 띄우고, 창이 닫히면 브라우저 프로그램까지 모두 내린다.
 //! 뜨기까지는 두 번(환경, 화면) 기다리고, 그 답은 main 스레드로 온다.
+use super::drop::Seat;
 use super::look::Look;
 use super::{menu, zoom};
 use plop_core::app::A;
@@ -20,8 +21,8 @@ pub enum Said {
     Loaded,
     /// 화면이 바뀐다. 다른 컴퓨터의 plop 이면 그 이름
     At(Option<String>),
-    /// 첫 그림을 그렸다. 이제 드러내도 된다
-    Drawn,
+    /// 첫 그림을 그렸다. 이제 드러내도 된다. 홈이면 물방울의 자리
+    Drawn(Option<Seat>),
     Look(Look),
     /// 사람이 화면을 키우거나 줄였다
     Zoom(f64),
@@ -77,10 +78,21 @@ const WATCH: &str = r"(() => {
     clearTimeout(now); clearTimeout(later);
     now = setTimeout(tell, 30); later = setTimeout(tell, 500);
   };
+  const find = r => {
+    for (const e of r.querySelectorAll('*')) {
+      const got = e.shadowRoot && (e.shadowRoot.querySelector('#home-drop') || find(e.shadowRoot));
+      if (got) return got;
+    }
+  };
+  // .42 는 자리의 너비에 대한 물방울의 반지름(server/web/desktop/home.js 의 place)
+  const drop = () => {
+    const r = find(document)?.getBoundingClientRect(), d = devicePixelRatio;
+    return r?.width ? {x: (r.x + r.width / 2) * d, y: (r.y + r.height / 2) * d, r: r.width * .42 * d} : null;
+  };
   const draw = () => {
     if (drawn || document.documentElement.hasAttribute('data-studio-wait')) return;
     drawn = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => chrome.webview.postMessage({type: 'drawn'})));
+    requestAnimationFrame(() => requestAnimationFrame(() => chrome.webview.postMessage({type: 'drawn', drop: drop()})));
   };
   addEventListener('DOMContentLoaded', () => {
     soon(); draw();
@@ -274,7 +286,7 @@ impl View {
             // SAFETY: 글은 read 가 옮겨 적고 돌려준다
             let v: Value = parse(&read(|p| unsafe { a.WebMessageAsJson(p) }));
             match st(&v["type"]) {
-                "drawn" => say(Said::Drawn),
+                "drawn" => say(Said::Drawn(Seat::read(&v["drop"]))),
                 "look" => Look::read(&v).into_iter().for_each(|look| say(Said::Look(look))),
                 _ => {}
             }

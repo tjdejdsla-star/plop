@@ -13,6 +13,7 @@ mod answer;
 mod bead;
 mod boot;
 mod door;
+mod drop;
 mod keys;
 mod line;
 mod look;
