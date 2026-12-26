@@ -248,7 +248,7 @@ function setupEvents(){
  box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('hovering')}};
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
  box.ondrop=e=>{box.classList.remove('hovering');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
- const log=q('#log');log.addEventListener('scroll',followEnd,{passive:true});
+ const log=q('#log');log.addEventListener('scroll',()=>{if(log.clientHeight===X.tall)followEnd()},{passive:true});   // 창의 높이가 막 바뀌었으면 아래에서 본다
  new ResizeObserver(()=>{if(X.ended)log.scrollTop=log.scrollHeight;followEnd()}).observe(log);   // 끝을 보고 있었으면 창이 낮아지거나 작성칸이 커져도 끝을 본다
  q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
