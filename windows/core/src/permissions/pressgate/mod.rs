@@ -32,8 +32,10 @@ use super::shell::progs::{self, git_args, git_twisted, plain};
 use super::shell::{scan_with, Prog, Scan, Shell, LIST};
 use super::Call;
 use crate::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
 /// 스크립트 속의 스크립트를 이만큼까지 따라간다
 const DEEP: u8 = 3;
@@ -153,8 +155,7 @@ impl Reader<'_> {
     }
 
     fn code(&mut self, text: &str, apple: bool) {
-        self.hits.extend(code::read(text, apple));
-        self.hits.extend(pc::read(text));
+        self.hits.extend(read(text, apple));
         self.asides(text);
     }
 
@@ -377,6 +378,27 @@ impl Reader<'_> {
         self.hits.extend(fed.dark.then_some(Hit::Unknown));
         fed.files.iter().for_each(|f| self.look(f, cwd, apple));
     }
+}
+
+/// 코드에 걸린 것들. 글만 보고 정해지는 것이라, 되풀이해 돌리는 시험의 큰 글은 읽은 것을 기억해 둔다.
+fn read(text: &str, apple: bool) -> Vec<Hit> {
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    static KEPT: LazyLock<Mutex<HashMap<u64, Vec<Hit>>>> = LazyLock::new(Mutex::default);
+    let read = || [code::read(text, apple), pc::read(text)].concat();
+    if text.len() < 4096 {
+        return read();
+    }
+    let key = KEY.hash_one((text, apple));
+    if let Some(hits) = KEPT.lock().unwrap().get(&key) {
+        return hits.clone();
+    }
+    let hits = read();
+    let mut kept = KEPT.lock().unwrap();
+    if kept.len() >= 4000 {
+        kept.clear();
+    }
+    kept.insert(key, hits.clone());
+    hits
 }
 
 /// 좌표나 코드 한 덩이로만 누르는 화면 도구인가.

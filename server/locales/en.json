@@ -6894,7 +6894,7 @@
   "빈 파일과 폴더는 붙일 수 없어요": "Empty files and folders can’t be attached",
   "보낼 스레드가 바뀌었어요. 보낼 곳을 봐 주세요": "The thread changed. Check where this is going",
   "Mac 과 연결이 끊겼어요. 연결되면 다시 보내 주세요": "Lost the connection to your Mac. Send it again once you’re connected",
-  "적은 글이 바뀌었어요. 다시 보내 주세요": "Your text changed. Please send it again",
+  "보낼 것이 바뀌었어요. 다시 보내 주세요": "Your request changed. Please send it again",
   "{1}개 스레드에 보냈어요": "Sent to {1} threads",
   "보냈는지 확인하지 못했어요. 다시 보내도 한 번만 가요": "Couldn’t confirm it was sent. Sending again won’t duplicate it",
   "적던 글이 있어요. 보낼 곳을 봐 주세요": "You have a draft. Check where it’s going",
