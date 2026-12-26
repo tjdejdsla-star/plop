@@ -13,12 +13,14 @@ enum For {
     All,
     /// Mac 이 아닌 컴퓨터에서만
     Pc,
+    /// Mac 에서만
+    Mac,
 }
-use For::{All, Pc};
+use For::{All, Mac, Pc};
 
 fn fitted(rows: &[Row], s: String) -> String {
     let mac = crate::for_mac();
-    rows.iter().filter(|(.., who)| *who == All || !mac).fold(s, |s, (from, to, _)| swap(s, from, to))
+    rows.iter().filter(|(.., who)| *who == All || (*who == Mac) == mac).fold(s, |s, (from, to, _)| swap(s, from, to))
 }
 
 /// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글, 어디서)
@@ -46,6 +48,12 @@ const PAGE: &[Row] = &[
         "var HP_CHG={",
         "var HP_CHG={'1.22.0':{d:'12월 26일',l:['Super 로 맡긴 일은 하는 동안 묻지 않고, 다 한 뒤 한 번만 여쭤요','로그인해 둔 Chrome 을 Super 로 맡긴 일이 직접 다뤄요','터미널에서 켠 AI 의 권한 물음에도 plop 이 대신 답해요','설정을 자주 쓰는 차례로 다시 묶었어요','결과 카드에서 다음에 할 일이 맨 아래 단추 둘로 모여요','하는 중인 일도 끝난 일과 같은 표로 어디까지 했는지 보여요','큰 일은 시작하기 전에 다른 AI 와 계획을 한 번 더 살펴요','인터넷이나 사진을 볼 AI 가 없으면 지어내지 않고 알려 줘요']},",
         Pc,
+    ),
+    // 판 번호와 나온 날이 달라 Mac 의 것은 따로 적는다
+    (
+        "var HP_CHG={",
+        "var HP_CHG={'1.22.1':{d:'12월 27일',l:['메모가 찾아온 것, 저장한 것, 적용한 것으로 나뉘고 자료마다 그림이 붙어요','메모에 물으면 자료를 읽고 바로 답하고, 나눈 대화가 함께 남아요','결과의 미리보기에 고칠 곳을 찍고 그 자리에서 부탁해요','쓰던 Chrome 을 연결하면 보던 페이지를 바로 맡길 수 있어요','순서나 바뀐 점처럼 한눈에 볼 답은 도식으로 보여요']},",
+        Mac,
     ),
 ];
 

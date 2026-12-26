@@ -105,7 +105,7 @@ phone and the other apps are windows into it. More in
 
 ### Mac
 
-> [plop 1.21.0 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.21.0) requires an Apple silicon Mac running macOS 13 or later.
+> [plop 1.22.1 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.22.1) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.

@@ -1,16 +1,16 @@
 {
  "repo": "tjdejdsla-star/plop",
- "version": "1.21.0",
+ "version": "1.22.1",
  "news": {
   "ko": [
-   "본체를 처음부터 새로 써서 훨씬 가볍고 빨라졌어요",
-   "맡긴 말이 물방울로 이어지는 새 화면이에요",
-   "설정과 기록은 그대로 옮겨 와요"
+   "메모를 새로 만들었어요. 찾은 것을 그림과 함께 읽고, 바로 물어봐요",
+   "결과의 미리보기에 고칠 곳을 찍고 그 자리에서 부탁해요",
+   "쓰던 Chrome 을 연결하면 보던 페이지를 바로 맡길 수 있어요"
   ],
   "en": [
-   "Rebuilt from the ground up: far lighter and faster",
-   "A new look where every request flows like water",
-   "Your settings and history come along"
+   "A new Memo: read what plop finds with pictures, and ask about it",
+   "Mark a spot in a preview and ask for a change right there",
+   "Connect your Chrome and hand off the page you’re on"
   ]
  }
 }
