@@ -1,8 +1,0 @@
-// 이 파일을 Local.xcconfig 로 베껴 자기 것을 적는다.
-PLOP_ID = com.example.plop
-PLOP_NAME = plop
-DEVELOPMENT_TEAM = ABCDE12345
-// 앞선 판의 plop 과 나란히 깔아 볼 때만
-// PLOP_PORT = 8790
-// PLOP_LAN_PORT = 47830
-// PLOP_SCHEME = plop-next

@@ -1,11 +1,21 @@
-//! GitHub 릴리스 목록에서 받을 윈도우 설치 파일을 고른다.
+//! GitHub 릴리스 목록에서 이 컴퓨터에 맞는 설치 파일(윈도우 setup.exe, Mac dmg)을 고른다.
 use crate::prelude::*;
 use regex::Regex;
 use std::sync::LazyLock;
 
+/// 설치 파일 이름의 끝. 같은 저장소에 두 컴퓨터의 릴리스가 섞여 있다
+const END: &str = if cfg!(target_os = "macos") { ".dmg" } else { "-setup.exe" };
+
 /// 설치 파일의 이름. 판 번호는 릴리스의 이름표가 아니라 여기서 읽는다.
-static NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^plop-(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-(?:preview|alpha|beta|rc)(?:\.\d{1,9})?)?)-setup\.exe$").expect("고정된 꼴"));
+static NAME: LazyLock<Regex> = LazyLock::new(|| {
+    const VERSION: &str = r"\d{1,9}\.\d{1,9}\.\d{1,9}(?:-(?:preview|alpha|beta|rc)(?:\.\d{1,9})?)?";
+    Regex::new(&format!("^plop-({VERSION}){}$", regex::escape(END))).expect("고정된 꼴")
+});
+
+/// 그 판의 설치 파일 이름.
+pub fn file(version: &str) -> String {
+    format!("plop-{version}{END}")
+}
 
 /// 받을 수 있는 판 하나.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,8 +83,8 @@ fn installer(release: &Value) -> Option<Found> {
     })
 }
 
-/// 윈도우 설치 파일이 있는 릴리스 가운데 가장 높은 판. 목록은 만든 차례가 아닐 때가 있어 번호로 고른다.
-/// Mac 파일만 올라온 릴리스는 없는 것으로 친다.
+/// 이 컴퓨터의 설치 파일이 있는 릴리스 가운데 가장 높은 판. 목록은 만든 차례가 아닐 때가 있어 번호로 고른다.
+/// 다른 컴퓨터의 파일만 올라온 릴리스는 없는 것으로 친다.
 pub fn newest(releases: &Value, beta: bool) -> Option<Found> {
     let open = releases.as_array()?.iter().filter(|r| !truthy(&r["draft"]) && (beta || !truthy(&r["prerelease"])));
     open.filter_map(installer).max_by_key(|f| rank(&f.version))
@@ -96,30 +106,28 @@ mod tests {
         assert!(rank("v1.18.0") < rank("1.18.1") && rank("1.9.0") < rank("1.10.0"));
     }
 
+    /// 다른 컴퓨터의 설치 파일.
+    const OTHER: &str = if cfg!(target_os = "macos") { "plop-1.30.0-setup.exe" } else { "plop-1.30.0.dmg" };
+
     #[test]
-    fn only_releases_with_a_windows_installer_count() {
-        let all = json!([
-            one("plop-1.30.0.dmg", false),
-            one("plop-1.19.0-setup.exe", false),
-            one("plop-1.20.0-setup.exe", false),
-            one("plop-1.21.0-preview.1-setup.exe", true)
-        ]);
+    fn only_releases_with_an_installer_for_this_computer_count() {
+        let all = json!([one(OTHER, false), one(&file("1.19.0"), false), one(&file("1.20.0"), false), one(&file("1.21.0-preview.1"), true)]);
         assert_eq!(newest(&all, false).unwrap().version, "1.20.0");
         assert_eq!(newest(&all, true).unwrap().version, "1.21.0-preview.1");
-        assert_eq!(newest(&json!([one("plop-1.30.0.dmg", false)]), true), None);
+        assert_eq!(newest(&json!([one(OTHER, false)]), true), None);
         assert_eq!(newest(&json!({"message": "Not Found"}), true), None);
     }
 
     #[test]
     fn a_half_uploaded_file_is_not_offered() {
-        let mut r = one("plop-1.20.0-setup.exe", false);
+        let mut r = one(&file("1.20.0"), false);
         r["assets"][0]["state"] = json!("starter");
         assert_eq!(newest(&json!([r]), false), None);
     }
 
     #[test]
     fn what_was_found_can_be_written_down_and_read() {
-        let f = newest(&json!([one("plop-1.20.0-setup.exe", false)]), false).unwrap();
+        let f = newest(&json!([one(&file("1.20.0"), false)]), false).unwrap();
         assert_eq!(Found::from(&f.record()), Some(f.clone()));
         assert!(f.at().is_some_and(|t| t > 1.7e9));
         assert_eq!(Found::from(&json!({"at": 1, "latest": "", "url": null})), None);

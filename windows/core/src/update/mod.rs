@@ -1,8 +1,9 @@
 //! 새 판 받기(server/selfupdate.py): 하루 한 번 GitHub 릴리스를 보고, 받아 확인한 뒤 바꿔 다시 켠다. 앞 판으로 되돌리기와 지우기도 여기.
 //!
 //! 설치 파일로 깐 plop 만 한다. 원본에서 바로 도는 것은 아무것도 묻지 않고 꺼져 있다고만 말한다.
-//! 바꾸는 일은 따로 뜬 프로그램(swap)이 한다. 되돌릴 수 있게 지금 판의 사본을 updates 폴더에 남긴다.
+//! 바꾸는 일은 따로 뜬 프로그램이 한다: 윈도우는 swap, Mac 은 설치 스크립트(mac). 되돌릴 수 있게 앞 판을 updates 폴더에 남긴다.
 mod fetch;
+mod mac;
 mod prefs;
 mod release;
 mod remove;
@@ -17,6 +18,7 @@ use parking_lot::Mutex;
 use prefs::Prefs;
 use release::{rank, Found};
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::time::Duration;
 
 pub use swap::main as swap;
@@ -31,6 +33,7 @@ const FAIL: &str = "selfupdate:fail";
 /// 저절로 올려 본 판. 한 판에 한 번만 한다
 const TRIED: &str = "selfupdate:auto_tried";
 const ROW: &str = "update:plop";
+const MAC: bool = cfg!(target_os = "macos");
 
 /// 지금 하는 일("받는 중"). 없으면 쉬는 중.
 #[derive(Default)]
@@ -57,6 +60,9 @@ fn turn(app: &A, what: Option<&'static str>) {
 
 /// 설치 파일로 깐 plop 의 실행 파일. 설치 파일은 지우는 프로그램을 늘 옆에 둔다.
 fn installed() -> Option<PathBuf> {
+    if MAC {
+        return mac::installed();
+    }
     std::env::current_exe().ok().filter(|exe| exe.with_file_name("uninstall.exe").is_file())
 }
 
@@ -89,12 +95,13 @@ fn keep(exe: &Path) -> Result<PathBuf, String> {
     Ok(copy)
 }
 
-/// 스스로 바꾸지 않는 plop 이 하는 말. Mac 에서는 본체를 담은 앱이 새 판을 받는다.
-const NOT_HERE: &str = if cfg!(target_os = "macos") {
-    "새 판은 plop 앱이 확인하고 받아요"
-} else {
-    "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요"
-};
+/// 되돌아갈 바로 앞 판의 번호.
+fn last_version() -> Option<String> {
+    let back = if MAC { mac::before(&dir()) } else { before(&dir(), VERSION).map(|(v, _)| v) };
+    back.filter(|v| rank(v) < rank(VERSION))
+}
+
+const NOT_HERE: &str = "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요";
 
 // ---------------------------------------------------------------- 보기
 fn api() -> String {
@@ -142,7 +149,8 @@ fn failed(s: &Store, version: &str) -> Option<String> {
     let (was, code) = text.trim().split_once(' ')?;
     let why = match code {
         "busy" => "plop 이 다 꺼지지 않아 바꾸지 못했어요",
-        "setup" => "설치 파일이 끝까지 돌지 못했어요",
+        "setup" | "copy" => "설치 파일이 끝까지 돌지 못했어요",
+        "space" => "저장 공간이 모자라요",
         _ => "새 판이 켜지지 않았어요",
     };
     (was == version).then(|| why.into())
@@ -151,7 +159,7 @@ fn failed(s: &Store, version: &str) -> Option<String> {
 pub fn status(app: &A) -> Value {
     let (s, here, prefs) = (&app.store, installed().is_some(), Prefs::of(&app.store));
     let mut out = json!({"current": VERSION, "can": false, "busy": busy(app), "remove": here});
-    if let Some((v, _)) = before(&dir(), VERSION).filter(|_| here) {
+    if let Some(v) = last_version().filter(|_| here) {
         out["undo"] = json!(v);
     }
     out["prefs"] = prefs.show();
@@ -255,31 +263,45 @@ fn apply(app: &A, open: bool) -> Result<Value, Bad> {
 }
 
 fn bring(app: &A, f: &Found, exe: &Path, open: bool) -> Result<(), String> {
-    let setup = dir().join(format!("plop-{}-setup.exe", f.version));
+    let setup = dir().join(release::file(&f.version));
     fetch::download(f, &setup)?;
-    let copy = keep(exe)?;
+    if MAC {
+        mac::trusted(&setup, exe).inspect_err(|_| drop(std::fs::remove_file(&setup)))?;
+    }
+    let copy = if MAC { None } else { Some(keep(exe)?) };
     while working(&app.store) && !app.closing() {
         turn(app, Some("하던 일을 기다리는 중"));
         std::thread::sleep(Duration::from_secs(3));
     }
     turn(app, Some("바꾸는 중"));
     crate::backup::make(app, "새 판으로 바꾸기 전").map_err(|b| b.msg)?;
-    let order = swap::Order { exe: exe.into(), want: f.version.clone(), open, setup: Some(setup) };
-    order.start(&copy).and_then(|mut c| c.wait()).map_err(|_| "바꾸는 프로그램을 켜지 못했어요")?;
+    let started = match copy {
+        Some(copy) => swap::Order { exe: exe.into(), want: f.version.clone(), open, setup: Some(setup) }.start(&copy),
+        None => mac::replace(&setup, &f.version),
+    };
+    started.and_then(|mut c| c.wait()).map_err(|_| "바꾸는 프로그램을 켜지 못했어요")?;
     Ok(())
+}
+
+/// 앞 판으로 되돌리는 프로그램을 띄운다.
+fn go_back(exe: PathBuf, to: &str) -> std::io::Result<Child> {
+    if MAC {
+        return mac::go_back();
+    }
+    let (_, copy) = before(&dir(), VERSION).ok_or(std::io::ErrorKind::NotFound)?;
+    swap::Order { exe, want: to.into(), open: true, setup: None }.start(&copy)
 }
 
 fn undo(app: &A, rq: &Rq) -> Res {
     rq.body()?;
-    let (Some(exe), Some((to, copy))) = (installed(), before(&dir(), VERSION)) else {
+    let (Some(exe), Some(to)) = (installed(), last_version()) else {
         return bad(409, "되돌릴 앞 판이 없어요");
     };
     if !begin(app, "바꾸는 중") {
         return bad(409, "이미 받는 중이에요");
     }
     app.store.set(TRIED, VERSION); // 되돌린 판이 밤에 저절로 다시 올라오지 않게
-    let order = swap::Order { exe, want: to.clone(), open: true, setup: None };
-    let started = order.start(&copy);
+    let started = go_back(exe, &to);
     let a = app.clone();
     App::thread("되돌리기", move || {
         if let Err(e) = started.and_then(|mut c| c.wait()) {

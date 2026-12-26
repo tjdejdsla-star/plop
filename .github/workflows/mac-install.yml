@@ -8,9 +8,16 @@ on:
     paths: &mac-files
       - '.github/workflows/mac-install.yml'
       - '.github/scripts/**'
-      - 'server/**'
-      - '!server/docs/**'
-      - '!server/tests/**'
+      - 'mac/**'
+      - 'windows/core/**'
+      - 'windows/hwp/**'
+      - 'windows/listen/**'
+      - 'windows/places/**'
+      - 'windows/Cargo.*'
+      - 'server/web/**'
+      - 'server/prompts/**'
+      - 'server/locales/**'
+      - 'server/cards.json'
   pull_request:
     paths: *mac-files
   workflow_dispatch:
@@ -25,13 +32,31 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/windows/target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the window's Swift code
-        run: xcrun swiftc -typecheck -target arm64-apple-macos13.0 server/tools/setup/*.swift
+        run: xcrun swiftc -typecheck -target arm64-apple-macos13.0 mac/setup/*.swift
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            windows
+            windows/hwp
+          cache-on-failure: true
+      - name: Build the programs for both kinds of Mac
+        run: python3 mac/build.py parts "$RUNNER_TEMP/parts"
+      # The home Mac signs exactly these.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: parts
+          path: ${{ runner.temp }}/parts
+          if-no-files-found: error
+          retention-days: 7
       # Korean only, like the real app: setup hands over to it only in a language it speaks.
       - name: Build a stand-in for the Mac app
         run: |
@@ -46,14 +71,26 @@ jobs:
           done
           codesign --force --options runtime --sign - "$RUNNER_TEMP/mac/plop.app"
       - name: Build the disk image (ad hoc signature)
-        run: python3 server/tools/release/build_release.py --app --mac-app "$RUNNER_TEMP/mac/plop.app" --out "$RUNNER_TEMP/out"
-        env:
-          PLOP_RELEASE_REPO: ${{ github.repository }}
+        run: python3 mac/build.py pack "$RUNNER_TEMP/parts" --mac-app "$RUNNER_TEMP/mac/plop.app" --out "$RUNNER_TEMP/out"
+      # The same code under a higher number, to go up to and back from.
+      - name: Build the version after it
+        run: |
+          export PLOP_VERSION=99.0.0
+          cp -R "$RUNNER_TEMP/parts" "$RUNNER_TEMP/next"
+          python3 mac/build.py parts "$RUNNER_TEMP/next" --only plop
+          python3 mac/build.py pack "$RUNNER_TEMP/next" --mac-app "$RUNNER_TEMP/mac/plop.app" --out "$RUNNER_TEMP/out/next"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dmg
-          path: ${{ runner.temp }}/out/plop-*.dmg
+          path: |
+            ${{ runner.temp }}/out/plop-*.dmg
+            ${{ runner.temp }}/out/next/plop-*.dmg
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: next
+          path: ${{ runner.temp }}/next/plop
           retention-days: 7
 
   install:
@@ -63,17 +100,20 @@ jobs:
       matrix:
         os: [macos-26, macos-15, xcode-27]   # xcode-27 runs macOS 27
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dmg
           path: ${{ runner.temp }}/dmg
-      - name: Install, update from 1.17.1, undo, break, remove
-        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg v1.17.1
+      - name: Install, update from 1.18.0, undo, break, remove
+        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg v1.18.0 "$RUNNER_TEMP"/dmg/next/plop-99.0.0.dmg
       - name: Keep the logs and screenshots
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

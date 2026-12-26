@@ -45,9 +45,20 @@ fn the_old_hook_is_replaced_and_a_broken_file_is_left_alone() {
 #[test]
 fn letting_go_makes_no_file_and_clears_ours() {
     let _data = crate::temp::data("terminal-ai-off");
-    let_go();
+    assert!(let_go().is_empty());
     assert!(!TOOLS[0].file().exists());
     put(&TOOLS[1], true, Path::new(PLOP)).unwrap();
-    let_go();
+    assert_eq!(let_go(), ["codex"]);
     assert_eq!(read(&TOOLS[1]), json!({}));
+}
+
+#[test]
+fn a_new_plop_takes_over_only_the_hooks_that_were_on() {
+    let _data = crate::temp::data("terminal-ai-renew");
+    let old = json!({"hooks": {"PermissionRequest": [{"hooks": [{"type": "command", "command": "'/a/plop' /a/tools/ai_hook.py --app codex"}]}]}});
+    write_file(&TOOLS[1].file(), old.to_string().as_bytes()).unwrap();
+    renew();
+    let now = read(&TOOLS[1]);
+    assert!(hooked(&now) && !now.to_string().contains("ai_hook.py"), "{now}");
+    assert!(!TOOLS[0].file().exists());
 }
