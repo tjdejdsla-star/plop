@@ -9,7 +9,7 @@
   const ROWS = {
     '.th-proc-hd': '과정 펼치기', '.th-proc-tg:not(.up)': '과정 보기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-job': '멈춘 일의 상자 열기', '.th-more': '결과 화면 열기', 'button.md-frow': '결과 파일 열기', '.th-ph>button': '과정의 걸음 펼치기', '.sh-st.tog, .sh-st.tog *': '일의 단계 펼치기',
     '.sh-said>button': 'AI 가 남긴 말 펼치기',
-    '.rt-vd': '답의 영상 틀기', '.rt-it': '답의 카드 크게 보기', '.rt-lk': '답의 링크 열기',
+    '.rt-vd': '답의 영상 틀기', '.rt-it': '답의 카드 크게 보기', '.rt-lk': '답의 링크 열기', '.rt-copy': '답의 글 복사',
     '.picked .inspect': '첨부 확인', '.attachment-review [aria-label*="번째 첨부, "]': '첨부 고르기', '.picked .remove-picked, .attachment-review [aria-label$=" 빼기"], .at [aria-label$=" 빼기"]': '첨부 빼기', '[aria-label^="작업 폴더, "]': '작업 폴더 고르기', '[aria-label$=" · 답장"], [data-in^="inbox:"]': '답장 칸',
     '#pmBox .s3x .s3r': '권한 기록의 줄', '#pmBox [aria-label$=" 지우기"]': '허용한 것 지우기', '[data-instruction]': '스레드마다 적는 요청',
   };
@@ -29,7 +29,7 @@
   const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
   // 내 차례와 결과 카드는 어디에 놓여도 같은 카드다. 글이 일마다 다른 것(고르는 말, 스레드 이름, 파일)은 종류로 적는다
   const CARDS = { 'data-tc': '내 차례 카드', 'data-rc': '결과 카드' };
-  const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기',
+  const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기', 'button.rc-file': '결과 카드 › 파일 열기',
     '.gr-lg button': '도표 › 선 하나만 보기', '.gr-sw': '도표 › 표로 바꾸기', '.gr-more': '도표 › 더 보기' };
   function onCard(e) {
     const part = Object.keys(PARTS).find(c => e.matches(c));

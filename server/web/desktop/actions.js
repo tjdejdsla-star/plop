@@ -119,7 +119,7 @@ async function action(b,e){
   case 'redo-off':redoOff();break;
   case 'answer-to':answerTo(id);break;
   case 'answer-off':draft().reply=null;renderControls();q('#entry').focus();break;
-  case 'to-turn':q('#messages [data-turn]')?.scrollIntoView({block:'center',behavior:reduce.matches?'auto':'smooth'});break;
+  case 'to-turn':X.going={key:currentKey(),till:Date.now()+2500};towardTurn();break;
   case 'redo-where':{const r=draft().redo;r.k=r.k==='fork'?'edit':'fork';renderControls();q('#entry').focus();break}
   case 'chat':chatOpen(d.e,d.id);break;
   case 'chat-go':await chatGo();break;
@@ -249,6 +249,8 @@ function setupEvents(){
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
  box.ondrop=e=>{box.classList.remove('hovering');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
  const log=q('#log');log.addEventListener('scroll',()=>{if(log.clientHeight===X.tall)followEnd()},{passive:true});   // 창의 높이가 막 바뀌었으면 아래에서 본다
+ for(const own of ['wheel','pointerdown','keydown'])log.addEventListener(own,()=>{X.going=null},{passive:true});
+ log.addEventListener('scrollend',towardTurn);   // 굴리던 힘이 남아 가던 길이 끊겼으면 이어서 간다
  new ResizeObserver(()=>{if(X.ended)log.scrollTop=log.scrollHeight;followEnd()}).observe(log);   // 끝을 보고 있었으면 창이 낮아지거나 작성칸이 커져도 끝을 본다
  q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
