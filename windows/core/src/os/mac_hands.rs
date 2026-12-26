@@ -68,13 +68,26 @@ pub fn open_with(app: &str, target: &str) -> Result<(), String> {
     finder(&["-a".as_ref(), app.as_ref(), target.as_ref()])
 }
 
+/// 구글이 서명한 Chrome 이 그대로 도는가. 남이 조종하도록 켠 것(디버깅 문, 다른 자료 폴더)은 사용자가 쓰는 Chrome 이 아니다.
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn real_chrome(pid: u32) -> bool {
+    const SIGNED: &str = r#"-R=anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" and identifier "com.google.Chrome""#;
+    // Chrome 은 빼기 표를 하나만 붙여도 알아듣는다
+    const STEERED: [&str; 6] =
+        ["-remote-debugging", "-user-data-dir", "-load-extension", "-enable-automation", "-enable-unsafe-extension-debugging", "-cmd-prefix"];
+    let (pid, wait) = (pid.to_string(), Duration::from_secs(20));
+    let args = proc::output(Command::new("/bin/ps").args(["-ww", "-o", "command=", "-p", &pid]), None, wait);
+    let free = args.is_ok_and(|o| o.ok() && !o.out.is_empty() && !STEERED.iter().any(|w| o.out.contains(w)));
+    free && proc::output(Command::new("/usr/bin/codesign").args(["--verify", SIGNED, &pid]), None, wait).is_ok_and(|o| o.ok())
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     finder(&["-R".as_ref(), path.as_os_str()])
 }
 
 /// 관리자의 것으로 파일들을 둔다. 글은 명령 속에 담아 보낸다: 파일로 건네면 암호를 치는 사이 다른 프로그램이 바꿀 수 있다.
 #[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
-pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+pub fn seal(dir: &Path, files: &[(&str, &[u8])], why: &str) -> Result<(), String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     const ASK: &str = "on run a\ndo shell script (item 1 of a) with prompt (item 2 of a) with administrator privileges\nend run";
     let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));

@@ -8,14 +8,23 @@ use crate::{conf, os};
 use std::path::PathBuf;
 use x25519_dalek::{PublicKey, StaticSecret};
 
-const FILES: [(&str, &str); 6] = [
-    ("manifest.json", include_str!("extension/manifest.json")),
-    ("worker.js", include_str!("extension/worker.js")),
-    ("page.js", include_str!("extension/page.js")),
-    ("noise.js", include_str!("extension/noise.js")),
-    ("popup.html", include_str!("extension/popup.html")),
-    ("popup.js", include_str!("extension/popup.js")),
+const FILES: [(&str, &[u8]); 14] = [
+    ("manifest.json", include_bytes!("extension/manifest.json")),
+    ("worker.js", include_bytes!("extension/worker.js")),
+    ("page.js", include_bytes!("extension/page.js")),
+    ("noise.js", include_bytes!("extension/noise.js")),
+    ("near.js", include_bytes!("extension/near.js")),
+    ("words.js", include_bytes!("extension/words.js")),
+    ("popup.html", include_bytes!("extension/popup.html")),
+    ("popup.js", include_bytes!("extension/popup.js")),
+    ("connect.html", include_bytes!("extension/connect.html")),
+    ("connect.js", include_bytes!("extension/connect.js")),
+    ("icon-16.png", include_bytes!("extension/icon-16.png")),
+    ("icon-32.png", include_bytes!("extension/icon-32.png")),
+    ("icon-48.png", include_bytes!("extension/icon-48.png")),
+    ("icon-128.png", include_bytes!("extension/icon-128.png")),
 ];
+/// plop 의 공개 열쇠를 적는 파일. extension/ 의 것은 비어 있고, 스토어에 올리는 묶음에만 든다
 const HOME: &str = "home.js";
 
 /// 관리자만 고칠 수 있는 자리가 있는 컴퓨터인가. 윈도우는 아직 없다.
@@ -36,9 +45,9 @@ pub fn place() -> PathBuf {
     "/Library/Application Support/plop/chrome-plop".into()
 }
 
-/// 이 판의 글들에서 나온 표. 확장이 이어 올 때 제 것을 대므로, 옛 판이 도는지 안다.
+/// 이 판의 파일들에서 나온 표. 확장이 이어 올 때 제 것을 대므로, 옛 판이 도는지 안다.
 pub fn mark() -> String {
-    sha256_hex(FILES.map(|(_, text)| sha256_hex(text.as_bytes())).concat().as_bytes())[..16].into()
+    sha256_hex(FILES.map(|(_, text)| sha256_hex(text)).concat().as_bytes())[..16].into()
 }
 
 /// 확장이 읽을 plop 의 공개 열쇠. 포트는 달라질 수 있어 맨 끝에 두고 견주지 않는다.
@@ -52,7 +61,7 @@ pub fn whole() -> bool {
     let names = std::fs::read_dir(place()).map(|d| d.flatten().count()).unwrap_or(0);
     names == FILES.len() + 1
         && os::sealed(&place())
-        && FILES.iter().all(|(n, text)| read(n) == text.as_bytes())
+        && FILES.iter().all(|(n, text)| read(n) == *text)
         && home().is_some_and(|key| read(HOME).starts_with(home_js(&key).as_bytes()))
 }
 
@@ -63,7 +72,7 @@ pub fn lay(port: u16) -> Result<(), String> {
     }
     let raw: Raw = random();
     let home = home_js(&StaticSecret::from(raw)) + &format!("{port};\n");
-    let files: Vec<(&str, &str)> = FILES.into_iter().chain([(HOME, home.as_str())]).collect();
+    let files: Vec<(&str, &[u8])> = FILES.into_iter().chain([(HOME, home.as_bytes())]).collect();
     os::seal(&place(), &files, "plop 이 Chrome 확장 프로그램을 다른 프로그램이 바꾸지 못하는 곳에 두려고 해요.")?;
     os::secret_fresh(super::HOME, &raw)
 }

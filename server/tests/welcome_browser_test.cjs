@@ -31,6 +31,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
     if(o.far||o.noweb)return null;
     if(body&&P.refuse){P.refuse=false;return null}
     if(body?.action==='lay')P.web.laid=true;if(body?.action==='start')P.web.waiting=true;if(body?.action==='off')P.web.on=P.web.paired=false;
+    if(body?.action==='store')P.web.waiting=true;
     return P.web
    }
    if(url==='/internal/link')return{devices:P.devices,pairing:P.pairing,web:'https://link.example'};
@@ -219,6 +220,23 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    assert.deepEqual(t.P.asked,[]);
    return t;
   },
+  async 'the picture of the level is the one that is picked'(){
+   const t=await open({app:'resume',first:{done_at:1}}),said=()=>t.page.locator('.scene').textContent();
+   await t.see('AI를 연결해 주세요');
+   assert.equal(await t.page.locator('.scene circle[fill]').evaluateAll(all=>new Set(all.map(c=>c.getAttribute('fill'))).size),1,'the one AI that is linked does all of it');
+   await t.tap('계속');
+   await t.see('Mac 권한을 켜 주세요');
+   assert.equal(await t.page.locator('.scene .hand').evaluateAll(all=>all.filter(h=>+getComputedStyle(h).opacity).length),0,'no hand is left behind where nothing moves');
+   await t.tap('나중에');
+   await t.see('얼마나 알아서 할까요?');
+   assert.match(await said(),/메일 또 읽기/);
+   await t.page.locator('[aria-checked=true]').focus();
+   await t.page.keyboard.press('ArrowDown');
+   await t.page.keyboard.press('ArrowDown');
+   assert.match(await said(),/AI가 검토/);
+   assert.equal(await t.page.evaluate(()=>document.activeElement.dataset.v),'auto');
+   return t;
+  },
   async 'looking again saves only a new level'(){
    const t=await open({far:true,first:{done_at:1,perm:'manual'}});
    await t.see('AI를 연결해 주세요');
@@ -240,12 +258,14 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.see('권한을 모두 켰어요');
    await t.tap('계속');
    await t.see('Chrome 을 연결해 주세요');
-   assert.equal(await now(),'plop 폴더 만들기');
+   assert.equal(await t.page.locator('.scene').count(),1,'what it is for, before the steps');
    t.P.refuse=true;
-   await t.tap('만들기');   // the password window was closed
+   await t.tap('연결하기');   // the password window was closed
    await t.page.waitForFunction(()=>!document.querySelector('.foot .go').disabled);
-   assert.equal(await now(),'plop 폴더 만들기');
-   await t.tap('만들기');
+   assert.equal(await t.page.locator('.body ol').count(),0);
+   await t.tap('연결하기');
+   await t.see('개발자 모드 켜기');
+   assert.equal(await now(),'개발자 모드 켜기');
    await t.tap('Chrome 열기');
    assert.equal(await now(),'plop 폴더 끌어다 놓기');
    await t.tap('폴더 보기');
@@ -293,6 +313,32 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.see('개발자 모드 켜기');
    await t.tap('나중에');
    await t.left();
+   return t;
+  },
+  async 'from the store, Chrome is linked with one press here'(){
+   const t=await open({hash:'#chrome',web:{have:true,laid:true,store:true}}),acts=()=>t.saved('/internal/direct/chrome');
+   await t.tap('Chrome 에 추가');
+   await t.see('‘동의하고 연결’을 눌러 주세요');
+   assert.deepEqual(await t.page.locator('.foot button').allTextContents(),['나중에','다시 열기'],'the next press is in Chrome');
+   Object.assign(t.P.web,{on:true,paired:true,waiting:false});
+   await t.see('Chrome 을 연결했어요');
+   assert.deepEqual(acts(),[{action:'store'}]);
+   await t.close();
+   const u=await open({hash:'#chrome',web:{have:true,store:true,here:true}});   // the extension is already there
+   await u.tap('연결하기');
+   await u.see('연결하고 있어요');
+   assert.deepEqual(await u.page.locator('.foot button').allTextContents(),['나중에']);
+   return u;
+  },
+  async 'the picture keeps playing while what is under it changes'(){
+   const t=await open({hash:'#chrome',web:{have:true,laid:true,paired:true,on:true}});
+   await t.see('Chrome 을 연결했어요');
+   await t.page.evaluate(()=>{document.querySelector('.scene').dataset.same='1'});
+   await t.tap('해제');
+   await t.see('Chrome 연결을 해제할까요?');
+   await t.page.waitForTimeout(1700);
+   assert.equal(await t.page.locator('.scene[data-same]').count(),1);
+   await t.tap('취소');
    return t;
   },
   async 'once linked, closing Chrome does not let another extension in'(){

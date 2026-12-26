@@ -365,6 +365,7 @@ def state_part(store, out):
 # plop 앱이 처음 깔 때 여는 화면과 같은 파일이다. 여기서는 브라우저로 열었을 때와 "처음 안내 다시 보기"에 쓴다.
 SCREEN = {"": ("welcome/index.html", "text/html"), "welcome.css": ("welcome/welcome.css", "text/css"),
           "welcome.js": ("welcome/welcome.js", "text/javascript"), "qr.js": ("welcome/qr.js", "text/javascript"),
+          "scene.js": ("welcome/scene.js", "text/javascript"), "scene.css": ("welcome/scene.css", "text/css"),
           "live.js": ("desktop/live.js", "text/javascript")}
 SCREEN_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
               "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

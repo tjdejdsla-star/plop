@@ -78,8 +78,8 @@ button.row:focus-visible{outline-offset:-3px;border-radius:12px}
 [data-step=install] .words p{font-size:14px;margin:0}
 .bar4{height:4px;border-radius:9px;background:var(--fill);width:min(220px,64%);margin:20px auto 14px;overflow:hidden}
 .bar4 i{display:block;height:100%;width:0;border-radius:9px;background:var(--t1)}
-.qr{display:block;width:max-content;margin:0 auto;padding:14px;background:#fff;border-radius:18px;box-shadow:inset 0 0 0 1px #e3e3e2;color:#111;transition:opacity .16s}
-.qr svg{width:min(188px,32vh);height:auto}
+.qr{position:relative;display:block;width:max-content;margin:24px auto 12px;padding:14px;background:#fff;border-radius:18px;box-shadow:inset 0 0 0 1px #e3e3e2;color:#111;transition:opacity .16s}
+.qr svg:first-child{width:min(188px,32vh);height:auto}
 .log{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--floor);border:1px solid var(--line);font:400 13px/1.6 'Pretendard Variable',-apple-system,system-ui,sans-serif;color:var(--t3);text-align:left;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
 .new{display:grid;gap:9px;padding:2px 14px;text-align:left}
 .new p{display:flex;gap:10px;color:var(--t2)}.new svg{margin-top:2px;color:var(--t3)}
@@ -95,6 +95,5 @@ ol.card{margin:0;padding:0;list-style:none}ol.card .row{min-height:0}
 [data-step=join] .body{padding-top:16px}
 .num{flex:none;align-self:flex-start;width:14px;font-style:normal;font-weight:600;line-height:1.35;color:var(--t4);font-variant-numeric:tabular-nums}
 [aria-current] .num{color:var(--t1)}.yet b,.yet small{color:var(--t4);font-weight:400}   /* 지금 할 걸음은 진하게, 다음 것은 흐리게 */
-[data-step=chrome] .alt{margin-top:12px}
 .card+.addr{margin-top:12px}
 .addr:focus{outline:2px solid var(--t1);outline-offset:1px}

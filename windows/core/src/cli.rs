@@ -18,6 +18,8 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
         Some("film") => Some(crate::os::media::main(&args[1..])),
         Some("seek") => Some(crate::command::client::main()),
         Some("listen") => Some(crate::listen::main(&args[1..])),
+        // Chrome 은 부른 확장의 주소만 붙여 띄운다
+        Some(who) if who.starts_with("chrome-extension://") => Some(crate::chrome::meet::main(who)),
         #[cfg(target_os = "macos")]
         Some("allowed") => Some(crate::os::mac_allow::main(&args[1..])),
         _ => None,

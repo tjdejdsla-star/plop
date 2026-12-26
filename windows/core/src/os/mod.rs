@@ -285,20 +285,39 @@ pub fn open_with(app: &str, target: &str) -> Result<(), String> {
     }
 }
 
+/// 사용자가 쓰는 진짜 Chrome 인가: 구글이 서명했고, 남이 조종하도록 켠 것이 아니다.
+pub fn real_chrome(pid: u32) -> bool {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return mac_hands::real_chrome(pid);
+    #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+    {
+        let named = |p: PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().contains("chrom"));
+        cfg!(any(test, feature = "practice")) && program(pid).is_some_and(named)
+    }
+}
+
+/// 이 사용자의 진짜 집에서 도는가. HOME 을 바꿔 띄우면 열쇠고리까지 다른 것을 볼 수 있다. Mac 에서만 본다.
+pub fn at_home() -> bool {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return mac_shell::house().is_some_and(|h| h == crate::conf::home());
+    #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+    true
+}
+
 /// 파일 탐색기(Finder)에서 그 파일을 고른 채 연다.
 pub fn reveal(path: &Path) -> Result<(), String> {
     hands::reveal(path)
 }
 
 /// 관리자만 고칠 수 있는 폴더에 파일들을 새로 둔다. 관리자 암호를 묻는 창이 뜨고, why 를 거기 적는다.
-pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+pub fn seal(dir: &Path, files: &[(&str, &[u8])], why: &str) -> Result<(), String> {
     #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
     return mac_hands::seal(dir, files, why);
     #[cfg(any(test, feature = "practice"))]
     {
         let _ = why;
         let _ = std::fs::remove_dir_all(dir);
-        files.iter().try_for_each(|(n, text)| crate::util::write_file(&dir.join(n), text.as_bytes())).map_err(|e| e.to_string())
+        files.iter().try_for_each(|(n, text)| crate::util::write_file(&dir.join(n), text)).map_err(|e| e.to_string())
     }
     #[cfg(not(any(target_os = "macos", test, feature = "practice")))]
     {

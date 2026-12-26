@@ -10,7 +10,7 @@
 - 홈페이지 URL: https://plop.sungdong.app
 - 지원 URL: https://plop.sungdong.app/support
 - 성인용 콘텐츠: 아니요
-- 아이콘: `icons/icon-128.png`
+- 아이콘: `windows/core/src/chrome/extension/icon-128.png`
 - 스크린샷과 홍보 그림: `shots.mjs` 가 만든다(한국어, 영어 따로. 홍보 그림은 한 벌)
 
 ### 자세한 설명, 한국어
@@ -50,7 +50,7 @@ plop is a free app that splits work between the AI tools you already use, such a
 
 What it does
 • Hand over the page you're on: press the plop button and send a line, like "turn this into a table".
-• Watch a page: say "tell me when sign-up opens" and plop keeps checking, then lets you know.
+• Watch a page: say "let me know when sign-up opens" and plop keeps checking, then lets you know.
 • Do a job in Chrome: plop opens its own tabs to look things up, pick and fill in. They stay together in a tab group named "plop".
 
 What it won't do
@@ -85,6 +85,7 @@ All of the code is public: https://github.com/tjdejdsla-star/plop
   | `tabGroups` | Keeps the tabs plop opened in one group named "plop", so the user can always tell them apart from their own. |
   | `storage` | Keeps the key that links the extension to plop on this computer, and the IDs of the tabs plop opened so that it never acts on any other tab. No page content is stored. |
   | `alarms` | Reconnects to plop on this computer when plop or Chrome has been restarted. |
+  | `nativeMessaging` | Used when the user connects the extension to the plop app installed on this computer (host name app.plop.chrome), so that the two can confirm each other's identity. No page content goes through it. |
   | `webNavigation` | When a page in a tab opened by plop opens another tab, marks that new tab as part of the same job (onCreatedNavigationTarget). No browsing history is recorded. |
   | 호스트 권한 `http://*/*`, `https://*/*` | The user decides which site a job is about, so it can be any site. The extension runs on a page only when the user hands that page over with the plop button, asks for it to be watched, or gives plop a job that opens it. It has no content scripts that run on their own. activeTab is not enough because watching and jobs happen in tabs the extension opens in the background, without a click. |
 
@@ -112,8 +113,8 @@ All of the code is public: https://github.com/tjdejdsla-star/plop
 The extension works with plop, a free and open-source Mac app. No account or password is needed.
 
 1. On a Mac, install plop from https://plop.sungdong.app and finish its setup window. Sign in to one AI tool when asked (Claude, Codex or Gemini). You can skip this: linking and the button still work without it.
-2. In plop, open Settings > Mac and press Connect next to Chrome.
-3. In Chrome, the extension's page shows what data it uses and the same number as plop. Press the button to agree and connect.
+2. Install the extension. A page opens and shows what data it uses. Leave it open.
+3. In plop, open Settings > Mac > Chrome and press Connect. Both screens now show a six-digit number. If they match, press "The numbers match" in plop, then "Agree and connect" in Chrome.
 4. Open any article, press the plop button in the toolbar, type "Summarize this page" and press Enter. The job appears in plop.
 5. To see it work in its own tabs, type in plop: "In Chrome, open example.com and tell me what it says." The tab opens in a group named "plop".
 
