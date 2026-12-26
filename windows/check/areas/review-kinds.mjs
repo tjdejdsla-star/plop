@@ -121,6 +121,16 @@ async function page(t, line) {
     await t.press('#messages .rc .rc-file');
     await t.sees('#output iframe');
   });
+  await t.check('결과 카드의 파일을 누르는 사이 카드가 새로 그려져도: 헛눌리지 않고 결과가 열림', async () => {
+    const row = '#messages .rc .rc-file';
+    await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
+    await t.gone('#output iframe');
+    await t.find(row).first().hover();
+    await t.page.mouse.down();
+    await t.find(row).first().evaluate(e => e.replaceWith(e.cloneNode(true)));
+    await t.page.mouse.up();
+    await t.sees('#output iframe');
+  });
   await t.check('위치 표시: Esc 로 그만둠', async () => {
     await open(t, line);
     await t.press(FOOT + does('locate'));

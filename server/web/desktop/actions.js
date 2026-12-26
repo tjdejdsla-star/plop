@@ -184,17 +184,19 @@ async function action(b,e){
   case 'dismiss':dismiss();break
  }
 }
+const PRESSED='button:is([data-do],[data-rc],[data-tc])';
 function setupEvents(){
  const composer=q('#composer');
  ui.addEventListener('focusin',e=>{
   if(composer.contains(e.target)&&X.index?.workfolders)nearFolders()
  });
+ /* 누르는 사이 화면이 새로 그려지면 브라우저는 누름을 버린다. 같은 자리에 같은 단추가 다시 있으면 이어 준다 */
  let press=null;const pressKey=b=>[b.dataset.do,b.dataset.focus,b.dataset.id,b.dataset.p,b.dataset.k,b.getAttribute('aria-label')||b.textContent].join('|');
- addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.('button[data-do]');press=b&&ui.contains(b)?{b,k:pressKey(b)}:null},true);
+ addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.(PRESSED);press=b&&ui.contains(b)?{b,k:pressKey(b),at:e.timeStamp}:null},true);
  addEventListener('pointercancel',()=>{press=null},true);
  addEventListener('pointerup',e=>{
-  const was=press;press=null;if(!was||was.b.isConnected)return;
-  const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-do]');
+  const was=press;press=null;if(!was||was.b.isConnected||was.b.dataset.tc&&e.timeStamp-was.at>400)return;   // 물음 카드에서 길게 누른 것은 까닭 적기다
+  const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest(PRESSED);
   if(b&&!b.disabled&&pressKey(b)===was.k)b.click()
  },true);
  let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
