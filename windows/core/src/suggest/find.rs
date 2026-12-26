@@ -66,10 +66,8 @@ pub fn ask(app: &A, system: &str, prompt: &str) -> Result<(String, String), Stri
     let able = engines::chain(app, Role::Talk, None).into_iter().filter(|(e, _)| e.auth() != Auth::Local);
     for (e, model) in able.take(3) {
         let limit = Duration::from_secs(conf(&app.store).timeout);
-        let req = Req { system: system.into(), model: model.clone(), tools: Tools::Read, limit, ..Req::new(Role::Talk, prompt) };
-        let started = now();
+        let req = Req { system: system.into(), model: model.clone(), tools: Tools::Read, limit, kind: "suggest", ..Req::new(Role::Talk, prompt) };
         let out = engines::quiet(app, e.as_ref(), &req);
-        app.store.add_run(None, "suggest", started, &out.spent(started), Some(e.name()), Some(model.as_str()).filter(|m| !m.is_empty()));
         if out.ok() {
             return Ok((out.text, e.label()));
         }
