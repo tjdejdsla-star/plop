@@ -154,10 +154,10 @@ function renderConversation(fresh=false,keep=false){
  if(t&&!X.loading)body+=turnCard.cards(turnsHere(),{here:true,keys:true});
  if(setHtml(inner,head+body)){
   dressAnswers(inner);
-  restoreAnchor(anchor||X.positions.get(k));
+  restoreAnchor(anchor||X.positions.get(k));followEnd()
  }
  if(!X.loading&&!!X.quiet!==nothingYet()){X.quiet=!X.quiet;layout();q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});if(seesPanel())loadPanel()}
- renderDecision();renderActivity();renderControls();followEnd()
+ renderDecision();renderActivity();renderControls();holdEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
 /* 창이 막 낮아졌으면 끝에서 멀어 보여도, 낮아지기 전에 끝을 보고 있었으면 끝이다 */
@@ -183,6 +183,8 @@ function restoreAnchor(pos){
 }
 /* 작성칸의 말을 이 스레드에 보내게 한다. 프로젝트 대화를 떠나지 않는다 */
 function answerTo(id){const t=item(id);if(!t)return;draft().reply={id,title:t.title};renderControls();q('#entry').focus()}
+/* 다시 그리는 사이 창이 낮아졌거나 작성칸이 커졌으면 보던 끝으로 */
+function holdEnd(){const el=q('#log');if(X.ended&&el.clientHeight!==X.tall)el.scrollTop=el.scrollHeight;followEnd()}
 function followEnd(){const left=belowEnd();X.ended=left<56;X.tall=q('#log').clientHeight;q('.jump').hidden=left<72;if(X.project&&!X.thread)turnBar()}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.head||r.text||r.pick||r.now||r.t||r.to?.title||'',job:r.job||0})):
