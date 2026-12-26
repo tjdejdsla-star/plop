@@ -259,7 +259,7 @@ async function links(t) {
   await t.check('바깥 연결: 연결하지 않은 셋에 연결 단추가 있고, 누르면 Claude 의 연결 화면이 브라우저에 열림', async () => {
     t.acts([{ mcp: [] }]);
     await t.reload();
-    await open(t, 'eng');
+    await open(t, 'eng', true);
     await t.press(s3('linklook'));
     for (const name of NAMES) await t.sees(`${row(name)} button:text-is("연결")`, 15);
     for (const v of KINDS) await t.outside(() => t.press(s3('linkgo', { v })), /claude\.ai\/settings\/connectors/);

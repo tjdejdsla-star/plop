@@ -8,21 +8,26 @@ assert(html.includes("sMain.connect(sHP); sHP.connect(sShelf); sShelf.connect(sL
 const registry=JSON.parse(html.match(/^var SPACK=(.+);$/m)[1]);
 assert.deepEqual(Object.keys(registry),['gpt','acorn','island']);
 assert.deepEqual(Object.values(registry).map(b=>b.label),['물방울','도토리','구름섬']);
-for(const {label,path,scale,table} of Object.values(registry)){
+// The water bank is a mastered set at 44.1 kHz: its levels are in the file, and its movements have their own number of takes.
+const takes={gpt:{burst:4,join:3,drip:4,sip:3,pick:3,gulp:4,think:4,pinch:3,land:3,soak:2,done:2}};
+const others={join:3,drip:4,sip:13,think:8,pinch:6,land:6};
+for(const [id,{label,path,scale,table}] of Object.entries(registry)){
  const wav=fs.readFileSync(web+'/'+path);
  assert.equal(path,'sounds/sc5.'+crypto.createHash('sha256').update(wav).digest('hex').slice(0,16)+'.wav');
  assert.equal(wav.toString('ascii',8,12),'WAVE');
- assert.equal(wav.readUInt32LE(24),22050);
+ const rate=wav.readUInt32LE(24), per=rate/22050, count=takes[id]||others;
+ assert.equal(rate,id==='gpt'?44100:22050);
  assert.equal(wav.readUInt16LE(22),1);
  assert.equal(wav.readUInt16LE(34),16);
- assert.equal(scale,.34);
+ assert.equal(scale,id==='gpt'?1:.34);
  assert.deepEqual(Object.keys(table),Object.keys(registry.gpt.table));
  assert.equal(Object.keys(table).length,37);
- assert.equal(Object.values(table).flat().length,142);
+ const ranges=Object.values(table).flat().length/2;
+ assert.equal(ranges,id==='gpt'?61:71);
  for(const [cue,pairs] of Object.entries(table)){
-  assert.equal(pairs.length,2*({join:3,drip:4,sip:13,think:8,pinch:6,land:6}[cue]||1));
+  assert.equal(pairs.length,2*(count[cue]||1));
   for(let i=0;i<pairs.length;i+=2){
-   const l=44+2*pairs[i],r=l+2*pairs[i+1];
+   const l=44+2*per*pairs[i],r=l+2*per*pairs[i+1];
    assert(l>=44&&r<=wav.length&&r-l>2);
    assert.equal(wav.readInt16LE(l),0);
    assert.equal(wav.readInt16LE(r-2),0);
@@ -31,7 +36,7 @@ for(const {label,path,scale,table} of Object.values(registry)){
    assert(pk>50&&pk<32767);
   }
  }
- console.log(label,path,'37 cues, 71 ranges checked');
+ console.log(label,path,'37 cues,',ranges,'ranges checked');
 }
 
 // 선택한 테마의 실제 원음으로 변주와 알림을 끝까지 렌더링한다.
@@ -46,10 +51,10 @@ for (const sampleRate of [22050,44100,48000]) {
  const alerts=new Set();
  for (const [id,bank] of Object.entries(registry)) {
    const seen=new Set(), wav=fs.readFileSync(web+'/'+bank.path);
-   const x0=new Int16Array(wav.buffer,wav.byteOffset+44,(wav.length-44)/2);
-   const pcm=new Float32Array(Math.ceil(x0.length*sampleRate/22050));
+   const x0=new Int16Array(wav.buffer,wav.byteOffset+44,(wav.length-44)/2), wavRate=wav.readUInt32LE(24);
+   const pcm=new Float32Array(Math.ceil(x0.length*sampleRate/wavRate));
    for(let i=0;i<pcm.length;i++){
-     const at=i*22050/sampleRate, j=Math.floor(at);
+     const at=i*wavRate/sampleRate, j=Math.floor(at);
      pcm[i]=(x0[j]+((x0[j+1]??0)-x0[j])*(at-j))/32768;
    }
    bank.buffer={getChannelData:()=>pcm};
@@ -74,9 +79,9 @@ for (const sampleRate of [22050,44100,48000]) {
        seen.add(hash);
      }
    }
-   assert.equal(seen.size,73,id);
+   assert.equal(seen.size,id==='gpt'?49:73,id);   // water movements that share a sound (shut and back) count once
    assert(mix.every(v=>Math.abs(v)*1.5*1.123<1),id);
  }
- assert.equal(alerts.size,12);
- console.log(sampleRate,'세 테마의 동작과 알림 216개, 대표음 3개, 네 알림 동시 재생 확인');
+ assert.equal(alerts.size,13);   // the water done chime has two takes
+ console.log(sampleRate,'세 테마의 동작과 알림, 대표음 3개, 네 알림 동시 재생 확인');
 }

@@ -38,10 +38,10 @@ const state = {asks:[], jobs:[], done:[], worker:'idle', msgs:[], talk:[], mine:
         return r.fulfill({json:k==='/state'?state:{}});
       });
       const packs = page.locator('#wdS .s3packs');
-      // 물방울의 마지막 방울은 242ms에 시작한다. 다른 완료음은 각 테마의 가락을 쓴다.
-      const doneSeconds=id=>id==='gpt' ? .242+expected.gpt.table.poke[1]/22050:expected[id].table.done[1]/22050;
+      // 물방울의 마지막 방울은 230ms에 시작한다. 다른 완료음은 각 테마의 가락을 쓴다.
+      const doneSeconds=id=>id==='gpt' ? .230+expected.gpt.table.join[1]/22050:expected[id].table.done[1]/22050;
       const expected=JSON.parse(fs.readFileSync(web+'/index.html','utf8').match(/^var SPACK=(.+);$/m)[1]);
-      const signature = {gpt:.337+expected.gpt.table.join[1]/22050,
+      const signature = {gpt:.380+expected.gpt.table.gulp[1]/22050,
         acorn:.252+(expected.acorn.table.answer[1]/22050-.082)/1.09,
         island:.155+expected.island.table.answer[1]/22050};
       async function verifyPreview(id){

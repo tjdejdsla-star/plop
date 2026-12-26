@@ -222,11 +222,10 @@ function accountSheet(){
       <p role="alert" id="acct-key-error" ${u.message?'':'hidden'}>${esc(u.message)}</p>`:'';
     const alias=`<label class="acct-field"><span>별칭${viaKey?' (선택)':''}</span><input name="label" autocomplete="off" maxlength="20" placeholder="${google?'예: 학교, 개인':'예: 업무용'}" value="${esc(u.label)}" ${busy?'disabled':''}></label>`;
     body=auth+keyField+alias+(viaKey?`<div class="acct-key-info">
-      <p class="acct-hint">연결된 Mac에 키를 보관하고, AI 자동 선택에 이 계정을 추가해요.</p>
       <p class="acct-hint">Google AI 구독과 API 요금은 별도예요. 무료 사용에는 한도가 있고 유료 프로젝트는 사용량에 따라 요금이 나가요.</p>
       <p class="acct-hint acct-links"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a><a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">공식 요금표</a></p></div>`:'')+
       (google?`<div class="acct-checks" role="group" aria-label="쓸 기능"><button type="button" role="checkbox" data-account="svc" data-id="mail" aria-checked="${u.mail}">Gmail 보내기</button><button type="button" role="checkbox" data-account="svc" data-id="drive" aria-checked="${u.drive}">Drive에 올리기</button></div>`:'')+
-      (viaKey?'':`<p class="acct-hint">${away?'Google 계정은 plop 이 켜진 Mac 앞에서 더해요.':noapp?'plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 바깥 연결만으로 돼요.':google?'이 Mac의 브라우저에서 Google 로그인 창이 열려요. 받은편지함은 읽지 않아요.':'Mac에서 로그인 창이 열려요. 마치면 목록에 저절로 나타나요.'}</p>`);
+      (viaKey||!google?'':`<p class="acct-hint">${away?'Google 계정은 plop 이 켜진 Mac 앞에서 더해요.':noapp?'plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 바깥 연결만으로 돼요.':'받은편지함은 읽지 않아요.'}</p>`);
   }
   const ok=u.step===1?`<button type="button" class="s3b dk" data-account="next" ${k?'':'disabled'}>다음</button>`:
     noapp?'<button type="button" class="s3b dk" data-account="register">등록하러 가기</button>':

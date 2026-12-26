@@ -7727,8 +7727,9 @@ if(window.ResizeObserver&&composer) new ResizeObserver(function(){dockRoom();syn
 function native(type,data){ try{ var m=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.hub; if(!m) return false; var o=data||{}; o.type=type; m.postMessage(o); return true }catch(e){ return false } }
 var BUZZ={light:8,soft:12,select:5,success:[10,40,14],warning:[18,60,18]}, lastBuzz=0;
 /* Native and web share three mono banks. Each [offset,length] pair is
-   measured in 22050 Hz frames. gpt is the persisted deep water key. */
-var SPACK={"gpt":{"label":"물방울","path":"sounds/sc5.cf36af052aee01d0.wav","scale":0.34,"table":{"press":[0,4010],"lift":[4274,2973],"burst":[7511,3695],"join":[11470,2938,14672,2834,17770,2640],"poke":[20674,2971],"drip":[23909,2297,26470,2260,28994,2333,31591,2311],"open":[34166,3000],"shut":[37430,3694],"pick":[41388,2633],"swap":[44285,2271],"place":[46820,4061],"step":[51145,2975],"send":[54384,3437],"rise":[58085,3255],"sip":[61604,2327,64195,2269,66728,2284,69276,2280,71820,2264,74348,2338,76950,2402,79616,2342,82222,2354,84840,2389,87493,2360,90117,2404,92785,2306],"gulp":[95355,3694],"bloom":[99313,3918],"think":[103495,2995,106754,2741,109759,2987,113010,2837,116111,2823,119198,2939,122401,2971,125636,2912],"gather":[128812,3737],"pinch":[132813,2506,135583,2596,138443,2590,141297,2404,143965,2647,146876,2839],"land":[149979,3427,153670,3430,157364,3625,161253,3276,164793,3434,168491,2740],"soak":[171495,3537],"back":[175296,4576],"done":[180136,4052],"answer":[184452,3417],"tab":[188133,2617],"tick":[191014,2187],"tap":[193465,2717],"pop":[196446,2826],"on":[199536,2533],"off":[202333,2988],"sheet":[205585,2822],"sheetx":[208671,2971],"ok":[211906,3357],"no":[215527,3767],"note":[219558,3167],"warn":[222989,4363]}},"acorn":{"label":"도토리","path":"sounds/sc5.8cb7c47e21d50b59.wav","scale":0.34,"table":{"press":[0,4227],"lift":[4491,4221],"burst":[8976,5233],"join":[14473,2426,17163,2426,19853,2426],"poke":[22543,2426],"drip":[25233,2426,27923,2426,30613,2426,33303,2426],"open":[35993,4476],"shut":[40733,4197],"pick":[45194,4216],"swap":[49674,2426],"place":[52364,4232],"step":[56860,4215],"send":[61339,6306],"rise":[67909,4180],"sip":[72353,2426,75043,2426,77733,2426,80423,2426,83113,2426,85803,2426,88493,2426,91183,2426,93873,2426,96563,2426,99253,2426,101943,2426,104633,2426],"gulp":[107323,6103],"bloom":[113690,4248],"think":[118202,2426,120892,2426,123582,2426,126272,2426,128962,2426,131652,2426,134342,2426,137032,2426],"gather":[139722,4221],"pinch":[144207,2426,146897,2426,149587,2426,152277,2426,154967,2426,157657,2426],"land":[160347,4166,164777,4196,169237,4188,173689,4208,178161,4219,182644,4217],"soak":[187125,4196],"back":[191585,4233],"done":[196082,12017],"answer":[208363,7232],"tab":[215859,2426],"tick":[218549,2426],"tap":[221239,2426],"pop":[223929,2426],"on":[226619,2426],"off":[229309,2426],"sheet":[231999,2426],"sheetx":[234689,2426],"ok":[237379,5207],"no":[242850,4198],"note":[247312,5244],"warn":[252820,4201]}},"island":{"label":"구름섬","path":"sounds/sc5.f73980b4f927ccef.wav","scale":0.34,"table":{"press":[0,5755],"lift":[6019,5755],"burst":[12038,6306],"join":[18608,2800,21672,2800,24736,2800],"poke":[27800,2800],"drip":[30864,2800,33928,2800,36992,2800,40056,2800],"open":[43120,5755],"shut":[49139,5713],"pick":[55116,5755],"swap":[61135,2800],"place":[64199,5755],"step":[70218,5755],"send":[76237,6306],"rise":[82807,5755],"sip":[88826,2800,91890,2800,94954,2800,98018,2800,101082,2800,104146,2800,107210,2800,110274,2800,113338,2800,116402,2800,119466,2800,122530,2800,125594,2800],"gulp":[128658,6306],"bloom":[135228,5755],"think":[141247,2800,144311,2800,147375,2800,150439,2800,153503,2800,156567,2800,159631,2800,162695,2800],"gather":[165759,5755],"pinch":[171778,2800,174842,2800,177906,2800,180970,2800,184034,2800,187098,2800],"land":[190162,5743,196169,5713,202146,5755,208165,5755,214184,5755,220203,5755],"soak":[226222,5755],"back":[232241,5755],"done":[238260,15347],"answer":[253871,8666],"tab":[262801,2800],"tick":[265865,2800],"tap":[268929,2800],"pop":[271993,2800],"on":[275057,2800],"off":[278121,2800],"sheet":[281185,2800],"sheetx":[284249,2800],"ok":[287313,8468],"no":[296045,5712],"note":[302021,8289],"warn":[310574,5755]}}};
+   measured in 22050 Hz frames, whatever rate the file has (gpt is 44100).
+   gpt is the persisted deep water key; its levels are already in the file. */
+var SPACK={"gpt":{"label":"물방울","path":"sounds/sc5.e01e494596dee90a.wav","scale":1,"table":{"press":[0,2307],"lift":[2748,2229],"burst":[5418,2307,8166,2436,11043,2338,13822,2194],"join":[16457,2114,19012,2127,21580,1807],"poke":[23828,2338],"drip":[26607,1605,28653,1380,30474,1592,32507,1941],"open":[34889,2229],"shut":[37559,2389],"pick":[40389,2436,43266,2194,45901,2307],"swap":[48649,1941],"place":[51031,2729],"step":[54201,1520],"send":[56162,2016],"rise":[58619,2229],"sip":[26607,1605,28653,1380,30474,1592],"gulp":[61289,2599,64329,2432,67202,2601,70244,2619],"bloom":[73304,1569],"think":[75314,1591,77346,2222,80009,2188,82638,2039],"gather":[85118,2444],"pinch":[88003,1986,90430,1965,92836,1974],"land":[95251,2023,97715,2410,100566,1973],"soak":[37559,2389,102980,2374],"back":[102980,2374],"done":[105795,2636,108872,2554],"answer":[111867,2409],"tab":[48649,1941],"tick":[54201,1520],"tap":[54201,1520],"pop":[48649,1941],"on":[34889,2229],"off":[51031,2729],"sheet":[56162,2016],"sheetx":[37559,2389],"ok":[105795,2636],"no":[102980,2374],"note":[114717,2354],"warn":[51031,2729]}},"acorn":{"label":"도토리","path":"sounds/sc5.8cb7c47e21d50b59.wav","scale":0.34,"table":{"press":[0,4227],"lift":[4491,4221],"burst":[8976,5233],"join":[14473,2426,17163,2426,19853,2426],"poke":[22543,2426],"drip":[25233,2426,27923,2426,30613,2426,33303,2426],"open":[35993,4476],"shut":[40733,4197],"pick":[45194,4216],"swap":[49674,2426],"place":[52364,4232],"step":[56860,4215],"send":[61339,6306],"rise":[67909,4180],"sip":[72353,2426,75043,2426,77733,2426,80423,2426,83113,2426,85803,2426,88493,2426,91183,2426,93873,2426,96563,2426,99253,2426,101943,2426,104633,2426],"gulp":[107323,6103],"bloom":[113690,4248],"think":[118202,2426,120892,2426,123582,2426,126272,2426,128962,2426,131652,2426,134342,2426,137032,2426],"gather":[139722,4221],"pinch":[144207,2426,146897,2426,149587,2426,152277,2426,154967,2426,157657,2426],"land":[160347,4166,164777,4196,169237,4188,173689,4208,178161,4219,182644,4217],"soak":[187125,4196],"back":[191585,4233],"done":[196082,12017],"answer":[208363,7232],"tab":[215859,2426],"tick":[218549,2426],"tap":[221239,2426],"pop":[223929,2426],"on":[226619,2426],"off":[229309,2426],"sheet":[231999,2426],"sheetx":[234689,2426],"ok":[237379,5207],"no":[242850,4198],"note":[247312,5244],"warn":[252820,4201]}},"island":{"label":"구름섬","path":"sounds/sc5.f73980b4f927ccef.wav","scale":0.34,"table":{"press":[0,5755],"lift":[6019,5755],"burst":[12038,6306],"join":[18608,2800,21672,2800,24736,2800],"poke":[27800,2800],"drip":[30864,2800,33928,2800,36992,2800,40056,2800],"open":[43120,5755],"shut":[49139,5713],"pick":[55116,5755],"swap":[61135,2800],"place":[64199,5755],"step":[70218,5755],"send":[76237,6306],"rise":[82807,5755],"sip":[88826,2800,91890,2800,94954,2800,98018,2800,101082,2800,104146,2800,107210,2800,110274,2800,113338,2800,116402,2800,119466,2800,122530,2800,125594,2800],"gulp":[128658,6306],"bloom":[135228,5755],"think":[141247,2800,144311,2800,147375,2800,150439,2800,153503,2800,156567,2800,159631,2800,162695,2800],"gather":[165759,5755],"pinch":[171778,2800,174842,2800,177906,2800,180970,2800,184034,2800,187098,2800],"land":[190162,5743,196169,5713,202146,5755,208165,5755,214184,5755,220203,5755],"soak":[226222,5755],"back":[232241,5755],"done":[238260,15347],"answer":[253871,8666],"tab":[262801,2800],"tick":[265865,2800],"tap":[268929,2800],"pop":[271993,2800],"on":[275057,2800],"off":[278121,2800],"sheet":[281185,2800],"sheetx":[284249,2800],"ok":[287313,8468],"no":[296045,5712],"note":[302021,8289],"warn":[310574,5755]}}};
 var SPKS=Object.keys(SPACK).map(function(id){return ['pk:'+id,SPACK[id].label]});
 var SN={s:'mid',h:'low',tone:'clear',ui:0,pk:'gpt',night:0,ri:1,c5:1};
 try {
@@ -7773,6 +7774,7 @@ function sWake(){ if(SN.s==='off') return; var c=sCtx(); if(!c) return; sUnmute(
 ['pointerdown','keydown','touchend'].forEach(function(ev){ document.addEventListener(ev,sWake,{capture:true,passive:true}) });
 document.addEventListener('visibilitychange',function(){ if(document.hidden&&AC&&AC.state==='running'){ try{ AC.suspend() }catch(e){} } });
 function sNormStep(name,step){ var s=Math.abs(step||0);
+  if(SN.pk==='gpt') return s%((SPACK.gpt.table[name]||[]).length/2||1);
   if(name==='join') return s%3; if(name==='drip') return s%4; if(name==='think') return s%8;
   if(name==='pinch'||name==='land') return s%6; if(name==='sip') return Math.min(Math.max(step||0,0),12); return 0 }
 function sPlayNow(c,name,o,when){
@@ -7806,11 +7808,11 @@ function sC5Load(c,pk){
    [구간, 시작 ms, 세기, 앞에서 덜어낼 ms, 재생 배율]. 물방울은 물 녹음만 쓴다. */
 var sPhrases={
  gpt:{
-  audition:[['press',0,.91],['burst',142,.72],['join',337,1.38]],
-  note:[['press',0,.92],['note',155,.84]],
-  due:[['join',0,1.35],['join',209,1.04]],
-  warn:[['pick',0,1.2],['back',171,1.08]],
-  done:[['shut',0,.85],['done',113,.65],['poke',242,1.24]]
+  audition:[['press',0,1],['pinch',190,1.7],['gulp',380,.75]],
+  note:[['step',0,1.7],['note',350,1]],
+  due:[['note',0,1],['note',260,.8]],
+  warn:[['place',0,1.1],['back',200,1]],
+  done:[['done',0,1],['join',230,2]]
  },
  acorn:{
   audition:[['press',0,.86],['lift',112,.87],['answer',252,1,82,1.09]],
@@ -7883,8 +7885,8 @@ function sC5Buf(c,pk,name,qSt,qPan){
   return b
 }
 
-function sC5Play(c,name,o,when){ o=o||{}; var pk=SN.pk, st=name==='drip'&&(o.i==null)?(sDripN%4):(o.i||0), qSt=sNormStep(name,st), qPan=Math.round(Math.max(-1,Math.min(1,o.pan||0))*8), key=name+'|c5'+pk+'|'+qSt+'|'+qPan, buf=sBufCache[key];
-  if(!buf){ buf=sC5Buf(c,pk,name,qSt,qPan); if(!buf) return false; if(sBufN>120){ sBufCache={}; sBufN=0 } sBufCache[key]=buf; sBufN++ } if(name==='drip'&&o.i==null) sDripN++;
+function sC5Play(c,name,o,when){ o=o||{}; var pk=SN.pk, turn=o.i==null&&(name==='drip'||pk==='gpt'), st=turn?sDripN:(o.i||0), qSt=sNormStep(name,st), qPan=Math.round(Math.max(-1,Math.min(1,o.pan||0))*8), key=name+'|c5'+pk+'|'+qSt+'|'+qPan, buf=sBufCache[key];
+  if(!buf){ buf=sC5Buf(c,pk,name,qSt,qPan); if(!buf) return false; if(sBufN>120){ sBufCache={}; sBufN=0 } sBufCache[key]=buf; sBufN++ } if(turn) sDripN++;
   var j; do{ j=(Math.random()*2-1)*.0075 }while(Math.abs(j-sJitLast)<.0025); sJitLast=j;
   var src=c.createBufferSource(), g=c.createGain(); src.buffer=buf; src.playbackRate.value=1+j; g.gain.value=Math.pow(10,(Math.random()*2-1)/20); src.connect(g); g.connect(sMain); src.start(when); return true }
 var dropCues=new Set(['press','burst','join','lift','drip','poke','open','shut','pick','swap','place','step',
@@ -8532,7 +8534,7 @@ function mmRenderInto(b,f,opts){ opts=opts||{}; var d=mm.data||{items:[],counts:
 }
 function mmFillList(listEl,d,rerender){ listEl.textContent='';
   var items=mmFiltered();
-  if(!items.length){ listEl.appendChild(h('p','sh-tx mute sm',mm.q?'찾는 메모가 없어요.':'저장된 메모가 아직 없어요. 대화창에 유튜브·인스타 링크를 보내면 자동으로 정리해 담아 둬요.')); return }
+  if(!items.length){ listEl.appendChild(h('p','sh-tx mute sm',mm.q?'찾는 메모가 없어요.':'저장된 메모가 아직 없어요.')); return }
   var progs=(d.programs&&d.programs.length)?d.programs:['plop'];
   items.forEach(function(it){
     var props=Array.isArray(it.proposals)?it.proposals:[];
@@ -9416,7 +9418,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       b.append(th,tx); b.appendChild(svg(IC.chev,14)).classList.add('chev'); b.onclick=function(){ sheetDone(d) }; mdList.appendChild(b) }); try{ perchUpdate() }catch(e){} }
   var mmV=VW_.memo, mmHd=el('div','vh'), mmH=el('h2',null,'메모장'), mmSub=el('p','pj-sub'), mmBody=el('div','mm-page'); mmHd.appendChild(mmH); mmV.append(mmHd,mmSub,mmBody);
   function memoViewRender(){ var c=(mm.data&&mm.data.counts)||{}; var n=c.all||mm.n||0, ap=c.apply||mm.applyN||0;
-    mmSub.textContent=n?('저장된 링크·메모 '+n+'개'+(ap?' · 바로 적용 추천 '+ap+'개':'')):'유튜브·인스타 링크를 보내면 의도를 파악해 여기에 정리해 둬요';
+    mmSub.textContent=n?('저장된 링크·메모 '+n+'개'+(ap?' · 바로 적용 추천 '+ap+'개':'')):'';
     if(!mmTyping(mmBody)) mmRenderInto(mmBody,null,{wide:true}); try{ perchUpdate() }catch(e){} }
   mm.sideRedraw=function(){ if(S.cur.v==='memo') memoViewRender(); menuSync() };
   /* 상태 원본을 예약 화면이 읽게 한 칸 더 남긴다(D 에는 schedule 이 없을 수 있음) */
@@ -9603,7 +9605,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
     if(!L.length){ g.appendChild(h('p','s3e','허용한 항목이 없어요')); return; }
     const bx=h('div','s3x'); L.forEach(r=>{ const name=remTitle(r), what=askParts(r.what).plain.filter(t=>t!==name).join(' · '), b=btn('s3b','지우기',()=>{ b.disabled=true; remForget({sig:r.sig},()=>{ D.rem=D.rem.filter(y=>y.sig!==r.sig) }) }); b.setAttribute('aria-label',name+' 지우기');
       bx.appendChild(s3row(name,b,h('small',null,[remKind(r),what,r.count?'묻지 않고 '+r.count+'번 했어요':''].filter(Boolean).join(' · ')),'two')) });
-    g.append(bx,h('p','s3nt','지우면 다음에 다시 물어요.')); }
+    g.append(bx); }
   function permWide(box){ const L=PM.lv, cur=PM.level, rem=[...box.querySelectorAll('.go')].find(x=>/허용한 항목/.test(x.textContent));
     box.textContent=''; box.classList.add('pw-on'); logLoad();
     if(logAll){ pwLogPage(box); return; }
@@ -9623,7 +9625,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
     const bx=h('div','s3x s3end'); bx.appendChild(s3go('권한 기록','',()=>{ logAll=true; logSeg='all'; pmFill(); try{ box.scrollIntoView({block:'start'}) }catch(_){} }));
     if(rem){ const n=(rem.textContent.match(/\d+\s*개/)||[''])[0]; bx.appendChild(s3go('허용한 항목',n,()=>{ remAll=true; remLoad(); pmFill() })); }
     if(cur==='manual'&&PM.items.some(i=>i.def&&i.mode!==i.def)) bx.appendChild(s3go('모두 plop 기본값으로','',()=>{ const m={}; PM.items.forEach(i=>{ if(i.def) m[i.id]=i.def }); pmSet({modes:m},P=>{ P.items.forEach(i=>{ if(m[i.id]) i.mode=m[i.id] }) }) }));
-    g.appendChild(bx); const hk=ntHookRows(noticePrefs.current||{}); if(hk.length) g.insertAdjacentHTML('beforeend',s3box('터미널에서 묻는 것',hk)+'<p class="s3nt">켜면 터미널에서 연 AI 의 권한 요청에도 plop 에서 답해요</p>');
+    g.appendChild(bx); const hk=ntHookRows(noticePrefs.current||{}); if(hk.length) g.insertAdjacentHTML('beforeend',s3box('터미널에서 묻는 것도 plop 에서 답하기',hk));
     const mr=h('button','s3mo','AI 마다'); mr.type='button'; mr.appendChild(h('i','s3cv')); mr.setAttribute('aria-expanded',String(pwAdv)); mr.onclick=()=>{ pwAdv=!pwAdv; pmFill() }; g.appendChild(mr);
     if(!pwAdv) return;
     if(!ENG){ ENG=[]; fetch(API+'/engines').then(r=>r.ok?r.json():null).then(r=>{ ENG=((r&&r.engines)||[]).map(e=>({id:e.name,label:String(e.label||ENGN[e.name]||e.name).replace(/\s*\([^)]*\)\s*$/,''),ok:!!e.ok})); if(ENG.length) pmFill() }).catch(()=>{}); }
@@ -9911,7 +9913,7 @@ function memoItems(){ const seg=S.memoSeg, q=S.q.trim().toLowerCase(); const inS
   const ord={out:0,reading:1}; let items=S.memos.filter(x=>inSeg(x)&&hit(x)).sort((a,b)=>(ord[a.state]??2)-(ord[b.state]??2)||(b.fresh?1:0)-(a.fresh?1:0)||b.id-a.id);
   const out=seg==='kept'&&!q?items.find(x=>x.state==='out'):null; if(out) items=items.filter(x=>x!==out); return {items,out,q}; }
 const memoCnt=()=>({sug:S.sugs.length,kept:keptN(),applied:S.memos.filter(x=>x.state==='applied').length,folded:S.memos.filter(x=>x.state==='folded').length,past:S.memos.filter(x=>x.state==='applied'||x.state==='folded').length});
-const memoEmpty={sug:'새로 찾아 온 것이 없어요<br>아침에 다시 찾아볼게요',kept:'링크를 보내거나 + 로 적어 보세요<br>읽어 보고 생각을 적어 둘게요',applied:'아직 적용한 메모가 없어요<br>AI에게 맡긴 메모가 여기에 모여요',folded:'보관한 메모가 없어요'};
+const memoEmpty={sug:'새로 찾아 온 것이 없어요',kept:'아직 메모가 없어요',applied:'아직 적용한 메모가 없어요',folded:'보관한 메모가 없어요'};
 const rmSay=m=>{ const r=m&&m.state!=='applied'&&m.remind; if(!r) return ''; const k=dKey(TODAY()), k1=dKey(dAdd(TODAY(),1)); if(r.day===k) return '오늘 알림'; if(!r.day||r.day===k1) return '내일 알림'; const d=/^\d{4}-(\d\d)-(\d\d)$/.exec(r.day); return d?`${+d[1]}월 ${+d[2]}일 알림`:'알림'; };
 function memoRow(m,cur){ const right=m.state==='applied'&&m.applied&&m.applied.st==='run'?'하는 중':rmSay(m);
   return `<button class="row${cur?' cur':''}" data-act="pick" data-v="memo:${m.id}" data-mm="${m.id}"><span class="mk">${memoMark(m)}</span><span class="tx"><span class="tt">${esc(m.title||m.src||'메모')}</span><span class="lt">${m.state==='reading'?'읽고 있어요.':m.state==='applied'?(m.applied&&m.applied.to==='remind'?'알림으로 적어 뒀어요.':`${esc(m.p||'plop')} 스레드로 넘겼어요.`):esc(m.line||'')}</span></span><span class="src">${right}</span></button>`; }
@@ -10106,7 +10108,7 @@ function evHTML(a){ const id=a.id, kt='evt:'+id, kw='evw:'+id, btn=(act,v,k,l)=>
 function thumb(x){ const k=x.k; if(x.thumb) return `<span class="thm img"><img src="${esc(x.thumb)}" alt="" loading="lazy"></span>`; return `<span class="thm k-${k}">${k==='sound'?'<i></i><i></i><i></i><i></i>':k==='font'?'가':k==='app'?'<em></em>':k==='sian'?'<em class="g"></em>':'<em class="l"></em>'}</span>`; }
 function pvBig(x){ const k=x.k; if(x.thumb) return `<img src="${esc(x.thumb)}" alt="">`; return k==='sound'?`<span class="wave">${Array.from({length:40},(_,i)=>`<i style="height:${16+Math.round(Math.abs(Math.sin(i*1.7))*56)}%"></i>`).join('')}</span>`:k==='font'?'<span class="glyph">가나다</span>':k==='app'?'<span class="phone"><i></i></span>':k==='sian'?'<span class="sgrid"><i></i><i></i><i></i><i></i></span>':'<span class="lines"><i></i><i></i><i></i><i></i></span>'; }
 function madeHTML(m){ if(!MSEG[S.madeSeg]) S.madeSeg='all'; const A=made().filter(inMPj); if(!(new Set(A.map(mkind)).size>1&&A.length>8)) S.madeSeg='all'; const L=A.filter(inMSeg), sel=selOf('made');
-  return `<div class="pg made"><div class="bd">${LH((S.madePj?esc(PN(S.madePj))+' · ':'')+'만든 것','',srchB())}${new Set(A.map(mkind)).size>1&&A.length>8?tabs('mdseg',S.madeSeg,Object.entries(MSEG).map(([k,v])=>[k,v,A.filter(x=>k==='all'||mkind(x)===k).length||'']),'만든 것 칸'):''}<div class="lpad"><div class="rows">${L.map(o=>`<button class="row th${sel&&String(sel.id)===String(o.id)?' cur':''}" data-act="pick" data-v="made:${o.id}">${thumb(o)}<span class="tx"><span class="tt">${esc(o.t)}</span><span class="lt">${esc([o.kl,o.p,o.d].filter(Boolean).join(' · '))}</span></span></button>`).join('')||empty('파일로 남은 결과가 아직 없어요<br>그림·글·화면을 만든 일이 끝나면 여기에 모여요')}</div></div></div>${dockFoot()}</div>`; }
+  return `<div class="pg made"><div class="bd">${LH((S.madePj?esc(PN(S.madePj))+' · ':'')+'만든 것','',srchB())}${new Set(A.map(mkind)).size>1&&A.length>8?tabs('mdseg',S.madeSeg,Object.entries(MSEG).map(([k,v])=>[k,v,A.filter(x=>k==='all'||mkind(x)===k).length||'']),'만든 것 칸'):''}<div class="lpad"><div class="rows">${L.map(o=>`<button class="row th${sel&&String(sel.id)===String(o.id)?' cur':''}" data-act="pick" data-v="made:${o.id}">${thumb(o)}<span class="tx"><span class="tt">${esc(o.t)}</span><span class="lt">${esc([o.kl,o.p,o.d].filter(Boolean).join(' · '))}</span></span></button>`).join('')||empty('파일로 남은 결과가 아직 없어요')}</div></div></div>${dockFoot()}</div>`; }
 function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); if(!x&&String(id)==='') return '<div class="pg"></div>'; if(!x) return `<div class="pg">${DH('만든 것','',null,!m.deep)}<div class="bd">${empty('고른 것이 없어요')}</div></div>`;
   const main=`<div class="pvb k-${x.k}${x.thumb?' img':''}" data-act="dopen" data-id="${x.id}" role="button" tabindex="0" aria-label="결과 열기">${pvBig(x)}</div><p class="crumb2">${esc([x.kl,PN(x.p)].filter(Boolean).join(' · '))}</p><h2 class="dt">${esc(x.t)}</h2>${x.x?`<p class="gist">${esc(x.x)}</p>`:''}`;
   const [mT,mB]=place(m,`<button class="btn k" data-act="dopen" data-id="${x.id}">결과 보기</button>`);
@@ -11342,8 +11344,8 @@ function tookOf(t){ try{ const j=t&&t.raw&&t.raw.end&&t.raw.end.job; if(!j||Stri
 /* 설정: 일하는 동안 Mac 깨워 두기(GET·POST /awake) */
 const AW={st:null,at:0};
 function awLoad(){ if(!FEAT||!+FEAT.awake) return; if(Date.now()-AW.at<20000) return; AW.at=Date.now(); fetch(API+'/awake',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(r=>{ if(r){ AW.st=r; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Draw(); } }).catch(()=>{}); }
-function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.push(s3r('일하는 동안 Mac 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awake" aria-checked="${!!AW.st.on}" aria-label="일하는 동안 Mac 깨워 두기"></button>`,AW.st.on&&AW.st.holding&&!AW.st.always?'지금 맡긴 일이 있어 잠들지 않게 하고 있어요':''));
-  if(AW.st&&AW.st.available!==false&&AW.st.on&&'always' in AW.st) r.push(s3r('plop 켜진 동안 늘 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awakeall" aria-checked="${!!AW.st.always}" aria-label="plop 켜진 동안 늘 깨워 두기"></button>`,'아이폰으로 밖에서 이을 때 켜 두세요. 배터리를 더 써요'));
+function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.push(s3r('일하는 동안 Mac 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awake" aria-checked="${!!AW.st.on}" aria-label="일하는 동안 Mac 깨워 두기"></button>`));
+  if(AW.st&&AW.st.available!==false&&AW.st.on&&'always' in AW.st) r.push(s3r('plop 켜진 동안 늘 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awakeall" aria-checked="${!!AW.st.always}" aria-label="plop 켜진 동안 늘 깨워 두기"></button>`));
   return r; }
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
 function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
@@ -11631,7 +11633,7 @@ function mcBox(){ mcPeersLoad(); if(MC.peers==null) return ''; const rows=MC.pee
       :s3r(esc(p.name),(mcOpens()?`<button type="button" class="s3b" data-s3="mcopen" data-v="${esc(p.name)}">열기</button>`:'')+`<button type="button" class="s3b" data-s3="mcforget" data-v="${esc(p.name)}">끊기</button>`,p.online===false?'꺼져 있어요':+p.running?'일 '+(+p.running)+'개 하는 중':'',p.online===false?'s3off':''));
   rows.push(MC.add?`<form class="s3r s3f s3mcf" data-s3="mcf"><textarea name="qr" rows="2" placeholder="그 컴퓨터의 plop 에서 복사한 연결 주소" aria-label="연결 주소" spellcheck="false"></textarea><span class="s3v"><button type="button" class="s3b" data-s3="mcx">취소</button><button type="submit" class="s3b dk"${MC.busy?' disabled':''}>연결</button></span></form>`
       :`<button type="button" class="s3r s3a s3plus" data-s3="mcadd"><span class="s3n"><b><i class="s3pl" aria-hidden="true"></i>이 Mac 에서 다른 컴퓨터 쓰기</b></span></button>`);
-  return s3box('다른 컴퓨터',rows)+(MC.add?'<p class="s3nt">일을 맡아 할 컴퓨터의 plop 에서 설정 › Mac(또는 PC) › 기기 › ‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 누르면 주소가 복사돼요. 나에게 메일이나 메신저로 보내 여기에 붙여 넣어 주세요. 한 번 이으면 다음부터는 주소가 필요 없어요.</p>':''); }
+  return s3box('다른 컴퓨터',rows)+(MC.add?'<p class="s3nt">그 컴퓨터의 plop 에서 설정 › Mac(또는 PC) › 기기 › ‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 누르면 주소가 복사돼요</p>':''); }
 /* 그 컴퓨터의 plop 화면을 이 창에서 통째로 연다. 이 컴퓨터 앞에서만 된다 */
 function mcOpens(){ return !!(FEAT&&FEAT.peers_open)&&onThis(); }
 function mcNames(){ return mcList().map(m=>String(m.name)); }
@@ -11667,7 +11669,7 @@ function hpOkN(){ try{ return (D.done||[]).filter(d=>d&&d.ok!==false&&!d.fail).l
 function hpStarLine(){ if(hpLS('plopStarAsked')||hpOkN()<10) return ''; return `<p class="s3star"><a href="${esc(HP_GH)}" target="_blank" rel="noopener" data-s3="hpstar">도움이 됐다면 GitHub 에 별을 주세요<i class="s3c"></i></a><button type="button" class="s3sx" data-s3="hpstar" aria-label="다시 보지 않기">${ic('x')}</button></p>`; }
 function hpGo(id,name){ return `<button type="button" class="s3r s3a" data-s3="${id}"><span class="s3n"><b>${esc(name)}</b></span><span class="s3v"><i class="s3c"></i></span></button>`; }
 function hpPageHTML(){ if(HP4.page==='dev') return devPageHTML(); if(HP4.page==='arc') return arcPageHTML(); const bk=`<button type="button" class="s3bk" data-s3="hpback">도움말</button>`;
-  if(HP4.page==='can') return `<div class="s3">${bk}<h1 class="s3h">할 수 있는 것</h1><p class="s3lead">누르면 작성칸에 채워 둬요</p>${HP_CAN.map(g=>s3box(g[0],g[1].map(t=>`<button type="button" class="s3r s3a" data-s3="hpuse" data-v="${esc(t)}"><span class="s3n"><b class="s3ex">${esc(t)}</b></span><span class="s3v"><svg class="s3ul" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 11.5L4.5 4.5M4.5 10V4.5H10"/></svg></span></button>`))).join('')}</div>`;
+  if(HP4.page==='can') return `<div class="s3">${bk}<h1 class="s3h">할 수 있는 것</h1>${HP_CAN.map(g=>s3box(g[0],g[1].map(t=>`<button type="button" class="s3r s3a" data-s3="hpuse" data-v="${esc(t)}"><span class="s3n"><b class="s3ex">${esc(t)}</b></span><span class="s3v"><svg class="s3ul" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 11.5L4.5 4.5M4.5 10V4.5H10"/></svg></span></button>`))).join('')}</div>`;
   const ch=HP_CHG[HP.v]||{l:[]}; return `<div class="s3">${bk}<h1 class="s3h">이번에 달라진 것</h1><div class="s3x s3chg">${ch.l.map(t=>`<div class="s3r"><div class="s3n"><b>${esc(t)}</b></div></div>`).join('')}</div><p class="s3nt">plop ${esc(HP.v)}${ch.d?' · '+esc(ch.d):''} · <a href="${esc(HP_GH)}/releases" target="_blank" rel="noopener">자세한 기록</a></p></div>`; }
 function hpUse(t){ HP4.page=null; try{ S.setSec='mac'; }catch(_){} go('plop'); setTimeout(()=>{ const ta=document.getElementById('ta'); if(!ta) return; ta.value=t; ta.dispatchEvent(new Event('input',{bubbles:true})); ta.focus(); try{ ta.setSelectionRange(t.length,t.length); }catch(_){} },200); }
 /* 새 판이 처음 켜질 때 한 번: 알림 줄 "새 판이에요 · 달라진 것 보기". 처음 쓰는 사람은 조용히 적어만 둠 */
@@ -11689,12 +11691,12 @@ function devPageHTML(){ const L=HP4.lk, out=[];
   if(!L) out.push(`<p class="s3e" role="status">${HP4.lkBad?'연결 상태를 확인하지 못했어요':'불러오는 중이에요'}</p>`);
   if(L){ const ways=[L.lan&&L.lan.on?'같은 Wi-Fi':'',L.relay_on&&L.relay_online?'중계':''].filter(Boolean);
     out.push(s3box('',[s3r('이 Mac',`<span class="s3q">${esc(L.mac||'')}</span>`,ways.length?'':'지금은 닿는 길이 없어요'),
-      L.relay?s3r('집 밖에서도 잇기',`<button type="button" class="s3sw" role="switch" data-s3="lkrelay" aria-checked="${!!L.relay_on}" aria-label="집 밖에서도 잇기"></button>`,!L.relay_on?'같은 Wi-Fi 에서만 닿아요':L.relay_error&&!L.relay_online?'지금은 중계에 닿지 않아요':''):''].filter(Boolean)));
+      L.relay?s3r('집 밖에서도 잇기',`<button type="button" class="s3sw" role="switch" data-s3="lkrelay" aria-checked="${!!L.relay_on}" aria-label="집 밖에서도 잇기"></button>`,L.relay_on&&L.relay_error&&!L.relay_online?'지금은 중계에 닿지 않아요':''):''].filter(Boolean)));
     if(L.lan&&(L.lan.error||!L.lan.on)) out.push(`<p class="s3nt">같은 Wi-Fi 로 닿지 않아요.  시스템 설정 › 네트워크 › 방화벽 › 옵션에서 plop 의 들어오는 연결을 허용해 주세요.</p>`);
     const P=L.pairing||HP4.pair, far=P&&P.for==='computer'; let pairRow; if(P&&P.qr&&!far){ let svg=''; try{ const q=qrcode(0,'M'); q.addData(P.qr); q.make(); svg=q.createSvgTag({cellSize:4,margin:0,scalable:true}).replace(/fill="black"/g,'fill="currentColor"').replace(/fill="white"/g,'fill="transparent"'); }catch(_){}
       const m=Math.max(1,Math.ceil((+P.expires_in||0)/60)); pairRow=`<div class="s3r s3qr"><div class="s3qrc" aria-label="연결 QR">${svg}</div><div class="s3qrt"><b>아이폰 plop 에서 이 QR 을 찍어 주세요</b><span>${m}분 남았어요</span><small>QR 은 열쇠와 같아요. 남에게 보이지 마세요.</small><button type="button" class="s3b" data-s3="lkpx">닫기</button></div></div>`; }
     else pairRow=`<button type="button" class="s3r s3a s3plus" data-s3="lkpair"><span class="s3n"><b><i class="s3pl" aria-hidden="true"></i>새 기기 연결</b></span></button>`;
-    const farRow=far?s3r('다른 컴퓨터를 기다리고 있어요',`<button type="button" class="s3b" data-s3="lkfar">다시 복사</button><button type="button" class="s3b" data-s3="lkpx">그만두기</button>`,lkFarSay(P)+' 화면을 볼 컴퓨터의 plop 에서 설정 › Mac(또는 PC) › 기기 › ‘이 Mac(PC) 에서 다른 컴퓨터 쓰기’를 누르고 붙여 넣어 주세요. 열쇠와 같으니 남에게 보이지 마세요.')
+    const farRow=far?s3r('다른 컴퓨터를 기다리고 있어요',`<button type="button" class="s3b" data-s3="lkfar">다시 복사</button><button type="button" class="s3b" data-s3="lkpx">그만두기</button>`,lkFarSay(P)+' 남에게 보이지 마세요')
       :`<button type="button" class="s3r s3a s3plus" data-s3="lkfar"><span class="s3n"><b><i class="s3pl" aria-hidden="true"></i>다른 컴퓨터에서 이 Mac 쓰기</b></span></button>`;
     out.push(s3box('연결된 기기',L.devices.map(x=>{ const nm=esc(x.name||'이름 없는 기기'); if(HP4.lkAsk===String(x.id)) return `<div class="s3r two s3ask"><div class="s3n"><b>${nm}</b><small>끊으면 그 기기에서 plop 을 볼 수 없어요</small></div><div class="s3v"><button type="button" class="s3b" data-s3="lkno">취소</button><button type="button" class="s3b dk" data-s3="lkgo" data-v="${esc(x.id)}">끊기</button></div></div>`;
       return s3r(nm,`<button type="button" class="s3b" data-s3="lkask" data-v="${esc(x.id)}">끊기</button>`,lkVia(x)); }).concat([pairRow,farRow]))); }
@@ -11982,7 +11984,7 @@ function upsSw(k,on,label,dis){ return `<button type="button" class="s3sw" role=
 function updPageHTML(){ const bk=`<button type="button" class="s3bk" data-s3="hpback">Mac</button>`; upsLoad(); const d=UPS.d; if(!d) return `<div class="s3">${bk}<h1 class="s3h">새 판</h1><p class="s3nt">불러오는 중이에요</p></div>`;
   const p=d.prefs||{}, off=!p.check, day=+p.delay_days||0;
   const sel=`<select class="s3sel" data-hp="upsday" aria-label="나온 뒤 며칠 기다리기"${off?' disabled':''}>${[0,2,7].concat([0,2,7].includes(day)?[]:[day]).map(n=>`<option value="${n}"${n===day?' selected':''}>${n?n+'일':'바로'}</option>`).join('')}</select>`;
-  const rows=[s3r('새 판 확인',upsSw('check',p.check,'새 판 확인')),s3r('밤에 저절로 올리기',upsSw('auto',p.auto==='night','밤에 저절로 올리기',off),p.auto==='night'?'':'새 판이 나오면 먼저 물어봐요'),s3r('미리 보기 판 받기',upsSw('channel',p.channel==='beta','미리 보기 판 받기',off)),s3r('나온 뒤 며칠 기다리기',sel)];
+  const rows=[s3r('새 판 확인',upsSw('check',p.check,'새 판 확인')),s3r('밤에 저절로 올리기',upsSw('auto',p.auto==='night','밤에 저절로 올리기',off)),s3r('미리 보기 판 받기',upsSw('channel',p.channel==='beta','미리 보기 판 받기',off)),s3r('나온 뒤 며칠 기다리기',sel)];
   const say=d.auto||d.say||''; return `<div class="s3">${bk}<h1 class="s3h">새 판</h1>${s3box('',rows)}${say?`<p class="s3foot s3fl">${esc(say)}</p>`:''}</div>`; }
 function upsPost(b){ const old=JSON.stringify(UPS.d.prefs); Object.assign(UPS.d.prefs,b); hp4Re(); post('/update/settings',b,15000).then(r=>{ if(r&&r.prefs){ UPS.d=Object.assign({},UPS.d,r); hp4Re(); } },()=>{ UPS.d.prefs=JSON.parse(old); hp4Re(); wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요'); }); }
 document.addEventListener('change',e=>{ const t=e.target; if(t&&t.matches&&t.matches('#wdS select[data-hp="upsday"]')&&UPS.d){ upsPost({delay_days:+t.value}); } },true);

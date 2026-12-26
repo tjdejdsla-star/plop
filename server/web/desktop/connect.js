@@ -62,9 +62,10 @@ function outerBox(){
  if(Date.now()-outer.read>15000)outerLoad();
  const git=gitRow();
  if(!outer.items?.length)return git&&s3box('바깥 연결',[git]);
- const look=s3r('연결 상태',`<button type="button" class="s3b" data-s3="linklook"${outerLooking()?' disabled':''}>다시 확인</button>`,'Claude 계정에 연결한 것을 써요');
- return s3box('바깥 연결',[...outer.items.map(outerRow),look,git].filter(Boolean))
+ return s3box('바깥 연결',[...outer.items.map(outerRow),git].filter(Boolean))
 }
+/* 연결하고 이 창으로 돌아오면 저절로 확인하므로, 손으로 다시 확인하는 것은 더 보기에 둔다 */
+const outerAgain=()=>outer.items?.length?s3r('바깥 연결 상태',`<button type="button" class="s3b" data-s3="linklook"${outerLooking()?' disabled':''}>다시 확인</button>`):'';
 doc.addEventListener('click',e=>{
  const b=e.target.closest?.('#wdS [data-s3^=link]');if(!b)return;
  e.stopPropagation();

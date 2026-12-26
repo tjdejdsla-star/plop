@@ -1,10 +1,10 @@
-// 설정 › 권한의 "터미널에서 묻는 것": 켜면 Claude Code 의 설정에 훅이 걸리고, 그 훅이 부르는 plop 이 정한 권한대로 답하는지 진짜로 불러 본다.
+// 설정 › 권한의 "터미널에서 묻는 것도 plop 에서 답하기": 켜면 Claude Code 의 설정에 훅이 걸리고, 그 훅이 부르는 plop 이 정한 권한대로 답하는지 진짜로 불러 본다.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flip, lit, open, permit, row, said, toggle } from '../settings.mjs';
 
-export const title = '설정 › 권한 › 터미널에서 묻는 것';
+export const title = '설정 › 권한 › 터미널에서 묻는 것도 답하기';
 const NAME = 'Claude Code';
 const THEIRS = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo 끝' }] }] } };
 
