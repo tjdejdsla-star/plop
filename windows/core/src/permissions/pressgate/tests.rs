@@ -1121,6 +1121,7 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         b.put(&format!("run_{name}.js"), &format!("const m = require('./{name}')\nm.go()\n"));
         b.put(&format!("far_{name}.mjs"), &format!("import './run_{name}.js'\n"));
         b.put(&format!("run_{name}.py"), &format!("import os, {name} as m\nm.go()\n"));
+        b.put(&format!("tools/near_{name}.py"), &format!("from .import {name}\n"));
         b.put(&format!("tool_{name}.py"), &format!("from tools.{name} import *\ngo()\n"));
         b.put(&format!("from_{name}.py"), &format!("from tools import (\n    os,  # 곁\n    {name},\n)\n{name}.go()\n"));
         b.put(&format!("{name}.sh"), &b.fill(if name == "pay" { "agent-desktop click PAY\n" } else { "echo hi\n" }));
@@ -1138,6 +1139,11 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         "python3 -c 'import X; X.go()'",
         "python3 -c 'from tools import(X); X.go()'",
         "python3 -c 'from tools import \\\n X; X.go()'",
+        "python3 -c 'from X import*'",
+        "python3 -c 'from X import\\\n go'",
+        "python3 -c 'from tools import \\\r\n X'",
+        "python3 -c 'try: import X\nexcept Exception: pass'",
+        "python3 -m tools.near_X",
         "python3 -m tools.X",
         "python3 -mtools.X",
         "cd tools && python3 -m X",
@@ -1213,6 +1219,13 @@ fn code_found_through_a_folder_that_was_added_is_read_too() {
     let (pay, fine) = (with("pay"), with("fine"));
     b.caught(&pay.iter().map(String::as_str).collect::<Vec<_>>());
     b.all("", &fine.iter().map(String::as_str).collect::<Vec<_>>());
+    // 여럿을 한꺼번에 더해도 뒤쪽 것까지 본다
+    let many: Vec<String> = (0..20).map(|k| format!("d{k}")).chain(["sub".into()]).collect();
+    many.iter().for_each(|d| std::fs::create_dir_all(b.dir.join(d)).unwrap());
+    for (name, want) in [("pay", "how"), ("fine", "")] {
+        b.put("many.py", &format!("import sys\nsys.path.extend({many:?})\nimport {name}\n"));
+        b.all(want, &["python3 many.py"]);
+    }
     // 읽기만 하는 것과, 폴더만 더하고 해 없는 것을 부르는 것
     b.all("", &["python3 -c 'print(open(\"sub/pay.py\").read())'", "python3 add0_fine.py && cat sub/pay.py", "PYTHONPATH=sub python3 -c 'import json'"]);
 }
