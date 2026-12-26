@@ -241,6 +241,7 @@ fn waiting(j: &Row, text: &str) -> Option<(String, String)> {
 }
 
 fn tail(text: &str) -> String {
+    let text = words::without_review(text);
     text.chars().skip(text.chars().count().saturating_sub(TAIL)).collect()
 }
 

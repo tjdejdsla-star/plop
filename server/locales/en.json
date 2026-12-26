@@ -10387,6 +10387,7 @@
   "원본은 그대로예요": "The original is unchanged",
   "원본에 합치고 있어요": "Merging into the original",
   "원본에 들어갔어요": "Merged into the original",
+  "원본에는 안 들어갔어요": "Not merged into the original",
   "원본에 합쳤어요": "Merged into the original",
   "{1} 원본에 합쳤어요(파일 {2}개).": {
    "one": "Merged {1} into the original ({2} file).",

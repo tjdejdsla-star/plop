@@ -115,7 +115,10 @@ fn look(rec: &Rec) -> Option<Value> {
         return Some(json!({"state": "off", "text": "되돌렸어요. 원본은 그대로예요", "acts": ["redo"]}));
     }
     let back = rec.sites.iter().any(|s| s.state == State::Dropped && !s.branch_gone);
-    has(State::Dropped).then(|| json!({"state": "off", "text": "버렸어요. 원본은 그대로예요", "acts": if back { json!(["back"]) } else { json!([]) }}))
+    if has(State::Dropped) {
+        return Some(json!({"state": "off", "text": "버렸어요. 원본은 그대로예요", "acts": if back { json!(["back"]) } else { json!([]) }}));
+    }
+    truthy(&rec.hub_off).then(|| json!({"state": "off", "text": "원본에는 안 들어갔어요", "acts": []}))
 }
 
 /// 기록을 적을 때마다 카드가 볼 모습을 함께 적는다.
@@ -197,6 +200,8 @@ mod tests {
     fn a_fix_to_the_old_plop_still_says_it_went_in_but_cannot_be_undone() {
         let rec = Rec { job: 3, hub: vec![json!({"state": "merged", "files": ["a.py"]})], ..Rec::default() };
         assert_eq!(row(3, &whole(&rec), false), Some(json!({"id": "merge", "state": "in", "text": "원본에 들어갔어요", "acts": []})));
+        let left_out = Rec { hub_off: json!({"why": "app"}), ..Rec::default() };
+        assert_eq!(whole(&left_out)["text"], "원본에는 안 들어갔어요");
         assert_eq!(whole(&Rec::default()), Value::Null);
     }
 

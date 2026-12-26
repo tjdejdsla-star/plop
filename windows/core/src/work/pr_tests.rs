@@ -238,3 +238,18 @@ fn a_failed_check_is_my_turn_until_the_fix_is_sent() {
     assert_ne!(hub.branches(&home), sent);
     assert_eq!((need(), count()), (Value::Null, json!(0)), "올렸으면 새 검사를 기다린다");
 }
+
+/// 지난 plop 에서 옮겨 온 일은 바뀐 것을 세어 둔 적이 없다.
+#[test]
+fn changes_of_older_work_are_counted_when_plop_starts() {
+    let d = open(json!({}));
+    let home = Home::new(&[("README.md", README)]);
+    let id = finished(&d, &home);
+    let (kept, file) = (format!("x:{id}"), crate::conf::data().join(format!("changes/{id}.json")));
+    let counted = || truthy(&d.app.store.get(&kept)["files"]).then_some(());
+    d.app.store.del(&kept);
+    let _ = fs::remove_file(&file);
+    crate::result::changes::start(&d.app);
+    d.app.store.wait_for(10.0, counted).expect("지난 일의 바뀐 것을 세지 않는다");
+    assert_eq!((d.app.store.get(&kept), file.is_file()), (json!({"files": 1, "add": 1, "del": 0}), true));
+}

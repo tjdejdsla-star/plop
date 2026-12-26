@@ -194,6 +194,9 @@ pub struct Rec {
     pub sites: Vec<Site>,
     /// 옛 plop 이 제 코드를 고친 것. 옮겨 온 기록에만 있다
     pub hub: Vec<Value>,
+    /// 그 고침을 원본에 넣지 않기로 했다. 이것도 옮겨 온 기록에만 있다
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub hub_off: Value,
 }
 
 /// 자리의 주인: 미션은 나누기 앞의 일이 자리 하나를 함께 쓴다.

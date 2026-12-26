@@ -4,6 +4,7 @@ use super::packs;
 use super::report::Line;
 use super::tables::Seen;
 use crate::prelude::*;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -136,12 +137,15 @@ pub fn bring(old: &Old, seen: &Seen, to: &mut Ledger) -> Result<Vec<Line>, Strin
         }
     }
     out.extend(packs::bring(old, to)?);
-    let mut places = 0;
-    for id in ids(&old.dir.join("site"), "json") {
-        let rel = format!("site/{id}.json");
-        if let Some(rec) = fs::read_to_string(old.dir.join(&rel)).ok().and_then(|s| place(&s, seen.is_stopped(id))) {
-            places += to.put(&rel, rec.to_string().as_bytes())?;
-        }
+    let (mut places, all) = (0, ids(&old.dir.join("site"), "json"));
+    let mut taken: HashSet<i64> = all.iter().copied().collect();
+    for id in all {
+        let Some(mut rec) = fs::read_to_string(old.dir.join(format!("site/{id}.json"))).ok().and_then(|s| place(&s, seen.is_stopped(id))) else { continue };
+        // 나눈 일은 이제 자리 하나를 함께 쓴다. 미션이 따로 쓰던 자리는 나누기 앞의 일에 붙여야 결과 카드에 보인다
+        let whole = old.n(&format!("SELECT IFNULL((SELECT parent FROM jobs WHERE id={id}),0)"));
+        let job = if whole > 0 && truthy(&rec["sites"]) && taken.insert(whole) { whole } else { id };
+        rec["job"] = json!(job);
+        places += to.put(&format!("site/{job}.json"), rec.to_string().as_bytes())?;
     }
     out.push(Line::new("코드 일의 작업 자리 기록", places, "가지와 원본은 있던 자리에 그대로 있어요."));
     Ok(out)

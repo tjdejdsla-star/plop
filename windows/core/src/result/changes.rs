@@ -71,7 +71,7 @@ pub fn of(app: &A, j: &Row) -> Value {
 pub fn sums(s: &Store, ids: &[i64]) -> HashMap<i64, Value> {
     let keys = ids.iter().map(|id| format!("'{SUM}{id}'")).collect::<Vec<_>>().join(",");
     let rows = s.q(&format!("SELECT k, v FROM kv WHERE k IN ({keys})"), []);
-    rows.iter().filter_map(|r| Some((r.s("k").strip_prefix(SUM)?.parse().ok()?, r.json("v")))).collect()
+    rows.iter().filter_map(|r| Some((r.s("k").strip_prefix(SUM)?.parse().ok()?, r.json("v")))).filter(|(_, v)| truthy(&v["files"])).collect()
 }
 
 fn sum(v: &Value) -> Value {
@@ -84,15 +84,33 @@ pub fn finished(app: &A, j: &Row) {
     if ["quick", "review"].contains(&j.s("kind")) {
         return;
     }
-    let (app, id, to) = (app.clone(), j.i("id"), place(j));
+    let (app, id) = (app.clone(), j.i("id"));
     crate::app::App::thread("바뀐 것 세기", move || {
         let Some(j) = app.store.job(id) else { return };
-        let Some(v) = count(&app, &j).filter(|v| truthy(&v["files"])) else { return };
-        let made = to.parent().map(fs::create_dir_all).transpose().and_then(|_| fs::write(&to, v.to_string()));
-        if let Err(e) = made {
-            crate::note!("바뀐 것을 적지 못했어요: {e}");
+        if let Some(v) = count(&app, &j).filter(|v| truthy(&v["files"])) {
+            keep(&app, &j, &v);
+            app.store.changed();
         }
-        app.store.set(&format!("{SUM}{id}"), sum(&v));
+    });
+}
+
+fn keep(app: &A, j: &Row, v: &Value) {
+    let to = place(j);
+    let made = to.parent().map(fs::create_dir_all).transpose().and_then(|_| fs::write(&to, v.to_string()));
+    if let Err(e) = made {
+        crate::note!("바뀐 것을 적지 못했어요: {e}");
+    }
+    app.store.set(&format!("{SUM}{}", j.i("id")), sum(v));
+}
+
+/// 옮겨 온 코드 일은 바뀐 것을 센 적이 없다. 자리의 기록으로 켤 때 한 번 세어 두어야 지난 결과에서도 바뀐 것이 열린다.
+pub fn start(app: &A) {
+    let app = app.clone();
+    crate::app::App::thread("지난 일의 바뀐 것 세기", move || {
+        let new = |j: &Row| j.s("status") == "done" && app.store.get(&format!("{SUM}{}", j.i("id"))).is_null() && !site::views(j).is_empty();
+        for j in site::rec::jobs().into_iter().filter_map(|id| app.store.job(id)).filter(new) {
+            keep(&app, &j, &count(&app, &j).unwrap_or(Value::Null));
+        }
         app.store.changed();
     });
 }

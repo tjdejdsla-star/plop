@@ -12,6 +12,7 @@ rx! {
     LINE = r"(?m)^\s*올리기\s*[:：]\s*(.+)$";
     NONE = r"^(없음|없어요|없습니다|다 올림|올렸음|올렸어요|끝)";
     STAGE = r"(?m)^\s*\[(?:검토|보고|단계\s*\d+)\]\s*$";
+    REVIEWED = r"(?m)^\s*검토(?:\s*확인)?\s*[:：].*$";
     MISSED = r"(?m)^\s*못 한 것\s*[:：]\s*(\S.*)$";
     SAME = r"(?m)^\s*바뀐\s*것\s*[:：]\s*(없음|없어요|없습니다)\s*$";
 
@@ -92,6 +93,11 @@ pub fn line(text: &str) -> Option<(String, String)> {
     let (what, how) = last.split_once('|').unwrap_or((&last, ""));
     let what = head(what.trim_matches([' ', '`', '"', '\'']), 80);
     Some((if what.is_empty() { "고친 것".into() } else { what }, head(how.trim(), 400)))
+}
+
+/// 검토 줄은 검토의 기준과 살핀 것을 옮긴 말이라, 거기 나온 "Mac"이나 "아직"은 올릴 것을 말한 것이 아니다.
+pub fn without_review(text: &str) -> std::borrow::Cow<'_, str> {
+    REVIEWED.replace_all(text, "")
 }
 
 /// 단계 안내를 뺀 마지막 결론.
@@ -241,6 +247,14 @@ mod tests {
         ] {
             assert_eq!(to("글씨 키우기", text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_review_does_not_say_where_it_goes() {
+        let text =
+            "영상을 고쳤어요. 올리기는 아직 안 했어요.\n요약: 영상을 고쳤어요\n바뀐 것: 전환 셋\n검토: 통과\n검토 확인: 통과 · 아이폰과 Mac 화면이 진짜다";
+        let to = |text: &str| waiting("홍보 영상 만들기", text).map(|w| w.1);
+        assert_eq!([to(text), to(&without_review(text))], [Some("아이폰·Mac 에 설치하기".into()), Some(String::new())]);
     }
 
     #[test]

@@ -170,6 +170,7 @@ pub const PIECE: Piece = Piece {
     state: done::state,
     finishing: rewrite::finishing,
     finished,
+    start: changes::start,
     ..Piece::NONE
 };
 
