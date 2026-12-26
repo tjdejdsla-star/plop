@@ -120,9 +120,10 @@ the_app() {
   while read -r p; do if [ -d "$p/plop.app" ] && [ ! -L "$p/plop.app" ] && known "$p/plop.app" $SETUP; then echo "$p/plop.app"; return 0; fi; done < <(places)
   return 1
 }
-signed() {   # 서명이 온전하고 같은 팀인가
-  [ -n "$TEAM" ] && /usr/bin/codesign --verify --deep --strict "$1" 2>/dev/null &&
-    /usr/bin/codesign -dv --verbose=2 "$1" 2>&1 | /usr/bin/grep -qx "TeamIdentifier=$TEAM"
+signed() {   # 서명이 온전하고 같은 팀인가. 말을 다 받아 두고 찾는다: 바로 이으면 grep 이 먼저 끝나 codesign 이 끊기고, 맞는 서명도 틀렸다고 나온다
+  local said
+  [ -n "$TEAM" ] && /usr/bin/codesign --verify --deep --strict "$1" 2>/dev/null && said="$(/usr/bin/codesign -dv --verbose=2 "$1" 2>&1)" &&
+    /usr/bin/grep -qx "TeamIdentifier=$TEAM" <<<"$said"
 }
 runs_here() { local low; low="$(fact "$1/Contents/Info.plist" LSMinimumSystemVersion)" || return 0; ! lower "$(/usr/bin/sw_vers -productVersion)" "$low"; }
 speaks() {   # 쓰는 말로 된 화면이 있나. 처음 여는 창에서 고른 말이 있으면 그것으로 본다
