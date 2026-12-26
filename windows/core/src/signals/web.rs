@@ -32,8 +32,22 @@ rx!(
     r"(?:\d+\s*(?:시|분|일|월|시간)(?:\s*반)?\s*(?:이|에|가)?\s*(?:되면|전|뒤|후|때)|내일|모레|[월화수목금토일]요일|아침에|저녁에|점심에|시작하기|되기\s*전)"
 );
 rx!(PACE, r"(\d{1,3})\s*(분|시간)\s*마다\s*(?:보고|봐서|확인해서|한\s*번씩)?\s*");
+// 영어. "Tell me when it opens" 는 언제인지 묻는 말일 수도 있어 지켜보지 않고 AI 에게 넘긴다
+rx!(
+    WISH_EN,
+    r"(?ix)\b(?:let\s+me\s+know|(?:notify|alert|ping|text|message)\s+me)\s+(?:when|once|as\s+soon\s+as|whenever|(?:every|each)\s+time)\b
+      | \b(?:notify|alert|ping)\s+me\s+if\b
+      | \btell\s+me\s+(?:once|as\s+soon\s+as|whenever|(?:every|each)\s+time)\b
+      | ^\W*(?:when|once|as\s+soon\s+as|whenever)\b.+\b(?:let\s+me\s+know|(?:tell|notify|alert|ping|text|message)\s+me)\W*$"
+);
+rx!(
+    CLOCK_EN,
+    r"(?ix)\bat\s+(?:\d{1,2}(?::\d\d)?\b|noon|midnight) | \bin\s+(?:\d+|an?|half\s+an)\s+(?:min|hour|day|week) | \b\d{1,2}(?::\d\d)?\s*(?:am|pm|o['’]clock)\b
+      | \b(?:tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b | \b(?:minutes?|hours?|days?)\s+(?:before|after)\b"
+);
+rx!(PACE_EN, r"(?i)\b(?:check(?:ing)?\s+)?every\s+(?:(\d{1,3})\s+)?(min|hour)(?:ute)?s?\b(?:\s+and)?[\s,]*");
 rx!(LINK, r"(?i)https?://[^\s,]+");
-rx!(EACH, r"때마다|매번");
+rx!(EACH, r"(?i)때마다|매번|whenever|\b(?:every|each)\s+time\b");
 // 알릴 말에 있어서는 안 되는 것: 주소, 이름이 점으로 이어진 것, 전화번호
 rx!(LURE, r"(?i)://|www|[\p{L}\d-][.．。｡]\p{L}{2}|\d+[.．]\d+[.．]\d+|\d{2,4}[-)\s]*\d{3,4}[-\s]*\d{4}|\b1[5-9]\d\d[-\s]\d{4}");
 /// 알릴 말을 그대로 쓸 수 없을 때
@@ -41,8 +55,23 @@ const PLAIN: &str = "바라던 대로 된 것 같아요. 페이지를 열어 봐
 
 /// 페이지를 두고 한 말이 지켜봐 달라는 뜻인가.
 pub fn wished(say: &str) -> bool {
-    let say = PACE.replace_all(say, "");
-    WISH.is_match(say.trim()) && !CLOCK.is_match(&say)
+    let say = unpaced(say);
+    (WISH.is_match(&say) && !CLOCK.is_match(&say)) || (WISH_EN.is_match(&say) && !CLOCK_EN.is_match(&say))
+}
+
+/// "30분마다 보고"를 뺀 말
+fn unpaced(say: &str) -> String {
+    PACE_EN.replace_all(&PACE.replace_all(say, ""), "").trim().to_string()
+}
+
+/// 보는 사이(초)
+fn paced(say: &str) -> f64 {
+    let (n, hours) = match (PACE.captures(say), PACE_EN.captures(say)) {
+        (Some(c), _) => (c[1].parse(), &c[2] == "시간"),
+        (_, Some(c)) => (c.get(1).map_or("1", |n| n.as_str()).parse(), c[2].eq_ignore_ascii_case("hour")),
+        _ => return EVERY,
+    };
+    n.unwrap_or(30.0) * if hours { 3600.0 } else { 60.0 }
 }
 
 /// 작성칸에 주소와 함께 쓴 말.
@@ -59,8 +88,7 @@ pub fn at_once(app: &A, text: &str) -> Option<String> {
 
 /// 지켜보기 시작한다 → 사용자에게 할 말.
 pub fn add(app: &A, url: &str, title: &str, say: &str) -> Result<String, Bad> {
-    let every = PACE.captures(say).map_or(EVERY, |c| num(&json!(c[1].parse::<f64>().unwrap_or(30.0))) * if &c[2] == "분" { 60.0 } else { 3600.0 });
-    keep(app, url, title, &PACE.replace_all(say, ""), every)
+    keep(app, url, title, &unpaced(say), paced(say))
 }
 
 /// 뺀 것을 되돌릴 때는 바로 여기로 온다.
@@ -251,6 +279,35 @@ mod tests {
         {
             assert!(!wished(say), "{say}");
         }
+    }
+
+    #[test]
+    fn a_wish_in_english_is_told_from_a_question() {
+        for say in [
+            "Let me know when sign-up opens",
+            "Notify me if the price drops below $30",
+            "When seats open up, let me know",
+            "Check every 2 hours and let me know when sign-up opens.",
+            "Tell me every time a new post goes up",
+        ] {
+            assert!(wished(say), "{say}");
+        }
+        for say in [
+            "Tell me when it opens",
+            "Let me know if this looks right",
+            "Let me know when it's 3 pm",
+            "Tell me what this means",
+            "Notify me tomorrow when I wake up",
+            "Put the events in a table",
+        ] {
+            assert!(!wished(say), "{say}");
+        }
+        let say = "Check every 2 hours and let me know when sign-up opens";
+        assert_eq!(
+            (unpaced(say).as_str(), paced(say), paced("every hour"), paced("every 45 minutes")),
+            ("let me know when sign-up opens", 7200.0, 3600.0, 2700.0)
+        );
+        assert!(EACH.is_match("Tell me every time a new post goes up") && !EACH.is_match("every hour, let me know when it opens"));
     }
 
     #[test]
