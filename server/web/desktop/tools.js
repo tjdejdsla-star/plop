@@ -210,12 +210,23 @@ function hardFor(d){
 const picking=()=>X.popup?.recast||draft();
 function engineMenu(at=draft().engine){
  const ways=[{name:'',label:'알아서'},...asList(D.engines).filter(e=>e.ok!==false||e.name===at)];
- const row=(k,title)=>`<div class="fold none" data-k="${k}"><div><div class="slideRow"><b>${title.slice(0,2)}</b><div class="slide" tabindex="-1" role="slider" aria-label="${title}" aria-valuemin="0"></div></div></div></div>`;
+ const row=(k,title)=>`<div class="fold none" data-k="${k}"><div><div class="slideRow"><b>${title.slice(0,2)}</b><div class="slideName"></div><div class="slide" tabindex="-1" role="slider" aria-label="${title}" aria-valuemin="0"></div></div></div></div>`;
  return `<div class="aiset"><div class="ais" role="group" aria-label="맡길 AI"><i></i>${ways.map(e=>{const name=e.label||AIN[aiK(e.name)]||e.name;
-  return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}<small></small></div>`
+  return btn('set-engine',name,(e.name?agent(e.name,true):'<i class="ring"></i>')+`<span class="truncate">${esc(name)}</span>`,'',{name:e.name},e.name===at?'autofocus':'')}).join('')}</div><p hidden></p>${row('model','모델')}${row('effort','노력 정도')}</div>`
 }
-/* 작성칸 단추의 이름은 미는 쪽에서 밀려 들어온다 */
+/* 이름은 미는 쪽에서 밀려 들어온다. 완주는 노란 알약 */
 const GLIDE='cubic-bezier(.2,.8,.2,1)',slideIn=(el,way)=>el.animate([{transform:`translateY(${way*6}px)`,opacity:0,filter:'blur(1.5px)'},{}],{duration:320,delay:40,fill:'backwards',easing:GLIDE});
+function slideName(el,text,way,top,auto){
+ if(el.dataset.s===text)return;
+ const old=el.lastElementChild,now=document.createElement('span');
+ for(const n of qa('.old',el))n.remove();
+ el.dataset.s=now.textContent=text;el.append(now);el.classList.toggle('top',top);el.classList.toggle('auto',auto);
+ if(!old)return;
+ if(reduce.matches||!way)return old.remove();
+ old.className='old';
+ old.animate([{},{transform:`translateY(${-way*6}px)`,opacity:0,filter:'blur(1.5px)'}],{duration:120,easing:'ease-in',fill:'forwards'}).onfinish=()=>old.remove();
+ slideIn(now,way)
+}
 /* 고른 것을 적고, 입력창의 단추가 새 너비로 미끄러져 가게 한다 */
 function pickGliding(engine,more,way){
  if(X.popup?.recast)return pickAI(engine,more);
@@ -234,14 +245,12 @@ function engineSliders(){
  const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
   const [v,name]=lists[k][i];
   X.popup.touched=true;X.popup.recast?.picked.add(k==='model'?picking().engine:k);pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
- },slideFx,i=>tell(k,i))]));
- /* 맨 아래 한 줄: 막대를 따라 무엇이 달라지는지. 가리키는 점이 있으면 그 점, 없으면 고른 것 */
- const tell=(k,i=-1)=>{const v=i<0?picking().effort:lists[k][i]?.[0];
-  q('small',box).textContent=v==='finish'?'스스로 확인하고 고치며 끝까지 해요':i>=0&&!v?'일에 맞는 것을 plop 이 골라요':'오른쪽일수록 똑똑하고 더 오래 걸려요'};
+ },slideFx)]));
  const put=(k,list,value,way)=>{
   const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
   f.classList.toggle('none',off);el.tabIndex=off?-1:0;if(off)return;
   lists[k]=list;if(!same||sliders[k].i!==at)sliders[k].set(list.map(o=>o[1]),at,!way,list.at(-1)[0]==='finish',list.map(([v],i)=>k==='effort'?TONES[v]:Math.round(4*i/(list.length-1))));
+  slideName(q('.slideName',f),list[at][1],way,value==='finish',!at)
  };
  function fit(way){
   const d=picking(),e=asList(X.models).find(e=>e.name===d.engine),can=hardFor(d),go=q('[data-do=recast-go]');
@@ -254,8 +263,7 @@ function engineSliders(){
    spot.style.left=left+'px';spot.style.right=b.parentNode.clientWidth-left-b.offsetWidth+'px'
   }
   put('model',[['','알아서'],...asList(e?.ladder).map(m=>[m.id,m.name])],d.model,way);
-  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way);
-  tell();q('small',box).hidden=lists.model.length+lists.effort.length<1||!q('.fold:not(.none)',box)
+  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way)
  }
  fit(0);return fit
 }

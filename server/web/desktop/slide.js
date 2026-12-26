@@ -1,5 +1,5 @@
 /* 점을 밀어 고르는 자리: 물방울이 떡처럼 붙어 있다 늘어나 따라붙고, 점에 가까워지면 서로 끌어당겨 한 몸이 되며, crown 으로 놓은 칸만 맨 끝에서 노랗게 차오른다.
-   아이폰·Mac 앱의 PlopSlide.swift 와 같은 값이다. slider(칸, 고름(몇 번째, 방향), 소리(이름), 가리킴(몇 번째, 떠나면 -1)) → {set(이름들, 자리, 바로, 맨 끝이 완주인가, 자리마다의 소리 번호)} */
+   아이폰·Mac 앱의 PlopSlide.swift 와 같은 값이다. slider(칸, 고름(몇 번째, 방향), 소리(이름)) → {set(이름들, 자리, 바로, 맨 끝이 완주인가, 자리마다의 소리 번호)} */
 const slider=(()=>{
  const HEAD=6.6,DOT=3.9,PAD=13,EDGE=24,LIFT=14,REACH=12;   // 물방울과 점의 반지름, 트랙 안쪽 여백, 그림이 트랙 밖으로 나가는 만큼, 서로 끌어당기는 거리
  const {PI,abs,sign,sqrt,hypot,cos,sin,exp,min,max,round,ceil}=Math;
@@ -61,9 +61,8 @@ const slider=(()=>{
   g.globalAlpha=min(1,w);g.lineWidth=max(1,w);g.beginPath();g.ellipse(0,0,max(0,r-k),max(0,r+k),0,0,2*PI);g.stroke()
  }
  class Slider{
-  constructor(el,change,sound,peek){
-   Object.assign(this,{el,change,sound,peek,tones:[],sungAt:-9,stops:[],dots:[],i:0,over:-1,grip:-1,felt:-1,wave:-9,hitAt:-9,idle:0});
-   this.names=el.appendChild(document.createElement('span'));this.names.className='stops';this.names.ariaHidden='true';   // 읽어 주는 말은 aria-valuetext
+  constructor(el,change,sound){
+   Object.assign(this,{el,change,sound,tones:[],sungAt:-9,stops:[],dots:[],i:0,over:-1,grip:-1,felt:-1,wave:-9,hitAt:-9,idle:0});
    this.cv=el.appendChild(document.createElement('canvas'));this.g=this.cv.getContext('2d');
    this.head=new Spring(0,1100,58);this.tail=new Spring(0,520,32);this.press=new Spring(0,420,22);this.pull=new Spring(0,300,20);
    this.end=new Spring(0,190,20);this.wobble=new Spring(0,240,12.5);this.swell=new Spring(0,160,13);
@@ -108,22 +107,14 @@ const slider=(()=>{
    this.cover();if(now)for(const d of this.dots)d.r.set(d.r.t)
   }
   // 점은 가만히 있고, 물방울이 덮고 지나간다
-  cover(){this.dots.forEach((d,i)=>{d.r.t=i===this.over&&!this.drag?1.25:1});this.mark()}
-  /* 점마다의 이름. 고르기 전에도 무엇인지 보인다 */
-  label(){
-   const n=this.top;
-   this.names.replaceChildren(...this.stops.map((s,i)=>{const e=document.createElement('span');e.textContent=tl(s);e.style.left=`calc(${PAD}px + (100% - ${PAD*2}px)*${n?i/n:0})`;return e}));
-   this.names.style.setProperty('--n',n||1)
-  }
-  mark(){[...this.names.children].forEach((e,i)=>{e.classList.toggle('on',i===this.i);e.classList.toggle('top',i===this.top&&!!this.crown);e.classList.toggle('over',i===this.over&&!this.drag)})}
-  hover(i){if(i===this.over)return;this.over=i;this.cover();this.peek?.(i);this.wake()}
+  cover(){this.dots.forEach((d,i)=>{d.r.t=i===this.over&&!this.drag?1.25:1})}
+  hover(i){if(i===this.over)return;this.over=i;this.cover();this.wake()}
   // pass 는 멀리 가며 지나는 점
   sing(i,pass){const n=this.tones[i];if(!this.sound||n==null)return;this.sound((pass||this.drag&&clock-this.sungAt<SOFT?'fast':'step')+n);this.sungAt=clock}
   stretch(){if(!reduce.matches)this.sound?.('stretch')}
   set(stops,i,now,crown,tones=[]){
    const n=stops.length-1,stay=!now&&this.i===this.top&&i===n,x=this.w&&this.dots.length>1?this.X(this.head.x):null;
-   const same=this.stops.join('|')===stops.join('|');
-   this.mine=false;this.crown=crown;this.tones=tones;this.stops=stops;this.i=clamp(0,i,this.top);if(!same)this.label();this.lay(now);
+   this.mine=false;this.crown=crown;this.tones=tones;this.stops=stops;this.i=clamp(0,i,this.top);this.lay(now);
    if(stay){   // 맨 끝에 둔 채 옆 칸만 바뀌었다: 물방울은 그대로 두고 점의 수만 맞춘다
     this.head.set(i);this.tail.set(i);this.fly=false;
     if(this.end.t)for(const d of this.dots)d.gold.set(1);
@@ -137,7 +128,7 @@ const slider=(()=>{
    }
    this.edge(now);this.say();this.wake()
   }
-  say(){this.mark();const e=this.el;e.setAttribute('aria-valuemax',this.top);e.setAttribute('aria-valuenow',this.i);e.setAttribute('aria-valuetext',tl(this.stops[this.i]))}
+  say(){const e=this.el;e.setAttribute('aria-valuemax',this.top);e.setAttribute('aria-valuenow',this.i);e.setAttribute('aria-valuetext',tl(this.stops[this.i]))}
   X(at){if(this.dots.length<2)return PAD;const i=clamp(0,Math.floor(at),this.dots.length-2),a=this.dots[i].x.x;return a+(this.dots[i+1].x.x-a)*(at-i)}
   // 머리가 먼저 떠나고, 꼬리는 제자리에 붙어 있다가 머리가 반쯤 가면 떨어져 따라붙는다
   leap(){this.head.to(this.i,420,33);this.grip=abs(this.i-this.head.x)*.5;this.tail.t=this.tail.x;this.fly=true;this.out=0}
@@ -209,5 +200,5 @@ const slider=(()=>{
    g.restore()
   }
  }
- return (...parts)=>new Slider(...parts)
+ return (el,change,sound)=>new Slider(el,change,sound)
 })();
