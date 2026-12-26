@@ -85,6 +85,7 @@ All of the code is public: https://github.com/tjdejdsla-star/plop
   | `tabGroups` | Keeps the tabs plop opened in one group named "plop", so the user can always tell them apart from their own. |
   | `storage` | Keeps the key that links the extension to plop on this computer, and the IDs of the tabs plop opened so that it never acts on any other tab. No page content is stored. |
   | `alarms` | Reconnects to plop on this computer when plop or Chrome has been restarted. |
+  | `nativeMessaging` | Used when the user connects the extension to the plop app installed on this computer (host name app.plop.chrome), so that the two can confirm each other's identity. No page content goes through it. |
   | `webNavigation` | When a page in a tab opened by plop opens another tab, marks that new tab as part of the same job (onCreatedNavigationTarget). No browsing history is recorded. |
   | 호스트 권한 `http://*/*`, `https://*/*` | The user decides which site a job is about, so it can be any site. The extension runs on a page only when the user hands that page over with the plop button, asks for it to be watched, or gives plop a job that opens it. It has no content scripts that run on their own. activeTab is not enough because watching and jobs happen in tabs the extension opens in the background, without a click. |
 
