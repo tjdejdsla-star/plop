@@ -15,32 +15,34 @@
 .tc .rc-top svg{width:12px;height:12px}.tc .rc-more svg{width:15px;height:15px}
 .rc-top [aria-expanded]>svg{transition:rotate .18s}
 .rc-bar{display:flex;flex:none;gap:2px;width:fit-content;min-width:40px;height:4px;margin-right:2px}
-:is(.rc-bar,.rc-track) i{border-radius:2px;background:var(--tc-faint);transition:background .16s}
+.rc-bar i{border-radius:2px;background:var(--tc-faint);transition:background .16s}
 .rc-bar i{position:relative;flex:1 0 3px;overflow:hidden}
-.rc-bar :is(.no,.now),.lit :is(.rc-bar,.rc-track) i{background:var(--tc-edge)}
+.rc-bar :is(.no,.now),.lit .rc-bar i{background:var(--tc-edge)}
 .rc-bar .now::after{content:'';position:absolute;inset:0;border-radius:2px;background:var(--ink);scale:.55 1;transform-origin:0 0}
 .rc-bar .run::after{animation:rc-fill 2.4s ease-in-out infinite}
 @keyframes rc-fill{0%,100%{scale:.3 1}50%{scale:.8 1}}
 .rc-bar .now.me{background:var(--gold,#f8c600)}.rc-bar .me::after{display:none}
-.lit .rc-bar .on,.rc-way.lit .on .rc-track i{background:var(--ink)}
+.lit .rc-bar .on{background:var(--ink)}
 .rc-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s cubic-bezier(.2,.8,.2,1)}
 .rc-fold>div{min-height:0;overflow:hidden;visibility:hidden;opacity:0;transition:visibility .24s,opacity .16s}
 .open>.rc-fold{grid-template-rows:1fr}.open>.rc-fold>div{visibility:visible;opacity:1}
+/* 펼친 과정은 읽는 폭까지만. 이름과 시간이 멀어지면 한 줄로 읽히지 않는다 */
+.rc-fold>div{max-width:680px}
 .rc-way :is(ol,dl,dd){margin:0;padding:0;list-style:none}
-.rc-way ol{display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr) auto;column-gap:12px}
+.rc-way ol{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
 .rc-way li{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
 .tc .rc-way li button{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:0 normal;align-items:center;width:100%;min-height:32px;padding:4px 0;border-radius:0;color:var(--tc-mute);font-size:14px;font-weight:400;line-height:20px;text-align:left}
 .tc .rc-way li button:hover:not(:disabled){background:none;color:var(--tc-mute)}
 .rc-way li b{color:var(--ink);font-weight:500}.rc-way li .no b{color:var(--tc-faint)}.rc-way li .on b{font-weight:640}
-.rc-track{position:relative;height:4px}.rc-track i{position:absolute;top:0;bottom:0;min-width:3px;opacity:.7}.rc-way.lit .rc-track i{opacity:1}
-.rc-way li small{grid-column:3;display:flex;justify-content:end;min-width:28px;color:var(--tc-faint);font-size:13px}
+.rc-way li small{grid-column:-2;display:flex;justify-content:end;min-width:28px;color:var(--tc-faint);font-size:13px}
 .tc .rc-way li small svg{width:13px;height:13px;margin:0 2px;color:var(--tc-faint)}
 .rc-did{grid-area:2/1/3/-1;font-size:14px}
-.rc-way dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin-top:8px}
-.rc-way dl:empty{display:none}
+/* 바뀐 것과 확인한 것: 이름 아래에 한 가지에 한 줄씩 */
+.rc-way dl{display:grid;gap:4px;margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}.rc-way dd+dt{margin-top:12px}
+.rc-way dl:empty{display:none}.rc-way ol:has(+dl:empty){margin-bottom:4px}
 .rc-way dt{color:var(--tc-faint)}.rc-way dd{color:var(--tc-text)}.rc-way s{color:var(--tc-mute);text-decoration:none}
-.tc .rc-way dd p{margin:0}
-.rc-used{display:flex;align-items:center;gap:4px;min-height:32px;margin:4px 0 12px}
+.tc .rc-way dd p{position:relative;margin:0;padding-left:12px;font-size:14px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}.rc-way dd p+p{margin-top:4px!important}.rc-way dd p::before{content:'';position:absolute;left:1px;top:9px;width:3px;height:3px;border-radius:50%;background:var(--tc-faint)}
+.rc-used{display:flex;align-items:center;gap:4px;min-height:32px;margin:8px 0 12px}
 .rc-used small{flex:1;font-size:13px}
 .tc .rc-used button{min-height:32px;color:var(--tc-mute);font-size:13px}.tc .rc-used button:last-child{margin-right:-8px}.tc .rc-used svg{width:12px;height:12px}
 
@@ -76,6 +78,7 @@
 /* 결론과 속 사이. 글끼리는 가깝게, 결과물 앞뒤는 넉넉히 */
 .tc.flat>.rc-head+.rc-body{margin-top:8px}.tc.flat>.rc-head+.rc-body>:first-child:not(.md-p){margin-top:12px}.tc.flat>.rc-head+.rc-body>.rt-ch:first-child{margin-top:20px}
 .rc-body>:is(.rt-pics,.rt-vs,.rt-st,.rt-ch,.rt-big,.md-tw){margin-block:20px}.rc-body>:last-child{margin-bottom:0}
+.rc-body>.md-h+.rt-pics{margin-top:12px}.rc-body>.rt-pics:first-child{margin-top:16px!important}
 .rc-body .rt-st b{color:var(--ink)}
 /* 넓은 자리: 결과물은 단의 폭을 다 쓴다. 견주기는 항목 이름을 왼쪽 칸에 */
 @container pane (width >= 600px){
@@ -89,8 +92,8 @@
   .rc-body .rt-big.lead .rt-it:first-child{grid-column:auto}
 }
 
-/* 휴대폰 폭의 프로젝트 대화(page.html 의 roomSay) */
-.wd-rm{display:block;container:pane/inline-size}
+/* 휴대폰 폭의 프로젝트 대화(page.html 의 roomSay)와 스레드 */
+.wd-rm{display:block}.wd-rm,.th-log{container:pane/inline-size}
 /* 고르기: 이름과 설명과 그 그림이 늘 한 덩이. 고른 것은 검은 테두리 */
 @container pane (width < 440px){
   .rc-body .md-tbl:has(th:nth-child(4)){width:max-content;min-width:100%}.rc-body .md-tbl:has(th:nth-child(4)) :is(th,td):first-child{min-width:5.2em;position:sticky;left:0;z-index:1;background:var(--bg)}
@@ -155,11 +158,12 @@
 .rc-work li>.rc-notes{display:block;width:auto;min-height:0;margin:0 0 8px;padding:0 20px 0 12px;border-left:1px solid var(--line)}
 .tc .rc-notes p{margin:0}
 
-/* 넓은 단: 단계 이름, 한 일, 제 때에 놓인 막대, 시간이 한 줄에 */
+/* 넓은 단: 단계 이름, 한 일, 시간이 한 줄에 */
 @container (min-width:600px){
- .rc-way ol{column-gap:16px}.rc-way ol.timed{grid-template-columns:fit-content(40%) minmax(0,1fr) 200px auto}
+ .rc-way ol{grid-template-columns:fit-content(40%) minmax(0,1fr) auto;column-gap:16px}
+ .rc-way dl{grid-template-columns:auto minmax(0,1fr);gap:12px 16px}.rc-way dt{line-height:20px}.rc-way dd+dt{margin-top:0}
  .tc .rc-way li button{align-items:start}
- .rc-did{grid-area:1/2}.rc-track{grid-column:3;margin-top:8px}.rc-way li small{align-items:center;height:20px}.timed small{grid-column:4!important}
+ .rc-did{grid-area:1/2}.rc-way li small{align-items:center;height:20px}
 }
 @media(max-width:640px),(pointer:coarse){
  .rc-facts dt{line-height:22px}

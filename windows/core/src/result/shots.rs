@@ -135,7 +135,13 @@ pub fn public(job: i64, pairs: &[Pair]) -> Vec<Value> {
     pairs
         .iter()
         .enumerate()
-        .map(|(n, p)| json!({"name": p.name, "before": p.before.as_ref().map(|b| url(n, b, "b")), "after": url(n, &p.after, "a")}))
+        .map(|(n, p)| {
+            let wide = |f: &Found| super::pics::wide(&f.path);
+            json!({
+                "name": p.name, "before": p.before.as_ref().map(|b| url(n, b, "b")), "after": url(n, &p.after, "a"),
+                "ratios": {"before": p.before.as_ref().map(wide), "after": wide(&p.after)},
+            })
+        })
         .collect()
 }
 

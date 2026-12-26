@@ -113,7 +113,7 @@ fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[
         Some(f) => s.show.insert(0, item(f, &format!("/jobs/{id}/file"), "")),
         None => {}
     }
-    s.show.extend(s.shots.iter().map(|p| json!({"kind": "pair", "name": p["name"], "before": p["before"], "after": p["after"]})));
+    s.show.extend(s.shots.iter().map(|p| json!({"kind": "pair", "name": p["name"], "before": p["before"], "after": p["after"], "ratios": p["ratios"]})));
     if let Some(d) = &s.diagram {
         s.show.push(json!({"kind": "image", "url": d, "caption": "한눈에 보기"}));
     }

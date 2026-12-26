@@ -80,19 +80,20 @@ type Ratios = HashMap<(PathBuf, SystemTime), Option<f64>>;
 
 /// 너비 나누기 높이를 적어 둔다. 나란히 놓을 때 칸을 맞추는 데 쓴다. 모르면 그대로.
 pub fn measure(item: &mut Value, path: &Path) {
-    /// 화면이 물을 때마다 그림을 다시 열지 않게
-    static SEEN: LazyLock<Mutex<Ratios>> = LazyLock::new(Default::default);
-    if item["kind"] != "image" {
-        return;
+    if item["kind"] == "image" && path.metadata().is_ok() {
+        item["ratio"] = json!(wide(path));
     }
-    let Ok(at) = path.metadata().and_then(|m| m.modified()) else { return };
+}
+
+/// 그림의 너비 나누기 높이. 화면이 물을 때마다 그림을 다시 열지 않게 기억해 둔다.
+pub fn wide(path: &Path) -> Option<f64> {
+    static SEEN: LazyLock<Mutex<Ratios>> = LazyLock::new(Default::default);
+    let at = path.metadata().and_then(|m| m.modified()).ok()?;
     let mut seen = SEEN.lock();
     if seen.len() >= 512 {
         seen.clear();
     }
-    if let Some(r) = seen.entry((path.into(), at)).or_insert_with(|| ratio(path)) {
-        item["ratio"] = json!(*r);
-    }
+    *seen.entry((path.into(), at)).or_insert_with(|| ratio(path))
 }
 
 fn ratio(path: &Path) -> Option<f64> {
