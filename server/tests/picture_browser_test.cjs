@@ -42,6 +42,8 @@ for(const width of [1440,390]){
   // 처음과 끝에서는 더 가지 않는다
   if(phone)await swipe(60,430,330);else await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(450);assert.equal(await count(),'1 / 4');
+  // 보는 동안 아래 화면이 바뀌어도, 닫으면 다음 그림이 눌린다
+  await page.evaluate(()=>document.querySelector('.phone .views').classList.toggle('moved'));
   await page.locator('.vw-x:visible').first().click();await full.waitFor({state:'hidden'});
   // 긴 그림은 폭을 맞춰 위아래로 본다
   await open('긴 그림 크게 보기');await wait('3 / 4');await page.waitForTimeout(400);
