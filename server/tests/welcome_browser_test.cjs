@@ -295,6 +295,20 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.left();
    return t;
   },
+  async 'once linked, closing Chrome does not let another extension in'(){
+   const t=await open({hash:'#chrome',web:{have:true,laid:true}});
+   const starts=()=>t.saved('/internal/direct/chrome').filter(b=>b.action==='start').length;
+   await t.tap('Chrome 열기');
+   for(let i=0;i<60&&!t.P.web.waiting;i++)await delay(50);
+   Object.assign(t.P.web,{on:true,paired:true,waiting:false});
+   await t.see('Chrome 을 연결했어요');
+   const n=starts();
+   t.P.web.on=false;
+   await t.see('Chrome 이 꺼져 있어요');
+   await t.page.waitForTimeout(4600);
+   assert.equal(starts(),n);
+   return t;
+  },
   async 'only the AIs'(){
    const t=await open({hash:'#ai'});
    await t.see('AI를 연결해 주세요');

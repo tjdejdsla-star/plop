@@ -268,7 +268,8 @@ const GO={
   const[h,p]=webWords();await ok(su('chrome',{h,p,body:webBody(),foot:webFoot()}));
   for(;;){
    await ok(Promise.race([wait(typeof webAt()==='number'?1500:4000),new Promise(r=>{S.wake=r})]));const was=webAt();
-   if(!S.busy)await ok(loadWeb(S.went&&S.web.laid&&!S.web.on&&!S.web.waiting?'start':'').catch(()=>{}));
+   if(!S.busy)await ok(loadWeb(S.went&&typeof webAt()==='number'&&S.web.laid&&!S.web.on&&!S.web.waiting?'start':'').catch(()=>{}));
+   if(webAt()==='on')S.went=S.shown=S.anew=0;   // 이었으면 끝이다. Chrome 을 꺼도 새 확장을 다시 받지 않는다
    if(webAt()!==was){S.said='';if(webAt()==='on')native('front')}webDraw(S.said)
   }
  })},
