@@ -345,8 +345,26 @@ fn shell(raw: &str) -> (&'static str, String) {
         _ => "Bash",
     };
     let inner = c[2].trim();
+    if tool == "Bash" {
+        return (tool, unquoted(inner));
+    }
     let bare = ['\'', '"'].iter().find_map(|q| inner.strip_prefix(*q)?.strip_suffix(*q)).unwrap_or(inner);
-    (tool, bare.replace(r"'\''", "'").replace(r#"\""#, "\""))
+    (tool, bare.replace(r#"\""#, "\""))
+}
+
+/// 따옴표로 싼 글을 셸이 푸는 대로 푼다: 'it'\''s', "\\( -name \"a\" \\)"
+fn unquoted(text: &str) -> String {
+    let (mut out, mut quote, mut rest) = (String::new(), None, text.chars().peekable());
+    while let Some(c) = rest.next() {
+        match (c, quote) {
+            ('\'' | '"', None) => quote = Some(c),
+            (_, Some(q)) if c == q => quote = None,
+            ('\\', None) => out.extend(rest.next()),
+            ('\\', Some('"')) => out.push(rest.next_if(|n| matches!(n, '$' | '`' | '"' | '\\')).unwrap_or(c)),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 impl Engine for Codex {
@@ -444,6 +462,8 @@ mod tests {
         assert_eq!(shell("pwsh -NoProfile -Command ls"), ("PowerShell", "ls".into()));
         assert_eq!(shell("cmd.exe /c del a.txt"), ("Cmd", "del a.txt".into()));
         assert_eq!(shell("git status").1, "git status");
+        assert_eq!(shell(r#"/bin/zsh -lc "find . \\( -name \"a*\" \\) -exec echo \$HOME \\;""#).1, r#"find . \( -name "a*" \) -exec echo $HOME \;"#);
+        assert_eq!(shell(r#"/bin/zsh -lc 'echo it'\''s "\$a"'"#).1, r#"echo it's "\$a""#);
     }
 
     #[test]
