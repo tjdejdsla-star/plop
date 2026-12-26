@@ -1,205 +1,167 @@
-//! 웹 스토어에서 깐 확장을 처음 만나는 자리(/chrome/meet).
+//! 웹 스토어에서 깐 확장을 처음 만나는 자리.
 //!
-//! 스토어의 확장에는 plop 의 공개 열쇠를 미리 넣어 둘 수 없다. 여기서 서로의 열쇠를 주고받고, 거기서 나온 여섯 자리 숫자를
-//! plop 과 확장이 함께 보인다. 사람이 두 숫자가 같은지 보고 양쪽에서 누르면, 확장이 그 열쇠를 적고 여느 때처럼 이어 온다(line).
-//! 한쪽에서만 누르게 하면 다른 쪽은 사람이 무엇을 보았는지 알 수 없다. plop 은 여기서 누르기 전에는 전에 이은 확장을 그대로 둔다.
+//! 스토어의 확장에는 plop 의 공개 열쇠를 미리 넣어 둘 수 없어 Chrome 이 소개한다(native messaging). plop 이 Chrome 의 폴더에
+//! 제 실행 파일을 적어 두면, Chrome 은 적힌 번호의 확장이 부를 때만 그것을 띄워 말을 건넨다. 그렇게 뜬 심부름꾼(main)이
+//! 확장의 열쇠를 plop 에 전하고 plop 의 열쇠를 받아 온다. 그 뒤로는 여느 때처럼 확장이 이어 온다(line).
 //!
-//! 확장 {card: 제 열쇠와 소금의 지문} → plop {home, salt} → 확장 {key, salt} → (plop 에서 누르면) plop {sure}
-//! 확장이 지문을 먼저 대므로, 사이에 낀 프로그램은 숫자를 보고 나서 열쇠를 고를 수 없다. 한 번에 백만 가운데 하나를 맞혀야 하고,
-//! 받는 창이 열린 동안 몇 번만 받는다.
-use super::line::next;
-use super::Link;
-use crate::http::Socket;
-use crate::link::noise::{b64, random, raw32, same, Raw};
+//! plop 은 심부름꾼이 제 실행 파일이고, 그것을 띄운 것이 구글이 서명한 진짜 Chrome 인지 본다. 맡긴 일이 보낸 것은 문(guard)이
+//! 막는다. 거기에 사용자가 plop 에서 연결을 누른 동안에만 받으므로, 다른 프로그램이 확장인 척할 수 없다.
+use super::{Link, STORE};
+use crate::command::line::Plop;
+use crate::http::Peer;
+use crate::link::noise::{b64, random, raw32, Raw};
 use crate::prelude::*;
-use futures_util::{SinkExt, StreamExt};
-use sha2::{Digest, Sha256};
-use std::time::Duration;
-use tokio::time::timeout;
-use tokio_tungstenite::tungstenite::Message;
+use crate::{conf, os};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use x25519_dalek::{PublicKey, StaticSecret};
 
-const SWAP: Duration = Duration::from_secs(10);
-/// 사용자가 눌렀는지 이만큼마다 본다
-const LOOK: Duration = Duration::from_millis(500);
-const TRIES: u8 = 8;
+/// 확장이 부르는 이름(worker.js)
+const NAME: &str = "app.plop.chrome";
+/// 열쇠 하나가 든 말보다 넉넉하게
+const MOST: u32 = 4096;
 
-/// '연결하기'를 누른 동안 여는 문.
+/// '연결'을 누른 동안 여는 문.
 #[derive(Default)]
 pub struct Gate {
     /// 새 확장을 받는 것이 끝나는 때. 하나를 받으면 닫는다
     pub until: f64,
     /// 웹 스토어에서 깐 확장을 받을 때 쓸 plop 의 새 열쇠. 폴더의 확장을 받을 때는 없다
     pub home: Option<Raw>,
-    met: Option<Met>,
-    tries: u8,
-}
-
-/// 만난 확장.
-struct Met {
-    key: Raw,
-    /// 두 화면에 함께 보일 숫자
-    code: String,
-    /// 사용자가 plop 에서 같다고 눌렀다
-    sure: bool,
+    /// Chrome 이 소개한 확장의 열쇠
+    pub guest: Option<Raw>,
 }
 
 impl Gate {
     pub fn open(seconds: f64, store: bool) -> Gate {
-        Gate { until: now() + seconds, home: store.then(random), ..Gate::default() }
+        Gate { until: now() + seconds, home: store.then(random), guest: None }
     }
 
     pub fn waiting(&self) -> bool {
         self.until > now()
     }
+}
 
-    /// 새로 만나도 되면 쓸 열쇠. 숫자를 보이는 동안에는 다른 것을 받지 않는다: 보던 숫자가 바뀌지 않게.
-    fn take(&mut self) -> Option<Raw> {
-        if !self.waiting() || self.met.is_some() || self.home.is_none() {
-            return None;
+// ---------------------------------------------------------------- Chrome 에 적어 두기
+/// Chrome 이 소개할 프로그램을 찾는 파일.
+pub fn card() -> PathBuf {
+    chrome_home().join("NativeMessagingHosts").join(format!("{NAME}.json"))
+}
+
+fn chrome_home() -> PathBuf {
+    conf::home().join("Library/Application Support/Google/Chrome")
+}
+
+/// Chrome 에 plop 의 자리를 적어 둔다. 실행 파일이 옮겨졌으면 고쳐 적는다. 따로 켠 사본은 진짜 plop 의 것을 건드리지 않는다.
+pub fn introduce() {
+    let real = cfg!(test) || !cfg!(feature = "practice") && conf::data() == conf::usual_data();
+    let Some(me) = std::env::current_exe().ok().filter(|_| real && chrome_home().is_dir()) else { return };
+    let text = json!({
+        "name": NAME, "description": "plop", "path": me, "type": "stdio", "allowed_origins": [format!("chrome-extension://{STORE}/")],
+    })
+    .to_string();
+    if std::fs::read_to_string(card()).ok().as_ref() != Some(&text) {
+        if let Err(e) = crate::util::write_file(&card(), text.as_bytes()) {
+            eprintln!("Chrome 에 plop 의 자리를 적지 못했어요: {e}");
         }
-        self.tries += 1;
-        if self.tries > TRIES {
-            *self = Gate::default();
-        }
-        self.home
-    }
-
-    /// 두 화면에 보일 숫자와, plop 에서 눌렀는지.
-    pub fn code(&self) -> Option<(String, bool)> {
-        self.met.as_ref().filter(|_| self.waiting()).map(|m| (m.code.clone(), m.sure))
-    }
-
-    /// 사용자가 보던 숫자가 같다고 했다. 그 사이 바뀐 숫자면 아니다.
-    pub fn same(&mut self, code: &str) -> bool {
-        let met = self.met.as_mut().filter(|m| m.code == code);
-        met.map(|m| m.sure = true).is_some()
-    }
-
-    /// 사람이 숫자를 보고 받기로 한 그 확장인가.
-    pub fn chose(&self, key: &Raw) -> bool {
-        self.waiting() && self.met.as_ref().is_some_and(|m| m.sure && m.key == *key)
     }
 }
 
-fn mix(name: &str, parts: &[&Raw]) -> Raw {
-    let start = Sha256::new().chain_update(name);
-    parts.iter().fold(start, |sum, p| sum.chain_update(p)).finalize().into()
+// ---------------------------------------------------------------- 심부름꾼
+/// Chrome 이 띄웠다. 말 하나를 plop 에 전하고 답을 돌려준다. 표준 출력에는 답만 적는다.
+pub fn main(origin: &str) -> i32 {
+    if origin != format!("chrome-extension://{STORE}/") {
+        return 2;
+    }
+    let Some(said) = heard(&mut std::io::stdin().lock()) else { return 1 };
+    let answer = Plop::find().post("/chrome/meet", &json!({"key": said["key"]})).unwrap_or_else(|e| json!({"no": e.status}));
+    i32::from(say(&mut std::io::stdout().lock(), &answer).is_err())
 }
 
-/// 두 화면에 함께 보일 숫자. 확장의 connect.js 와 셈이 같다.
-fn digits(home: &Raw, key: &Raw, theirs: &Raw, ours: &Raw) -> String {
-    let sum = mix("plop-chrome-code/1", &[home, key, theirs, ours]);
-    let n = sum[..6].iter().fold(0u64, |n, b| n << 8 | u64::from(*b)) % 1_000_000;
-    format!("{:03} {:03}", n / 1000, n % 1000)
+/// Chrome 의 말은 길이(4바이트)와 JSON 이다.
+fn heard(from: &mut impl Read) -> Option<Value> {
+    let mut size = [0; 4];
+    from.read_exact(&mut size).ok()?;
+    let size = u32::from_ne_bytes(size);
+    let mut text = vec![0; (size <= MOST).then_some(size)? as usize];
+    from.read_exact(&mut text).ok()?;
+    Some(parse(&String::from_utf8_lossy(&text)))
 }
 
-async fn hear(ws: &mut Socket) -> Option<Value> {
-    next(ws).await.map(|b| parse(&String::from_utf8_lossy(&b)))
+fn say(to: &mut impl Write, what: &Value) -> std::io::Result<()> {
+    let text = what.to_string();
+    to.write_all(&(text.len() as u32).to_ne_bytes())?;
+    to.write_all(text.as_bytes())?;
+    to.flush()
 }
 
-/// 열쇠를 주고받는다. 되면 만난 확장의 열쇠.
-async fn swap(link: &Link, ws: &mut Socket) -> Option<Raw> {
-    let card = raw32(st(&hear(ws).await?["card"]))?;
-    let secret = link.gate.lock().take()?;
-    let (home, ours) = (PublicKey::from(&StaticSecret::from(secret)).to_bytes(), random());
-    ws.send(Message::binary(json!({"home": b64(&home), "salt": b64(&ours)}).to_string())).await.ok()?;
-    let v = hear(ws).await?;
-    let (key, theirs) = (raw32(st(&v["key"]))?, raw32(st(&v["salt"]))?);
-    if !same(&mix("plop-chrome-card/1", &[&key, &theirs]), &card) {
-        return None;
+// ---------------------------------------------------------------- plop
+/// 심부름꾼이 왔다. 사용자가 연결을 누른 동안이면 확장의 열쇠를 받아 두고 plop 의 새 열쇠를 준다.
+pub fn meet(app: &A, rq: &Rq) -> Res {
+    let Some(host) = messenger(app, rq) else { return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.") };
+    let link = app.of::<Link>();
+    *link.knocked.lock() = now();
+    let Some(key) = raw32(st(&rq.json()?["key"])) else { return bad(400, "모르는 부탁이에요.") };
+    if !link.gate.lock().waiting() {
+        return bad(409, "plop 에서 연결을 눌러 주세요.");
+    }
+    if !os::parent(host).is_some_and(os::real_chrome) {
+        return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.");
     }
     let mut gate = link.gate.lock();
-    if gate.home != Some(secret) || gate.met.is_some() || !gate.waiting() {
-        return None; // 그 사이 다시 열었거나 다른 것이 먼저 왔다
-    }
-    gate.met = Some(Met { key, code: digits(&home, &key, &theirs, &ours), sure: false });
-    Some(key)
+    let Some(home) = gate.home.filter(|_| gate.waiting()) else { return bad(409, "plop 에서 연결을 눌러 주세요.") };
+    gate.guest = Some(key);
+    Ok(json!({"home": b64(PublicKey::from(&StaticSecret::from(home)).as_bytes()), "port": app.port()}).into())
 }
 
-/// 확장의 화면이 열려 있는 동안 숫자를 보인다. 닫으면 숫자도 거둔다.
-pub async fn talk(app: A, mut ws: Socket) {
-    let link = app.of::<Link>();
-    if let Some(key) = timeout(SWAP, swap(&link, &mut ws)).await.ok().flatten() {
-        let mine = |g: &Gate| g.met.as_ref().is_some_and(|m| m.key == key);
-        let mut told = false;
-        let state = || {
-            let gate = link.gate.lock();
-            (mine(&gate) && gate.waiting(), gate.chose(&key))
-        };
-        while let (true, sure) = state() {
-            if sure && !told {
-                told = ws.send(Message::binary(r#"{"sure":true}"#)).await.is_ok();
-            }
-            if !matches!(timeout(LOOK, ws.next()).await, Err(_) | Ok(Some(Ok(Message::Ping(_) | Message::Pong(_))))) {
-                break;
-            }
-        }
-        let mut gate = link.gate.lock();
-        if mine(&gate) {
-            gate.met = None;
-        }
+/// 이 요청을 보낸 plop 의 심부름꾼. 다른 프로그램이면 없다.
+fn messenger(app: &A, rq: &Rq) -> Option<u32> {
+    let Peer::Local(peer) = &rq.from else { return None };
+    let os::Holder::Program(pid) = os::peer(peer.port(), app.port()) else { return None };
+    os::program(pid).filter(|p| ours(p)).map(|_| pid)
+}
+
+fn ours(program: &Path) -> bool {
+    if cfg!(test) {
+        return program.file_name().is_some_and(|n| n == "plop-core"); // 시험하는 것은 plop-core 가 아니다
     }
-    let _ = ws.close(None).await;
+    let real = |p: &Path| p.canonicalize().ok();
+    std::env::current_exe().ok().is_some_and(|me| real(&me).is_some() && real(&me) == real(program))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{dial_as, heard, knock_on, Ws};
-    use super::super::{folder, linked, paired, ready, Way, DOOR, KEY, MEET, ORIGIN, STORE};
+    use super::super::tests::{dial_as, knock_on};
+    use super::super::{folder, linked, paired, ready, Way, DOOR, KEY, ORIGIN};
     use super::*;
-    use crate::os;
 
     #[test]
-    fn the_number_is_the_same_as_in_the_extension() {
-        let k = |n: u8| [n; 32];
-        assert_eq!(b64(&mix("plop-chrome-card/1", &[&k(2), &k(3)])), "AMIVAyIUUq0epXCbUZCxhKDFt7ywiseBFF5XEm2AU2g");
-        assert_eq!(digits(&k(1), &k(2), &k(3), &k(4)), "001 715");
+    fn words_go_to_and_from_chrome_with_their_length() {
+        let mut sent = vec![];
+        say(&mut sent, &json!({"key": "가"})).unwrap();
+        assert_eq!(sent[..4], (sent.len() as u32 - 4).to_ne_bytes());
+        assert_eq!(heard(&mut &sent[..]), Some(json!({"key": "가"})));
+        assert_eq!(heard(&mut &sent[..6]), None, "끊긴 말");
+        assert_eq!(heard(&mut &[255u8; 64][..]), None, "너무 긴 말");
+        assert_eq!(main("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"), 2);
     }
 
     #[test]
-    fn a_program_in_the_middle_gets_only_a_few_guesses() {
-        let mut g = Gate::open(600.0, true);
-        assert_eq!((0..100).filter(|_| g.take().is_some()).count(), usize::from(TRIES));
-        assert!(!g.waiting(), "다 쓰면 닫는다");
-        assert!(Gate::open(600.0, false).take().is_none(), "폴더의 확장을 기다릴 때는 만나지 않는다");
-        assert!(Gate::open(-1.0, true).take().is_none());
-        let mut met = Gate::open(600.0, true);
-        met.met = Some(Met { key: [1; 32], code: "123 456".into(), sure: false });
-        assert!(met.take().is_none() && met.code().is_some(), "숫자를 보이는 동안 다른 것이 바꾸지 못한다");
-        assert!(!met.same("123 457") && !met.chose(&[1; 32]));
-        assert!(met.same("123 456") && met.chose(&[1; 32]) && !met.chose(&[2; 32]));
-    }
-
-    /// 스토어의 확장처럼 열쇠를 주고받는다. (plop 의 열쇠, 확장이 셈한 숫자, 줄)
-    async fn greet(port: u16, me: &Raw) -> Option<(Raw, String, Ws)> {
-        let mut ws = dial_as(port, MEET, &origin()).await?;
-        let (key, salt) = (PublicKey::from(&StaticSecret::from(*me)).to_bytes(), random());
-        let say = |v: Value| Message::binary(v.to_string());
-        ws.send(say(json!({"card": b64(&mix("plop-chrome-card/1", &[&key, &salt]))}))).await.ok()?;
-        let v = parse(&String::from_utf8(heard(&mut ws).await?).unwrap());
-        let (home, theirs) = (raw32(st(&v["home"])).unwrap(), raw32(st(&v["salt"])).unwrap());
-        ws.send(say(json!({"key": b64(&key), "salt": b64(&salt)}))).await.ok()?;
-        Some((home, digits(&home, &key, &salt, &theirs), ws))
-    }
-
-    fn origin() -> String {
-        format!("chrome-extension://{STORE}")
-    }
-
-    /// plop 이 숫자를 보일 때까지.
-    async fn shown(app: &A) -> String {
-        for _ in 0..100 {
-            if let Some((code, _)) = app.of::<Link>().gate.lock().code() {
-                return code;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("숫자가 나오지 않음");
+    fn chrome_is_told_where_plop_is_and_which_extension_may_call_it() {
+        let _d = crate::temp::data("chrome-card");
+        introduce();
+        assert!(!card().exists(), "Chrome 이 없는 컴퓨터");
+        std::fs::create_dir_all(chrome_home()).unwrap();
+        introduce();
+        let v = parse(&std::fs::read_to_string(card()).unwrap());
+        assert_eq!((st(&v["name"]), st(&v["type"])), (NAME, "stdio"));
+        assert_eq!(v["allowed_origins"], json!([format!("chrome-extension://{STORE}/")]));
+        assert!(Path::new(st(&v["path"])).is_absolute());
+        assert!(include_str!("extension/worker.js").contains(NAME));
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn an_extension_from_the_store_is_linked_only_after_a_person_compared_the_numbers() {
+    async fn only_the_extension_chrome_introduced_is_linked() {
         let _d = crate::temp::data("chrome-meet");
         let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store());
         let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -208,50 +170,33 @@ mod tests {
         tokio::spawn(crate::http::serve(app.clone(), door));
         let link = app.of::<Link>();
         let (me, other): (Raw, Raw) = (random(), random());
-        let come =
-            |me: Raw, home: Raw, talk: i64| async move { knock_on(dial_as(port, DOOR, &origin()).await.unwrap(), me, home, json!({"talk": talk})).await };
+        let public = |k: &Raw| PublicKey::from(&StaticSecret::from(*k)).to_bytes();
+        let origin = format!("chrome-extension://{STORE}");
+        let come = |me: Raw, home: Raw, talk: i64| {
+            let origin = origin.clone();
+            async move { knock_on(dial_as(port, DOOR, &origin).await.unwrap(), me, home, json!({"talk": talk})).await }
+        };
         os::secret_set(KEY, &[7; 32]).unwrap(); // 전에 이은 것
 
-        assert!(greet(port, &me).await.is_none(), "연결하기를 누르지 않았다");
         *link.gate.lock() = Gate::open(600.0, true);
-        assert!(dial_as(port, MEET, ORIGIN).await.is_none(), "폴더의 확장은 이 문으로 오지 않는다");
-        let (home, code, _ws) = greet(port, &me).await.unwrap();
-        assert_eq!(shown(&app).await, code, "두 화면의 숫자가 같다");
-        assert!(come(me, home, 1).await.is_none(), "plop 에서 누르기 전");
-        assert_eq!(os::secret_get(KEY).unwrap(), [7; 32], "누르기 전에는 전에 이은 것을 그대로 둔다");
-        assert!(!link.gate.lock().same("000 000x") && link.gate.lock().same(&code));
-        assert!(come(other, home, 1).await.is_none(), "숫자를 보인 확장이 아니다");
+        let posing = tokio::task::spawn_blocking(move || {
+            let url = format!("http://127.0.0.1:{port}/chrome/meet");
+            ureq::post(&url).header("Content-Type", "application/json").send(json!({"key": b64(&[1; 32])}).to_string().as_bytes()).map(|_| ())
+        });
+        assert!(matches!(posing.await.unwrap(), Err(ureq::Error::StatusCode(403))), "Chrome 이 띄운 심부름꾼이 아니다");
+        let home = public(&link.gate.lock().home.unwrap());
+        assert!(link.gate.lock().guest.is_none() && come(me, home, 1).await.is_none(), "소개받지 않았다");
+
+        link.gate.lock().guest = Some(public(&me));
+        assert!(come(other, home, 1).await.is_none(), "소개받은 확장이 아니다");
+        assert_eq!(os::secret_get(KEY).unwrap(), [7; 32], "이어지기 전에는 전에 이은 것을 그대로 둔다");
         assert!(come(me, home, 1).await.is_some());
-        assert!(linked(&app) && ready(&app) && paired() == Some((PublicKey::from(&StaticSecret::from(me)).to_bytes(), Way::Store)));
+        assert!(linked(&app) && ready(&app) && paired() == Some((public(&me), Way::Store)));
         assert!(!link.gate.lock().waiting(), "하나를 받으면 닫는다");
 
         assert!(come(me, home, 1).await.is_some(), "아는 확장은 언제든");
         assert!(come(me, home, 0).await.is_none(), "말의 판이 옛것");
         let posing = knock_on(dial_as(port, DOOR, ORIGIN).await.unwrap(), me, home, json!({"mark": folder::mark()})).await;
         assert!(posing.is_none(), "다른 데서 깐 확장이 그 열쇠를 대도 받지 않는다");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_number_is_gone_when_the_page_of_the_extension_closes() {
-        let _d = crate::temp::data("chrome-meet-gone");
-        let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store());
-        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = door.local_addr().unwrap().port();
-        app.opened_at(port);
-        tokio::spawn(crate::http::serve(app.clone(), door));
-        let link = app.of::<Link>();
-        *link.gate.lock() = Gate::open(600.0, true);
-        let (_, first, ws) = greet(port, &random()).await.unwrap();
-        assert_eq!(shown(&app).await, first);
-        drop(ws);
-        for _ in 0..100 {
-            if link.gate.lock().code().is_none() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        assert!(link.gate.lock().code().is_none() && !link.gate.lock().same(&first));
-        let (_, _, _ws) = greet(port, &random()).await.unwrap();
-        assert_ne!(shown(&app).await, first);
     }
 }

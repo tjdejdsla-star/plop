@@ -10,23 +10,12 @@
   [hidden] { display: none !important; }
   html, body { height: 100%; }
   body { display: grid; place-items: center; margin: 0; padding: 24px; background: var(--desk); color: var(--text); font: 400 15px/24px Pretendard, system-ui, sans-serif; letter-spacing: -.01em; word-break: keep-all; }
-  main { width: 100%; max-width: 440px; padding: 32px 24px 24px; border: 1px solid var(--edge); border-radius: 20px; background: var(--paper); }
-  h1, p, ul { margin: 0; padding: 0; }
+  main { width: 100%; max-width: 400px; padding: 32px 24px 24px; border: 1px solid var(--edge); border-radius: 20px; background: var(--paper); }
+  h1, p { margin: 0; padding: 0; }
   img { display: block; width: 48px; height: 48px; margin: 0 auto 16px; }
   h1 { color: var(--ink); font-size: 22px; line-height: 28px; font-weight: 640; letter-spacing: -.02em; text-align: center; }
   #lead { margin-top: 8px; color: var(--mute); text-align: center; text-wrap: balance; }
-  ul { margin-top: 24px; border: 1px solid var(--edge); border-radius: 14px; list-style: none; }
-  li { padding: 12px 16px; }
-  li + li { border-top: 1px solid var(--line); }
-  li b { display: block; color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
-  li span { display: block; margin-top: 2px; color: var(--mute); font-size: 13px; line-height: 18px; }
-  #same { margin-top: 24px; min-height: 76px; text-align: center; }
-  #code { color: var(--ink); font-size: 34px; line-height: 41px; font-weight: 640; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
-  #how { color: var(--mute); font-size: 13px; line-height: 18px; text-wrap: balance; }
-  #code:not([hidden]) + #how { margin-top: 4px; }
-  #ring { width: 12px; height: 12px; margin: 8px auto 12px; border: 1.5px solid var(--edge); border-top-color: var(--ink); border-radius: 50%; animation: turn 1s linear infinite; }
-  @keyframes turn { to { transform: rotate(1turn); } }
-  @media (prefers-reduced-motion: reduce) { #ring { animation-duration: 4s; } }
+  #note { margin-top: 16px; color: var(--ink); font-size: 13px; line-height: 18px; text-align: center; text-wrap: balance; }
   footer { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; font-size: 13px; line-height: 18px; }
   a { color: var(--mute); text-underline-offset: 2px; }
   button { height: 40px; margin-left: auto; padding: 0 20px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: inherit; font-size: 14px; font-weight: 640; letter-spacing: inherit; }
@@ -37,8 +26,7 @@
   <img src="icon-128.png" alt="">
   <h1 id="title"></h1>
   <p id="lead"></p>
-  <ul id="what"><li><b id="sent"></b><span id="sentmore"></span></li><li><b id="never"></b><span id="nevermore"></span></li></ul>
-  <div id="same" role="status" hidden><div id="ring"></div><p id="code" hidden></p><p id="how"></p></div>
+  <p id="note" role="status" hidden></p>
   <footer><a id="more" href="https://plop.sungdong.app/privacy#chrome" target="_blank" rel="noopener"></a><button id="go" disabled></button></footer>
 </main>
 <script type="module" src="connect.js"></script>

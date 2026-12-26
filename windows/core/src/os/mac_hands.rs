@@ -68,6 +68,17 @@ pub fn open_with(app: &str, target: &str) -> Result<(), String> {
     finder(&["-a".as_ref(), app.as_ref(), target.as_ref()])
 }
 
+/// 구글이 서명한 Chrome 이 그대로 도는가. 남이 조종하도록 켠 것(디버깅 문, 다른 자료 폴더)은 사용자가 쓰는 Chrome 이 아니다.
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn real_chrome(pid: u32) -> bool {
+    const SIGNED: &str = r#"-R=anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" and identifier "com.google.Chrome""#;
+    const STEERED: [&str; 5] = ["--remote-debugging", "--user-data-dir", "--load-extension", "--enable-automation", "--enable-unsafe-extension-debugging"];
+    let (pid, wait) = (pid.to_string(), Duration::from_secs(20));
+    let args = proc::output(Command::new("/bin/ps").args(["-ww", "-o", "command=", "-p", &pid]), None, wait);
+    let free = args.is_ok_and(|o| o.ok() && !o.out.is_empty() && !STEERED.iter().any(|w| o.out.contains(w)));
+    free && proc::output(Command::new("/usr/bin/codesign").args(["--verify", SIGNED, &pid]), None, wait).is_ok_and(|o| o.ok())
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     finder(&["-R".as_ref(), path.as_os_str()])
 }

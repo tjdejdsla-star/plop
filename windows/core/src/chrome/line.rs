@@ -100,7 +100,7 @@ impl Locks {
 async fn greet(app: &A, ws: &mut Socket, job: bool, way: Way) -> Option<(Locks, Value)> {
     let link = app.of::<Link>();
     let first = next(ws).await?;
-    // 스토어의 확장은 방금 숫자를 보고 받은 plop 의 새 열쇠로 온다. 이어지기 전에는 그 열쇠를 적어 두지 않는다
+    // 스토어의 확장은 방금 Chrome 의 소개로 받은 plop 의 새 열쇠로 온다. 이어지기 전에는 그 열쇠를 적어 두지 않는다
     let fresh = link.gate.lock().home.filter(|_| way == Way::Store).and_then(|h| noise::read(&StaticSecret::from(h), &first).ok());
     let new = fresh.is_some();
     let hello = fresh.or_else(|| noise::read(&home()?, &first).ok())?;

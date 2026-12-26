@@ -1,6 +1,6 @@
 //! 사용자의 Chrome 과 잇는 plop 확장 프로그램(extension/). Claude 의 Chrome 확장이 없는 AI(Codex, Gemini)도 로그인된 웹을 다루게 한다.
 //!
-//!   meet    웹 스토어에서 깐 확장을 처음 만나 서로의 열쇠를 주고받는 자리
+//!   meet    웹 스토어에서 깐 확장을 Chrome 의 소개로 처음 만나 서로의 열쇠를 주고받는 자리
 //!   line    확장이 이어 오는 줄(웹소켓). 서로 같은 열쇠를 아는지 보이고 나서야 말을 나눈다
 //!   folder  확장의 파일을 관리자만 고칠 수 있는 곳에 두고, 그대로인지 본다
 //!   act     일이 부르는 도구(plop_chrome). 누르기마다 문(permissions/chrome)을 지난 뒤에만 확장에 시킨다
@@ -11,7 +11,7 @@
 //!
 //! Chrome 에 디버깅 문을 열지 않는다. 문을 열어 두면 셸을 쓰는 일이 plop 을 거치지 않고 거기에 바로 붙어 문(permissions/chrome)이 소용없다.
 //! 여기서는 확장이 먼저 plop 을 찾아오고, 폰과 잇는 것과 같은 잠금(link/noise)으로 서로를 알아본다. 확장은 plop 의 공개 열쇠를
-//! 관리자만 고칠 수 있는 제 폴더에서 읽거나(폴더의 확장) 사람이 숫자를 보고 확인한 것만 쓰므로(스토어의 확장), 사이에 끼거나
+//! 관리자만 고칠 수 있는 제 폴더에서 읽거나(폴더의 확장) Chrome 이 띄운 plop 에게서 받은 것만 쓰므로(스토어의 확장), 사이에 끼거나
 //! plop 이 꺼진 사이 그 포트에 앉은 프로그램은 아무것도 시키지 못한다.
 mod act;
 mod bar;
@@ -19,7 +19,7 @@ mod folder;
 mod glance;
 mod hand;
 mod line;
-mod meet;
+pub mod meet;
 mod words;
 
 use crate::direct::here;
@@ -46,8 +46,6 @@ const STORE: &str = if cfg!(any(test, feature = "practice")) { "bpecfmeclanlenab
 const LISTED: bool = cfg!(any(test, feature = "practice"));
 /// 확장이 찾아오는 자리
 const DOOR: &str = "/chrome/link";
-/// 스토어의 확장이 처음 만나는 자리
-const MEET: &str = "/chrome/meet";
 /// 이은 확장의 공개 열쇠. 스토어의 것이면 뒤에 1 을 붙인다
 const KEY: &str = "chrome:link";
 /// 확장과 이을 때 쓰는 plop 의 열쇠
@@ -57,12 +55,14 @@ const SEEN: &str = "chrome:linked";
 const LATELY: f64 = 7.0 * 86400.0;
 /// '연결하기'를 누르고 이만큼(초) 새 확장을 받는다
 const OPEN: f64 = 600.0;
+/// 이미 깔린 스토어의 확장은 이어지지 않는 동안 이 안에 한 번은 찾아온다(worker.js 의 알람은 30초마다)
+const HERE: f64 = 45.0;
 
 #[derive(Default)]
 struct Link {
     line: Mutex<Option<Arc<Line>>>,
     gate: Mutex<Gate>,
-    /// 스토어의 확장이 연결 화면을 열고 plop 을 찾은 때
+    /// 스토어의 확장이 이으려고 찾아온 때
     knocked: Mutex<f64>,
     jobs: Mutex<HashMap<i64, Arc<Mutex<act::Seen>>>>,
 }
@@ -122,7 +122,7 @@ fn running() -> bool {
 
 /// 확장이 보낸 것인가. 다른 웹페이지를 막는 문(guard)이 이 하나만 들인다.
 pub fn from_extension(rq: &Rq) -> bool {
-    matches!((rq.path.as_str(), way(rq)), (DOOR, Some(_)) | (MEET, Some(Way::Store)))
+    rq.path == DOOR && way(rq).is_some()
 }
 
 fn way(rq: &Rq) -> Option<Way> {
@@ -139,17 +139,12 @@ fn door(app: &A, rq: &Rq) -> Res {
     // 맡긴 일은 확장인 척 새로 이을 수 없다. 이미 이은 열쇠를 아는 것은 확장뿐이다
     let job = guard::sent_by_job(app, rq);
     let app = app.clone();
-    if rq.path == MEET {
-        let link = app.of::<Link>();
-        if !job {
-            *link.knocked.lock() = now();
-        }
-        if job || !link.gate.lock().waiting() {
-            return bad(409, "plop 에서 연결하기를 눌러 주세요.");
-        }
-        return Ok(Reply::Socket(Box::new(move |socket| Box::pin(meet::talk(app, socket)))));
-    }
     Ok(Reply::Socket(Box::new(move |socket| Box::pin(line::talk(app, socket, job, way)))))
+}
+
+/// 스토어의 확장이 이미 깔려 있나.
+fn here_already(link: &Link) -> bool {
+    now() - *link.knocked.lock() < HERE
 }
 
 fn look(app: &A) -> Value {
@@ -157,14 +152,10 @@ fn look(app: &A) -> Value {
         return json!({"have": false});
     }
     let link = app.of::<Link>();
-    let here = now() - *link.knocked.lock() < 15.0;
-    let (waiting, code) = {
-        let gate = link.gate.lock();
-        (gate.waiting(), gate.code())
-    };
+    let (here, waiting) = (here_already(&link), link.gate.lock().waiting());
     json!({
         "have": folder::browser(), "on": linked(app), "paired": paired().is_some(), "laid": sound(),
-        "waiting": waiting, "store": LISTED || here, "here": here, "code": code.as_ref().map(|c| &c.0), "sure": code.as_ref().is_some_and(|c| c.1),
+        "waiting": waiting, "store": LISTED || here, "here": here,
     })
 }
 
@@ -174,15 +165,12 @@ fn set(app: &A, rq: &Rq) -> Res {
     let fail = |e: String| Bad::new(500, e);
     match st(&rq.json()?["action"]) {
         "start" => *link.gate.lock() = Gate::open(OPEN, false),
-        "meet" => *link.gate.lock() = Gate::open(OPEN, true),
         "store" => {
-            os::open_with("Google Chrome", &format!("https://chromewebstore.google.com/detail/plop/{STORE}")).map_err(fail)?;
-            *link.gate.lock() = Gate::open(OPEN, true);
-        }
-        "same" => {
-            if !link.gate.lock().same(st(&rq.json()?["code"])) {
-                return bad(409, "숫자가 바뀌었어요. 다시 견주어 주세요.");
+            meet::introduce();
+            if !here_already(&link) {
+                os::open_with("Google Chrome", &format!("https://chromewebstore.google.com/detail/plop/{STORE}")).map_err(fail)?;
             }
+            *link.gate.lock() = Gate::open(OPEN, true);
         }
         "lay" => {
             folder::lay(app.port()).map_err(fail)?;
@@ -201,13 +189,15 @@ fn set(app: &A, rq: &Rq) -> Res {
     Ok(look(app).into())
 }
 
-/// 확장 노릇을 하는 새 상대를 받아도 되나. 스토어의 것은 숫자를 보고 고른 그 확장만이다. 받으면 그 열쇠를 적고 더 받지 않는다.
+/// 확장 노릇을 하는 새 상대를 받아도 되나. 스토어의 것은 Chrome 이 소개한 그 확장만이다. 받으면 그 열쇠를 적고 더 받지 않는다.
 fn welcome(link: &Link, who: &Raw, way: Way) -> bool {
     let mut gate = link.gate.lock();
     let kept = match (way, gate.home) {
         _ if !gate.waiting() => false,
         (Way::Folder, None) => os::secret_fresh(KEY, who).is_ok(),
-        (Way::Store, Some(home)) if gate.chose(who) => os::secret_fresh(HOME, &home).and_then(|()| os::secret_fresh(KEY, &[&who[..], &[1]].concat())).is_ok(),
+        (Way::Store, Some(home)) if gate.guest == Some(*who) => {
+            os::secret_fresh(HOME, &home).and_then(|()| os::secret_fresh(KEY, &[&who[..], &[1]].concat())).is_ok()
+        }
         _ => false,
     };
     if kept {
@@ -234,8 +224,13 @@ pub const PIECE: Piece = Piece {
             return;
         }
         r.get(DOOR, door);
-        r.get(MEET, door);
+        r.post("/chrome/meet", meet::meet);
         r.post("/internal/direct/chrome", set);
+    },
+    start: |_| {
+        if possible() {
+            meet::introduce();
+        }
     },
     finished,
     ..Piece::NONE

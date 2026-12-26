@@ -1,7 +1,7 @@
 // plop 과 이어져 있다가, plop 이 맡은 일을 plop 이 연 탭에서만 한다.
 // 사용자의 탭은 위쪽 단추로 맡겼을 때만 그 글을 한 번 읽는다.
 // 이 컴퓨터의 plop 에 이쪽에서 먼저 잇는다. 기다리는 문을 열지 않으므로 다른 프로그램이 들어올 자리가 없다.
-// plop 의 공개 열쇠는 관리자만 고칠 수 있는 이 폴더에 함께 있거나(home.js), 사용자가 숫자를 보고 확인한 것이다(connect.js).
+// plop 의 공개 열쇠는 관리자만 고칠 수 있는 이 폴더에 함께 있거나(home.js), Chrome 이 띄운 plop 에게서 받은 것이다(meet).
 // 그래서 plop 인 척하는 프로그램의 말은 풀리지 않는다. 연결 화면에서 동의하기 전에는 잇지도, 페이지를 읽지도 않는다.
 import { HOME, MARK, PORT } from './home.js';
 import { Initiator, b64u, rawStatic, unb64u, x25519 } from './noise.js';
@@ -34,10 +34,20 @@ async function me() {
   return rawStatic(unb64u(key));
 }
 
-// 이을 plop 의 열쇠와 마지막에 이은 자리. 동의하기 전에는 없다
+// 이을 plop 의 열쇠와 마지막에 이은 자리
 async function door() {
   const kept = await chrome.storage.local.get(['agreed', 'home', 'port']);
-  return { home: kept.agreed ? HOME || kept.home || '' : '', port: kept.port || PORT };
+  return { agreed: !!kept.agreed, home: HOME || kept.home || '', port: kept.port || PORT };
+}
+
+// 스토어의 확장이 plop 의 열쇠를 받는다. Chrome 이 이 컴퓨터에 깔린 plop 을 직접 띄워 주므로 다른 프로그램이 낄 수 없다.
+// plop 은 사용자가 plop 에서 연결을 누른 동안에만 답한다(chrome/meet.rs)
+async function meet() {
+  const key = b64u((await me()).pub);
+  const got = await chrome.runtime.sendNativeMessage('app.plop.chrome', { key }).catch(() => null);
+  if (!got?.home) return false;
+  await chrome.storage.local.set({ home: got.home, port: got.port });
+  return true;
 }
 
 // 폰이 plop 에 잇는 것과 같은 악수(link/web/src/noise.js). 답이 풀리면 그 열쇠의 plop 이다
@@ -98,31 +108,36 @@ let trying = null;
 function connect() {
   if (line) return Promise.resolve(true);
   trying ||= (async () => {
-    const { home, port } = await door();
-    if (!home) return false;
+    const { agreed, home, port } = await door();
+    if (!agreed) return false;
     if (await stale()) return chrome.runtime.reload();
-    for await (const p of near(port)) {
-      if (await greet(home, p).then(() => true, () => false)) return true;
+    const fine = (key, p) => greet(key, p).then(() => true, () => false);
+    let there = !home;
+    for await (const p of home ? near(port) : []) {
+      there = true;
+      if (await fine(home, p)) return true;
     }
-    return false;
+    // plop 이 꺼져 있을 뿐이면 새로 받을 것이 없다
+    if (HOME || !there || !(await meet())) return false;
+    const now = await door();
+    return fine(now.home, now.port);
   })().finally(() => (trying = null));
   return trying;
 }
 
 chrome.runtime.onMessage.addListener((m, from, reply) => {
   if (from.origin !== self.location.origin) return false; // 페이지 안에서 온 말은 듣지 않는다
-  if (m.do === 'state') connect().then(async (on) => reply(on ? 'on' : (await door()).home ? 'off' : 'new'));
-  else if (m.do === 'me') me().then((s) => reply(b64u(s.pub)));
-  else if (m.do === 'join') join(m).then(reply);
+  if (m.do === 'state') connect().then(async (on) => reply(on ? 'on' : (await door()).agreed ? 'off' : 'new'));
+  else if (m.do === 'join') join().then(reply);
   else if (m.do === 'hand') hand(m).then(reply, () => reply({ ok: false, say: t('plop 에 보내지 못했어요. 다시 해 주세요.', 'Couldn’t send it to plop. Please try again.') }));
   else return false;
   return true;
 });
 
-// 사용자가 연결 화면에서 동의했다. 스토어의 것이면 방금 숫자를 보고 확인한 plop 의 열쇠와 자리를 함께 받는다
-async function join({ home, port }) {
+// 사용자가 연결 화면에서 동의했다
+async function join() {
   await trying;
-  await chrome.storage.local.set({ agreed: true, ...(home && { home, port }) });
+  await chrome.storage.local.set({ agreed: true });
   return connect();
 }
 

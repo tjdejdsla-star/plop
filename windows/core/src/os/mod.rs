@@ -285,6 +285,17 @@ pub fn open_with(app: &str, target: &str) -> Result<(), String> {
     }
 }
 
+/// 사용자가 쓰는 진짜 Chrome 인가: 구글이 서명했고, 남이 조종하도록 켠 것이 아니다.
+pub fn real_chrome(pid: u32) -> bool {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return mac_hands::real_chrome(pid);
+    #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+    {
+        let named = |p: PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().contains("chrom"));
+        cfg!(any(test, feature = "practice")) && program(pid).is_some_and(named)
+    }
+}
+
 /// 파일 탐색기(Finder)에서 그 파일을 고른 채 연다.
 pub fn reveal(path: &Path) -> Result<(), String> {
     hands::reveal(path)
