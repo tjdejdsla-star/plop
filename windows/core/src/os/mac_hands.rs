@@ -72,7 +72,9 @@ pub fn open_with(app: &str, target: &str) -> Result<(), String> {
 #[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
 pub fn real_chrome(pid: u32) -> bool {
     const SIGNED: &str = r#"-R=anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" and identifier "com.google.Chrome""#;
-    const STEERED: [&str; 5] = ["--remote-debugging", "--user-data-dir", "--load-extension", "--enable-automation", "--enable-unsafe-extension-debugging"];
+    // Chrome 은 빼기 표를 하나만 붙여도 알아듣는다
+    const STEERED: [&str; 6] =
+        ["-remote-debugging", "-user-data-dir", "-load-extension", "-enable-automation", "-enable-unsafe-extension-debugging", "-cmd-prefix"];
     let (pid, wait) = (pid.to_string(), Duration::from_secs(20));
     let args = proc::output(Command::new("/bin/ps").args(["-ww", "-o", "command=", "-p", &pid]), None, wait);
     let free = args.is_ok_and(|o| o.ok() && !o.out.is_empty() && !STEERED.iter().any(|w| o.out.contains(w)));

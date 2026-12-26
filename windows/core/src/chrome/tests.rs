@@ -345,7 +345,7 @@ async fn only_an_awaited_extension_that_knows_plop_is_linked() {
     folder::lay(port).unwrap();
     let plop = plop_key();
     let (mine, other, mark) = (noise::random(), noise::random(), folder::mark());
-    let open = || *app.of::<Link>().gate.lock() = Gate::open(OPEN, false);
+    let open = || *app.of::<Link>().gate.lock() = Gate::open(OPEN);
 
     assert!(knock(port, mine, plop, &mark).await.is_none(), "기다리지 않을 때 온 새 확장");
     open();

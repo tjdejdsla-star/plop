@@ -2,7 +2,10 @@
 //!
 //! 스토어의 확장에는 plop 의 공개 열쇠를 미리 넣어 둘 수 없어 Chrome 이 소개한다(native messaging). plop 이 Chrome 의 폴더에
 //! 제 실행 파일을 적어 두면, Chrome 은 적힌 번호의 확장이 부를 때만 그것을 띄워 말을 건넨다. 그렇게 뜬 심부름꾼(main)이
-//! 확장의 열쇠를 plop 에 전하고 plop 의 열쇠를 받아 온다. 그 뒤로는 여느 때처럼 확장이 이어 온다(line).
+//! 확장의 열쇠를 plop 에 전하고 plop 의 열쇠를 알려 준다. 그 뒤로는 여느 때처럼 확장이 이어 온다(line).
+//!
+//! plop 의 열쇠는 plop 만 꺼낼 수 있는 열쇠고리에서 읽는다. 포트로 오는 말은 믿지 않는다: plop 이 꺼진 사이 다른 프로그램이
+//! 거기 앉아 있을 수 있다.
 //!
 //! plop 은 심부름꾼이 제 실행 파일이고, 그것을 띄운 것이 구글이 서명한 진짜 Chrome 인지 본다. 맡긴 일이 보낸 것은 문(guard)이
 //! 막는다. 거기에 사용자가 plop 에서 연결을 누른 동안에만 받으므로, 다른 프로그램이 확장인 척할 수 없다.
@@ -18,6 +21,8 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 /// 확장이 부르는 이름(worker.js)
 const NAME: &str = "app.plop.chrome";
+/// 연결을 누른 동안 쓰는 plop 의 새 열쇠와 끝나는 때(열쇠고리의 이름)
+const ASKED: &str = "chrome:asked";
 /// 열쇠 하나가 든 말보다 넉넉하게
 const MOST: u32 = 4096;
 
@@ -33,8 +38,21 @@ pub struct Gate {
 }
 
 impl Gate {
-    pub fn open(seconds: f64, store: bool) -> Gate {
-        Gate { until: now() + seconds, home: store.then(random), guest: None }
+    /// 폴더의 확장에게.
+    pub fn open(seconds: f64) -> Gate {
+        Gate { until: now() + seconds, ..Gate::default() }
+    }
+
+    /// 스토어의 확장에게. 새 열쇠를 심부름꾼이 읽을 곳에도 둔다.
+    pub fn store(seconds: f64) -> Result<Gate, String> {
+        let gate = Gate { home: Some(random()), ..Gate::open(seconds) };
+        os::secret_fresh(ASKED, &[&gate.home.unwrap_or_default()[..], &gate.until.to_le_bytes()].concat()).map(|()| gate)
+    }
+
+    /// 닫는다. 새 열쇠도 버린다.
+    pub fn close(&mut self) {
+        os::secret_del(ASKED);
+        *self = Gate::default();
     }
 
     pub fn waiting(&self) -> bool {
@@ -69,13 +87,26 @@ pub fn introduce() {
 
 // ---------------------------------------------------------------- 심부름꾼
 /// Chrome 이 띄웠다. 말 하나를 plop 에 전하고 답을 돌려준다. 표준 출력에는 답만 적는다.
+/// 띄운 쪽이 다른 자료나 다른 집을 가리키면 하지 않는다. 시험용으로 지은 것만 시험하는 plop 을 가리킬 수 있다.
 pub fn main(origin: &str) -> i32 {
-    if origin != format!("chrome-extension://{STORE}/") {
+    let practice = cfg!(feature = "practice");
+    if origin != format!("chrome-extension://{STORE}/") || !practice && (conf::is_copy() || !os::at_home()) {
         return 2;
     }
     let Some(said) = heard(&mut std::io::stdin().lock()) else { return 1 };
-    let answer = Plop::find().post("/chrome/meet", &json!({"key": said["key"]})).unwrap_or_else(|e| json!({"no": e.status}));
+    let plop = if practice { Plop::find() } else { Plop::own() };
+    let answer = match plop.post("/chrome/meet", &json!({"key": said["key"]})) {
+        Ok(_) => asked().map_or(json!({"no": 409}), |home| json!({"home": home, "port": plop.port()})),
+        Err(e) => json!({"no": e.status}),
+    };
     i32::from(say(&mut std::io::stdout().lock(), &answer).is_err())
+}
+
+/// 연결을 누른 동안이면 plop 의 공개 열쇠.
+fn asked() -> Option<String> {
+    let kept = os::secret_get(ASKED).filter(|k| k.len() == 40)?;
+    let (home, until): (Raw, [u8; 8]) = (kept[..32].try_into().ok()?, kept[32..].try_into().ok()?);
+    (f64::from_le_bytes(until) > now()).then(|| b64(PublicKey::from(&StaticSecret::from(home)).as_bytes()))
 }
 
 /// Chrome 의 말은 길이(4바이트)와 JSON 이다.
@@ -96,7 +127,7 @@ fn say(to: &mut impl Write, what: &Value) -> std::io::Result<()> {
 }
 
 // ---------------------------------------------------------------- plop
-/// 심부름꾼이 왔다. 사용자가 연결을 누른 동안이면 확장의 열쇠를 받아 두고 plop 의 새 열쇠를 준다.
+/// 심부름꾼이 왔다. 사용자가 연결을 누른 동안이면 확장의 열쇠를 받아 둔다. plop 의 열쇠는 심부름꾼이 스스로 읽는다.
 pub fn meet(app: &A, rq: &Rq) -> Res {
     let Some(host) = messenger(app, rq) else { return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.") };
     let link = app.of::<Link>();
@@ -109,9 +140,11 @@ pub fn meet(app: &A, rq: &Rq) -> Res {
         return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.");
     }
     let mut gate = link.gate.lock();
-    let Some(home) = gate.home.filter(|_| gate.waiting()) else { return bad(409, "plop 에서 연결을 눌러 주세요.") };
+    if gate.home.is_none() || !gate.waiting() {
+        return bad(409, "plop 에서 연결을 눌러 주세요.");
+    }
     gate.guest = Some(key);
-    Ok(json!({"home": b64(PublicKey::from(&StaticSecret::from(home)).as_bytes()), "port": app.port()}).into())
+    Ok(json!({"ok": true}).into())
 }
 
 /// 이 요청을 보낸 plop 의 심부름꾼. 다른 프로그램이면 없다.
@@ -178,13 +211,17 @@ mod tests {
         };
         os::secret_set(KEY, &[7; 32]).unwrap(); // 전에 이은 것
 
-        *link.gate.lock() = Gate::open(600.0, true);
+        assert_eq!(asked(), None, "연결을 누르기 전");
+        *link.gate.lock() = Gate::store(-1.0).unwrap();
+        assert_eq!(asked(), None, "때가 지난 것");
+        *link.gate.lock() = Gate::store(600.0).unwrap();
         let posing = tokio::task::spawn_blocking(move || {
             let url = format!("http://127.0.0.1:{port}/chrome/meet");
             ureq::post(&url).header("Content-Type", "application/json").send(json!({"key": b64(&[1; 32])}).to_string().as_bytes()).map(|_| ())
         });
         assert!(matches!(posing.await.unwrap(), Err(ureq::Error::StatusCode(403))), "Chrome 이 띄운 심부름꾼이 아니다");
         let home = public(&link.gate.lock().home.unwrap());
+        assert_eq!(asked(), Some(b64(&home)), "심부름꾼은 열쇠고리에서 읽는다");
         assert!(link.gate.lock().guest.is_none() && come(me, home, 1).await.is_none(), "소개받지 않았다");
 
         link.gate.lock().guest = Some(public(&me));
@@ -192,7 +229,7 @@ mod tests {
         assert_eq!(os::secret_get(KEY).unwrap(), [7; 32], "이어지기 전에는 전에 이은 것을 그대로 둔다");
         let _held = come(me, home, 1).await.expect("소개받은 확장"); // 놓으면 줄이 끊긴다
         assert!(linked(&app) && ready(&app) && paired() == Some((public(&me), Way::Store)));
-        assert!(!link.gate.lock().waiting(), "하나를 받으면 닫는다");
+        assert!(!link.gate.lock().waiting() && asked().is_none(), "하나를 받으면 닫는다");
 
         assert!(come(me, home, 1).await.is_some(), "아는 확장은 언제든");
         assert!(come(me, home, 0).await.is_none(), "말의 판이 옛것");

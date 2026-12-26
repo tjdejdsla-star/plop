@@ -39,12 +39,12 @@ fn serve_for_the_browser() {
         println!("\nLIVE {v}");
         std::io::stdout().flush().unwrap();
     };
-    say(json!({"port": app.port(), "jobs": jobs, "folder": folder::place()}));
+    say(json!({"port": app.port(), "jobs": jobs, "folder": folder::place(), "data": conf::data()}));
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let v = parse(&line);
         say(match st(&v["do"]) {
             "start" => {
-                *app.of::<Link>().gate.lock() = Gate::open(OPEN, false);
+                *app.of::<Link>().gate.lock() = Gate::open(OPEN);
                 look(&app)
             }
             // plop 이 띄운 프로그램, 곧 맡긴 일이 하는 짓
@@ -69,8 +69,13 @@ fn serve_for_the_browser() {
                 let told = app.store.q("SELECT text FROM msgs WHERE agent='pages' ORDER BY id", []);
                 json!({"pages": web::list(&app.store), "asked": asked.get(), "told": told.iter().map(|r| r.s("text")).collect::<Vec<_>>()})
             }
+            // 스토어의 확장을 기다린다
+            "store" => {
+                *app.of::<Link>().gate.lock() = Gate::store(OPEN).unwrap();
+                look(&app)
+            }
             "drop" => {
-                *app.of::<Link>().line.lock() = None;
+                cut(&app.of::<Link>());
                 json!({})
             }
             _ => break,

@@ -64,6 +64,8 @@ struct Link {
     gate: Mutex<Gate>,
     /// 스토어의 확장이 이으려고 찾아온 때
     knocked: Mutex<f64>,
+    /// 스토어의 확장이 plop 이 모르는 옛 열쇠로 찾아온 때(Chrome 이 꺼진 사이 해제했다)
+    stale: Mutex<f64>,
     jobs: Mutex<HashMap<i64, Arc<Mutex<act::Seen>>>>,
 }
 
@@ -164,13 +166,20 @@ fn set(app: &A, rq: &Rq) -> Res {
     let link = app.of::<Link>();
     let fail = |e: String| Bad::new(500, e);
     match st(&rq.json()?["action"]) {
-        "start" => *link.gate.lock() = Gate::open(OPEN, false),
+        "start" => {
+            let mut gate = link.gate.lock();
+            gate.close();
+            *gate = Gate::open(OPEN);
+        }
         "store" => {
             meet::introduce();
-            if !here_already(&link) {
-                os::open_with("Google Chrome", &format!("https://chromewebstore.google.com/detail/plop/{STORE}")).map_err(fail)?;
-            }
-            *link.gate.lock() = Gate::open(OPEN, true);
+            *link.gate.lock() = Gate::store(OPEN).map_err(fail)?;
+            // 옛 열쇠를 쥔 확장은 사용자가 연결 화면에서 눌러야 새로 소개받는다
+            let page = match now() - *link.stale.lock() < HERE {
+                true => Some(format!("chrome-extension://{STORE}/connect.html")),
+                false => (!here_already(&link)).then(|| format!("https://chromewebstore.google.com/detail/plop/{STORE}")),
+            };
+            page.map_or(Ok(()), |p| os::open_with("Google Chrome", &p)).map_err(fail)?;
         }
         "lay" => {
             folder::lay(app.port()).map_err(fail)?;
@@ -181,7 +190,10 @@ fn set(app: &A, rq: &Rq) -> Res {
         "off" => {
             os::secret_del(KEY);
             app.store.set(SEEN, 0);
-            *link.gate.lock() = Gate::default();
+            link.gate.lock().close();
+            if let Some(line) = link.line.lock().as_ref() {
+                line.tell(&json!({"forget": true})); // 스토어의 확장이 plop 의 열쇠를 잊어, 다시 연결할 때 새로 소개받는다
+            }
             cut(&link);
         }
         _ => return bad(400, "모르는 부탁이에요."),
@@ -201,7 +213,7 @@ fn welcome(link: &Link, who: &Raw, way: Way) -> bool {
         _ => false,
     };
     if kept {
-        *gate = Gate::default();
+        gate.close();
     }
     kept
 }

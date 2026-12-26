@@ -40,14 +40,12 @@ async function door() {
   return { agreed: !!kept.agreed, home: HOME || kept.home || '', port: kept.port || PORT };
 }
 
-// 스토어의 확장이 plop 의 열쇠를 받는다. Chrome 이 이 컴퓨터에 깔린 plop 을 직접 띄워 주므로 다른 프로그램이 낄 수 없다.
+// 스토어의 확장이 plop 의 열쇠와 자리를 받는다. Chrome 이 이 컴퓨터에 깔린 plop 을 직접 띄워 주므로 다른 프로그램이 낄 수 없다.
 // plop 은 사용자가 plop 에서 연결을 누른 동안에만 답한다(chrome/meet.rs)
 async function meet() {
   const key = b64u((await me()).pub);
   const got = await chrome.runtime.sendNativeMessage('app.plop.chrome', { key }).catch(() => null);
-  if (!got?.home) return false;
-  await chrome.storage.local.set({ home: got.home, port: got.port });
-  return true;
+  return got?.home ? got : null;
 }
 
 // 폰이 plop 에 잇는 것과 같은 악수(link/web/src/noise.js). 답이 풀리면 그 열쇠의 plop 이다
@@ -60,7 +58,7 @@ async function greet(home, port) {
     ws.send(await hello.write1(text.encode(JSON.stringify({ mark: MARK, talk: TALK }))));
     const { tx, rx } = await hello.read2(await hear(ws));
     const say = (v) => ws.readyState === 1 && ws.send(tx.encrypt(none, text.encode(JSON.stringify(v))));
-    keep(ws, say, (b) => JSON.parse(new TextDecoder().decode(rx.decrypt(none, new Uint8Array(b)))));
+    keep(ws, home, port, say, (b) => JSON.parse(new TextDecoder().decode(rx.decrypt(none, new Uint8Array(b)))));
     say({ ready: true });
   } catch (e) {
     ws.onclose = ws.onerror = null;
@@ -69,9 +67,10 @@ async function greet(home, port) {
   }
 }
 
-function keep(ws, say, open) {
+function keep(ws, home, port, say, open) {
   line = ws;
   speak = say;
+  let known = !!HOME;
   ws.onmessage = async (e) => {
     let m;
     try {
@@ -79,6 +78,9 @@ function keep(ws, say, open) {
     } catch {
       return ws.close(); // 고쳤거나 차례가 어긋난 말
     }
+    // 이어진 뒤에야 온 첫 말이다. 열쇠는 이제 적어 둔다
+    if (!known) known = await chrome.storage.local.set({ home, port }).then(() => true);
+    if (m.forget) return chrome.storage.local.remove('home');
     if (m.ping) return say({ pong: true });
     if (m.hand) return told(m);
     let out;
@@ -104,23 +106,18 @@ async function stale() {
   return now.includes('PORT') && !(now.includes(`'${HOME}'`) && now.includes(`'${MARK}'`));
 }
 
+// 이은 적이 있으면 그 plop 만 찾는다. 처음이거나, 사용자가 연결 화면에서 눌렀을 때(pressed)만 새로 소개받는다
 let trying = null;
-function connect() {
+function connect(pressed) {
   if (line) return Promise.resolve(true);
   trying ||= (async () => {
     const { agreed, home, port } = await door();
     if (!agreed) return false;
     if (await stale()) return chrome.runtime.reload();
     const fine = (key, p) => greet(key, p).then(() => true, () => false);
-    let there = !home;
-    for await (const p of home ? near(port) : []) {
-      there = true;
-      if (await fine(home, p)) return true;
-    }
-    // plop 이 꺼져 있을 뿐이면 새로 받을 것이 없다
-    if (HOME || !there || !(await meet())) return false;
-    const now = await door();
-    return fine(now.home, now.port);
+    for await (const p of home ? near(port) : []) if (await fine(home, p)) return true;
+    const plop = !HOME && (!home || pressed === true) && (await meet());
+    return !!plop && fine(plop.home, plop.port);
   })().finally(() => (trying = null));
   return trying;
 }
@@ -138,7 +135,7 @@ chrome.runtime.onMessage.addListener((m, from, reply) => {
 async function join() {
   await trying;
   await chrome.storage.local.set({ agreed: true });
-  return connect();
+  return connect(true);
 }
 
 // ---------------------------------------------------------------- 보던 페이지 맡기기
@@ -312,8 +309,8 @@ function act(m) {
 // ---------------------------------------------------------------- 켜져 있기
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 chrome.alarms.create('connect', { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(connect);
-chrome.runtime.onStartup.addListener(connect);
+chrome.alarms.onAlarm.addListener(() => connect());
+chrome.runtime.onStartup.addListener(() => connect());
 // 막 깔았거나, 동의를 받기 전의 판에서 올라왔다
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'chrome_update' && !(await chrome.storage.local.get('agreed')).agreed) await chrome.tabs.create({ url: 'connect.html' });
