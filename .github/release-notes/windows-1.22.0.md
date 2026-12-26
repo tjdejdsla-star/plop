@@ -25,6 +25,7 @@
 - 새 윈도우 11 에서 단추와 기능을 하나씩 눌러 봤지만, AI 의 답은 흉내로 했어요. 실제 AI 계정과 Google, GitHub 계정으로는 아직 써 보지 못했어요.
 - 로그인해 둔 Chrome 다루기는 진짜 Claude Code 로 누르기 전에 막는 것까지 확인했고, 진짜 확장과 로그인된 사이트로는 아직이에요.
 - 한국어 입력기, 실제 iPhone 과의 연결, PC 를 다시 켤 때 저절로 켜지는 것, 관리자가 아닌 계정, 회사나 학교 인터넷에서 집 컴퓨터에 닿는지도 아직이에요.
+- 집에 있는 Mac 의 plop 을 이 PC 에서 쓰려면 Mac 쪽에도 새 판이 있어야 해요. 지금 공개된 Mac판 1.18.0 에는 아직 이을 단추가 없어요. PC 끼리는 1.19.0 부터 이을 수 있어요.
 - 아이폰 사진(HEIC)과 영상 속 장면은 윈도우에서 AI 가 열어 보지 못해요. 파일은 받아 두고 그렇다고 알려요.
 - 문제가 있으면 [Issues](https://github.com/tjdejdsla-star/plop/issues) 에 알려 주세요.
 
@@ -59,6 +60,7 @@
 - Every button and feature was pressed on fresh Windows 11 machines, but the AI's answers were a stand-in. It hasn't been used with real AI, Google, or GitHub accounts yet.
 - For signed-in Chrome, the check before each press was tested with the real Claude Code, but not yet with the real extension or a signed-in site.
 - Also untested: the Korean input method, a real iPhone, starting by itself after a restart, accounts without administrator rights, and reaching your home computer from an office or school network.
+- To use plop on your Mac at home from this PC, the Mac needs a newer version too. The current public Mac release, 1.18.0, doesn't have the button yet. Two PCs can connect from 1.19.0 on.
 - On Windows the AI can't open iPhone photos (HEIC) or look at scenes inside a video. plop keeps the file and says so.
 - If something goes wrong, tell us in [Issues](https://github.com/tjdejdsla-star/plop/issues).
 
