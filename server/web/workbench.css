@@ -48,7 +48,7 @@
 .wb-tabs{display:flex;border-bottom:1px solid var(--hair)}
 .wb-tabs button{position:relative;flex:1 1 0;min-width:max-content;height:42px;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--t-row);font-weight:600;letter-spacing:-.006em;color:var(--ink3);transition:color .14s}
 .app.nar .wb-tabs button{height:44px;font-size:15px}
-.wb-tabs span{font-size:var(--t-sub);font-weight:500;font-variant-numeric:tabular-nums;opacity:.8}
+.wb-tabs span{font-size:var(--t-sub);font-weight:500;font-variant-numeric:tabular-nums}
 .wb-tabs span:empty,.wb-tabs .wb-extra:not([aria-pressed=true]){display:none}
 .wb-tabs button:is(:hover,[aria-pressed=true]){color:var(--ink)}
 .wb-tabs [aria-pressed=true]::after{content:'';position:absolute;inset:auto 0 -1px;height:2px;background:var(--ink)}
@@ -77,7 +77,7 @@
 .wb-status[data-phase=me] i{background:#f8c600;box-shadow:inset 0 0 0 .5px rgb(120 84 0/.28)}
 .app.t-dark .wb-status[data-phase=me] i,.t-dark .app .wb-status[data-phase=me] i,.app .t-dark .wb-status[data-phase=me] i{background:#ffd60a;box-shadow:none}
 .wb-status[data-phase=new] i{background:var(--ink)}
-.wb-status:is([data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused]) i{width:7px;height:7px;border-radius:1.5px;background:#9a9a9a}
+.wb-status:is([data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused]) i{width:7px;height:7px;border-radius:1.5px;background:#8c8c8c}
 /* 굵은 이름은 내 차례만 */
 .wb-row .wb-name b,.app.nar .wb-name b{font-weight:440}.wb-row.is-me .wb-name b,.app.nar .wb-row.is-me .wb-name b{font-weight:640}.wb-row.is-done .wb-name b{color:var(--ink2)}
 .wb-row.is-done .wb-status{width:0}.app.nar .wb-open .wb-status{right:-6px}.app.nar .wb-row.is-done .wb-open{grid-template-columns:minmax(0,1fr) auto}.app.nar .wb-row.is-done .wb-name{padding-right:14px}
