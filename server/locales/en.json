@@ -1452,6 +1452,10 @@
   "{1}는 {2}쯤까지 쉬어요 · 풀리면 스스로 이어서 해요": "{1} is resting until about {2} · picks up again on its own",
   "{1} 쪽은 아직 연결되지 않았어요. {2}": "{1} isn't connected yet. {2}",
   "{1}는 작업 폴더 밖이라 Super 단계에서만 열 수 있어요.": "{1} is outside your work folders, so it can only be opened in Super mode.",
+  "{1}단계": {
+   "one": "{1} step",
+   "other": "{1} steps"
+  },
   "{1}단계 끝남": {
    "one": "{1} step done",
    "other": "{1} steps done"
@@ -8888,10 +8892,6 @@
   "초안은 4,000자까지 저장할 수 있어요.": "A draft can have up to 4,000 characters.",
   "대화를 찾지 못했어요. 보관 여부를 확인해 주세요.": "Could not find the chat. Check whether it is archived.",
   "다른 기기에서 초안이 바뀌었어요. 작성한 글을 복사한 뒤 최신 초안을 확인해 주세요.": "The draft changed on another device. Copy what you wrote, then check the latest draft.",
-  "{1}단계": {
-   "one": "{1} step",
-   "other": "{1} steps"
-  },
   "Mac 에서 명령을 하나 실행해요.": "Runs a command on the Mac.",
   "실행 상태를 확인하고 있어요. 가능한 경우에만 다시 시도 단추가 나타나요.": "Checking the status. A Try again button appears only when it can be retried.",
   "{1}에서 이 일에 쓸 수 있는 모델을 찾지 못했어요.": "Could not find a model in {1} for this task.",

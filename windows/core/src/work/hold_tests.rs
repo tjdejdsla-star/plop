@@ -247,7 +247,7 @@ fn an_ai_that_sums_up_its_own_talk_never_starts_over() {
 #[test]
 fn starting_over_waits_for_the_running_job_and_lets_nothing_new_begin() {
     let d = open(json!({}));
-    d.fakes.add("claude", |_, _, stop| busy(stop, 1.0, "요약: 했어요"));
+    d.fakes.add("claude", |_, _, stop| busy(stop, 3.0, "요약: 했어요"));
     assert_eq!(d.ask("POST", "/worker", json!({"action": "restart"})).0, 400, "창을 쥔 앱이 켜고 끄는 plop 이다");
     let (rt, app) = (tokio::runtime::Runtime::new().unwrap(), d.app.clone());
     let over = rt.spawn(async move { super::again::wanted(&app).await });
