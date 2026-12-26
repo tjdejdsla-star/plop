@@ -13,7 +13,13 @@ fn serve_for_the_browser() {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let app = App::with(rt.handle().clone(), memory_store());
     app.store.set("paused", true);
-    conf::save(json!({"talk_front": false})).unwrap(); // 맡긴 말을 AI 없이 규칙으로 가른다
+    let lang = std::env::var("PLOP_LIVE_LANG").unwrap_or("ko".into());
+    conf::save(json!({"talk_front": false, "lang": lang})).unwrap(); // 맡긴 말을 AI 없이 규칙으로 가른다
+    if lang != "ko" {
+        // 확장은 Mac 에서만 쓰는데, 리눅스에서 지은 사전은 윈도우의 말("PC")이라 Mac 의 말을 못 옮긴다. 원본 사전을 위에 얹는다
+        let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/locales").join(format!("{lang}.json"));
+        write_file(&conf::data().join("locales").join(format!("{lang}.json")), &std::fs::read(from).unwrap()).unwrap();
+    }
     let door = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     app.opened_at(door.local_addr().unwrap().port());
     rt.spawn(crate::http::serve(app.clone(), door));
