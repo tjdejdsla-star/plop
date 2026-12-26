@@ -146,6 +146,10 @@ async function reading(t) {
     await t.same(top, 0, '맨 위로 가지 않아요');
     await t.press(does('me-run', { k: 'down' }));
     await t.until(async () => await end() < 2, '맨 아래로 가지 않아요');
+    await t.press(does('me-run', { k: 'up' }));
+    await t.sees(does('me-run', { k: 'down' }));
+    await t.size(1440, 1400);   // 창을 키워 글이 다 보이면 버튼도 들어간다
+    await t.gone(does('me-run', { k: 'down' }));
     await t.size(1440, 900);
   });
   await t.check('더 보기: 메뉴가 뜨고 Esc 로 닫힘', async () => {
