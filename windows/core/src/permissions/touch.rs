@@ -264,6 +264,10 @@ impl<'a> Walk<'a> {
         if raw.contains(['*', '?']) && raw.contains("..") || super::shell::braces(raw) || self.shifty && raw.contains(['~', '$', '%']) {
             return None;
         }
+        // bash 는 ~+ 와 ~- 를 지금 폴더와 앞 폴더로 펼친다. 윈도우에서는 그런 이름의 폴더로 보일 수 있다
+        if raw.strip_prefix("~+").or(raw.strip_prefix("~-")).is_some_and(|t| t.is_empty() || t.starts_with(['/', '\\'])) {
+            return None;
+        }
         let fixed = raw.starts_with(['/', '~', '\\']) || raw.get(1..3).is_some_and(|t| t == ":\\" || t == ":/");
         let out_there = self.seen.iter().flatten().any(|c| !self.g.in_work(c)) || self.seen.iter().any(Option::is_none);
         if fixed || !(self.split || deep || out_there) {
