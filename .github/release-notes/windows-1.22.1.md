@@ -10,6 +10,7 @@
 - 밝은 화면과 어두운 화면에서 잘 안 보이던 글과 표시를 또렷하게 고쳤어요. 켜진 스위치의 손잡이가 바탕과 같은 색이던 것도 고쳤어요.
 - 크게 보던 사진이나 영상을 닫은 뒤 가끔 화면이 눌리지 않던 것을 고쳤어요.
 - 메모와 자료 찾기에 쓴 AI 사용량이 두 번 적히던 것을 고쳤어요.
+- 직접 고친 메모 제목이 plop 이 메모를 다시 읽은 뒤 옛 제목이나 plop 이 붙인 제목으로 바뀌던 것을 고쳤어요.
 - 찾기에 plop 이 찾아 둔 메모도 나오고, 작업 출력에서 잘린 긴 명령을 눌러 펼칠 수 있어요.
 - 시험 알림이 가지 않으면 까닭을 알려요. 주소로 연 스레드를 한 번 못 받아도 다시 받아요.
 - 처음 안내에 짧게 움직이는 그림이 생겼어요. AI 와 iPhone 이 이어지는 모습과, 고른 단계에서 언제 묻고 언제 바로 하는지를 보여요.
@@ -46,6 +47,7 @@
 - The first-run guide now has small moving pictures. They show your AI and iPhone connecting, and when plop asks and when it goes ahead at each level.
 - Fixed: after closing a full-window photo or video, the screen sometimes stopped responding to clicks.
 - Fixed: AI usage for memos and for finding things was counted twice.
+- Fixed: a memo title you had changed could go back after plop read the memo again.
 - Search also finds the notes plop collected for you, and long commands in the work output open in full when pressed.
 - When a test notification can't be sent, plop says why. A thread opened from a link is fetched again if the first try fails.
 - Fixed: in the first-run guide, a button pressed right after coming back from another window sometimes did nothing.
