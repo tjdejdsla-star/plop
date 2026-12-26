@@ -42,6 +42,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "tools",
             "auto",
             "memo",
+            "memoview",
             "spot",
             "settings",
             "connect",
@@ -51,7 +52,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio"]),
+    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio", "memo"]),
     ("desktop-outside.css", &["outside"]),
 ];
 

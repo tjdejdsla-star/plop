@@ -2101,6 +2101,12 @@ html.wd-lg #kbBox:not(:has(>.mc-row:not(.kb-f)))>.mc-d{display:block}
 #wdS .s3sw[aria-checked="true"]{background:var(--s-ink)}
 #wdS .s3sw[aria-checked="true"]::after{transform:translateX(16px)}
 #wdS .s3sw:disabled{opacity:.4;cursor:default}
+/* 메모 그림 고르기: 보기가 곧 단추 */
+#wdS .s3arts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#wdS .s3arts button{display:block;padding:12px 12px 0;border:1px solid var(--s3l);border-radius:14px;background:none;color:inherit;font:inherit;cursor:pointer}
+#wdS .s3arts button[aria-checked=true]{border-color:var(--s-ink);box-shadow:0 0 0 1px var(--s-ink)}
+#wdS .s3arts img{display:block;width:min(200px,90%);aspect-ratio:1;object-fit:contain;margin:0 auto}
+#wdS .s3arts b{display:block;height:44px;font:500 14px/44px var(--font);text-align:center}
 /* 작은 단추(28) */
 #wdS .s3b{display:inline-flex;align-items:center;height:28px;padding:0 12px;box-sizing:border-box;border:1px solid var(--s3l);border-radius:8px;background:none;color:var(--s-ink);font:500 12px/16px var(--font);text-decoration:none;white-space:nowrap;cursor:pointer}
 #wdS .s3b:hover{background:color-mix(in srgb,var(--s-ink) 4%,transparent)}
@@ -9674,7 +9680,7 @@ const MOD=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'⌘':
 
 /* ---------- 상태 ---------- */
 const S={ page:'plop', settingsOpen:false, stack:[], open:{}, useOpen:false, memoSeg:'kept', q:'', grp:{}, autoSeg:'sched', madeSeg:'all', madePj:'', sel:{}, quick:null, pjTo:'', pjOpen:{}, pjMore:new Set(), insp:false, lw:0, drHide:false,
-  memos:[], groups:{}, memoAt:0, sugs:[], sugHid:[], sugHidOpen:false, memoEdit:null, clrAsk:false, evEdit:null, sugAt:0, ib:{count:0,me:[],new:[]}, ibAt:0, addons:[], signals:[], autoAt:0, fresh:new Set(), on:false };
+  dig:null, digAt:0, memos:[], groups:{}, memoAt:0, sugs:[], sugHid:[], sugHidOpen:false, memoEdit:null, clrAsk:false, evEdit:null, sugAt:0, ib:{count:0,me:[],new:[]}, ibAt:0, addons:[], signals:[], autoAt:0, fresh:new Set(), on:false };
 try{ S.open=JSON.parse(localStorage.getItem('plopWdOpen')||'{}')||{} }catch(e){}
 try{ S.pjOpen=JSON.parse(localStorage.getItem('plopPjOpen')||'{}')||{} }catch(e){}
 try{ S.lw=+localStorage.getItem('plopWdLw')||0; S.drHide=localStorage.getItem('plopWdDr')==='0' }catch(e){}
@@ -9727,7 +9733,11 @@ const sugRead=freshRead(()=>jget('/suggest'),r=>{ S.sugAt=Date.now(); if(!r) ret
 function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
   if(force||Date.now()-S.autoAt>=gap) autoRead.load(); }
 const autoRead=freshRead(()=>Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]),r=>{ S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() });
-const READS=[[/^\/(memos|suggest)\b/,memoRead],[/^\/suggest\b/,sugRead],[/^\/(addons|signals)\b/,autoRead]];
+/* 메모 화면 한 벌: 찾아 온 것, 담아 둔 것, 설치한 것, 휴지통 */
+function digLoad(force){ if(force||Date.now()-S.digAt>=15000) digRead.load(); }
+const digPut=r=>{ S.digAt=Date.now(); if(!r||!Array.isArray(r.found)) return; S.dig=r; kick(); };
+const digRead=freshRead(()=>jget('/dig'),digPut);
+const READS=[[/^\/(memos|suggest|dig)\b/,memoRead],[/^\/(suggest|dig)\b/,sugRead],[/^\/(memos|suggest|dig)\b/,digRead],[/^\/(addons|signals)\b/,autoRead]];
 { const send=post; post=function(path){ const sent=send.apply(this,arguments); for(const [mine,read] of READS) if(mine.test(path)) read.during(sent); return sent; }; }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
 const evDay=day=>{ const d=/^\d{4}-(\d\d)-(\d\d)$/.exec(day||''); return d?`${+d[1]}월 ${+d[2]}일`:'' };
@@ -10676,8 +10686,8 @@ try{ if(typeof macEngFill==='function'){ const _mef=macEngFill; macEngFill=funct
   box.querySelectorAll('.wd-e3c .mc-row').forEach(r=>{ const sw=r.querySelector('.sw[aria-checked="true"]'), sm=r.querySelector('.bd small'); if(sw&&sm&&koOf(sm)==='꺼져 있어요') sm.textContent='연결되어 있지 않아요'; if(sm) sm.classList.toggle('wd-keep',!!sw&&WDPROB.test(koOf(sm))); });
   const t2=box.querySelector(':scope>.mc-t2'); if(t2){ const ts=t2.nextElementSibling&&t2.nextElementSibling.matches('.tog')?t2.nextElementSibling:null, d=ts&&ts.nextElementSibling&&ts.nextElementSibling.matches('.mc-d')?ts.nextElementSibling:null; const r=nv(koOf(t2),[ts,d]); t2.replaceWith(r); } }; } }catch(e){}
 /* 설정 항목과 본문은 주 탐색과 별도로 표시한다. */
-const SG3I={noti:'M18 9a6 6 0 1 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9|M10 20a2.5 2.5 0 0 0 4 0',perm:'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z',eng:'M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2z',use:'M4 17a8 8 0 1 1 16 0|M12 17l4-5|M7.5 9.5l1 1|M12 7.5v1.5|M16.5 9.5l-1 1',look:'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z|M12 2.5v2|M12 19.5v2|M2.5 12h2|M19.5 12h2|M5.3 5.3l1.4 1.4|M17.3 17.3l1.4 1.4|M5.3 18.7l1.4-1.4|M17.3 6.7l1.4-1.4',mac:'M3 5h18v11H3z|M9 20h6|M12 16v4',help:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z|M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.3|M12 16.8v.2'};
-const SG3=[['eng','AI'],['use','사용량'],['perm','권한'],['noti','알림'],['look','화면 및 소리'],['mac','Mac'],['help','도움말']];
+const SG3I={memo:'M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z|M8 10h8|M8 14h5.5',noti:'M18 9a6 6 0 1 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9|M10 20a2.5 2.5 0 0 0 4 0',perm:'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z',eng:'M12 3v4|M12 17v4|M3 12h4|M17 12h4|M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2z',use:'M4 17a8 8 0 1 1 16 0|M12 17l4-5|M7.5 9.5l1 1|M12 7.5v1.5|M16.5 9.5l-1 1',look:'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z|M12 2.5v2|M12 19.5v2|M2.5 12h2|M19.5 12h2|M5.3 5.3l1.4 1.4|M17.3 17.3l1.4 1.4|M5.3 18.7l1.4-1.4|M17.3 6.7l1.4-1.4',mac:'M3 5h18v11H3z|M9 20h6|M12 16v4',help:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z|M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9v.3|M12 16.8v.2'};
+const SG3=[['eng','AI'],['use','사용량'],['perm','권한'],['noti','알림'],['look','화면 및 소리'],['memo','메모'],['mac','Mac'],['help','도움말']];
 const SET_GONE=/^(소리 들어 보기|진동)$/;
 let s3Obs=null, s3T=0, s3Px=[], s3More=false, s3Add=false, s3G='', pmSpot=null;
 const s3Cur=()=>{ let c=S.setSec; if(!c){ try{ c=localStorage.getItem('plopSetG') }catch(_){} } return SG3.some(g=>g[0]===c)?c:'eng'; };
@@ -10712,7 +10722,7 @@ function s3legacy(r){ const b=r.querySelector('.bd>b,b'), nm=s3Name(b&&koOf(b)),
   return {nm,sub:st&&(WDPROB.test(st)||/아직 없/.test(st))?s3Tx(st):'',val}; }
 let s3EL=null, s3ELat=0; const s3Conn={};
 function s3ELoad(force){ if(!force&&Date.now()-s3ELat<60000) return; s3ELat=Date.now(); jget('/engines').then(r=>{ const m={}; ((r&&r.engines)||[]).forEach(e=>{ if(e&&e.link) m[e.name]=e.link }); s3EL=m; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Soon(); }).catch(()=>{}); }
-var s3Look,ntBoxHTML,sfInput,sfFlash,deskOpen;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
+var s3Look,s3Memo,ntBoxHTML,sfInput,sfFlash,deskOpen;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
 function s3Eng(){ s3ELoad(); const box=doc.getElementById('mcEng'); if(!box||box.hidden) return '<p class="s3e">불러오는 중이에요</p>';
   const a=[s3r('AI 다시 찾기',`<button type="button" class="s3b ol" data-s3="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 찾기'}</button>`,'새로 설치하거나 로그인한 AI 를 바로 찾아요')]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
   const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(koOf(x))); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));
@@ -10810,7 +10820,7 @@ function s3Draw(accountChange=false){ const w=doc.getElementById('wdS'); if(!w||
   pmHome(); s3Px=[]; s3HX='';
   if(cur!=='mac') SH.open=false; if(HP4.page&&hpHome(HP4.page)!==cur) HP4.page=null; if(HP4.page){ const th=hpPageHTML(); if(w._h!==th){ w._h=th; w.innerHTML=th; } return; } if(cur==='mac'&&SH.open){ const th=shHTML(); if(w._h!==th){ w._h=th; w.innerHTML=th; } return; }
   if(cur!=='mac') NT.trOpen=false; if(cur==='mac'&&NT.trOpen){ const th=trHTML(); if(w._h!==th){ w._h=th; w.innerHTML=th; } return; }
-  const body=cur==='help'?s3Help():probHTML(cur)+(cur==='eng'?s3Eng():cur==='use'?s3Use():cur==='look'?s3Look():cur==='noti'?ntBoxHTML():s3Mac());
+  const body=cur==='help'?s3Help():probHTML(cur)+(cur==='eng'?s3Eng():cur==='use'?s3Use():cur==='look'?s3Look():cur==='memo'?s3Memo():cur==='noti'?ntBoxHTML():s3Mac());
   const html=`<div class="s3">${s3HX?`<div class="s3hh"><h1 class="s3h">${esc(T)}</h1><span class="s3hx">${s3HX}</span></div>`:`<h1 class="s3h">${esc(T)}</h1>`}${body}</div>`; if(w._h!==html||w.firstElementChild&&w.firstElementChild.id==='pmBox'){ replaceSettings(w,html); } }
 /* 나를 기억하기(기억-내기능-1210/앱에-넘김.md 1절): GET /memory 목록, GET·POST /memory/<id> {text,ver}, 409 면 다시 불러오기 */
 let s3M=null, s3ML=null;
