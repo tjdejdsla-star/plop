@@ -46,11 +46,13 @@ async function telling(t) {
     await open(t, JOB);
     await t.sees(text('하루 두 곳으로 줄였어요'), 30);
   });
-  await t.check('결과 화면의 더 보기 › 작업 기록: 한 단계로 끝난 일의 기록이 창에 열리고, 닫으면 결과로 돌아옴', async () => {
+  await t.check('결과 화면의 더 보기 › 작업 기록: 한 단계로 끝난 일의 기록이 창에 열려 저장되고, 닫으면 결과로 돌아옴', async () => {
     await result(t, '하루 두 곳으로 줄였어요');
     await more(t, '작업 기록');
     const log = t.page.frameLocator('.vw.on iframe').getByText('하루 두 곳으로 줄였어요');
     await t.until(async () => await log.count() > 0, '기록이 보이지 않아요');
+    const got = await t.download(() => t.press('.vw.on button:text-is("저장")'));
+    if (!got.endsWith('작업 기록.html')) throw Error('저장한 이름이 달라요: ' + got);
     await t.press('.vw.on button:text-is("닫기")');
     await t.gone('.vw.on');
   });
