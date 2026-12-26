@@ -53,6 +53,7 @@ export async function run(t) {
   const kinds = Object.keys(KINDS), groups = [kinds.slice(0, 6), [...kinds.slice(6), LOST, SHOTS]];
   t.acts([
     { when: '천 원으로', do: [{ end: '요약: 천 원으로 바꿨어요.\n파일: 없음' }] },
+    { when: '초록으로', do: [{ wait: 6 }, { end: '요약: 초록으로 바꿨어요.\n파일: 없음' }] },
     { when: '파랗게', do: [{ end: '요약: 파랗게 바꿨어요.\n파일: 없음' }] },
     { when: '제목을 더 크게', do: [KINDS['가게 화면 만들기'], { end: '요약: 제목을 키웠어요.\n파일: {file}' }] },
     ...groups.map((names, i) => ({ when: `${i + 1}번 묶음`, plan: names.map(title => ({ title, body: title })) })),
@@ -309,6 +310,25 @@ async function spots(t, lines) {
     await t.heard('표시 1: 그림', '왼쪽에서 50% 위에서 50%', '- 사진: ', '파랗게 바꿔 줘');
     await t.until(() => t.page.locator('#messages .marked img').evaluateAll(l => l.some(i => i.naturalWidth === 640)), '말풍선에 사진이 없어요');
     await settled(t, lines['표지 사진 만들기']);
+  });
+  await t.check('위치 표시, 크게 본 그림: 찍어 보내면 대화로 돌아오고, 고치는 동안에도 앞 결과의 그림이 크게 보임', async () => {
+    await open(t, lines['간판 도안 그리기']);
+    await t.press('#messages .rc .rt-pics .rt-it');
+    await t.press('.vw.on .vw-pin');
+    await t.press('.vw.on .vw-z');
+    await t.page.keyboard.type('잘못 눌렀어요');
+    await t.press('.vw.on .plop-mark .bin');
+    await t.press('.vw.on .vw-z');
+    await t.page.keyboard.type('초록으로 바꿔 줘');
+    await t.press('.vw.on .plop-mark .send');
+    await t.heard('표시 1: 그림', '초록으로 바꿔 줘');
+    await t.gone('.vw.on');
+    await t.sees('#messages .user .marked >> text=초록으로 바꿔 줘');
+    await t.press('#messages [data-rc^="pic:"]');   // 이어 고치는 동안 앞 결과의 그림
+    await t.sees('.vw.on img');
+    await t.keys('Escape');
+    await t.gone('.vw.on');
+    await settled(t, lines['간판 도안 그리기']);
   });
 }
 

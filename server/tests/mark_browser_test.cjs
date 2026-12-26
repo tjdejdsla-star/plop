@@ -49,6 +49,11 @@ async function wide(browser){
  await press('h1');await press('button');
  await pins(page).nth(1).waitFor();
  assert.deepEqual(await page.locator('.plop-mark .pin b').allTextContents(),['1','2'],'every click adds a spot with its own number');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const slid=await pins(page).nth(1).evaluate(e=>{const x=()=>{const r=e.getBoundingClientRect();return r.x+r.width/2},rest=x();e.classList.add('new');
+  const a=e.getAnimations().find(a=>a.animationName==='drop');a.pause();a.currentTime=0;const first=x();a.cancel();e.classList.remove('new');return Math.abs(first-rest)});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert(slid<1,'a spot grows where it was put, it does not fly there: '+slid);
  // 못 보내면 찍은 곳과 글이 그대로 남는다
  s.broken=true;await page.keyboard.type('색을 바꿔 줘');await page.keyboard.press('Enter');
  await page.waitForTimeout(400);await pins(page).nth(1).waitFor();
