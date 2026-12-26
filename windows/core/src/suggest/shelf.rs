@@ -1,4 +1,4 @@
-//! 찾아 온 것을 두는 자리(server/suggest.py _load·_save·act·apply_now). kv 하나에 Mac 판과 같은 꼴로 둔다.
+//! 찾아온 것을 두는 자리(server/suggest.py _load·_save·act·apply_now). kv 하나에 Mac 판과 같은 꼴로 둔다.
 use crate::prelude::*;
 use crate::{memo, talk};
 
@@ -183,12 +183,12 @@ pub fn act(s: &Store, id: i64, what: &str) -> Option<(Value, &'static str)> {
                 keep(i);
                 shelf.count("more", &topic, 1);
                 shelf.0["less"].as_object_mut().map(|all| all.shift_remove(&topic));
-                "메모에 담아 뒀어요. 비슷한 것을 더 찾을게요."
+                "메모에 저장했어요. 비슷한 것을 더 찾을게요."
             }
             "unkeep" => {
                 i["status"] = json!(back);
                 shelf.count("more", &topic, -1);
-                "담은 것에서 뺐어요."
+                "저장한 것에서 뺐어요."
             }
             "hide" => {
                 i["status"] = json!("hidden");
@@ -218,7 +218,7 @@ pub fn act(s: &Store, id: i64, what: &str) -> Option<(Value, &'static str)> {
     Some((public(s, &item), say))
 }
 
-/// 버린다. 담아 둔 것이었는지 적어 두었다가 되살릴 때 그 자리로 돌린다.
+/// 버린다. 저장한 것이었는지 적어 두었다가 되살릴 때 그 자리로 돌린다.
 pub fn throw(s: &Store, id: i64) -> Option<Value> {
     Shelf::change(s, |shelf| {
         let i = shelf.item(id)?;
@@ -235,7 +235,7 @@ pub fn throw(s: &Store, id: i64) -> Option<Value> {
     })
 }
 
-/// 버린 것을 있던 자리로 되돌린다 → (자료, 담아 둔 것이었나).
+/// 버린 것을 있던 자리로 되돌린다 → (자료, 저장한 것이었나).
 pub fn rescue(s: &Store, id: i64) -> Option<(Value, bool)> {
     Shelf::change(s, |shelf| {
         let i = shelf.item(id).filter(|i| status(i) == "hidden")?;

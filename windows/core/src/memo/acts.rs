@@ -161,7 +161,7 @@ pub fn unapply(app: &A, id: i64) -> Result<Value, Bad> {
     put_off(s, &m, &mut cols);
     table::set(s, id, cols);
     table::log(s, id, "적용을 되돌리셨어요.");
-    let mut say = "담아 둠으로 되돌렸어요.".to_string();
+    let mut say = "저장한 것으로 되돌렸어요.".to_string();
     if stopped > 0 {
         say.push_str(&format!(" 아직 시작하지 않은 일 {stopped}개는 그만뒀어요."));
     }
@@ -217,7 +217,7 @@ pub fn front(app: &A, id: i64) -> Result<Value, Bad> {
     done(app, id, "")
 }
 
-/// 찾아 온 것을 담았다가 취소했을 때. 손대지 않은 메모면 없던 일로 하고, 덧붙인 말이나 맡긴 일이 있으면 지난 것으로 남긴다.
+/// 찾아온 것을 담았다가 취소했을 때. 손대지 않은 메모면 없던 일로 하고, 덧붙인 말이나 맡긴 일이 있으면 지난 것으로 남긴다.
 pub fn forget(s: &Store, norm: &str) {
     let Some(m) = s.one("SELECT * FROM memos WHERE norm_url=? AND norm_url!='' AND origin='found'", [norm]) else { return };
     if table::talk(&m).is_empty() && !m.b("applied") && State::of(&m) == State::Kept {
@@ -251,7 +251,7 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     }
     table::set(s, id, cols);
     if back {
-        table::log(s, id, "덧붙이셔서 다시 담아 뒀어요.");
+        table::log(s, id, "덧붙이셔서 다시 저장했어요.");
     }
     files::attach(s, id, new);
     desk::poke(app);
@@ -277,9 +277,9 @@ pub fn edit(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
                 return bad(400, "메모 글이 비어 있어요.");
             }
             // 글의 앞부분을 제목으로 쓰던 메모면 제목도 따라 바꾼다
-            let auto = [m.s("body"), m.s("summary"), ""].iter().any(|t| head(&one_line(t), 70) == one_line(m.s("title")));
-            title = title.or_else(|| auto.then(|| head(&one_line(&b), 70)));
-            cols["summary"] = json!(head(&one_line(&b), 500));
+            let auto = [m.s("body"), m.s("summary"), ""].iter().any(|t| [head(&one_line(t), 70), clip(&one_line(t), 70)].contains(&one_line(m.s("title"))));
+            title = title.or_else(|| auto.then(|| clip(&one_line(&b), 70)));
+            cols["summary"] = json!(clip(&one_line(&b), 500));
             cols["raw_notes"] = json!(head(&b, save::NOTES));
         }
         cols["body"] = json!(b);

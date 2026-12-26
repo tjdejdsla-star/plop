@@ -1,4 +1,4 @@
-//! 손짓 하나를 자료의 임자에게 나눠 준다. 담은 자료는 찾아 온 것(s)과 메모(m) 양쪽에 있어 버리기와 복구는 둘을 함께 옮긴다.
+//! 손짓 하나를 자료의 임자에게 나눠 준다. 담은 자료는 찾아온 것(s)과 메모(m) 양쪽에 있어 버리기와 복구는 둘을 함께 옮긴다.
 use super::art;
 use crate::memo::{self, State};
 use crate::prelude::*;
@@ -39,19 +39,19 @@ fn item(s: &Store, id: i64) -> Result<Value, Bad> {
     shelf::Shelf::read(s).item(id).cloned().ok_or(Bad::new(404, GONE))
 }
 
-// ---------------------------------------------------------------- 찾아 온 것
+// ---------------------------------------------------------------- 찾아온 것
 fn found(app: &A, id: i64, what: &str, d: &Value) -> Result<Value, Bad> {
     let (s, i) = (&app.store, item(&app.store, id)?);
     match what {
         "open" => drop(shelf::act(s, id, "open")),
         "keep" => {
             kept(s, id)?;
-            return say("담아 뒀어요");
+            return say("저장했어요");
         }
         "unkeep" => {
             memo::acts::forget(s, st(&i["key"]));
             shelf::act(s, id, "unkeep");
-            return say("담기를 취소했어요");
+            return say("저장을 취소했어요");
         }
         "drop" => {
             if let Some(m) = memo_at(s, st(&i["key"])).filter(|_| shelf::status(&i) == "kept") {
@@ -74,7 +74,7 @@ fn kept(s: &Store, id: i64) -> Result<i64, Bad> {
     if shelf::status(&i) != "kept" {
         shelf::act(s, id, "keep");
     }
-    memo_at(s, st(&i["key"])).or_else(|| memo::adopt(s, &i)).ok_or(Bad::new(500, "담지 못했어요. 다시 눌러 주세요."))
+    memo_at(s, st(&i["key"])).or_else(|| memo::adopt(s, &i)).ok_or(Bad::new(500, "저장하지 못했어요. 다시 눌러 주세요."))
 }
 
 fn memo_at(s: &Store, key: &str) -> Option<i64> {
@@ -85,13 +85,13 @@ fn rescue(app: &A, id: i64) -> Result<Value, Bad> {
     let s = &app.store;
     let (i, was_kept) = shelf::rescue(s, id).ok_or(Bad::new(404, "휴지통에 없어요."))?;
     if !was_kept {
-        return say("찾아 온 것으로 복구했어요");
+        return say("찾아온 것으로 복구했어요");
     }
     match trashed(s, st(&i["key"])) {
         Some(m) => drop(memo::bin::undelete(app, m)?),
         None => drop(memo::adopt(s, &i)),
     }
-    say("담아 둔 것으로 복구했어요")
+    say("저장한 것으로 복구했어요")
 }
 
 /// 휴지통에 든, 그 주소의 메모.
@@ -111,7 +111,7 @@ fn of_memo(app: &A, id: i64, what: &str, d: &Value) -> Result<Value, Bad> {
             let text = if what == "note" { &d["text"] } else { &d["q"] };
             memo::acts::note(app, id, st(text), &memo::saved(&d["files"])?)?;
         }
-        "unkeep" => return found(app, from.ok_or(Bad::new(400, "plop 이 찾아 온 것만 담기를 취소할 수 있어요."))?, "unkeep", d),
+        "unkeep" => return found(app, from.ok_or(Bad::new(400, "plop 이 찾아온 것만 저장을 취소할 수 있어요."))?, "unkeep", d),
         "drop" => {
             let said = memo::bin::delete(app, id)?;
             from.map(|f| shelf::throw(s, f));
@@ -120,18 +120,18 @@ fn of_memo(app: &A, id: i64, what: &str, d: &Value) -> Result<Value, Bad> {
         "back" => return undelete(app, id),
         "fold" => {
             memo::acts::fold(app, id, true)?;
-            return say("지난 것으로 넘겼어요");
+            return say("지난 자료로 옮겼어요");
         }
         "front" | "keep" => {
             memo::acts::front(app, id)?;
-            return say("다시 꺼내 뒀어요");
+            return say("다시 꺼냈어요");
         }
         _ => return bad(404, GONE),
     }
     Ok(json!({}))
 }
 
-/// 그 주소를 담아 둔 찾아 온 것.
+/// 그 주소를 담아 둔 찾아온 것.
 fn of_url(s: &Store, key: &str) -> Option<i64> {
     let shelf = shelf::Shelf::read(s);
     let i = shelf.items().iter().find(|i| !key.is_empty() && i["key"] == key && shelf::status(i) == "kept")?;
@@ -147,8 +147,8 @@ fn undelete(app: &A, id: i64) -> Result<Value, Bad> {
     hidden.map(|i| shelf::rescue(s, i));
     let tool = super::item::tool(&m, &m.json("think")).is_some();
     say(match State::of(&m) {
-        State::Folded => "지난 것으로 복구했어요",
-        _ if tool => "설치한 것으로 복구했어요",
-        _ => "담아 둔 것으로 복구했어요",
+        State::Folded => "지난 자료로 복구했어요",
+        _ if tool => "적용한 것으로 복구했어요",
+        _ => "저장한 것으로 복구했어요",
     })
 }

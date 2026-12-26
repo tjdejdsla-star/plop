@@ -27,6 +27,8 @@ pub struct Thought {
     pub block: String,
     pub step: String,
     pub act: String,
+    /// 맡기면 받게 되는 것 한 문장
+    pub gets: String,
     pub topic: String,
     pub ask: String,
     pub why: String,
@@ -59,7 +61,7 @@ pub fn read(out: &Outcome) -> Option<Thought> {
 }
 
 fn tidy(d: &Value) -> Thought {
-    let text = |k: &str, most: usize| head(&one_line(st(&d[k])), most);
+    let text = |k: &str, most: usize| plain(&d[k], most);
     let whole = |v: &Value| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| st(v).trim_start_matches(['L', '#']).parse().ok());
     let list = |k: &str| d[k].as_array().cloned().unwrap_or_default();
     static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").expect("고정 정규식"));
@@ -73,6 +75,7 @@ fn tidy(d: &Value) -> Thought {
         block: text("block", 120),
         step: text("step", 200),
         act: button(st(&d["act"])),
+        gets: text("gets", 60),
         topic: text("topic", 30),
         ask: text("ask", 160),
         why: text("why", 160),
@@ -101,14 +104,13 @@ pub fn button(act: &str) -> String {
 
 /// 요점 셋까지. 소제목이나 내용이 빈 것은 뺀다.
 pub fn points(v: &Value) -> Value {
-    let text = |v: &Value, most: usize| head(&one_line(st(v)), most);
-    let one = |p: &Value| Some(json!({"t": text(&p["t"], 30), "d": text(&p["d"], 160)})).filter(|p| truthy(&p["t"]) && truthy(&p["d"]));
+    let one = |p: &Value| Some(json!({"t": plain(&p["t"], 30), "d": plain(&p["d"], 200)})).filter(|p| truthy(&p["t"]) && truthy(&p["d"]));
     json!(v.as_array().into_iter().flatten().filter_map(one).take(3).collect::<Vec<_>>())
 }
 
 /// 더 알아볼 만한 물음 둘까지.
 pub fn questions(v: &Value) -> Value {
-    let all = v.as_array().into_iter().flatten().map(|q| head(&one_line(st(q)), 60));
+    let all = v.as_array().into_iter().flatten().map(|q| plain(q, 60));
     json!(all.filter(|q| q.chars().count() >= 4).take(2).collect::<Vec<_>>())
 }
 
@@ -129,9 +131,18 @@ impl Thought {
         if self.place.is_empty() {
             self.place = if self.project.is_empty() { "아직 없어요".into() } else { self.project.clone() };
         }
-        for t in
-            [&mut self.line, &mut self.gist, &mut self.place, &mut self.cost, &mut self.block, &mut self.step, &mut self.ask, &mut self.why, &mut self.reply]
-        {
+        for t in [
+            &mut self.line,
+            &mut self.gist,
+            &mut self.place,
+            &mut self.cost,
+            &mut self.block,
+            &mut self.step,
+            &mut self.gets,
+            &mut self.ask,
+            &mut self.why,
+            &mut self.reply,
+        ] {
             *t = without_numbers(s, t);
         }
     }
@@ -140,7 +151,7 @@ impl Thought {
     pub fn json(&self, at: f64) -> Value {
         let project = Some(&self.project).filter(|p| !p.is_empty());
         json!({"title": self.title, "gist": self.gist, "line": self.line, "where": self.place, "cost": self.cost, "block": self.block, "step": self.step,
-            "act": self.act, "topic": self.topic, "ask": self.ask, "why": self.why, "project": project, "thread": self.thread, "small": self.small,
+            "act": self.act, "gets": self.gets, "topic": self.topic, "ask": self.ask, "why": self.why, "project": project, "thread": self.thread, "small": self.small,
             "safe": self.safe, "needs": self.needs, "fit": self.fit, "same": self.same, "date": self.date, "read": self.read,
             "points": self.points, "more": self.more, "install": self.install, "at": at, "by": self.by})
     }

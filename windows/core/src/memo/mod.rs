@@ -33,7 +33,7 @@ pub use crate::reading::link::look as link_of;
 pub use ask::{need, threads_out};
 pub use card::public;
 pub use desk::busy;
-pub use save::{adopt, put_back};
+pub use save::{adopt, fill, put_back};
 pub use say::{learn, noted, put, take};
 pub use table::{row, tables, talk, unfolded, State};
 pub use thought::{button, points, questions};
