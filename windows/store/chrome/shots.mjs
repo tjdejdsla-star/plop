@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { opened, SIGNED } from '../../check/chrome/agree.mjs';
+import { introduce } from '../../check/chrome/host.mjs';
 import { serve } from '../../check/chrome/serve.mjs';
 import { pack } from './pack.mjs';
 import { scenes } from './scenes.mjs';
@@ -14,6 +15,7 @@ import { scenes } from './scenes.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [out = 'store-out', ...langs] = process.argv.slice(2);
+const ID = 'bpecfmeclanlenabbpenkmefidnefmgn'; // SIGNED 의 번호
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const uri = (file, type) => `data:${type};base64,${fs.readFileSync(path.join(here, file)).toString('base64')}`;
 const ICON = uri('../../core/src/chrome/extension/icon-32.png', 'image/png');
@@ -78,21 +80,19 @@ async function shoot(lang) {
   const say = SAY[lang];
   const { on, base, tell, stop } = await serve('bare', lang);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-shots-'));
-  // 스토어에서 깐 것처럼 잇는다: 숫자가 나온 연결 화면을 찍고, plop 과 확장에서 한 번씩 누른다
+  // 스토어에서 깐 것처럼 잇는다: Chrome 이 plop 을 소개하고, 동의 화면을 찍은 뒤 양쪽에서 한 번씩 누른다
   const { dir } = pack(home, SIGNED);
   const seat = path.join(dir, 'home.js');
   fs.writeFileSync(seat, fs.readFileSync(seat, 'utf8').replace('8787', String(on.port)));
-  const chrome = await chromium.launchPersistentContext(path.join(home, 'profile'), { channel: 'chromium', headless: true, deviceScaleFactor: 2, locale: lang, env: { ...process.env, LANGUAGE: lang }, args: [`--lang=${lang}`, `--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--host-resolver-rules=MAP *.test 127.0.0.1'] });
+  const profile = path.join(home, 'profile');
+  introduce(profile, base, ID, on.data);
+  const chrome = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true, deviceScaleFactor: 2, locale: lang, env: { ...process.env, LANGUAGE: lang }, args: [`--lang=${lang}`, `--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--host-resolver-rules=MAP *.test 127.0.0.1'] });
   const link = await opened(chrome);
-  const ID = new URL(link.url()).host;
   const plop = await browser.newPage({ locale: lang });
   await plop.goto(`${base}/welcome/#chrome`);
-  const press = (what) => plop.locator(`.foot .go[data-v=${what}]:not(:disabled)`).click();
-  await press('meet');
-  await link.locator('#code').waitFor();
   await link.setViewportSize({ width: 640, height: 640 });
   await draw(browser, alone({ head: say.agree.head, src: data(await link.locator('main').screenshot()) }), 1280, 800, `${lang}-4.png`);
-  await press('same');
+  await plop.locator('.foot .go[data-v=store]:not(:disabled)').click();
   await link.locator('#go').click();
   await plop.close();
   for (let i = 0; i < 80 && !(await tell({ do: 'state' })).on; i += 1) await sleep(250);

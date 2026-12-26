@@ -113,8 +113,8 @@ All of the code is public: https://github.com/tjdejdsla-star/plop
 The extension works with plop, a free and open-source Mac app. No account or password is needed.
 
 1. On a Mac, install plop from https://plop.sungdong.app and finish its setup window. Sign in to one AI tool when asked (Claude, Codex or Gemini). You can skip this: linking and the button still work without it.
-2. Install the extension. A page opens and shows what data it uses. Leave it open.
-3. In plop, open Settings > Mac > Chrome and press Connect. Both screens now show a six-digit number. If they match, press "The numbers match" in plop, then "Agree and connect" in Chrome.
+2. Open plop, then install the extension. A page opens and says what is sent and where. Press "Agree and connect".
+3. In plop, open Settings > Mac > Chrome and press Connect. (Steps 2 and 3 work in either order.)
 4. Open any article, press the plop button in the toolbar, type "Summarize this page" and press Enter. The job appears in plop.
 5. To see it work in its own tabs, type in plop: "In Chrome, open example.com and tell me what it says." The tab opens in a group named "plop".
 
