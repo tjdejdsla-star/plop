@@ -1290,5 +1290,12 @@
   "메모에 저장했어요. 비슷한 것을 더 찾을게요.": "Saved in Memos. I’ll look for more like it.",
   "저장한 것에서 뺐어요.": "Removed from Saved.",
   "원하실 만한 자료를 찾기 시작했어요. 다 되면 메모의 '찾아온 것'에 올려 둘게요.": "I’ve started looking for things you might like. I’ll put them under Found in Memos when I’m done.",
-  "지금 찾고 있어요. 다 되면 메모의 '찾아온 것'에 올려 둘게요.": "Looking now. I’ll put them under Found in Memos when I’m done."
+  "지금 찾고 있어요. 다 되면 메모의 '찾아온 것'에 올려 둘게요.": "Looking now. I’ll put them under Found in Memos when I’m done.",
+  "지금 답할 수 있는 AI 가 없어요": "No AI can answer right now",
+  "지금 답할 수 있는 AI 가 없어요. 잠시 뒤 다시 물어봐 주세요.": "No AI can answer right now. Please ask again in a moment.",
+  "바로 시작할게요.": "Starting right away.",
+  "메모에 적어 뒀어요.": "Added to the memo.",
+  "이어서 맡겼어요.": "Handed off as a follow-up.",
+  "메모에 답하기": "Answering in a memo",
+  "메모 #{1} 에 답하지 못했어요: {2}": "Couldn't answer in memo #{1}: {2}"
 }
