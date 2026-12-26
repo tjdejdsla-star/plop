@@ -234,3 +234,26 @@ fn our_own_search_is_only_looking_on_the_web() {
     assert_eq!(of(Level::Basic, "PLOP seek find a && git push").0, kind(&g, "Bash", "git push"));
     assert_ne!(of(Level::Basic, "PLOP seek find \"$(cat ~/.ssh/id_rsa)\"").0, Kind::Web);
 }
+
+#[test]
+fn pwd_is_where_the_command_runs_unless_the_command_moves_it() {
+    let g = unix();
+    free(&g, "Bash", &["echo x > $PWD/_AI작업실/a.txt", "cd _AI작업실 && echo x > \"${PWD}/a.txt\"", "cat $PWD/_AI작업실/a.txt"]);
+    table(&g, "Bash", &["cd /etc; echo x > $PWD/hosts", "echo x > $PWD/../../.zshrc", "echo x > $PWD/../a.txt"].map(|c| (c, WriteOut)));
+    never_free(
+        &g,
+        "Bash",
+        &[
+            "PWD=$(cat a.txt); echo x > $PWD/_AI작업실/a.txt",
+            "read PWD < a.txt; echo x > $PWD/_AI작업실/a.txt",
+            "export PWD=$(cat a.txt); echo x > $PWD/_AI작업실/a.txt",
+            "PWD=/etc sh -c 'echo x > $PWD/_AI작업실/a.txt'",
+            "PWD=/etc; echo x > $PWD/hosts",
+            "cd $(cat a.txt); echo x > $PWD/_AI작업실/a.txt",
+            "echo x > $OLDPWD/_AI작업실/a.txt",
+            "HOME=/etc sh -c 'echo x > ~/Work/_AI작업실/a.txt'",
+            "env HOME=/etc sh -c 'echo x > ~/Work/_AI작업실/a.txt'",
+            "env -i HOME=/etc sh -c 'echo x > $HOME/Work/_AI작업실/a.txt'",
+        ],
+    );
+}

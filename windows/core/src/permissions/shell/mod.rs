@@ -270,6 +270,7 @@ fn shifts(name: &str) -> bool {
     matches!(
         n.as_str(),
         "HOME"
+            | "PWD"
             | "PATH"
             | "PATHEXT"
             | "USERPROFILE"

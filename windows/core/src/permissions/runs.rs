@@ -73,7 +73,7 @@ fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
             }
         }
         for (c, args) in cands.into_iter().filter(|(c, _)| c.len() < 400) {
-            for s in walk.spots(c, p.deep).into_iter().flatten() {
+            for s in walk.spots(&unaddressed(c), p.deep).into_iter().flatten() {
                 let path = PathBuf::from(s.show);
                 if !toolkit::ours(&path) {
                     out.push(Run { path, args: args.to_vec(), here: walk.here().cloned() });
@@ -223,7 +223,14 @@ pub fn loads(p: &Prog) -> Vec<&str> {
     let apart = p.args.windows(2).filter(|w| LOADS.contains(&w[0].as_str()) && !(p.name == "deno" && w[0] == "-r")).map(|w| w[1].as_str());
     let joined = p.args.iter().filter_map(|a| a.split_once('=')).filter(|(flag, _)| LOADS.contains(flag)).map(|(_, f)| f);
     let glued = p.args.iter().filter(|_| p.name == "ruby").filter_map(|a| a.strip_prefix("-r")).filter(|f| !f.is_empty()); // ruby -r./a b.rb
-    apart.chain(joined).chain(glued).map(|f| f.strip_prefix("file://").unwrap_or(f)).collect()
+    apart.chain(joined).chain(glued).collect()
+}
+
+/// 주소로 적은 파일을 자리로: deno run file:///tmp/a%20b.js, 윈도우의 file:///C:/a.js
+pub fn unaddressed(f: &str) -> String {
+    let file = url::Url::parse(f).ok().filter(|u| u.scheme() == "file").and_then(|u| u.to_file_path().ok());
+    // file://$PWD/a.js 는 주소로는 읽히지 않는다
+    file.map_or_else(|| f.strip_prefix("file://").unwrap_or(f).to_string(), |p| p.to_string_lossy().into_owned())
 }
 
 /// 판 번호나 도움말만 보는가: node -v

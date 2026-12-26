@@ -26,7 +26,9 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
             let text = [&[glued.trim_start_matches('=').to_string()][..], &args[k + 1..]].concat().join(" ");
             return read(Shell::Bash, text.trim(), depth + 1, out);
         }
-        let assign = a.split_once('=').is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+        let name_of = a.split_once('=').map(|(n, _)| n).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+        let assign = name_of.is_some();
+        out.shifty |= name_of.is_some_and(super::shifts) && !value(a); // env HOME=/x sh -c '… ~/a'
         if value(a) {
             k += 2;
         } else if a.starts_with('-') || assign || number(a) {
