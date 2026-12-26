@@ -10,7 +10,7 @@ job. This page follows that line from the moment it is sent.
 | plop server | your Mac or Windows PC | Understands requests, runs AI tools, keeps all data |
 | iPhone app | iPhone | Native app: write a line, answer cards, read results |
 | Mac app | the same Mac or another | The same screens in a desktop window |
-| plop for Windows | Windows 11 PC | Works by itself, or shows the plop running on another Windows PC. Showing the one on a Mac needs plop for Mac 1.21.0 or later |
+| plop for Windows | Windows 11 PC | Works by itself, or shows the plop running on your Mac (1.21.0 or later) or on another PC |
 | Web | any browser | The same screens, nothing to install |
 | Relay | anywhere | Passes encrypted messages when you are away from home |
 
