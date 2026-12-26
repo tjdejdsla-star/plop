@@ -55,7 +55,8 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
     var what=m.title||cap;   // 저장된 파일의 이름은 화면에 내지 않는다. 저장은 크게 본 화면에서
     im.alt=what||'사진'; im.decoding='async'; im.loading='lazy';
     open.setAttribute('aria-label',im.alt+' 크게 보기');
-    open.onclick=function(e){ e.stopPropagation(); viewOpen({kind:'image',title:opt.title||what||'사진',name:m.save||nm||'사진.jpg',src:src}) };
+    open.onclick=function(e){ e.stopPropagation(); viewOpen({...w._view,set:pvBeside(w)}) };
+    w._view={kind:'image',title:opt.title||what||'사진',name:m.save||nm||'사진.jpg',src:src};
     if(m.ratio) w.dataset.ratio=m.ratio;
     retry.onclick=function(e){ e.stopPropagation(); retry.hidden=true;open.hidden=false;im.src=src };
     im.onerror=function(){

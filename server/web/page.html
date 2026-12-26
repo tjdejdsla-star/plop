@@ -1111,7 +1111,7 @@ a.mc-row .chev{flex:none}
 .vw-b.image{overflow:hidden;background:var(--s-fill2)}
 .vw-z{position:absolute;inset:0;touch-action:none;cursor:zoom-in;-webkit-user-select:none;user-select:none}
 .vw-z.zoomed{cursor:grab}
-.vw-z img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:scale-down;pointer-events:none;-webkit-user-drag:none}
+.vw-z img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
 .vw-b.video{overflow:hidden;background:#000;display:grid;place-items:center}
 .vw-b video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .vw-tx{max-width:720px;margin:0 auto;padding:20px 20px 40px;font-size:15px;line-height:1.65;letter-spacing:-0.01em}
@@ -5627,7 +5627,7 @@ function shotsNorm(a){ return (Array.isArray(a)?a:[]).map(function(s){ s=s||{}; 
 function shotsEl(d){ var box=h('div','ba'); d.shots.forEach(function(s){ var fg=h('figure'), r=h('div','ba-r'+(s.before?'':' one')); if(s.name) fg.appendChild(h('figcaption',null,s.name));
   [['before','전'],['after',s.before?'후':'새로 생긴 화면']].forEach(function(k){ if(!s[k[0]]) return; var b=h('button','ba-s'+(k[0]==='after'?' af':'')), im=h('img'), src=(API||'')+s[k[0]], nm=(s.name?s.name+' ':'')+k[1]; b.type='button'; b.setAttribute('aria-label',nm+' 크게 보기'); im.alt=nm+' 화면'; im.decoding='async';
     im.onload=function(){ if(im.naturalWidth>im.naturalHeight) r.classList.add('wide') }; im.onerror=function(){ b.remove(); if(!r.children.length){ fg.remove(); if(!box.children.length) box.remove() } }; im.src=src;
-    b.onclick=function(){ viewOpen({kind:'image',title:d.title+' · '+nm,name:nm+'.jpg',src:src}) }; b.append(h('span',null,k[1]),im); r.appendChild(b) });
+    b.onclick=function(){ var set=d.shots.flatMap(function(x){ return ['before','after'].filter(function(p){ return x[p] }).map(function(p){ return {kind:'image',title:x.name||d.title,name:(x.name||'화면')+'.jpg',src:(API||'')+x[p],word:x.before?(p==='before'?'전':'후'):''} }) }); viewOpen(Object.assign({},set.filter(function(x){ return x.src===src })[0],{set:set})) }; b.append(h('span',null,k[1]),im); r.appendChild(b) });
   fg.appendChild(r); box.appendChild(fg) }); return box }
 /* plopfix-196: 끝났지만 아직 열어 보지 않은 일(done[].fresh)은 '확인 전'으로 따로 보이고, 열면(결과·열기) 지금의 끝남 모습이 된다. API: POST /jobs/:id/seen */
 var doneLook={};
@@ -6603,13 +6603,14 @@ function macScreenBtn(a,cls){ if(!macScreenUrl(a)||mwOn()) return null;   /* 17�
      audio, video   the browser's own controls
      file   anything else: its name, and "저장"
    viewOpen(o) -> true when opened.  o = {kind, title, name, src | doc | text, thumb}
+     set  the pictures and pages of the same result, in order: they are stepped through sideways, and a 전 followed by its 후 is one page to compare (pictureview.js)
      src  only one of the server's own paths (or, in the example, a picture carried in the page). doc: a page carried in this page (the example). text: writing already at hand
    viewClose().  vwOn: a viewer is open.  vwCovers(): it lies over the app (narrow).
    Leaving: 닫기, Esc, and the browser's own way back (one history step is added while it is open).
    "저장": the browser's share sheet on a phone (there "이미지 저장", "파일에 저장"), a download elsewhere. Inside the app, where neither works by itself,
      the page asks the app {type:"file", path, name, kind} when window.hubAppShell.files === true (the app reads the path with its own key and shows the system's own preview);
      without that the button is simply not shown. */
-var vwEl=null, vwOn=false, vwBack=null, paneEl=null, stageEl=$('.stage');
+var vwEl=null, vwOn=false, vwBack=null, paneEl=null, fullEl=null, stageEl=$('.stage');
 var VW={o:null,wide:false,tok:0,body:null,tools:null,ld:null,ldT:0,hideT:0,hide:false,skips:0,pushed:false,blob:null,blobFor:null,got:null,urls:[],fit:null};
 var VW_VARS=['--s-bg','--s-ink','--s-mute','--s-fill','--s-fill2','--s-line','--s-inv','--s-on-inv','--s-hl'], VW_MAXTX=400000, VW_ROWS=1000;
 function vwWide(){ return !!(window.matchMedia&&window.matchMedia('(min-width:861px)').matches) }
@@ -6630,11 +6631,13 @@ function vwName(o){ function clean(t){ return String(t||'').replace(/[\\\/:*?"<>
 /* ---- the window itself ---- */
 function vwBuild(){ vwEl=h('div','vw'); vwEl.setAttribute('role','dialog');
   var bar=h('div','vw-bar'), x=h('button','vw-x','닫기'); x.type='button'; x.onclick=function(){ viewClose() };
-  VW.tools=h('div','vw-tl'); VW.ld=h('i','vw-ld'); VW.body=h('div','vw-b'); bar.append(h('b','vw-t'),VW.tools,x); vwEl.append(bar,VW.ld,VW.body) }
-function vwTheme(){ if(!paneEl) return; var cs=getComputedStyle(phone); paneEl.dataset.c=phone.dataset.c||'w'; VW_VARS.forEach(function(v){ paneEl.style.setProperty(v,cs.getPropertyValue(v)) }) }   // the pane stands outside the app's own box: it borrows the app's colours
+  VW.tools=h('div','vw-tl'); VW.ld=h('i','vw-ld'); VW.body=h('div','vw-b'); bar.append(h('b','vw-t'),h('span','vw-ct'),VW.tools,x); vwEl.append(bar,VW.ld,VW.body) }
+function vwTheme(){ var cs=getComputedStyle(phone); [paneEl,fullEl].forEach(function(el){ if(!el) return; el.dataset.c=phone.dataset.c||'w'; VW_VARS.forEach(function(v){ el.style.setProperty(v,cs.getPropertyValue(v)) }) }) }   // the pane stands outside the app's own box: it borrows the app's colours
 function vwSlide(fn){ var x0=phone.getBoundingClientRect().left; fn(); var dx=x0-phone.getBoundingClientRect().left;   // the app glides to its new place instead of jumping
   if(Math.abs(dx)>1&&phone.animate&&!reduce) phone.animate([{transform:'translateX('+dx+'px)'},{transform:'none'}],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'}) }
-function vwHost(){ var wide=vwWide(), moved=wide!==VW.wide||!vwEl.parentNode; VW.wide=wide;
+function vwFull(){ return vwWide()&&!!VW.o&&pvFull(VW.o) }   // pictures and what is stepped through take the whole window, not the pane
+function vwHost(){ var full=vwFull(), wide=vwWide()&&!full, moved=wide!==VW.wide||full!==VW.full||!vwEl.parentNode; VW.wide=wide; VW.full=full;
+  if(full){ if(!fullEl){ fullEl=h('div','vw-full'); document.body.appendChild(fullEl) } vwTheme(); if(vwEl.parentNode!==fullEl) fullEl.appendChild(vwEl) } else
   if(wide){ if(!paneEl){ paneEl=h('aside','pane'); paneEl.id='pane'; stageEl.appendChild(paneEl) } vwTheme(); if(vwEl.parentNode!==paneEl) paneEl.appendChild(vwEl) }
   else if(vwEl.parentNode!==screenEl) screenEl.appendChild(vwEl);
   vwEl.setAttribute('aria-modal',wide?'false':'true');
@@ -6646,12 +6649,13 @@ function vwBusy(on){ clearTimeout(VW.ldT); VW.ldT=0; if(on) VW.ldT=setTimeout(fu
 function vwWhy(e){ var s=e&&e.status; return s===404||s===410?'파일이 없어요. 옮겨졌거나 지워졌어요':s===413?'파일이 너무 커서 브라우저에서 못 열어요. Mac 에서 열어 주세요':(s===401||s===403)?'이 파일을 열 권한이 없어요':(!s||s===502||s===503||s===504||s===530)?'지금은 Mac 에 닿지 않아요':'' }
 function vwFail(tok,msg){ if(tok!==VW.tok) return; vwBusy(false); var b=VW.body, w=h('div','vw-no'), r=h('button','vw-k','다시'); b.textContent=''; b.className='vw-b none';
   r.type='button'; r.onclick=function(){ if(VW.o){ VW.blob=VW.got=VW.blobFor=null; vwFill(VW.o) } }; w.append(h('p','vw-n',msg||'열지 못했어요'),r); b.appendChild(w) }
+function vwCame(){ var f=VW.came; VW.came=null; if(f) f() }   // the picture stepped to is drawn: the one that slid in for it can go
 function vwFree(){ VW.urls.forEach(function(u){ try{ URL.revokeObjectURL(u) }catch(e){} }); VW.urls=[]; VW.fit=null }
 function vwFill(o){ var tok=++VW.tok, b=VW.body, t=o.title||o.name||''; vwFree(); vwBusy(false); if(VW.o!==o) VW.blob=VW.got=VW.blobFor=null; VW.o=o;
   b.textContent=''; b.className='vw-b '+o.kind; VW.tools.textContent=''; vwEl.querySelector('.vw-t').textContent=t; vwEl.setAttribute('aria-label',t||'결과');
-  VK[o.kind](o,b,tok); var ab=vwEl.querySelector('.rt-ab'); if(ab) ab.remove(); if(o.about) vwEl.append(rtAbout(o.about)); if(vwCanSave(o)) vwTool('저장',vwSave) }
-function viewOpen(o){ if(!o) return false; o.kind=VK[o.kind]?o.kind:'text'; if(!vwSafe(o)) return false;
-  if(!vwEl) vwBuild(); var was=vwOn; if(!was) vwBack=document.activeElement; vwOn=true; vwHost(); vwFill(o); vwEl.classList.add('on'); qPause(900);
+  VK[o.kind](o,b,tok); var ab=vwEl.querySelector('.rt-ab'); if(ab) ab.remove(); if(o.about) vwEl.append(rtAbout(o.about)); if(vwCanSave(o)) vwTool('저장',vwSave); pvDress(o) }
+function viewOpen(o){ if(!o) return false; o.kind=VK[o.kind]?o.kind:'text'; if(!vwSafe(o)) return false; o=pvBegin(o);
+  if(!vwEl) vwBuild(); var was=vwOn; if(!was) vwBack=document.activeElement; vwOn=true; VW.o=o; VW.blob=VW.got=VW.blobFor=null; vwHost(); vwFill(o); vwEl.classList.add('on'); qPause(900);
   clearTimeout(VW.hideT); if(!VW.wide){ native('sheet',{open:true}); VW.hideT=setTimeout(function(){ VW.hide=vwCovers() },340) }   // once the cover is fully up, the drops under it rest
   if(!was){ haptic('light'); vwPush() }
   try{ vwEl.querySelector('.vw-x').focus({preventScroll:true}) }catch(e){} return true }
@@ -6664,7 +6668,7 @@ function vwPush(){ try{ history.pushState({vw:1},''); VW.pushed=true }catch(e){ 
 function vwPop(){ if(!VW.pushed) return; VW.pushed=false; try{ if(history.state&&history.state.vw){ VW.skips++; history.back() } }catch(e){} }
 window.addEventListener('popstate',function(){ if(VW.skips){ VW.skips--; return } if(vwOn&&VW.pushed){ VW.pushed=false; viewClose(true) } });
 document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&vwOn){ e.stopPropagation(); viewClose() } },true);
-window.addEventListener('resize',function(){ if(!vwOn) return; if(vwWide()!==VW.wide){ var hid=VW.hide; vwHost(); VW.hide=hid&&vwCovers(); if(VW.o) vwFill(VW.o) } else if(VW.fit) VW.fit() });   // the window crossed between narrow and wide: the viewer moves house
+window.addEventListener('resize',function(){ if(!vwOn) return; if((vwWide()&&!vwFull())!==VW.wide||vwFull()!==VW.full){ var hid=VW.hide; vwHost(); VW.hide=hid&&vwCovers(); if(VW.o) vwFill(VW.o) } else if(VW.fit) VW.fit() });   // the window crossed between narrow and wide: the viewer moves house
 if(window.MutationObserver) new MutationObserver(vwTheme).observe(phone,{attributes:true,attributeFilter:['data-c']});
 
 /* ---- reading and saving ---- */
@@ -6673,10 +6677,10 @@ function vwGet(o){ if(VW.blobFor===o&&VW.blob) return VW.blob;   // the whole fi
     :fetch(o.src).then(function(r){ if(!r.ok){ var e_=new Error('http '+r.status); e_.status=r.status; throw e_ } return r.blob() });
   VW.blobFor=o; VW.blob=p; VW.got=null; p.then(function(b){ if(VW.blobFor===o) VW.got=b },function(){ if(VW.blobFor===o) VW.blob=null }); return p }
 function vwCanSave(o){ if(o.kind==='frame'||!(o.doc||o.src||o.text)) return false; return vwApp()?vwAppFiles()&&vwPath(o.src):true }   // inside the app only through the app: a download or a share sheet may do nothing there
-function vwSave(){ var o=VW.o; if(!o) return; haptic('select'); if(!live){ toast('예시 화면이라 저장하지 않아요'); return }
+function vwSave(){ var o=pvNow(VW.o); if(!o) return; haptic('select'); if(!live){ toast('예시 화면이라 저장하지 않아요'); return }
   if(vwApp()&&vwAppFiles()&&vwPath(o.src)){ var now=Date.now(); if(now-(VW.sent||0)<1500) return; VW.sent=now;   /* the app fetches the file and shows it itself and says nothing while it does: one press is one fetch, and the page says it has begun */
     native('file',{path:String(o.src).replace(API||'',''),name:vwName(o),kind:o.kind}); toast('여는 중이에요'); return }
-  if(VW.blobFor===o&&VW.got) vwGive(o,VW.got); else vwGet(o).then(function(b){ if(VW.o===o) vwGive(o,b) },function(){ toast('저장하지 못했어요') }) }
+  if(VW.blobFor===o&&VW.got) vwGive(o,VW.got); else vwGet(o).then(function(b){ if(pvNow(VW.o)===o) vwGive(o,b) },function(){ toast('저장하지 못했어요') }) }
 function vwGive(o,bl){ var name=vwName(o), f=null; try{ f=new File([bl],name,{type:bl.type||'application/octet-stream'}) }catch(e){}
   if(f&&vwTouch()&&navigator.canShare&&navigator.canShare({files:[f]})){ navigator.share({files:[f]}).catch(function(e){ if(!e||e.name!=='AbortError') vwDown(bl,name) }); return }
   vwDown(bl,name) }
@@ -6708,8 +6712,7 @@ var VK={
     vwBusy(true); fr.onload=function(){ if(tok===VW.tok) vwBusy(false) }; fr.src=o.src; b.appendChild(fr);
     if(o.out) vwTool(o.seen?'유튜브에서 열기':'인스타에서 열기',function(){ haptic('select'); if(!native('open',{url:o.out})) window.open(o.out,'_blank','noopener') }) },   // 플롭-73: a private post or a closed embed still has a way out
   image:function(o,b,tok){ var z=h('div','vw-z'), im=document.createElement('img'); im.alt=o.title||''; im.draggable=false; vwBusy(true);
-    if(o.fitPhoto) im.style.objectFit='contain';
-    im.onload=function(){ if(tok!==VW.tok) return; vwBusy(false); vwZoom(z,im); vwAhead(o,tok) }; im.onerror=function(){ vwFail(tok,'그림을 불러오지 못했어요') }; im.src=o.src; z.appendChild(im); b.appendChild(z) },
+    im.onload=function(){ if(tok!==VW.tok) return; vwBusy(false); vwZoom(z,im); vwCame(); vwAhead(o,tok) }; im.onerror=function(){ vwFail(tok,'그림을 불러오지 못했어요') }; im.src=o.src; z.appendChild(im); b.appendChild(z) },
   text:function(o,b,tok){ var tx=h('div','vw-tx'); b.appendChild(tx);
     if(typeof o.text==='string'&&!o.src){ vwText(tx,o.text,o); return }
     vwBusy(true); vwGet(o).then(function(bl){ return bl.slice(0,VW_MAXTX).text().then(function(t){ if(tok!==VW.tok) return; vwBusy(false); vwText(tx,bl.size>VW_MAXTX?t+'\n…':t,o) }) }).catch(function(e){ vwFail(tok,vwWhy(e)) }) },
@@ -6750,19 +6753,22 @@ function csvTable(rows){ var tb=document.createElement('table'), th=document.cre
   tb.append(th,bd); return tb }
 
 /* ---- a picture: pinch, wheel, double tap, drag ---- */
-function vwZoom(box,im){ var s=1, x=0, y=0, pts={}, n=0, d0=1, s0=1, pm=null, sx=0, sy=0, t0=0, far=0, tapT=0, tapX=0, tapY=0;
-  function lim(){ var bw=box.clientWidth, bh=box.clientHeight, nw=im.naturalWidth||bw, nh=im.naturalHeight||bh, f=Math.min(im.style.objectFit==='contain'?Infinity:1,bw/nw,bh/nh)||1, ox=Math.max(0,(nw*f*s-bw)/2), oy=Math.max(0,(nh*f*s-bh)/2); x=clamp(x,-ox,ox); y=clamp(y,-oy,oy) }
-  function put(glide){ if(s<1.02){ s=1; x=y=0 } lim(); im.style.transition=glide&&!reduce?'transform .22s cubic-bezier(.2,.8,.2,1)':'none'; im.style.transform=s===1?'':'translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) scale('+s.toFixed(3)+')'; box.classList.toggle('zoomed',s>1) }
+function vwZoom(box,im){ var s=1, x=0, y=0, pts={}, n=0, d0=1, s0=1, pm=null, sx=0, sy=0, t0=0, far=0, tapT=0, tapX=0, tapY=0, turn=pvDrag(box), long=false, f=1;
+  function size(){ var bw=box.clientWidth, bh=box.clientHeight, nw=im.naturalWidth||bw, nh=im.naturalHeight||bh, was=long;   // a very long page is laid at a width that can be read and moved down, not shrunk to a thin strip
+    long=nh/nw>Math.max(2.6,bh/bw*1.25); f=(long?Math.min(bw,760)/nw:Math.min(bw/nw,bh/nh))||1; box.classList.toggle('long',long);
+    im.style.cssText=long?'width:'+nw*f+'px;height:'+nh*f+'px;left:'+(bw-nw*f)/2+'px;top:'+(bh-nh*f)/2+'px':''; if(long&&!was) y=1e6 }
+  function lim(){ var bw=box.clientWidth, bh=box.clientHeight, nw=im.naturalWidth||bw, nh=im.naturalHeight||bh, ox=Math.max(0,(nw*f*s-bw)/2), oy=Math.max(0,(nh*f*s-bh)/2); x=clamp(x,-ox,ox); y=clamp(y,-oy,oy) }
+  function put(glide){ if(s<1.02){ s=1; x=0; if(!long) y=0 } lim(); im.style.transition=glide&&!reduce?'transform .22s cubic-bezier(.2,.8,.2,1)':'none'; im.style.transform=s===1&&!long?'':'translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) scale('+s.toFixed(3)+')'; box.classList.toggle('zoomed',s>1) }
   function at(ns,cx,cy,glide){ ns=clamp(ns,1,8); var r=box.getBoundingClientRect(), px=cx-r.left-r.width/2, py=cy-r.top-r.height/2, k=ns/s; x=px-(px-x)*k; y=py-(py-y)*k; s=ns; put(glide) }   // the spot under the finger stays under the finger
   function two(){ var k=Object.keys(pts), a=pts[k[0]], b=pts[k[1]]; return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2} }
-  box.addEventListener('wheel',function(e){ e.preventDefault(); at(s*Math.exp(-e.deltaY*(e.ctrlKey?.012:.0024)),e.clientX,e.clientY) },{passive:false});
+  box.addEventListener('wheel',function(e){ if(s===1&&pvWheel(e)) return; e.preventDefault(); if(long&&s===1&&!e.ctrlKey){ y-=e.deltaY; put(); return } at(s*Math.exp(-e.deltaY*(e.ctrlKey?.012:.0024)),e.clientX,e.clientY) },{passive:false});
   box.addEventListener('pointerdown',function(e){ if(e.pointerType==='mouse'&&e.button!==0) return; pts[e.pointerId]={x:e.clientX,y:e.clientY}; n=Object.keys(pts).length; try{ box.setPointerCapture(e.pointerId) }catch(_){}
     if(n===1){ sx=e.clientX; sy=e.clientY; t0=performance.now(); far=0 } if(n===2){ pm=two(); d0=pm.d; s0=s } });
   box.addEventListener('pointermove',function(e){ var p=pts[e.pointerId]; if(!p) return; var dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY;
     if(n>=2){ var m=two(); x+=m.x-pm.x; y+=m.y-pm.y; pm=m; at(s0*m.d/d0,m.x,m.y) }
-    else { far=Math.max(far,Math.hypot(e.clientX-sx,e.clientY-sy)); if(s>1){ x+=dx; y+=dy; put() } } });
+    else { far=Math.max(far,Math.hypot(e.clientX-sx,e.clientY-sy)); if(s>1){ x+=dx; y+=dy; put() } else if(long&&Math.abs(e.clientY-sy)>Math.abs(e.clientX-sx)){ y+=dy; put() } else if(e.pointerType!=='mouse'&&far>8) turn.move(e.clientX-sx) } });
   function up(e){ if(!pts[e.pointerId]) return; delete pts[e.pointerId]; n=Object.keys(pts).length; if(n>0){ far=99; return }
-    var now=performance.now(); put(true);
+    var now=performance.now(); if(s===1&&e.pointerType!=='mouse') turn.end((e.clientX-sx)/Math.max(1,now-t0)); put(true);
     if(e.type==='pointerup'&&far<8&&now-t0<300){ if(now-tapT<320&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<32){ tapT=0; at(s>1?1:2.5,e.clientX,e.clientY,true) } else { tapT=now; tapX=e.clientX; tapY=e.clientY } } }
   box.addEventListener('pointerup',up); box.addEventListener('pointercancel',up);
   if(!vwTouch()){
@@ -6775,7 +6781,7 @@ function vwZoom(box,im){ var s=1, x=0, y=0, pts={}, n=0, d0=1, s0=1, pm=null, sx
     }
     box.parentNode.appendChild(tools);
   }
-  VW.fit=function(){ put() } }
+  size(); put(); VW.fit=function(){ size(); put() } }
 
 /* ---- what of a finished job can be opened here ---- */
 function seeKind(d){ var f=d&&d.file, k=f&&f.kind; return f&&(f.doc||f.url||typeof f.text==='string')&&(k==='html'||k==='image'||k==='audio'||k==='video'||k==='text'||k==='pdf')?k:'' }
@@ -6795,6 +6801,7 @@ function mediaSrc(u){ u=String(u||''); return u.charAt(0)==='/'?(API||'')+u:u }
 function mediaExt(m){ var n=(m&&m.name)||(m&&m.url)||'', r=/\.([a-z0-9]{1,5})(?:[?#]|$)/i.exec(String(n)); return r?r[1].toUpperCase():'' }
 function mediaStop(e){ e.stopPropagation() }
 function vidPoster(v,u){ if(!v||!u) return; var im=new Image(); im.onload=function(){ if(im.naturalWidth>0&&!v.poster) v.poster=u }; im.src=u }   // 플롭-475 검토: 미리 보기 그림이 실제로 열릴 때만 붙인다(없는 그림을 붙이면 영상 칸이 기본 크기·0 높이로 접힘)
+// piece pictureview.js
 // piece previews.js
 // piece richtalk.js
 // piece graph.js
@@ -7270,11 +7277,10 @@ function tkMePut(n,m){
     var a=h('a',video?'tk-play':''), im=h(poster?'img':'video');
     var src=(API||'')+path, thumb=poster?(API||'')+poster:'';
     a.href=src; a.target='_blank'; a.rel='noopener';
-    a.setAttribute('aria-label',title+(video?' 재생':' 크게 보기'));
+    a.setAttribute('aria-label',title+(video?' 재생':' 크게 보기')); a._view={kind:video?'video':'image',title:title,name:path.split('/').pop(),src:src,thumb:video?thumb:'',playOnOpen:video};
     a.onclick=function(e){
       if(e.metaKey||e.ctrlKey||e.shiftKey) return;
-      e.preventDefault(); e.stopPropagation();
-      viewOpen({kind:video?'video':'image',title:title,name:path.split('/').pop(),src:src,thumb:video?thumb:'',playOnOpen:video,fitPhoto:!video})
+      e.preventDefault(); e.stopPropagation(); viewOpen(Object.assign({},a._view,{set:pvBeside(a)}))
     };
     im.onerror=function(){ a.replaceWith(h('small','tk-missing',title+'을 열 수 없어요')) };
     im.onload=function(){ mirSoon(300) };
@@ -12155,6 +12161,7 @@ a.mm-title:hover{text-decoration:underline;text-underline-offset:3px}
 .md-page{display:flex;flex-direction:column;gap:5px}
 .vw-no svg{color:var(--s-mute)}
 /* piece previews.css */
+/* piece pictureview.css */
 /* piece richtalk.css */
 /* piece graph.css */
 </style><style id="cards-style">

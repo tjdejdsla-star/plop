@@ -1,0 +1,33 @@
+/* 크게 보기: 넓은 화면에서도 그림은 창 가득. 바탕은 까맣게(앱과 같다) */
+.vw-full{position:fixed;inset:0;z-index:2147483001;display:none}
+.vw-full:has(>.vw){display:block;pointer-events:none}.vw-full>.vw{pointer-events:none}.vw-full>.vw.on{pointer-events:auto}
+.vw-full .vw-bar{padding-top:10px}
+.vw.dark{--s-bg:#000;--s-ink:#fff;--s-mute:rgba(255,255,255,.62);--s-fill:rgba(255,255,255,.14);--s-fill2:#000;--s-line:transparent;--s-inv:#fff;--s-on-inv:#000;color-scheme:dark}
+.vw-ct{flex:none;margin-right:8px;color:var(--s-mute);font-size:13px;font-variant-numeric:tabular-nums}.vw-ct:empty{display:none}
+.vw-full .vw-t{flex:0 1 auto}.vw-full .vw-ct{margin-right:auto}
+.vw-z img{object-fit:contain}
+.vw-z.long img{inset:auto;object-fit:fill}
+/* 손가락은 쓸어 넘기므로 화살표는 마우스에서만. 웹 문서처럼 쓸 수 없는 것 위에서는 손가락에도 */
+.pv-go{position:absolute;top:50%;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;background:rgba(40,40,40,.78);color:#fff}
+.pv-go[hidden]{display:none}.pv-go.l{left:16px}.pv-go.r{right:16px}.pv-go:hover{background:rgba(70,70,70,.9)}
+@media (pointer:coarse){.vw.dark:not(:has(>.vw-b.video)) .pv-go{display:none}}
+.pv-seg{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:24px;background:rgba(40,40,40,.86)}
+.pv-seg button{min-height:36px;padding:0 14px;border-radius:20px;color:#fff;font-size:13px;font-weight:640;letter-spacing:-.02em;white-space:nowrap}
+.pv-seg button[aria-checked=true]{background:#fff;color:#000}
+.vw:has(>.pv-seg) .vw-zoom-bar{bottom:72px}
+@media (min-width:861px){.vw-full .pv-seg{bottom:auto;top:6px;left:auto;right:50%;transform:translateX(50%)}.vw-full:has(.pv-seg) .vw-t{max-width:calc(50% - 170px)}.vw-full .vw:has(>.pv-seg) .vw-zoom-bar{bottom:18px}}
+.pv-ghost{position:absolute;inset:0;pointer-events:none;background:var(--s-bg)}.pv-ghost img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.vw-b.pair{overflow:hidden}
+.pv-pair{position:absolute;inset:0;box-sizing:border-box;padding:4px 0 74px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+.pv-pair b{height:28px;font-size:13px;font-weight:640;line-height:22px;color:#fff}
+.pv-pair.side{flex-direction:row;gap:16px;padding-inline:16px}.pv-pair.side.col{flex-direction:column}
+.pv-cell{display:flex;flex-direction:column;align-items:center;cursor:zoom-in}.pv-cell img{display:block;border-radius:8px;pointer-events:none}
+.pv-names{flex:none;display:flex;justify-content:space-between;box-sizing:border-box;padding:0 4px}
+.pv-wipe{--at:50%;position:relative;flex:none;overflow:hidden;border-radius:8px;cursor:ew-resize}
+.pv-wipe img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pv-cut{position:absolute;inset:0;background:#000;clip-path:inset(0 calc(100% - var(--at)) 0 0)}.pv-cut img{object-fit:contain;object-position:top}
+.pv-hand{position:absolute;top:0;bottom:0;left:var(--at);width:40px;margin-left:-20px;display:grid;place-items:center;color:#000;outline:0}
+.pv-hand::before{content:"";position:absolute;top:0;bottom:0;left:19px;width:2px;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.4)}
+.pv-hand svg{position:relative;box-sizing:border-box;width:40px;height:40px;padding:10px;border-radius:50%;background:#fff;box-shadow:0 1px 8px rgba(0,0,0,.35)}
+.pv-hand:focus-visible svg{outline:2px solid #fff;outline-offset:3px}
+@media (min-width:861px){.vw-full .pv-pair{padding:4px 72px 24px}}

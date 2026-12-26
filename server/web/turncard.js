@@ -336,12 +336,13 @@ const turnCard=(()=>{
     if(what==='look'){ const job=c.job||Number(/^job:(\d+)$/.exec(ref)?.[1]);job?view().look(x,job,c.open==='drafts'):view().open(x) }
     if(what==='show'){
       const m=c.show[i];
-      if(m.kind==='image')viewOpen({kind:'image',title:m.title||m.caption||x.title,name:m.save||m.name||'그림.png',src:safe(String(m.url))});
+      const one=m=>({kind:'image',title:m.title||m.caption||x.title,name:m.save||m.name||'그림.png',src:safe(String(m.url))});
+      if(m.kind==='image')viewOpen({...one(m),set:c.show.filter(m=>m.kind==='image').map(one)});
       else if(c.job)view().look(x,c.job);
     }
     if(what==='pic'){
-      const a=options(c)[i], m=a.pic, src=safe(String(m.url));
-      viewOpen({kind:m.kind==='page'?'html':m.kind,title:a.label,name:m.save||a.label+({page:'.html',pdf:'.pdf'}[m.kind]||'.png'),src});
+      const one=({pic:m,label})=>({kind:m.kind==='page'?'html':m.kind,title:label,name:m.save||label+({page:'.html',pdf:'.pdf'}[m.kind]||'.png'),src:safe(String(m.url))});
+      viewOpen({...one(options(c)[i]),set:options(c).filter(a=>a.pic).map(one)});
     }
     if(what==='act'){
       const a=options(c)[i];

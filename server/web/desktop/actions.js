@@ -189,14 +189,6 @@ function setupEvents(){
  ui.addEventListener('focusin',e=>{
   if(composer.contains(e.target)&&X.index?.workfolders)nearFolders()
  });
- let press=null;const pressKey=b=>[b.dataset.do,b.dataset.focus,b.dataset.id,b.dataset.p,b.dataset.k,b.getAttribute('aria-label')||b.textContent].join('|');
- addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.('button[data-do]');press=b&&ui.contains(b)?{b,k:pressKey(b)}:null},true);
- addEventListener('pointercancel',()=>{press=null},true);
- addEventListener('pointerup',e=>{
-  const was=press;press=null;if(!was||was.b.isConnected)return;
-  const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-do]');
-  if(b&&!b.disabled&&pressKey(b)===was.k)b.click()
- },true);
  let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
  addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
  addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
