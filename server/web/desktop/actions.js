@@ -147,12 +147,7 @@ async function action(b,e){
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
   case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
-  case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
-  case 'point':{
-   const r=b.getBoundingClientRect(),[width,height,kind]=viewports[X.device];
-   const x=e.detail?Math.round((e.clientX-r.left)*width/r.width):Math.round(width/2),y=e.detail?Math.round((e.clientY-r.top)*height/r.height):Math.round(height/2);
-   X.locate=false;renderInspector();insertFeedback('작업 #'+X.job+' · '+kind+' '+width+'×'+height+' · 위치 ('+x+', '+y+')\n');break
-  }
+  case 'locate':X.locate=!X.locate;markHere();break;
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
   case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
   case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
@@ -312,7 +307,7 @@ studioKeys=function(e){
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
-  else if(X.locate){hit();X.locate=false;renderInspector()}
+  else if(X.locate){hit();X.locate=false;markHere()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}

@@ -9,7 +9,7 @@
 #inspect-footer{height:43px;border:0;border-top:1px solid var(--line);padding:0 10px;color:var(--faint)}
 #inspect-footer button{font-size:12px}
 #metrics{white-space:nowrap;color:var(--faint);font-size:12px}
-#evidence{display:flex;min-height:0;flex:1;background:var(--inset)}
+#evidence{position:relative;display:flex;min-height:0;flex:1;background:var(--inset)}
 #output{overflow:auto;flex:1;min-width:0;overscroll-behavior:contain;position:relative}
 #output .empty{min-height:80%}
 #meta{width:clamp(192px,28%,254px);background:var(--side);border-left:1px solid var(--line);padding:0 17px 24px;overflow:auto;overscroll-behavior:contain;flex:none}
@@ -44,7 +44,8 @@
 .device iframe,.device img,.pdf{display:block;border:none;transform-origin:top left;background:#fff}
 .pdf,.device img{width:100%;height:100%;object-fit:contain}
 .media video,.media audio{max-width:95%;max-height:92%}
-.locator{position:absolute;inset:0;cursor:crosshair;border:2px dashed #8888;width:100%;border-radius:inherit}
+.mark-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#evidence[data-marking] .report{user-select:text}
 .report{padding:clamp(18px,3.5vw,54px);font-size:15px;line-height:1.78;min-height:100%;background:var(--paper)}
 .report h2{font-size:22px;margin-bottom:19px}
 .report>a{background:var(--chosen);padding:8px 12px;margin-top:24px}
