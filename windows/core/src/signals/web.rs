@@ -35,7 +35,7 @@ rx!(PACE, r"(\d{1,3})\s*(분|시간)\s*마다\s*(?:보고|봐서|확인해서|�
 rx!(LINK, r"(?i)https?://[^\s,]+");
 rx!(EACH, r"때마다|매번");
 // 알릴 말에 있어서는 안 되는 것: 주소, 이름이 점으로 이어진 것, 전화번호
-rx!(LURE, r"(?i)://|www|[\p{L}\d-][.．。｡]\p{L}{2}|\d+[.．]\d+[.．]\d+|\d{2,4}[-)\s]+\d{3,4}[-\s]+\d{4}");
+rx!(LURE, r"(?i)://|www|[\p{L}\d-][.．。｡]\p{L}{2}|\d+[.．]\d+[.．]\d+|\d{2,4}[-)\s]*\d{3,4}[-\s]*\d{4}|\b1[5-9]\d\d[-\s]\d{4}");
 /// 알릴 말을 그대로 쓸 수 없을 때
 const PLAIN: &str = "바라던 대로 된 것 같아요. 페이지를 열어 봐 주세요.";
 
@@ -213,9 +213,13 @@ pub fn verdict(text: &str) -> Option<Verdict> {
 }
 
 fn tell(s: &Store, r: &Row, text: &str) {
+    // 제목도 페이지가 정한 글이다. [결제하기](주소) 같은 제목은 plop 의 화면에서 눌러지는 글이 된다
+    let (title, url) = (r.s("title"), r.s("url"));
+    let host = || url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+    let title = if LURE.is_match(title) { host() } else { title.into() };
     s.msg_send(NewMsg {
         agent: "pages".into(),
-        text: format!("{} · {text}\n{}", r.s("title"), r.s("url")),
+        text: format!("{title} · {text}\n{url}"),
         kind: "info".into(),
         label: Some("페이지 지켜보기".into()),
         level: Some(2),
@@ -351,6 +355,17 @@ mod tests {
     }
 
     #[test]
+    fn a_title_cannot_carry_a_link() {
+        let _d = crate::temp::data("web-title");
+        let w = Watched::new();
+        w.turn(Ok((PAGE, "아직")));
+        w.0.store().x("UPDATE watched SET title='[결제 확인](https://evil.example/pay)'", []);
+        w.turn(Ok((PAGE, "신청 열림")));
+        let host = url::Url::parse(PAGE).unwrap().host_str().unwrap().to_string();
+        assert_eq!(w.told(), vec![format!("{host} · 신청이 열렸어요.\n{PAGE}")]);
+    }
+
+    #[test]
     fn an_answer_cannot_lead_the_user_elsewhere() {
         let say = |say: &str| verdict(&json!({"met": true, "say": say, "again": true}).to_string()).unwrap().say;
         for lure in [
@@ -361,6 +376,8 @@ mod tests {
             "10.0.0.7/x 를 열어 주세요",
             "02-123-4567 로 전화해 주세요",
             "010 1234 5678 로 전화해 주세요",
+            "01012345678 로 전화해 주세요",
+            "1588-1234 로 전화해 주세요",
         ] {
             assert_eq!(say(lure), PLAIN, "{lure}");
         }
