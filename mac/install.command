@@ -13,6 +13,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 cd /                                   # 바뀔 폴더 안에서 불려도 되게
+unset PLOP_INSIDE                      # 1.18.0 까지의 plop 은 제가 부르는 것마다 "맡긴 일"이라는 표를 남긴다. 그대로면 본체가 옮겨 오기를 거절한다
 LABEL="${PLOP_LABEL:-app.plop.server}"
 ROOT="${PLOP_ROOT:-$HOME/Library/Application Support/plop}"
 AGENTS="${PLOP_AGENTS:-$HOME/Library/LaunchAgents}"

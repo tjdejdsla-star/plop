@@ -268,7 +268,7 @@ post /memos '{"text":"되돌아간 동안 적은 메모"}' >/dev/null
 
 echo "== 7. 앞 판이 스스로 새 판을 받고, 지우기"
 # 시험용 디스크 이미지에는 없는 것(릴리스, 공증, 서명한 팀)만 있는 셈 치고 앞 판의 코드를 그대로 돌린다
-(cd "$ROOT/app" && env "${WAS_ENV}DATA=$ROOT/data" "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$PLIST")" - "$DMG" <<'EOF'
+(cd "$ROOT/app" && env PLOP_INSIDE=1 "${WAS_ENV}DATA=$ROOT/data" "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$PLIST")" - "$DMG" <<'EOF'
 import shutil, sys, time, types
 import selfupdate as s
 was = s.current()
