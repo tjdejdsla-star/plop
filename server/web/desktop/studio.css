@@ -156,12 +156,12 @@ svg.gi{stroke-width:1.4px}#rail svg.gi{stroke-width:1.55px;--cut:var(--desk)}#ra
 summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}summary svg.gi{width:14px;height:14px}details[open]>summary svg.gi{rotate:90deg}
 /* 메뉴 화면의 줄 */
 .tile{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:8px;background:var(--inset);color:var(--mute);object-fit:cover}.tile svg{width:18px;height:18px}
-.flip{width:34px;height:20px;min-height:20px;padding:2px;border-radius:8px;justify-content:flex-start;background:var(--edge)}.flip:hover:not(:disabled){background:var(--edge)}.flip i{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:translate .12s ease-out}.flip[aria-checked=true],.flip[aria-checked=true]:hover:not(:disabled){background:var(--text)}.flip[aria-checked=true] i{translate:14px 0;background:var(--paper)}
+.flip{width:34px;height:20px;min-height:20px;padding:2px;border-radius:8px;justify-content:flex-start;background:color-mix(in srgb,var(--ink) 42%,transparent)}.flip:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 48%,transparent)}.flip i{width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:translate .12s ease-out}.flip[aria-checked=true],.flip[aria-checked=true]:hover:not(:disabled){background:var(--text)}.flip[aria-checked=true] i{translate:14px 0;background:var(--paper)}
 .legend{gap:12px;flex-wrap:nowrap;white-space:nowrap}.legend>span{flex:none}#shell[data-abroad] .legend{flex-wrap:wrap;gap:6px 10px;font-size:12px;letter-spacing:-.01em}#shell[data-abroad] #rail .nav{font-size:11px;letter-spacing:-.02em}#layer[data-at=keys] .sheet{width:324px;max-width:324px}
 /* 으뜸 단추는 어디서나 오른쪽 끝 */
 /* 처음 쓰는 화면 */
 #composer.locked{background:var(--chosen);box-shadow:none}#composer.locked .inputActions{opacity:.45}
-.got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did{opacity:.5}.step:disabled{cursor:default}
+.got.step{align-items:center}.step>.gi{flex:none;color:var(--mute)}.step.did,.step.did b{color:var(--faint)}.step:disabled{cursor:default}
 /* 간단히: 대화와 결과만. 도구는 자세히에서 */
 .is-easy :is([data-do=expand-entry],#inspect-tabs [data-tab]:not([data-tab=preview]),#inspect-tabs [data-do=meta],#inspect-bar [data-do=pin],#inspect-bar .muted,.receipt .combine){display:none}
 /* 찾기 */
@@ -192,7 +192,7 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .card .acts{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:8px 10px 10px 16px;font-size:13px}
 .card .send,.askbar .send{width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--desk)}.card .send svg,.askbar .send svg{width:18px;height:18px}
 .sheets{display:grid;gap:4px}.sheets h3{margin:20px 2px 6px}.sheets textarea{min-height:44px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--paper);field-sizing:content;resize:none;line-height:1.6}.sheets textarea:focus{border-color:var(--mute)}.sheet-end{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;padding:14px 0;background:linear-gradient(transparent,var(--paper) 14px)}
-.card.write:has(textarea:placeholder-shown) .send,.askbar:has(input:placeholder-shown) .send{opacity:.35;pointer-events:none}
+.card.write:has(textarea:placeholder-shown) .send,.askbar:has(input:placeholder-shown) .send{opacity:.45;pointer-events:none}
 .tabsrow{display:flex;gap:2px;margin:-4px 0 12px;overflow:auto;scrollbar-width:none}
 /* 글이 길어 굴려도 늘 아래에 떠 있다. 자리는 .doc 아래 여백을 빌려 쓴다 */
 .askbar{position:sticky;bottom:18px;flex:none;margin:-68px auto 18px;width:min(640px,calc(100% - 48px));display:flex;align-items:center;gap:8px;height:50px;padding:0 9px 0 18px;border:1px solid var(--edge);border-radius:20px;background:var(--paper);box-shadow:var(--shade)}.askbar:focus-within{border-color:var(--quiet)}.askbar input{flex:1;min-width:0;font-size:14px;color:var(--ink)}
@@ -219,3 +219,6 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 #matches .got,#matches .option{gap:10px;padding-inline:12px}#matches .option>svg,#matches .option>.gi{width:16px;flex:none}
 /* 고른 것과 답할 질문만 가장 또렷하게 */
 .folder.selected .pj b,.chosen b{color:var(--ink)}.folder.selected .pj b,.item.chosen b,.item-row .chosen b{font-weight:640}
+
+/* 회색 면 위의 둘째 글은 한 단계 진하게. 흰 판에서 겨우 읽히는 4단계 색은 면 위에서 바탕에 묻힌다 */
+.search kbd,.new-thread kbd,#side-tabs .chosen small,:is(.got,.item,.option):is(.at,.chosen) :is(small,.muted,.where),.jot input::placeholder{color:var(--mute)}

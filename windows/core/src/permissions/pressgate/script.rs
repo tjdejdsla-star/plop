@@ -122,13 +122,21 @@ fn apps(text: &str) -> BTreeSet<&str> {
     out
 }
 
+/// 변수 자리에 넣어 볼 글의 수
+const FEW: usize = 40;
+
 /// do shell script 로 껍질에 시키는 글들과, 그 글을 볼 수 없는 것이 있는가. 변수가 섞이면 적힌 다른 글도 그 값일 수 있어 함께 준다.
 pub fn shells(text: &str) -> (Vec<String>, bool) {
     let mut out: Vec<String> = each(&SHELL, text).map(|(_, rest)| told(rest)).collect();
+    let mut put = vec![];
     if out.iter().any(|t| t.contains("$x")) {
-        out.extend(each(&LITERAL, text).map(|(c, _)| unescape(bit(&c, 1))).filter(|t| t.contains(' ')));
+        let (lines, names): (Vec<String>, Vec<String>) = each(&LITERAL, text).map(|(c, _)| unescape(bit(&c, 1))).partition(|t| t.contains(' '));
+        // "sh " & quoted form of f 의 f 일 법한 이름을 그 자리에 넣어 본다
+        put = out.iter().filter(|t| t.trim() != "$x").flat_map(|t| names.iter().map(|n| t.replace("$x", n))).take(FEW).collect();
+        out.extend(lines);
     }
     let lost = out.iter().any(|t| t.trim() == "$x") && out.iter().all(|t| t.trim() == "$x");
+    out.extend(put);
     (out, lost)
 }
 

@@ -48,7 +48,7 @@ if (/HubApp/.test(navigator.userAgent) || window.hubAppShell || window.webkit?.m
 @font-face{font-family:'Pretendard Variable';font-weight:45 920;font-style:normal;font-display:swap;src:url('fonts/pretendard-variable.woff2?v=5adc70b0') format('woff2');}
 /* Layout: desktop = short brief + one phone; phone width = full-screen app. Black and white only; a clear water drop carries the motion. */
 :root{
-  --paper:#f2f2f2; --white:#ffffff; --ink:#0b0b0b; --ink2:#3b3b3b; --mute:#8b8b8b; --fill:#e6e6e6;
+  --paper:#f2f2f2; --white:#ffffff; --ink:#0b0b0b; --ink2:#3b3b3b; --mute:#6e6e6e; --fill:#e6e6e6;
   --font:"Inter Tight","Pretendard Variable",-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;
   --serif:"Instrument Serif","Pretendard Variable",serif;
 }
@@ -124,7 +124,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--mute);outlin
 .lab.pk[data-st="wait"] .dot{opacity:.7}
 .lab[data-st="need"] .dot{border:1.5px solid var(--s-ink)}
 @keyframes abBreath{50%{transform:scale(.8);opacity:.45}}
-.lab .absec{position:absolute;left:-31px;top:-21px;font-size:12px;color:var(--s-mute);opacity:.8;white-space:nowrap}
+.lab .absec{position:absolute;left:-31px;top:-21px;font-size:12px;color:var(--s-mute);white-space:nowrap}
 .lab .absec:empty{display:none}
 .lab .t{position:relative;display:block;width:max-content;min-width:1px;height:19.5px;line-height:19.5px;font-size:15px;font-weight:500;letter-spacing:-0.02em;white-space:pre}
 .lab.grp .t{display:flex;align-items:baseline;gap:7px;width:100%;font-weight:600;white-space:nowrap}
@@ -595,7 +595,7 @@ html.plop-starting body{background:var(--plop-surface,var(--white))}
 .sh-what{margin:0;font-size:14px;line-height:1.6;letter-spacing:-0.01em;color:var(--s-ink);opacity:.8}
 .sh-what.why{margin-top:8px;font-size:13px;opacity:.6}
 .tk-a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--s-mute);-webkit-tap-highlight-color:transparent}
-.sh-what.raw,.ask .w.raw{margin-top:6px;font-size:11px;letter-spacing:0;opacity:.55;word-break:break-all}
+.sh-what.raw,.ask .w.raw{margin-top:6px;font-size:11px;letter-spacing:0;opacity:.72;word-break:break-all}
 .ask .w.why{margin-top:-4px}
 .ask .w,.sh-what{word-break:keep-all;text-wrap:balance}
 .sh-left{margin:14px 0 0;font-size:12px;color:var(--s-mute)}
@@ -882,7 +882,7 @@ a.mc-row .chev{flex:none}
 .phone[data-c="k"] .md-cc{background:#161719}
 .md-cc-hd{display:flex;align-items:center;justify-content:space-between;padding:13px 12px 4px 16px}
 .md-cc-lang{font-size:12.5px;font-weight:500;color:var(--s-mute);letter-spacing:0}
-.md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--s-mute);background:transparent}
+.md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--ink2);background:transparent}
 .md-cc-cp:active,.md-cc-cp.ok{color:var(--s-ink)}
 .md-cc-pre{margin:0;padding:8px 16px 15px;overflow-x:auto;-webkit-overflow-scrolling:touch;font:13px/1.62 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--s-ink);white-space:pre;letter-spacing:0;user-select:text;-webkit-user-select:text}
 .md-cc.clamp .md-cc-pre{max-height:260px;overflow-y:auto}
@@ -1285,7 +1285,7 @@ body{line-height:1.5;letter-spacing:-0.012em}
    지킨 것: 흰 종이(어두우면 검정) 위 잉크 두 색, Pretendard 한 글씨, 위 줄 plop 로고와 ● Mac, 큰 제목, 알약 고르기, 물방울이 유일한 재질.
    새로 짠 것: 한 곳에 모은 색·높이·움직임 토큰, 떠 있는 유리 독(입력칸+탭), 높이가 있는 카드와 시트, 줄 문법(머리카락 구분선), 2px 초점 링.
    숫자의 원본은 여기다. 네이티브는 PlopStyle.swift 의 P 가 같은 숫자를 쓴다. */
-.phone[data-c="w"]{--s-bg:#ffffff;--s-ink:#0b0b0c;--s-body:#2a2a2e;--s-mute:#66666b;--s-faint:#737378;--s-fill:#f2f2f4;--s-fill2:#f7f7f8;--s-line:#e6e6e9;--s-hair:rgba(0,0,0,.075);--s-raise:#ffffff;--s-inv:#0b0b0c;--s-on-inv:#ffffff;--s-hl:#ffffff;--s-me:#f0f0f2;--s-plop:#f7f7f8;
+.phone[data-c="w"]{--s-bg:#ffffff;--s-ink:#0b0b0c;--s-body:#2a2a2e;--s-mute:#66666b;--s-faint:#6c6c71;--s-fill:#f2f2f4;--s-fill2:#f7f7f8;--s-line:#e6e6e9;--s-hair:rgba(0,0,0,.075);--s-raise:#ffffff;--s-inv:#0b0b0c;--s-on-inv:#ffffff;--s-hl:#ffffff;--s-me:#f0f0f2;--s-plop:#f7f7f8;
   --s-dock:#ffffff;--s-tabhl:#efeff1;--s-e1:0 1px 2px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.07);--s-e2:0 14px 34px -14px rgba(0,0,0,.20),0 3px 8px -3px rgba(0,0,0,.07),0 0 0 .5px rgba(0,0,0,.07);--s-e3:0 28px 70px -18px rgba(0,0,0,.30),0 0 0 .5px rgba(0,0,0,.07);--s-ring:#0b0b0c;--s-scrim:rgba(10,10,12,.22)}
 .phone[data-c="k"]{--s-bg:#000000;--s-ink:#f5f5f7;--s-body:#dedee2;--s-mute:#a1a1a6;--s-faint:#8e8e93;--s-fill:#1c1c1f;--s-fill2:#111113;--s-line:#2a2a2d;--s-hair:rgba(255,255,255,.085);--s-raise:#18181b;--s-inv:#f5f5f7;--s-on-inv:#000000;--s-hl:#3a3a3d;--s-me:#26262a;--s-plop:#161618;
   --s-dock:#1a1a1d;--s-tabhl:#36363a;--s-e1:inset 0 0 0 .5px rgba(255,255,255,.10);--s-e2:inset 0 0 0 .5px rgba(255,255,255,.11),inset 0 1px 0 rgba(255,255,255,.05),0 18px 44px -14px rgba(0,0,0,.85);--s-e3:inset 0 0 0 .5px rgba(255,255,255,.12),0 30px 80px -10px rgba(0,0,0,.9);--s-ring:#f5f5f7;--s-scrim:rgba(0,0,0,.6)}
@@ -2161,8 +2161,6 @@ html.wd-lg #kbBox:not(:has(>.mc-row:not(.kb-f)))>.mc-d{display:block}
 #wdS #pmBox::before,#wdS #pmBox::after{display:none!important}
 /* 검토 9(설정 3판) 고친 것 */
 #wdS .s3ub i{background:var(--s-ink)}
-#wdS .s3r.off .s3n{opacity:.45}
-#wdS .s3r.off .s3n b{color:var(--s-ink)}
 #wdS .s3sel{padding-right:14px;background-position:right 0 center;border-radius:0}
 #wdS .s3sel:hover{background-color:transparent;color:var(--s-ink)}
 #wdS .s3mo{display:inline-flex;align-items:center;gap:4px;margin:24px 0 0;padding:0;height:18px;border:0;background:none;font:500 13px/18px var(--font);color:var(--s-mute);cursor:pointer}
@@ -2304,7 +2302,7 @@ html.wd-on .phone[data-c="k"] .composer:has(textarea:focus-visible){box-shadow:v
 /* p16: 키 줄 결과 한 줄, 문제 줄 점 없음 */
 #wdS .s3kr .s3n small.ok{color:var(--s-ink)}
 #wdS .s3kr .s3n small.bad{color:var(--s-ink);font-weight:600}
-#wdS .s3kr .s3n small.na{opacity:.7}
+
 #wdS .s3kr .s3v .s3k2+.s3k2{margin-left:12px}
 /* p17: 결과 장 접는 줄 꺾쇠가 옛 position:absolute 에 끌려 왼쪽 위로 새던 것, 파일 경로는 물을 때만 */
 .wd-dn .fold>button::after{position:static!important;inset:auto!important;flex:none}
@@ -2374,7 +2372,7 @@ html.wd-on #wdMac{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-s
 #wdS .s3pl{position:relative;width:11px;height:11px;flex:none}
 #wdS .s3pl::before,#wdS .s3pl::after{content:"";position:absolute;left:4.9px;top:0;width:1.2px;height:11px;border-radius:1px;background:currentColor}
 #wdS .s3pl::after{transform:rotate(90deg)}
-#wdS .s3r.s3off .s3n{opacity:.45}
+#wdS .s3r.s3off .s3n b{color:var(--s-mute)}
 #wdS .s3kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border:1px solid var(--s3l);border-radius:4px;font:500 11px/1 var(--font);color:var(--s-mute);box-sizing:border-box}
 #wdS .s3nt{margin-left:0}
 #wdS .s3nt a{text-decoration:none}
@@ -2401,7 +2399,7 @@ html[data-pc="k"] #wdframe{background:#111;color:#eee} html[data-pc="k"] #wdfram
 html[data-pc="k"] .wd-th .th-retry{color:#f2f2f2}
 /* p43 문제 알리기 미리 보기 */
 #wdS .dsact{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #wdS .dsact a.s3b{text-decoration:none;display:inline-flex;align-items:center}
-#wdS .dspart.off .s3n{opacity:.5}
+#wdS .dspart.off .s3n b{color:var(--s-mute)}
 #wdS .s3foot.s3fl{text-align:left}
 #wdS .s3hit{animation:s3hit 1.3s ease-out}
 @keyframes s3hit{0%,35%{background:color-mix(in srgb,var(--s-ink) 8%,transparent)}100%{background:transparent}}
@@ -2612,7 +2610,7 @@ h1,h2,h3,p,ul{ margin:0; padding:0; } ul{ list-style:none; }
 /* 작성칸(유리는 여기에만) */
 .comp{ position:relative; margin:0 auto 16px; width:min(calc(100% - 32px),var(--compw,720px)); padding:12px 12px 8px 12px; border-radius:16px; }
 .comp input{ display:block; width:100%; border:0; background:transparent; outline:0; padding:2px 8px 12px; font-size:var(--t-body); }
-.comp input::placeholder{ color:var(--ink3); }
+.comp :is(input,textarea)::placeholder{ color:var(--ink3); opacity:1; }
 .comp .r{ display:flex; align-items:center; gap:8px; }
 .comp .c{ width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--well); color:var(--ink2); }
 .comp .c svg{ width:15px; height:15px; stroke-width:1.8; }
@@ -2950,7 +2948,7 @@ button.out .oa{ font-size:var(--t-sub); line-height:18px; color:var(--ink2); }
 .pane[data-mode="c"] .ft .comp.ln1{ margin:0 16px 16px; }
 .ft .acts{ padding:0 32px 12px; justify-content:flex-start; } .pane[data-mode="c"] .ft .acts{ padding:0 16px 12px; justify-content:flex-end; }
 .comp .snd{ transition:scale .3s cubic-bezier(.25,1.3,.5,1),opacity .2s; } .comp .snd:active{ scale:.9; }
-.comp:has(:is(input,textarea):placeholder-shown) .snd{ opacity:.28; }
+.comp:has(:is(input,textarea):placeholder-shown) .snd{ opacity:.42; }
 .comp:focus-within{ box-shadow:var(--rim),var(--glass-sh),0 0 0 3px color-mix(in srgb,var(--ink) 7%,transparent); }
 /* 목록 머리의 + 가 여는 한 줄 */
 .qadd{ display:flex; align-items:center; gap:8px; margin:16px 24px 0; padding:8px 8px 8px 16px; border-radius:16px; background:var(--paper); box-shadow:0 0 0 .5px var(--hair),0 8px 20px -16px rgb(0 0 0/.3); animation:qin .34s var(--m-sp) both; }
@@ -3285,7 +3283,7 @@ li.gone{ opacity:.45; }
 .settings-rail .s3fd{padding:12px 0 0} .settings-rail .s3find{background:color-mix(in srgb,var(--ink) 6%,transparent);height:30px;border-radius:8px;padding:0 10px;font-size:13px} .settings-rail .s3find:focus,.settings-rail .s3find:focus-visible{outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)} .settings-rail .s3nav[hidden]{display:none!important} .settings-rail .s3fr{padding:8px 0 0} .settings-rail .s3fi{padding:7px 12px} .settings-rail .s3fe{padding:8px 12px;margin:0;font-size:13px;color:var(--ink3)}
 .app.nar .settings-rail .s3fd{padding:0 0 4px} .app.nar .settings-rail .s3find{height:40px;border-radius:12px;font-size:16px;padding:0 14px} .app.nar .settings-rail .s3fi{padding:12px 0;border-radius:0;border-bottom:1px solid var(--hair)} .app.nar .settings-rail .s3fi b{font-size:17px;font-weight:500}
 .s3fd{padding:4px 10px 10px} .s3find{width:100%;height:34px;border-radius:10px;border:0;background:rgb(255 255 255/.08);color:var(--ink);padding:0 12px;font:inherit;font-size:var(--t-row);outline:none}
-.s3find::placeholder{color:var(--ink3)} .s3find:focus-visible{box-shadow:0 0 0 2px rgb(255 255 255/.18)}
+.s3find::placeholder{color:color-mix(in srgb,var(--ink) 68%,transparent)} .s3find:focus-visible{box-shadow:0 0 0 2px rgb(255 255 255/.18)}
 .s3fr{display:flex;flex-direction:column;gap:2px;padding:0 4px} .s3fi{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 12px;border-radius:10px;text-align:left;color:var(--ink);background:none;border:0;cursor:pointer;font:inherit}
 .s3fi:hover,.s3fi:focus-visible{background:var(--pick);outline:none} .s3fi b{font-size:var(--t-row);font-weight:500} .s3fi small{font-size:var(--t-meta);color:var(--ink3)} .s3fe{margin:6px 12px;font-size:var(--t-row);color:var(--ink3)}
 .s3find::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}

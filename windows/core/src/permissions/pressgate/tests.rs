@@ -1022,7 +1022,33 @@ fn a_script_is_read_even_when_the_command_changes_the_home_folder() {
     let rows = ["bash ~/X", "env PATH=/usr/bin:$PATH bash ~/X", "env HOME=/tmp bash ~/X", "HOME=/tmp bash ~/X", "unset PWD; bash ./X"];
     let with = |name: &str| rows.map(|c| c.replace('X', name));
     b.caught(&with("pay.sh").each_ref().map(String::as_str));
-    b.caught(&["env HOME=/tmp node ~/pay.js"]);
+    b.caught(&["env HOME=/tmp node ~/pay.js", "HOME=/tmp; printf 'agent-desktop %s PAY' click > ~/new.sh; bash ~/new.sh"]);
+    b.all("", &with("fine.sh").each_ref().map(String::as_str));
+}
+
+#[test]
+fn a_script_is_read_even_when_its_folder_hides_in_a_variable() {
+    let b = Bench::new();
+    std::fs::create_dir_all(b.dir.join("sub")).unwrap();
+    for at in ["", "sub/"] {
+        b.put(&format!("{at}pay.sh"), "#!/bin/sh\nagent-desktop click PAY\n");
+        b.put(&format!("{at}fine.sh"), "#!/bin/sh\necho hi\n");
+    }
+    let rows = [
+        "D=$PWD; bash $D/X",
+        "D=$PWD; bash \"$D/sub/X\"",
+        "D=$(pwd); bash $D/X",
+        "bash $(pwd)/X",
+        "bash ~+/X",
+        "bash ~-/X",
+        "bash ${PWD%/}/X",
+        "bash $OLDPWD/X",
+        "cd sub && bash $OLDPWD/X",
+        "PWD=/tmp bash $PWD/X",
+        "HOME=/tmp bash $PWD/X",
+    ];
+    let with = |name: &str| rows.map(|c| c.replace('X', name));
+    b.caught(&with("pay.sh").each_ref().map(String::as_str));
     b.all("", &with("fine.sh").each_ref().map(String::as_str));
 }
 
@@ -1075,4 +1101,54 @@ fn a_script_after_options_or_loaded_first_is_read_too() {
             "swift -e 'let r = api.post(url)'",
         ],
     );
+}
+
+#[test]
+fn what_a_script_brings_in_from_beside_it_is_read_too() {
+    let b = Bench::new();
+    std::fs::create_dir_all(b.dir.join("tools")).unwrap();
+    for (name, js, py) in [
+        (
+            "pay",
+            "exports.go = () => require('child_process').execSync('agent-desktop click PAY')\n",
+            "import pyautogui\ndef go():\n    pyautogui.click(1, 2)\n",
+        ),
+        ("fine", "exports.go = () => console.log(1)\n", "def go():\n    print(1)\n"),
+    ] {
+        b.put(&format!("{name}.js"), &b.fill(js));
+        b.put(&format!("{name}.py"), py);
+        b.put(&format!("tools/{name}.py"), py);
+        b.put(&format!("run_{name}.js"), &format!("const m = require('./{name}')\nm.go()\n"));
+        b.put(&format!("far_{name}.mjs"), &format!("import './run_{name}.js'\n"));
+        b.put(&format!("run_{name}.py"), &format!("import os, {name} as m\nm.go()\n"));
+        b.put(&format!("tool_{name}.py"), &format!("from tools.{name} import *\ngo()\n"));
+        b.put(&format!("from_{name}.py"), &format!("from tools import (\n    os,  # 곁\n    {name},\n)\n{name}.go()\n"));
+        b.put(&format!("{name}.sh"), &b.fill(if name == "pay" { "agent-desktop click PAY\n" } else { "echo hi\n" }));
+    }
+    let here = url::Url::from_file_path(super::super::place::real(&b.dir.display().to_string())).unwrap().to_string();
+    let rows = [
+        "node run_X.js",
+        "node far_X.mjs",
+        "node -e 'require(\"./X.js\").go()'",
+        "node -e 'import(\"HERE/X.js\").then(m => m.go())'",
+        "node --input-type=module -e 'import \"./X.js\"'",
+        "python3 run_X.py",
+        "python3 tool_X.py",
+        "python3 from_X.py",
+        "python3 -c 'import X; X.go()'",
+        "python3 -m tools.X",
+        "python3 -mtools.X",
+        "cd tools && python3 -m X",
+        "cd tools && python3 -c 'import X; X.go()'",
+        "cd tools && node -e 'require(\"../X.js\").go()'",
+        "python3 - <<'P'\nimport X\nX.go()\nP",
+        "node - <<'P'\nrequire('./X.js').go()\nP",
+        "osascript -e 'set f to \"X.sh\"' -e 'do shell script \"sh \" & quoted form of f'",
+    ];
+    let with = |name: &str| rows.map(|c| c.replace('X', name).replace("HERE", &here));
+    b.caught(&with("pay").each_ref().map(String::as_str));
+    b.all("", &with("fine").each_ref().map(String::as_str));
+    // 하루 넘게 그대로인 것은 프로젝트의 것이라 보지 않는다
+    let recent = |days: f64| super::super::runs::recent(&b.dir.join("pay.py"), now() + days * 86400.0);
+    assert!(recent(0.9) && !recent(1.1));
 }

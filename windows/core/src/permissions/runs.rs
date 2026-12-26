@@ -14,6 +14,8 @@ const BIG: u64 = 512 * 1024;
 /// 한 명령에서 속을 볼 파일 수. 이름을 별표로 적은 것까지 풀 때는 더 본다
 const MOST: usize = 8;
 const MANY: usize = 40;
+/// 끝 이름을 빼고 적은 것에 붙여 볼 것들
+const ENDS: [&str; 7] = ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"];
 
 /// 명령이 돌리는 스크립트 하나와 그 글.
 pub struct Script {
@@ -51,14 +53,18 @@ pub fn there(path: &Path) -> bool {
     !path.to_string_lossy().starts_with("//") && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= BIG)
 }
 
+/// 하루 안에 적히거나 옮겨 온 파일인가. 허용도 하루 동안만 기억한다.
+pub fn recent(path: &Path, now: f64) -> bool {
+    crate::os::changed(path).is_none_or(|at| now - at < 86400.0)
+}
+
 /// 돌리려는 파일들. 아직 없는 것도 든다.
 fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
     let mut walk = Walk::new(g, res, cwd);
     let mut out = vec![];
     for p in &res.progs {
         walk.go(p);
-        // 끝 이름을 빼고 적은 것은 붙을 만한 것마다 본다
-        let first: Vec<String> = loads(p).iter().flat_map(|f| ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"].map(|end| format!("{f}{end}"))).collect();
+        let first: Vec<String> = loads(p).iter().flat_map(|f| ENDS.map(|end| format!("{f}{end}"))).collect();
         let mut cands: Vec<(&str, &[String])> = first.iter().map(|f| (f.as_str(), &[][..])).collect();
         let low = p.head.to_lowercase();
         if p.head.contains(['/', '\\']) || [".ps1", ".bat", ".cmd", ".sh", ".py", ".js", ".vbs"].iter().any(|e| low.ends_with(e)) {
@@ -74,8 +80,11 @@ fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
         }
         for (c, args) in cands.into_iter().filter(|(c, _)| c.len() < 400) {
             let c = &unaddressed(c);
-            // env HOME=/x bash ~/a.sh 의 ~ 는 바꾸기 전의 집이다. 자리를 믿지는 않아도 속은 본다
-            for s in walk.spots(c, p.deep).or_else(|| walk.guess(c)).into_iter().flatten() {
+            // D=$PWD; bash $D/a.sh, HOME=/x bash ~/a.sh: 자리를 믿지는 않아도 같은 이름의 속은 본다
+            let sure = walk.spots(c, p.deep);
+            let lost = (sure.is_none() || res.shifty) && !sure.iter().flatten().any(|s| there(Path::new(&s.show)));
+            let near = lost.then(|| walk.near(c)).into_iter().flatten();
+            for s in sure.into_iter().flatten().chain(near) {
                 let path = PathBuf::from(s.show);
                 if !toolkit::ours(&path) {
                     out.push(Run { path, args: args.to_vec(), here: walk.here().cloned() });
@@ -146,6 +155,29 @@ fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
         .filter(|p| there(p) && !toolkit::ours(p))
         .map(|path| Run { path, args: vec![], here: Some(cwd.clone()) })
         .collect()
+}
+
+/// 명령에 적힌 코드가 곁의 파일을 찾을 폴더들: 처음 자리와 cd 로 지나온 곳.
+pub fn folders(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
+    let mut walk = Walk::new(g, res, cwd);
+    res.progs.iter().for_each(|p| walk.go(p));
+    walk.been().map(|s| PathBuf::from(&s.show)).collect()
+}
+
+/// 코드가 불러 쓰는 곁의 파일들: import mac · from tools import mac · require("./mac.js"). 받아 깐 꾸러미는 뺀다.
+pub fn beside(dir: &Path, code: &str) -> Vec<PathBuf> {
+    static JS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?:\b(?:require|import)\s*\(\s*|\b(?:from|import)\s+)["'`]((?:\.{1,2}/|/|file:)[^"'`\n]+)["'`]"#).unwrap());
+    static PY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]*)[ \t]+)?import\b[ \t]*(\([^)]*|[\w., \t]*)").unwrap());
+    let js = JS.captures_iter(code).flat_map(|c| ENDS.map(|end| format!("{}{end}", unaddressed(&c[1]))));
+    let py = PY.captures_iter(code).flat_map(|c| {
+        let from = c.get(1).map_or("", |m| m.as_str());
+        // from tools import mac 의 mac 은 tools/mac.py 일 수도, tools.py 속의 이름일 수도 있다
+        let names = c[2].split(['(', ',', '\n']).filter_map(|w| w.split_whitespace().next()).map(|w| format!("{from}.{w}"));
+        names.chain([from.to_string()]).map(|n| n.trim_matches('.').replace('.', "/")).filter(|n| !n.is_empty()).collect::<Vec<_>>()
+    });
+    let py = py.flat_map(|n| [".py", "/__init__.py", "/__main__.py"].map(|end| n.clone() + end));
+    js.chain(py).map(|f| dir.join(f)).filter(|p| there(p)).collect()
 }
 
 /// PATH 의 앞에 넣은 폴더에서 이름만으로 불려 오는 파일들.
