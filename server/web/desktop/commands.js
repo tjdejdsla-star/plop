@@ -3,7 +3,7 @@ const APPLE=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent),INTA
 /* 브라우저 탭에서는 ⌘N 과 ⌘숫자를 브라우저가 먼저 가져가서 ⌥ 로 받는다 */
 const NEWK=INTAB?(APPLE?'⌥':'Alt '):MOD;
 const SETFIND=[
- ['perm','권한 단계','basic manual auto super 허용 묻기 승인'],['perm','권한 기록','허용 거절'],['perm','터미널에서 묻는 것','권한 요청 claude codex'],
+ ['perm','권한 단계','basic manual auto super 허용 묻기 승인'],['perm','권한 기록','허용 거절'],['perm','터미널에서 묻는 것도 plop 에서 답하기','권한 요청 claude codex'],
  ['eng','쓸 AI','claude codex gemini 모델'],['eng','계정 더하기','로그인 구독'],['eng','Google','gmail drive 메일 구글'],['eng','Google 캘린더','구글 바깥 연결 일정 커넥터'],['eng','Google 드라이브','구글 바깥 연결 파일 커넥터'],
  ['use','사용량','한도 남은'],
  ['look','보기 방식','간단히 자세히 초보 전문가 쉬운'],['look','화면 스타일','다크 라이트 어둡게 밝게 테마'],['look','설명 수준','결과 보고 요약 파일 이름'],['look','언어','영어 english language'],['look','소리','효과음 끄기'],['look','소리 종류','물방울'],['look','밤에는 작게','소리'],
