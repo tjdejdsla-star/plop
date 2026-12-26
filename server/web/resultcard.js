@@ -74,9 +74,9 @@ const resultCard=(()=>{
   /* 결과의 속. 일한 AI 가 내용에 맞게 쓴 글과 그림(서버 saying.py 의 blocks)이라 정해진 틀이 없다. 글 꼴은 대화의 답과 같은 길(richtalk.js 의 richInto)로 입힌다.
      길면 앞부분만 보이고 이어서 편다 */
   const LONG=1200, size=b=>(b.text||'').length+(b.graph?200:list(b.rows).flat().join('').length)+(b.t==='pics'?200:0);
-  /* 글 속에 그린 그림은 빼고 소리와 파일만 */
+  /* 글 속에 그린 그림은 빼고 소리와 파일만. 미리 볼 사진이 없어 그리지 못한 화면은 파일로 남는다 */
   function beside(it){
-    const drew=list(it.show).filter(m=>/^(image|page|pair|video)$/.test(m.kind)), {plays,files}=pieces({...it,show:list(it.show).filter(m=>!drew.includes(m))});
+    const told=new Set(list(it.blocks).flatMap(x=>x.t==='pics'?list(x.items).map(p=>p.url):[])), drew=list(it.show).filter(m=>[m.url,m.before,m.after].some(u=>told.has(u))), {plays,files}=pieces({...it,show:list(it.show).filter(m=>!drew.includes(m))});
     return {plays,files:files.filter(f=>!drew.some(m=>m.url===f.url||m.name&&m.name===f.name))};
   }
   function body(it){
