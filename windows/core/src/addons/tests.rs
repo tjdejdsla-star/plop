@@ -338,7 +338,8 @@ fn tools_and_commands_are_told_where_they_are_used() {
     let note = super::tools_note(h.s(), "환율 알려 줘", &Value::Null);
     assert!(note.contains("환율 계산: 환율을 물을 때") && note.contains("calc.py") && !note.contains("{dir}"));
     h.post("/addons/calc", json!({"on": false})).unwrap();
-    assert_eq!(super::tools_note(h.s(), "환율 알려 줘", &Value::Null), "");
+    // Mac 에는 딸린 도구가 늘 있어 빈 글이 아닐 수 있다
+    assert!(!super::tools_note(h.s(), "환율 알려 줘", &Value::Null).contains("환율 계산"));
     let d = h.get("/palette");
     let cells = |i: usize| ["say", "key", "key_taken"].map(|k| d["items"][i][k].clone());
     assert_eq!(json!([cells(0), cells(1)]), json!([["회의 정리하기", "cmd+shift+f7", null], ["둘째", "", "addon:meet"]]));
