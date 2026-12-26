@@ -8,8 +8,8 @@
 .dig-pic{display:block;flex:none;aspect-ratio:1}.dig-pic img{display:block;width:100%;height:100%;object-fit:contain}
 .dig-two{flex:1;min-height:0;display:flex}
 .dig-side{width:300px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line)}
-.dig-list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 8px 24px}
-.dig-list h3{padding:16px 12px 8px;font-size:12px;line-height:16px;font-weight:500;color:var(--faint);letter-spacing:inherit}
+.dig-list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 8px 24px;scroll-padding:8px}
+.dig-list h3{padding:16px 12px 8px;font-size:12px;line-height:16px;font-weight:500;color:var(--faint);letter-spacing:inherit}.dig-hl+h3{padding-top:8px}
 .dig-hl{position:absolute;left:8px;right:8px;top:0;border-radius:14px;background:var(--chosen);pointer-events:none;transition:transform .24s var(--dig),height .24s var(--dig)}
 #library.is-memo{--dig:cubic-bezier(.2,.8,.2,1)}
 .dig-row{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:14px;white-space:normal;overflow:hidden;text-align:left}.dig-row[aria-current]:hover{background:none}.dig-row[aria-current]{outline:none}
