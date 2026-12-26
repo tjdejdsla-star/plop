@@ -100,7 +100,14 @@ class Feed(http.server.SimpleHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Feed).serve_forever()
 PY
 (cd "$FEED" && exec /usr/bin/python3 "$OUT/feed.py" "$PORT") > "$OUT/feed.log" 2>&1 & SERVE=$!
-to_feed() { /usr/bin/sed -i '' "s#https://api.github.com/#http://127.0.0.1:$PORT/#g" "$ROOT/app/selfupdate.py"; /bin/launchctl kickstart -k "$JOB"; sleep 2; soon 60 is_up "$OLD_V"; }
+ask_here() {   # 1.21.0 부터의 본체는 새 판을 물을 곳을 등록 파일에서 읽는다
+  /usr/bin/plutil -replace EnvironmentVariables.PLOP_UPDATE_API -string "http://127.0.0.1:$PORT" "$PLIST"
+  /bin/launchctl bootout "$JOB"; sleep 3; /bin/launchctl bootstrap "gui/$(id -u)" "$PLIST"; soon 60 is_up "$1"
+}
+to_feed() {
+  [ -f "$ROOT/app/server.py" ] || { ask_here "$OLD_V"; return; }
+  /usr/bin/sed -i '' "s#https://api.github.com/#http://127.0.0.1:$PORT/#g" "$ROOT/app/selfupdate.py"; /bin/launchctl kickstart -k "$JOB"; sleep 2; soon 60 is_up "$OLD_V"
+}
 want "묻는 곳을 이 Mac 으로 돌렸다" to_feed
 
 after() {   # 새 판으로 바뀐 뒤 볼 것
@@ -150,7 +157,7 @@ must "밤에 앞 판을 다시 켠다" again; sleep 20
 want "되돌린 판은 밤에 저절로 다시 올라오지 않는다" is_up "$OLD_V"
 if nightly 5-undone; then no "되돌린 판을 저절로 올린다고 알리지 않는다"; else ok "되돌린 판을 저절로 올린다고 알리지 않는다"; fi
 cat "$OUT/5-undone.json"; echo
-for DB in "$ROOT/data/plop.db" "$ROOT/data/hub.db"; do [ ! -s "$DB" ] || break; done
+for DB in "$ROOT/data/plop.db" "$ROOT/data/hub.db" "$ROOT/plop.db"; do [ ! -s "$DB" ] || break; done
 /usr/bin/sqlite3 -cmd ".timeout 5000" "$DB" "delete from kv where k = 'selfupdate:auto_tried'; select 'kv', count(*) from kv"   # 되돌린 적이 없는 Mac 으로
 want "오늘 밤 저절로 올린다고 알린다" nightly 5-plan   # 되돌리기 전에 새 판이 진짜 GitHub 에 물어 둔 답이 남아 있어 다시 묻는다
 cat "$OUT/5-plan.json"; echo
@@ -161,11 +168,7 @@ sleep 4; shot 5-after
 if [ -n "$NEXT" ]; then
   echo "== 5-1. 새 판이 스스로 다음 판을 받고, 되돌아온다"
   NEXT_V="$(basename "$NEXT" .dmg)"; NEXT_V="${NEXT_V#plop-}"
-  to_feed_new() {
-    /usr/bin/plutil -insert EnvironmentVariables.PLOP_UPDATE_API -string "http://127.0.0.1:$PORT" "$PLIST"
-    /bin/launchctl bootout "$JOB"; sleep 3; /bin/launchctl bootstrap "gui/$(id -u)" "$PLIST"; soon 60 is_up "$NEW_V"
-  }
-  want "묻는 곳을 이 Mac 으로 돌렸다" to_feed_new
+  want "묻는 곳을 이 Mac 으로 돌렸다" ask_here "$NEW_V"
   offer "$NEXT"
   post /memos '{"text":"새 판에서 적은 메모"}' >/dev/null
   post /update/check '{}' | tee "$OUT/5-next.json"; echo

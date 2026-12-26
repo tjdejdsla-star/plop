@@ -158,6 +158,11 @@ want "시스템이 권한을 plop 앞으로 적는다" grep -q "|app.plop.server
 want "로그인할 때 켜지는 목록에도 plop" grep -q "app.plop.server" "$OUT/2-login-items.txt"
 grep -B8 -A12 "Identifier:.*app.plop.server" "$OUT/2-login-items.txt" | head -40 || true
 click "계속" || say_window
+if [ -d "/Applications/Google Chrome.app" ]; then   # Chrome 이 있는 Mac 에서만 나오는 장
+  want "Chrome 장" see "Chrome 을 연결해 주세요"
+  pic 2-chrome 2
+  click "나중에" || say_window
+fi
 want "얼마나 알아서 할까요" see "얼마나 알아서"
 click "Auto" || say_window
 pic 2-level 1
@@ -181,7 +186,21 @@ want "제자리에 놓인 앱의 서명이 온전하다" /usr/bin/codesign --ver
 quit_app
 
 echo "== 3. 다시 깔기, 지우기"
+CHROME="$HOME/Library/Application Support/Google/Chrome"; CARD="$CHROME/NativeMessagingHosts/app.plop.chrome.json"
+mkdir -p "$CHROME"   # Chrome 을 한 번이라도 켠 Mac
 installer "$OUT/new" | tee "$OUT/3-again.txt"
+card() { /usr/bin/plutil -extract "$1" raw -o - "$CARD"; }
+want "Chrome 에 plop 의 자리를 적어 둔다" soon test -s "$CARD"
+want "적어 둔 자리가 깔린 본체다" test "$(card path)" = "$RUN"
+# Chrome 이 부르는 대로 불러 본다. 연결을 누르지 않았으므로 plop 까지 닿고 거절(409)이 와야 한다
+"$PY" -I - "$RUN" "$(card allowed_origins.0)" > "$OUT/3-chrome.txt" 2>&1 <<'EOF' || true
+import json, struct, subprocess, sys
+said = json.dumps({"key": "A" * 43 + "="}).encode()
+got = subprocess.run(sys.argv[1:], input=struct.pack("=I", len(said)) + said, capture_output=True, timeout=30)
+print(got.returncode, got.stdout[4:].decode(), got.stderr.decode())
+EOF
+cat "$OUT/3-chrome.txt"
+want "Chrome 이 부른 본체가 도는 plop 에 닿는다" grep -q '"no": *409' "$OUT/3-chrome.txt"
 want "다시 깔아도 메모가 그대로" memo "처음 깐 plop 에 적은 메모"
 want "키도 그대로" sh -c "curl -fsS '$(url)/keybox' | grep -q sample"
 deny "여기까지 개발자 도구를 받으라는 창이 한 번도 뜨지 않았다" tools_window
@@ -350,6 +369,7 @@ if [ -n "$WIN" ] && see "Get started" 20; then
   click "Later" || say_window
   if see "Turn on Mac permissions" 8; then pic 8-mac 1; click "Later" || say_window
   else want "영어: 권한 장" see "Permissions are on"; click "Continue" || say_window; fi
+  if [ -d "/Applications/Google Chrome.app" ]; then want "영어: Chrome 장" see "Connect Chrome"; click "Later" || say_window; fi
   want "영어: 얼마나 물어볼지" see "How much should it ask?"
   pic 8-level 1
   click "Continue" || say_window
