@@ -115,6 +115,13 @@ pub fn short(model: &str) -> String {
     NAMES.iter().find(|(k, _)| m.contains(k)).map(|x| numbered(x.1, model)).unwrap_or_default()
 }
 
+/// AI 와 모델을 함께 적는 이름: Claude Opus 5.6, Gemini Neon 4, Codex GPT-6.3-astra. 모르는 모델이면 AI 만.
+pub fn full(ai: &str, model: &str) -> String {
+    let codex = !model.is_empty() && family(ai, model) == "codex";
+    let name = if codex { codex_label(model) } else { short(model) };
+    format!("{ai} {name}").trim().into()
+}
+
 pub fn effort_label(effort: &str) -> &'static str {
     match effort {
         "low" => "낮음",
@@ -176,5 +183,12 @@ mod tests {
         assert_eq!(["opus", "claude-opus-5-5-low", "claude-sonnet-5-20250929", "gemini-4-neon-high"].map(of), ["5.6", "5.5", "5", "4"]);
         assert_eq!(["sonnet", "google/gemma-4-12b", "gemini-helium-high", "gpt-6.3-astra"].map(of), [""; 4]);
         assert_eq!((short("gemini-4-neon-high"), short("gpt-6.3-astra")), ("Neon 4".into(), String::new()));
+    }
+
+    #[test]
+    fn an_ai_and_its_model_are_named_together_without_saying_a_word_twice() {
+        let of = |(ai, model): (&str, &str)| full(ai, model);
+        let said = [("Claude", "claude-opus-5-6"), ("Gemini", "gemini-4-neon-medium"), ("Codex", "gpt-6.3-astra"), ("Gemini", ""), ("내 AI", "qwen4-30b")];
+        assert_eq!(said.map(of), ["Claude Opus 5.6", "Gemini Neon 4", "Codex GPT-6.3-astra", "Gemini", "내 AI"]);
     }
 }
