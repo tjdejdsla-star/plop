@@ -138,9 +138,10 @@ function Click-Like($pattern, $limit = 20) {
     } "누를 것이 없어요: $pattern" $limit
     Click-Part (Window) $part
 }
-Check '결과에서 결과 파일 열기를 누르면: 쓰던 브라우저로 그 파일이 열림' {
+Check '결과의 파일을 누르면 옆에서 열리고, 거기서 결과 파일 열기를 누르면: 쓰던 브라우저로 그 파일이 열림' {
     Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
     Sees '성산 일출봉부터 가요'
+    Click-Like '여행\.md$'
     Click-Like '^결과 파일 열기$'
     $opened = & "$PSScriptRoot\..\window.ps1" -Opened '/jobs/\d+/file'
     Must $opened '브라우저가 열리지 않았어요'
