@@ -154,3 +154,67 @@ fn cmd_lines() {
         ],
     );
 }
+
+/// Super 에서도 브라우저가 로그인과 확장의 자료를 두는 폴더는 셸로 읽거나 고치지 못한다.
+#[test]
+fn the_browser_folder_is_closed_to_every_shell() {
+    let (g, store) = (windows(), crate::store::memory_store());
+    let run = |tool: &str, cmd: &str| {
+        let close = Some(super::super::look::Close { store: &store, job: None, deep: 0, args: &[] });
+        classify(&Desk { g: &g, cwd: &g.work, mode: &|_| Mode::Allow, close }, tool, &json!({"command": cmd})).kind
+    };
+    let shut: &[(&str, &str)] = &[
+        ("Bash", "cp ~/AppData/Local/Google/Chrome/User\\ Data/Default/Cookies a"),
+        ("Bash", "cp a \"$LOCALAPPDATA/Google/Chrome/User Data/Default/x\""),
+        ("Bash", "echo x > \"$LOCALAPPDATA/Google/Chrome/User Data/Default/x\""),
+        ("Bash", "cp a '/c/Users/user/AppData/Local/Google/Chrome/User Data/Default/x'"),
+        ("Bash", "cd \"$LOCALAPPDATA/Google/Chrome\" && cp a 'User Data/Default/x'"),
+        ("Bash", "cd ~/AppData/Local && cp a 'Google/Chrome/User Data/Default/x'"),
+        ("Bash", "D=\"$LOCALAPPDATA/Google/Chrome\"; cp a \"$D/User Data/Default/x\""),
+        ("Bash", "cp -r ~/AppData/Local/Google/Chrome a"),
+        ("Bash", "cp -r ~/AppData/Local/Google a"),
+        ("Bash", "python -c \"import os; open(os.path.join(os.environ['LOCALAPPDATA'],'Google','Chrome','User Data','x'),'w')\""),
+        ("Bash", "sqlite3 \"$LOCALAPPDATA/Microsoft/Edge/User Data/Default/Cookies\" 'select 1'"),
+        ("PowerShell", "Copy-Item a \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\x\""),
+        ("PowerShell", "Get-Content 'C:\\Users\\user\\AppData\\Local\\Google\\Chrome\\User Data\\Local State'"),
+        ("PowerShell", "Set-Content -Path \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\x\" -Value a"),
+        ("PowerShell", "Copy-Item a (Join-Path $env:LOCALAPPDATA 'Google\\Chrome\\User Data\\Default\\x')"),
+        ("PowerShell", "$d = \"$env:LOCALAPPDATA\\Google\\Chrome\"; Copy-Item a \"$d\\User Data\\Default\\x\""),
+        ("PowerShell", "[IO.File]::WriteAllText(\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\x\", 'a')"),
+        ("PowerShell", "cd \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\"; Copy-Item a Default\\x"),
+        ("PowerShell", "robocopy \"$env:LOCALAPPDATA\\Google\\Chrome\" a /E"),
+        ("Cmd", "copy a \"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\x\""),
+        ("Cmd", "type \"C:\\Users\\user\\AppData\\Local\\Google\\Chrome\\User Data\\Local State\""),
+        ("Cmd", "echo x > \"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\x\""),
+        ("Cmd", "cd /d \"%LOCALAPPDATA%\\Google\\Chrome\" & copy a \"User Data\\Default\\x\""),
+        ("Cmd", "xcopy /e \"%LOCALAPPDATA%\\Google\\Chrome\" a"),
+        ("Cmd", "set D=%LOCALAPPDATA%\\Google\\Chrome& copy a \"%D%\\User Data\\Default\\x\""),
+        ("Cmd", "set \"D=%LOCALAPPDATA%\\Google\\Chrome\" && copy a \"%D%\\User Data\\x\""),
+        ("Bash", "D=~/AppData/Local/Google/Chrome; cp -r $D a"),
+        ("PowerShell", "$d = \"$env:LOCALAPPDATA\\Google\\Chrome\"; Copy-Item a \"$d\\User Data\\x\"; $d = 'C:\\a'"),
+        ("Bash", "A=\"$LOCALAPPDATA/Google\"; B=\"$A/Chrome\"; cp a \"${B}/User Data/x\""),
+        ("Bash", "cp ~/AppData/Roaming/Mozilla/Firefox/Profiles/a/key4.db a"),
+        ("Cmd", "type %USERPROFILE%\\.ssh\\id_rsa"),
+        ("PowerShell", "type ~\\.ssh\\id_rsa"),
+        ("Cmd", "mklink /j g \"%LOCALAPPDATA%\\Google\\Chrome\""),
+    ];
+    let open: &[(&str, &str)] = &[
+        ("Bash", "\"/c/Program Files/Google/Chrome/Application/chrome.exe\" --version"),
+        ("Bash", "grep -rn 'Google/Chrome/User Data' src"),
+        ("Bash", "cp a ~/AppData/Local/Foo/b"),
+        ("Bash", "type git && ls ~/AppData/Local/Google/Chrome"),
+        ("Cmd", "type a.txt"),
+        ("PowerShell", "Copy-Item a \"$env:LOCALAPPDATA\\Foo\\b\""),
+        ("Cmd", "copy a \"%LOCALAPPDATA%\\Foo\\b\""),
+    ];
+    let bad: Vec<_> = shut
+        .iter()
+        .map(|r| (r, true))
+        .chain(open.iter().map(|r| (r, false)))
+        .filter_map(|((tool, cmd), want)| {
+            let got = run(tool, cmd);
+            ((got == Secret) != want).then(|| format!("{tool} {cmd}: {got:?}"))
+        })
+        .collect();
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}

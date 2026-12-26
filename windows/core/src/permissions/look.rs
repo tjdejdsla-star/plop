@@ -3,11 +3,11 @@
 use super::classify::{path_of, shell_of, WRITES};
 use super::code;
 use super::command::Desk;
-use super::place::{Ground, Spot};
+use super::place::{Ground, Spot, Style};
 use super::shell::progs::{self, git_args, has, plain, Names};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::{touches, Walk};
-use super::words::{secret, vault, KEYBOX, SECRET_FILE, VEIL};
+use super::words::{filled, secret, vault, KEYBOX, SECRET_FILE, VEIL};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
@@ -266,11 +266,12 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
     let feeds = FEEDS.is_match(text);
     let mut walk = Walk::new(d.g, res, d.cwd);
     // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
-    let inside = |walk: &Walk, w: &str, deep: bool| {
+    let within = |walk: &Walk, w: &str, deep: bool| {
         // D="…/Application Support/Google"; cp a "$D/Chrome/x": 빈칸이 든 값은 셸 읽기가 풀지 않아 여기서 이어 본다
         let held = || VAR.captures(w).is_some_and(|c| res.said.iter().any(|v| vault(&format!("{v}{}", &c[1]))));
         vault(w) || held() || w.len() < 1000 && !w.contains('\n') && walk.spots(w, deep).is_some_and(|v| v.iter().any(|s| vault(&s.show)))
     };
+    let inside = |walk: &Walk, w: &str, deep: bool| within(walk, w, deep) || w.contains(['$', '%']) && filled(text, w).iter().any(|f| within(walk, f, deep));
     let check = |walk: &Walk, w: &str, deep: bool| {
         let w = FINE.replace_all(w, " ");
         let w = w.trim();
@@ -285,7 +286,9 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
     };
     for p in &res.progs {
         walk.go(p);
-        let only = has(SEES, &p.name) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
+        // cmd 와 PowerShell 의 type 은 파일을 여는 말이다. bash 의 type 은 이름만 본다
+        let sees = has(SEES, &p.name) && !(p.name == "type" && d.g.style == Style::Windows);
+        let only = sees || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
         if has(progs::QUIET, &p.name) || only && !feeds {
             continue;
         }

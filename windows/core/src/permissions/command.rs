@@ -249,7 +249,7 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
         }
     }
     let mut out: Vec<String> = rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string).collect();
-    if p.name == "[read]" {
+    if matches!(p.name.as_str(), "[read]" | "[file]") {
         out.extend(res.words.iter().cloned());
     }
     out
