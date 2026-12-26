@@ -1,4 +1,4 @@
-// 지켜보기: 서버를 더하고, 꺼지면 묻고, 다시 켜지면 거두고, 빼고 되돌리기. 신호마다 묻기와 맡기기, 켜고 끄기.
+// 지켜보기: 서버를 더하고, 꺼지면 묻고, 다시 켜지면 거두고, 빼고 되돌리기. 바뀌면 알려 달라고 한 페이지. 신호마다 묻기와 맡기기, 켜고 끄기.
 import { createServer } from 'node:http';
 import { does } from '../hand.mjs';
 import { HERE, answer } from './asks.mjs';
@@ -38,6 +38,7 @@ export async function run(t) {
     await adding(t, blog);
     await falling(t, blog);
     await removing(t, blog);
+    await pages(t);
   } finally {
     await blog.down();
   }
@@ -145,5 +146,26 @@ async function removing(t, blog) {
     await t.press('#toast ' + does('undo'));
     await t.sees(row);
     if (!(await shop())) throw Error('다시 지켜보지 않아요');
+  });
+}
+
+async function pages(t) {
+  const page = t.page.locator('#library .line', { hasText: '동아리 신청' });
+  const kept = async () => (await watch(t)).pages.map(p => [p.url, p.want]);
+  const mine = [['https://school.example.com/apply', '신청 열리면 알려 줘']];
+  await t.check('지켜보는 페이지: 있을 때만 줄이 보이고, 빼고 되돌릴 수 있음', async () => {
+    await t.press('#rail ' + does('auto'));
+    await t.gone(rowOf(t, '페이지가 바뀌면'));
+    await t.post('/signals/page', { url: mine[0][0], title: '동아리 신청', want: '2시간마다 보고 ' + mine[0][1] });
+    await t.reload();
+    await open(t, '페이지가 바뀌면');
+    await t.sees(page.filter({ hasText: mine[0][1] }));
+    if (await t.count(does('au-do', { k: 'run' }))) throw Error('알리기만 하는데 맡기기를 고르게 해요');
+    await t.press(page.locator(does('au-unpage')));
+    await t.gone(page);
+    await t.same(async () => (await kept()).length, 0, '아직 지켜보고 있어요');
+    await t.press('#toast ' + does('undo'));
+    await t.sees(page);
+    await t.same(async () => JSON.stringify(await kept()), JSON.stringify(mine), '다시 지켜보지 않아요');
   });
 }

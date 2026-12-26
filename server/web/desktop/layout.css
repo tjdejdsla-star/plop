@@ -2,7 +2,7 @@
    글씨는 네 단계: ink 고른 것·제목·답할 질문, text 본문과 줄 제목, mute 안 고른 이름과 그림 단추, faint 둘째 줄·시간·구획 이름 */
 :host{
  --desk:#f7f7f7;--paper:#fff;--side:#fbfbfb;--inset:#efefef;--hover:#0000000a;--chosen:#00000012;
- --line:#00000014;--edge:#00000024;--ink:#1a1a1a;--text:#3c3c3c;--mute:#5f5f5f;--faint:#707070;--glint:#c8c8c8;--quiet:#9a9a9a;
+ --line:#00000014;--edge:#00000024;--ink:#1a1a1a;--text:#3c3c3c;--mute:#5f5f5f;--faint:#707070;--glint:#c8c8c8;--quiet:#8c8c8c;
  --bubble:#f1f1f1;--field:#fff;--gold:#f8c600;--turn:#ffda42;--turn-ink:#1d1909;--shade:0 7px 27px #00000013,0 1px 4px #00000009;
  --blur:rgb(255 255 255/.92);--super:#cf670b;--curve:cubic-bezier(.2,.77,.23,1);--sans:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
@@ -12,7 +12,7 @@
 }
 :host([data-theme=dark]){
  color-scheme:dark;--desk:#101010;--paper:#1d1d1d;--side:#191919;--inset:#121212;--chosen:#ffffff14;--hover:#ffffff0c;
- --line:#ffffff13;--edge:#ffffff24;--ink:#ececec;--text:#c4c4c4;--mute:#a0a0a0;--faint:#8a8a8a;--glint:#fff;--quiet:#737373;
+ --line:#ffffff13;--edge:#ffffff24;--ink:#ececec;--text:#c4c4c4;--mute:#a0a0a0;--faint:#8a8a8a;--glint:#fff;--quiet:#7a7a7a;
  --bubble:#2a2a2a;--field:#242424;--gold:#ffd60a;--turn:#ffd60a;--super:#ec8a34;--blur:rgb(35 35 35/.94);--shade:0 12px 36px #0005,0 1px 5px #0003
 }
 *,*::before,*::after{box-sizing:border-box}

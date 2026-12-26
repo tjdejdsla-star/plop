@@ -26,14 +26,14 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   const open=()=>page.goto(origin+'/').then(()=>at.waitFor()),pick=t=>menu.getByRole('button',{name:t,exact:true}).click();
   const now=s=>s.getAttribute('aria-valuetext'),press=async(s,...keys)=>{for(const k of keys)await s.press(k);return now(s)},shut=()=>page.keyboard.press('Escape').then(()=>menu.waitFor({state:'detached'}));
   const say=async()=>(await at.innerText()).split(/\s+/).filter(Boolean).join(' '),stops=async s=>{const got=[await press(s,'Home')];for(let i=+await s.getAttribute('aria-valuemax');i>0;i--)got.push(await press(s,'ArrowRight'));return got};
-  const send=async t=>{const n=sent.length;await page.locator('#entry').fill(t);await page.keyboard.press('Enter');for(let i=0;i<100&&sent.length===n;i++)await page.waitForTimeout(50);for(let i=0;i<100&&await page.locator('#entry').inputValue();i++)await page.waitForTimeout(50);const {engine,model,effort}=sent.at(-1);return [engine,model,effort]};
-  await open();assert.equal(await say(),'알아서');
+  const send=async t=>{const n=sent.length;await page.locator('#entry').fill(t);await page.keyboard.press('Enter');for(let i=0;i<100&&sent.length===n;i++)await page.waitForTimeout(50);for(let i=0;i<100&&!await page.locator('#composer .send.icon[title="보내기"]').count();i++)await page.waitForTimeout(50);const {engine,model,effort}=sent.at(-1);return [engine,model,effort]};
+  await open();assert.equal(await say(),'','only the ring while plop chooses');assert.match(await at.getAttribute('aria-label'),/알아서/);
   assert.deepEqual(await send('하나'),[undefined,undefined,undefined],'automatic sends nothing');
   // 알아서 두고 노력만
   await at.click();await menu.locator('[aria-label="노력 정도"][aria-valuetext]').waitFor();
   assert.equal(await model.getAttribute('tabindex'),'-1','no model to choose until an AI is picked');
   assert.deepEqual(await stops(effort),['알아서','낮음','보통','높음','아주 높음','완주']);
-  assert.equal(await press(effort,'ArrowLeft','ArrowLeft'),'높음');assert.equal(await say(),'알아서 높음');
+  assert.equal(await press(effort,'ArrowLeft','ArrowLeft'),'높음');assert.equal(await say(),'높음');
   await shut();assert.deepEqual(await send('둘'),[undefined,undefined,'high']);
   // AI 를 고르면 그 모델들, 노력은 고른 그대로
   await at.click();await pick('Claude');
@@ -61,14 +61,14 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   assert.deepEqual(await send('셋'),want);assert.deepEqual(await send('넷'),want,'it stays until changed');
   // 완주는 보낸 말 하나에만
   await at.click();await press(effort,'End');assert.equal(await say(),'Opus 완주');await shut();
-  assert.deepEqual(await send('다섯'),['claude','opus','max'],'the highest effort until the server knows this mode');
+  assert.deepEqual(await send('다섯'),['claude','opus','finish']);
   assert.equal(await say(),'Opus 높음');assert.deepEqual(await send('여섯'),want);
   await open();assert.equal(await say(),'Opus 높음','and after a reload');
   await at.click();await pick('알아서');await press(effort,'Home');await shut();assert.deepEqual(await send('일곱'),[undefined,undefined,undefined]);
   await at.click();await pick('Gemini');await shut();
   engines=state.engines=engines.slice(0,1);await page.addInitScript(require('./stream_fixture.cjs'),state);await open();
-  for(let i=0;i<60&&await say()!=='알아서';i++)await page.waitForTimeout(50);
-  assert.equal(await say(),'알아서','an AI that is gone goes back to automatic');
+  for(let i=0;i<60&&await say();i++)await page.waitForTimeout(50);
+  assert.equal(await say(),'','an AI that is gone goes back to automatic');
   assert.deepEqual(errors,[]);console.log('pick_ai_browser: ok');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

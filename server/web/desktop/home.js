@@ -72,7 +72,7 @@ function sayAtHome(text,ms=5200,id=0,tap=false,media=[],blocks=null){
   fillSay(text,media,blocks);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
   return true
  };
- if(shown)show();else sea.breathe(show,tap)
+ if(shown)show();else{fillSay(text,media,blocks);sea.breathe(show,tap)}
 }
 function fillSay(text,media=[],blocks=null){
  const el=q('#home-say'),now=text+JSON.stringify([media,blocks]);if(now===sayText&&el.childNodes.length)return;
@@ -93,13 +93,13 @@ function noteAnswers(){
  if(here)fillSay(richText(a),mediaOf(a),a.blocks);
  if(done&&!doc.hidden&&(here||homeSide==='talk'&&q('#home-side').offsetWidth)&&id>seenUpTo())saw(id)
 }
-/* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
+/* 보낸 말의 답이 다 오면(카드가 있으면 사진을 찾기 전에) 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
 function followAnswer(){
  clearTimeout(answerTimer);if(!isHome()||Date.now()>answerUntil)answerAfter=-1;
  showDoing();
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);return}
+ if(wait&&a&&+a.id>answerAfter&&(complete(a)||a.blocks)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);if(complete(a))return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */
@@ -226,6 +226,8 @@ function openSea(){
   const[cx,cy]=pill.clip(b.w,b.h);say.style.clipPath=pill.moving&&cx+cy>.5?`inset(0 ${cx/2}px ${cy}px round 19px)`:'';
   return{x:b.x+s.x,y:b.y+s.y+s.h/2,w:s.w,h:s.h,fr:s.fr,age:s.age,amp:s.amp,t:t%4000,floor:water.V.box.b*unit}
  }
+ /* 말풍선이 될 방울의 반지름(px): 답이 덮는 넓이를 따라 짧으면 작게 길면 크게(큰 물방울 62 에 6~22). 앱의 exhale 과 같은 식 */
+ const sayDrop=()=>{const was=say.hidden;say.hidden=false;const w=say.offsetWidth,h=say.offsetHeight;say.hidden=was;return Math.min(clamp(6*unit,(6+(Math.sqrt(w*h)/unit-40)*.07)*unit,22*unit),h/2)};
  const wake=()=>{if(raf<0)return;clearTimeout(rest);if(!raf)raf=requestAnimationFrame(frame)};
  /* 손: 누른 자리가 눌리고, 끌면 물이 따라온다. 지나간 자리에는 많아야 둘이 남는다 */
  const hand=e=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1;return[(e.clientX-o.left)/z/unit,(e.clientY-o.top)/z/unit]};
@@ -255,11 +257,12 @@ function openSea(){
   send(){if(!live())return;const c=spot(q('#composer'));water.unhear();water.V.from={x:c.x-c.w/2+Math.min(90/unit,c.w/4),y:c.y-c.h/2+14};water.play('send');wake()},
   /* 말풍선: 몸에서 한 방울이 흘러나와 앉으면 옆으로 퍼지며 글이 되고, 거둘 때는 도로 한 방울로 모아 삼킨다 */
   breathe(show,tap){
-   const lie=()=>{if(!show())return false;say.classList.remove('ink');if(live())pill.open(15);else pill.lay();wake();return true};
-   if(!live()){lie();return}
+   const lie=()=>{if(!show())return false;say.classList.remove('ink');if(live())pill.open(r);else pill.lay();wake();return true};
+   const r=live()?sayDrop():0;
+   if(!r){lie();return}
    const turn=sayTurn;let done=0;talk=performance.now()+4500;
-   const once=back=>{if(done)return;done=1;talk=0;if(!lie()&&back===true&&live())water.take(water.V.home.x,mouth(),15/unit)};   // 그 사이 거두라 했으면 그대로 도로 삼킨다
-   const mouth=()=>{const p=spot(q('#home-spot'));return p.y+p.h*.61+15/unit},out=()=>{if(turn!==sayTurn){talk=0;return}talk=performance.now()+1500;setTimeout(once,1500);water.speak(water.V.home.x,mouth(),15/unit,()=>once(true),tap)};
+   const once=back=>{if(done)return;done=1;talk=0;if(!lie()&&back===true&&live())water.take(water.V.home.x,mouth(),r/unit)};   // 그 사이 거두라 했으면 그대로 도로 삼킨다
+   const mouth=()=>{const p=spot(q('#home-spot'));return p.y+p.h*.61+r/unit},out=()=>{if(turn!==sayTurn){talk=0;return}talk=performance.now()+1500;setTimeout(once,1500);water.speak(water.V.home.x,mouth(),r/unit,()=>once(true),tap)};
    if(tap&&!water.busy()&&!water.own().length&&water.M.r>43)out();else water.call(out);
    setTimeout(once,4500);wake()
   },

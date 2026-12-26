@@ -23,6 +23,7 @@ CREATE INDEX IF NOT EXISTS sched_next ON sched(status, next);";
 
 pub fn table(s: &Store) {
     s.script(TABLE);
+    s.add_column("sched", "capped", "INTEGER");
 }
 
 /// 때가 되면 할 일의 종류
@@ -139,6 +140,8 @@ pub struct From<'a> {
     pub att: &'a str,
     /// 말한 스레드. 거기서 맡긴 일은 그 스레드에 이어 붙는다
     pub thread: Option<i64>,
+    /// 상한이 붙은 말(일 AI, 확장)로 만든 예약인가. 때가 되어 도는 일도 평소 단계를 넘지 못한다
+    pub capped: bool,
 }
 
 /// 예약 하나.
@@ -166,6 +169,7 @@ pub struct Booked {
     pub quiet: bool,
     pub checks: Checks,
     pub project: Option<String>,
+    pub capped: bool,
     pub more: More,
 }
 
@@ -194,6 +198,7 @@ impl Booked {
             quiet: r.b("quiet"),
             checks: serde_json::from_value(r.json("checks")).unwrap_or_default(),
             project: text("project"),
+            capped: r.b("capped"),
             more: More::read(s, id),
         }
     }
@@ -281,8 +286,8 @@ pub fn add(s: &Store, new: &New, from: From) -> Result<Booked, String> {
         }
         let (status, note) = if from_outside(from.src) { ("paused", Some(NEW_IS_OFF)) } else { ("on", None) };
         s.ins(
-            "INSERT INTO sched(text,att,want,kind,rule,say,next,status,last_note,src,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (&text, from.att, want, new.kind, new.when.rule.text(), &said, new.when.next, status, note, from.src, at, at),
+            "INSERT INTO sched(text,att,want,kind,rule,say,next,status,last_note,src,created,updated,capped) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (&text, from.att, want, new.kind, new.when.rule.text(), &said, new.when.next, status, note, from.src, at, at, from.capped.then_some(1)),
         )
     };
     extend(s, id, new, from.thread);
@@ -325,6 +330,11 @@ pub fn set_checks(s: &Store, id: i64, checks: &Checks) {
 
 pub fn set_project(s: &Store, id: i64, project: Option<&str>) {
     s.x("UPDATE sched SET project=?, updated=? WHERE id=?", (project, now(), id));
+}
+
+/// 상한을 붙인다. 사람이 뒤에 고쳐도 떼지 않는다.
+pub fn cap(s: &Store, id: i64) {
+    s.x("UPDATE sched SET capped=1 WHERE id=?", [id]);
 }
 
 pub fn set_when(s: &Store, id: i64, when: &When, said: &str) {

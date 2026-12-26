@@ -48,7 +48,7 @@ if (/HubApp/.test(navigator.userAgent) || window.hubAppShell || window.webkit?.m
 @font-face{font-family:'Pretendard Variable';font-weight:45 920;font-style:normal;font-display:swap;src:url('fonts/pretendard-variable.woff2?v=5adc70b0') format('woff2');}
 /* Layout: desktop = short brief + one phone; phone width = full-screen app. Black and white only; a clear water drop carries the motion. */
 :root{
-  --paper:#f2f2f2; --white:#ffffff; --ink:#0b0b0b; --ink2:#3b3b3b; --mute:#8b8b8b; --fill:#e6e6e6;
+  --paper:#f2f2f2; --white:#ffffff; --ink:#0b0b0b; --ink2:#3b3b3b; --mute:#6e6e6e; --fill:#e6e6e6;
   --font:"Inter Tight","Pretendard Variable",-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;
   --serif:"Instrument Serif","Pretendard Variable",serif;
 }
@@ -124,7 +124,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--mute);outlin
 .lab.pk[data-st="wait"] .dot{opacity:.7}
 .lab[data-st="need"] .dot{border:1.5px solid var(--s-ink)}
 @keyframes abBreath{50%{transform:scale(.8);opacity:.45}}
-.lab .absec{position:absolute;left:-31px;top:-21px;font-size:12px;color:var(--s-mute);opacity:.8;white-space:nowrap}
+.lab .absec{position:absolute;left:-31px;top:-21px;font-size:12px;color:var(--s-mute);white-space:nowrap}
 .lab .absec:empty{display:none}
 .lab .t{position:relative;display:block;width:max-content;min-width:1px;height:19.5px;line-height:19.5px;font-size:15px;font-weight:500;letter-spacing:-0.02em;white-space:pre}
 .lab.grp .t{display:flex;align-items:baseline;gap:7px;width:100%;font-weight:600;white-space:nowrap}
@@ -595,7 +595,7 @@ html.plop-starting body{background:var(--plop-surface,var(--white))}
 .sh-what{margin:0;font-size:14px;line-height:1.6;letter-spacing:-0.01em;color:var(--s-ink);opacity:.8}
 .sh-what.why{margin-top:8px;font-size:13px;opacity:.6}
 .tk-a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--s-mute);-webkit-tap-highlight-color:transparent}
-.sh-what.raw,.ask .w.raw{margin-top:6px;font-size:11px;letter-spacing:0;opacity:.55;word-break:break-all}
+.sh-what.raw,.ask .w.raw{margin-top:6px;font-size:11px;letter-spacing:0;opacity:.72;word-break:break-all}
 .ask .w.why{margin-top:-4px}
 .ask .w,.sh-what{word-break:keep-all;text-wrap:balance}
 .sh-left{margin:14px 0 0;font-size:12px;color:var(--s-mute)}
@@ -882,7 +882,7 @@ a.mc-row .chev{flex:none}
 .phone[data-c="k"] .md-cc{background:#161719}
 .md-cc-hd{display:flex;align-items:center;justify-content:space-between;padding:13px 12px 4px 16px}
 .md-cc-lang{font-size:12.5px;font-weight:500;color:var(--s-mute);letter-spacing:0}
-.md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--s-mute);background:transparent}
+.md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--ink2);background:transparent}
 .md-cc-cp:active,.md-cc-cp.ok{color:var(--s-ink)}
 .md-cc-pre{margin:0;padding:8px 16px 15px;overflow-x:auto;-webkit-overflow-scrolling:touch;font:13px/1.62 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--s-ink);white-space:pre;letter-spacing:0;user-select:text;-webkit-user-select:text}
 .md-cc.clamp .md-cc-pre{max-height:260px;overflow-y:auto}
@@ -1285,7 +1285,7 @@ body{line-height:1.5;letter-spacing:-0.012em}
    지킨 것: 흰 종이(어두우면 검정) 위 잉크 두 색, Pretendard 한 글씨, 위 줄 plop 로고와 ● Mac, 큰 제목, 알약 고르기, 물방울이 유일한 재질.
    새로 짠 것: 한 곳에 모은 색·높이·움직임 토큰, 떠 있는 유리 독(입력칸+탭), 높이가 있는 카드와 시트, 줄 문법(머리카락 구분선), 2px 초점 링.
    숫자의 원본은 여기다. 네이티브는 PlopStyle.swift 의 P 가 같은 숫자를 쓴다. */
-.phone[data-c="w"]{--s-bg:#ffffff;--s-ink:#0b0b0c;--s-body:#2a2a2e;--s-mute:#66666b;--s-faint:#737378;--s-fill:#f2f2f4;--s-fill2:#f7f7f8;--s-line:#e6e6e9;--s-hair:rgba(0,0,0,.075);--s-raise:#ffffff;--s-inv:#0b0b0c;--s-on-inv:#ffffff;--s-hl:#ffffff;--s-me:#f0f0f2;--s-plop:#f7f7f8;
+.phone[data-c="w"]{--s-bg:#ffffff;--s-ink:#0b0b0c;--s-body:#2a2a2e;--s-mute:#66666b;--s-faint:#6c6c71;--s-fill:#f2f2f4;--s-fill2:#f7f7f8;--s-line:#e6e6e9;--s-hair:rgba(0,0,0,.075);--s-raise:#ffffff;--s-inv:#0b0b0c;--s-on-inv:#ffffff;--s-hl:#ffffff;--s-me:#f0f0f2;--s-plop:#f7f7f8;
   --s-dock:#ffffff;--s-tabhl:#efeff1;--s-e1:0 1px 2px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.07);--s-e2:0 14px 34px -14px rgba(0,0,0,.20),0 3px 8px -3px rgba(0,0,0,.07),0 0 0 .5px rgba(0,0,0,.07);--s-e3:0 28px 70px -18px rgba(0,0,0,.30),0 0 0 .5px rgba(0,0,0,.07);--s-ring:#0b0b0c;--s-scrim:rgba(10,10,12,.22)}
 .phone[data-c="k"]{--s-bg:#000000;--s-ink:#f5f5f7;--s-body:#dedee2;--s-mute:#a1a1a6;--s-faint:#8e8e93;--s-fill:#1c1c1f;--s-fill2:#111113;--s-line:#2a2a2d;--s-hair:rgba(255,255,255,.085);--s-raise:#18181b;--s-inv:#f5f5f7;--s-on-inv:#000000;--s-hl:#3a3a3d;--s-me:#26262a;--s-plop:#161618;
   --s-dock:#1a1a1d;--s-tabhl:#36363a;--s-e1:inset 0 0 0 .5px rgba(255,255,255,.10);--s-e2:inset 0 0 0 .5px rgba(255,255,255,.11),inset 0 1px 0 rgba(255,255,255,.05),0 18px 44px -14px rgba(0,0,0,.85);--s-e3:inset 0 0 0 .5px rgba(255,255,255,.12),0 30px 80px -10px rgba(0,0,0,.9);--s-ring:#f5f5f7;--s-scrim:rgba(0,0,0,.6)}
@@ -2161,8 +2161,6 @@ html.wd-lg #kbBox:not(:has(>.mc-row:not(.kb-f)))>.mc-d{display:block}
 #wdS #pmBox::before,#wdS #pmBox::after{display:none!important}
 /* 검토 9(설정 3판) 고친 것 */
 #wdS .s3ub i{background:var(--s-ink)}
-#wdS .s3r.off .s3n{opacity:.45}
-#wdS .s3r.off .s3n b{color:var(--s-ink)}
 #wdS .s3sel{padding-right:14px;background-position:right 0 center;border-radius:0}
 #wdS .s3sel:hover{background-color:transparent;color:var(--s-ink)}
 #wdS .s3mo{display:inline-flex;align-items:center;gap:4px;margin:24px 0 0;padding:0;height:18px;border:0;background:none;font:500 13px/18px var(--font);color:var(--s-mute);cursor:pointer}
@@ -2304,7 +2302,7 @@ html.wd-on .phone[data-c="k"] .composer:has(textarea:focus-visible){box-shadow:v
 /* p16: 키 줄 결과 한 줄, 문제 줄 점 없음 */
 #wdS .s3kr .s3n small.ok{color:var(--s-ink)}
 #wdS .s3kr .s3n small.bad{color:var(--s-ink);font-weight:600}
-#wdS .s3kr .s3n small.na{opacity:.7}
+
 #wdS .s3kr .s3v .s3k2+.s3k2{margin-left:12px}
 /* p17: 결과 장 접는 줄 꺾쇠가 옛 position:absolute 에 끌려 왼쪽 위로 새던 것, 파일 경로는 물을 때만 */
 .wd-dn .fold>button::after{position:static!important;inset:auto!important;flex:none}
@@ -2374,7 +2372,7 @@ html.wd-on #wdMac{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-s
 #wdS .s3pl{position:relative;width:11px;height:11px;flex:none}
 #wdS .s3pl::before,#wdS .s3pl::after{content:"";position:absolute;left:4.9px;top:0;width:1.2px;height:11px;border-radius:1px;background:currentColor}
 #wdS .s3pl::after{transform:rotate(90deg)}
-#wdS .s3r.s3off .s3n{opacity:.45}
+#wdS .s3r.s3off .s3n b{color:var(--s-mute)}
 #wdS .s3kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border:1px solid var(--s3l);border-radius:4px;font:500 11px/1 var(--font);color:var(--s-mute);box-sizing:border-box}
 #wdS .s3nt{margin-left:0}
 #wdS .s3nt a{text-decoration:none}
@@ -2401,7 +2399,7 @@ html[data-pc="k"] #wdframe{background:#111;color:#eee} html[data-pc="k"] #wdfram
 html[data-pc="k"] .wd-th .th-retry{color:#f2f2f2}
 /* p43 문제 알리기 미리 보기 */
 #wdS .dsact{display:flex;gap:8px;justify-content:flex-end;margin-top:12px} #wdS .dsact a.s3b{text-decoration:none;display:inline-flex;align-items:center}
-#wdS .dspart.off .s3n{opacity:.5}
+#wdS .dspart.off .s3n b{color:var(--s-mute)}
 #wdS .s3foot.s3fl{text-align:left}
 #wdS .s3hit{animation:s3hit 1.3s ease-out}
 @keyframes s3hit{0%,35%{background:color-mix(in srgb,var(--s-ink) 8%,transparent)}100%{background:transparent}}
@@ -2612,7 +2610,7 @@ h1,h2,h3,p,ul{ margin:0; padding:0; } ul{ list-style:none; }
 /* 작성칸(유리는 여기에만) */
 .comp{ position:relative; margin:0 auto 16px; width:min(calc(100% - 32px),var(--compw,720px)); padding:12px 12px 8px 12px; border-radius:16px; }
 .comp input{ display:block; width:100%; border:0; background:transparent; outline:0; padding:2px 8px 12px; font-size:var(--t-body); }
-.comp input::placeholder{ color:var(--ink3); }
+.comp :is(input,textarea)::placeholder{ color:var(--ink3); opacity:1; }
 .comp .r{ display:flex; align-items:center; gap:8px; }
 .comp .c{ width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--well); color:var(--ink2); }
 .comp .c svg{ width:15px; height:15px; stroke-width:1.8; }
@@ -2950,7 +2948,7 @@ button.out .oa{ font-size:var(--t-sub); line-height:18px; color:var(--ink2); }
 .pane[data-mode="c"] .ft .comp.ln1{ margin:0 16px 16px; }
 .ft .acts{ padding:0 32px 12px; justify-content:flex-start; } .pane[data-mode="c"] .ft .acts{ padding:0 16px 12px; justify-content:flex-end; }
 .comp .snd{ transition:scale .3s cubic-bezier(.25,1.3,.5,1),opacity .2s; } .comp .snd:active{ scale:.9; }
-.comp:has(:is(input,textarea):placeholder-shown) .snd{ opacity:.28; }
+.comp:has(:is(input,textarea):placeholder-shown) .snd{ opacity:.42; }
 .comp:focus-within{ box-shadow:var(--rim),var(--glass-sh),0 0 0 3px color-mix(in srgb,var(--ink) 7%,transparent); }
 /* 목록 머리의 + 가 여는 한 줄 */
 .qadd{ display:flex; align-items:center; gap:8px; margin:16px 24px 0; padding:8px 8px 8px 16px; border-radius:16px; background:var(--paper); box-shadow:0 0 0 .5px var(--hair),0 8px 20px -16px rgb(0 0 0/.3); animation:qin .34s var(--m-sp) both; }
@@ -3285,7 +3283,7 @@ li.gone{ opacity:.45; }
 .settings-rail .s3fd{padding:12px 0 0} .settings-rail .s3find{background:color-mix(in srgb,var(--ink) 6%,transparent);height:30px;border-radius:8px;padding:0 10px;font-size:13px} .settings-rail .s3find:focus,.settings-rail .s3find:focus-visible{outline:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)} .settings-rail .s3nav[hidden]{display:none!important} .settings-rail .s3fr{padding:8px 0 0} .settings-rail .s3fi{padding:7px 12px} .settings-rail .s3fe{padding:8px 12px;margin:0;font-size:13px;color:var(--ink3)}
 .app.nar .settings-rail .s3fd{padding:0 0 4px} .app.nar .settings-rail .s3find{height:40px;border-radius:12px;font-size:16px;padding:0 14px} .app.nar .settings-rail .s3fi{padding:12px 0;border-radius:0;border-bottom:1px solid var(--hair)} .app.nar .settings-rail .s3fi b{font-size:17px;font-weight:500}
 .s3fd{padding:4px 10px 10px} .s3find{width:100%;height:34px;border-radius:10px;border:0;background:rgb(255 255 255/.08);color:var(--ink);padding:0 12px;font:inherit;font-size:var(--t-row);outline:none}
-.s3find::placeholder{color:var(--ink3)} .s3find:focus-visible{box-shadow:0 0 0 2px rgb(255 255 255/.18)}
+.s3find::placeholder{color:color-mix(in srgb,var(--ink) 68%,transparent)} .s3find:focus-visible{box-shadow:0 0 0 2px rgb(255 255 255/.18)}
 .s3fr{display:flex;flex-direction:column;gap:2px;padding:0 4px} .s3fi{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 12px;border-radius:10px;text-align:left;color:var(--ink);background:none;border:0;cursor:pointer;font:inherit}
 .s3fi:hover,.s3fi:focus-visible{background:var(--pick);outline:none} .s3fi b{font-size:var(--t-row);font-weight:500} .s3fi small{font-size:var(--t-meta);color:var(--ink3)} .s3fe{margin:6px 12px;font-size:var(--t-row);color:var(--ink3)}
 .s3find::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
@@ -4869,7 +4867,7 @@ function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null,of
 function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
 /* what the answering AI is doing right now, in the words the server chose (doing.rs). Kept for the desktop home too */
-function doingEvent(d){ D.doing=d; if(phase==='ponder'&&ROUTES[String(d.reply_id)]) setState(d.say,true) }
+function doingEvent(d){ D.doing=d; var m=d.do==='photo'&&tkFind(String(d.reply_id)); if(m&&m.soon&&!m.blocks){ m.blocks=m.soon; talkRender() } if(phase==='ponder'&&ROUTES[String(d.reply_id)]) setState(d.say,true) }
 function routeEvent(d){ if(!d) return; var w=ROUTES[String(d.reply_id)]; if(!w){ ROUTE_EARLY[String(d.reply_id)]=d; return } if(w.to) return; w.to=d.to==='task'?'task':'talk'; w.jobs=Array.isArray(d.jobs)?d.jobs:null; routeGo(w) }   // a second word about the same words is never used
 function routeOffer(kind,o){ if(!live) return; var say=kind==='task'?['일로 맡겼어요','대화로 바꾸기']:kind==='talk'?['맡아서 해 둘 수도 있어요','일로 맡기기']:['적어 뒀어요','되돌리기'];
   (function wait(n){ at(n?260:kind==='talk'?900:400,function(){ if(busy&&n<40) return wait(n+1); if(kind==='task'&&D.done.some(function(d){ return String(d.id)===String(o.job) })) return; toast(say[0],say[1],function(){ routeMove(kind,o) },0) }) })(0) }   // only once the drop has landed: nothing moves under the finger
@@ -7308,7 +7306,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk=out.slice(-40); talkRender() }
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
-  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
+  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); m.soon=m.done?null:richBlocks({blocks:d.blocks}); talkRender(); if(m.done&&!busy) idleState();
   if(d.extra&&d.extra.offer==='task') m.offer=true;   // the answer can be all there before the page knows these words' route: routeHold looks here
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
@@ -7733,7 +7731,7 @@ var BUZZ={light:8,soft:12,select:5,success:[10,40,14],warning:[18,60,18]}, lastB
 /* Native and web share three mono banks. Each [offset,length] pair is
    measured in 22050 Hz frames, whatever rate the file has (gpt is 44100).
    gpt is the persisted deep water key; its levels are already in the file. */
-var SPACK={"gpt":{"label":"물방울","path":"sounds/sc5.e01e494596dee90a.wav","scale":1,"table":{"press":[0,2307],"lift":[2748,2229],"burst":[5418,2307,8166,2436,11043,2338,13822,2194],"join":[16457,2114,19012,2127,21580,1807],"poke":[23828,2338],"drip":[26607,1605,28653,1380,30474,1592,32507,1941],"open":[34889,2229],"shut":[37559,2389],"pick":[40389,2436,43266,2194,45901,2307],"swap":[48649,1941],"place":[51031,2729],"step":[54201,1520],"send":[56162,2016],"rise":[58619,2229],"sip":[26607,1605,28653,1380,30474,1592],"gulp":[61289,2599,64329,2432,67202,2601,70244,2619],"bloom":[73304,1569],"think":[75314,1591,77346,2222,80009,2188,82638,2039],"gather":[85118,2444],"pinch":[88003,1986,90430,1965,92836,1974],"land":[95251,2023,97715,2410,100566,1973],"soak":[37559,2389,102980,2374],"back":[102980,2374],"done":[105795,2636,108872,2554],"answer":[111867,2409],"tab":[48649,1941],"tick":[54201,1520],"tap":[54201,1520],"pop":[48649,1941],"on":[34889,2229],"off":[51031,2729],"sheet":[56162,2016],"sheetx":[37559,2389],"ok":[105795,2636],"no":[102980,2374],"note":[114717,2354],"warn":[51031,2729]}},"acorn":{"label":"도토리","path":"sounds/sc5.8cb7c47e21d50b59.wav","scale":0.34,"table":{"press":[0,4227],"lift":[4491,4221],"burst":[8976,5233],"join":[14473,2426,17163,2426,19853,2426],"poke":[22543,2426],"drip":[25233,2426,27923,2426,30613,2426,33303,2426],"open":[35993,4476],"shut":[40733,4197],"pick":[45194,4216],"swap":[49674,2426],"place":[52364,4232],"step":[56860,4215],"send":[61339,6306],"rise":[67909,4180],"sip":[72353,2426,75043,2426,77733,2426,80423,2426,83113,2426,85803,2426,88493,2426,91183,2426,93873,2426,96563,2426,99253,2426,101943,2426,104633,2426],"gulp":[107323,6103],"bloom":[113690,4248],"think":[118202,2426,120892,2426,123582,2426,126272,2426,128962,2426,131652,2426,134342,2426,137032,2426],"gather":[139722,4221],"pinch":[144207,2426,146897,2426,149587,2426,152277,2426,154967,2426,157657,2426],"land":[160347,4166,164777,4196,169237,4188,173689,4208,178161,4219,182644,4217],"soak":[187125,4196],"back":[191585,4233],"done":[196082,12017],"answer":[208363,7232],"tab":[215859,2426],"tick":[218549,2426],"tap":[221239,2426],"pop":[223929,2426],"on":[226619,2426],"off":[229309,2426],"sheet":[231999,2426],"sheetx":[234689,2426],"ok":[237379,5207],"no":[242850,4198],"note":[247312,5244],"warn":[252820,4201]}},"island":{"label":"구름섬","path":"sounds/sc5.f73980b4f927ccef.wav","scale":0.34,"table":{"press":[0,5755],"lift":[6019,5755],"burst":[12038,6306],"join":[18608,2800,21672,2800,24736,2800],"poke":[27800,2800],"drip":[30864,2800,33928,2800,36992,2800,40056,2800],"open":[43120,5755],"shut":[49139,5713],"pick":[55116,5755],"swap":[61135,2800],"place":[64199,5755],"step":[70218,5755],"send":[76237,6306],"rise":[82807,5755],"sip":[88826,2800,91890,2800,94954,2800,98018,2800,101082,2800,104146,2800,107210,2800,110274,2800,113338,2800,116402,2800,119466,2800,122530,2800,125594,2800],"gulp":[128658,6306],"bloom":[135228,5755],"think":[141247,2800,144311,2800,147375,2800,150439,2800,153503,2800,156567,2800,159631,2800,162695,2800],"gather":[165759,5755],"pinch":[171778,2800,174842,2800,177906,2800,180970,2800,184034,2800,187098,2800],"land":[190162,5743,196169,5713,202146,5755,208165,5755,214184,5755,220203,5755],"soak":[226222,5755],"back":[232241,5755],"done":[238260,15347],"answer":[253871,8666],"tab":[262801,2800],"tick":[265865,2800],"tap":[268929,2800],"pop":[271993,2800],"on":[275057,2800],"off":[278121,2800],"sheet":[281185,2800],"sheetx":[284249,2800],"ok":[287313,8468],"no":[296045,5712],"note":[302021,8289],"warn":[310574,5755]}}};
+var SPACK={"gpt":{"label":"물방울","path":"sounds/sc5.9d79c5d573cf927c.wav","scale":1,"table":{"press":[0,2307],"lift":[2748,2229],"burst":[5418,2307,8166,2436,11043,2338,13822,2194],"join":[16457,2114,19012,2127,21580,1807],"poke":[23828,2338],"drip":[26607,1605,28653,1380,30474,1592,32507,1941],"open":[34889,2229],"shut":[37559,2389],"pick":[40389,2436,43266,2194,45901,2307],"swap":[48649,1941],"place":[51031,2729],"step":[54201,1520],"send":[56162,2016],"rise":[58619,2229],"sip":[26607,1605,28653,1380,30474,1592],"gulp":[61289,2599,64329,2432,67202,2601,70244,2619],"bloom":[73304,1569],"think":[75314,1591,77346,2222,80009,2188,82638,2039],"gather":[85118,2444],"pinch":[88003,1986,90430,1965,92836,1974],"land":[95251,2023,97715,2410,100566,1973],"soak":[37559,2389,102980,2374],"back":[102980,2374],"done":[105795,2636,108872,2554],"answer":[111867,2409],"tab":[48649,1941],"tick":[54201,1520],"tap":[54201,1520],"pop":[48649,1941],"on":[34889,2229],"off":[51031,2729],"sheet":[56162,2016],"sheetx":[37559,2389],"ok":[105795,2636],"no":[102980,2374],"note":[114717,2354],"warn":[51031,2729],"finish":[131274,10211],"step0":[141926,2095],"step1":[144462,1853],"step2":[146756,1831],"step3":[149028,1698],"step4":[151167,1631],"fast0":[153239,640],"fast1":[154320,640],"fast2":[155401,640],"fast3":[156482,640],"fast4":[157563,640],"stretch":[158644,1037]}},"acorn":{"label":"도토리","path":"sounds/sc5.8cb7c47e21d50b59.wav","scale":0.34,"table":{"press":[0,4227],"lift":[4491,4221],"burst":[8976,5233],"join":[14473,2426,17163,2426,19853,2426],"poke":[22543,2426],"drip":[25233,2426,27923,2426,30613,2426,33303,2426],"open":[35993,4476],"shut":[40733,4197],"pick":[45194,4216],"swap":[49674,2426],"place":[52364,4232],"step":[56860,4215],"send":[61339,6306],"rise":[67909,4180],"sip":[72353,2426,75043,2426,77733,2426,80423,2426,83113,2426,85803,2426,88493,2426,91183,2426,93873,2426,96563,2426,99253,2426,101943,2426,104633,2426],"gulp":[107323,6103],"bloom":[113690,4248],"think":[118202,2426,120892,2426,123582,2426,126272,2426,128962,2426,131652,2426,134342,2426,137032,2426],"gather":[139722,4221],"pinch":[144207,2426,146897,2426,149587,2426,152277,2426,154967,2426,157657,2426],"land":[160347,4166,164777,4196,169237,4188,173689,4208,178161,4219,182644,4217],"soak":[187125,4196],"back":[191585,4233],"done":[196082,12017],"answer":[208363,7232],"tab":[215859,2426],"tick":[218549,2426],"tap":[221239,2426],"pop":[223929,2426],"on":[226619,2426],"off":[229309,2426],"sheet":[231999,2426],"sheetx":[234689,2426],"ok":[237379,5207],"no":[242850,4198],"note":[247312,5244],"warn":[252820,4201]}},"island":{"label":"구름섬","path":"sounds/sc5.f73980b4f927ccef.wav","scale":0.34,"table":{"press":[0,5755],"lift":[6019,5755],"burst":[12038,6306],"join":[18608,2800,21672,2800,24736,2800],"poke":[27800,2800],"drip":[30864,2800,33928,2800,36992,2800,40056,2800],"open":[43120,5755],"shut":[49139,5713],"pick":[55116,5755],"swap":[61135,2800],"place":[64199,5755],"step":[70218,5755],"send":[76237,6306],"rise":[82807,5755],"sip":[88826,2800,91890,2800,94954,2800,98018,2800,101082,2800,104146,2800,107210,2800,110274,2800,113338,2800,116402,2800,119466,2800,122530,2800,125594,2800],"gulp":[128658,6306],"bloom":[135228,5755],"think":[141247,2800,144311,2800,147375,2800,150439,2800,153503,2800,156567,2800,159631,2800,162695,2800],"gather":[165759,5755],"pinch":[171778,2800,174842,2800,177906,2800,180970,2800,184034,2800,187098,2800],"land":[190162,5743,196169,5713,202146,5755,208165,5755,214184,5755,220203,5755],"soak":[226222,5755],"back":[232241,5755],"done":[238260,15347],"answer":[253871,8666],"tab":[262801,2800],"tick":[265865,2800],"tap":[268929,2800],"pop":[271993,2800],"on":[275057,2800],"off":[278121,2800],"sheet":[281185,2800],"sheetx":[284249,2800],"ok":[287313,8468],"no":[296045,5712],"note":[302021,8289],"warn":[310574,5755]}}};
 var SPKS=Object.keys(SPACK).map(function(id){return ['pk:'+id,SPACK[id].label]});
 var SN={s:'mid',h:'low',tone:'clear',ui:0,pk:'gpt',night:0,ri:1,c5:1};
 try {
@@ -7897,10 +7895,13 @@ var dropCues=new Set(['press','burst','join','lift','drip','poke','open','shut',
   'send','rise','sip','gulp','bloom','think','gather','pinch','land','soak','back','answer']);
 function waterFx(name,o){ if(flowOn) sfx(name,o,'drop') }
 var alertCues=new Set(['note','due','warn','done']);
+// 모델과 노력 막대: 완주(finish), 닿은 점(step0~4), 한 번에 건너뛸 때 지나는 점(fast0~4), 떠날 때(stretch). 이 소리가 없는 테마는 완주에만 그 테마의 done 을 낸다.
+var slideCues=/^(finish|(step|fast)[0-4]|stretch)$/;
+function slideFx(name){ if(!Object.prototype.hasOwnProperty.call(SPACK[SN.pk].table,name)){ if(name!=='finish') return; name='done' } sfx(name,null,'slide') }
 var SGAP={drip:110,think:140,step:400,note:500,due:500,warn:500,done:500}, SRUN={gap:90,win:600,max:3}, sLast=-1e9;
 function sfx(name,o,source){
   if(SN.s==='off'||!name||document.hidden) return;
-  if(!(source==='drop'&&dropCues.has(name)||source==='alert'&&alertCues.has(name))) return;
+  if(!(source==='drop'&&dropCues.has(name)||source==='alert'&&alertCues.has(name)||source==='slide'&&(name==='done'||slideCues.test(name)))) return;
   if(name!=='due'&&!Object.prototype.hasOwnProperty.call(SPACK[SN.pk].table,name)) return;
   var now=performance.now(); if(now-(sGap[name+'@']||-1e9)>=SRUN.win) sGap[name+'#']=0; sGap[name+'@']=now;
   if((sGap[name+'#']||0)>=SRUN.max||now-(sGap[name]||-1e9)<(SGAP[name]||SRUN.gap)) return; sGap[name]=now; sGap[name+'#']=(sGap[name+'#']||0)+1; sLast=sAny=sHeard=now; sLog.push([Math.round(now),name]); if(sLog.length>80) sLog.shift();
@@ -10131,7 +10132,7 @@ function autoOneHTML(key,m){ if(key==='addon:__mem') return memAutoHTML(m); cons
   else if(sg==='addon'){ if(r.last&&r.last.at) recent.push([dayTxt(r.last.at),r.last.note||r.last.text||r.last.summary||(r.last.ok===false?'못 했어요':'했어요')]); }
   else { if(r.last&&!a.hide) recent.push([dayTxt(r.last),'마지막으로 봤어요']); if(r.error) recent.push(['문제',String(r.error)]); }
   /* tidyauto-1217: 이름·한 문장·언제만. 받는 것·내놓는 것·권한·붙인 곳은 빼고, 내 기능은 지우기와 말로 고치기 */
-  const main=`<p class="crumb2">${sg==='sched'?'예약':sg==='addon'?'내 기능':'지켜보기'}</p>${a.tm?`<div class="bigtm">${a.tm}</div>`:''}<h2 class="dt">${esc(a.t)}</h2>${a.s?`<p class="gist">${esc(a.s)}</p>`:''}${sg==='addon'&&typeof NT!=='undefined'&&NT&&NT.aw[a.id]?`<p class="gist adw">${esc(AWS)}</p>`:''}${kv([[sg==='addon'||a.raw?.event?'언제':'반복',esc(sg==='addon'?(a.w||''):(a.rp||''))]].concat(a.on?[]:[['상태','꺼 둠']]).concat(sg==='addon'&&a.raw&&a.raw.error?[['문제',esc(a.raw.error)]]:[]))}${sg==='signal'&&a.id==='server'?watchHTML():a.raw?.event?evHTML(a):''}`;
+  const main=`<p class="crumb2">${sg==='sched'?'예약':sg==='addon'?'내 기능':'지켜보기'}</p>${a.tm?`<div class="bigtm">${a.tm}</div>`:''}<h2 class="dt">${esc(a.t)}</h2>${a.s?`<p class="gist">${esc(a.s)}</p>`:''}${sg==='addon'&&typeof NT!=='undefined'&&NT&&NT.aw[a.id]?`<p class="gist adw">${esc(AWS)}</p>`:''}${kv([[sg==='addon'||a.raw?.event?'언제':'반복',esc(sg==='addon'?(a.w||''):(a.rp||''))]].concat(a.on?[]:[['상태','꺼 둠']]).concat(sg==='addon'&&a.raw&&a.raw.error?[['문제',esc(a.raw.error)]]:[]))}${sg==='signal'&&a.id==='server'?watchHTML():sg==='signal'&&a.id==='page'?pagesHTML():a.raw?.event?evHTML(a):''}`;
   const srvX=sg==='signal'&&a.id==='server'?watchHTML():'';
   const [tA,bA]=place(m,`${sg==='addon'&&a.on&&!(a.raw&&a.raw.kind==='tool')?`<button class="btn k" data-act="addonrun" data-v="${esc(a.id)}">지금 하기</button>`:''}${sg==='addon'?`<button class="btn w" data-act="addondel" data-v="${esc(a.id)}">삭제</button>`:''}`);
   return `<div class="pg au1">${DH('','',tA,!m.deep)}<div class="bd">${body2(m,main,recent.length?`<p class="lab">최근에 한 것</p><ul class="log">${recent.map(r=>`<li><b>${esc(r[0])}</b><span>${esc(r[1])}</span></li>`).join('')}</ul>`:'')}</div>${foot(sg==='sched'?comp('말로 고치기 · "7시 반으로 바꿔 줘"','autofix:'+a.id):sg==='addon'?comp('말로 고치기 · "평일 아침 8시로 바꿔 줘"','addonfix:'+a.id):srvX?comp('지켜볼 서버 · "블로그 멈추면 알려 줘"','watchsay:'):'',bA)}</div>`; }
@@ -11039,6 +11040,7 @@ function onClick(e){
     case 'addondel': addonDel(v); break;
     case 'wadd': watchAdd(v); break;
     case 'wdel': watchDel(v); break;
+    case 'pdel': pageDel(v); break;
     case 'autoadd': sendToPlop(v||''); break;
     case 'sug': { const a=t.dataset.a; if(a==='unhide'){ const h=S.sugHid.find(x=>x.id===id); if(!h) break; S.sugHid=S.sugHid.filter(x=>x!==h); S.sugs=[h].concat(S.sugs); render(false); act('/suggest/'+id+'/unhide',{},'관심 없음을 되돌렸어요').then(()=>sugLoad(true),()=>sugLoad(true)); break; }
       const it=S.sugs.find(x=>x.id===id); if(!it) break; S.sugs=S.sugs.filter(x=>x!==it); const keep=a==='keep'; render(false);
@@ -11468,6 +11470,13 @@ function watchHTML(){ const X=S.sigX||{}, W=Array.isArray(X.servers)?X.servers:[
   const one=(t,sub,btn)=>`<div class="o"><span>${esc(t)}${sub?`<small class="wsub">${esc(sub)}</small>`:''}</span>${btn}</div>`;
   return (W.length?`<p class="lab">지켜보는 것</p><div class="oth wl">${W.map(w=>one(w.label,w.down?'꺼짐 · '+(w.since||''):w.kind==='control'?'서비스':host(w.url),`<button data-act="wdel" data-v="${esc(w.id)}">빼기</button>`)).join('')}</div>`:'')
     +(F.length?`<p class="lab">Mac 에서 도는 것</p><div class="oth wl">${F.map(f=>one(f.label,host(f.url),`<button data-act="wadd" data-v="${f.port}">지켜보기</button>`)).join('')}</div>`:''); }
+function pagesHTML(){ const all=Array.isArray((S.sigX||{}).pages)?S.sigX.pages:[];
+  const part=(name,L,sub)=>L.length?`<p class="lab">${name}</p><div class="oth wl">${L.map(p=>`<div class="o"><span>${esc(p.label)}<small class="wsub">${esc(sub(p))}</small></span><button data-act="pdel" data-v="${p.id}">빼기</button></div>`).join('')}</div>`:'';
+  return part('지켜보는 페이지',all.filter(p=>p.on),p=>p.lost?'읽지 못하고 있어요. 로그인이 풀렸는지 봐 주세요':p.want)+part('알려 드린 페이지',all.filter(p=>!p.on),p=>p.said||p.want); }
+function pageDel(id){ const put=(path,body)=>post('/signals/page'+path,body,15000).then(r=>{ sigUse(r); return r; });
+  put('/'+id+'/remove',{}).then(r=>{ const g=r&&r.removed, back=g&&g.on;
+    wToast('뺐어요',back?'되돌리기':null,back?()=>put('',{url:g.url,title:g.title,want:g.want,every:g.every}).then(()=>wToast('되돌렸어요'),()=>wToast('되돌리지 못했어요')):null,6000); },
+    ()=>wToast('빼지 못했어요. 잠시 뒤 다시 해 주세요')); }
 function sigUse(r){ if(r&&Array.isArray(r.sources)){ S.signals=r.sources; S.sigX=r; S.autoAt=Date.now(); } kick(); }
 function watchAdd(port){ const f=((S.sigX||{}).found||[]).find(x=>String(x.port)===String(port)); if(!f) return;
   post('/signals/server/add',{label:f.label,url:f.url},15000).then(r=>{ sigUse(r); wToast(f.label+' 서버를 지켜볼게요'); },e=>wToast(e&&e.plop?e.message:'더하지 못했어요. 잠시 뒤 다시 해 주세요')); }

@@ -241,7 +241,12 @@ fn hand_in(app: &A, src: &str, text: &str, wrote: f64, say: impl Fn(&str) + Send
         talk::held::offline(app, &text, src, wrote);
         return say(&i18n::note("plop 이 꺼져 있던 동안 보낸 말이라 받아 뒀어요. 차례로 할게요."));
     }
-    let out = match talk::take(app, Line { text, src: src.into(), mode: "auto".into(), ..Line::default() }) {
+    answer(app, Line { text, src: src.into(), mode: "auto".into(), ..Line::default() }, say);
+}
+
+/// 말 하나를 맡기고, 일로 올렸는지나 대화의 답을 say 로 옮긴다.
+pub fn answer(app: &A, line: Line, say: impl Fn(&str) + Send + 'static) {
+    let out = match talk::take(app, line) {
         Ok(out) => out,
         Err(b) => return say(&i18n::note(&b.msg)),
     };

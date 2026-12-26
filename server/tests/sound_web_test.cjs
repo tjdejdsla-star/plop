@@ -10,6 +10,7 @@ assert.deepEqual(Object.keys(registry),['gpt','acorn','island']);
 assert.deepEqual(Object.values(registry).map(b=>b.label),['물방울','도토리','구름섬']);
 // The water bank is a mastered set at 44.1 kHz: its levels are in the file, and its movements have their own number of takes.
 const takes={gpt:{burst:4,join:3,drip:4,sip:3,pick:3,gulp:4,think:4,pinch:3,land:3,soak:2,done:2}};
+const slide=/^(finish|(step|fast)[0-4]|stretch)$/;   // the model and effort sliders: only the water bank has these
 const others={join:3,drip:4,sip:13,think:8,pinch:6,land:6};
 for(const [id,{label,path,scale,table}] of Object.entries(registry)){
  const wav=fs.readFileSync(web+'/'+path);
@@ -20,10 +21,12 @@ for(const [id,{label,path,scale,table}] of Object.entries(registry)){
  assert.equal(wav.readUInt16LE(22),1);
  assert.equal(wav.readUInt16LE(34),16);
  assert.equal(scale,id==='gpt'?1:.34);
- assert.deepEqual(Object.keys(table),Object.keys(registry.gpt.table));
- assert.equal(Object.keys(table).length,37);
+ const cues=Object.keys(table).filter(k=>!slide.test(k));
+ assert.deepEqual(cues,Object.keys(registry.gpt.table).filter(k=>!slide.test(k)));
+ assert.equal(cues.length,37);
+ assert.equal(Object.keys(table).length,id==='gpt'?49:37);
  const ranges=Object.values(table).flat().length/2;
- assert.equal(ranges,id==='gpt'?61:71);
+ assert.equal(ranges,id==='gpt'?73:71);
  for(const [cue,pairs] of Object.entries(table)){
   assert.equal(pairs.length,2*(count[cue]||1));
   for(let i=0;i<pairs.length;i+=2){
@@ -79,7 +82,7 @@ for (const sampleRate of [22050,44100,48000]) {
        seen.add(hash);
      }
    }
-   assert.equal(seen.size,id==='gpt'?49:73,id);   // water movements that share a sound (shut and back) count once
+   assert.equal(seen.size,id==='gpt'?61:73,id);   // water movements that share a sound (shut and back) count once
    assert(mix.every(v=>Math.abs(v)*1.5*1.123<1),id);
  }
  assert.equal(alerts.size,13);   // the water done chime has two takes

@@ -1,4 +1,5 @@
 // plop 과 이어져 있다가, plop 이 맡은 일을 plop 이 연 탭에서만 한다.
+// 사용자의 탭은 위쪽 단추로 맡겼을 때만 그 글을 한 번 읽는다.
 // 이 컴퓨터의 plop 에 이쪽에서 먼저 잇는다. 기다리는 문을 열지 않으므로 다른 프로그램이 들어올 자리가 없다.
 // plop 의 공개 열쇠(home.js)는 이 폴더에 함께 있고 이 폴더는 관리자만 고칠 수 있다. 그래서 plop 인 척하는 프로그램의 말은 풀리지 않는다.
 import { HOME, MARK, PORT } from './home.js';
@@ -9,6 +10,7 @@ const text = new TextEncoder();
 const none = new Uint8Array(0);
 let line = null;
 let owned = null;
+let speak = null;
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // ---------------------------------------------------------------- 잇기
@@ -47,6 +49,7 @@ async function greet(port) {
 
 function keep(ws, say, open) {
   line = ws;
+  speak = say;
   ws.onmessage = async (e) => {
     let m;
     try {
@@ -55,6 +58,7 @@ function keep(ws, say, open) {
       return ws.close(); // 고쳤거나 차례가 어긋난 말
     }
     if (m.ping) return say({ pong: true });
+    if (m.hand) return told(m);
     let out;
     try {
       out = { ok: true, ...(await act(m)) };
@@ -66,6 +70,7 @@ function keep(ws, say, open) {
   ws.onclose = ws.onerror = () => {
     if (line !== ws) return;
     line = null;
+    told(CUT);
     setTimeout(connect, 2000);
   };
 }
@@ -92,10 +97,47 @@ function connect() {
 }
 
 chrome.runtime.onMessage.addListener((m, from, reply) => {
-  if (from.origin !== self.location.origin || m.do !== 'state') return false; // 페이지 안에서 온 말은 듣지 않는다
-  connect().then(reply);
+  if (from.origin !== self.location.origin) return false; // 페이지 안에서 온 말은 듣지 않는다
+  if (m.do === 'state') connect().then(reply);
+  else if (m.do === 'hand') hand(m).then(reply, () => reply({ ok: false, say: 'plop 에 보내지 못했어요. 다시 해 주세요.' }));
+  else return false;
   return true;
 });
+
+// ---------------------------------------------------------------- 보던 페이지 맡기기
+// 사용자가 위쪽의 plop 단추를 누르고 한 줄을 적었을 때만, 그 탭을 한 번 읽어 plop 에 넘긴다
+const PIECE = 10000; // 잠긴 말 하나는 64KB 까지다. 글자 하나가 길어도 6바이트다
+const CUT = { ok: false, say: 'plop 과 연결이 끊겼어요. plop 에 들어왔는지 보고 다시 보내 주세요.' };
+let hands = 0;
+let waits = null;
+
+async function hand({ say, tab }) {
+  if (!(await connect())) return { ok: false, say: 'plop 과 이어져 있지 않아요.' };
+  const { text: all = '', ...seat } = tab ? await look(tab) : {};
+  const k = (hands += 1);
+  for (let i = 0; i < all.length; i += PIECE) speak({ hand: k, page: all.slice(i, i + PIECE) });
+  speak({ hand: k, say, ...seat });
+  return new Promise((ok) => {
+    waits = ok;
+    if (!line) told(CUT);
+  });
+}
+
+async function look(id) {
+  const t = await chrome.tabs.get(id);
+  const seat = { url: t.url, title: (t.title || '').slice(0, 200) };
+  const ask = { do: 'text', from: 0, most: 200000, picked: 6000, at: new URL(t.url).origin };
+  // 글을 읽을 수 없는 페이지(PDF 처럼)는 주소만 넘긴다
+  const [got] = await chrome.scripting.executeScript({ target: { tabId: id, frameIds: [0] }, func: page, args: [ask] }).catch(() => []);
+  return got?.result?.text === undefined ? seat : { ...seat, text: got.result.text, picked: got.result.picked };
+}
+
+// 일로 맡겼다는 말이나 대화의 답. 그 사이 창을 닫았으면 plop 에서 본다
+function told(m) {
+  if (!waits || (m.hand && m.hand !== hands)) return;
+  waits({ ok: m.ok, say: m.say });
+  waits = null;
+}
 
 // ---------------------------------------------------------------- 내가 연 탭
 async function tabs() {

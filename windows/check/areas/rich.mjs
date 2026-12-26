@@ -24,6 +24,7 @@ export async function run(t) {
     await charts(t);
     await film(t);
     await later(t);
+    await slow(t, web);
   } finally {
     web.close();
   }
@@ -48,6 +49,20 @@ async function places(t, web) {
     const words = await t.text(SAY);
     if (/[|`]|\*\*|\]\(/.test(words)) throw Error('기호가 보여요: ' + words);
     if (words.split('별빛온실').length !== 2) throw Error('같은 말이 두 번 보여요: ' + words);
+  });
+}
+
+async function slow(t, web) {
+  await t.check('사진을 찾는 데 오래 걸려도: 글과 카드가 먼저 나오고, 찾은 사진은 그 자리에 채워짐', async () => {
+    web.slow = 1500;
+    try {
+      await talk(t, '은하수 온실은 어때?', `조용해서 좋아요.\n\n${fence('곳', '은하수 온실 | 저녁에도 열어요 | 은하수 온실')}`, '.rt-it >> text=저녁에도 열어요');
+      if (await t.page.locator(SAY + ' img').count()) throw Error('사진이 벌써 있어서 먼저 나온 것인지 알 수 없어요');
+      if (/[|`]/.test(await t.text(SAY))) throw Error('기호가 보여요: ' + await t.text(SAY));
+      await loaded(t, SAY, 1);
+    } finally {
+      web.slow = 0;
+    }
   });
 }
 

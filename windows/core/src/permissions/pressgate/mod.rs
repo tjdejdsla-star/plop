@@ -5,6 +5,7 @@
 //!   tool    누르는 프로그램에 준 인자
 //!   script  AppleScript 와 JXA 의 글
 //!   code    그 밖의 코드와 글
+//!   brings  코드가 불러 쓰는 다른 파일
 //!   feed    명령이 돌리는 글을 다른 파일이나 다른 명령에서 받을 때 그것을 찾기
 //!   linked  바깥 도구(MCP)가 받은 것 읽기
 //!   pc      윈도우의 SendKeys 와 UI 자동화
@@ -12,6 +13,7 @@
 //! 무엇을 누르는지는 AI 가 적은 말이 아니라 그 표와 스크립트에 적힌 이름으로 본다. 이름을 확실히 알 때만 지나가고,
 //! 좌표, Enter, 읽을 수 없는 스크립트는 이름으로 찾아 누르라고 돌려준다. 사용자가 화면 보기로 직접 누르는 것은 이 길을 지나지 않는다.
 //! 미리 지어 둔 프로그램이 속에서 누르는 것과, 앱이 이름을 엉뚱하게 붙인 단추는 가려내지 못한다. 돌릴 파일이 아직 없어 못 읽은 것은 outbox 가 묻는다.
+mod brings;
 mod code;
 mod feed;
 mod linked;
@@ -30,8 +32,10 @@ use super::shell::progs::{self, git_args, git_twisted, plain};
 use super::shell::{scan_with, Prog, Scan, Shell, LIST};
 use super::Call;
 use crate::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
 /// 스크립트 속의 스크립트를 이만큼까지 따라간다
 const DEEP: u8 = 3;
@@ -76,7 +80,7 @@ pub fn outside(app: &A, g: &Ground, call: &Call<'_>, cwd: &str) -> bool {
 
 /// 이 도구 부르기에 걸리는 누르기가 있나. 여럿이면 모르는 것이 하나라도 있을 때는 모르는 것, 아니면 모두 적는다.
 pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
-    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new() }.all(tool, input);
+    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new(), been: BTreeSet::new(), dirs: BTreeSet::new() }.all(tool, input);
     let no = |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand });
     if hits.contains(&Hit::Own) {
         return no(chrome::OWN, BY_SELF, String::new());
@@ -109,6 +113,9 @@ struct Reader<'a> {
     hits: Vec<Hit>,
     /// 속을 본 스크립트와 그때의 deep. 서로 부르는 스크립트를 되풀이해서 읽지 않는다.
     seen: BTreeMap<(PathBuf, Vec<String>), u8>,
+    /// 불러 쓰는 파일을 찾을 폴더들: 명령이 지나온 곳, 찾으라고 적어 둔 곳
+    been: BTreeSet<PathBuf>,
+    dirs: BTreeSet<PathBuf>,
 }
 
 /// 명령 한 줄과 그것을 읽은 것.
@@ -148,8 +155,7 @@ impl Reader<'_> {
     }
 
     fn code(&mut self, text: &str, apple: bool) {
-        self.hits.extend(code::read(text, apple));
-        self.hits.extend(pc::read(text));
+        self.hits.extend(read(text, apple));
         self.asides(text);
     }
 
@@ -346,6 +352,7 @@ impl Reader<'_> {
             self.unknown();
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
+        let mut scripts = vec![];
         for s in runs::opened(g, res, cwd, text) {
             if !s.laid && !self.fresh(&s.path, &s.args) {
                 continue;
@@ -354,9 +361,13 @@ impl Reader<'_> {
                 Some(sh) => self.shell(sh, &s.body, s.here.as_ref().unwrap_or(cwd), &s.args, deep + 1),
                 // 다른 글자 모음으로 적은 스크립트는 읽을 수 없다
                 None if apple && s.body.contains('\u{fffd}') => self.unknown(),
-                None => self.code(&s.body, apple),
+                None => {
+                    self.code(&s.body, apple);
+                    scripts.extend(s.path.parent().map(|dir| (dir.to_path_buf(), s.body)));
+                }
             }
         }
+        self.brings(line, text, scripts);
         // 방금 적어 osascript 로 돌리는 글: echo … | tee a.applescript
         for (k, _) in res.progs.iter().enumerate().filter(|(_, p)| apple && p.name == "tee") {
             let docs = res.docs.iter().filter(|d| d.0 == k).map(|d| d.1.clone());
@@ -367,6 +378,27 @@ impl Reader<'_> {
         self.hits.extend(fed.dark.then_some(Hit::Unknown));
         fed.files.iter().for_each(|f| self.look(f, cwd, apple));
     }
+}
+
+/// 코드에 걸린 것들. 글만 보고 정해지는 것이라, 되풀이해 돌리는 시험의 큰 글은 읽은 것을 기억해 둔다.
+fn read(text: &str, apple: bool) -> Vec<Hit> {
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    static KEPT: LazyLock<Mutex<HashMap<u64, Vec<Hit>>>> = LazyLock::new(Mutex::default);
+    let read = || [code::read(text, apple), pc::read(text)].concat();
+    if text.len() < 4096 {
+        return read();
+    }
+    let key = KEY.hash_one((text, apple));
+    if let Some(hits) = KEPT.lock().unwrap().get(&key) {
+        return hits.clone();
+    }
+    let hits = read();
+    let mut kept = KEPT.lock().unwrap();
+    if kept.len() >= 4000 {
+        kept.clear();
+    }
+    kept.insert(key, hits.clone());
+    hits
 }
 
 /// 좌표나 코드 한 덩이로만 누르는 화면 도구인가.

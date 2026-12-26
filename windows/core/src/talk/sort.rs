@@ -152,7 +152,8 @@ impl Said<'_> {
     fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
         let line = self.line;
         let thread = line.here["thread"].as_i64();
-        let from = schedule::row::From { src: &line.src, want: line.want.as_deref(), effort: line.here["effort"].as_str(), att: &line.att, thread };
+        let (effort, capped) = (line.here["effort"].as_str(), truthy(&line.here["capped"]));
+        let from = schedule::row::From { src: &line.src, want: line.want.as_deref(), effort, att: &line.att, thread, capped };
         let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
         let mut out = json!({"parts": []});
         if !got.rest.is_empty() {
@@ -193,11 +194,19 @@ impl Said<'_> {
         if let Some(w) = self.line.att.is_empty().then(|| signals::at_once(self.app, self.bare, self.front(asked))).flatten() {
             return Some(json!({"parts": [], "talk": self.tell(&w.say), "watch": w.did, "item": w.item}));
         }
+        if let Some(say) = self.to_watch() {
+            return Some(json!({"parts": [], "talk": self.tell(&say)}));
+        }
         if let Some(out) = self.to_memo(asked) {
             return Some(out);
         }
         let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
         Some(json!({"parts": [], "talk": self.tell(&say)}))
+    }
+
+    /// 주소와 함께 "바뀌면 알려 줘"라고 한 말. 맡긴 일은 사용자의 Chrome 에 볼 곳을 걸어 둘 수 없다.
+    fn to_watch(&self) -> Option<String> {
+        (self.line.att.is_empty() && !truthy(&self.line.here["capped"])).then(|| signals::web::at_once(self.app, self.bare)).flatten()
     }
 
     /// 내 기능에게 가는 말. 제안을 기다리는 스레드에서 한 말은 그 제안의 것이라, 기억이나 메모보다 먼저 본다.

@@ -1,6 +1,7 @@
 //! 진짜 Chrome 으로 보는 시험이 켜는 plop(windows/check/chrome/live.mjs). 보통 시험에서는 돌지 않는다.
 use super::*;
 use crate::permissions::{levels::Level, round};
+use crate::signals::web;
 use crate::store::{memory_store, NewJob};
 use std::io::{BufRead, Write};
 
@@ -12,6 +13,7 @@ fn serve_for_the_browser() {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let app = App::with(rt.handle().clone(), memory_store());
     app.store.set("paused", true);
+    conf::save(json!({"talk_front": false})).unwrap(); // 맡긴 말을 AI 없이 규칙으로 가른다
     let door = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     app.opened_at(door.local_addr().unwrap().port());
     rt.spawn(crate::http::serve(app.clone(), door));
@@ -47,6 +49,20 @@ fn serve_for_the_browser() {
             }
             "state" => look(&app),
             "asks" => json!(app.store.q("SELECT status, note, title FROM asks ORDER BY id", []).into_iter().map(|r| json!(r.0)).collect::<Vec<_>>()),
+            "said" => json!(app.store.q("SELECT text FROM entries ORDER BY id", []).into_iter().map(|r| json!(r.0)).collect::<Vec<_>>()),
+            // 지켜보는 페이지를 한 차례 본다. AI 대신, 새로 생긴 줄에 "열렸"이 있으면 되었다고 한다
+            "watch" => {
+                app.store.x("UPDATE watched SET seen=0 WHERE state='on'", []);
+                let asked = std::cell::Cell::new(0);
+                let judge = |prompt: &str| {
+                    asked.set(asked.get() + 1);
+                    let new = prompt.split("새로 생긴 줄 -----\n").nth(1)?.split("\n----- 없어진").next()?;
+                    web::verdict(&json!({"met": new.contains("열렸"), "say": "신청이 열렸어요."}).to_string())
+                };
+                web::look(&app, &|url| glance(&app, url), &judge);
+                let told = app.store.q("SELECT text FROM msgs WHERE agent='pages' ORDER BY id", []);
+                json!({"pages": web::list(&app.store), "asked": asked.get(), "told": told.iter().map(|r| r.s("text")).collect::<Vec<_>>()})
+            }
             "drop" => {
                 *app.of::<Link>().line.lock() = None;
                 json!({})

@@ -276,7 +276,7 @@ export function page(ask) {
       if (deep && showing(el)) all += '\n' + [...deep.children].map((c) => c.innerText || '').join('\n');
     }
     all = all.replace(/\n{3,}/g, '\n\n');
-    return { text: all.slice(ask.from, ask.from + ask.most), all: all.length };
+    return { text: all.slice(ask.from, ask.from + ask.most), all: all.length, picked: ask.picked ? String(getSelection()).slice(0, ask.picked) : undefined };
   }
 
   // 확장이 주소를 본 뒤 다른 곳으로 넘어간 페이지

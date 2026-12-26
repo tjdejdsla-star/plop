@@ -14,6 +14,8 @@ const BIG: u64 = 512 * 1024;
 /// 한 명령에서 속을 볼 파일 수. 이름을 별표로 적은 것까지 풀 때는 더 본다
 const MOST: usize = 8;
 const MANY: usize = 40;
+/// 끝 이름을 빼고 적은 것에 붙여 볼 것들
+pub const ENDS: [&str; 7] = ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"];
 
 /// 명령이 돌리는 스크립트 하나와 그 글.
 pub struct Script {
@@ -51,14 +53,18 @@ pub fn there(path: &Path) -> bool {
     !path.to_string_lossy().starts_with("//") && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= BIG)
 }
 
+/// 하루 안에 적히거나 옮겨 온 파일인가. 허용도 하루 동안만 기억한다.
+pub fn recent(path: &Path, now: f64) -> bool {
+    crate::os::changed(path).is_none_or(|at| now - at < 86400.0)
+}
+
 /// 돌리려는 파일들. 아직 없는 것도 든다.
 fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
     let mut walk = Walk::new(g, res, cwd);
     let mut out = vec![];
     for p in &res.progs {
         walk.go(p);
-        // 끝 이름을 빼고 적은 것은 붙을 만한 것마다 본다
-        let first: Vec<String> = loads(p).iter().flat_map(|f| ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"].map(|end| format!("{f}{end}"))).collect();
+        let first: Vec<String> = loads(p).iter().flat_map(|f| ENDS.map(|end| format!("{f}{end}"))).collect();
         let mut cands: Vec<(&str, &[String])> = first.iter().map(|f| (f.as_str(), &[][..])).collect();
         let low = p.head.to_lowercase();
         if p.head.contains(['/', '\\']) || [".ps1", ".bat", ".cmd", ".sh", ".py", ".js", ".vbs"].iter().any(|e| low.ends_with(e)) {
@@ -74,8 +80,11 @@ fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
         }
         for (c, args) in cands.into_iter().filter(|(c, _)| c.len() < 400) {
             let c = &unaddressed(c);
-            // env HOME=/x bash ~/a.sh 의 ~ 는 바꾸기 전의 집이다. 자리를 믿지는 않아도 속은 본다
-            for s in walk.spots(c, p.deep).or_else(|| walk.guess(c)).into_iter().flatten() {
+            // D=$PWD; bash $D/a.sh, HOME=/x bash ~/a.sh: 자리를 믿지는 않아도 같은 이름의 속은 본다
+            let sure = walk.spots(c, p.deep);
+            let lost = (sure.is_none() || res.shifty) && !sure.iter().flatten().any(|s| there(Path::new(&s.show)));
+            let near = lost.then(|| walk.near(c)).into_iter().flatten();
+            for s in sure.into_iter().flatten().chain(near) {
                 let path = PathBuf::from(s.show);
                 if !toolkit::ours(&path) {
                     out.push(Run { path, args: args.to_vec(), here: walk.here().cloned() });
@@ -93,7 +102,9 @@ pub fn opened(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> Vec<Script> {
     todo.extend(fronted(g, res, cwd, text));
     let coders = res.progs.iter().any(|p| progs::has(progs::CODERS, &p.name));
     if coders {
-        res.code.iter().map(String::as_str).chain(res.fed.then_some(text)).for_each(|code| todo.extend(called(g, cwd, code)));
+        let been = been(g, res, cwd);
+        let codes = res.code.iter().map(String::as_str).chain(res.fed.then_some(text));
+        codes.for_each(|code| been.iter().for_each(|at| todo.extend(called(g, at, code))));
     }
     let mut out: Vec<Script> = vec![];
     while let Some(run) = todo.pop_front().filter(|_| out.len() < MANY) {
@@ -128,10 +139,10 @@ pub fn unread(g: &Ground, res: &Scan, cwd: &Spot, text: &str) -> bool {
         && runs(g, res, cwd).iter().any(|r| res.writes.iter().any(|w| same(Path::new(&w.path), &r.path)) && !laid.iter().any(|(p, _)| same(p, &r.path)))
 }
 
-/// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh")
+/// 코드가 불러 돌리는 스크립트들: subprocess.run(["bash", "a.sh"]) · execSync("./a.sh") · exec(open("a.py").read())
 fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
     static CALLS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|call|check_call|check_output)\s*\(|\$`|%x\W|`\s*(?:\S*/)?(?:ba|z)?sh\s").unwrap()
+        Regex::new(r"(?i)system|exec|spawn|popen|subprocess|\b(?:run|run_path|call|check_call|check_output)\s*\(|\$`|%x\W|`\s*(?:\S*/)?(?:ba|z)?sh\s").unwrap()
     });
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:\b(?:bash|sh|zsh|python3?|node|ruby|perl|osascript)["'\s,]+|["'(`]\s*)((?:\./|/|~/)?[\w./-]+\.(?:sh|zsh|bash|command|py|js|mjs|cjs|rb|pl|applescript|scpt))\b"#).unwrap()
@@ -139,13 +150,23 @@ fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
     if !CALLS.is_match(code) {
         return vec![];
     }
-    let names = code.lines().filter(|l| CALLS.is_match(l)).flat_map(|l| NAME.captures_iter(l).map(|c| c[1].to_string()));
+    // src = open("a.py").read() 뒤의 exec(src)
+    static EXEC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|[^.\w])exec\s*\(").unwrap());
+    let kept = |l: &str| EXEC.is_match(code) && (l.contains("open(") || l.contains("read_text"));
+    let names = code.lines().filter(|l| CALLS.is_match(l) || kept(l)).flat_map(|l| NAME.captures_iter(l).map(|c| c[1].to_string()));
     names
         .filter_map(|n| g.spot(Some(cwd), &n))
         .map(|s| PathBuf::from(s.show))
         .filter(|p| there(p) && !toolkit::ours(p))
         .map(|path| Run { path, args: vec![], here: Some(cwd.clone()) })
         .collect()
+}
+
+/// 처음 자리와 cd 로 지나온 곳들.
+pub fn been(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Spot> {
+    let mut walk = Walk::new(g, res, cwd);
+    res.progs.iter().for_each(|p| walk.go(p));
+    walk.been().cloned().collect()
 }
 
 /// PATH 의 앞에 넣은 폴더에서 이름만으로 불려 오는 파일들.

@@ -14,6 +14,8 @@ const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, dev
 const shot = async (name) => process.env.SHOT && page.screenshot({ path: path.join(process.env.SHOT, `${name}.png`) });
 page.on('pageerror', (e) => see(`화면 오류: ${e.message}`, false));
 await page.goto(`${base}/internal/direct`);
+// 이 칸은 Mac 화면에만 있다(core/build/fit.rs). 다른 컴퓨터에서 볼 때는 화면이 하던 대로 붙인다
+if (process.platform !== 'darwin') await page.evaluate(() => import('/internal/direct/chrome.js').then((m) => void m.mount(document.querySelector('#direct-chrome'))));
 const open = page.locator('[data-c=open]');
 await open.waitFor();
 await shot('link-1-before');

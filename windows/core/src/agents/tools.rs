@@ -239,7 +239,7 @@ impl Turn<'_> {
             return bad(403, "이 일의 권한으로는 예약을 만들 수 없어요. 결과 글에 무엇을 언제 하면 좋은지 적어 두세요.");
         }
         let src = self.job.oi("entry_id").and_then(|e| self.s().entry(e)).map(|e| e.s("src").to_string()).unwrap_or_default();
-        schedule::later(self.app, &head(text, 2000), when, &src)
+        schedule::later(self.app, &head(text, 2000), when, &src, facts.capped)
     }
 
     fn ask_thread(&self) -> Got {

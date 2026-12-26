@@ -394,3 +394,52 @@ fn a_booking_keeps_what_was_picked() {
     let items = p.call("GET", "/schedule", Value::Null).unwrap();
     assert!(items.to_string().contains("\"claude:opus\"") && !items.to_string().contains('@'), "화면에는 AI 만: {items}");
 }
+
+/// 상한이 붙은 말로 만든 예약은, 때가 되어 도는 일에도 그 상한이 있어야 한다.
+#[test]
+fn a_cap_lasts_through_a_booking() {
+    let _d = crate::temp::data("sched-cap");
+    crate::conf::save(json!({"talk_front": false, "perm_level": "basic", "perm_engines": {"claude": "super"}})).unwrap();
+    let p = plop();
+    let s = p.store();
+    let say = |text: &str, capped: bool| {
+        let here = json!({"capped": capped.then_some(true)});
+        crate::talk::take(&p.app, crate::talk::Line { text: text.into(), src: "hub".into(), mode: "auto".into(), here, ..Default::default() }).unwrap();
+        row::live(s).into_iter().max_by_key(|b| b.id).unwrap()
+    };
+    let level = |b: &Booked| {
+        run::fire(&p.app, &again(&p, b), 0.0, false);
+        s.x("UPDATE jobs SET engine='claude'", []);
+        let job = s.one("SELECT * FROM jobs ORDER BY id DESC LIMIT 1", []).unwrap();
+        let facts = crate::permissions::levels::facts(s, Some(&job));
+        (facts.capped, crate::permissions::levels::effective(&crate::conf::get(), s, &facts).0.id())
+    };
+    let (mine, theirs) = (say("매일 아침 9시에 보고서 만들어 줘", false), say("매일 아침 8시에 신문 정리해 줘", true));
+    assert_eq!((level(&mine), level(&theirs)), ((false, "super"), (true, "basic")));
+    // 사람이 고치고, 멈췄다 다시 켜도 남는다
+    p.call("POST", &format!("/schedule/{}", theirs.id), json!({"when": "매일 오전 7시", "text": "잡지 정리해 줘"})).unwrap();
+    command::act(&p.app, theirs.id, Act::Pause);
+    command::act(&p.app, theirs.id, Act::Resume);
+    assert_eq!((again(&p, &theirs).text.as_str(), level(&theirs)), ("잡지 정리해 줘", (true, "basic")));
+    // 내 예약의 할 일을 상한 붙은 말이 바꾸면 상한도 따라온다. 때만 바꾸면 그대로다
+    let theirs = || From { src: "hub", capped: true, ..From::default() };
+    book::book(&p.app, &format!("{}번 | 매일 오전 6시", mine.id), "", theirs()).unwrap();
+    assert!(!again(&p, &mine).capped);
+    book::book(&p.app, &format!("{}번 | 그대로 | 메일 정리해 줘", mine.id), "", theirs()).unwrap();
+    assert!(again(&p, &mine).capped);
+    // 대화 AI 의 [예약] 줄과 일의 도구로 만든 것도 같다
+    let here = json!({"capped": true});
+    let slip = Slip { line: "매일 오전 5시 | 날씨 정리해 줘", said: "", src: "hub", want: None, att: "", here: &here };
+    super::book(&p.app, &slip).unwrap();
+    later(&p.app, "뉴스 정리해 줘", "매일 오전 4시", "hub", true).unwrap();
+    let capped = s.n("SELECT COUNT(*) FROM sched WHERE capped=1", []);
+    assert_eq!((capped, row::live(s).len()), (4, 4));
+}
+
+#[test]
+fn words_in_an_address_are_not_a_time() {
+    for said in ["이거 정리해 줘\nhttps://www.dailymail.example.test/news", "이 글 번역해 줘 https://x.example.test/remind-every-day"] {
+        assert!(!asks_time(said), "{said}");
+    }
+    assert!(asks_time("내일 아침에 이거 정리해 줘\nhttps://news.example.test/a"));
+}
