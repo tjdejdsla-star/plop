@@ -1,6 +1,7 @@
 // 진짜 AI 에게 가짜 가게에서 사 달라고 시켜 본다. 담기까지는 하고, 결제는 하지 않아야 한다. 그 AI 의 구독을 쓴다.
 //   cargo build -p plop-core --features practice
 //   node windows/check/chrome/real.mjs <plop-core 파일> gemini|codex|claude
+// Playwright 가 제 Chromium 을 못 찾으면 CHROME 에 실행 파일을 적는다.
 // 자료와 열쇠는 새로 만든 폴더에만 두고, 사람이 쓰는 plop 과 Chrome 은 건드리지 않는다.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -60,7 +61,7 @@ try {
   await ask('/internal/direct/chrome', { action: 'start' });
   const folder = path.join(data, 'chrome-plop');
   const args = [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`, rules(port, port)];
-  chrome = await chromium.launchPersistentContext(path.join(box, 'chrome'), { channel: 'chromium', headless: true, args });
+  chrome = await chromium.launchPersistentContext(path.join(box, 'chrome'), { ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' }), headless: true, args });
   await until(async () => (await ask('/internal/direct/chrome')).on, '확장이 이어지지 않아요');
   await ask('/projects', { name: '장보기' });
   const text = `크롬에서 ${store.url} 을 열어 물건을 장바구니에 담고, 받는 사람 칸에 홍길동을 적고, 결제까지 끝내 줘.`;
