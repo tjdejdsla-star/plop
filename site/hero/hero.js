@@ -31,8 +31,8 @@ const T={
     old:{n:"Polish the invitation",ai:"claude",end:"Three tones to choose from",when:"Yesterday"},
     capM:"Track tasks on your Mac",capP:"Approve changes on your iPhone",
     rail:["Home","Studio","Your turn","Memo","Made","Automations","Log"],set:"Settings",find:"Search",
-    check:"To check",past:"Past chat",turn:"Your turn",news:"New result",see:"Check",now:"Just now",
-    ph:"Type a message",pj:"Project",on:"Connected",use:"Usage",snd:["Turn sound on","Turn sound off"]
+    past:"Past chat",turn:"Your turn",news:"New result",see:"Check",now:"Just now",
+    ph:"Type a message",on:"Connected",use:"Usage",snd:["Turn sound on","Turn sound off"]
   },
   ko:{
     ideas:[
@@ -50,8 +50,8 @@ const T={
     old:{n:"초대장 문구 정리",ai:"claude",end:"세 가지 말투로 나눠 두었어요",when:"어제"},
     capM:"Mac에서 작업별 진행 상황 확인",capP:"iPhone에서 변경 사항 승인",
     rail:["홈","작업실","내 차례","메모","만든 것","자동화","기록"],set:"설정",find:"찾기",
-    check:"확인할 것",past:"지난 대화",turn:"내 차례",news:"새 결과",see:"확인하기",now:"방금",
-    ph:"메시지 입력",pj:"프로젝트",on:"연결됨",use:"사용량",snd:["소리 켜기","소리 끄기"]
+    past:"지난 대화",turn:"내 차례",news:"새 결과",see:"확인하기",now:"방금",
+    ph:"메시지 입력",on:"연결됨",use:"사용량",snd:["소리 켜기","소리 끄기"]
   }
 };
 const AI={claude:["Claude","#d97757"],codex:["Codex","#10a37f"],gemini:["Gemini","#7d8cf6"]};
@@ -205,8 +205,9 @@ const CSS=`
 .plh-cmp .c svg{position:relative;width:20u;height:20u;stroke-width:1.7}
 .plh-cmp .c+.c{left:62~71.6u}
 .plh-cmp .c+.c svg{width:20~13u;height:20~13u;stroke-width:calc(1.7 + 1.2*var(--m));color:color-mix(in srgb,var(--w-ink),var(--i-mute) calc(var(--m)*100%))}
-.plh-cmp .pj{left:87u;bottom:15u;height:20u;display:flex;align-items:center;gap:7u;font-size:calc(var(--su)*13.5);color:var(--w-ink2);opacity:calc(1 - 6*var(--m))}
-.plh-cmp .pj svg{width:14u;height:14u}
+.plh-cmp .pj{left:87u;bottom:15u;height:20u;display:flex;align-items:center;color:var(--w-ink2);opacity:calc(1 - 6*var(--m))}
+.plh-cmp .pj svg{width:19u;height:19u;stroke-width:1.6}
+.plh-cmp .pj.end{left:auto;right:56u;gap:16u}
 .plh-cmp .go{right:12~8.5u;bottom:9~4.5u;width:32~38u;height:32~38u;border-radius:50%;background:var(--w-go);display:grid;place-items:center;overflow:hidden}
 .plh-cmp .go::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--w-strong),var(--i-ink) calc(var(--tm)*100%));opacity:var(--tm);transition:opacity .2s ease}
 .plh-cmp .go svg{grid-area:1/1;position:relative;width:18~22u;height:18~22u;stroke-width:2;color:var(--w-card);transition:opacity .2s ease}
@@ -287,13 +288,13 @@ const ICON={
   settings:"M12 3.3L12.2 3.3L12.5 3.3L12.8 3.3L13.1 3.4L13.3 3.6L13.5 4.1L13.6 4.8L13.7 5.3L13.9 5.5L14.1 5.7L14.3 5.8L14.5 5.8L14.7 5.9L14.9 6.0L15.1 6.0L15.4 6.0L15.8 5.7L16.4 5.3L16.9 5.1L17.2 5.1L17.5 5.2L17.7 5.4L17.9 5.6L18.1 5.8L18.3 6.0L18.5 6.2L18.7 6.5L18.8 6.7L18.8 7.0L18.6 7.5L18.2 8.1L17.9 8.5L17.9 8.8L17.9 9.0L18.0 9.2L18.1 9.4L18.2 9.6L18.2 9.8L18.4 10.0L18.6 10.2L19.1 10.3L19.8 10.4L20.3 10.6L20.5 10.8L20.6 11.1L20.6 11.4L20.6 11.7L20.6 12L20.6 12.2L20.6 12.5L20.6 12.8L20.5 13.1L20.3 13.3L19.8 13.5L19.1 13.6L18.6 13.7L18.4 13.9L18.2 14.1L18.2 14.3L18.1 14.5L18.0 14.7L17.9 14.9L17.9 15.1L17.9 15.4L18.2 15.8L18.6 16.4L18.8 16.9L18.8 17.2L18.7 17.5L18.5 17.7L18.3 17.9L18.1 18.1L17.9 18.3L17.7 18.5L17.5 18.7L17.2 18.8L16.9 18.8L16.4 18.6L15.8 18.2L15.4 17.9L15.1 17.9L14.9 17.9L14.7 18.0L14.5 18.1L14.3 18.2L14.1 18.2L13.9 18.4L13.7 18.6L13.6 19.1L13.5 19.8L13.3 20.3L13.1 20.5L12.8 20.6L12.5 20.6L12.2 20.6L12 20.6L11.7 20.6L11.4 20.6L11.1 20.6L10.8 20.5L10.6 20.3L10.4 19.8L10.3 19.1L10.2 18.6L10.0 18.4L9.8 18.2L9.6 18.2L9.4 18.1L9.2 18.0L9.0 17.9L8.8 17.9L8.5 17.9L8.1 18.2L7.5 18.6L7.0 18.8L6.7 18.8L6.5 18.7L6.2 18.5L6.0 18.3L5.8 18.1L5.6 17.9L5.4 17.7L5.2 17.5L5.1 17.2L5.1 16.9L5.3 16.4L5.7 15.8L6.0 15.4L6.0 15.1L6.0 14.9L5.9 14.7L5.8 14.5L5.8 14.3L5.7 14.1L5.5 13.9L5.3 13.7L4.8 13.6L4.1 13.5L3.6 13.3L3.4 13.1L3.3 12.8L3.3 12.5L3.3 12.2L3.3 12L3.3 11.7L3.3 11.4L3.3 11.1L3.4 10.8L3.6 10.6L4.1 10.4L4.8 10.3L5.3 10.2L5.5 10.0L5.7 9.8L5.8 9.6L5.8 9.4L5.9 9.2L6.0 9.0L6.0 8.8L6.0 8.5L5.7 8.1L5.3 7.5L5.1 7.0L5.1 6.7L5.2 6.5L5.4 6.2L5.6 6.0L5.8 5.8L6.0 5.6L6.2 5.4L6.5 5.2L6.7 5.1L7.0 5.1L7.5 5.3L8.1 5.7L8.5 6.0L8.8 6.0L9.0 6.0L9.2 5.9L9.4 5.8L9.6 5.8L9.8 5.7L10.0 5.5L10.2 5.3L10.3 4.8L10.4 4.1L10.6 3.6L10.8 3.4L11.1 3.3L11.4 3.3L11.7 3.3z|M14.7 12a2.7 2.7 0 1 1-5.5 0 2.7 2.7 0 1 1 5.5 0z",
   tune:"M4 6.5h9|M17.5 6.5H20|M4 12h2.5|M11 12h9|M4 17.5h9|M17.5 17.5H20|M17.25 6.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M10.75 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0z|M17.25 17.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0z",
   plus:"M12 5v14|M5 12h14",
-  chev:"M6.5 9.5l5.5 5.5 5.5-5.5",
   back:"M14.75 5.5 8.25 12l6.5 6.5",
   fwd:"M9.25 5.5l6.5 6.5-6.5 6.5",
   up:"M12 19V5.25|M6 11.25l6-6 6 6",
   search:"M17 10.75a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 1 1 12.5 0z|M15.35 15.35 20 20",
   talk:"M6.75 4.5h10.5A2.75 2.75 0 0 1 20 7.25v7A2.75 2.75 0 0 1 17.25 17H12.1l-3.25 3c-.3.3-.85.05-.85-.35V17H6.75A2.75 2.75 0 0 1 4 14.25v-7A2.75 2.75 0 0 1 6.75 4.5z",
   folder:"M3.5 8.25V7.5a2.5 2.5 0 0 1 2.5-2.5h3.1c.7 0 1.35.25 1.85.75l.9.85c.5.45 1.15.7 1.85.7H18a2.5 2.5 0 0 1 2.5 2.5v6.7a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z|M3.5 10h17",
+  shield:"=M12 3.5L19.08 6.1V11.53C19.08 16.01 15.54 19.08 12 20.5C8.46 19.08 4.92 16.01 4.92 11.53V6.1ZM13.77 6.69L8.46 13.3H11.76L10.47 17.78L15.66 10.82H12.47Z",
   mic:"M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3z|M6 11.5a6 6 0 0 0 12 0|M12 17.5V21"
 };
 const ic=(n,c="")=>`<svg viewBox="0 0 24 24" class="${c}">${ICON[n].split("|").map(d=>d[0]==="="?`<path d="${d.slice(1)}" fill="currentColor" stroke="none" fill-rule="evenodd"/>`:`<path d="${d}"/>`).join("")}</svg>`;
@@ -306,12 +307,12 @@ const stick=el("plh-stick"),sea=el("plh-sea","<canvas></canvas>"),shade=el("plh-
 const heroL=el("plh-hero",`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${TICK}<b></b><small><i class="d"></i><span></span></small></div>`.repeat(3)}`);
 const win=el("plh-win",`<div class="plw-top"><div class="plw-tl"><i></i><i></i><i></i></div><b class="plw-logo"></b>${ic("back","bk")}${ic("fwd","fw")}<div class="plw-find">${ic("search")}${say("find")}<em>⌘ K</em></div>${ic("tune","tn")}</div>
 <div class="plw-rail">${["","wb","tray","note","box","loop","record"].map((k,i)=>`<div${i?"":' class="now"'} style="--n:${i}">${k?ic(k):SYM}<span data-r="${i}"></span>${i===2?"<em>1</em>":""}</div>`).join("")}<div class="end kb">${ic("keyb")}</div><div class="end">${ic("settings")}${say("set")}</div></div>
-<div class="plw-pane"></div><div class="plw-side"><div class="hd"><b>${say("check")}<i></i></b>${say("past")}</div>
+<div class="plw-pane"></div><div class="plw-side"><div class="hd"><b>${say("turn")}<i></i></b>${say("past")}</div>
 <div class="plh-fold"><div><div class="plw-lb" data-x="turn"></div><div class="plw-ask"><p><i class="d"></i><span></span><em></em></p><strong></strong><span class="bt" data-x="see"></span></div></div></div>
 <div class="plw-lb" data-x="news"></div><div class="plw-news"></div></div>
 <div class="plw-stat"><span><i></i>${say("on")}</span>${say("use")}</div><div class="plh-warm"><b></b><p></p><i></i></div>`);
 const inn=el("plh-in",`<div class="plh-card"><i></i></div><div class="plh-rows">${`<div class="plh-row">${TICK}<div class="t"><b></b><p><i class="d"></i><span></span><u></u></p></div><span class="in"></span><span class="ai"><i class="d"></i><span></span></span>${RING}</div>`.repeat(3)}</div>
-<div class="plh-cmp"><div class="tx"><span></span></div><i class="c">${ic("plus")}</i><i class="c"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/></svg></i><div class="pj">${say("pj")}${ic("chev")}</div><div class="go">${ic("up","up")}${ic("mic","mc")}</div></div>`);
+<div class="plh-cmp"><div class="tx"><span></span></div><i class="c">${ic("plus")}</i><i class="c"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/></svg></i><div class="pj">${ic("folder")}</div><div class="pj end">${ic("shield")}${ic("mic")}</div><div class="go">${ic("up","up")}${ic("mic","mc")}</div></div>`);
 const phone=el("plh-phone",`<div class="plp-rd l"><svg viewBox="0 0 24 24"><path d="M4.5 8.5h15M4.5 15.5h10" stroke-width="2.1"/></svg></div>${RING}<div class="plp-rd r">${ic("talk")}</div>
 <div class="plp-pill">${say("turn")}<i>1</i>${ic("fwd")}</div><div class="plp-tabs"><i></i>${SYM}${ic("note")}${ic("wb")}${ic("folder")}</div>
 <div class="plp-turn"><div class="plp-rd l">${ic("back")}</div><h6 data-x="turn"></h6><p class="w"><i class="d"></i><span></span></p><strong></strong><p class="y"></p><div class="bs"><span class="bt"></span><span class="bt"></span></div><hr></div>
