@@ -1,5 +1,5 @@
 /* 답을 내용에 맞는 모양으로 (richtalk-1225, 서버 richtalk.py 의 글 덩이). 서버가 고른 모양(look)대로 그린다. 받은 것은 모두 글로만 넣는다. */
-function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.graph||x.versus||x.stat||x.video||x.link))?b:null }
+function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.graph||x.glance||x.versus||x.stat||x.video||x.link))?b:null }
 /* 글로만 된 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
 function richText(t){ return t.rich||t.text||'' }
 /* 카드에 이미 나온 사진은 답 아래에 되풀이하지 않는다 */
@@ -10,6 +10,7 @@ function richInto(box,blocks){
   for(const b of blocks){
     if(b.t==='cards') box.append(...rtCards(b,set));
     else if(b.graph) box.append(grChart(b.graph,b.rows));
+    else if(glance.knows(b.glance)) box.append(glance.make(b.glance));
     else if(b.versus) box.append(rtVersus(b,set));
     else if(b.stat) box.append(rtStat(b.stat));
     else if(b.t==='pics') box.append(rtPics(b,set));
@@ -109,7 +110,7 @@ function rtPics(b,set){
     const it=h('button','rt-it'+(x.ratio>1.2?' broad':'')), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
     fit(it,x.ratio||1);im.addEventListener('load',()=>{ if(im.naturalHeight)fit(it,im.naturalWidth/im.naturalHeight) });
     it.type='button';it.setAttribute('aria-label',name+(x.kind==='video'?' 틀기':' 크게 보기'));it.addEventListener('pointerdown',mediaStop);
-    it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set}) };
+    it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set,job:+it.closest('[data-card]')?.dataset.card.split(':')[1]||0}) };
     if(x.kind==='video')f.append(rtPlay());
     if(i===most-1&&n>most)f.append(h('span','rt-more','+'+(n-most)));
     it.append(f);

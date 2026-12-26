@@ -86,7 +86,9 @@ pub fn change(app: &A, rq: &Rq) -> Res {
 fn in_thread(s: &Store, job: i64, text: &str, say: &str) {
     let Some(t) = threads::of(s, "job", job) else { return };
     let me = s.add_talk("me", text, true, Value::Null);
-    let reply = s.add_talk("hub", say, true, json!({"reply_to": me}));
+    let mut extra = threads::changed(job);
+    extra["reply_to"] = json!(me);
+    let reply = s.add_talk("hub", say, true, extra);
     for line in [me, reply] {
         threads::attach(s, "talk", line, t);
     }

@@ -42,6 +42,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "tools",
             "auto",
             "memo",
+            "memoview",
             "spot",
             "settings",
             "connect",
@@ -51,7 +52,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio"]),
+    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio", "memo"]),
     ("desktop-outside.css", &["outside"]),
 ];
 
@@ -210,7 +211,7 @@ fn main() {
     let (index, app) = split(&whole);
     out.put("index.html", index.as_bytes(), true);
     out.put("app.js", app.as_bytes(), true);
-    for name in ["direct.html", "direct_panel.js", "chrome_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
+    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
         out.put(name, words::screen(&fit::other(name, read(&web.join(name)))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {
@@ -225,6 +226,10 @@ fn main() {
         for p in files(&web.join(d)) {
             out.put(&format!("{d}/{}", name_of(&p)), &fs::read(&p).unwrap(), d == "sounds");
         }
+    }
+    // 메모의 기본 그림: 입체는 이미 줄인 webp, 선은 색을 입히기 앞의 모양
+    for p in files(&web.join("dig")) {
+        out.put(&format!("dig/{}", name_of(&p)), &fs::read(&p).unwrap(), p.extension().is_some_and(|e| e == "svg"));
     }
     for p in files(&server.join("prompts")) {
         out.put(&format!("prompts/{}", name_of(&p)), words::prompt(&read(&p)).as_bytes(), true);

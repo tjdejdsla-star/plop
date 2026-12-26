@@ -7,15 +7,16 @@ const SETFIND=[
  ['eng','쓸 AI','claude codex gemini 모델'],['eng','계정 더하기','로그인 구독'],['eng','Google','gmail drive 메일 구글'],['eng','Google 캘린더','구글 바깥 연결 일정 커넥터'],['eng','Google 드라이브','구글 바깥 연결 파일 커넥터'],
  ['use','사용량','한도 남은'],
  ['look','보기 방식','간단히 자세히 초보 전문가 쉬운'],['look','화면 스타일','다크 라이트 어둡게 밝게 테마'],['look','설명 수준','결과 보고 요약 파일 이름'],['look','언어','영어 english language'],['look','소리','효과음 끄기'],['look','소리 종류','물방울'],['look','밤에는 작게','소리'],
+ ['memo','먼저 찾아오기','메모 제안 추천 자료 끄기'],['memo','그림','메모 입체 선 일러스트'],
  ['noti','끝난 일','알림'],['noti','새 소식','알림'],['noti','멈춘 일','알림 문제'],['noti','외부 AI 작업','다른 앱 터미널에서 시작한 일 알림'],['noti','조용한 시간','알림 밤 방해 금지'],['noti','알림 소리',''],['noti','잠금 화면에서 내용 가리기','알림'],
- ['mac','손쉬운 사용','권한 접근성 기기 제어 오버라이드 mac'],['mac','화면 기록','권한 화면 보기 mac'],['mac','자동화','권한 mac'],['mac','파일 및 폴더','권한 디스크 데스크탑 문서 다운로드 mac'],['mac','기기','아이폰 연결 qr 폰'],['mac','잠깐 멈추기','정지'],['mac','일하는 동안 Mac 깨워 두기','잠자기'],['mac','키 더하기','api 열쇠'],['mac','보관한 스레드','보관함'],['mac','최근 삭제된 항목','휴지통 복원'],
+ ['mac','손쉬운 사용','권한 접근성 기기 제어 오버라이드 mac'],['mac','화면 기록','권한 화면 보기 mac'],['mac','자동화','권한 mac'],['mac','파일 및 폴더','권한 디스크 데스크탑 문서 다운로드 mac'],['mac','기기','아이폰 연결 qr 폰'],['mac','Chrome','크롬 확장 프로그램 웹사이트 연결 mac'],['mac','잠깐 멈추기','정지'],['mac','일하는 동안 Mac 깨워 두기','잠자기'],['mac','키 더하기','api 열쇠'],['mac','보관한 스레드','보관함'],['mac','최근 삭제된 항목','휴지통 복원'],
  ['help','할 수 있는 것','도움말 예시'],['help','단축키','키보드'],['help','처음 안내 다시 보기','시작'],['help','의견 보내기','문의 오류']];
 const pageName=p=>(SG3.find(g=>g[0]===p)||[])[1]||'';
 const flat=v=>v.toLowerCase().replace(/\s+/g,'');
 const findSettings=q=>{const w=flat(q);if(!w)return [];
  const has=(s,at)=>[s,tl(s)].some(v=>at?flat(v).startsWith(w):flat(v).includes(w));
  const rank=([p,l,k])=>has(l,1)?0:has(l)?1:has(k)?2:has(pageName(p))?3:9;
- const all=SETFIND.filter(([,l])=>macHere()||!MACP.some(m=>m[1]===l)).map(r=>[rank(r),r]).filter(r=>r[0]<9).sort((a,b)=>a[0]-b[0]),near=all.filter(r=>r[0]<3);
+ const all=SETFIND.filter(([,l])=>macHere()||l!=='Chrome'&&!MACP.some(m=>m[1]===l)).map(r=>[rank(r),r]).filter(r=>r[0]<9).sort((a,b)=>a[0]-b[0]),near=all.filter(r=>r[0]<3);
  return (near.length?near:all).map(r=>r[1])};
 const CMDS=()=>{
  const work=inWork()&&!X.tool,dev=!easy();

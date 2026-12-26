@@ -281,25 +281,29 @@ fn the_screens_of_plop_are_not_opened_in_chrome() {
 }
 
 // ---------------------------------------------------------------- 잇기
-type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+pub type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 fn plop_key() -> Raw {
     PublicKey::from(&home().unwrap()).to_bytes()
 }
 
-struct Knock {
+pub struct Knock {
     ws: Ws,
     tx: noise::Lock,
     rx: noise::Lock,
 }
 
 async fn dial(port: u16) -> Ws {
-    let mut rq = format!("ws://127.0.0.1:{port}{DOOR}").into_client_request().unwrap();
-    rq.headers_mut().insert("origin", ORIGIN.parse().unwrap());
-    tokio_tungstenite::connect_async(rq).await.unwrap().0
+    dial_as(port, DOOR, ORIGIN).await.unwrap()
 }
 
-async fn heard(ws: &mut Ws) -> Option<Vec<u8>> {
+pub async fn dial_as(port: u16, path: &str, origin: &str) -> Option<Ws> {
+    let mut rq = format!("ws://127.0.0.1:{port}{path}").into_client_request().unwrap();
+    rq.headers_mut().insert("origin", origin.parse().unwrap());
+    tokio_tungstenite::connect_async(rq).await.ok().map(|(ws, _)| ws)
+}
+
+pub async fn heard(ws: &mut Ws) -> Option<Vec<u8>> {
     let got = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.expect("끊지도 답하지도 않음");
     match got {
         Some(Ok(Message::Binary(b))) => Some(b.to_vec()),
@@ -309,9 +313,12 @@ async fn heard(ws: &mut Ws) -> Option<Vec<u8>> {
 
 /// 확장처럼 인사한다. 받아 주지 않으면 None.
 async fn knock(port: u16, me: Raw, home: Raw, mark: &str) -> Option<Knock> {
-    let mut ws = dial(port).await;
+    knock_on(dial(port).await, me, home, json!({"mark": mark})).await
+}
+
+pub async fn knock_on(mut ws: Ws, me: Raw, home: Raw, said: Value) -> Option<Knock> {
     let mut hello = noise::Caller::new(me, home);
-    ws.send(Message::binary(hello.hello(json!({"mark": mark}).to_string().as_bytes()).unwrap())).await.unwrap();
+    ws.send(Message::binary(hello.hello(said.to_string().as_bytes()).unwrap())).await.unwrap();
     let (_, mut tx, rx) = hello.join(&heard(&mut ws).await?).ok()?;
     ws.send(Message::binary(tx.seal(br#"{"ready":true}"#).unwrap())).await.unwrap();
     let mut k = Knock { ws, tx, rx };
@@ -338,7 +345,7 @@ async fn only_an_awaited_extension_that_knows_plop_is_linked() {
     folder::lay(port).unwrap();
     let plop = plop_key();
     let (mine, other, mark) = (noise::random(), noise::random(), folder::mark());
-    let open = || *app.of::<Link>().until.lock() = now() + OPEN;
+    let open = || *app.of::<Link>().gate.lock() = Gate::open(OPEN);
 
     assert!(knock(port, mine, plop, &mark).await.is_none(), "기다리지 않을 때 온 새 확장");
     open();

@@ -77,8 +77,8 @@
 .rc-again{margin-top:12px}.tc .rc-again button{min-height:32px;padding:0 16px;font-size:14px}
 
 /* 결론과 속 사이. 글끼리는 가깝게, 결과물 앞뒤는 넉넉히 */
-.tc.flat>.rc-head+.rc-body{margin-top:8px}.tc.flat>.rc-head+.rc-body>:first-child:not(.md-p){margin-top:12px}.tc.flat>.rc-head+.rc-body>.rt-ch:first-child{margin-top:20px}
-.rc-body>:is(.rt-pics,.rt-vs,.rt-st,.rt-ch,.rt-big,.md-tw){margin-block:20px}.rc-body>:last-child{margin-bottom:0}
+.tc.flat>.rc-head+.rc-body{margin-top:8px}.tc.flat>.rc-head+.rc-body>:first-child:not(.md-p){margin-top:12px}.tc.flat>.rc-head+.rc-body>:is(.rt-ch,.gl-box):first-child{margin-top:20px}
+.rc-body>:is(.rt-pics,.rt-vs,.rt-st,.rt-ch,.rt-big,.md-tw,.gl-box){margin-block:20px}.rc-body>:last-child{margin-bottom:0}
 .rc-body>.md-h+.rt-pics{margin-top:12px}.rc-body>.rt-pics:first-child{margin-top:16px!important}
 .rc-body .rt-st b{color:var(--ink)}
 /* 넓은 자리: 결과물은 단의 폭을 다 쓴다. 견주기는 항목 이름을 왼쪽 칸에 */

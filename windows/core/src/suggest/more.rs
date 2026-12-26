@@ -9,6 +9,8 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 const MOST: usize = 4000;
+/// 자료 하나에 남겨 두는 답의 수
+const DIGS: usize = 6;
 const SYSTEM: &str = "너는 plop 의 '제안 더 알아보기' 담당이다. 주어진 주소를 직접 열어 읽고, 필요하면 인터넷 찾기로 더 찾아서, 읽은 것만 바탕으로 쉬운 한국어로 정리한다. 파일을 만들거나 고치지 않는다.";
 
 /// 뒤에서 알아보기 시작한다 → (바뀐 것, 할 말). 없으면 None.
@@ -36,10 +38,19 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
         Shelf::change(&a.store, |shelf| shelf.item(id).map(|i| i["more_res"] = found.clone()));
         tell(&a.store, &item, &found);
     });
-    Some((shown, "알아보기 시작했어요. 다 되면 담은 것의 이 자료 아래에 정리해 두고 알릴게요."))
+    Some((shown, "알아보기 시작했어요. 다 되면 저장한 것의 이 자료 아래에 정리해 두고 알릴게요."))
 }
 
 fn look(app: &A, i: &Value) -> Value {
+    match find::ask(app, SYSTEM, &fill(app, "suggest_more.md", i)).map(|(text, by)| (steps(&tidy(&text)), by)) {
+        Ok(((text, apply), by)) if !text.is_empty() => json!({"state": "done", "text": text, "by": by, "apply": apply}),
+        Ok(_) => json!({"state": "failed", "fail": "답을 받지 못했어요. 다시 눌러 주세요."}),
+        Err(why) => json!({"state": "failed", "fail": format!("{why}. 다시 눌러 주세요.")}),
+    }
+}
+
+/// 지시문에 이 자료와 아는 것을 채운다.
+fn fill(app: &A, name: &str, i: &Value) -> String {
     let know = know::gather(app);
     let few = |list: &[String]| lines(&list[..list.len().min(12)]);
     let text = |k: &str| st(&i[k]).to_string();
@@ -54,12 +65,57 @@ fn look(app: &A, i: &Value) -> Value {
         ("{topics}", few(&know.topics)),
         ("{recent}", few(&know.recent)),
     ];
-    let prompt = fills.iter().fold(prompts::read("suggest_more.md"), |t, (k, v)| t.replace(k, v));
-    match find::ask(app, SYSTEM, &prompt).map(|(text, by)| (steps(&tidy(&text)), by)) {
-        Ok(((text, apply), by)) if !text.is_empty() => json!({"state": "done", "text": text, "by": by, "apply": apply}),
-        Ok(_) => json!({"state": "failed", "fail": "답을 받지 못했어요. 다시 눌러 주세요."}),
-        Err(why) => json!({"state": "failed", "fail": format!("{why}. 다시 눌러 주세요.")}),
+    fills.iter().fold(prompts::read(name), |t, (k, v)| t.replace(k, v))
+}
+
+/// 물음 하나로 더 알아본다. 답은 그 자료의 digs 에 [{q, state, sum, points, why, url, source}] 로 쌓인다. 없는 자료면 None.
+pub fn dig(app: &A, id: i64, q: &str) -> Option<&'static str> {
+    let q = head(&one_line(q), 120);
+    let put = move |s: &Store, new: Value| {
+        Shelf::change(s, |shelf| {
+            let i = shelf.item(id)?;
+            let mut all = i["digs"].as_array().cloned().unwrap_or_default();
+            all.retain(|d| d["q"] != new["q"]);
+            all.push(new);
+            i["digs"] = json!(all[all.len().saturating_sub(DIGS)..]);
+            Some(i.clone())
+        })
+    };
+    let item = Shelf::read(&app.store).item(id).cloned()?;
+    let old = item["digs"].as_array().into_iter().flatten().find(|d| d["q"] == q.as_str());
+    if old.is_some_and(|d| d["state"] == "busy" && now() - num(&d["at"]) <= STALE) {
+        return Some("지금 알아보는 중이에요.");
     }
+    put(&app.store, json!({"q": q, "state": "busy", "at": now()}))?;
+    let a = app.clone();
+    App::thread("더 알아보기", move || {
+        let mut found = json!({"state": "failed", "fail": "문제가 생겼어요. 다시 눌러 주세요."});
+        crate::pieces::safely("suggest", "더 알아보기", || found = answer(&a, &item, &q));
+        found["q"] = json!(q);
+        found["at"] = json!(now());
+        put(&a.store, found);
+    });
+    Some("알아보고 있어요. 다 되면 여기에 적어 둘게요.")
+}
+
+fn answer(app: &A, i: &Value, q: &str) -> Value {
+    read(app, i, if q.is_empty() { "이 자료를 더 자세히 알고 싶어요" } else { q })
+        .unwrap_or_else(|why| json!({"state": "failed", "fail": format!("{why}. 다시 눌러 주세요.")}))
+}
+
+/// 자료를 열어 읽고 물음에 답한다 → {state, sum, points, why, url, source, more, title, one, gets}
+pub fn read(app: &A, i: &Value, q: &str) -> Result<Value, String> {
+    let (text, _) = find::ask(app, SYSTEM, &fill(app, "suggest_dig.md", i).replace("{q}", q))?;
+    heard(&text).ok_or_else(|| "답을 받지 못했어요".into())
+}
+
+fn heard(text: &str) -> Option<Value> {
+    let d = parse(text.find('{').zip(text.rfind('}')).and_then(|(a, b)| text.get(a..=b)).unwrap_or(""));
+    let t = |k: &str, most: usize| plain(&d[k], most);
+    let url = memo::link_of(st(&d["url"])).map(|l| l.url).unwrap_or_default();
+    let out = json!({"state": "done", "sum": t("sum", 500), "points": memo::points(&d["points"]), "why": t("why", 160), "url": url,
+        "source": t("source", 30), "more": memo::questions(&d["more"]), "title": t("title", 80), "one": t("one", 90), "gets": t("gets", 60)});
+    Some(out).filter(|d| truthy(&d["sum"]))
 }
 
 /// 굵게와 머리말 표시를 걷고 빈 줄을 하나로 모은다.
@@ -109,7 +165,7 @@ fn tell(s: &Store, i: &Value, found: &Value) {
     let title = head(st(&i["title"]), 60);
     s.msg_send(NewMsg {
         agent: "plop".into(),
-        text: format!("\"{title}\" 자료를 더 알아봤어요. 메모의 담아 둠에서 볼 수 있어요.\n{first}"),
+        text: format!("\"{title}\" 자료를 더 알아봤어요. 메모의 저장한 것에서 볼 수 있어요.\n{first}"),
         kind: "report".into(),
         label: Some("plop".into()),
         card: json!({"v": 1, "title": "알아봤어요", "sub": title, "note": first}),

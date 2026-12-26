@@ -190,18 +190,19 @@ fn a_quiet_run_still_writes_down_the_limit_notice() {
 }
 
 #[test]
-fn polishing_a_report_counts_toward_its_job() {
+fn a_quiet_run_is_written_once_under_what_it_was_for() {
     let (a, e) = (app(), Claude::new("claude-gate", json!({"bin": fake("fake_claude.py"), "warm": false})));
     let polish = Req { job: Some(7), schema: Some(json!({"type": "object"})), ..ask(Role::Plan, Tools::None, "다듬어 줘 <<<보고>>>") };
     assert!(quiet(a, &e, &polish).ok());
-    assert!(quiet(a, &e, &Req { job: None, ..polish }).ok());
+    assert!(quiet(a, &e, &Req { job: None, ..polish.clone() }).ok());
+    assert!(quiet(a, &e, &Req { job: None, kind: "memo", ..polish }).ok());
     let told: Vec<_> = a
         .store
         .q("SELECT job_id, kind FROM runs WHERE engine='claude-gate' ORDER BY id", [])
         .iter()
         .map(|r| (r.i("job_id"), r.s("kind").to_string()))
         .collect();
-    assert_eq!(told, [(7, "gate".to_string()), (0, "plan".to_string())]);
+    assert_eq!(told, [(7, "gate".to_string()), (0, "plan".to_string()), (0, "memo".to_string())]);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 function syncTheme(){
  if(!node)return;
  const mode=root.dataset.pc==='k'?'dark':'light';
- if(node.dataset.theme!==mode){node.dataset.theme=mode;host?.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync()}
+ if(node.dataset.theme!==mode){node.dataset.theme=mode;host?.toggleAttribute('data-studio-dark',mode==='dark');wakeGlass();sea.sync();if(X.tool==='memo')renderTool()}
  const settings=S.settingsOpen||root.classList.contains('wd-settings');
  if(!X.on&&node.className)return;   // 좁은 화면 위에 AI 창만 떠 있다
  host.toggleAttribute('data-studio-settings',!!settings&&X.on);

@@ -7,7 +7,7 @@ use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::outbox::Seen;
 use super::place::{Ground, Spot, Style};
-use super::{again, caged, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
+use super::{again, caged, doing, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::store::{NewAsk, Row};
 use crate::util::{cut, now, st, truthy};
@@ -439,7 +439,7 @@ impl Case<'_> {
         );
         // 마지막 카드에 적어 둔 것은 거기서 쉬운 말로 남겼다
         if let Some(j) = self.call.job.filter(|_| note != lastask::NOTE) {
-            self.app.store.note_quiet(j, &card::noted(note, &self.face.what));
+            self.app.store.note_quiet(j, &card::noted(note, &doing::of(&self.g, self.call.tool, self.call.input, &self.face.what)));
         }
         let strong = self.policy.level == Level::Super && status == "allowed";
         Decision { id, verdict: deny.map_or(Verdict::Allow, Verdict::Deny), strong }

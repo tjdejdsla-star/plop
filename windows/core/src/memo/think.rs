@@ -136,7 +136,7 @@ fn sent_from(s: &Store, m: &Row) -> String {
     row.map(tell).unwrap_or_default()
 }
 
-/// 전에 적어 둔 생각과, 그 뒤 사용자가 한 말.
+/// 전에 적어 둔 생각과, 그 뒤 사용자가 고른 것.
 fn before(m: &Row) -> String {
     let (think, day) = (m.json("think"), |at: f64| fmt("%-m월 %-d일", at));
     let mut out = String::new();
@@ -149,14 +149,6 @@ fn before(m: &Row) -> String {
     if m.b("later_at") {
         out.push_str(&format!("(사용자가 {} 에 '나중에'를 골랐다. 사정이 바뀌지 않았으면 fit 을 올리지 않는다.)\n", day(m.f("later_at"))));
     }
-    let said = table::unanswered(m);
-    if !said.is_empty() {
-        let list: Vec<String> = said[said.len().saturating_sub(3)..].iter().map(|t| format!("- \"{}\"", head(t, 400))).collect();
-        out.push_str(&format!(
-            "\n[덧붙인 말] 사용자가 이 메모 화면에서 방금 이렇게 덧붙였다:\n{}\n이 말에 바로 하는 답을 JSON 의 \"reply\" 에 한두 문장(해요체, 120자 안)으로 적는다. 물음이면 답을, 부탁이면 할 수 있는지와 첫걸음을 적는다. 덧붙인 말 때문에 생각이 바뀌면 다른 칸도 고친다.\n",
-            list.join("\n")
-        ));
-    }
     out
 }
 
@@ -167,10 +159,8 @@ fn consult(app: &A, m: &Row) -> Result<Thought, String> {
     let (system, limit) = (prompt(app, m, web), Duration::from_secs(desk::conf().timeout.clamp(30, 900)));
     let mut why = "지금은 읽어 볼 수 있는 AI 가 없어요".to_string();
     for (e, model) in route::small(app, Role::Plan).into_iter().take(3) {
-        let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, ..Req::new(Role::Plan, ORDER) };
-        let started = now();
+        let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, kind: "memo", ..Req::new(Role::Plan, ORDER) };
         let out = engines::quiet(app, e.as_ref(), &req);
-        app.store.add_run(None, "memo", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&model)).filter(|m| !m.is_empty()));
         if !out.ok() {
             why = format!("{}: {}", e.label(), head(&out.why, 120));
             continue;
@@ -209,14 +199,14 @@ fn postpone(s: &Store, m: &Row) {
     settle(s);
 }
 
-fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
+pub(super) fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
     let (id, first, old) = (m.i("id"), m.i("ponder_n") == 0, m.json("think"));
     t.settle_place(s);
     let changed = first || one_line(st(&old["line"])) != t.line || st(&old["where"]) != t.place;
     // 옛 메모장에서 넘어온 것을 처음 볼 때는 새 소식으로 치지 않는다(한꺼번에 수십 개가 켜지지 않게)
     let ring = changed && old["old"] != true;
     let group = group(s, id, &t);
-    let mut cols = json!({"title": title(m, &t), "program": t.project, "apply_plan": head(&t.step, 240), "think": t.json(now()).to_string(),
+    let mut cols = json!({"program": t.project, "apply_plan": head(&t.step, 240),
         "pondered_at": now(), "ponder_n": m.i("ponder_n") + 1, "tries": 0, "try_at": null});
     if !t.gist.is_empty() {
         cols["summary"] = json!(t.gist);
@@ -231,23 +221,26 @@ fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
         // 읽는 사이 덧붙인 말이 왔으면 한 번 더 본다
         let late = seen.as_ref().is_some_and(|n| n.b("redo") && n.f("updated") > from);
         cols["redo"] = json!(late as i64);
-        if seen.is_some_and(|n| n.s("state") == "reading") {
+        if seen.as_ref().is_some_and(|n| n.s("state") == "reading") {
             cols["state"] = json!("kept"); // 생각과 한 번에 적는다. 따로 적으면 그 틈에 물은 화면이 "읽는 중"으로 남는다
         }
+        // 사람이 고친 제목은 다시 읽어도 그대로 둔다. 읽는 사이에 고쳤거나, 전에 고쳐 생각의 제목에도 적혀 있다(edit)
+        let named = seen.as_ref().unwrap_or(m);
+        let own = named.s("title");
+        cols["title"] = json!(title(named, &t));
+        if !own.is_empty() && (own != m.s("title") || st(&named.json("think")["title"]) == own) {
+            t.title = own.into();
+        }
+        cols["think"] = json!(t.json(now()).to_string());
         table::set(s, id, cols);
     }
-    let asked = !table::unanswered(m).is_empty();
     if first {
         table::log(s, id, if t.line.is_empty() { "읽어 봤어요." } else { &t.line });
         if group {
             table::log(s, id, "비슷한 메모와 묶었어요.");
         }
     }
-    if asked {
-        let same = if changed { "생각을 고쳤어요." } else { "다시 봤는데 생각은 그대로예요." };
-        table::log_reply(s, id, &if t.reply.is_empty() { format!("{same} {}", t.line) } else { t.reply.clone() });
-    }
-    if !first && (changed || asked) {
+    if !first && changed {
         table::log(s, id, &format!("다시 봤어요. {}", t.line));
     }
 }

@@ -847,7 +847,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `state.notice = {quiet, span, push: {on, say, devices, can_test}}`: 지금 조용한 시간인가, 조용한 시간("23:00-07:00" | ""), 아이폰 푸시 상태.
 - `POST /notify/settings {quiet}`: `""`, `"22:00-07:00"`, `"23:00-07:00"`(기본), `"00:00-08:00"` 가운데 하나. 설정의 `notify.quiet` 에 적힌다.
 - `POST /push/register {token, env}`: 아이폰 앱이 Apple 푸시 기기 번호를 알린다. env = `sandbox`(Xcode 판) | `production`(TestFlight·App Store). data 폴더의 push-devices 파일(최근 5대).
-- `POST /push/test`: 시험 푸시 한 장. 열쇠가 없으면 409.
+- `POST /push/test`: 시험 푸시 한 장 → `{sent, why}`. 한 대에도 가지 않았으면 `why` 가 까닭과 다음에 할 일이다. 받을 폰이 없으면 409.
 - 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 plop-ios/Config/Local.xcconfig.
 - 푸시 규칙: 1·2 언제나, 3·4 는 Mac 을 2분 넘게 안 만졌을 때만(조용한 시간엔 모았다가 끝날 때 "밤사이 …" 한 장), 5 는 보내지 않음(바꿔 쓰기만 소리 없이). 끝남 2분 안 3개째부터 "끝난 일 N개" 한 장.
   확인 카드는 닫히기 5분 전 한 번 더("5분 뒤 닫혀요"). 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.
@@ -1438,7 +1438,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 | `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
 | `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
 | `[보여주기] 그리기: 제목 \| 그릴 모습` | 그 자리에서 한 장을 그려 답 아래에(`talk[].media`, 이름은 `caption`). 끝에 `\| 앞 그림` 을 더하면 이 대화에서 방금 그린 그림을 고친다. 로그인한 Gemini 가 있을 때만 쓰고 15초에서 40초 걸린다. 그동안 `event: doing` 의 `say` 는 "그림 그리는 중"(끄기 `talk_draw: false`) |
-| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
+| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` ```` ```한눈에 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
 
 **답의 모양**: `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 사진의 주소는 모두 서버 안의 길이다.
 
@@ -1453,6 +1453,16 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
   - `scatter`: `pts: [[x, y, 이름, tone]], show: [이름을 보일 차례], xticks, ticks, xname, yname, say`
   - `grid`: `cols: [이름], rows: [{name, cells: [[진하기|null, 글]]}], words?, say`
   - `share`: `parts: [{name, f, text, tone}]`      `multi`: `charts: [line …]`
+- `{t: "table", rows, head, glance}`: 한눈에 도식. `{t: "flow", steps, text}` 에도 같은 `glance` 가 붙는다. 생김새는 `docs/디자인.md` 의 "한눈에 도식" 하나뿐이고, 화면은 `glance` 의 내용만 받아 그 모양으로 그린다(웹은 `web/glance.js`). 모르는 `kind` 면 `rows` 를 표로 그린다.
+  - 공통: `{kind, title?, note?, foot?}`. `note` 는 제목 아래, `foot` 은 맨 아래 한마디. 어느 칸에나 `key: true` 가 하나까지 붙는다(짚을 것).
+  - `change`: `rows: [{of, ofSub?, was, wasSub?, now, nowSub?}]`      `compare`: `cols: [이름, 이름], rows: [{name, a, aSub?, b, bSub?}]`
+  - `gain`: `max, names: [전, 후], rows: [{name, sub?, was, now, wasText, nowText}]` (자리는 값 나누기 `max`)
+  - `can`: `yes: [글], no: [글]`      `share`: `rows: [{name, sub?, value, text}]`      `number`: `max, value?(총점), rows: [{name, sub?, value, text}]`
+  - `split`: `parts: [{name?, value?, steps: [{name, sub?, to?: [{name, sub?, value?}]}]}]`      `steps`: `steps: [{name, sub?}]`      `cycle`: `steps, back(다시 하는 조건)`
+  - `progress`: `steps: [{name, sub?, state: done|now|left}]`      `decide`: `from?: {name, sub?}, rows: [{when, then}]`
+  - `time`: `spans: [{at, name, sub?, len?}], end?` (`len` 이 있으면 그 길이대로)      `story`: `rows: [{at, name, sub?}]`
+  - `hub`: `from: [{name, sub?}], mid: [{name, sub?}], to: [{name, sub?}]` (`mid` 가 여럿이면 차례로 지난다)      `talk`: `who: [이름], says: [{a, b, name}]` (`a` 가 `b` 에게, 같으면 혼자 하는 일)
+  - `tree`: `from: {name, sub?}, to: [{name, sub?, value?, items?: [글]}]`
 - `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
 - `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
 - 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.

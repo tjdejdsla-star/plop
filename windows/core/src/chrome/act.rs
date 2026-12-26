@@ -1,6 +1,6 @@
 //! 일이 부르는 plop_chrome. 하나하나를 Claude 의 Chrome 도구와 같은 이름과 꼴로 허용(permissions)에 물어 같은 문을 지나게 하고, 된다고 한 것만 확장에 시킨다.
 use super::line::Line;
-use super::{bar, folder, words, Link};
+use super::{bar, words, Link};
 use crate::permissions::{self, chrome::Gate, levels, Call};
 use crate::prelude::*;
 use std::collections::HashMap;
@@ -41,7 +41,7 @@ pub fn call(app: &A, job: &Row, d: &Value) -> Got {
     let link = app.of::<Link>();
     let line = link.line.lock().clone();
     let Some(line) = line else { return bad(503, say("away")) };
-    if !folder::whole() {
+    if !super::sound() {
         // 새 판을 아직 두지 않았거나 누가 확장의 글을 바꾸었다. 사람이 다시 둘 때까지 쓰지 않는다
         super::cut(&link);
         return bad(503, say("old"));

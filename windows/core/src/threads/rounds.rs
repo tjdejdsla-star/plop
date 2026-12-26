@@ -1,7 +1,7 @@
 //! 일의 차례(server/talkreply.py, timeline_read.py History): 처음 맡김 + 끝난 뒤 이어 시킨 것마다 진행 줄 하나.
 use super::flow;
 use super::page::{kv_many, marks, select};
-use super::text::{plain, process, rx};
+use super::text::{doing, plain, rx};
 use super::who;
 use crate::models;
 use crate::state::ROUNDS;
@@ -27,6 +27,8 @@ pub struct Round {
     pub i: usize,
     pub start: f64,
     pub end: Option<f64>,
+    /// 이 차례에 마지막으로 보탠 말의 때. 보탠 말이 없으면 start
+    said: f64,
     pub text: String,
     /// 사람이 한 말인가(아니면 plop 이 이어 하며 쓴 지시문)
     pub mine: bool,
@@ -81,7 +83,12 @@ impl History {
         let mut out: Vec<Round> = vec![];
         for mut r in self.starts(j) {
             if let Some(prev) = out.last_mut() {
-                let Some(e) = end_in(prev.start, r.start) else { continue };
+                let Some(e) = end_in(prev.start, r.start) else {
+                    if r.mine {
+                        prev.said = r.start; // 멈춘 일에 이어 시켰다. 진행 줄은 그 말 뒤로 온다
+                    }
+                    continue;
+                };
                 (prev.end, prev.sum) = (Some(e.f("at")), e.s("summary").into());
             }
             r.i = out.len() + 1;
@@ -96,10 +103,11 @@ impl History {
     }
 
     fn starts(&self, j: &Row) -> Vec<Round> {
-        let mut out = vec![Round { start: j.f("created"), ..Round::default() }];
+        let mut out = vec![Round { start: j.f("created"), said: j.f("created"), ..Round::default() }];
         for r in self.records[j.i("id").to_string()].as_array().into_iter().flatten().filter(|r| truthy(&r["at"])) {
             let mine = r["mine"] == true; // 표시가 없는 옛 차례는 plop 이 쓴 지시문이다
-            out.push(Round { start: num(&r["at"]), text: st(&r["text"]).into(), title: st(&r["title"]).into(), mine, ..Round::default() });
+            let at = num(&r["at"]);
+            out.push(Round { start: at, said: at, text: st(&r["text"]).into(), title: st(&r["title"]).into(), mine, ..Round::default() });
         }
         let notes = j.json("notes");
         for n in notes.as_array().into_iter().flatten().filter(|n| st(&n["t"]).starts_with(ROUND_NOTE)) {
@@ -107,7 +115,7 @@ impl History {
             let at = num(&n["at"]);
             if at > 0.0 && !out.iter().any(|r| (r.start - at).abs() < 30.0) {
                 let text = st(&n["t"]).split_once(':').map_or(st(&n["t"]), |(_, t)| t).trim();
-                out.push(Round { start: at, text: text.into(), ..Round::default() });
+                out.push(Round { start: at, said: at, text: text.into(), ..Round::default() });
             }
         }
         out.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -161,6 +169,8 @@ pub fn short_title(text: &str) -> String {
 /// 진행 줄과 그 줄이 놓일 때.
 pub struct Step {
     pub start: f64,
+    end: Option<f64>,
+    said: f64,
     pub item: Value,
 }
 
@@ -168,7 +178,7 @@ pub fn steps(s: &Store, h: &History, j: &Row) -> Vec<Step> {
     let title = flow::title(j);
     let rounds = h.rounds(j);
     let n = rounds.len();
-    rounds.iter().filter_map(|r| step(s, h, j, r, r.i == n, &title).map(|item| Step { start: r.start, item })).collect()
+    rounds.iter().filter_map(|r| step(s, h, j, r, r.i == n, &title).map(|item| Step { start: r.start, end: r.end, said: r.said, item })).collect()
 }
 
 /// 차례의 이름: 첫 차례는 일 이름, 뒤는 그 차례에 시킨 말.
@@ -186,7 +196,7 @@ pub fn name(r: &Round, title: &str) -> String {
 
 fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> Option<Value> {
     let id = j.i("id");
-    let mut out = json!({"kind": "step", "t": name(r, title), "job": id, "round": r.i});
+    let mut out = json!({"kind": "step", "t": name(r, title), "job": id, "round": r.i, "born": j.f("created")});
     let (state, at) = match (r.end, j.s("status")) {
         (Some(end), _) => {
             out["took"] = json!(h.took(id, r.start, end));
@@ -197,7 +207,7 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
         }
         (None, _) if !last => return None,
         (None, "running" | "planning") => {
-            if let Some(now) = process(j, 1).pop() {
+            if let Some(now) = doing(j) {
                 out["now"] = json!(now);
             }
             ("r", if r.i == 1 { j.of("started").unwrap_or(r.start) } else { r.start })
@@ -254,15 +264,19 @@ fn is_reply(it: &Value) -> bool {
 }
 
 /// 진행 줄을 그 차례를 맡긴 자리 뒤에 끼운다. 첫 차례는 일 카드 뒤, 이어 시킨 차례는 그때까지의 마지막 말 뒤.
+/// 하는 중에 바꾸거나 보탠 말이 있으면 그 말 뒤로 온다. 결과가 그것을 부탁한 말보다 위에 있으면 헷갈린다.
 pub fn place(base: Vec<Value>, mut steps: Vec<Step>) -> Vec<Value> {
     steps.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut after: HashMap<usize, Vec<Value>> = HashMap::new();
     let mut tail = vec![];
-    let last: HashMap<i64, f64> = steps.iter().map(|st| (int(&st.item["job"]), st.start)).collect();
+    let mut ended: HashMap<i64, f64> = HashMap::new(); // 일 → 앞 차례가 끝난 때
     for st in steps {
-        let told = (last.get(&int(&st.item["job"])) == Some(&st.start)).then(|| after_told(&base, &st)).flatten();
+        let job = int(&st.item["job"]);
+        let told = after_told(&base, &st, ended.get(&job).copied());
+        let more = (st.said > st.start).then(|| after_time(&base, st.said)).flatten();
         let own = || (st.item["round"] == 1).then(|| after_card(&base, &st)).flatten();
-        match told.or_else(own).or_else(|| after_time(&base, st.start)) {
+        ended.extend(st.end.map(|end| (job, end)));
+        match told.max(more).or_else(own).or_else(|| after_time(&base, st.start)) {
             Some(i) => after.entry(i).or_default().push(st.item),
             None => tail.push(st.item),
         }
@@ -276,9 +290,16 @@ pub fn place(base: Vec<Value>, mut steps: Vec<Step>) -> Vec<Value> {
     out
 }
 
-/// 하는 중에 바꾼 말이 이 차례의 것이면 그 말에 한 답의 자리.
-fn after_told(base: &[Value], st: &Step) -> Option<usize> {
-    base.iter().rposition(|it| it["amends"].is_i64() && it["amends"] == st.item["job"] && at_of(it).unwrap_or(0.0) >= st.start)
+/// 대화 줄의 extra 에 적는, 이 말이 앞 일을 바꿨다는 표시. 그 일의 진행 줄과 결과가 이 말 아래로 온다.
+pub fn changed(job: i64) -> Value {
+    json!({"amends": job, "amended": now()})
+}
+
+/// 이 차례를 바꾼 마지막 말에 한 답의 자리. 앞 차례가 끝난 뒤부터 이 차례가 끝날 때까지 바꾼 것이 이 차례의 것이다.
+fn after_told(base: &[Value], st: &Step, before: Option<f64>) -> Option<usize> {
+    let changed = |it: &Value| it["amended"].as_f64().or(at_of(it)).unwrap_or(0.0);
+    let here = |at: f64| before.is_none_or(|b| at > b) && st.end.is_none_or(|e| at <= e);
+    base.iter().rposition(|it| it["amends"].is_i64() && it["amends"] == st.item["job"] && here(changed(it)))
 }
 
 /// 일 카드의 자리. 그 일을 맡긴 내 말이 카드 뒤에 있으면 그 말과 답 뒤.
@@ -376,6 +397,14 @@ mod tests {
         assert_eq!(History::read(&s, &[&j]).rounds(&j).len(), 1);
     }
 
+    fn line(round: i64, start: f64, end: Option<f64>) -> Step {
+        Step { start, end, said: start, item: json!({"kind": "step", "round": round, "job": 1}) }
+    }
+
+    fn rounds_in(base: &[Value], steps: Vec<Step>) -> Vec<Option<i64>> {
+        place(base.to_vec(), steps).iter().map(|it| it["round"].as_i64()).collect()
+    }
+
     #[test]
     fn progress_sits_under_the_words_that_asked_for_it() {
         let base = vec![
@@ -384,7 +413,7 @@ mod tests {
             json!({"kind": "talk", "id": 6, "who": "plop", "at": 10.1, "text": "만들게요"}),
             json!({"kind": "talk", "id": 7, "who": "me", "at": 50.0, "text": "색은?"}),
         ];
-        let out = place(base, vec![Step { start: 10.0, item: json!({"kind": "step", "round": 1, "job": 1}) }]);
+        let out = place(base, vec![line(1, 10.0, None)]);
         assert_eq!(out[3]["kind"], "step");
     }
 
@@ -397,11 +426,44 @@ mod tests {
             json!({"kind": "talk", "id": 8, "who": "plop", "at": 50.1, "text": "두 줄로 줄일게요", "amends": 1}),
             json!({"kind": "talk", "id": 9, "who": "me", "at": 60.0, "text": "고마워"}),
         ];
-        let step = |round: i64, start: f64| Step { start, item: json!({"kind": "step", "round": round, "job": 1}) };
-        let kinds = |steps| place(base.clone(), steps).iter().map(|it| it["round"].as_i64()).collect::<Vec<_>>();
-        assert_eq!(kinds(vec![step(1, 10.0)]), [None, None, None, None, Some(1), None]);
-        assert_eq!(kinds(vec![step(1, 10.0), step(2, 40.0)]), [None, None, Some(1), None, None, Some(2), None], "마지막 차례만 옮긴다");
-        assert_eq!(kinds(vec![step(1, 55.0)])[4], Some(1), "그 뒤에 시작한 차례도 그 말 다음이다");
+        let kinds = |steps| rounds_in(&base, steps);
+        assert_eq!(kinds(vec![line(1, 10.0, None)]), [None, None, None, None, Some(1), None]);
+        assert_eq!(kinds(vec![line(1, 10.0, Some(40.0)), line(2, 45.0, None)]), [None, None, Some(1), None, None, Some(2), None], "그때 하던 차례만 옮긴다");
+        assert_eq!(
+            kinds(vec![line(1, 10.0, Some(55.0)), line(2, 70.0, None)]),
+            [None, None, None, None, Some(1), None, Some(2)],
+            "뒤에 또 이어 시켜도 그 자리다"
+        );
+        assert_eq!(kinds(vec![line(1, 55.0, None)])[4], Some(1), "그 뒤에 시작한 차례도 그 말 다음이다");
+    }
+
+    #[test]
+    fn only_the_last_change_moves_the_line_and_a_late_one_belongs_to_the_next_round() {
+        let words = |at: f64, amended: f64| json!({"kind": "talk", "who": "plop", "at": at, "text": "네", "amends": 1, "amended": amended});
+        let base = [json!({"kind": "job", "id": 1, "at": 10.0}), words(20.0, 21.0), words(30.0, 31.0), words(50.0, 56.0)];
+        assert_eq!(rounds_in(&base, vec![line(1, 10.0, None)]), [None, None, None, None, Some(1)]);
+        // 말하는 사이에 앞 차례가 끝났으면 그 말은 다음 차례를 시킨 것이다
+        assert_eq!(rounds_in(&base, vec![line(1, 10.0, Some(52.0)), line(2, 55.0, None)]), [None, None, None, Some(1), None, Some(2)]);
+    }
+
+    #[test]
+    fn a_stopped_job_goes_on_under_the_words_that_sent_it_on() {
+        let s = memory_store();
+        let j = job(&s, "queued");
+        let id = j.i("id");
+        s.x("INSERT INTO done(job_id,title,at,summary) VALUES(?,'표',200,'만들었어요')", [id]);
+        let asked = |at: f64, mine: bool| json!({"at": at, "text": "색을 바꿔 줘", "mine": mine});
+        let base = [
+            json!({"kind": "job", "id": id, "at": 100.0}),
+            json!({"kind": "talk", "who": "me", "at": 300.0}),
+            json!({"kind": "talk", "who": "me", "at": 400.0}),
+        ];
+        let after = |mine: bool| {
+            s.set(ROUNDS, json!({id.to_string(): [asked(300.0, true), asked(400.0, mine)]}));
+            rounds_in(&base, steps(&s, &History::read(&s, &[&j]), &j))
+        };
+        assert_eq!(after(true), [None, Some(1), None, None, Some(2)]);
+        assert_eq!(after(false), [None, Some(1), None, Some(2), None], "plop 이 스스로 이어 하는 것은 자리를 옮기지 않는다");
     }
 
     #[test]

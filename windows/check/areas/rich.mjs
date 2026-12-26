@@ -22,6 +22,7 @@ export async function run(t) {
     await viewer(t);
     await shapes(t);
     await charts(t);
+    await glances(t);
     await film(t);
     await later(t);
     await slow(t, web);
@@ -141,6 +142,30 @@ async function charts(t) {
     await t.same(() => t.count(CH + ' .gr-row'), 10, '처음에 보이는 줄이 달라요');
     await t.press(CH + ' .gr-more');
     await t.same(() => t.count(CH + ' .gr-row'), 14, '모두 보이지 않아요');
+  });
+}
+
+async function glances(t) {
+  const GL = SAY + ' .gl-box', drew = n => t.until(() => t.page.locator(GL + ' .gl-ink path').count().then(c => c >= n), '도식의 면과 선이 그려지지 않았어요');
+  await t.check('한눈에 도식: 적은 내용이 정해진 모양으로 그려지고, 기호는 보이지 않음', async () => {
+    const change = fence('한눈에 전후', '겹친 일 합치기', '* 함께 도는 일 | 최대 3개 / 램 경고면 1개 | 최대 10개', '겹치는 일 | 8개만 봄 | 하는 중인 일 먼저', '> 12개로 해 봤어요.');
+    const split = fence('한눈에 갈래', '부탁이 가는 길', '말하기 | 한 줄', '가르기', '- 바로 답 | 대화로', '- * 일로 맡김 | 알맞은 AI 에게');
+    await talk(t, '뭐가 바뀌었는지 한눈에 보여 줘', `이렇게 바뀌었어요.\n\n${change}\n\n${split}`, '.gl-box >> text=하는 중인 일 먼저');
+    await t.sees(GL + ' .gl-key >> text=최대 10개');
+    await drew(6);
+    const words = await t.text(SAY);
+    if (/[|`*]|한눈에 전후/.test(words)) throw Error('기호가 보여요: ' + words);
+  });
+  await t.check('한눈에 도식: 어둡게에서는 칸을 더 진하게 칠함', async () => {
+    const dark = colorScheme => t.page.emulateMedia({ colorScheme });
+    await dark('dark');
+    try {
+      await t.same(() => t.page.locator(GL).first().evaluate(e => getComputedStyle(e).getPropertyValue('--gl-a').trim()), '8%', '칸이 바탕에 묻혀 보이지 않아요');
+    } finally { await dark('light'); }
+  });
+  await t.check('흐름 블록도 같은 도식으로 그려짐', async () => {
+    await talk(t, '일이 어떻게 흘러가?', fence('flow', '받기: 글을 읽어요 -> 나누기 -> 하기'), '.gl-box >> text=글을 읽어요');
+    await drew(3);
   });
 }
 

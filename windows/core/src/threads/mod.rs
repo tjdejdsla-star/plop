@@ -27,7 +27,7 @@ mod rewind;
 pub mod room;
 pub mod rounds;
 mod saying;
-pub use rounds::typed;
+pub use rounds::{changed, typed};
 mod show;
 pub mod stopped;
 pub mod text;
@@ -103,7 +103,7 @@ pub fn job_now(j: &Row) -> Option<String> {
             return Some(line.into());
         }
     }
-    text::process(j, 1).pop()
+    text::doing(j)
 }
 
 /// 스레드를 새로 연다.

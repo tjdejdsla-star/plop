@@ -66,10 +66,8 @@ pub fn ask(app: &A, system: &str, prompt: &str) -> Result<(String, String), Stri
     let able = engines::chain(app, Role::Talk, None).into_iter().filter(|(e, _)| e.auth() != Auth::Local);
     for (e, model) in able.take(3) {
         let limit = Duration::from_secs(conf(&app.store).timeout);
-        let req = Req { system: system.into(), model: model.clone(), tools: Tools::Read, limit, ..Req::new(Role::Talk, prompt) };
-        let started = now();
+        let req = Req { system: system.into(), model: model.clone(), tools: Tools::Read, limit, kind: "suggest", ..Req::new(Role::Talk, prompt) };
         let out = engines::quiet(app, e.as_ref(), &req);
-        app.store.add_run(None, "suggest", started, &out.spent(started), Some(e.name()), Some(model.as_str()).filter(|m| !m.is_empty()));
         if out.ok() {
             return Ok((out.text, e.label()));
         }
@@ -86,21 +84,32 @@ pub fn pick(text: &str, seen: &Value, n: usize) -> Vec<Value> {
     let mut out = vec![];
     for x in parse(inside)["items"].as_array().into_iter().flatten() {
         let Some(link) = memo::link_of(st(&x["url"])) else { continue };
-        let title = head(&one_line(st(&x["title"])), 80);
+        let title = plain(&x["title"], 80);
         let known = keys.contains(&link.key) || seen.as_array().is_some_and(|s| s.iter().any(|u| *u == link.key.as_str()));
         let here = sites.entry(link.site.clone()).or_default();
         if title.chars().count() < 2 || known || *here >= PER_SITE || out.len() >= n {
             continue;
         }
         *here += 1;
-        let text = |k: &str, most: usize| head(&one_line(st(&x[k])), most);
+        let text = |k: &str, most: usize| plain(&x[k], most);
         let source = if text("source", 30).is_empty() { link.site.clone() } else { text("source", 30) };
         let kind = KINDS.iter().find(|k| **k == st(&x["kind"])).copied().unwrap_or(if link.film { "영상" } else { "자료" });
         let mut item =
-            json!({"title": title, "why": text("why", 90), "url": link.url, "key": link.key, "source": source, "kind": kind, "topic": text("topic", 20)});
+            json!({"title": title, "why": text("why", 160), "url": link.url, "key": link.key, "source": source, "kind": kind, "topic": text("topic", 20)});
         let step = step(st(&x["apply"]));
         if !step.is_empty() {
             item["apply"] = json!(step);
+            item["act"] = json!(memo::button(st(&x["act"])));
+        }
+        for (k, most) in [("name", 60), ("one", 90), ("sum", 500), ("gets", 60), ("install", 30)] {
+            if !text(k, most).is_empty() {
+                item[k] = json!(text(k, most));
+            }
+        }
+        for (k, list) in [("points", memo::points(&x["points"])), ("more", memo::questions(&x["more"]))] {
+            if list.as_array().is_some_and(|l| !l.is_empty()) {
+                item[k] = list;
+            }
         }
         keys.push(link.key);
         out.push(item);
@@ -130,7 +139,7 @@ fn tell(s: &Store, found: &[Value]) {
         text: format!("자료 {}개를 새로 찾아 왔어요.\n{}", found.len(), found.iter().take(5).map(title).collect::<Vec<_>>().join("\n")),
         kind: "report".into(),
         label: Some("plop".into()),
-        card: json!({"v": 1, "title": format!("찾아 온 것 {}개", found.len()), "sub": "찾아 온 것", "rows": rows}),
+        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows}),
         quiet: true,
         ..Default::default()
     });

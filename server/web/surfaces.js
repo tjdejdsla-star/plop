@@ -354,11 +354,10 @@ async function sendMedia(key,field,text,box) {
   }
   drawMedia();
   if(memo){
-    if(unchanged&&key==='memo'&&S.page==='memo'){ S.quick=null; S.memoSeg='kept'; }
+    if(unchanged&&key==='memo'&&S.page==='memo'){ S.quick=null; S.memoSeg='kept'; renderMain(); }
     if(key!=='memo'&&result&&result.ok===false){ wToast(result.why||'추가 실패'); memoLoad(true); return; }
-    const it=key!=='memo'&&result&&result.item, at=it?S.memos.findIndex(x=>x.id===+it.id):-1;
-    if(at>-1){ S.memos[at]=mMap(it,S.groups,null,null); kick(); setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },60); }
-    memoLoad(true); if(key==='memo') wToast('저장됨');
+    if(key!=='memo') digTalked(+key.slice(5),text);
+    memoLoad(true); digLoad(true); if(key==='memo') wToast('메모에 담았어요');
   }else {
     if(thread && +(SW.thD||SW.th)?.id===body.thread){ thLoad(true); talkFromDone(body.thread); }
     if(room){ roomSent(key.slice(5),text); }

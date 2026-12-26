@@ -12,6 +12,7 @@ use crate::threads;
 use crate::util::*;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 /// 처음 불리면 멈출 때까지 하고, 그 뒤로는 바로 끝내는 AI.
 fn slow_once(d: &Desk) {
@@ -246,18 +247,27 @@ fn an_ai_that_sums_up_its_own_talk_never_starts_over() {
 
 #[test]
 fn starting_over_waits_for_the_running_job_and_lets_nothing_new_begin() {
-    let d = open(json!({}));
-    d.fakes.add("claude", |_, _, stop| busy(stop, 3.0, "요약: 했어요"));
+    let (d, end) = (open(json!({})), Arc::new(AtomicUsize::new(0)));
+    let go = end.clone();
+    // 느린 기계에서도 살펴보는 동안에는 끝나지 않게, 끝내라고 할 때까지 한다
+    d.fakes.add("claude", move |_, _, stop| {
+        while go.load(Ordering::SeqCst) == 0 && !stop.is() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        done("요약: 했어요")
+    });
     assert_eq!(d.ask("POST", "/worker", json!({"action": "restart"})).0, 400, "창을 쥔 앱이 켜고 끄는 plop 이다");
     let (rt, app) = (tokio::runtime::Runtime::new().unwrap(), d.app.clone());
     let over = rt.spawn(async move { super::again::wanted(&app).await });
     let first = d.add("보고서");
     d.start();
     assert!(d.app.store.wait_for(5.0, || d.fakes.calls().first().cloned()).is_some());
-    let next = d.add("그다음 일");
     assert_eq!(d.ask("POST", "/worker", json!({"action": "restart"})), (200, json!({"worker": "busy", "restart": "pending"})));
+    let next = d.add("그다음 일");
+    super::desk::desk(&d.app).ring();
     let waits = d.app.store.wait_for(5.0, || super::waits_for(&d.app, next)).unwrap();
     assert!((waits.as_str(), over.is_finished()) == ("plop 이 다시 켜지면 시작", false), "{waits}");
+    end.store(1, Ordering::SeqCst);
     d.until(first, "done");
     assert!(d.app.store.wait_for(10.0, || over.is_finished().then_some(())).is_some());
     assert_eq!((d.app.store.job(next).unwrap().s("status"), d.fakes.calls().len()), ("queued", 1));

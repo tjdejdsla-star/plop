@@ -1,10 +1,12 @@
-//! 찾아 온 것을 두는 자리(server/suggest.py _load·_save·act·apply_now). kv 하나에 Mac 판과 같은 꼴로 둔다.
+//! 찾아온 것을 두는 자리(server/suggest.py _load·_save·act·apply_now). kv 하나에 Mac 판과 같은 꼴로 둔다.
 use crate::prelude::*;
 use crate::{memo, talk};
 
 const KEY: &str = "suggest";
 /// 새로 찾은 것은 일주일 지나면 목록에서 내린다
-const FRESH: f64 = 7.0 * 86400.0;
+pub const FRESH: f64 = 7.0 * 86400.0;
+/// 버린 것은 메모와 같이 30일 동안 되살릴 수 있다
+pub const BIN: f64 = 30.0 * 86400.0;
 /// 두는 수. 넘치면 관심 없다고 한 것과 오래된 것부터 지운다
 const MOST: usize = 150;
 /// 다시 내놓지 않을 주소 수
@@ -17,8 +19,13 @@ pub const STALE: f64 = 15.0 * 60.0;
 /// {items, seen(내놓은 주소), more·less(더·덜 찾을 주제마다 센 수), next_id}
 pub struct Shelf(pub Value);
 
-fn status(i: &Value) -> &str {
+pub fn status(i: &Value) -> &str {
     st(&i["status"])
+}
+
+/// 버린 때
+pub fn thrown(i: &Value) -> f64 {
+    num(if truthy(&i["hid_at"]) { &i["hid_at"] } else { &i["at"] })
 }
 
 impl Shelf {
@@ -48,6 +55,7 @@ impl Shelf {
         for i in items.iter_mut().filter(|i| status(i) == "new" && now() - num(&i["at"]) > FRESH) {
             i["status"] = json!("old");
         }
+        items.retain(|i| status(i) != "hidden" || now() - thrown(i) <= BIN);
         let rank = |i: &Value| ["hidden", "old", "new", "kept"].iter().position(|s| *s == status(i)).unwrap_or(1);
         let by_age = |a: &Value, b: &Value| num(&a["at"]).total_cmp(&num(&b["at"]));
         items.sort_by(|a, b| rank(a).cmp(&rank(b)).then(by_age(a, b)));
@@ -175,12 +183,12 @@ pub fn act(s: &Store, id: i64, what: &str) -> Option<(Value, &'static str)> {
                 keep(i);
                 shelf.count("more", &topic, 1);
                 shelf.0["less"].as_object_mut().map(|all| all.shift_remove(&topic));
-                "메모에 담아 뒀어요. 비슷한 것을 더 찾을게요."
+                "메모에 저장했어요. 비슷한 것을 더 찾을게요."
             }
             "unkeep" => {
                 i["status"] = json!(back);
                 shelf.count("more", &topic, -1);
-                "담은 것에서 뺐어요."
+                "저장한 것에서 뺐어요."
             }
             "hide" => {
                 i["status"] = json!("hidden");
@@ -208,6 +216,38 @@ pub fn act(s: &Store, id: i64, what: &str) -> Option<(Value, &'static str)> {
         _ => {}
     }
     Some((public(s, &item), say))
+}
+
+/// 버린다. 저장한 것이었는지 적어 두었다가 되살릴 때 그 자리로 돌린다.
+pub fn throw(s: &Store, id: i64) -> Option<Value> {
+    Shelf::change(s, |shelf| {
+        let i = shelf.item(id)?;
+        let (topic, was) = (st(&i["topic"]).to_string(), i["status"].clone());
+        if was != "hidden" {
+            i["was"] = was.clone();
+            i["status"] = json!("hidden");
+            i["hid_at"] = json!(now());
+            // 담았던 것을 버리는 것은 그 주제가 싫다는 뜻이 아니다
+            let (side, by) = if was == "kept" { ("more", -1) } else { ("less", 1) };
+            shelf.count(side, &topic, by);
+        }
+        shelf.item(id).cloned()
+    })
+}
+
+/// 버린 것을 있던 자리로 되돌린다 → (자료, 저장한 것이었나).
+pub fn rescue(s: &Store, id: i64) -> Option<(Value, bool)> {
+    Shelf::change(s, |shelf| {
+        let i = shelf.item(id).filter(|i| status(i) == "hidden")?;
+        let (topic, kept) = (st(&i["topic"]).to_string(), i["was"] == "kept");
+        i["status"] = json!(if kept { "kept" } else { "new" });
+        if !kept && now() - num(&i["at"]) > FRESH {
+            i["at"] = json!(now()); // 오래된 것은 목록에서 내려가 있으니, 되돌린 것이 보이게 새것으로 친다
+        }
+        let (side, by) = if kept { ("more", 1) } else { ("less", -1) };
+        shelf.count(side, &topic, by);
+        shelf.item(id).cloned().map(|i| (i, kept))
+    })
 }
 
 /// 담은 것으로 바꾼다.
