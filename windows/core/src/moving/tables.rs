@@ -275,7 +275,7 @@ impl Seen {
             let key = format!("ship:{id}");
             match (crate::ship::told(&j).filter(|_| !sent && !own), s.get(&key).is_null()) {
                 (Some((what, how)), true) => crate::ship::leave(s, id, &what, &how),
-                (None, false) => drop(s.set(&key, Value::Null)), // 미뤄 둔 뒤에 올렸거나, 결과가 이제 다른 말을 한다
+                (None, false) => s.set(&key, Value::Null), // 미뤄 둔 뒤에 올렸거나, 결과가 이제 다른 말을 한다
                 _ => {}
             }
         }
