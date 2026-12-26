@@ -155,7 +155,7 @@ async function more(t) {
     await home(t);
     await t.same(() => t.count(HERE), 2, '둘 다 보여야 해요');
     await t.page.locator('#log').hover();
-    await t.page.mouse.wheel(0, -20000);
+    await t.until(async () => { await t.page.mouse.wheel(0, -2000); return t.count('#decision ' + does('to-turn')); }, '위로 올려도 내 차례 줄이 나오지 않아요');   // 새 소식이 와서 끝으로 돌아가면 사람처럼 또 굴린다
     await t.press('#decision ' + does('to-turn') + ' >> text=내 차례 2');
     await t.gone('#decision ' + does('to-turn'));
     await t.press(`${heard('그림 도구 깔기')} ${answer('거절')}`);

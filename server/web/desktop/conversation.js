@@ -154,7 +154,7 @@ function renderConversation(fresh=false,keep=false){
  if(t&&!X.loading)body+=turnCard.cards(turnsHere(),{here:true,keys:true});
  if(setHtml(inner,head+body)){
   dressAnswers(inner);
-  restoreAnchor(anchor||X.positions.get(k));followEnd()
+  restoreAnchor(anchor||X.positions.get(k));towardTurn();followEnd()
  }
  if(!X.loading&&!!X.quiet!==nothingYet()){X.quiet=!X.quiet;layout();q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});if(seesPanel())loadPanel()}
  renderDecision();renderActivity();renderControls();holdEnd()
@@ -183,6 +183,8 @@ function restoreAnchor(pos){
 }
 /* 작성칸의 말을 이 스레드에 보내게 한다. 프로젝트 대화를 떠나지 않는다 */
 function answerTo(id){const t=item(id);if(!t)return;draft().reply={id,title:t.title};renderControls();q('#entry').focus()}
+/* 답할 것으로 부드럽게 가는 길. 가는 사이에 다시 그리면 멈추므로 이어서 가고, 사람이 손대면 그만둔다 */
+function towardTurn(){if(X.going?.key===currentKey()&&Date.now()<X.going.till)q('#messages [data-turn]')?.scrollIntoView({block:'center',behavior:reduce.matches?'auto':'smooth'})}
 /* 다시 그리는 사이 창이 낮아졌거나 작성칸이 커졌으면 보던 끝으로 */
 function holdEnd(){const el=q('#log');if(X.ended&&el.clientHeight!==X.tall)el.scrollTop=el.scrollHeight;followEnd()}
 function followEnd(){const left=belowEnd();X.ended=left<56;X.tall=q('#log').clientHeight;q('.jump').hidden=left<72;if(X.project&&!X.thread)turnBar()}
