@@ -110,7 +110,7 @@ function rtPics(b,set){
     const it=h('button','rt-it'+(x.ratio>1.2?' broad':'')), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
     fit(it,x.ratio||1);im.addEventListener('load',()=>{ if(im.naturalHeight)fit(it,im.naturalWidth/im.naturalHeight) });
     it.type='button';it.setAttribute('aria-label',name+(x.kind==='video'?' 틀기':' 크게 보기'));it.addEventListener('pointerdown',mediaStop);
-    it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set}) };
+    it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set,job:+it.closest('[data-card]')?.dataset.card.split(':')[1]||0}) };
     if(x.kind==='video')f.append(rtPlay());
     if(i===most-1&&n>most)f.append(h('span','rt-more','+'+(n-most)));
     it.append(f);

@@ -157,6 +157,7 @@ fn work(app: &A, b: &Booked) -> Result<Value, Bad> {
         want: b.want.clone(),
         att: b.att.clone(),
         here: json!({"thread": thread(s, b), "effort": b.effort, "capped": b.capped.then_some(true)}),
+        ..Default::default()
     };
     let out = talk::take(app, line)?;
     let jobs: Vec<i64> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_i64()).collect();

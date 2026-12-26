@@ -5,7 +5,7 @@ import { does, WIN } from '../hand.mjs';
 import { BLUE, drafts, open, reads, RED, settled, view } from '../panel.mjs';
 
 export const title = '미리 보기';
-const BAR = '#inspect-bar ', FOOT = '#inspect-footer ';
+const BAR = '#inspect-bar ', FOOT = '#inspect-footer ', PINS = '.plop-mark', NOTE = PINS + ' textarea';
 const WEBM = 'GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKCQAR3ZWJtQoeBAkKFgQIYU4BnQI0VSalmQCgq17FAAw9CQE2AQAZ3aGFtbXlXQUAGd2hhbW15RIlACECPQAAAAAAAFlSua0AxrkAu14EBY8WBAZyBACK1nEADdW5khkAFVl9WUDglhohAA1ZQOIOBAeBABrCBCLqBCB9DtnVAIueBAKNAHIEAAIAwAQCdASoIAAgAAUAmJaQAA3AA/vz0AAA=';
 const PAGE = '<!doctype html><meta charset="utf-8"><style>button{font-size:40px}</style><h1>가게 첫 화면</h1><button onclick="this.textContent=\'담았어요\'">장바구니에 담기</button>';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#3c78e6"/></svg>';
@@ -52,6 +52,8 @@ export async function run(t) {
   const job = (name, steps) => ({ when: `\\[맡은 일\\] ${name}`, do: steps });
   const kinds = Object.keys(KINDS), groups = [kinds.slice(0, 6), [...kinds.slice(6), LOST, SHOTS]];
   t.acts([
+    { when: '천 원으로', do: [{ end: '요약: 천 원으로 바꿨어요.\n파일: 없음' }] },
+    { when: '파랗게', do: [{ end: '요약: 파랗게 바꿨어요.\n파일: 없음' }] },
     { when: '제목을 더 크게', do: [KINDS['가게 화면 만들기'], { end: '요약: 제목을 키웠어요.\n파일: {file}' }] },
     ...groups.map((names, i) => ({ when: `${i + 1}번 묶음`, plan: names.map(title => ({ title, body: title })) })),
     ...kinds.map(name => job(name, [KINDS[name], { end: `${name} 결과예요.\n\n요약: ${name} 다 됐어요.\n파일: {file}` }])),
@@ -70,6 +72,7 @@ export async function run(t) {
   await media(t, lines);
   await files(t, lines);
   await shots(t, lines[SHOTS]);
+  await spots(t, lines);
   await unfinished(t);
 }
 
@@ -82,17 +85,21 @@ async function makeAll(t, groups) {
   return Object.fromEntries(all.map(l => [l.title, l]));
 }
 
+const inside = t => t.page.frameLocator('#output iframe');
+/// 줄여 그린 다른 자리의 화면이라 Playwright 는 윈도우에서 누를 곳을 잘못 셈한다. 보이는 자리를 마우스로 누른다.
+async function pressInside(t, what) {
+  const frame = await t.page.locator('#output iframe').boundingBox();
+  const spot = await inside(t).locator(what).evaluate(b => { const r = b.getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]; });
+  await t.page.mouse.click(frame.x + frame.width * spot[0], frame.y + frame.height * spot[1]);
+}
+
 /// 눌러 볼 수 있는 웹 화면.
 async function page(t, line) {
-  const inside = () => t.page.frameLocator('#output iframe');
   await t.check('웹 화면 결과: 그 자리에서 열리고, 안의 단추도 눌림', async () => {
     await open(t, line);
-    await inside().locator('h1 >> text=가게 첫 화면').waitFor();
-    // 줄여 그린 다른 자리의 화면이라 Playwright 는 윈도우에서 누를 곳을 잘못 셈한다. 보이는 자리를 마우스로 누른다
-    const frame = await t.page.locator('#output iframe').boundingBox();
-    const spot = await inside().getByRole('button').evaluate(b => { const r = b.getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]; });
-    await t.page.mouse.click(frame.x + frame.width * spot[0], frame.y + frame.height * spot[1]);
-    await inside().locator('button >> text=담았어요').waitFor();
+    await inside(t).locator('h1 >> text=가게 첫 화면').waitFor();
+    await pressInside(t, 'button');
+    await inside(t).locator('button >> text=담았어요').waitFor();
   });
   for (const [key, name, w, h] of [['tablet', '태블릿', 820, 1180], ['desktop', '데스크톱', 1440, 900], ['phone', '휴대폰', 390, 844]]) {
     await t.check(`화면 크기 ${name}: ${w} × ${h} 로 바뀜`, async () => {
@@ -100,22 +107,21 @@ async function page(t, line) {
       await t.press(FOOT + does('device-size'));
       await t.press('.sheet ' + does('resize-preview', { key }));
       await t.sees(`#metrics >> text=${w} × ${h}`);
-      await t.same(() => inside().locator('body').evaluate(() => innerWidth), w, '안의 화면 너비가 달라요');
+      await t.same(() => inside(t).locator('body').evaluate(() => innerWidth), w, '안의 화면 너비가 달라요');
       const box = await t.find('#output .device').boundingBox(), out = await t.find('#output').boundingBox();
       if (box.width > out.width || box.height > out.height + 1) throw Error('미리 보기가 검토 창 밖으로 나가요');
     });
   }
-  await t.check('위치 표시: 고칠 곳을 누르면 그 자리가 답장 칸에 적히고, 보내면 AI 가 그 자리를 받음', async () => {
+  await t.check('위치 표시: 고칠 곳을 누르면 곁에 쓰는 칸이 뜨고, 보내면 AI 가 그 자리를 받고 말풍선에도 남음', async () => {
     await open(t, line);
+    await inside(t).locator('h1').waitFor();
     await t.press(FOOT + does('locate'));
-    await t.sees(/고칠 곳을 눌러 주세요/);
-    await t.press('#output .locator', { position: { x: 60, y: 40 } });
-    const said = await t.until(async () => { const v = await t.page.inputValue('#entry'); return /휴대폰 390×844 · 위치 \(\d+, \d+\)/.test(v) && v; }, '누른 자리가 적히지 않아요');
-    await t.gone('#output .locator');
+    await pressInside(t, 'h1');
+    await t.sees(NOTE);
     await t.page.keyboard.type('제목을 더 크게 해 줘');
-    await t.keys('Enter');
-    const spot = /위치 \(\d+, \d+\)/.exec(said)[0];
-    await t.heard(spot, '제목을 더 크게 해 줘');
+    await t.press(PINS + ' .send');
+    await t.heard('표시 1: 화면', '가게.html, “가게 첫 화면”', '제목을 더 크게 해 줘');
+    await t.sees('#messages .user .marked >> text=가게 첫 화면');
     await settled(t, line);
     await t.sees('#messages >> text=제목을 키웠어요');   // 새 카드가 들어서며 앞 카드가 접혀 자리가 밀린다
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
@@ -133,11 +139,12 @@ async function page(t, line) {
     await t.sees('#output iframe');
   });
   await t.check('위치 표시: Esc 로 그만둠', async () => {
+    const on = () => t.attr(FOOT + does('locate'), 'aria-pressed');
     await open(t, line);
     await t.press(FOOT + does('locate'));
-    await t.sees('#output .locator');
+    await t.same(on, 'true', '켜지지 않아요');
     await t.keys('Escape');
-    await t.gone('#output .locator');
+    await t.same(on, 'false', '그만두어지지 않아요');
   });
 }
 
@@ -262,6 +269,46 @@ async function shots(t, line) {
     if (await src() === first) throw Error('그림이 바뀌지 않아요');
     await t.press(FOOT + does('shot'));
     await t.same(src, first, '처음 화면으로 돌아오지 않아요');
+  });
+}
+
+/// 글과 그림에 찍기.
+async function spots(t, lines) {
+  const pins = PINS + ' .pin:not(.sent)';
+  const count = n => t.until(async () => await t.count(pins) === n, `점이 ${n}개가 아니에요`);
+  await t.check('위치 표시, 글: 누를 때마다 점이 늘고, 지우기로 하나씩 거두고, 한꺼번에 보냄', async () => {
+    await open(t, lines['비용 표 만들기']);
+    await t.press(FOOT + does('locate'));
+    await t.press('#output td >> text=숙소');
+    await t.press('#output td >> text=120000');
+    await count(2);
+    await t.press(PINS + ' .bin');
+    await count(1);
+    await t.press('#output th >> text=얼마');
+    await t.page.keyboard.type('천 원으로 바꿔 줘');
+    await t.press(pins, { nth: 0 });
+    await t.same(() => t.page.inputValue(NOTE), '', '점마다 따로 적히지 않아요');
+    await t.press(PINS + ' .send >> text=2곳 보내기');
+    await t.heard('표시 1: 글', '“숙소”', '“얼마”', '천 원으로 바꿔 줘');
+    await settled(t, lines['비용 표 만들기']);
+  });
+  await t.check('위치 표시를 켜지 않고 글을 끌어 고르기: "여기 고치기"가 뜨고, 고른 글에 쓰는 칸이 붙음', async () => {
+    await open(t, lines['정리 코드 짜기']);
+    await t.press('#output >> text=print', { clickCount: 3 });
+    await t.press(PINS + ' .ask');
+    await t.sees(NOTE);
+    await t.keys('Escape');
+    await count(0);
+  });
+  await t.check('위치 표시, 그림: 찍은 둘레의 사진이 AI 와 말풍선에 감', async () => {
+    await open(t, lines['표지 사진 만들기']);
+    await t.press(FOOT + does('locate'));
+    await t.press('#output .device img');
+    await t.page.keyboard.type('파랗게 바꿔 줘');
+    await t.keys('Enter');
+    await t.heard('표시 1: 그림', '왼쪽에서 50% 위에서 50%', '- 사진: ', '파랗게 바꿔 줘');
+    await t.until(() => t.page.locator('#messages .marked img').evaluateAll(l => l.some(i => i.naturalWidth === 640)), '말풍선에 사진이 없어요');
+    await settled(t, lines['표지 사진 만들기']);
   });
 }
 

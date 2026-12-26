@@ -130,7 +130,7 @@ pub(super) fn join(app: &A, line: &Line, want: Option<String>) -> Option<Value> 
 /// 내 말과 답할 자리를 대화에 적는다.
 fn open(s: &Store, line: &Line) -> Turn {
     let text = format!("{}{}", line.text.trim(), line.att);
-    let me = s.add_talk("me", &text, true, json!({}));
+    let me = s.add_talk("me", &text, true, line.extra());
     let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
     if let Some(t) = line.here["thread"].as_i64() {
         threads::attach(s, "talk", me, t);
