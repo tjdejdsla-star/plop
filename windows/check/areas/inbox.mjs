@@ -67,7 +67,7 @@ async function wanted(t) {
     await t.give('깃허브 올리기 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=/github\\.com/');
     await t.sees(`${HOME} ${answer('로그인 열기')}`);
-    await t.press(`${HOME} ${card('job')}`);
+    await t.press(`${HOME} ${card('open')}`);
     await t.sees(/로그인만 남았어요/);
     await t.outside(() => t.press('[data-rc^="next:"]:has-text("링크 열기")'), /^https:\/\/github\.com\/login$/);
     await home(t);
