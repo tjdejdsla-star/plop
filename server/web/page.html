@@ -6636,7 +6636,7 @@ function vwMark(o){ if(!VW.job||!/^(image|html|text)$/.test(o.kind)) return;
     read(){ const el=b.querySelector({image:'.vw-z img',page:'iframe',text:'.vw-tx,.vw-tb'}[kind]); return el&&(kind!=='image'||el.naturalWidth)?{kind,el}:null },
     fit(px){ if((VW.pad||0)===px) return; VW.pad=px; b.style.marginBottom=px?px+'px':''; if(kind!=='text'&&VW.fit) VW.fit() }, scroll(by){ b.scrollBy({top:by,behavior:'smooth'}) },
     off(on){ k.setAttribute('aria-pressed',String(!!on)) },
-    send(marks){ return plopMark.deliver(VW.job,marks).then(()=>{ if(VW.o===o) viewClose() }) } }) }
+    send(marks){ return plopMark.deliver(VW.job,marks.map(m=>({...m,file:o.name||o.title||''}))).then(()=>{ if(VW.o===o) viewClose() }) } }) }
 
 /* ---- the kinds ---- */
 var VK={
@@ -9204,7 +9204,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       const rid=it.id??it.job??it.from_job;
       if(Number.isSafeInteger(rid)&&rid>0&&start<fg.childElementCount) fg.lastElementChild.dataset.read=(it.from_job?'ask':it.kind)+'-'+rid+(it.round>1?'-'+it.round:'');
     });
-    S.pend.forEach(function(p,k){ if(!k) thSep(fg,Date.now()/1000); var b=thMine(p.text,p.request?.marks); if(p.st==='send'||p.st==='fail') b.classList.add(p.st==='send'?'wait':'fail'); b.dataset.sending=p.request.rid; fg.appendChild(b);
+    S.pend.forEach(function(p,k){ if(!k) thSep(fg,Date.now()/1000); var b=thMine(p.text,p.request.marks); if(p.st==='send'||p.st==='fail') b.classList.add(p.st==='send'?'wait':'fail'); b.dataset.sending=p.request.rid; fg.appendChild(b);
       if(p.st==='fail'){ var f=el('div','th-fail','보내지 못했어요'); f._retry=p; var rb=el('button',null,'다시 보내기'); rb.type='button'; rb.onclick=function(){ thSend(p.text,p) }; f.appendChild(rb); fg.appendChild(f) } });
     if((S.pend.some(function(p){ return p.st!=='fail' })&&!items.some(function(it){ return it.kind==='talk'&&it.who!=='me'&&it.done===false&&(it.at||0)>=S.pend[0].at-5 }))||(!S.pend.length&&thWaiting())){ var w2=el('div','th-dots'); w2.append(el('i'),el('i'),el('i')); fg.appendChild(w2) }
     (d?.delivery||[]).forEach(record=>{
@@ -9231,6 +9231,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     else if(stick){
       if(animateSend) S.thGoDone=true;
       const owner=S.th, pane=thV;
+      S.thTop=pane.scrollTop;   // 다시 그리며 밀린 자리를 손으로 올린 것으로 읽으면, 위를 보다 보낸 말로 내려가지 않는다
       requestAnimationFrame(function(){
         if(S.thUp || owner!==S.th || pane!==thV) return;
         const bottom=thEnd(landed);
@@ -9307,6 +9308,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       if(marks) body.marks=marks;
       const about=thAbout(S.thD);
       if(about) body.about=about;
+      const {[submission]:_,...said}=body; p.request=said;   // 폴더를 묻는 동안은 post 가 아직 적지 않는다. 말풍선은 바로 그려진다
       task=post('/capture',body,15000);
     }
     window.dispatchEvent(new Event('plop-composer'));

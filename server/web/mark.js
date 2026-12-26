@@ -2,7 +2,7 @@
    plopMark.on({host, read, send, dock, fit, off})
      host  미리보기를 담은 칸(position 이 있어야 한다). 핀과 칸은 이 위에 한 겹으로 얹힌다
      read  지금 보이는 것 → {kind:'image'|'page'|'text', el} 또는 없음
-     send  (marks) → Promise. marks = [{n, text, kind, quote, pic, x, y, path}]. x·y 는 그림 안의 비율(0~1), pic 은 핀을 그려 넣은 둘레 사진
+     send  (marks) → Promise. marks = [{n, g, text, kind, quote, pic, x, y, path}]. 한 말에 딸린 곳은 g 가 같다. x·y 는 그림 안의 비율(0~1), pic 은 핀을 그려 넣은 둘레 사진
      dock  true 를 돌려주면 적는 칸을 아래에 붙인다(좁은 화면). fit(px) 는 그만큼 미리보기를 줄이라는 부탁
      off   찍기를 끝냈을 때
    돌려주는 것: {arm(bool), armed(), redraw(), end()}
@@ -12,7 +12,6 @@ const plopMark=(()=>{
  const BIN='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.4 6h11.2M8 6V4.6h4V6M5.8 6l.6 9.4h7.2l.6-9.4"/></svg>';
  const PIN='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6"/><circle cx="10" cy="10" r="1.9" fill="currentColor" stroke="none"/></svg>';
  const CURSOR=`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26"><circle cx="13" cy="13" r="10" fill="#fff" fill-opacity=".86" stroke="#1a1a1a" stroke-width="1.3"/><path d="M13 9v8M9 13h8" stroke="#1a1a1a" stroke-width="1.4" stroke-linecap="round"/></svg>')}") 13 13, crosshair`;
- let look='drop';   // 핀 모양: dot 점, glass 유리, drop 물방울 (시안에서 고르는 중)
  const CSS=`
 :host{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden;font:14px/1.5 var(--font,Pretendard,-apple-system,system-ui,sans-serif);letter-spacing:-.01em;color:var(--i);
  --i:var(--ink,var(--s-ink,#1a1a1a));--p:var(--paper,var(--s-bg,#fff));--m:var(--mute,var(--s-mute,#5f5f5f));--l:var(--edge,var(--s-line,#d8d8d8));--h:var(--hover,var(--s-fill,#f1f1f1))}
@@ -35,18 +34,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .pin.sent b{width:10px;height:10px;border:1.5px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;border-radius:50%;animation:turn .8s linear infinite;text-indent:-99px;overflow:hidden}
 .pin.sent.ok b{animation:none;border:0;border-radius:0;width:12px;height:12px;background:currentColor;clip-path:polygon(14% 50%,40% 74%,86% 22%,94% 30%,41% 90%,6% 58%)}
 .pin.gone{opacity:0;scale:.8;transition:opacity .2s,scale .2s}
-:host([data-look=glass]) .pin{--d:18px;background:#ffffffb8;color:#1a1a1a;-webkit-backdrop-filter:blur(8px) saturate(1.5);backdrop-filter:blur(8px) saturate(1.5);box-shadow:inset 0 0 0 1px #fffc,0 0 0 .5px #0003,0 3px 10px #0003}
-:host([data-look=glass]) :is(.many .pin,.pin.sent){--d:24px;font-size:12px}
-:host([data-look=glass]) .pins:not(.many) .pin:not(.sent) b{opacity:1;width:6px;height:6px;border-radius:50%;background:#1a1a1a;text-indent:-99px;overflow:hidden}
-:host([data-look=glass]) .pin.on::after{inset:0;box-shadow:0 0 0 5px #ffffff59,0 0 0 5.5px #0001}
-:host([data-look=drop]) .pin{--d:20px;color:#1a1a1a;background:radial-gradient(ellipse 34% 22% at 34% 24%,#fff 30%,#fff0 100%),radial-gradient(circle at 56% 82%,#fff 0,#f6f8f9e6 34%,#dfe4e7d9 62%,#b4bcc1e6 88%,#98a2a8f2);box-shadow:0 0 0 .5px #5f6a7055,0 4px 8px -1px #0005,inset 0 -1px 1px #fff}
-:host([data-look=drop]) :is(.many .pin,.pin.sent){--d:25px;font-size:12px}
-:host([data-look=drop]) .pin.new{animation:plop .42s cubic-bezier(.3,1.1,.4,1)}
-:host([data-look=drop]) .pin.new::after{animation:ring .5s ease-out}
-:host([data-look=drop]) .pin.on::after{inset:0;box-shadow:0 0 0 5px #ffffff4d,0 0 0 5.5px #0001}
 @keyframes drop{from{opacity:0;scale:.3}}
-@keyframes plop{0%{opacity:0;translate:0 -16px;scale:.7 1.15}45%{opacity:1;translate:0;scale:1.18 .84}70%{scale:.95 1.05}}
-@keyframes ring{0%,40%{box-shadow:0 0 0 0 #fffb,0 0 0 1px #0002}100%{box-shadow:0 0 0 14px #fff0,0 0 0 15px #0000}}
 @keyframes turn{to{rotate:360deg}}
 .card{position:absolute;left:0;top:0;width:256px;max-width:min(72%,calc(100% - 24px));min-width:236px;display:flex;align-items:flex-end;gap:4px;padding:6px 6px 6px 16px;border-radius:20px;background:var(--p);border:1px solid var(--l);box-shadow:0 12px 36px #0002,0 2px 6px #0001;pointer-events:auto}
 .card.in{animation:open .14s ease-out}
@@ -127,7 +115,12 @@ textarea::placeholder{color:var(--m);opacity:1}
  }
  const FRAME='<script>('+within.toString()+')()<\/script>';
  /* 화면에 위의 조각을 넣는다. 화면이 스스로 든 스크립트보다 먼저 듣게 맨 앞에 */
- const frame=html=>{const s=String(html||'');const m=/<head[^>]*>/i.exec(s)||/<html[^>]*>/i.exec(s)||/<!doctype[^>]*>/i.exec(s);return m?s.slice(0,m.index+m[0].length)+FRAME+s.slice(m.index+m[0].length):FRAME+s};
+ /* rule 은 그 화면을 내준 서버의 content-security-policy. 글로 받아 넣으면 머리말이 사라져서 그 안에 다시 적는다. 우리 조각은 그보다 먼저 돈다 */
+ const frame=(html,rule='')=>{
+  const s=String(html||''),m=/<head[^>]*>/i.exec(s)||/<html[^>]*>/i.exec(s)||/<!doctype[^>]*>/i.exec(s),at=m?m.index+m[0].length:0;
+  const kept=rule.split(';').map(r=>r.trim()).filter(r=>r&&!/^(sandbox|frame-ancestors|report-)/.test(r)).join('; ');
+  return s.slice(0,at)+FRAME+(kept?`<meta http-equiv="Content-Security-Policy" content="${esc(kept)}">`:'')+s.slice(at)
+ };
 
  /* ---- 읽는 법 셋. hit(x,y) 창 좌표 → 자리, spot(자리) → {x,y,lit:[사각형],side} ---- */
  function picture(im){
@@ -141,11 +134,10 @@ textarea::placeholder{color:var(--m);opacity:1}
  function around(im,p,n,many){
   try{
    const W=im.naturalWidth,H=im.naturalHeight,w=Math.min(W,Math.max(W*(many?.4:.62),Math.min(W,320)),H*1.6),h=w/1.6,c=document.createElement('canvas'),k=(c.width=640)/w;c.height=400;
-   const sx=Math.max(0,Math.min(W-w,p.x*W-w/2)),sy=Math.max(0,Math.min(H-h,p.y*H-h/2)),g=c.getContext('2d'),x=(p.x*W-sx)*k,y=(p.y*H-sy)*k,r=many?64:20,ink=look==='dot';
+   const sx=Math.max(0,Math.min(W-w,p.x*W-w/2)),sy=Math.max(0,Math.min(H-h,p.y*H-h/2)),g=c.getContext('2d'),x=(p.x*W-sx)*k,y=(p.y*H-sy)*k,r=many?64:20;
    g.fillStyle='#fff';g.fillRect(0,0,640,400);g.drawImage(im,sx,sy,w,h,0,0,640,400);
-   g.beginPath();g.arc(x,y,r,0,7);g.lineWidth=many?14:10;g.strokeStyle=ink?'#fff':'#0002';g.shadowColor='#0005';g.shadowBlur=18;g.stroke();g.shadowBlur=0;g.fillStyle=ink?'#1a1a1a':'#fffffff0';g.fill();
-   if(many){g.fillStyle=ink?'#fff':'#1a1a1a';g.font='600 70px Pretendard,-apple-system,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,x,y+4)}
-   else if(!ink){g.beginPath();g.arc(x,y,8,0,7);g.fillStyle='#1a1a1a';g.fill()}
+   g.beginPath();g.arc(x,y,r,0,7);g.lineWidth=many?14:10;g.strokeStyle='#fff';g.shadowColor='#0005';g.shadowBlur=18;g.stroke();g.shadowBlur=0;g.fillStyle='#1a1a1a';g.fill();
+   if(many){g.fillStyle='#fff';g.font='600 70px Pretendard,-apple-system,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,x,y+4)}
    return c.toDataURL('image/jpeg',.86)
   }catch{return ''}
  }
@@ -201,7 +193,7 @@ textarea::placeholder{color:var(--m);opacity:1}
    <form class="card" hidden><textarea rows="1" enterkeyhint="send" aria-label="여기를 어떻게 할까요?" placeholder="여기를 어떻게 할까요?"></textarea><button type="button" class="bin" title="지우기" aria-label="이 표시 지우기">${BIN}</button><button class="send" aria-label="보내기">${SEND}</button></form>`;
   const $=s=>ui.querySelector(s),card=$('.card'),ta=$('textarea'),sendB=$('.send'),bin=$('.bin'),pins=$('#pins'),lits=$('#lits'),hov=$('#hov');
   const sess={},marks=[];let armed=false,cur=null,rd=null,seq=0,raf=0,till=0,ask=null,busy=false,kb=0;
-  box.dataset.look=look;o.host.append(box);
+  o.host.append(box);
   const dock=()=>!!o.dock?.();
   const reader=()=>{const t=o.read();if(!t){rd=null;return null}if(rd?.el!==t.el){rd=(t.kind==='image'?picture:t.kind==='page'?page:writing)(t.el);if(rd.kind==='page')rd.post({arm:armed,cursor:CURSOR})}return rd};
   const drafts=()=>marks.filter(m=>!m.sent);
@@ -343,7 +335,6 @@ textarea::placeholder{color:var(--m);opacity:1}
   const size=new ResizeObserver(()=>follow());size.observe(H);
   live.add(sess);
   Object.assign(sess,{
-   look(v){box.dataset.look=v;follow()},
    armed:()=>armed,has:()=>drafts().length,redraw:()=>{reader();follow(600)},
    arm(v,quiet){if(v===armed)return;armed=v;hush();hov.innerHTML='';const r=reader();if(r?.kind==='page')r.post({arm:v,cursor:CURSOR});H.style.cursor=v&&r?.kind==='image'?CURSOR:v&&r?.kind==='text'?CURSOR:'';H.toggleAttribute('data-marking',v);
     if(!v&&!busy){card.hidden=true;for(const m of drafts())drop(m)}
@@ -359,7 +350,7 @@ textarea::placeholder{color:var(--m);opacity:1}
  const groups=marks=>{const out=[];for(const m of marks){const l=out.at(-1);l&&l[0].g===m.g?l.push(m):out.push([m])}return out};
  const line=marks=>{
   const many=marks.length>1,num=m=>many?`<i>${m.n}</i>`:'';
-  return `<div class="marked${many?' many':''}${look==='dot'?'':' light'}">`+groups(marks).map(l=>`<div>${l.some(m=>m.pic)?`<p class="shots">${l.map(m=>`<img src="${esc(m.pic)}" alt="표시한 곳" width="640" height="400">`).join('')}</p>`:l.map(m=>m.quote||many?`<p class="spot">${num(m)}${m.quote?`<q>${esc(cut(m.quote,120))}</q>`:'<q>화면의 한 곳</q>'}</p>`:'').join('')}<span>${esc(l[0].text)}</span></div>`).join('')+'</div>'};
+  return `<div class="marked${many?' many':''}">`+groups(marks).map(l=>`<div>${l.some(m=>m.pic)?`<p class="shots">${l.map(m=>`<img src="${esc(m.pic)}" alt="표시한 곳" width="640" height="400">`).join('')}</p>`:l.map(m=>m.quote||many?`<p class="spot">${num(m)}${m.quote?`<q>${esc(cut(m.quote,120))}</q>`:'<q>화면의 한 곳</q>'}</p>`:'').join('')}<span>${esc(l[0].text)}</span></div>`).join('')+'</div>'};
  const said=marks=>{const l=groups(marks);return l.length===1?marks[0].text:l.map(g=>g.map(m=>m.n).join('·')+'. '+g[0].text).join('\n')};
  return {on,line,said,frame,icon:PIN}
 })();

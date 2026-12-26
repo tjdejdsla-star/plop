@@ -160,7 +160,7 @@ function preview(j,f){
 function loadPages(){
  for(const fr of qa('#output iframe[data-page]')){
   const src=fr.dataset.page;delete fr.dataset.page;
-  fetch(src,{cache:'no-store',signal:inspectorRequest?.signal}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{fr.srcdoc=plopMark.frame(t)},e=>{if(e?.name!=='AbortError')fr.src=src})
+  fetch(src,{cache:'no-store',signal:inspectorRequest?.signal}).then(async r=>{if(!r.ok)throw 0;fr.srcdoc=plopMark.frame(await r.text(),r.headers.get('content-security-policy')||'')}).catch(e=>{if(e?.name!=='AbortError')fr.src=src})
  }
 }
 /* 미리보기에서 고칠 곳 찍기(mark.js). 그림과 화면은 단추를 누른 뒤에, 글은 끌어 고르기만 해도 된다 */
@@ -174,7 +174,7 @@ function markHere(){
  const key=X.job+'|'+jobURL();
  if(marker&&markJob!==key){const same=markJob.split('|')[0]===String(X.job);if(same)marker.finish();else{marker.end();marker=null;X.locate=false}}
  markJob=key;
- if(!marker&&markable())marker=plopMark.on({host:q('#evidence'),read:shownHere,send:list=>sendMarks(X.job,list),scroll:by=>q('#output').scrollBy({top:by,behavior:'smooth'}),off:on=>{X.locate=!!on;renderFooter()}});
+ if(!marker&&markable())marker=plopMark.on({host:q('#evidence'),read:shownHere,send:list=>sendMarks(X.job,list.map(m=>({...m,file:jobFile()?.name||''}))),scroll:by=>q('#output').scrollBy({top:by,behavior:'smooth'}),off:on=>{X.locate=!!on;renderFooter()}});
  if(marker){marker.arm(X.locate&&markable());marker.redraw()}
  const b=q('#inspect-footer [data-do=locate]');if(b){b.classList.toggle('chosen',!!X.locate);b.setAttribute('aria-pressed',String(!!X.locate))}
 }
