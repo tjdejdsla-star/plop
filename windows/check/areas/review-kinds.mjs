@@ -126,9 +126,9 @@ async function page(t, line) {
     const row = '#messages .rc .rc-file';
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
     await t.gone('#output iframe');
+    await t.find(row).first().evaluate(e => e.addEventListener('pointerdown', () => e.replaceWith(e.cloneNode(true))));   // 밖에서 시키면 느린 기계에서는 오가는 사이 길게 누른 것이 된다
     await t.find(row).first().hover();
     await t.page.mouse.down();
-    await t.find(row).first().evaluate(e => e.replaceWith(e.cloneNode(true)));
     await t.page.mouse.up();
     await t.sees('#output iframe');
   });
@@ -150,7 +150,11 @@ async function parts(t, line) {
     await open(t, line);
     await t.press(BAR + does('reload-panel'));
     const head = t.page.frameLocator('#output iframe').locator('h1 >> text=오늘의 메뉴 셋');
-    await head.waitFor();
+    await head.waitFor().catch(async e => {
+      if (!t.short.length) throw e;   // 윈도우가 이을 자리를 못 주어 깨진 채 멈췄으면, 사람처럼 한 번 더 불러온다
+      await t.press(BAR + does('reload-panel'));
+      await head.waitFor();
+    });
     await t.same(() => head.evaluate(h => getComputedStyle(h).color), 'rgb(200, 0, 0)', '모양 파일이 먹지 않았어요');
   });
 }
