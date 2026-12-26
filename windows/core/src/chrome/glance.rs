@@ -20,6 +20,11 @@ pub struct Glance {
     pub text: String,
 }
 
+/// 열어 보지 않을 곳인가: 이 컴퓨터가 여는 화면과 plop.
+pub fn shut(url: &str) -> bool {
+    bar::barred(url, &bar::hosts())
+}
+
 /// 안 되면 확장이 적은 까닭. 이어져 있지 않으면 "away".
 pub fn glance(app: &A, url: &str) -> Result<Glance, String> {
     let line = app.of::<Link>().line.lock().clone().ok_or("away")?;

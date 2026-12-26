@@ -27,7 +27,7 @@ use crate::{guard, os};
 pub use act::call;
 pub use bar::{Doors, Own};
 pub use folder::possible;
-pub use glance::{glance, Glance};
+pub use glance::{glance, shut, Glance};
 use line::Line;
 use parking_lot::Mutex;
 use std::collections::HashMap;
