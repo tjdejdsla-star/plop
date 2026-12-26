@@ -279,7 +279,7 @@ async function spots(t, lines) {
   await t.check('위치 표시, 글: 누를 때마다 점이 늘고, 지우기로 하나씩 거두고, 한꺼번에 보냄', async () => {
     await open(t, lines['비용 표 만들기']);
     await t.press(FOOT + does('locate'));
-    await t.press('#output td >> text=숙소');
+    await t.press('#output td >> text=숙소', { clickCount: 2 });   // 두 번 눌러도 점은 하나
     await t.press('#output td >> text=120000');
     await count(2);
     await t.press(PINS + ' .bin');

@@ -106,6 +106,7 @@ textarea::placeholder{color:var(--m);opacity:1}
   for(const k of ['submit','dblclick','auxclick'])addEventListener(k,stop,true);
   addEventListener('click',e=>{
    if(!on)return;stop(e);outline(null);const r=picked();
+   if(e.detail>1||!e.detail&&!e.clientX&&!e.clientY)return;   // 두 번 누르기와, 누른 단추에 초점이 남아 바로 친 빈칸이 또 누른 것이 되는 것
    if(r){getSelection().removeAllRanges();kept=r;return say({click:1,range:1})}
    say({click:1,x:e.clientX,y:e.clientY})},true);
   addEventListener('pointerup',()=>setTimeout(()=>{const r=!on&&picked();if(r)say({sel:rectOf(r)})}),true);
@@ -277,7 +278,7 @@ textarea::placeholder{color:var(--m);opacity:1}
   const inside=e=>e.composedPath().includes(box);
   const pd=e=>{down=inside(e)?null:[e.clientX,e.clientY];if(down&&ask)hush()};
   const tap=e=>{
-   if(!armed||busy||inside(e)||!down)return;const r=reader();if(!r||r.kind==='page')return;
+   if(!armed||busy||inside(e)||!down||e.detail>1)return;const r=reader();if(!r||r.kind==='page')return;
    const far=Math.hypot(e.clientX-down[0],e.clientY-down[1]);if(r.kind==='image'&&far>7)return;
    if(!e.composedPath().some(n=>n===r.el||n===o.host))return;
    const sel=r.kind==='text'&&far>4&&r.chosen(),at=sel?{range:sel}:far<8&&r.hit(e.clientX,e.clientY);
