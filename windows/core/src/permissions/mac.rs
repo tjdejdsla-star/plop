@@ -327,6 +327,7 @@ pub fn secret(path: &str) -> bool {
         re(concat!(
             r"(?i)/library/(messages|mail|safari|cookies|accounts|httpstorages|callhistorydb|identityservices|homekit|keychains|autosave information)(/|$)",
             r"|/library/application support/(addressbook|callhistorydb|com\.apple\.tcc|mobilesync|google/chrome|chromium|microsoft edge|bravesoftware|arc|dia|firefox|vivaldi|naver|com\.operasoftware|1password|bitwarden|com\.openai\.\w+)[^/]*(/|$)",
+            r"|/library/application support/google/?$", // 그 속의 Chrome 까지 한꺼번에 바꾸는 자리
             r"|/library/application support/claude/(config\.json|claude_desktop_config\.json|cookies|local storage)",
             r"|/library/(group )?containers/[^/]*(\.mail|\.safari|\.notes|mobilesms|kakao|telegram|whatsapp|1password|bitwarden|protonmail)[^/]*(/|$)",
         ))

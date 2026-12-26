@@ -22,6 +22,24 @@ pub static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// 브라우저가 로그인과 확장의 자료를 두는 폴더(윈도우)
+static BROWSERS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?i)/(google/chrome|microsoft/edge|bravesoftware/brave-browser|chromium|vivaldi|naver/naver whale)/user data\b|/opera software/|/mozilla/firefox/profiles",
+    )
+});
+
+/// 브라우저나 메신저의 자료 폴더를 적었는가. 이름에 빈칸이 있어 길을 빈칸에서 나누면 놓친다.
+/// 코드가 조각으로 이어 붙인 것('Library', 'Application Support' · a / 'b')도 한 길로 본다.
+pub fn vault(text: &str) -> bool {
+    static JOINT: LazyLock<Regex> = LazyLock::new(|| re(r#"["'`]\s*[,/+]\s*["'`]"#));
+    static SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"/{2,}"));
+    let w = text.replace("\\ ", " ").replace('\\', "/");
+    let w = JOINT.replace_all(&w, "/").replace(['"', '\'', '`'], "/");
+    let w = SLASHES.replace_all(&w, "/");
+    super::mac::secret(&w) || BROWSERS.is_match(&w)
+}
+
 /// 비밀 파일이 얽힌 낱말인가.
 pub fn secret(word: &str) -> bool {
     let w = word.replace('\\', "/");

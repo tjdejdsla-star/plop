@@ -7,7 +7,7 @@ use super::place::{Ground, Spot};
 use super::shell::progs::{self, git_args, has, plain, Names};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::{touches, Walk};
-use super::words::{secret, KEYBOX, SECRET_FILE, VEIL};
+use super::words::{secret, vault, KEYBOX, SECRET_FILE, VEIL};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
@@ -37,6 +37,8 @@ static BUILT: LazyLock<Regex> = LazyLock::new(|| {
     re(r"^(.*/(?:__pycache__|\.(?:pytest|mypy|ruff)_cache|\.(?:swiftpm|parcel)-cache|\.next|\.turbo|\.build|DerivedData|node_modules))(?:/|$)")
 });
 const RUBS: Names = Names(&["rm rmdir unlink shred srm del erase rd remove-item"]);
+/// 글 속의 첫 변수와 그 뒤에 이어지는 길
+static VAR: LazyLock<Regex> = LazyLock::new(|| re(r"\$(?:\w+|\{\w+\})(.*)$"));
 const WILD: [char; 4] = ['*', '?', '[', '{'];
 
 impl Close<'_> {
@@ -263,9 +265,16 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
 pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> Vec<String>) -> bool {
     let feeds = FEEDS.is_match(text);
     let mut walk = Walk::new(d.g, res, d.cwd);
+    // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
+    let inside = |walk: &Walk, w: &str, deep: bool| {
+        // D="…/Application Support/Google"; cp a "$D/Chrome/x": 빈칸이 든 값은 셸 읽기가 풀지 않아 여기서 이어 본다
+        let held = || VAR.captures(w).is_some_and(|c| res.said.iter().any(|v| vault(&format!("{v}{}", &c[1]))));
+        vault(w) || held() || w.len() < 1000 && !w.contains('\n') && walk.spots(w, deep).is_some_and(|v| v.iter().any(|s| vault(&s.show)))
+    };
     let check = |walk: &Walk, w: &str, deep: bool| {
         let w = FINE.replace_all(w, " ");
         let w = w.trim();
+        // 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
         if !w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
             return !w.is_empty() && w.len() < 1000 && hides(d.g, w, walk.spots(w, deep).as_deref());
         }
@@ -280,11 +289,14 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
         if has(progs::QUIET, &p.name) || only && !feeds {
             continue;
         }
-        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || check(&walk, w, p.deep)) {
+        // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
+        let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
+        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep)) {
             return true;
         }
     }
-    res.writes.iter().any(|w| check(&walk, &w.path, w.deep))
+    let codes = res.docs.iter().filter(|d| res.progs.get(d.0).is_some_and(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
+    codes.chain(&res.code).any(|t| vault(t)) || res.writes.iter().any(|w| inside(&walk, &w.path, w.deep) || check(&walk, &w.path, w.deep))
 }
 
 /// sqlite3 가 보기만 하는가.
