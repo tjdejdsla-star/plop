@@ -5,6 +5,7 @@
 //!   tool    누르는 프로그램에 준 인자
 //!   script  AppleScript 와 JXA 의 글
 //!   code    그 밖의 코드와 글
+//!   brings  코드가 불러 쓰는 다른 파일
 //!   feed    명령이 돌리는 글을 다른 파일이나 다른 명령에서 받을 때 그것을 찾기
 //!   linked  바깥 도구(MCP)가 받은 것 읽기
 //!   pc      윈도우의 SendKeys 와 UI 자동화
@@ -12,6 +13,7 @@
 //! 무엇을 누르는지는 AI 가 적은 말이 아니라 그 표와 스크립트에 적힌 이름으로 본다. 이름을 확실히 알 때만 지나가고,
 //! 좌표, Enter, 읽을 수 없는 스크립트는 이름으로 찾아 누르라고 돌려준다. 사용자가 화면 보기로 직접 누르는 것은 이 길을 지나지 않는다.
 //! 미리 지어 둔 프로그램이 속에서 누르는 것과, 앱이 이름을 엉뚱하게 붙인 단추는 가려내지 못한다. 돌릴 파일이 아직 없어 못 읽은 것은 outbox 가 묻는다.
+mod brings;
 mod code;
 mod feed;
 mod linked;
@@ -76,7 +78,7 @@ pub fn outside(app: &A, g: &Ground, call: &Call<'_>, cwd: &str) -> bool {
 
 /// 이 도구 부르기에 걸리는 누르기가 있나. 여럿이면 모르는 것이 하나라도 있을 때는 모르는 것, 아니면 모두 적는다.
 pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
-    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new() }.all(tool, input);
+    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new(), dirs: BTreeSet::new() }.all(tool, input);
     let no = |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand });
     if hits.contains(&Hit::Own) {
         return no(chrome::OWN, BY_SELF, String::new());
@@ -109,6 +111,8 @@ struct Reader<'a> {
     hits: Vec<Hit>,
     /// 속을 본 스크립트와 그때의 deep. 서로 부르는 스크립트를 되풀이해서 읽지 않는다.
     seen: BTreeMap<(PathBuf, Vec<String>), u8>,
+    /// 불러 쓰는 파일을 찾을 폴더들
+    dirs: BTreeSet<PathBuf>,
 }
 
 /// 명령 한 줄과 그것을 읽은 것.
@@ -346,17 +350,7 @@ impl Reader<'_> {
             self.unknown();
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
-        let coders = res.progs.iter().any(|p| progs::has(progs::CODERS, &p.name));
-        let dirs = runs::folders(g, res, cwd);
-        let beside = |code: &str| dirs.iter().flat_map(|d| runs::beside(d, code)).collect::<Vec<_>>();
-        let codes = res.code.iter().chain(res.docs.iter().map(|d| &d.1)).filter(|_| coders);
-        let mut near: Vec<_> = codes.flat_map(|c| beside(c)).collect();
-        // python3 -m tools.mac 은 tools/mac.py 를 돌린다
-        for p in res.progs.iter().filter(|p| p.name == "python") {
-            let next = |k: usize, rest: &str| if rest.is_empty() { p.args.get(k + 1).cloned() } else { Some(rest.into()) };
-            let named = p.args.iter().enumerate().find_map(|(k, a)| next(k, a.strip_prefix("-m")?));
-            near.extend(named.into_iter().flat_map(|m| beside(&format!("import {m}"))).flat_map(|f| self.part(&f)));
-        }
+        let mut scripts = vec![];
         for s in runs::opened(g, res, cwd, text) {
             if !s.laid && !self.fresh(&s.path, &s.args) {
                 continue;
@@ -367,11 +361,11 @@ impl Reader<'_> {
                 None if apple && s.body.contains('\u{fffd}') => self.unknown(),
                 None => {
                     self.code(&s.body, apple);
-                    near.extend(s.path.parent().into_iter().flat_map(|dir| runs::beside(dir, &s.body)));
+                    scripts.extend(s.path.parent().map(|dir| (dir.to_path_buf(), s.body)));
                 }
             }
         }
-        self.imports(near);
+        self.brings(line, text, scripts);
         // 방금 적어 osascript 로 돌리는 글: echo … | tee a.applescript
         for (k, _) in res.progs.iter().enumerate().filter(|(_, p)| apple && p.name == "tee") {
             let docs = res.docs.iter().filter(|d| d.0 == k).map(|d| d.1.clone());
@@ -381,24 +375,6 @@ impl Reader<'_> {
         let fed = feed::feed(g, res, cwd, text);
         self.hits.extend(fed.dark.then_some(Hit::Unknown));
         fed.files.iter().for_each(|f| self.look(f, cwd, apple));
-    }
-
-    /// 코드 파일 하나의 속. 그것이 또 불러 쓰는 곁의 파일들을 준다.
-    fn part(&mut self, path: &Path) -> Vec<PathBuf> {
-        let Some(body) = runs::body_of(path) else { return vec![] };
-        self.code(&body, false);
-        path.parent().map_or(vec![], |dir| runs::beside(dir, &body))
-    }
-
-    /// 코드가 불러 쓰는 곁의 파일들의 속. 누르는 글을 다른 파일에 두고 불러 쓰는 일이 흔하다.
-    /// 오래된 것은 보지 않는다: 이 일이 적은 것이 아니라 프로젝트의 것이고, 불러 쓴다고 그 안의 누르기를 다 하지는 않는다.
-    fn imports(&mut self, mut near: Vec<PathBuf>) {
-        let mut seen = BTreeSet::new();
-        while let Some(path) = near.pop().filter(|_| seen.len() < MANY) {
-            if seen.insert(path.clone()) && runs::recent(&path, now()) {
-                near.extend(self.part(&path));
-            }
-        }
     }
 }
 
